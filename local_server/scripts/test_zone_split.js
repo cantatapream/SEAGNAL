@@ -435,14 +435,28 @@ const info = (lv) => ({ wrnTp: 'V', wrnTpNm: '풍랑', wrnLvlNm: lv, tmFc: '2026
         ok('AI 비서: 「전남광주…」 → 내부 이름 · 옛 이름 특보는 나뉜 구역 모두 · 중기는 제주 JEJU', /DISPLAY_RENAME/.test(as) && /replace\(\/전남광주\/g, '전남'\)/.test(as) && /ZS\.isOldName\(z\)/.test(as) && /'JEJU'/.test(as));
     }
 
-    console.log('J. 관심해역 지도(온보딩 zone_setup) 이름표 — 나뉜 구역 이름이 숨지 않게(사용자 화면 2026-11-28)');
+    console.log('J. 지도 이름표 두 줄(사용자 2026-11-28 「제주도/북부앞바다 · 제주도남서쪽/바깥먼바다 · 서해중부/북쪽바깥먼바다」)');
     {
-        const zsrc = fs.readFileSync(path.join(__dirname, '..', '..', 'client', 'js', 'onboarding', 'zone_setup.js'), 'utf8');
-        const m = zsrc.match(/function _labelOf\(feature\) \{[\s\S]*?\n    \}/);
-        const labelOf = m ? new Function('window', '_appName', 'return ' + m[0])({ ZoneSplit: { displayName: (n) => ZS.displayName(n) } }, (n) => n) : null;
-        const L = (n) => labelOf({ get: () => n });
-        ok('먼바다 이름표는 두 줄(권역 / 방향·거리) · 앞바다는 한 줄 · 「전남광주」 보이는 이름', !!labelOf && L('서해중부북쪽안쪽먼바다') === '서해중부\n북쪽안쪽먼바다' && L('남해동부중간먼바다') === '남해동부\n중간먼바다' && L('제주도남서쪽바깥먼바다') === '제주도\n남서쪽바깥먼바다' && L('울산앞바다') === '울산앞바다' && L('전남북부서해앞바다') === '전남광주북부서해앞바다', labelOf && [L('서해중부북쪽안쪽먼바다'), L('남해동부중간먼바다')]);
-        ok('먼바다 이름표가 겹칠 때 앞바다보다 먼저 남는다(zIndex 2 > 1) · 한 치수 작은 글자', /zIndex: far \? 2 : 1/.test(zsrc) && /far \? '10px' : '11px'/.test(zsrc));
+        const CLJ = path.join(__dirname, '..', '..', 'client', 'js');
+        const win = { localStorage: { getItem: () => null, setItem: () => {} }, setTimeout: () => 0, setInterval: () => 0, console };
+        new Function('window', 'globalThis', 'console', fs.readFileSync(path.join(CLJ, 'core', 'zone_split.js'), 'utf8'))(win, win, console);
+        const M = (n) => win.ZoneSplit.mapLabel(n).replace('\n', '/');
+        const want = { '제주도북부앞바다': '제주도/북부앞바다', '제주도남서쪽바깥먼바다': '제주도남서쪽/바깥먼바다', '서해중부북쪽바깥먼바다': '서해중부/북쪽바깥먼바다',
+            '남해동부중간먼바다': '남해동부/중간먼바다', '남해서부서쪽먼바다': '남해서부/서쪽먼바다', '인천·경기북부앞바다': '인천·경기/북부앞바다',
+            '전남북부서해앞바다': '전남광주/북부서해앞바다', '경남서부남해앞바다': '경남/서부남해앞바다', '부산앞바다': '부산앞바다', '울산앞바다': '울산앞바다', '제주도 남동쪽 바깥먼바다': '제주도남동쪽/바깥먼바다' };
+        const bad = Object.entries(want).filter(([k, v]) => M(k) !== v).map(([k]) => k + '→' + M(k));
+        ok('mapLabel: 사용자 예시 3개 + 규칙대로(앞바다 지역/방향 · 제주 먼바다 제주도+방향/거리 · 그 밖 먼바다 권역/나머지 · 못 나누면 한 줄)', bad.length === 0, bad);
+        // 지금 그림 48개 이름 모두 — 두 줄이거나(나눌 수 있으면) 한 줄(부산·울산 등), 글자는 빠짐없이 그대로
+        const all = JSON.parse(WS.body()).features.map((f) => f.properties.name.replace(/\s+/g, '').replace(/\./g, '·'));
+        const lost = all.filter((n) => win.ZoneSplit.mapLabel(n).replace('\n', '') !== win.ZoneSplit.displayName(n));
+        const one = all.filter((n) => !win.ZoneSplit.mapLabel(n).includes('\n'));
+        ok('48개 이름: 글자 빠짐 없음 · 한 줄로 남는 것은 부산·울산앞바다뿐', lost.length === 0 && one.sort().join() === ['부산앞바다', '울산앞바다'].join(), { lost, one });
+        const zsrc = fs.readFileSync(path.join(CLJ, 'onboarding', 'zone_setup.js'), 'utf8');
+        const oz = fs.readFileSync(path.join(CLJ, 'ocean-map', 'warnings', 'ocean_warn_zone.js'), 'utf8');
+        const a3 = fs.readFileSync(path.join(CLJ, 'ocean-map', 'warnings', 'ocean_warn_active3.js'), 'utf8');
+        ok('같은 규칙을 쓰는 곳: 관심해역 지도 · 해양종합정보 특보구역 지도(기본 1곳 · 특보 색칠 2곳)', /ZoneSplit\.mapLabel\(nm\)/.test(zsrc) && (oz.match(/ZoneSplit\.mapLabel\(name\)/g) || []).length === 1 && (a3.match(/ZoneSplit\.mapLabel\(name\)/g) || []).length === 2);
+        ok('관심해역 지도: 먼바다 이름표가 겹칠 때 앞바다보다 먼저 남는다(zIndex 2 > 1) · 한 치수 작은 글자', /zIndex: far \? 2 : 1/.test(zsrc) && /far \? '10px' : '11px'/.test(zsrc));
+        ok('해양종합정보 지도: 먼바다 이름표는 가장 넓은 곳에 들어가면 그린다(farLabelFits → overflow) — 기본·특보 색칠 3곳', /function farLabelFits\(f, text, fontPx\)/.test(oz) && /overflow: far && farLabelFits\(feature, label, 10\)/.test(oz) && (a3.match(/OceanWarnZone\.farLabelFits\(feature, lbl2?, 10\)/g) || []).length === 2);
     }
 
     ZS._forceForTest(null);
