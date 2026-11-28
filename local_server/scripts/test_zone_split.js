@@ -435,6 +435,16 @@ const info = (lv) => ({ wrnTp: 'V', wrnTpNm: '풍랑', wrnLvlNm: lv, tmFc: '2026
         ok('AI 비서: 「전남광주…」 → 내부 이름 · 옛 이름 특보는 나뉜 구역 모두 · 중기는 제주 JEJU', /DISPLAY_RENAME/.test(as) && /replace\(\/전남광주\/g, '전남'\)/.test(as) && /ZS\.isOldName\(z\)/.test(as) && /'JEJU'/.test(as));
     }
 
+    console.log('J. 관심해역 지도(온보딩 zone_setup) 이름표 — 나뉜 구역 이름이 숨지 않게(사용자 화면 2026-11-28)');
+    {
+        const zsrc = fs.readFileSync(path.join(__dirname, '..', '..', 'client', 'js', 'onboarding', 'zone_setup.js'), 'utf8');
+        const m = zsrc.match(/function _labelOf\(feature\) \{[\s\S]*?\n    \}/);
+        const labelOf = m ? new Function('window', '_appName', 'return ' + m[0])({ ZoneSplit: { displayName: (n) => ZS.displayName(n) } }, (n) => n) : null;
+        const L = (n) => labelOf({ get: () => n });
+        ok('먼바다 이름표는 두 줄(권역 / 방향·거리) · 앞바다는 한 줄 · 「전남광주」 보이는 이름', !!labelOf && L('서해중부북쪽안쪽먼바다') === '서해중부\n북쪽안쪽먼바다' && L('남해동부중간먼바다') === '남해동부\n중간먼바다' && L('제주도남서쪽바깥먼바다') === '제주도\n남서쪽바깥먼바다' && L('울산앞바다') === '울산앞바다' && L('전남북부서해앞바다') === '전남광주북부서해앞바다', labelOf && [L('서해중부북쪽안쪽먼바다'), L('남해동부중간먼바다')]);
+        ok('먼바다 이름표가 겹칠 때 앞바다보다 먼저 남는다(zIndex 2 > 1) · 한 치수 작은 글자', /zIndex: far \? 2 : 1/.test(zsrc) && /far \? '10px' : '11px'/.test(zsrc));
+    }
+
     ZS._forceForTest(null);
     console.log(`\n결과: ${pass} PASS / ${fail} FAIL`);
     process.exit(fail ? 1 : 0);

@@ -367,20 +367,38 @@
      * @param {Object} feature - ol feature
      * @returns {Object} ol.style.Style
      */
+    /**
+     * 지도 이름표 글 — 보이는 이름(「전남광주…」 — core/zone_split.js)이고, 먼바다는 두 줄로 줄여 쓴다.
+     *   먼바다 이름은 길어(「서해중부북쪽안쪽먼바다」 11자) 붙은 구역끼리 이름표가 겹치고, 겹치면 한쪽이 숨는다(declutter) —
+     *   2026-11-28 서해중부 2→4 개편 뒤 사용자 화면에서 안쪽 두 구역 이름이 빠져 안 나뉜 것처럼 보였다. 앞 줄 = 권역, 뒷 줄 = 방향·거리.
+     * 예: '서해중부북쪽안쪽먼바다' → '서해중부\n북쪽안쪽먼바다' · '남해동부중간먼바다' → '남해동부\n중간먼바다' · '울산앞바다' → '울산앞바다'
+     * @param {ol.Feature} feature @returns {string} [연계] ← _zoneStyle
+     */
+    function _labelOf(feature) {
+        var nm = _appName(feature.get('name'));
+        if (window.ZoneSplit && window.ZoneSplit.displayName) nm = window.ZoneSplit.displayName(nm);
+        var m = /^(.{2,4}?)((?:남서|남동|북|남|동|서)?쪽?(?:안쪽|바깥|중간|북쪽|남쪽|동쪽|서쪽).*먼바다)$/.exec(nm);
+        return m ? m[1] + '\n' + m[2] : nm;
+    }
+
     function _zoneStyle(feature) {
         var on = !!_picked[_appName(feature.get('name'))];
+        // [2026-11-28] 먼바다 이름표를 앞바다보다 먼저 살린다(겹치면 숨기는 declutter 는 zIndex 가 높은 쪽을 남긴다 — OpenLayers 규칙).
+        //   없으면: 해안에 붙은 「서해중부북쪽안쪽·남쪽안쪽먼바다」 이름표가 인천·충남 앞바다 이름표에 밀려 숨어, 나뉜 구역이 안 나뉜 것처럼 보였다(사용자 화면 2026-11-28).
+        var far = /먼바다/.test(String(feature.get('name') || ''));
         // [주의] 배경이 밝은 바다지도라, 안 고른 구역의 선·글자는 **어둡게** 해야 보인다
         //   (흰 선으로 두면 배경에 묻혀 경계가 안 보였다 — 실제 화면으로 확인).
         return new ol.style.Style({
             fill: new ol.style.Fill({ color: on ? 'rgba(68,138,255,0.45)' : 'rgba(13,24,48,0.10)' }),
             stroke: new ol.style.Stroke({ color: on ? C_ACCENT : 'rgba(13,24,48,0.55)', width: on ? 2.5 : 1.2 }),
             text: new ol.style.Text({
-                text: (window.ZoneSplit && window.ZoneSplit.displayName ? window.ZoneSplit.displayName(_appName(feature.get('name'))) : _appName(feature.get('name'))),   // 이름표만 보이는 이름(2026-11-28 — core/zone_split.js)
-                font: '11px "Noto Sans KR",sans-serif',
+                text: _labelOf(feature),
+                font: (far ? '10px' : '11px') + ' "Noto Sans KR",sans-serif',   // 먼바다는 한 치수 작게 — 붙은 먼바다 이름표끼리 덜 겹친다(2026-11-28)
                 fill: new ol.style.Fill({ color: on ? '#ffffff' : '#0f172a' }),
                 stroke: new ol.style.Stroke({ color: on ? 'rgba(6,11,24,0.85)' : 'rgba(255,255,255,0.9)', width: 3 }),
                 overflow: true
-            })
+            }),
+            zIndex: far ? 2 : 1
         });
     }
 
