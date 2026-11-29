@@ -5,7 +5,7 @@
  * ----------------------------------------------------------------------------
  * [연계]
  *  - 사용하는 파일 : image_compress.js(compressImageToJpeg/blobToDataURL), markdown_import.js(noticeMarkdown.toHtml — 마크다운 불러오기), promo_comment5.js(loadPromoComments), admin.js(showUnifiedLoginModal·adminAuthenticated), admin/pagination_helper.js
- *  - 서버 API      : /api/promo(/*) — 목록은 본문 없이 · 글은 ?lite=1(사진은 /api/promo/:id/img/:n 따로) · 고치기는 /api/promo/:id/full (2026-11-29), /api/boards, /api/comments/counts, /api/reactions(/counts), /api/upload, /api/upload-file
+ *  - 서버 API      : /api/promo(/*) — 글은 ?lite=1(사진은 /api/promo/:id/img/:n 따로) · 고치기는 /api/promo/:id/full (2026-11-29), /api/boards, /api/comments/counts, /api/reactions(/counts), /api/upload, /api/upload-file
  *  - 마크업        : index2.html #promo-list(-pagination), #promo-detail-modal, #promo-editor-modal, #promo-attachment-list 등 (#promo-tabs-container 알약 필터는 2026-11-21 없앰 — renderPromoTabs 는 그 칸이 없으면 아무것도 안 한다)
  *  - 뉴스·공지·어황(2026-11-21): updateNewBadges 가 공지 24시간 새 글 여부를 notice/hub/notice_hub.js(window.NoticeHub.setNoticeNew)로 넘긴다 — 하단 탭 N 은 그쪽이 단다
  *  - 나를 쓰는 곳  : 자체 초기화 및 탭/검색 시 renderPromoPosts 호출; admin_trigger.js·댓글 파일들이 promo 전역·상세보기 참조
@@ -228,7 +228,7 @@ async function loadPromoPosts() {
     try {
         // 게시판 목록, 게시글, 댓글 수, 리액션 수를 병렬 로드
         const [promoRes, boardsRes, countsRes, reactionsRes] = await Promise.all([
-            fetch(CONFIG.API_BASE + '/api/promo'),
+            fetch(CONFIG.API_BASE + '/api/promo?lite=1'),   // 목록은 제목·날짜 등만(본문·사진 제외 — 2026-11-28, 본문은 글을 열 때 받는다)
             fetch(CONFIG.API_BASE + '/api/boards'),
             fetch(CONFIG.API_BASE + '/api/comments/counts'),
             fetch(CONFIG.API_BASE + '/api/reactions/counts')
@@ -396,10 +396,9 @@ function renderPromoPosts(posts) {
     let displayPosts = allPromoPosts.filter(post => {
         // 1. 카테고리 필터
         if (currentPromoCategory !== 'ALL' && post.category !== currentPromoCategory) return false;
-        // 2. 검색 필터
+        // 2. 검색 필터 — 제목만(사용자 확정 2026-11-28 「검색은 제목만」: 목록이 본문을 받지 않게 됐다)
         if (currentSearchKeyword) {
             const keyword = currentSearchKeyword.toLowerCase();
-            // 제목만 찾는다 — 목록에는 본문이 오지 않는다(2026-11-29 사용자 「검색해서 본문이 필요하진 않아. 그냥 제목, 날짜 정도만 있어도 되는데」 — 목록 9.5MB 의 대부분이 본문 속 사진이었다)
             return (post.title || '').toLowerCase().includes(keyword);
         }
         return true;
@@ -675,8 +674,9 @@ window.openPromoDetail = async function (postId) {
         // 사진 주소는 서버 기준(/api/promo/…)으로 온다 — 앱이 다른 주소에서 열려도 서버로 가게 붙인다
         if (CONFIG.API_BASE) post.content = String(post.content || '').replace(/src="\/api\/promo\//g, 'src="' + CONFIG.API_BASE + '/api/promo/');
 
-        // 목록의 조회수도 업데이트하기 위해 목록 새로고침 (백그라운드)
-        loadPromoPosts();
+        // 목록의 조회수는 받은 글의 값으로 그 줄만 고친다(2026-11-28 — 종전에는 글을 열 때마다 목록 전체를 다시 받았다)
+        const listed = allPromoPosts.find(p => String(p.id) === String(post.id));
+        if (listed) { listed.views = post.views; renderPromoPosts(); }
 
         document.getElementById('promo-detail-title').textContent = post.title;
         document.getElementById('promo-detail-date').textContent = post.createdAt;
@@ -1250,7 +1250,7 @@ window.savePromoPost = async function () {
 // 10. 게시글 수정 (에디터 열기)
 window.editPromoPost = async function (postId) {
     try {
-        // 원본 본문(사진 포함)은 따로 받는다 — 목록에는 본문이 오지 않는다(2026-11-29). 조회수는 안 올린다.
+        // 원본 본문(사진 포함) 한 글만 받는다 — 종전엔 목록 전체(본문째 9.5MB)를 받아 찾았다(2026-11-29). 조회수는 안 올린다.
         const res = await fetch(CONFIG.API_BASE + '/api/promo/' + encodeURIComponent(postId) + '/full');
         const post = res.ok ? await res.json() : null;
         if (post && post.content != null) {
@@ -1509,13 +1509,6 @@ document.addEventListener('DOMContentLoaded', async function () {
         });
     }
 
-    document.querySelectorAll('.tab-btn').forEach(btn => {
-        btn.addEventListener('click', function (e) {
-            // 홍보정보 탭 - 게시글 로드
-            if (this.dataset.target === 'promo-section') {
-                setTimeout(() => loadPromoPosts(), 100);
-            }
-        });
-    });
+    // 공지 탭을 누르면 목록을 받는 일은 switchMainTab(forecast/alerts/marine.js)이 한다 — 여기서도 받으면 탭 한 번에 두 번 받았다(2026-11-28 삭제).
 });
 

@@ -112,7 +112,8 @@ index.html 의 script 태그 순서를 따름 — 변경 금지 (번들러 없�
   | `raw` | **상자를 그리지 않는다**(2026-11-19 오후 사용자 *"요약을 만들지 못한 경우는 아예 상자를 표시하지 말자."* — 종전: 「요약을 만들지 못해 원문 그대로」 + 원문 바다 줄) |
   | 없음(null) | 상자를 그리지 않는다(새 통보문이 들어와 아직 요약 전 · 본문이 없는 옛 자료) |
   꼴이 어긋난 자료(null 줄·빈 글·숫자 없는 해역)는 그 줄만 건너뛰고, 상자를 그리다 실패해도 카드의 나머지는 그린다.
-  줄 규칙은 본문과 같다(어절 단위 `word-break:keep-all` · `textFit` 자간 줄이기). 딱지 색 = `SEA_CHIP`(특보 가능성·이안류·해일 빨강 · 천둥·번개 노랑 · 너울 보라 · 조고·**해제 예고** 초록 · 바다 안개 회색).
+  줄 규칙은 본문과 같다(어절 단위 `word-break:keep-all` · `textFit` 자간 줄이기). 딱지 색 = `SEA_CHIP`(특보 가능성·이안류·해일 빨강 · 천둥·번개 노랑 · 너울 보라 · 조고·**해제 예고** 초록 · 바다 안개 회색 · **바람·물결** 노랑).
+  「바람·물결」 딱지(2026-11-22 추가): 바다 글이 숫자 없이 「바람이 강하게 불고 물결이 높게」만 적으면(운영 제주 11-22 — 종전엔 어떤 답도 통과 못 해 원문 그대로) 이 한 줄로 요약한다 — 글은 AI 가 아니라 서버가 원문 문장을 잘라 만든다(숫자가 없어 AI 글을 검사할 수 없다). 상세 = `local_server/analysis/bulletin_survey/README.md` ⑲ 「바람·물결」 절.
   「해제 예고」 딱지(2026-11-19 오후 추가): 바다 글에 「충남앞바다(해제예고: 19일 밤(21~24시))」가 있으면 서버가 요약에 꼭 싣게 한다 — 운영 「시험 요약」에서 그 말이 빠진 요약이 통과한 것을 사용자가 보고 「둘다 진행」. 상세 = ⑲ 「해제 예고」 절.
 - **「분포도」 줄**: 서버가 뺀다(`regional_bulletin_collector.dropFigureCaption` — 새로 받는 글은 수집 때, 이미 저장된 글은 `/api/regional-forecast` 가 내려줄 때).
 - **머리줄 누르기**(2026-11-19 오후): 카드를 접고 펴는 연결을 `onclick="toggleRegionalOffice('번호')"` 글자에서 리스너로 바꿨다(눌린 머리줄이 든 카드를 바로 찾는다 — 관서 번호를 명령 글자에 끼우지 않는다). 사용자 *"지금 해봐 그럼 4번에 대해서"*. 보이는 변화 없음. `window.toggleRegionalOffice` 는 남겨 두었다가 — 2026-11-19 「종합 예보」 칸을 없애며 카드가 사라져 지웠다(아래 「해상 기상 전망 안쪽 칸」).
@@ -154,3 +155,13 @@ index.html 의 script 태그 순서를 따름 — 변경 금지 (번들러 없�
 - AI 가 닫는 괄호를 띄어 쓴 꼴(「{{warn:물결이} }」)이 운영 `/api/regional-forecast` 에 3곳(제주 2·부산 1) 있었고 화면에 글자 그대로 보였다(사용자 「고쳐줘」).
 - 고친 곳 셋: ①`local_server/regional_bulletin_collector.js` `fixMarkup` — 저장 전 summary 를 바로잡음 ②`renderMarineMarkup` 이 「} }」도 읽음(이미 저장된 옛 자료용) ③`local_server/services/station_briefing_rules.js` `stripMarkup` 도 같은 꼴을 벗김(AI 연안 안전 브리핑 입력에 깨진 기호가 섞이던 것).
 - 시험: `test_text_fit` ⑨ · `test_station_briefing`(stripMarkup·fixMarkup).
+
+## 중기예보 「제주도해상」 — 제주청 주간예보 PDF (2026-11-27 사용자 확정)
+
+> 사용자 원문: *"중기예보부분도 수정해줘. 제주도해상으로 나오도록"*
+
+- `forecast.js` `ZONE_NAME_TO_MID_TERM_REG_ID` 에서 제주 이름 11개(새 두 구역 제주도남서쪽·남동쪽바깥먼바다 포함)는 `'JEJU'` 다.
+  중기 해상예보 API 권역에는 제주가 없어, 종전엔 남해서부(`12B10000`) 값을 「제주도해상」 이름으로 보여 주었다.
+- `'JEJU'` 는 서버가 제주청 주간예보 PDF 의 「제주도 해상」 줄로 채운다(`local_server/regional_forecast_collector.js` `parseWeekSeaTable`).
+  `/api/mid-term-sea-forecasts` 의 `data.JEJU` 가 없으면 중기 칸을 비운다(남해서부로 돌아가지 않는다).
+- 상세: `client/js/core/zone_split.design.md` 「2026-11-27 중기예보를 「제주도해상」 값으로」. 검사 `local_server/scripts/test_week_sea_parse.js`.

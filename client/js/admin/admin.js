@@ -64,6 +64,15 @@ const ADMIN_TOKEN_KEY = 'seagnal_admin_token';
  * @param {string} reason - 'login'|'logout'|'mode'|'device' (사건 detail 에 실림) @returns {void}
  * [연계] → forecast/station-briefing/station_briefing.js init(사건을 듣는다)
  */
+
+/**
+ * 관리자 화면에 보일 구역 이름 — 기상청이 「전남…」 앞바다 5곳을 「전남광주…」로 이름만 바꿨다(2026-11-28, 코드·내부 이름 그대로).
+ *   글자로 보이는 곳에만 쓴다. onclick·서버로 보내는 값은 내부 이름 그대로 둔다(특보 나무·구독 열쇠가 내부 이름이다).
+ * 예: _zoneLabel('전남북부서해앞바다') → '전남광주북부서해앞바다' · _zoneLabel('부산앞바다') → '부산앞바다'
+ * @param {string} z @returns {string} [연계] → js/core/zone_split.js displayName (사용자 2026-11-28 「고쳐」)
+ */
+function _zoneLabel(z) { return (window.ZoneSplit && window.ZoneSplit.displayName) ? window.ZoneSplit.displayName(z) : z; }
+
 function _notifyAdminChange(reason) {
     try { document.dispatchEvent(new CustomEvent('seagnal-admin-change', { detail: { reason: reason } })); }
     catch (e) { console.warn('[admin] 관리자 상태 변경 알림 실패:', e && e.message); }
@@ -2151,7 +2160,7 @@ function buildZoneAccordion(zoneName, alerts) {
             <div onclick="toggleEfAccordion('${zoneId}')" style="padding:8px 10px;display:flex;align-items:center;cursor:pointer;user-select:none;background:rgba(255,255,255,0.02);">
                 <span style="width:6px;height:6px;border-radius:50%;background:${indicatorColor};margin-right:8px;flex-shrink:0;"></span>
                 <i class="fa-solid fa-chevron-right ef-arrow" id="arrow-${zoneId}" style="font-size:0.6rem;width:13px;transition:transform 0.2s;color:#64748b;"></i>
-                <span style="color:#ddd;font-size:0.85rem;">${zoneName}</span>
+                <span style="color:#ddd;font-size:0.85rem;">${_zoneLabel(zoneName)}</span>
                 ${countText}
             </div>
             <div id="${zoneId}" style="display:none;padding:8px;background:rgba(0,0,0,0.2);">
@@ -2403,7 +2412,7 @@ window.openAddAlertModal = function (zoneName) {
                 <button onclick="document.getElementById('manual-alert-modal').remove()" style="background:rgba(255,255,255,0.2);border:none;color:#fff;width:28px;height:28px;border-radius:50%;cursor:pointer;font-size:1rem;display:flex;align-items:center;justify-content:center;">&times;</button>
             </div>
             <div style="padding:18px;">
-                <div style="color:#94a3b8;font-size:0.82rem;margin-bottom:12px;"><i class="fa-solid fa-location-dot"></i> ${zoneName}</div>
+                <div style="color:#94a3b8;font-size:0.82rem;margin-bottom:12px;"><i class="fa-solid fa-location-dot"></i> ${_zoneLabel(zoneName)}</div>
                 <div style="margin-bottom:12px;">
                     <label style="display:block;color:#94a3b8;font-size:0.8rem;margin-bottom:4px;">특보 종류</label>
                     <select id="ma-warnType" style="width:100%;padding:10px;background:rgba(0,0,0,0.3);border:1px solid rgba(255,255,255,0.1);border-radius:8px;color:#fff;font-size:0.9rem;">
@@ -2471,7 +2480,7 @@ window.openEditAlertModal = function (zoneName, alertIdx) {
                 <button onclick="document.getElementById('manual-alert-modal').remove()" style="background:rgba(255,255,255,0.2);border:none;color:#fff;width:28px;height:28px;border-radius:50%;cursor:pointer;font-size:1rem;display:flex;align-items:center;justify-content:center;">&times;</button>
             </div>
             <div style="padding:18px;">
-                <div style="color:#94a3b8;font-size:0.82rem;margin-bottom:12px;"><i class="fa-solid fa-location-dot"></i> ${zoneName}</div>
+                <div style="color:#94a3b8;font-size:0.82rem;margin-bottom:12px;"><i class="fa-solid fa-location-dot"></i> ${_zoneLabel(zoneName)}</div>
                 <div style="margin-bottom:12px;">
                     <label style="display:block;color:#94a3b8;font-size:0.8rem;margin-bottom:4px;">특보 종류</label>
                     <select id="ma-warnType" style="width:100%;padding:10px;background:rgba(0,0,0,0.3);border:1px solid rgba(255,255,255,0.1);border-radius:8px;color:#fff;font-size:0.9rem;">
@@ -2712,7 +2721,7 @@ window.submitManualAlert = async function (zoneName, mode, alertIdx) {
         if (inner) renderManualInputTab(inner);
         if (typeof renderAlertSection === 'function') renderAlertSection();
 
-        alert(`${zoneName} ${warnType}${level} 등록 완료 (${result.applied ? '장부 반영됨' : '변경 없음'})`);
+        alert(`${_zoneLabel(zoneName)} ${warnType}${level} 등록 완료 (${result.applied ? '장부 반영됨' : '변경 없음'})`);
     } catch (e) {
         alert(`등록 실패: ${e.message}`);
     }
@@ -2720,7 +2729,7 @@ window.submitManualAlert = async function (zoneName, mode, alertIdx) {
 
 // --- 특보 삭제 (서버 zone tree에서 해제) ---
 window.deleteManualAlert = async function (zoneName) {
-    if (!confirm(`${zoneName}의 해당 특보를 해제(삭제)하시겠습니까?`)) return;
+    if (!confirm(`${_zoneLabel(zoneName)}의 해당 특보를 해제(삭제)하시겠습니까?`)) return;
 
     try {
         const resp = await fetch('/api/admin/manual-alert-release', {
@@ -2738,7 +2747,7 @@ window.deleteManualAlert = async function (zoneName) {
         if (inner) renderManualInputTab(inner);
         if (typeof renderAlertSection === 'function') renderAlertSection();
 
-        alert(`${zoneName} 특보 해제 완료`);
+        alert(`${_zoneLabel(zoneName)} 특보 해제 완료`);
     } catch (e) {
         alert(`해제 실패: ${e.message}`);
     }
@@ -2751,7 +2760,7 @@ window.openManualPushModal = function (zoneName) {
 
     // 해당 해역의 현재 특보 정보 수집
     const zoneAlerts = (appState.alerts || []).filter(a => a.zoneName === zoneName && !a.isCoastal);
-    let defaultTitle = `[${zoneName}] 해양특보 안내`;
+    let defaultTitle = `[${_zoneLabel(zoneName)}] 해양특보 안내`;   // 받는 사람에게 보이는 제목 — 보이는 이름(2026-11-28)
     let defaultContent = '';
     if (zoneAlerts.length > 0) {
         defaultContent = zoneAlerts.map(a => `${a.warnType} ${a.level} (${a.isPreliminary ? '발표예정' : '발효중'})`).join('\n');
@@ -2771,7 +2780,7 @@ window.openManualPushModal = function (zoneName) {
                 <button onclick="document.getElementById('manual-push-modal').remove()" style="background:rgba(255,255,255,0.2);border:none;color:#fff;width:28px;height:28px;border-radius:50%;cursor:pointer;font-size:1rem;display:flex;align-items:center;justify-content:center;">&times;</button>
             </div>
             <div style="padding:18px;">
-                <div style="color:#a78bfa;font-size:0.82rem;margin-bottom:12px;"><i class="fa-solid fa-location-dot"></i> 대상 해역: <strong>${zoneName}</strong></div>
+                <div style="color:#a78bfa;font-size:0.82rem;margin-bottom:12px;"><i class="fa-solid fa-location-dot"></i> 대상 해역: <strong>${_zoneLabel(zoneName)}</strong></div>
                 <div style="margin-bottom:12px;">
                     <label style="display:block;color:#94a3b8;font-size:0.8rem;margin-bottom:4px;">알림 제목</label>
                     <input type="text" id="mp-title" value="${defaultTitle}" style="width:100%;padding:10px;background:rgba(0,0,0,0.3);border:1px solid rgba(255,255,255,0.1);border-radius:8px;color:#fff;font-size:0.9rem;box-sizing:border-box;">
@@ -3489,7 +3498,7 @@ async function renderSubscriberTab(container) {
                     zones.forEach(function(z) {
                         var count = zc[z] || 0;
                         zoneHtml += '<div style="display:flex;justify-content:space-between;padding:3px 0 3px 16px;font-size:0.78rem;">'
-                            + '<span style="color:#94a3b8;">○' + z + '</span>'
+                            + '<span style="color:#94a3b8;">○' + _zoneLabel(z) + '</span>'
                             + '<span style="color:#818cf8;font-weight:600;">' + count + '명</span>'
                             + '</div>';
                     });
@@ -4020,7 +4029,7 @@ function _renderSuspiciousCaseCard(currentCase) {
     const zoneRows = (currentCase.zones || []).map(z => {
         return `
             <tr>
-                <td style="padding:8px 10px;color:#fcd34d;font-weight:600;">${_escapeHtml(z.name)}</td>
+                <td style="padding:8px 10px;color:#fcd34d;font-weight:600;">${_escapeHtml(_zoneLabel(z.name))}</td>
                 <td style="padding:8px 10px;color:#fef3c7;">${_escapeHtml(z.wrnTpNm || '-')}</td>
                 <td style="padding:8px 10px;color:#fef3c7;">${_escapeHtml(z.wrnLvlNm || '-')}</td>
                 <td style="padding:8px 10px;color:#d4a276;font-size:0.78rem;">${_escapeHtml(z.tmEf || '-')}</td>
@@ -4490,55 +4499,59 @@ async function renderMaintenanceFullTab(container) {
                 { id: 'mc-sst', label: '해수면온도' },
             ]},
         ]},
+        // [2026-11-23] 새 메뉴 화면(오른쪽 사이드바)이 기본이 되면서 그 폴더 순서대로 다시 짰다.
+        //   사용자 「통계나 점검의 기준이 예전에 머물러 있는 것 같아서 … 현재 상황에 맞게 수정」.
+        //   · 사이드바에서 한 줄인 것은 여기서도 한 항목이다 — 특보구역·현황(특보구역+활성특보 색칠) · 천기(천기+시정) ·
+        //     관제구역·항로(관제구역+항로·해역). 한 항목이 원래 버튼 두 개를 함께 막는다(index2.html applyFeatureBlocks).
+        //   · 없어진 것: 진북 정렬(버튼 삭제) · 「해양안전생활」 탭(아래 탭에서 빠짐 — 두 폴더로 나뉨).
+        //   · 새로 넣은 것: [전체 메뉴] 버튼 · 위험예측 · 너울.
+        //   · 막힌 줄은 사이드바에서 회색 + 「점검 중」으로 보인다(js/ocean-map/menu/ocean_menu.js _blocked).
         { id: 'main-ocean', label: '해양종합정보', children: [
-            { id: 'basemap-rltm', label: '배경지도 · 기본맵' },
-            { id: 'basemap-enc', label: '배경지도 · 전자해도' },
-            { id: 'basemap-coast', label: '배경지도 · 해안도' },
-            { id: 'basemap-osm', label: '배경지도 · 세계지도' },
-            { id: 'basemap-vworld', label: '배경지도 · 위성지도' },
-            { id: 'ov-current', label: '유향·유속' },
-            { id: 'ov-wind', label: '풍향·풍속' },
-            { id: 'ov-wave', label: '파고·파향' },
-            { id: 'ov-buoy', label: '기상부이', linked: ['weather-buoy'] },
-            { id: 'ov-warn-zone', label: '특보구역', linked: ['weather-alert'] },
-            { id: 'ov-warn-active', label: '활성특보 색칠' },
-            { id: 'ov-marine-zone', label: '해구도 (해구 전망표 포함)' },
-            { id: 'ov-other-wx', label: '천기' },
-            { id: 'ov-vsby', label: '시정' },
-            { id: 'ov-typhoon', label: '태풍' },
-            // ── 아래 6개는 해양안전(해양안전생활 지도)과 같은 버튼을 씀 → 막으면 두 화면 모두 막힘 ──
-            { id: 'ov-mudflat', label: '물빠짐 (해양안전 공용)' },
-            { id: 'ov-cctv', label: 'CCTV (해양안전 공용)' },
-            { id: 'ov-info', label: '안내 ⓘ (해양안전 공용)' },
-            { id: 'ov-gps', label: 'GPS · 내 위치 (해양안전 공용)' },
-            { id: 'ocean-bottomsheet', label: '해점 바텀시트 (해양안전 공용)' },
-            { id: 'ocean-search', label: '위치 검색창 (해양안전 공용)' },
-            { id: 'ov-northup', label: '진북 정렬' },
-            { id: 'ov-fav', label: '즐겨찾기' },
-        ]},
-        // [2026-09-10] 해양생활 → 해양안전생활 정식 전환에 맞춰 트리 갱신. 해양안전 8개 버튼 중
-        //   위험지형·사고정보·금지구역·항행경보·관제구역·항로해역은 이 화면 전용, 물빠짐·CCTV 는
-        //   위 해양종합정보 항목과 같은 버튼(공용).
-        { id: 'main-life', label: '해양안전생활', children: [
-            { id: 'ocean-safety', label: '해양안전 (지도 하위탭)', children: [
-                { id: 'sf-terrain', label: '위험지형 (노출암·간출암)' },
-                { id: 'sf-accident', label: '사고정보' },
-                { id: 'sf-banzone', label: '금지구역 (출입통제·낚시금지)' },
-                { id: 'sf-navwarn', label: '항행경보' },
-                { id: 'sf-vts', label: '관제구역' },
-                { id: 'sf-seaway', label: '항로·해역' },
+            { id: 'om-common', label: '지도 공통', children: [
+                { id: 'om-menu', label: '[전체 메뉴] 버튼 (사이드바 열기)' },
+                { id: 'basemap-rltm', label: '배경지도 · 기본맵' },
+                { id: 'basemap-enc', label: '배경지도 · 전자해도' },
+                { id: 'basemap-coast', label: '배경지도 · 해안도' },
+                { id: 'basemap-osm', label: '배경지도 · 세계지도' },
+                { id: 'basemap-vworld', label: '배경지도 · 위성지도' },
+                { id: 'ov-gps', label: '내 위치' },
+                { id: 'ov-info', label: '안내 ⓘ' },
+                { id: 'ocean-search', label: '위치 검색창' },
+                { id: 'ocean-bottomsheet', label: '해점 바텀시트 (지도를 눌렀을 때 뜨는 정보 창)' },
+                { id: 'ov-fav', label: '해점 즐겨찾기 ☆ (바텀시트 안)' },
             ]},
-            { id: 'life-activities', label: '해양생활 (활동 하위탭)', children: [
+            { id: 'om-weather', label: '해양기상정보 (사이드바 스위치)', children: [
+                { id: 'ov-warn-zone', label: '특보구역·현황', linked: ['weather-alert'] },
+                { id: 'ov-wave', label: '파고·파향' },
+                { id: 'ov-wind', label: '풍향·풍속' },
+                { id: 'ov-current', label: '유향·유속' },
+                { id: 'ov-buoy', label: '기상부이', linked: ['weather-buoy'] },
+                { id: 'ov-marine-zone', label: '해구기상 (해구 전망표 포함)' },
+                { id: 'ov-other-wx', label: '천기 (기온·강수·적설·하늘상태·시정예측)' },
+                { id: 'ov-typhoon', label: '태풍' },
+            ]},
+            { id: 'ocean-safety', label: '해양안전정보 (사이드바 [보기] — 묶음 전체)', children: [
+                { id: 'sf-navwarn', label: '항행경보 현황' },
+                { id: 'sf-risk', label: '위험예측' },
+                { id: 'sf-accident', label: '사고발생 이력·분석 (사고이력 선박·인명 · 사고분석)' },
+                { id: 'sf-terrain', label: '위험지형 (노출암·간출암)' },
+                { id: 'ov-mudflat', label: '갯벌 수위 예측' },
+                { id: 'sf-banzone', label: '출입통제·낚시금지' },
+                { id: 'sf-vts', label: '관제구역·항로' },
+                { id: 'ov-cctv', label: 'CCTV' },
+            ]},
+            { id: 'life-activities', label: '해양생활지수 (사이드바 [보기] — 묶음 전체)', children: [
                 { id: 'fishing', label: '바다낚시' },
                 { id: 'surfing', label: '서핑' },
-                { id: 'swimming', label: '해수욕' },
                 { id: 'scuba', label: '스킨스쿠버' },
                 { id: 'mudflat', label: '갯벌체험' },
                 { id: 'sea-parting', label: '바다갈라짐' },
-                { id: 'ls-basemap', label: '배경지도 고르기' },
-                { id: 'ls-gps', label: '내 위치' },
-                { id: 'ls-gubun', label: '갯바위/선상 전환' },
-                { id: 'ls-info', label: '활동 안내 ⓘ' },
+                { id: 'swell', label: '너울' },
+                { id: 'swimming', label: '해수욕' },
+                { id: 'ls-basemap', label: '지수 화면 · 배경지도 고르기' },
+                { id: 'ls-gps', label: '지수 화면 · 내 위치' },
+                { id: 'ls-gubun', label: '바다낚시 · 갯바위/선상 전환' },
+                { id: 'ls-info', label: '지수 화면 · 안내 ⓘ' },
             ]},
         ]},
         { id: 'main-etc', label: '탭 밖 기능', children: [
@@ -4550,11 +4563,20 @@ async function renderMaintenanceFullTab(container) {
             ]},
             { id: 'survey-popup', label: '설문조사 자동 팝업' },
         ]},
-        { id: 'main-promo', label: '공지사항' },
+        { id: 'main-promo', label: '뉴스·공지·어황' },
     ];
 
     // 트리 평탄화: id→label 조회 + 짝꿍(linked) 양방향 맵 구성
-    const featureFlat = {};
+    // 지금 목록에는 없지만 서버에 저장돼 있을 수 있는 옛 항목 — 「차단된 서비스」에 영문 id 가 그대로 보이지 않게 이름을 준다.
+    //   (2026-11-23 목록을 새 메뉴 구조로 다시 짜면서 빠졌다. 사용자 화면에서는 여전히 통한다 — index2.html buttonMap·tabMap, ocean_menu.js BLOCK_IDS.
+    //    목록에 체크 상자가 없으므로 [차단 기능 저장]을 누르면 지워진다 — 새 목록의 항목으로 다시 고른다.)
+    const featureFlat = {
+        'main-life': '(옛 항목) 해양안전생활 탭 전체 — 지금은 「해양안전정보」+「해양생활지수」',
+        'ov-warn-active': '(옛 항목) 활성특보 색칠 — 지금은 「특보구역·현황」',
+        'ov-vsby': '(옛 항목) 시정 — 지금은 「천기」',
+        'sf-seaway': '(옛 항목) 항로·해역 — 지금은 「관제구역·항로」',
+        'ov-northup': '(옛 항목) 진북 정렬 — 버튼이 없어졌다',
+    };
     const featureLinks = {};
     const featureParent = {};
     (function walk(nodes, parentId) {
