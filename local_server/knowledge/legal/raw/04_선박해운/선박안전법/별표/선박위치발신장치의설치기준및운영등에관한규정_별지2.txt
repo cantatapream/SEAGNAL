@@ -1,13 +1,13 @@
 [선박위치발신장치의 설치기준 및 운영 등에 관한 규정] 별지2 — 적합성 시험 결과 보고서
-출처: 국가법령정보센터 행정규칙 API target=admrul ID=2100000196913 (수집 2026-08-31)
-별표서식파일링크: /LSW/flDownload.do?flSeq=93974897
+출처: 국가법령정보센터 행정규칙 API target=admrul ID=2100000288654 (수집 2026-11-29)
+별표서식파일링크: /LSW/flDownload.do?flSeq=171802261
 
 [별지 제2호서식]                                                
 (앞쪽)
 적합성 시험 결과 보고서
 Conformance Test Report
 선박위치발신장치의 설치기준 및 운영 등에 관한 규정 제8조제5항에 따라 발급함
-issued under the provisions of MSC.1/Circ.1296 on Guidance on the survey and certification of compliance of ships with the requirements to transmit LRIT information issued by Ministry of Oceans and Fisheries, Republic of Korea
+issued under the provisions of MSC.1/Circ.1307, as revised on Guidance on the survey and certification of compliance of ships with the requirements to transmit LRIT information issued by Ministry of Oceans and Fisheries, Republic of Korea
 ┌───────────────────────────┬┐
 │선 박 명(Name of ship)                                ││
 ├───────────────────────────┼┤
@@ -36,14 +36,15 @@ issued under the provisions of MSC.1/Circ.1296 on Guidance on the survey and cer
 Ministry of Oceans and Fisheries
 LRIT정보를 전송하도록 지정된 선박설비가 아래 명시한 바와 같음을 인증합니다.
 THIS IS TO CERTIFY that the shipborne equipment designated to transmit LRIT information and specified below:
-.1 has been found to meet the requirement of the provision of regulations V/19-1.6 and V/19-1.7 and of the Revised performance standards and functional requirements for the long-range identification and tracking of ships adopted by resolution MSC.263(84) and:
+.1 has been found to meet the requirement of the provision of SOLAS regulations V/19-1.6 and V/19-1.7 and of the Revised performance standards and functional requirements for the long-range identification and tracking of ships adopted by resolution MSC.263(84), as amended and:
                                                                             
     .1 is of a type approved by the Administration in         □ Yes □ No  
-    accordance with the provisions of regulation                            
+    accordance with the provisions of SOLAS regulation                      
     V/19-1;                                                                 
                                                                             
     .2 is of a type approved by the Administration in         □ Yes □ No  
-    accordance with the provisions of regulation IV/14;                     
+    accordance with the provisions of SOLAS regulation                      
+    IV/14;                                                                  
                                                                             
     .3 has been certified by the Administration as meeting    □ Yes □ No  
     the requirements of IEC 60945(2002-08) and IEC                          
@@ -52,16 +53,16 @@ THIS IS TO CERTIFY that the shipborne equipment designated to transmit LRIT info
     General requirements - Methods of testing and                           
     required test results;                                                  
                                                                             
-    .4 is the ship security alert system of the ship and      □ Yes □ No  
-    has been found to comply with the provisions of                         
-    regulation XI-2/6; and of resolution MSC.136(76) on                     
+    .4 has been certified by the Administration as meeting    □ Yes □ No  
+    thr requirements of provisions of SOLAS regulation                      
+    XI-2/6; and of resolution MSC.136(76) on                                
     Performance standards for a ship security alert                         
     system/resolution MSC.147(77) on Adoption of the                        
     Revised performance standards for a ship security                       
     alert system;                                                           
                                                                             
-.2 has undergone conformance testing in accordance with the procedures and provisions set out in MSC.1/Circ.1257 and has shown that it can operate within the tolerances of the acceptance criteria stated in the aforesaid circular.
-적합성시험 완료 일자:                            .
+.2 has undergone conformance testing in accordance with the procedures and provisions set out in MSC.1/Circ.1307, as revised and has shown that it can operate within the tolerances of the acceptance criteria stated in the aforesaid circular.
+적합성시험 완료 날짜:                            .
 The conformance test was satisfactorily completed on(date of completion of testing)
 ┌───────────────────────────────────┐
 │선박설비 상세사항                                                     │
