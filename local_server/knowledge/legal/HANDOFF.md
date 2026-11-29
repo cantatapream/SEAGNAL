@@ -1537,6 +1537,10 @@ reach_eval 20→**18** · xref 0. **기준선은 하나도 건드리지 않았�
 ## 작업 로그 (append-only · 최신이 위)
 > 형식: `### [YYYY-MM-DD HH:MM KST] 🟢착수 / ✅완료 — 제목` + 무엇을·어떻게·진행률·다음.
 
+### [2026-11-29 15:39 KST] ✅완료 — 조석 후속 — 앵커 C 방식 구현·전수조사 수정·관리자 센터 조석 탭 구현
+① 앵커 정확도 측정(서해·남해 40곳×3일, 602번): 반정현파 최대 114cm(불가) · 10분 직선 1.7cm · 기준항 곡선×재료 1.3cm → 사용자 「C로 하자」. ② C 구현(collect_tide_ref_curves.js · services/tide_ref_curves.js · collectTideBedPages synthetic · 세 앵커 수집기 · /api/tide-field/status refCurve), 실측 1,440분 최대 1cm·평균 0.1cm, 독립 검토 반영. 기준항 122곳 곡선 수집은 02:40 예약(11곳 실측 뒤 · 12-01~)이 이어간다. ③ 전수조사 수정: 2027-01-02 표준항 원자료에 속초 줄이 28곳 섞임(93줄 제거, tide_hghlw_clean.js) · TideBED 벽파진 기준 지점 시각 날짜 하루 오류(tidebed_time_fix.js, 5곳 다시 대조 각 46건 최대 1분·1cm, 대조 0건을 합격으로 세던 구멍 수정) · 운영 중인 2026 파일 11-29~12-31 을 API 로(바뀐 줄 3,460·새 줄 100 — 원평항·어란진항 다른 지점 값, 소무의도·서거차도·선재도 12월 없음). ④ 관리자 센터 「조석」 탭(services/tide_year_job.js·routes/tide_year.js·admin_tide_year.js, 설계 tide_year_job.design.md — 설계 검토 2건·코드 검토 1건 반영, 시험 25건). 남은 일(사용자): main 머지·배포(2027-01-01 전이어야 C 가 첫날부터), 조석 검토 예약 작업·토큰·Fly secrets(TIDE_YEAR_ROUTINE_FIRE_URL·TOKEN·AUTOMATION_TOKEN). 작업 가지 claude/tidal-data-collection-plan-efk3jq.
+
+
 ### [2026-11-29 14:15 KST] 🟢착수 — 조석 후속 — 앵커 새벽 수집 대체 검증·전환 + 관리자 센터 조석 탭 구현
 사용자 2026-11-29 지시 「1번 2번 3번을 시작하자 … 논스톱으로 진행하되 문제가 있어서 검토가 필요한 부분이 있다면 나에게 알려줄」. ①서해·남해 앵커 실제 1분 곡선 vs 계산(재료+표준항 고저조+코사인) 정확도 측정 ②작으면 2027-01-01부터 새벽 수집을 계산으로 전환 ③크면 주 1회 중간안. 함께 관리자 센터 「조석」 탭(서버 수집·진행 상태 파일·세션 깨우기·하위 탭) 구현. 작업 가지 claude/tidal-data-collection-plan-efk3jq, main 머지 안 함.
 
