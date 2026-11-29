@@ -54,7 +54,7 @@ client/js/
 │   ├── backbutton.js
 │   ├── config.js
 │   ├── index2_patch.js
-│   ├── zone_split.js
+│   └── zone_split.js
 ├── engagement/  ← ⚡ 제보·설문
 │   ├── report_user.js
 │   ├── survey_user.js

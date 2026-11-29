@@ -8,6 +8,8 @@
  * 이 파일은 콘텐츠 관련 CRUD(생성/조회/수정/삭제) API를 관리합니다.
  * - 공지사항: GET/POST /api/notice, GET/POST /api/notices, DELETE /api/notice/:id
  * - 홍보 게시판: GET/POST /api/promo, GET /api/promo/:id, DELETE /api/promo/:id
+ *   (2026-11-29) GET /api/promo/:id?lite=1 — 글을 열 때 본문 속 사진(base64)을 「사진 주소 + 가로·세로」로 바꿔 글자만 먼저(services/promo_images.js)
+ *   · GET /api/promo/:id/img/:n — 그 사진 파일 · GET /api/promo/:id/full — 고치기용 원본(조회수 안 올림)
  * - 파일 업로드: POST /api/upload (이미지), POST /api/upload-file (문서)
  *
  * [연계 파일]
@@ -31,6 +33,7 @@ const { DATA_DIR } = require('../config/server_config');
 const { dataCache } = require('../services/cache_manager');
 const { upload } = require('../services/upload_manager');
 const { writeFileAtomic } = require('../services/atomic_write');
+const promoImages = require('../services/promo_images');
 
 // ============================================================================
 // 공지사항 API
@@ -436,11 +439,37 @@ router.get('/api/promo/:id', (req, res) => {
             }
         }
 
+        // ?lite=1 — 본문 안 사진을 「주소 + 가로·세로」로 바꿔 글자만 먼저 보낸다(앱 게시글 창 — 사진은 따로 받는 동안 그 크기만큼 스켈레톤, 2026-11-29)
+        if (req.query.lite === '1') return res.json({ ...post, views: count, content: promoImages.lite(post.id, post.content) });
         res.json({ ...post, views: count });
     } catch (e) {
         console.error('상세 조회 실패:', e);
         res.status(500).json({ error: '서버 오류' });
     }
+});
+
+/**
+ * 게시글 본문 안 n번째 사진 파일. 예: GET /api/promo/1795180541833/img/0?v=1a2b3c4d → image/jpeg
+ * v(사진 지문)가 주소에 들어 있어 사진이 바뀌면 주소가 바뀐다 — 그래서 오래 저장해 둬도 된다(1일).
+ * [연계] ← services/promo_images.lite 가 만든 주소 · client promo.js 게시글 창
+ */
+router.get('/api/promo/:id/img/:n', (req, res) => {
+    const all = Array.isArray(dataCache.promo) ? dataCache.promo : [];
+    const post = all.find(p => p && String(p.id) === String(req.params.id));
+    const n = parseInt(req.params.n, 10);
+    const im = post && Number.isInteger(n) && n >= 0 ? promoImages.nth(post.content, n) : null;
+    if (!im) return res.status(404).json({ error: '사진을 찾을 수 없습니다.' });
+    // 주소의 v 가 지금 사진과 다르면(그 사이 글이 고쳐져 사진 순서가 바뀜) 저장하지 않게 — 옛 주소에 새 사진이 하루 동안 남지 않게(검토 지적 2026-11-29)
+    const fresh = !req.query.v || String(req.query.v) === im.v;
+    res.set('Cache-Control', fresh ? 'public, max-age=86400' : 'no-store').type(im.mime).send(im.buf);
+});
+
+/** 고치기용 원본 본문 — 조회수를 올리지 않는다(종전 [수정]은 목록의 본문을 썼는데 목록에서 본문을 뺐다). [연계] ← client promo.js editPromoPost */
+router.get('/api/promo/:id/full', (req, res) => {
+    const all = Array.isArray(dataCache.promo) ? dataCache.promo : [];
+    const post = all.find(p => p && String(p.id) === String(req.params.id));
+    if (!post) return res.status(404).json({ error: '게시글을 찾을 수 없습니다.' });
+    res.set('Cache-Control', 'no-store').json(post);
 });
 
 // 게시글 저장/수정
