@@ -53,7 +53,7 @@ function showWindyPopup(zoneName) {
         <div class="windy-modal-overlay" onclick="closeWindyPopup()"></div>
         <div class="windy-modal-content">
             <div class="windy-modal-header">
-                <h3>🌀 ${zoneName} - Windy</h3>
+                <h3>🌀 ${(window.ZoneSplit && window.ZoneSplit.displayName) ? window.ZoneSplit.displayName(zoneName) : zoneName} - Windy</h3>
                 <button class="windy-close-btn" onclick="closeWindyPopup()">✕</button>
             </div>
             <div class="windy-iframe-container">
@@ -620,7 +620,7 @@ function createStatusCard(zoneName) {
 
     // 구역명
     const zoneNameEl = document.createElement('span');
-    zoneNameEl.textContent = zoneName;
+    zoneNameEl.textContent = (window.ZoneSplit && window.ZoneSplit.displayName) ? window.ZoneSplit.displayName(zoneName) : zoneName;   // 보이는 이름만 「전남광주…」(2026-11-28 — core/zone_split.js)
     zoneNameEl.style.cssText = `
         font-size: 0.9rem;
         font-weight: 600;
@@ -845,6 +845,22 @@ function createStatusCard(zoneName) {
             }
         });
         btnContainer.appendChild(allBtn);
+    }
+
+    // [구역 분할 2026-11-26] 새 두 구역 카드는 해구기상·윈디·종합정보를 회색으로 두고, 누르면 안내만 띄운다(alerts/render.js 와 같은 규칙 — core/zone_split.js).
+    //   「기상예보」는 위에서 만든 진짜 버튼을 그대로 둔다(사용자 2026-11-27 「기상예보 버튼 열어줘」).
+    if (window.ZoneSplit && window.ZoneSplit.isPending(zoneName)) {
+        const made = [...btnContainer.querySelectorAll('button')];
+        const cssOf = (label) => { const b = made.find((x) => x.textContent.trim() === label) || made[0]; return b ? b.style.cssText + ';' : ''; };
+        const liveForecast = made.find((x) => x.textContent.trim() === '기상예보');
+        const off = ['해구기상', '윈디', '종합정보'].map((label) => {
+            const b = window.ZoneSplit.makeDisabledButton(label, '', cssOf(label));
+            _applyFlex(b);
+            return b;
+        });
+        btnContainer.innerHTML = '';
+        if (liveForecast) btnContainer.appendChild(liveForecast);
+        off.forEach((b) => btnContainer.appendChild(b));
     }
 
     header.appendChild(btnContainer);
