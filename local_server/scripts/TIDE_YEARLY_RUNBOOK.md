@@ -161,6 +161,16 @@ TIDEBED_KEYS="키1,키2,키3" NODE_USE_ENV_PROXY=1 node --no-warnings local_serv
 - 날마다 고조·저조 = `findTidePeaks(전날+그날+다음날 1분 곡선, 그날)`(바텀시트와 같다). 결과 `points_${Y}/tidebed_full/<id>.json`(이어받기용으로 마지막 이틀 원자료만 남긴다).
 - 특정 지점만: `--ids 211,1188`.
 
+### ⑤-b 올해 파일의 남은 날짜도 API 와 맞춰 본다 (2026-11-29 추가)
+다음 해 파일만 새로 만들면 **올해 남은 날(11월 말~12월)은 옛 파일 그대로** 쓰인다. 2026-11-29 에 운영 중이던 2026 파일의 11-29~12-31 을
+API 와 견주니 164곳 중 161곳이 달랐고(93곳은 1분·1cm 이하), **원평항·어란진항은 다른 지점 값**(최대 5시간·4m), 어청도 27분·23cm,
+동해 여러 곳 수십 분, 소무의도·서거차도·선재도는 12월 줄이 아예 없었다. 그래서 남은 날짜만 API 로 다시 쓴다:
+```bash
+TIDE_HGHLW_KEYS="키1,키2,키3" NODE_USE_ENV_PROXY=1 node local_server/scripts/refresh_tide_year_range.js $((Y-1)) <오늘 YYYYMMDD> $((Y-1))1231 --cache <임시폴더>/api.json          # 바뀔 줄 수만
+TIDE_HGHLW_KEYS=… node local_server/scripts/refresh_tide_year_range.js $((Y-1)) <오늘> $((Y-1))1231 --cache <임시폴더>/api.json --write  # 쓰기
+```
+- 구간 밖 줄은 손대지 않는다(쓴 뒤 「구간 밖 바뀐 줄 0」을 확인했다). 섞여 온 줄은 같은 cleanForeign 으로 뺀다. 호출 ≈ 지점 수 × 남은 날(2026: 5,412번 · 조석예보 API 한도).
+
 ### ⑥ 마무리
 1. `node local_server/scripts/build_tide_points_year.js ${Y} --write` — ⑤ 를 다 덮은 곳이 `tidebed실측` 으로 바뀐다.
 2. 확인: 지점 방식 표(도구가 찍음) · 지점 파일 수 = 목록 수 · 모든 파일 그 해 일수(365/366) · `index.json` 에 `없음` 0곳.
