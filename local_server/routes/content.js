@@ -8,6 +8,9 @@
  * 이 파일은 콘텐츠 관련 CRUD(생성/조회/수정/삭제) API를 관리합니다.
  * - 공지사항: GET/POST /api/notice, GET/POST /api/notices, DELETE /api/notice/:id
  * - 홍보 게시판: GET/POST /api/promo, GET /api/promo/:id, DELETE /api/promo/:id
+ *   (2026-11-29) GET /api/promo 목록은 본문(content)을 빼고 보낸다 — 사진이 본문 안에 base64 로 들어 있어 목록이 9.5MB 였다(사용자 「제목, 날짜 정도만 있어도 되는데」).
+ *   GET /api/promo/:id?lite=1 — 본문의 사진을 주소+크기로 바꿔 글자만 먼저(services/promo_images.js) · GET /api/promo/:id/img/:n — 그 사진 파일
+ *   GET /api/promo/:id/full — 고치기용 원본 본문(조회수 안 올림)
  * - 파일 업로드: POST /api/upload (이미지), POST /api/upload-file (문서)
  *
  * [연계 파일]
@@ -30,6 +33,10 @@ const path = require('path');
 const { DATA_DIR } = require('../config/server_config');
 const { dataCache } = require('../services/cache_manager');
 const { upload } = require('../services/upload_manager');
+const promoImages = require('../services/promo_images');
+
+/** 목록용 — 본문(content)만 뺀 글. 예: listItem({id:1,title:'t',content:'<p>…</p>'}) → {id:1,title:'t'} [연계] ← GET /api/promo */
+function listItem(p) { if (!p || typeof p !== 'object') return p; const { content, ...rest } = p; return rest; }
 
 // ============================================================================
 // 공지사항 API
@@ -346,13 +353,13 @@ router.get('/api/promo', (req, res) => {
         const totalPages = Math.max(1, Math.ceil(total / limit));
         const offset = (page - 1) * limit;
         return res.json({
-            data: sorted.slice(offset, offset + limit),
+            data: sorted.slice(offset, offset + limit).map(listItem),
             pagination: { page, limit, total, totalPages }
         });
     }
 
-    // 기존 동작: raw array (일반 사용자 화면 호환)
-    res.json(all);
+    // 기존 동작: raw array (일반 사용자 화면 호환) — 본문은 빼고(목록은 분류·제목·고정·날짜·조회만 쓴다. 본문은 글을 열 때 GET /api/promo/:id)
+    res.json(all.map(listItem));
 });
 
 // 게시글 상세 조회 (조회수 증가)
@@ -399,11 +406,35 @@ router.get('/api/promo/:id', (req, res) => {
         dataCache.promo = posts;
         // dataCache.lastUpdate.promo 는 dead code 로 제거 (refreshCache 가 mtime 으로 자동 갱신)
 
+        // ?lite=1 — 본문 안 사진을 「주소 + 가로·세로」로 바꿔 글자만 먼저 보낸다(앱 게시글 창 — 사진은 따로 받는 동안 그 크기만큼 자리를 잡는다)
+        if (req.query.lite === '1') return res.json(Object.assign({}, posts[index], { content: promoImages.lite(posts[index].id, posts[index].content) }));
         res.json(posts[index]);
     } catch (e) {
         console.error('상세 조회 실패:', e);
         res.status(500).json({ error: '서버 오류' });
     }
+});
+
+/**
+ * 게시글 본문 안 n번째 사진 파일. 예: GET /api/promo/1795180541833/img/0?v=1a2b3c4d → image/jpeg
+ * v(사진 지문)가 주소에 들어 있어 사진이 바뀌면 주소가 바뀐다 — 그래서 오래 저장해 둬도 된다(1일).
+ * [연계] ← services/promo_images.lite 가 만든 주소 · client promo.js 게시글 창
+ */
+router.get('/api/promo/:id/img/:n', (req, res) => {
+    const all = Array.isArray(dataCache.promo) ? dataCache.promo : [];
+    const post = all.find(p => p && String(p.id) === String(req.params.id));
+    const n = parseInt(req.params.n, 10);
+    const im = post && Number.isInteger(n) && n >= 0 ? promoImages.nth(post.content, n) : null;
+    if (!im) return res.status(404).json({ error: '사진을 찾을 수 없습니다.' });
+    res.set('Cache-Control', 'public, max-age=86400').type(im.mime).send(im.buf);
+});
+
+/** 고치기용 원본 본문 — 조회수를 올리지 않는다(종전 [수정]은 목록의 본문을 썼는데 목록에서 본문을 뺐다). [연계] ← client promo.js editPromoPost */
+router.get('/api/promo/:id/full', (req, res) => {
+    const all = Array.isArray(dataCache.promo) ? dataCache.promo : [];
+    const post = all.find(p => p && String(p.id) === String(req.params.id));
+    if (!post) return res.status(404).json({ error: '게시글을 찾을 수 없습니다.' });
+    res.set('Cache-Control', 'no-store').json(post);
 });
 
 // 게시글 저장/수정

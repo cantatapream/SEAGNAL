@@ -177,7 +177,7 @@ client/js/
 │   │   ├── ocean_overlay_labels.js
 │   │   ├── ocean_overlay.js
 │   ├── menu/
-│   │   ├── ocean_menu.js
+│   │   └── ocean_menu.js
 │   ├── observation/
 │   │   ├── ocean_buoy.js
 │   ├── timeline/

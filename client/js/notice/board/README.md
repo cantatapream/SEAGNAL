@@ -42,3 +42,16 @@ index.html 의 script 태그 순서를 따름 — 변경 금지 (번들러 없�
 - 폰(600px 이하)에서 글쓰기·수정 창(`.promo-editor-modal-content`)은 화면을 꽉 채운다(`height:100%`·`margin:0`). 위 여백이 없어 머리(「글 수정」·댓글 허용·닫기)가 휴대폰 상태표시줄 밑으로 들어갔다(사용자 지적).
 - `style.css` 에서 그 창의 위를 `env(safe-area-inset-top)` 만큼 띄운다 — 앱 머리말 `.main-header` 가 쓰는 것과 같은 값.
 - 시험: `local_server/scripts/test_promo_detail_ui.js` ⑧(글자 확인 — 시험용 브라우저는 상태표시줄 높이가 0 이라 화면으로는 못 잰다).
+
+## 게시글 열기 — 가운데 스피너 · 글자 먼저 · 사진은 그 크기만큼 스켈레톤 (2026-11-29)
+
+- 사용자: 「게시글을 눌렀을 때 게시글 창이 켜질때까지 가운데 로딩스피너가 돌다가 게시글이 로딩되면 켜지도록」 · 「사진 그 크기만큼의 영역은 스켈레톤으로 표시되다 로딩되면 바로 표출 … 텍스트는 먼저 나오고」 · 목록은 「제목, 날짜 정도만 있어도 되는데」.
+- 원인(운영 실측 2026-11-28): 사진 있는 글 21개 중 19개가 사진을 본문 안에 base64 로 담고 있어 글 하나가 최대 1.3MB, 목록(`GET /api/promo`)은 모든 글 본문을 실어 9.5MB·2.7초였다.
+- 서버(`local_server/routes/content.js` · `services/promo_images.js`):
+  - 목록은 본문(`content`) 없이 보낸다.
+  - `GET /api/promo/:id?lite=1` — 본문 속 사진을 `<img src="/api/promo/:id/img/:n?v=지문" width height>` 로 바꿔 글자만 보낸다(가로·세로는 그림 파일 머리에서 읽는다 — 운영 사진 99장 모두 읽힘, 「APK 업데이트 안내」 1.29MB → 4.5KB).
+  - `GET /api/promo/:id/img/:n` — 그 사진 파일(하루 저장 허용 · 사진이 바뀌면 `v` 가 바뀐다).
+  - `GET /api/promo/:id/full` — [수정]용 원본 본문(조회 수 안 올림). 종전 [수정]은 목록의 본문을 썼다.
+- 앱(`promo.js`): `openPromoDetail` 이 받는 동안 `promoOpenSpinner`(가운데, 화면을 투명하게 덮어 다른 곳 눌림 막음) → 받으면 창. `promoImageSkeletons` 가 사진에 `.pimg-wait`(반짝이는 회색) — 자리는 서버가 적어 준 비율 그대로, 크기를 모르는 바깥 주소 사진은 16:9. 받는 사이 다른 글을 누르면 나중 글만 연다.
+- 검색은 제목만(목록에 본문이 없다).
+- 시험: `local_server/scripts/test_promo_lite.js`(서버 14) · `test_promo_detail_ui.js` ⑩⑪(스피너·스켈레톤 — 받는 속도를 시험이 붙잡아 확인).

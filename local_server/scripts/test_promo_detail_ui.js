@@ -36,8 +36,15 @@ const BODY = '<p>새로 생긴 기능과 고친 문제를 알려드려요.</p>' 
     '<h3>' + (i + 1) + '. 시험 항목</h3><p>○ 통보문이나 기상청 날씨해설에 「풍랑경보·태풍특보로 바뀔 가능성」이 적혀 있으면 알려 드려요. 해당 특보구역 뱃지에 ▲ 표시가 붙어요.</p>').join('');
 const POSTS = {
     1: { id: 1, title: '기능 추가·버그 수정 안내(\'26. 11. 18. ~ 19.)', createdAt: '2026.11.19 22:12', views: 1, content: BODY, format: 'md', allowComments: true, attachments: [] },
-    2: { id: 2, title: '댓글을 막아 둔 글', createdAt: '2026.11.19 10:00', views: 3, content: '<p>짧은 글</p>', allowComments: false, attachments: [] }
+    2: { id: 2, title: '댓글을 막아 둔 글', createdAt: '2026.11.19 10:00', views: 3, content: '<p>짧은 글</p>', allowComments: false, attachments: [] },
+    // 2026-11-29: 서버가 ?lite=1 로 보내는 모양 — 사진은 주소 + 가로·세로(services/promo_images.lite)
+    3: { id: 3, title: '사진 있는 글', createdAt: '2026.11.29 10:00', views: 0, format: 'md', allowComments: true, attachments: [],
+        content: '<p id="t-first">사진 앞 글자</p><p><img src="/api/promo/3/img/0?v=ab12cd34" alt="지도" width="720" height="378" data-pimg="0" loading="lazy" decoding="async"></p><p>사진 뒤 글자</p>' }
 };
+const PNG1 = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=', 'base64');
+// 받는 속도를 시험이 정한다 — gate.detail/gate.img 가 풀릴 때까지 응답을 붙잡는다
+const gate = { detail: null, img: null, seen: [] };
+const hold = () => { let open; const p = new Promise((r) => { open = r; }); p.open = open; return p; };
 
 let pass = 0, fail = 0;
 /** 사례 하나. 실패도 모두 찍고 끝에 요약. @param {string} name @param {function} fn [연계] ← 아래 시나리오 */
@@ -48,7 +55,8 @@ async function check(name, fn) { try { await fn(); console.log('✅', name); pas
     try {
         const app = express();
         app.get('/api/promo', (req, res) => res.json([]));
-        app.get('/api/promo/:id', (req, res) => POSTS[req.params.id] ? res.json(POSTS[req.params.id]) : res.status(404).json({}));
+        app.get('/api/promo/:id', async (req, res) => { gate.seen.push(req.originalUrl); if (gate.detail) await gate.detail; POSTS[req.params.id] ? res.json(POSTS[req.params.id]) : res.status(404).json({}); });
+        app.get('/api/promo/:id/img/:n', async (req, res) => { if (gate.img) await gate.img; res.type('image/png').send(PNG1); });
         app.get('/api/reactions/counts', (req, res) => res.json({}));
         app.get('/api/reactions', (req, res) => res.json({ heartCount: 2, thumbsCount: 1, wowCount: 0, myReaction: null }));
         app.get('/api/comments/counts', (req, res) => res.json({}));
@@ -131,6 +139,29 @@ async function check(name, fn) { try { await fn(); console.log('✅', name); pas
             await p.fill('#comment-input-textarea', '');
             await p.$eval('#comment-input-textarea', (t) => t.dispatchEvent(new Event('input', { bubbles: true })));
             assert.ok(Math.abs((await h()) - h0) < 1, '글을 지웠는데 다시 낮아지지 않았다');
+        });
+        await check('⑩ 게시글을 누르면 받는 동안 화면 가운데 도는 표시 → 다 받으면 창이 열리고 표시는 사라진다 · 글은 ?lite=1 로 받는다(사용자 2026-11-29)', async () => {
+            await p.evaluate(() => window.closePromoDetail && window.closePromoDetail());
+            gate.detail = hold(); gate.img = hold(); gate.seen.length = 0;
+            await p.evaluate(() => { window.openPromoDetail(3); });
+            await p.waitForSelector('#promo-open-spinner', { timeout: 3000 });
+            const mid = await p.$eval('#promo-open-spinner .box', (e) => { const r = e.getBoundingClientRect(); return { cx: r.left + r.width / 2, cy: r.top + r.height / 2 }; });
+            assert.ok(Math.abs(mid.cx - 206) < 3 && Math.abs(mid.cy - 457.5) < 3, '가운데가 아니다 ' + JSON.stringify(mid));
+            assert.ok(await p.$eval('#promo-detail-modal', (e) => e.classList.contains('hidden')), '받기 전에 창이 열렸다');
+            gate.detail.open(); gate.detail = null;
+            await p.waitForFunction(() => !document.getElementById('promo-detail-modal').classList.contains('hidden'));
+            assert.strictEqual(await p.$('#promo-open-spinner'), null, '창이 열렸는데 표시가 남았다');
+            assert.ok(gate.seen.some((u) => /\/api\/promo\/3\?lite=1/.test(u)), JSON.stringify(gate.seen));
+        });
+        await check('⑪ 글자는 먼저 보이고, 사진 자리는 실제 사진 비율(720:378)만큼 스켈레톤 → 사진이 오면 바로 사진(스켈레톤 사라짐)', async () => {
+            const st = await p.$eval('#promo-detail-content img', (im) => { const r = im.getBoundingClientRect(); return { w: r.width, h: r.height, wait: im.classList.contains('pimg-wait'), anim: getComputedStyle(im).animationName, src: im.getAttribute('src') }; });
+            assert.ok(st.wait && st.anim === 'pimg-shimmer', '스켈레톤이 아니다 ' + JSON.stringify(st));
+            assert.ok(st.w > 200 && Math.abs(st.h - st.w * 378 / 720) < 2, '자리가 사진 비율이 아니다 ' + JSON.stringify(st));
+            assert.ok(/^http:\/\/127\.0\.0\.1:\d+\/api\/promo\/3\/img\/0\?v=ab12cd34$/.test(await p.$eval('#promo-detail-content img', (im) => im.src)), '사진 주소');
+            assert.ok(await p.isVisible('#t-first'), '글자가 먼저 보여야 한다');
+            await p.screenshot({ path: path.join(SHOT, 'promo_412_skeleton.png') });
+            gate.img.open(); gate.img = null;
+            await p.waitForFunction(() => { const im = document.querySelector('#promo-detail-content img'); return im.complete && !im.classList.contains('pimg-wait'); }, null, { timeout: 5000 });
         });
         await check('⑤ 「댓글 N개」 줄이 없고, 그 자리에 ❤️👍😮 + 오른쪽 끝 「작성 가이드라인」 · 제목 아래에는 반응 버튼이 없다', async () => {
             assert.equal(await p.$('#comment-count-label'), null);
