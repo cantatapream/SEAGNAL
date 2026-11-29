@@ -107,6 +107,20 @@ function writeAllCollected(root) {
         job._refresh();
         assert.strictEqual(job.status().stages.find(s => s.id === 'edge').state, 'incomplete');
     });
+    await check('B3 기준항 곡선 — 다음 해 01-01 이 API 에 없어도(required 366) 다 받은 것으로 · 옛 진행표(required 없음)는 367', async () => {
+        const root = path.join(tmp, 'volB3');
+        const { job } = makeJob({ root }); job.start(2027);
+        const f = path.join(root, '2027', 'ref_curves_2027', '_progress.json');
+        fs.mkdirSync(path.dirname(f), { recursive: true });
+        fs.writeFileSync(f, JSON.stringify({ of: 2, daysPerRef: 367, required: 366, edgeMissing: 2, days: { A: 366, B: 367 } }));
+        job._refresh();
+        let st = job.status().stages.find(s => s.id === 'ref');
+        assert.strictEqual(st.done, st.total); assert.ok(st.label.startsWith('2 / 2'), st.label);
+        fs.writeFileSync(f, JSON.stringify({ of: 2, daysPerRef: 367, days: { A: 366, B: 367 } }));
+        job._refresh();
+        st = job.status().stages.find(s => s.id === 'ref');
+        assert.ok(st.done < st.total); assert.ok(st.label.startsWith('1 / 2'), st.label);
+    });
 
     // ── C ──
     await check('C1 조석예보 계열은 낮에도 띄우고, TideBED 는 02:40 전엔 안 띄운다 · 계열마다 하나', async () => {

@@ -160,8 +160,10 @@ function createJob(deps = {}) {
         out.verify = { done: vDays, total: pts.length * 12, label: `${vDone} / ${pts.length}곳` };
         // ②-c — 도구가 남긴 진행표
         const pg = readJson(path.join(P.ref(), '_progress.json'), null);
-        const rDays = pg ? Object.values(pg.days || {}).reduce((a, b) => a + Math.min(b, pg.daysPerRef || 367), 0) : 0, rTot = pg ? pg.of * (pg.daysPerRef || 367) : 0;
-        out.ref = { done: rDays, total: rTot || 1, label: pg ? `${Object.values(pg.days || {}).filter(d => d >= (pg.daysPerRef || 367)).length} / ${pg.of}곳` : (out.verify.done >= out.verify.total && out.verify.total ? '대기' : '② 뒤') };
+        // need = 기준항 하나가 「끝」인 날 수 — 다음 해 01-01 은 API 에 아직 없을 수 있어 도구가 required(=daysPerRef−1)로 적는다(edge 와 같은 취급)
+        const need = pg ? (pg.required || pg.daysPerRef || 367) : 367;
+        const rDays = pg ? Object.values(pg.days || {}).reduce((a, b) => a + Math.min(b, need), 0) : 0, rTot = pg ? pg.of * need : 0;
+        out.ref = { done: rDays, total: rTot || 1, label: pg ? `${Object.values(pg.days || {}).filter(d => d >= need).length} / ${pg.of}곳` : (out.verify.done >= out.verify.total && out.verify.total ? '대기' : '② 뒤') };
         if (!pg) out.ref.done = 0;
         // ⑤
         const flagged = ((s.review.rounds[1] || {}).flaggedIds) || [];

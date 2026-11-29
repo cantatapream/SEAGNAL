@@ -137,6 +137,7 @@ TIDEBED_KEYS="키1,키2,키3" NODE_USE_ENV_PROXY=1 node --no-warnings local_serv
   **다음 해 1월 1일 전에 저장소(main)에 들어가 배포돼야** 그해 첫날부터 쓰인다(없으면 서버가 예전처럼 TideBED 를 부른다 — 안전).
 - 배포 뒤 `GET /api/tide-field/status` 의 `refCurve.missingRef` 를 본다 — 앵커가 쓰는 기준항 중 곡선이 없는 곳. 있으면 `--codes` 로 더 받는다.
 - 원리·측정: `TIDE_FIELD_README.md` 「C 방식」.
+- ⚠**다음 해 01-01 은 TideBED 가 아직 안 줄 수 있다**(2026-11-30 실측: 2028-01-01 → 「자료 없음」). 도구는 그날을 빼고 366일이면 「다 받음」으로 센다(`_progress.json` 의 `required`) — 실행마다 한 번 다시 물어 나오면 채운다. 그날이 없으면 12-31 밤 늦게 조시차가 음수인 앵커만 서버가 예전처럼 TideBED 를 부른다(안전).
 
 ### ③ 표준항 파일 — `tide_data_${Y}.js`
 ```bash
@@ -278,7 +279,7 @@ TideBED 는 새벽에만, 조석예보 API 는 한도가 풀릴 때마다 돌아
 □ 0 키 3개(2·3번은 사용자에게) · apis.data.go.kr 허용 · 그 해 폴더(_stations.txt·.gitignore·_points.csv) · 작업 가지 · handoff start
 □ 0 예약 작업 둘 만들기(00:05/06:05/12:05/18:05 · 02:40)
 □ ① 표준항 166곳 전부 <코드>.csv  □ ①-b --edge  (다음 해 01-01 이 적게 오면 나중에 다시)
-□ ② 임의항 「남음 0곳」  □ ②-c 기준항 곡선 전부 367일
+□ ② 임의항 「남음 0곳」  □ ②-c 기준항 곡선 전부 367일(다음 해 01-01 이 API 에 없으면 366일 = 끝)
 □ ③ tide_data_${Y}.js --write (전 지점 그 해 일수)
 □ ④ 보고서 → ⑤ --over-min 2 실측 → ⑥ --write
 □ verify_all.sh 새로 깨진 것 0 · index.json 에 없음 0

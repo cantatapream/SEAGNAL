@@ -42,10 +42,15 @@ const TD = process.env.TIDE_DATA_ROOT || path.join(__dirname, '..', '..', 'clien
 const OUT = path.join(TD, `ref_curves_${YEAR}`);
 const BREAKER = 8;
 const DAYS_SPAN = (YEAR % 4 === 0 && (YEAR % 100 !== 0 || YEAR % 400 === 0) ? 366 : 365) + 2;   // 전해 12-31 ~ 다음 해 01-01 — 2028(윤년)은 368일(독립 검토)
+// 다음 해 01-01 은 API 가 아직 안 주는 해가 있다(2026-11-30 실측: 2028-01-01 → 「자료 없음」, 표준항 API 도 17곳만 준다).
+// 그날은 있으면 받고 없으면 「끝」으로 친다 — 실행마다 한 번씩 다시 물어 나오면 채운다(서버 ① --edge 와 같은 취급, 설계 §9-13).
+const EDGE_YMD = `${YEAR + 1}0101`, REQUIRED = DAYS_SPAN - 1;
+const isComplete = days => Object.keys(days).length >= DAYS_SPAN || (Object.keys(days).length >= REQUIRED && !days[EDGE_YMD]);
+const EDGE_MISSING = new Set();   // 이번 실행에서 다음 해 01-01 이 「자료 없음」이던 기준항
 const PROG = {};   // 기준항 코드 → 받은 날 수(진행표 _progress.json — 받는 도중에도 쓴다)
 let REFS_TOTAL = 0;
 /** 진행표를 쓴다 — 서버 「조석」 탭 게이지가 gz 를 풀지 않고 읽는다. 끊겨도(중단·배포) 받은 데까지 보이게 저장할 때마다(독립 검토 M2). */
-function writeProgress() { try { fs.writeFileSync(path.join(OUT, '_progress.json'), JSON.stringify({ at: new Date().toISOString(), of: REFS_TOTAL, daysPerRef: DAYS_SPAN, days: PROG })); } catch (e) { /* 진행표 실패는 수집을 막지 않는다 */ } }
+function writeProgress() { try { fs.writeFileSync(path.join(OUT, '_progress.json'), JSON.stringify({ at: new Date().toISOString(), of: REFS_TOTAL, daysPerRef: DAYS_SPAN, required: REQUIRED, edgeMissing: EDGE_MISSING.size, days: PROG })); } catch (e) { /* 진행표 실패는 수집을 막지 않는다 */ } }
 const norm = s => String(s).replace(/\(.*?\)/g, '').replace(/(항|도)$/, '');
 
 const keys = (process.env.TIDEBED_KEYS || '').split(',').map(s => s.trim()).filter(Boolean).map(k => ({ k, left: BUDGET }));
@@ -111,6 +116,7 @@ async function doRef(ref) {
         const r = await day(ref.from.lat, ref.from.lon, ymd);
         if (r === null) { if (++failStreak >= BREAKER) stop = stop || `연속 ${BREAKER}회 실패`; break; }
         failStreak = 0;
+        if (r === 'nogrid' && ymd === EDGE_YMD) { EDGE_MISSING.add(ref.code); break; }   // 다음 해 첫날은 아직 없을 수 있다 — 위 EDGE_YMD 설명
         if (r === 'nogrid') { console.log(`  ⚠ ${ref.name}: ${ref.from.id} 좌표가 ${ymd} 에 격자 없음 — 이 기준항은 멈춘다`); break; }
         if (norm(r.ref) !== norm(ref.name)) { console.log(`  ⚠ ${ref.name}: ${ymd} 응답 기준항이 「${r.ref}」 — 싣지 않는다`); continue; }
         rec.days[ymd] = r.h; n++;
@@ -150,14 +156,14 @@ async function main() {
         if (stop) break;
         const n = await doRef(r);
         have += n;
-        if (n < DAYS_SPAN) console.log(`  ${r.code} ${r.name}: ${n}/${DAYS_SPAN}일`);
+        if (n < DAYS_SPAN) console.log(`  ${r.code} ${r.name}: ${n}/${DAYS_SPAN}일${EDGE_MISSING.has(r.code) && n >= REQUIRED ? ` — 다 받음(${EDGE_YMD} 은 API 에 아직 없음)` : ''}`);
     }
     // 끝난 곳 수를 다시 센다(멈춘 뒤 남은 곳은 위 반복에서 빠졌으므로 파일로)
     let done = 0, days = 0; const prog = {};
-    for (const r of [...refs.values()]) { const f = path.join(OUT, r.code + '.refgz'); if (!fs.existsSync(f)) continue; const d = Object.keys(JSON.parse(zlib.gunzipSync(fs.readFileSync(f)).toString()).days).length; prog[r.code] = d; if (list.includes(r)) { days += d; if (d >= DAYS_SPAN) done++; } }
+    for (const r of [...refs.values()]) { const f = path.join(OUT, r.code + '.refgz'); if (!fs.existsSync(f)) continue; const dd = JSON.parse(zlib.gunzipSync(fs.readFileSync(f)).toString()).days, d = Object.keys(dd).length; prog[r.code] = d; if (list.includes(r)) { days += d; if (isComplete(dd)) done++; } }
     // 진행표 — 서버 「조석」 탭 게이지가 gz 122개를 풀지 않고 읽는다(설계 §9-7)
     Object.assign(PROG, prog); REFS_TOTAL = refs.size; writeProgress();
-    console.log(`끝: 호출 ${calls}번 · 다 받은 기준항 ${done}/${list.length} · 날 ${days}/${total} · 멈춘 까닭: ${stop || '남은 것 없음'} · 키별 남은 횟수 ${keys.map(k => k.left)}`);
+    console.log(`끝: 호출 ${calls}번 · 다 받은 기준항 ${done}/${list.length}${EDGE_MISSING.size ? `(${EDGE_YMD} 은 API 에 아직 없어 ${EDGE_MISSING.size}곳 빼고 셈)` : ''} · 날 ${days}/${total} · 멈춘 까닭: ${stop || '남은 것 없음'} · 키별 남은 횟수 ${keys.map(k => k.left)}`);
     toolResult(stop, calls);
 }
 main();
