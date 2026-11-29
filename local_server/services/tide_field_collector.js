@@ -316,7 +316,9 @@ async function collectOne(anchor, yyyymmdd, opts = {}) {
     // [새벽 빈칸 메우기 — 2026-10-18] 옆날 파일의 spill 을 먼저 쓰고, 모자라면 옆날 한 페이지만 받는다
     //   (services/tide_curve_edges.js). 옆날 페이지도 하루치와 같은 좌표(보정됐으면 보정 좌표)로 받는다.
     const edgeIo = (lat, lon) => ({
-        readNeighbor: (ymd) => Edges.readJson(curvePath(anchor.id, ymd)),
+        // 지점 시각 날짜를 바로잡기 전(timeFix 없음)에 쓴 옆날 파일의 spill 은 쓰지 않는다 — 벽파진 기준 앵커는 날짜가 하루 밀려 저장됐다
+        //   (2026-11-29 독립 검토 2 · services/tidebed_time_fix.js). 그때는 옆날 한 페이지를 새로 받는다(전환기 며칠만).
+        readNeighbor: (ymd) => { const j = Edges.readJson(curvePath(anchor.id, ymd)); return j && j.timeFix ? j : null; },
         // 못 받았으면 null(빈 배열과 구분 — fillEdges 가 장애로 센다)
         fetchPage: (reqYmd, page) => collectTideBedPages(lat, lon, String(reqYmd), [page]).then(r => (r && r.loadedPages && r.loadedPages.length) ? r.items : null)
     });
@@ -405,7 +407,8 @@ function writeCurve(anchor, yyyymmdd, rec) {
         stationCode: anchor.stationCode || null,
         date: yyyymmdd,
         collected_at: new Date().toISOString(),
-        ...rec
+        ...rec,
+        timeFix: 1   // 지점 시각 날짜 바로잡기 뒤에 쓴 파일 표시 — 옆날이 spill 을 믿고 써도 되는지(readNeighbor)
     };
     // 원자적 쓰기 (tmp → rename) — 부분 쓰기 중 라우트가 읽는 race 방지.
     const p = curvePath(anchor.id, yyyymmdd);

@@ -127,7 +127,9 @@ async function collectOne(anchor, yyyymmdd, opts = {}) {
     const { collectTideBedPages, lookupGridHash } = getTideCollector();
     // [새벽 빈칸 메우기 — 2026-10-18] hazard_rocks_tide_collector.collectOne 과 같은 방식(services/tide_curve_edges.js).
     const edgeIo = {
-        readNeighbor: (ymd) => Edges.readJson(curvePath(anchor.id, ymd)),
+        // 지점 시각 날짜를 바로잡기 전(timeFix 없음)에 쓴 옆날 파일의 spill 은 쓰지 않는다 — 벽파진 기준 앵커는 날짜가 하루 밀려 저장됐다
+        //   (2026-11-29 독립 검토 2 · services/tidebed_time_fix.js). 그때는 옆날 한 페이지를 새로 받는다(전환기 며칠만).
+        readNeighbor: (ymd) => { const j = Edges.readJson(curvePath(anchor.id, ymd)); return j && j.timeFix ? j : null; },
         // 못 받았으면 null(빈 배열과 구분 — fillEdges 가 장애로 센다)
         fetchPage: (reqYmd, page) => collectTideBedPages(qLat, qLon, String(reqYmd), [page]).then(r => (r && r.loadedPages && r.loadedPages.length) ? r.items : null)
     };
@@ -192,7 +194,8 @@ function writeCurve(anchor, yyyymmdd, rec) {
     const out = {
         anchorId: anchor.id, lon: anchor.lon, lat: anchor.lat,
         date: yyyymmdd, collected_at: new Date().toISOString(),
-        ...rec
+        ...rec,
+        timeFix: 1   // 지점 시각 날짜 바로잡기 뒤에 쓴 파일 표시 — 옆날이 spill 을 믿고 써도 되는지(readNeighbor)
     };
     const p = curvePath(anchor.id, yyyymmdd);
     const tmp = p + '.tmp';

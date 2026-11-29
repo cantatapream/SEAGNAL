@@ -16,6 +16,7 @@
  * [바로잡는 법]
  *   조시차 = (slctdDt 의 시·분) − (obsrvnDt 의 시·분) 을 −12시간~+12시간으로 맞춘 값(우리 나라 조시차는 수십 분~1시간 남짓).
  *   slctdDt = obsrvnDt + 조시차 로 다시 쓴다. 날짜가 맞게 온 줄은 그대로 같은 값이 나온다(바뀌지 않는다).
+ *   조시차가 ±4시간을 넘으면 손대지 않고 콘솔에 알린다(형식이 바뀐 응답을 조용히 덮지 않게).
  *
  * [연계]
  *  - 사용하는 파일 : 없음
@@ -29,6 +30,7 @@
 'use strict';
 
 const pad = n => String(n).padStart(2, '0');
+const MAX_SHIFT_MIN = 240;   // 조시차 상한 4시간 — fixSlctdDates 안의 까닭 참고
 
 /**
  * 'YYYY-MM-DD HH:MM' → 절대 분(1970 기준, 시각대 무시 — 문자열의 날짜·시각을 그대로 셈).
@@ -66,16 +68,20 @@ function fromAbsMin(min) {
  */
 function fixSlctdDates(items) {
     if (!Array.isArray(items)) return 0;
-    let fixed = 0;
+    let fixed = 0, skipped = 0;
     for (const it of items) {
         if (!it || !it.slctdDt || !it.obsrvnDt) continue;
         const o = toAbsMin(it.obsrvnDt), s = toAbsMin(it.slctdDt);
         if (o == null || s == null) continue;
         let shift = ((s - o) % 1440 + 1440) % 1440;   // 시·분 차이(0~1439)
         if (shift > 720) shift -= 1440;                // −12시간~+12시간
+        // 상한 4시간: 이 상한이 없으면 응답 형식이 바뀌어 시·분이 엉뚱해져도 날짜를 조용히 덮어쓴다(2026-11-29 독립 검토 3).
+        //   우리 나라 조시차는 수십 분~1시간 남짓(한림 +1시간6분)이라 4시간을 넘으면 손대지 않고 알린다.
+        if (Math.abs(shift) > MAX_SHIFT_MIN) { skipped++; continue; }
         const want = fromAbsMin(o + shift);
         if (it.slctdDt.slice(0, 16) !== want) { it.slctdDt = want + it.slctdDt.slice(16); fixed++; }
     }
+    if (skipped) console.warn(`[tidebed_time_fix] 조시차가 ±${MAX_SHIFT_MIN / 60}시간을 넘는 줄 ${skipped}건 — 날짜를 바꾸지 않았다(응답 형식 확인 필요)`);
     return fixed;
 }
 

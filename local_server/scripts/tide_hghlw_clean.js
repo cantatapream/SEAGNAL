@@ -15,6 +15,7 @@
  *      나머지에서는 뺀다. 판정: 그 지점의 시각순 전체 줄에서 공유 줄의 바로 앞이나 뒤가 같은 종류(고조-고조·저조-저조)면 빼고,
  *      남은 줄로 다시 본다(바뀌지 않을 때까지). 제 줄이 번갈아 이어지는 지점에 남의 줄이 끼면 반드시 같은 종류와 이웃하게 된다.
  *      (2027년 자료: 5곳 이상 공유 줄은 위 5줄 + 10-21 00:00 23cm 저조(속초·남애항·강릉항 등 이웃 5곳 — 번갈아 이어져 전부 주인으로 남는다)뿐이다.)
+ *   ①-나 그래도 남은 공유 줄은 그날 공유 줄을 가장 많이 남긴 지점(주인)에만 남긴다 — 고조·저조 한 쌍이 번갈아 끼어 ①을 빠져나간 경우(포항 등).
  *   ② 하루에 같은 종류가 4건을 넘는 날: 다른 지점에도 똑같이 있는 줄을 뺀다(종전 dropForeign 그대로).
  *   ⚠한계: ①은 앞뒤 줄과 비교하므로 **한 지점 자료의 맨 앞·맨 끝**(그 해 첫·마지막 물때)에 섞인 줄은 비교할 이웃이 한쪽뿐이라 남을 수 있다.
  *     2027년 섞임은 01-02(한가운데)라 해당 없었다 — 새 해에 섞인 날이 연초·연말이면 도구가 찍는 「뺀 줄」과 그날 원자료를 손으로 본다.
@@ -67,6 +68,26 @@ function cleanForeign(raw, log = () => {}) {
                 return false;
             });
             changed = true;
+        }
+    }
+    // ①-나 고조·저조 한 쌍이 번갈아 끼면 위 검사로 안 빠진다(2026-11-29 독립 검토: 포항·후포·울릉도·왕돌초에 속초의 13:24 고·16:24 저가 남았다 —
+    //   TideBED 기준항 곡선으로 보니 포항의 실제 01-02 는 14:50 고 18cm · 17:50 저 17.5cm 였다). 그래서 같은 날 공유 줄은
+    //   **그날 공유 줄을 가장 많이 남긴 지점(주인 — 속초 4줄)에만** 남긴다. 이웃끼리 자연스럽게 1줄씩 같은 경우는 모두 1이라 그대로 남는다.
+    const massLeft = new Map();   // code|date → 남은 공유 줄 수
+    for (const code of codesWithMass) for (const it of raw[code]) if (mass.has(keyOf(it))) {
+        const k = code + '|' + it.dt.slice(0, 10); massLeft.set(k, (massLeft.get(k) || 0) + 1);
+    }
+    for (const k of mass) {
+        const date = k.slice(0, 10), have = owners.get(k).filter(c => raw[c].some(it => keyOf(it) === k));
+        if (have.length < 2) continue;
+        const best = Math.max(...have.map(c => massLeft.get(c + '|' + date) || 0));
+        for (const code of have) {
+            if ((massLeft.get(code + '|' + date) || 0) >= best) continue;
+            raw[code] = raw[code].filter(it => {
+                if (keyOf(it) !== k) return true;
+                removed.push({ code, dt: it.dt, lv: it.lv, hl: it.hl, rule: '①-나 주인 아님' });
+                return false;
+            });
         }
     }
     // ② 하루 같은 종류 4건 초과 — 다른 지점에도 똑같이 있는 줄을 뺀다

@@ -52,6 +52,26 @@ check('A5 obsrvnDt 없는 줄·빈 배열·배열 아님은 건드리지 않는�
     assert.strictEqual(fixSlctdDates(null), 0);
 });
 
+check('A6 조시차가 ±4시간을 넘으면(형식이 바뀐 응답 등) 손대지 않는다', () => {
+    const it = [{ obsrvnDt: '2027-01-03 10:00', slctdDt: '2027-01-03 22:30' }];
+    assert.strictEqual(fixSlctdDates(it), 0);
+    assert.strictEqual(it[0].slctdDt, '2027-01-03 22:30');
+});
+check('A7 초가 붙은 시각은 초를 지키고, T 로 구분된 형식은 건드리지 않는다', () => {
+    const sec = [{ obsrvnDt: '2027-01-03 00:00:00', slctdDt: '2027-01-02 00:08:00' }];
+    assert.strictEqual(fixSlctdDates(sec), 1);
+    assert.strictEqual(sec[0].slctdDt, '2027-01-03 00:08:00');
+    const t = [{ obsrvnDt: '2027-01-03T00:00', slctdDt: '2027-01-02T00:08' }];
+    assert.strictEqual(fixSlctdDates(t), 0);
+});
+check('A8 연말·윤년 경계 — 맞게 온 줄은 그대로, 하루 틀린 줄만 고친다', () => {
+    const ok = [{ obsrvnDt: '2027-12-31 23:55', slctdDt: '2028-01-01 00:03' }, { obsrvnDt: '2028-02-28 23:59', slctdDt: '2028-02-29 00:07' }];
+    assert.strictEqual(fixSlctdDates(ok), 0);
+    const bad = [{ obsrvnDt: '2028-03-01 00:00', slctdDt: '2028-02-28 00:08' }];
+    assert.strictEqual(fixSlctdDates(bad), 1);
+    assert.strictEqual(bad[0].slctdDt, '2028-03-01 00:08');
+});
+
 // ── B. 공통 입구 ──
 check('B1 collectTideBedPages 가 돌려주기 전에 fixSlctdDates(allItems) 를 부른다', () => {
     const src = fs.readFileSync(path.join(__dirname, '..', 'services', 'tide_collector.js'), 'utf8');
@@ -63,6 +83,14 @@ check('B1 collectTideBedPages 가 돌려주기 전에 fixSlctdDates(allItems) �
 check('B2 1년치 미리 받기 두 스크립트도 바로잡는다', () => {
     for (const f of ['collect_tidebed_verify.js', 'collect_tidebed_fullyear.js'])
         assert.ok(/fixSlctdDates\(all\)/.test(fs.readFileSync(path.join(__dirname, f), 'utf8')), f);
+});
+
+check('B3 세 앵커 수집기는 바로잡기 전 파일(timeFix 없음)의 spill 을 옆날 메우기에 쓰지 않고, 새 파일에 timeFix 를 단다', () => {
+    for (const f of ['tide_field_collector.js', 'hazard_rocks_tide_collector.js', 'jeju_isolation_tide_collector.js']) {
+        const src = fs.readFileSync(path.join(__dirname, '..', 'services', f), 'utf8');
+        assert.ok(/readNeighbor: \(ymd\) => \{ const j = Edges\.readJson\(curvePath\(anchor\.id, ymd\)\); return j && j\.timeFix \? j : null; \}/.test(src), f + ' readNeighbor');
+        assert.ok(/\.\.\.rec,\s*\n\s*timeFix: 1/.test(src), f + ' writeCurve timeFix');
+    }
 });
 
 // ── C. 원자료 섞임 ──
@@ -85,6 +113,17 @@ check('C1 5곳 이상 섞인 줄은 주인(번갈아 이어지는 곳)에게만 
         assert.ok(!raw[s].some(r => r.lv === 2 || r.lv === 12 || r.lv === 21), s + ' 에 섞인 줄이 남음');
     }
     assert.strictEqual(removed.length, 12);
+});
+check('C1b 섞인 고조·저조 한 쌍이 번갈아 끼어 ①을 빠져나가도, 공유 줄을 가장 많이 가진 주인에게만 남는다(포항 꼴)', () => {
+    const PAIR = [row('2027-01-02 13:24', 12, '고조'), row('2027-01-02 16:24', 11, '저조')];
+    const owner = [row('2027-01-02 05:51', 2, '저조'), ...PAIR, row('2027-01-02 22:49', 21, '고조')];
+    const victim = () => [row('2027-01-02 06:27', 9, '저조'), ...PAIR.map(r => ({ ...r })), row('2027-01-02 23:07', 21, '고조')];
+    const raw = { OWNER: owner.map(r => ({ ...r })), P1: victim(), P2: victim(), P3: victim(), P4: victim() };
+    // 주인의 05:51·22:49 도 5곳 공유로 만들기 위해 다른 지점에 넣어 둔다(실제: 28곳 공유) — 그 지점에서는 ①로 빠진다
+    for (const k of ['P1', 'P2', 'P3', 'P4']) raw[k].push(row('2027-01-02 05:51', 2, '저조'), row('2027-01-02 22:49', 21, '고조'));
+    cleanForeign(raw);
+    assert.strictEqual(raw.OWNER.length, 4, '주인 4줄 그대로');
+    for (const k of ['P1', 'P2', 'P3', 'P4']) assert.deepStrictEqual(raw[k].map(r => r.dt.slice(11)).sort(), ['06:27', '23:07'], k);
 });
 check('C2 이웃 5곳이 자연스럽게 같은 줄(번갈아 이어짐)은 남는다', () => {
     const mk = () => [row('2027-10-20 18:00', 30, '고조'), row('2027-10-21 00:00', 23, '저조'), row('2027-10-21 06:10', 31, '고조')];

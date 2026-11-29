@@ -1,5 +1,5 @@
 // 조석 데이터 2027년 (자동 생성됨)
-// 생성 일시: 2026. 11. 29. 오후 2:26:29
+// 생성 일시: 2026. 11. 29. 오후 2:56:20
 if (!window.TIDE_DATA_STORAGE) window.TIDE_DATA_STORAGE = {};
 window.TIDE_DATA_STORAGE['2027'] = [
   {
@@ -41594,14 +41594,10 @@ window.TIDE_DATA_STORAGE['2027'] = [
     "date": 20270102,
     "stationName": "후포",
     "stationCode": "DT_0011",
-    "highTide1Time": 1324,
-    "highTide1Level": 12,
-    "highTide2Time": 2256,
-    "highTide2Level": 16,
+    "highTide1Time": 2256,
+    "highTide1Level": 16,
     "lowTide1Time": 602,
-    "lowTide1Level": 3,
-    "lowTide2Time": 1624,
-    "lowTide2Level": 11
+    "lowTide1Level": 3
   },
   {
     "date": 20270103,
@@ -50148,14 +50144,10 @@ window.TIDE_DATA_STORAGE['2027'] = [
     "date": 20270102,
     "stationName": "울릉도",
     "stationCode": "DT_0013",
-    "highTide1Time": 1324,
-    "highTide1Level": 12,
-    "highTide2Time": 2218,
-    "highTide2Level": 17,
+    "highTide1Time": 2218,
+    "highTide1Level": 17,
     "lowTide1Time": 532,
-    "lowTide1Level": 0,
-    "lowTide2Time": 1624,
-    "lowTide2Level": 11
+    "lowTide1Level": 0
   },
   {
     "date": 20270103,
@@ -147169,14 +147161,10 @@ window.TIDE_DATA_STORAGE['2027'] = [
     "date": 20270102,
     "stationName": "왕돌초",
     "stationCode": "DT_0039",
-    "highTide1Time": 1324,
-    "highTide1Level": 12,
-    "highTide2Time": 2242,
-    "highTide2Level": 15,
+    "highTide1Time": 2242,
+    "highTide1Level": 15,
     "lowTide1Time": 544,
-    "lowTide1Level": 0,
-    "lowTide2Time": 1624,
-    "lowTide2Level": 11
+    "lowTide1Level": 0
   },
   {
     "date": 20270103,
@@ -266171,14 +266159,10 @@ window.TIDE_DATA_STORAGE['2027'] = [
     "date": 20270102,
     "stationName": "포항",
     "stationCode": "DT_0091",
-    "highTide1Time": 1324,
-    "highTide1Level": 12,
-    "highTide2Time": 2307,
-    "highTide2Level": 21,
+    "highTide1Time": 2307,
+    "highTide1Level": 21,
     "lowTide1Time": 627,
-    "lowTide1Level": 9,
-    "lowTide2Time": 1624,
-    "lowTide2Level": 11
+    "lowTide1Level": 9
   },
   {
     "date": 20270103,
