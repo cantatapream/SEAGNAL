@@ -7,8 +7,10 @@
  *
  * [쓰는 법]
  *   TIDEBED_KEYS="키1,키2,키3" NODE_USE_ENV_PROXY=1 node local_server/scripts/collect_tidebed_fullyear.js 2027 \
- *       [--budget 7000] [--until 06:50] [--ids 211,1188]
+ *       [--budget 7000] [--until 06:50] [--ids 211,1188] [--over-min 2]
  *   --ids 를 안 주면 points_<연도>/verify_detail.json 에서 불합격 지점을 고른다(50곳 넘으면 받지 않고 멈춘다).
+ *   --over-min N : 시각이 N분을 넘게 틀린 곳까지 고른다(기본 10 = 불합격만). 2027년엔 사용자가 3분 이상도 실측으로 바꾸기로 해
+ *                  내년부터는 --over-min 2 가 기본 절차다(TIDE_YEARLY_RUNBOOK.md).
  *   지점 1곳 = 367일(앞뒤 하루 포함) × 5페이지 ≈ 1,835번. 끊겨도 받은 날까지 남아 다음 실행이 이어받는다.
  *
  * [바텀시트와 같게 한 점]
@@ -131,7 +133,8 @@ async function main() {
     if (opt('--ids')) list = opt('--ids').split(',').map(id => ({ id: id.trim(), name: '' }));
     else {
         const det = JSON.parse(fs.readFileSync(path.join(PD, 'verify_detail.json'), 'utf8'));
-        list = det.filter(d => d.dMin > 10 || d.dCm > 10).map(d => ({ id: String(d.id), name: d.name }));
+        const overMin = parseInt(opt('--over-min', '10'), 10);
+        list = det.filter(d => d.dMin > overMin || d.dCm > 10).map(d => ({ id: String(d.id), name: d.name }));
         if (list.length > MAX_POINTS) { console.log(`불합격 ${list.length}곳 — ${MAX_POINTS}곳을 넘어 통째로 받지 않는다(계산 방식부터 살핀다).`); return; }
     }
     const daysInYear = (YEAR % 4 === 0 && (YEAR % 100 !== 0 || YEAR % 400 === 0)) ? 366 : 365;

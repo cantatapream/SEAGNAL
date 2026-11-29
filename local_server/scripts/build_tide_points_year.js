@@ -25,7 +25,7 @@
  *   - 읽는 것: client/tide_data/points_<연도>/_points.csv · points_<연도>/tidebed_verify/<id>.json ·
  *             Raw_tide_data/<연도>_hghlw/<코드>.csv · _coords.csv · _edge.csv(있으면) · client/tide.js(표준항 목록 — 이름·코드·좌표)
  *   - 쓰는 것: points_<연도>/p/<id>.json  { id, name, year, method, ref?, rows:[{date, highTide1Time, highTide1Level, …, range(조차 cm), flow(물흐름 %)}] }
- *             points_<연도>/index.json   [{ id, name, region, lat, lon, method, ref, shiftMin }]
+ *             points_<연도>/index.json   [{ id, name, region, lat, lon, method, ref, shiftMin }]  ← 자료 없는 곳(method '없음')은 빼고 쓴다
  *             points_<연도>/VERIFY_REPORT.md · points_<연도>/verify_detail.json
  *   - 검증 기준: TIDE_YEAR_COLLECT_README.md 「정해 둔 기본값 3」 — ±10분·±10cm 안이면 합격.
  * [로드 순서] 단독 실행 스크립트.
@@ -328,7 +328,8 @@ function main() {
     lines.push('## 따로 적을 것', '', ...Object.entries(notes).map(([k, v]) => `- ${k}: ${v}곳`), '');
     fs.writeFileSync(path.join(PD, 'VERIFY_REPORT.md'), lines.join('\n'));
     fs.writeFileSync(path.join(PD, 'verify_detail.json'), JSON.stringify(detail));
-    if (WRITE) fs.writeFileSync(path.join(PD, 'index.json'), JSON.stringify(index));
+    // 자료 없는 곳(method '없음')은 앱 목록에 넣지 않는다 — 사용자 2026-11-29 「자료없음 개소는 제공하지 않도록 하자」. 보고서 리스트업 ④ 에만 남긴다.
+    if (WRITE) fs.writeFileSync(path.join(PD, 'index.json'), JSON.stringify(index.filter(i => i.method !== '없음')));
     console.log(`지점 ${pts.length}곳:`, cnt);
     console.log(`대조 ${detail.length}곳:`, band, `· 불합격 ${fail.length} · 개수 다름 ${cntDiff.length}곳`);
 }
