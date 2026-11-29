@@ -192,6 +192,8 @@ TIDE_HGHLW_KEYS=… node local_server/scripts/refresh_tide_year_range.js $((Y-1)
 
 ## 6. 예약 작업 — 세션이 끊겨도 이어 가게
 
+> ★**2027-11 부터는 관리자 센터 「조석」 탭이 이 일을 대신한다**(운영 서버에 배포됐다면) — [수집 시작] 한 번이면 서버가 ①·①-b·⑤-b 캐시·②·②-c 를 규칙대로 받고(TideBED 02:40~06:50 · 한도 재시도 · 예산은 서버 사용량과 맞춤), 다 받으면 검토 세션을 깨운다. 설계 `local_server/services/tide_year_job.design.md`. 아래 예약 작업 방식은 탭을 못 쓸 때(배포 전·장애)의 예비다.
+
 TideBED 는 새벽에만, 조석예보 API 는 한도가 풀릴 때마다 돌아야 해서 **예약 작업 둘**을 만든다(`mcp__claude-code-remote__create_trigger`, 이 세션으로 깨우게 — `persistent_session_id` 생략).
 
 | 이름 | 시각 (cron) | 하는 일 |

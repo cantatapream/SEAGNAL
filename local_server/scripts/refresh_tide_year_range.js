@@ -116,5 +116,8 @@ async function main() {
     if (noRow) rows.sort((a, b) => a.stationCode < b.stationCode ? -1 : a.stationCode > b.stationCode ? 1 : a.date - b.date);
     console.log(`${YEAR} 파일 ${FROM}~${TO}: 지점 ${codes.length} · 바뀐 줄 ${changed} · 그대로 ${same} · API 자료 없어 둔 줄 ${kept} · 새로 넣은 줄 ${noRow}`);
     if (WRITE) { fs.writeFileSync(FILE, head + JSON.stringify(rows, null, 2) + ';'); console.log('저장:', FILE); }
+    // 서버(services/tide_year_job.js 「⑤-b 캐시」)가 읽는 마지막 한 줄 + 세션이 보고에 싣는 결과
+    const missing = codes.flatMap(c => days.filter(d => !(cache[c] && Array.isArray(cache[c][d])))).length;
+    console.log('TIDE_TOOL_RESULT ' + JSON.stringify({ stop: missing && need.length ? 'other' : 'done', calls: need.length, changed, same, kept, inserted: noRow, apiMissing: missing }));
 }
 main();

@@ -29,10 +29,32 @@ import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 
-import requests
+import urllib.error
+import urllib.parse
+import urllib.request
+
+
+class _Resp:
+    """requests.Response 대신 — 이 도구가 쓰는 .text·.json() 둘만. (운영 이미지엔 requests 가 없어 표준 라이브러리로 바꿨다 — 2026-11-29)"""
+    def __init__(self, text):
+        self.text = text
+
+    def json(self):
+        return json.loads(self.text)
+
+
+def _get(url, params, timeout):
+    """GET 한 번 → _Resp. HTTP 오류 코드여도 본문을 돌려준다(requests 처럼 — 포털은 한도 초과를 오류 코드와 함께 줄 때가 있다)."""
+    full = url + '?' + urllib.parse.urlencode(params)
+    try:
+        with urllib.request.urlopen(full, timeout=timeout) as resp:
+            return _Resp(resp.read().decode('utf-8', 'replace'))
+    except urllib.error.HTTPError as e:
+        return _Resp(e.read().decode('utf-8', 'replace'))
 
 URL = 'https://apis.data.go.kr/1192136/tideFcstHghLw/GetTideFcstHghLwApiService'
-ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'client', 'tide_data', 'Raw_tide_data')
+# TIDE_DATA_ROOT: 출력 뿌리(기본 저장소 client/tide_data) — 운영 서버 「조석」 탭은 볼륨을 넘긴다(services/tide_year_job.design.md)
+ROOT = os.path.join(os.environ.get('TIDE_DATA_ROOT') or os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'client', 'tide_data'), 'Raw_tide_data')
 DAILY_LIMIT = 10000   # 키 하나의 하루 한도(포털 「일일 트래픽」)
 WORKERS = 12          # 동시에 받는 지점 수(호출 한 번에 1.7초쯤 걸린다 — 2026-11-23 실측)
 
@@ -76,7 +98,7 @@ def fetch_day(keys, code, ymd):
     while True:
         k = keys.pick()
         try:
-            r = requests.get(URL, params={'serviceKey': k, 'obsCode': code, 'reqDate': ymd,
+            r = _get(URL, params={'serviceKey': k, 'obsCode': code, 'reqDate': ymd,
                                           'type': 'json', 'numOfRows': 300}, timeout=40)
             j = r.json()
         except Exception as e:  # 접속 끊김·JSON 아님(포털 오류 화면)
@@ -192,7 +214,9 @@ def main():
     out_dir = os.path.join(ROOT, f'{year}_hghlw')
     codes = [c.strip() for c in open(os.path.join(out_dir, '_stations.txt'), encoding='utf-8') if c.strip()]
     if '--edge' in sys.argv:
-        collect_edge(Keys(key_list, 400), year, codes, out_dir)
+        ek = Keys(key_list, 400)
+        collect_edge(ek, year, codes, out_dir)
+        print('TIDE_TOOL_RESULT ' + json.dumps({'stop': 'done', 'calls': sum(400 - v for v in ek.left.values())}), flush=True)
         return
     todo = [c for c in codes if not os.path.exists(os.path.join(out_dir, c + '.csv'))]
     d, days = datetime.date(year, 1, 1), []
@@ -225,6 +249,10 @@ def main():
             print(f'  ✓ {code}: {n}건 · 자료 없는 날 {len(nodata)}일 ({done}/{len(todo)})', flush=True)
     left = len([c for c in codes if not os.path.exists(os.path.join(out_dir, c + '.csv'))])
     print(f'끝: 이번에 {done}곳 받음 · 아직 남은 곳 {left}곳 · 키별 남은 횟수 {[v for v in keys.left.values()]}', flush=True)
+    # 서버(services/tide_year_job.js)가 읽는 마지막 한 줄 — 멈춘 까닭(2026-11-29 설계 §9-2)
+    calls = sum(budget - v for v in keys.left.values())
+    stop = 'done' if left == 0 else ('quota' if all(v <= 0 for v in keys.left.values()) else 'breaker')
+    print('TIDE_TOOL_RESULT ' + json.dumps({'stop': stop, 'calls': calls, 'left': left}), flush=True)
 
 
 if __name__ == '__main__':

@@ -36,7 +36,8 @@ const YEAR = +args[0];
 const opt = (n, d) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : d; };
 const BUDGET = parseInt(opt('--budget', '7000'), 10);
 const UNTIL = opt('--until', '06:50');
-const PD = path.join(__dirname, '..', '..', 'client', 'tide_data', `points_${YEAR}`);
+// TIDE_DATA_ROOT: 출력 뿌리(기본 저장소 client/tide_data) — 운영 서버 「조석」 탭은 볼륨을 넘긴다(services/tide_year_job.design.md)
+const PD = path.join(process.env.TIDE_DATA_ROOT || path.join(__dirname, '..', '..', 'client', 'tide_data'), `points_${YEAR}`);
 const OUT = path.join(PD, 'tidebed_full');
 const MAX_POINTS = 50;
 const BREAKER = 8;
@@ -128,6 +129,9 @@ async function doPoint(id, name) {
     return Object.keys(rec.peaks).filter(k => k.slice(0, 4) === String(YEAR)).length;
 }
 
+/** 서버(services/tide_year_job.js)가 읽는 마지막 한 줄 — 멈춘 까닭을 기계가 읽는 꼴로(2026-11-29 설계 §9-2). */
+const toolResult = (stop, calls) => console.log('TIDE_TOOL_RESULT ' + JSON.stringify({ stop: !stop ? 'done' : /한도/.test(stop) ? 'quota' : /멈출 시각/.test(stop) ? 'until' : /연속/.test(stop) ? 'breaker' : 'other', calls, reason: stop || null }));
+
 async function main() {
     if (!YEAR || !keys.length) { console.error('사용: TIDEBED_KEYS=… node collect_tidebed_fullyear.js <연도> [--budget N] [--until HH:MM] [--ids a,b]'); process.exit(1); }
     fs.mkdirSync(OUT, { recursive: true });
@@ -147,5 +151,6 @@ async function main() {
         console.log(`  ${p.id} ${p.name}: ${n}/${daysInYear}일`);
     }
     console.log(`끝: 호출 ${calls}번 · 멈춘 까닭: ${stop || '남은 지점 없음'} · 키별 남은 횟수 ${keys.map(k => k.left)}`);
+    toolResult(stop, calls);
 }
 main();

@@ -37,7 +37,8 @@ const YEAR = +args[0];
 const opt = (n, d) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : d; };
 const BUDGET = parseInt(opt('--budget', '7000'), 10);
 const UNTIL = opt('--until', '06:50');
-const TD = path.join(__dirname, '..', '..', 'client', 'tide_data');
+// TIDE_DATA_ROOT: 출력 뿌리(기본 저장소 client/tide_data) — 운영 서버 「조석」 탭은 볼륨을 넘긴다(services/tide_year_job.design.md)
+const TD = process.env.TIDE_DATA_ROOT || path.join(__dirname, '..', '..', 'client', 'tide_data');
 const OUT = path.join(TD, `ref_curves_${YEAR}`);
 const BREAKER = 8;
 const norm = s => String(s).replace(/\(.*?\)/g, '').replace(/(항|도)$/, '');
@@ -114,6 +115,9 @@ async function doRef(ref) {
     return Object.keys(rec.days).length;
 }
 
+/** 서버(services/tide_year_job.js)가 읽는 마지막 한 줄 — 멈춘 까닭을 기계가 읽는 꼴로(2026-11-29 설계 §9-2). */
+const toolResult = (stop, calls) => console.log('TIDE_TOOL_RESULT ' + JSON.stringify({ stop: !stop ? 'done' : /한도/.test(stop) ? 'quota' : /멈출 시각/.test(stop) ? 'until' : /연속/.test(stop) ? 'breaker' : 'other', calls, reason: stop || null }));
+
 async function main() {
     if (!YEAR || !keys.length) { console.error('사용: TIDEBED_KEYS=… node collect_tide_ref_curves.js <연도> [--budget N] [--until HH:MM] [--codes a,b]'); process.exit(1); }
     fs.mkdirSync(OUT, { recursive: true });
@@ -142,8 +146,11 @@ async function main() {
         if (n < 367) console.log(`  ${r.code} ${r.name}: ${n}/367일`);
     }
     // 끝난 곳 수를 다시 센다(멈춘 뒤 남은 곳은 위 반복에서 빠졌으므로 파일로)
-    let done = 0, days = 0;
-    for (const r of list) { const f = path.join(OUT, r.code + '.refgz'); if (!fs.existsSync(f)) continue; const d = Object.keys(JSON.parse(zlib.gunzipSync(fs.readFileSync(f)).toString()).days).length; days += d; if (d >= 367) done++; }
+    let done = 0, days = 0; const prog = {};
+    for (const r of [...refs.values()]) { const f = path.join(OUT, r.code + '.refgz'); if (!fs.existsSync(f)) continue; const d = Object.keys(JSON.parse(zlib.gunzipSync(fs.readFileSync(f)).toString()).days).length; prog[r.code] = d; if (list.includes(r)) { days += d; if (d >= 367) done++; } }
+    // 진행표 — 서버 「조석」 탭 게이지가 gz 122개를 풀지 않고 읽는다(설계 §9-7)
+    fs.writeFileSync(path.join(OUT, '_progress.json'), JSON.stringify({ at: new Date().toISOString(), of: refs.size, daysPerRef: 367, days: prog }));
     console.log(`끝: 호출 ${calls}번 · 다 받은 기준항 ${done}/${list.length} · 날 ${days}/${total} · 멈춘 까닭: ${stop || '남은 것 없음'} · 키별 남은 횟수 ${keys.map(k => k.left)}`);
+    toolResult(stop, calls);
 }
 main();

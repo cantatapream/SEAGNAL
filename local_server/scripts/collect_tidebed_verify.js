@@ -43,7 +43,8 @@ const opt = (name, dflt) => { const i = args.indexOf(name); return i >= 0 ? args
 const BUDGET = parseInt(opt('--budget', '7000'), 10);
 const UNTIL = opt('--until', '06:50');
 const LIMIT = parseInt(opt('--limit', '0'), 10);
-const DIR = path.join(__dirname, '..', '..', 'client', 'tide_data', `points_${YEAR}`);
+// TIDE_DATA_ROOT: 출력 뿌리(기본 저장소 client/tide_data) — 운영 서버 「조석」 탭은 볼륨 DATA_DIR/tide_year/<연도> 를 넘긴다(services/tide_year_job.design.md)
+const DIR = path.join(process.env.TIDE_DATA_ROOT || path.join(__dirname, '..', '..', 'client', 'tide_data'), `points_${YEAR}`);
 const OUT = path.join(DIR, 'tidebed_verify');
 
 const keys = (process.env.TIDEBED_KEYS || '').split(',').map(s => s.trim()).filter(Boolean)
@@ -229,6 +230,9 @@ async function doPoint(pt) {
     return rec;
 }
 
+/** 서버(services/tide_year_job.js)가 읽는 마지막 한 줄 — 멈춘 까닭을 기계가 읽는 꼴로(2026-11-29 설계 §9-2). */
+const toolResult = (stop, calls) => console.log('TIDE_TOOL_RESULT ' + JSON.stringify({ stop: !stop ? 'done' : /한도/.test(stop) ? 'quota' : /멈출 시각/.test(stop) ? 'until' : /연속/.test(stop) ? 'breaker' : 'other', calls, reason: stop || null }));
+
 async function main() {
     if (!YEAR || !keys.length) { console.error('사용: TIDEBED_KEYS=… node collect_tidebed_verify.js <연도> [--budget N] [--until HH:MM] [--limit N]'); process.exit(1); }
     fs.mkdirSync(OUT, { recursive: true });
@@ -249,6 +253,7 @@ async function main() {
             while (!stop && i < need.length) { const r = await doParam(need[i++]); if (r.status === 'no_grid') { ng++; console.log(`  – ${r.id} ${r.name}: 격자 미제공`); } else if (r.ref) ok++; }
         }));
         console.log(`끝: 재료 받은 곳 ${ok} · 격자 미제공 ${ng} · 호출 ${calls}번 · 멈춘 까닭: ${stop || '남은 지점 없음'}`);
+        toolResult(stop, calls);
         return;
     }
     // --redo 100,321 : 그 지점의 12일을 지우고 다시 받는다(재료·기준항은 둔다). 2026-11-29 — 벽파진 기준 5곳이 날짜 오류로
@@ -279,5 +284,6 @@ async function main() {
         }
     }));
     console.log(`끝: 이번에 ${done}곳 완료 · 격자 미제공 ${nogrid}곳 · 호출 ${calls}번 · 멈춘 까닭: ${stop || '남은 지점 없음(또는 --limit)'} · 키별 남은 횟수 ${keys.map(k => k.left)}`);
+    toolResult(stop, calls);
 }
 main();

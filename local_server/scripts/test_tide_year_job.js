@@ -1,0 +1,260 @@
+/**
+ * ============================================================================
+ * 파일명: local_server/scripts/test_tide_year_job.js
+ * 역할  : 관리자 「조석」 탭 서버 장치(services/tide_year_job.js)를 고정한다 — 설계안 tide_year_job.design.md §5·§9 표의 행마다.
+ *         실제 API·실제 자식 프로세스·실제 시계 없이(가짜 spawn·고정 시계·임시 폴더).
+ *   A. 시작 — 입력 파일 복사 · 다른 해 진행 중이면 409 · 이상한 해 400
+ *   B. 진행 — 파일로 센다(받는 중 _part 날 수 포함) · 앞뒤 하루 모자람은 「끝(일부 모자람)」 · 다시 만든 작업도 같은 게이지(재시작)
+ *   C. 틱 — 조석예보 계열은 아무 때 · TideBED 는 02:40~06:30 만 · 계열마다 자식 하나 · 06:55 워치독 · 디스크 부족이면 안 띄움
+ *   D. 결과 줄 — 한도 소진이면 그날은 00:05·06:05·12:05·18:05 에만 다시 · 쓴 호출을 그날 예산·서버 사용량에 더함 · 예산 모자라면 안 띄움 ·
+ *      진전 없음 두 번이면 쉼+푸시
+ *   E. 세션 — 다 받기 전엔 깨우지 않음(409) · 환경 변수 없으면 「연결 미설정」 · 운영에서 깨움 · 잠금 · 보고 검증(임의항 id 만·50곳)·실측 단계로 · 0곳이면 완료 · 실패 뱃지
+ *   F. 파일 내주기·열쇠 — 연도 폴더 밖·임시 파일 거부 · AI 챗봇 열쇠는 안 통함
+ *   G. 연결 자리 — server.js·scheduler.js·관리자 화면(admin.js 탭·index2.html 로드)
+ * ----------------------------------------------------------------------------
+ * [연계]
+ *  - 사용하는 파일 : services/tide_year_job.js · routes/tide_year.js·server.js·scheduler.js·client/js/admin/*(소스 읽기만)
+ *  - 나를 쓰는 곳  : scripts/refactor/verify_all.sh SUITES
+ * [로드 순서] 독립 실행: node local_server/scripts/test_tide_year_job.js
+ * ============================================================================
+ */
+'use strict';
+const assert = require('assert'), fs = require('fs'), os = require('os'), path = require('path'), EventEmitter = require('events');
+const { createJob } = require('../services/tide_year_job');
+let pass = 0, fail = 0;
+async function check(name, fn) { try { await fn(); pass++; console.log('✅ ' + name); } catch (e) { fail++; console.log('❌ ' + name + ' — ' + (e && e.message)); } }
+
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'tide-year-'));
+const repoTd = path.join(tmp, 'repo');
+const kstMs = (y, mo, d, h, mi) => Date.UTC(y, mo - 1, d, h - 9, mi);
+// 저장소 입력: 표준항 2곳 · 임의항 3곳
+fs.mkdirSync(path.join(repoTd, 'Raw_tide_data', '2027_hghlw'), { recursive: true });
+fs.writeFileSync(path.join(repoTd, 'Raw_tide_data', '2027_hghlw', '_stations.txt'), 'DT_0001\nDT_0002\n');
+fs.mkdirSync(path.join(repoTd, 'points_2027'), { recursive: true });
+fs.writeFileSync(path.join(repoTd, 'points_2027', '_points.csv'), 'id,해역,지역명,위도,경도,구분,표준항코드\n1,서해,인천,37.4,126.5,표준항,DT_0001\n2,서해,가,37,126,임의항,\n3,서해,나,36,126,임의항,\n4,서해,다,35,126,임의항,\n');
+
+function makeJob(over = {}) {
+    const clock = { t: kstMs(2027, 11, 20, 13, 0) };
+    const spawned = [], pushes = [], used = { n: 0 };
+    const spawn = (cmd, args, opts) => {
+        const p = new EventEmitter(); p.stdout = new EventEmitter(); p.stderr = new EventEmitter(); p.pid = 100000 + spawned.length;
+        p.kill = (sig) => { p.killed = sig; setImmediate(() => p.emit('exit', null, sig)); };
+        p.finish = (lines, code = 0) => { for (const l of lines) p.stdout.emit('data', l + '\n'); p.emit('exit', code, null); };
+        spawned.push({ cmd, args, opts, p });
+        return p;
+    };
+    const job = createJob(Object.assign({
+        root: path.join(tmp, 'vol' + Math.random().toString(36).slice(2, 7)), repoTd, scriptsDir: path.join(tmp, 'scripts'),
+        spawn, now: () => clock.t, push: (t, b) => { pushes.push(t); return Promise.resolve(); },
+        env: {}, keys: () => ['k1', 'k2', 'k3'], serverUsed: () => used.n, addServerUsage: (n) => { used.add = (used.add || 0) + n; }, freeBytes: () => 5e9,
+    }, over));
+    return { job, clock, spawned, pushes, used };
+}
+const stageOf = (sp) => sp.args.join(' ').includes('collect_tide_hghlw.py') ? (sp.args.includes('--edge') ? 'edge' : 'std') : sp.args.join(' ').includes('refresh_tide_year_range') ? 'thisyear' : sp.args.join(' ').includes('collect_tidebed_verify') ? 'verify' : sp.args.join(' ').includes('collect_tide_ref_curves') ? 'ref' : 'full';
+const RESULT = (o) => 'TIDE_TOOL_RESULT ' + JSON.stringify(o);
+const tick = (j) => { j.tick(); return new Promise(r => setImmediate(r)); };
+// 볼륨에 「다 받은」 파일을 만든다
+function fillStd(job) { const d = path.join(job._state().year && path.join(job._root || '', '')); }
+function writeAllCollected(root) {
+    const h = path.join(root, '2027', 'Raw_tide_data', '2027_hghlw');
+    fs.writeFileSync(path.join(h, 'DT_0001.csv'), 'x'); fs.writeFileSync(path.join(h, 'DT_0002.csv'), 'x');
+    fs.writeFileSync(path.join(h, '_edge.csv'), 'h\n"DT_0001","인천","2028-01-01 04:00","100","저조"\n"DT_0002","평택","2028-01-01 04:00","100","저조"\n');
+    fs.writeFileSync(path.join(root, '2027', 'thisyear_result.json'), JSON.stringify({ ok: true, changed: 1, inserted: 0 }));
+    const v = path.join(root, '2027', 'points_2027', 'tidebed_verify'); fs.mkdirSync(v, { recursive: true });
+    const days = Object.fromEntries(Array.from({ length: 12 }, (_, i) => ['2027' + String(i + 1).padStart(2, '0') + '05', {}]));
+    for (const id of ['2', '3']) fs.writeFileSync(path.join(v, id + '.json'), JSON.stringify({ status: 'ok', days }));
+    fs.writeFileSync(path.join(v, '4.json'), JSON.stringify({ status: 'no_grid', days: {} }));
+    const r = path.join(root, '2027', 'ref_curves_2027'); fs.mkdirSync(r, { recursive: true });
+    fs.writeFileSync(path.join(r, '_progress.json'), JSON.stringify({ of: 2, daysPerRef: 367, days: { A: 367, B: 367 } }));
+}
+
+(async () => {
+    // ── A ──
+    await check('A1 시작 — 저장소 입력 파일을 볼륨으로 복사 · 이상한 해 400 · 다른 해 진행 중 409', async () => {
+        const { job } = makeJob();
+        assert.strictEqual(job.start(1999).status, 400);
+        assert.ok(job.start(2027).ok);
+        const root = job._state() && path.dirname(path.dirname(require('path').join('x')));
+        assert.strictEqual(job.start(2028).status, 409);
+    });
+    await check('A2 그 해 입력이 없으면 가장 가까운 앞 해 것 · 그것도 없으면 409', async () => {
+        const { job } = makeJob();
+        assert.ok(job.start(2028).ok, '2027 입력을 쓴다');
+        const { job: j2 } = makeJob({ repoTd: path.join(tmp, 'none') });
+        const r = j2.start(2027); assert.strictEqual(r.status, 409); assert.ok(/입력 파일 없음/.test(r.error));
+    });
+
+    // ── B ──
+    await check('B1 진행은 파일로 — 받는 중 _part 날 수도 · 다시 만든 작업(서버 재시작)도 같은 값', async () => {
+        const root = path.join(tmp, 'volB');
+        const { job } = makeJob({ root });
+        job.start(2027);
+        const h = path.join(root, '2027', 'Raw_tide_data', '2027_hghlw');
+        fs.writeFileSync(path.join(h, 'DT_0001.csv'), 'x');
+        fs.mkdirSync(path.join(h, '_part'), { recursive: true }); fs.writeFileSync(path.join(h, '_part', 'DT_0002.json'), JSON.stringify({ 20270101: [], 20270102: [] }));
+        job._refresh();
+        const a = job.status().stages.find(s => s.id === 'std');
+        assert.strictEqual(a.done, 365 + 2); assert.strictEqual(a.total, 730);
+        const { job: again } = makeJob({ root });
+        const b = again.status().stages.find(s => s.id === 'std');
+        assert.strictEqual(b.done, a.done, '재시작 뒤에도 같은 게이지');
+    });
+    await check('B2 앞뒤 하루 — 다음 해 01-01 이 모자라면 「끝(일부 모자람)」', async () => {
+        const root = path.join(tmp, 'volB2');
+        const { job } = makeJob({ root }); job.start(2027);
+        fs.writeFileSync(path.join(root, '2027', 'Raw_tide_data', '2027_hghlw', '_edge.csv'), 'h\n"DT_0001","인천","2028-01-01 04:00","1","저조"\n');
+        job._refresh();
+        assert.strictEqual(job.status().stages.find(s => s.id === 'edge').state, 'incomplete');
+    });
+
+    // ── C ──
+    await check('C1 조석예보 계열은 낮에도 띄우고, TideBED 는 02:40 전엔 안 띄운다 · 계열마다 하나', async () => {
+        const { job, spawned } = makeJob(); job.start(2027);
+        assert.deepStrictEqual(spawned.map(stageOf), ['std'], '낮 13:00 — ① 만');
+        await tick(job);
+        assert.strictEqual(spawned.length, 1, '돌고 있으면 또 안 띄움');
+        assert.ok(spawned[0].args.includes('nice') || spawned[0].cmd === 'nice', '낮의 ①은 nice');
+        assert.strictEqual(spawned[0].opts.env.TIDE_DATA_ROOT.endsWith(path.join('', '2027')), true, '볼륨 연도 폴더로');
+    });
+    await check('C2 02:40 이면 TideBED 계열(②)을 함께 띄운다 · 06:55 에 아직 살아 있으면 끝낸다', async () => {
+        const { job, spawned, clock } = makeJob(); job.start(2027);
+        clock.t = kstMs(2027, 11, 21, 2, 40); await tick(job);
+        assert.ok(spawned.map(stageOf).includes('verify'), spawned.map(stageOf).join(','));
+        const v = spawned.find(s => stageOf(s) === 'verify');
+        assert.ok(v.args.includes('--until') && v.args.includes('06:50'));
+        clock.t = kstMs(2027, 11, 21, 6, 55); await tick(job);
+        assert.strictEqual(v.p.killed, 'SIGTERM');
+    });
+    await check('C3 볼륨 남은 공간 300MB 미만이면 띄우지 않고 푸시', async () => {
+        const { job, spawned, pushes } = makeJob({ freeBytes: () => 100 * 1048576 });
+        job.start(2027);
+        assert.strictEqual(spawned.length, 0); assert.ok(pushes.some(t => /디스크/.test(t)));
+    });
+
+    // ── D ──
+    await check('D1 한도 소진 — 그날은 00:05·06:05·12:05·18:05 에만 다시 · 쓴 호출은 그날 예산에', async () => {
+        const { job, spawned, clock } = makeJob(); job.start(2027);
+        spawned[0].p.finish([RESULT({ stop: 'quota', calls: 29700 })]);
+        clock.t = kstMs(2027, 11, 20, 13, 1); await tick(job);
+        assert.strictEqual(spawned.length, 1, '13:01 다시 안 띄움');
+        clock.t = kstMs(2027, 11, 20, 18, 5); await tick(job);
+        assert.strictEqual(spawned.length, 1, '조석예보 예산 9900×3 을 다 써서 18:05 에도 안 띄움(예산 300 미만)');
+        clock.t = kstMs(2027, 11, 21, 0, 5); await tick(job);
+        assert.strictEqual(spawned.length, 2, '다음 날 00:05 다시');
+        assert.ok(job.status().lastRuns[0].stop === 'quota');
+    });
+    await check('D2 TideBED 예산 — 그날 쓴 몫·서버 사용량을 빼고 · 끝나면 서버 사용량에 더한다 · 모자라면 안 띄움', async () => {
+        const { job, spawned, clock, used } = makeJob(); job.start(2027);
+        clock.t = kstMs(2027, 11, 21, 2, 41); await tick(job);
+        const v = spawned.find(s => stageOf(s) === 'verify');
+        assert.strictEqual(v.args[v.args.indexOf('--budget') + 1], '7000');
+        v.p.finish([RESULT({ stop: 'until', calls: 9000 })]);
+        assert.strictEqual(used.add, 9000, '서버 사용량에 더함');
+        clock.t = kstMs(2027, 11, 21, 3, 0); await tick(job);
+        const v2 = spawned.filter(s => stageOf(s) === 'verify')[1];
+        assert.strictEqual(v2.args[v2.args.indexOf('--budget') + 1], '4000', '7000 − 9000/3');
+        v2.p.finish([RESULT({ stop: 'until', calls: 100 })]);
+        used.n = 8400; clock.t = kstMs(2027, 11, 21, 3, 10); await tick(job);
+        assert.strictEqual(spawned.filter(s => stageOf(s) === 'verify').length, 2, '서버가 이미 8400 을 써서(남은 몫 100) 안 띄움');
+    });
+    await check('D3 진전 없음 두 번이면 그 단계를 쉬고 푸시 · [이어서 수집]이 풀어 준다', async () => {
+        const { job, spawned, pushes, clock } = makeJob(); job.start(2027);
+        spawned[0].p.finish([RESULT({ stop: 'breaker', calls: 50 })]);
+        clock.t += 60000; await tick(job);
+        spawned[1].p.finish([RESULT({ stop: 'breaker', calls: 50 })]);
+        clock.t += 60000; await tick(job);
+        assert.strictEqual(spawned.length, 2, '쉬는 중 — 안 띄움');
+        assert.ok(pushes.some(t => /진전 없음/.test(t)));
+        assert.ok(job.status().badge.some(b => /진전 없음/.test(b)));
+        job.start(2027);
+        assert.strictEqual(spawned.length, 3, '다시 시작');
+    });
+
+    // ── E ──
+    await check('E1 다 받기 전엔 검토를 안 깨움(409 사유) · 다 받으면 저절로 — 환경 변수 없으면 「연결 미설정」', async () => {
+        const root = path.join(tmp, 'volE1');
+        const { job, spawned } = makeJob({ root }); job.start(2027);
+        const r = await job.fireReview(1);
+        assert.strictEqual(r.why, 'not_ready'); assert.ok(r.left.includes('std'));
+        writeAllCollected(root);
+        spawned[0].p.finish([RESULT({ stop: 'done', calls: 1 })]);
+        await new Promise(res => setImmediate(res));
+        const st = job.status();
+        assert.ok(st.review.rounds[1] && st.review.rounds[1].fired && st.review.rounds[1].fired.error === '환경 변수 없음', JSON.stringify(st.review.rounds));
+        assert.ok(st.log.some(l => /세션 연결 미설정/.test(l.text)));
+    });
+    await check('E2 운영 + 환경 변수 → 예약 작업 트리거로 깨움(run_id·year·round) · 잠금 · 다른 run 409', async () => {
+        const root = path.join(tmp, 'volE2'); const sent = [];
+        const { job } = makeJob({ root, env: { FLY_APP_NAME: 'seagnal-server', TIDE_YEAR_ROUTINE_FIRE_URL: 'https://api.anthropic.com/x/fire', TIDE_YEAR_ROUTINE_TOKEN: 't' },
+            fetch: async (u, o) => { sent.push(JSON.parse(o.body).text); return { ok: true, json: async () => ({ claude_code_session_url: 'https://claude.ai/code/s1' }) }; } });
+        job.start(2027); writeAllCollected(root);
+        const r = await job.fireReview(1);
+        assert.ok(r.fired && /^tide-year run_id=tide-2027-r1-\w+ year=2027 round=1$/.test(sent[0]), sent[0]);
+        assert.ok(job.claim({ year: 2027, round: 1, runId: 'run-aaaa' }).ok);
+        assert.strictEqual(job.claim({ year: 2027, round: 1, runId: 'run-bbbb' }).status, 409);
+    });
+    await check('E3 검토 보고 — 임의항 id 만 실측 대상 · 02:40 에 ⑤ · 다 받으면 2차 검토', async () => {
+        const root = path.join(tmp, 'volE3');
+        const { job, spawned, clock } = makeJob({ root }); job.start(2027); writeAllCollected(root);
+        spawned[0].p.finish([RESULT({ stop: 'done' })]);
+        const r = job.reviewResult({ year: 2027, round: 1, outcome: 'ok', flaggedIds: ['2', '1', '99'], prUrl: 'https://github.com/cantatapream/SEAGNAL/pull/9', summary: { methods: [], needsDecision: ['자료 없음이 늘었다'] } });
+        assert.strictEqual(r.flagged, 1, '표준항(1)·없는 id(99) 는 뺀다');
+        assert.ok(job.status().badge.includes('사용자 결정 필요'));
+        clock.t = kstMs(2027, 11, 21, 2, 45); await tick(job);
+        const f = spawned.find(s => stageOf(s) === 'full');
+        assert.ok(f && f.args[f.args.indexOf('--ids') + 1] === '2', spawned.map(stageOf).join(','));
+    });
+    await check('E4 실측 대상 0곳이면 완료(⑤ 없음) · 50곳 넘으면 실측하지 않음 · 실패면 뱃지', async () => {
+        const root = path.join(tmp, 'volE4');
+        const { job, spawned, clock } = makeJob({ root }); job.start(2027); writeAllCollected(root);
+        job.reviewResult({ year: 2027, round: 1, outcome: 'ok', flaggedIds: [] });
+        clock.t = kstMs(2027, 11, 21, 2, 45); await tick(job);
+        assert.ok(!spawned.some(s => stageOf(s) === 'full'));
+        job.reviewResult({ year: 2027, round: 2, outcome: 'failed', notes: 'x' });
+        assert.ok(job.status().badge.some(b => /검토 2차 실패/.test(b)));
+        assert.strictEqual(job.reviewResult({ year: 2026, round: 1, outcome: 'ok' }).status, 400);
+    });
+
+    // ── F ──
+    await check('F1 파일 내주기 — 연도 폴더 안 실제 파일만(.. · 절대 경로 · _part 거부) · 목록에 임시 파일 없음', async () => {
+        const root = path.join(tmp, 'volF');
+        const { job } = makeJob({ root }); job.start(2027); writeAllCollected(root);
+        fs.mkdirSync(path.join(root, '2027', 'x', '_part'), { recursive: true }); fs.writeFileSync(path.join(root, '2027', 'x', '_part', 'a.json'), '{}'); fs.writeFileSync(path.join(root, '2027', 'y.tmp'), '');
+        assert.ok(job.resolveFile('Raw_tide_data/2027_hghlw/DT_0001.csv'));
+        for (const bad of ['../state.json', '/etc/passwd', 'x/_part/a.json', '', 'Raw_tide_data/../../state.json']) assert.strictEqual(job.resolveFile(bad), null, bad);
+        const list = job.listFiles().map(f => f.path);
+        assert.ok(list.includes('Raw_tide_data/2027_hghlw/DT_0001.csv') && !list.some(p => /_part|\.tmp$/.test(p)));
+    });
+    await check('F2 자동화 열쇠 — TIDE_YEAR_AUTOMATION_TOKEN(32자 이상)만 · AI 챗봇 열쇠·짧은 열쇠는 안 통함', async () => {
+        const T = 'a'.repeat(40), N = 'b'.repeat(40);
+        const { job } = makeJob({ env: { TIDE_YEAR_AUTOMATION_TOKEN: T, NARIYA_AUTOMATION_TOKEN: N } });
+        assert.ok(job.automationOk(T)); assert.ok(!job.automationOk(N)); assert.ok(!job.automationOk(''));
+        const { job: j2 } = makeJob({ env: { TIDE_YEAR_AUTOMATION_TOKEN: 'short' } });
+        assert.ok(!j2.automationOk('short'));
+    });
+
+    // ── G ──
+    const src = (...p) => fs.readFileSync(path.join(__dirname, '..', ...p), 'utf8');
+    await check('G1 server.js 가 라우트를 달고 시작 때 boot · 종료 때 stopAll · scheduler 1분 틱이 tick', async () => {
+        const s = src('server.js'), sc = src('scheduler.js');
+        assert.ok(s.includes("app.use(require('./routes/tide_year'))") && s.includes("require('./services/tide_year_job').get().boot()") && s.includes("require('./services/tide_year_job').get().stopAll()"));
+        assert.ok(sc.includes("require('./services/tide_year_job').get().tick()"));
+        const r = src('routes', 'tide_year.js');
+        assert.ok(/\/api\/admin\/tide-year\/status', requireAdminToken/.test(r) && /\/api\/tide-year\/review-result', requireAutomation/.test(r));
+    });
+    await check('G2 관리자 화면 — 탭 「조석」·탭 분기·N 뱃지·index2.html 로드(admin_collect.js 앞)', async () => {
+        const a = fs.readFileSync(path.join(__dirname, '..', '..', 'client', 'js', 'admin', 'admin.js'), 'utf8');
+        const h = fs.readFileSync(path.join(__dirname, '..', '..', 'client', 'index2.html'), 'utf8');
+        assert.ok(a.includes("{ id: 'tide', name: '조석'") && a.includes("tabId === 'tide'") && a.includes('refreshTideYearBadge()'));
+        const iT = h.indexOf('js/admin/admin_tide_year.js'), iC = h.indexOf('js/admin/admin_collect.js');
+        assert.ok(iT > 0 && iT < iC);
+    });
+    await check('G3 화면 파일 — 「껐다 켜도 이어서」·하위 탭 6개·탭 떠나면 폴링 멈춤·실패를 「못 봄」으로', async () => {
+        const u = fs.readFileSync(path.join(__dirname, '..', '..', 'client', 'js', 'admin', 'admin_tide_year.js'), 'utf8');
+        for (const t of ['요약', '시각 차이', '높이 차이', '물때 개수', '자료 없음·좌표', '조치 기록', '앱을 껐다 켜도 이어서', 'box.isConnected', '못 본 것']) assert.ok(u.includes(t), t);
+    });
+
+    fs.rmSync(tmp, { recursive: true, force: true });
+    console.log(`\n${pass} PASS / ${fail} FAIL`);
+    process.exit(fail ? 1 : 0);
+})();
