@@ -644,7 +644,8 @@ function promoImageSkeletons(contentEl) {
     });
 }
 
-let promoOpening = 0;   // 지금 받는 중인 차례 — 받는 사이 다른 글을 누르면 나중에 누른 글만 연다
+let promoOpening = 0;   // 지금 받는 중인 차례 — 받는 사이 다른 글을 누르면 나중에 누른 글만 연다(창을 닫아도 차례를 넘겨 늦게 온 글이 열리지 않게)
+const PROMO_OPEN_TIMEOUT_MS = 15000;   // 이만큼 지나도 글이 안 오면 그만두고 알린다 — 가운데 표시가 화면을 덮고 있으니 망이 멈추면 앱 전체가 막힌다(검토 지적 2026-11-29)
 window.openPromoDetail = async function (postId) {
     const modal = document.getElementById('promo-detail-modal');
     if (!modal) return;
@@ -659,8 +660,11 @@ window.openPromoDetail = async function (postId) {
         const isAdmin = localStorage.getItem('seagnal_admin_mode') === 'true';
         // lite=1: 본문 속 사진(base64)을 「사진 주소 + 크기」로 바꿔 글자만 먼저 받는다(서버 services/promo_images.js — 글 하나 최대 1.3MB → 수 KB)
         const promoUrl = CONFIG.API_BASE + '/api/promo/' + postId + '?lite=1' + (isAdmin ? '&admin=true' : '');
-        const res = await fetch(promoUrl);
-        if (my !== promoOpening) return;   // 받는 사이 다른 글을 눌렀다
+        const ctl = typeof AbortController === 'function' ? new AbortController() : null;
+        const timer = ctl ? setTimeout(() => ctl.abort(), PROMO_OPEN_TIMEOUT_MS) : null;
+        let res;
+        try { res = await fetch(promoUrl, ctl ? { signal: ctl.signal } : undefined); } finally { if (timer) clearTimeout(timer); }
+        if (my !== promoOpening) return;   // 받는 사이 다른 글을 눌렀거나 창을 닫았다(뒤로가기)
         if (!res.ok) {
             promoOpenSpinner(false);
             alert('게시글을 불러올 수 없습니다.');
@@ -791,6 +795,8 @@ function unbindPromoDetailKeyboardFit() {
 
 // 4. 게시글 상세 보기 닫기 (YouTube 영상 정지 포함)
 window.closePromoDetail = function () {
+    // 받는 중에 닫으면(뒤로가기 — core/backbutton.js 가 열기 직후 PopupStack 에 넣는다) 가운데 표시를 지우고 차례를 넘겨, 늦게 온 글이 저절로 열리지 않게(검토 지적 2026-11-29)
+    promoOpening++; promoOpenSpinner(false);
     const modal = document.getElementById('promo-detail-modal');
     unbindPromoDetailKeyboardFit();
     if (modal) {

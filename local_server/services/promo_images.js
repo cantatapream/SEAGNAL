@@ -16,8 +16,10 @@
  */
 const crypto = require('crypto');
 
-// <img ... src="data:image/png;base64,....." ...> — 큰따옴표·작은따옴표 둘 다
-const IMG_RE = /<img\b[^>]*?\bsrc\s*=\s*(["'])data:(image\/[a-z0-9.+-]+);base64,([^"']*)\1[^>]*>/gi;
+// <img …> 태그 전체 — 따옴표 안의 「>」(예: alt="a>b")에서 끊기지 않게 따옴표 값을 통째로 건넌다(검토 지적 2026-11-29: 종전엔 alt 가 잘리고 본문에 글자가 드러났다)
+const TAG_RE = /<img\b(?:"[^"]*"|'[^']*'|[^'">])*>/gi;
+// 그 안의 src="data:image/…;base64,…" — 그림 네 종류만(svg 는 스크립트를 품을 수 있어 서버 주소로 내보내지 않는다 — 본문에 그대로 둔다)
+const SRC_RE = /\bsrc\s*=\s*(["'])data:(image\/(?:png|jpe?g|gif|webp));base64,([^"']*)\1/i;
 
 /**
  * 사진 파일 앞부분에서 가로·세로를 읽는다(그림을 다 풀지 않는다). PNG·JPEG·GIF·WebP.
@@ -52,9 +54,11 @@ function imgSize(b) {
 /** 본문 안 base64 사진들을 차례대로 꺼낸다. @param {string} html @returns {Array<{tag:string, mime:string, b64:string}>} */
 function dataImages(html) {
     const out = [];
-    String(html || '').replace(IMG_RE, (tag, q, mime, b64) => { out.push({ tag, mime: mime.toLowerCase(), b64 }); return tag; });
+    String(html || '').replace(TAG_RE, (tag) => { const m = tag.match(SRC_RE); if (m) out.push({ tag, mime: m[2].toLowerCase(), b64: m[3] }); return tag; });
     return out;
 }
+/** 사진 지문(주소의 v) — 사진 내용이 바뀌면 바뀐다. @param {string} b64 @returns {string} 8글자 */
+function fingerprint(b64) { return crypto.createHash('sha1').update(b64).digest('hex').slice(0, 8); }
 
 /**
  * 본문의 base64 사진을 「사진 주소 + 크기」로 바꾼 가벼운 본문을 만든다.
@@ -67,13 +71,15 @@ function dataImages(html) {
  */
 function lite(id, html) {
     let n = 0;
-    return String(html || '').replace(IMG_RE, (tag, q, mime, b64) => {
-        const k = n++;
+    return String(html || '').replace(TAG_RE, (tag) => {
+        const m = tag.match(SRC_RE);
+        if (!m) return tag;   // 바깥 주소 사진·svg 는 그대로
+        const b64 = m[3], k = n++;
         const buf = Buffer.from(b64.slice(0, 120000), 'base64');   // 크기는 앞부분에 있다(JPEG 머리가 길어도 넉넉히 약 90KB)
         const size = imgSize(buf);
-        const v = crypto.createHash('sha1').update(b64).digest('hex').slice(0, 8);
+        const v = fingerprint(b64);
         const rest = tag.replace(/^<img\b/i, '').replace(/\s*\/?>$/, '')
-            .replace(/\s*\bsrc\s*=\s*(["'])data:[^"']*\1/i, '')
+            .replace(new RegExp('\\s*' + SRC_RE.source, 'i'), '')
             .replace(/\s*\b(width|height|loading|decoding|data-pimg)\s*=\s*(["'])[^"']*\2/gi, '');
         return '<img src="/api/promo/' + encodeURIComponent(String(id)) + '/img/' + k + '?v=' + v + '"' + rest
             + (size ? ' width="' + size.w + '" height="' + size.h + '"' : '') + ' data-pimg="' + k + '" loading="lazy" decoding="async">';
@@ -82,12 +88,12 @@ function lite(id, html) {
 
 /**
  * 본문의 n번째 base64 사진을 파일로 돌려준다. 예: nth(html, 0) → { mime:'image/png', buf:<Buffer> } · 없으면 null
- * @param {string} html @param {number} n @returns {{mime:string, buf:Buffer}|null}
+ * @param {string} html @param {number} n @returns {{mime:string, buf:Buffer, v:string}|null} v = 그 사진의 지문(주소의 v 와 비교)
  * [연계] ← routes/content.js GET /api/promo/:id/img/:n
  */
 function nth(html, n) {
     const im = dataImages(html)[n];
-    return im ? { mime: im.mime, buf: Buffer.from(im.b64, 'base64') } : null;
+    return im ? { mime: im.mime, buf: Buffer.from(im.b64, 'base64'), v: fingerprint(im.b64) } : null;
 }
 
 module.exports = { imgSize, lite, nth, dataImages };

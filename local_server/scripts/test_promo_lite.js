@@ -49,6 +49,17 @@ const uri = (mime, buf) => 'data:' + mime + ';base64,' + buf.toString('base64');
         const v1 = P.lite(17, '<img src="' + A + '">').match(/v=([0-9a-f]+)/)[1], v2 = P.lite(17, '<img src="' + uri('image/jpeg', jpeg(721, 378)) + '">').match(/v=([0-9a-f]+)/)[1];
         assert.notStrictEqual(v1, v2);
     });
+    await check('alt 안에 「>」가 있어도 태그가 깨지지 않는다(검토 지적 — 종전엔 alt 가 잘리고 본문에 글자가 드러났다)', () => {
+        const out = P.lite(5, '<img src="' + A + '" alt="a>b"><p>뒤</p>');
+        assert.ok(/^<img src="\/api\/promo\/5\/img\/0\?v=[0-9a-f]{8}" alt="a>b" width="720" height="378"[^>]*><p>뒤<\/p>$/.test(out), out);
+    });
+    await check('svg 사진은 서버 주소로 내보내지 않는다(본문에 그대로) · 번호도 세지 않는다', () => {
+        const svg = uri('image/svg+xml', Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>'));
+        const h2 = '<img src="' + svg + '"><img src="' + A + '">';
+        const out = P.lite(6, h2);
+        assert.ok(out.includes(svg) && /img\/0\?v=/.test(out) && !/img\/1\?v=/.test(out), out.slice(0, 200));
+        assert.strictEqual(P.nth(h2, 0).mime, 'image/jpeg'); assert.strictEqual(P.nth(h2, 1), null);
+    });
     await check('nth: n번째 사진 파일(종류·바이트) · 없는 번호는 null', () => {
         const x = P.nth(html, 1); assert.strictEqual(x.mime, 'image/png'); assert.deepStrictEqual(P.imgSize(x.buf), { w: 780, h: 1688 });
         assert.strictEqual(P.nth(html, 2), null);
@@ -71,9 +82,15 @@ const uri = (mime, buf) => 'data:' + mime + ';base64,' + buf.toString('base64');
             assert.ok(j.data.length === 2 && j.data.every((p) => !('content' in p)));
         });
         await check('사진 GET /api/promo/17/img/0 — 그 사진 파일 · 하루 저장 허용', async () => {
-            const r = await fetch(base + '/api/promo/17/img/0?v=x'); const b = Buffer.from(await r.arrayBuffer());
+            const v0 = P.lite(17, html).match(/img\/0\?v=([0-9a-f]+)/)[1];
+            const r = await fetch(base + '/api/promo/17/img/0?v=' + v0); const b = Buffer.from(await r.arrayBuffer());
             assert.strictEqual(r.status, 200); assert.ok(/image\/jpeg/.test(r.headers.get('content-type'))); assert.ok(/max-age=86400/.test(r.headers.get('cache-control')));
             assert.deepStrictEqual(P.imgSize(b), { w: 720, h: 378 });
+        });
+        await check('주소의 v 가 지금 사진과 다르면(그 사이 글이 고쳐짐) 저장 금지 — 옛 주소에 새 사진이 하루 남지 않게(검토 지적)', async () => {
+            const v = P.lite(17, html).match(/img\/0\?v=([0-9a-f]+)/)[1];
+            assert.ok(/max-age=86400/.test((await fetch(base + '/api/promo/17/img/0?v=' + v)).headers.get('cache-control')));
+            assert.strictEqual((await fetch(base + '/api/promo/17/img/0?v=deadbeef')).headers.get('cache-control'), 'no-store');
         });
         await check('없는 사진·없는 글·이상한 번호는 404', async () => {
             for (const u of ['/api/promo/17/img/9', '/api/promo/99/img/0', '/api/promo/17/img/-1', '/api/promo/18/img/0']) assert.strictEqual((await fetch(base + u)).status, 404, u);

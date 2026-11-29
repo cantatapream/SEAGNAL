@@ -163,6 +163,20 @@ async function check(name, fn) { try { await fn(); console.log('✅', name); pas
             gate.img.open(); gate.img = null;
             await p.waitForFunction(() => { const im = document.querySelector('#promo-detail-content img'); return im.complete && !im.classList.contains('pimg-wait'); }, null, { timeout: 5000 });
         });
+        await check('⑫ 받는 중에 뒤로가기(창 닫기)를 누르면 가운데 표시가 바로 사라지고, 늦게 온 글이 저절로 열리지 않는다(검토 지적 2026-11-29)', async () => {
+            await p.evaluate(() => window.closePromoDetail());
+            gate.detail = hold();
+            await p.evaluate(() => { window.openPromoDetail(3); });
+            await p.waitForSelector('#promo-open-spinner', { timeout: 3000 });
+            await p.evaluate(() => window.closePromoDetail());   // 뒤로가기 = PopupStack 이 closePromoDetail 을 부른다
+            assert.strictEqual(await p.$('#promo-open-spinner'), null, '닫았는데 표시가 남았다');
+            gate.detail.open(); gate.detail = null;
+            await p.waitForTimeout(600);
+            assert.ok(await p.$eval('#promo-detail-modal', (e) => e.classList.contains('hidden')), '닫은 뒤 늦게 온 글이 열렸다');
+            await p.evaluate(() => { window.openPromoDetail(1); });   // 아래 사례는 열린 창을 본다
+            await p.waitForFunction(() => !document.getElementById('promo-detail-modal').classList.contains('hidden') && document.querySelector('#promo-detail-reactions .reaction-btn'));
+            await p.waitForTimeout(400);
+        });
         await check('⑤ 「댓글 N개」 줄이 없고, 그 자리에 ❤️👍😮 + 오른쪽 끝 「작성 가이드라인」 · 제목 아래에는 반응 버튼이 없다', async () => {
             assert.equal(await p.$('#comment-count-label'), null);
             assert.equal(await p.$('.comment-section-header'), null);

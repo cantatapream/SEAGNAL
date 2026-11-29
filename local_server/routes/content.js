@@ -426,7 +426,9 @@ router.get('/api/promo/:id/img/:n', (req, res) => {
     const n = parseInt(req.params.n, 10);
     const im = post && Number.isInteger(n) && n >= 0 ? promoImages.nth(post.content, n) : null;
     if (!im) return res.status(404).json({ error: '사진을 찾을 수 없습니다.' });
-    res.set('Cache-Control', 'public, max-age=86400').type(im.mime).send(im.buf);
+    // 주소의 v 가 지금 사진과 다르면(그 사이 글이 고쳐져 사진 순서가 바뀜) 저장하지 않게 — 옛 주소에 새 사진이 하루 동안 남지 않게(검토 지적 2026-11-29)
+    const fresh = !req.query.v || String(req.query.v) === im.v;
+    res.set('Cache-Control', fresh ? 'public, max-age=86400' : 'no-store').type(im.mime).send(im.buf);
 });
 
 /** 고치기용 원본 본문 — 조회수를 올리지 않는다(종전 [수정]은 목록의 본문을 썼는데 목록에서 본문을 뺐다). [연계] ← client promo.js editPromoPost */
