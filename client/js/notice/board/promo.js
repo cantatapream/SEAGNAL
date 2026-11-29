@@ -795,10 +795,10 @@ function unbindPromoDetailKeyboardFit() {
 
 // 4. 게시글 상세 보기 닫기 (YouTube 영상 정지 포함)
 window.closePromoDetail = function () {
-    // 받는 중에 닫으면(뒤로가기 — core/backbutton.js 가 열기 직후 PopupStack 에 넣는다) 가운데 표시를 지우고 차례를 넘겨, 늦게 온 글이 저절로 열리지 않게(검토 지적 2026-11-29)
-    promoOpening++; promoOpenSpinner(false);
     const modal = document.getElementById('promo-detail-modal');
     unbindPromoDetailKeyboardFit();
+    // 받는 중에 닫으면(뒤로가기 — core/backbutton.js 가 열기 직후 PopupStack 에 넣는다) 가운데 표시를 지우고 차례를 넘겨, 늦게 온 글이 저절로 열리지 않게(검토 지적 2026-11-29)
+    promoOpening++; promoOpenSpinner(false);
     if (modal) {
         // YouTube iframe 정지 (src 초기화로 영상 중단)
         const iframes = modal.querySelectorAll('iframe');
