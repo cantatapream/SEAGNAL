@@ -1201,7 +1201,7 @@ const WIN = R.editionWindow('morning', T0);
         const batch = AI.batchInput([siK], null); assert.deepStrictEqual(batch.rules.sentences_per_paragraph, [3, 5]); assert.ok(batch.stations[0].kma_zones.includes('제주도남쪽바깥먼바다'), '해역 이름 목록은 관할마다(독립 검토 8)');
         assert.ok(batch.stations[0].shown.land.headline.startsWith('오늘 한림파출소 관할 연안의 단계는'), '이미 보이는 결론을 AI 에 알려 되풀이하지 않게');
         const pr = AI.buildPrompt(batch); assert.ok(pr.includes('3~5문장') && !pr.includes('1~2문장') && !pr.includes('required.'), '지시문도 분석 3~5문장(§11.10.4)');
-        assert.deepStrictEqual([AI.VALIDATOR_VERSION, AI.PROMPT_VERSION], ['sb-validate-v28', 'sb-prompt-v18']);
+        assert.deepStrictEqual([AI.VALIDATOR_VERSION, AI.PROMPT_VERSION], ['sb-validate-v29', 'sb-prompt-v18']);
     });
     await check('[§11.10] 관리자 오류 목록: 최근 3일(KST 날짜) 오류는 모두 남기고(종전 200개 상한 없음) 더 오래된 것만 지운다 · 안전 상한 5,000 은 지운 수를 남긴다 · status 가 전부(최근 것부터)', async () => {
         const mk = (iso, i) => ({ at: iso, stage: 'validate', provider: 'chatgpt', stations: ['k|' + i], reason: 'r' + i });
@@ -1413,7 +1413,7 @@ const WIN = R.editionWindow('morning', T0);
         const landH = '군산 내항 일대(옥도면사무소~혁신선외기)와 소룡포구 일대는 오늘 평소 수준입니다. 관광지 변화 요인은 확인되지 않았으며, 두 곳 모두 상시 위험 장소로 분류되어 있습니다. 따라서 군산 내항 일대와 소룡포구 일대 인근 연안에서는 관심이 요구됩니다.';
         assert.ok(!vo({ ...good, land: landH }, siH).errors.some((e) => e.startsWith('number:hangul')), '해망 3번째 시도 글: ' + vo({ ...good, land: landH }, siH).errors.join(','));
         assert.ok(vo({ ...good, land: landH.replace('두 곳 모두', '다섯 곳 모두') }, siH).errors.includes('number:hangul:다섯 곳'));
-        assert.equal(AI.VALIDATOR_VERSION, 'sb-validate-v28');
+        assert.equal(AI.VALIDATOR_VERSION, 'sb-validate-v29');
     });
     await check('[§11.10.47] 지명 오판(10-20 16:52 운영): 「내일 새벽부터 강원앞바다에」(기상청 16:30 해상 전망 원문 그대로)·「새벽부터 먼바다를」·「…를 비롯해 대부분 해구가」 — 시각 말·「대부분」은 이름 앞 낱말이 아니고, 도 단위 앞바다 묶음은 기상청 이름', () => {
         assert.ok(['강원앞바다', '경북앞바다', '제주도앞바다'].every((n) => AI.KMA_ZONE_NAMES.includes(n)), '도 단위 앞바다 묶음');
@@ -2627,7 +2627,7 @@ const WIN = R.editionWindow('morning', T0);
             'S6 권고에서 이유를 두 번 겹쳐 말하지 않는다', 'S7 특보 해제 직후를 말할 때는 「…가 풀린 직후로 출항이 몰려 사고가 늘어날 수 있는 시간대」', 'S8 마지막 문장에서 해역 이름 꼬리', 'S9 해양사고 위험예보만 위험 단계인 해역',
             'S10 앞 문장에 이미 나열한 긴 해역·관광지 이름 목록', 'S11 해구는 sea.haegu_forecasts 의 name', 'S12 이름은 「해양사고 위험예보」', 'S13 「물이 차오르기 전에 나오세요」'];
         for (const w of want) assert.ok(head.includes(w), w);
-        assert.deepStrictEqual([AI.PROMPT_VERSION, AI.VALIDATOR_VERSION], ['sb-prompt-v18', 'sb-validate-v28']);
+        assert.deepStrictEqual([AI.PROMPT_VERSION, AI.VALIDATOR_VERSION], ['sb-prompt-v18', 'sb-validate-v29']);
         assert.ok(!/(?:관심|주의|경계) 필요/.test(head), '지시문 자체에 「주의 필요」 꼴 없음');
     });
     await check('[§11.10.17-2] 보정(polishOverview — 버리지 않고 고침): S1 「주의 필요 수준」 → 「주의 수준」 · S2 마지막 「…필요합니다.」 → 「…요구됩니다.」 · S4 「다만 」 → 「다만, 」 · 가운데 문장의 「주의가 필요합니다」·「필요성」은 그대로', () => {
@@ -2651,7 +2651,7 @@ const WIN = R.editionWindow('morning', T0);
             assert.equal(pl(keep).land, keep.replace(/필요합니다\.$/, '요구됩니다.'), '이미 연안·인근·주변이 있거나 마지막 문장이 아니면 그대로 — ' + keep);
         // 보정한 글도 검증 통과(이름 대목 판정 그대로)
         assert.ok(AI.validateOverview(AI.polishOverview(good), si).ok, AI.validateOverview(AI.polishOverview(good), si).errors.join(','));
-        assert.deepStrictEqual([AI.PROMPT_VERSION, AI.VALIDATOR_VERSION, R.RULES_VERSION], ['sb-prompt-v18', 'sb-validate-v28', 'station-briefing-rules-v26']);
+        assert.deepStrictEqual([AI.PROMPT_VERSION, AI.VALIDATOR_VERSION, R.RULES_VERSION], ['sb-prompt-v18', 'sb-validate-v29', 'station-briefing-rules-v26']);
     });
     await check('[§11.10.25 덧] 지명 오판 고침(검증 v13 — 2026-10-18 08:03 운영 place:해제뒤에도·특보해제전후에도·예고돼있어이후에도) — 「…에도」·「오늘도」·방위 한 글자 앞부분(서서히·남아)은 지명 아님 · 가짜 섬 이름(「가짜도 앞바다」·「가짜도 북쪽 해상」·「가짜도 서해상」·「흑산도는」)은 계속 후보', () => {
         const names = (s) => AI.placeCandidates(s).map((x) => x.text);
@@ -2681,7 +2681,7 @@ const WIN = R.editionWindow('morning', T0);
         // 한글 셈말(number:hangul:두 곳·세 곳): 그 문단 결론·근거 줄(count_keys)에 같은 수가 있을 때만(독립 검토 7) — 허용 숫자에 2곳이 있어도 문단 줄에 없으면 실패
         assert.deepStrictEqual(errs('두 곳에 사람이 많습니다.'), ['number:hangul:두 곳']);
         assert.deepStrictEqual(AI.validateOverview({ land: null, sea: '두 곳에 사람이 많습니다.' }, { ...si, count_keys: { sea: ['2|곳'], land: [] } }).errors.filter((e) => e.startsWith('number')), []);
-        assert.equal(AI.VALIDATOR_VERSION, 'sb-validate-v28', '이 사례는 v13(§11.10.25) 때 더함 — 지금 판은 §11.10.31 배수 범위로 올린 v14');
+        assert.equal(AI.VALIDATOR_VERSION, 'sb-validate-v29', '이 사례는 v13(§11.10.25) 때 더함 — 지금 판은 §11.10.31 배수 범위로 올린 v14');
     });
     await check('[§11.10.17-3] 검사기(sb-validate-v11) — S1 「경계 필요」(보정 안 거친 글) · S3 「기준」(「(KOMSA 기준)」·「10:00 기준」은 허용) · S6 「근거로, … 이므로」 겹침 · 근거 꼬리표 「(기상청) 근거로」 · 이유 글(서버·관리자)', () => {
         const e = (sea) => AI.validateOverview({ ...good, sea }, si).errors;
@@ -2968,7 +2968,7 @@ const WIN = R.editionWindow('morning', T0);
         assert.equal(b.notice, '각종 정보(API, 기상정보 등) 기반 AI 분석 결과로, 실제 현장상황과 다를 수 있습니다.');
         assert.equal(R.RULES_VERSION, 'station-briefing-rules-v26');
         for (const x of [b, h]) { const j = JSON.stringify(x); assert.ok(!j.includes('물가 접근') && !j.includes('참고 정보이며') && !j.includes('필요합니다'), '「물가 접근」·옛 안내·「필요합니다」 없음'); }
-        assert.equal(AI.PROMPT_VERSION, 'sb-prompt-v18'); assert.equal(AI.VALIDATOR_VERSION, 'sb-validate-v28', '§11.10.22 에서 v12 · §11.10.25 에서 v13 · §11.10.31 에서 v14(이 사례 때는 그대로 v11)');
+        assert.equal(AI.PROMPT_VERSION, 'sb-prompt-v18'); assert.equal(AI.VALIDATOR_VERSION, 'sb-validate-v29', '§11.10.22 에서 v12 · §11.10.25 에서 v13 · §11.10.31 에서 v14(이 사례 때는 그대로 v11)');
         const pr = AI.buildPrompt(AI.batchInput([AI.stationInput(h, null)], null));
         assert.ok(pr.includes('S14 해안·관광지에서의 활동은 「연안 활동」이라고 쓴다') && pr.includes('S15 마지막 「따라서」 문장에서 앞 문장에 이미 쓴 방문객 배수'), 'S14·S15');
         assert.ok(h.summary.tide.some((t) => t.endsWith('바위 위 낚시·채취 중 고립에 주의가 요구됩니다.')) || !h.summary.tide.length, h.summary.tide.join(' / '));
@@ -3075,7 +3075,7 @@ const WIN = R.editionWindow('morning', T0);
         assert.ok(placeErr(para('가짜해변'), '대청도 농여해변').includes('place:가짜해변'), '가짜 이름은 막힘');
         assert.ok(placeErr(para('농여항'), '대청도 농여해변').includes('place:농여항'), '비슷한 다른 이름도 막힘');
         assert.ok(placeErr(para('무인등대'), '하조대 등대').includes('place:무인등대'), '접미사만인 낱말(「등대」)은 허용 이름에 넣지 않음 — 그랬다면 「…등대」가 모두 통과');
-        assert.equal(AI.VALIDATOR_VERSION, 'sb-validate-v28');
+        assert.equal(AI.VALIDATOR_VERSION, 'sb-validate-v29');
     });
     await check('[§11.10.22-E2] 기상청 큰 묶음 해역 이름 9개(사용자 「진행해보자.」) — 그 관할 입력 글에 낱말로 있을 때만 허용 · 「전남북부서해앞바다」 안의 「서해앞바다」는 아님(낱말 경계) · config/zone_group_map.js 는 그대로(통보문 해석 영향 없음)', () => {
         const nine = ['서해앞바다', '남해앞바다', '동해앞바다', '서해먼바다', '남해먼바다', '동해먼바다', '서해전해상', '남해전해상', '동해전해상'];
@@ -3305,7 +3305,7 @@ const WIN = R.editionWindow('morning', T0);
         assert.equal(p, '말도 남동방 2.4해리 해역과 향화도항 북서방 3.4해리 해역은 주의 수준입니다.', '해리를 빠뜨린 것만 고침(이미 「해리 해역」인 것은 그대로)');
         assert.deepStrictEqual(AI.numTokens(AI.norm(p)).map((x) => x.key), AI.numTokens(AI.norm('2.4해리 3.4해리')).map((x) => x.key), '고친 글의 숫자는 「N해리」로 읽힘 → 허용 목록과 대조');
         assert.equal(AI.polishOverview({ land: null, sea: '184해구와 1.3m 해역, 5곳 해역' }).sea, '184해구와 1.3m 해역, 5곳 해역', '숫자 바로 뒤 「해역」이 아니면 그대로');
-        assert.equal(AI.VALIDATOR_VERSION, 'sb-validate-v28');
+        assert.equal(AI.VALIDATOR_VERSION, 'sb-validate-v29');
     });
     // ── §11.10.41(2026-10-19 사용자 *"비양도 그러면 화순항 북북서방 11.3해리라고 나오는 게 아니라 비양도를 기준으로 나와야 되잖아"*) ──
     // 2026-10-19 사용자 결정 「위험예측까지 넓힘」 — 해역 이름을 짓는 marine_fusion(위험예측 해상 시트 제목·관할 브리핑 목록·브리핑 팝업 속 시트·「지금 밀집」)이 같은 규칙
@@ -3362,7 +3362,7 @@ const WIN = R.editionWindow('morning', T0);
         const sea = good.sea.replace(/비양도 주변 해역/g, '한림항 주변 해역');
         assert.deepStrictEqual(vo({ land: good.land, sea }, s2).errors, [], '항구 이름을 쓴 해설 통과');
         assert.ok(vo({ land: good.land, sea: sea.replace(/한림항/g, '가짜항') }, s2).errors.some((e) => e.startsWith('place:')), '입력에 없는 항 이름은 계속 막음');
-        assert.deepStrictEqual([AI.PROMPT_VERSION, AI.VALIDATOR_VERSION, R.RULES_VERSION], ['sb-prompt-v18', 'sb-validate-v28', 'station-briefing-rules-v26'], '규칙 판만 올림(카드 이름이 바뀜) — 허용 지명은 종전 길(카드 이름·nameBase)로 들어가 검증·지시문은 그대로');
+        assert.deepStrictEqual([AI.PROMPT_VERSION, AI.VALIDATOR_VERSION, R.RULES_VERSION], ['sb-prompt-v18', 'sb-validate-v29', 'station-briefing-rules-v26'], '규칙 판만 올림(카드 이름이 바뀜) — 허용 지명은 종전 길(카드 이름·nameBase)로 들어가 검증·지시문은 그대로');
         assert.ok(/ports = require\('\.\/official_ports'\)\.forNaming\(\)/.test(fs.readFileSync(path.join(__dirname, '../services/station_briefing_inputs.js'), 'utf8')), 'gather 기본값');
     });
     await check('[§11.10.41-2] placesByStation — 실행(gather)이 해역 카드 이름에 넘기는 input.places 와 같은 목록(관광지, 없으면 위험구역 장소명) · 관할 순번(idx) 열쇠', () => {
@@ -3384,7 +3384,7 @@ const WIN = R.editionWindow('morning', T0);
         assert.deepStrictEqual([mErr('1.2배'), mErr('1.1배'), mErr('1.3배')], [[], [], ['multiplier:1.3배']], '낱개는 종전 그대로');
         assert.ok(AI.validateOverview({ ...good, land: land('1.2배'), sea: good.sea.replace('15시부터', '평소의 1.1~1.2배 사고와 15시부터') }, s1).errors.includes('multiplier:1.1~1.2배'), '연안 배수 범위를 해상 문단에 쓰면 막는다(문단별)');
         assert.deepStrictEqual(vErr(sea0('해제 뒤 이틀 동안 사고가 약 1.2~1.3배 많았습니다.')), [], '해상 해제 칸 범위(허용 목록에 범위 열쇠 그대로)는 종전처럼 통과');
-        assert.equal(AI.VALIDATOR_VERSION, 'sb-validate-v28', '검사 규칙이 바뀌어 판을 올림(재사용 해시) — 지시문은 그대로');
+        assert.equal(AI.VALIDATOR_VERSION, 'sb-validate-v29', '검사 규칙이 바뀌어 판을 올림(재사용 해시) — 지시문은 그대로');
         assert.equal(AI.PROMPT_VERSION, 'sb-prompt-v18');
     });
     await check('[§11.10.31-2] 탈락한 글 보관 — 검사 탈락 오류에 검사가 본 글(연안·해상)·그 관할 허용 숫자·배수 · 응답에 관할이 없으면 글 없음 · 호출 실패엔 없음 · 문단 1,000자까지', async () => {
@@ -3602,7 +3602,7 @@ const WIN = R.editionWindow('morning', T0);
         assert.deepStrictEqual(h(L1.replace('이 세 곳에는', '이 네 곳에는')), ['number:hangul:네 곳'], '수가 다르면 실패');
         assert.deepStrictEqual(h(L1.replace('이 세 곳에는', '주변에서 이 세 곳에는')), ['number:hangul:세 곳'], '문장 가운데(「주변에서 이」)는 첫머리 아님 — 실패');
         assert.deepStrictEqual(h(L1.replace('이 세 곳에는', '사람이 많이 세 곳에')), ['number:hangul:세 곳'], '낱말 끝 「이」(「많이」)는 지시어 아님 — 실패');
-        assert.equal(AI.VALIDATOR_VERSION, 'sb-validate-v28');
+        assert.equal(AI.VALIDATOR_VERSION, 'sb-validate-v29');
     });
     await check('[§11.10.54] 세션 시험 지명 오판 12건(동사·부사 앞 낱말·몽돌·입출항·「신도해안도로 갯바위」) 통과 · 지어낸 이름은 그대로 실패 · 위험지수 숫자·확인 못 한 자료 언급은 실패 · 방문객 1.4배 미만은 입력·허용 배수에서 빠짐 · 지시문 S26~S30', () => {
         const pl = (t, places) => errs49({ land: t, sea: '해상은 평소 수준입니다.' }, si49({ allowed_places: places || [], land: {} }), /^place:/);
@@ -3650,7 +3650,7 @@ const WIN = R.editionWindow('morning', T0);
         const pr = AI.buildPrompt(AI.batchInput([AI.stationInput(stationsFor(1)[0])], null));
         for (const k of ['S26 ', 'S27 ', 'S28 ', 'S29 ', 'S30 ']) assert.ok(pr.includes(k), k);
         assert.ok(pr.includes('확인하지 못한 자료(missing_sources)는 문단에 쓰지 않는다') && pr.includes('평소의 1.4배 이상') && pr.includes('소형 보트·레저기구 표류'));
-        assert.deepStrictEqual([AI.PROMPT_VERSION, AI.VALIDATOR_VERSION], ['sb-prompt-v18', 'sb-validate-v28']);
+        assert.deepStrictEqual([AI.PROMPT_VERSION, AI.VALIDATOR_VERSION], ['sb-prompt-v18', 'sb-validate-v29']);
     });
     await check('[§11.10.54 덧] 규칙 분석 문단(AI 가 다 실패했을 때)도 같은 기준 — 위험지수 등급만 · 1.4배 미만 방문객 배수 없음(그것뿐이면 단계까지만) · 「확인하지 못한 자료」 문장 없음 · 그래도 3문장 이상 · 화면 근거 줄은 그대로', () => {
         const b = stationsFor(1)[0], A = R.ruleAnalysis(b, R.buildSummary(b));
@@ -3712,7 +3712,7 @@ const WIN = R.editionWindow('morning', T0);
         assert.deepStrictEqual(nn({ land: '해안 바람이 8시~10m/s로 예상됩니다.', sea: '해상은 평소 수준입니다.' }, wd), ['number:8시~10m/s'], '왼쪽 단위가 다르면 실패');
         const jh = si49({ name: '진해파출소', levels: { sea: {}, land: { '우도(창원 진해)': 1, '진해루': 1, '속천항': 1 } }, land: {} });
         assert.deepStrictEqual(h('진해루와 속천항은 관심 수준입니다. 바람이 강해지는 경우도 있어 세 곳 모두 유의해야 합니다. 따라서 진해루 인근 연안에서는 관심이 요구됩니다.', jh), ['number:hangul:세 곳'], '괄호 뗀 짧은 이름(우도)은 흔한 낱말 속에서 세지 않음');
-        assert.equal(AI.VALIDATOR_VERSION, 'sb-validate-v28');
+        assert.equal(AI.VALIDATOR_VERSION, 'sb-validate-v29');
     });
     await check('[§11.10.57] 세션 정시 판 첫 운영(11-19 17:30 판) 지명 오판 4건 — 「상시 위험 장소에서도 연안 활동」·「장소 주변에서도 연안 활동」 통과(원문 문장) · 지어낸 섬 이름은 계속 실패', () => {
         const pl = (t) => errs49({ land: t, sea: '해상은 평소 수준입니다.' }, si49({ land: {} }), /^place:/);
@@ -3720,7 +3720,7 @@ const WIN = R.editionWindow('morning', T0);
         assert.deepStrictEqual(pl('등 상시 위험 장소에서도 연안 활동에 유의해야 합니다.'), [], '호미곶·구룡포');
         assert.deepStrictEqual(pl('등 상시 위험 장소 주변에서도 연안 활동에 유의해야 합니다.'), [], '남항 「주변에서도」');
         assert.deepStrictEqual(pl('가짜섬도 연안 활동에 유의해야 합니다.').length, 1, '「…도」 섬 이름 꼴은 계속 검사');
-        assert.equal(AI.VALIDATOR_VERSION, 'sb-validate-v28');
+        assert.equal(AI.VALIDATOR_VERSION, 'sb-validate-v29');
     });
     await check('[§11.10.58] 누적 오류 E20261120-110944 — 실제 탈락 글로: G01 「있었던 해수욕장」·「사고였던 해수욕장」·「포함된 해수욕장」(관형 어미 -던·-된)·「바깥쪽 해구」·「잔잔하더라도」·「잔잔해 보여도」 통과 · v23 에서 이미 풀린 「기상청 전망에서도」·「주변에서도」 그대로 통과 · 지어낸 이름·「동해 쪽 먼바다」·AI 가 어긴 숫자(8~9곳·4~5곳·6~9시·2건·3곳·2곳)·따옴표 단계·6문장·「기준」은 계속 실패', () => {
         const pl = (t, places) => errs49({ land: t, sea: '해상은 평소 수준입니다.' }, si49({ allowed_places: places || [], land: {} }), /^place:/);
@@ -3773,7 +3773,7 @@ const WIN = R.editionWindow('morning', T0);
         assert.deepStrictEqual(errs49({ land: null, sea: "거문도항 동방 1.8해리 해역(214-9해구)은 같은 예비특보로 '주의' 수준입니다." }, si49({ allowed_labels: ["'경계'"] }), /^label:/), ["label:'주의'"], '거문 — 자료에 없는 따옴표 단계');
         assert.equal(AI.sentences("목포항 서방 3.8해리 해역(204-5해구)은 15~21시 해양사고 위험예보가 '주의'로 예상되고, 같은 시간대 혼잡 예보도 '높음'으로 충돌·접촉 주의 안내가 있습니다. 이 해역에는 과거 충돌·좌초 사고 이력이 있습니다. 목포항 서남서방 4.3해리 해역(204-5해구)은 15~24시 혼잡 예보가 '높음'이어서 관심 수준입니다. 바다 상태는 전남중부서해앞바다중 앞평수구역·전남남부서해앞바다중 평수구역(204해구)이 잔잔한 바다일 것으로 예상됩니다. 해양사고 위험예보(KOMSA 기준)만 '주의'인 해역도 있습니다. 따라서 15~21시 목포항 서방 3.8해리 해역 운항에 주의가 요구됩니다.").length, 6, '남항 — 실제로 6문장');
         assert.deepStrictEqual(errs49({ land: '용화해변은 연안 위험지수 기준으로 주의 수준이고, 연안 활동에 유의해야 합니다.', sea: '해상은 평소 수준입니다.' }, si49({ land: {} }), /^word:기준$/), ['word:기준'], '임원 「기준」');
-        assert.equal(AI.VALIDATOR_VERSION, 'sb-validate-v28');
+        assert.equal(AI.VALIDATOR_VERSION, 'sb-validate-v29');
         // 독립 검토(2026-11-20) 반례 — 끝 글자 「던·된」·「더라」만 보면 지어낸 이름이 통과했다(v24 처음 판). 관형 어미 꼴·용언 「더라」만 허용으로 좁힌 뒤 모두 실패해야 한다.
         for (const [t, want] of [['원던 해변은 관심 수준입니다.', 'place:원던해변'], ['영도던 해수욕장은 관심 수준입니다.', 'place:영도던해수욕장'], ['황된 갯바위는 관심 수준입니다.', 'place:황된갯바위'],
             ['삼척된 해수욕장에서는 관심이 필요합니다.', 'place:삼척된해수욕장'], ['동해된 먼바다는 물결이 높습니다.', 'place:동해된먼바다'], ['포항된 앞바다는 물결이 높습니다.', 'place:포항된앞바다'],
@@ -3805,7 +3805,7 @@ const WIN = R.editionWindow('morning', T0);
             ['부산, 해안도로가짜항 주변 연안 활동에 유의해야 합니다.', 'place:해안도로가짜항'], ['저녁에는 아미산 전망대 아래 갯바위 주변 연안 활동에 유의해야 합니다.', 'place:전망대아래갯바위'],
             ['저녁에는 가짜리 전망대 아래 해수욕장 주변 연안 활동에 유의해야 합니다.', 'place:전망대아래해수욕장']]) assert.ok(pl(t).includes(want), t + ' → ' + JSON.stringify(pl(t)));
         assert.deepStrictEqual(pl('저녁에는 해안도로에서는 연안 활동에 유의해야 합니다.'), [], '「해안도로 + 조사」');
-        assert.equal(AI.VALIDATOR_VERSION, 'sb-validate-v28');
+        assert.equal(AI.VALIDATOR_VERSION, 'sb-validate-v29');
     });
     await check('[§11.10.63] 누적 오류 E20261123-054849 — 세션 글 「통항 흐름을 살펴야」·「보여 통항」(통항 = 배가 지나다님 — 운항·출항과 같은 일반 말) 통과 · 실제 항구 이름 「홀통항」·「봉통항」·지어낸 「가짜통항」·「바깥먼바다」(결정 전)·「남해서부쪽먼바다」(AI 가 이름을 틀림)는 계속 실패', () => {
         const sp = (t, places, kz) => errs49({ land: null, sea: t }, si49({ allowed_places: places || [], kma_zones: kz || [] }), /^place:/);
@@ -3829,7 +3829,7 @@ const WIN = R.editionWindow('morning', T0);
         // 「바깥먼바다」(해역 이름 없이)는 그때 결정 전이라 실패로 고정했었다 → 사용자 결정 d3 「맞다 — 허용」(2026-11-23, §11.10.64)으로 통과
         assert.deepStrictEqual(sp('오늘 밤까지 바깥먼바다에 풍랑특보가 이어지고, 내일에는 남해동부바깥먼바다와 동해바깥먼바다에 강한 바람과 높은 물결이 예상됩니다.', [], ['남해동부바깥먼바다', '동해바깥먼바다']), [], '감포 「바깥먼바다」 — 결정 d3 뒤 통과');
         assert.deepStrictEqual(sp('남해서부쪽먼바다(212해구)는 유의파고 0.8m·풍속 7.9m/s로 잔잔한 바다일 것으로 예상됩니다.', [], ['남해서부서쪽먼바다', '남해서부동쪽먼바다']), ['place:남해서부쪽먼바다'], '추자 「남해서부쪽먼바다」 — AI 가 이름을 틀림');
-        assert.equal(AI.VALIDATOR_VERSION, 'sb-validate-v28');
+        assert.equal(AI.VALIDATOR_VERSION, 'sb-validate-v29');
     });
     await check('[§11.10.64] 누적 오류 E20261124-054857 — 세션 글 지명 오판 8건(「있었던 만큼 방파제」·「만큼 갯바위」·「높은 날 갯바위」·「물때에 따라 갯바위」·「트인 해변」·「물살이 빠른 해협」·「섬 둘레 갯바위」·「이 가운데 해수욕장」)·셈말 「있었으며 두 곳 모두」 통과 · 사용자 결정 d2 「남동쪽 연안바다」·d3 「바깥먼바다」 · 지어낸 이름·AI 가 어긴 꼴은 계속 실패', () => {
         const pl = (t, places) => errs49({ land: t, sea: '해상은 평소 수준입니다.' }, si49({ allowed_places: places || [], land: {} }), /^place:/);
@@ -3884,7 +3884,7 @@ const WIN = R.editionWindow('morning', T0);
         assert.deepStrictEqual(sp('오늘 9시부터 충남남부앞바다에 풍랑주의보가 발효될 전망입니다.', ['전북북부앞바다중 평수구역', '충남남부앞바다중 평수구역', '해망파출소']), [], '해망 「충남남부앞바다」');
         assert.deepStrictEqual(errs49({ land: null, sea: "진산항과 추자도 주변 해역에는 03~24시 해양사고 위험예보 '주의'가 있습니다." }, si49({ allowed_labels: ["'경계'"] }), /^label:/), ["label:'주의'"], '노화 — 자료에 없는 따옴표 단계');
         assert.deepStrictEqual(errs49({ land: null, sea: '진두항 동북동방 2.1해리 해역은 과거 좌초·충돌·표류 사고 7건 이력이 있습니다.' }, si49({ allowed_number_keys: ['2.1|해리', '3|건', '4|건'] }), /^number:/), ['number:7건'], '안산 — 종류별 건수를 더한 수');
-        assert.equal(AI.VALIDATOR_VERSION, 'sb-validate-v28');
+        assert.equal(AI.VALIDATOR_VERSION, 'sb-validate-v29');
     });
     await check('[§11.10.65] 누적 오류 E20261125-054926 — 지명 오판 「풍랑주의보 발효만으로 연안」 통과 · 사용자 결정 d4 윗구역 이름 「충남남부앞바다」(「…앞바다중 평수구역」이 이 관할에 있을 때만) · 지어낸 이름·AI 가 어긴 꼴은 계속 실패', () => {
         const pl = (t, places) => errs49({ land: t, sea: '해상은 평소 수준입니다.' }, si49({ allowed_places: places || [], land: {} }), /^place:/);
@@ -3924,7 +3924,52 @@ const WIN = R.editionWindow('morning', T0);
         assert.deepStrictEqual(errs49({ land: "노봉해변은 방문객이 평소의 1.2배 이상으로 예상됩니다.", sea: '해상은 평소 수준입니다.' }, si49({ land: {}, allowed_places: ['노봉해변'] }), /^multiplier:/), ['multiplier:1.2배'], '묵호 — 연안 허용 배수에 없는 배수');
         const lv = { land: { 홍성파출소: 2, '수룡항 포구': 2, 남당항: 2, '보령 천북굴단지': 2 }, sea: {} };
         assert.deepStrictEqual(errs49({ land: '수룡항 포구와 남당항은 주의 수준이며, 위험구역과 과거 연안사고 이력이 있고 풍랑주의보 해제가 예고되어 있습니다. 보령 천북굴단지는 주의 수준으로, 과거 연안사고 이력과 풍랑주의보·강풍주의보 해제 예고가 있습니다. 두 곳은 오늘 밤 해제가 예고된 특보가 풀린 직후 출항이 몰려 사고가 늘어날 수 있는 시간대와 겹칠 수 있습니다.', sea: '해상은 평소 수준입니다.' }, si49({ name: '홍성파출소', land: {}, levels: lv, count_keys: { sea: [], land: [] } }), /^number:hangul/), ['number:hangul:두 곳'], '홍성 — 바로 앞 문장 이름 1·앞 문장 전부 3, 「두 곳」과 안 맞음');
-        assert.equal(AI.VALIDATOR_VERSION, 'sb-validate-v28');
+        assert.equal(AI.VALIDATOR_VERSION, 'sb-validate-v29');
+    });
+    await check('[§11.10.66] 누적 오류 E20261130-054852 — 단계 말 대목: 대상 이름 속 쉼표에서 끊지 않음(울릉) · 지명 오판: 괄호가 든 허용 이름 + 조사(방어진 「과개안(너븐개) 해안도」)·「잦았던 항포구」·「밀집한 부두」·「되풀이된 해변」·「기록된 해수욕장」·「보여도 갯바위」·「해구 예보」 통과 · 지어낸 이름·AI 가 어긴 꼴은 계속 실패', () => {
+        const pl = (t, places) => errs49({ land: t, sea: '해상은 평소 수준입니다.' }, si49({ allowed_places: places || [], land: {} }), /^place:/);
+        const sp = (t, places, kz) => errs49({ land: null, sea: t }, si49({ allowed_places: places || [], kma_zones: kz || [] }), /^place:/);
+        // ① 울릉 11-25 11:34 판 ChatGPT 1번째 시도 연안 문단 그대로 — 단계 이름은 export 에 남지 않아 글에 적힌 단계대로 꾸몄다(두 곳 주의·한 곳 관심)
+        const GB = '거북바위 및 향나무 자생지 (울릉도, 독도 국가지질공원)';
+        const ul = (t, lv) => errs49({ land: t, sea: '해상은 평소 수준입니다.' }, si49({ name: '울릉파출소', land: {}, levels: { sea: {}, land: lv || { 울릉파출소: 2, '울릉 대아리조트': 2, [GB]: 2, 내수전일출전망대: 1, '행남 해안산책로': 1 } } }), /^level(?:-para)?:/);
+        const ulLand = "울릉 대아리조트와 거북바위 및 향나무 자생지 (울릉도, 독도 국가지질공원)는 연안 위험지수 '높음'으로 주의 수준이고, 방문객이 평소의 3.3배와 2.7배로 각각 예상됩니다. 두 장소는 위험구역이며, 거북바위 일대는 과거 익수 사고 2건이 있어 연안 활동에 유의해야 합니다. 내수전일출전망대는 연안 위험지수 '다소 높음'으로 관심 수준이고 방문객이 평소의 1.6배로 예상되며, 풍랑주의보 해제 직후로 연안 상황 변화에 유의해야 합니다. 따라서 울릉 대아리조트와 거북바위 및 향나무 자생지 (울릉도, 독도 국가지질공원) 인근 연안에서는 주의가, 내수전일출전망대 인근 연안에서는 관심이 요구됩니다.";
+        assert.deepStrictEqual(ul(ulLand), [], '울릉 「…(울릉도, 독도 국가지질공원) 인근 연안에서는 주의가, 내수전일출전망대 …관심이」');
+        assert.deepStrictEqual(ul('따라서 거북바위 및 향나무 자생지 (울릉도,독도 국가지질공원) 인근 연안에서는 주의가, 내수전일출전망대 인근 연안에서는 관심이 요구됩니다.'), [], '띄어쓰기만 다른 이름');
+        assert.deepStrictEqual(ul('거북바위 및 향나무 자생지 (울릉도, 독도 국가지질공원)는 주의 수준이며, 내수전일출전망대는 관심 수준입니다. 따라서 거북바위 및 향나무 자생지 (울릉도, 독도 국가지질공원) 인근 연안에서는 주의가 요구됩니다.'), [], '이름 뒤 단계 말');
+        // 막혀야 할 것은 그대로 — 이름 밖 쉼표는 종전처럼 대목 경계 · 관심 장소에 주의 · 이름을 다 쓰지 않은 꼴 · 쉼표가 든 이름이 관심 단계
+        assert.deepStrictEqual(ul('따라서 내수전일출전망대 인근 연안에서는 주의가, 울릉 대아리조트 인근 연안에서는 관심이 요구됩니다.'), ['level:주의>1'], '관심 장소에 주의');
+        assert.deepStrictEqual(ul('따라서 울릉 대아리조트와 거북바위 및 향나무 자생지 (울릉도, 독도 국가지질공원), 행남 해안산책로 인근 연안에서는 주의가 요구됩니다.'), ['level:주의>1'], '울릉 11-26 Gemini — 이름 뒤 쉼표는 대목 경계(관심 장소만 남은 대목에 주의)');
+        assert.deepStrictEqual(ul('따라서 독도 국가지질공원) 인근 연안에서는 주의가, 내수전일출전망대 인근 연안에서는 관심이 요구됩니다.'), ['level:주의>1'], '이름 전체가 아니면 종전 그대로');
+        assert.deepStrictEqual(ul('따라서 거북바위 및 향나무 자생지 (울릉도, 독도 국가지질공원) 인근 연안에서는 주의가, 울릉 대아리조트 인근 연안에서는 주의가 요구됩니다.', { 울릉파출소: 2, '울릉 대아리조트': 2, [GB]: 1 }), ['level:주의>1'], '쉼표가 든 이름이 관심 단계면 주의는 실패');
+        assert.deepStrictEqual(ul('따라서 가짜바위 (울릉도, 독도 국가지질공원) 인근 연안에서는 경계가, 내수전일출전망대 인근 연안에서는 관심이 요구됩니다.'), ['level:경계>1'], '단계 이름이 아닌 괄호 속 쉼표는 종전 그대로');
+        // ② 방어진 11-25 세션 글·11-25 22:20 ChatGPT 글 그대로 — 허용 이름 「과개안(너븐개) 해안」 + 조사 「도」
+        const bp = ['화암추 등대', '과개안(너븐개) 해안', '방어진파출소'];
+        assert.deepStrictEqual(pl('화암추 등대는 연안 위험지수가 다소 높음으로 예상되는 관심 수준이며, 과거 연안사고 6건 중 4건이 익수 사고였던 곳입니다. 과개안(너븐개) 해안도 연안 위험지수가 다소 높음으로 예상되는 관심 수준이고, 고립·익수 이력이 있습니다. 이들 장소는 연안사고 다발구역을 끼고 있어 연안 활동에 유의해야 합니다. 따라서 화암추 등대와 과개안(너븐개) 해안 인근 연안에서는 관심이 요구됩니다.', bp), [], '방어진 세션 글');
+        assert.deepStrictEqual(pl("과개안(너븐개) 해안도 연안 위험지수가 '다소 높음'으로 예상돼 관심 수준이고, 위험구역과 연안사고 2건(고립 1건·익수 1건)이 있었습니다.", bp), [], '방어진 ChatGPT 글');
+        assert.deepStrictEqual(pl('과개안(너븐개)해안도 연안 위험지수가 다소 높습니다.', bp), [], '붙여 쓴 꼴');
+        for (const [t, places, want] of [['과개안(너븐개) 해안도 연안 위험지수가 다소 높습니다.', ['화암추 등대'], 'place:해안도'], ['너븐개 해안도 연안 위험지수가 다소 높습니다.', bp, 'place:너븐개해안도'], ['가짜 해안도 연안 위험지수가 다소 높습니다.', bp, 'place:가짜해안도'],
+            ['과개안(가짜) 해안도 연안 위험지수가 다소 높습니다.', bp, 'place:해안도'], ['과개안(너븐개) 가짜 해안도 연안 위험지수가 다소 높습니다.', bp, 'place:가짜해안도'], ['과개안(너븐개) 해안섬도 연안 위험지수가 다소 높습니다.', bp, 'place:해안섬'],
+            ['화암추 가짜도 연안 위험지수가 다소 높습니다.', bp, 'place:화암추가짜도']]) assert.ok(pl(t, places).includes(want), t + ' → ' + JSON.stringify(pl(t, places)));
+        // ③ 접미사만 있는 낱말 앞의 일반 말 — 세션 정시 판 11-24·25 글·남해 ChatGPT 글의 그 문장 그대로
+        for (const t of ['익수 사고가 잦았던 항포구에 사람이 늘어나는 날이고, 밤부터는 곳에 따라 바람이 강해질 수 있다는 기상 전망이 있어 연안 활동에 유의해야 합니다.', '익수가 잦았던 항포구와 방파제 주변에서는 발을 헛디디기 쉬운 곳의 연안 활동에 유의해야 합니다.',
+            '익수와 추락이 많았던 항포구에 사람이 늘어나는 날이어서 방파제와 선착장 주변 연안 활동에 유의해야 합니다.', '바람이나 너울에서 달라진 흐름은 보이지 않지만, 위험구역이 밀집한 부두와 해안 주변에 사람이 늘어나는 만큼 연안 상황 변화에 유의해야 합니다.',
+            '이들 장소에는 주기가 긴 너울이 밀려올 것으로 예상되어, 바다가 잔잔해 보여도 갯바위와 선착장에서의 연안 활동에 유의해야 합니다.', '표류가 되풀이된 해변에 바람이 부는 날이어서 소형 보트·레저기구 표류에 유의해야 합니다.',
+            '과거 익수 사고 1건이 기록된 해수욕장으로, 내일 방문객이 늘어나는 만큼 연안 활동에 유의해야 합니다.', '항포구 주변에서는 연안 활동에 유의해야 합니다.']) assert.deepStrictEqual(pl(t), [], t);
+        assert.deepStrictEqual(pl('마도 항포구에 사람이 늘어납니다.', ['마도 항포구 (물양장)']), [], '허용 이름 「마도 항포구」는 종전대로 통과');
+        for (const [t, want] of [['가짜 항포구에 사람이 늘어납니다.', 'place:가짜항포구'], ['궁리항포구에 사람이 늘어납니다.', 'place:궁리항포구'], ['영도 밀집한 부두와 해안 주변에 사람이 늘어납니다.', 'place:영도밀집한부두'],
+            ['가짜밀집한 부두와 해안 주변에 사람이 늘어납니다.', 'place:가짜밀집한부두'], ['가짜기록된 해수욕장으로 방문객이 늘어납니다.', 'place:가짜기록된해수욕장'], ['가짜되풀이된 해변에 바람이 붑니다.', 'place:가짜되풀이된해변'], ['가짜보여도 갯바위와 선착장은 살펴야 합니다.', 'place:가짜보여도갯바위'],
+            ['영일 항포구에 사람이 늘어납니다.', 'place:영일항포구']]) assert.ok(pl(t).includes(want), t + ' → ' + JSON.stringify(pl(t)));
+        // ④ 「해구 예보」(예보 이름) — 백령·대청 11-26 ChatGPT 글의 그 문장 그대로
+        assert.deepStrictEqual(sp("용기포항 서남서방 5.0해리 해역은 같은 시간 해양사고 위험예보 '주의'이며, 용기포항 남서방 3.4해리 해역도 해구 예보에 따라 유의파고가 높아질 것으로 예상됩니다.", ['용기포항']), [], '백령 「해역도 해구 예보에 따라」');
+        assert.deepStrictEqual(sp('대청도 남서방 5.9해리 해역도 같은 시간대 해구 예보에 따라 유의파고가 높아질 것으로 예상됩니다.', ['대청도']), [], '대청 「같은 시간대 해구 예보에 따라」');
+        for (const [t, want] of [['서쪽 해구는 물결이 다소 이는 흐름이어서 작은 배는 해상 상황 변화를 살펴야 합니다.', 'place:서쪽해구'], ['먼평수구역 해구는 유의파고 0.9m·풍속 10.7m/s로 바람이 다소 강할 것으로 예상됩니다.', 'place:먼평수구역해구'],
+            ['가짜 해구에 예보가 있습니다.', 'place:가짜해구'], ['가짜해구 예보에 따라 물결이 높아집니다.', 'place:가짜해구'], ['가짜 해구의 예보에 따라 물결이 높아집니다.', 'place:가짜해구']]) assert.ok(sp(t).includes(want), t + ' → ' + JSON.stringify(sp(t)));
+        // ⑤ 같은 내보내기의 AI 어김·결정 전 꼴은 그대로 실패
+        assert.deepStrictEqual(sp('다만, 바깥 먼바다에는 바람이 강한 날이어서 먼 쪽으로 나갈수록 해상 상황 변화를 살펴야 합니다.'), ['place:바깥먼바다'], '띄어 쓴 「바깥 먼바다」 — 결정 d3 은 붙여 쓴 꼴만(이번 「정하실 것」)');
+        assert.deepStrictEqual(sp('오늘 오후부터 바람이 강해지고 물결이 높아질 수 있으며, 내일 동해중·남부앞바다에 풍랑특보가 발표될 가능성이 있습니다.', [], ['동해중부앞바다']), ['place:남부앞바다'], '거진·속초·낙산 「동해중·남부앞바다」');
+        assert.deepStrictEqual(sp('따라서 오늘 오전 어청도항 서방 1.7해리 해역 운항에 주의가, 오후에는 군산파출소 관할 해상의 바람과 물결 변화에 주의가 요구됩니다.', ['어청도항', '비응파출소']), ['place:군산파출소'], '비응 — 다른 관할 이름');
+        assert.deepStrictEqual(pl('따라서 장항도시탐험역·장항항·진포해양테마공원 인근 연안에서는 관심이 요구됩니다.', ['대천항']), ['place:장항항'], '대천 — 이 관할 자료에 없는 항 이름');
+        assert.equal(AI.VALIDATOR_VERSION, 'sb-validate-v29');
     });
     await check('[§11.10.56] 세션 시험 3차 지명 오판 2건 — 「부는 동안 해변의」·「세지 않아도 방파제와」 통과 · 지어낸 이름은 계속 실패', () => {
         const pl = (t) => errs49({ land: t, sea: '해상은 평소 수준입니다.' }, si49({ land: {} }), /^place:/);
@@ -3933,14 +3978,14 @@ const WIN = R.editionWindow('morning', T0);
         assert.deepStrictEqual(pl('물결이 높지 않아도 해변에서는 유의해야 합니다.'), [], '「않아도 해변」');
         assert.deepStrictEqual(pl('가짜리 해변은 연안 활동에 유의해야 합니다.'), ['place:가짜리해변'], '이름다운 앞 낱말은 계속 검사');
         assert.deepStrictEqual(pl('가짜어도 해변은 연안 활동에 유의해야 합니다.'), ['place:가짜어도해변'], '「-어도」로 끝나는 낱말을 넓게 빼지 않음(세어도 같은 섬 이름)');
-        assert.equal(AI.VALIDATOR_VERSION, 'sb-validate-v28');
+        assert.equal(AI.VALIDATOR_VERSION, 'sb-validate-v29');
     });
     await check('[§11.10.49-6] 지시문 S17~S25(AI 가 실제로 어긴 꼴) · S14 예시 「연안 활동에 유의해야 합니다」 · 문장 수 이유 글 · 판 v18/v17', () => {
         const pr = AI.buildPrompt(AI.batchInput([AI.stationInput(stationsFor(1)[0])], null));
         for (const k of ['S17 ', 'S18 ', 'S19 ', 'S20 ', 'S21 ', 'S22 ', 'S23 ', 'S24 ', 'S25 ']) assert.ok(pr.includes(k), k);
         assert.ok(pr.includes('예: 「연안 활동에 유의해야 합니다」') && !pr.includes('연안 활동 시 주의가 요구됩니다」).'), 'S14 예시');
         assert.ok(/늘릴 때 shown\.weather 숫자는 옮기지 말고/.test(AI.explainError('shape:sea-sentences-2')) && !/늘릴 때/.test(AI.explainError('shape:sea-sentences-6')));
-        assert.deepStrictEqual([AI.VALIDATOR_VERSION, AI.PROMPT_VERSION], ['sb-validate-v28', 'sb-prompt-v18']);
+        assert.deepStrictEqual([AI.VALIDATOR_VERSION, AI.PROMPT_VERSION], ['sb-validate-v29', 'sb-prompt-v18']);
     });
     // ── §11.10.48 누적 오류(2026-11-15 사용자 결정 — 처리 완료 전까지 최대 90일 · 날짜별·유형별 누적 md · 고친 유형만 머지 시 자동 처리 완료 + 관리자 버튼) ──
     const EL = require('../services/station_briefing_errlog');
