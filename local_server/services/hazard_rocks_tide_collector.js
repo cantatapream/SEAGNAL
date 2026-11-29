@@ -37,6 +37,7 @@ const HRC = require('./hazard_rocks_tide_common');
 const { findTidePeaks } = require('../peak_finder');
 const prevPeaks = require('./hazard_rocks_prev_peaks');
 const Edges = require('./tide_curve_edges');
+const RefCurves = require('./tide_ref_curves');   // C 방식 — 격자 조회 생략 판단(재료·격자 없음 기억)
 
 let _tc = null;
 function getTideCollector() {
@@ -135,7 +136,7 @@ async function collectOne(anchor, yyyymmdd, opts = {}) {
         //   (2026-11-29 독립 검토 2 · services/tidebed_time_fix.js). 그때는 옆날 한 페이지를 새로 받는다(전환기 며칠만).
         readNeighbor: (ymd) => { const j = Edges.readJson(curvePath(anchor.id, ymd)); return j && j.timeFix ? j : null; },
         // 못 받았으면 null(빈 배열과 구분 — fillEdges 가 장애로 센다)
-        fetchPage: (reqYmd, page) => collectTideBedPages(qLat, qLon, String(reqYmd), [page]).then(r => (r && r.loadedPages && r.loadedPages.length) ? r.items : null)
+        fetchPage: (reqYmd, page) => collectTideBedPages(qLat, qLon, String(reqYmd), [page], { synthetic: true }).then(r => (r && r.loadedPages && r.loadedPages.length) ? r.items : null)
     };
     // 하루치는 이미 받았고 가장자리만 빈 파일(예: 이 수정 전에 받은 파일)이면 하루치를 다시 받지 않는다.
     const reuse = opts.force ? null : Edges.reusableOwnDay(Edges.readJson(curvePath(anchor.id, yyyymmdd)));
@@ -150,8 +151,14 @@ async function collectOne(anchor, yyyymmdd, opts = {}) {
     // [격자 조회 실패 ≠ 격자 미제공 — 2026-10-18 독립 검토 C-1] 일시 장애면 파일을 건드리지 않고 'failed'
     //   (연속 실패 차단기가 센다). 예전엔 둘이 같아서 곡선이 있던 파일을 no_grid 빈 파일로 덮었다.
     let g = { hash: null, error: true };
-    try { g = await lookupGridHash(qLat, qLon, yyyymmdd); } catch (e) {
-        console.warn('[조석] 격자 조회 실패 — 파일을 그대로 두고 다음에 다시:', qLat, qLon, e && e.message);
+    // [C 방식] 재료를 배운 좌표는 격자가 있다 · 30일 안에 격자 밖이라는 답을 받은 좌표는 다시 묻지 않는다(services/tide_ref_curves.js).
+    if (RefCurves.hasParams(qLat, qLon)) g = { hash: 'params', error: false };
+    else if (RefCurves.isNoGrid(qLat, qLon)) g = { hash: null, error: false };
+    else {
+        try { g = await lookupGridHash(qLat, qLon, yyyymmdd); } catch (e) {
+            console.warn('[조석] 격자 조회 실패 — 파일을 그대로 두고 다음에 다시:', qLat, qLon, e && e.message);
+        }
+        if (!g.error && !g.hash) RefCurves.markNoGrid(qLat, qLon);
     }
     if (g.error) return { anchorId: anchor.id, date: yyyymmdd, status: 'failed', reason: 'grid_lookup_failed' };
     const hash = g.hash;
@@ -168,7 +175,7 @@ async function collectOne(anchor, yyyymmdd, opts = {}) {
         return { anchorId: anchor.id, date: yyyymmdd, status: 'no_grid' };
     }
 
-    const { items, loadedPages, failedPages } = await collectTideBedPages(qLat, qLon, String(yyyymmdd));
+    const { items, loadedPages, failedPages } = await collectTideBedPages(qLat, qLon, String(yyyymmdd), null, { synthetic: true });
     if (!loadedPages || loadedPages.length === 0) {
         return { anchorId: anchor.id, date: yyyymmdd, status: 'failed', count: 0 };
     }

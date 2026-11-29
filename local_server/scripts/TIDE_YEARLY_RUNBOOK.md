@@ -30,6 +30,7 @@
 | ② | 임의항 재료 + 12일 실제 곡선 받기 | `collect_tidebed_verify.js` | 약 83,000번 → 새벽 4번 | **02:40~06:50 KST 만** |
 | ③ | 표준항 파일 `tide_data_${Y}.js` 만들기 | `build_tide_year_file.js` | 0 | ① 끝난 뒤 |
 | ④ | 임의항 1년치 계산 + 12일 대조 + 보고서 | `build_tide_points_year.js` | 0 | ①② 끝난 뒤 |
+| ②-c | 기준항 1년치 10분 곡선(C 방식 앵커용) | `collect_tide_ref_curves.js` | 122곳 × 367일 ≈ 4만 5천 번 | **02:40~06:50 KST 만** |
 | ⑤ | 대조가 나쁜 곳만 1년치 실측으로 바꾸기 | `collect_tidebed_fullyear.js` | 곳당 약 1,835번 (5곳 = 7,930번) | **02:40~06:50 KST 만** |
 | ⑥ | ④ 다시(`--write`) → 커밋 → 보고 | `build_tide_points_year.js --write` | 0 | ⑤ 끝난 뒤 |
 
@@ -126,6 +127,16 @@ TIDEBED_KEYS="키1,키2,키3" NODE_USE_ENV_PROXY=1 node --no-warnings local_serv
 - `--params` 를 붙이면 지점마다 10분 간격 하루치 한 번만 불러 재료만 받는다(1,467번). 10분 1회 식과 12일 중앙값 식의 차이는 0.1cm 안(8곳 확인) — **급하면 재료만 먼저 받아 1년치를 만들고 12일은 나중에** 받아도 된다.
 - 결과: `points_${Y}/tidebed_verify/<id>.json`. 끝났는지: 도구 첫 줄 「남음 0곳」.
 - 21,000번(키 3 × 7,000)이 **30~35분이면 다 쓰인다** — 새벽마다 약 340곳 → 1,381곳에 새벽 4번.
+
+### ②-c 기준항 1년치 곡선 — C 방식 앵커 곡선용 (02:40~06:50 KST 만, 2026-11-29 추가)
+```bash
+TIDEBED_KEYS="키1,키2,키3" NODE_USE_ENV_PROXY=1 node --no-warnings local_server/scripts/collect_tide_ref_curves.js ${Y} --budget 7000 --until 06:50
+```
+- ② 가 끝난 뒤(기준항 목록이 `tidebed_verify/` 에서 나온다). 기준항 122곳(2027) × 367일 × 하루 1번(min=10) ≈ 4만 5천 번 → 새벽 2~3번.
+- 결과 `client/tide_data/ref_curves_${Y}/<코드>.refgz` + `_index.json` — 서버가 이걸로 물빠짐·간출암·제주 고립 앵커 곡선을 만든다(새벽 TideBED 0번).
+  **다음 해 1월 1일 전에 저장소(main)에 들어가 배포돼야** 그해 첫날부터 쓰인다(없으면 서버가 예전처럼 TideBED 를 부른다 — 안전).
+- 배포 뒤 `GET /api/tide-field/status` 의 `refCurve.missingRef` 를 본다 — 앵커가 쓰는 기준항 중 곡선이 없는 곳. 있으면 `--codes` 로 더 받는다.
+- 원리·측정: `TIDE_FIELD_README.md` 「C 방식」.
 
 ### ③ 표준항 파일 — `tide_data_${Y}.js`
 ```bash
@@ -265,7 +276,7 @@ TideBED 는 새벽에만, 조석예보 API 는 한도가 풀릴 때마다 돌아
 □ 0 키 3개(2·3번은 사용자에게) · apis.data.go.kr 허용 · 그 해 폴더(_stations.txt·.gitignore·_points.csv) · 작업 가지 · handoff start
 □ 0 예약 작업 둘 만들기(00:05/06:05/12:05/18:05 · 02:40)
 □ ① 표준항 166곳 전부 <코드>.csv  □ ①-b --edge  (다음 해 01-01 이 적게 오면 나중에 다시)
-□ ② 임의항 「남음 0곳」
+□ ② 임의항 「남음 0곳」  □ ②-c 기준항 곡선 전부 367일
 □ ③ tide_data_${Y}.js --write (전 지점 그 해 일수)
 □ ④ 보고서 → ⑤ --over-min 2 실측 → ⑥ --write
 □ verify_all.sh 새로 깨진 것 0 · index.json 에 없음 0
