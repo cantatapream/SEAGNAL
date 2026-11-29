@@ -104,5 +104,12 @@ console.log('H. 앱 표 — 자료 없는 날·빈 오전 칸은 빼고 보인�
     ok('중기표 3곳 모두 거른다', (src.match(/\.filter\(midDayHasData\)/g) || []).length === 3);
     ok('단기 칸은 있는 시각만(shortCols)', /periods: \['am', 'pm'\]\.filter\(\(pd\) => hasShort\(/.test(src));
 }
+console.log('I. 서버 — 앞 발표분으로 채운 제주 줄도 다시 읽는다(2026-11-29: 06시판이 없어 18:15 까지 27일 판이 남던 것)');
+{
+    const src = fs.readFileSync(path.join(__dirname, '../scheduler.js'), 'utf8');
+    ok('제주 줄이 없거나 srcTmFc ≠ 묶음 tmFc 이면 다시 읽는다', /\(!prev\.data\.JEJU \|\| oldSrc !== prev\.tmFc\)/.test(src));
+    ok('더 새 판일 때만 바꾼다', /jeju\.srcTmFc > \(oldSrc \|\| ''\)/.test(src));
+    ok('성공했을 때 「못 읽음」 로그가 안 찍힌다', /if \(!jeju\) log\('⚠️ 중기해상예보 제주도해상: 주간예보 PDF 를 읽지 못함'\);/.test(src));
+}
 console.log(`\n결과: ${pass} PASS / ${fail} FAIL`);
 process.exit(fail ? 1 : 0);
