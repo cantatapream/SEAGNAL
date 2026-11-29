@@ -3,10 +3,10 @@
  * 파일명: local_server/scripts/test_tide_ref_curves.js
  * 역할  : C 방식(services/tide_ref_curves.js — 기준항 1년치 곡선 × 재료로 앵커 곡선 만들기)을 고정한다.
  *         실제 API·실제 data 파일 없이(임시 폴더에 가짜 기준항 곡선·재료 파일).
- *   A. 재료 배우기 — a·b·조시차를 맞게 배운다 · 줄이 모자라거나·기준항이 섞이거나·조시차가 여럿이거나·잔차가 크면 배우지 않는다
+ *   A. 재료 배우기 — a·b·조시차를 맞게 배운다 · 줄이 모자라거나·기준항이 섞이거나·조시차가 여럿이거나·잔차(2cm)가 크면 배우지 않는다
  *   B. 곡선 만들기 — TideBED min=1 하루치와 같은 꼴(1,440줄·시각·정수 cm) · 10분 사이 직선 · 자정 넘김(다음 날 첫 표본) · 페이지 자르기 ·
  *      곡선 파일·기준항 표가 없으면 null(호출처가 TideBED 로 내려간다)
- *   C. 격자 없음 기억 — 30일 · 재료가 있는 좌표는 덮지 않는다
+ *   C. 격자 없음 기억(코드 10·7일) · 재료 60일 만료·drift · 곡선 없음이 상태에 드러남 · 서버 볼륨에서도 찾음 (2026-11-29 독립 검토 반영)
  *   D. 연결 자리 — collectTideBedPages(opts.synthetic) 먼저 만들고 못 하면 부른 뒤 배움 · 세 수집기가 synthetic 을 넘기고 재료가 있으면 격자 조회를 건너뜀
  * ----------------------------------------------------------------------------
  * [연계]
@@ -98,16 +98,45 @@ check('B5 재료 없는 좌표·곡선 없는 날·기준항 표에 없는 기�
 });
 
 // ── C ──
-check('C1 격자 없음 기억 30일 · 재료가 있는 좌표는 덮지 않는다', () => {
-    RC.markNoGrid(36, 126);
+check('C1 격자 없음 기억 — 코드 10 만 · 7일 · 재료가 있는 좌표는 덮지 않는다', () => {
+    RC.markNoGrid(37, 126, '00');
+    assert.ok(!RC.isNoGrid(37, 126), '코드 00(빈 정상 응답)은 기억하지 않는다');
+    RC.markNoGrid(36, 126, '10');
     assert.ok(RC.isNoGrid(36, 126) && !RC.hasParams(36, 126));
     const P = JSON.parse(fs.readFileSync(path.join(tmp, 'params.json'), 'utf8'));
-    P[RC.keyOf(36, 126)].at = new Date(Date.now() - 31 * 24 * 3600000).toISOString();
+    P[RC.keyOf(36, 126)].at = new Date(Date.now() - 8 * 24 * 3600000).toISOString();
     fs.writeFileSync(path.join(tmp, 'params.json'), JSON.stringify(P));
     RC._setPathsForTest(path.join(tmp, 'params.json'), tmp);
-    assert.ok(!RC.isNoGrid(36, 126), '31일 지난 기억은 무효');
-    RC.markNoGrid(LAT, LON);
+    assert.ok(!RC.isNoGrid(36, 126), '8일 지난 기억은 무효');
+    RC.markNoGrid(LAT, LON, '10');
     assert.ok(RC.hasParams(LAT, LON), '재료 좌표는 격자 없음으로 덮지 않음');
+});
+check('C2 재료는 60일 지나면 무효(다시 배우게) · 다시 배울 때 2cm 넘게 바뀌면 drift 에 남는다', () => {
+    const P = JSON.parse(fs.readFileSync(path.join(tmp, 'params.json'), 'utf8'));
+    P[RC.keyOf(LAT, LON)].at = new Date(Date.now() - 61 * 24 * 3600000).toISOString();
+    fs.writeFileSync(path.join(tmp, 'params.json'), JSON.stringify(P));
+    RC._setPathsForTest(path.join(tmp, 'params.json'), tmp);
+    assert.ok(!RC.hasParams(LAT, LON) && RC.synthDay(LAT, LON, '20270102') === null, '61일 지난 재료로는 만들지 않는다');
+    RC.learnParams(LAT, LON, tidebedDay('20270124').map(x => ({ ...x, slctdHgt: String(+x.slctdHgt + 5) })));
+    assert.ok(RC.hasParams(LAT, LON), '다시 배움');
+    const d = RC.getStats().drift;
+    assert.ok(d.length === 1 && d[0].driftCm >= 4.5, JSON.stringify(d));
+    RC.learnParams(LAT, LON, tidebedDay('20270124'));   // 원래대로 되돌려 둔다
+});
+check('C3 곡선 파일이 없는 기준항·날은 상태(noCurveRef·fallbackWithParams)에 드러난다', () => {
+    const before = RC.getStats().fallbackWithParams;
+    assert.strictEqual(RC.synthDay(LAT, LON, '20270301'), null);
+    const st = RC.getStats();
+    assert.ok(st.fallbackWithParams === before + 1 && st.noCurveRef.some(x => x.startsWith('벽파진')), JSON.stringify(st));
+});
+check('C4 저장소에 없으면 서버 볼륨(DATA_DIR/tide_year/<연도>/ref_curves_<연도>)에서 찾는다', () => {
+    const vol = path.join(tmp, 'vol');
+    fs.mkdirSync(path.join(vol, '2027', 'ref_curves_2027'), { recursive: true });
+    fs.writeFileSync(path.join(vol, '2027', 'ref_curves_2027', 'DT_9999.refgz'), zlib.gzipSync(JSON.stringify({ code: 'DT_9999', days })));
+    fs.writeFileSync(path.join(vol, '2027', 'ref_curves_2027', '_index.json'), JSON.stringify({ 시험항: 'DT_9999' }));
+    RC._setPathsForTest(path.join(tmp, 'params.json'), tmp, vol);
+    RC.learnParams(30, 120, tidebedDay('20270124').map(x => ({ ...x, obsvtrNm: '시험항' })));
+    assert.ok(RC.synthDay(30, 120, '20270102'), '볼륨 곡선으로 만든다');
 });
 
 // ── D ──
@@ -124,7 +153,7 @@ check('D2 세 수집기 — synthetic 을 넘기고, 재료가 있으면·격자
         assert.ok(/String\(yyyymmdd\), null, \{ synthetic: true \}\)/.test(s), f + ' 하루치 synthetic');
         assert.ok(/String\(reqYmd\), \[page\], \{ synthetic: true \}\)/.test(s), f + ' 옆날 페이지 synthetic');
         assert.ok(/RefCurves\.hasParams\(qLat, qLon\)\) g = \{ hash: 'params', error: false \}/.test(s), f + ' 재료 → 격자 조회 생략');
-        assert.ok(/RefCurves\.markNoGrid\(qLat, qLon\)/.test(s), f + ' 격자 없음 기억');
+        assert.ok(/RefCurves\.markNoGrid\(qLat, qLon, g\.code\)/.test(s), f + ' 격자 없음 기억(코드를 넘김 — 10 일 때만 기억)');
     }
 });
 

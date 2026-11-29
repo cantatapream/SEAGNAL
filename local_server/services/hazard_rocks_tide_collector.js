@@ -158,7 +158,7 @@ async function collectOne(anchor, yyyymmdd, opts = {}) {
         try { g = await lookupGridHash(qLat, qLon, yyyymmdd); } catch (e) {
             console.warn('[조석] 격자 조회 실패 — 파일을 그대로 두고 다음에 다시:', qLat, qLon, e && e.message);
         }
-        if (!g.error && !g.hash) RefCurves.markNoGrid(qLat, qLon);
+        if (!g.error && !g.hash) RefCurves.markNoGrid(qLat, qLon, g.code);   // 코드 10(격자 밖)일 때만 기억한다
     }
     if (g.error) return { anchorId: anchor.id, date: yyyymmdd, status: 'failed', reason: 'grid_lookup_failed' };
     const hash = g.hash;
@@ -175,7 +175,7 @@ async function collectOne(anchor, yyyymmdd, opts = {}) {
         return { anchorId: anchor.id, date: yyyymmdd, status: 'no_grid' };
     }
 
-    const { items, loadedPages, failedPages } = await collectTideBedPages(qLat, qLon, String(yyyymmdd), null, { synthetic: true });
+    const { items, loadedPages, failedPages, synthetic } = await collectTideBedPages(qLat, qLon, String(yyyymmdd), null, { synthetic: true });
     if (!loadedPages || loadedPages.length === 0) {
         return { anchorId: anchor.id, date: yyyymmdd, status: 'failed', count: 0 };
     }
@@ -190,6 +190,7 @@ async function collectOne(anchor, yyyymmdd, opts = {}) {
     const complete = Edges.isFullDay({ loadedPages, failedPages, curve });
     writeCurve(anchor, yyyymmdd, {
         status: complete ? 'complete' : 'partial',
+        src: synthetic ? 'ref' : 'tidebed',   // C 방식으로 만든 곡선인가(감사용 — 2026-11-29 독립 검토 3)
         loadedPages, failedPages, count: curve.length,
         peaks: {
             lowTide1: peaks.lowTide1, lowTide2: peaks.lowTide2,

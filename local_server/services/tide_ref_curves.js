@@ -12,12 +12,12 @@
  *
  * [동작]
  *   - 재료 배우기 learnParams: 수집기가 평소처럼 하루치(1분 곡선)를 받으면 그 줄들(obsrvnHgt ↔ slctdHgt)로 a·b 를 최소제곱으로 맞추고
- *     조시차·기준항 이름과 함께 DATA_DIR/tide_ref_params.json 에 둔다(좌표 5소수점 열쇠). 맞춤 잔차가 3cm 를 넘거나 줄이 1,000개 미만이면 배우지 않는다.
+ *     조시차·기준항 이름과 함께 DATA_DIR/tide_ref_params.json 에 둔다(좌표 5소수점 열쇠). 맞춤 잔차가 2cm 를 넘거나 줄이 1,000개 미만이면 배우지 않는다. 60일 지나면 다시 배우고 옛 재료와 견준다.
  *   - 곡선 만들기 synthPages: 재료가 있고 그 기준항의 곡선 파일(client/tide_data/ref_curves_<연도>/<코드>.refgz — scripts/collect_tide_ref_curves.js)이
  *     그날을 덮으면, TideBED min=1 응답과 같은 꼴의 1,440줄(obsrvnDt·obsrvnHgt·slctdDt·slctdHgt·obsvtrNm)을 만들어 요청한 페이지만 돌려준다.
  *     기준항 곡선은 10분 간격 — 사이 분은 직선으로 메운다(측정: 직선 메움 오차 최대 1.7cm). slctdHgt 는 TideBED 처럼 정수 cm.
  *   - 못 만들면 null → 호출처(tide_collector.collectTideBedPages)가 예전처럼 TideBED 를 부른다(그 결과로 재료를 배운다).
- *   - 격자 없음 기억 markNoGrid/isNoGrid: 앵커 원좌표가 격자 밖이면(인근 좌표로 보정해 받는 앵커) 30일 동안 다시 묻지 않게.
+ *   - 격자 없음 기억 markNoGrid/isNoGrid: 앵커 원좌표가 격자 밖(코드 10)이면(인근 좌표로 보정해 받는 앵커) 7일 동안 다시 묻지 않게.
  *
  * [연계]
  *  - 사용하는 파일 : services/tidebed_time_fix.js(toAbsMin·fromAbsMin) · client/tide_data/ref_curves_<연도>/(저장소 — 배포 이미지에 들어간다)
@@ -36,17 +36,25 @@ const DATA_DIR = path.join(__dirname, '..', 'data');
 // 시험은 TIDE_REF_PARAMS_FILE 로 임시 파일을 쓴다 — 안 그러면 시험의 가짜 「격자 없음」 답이 진짜 재료 파일에 남는다(2026-11-29 실제로 남았다).
 let PARAMS_FILE = process.env.TIDE_REF_PARAMS_FILE || path.join(DATA_DIR, 'tide_ref_params.json');
 let REF_ROOT = path.join(__dirname, '..', '..', 'client', 'tide_data');
-// 맞춤 잔차 상한 3cm: 이 상한이 없으면 기준항이 바뀐 날·깨진 응답으로 맞춘 엉뚱한 a·b 가 그 앵커의 곡선을 계속 틀리게 만든다(측정 최대 잔차 0.9cm).
-const MAX_FIT_RES_CM = 3;
-// 격자 없음 기억 30일: 이 기한이 없으면 TideBED 격자가 바뀌어 생긴 좌표도 영원히 다시 묻지 않는다.
-const NOGRID_TTL_MS = 30 * 24 * 3600000;
+// 기준항 곡선을 찾는 두 자리: 저장소(배포 이미지) → 서버 볼륨(관리자 「조석」 탭이 받아 둔 곳 — DATA_DIR/tide_year/<연도>/, services/tide_year_job.design.md)
+let VOLUME_ROOT = path.join(DATA_DIR, 'tide_year');
+// 맞춤 잔차 상한 2cm: 이 상한이 없으면 기준항이 바뀐 날·깨진 응답으로 맞춘 엉뚱한 a·b 가 그 앵커의 곡선을 계속 틀리게 만든다
+//   (임의항 1,363곳 실측 최대 잔차 1.44cm — 2026-11-29 독립 검토 5 로 3→2cm).
+const MAX_FIT_RES_CM = 2;
+// 격자 없음 기억 7일·코드 10 만: 이 기한이 없으면 격자가 바뀌어 생긴 좌표도 영원히 다시 묻지 않는다. 30일이던 것을 독립 검토 1 로 줄였다
+//   (일시 이상 응답 하나가 한 달짜리 기억이 되지 않게).
+const NOGRID_TTL_MS = 7 * 24 * 3600000;
+// 재료 유효 60일: 이 기한이 없으면 한 번 배운 재료를 다시 맞춰 볼 일이 없다(재료가 있으면 TideBED 를 부르지 않으므로). 지나면 한 번 TideBED 로 받아 다시 배우고,
+//   옛 재료와 2cm 넘게 다르면 상태에 남긴다(독립 검토 2 — 임의항 12일 맞춤은 한 해 안에서 a 의 흔들림 중앙 0.0005 였다).
+const PARAMS_TTL_MS = 60 * 24 * 3600000;
+const DRIFT_WARN_CM = 2;
 const CACHE_MAX = 40;   // 메모리에 둘 기준항 곡선 파일 수(한 파일 약 300KB 풀린 크기)
 const norm = s => String(s || '').replace(/\(.*?\)/g, '').replace(/(항|도)$/, '');
 const keyOf = (lat, lon) => `${(Math.round(+lat * 100000) / 100000).toFixed(5)},${(Math.round(+lon * 100000) / 100000).toFixed(5)}`;
 
 let _params = null;
 const _refCache = new Map(), _index = new Map();
-const stats = { synth: 0, learned: 0, refused: 0, missingRef: new Set(), noCurveDay: 0 };
+const stats = { synth: 0, learned: 0, refused: 0, missingRef: new Set(), noCurveRef: new Set(), noCurveDay: 0, fallbackWithParams: 0, drift: [] };
 
 function loadParams() {
     if (_params) return _params;
@@ -69,7 +77,9 @@ function saveParams() {
 function indexOf(year) {
     if (_index.has(year)) return _index.get(year);
     let m = new Map();
-    try { const j = JSON.parse(fs.readFileSync(path.join(REF_ROOT, `ref_curves_${year}`, '_index.json'), 'utf8')); m = new Map(Object.entries(j).map(([n, c]) => [norm(n), c])); } catch (e) { /* 그 해 파일 없음 */ }
+    for (const root of [REF_ROOT, path.join(VOLUME_ROOT, String(year))]) {
+        try { const j = JSON.parse(fs.readFileSync(path.join(root, `ref_curves_${year}`, '_index.json'), 'utf8')); for (const [n, c] of Object.entries(j)) if (!m.has(norm(n))) m.set(norm(n), c); } catch (e) { /* 그 자리에 그 해 파일 없음 */ }
+    }
     _index.set(year, m);
     return m;
 }
@@ -85,8 +95,11 @@ function dayArray(code, ymd) {
         const k = `${yr}/${code}`;
         let rec = _refCache.get(k);
         if (rec === undefined) {
-            try { rec = JSON.parse(zlib.gunzipSync(fs.readFileSync(path.join(REF_ROOT, `ref_curves_${yr}`, `${code}.refgz`))).toString()); }
-            catch (e) { rec = null; }
+            rec = null;
+            for (const root of [REF_ROOT, path.join(VOLUME_ROOT, String(yr))]) {
+                try { rec = JSON.parse(zlib.gunzipSync(fs.readFileSync(path.join(root, `ref_curves_${yr}`, `${code}.refgz`))).toString()); break; }
+                catch (e) { /* 이 자리에 없음 */ }
+            }
             if (_refCache.size >= CACHE_MAX) _refCache.delete(_refCache.keys().next().value);
             _refCache.set(k, rec);
         }
@@ -138,24 +151,36 @@ function learnParams(lat, lon, items) {
     for (let i = 0; i < n; i++) maxRes = Math.max(maxRes, Math.abs(ys[i] - (a * xs[i] + b)));
     if (maxRes > MAX_FIT_RES_CM) { stats.refused++; return null; }
     const p = { ref, shift, a: +a.toFixed(6), b: +b.toFixed(3), maxRes: +maxRes.toFixed(2), at: new Date().toISOString() };
+    const old = loadParams()[keyOf(lat, lon)];
+    if (old && !old.noGrid) {   // 다시 배울 때 옛 재료와 견준다 — 그날 높이 범위에서 두 식의 차가 2cm 넘거나 조시차·기준항이 바뀌었으면 남긴다
+        const lo = Math.min(...xs), hi = Math.max(...xs);
+        const driftCm = Math.max(...[lo, hi].map(h => Math.abs((p.a * h + p.b) - (old.a * h + old.b))));
+        if (driftCm > DRIFT_WARN_CM || old.shift !== p.shift || old.ref !== p.ref) {
+            stats.drift.push({ key: keyOf(lat, lon), ref: p.ref, oldRef: old.ref, driftCm: +driftCm.toFixed(1), shift: p.shift, oldShift: old.shift, at: p.at });
+            if (stats.drift.length > 50) stats.drift.shift();
+            console.warn(`[tide_ref_curves] 재료가 바뀜 ${keyOf(lat, lon)}: ${old.ref}→${p.ref} 조시차 ${old.shift}→${p.shift} · 높이 차 최대 ${driftCm.toFixed(1)}cm`);
+        }
+    }
     loadParams()[keyOf(lat, lon)] = p;
     saveParams();
     stats.learned++;
     return p;
 }
 
-/** 그 좌표의 재료(격자 없음 표시는 null). */
-function getParams(lat, lon) { const p = loadParams()[keyOf(lat, lon)]; return p && !p.noGrid ? p : null; }
+/** 그 좌표의 재료(격자 없음 표시·60일 지난 재료는 null — 지나면 수집기가 TideBED 로 한 번 받아 다시 배운다). */
+function getParams(lat, lon) { const p = loadParams()[keyOf(lat, lon)]; return p && !p.noGrid && Date.now() - Date.parse(p.at) < PARAMS_TTL_MS ? p : null; }
 /** 재료가 있나 — 있으면 그 좌표는 격자가 있다(수집기가 격자 조회를 건너뛴다). */
 function hasParams(lat, lon) { return !!getParams(lat, lon); }
-/** 그 좌표가 격자 밖이라는 답을 받았다 — 30일 동안 다시 묻지 않게 적어 둔다(재료가 있는 좌표는 건드리지 않는다). */
-function markNoGrid(lat, lon) {
+/** 그 좌표가 격자 밖이라는 답(코드 10)을 받았다 — 7일 동안 다시 묻지 않게 적어 둔다. 코드 10 이 아니면(빈 정상 응답 등) 적지 않는다 ·
+ *  재료가 있는 좌표는 건드리지 않는다. 예: markNoGrid(33.4, 126.2, '10') */
+function markNoGrid(lat, lon, code) {
+    if (String(code) !== '10') return;
     const P = loadParams(), k = keyOf(lat, lon);
     if (P[k] && !P[k].noGrid) return;
     P[k] = { noGrid: true, at: new Date().toISOString() };
     saveParams();
 }
-/** 30일 안에 격자 밖이라는 답을 받은 좌표인가. */
+/** 7일 안에 격자 밖이라는 답을 받은 좌표인가. */
 function isNoGrid(lat, lon) {
     const p = loadParams()[keyOf(lat, lon)];
     return !!(p && p.noGrid && Date.now() - Date.parse(p.at) < NOGRID_TTL_MS);
@@ -170,11 +195,11 @@ function synthDay(lat, lon, ymd) {
     const p = getParams(lat, lon);
     if (!p) return null;
     const code = indexOf(+ymd.slice(0, 4)).get(norm(p.ref)) || indexOf(+ymd.slice(0, 4) - 1).get(norm(p.ref)) || indexOf(+ymd.slice(0, 4) + 1).get(norm(p.ref));
-    if (!code) { stats.missingRef.add(p.ref); return null; }
+    if (!code) { stats.missingRef.add(p.ref); stats.fallbackWithParams++; return null; }
     const t0 = toAbsMin(`${ymd.slice(0, 4)}-${ymd.slice(4, 6)}-${ymd.slice(6, 8)} 00:00`), out = [];
     for (let m = 0; m < 1440; m++) {
         const h = refValue(code, t0 + m);
-        if (h == null) { stats.noCurveDay++; return null; }
+        if (h == null) { stats.noCurveDay++; stats.noCurveRef.add(`${p.ref}(${code})`); stats.fallbackWithParams++; return null; }
         out.push({ obsrvnDt: fromAbsMin(t0 + m), obsrvnHgt: +h.toFixed(2), slctdDt: fromAbsMin(t0 + m + p.shift), slctdHgt: Math.round(p.a * h + p.b), obsvtrNm: p.ref, _synthetic: true });
     }
     return out;
@@ -196,13 +221,15 @@ function synthPages(lat, lon, reqDate, pages) {
 function getStats() {
     const P = loadParams();
     return { synth: stats.synth, learned: stats.learned, refused: stats.refused, noCurveDay: stats.noCurveDay, missingRef: [...stats.missingRef],
+        noCurveRef: [...stats.noCurveRef], fallbackWithParams: stats.fallbackWithParams, drift: stats.drift.slice(-10),
+        note: '서버가 다시 켜지면 숫자는 0 부터 다시 센다(재료·격자 없음 수는 파일에서)',
         params: Object.values(P).filter(p => !p.noGrid).length, noGrid: Object.values(P).filter(p => p.noGrid).length };
 }
 
 /** 시험용 — 파일 위치를 바꾸고 메모리를 비운다. */
-function _setPathsForTest(paramsFile, refRoot) {
-    PARAMS_FILE = paramsFile; REF_ROOT = refRoot; _params = null; _refCache.clear(); _index.clear();
-    stats.synth = stats.learned = stats.refused = stats.noCurveDay = 0; stats.missingRef.clear();
+function _setPathsForTest(paramsFile, refRoot, volumeRoot) {
+    PARAMS_FILE = paramsFile; REF_ROOT = refRoot; VOLUME_ROOT = volumeRoot || path.join(refRoot, '_volume'); _params = null; _refCache.clear(); _index.clear();
+    stats.synth = stats.learned = stats.refused = stats.noCurveDay = stats.fallbackWithParams = 0; stats.missingRef.clear(); stats.noCurveRef.clear(); stats.drift.length = 0;
 }
 
 module.exports = { learnParams, getParams, hasParams, markNoGrid, isNoGrid, synthDay, synthPages, refValue, getStats, keyOf, _setPathsForTest };

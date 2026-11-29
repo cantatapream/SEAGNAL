@@ -347,7 +347,7 @@ async function collectOne(anchor, yyyymmdd, opts = {}) {
         else {
             try { g = await lookupGridHash(qLat, qLon, yyyymmdd); }
             catch (e) { console.warn('[조석] 격자 검증 조회 실패 — 파일을 그대로 두고 다음에 다시:', e && e.message); }
-            if (!g.error && !g.hash) RefCurves.markNoGrid(qLat, qLon);
+            if (!g.error && !g.hash) RefCurves.markNoGrid(qLat, qLon, g.code);   // 코드 10(격자 밖)일 때만 기억한다
         }
         if (g.error) return { anchorId: anchor.id, date: yyyymmdd, status: 'failed', reason: 'grid_lookup_failed' };
         if (!g.hash) {
@@ -371,7 +371,7 @@ async function collectOne(anchor, yyyymmdd, opts = {}) {
         }
     }
 
-    const { items, loadedPages, failedPages } = await collectTideBedPages(cLat, cLon, String(yyyymmdd), null, { synthetic: true });
+    const { items, loadedPages, failedPages, synthetic } = await collectTideBedPages(cLat, cLon, String(yyyymmdd), null, { synthetic: true });
 
     // [하드 실패] 한 페이지도 못 받음(게이트웨이 HTML/무응답 추정) → 파일을
     //   쓰지 않고 'failed' 반환. 빈 파일 littering 방지 + 다음 사이클 깨끗한 재시도.
@@ -391,6 +391,7 @@ async function collectOne(anchor, yyyymmdd, opts = {}) {
     const complete = Edges.isFullDay({ loadedPages, failedPages, curve });
     const rec = {
         status: complete ? 'complete' : 'partial',
+        src: synthetic ? 'ref' : 'tidebed',   // C 방식으로 만든 곡선인가(감사용 — 2026-11-29 독립 검토 3)
         loadedPages, failedPages,
         count: curve.length,
         // 곡선(1분) + 피크 요약 동시 저장. 라우트는 곡선으로 보간, 피크는 클릭 표시용.
