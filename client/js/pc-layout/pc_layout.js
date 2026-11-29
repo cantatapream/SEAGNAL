@@ -131,8 +131,10 @@
             document.body.classList.add('pc-mode');
             if (side) side.setAttribute('aria-hidden', 'false');
             _afterTab();
+            _showNews();
         } else {
-            document.body.classList.remove('pc-mode');
+            document.body.classList.remove('pc-mode', 'pc-news-reading');
+            var nr = document.getElementById('pc-news-read'); if (nr) nr.removeAttribute('data-id');
             if (side) side.setAttribute('aria-hidden', 'true');
         }
         _kick();
@@ -257,6 +259,11 @@
             refresh.type = 'button';
             refresh.addEventListener('click', function () { if (window.NoticeHub && window.NoticeHub._ptr) window.NoticeHub._ptr.refresh(); });
             promo.appendChild(refresh);
+            promo.appendChild(mk('article', 'pc-news-read'));
+            var tabsEl = document.getElementById('nhub-tabs');
+            if (tabsEl) tabsEl.addEventListener('click', _onNhubTab, true);   // capture — 탭 버튼이 먼저 N 표시를 지우면 누른 자리(e.target)가 문서에서 떨어져 갈래를 못 찾았다(실측)
+            var newsList = document.getElementById('news-list');
+            if (newsList) new MutationObserver(_showNews).observe(newsList, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] });
         }
 
         var wsec = document.getElementById('weather-alert-section');
@@ -266,6 +273,51 @@
         if (head && window.ResizeObserver) new ResizeObserver(function () { if (head.offsetHeight) document.body.style.setProperty('--pc-acc-h', head.offsetHeight + 'px'); }).observe(head);
         var alerts = document.getElementById('alert-content');
         if (alerts) alerts.addEventListener('click', _onAlertCardClick, true);
+    }
+
+    /**
+     * 뉴스·공지·어황의 갈래(오늘의 뉴스/공지사항/어황정보)를 바꾸면, 오른쪽 읽기 칸에 열려 있던 다른 갈래의 글을 닫는다.
+     * 휴대폰에서는 글이 화면 전체를 덮어 갈래를 바꿀 수 없지만, PC 는 읽기 칸이 옆에 늘 있어 앞 갈래 글이 남았다(실자료 점검에서 발견).
+     * 예: 공지 글을 연 채 「어황정보」를 누름 → 공지 글이 닫히고 안내 글이 보인다
+     * @param {MouseEvent} e
+     * [연계] ← #nhub-tabs 'click' capture(처음 켤 때 _build 가 붙인다) / → window.closePromoDetail(notice/board/promo.js)·window.closeFishcondDetail(notice/fishcond/fishcond.js)
+     */
+    function _onNhubTab(e) {
+        if (!_on || !e.target.closest || !e.target.closest('.nhub-tab')) return;
+        var pd = document.getElementById('promo-detail-modal'), fd = document.getElementById('fishcond-detail-modal');
+        if (pd && !pd.classList.contains('hidden') && typeof window.closePromoDetail === 'function') window.closePromoDetail();
+        if (fd && !fd.classList.contains('hidden') && typeof window.closeFishcondDetail === 'function') window.closeFishcondDetail();
+    }
+
+    /**
+     * 오늘의 뉴스에서 펼친 카드를 오른쪽 읽기 칸에 크게 보여 준다(사진·제목·요약·출처). 펼친 카드가 없으면 칸을 비운다.
+     * 원문은 카드를 한 번 더 누르거나 칸의 [기사 원문 보기]로 새 창에서 연다(카드의 링크 data-news-link 를 쓴다).
+     * 예: 가운데 「인천 대조도 인근서 충돌…」 카드를 누름 → 오른쪽 칸에 그 기사의 사진·제목·요약
+     * [연계] ← MutationObserver(#news-list — 카드를 펼치면 news.js toggle 이 .open 을 붙인다) / 원본은 notice/news/news.js card()
+     */
+    function _showNews() {
+        var pane = document.getElementById('pc-news-read');
+        if (!pane || !_on) return;   // 꺼져 있으면 아무것도 바꾸지 않는다(body class 도) — 켤 때 _apply 가 다시 부른다
+        var c = document.querySelector('#news-list .news-card.open');
+        var id = c ? c.getAttribute('data-news-id') : '';
+        if (pane.getAttribute('data-id') === id) return;
+        pane.setAttribute('data-id', id);
+        pane.textContent = '';
+        document.body.classList.toggle('pc-news-reading', !!c);
+        if (!c) return;
+        var pick = function (sel) { var el = c.querySelector(sel); return el ? el.textContent.trim() : ''; };
+        var add = function (tag, cls, text) { var el = document.createElement(tag); el.className = cls; if (text != null) el.textContent = text; pane.appendChild(el); return el; };
+        var img = c.querySelector('.news-thumb img');
+        if (img && img.complete && img.naturalWidth) { var big = add('img', 'pc-nr-img'); big.alt = ''; big.referrerPolicy = 'no-referrer'; big.src = img.src; }
+        add('div', 'pc-nr-meta', [pick('.news-cat'), pick('.news-reg'), pick('.news-foot .src'), pick('.news-foot .tm')].filter(Boolean).join(' · '));
+        add('h2', 'pc-nr-title', pick('.news-title'));
+        add('p', 'pc-nr-sum', pick('.news-sum'));
+        var link = c.getAttribute('data-news-link') || '';
+        if (/^https?:\/\//i.test(link)) {
+            var a = add('a', 'pc-nr-open', '기사 원문 보기 ↗');
+            a.href = link; a.target = '_blank'; a.rel = 'noopener noreferrer';
+        }
+        add('div', 'pc-nr-note', '요약은 SEA:GNAL 이 모은 것입니다. 자세한 내용은 기사 원문에서 확인하세요.');
     }
 
     document.addEventListener('DOMContentLoaded', function () {

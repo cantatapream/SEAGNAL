@@ -2780,7 +2780,7 @@
     <link rel="stylesheet" href="js/forecast/station-briefing/station_briefing.css?v=20261119wxGrid">
     <!-- 해양종합정보 「새 모드」(탭 10회 누르면 켜지는 통합 메뉴) — 전부 body.om-mode 아래라 평소 화면엔 영향 없음 -->
     <link rel="stylesheet" href="js/ocean-map/menu/ocean_menu.css?v=20261123q">
-    <link rel="stylesheet" href="js/pc-layout/pc_layout.css?v=Pc_20261129a">
+    <link rel="stylesheet" href="js/pc-layout/pc_layout.css?v=Pc_20261129b">
 </head>
 
 <body class="loading">
@@ -5825,7 +5825,7 @@
          news.js·fishcond.js 는 notice_hub 가 탭을 열 때 부른다(window.NewsTab·window.FishcondTab). -->
     <!-- 당겨서 새로고침(2026-11-22) — notice_hub 가 시작할 때 window.PullRefresh 로 세 칸에 붙인다(그보다 먼저) -->
     <script src="js/shared/ui/pull_refresh.js?v=NHub_20261122b"></script>
-    <script src="js/notice/news/news.js?v=NHub_20261122"></script>
+    <script src="js/notice/news/news.js?v=Pc_20261129b"></script>
     <script src="js/notice/fishcond/fishcond.js?v=NHub_20261122"></script>
     <script src="js/notice/hub/notice_hub.js?v=PromoLite_20261128"></script>
     <!-- 공용 페이지네이션 helper (window.renderStandardPagination 노출)
@@ -5951,8 +5951,8 @@
     <!-- 해양종합정보 「새 모드」 통합 메뉴 — life_safety.js 가 감싼 탭 전환 위에 한 겹 더 얹으므로 반드시 그 뒤 -->
     <script src="js/ocean-map/menu/ocean_menu.js?v=20261124c"></script>
     <!-- PC 화면 — 통합 메뉴 다음 -->
-    <script src="js/pc-layout/pc_alert_map.js?v=Pc_20261129a"></script>
-    <script src="js/pc-layout/pc_layout.js?v=Pc_20261129a"></script>
+    <script src="js/pc-layout/pc_alert_map.js?v=Pc_20261129b"></script>
+    <script src="js/pc-layout/pc_layout.js?v=Pc_20261129b"></script>
     <!-- 활동지점 안전 브리핑(해양예보 탭 아코디언, 설계서 §11) — 바로가기가 위험예측(risk_forecast.js)·탭 전환(life_safety.js)을,
          [기준 상세] 문안이 risk_basis_content.js 의 RiskBasisContent 를 쓰므로 그 뒤. 렌더 → 기준 문안 → 관할 고르기 탭(picker) → 본체 순서. -->
     <!-- 위험예측 배경 지도·바텀시트 부품(설계서 §11.10.24) — risk_*.js(RiskMapLayer·RiskSheet·RiskMarine) 뒤, 렌더 앞 -->

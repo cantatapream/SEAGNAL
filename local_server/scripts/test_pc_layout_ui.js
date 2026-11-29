@@ -351,6 +351,42 @@ const SUB_GJ = { type: 'FeatureCollection', features: [
       await mclick(page, '#pc-news-refresh'); await W(page, 300);
       assert.equal(await page.evaluate(() => window.__ptrN), 1, '새로 받기를 누르면 NoticeHub._ptr.refresh');
     });
+    await check('15-b. 뉴스·공지·어황(실자료 점검에서 고친 것) — 뉴스 카드를 펼치면 오른쪽 읽기 칸에 제목·요약·원문 링크 · 공지 글을 연 채 갈래를 바꾸면 글이 닫힌다 · 끄면 body 에 흔적 없음', async () => {
+      const today = await page.evaluate(() => new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10));
+      const NEWS = { cards: [{ id: 'n1', title: '시험 기사 제목', summary: '시험 기사 요약 글', cat: 'safety', catName: '안전', region: '인천', time: '11.29 14:29', source: '시험신문', link: 'https://example.com/a', views: 0, pubMs: 1 }], dates: [today] };
+      const o = await open({ width: 1440, height: 900 }, { route: async (pg) => { await pg.route('**/api/news?*', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(NEWS) })); } });
+      const pg = o.page;
+      await pg.evaluate(() => window.PcLayout.arm()); await W(pg, 600);
+      await mclick(pg, '#bottom-tab-bar .tab-btn[data-target="promo-section"]'); await W(pg, 900);
+      await mclick(pg, '#nhub-tabs .nhub-tab[data-nhub="news"]'); await W(pg, 900);
+      await mclick(pg, '#news-list .news-card'); await W(pg, 500);
+      const nr = await pg.evaluate(() => { const p = document.getElementById('pc-news-read'); const r = p.getBoundingClientRect(); const a = p.querySelector('.pc-nr-open'); return { x: Math.round(r.x), w: Math.round(r.width), title: (p.querySelector('.pc-nr-title') || {}).textContent, sum: (p.querySelector('.pc-nr-sum') || {}).textContent, href: a && a.href, target: a && a.target, hint: getComputedStyle(document.getElementById('pc-read-hint')).display }; });
+      assert.equal(nr.x, 700, '읽기 칸 자리 ' + JSON.stringify(nr)); assert.ok(nr.w > 600, JSON.stringify(nr));
+      assert.equal(nr.title, '시험 기사 제목'); assert.equal(nr.sum, '시험 기사 요약 글');
+      assert.equal(nr.href, 'https://example.com/a'); assert.equal(nr.target, '_blank'); assert.equal(nr.hint, 'none', '안내 글은 숨김');
+      // 공지 갈래로 가면 뉴스 칸은 숨고 안내 글이 다시 보인다
+      await mclick(pg, '#nhub-tabs .nhub-tab[data-nhub="notice"]'); await W(pg, 600);
+      assert.deepEqual(await pg.evaluate(() => [getComputedStyle(document.getElementById('pc-news-read')).display, getComputedStyle(document.getElementById('pc-read-hint')).display]), ['none', 'block']);
+      // 공지 글이 열린 채 어황으로 → 닫힌다(window.closePromoDetail)
+      //   실자료에서는 누른 곳이 「N」 표시였고, 탭이 그 표시를 먼저 지워 누른 자리가 문서에서 떨어졌다 — 그 경우를 그대로 만든다
+      await pg.evaluate(() => {
+        document.getElementById('promo-detail-modal').classList.remove('hidden');
+        const t = document.querySelector('#nhub-tabs .nhub-tab[data-nhub="fishcond"]');
+        const n = document.createElement('span'); n.className = 'new-badge'; n.id = 'test-n'; n.textContent = 'N'; n.style.cssText = 'display:inline-block;width:20px;height:20px'; t.appendChild(n);
+        t.addEventListener('click', () => { const x = document.getElementById('test-n'); if (x) x.remove(); }, { once: true });
+      });
+      await mclick(pg, '#test-n'); await W(pg, 600);
+      assert.equal(await pg.evaluate(() => document.getElementById('promo-detail-modal').classList.contains('hidden')), true, '앞 갈래 글이 남았다');
+      await mclick(pg, '#nhub-tabs .nhub-tab[data-nhub="news"]'); await W(pg, 900);
+      await pg.evaluate(() => window.PcLayout.disarm()); await W(pg, 500);
+      assert.equal(await pg.evaluate(() => document.body.classList.contains('pc-news-reading')), false, '끈 뒤 body 에 pc-news-reading 이 남았다');
+      // 검색 결과 목록이 ＋− 단추 위에 온다
+      await pg.evaluate(() => window.PcLayout.arm()); await W(pg, 500);
+      await pg.evaluate(() => window.switchMainTab('ocean-map-section')); await W(pg, 900);
+      const z = await pg.evaluate(() => [+getComputedStyle(document.getElementById('pc-zoom')).zIndex, +getComputedStyle(document.querySelector('.ocean-search-container')).zIndex]);
+      assert.ok(z[0] < z[1], '＋− 가 검색칸보다 위 ' + JSON.stringify(z));
+      await o.ctx.close();
+    });
     await check('10. 위 막대 — 1440×900·1200×800 × 글자 보통·크게, 배지·제보 단추를 켠 채로 세 탭 모두 0~56 안·겹침 없음 · 설정 창이 위 막대를 덮는다', async () => {
       for (const [vw, vh] of [[1440, 900], [1200, 800]]) for (const font of ['medium', 'large']) {
         const o = await open({ width: vw, height: vh }, { font });
@@ -485,7 +521,7 @@ const SUB_GJ = { type: 'FeatureCollection', features: [
       assert.ok(!/:root|@font-face|@keyframes|@media/.test(css));
       const sels = css.split('}').map((r) => r.split('{')[0].trim()).filter(Boolean);
       const first = sels.shift();
-      assert.equal(first.replace(/\s+/g, ' '), '#pc-pill, #pc-exit, #pc-side-hint, #pc-zoom, #pc-read-hint, #pc-news-refresh, #pc-alert-map, #pc-alert-legend, #pc-alert-note');
+      assert.equal(first.replace(/\s+/g, ' '), '#pc-pill, #pc-exit, #pc-side-hint, #pc-zoom, #pc-read-hint, #pc-news-refresh, #pc-alert-map, #pc-alert-legend, #pc-alert-note, #pc-news-read');
       const bad = sels.map((s) => s.split(',').map((x) => x.trim())).flat().filter((s) => !/^body\.pc-mode([.\[:\s]|$)/.test(s));
       assert.deepEqual(bad, []);
     });

@@ -12,7 +12,7 @@
  * ============================================================================ */
 
 /* ── 0. 새 요소는 평소 화면에 없다(유일한 예외 줄) ─────────────────────────── */
-#pc-pill, #pc-exit, #pc-side-hint, #pc-zoom, #pc-read-hint, #pc-news-refresh, #pc-alert-map, #pc-alert-legend, #pc-alert-note { display: none; }
+#pc-pill, #pc-exit, #pc-side-hint, #pc-zoom, #pc-read-hint, #pc-news-refresh, #pc-alert-map, #pc-alert-legend, #pc-alert-note, #pc-news-read { display: none; }
 
 /* ── 1. 뼈대 — 변수와 바탕 ─────────────────────────────────────────────── */
 body.pc-mode {
@@ -67,7 +67,7 @@ body.pc-mode #pc-side-hint .pc-hint-view { display: none; }
 body.pc-mode[data-active-tab="ocean-life-group"] #pc-side-hint .pc-hint-main { display: none; }
 body.pc-mode[data-active-tab="ocean-life-group"] #pc-side-hint .pc-hint-view { display: inline; }
 /* ＋− (해양종합정보 지도에만) */
-body.pc-mode[data-active-tab="ocean-map-section"] #pc-zoom { display: flex; flex-direction: column; gap: 1px; position: absolute; top: 60px; right: 10px; z-index: 61; }
+body.pc-mode[data-active-tab="ocean-map-section"] #pc-zoom { display: flex; flex-direction: column; gap: 1px; position: absolute; top: 60px; right: 10px; z-index: 59; }   /* 검색칸(#ocean-search-container z 60)의 결과 목록이 ＋− 아래에 깔리지 않게(실자료 점검) */
 body.pc-mode #pc-zoom button { width: 40px; height: 40px; padding: 0; border: 0; border-radius: 10px; background: rgba(15, 27, 51, .85); color: rgba(255, 255, 255, .8); font: inherit; font-size: 20px; line-height: 1; cursor: pointer; }
 /* 지도 왼쪽 위 버튼 이름 — 평소 9px 은 PC 에서 너무 작다. 13px(설계서)이면 4글자 배경 이름(위성지도·전자해도)이 55px 로
  * 48px 버튼을 넘어 옆 버튼 이름에 붙는다(실측) → 12px */
@@ -149,3 +149,19 @@ body.pc-mode #promo-section .nhub-panel { grid-column: 2; grid-row: 3; overflow-
 body.pc-mode #pc-read-hint { display: block; grid-column: 3; grid-row: 1 / span 3; padding: 24px; color: #94a3b8; font-size: 0.84rem; line-height: 1.6; border-left: 1px solid rgba(148, 163, 184, .25); }
 body.pc-mode #promo-detail-modal, body.pc-mode #fishcond-detail-modal { position: fixed !important; top: var(--pc-top) !important; left: 700px !important; right: 0; bottom: 0; width: auto; height: auto !important; background: none; padding: 0; }
 body.pc-mode #promo-detail-modal .modal-content, body.pc-mode #fishcond-detail-modal .modal-content { width: 100%; max-width: none; height: 100%; max-height: none; border-radius: 0; }
+/* 어황 PDF 미리보기 — 휴대폰은 높이 70vh 고정이라 PC 읽기 칸 아래가 비었다(실자료 점검) → 남는 높이를 다 쓴다 */
+body.pc-mode #fishcond-detail-modal .modal-content { display: flex; flex-direction: column; }
+body.pc-mode #fishcond-detail-modal .fishcond-detail-body { flex: 1; min-height: 0; overflow: hidden; }
+body.pc-mode #fishcond-detail-modal .fishcond-detail-body iframe { height: 100%; }
+
+/* 오늘의 뉴스 — 펼친 카드를 오른쪽 읽기 칸에 크게(pc_layout.js _showNews). 공지·어황 글이 열리면 그 창이 이 칸을 덮는다. */
+body.pc-mode.pc-news-reading #promo-section .nhub-head.on-news ~ #pc-news-read { display: block; grid-column: 3; grid-row: 1 / span 3; overflow-y: auto; min-height: 0; padding: 28px 40px; border-left: 1px solid rgba(148, 163, 184, .25); color: #e2e8f0; }
+body.pc-mode.pc-news-reading #promo-section .nhub-head.on-news ~ #pc-read-hint { display: none; }
+body.pc-mode #pc-news-read .pc-nr-img { display: block; width: 100%; max-width: 720px; max-height: 360px; object-fit: cover; border-radius: 12px; margin-bottom: 18px; }
+body.pc-mode #pc-news-read .pc-nr-meta { font-size: 0.8rem; color: #94a3b8; margin-bottom: 8px; }
+body.pc-mode #pc-news-read .pc-nr-title { max-width: 720px; margin: 0 0 14px; font-size: 1.45rem; line-height: 1.4; color: #fff; }
+body.pc-mode #pc-news-read .pc-nr-sum { max-width: 720px; margin: 0 0 20px; font-size: 1rem; line-height: 1.8; color: #dbe4f3; white-space: pre-line; }
+body.pc-mode #pc-news-read .pc-nr-open { display: inline-flex; align-items: center; height: 42px; padding: 0 18px; border-radius: 10px; background: #2b7cf0; color: #fff; font-weight: 700; text-decoration: none; }
+body.pc-mode #pc-news-read .pc-nr-open:hover { background: #3d8bff; }
+body.pc-mode #pc-news-read .pc-nr-note { margin-top: 16px; font-size: 0.78rem; color: #94a3b8; }
+

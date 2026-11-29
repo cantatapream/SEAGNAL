@@ -40,10 +40,12 @@
 | `arm(toast)` · `disarm(toast)` | 켠다 · 끈다(안내 토스트 선택) |
 | `_apply()` | `pc-mode === (켜 둠 && 보여 줄 수 있음)` 이 되게 붙이거나 뗀다 · 창 크기가 바뀔 때마다 |
 | `_kick()` | resize 를 0ms·400ms 두 번 보낸다(지도 크기·탭 높이 값을 다시 맞춘다) |
-| `_build()` | 처음 켤 때 한 번 — `#pc-pill`·`#pc-exit`·`#pc-side-hint`·`#pc-zoom`·`#pc-read-hint`·`#pc-news-refresh` 와 관찰자들 |
+| `_build()` | 처음 켤 때 한 번 — `#pc-pill`·`#pc-exit`·`#pc-side-hint`·`#pc-zoom`·`#pc-read-hint`·`#pc-news-refresh`·`#pc-news-read` 와 관찰자들 |
 | `_copyPill()` | 「해역별 특보현황」 머리의 요약 배지를 위 막대 알약에 베낀다 |
 | `_afterTab()` | 「특보 및 전망」이 보이면 `PcAlertMap.ensure()` |
 | `_onAlertCardClick(e)` | 특보 카드를 누르면 `PcAlertMap.focus(해역)` |
+| `_onNhubTab(e)` | 뉴스·공지·어황 갈래를 바꾸면 읽기 칸에 열린 앞 갈래 글(공지·어황)을 닫는다 — capture 로 받는다(탭이 「N」 표시를 먼저 지우면 누른 자리가 문서에서 떨어진다) |
+| `_showNews()` | 오늘의 뉴스에서 펼친 카드를 오른쪽 읽기 칸 `#pc-news-read` 에 크게(사진·제목·요약·출처·[기사 원문 보기]) |
 | `PcAlertMap.ensure()` / `refresh()` / `focus(zone)` | 전용 지도 만들기·크기 맞춤 / 점검·특보 색 다시 맞춤 / 그 해역 부모 구역으로 이동 + 노란 테두리 |
 | `window.PcLayout` | 시험·점검용 창구 `{ isArmed, isOn, arm, disarm }` |
 
@@ -55,6 +57,7 @@
 | `ocean-map/warnings/ocean_warn_active3.js` | 색칠 스타일 본체를 `_styleAlways`(켜짐 여부 무관)로 이름을 바꾸고, `_styler` 는 「켜졌을 때만 `_styleAlways`」로 감쌌다 — 해양종합정보 지도 동작은 종전과 같다 |
 | `ocean-map/warnings/ocean_warn_zone.js` | `OceanWarnZone.onlyFill`·`onlyStrokeAndText`·`loadFeatures()` 공개(주소 상수 `MAIN_URL`·`SUB_URL` 로 묶음) |
 | `forecast/alerts/render.js` `createAlertElement` | 카드에 `data-zone`(해역 이름) |
+| `notice/news/news.js` `card()` | 카드에 `data-news-link`(기사 주소) — PC 읽기 칸의 [기사 원문 보기]가 쓴다. 휴대폰 동작은 그대로 |
 | `ocean-map/menu/ocean_menu.js` | 코드 변화 없음 — `window.OceanMenu` 주석에 「PC 화면이 켤 때 `close()` 만 부른다」 |
 
 ## 수정 시 주의
@@ -69,6 +72,13 @@
 - 특보 전용 지도는 `weather-alert`·`ov-warn-zone`·`ov-warn-active`·`main-ocean` 중 하나가 막히면 구역을 그리지 않는다(관리자 기기 제외).
 - **resize 를 두 번 보내는 까닭**: 한 번이면 끄거나 좁힌 뒤 `<html>` 의 `--main-tab-height` 가 탭 버튼 `transition`(.2s) 도중에 재여 48px 로 굳는다(실제 67px). `<html>` 의 그 값은 PC 코드가 건드리지 않는다.
 - 「해역별 특보현황」 머리 높이는 강제할 수 없다(`settings.js` 의 전역 `height:auto !important`) — 배지가 많으면 두 줄. 그래서 `pc_layout.js` 가 머리 높이를 재어 `--pc-acc-h` 로 주고 몸통이 그 아래에서 시작한다.
+
+## 실자료 점검 (2026-11-29)
+운영 서버의 읽기 전용 자료(쓰기 요청은 보내지 않음)로 PC 화면의 버튼을 실제 마우스로 눌러 보고, 같은 동작을 휴대폰 폭(390)에서도 눌러 비교했다.
+- 해양종합정보: 지점 누름(오른쪽 칸) · 스위치 9개 · [보기] 15개 열기/끄기 · 낚시·서핑 지점 상세(오른쪽 칸) · 위험예측 상세 · 검색 → 휴대폰과 같은 결과.
+- 특보정보: 해역 펼치기 → 묶음 → 카드(지도가 그 해역으로 · 노란 테두리) · [기상예보]/[해구기상] 창 · 오른쪽 카드 셋 · [통보문]·[특보종합] · [해상일기도].
+- 뉴스·공지·어황 · 위 막대(알약·제보·설정).
+- 이때 고친 것: 갈래를 바꿔도 앞 갈래 글이 읽기 칸에 남음 · 뉴스 카드를 눌러도 읽기 칸이 빔 · 어황 PDF 미리보기 아래가 빔 · 검색 결과 목록이 ＋− 아래에 깔림(시험 15-b).
 
 ## 알려진 한계
 - 새로고침(F5)하면 꺼진다(「껐다 켜면 원래대로」). 자료는 로고를 누르면 새로 받는다(특보정보로 옮겨 간다).
