@@ -28,6 +28,7 @@
 'use strict';
 const fs = require('fs');
 const path = require('path');
+const { cleanForeign } = require('./tide_hghlw_clean');
 
 /** API 코드 → 앱 이름표(코드·이름). 2026-11-23 실제 호출: 옛 코드 DT_0040 은 오류, SO_0565 는 자료 없음. */
 const ALIAS = { DT_0903: { code: 'DT_0040', name: '독도' }, DT_0066: { code: 'SO_0565', name: '향화도항' } };
@@ -80,27 +81,14 @@ function toRows(code, items) {
 }
 
 /**
- * API 원본 오류 걸러 내기 — 하루에 고조(또는 저조)가 4개를 넘는 지점·날짜에서, **다른 지점의 같은 날에 똑같이(시각·높이·종류) 있는 줄**을 뺀다.
- * [왜] 2026-11-24 실제 응답: 2027-01-02 의 속초등표(DT_0048)·쌍정초(DT_0046)가 9건으로 왔는데, 그중 4건이 속초(DT_0012)의 그날 값과
- *      글자 그대로 같고 1건(00:00 17cm)은 두 지점에 똑같이 들어 있었다 — 포털 쪽에서 다른 지점 줄이 섞인 것이다. 빼면 고조 2·저조 2 가 남는다.
- *      4개 이하인 날은 건드리지 않는다(가까운 두 지점이 우연히 같은 값일 수 있어서).
+ * API 원본 오류 걸러 내기 — tide_hghlw_clean.js cleanForeign(두 규칙: ①같은 날 5곳 이상이 똑같이 가진 줄은 번갈아 이어지는 주인에게만
+ * ②하루 같은 종류 4건 초과인 날의 다른 지점과 같은 줄). build_tide_points_year.js 도 같은 함수를 쓴다.
+ * [왜] 2026-11-24: 속초등표·쌍정초 01-02 가 9건(속초 줄이 섞임) → 종전 이 자리의 dropForeign(②만).
+ *      2026-11-29: 같은 날 속초 줄이 **28곳**에 섞였는데 하루 4건 이하인 곳(흑산도·인천 …)은 ②로 못 잡았다 → ① 추가, 공용 모듈로 옮김.
  * @param {Object<string,Array>} raw  지점 코드 → 줄들 (제자리에서 고친다)
  */
 function dropForeign(raw) {
-    const seen = new Map();   // '시각|높이|종류' → 그 줄을 가진 지점 수
-    for (const code of Object.keys(raw)) for (const it of raw[code]) {
-        const k = `${it.dt}|${it.lv}|${it.hl}`;
-        seen.set(k, (seen.get(k) || 0) + 1);
-    }
-    for (const code of Object.keys(raw)) {
-        const cnt = {};
-        for (const it of raw[code]) { const k = it.dt.slice(0, 10) + it.hl; cnt[k] = (cnt[k] || 0) + 1; }
-        const badDays = new Set(Object.keys(cnt).filter(k => cnt[k] > 4).map(k => k.slice(0, 10)));
-        if (!badDays.size) continue;
-        const before = raw[code].length;
-        raw[code] = raw[code].filter(it => !(badDays.has(it.dt.slice(0, 10)) && seen.get(`${it.dt}|${it.lv}|${it.hl}`) > 1));
-        console.log(`  · ${code} ${[...badDays].join(',')}: 다른 지점과 똑같은 줄 ${before - raw[code].length}건을 뺐다(API 원본에 섞여 온 줄)`);
-    }
+    cleanForeign(raw, msg => console.log(msg));
 }
 
 function main() {

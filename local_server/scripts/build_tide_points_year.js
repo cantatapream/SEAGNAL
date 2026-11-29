@@ -33,6 +33,7 @@
 'use strict';
 const fs = require('fs');
 const path = require('path');
+const { cleanForeign } = require('./tide_hghlw_clean');
 
 const YEAR = process.argv[2];
 const WRITE = process.argv.includes('--write');
@@ -57,11 +58,18 @@ function appStations() {
         .map(m => ({ code: m[1], name: m[2], lat: +m[3], lon: +m[4] }));
 }
 const stdEvents = new Map();   // API 코드 → [{t(분), lv, hl}] 시각순(가장자리 포함)
+let cleanRaw = null;           // 코드 → 섞여 온 줄을 뺀 원자료 [{dt, lv, hl}] — 처음 쓸 때 전 지점을 한 번에 읽어 거른다
+/** 표준항 한 곳의 고조·저조. 원자료에 다른 지점 줄이 섞여 온 것은 tide_hghlw_clean.js 로 뺀 뒤다(표준항 파일과 같게 — 2026-11-29). */
 function loadStd(code) {
     if (stdEvents.has(code)) return stdEvents.get(code);
-    const f = path.join(SRC, code + '.csv');
-    if (!fs.existsSync(f)) { stdEvents.set(code, null); return null; }
-    const ev = csv(f).slice(1).map(c => ({ t: toMin(c[2]), lv: +c[3], hl: c[4] === '고조' ? 'H' : 'L' }));
+    if (!cleanRaw) {
+        cleanRaw = {};
+        for (const f of fs.readdirSync(SRC).filter(x => /^[A-Z]{2}_\d+\.csv$/.test(x)))
+            cleanRaw[f.slice(0, -4)] = csv(path.join(SRC, f)).slice(1).map(c => ({ dt: c[2], lv: +c[3], hl: c[4] }));
+        cleanForeign(cleanRaw, msg => console.log(msg));
+    }
+    if (!cleanRaw[code]) { stdEvents.set(code, null); return null; }
+    const ev = cleanRaw[code].map(c => ({ t: toMin(c.dt), lv: c.lv, hl: c.hl === '고조' ? 'H' : 'L' }));
     stdEvents.set(code, ev);
     return ev;
 }
