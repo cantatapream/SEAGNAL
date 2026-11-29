@@ -681,7 +681,9 @@ async function collectMidTermSeaForecasts() {
             try {
                 const jeju = await regionalForecastCollector.fetchWeekSeaItem(tmFc);
                 if (jeju) results.JEJU = jeju.item;
-                else log('⚠️ 중기해상예보 제주도해상: 주간예보 PDF 를 읽지 못함');
+                // 그 발표분을 못 읽어 앞 발표분을 썼으면 남긴다 — 마지막 날(10일)이 「정보 없음」이 된다(2026-11-29: 28일 18시판을 못 읽고 조용히 27일 판을 썼다)
+                if (!jeju) log('⚠️ 중기해상예보 제주도해상: 주간예보 PDF 를 읽지 못함');
+                else if (jeju.srcTmFc !== tmFc) log(`⚠️ 중기해상예보 제주도해상: ${tmFc} 주간예보 PDF 를 못 읽어 앞 발표분(${jeju.srcTmFc})으로 채움`);
             } catch (e) { log(`⚠️ 중기해상예보 제주도해상 실패: ${e.message}`); }
             saveData('mid_term_sea_forecasts.json', {
                 updatedAt: getNowStr(),
