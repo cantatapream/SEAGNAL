@@ -365,8 +365,8 @@ function createJob(deps = {}) {
                 signal: AbortSignal.timeout(60000),
             });
             if (!res || !res.ok) error = 'HTTP ' + (res ? res.status : '응답 없음');
-            else { try { const j = await res.json(); if (j && /^https:\/\//.test(j.claude_code_session_url || '')) sessionUrl = j.claude_code_session_url.slice(0, 300); } catch (e) { /* 2xx 면 전달된 것 */ } }
-        } catch (e) { error = (e && (e.name === 'TimeoutError' || e.name === 'AbortError')) ? '시간초과(전달 여부 불명)' : '연결 실패: ' + String((e && e.message) || e).slice(0, 80); }
+            else { try { const j = await res.json(); if (j && /^https:\/\//.test(j.claude_code_session_url || '')) sessionUrl = j.claude_code_session_url.slice(0, 300); } catch (e) { console.warn('[tide_year] 트리거 응답이 JSON 이 아님 — 2xx 라 전달된 것으로 본다(세션 링크만 없음):', e && e.message); } }
+        } catch (e) { error = (e && (e.name === 'TimeoutError' || e.name === 'AbortError')) ? '시간초과(전달 여부 불명)' : '연결 실패: ' + String((e && e.message) || e).slice(0, 80); console.error('[tide_year] 세션 깨우기 실패:', error); }
         Object.assign(rr.fired, { ok: !error, error, sessionUrl });
         save();
         if (error) { log('세션 검토', `검토 ${round}차 세션 깨우기 실패 — ${error}`, 'fail'); push('조석 검토 — 세션 깨우기 실패', `${error}. 관리자 센터 「조석」에서 [다시 깨우기]를 눌러 주세요.`, { type: 'tide_year_fire_failed' }); }

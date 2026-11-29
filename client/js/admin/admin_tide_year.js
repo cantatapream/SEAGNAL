@@ -25,7 +25,7 @@
     /** 서버 호출. 예: call('/status') → {status:200, body:{…}} @param {string} p @param {object} [opt] @returns {Promise<{status:number, body:object}>} [연계] → window.fetch(admin.js 래퍼가 관리자 토큰을 붙인다) */
     async function call(p, opt) {
         var r = await fetch(API(p), Object.assign({ cache: 'no-store', headers: { 'Content-Type': 'application/json' } }, opt || {}));
-        var b = {}; try { b = await r.json(); } catch (e) { b = { error: 'JSON 아님' }; }
+        var b = {}; try { b = await r.json(); } catch (e) { console.warn('[관리자 조석] 응답이 JSON 이 아님:', p, r.status); b = { error: 'JSON 아님' }; }
         return { status: r.status, body: b };
     }
     var bar = function (pct, color, h) { return '<div style="height:' + (h || 6) + 'px;border-radius:999px;background:#1e293b;overflow:hidden"><div style="height:100%;width:' + Math.max(0, Math.min(100, pct)) + '%;background:' + color + ';border-radius:999px"></div></div>'; };
@@ -47,7 +47,7 @@
     async function draw(box) {
         if (ui.poll) { clearTimeout(ui.poll); ui.poll = null; }   // 버튼을 눌러 다시 그릴 때 폴링이 겹겹이 쌓이지 않게(독립 검토 M5)
         var r;
-        try { r = await call('/status'); } catch (e) { r = { status: 0, body: { error: e && e.message } }; }
+        try { r = await call('/status'); } catch (e) { console.warn('[관리자 조석] 상태 받기 실패(화면에 「못 본 것」으로 보인다):', e && e.message); r = { status: 0, body: { error: e && e.message } }; }
         if (!box.isConnected) return;
         if (r.status !== 200) {
             box.innerHTML = '<div style="padding:14px;border-radius:12px;background:#3b0d0d;color:#fecaca">상태를 받지 못했습니다(' + esc(r.status || '연결 실패') + ' ' + esc(r.body && r.body.error) + '). 진행이 멈춘 것이 아니라 <b>못 본 것</b>입니다 — 잠시 뒤 다시 엽니다.</div>';
@@ -108,9 +108,9 @@
             else if (a === 'review') { var round = s.review && s.review.rounds && s.review.rounds[1] && s.review.rounds[1].outcome === 'ok' ? 2 : 1; var r3 = await call('/review', { method: 'POST', body: JSON.stringify({ round: round }) }); say(r3.status === 200 && r3.body.fired ? round + '차 검토 세션을 깨웠습니다.' : (r3.body.error || ('깨우지 못함: ' + (r3.body.why || r3.status)))); }
             else if (a === 'copy') {
                 var text = '[조석 검토] ' + (s.year || ui.year) + '년 — local_server/scripts/TIDE_YEARLY_RUNBOOK.md 와 local_server/services/tide_year_job.design.md §6·§10 대로 검토해 주세요. 서버 원자료: GET /api/tide-year/files · /api/tide-year/file?path= (X-Automation-Token). 끝나면 POST /api/tide-year/review-result.';
-                try { await navigator.clipboard.writeText(text); say('지시문을 복사했습니다 — Claude 세션에 붙여 넣으세요.'); } catch (e) { say(text); }
+                try { await navigator.clipboard.writeText(text); say('지시문을 복사했습니다 — Claude 세션에 붙여 넣으세요.'); } catch (e) { console.warn('[관리자 조석] 클립보드 복사 실패 — 지시문을 화면에 보인다:', e && e.message); say(text); }
             }
-        } catch (e) { say('실패: ' + (e && e.message)); }
+        } catch (e) { console.warn('[관리자 조석] 버튼 동작 실패:', a, e && e.message); say('실패: ' + (e && e.message)); }
         if (box.isConnected) draw(box);
     }
 
