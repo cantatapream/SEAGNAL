@@ -167,8 +167,9 @@
         try {
             if (!_lwCtx) { _lwCtx = document.createElement('canvas').getContext('2d'); }
             _lwCtx.font = 'bold 11px "Pretendard", sans-serif';
-            return (_lwCache[name] = _lwCtx.measureText(name).width);
-        } catch (e) { return name.length * 11; }   // 캔버스를 못 쓰는 환경 — 글자 수로 어림
+            // 두 줄 이름표(「서해중부\n북쪽바깥먼바다」 — core/zone_split.js mapLabel)는 긴 줄의 폭(2026-11-28)
+            return (_lwCache[name] = String(name).split('\n').reduce(function (w, l) { return Math.max(w, _lwCtx.measureText(l).width); }, 0));
+        } catch (e) { return String(name).split('\n').reduce(function (n, l) { return Math.max(n, l.length); }, 0) * 11; }   // 캔버스를 못 쓰는 환경 — 글자 수로 어림
     }
 
     /**
@@ -274,6 +275,7 @@
                 .replace(/\./g, '·')
                 .replace(/\s+/g, '');
             var lbl = (window.ZoneSplit && window.ZoneSplit.mapLabel) ? window.ZoneSplit.mapLabel(name) : name, far = /먼바다/.test(name);
+            var shown = lbl;   // 세모 자리 계산(_labelWidth)도 보이는 이름표 그대로 — 두 줄이면 긴 줄 폭(2026-11-28)
             styles[styles.length - 1].setText(new ol.style.Text({
                 text: lbl,   // 이름표: 보이는 이름을 두 줄로(core/zone_split.js mapLabel — 사용자 2026-11-28)
                 font: (far ? 'bold 10px' : 'bold 11px') + ' "Pretendard", sans-serif',   // 먼바다는 한 치수 작게(2026-11-28)
@@ -294,11 +296,12 @@
                     font: 'bold 14px Arial, sans-serif',
                     fill: new ol.style.Fill({ color: trend === 'down' ? '#10b981' : '#ff3b3b' }),
                     stroke: new ol.style.Stroke({ color: 'rgba(255,255,255,0.95)', width: 2.5 }),
-                    offsetX: Math.round(_labelWidth(name) / 2) + 10,
+                    offsetX: Math.round(_labelWidth(shown) / 2) + 10,
                     overflow: true,          // 세모는 작다 — 이름표가 보이는 한 같이 보이게(이름표가 가려질 만큼 좁은 구역에서는 세모만 남는다)
                     placement: 'point'
                 }) });
                 tri._omTrend = true;         // ocean_warn_zone.js _onlyStrokeAndText 가 이 표시를 보고 선·이름표 층에 함께 싣는다
+                tri._omLabelW = _labelWidth(shown);   // 이름표 폭 — 이름표가 숨는 축척에서는 세모를 구역 안(이름표 자리)으로 옮긴다(ocean_warn_zone.js _placeTrend, 2026-11-28)
                 if (isSelected) tri.setZIndex(1000);
                 styles.push(tri);
             }
