@@ -1020,7 +1020,8 @@ function normalizeMarineZoneName(rawName) {
 //        client forecast.js ZONE_NAME_TO_MID_TERM_REG_ID(제주 해역 → 'JEJU')
 // ============================================================================
 
-const WEEK_WEATHER_RE = /(구름많고\s*(?:비\/눈|비|눈|소나기)|흐리고\s*(?:비\/눈|비|눈|소나기)|구름많음|맑음|흐림)/g;
+// 「흐리고 한때 비」「구름많고 가끔 눈」처럼 한때·가끔이 끼는 꼴도 한 칸(2026-11-29 — 28일 18시판 제주도 해상 칸이 「흐리고\n한때 비」였다)
+const WEEK_WEATHER_RE = /((?:구름많고|흐리고)\s*(?:(?:한때|가끔)\s*)?(?:비\/눈|눈\/비|비|눈|소나기)|구름많음|맑음|흐림)/g;
 // 파고 칸: 한 자리 정수(+소수 한 자리), 범위면 "~". 10m 이상은 중기 해상예보에 나오지 않는다고 보고
 // 한 자리로 끊는다 — 칸 수가 머리글과 안 맞으면 통째로 버린다(아래 검사).
 const WEEK_WAVE_RE = /\d(?:\.\d)?(?:~\d(?:\.\d)?)?/g;
@@ -1056,13 +1057,16 @@ function parseWeekSeaTable(text, rowName, baseTmFc) {
     if (!dayNums.length || splitCount > dayNums.length) return null;
     const cols = splitCount * 2 + (dayNums.length - splitCount);
 
-    const rowRe = new RegExp(rowName + '\\s*해상\\s*날씨([^\\n]*)\\n\\s*파고\\(m\\)([^\\n]*)');
+    // 날씨 칸은 여러 줄일 수 있다(「흐리고\n한때 비」 — pdf-parse 가 칸 안 줄바꿈을 그대로 준다). 없으면: 그 판을 못 읽고 앞 발표분으로 물러나
+    //   마지막 날(10일)이 「정보 없음」이 된다(2026-11-29 운영 실측 — 28일 18시판을 못 읽어 27일 18시판을 썼다).
+    const rowRe = new RegExp(rowName + '\\s*해상\\s*날씨([\\s\\S]*?)파고\\(m\\)([^\\n]*)');
     const m = sec.match(rowRe);
     if (!m) return null;
     const waves = m[2].replace(/\s+/g, '').match(WEEK_WAVE_RE) || [];
     if (waves.length !== cols) return null;
-    const wfRaw = m[1].replace(/\([^)]*\)/g, '').match(WEEK_WEATHER_RE) || [];
-    const wfs = wfRaw.length === cols ? wfRaw.map((w) => w.replace(/(구름많고|흐리고)\s*/, '$1 ')) : null;
+    const wfRaw = m[1].replace(/\([^)]*\)/g, '').replace(/\s+/g, ' ').match(WEEK_WEATHER_RE) || [];
+    // 띄어쓰기를 API 꼴로 맞춘다: 「흐리고한때비」 → 「흐리고 한때 비」 · 「구름많고 비」
+    const wfs = wfRaw.length === cols ? wfRaw.map((w) => w.replace(/\s+/g, '').replace(/^(구름많고|흐리고)(한때|가끔)?(.+)$/, (x, a, b, c) => a + ' ' + (b ? b + ' ' : '') + c)) : null;
 
     // 날짜 머리글(일) → 기준 발표일부터 며칠 뒤인가
     const base = _tmFcDay(baseTmFc);
