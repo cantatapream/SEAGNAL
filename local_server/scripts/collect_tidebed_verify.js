@@ -12,6 +12,7 @@
  *   --budget  키 하나가 이번 실행에서 부를 수 있는 횟수(기본 7000 — 운영 앱이 같은 키를 쓰므로 하루 10,000 을 다 쓰지 않는다)
  *   --until   이 시각(KST)이 되면 멈춘다(기본 06:50 — 사용자 지시: 새벽 앵커 수집 뒤 시작, 07:00 전 종료)
  *   --limit   지점 수 제한(시험용)
+ *   --redo    지점 id 목록(쉼표) — 그 지점의 12일을 지우고 다시 받는다(재료는 둔다)
  *   --params  재료만 받기 — 지점마다 한 번 불러 기준 표준항·조시차·조고비·보정식만(12일 곡선은 안 받는다)
  *   이미 12일을 다 받은 지점은 건너뛴다. 받는 도중 끊기면 받은 날까지 남아 다음 실행이 이어받는다.
  *
@@ -28,6 +29,7 @@
 const fs = require('fs');
 const path = require('path');
 const { findTidePeaks } = require('../peak_finder');
+const { fixSlctdDates } = require('../services/tidebed_time_fix');
 
 const URL_BASE = 'https://apis.data.go.kr/1192136/tidebed/GetTidebedApiService';
 /** 달마다 하루 — 사리·조금이 번갈아 걸리게 날짜를 36~37일씩 민다(물때 주기 약 14.8일). */
@@ -110,6 +112,7 @@ async function day(lat, lon, ymd) {
         if (r.nogrid) return r;
         all.push(...r.items);
     }
+    fixSlctdDates(all);   // 벽파진 기준 지점은 slctdDt 날짜가 하루 이르게 온다 — services/tidebed_time_fix.js
     return all;
 }
 
@@ -247,6 +250,18 @@ async function main() {
         }));
         console.log(`끝: 재료 받은 곳 ${ok} · 격자 미제공 ${ng} · 호출 ${calls}번 · 멈춘 까닭: ${stop || '남은 지점 없음'}`);
         return;
+    }
+    // --redo 100,321 : 그 지점의 12일을 지우고 다시 받는다(재료·기준항은 둔다). 2026-11-29 — 벽파진 기준 5곳이 날짜 오류로
+    //   12일 대조 0건이었다(services/tidebed_time_fix.js 로 고친 뒤 다시 받으려고).
+    if (opt('--redo')) {
+        const ids = new Set(opt('--redo').split(',').map(x => x.trim()));
+        for (const id of ids) {
+            const f = path.join(OUT, id + '.json');
+            if (!fs.existsSync(f)) continue;
+            const r = JSON.parse(fs.readFileSync(f, 'utf8'));
+            if (Object.keys(r.days || {}).length) { r.days = {}; fs.writeFileSync(f + '.tmp', JSON.stringify(r)); fs.renameSync(f + '.tmp', f); }
+        }
+        pts = pts.filter(p => ids.has(p.id));
     }
     pts = pts.filter(p => !isDone(p));
     console.log(`임의항 ${total}곳 · 이미 끝남 ${total - pts.length}곳 · 남음 ${pts.length}곳 · 키 ${keys.length}개 × ${BUDGET}번 · ${UNTIL} KST 까지`);

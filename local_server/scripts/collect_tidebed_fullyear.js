@@ -28,6 +28,7 @@
 const fs = require('fs');
 const path = require('path');
 const { findTidePeaks } = require('../peak_finder');
+const { fixSlctdDates } = require('../services/tidebed_time_fix');
 
 const URL_BASE = 'https://apis.data.go.kr/1192136/tidebed/GetTidebedApiService';
 const args = process.argv.slice(2);
@@ -79,6 +80,7 @@ async function day(lat, lon, ymd) {
         if (r === 'nogrid') return 'nogrid';
         all.push(...r);
     }
+    fixSlctdDates(all);   // 벽파진 기준 지점은 slctdDt 날짜가 하루 이르게 온다 — services/tidebed_time_fix.js
     return all.map(i => [i.slctdDt, i.slctdHgt]);
 }
 const ymdOf = d => d.toISOString().slice(0, 10).replace(/-/g, '');

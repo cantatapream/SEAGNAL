@@ -33,6 +33,7 @@
 const https = require('https');
 const fs = require('fs');
 const path = require('path');
+const { fixSlctdDates } = require('./tidebed_time_fix');
 // IS_FLY_IO 는 디스크 캐시 분기에 사용되었으나 디스크 캐시 제거로 미사용 → import 에서 제외.
 const { DATA_DIR } = require('../config/server_config');
 const { tideCache } = require('./cache_manager');
@@ -461,6 +462,10 @@ async function collectTideBedPages(lat, lon, reqDate, pages) {
         console.error(`❌ ${remainingFailed.length}개 페이지 최종 실패: [${remainingFailed.join(', ')}] → 부분 데이터(${allItems.length}건) 반환`);
     }
 
+    // [지점 시각 날짜 바로잡기 — 2026-11-29] 기준항이 벽파진인 지점은 slctdDt 날짜가 하루 이르게 온다(시·분은 맞음).
+    //   아래 호출처(바텀시트 그날 줄 고르기·앵커 곡선 날짜 나누기)가 slctdDt 날짜로 고르므로 여기서 한 번 고친다 — services/tidebed_time_fix.js
+    const dateFixed = fixSlctdDates(allItems);
+    if (dateFixed) console.log(`🕒 TideBED 지점 시각 날짜 바로잡음: ${dateFixed}건 (lat=${lat}, lon=${lon}, date=${reqDate})`);
     console.log(`📡 TideBED 수집 완료: 총 ${allItems.length}건 (loadedPages=[${loadedPages.sort((a,b)=>a-b).join(',')}])`);
     return { items: allItems, loadedPages: loadedPages.sort((a, b) => a - b), failedPages: remainingFailed };
 }

@@ -296,9 +296,12 @@ function main() {
     }
 
     // ── 보고서 ──
-    const band = { '±2분·2cm 안': 0, '±5 안': 0, '±10 안': 0, '그 밖': 0 };
-    const fail = [], cntDiff = [];
+    // 「대조 0건」은 따로 센다 — 비교한 고조·저조가 하나도 없으면 최대 차가 0 이라 「±2 안」으로 잘못 들어간다
+    //   (2026-11-29: 벽파진 기준 5곳이 TideBED 날짜 오류로 12일 내내 0건이었는데 합격으로 셌다 → services/tidebed_time_fix.js).
+    const band = { '±2분·2cm 안': 0, '±5 안': 0, '±10 안': 0, '그 밖': 0, '대조 0건(검증 못 함)': 0 };
+    const fail = [], cntDiff = [], noCmp = [];
     for (const d of detail) {
+        if (!d.n) { band['대조 0건(검증 못 함)']++; noCmp.push(d); continue; }
         const w = Math.max(d.dMin, d.dCm);
         band[w <= 2 ? '±2분·2cm 안' : w <= 5 ? '±5 안' : w <= 10 ? '±10 안' : '그 밖']++;
         if (d.dMin > PASS_MIN || d.dCm > PASS_CM) fail.push(d);
@@ -311,7 +314,8 @@ function main() {
         '## 지점 수', '', '| 만든 방식 | 곳 |', '|---|---:|', ...Object.entries(cnt).map(([k, v]) => `| ${k} | ${v} |`), '',
         `## 대조한 임의항 ${detail.length}곳 — 지점별 가장 큰 차이`, '', '| 구간 | 곳 |', '|---|---:|', ...Object.entries(band).map(([k, v]) => `| ${k} | ${v} |`), '',
         `- 불합격(±${PASS_MIN}분·${PASS_CM}cm 밖): **${fail.length}곳**`,
-        `- 고조·저조 개수가 실제와 다른 날이 있는 곳: **${cntDiff.length}곳** (합계 ${cntDiff.reduce((s, d) => s + d.unmatched, 0)}건)`, ''];
+        `- 고조·저조 개수가 실제와 다른 날이 있는 곳: **${cntDiff.length}곳** (합계 ${cntDiff.reduce((s, d) => s + d.unmatched, 0)}건)`,
+        `- 대조 0건(비교한 고조·저조가 없어 검증 못 함): **${noCmp.length}곳**${noCmp.length ? ' — ' + noCmp.map(d => `${d.name}(${d.ref})`).join(' · ') : ''}`, ''];
     if (fail.length) lines.push('## 불합격 지점', '', '| id | 지점 | 해역 | 기준항 | 조시차(분) | 시각 최대 차(분) | 높이 최대 차(cm) | 가장 나쁜 날 |', '|---:|---|---|---|---:|---:|---:|---|',
         ...fail.sort((x, y) => Math.max(y.dMin, y.dCm) - Math.max(x.dMin, x.dCm)).map(d => `| ${d.id} | ${d.name} | ${d.region} | ${d.ref} | ${d.shiftMin} | ${d.dMin} | ${d.dCm} | ${d.worst} |`), '');
     if (cntDiff.length) lines.push('## 고조·저조 개수가 다른 곳(위 40곳)', '', '| id | 지점 | 해역 | 기준항 | 안 맞은 건수 |', '|---:|---|---|---|---:|',
@@ -339,6 +343,6 @@ function main() {
     // 자료 없는 곳(method '없음')은 앱 목록에 넣지 않는다 — 사용자 2026-11-29 「자료없음 개소는 제공하지 않도록 하자」. 보고서 리스트업 ④ 에만 남긴다.
     if (WRITE) fs.writeFileSync(path.join(PD, 'index.json'), JSON.stringify(index.filter(i => i.method !== '없음')));
     console.log(`지점 ${pts.length}곳:`, cnt);
-    console.log(`대조 ${detail.length}곳:`, band, `· 불합격 ${fail.length} · 개수 다름 ${cntDiff.length}곳`);
+    console.log(`대조 ${detail.length}곳:`, band, `· 불합격 ${fail.length} · 개수 다름 ${cntDiff.length}곳 · 대조 0건 ${noCmp.length}곳`);
 }
 main();
