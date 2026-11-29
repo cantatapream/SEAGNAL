@@ -368,18 +368,19 @@
      * @returns {Object} ol.style.Style
      */
     /**
-     * 지도 이름표 글 — 보이는 이름(「전남광주…」 — core/zone_split.js)이고, 먼바다는 두 줄로 줄여 쓴다.
+     * 지도 이름표 글 — 보이는 이름(「전남광주…」 — core/zone_split.js)을 두 줄로 줄여 쓴다(규칙은 zone_split.js mapLabel).
      *   먼바다 이름은 길어(「서해중부북쪽안쪽먼바다」 11자) 붙은 구역끼리 이름표가 겹치고, 겹치면 한쪽이 숨는다(declutter) —
      *   2026-11-28 서해중부 2→4 개편 뒤 사용자 화면에서 안쪽 두 구역 이름이 빠져 안 나뉜 것처럼 보였다. 앞 줄 = 권역, 뒷 줄 = 방향·거리.
-     * 예: '서해중부북쪽안쪽먼바다' → '서해중부\n북쪽안쪽먼바다' · '남해동부중간먼바다' → '남해동부\n중간먼바다' · '울산앞바다' → '울산앞바다'
+     * 예: '서해중부북쪽안쪽먼바다' → '서해중부\n북쪽안쪽먼바다' · '제주도남서쪽바깥먼바다' → '제주도남서쪽\n바깥먼바다' · '제주도북부앞바다' → '제주도\n북부앞바다' · '울산앞바다' → '울산앞바다'
      * @param {ol.Feature} feature @returns {string} [연계] ← _zoneStyle
      */
     function _labelOf(feature) {
         var nm = _appName(feature.get('name'));
-        if (window.ZoneSplit && window.ZoneSplit.displayName) nm = window.ZoneSplit.displayName(nm);
-        var m = /^(.{2,4}?)((?:남서|남동|북|남|동|서)?쪽?(?:안쪽|바깥|중간|북쪽|남쪽|동쪽|서쪽).*먼바다)$/.exec(nm);
-        return m ? m[1] + '\n' + m[2] : nm;
+        // 두 줄 나누기 규칙은 한 곳(core/zone_split.js mapLabel — 해양종합정보 특보구역 지도와 같다, 사용자 2026-11-28 「제주도/북부앞바다 · 제주도남서쪽/바깥먼바다 · 서해중부/북쪽바깥먼바다」)
+        if (window.ZoneSplit && window.ZoneSplit.mapLabel) return window.ZoneSplit.mapLabel(nm);
+        return (window.ZoneSplit && window.ZoneSplit.displayName) ? window.ZoneSplit.displayName(nm) : nm;
     }
+
 
     function _zoneStyle(feature) {
         var on = !!_picked[_appName(feature.get('name'))];

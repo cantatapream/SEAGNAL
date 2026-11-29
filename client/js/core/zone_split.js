@@ -114,6 +114,23 @@
     }
 
     /**
+     * 지도 이름표 글 — 보이는 이름을 두 줄로 나눈다(사용자 확정 2026-11-28):
+     *   「제주도북부앞바다는 제주도/북부앞바다 · 제주도남서쪽바깥먼바다는 제주도남서쪽/바깥먼바다 · 서해중부북쪽바깥먼바다의 경우는 서해중부/북쪽바깥먼바다」
+     *   ① 제주 먼바다: 제주도+방향 / 안쪽·바깥먼바다  ② 그 밖의 먼바다: 권역(서해중부·남해동부…) / 나머지  ③ 앞바다: 지역 / 방향(북부·남부…)앞바다
+     *   못 나누는 이름(부산앞바다·울산앞바다 등)은 한 줄. 긴 이름표가 구역보다 넓으면 지도가 숨겨서(해양종합정보) 또는 겹쳐서 숨겨서(관심해역 지도) 짧게 쓴다.
+     * 예: mapLabel('제주도남서쪽바깥먼바다') → '제주도남서쪽\n바깥먼바다' · mapLabel('전남북부서해앞바다') → '전남광주\n북부서해앞바다'
+     * @param {string} name 내부 이름 @returns {string}
+     * [연계] ← ocean-map/warnings/ocean_warn_zone.js·ocean_warn_active3.js(특보구역 지도) · onboarding/zone_setup.js(관심해역 지도)
+     */
+    function mapLabel(name) {
+        var n = displayName(String(name == null ? '' : name).replace(/\s+/g, ''));
+        var m = /^(제주도(?:남서쪽|남동쪽))(.+먼바다)$/.exec(n)
+            || /^((?:동해|서해|남해)(?:중부|남부|북부|동부|서부))(.+먼바다)$/.exec(n)
+            || /^(.+?)((?:북부|남부|동부|서부|중부)(?:서해|남해)?앞바다)$/.exec(n);
+        return m ? m[1] + '\n' + m[2] : n;
+    }
+
+    /**
      * 글 안의 옛 「전남…」 구역 이름을 모두 새 이름으로 바꾼다(이미 「전남광주…」인 곳은 그대로).
      * 예: displayText('전남북부서해앞바다 풍랑주의보') → '전남광주북부서해앞바다 풍랑주의보'
      * @param {string} text
@@ -225,7 +242,7 @@
     root.ZoneSplit = {
         OLD: OLD, NEW: NEW, MSG_BUTTON: MSG_BUTTON, MSG_VALUE: MSG_VALUE,
         SPLIT2: SPLIT2, SPLIT2_PENDING: SPLIT2_PENDING, DISPLAY_RENAME: DISPLAY_RENAME,
-        isActive: isActive, isPending: isPending, splitNames: splitNames, displayName: displayName, displayText: displayText,
+        isActive: isActive, isPending: isPending, splitNames: splitNames, displayName: displayName, displayText: displayText, mapLabel: mapLabel,
         migrateSettings: migrateSettings, makeDisabledButton: makeDisabledButton, toast: toast
     };
 })(typeof window !== 'undefined' ? window : globalThis);

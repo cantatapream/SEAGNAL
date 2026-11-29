@@ -167,8 +167,9 @@
         try {
             if (!_lwCtx) { _lwCtx = document.createElement('canvas').getContext('2d'); }
             _lwCtx.font = 'bold 11px "Pretendard", sans-serif';
-            return (_lwCache[name] = _lwCtx.measureText(name).width);
-        } catch (e) { return name.length * 11; }   // 캔버스를 못 쓰는 환경 — 글자 수로 어림
+            // 두 줄 이름표(「서해중부\n북쪽바깥먼바다」 — core/zone_split.js mapLabel)는 긴 줄의 폭(2026-11-28)
+            return (_lwCache[name] = String(name).split('\n').reduce(function (w, l) { return Math.max(w, _lwCtx.measureText(l).width); }, 0));
+        } catch (e) { return String(name).split('\n').reduce(function (n, l) { return Math.max(n, l.length); }, 0) * 11; }   // 캔버스를 못 쓰는 환경 — 글자 수로 어림
     }
 
     /**
@@ -273,13 +274,14 @@
             var name = ((feature.get('name') || '') + '')
                 .replace(/\./g, '·')
                 .replace(/\s+/g, '');
-            var shown = ((window.ZoneSplit && window.ZoneSplit.displayName) ? window.ZoneSplit.displayName(name) : name);   // 이름표만 보이는 이름(2026-11-28)
+            var lbl = (window.ZoneSplit && window.ZoneSplit.mapLabel) ? window.ZoneSplit.mapLabel(name) : name, far = /먼바다/.test(name);
+            var shown = lbl;   // 세모 자리 계산(_labelWidth)도 보이는 이름표 그대로 — 두 줄이면 긴 줄 폭(2026-11-28)
             styles[styles.length - 1].setText(new ol.style.Text({
-                text: shown,
-                font: 'bold 11px "Pretendard", sans-serif',
+                text: lbl,   // 이름표: 보이는 이름을 두 줄로(core/zone_split.js mapLabel — 사용자 2026-11-28)
+                font: (far ? 'bold 10px' : 'bold 11px') + ' "Pretendard", sans-serif',   // 먼바다는 한 치수 작게(2026-11-28)
                 fill: new ol.style.Fill({ color: '#ffffff' }),
                 stroke: new ol.style.Stroke({ color: 'rgba(0,0,0,0.85)', width: 3 }),
-                overflow: false,
+                overflow: far && !!(window.OceanWarnZone && window.OceanWarnZone.farLabelFits && window.OceanWarnZone.farLabelFits(feature, lbl, 10)),   // 먼바다: 가장 넓은 곳에 들어가면 그린다(ocean_warn_zone.js farLabelFits)
                 placement: 'point'
             }));
             // [새 메뉴 화면 — 2026-11-23] 구역 이름 오른쪽에 격상(빨강 ▲)·격하(초록 ▼) 세모 — 첫 화면 특보 카드의 세모와 같은 규칙.
@@ -343,12 +345,13 @@
             var name = ((feature.get('name') || '') + '')
                 .replace(/\./g, '·')
                 .replace(/\s+/g, '');
+            var lbl2 = (window.ZoneSplit && window.ZoneSplit.mapLabel) ? window.ZoneSplit.mapLabel(name) : name;
             style.setText(new ol.style.Text({
-                text: ((window.ZoneSplit && window.ZoneSplit.displayName) ? window.ZoneSplit.displayName(name) : name),   // 이름표만 보이는 이름(2026-11-28)
+                text: lbl2,   // 이름표: 보이는 이름을 두 줄로(core/zone_split.js mapLabel — 사용자 2026-11-28)
                 font: '600 10px "Pretendard", sans-serif',
                 fill: new ol.style.Fill({ color: '#cbd5e1' }),
                 stroke: new ol.style.Stroke({ color: 'rgba(0,0,0,0.6)', width: 2 }),
-                overflow: false,
+                overflow: /먼바다/.test(name) && !!(window.OceanWarnZone && window.OceanWarnZone.farLabelFits && window.OceanWarnZone.farLabelFits(feature, lbl2, 10)),   // 먼바다: 가장 넓은 곳에 들어가면 그린다(2026-11-28)
                 placement: 'point'
             }));
         }

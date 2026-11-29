@@ -173,6 +173,50 @@
             .replace(/\s+/g, '');
     }
 
+    // ── 먼바다 이름표: 구역의 가장 넓은 곳에 들어가면 그린다(2026-11-28) ─────────────────────────
+    //   지도는 이름표를 구역의 「가운데 위도」에 놓고, 그 줄의 폭보다 넓으면 안 그린다(overflow:false).
+    //   서해중부북쪽안쪽먼바다는 가운데 줄이 좁아(처음 크기에서 약 74px) 두 줄로 줄여도 안 보였다 — 아래쪽(북위 37°)은 약 100px 이다.
+    //   먼바다만: 가장 넓은 가로 폭에 이름표가 들어가면 그린다(가운데에서 몇 px 넘칠 수 있다). 앞바다는 종전 규칙 그대로.
+    var _widest = typeof WeakMap === 'function' ? new WeakMap() : null;
+    /** 구역 도형의 가장 넓은 가로 폭(지도 단위) — 가로줄 11개를 그어 잰다(도형마다 한 번). @param {ol.Feature} f @returns {number} [연계] ← farLabelFits */
+    function _widestOf(f) {
+        if (_widest && _widest.has(f)) return _widest.get(f);
+        var g = f.getGeometry(), best = 0;
+        if (g) {
+            var polys = g.getType() === 'MultiPolygon' ? g.getCoordinates() : g.getType() === 'Polygon' ? [g.getCoordinates()] : [];
+            var ext = g.getExtent();
+            for (var k = 1; k <= 11; k++) {
+                var y = ext[1] + (ext[3] - ext[1]) * k / 12;
+                polys.forEach(function (poly) {
+                    var xs = [];
+                    poly.forEach(function (ring) {
+                        for (var i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+                            var a = ring[i], b = ring[j];
+                            if ((a[1] > y) !== (b[1] > y)) xs.push(a[0] + (y - a[1]) / (b[1] - a[1]) * (b[0] - a[0]));
+                        }
+                    });
+                    xs.sort(function (p, q) { return p - q; });
+                    for (var t = 0; t + 1 < xs.length; t += 2) best = Math.max(best, xs[t + 1] - xs[t]);
+                });
+            }
+        }
+        if (_widest) _widest.set(f, best);
+        return best;
+    }
+    /**
+     * 먼바다 이름표를 그려도 되나 — 지금 확대 크기에서 구역의 가장 넓은 가로 폭이 이름표(가장 긴 줄) 폭보다 넓으면 true.
+     * 예: 처음 크기의 서해중부북쪽안쪽먼바다(「북쪽안쪽먼바다」 10px) → true · 전국이 다 보이게 줄였을 때 → false(종전처럼 숨김)
+     * @param {ol.Feature} f @param {string} text 이름표 글(두 줄이면 \n) @param {number} fontPx
+     * @returns {boolean} [연계] ← _zoneStyle(이 파일) · ocean_warn_active3.js(특보 색칠 이름표) — Text 의 overflow 로 쓴다
+     */
+    function farLabelFits(f, text, fontPx) {
+        var map = (typeof window.getOceanMap === 'function') ? window.getOceanMap() : null;
+        var res = map && map.getView().getResolution();
+        if (!res || !f) return false;
+        var longest = String(text || '').split('\n').reduce(function (n, l) { return Math.max(n, l.length); }, 0);
+        return _widestOf(f) / res >= longest * fontPx + 6;
+    }
+
     /** 메인 특보구역 폴리곤 스타일 (44개) */
     function _zoneStyle(feature) {
         if (_activeStyler) {
@@ -180,6 +224,7 @@
             if (override) return override;
         }
         var name = _normalizeZoneName(feature.get('name'));
+        var far = /먼바다/.test(name), label = (window.ZoneSplit && window.ZoneSplit.mapLabel) ? window.ZoneSplit.mapLabel(name) : name;
         return new ol.style.Style({
             stroke: new ol.style.Stroke({
                 color: 'rgba(255, 200, 80, 0.85)',
@@ -190,11 +235,11 @@
                 color: 'rgba(255, 200, 80, 0.04)'
             }),
             text: new ol.style.Text({
-                text: ((window.ZoneSplit && window.ZoneSplit.displayName) ? window.ZoneSplit.displayName(name) : name),   // 이름표만 보이는 이름(「전남광주…」 — core/zone_split.js), 맞추기는 내부 이름
-                font: 'bold 11px "Pretendard", sans-serif',
+                text: label,   // 이름표: 보이는 이름(「전남광주…」)을 두 줄로(「서해중부 / 북쪽바깥먼바다」 — core/zone_split.js mapLabel, 사용자 2026-11-28). 맞추기는 내부 이름
+                font: (far ? 'bold 10px' : 'bold 11px') + ' "Pretendard", sans-serif',   // 먼바다는 한 치수 작게(2026-11-28)
                 fill: new ol.style.Fill({ color: '#ffd166' }),
                 stroke: new ol.style.Stroke({ color: 'rgba(0,0,0,0.85)', width: 3 }),
-                overflow: false,
+                overflow: far && farLabelFits(feature, label, 10),   // 먼바다: 가장 넓은 곳에 들어가면 그린다(위 farLabelFits)
                 placement: 'point'
             })
         });
@@ -403,6 +448,9 @@
                     }
                 } catch (e) { w = 0; }
                 hidden = !(w > 0) || (w / resolution) < (st._omLabelW + 3);
+                // 먼바다 이름표는 「가장 넓은 곳에 들어가면」 그린다(farLabelFits — 2026-11-28) — 이름표가 그려지는 동안은 세모를 옆에 둔다(같은 기준)
+                var nm = _normalizeZoneName(feature.get('name'));
+                if (/먼바다/.test(nm)) hidden = !farLabelFits(feature, (window.ZoneSplit && window.ZoneSplit.mapLabel) ? window.ZoneSplit.mapLabel(nm) : nm, 10);
             }
             if (!hidden) return st;
             var c = st.clone();
@@ -674,6 +722,8 @@
      * - getSubFullName(feature): 자식 feature 의 우리 앱 fullName 반환 (SUBZONE_LABEL_MAP).
      */
     window.OceanWarnZone = {
+        /** 먼바다 이름표를 그려도 되나(가장 넓은 가로 폭 기준) — ocean_warn_active3.js 가 쓴다. [연계] farLabelFits(이 파일) */
+        farLabelFits: farLabelFits,
         /**
          * [공개 API] 활성 특보 색칠 모듈이 사용할 스타일 함수 등록.
          * fn(feature, kind) 가 ol.style.Style (또는 배열) 반환 → 그 스타일 사용.
