@@ -41,6 +41,11 @@ const UNTIL = opt('--until', '06:50');
 const TD = process.env.TIDE_DATA_ROOT || path.join(__dirname, '..', '..', 'client', 'tide_data');
 const OUT = path.join(TD, `ref_curves_${YEAR}`);
 const BREAKER = 8;
+const DAYS_SPAN = (YEAR % 4 === 0 && (YEAR % 100 !== 0 || YEAR % 400 === 0) ? 366 : 365) + 2;   // 전해 12-31 ~ 다음 해 01-01 — 2028(윤년)은 368일(독립 검토)
+const PROG = {};   // 기준항 코드 → 받은 날 수(진행표 _progress.json — 받는 도중에도 쓴다)
+let REFS_TOTAL = 0;
+/** 진행표를 쓴다 — 서버 「조석」 탭 게이지가 gz 를 풀지 않고 읽는다. 끊겨도(중단·배포) 받은 데까지 보이게 저장할 때마다(독립 검토 M2). */
+function writeProgress() { try { fs.writeFileSync(path.join(OUT, '_progress.json'), JSON.stringify({ at: new Date().toISOString(), of: REFS_TOTAL, daysPerRef: DAYS_SPAN, days: PROG })); } catch (e) { /* 진행표 실패는 수집을 막지 않는다 */ } }
 const norm = s => String(s).replace(/\(.*?\)/g, '').replace(/(항|도)$/, '');
 
 const keys = (process.env.TIDEBED_KEYS || '').split(',').map(s => s.trim()).filter(Boolean).map(k => ({ k, left: BUDGET }));
@@ -97,7 +102,7 @@ async function doRef(ref) {
     const file = path.join(OUT, ref.code + '.refgz');
     const rec = fs.existsSync(file) ? JSON.parse(zlib.gunzipSync(fs.readFileSync(file)).toString())
         : { code: ref.code, name: ref.name, year: YEAR, step: 10, from: ref.from, days: {} };
-    const save = () => { fs.writeFileSync(file + '.tmp', zlib.gzipSync(JSON.stringify(rec))); fs.renameSync(file + '.tmp', file); };
+    const save = () => { fs.writeFileSync(file + '.tmp', zlib.gzipSync(JSON.stringify(rec))); fs.renameSync(file + '.tmp', file); PROG[ref.code] = Object.keys(rec.days).length; writeProgress(); };
     let n = 0;
     for (let t = Date.UTC(YEAR - 1, 11, 31); t <= Date.UTC(YEAR + 1, 0, 1); t += 86400000) {
         const ymd = ymdOf(new Date(t));
@@ -134,22 +139,24 @@ async function main() {
     }
     const index = {}; for (const r of refs.values()) index[r.name] = r.code;
     fs.writeFileSync(path.join(OUT, '_index.json'), JSON.stringify(index, null, 1));
+    REFS_TOTAL = refs.size;
+    for (const r of refs.values()) { const f = path.join(OUT, r.code + '.refgz'); if (fs.existsSync(f)) { try { PROG[r.code] = Object.keys(JSON.parse(zlib.gunzipSync(fs.readFileSync(f)).toString()).days).length; } catch (e) { /* 깨진 파일 — 다시 받는다 */ } } }
     let list = [...refs.values()];
     if (opt('--codes')) { const want = new Set(opt('--codes').split(',')); list = list.filter(r => want.has(r.code)); }
-    const total = list.length * 367;
-    console.log(`기준항 곡선 받기 ${YEAR}: ${list.length}곳 × 367일 · 키 ${keys.length}개 × ${BUDGET}번 · ${UNTIL} KST 까지`);
+    const total = list.length * DAYS_SPAN;
+    console.log(`기준항 곡선 받기 ${YEAR}: ${list.length}곳 × ${DAYS_SPAN}일 · 키 ${keys.length}개 × ${BUDGET}번 · ${UNTIL} KST 까지`);
     let have = 0;
     for (const r of list) {
         if (stop) break;
         const n = await doRef(r);
         have += n;
-        if (n < 367) console.log(`  ${r.code} ${r.name}: ${n}/367일`);
+        if (n < DAYS_SPAN) console.log(`  ${r.code} ${r.name}: ${n}/${DAYS_SPAN}일`);
     }
     // 끝난 곳 수를 다시 센다(멈춘 뒤 남은 곳은 위 반복에서 빠졌으므로 파일로)
     let done = 0, days = 0; const prog = {};
-    for (const r of [...refs.values()]) { const f = path.join(OUT, r.code + '.refgz'); if (!fs.existsSync(f)) continue; const d = Object.keys(JSON.parse(zlib.gunzipSync(fs.readFileSync(f)).toString()).days).length; prog[r.code] = d; if (list.includes(r)) { days += d; if (d >= 367) done++; } }
+    for (const r of [...refs.values()]) { const f = path.join(OUT, r.code + '.refgz'); if (!fs.existsSync(f)) continue; const d = Object.keys(JSON.parse(zlib.gunzipSync(fs.readFileSync(f)).toString()).days).length; prog[r.code] = d; if (list.includes(r)) { days += d; if (d >= DAYS_SPAN) done++; } }
     // 진행표 — 서버 「조석」 탭 게이지가 gz 122개를 풀지 않고 읽는다(설계 §9-7)
-    fs.writeFileSync(path.join(OUT, '_progress.json'), JSON.stringify({ at: new Date().toISOString(), of: refs.size, daysPerRef: 367, days: prog }));
+    Object.assign(PROG, prog); REFS_TOTAL = refs.size; writeProgress();
     console.log(`끝: 호출 ${calls}번 · 다 받은 기준항 ${done}/${list.length} · 날 ${days}/${total} · 멈춘 까닭: ${stop || '남은 것 없음'} · 키별 남은 횟수 ${keys.map(k => k.left)}`);
     toolResult(stop, calls);
 }

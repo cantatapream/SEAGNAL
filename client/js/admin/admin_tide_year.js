@@ -18,7 +18,7 @@
     var API = function (p) { return (window.CONFIG && CONFIG.API_BASE ? CONFIG.API_BASE : '') + '/api/admin/tide-year' + p; };
     var esc = function (v) { return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
     var C = { bg: '#0b1220', card: '#131c2e', line: '#1f2a40', text: '#e2e8f0', mute: '#94a3b8', cyan: '#22d3ee', green: '#34d399', amber: '#fbbf24', red: '#f87171' };
-    var ui = { poll: null, sub: 'summary', year: null };
+    var ui = { poll: null, sub: 'summary', year: null, msg: '' };
     var STATE = { done: ['끝', C.green], running: ['받는 중', C.cyan], waiting: ['대기', '#64748b'], paused: ['쉼(진전 없음)', C.red], incomplete: ['끝(일부 모자람)', C.amber] };
     var SUBS = [['summary', '요약'], ['time', '시각 차이'], ['height', '높이 차이'], ['count', '물때 개수'], ['nodata', '자료 없음·좌표'], ['log', '조치 기록']];
 
@@ -45,6 +45,7 @@
     }
 
     async function draw(box) {
+        if (ui.poll) { clearTimeout(ui.poll); ui.poll = null; }   // 버튼을 눌러 다시 그릴 때 폴링이 겹겹이 쌓이지 않게(독립 검토 M5)
         var r;
         try { r = await call('/status'); } catch (e) { r = { status: 0, body: { error: e && e.message } }; }
         if (!box.isConnected) return;
@@ -87,11 +88,11 @@
             btn('start', s.active ? '이어서 수집' : (s.year ? '이어서 수집' : '수집 시작'), C.cyan, true) + btn('stop', '멈추기', C.red) +
             (cfg ? btn('review', '검토 세션 열기', C.cyan) : btn('copy', '검토 지시문 복사', C.amber)) + '</div>' +
             '<div style="display:flex;flex-wrap:wrap;gap:6px;font-size:11px;color:' + C.mute + '"><span>TideBED 02:40~06:50만</span><span>· 오늘 TideBED ' + ((s.budgetToday || {}).bed || 0) + '번 · 조석예보 ' + ((s.budgetToday || {}).fcst || 0) + '번 · 키 ' + ((s.budgetToday || {}).keys || 0) + '개</span>' + (cfg ? '' : '<span style="color:' + C.amber + '">· 세션 연결 미설정(TIDE_YEAR_ROUTINE_*)</span>') + '</div>' +
-            '<div data-ty-msg style="font-size:12px;color:#fde68a"></div>' +
+            '<div data-ty-msg style="font-size:12px;color:#fde68a;white-space:pre-wrap">' + esc(ui.msg) + '</div>' +
             '<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px">' + SUBS.map(function (x) { var on = ui.sub === x[0]; return '<button data-ty-sub="' + x[0] + '" style="height:44px;border-radius:12px;border:1px solid ' + (on ? C.cyan : C.line) + ';background:' + (on ? 'rgba(34,211,238,.14)' : C.card) + ';color:' + (on ? '#e0f7fb' : '#cbd5e1') + ';font-size:13px">' + x[1] + '</button>'; }).join('') + '</div>' +
-            '<div data-ty-subbody style="font-size:13px;line-height:20px">' + subBody(s) + '</div>';
+            '<div data-ty-subbody style="font-size:13px;line-height:20px">' + safeSub(s) + '</div>';
         box.querySelector('[data-ty-year]').onchange = function (e) { ui.year = +e.target.value; };
-        box.querySelectorAll('[data-ty-sub]').forEach(function (b) { b.onclick = function () { ui.sub = b.getAttribute('data-ty-sub'); box.querySelector('[data-ty-subbody]').innerHTML = subBody(s); box.querySelectorAll('[data-ty-sub]').forEach(function (x) { var on = x === b; x.style.borderColor = on ? C.cyan : C.line; x.style.background = on ? 'rgba(34,211,238,.14)' : C.card; x.style.color = on ? '#e0f7fb' : '#cbd5e1'; }); }; });
+        box.querySelectorAll('[data-ty-sub]').forEach(function (b) { b.onclick = function () { ui.sub = b.getAttribute('data-ty-sub'); box.querySelector('[data-ty-subbody]').innerHTML = safeSub(s); box.querySelectorAll('[data-ty-sub]').forEach(function (x) { var on = x === b; x.style.borderColor = on ? C.cyan : C.line; x.style.background = on ? 'rgba(34,211,238,.14)' : C.card; x.style.color = on ? '#e0f7fb' : '#cbd5e1'; }); }; });
         box.querySelectorAll('[data-ty-act]').forEach(function (b) { b.onclick = function () { act(box, b.getAttribute('data-ty-act'), s); }; });
         // 수집 중엔 3초, 아니면 30초 — 탭을 떠나면(상자가 문서에서 떨어지면) 멈춘다. 화면이 가려져 있으면 그 차례는 건너뛴다.
         ui.poll = setTimeout(function tick() { if (!box.isConnected) return; if (document.hidden) { ui.poll = setTimeout(tick, 5000); return; } draw(box); }, running ? 3000 : 30000);
@@ -100,7 +101,7 @@
 
     async function act(box, a, s) {
         var msg = box.querySelector('[data-ty-msg]');
-        var say = function (t) { if (msg) msg.textContent = t; };
+        var say = function (t) { ui.msg = t; if (msg) msg.textContent = t; };   // ui 에 남겨 다시 그려도 보이게(독립 검토 M5)
         try {
             if (a === 'start') { var r = await call('/start', { method: 'POST', body: JSON.stringify({ year: ui.year }) }); say(r.status === 200 ? ui.year + '년 수집을 시작했습니다(이어서).' : '시작 못 함: ' + (r.body.error || r.status)); }
             else if (a === 'stop') { if (!confirm('수집을 멈출까요? 받은 파일은 그대로 남고, 다시 시작하면 이어받습니다.')) return; var r2 = await call('/stop', { method: 'POST' }); say(r2.status === 200 ? '멈췄습니다.' : '멈추지 못함: ' + r2.status); }
@@ -113,6 +114,8 @@
         if (box.isConnected) draw(box);
     }
 
+    /** 하위 탭 본문을 그리다 꼴이 틀린 보고에 걸려도 탭 전체가 멈추지 않게(독립 검토 M6). @returns {string} [연계] ← draw */
+    function safeSub(s) { try { return subBody(s); } catch (e) { return '<div style="color:#fca5a5">검토 보고의 꼴이 맞지 않아 이 하위 탭을 그리지 못했습니다(' + esc(e && e.message) + ').</div>'; } }
     /** 하위 탭 본문 — 세션 보고 summary(설계 §10)로 그린다. 보고 전이면 안내. 실측 교체 뒤면 「전/후」. @returns {string} [연계] ← draw */
     function subBody(s) {
         var rounds = (s.review && s.review.rounds) || {}, r1 = rounds[1] || {}, r2 = rounds[2] || {};

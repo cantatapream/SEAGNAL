@@ -144,7 +144,10 @@ function createJob(deps = {}) {
         out.edge = { done: edge.length ? jan1 : 0, total: codes.length, ran: edge.length > 0, label: edge.length ? `다음 해 01-01 ${jan1} / ${codes.length}곳` : '아직' };
         // ⑤-b
         const ty = readJson(path.join(yr(), 'thisyear_result.json'), null);
-        out.thisyear = { done: ty && ty.ok ? 1 : 0, total: 1, label: ty ? (ty.ok ? `받음(바뀔 줄 ${ty.changed} · 새 줄 ${ty.inserted})` : '덜 받음') : '아직' };
+        // API 가 정말 「자료 없음」인 지점-날은 몇 번 물어도 빈다 — 2% 이하만 비면 끝으로 친다(그 칸은 옛 파일 값 그대로 둔다). 넘으면 진전 없음 두 번 뒤 쉼(독립 검토 H1)
+        const tyCells = ty ? (ty.changed || 0) + (ty.same || 0) + (ty.kept || 0) + (ty.inserted || 0) + (ty.apiMissing || 0) : 0;
+        const tyOk = !!ty && (ty.ok || (ty.stop === 'done' && (ty.apiMissing || 0) <= Math.max(5, tyCells * 0.02)));
+        out.thisyear = { done: tyOk ? 1 : 0, total: 1, label: ty ? (tyOk ? `받음(바뀔 줄 ${ty.changed} · 새 줄 ${ty.inserted}${ty.apiMissing ? ` · 빈칸 ${ty.apiMissing}` : ''})` : `덜 받음(빈칸 ${ty.apiMissing})`) : '아직' };
         // ② 임의항 — 12일 다 받았거나 격자 없음
         const pts = csvLines(P.points()).slice(1).map(l => l.split(',')).filter(c => c[5] === '임의항');
         let vDone = 0, vDays = 0;
@@ -219,12 +222,13 @@ function createJob(deps = {}) {
         try {
             proc = spawn(cmd, args, { cwd: path.join(scriptsDir, '..', '..'), env: Object.assign({}, env, { TIDE_DATA_ROOT: yr(), TIDEBED_KEYS: ks, TIDE_HGHLW_KEYS: ks }), stdio: ['ignore', 'pipe', 'pipe'] });
         } catch (e) { log('수집', `「${st.name}」 시작 실패: ${e.message}`, 'fail'); return false; }
-        const ch = children[st.family] = { proc, stage, since: now(), lastOut: now(), out: [], before: before.done };
+        const ch = children[st.family] = { proc, stage, since: now(), lastOut: now(), out: [], before: before.done, budget };
         s.child = s.child || {}; s.child[st.family] = { pid: proc.pid, stage, since: now() }; save();
         const onData = (buf) => { ch.lastOut = now(); for (const line of String(buf).split(/\r?\n/)) if (line.trim()) { ch.out.push(line.slice(0, 300)); if (ch.out.length > 40) ch.out.shift(); } };
         if (proc.stdout) proc.stdout.on('data', onData);
         if (proc.stderr) proc.stderr.on('data', onData);
-        proc.on('exit', (code, signal) => finishChild(st, ch, code, signal));
+        // 'close' — 출력이 다 비워진 뒤에 온다('exit' 는 마지막 줄보다 먼저 올 수 있다 — 2026-11-29 독립 검토 H3: 300번 중 5번 결과 줄을 놓쳤다)
+        proc.on('close', (code, signal) => finishChild(st, ch, code, signal));
         log('수집', `「${st.name}」 시작${budget ? ` (키당 ${budget}번까지)` : ''}`, 'info');
         return true;
     }
@@ -236,10 +240,12 @@ function createJob(deps = {}) {
         let result = null;
         try { result = line ? JSON.parse(line.slice('TIDE_TOOL_RESULT '.length)) : null; } catch (e) { result = null; }
         const today = kstParts(now()).ymd;
-        if (result && result.calls) {
+        // 결과 줄이 없으면(중단·배포·워치독) 실제 쓴 수를 모른다 — 준 예산을 다 쓴 것으로 친다(남는 쪽으로 틀려야 바텀시트 사용자 몫이 안전하다 — 독립 검토 M2)
+        const used = result && result.calls != null ? result.calls : (ch.budget ? ch.budget * keys().length : 0);
+        if (used) {
             s.budget[today] = s.budget[today] || {};
-            s.budget[today][st.family] = (s.budget[today][st.family] || 0) + result.calls;
-            if (st.family === 'bed') addServerUsage(result.calls);
+            s.budget[today][st.family] = (s.budget[today][st.family] || 0) + used;
+            if (st.family === 'bed') addServerUsage(used);
         }
         for (const d of Object.keys(s.budget)) if (d < kstParts(now() - 7 * 86400000).ymd) delete s.budget[d];
         const after = refreshProgress(true)[st.id] || { done: 0 };
@@ -247,10 +253,13 @@ function createJob(deps = {}) {
         s.runs.push({ stage: st.id, at: new Date(ch.since).toISOString(), end: new Date(now()).toISOString(), exitCode: code, signal: signal || null, stop, calls: result ? result.calls : null, gained: after.done - ch.before });
         if (s.runs.length > 30) s.runs = s.runs.slice(-30);
         if (st.id === 'thisyear' && result) fs.writeFileSync(path.join(yr(), 'thisyear_result.json'), JSON.stringify(Object.assign({ ok: result.stop === 'done' && !result.apiMissing, at: new Date(now()).toISOString() }, result)));
+        const doneNow = stageDone(refreshProgress(true), st.id);
         if (stop === 'quota') s.quotaDay = Object.assign({}, s.quotaDay, { [st.family]: today });
         // 진전 0 이 두 번 연달아면 그 단계를 쉬게 한다(설계 §9-2 — 장애 중 1분마다 다시 도는 고리 방지)
-        if (after.done > ch.before || stop === 'done') s.noProgress[st.id] = 0;
-        else if (stop !== 'until' && stop !== 'quota') {
+        // 「다 받음」이라도 그 단계가 덜 끝났고 늘어난 것이 없으면 진전 없음으로 센다(도구가 건너뛴 날·격자 없음 — 독립 검토 H1·H2: 매분 같은 호출을 되풀이했다).
+        //   중단·06:50·한도는 세지 않는다(배포가 겹쳐도 쉼으로 가지 않게 — M2).
+        if (after.done > ch.before || (stop === 'done' && doneNow)) s.noProgress[st.id] = 0;
+        else if (!['until', 'quota', 'killed'].includes(stop)) {
             s.noProgress[st.id] = (s.noProgress[st.id] || 0) + 1;
             if (s.noProgress[st.id] >= 2 && !s.paused[st.id]) {
                 s.paused[st.id] = true;
@@ -271,7 +280,13 @@ function createJob(deps = {}) {
     function boot() {
         load();
         for (const [fam, c] of Object.entries(s.child || {})) {
-            try { process.kill(c.pid, 0); process.kill(c.pid, 'SIGTERM'); console.log(`[tide_year] 남은 자식(${fam} pid ${c.pid}) 종료`); } catch (e) { /* 이미 없다 */ }
+            // pid 만 믿지 않는다 — 배포마다 새 컨테이너라 옛 pid 가 다른 프로세스(이 서버 자신 포함)일 수 있다(독립 검토 H4).
+            //   이 서버가 아니고, 명령줄이 우리 수집 도구일 때만 끝낸다.
+            if (!c.pid || c.pid === process.pid) continue;
+            let cmd = '';
+            try { cmd = fs.readFileSync(`/proc/${c.pid}/cmdline`, 'utf8').replace(/\0/g, ' '); } catch (e) { continue; }   // 없는 프로세스
+            if (!/collect_tide_hghlw|collect_tidebed_verify|collect_tide_ref_curves|collect_tidebed_fullyear|refresh_tide_year_range/.test(cmd)) continue;
+            try { process.kill(c.pid, 'SIGTERM'); console.log(`[tide_year] 남은 자식(${fam} pid ${c.pid}) 종료`); } catch (e) { /* 이미 없다 */ }
         }
         if (s.child && Object.keys(s.child).length) { s.child = {}; save(); }
     }
@@ -294,7 +309,7 @@ function createJob(deps = {}) {
             const next = first && !s.paused[first] ? first : null;
             const quotaToday = s.quotaDay && s.quotaDay.fcst === k.ymd;
             const retrySlot = ['00:05', '06:05', '12:05', '18:05'].includes(k.hm);
-            if (next && (!quotaToday || retrySlot)) { const b = fcstBudget(); if (next !== 'std' || b >= MIN_BUDGET) startChild(next, next === 'std' ? b : 0); }
+            if (next && (!quotaToday || retrySlot)) { const b = fcstBudget(); if (b >= MIN_BUDGET) startChild(next, next === 'std' ? b : 0); }   // ①-b·⑤-b 도 그날 조석예보 몫이 남았을 때만(독립 검토 L3)
             else if (!first && pr.edge && pr.edge.done < pr.edge.total && k.dow === 1 && k.hm === '12:05') startChild('edge', 0);   // 매주 월요일 다시(§9-13)
         }
         // TideBED 계열 — 02:40~06:30
@@ -302,7 +317,8 @@ function createJob(deps = {}) {
             const firstBed = ['verify', 'ref'].find(id => !stageDone(pr, id));
             let next = firstBed && !s.paused[firstBed] ? firstBed : null;
             if (!firstBed && s.review.rounds[1] && (s.review.rounds[1].flaggedIds || []).length && !stageDone(pr, 'full') && !s.paused.full) next = 'full';
-            if (next === 'ref' && !stageDone(pr, 'verify')) next = null;
+            // ②-c 는 ①(표준항 — _coords.csv 로 기준항 이름을 코드로 바꾼다)과 ②가 끝난 뒤(독립 검토 M1: ① 이 덜 됐으면 기준항을 조용히 빼먹는다)
+            if (next === 'ref' && !(stageDone(pr, 'verify') && stageDone(pr, 'std'))) next = null;
             const quotaToday = s.quotaDay && s.quotaDay.bed === k.ymd;
             if (next && !quotaToday) { const b = bedBudget(); if (b >= MIN_BUDGET) startChild(next, b); }
         }
@@ -311,21 +327,26 @@ function createJob(deps = {}) {
 
     // ── 세션 깨우기(설계 §1·§9-11 — nariya_autorun 과 같은 요청) ──
     const configured = () => !!(env.TIDE_YEAR_ROUTINE_FIRE_URL && env.TIDE_YEAR_ROUTINE_TOKEN);
-    function readyFor(round) {
-        const pr = refreshProgress(true);
+    function readyFor(round, force = true) {
+        const pr = refreshProgress(force);
         if (round === 1) return COLLECT_STAGES.filter(id => !stageDone(pr, id));
         return stageDone(pr, 'full') ? [] : ['full'];
     }
     function maybeFireReview() {
-        const r1 = s.review.rounds[1];
-        if (!r1 || !r1.fired) { if (!readyFor(1).length) fireReview(1); return; }
-        if (r1.outcome === 'ok' && (r1.flaggedIds || []).length && (!s.review.rounds[2] || !s.review.rounds[2].fired) && !readyFor(2).length) fireReview(2);
+        // 결과를 이미 받은 차례(지시문 복사로 연 세션이 보고한 경우 포함)는 다시 깨우지 않는다 — 깨우면 받은 결과가 지워진다
+        const r1 = s.review.rounds[1], r2 = s.review.rounds[2];
+        if (!r1 || (!r1.fired && !r1.at)) { if (!readyFor(1).length) fireReview(1); return; }
+        if (r1.outcome === 'ok' && (r1.flaggedIds || []).length && (!r2 || (!r2.fired && !r2.at)) && !readyFor(2).length) fireReview(2);
     }
     async function fireReview(round, opts = {}) {
         load();
         const left = readyFor(round);
         if (left.length && !opts.force) return { fired: false, why: 'not_ready', left };
-        const rr = s.review.rounds[round] = Object.assign({}, s.review.rounds[round], { fired: { at: new Date(now()).toISOString() } });
+        // 다시 깨울 때는 옛 잠금·옛 결과를 비운다(독립 검토 M4 — 보고 없이 죽은 세션의 잠금이 새 세션을 3시간 막았다)
+        if (s.review.lock && s.review.lock.round === round) s.review.lock = null;
+        const keepFlagged = round === 1 ? undefined : (s.review.rounds[round] || {}).flaggedIds;
+        const rr = s.review.rounds[round] = { fired: { at: new Date(now()).toISOString() } };
+        if (keepFlagged) rr.flaggedIds = keepFlagged;
         const runId = 'tide-' + Y() + '-r' + round + '-' + crypto.randomBytes(4).toString('hex');
         rr.fired.runId = runId;
         if (!configured()) {
@@ -357,6 +378,8 @@ function createJob(deps = {}) {
     function claim({ year, round, runId }) {
         load();
         if (+year !== Y() || ![1, 2].includes(+round) || !/^[A-Za-z0-9._:-]{4,80}$/.test(String(runId || ''))) return { ok: false, status: 400 };
+        const issued = ((s.review.rounds[+round] || {}).fired || {}).runId;
+        if (issued && issued !== runId) return { ok: false, status: 403, error: '깨운 run 이 아니다' };   // 서버가 깨운 run 만(지시문 복사로 연 세션은 깨운 run 이 없어 받는다)
         const lk = s.review.lock;
         if (lk && lk.runId !== runId && now() - lk.since < LOCK_TTL_MS) return { ok: false, busy: true, status: 409 };
         s.review.lock = { runId, round: +round, since: now() };
@@ -371,8 +394,10 @@ function createJob(deps = {}) {
         const ids = new Set(csvLines(P.points()).slice(1).map(l => l.split(',')).filter(c => c[5] === '임의항').map(c => c[0]));
         let flagged = Array.isArray(body.flaggedIds) ? [...new Set(body.flaggedIds.map(String))].filter(id => ids.has(id)) : [];
         const tooMany = flagged.length > MAX_FLAGGED;
-        let summary = body.summary && typeof body.summary === 'object' ? body.summary : null;
-        if (summary && JSON.stringify(summary).length > 300000) summary = { tooLarge: true };
+        let summary = body.summary && typeof body.summary === 'object' && !Array.isArray(body.summary) ? body.summary : null;
+        // 꼴 거르기 — 배열이어야 할 칸이 배열이 아니면 빈 배열로(화면이 통째로 멈추지 않게 — 독립 검토 M6)
+        if (summary) for (const k of ['methods', 'accuracy', 'timeRows', 'heightRegions', 'countRows', 'nodata', 'moved', 'noCompare', 'needsDecision', 'done', 'todo']) if (k in summary && !Array.isArray(summary[k])) summary[k] = [];
+        if (summary && JSON.stringify(summary).length > 150000) summary = { tooLarge: true };
         const prUrl = /^https:\/\/github\.com\/cantatapream\/SEAGNAL\/pull\/\d+$/.test(String(body.prUrl || '')) ? body.prUrl : null;
         const rr = s.review.rounds[round] = Object.assign({}, s.review.rounds[round], { at: new Date(now()).toISOString(), outcome: body.outcome, prUrl, summary,
             notes: typeof body.notes === 'string' ? body.notes.slice(0, 2000) : null });
@@ -385,6 +410,8 @@ function createJob(deps = {}) {
         else if (round === 1 && flagged.length) log('세션 검토', `실측 교체 ${flagged.length}곳 자동 시작 예정(규칙: 시각 2분 초과·높이 10cm 초과) — 새벽 02:40`, 'plan');
         log('세션 검토', `검토 ${round}차 끝${prUrl ? ' — PR ' + prUrl : ''}${nd ? ` · 사용자 결정 필요 ${nd}건` : ''}`, nd ? 'need' : 'done');
         push('조석 검토 끝', `${Y()}년 ${round}차 검토가 끝났습니다.${nd ? ` 결정이 필요한 것 ${nd}건.` : ''}${prUrl ? ' PR 을 확인하고 머지해 주세요.' : ''}`, { type: 'tide_year_review_done' });
+        // 다 끝났으면(실측 대상 없음 또는 2차 검토 끝) 작업을 끈다 — 다음 해를 바로 시작할 수 있게(독립 검토 L2)
+        if ((round === 1 && !(rr.flaggedIds || []).length && !tooMany) || round === 2) { s.active = false; save(); log('수집', `${Y()}년 조석 1년치 — 완료(작업을 끕니다)`, 'done'); }
         maybeFireReview();
         return { ok: true, flagged: rr.flaggedIds ? rr.flaggedIds.length : 0 };
     }
@@ -399,8 +426,10 @@ function createJob(deps = {}) {
     /** 그 경로가 연도 폴더 안 실제 파일이면 절대 경로(아니면 null — `..`·절대 경로·임시 파일 거부). */
     function resolveFile(rel) {
         if (typeof rel !== 'string' || !rel || rel.includes('\0') || path.isAbsolute(rel) || rel.split('/').some(x => x === '..' || x === '_part')) return null;
-        const f = path.resolve(yr(), rel);
-        if (!f.startsWith(path.resolve(yr()) + path.sep) || !fs.existsSync(f) || !fs.statSync(f).isFile()) return null;
+        if (rel.endsWith('.tmp')) return null;
+        let f, base;
+        try { f = fs.realpathSync(path.resolve(yr(), rel)); base = fs.realpathSync(yr()); } catch (e) { return null; }   // 바로 가기(심볼릭 링크)는 실제 자리로 풀어 본다
+        if (!f.startsWith(base + path.sep) || !fs.statSync(f).isFile()) return null;
         return f;
     }
 
@@ -457,7 +486,7 @@ function createJob(deps = {}) {
             children: Object.fromEntries(Object.entries(children).map(([f, c]) => [f, { stage: c.stage, since: new Date(c.since).toISOString(), last: c.out.slice(-1)[0] || null }])),
             lastRuns: s.runs.slice(-6).reverse(), lastTickAt: s.lastTickAt ? new Date(s.lastTickAt).toISOString() : null, progressAt: progressAt ? new Date(progressAt).toISOString() : null,
             budgetToday: { bed: ((s.budget[k.ymd] || {}).bed) || 0, fcst: ((s.budget[k.ymd] || {}).fcst) || 0, keys: keys().length },
-            review: { configured: cfg, lock, rounds: s.review.rounds, readyLeft: readyFor(1) }, log: s.log.slice(-60).reverse(), badge,
+            review: { configured: cfg, lock, rounds: s.review.rounds, readyLeft: readyFor(1, false) }, log: s.log.slice(-60).reverse(), badge,
         };
     }
 

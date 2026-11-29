@@ -10,6 +10,7 @@
  *      진전 없음 두 번이면 쉼+푸시
  *   E. 세션 — 다 받기 전엔 깨우지 않음(409) · 환경 변수 없으면 「연결 미설정」 · 운영에서 깨움 · 잠금 · 보고 검증(임의항 id 만·50곳)·실측 단계로 · 0곳이면 완료 · 실패 뱃지
  *   F. 파일 내주기·열쇠 — 연도 폴더 밖·임시 파일 거부 · AI 챗봇 열쇠는 안 통함
+ *   H. 독립 코드 검토 반영 — 「다 받음」인데 덜 끝남·close·중단 예산·boot 명령줄 확인·②-c 선행·다시 깨우기 잠금·claim run·summary 꼴·완료 끄기·.tmp·⑤-b 2%
  *   G. 연결 자리 — server.js·scheduler.js·관리자 화면(admin.js 탭·index2.html 로드)
  * ----------------------------------------------------------------------------
  * [연계]
@@ -38,8 +39,8 @@ function makeJob(over = {}) {
     const spawned = [], pushes = [], used = { n: 0 };
     const spawn = (cmd, args, opts) => {
         const p = new EventEmitter(); p.stdout = new EventEmitter(); p.stderr = new EventEmitter(); p.pid = 100000 + spawned.length;
-        p.kill = (sig) => { p.killed = sig; setImmediate(() => p.emit('exit', null, sig)); };
-        p.finish = (lines, code = 0) => { for (const l of lines) p.stdout.emit('data', l + '\n'); p.emit('exit', code, null); };
+        p.kill = (sig) => { p.killed = sig; setImmediate(() => p.emit('close', null, sig)); };
+        p.finish = (lines, code = 0) => { for (const l of lines) p.stdout.emit('data', l + '\n'); p.emit('close', code, null); };
         spawned.push({ cmd, args, opts, p });
         return p;
     };
@@ -190,8 +191,10 @@ function writeAllCollected(root) {
         job.start(2027); writeAllCollected(root);
         const r = await job.fireReview(1);
         assert.ok(r.fired && /^tide-year run_id=tide-2027-r1-\w+ year=2027 round=1$/.test(sent[0]), sent[0]);
-        assert.ok(job.claim({ year: 2027, round: 1, runId: 'run-aaaa' }).ok);
-        assert.strictEqual(job.claim({ year: 2027, round: 1, runId: 'run-bbbb' }).status, 409);
+        const issued = job._state().review.rounds[1].fired.runId;
+        assert.ok(job.claim({ year: 2027, round: 1, runId: issued }).ok, '깨운 run 은 잠근다');
+        assert.ok(job.claim({ year: 2027, round: 1, runId: issued }).ok, '같은 run 은 심장박동');
+        assert.strictEqual(job.claim({ year: 2027, round: 1, runId: 'run-bbbb' }).status, 403, '깨운 run 이 아니면 거절');
     });
     await check('E3 검토 보고 — 임의항 id 만 실측 대상 · 02:40 에 ⑤ · 다 받으면 2차 검토', async () => {
         const root = path.join(tmp, 'volE3');
@@ -231,6 +234,73 @@ function writeAllCollected(root) {
         assert.ok(job.automationOk(T)); assert.ok(!job.automationOk(N)); assert.ok(!job.automationOk(''));
         const { job: j2 } = makeJob({ env: { TIDE_YEAR_AUTOMATION_TOKEN: 'short' } });
         assert.ok(!j2.automationOk('short'));
+    });
+
+    // ── H: 독립 코드 검토(2026-11-29) 반영 ──
+    await check('H1 「다 받음」인데 단계가 덜 끝났고 늘어난 것이 없으면 진전 없음 — 두 번이면 쉼(매분 되풀이 방지)', async () => {
+        const { job, spawned, clock } = makeJob(); job.start(2027);
+        spawned[0].p.finish([RESULT({ stop: 'done', calls: 10 })]);
+        clock.t += 60000; await tick(job);
+        spawned[1].p.finish([RESULT({ stop: 'done', calls: 10 })]);
+        clock.t += 60000; await tick(job);
+        assert.strictEqual(spawned.length, 2, '쉬는 중');
+        assert.ok(job.status().stages.find(x => x.id === 'std').state === 'paused');
+    });
+    await check('H2 결과는 close 로 읽는다 · 중단(결과 줄 없음)이면 준 예산을 다 쓴 것으로 치고 진전 없음으로 세지 않는다', async () => {
+        const src = fs.readFileSync(path.join(__dirname, '..', 'services', 'tide_year_job.js'), 'utf8');
+        assert.ok(src.includes("proc.on('close'") && !src.includes("proc.on('exit'"));
+        const { job, spawned, clock, used } = makeJob(); job.start(2027);
+        clock.t = kstMs(2027, 11, 21, 2, 41); await tick(job);
+        const v = spawned.find(x => stageOf(x) === 'verify'); v.p.kill('SIGTERM'); await new Promise(r => setImmediate(r));
+        assert.strictEqual(used.add, 7000 * 3, '7000×키 3');
+        assert.strictEqual(job._state().noProgress.verify || 0, 0);
+    });
+    await check('H3 boot — 이 서버 pid·남의 프로세스는 건드리지 않고, 우리 수집 도구 명령줄일 때만 끝낸다', async () => {
+        const cp = require('child_process');
+        const other = cp.spawn('sleep', ['30']);
+        const ours = cp.spawn(process.execPath, ['-e', 'setTimeout(()=>{},30000)', 'collect_tidebed_verify.js']);
+        await new Promise(r => setTimeout(r, 200));
+        const root = path.join(tmp, 'volH3'); fs.mkdirSync(root, { recursive: true });
+        fs.writeFileSync(path.join(root, 'state.json'), JSON.stringify({ child: { a: { pid: process.pid }, b: { pid: other.pid }, c: { pid: ours.pid } } }));
+        const { job } = makeJob({ root }); job.boot();
+        await new Promise(r => setTimeout(r, 300));
+        assert.strictEqual(ours.signalCode, 'SIGTERM', '우리 도구는 끝냄');
+        assert.strictEqual(other.exitCode, null, '남의 프로세스는 그대로'); other.kill();
+    });
+    await check('H4 ②-c 는 ①(표준항)이 끝나야 · 다시 깨우면 옛 잠금이 풀린다 · 깨운 run 이 아니면 claim 403', async () => {
+        const root = path.join(tmp, 'volH4');
+        const { job, spawned, clock } = makeJob({ root, env: { FLY_APP_NAME: 'seagnal-server', TIDE_YEAR_ROUTINE_FIRE_URL: 'https://x/fire', TIDE_YEAR_ROUTINE_TOKEN: 't' }, fetch: async () => ({ ok: true, json: async () => ({}) }) });
+        job.start(2027); writeAllCollected(root);
+        fs.unlinkSync(path.join(root, '2027', 'Raw_tide_data', '2027_hghlw', 'DT_0002.csv'));
+        fs.unlinkSync(path.join(root, '2027', 'ref_curves_2027', '_progress.json'));
+        clock.t = kstMs(2027, 11, 21, 2, 41); spawned[0].p.finish([RESULT({ stop: 'quota', calls: 1 })]); await tick(job);
+        assert.ok(!spawned.some(x => stageOf(x) === 'ref'), '① 이 덜 끝나 ②-c 안 띄움');
+        writeAllCollected(root);
+        const r1 = await job.fireReview(1);
+        const issued = job._state().review.rounds[1].fired.runId;
+        assert.strictEqual(job.claim({ year: 2027, round: 1, runId: 'run-other' }).status, 403);
+        assert.ok(job.claim({ year: 2027, round: 1, runId: issued }).ok);
+        await job.fireReview(1, { force: true });
+        assert.strictEqual(job._state().review.lock, null, '다시 깨우면 잠금 풀림');
+    });
+    await check('H5 꼴이 틀린 summary 는 배열 칸을 비운다 · 다 끝나면 작업을 끈다 · .tmp 파일은 내주지 않는다', async () => {
+        const root = path.join(tmp, 'volH5');
+        const { job } = makeJob({ root }); job.start(2027); writeAllCollected(root);
+        job.reviewResult({ year: 2027, round: 1, outcome: 'ok', flaggedIds: [], summary: { methods: 'x', needsDecision: { a: 1 } } });
+        const sm = job._state().review.rounds[1].summary;
+        assert.ok(Array.isArray(sm.methods) && Array.isArray(sm.needsDecision));
+        assert.strictEqual(job.status().active, false, '실측 대상 0곳 → 완료 → 꺼짐');
+        fs.writeFileSync(path.join(root, '2027', 'a.json.tmp'), '');
+        assert.strictEqual(job.resolveFile('a.json.tmp'), null);
+    });
+    await check('H6 ⑤-b — 빈칸이 2% 이하면 끝, 넘으면 덜 받음', async () => {
+        const root = path.join(tmp, 'volH6');
+        const { job } = makeJob({ root }); job.start(2027);
+        const f = path.join(root, '2027', 'thisyear_result.json');
+        fs.writeFileSync(f, JSON.stringify({ ok: false, stop: 'done', changed: 1000, same: 4000, kept: 0, inserted: 0, apiMissing: 60 })); job._refresh();
+        assert.strictEqual(job.status().stages.find(x => x.id === 'thisyear').state, 'done');
+        fs.writeFileSync(f, JSON.stringify({ ok: false, stop: 'done', changed: 1000, same: 4000, kept: 0, inserted: 0, apiMissing: 400 })); job._refresh();
+        assert.notStrictEqual(job.status().stages.find(x => x.id === 'thisyear').state, 'done');
     });
 
     // ── G ──

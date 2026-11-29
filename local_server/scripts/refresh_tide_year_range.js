@@ -76,9 +76,14 @@ async function main() {
     const need = codes.flatMap(c => days.filter(d => !(cache[c] && cache[c][d])).map(d => [c, d]));
     if (need.length) {
         if (!keys.length) { console.error(`API 값이 ${need.length}건 비었다 — TIDE_HGHLW_KEYS 가 필요하다`); process.exit(1); }
-        let i = 0;
+        let i = 0, got = 0;
+        // 실패({err})는 캐시에 넣지 않는다 — 넣으면 다음 실행이 다시 묻지 않아 영영 빈칸이 된다(2026-11-29 독립 검토 H1).
+        //   받은 것은 200번마다 캐시에 써 둔다 — 중간에 끊겨도 헛수고가 되지 않게(L4).
         await Promise.all(Array.from({ length: 10 }, async () => {
-            while (i < need.length) { const [c, d] = need[i++]; (cache[c] = cache[c] || {})[d] = await api(APICODE[c] || c, d); }
+            while (i < need.length) {
+                const [c, d] = need[i++], v = await api(APICODE[c] || c, d);
+                if (Array.isArray(v)) { (cache[c] = cache[c] || {})[d] = v; if (++got % 200 === 0 && cacheFile) fs.writeFileSync(cacheFile, JSON.stringify(cache)); }
+            }
         }));
         if (cacheFile) fs.writeFileSync(cacheFile, JSON.stringify(cache));
         console.log(`API 호출 ${need.length}번`);

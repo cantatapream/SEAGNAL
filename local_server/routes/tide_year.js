@@ -41,12 +41,13 @@ router.post('/api/admin/tide-year/start', requireAdminToken, express.json(), (re
 router.post('/api/admin/tide-year/stop', requireAdminToken, (req, res) => res.json(Job.get().stop()));
 router.post('/api/admin/tide-year/review', requireAdminToken, express.json(), async (req, res) => {
     const b = req.body || {}, round = +b.round || 1;
+    if (![1, 2].includes(round)) return res.status(400).json({ ok: false, error: 'round 는 1·2' });
     const r = await Job.get().fireReview(round, { force: !!b.force });
     if (r.why === 'not_ready') return res.status(409).json({ ok: false, error: `모두 받아 놓은 뒤 검토합니다 — 남은 것: ${r.left.join(', ')}`, left: r.left });
     res.json(Object.assign({ ok: !!r.fired }, r));
 });
 
-router.get('/api/tide-year/files', requireAutomation, (req, res) => res.json({ ok: true, year: Job.get().status().year, files: Job.get().listFiles() }));
+router.get('/api/tide-year/files', requireAutomation, (req, res) => res.json({ ok: true, year: Job.get().status({ only: 'badge' }).year, files: Job.get().listFiles() }));
 router.get('/api/tide-year/file', requireAutomation, (req, res) => {
     const f = Job.get().resolveFile(String(req.query.path || ''));
     if (!f) return res.status(404).json({ ok: false, error: '없는 파일' });
