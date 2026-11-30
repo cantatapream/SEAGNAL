@@ -6,13 +6,15 @@
  * ----------------------------------------------------------------------------
  * [연계]
  *  - 사용하는 파일 : services/bulletin_watch(기록 읽기) · services/bulletin_ai_trial(참고사항 AI 시험) · services/bulletin_status(통보문 기준 특보현황) ·
- *                   services/bulletin_compare(MMIS ↔ 통보문 비교) · services/bulletin_ai_live(참고사항 AI 실시간) · services/admin_auth(관리자 확인)
+ *                   services/bulletin_compare(MMIS ↔ 통보문 비교) · services/bulletin_ai_live(참고사항 AI 실시간) · services/admin_auth(관리자 확인) ·
+ *                   services/nariya_autorun(자동 반영 열쇠 확인 — 보고서 내려받기만)
  *  - 서버 API      : GET /api/admin/bulletin-watch/report.md?day=YYYY-MM-DD|all ·
  *                    GET /api/admin/bulletin-ai-trial(상태) · POST /api/admin/bulletin-ai-trial/start · POST /api/admin/bulletin-ai-trial/stop ·
  *                    GET /api/admin/bulletin-ai-trial/report.md — 모두 ?trial=1(1차 ChatGPT, 기본)|2(2차 클로드 키2) ·
  *                    GET·POST /api/admin/bulletin-ai/config(「AI 특보 분석」 순서 — services/bulletin_ai) ·
  *                    GET /api/admin/bulletin-status(통보문 기준 특보현황 + MMIS 와 다른 곳 diff — 메인 화면 [통보문]) · GET /api/admin/bulletin-compare/report.md(MMIS ↔ 통보문 비교) ·
  *                    GET /api/admin/bulletin-ai-live/report.md(참고사항 AI 실시간 해석 기록)
+ *                    ※ 보고서 4종(bulletin-watch·bulletin-compare·bulletin-ai-live·bulletin-ai/compare 의 report.md)은 관리자 토큰 또는 자동 반영 열쇠(X-Automation-Token — 읽기만, 2026-11-30)
  *  - 마크업        : 없음
  *  - 나를 쓰는 곳  : server.js(등록) · client/js/admin/admin_bulletin_watch.js(특보 관리 → 통보문 관찰 탭) · 검사 test_bulletin_watch·test_bulletin_ai_trial
  * [로드 순서] server.js 에서 routes/admin 보다 먼저 등록한다(자체 인증).
@@ -58,13 +60,17 @@ function reportMarkdown(events, day) {
 
 /**
  * 라우터를 만든다. 검사에서는 관찰기(watch)와 관리자 인증을 바꿔 끼운다.
- * 예: createRouter({ watch: { days: () => [], readDay: () => [] }, authorize: (q, s, n) => n() })
+ * 예: createRouter({ watch: { days: () => [], readDay: () => [] }, authorize: (q, s, n) => n(), readAuth: (q, s, n) => n() })
  * @returns {import('express').Router}
  * [연계] ← server.js / → services/bulletin_watch
  */
-function createRouter({ bulletinAi = require('../services/bulletin_ai'), watch = require('../services/bulletin_watch'), trial = require('../services/bulletin_ai_trial'), status = require('../services/bulletin_status'), compare = require('../services/bulletin_compare'), aiLive = require('../services/bulletin_ai_live'), authorize = adminAuth.requireAdminToken } = {}) {
+function createRouter({ bulletinAi = require('../services/bulletin_ai'), watch = require('../services/bulletin_watch'), trial = require('../services/bulletin_ai_trial'), status = require('../services/bulletin_status'), compare = require('../services/bulletin_compare'), aiLive = require('../services/bulletin_ai_live'), authorize = adminAuth.requireAdminToken,
+    readAuth = (req, res, next) => require('../services/nariya_autorun').requireAdminOrAutomation(req, res, next) } = {}) {
     const router = express.Router();
-    router.get('/api/admin/bulletin-watch/report.md', authorize, (req, res) => {
+    // 보고서 4종(관찰 기록·MMIS↔통보문 비교·참고사항 AI 해석·AI 비교 시험)은 「내려받기만」 자동 반영 열쇠(X-Automation-Token)로도 연다 — readAuth.
+    //   사용자 2026-11-30 「1로.」(관리자 화면 다운로드가 인터넷이 느려 안 될 때 AI 세션이 서버에서 직접 받아 분석하게 — 법률 쪽 「읽기만」과 같은 방식).
+    //   그 밖의 경로(시험 시작·멈춤·설정 바꾸기·특보현황)는 그대로 관리자 토큰만(authorize). 열쇠가 없거나 32자 미만이면 자동 반영 쪽은 언제나 거절(nariya_autorun.automationOk).
+    router.get('/api/admin/bulletin-watch/report.md', readAuth, (req, res) => {
         const day = String(req.query.day || 'all');
         if (day !== 'all' && !/^\d{4}-\d{2}-\d{2}$/.test(day)) return res.status(400).json({ ok: false, error: 'day 는 YYYY-MM-DD 또는 all' });
         const days = day === 'all' ? watch.days() : [day];
@@ -127,7 +133,7 @@ function createRouter({ bulletinAi = require('../services/bulletin_ai'), watch =
     router.get('/api/admin/bulletin-ai/compare', authorize, (req, res) => { res.set('Cache-Control', 'no-store'); res.json(Object.assign({ ok: true }, aiCompare.status())); });
     router.post('/api/admin/bulletin-ai/compare/start', authorize, (req, res) => res.json(Object.assign({ ok: true }, aiCompare.start((req.body || {}).features))));
     router.post('/api/admin/bulletin-ai/compare/stop', authorize, (req, res) => res.json(Object.assign({ ok: true }, aiCompare.stop())));
-    router.get('/api/admin/bulletin-ai/compare/report.md', authorize, (req, res) => {
+    router.get('/api/admin/bulletin-ai/compare/report.md', readAuth, (req, res) => {
         res.set('Cache-Control', 'no-store'); res.type('text/markdown; charset=utf-8');
         res.set('Content-Disposition', "attachment; filename*=UTF-8''" + encodeURIComponent('ai_compare_trial.md'));
         res.send(aiCompare.report());
@@ -141,7 +147,7 @@ function createRouter({ bulletinAi = require('../services/bulletin_ai'), watch =
         res.json({ ok: true, source: 'BULLETIN', updatedAt: s.updatedAt, bulletins: s.bulletins, waiting: s.waiting, current: s.current, diff: compare.latestDiff() });
     });
     // MMIS ↔ 통보문 비교 보고서(마크다운) — ?day=YYYY-MM-DD|all
-    router.get('/api/admin/bulletin-compare/report.md', authorize, (req, res) => {
+    router.get('/api/admin/bulletin-compare/report.md', readAuth, (req, res) => {
         const day = String(req.query.day || 'all');
         if (day !== 'all' && !/^\d{4}-\d{2}-\d{2}$/.test(day)) return res.status(400).json({ ok: false, error: 'day 는 YYYY-MM-DD 또는 all' });
         const events = (day === 'all' ? compare.days() : [day]).flatMap((d) => compare.readDay(d));
@@ -150,7 +156,7 @@ function createRouter({ bulletinAi = require('../services/bulletin_ai'), watch =
         res.send(compare.reportMarkdown(events, day));
     });
     // 참고사항 AI 실시간 해석 기록(마크다운) — 통보문별 AI 답·검사 판정·지금 특보현황에 실제로 덧씌운 것. 2026-11-16
-    router.get('/api/admin/bulletin-ai-live/report.md', authorize, (req, res) => {
+    router.get('/api/admin/bulletin-ai-live/report.md', readAuth, (req, res) => {
         const s = status.read();
         res.set('Content-Type', 'text/markdown; charset=utf-8');
         res.set('Content-Disposition', 'attachment; filename="bulletin_ai_live.md"');
