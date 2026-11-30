@@ -32,6 +32,8 @@ const listOf = (office) => (OZ[office] || []).flatMap((p) => [p, ...LC.childrenO
         ok('묶음 이름 풀이(남해서부앞바다 = 둘)와 특정관리해역 뜻이 들어 있다', p.includes('- 남해서부앞바다 = 전남서부남해앞바다, 전남동부남해앞바다') && p.includes('특정관리해역'));
         ok('다른 관서 해역은 넣지 않는다 · 옛 이름(서해중부안쪽먼바다)은 목록에 없다', !p.includes('- 울산앞바다') && !T.buildPrompt(SAMPLE.find((x) => x.office === '수도권청')).includes('- 서해중부안쪽먼바다\n'));
         ok('답 꼴을 JSON 하나로 시킨다', /\{"units":\[.*\],"unsure":false\}/.test(p));
+        const p3 = T.buildPrompt(q, 3);
+        ok('따져 보고 답하기(3판): 보탠 지시문 + 「세 줄 안으로 따져 본 뒤 마지막 줄에 JSON」 · 「설명 금지」는 뺀다', p3.includes('자주 틀리는 곳') && p3.includes('먼저 세 줄 안으로 따져 본다') && p3.includes('마지막 줄에') && !p3.includes('설명 금지') && p.includes('설명 금지'));
         const p2 = T.buildPrompt(q, 2);
         ok('보탠 지시문(2판)은 기본 지시문에 「자주 틀리는 곳」만 더한다 — 기본판에는 없다', p2.includes('자주 틀리는 곳') && p2.includes('B 는 그대로 남는다') && !p.includes('자주 틀리는 곳') && p2.replace(/\n자주 틀리는 곳[\s\S]*?\n\n(?=JSON 하나로만)/, '') === p);
     }
@@ -41,6 +43,11 @@ const listOf = (office) => (OZ[office] || []).flatMap((p) => [p, ...LC.childrenO
         ok('JSON 답을 읽는다(띄어 쓴 이름은 붙인다)', JSON.stringify(T.parseAnswer('{"units":["울산앞바다 중 평수구역"],"unsure":false}')) === '{"units":["울산앞바다중평수구역"],"unsure":false}');
         ok('코드 울타리(```json)에 싸인 답도 읽는다', !!T.parseAnswer('```json\n{"units":[],"unsure":true}\n```') && T.parseAnswer('```json\n{"units":[],"unsure":true}\n```').unsure === true);
         ok('JSON 이 아니거나 units 가 배열이 아니면 못 읽음(null)', T.parseAnswer('모르겠습니다') === null && T.parseAnswer('{"units":"울산앞바다"}') === null && T.parseAnswer('{"units":[1]}') === null);
+        const lo = T.parseAnswer('문장은 연안바다를 제외한다고 한다. 따라서 큰 해역과 평수구역이다.\n{"units":["경북남부앞바다","경북남부앞바다중평수구역"],"unsure":false}');
+        ok('따져 본 글 뒤에 적은 JSON 을 읽는다(운영 소넷 low 의 답 꼴) · loose 표시', !!lo && lo.loose === true && lo.units.join(',') === '경북남부앞바다,경북남부앞바다중평수구역', lo);
+        const lo2 = T.parseAnswer('{"units":["남해동부앞바다"],"unsure":false} Wait — 묶음 이름이다. 고친다: {"units":["부산앞바다","거제시동부앞바다"],"unsure":false}');
+        ok('JSON 을 두 번 적으면 마지막 것을 답으로 본다(고쳐 쓴 답)', !!lo2 && lo2.units.join(',') === '부산앞바다,거제시동부앞바다', lo2);
+        ok('글 속에 units 가 든 JSON 이 없으면 못 읽음', T.parseAnswer('해역은 {경북남부앞바다} 이다') === null && T.parseAnswer('{"zones":["x"]}') === null);
         const q = { cat: '03', expr: 'A 중 평수구역', truth: ['A중평수구역', 'A중연안바다'] };
         ok('맞음 = 정답 전부', T.judge(q, ['A중연안바다', 'A중평수구역']) === '맞음');
         ok('모른다고 함 = 빈 답', T.judge(q, []) === '모른다고 함');
@@ -130,7 +137,7 @@ const listOf = (office) => (OZ[office] || []).flatMap((p) => [p, ...LC.childrenO
         srv2.close(); vv = seenV.join(',');
         ok('?v= 변형 이름이 시험 기능까지 그대로 넘어간다 · 없으면 config', vv === 'sonnet-low,haiku-medium,haiku-medium,haiku-low-p2,config', vv);
         ok('변형 목록은 못 박혀 있다 — 모르는 이름·객체 기본 속성은 config 로(비싼 모델을 열쇠로 못 고른다)', T.vid('opus-max') === 'config' && T.vid('constructor') === 'config' && T.vid('sonnet-low') === 'sonnet-low'
-            && Object.keys(T.VARIANTS).join(',') === 'config,haiku-medium,haiku-high,sonnet-low,sonnet-medium,haiku-low-p2', Object.keys(T.VARIANTS));
+            && Object.keys(T.VARIANTS).join(',') === 'config,haiku-medium,haiku-high,sonnet-low,sonnet-medium,haiku-low-p2,haiku-medium-p2,haiku-low-p3,haiku-medium-p3,sonnet-low-p3', Object.keys(T.VARIANTS));
         const other = await Promise.all([['POST', '/api/admin/bulletin-ai-trial/start?trial=4'], ['POST', '/api/admin/warning-source'], ['POST', '/api/admin/bulletin-ai/config'], ['POST', '/api/admin/bulletin-ai/compare/start']].map(([m, p2]) => hit(m, p2, { 'X-Automation-Token': KEY })));
         ok('다른 시험·전환·설정은 여전히 열쇠로 안 열린다(401)', other.every((c) => c === 401), other);
         srv.close();

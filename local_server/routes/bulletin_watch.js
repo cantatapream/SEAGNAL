@@ -213,7 +213,7 @@ function createRouter({ bulletinAi = require('../services/bulletin_ai'), watch =
     //   이 시험만은 **시작·멈춤까지** 자동 반영 열쇠(X-Automation-Token)로도 연다(readAuth) — 사용자 2026-11-30
     //   「앱 관리자 권한으로 들어가는 키가 있으니 그 키를 이용 시험해서 결과를 알려줄래?」「테스트를 위해 필요하다면 수정 및 머지」.
     //   열쇠로 할 수 있는 일은 「이 시험을 돌린다」뿐이다 — 설정·전환·다른 시험은 그대로 관리자 토큰만. 답이 끝난 문제는 다시 묻지 않아 되풀이 시작해도 비용이 늘지 않는다.
-    //   ?v= 모델을 바꿔 재는 변형(config 기본 | haiku-medium | haiku-high | sonnet-low | sonnet-medium | haiku-low-p2 — 못 박은 목록, 모르는 이름은 config). 사용자 「적절한 모델이 뭔지 확인해보게」.
+    //   ?v= 모델을 바꿔 재는 변형(config 기본 | haiku-medium | haiku-high | sonnet-low | sonnet-medium | haiku-low-p2 | haiku-medium-p2 | haiku-low-p3 | haiku-medium-p3 | sonnet-low-p3 — 못 박은 목록, 모르는 이름은 config). 사용자 「적절한 모델이 뭔지 확인해보게」.
     const zv = (req) => String((req.query && req.query.v) || 'config');
     router.get('/api/admin/bulletin-zone-trial', readAuth, (req, res) => { res.set('Cache-Control', 'no-store'); res.json(Object.assign({ ok: true }, zoneTrial.status(zv(req)))); });
     router.post('/api/admin/bulletin-zone-trial/start', readAuth, (req, res) => res.json(Object.assign({ ok: true }, zoneTrial.start(zv(req)))));
