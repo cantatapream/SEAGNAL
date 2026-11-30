@@ -284,6 +284,11 @@ const tmp = () => path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'bai-live-')),
         ok('「외의」「제외」 문장은 큰 해역이 답에 들어가는 것이 맞다 — 그 검사를 하지 않는다', L.zoneVerdict(exEv, exItem, { units: ['부산앞바다', '부산앞바다중동부평수구역', '부산앞바다중서부평수구역'], unsure: false }).판정 === '후보');
         const gItem = { office: '대구청', 참고사항: 'o 평수구역에 발표된 풍랑 예비특보는 발표 가능성이 낮아져 해제합니다.' };
         ok('큰 해역 이름 없이 흔한 낱말(「평수구역」)만 있는 문장은, 그 관서에 평수구역이 하나뿐이어도 문장 근거로 치지 않는다', /문장에 적히지 않은/.test(L.zoneVerdict({ 판정: '확인필요', 종류: '예비취소', 해역표현: '평수구역', 근거문장: '평수구역에 발표된 풍랑 예비특보는 발표 가능성이 낮아져 해제합니다.' }, gItem, { units: ['경북남부앞바다중평수구역'], unsure: false }).구역판독.결과));
+        const pairS = '오늘(17일) 밤(21~24시)과 내일(18일) 새벽(03~06시)으로 해제 예고되었던 동해중부안쪽먼바다, 동해중부바깥먼바다의 풍랑특보는 모레(19일) 늦은 오후(15~18시)와 밤(21~24시)으로 해제 예고를 연장합니다.';
+        const pairV = L.zoneVerdict({ 판정: '확인필요', 종류: '해제예고연장', 해역표현: '동해중부안쪽먼바다', 시간_후: '늦은 오후(15~18시)', 근거문장: pairS }, { office: '강원청', 참고사항: 'o ' + pairS }, { units: ['동해중부안쪽먼바다', '동해중부바깥먼바다'], unsure: false });
+        ok('해역마다 시각이 다른 문장(「A, B 는 … 늦은 오후와 밤으로 연장」 — 실제 문장 시험에서 유일하게 틀린 꼴)은 → 관리자 확인', !pairV.판정 && /해역마다 시각이 다른/.test(pairV.구역판독.결과), pairV);
+        const oneS = '동해중부안쪽먼바다, 동해중부바깥먼바다의 풍랑주의보 해제 예고를 모레(19일) 밤(21~24시)으로 연장합니다.';
+        ok('시각이 하나뿐인 문장은 두 해역을 함께 답해도 통과한다', L.zoneVerdict({ 판정: '확인필요', 종류: '해제예고연장', 해역표현: '동해중부안쪽먼바다, 동해중부바깥먼바다', 시간_후: '모레(19일) 밤(21~24시)', 근거문장: oneS }, { office: '강원청', 참고사항: 'o ' + oneS }, { units: ['동해중부안쪽먼바다', '울릉도울릉읍연안바다', '울릉도서면연안바다', '울릉도북면연안바다', '동해중부바깥먼바다'], unsure: false }).판정 === '후보');
         let failCalls = 0, seenDuring = null;
         const live3 = L.createLive({ ai: async () => ({ success: true, text: JSON.stringify({ 요약: '', 사건: [{ 종류: '예비취소', 해역표현: '남해서부앞바다 중 평수구역', 근거문장: SENT }] }), provider: 'fake' }),
             zoneAi: async () => { failCalls++; if (seenDuring === null) seenDuring = live3.entries().length; return { error: '한도 초과' }; }, watch: { bulletins: () => [b1] }, file: tmp(), now: () => K('2026-12-01 16:05'), sleep: async () => {}, gapMs: 0 });

@@ -205,6 +205,7 @@ function finishAuto(e, item, ev, zones, how) {
     return { 판정: '후보', 까닭: '검사 통과' + (how ? ` (${how})` : ''), zones };
 }
 
+const PAIRED_TIMES = /\)\s*(와|과|,)\s*[^,.]{0,20}\(\s*\d{1,2}\s*시?\s*[~∼-]\s*\d{1,2}\s*시\s*\)\s*(으)?로/;   // 「…(15~18시)와 밤(21~24시)으로」 — 바뀐 시각이 둘 나란히 적힌 꼴
 const ZONE_TIMEOUT_MS = 20e3;   // 구역 판독 한 번의 한도(운영 시험 중앙값 2.5초) — 없으면: 기본 한도 120초 × 다시 시도로 통보문 하나가 몇 분씩 다음 통보문의 해석을 막는다
 const ZONE_ASK_MAX = 5;   // 통보문 하나에서 구역 판독을 묻는 사건 수 — 없으면: 1차 해석이 사건을 수십 개로 쪼갠 답을 냈을 때 그만큼 더 부른다
 /**
@@ -259,6 +260,9 @@ function zoneVerdict(ev, item, ans) {
         if (units.some((u) => LC.PARENTS.has(u))) return keep('표현은 딸린 구역을 말하는데 답에 큰 해역이 들어 있다');
         if (!units.every((u) => kinds.some((k) => u.endsWith(k)))) return keep('표현이 말한 꼴(연안바다·평수구역)이 아닌 구역이 들어 있다');
     }
+    //   「A, B 의 특보는 늦은 오후(15~18시)와 밤(21~24시)으로 연장」처럼 해역마다 시각이 다른 문장은, 어느 시각이 어느 해역 것인지 이 검사로 확인할 수 없다 → 관리자 확인.
+    //   실제 문장 시험(2026-12-01 · 216문제 × 3번)에서 하이쿠·소넷 모두 이 꼴 하나(강원 「동해중부안쪽먼바다, 동해중부바깥먼바다 … 늦은 오후와 밤으로」)에서만 틀렸다 — 한 해역의 시각으로 두 해역을 답했다.
+    if (ev.종류 !== '예비취소' && new Set(named).size >= 2 && PAIRED_TIMES.test(String(ev.근거문장 || ''))) return keep('해역마다 시각이 다른 문장 — 어느 시각이 어느 해역 것인지 확인이 필요하다');
     const v = finishAuto(ev, item, norm(ev.근거문장), units, 'AI 구역 판독');
     if (v.판정 !== '후보') return keep('구역은 정했으나 다른 검사에 걸림: ' + v.까닭);
     return Object.assign(v, { exact: true }, keep('통과'));
