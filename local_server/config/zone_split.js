@@ -225,6 +225,18 @@ function isPendingZone(name) { return (isActive() && NEW.includes(name)) || SPLI
 
 /** 화면에 보일 이름(전남 → 전남광주 개명). 예: displayName('전남북부서해앞바다') → '전남광주북부서해앞바다' · 그 밖은 그대로 [연계] ← 푸시 문구(push_sender) · 검사 */
 function displayName(name) { return own(DISPLAY_RENAME, name) ? DISPLAY_RENAME[name] : name; }
+//   글 안의 「전남광주…앞바다」(새 이름) → 내부 이름(「전남…앞바다」). 글자 사이 띄어쓰기는 있어도 된다. 줄바꿈은 건너지 않는다(두 줄을 한 줄로 합치지 않게).
+const _SHOWN_RE = Object.entries(DISPLAY_RENAME).map(([inner, shown]) => [new RegExp(shown.split('').join('[ \\t]*'), 'g'), inner]);
+/**
+ * 글 안에 든 새 표시 이름을 내부 이름으로 바꾼다 — 통보문·참고사항이 옛 이름으로 쓰든 새 이름으로 쓰든 같은 해역으로 읽히게.
+ * 예: innerText('전남광주북부서해앞바다(평수구역 제외)') → '전남북부서해앞바다(평수구역 제외)' · innerText('전남북부서해앞바다') → 그대로 · innerText('전남광주통합시(영암)') → 그대로(육상 이름)
+ * 왜: 내부 이름·구독 열쇠는 옛 꼴(「전남북부서해앞바다」)이다. 2026-11-30 현재 기상청 통보문도 바다 이름은 옛 꼴로 쓰지만(11-28 뒤 14건 확인),
+ *     통보문이 새 꼴(「전남광주북부서해앞바다」)을 쓰기 시작하면 해역 풀이(lifecycle_check.expand)가 못 읽어 그 해역 특보가 통째로 빠진다
+ *     — 통보문 기준으로 운영 중이라 화면·푸시에서 사라진다. 사용자 2026-11-30 「옛이름이건 현 이름이건 어느것이 나와도 적용되게」.
+ * @param {string} text  @returns {string}
+ * [연계] ← analysis/bulletin_survey/lifecycle_check.expand · services/bulletin_ai_trial(resolveZones·namedParents) · services/bulletin_escalation(해역 이름 풀기)
+ */
+function innerText(text) { let s = String(text == null ? '' : text); for (const [re, inner] of _SHOWN_RE) s = s.replace(re, inner); return s; }
 
 /**
  * 한 구독자의 구역 목록 — 옛 앱이 저장한 구독이면 이름이 그대로인 개편 구역을 새 넓이만큼 넓힌다(사용자 「이어받기 그대로」).
@@ -265,4 +277,4 @@ function _forceForTest(v) { _forced = (v === true || v === false) ? v : null; _s
 
 module.exports = { OLD, NEW, NEW_WEST, NEW_EAST, OLD_CODE, NEW_CODES, QUIET_FROM_MS, STATE_FILE, isActive, activate, observe, splitNames, status, markNotified, _forceForTest,
     SPLIT2, SPLIT2_NEW_CODES, SPLIT2_OLD_CODES, SPLIT2_PENDING, SPLIT2_LEGACY, OLD_INNER_SE, DISPLAY_RENAME,
-    isOldName, oldNamesOf, isPendingZone, displayName, legacyExpand };
+    isOldName, oldNamesOf, isPendingZone, displayName, innerText, legacyExpand };

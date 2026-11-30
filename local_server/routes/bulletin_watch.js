@@ -15,7 +15,9 @@
  *                    GET /api/admin/bulletin-status(통보문 기준 특보현황 + MMIS 와 다른 곳 diff — 메인 화면 [통보문] 버튼은 2026-11-30 없앰, 지금 화면에서 부르는 곳 없음) · GET /api/admin/bulletin-compare/report.md(MMIS ↔ 통보문 비교) ·
  *                    GET /api/admin/bulletin-ai-live/report.md(참고사항 AI 실시간 해석 기록)
  *                    GET·POST /api/admin/warning-source(특보 기준 스위치 — MMIS / 통보문, 2026-11-30 · services/warning_source · bulletin_live) ·
+ *                    GET /api/admin/bulletin-zone-trial(상태) · POST …/start · POST …/stop · GET …/report.md(「구역 판독」 AI 시험 — services/bulletin_zone_trial, 2026-11-30) ·
  *                    ※ 보고서 4종(bulletin-watch·bulletin-compare·bulletin-ai-live·bulletin-ai/compare 의 report.md)은 관리자 토큰 또는 자동 반영 열쇠(X-Automation-Token — 읽기만, 2026-11-30)
+ *                    ※ 「구역 판독」 시험 네 경로도 같은 열쇠로 연다 — 이 시험만은 시작·멈춤까지(사용자 2026-11-30 「그 키를 이용 시험해서 결과를 알려줄래?」)
  *  - 마크업        : 없음
  *  - 나를 쓰는 곳  : server.js(등록) · client/js/admin/admin_bulletin_watch.js(특보 관리 → 통보문 관찰 탭) · 검사 test_bulletin_watch·test_bulletin_ai_trial
  * [로드 순서] server.js 에서 routes/admin 보다 먼저 등록한다(자체 인증).
@@ -65,7 +67,7 @@ function reportMarkdown(events, day) {
  * @returns {import('express').Router}
  * [연계] ← server.js / → services/bulletin_watch
  */
-function createRouter({ bulletinAi = require('../services/bulletin_ai'), watch = require('../services/bulletin_watch'), trial = require('../services/bulletin_ai_trial'), status = require('../services/bulletin_status'), compare = require('../services/bulletin_compare'), aiLive = require('../services/bulletin_ai_live'), live = require('../services/bulletin_live'), source = require('../services/warning_source'), authorize = adminAuth.requireAdminToken,
+function createRouter({ bulletinAi = require('../services/bulletin_ai'), watch = require('../services/bulletin_watch'), trial = require('../services/bulletin_ai_trial'), status = require('../services/bulletin_status'), compare = require('../services/bulletin_compare'), aiLive = require('../services/bulletin_ai_live'), zoneTrial = require('../services/bulletin_zone_trial'), live = require('../services/bulletin_live'), source = require('../services/warning_source'), authorize = adminAuth.requireAdminToken,
     readAuth = (req, res, next) => require('../services/nariya_autorun').requireAdminOrAutomation(req, res, next) } = {}) {
     const router = express.Router();
     // 보고서 4종(관찰 기록·MMIS↔통보문 비교·참고사항 AI 해석·AI 비교 시험)은 「내려받기만」 자동 반영 열쇠(X-Automation-Token)로도 연다 — readAuth.
@@ -206,6 +208,18 @@ function createRouter({ bulletinAi = require('../services/bulletin_ai'), watch =
         res.set('Content-Type', 'text/markdown; charset=utf-8');
         res.set('Content-Disposition', 'attachment; filename="bulletin_ai_live.md"');
         res.send(aiLive.reportMarkdown(aiLive.entries(), (s && s.aiApplied) || []));
+    });
+    // 「구역 판독」 AI 시험(문제 896개 × 3번 — 운영 AI 에 문장 하나씩) — 시험만 하고 특보현황·화면·푸시에는 반영하지 않는다(services/bulletin_zone_trial).
+    //   이 시험만은 **시작·멈춤까지** 자동 반영 열쇠(X-Automation-Token)로도 연다(readAuth) — 사용자 2026-11-30
+    //   「앱 관리자 권한으로 들어가는 키가 있으니 그 키를 이용 시험해서 결과를 알려줄래?」「테스트를 위해 필요하다면 수정 및 머지」.
+    //   열쇠로 할 수 있는 일은 「이 시험을 돌린다」뿐이다 — 설정·전환·다른 시험은 그대로 관리자 토큰만. 답이 끝난 문제는 다시 묻지 않아 되풀이 시작해도 비용이 늘지 않는다.
+    router.get('/api/admin/bulletin-zone-trial', readAuth, (req, res) => { res.set('Cache-Control', 'no-store'); res.json(Object.assign({ ok: true }, zoneTrial.status())); });
+    router.post('/api/admin/bulletin-zone-trial/start', readAuth, (req, res) => res.json(Object.assign({ ok: true }, zoneTrial.start())));
+    router.post('/api/admin/bulletin-zone-trial/stop', readAuth, (req, res) => res.json(Object.assign({ ok: true }, zoneTrial.stop())));
+    router.get('/api/admin/bulletin-zone-trial/report.md', readAuth, (req, res) => {
+        res.set('Content-Type', 'text/markdown; charset=utf-8');
+        res.set('Content-Disposition', 'attachment; filename="bulletin_zone_trial.md"');
+        res.send(zoneTrial.report());
     });
     return router;
 }

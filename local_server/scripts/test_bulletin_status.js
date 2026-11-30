@@ -473,6 +473,31 @@ console.log('Q. 발표 직후 일부 취소 — 이미 끝난 예비는 되살�
     { const z = at([y13, w49, w50, y14], '2026-11-18 12:06'); ok('취소 뒤에 나온 새 예비 목록은 종전대로 읽힌다(다른 해역의 새 예비) · 취소된 자식은 여전히 없음', z['제주도남부앞바다'] && z['제주도남부앞바다'].kind === 'yebi' && !z[KID], [z['제주도남부앞바다'], z[KID]]); }
 }
 
+console.log('R. 새 이름·옛 이름 어느 쪽으로 적혀 와도 같은 해역 — 사용자 2026-11-30 「옛이름이건 현 이름이건 어느것이 나와도 적용되게」');
+{
+    const G = (ho, tmIn, o) => ({ office: '광주청', rpt: '6', result: Object.assign({ t1Title: ho, tmFc: tmIn + ':00.0', tmIn: tmIn + ':30.0', t1: '', t2: '', t3: '', t4: '', t6: 'o 없음', t7: 'o 없음' }, o) });
+    const mk = (name) => [G('제12-1호', '2026-12-05 10:00', { t1: '풍랑주의보 발표', t2: `(1) 풍랑주의보 발표 : 서해남부앞바다(${name})\n o ${name}(평수구역 제외)`, t3: '(1) 풍랑주의보 발표 : 2026년 12월 05일 11시 00분', t4: '(1) 풍랑주의보 발표\n  o 해제 예고: 6일 오전(09시~12시)', t6: `o 풍랑주의보 : ${name}` })];
+    const sig = (z) => JSON.stringify(Object.keys(z).sort().map((k) => [k, z[k].kind, z[k].level, z[k].tmEf, z[k].clr]));
+    const zOld = S.compute(mk('전남북부서해앞바다'), K('2026-12-05 12:00')).zones, zNew = S.compute(mk('전남광주북부서해앞바다'), K('2026-12-05 12:00')).zones;
+    ok('통보문이 「전남광주북부서해앞바다」로 써도 「전남북부서해앞바다」로 쓴 것과 같은 상태(내부 이름 · 「평수구역 제외」도 그대로)', zNew['전남북부서해앞바다'] && zNew['전남북부서해앞바다'].level === '주의보' && !zNew['전남북부서해앞바다중평수구역'] && sig(zOld) === sig(zNew), [Object.keys(zOld), Object.keys(zNew)]);
+    const rel = (name) => mk('전남북부서해앞바다').concat([G('제12-2호', '2026-12-06 09:00', { t1: '풍랑주의보 해제', t2: `(1) 풍랑주의보 해제 : 서해남부앞바다(${name})`, t3: '(1) 풍랑주의보 해제 : 2026년 12월 06일 10시 00분' })]);
+    ok('옛 이름으로 발표한 특보를 새 이름으로 해제해도 해제된다(반대도)', !Object.keys(S.compute(rel('전남광주북부서해앞바다'), K('2026-12-06 10:30')).zones).length && !Object.keys(S.compute(mk('전남광주북부서해앞바다').concat(rel('전남북부서해앞바다').slice(1)), K('2026-12-06 10:30')).zones).length);
+    const yb = (name) => [{ office: '광주청', rpt: '7', result: { t1Title: '제12-1호', tmFc: '2026-12-05 10:00:00.0', tmIn: '2026-12-05 10:00:30.0', t4: `(1) 풍랑 예비특보\no 12월 06일 새벽(00시~06시) : ${name}`, t5: '', other: 'o 없음' } }];
+    const yN = S.compute(yb('전남광주서부남해앞바다'), K('2026-12-05 12:00')).zones, yO = S.compute(yb('전남서부남해앞바다'), K('2026-12-05 12:00')).zones;
+    ok('예비특보 목록도 새 이름·옛 이름이 같은 해역', yN['전남서부남해앞바다'] && yN['전남서부남해앞바다'].kind === 'yebi' && sig(yN) === sig(yO), [Object.keys(yN), Object.keys(yO)]);
+    const ZS2 = require('../config/zone_split');
+    ok('이름 되돌리기: 바다 이름 다섯만 · 띄어 써도 · 육상 이름(전남광주통합시)과 다른 글은 그대로', ZS2.innerText('전남광주북부서해앞바다, 전남 광주 동부남해앞바다(평수구역 제외)') === '전남북부서해앞바다, 전남동부남해앞바다(평수구역 제외)' && ZS2.innerText('전남광주통합시(영암, 목포)') === '전남광주통합시(영암, 목포)' && ZS2.innerText('제주도남부앞바다') === '제주도남부앞바다' && ZS2.innerText(null) === ''
+        && Object.entries(ZS2.DISPLAY_RENAME).every(([inner, shown]) => ZS2.innerText(shown) === inner && ZS2.innerText(inner) === inner));
+    const T2 = require('../services/bulletin_ai_trial');
+    ok('참고사항 해역 표현·본문 해역 찾기·격상 안내도 새 이름을 읽는다', JSON.stringify(T2.resolveZones('전남광주서부남해앞바다 중 평수구역', { office: '광주청', units: true })) === '["전남서부남해앞바다중평수구역"]' && T2.namedParents('풍랑주의보 발표 : 전남광주북부서해앞바다', '광주청').join() === '전남북부서해앞바다'
+        && JSON.stringify(require('../services/bulletin_escalation').resolve('전남광주북부서해앞바다')) === '["전남북부서해앞바다"]');
+    const E2 = require('../services/bulletin_escalation'), rs = (t) => JSON.stringify(E2.resolve(t));
+    ok('격상 안내: 괄호 안에 새 이름을 써도 옛 이름과 같게 풀린다(제외 · 고름 · 묶음에서 하나 제외)', rs('서해남부앞바다(전남광주북부서해앞바다 제외)') === rs('서해남부앞바다(전남북부서해앞바다 제외)') && rs('서해남부앞바다(전남북부서해앞바다 제외)') !== 'null'
+        && rs('서해남부앞바다(전남광주북부서해앞바다)') === '["전남북부서해앞바다"]' && rs('남해서부앞바다(전남광주서부남해앞바다제외)') === '["전남동부남해앞바다"]',
+        [rs('서해남부앞바다(전남광주북부서해앞바다 제외)'), rs('서해남부앞바다(전남광주북부서해앞바다)'), rs('남해서부앞바다(전남광주서부남해앞바다제외)')]);
+    ok('이름 되돌리기는 줄바꿈을 건너지 않는다(두 줄이 한 줄로 합쳐지지 않는다)', ZS2.innerText('o 전남\n광주북부서해앞바다') === 'o 전남\n광주북부서해앞바다' && ZS2.innerText('전남\t광주 북부서해앞바다') === '전남북부서해앞바다');
+}
+
 Promise.all(pending).then(() => {
     console.log(`\n결과: ${pass} PASS / ${fail} FAIL`);
     process.exit(fail ? 1 : 0);

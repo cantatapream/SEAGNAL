@@ -42,6 +42,7 @@ function matchChildren(parent, tok) {
  *     '제주도남부앞바다(연안바다 제외)' → 부모만 / '경북북부앞바다(연안바다)' → 그 자식만
  */
 function expand(token, unknown) {
+    token = ZONE_SPLIT.innerText(token);   // 새 표시 이름 「전남광주…앞바다」로 적혀 와도 내부 이름으로 읽는다(2026-11-30 — config/zone_split.innerText)
     // 전환 뒤 「제주도남쪽바깥먼바다(제주도남서쪽바깥먼바다)」「…(남동쪽 제외)」처럼 옛 이름에 괄호로 한쪽만 적은 꼴 — 괄호 안이 가리키는 쪽만.
     //   없으면: 옛 이름은 자식이 없어 괄호를 못 읽고 두 구역 모두로 읽는다(특보 없는 쪽 카드·지도에 특보가 뜬다 — 독립 검토 2026-11-23).
     //   괄호 안을 못 읽으면 아래 본체로 내려가 두 구역 모두(넓은 쪽)로 둔다.
@@ -90,7 +91,7 @@ function expandRaw(token, unknown) {
 /** 「(n) 풍랑주의보 발표 : 목록」 + 아래 「o 부모(…)」 줄 → [{n, kind, level, action, units}] */
 function parseItems(t2, unknown) {
     const items = []; let cur = null;
-    for (const l of lines(t2)) {
+    for (const l of lines(ZONE_SPLIT.innerText(t2))) {   // innerText: 새 표시 이름 「전남광주…」 → 내부 이름(아래 「o 부모(… 제외)」 줄 맞대기도 같은 이름으로)
         const im = l.match(/^\((\d+)\)\s*(.+?)\s*:\s*(.+)$/);
         if (im) {
             const ka = im[2].replace(/\s+/g, '');
@@ -120,7 +121,7 @@ function parseItems(t2, unknown) {
  */
 function parseCurrent(t6, unknown) {
     const cur = new Map(), kidsListed = new Set();
-    for (const l of lines(t6)) {
+    for (const l of lines(ZONE_SPLIT.innerText(t6))) {
         const m = l.replace(/^[oOㅇ*]\s*/, '').match(/^(풍랑|태풍)(주의보|경보)\s*:\s*(.+)$/);   // 2025-12-20 무렵 대문자 「O」 머리표가 쓰였다
         if (!m) continue;
         for (const tok of splitTop(m[3])) {

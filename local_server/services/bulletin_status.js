@@ -193,7 +193,7 @@ function computeFormal(list, nowMs = Infinity) {
 function parseYebiList(text, tmFc) {
     const out = []; let kind = null;
     const y0 = +String(tmFc).slice(0, 4), m0 = +String(tmFc).slice(5, 7);
-    for (const l of lines(text)) {
+    for (const l of lines(require('../config/zone_split').innerText(text))) {   // 예비 목록도 새 이름 「전남광주…」를 내부 이름으로 읽는다
         const h = l.match(/^\(\d+\)\s*(\S+)\s*예비특보/); if (h) { kind = h[1]; continue; }
         const m = l.match(/^[oOㅇ]\s*(\d+)월\s*(\d+)일\s*([^(]*)\((\d+)시~(\d+)시\)\s*:\s*(.+)$/);
         if (!m || !(kind === '풍랑' || kind === '태풍')) continue;
