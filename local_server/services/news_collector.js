@@ -324,7 +324,7 @@ function createNews({ dir = path.join(DATA, 'news'), configFile = path.join(DATA
                 const groups = new Map();   // 같은 묶음 → 그 묶음 카드
                 const fresh = new Set();    // 이번에 새로 만들었거나 대표 기사가 바뀐 카드(사진 읽기)
                 const metaCache = new Map();   // 주소 → 기사 페이지 읽은 것(사진·언론사·입력일) — 입력일 확인과 사진 읽기가 같은 페이지를 두 번 받지 않게
-                const getMeta = (u) => { if (!metaCache.has(u)) metaCache.set(u, Promise.resolve().then(() => meta(u)).catch(() => ({ image: '', site: '' }))); return metaCache.get(u); };
+                const getMeta = (u) => { if (!metaCache.has(u)) metaCache.set(u, Promise.resolve().then(() => meta(u)).catch((e) => { console.warn('[오늘의 뉴스] 기사 페이지 읽기 실패(입력일 확인·사진 없이 진행):', String((e && e.message) || e).slice(0, 100)); return { image: '', site: '' }; })); return metaCache.get(u); };
                 const BATCH = require('./news_judge').BATCH;
                 for (let b = 0; b < arts.length; b += BATCH) {
                 const J = await doJudge(arts.slice(b, b + BATCH), known());
@@ -605,7 +605,10 @@ async function realBizinfo() {
         const ja = j && j.jsonArray;
         const items = Array.isArray(ja) ? ja : Array.isArray(ja && ja.item) ? ja.item : ja && ja.item ? [ja.item] : [];
         return { ok: true, items };
-    } catch (e) { return { ok: false, items: [], error: String((e && e.message) || e).slice(0, 120) }; }
+    } catch (e) {
+        console.warn('[오늘의 뉴스] 기업마당 공고 받기 실패(이번 회차 공고만 건너뜀):', String((e && e.message) || e).slice(0, 120));
+        return { ok: false, items: [], error: String((e && e.message) || e).slice(0, 120) };
+    }
 }
 /** 기업마당 등록 시각(KST '2026-11-27 15:38:29') → ms. 못 읽으면 NaN. */
 const bizMs = (s) => { const m = String(s || '').match(/^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2})(?::(\d{2}))?)?/); return m ? Date.UTC(+m[1], m[2] - 1, +m[3], +(m[4] || 0) - 9, +(m[5] || 0), +(m[6] || 0)) : NaN; };
