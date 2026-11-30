@@ -204,9 +204,11 @@ function createWatch({ post, login, now = () => Date.now(), dir = DIR, sleep = (
             if (catchUp && stat.lists === Object.keys(OFFICES).length * 2 && missed === 0) {
                 emit({ atMs: t2, kind: 'catch_up_done', fromDay: sdDay, 설명: `끊긴 동안의 통보문 보충을 마침(${sdDay} 부터 받음) — 다음부터 평소대로 3일 전부터` });
                 delete state.catchUpFromMs; delete state.catchUpStartedMs; delete state.catchUpPausedUntilMs;
+                state.catchUpEndMs = t2;   // 보충이 끝난 시각 — 통보문 기준 실행기(bulletin_live)가 「보충으로 들어온 통보문으로는 푸시를 내지 않는다」를 지킬 때 본다(보충은 한 회차 안에서 시작해 끝나기도 한다)
             } else if (catchUp && t2 - (state.catchUpStartedMs || t2) >= CATCH_UP_GIVE_UP_MS) {
                 emit({ atMs: t2, kind: 'catch_up_gave_up', fromDay: sdDay, lists: stat.lists, missed, 설명: `끊긴 동안의 통보문 보충을 하루 동안 마치지 못해 그만둠(목록 ${stat.lists}/16 · 못 받은 본문 ${missed}건) — 하루 쉬고 다시 해 본다(그동안은 평소대로 3일 전부터). 빠진 통보문이 있을 수 있다` });
                 delete state.catchUpFromMs; delete state.catchUpStartedMs; state.catchUpPausedUntilMs = t2 + CATCH_UP_GIVE_UP_MS;
+                state.catchUpEndMs = t2;   // 그만둔 것도 「보충이 있었다」로 친다(위와 같은 까닭)
             }
             if (stat.lists === Object.keys(OFFICES).length * 2) { state.started = true; state.listsOkMs = t2; }   // 목록을 다 받은 회차가 있어야 기준이 선다 · listsOkMs = 마지막으로 다 받은 시각(📋 팝업이 통보문이 최신인지 볼 때 — bulletin_status.zoneBulletins)
             save();
@@ -233,7 +235,11 @@ function createWatch({ post, login, now = () => Date.now(), dir = DIR, sleep = (
     }
     /** 목록 16개를 마지막으로 다 받은 시각(ms, 없으면 0). [연계] → services/bulletin_status.run */
     const listsOkMs = () => { load(); return state.listsOkMs || 0; };
-    return { run, readDay, days, bulletins, listsOkMs };
+    /** 끊긴 동안 보충(catch-up) 중인가 — 통보문 기준 푸시는 보충이 끝날 때까지 멈춘다(services/bulletin_live — README 한곳 모음 ①②). 예: catchingUp() → false */
+    const catchingUp = () => { load(); return !!state.catchUpFromMs; };
+    /** 보충이 마지막으로 끝난(또는 그만둔) 시각(없으면 0). 보충은 한 회차 안에서 시작해 끝날 수 있어 catchingUp 만으로는 못 본다(독립 검토 2026-11-30). 예: catchUpEndMs() → 0 */
+    const catchUpEndMs = () => { load(); return state.catchUpEndMs || 0; };
+    return { run, readDay, days, bulletins, listsOkMs, catchingUp, catchUpEndMs };
 }
 
 // ── 실제 dmdw 연결(collect.js 와 같은 요청) ────────────────────────────────────────────
@@ -306,6 +312,8 @@ module.exports = {
     readDay: (d) => getReal().readDay(d),
     bulletins: () => getReal().bulletins(),
     listsOkMs: () => getReal().listsOkMs(),
+    catchingUp: () => getReal().catchingUp(),
+    catchUpEndMs: () => getReal().catchUpEndMs(),
     createWatch, isEmpty, OFFICES, dayOf, hmOf, loginReason, reportLogin,
     _real: { post: realPost, login: realLogin },   // 실제 연결 한 번 시험용(저장 위치를 바꿔 끼울 때)
 };

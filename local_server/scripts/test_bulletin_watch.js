@@ -343,6 +343,7 @@ ok('본문이 없으면(null) 빈 것', isEmpty('6', null));
           const ev = c.ev(), nw = ev.find((e) => e.kind === 'new' && e.code === code);
           ok('5일 끊겼다 돌아오면 「마지막으로 다 받은 날의 하루 전」부터 받는다(16개 목록 모두)', c.asked.length === 16 && new Set(c.asked).size === 1 && c.asked[0] === ymd(lastOk - D) + '~' + ymd(c.t), c.asked[0]);
           ok('그때 받은 통보문은 보충 표시(catchUp)가 붙고 들고 있는 통보문에 들어간다 · 시작·끝 기록이 남는다', !!nw && nw.catchUp === true && w.bulletins().some((b) => b.code === code) && ev.some((e) => e.kind === 'catch_up' && /다시 받아 빠진 통보문을 채운다/.test(e.설명)) && ev.some((e) => e.kind === 'catch_up_done'), ev.map((e) => e.kind));
+          ok('보충이 한 회차 안에서 시작해 끝났다 — 보충 중 표시는 이미 꺼졌고, 끝난 시각이 남는다(통보문 기준 실행기가 그 회차를 기준선으로 삼는 근거)', w.catchingUp() === false && w.catchUpEndMs() >= c.t && mk().w().catchUpEndMs() === 0, [w.catchingUp(), w.catchUpEndMs()]);
           c.asked.length = 0; c.t += 60e3; w = c.w(); await w.run();
           ok('보충을 마친 다음 분부터는 평소대로 3일 전부터 · 보충 기록은 한 번만', c.asked[0] === ymd(c.t - 3 * D) + '~' + ymd(c.t) && c.ev().filter((e) => e.kind === 'catch_up').length === 1 && c.ev().filter((e) => e.kind === 'catch_up_done').length === 1, c.asked[0]); }
         // ③ 보충 회차에 새 본문 하나를 못 받음 → 다음 분에도 넓힌 기간 그대로(서버가 다시 떠도) → 받으면 끝
