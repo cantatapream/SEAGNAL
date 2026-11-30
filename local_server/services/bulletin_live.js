@@ -54,6 +54,7 @@ function createLive({
     status = require('./bulletin_status'),
     watch = require('./bulletin_watch'),
     ai = require('./bulletin_ai_live'),
+    decide = require('./bulletin_admin_decide'),   // 관리자 결정(그 시각까지 한 것 — recomputeAt)
     push = require('./bulletin_push'),
     send = (groups) => require('../push_sender').sendGroups(groups),
     writeTrees = (prev, cur) => require('../marine_warning_crawler')._writeWeatherAlertsTrees(prev, cur),
@@ -74,7 +75,8 @@ function createLive({
         const list = watch.bulletins().filter((b) => (b.seenMs || 0) <= ms);
         let cands = [];
         try { cands = ai.enabled === false ? [] : ai.candidates().filter((c) => (c.inMs || 0) <= ms); } catch (_) { cands = []; }
-        return status.compute(list, ms, cands).zones;
+        //   관리자 결정은 「그때까지 한 것」만 — 결정한 시각으로 거른다(통보문 입력 시각이 아니다). 마지막 정상 계산 뒤에 한 결정은 앞 상태에 넣지 않아야 켠 첫 회차에 그 푸시가 나간다(설계 §10.1 #4).
+        return status.compute(list, ms, cands, decide.active(ms)).zones;
     }
 
     /**

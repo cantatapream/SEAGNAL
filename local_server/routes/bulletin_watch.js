@@ -15,6 +15,7 @@
  *                    GET /api/admin/bulletin-status(통보문 기준 특보현황 + MMIS 와 다른 곳 diff — 메인 화면 [통보문] 버튼은 2026-11-30 없앰, 지금 화면에서 부르는 곳 없음) · GET /api/admin/bulletin-compare/report.md(MMIS ↔ 통보문 비교) ·
  *                    GET /api/admin/bulletin-ai-live/report.md(참고사항 AI 실시간 해석 기록)
  *                    GET·POST /api/admin/warning-source(특보 기준 스위치 — MMIS / 통보문, 2026-11-30 · services/warning_source · bulletin_live) ·
+ *                    GET /api/admin/bulletin-decide/list · GET …/item?key= · POST …/preview · POST …/apply · POST …/dismiss · POST …/undo(「관리자 확인 필요」 건 결정 — services/bulletin_admin_decide, 관리자 토큰만, 2026-12-01) ·
  *                    GET /api/admin/bulletin-zone-trial(상태) · POST …/start · POST …/stop · GET …/report.md(「구역 판독」 AI 시험 — services/bulletin_zone_trial, 2026-11-30) ·
  *                    ※ 보고서 4종(bulletin-watch·bulletin-compare·bulletin-ai-live·bulletin-ai/compare 의 report.md)은 관리자 토큰 또는 자동 반영 열쇠(X-Automation-Token — 읽기만, 2026-11-30)
  *                    ※ 「구역 판독」 시험 네 경로도 같은 열쇠로 연다 — 이 시험만은 시작·멈춤까지(사용자 2026-11-30 「그 키를 이용 시험해서 결과를 알려줄래?」)
@@ -67,7 +68,7 @@ function reportMarkdown(events, day) {
  * @returns {import('express').Router}
  * [연계] ← server.js / → services/bulletin_watch
  */
-function createRouter({ bulletinAi = require('../services/bulletin_ai'), watch = require('../services/bulletin_watch'), trial = require('../services/bulletin_ai_trial'), status = require('../services/bulletin_status'), compare = require('../services/bulletin_compare'), aiLive = require('../services/bulletin_ai_live'), zoneTrial = require('../services/bulletin_zone_trial'), live = require('../services/bulletin_live'), source = require('../services/warning_source'), authorize = adminAuth.requireAdminToken,
+function createRouter({ bulletinAi = require('../services/bulletin_ai'), watch = require('../services/bulletin_watch'), trial = require('../services/bulletin_ai_trial'), status = require('../services/bulletin_status'), compare = require('../services/bulletin_compare'), aiLive = require('../services/bulletin_ai_live'), zoneTrial = require('../services/bulletin_zone_trial'), decide = require('../services/bulletin_admin_decide'), live = require('../services/bulletin_live'), source = require('../services/warning_source'), authorize = adminAuth.requireAdminToken,
     readAuth = (req, res, next) => require('../services/nariya_autorun').requireAdminOrAutomation(req, res, next) } = {}) {
     const router = express.Router();
     // 보고서 4종(관찰 기록·MMIS↔통보문 비교·참고사항 AI 해석·AI 비교 시험)은 「내려받기만」 자동 반영 열쇠(X-Automation-Token)로도 연다 — readAuth.
@@ -209,6 +210,16 @@ function createRouter({ bulletinAi = require('../services/bulletin_ai'), watch =
         res.set('Content-Disposition', 'attachment; filename="bulletin_ai_live.md"');
         res.send(aiLive.reportMarkdown(aiLive.entries(), (s && s.aiApplied) || []));
     });
+    // 「관리자 확인 필요」 건 — 목록 · 건 화면 자료 · 미리보기 · 반영 · 반영 안 함 · 되돌리기(services/bulletin_admin_decide, 2026-12-01).
+    //   ⚠전부 **관리자 토큰만**(authorize). 자동 반영 열쇠(X-Automation-Token)로는 열리지 않는다 — 반영은 실제 화면·푸시로 나간다.
+    //   사용자 2026-11-30 「관리자가 판단하여 결정한 경우 그 결정을 반영할 수 있는 기능」.
+    const dz = (res, fn) => { try { res.set('Cache-Control', 'no-store'); res.json(fn()); } catch (e) { console.warn('[관리자 결정] 창구 오류:', e && e.message); res.status(500).json({ ok: false, error: '처리하지 못했습니다: ' + String((e && e.message) || e).slice(0, 200) }); } };
+    router.get('/api/admin/bulletin-decide/list', authorize, (req, res) => dz(res, () => ({ ok: true, head: decide.head(), items: decide.items() })));
+    router.get('/api/admin/bulletin-decide/item', authorize, (req, res) => dz(res, () => { const d = decide.detail(String(req.query.key || '')); return d ? Object.assign({ ok: true }, d) : { ok: false, error: '그 건을 찾을 수 없습니다.' }; }));
+    router.post('/api/admin/bulletin-decide/preview', authorize, (req, res) => dz(res, () => decide.preview(req.body || {})));
+    router.post('/api/admin/bulletin-decide/apply', authorize, (req, res) => dz(res, () => decide.apply(req.body || {})));
+    router.post('/api/admin/bulletin-decide/dismiss', authorize, (req, res) => dz(res, () => decide.dismiss(String((req.body || {}).key || ''))));
+    router.post('/api/admin/bulletin-decide/undo', authorize, (req, res) => dz(res, () => decide.undo(String((req.body || {}).id || ''))));
     // 「구역 판독」 AI 시험(문제 896개 × 3번 — 운영 AI 에 문장 하나씩) — 시험만 하고 특보현황·화면·푸시에는 반영하지 않는다(services/bulletin_zone_trial).
     //   이 시험만은 **시작·멈춤까지** 자동 반영 열쇠(X-Automation-Token)로도 연다(readAuth) — 사용자 2026-11-30
     //   「앱 관리자 권한으로 들어가는 키가 있으니 그 키를 이용 시험해서 결과를 알려줄래?」「테스트를 위해 필요하다면 수정 및 머지」.
