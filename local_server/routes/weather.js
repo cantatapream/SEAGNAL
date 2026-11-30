@@ -1148,10 +1148,13 @@ router.get('/api/bulletin-doc/:key/pdf', (req, res) => {
 //   계산은 services/bulletin_escalation 이 매분 해 둔다(통보문 참고사항 + 날씨해설). 여기서는 때가 지난 것을 빼고 📋 로 열 원문 주소를 붙인다.
 //   /api/weather-alerts 에 섞지 않는다 — 그쪽은 지금 MMIS 기준이고, 이 자료는 통보문·날씨해설만으로 만든다(MMIS 코드와 엮지 않음).
 //   계산 결과가 없으면(아직 계산 전) 빈 목록 — 화면은 아무것도 더 그리지 않는다.
+//   [낡은 자료 막이 — 2026-11-30, README 한곳 모음 ③] 통보문 목록을 10분 넘게 못 받았거나 끊긴 동안을 보충하는 중이면 빈 목록을 준다(📋 팝업의 STALE_MS 와 같은 기준).
+//   없으면: 로그인이 끊긴 동안 「경보로 바뀔 가능성」 안내가 이미 지난(또는 취소된) 것인데도 카드에 그대로 남는다.
 router.get('/api/zone-escalations', (req, res) => {
     const st = require('../services/bulletin_escalation').read();
     const docs = require('../services/bulletin_docs'), now = Date.now(), items = {};
-    for (const [zone, list] of Object.entries((st && st.items) || {})) {
+    const fresh = require('../services/bulletin_status').listsFresh(now);
+    for (const [zone, list] of Object.entries((fresh && st && st.items) || {})) {
         const live = (Array.isArray(list) ? list : []).filter((it) => it && it.expMs > now).map((it) => {
             const d = it.doc || {}, doc = { title: d.title || '' };
             if (d.type === 'web') doc.webUrl = d.webUrl;
@@ -1163,7 +1166,7 @@ router.get('/api/zone-escalations', (req, res) => {
         if (live.length) items[zone] = live;
     }
     res.set('Cache-Control', 'no-store');
-    res.json({ at: (st && st.at) || null, items });
+    res.json({ at: (st && st.at) || null, items, stale: !fresh || undefined });
 });
 
 // [통보문 기준 팝업] 원문 PDF 가 실제로 올라와 있는가 — 기상청 공개 파일 서버에 HEAD 한 번(MMIS 로그인·API 아님).

@@ -3163,7 +3163,8 @@ function getSuspiciousState() {
 //     의 shape 검사 (current·children 보유 여부) 와 mtime 기반 캐시 무력화 자연 호환.
 
 const _WEATHER_ALERTS_FILE = path.join(__dirname, 'data', 'weather_alerts.json');
-const _WEATHER_ALERTS_TMP = _WEATHER_ALERTS_FILE + '.tmp';
+// [통보문 기준 전환 2026-11-30] 통보문 기준일 때 MMIS 로 계산한 특보현황을 따로 두는 그림자 파일 — 비교 기록(services/bulletin_compare)의 MMIS 쪽이 읽는다.
+const _WEATHER_ALERTS_MMIS_FILE = path.join(__dirname, 'data', 'weather_alerts_mmis.json');
 
 /** weather_alerts.json zone tree skeleton — 기존 weather_alerts_crawler.createZoneStructure() 와 동일. */
 function _createZoneSkeleton() {
@@ -3647,27 +3648,36 @@ function _buildZoneTreeFromSnapshot(snap) {
  *
  * @param {StateSnapshot} prevSnap — 직전 cycle snapshot
  * @param {StateSnapshot} currSnap — 이번 cycle snapshot
+ * @param {string} [file] — 쓸 파일(기본 weather_alerts.json). [통보문 기준 전환 2026-11-30] 통보문 기준일 때 MMIS 쪽은
+ *   비교용 그림자 파일(_WEATHER_ALERTS_MMIS_FILE)에 쓴다 — 앱이 읽는 weather_alerts.json 은 services/bulletin_live 가 쓴다.
  */
-function _writeWeatherAlertsJson(prevSnap, currSnap) {
+function _writeWeatherAlertsJson(prevSnap, currSnap, file) {
+    _writeWeatherAlertsTrees(_buildZoneTreeFromSnapshot(prevSnap), _buildZoneTreeFromSnapshot(currSnap), file);
+}
+
+/**
+ * 이미 만든 나무 두 그루(previous·current)를 weather_alerts.json 꼴로 쓴다 — 위 함수의 쓰기 부분(메타·history 보존, atomic).
+ * 예: _writeWeatherAlertsTrees(bulletinStatus.toTree(prevZones, t0), bulletinStatus.toTree(zones, t1))  // 통보문 기준 나무를 앱이 읽는 파일에
+ * @param {object} newPrevious  @param {object} newCurrent  @param {string} [file] 기본 weather_alerts.json
+ * [연계] ← _writeWeatherAlertsJson(MMIS 기준) · services/bulletin_live.tick(통보문 기준) / → routes/weather.js GET /api/weather-alerts 등 이 파일을 읽는 모든 곳
+ */
+function _writeWeatherAlertsTrees(newPrevious, newCurrent, file) {
+    const _FILE = file || _WEATHER_ALERTS_FILE, _TMP = _FILE + '.tmp';
     try {
-        const dir = path.dirname(_WEATHER_ALERTS_FILE);
+        const dir = path.dirname(_FILE);
         if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
 
         // 1) 디스크 read — 메타 + history 보존용
         let disk = null;
         try {
-            if (fs.existsSync(_WEATHER_ALERTS_FILE)) {
-                disk = JSON.parse(fs.readFileSync(_WEATHER_ALERTS_FILE, 'utf8'));
+            if (fs.existsSync(_FILE)) {
+                disk = JSON.parse(fs.readFileSync(_FILE, 'utf8'));
             }
         } catch (e) {
             // 깨진 파일이면 새로 생성
             console.warn('[marine_warning_crawler] weather_alerts.json 읽기 실패 — 새 파일 생성:', e && e.message);
             disk = null;
         }
-
-        // 2) 새 current / previous 트리 생성
-        const newCurrent = _buildZoneTreeFromSnapshot(currSnap);
-        const newPrevious = _buildZoneTreeFromSnapshot(prevSnap);
 
         // 3) 기존 디스크의 history / 메타 보존
         if (disk && typeof disk === 'object') {
@@ -3695,8 +3705,8 @@ function _writeWeatherAlertsJson(prevSnap, currSnap) {
             current: newCurrent
         };
 
-        fs.writeFileSync(_WEATHER_ALERTS_TMP, JSON.stringify(merged, null, 2), 'utf8');
-        fs.renameSync(_WEATHER_ALERTS_TMP, _WEATHER_ALERTS_FILE);
+        fs.writeFileSync(_TMP, JSON.stringify(merged, null, 2), 'utf8');
+        fs.renameSync(_TMP, _FILE);
     } catch (e) {
         console.warn('[marine_warning_crawler] weather_alerts.json 저장 실패 (무시):', e && e.message);
     }
@@ -4659,7 +4669,14 @@ async function run(opts = {}) {
         _foldOldSplitZone(curr); _foldOldSplitZone(_prevSnapshot);
         if (ZONE_SPLIT.isActive()) { _migrateSplitMemories(); if (detectSplit) _notifyZoneSplit(); }
 
-        const forceBaseline = !!opts.forceBaselinePush || _forceBaselinePending;
+        // [통보문 기준 전환 2026-11-30] shadow = 통보문 기준으로 운영 중 — MMIS 는 계산만 이어 가고(되돌릴 때 끊김 없이 이어받게) 사용자 푸시·위치기반 신호·자식 통보문 보강은 하지 않는다.
+        //   특보현황 파일도 앱이 읽는 weather_alerts.json 이 아니라 그림자 파일에 쓴다(앱 파일은 services/bulletin_live 가 쓴다).
+        //   없으면: 같은 특보를 MMIS 와 통보문이 한 번씩 두 번 알리고, 두 쪽이 화면 파일을 번갈아 덮어쓴다.
+        //   스위치(services/warning_source)를 여기서 직접 본다 — 스케줄러 말고 관리자 화면의 수동 실행(시험 푸시·장부 초기화)도 통보문 기준일 때는 그림자로만 돈다.
+        let shadow = !!opts.shadow;
+        try { shadow = shadow || require('./services/warning_source').isBulletin(); } catch (e) { console.warn('[Marine] 특보 기준 스위치를 못 읽어 MMIS 기준으로:', e && e.message); }
+        const alertsFile = shadow ? _WEATHER_ALERTS_MMIS_FILE : undefined;
+        const forceBaseline = !shadow && (!!opts.forceBaselinePush || _forceBaselinePending);
         if (_isSnapshotEmpty(_prevSnapshot) && !forceBaseline && isFirstLoad) {
             console.log('[Marine] 콜드 부팅 + 빈 prev — push skip, state 저장만 (현재 발효 부모=' +
                 curr.parents.size + ', 자식=' + curr.children.size + ')');
@@ -4667,7 +4684,7 @@ async function run(opts = {}) {
             _savePrevSnapshot(curr);
             // [Followup E-2] weather_alerts.json 도 갱신 — 첫 부팅 후에도 사용자 앱 즉시 fresh.
             //   prev 가 비어있으므로 previous 트리도 비어있는 skeleton 으로 기록.
-            _writeWeatherAlertsJson(new StateSnapshot(), curr);
+            _writeWeatherAlertsJson(new StateSnapshot(), curr, alertsFile);
             return [];
         }
         if (forceBaseline && _isSnapshotEmpty(_prevSnapshot)) {
@@ -4676,9 +4693,11 @@ async function run(opts = {}) {
         // 예약 플래그는 이번 사이클에서 소비 (1회성).
         // [4차 통합검증 1] cron 이 예약을 소비하는 경우(opts 에 토큰 없음) 보존해둔 관리자
         //   토큰을 이어받아 사용 — 테스트 예약이 전체 발송으로 둔갑하지 않도록.
-        const _baselineTokenCarry = (!opts.adminToken && _forceBaselinePending) ? _forceBaselineAdminToken : undefined;
-        _forceBaselinePending = false;
-        _forceBaselineAdminToken = undefined;
+        const _baselineTokenCarry = (!shadow && !opts.adminToken && _forceBaselinePending) ? _forceBaselineAdminToken : undefined;
+        if (!shadow) {   // 그림자 주기는 관리자 시험 푸시 예약을 쓰지 않는다 — MMIS 기준으로 돌아간 뒤의 첫 주기가 쓴다
+            _forceBaselinePending = false;
+            _forceBaselineAdminToken = undefined;
+        }
 
         // 4) [D-medium 인터랙티브] 의심 가드 — mmis 빈 응답 / 부분 누락 폭주 차단.
         //    clr_ntc_tm 미등록 zone 이 SUSPICIOUS_THRESHOLD 이상 사라지면
@@ -4778,6 +4797,11 @@ async function run(opts = {}) {
         //   "확정 푸시 신호"다(SPEC §2). 이 결과를 자식 통보문 보강 모듈에 그대로 넘겨 자식
         //   변동 펜딩을 등록한다(부모만 변동한 신호는 childState.added/released 가 비어 등록 안 됨).
         let _userChanges = null;
+        if (shadow && !opts.dryRun) {
+            // 그림자: 바뀜 계산은 해서(발송 이력·판정 보류 등 기억이 「보낸 것처럼」 이어지게) 버린다 — MMIS 기준으로 돌아갔을 때 밀린 푸시가 한꺼번에 나가지 않는다.
+            try { _userChanges = _buildUserPushChanges(prevForDiff, curr); }
+            catch (e) { console.error('[marine_warning_crawler] (그림자) 바뀜 계산 실패:', e && e.message); _userChanges = []; }
+        } else
         if (!opts.dryRun && pushSender && typeof pushSender.processChanges === 'function') {
             try {
                 // [4차 통합검증 4] 관리자 테스트 사이클(adminToken)에는 (c) 확정 발사를 이월 —
@@ -4804,7 +4828,7 @@ async function run(opts = {}) {
 
         // 5-B1) [위치기반 특보 경보 ④] 활성 특보 변화 → 동의(활성) 단말에 깨우는 신호(데이터 메시지).
         //   기존 푸시와 완전 독립. 위치 좌표는 서버로 오지 않음(단말이 판정). 실패는 흡수.
-        if (!opts.dryRun) {
+        if (!opts.dryRun && !shadow) {
             try {
                 await require('./services/location_alert_dispatch').dispatchOnLatest();
             } catch (e) {
@@ -4815,7 +4839,7 @@ async function run(opts = {}) {
         // 5-B2) [자식-only 통보문 보강] 확정 자식 변동을 펜딩 등록 + 열린 펜딩 부모만 ntfctn/list 조회·매칭.
         //   - 평상시(변동 없음·펜딩 없음) ntfctn 호출 0회 (tick 내부 가드).
         //   - dryRun 이면 네트워크/등록 모두 skip. 실패해도 기존 흐름 무영향.
-        if (!opts.dryRun && childBulletin) {
+        if (!opts.dryRun && !shadow && childBulletin) {
             try {
                 if (_userChanges === null) _userChanges = _buildUserPushChanges(prevForDiff, curr);
                 childBulletin.registerChildChanges(_userChanges, ZONE_HOME_OFFICE);
@@ -4839,7 +4863,10 @@ async function run(opts = {}) {
         // 7) [Followup E-2] weather_alerts.json 갱신 — SPEC §4.
         //    dispatch 후 / state 저장 후 / cycle 끝에 한 번. atomic tmp → rename.
         //    실패해도 push 흐름엔 영향 없음 (다음 cycle 에서 재시도).
-        _writeWeatherAlertsJson(prevForDiff, curr);
+        //   주기 도중(푸시를 보내는 동안)에 기준이 통보문으로 바뀌었으면 앱 파일을 덮지 않는다 — 통보문 기준 실행기가 이미 쓴 파일을 MMIS 나무가 최대 1분 덮던 틈(독립 검토 2026-11-30).
+        let fileNow = alertsFile;
+        try { if (!fileNow && require('./services/warning_source').isBulletin()) fileNow = _WEATHER_ALERTS_MMIS_FILE; } catch (_) { /* 못 읽으면 처음 정한 대로 */ }
+        _writeWeatherAlertsJson(prevForDiff, curr, fileNow);
 
         return sent;
     } catch (err) {
@@ -4883,6 +4910,8 @@ module.exports = {
     _observeZoneSplitQuiet,
     _migrateSplitMemories,
     _writeWeatherAlertsJson,
+    _writeWeatherAlertsTrees,       // [통보문 기준 전환] services/bulletin_live 가 통보문 기준 나무를 앱 파일에 쓸 때
+    _WEATHER_ALERTS_MMIS_FILE,
     _WEATHER_ALERTS_FILE,
     _isSnapshotEmpty,
     _buildUserPushChanges,

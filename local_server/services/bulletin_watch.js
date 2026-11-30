@@ -31,15 +31,17 @@ const DIR = path.join(__dirname, '..', 'data', 'bulletin_watch');
 const KEEP_DAYS = 30;
 // 목록은 3일 전부터 받는다 — 이미 발표·발효된 특보부터 따라가려고(사용자 확정 2026-11-15 「통보문은 3일 전꺼부터 수집해서 관찰하도록 해 이미 발효/발표된 특보들이 있거든」)
 const LOOKBACK_DAYS = 3;
-// 본 통보문은 처음 본 뒤 10일까지 들고 있다(목록에서 빠진 뒤에도) — 통보문 기준 특보현황(bulletin_status)은 들고 있는 통보문만으로 계산하므로,
+// 본 통보문은 처음 본 뒤 SEEN_KEEP_DAYS(15일)까지 들고 있다(목록에서 빠진 뒤에도) — 통보문 기준 특보현황(bulletin_status)은 들고 있는 통보문만으로 계산하므로,
 //   어느 관서에서 특보 통보문이 이 기간 넘게 한 건도 안 나오면 그 관서의 발효 중 특보가 계산에서 빠진다.
 //   사용자 결정 2026-11-18 「10일로 하자」(종전 5일). 실자료(2025-01~2026-11) 최장 공백 3.84일(강원 2026 1-93 → 1-97호) — 5일이면 여유 1.2일뿐이었다.
 //   늘린 값의 비용(실자료 664일 재 봄): 들고 있는 통보문 평균 42 → 84건(최대 224), 계산 평균 0.7 → 0.9ms, 본문 평균 36 → 72KB.
-const SEEN_KEEP_DAYS = 10;
+//   2026-11-23 사용자 「일단 15일 보관토록 수정해줄래 ?」 → 15일 — 약 10일 뒤 점검(README ㉓) 때 참고사항 AI 해석 기록(bulletin_ai_live — 이 기간 지난 통보문 기록을 지운다)이
+//   고친 시점부터 넉넉히 남게. 통보문을 들고 있는 양은 10일 값의 약 1.5배(위 비용으로 어림 — 다시 재지는 않았다). 보충 범위(CATCH_UP_MAX_DAYS 10)는 그대로.
+const SEEN_KEEP_DAYS = 15;
 // [끊긴 동안 보충] 로그인 장애 등으로 목록을 한동안 못 받았으면, 다시 될 때 「마지막으로 목록을 다 받은 날의 하루 전」부터 받는다(최대 CATCH_UP_MAX_DAYS).
 //   사용자 2026-11-18: 로그인이 안 된 동안 빠진 통보문을 다시 되면 모두 받아 생애주기가 저절로 맞게.
 //   없으면: 3일 넘게 끊겼다 돌아오면 그 사이(3일 전보다 앞)에 나온 발표·변경·해제 통보문을 영영 못 본다 — 통보문 기준 특보현황·📋 발자취에서 그 특보가 빠지거나 해제가 안 된 채 남는다.
-//   10일 = 통보문을 기억하는 기간(SEEN_KEEP_DAYS)과 같다 — 그보다 앞의 것은 받아도 곧 지운다. 목록 API 가 10일 범위를 받는 것은 2026-11-18 실제 호출로 확인.
+//   10일 = 종전 통보문을 기억하는 기간(SEEN_KEEP_DAYS — 2026-11-23 부터 15일)과 같게 정했다. 목록 API 가 10일 범위를 받는 것은 2026-11-18 실제 호출로 확인(15일 범위는 시험하지 않아 그대로 둔다).
 const CATCH_UP_MAX_DAYS = 10;
 // 보충은 시작한 지 하루가 지나면 다 못 받았어도 그만둔다(빈 통보문을 그만 보는 EMPTY_GIVE_UP_MIN 과 같은 하루).
 //   없으면: 목록 16개 가운데 하나나 본문 하나가 계속 안 받아지는 동안 매분 10일 치 범위를 끝없이 묻는다(검토에서 12일을 돌려 확인 — 평소의 3배쯤 되는 응답을 계속 받는다).
@@ -196,15 +198,17 @@ function createWatch({ post, login, now = () => Date.now(), dir = DIR, sleep = (
                 emit({ atMs: t2, kind: 'gone', stn: s.stn, office: OFFICES[s.stn], rpt: s.rpt, code, listValue: s.listValue, wasEmpty: s.empty,
                     설명: `${OFFICES[s.stn]} 「${String(s.listValue).trim()}」가 목록에서 사라짐${s.empty ? '(빈 채로 있던 것 — 번호가 바뀌어 다시 올라왔는지 확인)' : ''}` });
             }
-            // 본 기록 정리: 목록에 더는 없고 처음 본 지 SEEN_KEEP_DAYS(10일) 넘은 것만(목록 기간이 날짜 단위라 최대 4일 가까이 남는다 — 그 안에 지우면 「새 통보문」으로 다시 잡힌다)
+            // 본 기록 정리: 목록에 더는 없고 처음 본 지 SEEN_KEEP_DAYS(15일) 넘은 것만(목록 기간이 날짜 단위라 최대 4일 가까이 남는다 — 그 안에 지우면 「새 통보문」으로 다시 잡힌다)
             for (const [code, s] of Object.entries(state.seen)) if (!listed.has(code) && t2 - s.firstMs > SEEN_KEEP_DAYS * 86400e3) delete state.seen[code];
             // 보충 끝: 넓힌 범위의 목록 16개를 다 받고 새 본문도 하나도 안 놓친 회차 — 다음 분부터 평소 기간(3일)으로 돌아간다
             if (catchUp && stat.lists === Object.keys(OFFICES).length * 2 && missed === 0) {
                 emit({ atMs: t2, kind: 'catch_up_done', fromDay: sdDay, 설명: `끊긴 동안의 통보문 보충을 마침(${sdDay} 부터 받음) — 다음부터 평소대로 3일 전부터` });
                 delete state.catchUpFromMs; delete state.catchUpStartedMs; delete state.catchUpPausedUntilMs;
+                state.catchUpEndMs = t2;   // 보충이 끝난 시각 — 통보문 기준 실행기(bulletin_live)가 「보충으로 들어온 통보문으로는 푸시를 내지 않는다」를 지킬 때 본다(보충은 한 회차 안에서 시작해 끝나기도 한다)
             } else if (catchUp && t2 - (state.catchUpStartedMs || t2) >= CATCH_UP_GIVE_UP_MS) {
                 emit({ atMs: t2, kind: 'catch_up_gave_up', fromDay: sdDay, lists: stat.lists, missed, 설명: `끊긴 동안의 통보문 보충을 하루 동안 마치지 못해 그만둠(목록 ${stat.lists}/16 · 못 받은 본문 ${missed}건) — 하루 쉬고 다시 해 본다(그동안은 평소대로 3일 전부터). 빠진 통보문이 있을 수 있다` });
                 delete state.catchUpFromMs; delete state.catchUpStartedMs; state.catchUpPausedUntilMs = t2 + CATCH_UP_GIVE_UP_MS;
+                state.catchUpEndMs = t2;   // 그만둔 것도 「보충이 있었다」로 친다(위와 같은 까닭)
             }
             if (stat.lists === Object.keys(OFFICES).length * 2) { state.started = true; state.listsOkMs = t2; }   // 목록을 다 받은 회차가 있어야 기준이 선다 · listsOkMs = 마지막으로 다 받은 시각(📋 팝업이 통보문이 최신인지 볼 때 — bulletin_status.zoneBulletins)
             save();
@@ -231,7 +235,11 @@ function createWatch({ post, login, now = () => Date.now(), dir = DIR, sleep = (
     }
     /** 목록 16개를 마지막으로 다 받은 시각(ms, 없으면 0). [연계] → services/bulletin_status.run */
     const listsOkMs = () => { load(); return state.listsOkMs || 0; };
-    return { run, readDay, days, bulletins, listsOkMs };
+    /** 끊긴 동안 보충(catch-up) 중인가 — 통보문 기준 푸시는 보충이 끝날 때까지 멈춘다(services/bulletin_live — README 한곳 모음 ①②). 예: catchingUp() → false */
+    const catchingUp = () => { load(); return !!state.catchUpFromMs; };
+    /** 보충이 마지막으로 끝난(또는 그만둔) 시각(없으면 0). 보충은 한 회차 안에서 시작해 끝날 수 있어 catchingUp 만으로는 못 본다(독립 검토 2026-11-30). 예: catchUpEndMs() → 0 */
+    const catchUpEndMs = () => { load(); return state.catchUpEndMs || 0; };
+    return { run, readDay, days, bulletins, listsOkMs, catchingUp, catchUpEndMs };
 }
 
 // ── 실제 dmdw 연결(collect.js 와 같은 요청) ────────────────────────────────────────────
@@ -304,6 +312,8 @@ module.exports = {
     readDay: (d) => getReal().readDay(d),
     bulletins: () => getReal().bulletins(),
     listsOkMs: () => getReal().listsOkMs(),
+    catchingUp: () => getReal().catchingUp(),
+    catchUpEndMs: () => getReal().catchUpEndMs(),
     createWatch, isEmpty, OFFICES, dayOf, hmOf, loginReason, reportLogin,
     _real: { post: realPost, login: realLogin },   // 실제 연결 한 번 시험용(저장 위치를 바꿔 끼울 때)
 };

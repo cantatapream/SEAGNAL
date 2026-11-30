@@ -260,7 +260,7 @@ function compute(bulletins, nowMs, cands = []) {
     //   (적대검증 2026-11-18: 처음엔 AI 가 해제 예고를 바꾼 통보문을 「참고사항 — …」 줄로 넣었다 — AI 가 지어낸 제목이 모든 사용자에게 나가는 길이었다).
     const aiApplied = applyAi(zones, cands);
     fillParents(zones);
-    return { zones, tree: toTree(zones), waiting: waiting.filter((u) => zones[u]), aiApplied, trails };
+    return { zones, tree: toTree(zones, nowMs), waiting: waiting.filter((u) => zones[u]), aiApplied, trails };
 }
 
 /**
@@ -365,12 +365,21 @@ function applyAi(zones, cands) {
  * 단위별 상태 → /api/weather-alerts 와 같은 나무(marine_warning_crawler._buildZoneTreeFromSnapshot 재사용), 출처 표시만 'BULLETIN'.
  * [연계] ← compute(이 파일) / → marine_warning_crawler._buildZoneTreeFromSnapshot
  */
-function toTree(zones) {
+function toTree(zones, nowMs) {
     const info = (z) => ({ wrnTp: z.type, wrnTpNm: z.type, wrnLvlNm: z.level, tmFc: z.tmFc, tmEf: z.tmEf, tmYn: '', clrNtcTm: z.clr || '' });
+    // 발표됐지만 아직 발효 전(정식 특보인데 발효 시각이 아직) = MMIS 나무와 같게 「등급 예비 + 정확한 발효 시각」으로, 부모는 다가오는 칸(upcoming)에 둔다(2026-11-30 통보문 기준 전환).
+    //   없으면: 발효 전 특보가 「지금 발효 중」 칸(current)에 주의보로 들어가, 발효 중만 세는 곳(services/sea_warning_history.extract · 위치기반 경보 'active')이 아직 발효하지 않은 특보를 발효 중으로 읽는다.
+    //   nowMs 를 안 주면 종전대로(가르지 않는다).
+    const pend = (z) => nowMs != null && z.kind === 'formal' && z.efMs > nowMs;
+    const blk = (z) => (pend(z) ? Object.assign(info(z), { wrnLvlNm: '예비' }) : info(z));
     const parents = new Map(), upcomings = new Map(), children = new Map();
     for (const [u, z] of Object.entries(zones)) {
-        if (PARENTS.has(u)) { (z.kind === 'yebi' ? upcomings : parents).set(u, info(z)); const up = z.next || z.upYebi; if (up) upcomings.set(u, info(up)); }   // 발효 중 + 다가오는 특보(다음 정식 또는 예비) = MMIS current·upcoming
-        else if (z.parent) { if (!children.has(z.parent)) children.set(z.parent, new Map()); children.get(z.parent).set(u, info(z)); }
+        if (PARENTS.has(u)) {
+            const isUp = z.kind === 'yebi' || pend(z);
+            (isUp ? upcomings : parents).set(u, blk(z));
+            const up = z.next || z.upYebi; if (up && !isUp) upcomings.set(u, info(up));   // 발효 중 + 다가오는 특보(다음 정식 또는 예비) = MMIS current·upcoming
+        }
+        else if (z.parent) { if (!children.has(z.parent)) children.set(z.parent, new Map()); children.get(z.parent).set(u, blk(z)); }
     }
     const tree = require('../marine_warning_crawler')._buildZoneTreeFromSnapshot({ parents, upcomings, children });
     (function mark(o) { if (!o || typeof o !== 'object') return; if (o.source === 'MARINE_MMIS') o.source = 'BULLETIN'; for (const v of Object.values(o)) mark(v); })(tree);
@@ -472,4 +481,17 @@ async function keepLivePdf(items, exists) {
     return items;
 }
 
-module.exports = { compute, applyAi, fillParents, run, read, toTree, zoneBulletins, keepLivePdf, parseYebiList, itemTimes, yebiReleaseUnits, korTime, YEBI_WAIT_MS, STALE_MS };
+/**
+ * 통보문 자료가 지금 믿을 만한가 — 목록을 마지막으로 다 받은 지 STALE_MS(10분) 안이고, 끊긴 동안을 보충하는 중이 아니다.
+ * 예: listsFresh() → true  ·  (로그인이 12분째 안 됨) → false
+ * @param {number} [nowMs]  @param {{file?: string, watch?: object}} [o] 검사용 바꿔 끼우기
+ * @returns {boolean}
+ * [연계] ← routes/weather.js GET /api/zone-escalations(격상 가능성 카드 — 낡으면 숨김)
+ */
+function listsFresh(nowMs = Date.now(), { file = FILE, watch = require('./bulletin_watch') } = {}) {
+    const st = read(file);
+    if (!st || !(nowMs - (st.listsOkMs || 0) < STALE_MS)) return false;
+    try { return !(watch.catchingUp && watch.catchingUp()); } catch (_) { return false; }
+}
+
+module.exports = { compute, applyAi, fillParents, run, read, toTree, zoneBulletins, keepLivePdf, parseYebiList, itemTimes, yebiReleaseUnits, korTime, listsFresh, YEBI_WAIT_MS, STALE_MS };
