@@ -19,6 +19,8 @@
  *   ③-2 새 카드가 생긴 날은 그날 카드 전체(숨긴 것 빼고)를 news_judge.groupDuplicates 로 한 번 더 묶어 같은 사건 카드를 합친다
  *      (사용자 2026-11-22 「중복내용 제외」 — 판정 묶음에서 빠뜨려 해수부 원산지 점검 한 발표가 카드 4장으로 실렸다).
  *   ①-2 (2026-11-30) 기업마당 지원사업 공고(BIZINFO_API_KEY) 중 어업·수산 것을 뉴스와 같은 판정으로 · 보강 검색어를 운영 검색어에 한 번만 더함(addKeywordsOnce)
+ *   ③-0 (2026-11-30 피클 기준) 3점 이상 기사는 페이지를 미리 읽어 실제 입력일(parsePublished)이 목록 날짜보다 24시간 넘게 앞서면 「옛 기사 다시 올림」으로 뺀다 ·
+ *        대표 기사는 1차 출처 우선(hostTier: 정부 보도자료 > 통신사 > 그 밖)
  *   ④ 새 카드의 대표 기사 페이지에서 og:image·og:site_name 을 읽는다(사진 파일은 저장하지 않는다 — 주소만).
  *   ⑤ 30일이 지난 날짜 파일·조회 수를 지운다. 결과를 state.json 에 남긴다(관리자 화면이 「마지막 갱신·결과」를 띄운다 — 조용한 실패를 막는다).
  * ----------------------------------------------------------------------------
@@ -39,6 +41,7 @@ const { writeFileAtomic } = require('./atomic_write');
 
 const DATA = path.join(__dirname, '..', 'data');
 const KEEP_DAYS = 30;                       // 사용자 「뉴스는 1개월치」
+const STALE_MS = 24 * 3600000;               // 기사 페이지의 실제 입력일이 네이버가 알려 준 날짜보다 이만큼 넘게 앞서면 「옛 기사 다시 올림」으로 뺀다(피클 기준 「24시간 밖의 기사는 무조건 버립니다」)
 const FIRST_WINDOW_MS = 26 * 3600000;       // 처음 돌 때·오래 멈췄다 다시 돌 때 거슬러 보는 길이(어제 아침부터)
 const OVERLAP_MS = 15 * 60000;              // 지난 확인과 15분 겹쳐 본다 — 네이버 색인이 늦게 올라오는 기사를 놓치지 않게(겹친 것은 seen 이 거른다)
 const SEEN_MS = 3 * 86400000, PENDING_MS = 26 * 3600000;
@@ -100,6 +103,52 @@ const idOf = (s) => 'n' + crypto.createHash('sha1').update(String(s)).digest('he
  * 로고로 보이는 사진(주소에 logo·favicon·default)은 버린다 — 견본에서 방송사 로고가 대표사진으로 온 일이 있었다(포항MBC).
  * 예: await realMeta('https://www.kbmaeil.com/article/…') → { image:'https://…/20261120500144.jpg', site:'경북매일' }
  */
+/**
+ * 기사 페이지에서 실제 입력일을 읽는다 — 메타(article:published_time 등)·JSON-LD datePublished·본문 「입력/등록 2026.11.27 10:00」 중 **가장 이른 것**.
+ * (다시 올린 기사는 메타는 새 날짜·본문 「입력」은 옛 날짜인 경우가 있다 — 이른 쪽이 원래 날짜)
+ * 시간대가 없으면 한국 시각. 날짜만 있으면 그날 끝(23:59)으로 본다 — 시각을 모를 때 멀쩡한 기사를 옛것으로 오판하지 않게.
+ * 예: parsePublished('<meta property="article:published_time" content="2026-08-01T10:00:00+09:00">') → Date.parse('2026-08-01T01:00Z') · 못 찾으면 NaN
+ * @param {string} html @returns {number}
+ * [연계] ← realMeta · 검사 test_news_collector
+ * [왜] 사용자 2026-11-30(다른 앱 피클 기준) 「본문 안의 실제 '입력 YYYY-MM-DD'를 확인해서 24시간 밖의 기사는 무조건 버립니다」
+ */
+function parsePublished(html) {
+    const h = String(html || '');
+    const out = [];
+    const iso = (v) => {   // 2026-11-27T10:00:00+09:00 · 2026-11-27 10:00 · 2026.11.27 · 20261127
+        const m = String(v || '').trim().match(/^(\d{4})[-.\/]?(\d{2})[-.\/]?(\d{2})(?:[T\s]+(\d{1,2}):(\d{2})(?::(\d{2}))?)?\s*(Z|[+-]\d{2}:?\d{2})?/);
+        if (!m) return NaN;
+        if (m[4] == null) return Date.UTC(+m[1], m[2] - 1, +m[3], 23 - 9, 59);
+        const tz = m[7] ? (m[7] === 'Z' ? 0 : (m[7][0] === '-' ? -1 : 1) * (parseInt(m[7].slice(1, 3), 10) * 60 + parseInt(m[7].slice(-2), 10))) : 540;
+        return Date.UTC(+m[1], m[2] - 1, +m[3], +m[4], +m[5], +(m[6] || 0)) - tz * 60000;
+    };
+    for (const prop of ['article:published_time', 'og:article:published_time', 'og:regDate', 'pubdate', 'publishdate', 'publish-date', 'datePublished']) {
+        const m = h.match(new RegExp('<meta[^>]+(?:property|name|itemprop)=["\']' + prop + '["\'][^>]*>', 'i'));
+        const c = m && m[0].match(/content=["']([^"']+)["']/i);
+        if (c) out.push(iso(c[1]));
+    }
+    const ld = h.match(/"datePublished"\s*:\s*"([^"]+)"/);
+    if (ld) out.push(iso(ld[1]));
+    const body = h.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/gi, ' ').replace(/<[^>]+>/g, ' ');
+    const re = /(?:기사\s*입력|입력|등록|작성)\s*(?:일|일시)?\s*[:：]?\s*(\d{4})\s*[.\-\/년]\s*(\d{1,2})\s*[.\-\/월]\s*(\d{1,2})\s*일?\.?(?:\s*(?:오전|오후)?\s*(\d{1,2}):(\d{2}))?/g;
+    let m, n = 0;
+    while ((m = re.exec(body)) && n++ < 5) out.push(iso(m[1] + '-' + m[2].padStart(2, '0') + '-' + m[3].padStart(2, '0') + (m[4] != null ? ' ' + m[4].padStart(2, '0') + ':' + m[5] : '')));
+    const ok = out.filter((x) => Number.isFinite(x) && x > Date.UTC(2000, 0, 1));
+    return ok.length ? Math.min(...ok) : NaN;
+}
+
+/**
+ * 출처 등급 — 같은 사건이면 높은 쪽을 카드 대표 기사로(1차 출처 우선). 2 = 정부 보도자료(go.kr·정책브리핑 korea.kr) · 1 = 통신사(연합뉴스·뉴시스·뉴스1) · 0 = 그 밖.
+ * 예: hostTier('mof.go.kr') → 2 · hostTier('yna.co.kr') → 1 · hostTier('kbmaeil.com') → 0
+ * [왜] 사용자 2026-11-30(피클 기준) 「똑같은 정책 소식이면 일반 언론사 재인용보다 해양수산부·해경청 공식 보도자료나 통신사(연합뉴스 등) 1보를 우선」
+ */
+function hostTier(host) {
+    const h = String(host || '').toLowerCase();
+    if (/(^|\.)go\.kr$/.test(h) || /(^|\.)korea\.kr$/.test(h)) return 2;
+    if (/(^|\.)(yna\.co\.kr|yonhapnews\.co\.kr|newsis\.com|news1\.kr)$/.test(h)) return 1;
+    return 0;
+}
+
 async function realMeta(url) {
     try {
         const r = await fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Mobile' }, redirect: 'follow', signal: AbortSignal.timeout(8000) });
@@ -109,7 +158,7 @@ async function realMeta(url) {
         let image = meta('og:image');
         try { image = image ? new URL(image, url).href : ''; } catch (_) { image = ''; }
         if (/logo|favicon|default|noimage|no_image|blank/i.test(image)) image = '';
-        return { image, site: meta('og:site_name').slice(0, 30) };
+        return { image, site: meta('og:site_name').slice(0, 30), published: parsePublished(html) };
     } catch (e) { console.warn('[오늘의 뉴스] 기사 페이지 읽기 실패(사진 없이 기본 그림):', String((e && e.message) || e).slice(0, 100)); return { image: '', site: '' }; }
 }
 
@@ -274,12 +323,19 @@ function createNews({ dir = path.join(DATA, 'news'), configFile = path.join(DATA
                 const failedSet = new Set(), judgeErrors = [];
                 const groups = new Map();   // 같은 묶음 → 그 묶음 카드
                 const fresh = new Set();    // 이번에 새로 만들었거나 대표 기사가 바뀐 카드(사진 읽기)
+                const metaCache = new Map();   // 주소 → 기사 페이지 읽은 것(사진·언론사·입력일) — 입력일 확인과 사진 읽기가 같은 페이지를 두 번 받지 않게
+                const getMeta = (u) => { if (!metaCache.has(u)) metaCache.set(u, Promise.resolve().then(() => meta(u)).catch(() => ({ image: '', site: '' }))); return metaCache.get(u); };
                 const BATCH = require('./news_judge').BATCH;
                 for (let b = 0; b < arts.length; b += BATCH) {
                 const J = await doJudge(arts.slice(b, b + BATCH), known());
                 for (const [k, v] of Object.entries(J.providers || {})) st.providers[k] = (st.providers[k] || 0) + v;
                 judgeErrors.push(...(J.errors || []));
                 for (const i of J.failed || []) failedSet.add(b + i);
+                // 실을 만한 기사(3점 이상)만 기사 페이지를 미리 읽는다 — 다섯 개씩 함께(본문 입력일 확인 · 사진). 기업마당 공고는 등록일이 정확해 건너뛴다.
+                {
+                    const urls = [...new Set((J.results || []).filter((x) => x.score >= MIN_SCORE && cands[b + x.i] && cands[b + x.i].kw !== '@기업마당').map((x) => cands[b + x.i].originallink || cands[b + x.i].link))];
+                    for (let u = 0; u < urls.length; u += 5) await Promise.all(urls.slice(u, u + 5).map(getMeta));
+                }
                 for (const r0 of (J.results || []).slice().sort((x, y) => cands[b + x.i].pubMs - cands[b + y.i].pubMs)) {
                     const r = Object.assign({}, r0, { i: b + r0.i, group: r0.group ? 'b' + b + ':' + r0.group : '' });
                     const a = cands[r.i];
@@ -290,6 +346,16 @@ function createNews({ dir = path.join(DATA, 'news'), configFile = path.join(DATA
                         if (day.rejected.length < REJECT_MAX) day.rejected.push({ title: a.title, desc: a.desc, link: a.originallink || a.link, source: host, pubMs: a.pubMs, score: r.score, reason: r.reason });
                         st.rejected++;
                         continue;
+                    }
+                    // 날짜 함정 — 기사 페이지의 실제 입력일이 네이버 날짜보다 24시간 넘게 앞서면 옛 기사를 다시 올린 것(피클 기준). 「뺀 기사」에 까닭을 남긴다(관리자가 [싣기]로 되살릴 수 있게).
+                    if (a.kw !== '@기업마당') {
+                        const pm = await getMeta(a.originallink || a.link);
+                        if (pm && Number.isFinite(pm.published) && pm.published < a.pubMs - STALE_MS) {
+                            const day = getDay(d);
+                            if (day.rejected.length < REJECT_MAX) day.rejected.push({ title: a.title, desc: a.desc, link: a.originallink || a.link, source: host, pubMs: a.pubMs, score: r.score, reason: '옛 기사 다시 올림 — 기사 페이지 입력일 ' + kstDate(pm.published) + '(목록 날짜보다 ' + Math.round((a.pubMs - pm.published) / 86400000) + '일 앞섬)' });
+                            st.stale = (st.stale || 0) + 1; st.rejected++;
+                            continue;
+                        }
                     }
                     st.kept++;
                     // 같은 사건: 같은 묶음이면 그 묶음 카드 · 이미 실은 카드면 같은 날이거나 새 사실이 없을 때 그 카드에 더한다
@@ -308,10 +374,14 @@ function createNews({ dir = path.join(DATA, 'news'), configFile = path.join(DATA
                     if (card) {
                         card.count = (card.count || 1) + 1;
                         if (host && !card.hosts.includes(host)) card.hosts.push(host);
-                        // 「요약이 가장 충실한 기사」를 대표로 — 원문 요약이 더 긴 기사가 오면 대표를 바꾼다(묶음 안에서만, 이미 실은 카드는 그대로)
-                        if (r.group && groups.get(r.group) === card && fresh.has(card) && card.addedAt === new Date(t0).toISOString() && a.desc.length > (card.rep.desc || '').length) {
+                        // 대표 기사 고르기: ① 1차 출처 우선 — 정부 보도자료 > 통신사 > 그 밖(등급이 높은 기사가 오면 이미 실은 카드라도 대표를 바꾼다 · 사용자 2026-11-30 피클 기준)
+                        //   ② 같은 등급이면 「요약이 가장 충실한 기사」 — 원문 요약이 더 긴 기사(묶음 안에서만, 이미 실은 카드는 그대로)
+                        const tierUp = hostTier(host) > hostTier(card.rep.host);
+                        const sameTier = hostTier(host) === hostTier(card.rep.host);
+                        if (tierUp || (sameTier && r.group && groups.get(r.group) === card && fresh.has(card) && card.addedAt === new Date(t0).toISOString() && a.desc.length > (card.rep.desc || '').length)) {
                             Object.assign(card, { title: a.title, summary: r.summary, summaryFixed: r.summaryFixed });
                             card.rep = { title: a.title, desc: a.desc, link: a.link, originallink: a.originallink, host, pubMs: a.pubMs };
+                            fresh.add(card);   // 대표가 바뀌었으니 사진·언론사 이름을 다시 읽는다
                         }
                         if (r.group && !groups.has(r.group)) groups.set(r.group, card);
                         st.merged++;
@@ -383,7 +453,7 @@ function createNews({ dir = path.join(DATA, 'news'), configFile = path.join(DATA
                     write(f('views.json'), vw);
                 }
                 // ④ 새 카드의 사진·언론사 이름(사진 파일은 저장하지 않는다)
-                for (const c of fresh) { const m = await meta(c.rep.originallink || c.rep.link); c.image = m.image || ''; c.site = m.site || ''; }   // 대표 기사가 바뀐 카드도 다시 읽는다(사진이 다른 기사 것이 되지 않게)
+                for (const c of fresh) { const m = await getMeta(c.rep.originallink || c.rep.link); c.image = m.image || ''; c.site = m.site || ''; }   // 대표 기사가 바뀐 카드도 다시 읽는다(사진이 다른 기사 것이 되지 않게)
                 for (const d of Object.keys(days)) if (DAY_RE.test(d) && (days[d].cards.length || days[d].rejected.length)) { days[d].date = d; days[d].updatedAt = new Date(t0).toISOString(); write(dayFile(d), days[d]); }
                 write(f('seen.json'), seen);
                 write(f('pending.json'), newPending);
@@ -547,5 +617,5 @@ module.exports = {
     run: () => getReal().run(), day: (d) => getReal().day(d), dates: () => getReal().dates(), hit: (d, id, a) => getReal().hit(d, id, a),
     state: () => getReal().state(), keywords: () => getReal().keywords(), setKeywords: (l) => getReal().setKeywords(l), imageKnown: (u) => getReal().imageKnown(u), start: () => getReal().start(),
     adminDay: (d) => getReal().adminDay(d), setHidden: (d, id, h) => getReal().setHidden(d, id, h), publish: (d, i, c) => getReal().publish(d, i, c), runNow: () => getReal().runNow(), running: () => getReal().running(), today: () => getReal().today(),
-    createNews, clean, urlKey, titleKey, kstDate, kstShort, DEFAULT_KEYWORDS, DROP_RE, KEEP_DAYS, KEYWORD_ADDS, BIZ_RE, bizMs,
+    createNews, clean, urlKey, titleKey, kstDate, kstShort, DEFAULT_KEYWORDS, DROP_RE, KEEP_DAYS, KEYWORD_ADDS, BIZ_RE, bizMs, parsePublished, hostTier, STALE_MS,
 };

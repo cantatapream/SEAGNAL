@@ -156,7 +156,7 @@
         host.appendChild(statBox([
             ['마지막 갱신', st.lastRun ? kst(st.lastRun) : '아직 없음'],
             ['결과', !st.lastRun ? '—' : st.ok ? '정상 · 새 카드 ' + (st.added || 0) + '장' : '실패', !st.lastRun ? null : st.ok ? '#34d399' : '#f87171'],
-            ['이번 회차', st.lastRun ? '받음 ' + (st.fetched || 0) + ' → 판정 ' + (st.judged || 0) + ' → 실음 ' + (st.kept || 0) + (st.deduped ? ' · 같은 사건 합침 ' + st.deduped + '장' : '') : '—'],
+            ['이번 회차', st.lastRun ? '받음 ' + (st.fetched || 0) + ' → 판정 ' + (st.judged || 0) + ' → 실음 ' + (st.kept || 0) + (st.deduped ? ' · 같은 사건 합침 ' + st.deduped + '장' : '') + (st.stale ? ' · 옛 기사 다시 올림 ' + st.stale + '건 뺌' : '') : '—'],
             ['판정한 AI', prov || '—'],
         ], runBtn));
         if (st.lastRun && !st.ok) host.appendChild(el('div', 'color:#f87171;font-size:0.8rem;margin:-2px 2px 8px;', '실패 까닭: ' + (st.error || '알 수 없음')));
