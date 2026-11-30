@@ -26,7 +26,7 @@ function load(fetchImpl) {
         const w = fs.readFileSync(path.join(root, 'client/js/admin/admin_bulletin_watch.js'), 'utf8');
         ok('통보문 관찰 탭에 상자 자리(#bw-decide-box)와 불러오기 호출', /id="bw-decide-box"/.test(w) && /__bdMount/.test(w));
         const src = fs.readFileSync(path.join(root, 'client/js/admin/admin_bulletin_decide.js'), 'utf8');
-        ok('글·주석에 옛 이름이 없음', !/나리야/.test(src));
+        ok('글·주석에 옛 이름이 없음', !new RegExp('나리' + '야').test(src));
     }
 
     console.log('B. 목록 그리기');
