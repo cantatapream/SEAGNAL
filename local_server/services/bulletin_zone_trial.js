@@ -188,7 +188,7 @@ function createTrial({ ai = (p) => require('./bulletin_ai').call('interpret', p,
 
     async function ask(q) {
         const t0 = now();
-        let r; try { r = await ai(buildPrompt(q, promptVer)); } catch (e) { r = { success: false, error: String(e && e.message || e) }; }
+        let r; try { r = await ai(buildPrompt(q, promptVer)); } catch (e) { console.warn('[구역 판독 시험] AI 호출 중 예외 — 그 회차는 실패로 남기고 다시 시작하면 다시 묻는다:', q.id, e && e.message); r = { success: false, error: String(e && e.message || e) }; }
         const rec = { at: new Date(t0).toISOString(), ms: now() - t0 };
         if (!r || !r.success) return Object.assign(rec, { ok: false, error: String((r && r.error) || '응답 없음').slice(0, 200) });
         const a = parseAnswer(r.text);
