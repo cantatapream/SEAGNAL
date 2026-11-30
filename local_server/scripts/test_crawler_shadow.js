@@ -53,6 +53,12 @@ const zonesSent = (changes) => (changes || []).filter((c) => c.type === 'CURRENT
     await C.run({});
     ok('새 발효가 생겨도 사용자 푸시 0 · 위치기반 신호 0 · 자식 통보문 보강 0', env.sent.length === n0 && env.dispatched === d0 && env.childTicks === c0, [env.sent.length - n0, env.dispatched - d0, env.childTicks - c0]);
     ok('앱 파일은 그대로이고, 그림자 파일에 MMIS 기준 현황(세 해역)을 쓴다', fs.readFileSync(APP, 'utf8') === appBefore && leafNames(SHADOW).join() === '동해남부남쪽바깥먼바다,동해남부남쪽안쪽먼바다,울산앞바다', fs.existsSync(SHADOW) && leafNames(SHADOW));
+    // 전환 직전에 MMIS 가 보류해 둔 발표(자식 확정 관찰창)가 그림자 동안 얼어 있다가 되돌린 뒤 낡은 채로 나가면 안 된다(전체 재검토 2026-11-30)
+    C._applyChildConfirmGate([{ type: 'UPCOMING_CHANGE', zone: '제주도북부앞바다', curr: { wrnTp: '풍랑', wrnLvl: '주의보', tmEf: '옛 발표' }, childState: { all: [], active: [], meta: {} } }],
+        new C.StateSnapshot({ parents: new Map(), upcomings: new Map([['제주도북부앞바다', { wrnTpNm: '풍랑', wrnLvlNm: '예비', tmFc: 'x', tmEf: 'a' }]]), children: new Map() }), Date.now() - 20 * 60e3);
+    const parked = C._childConfirmPending.size;
+    await C.run({});
+    ok('그림자 주기도 보류실(자식 확정 관찰창)을 돌려서 비운다 — 전환 전에 보류된 발표가 얼어 있지 않다(보내지는 않는다)', parked === 1 && C._childConfirmPending.size === 0 && env.sent.length === n0, [parked, C._childConfirmPending.size, env.sent.length - n0]);
     await C.run({ forceBaselinePush: true, adminToken: 'tok' });
     ok('관리자 수동 실행(시험 푸시)도 통보문 기준일 때는 그림자 — 보내지 않고 앱 파일을 건드리지 않는다', env.sent.length === n0 && fs.readFileSync(APP, 'utf8') === appBefore);
     console.log('C. MMIS 기준으로 되돌림 — 밀린 푸시가 쏟아지지 않는다');

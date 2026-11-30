@@ -77,7 +77,7 @@ const hashOf = (r) => crypto.createHash('sha256').update(JSON.stringify(r || nul
  */
 function createWatch({ post, login, now = () => Date.now(), dir = DIR, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), gapMs = 700, onLogin = () => {} }) {
     const stateFile = path.join(dir, 'state.json');
-    let state = null, loggedIn = false, loginBlockedUntil = 0, running = false;
+    let state = null, loggedIn = false, loginBlockedUntil = 0, running = false, loginsThisRun = 0;
     const load = () => { if (state) return; try { state = JSON.parse(fs.readFileSync(stateFile, 'utf8')); } catch (_) { state = { seen: {} }; } };
     const save = () => { fs.mkdirSync(dir, { recursive: true }); const tmp = stateFile + '.tmp'; fs.writeFileSync(tmp, JSON.stringify(state)); fs.renameSync(tmp, stateFile); };
     const log = (ev) => { fs.mkdirSync(dir, { recursive: true }); fs.appendFileSync(path.join(dir, dayOf(ev.atMs) + '.jsonl'), JSON.stringify(Object.assign({ at: KST(ev.atMs) }, ev)) + '\n'); };
@@ -87,6 +87,10 @@ function createWatch({ post, login, now = () => Date.now(), dir = DIR, sleep = (
         for (let i = 0; i < 2; i++) {
             if (!loggedIn) {
                 if (now() < loginBlockedUntil) throw new Error('로그인 쉬는 중');
+                //   한 회차에 로그인은 두 번까지 — 로그인은 되는데 응답이 계속 「세션 끊김」 꼴(JSON 아님)이면 목록 16개마다 두 번씩, 분당 32번 로그인하게 된다
+                //   (전체 재검토 2026-11-30 재현). 같은 계정을 쓰는 다른 수집이 잠길 수 있다. 넘으면 이번 회차의 남은 호출은 실패로 두고 다음 분에 다시 본다.
+                if (loginsThisRun >= 2) throw new Error('이번 회차에 이미 두 번 로그인함(응답이 계속 세션 끊김 꼴)');
+                loginsThisRun++;
                 // 로그인을 시도할 때마다 결과를 알린다(onLogin) — 안 되면 관리자 푸시(사용자 2026-11-18 「방재기상플랫폼 로그인이 갑자기 안되면 관리자에게 푸시」).
                 //   쉬는 30분 동안은 시도하지 않으므로 알리지도 않는다(실패 상태는 알림 쪽이 들고 있다). 알림이 던져도 수집은 그대로 간다.
                 try { await login(); loggedIn = true; try { onLogin({ ok: true }); } catch (_) { /* 알림 실패가 수집을 막지 않게 */ } }
@@ -111,7 +115,7 @@ function createWatch({ post, login, now = () => Date.now(), dir = DIR, sleep = (
      */
     async function run() {
         if (running) return { skipped: true };
-        running = true;
+        running = true; loginsThisRun = 0;
         const stat = { lists: 0, details: 0, events: 0 };
         const emit = (ev) => { log(ev); stat.events++; };
         try {
@@ -139,8 +143,11 @@ function createWatch({ post, login, now = () => Date.now(), dir = DIR, sleep = (
                     let list;
                     try { list = await call('/rsw/rest/mfp/wrn/retRswWrnRptList.json', Object.assign({ startDate: sd, endDate: ed, stnId: stn, rpt }, rpt === '6' ? { wrnKindNm: '' } : {})); }
                     catch (e) { console.warn('[bulletin_watch] 목록 실패', stn, rpt, e && e.message); emit({ atMs: now(), kind: 'error', stn, rpt, message: String(e.message || e).slice(0, 200), 설명: `${OFFICES[stn]} ${rpt === '7' ? '예비특보' : '특보'} 목록을 못 받음` }); continue; }
+                    //   목록 응답이 배열이 아니면(점검 쪽지 JSON · null · 꼴이 바뀜) 받은 것으로 치지 않는다 — 치면 새 통보문이 하나도 안 들어오는데 「정상」이라
+                    //   멈춤·잠금 없이 낡은 통보문만으로 해제 시각이 지나 거짓 「해제」가 차례로 나간다(전체 재검토 2026-11-30 — 가짜 응답으로 재현).
+                    if (!Array.isArray(list)) { console.warn('[bulletin_watch] 목록 꼴이 아님', stn, rpt); emit({ atMs: now(), kind: 'error', stn, rpt, message: '목록 응답이 배열이 아님: ' + JSON.stringify(list === undefined ? null : list).slice(0, 120), 설명: `${OFFICES[stn]} ${rpt === '7' ? '예비특보' : '특보'} 목록 응답이 목록 꼴이 아님` }); continue; }
                     stat.lists++;
-                    for (const e of Array.isArray(list) ? list : []) {
+                    for (const e of list) {
                         listed.add(e.code);
                         const s = state.seen[e.code];
                         const at = now();
@@ -210,7 +217,10 @@ function createWatch({ post, login, now = () => Date.now(), dir = DIR, sleep = (
                 delete state.catchUpFromMs; delete state.catchUpStartedMs; state.catchUpPausedUntilMs = t2 + CATCH_UP_GIVE_UP_MS;
                 state.catchUpEndMs = t2;   // 그만둔 것도 「보충이 있었다」로 친다(위와 같은 까닭)
             }
-            if (stat.lists === Object.keys(OFFICES).length * 2) { state.started = true; state.listsOkMs = t2; }   // 목록을 다 받은 회차가 있어야 기준이 선다 · listsOkMs = 마지막으로 다 받은 시각(📋 팝업이 통보문이 최신인지 볼 때 — bulletin_status.zoneBulletins)
+            //   본문을 하나라도 못 받은(받다 실패한) 회차는 「다 받은 때」를 올리지 않는다 — 목록만 받고 본문은 계속 503 인 채 「정상」이면 연장·변경 통보문을 못 본 채
+            //   해제 시각이 지나 거짓 「해제」가 나간다(전체 재검토 2026-11-30 — 목록 정상·본문만 120분 실패로 재현: 종전엔 「0분 전에 다 받음」). 한두 분 실패는 다음 분에 올라가고,
+            //   10분 넘게 이어지면 통보문 기준 실행기가 멈추고 화면이 잠긴다(bulletin_status.STALE_MS). 기상청이 본문을 비워 둔 것(받기는 성공)은 여기 해당하지 않는다.
+            if (stat.lists === Object.keys(OFFICES).length * 2) { state.started = true; if (missed === 0) state.listsOkMs = t2; }   // 목록을 다 받은 회차가 있어야 기준이 선다 · listsOkMs = 마지막으로 다 받은 시각(📋 팝업이 통보문이 최신인지 볼 때 — bulletin_status.zoneBulletins)
             save();
             prune();
             return stat;

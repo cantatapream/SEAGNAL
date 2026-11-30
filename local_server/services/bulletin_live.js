@@ -128,8 +128,7 @@ function createLive({
             // ② 푸시(묶음이 없으면 미발송분 재시도만)
             let sent = true;
             try { sent = await send(r.groups); } catch (e) { sent = false; log('푸시 보내기 실패: ' + (e && e.message)); }
-            // ③ 위치기반 경보 신호
-            try { await dispatch(); } catch (e) { log('위치기반 경보 신호 실패(다른 동작 영향 없음): ' + (e && e.message)); }
+            //   상태는 푸시 직후에 저장한다 — 위치기반 신호(단말마다 보내 오래 걸릴 수 있다)를 기다리는 동안 서버가 꺼지면 다시 켠 뒤 같은 푸시가 또 나가던 틈을 줄인다(전체 재검토 2026-11-30).
             const entry = (baseline || r.groups.length || r.skipped.length || diffError)
                 ? { atMs: t, baseline, sent, error: diffError || undefined, groups: r.groups.map((g) => ({ templateId: g.templateId, typeName: g.typeName, level: g.level, zones: g.items.map((i) => i.zones[0]) })), skipped: r.skipped } : null;
             if (baseline) log(`기준선만 세움(푸시 없음) — ${baseline}`);
@@ -138,6 +137,8 @@ function createLive({
             if (s.heldSinceMs) log('다시 받기 시작 — 잠금을 푼다');
             s = { active: true, lastOkMs: t, zones, log: entry ? (s.log || []).concat(entry).slice(-LOG_KEEP) : (s.log || []) };
             save();
+            // ③ 위치기반 경보 신호
+            try { await dispatch(); } catch (e) { log('위치기반 경보 신호 실패(다른 동작 영향 없음): ' + (e && e.message)); }
             return { groups: r.groups, baseline, sent, skipped: r.skipped };
         } finally { running = false; }
     }

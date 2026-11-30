@@ -41,6 +41,10 @@ const CHILDISH = /연안바다|평수구역|제외|\s중\s/;
 //   과거 표본 585건 중 참고사항에 이 말이 든 48건은 전부 자식 해역만 바뀌는 문장이었다(부모 전체가 바뀐 것 0). 관찰 기록 214건 중 1건(대전 예비 제11-6호).
 const CHILD_TALK = /특정관리해역|연안바다|평수구역|제외/;   // 공백을 뺀 근거 문장에 쓴다(「연안 바다」) · 「A(B 제외)」도 부모 전체가 아니다(독립 검토 2026-11-23 — 실제 제주 7-43호 「제주도앞바다(북부앞바다 제외)는 … 해제 예고를 연장」이 북부앞바다까지 후보였다)
 const childTalk = (ev) => CHILD_TALK.test(norm(ev)) || /\s중\s/.test(String(ev || ''));
+// 표현이 자식 해역을 직접 말하는가(과제 ⑦) — 「A 중 B」「A(평수구역)」「남동연안바다」. 「제외」는 여기 없다(빼는 꼴은 자식 단위로 못 정한다 — 종전대로 확인필요).
+// 근거 문장(공백 뺀 글)에 있으면 자식 단위 덧씌우기를 하지 않는 말 — 빼는 말·남기는 말·부정
+const KEEP_TALK = /제외|외의|이외|외에는|만남기|나머지|뺀|빼고|하지않|않습니다|않고|않으나|유지/;
+const CHILD_EXPR = /연안바다|평수구역|\s중\s|중(?=[가-힣.·]*(?:연안바다|평수구역))/;
 // 시각 꼴: 「17일」만은 안 된다 — 날+시간대 또는 시각(「17일 오전(09시~12시)」 「17일 06시」 「오늘 밤」)
 const TIMEISH = /(\d+\s*시|새벽|아침|오전|낮|오후|저녁|밤|늦은|이른)/;
 let _oz = null;
@@ -128,16 +132,59 @@ function checkEvent(e, item, bodyZones, bodyOnly) {
     //   클로드·업스테이지 10개 설정이 모두 「예비취소 — 충남앞바다」로 뽑았고 검사를 통과했다(그때 본체는 이미 주의보라 덮을 예비가 없었을 뿐 — 본체가 예비였으면 본체 예비까지 지웠다).
     //   실제 변화는 규칙이 맡는다(통보문 본문의 항목 · 예비 목록 — 이번에도 11:04 예비 목록 「없음」으로 평수구역 예비를 지웠다). 사용자 「수정하기 위한 절차를 진행해줄래 ?」.
     //   「위 해역」(위 갈래 — 본문의 실제 단위에만, 부모로 넓히지 않음)은 이 검사보다 앞에서 끝난다(독립 검토 2026-11-23: 그 길까지 막으면 옳은 자식 단위 덧씌우기를 잃는다).
-    if (auto && childTalk(e.근거문장)) return { 판정: '확인필요', 까닭: '근거 문장이 딸린 해역(특정관리해역·연안바다·평수구역·제외)을 말한다 — 부모 이름으로 덧씌우면 본체·다른 자식까지 바뀐다(실제 변화는 본문·예비 목록 규칙이 맡는다)' };
+    // [과제 ⑦ 2026-11-30] 다만 AI 가 그 자식을 **표현으로 직접 적었고** 규칙이 그것을 자식 단위로만 펼칠 수 있으면 그 자식 단위에만 덧씌운다(childUnits — 부모·형제는 건드리지 않는다).
+    //   사용자 「가를 진행하고」(가 = 과제 ⑦ 구현, 막이 먼저). 없으면: 자식만 바뀐 변화가 참고사항에만 적힌 때 관리자가 없으면 그대로 빠진다
+    //   (실제 제주 2026 제10-25호 — 발효 전 해제된 남동연안바다가 「예비특보는 해제」라는 참고사항과 달리 23:07~06:00 예비로 남았다).
+    const childExpr = auto && CHILD_EXPR.test(String(e.해역표현 || ''));
+    if (auto && !childExpr && childTalk(e.근거문장)) return { 판정: '확인필요', 까닭: '근거 문장이 딸린 해역(특정관리해역·연안바다·평수구역·제외)을 말한다 — 부모 이름으로 덧씌우면 본체·다른 자식까지 바뀐다(실제 변화는 본문·예비 목록 규칙이 맡는다)' };
     // 자동 반영 종류는 해역을 문장에서 직접 읽을 수 있을 때만(적대검증 2026-11-16) — 해역 낱말 없는 표현은 어느 해역인지 못 정한다 → 관리자 확인
     if (auto && !SEA.test(String(e.해역표현 || ''))) return { 판정: '확인필요', 까닭: '해역 이름이 없는 표현 — 어느 해역인지 문장만으로 못 정한다' };
     if (auto && !ev.includes(ex)) return { 판정: '확인필요', 까닭: '해역 표현이 근거 문장 안에 없다' };
     //   자식(연안바다·평수구역)·「제외」·「A 중 B」를 말한 표현은 규칙이 부모로 접어 형제 자식까지 걸린다 → 관리자 확인(부모 이름만 = 자식 전부, 확정 규칙)
+    if (childExpr) {
+        const cu = childUnits(e, item);
+        if (cu.zones) return Object.assign(finishAuto(e, item, ev, cu.zones, '자식 단위에만'), { exact: true });
+        return { 판정: '확인필요', 까닭: cu.why, zones: T.resolveZones(e.해역표현, { office: item.office }) || undefined };
+    }
     if (auto && CHILDISH.test(String(e.해역표현 || ''))) return { 판정: '확인필요', 까닭: '자식 해역·제외를 말한 표현 — 부모 전체로 덧씌우면 안 된다', zones: T.resolveZones(e.해역표현, { office: item.office }) || undefined };
     const zones = T.resolveZones(e.해역표현, { office: item.office, bodyZones: auto ? undefined : bodyZones });
     if (!zones || !zones.length) return { 판정: '확인필요', 까닭: '해역 표현을 규칙이 펼치지 못했다' };
     if (!auto) return { 판정: '참고', 까닭: '자동으로 덧씌우지 않는 종류(기록만)', zones };
     return finishAuto(e, item, ev, zones, '');
+}
+
+/**
+ * 자식을 말한 해역 표현을 자식 단위로 펼친다 — 정확히 자식 단위로만 펼쳐질 때만 준다(과제 ⑦, 2026-11-30).
+ * 예: ({해역표현:'제주도동부앞바다 중 남동연안바다', 근거문장:'제주도동부앞바다 중 남동연안바다의 풍랑 예비특보는 해제하나 …'}, {office:'제주청'})
+ *       → { zones:['제주도동부앞바다중남동연안바다'] }
+ *     ({해역표현:'제주도서부앞바다 중 북서.남서연안바다', …}) → { why:'… 부모 단위가 섞였다 …' }   // 규칙이 부모 + 자식 셋으로 넓게 펼친다(표본 검산 5건)
+ * 막이(하나라도 걸리면 종전대로 확인필요):
+ *   · 근거 문장이나 표현에 「제외」 — 무엇을 뺀 나머지인지 자식 단위로 못 정한다
+ *   · 표현이 근거 문장 안에 그대로 없다 — AI 가 지어낸 이름
+ *   · 근거 문장에 빼는 말·남기는 말(외의·이외·나머지·유지·…하지 않) — 그 자식이 바뀌는 쪽인지 남는 쪽인지 못 가린다
+ *   · 근거 문장에 표현 밖의 다른 자식 이름이 더 있다(「B 는 유지하고 C 는 해제」)
+ *   · 규칙이 못 펼친다 — 본문 규칙(부모 이름 + 그 부모의 자식)으로 읽히는 꼴만 펼친다. 부모 없는 자식 이름·「A 중 B, C, D」「A 중 B과 C」·어림 풀이는 안 쓴다
+ *     (없으면: 「충남북부앞바다중천수만평수구역」을 충남남부의 평수구역으로 풀어 엉뚱한 해역의 예비를 지운다 — 독립 검토 재현)
+ *   · 펼친 결과에 부모 단위가 하나라도 있다 — 묶음 이름·점으로 이은 이름·별칭을 부모 전체로 읽은 것(없으면: 자식만 해제한 글로 부모와 형제 자식까지 지운다)
+ * @param {{해역표현:string, 근거문장:string}} e  @param {{office:string}} item
+ * @returns {{zones?:string[], why?:string}}
+ * [연계] ← checkEvent(이 파일) / → bulletin_ai_trial.resolveZones(units) · 결과는 exact 후보 → bulletin_status.applyAi(그 단위에만)
+ */
+function childUnits(e, item) {
+    const expr = String(e.해역표현 || ''), ev = norm(e.근거문장);
+    if (/제외/.test(norm(expr)) || /제외/.test(ev)) return { why: '자식 해역·제외를 말한 표현 — 「제외」가 있어 어느 자식 단위인지 못 정한다(부모 전체로 덧씌우면 안 된다)' };
+    if (!ev.includes(norm(expr))) return { why: '해역 표현이 근거 문장 안에 없다' };
+    // 「빼는 말·남기는 말」이 있으면 그 자식이 바뀌는 쪽인지 남는 쪽인지 글자로 못 가린다(독립 검토 2026-11-30 — 「남동연안바다 외의 … 해제」「남동연안바다는 유지하고 우도연안바다는 해제」에
+    //   AI 가 남동연안바다를 적으면 뜻과 반대로 덧씌운다). 없으면: 남아야 할 자식의 예비·해제 예고를 지운다.
+    if (KEEP_TALK.test(ev)) return { why: '근거 문장에 빼거나 남기는 말(외의·이외·나머지·유지·…하지 않)이 있어 그 자식이 바뀌는 쪽인지 못 정한다' };
+    // 표현에 적지 않은 다른 자식 이름이 근거 문장에 더 있으면(「B 는 …, C 는 해제」) 어느 자식 이야기인지 못 정한다 — 표현을 뺀 나머지 글에 자식 낱말이 남는가로 본다.
+    if (CHILD_TALK.test(ev.split(norm(expr)).join(''))) return { why: '근거 문장에 표현 밖의 다른 딸린 해역(연안바다·평수구역·특정관리해역)이 더 있다 — 어느 자식 이야기인지 못 정한다' };
+    const units = T.resolveZones(expr, { office: item.office, units: true });
+    //   units = 본문 규칙이 그대로 읽은 것만(부모 이름과 그 부모의 자식 — 어림 풀이 없음). 부모 없이 자식 이름만 적은 표현(「남동연안바다」)·「A 중 B과 C」는 여기서 못 펼친다.
+    if (!units || !units.length) return { why: '자식 해역을 말한 표현을 규칙이 자식 단위로 펼치지 못했다(부모 이름과 그 자식을 함께 적은 꼴만 펼친다) — 부모 전체로 덧씌우면 안 된다' };
+    const { PARENTS } = require('../analysis/bulletin_survey/lifecycle_check');
+    if (units.some((u) => PARENTS.has(u))) return { why: '자식 해역을 말한 표현인데 펼친 결과에 부모 단위가 섞였다 — 부모 전체로 덧씌우면 안 된다' };
+    return { zones: units };
 }
 
 /**
@@ -229,13 +276,16 @@ function createLive({ ai = (p) => require('./bulletin_ai').call('interpret', p, 
         // 지금 관찰기가 들고 있는 판만 — 참고사항이 고쳐진 옛 판·같은 호를 다시 낸 앞 판의 해석은 쓰지 않는다(규칙 latest() 와 같은 규칙, 적대검증 2026-11-16)
         const cur = watch.bulletins().filter((b) => b && b.result && b.result.tmIn);
         const live = new Set(cur.map(keyOf));
+        //   특보와 예비특보는 호 번호를 따로 매겨 같은 호가 흔하다(「예비 제11-51호」와 「특보 제11-51호」) — 열쇠에 종류를 넣는다. 규칙 latest() 도 특보·예비 목록을 따로 넘겨받는다.
+        //   없으면: 예비 통보문에서 나온 후보가, 같은 번호의 특보 통보문이 나중에 들어오는 순간 사라져 이미 덧씌운 상태가 되돌아간다(전체 재검토 2026-11-30 재현 — 실자료에서 참고사항 있는 통보문의 6.5%가 10일 안에 겹친다).
+        const hk = (b) => b.office + '|' + (b.rpt === '7' ? '예비' : '특보') + '|' + String(b.result.tmFc).slice(0, 4) + '|' + b.result.t1Title;
         const lastIn = new Map();
-        for (const b of cur) { const h = b.office + '|' + String(b.result.tmFc).slice(0, 4) + '|' + b.result.t1Title; if (!(lastIn.get(h) >= b.result.tmIn)) lastIn.set(h, b.result.tmIn); }
+        for (const b of cur) { const h = hk(b); if (!(lastIn.get(h) >= b.result.tmIn)) lastIn.set(h, b.result.tmIn); }
         const out = [];
         for (const [k, d] of Object.entries(st.done)) {
             if (!d.ok || !live.has(k)) continue;
             const b = cur.find((x) => x.code === d.code);
-            if (b && lastIn.get(b.office + '|' + String(b.result.tmFc).slice(0, 4) + '|' + b.result.t1Title) > b.result.tmIn) continue;
+            if (b && lastIn.get(hk(b)) > b.result.tmIn) continue;
             for (const e of d.events) if (e.판정 === '후보') out.push({ 종류: e.종류, zones: e.zones, exact: !!e.exact, office: d.office, ho: d.ho, inMs: d.inMs, 시간_전: e.시간_전 || null, 시간_후: e.시간_후 || null, 근거문장: e.근거문장 });
         }
         return out.sort((a, b) => a.inMs - b.inMs);
@@ -273,8 +323,21 @@ function reportMarkdown(entries, applied) {
 
 let real = null;
 const getReal = () => (real = real || createLive());
+/**
+ * ② 참고사항 해석이 꺼져 있는가 — 순서에 든 AI 가 하나도 안 남았을 때(전부 [삭제]).
+ * 예: interpretOff({ order:['claude2','claude1'], removed:['claude1','claude2'] }) → true / interpretOff({ order:['claude2'], removed:[] }) → false
+ * @param {{order?:string[], removed?:string[]}} cfg bulletin_ai.getConfig().interpret  @returns {boolean}
+ * [연계] ← module.exports.candidates(이 파일) → bulletin_status.run 이 후보를 받지 않는다
+ */
+function interpretOff(cfg) {
+    const order = (cfg && cfg.order) || [], removed = (cfg && cfg.removed) || [];
+    return order.length === 0 || order.every((id) => removed.includes(id));
+}
+
 module.exports = {
-    run: () => getReal().run(), candidates: () => getReal().candidates(), entries: () => getReal().entries(),
+    //   candidates: 관리자가 「AI 모델 설정 → ② 참고사항 해석」의 AI 를 **모두 뺀** 동안에는 이미 만들어 둔 후보도 덧씌우지 않는다(interpretOff) — 틀린 후보가 푸시로 나갔을 때 배포 없이 멈추는 길.
+    //   없으면: ② 를 꺼도 새 해석만 멈추고 앞서 만든 후보는 그 통보문을 들고 있는 동안(15일) 계속 덧씌워진다(전체 재검토 2026-11-30).
+    run: () => getReal().run(), candidates: () => (interpretOff(require('./bulletin_ai').getConfig().interpret) ? [] : getReal().candidates()), entries: () => getReal().entries(),
     enabled: process.env.BULLETIN_AI_LIVE_DISABLE !== '1',
-    createLive, checkEvent, bodyUnits, promptOf, contextOf, itemOf, keyOf, reportMarkdown, AUTO,
+    createLive, checkEvent, bodyUnits, interpretOff, promptOf, contextOf, itemOf, keyOf, reportMarkdown, AUTO,
 };

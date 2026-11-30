@@ -215,9 +215,11 @@
     }
     /** 「특보 기준」 칸을 다시 그린다. [연계] ← renderBulletinWatchAdminTab · sourceAction / → GET /api/admin/warning-source */
     function refreshSource() {
-        fetch('/api/admin/warning-source').then(function (r) { return r.json(); }).then(function (j) {
+        //   오류 응답(관리자 로그인 만료 401 등)을 「MMIS 기준」으로 그리지 않는다 — 실제로는 통보문 기준인데 MMIS 로 보이면 관리자가 거꾸로 누른다(전체 재검토 2026-11-30).
+        fetch('/api/admin/warning-source').then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { j.__http = r.status; j.__ok = r.ok; return j; }); }).then(function (j) {
             var a = document.getElementById('bw-source-status'), b = document.getElementById('bw-source-log');
             if (!a) return;
+            if (!j.__ok || j.ok === false || !j.source) { a.innerHTML = '<b style="color:#f87171">상태를 불러오지 못했습니다(' + esc(j.__http === 401 || j.__http === 403 ? '관리자 로그인이 필요합니다 — HTTP ' + j.__http : (j.error || 'HTTP ' + j.__http)) + ').</b> 지금 어느 기준인지 알 수 없습니다.'; if (b) b.innerHTML = ''; return; }
             var t = sourceText(j); a.innerHTML = t.head; if (b) b.innerHTML = t.log;
         }).catch(function () { var a = document.getElementById('bw-source-status'); if (a) a.textContent = '상태를 불러오지 못했습니다.'; });
     }
@@ -240,6 +242,7 @@
     window.renderBulletinWatchAdminTab = renderBulletinWatchAdminTab;
     window.__bwSource = sourceAction;
     window.__bwSourceText = sourceText;   // 검사용
+    window.__bwRefreshSource = refreshSource;   // 검사용
     window.__bwTrial = trialAction;
     window.__bwDownload = download;
     window.__bwTrialText = trialText;   // 검사용
