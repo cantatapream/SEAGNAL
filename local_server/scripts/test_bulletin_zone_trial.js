@@ -25,6 +25,18 @@ const listOf = (office) => (OZ[office] || []).flatMap((p) => [p, ...LC.childrenO
         ok('칸이 다 있다(관서·종류·1차 표현·문장·묶음)', SAMPLE.every((q) => q.office && q.kind && q.expr && q.sentence && q.set && q.cat && Array.isArray(q.truth)));
     }
 
+    console.log('A2. 실제 통보문 문장 문제지');
+    {
+        const REAL = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'analysis', 'bulletin_survey', 'ai_zone_trial_sample_real.json'), 'utf8'));
+        const ZS = require('../config/zone_split'), cur = (office) => (OZ[office] || []).filter((p) => LC.PARENTS.has(p) && !ZS.isOldName(p)).flatMap((p) => [p, ...LC.childrenOf(p)]);
+        ok('문제 216개 · id 가 겹치지 않고 처음 문제지와도 안 겹친다', REAL.length === 216 && new Set(REAL.map((q) => q.id)).size === 216 && !REAL.some((q) => SAMPLE.some((x) => x.id === q.id)), REAL.length);
+        const bad = REAL.filter((q) => !q.truth.every((u) => cur(q.office).includes(u)));
+        ok('정답은 모두 그 관서의 지금 해역 목록(지시문에 주는 목록)에 있는 이름이다', bad.length === 0, bad.slice(0, 3).map((q) => q.id));
+        ok('칸이 다 있고 「위 해역」 표현은 없다(그건 규칙이 본문으로 맡는다)', REAL.every((q) => q.office && q.kind && q.expr && q.sentence && q.set && q.cat && q.src && Array.isArray(q.truth)) && !REAL.some((q) => /^위\s*(구역|해역|지역)/.test(q.expr.trim())));
+        const ch = REAL.find((q) => q.kind === '해제예고변경');
+        ok('해제예고변경 문제에만 그 종류 뜻이 붙는다(처음 문제지의 지시문은 그대로)', T.buildPrompt(ch).includes('해제예고변경 = 특보 해제 예고 시각을 바꿈') && !T.buildPrompt(SAMPLE[0]).includes('해제예고변경 ='));
+    }
+
     console.log('B. 지시문');
     {
         const q = SAMPLE.find((x) => x.office === '광주청' && x.after), p = T.buildPrompt(q);
@@ -137,7 +149,7 @@ const listOf = (office) => (OZ[office] || []).flatMap((p) => [p, ...LC.childrenO
         srv2.close(); vv = seenV.join(',');
         ok('?v= 변형 이름이 시험 기능까지 그대로 넘어간다 · 없으면 config', vv === 'sonnet-low,haiku-medium,haiku-medium,haiku-low-p2,config', vv);
         ok('변형 목록은 못 박혀 있다 — 모르는 이름·객체 기본 속성은 config 로(비싼 모델을 열쇠로 못 고른다)', T.vid('opus-max') === 'config' && T.vid('constructor') === 'config' && T.vid('sonnet-low') === 'sonnet-low'
-            && Object.keys(T.VARIANTS).join(',') === 'config,haiku-medium,haiku-high,sonnet-low,sonnet-medium,haiku-low-p2,haiku-medium-p2,haiku-low-p3,haiku-medium-p3,sonnet-low-p3', Object.keys(T.VARIANTS));
+            && Object.keys(T.VARIANTS).join(',') === 'config,haiku-medium,haiku-high,sonnet-low,sonnet-medium,haiku-low-p2,haiku-medium-p2,haiku-low-p3,haiku-medium-p3,sonnet-low-p3,real-config,real-haiku-low-p3,real-sonnet-low-p3', Object.keys(T.VARIANTS));
         const other = await Promise.all([['POST', '/api/admin/bulletin-ai-trial/start?trial=4'], ['POST', '/api/admin/warning-source'], ['POST', '/api/admin/bulletin-ai/config'], ['POST', '/api/admin/bulletin-ai/compare/start']].map(([m, p2]) => hit(m, p2, { 'X-Automation-Token': KEY })));
         ok('다른 시험·전환·설정은 여전히 열쇠로 안 열린다(401)', other.every((c) => c === 401), other);
         srv.close();

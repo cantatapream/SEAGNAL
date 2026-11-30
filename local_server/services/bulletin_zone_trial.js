@@ -12,11 +12,11 @@
  *       앞선 두 번의 시험은 작업 세션의 보조 AI 가 문제지를 한꺼번에 읽은 것이라 운영 그대로가 아니었다(analysis/bulletin_survey/README.md ⑦).
  *
  * [연계]
- *  - 사용 파일     : analysis/bulletin_survey/ai_zone_trial_sample.json(문제지) · office_zones.json(관서별 해역) · config/zone_group_map.js(묶음 이름) ·
+ *  - 사용 파일     : analysis/bulletin_survey/ai_zone_trial_sample.json(문제지 896) · ai_zone_trial_sample_real.json(실제 통보문 문장 216) · office_zones.json(관서별 해역) · config/zone_group_map.js(묶음 이름) ·
  *                    config/zone_split.js(옛 이름 가리기) · analysis/bulletin_survey/lifecycle_check.js(PARENTS·childrenOf)
  *  - 서버 API      : routes/bulletin_watch.js GET /api/admin/bulletin-zone-trial · POST …/start · POST …/stop · GET …/report.md
  *                    (관리자 토큰 또는 자동 반영 열쇠 — 이 시험만 열쇠로 시작·멈춤까지 연다)
- *                    모두 ?v=config(기본)|haiku-medium|haiku-high|sonnet-low|sonnet-medium|haiku-low-p2|haiku-medium-p2|haiku-low-p3|haiku-medium-p3|sonnet-low-p3 — 모델·지시문을 바꿔 재는 변형(VARIANTS, 답 파일이 변형마다 따로)
+ *                    모두 ?v=config(기본)|haiku-medium|haiku-high|sonnet-low|sonnet-medium|haiku-low-p2|haiku-medium-p2|haiku-low-p3|haiku-medium-p3|sonnet-low-p3|real-config|real-haiku-low-p3|real-sonnet-low-p3 — 모델·지시문·문제지를 바꿔 재는 변형(VARIANTS, 답 파일이 변형마다 따로)
  *  - 저장          : data/bulletin_zone_trial_<판>.json(답 — 멈췄다 다시 시작하면 이어서)
  *  - 호출처        : routes/bulletin_watch.js / → services/bulletin_ai.call('interpret')
  *  - 검사          : scripts/test_bulletin_zone_trial.js
@@ -47,7 +47,14 @@ const VARIANTS = {
     'haiku-low-p3': { label: '클로드 키1 · 하이쿠 5.5 · low · 따져 보고 답하기', key: 'claude1', model: 'claude-haiku-5-5', effort: 'low', prompt: 3 },
     'haiku-medium-p3': { label: '클로드 키1 · 하이쿠 5.5 · medium · 따져 보고 답하기', key: 'claude1', model: 'claude-haiku-5-5', effort: 'medium', prompt: 3 },
     'sonnet-low-p3': { label: '클로드 키1 · 소넷 5.5 · low · 따져 보고 답하기', key: 'claude1', model: 'claude-sonnet-5-5', effort: 'low', prompt: 3 },
+    // 실제 통보문 문장 문제지(sample:'real' — ai_zone_trial_sample_real.json 216문제). 보탠 지시문(PROMPT_2)은 처음 문제지(896)의 틀린 꼴을 보고 썼다 —
+    //   그 지시문을 쓸 때 보지 않은 문장으로 다시 잰다(사용자 2026-12-01 「하이쿠 로우, 따져보고 답하기로 진행」).
+    //   문제 = 표본 585건의 실제 사건 가운데 규칙이 구역을 읽는 것 171(정답 = 규칙이 읽은 구역) + 딸린 해역을 말해 사람이 뜻을 읽어 둔 것 35 + 지시문을 쓰기 전에 지어 둔 함정 10.
+    'real-config': { label: '실제 문장 · 운영 설정 그대로(답만 받기)', sample: 'real' },
+    'real-haiku-low-p3': { label: '실제 문장 · 클로드 키1 · 하이쿠 5.5 · low · 따져 보고 답하기', key: 'claude1', model: 'claude-haiku-5-5', effort: 'low', prompt: 3, sample: 'real' },
+    'real-sonnet-low-p3': { label: '실제 문장 · 클로드 키1 · 소넷 5.5 · low · 따져 보고 답하기', key: 'claude1', model: 'claude-sonnet-5-5', effort: 'low', prompt: 3, sample: 'real' },
 };
+const SAMPLE_REAL_FILE = path.join(__dirname, '..', 'analysis', 'bulletin_survey', 'ai_zone_trial_sample_real.json');
 const fileOf = (v) => (v === 'config' ? STATE_FILE : path.join(__dirname, '..', 'data', `bulletin_zone_trial_${VERSION}_${v}.json`));
 /** 변형의 AI 호출 — config 는 운영 순서(bulletin_ai), 나머지는 그 칸에 모델·노력을 정해 직접(llm_chain.callDirect). [연계] ← getReal */
 function aiOf(v) {
@@ -105,7 +112,7 @@ ${(z.group[q.office] || []).length ? `\n## 묶음 이름 풀이(문장에 이 �
 - 1차가 뽑은 해역 표현: ${q.expr}
 - 문장: ${q.sentence}
 
-종류 뜻: 예비취소 = 예비특보를 해제·취소함 / 정확해제시각 = 특보를 ○시를 기해 해제 / 해제예고연장 = 특보 해제 예고 시각을 늦춤.
+종류 뜻: 예비취소 = 예비특보를 해제·취소함 / 정확해제시각 = 특보를 ○시를 기해 해제 / 해제예고연장 = 특보 해제 예고 시각을 늦춤.${q.kind === '해제예고변경' ? ' / 해제예고변경 = 특보 해제 예고 시각을 바꿈.' : ''}
 한 문장에 사건이 여럿일 수 있다. **위 종류·「1차가 뽑은 해역 표현」·「바뀐 시각」이 가리키는 사건 하나**에 대해서만 답한다. 다만 1차 표현은 틀렸을 수 있다 — 문장의 뜻과 다르면 문장을 따른다.
 「위 해역」「위 구역」처럼 문장에 해역 이름이 없으면 1차 표현이 가리키는 구역으로 답한다.
 
@@ -291,7 +298,7 @@ function reportMarkdown(rows, st, cfg) {
 const reals = {};
 /** 변형 이름 → 실행기(모르는 이름은 운영 설정 그대로). 예: getReal('sonnet-low') [연계] ← module.exports */
 const vid = (v) => (Object.prototype.hasOwnProperty.call(VARIANTS, v) ? v : 'config');
-const getReal = (v) => { const k = vid(v); return (reals[k] = reals[k] || createTrial({ ai: aiOf(k), file: fileOf(k), variant: k })); };
+const getReal = (v) => { const k = vid(v); return (reals[k] = reals[k] || createTrial({ ai: aiOf(k), file: fileOf(k), variant: k, sampleFile: VARIANTS[k].sample === 'real' ? SAMPLE_REAL_FILE : SAMPLE_FILE })); };
 module.exports = {
     VERSION, REPEAT, VARIANTS: Object.fromEntries(Object.entries(VARIANTS).map(([k, d]) => [k, d.label])), vid,
     start: (v) => getReal(v).start(), stop: (v) => getReal(v).stop(), status: (v) => getReal(v).status(),
