@@ -73,5 +73,43 @@ console.log('E. 앱 매핑 — 제주 해역은 전부 JEJU(제주도해상), �
     ok('새 두 구역 포함', ['제주도남서쪽바깥먼바다', '제주도남동쪽바깥먼바다'].every((z) => jeju.some(([k]) => k === z)));
     ok('표시명 JEJU → 제주도해상', /'JEJU':\s*'제주도해상'/.test(src));
 }
+console.log('F. 날씨 칸이 두 줄(「흐리고↵한때 비」) — 2026-11-28 18시판 실제 글(2026-11-29 운영: 이 판을 못 읽고 27일 판으로 물러나 8일이 「정보 없음」)');
+{
+    const T28 = '4.해상날씨\n구역\n03일(목)04일(금)05일(토)\n06일(일)07일(월)08일(화)\n오전오후오전오후오전오후\n'
+        + '제주도\n해상\n날씨구름많음맑음맑음흐림\n흐리고\n한때 비\n흐림흐림흐림흐림\n파고(m)0.50.50.50.5~10.5~1.50.5~1.51~2.51.5~2.51.5~3\n'
+        + '남해서부\n해상\n날씨구름많음맑음흐림흐림흐림흐림흐리고 비흐리고 비흐림\n파고(m)0.50.50.50.50.5~10.5~10.5~30.5~20.5~3\n' + TAIL;
+    const r = parse(T28, '제주도', '202611281800');
+    ok('읽힌다(종전엔 null)', !!r);
+    ok('7일 오전 = 「흐리고 한때 비」(두 줄을 한 칸으로) · 그 뒤 칸이 밀리지 않는다', r && r.wf7Am === '흐리고 한때 비' && r.wf7Pm === '흐림' && r.wf8 === '흐림', r);
+    ok('10일(12월 8일) = 흐림 1.5~3', r && r.wf10 === '흐림' && r.wh10A === 1.5 && r.wh10B === 3);
+    const n = parse(T28, '남해서부', '202611281800');
+    ok('남해서부 줄(한 줄 「흐리고 비」)도 그대로', n && n.wf9 === '흐리고 비' && n.wf10 === '흐림');
+}
+console.log('G. 앱 중기 날씨 그림 — 「흐리고 한때 비」가 ❓ 가 아니다(2026-11-29 사용자 화면)');
+{
+    const src = fs.readFileSync(path.join(__dirname, '../../client/js/forecast/outlook/forecast.js'), 'utf8');
+    const map = src.slice(src.indexOf('const MID_TERM_WEATHER_EMOJI'), src.indexOf('};', src.indexOf('const MID_TERM_WEATHER_EMOJI')) + 2);
+    const fn = src.match(/function midTermWeatherToEmoji\(text\) \{[\s\S]*?\n\}/)[0];
+    const emoji = new Function(map.replace('const ', 'var ') + '\n' + fn + '\nreturn midTermWeatherToEmoji;')();
+    ok('흐리고 한때 비 → 🌧️ · 구름많고 가끔 눈 → 🌨️ · 흐리고 한때 소나기 → 🌦️', emoji('흐리고 한때 비') === '🌧️' && emoji('구름많고 가끔 눈') === '🌨️' && emoji('흐리고 한때 소나기') === '🌦️', [emoji('흐리고 한때 비'), emoji('구름많고 가끔 눈')]);
+    ok('표에 있는 말은 그대로(맑음 ☀️ · 흐림 ☁️ · 흐리고 비 🌧️) · 빈 값 「-」', emoji('맑음') === '☀️' && emoji('흐림') === '☁️' && emoji('흐리고 비') === '🌧️' && emoji('') === '-');
+}
+console.log('H. 앱 표 — 자료 없는 날·빈 오전 칸은 빼고 보인다(2026-11-29 사용자 요청)');
+{
+    const src = fs.readFileSync(path.join(__dirname, '../../client/js/forecast/outlook/forecast.js'), 'utf8');
+    const fn = src.match(/function midDayHasData\(mid\) \{[\s\S]*?\n\}/)[0];
+    const has = new Function(fn + '\nreturn midDayHasData;')();
+    ok('「정보 없음」뿐인 날(빈 값·「-」) → 뺀다', !has({ am: { wf: '-', wh: '-' }, pm: { wf: '', wh: '' } }) && !has(null));
+    ok('오후만 있어도 → 남긴다', has({ am: { wf: '-', wh: '-' }, pm: { wf: '흐림', wh: '-' } }));
+    ok('중기표 3곳 모두 거른다', (src.match(/\.filter\(midDayHasData\)/g) || []).length === 3);
+    ok('단기 칸은 있는 시각만(shortCols)', /periods: \['am', 'pm'\]\.filter\(\(pd\) => hasShort\(/.test(src));
+}
+console.log('I. 서버 — 앞 발표분으로 채운 제주 줄도 다시 읽는다(2026-11-29: 06시판이 없어 18:15 까지 27일 판이 남던 것)');
+{
+    const src = fs.readFileSync(path.join(__dirname, '../scheduler.js'), 'utf8');
+    ok('제주 줄이 없거나 srcTmFc ≠ 묶음 tmFc 이면 다시 읽는다', /\(!prev\.data\.JEJU \|\| oldSrc !== prev\.tmFc\)/.test(src));
+    ok('더 새 판일 때만 바꾼다', /jeju\.srcTmFc > \(oldSrc \|\| ''\)/.test(src));
+    ok('성공했을 때 「못 읽음」 로그가 안 찍힌다', /if \(!jeju\) log\('⚠️ 중기해상예보 제주도해상: 주간예보 PDF 를 읽지 못함'\);/.test(src));
+}
 console.log(`\n결과: ${pass} PASS / ${fail} FAIL`);
 process.exit(fail ? 1 : 0);

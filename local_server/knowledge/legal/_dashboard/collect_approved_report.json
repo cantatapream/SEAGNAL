@@ -1,10 +1,10 @@
 {
- "ran_at": "2026-11-24 03:13 KST",
- "source": "인계문 /tmp/claude-0/-home-user-SEAGNAL/f2d973ce-ec3e-586b-8853-1ac787114908/scratchpad/brief.md",
+ "ran_at": "2026-11-30 03:14 KST",
+ "source": "인계문 /tmp/claude-0/-home-user-SEAGNAL/51c85b4c-127c-57f9-acd0-0d779f5b6c63/scratchpad/brief.md",
  "summary": {
   "행정규칙": {
-   "보류": 3,
-   "수집": 2
+   "보류": 4,
+   "수집": 4
   }
  },
  "results": [
@@ -30,20 +30,44 @@
    "status": "보류(시행 전 20270220 — 그날 뒤에 다시 돌린다)"
   },
   {
-   "id": "chg_20261124_e5266d",
-   "kind": "admrul_unknown_new",
+   "id": "chg_20261127_dd69ee",
+   "kind": "admrul_amended",
    "layer": "행정규칙",
-   "title": "환경유해인자 시험·검사기관의 지정 등에 관한 규정",
+   "title": "해양사고의 조사 및 심판에 관한 사무처리요령",
    "status": "수집",
-   "note": "local_server/knowledge/legal/raw/15_관련타부처/폐기물관리법/행정규칙/환경유해인자시험·검사기관의지정등에관한규정.txt · 별표: 새로썼다 12"
+   "note": "옛 판번호 2100000244238 로 찾은 1파일 — 갱신 local_server/knowledge/legal/raw/14_해양사법/해양사고의조사및심판에관한법률/행정규칙/해양사고의_조사_및_심판에_관한_사무처리요령.txt · 별표: 다시썼다 130"
   },
   {
-   "id": "chg_20261124_e2180c",
+   "id": "chg_20261127_67336e",
+   "kind": "admrul_amended",
+   "layer": "행정규칙",
+   "title": "선박위치발신장치의 설치기준 및 운영 등에 관한 규정",
+   "status": "수집",
+   "note": "옛 판번호 2100000196913 로 찾은 1파일 — 갱신 local_server/knowledge/legal/raw/04_선박해운/선박안전법/행정규칙/선박위치발신장치의설치기준및운영등에관한규정.txt · 별표: 다시썼다 10, 새로썼다 1"
+  },
+  {
+   "id": "chg_20261127_305a80",
    "kind": "admrul_unknown_new",
    "layer": "행정규칙",
-   "title": "해양경찰청 연구개발사업 운영규칙",
+   "title": "해양경찰 구급업무에 관한 지침",
+   "status": "보류(관련 법 2개 — 둘 폴더를 사람이 정한다: --place chg_20261127_305a80=<법slug>)",
+   "note": "수상에서의수색ㆍ구조등에관한법률 · 폐기물관리법"
+  },
+  {
+   "id": "chg_20261127_75f3ec",
+   "kind": "admrul_unknown_new",
+   "layer": "행정규칙",
+   "title": "국가유산청 특별사법경찰관리 직무규정",
    "status": "수집",
-   "note": "local_server/knowledge/legal/raw/02_해양경비구조/해양경찰법/행정규칙/해양경찰청연구개발사업운영규칙.txt · 별표: 새로썼다 2"
+   "note": "local_server/knowledge/legal/raw/15_관련타부처/자연유산의보존및활용에관한법률/행정규칙/국가유산청특별사법경찰관리직무규정.txt · 별표: 새로썼다 2"
+  },
+  {
+   "id": "chg_20261130_b0b20d",
+   "kind": "admrul_unknown_new",
+   "layer": "행정규칙",
+   "title": "(동해지방해양수산청) 해기품질관리규칙",
+   "status": "수집",
+   "note": "local_server/knowledge/legal/raw/04_선박해운/선박직원법/행정규칙/(동해지방해양수산청)해기품질관리규칙.txt · 별표: 새로썼다 10"
   }
  ]
 }
