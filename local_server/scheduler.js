@@ -2774,6 +2774,9 @@ async function init() {
                     try { escRefs = esc.run({ zones: st.zones }).refs; }
                     catch (err) { log(`⚠️ [bulletin_escalation] 오류: ${err.message}`); escRefs = (esc.read() || {}).refs || []; }
                     require('./services/bulletin_docs').sync({ trails: st.trails, bulletins: bulletinWatch.bulletins(), extra: escRefs }).catch(err => log(`⚠️ [bulletin_docs] 오류: ${err.message}`));
+                    // [통보문 기준 전환 2026-11-30] 스위치(services/warning_source)가 통보문 기준이면 여기서 앱 특보현황 파일을 쓰고 실제 푸시를 보낸다.
+                    //   MMIS 기준이면 아무것도 하지 않는다(종전대로 marine_warning_crawler 가 한다). 실패해도 비교 기록은 그대로 간다.
+                    return require('./services/bulletin_live').tick(st).catch(err => log(`⚠️ [bulletin_live] 오류: ${err.message}`));
                 })
                 .then(() => require('./services/bulletin_compare').run())
                 .catch(err => log(`⚠️ [bulletin_watch/status/compare] 오류: ${err.message}`));

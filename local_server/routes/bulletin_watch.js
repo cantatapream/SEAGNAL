@@ -14,6 +14,7 @@
  *                    GET·POST /api/admin/bulletin-ai/config(「AI 특보 분석」 순서 — services/bulletin_ai) ·
  *                    GET /api/admin/bulletin-status(통보문 기준 특보현황 + MMIS 와 다른 곳 diff — 메인 화면 [통보문]) · GET /api/admin/bulletin-compare/report.md(MMIS ↔ 통보문 비교) ·
  *                    GET /api/admin/bulletin-ai-live/report.md(참고사항 AI 실시간 해석 기록)
+ *                    GET·POST /api/admin/warning-source(특보 기준 스위치 — MMIS / 통보문, 2026-11-30 · services/warning_source · bulletin_live) ·
  *                    ※ 보고서 4종(bulletin-watch·bulletin-compare·bulletin-ai-live·bulletin-ai/compare 의 report.md)은 관리자 토큰 또는 자동 반영 열쇠(X-Automation-Token — 읽기만, 2026-11-30)
  *  - 마크업        : 없음
  *  - 나를 쓰는 곳  : server.js(등록) · client/js/admin/admin_bulletin_watch.js(특보 관리 → 통보문 관찰 탭) · 검사 test_bulletin_watch·test_bulletin_ai_trial
@@ -64,7 +65,7 @@ function reportMarkdown(events, day) {
  * @returns {import('express').Router}
  * [연계] ← server.js / → services/bulletin_watch
  */
-function createRouter({ bulletinAi = require('../services/bulletin_ai'), watch = require('../services/bulletin_watch'), trial = require('../services/bulletin_ai_trial'), status = require('../services/bulletin_status'), compare = require('../services/bulletin_compare'), aiLive = require('../services/bulletin_ai_live'), authorize = adminAuth.requireAdminToken,
+function createRouter({ bulletinAi = require('../services/bulletin_ai'), watch = require('../services/bulletin_watch'), trial = require('../services/bulletin_ai_trial'), status = require('../services/bulletin_status'), compare = require('../services/bulletin_compare'), aiLive = require('../services/bulletin_ai_live'), live = require('../services/bulletin_live'), source = require('../services/warning_source'), authorize = adminAuth.requireAdminToken,
     readAuth = (req, res, next) => require('../services/nariya_autorun').requireAdminOrAutomation(req, res, next) } = {}) {
     const router = express.Router();
     // 보고서 4종(관찰 기록·MMIS↔통보문 비교·참고사항 AI 해석·AI 비교 시험)은 「내려받기만」 자동 반영 열쇠(X-Automation-Token)로도 연다 — readAuth.
@@ -145,6 +146,22 @@ function createRouter({ bulletinAi = require('../services/bulletin_ai'), watch =
         res.set('Cache-Control', 'no-store');
         // diff = 마지막 비교 때 MMIS 와 다른 곳(부모 해역별 — services/bulletin_compare.diffSnapshot, 비교 전이면 null). 메인 「HH:MM 기준 MMIS와 상이 N개소」 팝업이 쓴다. 2026-11-16
         res.json({ ok: true, source: 'BULLETIN', updatedAt: s.updatedAt, bulletins: s.bulletins, waiting: s.waiting, current: s.current, diff: compare.latestDiff() });
+    });
+    // [통보문 기준 전환 2026-11-30] 특보(화면·푸시)를 어느 자료로 낼지 — 'mmis'(종전) / 'bulletin'(통보문). GET = 지금 상태 · POST { source } = 바꾼다.
+    //   사용자 「지금부터는 우리가 통보문 방식으로 전환을 하고자 해 … MMIS 정보가 아니라 통보문 기준으로 푸시 알림이 나가도록」.
+    //   바꾸는 순간에는 푸시를 내지 않는다(두 자료의 차이가 한꺼번에 「새 소식」으로 나가지 않게 — bulletin_live 가 첫 회차를 기준선으로만 쓴다).
+    //   통보문 기준으로 바꾸면 곧바로 한 번 돌려 앱 특보현황 파일을 통보문 기준으로 바꾼다(다음 분까지 기다리지 않게).
+    router.get('/api/admin/warning-source', authorize, (req, res) => { res.set('Cache-Control', 'no-store'); res.json(Object.assign({ ok: true, watchEnabled: !!watch.enabled }, live.status())); });
+    router.post('/api/admin/warning-source', authorize, async (req, res) => {
+        const to = (req.body || {}).source;
+        if (to !== 'mmis' && to !== 'bulletin') return res.status(400).json({ ok: false, error: "source 는 'mmis' 또는 'bulletin'" });
+        if (to === 'bulletin' && !watch.enabled) return res.json({ ok: false, error: '통보문 관찰기가 꺼져 있어(방재기상플랫폼 계정 없음) 통보문 기준으로 바꿀 수 없습니다.' });
+        if (to === 'bulletin' && !status.listsFresh()) return res.json({ ok: false, error: '지금 통보문을 제대로 받지 못하고 있어(10분 넘게 못 받았거나 보충 중) 바꿀 수 없습니다. 잠시 뒤 다시 눌러 주세요.' });
+        source.set(to, 'admin');
+        console.log(`[특보 기준] 관리자가 기준을 바꿈 → ${to}`);
+        let first = null;
+        if (to === 'bulletin') { try { first = await live.tick(status.run()); } catch (e) { first = { error: String((e && e.message) || e) }; } }
+        res.json(Object.assign({ ok: true, first }, live.status()));
     });
     // MMIS ↔ 통보문 비교 보고서(마크다운) — ?day=YYYY-MM-DD|all
     router.get('/api/admin/bulletin-compare/report.md', readAuth, (req, res) => {

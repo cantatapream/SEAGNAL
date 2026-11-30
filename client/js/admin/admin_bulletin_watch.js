@@ -5,6 +5,7 @@
  *         ① 통보문 관찰기 기록 내려받기(매분 관찰 — 빈 통보문이 채워지는 모습 등)
  *         ② MMIS ↔ 통보문 특보 비교 보고서 내려받기(services/bulletin_compare)
  *         ②-1 참고사항 AI 실시간 해석 기록 내려받기(services/bulletin_ai_live — 2026-11-16)
+ *         ⓪ 특보 기준 스위치 — 앱 특보현황·푸시를 MMIS / 통보문 중 어느 자료로 낼지(2026-11-30, 사용자 「통보문 방식으로 전환」)
  *         ③ 참고사항 AI 시험 — 3차(2025년)·2차(2026년)·1차(ChatGPT·200건) 칸마다 [시험 시작] [멈춤] [결과 내려받기]
  *         (사용자 확정 2026-11-15: 「카톡 중계 탭에 넣지말고 통보문 관찰이라는 탭을 하나 더 두고」 「보내는 시각은 ㄱ(누르면 바로)」)
  * ----------------------------------------------------------------------------
@@ -13,6 +14,7 @@
  *  - 서버 API      : POST /api/admin/station-briefing/download(앱 안 내려받기 — 글을 잠깐 맡기고 시스템 브라우저로 받음) · GET /api/admin/bulletin-watch/report.md · GET /api/admin/bulletin-ai-trial?trial=1|2|3|4(4 = 「AI 특보 분석」 설정 순서) ·
  *                    POST /api/admin/bulletin-ai-trial/start · POST /api/admin/bulletin-ai-trial/stop · GET /api/admin/bulletin-ai-trial/report.md ·
  *                    GET /api/admin/bulletin-compare/report.md · GET /api/admin/bulletin-ai-live/report.md
+ *                    GET·POST /api/admin/warning-source(특보 기준 스위치 — MMIS / 통보문, 2026-11-30)
  *                    (routes/bulletin_watch.js)
  *  - 마크업        : 없음(admin.js 의 #alert-top-content 안에 그린다)
  *  - 나를 쓰는 곳  : admin/admin.js renderUnifiedAlertContent → 「통보문 관찰」 탭 · 검사 test_bulletin_ai_trial(UI 부분)
@@ -140,6 +142,12 @@
      */
     function renderBulletinWatchAdminTab(container) {
         container.innerHTML = '<div style="padding:4px 2px">'
+            + box('🔀 특보 기준 — MMIS / 통보문',
+                '<div style="font-size:0.8rem;color:#9aa7b4">앱의 특보현황 화면과 특보 푸시를 어느 자료로 낼지 정합니다. 「통보문」은 방재기상플랫폼 통보문, 「MMIS」는 종전 해양기상정보포털 자료입니다. '
+                + '바꾸는 순간에는 푸시가 나가지 않고, 그다음 바뀜부터 새 기준으로 나갑니다. 통보문 기준일 때 통보문을 10분 넘게 못 받으면 특보 화면이 자동으로 잠깁니다.</div>'
+                + '<div id="bw-source-status" style="font-size:0.82rem;color:#cdd6e0;margin-top:6px">불러오는 중…</div>'
+                + '<div>' + btn('통보문 기준으로 바꾸기', "window.__bwSource('bulletin')", '52,211,153') + btn('MMIS 기준으로 되돌리기', "window.__bwSource('mmis')", '248,113,113') + '</div>'
+                + '<div id="bw-source-log" style="font-size:0.74rem;color:#9aa7b4;margin-top:6px;max-height:180px;overflow:auto"></div>')
             + box('📡 통보문 관찰기록',
                 '<div style="font-size:0.8rem;color:#9aa7b4">방재기상플랫폼 특보·예비특보 통보문을 1분마다 보며 처음 보인 모습과 바뀐 모습(빈 통보문이 채워짐·내용 바뀜·번호 바뀜)을 남긴 기록입니다. 관찰만 하고 앱 특보현황·푸시는 바꾸지 않습니다.</div>'
                 + btn('기록 내려받기', "window.__bwDownload('/api/admin/bulletin-watch/report.md?day=all','bulletin_watch_all.md')", '52,211,153'))
@@ -162,13 +170,62 @@
                 '지난 통보문 참고사항 200건을 서버의 ChatGPT 에 읽혀 정해진 칸으로 옮기게 하고, 규칙 결과와 나란히 맞춰 봅니다. 한 건씩 차례로 보내며, 실제 특보현황·푸시에는 반영하지 않습니다.',
                 '※ ChatGPT 줄을 AI 챗봇·브리핑 AI 와 함께 씁니다. 진행 중엔 AI 챗봇 답이 늦어질 수 있습니다. 멈추면 지금 건만 마치고 서고, 다시 시작하면 이어서 합니다.')
             + '</div>';
+        refreshSource();
         refreshTrial('4');
         refreshTrial('3');
         refreshTrial('2');
         refreshTrial('1');
     }
 
+    /**
+     * 「특보 기준」 칸의 상태 글 — 지금 기준 · 마지막 계산 · 잠금 · 최근 보낸 푸시.
+     * 예: sourceText({ source:{source:'bulletin'}, lastOkMs:…, lock:{locked:false}, log:[…] }) → { head:'지금: 통보문 기준 · 마지막 계산 11-30 15:02 KST', log:'…' }
+     * @param {object} j GET /api/admin/warning-source 응답  @returns {{head:string, log:string}} HTML
+     * [연계] ← refreshSource(이 파일) · 검사 test_bulletin_live(UI 부분)
+     */
+    function sourceText(j) {
+        var src = (j.source && j.source.source) === 'bulletin' ? '통보문' : 'MMIS';
+        var head = '지금: <b style="color:' + (src === '통보문' ? '#34d399' : '#fbbf24') + '">' + src + ' 기준</b>'
+            + (j.source && j.source.at ? ' (' + esc(KST(j.source.at)) + ' 에 바꿈)' : '')
+            + (src === '통보문' ? ' · 마지막 계산 ' + esc(j.lastOkMs ? KST(new Date(j.lastOkMs).toISOString()) : '아직 없음') : '')
+            + (j.lock && j.lock.locked ? '<br><b style="color:#f87171">🔒 특보 화면 잠김 — ' + esc(j.lock.why || '') + '</b>' : '')
+            + (j.watchEnabled === false ? '<br><span style="color:#f0b35a">통보문 관찰기가 꺼져 있습니다(방재기상플랫폼 계정 없음) — 통보문 기준으로 바꿀 수 없습니다.</span>' : '');
+        var log = (j.log || []).slice().reverse().map(function (e) {
+            var t = esc(KST(new Date(e.atMs).toISOString()));
+            if (e.baseline) return t + ' · 기준선만 세움(푸시 없음) — ' + esc(e.baseline);
+            return t + ' · ' + (e.groups || []).map(function (g) { return esc(g.templateId + ' ' + g.typeName + (g.level || '') + ' — ' + (g.zones || []).join(', ')); }).join(' | ')
+                + (e.sent === false ? ' <span style="color:#f87171">(보내기 실패 — 다시 시도)</span>' : '')
+                + ((e.skipped || []).length ? ' <span style="color:#f0b35a">(보내지 않은 바뀜 ' + e.skipped.length + ')</span>' : '');
+        }).join('<br>');
+        return { head: head, log: log ? '<b>통보문 기준으로 보낸 최근 푸시</b><br>' + log : '' };
+    }
+    /** 「특보 기준」 칸을 다시 그린다. [연계] ← renderBulletinWatchAdminTab · sourceAction / → GET /api/admin/warning-source */
+    function refreshSource() {
+        fetch('/api/admin/warning-source').then(function (r) { return r.json(); }).then(function (j) {
+            var a = document.getElementById('bw-source-status'), b = document.getElementById('bw-source-log');
+            if (!a) return;
+            var t = sourceText(j); a.innerHTML = t.head; if (b) b.innerHTML = t.log;
+        }).catch(function () { var a = document.getElementById('bw-source-status'); if (a) a.textContent = '상태를 불러오지 못했습니다.'; });
+    }
+    /**
+     * 기준을 바꾼다(확인 창을 거친다 — 실제 사용자 푸시의 출처가 바뀐다).
+     * @param {'mmis'|'bulletin'} to
+     * [연계] ← 「특보 기준」 칸 버튼 / → POST /api/admin/warning-source
+     */
+    function sourceAction(to) {
+        var msg = to === 'bulletin'
+            ? '특보현황 화면과 특보 푸시를 「통보문 기준」으로 바꿉니다.\n바꾸는 순간에는 푸시가 나가지 않고, 다음 바뀜부터 통보문 기준으로 실제 사용자에게 나갑니다.\n계속할까요?'
+            : '특보현황 화면과 특보 푸시를 「MMIS 기준」(종전)으로 되돌립니다.\n계속할까요?';
+        if (!window.confirm(msg)) return;
+        fetch('/api/admin/warning-source', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ source: to }) })
+            .then(function (r) { return r.json(); })
+            .then(function (j) { if (!j.ok) window.alert(j.error || '바꾸지 못했습니다.'); refreshSource(); })
+            .catch(function () { window.alert('서버에 닿지 못했습니다. 잠시 뒤 다시 눌러 주세요.'); });
+    }
+
     window.renderBulletinWatchAdminTab = renderBulletinWatchAdminTab;
+    window.__bwSource = sourceAction;
+    window.__bwSourceText = sourceText;   // 검사용
     window.__bwTrial = trialAction;
     window.__bwDownload = download;
     window.__bwTrialText = trialText;   // 검사용

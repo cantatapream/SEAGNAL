@@ -233,7 +233,9 @@ function createWatch({ post, login, now = () => Date.now(), dir = DIR, sleep = (
     }
     /** 목록 16개를 마지막으로 다 받은 시각(ms, 없으면 0). [연계] → services/bulletin_status.run */
     const listsOkMs = () => { load(); return state.listsOkMs || 0; };
-    return { run, readDay, days, bulletins, listsOkMs };
+    /** 끊긴 동안 보충(catch-up) 중인가 — 통보문 기준 푸시는 보충이 끝날 때까지 멈춘다(services/bulletin_live — README 한곳 모음 ①②). 예: catchingUp() → false */
+    const catchingUp = () => { load(); return !!state.catchUpFromMs; };
+    return { run, readDay, days, bulletins, listsOkMs, catchingUp };
 }
 
 // ── 실제 dmdw 연결(collect.js 와 같은 요청) ────────────────────────────────────────────
@@ -306,6 +308,7 @@ module.exports = {
     readDay: (d) => getReal().readDay(d),
     bulletins: () => getReal().bulletins(),
     listsOkMs: () => getReal().listsOkMs(),
+    catchingUp: () => getReal().catchingUp(),
     createWatch, isEmpty, OFFICES, dayOf, hmOf, loginReason, reportLogin,
     _real: { post: realPost, login: realLogin },   // 실제 연결 한 번 시험용(저장 위치를 바꿔 끼울 때)
 };
