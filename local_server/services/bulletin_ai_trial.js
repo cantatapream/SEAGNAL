@@ -63,7 +63,9 @@ const norm = (s) => String(s || '').replace(/\s+/g, '');
  * AI 가 적은 해역 표현을 규칙으로 펼친다(부모 해역 이름들). 못 펼치면 null.
  * 예: '동해중부앞바다(강원중부앞바다, 강원남부앞바다)' → ['강원중부앞바다','강원남부앞바다'] · '제주도서부앞바다 중 북서연안바다' → ['제주도서부앞바다'](자식은 그 부모로)
  *     · '동해중부먼바다' → 안쪽·바깥 두 곳(줄임 이름 규칙) · '동해남부남쪽해상' → null(못 읽음 — 보고서에 그대로 남긴다)
- * [연계] ← checkOne(이 파일) / → lifecycle_check.expand(규칙 — AI 는 펼치지 않는다)
+ *     · (ctx.units) '제주도서부앞바다 중 북서연안바다' → ['제주도서부앞바다중북서연안바다'](자식 단위 그대로 — bulletin_ai_live.checkEvent 의 자식 단위 덧씌우기)
+ * @param {string} expr  @param {{office?:string, bodyZones?:string[], units?:boolean}} [ctx]
+ * [연계] ← checkOne(이 파일) · bulletin_ai_live.checkEvent / → lifecycle_check.expand(규칙 — AI 는 펼치지 않는다)
  */
 function resolveZones(expr, ctx = {}) {
     const { expand, splitTop, PARENTS, childrenOf } = require('../analysis/bulletin_survey/lifecycle_check');
@@ -115,6 +117,11 @@ function resolveZones(expr, ctx = {}) {
             const drop = splitTop(ex[2]).map((t) => t.replace(/\s+/g, ''));
             u = new Set(ZONE_GROUP_MAP[ex[1]].filter((p) => !drop.some((d) => p === d || p.endsWith(d))));
         }
+        //   ctx.units(자식 단위 덧씌우기 — 과제 ⑦)일 때는 **본문 규칙(expand)이 그대로 읽은 것만** 쓴다. 아래 어림 풀이(점으로 이은 이름·줄임 이름·
+        //   「앞바다 중」이 빠진 자식·부모 없는 자식·별칭·큰 묶음)는 부모가 다른 자식을 「하나뿐」이라며 고를 수 있다 — 독립 검토 2026-11-30:
+        //   「충남북부앞바다중천수만평수구역」을 충남**남부**앞바다중평수구역으로 풀었다(충남북부의 자식 이름에는 부모 이름이 안 붙어 있어서).
+        //   부모로 접는 평소 길에서는 그 어림이 부모 하나로 모여 해가 없었다.
+        if (!u && ctx.units) return null;
         if (!u) u = dotSplit(tok);
         if (!u) {
             const base = tok.replace(/\(.*$/, '');
@@ -153,12 +160,13 @@ function resolveZones(expr, ctx = {}) {
             if (!hit.length) return null;
             u = new Set(hit);
         }
-        for (const x of u) { const p = parentOf(x); if (p) out.add(p); }
+        //   ctx.units = 부모로 접지 않고 읽은 단위 그대로(자식은 자식으로) — 과제 ⑦(2026-11-30): 자식만 말한 표현을 그 자식 단위에만 덧씌우려고. 평소(없음)는 종전대로 부모로 접는다.
+        for (const x of u) { const p = parentOf(x); if (p) out.add(ctx.units ? x : p); }
     }
     // ① 관서 관할로 좁힌다 — 「서해중부앞바다」를 수도권청 글에서는 인천·경기만(충남은 대전청). 겹치는 게 없으면 좁히지 않는다.
     if (ctx.office) {
         const own = officeZones()[ctx.office] || [];
-        const mine = [...out].filter((z) => own.includes(z));
+        const mine = [...out].filter((z) => own.includes(ctx.units ? parentOf(z) : z));
         if (mine.length) return require('../config/zone_split').splitNames(mine);
     }
     // [구역 분할 2026-11-26] 전환 뒤 옛 이름 「제주도남쪽바깥먼바다」 = 새 두 구역 모두(통보문 기준 특보현황의 해역 열쇠가 새 이름이다)

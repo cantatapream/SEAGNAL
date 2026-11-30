@@ -408,6 +408,29 @@ ok('본문이 없으면(null) 빈 것', isEmpty('6', null));
         ok('기본 readAuth = nariya_autorun.requireAdminOrAutomation(운영 열쇠 NARIYA_AUTOMATION_TOKEN 32자 이상만)', /readAuth = \(req, res, next\) => require\('\.\.\/services\/nariya_autorun'\)\.requireAdminOrAutomation\(req, res, next\)/.test(src));
     }
 
+    console.log('Z. 「다 받은 때」(listsOkMs)를 올리는 조건 — 전체 재검토 2026-11-30(이 시각이 낡으면 통보문 기준 푸시가 멈추고 화면이 잠긴다)');
+    {
+        const a = setup();
+        await a.w.run();
+        ok('목록 16개가 모두 배열로 오면 올린다', a.w.listsOkMs() === T0, a.w.listsOkMs());
+        const b = setup();
+        const realPost = b.f.post; let badShape = { msg: '점검중' };
+        const wb = createWatch({ post: async (p, form) => (p.endsWith('List.json') && form.stnId === '184' && form.rpt === '6' ? badShape : realPost(p, form)), login: b.f.login, now: () => T0, dir: b.dir, sleep: async () => {}, gapMs: 0 });
+        await wb.run();
+        const afterObj = wb.listsOkMs(); badShape = null; await wb.run();
+        ok('목록 응답이 배열이 아니면(점검 쪽지·null) 받은 것으로 치지 않는다 — 올리지 않고 오류로 남긴다', afterObj === 0 && wb.listsOkMs() === 0 && wb.days().flatMap((d) => wb.readDay(d)).some((e) => e.kind === 'error' && /목록 꼴이 아님/.test(e.설명)), [afterObj, wb.listsOkMs()]);
+        const c = setup();
+        c.f.lists['184|6'] = [{ code: C0, value: ' 풍랑주의보 발표 ' }]; c.f.failDetail.add(C0);
+        await c.w.run();
+        const whileFail = c.w.listsOkMs();
+        c.f.failDetail.delete(C0); c.f.details[C0] = FULL6; c.tick(1); await c.w.run();
+        ok('목록은 다 받았어도 본문을 못 받은 회차에는 올리지 않는다 · 본문을 받은 회차에 올린다', whileFail === 0 && c.w.listsOkMs() === T0 + 60e3, [whileFail, c.w.listsOkMs()]);
+        const d = setup(); let logins = 0;
+        const wd = createWatch({ post: async () => { throw Object.assign(new Error('JSON 아님(세션 끊김 추정)'), { sessionLost: true }); }, login: async () => { logins++; }, now: () => T0, dir: d.dir, sleep: async () => {}, gapMs: 0 });
+        await wd.run(); const first = logins; await wd.run();
+        ok('응답이 계속 세션 끊김 꼴이어도 한 회차에 로그인은 두 번까지(종전 32번) · 다음 회차에는 다시 해 본다', first === 2 && logins === 4 && wd.listsOkMs() === 0, [first, logins]);
+    }
+
     console.log(`\n결과: ${pass} PASS / ${fail} FAIL`);
     process.exit(fail ? 1 : 0);
 })().catch((e) => { console.error(e); process.exit(1); });
