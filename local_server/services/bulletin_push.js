@@ -126,6 +126,31 @@ function unitEvents(u, a, b) {
 }
 
 /**
+ * 「D일 …」처럼 달이 없는 시각 글자에 해·달을 붙인다 — 지금에서 **가장 가까운** 날짜로(지난 달·이번 달·다음 달 중).
+ * 예: nearDate('26일 밤(21시~24시)', 2025-01-27 00:01 KST) → '2025년 01월 26일 밤(21시~24시)'  ·  nearDate('1일 밤(21시~24시)', 11-29 22:00) → '2026년 12월 01일 밤(21시~24시)'
+ *     nearDate('2026년 11월 30일 23시 00분', …) → 그대로(달이 이미 있다)
+ * 왜: 문구 함수(push_helpers.formatWarnTimeKST)는 달 없는 날짜를 「가장 가까운 **미래**」로 읽는다(해제 예고는 앞날이라는 전제). 그런데 연장 푸시의 「기존」 시각은
+ *     이미 지난 창일 수 있다 — 자정 직후(00:00~00:04) 「26일 밤」 창이 막 끝난 뒤의 연장이 「기존 : **2월** 26일」로 한 달 뒤로 찍혔다(전체 재검토 2026-11-30 — 22개월 168건 중 8건).
+ * @param {string} text  @param {number} nowMs  @returns {string}
+ * [연계] ← diffToGroups(이 파일 — 묶음의 oldTime)
+ */
+function nearDate(text, nowMs) {
+    const m = String(text || '').match(/^(\d{1,2})\s*일\s*(.*)$/);
+    if (!m) return text;
+    const d = +m[1], n = new Date(nowMs + 9 * 3600e3), y = n.getUTCFullYear(), mo = n.getUTCMonth();
+    let best = null;
+    for (const off of [-1, 0, 1]) {
+        const c = new Date(Date.UTC(y, mo + off, d));
+        if (c.getUTCDate() !== d) continue;   // 그 달에 없는 날(30일·31일)
+        const gap = Math.abs(c.getTime() - Date.UTC(y, mo, n.getUTCDate()));
+        if (!best || gap < best.gap) best = { c, gap };
+    }
+    if (!best) return text;
+    const p2 = (x) => String(x).padStart(2, '0');
+    return `${best.c.getUTCFullYear()}년 ${p2(best.c.getUTCMonth() + 1)}월 ${p2(d)}일 ${m[2]}`.trim();
+}
+
+/**
  * 앞 상태·지금 상태 → 발송 묶음들(push_sender 가 /api/push-custom 에 보내는 payload 와 같은 꼴).
  * 예: diffToGroups({…}, 21:11, {…울산 발표}, 21:12) →
  *     { groups:[{ templateId:'publish', typeName:'풍랑', level:'주의보', prevTypeName:null, prevLevel:null,
@@ -141,7 +166,7 @@ function diffToGroups(prevZones, prevMs, currZones, nowMs) {
         // 묶음 열쇠는 push_sender.addToGroup 과 같다(종류 격상·격하는 이전 종류·등급이 다르면 따로)
         const k = `${e.templateId}_${e.typeName}_${e.level}` + (e.templateId.startsWith('type_') ? `_${e.prevTypeName || ''}${e.prevLevel || ''}` : '');
         const g = groups[k] = groups[k] || { templateId: e.templateId, typeName: e.typeName, level: e.level, prevTypeName: e.prevTypeName || null, prevLevel: e.prevLevel || null, items: [] };
-        g.items.push(Object.assign({ tmFc: e.st.tmFc || '', tmEf: e.st.tmEf || '', tmYn: e.st.clr || '' }, e.oldTime ? { oldTime: e.oldTime, newTime: e.newTime } : {}, item));
+        g.items.push(Object.assign({ tmFc: e.st.tmFc || '', tmEf: e.st.tmEf || '', tmYn: e.st.clr || '' }, e.oldTime ? { oldTime: nearDate(e.oldTime, nowMs), newTime: e.newTime } : {}, item));
     };
     for (const P of LC.PARENTS) {
         const kids = LC.childrenOf(P);
@@ -184,4 +209,4 @@ function diffToGroups(prevZones, prevMs, currZones, nowMs) {
     return { groups: Object.values(groups), skipped };
 }
 
-module.exports = { diffToGroups, viewOf, unitEvents, timeKey, CHILD_T };
+module.exports = { diffToGroups, viewOf, unitEvents, timeKey, nearDate, CHILD_T };

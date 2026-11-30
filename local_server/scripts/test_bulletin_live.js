@@ -285,9 +285,21 @@ const tmp = () => path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'bl_')), 'stat
         const d0 = win.__bwSourceText({ source: { source: 'mmis' }, lock: {}, log: [], diff: { atMs: T, count: 0, zones: [] } }).head;
         const d2 = win.__bwSourceText({ source: { source: 'mmis' }, lock: {}, log: [], diff: { atMs: T, count: 2, zones: ['서해중부먼바다', '동해중부<앞>바다'] } }).head;
         ok('글: 지금 두 쪽이 다른 곳 — 0이면 「상이 없음」, 있으면 개수와 해역 이름(글자 그대로 — 꺾쇠는 풀어 쓴다), 견준 적 없으면 「비교 전」', /KST 기준 <b[^>]*>MMIS와 상이 없음<\/b>/.test(d0) && /MMIS와 상이 <b[^>]*>2개소<\/b> — 서해중부먼바다, 동해중부&lt;앞&gt;바다/.test(d2) && /MMIS와 비교 전/.test(t1.head), [d0, d2, t1.head]);
+        {   // 오류 응답을 「MMIS 기준」으로 그리지 않는다(전체 재검토 2026-11-30) — 가짜 fetch·가짜 DOM 으로 refreshSource 를 실제로 돌린다
+            const draw = async (status, body) => {
+                const els = { 'bw-source-status': { innerHTML: '', textContent: '' }, 'bw-source-log': { innerHTML: 'x' } };
+                const w2 = { fetch: async () => ({ ok: status >= 200 && status < 300, status, json: async () => body }) }; w2.window = w2;
+                const c2 = vm.createContext({ window: w2, document: { getElementById: (id) => els[id] || null }, fetch: w2.fetch, console, setTimeout });
+                vm.runInContext(src, c2);
+                w2.__bwRefreshSource(); await new Promise((r) => setTimeout(r, 20));
+                return els['bw-source-status'].innerHTML;
+            };
+            const e401 = await draw(401, { error: 'Unauthorized' }), e500 = await draw(500, { ok: false, error: '고장' }), okb = await draw(200, { ok: true, source: { source: 'bulletin' }, lock: {}, log: [] });
+            ok('칸: 오류 응답(401·500)은 「상태를 불러오지 못했습니다」 — MMIS 기준이라고 그리지 않는다 · 정상 응답은 종전대로', /불러오지 못했습니다/.test(e401) && /관리자 로그인이 필요/.test(e401) && !/MMIS 기준/.test(e401) && /불러오지 못했습니다/.test(e500) && !/MMIS 기준/.test(e500) && /통보문 기준/.test(okb), [e401, e500, okb.slice(0, 80)]);
+        }
         ok('바꾸기 전에 확인 창을 띄운다', /window\.confirm\(msg\)/.test(src) && /실제 사용자에게 나갑니다/.test(src));
         const html = fs.readFileSync(path.join(__dirname, '..', '..', 'client', 'index2.html'), 'utf8');
-        ok('화면 스크립트 주소에 새 버전 표시', /admin_bulletin_watch\.js\?v=Src2_20261130/.test(html));
+        ok('화면 스크립트 주소에 새 버전 표시', /admin_bulletin_watch\.js\?v=Src3_20261130/.test(html));
     }
 
     console.log(`\n결과: ${pass} PASS / ${fail} FAIL`);

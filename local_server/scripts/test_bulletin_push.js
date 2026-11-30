@@ -158,5 +158,22 @@ console.log('F. 묶음 꼴 — push_sender 가 보내는 payload 와 같다');
     ok('모습: 발효 전 정식 = pending · 자식만 특보인 부모는 자기 것(다가오는 예비)만', v[CN].own.kind === 'pending' && v[JE].own.kind === 'yebi' && v[JE].up === null, v);
 }
 
+console.log('H. 「기존」 시각의 달 — 지난 창도 바른 달로(전체 재검토 2026-11-30)');
+{
+    const K = (x) => Date.parse(x.replace(' ', 'T') + '+09:00');
+    ok('달 없는 「D일 …」에 가장 가까운 날짜의 해·달을 붙인다(어제·지난달 말·다음 달 초) · 달이 있으면 그대로',
+        P.nearDate('26일 밤(21시~24시)', K('2025-01-27 00:01')) === '2025년 01월 26일 밤(21시~24시)' && P.nearDate('31일 밤(21시~24시)', K('2026-01-01 00:02')) === '2025년 12월 31일 밤(21시~24시)'
+        && P.nearDate('1일 밤(21시~24시)', K('2026-11-29 22:00')) === '2026년 12월 01일 밤(21시~24시)' && P.nearDate('2026년 11월 30일 23시 00분', K('2026-11-30 21:00')) === '2026년 11월 30일 23시 00분' && P.nearDate('', 0) === '');
+    // 실제 2025-01-27 00:01 제주 제1-50호 꼴: 「26일 밤」 창이 막 끝난 뒤의 해제 예고 연장 — 종전 문구 「기존 : 2월 26일」
+    const realNow = Date.now; Date.now = () => K('2025-01-27 00:01');
+    try {
+        const a = { [FAR]: formal(FAR, K('2025-01-25 00:00'), { clr: '26일 밤(21시~24시)' }) }, b = { [FAR]: formal(FAR, K('2025-01-25 00:00'), { clr: '30일 새벽(03시~06시)' }) };
+        const r = P.diffToGroups(a, K('2025-01-27 00:00'), b, K('2025-01-27 00:01'));
+        const g = r.groups.find((x) => x.templateId === 'yn_extend');
+        const msg = g ? require('../services/push_helpers').generateMessage(g).body : '';
+        ok('자정 직후의 해제 예고 연장: 「기존」이 지난달·다음달이 아니라 어제(1월 26일)로 나간다', !!g && /기존 : 1월 26일 21시~24시/.test(msg) && /변경 후 : 1월 30일 03시~06시/.test(msg), [r.groups.map((x) => x.templateId), msg]);
+    } finally { Date.now = realNow; }
+}
+
 console.log(`\n결과: ${pass} PASS / ${fail} FAIL`);
 process.exit(fail ? 1 : 0);
