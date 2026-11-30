@@ -41,6 +41,8 @@ const CHILDISH = /연안바다|평수구역|제외|\s중\s/;
 //   과거 표본 585건 중 참고사항에 이 말이 든 48건은 전부 자식 해역만 바뀌는 문장이었다(부모 전체가 바뀐 것 0). 관찰 기록 214건 중 1건(대전 예비 제11-6호).
 const CHILD_TALK = /특정관리해역|연안바다|평수구역|제외/;   // 공백을 뺀 근거 문장에 쓴다(「연안 바다」) · 「A(B 제외)」도 부모 전체가 아니다(독립 검토 2026-11-23 — 실제 제주 7-43호 「제주도앞바다(북부앞바다 제외)는 … 해제 예고를 연장」이 북부앞바다까지 후보였다)
 const childTalk = (ev) => CHILD_TALK.test(norm(ev)) || /\s중\s/.test(String(ev || ''));
+// 표현이 자식 해역을 직접 말하는가(과제 ⑦) — 「A 중 B」「A(평수구역)」「남동연안바다」. 「제외」는 여기 없다(빼는 꼴은 자식 단위로 못 정한다 — 종전대로 확인필요).
+const CHILD_EXPR = /연안바다|평수구역|\s중\s|중(?=[가-힣.·]*(?:연안바다|평수구역))/;
 // 시각 꼴: 「17일」만은 안 된다 — 날+시간대 또는 시각(「17일 오전(09시~12시)」 「17일 06시」 「오늘 밤」)
 const TIMEISH = /(\d+\s*시|새벽|아침|오전|낮|오후|저녁|밤|늦은|이른)/;
 let _oz = null;
@@ -128,16 +130,50 @@ function checkEvent(e, item, bodyZones, bodyOnly) {
     //   클로드·업스테이지 10개 설정이 모두 「예비취소 — 충남앞바다」로 뽑았고 검사를 통과했다(그때 본체는 이미 주의보라 덮을 예비가 없었을 뿐 — 본체가 예비였으면 본체 예비까지 지웠다).
     //   실제 변화는 규칙이 맡는다(통보문 본문의 항목 · 예비 목록 — 이번에도 11:04 예비 목록 「없음」으로 평수구역 예비를 지웠다). 사용자 「수정하기 위한 절차를 진행해줄래 ?」.
     //   「위 해역」(위 갈래 — 본문의 실제 단위에만, 부모로 넓히지 않음)은 이 검사보다 앞에서 끝난다(독립 검토 2026-11-23: 그 길까지 막으면 옳은 자식 단위 덧씌우기를 잃는다).
-    if (auto && childTalk(e.근거문장)) return { 판정: '확인필요', 까닭: '근거 문장이 딸린 해역(특정관리해역·연안바다·평수구역·제외)을 말한다 — 부모 이름으로 덧씌우면 본체·다른 자식까지 바뀐다(실제 변화는 본문·예비 목록 규칙이 맡는다)' };
+    // [과제 ⑦ 2026-11-30] 다만 AI 가 그 자식을 **표현으로 직접 적었고** 규칙이 그것을 자식 단위로만 펼칠 수 있으면 그 자식 단위에만 덧씌운다(childUnits — 부모·형제는 건드리지 않는다).
+    //   사용자 「가를 진행하고」(가 = 과제 ⑦ 구현, 막이 먼저). 없으면: 자식만 바뀐 변화가 참고사항에만 적힌 때 관리자가 없으면 그대로 빠진다
+    //   (실제 제주 2026 제10-25호 — 발효 전 해제된 남동연안바다가 「예비특보는 해제」라는 참고사항과 달리 23:07~06:00 예비로 남았다).
+    const childExpr = auto && CHILD_EXPR.test(String(e.해역표현 || ''));
+    if (auto && !childExpr && childTalk(e.근거문장)) return { 판정: '확인필요', 까닭: '근거 문장이 딸린 해역(특정관리해역·연안바다·평수구역·제외)을 말한다 — 부모 이름으로 덧씌우면 본체·다른 자식까지 바뀐다(실제 변화는 본문·예비 목록 규칙이 맡는다)' };
     // 자동 반영 종류는 해역을 문장에서 직접 읽을 수 있을 때만(적대검증 2026-11-16) — 해역 낱말 없는 표현은 어느 해역인지 못 정한다 → 관리자 확인
     if (auto && !SEA.test(String(e.해역표현 || ''))) return { 판정: '확인필요', 까닭: '해역 이름이 없는 표현 — 어느 해역인지 문장만으로 못 정한다' };
     if (auto && !ev.includes(ex)) return { 판정: '확인필요', 까닭: '해역 표현이 근거 문장 안에 없다' };
     //   자식(연안바다·평수구역)·「제외」·「A 중 B」를 말한 표현은 규칙이 부모로 접어 형제 자식까지 걸린다 → 관리자 확인(부모 이름만 = 자식 전부, 확정 규칙)
+    if (childExpr) {
+        const cu = childUnits(e, item);
+        if (cu.zones) return Object.assign(finishAuto(e, item, ev, cu.zones, '자식 단위에만'), { exact: true });
+        return { 판정: '확인필요', 까닭: cu.why, zones: T.resolveZones(e.해역표현, { office: item.office }) || undefined };
+    }
     if (auto && CHILDISH.test(String(e.해역표현 || ''))) return { 판정: '확인필요', 까닭: '자식 해역·제외를 말한 표현 — 부모 전체로 덧씌우면 안 된다', zones: T.resolveZones(e.해역표현, { office: item.office }) || undefined };
     const zones = T.resolveZones(e.해역표현, { office: item.office, bodyZones: auto ? undefined : bodyZones });
     if (!zones || !zones.length) return { 판정: '확인필요', 까닭: '해역 표현을 규칙이 펼치지 못했다' };
     if (!auto) return { 판정: '참고', 까닭: '자동으로 덧씌우지 않는 종류(기록만)', zones };
     return finishAuto(e, item, ev, zones, '');
+}
+
+/**
+ * 자식을 말한 해역 표현을 자식 단위로 펼친다 — 정확히 자식 단위로만 펼쳐질 때만 준다(과제 ⑦, 2026-11-30).
+ * 예: ({해역표현:'제주도동부앞바다 중 남동연안바다', 근거문장:'제주도동부앞바다 중 남동연안바다의 풍랑 예비특보는 해제하나 …'}, {office:'제주청'})
+ *       → { zones:['제주도동부앞바다중남동연안바다'] }
+ *     ({해역표현:'제주도서부앞바다 중 북서.남서연안바다', …}) → { why:'… 부모 단위가 섞였다 …' }   // 규칙이 부모 + 자식 셋으로 넓게 펼친다(표본 검산 5건)
+ * 막이(하나라도 걸리면 종전대로 확인필요):
+ *   · 근거 문장이나 표현에 「제외」 — 무엇을 뺀 나머지인지 자식 단위로 못 정한다
+ *   · 표현이 근거 문장 안에 그대로 없다 — AI 가 지어낸 이름
+ *   · 규칙이 못 펼친다(「A 중 B, C, D」「A 중 B과 C」)
+ *   · 펼친 결과에 부모 단위가 하나라도 있다 — 묶음 이름·점으로 이은 이름·별칭을 부모 전체로 읽은 것(없으면: 자식만 해제한 글로 부모와 형제 자식까지 지운다)
+ * @param {{해역표현:string, 근거문장:string}} e  @param {{office:string}} item
+ * @returns {{zones?:string[], why?:string}}
+ * [연계] ← checkEvent(이 파일) / → bulletin_ai_trial.resolveZones(units) · 결과는 exact 후보 → bulletin_status.applyAi(그 단위에만)
+ */
+function childUnits(e, item) {
+    const expr = String(e.해역표현 || ''), ev = norm(e.근거문장);
+    if (/제외/.test(norm(expr)) || /제외/.test(ev)) return { why: '자식 해역·제외를 말한 표현 — 「제외」가 있어 어느 자식 단위인지 못 정한다(부모 전체로 덧씌우면 안 된다)' };
+    if (!ev.includes(norm(expr))) return { why: '해역 표현이 근거 문장 안에 없다' };
+    const units = T.resolveZones(expr, { office: item.office, units: true });
+    if (!units || !units.length) return { why: '자식 해역을 말한 표현을 규칙이 자식 단위로 펼치지 못했다 — 부모 전체로 덧씌우면 안 된다' };
+    const { PARENTS } = require('../analysis/bulletin_survey/lifecycle_check');
+    if (units.some((u) => PARENTS.has(u))) return { why: '자식 해역을 말한 표현인데 펼친 결과에 부모 단위가 섞였다 — 부모 전체로 덧씌우면 안 된다' };
+    return { zones: units };
 }
 
 /**

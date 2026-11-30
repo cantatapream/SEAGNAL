@@ -63,7 +63,9 @@ const norm = (s) => String(s || '').replace(/\s+/g, '');
  * AI 가 적은 해역 표현을 규칙으로 펼친다(부모 해역 이름들). 못 펼치면 null.
  * 예: '동해중부앞바다(강원중부앞바다, 강원남부앞바다)' → ['강원중부앞바다','강원남부앞바다'] · '제주도서부앞바다 중 북서연안바다' → ['제주도서부앞바다'](자식은 그 부모로)
  *     · '동해중부먼바다' → 안쪽·바깥 두 곳(줄임 이름 규칙) · '동해남부남쪽해상' → null(못 읽음 — 보고서에 그대로 남긴다)
- * [연계] ← checkOne(이 파일) / → lifecycle_check.expand(규칙 — AI 는 펼치지 않는다)
+ *     · (ctx.units) '제주도서부앞바다 중 북서연안바다' → ['제주도서부앞바다중북서연안바다'](자식 단위 그대로 — bulletin_ai_live.checkEvent 의 자식 단위 덧씌우기)
+ * @param {string} expr  @param {{office?:string, bodyZones?:string[], units?:boolean}} [ctx]
+ * [연계] ← checkOne(이 파일) · bulletin_ai_live.checkEvent / → lifecycle_check.expand(규칙 — AI 는 펼치지 않는다)
  */
 function resolveZones(expr, ctx = {}) {
     const { expand, splitTop, PARENTS, childrenOf } = require('../analysis/bulletin_survey/lifecycle_check');
@@ -153,12 +155,13 @@ function resolveZones(expr, ctx = {}) {
             if (!hit.length) return null;
             u = new Set(hit);
         }
-        for (const x of u) { const p = parentOf(x); if (p) out.add(p); }
+        //   ctx.units = 부모로 접지 않고 읽은 단위 그대로(자식은 자식으로) — 과제 ⑦(2026-11-30): 자식만 말한 표현을 그 자식 단위에만 덧씌우려고. 평소(없음)는 종전대로 부모로 접는다.
+        for (const x of u) { const p = parentOf(x); if (p) out.add(ctx.units ? x : p); }
     }
     // ① 관서 관할로 좁힌다 — 「서해중부앞바다」를 수도권청 글에서는 인천·경기만(충남은 대전청). 겹치는 게 없으면 좁히지 않는다.
     if (ctx.office) {
         const own = officeZones()[ctx.office] || [];
-        const mine = [...out].filter((z) => own.includes(z));
+        const mine = [...out].filter((z) => own.includes(ctx.units ? parentOf(z) : z));
         if (mine.length) return require('../config/zone_split').splitNames(mine);
     }
     // [구역 분할 2026-11-26] 전환 뒤 옛 이름 「제주도남쪽바깥먼바다」 = 새 두 구역 모두(통보문 기준 특보현황의 해역 열쇠가 새 이름이다)
