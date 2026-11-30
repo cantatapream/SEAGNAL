@@ -156,12 +156,16 @@
         host.appendChild(statBox([
             ['마지막 갱신', st.lastRun ? kst(st.lastRun) : '아직 없음'],
             ['결과', !st.lastRun ? '—' : st.ok ? '정상 · 새 카드 ' + (st.added || 0) + '장' : '실패', !st.lastRun ? null : st.ok ? '#34d399' : '#f87171'],
-            ['이번 회차', st.lastRun ? '받음 ' + (st.fetched || 0) + ' → 판정 ' + (st.judged || 0) + ' → 실음 ' + (st.kept || 0) + (st.deduped ? ' · 같은 사건 합침 ' + st.deduped + '장' : '') : '—'],
+            ['이번 회차', st.lastRun ? '받음 ' + (st.fetched || 0) + ' → 판정 ' + (st.judged || 0) + ' → 실음 ' + (st.kept || 0) + (st.deduped ? ' · 같은 사건 합침 ' + st.deduped + '장' : '') + (st.stale ? ' · 옛 기사 다시 올림 ' + st.stale + '건 뺌' : '') : '—'],
             ['판정한 AI', prov || '—'],
         ], runBtn));
         if (st.lastRun && !st.ok) host.appendChild(el('div', 'color:#f87171;font-size:0.8rem;margin:-2px 2px 8px;', '실패 까닭: ' + (st.error || '알 수 없음')));
         // 같은 사건 합치기 AI 가 실패하면 그 회차는 합치지 않는다 — 조용히 넘어가지 않게 띄운다(중복 카드가 남아 있을 수 있음)
         if (st.dedupeBy === 'failed') host.appendChild(el('div', 'color:#fbbf24;font-size:0.78rem;margin:-2px 2px 8px;', '같은 사건 합치기 실패 — 이번 회차는 중복 카드를 합치지 못했습니다(다음 수집 때 다시): ' + (st.dedupeError || '')));
+        // 기업마당 지원사업 공고(2026-11-30) — 열쇠가 없거나 못 받으면 조용히 넘어가지 않게 띄운다
+        if (st.bizinfo) host.appendChild(el('div', 'color:' + (st.bizinfo.ok ? '#94a3b8' : '#fbbf24') + ';font-size:0.78rem;margin:-2px 2px 8px;',
+            st.bizinfo.ok ? '기업마당 공고: 이번 회차 ' + st.bizinfo.items + '건 확인 · 어업·수산 새 공고 ' + st.bizinfo.kept + '건' : '기업마당 공고를 받지 못함: ' + (st.bizinfo.error || '알 수 없음')));
+        if (st.keywordsAdded) host.appendChild(el('div', 'color:#34d399;font-size:0.78rem;margin:-2px 2px 8px;', '보강 검색어 ' + st.keywordsAdded + '개를 수집 검색어에 더했습니다(한 번만 — 지우면 다시 넣지 않습니다).'));
         if (st.keywordErrors && st.keywordErrors.length) host.appendChild(el('div', 'color:#fbbf24;font-size:0.78rem;margin:-2px 2px 8px;', '받지 못한 검색어 ' + st.keywordErrors.length + '개: ' + st.keywordErrors.slice(0, 3).join(' / ')));
         if (j.running) host.appendChild(el('div', 'color:#fbbf24;font-size:0.8rem;margin:-2px 2px 8px;', '지금 뉴스를 모으고 판정하는 중입니다. 처음 수집은 지난 26시간치라 몇 분~십여 분 걸립니다 — 끝나면 이 화면이 저절로 결과로 바뀝니다.'));
         host.appendChild(el('div', 'color:#94a3b8;font-size:0.78rem;margin-bottom:4px;', '매시 2분에 네이버 뉴스를 자동으로 모아 「AI 모델 설정 ⑦」 순서의 AI 가 판정합니다(3점 이상만 실음). 바로 모으려면 [지금 뉴스 수집]. 숨긴 카드는 앱에서만 빠집니다.'));
