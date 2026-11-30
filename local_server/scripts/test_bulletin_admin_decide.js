@@ -137,6 +137,12 @@ const extend = W('제11-3호', '2026-11-14 17:00', { t1: '풍랑주의보 해제
         const it = its.find((x) => x.종류 === '예비취소');
         ok('목록: 자동 반영 종류는 「결정 대기」, 안내 문장은 「참고」', its.length === 2 && it.state === '결정 대기' && its.find((x) => x.종류 === '안내').state === '참고', its.map((x) => x.state));
         ok('관련 구역 = 문장에 나온 큰 해역과 딸린 구역', it.units.includes(U) && it.units.includes(KID) && !it.units.includes('제주도동부앞바다'), it.units);
+        ok('처음 체크할 구역(suggest): AI·규칙이 읽은 것이 없으면 비어 있다(관련 구역을 전부 체크해 두지 않는다)', Array.isArray(it.suggest) && it.suggest.length === 0, it.suggest);
+        entries[0].events[0].구역판독 = { 결과: '목록에 없는 구역 이름이 들어 있다', units: [KID, '없는구역'] };
+        ok('AI 구역 판독이 고른 구역이 있으면 그것만(관련 구역 밖의 이름은 뺀다) · 판독 결과도 함께', (() => { const x = dz.items().find((y) => y.key === it.key); return x.suggest.join() === KID && /목록에 없는/.test(x.zoneAi); })());
+        delete entries[0].events[0].구역판독; entries[0].events[0].zones = [U];
+        ok('AI 답이 없고 규칙이 큰 해역으로 풀어 본 것이 있으면 그 해역과 딸린 구역', (() => { const x = dz.items().find((y) => y.key === it.key); return x.suggest.includes(U) && x.suggest.includes(KID); })());
+        delete entries[0].events[0].zones;
         const dt = dz.detail(it.key);
         ok('건 화면: 통보문 원문 · 구역별 지금 상태 · 고를 수 있는 조치 · 생애주기 표(그 통보문 줄 표시)', dt.sections.some((x) => x.label === '참고사항') && dt.units.find((x) => x.unit === KID).actions.join() === '예비취소' && dt.units.find((x) => x.unit === KID).rows.some((r) => r.mine && r.lines.length && /예비/.test(r.state)), dt.units.find((x) => x.unit === KID));
         ok('일시 목록: 통보문에 적힌 것이 출처와 함께', dt.times.length >= 1 && dt.times.every((x) => x.from && x.text), dt.times);

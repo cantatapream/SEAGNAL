@@ -114,6 +114,9 @@ function createDecide({ file = FILE, watch = require('./bulletin_watch'), ai = r
                 if (e.판정 !== '확인필요') return;
                 const it = { key: keyOfEvent(d, e), code: d.code, office: d.office, rpt: d.rpt, ho: d.ho, tmIn: d.tmIn, inMs: d.inMs, 종류: e.종류, 해역표현: e.해역표현, 시간_전: e.시간_전 || null, 시간_후: e.시간_후 || null, 근거문장: e.근거문장, 까닭: e.까닭, auto: AUTO.includes(e.종류) };
                 const rel = relatedUnits(it); it.units = rel.units; it.guess = rel.guess;
+                //   suggest = 화면이 처음에 체크해 둘 구역 — AI 구역 판독이 고른 구역, 없으면 규칙이 풀어 본 구역(큰 해역이면 딸린 구역까지). 관련 구역 밖의 것은 뺀다. 없으면 빈 것(관리자가 직접 고른다).
+                { const zp = e.구역판독 || {}; const raw = (Array.isArray(zp.units) && zp.units.length ? zp.units : (e.zones || []).flatMap((p) => (LC.PARENTS.has(p) ? [p, ...LC.childrenOf(p)] : [p]))).map(norm);
+                  it.suggest = [...new Set(raw)].filter((u) => it.units.includes(u)); it.zoneAi = zp.결과 || null; }
                 const mine = recs.filter((r) => r.key === it.key);
                 const dec = mine.filter((r) => r.type === 'decide' && !undone.has(r.id)).pop();
                 if (dec) { it.state = '결정함'; it.decision = { id: dec.id, at: dec.at, action: dec.action, units: dec.units, timeMs: dec.timeMs || null, timeText: dec.timeText || null, applied: (st.adminApplied || []).filter((x) => x.id === dec.id) }; }
@@ -153,7 +156,8 @@ function createDecide({ file = FILE, watch = require('./bulletin_watch'), ai = r
     /** 그 통보문에서 읽은 일시(고를 수 있는 목록). exact = 정확한 시각(ms 있음) · text = 통보문 글자 그대로. */
     function timesOf(b, it) {
         const out = [], r = b.result, seen = new Set();
-        const add = (o) => { const k = (o.ms || '') + '|' + norm(o.text); if (!seen.has(k)) { seen.add(k); out.push(o); } };
+        const add = (o) => { if (o.ms && o.ms < now() - PAST_MS) return;   // 이미 지난 정확한 시각은 고를 수 없다(서버가 거절한다) — 목록에 올리지 않는다
+            const k = (o.ms || '') + '|' + norm(o.text); if (!seen.has(k)) { seen.add(k); out.push(o); } };
         if (b.rpt === '6') { const { ef, clr } = status.itemTimes(r); for (const [n, t] of Object.entries(ef)) add({ ms: t.ms, text: t.text, from: `발효 시각 칸 (${n})` }); for (const [n, t] of Object.entries(clr)) add({ text: t, from: `내용 칸 (${n}) 해제 예고` }); }
         else for (const e of status.parseYebiList(r.t4, r.tmFc)) add({ text: e.tmEf, from: `예비특보 현황 — ${e.unit}` });
         if (it.시간_후) add({ text: it.시간_후, from: 'AI 가 읽은 「바뀐 시각」' });

@@ -17,6 +17,7 @@
  *                    GET·POST /api/admin/warning-source(특보 기준 스위치 — MMIS / 통보문, 2026-11-30)
  *                    (routes/bulletin_watch.js)
  *  - 마크업        : 없음(admin.js 의 #alert-top-content 안에 그린다)
+ *  - 맨 위 상자      : 「⚠ 관리자 확인 필요」 칸(#bw-decide-box)은 admin/admin_bulletin_decide.js 가 그린다(window.__bdMount)
  *  - 나를 쓰는 곳  : admin/admin.js renderUnifiedAlertContent → 「통보문 관찰」 탭 · 검사 test_bulletin_ai_trial(UI 부분)
  * [로드 순서] index2.html 에서 admin/admin.js 뒤.
  * ============================================================================
@@ -142,6 +143,7 @@
      */
     function renderBulletinWatchAdminTab(container) {
         container.innerHTML = '<div style="padding:4px 2px">'
+            + '<div id="bw-decide-box"></div>'   // 「⚠ 관리자 확인 필요」 상자 — admin_bulletin_decide.js 가 채운다
             + box('🔀 특보 기준 — MMIS / 통보문',
                 '<div style="font-size:0.8rem;color:#9aa7b4">앱의 특보현황 화면과 특보 푸시를 어느 자료로 낼지 정합니다. 「통보문」은 방재기상플랫폼 통보문, 「MMIS」는 종전 해양기상정보포털 자료입니다. '
                 + '바꾸는 순간에는 푸시가 나가지 않고, 그다음 바뀜부터 새 기준으로 나갑니다. 통보문 기준일 때 통보문을 10분 넘게 못 받으면 특보 화면이 자동으로 잠깁니다.</div>'
@@ -170,6 +172,7 @@
                 '지난 통보문 참고사항 200건을 서버의 ChatGPT 에 읽혀 정해진 칸으로 옮기게 하고, 규칙 결과와 나란히 맞춰 봅니다. 한 건씩 차례로 보내며, 실제 특보현황·푸시에는 반영하지 않습니다.',
                 '※ ChatGPT 줄을 AI 챗봇·브리핑 AI 와 함께 씁니다. 진행 중엔 AI 챗봇 답이 늦어질 수 있습니다. 멈추면 지금 건만 마치고 서고, 다시 시작하면 이어서 합니다.')
             + '</div>';
+        if (typeof window.__bdMount === 'function') window.__bdMount();
         refreshSource();
         refreshTrial('4');
         refreshTrial('3');
