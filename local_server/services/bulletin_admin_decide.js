@@ -33,6 +33,8 @@ const AUTO = ['예비취소', '해제예고변경', '해제예고연장', '정�
 const ACTIONS = ['예비취소', '해제', '해제예고', '발효시각', '발표취소'];
 const BANDS = { 새벽: '새벽(00시~06시)', 오전: '오전(06시~12시)', 오후: '오후(12시~18시)', 밤: '밤(18시~24시)' };
 const FAR_MS = 10 * 86400e3;       // 고른 일시가 이보다 멀면 거절 — 없으면: 날짜를 잘못 골라 열흘 넘게 뒤의 「해제」가 전원에게 나간다(달 없는 「D일」 글자도 가까운 앞날로만 읽힌다)
+const NOTIFY_TRIES = 3;            // 관리자 푸시를 못 보냈을 때 다시 해 보는 횟수(1분 간격) — 없으면: 기기 등록이 잠깐 비었을 때 생긴 건은 영영 알림이 없다
+const BAND_END = { 새벽: 6, 오전: 12, 오후: 18, 밤: 24 };   // 시간대가 끝나는 시
 const PAST_MS = 60e3;              // 「지금」으로 고른 값이 화면에서 서버까지 오는 틈 — 이보다 더 지난 일시는 거절
 const norm = (s) => String(s == null ? '' : s).replace(/\s+/g, '');
 const KST = (s) => Date.parse(String(s).slice(0, 19).replace(' ', 'T') + '+09:00');
@@ -54,7 +56,7 @@ function createDecide({ file = FILE, watch = require('./bulletin_watch'), ai = r
     /** 기록 전부. 파일이 없으면 빈 것, **있는데 못 읽으면 던진다**(「결정 없음」으로 계산하면 모든 결정이 한꺼번에 풀린다). */
     const load = () => {
         if (!fs.existsSync(file)) return { records: [] };
-        const j = JSON.parse(fs.readFileSync(file, 'utf8'));
+        let j; try { j = JSON.parse(fs.readFileSync(file, 'utf8')); } catch (e) { throw new Error('관리자 결정 파일을 읽지 못했다(' + file + '): ' + (e && e.message)); }
         if (!j || !Array.isArray(j.records)) throw new Error('관리자 결정 파일 꼴이 깨졌다: ' + file);
         return j;
     };
@@ -71,7 +73,7 @@ function createDecide({ file = FILE, watch = require('./bulletin_watch'), ai = r
         return recs.filter((r) => r.type === 'decide' && r.at <= ms && !undone.has(r.id)).sort((a, b) => a.at - b.at);
     }
 
-    const keyOfEvent = (d, e) => d.code + ':' + sha([e.종류, e.해역표현, e.근거문장].join('|')).slice(0, 10);
+    const keyOfEvent = (d, e) => d.code + ':' + sha([e.종류, e.해역표현, e.근거문장, e.시간_전 || '', e.시간_후 || ''].join('|')).slice(0, 10);   // 같은 문장에서 시각만 다른 사건 둘이 한 건으로 뭉치지 않게(독립 검토 2026-12-01)
     const bulletinOf = (d) => watch.bulletins().find((b) => b && b.code === d.code && b.result && b.result.tmIn === d.tmIn) || watch.bulletins().find((b) => b && b.code === d.code);
     /** 건과 관련된 단위 — 근거 문장·해역 표현에 이름이 나온 큰 해역과 딸린 구역. 못 찾으면 그 관서 해역 전부. */
     function relatedUnits(it) {
@@ -111,8 +113,11 @@ function createDecide({ file = FILE, watch = require('./bulletin_watch'), ai = r
         for (const d of ai.entries()) {
             if (!d.ok) continue;
             (d.events || []).forEach((e) => {
-                if (e.판정 !== '확인필요') return;
-                const it = { key: keyOfEvent(d, e), code: d.code, office: d.office, rpt: d.rpt, ho: d.ho, tmIn: d.tmIn, inMs: d.inMs, 종류: e.종류, 해역표현: e.해역표현, 시간_전: e.시간_전 || null, 시간_후: e.시간_후 || null, 근거문장: e.근거문장, 까닭: e.까닭, auto: AUTO.includes(e.종류) };
+                //   「후보」(검사 통과)인데 실제로는 덧씌워지지 않은 사건도 건으로 본다 — 같은 통보문의 본문이 그 구역을 적고 있으면 규칙이 이겨 덧씌워지지 않는데,
+                //   그대로 두면 관리자 목록에도 없어 아무 데도 안 보인다(독립 검토 2026-12-01). 덧씌워졌거나 이미 그 상태면 아래 판정에서 「지나감·이미 반영됨」으로 접힌다.
+                const applied = e.판정 === '후보' && (st.aiApplied || []).some((x) => x.office === d.office && x.ho === d.ho && x.종류 === e.종류 && (e.zones || []).some((u) => u === x.unit || parentOf(x.unit) === u));
+                if (e.판정 !== '확인필요' && !(e.판정 === '후보' && !applied)) return;
+                const it = { key: keyOfEvent(d, e), code: d.code, office: d.office, rpt: d.rpt, ho: d.ho, tmIn: d.tmIn, inMs: d.inMs, 종류: e.종류, 해역표현: e.해역표현, 시간_전: e.시간_전 || null, 시간_후: e.시간_후 || null, 근거문장: e.근거문장, 까닭: e.판정 === '후보' ? '검사는 통과했으나 덧씌워지지 않았다(그 구역의 근거가 같은 통보문이거나 더 새 통보문이다)' : e.까닭, auto: AUTO.includes(e.종류) };
                 const rel = relatedUnits(it); it.units = rel.units; it.guess = rel.guess;
                 //   suggest = 화면이 처음에 체크해 둘 구역 — AI 구역 판독이 고른 구역, 없으면 규칙이 풀어 본 구역(큰 해역이면 딸린 구역까지). 관련 구역 밖의 것은 뺀다. 없으면 빈 것(관리자가 직접 고른다).
                 { const zp = e.구역판독 || {}; const raw = (Array.isArray(zp.units) && zp.units.length ? zp.units : (e.zones || []).flatMap((p) => (LC.PARENTS.has(p) ? [p, ...LC.childrenOf(p)] : [p]))).map(norm);
@@ -126,10 +131,11 @@ function createDecide({ file = FILE, watch = require('./bulletin_watch'), ai = r
                     // 이 건이 아직 손댈 수 있는 상태가 남아 있나 — 예비취소는 예비(다가오는 예비 포함), 그 밖은 정식 특보. 그 상태의 근거가 이 통보문보다 새것이면 새 통보문이 정리한 것이다.
                     const live = it.units.map((u) => st.zones[u]).filter(Boolean).filter((z) => (it.종류 === '예비취소' ? (z.kind === 'yebi' ? (z.inMs || 0) <= it.inMs : !!z.upYebi && (z.upYebi.inMs || 0) <= it.inMs) : (z.kind === 'formal' && (z.inMs || 0) <= it.inMs)));
                     if (!live.length) it.state = '지나감';
-                    else if (it.종류 !== '예비취소' && it.시간_후 && live.every((z) => push.timeKey(z.clr) === push.timeKey(it.시간_후))) it.state = '이미 반영됨';
+                    else if (it.종류 !== '예비취소' && it.시간_후 && live.every((z) => push.timeKey(z.clr) === push.timeKey(it.시간_후) || (norm(it.시간_후).length >= 3 && norm(z.clr).startsWith(norm(it.시간_후))))) it.state = '이미 반영됨';   // AI 가 「16일 밤」처럼 괄호 없이 적어도(통보문은 「16일 밤(18시~24시)」)
                     else it.state = '결정 대기';
                 }
                 it.notified = mine.filter((r) => r.type === 'notified').pop() || null;
+                it.notifyTries = mine.filter((r) => r.type === 'notifyTry').length;
                 out.push(it);
             });
         }
@@ -141,13 +147,17 @@ function createDecide({ file = FILE, watch = require('./bulletin_watch'), ai = r
         const ents = ai.entries(), st = status.read();
         const lastAt = ents.map((d) => d.at).filter(Boolean).sort().pop() || null;
         const failed = ents.filter((d) => !d.ok).map((d) => ({ office: d.office, ho: d.ho, tmIn: d.tmIn, tries: d.tries || 0, error: d.error || '' }));
-        return { now: now(), aiLastAt: lastAt, aiRead: ents.filter((d) => d.ok).length, aiFailed: failed, aiOff: ai.enabled === false, statusAt: st ? st.updatedAt : null, listsOkMs: st ? st.listsOkMs || 0 : 0, stale: !st || !(now() - (st.listsOkMs || 0) < status.STALE_MS) };
+        let notifyFailed = 0; try { notifyFailed = items().filter((x) => x.state === '결정 대기' && ((x.notified && /못 보냄/.test(x.notified.result)) || (!x.notified && x.notifyTries > 0))).length; } catch (e) { console.warn('[관리자 결정] 알림 실패 수를 못 셈:', e && e.message); }
+        return { now: now(), notifyFailed, aiLastAt: lastAt, aiRead: ents.filter((d) => d.ok).length, aiFailed: failed, aiOff: ai.enabled === false, statusAt: st ? st.updatedAt : null, listsOkMs: st ? st.listsOkMs || 0 : 0, stale: !st || !(now() - (st.listsOkMs || 0) < status.STALE_MS) };
     }
 
     /** 통보문 글에서 그 단위를 말하는 줄. [연계] ← detail */
     function linesFor(b, u) {
         const p = parentOf(u), short = u === p ? null : norm(u).replace(norm(p) + '중', ''), out = [];
-        for (const [k, label] of SECTIONS[b.rpt] || []) for (const l of LC.lines(b.result[k])) { const n = norm(require('../config/zone_split').innerText(l)); if (n.includes(norm(p)) || (short && n.includes(short))) out.push(`[${label}] ${l.trim()}`); }
+        //   짧은 이름이 그 관서에서 하나뿐일 때만 그 이름만으로 줄을 잡는다 — 「연안바다」「평수구역」처럼 흔한 이름은 다른 큰 해역의 줄이 딸려 온다(독립 검토 2026-12-01)
+        const sibs = (officeZones()[b.office] || []).flatMap((x) => LC.childrenOf(x).map((k) => norm(k).replace(norm(x) + '중', '')));
+        const lone = !!short && sibs.filter((x) => x === short).length === 1;
+        for (const [k, label] of SECTIONS[b.rpt] || []) for (const l of LC.lines(b.result[k])) { const n = norm(require('../config/zone_split').innerText(l)); if (n.includes(norm(p)) || (lone && n.includes(short))) out.push(`[${label}] ${l.trim()}`); }
         return out;
     }
     /** 그 통보문까지만 넣고 다시 계산한 상태(결정·AI 후보는 넣지 않는다 — 통보문만으로 읽은 상태). */
@@ -194,8 +204,8 @@ function createDecide({ file = FILE, watch = require('./bulletin_watch'), ai = r
         if (!ACTIONS.includes(p.action)) return { error: '조치를 고르세요.' };
         const units = [...new Set((Array.isArray(p.units) ? p.units : []).map(String))];
         if (!units.length) return { error: '해역을 하나 이상 고르세요.' };
-        const own = (officeZones()[it.office] || []).flatMap((x) => [x, ...LC.childrenOf(x)]);
-        if (!units.every((u) => own.includes(u))) return { error: '그 관서의 해역이 아닌 것이 들어 있습니다.' };
+        const own = (officeZones()[it.office] || []).filter((x) => LC.PARENTS.has(x) && !require('../config/zone_split').isOldName(x)).flatMap((x) => [x, ...LC.childrenOf(x)]);
+        if (!units.every((u) => own.includes(u))) return { error: '그 관서의 지금 해역이 아닌 것이 들어 있습니다.' };
         const d = { type: 'decide', key: it.key, office: it.office, units, action: p.action, basis: { code: it.code, ho: it.ho, inMs: it.inMs } };
         const tm = p.timeMs == null || p.timeMs === '' ? null : Number(p.timeMs);
         if (tm != null && (!Number.isFinite(tm) || tm < ms - PAST_MS || tm > ms + FAR_MS)) return { error: '일시가 이미 지났거나 열흘보다 멉니다. 다시 고르세요.' };
@@ -206,15 +216,24 @@ function createDecide({ file = FILE, watch = require('./bulletin_watch'), ai = r
             else if (p.band) {   // 시간대로 고름 — 날짜(YYYY-MM-DD) + 새벽·오전·오후·밤
                 const m = String(p.band.date || '').match(/^(\d{4})-(\d{2})-(\d{2})$/), band = BANDS[p.band.name];
                 if (!m || !band) return { error: '날짜와 시간대를 고르세요.' };
-                const end = Date.parse(`${m[1]}-${m[2]}-${m[3]}T00:00:00+09:00`) + 86400e3;
-                if (end < ms || end > ms + FAR_MS + 86400e3) return { error: '날짜가 이미 지났거나 열흘보다 멉니다.' };
+                const day = Date.parse(`${m[1]}-${m[2]}-${m[3]}T00:00:00+09:00`);
+                //   없는 날짜(12-32 · 02-31)는 거절 — 날짜를 다시 글자로 바꿔 같아야 한다(없으면: 「32일 밤」이 푸시로 나간다 — 독립 검토 재현)
+                if (!Number.isFinite(day) || new Date(day + 9 * 3600e3).toISOString().slice(0, 10) !== `${m[1]}-${m[2]}-${m[3]}`) return { error: '없는 날짜입니다.' };
+                const end = day + BAND_END[p.band.name] * 3600e3;
+                if (end <= ms) return { error: '그 시간대는 이미 지났습니다.' };
+                if (end > ms + FAR_MS) return { error: '날짜가 열흘보다 멉니다.' };
                 d.timeText = `${+m[3]}일 ${band}`;
-            } else if (p.timeText && String(p.timeText).trim()) d.timeText = String(p.timeText).trim().slice(0, 60);
-            else return { error: '바꿀 해제 예정 시각을 고르세요.' };
+            } else if (p.timeText && String(p.timeText).trim()) {
+                //   글자는 그 통보문에서 읽어 목록으로 보인 것만 받는다(임의 글자는 안 받는다 — 없으면: 오타 한 번이 「해제예정 : 내일 폭풍 예정」으로 전원에게 나간다)
+                const b = bulletinOf(it), okText = b ? timesOf(b, it).filter((x) => !x.ms).map((x) => norm(x.text)) : [];
+                if (!okText.includes(norm(p.timeText))) return { error: '통보문에 적힌 일시 목록에서 고르거나, 직접 고르기를 쓰세요.' };
+                d.timeText = String(p.timeText).trim();
+            } else return { error: '바꿀 해제 예정 시각을 고르세요.' };
         }
         return { it, d };
     }
-    const sigOf = (zones, units) => sha(JSON.stringify(units.map((u) => [u, zones[u] || null])));
+    //   sig = 미리보기 때의 「고른 구역의 상태 + 조치 + 일시」 — 미리보기한 것과 다른 조치·일시·구역으로는 반영되지 않는다(독립 검토 2026-12-01)
+    const sigOf = (zones, d) => sha(JSON.stringify([d.units.map((u) => [u, zones[u] || null]), d.action, d.timeMs || null, d.timeText || null]));
 
     /**
      * 미리보기 — 지금 상태와, 이 결정을 지금 넣었을 때의 상태를 견줘 구역별 변화와 나갈 푸시를 낸다. 저장하지 않는다.
@@ -226,7 +245,14 @@ function createDecide({ file = FILE, watch = require('./bulletin_watch'), ai = r
         const ms = now(), built = build(p, ms); if (built.error) return { ok: false, error: built.error };
         const d = Object.assign({ id: 'preview', at: ms }, built.d), list = watch.bulletins(), cur = active(ms);
         let cands = []; try { cands = ai.enabled === false ? [] : ai.candidates(); } catch (e) { console.warn('[관리자 결정] AI 후보를 못 읽어 규칙만으로 미리보기:', e && e.message); }
-        const before = status.compute(list, ms, cands, cur), after = status.compute(list, ms, cands, cur.concat(d));
+        const before = status.compute(list, ms, cands, cur);
+        if (d.action === '발효시각' || d.action === '발표취소') {
+            //   그 구역의 「발효 전 특보」를 낸 통보문을 결정에 적어 둔다(계산은 그 통보문의 항목을 고쳐 읽는다 — bulletin_status.patchItems)
+            const srcs = {};
+            for (const u of d.units) { const z = before.zones[u], t = z && z.kind === 'formal' ? (z.efMs > ms ? z : (z.next && z.next.efMs > ms ? z.next : null)) : null; if (t) srcs[u] = { ho: t.ho, inMs: t.issueMs || t.inMs }; }
+            d.srcs = srcs; built.d.srcs = srcs;
+        }
+        const after = status.compute(list, ms, cands, cur.concat(d));
         const applied = after.adminApplied.filter((x) => x.id === 'preview');
         const units = d.units.map((u) => { const a = applied.find((x) => x.unit === u) || { ok: false, what: '걸리지 않는다' }; return { unit: u, before: describe(before.zones[u], ms), after: describe(after.zones[u], ms), applied: !!a.ok, what: a.what }; });
         let groups = []; try { groups = push.diffToGroups(before.zones, ms, after.zones, ms).groups; } catch (e) { return { ok: false, error: '바뀜을 계산하지 못했습니다: ' + (e && e.message) }; }
@@ -243,7 +269,9 @@ function createDecide({ file = FILE, watch = require('./bulletin_watch'), ai = r
         try { if (!require('./warning_source').isBulletin()) notes.push('지금은 MMIS 기준이라 이 결정은 사용자 화면·푸시에 나가지 않습니다.'); } catch (e) { console.warn('[관리자 결정] 특보 기준을 못 읽음:', e && e.message); }
         if (pushes.some((x) => x.childOnly)) notes.push('딸린 구역만 바뀌는 알림은 「딸린 구역(특정관리해역) 알림」을 켠 사용자에게만 나갑니다.');
         if (!pushes.length && applied.some((x) => x.ok)) notes.push('이 결정으로 나가는 푸시는 없습니다(화면만 바뀝니다).');
-        return { ok: true, units, pushes, notes, sig: sigOf(before.zones, d.units), canApply: applied.some((x) => x.ok), decision: { action: d.action, timeMs: d.timeMs || null, timeText: d.timeText || null } };
+        const out = { ok: true, units, pushes, notes, sig: sigOf(before.zones, d), canApply: applied.some((x) => x.ok), decision: { action: d.action, timeMs: d.timeMs || null, timeText: d.timeText || null } };
+        Object.defineProperty(out, 'built', { value: built.d, enumerable: false });   // 반영이 같은 결정을 그대로 쓰게(응답 JSON 에는 안 나간다)
+        return out;
     }
 
     /**
@@ -255,8 +283,8 @@ function createDecide({ file = FILE, watch = require('./bulletin_watch'), ai = r
         const pv = preview(p); if (!pv.ok) return pv;
         if (!pv.canApply) return { ok: false, error: '고른 해역 어디에도 걸리지 않습니다.' };
         if (!p.sig || p.sig !== pv.sig) return { ok: false, error: '미리보기 뒤에 상태가 바뀌었습니다. 미리보기를 다시 확인하세요.', changed: true };
-        const ms = now(), built = build(p, ms);
-        const rec = append(Object.assign({ id: 'd' + ms.toString(36) + sha(JSON.stringify(p)).slice(0, 4), at: ms }, built.d));
+        const ms = now();
+        const rec = append(Object.assign({ id: 'd' + ms.toString(36) + sha(JSON.stringify(p)).slice(0, 4), at: ms }, pv.built));
         return { ok: true, id: rec.id, at: rec.at };
     }
     /** 반영 안 함 — 목록에서 내린다. [연계] ← routes POST …/dismiss */
@@ -275,18 +303,26 @@ function createDecide({ file = FILE, watch = require('./bulletin_watch'), ai = r
      * @returns {Promise<{sent:number, baseline?:boolean}>}
      * [연계] ← scheduler.js(매분, 통보문 기준 계산 뒤) / → admin_push.sendAdminPush
      */
+    let notifying = false;
     async function notifyNew() {
-        const first = !fs.existsSync(file), todo = items().filter((x) => x.state === '결정 대기' && !x.notified);
-        let sent = 0;
-        for (const it of todo) {
-            if (first) { append({ type: 'notified', key: it.key, at: now(), result: '기준선(알리지 않음)' }); continue; }
-            let result = '';
-            try { const r = await adminPush('⚠ 통보문 확인 필요', `${it.office} ${it.ho} · ${it.종류} — ${String(it.근거문장 || '').replace(/\s+/g, ' ').slice(0, 80)}`, { url: '/', kind: 'bulletin-decide', key: it.key }); result = r && r.sent ? `보냄 ${r.sent}대` + (r.failed ? ` · 실패 ${r.failed}대` : '') : '못 보냄(등록된 관리자 기기가 없거나 전송 실패)'; if (r && r.sent) sent++; }
-            catch (e) { result = '전송 실패: ' + String((e && e.message) || e).slice(0, 80); console.warn('[관리자 결정] 관리자 푸시 실패:', e && e.message); }
-            append({ type: 'notified', key: it.key, at: now(), result });
-        }
-        if (first && !todo.length) append({ type: 'notified', key: '', at: now(), result: '기준선(건 없음)' });
-        return { sent, baseline: first };
+        if (notifying) return { sent: 0, busy: true };   // 관리자 푸시가 1분 넘게 걸려도 같은 건을 두 번 보내지 않게
+        notifying = true;
+        try {
+            const first = !fs.existsSync(file), todo = items().filter((x) => x.state === '결정 대기' && !x.notified);
+            let sent = 0;
+            for (const it of todo) {
+                if (first) { append({ type: 'notified', key: it.key, at: now(), result: '기준선(알리지 않음)' }); continue; }
+                let ok = false, result = '';
+                try { const r = await adminPush('⚠ 통보문 확인 필요', `${it.office} ${it.ho} · ${it.종류} — ${String(it.근거문장 || '').replace(/\s+/g, ' ').slice(0, 80)}`, { url: '/', kind: 'bulletin-decide', key: it.key }); ok = !!(r && r.sent); result = ok ? `보냄 ${r.sent}대` + (r.failed ? ` · 실패 ${r.failed}대` : '') : '등록된 관리자 기기가 없거나 전송 실패'; }
+                catch (e) { result = '전송 실패: ' + String((e && e.message) || e).slice(0, 80); console.warn('[관리자 결정] 관리자 푸시 실패:', e && e.message); }
+                //   못 보낸 건은 다음 분에 다시 — NOTIFY_TRIES 번까지. 다 못 보내면 「못 보냄」으로 적어 두고 목록 머리에 수를 보인다(조용히 묻히지 않게)
+                if (ok) { sent++; append({ type: 'notified', key: it.key, at: now(), result }); }
+                else if (it.notifyTries + 1 >= NOTIFY_TRIES) append({ type: 'notified', key: it.key, at: now(), result: `못 보냄(${NOTIFY_TRIES}번 시도) — ${result}` });
+                else append({ type: 'notifyTry', key: it.key, at: now(), result });
+            }
+            if (first && !todo.length) append({ type: 'notified', key: '', at: now(), result: '기준선(건 없음)' });
+            return { sent, baseline: first };
+        } finally { notifying = false; }
     }
 
     return { active, items, head, detail, preview, apply, dismiss, undo, notifyNew };

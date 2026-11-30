@@ -123,7 +123,8 @@ function computeFormal(list, nowMs = Infinity, decs = [], office = '') {
     let di = 0;
     const applyDecision = (d) => {
         const note = (u, ok, what) => adminLog.push({ id: d.id, unit: u, action: d.action, ok, what });
-        if (d.action === '예비취소') { yebiRelease.push({ ms: d.at, units: new Set(d.units), admin: d.id }); return; }   // 예비 해제 통보문과 같은 길(compute 의 yebiRelease) — 그보다 새 예비 목록이 다시 적으면 되살아난다
+        if (d.action === '예비취소') { yebiRelease.push({ ms: d.at, units: new Set(d.units), admin: d.id }); return; }
+        if (d.action === '발효시각' || d.action === '발표취소') return;   // 이 둘은 그 특보를 낸 통보문 항목을 고쳐 읽는다(아래 patchItems) — 차례에 끼워 넣지 않는다   // 예비 해제 통보문과 같은 길(compute 의 yebiRelease) — 그보다 새 예비 목록이 다시 적으면 되살아난다
         for (const u of d.units) {
             { const z0 = state.get(u); if (z0 && z0.relMs && z0.relMs <= d.at) { if (z0.next) state.set(u, z0.next); else { end(u, z0); state.delete(u); } } }   // 결정 때 이미 해제 시각이 지난 상태는 끝난 것(통보문 항목과 같은 걸음)
             const z = state.get(u);
@@ -137,27 +138,41 @@ function computeFormal(list, nowMs = Infinity, decs = [], office = '') {
             } else if (d.action === '해제예고') {
                 if (!d.timeText) { note(u, false, '바꿀 해제 예정 시각이 없다'); continue; }
                 Object.assign(z, { clr: d.timeText, inMs: d.at, admin: d.id }); delete z.relMs; (z.trail = z.trail || []).push(mk('해제예고 변경')); note(u, true, '해제 예정 → ' + d.timeText);
-            } else if (d.action === '발효시각') {
-                // 대상 = 결정할 때 아직 발효 전이던 특보(단독 발표 또는 기다리는 다음 특보). 규칙은 「지금(nowMs)」으로 다음 특보를 가르므로(아래 발표·변경 항목),
-                //   원래 발효 시각이 지난 뒤 다시 계산하면 그 특보가 앞 특보를 이미 밀어냈다(was 에 남겨 둔다) — 늦춘 시각이 아직이면 앞 특보를 되돌려 놓고 다음으로 건다.
-                const t = z.efMs > d.at ? z : (z.next && z.next.efMs > d.at ? z.next : null);
-                if (!t || !d.timeMs) { note(u, false, t ? '바꿀 발효 시각이 없다' : '발효 전인 특보가 없다'); continue; }
-                Object.assign(t, { efMs: d.timeMs, tmEf: msKor(d.timeMs), admin: d.id }); (t.trail = t.trail || []).push(mk('발효시각 변경'));
-                if (t === z && z.was && d.timeMs > nowMs && !(z.was.relMs && z.was.relMs <= nowMs)) { const w = z.was; delete z.was; w.next = z; state.set(u, w); }
-                else if (t === z.next && d.timeMs <= nowMs) { state.set(u, t); }
-                note(u, true, '발효 시각 → ' + msKor(d.timeMs));
-            } else if (d.action === '발표취소') {
-                if (z.efMs > d.at) { dropped.set(u, { ms: z.issueMs || z.inMs || 0, type: z.type }); if (z.was && !(z.was.relMs && z.was.relMs <= nowMs)) state.set(u, z.was); else state.delete(u); note(u, true, '발표 취소'); }
-                else if (z.next && z.next.efMs > d.at) { delete z.next; note(u, true, '다음 특보 발표 취소'); }
-                else note(u, false, '발효 전인 특보가 없다');
             } else note(u, false, '모르는 조치');
         }
+    };
+    // 발효 시각 바꾸기 · 발표 취소 = 그 특보를 낸 통보문의 항목을 고쳐 읽는다(그 통보문이 처음부터 그렇게 적은 것처럼).
+    //   결정에는 구역마다 「그 특보를 낸 통보문」(srcs[구역] = { ho, inMs } — 결정할 때 화면이 보던 발효 전 특보의 것)이 적혀 있다.
+    //   발표취소 → 그 항목에서 그 구역을 뺀다 · 발효시각 → 그 구역만 떼어 발효 시각을 바꾼 항목으로 읽는다.
+    //   왜 이렇게: 규칙은 「지금」을 기준으로 지금 특보와 다음 특보를 가른다 — 결과 칸을 나중에 고치는 방식은 통보문이 겹치거나 결정이 둘이면 앞 특보를 되살리지 못해
+    //   없는 「해제」「발표」 푸시가 나갔다(독립 검토 2026-12-01 재현 — 겹침 있는 합성 장면에서 발효시각 245건 중 70건 · 발표취소 224건 중 77건이 어긋남).
+    //   항목을 고쳐 읽으면 그 뒤는 전부 규칙이 통보문을 읽는 길 그대로다. 그 시각 전의 계산에는 결정이 넘어오지 않는다(active(ms)).
+    const P = D.filter((d) => d.action === '발효시각' || d.action === '발표취소'), patched = new Set();
+    const patchItems = (items, ho, inMs) => {
+        let its = items;
+        for (const d of P) {
+            const hit = (d.units || []).filter((u) => d.srcs && d.srcs[u] && d.srcs[u].ho === ho && d.srcs[u].inMs === inMs);
+            if (!hit.length || (d.action === '발효시각' && !d.timeMs)) continue;
+            its = its.flatMap((it) => {
+                if (it.action !== '발표' && it.action !== '변경') return [it];
+                const chosen = hit.filter((u) => it.units.has(u));
+                if (!chosen.length) return [it];
+                const rest = new Set([...it.units].filter((u) => !chosen.includes(u)));
+                const out = rest.size ? [Object.assign({}, it, { units: rest })] : [];
+                if (d.action === '발효시각') out.push(Object.assign({}, it, { units: new Set(chosen), efOver: { ms: d.timeMs, text: msKor(d.timeMs) }, adminId: d.id }));
+                for (const u of chosen) { patched.add(d.id + '|' + u); adminLog.push({ id: d.id, unit: u, action: d.action, ok: true, what: d.action === '발효시각' ? '발효 시각 → ' + msKor(d.timeMs) : '발표 취소' }); }
+                return out;
+            });
+        }
+        return its;
     };
     let seeded = false;
     for (const b of latest(list)) {
         const r = b.result, items = parseItems(r.t2, []), { ef, clr } = itemTimes(r);
         const base = { tmFc: korTime(r.tmFc), ho: r.t1Title, inMs: KST(r.tmIn) };
-        while (di < D.length && D[di].at < base.inMs) applyDecision(D[di++]);   // 이 통보문보다 먼저 한 결정 — 같은 시각이면 통보문 먼저(관리자는 그 통보문을 보고 결정했다)
+        //   이 통보문보다 먼저 한 결정 — 같은 시각이면 통보문 먼저(관리자는 그 통보문을 보고 결정했다).
+        //   견주는 시각 = 통보문 입력 시각과 우리가 처음 본 시각(seenMs) 중 늦은 쪽: 입력은 결정보다 앞인데 결정 뒤에야 도착한 통보문은 관리자가 못 본 것이므로 결정 뒤에 읽는다(통보문이 이긴다 — 독립 검토 2026-12-01).
+        while (di < D.length && D[di].at < Math.max(base.inMs, b.seenMs || 0)) applyDecision(D[di++]);
         // 발자취(trail) — 그 단위의 지금 특보(생애주기)에 관여한 통보문을 차례로 적어 둔다(📋 해역별 통보문 팝업, 사용자 2026-11-18 「해당 특보의 시작(발표)부터 종료까지」).
         //   발표 = 새 발자취(앞 특보가 해제 통보문을 받은 뒤의 발표도 새 특보) · 발효 중 특보 위의 발표·변경 = 같은 발자취에 잇는다 · 해제·연장 = 덧붙인다.
         //   첫 통보문의 발효 중 칸으로 시작한 특보는 앞부분(발표)을 모른다(cut).
@@ -178,8 +193,8 @@ function computeFormal(list, nowMs = Infinity, decs = [], office = '') {
             }
             seeded = true;
         }
-        for (const it of items) {
-            const t = ef[it.n] || {}, c = clr[it.n];
+        for (const it of patchItems(items, r.t1Title, base.inMs)) {
+            const t = it.efOver || ef[it.n] || {}, c = clr[it.n];
             for (const u of it.units) {
                 // 이 통보문이 들어올 때 이미 해제 시각이 지난 상태는 끝난 것 — 다음 특보(next)가 기다리면 그것이 이어받고, 없으면 지운다.
                 //   2026-11-18 실자료: 대전 2025 12-12 01:00 에 해제된 당진평수구역이 12-14 00:04 부모 재발표(12-23호) 때 「지금 발효 중」으로 잡혀,
@@ -204,7 +219,7 @@ function computeFormal(list, nowMs = Infinity, decs = [], office = '') {
                     else { if (z && !t.ms) end(u, z); else if (z) dropped.set(u, { ms: z.issueMs || z.inMs || 0, type: z.type }); state.delete(u); }   // 해제 시각을 못 읽은 해제 = 바로 끝(발효 전 해제는 ended 에 넣지 않는다 — dropped 에 적어 둔다)
                 }
                 else if (it.action === '발표' || it.action === '변경') {
-                    const nx = Object.assign({ type: it.type, level: it.level, tmEf: t.text || '', efMs: t.ms || 0, clr: c || '', issueMs: base.inMs }, base), cur = state.get(u);   // issueMs = 이 특보를 낸 통보문(해제예고만 바뀌어도 그대로) — 다가오는 예비가 이 특보보다 새것인지 볼 때
+                    const nx = Object.assign({ type: it.type, level: it.level, tmEf: t.text || '', efMs: t.ms || 0, clr: c || '', issueMs: base.inMs }, base, it.adminId ? { admin: it.adminId } : {}), cur = state.get(u);   // issueMs = 이 특보를 낸 통보문(해제예고만 바뀌어도 그대로) — 다가오는 예비가 이 특보보다 새것인지 볼 때
                     // 지금 발효 중인 특보가 있는데 새 특보의 발효 시각이 아직이면 지금 것을 두고 다음 것(next)으로 — 앱(MMIS)이 current·upcoming 을 함께 드는 것과 같다.
                     //   적대검증 2026-11-16: 주의보→경보 「변경」(발효 10:00)을 09:02 부터 「발표(발효 전)」으로만 들어 지금 주의보가 사라지고 「📢 경보 발표」로 나갔다 — 앱은 「격상 발표」(실제 954 단위).
                     // 발자취: 해제 통보문을 받은 특보 뒤의 발표 = 새 특보(새 발자취), 그 밖에는 지금 특보에 잇는다(같은 배열 — 다음(next)으로 기다리는 동안에도 지금 특보 쪽에서 보인다)
@@ -213,7 +228,7 @@ function computeFormal(list, nowMs = Infinity, decs = [], office = '') {
                     nx.trail.push(mark(it));
                     if (cont && cur.cut && !(it.action === '발표' && cur.inMs === base.inMs)) nx.cut = true;   // 첫 통보문이 스스로 「발표」한 것만 앞부분을 안다
                     if (cur && cur.inMs !== base.inMs && !(cur.efMs > nowMs) && nx.efMs > nowMs) cur.next = nx;   // 같은 통보문이 만든 상태(첫 통보문의 발효 중 칸 등)는 그대로 바꾼다
-                    else { if (D.length && cur && cur.inMs !== base.inMs && !(cur.efMs > base.inMs)) nx.was = cur; state.set(u, nx); }   // was = 이 특보가 밀어낸 앞 특보 — 관리자가 발효 시각을 늦추거나 발표를 취소하면 되돌린다(결정이 있을 때만 남기고 끝에서 지운다)
+                    else state.set(u, nx);
                 }
                 else if (/해제예고|연장/.test(it.action) && state.has(u) && c) { const z = state.get(u); Object.assign(z, { clr: c, inMs: base.inMs }); delete z.relMs; (z.trail = z.trail || []).push(mark(it)); }   // 해제 예고만 바꿈(그 통보문이 새 근거 — 해제 시각 기다림도 그 통보문을 따른다)
             }
@@ -225,8 +240,8 @@ function computeFormal(list, nowMs = Infinity, decs = [], office = '') {
     }
     // 해제 시각이 된 것만 지운다 — 그 사이 같은 단위에 새 특보가 발표돼 다음(next)으로 기다리고 있었으면 그것이 이어받는다(해제 뒤 재발표)
     while (di < D.length) applyDecision(D[di++]);   // 마지막 통보문 뒤에 한 결정
+    for (const d of P) for (const u of d.units || []) if (!patched.has(d.id + '|' + u)) adminLog.push({ id: d.id, unit: u, action: d.action, ok: false, what: d.srcs && d.srcs[u] ? '그 특보를 낸 통보문을 찾지 못했다(보관 기간이 지났거나 통보문이 바뀜)' : '발효 전인 특보가 없다' });
     for (const [u, z] of state) if (z.relMs && z.relMs <= nowMs) { if (z.next) state.set(u, z.next); else { end(u, z); state.delete(u); } }
-    if (D.length) for (const z of state.values()) { delete z.was; if (z.next) delete z.next.was; }
     return { state, yebiRelease, ended, dropped, adminLog };
 }
 
@@ -448,9 +463,10 @@ function run({ watch = require('./bulletin_watch'), ai = require('./bulletin_ai_
     let cands = [];
     try { cands = ai.enabled === false ? [] : ai.candidates(); } catch (e) { console.warn('[통보문 기준] AI 후보를 못 읽어 규칙만:', e && e.message); }
     //   관리자 결정 — 못 읽으면 던진다(「결정 없음」으로 계산하지 않는다: 모든 결정이 한꺼번에 풀리며 반대 푸시가 쏟아진다 — 설계 §10.3). 던지면 이 회차 계산이 없고 10분 뒤 화면이 잠긴다.
-    const r = compute(list, now(), cands, decide.active(now()));
+    const t = now();   // 한 번만 읽는다 — 계산·결정 거르기·저장 시각이 같은 순간이어야 켠 첫 회차의 「다시 읽어 맞추기」가 결정을 맞게 가른다(독립 검토 2026-12-01)
+    const r = compute(list, t, cands, decide.active(t));
     // listsOkMs = 관찰기가 목록 16개(8개 관서 × 특보·예비)를 마지막으로 다 받은 시각 — 📋 팝업이 「통보문이 최신인가」를 볼 때 쓴다(zoneBulletins)
-    const out = { updatedAt: new Date(now()).toISOString(), bulletins: list.length, zones: r.zones, waiting: r.waiting, current: r.tree, aiApplied: r.aiApplied, adminApplied: r.adminApplied, trails: r.trails, listsOkMs: watch.listsOkMs ? watch.listsOkMs() : 0 };
+    const out = { updatedAt: new Date(t).toISOString(), bulletins: list.length, zones: r.zones, waiting: r.waiting, current: r.tree, aiApplied: r.aiApplied, adminApplied: r.adminApplied, trails: r.trails, listsOkMs: watch.listsOkMs ? watch.listsOkMs() : 0 };
     fs.mkdirSync(path.dirname(file), { recursive: true });
     fs.writeFileSync(file + '.tmp', JSON.stringify(out)); fs.renameSync(file + '.tmp', file);
     return out;

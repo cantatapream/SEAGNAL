@@ -274,8 +274,24 @@ const tmp = () => path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'bai-live-')),
         await live2.run();
         const e2 = live2.entries()[0];
         ok('구역 판독 호출이 던져도 해석은 저장되고 그 사건은 관리자 확인으로 남는다', e2.ok === true && e2.events[0].판정 === '확인필요' && /호출 실패/.test(e2.events[0].구역판독.결과) && live2.candidates().length === 0, e2.events[0]);
+        // 독립 검토(2026-12-01) 뒤 보강
+        ok('표현이 딸린 구역(평수구역)을 말하는데 답에 큰 해역이 들어 있으면 → 관리자 확인', /큰 해역이 들어 있다/.test(stay({ units: ['전남서부남해앞바다', U1], unsure: false }).결과));
+        const mixItem = { office: '부산청', 참고사항: 'o 부산앞바다 중 연안바다의 풍랑 예비특보는 발표 가능성이 낮아져 해제합니다.' };
+        const mixEv = { 판정: '확인필요', 종류: '예비취소', 해역표현: '부산앞바다 중 연안바다', 근거문장: '부산앞바다 중 연안바다의 풍랑 예비특보는 발표 가능성이 낮아져 해제합니다.' };
+        ok('표현은 연안바다인데 평수구역(형제 구역)을 답하면 → 관리자 확인 · 연안바다를 답하면 후보', /꼴\(연안바다·평수구역\)이 아닌/.test(L.zoneVerdict(mixEv, mixItem, { units: ['부산앞바다중동부평수구역'], unsure: false }).구역판독.결과) && L.zoneVerdict(mixEv, mixItem, { units: ['부산앞바다중연안바다'], unsure: false }).판정 === '후보');
+        const exItem = { office: '부산청', 참고사항: 'o 부산앞바다 중 연안바다 외의 해역에 발표된 풍랑 예비특보는 해제합니다.' };
+        const exEv = { 판정: '확인필요', 종류: '예비취소', 해역표현: '부산앞바다 중 연안바다', 근거문장: '부산앞바다 중 연안바다 외의 해역에 발표된 풍랑 예비특보는 해제합니다.' };
+        ok('「외의」「제외」 문장은 큰 해역이 답에 들어가는 것이 맞다 — 그 검사를 하지 않는다', L.zoneVerdict(exEv, exItem, { units: ['부산앞바다', '부산앞바다중동부평수구역', '부산앞바다중서부평수구역'], unsure: false }).판정 === '후보');
+        const gItem = { office: '대구청', 참고사항: 'o 평수구역에 발표된 풍랑 예비특보는 발표 가능성이 낮아져 해제합니다.' };
+        ok('큰 해역 이름 없이 흔한 낱말(「평수구역」)만 있는 문장은, 그 관서에 평수구역이 하나뿐이어도 문장 근거로 치지 않는다', /문장에 적히지 않은/.test(L.zoneVerdict({ 판정: '확인필요', 종류: '예비취소', 해역표현: '평수구역', 근거문장: '평수구역에 발표된 풍랑 예비특보는 발표 가능성이 낮아져 해제합니다.' }, gItem, { units: ['경북남부앞바다중평수구역'], unsure: false }).구역판독.결과));
+        let failCalls = 0, seenDuring = null;
+        const live3 = L.createLive({ ai: async () => ({ success: true, text: JSON.stringify({ 요약: '', 사건: [{ 종류: '예비취소', 해역표현: '남해서부앞바다 중 평수구역', 근거문장: SENT }] }), provider: 'fake' }),
+            zoneAi: async () => { failCalls++; if (seenDuring === null) seenDuring = live3.entries().length; return { error: '한도 초과' }; }, watch: { bulletins: () => [b1] }, file: tmp(), now: () => K('2026-12-01 16:05'), sleep: async () => {}, gapMs: 0 });
+        await live3.run();
+        ok('구역 판독 호출이 실패하면 한 번 더 해 보고(두 번), 그래도 안 되면 관리자 확인으로 둔다', failCalls === 2 && live3.entries()[0].events[0].판정 === '확인필요', failCalls);
+        ok('1차 해석은 구역 판독을 기다리지 않고 먼저 저장된다(판독 중에도 기록이 보인다)', seenDuring === 1, seenDuring);
         const src = fs.readFileSync(path.join(__dirname, '..', 'services', 'bulletin_ai_live.js'), 'utf8');
-        ok('구역 판독은 시험한 지시문 그대로(3판 — 따져 보고 답하기) · 「JSON 만」 규칙 없이 · 순서의 클로드 칸으로만 부른다', /Z\.buildPrompt\(\{[^}]*\}, 3\), config: \{\} \}/.test(src) && /x === 'claude1' \|\| x === 'claude2'/.test(src));
+        ok('구역 판독은 시험한 지시문 그대로(3판 — 따져 보고 답하기) · 「JSON 만」 규칙 없이 · 20초 한도 · 순서의 클로드 칸으로만 부른다', (() => { const az = src.slice(src.indexOf('async function askZone')); return az.includes("}, 3), config: { httpOptions: { timeout: ZONE_TIMEOUT_MS } } }, pick)") && !az.slice(0, 1600).includes('responseMimeType') && az.includes("x === 'claude1' || x === 'claude2'"); })());
         require('../config/zone_split')._forceForTest(false);
     }
 

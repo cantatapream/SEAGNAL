@@ -20,6 +20,7 @@ const Y = (ho, tmIn, t4) => ({ code: 'Y' + ho, office: '제주청', rpt: '7', re
 const U = '제주도서부앞바다', KID = '제주도서부앞바다중남서연안바다';
 const ALL = [U, ...require('../analysis/bulletin_survey/lifecycle_check').childrenOf(U)];   // 큰 해역 + 딸린 구역 전부(화면의 기본 고름)
 const dec = (id, at, action, units, o) => Object.assign({ id, at: K(at), office: '제주청', units, action }, o);
+const src = (b, units) => ({ srcs: Object.fromEntries(units.map((u) => [u, { ho: b.result.t1Title, inMs: K(b.result.tmIn.slice(0, 19)) }])) });   // 그 특보를 낸 통보문(발효시각·발표취소 결정에 적히는 것)
 const tmpl = (a, b, ms) => P.diffToGroups(a, ms, b, ms).groups.map((g) => g.templateId).sort().join(',');
 // 14일 10:00 주의보 발표(13시 발효, 해제 예고 15일 오전) — 부모 이름만 = 자식 포함
 const issue = W('제11-1호', '2026-11-14 10:00', { t1: '풍랑주의보 발표', t2: '(1) 풍랑주의보 발표 : 제주도서부앞바다', t3: '(1) 풍랑주의보 발표 : 2026년 11월 14일 13시 00분', t4: '(1) 풍랑주의보 발표\n  o 해제 예고: 15일 오전(06시~12시)' });
@@ -91,30 +92,61 @@ const extend = W('제11-3호', '2026-11-14 17:00', { t1: '풍랑주의보 해제
     console.log('D. 발효 시각 바꾸기 · 발표 취소');
     {
         const t = K('2026-11-14 11:00');
-        const r = S.compute([issue], t, [], [dec('d1', '2026-11-14 10:30', '발효시각', [U], { timeMs: K('2026-11-14 15:00') })]).zones;
+        const r = S.compute([issue], t, [], [dec('d1', '2026-11-14 10:30', '발효시각', [U], Object.assign({ timeMs: K('2026-11-14 15:00') }, src(issue, [U])))]).zones;
         ok('발효 전 특보의 발효 시각이 바뀐다(딸린 구역은 고르지 않았으니 그대로)', r[U].efMs === K('2026-11-14 15:00') && r[U].tmEf === '2026년 11월 14일 15시 00분' && r[KID].efMs === K('2026-11-14 13:00'), [r[U].tmEf, r[KID].tmEf]);
         ok('푸시는 평소 「발효시각 변경」 묶음', /time_ef_change/.test(tmpl(S.compute([issue], t).zones, r, t)), tmpl(S.compute([issue], t).zones, r, t));
-        const mid = S.compute([issue], K('2026-11-14 14:00'), [], [dec('d1', '2026-11-14 10:30', '발효시각', [U], { timeMs: K('2026-11-14 15:00') })]).zones[U];
+        const mid = S.compute([issue], K('2026-11-14 14:00'), [], [dec('d1', '2026-11-14 10:30', '발효시각', [U], Object.assign({ timeMs: K('2026-11-14 15:00') }, src(issue, [U])))]).zones[U];
         ok('늦춘 발효 시각이 아직이면 원래 시각이 지나도 발효 전으로 남는다', mid && mid.efMs > K('2026-11-14 14:00'));
         // 발효 중 특보 + 다음 특보(경보 18시)를 20시로 늦춤 — 원래 시각(18시)이 지난 19시에 다시 계산해도 주의보가 지금 특보로 남아야 한다
-        const dl = [dec('d2', '2026-11-14 16:00', '발효시각', [U], { timeMs: K('2026-11-14 20:00') })];
+        const dl = [dec('d2', '2026-11-14 16:00', '발효시각', [U], Object.assign({ timeMs: K('2026-11-14 20:00') }, src(upgrade, [U])))];
         const z19 = S.compute([issue, upgrade], K('2026-11-14 19:00'), [], dl).zones[U];
         ok('다음 특보의 발효 시각을 늦추면, 원래 시각이 지난 뒤에도 앞 특보가 지금 특보로 남고 다음 특보는 기다린다', z19 && z19.level === '주의보' && z19.next && z19.next.level === '경보' && z19.next.efMs === K('2026-11-14 20:00'), z19);
         const z21 = S.compute([issue, upgrade], K('2026-11-14 21:00'), [], dl).zones[U];
         ok('늦춘 시각이 되면 다음 특보가 이어받는다', z21 && z21.level === '경보', z21);
-        const early = S.compute([issue, upgrade], K('2026-11-14 16:30'), [], [dec('d3', '2026-11-14 16:00', '발효시각', [U], { timeMs: K('2026-11-14 16:10') })]).zones[U];
+        const early = S.compute([issue, upgrade], K('2026-11-14 16:30'), [], [dec('d3', '2026-11-14 16:00', '발효시각', [U], Object.assign({ timeMs: K('2026-11-14 16:10') }, src(upgrade, [U])))]).zones[U];
         ok('다음 특보의 발효 시각을 당겨 그 시각이 지났으면 다음 특보가 지금 특보가 된다', early && early.level === '경보', early);
-        ok('숨은 칸(was)이 결과에 새어 나가지 않는다', !JSON.stringify(S.compute([issue, upgrade], K('2026-11-14 19:00'), [], dl).zones).includes('"was"'));
+        ok('결정한 시각 전으로 계산하면 발효 시각은 원래대로다', S.compute([issue, upgrade], K('2026-11-14 15:30'), [], dl.filter((d) => d.at <= K('2026-11-14 15:30'))).zones[U].next.efMs === K('2026-11-14 18:00'));
+        // 독립 검토(2026-12-01)가 재현한 꼴 — 발효 전 특보가 겹침(05:00 주의보 07시 발효 · 06:30 경보 11:30 발효) + 발표취소
+        const a5 = W('제11-5호', '2026-11-13 05:00', { t1: '풍랑주의보 발표', t2: `(1) 풍랑주의보 발표 : ${U}`, t3: '(1) 풍랑주의보 발표 : 2026년 11월 13일 07시 00분', t4: '(1) 풍랑주의보 발표\n  o 해제 예고: 15일 오전(06시~12시)' });
+        const b5 = W('제11-6호', '2026-11-13 06:30', { t1: '풍랑경보 변경', t2: `(1) 풍랑경보 변경 : ${U}`, t3: '(1) 풍랑경보 변경 : 2026년 11월 13일 11시 30분', t4: '(1) 풍랑경보 변경\n  o 해제 예고: 15일 오전(06시~12시)' });
+        const cx = [dec('dx', '2026-11-13 07:37', '발표취소', ALL, src(b5, ALL))];
+        ok('겹친 발효 전 특보에서 뒤 특보를 발표 취소해도, 그 원래 발효 시각(11:30)이 지난 뒤 앞 특보(주의보)가 그대로 남는다(가짜 「해제」가 없다)', (() => { const z = S.compute([a5, b5], K('2026-11-13 12:00'), [], cx).zones[U]; return z && z.level === '주의보' && !z.next; })());
+        ok('같은 구역에 결정 둘(당긴 뒤 발표 취소): 앞 특보가 남는다', (() => { const two = [dec('e1', '2026-11-14 16:00', '발효시각', [U], Object.assign({ timeMs: K('2026-11-14 17:00') }, src(upgrade, [U]))), dec('e2', '2026-11-14 16:30', '발표취소', [U], src(upgrade, [U]))]; const z = S.compute([issue, upgrade], K('2026-11-14 17:30'), [], two).zones[U]; return z && z.level === '주의보' && !z.next; })());
+        ok('같은 구역에 결정 둘(당긴 뒤 다시 늦춤): 뒤 결정이 이긴다 — 주의보 + 다음 경보(20시)', (() => { const two = [dec('e1', '2026-11-14 16:00', '발효시각', [U], Object.assign({ timeMs: K('2026-11-14 17:00') }, src(upgrade, [U]))), dec('e2', '2026-11-14 16:30', '발효시각', [U], Object.assign({ timeMs: K('2026-11-14 20:00') }, src(upgrade, [U])))]; const z = S.compute([issue, upgrade], K('2026-11-14 17:30'), [], two).zones[U]; return z && z.level === '주의보' && z.next && z.next.efMs === K('2026-11-14 20:00'); })());
 
-        const c1 = S.compute([issue], K('2026-11-14 11:00'), [], [dec('d4', '2026-11-14 10:30', '발표취소', ALL)]);
+        const c1 = S.compute([issue], K('2026-11-14 11:00'), [], [dec('d4', '2026-11-14 10:30', '발표취소', ALL, src(issue, ALL))]);
         ok('발효 전 특보 발표 취소: 그 구역이 빠진다', !c1.zones[U] && !c1.zones[KID] && c1.adminApplied.every((x) => x.ok), c1.adminApplied);
-        ok('원래 발효 시각이 지난 뒤 다시 계산해도 취소된 채다', !S.compute([issue], K('2026-11-14 14:00'), [], [dec('d4', '2026-11-14 10:30', '발표취소', ALL)]).zones[U]);
-        const c2 = S.compute([issue, upgrade], K('2026-11-14 19:00'), [], [dec('d5', '2026-11-14 16:00', '발표취소', [U])]).zones[U];
+        ok('원래 발효 시각이 지난 뒤 다시 계산해도 취소된 채다', !S.compute([issue], K('2026-11-14 14:00'), [], [dec('d4', '2026-11-14 10:30', '발표취소', ALL, src(issue, ALL))]).zones[U]);
+        const c2 = S.compute([issue, upgrade], K('2026-11-14 19:00'), [], [dec('d5', '2026-11-14 16:00', '발표취소', [U], src(upgrade, [U]))]).zones[U];
         ok('다음 특보만 발표 취소: 지금 특보(주의보)는 그대로 남는다(원래 시각이 지난 뒤에도)', c2 && c2.level === '주의보' && !c2.next, c2);
         const none = S.compute([issue], K('2026-11-14 14:30'), [], [dec('d6', '2026-11-14 14:20', '발효시각', [U], { timeMs: K('2026-11-14 16:00') })]);
         ok('이미 발효 중이고 기다리는 특보가 없으면 발효 시각 바꾸기는 걸리지 않는다(기록에 까닭)', none.zones[U].efMs === K('2026-11-14 13:00') && none.adminApplied.some((x) => !x.ok && /발효 전인 특보가 없다/.test(x.what)), none.adminApplied);
         ok('#11 특보가 없는 구역의 결정은 아무 일도 없다(기록에 까닭)', S.compute([issue], K('2026-11-14 14:30'), [], [dec('d7', '2026-11-14 14:20', '해제', ['제주도동부앞바다'])]).adminApplied.some((x) => !x.ok && /특보가 없다/.test(x.what)));
-        ok('#16 통보문과 같은 시각의 결정은 그 통보문 뒤에 걸린다(관리자는 그 통보문을 보고 결정했다)', !S.compute([issue], K('2026-11-14 14:30'), [], [Object.assign(dec('d8', '2026-11-14 10:00', '발표취소', ALL), { at: K('2026-11-14 10:00') + 30e3 })]).zones[U]);
+        ok('#16 통보문과 같은 시각의 결정은 그 통보문 뒤에 걸린다(관리자는 그 통보문을 보고 결정했다)', !S.compute([issue], K('2026-11-14 14:30'), [], [Object.assign(dec('d8', '2026-11-14 10:00', '발표취소', ALL, src(issue, ALL)), { at: K('2026-11-14 10:00') + 30e3 })]).zones[U]);
+    }
+
+    console.log('D2. 결정 뒤에야 도착한 통보문(입력 시각은 결정보다 앞)');
+    {
+        const d = [dec('d1', '2026-11-14 17:10', '해제', ALL)];   // 17:10 지금 해제
+        const lateSeen = Object.assign({}, extend, { seenMs: K('2026-11-14 17:20') });   // 입력 17:00 인데 우리가 본 것은 17:20(결정 뒤)
+        ok('결정보다 입력이 앞이어도 결정 뒤에 도착한 통보문은 결정 뒤에 읽는다 — 관리자가 못 본 통보문이 이긴다', (() => { const z = S.compute([issue, lateSeen], K('2026-11-14 17:30'), [], d).zones[U]; return z && z.clr === '16일 밤(18시~24시)' && !z.relMs; })());
+        ok('결정 전에 이미 본 통보문이면 결정이 이긴다(해제)', !S.compute([issue, Object.assign({}, extend, { seenMs: K('2026-11-14 17:01') })], K('2026-11-14 17:30'), [], d).zones[U]);
+    }
+
+    console.log('D3. 화면에서 고른 발효 시각 바꾸기가 그 특보를 낸 통보문을 찾아 걸린다(미리보기 → 반영 → 계산)');
+    {
+        const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bad3-')), file = path.join(dir, 'd.json'), stFile = path.join(dir, 'st.json'); let clock = K('2026-11-14 11:00');
+        const entries = [{ ok: true, code: issue.code, office: '제주청', rpt: '6', ho: '제11-1호', tmIn: issue.result.tmIn, inMs: K('2026-11-14 10:00') + 30e3, at: 'x', events: [{ 판정: '확인필요', 종류: '정확해제시각', 해역표현: U, 근거문장: `${U}의 풍랑주의보는 발효 시각이 늦어질 수 있습니다 해제`, 까닭: '시험' }] }];
+        const dz = D.createDecide({ file, now: () => clock, watch: { bulletins: () => [issue] }, ai: { entries: () => entries, candidates: () => [] }, status: Object.assign({}, S, { read: () => { try { return JSON.parse(fs.readFileSync(stFile, 'utf8')); } catch (_) { return null; } } }), adminPush: async () => ({ sent: 1 }) });
+        const tick = () => { const r = S.compute([issue], clock, [], dz.active(clock)); fs.writeFileSync(stFile, JSON.stringify({ zones: r.zones, trails: r.trails, adminApplied: r.adminApplied, listsOkMs: clock })); return r; };
+        tick(); const it = dz.items()[0];
+        ok('발효 전 특보의 구역은 고를 수 있는 조치에 「발효시각」「발표취소」가 있다', dz.detail(it.key).units.find((x) => x.unit === U).actions.includes('발효시각') && dz.detail(it.key).units.find((x) => x.unit === U).actions.includes('발표취소'));
+        const pv = dz.preview({ key: it.key, units: ALL, action: '발효시각', timeMs: K('2026-11-14 15:00') });
+        ok('미리보기: 구역마다 발효 예정이 15시로 바뀐다 · 나갈 알림이 있다', pv.ok && pv.canApply && pv.units.every((x) => x.applied && /15시/.test(x.after)) && pv.pushes.length >= 1, pv);
+        const ap = dz.apply({ key: it.key, units: ALL, action: '발효시각', timeMs: K('2026-11-14 15:00'), sig: pv.sig });
+        clock += 60e3; const r = tick();
+        ok('반영 뒤 계산: 발효 시각이 15시 · 원래 시각(13시)이 지나도 아직 발효 전', ap.ok && r.zones[U].efMs === K('2026-11-14 15:00') && S.compute([issue], K('2026-11-14 14:00'), [], dz.active(K('2026-11-14 14:00'))).zones[U].efMs > K('2026-11-14 14:00'), [ap, r.zones[U]]);
+        ok('결정에 그 특보를 낸 통보문이 적힌다(srcs)', dz.active(clock)[0].srcs[U].ho === '제11-1호');
     }
 
     console.log('E. 결정 기능(목록 · 미리보기 · 반영 · 되돌리기)');
@@ -157,6 +189,15 @@ const extend = W('제11-3호', '2026-11-14 17:00', { t1: '풍랑주의보 해제
         const band = dz.preview({ key: it.key, units: [KID], action: '해제예고', band: { date: '2026-11-16', name: '밤' } });
         ok('시간대로 고르면 통보문과 같은 꼴 글자가 된다(「16일 밤(18시~24시)」) · 정확한 시각은 연·월·일·시·분', band.ok && band.decision.timeText === '16일 밤(18시~24시)' && dz.preview({ key: it.key, units: [KID], action: '해제예고', timeMs: K('2026-11-16 21:00') }).decision.timeText === '2026년 11월 16일 21시 00분', band.decision);
 
+        // 독립 검토(2026-12-01) 뒤 보강 — 일시 검사 · sig
+        const eve = K('2026-11-15 22:00'), keep = clock; clock = eve;
+        const bad = (band) => dz.preview({ key: it.key, units: [KID], action: '해제예고', band });
+        ok('이미 지난 시간대(밤 10시에 「오늘 새벽」「오늘 오후」)는 거절 · 없는 날짜(11-31 · 12-32)도 거절', !bad({ date: '2026-11-15', name: '새벽' }).ok && !bad({ date: '2026-11-15', name: '오후' }).ok && !bad({ date: '2026-11-31', name: '밤' }).ok && !bad({ date: '2026-12-32', name: '밤' }).ok, [bad({ date: '2026-11-15', name: '새벽' }).error, bad({ date: '2026-12-32', name: '밤' }).error]);
+        ok('아직 안 끝난 시간대(「오늘 밤」)는 일시 검사를 지난다(예비 구역이라 걸리지는 않는다)', (() => { const r = bad({ date: '2026-11-15', name: '밤' }); return r.ok && r.decision.timeText === '15일 밤(18시~24시)' && r.canApply === false; })());
+        clock = keep;
+        const free = (t) => dz.preview({ key: it.key, units: [KID], action: '해제예고', timeText: t });
+        ok('임의 글자(「내일 폭풍 예정」 · 줄바꿈 · 「99일 밤(18시~24시)」)는 거절 — 통보문 목록의 글자만 받는다', !free('내일 폭풍 예정').ok && !free('16일 밤\n\n[긴급] 전원 대피').ok && !free('99일 밤(18시~24시)').ok && free(dz.detail(it.key).times.find((x) => !x.ms).text).ok, free('내일 폭풍 예정'));
+        ok('미리보기 확인값(sig)은 조치·일시·구역에 묶인다 — 다른 구역으로는 반영되지 않는다', (() => { const a1 = dz.preview({ key: it.key, units: [KID], action: '예비취소' }); return dz.apply({ key: it.key, units: [U, KID], action: '예비취소', sig: a1.sig }).changed === true && dz.active(clock).length === 0; })());
         const ap = dz.apply({ key: it.key, units: [KID], action: '예비취소', sig: pv.sig });
         ok('반영: 결정이 쌓인다', ap.ok && dz.active(clock).length === 1 && dz.active(clock)[0].units[0] === KID, ap);
         clock += 60e3; const r1 = tick(dz);
@@ -177,6 +218,23 @@ const extend = W('제11-3호', '2026-11-14 17:00', { t1: '풍랑주의보 해제
         const n1 = await dz.notifyNew(), n2 = await dz.notifyNew();
         ok('새 「결정 대기」 건: 관리자 푸시 한 번 — 다시 불러도 되풀이하지 않는다', n1.sent === 1 && n2.sent === 0 && pushed.length === 1 && /확인 필요/.test(pushed[0].t) && /제11-2호/.test(pushed[0].b), [n1, n2, pushed]);
         ok('알림 결과가 건에 적힌다', /보냄 1대/.test(dz.items().find((x) => x.ho === '제11-2호').notified.result));
+        // 알림을 못 보내면 다음 분에 다시 — 세 번까지
+        {
+            const f2 = path.join(dir, 'n.json'); fs.writeFileSync(f2, JSON.stringify({ records: [] })); let tries = 0;
+            const dn = D.createDecide({ file: f2, now: () => clock, watch: { bulletins: () => bulletins }, ai: { entries: () => entries.slice(-1), candidates: () => [] }, status: Object.assign({}, S, { read: () => JSON.parse(fs.readFileSync(stFile, 'utf8')) }), adminPush: async () => { tries++; return { sent: 0, failed: 0 }; } });
+            await dn.notifyNew(); await dn.notifyNew();
+            ok('관리자 푸시를 못 보낸 건은 다음 분에 다시 시도한다 · 목록 머리에 그 수가 보인다', tries === 2 && !dn.items()[0].notified && dn.head().notifyFailed === 1, [tries, dn.head().notifyFailed]);
+            await dn.notifyNew(); await dn.notifyNew();
+            ok('세 번 못 보내면 「못 보냄」으로 적고 그만둔다', tries === 3 && /못 보냄\(3번 시도\)/.test(dn.items()[0].notified.result) && dn.head().notifyFailed === 1, [tries, dn.items()[0].notified]);
+        }
+        ok('같은 문장에서 시각만 다른 사건 둘은 서로 다른 건이다', (() => { const save = entries; entries = [{ ok: true, code: yb2.code, office: '제주청', rpt: '7', ho: '제11-2호', tmIn: yb2.result.tmIn, inMs: K('2026-11-15 18:00') + 30e3, at: 'x', events: [ev({ 종류: '해제예고연장', 시간_후: '16일 오전' }), ev({ 종류: '해제예고연장', 시간_후: '16일 밤' })] }]; const ks = dz.items().map((x) => x.key); entries = save; return ks.length === 2 && ks[0] !== ks[1]; })());
+        ok('「후보」인데 덧씌워지지 않은 사건은 건으로 보인다 · 덧씌워진 후보는 보이지 않는다', (() => {
+            const save = entries; entries = [{ ok: true, code: yb2.code, office: '제주청', rpt: '7', ho: '제11-2호', tmIn: yb2.result.tmIn, inMs: K('2026-11-15 18:00') + 30e3, at: 'x', events: [ev({ 판정: '후보', zones: [KID], exact: true, 까닭: '검사 통과 (AI 구역 판독)' })] }];
+            const shown = dz.items().filter((x) => x.ho === '제11-2호'); const st0 = JSON.parse(fs.readFileSync(stFile, 'utf8'));
+            fs.writeFileSync(stFile, JSON.stringify(Object.assign({}, st0, { aiApplied: [{ office: '제주청', ho: '제11-2호', unit: KID, 종류: '예비취소', what: '예비 뺌' }] })));
+            const hidden = dz.items().filter((x) => x.ho === '제11-2호'); fs.writeFileSync(stFile, JSON.stringify(st0)); entries = save;
+            return shown.length === 1 && shown[0].state === '결정 대기' && /덧씌워지지 않았다/.test(shown[0].까닭) && hidden.length === 0;
+        })());
         // #1 지나감 — 더 새 예비 목록이 그 구역의 근거가 되면 옛 통보문의 건은 내려간다
         ok('#1 새 통보문이 그 구역을 다시 정리하면 옛 건은 「지나감」', (() => { entries[0].events[0] = ev({ 근거문장: '다른 문장으로 다시 만든 옛 건 — 풍랑 예비특보는 해제합니다 ' + U }); return dz.items().find((x) => x.ho === '제11-1호' && x.종류 === '예비취소').state === '지나감'; })());
         // 이미 반영됨 — 해제 예고가 벌써 그 글자
@@ -214,7 +272,7 @@ const extend = W('제11-3호', '2026-11-14 17:00', { t1: '풍랑주의보 해제
         srv.close();
         const live = fs.readFileSync(path.join(__dirname, '..', 'services', 'bulletin_live.js'), 'utf8'), st = fs.readFileSync(path.join(__dirname, '..', 'services', 'bulletin_status.js'), 'utf8'), sch = fs.readFileSync(path.join(__dirname, '..', 'scheduler.js'), 'utf8');
         ok('#14 켠 첫 회차의 「다시 읽어 맞추기」는 결정을 결정한 시각으로 거른다(decide.active(ms))', /status\.compute\(list, ms, cands, decide\.active\(ms\)\)/.test(live));
-        ok('매분 계산이 결정을 넣는다 · 결정을 못 읽으면 감싸 삼키지 않는다', /compute\(list, now\(\), cands, decide\.active\(now\(\)\)\)/.test(st) && !/try\s*\{[^}]*decide\.active/.test(st));
+        ok('매분 계산이 결정을 넣는다 · 결정을 못 읽으면 감싸 삼키지 않는다', /const t = now\(\);[\s\S]{0,200}compute\(list, t, cands, decide\.active\(t\)\)/.test(st) && !/try\s*\{[^}]*decide\.active/.test(st));
         ok('매분 새 건 알림을 부른다(비교 기록 뒤)', /bulletin_compare'\)\.run\(\)\)[\s\S]{0,300}bulletin_admin_decide'\)\.notifyNew\(\)/.test(sch));
     }
 

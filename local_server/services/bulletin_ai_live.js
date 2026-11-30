@@ -205,6 +205,7 @@ function finishAuto(e, item, ev, zones, how) {
     return { 판정: '후보', 까닭: '검사 통과' + (how ? ` (${how})` : ''), zones };
 }
 
+const ZONE_TIMEOUT_MS = 20e3;   // 구역 판독 한 번의 한도(운영 시험 중앙값 2.5초) — 없으면: 기본 한도 120초 × 다시 시도로 통보문 하나가 몇 분씩 다음 통보문의 해석을 막는다
 const ZONE_ASK_MAX = 5;   // 통보문 하나에서 구역 판독을 묻는 사건 수 — 없으면: 1차 해석이 사건을 수십 개로 쪼갠 답을 냈을 때 그만큼 더 부른다
 /**
  * 이 사건을 AI 구역 판독에 물을 것인가 — 자동 반영 종류이고, 규칙이 「관리자 확인」으로 넘겼고, 근거 문장이 원문에 있고, 그 문장이 해역을 말할 때만.
@@ -247,8 +248,17 @@ function zoneVerdict(ev, item, ans) {
         }
     } catch (e) { console.warn('[참고사항 AI] 문장 속 해역 찾기 실패:', e && e.message); }
     const shortOf = (u) => { const p = parentOf(u); return u === p ? null : norm(u).replace(norm(p) + '중', ''); };
-    const grounded = (u) => { const p = parentOf(u); if (named.includes(p)) return true; const sh = shortOf(u); return !!sh && sh.length >= 4 && flat.includes(sh) && own.flatMap((x) => LC.childrenOf(x)).filter((k) => shortOf(k) === sh).length === 1; };
+    //   짧은 이름만으로 근거를 삼는 것은 그 이름이 관서 안에서 하나뿐이고 흔한 낱말(「평수구역」「연안바다」) 그대로가 아닐 때만 — 없으면: 평수구역이 하나뿐인 관서에서 문장에 큰 해역 이름이 없어도 통과한다(독립 검토 2026-12-01)
+    const grounded = (u) => { const p = parentOf(u); if (named.includes(p)) return true; const sh = shortOf(u); return !!sh && sh.length >= 5 && !/^(평수구역|연안바다)$/.test(sh) && flat.includes(sh) && own.flatMap((x) => LC.childrenOf(x)).filter((k) => shortOf(k) === sh).length === 1; };
     if (!units.every(grounded)) return keep('문장에 적히지 않은 해역의 구역이 들어 있다');
+    //   해역 표현이 딸린 구역(연안바다·평수구역)을 말하면, 답에 큰 해역 자신이 없어야 하고 모든 구역이 표현에 적힌 그 꼴(연안바다 / 평수구역)로 끝나야 한다.
+    //   「제외」「외의」「남기고」가 든 문장은 큰 해역이 답에 들어가는 것이 맞으므로 이 검사를 하지 않는다.
+    //   독립 검토 2026-12-01(문제지 1,112개에 일부러 틀린 답을 넣어 봄): 이 검사가 없으면 「딸린 구역만」 문제에서 큰 해역·형제 구역을 고른 틀린 답 1,041개 중 944개가 통과했고, 넣으면 136개(정답이 잘못 걸리는 것은 7개 늘어난다).
+    const expr = norm(ev.해역표현), kinds = ['연안바다', '평수구역'].filter((k) => expr.includes(k));
+    if (kinds.length && !/제외|외의|이외|남기|빼고|뺀/.test(norm(ev.근거문장) + expr)) {
+        if (units.some((u) => LC.PARENTS.has(u))) return keep('표현은 딸린 구역을 말하는데 답에 큰 해역이 들어 있다');
+        if (!units.every((u) => kinds.some((k) => u.endsWith(k)))) return keep('표현이 말한 꼴(연안바다·평수구역)이 아닌 구역이 들어 있다');
+    }
     const v = finishAuto(ev, item, norm(ev.근거문장), units, 'AI 구역 판독');
     if (v.판정 !== '후보') return keep('구역은 정했으나 다른 검사에 걸림: ' + v.까닭);
     return Object.assign(v, { exact: true }, keep('통과'));
@@ -267,7 +277,7 @@ async function askZone(ev, item) {
     const id = (cfg.order || []).find((x) => !(cfg.removed || []).includes(x) && (x === 'claude1' || x === 'claude2'));
     if (!id) return { error: '「② 참고사항 해석」 순서에 클로드 칸이 없다' };
     const Z = require('./bulletin_zone_trial'), pick = (cfg.models || {})[id];
-    const r = await require('./llm_chain').callDirect(id, { contents: Z.buildPrompt({ office: item.office, kind: ev.종류, after: ev.시간_후 || '', expr: String(ev.해역표현 || '(없음)'), sentence: String(ev.근거문장 || '') }, 3), config: {} }, pick);
+    const r = await require('./llm_chain').callDirect(id, { contents: Z.buildPrompt({ office: item.office, kind: ev.종류, after: ev.시간_후 || '', expr: String(ev.해역표현 || '(없음)'), sentence: String(ev.근거문장 || '') }, 3), config: { httpOptions: { timeout: ZONE_TIMEOUT_MS } } }, pick);
     if (!r.success) return { error: r.error || 'AI 실패' };
     const a = Z.parseAnswer(r.response && r.response.text);
     return a ? { units: a.units, unsure: a.unsure, by: `${id}:${pick ? pick.model + ':' + pick.effort : ''}` } : { error: '답에서 JSON 을 찾지 못함' };
@@ -303,12 +313,17 @@ function createLive({ ai = (p) => require('./bulletin_ai').call('interpret', p, 
         const events = parsed.사건.map((e) => Object.assign({ 종류: e && e.종류, 해역표현: e && e.해역표현, 시간_전: e && e.시간_전, 시간_후: e && e.시간_후, 근거문장: e && e.근거문장 }, checkEvent(e, item, bodyZones, bodyOnly)));
         // [AI 구역 판독 2026-12-01] 규칙이 구역을 못 정해 「관리자 확인」으로 가던 자동 반영 사건은, 그 문장이 어느 구역을 바꾸는지 AI 에 한 번 더 묻는다(따져 보고 답하기).
         //   검사(zoneVerdict)를 통과하면 그 구역에만 거는 후보가 되고, 모르겠다고 하거나 검사에 걸리면 종전대로 관리자 확인으로 남는다. 통보문 하나에 ZONE_ASK_MAX 건까지.
+        //   1차 해석을 먼저 적어 둔다 — 구역 판독이 느리거나 실패해도 이미 통과한 사건(후보)은 다음 분 계산에 들어간다(독립 검토 2026-12-01: 종전엔 판독이 끝날 때까지 통보문 전체가 안 보였다).
+        st.done[k] = Object.assign({}, base, { ok: true, provider: r.provider || null, 요약: parsed.요약 || '', events });
+        save();
         let asked = 0;
         for (const ev of events) {
             if (asked >= ZONE_ASK_MAX || !needsZone(ev, item)) continue;
             asked++;
             let ans = null;
-            try { ans = await zoneAi(ev, item); } catch (e) { console.warn('[참고사항 AI] 구역 판독 호출 중 예외 — 관리자 확인으로 둔다:', b.office, b.result.t1Title, e && e.message); ans = { error: String((e && e.message) || e) }; }
+            for (let tryN = 0; tryN < 2 && !(ans && !ans.error); tryN++) {   // 호출 실패(연결·한도)는 한 번 더 — 그래도 안 되면 관리자 확인으로 둔다
+                try { ans = await zoneAi(ev, item); } catch (e) { console.warn('[참고사항 AI] 구역 판독 호출 중 예외 — 관리자 확인으로 둔다:', b.office, b.result.t1Title, e && e.message); ans = { error: String((e && e.message) || e) }; }
+            }
             Object.assign(ev, zoneVerdict(ev, item, ans));
         }
         st.done[k] = Object.assign(base, { ok: true, provider: r.provider || null, 요약: parsed.요약 || '', events });
