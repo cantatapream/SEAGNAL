@@ -681,7 +681,9 @@ async function collectMidTermSeaForecasts() {
             try {
                 const jeju = await regionalForecastCollector.fetchWeekSeaItem(tmFc);
                 if (jeju) results.JEJU = jeju.item;
-                else log('⚠️ 중기해상예보 제주도해상: 주간예보 PDF 를 읽지 못함');
+                // 그 발표분을 못 읽어 앞 발표분을 썼으면 남긴다 — 마지막 날(10일)이 「정보 없음」이 된다(2026-11-29: 28일 18시판을 못 읽고 조용히 27일 판을 썼다)
+                if (!jeju) log('⚠️ 중기해상예보 제주도해상: 주간예보 PDF 를 읽지 못함');
+                else if (jeju.srcTmFc !== tmFc) log(`⚠️ 중기해상예보 제주도해상: ${tmFc} 주간예보 PDF 를 못 읽어 앞 발표분(${jeju.srcTmFc})으로 채움`);
             } catch (e) { log(`⚠️ 중기해상예보 제주도해상 실패: ${e.message}`); }
             saveData('mid_term_sea_forecasts.json', {
                 updatedAt: getNowStr(),
@@ -694,12 +696,15 @@ async function collectMidTermSeaForecasts() {
             log('⚠️ 중기해상예보 데이터 없음');
             // 그 발표분이 아직 없으면(2026-11-27 06시판은 API·주간예보 PDF 둘 다 없었다) 전 묶음이 그대로 남는다.
             // 그 묶음에 제주도해상 줄이 없으면(제주 줄을 넣기 전 저장분) 그 묶음 tmFc 기준으로 제주 줄만 채운다.
+            // 제주 줄이 앞 발표분으로 채워져 있어도(srcTmFc ≠ 묶음 tmFc) 다시 읽어 더 새 판이면 바꾼다
+            // (2026-11-29: 28일 18시판을 못 읽어 27일 판이 남았고, 파서를 고친 뒤에도 06시판이 없어 18:15 까지 그대로였다).
             try {
                 const file = path.join(CONFIG.DATA_DIR, 'mid_term_sea_forecasts.json');
                 const prev = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : null;
-                if (prev && prev.data && prev.tmFc && !prev.data.JEJU) {
+                const oldSrc = prev && prev.data && prev.data.JEJU ? prev.data.JEJU.srcTmFc : null;
+                if (prev && prev.data && prev.tmFc && (!prev.data.JEJU || oldSrc !== prev.tmFc)) {
                     const jeju = await regionalForecastCollector.fetchWeekSeaItem(prev.tmFc);
-                    if (jeju) {
+                    if (jeju && (!prev.data.JEJU || jeju.srcTmFc > (oldSrc || ''))) {
                         prev.data.JEJU = jeju.item;
                         prev.count = Object.keys(prev.data).length;
                         saveData('mid_term_sea_forecasts.json', prev);

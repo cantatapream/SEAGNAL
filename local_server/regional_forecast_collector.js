@@ -107,11 +107,17 @@ const ZONE_TO_OFFICE_MAP = {
     '동해남부북쪽바깥먼바다': '143',
     '서해중부안쪽먼바다': '109',
     '서해중부바깥먼바다': '109',
+    // [구역 개편2 2026-11-28] 수도권청 05시 PDF(11-28)에 새 네 줄이 실려 그대로 읽힌다(옛 두 이름은 남겨 둔다)
+    '서해중부북쪽안쪽먼바다': '109',
+    '서해중부북쪽바깥먼바다': '109',
+    '서해중부남쪽안쪽먼바다': '109',
+    '서해중부남쪽바깥먼바다': '109',
     '서해남부북쪽안쪽먼바다': '156',
     '서해남부북쪽바깥먼바다': '156',
     '서해남부남쪽안쪽먼바다': '156',
     '서해남부남쪽바깥먼바다': '156',
     '남해동부안쪽먼바다': '159',
+    '남해동부중간먼바다': '159',   // [구역 개편2 2026-11-28] 부산청 PDF 「중간먼바다」 줄
     '남해동부바깥먼바다': '159',
     '남해서부서쪽먼바다': '156',
     '남해서부동쪽먼바다': '156',
@@ -770,7 +776,7 @@ function parseMarineForecast(text, publishTimestamp) {
             // "먼바다" → "서쪽먼바다" (남해서부 서쪽/동쪽먼바다)
             if (lastDirectionPrefix && (
                 zoneName === '먼바다' ||
-                zoneName.startsWith('안쪽') || zoneName.startsWith('바깥'))) {
+                zoneName.startsWith('안쪽') || zoneName.startsWith('바깥') || zoneName.startsWith('중간'))) {
                 zoneName = lastDirectionPrefix + zoneName;
             }
 
@@ -779,7 +785,10 @@ function parseMarineForecast(text, publishTimestamp) {
             if (zoneName === '앞바다' || zoneName === '먼바다' ||
                 zoneName.startsWith('남쪽') || zoneName.startsWith('북쪽') ||
                 zoneName.startsWith('서쪽') || zoneName.startsWith('동쪽') ||
-                zoneName.startsWith('안쪽') || zoneName.startsWith('바깥')) {
+                zoneName.startsWith('안쪽') || zoneName.startsWith('바깥') ||
+                // [구역 개편2 2026-11-28] 부산청 PDF 의 「남해동부 / 안쪽먼바다 / 중간먼바다 / 바깥먼바다」 — 「중간」도 상위 이름(남해동부)을 붙인다.
+                //   없으면: 「중간먼바다」라는 이름으로 저장돼 남해동부중간먼바다 카드의 기상예보가 비고, 그 뒤 칸 수 판정에도 끼어든다(2026-11-28 실측).
+                zoneName.startsWith('중간')) {
                 if (currentParent) {
                     zoneName = currentParent + zoneName;
                 }
@@ -1011,7 +1020,8 @@ function normalizeMarineZoneName(rawName) {
 //        client forecast.js ZONE_NAME_TO_MID_TERM_REG_ID(제주 해역 → 'JEJU')
 // ============================================================================
 
-const WEEK_WEATHER_RE = /(구름많고\s*(?:비\/눈|비|눈|소나기)|흐리고\s*(?:비\/눈|비|눈|소나기)|구름많음|맑음|흐림)/g;
+// 「흐리고 한때 비」「구름많고 가끔 눈」처럼 한때·가끔이 끼는 꼴도 한 칸(2026-11-29 — 28일 18시판 제주도 해상 칸이 「흐리고\n한때 비」였다)
+const WEEK_WEATHER_RE = /((?:구름많고|흐리고)\s*(?:(?:한때|가끔)\s*)?(?:비\/눈|눈\/비|비|눈|소나기)|구름많음|맑음|흐림)/g;
 // 파고 칸: 한 자리 정수(+소수 한 자리), 범위면 "~". 10m 이상은 중기 해상예보에 나오지 않는다고 보고
 // 한 자리로 끊는다 — 칸 수가 머리글과 안 맞으면 통째로 버린다(아래 검사).
 const WEEK_WAVE_RE = /\d(?:\.\d)?(?:~\d(?:\.\d)?)?/g;
@@ -1047,13 +1057,16 @@ function parseWeekSeaTable(text, rowName, baseTmFc) {
     if (!dayNums.length || splitCount > dayNums.length) return null;
     const cols = splitCount * 2 + (dayNums.length - splitCount);
 
-    const rowRe = new RegExp(rowName + '\\s*해상\\s*날씨([^\\n]*)\\n\\s*파고\\(m\\)([^\\n]*)');
+    // 날씨 칸은 여러 줄일 수 있다(「흐리고\n한때 비」 — pdf-parse 가 칸 안 줄바꿈을 그대로 준다). 없으면: 그 판을 못 읽고 앞 발표분으로 물러나
+    //   마지막 날(10일)이 「정보 없음」이 된다(2026-11-29 운영 실측 — 28일 18시판을 못 읽어 27일 18시판을 썼다).
+    const rowRe = new RegExp(rowName + '\\s*해상\\s*날씨([\\s\\S]*?)파고\\(m\\)([^\\n]*)');
     const m = sec.match(rowRe);
     if (!m) return null;
     const waves = m[2].replace(/\s+/g, '').match(WEEK_WAVE_RE) || [];
     if (waves.length !== cols) return null;
-    const wfRaw = m[1].replace(/\([^)]*\)/g, '').match(WEEK_WEATHER_RE) || [];
-    const wfs = wfRaw.length === cols ? wfRaw.map((w) => w.replace(/(구름많고|흐리고)\s*/, '$1 ')) : null;
+    const wfRaw = m[1].replace(/\([^)]*\)/g, '').replace(/\s+/g, ' ').match(WEEK_WEATHER_RE) || [];
+    // 띄어쓰기를 API 꼴로 맞춘다: 「흐리고한때비」 → 「흐리고 한때 비」 · 「구름많고 비」
+    const wfs = wfRaw.length === cols ? wfRaw.map((w) => w.replace(/\s+/g, '').replace(/^(구름많고|흐리고)(한때|가끔)?(.+)$/, (x, a, b, c) => a + ' ' + (b ? b + ' ' : '') + c)) : null;
 
     // 날짜 머리글(일) → 기준 발표일부터 며칠 뒤인가
     const base = _tmFcDay(baseTmFc);
