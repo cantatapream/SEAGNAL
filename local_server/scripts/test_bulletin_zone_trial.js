@@ -32,6 +32,8 @@ const listOf = (office) => (OZ[office] || []).flatMap((p) => [p, ...LC.childrenO
         ok('묶음 이름 풀이(남해서부앞바다 = 둘)와 특정관리해역 뜻이 들어 있다', p.includes('- 남해서부앞바다 = 전남서부남해앞바다, 전남동부남해앞바다') && p.includes('특정관리해역'));
         ok('다른 관서 해역은 넣지 않는다 · 옛 이름(서해중부안쪽먼바다)은 목록에 없다', !p.includes('- 울산앞바다') && !T.buildPrompt(SAMPLE.find((x) => x.office === '수도권청')).includes('- 서해중부안쪽먼바다\n'));
         ok('답 꼴을 JSON 하나로 시킨다', /\{"units":\[.*\],"unsure":false\}/.test(p));
+        const p2 = T.buildPrompt(q, 2);
+        ok('보탠 지시문(2판)은 기본 지시문에 「자주 틀리는 곳」만 더한다 — 기본판에는 없다', p2.includes('자주 틀리는 곳') && p2.includes('B 는 그대로 남는다') && !p.includes('자주 틀리는 곳') && p2.replace(/\n자주 틀리는 곳[\s\S]*?\n\n(?=JSON 하나로만)/, '') === p);
     }
 
     console.log('C. 답 읽기 · 채점');
@@ -119,6 +121,16 @@ const listOf = (office) => (OZ[office] || []).flatMap((p) => [p, ...LC.childrenO
         ok('자동 반영 열쇠로 상태·시작·멈춤·보고서가 열린다', auto.every((c) => c === 200) && started === 1 && stopped === 1, { auto, started, stopped });
         const admin = []; for (const [m, p2] of PATHS) admin.push(await hit(m, p2, { 'X-Admin-Token': 'admin-ok' }));
         ok('관리자 토큰으로도 열린다', admin.every((c) => c === 200), admin);
+        const seenV = []; let vv = null;
+        const app2 = express(); app2.use(createRouter({ watch: { days: () => [], readDay: () => [] }, authorize: adminStub, readAuth: ar.requireAdminOrAutomation,
+            zoneTrial: { vid: (v) => v, status: (v) => { seenV.push(v); return {}; }, start: (v) => { seenV.push(v); return {}; }, stop: (v) => { seenV.push(v); return {}; }, report: (v) => { seenV.push(v); return ''; } } }));
+        const srv2 = http.createServer(app2); await new Promise((r) => srv2.listen(0, r));
+        const hit2 = (method, p2) => new Promise((r) => { const q = http.request({ port: srv2.address().port, path: p2, method, headers: { 'Content-Type': 'application/json', 'X-Automation-Token': KEY } }, (rs) => { rs.resume(); rs.on('end', () => r(rs.statusCode)); }); q.end(method === 'POST' ? '{}' : undefined); });
+        await hit2('GET', '/api/admin/bulletin-zone-trial?v=sonnet-low'); await hit2('POST', '/api/admin/bulletin-zone-trial/start?v=haiku-medium'); await hit2('POST', '/api/admin/bulletin-zone-trial/stop?v=haiku-medium'); await hit2('GET', '/api/admin/bulletin-zone-trial/report.md?v=haiku-low-p2'); await hit2('GET', '/api/admin/bulletin-zone-trial');
+        srv2.close(); vv = seenV.join(',');
+        ok('?v= 변형 이름이 시험 기능까지 그대로 넘어간다 · 없으면 config', vv === 'sonnet-low,haiku-medium,haiku-medium,haiku-low-p2,config', vv);
+        ok('변형 목록은 못 박혀 있다 — 모르는 이름·객체 기본 속성은 config 로(비싼 모델을 열쇠로 못 고른다)', T.vid('opus-max') === 'config' && T.vid('constructor') === 'config' && T.vid('sonnet-low') === 'sonnet-low'
+            && Object.keys(T.VARIANTS).join(',') === 'config,haiku-medium,haiku-high,sonnet-low,sonnet-medium,haiku-low-p2', Object.keys(T.VARIANTS));
         const other = await Promise.all([['POST', '/api/admin/bulletin-ai-trial/start?trial=4'], ['POST', '/api/admin/warning-source'], ['POST', '/api/admin/bulletin-ai/config'], ['POST', '/api/admin/bulletin-ai/compare/start']].map(([m, p2]) => hit(m, p2, { 'X-Automation-Token': KEY })));
         ok('다른 시험·전환·설정은 여전히 열쇠로 안 열린다(401)', other.every((c) => c === 401), other);
         srv.close();

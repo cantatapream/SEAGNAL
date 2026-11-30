@@ -16,6 +16,7 @@
  *                    config/zone_split.js(옛 이름 가리기) · analysis/bulletin_survey/lifecycle_check.js(PARENTS·childrenOf)
  *  - 서버 API      : routes/bulletin_watch.js GET /api/admin/bulletin-zone-trial · POST …/start · POST …/stop · GET …/report.md
  *                    (관리자 토큰 또는 자동 반영 열쇠 — 이 시험만 열쇠로 시작·멈춤까지 연다)
+ *                    모두 ?v=config(기본)|haiku-medium|haiku-high|sonnet-low|sonnet-medium|haiku-low-p2 — 모델·지시문을 바꿔 재는 변형(VARIANTS, 답 파일이 변형마다 따로)
  *  - 저장          : data/bulletin_zone_trial_<판>.json(답 — 멈췄다 다시 시작하면 이어서)
  *  - 호출처        : routes/bulletin_watch.js / → services/bulletin_ai.call('interpret')
  *  - 검사          : scripts/test_bulletin_zone_trial.js
@@ -28,6 +29,29 @@ const path = require('path');
 const VERSION = '1';               // 지시문·문제지를 바꾸면 올린다 — 답 파일이 판마다 따로라 새 판은 처음부터 다시 잰다
 const SAMPLE_FILE = path.join(__dirname, '..', 'analysis', 'bulletin_survey', 'ai_zone_trial_sample.json');
 const STATE_FILE = path.join(__dirname, '..', 'data', `bulletin_zone_trial_${VERSION}.json`);
+// 모델을 바꿔 재는 변형 — 운영 설정은 건드리지 않고, 「클로드 키1」(② 참고사항 해석 1순위 칸)에 모델·노력만 바꿔 직접 묻는다.
+//   사용자 2026-11-30 「참고사항 하이쿠로 선택되어있다면 … 하이쿠로도 테스트해줘봐. 적절한 모델이 뭔지 확인해보게」. 세션 보조 AI 시험은 운영과 달랐다
+//   (같은 하이쿠 low 가 세션 틀림 0.9% ↔ 운영 틀림 10.0% — README ⑦) → 모델 견줌도 운영 방식(문장 하나씩)으로 잰다.
+//   목록을 못 박아 둔다 — 없으면: 자동 반영 열쇠로 가장 비싼 모델·노력을 골라 2,688번 부를 수 있다.
+const VARIANTS = {
+    config: { label: '운영 설정 그대로(② 참고사항 해석 순서)' },
+    'haiku-medium': { label: '클로드 키1 · 하이쿠 5.5 · medium', key: 'claude1', model: 'claude-haiku-5-5', effort: 'medium' },
+    'haiku-high': { label: '클로드 키1 · 하이쿠 5.5 · high', key: 'claude1', model: 'claude-haiku-5-5', effort: 'high' },
+    'sonnet-low': { label: '클로드 키1 · 소넷 5.5 · low', key: 'claude1', model: 'claude-sonnet-5-5', effort: 'low' },
+    'sonnet-medium': { label: '클로드 키1 · 소넷 5.5 · medium', key: 'claude1', model: 'claude-sonnet-5-5', effort: 'medium' },
+    // 지시문을 보탠 안 — 운영 하이쿠(low)가 자주 틀린 꼴(목록에 없는 구역 · 「B 외의」「B만 남기고」 · 해역마다 다른 시각)을 짚어 준다(PROMPT_2). 같은 모델로 지시문만 바꿔 얼마나 나아지나 본다.
+    'haiku-low-p2': { label: '클로드 키1 · 하이쿠 5.5 · low · 보탠 지시문', key: 'claude1', model: 'claude-haiku-5-5', effort: 'low', prompt: 2 },
+};
+const fileOf = (v) => (v === 'config' ? STATE_FILE : path.join(__dirname, '..', 'data', `bulletin_zone_trial_${VERSION}_${v}.json`));
+/** 변형의 AI 호출 — config 는 운영 순서(bulletin_ai), 나머지는 그 칸에 모델·노력을 정해 직접(llm_chain.callDirect). [연계] ← getReal */
+function aiOf(v) {
+    const d = VARIANTS[v];
+    if (!d.key) return (p) => require('./bulletin_ai').call('interpret', p, { caller: 'Bulletin-Zone-Trial' });
+    return async (p) => {
+        const r = await require('./llm_chain').callDirect(d.key, { contents: p, config: { responseMimeType: 'application/json' } }, { model: d.model, effort: d.effort });
+        return r.success ? { success: true, text: r.response.text, provider: `${d.key}:${d.model}:${d.effort}` } : { success: false, error: r.error };
+    };
+}
 const REPEAT = 3;                  // 같은 문제를 묻는 횟수(「세 번이 같은 답일 때만 반영」 안을 재려는 것)
 const PAR = 2;                     // 한꺼번에 푸는 문제 수(× REPEAT = 동시 호출 6) — 없으면: 2,688번을 한 줄로 불러 몇 시간이 걸린다
 const MAX_FAIL_IN_ROW = 6;         // 연달아 이만큼 실패하면 멈춘다 — 없으면: AI 가 죽었을 때 2,688번 헛돈다
@@ -55,10 +79,10 @@ function zones() {
 /**
  * 문제 하나의 지시문 — 그 관서의 해역 목록·묶음 이름 풀이·낱말 풀이와 문장 하나를 준다.
  * 예: buildPrompt({ office:'대구청', kind:'예비취소', after:'', expr:'경북남부앞바다 중 평수구역', sentence:'…' }) → '너는 기상청 해상 특보 …'
- * @param {{office:string, kind:string, after?:string, expr:string, sentence:string}} q  @returns {string}
+ * @param {{office:string, kind:string, after?:string, expr:string, sentence:string}} q  @param {number} [ver] 2 = 보탠 지시문(PROMPT_2)  @returns {string}
  * [연계] ← createTrial.runOne / 답 꼴 {"units":[…],"unsure":false} → parseAnswer
  */
-function buildPrompt(q) {
+function buildPrompt(q, ver) {
     const z = zones(), ps = z.off[q.office] || [];
     const list = ps.map((p) => `- ${p}` + (z.kids(p).length ? '\n' + z.kids(p).map((k) => `  - ${k}`).join('\n') : '')).join('\n');
     return `너는 기상청 해상 특보 통보문의 「참고사항」 한 문장을 읽고, 그 문장이 말하는 변화가 **어느 해역 구역에 적용되는지**를 정해진 목록에서 고르는 판독기다.
@@ -90,8 +114,19 @@ ${(z.group[q.office] || []).length ? `\n## 묶음 이름 풀이(문장에 이 �
 6. 문장이 실제로 그 일을 한다고 말하지 않으면 units 를 빈 배열로 두고 unsure 는 false 로 한다 — 「해제될 가능성이 있으니」「해제될 수 있으니」처럼 **가능성만** 말한 문장, 「해제하지 않고 유지」처럼 **하지 않는다**는 문장.
 7. 어느 구역인지 확신이 없으면(목록에 그런 구역이 없음 · 같은 이름이 여러 해역에 있어 못 정함 · 뜻을 모르는 말) units 를 빈 배열로 두고 unsure 를 true 로 해라. 억지로 고르지 마라.
 
-JSON 하나로만 답한다(설명 금지): {"units":["목록의 이름", …],"unsure":false}`;
+${ver === 2 ? PROMPT_2 : ''}JSON 하나로만 답한다(설명 금지): {"units":["목록의 이름", …],"unsure":false}`;
 }
+// 보탠 지시문(변형 prompt:2) — 2026-11-30 운영 시험(하이쿠 5.5 low, 2,688답)에서 틀림 268답 가운데 많은 꼴: 목록에 없는 구역 110 · 「B 외의 해역」 47 · 해역마다 다른 시각 35 · 「B만 남기고」 18.
+const PROMPT_2 = `
+자주 틀리는 곳(반드시 지킨다):
+가. 문장이 말한 작은 구역이 그 큰 해역 아래 목록에 **없으면**(예: 연안바다만 딸린 해역에 「평수구역」, 딸린 구역이 없는 먼바다에 「연안바다」) 비슷한 다른 구역으로 바꾸거나 이름을 지어내지 않는다. 큰 해역 자신을 대신 고르지도 않는다. units 를 비우고 unsure 를 true 로 한다.
+나. 「A 중 B 외의 해역」「B를 제외한 A」「A(B 제외)」「A 는 B만 남기고 해제」 = **B 는 그대로 남는다.** 바뀌는 것은 A 자신과 A 의 나머지 작은 구역이다. B 를 고르면 틀린 답이다. A 가 아닌 다른 큰 해역은 고르지 않는다.
+   예: 목록이 「- 가앞바다 / - 가앞바다중평수구역 / - 가앞바다중연안바다」일 때 「가앞바다 중 연안바다 외의 해역에 발표된 예비특보는 해제합니다」 → ["가앞바다","가앞바다중평수구역"]
+다. 한 문장에서 해역마다 시각이 다르면(「A 는 내일 새벽으로, C 는 내일 오전으로 연장」) 위 「바뀐 시각」과 **같은 시각이 붙은 해역만** 고른다.
+라. 답을 내기 전에 units 의 이름 하나하나가 위 목록에 글자 그대로 있는지 확인한다. 하나라도 없으면 그 답을 버리고 가.처럼 비운다.
+
+`;
+
 
 /** AI 답 글 → { units:string[], unsure:boolean } | null(못 읽음). 예: parseAnswer('{"units":["울산앞바다"],"unsure":false}') → { units:['울산앞바다'], unsure:false } */
 function parseAnswer(text) {
@@ -123,7 +158,7 @@ function judge(q, units) {
  * [연계] ← module.exports(실제) · test_bulletin_zone_trial
  */
 function createTrial({ ai = (p) => require('./bulletin_ai').call('interpret', p, { caller: 'Bulletin-Zone-Trial' }), sample, sampleFile = SAMPLE_FILE, file = STATE_FILE,
-    now = () => Date.now(), repeat = REPEAT, par = PAR } = {}) {
+    now = () => Date.now(), repeat = REPEAT, par = PAR, variant = 'config', promptVer = (VARIANTS[variant] || {}).prompt } = {}) {
     const getSample = () => sample || (sample = JSON.parse(fs.readFileSync(sampleFile, 'utf8')));
     let st = null, loop = null, stopAsked = false, failRow = 0;
     const load = () => { if (st) return st; try { st = JSON.parse(fs.readFileSync(file, 'utf8')); } catch (_) { st = { results: {} }; } st.results = st.results || {}; st.status = st.status === 'running' ? 'stopped' : (st.status || 'idle'); return st; };
@@ -132,7 +167,7 @@ function createTrial({ ai = (p) => require('./bulletin_ai').call('interpret', p,
 
     async function ask(q) {
         const t0 = now();
-        let r; try { r = await ai(buildPrompt(q)); } catch (e) { r = { success: false, error: String(e && e.message || e) }; }
+        let r; try { r = await ai(buildPrompt(q, promptVer)); } catch (e) { r = { success: false, error: String(e && e.message || e) }; }
         const rec = { at: new Date(t0).toISOString(), ms: now() - t0 };
         if (!r || !r.success) return Object.assign(rec, { ok: false, error: String((r && r.error) || '응답 없음').slice(0, 200) });
         const a = parseAnswer(r.text);
@@ -163,7 +198,7 @@ function createTrial({ ai = (p) => require('./bulletin_ai').call('interpret', p,
         load();
         const qs = getSample(); let calls = 0, fails = 0;
         for (const q of qs) for (const r of (st.results[q.id] || {}).runs || []) { if (r && r.ok) calls++; else if (r) fails++; }
-        return { version: VERSION, status: st.status, total: qs.length, repeat, done: qs.filter((q) => okRuns(q.id) >= repeat).length, answers: calls, failedNow: fails,
+        return { version: VERSION, variant, label: (VARIANTS[variant] || {}).label || variant, status: st.status, total: qs.length, repeat, done: qs.filter((q) => okRuns(q.id) >= repeat).length, answers: calls, failedNow: fails,
             startedAt: st.startedAt || null, finishedAt: st.finishedAt || null, lastAt: st.lastAt || null, lastError: st.lastError || null, stopReason: st.stopReason || null };
     }
     function start() {
@@ -194,7 +229,7 @@ function reportMarkdown(rows, st, cfg) {
     const L = ['# 구역 판독 AI 시험 보고서', '',
         '참고사항 문장이 말하는 변화가 어느 특보구역에 적용되는지를 운영 AI(「AI 특보 분석 → ② 참고사항 해석」 순서)에 문장 하나씩 물어 정답과 견준 기록입니다. 시험만 하며 특보현황·화면·푸시에는 반영하지 않습니다.', '',
         '## 상태', '',
-        `- 판 ${st.version} · ${st.status} · 문제 ${st.total}개 × ${st.repeat}번 · 끝난 문제 ${st.done}개 · 받은 답 ${st.answers}개 · 지금 실패로 남은 회차 ${st.failedNow}개`,
+        `- 판 ${st.version} · ${st.label || st.variant || '운영 설정 그대로'} · ${st.status} · 문제 ${st.total}개 × ${st.repeat}번 · 끝난 문제 ${st.done}개 · 받은 답 ${st.answers}개 · 지금 실패로 남은 회차 ${st.failedNow}개`,
         `- 시작 ${st.startedAt || '-'} · 끝 ${st.finishedAt || '-'} · 마지막 호출 ${st.lastAt || '-'}${st.stopReason ? ' · 멈춘 까닭: ' + st.stopReason : ''}${st.lastError ? ' · 마지막 오류: ' + st.lastError : ''}`,
         `- 답한 AI: ${Object.entries(prov).map(([k, v]) => `${k} ${v}`).join(' · ') || '-'} · 한 번 묻는 데 걸린 시간 중앙 ${ms.length ? ms[Math.floor(ms.length / 2)] : 0}ms`,
         cfg ? `- 운영 설정(② 참고사항 해석): 순서 ${JSON.stringify(cfg.order || [])} · 뺀 것 ${JSON.stringify(cfg.removed || [])} · 모델 ${JSON.stringify(cfg.models || {})}` : '',
@@ -232,11 +267,13 @@ function reportMarkdown(rows, st, cfg) {
     return L.filter((x) => x !== undefined).join('\n');
 }
 
-let real = null;
-const getReal = () => (real = real || createTrial());
+const reals = {};
+/** 변형 이름 → 실행기(모르는 이름은 운영 설정 그대로). 예: getReal('sonnet-low') [연계] ← module.exports */
+const vid = (v) => (Object.prototype.hasOwnProperty.call(VARIANTS, v) ? v : 'config');
+const getReal = (v) => { const k = vid(v); return (reals[k] = reals[k] || createTrial({ ai: aiOf(k), file: fileOf(k), variant: k })); };
 module.exports = {
-    VERSION, REPEAT,
-    start: () => getReal().start(), stop: () => getReal().stop(), status: () => getReal().status(),
-    report: () => { let cfg = null; try { cfg = require('./bulletin_ai').getConfig().interpret; } catch (_) { cfg = null; } return reportMarkdown(getReal().results(), getReal().status(), cfg); },
+    VERSION, REPEAT, VARIANTS: Object.fromEntries(Object.entries(VARIANTS).map(([k, d]) => [k, d.label])), vid,
+    start: (v) => getReal(v).start(), stop: (v) => getReal(v).stop(), status: (v) => getReal(v).status(),
+    report: (v) => { let cfg = null; try { cfg = vid(v) === 'config' ? require('./bulletin_ai').getConfig().interpret : null; } catch (_) { cfg = null; } return reportMarkdown(getReal(v).results(), getReal(v).status(), cfg); },
     createTrial, buildPrompt, parseAnswer, judge, reportMarkdown,
 };
