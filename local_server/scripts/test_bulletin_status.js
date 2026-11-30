@@ -490,7 +490,12 @@ console.log('R. 새 이름·옛 이름 어느 쪽으로 적혀 와도 같은 해
         && Object.entries(ZS2.DISPLAY_RENAME).every(([inner, shown]) => ZS2.innerText(shown) === inner && ZS2.innerText(inner) === inner));
     const T2 = require('../services/bulletin_ai_trial');
     ok('참고사항 해역 표현·본문 해역 찾기·격상 안내도 새 이름을 읽는다', JSON.stringify(T2.resolveZones('전남광주서부남해앞바다 중 평수구역', { office: '광주청', units: true })) === '["전남서부남해앞바다중평수구역"]' && T2.namedParents('풍랑주의보 발표 : 전남광주북부서해앞바다', '광주청').join() === '전남북부서해앞바다'
-        && /name = require\('\.\.\/config\/zone_split'\)\.innerText\(name\)/.test(require('fs').readFileSync(require('path').join(__dirname, '..', 'services', 'bulletin_escalation.js'), 'utf8')));
+        && JSON.stringify(require('../services/bulletin_escalation').resolve('전남광주북부서해앞바다')) === '["전남북부서해앞바다"]');
+    const E2 = require('../services/bulletin_escalation'), rs = (t) => JSON.stringify(E2.resolve(t));
+    ok('격상 안내: 괄호 안에 새 이름을 써도 옛 이름과 같게 풀린다(제외 · 고름 · 묶음에서 하나 제외)', rs('서해남부앞바다(전남광주북부서해앞바다 제외)') === rs('서해남부앞바다(전남북부서해앞바다 제외)') && rs('서해남부앞바다(전남북부서해앞바다 제외)') !== 'null'
+        && rs('서해남부앞바다(전남광주북부서해앞바다)') === '["전남북부서해앞바다"]' && rs('남해서부앞바다(전남광주서부남해앞바다제외)') === '["전남동부남해앞바다"]',
+        [rs('서해남부앞바다(전남광주북부서해앞바다 제외)'), rs('서해남부앞바다(전남광주북부서해앞바다)'), rs('남해서부앞바다(전남광주서부남해앞바다제외)')]);
+    ok('이름 되돌리기는 줄바꿈을 건너지 않는다(두 줄이 한 줄로 합쳐지지 않는다)', ZS2.innerText('o 전남\n광주북부서해앞바다') === 'o 전남\n광주북부서해앞바다' && ZS2.innerText('전남\t광주 북부서해앞바다') === '전남북부서해앞바다');
 }
 
 Promise.all(pending).then(() => {

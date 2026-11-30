@@ -225,8 +225,8 @@ function isPendingZone(name) { return (isActive() && NEW.includes(name)) || SPLI
 
 /** 화면에 보일 이름(전남 → 전남광주 개명). 예: displayName('전남북부서해앞바다') → '전남광주북부서해앞바다' · 그 밖은 그대로 [연계] ← 푸시 문구(push_sender) · 검사 */
 function displayName(name) { return own(DISPLAY_RENAME, name) ? DISPLAY_RENAME[name] : name; }
-//   글 안의 「전남광주…앞바다」(새 이름) → 내부 이름(「전남…앞바다」). 글자 사이 띄어쓰기는 있어도 된다.
-const _SHOWN_RE = Object.entries(DISPLAY_RENAME).map(([inner, shown]) => [new RegExp(shown.split('').join('\\s*'), 'g'), inner]);
+//   글 안의 「전남광주…앞바다」(새 이름) → 내부 이름(「전남…앞바다」). 글자 사이 띄어쓰기는 있어도 된다. 줄바꿈은 건너지 않는다(두 줄을 한 줄로 합치지 않게).
+const _SHOWN_RE = Object.entries(DISPLAY_RENAME).map(([inner, shown]) => [new RegExp(shown.split('').join('[ \\t]*'), 'g'), inner]);
 /**
  * 글 안에 든 새 표시 이름을 내부 이름으로 바꾼다 — 통보문·참고사항이 옛 이름으로 쓰든 새 이름으로 쓰든 같은 해역으로 읽히게.
  * 예: innerText('전남광주북부서해앞바다(평수구역 제외)') → '전남북부서해앞바다(평수구역 제외)' · innerText('전남북부서해앞바다') → 그대로 · innerText('전남광주통합시(영암)') → 그대로(육상 이름)
