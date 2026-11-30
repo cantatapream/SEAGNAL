@@ -378,6 +378,35 @@ ok('본문이 없으면(null) 빈 것', isEmpty('6', null));
           ok('25일 끊겼다 돌아오면 10일 전부터만(통보문을 기억하는 기간) · 처음 켠 때는 3일 전부터', c.asked[0] === ymd(c.t - 10 * D) + '~' + ymd(c.t) && first.asked[0] === ymd(T0 - 3 * D) + '~' + ymd(T0) && !first.ev().some((e) => /^catch_up/.test(e.kind)), [c.asked[0], first.asked[0]]); }
     }
 
+    // ⑤ 보고서 4종은 자동 반영 열쇠로도 「내려받기만」(2026-11-30 사용자 「1로.」) — 그 밖의 창구는 관리자 토큰만
+    {
+        const express = require('express'), http = require('http');
+        const KEY = 'k'.repeat(40);
+        const adminStub = (q, r, n) => (q.get('X-Admin-Token') === 'admin-ok' ? n() : r.status(401).json({ code: 'ADMIN_AUTH_REQUIRED' }));
+        const ar = require('../services/nariya_autorun').createAutorun({ file: path.join(os.tmpdir(), 'bw_autorun_' + process.pid + '.json'), env: { NARIYA_AUTOMATION_TOKEN: KEY }, adminCheck: adminStub });
+        const app = express(); app.use(express.json());
+        app.use(createRouter({ watch: { days: () => [], readDay: () => [] }, compare: { days: () => [], readDay: () => [], reportMarkdown: () => '# 비교' },
+            aiLive: { entries: () => [], reportMarkdown: () => '# AI' }, status: { read: () => null }, authorize: adminStub, readAuth: ar.requireAdminOrAutomation }));
+        const srv = http.createServer(app); await new Promise((r) => srv.listen(0, r));
+        const port = srv.address().port;
+        const hit = (method, p2, h) => new Promise((r) => { const q = http.request({ port, path: p2, method, headers: Object.assign({ 'Content-Type': 'application/json' }, h) }, (rs) => { rs.resume(); rs.on('end', () => r(rs.statusCode)); }); q.end(method === 'POST' ? '{}' : undefined); });
+        const REPORTS = ['/api/admin/bulletin-watch/report.md?day=all', '/api/admin/bulletin-compare/report.md?day=all', '/api/admin/bulletin-ai-live/report.md', '/api/admin/bulletin-ai/compare/report.md'];
+        const auto = await Promise.all(REPORTS.map((p2) => hit('GET', p2, { 'X-Automation-Token': KEY })));
+        const admin = await Promise.all(REPORTS.map((p2) => hit('GET', p2, { 'X-Admin-Token': 'admin-ok' })));
+        const none = await Promise.all(REPORTS.map((p2) => hit('GET', p2, {})));
+        const wrong = await Promise.all(REPORTS.map((p2) => hit('GET', p2, { 'X-Automation-Token': 'k'.repeat(39) + 'x' })));
+        ok('보고서 4종: 자동 반영 열쇠로 열린다(200) · 관리자 토큰도 그대로(200)', auto.every((c) => c === 200) && admin.every((c) => c === 200), { auto, admin });
+        ok('보고서 4종: 열쇠가 없거나 틀리면 401', none.every((c) => c === 401) && wrong.every((c) => c === 401), { none, wrong });
+        const others = [['GET', '/api/admin/bulletin-status'], ['GET', '/api/admin/bulletin-ai/config'], ['POST', '/api/admin/bulletin-ai/config'], ['GET', '/api/admin/bulletin-ai/compare'],
+            ['POST', '/api/admin/bulletin-ai/compare/start'], ['POST', '/api/admin/bulletin-ai/compare/stop'], ['GET', '/api/admin/bulletin-ai-trial'], ['POST', '/api/admin/bulletin-ai-trial/start'],
+            ['POST', '/api/admin/bulletin-ai-trial/stop'], ['GET', '/api/admin/bulletin-ai-trial/report.md'], ['POST', '/api/admin/bulletin-ai/try-model'], ['POST', '/api/admin/bulletin-ai/try-sea-summary']];
+        const oc = await Promise.all(others.map(([m, p2]) => hit(m, p2, { 'X-Automation-Token': KEY })));
+        ok('그 밖의 창구 12개(시작·멈춤·설정·특보현황·시험 등)는 자동 반영 열쇠로 401 — 관리자 토큰만', oc.every((c) => c === 401), others.map((o, i) => o[1] + ':' + oc[i]));
+        srv.close();
+        const src = fs.readFileSync(path.join(__dirname, '..', 'routes', 'bulletin_watch.js'), 'utf8');
+        ok('기본 readAuth = nariya_autorun.requireAdminOrAutomation(운영 열쇠 NARIYA_AUTOMATION_TOKEN 32자 이상만)', /readAuth = \(req, res, next\) => require\('\.\.\/services\/nariya_autorun'\)\.requireAdminOrAutomation\(req, res, next\)/.test(src));
+    }
+
     console.log(`\n결과: ${pass} PASS / ${fail} FAIL`);
     process.exit(fail ? 1 : 0);
 })().catch((e) => { console.error(e); process.exit(1); });

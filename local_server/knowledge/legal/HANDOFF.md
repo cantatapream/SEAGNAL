@@ -1537,6 +1537,10 @@ reach_eval 20→**18** · xref 0. **기준선은 하나도 건드리지 않았�
 ## 작업 로그 (append-only · 최신이 위)
 > 형식: `### [YYYY-MM-DD HH:MM KST] 🟢착수 / ✅완료 — 제목` + 무엇을·어떻게·진행률·다음.
 
+### [2026-11-30 13:07 KST] ✅완료 — 통보문 보고서 4종 — 자동 반영 열쇠로 내려받기 허용
+사용자 「1로.」(2026-11-30): 인터넷이 느려 관리자 화면 다운로드가 안 됨 → AI 세션이 서버에서 직접 받게. routes/bulletin_watch.js 보고서 4종 GET 만 readAuth(관리자 또는 X-Automation-Token, nariya_autorun.requireAdminOrAutomation). 나머지 12개 창구는 관리자만 — test_bulletin_watch ⑤(실제 HTTP, 82건)·test_ai_compare_trial 23 통과. PR #1607 에 함께, 사용자 지시로 CI 초록 뒤 자동 머지 → 배포 뒤 비교 보고서 받아 분석 예정.
+
+
 ### [2026-11-30 12:47 KST] ✅완료 — 나중 과제 ⑧ 기록 — 달 넘김 해제 예고 연장
 사용자 「과제로 적어두고」(2026-11-30). README 「그 밖의 나중 과제」에 ⑧(무엇·왜·배경·원인·사용자 말·손댈 곳) 추가, ㉔·MEMORY 반영. 코드는 안 고침. 다음: 사용자 지시 대기.
 
