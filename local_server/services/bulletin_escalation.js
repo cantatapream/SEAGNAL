@@ -68,6 +68,7 @@ const ALIAS = {
 };
 /** 이름 하나(괄호 없이) → 부모 해역들 | null. 예: '동해남부북쪽먼바다' → [안쪽, 바깥] · '제주도해상' → null */
 function baseParents(name) {
+    name = require('../config/zone_split').innerText(name);   // 새 표시 이름 「전남광주…앞바다」도 같은 해역으로(2026-11-30)
     if (PARENTS.has(name)) return require('../config/zone_split').splitNames([name]);   // 2026-11-26 구역 분할 뒤 옛 이름 = 새 두 구역(카드 열쇠가 새 이름이다)
     if (ZONE_GROUP_MAP[name]) return ZONE_GROUP_MAP[name].slice();
     if (ALIAS[name]) return ALIAS[name].slice();

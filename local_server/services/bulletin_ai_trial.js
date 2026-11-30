@@ -77,7 +77,7 @@ function resolveZones(expr, ctx = {}) {
     //   해역 이름이 아예 없는 표현(「풍랑 예비특보」 — 머리줄 「(2) 풍랑 예비특보(03일 새벽)」을 AI 가 해역 칸에 옮김, 2025 광주 3-2호)도 본문 해역으로
     if (!/(바다|해상|구역|해역|연안|평수)/.test(String(expr || '')) && ctx.bodyZones) return ctx.bodyZones.length ? [...ctx.bodyZones] : null;
     // 「A 중 B」(띄어 쓴 「중」만 — 「동해중부」의 중은 아니다) → 「A(B)」 · 끝에 붙은 조사 「의」 떼기(「동해중부해상의」)
-    let s = String(expr || '').replace(/\s+중\s+([^,，와과및]+)/g, '($1)').replace(/의\s*$/, '');
+    let s = require('../config/zone_split').innerText(String(expr || '')).replace(/\s+중\s+([^,，와과및]+)/g, '($1)').replace(/의\s*$/, '');   // innerText: 새 이름 「전남광주…」 → 내부 이름
     // ④ 점(.)으로 이어 쓴 이름 — 「제주도동부.남부앞바다」 「북서.남서.가파도연안바다」 「강원중.북부앞바다」: 끝말(앞바다·연안바다…)과 앞머리를 나눠 붙여 하나씩 푼다
     const dotSplit = (tok) => {
         const m = tok.match(/^(.+?)(앞바다|먼바다|연안바다|평수구역)$/);
@@ -185,7 +185,7 @@ const ALIAS = { get '제주도바깥먼바다'() { return require('../config/zon
  */
 function namedParents(text, office) {
     const own = officeZones()[office] || [];
-    const t = String(text || '').replace(/\s+/g, '').replace(/[.]/g, '·');
+    const t = require('../config/zone_split').innerText(String(text || '')).replace(/\s+/g, '').replace(/[.]/g, '·');   // 새 이름 「전남광주…」로 적혀 있어도 찾는다
     return own.filter((p) => t.includes(p));
 }
 let _oz = null;
