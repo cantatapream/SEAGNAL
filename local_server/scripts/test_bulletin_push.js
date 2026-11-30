@@ -143,6 +143,10 @@ console.log('G. 독립 검토(2026-11-30)가 재현한 구멍 — 고친 뒤');
     const f2 = { [FAR]: formal(FAR, T - 5 * H, { clr: '2026년 11월 23일 10시 00분', relMs: T + H }) };
     const r5 = run(f2, h, T, T + H);
     ok('알린 적 없는 다음 특보면 해제와 발표를 함께', r5.groups.map((g) => g.templateId).sort().join() === 'publish,release', r5.groups.map((g) => g.templateId));
+    // 해제 예정(relMs) 없이 정식 → 발효 전으로 바뀜(같은 통보문이 지금 특보를 갈아끼움) = 해제가 아니다 — 거짓 「해제」를 내지 않는다(재검토 2026-11-30)
+    const f3 = { [FAR]: formal(FAR, T - 5 * H) };
+    const r6 = run(f3, h, T, T + H);
+    ok('해제 예정이 없던 특보가 발효 전 특보로 바뀌면 「해제」를 내지 않는다(발표만)', r6.groups.length === 1 && r6.groups[0].templateId === 'publish' && r6.groups[0].level === '경보', r6.groups.map((g) => g.templateId + g.level));
 }
 
 console.log('F. 묶음 꼴 — push_sender 가 보내는 payload 와 같다');

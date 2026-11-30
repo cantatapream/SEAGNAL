@@ -230,6 +230,39 @@ const tmp = () => path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'bl_')), 'stat
         const rt = fs.readFileSync(path.join(__dirname, '..', 'routes', 'bulletin_watch.js'), 'utf8');
         ok('창구: 보기·바꾸기 모두 관리자 인증 · 통보문을 못 받는 중이면 통보문 기준으로 못 바꾼다 · 바꾸면 곧바로 한 번 돈다', /router\.get\('\/api\/admin\/warning-source', authorize/.test(rt) && /router\.post\('\/api\/admin\/warning-source', authorize/.test(rt) && /to === 'bulletin' && !status\.listsFresh\(\)/.test(rt) && /first = await live\.tick\(status\.run\(\)\)/.test(rt));
         ok('창구: 바꾸기는 통째로 try/catch(async 예외가 서버를 끄지 않게) · 두 자료가 다른 해역이 있거나 견준 기록이 낡았으면 통보문으로 못 바꾼다 · 되돌리기는 막지 않는다', /router\.post\('\/api\/admin\/warning-source', authorize, async \(req, res\) => \{[\s\S]{0,300}try \{/.test(rt) && /if \(to === 'bulletin' && !source\.isBulletin\(\)\) \{[\s\S]{0,200}compare\.latestDiff\(\)/.test(rt) && /if \(n > 0\) return res\.json\(\{ ok: false/.test(rt) && /if \(!res\.headersSent\) res\.status\(500\)/.test(rt));
+        // 창구를 실제로 불러 본다(가짜 부품) — 거절 조건마다 스위치가 안 바뀌는지, 통과하면 바뀌고 한 번 도는지
+        {
+            const { createRouter } = require('../routes/bulletin_watch');
+            const post = async (o) => {
+                const cur = { source: o.from || 'mmis', at: o.at }, st = { set: null, ticked: 0 };
+                const router = createRouter({
+                    watch: { enabled: o.watch !== false }, status: { listsFresh: () => o.fresh !== false, run: () => ({}) },
+                    compare: { latestDiff: () => o.diff }, live: { tick: async () => { st.ticked++; return { baseline: true }; }, status: () => ({ source: cur.source }) },
+                    source: { get: () => cur, isBulletin: () => cur.source === 'bulletin', set: (v) => { st.set = v; cur.source = v; } }, authorize: (q, r, n) => n(),
+                });
+                const layer = router.stack.find((l) => l.route && l.route.path === '/api/admin/warning-source' && l.route.methods.post);
+                const res = { set() {}, status(c) { this.code = c; return this; }, json(b) { this.body = b; } };
+                await layer.route.stack.at(-1).handle({ body: { source: o.to || 'bulletin' } }, res);
+                return Object.assign(st, { body: res.body });
+            };
+            const nowMs = Date.now(), good = { atMs: nowMs - 30e3, count: 0, zones: [], mmisFileMs: nowMs - 40e3 };
+            const a = await post({ diff: good });
+            ok('창구(실행): 두 쪽이 같고 방금 견줬으면 바뀌고 곧바로 한 번 돈다', a.set === 'bulletin' && a.ticked === 1 && a.body.ok === true, a);
+            const b = await post({ diff: Object.assign({}, good, { count: 2, zones: [{ parent: '서해중부먼바다' }, { parent: '동해중부앞바다' }] }) });
+            ok('창구(실행): 다른 해역이 있으면 거절(해역 이름을 알려 준다) — 스위치 그대로', b.set === null && b.ticked === 0 && b.body.ok === false && /서해중부먼바다/.test(b.body.error), b);
+            const c = await post({ diff: Object.assign({}, good, { atMs: nowMs - 6 * 60e3 }) });
+            const c2 = await post({ diff: null });
+            ok('창구(실행): 견준 기록이 5분 넘게 낡았거나 없으면 거절', c.set === null && c.body.ok === false && c2.set === null && c2.body.ok === false, [c, c2]);
+            // 되돌린 직후: 견준 MMIS 파일이 되돌린 때보다 먼저 쓴 것(= 통보문 기준 나무가 남은 파일)이면 「같음」이어도 거절
+            const d1 = await post({ at: new Date(nowMs - 35e3).toISOString(), diff: good });
+            const d2 = await post({ at: new Date(nowMs - 5 * 60e3).toISOString(), diff: good });
+            const d3 = await post({ at: new Date(nowMs - 35e3).toISOString(), diff: { atMs: nowMs - 30e3, count: 0, zones: [] } });
+            ok('창구(실행): 되돌린 뒤 MMIS 가 파일을 다시 쓰기 전의 비교로는 안 바뀐다 · 다시 쓴 뒤의 비교면 바뀐다', d1.set === null && d1.body.ok === false && /되돌린 직후/.test(d1.body.error) && d3.set === null && d2.set === 'bulletin', [d1, d2, d3]);
+            const e = await post({ to: 'mmis', from: 'bulletin', diff: Object.assign({}, good, { count: 9 }), fresh: false, watch: false });
+            ok('창구(실행): 되돌리기(mmis)는 어떤 때도 막지 않는다(실행기는 안 돌린다)', e.set === 'mmis' && e.ticked === 0 && e.body.ok === true, e);
+            const f = await post({ fresh: false, diff: good }), g = await post({ watch: false, diff: good });
+            ok('창구(실행): 통보문을 못 받는 중·관찰기 꺼짐이면 거절', f.set === null && f.body.ok === false && g.set === null && g.body.ok === false, [f, g]);
+        }
         const src = fs.readFileSync(path.join(__dirname, '..', '..', 'client', 'js', 'admin', 'admin_bulletin_watch.js'), 'utf8');
         const win = { fetch: () => new Promise(() => {}) }; win.window = win;
         const ctx = vm.createContext({ window: win, document: { getElementById: () => null }, fetch: win.fetch, console });

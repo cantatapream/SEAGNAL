@@ -102,7 +102,9 @@ function unitEvents(u, a, b) {
         // 해제를 앞둔 특보(relMs)가 끝나며 기다리던 다음 특보(발효 전)가 이어받는 순간 = 앞 특보의 「해제」다.
         //   다음 특보는 「다가오는 특보」로 이미 알렸으므로 다시 「발표」하지 않는다(알린 적 없는 것이면 발표도 낸다).
         //   그대로 templateOf 에 넘기면 「정식 → 발표(발효 전)」 = 「📢 발표」 한 통만 나가고 해제는 안 나간다(독립 검토 2026-11-30 — 실자료 22개월 0건, 합성 재현).
-        const handover = p && p.kind === 'formal' && c && c.kind === 'pending';
+        //   relMs 없이 정식 → 발효 전으로 바뀌는 길(같은 통보문이 지금 특보를 통째로 갈아끼움 — 앞 통보문이 목록 창 밖으로 나갈 때)은 해제가 아니다:
+        //   앞 특보는 새 특보 발효까지 이어진다. 그때는 종전대로 templateOf 가 「발표」로 알린다(재검토 2026-11-30 — 합성 재현, 거짓 「해제」가 나갔다).
+        const handover = p && p.kind === 'formal' && !!p.relMs && c && c.kind === 'pending';
         const tp = handover ? { templateId: 'release', typeName: p.type, level: p.level } : templateOf(u, p, c, null, false);
         if (tp) mk(tp, handover ? p : (c || p));
         if (handover && sig1(A.up) !== sig1(c)) mk({ templateId: 'publish', typeName: c.type, level: c.level }, c);

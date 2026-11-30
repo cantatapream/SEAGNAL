@@ -65,5 +65,6 @@ const zonesSent = (changes) => (changes || []).filter((c) => c.type === 'CURRENT
     //   (해제는 이 검사에서 다루지 않는다 — MMIS 쪽은 해제를 1분 30초 지켜본 뒤 알리는데(부모 해제 디바운스) 이 검사는 시계를 흘리지 않는다.)
 
     console.log(`\n결과: ${pass} PASS / ${fail} FAIL`);
+    try { fs.rmSync(TMP, { recursive: true, force: true }); } catch (_) { /* 임시 폴더 — 못 지워도 검사 결과와 무관 */ }
     process.exit(fail ? 1 : 0);
 })().catch((e) => { console.error(e); process.exit(1); });

@@ -297,7 +297,7 @@ function templateOf(unit, before, after, parentNow, parentChanged) {
 
 /**
  * 비교 기록기를 만든다. 검사에서는 읽는 곳(통보문 기준·MMIS·푸시 기록)·시계·저장 위치를 바꿔 끼운다.
- * @param {{getBulletin?: function(): object|null, getMmis?: function(): object|null, getMmisAt?: function(): string, getPushes?: function(): Array, now?: function(): number, dir?: string}} o
+ * @param {{getBulletin?: function(): object|null, getMmis?: function(): object|null, getMmisAt?: function(): string, getMmisMtime?: function(): number, getPushes?: function(): Array, now?: function(): number, dir?: string}} o
  *   getMmisAt = MMIS 자료를 마지막으로 쓴 시각(weather_alerts.json updatedAt) — 팝업 「근거 자료」 칸
  * @returns {{run: function(): object, readDay: function(string): Array, days: function(): string[], latestDiff: function(): object|null}}
  * [연계] ← module.exports · test_bulletin_compare
@@ -306,6 +306,7 @@ function createCompare({
     getBulletin = () => require('./bulletin_status').read(),
     getMmis = () => { try { return JSON.parse(fs.readFileSync(mmisFile(), 'utf8')).current; } catch (_) { return null; } },
     getMmisAt = () => { try { return String(JSON.parse(fs.readFileSync(mmisFile(), 'utf8')).updatedAt || ''); } catch (_) { return ''; } },
+    getMmisMtime = () => { try { return fs.statSync(mmisFile()).mtimeMs; } catch (_) { return 0; } },   // 견준 MMIS 쪽 파일을 마지막으로 쓴 때 — 전환 창구가 「되돌린 뒤 MMIS 가 다시 쓴 파일과 견줬나」를 본다
     isBulletinMode = bulletinMode,
     getPushes = () => { try { const h = JSON.parse(fs.readFileSync(PUSH_FILE, 'utf8')); return Array.isArray(h) ? h : (h.history || []); } catch (_) { return []; } },
     now = () => Date.now(), dir = DIR,
@@ -326,7 +327,7 @@ function createCompare({
         const stat = { events: 0 };
         const emit = (ev) => { log(Object.assign({ atMs: t }, ev)); stat.events++; };
         if (!st) {   // 처음: 지금 상태를 기준으로만 남기고 바뀜·푸시는 세지 않는다
-            st = { ver: 2, mmis: M, bulletin: B, lastPushId: Math.max(0, ...pushes.map((p) => +p.id || 0)), mismatch: {}, diff: diffSnapshot(M, B, t, getMmisAt()) };
+            st = { ver: 2, mmis: M, bulletin: B, lastPushId: Math.max(0, ...pushes.map((p) => +p.id || 0)), mismatch: {}, diff: Object.assign(diffSnapshot(M, B, t, getMmisAt()), { mmisFileMs: getMmisMtime() }) };
             emit({ kind: 'baseline', mmis: Object.keys(M).length, bulletin: Object.keys(B).length, 설명: `비교 시작 — MMIS ${Object.keys(M).length}곳 · 통보문 ${Object.keys(B).length}곳에 특보·예비` });
             save(); return stat;
         }
@@ -406,7 +407,7 @@ function createCompare({
             stat.events++;
             st.lastPushId = Math.max(st.lastPushId, +p.id);
         }
-        st.mmis = M; st.bulletin = B; st.diff = diffSnapshot(M, B, t, getMmisAt());   // 지금 다른 곳 표(관리자 메인 팝업)
+        st.mmis = M; st.bulletin = B; st.diff = Object.assign(diffSnapshot(M, B, t, getMmisAt()), { mmisFileMs: getMmisMtime() });   // 지금 다른 곳 표(관리자 메인 팝업)
         save(); prune();
         return stat;
     }

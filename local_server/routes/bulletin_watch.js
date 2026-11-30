@@ -169,6 +169,10 @@ function createRouter({ bulletinAi = require('../services/bulletin_ai'), watch =
             if (to === 'bulletin' && !source.isBulletin()) {
                 const d = compare.latestDiff(), n = (d && d.count) || 0, old = !d || !(Date.now() - (d.atMs || 0) < 5 * 60e3);
                 if (old) return res.json({ ok: false, error: 'MMIS 와 통보문을 견준 기록이 5분 넘게 없어 지금 두 쪽이 같은지 알 수 없습니다. 잠시 뒤 다시 눌러 주세요.' });
+                //   통보문 기준에서 MMIS 로 되돌린 직후: 앱 파일에는 아직 통보문 기준 나무가 남아 있어, MMIS 가 그 파일을 다시 쓰기 전(1~2분)의 비교는
+                //   통보문끼리 견준 것이라 언제나 「같음」이다 — 그 비교로는 바꾸지 않는다(재검토 2026-11-30). 마지막으로 기준을 바꾼 때보다 뒤에 쓴 파일과 견준 비교만 믿는다.
+                const sw = Date.parse((source.get() || {}).at || '') || 0;
+                if (sw && !((d.mmisFileMs || 0) > sw)) return res.json({ ok: false, error: 'MMIS 기준으로 되돌린 직후라 MMIS 가 아직 특보 파일을 다시 쓰지 않았습니다. 1~2분 뒤 다시 눌러 주세요.' });
                 if (n > 0) return res.json({ ok: false, error: `지금 MMIS 와 통보문이 ${n}개 해역에서 다릅니다(${d.zones.slice(0, 5).map((z) => z.parent).join(', ')}${n > 5 ? ' …' : ''}). 두 쪽이 같아진 뒤에 바꿔야 그 해역 푸시가 겹치거나 빠지지 않습니다 — 몇 분 뒤 다시 눌러 주세요.` });
             }
             source.set(to, 'admin');
