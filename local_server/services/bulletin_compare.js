@@ -18,7 +18,7 @@
  *                   data/custom_push_history.json(실제 보낸 푸시 — routes/push.js 가 씀) · services/push_helpers.generateMessage(문구)
  *  - 저장          : data/bulletin_compare/<KST 날짜>.jsonl(기록, 60일) · data/bulletin_compare/state.json(앞 상태 + 지금 다른 곳 표 diff)
  *  - 나를 쓰는 곳  : scheduler.js(통보문 기준 계산 다음 매분) · routes/bulletin_watch.js(GET /api/admin/bulletin-compare/report.md ·
- *                   GET /api/admin/bulletin-status 의 diff — 관리자 메인 「MMIS와 상이 N개소」 팝업) · 검사 test_bulletin_compare
+ *                   GET /api/admin/bulletin-status 의 diff · GET /api/admin/warning-source 의 diff — 관리자 「특보 기준」 칸의 「MMIS와 상이 N개소」. 메인 화면 팝업은 2026-11-30 없앰) · 검사 test_bulletin_compare
  * [로드 순서] 없음(서버 모듈)
  * ============================================================================
  */

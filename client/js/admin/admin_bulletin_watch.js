@@ -178,7 +178,20 @@
     }
 
     /**
-     * 「특보 기준」 칸의 상태 글 — 지금 기준 · 마지막 계산 · 잠금 · 최근 보낸 푸시.
+     * 지금 MMIS 와 통보문이 다른 곳 한 줄 — 통보문으로 바꿀 수 있는 때(0개소)를 누르기 전에 알려 준다.
+     * (메인 화면 [MMIS][통보문] 버튼 아래에 있던 「MMIS와 상이 N개소」 줄을 이 칸으로 옮겼다 — 사용자 2026-11-30 「메인화면에 있는 통보문 MMIS 버튼은 없애줘」)
+     * 예: diffText({ atMs:…, count:2, zones:['서해중부먼바다','동해중부앞바다'] }) → '11-30 16:40 KST 기준 MMIS와 상이 <b>2개소</b> — 서해중부먼바다, 동해중부앞바다'
+     * @param {{atMs:number, count:number, zones:string[]}|null} d GET /api/admin/warning-source 의 diff  @returns {string} HTML
+     * [연계] ← sourceText(이 파일)
+     */
+    function diffText(d) {
+        if (!d) return '<span style="color:#9aa7b4">MMIS와 비교 전(아직 견준 기록 없음)</span>';
+        var at = esc(KST(new Date(d.atMs).toISOString())) + ' 기준 ';
+        if (!d.count) return at + '<b style="color:#34d399">MMIS와 상이 없음</b>';
+        return at + 'MMIS와 상이 <b style="color:#ffd740">' + d.count + '개소</b> — ' + esc((d.zones || []).slice(0, 8).join(', ')) + (d.count > 8 ? ' …' : '');
+    }
+    /**
+     * 「특보 기준」 칸의 상태 글 — 지금 기준 · 지금 두 쪽이 다른 곳 · 마지막 계산 · 잠금 · 최근 보낸 푸시.
      * 예: sourceText({ source:{source:'bulletin'}, lastOkMs:…, lock:{locked:false}, log:[…] }) → { head:'지금: 통보문 기준 · 마지막 계산 11-30 15:02 KST', log:'…' }
      * @param {object} j GET /api/admin/warning-source 응답  @returns {{head:string, log:string}} HTML
      * [연계] ← refreshSource(이 파일) · 검사 test_bulletin_live(UI 부분)
@@ -188,6 +201,7 @@
         var head = '지금: <b style="color:' + (src === '통보문' ? '#34d399' : '#fbbf24') + '">' + src + ' 기준</b>'
             + (j.source && j.source.at ? ' (' + esc(KST(j.source.at)) + ' 에 바꿈)' : '')
             + (src === '통보문' ? ' · 마지막 계산 ' + esc(j.lastOkMs ? KST(new Date(j.lastOkMs).toISOString()) : '아직 없음') : '')
+            + '<br>' + diffText(j.diff)
             + (j.lock && j.lock.locked ? '<br><b style="color:#f87171">🔒 특보 화면 잠김 — ' + esc(j.lock.why || '') + '</b>' : '')
             + (j.watchEnabled === false ? '<br><span style="color:#f0b35a">통보문 관찰기가 꺼져 있습니다(방재기상플랫폼 계정 없음) — 통보문 기준으로 바꿀 수 없습니다.</span>' : '');
         var log = (j.log || []).slice().reverse().map(function (e) {

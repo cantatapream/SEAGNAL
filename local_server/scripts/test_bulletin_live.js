@@ -246,6 +246,16 @@ const tmp = () => path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'bl_')), 'stat
                 return Object.assign(st, { body: res.body });
             };
             const nowMs = Date.now(), good = { atMs: nowMs - 30e3, count: 0, zones: [], mmisFileMs: nowMs - 40e3 };
+            {
+                const mkGet = (diff) => {
+                    const router = createRouter({ watch: { enabled: true }, compare: { latestDiff: () => diff }, live: { status: () => ({ source: { source: 'mmis' } }) }, authorize: (q, r, n) => n() });
+                    const layer = router.stack.find((l) => l.route && l.route.path === '/api/admin/warning-source' && l.route.methods.get);
+                    const res = { set() {}, status(c) { this.code = c; return this; }, json(b2) { this.body = b2; } };
+                    layer.route.stack.at(-1).handle({}, res); return res.body;
+                };
+                const g1 = mkGet({ atMs: 5, count: 1, zones: [{ parent: '서해중부먼바다', rows: [1, 2] }] }), g0 = mkGet(null);
+                ok('창구(실행): 상태 보기에 지금 두 쪽이 다른 곳(시각·개수·부모 해역 이름만)이 함께 온다 · 견준 적 없으면 null', g1.ok === true && g1.diff.atMs === 5 && g1.diff.count === 1 && g1.diff.zones.join() === '서해중부먼바다' && g0.diff === null && g0.watchEnabled === true, [g1, g0]);
+            }
             const a = await post({ diff: good });
             ok('창구(실행): 두 쪽이 같고 방금 견줬으면 바뀌고 곧바로 한 번 돈다', a.set === 'bulletin' && a.ticked === 1 && a.body.ok === true, a);
             const b = await post({ diff: Object.assign({}, good, { count: 2, zones: [{ parent: '서해중부먼바다' }, { parent: '동해중부앞바다' }] }) });
@@ -271,9 +281,13 @@ const tmp = () => path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'bl_')), 'stat
         const t2 = win.__bwSourceText({ source: { source: 'bulletin', at: '2026-11-30T06:00:00.000Z' }, lastOkMs: T, lock: { locked: true, why: '통보문 목록을 10분 넘게 못 받음' },
             log: [{ atMs: T, baseline: '통보문 기준으로 막 바꿈', groups: [] }, { atMs: T + M, sent: true, groups: [{ templateId: 'publish', typeName: '풍랑', level: '주의보', zones: ['울산앞바다'] }], skipped: [] }] });
         ok('글: 지금 기준 · 잠김 까닭 · 최근 보낸 푸시(새것이 위)', /MMIS 기준/.test(t1.head) && t1.log === '' && /통보문 기준/.test(t2.head) && /🔒 특보 화면 잠김 — 통보문 목록을 10분 넘게 못 받음/.test(t2.head) && t2.log.indexOf('publish') < t2.log.indexOf('기준선만'), t2);
+        // 메인 화면 [MMIS][통보문] 버튼 아래에 있던 「MMIS와 상이 N개소」 줄을 이 칸으로 옮겼다(사용자 2026-11-30 「메인화면에 있는 통보문 MMIS 버튼은 없애줘」)
+        const d0 = win.__bwSourceText({ source: { source: 'mmis' }, lock: {}, log: [], diff: { atMs: T, count: 0, zones: [] } }).head;
+        const d2 = win.__bwSourceText({ source: { source: 'mmis' }, lock: {}, log: [], diff: { atMs: T, count: 2, zones: ['서해중부먼바다', '동해중부<앞>바다'] } }).head;
+        ok('글: 지금 두 쪽이 다른 곳 — 0이면 「상이 없음」, 있으면 개수와 해역 이름(글자 그대로 — 꺾쇠는 풀어 쓴다), 견준 적 없으면 「비교 전」', /KST 기준 <b[^>]*>MMIS와 상이 없음<\/b>/.test(d0) && /MMIS와 상이 <b[^>]*>2개소<\/b> — 서해중부먼바다, 동해중부&lt;앞&gt;바다/.test(d2) && /MMIS와 비교 전/.test(t1.head), [d0, d2, t1.head]);
         ok('바꾸기 전에 확인 창을 띄운다', /window\.confirm\(msg\)/.test(src) && /실제 사용자에게 나갑니다/.test(src));
         const html = fs.readFileSync(path.join(__dirname, '..', '..', 'client', 'index2.html'), 'utf8');
-        ok('화면 스크립트 주소에 새 버전 표시', /admin_bulletin_watch\.js\?v=Src_20261130/.test(html));
+        ok('화면 스크립트 주소에 새 버전 표시', /admin_bulletin_watch\.js\?v=Src2_20261130/.test(html));
     }
 
     console.log(`\n결과: ${pass} PASS / ${fail} FAIL`);

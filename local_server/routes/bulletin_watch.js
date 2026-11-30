@@ -12,7 +12,7 @@
  *                    GET /api/admin/bulletin-ai-trial(상태) · POST /api/admin/bulletin-ai-trial/start · POST /api/admin/bulletin-ai-trial/stop ·
  *                    GET /api/admin/bulletin-ai-trial/report.md — 모두 ?trial=1(1차 ChatGPT, 기본)|2(2차 클로드 키2) ·
  *                    GET·POST /api/admin/bulletin-ai/config(「AI 특보 분석」 순서 — services/bulletin_ai) ·
- *                    GET /api/admin/bulletin-status(통보문 기준 특보현황 + MMIS 와 다른 곳 diff — 메인 화면 [통보문]) · GET /api/admin/bulletin-compare/report.md(MMIS ↔ 통보문 비교) ·
+ *                    GET /api/admin/bulletin-status(통보문 기준 특보현황 + MMIS 와 다른 곳 diff — 메인 화면 [통보문] 버튼은 2026-11-30 없앰, 지금 화면에서 부르는 곳 없음) · GET /api/admin/bulletin-compare/report.md(MMIS ↔ 통보문 비교) ·
  *                    GET /api/admin/bulletin-ai-live/report.md(참고사항 AI 실시간 해석 기록)
  *                    GET·POST /api/admin/warning-source(특보 기준 스위치 — MMIS / 통보문, 2026-11-30 · services/warning_source · bulletin_live) ·
  *                    ※ 보고서 4종(bulletin-watch·bulletin-compare·bulletin-ai-live·bulletin-ai/compare 의 report.md)은 관리자 토큰 또는 자동 반영 열쇠(X-Automation-Token — 읽기만, 2026-11-30)
@@ -153,7 +153,13 @@ function createRouter({ bulletinAi = require('../services/bulletin_ai'), watch =
     //   통보문 기준으로 바꾸면 곧바로 한 번 돌려 앱 특보현황 파일을 통보문 기준으로 바꾼다(다음 분까지 기다리지 않게).
     router.get('/api/admin/warning-source', authorize, (req, res) => {
         res.set('Cache-Control', 'no-store');
-        try { res.json(Object.assign({ ok: true, watchEnabled: !!watch.enabled }, live.status())); }
+        //   diff = 마지막 비교 때 두 자료가 다른 부모 해역(시각·개수·이름) — 메인 화면 [MMIS][통보문] 버튼과 「MMIS와 상이 N개소」 줄을 없애며 이 칸으로 옮겼다
+        //   (사용자 2026-11-30 「머지하면 메인화면에 있는 통보문 MMIS 버튼은 없애줘」). 통보문으로 바꿀 수 있는 때(0개소)를 누르기 전에 알 수 있게.
+        try {
+            const d = compare.latestDiff();
+            const diff = d ? { atMs: d.atMs, count: d.count || 0, zones: (d.zones || []).map((z) => z.parent) } : null;
+            res.json(Object.assign({ ok: true, watchEnabled: !!watch.enabled, diff }, live.status()));
+        }
         catch (e) { res.status(500).json({ ok: false, error: String((e && e.message) || e) }); }
     });
     router.post('/api/admin/warning-source', authorize, async (req, res) => {
