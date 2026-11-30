@@ -299,7 +299,7 @@ const tmp = () => path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'bl_')), 'stat
         }
         ok('바꾸기 전에 확인 창을 띄운다', /window\.confirm\(msg\)/.test(src) && /실제 사용자에게 나갑니다/.test(src));
         const html = fs.readFileSync(path.join(__dirname, '..', '..', 'client', 'index2.html'), 'utf8');
-        ok('화면 스크립트 주소에 새 버전 표시', /admin_bulletin_watch\.js\?v=Src3_20261130/.test(html));
+        ok('화면 스크립트 주소에 새 버전 표시', /admin_bulletin_watch\.js\?v=Decide_20261201/.test(html));
     }
 
     console.log(`\n결과: ${pass} PASS / ${fail} FAIL`);

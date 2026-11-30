@@ -154,7 +154,12 @@ async function check(name, fn) { try { await fn(); console.log('✅', name); pas
                 await page.waitForFunction(() => !document.getElementById('news-cal-wrap') && document.querySelectorAll('#news-list .news-card').length === 1);
                 await page.click('#news-dateline .mid button[aria-label="다음날"]');
                 await page.waitForFunction(() => document.querySelectorAll('#news-list .news-card').length === 3);
-            } else { await page.click('#news-cal-wrap'); }
+            } else {
+                // 매달 1일(어제가 지난달): 달력 바깥(귀퉁이)을 눌러 닫는다. 가운데를 누르면 달력 자체가 눌려 안 닫히고, 그 뒤 문항 넷이 달력에 가려 30초씩 기다리다 실패한다
+                //   (2026-12-01 KST 재현 — 24 PASS / 4 FAIL · 검사 전체가 30분 제한에 걸림. 닫혔는지까지 기다린다).
+                await page.click('#news-cal-wrap', { position: { x: 4, y: 4 } });
+                await page.waitForFunction(() => !document.getElementById('news-cal-wrap'), null, { timeout: 8000 });
+            }
         });
 
         // 공지 칸 — 알약 없음 · 조회·날짜가 맨 오른쪽(반응 · 조회 · 날짜 순)

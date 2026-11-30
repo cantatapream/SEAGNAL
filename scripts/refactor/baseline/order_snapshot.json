@@ -109,6 +109,7 @@
     "admin_survey.js",
     "admin_report.js",
     "admin_bulletin_watch.js",
+    "admin_bulletin_decide.js",
     "admin_location_status.js",
     "report_user.js",
     "survey_user.js",

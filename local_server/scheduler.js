@@ -2779,6 +2779,8 @@ async function init() {
                     return require('./services/bulletin_live').tick(st).catch(err => log(`⚠️ [bulletin_live] 오류: ${err.message}`));
                 })
                 .then(() => require('./services/bulletin_compare').run())
+                // 「관리자 확인 필요」 건이 새로 생겼으면 관리자에게 푸시 한 번(2026-12-01 — services/bulletin_admin_decide). 비교 기록 뒤에 — 여기서 실패해도 계산·푸시·비교는 이미 끝났다.
+                .then(() => require('./services/bulletin_admin_decide').notifyNew().catch(err => log(`⚠️ [bulletin_admin_decide] 알림 오류: ${err.message}`)))
                 .catch(err => log(`⚠️ [bulletin_watch/status/compare] 오류: ${err.message}`));
         }
 
