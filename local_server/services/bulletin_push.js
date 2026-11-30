@@ -63,6 +63,20 @@ function viewOf(zones, nowMs) {
     return out;
 }
 
+/**
+ * 시각 글자를 견줄 수 있는 꼴로 — 범위는 날·시(winKey·clrKey), 정확한 시각은 「일|시:분」.
+ *   같은 시각인데 글자 꼴만 다른 것(「2026년 11월 23일 21시 00분」 · 「23일 21시」)을 다른 사건으로 보면 부모 줄과 「…만 시각 변경」 자식 줄이 따로 나간다(독립 검토 2026-11-30).
+ * 예: timeKey('2026년 11월 23일 21시 00분') → '23|21:0' · timeKey('23일 21시') → '23|21:0' · timeKey('24일 오전(09시~12시)') → '24|9-12'
+ * @param {string} t  @returns {string}
+ * [연계] ← unitEvents(이 파일)
+ */
+function timeKey(t) {
+    const s = String(t || '');
+    if (/\(\s*\d{1,2}시\s*~\s*\d{1,2}시\s*\)/.test(s)) return /\d{4}년/.test(s) ? winKey(s) : clrKey(s);
+    const m = s.match(/(\d{1,2})일\s*(\d{1,2})시(?:\s*(\d{1,2})분)?\s*$/);
+    return m ? `${+m[1]}|${+m[2]}:${+(m[3] || 0)}` : s.replace(/\s+/g, '');
+}
+
 /** 부모 꼴로 본다 — templateOf 는 parent 칸이 제 이름과 다르면 자식 전용 종류를 낸다(묶기는 이 파일이 한다). */
 const asP = (u, z) => (z ? Object.assign({}, z, { parent: u }) : null);
 
@@ -78,12 +92,20 @@ function unitEvents(u, a, b) {
     const A = a || {}, B = b || {}, ev = [];
     const p = asP(u, A.own), c = asP(u, B.own);
     const mk = (tp, st) => {
-        const tKey = TIMELESS.test(tp.templateId) ? '' : tp.oldTime ? `${tp.oldTime}>${tp.newTime}` : EF_STAGE.test(tp.templateId) ? (winKey(st.tmEf) || '') : clrKey(st.clr);
+        //   부모·자식이 「같은 사건」인지 가리는 열쇠. 해제·예비 취소는 괄호 설명이 없으니 시각도 등급도 보지 않는다
+        //   (부모 경보 + 자식 주의보가 함께 끝나면 한 통 — 등급까지 보면 「경보 해제」와 「주의보 일부 해제」 두 통이 된다. 독립 검토 2026-11-30).
+        if (TIMELESS.test(tp.templateId)) { ev.push(Object.assign({}, tp, { st, key: tp.templateId + '|' + tp.typeName })); return; }
+        const tKey = tp.oldTime ? `${timeKey(tp.oldTime)}>${timeKey(tp.newTime)}` : timeKey(EF_STAGE.test(tp.templateId) ? st.tmEf : st.clr);
         ev.push(Object.assign({}, tp, { st, key: [tp.templateId, tp.typeName, tp.level, tp.prevLevel || '', tp.prevTypeName || '', tKey].join('|') }));
     };
     if (sig1(p) !== sig1(c)) {
-        const tp = templateOf(u, p, c, null, false);
-        if (tp) mk(tp, c || p);
+        // 해제를 앞둔 특보(relMs)가 끝나며 기다리던 다음 특보(발효 전)가 이어받는 순간 = 앞 특보의 「해제」다.
+        //   다음 특보는 「다가오는 특보」로 이미 알렸으므로 다시 「발표」하지 않는다(알린 적 없는 것이면 발표도 낸다).
+        //   그대로 templateOf 에 넘기면 「정식 → 발표(발효 전)」 = 「📢 발표」 한 통만 나가고 해제는 안 나간다(독립 검토 2026-11-30 — 실자료 22개월 0건, 합성 재현).
+        const handover = p && p.kind === 'formal' && c && c.kind === 'pending';
+        const tp = handover ? { templateId: 'release', typeName: p.type, level: p.level } : templateOf(u, p, c, null, false);
+        if (tp) mk(tp, handover ? p : (c || p));
+        if (handover && sig1(A.up) !== sig1(c)) mk({ templateId: 'publish', typeName: c.type, level: c.level }, c);
         // 정식 특보가 끝나고 곧바로 예비로 넘어갔는데 그 예비를 「다가오는 특보」로 알린 적이 없으면 해제와 함께 발표도 낸다(bulletin_compare.run 과 같은 조건)
         if (p && p.kind === 'formal' && c && c.kind === 'yebi' && (c.inMs || 0) > (p.issueMs || p.inMs || 0)) {
             const ub = A.up;
@@ -131,8 +153,11 @@ function diffToGroups(prevZones, prevMs, currZones, nowMs) {
             const cs = { all: kids, active: joined };
             if (!joined.length && !LEVEL_FAMILY.test(e.templateId)) {
                 // 같은 단계에 따로 있는 자식이 있으면 「미발표·미발효」라고 단정하지 않는다
+                //   발표 단계(발효 예정을 알림): 상태가 있는 자식이 하나라도 있으면 「미발표」가 아니다 — 예비로 따로 있거나, **이미 발효 중**일 수도 있다
+                //     (부모는 밤 예비인데 평수구역만 먼저 주의보 — 수도권 2026 2-37호 꼴. 독립 검토 2026-11-30: 발효 중인 자식에 「(평수구역 미발표)」가 붙는 것을 재현).
+                //   발효 단계(해제 예정을 알림): 정식 특보인 자식이 따로 있으면 「미발효」가 아니다. 예비뿐인 자식은 「미발효」가 맞다.
                 const ef = EF_STAGE.test(e.templateId);
-                if (live.some((k) => (ef ? (B[k].own.kind !== 'formal' || B[k].up) : B[k].own.kind === 'formal'))) cs.unknown = true;
+                if (ef ? live.length > 0 : live.some((k) => B[k].own.kind === 'formal')) cs.unknown = true;
             }
             add(e, { zones: [P], childState: cs });
         }
@@ -157,4 +182,4 @@ function diffToGroups(prevZones, prevMs, currZones, nowMs) {
     return { groups: Object.values(groups), skipped };
 }
 
-module.exports = { diffToGroups, viewOf, unitEvents, CHILD_T };
+module.exports = { diffToGroups, viewOf, unitEvents, timeKey, CHILD_T };

@@ -117,6 +117,34 @@ console.log('E. 해제 예고 연장 — 달·해를 넘겨도(나중 과제 ⑧
     Date.now = () => T;
 }
 
+console.log('G. 독립 검토(2026-11-30)가 재현한 구멍 — 고친 뒤');
+{
+    // ① 부모는 예비, 자식 넷은 먼저 발효 중 → 부모가 발표(발효 전)로: 발효 중인 자식에 「미발표」를 달지 않는다
+    const a = Object.assign(all(CN, CK, (p) => formal(p, T - 5 * H)), { [CN]: yebi(CN) });
+    const b = Object.assign({}, a, { [CN]: formal(CN, T + 2 * H) });
+    const g1 = one(run(a, b));
+    ok('부모 발표 + 자식은 이미 발효 중: 괄호 없음(「평수구역 미발표」는 틀린 말)', g1 && g1.templateId === 'time_ef_change' && msg(g1).body.startsWith('ㅇ충남북부앞바다\n'), g1 && msg(g1));
+    // ② 같은 해제 시각인데 글자 꼴이 다름 → 한 통
+    const c = all(CN, CK, (p) => formal(p, T - 5 * H));
+    const d = Object.assign(all(CN, CK, (p) => formal(p, T - 5 * H, { clr: '23일 21시' })), { [CN]: formal(CN, T - 5 * H, { clr: '2026년 11월 23일 21시 00분' }) });
+    const r2 = run(c, d);
+    ok('같은 시각인데 글자 꼴만 다르면 같은 사건 — 부모 한 통에 「모든 평수구역 포함」(「…만 시각 변경」 따로 없음)', r2.groups.length === 1 && r2.groups[0].templateId === 'time_yn_change' && r2.groups[0].items.length === 1 && /\(모든 평수구역 포함\)/.test(msg(r2.groups[0]).body), r2.groups.map((g) => [g.templateId, g.items.length]));
+    ok('시각 열쇠: 꼴이 달라도 같은 값 · 범위는 날·시', P.timeKey('2026년 11월 23일 21시 00분') === P.timeKey('23일 21시') && P.timeKey('24일 오전(09시~12시)') === '24|9-12' && P.timeKey('23일 21시 30분') !== P.timeKey('23일 21시'));
+    // ③ 부모 경보 + 자식 주의보가 함께 끝남 → 해제 한 통
+    const e = Object.assign(all(CN, CK, (p) => formal(p, T - 5 * H)), { [CN]: formal(CN, T - 5 * H, { level: '경보' }) });
+    const r3 = run(e, {});
+    ok('등급이 달라도 함께 끝나면 「해제」 한 통(「일부 해제」 따로 없음)', r3.groups.length === 1 && r3.groups[0].templateId === 'release' && r3.groups[0].level === '경보', r3.groups.map((g) => g.templateId + g.level));
+    // ④ 해제를 앞둔 특보가 끝나며 기다리던 다음 특보(발효 전)가 이어받음 → 앞 특보의 해제(다음 특보는 이미 알렸다)
+    const nx = { type: '풍랑', level: '경보', tmFc: '2026년 11월 23일 09시 00분', tmEf: '2026년 11월 23일 13시 00분', efMs: T + 4 * H, clr: '24일 오전(09시~12시)', inMs: T, issueMs: T };
+    const f = { [FAR]: formal(FAR, T - 5 * H, { clr: '2026년 11월 23일 10시 00분', relMs: T + H, next: nx }) };
+    const h = { [FAR]: Object.assign({ parent: FAR, kind: 'formal' }, nx) };
+    const r4 = run(f, h, T, T + H);
+    ok('이어받는 순간: 앞 특보 「해제」 한 통만(다음 특보를 다시 「발표」하지 않는다)', r4.groups.length === 1 && r4.groups[0].templateId === 'release' && r4.groups[0].level === '주의보', r4.groups.map((g) => g.templateId + g.level));
+    const f2 = { [FAR]: formal(FAR, T - 5 * H, { clr: '2026년 11월 23일 10시 00분', relMs: T + H }) };
+    const r5 = run(f2, h, T, T + H);
+    ok('알린 적 없는 다음 특보면 해제와 발표를 함께', r5.groups.map((g) => g.templateId).sort().join() === 'publish,release', r5.groups.map((g) => g.templateId));
+}
+
 console.log('F. 묶음 꼴 — push_sender 가 보내는 payload 와 같다');
 {
     const r = run({}, Object.assign(all(CN, CK, (p) => yebi(p)), { [FAR]: formal(FAR, T - H) }));
