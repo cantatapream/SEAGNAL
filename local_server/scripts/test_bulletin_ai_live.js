@@ -187,6 +187,15 @@ const tmp = () => path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'bai-live-')),
             const n1 = lv.candidates().length;
             l2.push(Y('r2', '제11-4호', '2026-11-16 10:04', 'o 없음', 'o 없음'));
             ok('적대검증 #4 같은 호를 다시 낸 판이 있으면 앞 판 해석은 후보에서 빠짐', n1 === 1 && lv.candidates().length === 0, [n1, lv.candidates().length]);
+            // 특보와 예비특보는 호 번호를 따로 매긴다 — 같은 번호의 「특보」가 나중에 들어와도 「예비」 통보문의 후보는 남는다(전체 재검토 2026-11-30)
+            const l3 = [Y('r3', '제11-51호', '2026-11-16 10:02', 'o 없음', 'o 제주도남쪽바깥먼바다의 풍랑예비특보는 해제합니다.')];
+            const lv3 = L.createLive({ ai: ai2, watch: { bulletins: () => l3 }, file: tmp(), now: () => K('2026-11-16 10:10'), gapMs: 0 });
+            await lv3.run();
+            const m1 = lv3.candidates().length;
+            l3.push(Object.assign(Y('r4', '제11-51호', '2026-11-16 10:30', 'o 없음', 'o 없음'), { rpt: '6' }));
+            ok('같은 번호의 특보 통보문이 나중에 와도 예비 통보문의 후보는 그대로(종류를 가른다)', m1 === 1 && lv3.candidates().length === 1, [m1, lv3.candidates().length]);
+            ok('② 참고사항 해석의 AI 를 모두 뺐으면 꺼진 것으로 본다(이미 만든 후보도 덧씌우지 않는 스위치)', L.interpretOff({ order: ['claude2', 'claude1'], removed: ['claude1', 'claude2'] }) === true && L.interpretOff({ order: ['claude2', 'claude1'], removed: ['claude1'] }) === false && L.interpretOff({ order: [], removed: [] }) === true && L.interpretOff(undefined) === true
+                && /candidates: \(\) => \(interpretOff\(require\('\.\/bulletin_ai'\)\.getConfig\(\)\.interpret\) \? \[\] : getReal\(\)\.candidates\(\)\)/.test(fs.readFileSync(path.join(__dirname, '..', 'services', 'bulletin_ai_live.js'), 'utf8')));
         }
         const md = L.reportMarkdown([{ ok: true, office: '제주청', ho: '제11-2호', tmIn: '2026-11-16 09:00:30', events: [{ 판정: '확인필요', 종류: '예비취소', 해역표현: 'x', 까닭: '근거 없음', 근거문장: 'y' }] }], [{ office: '제주청', ho: '제11-2호', unit: 'a', 종류: '예비취소', what: '예비 뺌' }]);
         ok('보고서: 요약·덧씌운 것·관리자 확인 칸', /## 지금 덧씌운 것[\s\S]*예비 뺌/.test(md) && /## 관리자 확인 필요[\s\S]*근거 없음/.test(md));

@@ -276,13 +276,16 @@ function createLive({ ai = (p) => require('./bulletin_ai').call('interpret', p, 
         // 지금 관찰기가 들고 있는 판만 — 참고사항이 고쳐진 옛 판·같은 호를 다시 낸 앞 판의 해석은 쓰지 않는다(규칙 latest() 와 같은 규칙, 적대검증 2026-11-16)
         const cur = watch.bulletins().filter((b) => b && b.result && b.result.tmIn);
         const live = new Set(cur.map(keyOf));
+        //   특보와 예비특보는 호 번호를 따로 매겨 같은 호가 흔하다(「예비 제11-51호」와 「특보 제11-51호」) — 열쇠에 종류를 넣는다. 규칙 latest() 도 특보·예비 목록을 따로 넘겨받는다.
+        //   없으면: 예비 통보문에서 나온 후보가, 같은 번호의 특보 통보문이 나중에 들어오는 순간 사라져 이미 덧씌운 상태가 되돌아간다(전체 재검토 2026-11-30 재현 — 실자료에서 참고사항 있는 통보문의 6.5%가 10일 안에 겹친다).
+        const hk = (b) => b.office + '|' + (b.rpt === '7' ? '예비' : '특보') + '|' + String(b.result.tmFc).slice(0, 4) + '|' + b.result.t1Title;
         const lastIn = new Map();
-        for (const b of cur) { const h = b.office + '|' + String(b.result.tmFc).slice(0, 4) + '|' + b.result.t1Title; if (!(lastIn.get(h) >= b.result.tmIn)) lastIn.set(h, b.result.tmIn); }
+        for (const b of cur) { const h = hk(b); if (!(lastIn.get(h) >= b.result.tmIn)) lastIn.set(h, b.result.tmIn); }
         const out = [];
         for (const [k, d] of Object.entries(st.done)) {
             if (!d.ok || !live.has(k)) continue;
             const b = cur.find((x) => x.code === d.code);
-            if (b && lastIn.get(b.office + '|' + String(b.result.tmFc).slice(0, 4) + '|' + b.result.t1Title) > b.result.tmIn) continue;
+            if (b && lastIn.get(hk(b)) > b.result.tmIn) continue;
             for (const e of d.events) if (e.판정 === '후보') out.push({ 종류: e.종류, zones: e.zones, exact: !!e.exact, office: d.office, ho: d.ho, inMs: d.inMs, 시간_전: e.시간_전 || null, 시간_후: e.시간_후 || null, 근거문장: e.근거문장 });
         }
         return out.sort((a, b) => a.inMs - b.inMs);
@@ -320,8 +323,21 @@ function reportMarkdown(entries, applied) {
 
 let real = null;
 const getReal = () => (real = real || createLive());
+/**
+ * ② 참고사항 해석이 꺼져 있는가 — 순서에 든 AI 가 하나도 안 남았을 때(전부 [삭제]).
+ * 예: interpretOff({ order:['claude2','claude1'], removed:['claude1','claude2'] }) → true / interpretOff({ order:['claude2'], removed:[] }) → false
+ * @param {{order?:string[], removed?:string[]}} cfg bulletin_ai.getConfig().interpret  @returns {boolean}
+ * [연계] ← module.exports.candidates(이 파일) → bulletin_status.run 이 후보를 받지 않는다
+ */
+function interpretOff(cfg) {
+    const order = (cfg && cfg.order) || [], removed = (cfg && cfg.removed) || [];
+    return order.length === 0 || order.every((id) => removed.includes(id));
+}
+
 module.exports = {
-    run: () => getReal().run(), candidates: () => getReal().candidates(), entries: () => getReal().entries(),
+    //   candidates: 관리자가 「AI 모델 설정 → ② 참고사항 해석」의 AI 를 **모두 뺀** 동안에는 이미 만들어 둔 후보도 덧씌우지 않는다(interpretOff) — 틀린 후보가 푸시로 나갔을 때 배포 없이 멈추는 길.
+    //   없으면: ② 를 꺼도 새 해석만 멈추고 앞서 만든 후보는 그 통보문을 들고 있는 동안(15일) 계속 덧씌워진다(전체 재검토 2026-11-30).
+    run: () => getReal().run(), candidates: () => (interpretOff(require('./bulletin_ai').getConfig().interpret) ? [] : getReal().candidates()), entries: () => getReal().entries(),
     enabled: process.env.BULLETIN_AI_LIVE_DISABLE !== '1',
-    createLive, checkEvent, bodyUnits, promptOf, contextOf, itemOf, keyOf, reportMarkdown, AUTO,
+    createLive, checkEvent, bodyUnits, interpretOff, promptOf, contextOf, itemOf, keyOf, reportMarkdown, AUTO,
 };

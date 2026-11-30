@@ -4799,7 +4799,9 @@ async function run(opts = {}) {
         let _userChanges = null;
         if (shadow && !opts.dryRun) {
             // 그림자: 바뀜 계산은 해서(발송 이력·판정 보류 등 기억이 「보낸 것처럼」 이어지게) 버린다 — MMIS 기준으로 돌아갔을 때 밀린 푸시가 한꺼번에 나가지 않는다.
-            try { _userChanges = _buildUserPushChanges(prevForDiff, curr); }
+            //   「자식 확정 관찰창」(발표를 3분 보류했다 내는 보류실)도 똑같이 돌려서 버린다 — 안 돌리면 전환 직전에 보류된 발표가 그림자 동안 얼어 있다가,
+            //   MMIS 기준으로 되돌린 첫 주기에 「마감 지남 → 발사」로 낡은 발표가 나간다(전체 재검토 2026-11-30 — 보류 1건을 20분 뒤 게이트에 넣어 재현).
+            try { _userChanges = _buildUserPushChanges(prevForDiff, curr); _applyChildConfirmGate(_userChanges, curr); }
             catch (e) { console.error('[marine_warning_crawler] (그림자) 바뀜 계산 실패:', e && e.message); _userChanges = []; }
         } else
         if (!opts.dryRun && pushSender && typeof pushSender.processChanges === 'function') {
