@@ -21,13 +21,14 @@ const stOf = (zones, t, listsOk = t) => ({ updatedAt: new Date(t).toISOString(),
 
 /** 가짜를 끼운 실행기 한 벌. env.mode·env.catchUp·env.sendOk·env.recompute 를 바꿔 가며 쓴다. */
 function mk(file) {
-    const env = { mode: 'bulletin', catchUp: false, sendOk: true, recompute: null, sent: [], wrote: [], dispatched: 0, logs: [], gate: null };
+    const env = { mode: 'bulletin', catchUp: false, catchUpEnd: 0, diffThrow: false, sendOk: true, recompute: null, sent: [], wrote: [], dispatched: 0, logs: [], gate: null };
     const make = () => createLive({
         file,
         source: { isBulletin: () => env.mode === 'bulletin', get: () => ({ source: env.mode }) },
         status: { STALE_MS: BS.STALE_MS, toTree: BS.toTree, compute: (list, ms) => { if (env.recompute instanceof Error) throw env.recompute; return { zones: env.recompute }; } },
-        watch: { catchingUp: () => env.catchUp, bulletins: () => [] },
+        watch: { catchingUp: () => env.catchUp, catchUpEndMs: () => env.catchUpEnd, bulletins: () => [] },
         ai: { enabled: false },
+        push: { diffToGroups: (...a) => { if (env.diffThrow) throw new Error('견주기 실패'); return require('../services/bulletin_push').diffToGroups(...a); } },
         send: async (g) => { if (env.gate) await env.gate; env.sent.push(g); return env.sendOk; },
         writeTrees: (p, c) => env.wrote.push({ p, c }),
         dispatch: async () => { env.dispatched++; },
@@ -88,6 +89,17 @@ const tmp = () => path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'bl_')), 'stat
         ok('그다음부터는 평소대로(해제 푸시)', r2.groups.length === 1 && r2.groups[0].templateId === 'release', r2.groups);
     }
 
+    {
+        // 보충이 한 회차 안에서 시작해 끝남(서버가 3일 넘게 꺼졌다 켜짐) — 멈춤을 한 번도 안 거친다. 독립 검토 2026-11-30 재현 건.
+        const { env, make } = mk(tmp()); const L = make();
+        await L.tick(stOf({ [FAR]: formal(FAR, T - H) }, T));
+        env.catchUpEnd = T + 4 * 86400e3 - M;
+        const r = await L.tick(stOf({}, T + 4 * 86400e3));
+        ok('마지막 정상 계산 뒤에 보충이 끝난 적이 있으면 기준선만 — 며칠 전 끝난 특보의 「해제」가 나가지 않는다', !!r.baseline && r.groups.length === 0, r);
+        const r2 = await L.tick(stOf({ [FAR2]: yebi(FAR2) }, T + 4 * 86400e3 + M));
+        ok('그 보충은 한 번만 기준선으로 친다(다음 회차부터 평소대로)', !r2.baseline && r2.groups.length === 1 && r2.groups[0].templateId === 'publish', r2);
+    }
+
     console.log('D. 서버를 다시 켠 첫 회차 — 앞 상태를 지금 코드로 다시 읽는다');
     {
         const f = tmp(); const a = mk(f); const L1 = a.make();
@@ -124,6 +136,20 @@ const tmp = () => path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'bl_')), 'stat
         ok('보내기가 실패해도 상태는 나아간다(재시도는 push_sender 의 미발송 목록이 맡는다) — 기록에 실패로 남는다', r4.sent === false && L.status().log.slice(-1)[0].sent === false);
         const r5 = await L.tick(stOf({ [FAR2]: yebi(FAR2) }, T + 5 * M));
         ok('같은 바뀜을 다시 만들지 않는다', r5.groups.length === 0);
+    }
+
+    {
+        const { env, make } = mk(tmp()); const L = make();
+        await L.tick(stOf({}, T));
+        env.diffThrow = true;
+        const r = await L.tick(stOf({ [FAR]: yebi(FAR) }, T + M));
+        ok('견주다 예외가 나면 그 회차 푸시만 건너뛰고 상태는 나아간다(매분 같은 예외로 멈추지 않게) — 기록에 남는다', r.groups.length === 0 && L.status().log.slice(-1)[0].error === '견주기 실패' && L.lock(T + 2 * M).locked === false, [r, L.status().log.slice(-1)]);
+        env.diffThrow = false;
+        const r2 = await L.tick(stOf({ [FAR]: yebi(FAR), [FAR2]: yebi(FAR2) }, T + 2 * M));
+        ok('다음 회차는 평소대로', r2.groups.length === 1 && r2.groups[0].items[0].zones.join() === FAR2, r2.groups);
+        const fresh = mk(tmp()); fresh.env.mode = 'mmis';
+        let st = null, threw = null; try { st = fresh.make().status(); } catch (e) { threw = e.message; }
+        ok('서버를 켠 직후(한 번도 안 돈 때) MMIS 기준에서 상태를 물어도 던지지 않는다(독립 검토 — 서버가 꺼지던 결함)', threw === null && st && st.active === false && st.lock.locked === false && Array.isArray(st.log), threw);
     }
 
     console.log('F. 잠금을 점검 차단 목록에 더하기(②)');
@@ -182,7 +208,7 @@ const tmp = () => path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'bl_')), 'stat
         ok('크롤러가 스위치를 직접 본다(통보문 기준이면 그림자)', /shadow = shadow \|\| require\('\.\/services\/warning_source'\)\.isBulletin\(\)/.test(cr));
         ok('그림자: 사용자 푸시를 보내지 않는다 — 바뀜은 계산만 하고 버린다', /if \(shadow && !opts\.dryRun\) \{[\s\S]{0,400}_userChanges = _buildUserPushChanges\(prevForDiff, curr\);[\s\S]{0,200}\} else\s+if \(!opts\.dryRun && pushSender/.test(cr));
         ok('그림자: 위치기반 신호·자식 통보문 보강을 하지 않는다', /if \(!opts\.dryRun && !shadow\) \{\s+try \{\s+await require\('\.\/services\/location_alert_dispatch'\)/.test(cr) && /if \(!opts\.dryRun && !shadow && childBulletin\)/.test(cr));
-        ok('그림자: 특보현황을 앱 파일이 아니라 그림자 파일에 쓴다(세 군데 모두)', cr.includes('_writeWeatherAlertsJson(new StateSnapshot(), curr, alertsFile);') && cr.includes('_writeWeatherAlertsJson(prevForDiff, curr, alertsFile);') && /const alertsFile = shadow \? _WEATHER_ALERTS_MMIS_FILE : undefined;/.test(cr) && !/_writeWeatherAlertsJson\((?:new StateSnapshot\(\)|prevForDiff), curr\);/.test(cr));
+        ok('그림자: 특보현황을 앱 파일이 아니라 그림자 파일에 쓴다(처음 켠 주기·평소 주기 — 주기 도중 기준이 바뀌어도)', cr.includes('_writeWeatherAlertsJson(new StateSnapshot(), curr, alertsFile);') && cr.includes('_writeWeatherAlertsJson(prevForDiff, curr, fileNow);') && /if \(!fileNow && require\('\.\/services\/warning_source'\)\.isBulletin\(\)\) fileNow = _WEATHER_ALERTS_MMIS_FILE;/.test(cr) && /const alertsFile = shadow \? _WEATHER_ALERTS_MMIS_FILE : undefined;/.test(cr) && !/_writeWeatherAlertsJson\((?:new StateSnapshot\(\)|prevForDiff), curr\);/.test(cr));
         ok('그림자: 관리자 시험 푸시 예약을 쓰지 않는다', /const forceBaseline = !shadow && /.test(cr));
         const C = require('../marine_warning_crawler');
         const tf = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'wa_')), 'wa.json');
@@ -203,6 +229,7 @@ const tmp = () => path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'bl_')), 'stat
     {
         const rt = fs.readFileSync(path.join(__dirname, '..', 'routes', 'bulletin_watch.js'), 'utf8');
         ok('창구: 보기·바꾸기 모두 관리자 인증 · 통보문을 못 받는 중이면 통보문 기준으로 못 바꾼다 · 바꾸면 곧바로 한 번 돈다', /router\.get\('\/api\/admin\/warning-source', authorize/.test(rt) && /router\.post\('\/api\/admin\/warning-source', authorize/.test(rt) && /to === 'bulletin' && !status\.listsFresh\(\)/.test(rt) && /first = await live\.tick\(status\.run\(\)\)/.test(rt));
+        ok('창구: 바꾸기는 통째로 try/catch(async 예외가 서버를 끄지 않게) · 두 자료가 다른 해역이 있거나 견준 기록이 낡았으면 통보문으로 못 바꾼다 · 되돌리기는 막지 않는다', /router\.post\('\/api\/admin\/warning-source', authorize, async \(req, res\) => \{[\s\S]{0,300}try \{/.test(rt) && /if \(to === 'bulletin' && !source\.isBulletin\(\)\) \{[\s\S]{0,200}compare\.latestDiff\(\)/.test(rt) && /if \(n > 0\) return res\.json\(\{ ok: false/.test(rt) && /if \(!res\.headersSent\) res\.status\(500\)/.test(rt));
         const src = fs.readFileSync(path.join(__dirname, '..', '..', 'client', 'js', 'admin', 'admin_bulletin_watch.js'), 'utf8');
         const win = { fetch: () => new Promise(() => {}) }; win.window = win;
         const ctx = vm.createContext({ window: win, document: { getElementById: () => null }, fetch: win.fetch, console });

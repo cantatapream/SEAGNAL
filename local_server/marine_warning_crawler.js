@@ -4863,7 +4863,10 @@ async function run(opts = {}) {
         // 7) [Followup E-2] weather_alerts.json 갱신 — SPEC §4.
         //    dispatch 후 / state 저장 후 / cycle 끝에 한 번. atomic tmp → rename.
         //    실패해도 push 흐름엔 영향 없음 (다음 cycle 에서 재시도).
-        _writeWeatherAlertsJson(prevForDiff, curr, alertsFile);
+        //   주기 도중(푸시를 보내는 동안)에 기준이 통보문으로 바뀌었으면 앱 파일을 덮지 않는다 — 통보문 기준 실행기가 이미 쓴 파일을 MMIS 나무가 최대 1분 덮던 틈(독립 검토 2026-11-30).
+        let fileNow = alertsFile;
+        try { if (!fileNow && require('./services/warning_source').isBulletin()) fileNow = _WEATHER_ALERTS_MMIS_FILE; } catch (_) { /* 못 읽으면 처음 정한 대로 */ }
+        _writeWeatherAlertsJson(prevForDiff, curr, fileNow);
 
         return sent;
     } catch (err) {

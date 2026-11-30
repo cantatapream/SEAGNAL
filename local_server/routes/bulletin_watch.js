@@ -151,17 +151,35 @@ function createRouter({ bulletinAi = require('../services/bulletin_ai'), watch =
     //   사용자 「지금부터는 우리가 통보문 방식으로 전환을 하고자 해 … MMIS 정보가 아니라 통보문 기준으로 푸시 알림이 나가도록」.
     //   바꾸는 순간에는 푸시를 내지 않는다(두 자료의 차이가 한꺼번에 「새 소식」으로 나가지 않게 — bulletin_live 가 첫 회차를 기준선으로만 쓴다).
     //   통보문 기준으로 바꾸면 곧바로 한 번 돌려 앱 특보현황 파일을 통보문 기준으로 바꾼다(다음 분까지 기다리지 않게).
-    router.get('/api/admin/warning-source', authorize, (req, res) => { res.set('Cache-Control', 'no-store'); res.json(Object.assign({ ok: true, watchEnabled: !!watch.enabled }, live.status())); });
+    router.get('/api/admin/warning-source', authorize, (req, res) => {
+        res.set('Cache-Control', 'no-store');
+        try { res.json(Object.assign({ ok: true, watchEnabled: !!watch.enabled }, live.status())); }
+        catch (e) { res.status(500).json({ ok: false, error: String((e && e.message) || e) }); }
+    });
     router.post('/api/admin/warning-source', authorize, async (req, res) => {
-        const to = (req.body || {}).source;
-        if (to !== 'mmis' && to !== 'bulletin') return res.status(400).json({ ok: false, error: "source 는 'mmis' 또는 'bulletin'" });
-        if (to === 'bulletin' && !watch.enabled) return res.json({ ok: false, error: '통보문 관찰기가 꺼져 있어(방재기상플랫폼 계정 없음) 통보문 기준으로 바꿀 수 없습니다.' });
-        if (to === 'bulletin' && !status.listsFresh()) return res.json({ ok: false, error: '지금 통보문을 제대로 받지 못하고 있어(10분 넘게 못 받았거나 보충 중) 바꿀 수 없습니다. 잠시 뒤 다시 눌러 주세요.' });
-        source.set(to, 'admin');
-        console.log(`[특보 기준] 관리자가 기준을 바꿈 → ${to}`);
-        let first = null;
-        if (to === 'bulletin') { try { first = await live.tick(status.run()); } catch (e) { first = { error: String((e && e.message) || e) }; } }
-        res.json(Object.assign({ ok: true, first }, live.status()));
+        //   async 핸들러의 예외는 Express 가 잡지 못해 프로세스가 죽는다 — 전체를 감싼다(독립 검토 2026-11-30: 상태 조회가 던져 서버가 꺼지는 것을 재현)
+        try {
+            const to = (req.body || {}).source;
+            if (to !== 'mmis' && to !== 'bulletin') return res.status(400).json({ ok: false, error: "source 는 'mmis' 또는 'bulletin'" });
+            if (to === 'bulletin' && !watch.enabled) return res.json({ ok: false, error: '통보문 관찰기가 꺼져 있어(방재기상플랫폼 계정 없음) 통보문 기준으로 바꿀 수 없습니다.' });
+            if (to === 'bulletin' && !status.listsFresh()) return res.json({ ok: false, error: '지금 통보문을 제대로 받지 못하고 있어(10분 넘게 못 받았거나 보충 중) 바꿀 수 없습니다. 잠시 뒤 다시 눌러 주세요.' });
+            //   두 자료가 지금 다른 해역이 있으면 통보문 기준으로 바꾸지 않는다 — 바꾸는 순간은 푸시 없이 기준선만 세우므로, 한쪽만 아는 특보가 있으면
+            //   그 특보는 양쪽에서 두 번 알려지거나(MMIS 가 이미 알림 → 통보문이 나중에 받음) 어느 쪽도 알리지 않는다(통보문이 앞서 있음). 독립 검토 2026-11-30.
+            //   되돌리기(mmis)는 막지 않는다 — 문제가 생겼을 때 언제든 되돌릴 수 있어야 한다(그때 같은 까닭의 중복·누락이 한 번 있을 수 있다 — 설계 문서 §8).
+            if (to === 'bulletin' && !source.isBulletin()) {
+                const d = compare.latestDiff(), n = (d && d.count) || 0, old = !d || !(Date.now() - (d.atMs || 0) < 5 * 60e3);
+                if (old) return res.json({ ok: false, error: 'MMIS 와 통보문을 견준 기록이 5분 넘게 없어 지금 두 쪽이 같은지 알 수 없습니다. 잠시 뒤 다시 눌러 주세요.' });
+                if (n > 0) return res.json({ ok: false, error: `지금 MMIS 와 통보문이 ${n}개 해역에서 다릅니다(${d.zones.slice(0, 5).map((z) => z.parent).join(', ')}${n > 5 ? ' …' : ''}). 두 쪽이 같아진 뒤에 바꿔야 그 해역 푸시가 겹치거나 빠지지 않습니다 — 몇 분 뒤 다시 눌러 주세요.` });
+            }
+            source.set(to, 'admin');
+            console.log(`[특보 기준] 관리자가 기준을 바꿈 → ${to}`);
+            let first = null;
+            if (to === 'bulletin') { try { first = await live.tick(status.run()); } catch (e) { first = { error: String((e && e.message) || e) }; } }
+            res.json(Object.assign({ ok: true, first }, live.status()));
+        } catch (e) {
+            console.error('[특보 기준] 기준 바꾸기 실패:', e && e.stack || e);
+            if (!res.headersSent) res.status(500).json({ ok: false, error: String((e && e.message) || e) });
+        }
     });
     // MMIS ↔ 통보문 비교 보고서(마크다운) — ?day=YYYY-MM-DD|all
     router.get('/api/admin/bulletin-compare/report.md', readAuth, (req, res) => {

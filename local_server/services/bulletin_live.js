@@ -29,8 +29,8 @@
  *                   push_sender(sendGroups) · marine_warning_crawler(_writeWeatherAlertsTrees) · services/location_alert_dispatch(dispatchOnLatest)
  *  - 저장          : data/bulletin_live_state.json — { active, lastOkMs, zones, heldSinceMs, heldWhy, baselineWhy, log[] }
  *  - 서버 API      : 없음(routes/bulletin_watch.js GET·POST /api/admin/warning-source 가 status()·tick() 을 부른다)
- *  - 나를 쓰는 곳  : scheduler.js(통보문 기준 계산 다음 매분 tick) · routes/health.js·routes/admin.js(lockedFeatures — 점검 차단 목록에 더한다) ·
- *                   services/bulletin_escalation(read — 낡은 자료면 숨김) · 검사 test_bulletin_live
+ *  - 나를 쓰는 곳  : scheduler.js(통보문 기준 계산 다음 매분 tick) · routes/admin.js GET /api/block-status(withLock — 점검 차단 목록에 잠금을 더한다) ·
+ *                   routes/bulletin_watch.js(GET·POST /api/admin/warning-source) · 검사 test_bulletin_live
  * [로드 순서] 없음(서버 모듈)
  * ============================================================================
  */
@@ -106,6 +106,9 @@ function createLive({
             if (!s.active) baseline = '통보문 기준으로 막 바꿈';
             else if (!prev || !prevMs) baseline = '처음(앞 상태 없음)';
             else if (s.baselineWhy) baseline = s.baselineWhy + '이 끝남';
+            //   보충이 한 회차 안에서 시작해 끝나면 위 멈춤 분기를 한 번도 안 거친다(서버가 3일 넘게 꺼졌다 켜진 때 등) — 마지막 정상 계산 뒤에 보충이 끝난 적이 있으면 기준선.
+            //   독립 검토 2026-11-30 재현: 4일 전 상태로 돌아온 첫 회차에 며칠 전 끝난 특보의 「해제」가 나갔다.
+            else if (watch.catchUpEndMs && watch.catchUpEndMs() > prevMs) baseline = '보충이 끝남';
             else if (firstTick) {
                 try {
                     const re = recomputeAt(prevMs);
@@ -116,7 +119,9 @@ function createLive({
             }
             firstTick = false;
             const zones = st.zones;
-            const r = baseline ? { groups: [], skipped: [] } : push.diffToGroups(prev, prevMs, zones, t);
+            let r = { groups: [], skipped: [] }, diffError = null;
+            //   견주다 예외가 나면 이번 회차 푸시만 건너뛰고 상태는 나아간다 — 그대로 두면 매분 같은 예외로 푸시·화면이 모두 멈춘다(독립 검토 2026-11-30). 기록에 남겨 관리자 화면에서 보이게 한다.
+            if (!baseline) { try { r = push.diffToGroups(prev, prevMs, zones, t); } catch (e) { diffError = String((e && e.message) || e); log('⚠ 바뀜 계산 실패 — 이번 회차 푸시를 건너뛴다: ' + diffError); } }
             // ① 화면 파일 먼저 — 푸시를 눌러 앱을 열었을 때 새 상태가 보이게
             try { writeTrees(prev && prevMs ? status.toTree(prev, prevMs) : st.current, st.current); }
             catch (e) { log('특보현황 파일 쓰기 실패(다음 분에 다시): ' + (e && e.message)); }
@@ -125,8 +130,8 @@ function createLive({
             try { sent = await send(r.groups); } catch (e) { sent = false; log('푸시 보내기 실패: ' + (e && e.message)); }
             // ③ 위치기반 경보 신호
             try { await dispatch(); } catch (e) { log('위치기반 경보 신호 실패(다른 동작 영향 없음): ' + (e && e.message)); }
-            const entry = (baseline || r.groups.length || r.skipped.length)
-                ? { atMs: t, baseline, sent, groups: r.groups.map((g) => ({ templateId: g.templateId, typeName: g.typeName, level: g.level, zones: g.items.map((i) => i.zones[0]) })), skipped: r.skipped } : null;
+            const entry = (baseline || r.groups.length || r.skipped.length || diffError)
+                ? { atMs: t, baseline, sent, error: diffError || undefined, groups: r.groups.map((g) => ({ templateId: g.templateId, typeName: g.typeName, level: g.level, zones: g.items.map((i) => i.zones[0]) })), skipped: r.skipped } : null;
             if (baseline) log(`기준선만 세움(푸시 없음) — ${baseline}`);
             else if (r.groups.length) log(`푸시 ${r.groups.length}묶음${sent ? '' : '(일부 실패 — 다음 분에 다시)'}: ${r.groups.map((g) => g.templateId + ' ' + g.items.map((i) => i.zones[0]).join('·')).join(' | ')}`);
             if (r.skipped.length) log('보내지 않은 바뀜: ' + r.skipped.map((x) => `${x.unit}(${x.templateId})`).join(', '));
@@ -141,7 +146,7 @@ function createLive({
      * ② 화면을 잠가야 하나 — 통보문 기준인데 마지막으로 제대로 계산한 지 10분이 넘었으면 잠근다(보충 중에는 계산이 멈추므로 보충이 끝날 때까지 잠긴다).
      * 예: lock() → { locked:false }  ·  { locked:true, why:'통보문 목록을 10분 넘게 못 받음', sinceMs:… }
      * @param {number} [nowMs]  @returns {{locked:boolean, why?:string, sinceMs?:number|null}}
-     * [연계] ← lockedFeatures(routes/health.js·routes/admin.js) · services/bulletin_escalation.read(③) · status
+     * [연계] ← lockedFeatures(이 파일) · status
      */
     function lock(nowMs = now()) {
         if (!source.isBulletin()) return { locked: false };
@@ -152,6 +157,7 @@ function createLive({
 
     /** 관리자 화면용 상태. 예: status() → { source:{source:'bulletin',…}, lastOkMs, lock:{locked:false}, log:[…최근 30] } */
     function statusOf() {
+        load();   // MMIS 기준이면 lock() 이 상태 파일을 읽기 전에 돌아온다 — 여기서 읽지 않으면 서버를 켠 직후 s 가 비어 던진다(독립 검토 2026-11-30)
         const l = lock();
         return { source: source.get(), active: !!s.active, lastOkMs: s.lastOkMs || null, lock: l, log: (s.log || []).slice(-30) };
     }
@@ -166,7 +172,7 @@ const getReal = () => (real = real || createLive());
  * 점검 차단 목록에 더할 잠금 — 통보문 기준인데 통보문을 못 받는 동안의 특보 화면들(②).
  * 예: lockedFeatures() → []  ·  ['weather-alert','ov-warn-zone','ov-warn-active']
  * @returns {string[]}
- * [연계] ← routes/health.js(화면에 심는 점검 상태) · routes/admin.js(GET /api/maintenance-status)
+ * [연계] ← withLock(이 파일)
  */
 function lockedFeatures() {
     try { return getReal().lock().locked ? LOCK_FEATURES.slice() : []; }
