@@ -233,6 +233,52 @@ const tmp = () => path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'bai-live-')),
         ok('AI 후보를 못 읽어도 규칙 결과는 나온다', bad.zones['제주도남쪽바깥먼바다']);
     }
 
+    console.log('Z. AI 구역 판독 — 규칙이 구역을 못 정한 자동 반영 사건을 한 번 더 묻는다(2026-12-01 사용자 「하이쿠 로우, 따져보고 답하기로 진행」「1-1」)');
+    {
+        require('../config/zone_split')._forceForTest(true);   // 지금 구역 이름 기준(운영과 같게)
+        const SENT = '남해서부앞바다 중 평수구역의 풍랑 예비특보는 발표 가능성이 낮아져 해제합니다.';
+        const item = { office: '광주청', 참고사항: 'o ' + SENT + '\no 전남서부남해앞바다의 풍랑 예비특보는 유지합니다.' };
+        const ev = () => Object.assign({ 종류: '예비취소', 해역표현: '남해서부앞바다 중 평수구역', 근거문장: SENT }, L.checkEvent({ 종류: '예비취소', 해역표현: '남해서부앞바다 중 평수구역', 근거문장: SENT }, item, [], []));
+        const U1 = '전남서부남해앞바다중평수구역', U2 = '전남동부남해앞바다중서부평수구역', U3 = '전남동부남해앞바다중동부평수구역';
+        ok('바탕: 묶음 이름 + 딸린 구역 문장은 규칙이 못 정해 관리자 확인', ev().판정 === '확인필요', ev());
+        ok('물을 것인가: 자동 반영 종류 · 확인필요 · 근거가 원문에 있음 · 문장이 해역을 말함', L.needsZone(ev(), item) === true);
+        ok('묻지 않는 것: 후보·참고 · 자동 반영 종류가 아님 · 근거가 원문에 없음 · 「위 해역」', !L.needsZone(Object.assign(ev(), { 판정: '후보' }), item) && !L.needsZone(Object.assign(ev(), { 종류: '안내' }), item)
+            && !L.needsZone(Object.assign(ev(), { 근거문장: '원문에 없는 문장입니다 풍랑 예비특보는 해제합니다 바다' }), item) && !L.needsZone(Object.assign(ev(), { 해역표현: '위 해역' }), item));
+        const v = L.zoneVerdict(ev(), item, { units: [U1, U2, U3], unsure: false, by: 'claude1:claude-haiku-5-5:low' });
+        ok('맞게 고른 답 → 그 구역에만 거는 후보(exact) · 까닭에 「AI 구역 판독」', v.판정 === '후보' && v.exact === true && v.zones.join() === [U1, U2, U3].join() && /AI 구역 판독/.test(v.까닭) && v.구역판독.결과 === '통과', v);
+        const stay = (ans) => { const r = L.zoneVerdict(ev(), item, ans); return !r.판정 && r.구역판독; };
+        ok('모르겠다고 한 답 · 빈 답 · 호출 실패 → 판정을 바꾸지 않는다(관리자 확인으로 남는다)', /모르겠다/.test(stay({ units: [], unsure: true }).결과) && /구역이 없다/.test(stay({ units: [], unsure: false }).결과) && /호출 실패/.test(stay({ error: '키 없음' }).결과) && /호출 실패/.test(stay(null).결과));
+        ok('목록에 없는 이름(지어낸 구역)이 섞이면 → 관리자 확인', /목록에 없는/.test(stay({ units: [U1, '전남서부남해앞바다중연안바다'], unsure: false }).결과));
+        ok('남의 관서 구역 → 관리자 확인', /목록에 없는/.test(stay({ units: ['울산앞바다중평수구역'], unsure: false }).결과));
+        ok('문장에 적히지 않은 해역의 구역 → 관리자 확인(문장 밖으로 새지 않는다)', /문장에 적히지 않은/.test(stay({ units: ['전남북부서해앞바다중평수구역'], unsure: false }).결과));
+        const tm = { office: '광주청', 참고사항: 'o 남해서부앞바다 중 평수구역의 풍랑주의보 해제 예고를 내일 오전(06~12시)으로 연장합니다.' };
+        const te = { 판정: '확인필요', 종류: '해제예고연장', 해역표현: '남해서부앞바다 중 평수구역', 시간_후: '모레 밤', 근거문장: '남해서부앞바다 중 평수구역의 풍랑주의보 해제 예고를 내일 오전(06~12시)으로 연장합니다.' };
+        ok('구역은 맞아도 바뀐 시각 글자가 문장에 없으면 → 관리자 확인(종전 검사 그대로)', /다른 검사에 걸림/.test(L.zoneVerdict(te, tm, { units: [U1], unsure: false }).구역판독.결과));
+        ok('딸린 구역 이름만 적은 문장(큰 해역 이름 없음)도 그 이름이 관서 안에서 하나뿐이면 문장에 근거가 있다', (() => { const s2 = '조도부근평수구역의 풍랑 예비특보는 발표 가능성이 낮아져 해제합니다.'; const r = L.zoneVerdict({ 판정: '확인필요', 종류: '예비취소', 해역표현: '조도부근평수구역', 근거문장: s2 }, { office: '광주청', 참고사항: s2 }, { units: ['서해남부남쪽안쪽먼바다중조도부근평수구역'], unsure: false }); return r.판정 === '후보' && r.exact; })());
+
+        // 실행기 — 한 번만 묻고, 통과한 것은 후보로 저장돼 candidates() 에 나온다
+        //   15:00 예비 목록(큰 해역 이름 = 딸린 구역 포함) → 16:00 특보 통보문의 참고사항이 「평수구역 예비는 해제」라고 적음(제주 2026 제10-25호와 같은 꼴 — 후보는 그 구역의 규칙 근거보다 새 통보문일 때 덧씌워진다)
+        const b0 = { code: 'ZQ0', office: '광주청', rpt: '7', result: { t1Title: '제12-1호', tmFc: '2026-12-01 15:00:00.0', tmIn: '2026-12-01 15:00:30.0', t1: '풍랑 예비특보', t4: '(1) 풍랑 예비특보\n o 12월 02일 오전(06시~12시) : 남해서부앞바다', other: 'o 없음' } };
+        const b1 = { code: 'ZQ1', office: '광주청', rpt: '6', result: { t1Title: '제12-7호', tmFc: '2026-12-01 16:00:00.0', tmIn: '2026-12-01 16:00:30.0', t1: '풍랑주의보 발표', t2: '(1) 풍랑주의보 발표 : 서해남부북쪽바깥먼바다', t3: '(1) 풍랑주의보 발표 : 2026년 12월 02일 03시 00분', t4: '(1) 풍랑주의보 발표', t6: 'o 없음', t7: 'o 없음', other: item.참고사항 } };
+        let zoneCalls = 0; const asked = [];
+        const live = L.createLive({ ai: async () => ({ success: true, text: JSON.stringify({ 요약: '', 사건: [{ 종류: '예비취소', 해역표현: '남해서부앞바다 중 평수구역', 근거문장: SENT }, { 종류: '안내', 해역표현: '전남서부남해앞바다', 근거문장: '전남서부남해앞바다의 풍랑 예비특보는 유지합니다.' }] }), provider: 'fake' }),
+            zoneAi: async (e2, it2) => { zoneCalls++; asked.push([e2.종류, it2.office]); return { units: [U1, U2, U3], unsure: false, by: 'fake' }; }, watch: { bulletins: () => [b1] }, file: tmp(), now: () => K('2026-12-01 16:05'), sleep: async () => {}, gapMs: 0 });
+        await live.run();
+        const c = live.candidates();
+        ok('실행기: 관리자 확인으로 가던 사건만 한 번 묻는다(안내 문장은 묻지 않는다)', zoneCalls === 1 && asked[0].join() === '예비취소,광주청', asked);
+        ok('통과한 답은 그 구역에만 거는 후보로 나온다(exact)', c.length === 1 && c[0].exact === true && c[0].zones.join() === [U1, U2, U3].join() && c[0].종류 === '예비취소', c);
+        const z0 = S.compute([b0, b1], K('2026-12-01 16:10'), []).zones, z1 = S.compute([b0, b1], K('2026-12-01 16:10'), c).zones;
+        ok('덧씌우면 평수구역 예비만 빠지고 큰 해역 예비는 그대로 남는다', z0[U1] && !z1[U1] && !z1[U2] && !z1[U3] && z1['전남서부남해앞바다'] && z1['전남서부남해앞바다'].kind === 'yebi' && z1['전남동부남해앞바다'].kind === 'yebi', Object.keys(z1));
+        const live2 = L.createLive({ ai: async () => ({ success: true, text: JSON.stringify({ 요약: '', 사건: [{ 종류: '예비취소', 해역표현: '남해서부앞바다 중 평수구역', 근거문장: SENT }] }), provider: 'fake' }),
+            zoneAi: async () => { throw new Error('연결 끊김'); }, watch: { bulletins: () => [b1] }, file: tmp(), now: () => K('2026-12-01 16:05'), sleep: async () => {}, gapMs: 0 });
+        await live2.run();
+        const e2 = live2.entries()[0];
+        ok('구역 판독 호출이 던져도 해석은 저장되고 그 사건은 관리자 확인으로 남는다', e2.ok === true && e2.events[0].판정 === '확인필요' && /호출 실패/.test(e2.events[0].구역판독.결과) && live2.candidates().length === 0, e2.events[0]);
+        const src = fs.readFileSync(path.join(__dirname, '..', 'services', 'bulletin_ai_live.js'), 'utf8');
+        ok('구역 판독은 시험한 지시문 그대로(3판 — 따져 보고 답하기) · 「JSON 만」 규칙 없이 · 순서의 클로드 칸으로만 부른다', /Z\.buildPrompt\(\{[^}]*\}, 3\), config: \{\} \}/.test(src) && /x === 'claude1' \|\| x === 'claude2'/.test(src));
+        require('../config/zone_split')._forceForTest(false);
+    }
+
     console.log(`\n결과: ${pass} PASS / ${fail} FAIL`);
     process.exit(fail ? 1 : 0);
 })();

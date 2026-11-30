@@ -205,13 +205,81 @@ function finishAuto(e, item, ev, zones, how) {
     return { 판정: '후보', 까닭: '검사 통과' + (how ? ` (${how})` : ''), zones };
 }
 
+const ZONE_ASK_MAX = 5;   // 통보문 하나에서 구역 판독을 묻는 사건 수 — 없으면: 1차 해석이 사건을 수십 개로 쪼갠 답을 냈을 때 그만큼 더 부른다
+/**
+ * 이 사건을 AI 구역 판독에 물을 것인가 — 자동 반영 종류이고, 규칙이 「관리자 확인」으로 넘겼고, 근거 문장이 원문에 있고, 그 문장이 해역을 말할 때만.
+ * 「위 해역」처럼 문장에 해역 이름이 없는 것은 묻지 않는다(본문으로 규칙이 맡는다 — 문장만으로는 AI 도 못 정한다).
+ * 예: needsZone({ 판정:'확인필요', 종류:'예비취소', 해역표현:'남해서부앞바다 중 평수구역', 근거문장:'남해서부앞바다 중 평수구역의 풍랑 예비특보는 해제합니다.' }, item) → true
+ * [연계] ← runOne(이 파일)
+ */
+function needsZone(ev, item) {
+    if (!ev || ev.판정 !== '확인필요' || !AUTO.has(ev.종류)) return false;
+    const s = norm(ev.근거문장);
+    if (s.length < MIN_EVIDENCE || !norm(item.참고사항).includes(s)) return false;
+    if (/^위\s*(구역|해역|지역)/.test(String(ev.해역표현 || '').trim())) return false;
+    return SEA.test(String(ev.근거문장 || ''));
+}
+/**
+ * AI 구역 판독의 답을 검사해 사건 판정을 정한다. 통과 = 그 구역에만 거는 후보(exact). 그 밖은 판정을 바꾸지 않고 「구역판독」 칸에 결과만 적는다(관리자 확인으로 남는다).
+ * 검사: ①답이 읽힘 · 모른다고 하지 않음 · 구역이 하나 이상 ②모든 구역이 그 관서의 지금 해역 목록에 있는 이름 ③구역마다 그 큰 해역(또는 그것을 부르는 묶음 이름)이나
+ *       딸린 구역 이름이 근거 문장·해역 표현에 적혀 있음(문장에 없는 해역으로 새지 않게) ④종전 자동 반영 검사(finishAuto — 관할 · 해제 낱말 · 바뀐 시각 글자).
+ * 예: zoneVerdict(ev, item, { units:['전남서부남해앞바다중평수구역'], unsure:false }) → { 판정:'후보', zones:[…], exact:true, 까닭:'검사 통과 (AI 구역 판독)', 구역판독:{…} }
+ * @param {object} ev 사건  @param {object} item  @param {{units?:string[], unsure?:boolean, error?:string, by?:string}|null} ans
+ * @returns {object} 사건에 덮어쓸 칸
+ * [연계] ← runOne(이 파일) / 통과한 것은 candidates() → bulletin_status.applyAi(그 단위에만)
+ */
+function zoneVerdict(ev, item, ans) {
+    const keep = (why) => ({ 구역판독: { 결과: why, units: (ans && ans.units) || [], by: (ans && ans.by) || null } });
+    if (!ans || ans.error) return keep('AI 호출 실패: ' + String((ans && ans.error) || '답 없음').slice(0, 80));
+    if (ans.unsure || !Array.isArray(ans.units) || !ans.units.length) return keep(ans.unsure ? 'AI 가 모르겠다고 함' : 'AI 가 바뀌는 구역이 없다고 함');
+    const LC = require('../analysis/bulletin_survey/lifecycle_check'), ZS = require('../config/zone_split');
+    const own = (officeZones()[item.office] || []).filter((p) => LC.PARENTS.has(p) && !ZS.isOldName(p));
+    const parentOf = (u) => (LC.PARENTS.has(u) ? u : own.find((p) => LC.childrenOf(p).includes(u)));
+    const units = [...new Set(ans.units.map(norm))];
+    if (!units.every((u) => own.includes(u) || own.some((p) => LC.childrenOf(p).includes(u)))) return keep('목록에 없는 구역 이름이 들어 있다');
+    const text = ZS.innerText(String(ev.근거문장 || '') + '\n' + String(ev.해역표현 || '')), flat = norm(text);
+    //   문장에 적힌 큰 해역 — 이름 그대로(namedParents) + 묶음 이름·줄인 이름(「남해서부앞바다」「경북앞바다」 — 바다 낱말로 끝나는 덩어리를 규칙 풀이에 넣어 본다. 앞에 붙은 다른 글자는 한 글자씩 떼며 본다)
+    let named = [];
+    try {
+        named = (T.namedParents(text, item.office) || []).slice();
+        for (const tk of flat.match(/[가-힣·]+?(?:앞바다|먼바다|전해상|해상)/g) || []) {
+            for (let i = 0; i + 3 < tk.length; i++) { const z = T.resolveZones(tk.slice(i), { office: item.office }); if (z && z.length) { named.push(...z.map((x) => parentOf(x) || x)); break; } }
+        }
+    } catch (e) { console.warn('[참고사항 AI] 문장 속 해역 찾기 실패:', e && e.message); }
+    const shortOf = (u) => { const p = parentOf(u); return u === p ? null : norm(u).replace(norm(p) + '중', ''); };
+    const grounded = (u) => { const p = parentOf(u); if (named.includes(p)) return true; const sh = shortOf(u); return !!sh && sh.length >= 4 && flat.includes(sh) && own.flatMap((x) => LC.childrenOf(x)).filter((k) => shortOf(k) === sh).length === 1; };
+    if (!units.every(grounded)) return keep('문장에 적히지 않은 해역의 구역이 들어 있다');
+    const v = finishAuto(ev, item, norm(ev.근거문장), units, 'AI 구역 판독');
+    if (v.판정 !== '후보') return keep('구역은 정했으나 다른 검사에 걸림: ' + v.까닭);
+    return Object.assign(v, { exact: true }, keep('통과'));
+}
+/**
+ * AI 구역 판독 호출 — 운영 시험에서 틀림 0 이던 지시문 그대로(bulletin_zone_trial.buildPrompt 3판 = 보탠 지시문 + 따져 보고 답하기), 한 번만 묻는다.
+ *   사용자 2026-12-01 「하이쿠 로우, 따져보고 답하기로 진행」 · 「1-1」(한 번 묻고 검사 통과하면 반영).
+ *   부르는 칸 = 「② 참고사항 해석」 순서에서 맨 앞에 있는 클로드 칸과 그 칸의 모델·노력(지금 운영: 클로드 키1 · 하이쿠 5.5 · low). 클로드 칸이 순서에 없으면 묻지 않는다
+ *   — 다른 AI(업스테이지·ChatGPT·Gemini)로는 이 지시문을 재 보지 않았다(시험: analysis/bulletin_survey/README.md ⑦).
+ *   「JSON 만」 규칙 없이 부른다(따져 볼 자리를 준다). 답은 글 속 마지막 JSON.
+ * @returns {Promise<{units?:string[], unsure?:boolean, error?:string, by?:string}>}
+ * [연계] ← createLive(zoneAi 기본값) / → bulletin_ai.getConfig · llm_chain.callDirect · bulletin_zone_trial.buildPrompt·parseAnswer
+ */
+async function askZone(ev, item) {
+    const cfg = require('./bulletin_ai').getConfig().interpret || {};
+    const id = (cfg.order || []).find((x) => !(cfg.removed || []).includes(x) && (x === 'claude1' || x === 'claude2'));
+    if (!id) return { error: '「② 참고사항 해석」 순서에 클로드 칸이 없다' };
+    const Z = require('./bulletin_zone_trial'), pick = (cfg.models || {})[id];
+    const r = await require('./llm_chain').callDirect(id, { contents: Z.buildPrompt({ office: item.office, kind: ev.종류, after: ev.시간_후 || '', expr: String(ev.해역표현 || '(없음)'), sentence: String(ev.근거문장 || '') }, 3), config: {} }, pick);
+    if (!r.success) return { error: r.error || 'AI 실패' };
+    const a = Z.parseAnswer(r.response && r.response.text);
+    return a ? { units: a.units, unsure: a.unsure, by: `${id}:${pick ? pick.model + ':' + pick.effort : ''}` } : { error: '답에서 JSON 을 찾지 못함' };
+}
+
 /**
  * 실행기를 만든다. 검사에서는 AI·관찰기·저장 위치·시계를 바꿔 끼운다.
  * @param {{ai?: function(string): Promise<{success:boolean, text?:string, error?:string, provider?:string}>, watch?: object, file?: string, now?: function(): number, sleep?: function(number): Promise<void>, gapMs?: number}} o
  * @returns {{run: function(): Promise<object>, candidates: function(): Array, entries: function(): Array}}
  * [연계] ← module.exports(실제) · test_bulletin_ai_live
  */
-function createLive({ ai = (p) => require('./bulletin_ai').call('interpret', p, { caller: 'Bulletin-AI-Live' }), watch = require('./bulletin_watch'), file = FILE,
+function createLive({ ai = (p) => require('./bulletin_ai').call('interpret', p, { caller: 'Bulletin-AI-Live' }), zoneAi = askZone, watch = require('./bulletin_watch'), file = FILE,
     now = () => Date.now(), sleep = (ms) => new Promise((r) => setTimeout(r, ms)), gapMs = 2000 } = {}) {
     let st = null, running = false;
     const load = () => { if (st) return st; try { st = JSON.parse(fs.readFileSync(file, 'utf8')); } catch (_) { st = {}; } st.done = st.done || {}; return st; };
@@ -233,6 +301,16 @@ function createLive({ ai = (p) => require('./bulletin_ai').call('interpret', p, 
         const bodyZones = [...new Set(T.namedParents(item.본문 + '\n' + item.참고사항, item.office))];
         const bodyOnly = bodyUnits(b);   // 「위 해역」 = 본문 항목의 실제 단위만
         const events = parsed.사건.map((e) => Object.assign({ 종류: e && e.종류, 해역표현: e && e.해역표현, 시간_전: e && e.시간_전, 시간_후: e && e.시간_후, 근거문장: e && e.근거문장 }, checkEvent(e, item, bodyZones, bodyOnly)));
+        // [AI 구역 판독 2026-12-01] 규칙이 구역을 못 정해 「관리자 확인」으로 가던 자동 반영 사건은, 그 문장이 어느 구역을 바꾸는지 AI 에 한 번 더 묻는다(따져 보고 답하기).
+        //   검사(zoneVerdict)를 통과하면 그 구역에만 거는 후보가 되고, 모르겠다고 하거나 검사에 걸리면 종전대로 관리자 확인으로 남는다. 통보문 하나에 ZONE_ASK_MAX 건까지.
+        let asked = 0;
+        for (const ev of events) {
+            if (asked >= ZONE_ASK_MAX || !needsZone(ev, item)) continue;
+            asked++;
+            let ans = null;
+            try { ans = await zoneAi(ev, item); } catch (e) { console.warn('[참고사항 AI] 구역 판독 호출 중 예외 — 관리자 확인으로 둔다:', b.office, b.result.t1Title, e && e.message); ans = { error: String((e && e.message) || e) }; }
+            Object.assign(ev, zoneVerdict(ev, item, ans));
+        }
         st.done[k] = Object.assign(base, { ok: true, provider: r.provider || null, 요약: parsed.요약 || '', events });
     }
 
@@ -339,5 +417,5 @@ module.exports = {
     //   없으면: ② 를 꺼도 새 해석만 멈추고 앞서 만든 후보는 그 통보문을 들고 있는 동안(15일) 계속 덧씌워진다(전체 재검토 2026-11-30).
     run: () => getReal().run(), candidates: () => (interpretOff(require('./bulletin_ai').getConfig().interpret) ? [] : getReal().candidates()), entries: () => getReal().entries(),
     enabled: process.env.BULLETIN_AI_LIVE_DISABLE !== '1',
-    createLive, checkEvent, bodyUnits, interpretOff, promptOf, contextOf, itemOf, keyOf, reportMarkdown, AUTO,
+    createLive, checkEvent, bodyUnits, interpretOff, promptOf, contextOf, itemOf, keyOf, reportMarkdown, AUTO, needsZone, zoneVerdict, askZone,
 };
