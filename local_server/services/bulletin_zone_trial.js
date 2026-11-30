@@ -16,7 +16,7 @@
  *                    config/zone_split.js(옛 이름 가리기) · analysis/bulletin_survey/lifecycle_check.js(PARENTS·childrenOf)
  *  - 서버 API      : routes/bulletin_watch.js GET /api/admin/bulletin-zone-trial · POST …/start · POST …/stop · GET …/report.md
  *                    (관리자 토큰 또는 자동 반영 열쇠 — 이 시험만 열쇠로 시작·멈춤까지 연다)
- *                    모두 ?v=config(기본)|haiku-medium|haiku-high|sonnet-low|sonnet-medium|haiku-low-p2 — 모델·지시문을 바꿔 재는 변형(VARIANTS, 답 파일이 변형마다 따로)
+ *                    모두 ?v=config(기본)|haiku-medium|haiku-high|sonnet-low|sonnet-medium|haiku-low-p2|haiku-medium-p2|haiku-low-p3|haiku-medium-p3|sonnet-low-p3 — 모델·지시문을 바꿔 재는 변형(VARIANTS, 답 파일이 변형마다 따로)
  *  - 저장          : data/bulletin_zone_trial_<판>.json(답 — 멈췄다 다시 시작하면 이어서)
  *  - 호출처        : routes/bulletin_watch.js / → services/bulletin_ai.call('interpret')
  *  - 검사          : scripts/test_bulletin_zone_trial.js
@@ -41,6 +41,12 @@ const VARIANTS = {
     'sonnet-medium': { label: '클로드 키1 · 소넷 5.5 · medium', key: 'claude1', model: 'claude-sonnet-5-5', effort: 'medium' },
     // 지시문을 보탠 안 — 운영 하이쿠(low)가 자주 틀린 꼴(목록에 없는 구역 · 「B 외의」「B만 남기고」 · 해역마다 다른 시각)을 짚어 준다(PROMPT_2). 같은 모델로 지시문만 바꿔 얼마나 나아지나 본다.
     'haiku-low-p2': { label: '클로드 키1 · 하이쿠 5.5 · low · 보탠 지시문', key: 'claude1', model: 'claude-haiku-5-5', effort: 'low', prompt: 2 },
+    'haiku-medium-p2': { label: '클로드 키1 · 하이쿠 5.5 · medium · 보탠 지시문', key: 'claude1', model: 'claude-haiku-5-5', effort: 'medium', prompt: 2 },
+    // 먼저 따져 보고 답하는 안(prompt:3) — 운영 호출은 「JSON 만」이라 따져 볼 자리가 없다(세션 보조 AI 는 따져 가며 풀어 같은 하이쿠 low 가 틀림 0.9% ↔ 운영 10.0%).
+    //   보탠 지시문에 「세 줄 안으로 따져 본 뒤 마지막 줄에 JSON」을 시키고, 「JSON 만」 규칙을 붙이지 않고 부른다. 답은 글 속 마지막 JSON(parseAnswer).
+    'haiku-low-p3': { label: '클로드 키1 · 하이쿠 5.5 · low · 따져 보고 답하기', key: 'claude1', model: 'claude-haiku-5-5', effort: 'low', prompt: 3 },
+    'haiku-medium-p3': { label: '클로드 키1 · 하이쿠 5.5 · medium · 따져 보고 답하기', key: 'claude1', model: 'claude-haiku-5-5', effort: 'medium', prompt: 3 },
+    'sonnet-low-p3': { label: '클로드 키1 · 소넷 5.5 · low · 따져 보고 답하기', key: 'claude1', model: 'claude-sonnet-5-5', effort: 'low', prompt: 3 },
 };
 const fileOf = (v) => (v === 'config' ? STATE_FILE : path.join(__dirname, '..', 'data', `bulletin_zone_trial_${VERSION}_${v}.json`));
 /** 변형의 AI 호출 — config 는 운영 순서(bulletin_ai), 나머지는 그 칸에 모델·노력을 정해 직접(llm_chain.callDirect). [연계] ← getReal */
@@ -48,7 +54,7 @@ function aiOf(v) {
     const d = VARIANTS[v];
     if (!d.key) return (p) => require('./bulletin_ai').call('interpret', p, { caller: 'Bulletin-Zone-Trial' });
     return async (p) => {
-        const r = await require('./llm_chain').callDirect(d.key, { contents: p, config: { responseMimeType: 'application/json' } }, { model: d.model, effort: d.effort });
+        const r = await require('./llm_chain').callDirect(d.key, { contents: p, config: d.prompt === 3 ? {} : { responseMimeType: 'application/json' } }, { model: d.model, effort: d.effort });
         return r.success ? { success: true, text: r.response.text, provider: `${d.key}:${d.model}:${d.effort}` } : { success: false, error: r.error };
     };
 }
@@ -79,7 +85,7 @@ function zones() {
 /**
  * 문제 하나의 지시문 — 그 관서의 해역 목록·묶음 이름 풀이·낱말 풀이와 문장 하나를 준다.
  * 예: buildPrompt({ office:'대구청', kind:'예비취소', after:'', expr:'경북남부앞바다 중 평수구역', sentence:'…' }) → '너는 기상청 해상 특보 …'
- * @param {{office:string, kind:string, after?:string, expr:string, sentence:string}} q  @param {number} [ver] 2 = 보탠 지시문(PROMPT_2)  @returns {string}
+ * @param {{office:string, kind:string, after?:string, expr:string, sentence:string}} q  @param {number} [ver] 2 = 보탠 지시문(PROMPT_2) · 3 = 보탠 지시문 + 따져 보고 답하기(PROMPT_3)  @returns {string}
  * [연계] ← createTrial.runOne / 답 꼴 {"units":[…],"unsure":false} → parseAnswer
  */
 function buildPrompt(q, ver) {
@@ -114,8 +120,14 @@ ${(z.group[q.office] || []).length ? `\n## 묶음 이름 풀이(문장에 이 �
 6. 문장이 실제로 그 일을 한다고 말하지 않으면 units 를 빈 배열로 두고 unsure 는 false 로 한다 — 「해제될 가능성이 있으니」「해제될 수 있으니」처럼 **가능성만** 말한 문장, 「해제하지 않고 유지」처럼 **하지 않는다**는 문장.
 7. 어느 구역인지 확신이 없으면(목록에 그런 구역이 없음 · 같은 이름이 여러 해역에 있어 못 정함 · 뜻을 모르는 말) units 를 빈 배열로 두고 unsure 를 true 로 해라. 억지로 고르지 마라.
 
-${ver === 2 ? PROMPT_2 : ''}JSON 하나로만 답한다(설명 금지): {"units":["목록의 이름", …],"unsure":false}`;
+${ver === 2 || ver === 3 ? PROMPT_2 : ''}${ver === 3 ? PROMPT_3 : 'JSON 하나로만 답한다(설명 금지): {"units":["목록의 이름", …],"unsure":false}'}`;
 }
+// 따져 보고 답하기(변형 prompt:3) — 답 앞에 짧게 따져 볼 자리를 준다.
+const PROMPT_3 = `먼저 세 줄 안으로 따져 본다:
+① 문장이 이 사건으로 실제로 바꾸는 해역(문장의 말 그대로)
+② 그대로 남는 해역이 있으면 무엇인가
+③ ①을 목록의 이름으로 옮기면 무엇인가 — 목록에 없는 이름이 있는가
+그다음 **마지막 줄에** JSON 하나를 적는다: {"units":["목록의 이름", …],"unsure":false}`;
 // 보탠 지시문(변형 prompt:2) — 2026-11-30 운영 시험(하이쿠 5.5 low, 2,688답)에서 틀림 268답 가운데 많은 꼴: 목록에 없는 구역 110 · 「B 외의 해역」 47 · 해역마다 다른 시각 35 · 「B만 남기고」 18.
 const PROMPT_2 = `
 자주 틀리는 곳(반드시 지킨다):
@@ -128,11 +140,20 @@ const PROMPT_2 = `
 `;
 
 
-/** AI 답 글 → { units:string[], unsure:boolean } | null(못 읽음). 예: parseAnswer('{"units":["울산앞바다"],"unsure":false}') → { units:['울산앞바다'], unsure:false } */
+/**
+ * AI 답 글 → { units:string[], unsure:boolean, loose?:true } | null(못 읽음). loose = 글 속에서 JSON 을 찾아 읽음.
+ * 예: parseAnswer('{"units":["울산앞바다"],"unsure":false}') → { units:['울산앞바다'], unsure:false } · parseAnswer('따져 보면 … {"units":[],"unsure":true}') → { units:[], unsure:true, loose:true }
+ * [연계] ← createTrial.ask
+ */
 function parseAnswer(text) {
-    let p; try { p = JSON.parse(require('./codex_bridge').stripFence(String(text || ''))); } catch (_) { return null; }
-    if (!p || !Array.isArray(p.units) || !p.units.every((u) => typeof u === 'string')) return null;
-    return { units: p.units.map(norm).filter(Boolean), unsure: !!p.unsure };
+    const good = (p) => (p && Array.isArray(p.units) && p.units.every((u) => typeof u === 'string') ? { units: p.units.map(norm).filter(Boolean), unsure: !!p.unsure } : null);
+    const raw = String(text || '');
+    try { const g = good(JSON.parse(require('./codex_bridge').stripFence(raw))); if (g) return g; } catch (_) { /* 아래 느슨한 읽기로 */ }
+    //   글이 섞인 답 — 따져 본 글 뒤에 JSON 을 적거나(운영 소넷 5.5 low 가 「설명 금지」에도 그렇게 답했다, 2026-11-30), JSON 뒤에 고쳐 쓴 JSON 을 또 적는다(하이쿠).
+    //   units 가 든 중괄호 덩어리(안에 중괄호 없음) 가운데 **마지막으로 읽히는 것**을 답으로 본다. 없으면 못 읽음.
+    let last = null;
+    for (const m of raw.match(/\{[^{}]*"units"[^{}]*\}/g) || []) { try { const g = good(JSON.parse(m)); if (g) last = Object.assign(g, { loose: true }); } catch (_) { /* 다음 덩어리 */ } }
+    return last;
 }
 
 /**
@@ -172,7 +193,7 @@ function createTrial({ ai = (p) => require('./bulletin_ai').call('interpret', p,
         if (!r || !r.success) return Object.assign(rec, { ok: false, error: String((r && r.error) || '응답 없음').slice(0, 200) });
         const a = parseAnswer(r.text);
         if (!a) return Object.assign(rec, { ok: false, error: 'JSON 으로 읽을 수 없는 답', raw: String(r.text || '').slice(0, 300), provider: r.provider });
-        return Object.assign(rec, { ok: true, units: a.units, unsure: a.unsure, provider: r.provider });
+        return Object.assign(rec, { ok: true, units: a.units, unsure: a.unsure, provider: r.provider }, a.loose ? { loose: true } : {});
     }
     /** 문제 하나 — 아직 없는 회차만 한꺼번에 묻는다(실패한 회차는 다시). */
     async function runOne(q) {
@@ -231,7 +252,7 @@ function reportMarkdown(rows, st, cfg) {
         '## 상태', '',
         `- 판 ${st.version} · ${st.label || st.variant || '운영 설정 그대로'} · ${st.status} · 문제 ${st.total}개 × ${st.repeat}번 · 끝난 문제 ${st.done}개 · 받은 답 ${st.answers}개 · 지금 실패로 남은 회차 ${st.failedNow}개`,
         `- 시작 ${st.startedAt || '-'} · 끝 ${st.finishedAt || '-'} · 마지막 호출 ${st.lastAt || '-'}${st.stopReason ? ' · 멈춘 까닭: ' + st.stopReason : ''}${st.lastError ? ' · 마지막 오류: ' + st.lastError : ''}`,
-        `- 답한 AI: ${Object.entries(prov).map(([k, v]) => `${k} ${v}`).join(' · ') || '-'} · 한 번 묻는 데 걸린 시간 중앙 ${ms.length ? ms[Math.floor(ms.length / 2)] : 0}ms`,
+        `- 답한 AI: ${Object.entries(prov).map(([k, v]) => `${k} ${v}`).join(' · ') || '-'} · 한 번 묻는 데 걸린 시간 중앙 ${ms.length ? ms[Math.floor(ms.length / 2)] : 0}ms · 글 속에서 JSON 을 찾아 읽은 답 ${ans.filter((a) => a.r.loose).length}개`,
         cfg ? `- 운영 설정(② 참고사항 해석): 순서 ${JSON.stringify(cfg.order || [])} · 뺀 것 ${JSON.stringify(cfg.removed || [])} · 모델 ${JSON.stringify(cfg.models || {})}` : '',
         '', '## 요약(답 하나하나)', '', `- 전체: ${line(tally(ans))}`];
     for (const s of [...new Set(rows.map((x) => x.q.set))]) L.push(`- ${s}: ${line(tally(ans.filter((a) => a.q.set === s)))}`);
