@@ -117,6 +117,11 @@ function resolveZones(expr, ctx = {}) {
             const drop = splitTop(ex[2]).map((t) => t.replace(/\s+/g, ''));
             u = new Set(ZONE_GROUP_MAP[ex[1]].filter((p) => !drop.some((d) => p === d || p.endsWith(d))));
         }
+        //   ctx.units(자식 단위 덧씌우기 — 과제 ⑦)일 때는 **본문 규칙(expand)이 그대로 읽은 것만** 쓴다. 아래 어림 풀이(점으로 이은 이름·줄임 이름·
+        //   「앞바다 중」이 빠진 자식·부모 없는 자식·별칭·큰 묶음)는 부모가 다른 자식을 「하나뿐」이라며 고를 수 있다 — 독립 검토 2026-11-30:
+        //   「충남북부앞바다중천수만평수구역」을 충남**남부**앞바다중평수구역으로 풀었다(충남북부의 자식 이름에는 부모 이름이 안 붙어 있어서).
+        //   부모로 접는 평소 길에서는 그 어림이 부모 하나로 모여 해가 없었다.
+        if (!u && ctx.units) return null;
         if (!u) u = dotSplit(tok);
         if (!u) {
             const base = tok.replace(/\(.*$/, '');
