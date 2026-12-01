@@ -225,12 +225,14 @@ function needsZone(ev, item) {
  * AI 구역 판독의 답을 검사해 사건 판정을 정한다. 통과 = 그 구역에만 거는 후보(exact). 그 밖은 판정을 바꾸지 않고 「구역판독」 칸에 결과만 적는다(관리자 확인으로 남는다).
  * 검사: ①답이 읽힘 · 모른다고 하지 않음 · 구역이 하나 이상 ②모든 구역이 그 관서의 지금 해역 목록에 있는 이름 ③구역마다 그 큰 해역(또는 그것을 부르는 묶음 이름)이나
  *       딸린 구역 이름이 근거 문장·해역 표현에 적혀 있음(문장에 없는 해역으로 새지 않게) ④종전 자동 반영 검사(finishAuto — 관할 · 해제 낱말 · 바뀐 시각 글자).
+ *       근거 문장이 「위 해역·위 구역·위 지역」을 말하면 ③ 앞에 하나 더: 모든 구역이 그 통보문 본문의 실제 단위(body) 안에 있어야 한다(본문 단위가 없으면 관리자 확인).
  * 예: zoneVerdict(ev, item, { units:['전남서부남해앞바다중평수구역'], unsure:false }) → { 판정:'후보', zones:[…], exact:true, 까닭:'검사 통과 (AI 구역 판독)', 구역판독:{…} }
  * @param {object} ev 사건  @param {object} item  @param {{units?:string[], unsure?:boolean, error?:string, by?:string}|null} ans
+ * @param {string[]} [body] 그 통보문 본문의 실제 단위(bodyUnits — 특보 = 변경 칸 항목, 예비 = 목록) · 「위 해역」 문장의 기준
  * @returns {object} 사건에 덮어쓸 칸
  * [연계] ← runOne(이 파일) / 통과한 것은 candidates() → bulletin_status.applyAi(그 단위에만)
  */
-function zoneVerdict(ev, item, ans) {
+function zoneVerdict(ev, item, ans, body) {
     const keep = (why) => ({ 구역판독: { 결과: why, units: (ans && ans.units) || [], by: (ans && ans.by) || null } });
     if (!ans || ans.error) return keep('AI 호출 실패: ' + String((ans && ans.error) || '답 없음').slice(0, 80));
     if (ans.unsure || !Array.isArray(ans.units) || !ans.units.length) return keep(ans.unsure ? 'AI 가 모르겠다고 함' : 'AI 가 바뀌는 구역이 없다고 함');
@@ -239,6 +241,14 @@ function zoneVerdict(ev, item, ans) {
     const parentOf = (u) => (LC.PARENTS.has(u) ? u : own.find((p) => LC.childrenOf(p).includes(u)));
     const units = [...new Set(ans.units.map(norm))];
     if (!units.every((u) => own.includes(u) || own.some((p) => LC.childrenOf(p).includes(u)))) return keep('목록에 없는 구역 이름이 들어 있다');
+    //   「위 해역」 = 그 통보문 본문에 적힌 구역(checkEvent 의 「위 해역」 갈래와 같은 기준). 문장에 해역 이름이 없으니 아래 「문장에 적힌 큰 해역」 검사는 1차가 적은 해역 표현에만 기대게 된다.
+    //   없으면: 1차가 「위 해역」을 큰 해역 이름으로 바꿔 적고 판독도 큰 해역까지 고르면 통과한다 — 22개월 전수(2026-12-01) 부산 2026 제6-21호: 본문은 「울산앞바다( 평수구역 , 연안바다 )」 해제인데
+    //   큰 해역 울산앞바다의 해제 예고까지 「내일(21일) 00시」로 바뀌었다(그 큰 해역은 22일 오전까지 이어졌다). 사용자 「하자」.
+    if (/(^|[^가-힣])위\s*(해역|구역|지역)/.test(String(ev.근거문장 || ''))) {
+        const bs = new Set((body || []).map(norm));
+        if (!bs.size) return keep('「위 해역」 문장인데 본문에서 구역을 못 찾았다');
+        if (!units.every((u) => bs.has(u))) return keep('「위 해역」 문장인데 본문에 적힌 구역 밖이 들어 있다');
+    }
     const text = ZS.innerText(String(ev.근거문장 || '') + '\n' + String(ev.해역표현 || '')), flat = norm(text);
     //   문장에 적힌 큰 해역 — 이름 그대로(namedParents) + 묶음 이름·줄인 이름(「남해서부앞바다」「경북앞바다」 — 바다 낱말로 끝나는 덩어리를 규칙 풀이에 넣어 본다. 앞에 붙은 다른 글자는 한 글자씩 떼며 본다)
     let named = [];
@@ -328,7 +338,7 @@ function createLive({ ai = (p) => require('./bulletin_ai').call('interpret', p, 
             for (let tryN = 0; tryN < 2 && !(ans && !ans.error); tryN++) {   // 호출 실패(연결·한도)는 한 번 더 — 그래도 안 되면 관리자 확인으로 둔다
                 try { ans = await zoneAi(ev, item); } catch (e) { console.warn('[참고사항 AI] 구역 판독 호출 중 예외 — 관리자 확인으로 둔다:', b.office, b.result.t1Title, e && e.message); ans = { error: String((e && e.message) || e) }; }
             }
-            Object.assign(ev, zoneVerdict(ev, item, ans));
+            Object.assign(ev, zoneVerdict(ev, item, ans, bodyOnly));
         }
         st.done[k] = Object.assign(base, { ok: true, provider: r.provider || null, 요약: parsed.요약 || '', events });
     }
