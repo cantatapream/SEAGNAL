@@ -221,6 +221,22 @@ function needsZone(ev, item) {
     if (/^위\s*(구역|해역|지역)/.test(String(ev.해역표현 || '').trim())) return false;
     return SEA.test(String(ev.근거문장 || ''));
 }
+const ABOVE_TALK = /(^|[^가-힣])(위의?|상기)\s*(해역|구역|지역)/;
+/**
+ * 근거 문장이 「위 해역」을 말하는가 — 근거 문장만이 아니라 **그 문장이 든 참고사항 줄 전체**를 본다.
+ *   없으면: 1차가 「위 해역의」 뒤부터만 잘라 인용하면(근거 문장은 원문 조각이면 통과한다) 「위 해역」 검사가 꺼진다(독립 검토 2026-12-01 재현).
+ *   같은 줄의 다른 문장에 「위 해역」이 있어도 걸린다 — 그때는 관리자 확인으로 가는 쪽(안전한 쪽)이다.
+ * 예: aboveTalk({근거문장:'풍랑주의보는 내일(21일) 00시를 기해 해제되겠으나'}, {참고사항:'o 위 해역의 풍랑주의보는 내일(21일) 00시를 기해 해제되겠으나, …'}) → true
+ * [연계] ← zoneVerdict(이 파일)
+ */
+function aboveTalk(ev, item) {
+    const raw = String(ev.근거문장 || '');
+    if (ABOVE_TALK.test(raw)) return true;
+    const e = norm(raw), ls = String((item && item.참고사항) || '').split('\n');
+    if (!e) return false;
+    for (let i = 0; i < ls.length; i++) { let acc = ''; for (let j = i; j < ls.length; j++) { acc += ls[j] + '\n'; if (norm(acc).includes(e)) { if (ABOVE_TALK.test(acc)) return true; break; } } }
+    return false;
+}
 /**
  * AI 구역 판독의 답을 검사해 사건 판정을 정한다. 통과 = 그 구역에만 거는 후보(exact). 그 밖은 판정을 바꾸지 않고 「구역판독」 칸에 결과만 적는다(관리자 확인으로 남는다).
  * 검사: ①답이 읽힘 · 모른다고 하지 않음 · 구역이 하나 이상 ②모든 구역이 그 관서의 지금 해역 목록에 있는 이름 ③구역마다 그 큰 해역(또는 그것을 부르는 묶음 이름)이나
@@ -244,7 +260,7 @@ function zoneVerdict(ev, item, ans, body) {
     //   「위 해역」 = 그 통보문 본문에 적힌 구역(checkEvent 의 「위 해역」 갈래와 같은 기준). 문장에 해역 이름이 없으니 아래 「문장에 적힌 큰 해역」 검사는 1차가 적은 해역 표현에만 기대게 된다.
     //   없으면: 1차가 「위 해역」을 큰 해역 이름으로 바꿔 적고 판독도 큰 해역까지 고르면 통과한다 — 22개월 전수(2026-12-01) 부산 2026 제6-21호: 본문은 「울산앞바다( 평수구역 , 연안바다 )」 해제인데
     //   큰 해역 울산앞바다의 해제 예고까지 「내일(21일) 00시」로 바뀌었다(그 큰 해역은 22일 오전까지 이어졌다). 사용자 「하자」.
-    if (/(^|[^가-힣])위\s*(해역|구역|지역)/.test(String(ev.근거문장 || ''))) {
+    if (aboveTalk(ev, item)) {
         const bs = new Set((body || []).map(norm));
         if (!bs.size) return keep('「위 해역」 문장인데 본문에서 구역을 못 찾았다');
         if (!units.every((u) => bs.has(u))) return keep('「위 해역」 문장인데 본문에 적힌 구역 밖이 들어 있다');

@@ -303,6 +303,12 @@ const tmp = () => path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'bai-live-')),
             && /본문에서 구역을 못 찾았다/.test(L.zoneVerdict(aboveEv(), aboveItem, { units: [UPa, UPb], unsure: false }).구역판독.결과));
         ok('「위 해역」을 말하지 않는 문장은 본문 단위를 보지 않는다(종전 그대로)', L.zoneVerdict(ev(), item, { units: [U1, U2, U3], unsure: false }, []).판정 === '후보');
         ok('「주위 해역」처럼 낱말 안에 든 「위 해역」은 「위 해역」 문장으로 치지 않는다', (() => { const s3 = '남해서부앞바다 중 평수구역과 주위 해역의 풍랑 예비특보는 발표 가능성이 낮아져 해제합니다.'; return L.zoneVerdict({ 판정: '확인필요', 종류: '예비취소', 해역표현: '남해서부앞바다 중 평수구역', 근거문장: s3 }, { office: '광주청', 참고사항: s3 }, { units: [U1, U2, U3], unsure: false }, []).판정 === '후보'; })());
+        ok('1차가 「위 해역의」 뒤부터만 잘라 인용해도 참고사항 줄에서 「위 해역」을 찾아 본문 단위로 검사한다(독립 검토 재현)', (() => {
+            const cut = '풍랑주의보는 내일(21일) 00시를 기해 해제되겠으나';
+            const r = L.zoneVerdict(Object.assign(aboveEv(), { 근거문장: cut }), aboveItem, { units: [UP, UPa, UPb], unsure: false }, kidsBody);
+            return !r.판정 && /본문에 적힌 구역 밖/.test(r.구역판독.결과); })());
+        ok('「위의 해역」「상기 해역」 표기도 「위 해역」으로 본다', ['위의 해역', '상기 해역'].every((w) => { const s4 = w + '의 풍랑주의보는 내일(21일) 00시를 기해 해제되겠으나';
+            const r = L.zoneVerdict(Object.assign(aboveEv(), { 근거문장: s4 }), { office: '부산청', 참고사항: 'o ' + s4 }, { units: [UP, UPa, UPb], unsure: false }, kidsBody); return !r.판정 && /본문에 적힌 구역 밖/.test(r.구역판독.결과); }));
         {   // 실행기가 본문 단위를 넘기는지 — 특보 본문 「울산앞바다( 평수구역 , 연안바다 )」 해제
             const bU = { code: 'ZQ9', office: '부산청', rpt: '6', result: { t1Title: '제 6-21호', tmFc: '2026-06-20 23:20:00.0', tmIn: '2026-06-20 23:23:00.0', t1: '풍랑주의보 해제', t2: '(1) 풍랑주의보 해제 : 울산앞바다( 평수구역 , 연안바다 )', t3: '(1) 풍랑주의보 해제 : 2026년 06월 21일 00시 00분', t4: '(1) 풍랑주의보 해제', t6: 'o 없음', t7: 'o 없음', other: aboveItem.참고사항 } };
             ok('바탕: 그 본문의 실제 단위 = 딸린 구역 둘', L.bodyUnits(bU).slice().sort().join() === kidsBody.slice().sort().join(), L.bodyUnits(bU));
