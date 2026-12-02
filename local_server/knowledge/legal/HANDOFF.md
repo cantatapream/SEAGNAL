@@ -1537,6 +1537,10 @@ reach_eval 20→**18** · xref 0. **기준선은 하나도 건드리지 않았�
 ## 작업 로그 (append-only · 최신이 위)
 > 형식: `### [YYYY-MM-DD HH:MM KST] 🟢착수 / ✅완료 — 제목` + 무엇을·어떻게·진행률·다음.
 
+### [2026-12-03 03:06 KST] ✅완료 — 2027 조석 C 방식 기준항 곡선 수집 완료
+기준항 122/122 (.refgz 122개를 풀어 셈: 366일 113곳·367일 9곳 — 2028-01-01 은 API 에 아직 없음), _index.json 122곳, client/tide_data/ref_curves_2027 13MB. 3밤(12-01·12-02·12-03 새벽) 호출 합계 약 44,190번. 11곳 실측 전환은 11-30 에 끝(각 365/365). 검사 test_tide_ref_curves 13·test_tide_year_job 26 통과. 02:40 예약 trig_01HPbHee69kVFfR3HaVNwGvB 끔. 가지 claude/tidal-data-collection-plan-efk3jq. 다음 할 일(사용자 결정): ①2027-01-01 전에 main 머지·배포 — 안 하면 C 방식이 새해 첫날부터 안 쓰인다 ②조석 검토 세션 깨우기 A(전용 예약·토큰·Fly secrets 3개)/B(NARIYA_* 재사용) 선택.
+
+
 ### [2026-11-29 15:39 KST] ✅완료 — 조석 후속 — 앵커 C 방식 구현·전수조사 수정·관리자 센터 조석 탭 구현
 ① 앵커 정확도 측정(서해·남해 40곳×3일, 602번): 반정현파 최대 114cm(불가) · 10분 직선 1.7cm · 기준항 곡선×재료 1.3cm → 사용자 「C로 하자」. ② C 구현(collect_tide_ref_curves.js · services/tide_ref_curves.js · collectTideBedPages synthetic · 세 앵커 수집기 · /api/tide-field/status refCurve), 실측 1,440분 최대 1cm·평균 0.1cm, 독립 검토 반영. 기준항 122곳 곡선 수집은 02:40 예약(11곳 실측 뒤 · 12-01~)이 이어간다. ③ 전수조사 수정: 2027-01-02 표준항 원자료에 속초 줄이 28곳 섞임(93줄 제거, tide_hghlw_clean.js) · TideBED 벽파진 기준 지점 시각 날짜 하루 오류(tidebed_time_fix.js, 5곳 다시 대조 각 46건 최대 1분·1cm, 대조 0건을 합격으로 세던 구멍 수정) · 운영 중인 2026 파일 11-29~12-31 을 API 로(바뀐 줄 3,460·새 줄 100 — 원평항·어란진항 다른 지점 값, 소무의도·서거차도·선재도 12월 없음). ④ 관리자 센터 「조석」 탭(services/tide_year_job.js·routes/tide_year.js·admin_tide_year.js, 설계 tide_year_job.design.md — 설계 검토 2건·코드 검토 1건 반영, 시험 25건). 남은 일(사용자): main 머지·배포(2027-01-01 전이어야 C 가 첫날부터), 조석 검토 예약 작업·토큰·Fly secrets(TIDE_YEAR_ROUTINE_FIRE_URL·TOKEN·AUTOMATION_TOKEN). 작업 가지 claude/tidal-data-collection-plan-efk3jq.
 
