@@ -43,7 +43,9 @@
         '서해중부안쪽먼바다': ['서해중부북쪽안쪽먼바다', '서해중부남쪽안쪽먼바다'],
         '서해중부바깥먼바다': ['서해중부북쪽바깥먼바다', '서해중부남쪽바깥먼바다']
     };
-    var SPLIT2_PENDING = ['서해중부북쪽안쪽먼바다', '서해중부북쪽바깥먼바다', '서해중부남쪽안쪽먼바다', '서해중부남쪽바깥먼바다', '남해동부안쪽먼바다', '남해동부중간먼바다'];
+    // 「수정 진행 중」 목록 — 2026-12-05 비움(시정 칸 매핑·윈디·대표 해구·지도 이동 좌표를 새 경계로 채웠다). 다음 개편 때 여기에 다시 넣으면 같은 회색·「-」 처리가 걸린다.
+    //   (비우기 전: ['서해중부북쪽안쪽먼바다', '서해중부북쪽바깥먼바다', '서해중부남쪽안쪽먼바다', '서해중부남쪽바깥먼바다', '남해동부안쪽먼바다', '남해동부중간먼바다'])
+    var SPLIT2_PENDING = [];
     var SPLIT2_ONCE_KEY = 'zoneSplit2Migrated_v1';   // 남해동부안쪽 → 중간 이어받기를 이 기기에서 이미 했는가
     var DISPLAY_RENAME = {
         '전남북부서해앞바다': '전남광주북부서해앞바다', '전남중부서해앞바다': '전남광주중부서해앞바다',
@@ -74,15 +76,16 @@
     var _activeAtLoad = isActive();
 
     /**
-     * 이 구역이 「수정 진행 중」 카드인가 — 전환 뒤의 새 두 구역.
-     * 예: (전환 뒤) isPending('제주도남서쪽바깥먼바다') → true · isPending('제주도남동쪽안쪽먼바다') → false
+     * 이 구역이 「수정 진행 중」 카드인가 — SPLIT2_PENDING 에 든 구역(2026-12-05 부터 비어 있어 늘 false).
+     *   제주 새 두 구역(전환 뒤 늘 true 이던 것)도 2026-12-05 해제했다.
+     * 예: isPending('제주도남서쪽바깥먼바다') → false (2026-12-05 해제)
      * @param {string} zoneName
      * @returns {boolean}
      * [연계] ← render.js·windy.js(버튼 4개 비활성) · zone_avg.js(시정·파고·풍속 「-」)
      */
     function isPending(zoneName) {
         var z = String(zoneName || '').replace(/\s+/g, '');
-        return (isActive() && NEW.indexOf(z) !== -1) || SPLIT2_PENDING.indexOf(z) !== -1;   // 2차 개편 구역은 늘
+        return SPLIT2_PENDING.indexOf(z) !== -1;   // 2026-12-05: 제주 두 구역 조건(isActive() && NEW) 걷어냄 — 해제
     }
 
     /**
