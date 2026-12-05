@@ -5,6 +5,7 @@
  *         저장소 루트 ARCHITECTURE.md 의 "전체 구조 도면"과 "파일 인덱스"를
  *         자동 생성한다. (§12) — 도면과 코드가 어긋나지 않게.
  * 사용  : node scripts/refactor/gen_architecture.js > ARCHITECTURE.md
+ *         node scripts/refactor/gen_architecture.js --check   저장된 도면이 낡았으면 exit 1 (verify_all.sh V3-b)
  * ============================================================================
  */
 const fs = require('fs');
@@ -54,19 +55,21 @@ function roleOf(file) {
 const LABELS = {
     'core': '앱 구동(부트스트랩·설정·네이티브 브리지)',
     'shared': '공용 재료(유틸·UI·데이터)',
-    'forecast': '[탭1] 특보 및 전망',
+    'forecast': '[탭1] 특보정보',
     'ocean-map': '[탭2] 해양종합정보',
-    'marine-life': '[탭3] 해양생활',
-    'notice': '[탭4] 공지사항',
+    'marine-life': '[탭3] 해양안전생활',
+    'notice': '[탭4] 뉴스·공지·어황',
     'push': '⚡ 푸시 알림', 'location-alert': '⚡ 위치기반 경보', 'typhoon': '⚡ 태풍',
-    'assistant': '⚡ AI 음성비서', 'settings': '⚡ 설정', 'engagement': '⚡ 제보·설문',
+    'assistant': '⚡ AI 비서', 'ai-chat': '⚡ AI 챗봇(해양법령)', 'settings': '⚡ 설정', 'engagement': '⚡ 제보·설문',
     'admin': '⚡ 관리자 센터',
 };
 
 function tree(dir, prefix = '') {
     let out = '';
     const entries = fs.readdirSync(dir, { withFileTypes: true })
-        .filter((e) => e.name !== 'README.md' && !e.name.endsWith('.guide.md') && !e.name.endsWith('.design.md'))
+        // 그리는 것(폴더·.js)만 남긴다 — 안 그리는 파일이 끼면 "마지막 가지(└)"가 어긋난다.
+        //   서버가 뜨면 build-gzip 이 .js 옆에 .gz/.br 을 만들어서, 서버를 켠 곳(CI)에서만 도면이 달라졌다(2026-12-06, V3-b 첫 실행).
+        .filter((e) => e.isDirectory() || e.name.endsWith('.js'))
         .sort((a, b) => (a.isDirectory() === b.isDirectory() ? a.name.localeCompare(b.name) : a.isDirectory() ? -1 : 1));
     entries.forEach((e, i) => {
         const last = i === entries.length - 1;
@@ -101,8 +104,10 @@ function indexTables(dir) {
 }
 
 const jsCount = require('child_process').execSync(`find ${JS} -name '*.js' | wc -l`).toString().trim();
+// 서버 폴더의 .js 개수 — 손으로 적어 두면 낡는다(31·35 로 적힌 채 실제는 40·121 이었다, 2026-12-05).
+const serverCount = (d) => fs.readdirSync(path.join(ROOT, 'local_server', d)).filter((n) => n.endsWith('.js')).length;
 
-process.stdout.write(`# SEAGNAL 설계도면 (ARCHITECTURE)
+const doc = `# SEAGNAL 설계도면 (ARCHITECTURE)
 
 > 이 문서 하나로 앱의 전체 구조·중점 원칙·각 파일의 특징을 파악할 수 있습니다.
 > 자동 생성: \`node scripts/refactor/gen_architecture.js > ARCHITECTURE.md\` (구조 변경 시 재생성)
@@ -114,12 +119,12 @@ process.stdout.write(`# SEAGNAL 설계도면 (ARCHITECTURE)
 
 SEAGNAL(바다날씨)은 해양 기상특보·해양종합정보·해양생활·공지를 제공하는
 **하이브리드 모바일 앱**(Capacitor + 웹)입니다. 하단 4개 메인탭으로 구성됩니다:
-특보 및 전망 · 해양종합정보 · 해양생활 · 공지사항.
+특보정보 · 해양종합정보 · 해양안전생활 · 뉴스·공지·어황.
 
 ## 2. 설계 중점 사항 (5원칙)
 
 1. **3분리**: \`client/\`(브라우저 — 정적 서빙 루트) · \`local_server/\`(Node 서버 전용) ·
-   \`android/·ios/\`(네이티브 셸). ※ STEP 7 완료 — 서버 코드는 더 이상 정적 서빙되지 않음.
+   \`android/\`(네이티브 셸 — 저장소에 \`ios/\` 폴더는 없음). ※ STEP 7 완료 — 서버 코드는 더 이상 정적 서빙되지 않음.
 2. **client 3계층**: \`core/\`(구동) · \`shared/\`(공용) · \`features/\`(기능).
    판단 — 없으면 앱이 안 뜨면 core, 여럿이 쓰면 shared, 하나의 기능이면 features.
 3. **기능 폴더 = 자기완결 단위**: 코드 + README + (필요 시) guide/design 콜로케이션.
@@ -140,8 +145,8 @@ ${indexTables(JS)}
 
 ## 5. 서버 구조 (요약)
 
-- \`local_server/routes/\` (31) — Express API 라우트
-- \`local_server/services/\` (35) — 서버 서비스(캐시·푸시·수집 등)
+- \`local_server/routes/\` (${serverCount('routes')}) — Express API 라우트
+- \`local_server/services/\` (${serverCount('services')}) — 서버 서비스(캐시·푸시·수집 등)
 - \`local_server/scheduler.js\` — 크롤러·수집 스케줄러
 - \`local_server/data/\` — 런타임 데이터 (Fly 볼륨 /app/local_server/data — 경로 변경 금지)
 - 예외: \`services/typhoon_radius.js\`·\`typhoon_message.js\` 는 서버·클라 공용 —
@@ -158,4 +163,19 @@ ${indexTables(JS)}
 
 파일을 추가·삭제·이동하면 이 도면을 재생성하고(§위 명령), 같은 커밋에 포함합니다.
 파일 역할이 바뀌면 헤더 \`역할:\` 을 고치면 인덱스도 자동 반영됩니다.
-`);
+`;
+
+// --check: 다시 만든 도면이 저장된 ARCHITECTURE.md 와 같은지만 본다(파일은 안 바꾼다).
+//   없으면: 파일을 더하고 재생성을 잊어도 아무도 모른다 — 서버 개수가 31·35 로 적힌 채 40·121 이 될 때까지 그랬다.
+if (process.argv.includes('--check')) {
+    const saved = fs.readFileSync(path.join(ROOT, 'ARCHITECTURE.md'), 'utf8');
+    if (saved === doc) { console.log('  ✅ 설계도면이 최신이다 — 프론트 JS ' + jsCount + '개'); process.exit(0); }
+    const a = saved.split('\n'), b = doc.split('\n');
+    const i = b.findIndex((l, k) => l !== a[k]);
+    console.log('  ❌ ARCHITECTURE.md 가 낡았다 — 다시 만들면 달라진다. 처음 달라지는 곳(' + (i + 1) + '행):');
+    console.log('     저장된 것: ' + (a[i] === undefined ? '(줄 없음)' : a[i]));
+    console.log('     다시 만든 것: ' + (b[i] === undefined ? '(줄 없음)' : b[i]));
+    console.log('     고치기: node scripts/refactor/gen_architecture.js > ARCHITECTURE.md');
+    process.exit(1);
+}
+process.stdout.write(doc);
