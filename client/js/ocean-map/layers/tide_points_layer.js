@@ -644,10 +644,15 @@
             if (t) body.scrollTop = Math.max(0, t.offsetTop - 40);
         });
     }
-    /** 날짜 줄을 누르면 아래로 펼친다/접는다 — 조차 게이지 + 조류(그릴 수 있을 때만). [연계] ← 월별 창 표 누름 */
+    /** 날짜 줄을 누르면 아래로 펼친다/접는다(한 번에 하나만 — 다른 날은 접힌다) — 조차 게이지 + 조류(그릴 수 있을 때만). [연계] ← 월별 창 표 누름 */
     function _toggleDay(m, tr) {
         var nx = tr.nextElementSibling;
         if (nx && nx.classList.contains('mm-detail')) { nx.remove(); tr.classList.remove('open'); return; }
+        // 하나만 펼친다 — 다른 날이 펼쳐져 있으면 접는다(사용자 2026-12-05 「하나가 열리면 다른 하나는 닫히도록 아코디언」)
+        Array.prototype.forEach.call(tr.parentNode.querySelectorAll('tr.mm-detail'), function (d) {
+            if (d.previousElementSibling) d.previousElementSibling.classList.remove('open');
+            d.remove();
+        });
         var pt = m.__pt, date = +tr.getAttribute('data-date');
         var fl = tr.getAttribute('data-flow'), rg = tr.getAttribute('data-range');
         var det = document.createElement('tr');
