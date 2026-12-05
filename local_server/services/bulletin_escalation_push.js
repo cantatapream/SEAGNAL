@@ -23,6 +23,11 @@
  *   · 처음 켠 때 · 통보문 기준으로 막 바꾼 때 · 통보문을 못 받다가(10분 넘게·보충 중) 다시 받은 첫 회차는 **기준선만**(푸시 없음).
  *   · 안내가 사라진 해역은 KEEP_MS 동안 기억한다 — 없으면: 그 해역 특보가 잠깐 비었다 돌아오는 때(해제 3분 뒤 다시 발효 — 2026-11-29 전남북부서해앞바다)
  *     같은 안내가 「새 안내」로 또 나간다.
+ *   · 시점이 **빠지는** 쪽(시점 있음 → 없음)은 다시 보내지 않는다 — 「예상시점 : 정보 없음」으로 바뀌었다고 알릴 것이 없다(사용자 말은 「시점이 추가된다던지」. 22개월 실자료에 0건).
+ *   · 보충(끊긴 동안의 통보문을 몰아 받기)이 끝난 첫 회차도 기준선만 — 보충은 한 회차 안에서 시작해 끝나기도 한다(bulletin_watch.catchUpEndMs).
+ *   · 서버를 켠 뒤 첫 회차에는 「시점 변경」을 보내지 않고 기록만 고친다 — 없으면: 배포로 시점 글 읽는 법이 바뀐 날, 살아 있는 안내가 전부 「(시점 변경)」으로 한꺼번에 나간다.
+ *   · 보내기는 묶음마다 따로, **미발송 보관함(pending)을 쓰지 않는다**(push_sender noPending). 못 보낸 묶음(서버 오류 · 점검 모드)은 기록을 되돌려 다음 분에 다시 판단한다 —
+ *     없으면: 보관함은 24시간까지 다시 보내면서 「아직 🔺 가 붙는가」를 다시 보지 않아 낡은 안내가 나가고, 밤에 못 보낸 것이 아침에 야간 거부자에게 나간다(독립 검토 2026-12-05).
  * MMIS 코드와 엮지 않는다 — 통보문 기준(services/warning_source)일 때만 보낸다.
  * ----------------------------------------------------------------------------
  * [연계]
@@ -51,8 +56,8 @@ const mdOf = (ms) => { const d = new Date(ms + 9 * 3600e3); return { m: d.getUTC
  * [연계] ← tick(이 파일)
  */
 function sigOf(it) {
-    const label = String((it && it.label) || '').replace(/\s+/g, ' ').trim();
-    const band = BANDS.find((b) => label.includes(b)) || label.replace(/\([^)]*\)/g, '').replace(/부터$/, '').trim();
+    const label = String((it && it.label) || '').replace(/\s+/g, '');   // 「늦은오후」와 「늦은 오후」는 같은 것 — 띄어쓰기는 견주지 않는다
+    const band = BANDS.find((b) => label.includes(b.replace(/\s+/g, ''))) || label.replace(/\([^)]*\)/g, '').replace(/부터$/, '');
     const day = it && it.dayMs != null ? (() => { const x = mdOf(it.dayMs); return x.m + '-' + x.d; })() : '';
     return [day, band].filter(Boolean).join(' ');
 }
@@ -111,10 +116,11 @@ function toGroups(list) {
  * [연계] ← module.exports.tick(실제) · 검사
  */
 function createEscPush({ file = FILE, source = require('./warning_source'), watch = require('./bulletin_watch'),
-    send = (groups) => require('../push_sender').sendGroups(groups), staleMs = require('./bulletin_status').STALE_MS, now = () => Date.now() } = {}) {
-    let s = null, running = false;
+    send = (groups) => require('../push_sender').sendGroups(groups, { noPending: true }), staleMs = require('./bulletin_status').STALE_MS, now = () => Date.now() } = {}) {
+    let s = null, running = false, firstTick = true;
     const load = () => { if (s) return s; try { s = JSON.parse(fs.readFileSync(file, 'utf8')); } catch (e) { if (e.code !== 'ENOENT') console.warn('[격상 가능성 푸시] 상태 파일을 못 읽어 기준선부터 다시:', e.message); s = {}; } if (!s || typeof s !== 'object' || Array.isArray(s)) s = {}; if (!s.sent || typeof s.sent !== 'object') s.sent = {}; return s; };
-    const save = () => { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file + '.tmp', JSON.stringify(s)); fs.renameSync(file + '.tmp', file); };
+    //   저장에 실패하면 메모리의 기록을 버린다(다음 분에 파일에서 다시 읽는다) — 없으면: 「보냈다」는 기록만 메모리에 남아 그 안내가 영영 안 나간다.
+    const save = () => { try { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file + '.tmp', JSON.stringify(s)); fs.renameSync(file + '.tmp', file); } catch (e) { s = null; throw e; } };
 
     /**
      * 한 번 돈다(매분). st = 통보문 기준 특보현황(bulletin_status.run 결과) · esc = 격상 가능성 계산 결과(bulletin_escalation.run 결과).
@@ -132,27 +138,42 @@ function createEscPush({ file = FILE, source = require('./warning_source'), watc
             const catchUp = !!(watch.catchingUp && watch.catchingUp());
             const stale = !st || !st.zones || !(t - (st.listsOkMs || 0) < staleMs) || !esc || !esc.items;
             if (catchUp || stale) { if (!s.held) { s.held = true; save(); } return { held: true }; }
-            const baseline = !s.active ? '처음(또는 통보문 기준으로 막 바꿈)' : s.held ? '통보문을 다시 받기 시작함' : null;
+            const baseline = !s.active ? '처음(또는 통보문 기준으로 막 바꿈)' : s.held ? '통보문을 다시 받기 시작함'
+                : (watch.catchUpEndMs && watch.catchUpEndMs() > (s.lastOkMs || 0)) ? '보충이 끝남' : null;
+            const quietChange = firstTick; firstTick = false;   // 켠 뒤 첫 회차 — 머리 주석 「서버를 켠 뒤 첫 회차에는」
             const out = [], seen = new Set();
             for (const [zone, list] of Object.entries(esc.items)) for (const it of list || []) {
                 if (!it || !KIND[it.kind] || !(it.expMs > t) || !shows(st.zones[zone], it.kind)) continue;
                 const k = zone + '|' + it.kind, sig = sigOf(it), fromBulletin = it.source === '통보문', prev = s.sent[k];
                 if (seen.has(k)) continue;   // 같은 해역·종류가 둘이면 앞의 것(통보문이 먼저 들어 있다)
                 seen.add(k);
-                if (!prev) { if (!baseline) out.push({ zone, kind: it.kind, changed: false, source: it.source, when: whenOf(it) }); s.sent[k] = { sig, source: it.source, seenMs: t }; continue; }
-                if (fromBulletin && prev.sig !== sig) { if (!baseline) out.push({ zone, kind: it.kind, changed: true, source: it.source, when: whenOf(it) }); s.sent[k] = { sig, source: it.source, seenMs: t }; continue; }
+                if (!prev) { if (!baseline) out.push({ k, prev: null, zone, kind: it.kind, changed: false, source: it.source, when: whenOf(it) }); s.sent[k] = { sig, source: it.source, seenMs: t }; continue; }
+                if (fromBulletin && prev.sig !== sig) { if (!baseline && !quietChange && sig) out.push({ k, prev, zone, kind: it.kind, changed: true, source: it.source, when: whenOf(it) }); s.sent[k] = { sig, source: it.source, seenMs: t }; continue; }
                 prev.seenMs = t;
                 if (fromBulletin && prev.source !== '통보문') prev.source = '통보문';
             }
             for (const [k, v] of Object.entries(s.sent)) if (!seen.has(k) && !(t - (v.seenMs || 0) < KEEP_MS)) delete s.sent[k];
-            s.active = true; s.held = false;
+            s.active = true; s.held = false; s.lastOkMs = t;
             const groups = toGroups(out);
-            //   상태를 먼저 저장한다 — 보내는 도중 서버가 꺼졌다 켜지면 같은 안내가 또 나간다(실패분은 push_sender 가 pending 에 남겨 다음 분에 다시 보낸다).
+            //   상태를 먼저 저장한다 — 보내는 도중 서버가 꺼졌다 켜지면 같은 안내가 또 나간다. 못 보낸 묶음은 아래에서 기록을 되돌린다.
             save();
             if (baseline) { console.log(`[격상 가능성 푸시] 기준선만 세움(푸시 없음) — ${baseline} · 지금 안내 ${seen.size}곳`); return { baseline, sent: [], groups: 0 }; }
             if (groups.length) {
                 console.log(`[격상 가능성 푸시] ${groups.length}묶음: ` + out.map((x) => `${x.zone}(${x.kind === 'wave' ? '풍랑' : '태풍'}${x.changed ? ' 시점 변경' : ''} · ${x.when || '시점 없음'})`).join(', '));
-                try { await send(groups); } catch (e) { console.warn('[격상 가능성 푸시] 보내기 실패:', e && e.message); }
+                const failed = [];
+                for (const g of groups) {
+                    let okSend = false;
+                    try { okSend = await send([g]); } catch (e) { console.warn('[격상 가능성 푸시] 보내기 실패:', e && e.message); }
+                    if (okSend) continue;
+                    const zs = new Set(g.items.flatMap((i) => i.zones)), changed = g.templateId === 'escalation_change', src = g.items[0].escSource;
+                    for (const x of out) if (zs.has(x.zone) && KIND[x.kind].typeName === g.typeName && x.changed === changed && x.source === src) failed.push(x);
+                }
+                if (failed.length && s) {   // 못 보낸 것은 보내기 전 기록으로 되돌린다 → 다음 분에 (아직 🔺 가 붙어 있으면) 다시 보낸다
+                    for (const x of failed) { if (x.prev) s.sent[x.k] = x.prev; else delete s.sent[x.k]; }
+                    save();
+                    console.warn(`[격상 가능성 푸시] ${failed.length}곳을 못 보냄(서버 오류 또는 점검 모드) — 다음 분에 다시 판단: ` + failed.map((x) => x.zone).join(', '));
+                    return { sent: out.filter((x) => !failed.includes(x)), failed, groups: groups.length };
+                }
             }
             return { sent: out, groups: groups.length };
         } finally { running = false; }

@@ -77,6 +77,26 @@ async function check(name, fn) { try { await fn(); console.log('✅', name); pas
             await p2.waitForFunction(() => { const d = [...document.querySelectorAll('#main-accordion-body .alert-card')].find((c) => c.querySelector('.zone-name span').textContent.trim() === '남해서부서쪽먼바다'); return d && !d.querySelector('.alert-details').classList.contains('hidden'); }, null, { timeout: 10000 });
             assert.deepEqual(await openNames(p2), ['남해서부서쪽먼바다']);
         });
+        await check('목록이 다시 그려져 카드가 닫혀도(푸시로 앱이 깨어나 자료를 새로 받음) 다시 펼쳐진다 — 독립 검토 2026-12-05', async () => {
+            assert.equal(await p2.evaluate(() => typeof renderApp), 'function');
+            await p2.evaluate(() => renderApp());
+            await p2.waitForFunction(() => { const d = [...document.querySelectorAll('#main-accordion-body .alert-card')].find((c) => c.querySelector('.zone-name span').textContent.trim() === '남해서부서쪽먼바다'); return d && !d.querySelector('.alert-details').classList.contains('hidden'); }, null, { timeout: 5000 });
+            assert.deepEqual(await openNames(p2), ['남해서부서쪽먼바다']);
+        });
+        await check('사용자가 화면을 만진 뒤에는 지키지 않는다 — 다시 그려져도 다시 펼치지 않는다(사용자가 닫은 카드를 억지로 열지 않게)', async () => {
+            await p2.evaluate(() => { document.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); renderApp(); });
+            await p2.waitForTimeout(1800);
+            assert.deepEqual(await openNames(p2), []);
+        });
+        await check('다른 큰 탭(해양지도)에 있다가 푸시를 눌러도 특보 화면으로 넘어와 카드가 보인다 — 독립 검토 2026-12-05', async () => {
+            await p2.evaluate(() => document.querySelector('.tab-btn[data-target="ocean-map-section"]').click());
+            await p2.waitForTimeout(400);
+            assert.equal(await p2.evaluate(() => getComputedStyle(document.getElementById('weather-alert-section')).display), 'none', '앞 조건: 특보 화면이 가려져 있어야 한다');
+            await p2.evaluate(() => { history.replaceState({}, '', '/?tab=weather-alert-section&status=escalation&zones=' + encodeURIComponent('제주도남쪽바깥먼바다')); window.checkForPushPopup(); });
+            await p2.waitForTimeout(1500);
+            const v = await p2.evaluate(() => { const d = [...document.querySelectorAll('#main-accordion-body .alert-details')].find((x) => !x.classList.contains('hidden')); if (!d) return null; const r = d.closest('.alert-card').getBoundingClientRect(); return { name: d.closest('.alert-card').querySelector('.zone-name span').textContent.trim(), h: r.height, top: r.top, bottom: r.bottom, vh: innerHeight }; });
+            assert.ok(v && v.name === '제주도남쪽바깥먼바다' && v.h > 0 && v.bottom > 0 && v.top < v.vh, JSON.stringify(v));
+        });
         await p2.close();
 
         const p3 = await openApp('?tab=weather-alert-section&status=escalation&zones=' + encodeURIComponent('동해중부안쪽먼바다'));

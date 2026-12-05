@@ -18,9 +18,9 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'escpush-'));
 let seq = 0;
 /** 실행기 하나(가짜 발송·스위치·시계). */
 function make(o = {}) {
-    const sent = [], c = { bulletin: true, catchUp: false };
-    const p = E.createEscPush({ file: o.file || path.join(tmp, 's' + (++seq) + '.json'), source: { isBulletin: () => c.bulletin }, watch: { catchingUp: () => c.catchUp },
-        send: async (g) => { sent.push(...JSON.parse(JSON.stringify(g))); return true; }, staleMs: 10 * 60e3, now: () => 0 });
+    const sent = [], c = { bulletin: true, catchUp: false, catchUpEnd: 0, sendOk: () => true, calls: 0 };
+    const p = E.createEscPush({ file: o.file || path.join(tmp, 's' + (++seq) + '.json'), source: { isBulletin: () => c.bulletin }, watch: { catchingUp: () => c.catchUp, catchUpEndMs: () => c.catchUpEnd },
+        send: async (g) => { c.calls++; const r = c.sendOk(g[0]); if (r === 'throw') throw new Error('망'); if (r) sent.push(...JSON.parse(JSON.stringify(g))); return !!r; }, staleMs: 10 * 60e3, now: () => 0 });
     return { p, sent, c };
 }
 const WAVE = { kind: 'formal', type: '풍랑', level: '주의보' };
@@ -131,6 +131,76 @@ const quiet = async (fn) => { const o = console.log, w = console.warn; console.l
         global._h = JSON.parse(JSON.stringify(a.sent));
     });
     ok('풍랑·태풍, 출처가 다르면 묶음을 나눈다 — 태풍 묶음은 typeName 태풍·level 특보', global._h.length === 2 && global._h.some((g) => g.typeName === '태풍' && g.level === '특보' && g.items.length === 2) && global._h.some((g) => g.typeName === '풍랑' && g.level === '경보'), global._h);
+
+    console.log('B2. 독립 검토(2026-12-05)에서 나온 경우');
+    ok('띄어쓰기만 다른 시간대는 같은 시점이다(「늦은오후」=「늦은 오후」 · 「이른새벽」=「이른 새벽」) — 그래도 「오후」와는 다르다', E.sigOf(it({ label: '늦은오후' })) === E.sigOf(it({ label: '늦은 오후(15시~18시)' })) && E.sigOf(it({ label: '이른새벽' })) === E.sigOf(it({ label: '이른 새벽' })) && E.sigOf(it({ label: '늦은오후' })) !== E.sigOf(it({ label: '오후' })), [E.sigOf(it({ label: '늦은오후' })), E.sigOf(it({ label: '늦은 오후(15시~18시)' }))]);
+    await quiet(async () => {
+        const a = make(), Z = { A: WAVE, B: WAVE };
+        await a.p.tick(st(T0, Z), { items: {} });
+        a.c.sendOk = () => false;                                                     // 점검 모드·서버 오류
+        let r = await a.p.tick(st(T0 + MIN, Z), { items: { A: [it()] } });
+        const f1 = [r.sent.length, (r.failed || []).length, !!a.p._state().sent['A|wave']];
+        a.c.sendOk = () => 'throw';
+        r = await a.p.tick(st(T0 + 2 * MIN, Z), { items: { A: [it()] } });
+        const f2 = [(r.failed || []).length, !!a.p._state().sent['A|wave']];
+        a.c.sendOk = () => true;
+        r = await a.p.tick(st(T0 + 3 * MIN, Z), { items: { A: [it()] } });
+        const f3 = [r.sent.length, a.sent.length];
+        r = await a.p.tick(st(T0 + 4 * MIN, Z), { items: { A: [it()] } });
+        const f4 = r.sent.length;
+        // 시점 변경을 못 보냄 → 옛 시점 기록으로 되돌아가 다음 분에 「시점 변경」으로 다시
+        a.c.sendOk = () => false;
+        await a.p.tick(st(T0 + 5 * MIN, Z), { items: { A: [it({ label: '밤(18시~24시)' })] } });
+        const sigBack = a.p._state().sent['A|wave'].sig;
+        a.c.sendOk = () => true;
+        r = await a.p.tick(st(T0 + 6 * MIN, Z), { items: { A: [it({ label: '밤(18시~24시)' })] } });
+        // 못 보낸 뒤 안내가 사라지면(🔺 꺼짐) 다시 보내지 않는다
+        a.c.sendOk = () => false; await a.p.tick(st(T0 + 7 * MIN, Z), { items: { A: [it({ label: '밤(18시~24시)' })], B: [it()] } });
+        a.c.sendOk = () => true; const n = a.sent.length; const r2 = await a.p.tick(st(T0 + 8 * MIN, { A: WAVE }), { items: { A: [it({ label: '밤(18시~24시)' })], B: [it()] } });
+        // 두 묶음 중 하나만 실패 → 실패한 쪽만 되돌린다
+        const b = make(); await b.p.tick(st(T0, Z), { items: {} });
+        b.c.sendOk = (g) => g.typeName !== '태풍';
+        const r3 = await b.p.tick(st(T0 + MIN, Z), { items: { A: [it()], B: [it({ kind: 'typhoon', source: '단기전망' })] } });
+        global._i = [f1, f2, f3, f4, sigBack, r.sent.map((x) => x.zone + (x.changed ? '*' : '')).join(), r2.sent.length, a.sent.length - n, r3.sent.map((x) => x.zone).join(), (r3.failed || []).map((x) => x.zone).join(), Object.keys(b.p._state().sent).join()];
+    });
+    ok('못 보내면(점검 모드·서버 오류·예외) 「보냄」 기록을 되돌린다 → 다음 분에 다시 보내고, 보낸 뒤에는 다시 안 보낸다', global._i[0].join() === '0,1,false' && global._i[1].join() === '1,false' && global._i[2].join() === '1,1' && global._i[3] === 0, global._i);
+    ok('「시점 변경」을 못 보내면 옛 시점 기록으로 되돌아가 다음 분에 「시점 변경」으로 다시 보낸다', global._i[4] === '12-6 새벽' && global._i[5] === 'A*', global._i);
+    ok('못 보낸 사이 그 해역의 🔺 가 꺼지면 다시 보내지 않는다(낡은 안내를 나중에 보내지 않는다) · 두 묶음 중 못 보낸 쪽만 되돌린다', global._i[6] === 0 && global._i[7] === 0 && global._i[8] === 'A' && global._i[9] === 'B' && global._i[10] === 'A|wave', global._i);
+
+    await quiet(async () => {
+        const a = make(), Z = { A: WAVE };
+        await a.p.tick(st(T0, Z), { items: {} });
+        await a.p.tick(st(T0 + MIN, Z), { items: { A: [it()] } });
+        let r = await a.p.tick(st(T0 + 2 * MIN, Z), { items: { A: [it({ dayMs: null, label: '' })] } });      // 시점이 빠짐
+        const n1 = r.sent.length;
+        r = await a.p.tick(st(T0 + 3 * MIN, Z), { items: { A: [it()] } });                                     // 다시 생김
+        const b = make(), Zb = { A: WAVE, B: WAVE };
+        await b.p.tick(st(T0, Zb), { items: {} });
+        b.c.catchUpEnd = T0 + 30e3;                                                                            // 보충이 한 회차 안에서 시작해 끝남
+        const r2 = await b.p.tick(st(T0 + MIN, Zb), { items: { A: [it()] } });
+        const r3 = await b.p.tick(st(T0 + 2 * MIN, Zb), { items: { A: [it()], B: [it()] } });
+        global._j = [n1, r.sent.map((x) => x.zone + (x.changed ? '*' : '')).join(), r2.baseline, b.sent.length, r3.sent.map((x) => x.zone).join()];
+    });
+    ok('시점이 빠지는 쪽(있음 → 없음)은 보내지 않는다 · 그 뒤 시점이 다시 생기면 「시점 변경」', global._j[0] === 0 && global._j[1] === 'A*', global._j);
+    ok('보충이 한 회차 안에서 끝나도(catchUpEndMs) 그 회차는 기준선만 · 다음 분부터는 새 안내를 보낸다', global._j[2] === '보충이 끝남' && global._j[4] === 'B' && global._j[3] === 1, global._j);
+
+    await quiet(async () => {
+        const file = path.join(tmp, 'deploy.json'), Z = { A: WAVE, B: WAVE };
+        const a = make({ file }); await a.p.tick(st(T0, Z), { items: {} }); await a.p.tick(st(T0 + MIN, Z), { items: { A: [it()] } });
+        const b = make({ file });                                                                              // 서버를 다시 켬(배포)
+        const r = await b.p.tick(st(T0 + 2 * MIN, Z), { items: { A: [it({ label: '밤(18시~24시)' })], B: [it()] } });
+        const r2 = await b.p.tick(st(T0 + 3 * MIN, Z), { items: { A: [it({ label: '낮' })], B: [it()] } });
+        global._k = [r.sent.map((x) => x.zone + (x.changed ? '*' : '')).join(), b.p._state().sent['A|wave'].sig, r2.sent.map((x) => x.zone + (x.changed ? '*' : '')).join()];
+    });
+    ok('서버를 켠 뒤 첫 회차: 「시점 변경」은 보내지 않고 기록만 고친다(새 안내는 보낸다) · 다음 분부터는 시점 변경도 보낸다', global._k[0] === 'B' && global._k[2] === 'A*', global._k);
+    {
+        const ps = fs.readFileSync(path.join(__dirname, '..', 'push_sender.js'), 'utf8'), me = fs.readFileSync(path.join(__dirname, '..', 'services', 'bulletin_escalation_push.js'), 'utf8');
+        ok('미발송 보관함(pending)을 쓰지 않는다 — sendGroups(groups, { noPending: true }) · push_sender 는 noPending 이면 보관하지 않는다', /sendGroups\(groups, \{ noPending: true \}\)/.test(me) && /failedPayloads\.length > 0 && options\.noPending\) \{[^}]*\n[^}]*console\.warn/.test(ps) && ps.indexOf('options.noPending') < ps.indexOf('savePendingPushes(merged)'));
+        const push = fs.readFileSync(path.join(__dirname, '..', 'routes', 'push.js'), 'utf8');
+        ok('푸시 기록 탭을 「level」로 넣지 않는다(관리자 격상/격하 카드가 「발송완료」로 잘못 보지 않게)', !/startsWith\('escalation'\)\)\s*\/\/|startsWith\('type_'\) \|\| payload\.templateId\.startsWith\('escalation'\)/.test(push));
+        const gi = fs.readFileSync(path.join(__dirname, '..', '..', '.gitignore'), 'utf8');
+        ok('상태 파일은 저장소에 올리지 않는다(.gitignore)', /^local_server\/data\/bulletin_escalation_push\.json$/m.test(gi));
+    }
 
     console.log('C. 문구(사용자 확정 2026-12-05)');
     {

@@ -466,7 +466,8 @@ window.AlertDetailPopup.scrollToZone = function (zoneName, status) {
 
 /**
  * 해역 여러 곳 중 **화면에서 가장 위에 있는** 특보 카드를 찾아 펼친다(특보 탭 → 해역별 특보현황 → 바다 칸 → 중분류 → 카드, 그 카드로 스크롤).
- *   카드가 아직 안 그려졌으면(앱을 막 연 때) 0.5초마다 최대 15초 기다린다 — 없으면: 푸시로 앱을 새로 열면 자료를 받기 전이라 카드를 못 찾는다.
+ *   카드가 아직 안 그려졌으면(앱을 막 연 때) 0.5초마다 최대 60초 기다린다 — 없으면: 푸시로 앱을 새로 열면 자료를 받기 전이라 카드를 못 찾는다.
+ *   펼친 뒤 10초 동안은 목록이 다시 그려져 닫히면 다시 펼친다(사용자가 화면을 만지면 그만둔다).
  *   해당 카드가 하나도 없으면(그 사이 특보가 끝남 · 관심해역에서 뺌) 아무것도 하지 않는다.
  * 예: AlertDetailPopup.openTopZoneCard(['제주도남서쪽안쪽먼바다','제주도남쪽바깥먼바다']) → 둘 중 목록에서 먼저 나오는 카드가 펼쳐진다
  * @param {string[]} zones 내부 해역 이름들 @returns {void}
@@ -480,12 +481,16 @@ window.AlertDetailPopup.openTopZoneCard = function (zones) {
         const span = card.querySelector('.zone-name span');
         return !!span && names.has(String(span.textContent || '').trim());
     });   // querySelectorAll 은 문서 순서 = 화면 위에서 아래 순서 — 처음 맞는 것이 가장 위 카드
-    let tries = 0;
-    const open = () => {
-        const card = findCard();
-        if (!card) { if (++tries < 30) setTimeout(open, 500); return; }
-        const tab = document.querySelector('[data-target="weather-alert-section"]');
-        if (tab && !tab.classList.contains('active')) tab.click();
+    //   앞서 누른 푸시의 기다림·지킴은 그만둔다(연달아 누르면 나중 것만)
+    const run = (window.AlertDetailPopup._escRun = (window.AlertDetailPopup._escRun || 0) + 1);
+    const alive = () => window.AlertDetailPopup._escRun === run;
+    let tries = 0, opened = 0, touched = false;
+    //   사용자가 화면을 만지면 지킴을 그만둔다 — 없으면: 사용자가 그 카드를 닫거나 다른 카드를 열어도 다시 펼쳐 버린다.
+    const onTouch = () => { touched = true; document.removeEventListener('pointerdown', onTouch, true); };
+    document.addEventListener('pointerdown', onTouch, true);
+    /** 그 카드를 펼친다(first = 처음 여는 때만 탭 이동·스크롤·반짝임) */
+    const show = (card, first) => {
+        if (first) { const tab = document.querySelector('[data-target="weather-alert-section"]'); if (tab) tab.click(); }   // 늘 누른다 — 다른 큰 탭(해양지도 등)에 있어도 이 버튼의 active 는 남아 있다(scrollToZone 과 같은 방식 · 독립 검토 2026-12-05)
         const mainBody = document.getElementById('main-accordion-body');
         if (mainBody && mainBody.classList.contains('collapsed')) {
             if (typeof toggleMainAccordion === 'function') toggleMainAccordion();
@@ -498,11 +503,24 @@ window.AlertDetailPopup.openTopZoneCard = function (zones) {
         document.querySelectorAll('.alert-details').forEach((d) => d.classList.add('hidden'));   // 카드는 한 번에 하나만 펼친다(카드 누름과 같은 규칙)
         const details = card.querySelector('.alert-details');
         if (details) details.classList.remove('hidden');
-        setTimeout(() => { card.scrollIntoView({ behavior: 'smooth', block: 'center' }); }, 350);   // 칸이 펼쳐지는 동안 기다린 뒤
-        card.style.boxShadow = '0 0 20px 5px rgba(255, 215, 0, 0.8)';
-        setTimeout(() => { card.style.boxShadow = ''; }, 3000);
+        setTimeout(() => { if (alive() && card.isConnected) card.scrollIntoView({ behavior: first ? 'smooth' : 'auto', block: 'center' }); }, 350);   // 칸이 펼쳐지는 동안 기다린 뒤
+        if (first) { card.style.boxShadow = '0 0 20px 5px rgba(255, 215, 0, 0.8)'; setTimeout(() => { card.style.boxShadow = ''; }, 3000); }
     };
-    open();
+    //   0.5초마다 본다. 카드가 아직 없으면 기다리고(최대 60초 — 느린 통신), 펼친 뒤에도 10초 동안은 지킨다 —
+    //   없으면: 푸시로 앱이 깨어나며 자료를 새로 받아 목록을 다시 그리면(render.js renderApp 이 목록을 비우고 새로 만든다) 방금 펼친 카드가 닫힌 채로 남는다(독립 검토 2026-12-05 재현).
+    const step = () => {
+        if (!alive() || touched) return;
+        const card = findCard();
+        if (card) {
+            const d = card.querySelector('.alert-details');
+            if (!opened) { opened = Date.now(); show(card, true); }
+            else if (d && d.classList.contains('hidden')) show(card, false);
+            if (Date.now() - opened > 10000) return;
+        } else if (!opened && ++tries >= 120) return;
+        else if (opened && Date.now() - opened > 10000) return;
+        setTimeout(step, 500);
+    };
+    step();
 };
 
 // 푸시 팝업 자동 체크 함수 (window에 등록하여 capacitor-plugins.js에서 호출 가능)

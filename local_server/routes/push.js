@@ -597,7 +597,7 @@ router.post('/api/push-custom', requireAdminOrInternal, async (req, res) => {
             status: 'sent',
             type: req.body.type || 'manual',
             tab: isManualGroupSend
-                ? (payload.templateId && (payload.templateId.startsWith('level_') || payload.templateId.startsWith('type_') || payload.templateId.startsWith('escalation'))   // 격상 가능성 안내도 이 탭(2026-12-05) · 종류 격상/격하도 관리자 「격상/격하」 탭으로(2026-11-17)
+                ? (payload.templateId && (payload.templateId.startsWith('level_') || payload.templateId.startsWith('type_'))   // 격상 가능성 안내(escalation…)는 여기 넣지 않는다 — 관리자 「격상/격하」 카드가 태풍 격상을 「발송완료」로 잘못 본다(독립 검토 2026-12-05)도 이 탭(2026-12-05) · 종류 격상/격하도 관리자 「격상/격하」 탭으로(2026-11-17)
                     ? 'level'
                     : (['time_ef_change', 'time_yn_change', 'child_time_ef_change', 'child_time_yn_change'].includes(payload.templateId)
                         ? 'change-time'
