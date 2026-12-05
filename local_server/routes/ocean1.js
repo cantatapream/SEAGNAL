@@ -412,6 +412,8 @@ router.get('/api/ocean/coastal-cctv-image/:beach/:cam', async (req, res) => {
 //   → 가공된 격자 JSON (오버레이용)
 // GET /api/ocean/khoa-stream-nearest?lat=&lon=&date=&hour=
 //   → 주어진 좌표에 가장 가까운 점 1개 (단일 좌표 조회용)
+// GET /api/ocean/khoa-stream-day?lat=&lon=&date=
+//   → 그 자리의 하루 조류(1시간 간격) + 정조·가장 센 때 (받아 둔 칸만 — 조석 칸 「조류」 줄)
 //
 // [2026-05 리팩토링]
 //   메모리 캐시·외부 fetch·5×5 평활화·양자화·결측점 필터·in-flight 중복제거·
@@ -426,6 +428,7 @@ router.get('/api/ocean/coastal-cctv-image/:beach/:cam', async (req, res) => {
 //   4) gzip 디스크 백업 → 컨테이너 재시작 시 cold-start 회피.
 
 const khoaCache = require('../services/khoa_stream_cache');
+const tidalDay = require('../services/tidal_current_day');   // 조류 하루치 정조·가장 셈(khoa-stream-day)
 
 // 현재 시각 → KHOA 가 받아들이는 (YYYYMMDD, HH) 로 변환
 function _defaultDateHour(qDate, qHour) {
@@ -529,6 +532,31 @@ router.get('/api/ocean/khoa-stream-nearest', async (req, res) => {
         console.warn('[KHOA-Nearest] upstream 실패 (외부 KHOA 문제):', e.message);
         res.status(200).json({ success: false, error: e.message, upstreamFailed: true });
     }
+});
+
+/**
+ * [GET /api/ocean/khoa-stream-day?lat=&lon=&date=YYYYMMDD]
+ * 한 자리의 그날 조류(1시간 간격)와 정조·가장 센 때 — 조석 칸 「조류」 줄(tide_points_layer.js)이 부른다.
+ * **받아 둔 칸만 쓴다(외부 호출 0)** — 칸이 지금~+72시간이라 오늘은 지금 이후만, 3일 뒤는 hours 가 빈다.
+ * 응답: { success, date, km(가장 가까운 예측 칸까지), hours:[{h, s(m/s), d(흘러가는 쪽 °)}], slack:[…], peak:[…] }
+ * 계산: services/tidal_current_day.js(currentEvents) — 사용자 확정 2026-12-05 「조류시각 넣는게 좋겠어 안 처럼」
+ */
+router.get('/api/ocean/khoa-stream-day', (req, res) => {
+    const lat = parseFloat(req.query.lat), lon = parseFloat(req.query.lon), date = String(req.query.date || '');
+    if (isNaN(lat) || isNaN(lon) || !/^\d{8}$/.test(date)) return res.status(400).json({ success: false, error: 'lat/lon/date 필수' });
+    const hours = [];
+    let at = null;
+    for (let h = 0; h < 24; h++) {
+        const e = khoaCache.peekStream(date, h);
+        const p = e && tidalDay.nearest(e.points, lat, lon);
+        if (!p) continue;
+        if (!at) at = p;
+        hours.push({ h: h, s: p.s, d: p.d });
+    }
+    const ev = tidalDay.currentEvents(hours);
+    res.set('Cache-Control', 'public, max-age=600');
+    res.json({ success: true, date: date, km: at ? Math.round(tidalDay.km(lat, lon, at.lat, at.lon) * 10) / 10 : null,
+        hours: hours, slack: ev.slack, peak: ev.peak });
 });
 
 // ============================================================================

@@ -1022,6 +1022,9 @@
             ? '<span class="ocean-tide-point-name">' + String(data.pointName || '').replace(/[&<>"']/g, '') + '</span>' : '';
         var pointBtn = data.pointId != null
             ? '<button type="button" class="tp-30d-btn" data-id="' + (+data.pointId) + '">30일 물때</button>' : '';
+        // 조석 지점이면 「조차」·「조류」 줄도(tide_points_layer.js sheetRowsHtml — 누르면 쉬운 설명) — 2026-12-05
+        var pointRows = (data.pointId != null && window.TidePoints && typeof window.TidePoints.sheetRowsHtml === 'function')
+            ? window.TidePoints.sheetRowsHtml(data) : '';
         var tideHtml =
             '<div class="ocean-tide-wrap">' +
               '<div class="ocean-tide-title-row">' +
@@ -1032,6 +1035,7 @@
               '</div>' +
               headHtml +
               peaksHtml +
+              pointRows +
               pointBtn +
             '</div>';
         // 내용이 같으면 칸을 갈아 끼우지 않는다 — 같은 그림을 다시 끼우는 것만으로도 깜빡인다(2026-11-24)

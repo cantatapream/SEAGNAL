@@ -6,6 +6,7 @@
  *         구역을 누르거나 확대하면 지점 점과 이름이 나온다. 지점을 누르면 바텀시트가 열리고
  *         조석 칸은 미리 만들어 둔 지점 파일(client/tide_data/points_<연도>/p/<id>.json)로 바로 채운다.
  *         조석 칸 아래 「30일 물때」 버튼은 오늘부터 30일의 월령·물때·만조·간조를 새 창으로 띄운다.
+ *         그 위에 「조차」(그날 물 기운 %) 줄과 「조류」(정조·가장 센 때) 줄을 붙이고, 누르면 쉬운 설명이 펼쳐진다.
  *         (초보자용: 지도 위 조석 지점 표시 + 지점 조석표 보기 기능 한 묶음)
  * ----------------------------------------------------------------------------
  * [사용자 확정 2026-12-05 — 원문]
@@ -16,12 +17,15 @@
  *  「월별 물때가 … 오늘을 기준으로 30일치를. 단, 월령, 물때, 간만조까지만 화면에 표출되도록」
  *  「추천대로 진행하자. 30일 물때는 조석 하단에 별도 버튼으로 두고 그것을 누르면 새창으로 30일 물때가 나오도록」
  *  추천(받아들임): 구역 = 대표 표준항 21곳 중 가장 가까운 곳 · 만조/간조 칸은 「시각 (높이)」만 · 자료 없는 지점은 안 보임
+ *  「조차로 하고, 그 영역을 눌렀을 때 설명이 나왔으면 좋겠어. 쉬운 설명이,」 · 「조류시각 넣는게 좋겠어 안 처럼」
+ *   (30일 물때 창은 「월령·물때·간만조까지만」 그대로 — 조차 칸을 넣지 않았다)
  * ----------------------------------------------------------------------------
  * [연계]
  *  - 사용하는 파일 : ocean-map/map/ocean_map.js(window.getOceanMap) · tide.js(getLunarDate·computeMulddae) ·
  *                    core/backbutton.js(window.PopupStack — 뒤로가기로 30일 창 닫기) ·
  *                    ocean-map/bottom-sheet/ocean_bottom_sheet1.js(window.showOceanBottomSheet)
- *  - 자료         : GET tide_data/points_2027/index.json(지점 목록) · tide_data/points_<연도>/p/<id>.json(날짜별 고조·저조)
+ *  - 자료         : GET tide_data/points_2027/index.json(지점 목록) · tide_data/points_<연도>/p/<id>.json(날짜별 고조·저조·조차)
+ *  - 서버 API      : GET /api/ocean/khoa-stream-day(조류 하루치 정조·가장 셈 — routes/ocean1.js · services/tidal_current_day.js)
  *  - 마크업        : index2.html #ocean-tide-points-toggle-btn(숨은 원래 버튼 — 사이드바 스위치가 대신 누른다)
  *  - 나를 쓰는 곳  : ocean-map/menu/ocean_menu.js(SWITCHES.tide) · ocean-map/map/ocean_map.js handleMapClick(tryHandleMapClick) ·
  *                    ocean-map/bottom-sheet/ocean_bottom_sheet3.js(fetchTideForSheet → pointAt·dayData · 「30일 물때」 버튼 표시)
@@ -100,6 +104,8 @@
                 if (t != null && lv != null) o[k + i] = { time: _hhmm(t), height: String(lv) };
             }
         });
+        if (row.range != null) o.range = row.range;   // 조차(cm) — 조석 칸 「조차」 줄
+        if (row.flow != null) o.flow = row.flow;      // 앞뒤 15일 안에서 조차가 어디쯤인지(%) — build_tide_points_year.js
         return o;
     }
     /**
@@ -182,7 +188,7 @@
             if (!m[di]) return null;
             var pack = function (d) {
                 if (!m[d]) return null;
-                var o = toSheetDay(m[d]); o.pointId = pt.id; o.pointName = pt.name; return o;
+                var o = toSheetDay(m[d]); o.pointId = pt.id; o.pointName = pt.name; o.pointLat = pt.lat; o.pointLon = pt.lon; return o;
             };
             return { yesterday: pack(ds[0]), today: pack(di), tomorrow: pack(ds[2]) };
         });
@@ -347,6 +353,98 @@
      * [연계] ← 조석 칸의 .tp-30d-btn(ocean_bottom_sheet3.js 가 그린다) / → window.PopupStack
      * @param {number} id - 지점 id
      */
+    // ── 조석 칸 「조차」·「조류」 줄 (사용자 확정 2026-12-05) ─────────────────
+    //  「조차로 하고, 그 영역을 눌렀을 때 설명이 나왔으면 좋겠어. 쉬운 설명이,」 · 「조류시각 넣는게 좋겠어 안 처럼」
+    //  두 줄 모두 누르면 쉬운 설명이 펼쳐진다(.tp-info-row → .tp-open).
+
+    var CUR_TTL = 10 * 60000;   // 조류 줄 다시 받는 간격 — 서버가 30분마다 새 예측을 받고, 오늘은 지난 시간이 빠진다
+    var _cur = {};              // 'id:YYYYMMDD' → {at, html} | {at, wait:true}
+
+    var FLOW_TIP = '조차는 하루 중 <b>가장 높은 물(만조)과 가장 낮은 물(간조)의 높이 차이</b>예요.' +
+        '<br>앞뒤 15일 가운데 차이가 가장 큰 날(사리 무렵)을 100%, 가장 작은 날(조금 무렵)을 0%로 놓고 오늘이 어디쯤인지 보여 줘요.' +
+        '<br>100%에 가까울수록 물이 많이 빠지고 많이 들어와요. 물살도 대체로 세져요.' +
+        '<br>이 숫자는 그날 이 바다의 「물 기운」이에요. 지금 이 자리에서 물이 어느 쪽으로 얼마나 빨리 흐르는지는 아래 「조류」를 보세요.';
+    var CUR_TIP = '조류는 <b>물이 흘러가는 방향과 빠르기</b>예요.' +
+        '<br><b>정조</b>는 흐름이 가장 약해지는 때(흐르는 방향이 바뀌는 무렵), <b>가장 셈</b>은 가장 빨리 흐르는 때예요. 방향은 물이 흘러가는 쪽이에요.' +
+        '<br>국립해양조사원 예측을 1시간 간격으로 본 값이라 시각은 대략(약)이에요. 예측은 지금부터 3일까지만 있어서 오늘은 지금 이후만 보여요.' +
+        '<br>예측 칸은 바다 위에 있어서, 이 지점에서 가장 가까운 칸의 값을 보여 줘요(떨어진 거리는 위에 적혀 있어요).';
+
+    /** 0~100% → 쉬운 말. 예: _flowWord(43) → '중간' */
+    function _flowWord(f) { return f >= 67 ? '사리 쪽' : f <= 33 ? '조금 쪽' : '중간'; }
+
+    /**
+     * 조차 줄 HTML(막대 + % + 쉬운 말, 누르면 설명). flow 가 없으면 ''.
+     * 예: flowRowHtml({flow:43, range:183}) → '<div class="tp-info-row tp-flow">…43% 중간…</div>'
+     * @param {object} data - dayData 의 today @returns {string}
+     */
+    function flowRowHtml(data) {
+        if (!data || data.flow == null) return '';
+        var f = Math.max(0, Math.min(100, +data.flow));
+        return '<div class="tp-info-row tp-flow" role="button" tabindex="0">' +
+            '<div class="tp-row-main"><span class="tp-row-label">조차</span>' +
+            '<span class="tp-flow-bar"><span class="tp-flow-fill" style="width:' + f + '%"></span></span>' +
+            '<span class="tp-flow-val">' + f + '% ' + _flowWord(f) + '</span>' +
+            '<i class="fa-solid fa-circle-info tp-row-i"></i></div>' +
+            '<div class="tp-row-tip">' + (data.range != null ? '이날 조차 <b>' + (+data.range) + ' cm</b> · ' : '') +
+            '<span class="tp-flow-scale">조금 0% ↔ 100% 사리</span><br>' + FLOW_TIP + '</div></div>';
+    }
+
+    /** 시각 0~23 → '약 07:00' 꼴의 'HH:00' */
+    function _hh(h) { return (h < 10 ? '0' : '') + h + ':00'; }
+
+    /**
+     * 서버 응답 → 조류 줄 안쪽 HTML. 예: _curBody({hours:[…], slack:[{h:6}], peak:[{h:9,s:.49,d:22}], km:7.9}, 20261206)
+     * @param {object} j - /api/ocean/khoa-stream-day 응답 @param {number} date - YYYYMMDD @returns {string}
+     */
+    function _curBody(j, date) {
+        if (!j || !j.success) return '<span class="tp-na">조류 예측을 불러오지 못했어요</span>';
+        if (!j.hours || !j.hours.length) return '<span class="tp-na">이 날은 조류 예측이 없어요 (지금부터 3일까지만)</span>';
+        var OS = window.OceanSheet || {}, kts = !!(OS.state && OS.state.useKts);
+        var dir = function (d) { return typeof OS.windDirToText === 'function' ? OS.windDirToText(d) : ''; };
+        var spd = function (s) { return kts ? (s * 1.944).toFixed(1) + ' kts' : (+s).toFixed(1) + ' m/s'; };
+        var from = j.hours[0].h, partial = from > 0 && date === _todayKst();
+        var slack = (j.slack || []).map(function (p) { return '<b>' + _hh(p.h) + '</b>'; }).join(' · ');
+        var peak = (j.peak || []).map(function (p) { return '<b>' + _hh(p.h) + '</b> ' + spd(p.s) + ' ' + dir(p.d); }).join(' · ');
+        return '<div>정조 ' + (slack ? '약 ' + slack : '<span class="tp-na">이 시간 안에 없음</span>') + '</div>' +
+            '<div>가장 셈 ' + (peak ? '약 ' + peak : '<span class="tp-na">이 시간 안에 없음</span>') + '</div>' +
+            '<div class="tp-cur-sub">' + (partial ? _hh(from) + ' 이후 예측' : '') +
+            (partial && j.km != null ? ' · ' : '') + (j.km != null ? '약 ' + j.km + 'km 떨어진 예측 칸 기준' : '') + '</div>';
+    }
+
+    /**
+     * 조류 줄 HTML. 받아 둔 것이 있으면 바로, 없으면 「불러오는 중」을 그리고 받으러 간다(받으면 그 자리를 채운다).
+     * 예: currentRowHtml({pointId:511, pointLat:34.7, pointLon:126.3, requestDate:20261206})
+     * @param {object} data - dayData 의 today @returns {string}
+     * [연계] → GET /api/ocean/khoa-stream-day (routes/ocean1.js · services/tidal_current_day.js)
+     */
+    function currentRowHtml(data) {
+        if (!data || data.pointLat == null || !data.requestDate) return '';
+        var k = data.pointId + ':' + data.requestDate, c = _cur[k];
+        if (!c || Date.now() - c.at > CUR_TTL) {
+            c = _cur[k] = { at: Date.now(), wait: true };
+            fetch('/api/ocean/khoa-stream-day?lat=' + data.pointLat + '&lon=' + data.pointLon + '&date=' + data.requestDate)
+                .then(function (r) { return r.ok ? r.json() : null; }, function () { return null; })
+                .then(function (j) {
+                    var html = _curBody(j, data.requestDate);
+                    if (j && j.success) _cur[k] = { at: Date.now(), html: html }; else delete _cur[k];   // 실패는 담아 두지 않는다 — 다음에 다시 받는다
+                    var els = document.querySelectorAll('.tp-cur-body[data-k="' + k + '"]');
+                    for (var i = 0; i < els.length; i++) els[i].innerHTML = html;
+                });
+        }
+        return '<div class="tp-info-row tp-cur" role="button" tabindex="0">' +
+            '<div class="tp-row-main"><span class="tp-row-label">조류</span>' +
+            '<div class="tp-cur-body" data-k="' + k + '">' + (c.html || '<span class="tp-na">조류 불러오는 중…</span>') + '</div>' +
+            '<i class="fa-solid fa-circle-info tp-row-i"></i></div>' +
+            '<div class="tp-row-tip">' + CUR_TIP + '</div></div>';
+    }
+
+    /**
+     * 조석 칸에 끼울 「조차」+「조류」 줄. 지점(dayData)일 때만 ocean_bottom_sheet3.js renderTideData 가 부른다.
+     * 예: sheetRowsHtml(today) → '<div class="tp-info-row tp-flow">…</div><div class="tp-info-row tp-cur">…</div>'
+     * @param {object} data @returns {string}
+     */
+    function sheetRowsHtml(data) { return flowRowHtml(data) + currentRowHtml(data); }
+
     function open30(id) {
         var pt = (_points || []).filter(function (p) { return p.id === id; })[0];
         if (!pt) return;
@@ -401,15 +499,18 @@
     }
     document.addEventListener('click', function (e) {
         var b = e.target && e.target.closest && e.target.closest('.tp-30d-btn');
-        if (b) { e.stopPropagation(); open30(+b.getAttribute('data-id')); }
+        if (b) { e.stopPropagation(); open30(+b.getAttribute('data-id')); return; }
+        var row = e.target && e.target.closest && e.target.closest('.tp-info-row');   // 조차·조류 줄 — 누르면 쉬운 설명을 펼친다/접는다
+        if (row) { e.stopPropagation(); row.classList.toggle('tp-open'); }
     });
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', _bind); else _bind();
 
     window.TidePoints = {
         isOn: function () { return _on; },
         loadIndex: loadIndex, pointAt: pointAt, dayData: dayData, table30: table30, open30: open30, close30: close30,
+        sheetRowsHtml: sheetRowsHtml,
         tryHandleMapClick: tryHandleMapClick,
         // 시험용(local_server/scripts/test_tide_points_layer.js)
-        _t: { regionOf: regionOf, toSheetDay: toSheetDay, events: _events, shift: _shift, hull: _hull, REPS: REPS }
+        _t: { regionOf: regionOf, toSheetDay: toSheetDay, events: _events, shift: _shift, hull: _hull, REPS: REPS, curBody: _curBody, flowRowHtml: flowRowHtml }
     };
 })();

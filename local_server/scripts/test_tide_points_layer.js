@@ -9,10 +9,11 @@
  *  ① 사이드바 「조석」 → 원래 버튼 켜짐 · 배경 해안도 · 구역 21개(지점 수 합 = 목록 수) · 끄면 레이어 숨김
  *  ② 구역을 누르면 지점이 보이는 축척(> 9.5)으로 확대
  *  ③ 지점을 누르면 바텀시트 · 조석 칸 = 지점 파일의 고조·저조(시각 「HH:MM」 · 0시 0분도 살아 있다) · 지점 이름 · 「30일 물때」 버튼
+ *  ③-3 「조차」 줄(지점 파일 flow·range, 누르면 설명) · 「조류」 줄(/api/ocean/khoa-stream-day 를 고정 응답으로 바꿔 끼움)
  *  ④ 해를 넘기는 날짜(12-31 → 01-01)도 두 해 파일을 이어 붙인다 · 파일 기간 밖 날짜는 null(시트는 평소 길) · 실측 지점 12월도 있다(2026-12-05 수집)
  *  ⑤ 30일 표 = 30줄 · 월령(음력)·물때·만조·간조 · 뒤로가기로 창 닫힘
  * [시각 의존 없음] 날짜는 모두 고정값(2027-01-15 · 2026-12-20 등)으로 직접 넘긴다. 창 줄 수(30)는 오늘과 무관하다.
- * [방법] client/ 를 그대로 올린 작은 서버 + 진짜 크로뮴. /api 는 404 · 127.0.0.1 밖 요청은 끊는다.
+ * [방법] client/ 를 그대로 올린 작은 서버 + 진짜 크로뮴. /api 는 404(조류 하루치만 고정 응답) · 127.0.0.1 밖 요청은 끊는다.
  * [연계] → client/js/ocean-map/layers/tide_points_layer.js(window.TidePoints) · ocean_menu.js(SWITCHES.tide) ·
  *          ocean_bottom_sheet3.js(fetchTideForSheet 지점 길) · ocean_map.js(handleMapClick)
  *        ← scripts/refactor/verify_all.sh SUITES
@@ -46,6 +47,13 @@ const hhmm = t => { const s = String(t).padStart(4, '0'); return s.slice(0, 2) +
     const app = express();
     app.get('/', (req, res) => res.sendFile(path.join(root, 'client/index2.html')));
     app.use(express.static(path.join(root, 'client')));
+    // 조류 하루치 — 날짜로 세 경우를 고정한다(20270115: 정조·가장 셈 있음 · 20270116: 예측 칸 없음 · 그 밖: 실패)
+    app.get('/api/ocean/khoa-stream-day', (req, res) => {
+      if (req.query.date === '20270115') return res.json({ success: true, date: '20270115', km: 7.9,
+        hours: Array.from({ length: 24 }, (_, h) => ({ h, s: 0.3, d: 22 })), slack: [{ h: 6, s: 0.14, d: 118 }, { h: 13, s: 0.13, d: 238 }], peak: [{ h: 9, s: 0.49, d: 22 }] });
+      if (req.query.date === '20270116') return res.json({ success: true, date: '20270116', km: null, hours: [], slack: [], peak: [] });
+      res.status(500).json({ success: false });
+    });
     app.use('/api', (req, res) => res.status(404).json({ ok: false }));
     server = app.listen(0, '127.0.0.1'); await new Promise(r => server.once('listening', r));
     const base = 'http://127.0.0.1:' + server.address().port;
@@ -120,6 +128,37 @@ const hhmm = t => { const s = String(t).padStart(4, '0'); return s.slice(0, 2) +
       const row = f511.rows.find(r => r.date === 20270115);
       assert.equal(card.name, '가사도'); assert.ok(card.btn);
       for (const k of ['highTide1', 'highTide2', 'lowTide1', 'lowTide2']) if (row[k + 'Time'] != null) assert.ok(card.html.includes(hhmm(row[k + 'Time'])), k + ' ' + hhmm(row[k + 'Time']));
+    });
+
+    await check('③-3 「조차」 줄 = 지점 파일 flow·range · 누르면 쉬운 설명 · 「조류」 줄 = 정조·가장 셈·거리 · 예측 없음/실패 문구', async () => {
+      const row = f511.rows.find(r => r.date === 20270115);
+      assert.ok(row.flow != null && row.range != null, '511 2027-01-15 에 flow·range 가 없다');
+      const r = await page.evaluate(async () => {
+        const c = document.getElementById('ocean-card-tide');
+        await new Promise(r => setTimeout(r, 400));
+        const flow = c.querySelector('.tp-flow'), cur = c.querySelector('.tp-cur');
+        const before = flow && getComputedStyle(flow.querySelector('.tp-row-tip')).display;
+        flow && flow.click();
+        const after = flow && getComputedStyle(flow.querySelector('.tp-row-tip')).display;
+        return { flowText: flow && flow.querySelector('.tp-flow-val').textContent, tip: flow && flow.querySelector('.tp-row-tip').textContent,
+          before, after, cur: cur && cur.querySelector('.tp-cur-body').textContent, order: [...c.querySelectorAll('.tp-flow,.tp-cur,.tp-30d-btn')].map(e => ['tp-flow', 'tp-cur', 'tp-30d-btn'].find(k => e.classList.contains(k))) };
+      });
+      assert.ok(r.flowText.startsWith(row.flow + '%'), JSON.stringify(r));
+      assert.ok(r.tip.includes(row.range + ' cm') && r.tip.includes('만조') && r.tip.includes('간조'), r.tip);
+      assert.equal(r.before, 'none'); assert.equal(r.after, 'block');
+      assert.ok(/정조 약 06:00 · 13:00/.test(r.cur) && /가장 셈 약 09:00 0\.5 m\/s 북북동/.test(r.cur) && r.cur.includes('7.9km'), r.cur);
+      assert.deepEqual(r.order, ['tp-flow', 'tp-cur', 'tp-30d-btn']);
+      const msg = await page.evaluate(async () => {
+        const out = [];
+        for (const d of [new Date(2027, 0, 16), new Date(2027, 0, 17)]) {
+          window.OceanSheet.fetchTideForSheet(window.OceanSheet.state.lat, window.OceanSheet.state.lon, d);
+          await new Promise(r => setTimeout(r, 900));
+          const b = document.querySelector('#ocean-card-tide .tp-cur-body'); out.push(b && b.textContent);
+        }
+        return out;
+      });
+      assert.ok(msg[0] && msg[0].includes('조류 예측이 없어요'), JSON.stringify(msg));
+      assert.ok(msg[1] && msg[1].includes('불러오지 못했어요'), JSON.stringify(msg));
     });
 
     await check('③-2 0시대 물때(정수 0~59)도 「00:MM」 으로 살아 있다', async () => {
