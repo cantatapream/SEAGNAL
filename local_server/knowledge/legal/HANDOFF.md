@@ -1537,6 +1537,14 @@ reach_eval 20→**18** · xref 0. **기준선은 하나도 건드리지 않았�
 ## 작업 로그 (append-only · 최신이 위)
 > 형식: `### [YYYY-MM-DD HH:MM KST] 🟢착수 / ✅완료 — 제목` + 무엇을·어떻게·진행률·다음.
 
+### [2026-12-06 00:01 KST] ✅완료 — 패치노트 맨 위 요약 상자(B안)
+style.css .promo-md > h2:first-child(+ 바로 다음 ul/ol) = 연한 파란 요약 상자 · index2 style.css 캐시표 MdSumBox_20261205 · NOTICE.md 「맨 위 요약」 규칙(3~5줄·종류 그림·본문 첫 칸) · test_notice_markdown 10/10(Quill 거친 저장 글에서 상자 확인) · verify_all: 실패 1건 test_regional_sea_ui = 기존 시각 의존 문제(자료 날짜 11.19 고정 ↔ isPdfTemperatureForToday) — 이번 변경 무관. 다음: 사용자 머지 지시 대기.
+
+
+### [2026-12-05 23:23 KST] 🟢착수 — 패치노트 맨 위 요약 상자(B안)
+사용자 「b안이 좋겠어」(2026-12-05): 마크다운 게시글 본문 첫 ## 소제목+바로 아래 목록을 연한 파란 요약 상자로(style.css .promo-md > h2:first-child). NOTICE.md 「맨 위 요약」 규칙·시험 추가.
+
+
 ### [2026-11-19 20:22 KST] ✅완료 — 공유 미리보기 그림(og:image)·설명 지정 (브랜치 claude/festive-tesla-k7ie2s)
 사용자 2026-11-19: 웹 링크 공유 시 미리보기 그림이 어디서 오는지 질문 → index2.html 에 og:title 만 있고 og:image·og:description 이 없어 메신저(카카오톡)가 페이지 첫 그림(점검 화면 로고 client/images/splash_icon_transparent.png — 모양 일치 확인)을 골라 쓰고, 설명은 카카오 기본 문구 「여기를 눌러 링크를 확인하세요.」였다. 사용자가 준 그림(1731x909 webp)을 1200x630 JPG(197KB)로 줄여 client/images/og_share.jpg 로 넣고, index2.html head 에 og:type·og:url·og:description·og:image(전체 주소 https://seagnal-server.fly.dev/images/og_share.jpg)·og:image:width/height/alt·meta description 추가. 설명 문구는 그림 속 글귀로(바꿀 수 있음). 확인: 로컬 서버에서 /images/og_share.jpg 200 image/jpeg, 페이지에 태그 7줄, simulate 회귀 없음, test_guide_tabs 77/0·test_tab_structure 42/0·check_order 통과. 남은 일: 배포 후 카카오는 미리보기를 저장해 두므로 카카오 개발자 「공유 디버거」에서 저장본 초기화 필요(사용자 계정 필요).
 
