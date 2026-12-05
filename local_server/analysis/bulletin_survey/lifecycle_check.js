@@ -69,6 +69,8 @@ function expand(token, unknown) {
  *  ① 「X바깥먼바다」「X안쪽먼바다」 = 묶음 「X먼바다」 가운데 그 말로 끝나는 곳 전부 — X 는 묶음표에 「X먼바다」가 있는 큰 해역(제주도·서해남부·동해남부…)만.
  *     「서해바깥먼바다」처럼 큰 해역 둘에 걸치는 말은 풀지 않는다(뜻이 여럿). 괄호가 가운데 든 「X바깥(북쪽, 남쪽)먼바다」(2025 시범기간 표기)도 여기서는 풀지 않는다.
  *  ② 「X먼바다」 = X안쪽먼바다 + X바깥먼바다(둘 다 있을 때만) — 「서해중부북쪽먼바다」「동해남부북쪽먼바다」.
+ *  ③ 「제주도남쪽먼바다」 = 제주 먼바다 전부(지금 4곳) · 「제주도남쪽안쪽먼바다」 = 남서쪽·남동쪽 안쪽 — 사용자 확정 2026-12-06(원문): 「1번에 가 / 2번도 안쪽 2곳이 맞아」
+ *     (1번 가 = 「4곳 전부로 통일」). 종전에는 격상 읽기만 이 둘을 알았고(자체 별칭) 특보현황은 못 읽었으며 AI 판독은 「제주도남쪽먼바다」를 바깥 2곳으로 읽었다.
  * 예: shortGroup('제주도안쪽먼바다') → ['제주도남동쪽안쪽먼바다','제주도남서쪽안쪽먼바다'] · shortGroup('서해먼바다') → null · shortGroup('제주도남부앞바다') → null(줄임 꼴이 아니다)
  * @param {string} token 공백 없는 해역 말 하나  @returns {string[]|null} 분할 전 이름일 수 있다 — 부르는 쪽이 ZONE_SPLIT.splitNames 로 바꾼다
  * [연계] ← expandRaw(이 파일 — 통보문 기준 특보현황) · services/bulletin_escalation.baseParents·resolve(격상 가능성 읽기)
@@ -77,11 +79,26 @@ function shortGroup(token) {
     const name = norm(token);
     const cur = (list) => ZONE_SPLIT.splitNames(list);   // 묶음표의 옛 이름(전환 전 「제주도남쪽바깥먼바다」)도 지금 이름으로 견준다
     if (/[()]/.test(name) || PARENTS.has(name) || ZONE_GROUP_MAP[name]) return null;
+    if (name === '제주도남쪽먼바다') return cur(ZONE_GROUP_MAP['제주도먼바다']);
+    if (name === '제주도남쪽안쪽먼바다') return ['제주도남동쪽안쪽먼바다', '제주도남서쪽안쪽먼바다'];
     const io = name.match(/^(.+?)(안쪽|바깥)먼바다$/);
     if (io && ZONE_GROUP_MAP[io[1] + '먼바다']) { const hit = cur(ZONE_GROUP_MAP[io[1] + '먼바다']).filter((p) => p.endsWith(io[2] + '먼바다')); if (hit.length) return hit; }
     const far = name.match(/^(.+)먼바다$/);
     if (far && PARENTS.has(far[1] + '안쪽먼바다') && PARENTS.has(far[1] + '바깥먼바다')) return [far[1] + '안쪽먼바다', far[1] + '바깥먼바다'];
     return null;
+}
+/**
+ * shortGroup 이 푸는 줄임 묶음 이름 전부(지금 구역 기준). 이름을 받아 푸는 것이 아니라 글에서 그 이름을 찾아야 하는 쪽이 쓴다.
+ * 예: shortGroupNames() → ['제주도남쪽먼바다', '제주도남쪽안쪽먼바다', '제주도안쪽먼바다', '제주도바깥먼바다', '서해남부안쪽먼바다', … '서해중부북쪽먼바다', …]
+ * @returns {string[]}
+ * [연계] ← services/bulletin_cancel_scanner._matchesZoneRaw(MMIS 쪽 예비특보 취소 문구 찾기) · ai_report_parser.shortGroupMap(MMIS 쪽 AI 보고서 판독의 글 미리 펼치기)
+ *        — 사용자 확정 2026-12-06 「3번에 나」(MMIS 쪽 묶음표에도 줄임 이름을 넣는다)
+ */
+function shortGroupNames() {
+    const cand = ['제주도남쪽먼바다', '제주도남쪽안쪽먼바다'];
+    for (const k of Object.keys(ZONE_GROUP_MAP)) if (/먼바다$/.test(k)) cand.push(k.replace(/먼바다$/, '안쪽먼바다'), k.replace(/먼바다$/, '바깥먼바다'));
+    for (const p of PARENTS) if (/안쪽먼바다$/.test(p)) cand.push(p.replace(/안쪽먼바다$/, '먼바다'));
+    return [...new Set(cand)].filter((n) => shortGroup(n));
 }
 /** expand 의 본체(구역 분할 전 이름 그대로). [연계] ← expand(이 파일) */
 function expandRaw(token, unknown) {
@@ -165,7 +182,7 @@ function parseCurrent(t6, unknown) {
     return { cur, kidsListed };
 }
 
-module.exports = { norm, lines, splitTop, expand, shortGroup, parseItems, parseCurrent, PARENTS, childrenOf };
+module.exports = { norm, lines, splitTop, expand, shortGroup, shortGroupNames, parseItems, parseCurrent, PARENTS, childrenOf };
 if (require.main === module) {
 const unknown = [];
 const report = { bulletins: 0, checked: 0, exact: 0, offices: {} }, examples = [];
