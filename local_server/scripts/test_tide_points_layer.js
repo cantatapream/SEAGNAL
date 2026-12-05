@@ -264,6 +264,12 @@ const hhmm = t => { const s = String(t).padStart(4, '0'); return s.slice(0, 2) +
         const o = { det: d && d.classList.contains('mm-detail'), flow: !!(d && d.querySelector('.tp-flow')), cur: !!(d && d.querySelector('.tp-cur')), open: tr.classList.contains('open') };
         tr.click(); o.closed = !(tr.nextElementSibling && tr.nextElementSibling.classList.contains('mm-detail')); return o; });
       assert.deepEqual(ex, { det: true, flow: true, cur: false, open: true, closed: true });
+      // 하나만 펼친다 — 6일을 펼친 채 7일을 누르면 6일은 접힌다(사용자 「하나가 열리면 다른 하나는 닫히도록 아코디언」)
+      const acc = await page.evaluate(() => { const m = document.getElementById('tp30-modal'), q = d => m.querySelector('tr.mm-day[data-date="' + d + '"]');
+        q('20261206').click(); q('20261207').click();
+        const o = { n: m.querySelectorAll('tr.mm-detail').length, open: [].map.call(m.querySelectorAll('tr.mm-day.open'), t => t.getAttribute('data-date')), under7: q('20261207').nextElementSibling.classList.contains('mm-detail') };
+        q('20261207').click(); o.after = m.querySelectorAll('tr.mm-detail').length; return o; });
+      assert.deepEqual(acc, { n: 1, open: ['20261207'], under7: true, after: 0 });
       // 2027-01 로 넘겨 15일 펼침 → 조류(정조·최강 유속)
       await go('next', 1);
       await page.waitForFunction(() => document.querySelector('#tp30-modal tr.mm-day[data-date="20270115"]'), null, { timeout: 8000 });

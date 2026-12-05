@@ -1537,6 +1537,10 @@ reach_eval 20→**18** · xref 0. **기준선은 하나도 건드리지 않았�
 ## 작업 로그 (append-only · 최신이 위)
 > 형식: `### [YYYY-MM-DD HH:MM KST] 🟢착수 / ✅완료 — 제목` + 무엇을·어떻게·진행률·다음.
 
+### [2026-12-05 22:50 KST] ✅완료 — 월별 물때 창 — 날짜 펼침을 하나만(아코디언)
+사용자 「하나가 열리면 다른 하나는 닫히도록 아코디언 설계를 해줘. 전체 검사는 하지 않도록 해줘 이번에는 수정 후 바로 적용」. _toggleDay 가 새 날을 펼치기 전에 다른 mm-detail 을 접는다. test_tide_points_layer.js 14 PASS / 0 FAIL(검사 한 덩이 추가). verify_all 은 사용자 지시로 돌리지 않았다. 곧바로 main 병합.
+
+
 ### [2026-12-05 22:44 KST] ✅완료 — 조석 말풍선·앵커 사흘 나눔 운영 반영(PR #1635)
 사용자 승인 「가.」. origin/main 합치기(충돌 3곳 — index2.html 판 번호·layers/README.md·tide_points_layer.js 시험용 내보내기, 양쪽 살림) → verify_all.sh 종료값 0(「전체 검증 통과」; 총정리에 찍힌 줄은 법률 자료 통계 줄) → PR #1635 병합(44809f48, 22:37 KST) → 22:44 KST 운영 확인: index 가 tide_points_layer.js?v=20261205j 를 주고 그 파일에 SPREAD_LIFT 있음, /api/tide-field/status 200. 확인 못 한 것: 실제 해안도 배경 위 모습, 실기기, 독립 검토. 남은 일: 12-06 03:30 KST 운영 refCurve 수치(예약됨) — 배우지 못한 앵커가 매일 부르는 문제는 그 수치를 본 뒤.
 
