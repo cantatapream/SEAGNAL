@@ -8,11 +8,11 @@
  * [무엇을 보나 — 사용자 확정 2026-12-05]
  *  ① 사이드바 「조석」 → 원래 버튼 켜짐 · 배경 해안도 · 구역 21개(지점 수 합 = 목록 수) · 끄면 레이어 숨김
  *  ② 구역을 누르면 지점이 보이는 축척(> 9.5)으로 확대
- *  ③ 지점을 누르면 바텀시트 · 조석 칸 = 지점 파일의 고조·저조(시각 「HH:MM」 · 0시 0분도 살아 있다) · 지점 이름(「조석」 자리) · 「월별 물때」 버튼
+ *  ③ 지점을 누르면 바텀시트 · 조석 칸 = 지점 파일의 고조·저조(시각 「HH:MM」 · 0시 0분도 살아 있다) · 지점 이름(「조석」 자리) · 제목 줄 오른쪽 끝 출처 뱃지 · 「월별 물때」 버튼
  *  ③-3 조차 영역(지점 파일 flow·range) · 조류 영역(ㆍ정조/ㆍ최강 유속, 예측 기반 뱃지, 15km 넘거나 실패면 없음) · i 안내 팝업
  *       (/api/ocean/khoa-stream-day 는 고정 응답으로 바꿔 끼움)
  *  ④ 해를 넘기는 날짜(12-31 → 01-01)도 두 해 파일을 이어 붙인다 · 파일 기간 밖 날짜는 null(시트는 평소 길) · 실측 지점 12월도 있다(2026-12-05 수집)
- *  ⑤ 월별 물때 = 자료 있는 날만 · 일(요일)·월령·물때·만조·간조 · 머리 가운데 달 넘기기(끝 달에서 막힘) · 출처 뱃지 · 위·경도 · 줄 펼침 · 뒤로가기로 닫힘
+ *  ⑤ 월별 물때 = 자료 있는 날만 · 일(요일)·월령·물때·만조·간조 · 머리 가운데 달 넘기기(끝 달에서 막힘) · 출처 뱃지·위·경도 없음 · 줄 펼침 · 뒤로가기로 닫힘
  * [시각 의존 없음] 날짜는 모두 고정값(2027-01-15 · 2026-12-20 등)으로 직접 넘긴다. 창 줄 수(30)는 오늘과 무관하다.
  * [방법] client/ 를 그대로 올린 작은 서버 + 진짜 크로뮴. /api 는 404(조류 하루치만 고정 응답) · 127.0.0.1 밖 요청은 끊는다.
  * [연계] → client/js/ocean-map/layers/tide_points_layer.js(window.TidePoints) · ocean_menu.js(SWITCHES.tide) ·
@@ -130,12 +130,16 @@ const hhmm = t => { const s = String(t).padStart(4, '0'); return s.slice(0, 2) +
         const c = document.getElementById('ocean-card-tide');
         const btn = c.querySelector('.tp-30d-btn[data-id="511"]');
         return { html: c.innerHTML, name: (c.querySelector('.ocean-tide-title .ocean-tide-point-title') || {}).textContent, title: c.querySelector('.ocean-tide-title').textContent,
-          btn: btn && btn.textContent, nameColor: getComputedStyle(c.querySelector('.ocean-tide-point-title')).color };
+          btn: btn && btn.textContent, nameColor: getComputedStyle(c.querySelector('.ocean-tide-point-title')).color,
+          src: (() => { const row = c.querySelector('.ocean-tide-title-row'), b = row && row.querySelector(':scope > .tp-badge'); if (!b) return null;
+            const R = row.getBoundingClientRect(), Bb = b.getBoundingClientRect(); return { text: b.textContent, last: row.lastElementChild === b, rightGap: Math.round(R.right - Bb.right) }; })() };
       }, p);
       const row = f511.rows.find(r => r.date === 20270115);
       assert.equal(card.name, '가사도'); assert.equal(card.btn, '월별 물때');
       assert.ok(!card.title.includes('조석'), '지점이면 제목에 「조석」 글자가 없다: ' + card.title);   // 사용자 「"조석"이라는 텍스트는 빼고」
       assert.equal(card.nameColor, 'rgb(159, 211, 255)');
+      // 출처 뱃지 — 제목 줄 오른쪽 끝(사용자 「오른쪽 정렬해서 붙여줘」)
+      assert.deepEqual(card.src, { text: 'SEA:GNAL 자체 산출', last: true, rightGap: 0 });
       for (const k of ['highTide1', 'highTide2', 'lowTide1', 'lowTide2']) if (row[k + 'Time'] != null) assert.ok(card.html.includes(hhmm(row[k + 'Time'])), k + ' ' + hhmm(row[k + 'Time']));
     });
 
@@ -226,11 +230,11 @@ const hhmm = t => { const s = String(t).padStart(4, '0'); return s.slice(0, 2) +
       assert.ok(all.every(r => r.high.concat(r.low).every(s => /^\d\d:\d\d \(-?\d+\)$/.test(s))), JSON.stringify(all[0]));
       const j15 = jan.find(r => r.date === 20270115), f15 = f511.rows.find(r => r.date === 20270115);
       assert.equal(j15.flow, f15.flow); assert.equal(j15.range, f15.range);
-      const t = await page.evaluate(() => { const T = window.TidePoints._t; return [T.addMonth(202612, 1), T.addMonth(202701, -1), T.addMonth(202712, 1), T.dms(34.483333, 'N', 'S'), T.dms(126.066667, 'E', 'W')]; });
-      assert.deepEqual(t, [202701, 202612, 202801, '34°29′00″N', '126°04′00″E']);
+      const t = await page.evaluate(() => { const T = window.TidePoints._t; return [T.addMonth(202612, 1), T.addMonth(202701, -1), T.addMonth(202712, 1)]; });
+      assert.deepEqual(t, [202701, 202612, 202801]);
     });
 
-    await check('⑤-2 「월별 물때」 창 — 머리(지명 · 가운데 달 넘기기 · 위·경도 · ×) · 출처 뱃지 · 끝 달에서 버튼 막힘 · 줄 펼침(조차·조류) · 뒤로가기로 닫힘', async () => {
+    await check('⑤-2 「월별 물때」 창 — 머리(지명 · 가운데 달 넘기기 · ×, 위·경도·출처 뱃지 없음) · 끝 달에서 버튼 막힘 · 줄 펼침(조차·조류) · 뒤로가기로 닫힘', async () => {
       // 기대 글자는 오늘과 무관하게: 첫 달(2026-12)·끝 달(2027-12)로 직접 넘겨서 본다. 달 이름은 올해가 아니면 연도를 붙인다.
       const thisYear = +new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 4);
       const lab = (y, m) => (y !== thisYear ? y + '년 ' : '') + m + '월';
@@ -246,18 +250,14 @@ const hhmm = t => { const s = String(t).padStart(4, '0'); return s.slice(0, 2) +
           prevDis: m.querySelector('.mm-prev').disabled, nextDis: m.querySelector('.mm-next').disabled,
           centered: Math.abs((nav.left + nav.right) / 2 - (r1.left + r1.right) / 2) < 1.5,
           rightOrder: [...m.querySelectorAll('.mm-right button')].map(b => b.textContent),
-          src: m.querySelector('.mm-src').textContent, llVis: getComputedStyle(m.querySelector('.mm-ll')).visibility,
+          noSrc: !m.querySelector('.mm-src, .tp-badge'), noLL: !m.querySelector('.mm-ll, .mm-ll-btn') && !/위·경도|°/.test(m.querySelector('.mm-head').textContent),
           head: [...m.querySelectorAll('th')].map(t => t.textContent).join(','), first: m.querySelector('tr.mm-day td').textContent,
           noEarly: !m.querySelector('tr.mm-day[data-date="20261204"]'), overflow: box.scrollWidth <= box.clientWidth };
       });
       assert.equal(s.disp, 'flex'); assert.equal(s.name, '가사도'); assert.equal(s.label, lab(2026, 12));
       assert.ok(s.prevDis && !s.nextDis, '첫 달이면 [<] 만 막힌다'); assert.ok(s.centered, '달 넘기기가 머리 가운데가 아니다');
-      assert.deepEqual(s.rightOrder, ['위·경도', '×']); assert.equal(s.src, 'SEA:GNAL 자체 산출'); assert.equal(s.llVis, 'hidden');
+      assert.deepEqual(s.rightOrder, ['×']); assert.ok(s.noSrc, '월별 창에 출처 뱃지가 남아 있다(사용자 「여기도 빼주고」)'); assert.ok(s.noLL, '위·경도가 남아 있다(사용자 「위경도를 빼줘」)');
       assert.equal(s.head, '일,월령,물때,만조,간조'); assert.equal(s.first, '5(토)'); assert.ok(s.noEarly); assert.ok(s.overflow, '휴대폰 폭(390)에서 표가 옆으로 넘친다');
-      // 위·경도 — 누르면 보이고 다시 누르면 숨는다
-      const ll = await page.evaluate(() => { const m = document.getElementById('tp30-modal'), b = m.querySelector('.mm-ll-btn'), el = m.querySelector('.mm-ll');
-        b.click(); const on = getComputedStyle(el).visibility; const txt = el.textContent; b.click(); return [on, getComputedStyle(el).visibility, txt]; });
-      assert.deepEqual(ll, ['visible', 'hidden', '34°29′00″N 126°04′00″E']);
       // 줄 펼침 — 2026-12-06(조류 받기 실패 → 조차만) · 다시 누르면 접힘
       const ex = await page.evaluate(async () => { const m = document.getElementById('tp30-modal'), tr = m.querySelector('tr.mm-day[data-date="20261206"]');
         tr.click(); await new Promise(r => setTimeout(r, 600)); const d = tr.nextElementSibling;
@@ -283,10 +283,10 @@ const hhmm = t => { const s = String(t).padStart(4, '0'); return s.slice(0, 2) +
       await clean(); await page.evaluate(() => window.PopupStack.popLast());
       await wait(200);
       assert.equal(await page.evaluate(() => getComputedStyle(document.getElementById('tp30-modal')).display), 'none');
-      // 표준항 지점은 「국립해양조사원 제공」
+      // 표준항 지점은 「국립해양조사원 제공」(바텀시트 제목 줄 뱃지 글자) · 목록에 없는 id 는 빈 글자
       const std = index.find(x => x.method === '표준항');
-      const src = await page.evaluate(async (id) => { window.TidePoints.openMonth(id); await new Promise(r => setTimeout(r, 300)); const t = document.querySelector('#tp30-modal .mm-src').textContent; window.TidePoints.closeMonth(); return t; }, std.id);
-      assert.equal(src, '국립해양조사원 제공');
+      const src = await page.evaluate((id) => [window.TidePoints.srcBadgeHtml({ pointId: id }), window.TidePoints.srcBadgeHtml({ pointId: -1 })], std.id);
+      assert.ok(/>국립해양조사원 제공</.test(src[0]), src[0]); assert.equal(src[1], '');
     });
 
     await check('⑥-0 같은 좌표에 지점이 여럿(고현항·통영죽도·오비리)이어도 누른 지점이 시트 기준이 된다', async () => {

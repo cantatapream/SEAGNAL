@@ -1028,13 +1028,17 @@
         // 조석 지점이면 「조차」·「조류」 영역도(tide_points_layer.js sheetRowsHtml — i 를 누르면 설명 팝업) — 2026-12-05
         var pointRows = (isPoint && window.TidePoints && typeof window.TidePoints.sheetRowsHtml === 'function')
             ? window.TidePoints.sheetRowsHtml(data) : '';
+        // 조석 지점이면 출처 뱃지(국립해양조사원 제공 / SEA:GNAL 자체 산출)를 제목 줄 오른쪽 끝에 — 사용자 2026-12-05
+        //   「이것을 이미지 2의 오른쪽에 딱 뱃지를 오른쪽 정렬해서 붙여줘」(전에는 월별 물때 창 둘째 줄에 있었다)
+        var pointSrc = (isPoint && window.TidePoints && typeof window.TidePoints.srcBadgeHtml === 'function')
+            ? window.TidePoints.srcBadgeHtml(data) : '';
         var tideHtml =
             '<div class="ocean-tide-wrap">' +
               '<div class="ocean-tide-title-row">' +
                 '<div class="ocean-tide-title"><i class="fa-solid fa-water"></i>' + (isPoint ? ' ' : '') + titleText +
                   mulddaeBadgeHtml +
                 '</div>' +
-                idwBadge +
+                idwBadge + pointSrc +
               '</div>' +
               headHtml +
               peaksHtml +
