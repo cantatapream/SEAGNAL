@@ -459,7 +459,27 @@ function _keepDeclared(release, zone) {
     if (!release || !Array.isArray(release.keeps)) return false;
     // [적대검증(c3) 결함1] keepMode=true — 유지 절의 "Z(자식)" 지정 괄호도 Z 의 유지 선언으로
     //   인정(넓은 유지 = 취소 차단 방향 = 안전).
-    return release.keeps.some(k => k.tp === release.wrnTp && _mentions(_norm(k.clause), zone, true));
+    // 줄여 쓴 묶음 이름으로 유지를 선언해도 그 안의 해역은 유지다(「제주도먼바다의 … 해제하나 제주도안쪽먼바다는 … 유지」 → 안쪽 2곳은 취소가 아니다).
+    //   없으면: 줄임 이름을 읽게 된 뒤로 「제주도남쪽먼바다 … 해제하나 제주도안쪽먼바다는 유지」가 4곳 전부의 취소로 읽혀 유지 중인 해역에 예비취소 푸시가 나간다(독립 검토 2026-12-06 재현).
+    const shortKeys = _shortKeysOf(zone);
+    return release.keeps.some(k => {
+        if (k.tp !== release.wrnTp) return false;
+        const c = _norm(k.clause);
+        return _mentions(c, zone, true) || shortKeys.some((s) => _mentionsAsGroup(c, s));
+    });
+}
+
+/**
+ * 줄여 쓴 묶음 이름(「제주도안쪽먼바다」 …) 가운데 이 해역이 들어 있는 것들.
+ * 예: _shortKeysOf('제주도남동쪽안쪽먼바다') → ['제주도남쪽먼바다', '제주도남쪽안쪽먼바다', '제주도안쪽먼바다']
+ * @param {string} zone - 부모 해역 정식 이름
+ * @returns {string[]}
+ * [연계] ← _keepDeclared · _matchesZoneRaw · matchesChild(이 파일) / → analysis/bulletin_survey/lifecycle_check.shortGroupNames·shortGroup(뜻은 통보문 쪽과 한 규칙) · config/zone_split.splitNames
+ *        lifecycle_check 가 marine_warning_crawler 를 읽으므로(서로 물림) 부를 때 읽는다.
+ */
+function _shortKeysOf(zone) {
+    const LC = require('../analysis/bulletin_survey/lifecycle_check'), ZS = require('../config/zone_split');
+    return LC.shortGroupNames().filter((k) => ZS.splitNames(LC.shortGroup(k)).indexOf(zone) !== -1);
 }
 
 function matchesZone(release, zone) {
@@ -476,10 +496,16 @@ function _matchesZoneRaw(release, zone) {
     if (_keepDeclared(release, zone)) return false;     // [5차] 유지 선언 — 직접·묶음 모든 경로 차단
     if (_explicitlyExcluded(hay, zone)) return false;   // 명시 제외 — 묶음 확장보다 우선
     if (_mentions(hay, zone)) return true;
+    // 줄임 묶음 이름으로 뺀 해역(「제주도안쪽먼바다를 제외한 제주도남쪽먼바다의 … 해제」)은 묶음으로도 안 맞춘다 — 위 명시 제외와 같은 뜻(독립 검토 2026-12-06).
+    const shortKeys = _shortKeysOf(zone);
+    if (shortKeys.some((k) => _explicitlyExcluded(hay, k))) return false;
     for (const key of Object.keys(ZONE_GROUP_MAP)) {
         if (ZONE_GROUP_MAP[key].indexOf(zone) !== -1 && _mentionsAsGroup(hay, key)) return true;
     }
-    return false;
+    // 줄여 쓴 묶음 이름(「제주도바깥먼바다」「제주도안쪽먼바다」「제주도남쪽먼바다」 …) — 묶음표에는 없지만 기상청이 쓰는 꼴. 뜻은 통보문 쪽과 한 규칙
+    //   (lifecycle_check.shortGroup)을 같이 쓴다(사용자 확정 2026-12-06 「3번에 나」). 없으면: 「제주도바깥먼바다의 풍랑 예비특보는 … 해제」를 어느 구역의
+    //   취소로도 못 알아봐 예비취소가 확정되지 않는다.
+    return shortKeys.some((key) => _mentionsAsGroup(hay, key));
 }
 
 /**
@@ -509,7 +535,8 @@ function matchesChild(release, zone, child) {
     const fullC = _norm(child);
     if (_mentions(hay, fullC)) return true;   // 0순위 — 정식명 직접
     // 0.5순위 — 묶음명/부모명 + 중 + 단축명 (취소 절 안에서만: hay 가 이미 clause 한정)
-    const prefixes = [zone].concat(Object.keys(ZONE_GROUP_MAP).filter(k => ZONE_GROUP_MAP[k].indexOf(zone) !== -1));
+    const prefixes = [zone].concat(Object.keys(ZONE_GROUP_MAP).filter(k => ZONE_GROUP_MAP[k].indexOf(zone) !== -1))
+        .concat(_shortKeysOf(zone));   // 줄임 묶음 이름 + 중 + 자식(「서해남부안쪽먼바다 중 조도부근평수구역」)도 같은 꼴이다
     if (prefixes.some(p => _mentionsChildViaGroup(hay, p, shortC))) return true;
     // 0.7순위 — [2026-07-14 대구 실물형] 부모명에 직접 붙은 지정 괄호("경북남부앞바다(평수구역)의
     //   …해제")는 취소 범위의 권위: 나열된 자식만 확정, 빠진 자식은 부모 대표 금지.

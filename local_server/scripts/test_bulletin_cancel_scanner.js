@@ -184,5 +184,75 @@ const ts = sc._reportIssuedAtMs('pwn:202607110930:16');
 ok('[적대검증 1] 발행시각 파싱(KST)', ts === Date.UTC(2026, 6, 11, 0, 30));
 ok('발행시각 파싱 불가 → null', sc._reportIssuedAtMs('garbage') === null);
 
-console.log(`\n[bulletin_cancel_scanner] ${pass} PASS / ${fail} FAIL`);
-process.exit(fail ? 1 : 0);
+// ── [2026-12-06] 줄여 쓴 묶음 이름 — MMIS 쪽도 통보문 쪽과 같은 뜻으로(사용자 확정 「3번에 나」) ─────────────
+//   사용자 원문: 「제주도바깥먼바다는 제주도남서쪽바깥먼바다와 제주도남동쪽바깥먼바다를 합쳐서 표현하는거고 제주도안쪽먼바다는 제주도남서쪽안쪽먼바다와
+//   제주도남동쪽안쪽먼바다를 합쳐서 표현하는것이며 제주도먼바다는 이 4개 개소를 모두 포함한 것을 의미해.」 · 「1번에 가 / 2번도 안쪽 2곳이 맞아 / 3번에 나」
+{
+    const ZS = require('../config/zone_split');
+    const SW = '제주도남서쪽바깥먼바다', SE = '제주도남동쪽바깥먼바다', IW = '제주도남서쪽안쪽먼바다', IE = '제주도남동쪽안쪽먼바다';
+    const END = '의 풍랑 예비특보는 발표 가능성이 낮아져 해제합니다';
+    const hits = (text, zones) => { const r = P(text)[0]; return zones.filter((z) => r && sc.matchesZone(r, z)).join(','); };
+    const ALL = [SW, SE, IW, IE];
+    ZS._forceForTest(true);   // 지금 구역(전환 뒤) 기준
+    try {
+        ok('줄임 묶음: 「제주도바깥먼바다」 해제 = 바깥 두 곳만(종전: 맞는 구역 없음)', hits('제주도바깥먼바다' + END, ALL) === [SW, SE].join(','));
+        ok('줄임 묶음: 「제주도안쪽먼바다」 해제 = 안쪽 두 곳만', hits('제주도안쪽먼바다' + END, ALL) === [IW, IE].join(','));
+        ok('줄임 묶음: 「제주도남쪽먼바다」 = 네 곳 · 「제주도남쪽안쪽먼바다」 = 안쪽 두 곳', hits('제주도남쪽먼바다' + END, ALL) === ALL.join(',') && hits('제주도남쪽안쪽먼바다' + END, ALL) === [IW, IE].join(','));
+        ok('줄임 묶음(같은 꼴): 「서해남부바깥먼바다」 = 북쪽·남쪽 바깥만 — 안쪽·서해중부는 아니다',
+            hits('서해남부바깥먼바다' + END, ['서해남부북쪽바깥먼바다', '서해남부남쪽바깥먼바다', '서해남부북쪽안쪽먼바다', '서해중부남쪽바깥먼바다']) === '서해남부북쪽바깥먼바다,서해남부남쪽바깥먼바다');
+        ok('줄임 묶음 + 유지 선언: 「…해제하나 제주도남동쪽바깥먼바다는 … 유지」 → 남동쪽은 빠진다',
+            hits('제주도바깥먼바다의 풍랑 예비특보는 발표 가능성이 낮아져 해제하나 제주도남동쪽바깥먼바다는 풍랑 예비특보를 유지합니다', ALL) === SW);
+        ok('줄임 묶음 + 괄호로 한쪽만: 「제주도바깥먼바다(제주도남서쪽바깥먼바다)」 → 괄호 안만', hits('제주도바깥먼바다(제주도남서쪽바깥먼바다)' + END, ALL) === SW);
+        ok('종전 묶음·옛 이름은 그대로: 「제주도먼바다」 = 네 곳 · 「제주도남쪽바깥먼바다」 = 바깥 두 곳', hits('제주도먼바다' + END, ALL) === ALL.join(',') && hits('제주도남쪽바깥먼바다' + END, ALL) === [SW, SE].join(','));
+        ok('뜻이 여럿인 말은 여전히 안 맞춘다 — 「서해바깥먼바다」', hits('서해바깥먼바다' + END, ['서해남부북쪽바깥먼바다', '서해중부남쪽바깥먼바다']) === '');
+        // AI 보고서 판독(ai_report_parser) — 글을 AI 에게 주기 전에 줄임 묶음 이름도 펼친다. 지시문(SYSTEM_INSTRUCTION)은 건드리지 않았다.
+        if (!process.env.GEMINI_API_KEY) process.env.GEMINI_API_KEY = 'test-no-call';   // 맨 끝 검사가 parseNoticeWithAI 를 가짜 AI 로 돌린다 — 그 파일은 읽힐 때 열쇠 유무를 굳힌다(실제 호출 없음)
+        const AP = require('../ai_report_parser'), log = console.log; let out1, out2, gm;
+        console.log = () => {};
+        try { out1 = AP.resolveParenthesizedZones('제주도바깥먼바다, 제주도안쪽먼바다에 풍랑주의보'); out2 = AP.resolveParenthesizedZones('제주도남동쪽안쪽먼바다, 강원북부앞바다에 풍랑주의보'); gm = AP.groupMapWithShort(); } finally { console.log = log; }
+        ok('AI 보고서 판독: 「제주도바깥먼바다, 제주도안쪽먼바다」를 네 곳 이름으로 미리 펼친다(종전: 그대로 둠)', ALL.every((z) => out1.includes(z)) && !/제주도바깥먼바다|제주도안쪽먼바다/.test(out1));
+        ok('AI 보고서 판독: 정식 이름만 있는 글은 한 글자도 안 바뀐다', out2 === '제주도남동쪽안쪽먼바다, 강원북부앞바다에 풍랑주의보');
+        ok('AI 보고서 판독: 합친 표는 묶음표 21개를 그대로 담고 줄임 이름을 더한다', Object.keys(require('../config/zone_group_map').ZONE_GROUP_MAP).every((k) => JSON.stringify(gm[k]) === JSON.stringify(require('../config/zone_group_map').ZONE_GROUP_MAP[k]))
+            && JSON.stringify(gm['제주도남쪽먼바다'].slice().sort()) === JSON.stringify(ALL.slice().sort()) && !gm['서해바깥먼바다']);
+        // [독립 검토 2026-12-06 반영] 줄임 이름으로 한 유지·제외·자식 지목 — 고치기 전 코드로는 아래 6건이 실패한다.
+        const KEEP = '의 풍랑 예비특보는 발표 가능성이 낮아져 해제하나 제주도안쪽먼바다는 풍랑 예비특보를 유지합니다';
+        ok('줄임 이름으로 유지 선언: 「제주도남쪽먼바다 … 해제하나 제주도안쪽먼바다는 … 유지」 → 바깥 두 곳만(종전: 네 곳 전부)', hits('제주도남쪽먼바다' + KEEP, ALL) === [SW, SE].join(','));
+        ok('줄임 이름으로 유지 선언: 묶음표 이름 「제주도먼바다 … 해제하나 제주도안쪽먼바다는 … 유지」도 바깥 두 곳만', hits('제주도먼바다' + KEEP, ALL) === [SW, SE].join(','));
+        ok('줄임 이름을 제외: 「제주도안쪽먼바다를 제외한 제주도남쪽먼바다」 → 바깥 두 곳만 · 「제주도바깥먼바다를 제외한 제주도먼바다」 → 안쪽 두 곳만',
+            hits('제주도안쪽먼바다를 제외한 제주도남쪽먼바다' + END, ALL) === [SW, SE].join(',') && hits('제주도바깥먼바다를 제외한 제주도먼바다' + END, ALL) === [IW, IE].join(','));
+        {
+            const Pz = '서해남부남쪽안쪽먼바다', kid = Pz + '중조도부근평수구역', r = P('서해남부안쪽먼바다 중 조도부근평수구역' + END)[0];
+            ok('줄임 이름 + 중 + 자식: 「서해남부안쪽먼바다 중 조도부근평수구역」 → 그 자식만(부모는 아니다)', !!r && sc.matchesChild(r, Pz, kid) === true && sc.matchesZone(r, Pz) === false);
+        }
+        {
+            let o3, o4, o5; console.log = () => {};
+            try { o3 = AP.resolveParenthesizedZones('동해남부북쪽먼바다(24일 02시 해제)의 풍랑특보는 해제하나'); o4 = AP.resolveParenthesizedZones('제주도바깥먼바다(제주도남서쪽바깥먼바다)에 풍랑주의보');
+                o5 = AP.resolveParenthesizedZones('제주도앞바다(제주도동부앞바다)에 풍랑주의보'); } finally { console.log = log; }
+            ok('AI 보고서 판독: 줄임 이름 뒤 괄호가 해역이 아니면 이름을 지우지 않는다(2026-04 통보문 꼴 — 종전: 「24일 02시 해제의 …」로 해역이 사라짐)',
+                o3 === '동해남부북쪽안쪽먼바다, 동해남부북쪽바깥먼바다(24일 02시 해제)의 풍랑특보는 해제하나');
+            ok('AI 보고서 판독: 줄임 이름 뒤 괄호가 해역이면 괄호 안만 · 묶음표 이름 쪽은 종전 그대로', o4 === '제주도남서쪽바깥먼바다에 풍랑주의보' && o5 === '제주도동부앞바다에 풍랑주의보');
+            const mk = (zones, command) => ({ type: '풍랑', command, zones });
+            const ev = [mk([IE, IW, '제주도남부앞바다'], '해제'), mk([IE, IW], '발표')];
+            AP.validateParenthesisZones(ev, '풍랑주의보 해제: 제주도전해상(제주도안쪽먼바다, 제주도남부앞바다)\n풍랑주의보 발표: 제주도안쪽먼바다');
+            ok('AI 보고서 판독: 괄호 안 줄임 이름도 지목으로 센다 — 다른 사건의 안쪽 두 곳을 남부앞바다로 바꾸지 않는다(종전: 바뀜)', JSON.stringify(ev[1].zones) === JSON.stringify([IE, IW]));
+        }
+    } finally { ZS._forceForTest(false); }
+    ok('전환 전 기준: 「제주도바깥먼바다」 해제 = 제주도남쪽바깥먼바다 한 곳', hits('제주도바깥먼바다' + END, ['제주도남쪽바깥먼바다', IW, IE]) === '제주도남쪽바깥먼바다');
+}
+
+// [독립 검토 2026-12-06] AI 가 줄임 이름으로 답해도 펼친다(parseNoticeWithAI 뒤처리) — 이 길을 지키는 검사가 없어 묶음표로 되돌려도 통과했다.
+//   AI 호출은 가짜로 바꿔 끼운다(실제 호출 없음).
+(async () => {
+    const ZS = require('../config/zone_split'), baiPath = require.resolve('../services/bulletin_ai'), keep = require.cache[baiPath], log = console.log, warn = console.warn;
+    require.cache[baiPath] = { id: baiPath, filename: baiPath, loaded: true, exports: { call: async () => ({ success: true, keyLabel: 'stub',
+        text: JSON.stringify({ hasContent: true, events: [{ type: '풍랑', command: '발표', zones: ['제주도바깥먼바다'], tmEf: '2026년 12월 06일 06시 00분' }] }) }) } };
+    ZS._forceForTest(true); console.log = () => {}; console.warn = () => {};
+    let r = null, err = null;
+    try { r = await require('../ai_report_parser').parseNoticeWithAI('제주지방기상청 풍랑주의보 발표: 제주도남서쪽바깥먼바다, 제주도남동쪽바깥먼바다', ''); } catch (e) { err = e; }
+    finally { console.log = log; console.warn = warn; ZS._forceForTest(false); if (keep) require.cache[baiPath] = keep; else delete require.cache[baiPath]; }
+    if (err) console.log('❌ parseNoticeWithAI 예외:', err && err.message);
+    ok('AI 보고서 판독: AI 가 「제주도바깥먼바다」로 답해도 바깥 두 곳으로 펼친다', !!r && Array.isArray(r.data) && r.data.length === 1
+        && JSON.stringify(r.data[0].zones.slice().sort()) === JSON.stringify(['제주도남동쪽바깥먼바다', '제주도남서쪽바깥먼바다']));
+    console.log(`\n[bulletin_cancel_scanner] ${pass} PASS / ${fail} FAIL`);
+    process.exit(fail ? 1 : 0);
+})();
