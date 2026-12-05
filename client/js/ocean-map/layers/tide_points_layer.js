@@ -2,8 +2,10 @@
  * ============================================================================
  * 파일명: client/js/ocean-map/layers/tide_points_layer.js
  * 역할  : 해양종합정보 [전체 메뉴] > 해양기상정보 > 「조석」 스위치.
- *         켜면 해안도 위에 바다타임 지점(약 1,560곳)을 21개 구역으로 묶어 보여 주고,
- *         구역을 누르거나 확대하면 지점 점과 이름이 나온다. 지점을 누르면 바텀시트가 열리고
+ *         켜면 해안도 위에 바다타임 지점(약 1,560곳)을 21개 구역 말풍선(「목포 192곳」)으로 보여 주고,
+ *         구역을 누르거나 확대하면 지점 말풍선이 나온다. 가까운 지점은 「○○ 등 N개소」로 묶이고 누르면 확대되며 풀린다.
+ *         즐겨찾기한 지점(바텀시트 ☆)은 노란 ★ 말풍선으로 묶이지 않고 언제나(전국 화면에서도) 따로 보인다.
+ *         지점 말풍선을 누르면 바텀시트가 열리고
  *         조석 칸은 미리 만들어 둔 지점 파일(client/tide_data/points_<연도>/p/<id>.json)로 바로 채운다.
  *         조석 칸 아래 「월별 물때」 버튼은 그 달의 일·월령·물때·만조·간조 창을 띄운다([<] N월 [>] 로 넘기고, 줄을 누르면 그날 조차·조류가 펼쳐진다).
  *         그 위에 「조차」(그날 물 기운 % 게이지) 영역과 「조류」(정조·최강 유속) 영역을 붙이고, i 를 누르면 쉬운 설명 팝업이 뜬다.
@@ -32,6 +34,7 @@
  *  - 서버 API      : GET /api/ocean/khoa-stream-day(조류 하루치 정조·가장 셈 — routes/ocean1.js · services/tidal_current_day.js)
  *  - 마크업        : index2.html #ocean-tide-points-toggle-btn(숨은 원래 버튼 — 사이드바 스위치가 대신 누른다)
  *  - 나를 쓰는 곳  : ocean-map/menu/ocean_menu.js(SWITCHES.tide) · ocean-map/map/ocean_map.js handleMapClick(tryHandleMapClick) ·
+ *                    ocean-map/cctv/ocean_cctv.js(바텀시트 ☆ — 조석 지점 시트면 isFav·toggleFav) ·
  *                    ocean-map/bottom-sheet/ocean_bottom_sheet3.js(fetchTideForSheet → pointAt·dayData · sheetRowsHtml · 「월별 물때」 버튼 표시)
  *  - 스타일        : js/ocean-map/layers/tide_points_layer.css
  *  - 시험          : local_server/scripts/test_tide_points_layer.js
@@ -55,13 +58,16 @@
         ['울릉도', 37.491, 130.913], ['제주', 33.527, 126.543], ['성산포', 33.474, 126.927], ['서귀포', 33.24, 126.561],
         ['모슬포', 33.214, 126.251]
     ];
-    var COLORS = ['#1e88e5', '#43a047', '#fb8c00', '#8e24aa', '#e53935', '#00897b', '#6d4c41'];
-    var REGION_MAX_ZOOM = 9.5;   // 이보다 멀면 구역, 가까우면 지점
-    var NAME_MIN_ZOOM = 10;      // 지점 이름은 이만큼 가까울 때부터(겹치면 한쪽을 숨긴다)
-    var SHAPE_KM = 60;           // 구역 모양은 대표항 60km 안 지점으로만 그린다 — 백령도·이어도·독도 같은 먼 섬이 모양을 길게 늘이지 않게(소속은 그대로)
+    var REGION_MAX_ZOOM = 9.5;   // 이보다 멀면 구역 말풍선, 가까우면 지점·묶음 말풍선
+    var LS_FAV = 'seagnal_tide_fav_v1';   // 즐겨찾기한 지점 id 목록(기기 저장소) — 해양종합정보 위치 즐겨찾기(하단 줄)와 따로 둔다
+    var GROUP_PX = [92, 34];     // 말풍선 하나가 차지하는 화면 크기(가로·세로 화면점) — 이 안에 드는 지점은 한 묶음. 없으면 말풍선이 서로 덮어 못 누른다
+    var SPLIT_ZOOM = 14.5;       // 이보다 가까우면 거리로 묶지 않는다 — 없으면 같은 좌표 지점 묶음은 눌러도 끝없이 확대만 된다(여기부터는 눌러서 펼친다)
+    var SPREAD_LIFT = 20;        // 펼친 말풍선을 띄우는 높이(화면점) — 그만큼 꼬리가 길어져 같은 자리를 가리킨다
+    var SPREAD_GAP = 6;          // 펼친 말풍선 사이 틈
+    var SHAPE_KM = 60;           // 구역 말풍선 자리는 대표항 60km 안 지점의 가운데 — 백령도·이어도·독도 같은 먼 섬이 자리를 끌고 가지 않게(소속은 그대로)
 
     var _on = false, _map = null, _points = null, _byKey = {}, _loading = null;
-    var _regionLayer = null, _pointLayer = null, _nameLayer = null;
+    var _regionLayer = null, _bubbleLayer = null, _favLayer = null, _fav = null, _lastRes = null, _spread = null;
     var _files = {};     // '2027:511' → Promise<rows 지도 {date: row}|null>
     var _active = null;  // 마지막으로 누른 지점 — 같은 좌표에 지점이 둘 이상(19묶음 39곳)이라 좌표만으론 못 가린다(독립 검토 2026-12-05)
 
@@ -202,74 +208,191 @@
         var d = new Date(Date.now() + 9 * 3600000);
         return d.getUTCFullYear() * 10000 + (d.getUTCMonth() + 1) * 100 + d.getUTCDate();
     }
-    // ── 지도 ──────────────────────────────────────────────────────────────
+    // ── 지도 — 말풍선(사용자 확정 2026-12-05 밤 — 시안에서 「1-A 2-C 3-A」 선택) ─────────────────────
+    //  원문: 「텍스트와 작은 점만 있다보니 누르기가 쉽지않아 특히 손으로 누르기는. 따라서 약간 이런 말풍선 느낌으로 되어있고
+    //   그 말풍선을 누르면 해당 바텀시트가 열렸으면 좋겠고, 너무 많은 말풍선이 나오면 지저분하잖아 ?
+    //   그래서 불부기도 등 0개소 이렇게 말풍선을 만들어서 그것을 누르면 확대되면서 다양하게 보일 수 있도록 했으면 좋겠어.」
+    //  「특히 즐겨찾기를 하면 즐겨찾기한 말풍선은 무조건 묶이지 않고 화면에 표출되어야 하고, 인근에 즐겨찾기한것이
+    //   근접위치에 다수라도 각각 표출되었으면 좋겠어.」 · 「조석에서 즐겨찾기한 위치는 하단에 나오는 것이 아니라 지도에 표시되도록 해줘.」 ·
+    //  「말풍선 색을 좀 밝은 색으로 하는게 좋겠어.」 · (구역 색) 「뭔가 엉성한데 ? 다른 안을 제시해봐」 → 2-C 테두리 없이 말풍선만
+    //  즐겨찾기는 바텀시트 ☆ 로 켜고 끈다(사용자 「맞아」) — ocean_cctv.js 의 ☆ 처리가 조석 지점 시트일 때 isFav·toggleFav 를 부른다.
 
-    /** 점들의 볼록 껍질(투영 좌표). 예: _hull([[0,0],[2,0],[1,1],[1,3]]) → [[0,0],[2,0],[1,3]] */
-    function _hull(pts) {
-        var p = pts.slice().sort(function (a, b) { return a[0] - b[0] || a[1] - b[1]; });
-        if (p.length < 3) return p;
-        var cross = function (o, a, b) { return (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]); };
-        var lo = [], up = [], i;
-        for (i = 0; i < p.length; i++) { while (lo.length >= 2 && cross(lo[lo.length - 2], lo[lo.length - 1], p[i]) <= 0) lo.pop(); lo.push(p[i]); }
-        for (i = p.length - 1; i >= 0; i--) { while (up.length >= 2 && cross(up[up.length - 2], up[up.length - 1], p[i]) <= 0) up.pop(); up.push(p[i]); }
-        lo.pop(); up.pop();
-        return lo.concat(up);
+    /** 말풍선 색(3-A 흰색 · 묶음은 옅은 파랑 · 즐겨찾기는 노랑 · 구역은 흰색) — [바탕, 테두리, 글자] */
+    var SKIN = { pt: ['#ffffff', '#2f6fc2', '#12305c'], grp: ['#e6f1ff', '#2f6fc2', '#12305c'], fav: ['#fff3bf', '#e0a100', '#5a3d00'], rg: ['#ffffff', '#2f6fc2', '#12305c'] };
+
+    /** 즐겨찾기 지점 id 모음 {id:true} — 기기 저장소에서 한 번 읽는다 */
+    function _favLoad() {
+        if (_fav) return _fav;
+        _fav = {};
+        try { (JSON.parse(localStorage.getItem(LS_FAV) || '[]') || []).forEach(function (id) { _fav[id] = true; }); } catch (e) { _fav = {}; }
+        return _fav;
     }
-    /** '#1e88e5' → 'rgba(30,136,229,a)' */
-    function _rgba(hex, a) { var n = parseInt(hex.slice(1), 16); return 'rgba(' + (n >> 16) + ',' + ((n >> 8) & 255) + ',' + (n & 255) + ',' + a + ')'; }
+    /** 그 지점이 즐겨찾기인가. 예: isFav(511) → false  [연계] ← ocean_cctv.js _updateSheetFavButton */
+    function isFav(id) { return !!_favLoad()[id]; }
+    /**
+     * 즐겨찾기를 켜거나 끄고 지도 말풍선을 다시 그린다. 예: toggleFav(511) → true(켜짐)
+     * [연계] ← ocean_cctv.js _onSheetFavBtnClick(조석 지점 시트의 ☆) — 화면 하단 즐겨찾기 줄에는 넣지 않는다(사용자 정정)
+     * @param {number} id - 지점 id @returns {boolean} 바뀐 뒤 상태
+     */
+    function toggleFav(id) {
+        var f = _favLoad();
+        if (f[id]) delete f[id]; else f[id] = true;
+        try { localStorage.setItem(LS_FAV, JSON.stringify(Object.keys(f).map(Number))); } catch (e) { console.warn('[TidePoints] 즐겨찾기 저장 실패:', e); }
+        _refreshBubbles(true);
+        return !!f[id];
+    }
 
-    /** 구역·지점·이름 레이어를 만든다(처음 켤 때 한 번). [연계] → window.getOceanMap (ocean_map.js) */
+    /**
+     * 화면에서 가까운 지점끼리 묶는다(즐겨찾기는 빼고). 목록 순서대로 보며, 먼저 생긴 묶음의 첫 지점에서 가로 GROUP_PX[0]·세로 GROUP_PX[1]
+     * 화면점 안이면 그 묶음에 든다. 화면 범위와 무관하게 전체 지점으로 묶으므로 지도를 밀어도 묶음이 바뀌지 않는다(축척이 바뀔 때만 바뀐다).
+     * 예: groupPoints([{id:1,mx:0,my:0},{id:2,mx:50,my:0},{id:3,mx:5000,my:0}], 1, {}) → [{pts:[1,2], x:25, y:0, rep:1}, {pts:[3], …}]
+     * @param {Array<{id:number,mx:number,my:number}>} pts - 지점(mx·my = 지도 투영 좌표) @param {number} res - 화면점 하나의 지도 길이
+     * @param {object} fav - {id:true} @returns {Array<{pts:Array, x:number, y:number, rep:object}>} rep = 묶음 가운데에서 가장 가까운 지점(묶음 이름)
+     */
+    function groupPoints(pts, res, fav) {
+        var gx = GROUP_PX[0] * res, gy = GROUP_PX[1] * res, out = [], cells = {};
+        pts.forEach(function (p) {
+            if (fav[p.id]) return;
+            var cx = Math.floor(p.mx / gx), cy = Math.floor(p.my / gy), g = null, i, j, k, arr;
+            for (i = -1; i <= 1 && !g; i++) for (j = -1; j <= 1 && !g; j++) {
+                arr = cells[(cx + i) + ':' + (cy + j)];
+                if (arr) for (k = 0; k < arr.length; k++) if (Math.abs(arr[k].sx - p.mx) < gx && Math.abs(arr[k].sy - p.my) < gy) { g = arr[k]; break; }
+            }
+            if (g) { g.pts.push(p); return; }
+            g = { sx: p.mx, sy: p.my, pts: [p] }; out.push(g);
+            (cells[cx + ':' + cy] = cells[cx + ':' + cy] || []).push(g);
+        });
+        out.forEach(function (g) {
+            var x = 0, y = 0, bd = Infinity;
+            g.pts.forEach(function (p) { x += p.mx; y += p.my; });
+            g.x = x / g.pts.length; g.y = y / g.pts.length;
+            g.pts.forEach(function (p) { var d = Math.abs(p.mx - g.x) + Math.abs(p.my - g.y); if (d < bd) { bd = d; g.rep = p; } });
+        });
+        return out;
+    }
+
+    var _imgCache = {};
+    /**
+     * 말풍선 그림(둥근 네모 + 아래 꼬리). 같은 글·같은 종류는 한 번만 그린다.
+     * 예: _bubble('불무기도', ' 등 5개소', 'grp') → {img: <canvas>, scale: 0.5}
+     * @param {string} main - 굵은 글 @param {string} sub - 뒤에 붙는 가는 글('' 가능) @param {string} kind - SKIN 의 열쇠
+     * @param {number} [dx] - 펼친 묶음: 말풍선을 지점에서 옆으로 옮기는 화면점(+ 오른쪽). 꼬리가 길어지고 기울어 지점을 가리킨다
+     * @returns {{img:HTMLCanvasElement, scale:number, ax:number}} ax = 꼬리 끝의 그림 안 가로 자리(그림 화소)
+     */
+    function _bubble(main, sub, kind, dx) {
+        dx = dx || 0;
+        var key = kind + '|' + main + '|' + sub + '|' + dx;
+        if (_imgCache[key]) return _imgCache[key];
+        var dpr = Math.min(3, Math.max(1, Math.round(window.devicePixelRatio || 1))), sk = SKIN[kind];
+        var fam = '"Noto Sans KR","Apple SD Gothic Neo","Malgun Gothic",sans-serif', fMain = 'bold 12px ' + fam, fSub = '11px ' + fam;
+        var cv = document.createElement('canvas'), c = cv.getContext('2d');
+        c.font = fMain; var wm = c.measureText(main).width;
+        c.font = fSub; var ws = sub ? c.measureText(sub).width : 0;
+        var padX = 9, h = 24, tail = 7 + (dx ? SPREAD_LIFT : 0), w = Math.ceil(wm + ws + padX * 2), r = 8, o = 1;   // o = 테두리 두께만큼의 여백
+        var tip = w / 2 - dx, left = Math.min(0, tip - 1), right = Math.max(w, tip + 1);   // tip = 꼬리 끝(지점 자리) — 말풍선 밖으로 나갈 수 있다
+        cv.width = Math.ceil(right - left + o * 2) * dpr; cv.height = (h + tail + o * 2) * dpr;
+        c.scale(dpr, dpr); c.translate(o - left, o);
+        var mx = Math.max(r + 6, Math.min(w - r - 6, tip));   // 꼬리가 붙는 자리 — 말풍선 아랫변 안에서 지점에 가장 가까운 곳
+        c.beginPath();
+        c.moveTo(r, 0); c.lineTo(w - r, 0); c.quadraticCurveTo(w, 0, w, r); c.lineTo(w, h - r); c.quadraticCurveTo(w, h, w - r, h);
+        c.lineTo(mx + 6, h); c.lineTo(tip, h + tail); c.lineTo(mx - 6, h);
+        c.lineTo(r, h); c.quadraticCurveTo(0, h, 0, h - r); c.lineTo(0, r); c.quadraticCurveTo(0, 0, r, 0); c.closePath();
+        c.shadowColor = 'rgba(10,30,60,0.28)'; c.shadowBlur = 2; c.shadowOffsetY = 1;
+        c.fillStyle = sk[0]; c.fill();
+        c.shadowColor = 'transparent';
+        c.lineWidth = 1.5; c.strokeStyle = sk[1]; c.stroke();
+        c.fillStyle = sk[2]; c.textBaseline = 'middle';
+        c.font = fMain; c.fillText(main, padX, h / 2 + 0.5);
+        if (sub) { c.font = fSub; c.fillText(sub, padX + wm, h / 2 + 0.5); }
+        return (_imgCache[key] = { img: cv, scale: 1 / dpr, ax: (tip - left + o) * dpr });
+    }
+    var _styleCache = {};
+    /** 말풍선 스타일 — 꼬리 끝이 지점 자리. dx = 펼친 묶음에서 옆으로 옮기는 화면점 */
+    function _bubbleStyle(main, sub, kind, dx) {
+        var key = kind + '|' + main + '|' + sub + '|' + (dx || 0);
+        if (_styleCache[key]) return _styleCache[key];
+        var b = _bubble(main, sub, kind, dx);
+        return (_styleCache[key] = new ol.style.Style({ image: new ol.style.Icon({ img: b.img, scale: b.scale, anchor: [b.ax, 1], anchorXUnits: 'pixels', anchorYUnits: 'fraction' }) }));
+    }
+    /** 레이어 공통 스타일 함수 — 피처에 적어 둔 글·종류로 말풍선을 고른다 */
+    function _featStyle(f) { return _bubbleStyle(f.get('bMain'), f.get('bSub') || '', f.get('bKind'), f.get('bDx')); }
+    function _feat(coord, main, sub, kind, props) {
+        var f = new ol.Feature({ geometry: new ol.geom.Point(coord) });
+        f.set('bMain', main); f.set('bSub', sub); f.set('bKind', kind);
+        for (var k in props) f.set(k, props[k]);
+        return f;
+    }
+
+    /** 구역·지점·즐겨찾기 레이어를 만든다(처음 켤 때 한 번). [연계] → window.getOceanMap (ocean_map.js) */
     function _build() {
         var regions = REPS.map(function () { return []; }), near = REPS.map(function () { return []; });
-        var ptFeats = _points.map(function (p) {
+        _points.forEach(function (p) {
             var c = ol.proj.fromLonLat([p.lon, p.lat]);
+            p.mx = c[0]; p.my = c[1];
             regions[p.rg].push(c);
             if (_km(p.lat, p.lon, REPS[p.rg][1], REPS[p.rg][2]) <= SHAPE_KM) near[p.rg].push(c);
-            var f = new ol.Feature({ geometry: new ol.geom.Point(c) });
-            f.set('tidePoint', p);
-            return f;
         });
         var rgFeats = [];
         regions.forEach(function (cs, i) {
             if (!cs.length) return;
-            var shape = near[i].length >= 3 ? near[i] : cs;
-            var h = _hull(shape), poly = h.length >= 3 ? new ol.geom.Polygon([h.concat([h[0]])]) : null;
-            var cx = 0, cy = 0; shape.forEach(function (c) { cx += c[0]; cy += c[1]; });
-            if (poly) { var fp = new ol.Feature({ geometry: poly }); fp.set('tideRegion', i); rgFeats.push(fp); }
-            var fl = new ol.Feature({ geometry: new ol.geom.Point([cx / shape.length, cy / shape.length]) });
-            fl.set('tideRegion', i); fl.set('label', REPS[i][0] + '\n' + cs.length + '곳');
-            rgFeats.push(fl);
+            var shape = near[i].length >= 3 ? near[i] : cs, cx = 0, cy = 0;
+            shape.forEach(function (c) { cx += c[0]; cy += c[1]; });
+            rgFeats.push(_feat([cx / shape.length, cy / shape.length], REPS[i][0], ' ' + cs.length + '곳', 'rg', { tideRegion: i, label: REPS[i][0] + '\n' + cs.length + '곳' }));
         });
-        var rgStyle = function (f) {
-            var col = COLORS[f.get('tideRegion') % COLORS.length];
-            if (f.getGeometry().getType() === 'Polygon') {
-                return new ol.style.Style({ fill: new ol.style.Fill({ color: _rgba(col, 0.18) }), stroke: new ol.style.Stroke({ color: _rgba(col, 0.9), width: 2 }) });
-            }
-            return new ol.style.Style({ text: new ol.style.Text({
-                text: f.get('label'), font: 'bold 12px sans-serif', textAlign: 'center',
-                fill: new ol.style.Fill({ color: '#fff' }), stroke: new ol.style.Stroke({ color: col, width: 4 })
-            }) });
-        };
-        var ptStyleCache = {};
-        var ptStyle = function (f) {
-            var rg = f.get('tidePoint').rg;
-            return ptStyleCache[rg] || (ptStyleCache[rg] = new ol.style.Style({ image: new ol.style.Circle({
-                radius: 4.5, fill: new ol.style.Fill({ color: COLORS[rg % COLORS.length] }), stroke: new ol.style.Stroke({ color: '#fff', width: 1.5 })
-            }) }));
-        };
-        var nameStyle = function (f) {
-            return new ol.style.Style({ text: new ol.style.Text({
-                text: f.get('tidePoint').name, font: '12px sans-serif', offsetY: -12,
-                fill: new ol.style.Fill({ color: '#0d1b3e' }), stroke: new ol.style.Stroke({ color: '#fff', width: 3 })
-            }) });
-        };
-        var ptSrc = new ol.source.Vector({ features: ptFeats });
-        _regionLayer = new ol.layer.Vector({ source: new ol.source.Vector({ features: rgFeats }), style: rgStyle, maxZoom: REGION_MAX_ZOOM, zIndex: 125, declutter: true, visible: false });
-        _pointLayer = new ol.layer.Vector({ source: ptSrc, style: ptStyle, minZoom: REGION_MAX_ZOOM, zIndex: 126, visible: false });
-        _nameLayer = new ol.layer.Vector({ source: ptSrc, style: nameStyle, minZoom: NAME_MIN_ZOOM, zIndex: 127, declutter: true, visible: false });
-        _map.addLayer(_regionLayer); _map.addLayer(_pointLayer); _map.addLayer(_nameLayer);
+        // 구역 말풍선은 멀 때만 · 지점/묶음 말풍선은 가까울 때만 · 즐겨찾기는 언제나(전국 화면에서도 — 사용자 「맞아」)
+        _regionLayer = new ol.layer.Vector({ source: new ol.source.Vector({ features: rgFeats }), style: _featStyle, maxZoom: REGION_MAX_ZOOM, zIndex: 125, visible: false });
+        _bubbleLayer = new ol.layer.Vector({ source: new ol.source.Vector(), style: _featStyle, minZoom: REGION_MAX_ZOOM, zIndex: 126, visible: false });
+        _favLayer = new ol.layer.Vector({ source: new ol.source.Vector(), style: _featStyle, zIndex: 127, visible: false });
+        _map.addLayer(_regionLayer); _map.addLayer(_bubbleLayer); _map.addLayer(_favLayer);
+        _map.on('moveend', function () { if (_on) _refreshBubbles(false); });
     }
-    function _setVisible(v) { [_regionLayer, _pointLayer, _nameLayer].forEach(function (l) { if (l) l.setVisible(v); }); }
+    function _setVisible(v) { [_regionLayer, _bubbleLayer, _favLayer].forEach(function (l) { if (l) l.setVisible(v); }); }
+
+    /**
+     * 지점·묶음·즐겨찾기 말풍선을 지금 축척에 맞게 다시 만든다. 축척이 그대로면 하지 않는다(force 면 한다 — 즐겨찾기가 바뀌었을 때).
+     *  · SPLIT_ZOOM 보다 가까우면 묶지 않고 하나씩. 다만 같은 자리(화면 14점 안)에 겹치는 지점은 「○○ 등 N개소」로 남는다
+     *    (같은 좌표 지점이 19묶음 39곳 — 사용자 2026-12-05 「이거는 묶으면 되는거 아니야 ? 등 0개소 처럼 말이야.」).
+     *    그 묶음을 누르면 (지도 최대 15 까지) 확대되면서 지점마다 말풍선이 옆으로 나란히 펼쳐지고 꼬리가 길어져 같은 자리를 가리킨다(사용자 「같은자리 지점을 누르면 확대되면서 펼쳐지면 되는거잖아.」)
+     *    — 같은 좌표라 확대만으로는 안 갈라지므로 화면에서 띄워 그린다(_spread = 펼친 묶음의 첫 지점 id).
+     *  · 그보다 멀면 groupPoints 로 묶어 「○○ 등 N개소」
+     */
+    function _refreshBubbles(force) {
+        if (!_map || !_bubbleLayer) return;
+        var view = _map.getView(), res = view.getResolution(), z = view.getZoom();
+        if (!force && res === _lastRes) return;
+        _lastRes = res;
+        var fav = _favLoad(), feats = [];
+        _favLayer.getSource().clear();
+        _favLayer.getSource().addFeatures(_points.filter(function (p) { return fav[p.id]; }).map(function (p) { return _feat([p.mx, p.my], '★ ' + p.name, '', 'fav', { tidePoint: p }); }));
+        _bubbleLayer.getSource().clear();
+        if (z < SPLIT_ZOOM) _spread = null;   // 멀어지면 펼친 것을 접는다
+        if (z <= REGION_MAX_ZOOM) return;   // 구역 화면 — 지점 말풍선은 그리지 않는다
+        groupPoints(_points, res, fav).forEach(function (g) {
+            if (g.pts.length === 1) { feats.push(_feat([g.rep.mx, g.rep.my], g.rep.name, '', 'pt', { tidePoint: g.rep })); return; }
+            if (z < SPLIT_ZOOM) { feats.push(_feat([g.x, g.y], g.rep.name, ' 등 ' + g.pts.length + '개소', 'grp', { tideGroup: g.pts })); return; }
+            // 가까운 축척 — 거리로는 묶지 않되, 같은 자리(화면 14점 안)에 겹친 지점끼리만 「○○ 등 N개소」로 남긴다
+            var same = [];
+            g.pts.forEach(function (p) {
+                var s0 = same.filter(function (c) { return Math.abs(c[0].mx - p.mx) < 14 * res && Math.abs(c[0].my - p.my) < 14 * res; })[0];
+                if (s0) s0.push(p); else same.push([p]);
+            });
+            same.forEach(function (c) {
+                if (c.length === 1) feats.push(_feat([c[0].mx, c[0].my], c[0].name, '', 'pt', { tidePoint: c[0] }));
+                else if (_spread === c[0].id) {
+                    // 눌러서 펼친 묶음 — 옆으로 나란히 띄우고 꼬리를 길게 늘여 같은 자리를 가리킨다
+                    // (사용자 「말풍선 아래 뾰죡한 것이 좀 길게 늘어나도 되지 않을까 ?」 — 지도는 15 까지만 확대된다)
+                    var ws = c.map(function (q) { return _bubble(q.name, '', 'pt').img.width * _bubble(q.name, '', 'pt').scale; });
+                    var x = -(ws.reduce(function (a, b) { return a + b; }, 0) + SPREAD_GAP * (c.length - 1)) / 2;
+                    c.forEach(function (q, k) {
+                        var d = Math.round(x + ws[k] / 2) || 1;   // 0 이면 '안 펼친 말풍선'과 같은 그림이 되므로 1
+                        feats.push(_feat([q.mx, q.my], q.name, '', 'pt', { tidePoint: q, bDx: d })); x += ws[k] + SPREAD_GAP;
+                    });
+                }
+                else feats.push(_feat([c[0].mx, c[0].my], c[0].name, ' 등 ' + c.length + '개소', 'grp', { tideGroup: c }));
+            });
+        });
+        _bubbleLayer.getSource().addFeatures(feats);
+    }
 
     /** 켜짐 상태를 지도에 반영한다 — 지도·목록이 늦게 준비되면 준비된 뒤에. */
     function _apply() {
@@ -281,39 +404,50 @@
                 _map = _map || (typeof window.getOceanMap === 'function' && window.getOceanMap());
                 if (!_map) { if (tries++ < 60) setTimeout(wait, 500); return; }
                 if (!_regionLayer) _build();
+                _refreshBubbles(true);
                 _setVisible(_on);
             })();
         });
     }
 
+    /** 그 지점의 바텀시트를 연다(누른 지점을 기억 — 같은 좌표에 지점이 여럿이라 좌표만으론 못 가린다) */
+    function _openPoint(p) {
+        _active = p;
+        if (typeof window.showOceanBottomSheet === 'function') window.showOceanBottomSheet(p.lat, p.lon, { tidePoint: p });
+    }
     /**
-     * 지도 클릭 — 지점이면 바텀시트, 구역이면 그 구역으로 확대. 처리했으면 true.
+     * 지도 클릭 — 지점 말풍선이면 바텀시트, 묶음이면 풀릴 만큼 확대(같은 자리 묶음은 확대하며 옆으로 펼침), 구역이면 그 구역으로 확대. 처리했으면 true.
+     * 겹친 말풍선은 맨 위(즐겨찾기 → 지점·묶음 → 구역) 것이 받는다.
      * [연계] ← ocean_map.js handleMapClick (기상부이 처리 앞)
      * @param {ol.Map} map @param {object} evt - ol 클릭 이벤트 @returns {boolean}
      */
     function tryHandleMapClick(map, evt) {
         if (!_on || !_regionLayer) return false;
-        var best = null, bd = Infinity, region = null;
-        map.forEachFeatureAtPixel(evt.pixel, function (f, layer) {
-            if (layer === _pointLayer && _pointLayer.isVisible()) {
-                var px = map.getPixelFromCoordinate(f.getGeometry().getCoordinates());
-                var d = px ? Math.hypot(px[0] - evt.pixel[0], px[1] - evt.pixel[1]) : 99;
-                if (d < bd) { bd = d; best = f; }
-            } else if (layer === _regionLayer && _regionLayer.isVisible() && f.get('tideRegion') != null && region == null) {
-                region = f.get('tideRegion');
+        var mine = function (l) { return l === _favLayer || l === _bubbleLayer || l === _regionLayer; };
+        var f = map.forEachFeatureAtPixel(evt.pixel, function (ft) { return ft; }, { hitTolerance: 6, layerFilter: mine });
+        if (!f) return false;
+        var view = map.getView(), size = map.getSize() || [400, 700], p = f.get('tidePoint'), grp = f.get('tideGroup'), fit = function (pts, w, h) {
+            var ext = ol.extent.boundingExtent(pts.map(function (q) { return ol.proj.fromLonLat([q.lon, q.lat]); }));
+            var r = view.getResolutionForExtent(ext, [size[0] * w, size[1] * h]);
+            return { center: ol.extent.getCenter(ext), zoom: r > 0 ? view.getZoomForResolution(r) : Infinity };
+        };
+        if (p) { _openPoint(p); return true; }
+        if (grp) {
+            // 이미 가까운 축척인데도 묶여 있으면 같은 자리 지점들이다 — 확대하면서 말풍선을 옆으로 펼친다
+            if (view.getZoom() >= SPLIT_ZOOM) {
+                _spread = grp[0].id;
+                _refreshBubbles(true);
+                view.animate({ center: [grp[0].mx, grp[0].my], zoom: Math.min(view.getMaxZoom(), view.getZoom() + 1), duration: 400 });   // 지도 최대 확대(해안도 15)까지만
+                return true;
             }
-        }, { hitTolerance: 8 });
-        if (best) {
-            var p = best.get('tidePoint');
-            _active = p;
-            if (typeof window.showOceanBottomSheet === 'function') window.showOceanBottomSheet(p.lat, p.lon, { tidePoint: p });
+            // 묶음이 풀리게: 지점들이 화면에 다 들어오는 축척, 적어도 한 단계는 확대, 많아야 「묶지 않는 축척」 바로 위
+            var g = fit(grp, 0.6, 0.4);
+            view.animate({ center: g.center, zoom: Math.min(SPLIT_ZOOM + 0.5, Math.max(view.getZoom() + 1, g.zoom)), duration: 400 });
             return true;
         }
-        if (region != null) {
-            var cs = _points.filter(function (p) { return p.rg === region; }).map(function (p) { return ol.proj.fromLonLat([p.lon, p.lat]); });
-            var ext = ol.extent.boundingExtent(cs), view = map.getView(), size = map.getSize() || [400, 700];
-            var z = view.getZoomForResolution(view.getResolutionForExtent(ext, [size[0] * 0.8, size[1] * 0.6]));
-            view.animate({ center: ol.extent.getCenter(ext), zoom: Math.min(11, Math.max(REGION_MAX_ZOOM + 0.6, z)), duration: 500 });
+        if (f.get('tideRegion') != null) {
+            var rg = f.get('tideRegion'), t = fit(_points.filter(function (q) { return q.rg === rg; }), 0.8, 0.6);
+            view.animate({ center: t.center, zoom: Math.min(11, Math.max(REGION_MAX_ZOOM + 0.6, t.zoom)), duration: 500 });
             return true;
         }
         return false;
@@ -381,9 +515,10 @@
     function flowBoxHtml(flow, range) {
         if (flow == null) return '';
         var f = Math.max(0, Math.min(100, +flow));
+        // 두 줄(사용자 2026-12-05 시안 「1-A」 — 「조차표시하는 영역을 위아래로 조금 더 좁게」): 제목·막대·값이 한 줄, 그 아래 막대 폭에 맞춘 작은 글
         return '<div class="tp-box tp-flow"><div class="tp-sec-head">조차 <button type="button" class="tp-i-btn" data-info="flow" aria-label="조차 설명">i</button></div>' +
-            '<div class="tp-gauge"><span class="tp-gauge-bar"><span class="tp-gauge-fill" style="width:' + f + '%"></span></span>' +
-            '<span class="tp-gauge-val">' + f + '% ' + _flowWord(f) + '</span></div>' +
+            '<span class="tp-gauge-bar"><span class="tp-gauge-fill" style="width:' + f + '%"></span></span>' +
+            '<span class="tp-gauge-val">' + f + '% ' + _flowWord(f) + '</span>' +
             '<div class="tp-gauge-sub"><span>조금</span><span>' + (range != null ? '조차 ' + (+range) + ' cm' : '') + '</span><span>사리</span></div></div>';
     }
 
@@ -391,6 +526,7 @@
      * 서버 응답 → 조류 영역 HTML. 그리지 않을 때는 ''.
      *  · 응답 없음(받기 실패) · 가장 가까운 예측 칸이 FAR_KM 넘음 · 거리를 모름(받아 둔 칸이 하나도 없음) → ''
      *  · 그날 칸이 없음(3일 밖) → 안내 한 줄 · 있으면 ㆍ정조 / ㆍ최강 유속(시각 방향 빠르기 한 줄씩)
+     *  · 정조·최강 유속 가운데 남은 시간 안에 없는 것은 그 줄을 빼고, 둘 다 없으면 ''
      * 예: curBoxHtml({km:7.9, hours:[…], slack:[{h:6}], peak:[{h:9,s:.49,d:22}]}) → '<div class="tp-box tp-cur">…</div>'
      * @param {object|null} j - /api/ocean/khoa-stream-day 응답 @returns {string}
      */
@@ -402,12 +538,14 @@
         var OS = window.OceanSheet || {}, kts = !!(OS.state && OS.state.useKts);
         var dir = function (d) { return typeof OS.windDirToText === 'function' ? OS.windDirToText(d) : ''; };
         var spd = function (v) { return kts ? (v * 1.944).toFixed(1) + ' kts' : (+v).toFixed(1) + ' m/s'; };
-        var none = '<span class="tp-na">이 시간 안에 없음</span>';
         var slack = (j.slack || []).map(function (p) { return '<b>' + _hh(p.h) + '</b>'; }).join('');
         var peak = (j.peak || []).map(function (p) { return '<div><b>' + _hh(p.h) + '</b> ' + dir(p.d) + ' ' + spd(p.s) + '</div>'; }).join('');
+        // 남은 시간 안에 없는 줄은 그리지 않는다. 둘 다 없으면 칸 전체를 그리지 않는다
+        // (사용자 2026-12-05 「그렇다면 아예 표출하지 말아줘 그 영역을.」 — 종전 「이 시간 안에 없음」 문구)
+        if (!slack && !peak) return '';
         return '<div class="tp-box tp-cur">' + head + '<div class="tp-cur-grid">' +
-            '<span class="tp-k">ㆍ정조</span><span class="tp-times">' + (slack || none) + '</span>' +
-            '<span class="tp-k">ㆍ최강 유속</span><span class="tp-peaks">' + (peak || none) + '</span></div></div>';
+            (slack ? '<span class="tp-k">ㆍ정조</span><span class="tp-times">' + slack + '</span>' : '') +
+            (peak ? '<span class="tp-k">ㆍ최강 유속</span><span class="tp-peaks">' + peak + '</span>' : '') + '</div></div>';
     }
 
     /**
@@ -586,8 +724,9 @@
         loadIndex: loadIndex, pointAt: pointAt, dayData: dayData, monthRows: monthRows, openMonth: openMonth, closeMonth: closeMonth,
         sheetRowsHtml: sheetRowsHtml, srcBadgeHtml: srcBadgeHtml,
         tryHandleMapClick: tryHandleMapClick,
+        isFav: isFav, toggleFav: toggleFav,
         // 시험용(local_server/scripts/test_tide_points_layer.js)
-        _t: { regionOf: regionOf, toSheetDay: toSheetDay, events: _events, shift: _shift, hull: _hull, REPS: REPS, curBoxHtml: curBoxHtml, flowBoxHtml: flowBoxHtml,
+        _t: { regionOf: regionOf, toSheetDay: toSheetDay, events: _events, shift: _shift, groupPoints: groupPoints, REPS: REPS, curBoxHtml: curBoxHtml, flowBoxHtml: flowBoxHtml,
               addMonth: _addMonth, FAR_KM: FAR_KM, MONTH_FIRST: MONTH_FIRST, MONTH_LAST: MONTH_LAST }
     };
 })();
