@@ -1537,6 +1537,10 @@ reach_eval 20→**18** · xref 0. **기준선은 하나도 건드리지 않았�
 ## 작업 로그 (append-only · 최신이 위)
 > 형식: `### [YYYY-MM-DD HH:MM KST] 🟢착수 / ✅완료 — 제목` + 무엇을·어떻게·진행률·다음.
 
+### [2026-12-06 00:15 KST] 🟢착수 — 통보문 기준: 주의보로 넘어간 예비특보가 발효 전 해제 뒤 되살아나 「예비특보 취소」 푸시가 잘못 나감
+2026-12-06 00:00 「풍랑 예비특보 취소 ㅇ경북남부앞바다(평수구역만 취소)」(618명) — 대구청 제12-2호(12-04 16:00 예비 5일 밤) → 제12-14호(12-05 21:00 주의보 발표 23시 발효) → 제12-16호(21:10 평수구역 주의보 해제). 21:12 평수구역이 pending 에서 예비(제12-2호)로 되살아났고 자정 시간창 끝에 취소 푸시. 사용자 「진행」. 할 일: 운영 관찰 기록으로 재현 검사 → services/bulletin_status.js 예비 되살림 규칙 고침 → 22개월 재현으로 다른 변화 확인 → 독립 검토.
+
+
 ### [2026-12-06 00:04 KST] ✅완료 — 격상 가능성 푸시 만들기 + 독립 검토 3갈래 반영
 services/bulletin_escalation_push.js(새) · push_helpers 'escalation' 문구 · routes/push.js(발표 정보 설정 · 주소 status+zones) · push_sender noPending · client/fix_popup_logic.js openTopZoneCard. 검사 test_bulletin_escalation_push 38 · test_escalation_push_click_ui 10(SUITES 등록). 실제 모듈로 22개월 재현 = 대상 206·순간 110. 독립 검토(sonnet 3) 지적 10여 건 반영 — 기록은 analysis/bulletin_survey/README.md 「격상 가능성 푸시 — 만든 것」. 임시 창구 삭제는 PR #1645 로 따로(본선 test_silent_catch 37>35 로 자동 반영 PR 5개가 멈춰 있었다). 다음: #1645 검사 통과 → 머지 → #1640 본선 합치고 검사 → 머지 · 첫 실제 푸시 때 휴대폰에서 카드 열림 확인.
 
