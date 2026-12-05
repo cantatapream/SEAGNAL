@@ -422,6 +422,33 @@ const hhmm = t => { const s = String(t).padStart(4, '0'); return s.slice(0, 2) +
       assert.equal(r.cleared, 0); assert.equal(r.stored2, '[]');
     });
 
+    await check('⑥-5 묶음이 갈라질 때 말풍선이 묶음 자리에서 나와 제자리로 움직인다(뚝 끊겨 바뀌지 않는다) · 끝나면 정확히 제자리', async () => {
+      const r = await page.evaluate(async () => {
+        const T = window.TidePoints, map = window.getOceanMap(), v = map.getView();
+        const lay = () => map.getLayers().getArray().find(l => l.getZIndex() === 126).getSource().getFeatures(), wait = ms => new Promise(r => setTimeout(r, ms));
+        v.setCenter(ol.proj.fromLonLat([126.3, 34.78])); v.setZoom(11); map.renderSync(); await wait(700);
+        const grp = lay().filter(f => (f.get('tideGroup') || []).length >= 3).sort((a, b) => b.get('tideGroup').length - a.get('tideGroup').length)[0];
+        if (!grp) return { none: true };
+        const g0 = grp.getGeometry().getCoordinates(), ids = grp.get('tideGroup').map(q => q.id);
+        v.setCenter(g0); v.setZoom(13.5); map.renderSync();
+        // 다시 묶인 직후부터 여러 번 잰다 — 묶음에서 떨어져 나온 지점 말풍선 하나를 따라간다
+        let seen = null, path = [];
+        for (let i = 0; i < 40; i++) {
+          await wait(20); map.renderSync();
+          const f = lay().find(x => { const q = x.get('tidePoint'); return q && ids.includes(q.id) && Math.hypot(q.mx - g0[0], q.my - g0[1]) > 30 * v.getResolution(); });
+          if (!f) continue;
+          const q = f.get('tidePoint'), c = f.getGeometry().getCoordinates();
+          seen = q; path.push(Math.hypot(c[0] - q.mx, c[1] - q.my) / v.getResolution());
+        }
+        return { n: ids.length, path, name: seen && seen.name };
+      });
+      assert.ok(!r.none, '세 곳 넘게 묶인 말풍선이 없다 — 사례 자리를 바꿀 것');
+      assert.ok(r.path.length >= 5, '갈라져 나온 지점 말풍선을 못 찾았다: ' + JSON.stringify(r));
+      const mid = r.path.filter(d => d > 3), last = r.path[r.path.length - 1];
+      assert.ok(mid.length >= 2, '제자리 밖에서 움직이는 모습이 안 잡혔다(뚝 끊겨 바뀜): ' + r.path.map(d => d.toFixed(0)).join(','));
+      assert.ok(r.path[0] > last && last < 0.5, '끝나면 정확히 제자리: ' + r.path.map(d => d.toFixed(0)).join(','));
+    });
+
     await check('⑥-3 「SEA:GNAL 자체 산출」 뱃지 — 누르면 산출 방법(기준 항구·조시차·조고비·계산식)이 뜬다 · 해양조사원 뱃지는 누르는 것이 아니다', async () => {
       const r = await page.evaluate(async () => {
         const T = window.TidePoints, all = await T.loadIndex();

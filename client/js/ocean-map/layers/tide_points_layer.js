@@ -397,14 +397,21 @@
         if (!force && res === _lastRes) return;
         _lastRes = res;
         var fav = _favLoad(), feats = [];
+        // 다시 묶기 전에, 지점마다 '지금 어느 말풍선 자리에 있었는지' 적어 둔다 — 새 말풍선이 거기서 제자리로 움직이게(_glide)
+        var was = {};
+        _stopGlide();
+        _bubbleLayer.getSource().getFeatures().forEach(function (f) {
+            var c = f.getGeometry().getCoordinates(), p0 = f.get('tidePoint');
+            (f.get('tideGroup') || (p0 ? [p0] : [])).forEach(function (q) { was[q.id] = c; });
+        });
         _favLayer.getSource().clear();
         _favLayer.getSource().addFeatures(_points.filter(function (p) { return fav[p.id]; }).map(function (p) { return _feat([p.mx, p.my], '★ ' + p.name, '', 'fav', { tidePoint: p }); }));
         _bubbleLayer.getSource().clear();
         if (z < SPLIT_ZOOM) _spread = null;   // 멀어지면 펼친 것을 접는다
         if (z <= REGION_MAX_ZOOM) return;   // 구역 화면 — 지점 말풍선은 그리지 않는다
         groupPoints(_points, res, fav).forEach(function (g) {
-            if (g.pts.length === 1) { feats.push(_feat([g.rep.mx, g.rep.my], g.rep.name, '', 'pt', { tidePoint: g.rep })); return; }
-            if (z < SPLIT_ZOOM) { feats.push(_feat([g.x, g.y], g.rep.name, ' 등 ' + g.pts.length + '개소', 'grp', { tideGroup: g.pts })); return; }
+            if (g.pts.length === 1) { feats.push(_feat([g.rep.mx, g.rep.my], g.rep.name, '', 'pt', { tidePoint: g.rep, bFrom: g.rep.id })); return; }
+            if (z < SPLIT_ZOOM) { feats.push(_feat([g.x, g.y], g.rep.name, ' 등 ' + g.pts.length + '개소', 'grp', { tideGroup: g.pts, bFrom: g.rep.id })); return; }
             // 가까운 축척 — 거리로는 묶지 않되, 같은 자리(화면 14점 안)에 겹친 지점끼리만 「○○ 등 N개소」로 남긴다
             var same = [];
             g.pts.forEach(function (p) {
@@ -412,7 +419,7 @@
                 if (s0) s0.push(p); else same.push([p]);
             });
             same.forEach(function (c) {
-                if (c.length === 1) feats.push(_feat([c[0].mx, c[0].my], c[0].name, '', 'pt', { tidePoint: c[0] }));
+                if (c.length === 1) feats.push(_feat([c[0].mx, c[0].my], c[0].name, '', 'pt', { tidePoint: c[0], bFrom: c[0].id }));
                 else if (_spread === c[0].id) {
                     // 눌러서 펼친 묶음 — 옆으로 나란히 띄우고 꼬리를 길게 늘여 같은 자리를 가리킨다
                     // (사용자 「말풍선 아래 뾰죡한 것이 좀 길게 늘어나도 되지 않을까 ?」 — 지도는 15 까지만 확대된다)
@@ -423,10 +430,44 @@
                         feats.push(_feat([q.mx, q.my], q.name, '', 'pt', { tidePoint: q, bDx: d })); x += ws[k] + SPREAD_GAP;
                     });
                 }
-                else feats.push(_feat([c[0].mx, c[0].my], c[0].name, ' 등 ' + c.length + '개소', 'grp', { tideGroup: c }));
+                else feats.push(_feat([c[0].mx, c[0].my], c[0].name, ' 등 ' + c.length + '개소', 'grp', { tideGroup: c, bFrom: c[0].id }));
             });
         });
         _bubbleLayer.getSource().addFeatures(feats);
+        _glide(feats, was, res);
+    }
+
+    // ── 묶음이 갈라지고 합쳐질 때의 움직임 (사용자 2026-12-05) ─────────────────────────────────────
+    //  원문: 「확대하면 자연스럽게 등 몇개소가 갈라지는면서 말풍선이 해당 정확한 위치에 찾아가지는 애니메이션이 있으면 좋겠어 지금은 너무 딱딱한것 같은데.」
+    //  새 말풍선은 '그 지점이 방금까지 들어 있던 말풍선 자리'에서 나와 제자리로 간다 — 갈라질 때는 묶음 자리에서 퍼지고,
+    //  합쳐질 때는 대표 지점 자리에서 묶음 자리로 모인다. 움직이는 동안 다시 묶이면(_stopGlide) 곧바로 제자리에 놓는다.
+    var GLIDE_MS = 320, _glideRaf = 0, _glideList = null;
+    function _stopGlide() {
+        if (_glideRaf) cancelAnimationFrame(_glideRaf);
+        _glideRaf = 0;
+        (_glideList || []).forEach(function (g) { g.f.getGeometry().setCoordinates(g.to); });
+        _glideList = null;
+    }
+    /** @param {Array} feats - 방금 만든 말풍선 @param {Object} was - 지점 id → 이전 말풍선 좌표 @param {number} res - 지금 해상도(화면 1점의 지도 길이) */
+    function _glide(feats, was, res) {
+        var still = false;
+        try { still = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) { /* 못 읽으면 움직인다 */ }
+        if (still || typeof requestAnimationFrame !== 'function') return;
+        var list = [];
+        feats.forEach(function (f) {
+            var from = was[f.get('bFrom')], to = f.getGeometry().getCoordinates();
+            if (!from || (Math.abs(from[0] - to[0]) < 2 * res && Math.abs(from[1] - to[1]) < 2 * res)) return;   // 처음 그리거나 거의 안 움직이면 그대로
+            f.getGeometry().setCoordinates(from);
+            list.push({ f: f, from: from, to: to });
+        });
+        if (!list.length) return;
+        _glideList = list;
+        var t0 = Date.now();
+        (function step() {
+            var t = Math.min(1, (Date.now() - t0) / GLIDE_MS), e = 1 - Math.pow(1 - t, 3);   // 끝에서 느려지게
+            list.forEach(function (g) { g.f.getGeometry().setCoordinates([g.from[0] + (g.to[0] - g.from[0]) * e, g.from[1] + (g.to[1] - g.from[1]) * e]); });
+            if (t < 1) _glideRaf = requestAnimationFrame(step); else { _glideRaf = 0; _glideList = null; }
+        })();
     }
 
     /** 켜짐 상태를 지도에 반영한다 — 지도·목록이 늦게 준비되면 준비된 뒤에. */
