@@ -294,30 +294,38 @@ const hhmm = t => { const s = String(t).padStart(4, '0'); return s.slice(0, 2) +
         const T = window.TidePoints, all = await T.loadIndex();
         const g = all.find(p => p.name === '고현항'), others = all.filter(p => p !== g && p.lat.toFixed(5) === g.lat.toFixed(5) && p.lon.toFixed(5) === g.lon.toFixed(5));
         const map = window.getOceanMap(), v = map.getView();
-        v.setCenter(ol.proj.fromLonLat([g.lon, g.lat])); v.setZoom(15); map.renderSync();
+        v.setCenter(ol.proj.fromLonLat([g.lon, g.lat])); v.setZoom(14.6); map.renderSync();   // 묶지 않는 축척(14.5) 바로 위 — 지도 최대(15)까지 확대되는지 본다
         if (window.OceanSheet.closeSheet) window.OceanSheet.closeSheet();
         await new Promise(r => setTimeout(r, 500)); map.renderSync();
         const px = map.getPixelFromCoordinate(ol.proj.fromLonLat([g.lon, g.lat]));
-        // 같은 좌표 지점은 가까이서도 「○○ 등 N개소」 하나로 남고(사용자 「이거는 묶으면 되는거 아니야 ?」), 누르면 고르는 창이 뜬다 — 확대하지 않는다
-        const grp = map.getLayers().getArray().find(l => l.getZIndex() === 126).getSource().getFeatures().filter(f => (f.get('tideGroup') || []).includes(g));
+        // 같은 좌표 지점은 가까이서도 「○○ 등 N개소」 하나로 남고(사용자 「이거는 묶으면 되는거 아니야 ?」),
+        // 누르면 확대되면서 지점마다 말풍선이 위로 펼쳐진다(사용자 「같은자리 지점을 누르면 확대되면서 펼쳐지면 되는거잖아.」)
+        const lay = () => map.getLayers().getArray().find(l => l.getZIndex() === 126).getSource().getFeatures();
+        const grp = lay().filter(f => (f.get('tideGroup') || []).includes(g));
         const z0 = v.getZoom();
         T.tryHandleMapClick(map, { pixel: [px[0], px[1] - 12] });
-        await new Promise(r => setTimeout(r, 300));
-        const m = document.getElementById('tp-pick-modal'), items = m ? [...m.querySelectorAll('.tp-pick-item')] : [];
-        window.__pick = { groups: grp.length, label: grp[0] && grp[0].get('bMain') + grp[0].get('bSub'), shown: !!m && getComputedStyle(m).display !== 'none', names: items.map(b => b.textContent), zoomSame: v.getZoom() === z0,
-          title: m && m.querySelector('.tp-pick-title').textContent, h: items[0] && items[0].getBoundingClientRect().height };
-        const want = items.find(b => b.textContent === '통영죽도'); if (want) want.click();
+        await new Promise(r => setTimeout(r, 900)); map.renderSync();
+        const same = lay().filter(f => { const q = f.get('tidePoint'); return q && q.lat.toFixed(5) === g.lat.toFixed(5) && q.lon.toFixed(5) === g.lon.toFixed(5); });
+        window.__pick = { groups: grp.length, label: grp[0] && grp[0].get('bMain') + grp[0].get('bSub'), z0, z1: v.getZoom(), sheet0: document.getElementById('ocean-bottom-sheet').classList.contains('open'),
+          ups: same.map(f => f.get('bDx') || 0).sort((a, b) => a - b), stillGroup: lay().some(f => (f.get('tideGroup') || []).includes(g)) };
+        // 펼쳐진 것 가운데 둘째(통영죽도든 무엇이든)를 누른다 — 옆으로 옮겨진 만큼, 띄운 높이(20)만큼 위
+        const px2 = map.getPixelFromCoordinate(ol.proj.fromLonLat([g.lon, g.lat])), second = same.find(f => f.get('bDx') === window.__pick.ups[1]);
+        T.tryHandleMapClick(map, { pixel: [px2[0] + window.__pick.ups[1], px2[1] - 20 - 7 - 12] });
+        window.__pick.want = second && second.get('tidePoint').name;
         await new Promise(r => setTimeout(r, 400));
-        window.__pick.closed = getComputedStyle(m).display === 'none'; window.__pick.sheet = document.getElementById('ocean-bottom-sheet').classList.contains('open');
+        // 멀어지면 다시 접힌다
+        window.__pick.after = await (async () => { v.setZoom(13); map.renderSync(); await new Promise(r => setTimeout(r, 400)); v.setZoom(15); map.renderSync(); await new Promise(r => setTimeout(r, 400)); return lay().some(f => (f.get('tideGroup') || []).includes(g)); })();
         const picked = T.pointAt(g.lat, g.lon);
         return { pick: window.__pick, n: others.length, picked: picked && picked.name, ids: [g.id].concat(others.map(o => o.id)) , pid: picked && picked.id };
       });
       assert.ok(r.n >= 1, '같은 좌표 지점이 없어졌다 — 사례를 바꿀 것'); assert.ok(r.ids.includes(r.pid), JSON.stringify(r));
       const k = r.pick;
       assert.equal(k.groups, 1, JSON.stringify(k)); assert.ok(new RegExp('^.+ 등 ' + (r.n + 1) + '개소$').test(k.label), k.label);
-      assert.ok(k.shown && k.zoomSame, '고르는 창이 뜨고 확대하지 않는다: ' + JSON.stringify(k));
-      assert.deepEqual(k.names.slice().sort(), ['고현항', '오비리', '통영죽도'].sort()); assert.equal(k.title, '같은 자리에 3곳이 있어요'); assert.ok(k.h >= 44, '이름 버튼 높이: ' + k.h);
-      assert.ok(k.closed && k.sheet, JSON.stringify(k)); assert.equal(r.picked, '통영죽도', '고른 지점이 시트 기준');
+      assert.ok(k.z1 > k.z0 + 0.3 && !k.sheet0 && !k.stillGroup, '누르면 확대되고 묶음이 풀린다(시트는 아직 안 열림): ' + JSON.stringify(k));
+      assert.equal(k.ups.length, r.n + 1); assert.equal(new Set(k.ups).size, k.ups.length, '펼친 말풍선이 서로 다른 자리: ' + k.ups);
+      assert.ok(k.ups.every(u => u !== 0) || k.ups.length % 2 === 1, '펼친 말풍선은 지점에서 옆으로 옮겨진다: ' + k.ups);
+      assert.equal(r.picked, k.want, '펼쳐진 말풍선 가운데 누른 지점이 시트 기준: ' + JSON.stringify(k));
+      assert.equal(k.after, true, '멀어졌다 오면 다시 묶여 있다');
       // 누른 지점(_active)을 돌려준다 — 목록 순서상 마지막(오비리)으로 고정되지 않는다
       const again = await page.evaluate(async () => { const T = window.TidePoints, all = await T.loadIndex(); const g = all.find(p => p.name === '고현항'); return T.pointAt(g.lat, g.lon).name; });
       assert.equal(again, r.picked);
