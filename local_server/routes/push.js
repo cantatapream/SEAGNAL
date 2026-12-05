@@ -386,7 +386,7 @@ router.post('/api/push-custom', requireAdminOrInternal, async (req, res) => {
                     // 발표 관련 (publish, 격상/격하 발표, 발효시각 변경)
                     //   child_time_ef_change(수정 #3 자식 단독 발효시각 변경)도 발표(announce) 계열.
                     if (opts.announce === false &&
-                        ['publish', 'level_upgrade_publish', 'level_downgrade_publish', 'type_upgrade_publish', 'type_downgrade_publish', 'time_ef_change', 'child_time_ef_change'].includes(tid)) {   // type_* = 종류 격상/격하(풍랑경보→태풍주의보) — 2026-11-17 적대검증: 빠져 있어 「발표 알림 끔」 사용자에게도 갔다
+                        ['publish', 'level_upgrade_publish', 'level_downgrade_publish', 'type_upgrade_publish', 'type_downgrade_publish', 'time_ef_change', 'child_time_ef_change', 'escalation', 'escalation_change'].includes(tid)) {   // type_* = 종류 격상/격하(풍랑경보→태풍주의보) — 2026-11-17 적대검증: 빠져 있어 「발표 알림 끔」 사용자에게도 갔다
                         return;
                     }
                     // 발효 관련 (active, 격상/격하 발효, 해제시각 변경)
@@ -445,8 +445,14 @@ router.post('/api/push-custom', requireAdminOrInternal, async (req, res) => {
                 try {
                     // URL 파라미터 구성 (개인화 정보 포함)
                     const params = new URLSearchParams();
-                    params.append('popup', 'true');
-                    if (isManualGroupSend && payload) {
+                    // [격상 가능성 2026-12-05] 이 푸시는 「특보 발생」 팝업을 띄우지 않고 그 해역 카드를 연다 — popup·alertType 을 넣지 않는다
+                    //   (없으면: 이 갈래를 모르는 옛 화면 코드가 「…에 풍랑경보가 발생했습니다」 팝업을 띄운다). client/fix_popup_logic.js checkForPushPopup 이 status 로 읽는다.
+                    const isEscalation = isManualGroupSend && payload && (payload.templateId === 'escalation' || payload.templateId === 'escalation_change');
+                    if (isEscalation) {
+                        params.append('status', payload.templateId);
+                        params.append('zones', userFilteredItems.flatMap(i => i.zones).join(','));
+                    } else params.append('popup', 'true');
+                    if (isManualGroupSend && payload && !isEscalation) {
                         const fullAlertType = (payload.typeName || '') + (payload.level ? payload.level : '');
                         params.append('alertType', fullAlertType);
                         params.append('status', payload.templateId);
@@ -475,7 +481,8 @@ router.post('/api/push-custom', requireAdminOrInternal, async (req, res) => {
                         'time_ef_change', 'time_yn_change',
                         'child_time_ef_change', 'child_time_yn_change',
                         'time_yn_confirm',
-                        'ef_extend', 'yn_extend'
+                        'ef_extend', 'yn_extend',
+                        'escalation', 'escalation_change'   // 격상 가능성 — 시점이 다른 해역 3~4곳이면 165자를 넘는다(끝줄 ※ 는 마지막 쪽에 붙는다)
                     ];
                     const shouldPaginate = isManualGroupSend && payload &&
                         PAGINATE_TIDS.includes(payload.templateId);
@@ -604,7 +611,7 @@ router.post('/api/push-custom', requireAdminOrInternal, async (req, res) => {
                 status: 'sent',
                 type: req.body.type || 'manual',
                 tab: isManualGroupSend
-                    ? (payload.templateId && (payload.templateId.startsWith('level_') || payload.templateId.startsWith('type_'))   // 종류 격상/격하도 관리자 「격상/격하」 탭으로(2026-11-17)
+                    ? (payload.templateId && (payload.templateId.startsWith('level_') || payload.templateId.startsWith('type_'))   // 격상 가능성 안내(escalation…)는 여기 넣지 않는다 — 관리자 「격상/격하」 카드가 태풍 격상을 「발송완료」로 잘못 본다(독립 검토 2026-12-05)도 이 탭(2026-12-05) · 종류 격상/격하도 관리자 「격상/격하」 탭으로(2026-11-17)
                         ? 'level'
                         : (['time_ef_change', 'time_yn_change', 'child_time_ef_change', 'child_time_yn_change'].includes(payload.templateId)
                             ? 'change-time'
