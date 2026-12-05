@@ -1537,6 +1537,10 @@ reach_eval 20→**18** · xref 0. **기준선은 하나도 건드리지 않았�
 ## 작업 로그 (append-only · 최신이 위)
 > 형식: `### [YYYY-MM-DD HH:MM KST] 🟢착수 / ✅완료 — 제목` + 무엇을·어떻게·진행률·다음.
 
+### [2026-12-06 02:51 KST] ✅완료 — main 을 작업 브랜치에 합치기 → PR #1654 로 main 에 반영
+한 일: ①origin/main 을 ccr-fdcb52f0-tjukjd 에 두 번 합침(477 커밋, PR 직전 18 커밋 더). 충돌은 ARCHITECTURE.md(생성기로 다시 만듦)·HANDOFF.md(양쪽 유지)뿐. main 에서 넷째 탭 이름이 「뉴스·공지·어황」으로 바뀌어 gen_architecture.js 문구·[탭4] 이름표를 맞춤. ②PR #1654 를 열어 CI(verify-all-gate) 실행 — 첫 실행(de0413cf)은 실패, 실패 이름은 V3-b 하나. ③원인: gen_architecture.js tree() 가 폴더 안에서 안 그리는 파일까지 세어 마지막 가지(└)를 정했는데, CI 는 검사 전에 서버를 띄우고 서버는 build-gzip.js 로 client 의 .js 옆에 .gz/.br 을 만든다 → 서버를 켠 곳에서만 도면이 달라졌다. Node 20/22·로캘 차이가 아님(Node 20.20.2 를 받아 LANG 4종으로 돌려 확인). 빈 .gz/.br 두 개로 CI 와 글자까지 같은 실패를 재현. ④고침(b5a12122): 세는 대상을 폴더·.js 로 좁힘(한 줄), 도면 두 줄 바뀜. 모든 .js 옆에 압축본을 둔 채 --check 통과·임시 .js 넣으면 exit 1 확인. ⑤둘째 CI 실행(b5a12122) 성공 — 로그에서 종료 코드 0·「전체 검증 통과」·실패 이름 0개·V3-b 통과를 읽음. ⑥PR #1654 를 merge 방식으로 main 에 합침(main e97a2af3). 진행률 100%. 남긴 것: 이 완료 기록 한 건은 main 에 합친 뒤에 써서 작업 브랜치에만 있다 — 다음에 이 브랜치가 main 에 합쳐질 때 함께 들어간다. 배운 것: 「저장소에 든 파일만 보고 만든다」고 믿은 생성물도 서버가 실행 중에 만드는 파일(.gz/.br, .gitignore 대상)에 흔들릴 수 있다 — 낡음 검사는 서버를 켠 환경에서도 돌려 본다. 다음: 없음(사용자 지시 대기). 구조도 아티팩트(https://claude.ai/artifact/KigEZidBhCfa7uu6fh2N56)의 숫자는 2026-12-05 기준(132/40/121)이라 지금 도면(141/43/140)과 다르다 — 갱신 요청은 받지 않았다.
+
+
 ### [2026-12-06 01:49 KST] 🟢착수 — main 을 작업 브랜치에 합치기 → PR 로 main 에 반영
 사용자 지시 「머지하자」. origin/main(8b482a4f)이 작업 브랜치(ccr-fdcb52f0-tjukjd)보다 477 커밋 앞서 있어 먼저 main 을 브랜치에 합친다. 충돌 2곳: ARCHITECTURE.md(생성물 — 손으로 합치지 않고 gen_architecture.js 로 다시 만든다), HANDOFF.md(양쪽 다 로그 맨 위에 덧붙인 것 — 둘 다 남긴다). 합친 뒤 verify_all.sh 전체를 돌려 실패 목록을 끝까지 읽고, PR 을 열어 CI(verify-all-gate, Node 20)가 통과하면 main 에 합친다.
 
