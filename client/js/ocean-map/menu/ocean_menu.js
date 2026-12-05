@@ -760,6 +760,8 @@
         });
 
         wrap.addEventListener('click', _onClick);
+        // 마지막 조석 즐겨찾기를 지워 「즐겨찾기만 보기」가 저절로 꺼졌을 때 줄을 다시 그린다(tide_points_layer.js setFavOnly 가 알린다)
+        window.addEventListener('tidepoints:favonly', function () { _renderRows(); });
         document.addEventListener('keydown', function (e) { if (_mode && _open && e.key === 'Escape') _setOpen(false); });
         _buildFilterHead();
         // 원래 버튼들의 켜짐 표시가 바뀌면(다른 코드가 켜고 끌 때 포함) 사이드바를 다시 그린다
@@ -877,7 +879,20 @@
         var on = _shownOn(r.id), off = r.id === 'typh' && _typhDisabled(), sb = !off && _blocked(r.id);
         return '<div class="' + cls + (off ? ' om-dead' : '') + (sb ? ' om-dead om-blocked' : '') + '"><button type="button" class="om-main" data-om="sw" data-id="' + r.id + '" role="switch" aria-checked="' + on + '">' +
             '<span class="om-name">' + _esc(SWITCHES[r.id].label) + (off ? '<small>활성 태풍 없음</small>' : '') + (sb ? BLOCK_NOTE : '') + '</span>' +
-            '<span class="om-sw' + (on ? ' on' : '') + '" aria-hidden="true"></span></button>' + star + '</div>';
+            '<span class="om-sw' + (on ? ' on' : '') + '" aria-hidden="true"></span></button>' + star + '</div>' +
+            (r.id === 'tide' && on ? _tideFavRowHTML() : '');
+    }
+    /**
+     * 「조석」이 켜져 있을 때만 그 아래에 붙는 줄 — 「★ 즐겨찾기만 보기」(사용자 확정 2026-12-05 시안 2-B).
+     * 즐겨찾기가 0곳이면 켜지지 않고 안내만 한다. [연계] → window.TidePoints.isFavOnly·setFavOnly·favCount (tide_points_layer.js)
+     */
+    function _tideFavRowHTML() {
+        var T = window.TidePoints;
+        if (!T || typeof T.isFavOnly !== 'function') return '';
+        var on = T.isFavOnly();
+        return '<div class="om-row om-row-sub"><button type="button" class="om-main" data-om="tidefav" role="switch" aria-checked="' + on + '">' +
+            '<span class="om-name">★ 즐겨찾기만 보기</span><span class="om-sw' + (on ? ' on' : '') + '" aria-hidden="true"></span></button>' +
+            '<span class="om-star" aria-hidden="true" style="visibility:hidden"><i class="fa-regular fa-star"></i></span></div>';   // 별 자리만큼 비워 스위치를 윗줄과 맞춘다
     }
 
     /** 폴더 안 줄들을 지금 상태로 다시 그린다(폴더 틀은 그대로 — 접고 펴는 움직임이 끊기지 않게). */
@@ -1076,6 +1091,12 @@
             _save(LS_FAV, _fav); _renderRows();
         }
         else if (act === 'sw') _toggle(id);
+        else if (act === 'tidefav') {
+            var TP = window.TidePoints;
+            if (TP && !TP.isFavOnly() && !TP.favCount()) {
+                if (typeof window.showSeagnalModal === 'function') window.showSeagnalModal('즐겨찾기한 지점이 없어요', '<p>조석 지점을 눌러 열리는 창에서 ☆ 를 켜 주세요. 켠 지점만 지도에 볼 수 있어요.</p>', 'info');
+            } else if (TP) { TP.setFavOnly(!TP.isFavOnly()); _renderRows(); }
+        }
         else if (act === 'view') _openView(id);
         else if (act === 'wx') _pickWx(id);
         else if (act === 'gubun') {
