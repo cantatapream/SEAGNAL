@@ -258,6 +258,70 @@ const quiet = async (fn) => { const o = console.log, w = console.warn; console.l
         ok('휴대폰 앱: 이 푸시도 화면을 새로 고치지 않고 처리한다', /\^escalation\/\.test\(targetUrl\.searchParams\.get\('status'\)/.test(cap));
     }
 
+    console.log('E. 3차 독립 검토 — 실패 횟수와 재시작이 맞물리는 칸');
+    {
+        const Z = { A: WAVE }, base = it(), eve = it({ label: '밤(18시~24시)' }), dawn2 = it({ label: '아침(06시~09시)' });
+        const r = await quiet(async () => {
+            const o = {};
+            {   // S2: 시점 변경 2번 실패 → 원래 시점으로 돌아옴 → 나중의 다른 변경이 실패해도 3번까지 해 본다
+                const a = make(); await a.p.tick(st(T0, Z), { items: {} }); await a.p.tick(st(T0 + MIN, Z), { items: { A: [base] } });
+                a.c.sendOk = () => false;
+                await a.p.tick(st(T0 + 2 * MIN, Z), { items: { A: [eve] } }); await a.p.tick(st(T0 + 3 * MIN, Z), { items: { A: [eve] } });
+                await a.p.tick(st(T0 + 4 * MIN, Z), { items: { A: [base] } });
+                o.s2tries = JSON.stringify(a.p._state().tries || {});
+                a.c.calls = 0;
+                for (let i = 5; i < 10; i++) await a.p.tick(st(T0 + i * MIN, Z), { items: { A: [dawn2] } });
+                o.s2calls = a.c.calls;
+            }
+            {   // S3: 실패 뒤 시점이 빠짐 → 횟수를 지운다
+                const a = make(); await a.p.tick(st(T0, Z), { items: {} }); await a.p.tick(st(T0 + MIN, Z), { items: { A: [base] } });
+                a.c.sendOk = () => false; await a.p.tick(st(T0 + 2 * MIN, Z), { items: { A: [eve] } });
+                await a.p.tick(st(T0 + 3 * MIN, Z), { items: { A: [it({ dayMs: null, label: '' })] } });
+                o.s3tries = JSON.stringify(a.p._state().tries || {});
+            }
+            {   // S8: 실패 → MMIS → 돌아옴(기준선) → 횟수 없음
+                const a = make(); await a.p.tick(st(T0, Z), { items: {} }); await a.p.tick(st(T0 + MIN, Z), { items: { A: [base] } });
+                a.c.sendOk = () => false; await a.p.tick(st(T0 + 2 * MIN, Z), { items: { A: [eve] } });
+                a.c.bulletin = false; await a.p.tick(st(T0 + 3 * MIN, Z), { items: { A: [eve] } });
+                a.c.bulletin = true; await a.p.tick(st(T0 + 4 * MIN, Z), { items: { A: [eve] } });
+                o.s8tries = JSON.stringify(a.p._state().tries || {});
+            }
+            {   // S1: 시점 변경 실패 → 서버 재시작 → 첫 회차에 그 변경을 보낸다 / 실패가 없었던 변경은 첫 회차에 기록만(종전 규칙)
+                const f = path.join(tmp, 'restart.json');
+                const a = make({ file: f }); await a.p.tick(st(T0, Z), { items: {} }); await a.p.tick(st(T0 + MIN, Z), { items: { A: [base] } });
+                a.c.sendOk = () => false; await a.p.tick(st(T0 + 2 * MIN, Z), { items: { A: [eve] } });
+                const b = make({ file: f }); const r1 = await b.p.tick(st(T0 + 3 * MIN, Z), { items: { A: [eve] } });
+                o.s1 = [r1.sent.length, b.sent.length && b.sent[0].templateId, b.sent.length && b.sent[0].items[0].escWhen];
+                const c = make({ file: f }); const r2 = await c.p.tick(st(T0 + 4 * MIN, Z), { items: { A: [dawn2] } });
+                o.s1quiet = [r2.sent.length, c.sent.length];
+            }
+            {   // 점검 모드에서 못 보낸 변경 → 재시작 → 첫 회차에 보낸다(횟수는 0 이지만 표시는 남는다)
+                const f = path.join(tmp, 'restart2.json');
+                const a = make({ file: f }); await a.p.tick(st(T0, Z), { items: {} }); await a.p.tick(st(T0 + MIN, Z), { items: { A: [base] } });
+                a.c.blocked = true; await a.p.tick(st(T0 + 2 * MIN, Z), { items: { A: [eve] } });
+                o.blkTries = JSON.stringify(a.p._state().tries || {});
+                const b = make({ file: f }); await b.p.tick(st(T0 + 3 * MIN, Z), { items: { A: [eve] } });
+                o.blk = b.sent.length;
+            }
+            {   // T8: 상태 파일의 tries 가 깨진 꼴이어도 멈추지 않는다
+                const f = path.join(tmp, 'badtries.json');
+                fs.writeFileSync(f, JSON.stringify({ active: true, held: false, lastOkMs: T0, sent: {}, tries: 'abc' }));
+                const a = make({ file: f }); let err = null;
+                try { await a.p.tick(st(T0 + MIN, Z), { items: { A: [base] } }); await a.p.tick(st(T0 + 2 * MIN, Z), { items: {} }); } catch (e) { err = e.message; }
+                o.t8 = [err, a.sent.length];
+            }
+            return o;
+        });
+        ok('실패 2번 뒤 시점이 원래대로 돌아오면 횟수를 지운다', r.s2tries === '{}', r.s2tries);
+        ok('★그 뒤의 다른 시점 변경은 다시 ' + E.MAX_TRY + '번까지 해 본다(옛 횟수가 묻어 한 번 만에 포기하지 않는다)', r.s2calls === E.MAX_TRY, r.s2calls);
+        ok('실패 뒤 시점이 빠지면 횟수를 지운다', r.s3tries === '{}', r.s3tries);
+        ok('실패 → MMIS 기준 → 통보문 기준으로 돌아오면 횟수가 남지 않는다', r.s8tries === '{}', r.s8tries);
+        ok('★시점 변경을 못 보낸 채 서버가 다시 켜지면 첫 회차에 그 변경을 보낸다(영영 안 나가지 않게)', r.s1[0] === 1 && r.s1[1] === 'escalation_change' && /밤/.test(r.s1[2] || ''), r.s1);
+        ok('못 보낸 것이 없던 시점 변경은 첫 회차에 기록만 한다(종전 규칙 그대로)', r.s1quiet[0] === 0 && r.s1quiet[1] === 0, r.s1quiet);
+        ok('점검 모드로 못 보낸 변경도 재시작 뒤 첫 회차에 보낸다 · 횟수는 올리지 않는다', r.blk === 1 && r.blkTries === '{"A|wave":0}', [r.blk, r.blkTries]);
+        ok('상태 파일의 tries 가 깨진 꼴이어도 멈추지 않고 보낸다', r.t8[0] === null && r.t8[1] === 1, r.t8);
+    }
+
     fs.rmSync(tmp, { recursive: true, force: true });
     console.log(`\n결과: ${pass} PASS / ${fail} FAIL`);
     process.exit(fail ? 1 : 0);

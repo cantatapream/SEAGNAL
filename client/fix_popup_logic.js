@@ -486,9 +486,19 @@ window.AlertDetailPopup.openTopZoneCard = function (zones) {
     const alive = () => window.AlertDetailPopup._escRun === run;
     let tries = 0, opened = 0, touched = false;
     //   사용자가 화면을 만지면 지킴을 그만둔다 — 없으면: 사용자가 그 카드를 닫거나 다른 카드를 열어도 다시 펼쳐 버린다.
-    const onTouch = () => { if (opened) touched = true; };   // 펼친 뒤의 만짐만 센다
-    const done = () => document.removeEventListener('pointerdown', onTouch, true);
+    //   펼친 뒤의 만짐만 센다. 다만 기다리는 동안이라도 **다른 탭 버튼**을 누른 것은 「다른 데를 보겠다」는 뜻이라 그만둔다 —
+    //   없으면: 느린 통신에서 해양지도 탭으로 옮겼는데 자료가 도착하는 순간 특보 화면으로 끌려온다(3차 독립 검토).
+    const onTouch = (e) => {
+        if (opened) { touched = true; return; }
+        const btn = e && e.target && e.target.closest && e.target.closest('[data-target]');
+        if (btn && btn.getAttribute('data-target') !== 'weather-alert-section') touched = true;
+    };
+    //   휠·키보드로 움직인 것도 만짐이다(펼친 뒤만) — 없으면: 휠로 올린 화면이 다시 그려질 때 카드로 되돌아간다.
+    const onMove = () => { if (opened) touched = true; };
+    const done = () => { document.removeEventListener('pointerdown', onTouch, true); document.removeEventListener('wheel', onMove, true); document.removeEventListener('keydown', onMove, true); };
     document.addEventListener('pointerdown', onTouch, true);
+    document.addEventListener('wheel', onMove, { capture: true, passive: true });
+    document.addEventListener('keydown', onMove, true);
     /** 그 카드를 펼친다(first = 처음 여는 때만 탭 이동·스크롤·반짝임) */
     const show = (card, first) => {
         if (first) { const tab = document.querySelector('[data-target="weather-alert-section"]'); if (tab) tab.click(); }   // 늘 누른다 — 다른 큰 탭(해양지도 등)에 있어도 이 버튼의 active 는 남아 있다(scrollToZone 과 같은 방식 · 독립 검토 2026-12-05)

@@ -120,6 +120,31 @@ async function check(name, fn) { try { await fn(); console.log('✅', name); pas
             });
             await page.close();
         }
+        {   // 3차 독립 검토: 기다리는 동안 다른 탭으로 옮겼으면 끌어오지 않는다 · 휠로 움직인 것도 만짐이다
+            const page = await ctx.newPage();
+            await page.route('**/*', (r) => r.request().url().startsWith(base) ? r.continue() : r.abort());
+            await page.route('**/api/weather-alerts*', async (r) => { await new Promise((x) => setTimeout(x, 3500)); r.continue(); });
+            await page.goto(base + '/?tab=weather-alert-section&status=escalation&zones=' + encodeURIComponent('제주도남쪽바깥먼바다'));
+            await page.waitForTimeout(1200);
+            const before = await openNames(page);
+            //   page.click 은 누를 수 있을 때까지 기다린다(자료를 받는 동안의 가림막) — 그러면 카드가 펼쳐진 뒤에야 눌린다. 누름 이벤트를 직접 보낸다.
+            await page.evaluate(() => { const b = document.querySelector('.tab-btn[data-target="ocean-map-section"]'); b.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); b.click(); });
+            await check('앞 조건: 탭을 옮길 때 아직 카드가 펼쳐지지 않았다(기다리는 중)', async () => { assert.deepEqual(before, []); });
+            await check('자료를 기다리는 동안 다른 탭(해양지도)으로 옮겼으면, 자료가 와도 특보 화면으로 끌어오지 않는다', async () => {
+                await page.waitForTimeout(6000);
+                assert.equal(await page.evaluate(() => getComputedStyle(document.getElementById('weather-alert-section')).display), 'none');
+                assert.deepEqual(await openNames(page), []);
+            });
+            await page.close();
+            const pw = await openApp('?tab=weather-alert-section&status=escalation&zones=' + encodeURIComponent('제주도남쪽바깥먼바다'));
+            await check('펼친 뒤 휠로 화면을 움직였으면 지키지 않는다 — 다시 그려져도 다시 펼치지 않는다', async () => {
+                await pw.waitForFunction(() => [...document.querySelectorAll('#main-accordion-body .alert-details')].some((d) => !d.classList.contains('hidden')), null, { timeout: 20000 });
+                await pw.evaluate(() => { document.dispatchEvent(new WheelEvent('wheel', { bubbles: true, deltaY: -300 })); renderApp(); });
+                await pw.waitForTimeout(1800);
+                assert.deepEqual(await openNames(pw), []);
+            });
+            await pw.close();
+        }
         const p4 = await openApp('?tab=weather-alert-section&status=active&alertType=' + encodeURIComponent('풍랑주의보') + '&zones=' + encodeURIComponent('제주도남쪽바깥먼바다') + '&popup=true');
         await check('회귀: 기존 특보 푸시(popup=true)는 전과 같이 팝업이 뜬다', async () => {
             await p4.waitForFunction(() => !!document.getElementById('alert-detail-popup'), null, { timeout: 20000 });

@@ -26,6 +26,7 @@
  *   · 시점이 **빠지는** 쪽(시점 있음 → 없음)은 다시 보내지 않는다 — 「예상시점 : 정보 없음」으로 바뀌었다고 알릴 것이 없다(사용자 말은 「시점이 추가된다던지」. 22개월 실자료에 0건).
  *   · 보충(끊긴 동안의 통보문을 몰아 받기)이 끝난 첫 회차도 기준선만 — 보충은 한 회차 안에서 시작해 끝나기도 한다(bulletin_watch.catchUpEndMs).
  *   · 서버를 켠 뒤 첫 회차에는 「시점 변경」을 보내지 않고 기록만 고친다 — 없으면: 배포로 시점 글 읽는 법이 바뀐 날, 살아 있는 안내가 전부 「(시점 변경)」으로 한꺼번에 나간다.
+ *     (다만 끄기 전에 보내려다 못 보낸 시점 변경은 첫 회차에도 보낸다 — 없으면: 실패 직후 재시작하면 그 변경이 영영 안 나간다. 3차 독립 검토 S1)
  *   · 보내기는 묶음마다 따로, **미발송 보관함(pending)을 쓰지 않는다**(push_sender noPending). 못 보낸 묶음(서버 오류 · 점검 모드)은 기록을 되돌려 다음 분에 다시 판단한다 —
  *     없으면: 보관함은 24시간까지 다시 보내면서 「아직 🔺 가 붙는가」를 다시 보지 않아 낡은 안내가 나가고, 밤에 못 보낸 것이 아침에 야간 거부자에게 나간다(독립 검토 2026-12-05).
  *     다시 보내 보는 것은 MAX_TRY 번까지 — 없으면: 발송 창구가 「다 보낸 뒤」 오류로 답하는 고장(푸시 기록 파일 깨짐 등)에서 같은 푸시가 매분 모두에게 나간다(2차 독립 검토).
@@ -121,7 +122,7 @@ function toGroups(list) {
 function createEscPush({ file = FILE, source = require('./warning_source'), watch = require('./bulletin_watch'),
     send = (groups) => require('../push_sender').sendGroups(groups, { noPending: true }), blocked = () => require('../push_sender').isPushBlocked(), staleMs = require('./bulletin_status').STALE_MS, now = () => Date.now() } = {}) {
     let s = null, running = false, firstTick = true;
-    const load = () => { if (s) return s; try { s = JSON.parse(fs.readFileSync(file, 'utf8')); } catch (e) { if (e.code !== 'ENOENT') console.warn('[격상 가능성 푸시] 상태 파일을 못 읽어 기준선부터 다시:', e.message); s = {}; } if (!s || typeof s !== 'object' || Array.isArray(s)) s = {}; if (!s.sent || typeof s.sent !== 'object') s.sent = {}; return s; };
+    const load = () => { if (s) return s; try { s = JSON.parse(fs.readFileSync(file, 'utf8')); } catch (e) { if (e.code !== 'ENOENT') console.warn('[격상 가능성 푸시] 상태 파일을 못 읽어 기준선부터 다시:', e.message); s = {}; } if (!s || typeof s !== 'object' || Array.isArray(s)) s = {}; if (!s.sent || typeof s.sent !== 'object') s.sent = {}; if (s.tries !== undefined && (!s.tries || typeof s.tries !== 'object' || Array.isArray(s.tries))) delete s.tries; return s; };   // tries 가 깨진 꼴이면 버린다 — 없으면: 아래 delete s.tries[k] 가 매분 던져 영영 멈춘다(3차 독립 검토)
     //   저장에 실패하면 메모리의 기록을 버린다(다음 분에 파일에서 다시 읽는다) — 없으면: 「보냈다」는 기록만 메모리에 남아 그 안내가 영영 안 나간다.
     const save = () => { try { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file + '.tmp', JSON.stringify(s)); fs.renameSync(file + '.tmp', file); } catch (e) { s = null; throw e; } };
 
@@ -152,12 +153,14 @@ function createEscPush({ file = FILE, source = require('./warning_source'), watc
                 seen.add(k);
                 if (!prev) { if (!baseline) out.push({ k, prev: null, zone, kind: it.kind, changed: false, source: it.source, when: whenOf(it) }); s.sent[k] = { sig, source: it.source, seenMs: t }; continue; }
                 if (fromBulletin && prev.sig !== sig && !sig && prev.sig) { prev.seenMs = t; prev.source = '통보문'; continue; }   // 시점이 빠짐 — 보내지 않고 앞 시점 기록도 그대로(같은 시점이 돌아와도 다시 안 보낸다)
-                if (fromBulletin && prev.sig !== sig) { if (!baseline && !quietChange) out.push({ k, prev, zone, kind: it.kind, changed: true, source: it.source, when: whenOf(it) }); s.sent[k] = { sig, source: it.source, seenMs: t }; continue; }
+                if (fromBulletin && prev.sig !== sig) { if (!baseline && !(quietChange && !(s.tries && k in s.tries))) out.push({ k, prev, zone, kind: it.kind, changed: true, source: it.source, when: whenOf(it) }); s.sent[k] = { sig, source: it.source, seenMs: t }; continue; }
                 prev.seenMs = t;
                 if (fromBulletin && prev.source !== '통보문') prev.source = '통보문';
             }
             for (const [k, v] of Object.entries(s.sent)) if (!seen.has(k) && !(t - (v.seenMs || 0) < KEEP_MS)) delete s.sent[k];
-            if (s.tries) for (const k of Object.keys(s.tries)) if (!seen.has(k)) delete s.tries[k];   // 안내가 사라졌으면 횟수도 지운다
+            //   횟수는 「지금 보내려는 것」에만 남긴다 — 안내가 사라졌거나, 시점이 원래대로 돌아와 보낼 것이 없어졌으면 지운다.
+            //   없으면: 옛 실패 횟수가 해역·종류에 묻어 남아, 나중의 다른 시점 변경이 한두 번 만에 포기된다(3차 독립 검토 S2·S3·S8).
+            if (s.tries) { const want = new Set(out.map((x) => x.k)); for (const k of Object.keys(s.tries)) if (!want.has(k)) delete s.tries[k]; }
             s.active = true; s.held = false; s.lastOkMs = t;
             const groups = toGroups(out);
             //   상태를 먼저 저장한다 — 보내는 도중 서버가 꺼졌다 켜지면 같은 안내가 또 나간다. 못 보낸 묶음은 아래에서 기록을 되돌린다.
@@ -178,7 +181,7 @@ function createEscPush({ file = FILE, source = require('./warning_source'), watc
                     s.tries = s.tries || {};
                     const again = [];
                     for (const x of failed) {
-                        if (!isBlocked) s.tries[x.k] = (s.tries[x.k] || 0) + 1;
+                        s.tries[x.k] = (s.tries[x.k] || 0) + (isBlocked ? 0 : 1);   // 점검 모드는 횟수를 올리지 않되 「못 보낸 것이 있다」는 표시는 남긴다(재시작 뒤 첫 회차가 이 표시를 본다)
                         if (s.tries[x.k] >= MAX_TRY) { delete s.tries[x.k]; continue; }   // 그만 — 「보냄」 기록을 그대로 둔다
                         again.push(x);
                         if (x.prev) s.sent[x.k] = x.prev; else delete s.sent[x.k];
