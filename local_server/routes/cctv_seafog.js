@@ -30,6 +30,7 @@
  *   - server.js        → app.use(require('./routes/cctv_seafog')) 로 등록
  *   - js/cctv4.js      → fetch('/api/seafog-cctv?obs=대산항') 으로 호출
  *   - js/cctv1.js      → seafog 프로바이더의 obsName 값과 매칭
+ *   - services/cctv_status.js → GET /api/cctv-status (CCTV 작동현황 — 맨 아래) · 해무 판정에 이 파일의 수집 목록을 쓴다
  * ============================================================================
  */
 
@@ -281,5 +282,20 @@ router.get('/api/seafog-cctv', (req, res) => {
 // - kickoffInitialFetch: server.js 의 app.listen() 콜백에서 호출되어
 //   listen 이후 백그라운드로 첫 데이터 수집을 시작한다.
 //   (require 시점에 호출하면 외부 API 응답이 startup 을 지연시키므로 분리.)
+// ============================================================================
+// CCTV 작동현황 (2026-12-06) — GET /api/cctv-status
+// ============================================================================
+// 안 나오는 CCTV 목록을 앱에 준다. 앱(ocean_cctv.js)은 이 목록의 CCTV 를 금지 표시 마커로 그린다.
+// 점검은 services/cctv_status.js 가 운영에서 30분마다 한다 — 여기서는 마지막 결과를 그대로 내보낼 뿐이다.
+//   응답: { ok, checkedAt(마지막 점검 시각·한 번도 안 돌았으면 null), down:{ '기관키:cctvId': 사유 }, providers:{ 기관키:{total,ok,down,unknown,note} } }
+//   providers 는 「어느 기관을 확인하지 못했는가」를 사람이 볼 수 있게 함께 준다(조용한 것이 이상 없는 것처럼 보이지 않게).
+// 해무 지점은 이 파일의 수집 목록(_cache)으로 판정하므로 그 목록을 주는 함수를 넘긴다.
+const cctvStatus = require('../services/cctv_status');
+cctvStatus.forDefault().setSeafogSource(() => ({ lastUpdated: _lastUpdated, stations: _cache }));
+router.get('/api/cctv-status', (req, res) => {
+    res.setHeader('Cache-Control', 'public, max-age=300');
+    res.json({ ok: true, ...cctvStatus.forDefault().snapshot() });
+});
+
 module.exports = router;
 module.exports.kickoffInitialFetch = fetchSeafogData;
