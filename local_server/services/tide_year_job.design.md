@@ -188,3 +188,9 @@ summary: {
 | 윤년 | ②-c 도구가 2028 은 368일(전해 12-31~다음 해 01-01) |
 | (구현 중 발견) 지시문 복사 세션의 1차 보고 뒤 자동 깨우기가 결과를 지움 | 결과를 받은 차례는 다시 깨우지 않는다 |
 | 보안(낮음) | 파일 내주기 realpath·.tmp 거부 · 관리자 review 의 round 1·2 만 |
+
+## 12. 세션 연결 설정 기록 (2026-12-05 — 사용자 「A로 하자」)
+- **예약 작업**: 「조석 1년치 검토 (서버가 깨움)」 `trig_01TPceCHjMwpHewZ3idPsucU` — 정해진 시간 없음, 서버가 부를 때마다 새 세션(환경 **SEAGNAL** `env_01V8G8k2TUYw15N2M1hyoeZn`). 지침은 §6 을 옮긴 것(신호 `tide-year run_id= year= round=` · claim → 원자료 받기 → RUNBOOK ③④⑤-b → PR → review-result).
+- **세션 쪽 열쇠**: SEAGNAL 환경의 네트워크 비밀값 「SEAGNAL 조석 검토 열쇠」(seagnal-server.fly.dev · `X-Automation-Token`)가 붙여 준다. 챗봇 자동 반영은 다른 환경(「shin」)의 다른 열쇠를 쓴다 — **두 열쇠를 한 환경에 두지 않는다**(같은 주소·같은 머리글이라 하나만 붙는다).
+- **사용자 할 일(남음)**: ①claude.ai 예약 작업 화면에서 위 작업의 **API 트리거 토큰 발급** ②Fly secrets 3개 — `TIDE_YEAR_ROUTINE_FIRE_URL=https://api.anthropic.com/v1/claude_code/routines/trig_01TPceCHjMwpHewZ3idPsucU/fire` · `TIDE_YEAR_ROUTINE_TOKEN=<①의 토큰>` · `TIDE_YEAR_AUTOMATION_TOKEN=<SEAGNAL 환경 열쇠와 같은 값>`. 값은 저장소에 적지 않는다.
+- 이 작업은 **다음 해(2028년치) 수집** 때 쓰인다 — 2027년치는 세션에서 손으로 끝냈다.
