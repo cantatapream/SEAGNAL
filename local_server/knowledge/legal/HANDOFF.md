@@ -1537,6 +1537,20 @@ reach_eval 20→**18** · xref 0. **기준선은 하나도 건드리지 않았�
 ## 작업 로그 (append-only · 최신이 위)
 > 형식: `### [YYYY-MM-DD HH:MM KST] 🟢착수 / ✅완료 — 제목` + 무엇을·어떻게·진행률·다음.
 
+### [2026-12-06 00:43 KST] ✅완료 — 패치노트 사진 한 장 100KB 자동 줄이기
+사용자 「사진 용량은 100KB를 넘지 않도록 … 자동으로 반영되게」(2026-12-06). scripts/notice/build_notice.js: 저장 크기(base64) 100KB(파일 76,800바이트) 넘는 사진만 python3+Pillow 로 JPEG 품질 85→70·가로세로 90%씩 줄여 .upload.md 에 넣음(원본 shots 그대로, 못 줄이면 빌드 실패). test_notice_markdown 11/11(새 검사 1). CI verify-all-gate 에 Pillow 설치 단계 추가(CI 에서 아직 안 돌려 봄 — PR 검사에서 확인 필요). NOTICE.md 4 「사진 크기」. 대기: verify_all 결과 → 메인 머지, 그다음 POST /api/promo 관리자 확인 추가, 백업 자동 정리는 사용자 결정 대기.
+
+
+### [2026-12-06 00:28 KST] ✅완료 — 기존 마크다운 공지 10개에 맨 위 요약 반영
+사용자 「기존 올라간(MD 파일로써 올라간것 한정) 게시글에 대해서도 요약을 반영」 → 방법 「서버에 바로 넣기」. 운영 /api/promo 각 글 본문 맨 앞에 요약 HTML 만 덧붙여 POST(id) 저장 → /full 로 다시 받아 10개 모두 「요약+원래 본문」 글자 일치 확인(updatedAt 만 2026.12.06 00:27). 백업은 세션 scratchpad. 원본 patchnote.md 11개(미게시 11-30 포함)에도 요약. ⚠발견: POST /api/promo 에 관리자 토큰 검사 없음(사용자에게 보고, 결정 대기).
+
+
+### [2026-12-06 00:01 KST] ✅완료 — 패치노트 맨 위 요약 상자(B안)
+style.css .promo-md > h2:first-child(+ 바로 다음 ul/ol) = 연한 파란 요약 상자 · index2 style.css 캐시표 MdSumBox_20261205 · NOTICE.md 「맨 위 요약」 규칙(3~5줄·종류 그림·본문 첫 칸) · test_notice_markdown 10/10(Quill 거친 저장 글에서 상자 확인) · verify_all: 실패 1건 test_regional_sea_ui = 기존 시각 의존 문제(자료 날짜 11.19 고정 ↔ isPdfTemperatureForToday) — 이번 변경 무관. 다음: 사용자 머지 지시 대기.
+
+
+### [2026-12-05 23:23 KST] 🟢착수 — 패치노트 맨 위 요약 상자(B안)
+사용자 「b안이 좋겠어」(2026-12-05): 마크다운 게시글 본문 첫 ## 소제목+바로 아래 목록을 연한 파란 요약 상자로(style.css .promo-md > h2:first-child). NOTICE.md 「맨 위 요약」 규칙·시험 추가.
 ### [2026-12-06 00:29 KST] 🟢착수 — 푸시 발송 창구 — 기록 저장 실패 시 같은 푸시가 다시 나가던 것 고침
 사용자 확정 2026-12-06 "고치자. 그리고 검토 꼼꼼히 해줘". /api/push-custom 은 휴대폰으로 보낸 뒤 custom_push_history.json 을 쓰는데, 그 파일이 깨졌거나 저장이 막히면 500 으로 답했고 push_sender.sendToApi 가 못 보냈다로 읽어 pending 에 넣어 24시간 동안 매 주기 다시 보냈다(본선 코드에 새 검사를 돌려 재현: 한 통 나간 뒤 500). 고침: 기록 저장 구간만 따로 try 로 받아 로그를 남기고 200(historySaved:false)으로 답한다. 깨진 파일은 덮어쓰지 않는다. 보내기 전 고장은 그대로 500. 검사 test_push_history_fail 11건(verify_all 등록). 가지 claude/festive-cerf-9hm8mq-histsave. 다음: 독립 검토 → PR → 자동 검사 → 반영.
 
