@@ -383,6 +383,7 @@
      * 서버 응답 → 조류 영역 HTML. 그리지 않을 때는 ''.
      *  · 응답 없음(받기 실패) · 가장 가까운 예측 칸이 FAR_KM 넘음 · 거리를 모름(받아 둔 칸이 하나도 없음) → ''
      *  · 그날 칸이 없음(3일 밖) → 안내 한 줄 · 있으면 ㆍ정조 / ㆍ최강 유속(시각 방향 빠르기 한 줄씩)
+     *  · 정조·최강 유속 가운데 남은 시간 안에 없는 것은 그 줄을 빼고, 둘 다 없으면 ''
      * 예: curBoxHtml({km:7.9, hours:[…], slack:[{h:6}], peak:[{h:9,s:.49,d:22}]}) → '<div class="tp-box tp-cur">…</div>'
      * @param {object|null} j - /api/ocean/khoa-stream-day 응답 @returns {string}
      */
@@ -394,12 +395,14 @@
         var OS = window.OceanSheet || {}, kts = !!(OS.state && OS.state.useKts);
         var dir = function (d) { return typeof OS.windDirToText === 'function' ? OS.windDirToText(d) : ''; };
         var spd = function (v) { return kts ? (v * 1.944).toFixed(1) + ' kts' : (+v).toFixed(1) + ' m/s'; };
-        var none = '<span class="tp-na">이 시간 안에 없음</span>';
         var slack = (j.slack || []).map(function (p) { return '<b>' + _hh(p.h) + '</b>'; }).join('');
         var peak = (j.peak || []).map(function (p) { return '<div><b>' + _hh(p.h) + '</b> ' + dir(p.d) + ' ' + spd(p.s) + '</div>'; }).join('');
+        // 남은 시간 안에 없는 줄은 그리지 않는다. 둘 다 없으면 칸 전체를 그리지 않는다
+        // (사용자 2026-12-05 「그렇다면 아예 표출하지 말아줘 그 영역을.」 — 종전 「이 시간 안에 없음」 문구)
+        if (!slack && !peak) return '';
         return '<div class="tp-box tp-cur">' + head + '<div class="tp-cur-grid">' +
-            '<span class="tp-k">ㆍ정조</span><span class="tp-times">' + (slack || none) + '</span>' +
-            '<span class="tp-k">ㆍ최강 유속</span><span class="tp-peaks">' + (peak || none) + '</span></div></div>';
+            (slack ? '<span class="tp-k">ㆍ정조</span><span class="tp-times">' + slack + '</span>' : '') +
+            (peak ? '<span class="tp-k">ㆍ최강 유속</span><span class="tp-peaks">' + peak + '</span>' : '') + '</div></div>';
     }
 
     /**

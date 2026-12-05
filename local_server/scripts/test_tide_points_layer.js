@@ -267,6 +267,12 @@ const hhmm = t => { const s = String(t).padStart(4, '0'); return s.slice(0, 2) +
         tr.click(); await new Promise(r => setTimeout(r, 600)); const d = tr.nextElementSibling; return { label: m.querySelector('.mm-label').textContent, prevDis: m.querySelector('.mm-prev').disabled, cur: d.querySelector('.tp-cur') && d.querySelector('.tp-cur').innerText.replace(/\s+/g, ' ') }; });
       assert.equal(ex2.label, lab(2027, 1)); assert.equal(ex2.prevDis, false);
       assert.ok(ex2.cur && /ㆍ정조 06:00 ?13:00/.test(ex2.cur), JSON.stringify(ex2));
+      // 남은 시간 안에 없는 줄은 그리지 않는다 · 둘 다 없으면 칸 전체를 그리지 않는다(사용자 2026-12-05 「아예 표출하지 말아줘 그 영역을.」)
+      const hide = await page.evaluate(() => { const f = window.TidePoints._t.curBoxHtml, H = [{ h: 20, s: 0.3, d: 0 }];
+        return { none: f({ success: true, km: 5, hours: H, slack: [], peak: [] }), slack: f({ success: true, km: 5, hours: H, slack: [{ h: 21 }], peak: [] }), peak: f({ success: true, km: 5, hours: H, slack: [], peak: [{ h: 22, s: 0.4, d: 90 }] }) }; });
+      assert.equal(hide.none, '');
+      assert.ok(/ㆍ정조/.test(hide.slack) && !/최강 유속/.test(hide.slack) && !/없음/.test(hide.slack), hide.slack);
+      assert.ok(/최강 유속/.test(hide.peak) && !/ㆍ정조/.test(hide.peak) && !/없음/.test(hide.peak), hide.peak);
       await go('next', 13);   // 끝 달까지
       const last = await page.evaluate(() => { const m = document.getElementById('tp30-modal'); return [m.querySelector('.mm-label').textContent, m.querySelector('.mm-prev').disabled, m.querySelector('.mm-next').disabled]; });
       assert.deepEqual(last, [lab(2027, 12), false, true]);
