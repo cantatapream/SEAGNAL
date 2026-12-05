@@ -91,7 +91,8 @@ const hhmm = t => { const s = String(t).padStart(4, '0'); return s.slice(0, 2) +
       assert.equal(s.labels.length, 21, s.labels.join('|'));
       const sum = s.labels.reduce((a, l) => a + parseInt(l.split('\n')[1], 10), 0);
       assert.equal(sum, index.length);
-      const L = await layers(); assert.equal(L.find(l => l.z === 126).n, index.length);
+      // 구역 화면(멀리)에서는 지점 말풍선을 그리지 않는다 · 구역은 테두리 없이 말풍선 21개뿐(시안 2-C)
+      const L = await layers(); assert.equal(L.find(l => l.z === 126).n, 0); assert.equal(L.find(l => l.z === 125).n, 21);
     });
 
     await check('② 구역을 누르면 지점이 보이는 축척으로 확대', async () => {
@@ -101,7 +102,7 @@ const hhmm = t => { const s = String(t).padStart(4, '0'); return s.slice(0, 2) +
         const map = window.getOceanMap();
         const lab = map.getLayers().getArray().find(l => l.getZIndex() === 125).getSource().getFeatures().find(f => f.get('label') && f.get('label').indexOf('통영') === 0);
         const px = map.getPixelFromCoordinate(lab.getGeometry().getCoordinates());
-        const hit = window.TidePoints.tryHandleMapClick(map, { pixel: px });
+        const hit = window.TidePoints.tryHandleMapClick(map, { pixel: [px[0], px[1] - 12] });   // 말풍선 몸통(꼬리 끝이 좌표)
         await new Promise(r => setTimeout(r, 900));
         return { hit, z: map.getView().getZoom() };
       });
@@ -110,11 +111,12 @@ const hhmm = t => { const s = String(t).padStart(4, '0'); return s.slice(0, 2) +
 
     await check('③ 지점을 누르면 바텀시트 · 조석 칸 = 지점 파일(2027-01-15) · 이름 · 「월별 물때」 버튼', async () => {
       const p = index.find(x => x.id === 511);
-      await page.evaluate((p) => { const v = window.getOceanMap().getView(); v.setCenter(ol.proj.fromLonLat([p.lon, p.lat])); v.setZoom(12.5); }, p);
+      await page.evaluate((p) => { const v = window.getOceanMap().getView(); v.setCenter(ol.proj.fromLonLat([p.lon, p.lat])); v.setZoom(15); }, p);   // 묶지 않는 축척
       await wait(900);
       const r = await page.evaluate(async (p) => {
         const map = window.getOceanMap(); map.renderSync();
-        const hit = window.TidePoints.tryHandleMapClick(map, { pixel: map.getPixelFromCoordinate(ol.proj.fromLonLat([p.lon, p.lat])) });
+        const px = map.getPixelFromCoordinate(ol.proj.fromLonLat([p.lon, p.lat]));
+        const hit = window.TidePoints.tryHandleMapClick(map, { pixel: [px[0], px[1] - 12] });
         await new Promise(r => setTimeout(r, 1200));
         window.OceanSheet && 0;
         const sheet = document.getElementById('ocean-bottom-sheet');
@@ -146,7 +148,8 @@ const hhmm = t => { const s = String(t).padStart(4, '0'); return s.slice(0, 2) +
         const flow = c.querySelector('.tp-flow'), cur = c.querySelector('.tp-cur');
         const head = cur && cur.querySelector('.tp-sec-head'), badge = head && head.querySelector('.tp-head-badge'), ib = head && head.querySelector('.tp-i-btn');
         return { flowVal: flow && flow.querySelector('.tp-gauge-val').textContent, flowSub: flow && flow.querySelector('.tp-gauge-sub').textContent,
-          fill: flow && flow.querySelector('.tp-gauge-fill').style.width,
+          fill: flow && flow.querySelector('.tp-gauge-fill').style.width, flowH: flow && flow.getBoundingClientRect().height,
+          flowOneRow: flow && (() => { const m = e => { const b = flow.querySelector(e).getBoundingClientRect(); return (b.top + b.bottom) / 2; }; return Math.abs(m('.tp-sec-head') - m('.tp-gauge-bar')) < 4 && Math.abs(m('.tp-sec-head') - m('.tp-gauge-val')) < 4; })(),
           grid: cur && cur.querySelector('.tp-cur-grid').innerText.replace(/\s+/g, ' '), badge: badge && badge.textContent,
           badgeRight: badge && Math.abs(badge.getBoundingClientRect().right - head.getBoundingClientRect().right) < 1.5,
           badgeAfterI: badge && ib && badge.getBoundingClientRect().left > ib.getBoundingClientRect().right,
@@ -155,6 +158,7 @@ const hhmm = t => { const s = String(t).padStart(4, '0'); return s.slice(0, 2) +
       });
       assert.ok(r.flowVal.startsWith(row.flow + '%'), JSON.stringify(r)); assert.equal(r.fill, row.flow + '%');
       assert.ok(r.flowSub.includes('조차 ' + row.range + ' cm') && r.flowSub.includes('조금') && r.flowSub.includes('사리'), r.flowSub);
+      assert.ok(r.flowOneRow && r.flowH < 62, '조차 칸은 두 줄(제목·막대·값 한 줄 — 시안 1-A): ' + JSON.stringify([r.flowOneRow, r.flowH]));
       assert.ok(/ㆍ정조 06:00 ?13:00/.test(r.grid) && /ㆍ최강 유속 09:00 북북동 0\.5 m\/s/.test(r.grid), r.grid);
       assert.ok(!/km|대략/.test(r.grid), '거리·「대략」 문구는 영역에 없다(사용자 「이 텍스트도 빼도록」)');
       assert.equal(r.badge, '국립해양조사원 예측 기반'); assert.ok(r.badgeRight && r.badgeAfterI, JSON.stringify(r));
@@ -290,17 +294,98 @@ const hhmm = t => { const s = String(t).padStart(4, '0'); return s.slice(0, 2) +
         const T = window.TidePoints, all = await T.loadIndex();
         const g = all.find(p => p.name === '고현항'), others = all.filter(p => p !== g && p.lat.toFixed(5) === g.lat.toFixed(5) && p.lon.toFixed(5) === g.lon.toFixed(5));
         const map = window.getOceanMap(), v = map.getView();
-        v.setCenter(ol.proj.fromLonLat([g.lon, g.lat])); v.setZoom(12.5); map.renderSync();
+        v.setCenter(ol.proj.fromLonLat([g.lon, g.lat])); v.setZoom(15); map.renderSync();
         if (window.OceanSheet.closeSheet) window.OceanSheet.closeSheet();
-        await new Promise(r => setTimeout(r, 500));
-        T.tryHandleMapClick(map, { pixel: map.getPixelFromCoordinate(ol.proj.fromLonLat([g.lon, g.lat])) });
+        await new Promise(r => setTimeout(r, 500)); map.renderSync();
+        const px = map.getPixelFromCoordinate(ol.proj.fromLonLat([g.lon, g.lat]));
+        // 같은 좌표 지점은 위로 쌓인다 — 말풍선이 지점 수만큼 따로 있고(높이가 다르다), 맨 아래 것을 누른다
+        const same = map.getLayers().getArray().find(l => l.getZIndex() === 126).getSource().getFeatures().filter(f => { const q = f.get('tidePoint'); return q && q.lat.toFixed(5) === g.lat.toFixed(5) && q.lon.toFixed(5) === g.lon.toFixed(5); });
+        window.__stack = same.map(f => f.get('bUp') || 0).sort((a, b) => a - b);
+        T.tryHandleMapClick(map, { pixel: [px[0], px[1] - 12] });
         const picked = T.pointAt(g.lat, g.lon);
-        return { n: others.length, picked: picked && picked.name, ids: [g.id].concat(others.map(o => o.id)) , pid: picked && picked.id };
+        return { stack: window.__stack, n: others.length, picked: picked && picked.name, ids: [g.id].concat(others.map(o => o.id)) , pid: picked && picked.id };
       });
       assert.ok(r.n >= 1, '같은 좌표 지점이 없어졌다 — 사례를 바꿀 것'); assert.ok(r.ids.includes(r.pid), JSON.stringify(r));
+      assert.equal(r.stack.length, r.n + 1, JSON.stringify(r)); assert.equal(new Set(r.stack).size, r.stack.length, '같은 좌표 말풍선이 서로 다른 높이로 쌓인다: ' + r.stack);
       // 누른 지점(_active)을 돌려준다 — 목록 순서상 마지막(오비리)으로 고정되지 않는다
       const again = await page.evaluate(async () => { const T = window.TidePoints, all = await T.loadIndex(); const g = all.find(p => p.name === '고현항'); return T.pointAt(g.lat, g.lon).name; });
       assert.equal(again, r.picked);
+    });
+
+    await check('⑥-1 묶음 말풍선 — 가까운 지점은 「○○ 등 N개소」 · 지점은 하나도 안 빠진다 · 누르면 확대 · 가까이서는 묶지 않는다', async () => {
+      const pure = await page.evaluate(() => { const G = window.TidePoints._t.groupPoints;
+        const g = G([{ id: 1, mx: 0, my: 0 }, { id: 2, mx: 50, my: 0 }, { id: 3, mx: 5000, my: 0 }, { id: 4, mx: 10, my: 5 }], 1, { 4: true });
+        return g.map(x => x.pts.map(p => p.id).join('+')); });
+      assert.deepEqual(pure, ['1+2', '3']);   // 4 는 즐겨찾기라 묶음에 들지 않는다
+      const mok = index.find(x => x.name === '목포') || index.find(x => x.id === 511);
+      const r = await page.evaluate(async (c) => {
+        const map = window.getOceanMap(), v = map.getView(), src = () => map.getLayers().getArray().find(l => l.getZIndex() === 126).getSource().getFeatures();
+        if (window.OceanSheet.closeSheet) window.OceanSheet.closeSheet();   // 앞 사례가 연 시트를 닫고 본다
+        await new Promise(r => setTimeout(r, 400));
+        v.setCenter(ol.proj.fromLonLat([c.lon, c.lat])); v.setZoom(11); map.renderSync(); await new Promise(r => setTimeout(r, 500)); map.renderSync();
+        const fs = src(), grp = fs.filter(f => f.get('tideGroup')), one = fs.filter(f => f.get('tidePoint'));
+        const total = one.length + grp.reduce((a, f) => a + f.get('tideGroup').length, 0);
+        const size = map.getSize();
+        const g = grp.map(f => ({ f, px: map.getPixelFromCoordinate(f.getGeometry().getCoordinates()) })).filter(o => o.px[0] > 40 && o.px[0] < size[0] - 40 && o.px[1] > 150 && o.px[1] < size[1] - 150)[0];
+        const label = g.f.get('bMain') + g.f.get('bSub'), n = g.f.get('tideGroup').length, z0 = v.getZoom();
+        const hit = window.TidePoints.tryHandleMapClick(map, { pixel: [g.px[0], g.px[1] - 12] });
+        await new Promise(r => setTimeout(r, 900)); map.renderSync();
+        const z1 = v.getZoom(), sheet = document.getElementById('ocean-bottom-sheet').classList.contains('open');
+        v.setZoom(15); map.renderSync(); await new Promise(r => setTimeout(r, 400));
+        const near = src();
+        return { groups: grp.length, total, label, n, hit, z0, z1, sheet, nearGroups: near.filter(f => f.get('tideGroup')).length, nearOnes: near.length };
+      }, mok);
+      assert.ok(r.groups > 0, JSON.stringify(r)); assert.equal(r.total, index.length, '묶음+낱개 = 전체 지점: ' + JSON.stringify(r));
+      assert.ok(new RegExp('^.+ 등 ' + r.n + '개소$').test(r.label) && r.n >= 2, r.label);
+      assert.ok(r.hit && r.z1 >= r.z0 + 1 && !r.sheet, '묶음을 누르면 확대만 한다: ' + JSON.stringify(r));
+      assert.equal(r.nearGroups, 0); assert.equal(r.nearOnes, index.length);
+    });
+
+    await check('⑥-2 즐겨찾기 — 조석 지점 시트의 ☆ 로 켜고 끈다 · 묶이지 않고 따로(붙어 있어도 각각) · 전국 화면에서도 보인다 · 하단 즐겨찾기 줄에는 안 들어간다', async () => {
+      const r = await page.evaluate(async () => {
+        const T = window.TidePoints, all = await T.loadIndex(), map = window.getOceanMap(), v = map.getView();
+        const lay = z => map.getLayers().getArray().find(l => l.getZIndex() === z), tick = async (ms) => { await new Promise(r => setTimeout(r, ms || 400)); map.renderSync(); };
+        const a = all.find(p => p.id === 511);
+        // a 에서 가장 가까운 다른 지점 b — 붙어 있는 즐겨찾기 둘
+        const b = all.filter(p => p !== a && (p.lat !== a.lat || p.lon !== a.lon)).sort((x, y) => Math.hypot(x.lat - a.lat, x.lon - a.lon) - Math.hypot(y.lat - a.lat, y.lon - a.lon))[0];
+        const chips0 = document.querySelectorAll('#ocean-fav-bar .ocean-fav-chip').length, btn = document.getElementById('ocean-sheet-fav-btn');
+        const out = { chips0 };
+        for (const p of [a, b]) {
+          v.setCenter(ol.proj.fromLonLat([p.lon, p.lat])); v.setZoom(15); map.renderSync(); await tick();
+          const px = map.getPixelFromCoordinate(ol.proj.fromLonLat([p.lon, p.lat]));
+          T.tryHandleMapClick(map, { pixel: [px[0], px[1] - 12] }); await tick(600);
+          if (p === a) out.before = btn.classList.contains('active');
+          btn.click(); await tick(300);
+          if (p === a) { out.after = btn.classList.contains('active'); out.modal = !!document.querySelector('.ocean-fav-name-modal, #ocean-fav-name-modal'); }
+        }
+        out.fav = [T.isFav(a.id), T.isFav(b.id)]; out.stored = JSON.parse(localStorage.getItem('seagnal_tide_fav_v1'));
+        out.ids = [a.id, b.id];
+        // 묶이는 축척에서도 즐겨찾기 둘은 각각 · 묶음에는 들지 않는다
+        v.setZoom(10.5); map.renderSync(); await tick();
+        const favF = lay(127).getSource().getFeatures(), bub = lay(126).getSource().getFeatures();
+        out.favN = favF.length; out.favLabels = favF.map(f => f.get('bMain')); out.favKinds = favF.map(f => f.get('bKind'));
+        out.inGroups = bub.some(f => (f.get('tideGroup') || []).some(q => q.id === a.id || q.id === b.id) || (f.get('tidePoint') && (f.get('tidePoint').id === a.id || f.get('tidePoint').id === b.id)));
+        out.total = bub.reduce((n, f) => n + (f.get('tideGroup') ? f.get('tideGroup').length : 1), 0) + favF.length;
+        // 전국 화면
+        v.setZoom(7); map.renderSync(); await tick();
+        out.farVisible = lay(127).getVisible() && lay(127).getSource().getFeatures().length; out.farBub = lay(126).getSource().getFeatures().length;
+        out.chips1 = document.querySelectorAll('#ocean-fav-bar .ocean-fav-chip').length;
+        // 즐겨찾기 말풍선을 눌러 시트를 열고 ☆ 로 끈다
+        const fpx = map.getPixelFromCoordinate(ol.proj.fromLonLat([a.lon, a.lat]));
+        out.favHit = T.tryHandleMapClick(map, { pixel: [fpx[0], fpx[1] - 12] }); await tick(600);
+        out.openActive = btn.classList.contains('active'); out.picked = T.pointAt(a.lat, a.lon) && [a.id, b.id].includes(T.pointAt(a.lat, a.lon).id);
+        T.toggleFav(a.id); T.toggleFav(b.id); await tick(200);
+        out.cleared = lay(127).getSource().getFeatures().length; out.stored2 = localStorage.getItem('seagnal_tide_fav_v1');
+        return out;
+      });
+      assert.equal(r.before, false); assert.equal(r.after, true, JSON.stringify(r)); assert.equal(r.modal, false, '이름을 묻지 않는다');
+      assert.deepEqual(r.fav, [true, true]); assert.deepEqual(r.stored.sort(), r.ids.slice().sort());
+      assert.equal(r.favN, 2, JSON.stringify(r)); assert.ok(r.favLabels.every(l => l.startsWith('★ ')) && r.favKinds.every(k => k === 'fav'));
+      assert.equal(r.inGroups, false); assert.equal(r.total, index.length);
+      assert.equal(r.farVisible, 2); assert.equal(r.farBub, 0);
+      assert.equal(r.chips1, r.chips0, '하단 즐겨찾기 줄은 그대로');
+      assert.ok(r.favHit && r.openActive && r.picked, JSON.stringify(r));
+      assert.equal(r.cleared, 0); assert.equal(r.stored2, '[]');
     });
 
     await check('⑥ 조석 지점이 아닌 자리는 평소 길(pointAt = null)', async () => {
