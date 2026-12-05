@@ -1537,6 +1537,9 @@ reach_eval 20→**18** · xref 0. **기준선은 하나도 건드리지 않았�
 ## 작업 로그 (append-only · 최신이 위)
 > 형식: `### [YYYY-MM-DD HH:MM KST] 🟢착수 / ✅완료 — 제목` + 무엇을·어떻게·진행률·다음.
 
+### [2026-12-05 22:08 KST] ✅완료 — 설문 팝업 — 앱 3번째 실행부터
+사용자: 설문은 앱 방문 3번째 이상일 때만, 지금 뜨는 사람도 같게(완료자 제외). survey_user.js countLaunch — 기기별 실행 횟수 localStorage seagnal_launch_count(같은 실행은 sessionStorage 로 1번), 3 미만이면 설문 서버에 묻지 않고 공지 확인만. 옛 실행 기록은 없어 업데이트 뒤부터 센다. 시험 test_survey_launch 6 PASS(SUITES 등록·규칙집 재생성), 옛 코드로는 실패.
+
 ### [2026-12-05 21:57 KST] ✅완료 — 앵커 재료 재확인 주기 1년 → 60일로 되돌림(사흘 나눔 유지)
 사용자 「60일마다 하자」. PARAMS_TTL_MS = 60일, splitOf 사흘 나눔(운영 좌표 311곳 실측 94/107/110)은 그대로 — 60일마다 사흘에 걸쳐 재확인. test_tide_ref_curves.js 14 PASS / 0 FAIL. TIDE_FIELD_README·TIDE_YEARLY_RUNBOOK 고침. verify_all 전체는 돌리지 않았다. 브랜치에만 있음(운영은 원래 60일·나눔 없음).
 
