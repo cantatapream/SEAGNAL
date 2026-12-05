@@ -165,6 +165,11 @@ jobs:
         with:
           python-version: '3.11'
 
+      # 패치노트 빌드 도구(scripts/notice/build_notice.js)가 큰 사진을 100KB 안으로 줄일 때 python3 + Pillow 를 쓴다.
+      #   test_notice_markdown 의 「[사진 100KB]」 검사가 그것을 실제로 돌린다(2026-12-06).
+      - name: Pillow 설치 (패치노트 사진 줄이기 검사용)
+        run: python -m pip install Pillow
+
       - name: 서버 의존성 설치
         working-directory: local_server
         run: npm ci
