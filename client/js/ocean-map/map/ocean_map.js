@@ -1146,6 +1146,13 @@
             if (hit) return;
         }
 
+        // 조석 지점·구역 클릭 (「조석」 스위치가 켜졌을 때만 — 꺼져 있으면 항상 false)
+        // 지점 → 그 지점 바텀시트 / 구역 → 그 구역으로 확대. [연계] js/ocean-map/layers/tide_points_layer.js
+        if (window.TidePoints && typeof window.TidePoints.tryHandleMapClick === 'function') {
+            const hit = window.TidePoints.tryHandleMapClick(oceanMap, evt);
+            if (hit) return;
+        }
+
         // 부이/클러스터 클릭 확인 (INDEX2 전용, ocean_buoy.js에서 정의)
         // INDEX1에서는 함수가 없으므로 이 블록 자체가 실행되지 않음
         if (window.handleOceanBuoyClick) {
