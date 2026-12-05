@@ -5,6 +5,7 @@
  *         저장소 루트 ARCHITECTURE.md 의 "전체 구조 도면"과 "파일 인덱스"를
  *         자동 생성한다. (§12) — 도면과 코드가 어긋나지 않게.
  * 사용  : node scripts/refactor/gen_architecture.js > ARCHITECTURE.md
+ *         node scripts/refactor/gen_architecture.js --check   저장된 도면이 낡았으면 exit 1 (verify_all.sh V3-b)
  * ============================================================================
  */
 const fs = require('fs');
@@ -104,7 +105,7 @@ const jsCount = require('child_process').execSync(`find ${JS} -name '*.js' | wc 
 // 서버 폴더의 .js 개수 — 손으로 적어 두면 낡는다(31·35 로 적힌 채 실제는 40·121 이었다, 2026-12-05).
 const serverCount = (d) => fs.readdirSync(path.join(ROOT, 'local_server', d)).filter((n) => n.endsWith('.js')).length;
 
-process.stdout.write(`# SEAGNAL 설계도면 (ARCHITECTURE)
+const doc = `# SEAGNAL 설계도면 (ARCHITECTURE)
 
 > 이 문서 하나로 앱의 전체 구조·중점 원칙·각 파일의 특징을 파악할 수 있습니다.
 > 자동 생성: \`node scripts/refactor/gen_architecture.js > ARCHITECTURE.md\` (구조 변경 시 재생성)
@@ -160,4 +161,19 @@ ${indexTables(JS)}
 
 파일을 추가·삭제·이동하면 이 도면을 재생성하고(§위 명령), 같은 커밋에 포함합니다.
 파일 역할이 바뀌면 헤더 \`역할:\` 을 고치면 인덱스도 자동 반영됩니다.
-`);
+`;
+
+// --check: 다시 만든 도면이 저장된 ARCHITECTURE.md 와 같은지만 본다(파일은 안 바꾼다).
+//   없으면: 파일을 더하고 재생성을 잊어도 아무도 모른다 — 서버 개수가 31·35 로 적힌 채 40·121 이 될 때까지 그랬다.
+if (process.argv.includes('--check')) {
+    const saved = fs.readFileSync(path.join(ROOT, 'ARCHITECTURE.md'), 'utf8');
+    if (saved === doc) { console.log('  ✅ 설계도면이 최신이다 — 프론트 JS ' + jsCount + '개'); process.exit(0); }
+    const a = saved.split('\n'), b = doc.split('\n');
+    const i = b.findIndex((l, k) => l !== a[k]);
+    console.log('  ❌ ARCHITECTURE.md 가 낡았다 — 다시 만들면 달라진다. 처음 달라지는 곳(' + (i + 1) + '행):');
+    console.log('     저장된 것: ' + (a[i] === undefined ? '(줄 없음)' : a[i]));
+    console.log('     다시 만든 것: ' + (b[i] === undefined ? '(줄 없음)' : b[i]));
+    console.log('     고치기: node scripts/refactor/gen_architecture.js > ARCHITECTURE.md');
+    process.exit(1);
+}
+process.stdout.write(doc);

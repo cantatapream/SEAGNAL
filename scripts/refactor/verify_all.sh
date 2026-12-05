@@ -85,6 +85,14 @@ run "V3 로드 순서" node scripts/refactor/check_order.js
 #   2026-09-18 L-289 · 2026-09-22 이것). 교훈을 한 줄 더 적는 대신 재는 것을 둔다.
 run "V2-b 절대경로(그 컴퓨터에서만 도는 코드)" node scripts/refactor/check_abs_paths.js
 run "V4 시뮬레이션" node scripts/refactor/simulate.js
+# ── V3-b 설계도면 최신성 (2026-12-06 신설) ─────────────────────────────────────
+#   「파일을 더하면 도면을 재생성한다」는 규칙은 있었는데 재는 자가 없었다(`_RULES.md` 에 「⚠검사 없다」).
+#   그 사이 도면의 서버 개수는 31·35 로 적힌 채 실제는 40·121 이 됐고, 사람이 보고서야 알았다.
+#   다시 만든 결과가 저장된 파일과 한 글자라도 다르면 빨간불. 고치기: gen_architecture.js > ARCHITECTURE.md
+#   ⚠V4 줄 **아래**에 둔다 — 규칙집 생성기(gen_rulebook.py)는 머리줄부터 다음 머리줄까지를 한 검사로 읽어서,
+#     V4 위에 두면 이 검사가 simulate.js 까지 부르는 것으로 적힌다.
+echo; echo "── V3-b 설계도면 최신성(다시 만들면 저장된 것과 같은가) ──"
+node scripts/refactor/gen_architecture.js --check || fail "V3-b 설계도면(ARCHITECTURE.md)이 낡았다 — gen_architecture.js 로 다시 쓴다"
 
 # ============================================================================
 # V5 테스트 스위트 (2026-08-09 신설)
