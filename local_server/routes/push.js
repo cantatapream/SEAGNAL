@@ -551,8 +551,14 @@ router.post('/api/push-custom', requireAdminOrInternal, async (req, res) => {
         if (deadSubscriptionsFound && !adminToken) {
             // 지우기·사건 기록은 services/subscriber_audit.js removeDead 가 한다(매일 점검과 같은 기준).
             const deadTokens = new Set(subs.filter(u => u._isDead).map(u => u.type === 'fcm' ? u.token : (u.subscription ? u.subscription.endpoint : null)));
-            const rm = subscriberAudit.removeDead(deadTokens);
-            console.log(`🧹 [Push/Manual] 만료된 구독 데이터 ${rm.removed}건 정리 완료`);
+            //   ★정리에 실패해도 「보냈다」고 답한다(독립 검토 2026-12-06) — 여기도 「보낸 뒤」다. 없으면: 저장 공간이 꽉 찬 채 만료 토큰이 하나라도 있으면
+            //   500 → push_sender 가 pending 에 넣어 매 주기 같은 푸시를 다시 보낸다(만료 토큰이 안 지워지니 계속). 못 지운 구독은 매일 점검(subscriber_audit)이 다시 본다.
+            try {
+                const rm = subscriberAudit.removeDead(deadTokens);
+                console.log(`🧹 [Push/Manual] 만료된 구독 데이터 ${rm.removed}건 정리 완료`);
+            } catch (deadErr) {
+                console.error('⚠ [Push] 발송은 끝났으나 만료 구독 정리 실패 — 다시 보내지 않도록 계속한다:', deadErr && deadErr.message);
+            }
         }
 
         // 관리자 테스트 모드에서는 히스토리 기록 생략
@@ -565,7 +571,8 @@ router.post('/api/push-custom', requireAdminOrInternal, async (req, res) => {
         //   ★여기서 실패해도 「보냈다」고 답한다(2026-12-06, 사용자 확정 "고치자"). 푸시는 위에서 이미 휴대폰으로 나갔다.
         //   종전에는 기록 파일이 깨졌거나(JSON.parse) 저장이 막히면(writeFileSync) 바깥 catch 로 빠져 500 으로 답했고,
         //   push_sender.sendToApi 가 그것을 「못 보냈다」로 읽어 pending 에 넣은 뒤 24시간 동안 매 주기 같은 푸시를 다시 보냈다.
-        //   깨진 기록 파일은 덮어쓰지 않는다(남은 내용을 살릴 수 있게) — 관리자 발송 이력 조회가 「이력 조회 실패」로 알린다.
+        //   이 길은 깨진 기록 파일을 덮어쓰지 않는다(다만 위치기반·태풍 반경 발송의 recordHistory 는 깨진 파일을 빈 목록으로 보고 새로 쓴다 — 기존 동작).
+        //   기록을 못 남긴 것은 서버 로그와 응답의 historySaved:false 로 알린다(관리자가 직접 보낸 때는 화면 알림에 한 줄).
         let historySaved = true;
         try {
             let histTitle = title;
