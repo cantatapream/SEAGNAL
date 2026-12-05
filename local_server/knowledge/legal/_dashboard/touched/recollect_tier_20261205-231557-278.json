@@ -1,0 +1,9 @@
+{
+ "script": "recollect_tier",
+ "stamp": "20261205-231557-278",
+ "files": [
+  "local_server/knowledge/legal/_legacy/섬발전촉진법/20260102/시행령.txt",
+  "local_server/knowledge/legal/raw/08_섬영토/섬발전촉진법/시행령.txt",
+  "local_server/knowledge/legal/raw/08_섬영토/섬발전촉진법/_meta.json"
+ ]
+}
