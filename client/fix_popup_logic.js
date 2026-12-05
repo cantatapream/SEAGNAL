@@ -464,6 +464,47 @@ window.AlertDetailPopup.scrollToZone = function (zoneName, status) {
     }, 500);
 };
 
+/**
+ * 해역 여러 곳 중 **화면에서 가장 위에 있는** 특보 카드를 찾아 펼친다(특보 탭 → 해역별 특보현황 → 바다 칸 → 중분류 → 카드, 그 카드로 스크롤).
+ *   카드가 아직 안 그려졌으면(앱을 막 연 때) 0.5초마다 최대 15초 기다린다 — 없으면: 푸시로 앱을 새로 열면 자료를 받기 전이라 카드를 못 찾는다.
+ *   해당 카드가 하나도 없으면(그 사이 특보가 끝남 · 관심해역에서 뺌) 아무것도 하지 않는다.
+ * 예: AlertDetailPopup.openTopZoneCard(['제주도남서쪽안쪽먼바다','제주도남쪽바깥먼바다']) → 둘 중 목록에서 먼저 나오는 카드가 펼쳐진다
+ * @param {string[]} zones 내부 해역 이름들 @returns {void}
+ * [연계] ← checkForPushPopup(격상 가능성 푸시) / 카드 = forecast/alerts/render.js createAlertElement(.alert-card · .zone-name 첫 span · .alert-details)
+ */
+window.AlertDetailPopup.openTopZoneCard = function (zones) {
+    const names = new Set();
+    (zones || []).forEach((z) => { names.add(z); if (window.ZoneSplit && window.ZoneSplit.displayName) names.add(window.ZoneSplit.displayName(z)); });
+    if (!names.size) return;
+    const findCard = () => Array.from(document.querySelectorAll('#main-accordion-body .alert-card')).find((card) => {
+        const span = card.querySelector('.zone-name span');
+        return !!span && names.has(String(span.textContent || '').trim());
+    });   // querySelectorAll 은 문서 순서 = 화면 위에서 아래 순서 — 처음 맞는 것이 가장 위 카드
+    let tries = 0;
+    const open = () => {
+        const card = findCard();
+        if (!card) { if (++tries < 30) setTimeout(open, 500); return; }
+        const tab = document.querySelector('[data-target="weather-alert-section"]');
+        if (tab && !tab.classList.contains('active')) tab.click();
+        const mainBody = document.getElementById('main-accordion-body');
+        if (mainBody && mainBody.classList.contains('collapsed')) {
+            if (typeof toggleMainAccordion === 'function') toggleMainAccordion();
+            else mainBody.classList.remove('collapsed');
+        }
+        const seaSection = card.closest('.sea-section');
+        if (seaSection && !seaSection.classList.contains('open')) { const h = seaSection.querySelector('.sea-header'); if (h) h.click(); }
+        const sub = card.closest('.sub-region-section');
+        if (sub) { const list = sub.querySelector('.sub-region-list'); if (list && list.style.display === 'none') { const h = sub.querySelector('.sub-region-header'); if (h) h.click(); } }
+        document.querySelectorAll('.alert-details').forEach((d) => d.classList.add('hidden'));   // 카드는 한 번에 하나만 펼친다(카드 누름과 같은 규칙)
+        const details = card.querySelector('.alert-details');
+        if (details) details.classList.remove('hidden');
+        setTimeout(() => { card.scrollIntoView({ behavior: 'smooth', block: 'center' }); }, 350);   // 칸이 펼쳐지는 동안 기다린 뒤
+        card.style.boxShadow = '0 0 20px 5px rgba(255, 215, 0, 0.8)';
+        setTimeout(() => { card.style.boxShadow = ''; }, 3000);
+    };
+    open();
+};
+
 // 푸시 팝업 자동 체크 함수 (window에 등록하여 capacitor-plugins.js에서 호출 가능)
 window.checkForPushPopup = async function () {
     const params = new URLSearchParams(window.location.search);
@@ -491,6 +532,14 @@ window.checkForPushPopup = async function () {
         'partial_release',
         'child_prelim_cancel'
     ];
+    // [격상 가능성 푸시 2026-12-05] 「🔺 풍랑 경보 격상 가능성」 푸시를 눌러 들어오면 팝업 없이 그 사람이 받은 해역 중 화면에서 가장 위 카드를 연다.
+    //   사용자 「푸시 알림을 누르고 들어온 사람은 해당 구역의 특보 카드가 열리도록 … 4개 중 가장 상단에 있는 특보구역 카드가 열리도록」.
+    if (status === 'escalation' || status === 'escalation_change') {
+        const escZones = (params.get('zones') || '').split(',').map((z) => z.trim()).filter(Boolean);
+        if (window.history.replaceState) window.history.replaceState({}, document.title, window.location.pathname);   // 새로 고침해도 다시 열지 않게
+        window.AlertDetailPopup.openTopZoneCard(escZones);
+        return;
+    }
     if (SUPPRESSED_POPUP_STATUSES.includes(status)) {
         console.log(`[AlertDetailPopup] ${status} 알림은 팝업 및 화면 이동을 생략합니다.`);
         // 앱 홈 화면으로 진입한 것처럼 보이도록 URL 파라미터 제거
