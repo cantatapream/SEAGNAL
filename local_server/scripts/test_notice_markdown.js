@@ -97,6 +97,25 @@ const SAMPLE = ['<!-- 작성 메모: 게시판에는 안 나감 -->', '# 10월 �
         const src = fs.readFileSync(path.join(root, 'scripts/notice/build_notice.js'), 'utf8');
         assert.ok(src.includes("indexOf('/* promo-md:start')") && fs.readFileSync(path.join(root, 'client/style.css'), 'utf8').includes('/* promo-md:end */'), '미리보기는 style.css 의 같은 규칙을 읽는다');
     });
+    await check('[사진 100KB](2026-12-06 「사진 용량은 100KB를 넘지 않도록 … 자동으로」) 빌드 도구가 큰 사진을 저장 크기(base64) 100KB 안 JPEG 로 줄여 넣는다 · 작은 사진은 그대로 · 원본 파일은 안 건드림', () => {
+        const B = require(path.join(root, 'scripts/notice/build_notice.js')), os = require('os'), { spawnSync } = require('child_process');
+        const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'notice-shrink-'));
+        try {
+            // 큰 사진(잡음 — 잘 안 줄어드는 그림)·작은 사진을 만든다. 줄이기와 같은 도구(python3 + Pillow)를 쓴다 — 없으면 이 검사는 실패한다(빌드 도구도 못 돈다는 뜻).
+            const mk = spawnSync('python3', ['-c', 'import sys,os\nfrom PIL import Image\nd=sys.argv[1]\nImage.frombytes("RGB",(700,1000),os.urandom(700*1000*3)).save(d+"/big.png")\nImage.new("RGB",(200,100),(22,27,45)).save(d+"/small.jpg",quality=80)', dir]);
+            assert.equal(mk.status, 0, 'python3 + Pillow 필요: ' + String(mk.stderr).trim().split('\n').pop());
+            const bigBefore = fs.readFileSync(path.join(dir, 'big.png')), small = fs.readFileSync(path.join(dir, 'small.jpg'));
+            assert.ok(bigBefore.length > 1024 * 1024, '시험 사진이 충분히 크다: ' + bigBefore.length);
+            const r = B.inline('![큰 것](big.png)\n\n![작은 것](small.jpg)', dir), uris = r.md.match(/data:image\/[a-z]+;base64,[A-Za-z0-9+\/=]+/g);
+            assert.equal(uris.length, 2); assert.equal(B.ONE_MAX, 100 * 1024);
+            assert.ok(uris[0].startsWith('data:image/jpeg;base64,') && uris[0].length <= B.ONE_MAX, '큰 사진의 저장 크기: ' + uris[0].length);
+            assert.deepStrictEqual(Buffer.from(uris[0].split(',')[1], 'base64').subarray(0, 3), Buffer.from([0xff, 0xd8, 0xff]), '진짜 JPEG');
+            assert.equal(uris[1], 'data:image/jpeg;base64,' + small.toString('base64'), '작은 사진은 바이트 그대로');
+            assert.ok(/줄임/.test(r.sizes[0][2]) && r.sizes[1][2] === undefined, JSON.stringify(r.sizes.map((x) => x[2])));
+            assert.ok(fs.readFileSync(path.join(dir, 'big.png')).equals(bigBefore), '원본 파일은 그대로');
+            for (const x of MD.toHtml(r.md).html.match(/<img [^>]+>/g)) assert.ok(x.includes('src="data:image/jpeg;base64,'), '게시판 변환기가 그대로 받는다');
+        } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+    });
     await check('promo.js·서버 연결(2026-10-20): 불러온 글은 format:\'md\' 로 저장 · 보기·편집기에 promo-md · 서버는 \'md\' 만 받고 수정 때 안 보내면 그대로', () => {
         const src = fs.readFileSync(path.join(root, 'client/js/notice/board/promo.js'), 'utf8');
         assert.ok(/promoEditorFormat = 'md'; setPromoMd\(promoQuillEditor\.root, 'md'\)/.test(src), '불러오면 md');
