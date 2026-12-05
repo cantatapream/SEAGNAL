@@ -194,3 +194,4 @@ summary: {
 - **세션 쪽 열쇠**: SEAGNAL 환경의 네트워크 비밀값 「SEAGNAL 조석 검토 열쇠」(seagnal-server.fly.dev · `X-Automation-Token`)가 붙여 준다. 챗봇 자동 반영은 다른 환경(「shin」)의 다른 열쇠를 쓴다 — **두 열쇠를 한 환경에 두지 않는다**(같은 주소·같은 머리글이라 하나만 붙는다).
 - **사용자 할 일(남음)**: ①claude.ai 예약 작업 화면에서 위 작업의 **API 트리거 토큰 발급** ②Fly secrets 3개 — `TIDE_YEAR_ROUTINE_FIRE_URL=https://api.anthropic.com/v1/claude_code/routines/trig_01TPceCHjMwpHewZ3idPsucU/fire` · `TIDE_YEAR_ROUTINE_TOKEN=<①의 토큰>` · `TIDE_YEAR_AUTOMATION_TOKEN=<SEAGNAL 환경 열쇠와 같은 값>`. 값은 저장소에 적지 않는다.
 - 이 작업은 **다음 해(2028년치) 수집** 때 쓰인다 — 2027년치는 세션에서 손으로 끝냈다.
+- **2026-12-05 사용자 완료**: API 트리거 토큰 발급 · Fly secrets 3개 등록 · 배포. 확인: 이 세션(SEAGNAL 환경 열쇠가 붙음)에서 `GET /api/tide-year/files?year=2028` → **HTTP 200** `{"ok":true,"files":[]}` — 서버 열쇠(32자 이상)와 환경 열쇠가 같다는 뜻(`automationOk` 는 서버 값이 없거나 다르면 401). 세션 깨우기 주소·토큰은 실제로 깨워 보지 않아 **확인 안 함**(깨우면 빈 검토 세션이 잠금을 잡는다) — 2027년 11월 첫 수집 뒤 처음 깨울 때 확인된다.
