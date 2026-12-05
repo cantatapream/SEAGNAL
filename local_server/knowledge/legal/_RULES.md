@@ -342,7 +342,7 @@ bash scripts/refactor/verify_all.sh      # 게이트 + 스위트 전부
 | `test_review_sources` | ★⚠수치검증 카드의 「원문 보기」를 못박는다. (2026-11-02 사용자 요청) |
 | `test_review_replay` | 관리자 검토 센터에서 누른 「승인」이 **배포 뒤에도 남는지** 확인한다. |
 | `test_ocean_menu_ui` | 해양종합정보 새 메뉴 화면(통합 메뉴 — 2026-11-23 부터 앱이 뜨면 바로 이 화면)을 실제 브라우저로 눌러 본다. |
-| `test_tide_points_layer` | 해양종합정보 [전체 메뉴] 「조석」 스위치(바다타임 지점 구역·핀 · 지점 조석 · 30일 물때)를 실제 브라우저로 눌러 본다. |
+| `test_tide_points_layer` | 해양종합정보 [전체 메뉴] 「조석」 스위치(바다타임 지점 구역·핀 · 지점 조석 · 월별 물때)를 실제 브라우저로 눌러 본다. |
 | `test_tidebed_utf8_chunks` | TideBED 응답을 조각으로 받을 때 한글(기준항 이름)이 깨지지 않는지 본다. |
 | `test_tidal_current_day` | 조석 칸 「조류」 줄 계산(정조·가장 센 때)과 그 창구(GET /api/ocean/khoa-stream-day)를 시험한다. |
 | `test_mulddae_lunar` | 물때(1물~14물·조금·무시)와 음력 날짜 계산을 검사한다. |

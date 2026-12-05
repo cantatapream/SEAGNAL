@@ -7,7 +7,7 @@
  *  ① 실제 예측(운영 서버 2026-12-06 · 목포 앞/인천 앞/부산 앞/제주) → 정조·가장 셈이 손으로 읽은 값과 같다
  *  ② 0.05 m/s 보다 작은 출렁임은 세지 않는다 · 평평한 구간은 첫 칸 · 처음·끝 칸은 고르지 않는다
  *  ③ 빠진 시간을 건너 이웃으로 보지 않는다(이어진 덩어리마다)
- *  ④ 창구: 받아 둔 칸만(peekStream) 쓰고 getStream(외부 호출)은 부르지 않는다 · 가장 가까운 칸·거리 · 칸이 없으면 hours 빈 배열 · 잘못된 입력 400
+ *  ④ 창구: 받아 둔 칸만(peekStream) 쓰고 getStream(외부 호출)은 부르지 않는다 · 가장 가까운 칸·거리 · 칸이 없으면 hours 빈 배열(거리는 다른 칸으로) · 잘못된 입력 400
  * [시각 의존 없음] 날짜는 고정 글자, 캐시는 가짜로 바꿔 끼운다.
  * [연계] → services/tidal_current_day.js · routes/ocean1.js · services/khoa_stream_cache.js(peekStream)
  *        ← scripts/refactor/verify_all.sh SUITES
@@ -49,8 +49,10 @@ const hs = a => a.map(p => p.h);
     let upstream = 0;
     const origPeek = cache.peekStream, origGet = cache.getStream;
     cache.getStream = async () => { upstream++; throw new Error('부르면 안 된다'); };
-    cache.peekStream = (date, h) => date === '20261206' && h >= 15 ? { ts: Date.now(), points: [
-      { lat: 34.80, lon: 126.30, s: h === 18 ? 0.1 : 0.2 + Math.abs(18 - h) * 0.05, d: 20 }, { lat: 36.0, lon: 126.0, s: 9, d: 0 }] } : null;
+    const pts = h => [{ lat: 34.80, lon: 126.30, s: h === 18 ? 0.1 : 0.2 + Math.abs(18 - h) * 0.05, d: 20 }, { lat: 36.0, lon: 126.0, s: 9, d: 0 }];
+    let noCache = false;
+    // 20261206 은 15시부터만 · 20261210 은 없음 · 그 밖 날짜(= 지금~72시간 자리)는 있음 — 시각과 무관하게 같은 결과
+    cache.peekStream = (date, h) => noCache || date === '20261210' || (date === '20261206' && h < 15) ? null : { ts: Date.now(), points: pts(h) };
     const express = require('express'), app = express();
     app.use(require('../routes/ocean1'));
     const server = app.listen(0, '127.0.0.1'); await new Promise(r => server.once('listening', r));
@@ -61,7 +63,19 @@ const hs = a => a.map(p => p.h);
       assert.ok(j.hours.every(p => p.s < 1), '먼 칸(36.0,126.0)을 골랐다');
       assert.deepEqual(hs(j.slack), [18]); assert.ok(j.km > 8 && j.km < 10, 'km=' + j.km);
       j = await (await fetch(base + '/api/ocean/khoa-stream-day?lat=34.75&lon=126.38&date=20261210')).json();
-      assert.equal(j.success, true); assert.deepEqual(j.hours, []); assert.equal(j.km, null);
+      assert.equal(j.success, true); assert.deepEqual(j.hours, []);
+      assert.ok(j.km > 8 && j.km < 10, '그날 칸이 없어도 받아 둔 다른 칸으로 거리를 잰다 km=' + j.km);
+      noCache = true;
+      j = await (await fetch(base + '/api/ocean/khoa-stream-day?lat=34.75&lon=126.38&date=20261210')).json();
+      assert.equal(j.km, null, '받아 둔 칸이 하나도 없으면 거리도 없다'); noCache = false;
+      // 폴백은 캐시를 채우는 쪽(refreshCycle._toDateHour)과 같은 열쇠 — 서버 현지 시각 — 로 열어야 한다
+      //   (2026-12-05 독립 검토: UTC+9 로 열면 TZ 가 한국이 아닌 서버에서 어긋나 km 이 null). 지금 현지 시각 칸만 있는 캐시로 본다.
+      const local = t => t.getFullYear() + String(t.getMonth() + 1).padStart(2, '0') + String(t.getDate()).padStart(2, '0') + '_' + t.getHours();
+      cache.peekStream = (date, h) => date + '_' + Number(h) === local(new Date()) ? { ts: Date.now(), points: pts(h) } : null;
+      j = await (await fetch(base + '/api/ocean/khoa-stream-day?lat=34.75&lon=126.38&date=20261210')).json();
+      assert.ok(j.km > 8 && j.km < 10, '폴백이 서버 현지 시각 열쇠로 찾는다 km=' + j.km);
+      cache.peekStream = (date, h) => noCache || date === '20261210' || (date === '20261206' && h < 15) ? null : { ts: Date.now(), points: pts(h) };
+      assert.equal((await fetch(base + '/api/ocean/khoa-stream-day?lat=Infinity&lon=126&date=20261206')).status, 400);
       const r = await fetch(base + '/api/ocean/khoa-stream-day?lat=x&lon=126&date=20261206'); assert.equal(r.status, 400);
       assert.equal(upstream, 0);
     } finally { server.close(); cache.peekStream = origPeek; cache.getStream = origGet; }

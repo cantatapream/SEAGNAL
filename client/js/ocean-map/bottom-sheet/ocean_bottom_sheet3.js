@@ -5,7 +5,7 @@
  * [연계]
  *  - 사용하는 파일 : tide.js(computeMulddae 등), ocean_bottom_sheet4.js(OS.tryEastSeaIdw),
  *                    ocean_cctv.js(window.oceanFav.locationFindNear·locationGetAll), ocean_bottom_sheet1.js(OS 공용 유틸)
- *                    ocean-map/layers/tide_points_layer.js(window.TidePoints — 조석 지점이면 지점 파일로 채움 · 「30일 물때」 버튼)
+ *                    ocean-map/layers/tide_points_layer.js(window.TidePoints — 조석 지점이면 지점 파일로 채움 · 「월별 물때」 버튼)
  *  - 서버 API      : POST /api/save_tide_input, GET /data/{filename}
  *  - 마크업        : index2.html #ocean-card-tide
  *  - 나를 쓰는 곳  : OS.fetchTideForSheet(ocean_bottom_sheet5.js loadAllForDate),
@@ -1017,19 +1017,22 @@
         }
 
         card.style.display = '';
-        // 조석 지점(tide_points_layer.js dayData)이면 지점 이름 + 「30일 물때」 버튼 — 버튼은 그 파일이 누름을 받아 창을 연다
-        var pointName = data.pointId != null
-            ? '<span class="ocean-tide-point-name">' + String(data.pointName || '').replace(/[&<>"']/g, '') + '</span>' : '';
-        var pointBtn = data.pointId != null
-            ? '<button type="button" class="tp-30d-btn" data-id="' + (+data.pointId) + '">30일 물때</button>' : '';
-        // 조석 지점이면 「조차」·「조류」 줄도(tide_points_layer.js sheetRowsHtml — 누르면 쉬운 설명) — 2026-12-05
-        var pointRows = (data.pointId != null && window.TidePoints && typeof window.TidePoints.sheetRowsHtml === 'function')
+        // 조석 지점(tide_points_layer.js dayData)이면 제목 「조석」 자리에 지점 이름(같은 크기·지명 색) + 「월별 물때」 버튼
+        //   — 사용자 2026-12-05 「"조석"이라는 텍스트는 빼고 가사도를 차라리 조석과 같은 텍스트 크기, 색상은 지금 가사도에 반영되어있는대로」
+        //   버튼은 tide_points_layer.js 가 누름을 받아 창을 연다
+        var isPoint = data.pointId != null;
+        var titleText = isPoint
+            ? '<span class="ocean-tide-point-title">' + String(data.pointName || '').replace(/[&<>"']/g, '') + '</span>' : ' 조석';
+        var pointBtn = isPoint
+            ? '<button type="button" class="tp-30d-btn" data-id="' + (+data.pointId) + '">월별 물때</button>' : '';
+        // 조석 지점이면 「조차」·「조류」 영역도(tide_points_layer.js sheetRowsHtml — i 를 누르면 설명 팝업) — 2026-12-05
+        var pointRows = (isPoint && window.TidePoints && typeof window.TidePoints.sheetRowsHtml === 'function')
             ? window.TidePoints.sheetRowsHtml(data) : '';
         var tideHtml =
             '<div class="ocean-tide-wrap">' +
               '<div class="ocean-tide-title-row">' +
-                '<div class="ocean-tide-title"><i class="fa-solid fa-water"></i> 조석' +
-                  mulddaeBadgeHtml + pointName +
+                '<div class="ocean-tide-title"><i class="fa-solid fa-water"></i>' + (isPoint ? ' ' : '') + titleText +
+                  mulddaeBadgeHtml +
                 '</div>' +
                 idwBadge +
               '</div>' +

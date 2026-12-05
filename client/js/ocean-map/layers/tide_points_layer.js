@@ -5,8 +5,8 @@
  *         켜면 해안도 위에 바다타임 지점(약 1,560곳)을 21개 구역으로 묶어 보여 주고,
  *         구역을 누르거나 확대하면 지점 점과 이름이 나온다. 지점을 누르면 바텀시트가 열리고
  *         조석 칸은 미리 만들어 둔 지점 파일(client/tide_data/points_<연도>/p/<id>.json)로 바로 채운다.
- *         조석 칸 아래 「30일 물때」 버튼은 오늘부터 30일의 월령·물때·만조·간조를 새 창으로 띄운다.
- *         그 위에 「조차」(그날 물 기운 %) 줄과 「조류」(정조·가장 센 때) 줄을 붙이고, 누르면 쉬운 설명이 펼쳐진다.
+ *         조석 칸 아래 「월별 물때」 버튼은 그 달의 일·월령·물때·만조·간조 창을 띄운다([<] N월 [>] 로 넘기고, 줄을 누르면 그날 조차·조류가 펼쳐진다).
+ *         그 위에 「조차」(그날 물 기운 % 게이지) 영역과 「조류」(정조·최강 유속) 영역을 붙이고, i 를 누르면 쉬운 설명 팝업이 뜬다.
  *         (초보자용: 지도 위 조석 지점 표시 + 지점 조석표 보기 기능 한 묶음)
  * ----------------------------------------------------------------------------
  * [사용자 확정 2026-12-05 — 원문]
@@ -18,17 +18,18 @@
  *  「추천대로 진행하자. 30일 물때는 조석 하단에 별도 버튼으로 두고 그것을 누르면 새창으로 30일 물때가 나오도록」
  *  추천(받아들임): 구역 = 대표 표준항 21곳 중 가장 가까운 곳 · 만조/간조 칸은 「시각 (높이)」만 · 자료 없는 지점은 안 보임
  *  「조차로 하고, 그 영역을 눌렀을 때 설명이 나왔으면 좋겠어. 쉬운 설명이,」 · 「조류시각 넣는게 좋겠어 안 처럼」
- *   (30일 물때 창은 「월령·물때·간만조까지만」 그대로 — 조차 칸을 넣지 않았다)
+ *  (같은 날 이어서) 월별 물때 · 출처 뱃지 · [위·경도] · 「정조/최강 유속」 · 15km 넘으면 조류 숨김 — 아래 「조석 칸 … 월별 물때 창」 절 머리에 원문
  * ----------------------------------------------------------------------------
  * [연계]
  *  - 사용하는 파일 : ocean-map/map/ocean_map.js(window.getOceanMap) · tide.js(getLunarDate·computeMulddae) ·
- *                    core/backbutton.js(window.PopupStack — 뒤로가기로 30일 창 닫기) ·
+ *                    core/backbutton.js(window.PopupStack — 뒤로가기로 월별 창 닫기) ·
+ *                    shared/ui/ui_modal.js(window.showSeagnalModal — i 팝업) · shared/ui/text_fit.js(textFitInfo — 팝업 줄 정렬) ·
  *                    ocean-map/bottom-sheet/ocean_bottom_sheet1.js(window.showOceanBottomSheet)
  *  - 자료         : GET tide_data/points_2027/index.json(지점 목록) · tide_data/points_<연도>/p/<id>.json(날짜별 고조·저조·조차)
  *  - 서버 API      : GET /api/ocean/khoa-stream-day(조류 하루치 정조·가장 셈 — routes/ocean1.js · services/tidal_current_day.js)
  *  - 마크업        : index2.html #ocean-tide-points-toggle-btn(숨은 원래 버튼 — 사이드바 스위치가 대신 누른다)
  *  - 나를 쓰는 곳  : ocean-map/menu/ocean_menu.js(SWITCHES.tide) · ocean-map/map/ocean_map.js handleMapClick(tryHandleMapClick) ·
- *                    ocean-map/bottom-sheet/ocean_bottom_sheet3.js(fetchTideForSheet → pointAt·dayData · 「30일 물때」 버튼 표시)
+ *                    ocean-map/bottom-sheet/ocean_bottom_sheet3.js(fetchTideForSheet → pointAt·dayData · sheetRowsHtml · 「월별 물때」 버튼 표시)
  *  - 스타일        : js/ocean-map/layers/tide_points_layer.css
  *  - 시험          : local_server/scripts/test_tide_points_layer.js
  * [로드 순서] tide.js · ocean_map.js 다음, ocean_bottom_sheet3.js 와는 순서 무관(부를 때 window.TidePoints 를 찾는다)
@@ -58,9 +59,8 @@
 
     var _on = false, _map = null, _points = null, _byKey = {}, _loading = null;
     var _regionLayer = null, _pointLayer = null, _nameLayer = null;
-    var _files = {};
+    var _files = {};     // '2027:511' → Promise<rows 지도 {date: row}|null>
     var _active = null;  // 마지막으로 누른 지점 — 같은 좌표에 지점이 둘 이상(19묶음 39곳)이라 좌표만으론 못 가린다(독립 검토 2026-12-05)
-    var _seq30 = 0;      // 30일 창 요청 번호 — 늦게 온 앞 지점 응답이 뒤 지점 표를 덮지 않게   // '2027:511' → Promise<rows 지도 {date: row}|null>
 
     // ── 계산(화면과 무관 — 시험에서 바로 부른다) ───────────────────────────
 
@@ -199,29 +199,6 @@
         var d = new Date(Date.now() + 9 * 3600000);
         return d.getUTCFullYear() * 10000 + (d.getUTCMonth() + 1) * 100 + d.getUTCDate();
     }
-    /**
-     * 30일 표의 줄들 — 날짜·월령(음력)·물때·만조·간조. 자료 없는 날은 high/low 가 null.
-     * 예: table30(pt, 20261205) → Promise<[{date:20261205, wd:'토', lunar:'10.27', mul:'4물', high:[…], low:[…]}, …]>
-     * @param {object} pt @param {number} from - YYYYMMDD @returns {Promise<Array>}
-     */
-    function table30(pt, from) {
-        var ds = []; for (var i = 0; i < 30; i++) ds.push(_shift(from, i));
-        return _rows(pt.id, ds).then(function (m) {
-            return ds.map(function (di) {
-                var y = Math.floor(di / 10000), mo = Math.floor(di / 100) % 100, d = di % 100;
-                var noonKst = new Date(Date.UTC(y, mo - 1, d, 3));   // 한국 정오 — computeMulddae 가 한국 날짜로 읽는다
-                var lm = /(\d+)월\s+(\d+)일$/.exec((typeof getLunarDate === 'function' && getLunarDate(y, mo, d)) || '');
-                var mul = (typeof computeMulddae === 'function') ? computeMulddae(null, null, null, null, noonKst, pt.lat, pt.lon) : null;
-                var ev = m[di] ? _events(m[di]) : null;
-                return {
-                    date: di, wd: '일월화수목금토'.charAt(new Date(Date.UTC(y, mo - 1, d)).getUTCDay()),
-                    lunar: lm ? (lm[1] + '.' + lm[2]) : '', mul: mul ? mul.label : '',
-                    high: ev ? ev.high : null, low: ev ? ev.low : null
-                };
-            });
-        });
-    }
-
     // ── 지도 ──────────────────────────────────────────────────────────────
 
     /** 점들의 볼록 껍질(투영 좌표). 예: _hull([[0,0],[2,0],[1,1],[1,3]]) → [[0,0],[2,0],[1,3]] */
@@ -339,144 +316,243 @@
         return false;
     }
 
-    // ── 30일 물때 창 ──────────────────────────────────────────────────────
+    // ── 조석 칸 「조차」·「조류」 영역 + 월별 물때 창 (사용자 확정 2026-12-05 — 시안 판 확정 「좋아. 진행하자.」) ─────
+    //  원문: 「조차로 하고, 그 영역을 눌렀을 때 설명이 나왔으면 좋겠어. 쉬운 설명이,」 · 「조류시각 넣는게 좋겠어 안 처럼」 ·
+    //   「조류 아래에 ㆍ정조 00:00 … ㆍ최강 조류 시 00:00 남동 0m/s … 처럼 영역을 나누기를 바라고 i 버튼을 눌렀을 때 팝업으로 정보가 나왔으면 해」 ·
+    //   「정조와, 최강 유속 이라는 명칭으로 반영하자」 · 「15KM 보다 먼지점 보다 그냥 아예 표시하지 말고」 ·
+    //   「예측기반 조류 i 오른쪽 끝에 붙여줄 수 있도록」 · 「30일 물때보다 월별 물때로 … [<] 0월 [>] … 네비게이션 바는 헤더의 중앙」 ·
+    //   「자체 산출, 해양조사원 제공은 뱃지로」 · 「x 버튼 왼쪽에 [위ㆍ경도] 버튼 … 기본은 숨기고」 · 「날짜 부분은 일(요일)만」 ·
+    //   「해당 날짜를 영역 가로줄을 눌렀을 때 아래로 아코디언처럼 펼쳐지면서 조차 % 게이지와 조류(예측치가 있을때만)」 ·
+    //   「2027년 12월에서는 뒤로, 12월에서는 앞으로 넘어가지 못하게 버튼이 비활성화」
+    //  i 팝업 글은 저장소 NOTICE.md 「줄 정렬」(안내 팝업 규칙)을 따른다 — 앱 「안내」 팝업과 같은 틀 + textFitInfo.
+
+    var CUR_TTL = 10 * 60000;   // 조류 다시 받는 간격 — 서버가 30분마다 새 예측을 받고, 오늘은 지난 시간이 빠진다
+    var FAR_KM = 15;            // 가장 가까운 예측 칸이 이보다 멀면 조류 영역을 그리지 않는다(사용자 확정) — 지점 1,557곳 중 112곳(2026-12-05 실측)
+    var MONTH_FIRST = 202612, MONTH_LAST = 202712;   // 지점 파일이 있는 달(2026 은 12-05~, 2027 은 한 해) — 이 밖으로는 못 넘긴다
+    var _cur = {};              // 'id:YYYYMMDD' → {at, p:Promise<응답|null>}
+    var _seqM = 0;              // 월별 창 요청 번호 — 늦게 온 앞 달·앞 지점 응답이 표를 덮지 않게
 
     function _esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
-    function close30() {
+    /** 0~100% → 쉬운 말. 예: _flowWord(43) → '중간' */
+    function _flowWord(f) { return f >= 67 ? '사리 쪽' : f <= 33 ? '조금 쪽' : '중간'; }
+    /** 시각 0~23 → 'HH:00'. 예: _hh(7) → '07:00' */
+    function _hh(h) { return (h < 10 ? '0' : '') + h + ':00'; }
+    /** 지점 자료의 출처 — 표준항(조석예보 그대로)·실측(TideBED 직접)은 해양조사원, 나머지는 우리 계산(사용자 확정 2026-12-05) */
+    function _isKhoa(pt) { return pt && (pt.method === '표준항' || pt.method === 'tidebed실측'); }
+    function _srcBadge(pt) {
+        return _isKhoa(pt) ? '<span class="tp-badge khoa">국립해양조사원 제공</span>' : '<span class="tp-badge own">SEA:GNAL 자체 산출</span>';
+    }
+    /** 도 → 도분초 글자. 예: _dms(34.483333, 'N', 'S') → '34°29′00″N' */
+    function _dms(v, p, n) {
+        var t = Math.round(Math.abs(v) * 3600), d = Math.floor(t / 3600), m = Math.floor(t % 3600 / 60), c = t % 60;
+        return d + '°' + (m < 10 ? '0' : '') + m + '′' + (c < 10 ? '0' : '') + c + '″' + (v >= 0 ? p : n);
+    }
+
+    var FLOW_INFO = '<p><strong>조차</strong></p><p>하루 중 가장 높은 물(만조)과 가장 낮은 물(간조)의 높이 차이예요.</p>' +
+        '<p><strong>게이지 보는 법</strong></p><p>앞뒤 15일 가운데 차이가 가장 큰 날(사리 무렵)을 100%, 가장 작은 날(조금 무렵)을 0%로 놓아요. 이날이 그 사이 어디쯤인지 보여 줘요.</p>' +
+        '<p><strong>숫자가 클수록</strong></p><p>물이 많이 빠지고 많이 들어와요. 물살도 대체로 세져요.</p>';
+    var CUR_INFO = '<p><strong>조류</strong></p><p>물이 흘러가는 방향과 빠르기예요. 방향은 물이 흘러가는 쪽이에요.</p>' +
+        '<p><strong>정조</strong></p><p>흐름이 가장 약해지는 때예요. 흐르는 방향이 바뀌는 무렵이에요.</p>' +
+        '<p><strong>최강 유속</strong></p><p>가장 빨리 흐르는 때와 그때의 방향·빠르기예요.</p>' +
+        '<p><strong>알아 둘 점</strong></p><p>국립해양조사원 예측을 1시간 간격으로 본 값이라 시각은 대략이에요. 예측은 오늘부터 3일까지만 있어요. 오늘은 지금 이후 시간만 보여요. ' +
+        '예측 칸은 바다 위에 있어서 이 지점에서 가장 가까운 칸의 값을 보여 줘요. 가까운 칸이 15km보다 멀면 조류를 보여 주지 않아요.</p>' +
+        '<div class="ocean-info-src">출처: 국립해양조사원 해아름 조류 예측</div>';
+    /** i 버튼 팝업 — 앱 「안내」 팝업 틀(ui_modal.js showSeagnalModal) + 줄 정렬(text_fit.js textFitInfo). 예: _info('cur') */
+    function _info(kind) {
+        if (typeof window.showSeagnalModal !== 'function') return;
+        window.showSeagnalModal(kind === 'cur' ? '조류 보는 법' : '조차 보는 법',
+            '<div class="ocean-info-panels"><div class="ocean-info-panel active">' + (kind === 'cur' ? CUR_INFO : FLOW_INFO) + '</div></div>', 'info');
+        if (window.textFitInfo) window.textFitInfo(document.getElementById('seagnal-custom-modal'));
+    }
+
+    /**
+     * 조차 영역 HTML(게이지 + % + 쉬운 말 + 그날 조차 cm). flow 가 없으면 ''.
+     * 예: flowBoxHtml(64, 278) → '<div class="tp-box tp-flow">…64% 중간…조차 278 cm…</div>'
+     * @param {number|null} flow - 0~100 @param {number|null} range - cm @returns {string}
+     */
+    function flowBoxHtml(flow, range) {
+        if (flow == null) return '';
+        var f = Math.max(0, Math.min(100, +flow));
+        return '<div class="tp-box tp-flow"><div class="tp-sec-head">조차 <button type="button" class="tp-i-btn" data-info="flow" aria-label="조차 설명">i</button></div>' +
+            '<div class="tp-gauge"><span class="tp-gauge-bar"><span class="tp-gauge-fill" style="width:' + f + '%"></span></span>' +
+            '<span class="tp-gauge-val">' + f + '% ' + _flowWord(f) + '</span></div>' +
+            '<div class="tp-gauge-sub"><span>조금</span><span>' + (range != null ? '조차 ' + (+range) + ' cm' : '') + '</span><span>사리</span></div></div>';
+    }
+
+    /**
+     * 서버 응답 → 조류 영역 HTML. 그리지 않을 때는 ''.
+     *  · 응답 없음(받기 실패) · 가장 가까운 예측 칸이 FAR_KM 넘음 · 거리를 모름(받아 둔 칸이 하나도 없음) → ''
+     *  · 그날 칸이 없음(3일 밖) → 안내 한 줄 · 있으면 ㆍ정조 / ㆍ최강 유속(시각 방향 빠르기 한 줄씩)
+     * 예: curBoxHtml({km:7.9, hours:[…], slack:[{h:6}], peak:[{h:9,s:.49,d:22}]}) → '<div class="tp-box tp-cur">…</div>'
+     * @param {object|null} j - /api/ocean/khoa-stream-day 응답 @returns {string}
+     */
+    function curBoxHtml(j) {
+        if (!j || !j.success || j.km == null || j.km > FAR_KM) return '';
+        var head = '<div class="tp-sec-head">조류 <button type="button" class="tp-i-btn" data-info="cur" aria-label="조류 설명">i</button>' +
+            '<span class="tp-badge khoa tp-head-badge">국립해양조사원 예측 기반</span></div>';
+        if (!j.hours || !j.hours.length) return '<div class="tp-box tp-cur">' + head + '<div class="tp-cur-none">조류 예측은 오늘부터 3일 안의 날짜만 있어요</div></div>';
+        var OS = window.OceanSheet || {}, kts = !!(OS.state && OS.state.useKts);
+        var dir = function (d) { return typeof OS.windDirToText === 'function' ? OS.windDirToText(d) : ''; };
+        var spd = function (v) { return kts ? (v * 1.944).toFixed(1) + ' kts' : (+v).toFixed(1) + ' m/s'; };
+        var none = '<span class="tp-na">이 시간 안에 없음</span>';
+        var slack = (j.slack || []).map(function (p) { return '<b>' + _hh(p.h) + '</b>'; }).join('');
+        var peak = (j.peak || []).map(function (p) { return '<div><b>' + _hh(p.h) + '</b> ' + dir(p.d) + ' ' + spd(p.s) + '</div>'; }).join('');
+        return '<div class="tp-box tp-cur">' + head + '<div class="tp-cur-grid">' +
+            '<span class="tp-k">ㆍ정조</span><span class="tp-times">' + (slack || none) + '</span>' +
+            '<span class="tp-k">ㆍ최강 유속</span><span class="tp-peaks">' + (peak || none) + '</span></div></div>';
+    }
+
+    /**
+     * 그 지점·그 날의 조류 하루치를 받는다(같은 것은 CUR_TTL 동안 한 번만). 실패는 담아 두지 않는다.
+     * 예: fetchCurrent({id:511, lat:34.48, lon:126.07}, 20261206) → Promise<응답|null>
+     * [연계] → GET /api/ocean/khoa-stream-day (routes/ocean1.js · services/tidal_current_day.js)
+     */
+    function fetchCurrent(pt, date) {
+        var k = pt.id + ':' + date, c = _cur[k];
+        if (c && Date.now() - c.at < CUR_TTL) return c.p;
+        var p = fetch('/api/ocean/khoa-stream-day?lat=' + pt.lat + '&lon=' + pt.lon + '&date=' + date)
+            .then(function (r) { return r.ok ? r.json() : null; }, function () { return null; })
+            .then(function (j) { if (!j || !j.success) delete _cur[k]; else if (_cur[k]) _cur[k].j = j; return j; });
+        _cur[k] = { at: Date.now(), p: p };
+        return p;
+    }
+    /** 조류 자리(.tp-cur-slot[data-k]) — 받아 둔 응답이 있으면 바로 채우고, 없으면 비워 두었다가 받으면 채운다(멀면 끝내 비어 있다) */
+    function _curSlot(pt, date) {
+        var k = pt.id + ':' + date, c = _cur[k];
+        fetchCurrent(pt, date).then(function (j) {
+            var html = curBoxHtml(j), els = document.querySelectorAll('.tp-cur-slot[data-k="' + k + '"]');
+            for (var i = 0; i < els.length; i++) if (els[i].innerHTML !== html) els[i].innerHTML = html;
+        });
+        return '<div class="tp-cur-slot" data-k="' + k + '">' + (c && c.j ? curBoxHtml(c.j) : '') + '</div>';
+    }
+
+    /**
+     * 조석 칸에 끼울 「조차」+「조류」 영역. 지점(dayData)일 때만 ocean_bottom_sheet3.js renderTideData 가 부른다.
+     * 예: sheetRowsHtml(today) → '<div class="tp-box tp-flow">…</div><div class="tp-cur-slot" data-k="511:20261206">…</div>'
+     * @param {object} data - dayData 의 today(flow·range·pointId·pointLat·pointLon·requestDate) @returns {string}
+     */
+    function sheetRowsHtml(data) {
+        if (!data) return '';
+        var slot = (data.pointLat != null && data.requestDate) ? _curSlot({ id: data.pointId, lat: data.pointLat, lon: data.pointLon }, data.requestDate) : '';
+        return flowBoxHtml(data.flow, data.range) + slot;
+    }
+
+    /** YYYYMM 의 n달 뒤. 예: _addMonth(202612, 1) → 202701 */
+    function _addMonth(ym, n) { var t = Math.floor(ym / 100) * 12 + (ym % 100 - 1) + n; return Math.floor(t / 12) * 100 + t % 12 + 1; }
+    /**
+     * 한 달의 줄들 — 일·요일·월령(음력)·물때·만조·간조·조차. **자료 없는 날은 뺀다**(2026-12-01~04 — 사용자 「아예 넘어가지 않도록」).
+     * 예: monthRows(pt, 202612) → Promise<[{date:20261205, wd:'토', lunar:'10.27', mul:'3물', high:[…], low:[…], flow:43, range:247}, …]>
+     * @param {object} pt @param {number} ym - YYYYMM @returns {Promise<Array>}
+     */
+    function monthRows(pt, ym) {
+        var y = Math.floor(ym / 100), mo = ym % 100, n = new Date(Date.UTC(y, mo, 0)).getUTCDate(), ds = [];
+        for (var d = 1; d <= n; d++) ds.push(ym * 100 + d);
+        return _rows(pt.id, ds).then(function (m) {
+            return ds.filter(function (di) { return m[di]; }).map(function (di) {
+                var d = di % 100, noonKst = new Date(Date.UTC(y, mo - 1, d, 3));   // 한국 정오 — computeMulddae 가 한국 날짜로 읽는다
+                var lm = /(\d+)월\s+(\d+)일$/.exec((typeof getLunarDate === 'function' && getLunarDate(y, mo, d)) || '');
+                var mul = (typeof computeMulddae === 'function') ? computeMulddae(null, null, null, null, noonKst, pt.lat, pt.lon) : null;
+                var ev = _events(m[di]);
+                return {
+                    date: di, wd: '일월화수목금토'.charAt(new Date(Date.UTC(y, mo - 1, d)).getUTCDay()),
+                    lunar: lm ? (lm[1] + '.' + lm[2]) : '', mul: mul ? mul.label : '',
+                    high: ev.high, low: ev.low, flow: m[di].flow, range: m[di].range
+                };
+            }).filter(function (r) { return r.high.length || r.low.length; });
+        });
+    }
+
+    function closeMonth() {
         var m = document.getElementById('tp30-modal');
         if (m) m.style.display = 'none';
         if (window.PopupStack) window.PopupStack.remove('tp30');
     }
+    /** 창 머리의 달 이름 — 올해가 아니면 연도를 붙인다(2026-12 와 2027-12 가 같은 「12월」로 보이지 않게). 예: _monthLabel(202701) → '2027년 1월' */
+    function _monthLabel(ym) {
+        var y = Math.floor(ym / 100), thisYear = Math.floor(_todayKst() / 10000);
+        return (y !== thisYear ? y + '년 ' : '') + (ym % 100) + '월';
+    }
+    /** 월별 창의 표를 그린다(그 달로). [연계] ← openMonth · 머리의 [<] [>] */
+    function _drawMonth(m, pt, ym) {
+        m.__ym = ym;
+        m.querySelector('.mm-label').textContent = _monthLabel(ym);
+        m.querySelector('.mm-prev').disabled = ym <= MONTH_FIRST;
+        m.querySelector('.mm-next').disabled = ym >= MONTH_LAST;
+        var body = m.querySelector('.tp30-body');
+        body.innerHTML = '<div class="tp30-wait">불러오는 중…</div>';
+        var today = _todayKst(), my = ++_seqM;
+        monthRows(pt, ym).then(function (rows) {
+            if (my !== _seqM) return;
+            var cell = function (a) { return a.length ? a.map(_esc).join('<br>') : '<span class="tp30-na">-</span>'; };
+            var html = '<table class="tp30-table"><thead><tr><th>일</th><th>월령</th><th>물때</th><th>만조</th><th>간조</th></tr></thead><tbody>';
+            rows.forEach(function (r) {
+                var cls = 'mm-day' + (r.date === today ? ' tp30-today' : '') + (r.wd === '일' ? ' tp30-sun' : r.wd === '토' ? ' tp30-sat' : '');
+                html += '<tr class="' + cls + '" data-date="' + r.date + '" data-flow="' + (r.flow == null ? '' : r.flow) + '" data-range="' + (r.range == null ? '' : r.range) + '">' +
+                    '<td>' + (r.date % 100) + '<span class="tp30-wd">(' + r.wd + ')</span></td>' +
+                    '<td>' + _esc(r.lunar) + '</td><td>' + _esc(r.mul) + '</td><td>' + cell(r.high) + '</td><td>' + cell(r.low) + '</td></tr>';
+            });
+            html += '</tbody></table>' + (rows.length ? '' : '<div class="tp30-wait">이 달은 자료가 없어요</div>') +
+                '<div class="tp30-note">줄을 누르면 그날 조차·조류가 펼쳐져요 · 월령 = 음력 날짜 · 괄호 안 = 높이(cm)</div>';
+            body.innerHTML = html;
+            var t = body.querySelector('tr.tp30-today');
+            if (t) body.scrollTop = Math.max(0, t.offsetTop - 40);
+        });
+    }
+    /** 날짜 줄을 누르면 아래로 펼친다/접는다 — 조차 게이지 + 조류(그릴 수 있을 때만). [연계] ← 월별 창 표 누름 */
+    function _toggleDay(m, tr) {
+        var nx = tr.nextElementSibling;
+        if (nx && nx.classList.contains('mm-detail')) { nx.remove(); tr.classList.remove('open'); return; }
+        var pt = m.__pt, date = +tr.getAttribute('data-date');
+        var fl = tr.getAttribute('data-flow'), rg = tr.getAttribute('data-range');
+        var det = document.createElement('tr');
+        det.className = 'mm-detail';
+        det.innerHTML = '<td colspan="5">' + flowBoxHtml(fl === '' ? null : +fl, rg === '' ? null : +rg) + _curSlot(pt, date) + '</td>';
+        tr.parentNode.insertBefore(det, tr.nextSibling);
+        tr.classList.add('open');
+    }
     /**
-     * 「30일 물때」 창을 연다 — 오늘(한국 날짜)부터 30일.
-     * 예: open30(511) → 가사도 12/05~01/03 표
-     * [연계] ← 조석 칸의 .tp-30d-btn(ocean_bottom_sheet3.js 가 그린다) / → window.PopupStack
+     * 「월별 물때」 창을 연다 — 이번 달(한국 날짜, 자료 있는 달 범위 안으로)부터. 머리: 지명 · 가운데 [<] N월 [>] · [위·경도] · ×,
+     * 둘째 줄: 출처 뱃지 · (위·경도 누르면) 도분초.
+     * 예: openMonth(511) → 가사도 12월 표
+     * [연계] ← 조석 칸의 .tp-30d-btn(ocean_bottom_sheet3.js 가 그린다) / → window.PopupStack(뒤로가기로 닫힘)
      * @param {number} id - 지점 id
      */
-    // ── 조석 칸 「조차」·「조류」 줄 (사용자 확정 2026-12-05) ─────────────────
-    //  「조차로 하고, 그 영역을 눌렀을 때 설명이 나왔으면 좋겠어. 쉬운 설명이,」 · 「조류시각 넣는게 좋겠어 안 처럼」
-    //  두 줄 모두 누르면 쉬운 설명이 펼쳐진다(.tp-info-row → .tp-open).
-
-    var CUR_TTL = 10 * 60000;   // 조류 줄 다시 받는 간격 — 서버가 30분마다 새 예측을 받고, 오늘은 지난 시간이 빠진다
-    var _cur = {};              // 'id:YYYYMMDD' → {at, html} | {at, wait:true}
-
-    var FLOW_TIP = '조차는 하루 중 <b>가장 높은 물(만조)과 가장 낮은 물(간조)의 높이 차이</b>예요.' +
-        '<br>앞뒤 15일 가운데 차이가 가장 큰 날(사리 무렵)을 100%, 가장 작은 날(조금 무렵)을 0%로 놓고 오늘이 어디쯤인지 보여 줘요.' +
-        '<br>100%에 가까울수록 물이 많이 빠지고 많이 들어와요. 물살도 대체로 세져요.' +
-        '<br>이 숫자는 그날 이 바다의 「물 기운」이에요. 지금 이 자리에서 물이 어느 쪽으로 얼마나 빨리 흐르는지는 아래 「조류」를 보세요.';
-    var CUR_TIP = '조류는 <b>물이 흘러가는 방향과 빠르기</b>예요.' +
-        '<br><b>정조</b>는 흐름이 가장 약해지는 때(흐르는 방향이 바뀌는 무렵), <b>가장 셈</b>은 가장 빨리 흐르는 때예요. 방향은 물이 흘러가는 쪽이에요.' +
-        '<br>국립해양조사원 예측을 1시간 간격으로 본 값이라 시각은 대략(약)이에요. 예측은 지금부터 3일까지만 있어서 오늘은 지금 이후만 보여요.' +
-        '<br>예측 칸은 바다 위에 있어서, 이 지점에서 가장 가까운 칸의 값을 보여 줘요(떨어진 거리는 위에 적혀 있어요).';
-
-    /** 0~100% → 쉬운 말. 예: _flowWord(43) → '중간' */
-    function _flowWord(f) { return f >= 67 ? '사리 쪽' : f <= 33 ? '조금 쪽' : '중간'; }
-
-    /**
-     * 조차 줄 HTML(막대 + % + 쉬운 말, 누르면 설명). flow 가 없으면 ''.
-     * 예: flowRowHtml({flow:43, range:183}) → '<div class="tp-info-row tp-flow">…43% 중간…</div>'
-     * @param {object} data - dayData 의 today @returns {string}
-     */
-    function flowRowHtml(data) {
-        if (!data || data.flow == null) return '';
-        var f = Math.max(0, Math.min(100, +data.flow));
-        return '<div class="tp-info-row tp-flow" role="button" tabindex="0">' +
-            '<div class="tp-row-main"><span class="tp-row-label">조차</span>' +
-            '<span class="tp-flow-bar"><span class="tp-flow-fill" style="width:' + f + '%"></span></span>' +
-            '<span class="tp-flow-val">' + f + '% ' + _flowWord(f) + '</span>' +
-            '<i class="fa-solid fa-circle-info tp-row-i"></i></div>' +
-            '<div class="tp-row-tip">' + (data.range != null ? '이날 조차 <b>' + (+data.range) + ' cm</b> · ' : '') +
-            '<span class="tp-flow-scale">조금 0% ↔ 100% 사리</span><br>' + FLOW_TIP + '</div></div>';
-    }
-
-    /** 시각 0~23 → '약 07:00' 꼴의 'HH:00' */
-    function _hh(h) { return (h < 10 ? '0' : '') + h + ':00'; }
-
-    /**
-     * 서버 응답 → 조류 줄 안쪽 HTML. 예: _curBody({hours:[…], slack:[{h:6}], peak:[{h:9,s:.49,d:22}], km:7.9}, 20261206)
-     * @param {object} j - /api/ocean/khoa-stream-day 응답 @param {number} date - YYYYMMDD @returns {string}
-     */
-    function _curBody(j, date) {
-        if (!j || !j.success) return '<span class="tp-na">조류 예측을 불러오지 못했어요</span>';
-        if (!j.hours || !j.hours.length) return '<span class="tp-na">이 날은 조류 예측이 없어요 (지금부터 3일까지만)</span>';
-        var OS = window.OceanSheet || {}, kts = !!(OS.state && OS.state.useKts);
-        var dir = function (d) { return typeof OS.windDirToText === 'function' ? OS.windDirToText(d) : ''; };
-        var spd = function (s) { return kts ? (s * 1.944).toFixed(1) + ' kts' : (+s).toFixed(1) + ' m/s'; };
-        var from = j.hours[0].h, partial = from > 0 && date === _todayKst();
-        var slack = (j.slack || []).map(function (p) { return '<b>' + _hh(p.h) + '</b>'; }).join(' · ');
-        var peak = (j.peak || []).map(function (p) { return '<b>' + _hh(p.h) + '</b> ' + spd(p.s) + ' ' + dir(p.d); }).join(' · ');
-        return '<div>정조 ' + (slack ? '약 ' + slack : '<span class="tp-na">이 시간 안에 없음</span>') + '</div>' +
-            '<div>가장 셈 ' + (peak ? '약 ' + peak : '<span class="tp-na">이 시간 안에 없음</span>') + '</div>' +
-            '<div class="tp-cur-sub">' + (partial ? _hh(from) + ' 이후 예측' : '') +
-            (partial && j.km != null ? ' · ' : '') + (j.km != null ? '약 ' + j.km + 'km 떨어진 예측 칸 기준' : '') + '</div>';
-    }
-
-    /**
-     * 조류 줄 HTML. 받아 둔 것이 있으면 바로, 없으면 「불러오는 중」을 그리고 받으러 간다(받으면 그 자리를 채운다).
-     * 예: currentRowHtml({pointId:511, pointLat:34.7, pointLon:126.3, requestDate:20261206})
-     * @param {object} data - dayData 의 today @returns {string}
-     * [연계] → GET /api/ocean/khoa-stream-day (routes/ocean1.js · services/tidal_current_day.js)
-     */
-    function currentRowHtml(data) {
-        if (!data || data.pointLat == null || !data.requestDate) return '';
-        var k = data.pointId + ':' + data.requestDate, c = _cur[k];
-        if (!c || Date.now() - c.at > CUR_TTL) {
-            c = _cur[k] = { at: Date.now(), wait: true };
-            fetch('/api/ocean/khoa-stream-day?lat=' + data.pointLat + '&lon=' + data.pointLon + '&date=' + data.requestDate)
-                .then(function (r) { return r.ok ? r.json() : null; }, function () { return null; })
-                .then(function (j) {
-                    var html = _curBody(j, data.requestDate);
-                    if (j && j.success) _cur[k] = { at: Date.now(), html: html }; else delete _cur[k];   // 실패는 담아 두지 않는다 — 다음에 다시 받는다
-                    var els = document.querySelectorAll('.tp-cur-body[data-k="' + k + '"]');
-                    for (var i = 0; i < els.length; i++) els[i].innerHTML = html;
-                });
-        }
-        return '<div class="tp-info-row tp-cur" role="button" tabindex="0">' +
-            '<div class="tp-row-main"><span class="tp-row-label">조류</span>' +
-            '<div class="tp-cur-body" data-k="' + k + '">' + (c.html || '<span class="tp-na">조류 불러오는 중…</span>') + '</div>' +
-            '<i class="fa-solid fa-circle-info tp-row-i"></i></div>' +
-            '<div class="tp-row-tip">' + CUR_TIP + '</div></div>';
-    }
-
-    /**
-     * 조석 칸에 끼울 「조차」+「조류」 줄. 지점(dayData)일 때만 ocean_bottom_sheet3.js renderTideData 가 부른다.
-     * 예: sheetRowsHtml(today) → '<div class="tp-info-row tp-flow">…</div><div class="tp-info-row tp-cur">…</div>'
-     * @param {object} data @returns {string}
-     */
-    function sheetRowsHtml(data) { return flowRowHtml(data) + currentRowHtml(data); }
-
-    function open30(id) {
+    function openMonth(id) {
         var pt = (_points || []).filter(function (p) { return p.id === id; })[0];
         if (!pt) return;
         var m = document.getElementById('tp30-modal');
         if (!m) {
             m = document.createElement('div');
             m.id = 'tp30-modal'; m.className = 'tp30-modal';
-            m.innerHTML = '<div class="tp30-box"><div class="tp30-head"><span class="tp30-title"></span>' +
-                '<button type="button" class="tp30-close" aria-label="닫기">×</button></div><div class="tp30-body"></div></div>';
-            m.addEventListener('click', function (e) { if (e.target === m || e.target.closest('.tp30-close')) close30(); });
+            m.innerHTML = '<div class="tp30-box"><div class="mm-head"><div class="mm-row1"><span class="mm-name"></span>' +
+                '<div class="mm-nav"><button type="button" class="mm-prev" aria-label="앞 달">&lt;</button><span class="mm-label"></span>' +
+                '<button type="button" class="mm-next" aria-label="다음 달">&gt;</button></div>' +
+                '<div class="mm-right"><button type="button" class="mm-ll-btn">위·경도</button><button type="button" class="tp30-close" aria-label="닫기">×</button></div></div>' +
+                '<div class="mm-row2"><span class="mm-src"></span><span class="mm-ll"></span></div></div><div class="tp30-body"></div></div>';
+            m.addEventListener('click', function (e) {
+                if (e.target === m || e.target.closest('.tp30-close')) return closeMonth();
+                if (e.target.closest('.tp-i-btn')) return;   // i 는 문서 전체 듣기가 받는다
+                if (e.target.closest('.mm-prev') && m.__ym > MONTH_FIRST) return _drawMonth(m, m.__pt, _addMonth(m.__ym, -1));
+                if (e.target.closest('.mm-next') && m.__ym < MONTH_LAST) return _drawMonth(m, m.__pt, _addMonth(m.__ym, 1));
+                if (e.target.closest('.mm-ll-btn')) {
+                    var on = !m.querySelector('.mm-ll').classList.contains('on');
+                    m.querySelector('.mm-ll').classList.toggle('on', on); m.querySelector('.mm-ll-btn').classList.toggle('on', on); return;
+                }
+                var tr = e.target.closest('tr.mm-day');
+                if (tr) _toggleDay(m, tr);
+            });
             document.body.appendChild(m);
         }
-        m.querySelector('.tp30-title').textContent = pt.name + ' · 30일 물때';
-        var body = m.querySelector('.tp30-body');
-        body.innerHTML = '<div class="tp30-wait">불러오는 중…</div>';
+        m.__pt = pt;
+        m.querySelector('.mm-name').textContent = pt.name;
+        m.querySelector('.mm-src').innerHTML = _srcBadge(pt);
+        m.querySelector('.mm-ll').textContent = _dms(pt.lat, 'N', 'S') + ' ' + _dms(pt.lon, 'E', 'W');
+        m.querySelector('.mm-ll').classList.remove('on'); m.querySelector('.mm-ll-btn').classList.remove('on');   // 기본은 숨김
         m.style.display = 'flex';
-        if (window.PopupStack) window.PopupStack.push('tp30', close30);
-        if (typeof window.trackUsage === 'function') window.trackUsage('ocean.tide_points_30d');
-        var today = _todayKst(), my = ++_seq30;
-        table30(pt, today).then(function (rows) {
-            if (my !== _seq30) return;
-            var cell = function (a) { return (a == null || !a.length) ? '<span class="tp30-na">-</span>' : a.map(_esc).join('<br>'); };
-            var html = '<table class="tp30-table"><thead><tr><th>날짜</th><th>월령</th><th>물때</th><th>만조</th><th>간조</th></tr></thead><tbody>';
-            rows.forEach(function (r) {
-                var mo = Math.floor(r.date / 100) % 100, d = r.date % 100;
-                var cls = (r.date === today ? 'tp30-today ' : '') + (r.wd === '일' ? 'tp30-sun' : r.wd === '토' ? 'tp30-sat' : '');
-                html += '<tr class="' + cls + '"><td>' + mo + '/' + d + '<span class="tp30-wd">(' + r.wd + ')</span></td>' +
-                    '<td>' + _esc(r.lunar) + '</td><td>' + _esc(r.mul) + '</td><td>' + cell(r.high) + '</td><td>' + cell(r.low) + '</td></tr>';
-            });
-            html += '</tbody></table><div class="tp30-note">월령 = 음력 날짜 · 괄호 안 = 높이(cm) · 미리 계산한 예측값</div>';
-            body.innerHTML = html;
-        });
+        if (window.PopupStack) window.PopupStack.push('tp30', closeMonth);
+        if (typeof window.trackUsage === 'function') window.trackUsage('ocean.tide_points_30d');   // 열쇠 이름은 그대로(사용 통계가 이어지게)
+        var ym = Math.floor(_todayKst() / 100);
+        _drawMonth(m, pt, Math.min(MONTH_LAST, Math.max(MONTH_FIRST, ym)));
     }
 
     // ── 숨은 원래 버튼 ────────────────────────────────────────────────────
@@ -499,18 +575,19 @@
     }
     document.addEventListener('click', function (e) {
         var b = e.target && e.target.closest && e.target.closest('.tp-30d-btn');
-        if (b) { e.stopPropagation(); open30(+b.getAttribute('data-id')); return; }
-        var row = e.target && e.target.closest && e.target.closest('.tp-info-row');   // 조차·조류 줄 — 누르면 쉬운 설명을 펼친다/접는다
-        if (row) { e.stopPropagation(); row.classList.toggle('tp-open'); }
+        if (b) { e.stopPropagation(); openMonth(+b.getAttribute('data-id')); return; }
+        var i = e.target && e.target.closest && e.target.closest('.tp-i-btn');   // 조차·조류 i — 설명 팝업
+        if (i) { e.stopPropagation(); _info(i.getAttribute('data-info')); }
     });
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', _bind); else _bind();
 
     window.TidePoints = {
         isOn: function () { return _on; },
-        loadIndex: loadIndex, pointAt: pointAt, dayData: dayData, table30: table30, open30: open30, close30: close30,
+        loadIndex: loadIndex, pointAt: pointAt, dayData: dayData, monthRows: monthRows, openMonth: openMonth, closeMonth: closeMonth,
         sheetRowsHtml: sheetRowsHtml,
         tryHandleMapClick: tryHandleMapClick,
         // 시험용(local_server/scripts/test_tide_points_layer.js)
-        _t: { regionOf: regionOf, toSheetDay: toSheetDay, events: _events, shift: _shift, hull: _hull, REPS: REPS, curBody: _curBody, flowRowHtml: flowRowHtml }
+        _t: { regionOf: regionOf, toSheetDay: toSheetDay, events: _events, shift: _shift, hull: _hull, REPS: REPS, curBoxHtml: curBoxHtml, flowBoxHtml: flowBoxHtml,
+              addMonth: _addMonth, dms: _dms, FAR_KM: FAR_KM, MONTH_FIRST: MONTH_FIRST, MONTH_LAST: MONTH_LAST }
     };
 })();

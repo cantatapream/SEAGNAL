@@ -1,10 +1,9 @@
 /**
  * 파일명: client/js/ocean-map/layers/tide_points_layer.css
- * 역할  : 조석 지점 기능의 모양 — 조석 칸의 지점 이름·「조차」「조류」 줄(누르면 설명)·「30일 물때」 버튼, 30일 물때 창(휴대폰 화면 폭에 맞춘 표).
+ * 역할  : 조석 지점 기능의 모양 — 조석 칸의 지점 이름·「조차」「조류」 영역(i 설명)·「월별 물때」 버튼, 월별 물때 창(머리 가운데 달 넘기기·출처 뱃지·펼침 줄).
  * [연계] js/ocean-map/layers/tide_points_layer.js(창을 만든다) · js/ocean-map/bottom-sheet/ocean_bottom_sheet3.js(버튼·이름을 그린다)
  * [로드 순서] index2.html <head> 의 다른 기능 css 와 함께(순서 무관)
  */
-.ocean-tide-point-name { margin-left: 6px; font-size: 12px; color: #9fd3ff; font-weight: 600; }
 .tp-30d-btn {
     display: block; width: 100%; margin-top: 10px; padding: 9px 0;
     border: 1px solid rgba(159, 211, 255, 0.5); border-radius: 10px;
@@ -20,8 +19,6 @@
     width: calc(100% - 24px); max-width: 480px; max-height: 86vh; display: flex; flex-direction: column;
     background: #0f2147; color: #e8eef9; border-radius: 14px; overflow: hidden; box-shadow: 0 8px 30px rgba(0, 0, 0, 0.5);
 }
-.tp30-head { display: flex; align-items: center; justify-content: space-between; padding: 12px 14px; border-bottom: 1px solid rgba(255, 255, 255, 0.12); }
-.tp30-title { font-size: 16px; font-weight: 700; }
 .tp30-close { background: none; border: 0; color: #e8eef9; font-size: 24px; line-height: 1; padding: 0 4px; }
 .tp30-body { overflow-y: auto; padding: 0 6px 10px; }
 .tp30-wait { padding: 30px 0; text-align: center; color: #9fb3d9; }
@@ -35,22 +32,56 @@
 .tp30-na { color: #6f82a8; }
 .tp30-note { margin-top: 8px; font-size: 11px; color: #8ea3cc; text-align: center; }
 
-/* 조석 칸 「조차」·「조류」 줄 — 누르면 .tp-open 으로 쉬운 설명(.tp-row-tip)이 펼쳐진다 (2026-12-05) */
-.tp-info-row {
+/* 조석 칸 제목 — 지점이면 「조석」 대신 지명(제목 크기 그대로, 지명 색) · 사용자 2026-12-05 */
+.ocean-tide-point-title { color: #9fd3ff; }
+
+/* 「조차」·「조류」 영역 — 조석 칸과 월별 창 펼침 줄이 함께 쓴다(tide_points_layer.js flowBoxHtml·curBoxHtml).
+   줄 정렬: 저장소 NOTICE.md 「줄 정렬」 — 어절 단위 줄바꿈 · 줄간격 1.4 · 둘째 줄은 첫 줄 글자 시작점(격자 칸) */
+.tp-box {
     margin-top: 8px; padding: 9px 12px; border-radius: 10px; background: rgba(255, 255, 255, 0.06);
-    cursor: pointer; -webkit-tap-highlight-color: transparent;
+    word-break: keep-all; overflow-wrap: break-word; line-height: 1.4;
 }
-.tp-info-row:active { background: rgba(255, 255, 255, 0.1); }
-.tp-row-main { display: flex; align-items: center; gap: 10px; }
-.tp-row-label { flex: 0 0 auto; font-size: 14px; font-weight: 700; color: #9fd3ff; min-width: 32px; }
-.tp-row-i { flex: 0 0 auto; margin-left: auto; font-size: 13px; color: #6f9bd1; }
-.tp-open .tp-row-i { color: #9fd3ff; }
-.tp-flow-bar { flex: 1 1 auto; height: 8px; border-radius: 4px; background: rgba(255, 255, 255, 0.12); overflow: hidden; }
-.tp-flow-fill { display: block; height: 100%; border-radius: 4px; background: linear-gradient(90deg, #4fc3f7, #1e88e5); }
-.tp-flow-val { flex: 0 0 auto; font-size: 14px; font-weight: 700; color: #e3f2fd; }
-.tp-cur-body { flex: 1 1 auto; font-size: 13px; line-height: 1.55; color: #e3f2fd; }
-.tp-cur-sub { font-size: 11px; color: #8ea3cc; }
+.tp-sec-head { display: flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 700; color: #9fd3ff; }
+.tp-i-btn {
+    width: 20px; height: 20px; padding: 0; border: 0; border-radius: 50%; flex: 0 0 auto;
+    background: rgba(159, 211, 255, 0.18); color: #9fd3ff; font-size: 11px; font-weight: 700; line-height: 20px;
+}
+.tp-head-badge { margin-left: auto; font-weight: 600; }
+.tp-gauge { display: flex; align-items: center; gap: 10px; margin-top: 6px; }
+.tp-gauge-bar { flex: 1 1 auto; height: 8px; border-radius: 4px; background: rgba(255, 255, 255, 0.12); overflow: hidden; }
+.tp-gauge-fill { display: block; height: 100%; border-radius: 4px; background: linear-gradient(90deg, #4fc3f7, #1e88e5); }
+.tp-gauge-val { flex: 0 0 auto; font-size: 14px; font-weight: 700; color: #e3f2fd; }
+.tp-gauge-sub { display: flex; justify-content: space-between; margin-top: 2px; font-size: 10.5px; color: #6f82a8; }
+.tp-cur-grid { display: grid; grid-template-columns: auto 1fr; column-gap: 10px; row-gap: 5px; margin-top: 6px; font-size: 13px; color: #e3f2fd; }
+.tp-k { color: #c9d6ee; white-space: nowrap; }
+.tp-times b { margin-right: 10px; }
+.tp-peaks div { white-space: nowrap; }
+.tp-cur-none { margin-top: 6px; font-size: 12px; color: #8ea3cc; }
 .tp-na { color: #8ea3cc; }
-.tp-row-tip { display: none; margin-top: 8px; padding-top: 8px; border-top: 1px solid rgba(255, 255, 255, 0.1); font-size: 12.5px; line-height: 1.6; color: #c9d6ee; }
-.tp-open .tp-row-tip { display: block; }
-.tp-flow-scale { color: #9fd3ff; }
+
+/* 출처 뱃지 — 월별 창 머리(국립해양조사원 제공 / SEA:GNAL 자체 산출) · 조류 영역 머리(예측 기반) */
+.tp-badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; white-space: nowrap; }
+.tp-badge.own { background: rgba(255, 183, 77, 0.16); color: #ffcc80; border: 1px solid rgba(255, 183, 77, 0.45); }
+.tp-badge.khoa { background: rgba(79, 195, 247, 0.15); color: #81d4fa; border: 1px solid rgba(79, 195, 247, 0.45); }
+
+/* 월별 물때 창 머리 — 지명(왼쪽) · [<] N월 [>](지명·닫기와 무관하게 정가운데) · [위·경도] · ×(오른쪽) / 둘째 줄: 뱃지 · 도분초(오른쪽, 기본 숨김) */
+.mm-head { padding: 12px 14px 10px; border-bottom: 1px solid rgba(255, 255, 255, 0.12); }
+.mm-row1 { position: relative; display: flex; align-items: center; min-height: 32px; }
+.mm-name { font-size: 16px; font-weight: 700; max-width: 26%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mm-nav { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); display: flex; align-items: center; gap: 6px; }
+.mm-nav button {
+    width: 30px; height: 30px; border-radius: 8px; border: 1px solid rgba(159, 211, 255, 0.4);
+    background: rgba(30, 136, 229, 0.15); color: #e3f2fd; font-size: 14px;
+}
+.mm-nav button:disabled { opacity: 0.3; border-color: rgba(255, 255, 255, 0.2); }
+.mm-label { min-width: 48px; text-align: center; font-size: 16px; font-weight: 700; white-space: nowrap; }
+.mm-right { margin-left: auto; display: flex; align-items: center; gap: 6px; }
+.mm-ll-btn { height: 26px; padding: 0 8px; border-radius: 7px; border: 1px solid rgba(159, 211, 255, 0.4); background: none; color: #9fd3ff; font-size: 11px; }
+.mm-ll-btn.on { background: rgba(30, 136, 229, 0.3); color: #e3f2fd; }
+.mm-row2 { display: flex; justify-content: space-between; align-items: center; margin-top: 7px; font-size: 11px; color: #8ea3cc; }
+.mm-ll { visibility: hidden; }
+.mm-ll.on { visibility: visible; }
+tr.mm-day { cursor: pointer; }
+tr.mm-day td:first-child { font-weight: 600; }
+tr.mm-day.open td { background: rgba(30, 136, 229, 0.16); }
+tr.mm-detail td { padding: 0 6px 10px; background: rgba(30, 136, 229, 0.08); text-align: left; white-space: normal; }
