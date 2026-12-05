@@ -5,8 +5,9 @@
  * ----------------------------------------------------------------------------
  * [연계]
  *  - 사용하는 파일 : image_compress.js(compressImageToJpeg/blobToDataURL), markdown_import.js(noticeMarkdown.toHtml — 마크다운 불러오기), promo_comment5.js(loadPromoComments), admin.js(showUnifiedLoginModal·adminAuthenticated), admin/pagination_helper.js
- *  - 서버 API      : /api/promo(/*), /api/boards, /api/comments/counts, /api/reactions(/counts), /api/upload, /api/upload-file
- *  - 마크업        : index2.html #promo-list(-pagination), #promo-detail-modal, #promo-editor-modal, #promo-tabs-container, #promo-attachment-list 등
+ *  - 서버 API      : /api/promo(/*) — 글은 ?lite=1(사진은 /api/promo/:id/img/:n 따로) · 고치기는 /api/promo/:id/full (2026-11-29), /api/boards, /api/comments/counts, /api/reactions(/counts), /api/upload, /api/upload-file
+ *  - 마크업        : index2.html #promo-list(-pagination), #promo-detail-modal, #promo-editor-modal, #promo-attachment-list 등 (#promo-tabs-container 알약 필터는 2026-11-21 없앰 — renderPromoTabs 는 그 칸이 없으면 아무것도 안 한다)
+ *  - 뉴스·공지·어황(2026-11-21): updateNewBadges 가 공지 24시간 새 글 여부를 notice/hub/notice_hub.js(window.NoticeHub.setNoticeNew)로 넘긴다 — 하단 탭 N 은 그쪽이 단다
  *  - 나를 쓰는 곳  : 자체 초기화 및 탭/검색 시 renderPromoPosts 호출; admin_trigger.js·댓글 파일들이 promo 전역·상세보기 참조
  * ============================================================================
  *
@@ -227,7 +228,7 @@ async function loadPromoPosts() {
     try {
         // 게시판 목록, 게시글, 댓글 수, 리액션 수를 병렬 로드
         const [promoRes, boardsRes, countsRes, reactionsRes] = await Promise.all([
-            fetch(CONFIG.API_BASE + '/api/promo'),
+            fetch(CONFIG.API_BASE + '/api/promo?lite=1'),   // 목록은 제목·날짜 등만(본문·사진 제외 — 2026-11-28, 본문은 글을 열 때 받는다)
             fetch(CONFIG.API_BASE + '/api/boards'),
             fetch(CONFIG.API_BASE + '/api/comments/counts'),
             fetch(CONFIG.API_BASE + '/api/reactions/counts')
@@ -268,9 +269,28 @@ function renderPromoTabs(boards) {
     tabsContainer.innerHTML = html;
 }
 
+/**
+ * 게시글 시각 글자를 한국 시각으로 읽는다(휴대폰 시간대와 무관하게).
+ * 예: promoKstMs('2026.11.21 08:00') → 2026-11-20T23:00Z 의 ms · '2026. 11. 21. 오후 3:05' 도 읽는다 · 못 읽으면 NaN
+ * 왜: 서버 createdAt 은 한국 시각 글자다. new Date() 로 읽으면 휴대폰 현지 시각으로 해석돼, 한국보다 서쪽 시간대(예: 베트남 시각 휴대폰)에서는
+ *     새 공지가 「미래 글」로 보여 N 이 안 붙고 「처음 칸」 규칙(24시간 안 공지면 공지사항부터)이 틀렸다(별도 에이전트 검토 2026-11-21, 실행으로 재현).
+ * @param {string} str @returns {number}
+ * [연계] ← updateNewBadges · renderPromoPosts(목록 N) · notice/hub/notice_hub.js hasRecent(window.promoKstMs)
+ */
+function promoKstMs(str) {
+    const m = String(str || '').match(/(\d{4})\D+(\d{1,2})\D+(\d{1,2})\D+?(?:(오전|오후)\s*)?(\d{1,2}):(\d{2})/);
+    if (!m) return NaN;
+    let h = +m[5];
+    if (m[4] === '오후' && h !== 12) h += 12;
+    if (m[4] === '오전' && h === 12) h = 0;
+    return Date.UTC(+m[1], +m[2] - 1, +m[3], h - 9, +m[6]);
+}
+window.promoKstMs = promoKstMs;
+
 // 24시간 이내 새 게시글 체크 및 뱃지 표시
 function updateNewBadges(posts) {
-    if (!posts || posts.length === 0) return;
+    // 뉴스·공지·어황 탭(2026-11-21): 공지가 없을 때도 「새 글 없음」을 알려야 처음 칸(오늘의 뉴스)이 바로 정해진다
+    if (!posts || posts.length === 0) { if (window.NoticeHub) window.NoticeHub.setNoticeNew(false); return; }
 
     const now = new Date();
     const ONE_DAY = 24 * 60 * 60 * 1000; // 24시간 (ms)
@@ -283,11 +303,10 @@ function updateNewBadges(posts) {
         let postDateStr = post.createdAt;
         if (!postDateStr) return;
 
-        postDateStr = postDateStr.replace(/\./g, '-');
-        const postDate = new Date(postDateStr);
+        const postMs = promoKstMs(postDateStr);   // 한국 시각으로(휴대폰 시간대와 무관 — 2026-11-21)
 
-        if (!isNaN(postDate.getTime())) {
-            const diff = now - postDate;
+        if (!isNaN(postMs)) {
+            const diff = now.getTime() - postMs;
             if (diff >= 0 && diff < ONE_DAY) {
                 hasNew['ALL'] = true;
                 if (hasNew.hasOwnProperty(post.category)) {
@@ -297,8 +316,10 @@ function updateNewBadges(posts) {
         }
     });
 
-    // 1. 메인 탭 (공지사항) 뱃지 업데이트
-    const mainTabBtn = document.querySelector('.main-tabs .tab-btn[data-target="promo-section"]');
+    // 1. 메인 탭 뱃지 — 뉴스·공지·어황 탭(2026-11-21)부터는 notice/hub/notice_hub.js 가 세 칸(뉴스·공지·어황)을 합쳐 단다.
+    //    여기서는 공지 24시간 새 글 여부만 넘긴다(그 값으로 「처음 보일 칸」도 정한다 — 사용자 「최근 1일 내 공지사항이 있다면 공지사항 부터」).
+    const mainTabBtn = window.NoticeHub ? null : document.querySelector('.main-tabs .tab-btn[data-target="promo-section"]');
+    if (window.NoticeHub) window.NoticeHub.setNoticeNew(!!hasNew['ALL']);
     if (mainTabBtn) {
         const existingBadge = mainTabBtn.querySelector('.new-badge');
         if (existingBadge) existingBadge.remove();
@@ -375,11 +396,10 @@ function renderPromoPosts(posts) {
     let displayPosts = allPromoPosts.filter(post => {
         // 1. 카테고리 필터
         if (currentPromoCategory !== 'ALL' && post.category !== currentPromoCategory) return false;
-        // 2. 검색 필터
+        // 2. 검색 필터 — 제목만(사용자 확정 2026-11-28 「검색은 제목만」: 목록이 본문을 받지 않게 됐다)
         if (currentSearchKeyword) {
             const keyword = currentSearchKeyword.toLowerCase();
-            return (post.title || '').toLowerCase().includes(keyword) ||
-                (post.content || '').toLowerCase().includes(keyword);
+            return (post.title || '').toLowerCase().includes(keyword);
         }
         return true;
     });
@@ -475,8 +495,8 @@ function renderPromoPosts(posts) {
         // [New] 24시간 이내 새 글 뱃지 (리스트용)
         let newBadgeHtml = '';
         if (post.createdAt) {
-            let pDate = new Date(post.createdAt.replace(/\./g, '-'));
-            if (!isNaN(pDate.getTime()) && (now - pDate) >= 0 && (now - pDate) < ONE_DAY) {
+            const pMs = promoKstMs(post.createdAt);   // 한국 시각으로(휴대폰 시간대와 무관 — 2026-11-21)
+            if (!isNaN(pMs) && (now.getTime() - pMs) >= 0 && (now.getTime() - pMs) < ONE_DAY) {
                 newBadgeHtml = '<span class="new-badge" style="vertical-align: middle; margin-left: 6px;">N</span>';
             }
         }
@@ -501,12 +521,10 @@ function renderPromoPosts(posts) {
                 ${pinIcon}
                 ${escapeHtml(post.title)}${newBadgeHtml}${commentCountHtml}
             </div>
-            <div class="promo-item-meta">
+            <div class="promo-item-meta nhub-right">
+                ${reactionHtml}
+                <span class="promo-item-views"><i class="fa-regular fa-eye"></i> ${post.views || 0}</span>
                 <span class="promo-item-date">${formatPromoDate(post.createdAt)}</span>
-                <div style="display:flex;align-items:center;gap:6px;">
-                    <span class="promo-item-views"><i class="fa-regular fa-eye"></i> ${post.views || 0}</span>
-                    ${reactionHtml}
-                </div>
             </div>
         </div>
         `;
@@ -588,24 +606,77 @@ window.searchPromo = function () {
 }
 
 // 3. 게시글 상세 보기 열기
+/**
+ * 게시글을 받는 동안 화면 가운데에 도는 표시를 띄우고(창은 글이 오면 연다), 그 사이 다른 곳을 눌리지 않게 막는다.
+ * 예: promoOpenSpinner(true) → 가운데 스피너 · promoOpenSpinner(false) → 지움
+ * @param {boolean} on [연계] ← openPromoDetail · style.css .promo-open-spinner
+ * [왜] 2026-11-29 사용자 「게시글을 눌렀을 때 게시글 창이 켜질때까지 가운데 로딩스피너가 돌다가 게시글이 로딩되면 켜지도록」 — 종전엔 받는 동안 아무 표시가 없었다.
+ */
+function promoOpenSpinner(on) {
+    let el = document.getElementById('promo-open-spinner');
+    if (!on) { if (el) el.remove(); return; }
+    if (el) return;
+    el = document.createElement('div');
+    el.id = 'promo-open-spinner'; el.className = 'promo-open-spinner'; el.setAttribute('role', 'status'); el.setAttribute('aria-label', '게시글을 불러오는 중');
+    el.innerHTML = '<div class="box"><i class="fa-solid fa-circle-notch fa-spin" aria-hidden="true"></i></div>';
+    document.body.appendChild(el);
+}
+
+/**
+ * 본문 사진 자리를 사진이 올 때까지 그 크기만큼 회색 자리(스켈레톤)로 보인다 — 오면 바로 사진.
+ * 서버가 사진에 가로·세로(width·height)를 적어 보내므로(?lite=1) 자리가 실제 사진 크기와 같다. 크기를 모르는 바깥 주소 사진은 16:9 자리.
+ * 예: <img data-pimg="0" width="720" height="378"> → 자리 720:378 비율로 회색이 반짝이다가 사진
+ * @param {HTMLElement} contentEl [연계] ← openPromoDetail · style.css .pimg-wait
+ * [왜] 2026-11-29 사용자 「사진 그 크기만큼의 영역은 스켈레톤으로 표시되다 로딩되면 바로 표출 … 텍스트는 먼저 나오고」(종전: 크기와 상관없는 150px 상자 + 「이미지를 불러오는 중입니다...」)
+ */
+function promoImageSkeletons(contentEl) {
+    contentEl.querySelectorAll('img').forEach((img) => {
+        if (img.complete && img.naturalWidth) return;   // 이미 받아 둔 사진
+        img.classList.add('pimg-wait');
+        if (!img.getAttribute('width') || !img.getAttribute('height')) img.classList.add('pimg-nosize');
+        const done = () => img.classList.remove('pimg-wait', 'pimg-nosize');
+        img.addEventListener('load', done, { once: true });
+        img.addEventListener('error', () => {
+            img.classList.remove('pimg-wait'); img.classList.add('pimg-fail');
+            console.warn('[게시판] 본문 사진을 못 받음:', img.getAttribute('src'));
+        }, { once: true });
+    });
+}
+
+let promoOpening = 0;   // 지금 받는 중인 차례 — 받는 사이 다른 글을 누르면 나중에 누른 글만 연다(창을 닫아도 차례를 넘겨 늦게 온 글이 열리지 않게)
+const PROMO_OPEN_TIMEOUT_MS = 15000;   // 이만큼 지나도 글이 안 오면 그만두고 알린다 — 가운데 표시가 화면을 덮고 있으니 망이 멈추면 앱 전체가 막힌다(검토 지적 2026-11-29)
 window.openPromoDetail = async function (postId) {
     const modal = document.getElementById('promo-detail-modal');
     if (!modal) return;
+    const my = ++promoOpening;
+    promoOpenSpinner(true);
+    // 뉴스·공지·어황 탭(2026-11-21): 공지 팝업의 「게시글로 이동」·딥링크로 글을 열면 아래 칸도 공지사항으로(닫았을 때 뉴스가 보이지 않게 — 검토 지적)
+    if (window.NoticeHub && typeof window.NoticeHub.pick === 'function') window.NoticeHub.pick('notice');
 
     try {
         // 상세 조회 API 호출 (조회수 자동 증가)
         // 관리자 기기이면 ?admin=true를 붙여서 하루 1회만 조회수 증가하도록 함
         const isAdmin = localStorage.getItem('seagnal_admin_mode') === 'true';
-        const promoUrl = CONFIG.API_BASE + '/api/promo/' + postId + (isAdmin ? '?admin=true' : '');
-        const res = await fetch(promoUrl);
+        // lite=1: 본문 속 사진(base64)을 「사진 주소 + 크기」로 바꿔 글자만 먼저 받는다(서버 services/promo_images.js — 글 하나 최대 1.3MB → 수 KB)
+        const promoUrl = CONFIG.API_BASE + '/api/promo/' + postId + '?lite=1' + (isAdmin ? '&admin=true' : '');
+        const ctl = typeof AbortController === 'function' ? new AbortController() : null;
+        const timer = ctl ? setTimeout(() => ctl.abort(), PROMO_OPEN_TIMEOUT_MS) : null;
+        let res;
+        try { res = await fetch(promoUrl, ctl ? { signal: ctl.signal } : undefined); } finally { if (timer) clearTimeout(timer); }
+        if (my !== promoOpening) return;   // 받는 사이 다른 글을 눌렀거나 창을 닫았다(뒤로가기)
         if (!res.ok) {
+            promoOpenSpinner(false);
             alert('게시글을 불러올 수 없습니다.');
             return;
         }
         const post = await res.json();
+        if (my !== promoOpening) return;
+        // 사진 주소는 서버 기준(/api/promo/…)으로 온다 — 앱이 다른 주소에서 열려도 서버로 가게 붙인다
+        if (CONFIG.API_BASE) post.content = String(post.content || '').replace(/src="\/api\/promo\//g, 'src="' + CONFIG.API_BASE + '/api/promo/');
 
-        // 목록의 조회수도 업데이트하기 위해 목록 새로고침 (백그라운드)
-        loadPromoPosts();
+        // 목록의 조회수는 받은 글의 값으로 그 줄만 고친다(2026-11-28 — 종전에는 글을 열 때마다 목록 전체를 다시 받았다)
+        const listed = allPromoPosts.find(p => String(p.id) === String(post.id));
+        if (listed) { listed.views = post.views; renderPromoPosts(); }
 
         document.getElementById('promo-detail-title').textContent = post.title;
         document.getElementById('promo-detail-date').textContent = post.createdAt;
@@ -651,61 +722,9 @@ window.openPromoDetail = async function (postId) {
         }
 
 
-        const images = contentEl.querySelectorAll('img');
-        images.forEach(img => {
-            // 이미 캐시되어 완료된 경우 패스
-            if (img.complete) return;
+        promoImageSkeletons(contentEl);   // 사진 자리는 그 크기만큼 스켈레톤 → 오면 바로 사진(글자는 먼저)
 
-            // 1. 이미지 숨김 및 투명도 설정 (페이드인 준비)
-            const originalDisplay = img.style.display || 'block'; // Quill 이미지는 보통 block
-            img.style.display = 'none';
-            img.style.opacity = '0';
-            img.style.transition = 'opacity 0.6s ease-out';
-            img.style.maxWidth = '100%'; // 모바일 화면 넘침 방지
-
-            // 2. 로딩 UI 생성
-            const loader = document.createElement('div');
-            loader.className = 'img-loader';
-            loader.style.cssText = `
-                display: flex; 
-                flex-direction: column; 
-                align-items: center; 
-                justify-content: center; 
-                padding: 40px; 
-                background: rgba(255, 255, 255, 0.03); 
-                border-radius: 8px; 
-                margin: 10px 0;
-                border: 1px dashed rgba(255, 255, 255, 0.1);
-                min-height: 150px;
-            `;
-            loader.innerHTML = `
-                <i class="fa-solid fa-circle-notch fa-spin" style="font-size: 2rem; color: #4fc3f7; margin-bottom: 15px;"></i>
-                <div style="font-size: 0.9rem; color: #a0aec0; font-weight: 500;">이미지를 불러오는 중입니다...</div>
-            `;
-
-            // 이미지 앞에 삽입
-            img.parentNode.insertBefore(loader, img);
-
-            // 3. 로드 완료 핸들러
-            img.onload = () => {
-                loader.remove();
-                img.style.display = originalDisplay;
-                // 리플로우 후 페이드인
-                requestAnimationFrame(() => {
-                    img.style.opacity = '1';
-                });
-            };
-
-            // 4. 에러 핸들러
-            img.onerror = () => {
-                loader.innerHTML = `
-                    <i class="fa-solid fa-triangle-exclamation" style="font-size: 2rem; color: #ef5350; margin-bottom: 10px;"></i>
-                    <div style="color: #ef5350;">이미지를 불러올 수 없습니다.</div>
-                `;
-                // 에러난 이미지는 숨긴 상태 유지
-            };
-        });
-
+        promoOpenSpinner(false);
         modal.classList.remove('hidden');
         bindPromoDetailKeyboardFit();   // 댓글 입력 때 키보드가 떠도 창이 보이는 화면 안에 들어오게(2026-11-19)
         // 몸통(본문·댓글)만 스크롤된다 — 다른 글을 열면 맨 위부터(2026-11-19, 제목 머리·댓글 입력칸은 고정)
@@ -721,8 +740,8 @@ window.openPromoDetail = async function (postId) {
             loadPromoComments(post.id, post.allowComments || false);
         }
     } catch (e) {
-        // console.error('상세 보기 오류:', e);
-        alert('게시글을 불러올 수 없습니다.');
+        console.warn('[게시판] 게시글 열기 실패:', e && e.message);
+        if (my === promoOpening) { promoOpenSpinner(false); alert('게시글을 불러올 수 없습니다.'); }
     }
 };
 
@@ -778,6 +797,8 @@ function unbindPromoDetailKeyboardFit() {
 window.closePromoDetail = function () {
     const modal = document.getElementById('promo-detail-modal');
     unbindPromoDetailKeyboardFit();
+    // 받는 중에 닫으면(뒤로가기 — core/backbutton.js 가 열기 직후 PopupStack 에 넣는다) 가운데 표시를 지우고 차례를 넘겨, 늦게 온 글이 저절로 열리지 않게(검토 지적 2026-11-29)
+    promoOpening++; promoOpenSpinner(false);
     if (modal) {
         // YouTube iframe 정지 (src 초기화로 영상 중단)
         const iframes = modal.querySelectorAll('iframe');
@@ -1229,10 +1250,10 @@ window.savePromoPost = async function () {
 // 10. 게시글 수정 (에디터 열기)
 window.editPromoPost = async function (postId) {
     try {
-        const res = await fetch(CONFIG.API_BASE + '/api/promo');
-        const posts = await res.json();
-        const post = posts.find(p => String(p.id) === String(postId));
-        if (post) {
+        // 원본 본문(사진 포함) 한 글만 받는다 — 종전엔 목록 전체(본문째 9.5MB)를 받아 찾았다(2026-11-29). 조회수는 안 올린다.
+        const res = await fetch(CONFIG.API_BASE + '/api/promo/' + encodeURIComponent(postId) + '/full');
+        const post = res.ok ? await res.json() : null;
+        if (post && post.content != null) {
             openPromoEditor(post);
         } else {
             alert('게시글을 찾을 수 없습니다.');
@@ -1469,7 +1490,11 @@ document.addEventListener('DOMContentLoaded', async function () {
 
             if (unifiedAdminClickCount >= threshold) {
                 unifiedAdminClickCount = 0;
-                if (isAdminMode) {
+                // ★2026-11-20 관리자 모드라도 서버 열쇠(로그인 토큰)가 없으면 비밀번호를 받는다 — 푸시 발송·발송 기록 삭제가
+                //   관리자 확인을 받게 되어(routes/push.js), 열쇠 없이 들어가면 화면은 열려도 발송·삭제가 401 로 막힌다(독립 검토 A).
+                //   getStoredAdminToken 은 admin.js(이 파일보다 뒤에 로드되지만 클릭 시점에는 있다)의 전역 함수.
+                const hasServerKey = typeof getStoredAdminToken === 'function' && !!getStoredAdminToken();
+                if (isAdminMode && hasServerKey) {
                     // 관리자 모드: 비밀번호 없이 바로 진입
                     adminAuthenticated.api = true;
                     adminAuthenticated.notice = true;
@@ -1477,20 +1502,13 @@ document.addEventListener('DOMContentLoaded', async function () {
                     adminAuthenticated.alert = true;
                     showUnifiedAdminModal('alert');
                 } else {
-                    // 일반 모드: 비밀번호 입력 필요
+                    // 일반 모드(또는 관리자 모드인데 서버 열쇠가 없음): 비밀번호 입력 필요
                     showUnifiedLoginModal('alert', '통합 관리자 인증', 'fa-user-shield');
                 }
             }
         });
     }
 
-    document.querySelectorAll('.tab-btn').forEach(btn => {
-        btn.addEventListener('click', function (e) {
-            // 홍보정보 탭 - 게시글 로드
-            if (this.dataset.target === 'promo-section') {
-                setTimeout(() => loadPromoPosts(), 100);
-            }
-        });
-    });
+    // 공지 탭을 누르면 목록을 받는 일은 switchMainTab(forecast/alerts/marine.js)이 한다 — 여기서도 받으면 탭 한 번에 두 번 받았다(2026-11-28 삭제).
 });
 

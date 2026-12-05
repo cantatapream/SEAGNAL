@@ -676,6 +676,15 @@ async function collectMidTermSeaForecasts() {
         }
 
         if (Object.keys(results).length > 0) {
+            // 제주도해상 — API 권역에 없어 제주청 주간예보 PDF 「제주도 해상」 줄로 채운다(2026-11-27).
+            // API 결과가 하나도 없을 때는 붙이지 않는다(제주 한 줄로 다른 권역 기존 값을 덮지 않도록).
+            try {
+                const jeju = await regionalForecastCollector.fetchWeekSeaItem(tmFc);
+                if (jeju) results.JEJU = jeju.item;
+                // 그 발표분을 못 읽어 앞 발표분을 썼으면 남긴다 — 마지막 날(10일)이 「정보 없음」이 된다(2026-11-29: 28일 18시판을 못 읽고 조용히 27일 판을 썼다)
+                if (!jeju) log('⚠️ 중기해상예보 제주도해상: 주간예보 PDF 를 읽지 못함');
+                else if (jeju.srcTmFc !== tmFc) log(`⚠️ 중기해상예보 제주도해상: ${tmFc} 주간예보 PDF 를 못 읽어 앞 발표분(${jeju.srcTmFc})으로 채움`);
+            } catch (e) { log(`⚠️ 중기해상예보 제주도해상 실패: ${e.message}`); }
             saveData('mid_term_sea_forecasts.json', {
                 updatedAt: getNowStr(),
                 tmFc: tmFc,
@@ -685,6 +694,24 @@ async function collectMidTermSeaForecasts() {
             log(`✅ 중기해상예보 수집 완료: ${Object.keys(results).length}개 구역`);
         } else {
             log('⚠️ 중기해상예보 데이터 없음');
+            // 그 발표분이 아직 없으면(2026-11-27 06시판은 API·주간예보 PDF 둘 다 없었다) 전 묶음이 그대로 남는다.
+            // 그 묶음에 제주도해상 줄이 없으면(제주 줄을 넣기 전 저장분) 그 묶음 tmFc 기준으로 제주 줄만 채운다.
+            // 제주 줄이 앞 발표분으로 채워져 있어도(srcTmFc ≠ 묶음 tmFc) 다시 읽어 더 새 판이면 바꾼다
+            // (2026-11-29: 28일 18시판을 못 읽어 27일 판이 남았고, 파서를 고친 뒤에도 06시판이 없어 18:15 까지 그대로였다).
+            try {
+                const file = path.join(CONFIG.DATA_DIR, 'mid_term_sea_forecasts.json');
+                const prev = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : null;
+                const oldSrc = prev && prev.data && prev.data.JEJU ? prev.data.JEJU.srcTmFc : null;
+                if (prev && prev.data && prev.tmFc && (!prev.data.JEJU || oldSrc !== prev.tmFc)) {
+                    const jeju = await regionalForecastCollector.fetchWeekSeaItem(prev.tmFc);
+                    if (jeju && (!prev.data.JEJU || jeju.srcTmFc > (oldSrc || ''))) {
+                        prev.data.JEJU = jeju.item;
+                        prev.count = Object.keys(prev.data).length;
+                        saveData('mid_term_sea_forecasts.json', prev);
+                        log(`✅ 중기해상예보 제주도해상만 채움 (기존 묶음 ${prev.tmFc})`);
+                    }
+                }
+            } catch (e) { log(`⚠️ 중기해상예보 제주도해상 실패: ${e.message}`); }
         }
     } catch (e) {
         log(`⚠️ 중기해상예보 수집 실패: ${e.message}`);
@@ -2606,6 +2633,10 @@ async function init() {
         const hm = `${String(kstDate.getHours()).padStart(2, '0')}:${String(kstDate.getMinutes()).padStart(2, '0')}`;
         const min = kstDate.getMinutes();
 
+        // [관리자 「조석」 탭] 다음 해 조석 1년치 — 1분마다 「지금 할 수 있는 단계」를 띄운다(TideBED 는 02:40~06:30, 한도 재시도 00:05·06:05·12:05·18:05 —
+        //   services/tide_year_job.js). 시작하지 않았으면 아무것도 안 한다. 실패해도 아래 다른 일은 계속.
+        try { require('./services/tide_year_job').get().tick(); } catch (e) { log(`⚠️ 조석 1년치 수집 틱 오류: ${e.message}`); }
+
         // 부이(sea_obs.php): 매시 5분, 35분 — J타입(기상1호 22003) baseline 유지용으로 그대로 운영
         if (min % 30 === 5) {
             collectBuoys();
@@ -2705,7 +2736,8 @@ async function init() {
             // log('🔎 기상특보 크롤러 실행...');
             // weatherAlertsCrawler.run().catch(err => log(`⚠️ 크롤러 오류: ${err.message}`));
             log('🌊 marine.kma 통합 크롤러 실행...');
-            marineWarningCrawler.run().catch(err => log(`⚠️ [marine] 크롤러 오류: ${err.message}`));
+            // zoneSplitDetect: 제주 바깥먼바다 구역 분할의 전환 감지는 이 정기 주기에서만 한다(config/zone_split.js)
+            marineWarningCrawler.run({ zoneSplitDetect: true }).catch(err => log(`⚠️ [marine] 크롤러 오류: ${err.message}`));
         } else {
             log('⏸️ 기상특보 크롤링 일시정지 상태');
         }
@@ -2746,8 +2778,13 @@ async function init() {
                     try { escRefs = esc.run({ zones: st.zones }).refs; }
                     catch (err) { log(`⚠️ [bulletin_escalation] 오류: ${err.message}`); escRefs = (esc.read() || {}).refs || []; }
                     require('./services/bulletin_docs').sync({ trails: st.trails, bulletins: bulletinWatch.bulletins(), extra: escRefs }).catch(err => log(`⚠️ [bulletin_docs] 오류: ${err.message}`));
+                    // [통보문 기준 전환 2026-11-30] 스위치(services/warning_source)가 통보문 기준이면 여기서 앱 특보현황 파일을 쓰고 실제 푸시를 보낸다.
+                    //   MMIS 기준이면 아무것도 하지 않는다(종전대로 marine_warning_crawler 가 한다). 실패해도 비교 기록은 그대로 간다.
+                    return require('./services/bulletin_live').tick(st).catch(err => log(`⚠️ [bulletin_live] 오류: ${err.message}`));
                 })
                 .then(() => require('./services/bulletin_compare').run())
+                // 「관리자 확인 필요」 건이 새로 생겼으면 관리자에게 푸시 한 번(2026-12-01 — services/bulletin_admin_decide). 비교 기록 뒤에 — 여기서 실패해도 계산·푸시·비교는 이미 끝났다.
+                .then(() => require('./services/bulletin_admin_decide').notifyNew().catch(err => log(`⚠️ [bulletin_admin_decide] 알림 오류: ${err.message}`)))
                 .catch(err => log(`⚠️ [bulletin_watch/status/compare] 오류: ${err.message}`));
         }
 

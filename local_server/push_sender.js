@@ -405,13 +405,22 @@ async function processAndSendNotifications(changes, options = {}) {
     }
 
     console.log(`[PushSender] ${groupKeys.length}개 그룹 발송 시작: ${groupKeys.join(', ')}`);
+    return await _sendGroupList(groupKeys.map((key) => ({ key, group: groups[key] })), options);
+}
 
+/**
+ * 발송 묶음들을 차례로 보내고, 실패한 것은 pending 파일에 남긴다(다음 주기 재시도).
+ * 예: _sendGroupList([{ key:'publish_풍랑_주의보', group:{ templateId:'publish', typeName:'풍랑', level:'주의보', items:[…] } }], {})
+ * @param {Array<{key:string, group:object}>} list  @param {{adminToken?: string}} options
+ * @returns {Promise<boolean>} 전부 성공했나
+ * [연계] ← processAndSendNotifications(MMIS 기준) · sendGroups(통보문 기준) / → sendToApi(/api/push-custom)
+ */
+async function _sendGroupList(list, options = {}) {
     // 2. 발송 (순차 처리)
     let allSuccess = true;
     const failedPayloads = [];
 
-    for (const key of groupKeys) {
-        const group = groups[key];
+    for (const { key, group } of list) {
 
         const payload = {
             templateId: group.templateId,
@@ -444,6 +453,25 @@ async function processAndSendNotifications(changes, options = {}) {
     }
 
     return allSuccess;
+}
+
+/**
+ * [통보문 기준 — 2026-11-30] 이미 묶인 발송 묶음(services/bulletin_push.diffToGroups 의 groups)을 보낸다.
+ *   MMIS 기준(processAndSendNotifications)과 같은 길을 탄다 — 점검 모드면 보내지 않고, 실패분은 pending 에 남겨 다음 주기에 다시 보낸다.
+ *   묶음이 없으면 pending 재시도만 한다(통보문 기준일 때는 MMIS 크롤러가 이 일을 하지 않는다).
+ * 예: sendGroups([{ templateId:'release', typeName:'풍랑', level:'주의보', items:[{ zones:['울산앞바다'], childState:{…} }] }]) → true
+ * @param {Array<object>} groupList  @param {{adminToken?: string}} [options]
+ * @returns {Promise<boolean>}
+ * [연계] ← services/bulletin_live.tick / → _sendGroupList → sendToApi
+ */
+async function sendGroups(groupList, options = {}) {
+    if (!groupList || groupList.length === 0) return await retryPendingPushes();
+    if (isPushBlocked()) {
+        console.log(`[PushSender] 점검 모드 활성화 중 → 통보문 기준 푸시 발송 차단 (${groupList.length}묶음 무시)`);
+        return false;
+    }
+    console.log(`[PushSender] 통보문 기준 ${groupList.length}개 그룹 발송 시작: ${groupList.map((g) => g.templateId).join(', ')}`);
+    return await _sendGroupList(groupList.map((g) => ({ key: `${g.templateId}_${g.typeName}_${g.level}`, group: g })), options);
 }
 
 /**
@@ -542,7 +570,8 @@ async function sendToApi(payload, adminToken = null) {
         console.log(`[PushSender] API 호출: ${API_URL} (${payload.templateId} ${payload.typeName} ${payload.level})`);
         const response = await fetch(API_URL, {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            // 내부 열쇠 — /api/push-custom 은 관리자 또는 서버 자신만 받는다(services/internal_push_auth.js, 2026-11-20).
+            headers: Object.assign({ 'Content-Type': 'application/json' }, require('./services/internal_push_auth').internalHeaders()),
             body: JSON.stringify({
                 isManualGroupSend: true,
                 type: 'auto',
@@ -570,4 +599,5 @@ module.exports = {
     processChanges: processAndSendNotifications,
     retryPendingPushes
     ,isPushBlocked
+    ,sendGroups
 };

@@ -9,11 +9,11 @@
  * - GET /api/vapid-public-key → VAPID 공개키 제공 (클라이언트 구독용)
  * - POST /api/subscribe → 알림 구독 추가/갱신 (Web Push + FCM 이중 지원)
  * - POST /api/unsubscribe → 알림 구독 취소
- * - POST /api/push-custom → 커스텀/개인화 푸시 발송 (Broadcast + Personalized)
+ * - POST /api/push-custom → 커스텀/개인화 푸시 발송 (Broadcast + Personalized) — 관리자 또는 서버 내부만(2026-11-20)
  * - POST /api/admin/push-test-device → [관리자] 이 휴대폰 한 대에만 시험 발송(services/push_device_test.js)
  * - GET /api/push-history → 발송 이력 조회
- * - DELETE /api/push-history/:id → 개별 이력 삭제
- * - DELETE /api/push-history → 전체/선택 이력 삭제
+ * - DELETE /api/push-history/:id → 개별 이력 삭제 — 관리자만(2026-11-20)
+ * - DELETE /api/push-history → 전체/선택 이력 삭제 — 관리자만(2026-11-20)
  *
  * [연계 파일]
  * - services/push_helpers.js → 구역 매칭, 메시지 생성 로직
@@ -212,7 +212,7 @@ router.get('/api/vapid-public-key', (req, res) => {
 
 // 구독 추가/갱신 (Web Push & FCM)
 router.post('/api/subscribe', (req, res) => {
-    const { subscription, token, zones, options, deviceId, osPermission } = req.body;
+    const { subscription, token, zones, options, deviceId, osPermission, zoneSchema } = req.body;
 
     const isWebPush = subscription && subscription.endpoint;
     const isFcm = !!token;
@@ -243,6 +243,8 @@ router.post('/api/subscribe', (req, res) => {
             deviceId: deviceId || undefined,
             // 폰 자체의 알림 권한 상태(앱이 알려 옴 — 옛 앱은 안 보낸다). 「실제 수신자」를 세는 데만 쓰고 발송에서는 빼지 않는다.
             osPermission: ['granted', 'denied', 'prompt', 'prompt-with-rationale'].includes(osPermission) ? osPermission : undefined,
+            // [구역 개편2 2026-11-28] 새 구역표를 아는 앱(capacitor-plugins.js 가 2 를 보낸다). 없으면 옛 앱 구독 — config/zone_split.legacyExpand 가 이어받는다.
+            zoneSchema: zoneSchema === 2 ? 2 : undefined,
             updatedAt: Date.now()
         };
 
@@ -288,7 +290,9 @@ router.post('/api/unsubscribe', (req, res) => {
 // ============================================================================
 // 커스텀 푸시 발송 API (Broadcast + Personalized)
 // ============================================================================
-router.post('/api/push-custom', async (req, res) => {
+// ★2026-11-20 관리자 또는 서버 자신(자동 특보·태풍 푸시)만 — services/internal_push_auth.js. 종전에는 누구나 부를 수 있었다.
+const { requireAdminOrInternal } = require('../services/internal_push_auth');
+router.post('/api/push-custom', requireAdminOrInternal, async (req, res) => {
     const { title, content, targetZones, isManualGroupSend, payload, sendToAllSubscribers, adminToken } = req.body;
 
     // 수동 그룹 발송 모드 (개인화 필터링 적용)
@@ -339,7 +343,8 @@ router.post('/api/push-custom', async (req, res) => {
                 // 2. 모드별 처리
                 if (isManualGroupSend && payload) {
                     // [개인화 모드]
-                    userFilteredItems = getMatchedZones(user.zones, payload.items, user.options || {});
+                    // [구역 개편2 2026-11-28] 옛 앱이 저장한 「남해동부안쪽먼바다」 구독 = 지금 안쪽 + 중간(사용자 「이어받기 그대로」 — config/zone_split.legacyExpand)
+                    userFilteredItems = getMatchedZones(require('../config/zone_split').legacyExpand(user), payload.items, user.options || {});
                     if (!userFilteredItems || userFilteredItems.length === 0) return;
 
                     // [작업2b] "특정관리해역 푸시 알림 허용" — 기본 ON.
@@ -355,12 +360,13 @@ router.post('/api/push-custom', async (req, res) => {
                 } else {
                     // [기존 커스텀 모드]
                     const sendAll = sendToAllSubscribers || targetZones.includes('전체 해역') || targetZones.includes('전체해역') || targetZones.includes('구독자 전원');
-                    const zoneList = sendAll ? [] : targetZones.split(',').map(z => z.trim());
+                    // [구역 분할 2026-11-26] 대상에 옛 이름을 적어도 전환 뒤에는 새 두 구역으로 본다(구독 쪽 expandToMinorZones 와 같은 규칙)
+                    const zoneList = sendAll ? [] : require('../config/zone_split').splitNames(targetZones.split(',').map(z => z.trim()));
 
                     if (sendAll || (user.options && user.options.target === 'all')) {
                         shouldSend = true;
                     } else {
-                        const expandedUserZones = expandToMinorZones(user.zones);
+                        const expandedUserZones = expandToMinorZones(require('../config/zone_split').legacyExpand(user));   // 개편2 옛 구독 이어받기(위와 같다)
                         if (!expandedUserZones || expandedUserZones.length === 0) {
                             shouldSend = true;
                         } else {
@@ -545,8 +551,14 @@ router.post('/api/push-custom', async (req, res) => {
         if (deadSubscriptionsFound && !adminToken) {
             // 지우기·사건 기록은 services/subscriber_audit.js removeDead 가 한다(매일 점검과 같은 기준).
             const deadTokens = new Set(subs.filter(u => u._isDead).map(u => u.type === 'fcm' ? u.token : (u.subscription ? u.subscription.endpoint : null)));
-            const rm = subscriberAudit.removeDead(deadTokens);
-            console.log(`🧹 [Push/Manual] 만료된 구독 데이터 ${rm.removed}건 정리 완료`);
+            //   ★정리에 실패해도 「보냈다」고 답한다(독립 검토 2026-12-06) — 여기도 「보낸 뒤」다. 없으면: 저장 공간이 꽉 찬 채 만료 토큰이 하나라도 있으면
+            //   500 → push_sender 가 pending 에 넣어 매 주기 같은 푸시를 다시 보낸다(만료 토큰이 안 지워지니 계속). 못 지운 구독은 매일 점검(subscriber_audit)이 다시 본다.
+            try {
+                const rm = subscriberAudit.removeDead(deadTokens);
+                console.log(`🧹 [Push/Manual] 만료된 구독 데이터 ${rm.removed}건 정리 완료`);
+            } catch (deadErr) {
+                console.error('⚠ [Push] 발송은 끝났으나 만료 구독 정리 실패 — 다시 보내지 않도록 계속한다:', deadErr && deadErr.message);
+            }
         }
 
         // 관리자 테스트 모드에서는 히스토리 기록 생략
@@ -556,46 +568,57 @@ router.post('/api/push-custom', async (req, res) => {
         }
 
         // [History Save]
-        let histTitle = title;
-        let histContent = content;
-        let histTarget = targetZones;
+        //   ★여기서 실패해도 「보냈다」고 답한다(2026-12-06, 사용자 확정 "고치자"). 푸시는 위에서 이미 휴대폰으로 나갔다.
+        //   종전에는 기록 파일이 깨졌거나(JSON.parse) 저장이 막히면(writeFileSync) 바깥 catch 로 빠져 500 으로 답했고,
+        //   push_sender.sendToApi 가 그것을 「못 보냈다」로 읽어 pending 에 넣은 뒤 24시간 동안 매 주기 같은 푸시를 다시 보냈다.
+        //   이 길은 깨진 기록 파일을 덮어쓰지 않는다(다만 위치기반·태풍 반경 발송의 recordHistory 는 깨진 파일을 빈 목록으로 보고 새로 쓴다 — 기존 동작).
+        //   기록을 못 남긴 것은 서버 로그와 응답의 historySaved:false 로 알린다(관리자가 직접 보낸 때는 화면 알림에 한 줄).
+        let historySaved = true;
+        try {
+            let histTitle = title;
+            let histContent = content;
+            let histTarget = targetZones;
 
-        if (isManualGroupSend && payload) {
-            const gen = generateMessage(payload);
-            histTitle = gen.title;
-            histContent = gen.body;
-            histTarget = payload.items.flatMap(i => i.zones).join(', ');
+            if (isManualGroupSend && payload) {
+                const gen = generateMessage(payload);
+                histTitle = gen.title;
+                histContent = gen.body;
+                histTarget = payload.items.flatMap(i => i.zones).join(', ');
+            }
+
+            let history = [];
+            if (fs.existsSync(HISTORY_FILE)) {
+                history = JSON.parse(fs.readFileSync(HISTORY_FILE, 'utf8'));
+            }
+
+            const kstDate = new Date(Date.now() + (9 * 60 * 60 * 1000));
+            const timeStr = kstDate.toISOString().replace('T', ' ').substring(2, 16).replace(/-/g, '.');
+
+            const newLog = {
+                id: Date.now() + Math.floor(Math.random() * 1000),
+                time: timeStr,
+                title: histTitle,
+                content: histContent,
+                target: histTarget,
+                count: successCount,
+                status: 'sent',
+                type: req.body.type || 'manual',
+                tab: isManualGroupSend
+                    ? (payload.templateId && (payload.templateId.startsWith('level_') || payload.templateId.startsWith('type_'))   // 종류 격상/격하도 관리자 「격상/격하」 탭으로(2026-11-17)
+                        ? 'level'
+                        : (['time_ef_change', 'time_yn_change', 'child_time_ef_change', 'child_time_yn_change'].includes(payload.templateId)
+                            ? 'change-time'
+                            : (payload.templateId || 'active')))
+                    : 'custom',
+                tmRef: isManualGroupSend ? (payload.items[0].tmFc || payload.items[0].tmEf || '') : ''
+            };
+            history.unshift(newLog);
+            if (history.length > 500) history = history.slice(0, 500);
+            fs.writeFileSync(HISTORY_FILE, JSON.stringify(history, null, 2));
+        } catch (histErr) {
+            historySaved = false;
+            console.error('⚠ [Push] 발송은 끝났으나 발송 기록 저장 실패 — 다시 보내지 않도록 성공으로 답한다:', histErr && histErr.message);
         }
-
-        let history = [];
-        if (fs.existsSync(HISTORY_FILE)) {
-            history = JSON.parse(fs.readFileSync(HISTORY_FILE, 'utf8'));
-        }
-
-        const kstDate = new Date(Date.now() + (9 * 60 * 60 * 1000));
-        const timeStr = kstDate.toISOString().replace('T', ' ').substring(2, 16).replace(/-/g, '.');
-
-        const newLog = {
-            id: Date.now() + Math.floor(Math.random() * 1000),
-            time: timeStr,
-            title: histTitle,
-            content: histContent,
-            target: histTarget,
-            count: successCount,
-            status: 'sent',
-            type: req.body.type || 'manual',
-            tab: isManualGroupSend
-                ? (payload.templateId && (payload.templateId.startsWith('level_') || payload.templateId.startsWith('type_'))   // 종류 격상/격하도 관리자 「격상/격하」 탭으로(2026-11-17)
-                    ? 'level'
-                    : (['time_ef_change', 'time_yn_change', 'child_time_ef_change', 'child_time_yn_change'].includes(payload.templateId)
-                        ? 'change-time'
-                        : (payload.templateId || 'active')))
-                : 'custom',
-            tmRef: isManualGroupSend ? (payload.items[0].tmFc || payload.items[0].tmEf || '') : ''
-        };
-        history.unshift(newLog);
-        if (history.length > 500) history = history.slice(0, 500);
-        fs.writeFileSync(HISTORY_FILE, JSON.stringify(history, null, 2));
 
         // [push_counter] 누적 카운터 증가 — history 500 한도 우회.
         try {
@@ -605,7 +628,7 @@ router.post('/api/push-custom', async (req, res) => {
         // [발송 요약] 성공/실패 집계 — 토큰별 상세는 위 [Push/send]·[Push/web] 로그 참조.
         console.log(`[Push/summary] tid=${isManualGroupSend && payload ? (payload.templateId || 'group') : 'custom'} success=${successCount} fail=${failCount}`);
 
-        res.json({ success: true, successCount, failCount });
+        res.json(historySaved ? { success: true, successCount, failCount } : { success: true, successCount, failCount, historySaved: false });
     } catch (e) {
         console.error('커스텀 푸시 발송 실패:', e);
         res.status(500).json({ error: e.message });
@@ -647,6 +670,30 @@ router.post('/api/admin/push-test-device',
     });
 
 // ============================================================================
+// [임시] 자동 푸시 경로 점검 — POST /api/admin/push-auto-path-check (2026-11-20, 사용자 「자동 푸시 경로 점검 버튼 임시로 만들어보자.」)
+// ============================================================================
+//   자동 특보·태풍 푸시가 쓰는 길(내부 열쇠)이 운영 서버에서 열리는지 본다(services/push_auto_path_check.js).
+//   - 특보 길: 이 휴대폰 한 대에만 실제로 보낸다(push-custom 관리자 테스트 모드 — 발송 기록 없음).
+//   - 태풍 길: 제목·본문 없이 불러 문지기만 본다(400 = 통과, 401 = 막힘) — 발송 없음.
+//   - 관리자 열쇠가 있어야 부를 수 있다. 확인이 끝나면 이 라우트·서비스·버튼을 지워도 된다.
+router.post('/api/admin/push-auto-path-check',
+    (req, res, next) => require('../services/admin_auth').requireAdminToken(req, res, next),
+    async (req, res) => {
+        res.setHeader('Cache-Control', 'no-store');
+        try {
+            const check = require('../services/push_auto_path_check');
+            const v = check.validate(req.body && req.body.token);
+            if (!v.ok) return res.status(400).json({ ok: false, error: v.error });
+            const out = await check.run(v.token, { fetchImpl: fetch, headers: require('../services/internal_push_auth').internalHeaders });
+            console.log(`[Push/auto-path-check] tok=${_maskTok(v.token)} 특보길=${out.custom && out.custom.status} 태풍길=${out.typhoon && out.typhoon.status}`);
+            return res.json(out);
+        } catch (e) {
+            console.error('[Push/auto-path-check] 오류:', e && e.message);
+            return res.status(500).json({ ok: false, error: e.message });
+        }
+    });
+
+// ============================================================================
 // 태풍 발생/소멸 푸시 발송 API (전국 단위 브로드캐스트)
 // ============================================================================
 //   - services/typhoon_notifier.js 가 호출. 특보(zone 기반 개인화)와 달리
@@ -656,7 +703,7 @@ router.post('/api/admin/push-test-device',
 //       nightCohort 'on'  → 야간수신 ON 사용자만 (야간 즉시 발송)
 //       nightCohort 'off' → 야간수신 OFF 사용자만 (아침 보류분 발송)
 //       (없음)            → 전원(옵트인) (주간 발송)
-router.post('/api/push-typhoon', async (req, res) => {
+router.post('/api/push-typhoon', requireAdminOrInternal, async (req, res) => {
     const { title, body, url, nightCohort } = req.body || {};
     if (!title || !body) return res.status(400).json({ error: 'title/body required' });
     const linkUrl = url || '/?assistant=ocean&layer=typhoon';
@@ -798,7 +845,7 @@ router.get('/api/push-history', (req, res) => {
 });
 
 // 이력 삭제 (개별)
-router.delete('/api/push-history/:id', (req, res) => {
+router.delete('/api/push-history/:id', requireAdminOrInternal, (req, res) => {
     try {
         const id = parseInt(req.params.id);
         if (!fs.existsSync(HISTORY_FILE)) return res.json({ success: true });
@@ -813,7 +860,7 @@ router.delete('/api/push-history/:id', (req, res) => {
 });
 
 // 이력 삭제 (전체 또는 선택)
-router.delete('/api/push-history', (req, res) => {
+router.delete('/api/push-history', requireAdminOrInternal, (req, res) => {
     try {
         const { ids } = req.body;
 
@@ -932,7 +979,7 @@ router.get('/api/push-subscriber-stats', (req, res) => {
                 allMinorZones.forEach(z => { zoneCounts[z]++; });
             } else {
                 // 개별 해역 구독자 → 소분류로 확장하여 해당 해역에만 +1
-                const expanded = expandToMinorZones(sub.zones);
+                const expanded = expandToMinorZones(require('../config/zone_split').legacyExpand(sub));   // 개편2 옛 구독 이어받기(발송과 같은 규칙으로 센다)
                 expanded.forEach(z => {
                     if (zoneCounts[z] !== undefined) zoneCounts[z]++;
                 });

@@ -265,6 +265,14 @@ router.get('/api/weather-alerts', (req, res) => {
     }
 });
 
+// 1-0. [구역 분할] 화면이 「지금 새 구역 기준인가」를 묻는다 — 켜 둔 화면이 전환을 알아채 한 번 새로 고치려고(client/js/core/zone_split.js).
+//      예: GET /api/zone-split → {"active":false,"at":null,"reason":null,"notified":false}
+router.get('/api/zone-split', (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    // at·reason = 언제·무엇을 보고 전환했나, notified = 관리자 알림이 전달됐나 — 푸시가 안 와도 여기서 전환을 확인할 수 있다(독립 검토 2026-11-24)
+    res.json(require('../config/zone_split').status());
+});
+
 // 1-1. 해상 예특보구역 폴리곤 (정적 GeoJSON)
 //      해양종합정보 지도의 "특보구역" 토글 버튼이 호출
 //      KMA marine 포털(geoserver/mmis/wms)의 mmis:shp_wrn_poly 레이어를
@@ -286,7 +294,10 @@ router.get('/api/warn-zones', (req, res) => {
         //   효과: 클라이언트 ?v= 캐시버스트 키에 의존하지 않게 됨 → 향후 갱신 시
         //         수동 v 키 bump 불필요 (배포만 하면 다음 요청부터 새 데이터).
         res.setHeader('Cache-Control', 'no-cache, must-revalidate');
-        res.sendFile(filePath);
+        // [구역 분할] 전환(config/zone_split.js) 뒤 「제주도 남쪽 바깥먼바다」를 둘로 나눈 그림(45개)을 내보낸다 — 원본 파일은 그대로(services/warn_zones_split.js).
+        //   no-cache 라 전환 뒤 다음 요청부터 바뀐다.
+        // [구역 개편2 2026-11-28] 서해중부 4·남해동부 3 은 늘 바꿔 내보낸다(48개) — 그래서 원본 파일을 그대로 보내는 길은 없다.
+        return res.type('application/json').send(require('../services/warn_zones_split').body());
     } catch (e) {
         res.status(500).json({ error: e.message });
     }
@@ -1137,10 +1148,13 @@ router.get('/api/bulletin-doc/:key/pdf', (req, res) => {
 //   계산은 services/bulletin_escalation 이 매분 해 둔다(통보문 참고사항 + 날씨해설). 여기서는 때가 지난 것을 빼고 📋 로 열 원문 주소를 붙인다.
 //   /api/weather-alerts 에 섞지 않는다 — 그쪽은 지금 MMIS 기준이고, 이 자료는 통보문·날씨해설만으로 만든다(MMIS 코드와 엮지 않음).
 //   계산 결과가 없으면(아직 계산 전) 빈 목록 — 화면은 아무것도 더 그리지 않는다.
+//   [낡은 자료 막이 — 2026-11-30, README 한곳 모음 ③] 통보문 목록을 10분 넘게 못 받았거나 끊긴 동안을 보충하는 중이면 빈 목록을 준다(📋 팝업의 STALE_MS 와 같은 기준).
+//   없으면: 로그인이 끊긴 동안 「경보로 바뀔 가능성」 안내가 이미 지난(또는 취소된) 것인데도 카드에 그대로 남는다.
 router.get('/api/zone-escalations', (req, res) => {
     const st = require('../services/bulletin_escalation').read();
     const docs = require('../services/bulletin_docs'), now = Date.now(), items = {};
-    for (const [zone, list] of Object.entries((st && st.items) || {})) {
+    const fresh = require('../services/bulletin_status').listsFresh(now);
+    for (const [zone, list] of Object.entries((fresh && st && st.items) || {})) {
         const live = (Array.isArray(list) ? list : []).filter((it) => it && it.expMs > now).map((it) => {
             const d = it.doc || {}, doc = { title: d.title || '' };
             if (d.type === 'web') doc.webUrl = d.webUrl;
@@ -1152,7 +1166,7 @@ router.get('/api/zone-escalations', (req, res) => {
         if (live.length) items[zone] = live;
     }
     res.set('Cache-Control', 'no-store');
-    res.json({ at: (st && st.at) || null, items });
+    res.json({ at: (st && st.at) || null, items, stale: !fresh || undefined });
 });
 
 // [통보문 기준 팝업] 원문 PDF 가 실제로 올라와 있는가 — 기상청 공개 파일 서버에 HEAD 한 번(MMIS 로그인·API 아님).
@@ -1206,10 +1220,16 @@ router.get('/api/zone-bulletins', async (req, res) => {
         const regionalOffice =
             (staticHome && staticHome !== NATIONAL_GO) ? staticHome      // 정적 매핑이 실제 지방청
             : (homeByZone[z] || staticHome || null);                     // 아니면 빈도 휴리스틱(105 등)
+        // [구역 분할] 전환 뒤 새 두 구역 카드의 통보문은 옛 이름 줄도 받는다 — 기상청이 작업을 마치기 전에는 MMIS 줄이 옛 이름(S1324020)으로 온다.
+        //   없으면: 카드에는 특보가 뜨는데(옛 코드 특보 = 두 구역 모두) 📋 팝업은 「통보문이 없습니다」가 된다(독립 검토 2026-11-24).
+        const _zs = require('../config/zone_split');
+        //   2026-11-28 개편2: 서해중부 새 4구역은 옛 「서해중부안쪽·바깥먼바다」 줄도 받는다(oldNamesOf — 제주도 같은 함수로).
+        const _zbAlso = _zs.oldNamesOf(z);
+        const _zbSame = (nm) => { const n = _zbNorm(nm); return n === z || _zbAlso.includes(n); };
         // 발효(이벤트) 단위로 묶고, 관할 지방청 > 그 외 지방청 > 전국(108) 순으로 PDF 선택
         const groups = new Map();   // key -> rows[]
         for (const r of rows) {
-            if (_zbNorm(r.kor_nm) !== z) continue;
+            if (!_zbSame(r.kor_nm)) continue;
             const tmFc = String(r.tm_fc || '').trim();
             const cmd = String(r.warn_cmd_nm || '').trim();
             const tp = String(r.warn_tp_nm || '').trim();
@@ -1252,7 +1272,7 @@ router.get('/api/zone-bulletins', async (req, res) => {
         //   "종류무관 최신 통보문(날씨해설 등)"을 띄우므로, stn/kind/date 로 좁혀야 정확하다.
         const prelimStn = regionalOffice || NATIONAL_GO;   // 관할 지방청 우선, 미상이면 전국(108) 폴백
         for (const r of (readyRows || [])) {
-            if (_zbNorm(r.warn_zone_nm) !== z) continue;
+            if (!_zbSame(r.warn_zone_nm)) continue;
             const tp = String(r.warn_tp_nm || '').trim();
             const lvl = String(r.warn_lvl_nm || '').trim();   // 예: '예비특보'
             const cmd = String(r.warn_cmd_nm || '').trim();   // 예: '발표'

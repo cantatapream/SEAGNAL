@@ -95,6 +95,18 @@ COPY . .
 # 매 배포마다 새 캐시 키가 되어 사용자의 옛 캐시가 자동 무효화됨.
 RUN node local_server/scripts/bump_cache_version.js
 
+# 파일별 내용 해시 목록(client/sw_manifest.json) — sw.js 가 지난 배포와 견줘 「바뀐 파일만」 캐시에서 지운다.
+# 목록의 version 이 sw.js 의 CACHE_VERSION 과 같아야 하므로 반드시 bump 다음에 돌린다.
+RUN node local_server/scripts/build_sw_manifest.js
+
+# 정적 파일 사전 압축(.gz/.br)을 **이미지 빌드 때** 끝낸다 (2026-12-05).
+# 종전에는 서버가 켜진 뒤 운영 머신에서 눌렀다(server.js 가 build-gzip.js 를 자식으로 실행).
+# 조석 지점 파일(tide_data/points_2026·2027 약 4,500개 · 121MB)이 들어온 뒤로 누를 양이 약 170MB 가 되어,
+# 배포(재시작)마다 공유 CPU 2개짜리 운영 머신이 17분 넘게 압축에 매달리고 그동안 응답이 수 초~2분씩 멈췄다
+# (운영 실측 2026-12-05 20:04 KST 재시작 → 20:21 까지도 압축 미완·첫 화면 문서 응답 최대 124초).
+# 여기서 미리 눌러 두면 운영 머신은 켜질 때 「이미 최신」으로 건너뛴다(build-gzip.js 의 mtime 비교).
+RUN node local_server/build-gzip.js
+
 # 포트 노출
 EXPOSE 3001
 

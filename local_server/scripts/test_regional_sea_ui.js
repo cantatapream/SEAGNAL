@@ -59,6 +59,7 @@ const REGIONAL = {
     133: Object.assign(base0('133', '대전지방기상청'), { seaSummary: { state: 'ok', zones: 'x', notes: { a: 1 } } }),
 };
 
+let regionalNow = REGIONAL, regionalFail = false;   // 자동 새로 받기 시험이 서버 답을 바꾼다
 let pass = 0, fail = 0;
 /** 사례 하나. 실패도 모두 찍고 끝에 요약. @param {string} name @param {function} fn [연계] ← 아래 시나리오 */
 async function check(name, fn) { try { await fn(); console.log('✅', name); pass++; } catch (e) { console.error('❌', name, e && e.message); fail++; } }
@@ -67,7 +68,7 @@ async function check(name, fn) { try { await fn(); console.log('✅', name); pas
     let browser, server;
     try {
         const app = express();
-        app.get('/api/regional-forecast', (req, res) => res.json(REGIONAL));
+        app.get('/api/regional-forecast', (req, res) => (regionalFail ? res.status(500).json({ ok: false }) : res.json(regionalNow)));
         app.get('/api/marine-forecast', (req, res) => res.json({ ultraShort: null, shortTerm: null }));
         app.get('/api/warn-zones', (req, res) => res.sendFile(path.join(root, 'client/assets/warn_zones.geojson')));
         app.get('/api/bulletin-doc/:key/view', (req, res) => res.type('html').send('<!doctype html><title>원문</title><body>원문 그림 자리</body>'));
@@ -277,6 +278,40 @@ async function check(name, fn) { try { await fn(); console.log('✅', name); pas
         await check('요약 칸이 배열이 아니면 상자만 안 그리고 카드는 그린다', async () => {
             assert.equal(await odd.$('.regional-forecast-sea'), null);
             assert.ok(await odd.$('.regional-forecast-summary .regional-forecast-line'));
+        });
+        await check('기온 상자 「오늘」 판정은 한국 시간 기기에서 자정~09시에도 한국 날짜로 본다(2026-11-21 버그 — 시각 고정해 매일 확인)', async () => {
+            const r = await jeju.evaluate(() => {
+                const Real = Date, fixed = Real.UTC(2026, 10, 20, 15, 30);   // 2026-11-21 00:30 KST (UTC 로는 아직 20일)
+                class Fake extends Real { constructor(...a) { if (a.length) super(...a); else super(fixed); } static now() { return fixed; } }
+                window.Date = Fake;
+                try { return [isPdfTemperatureForToday('11.21. 05:00'), isPdfTemperatureForToday('11.20. 05:00'), new Real().getTimezoneOffset()]; } finally { window.Date = Real; }
+            });
+            assert.deepStrictEqual(r, [true, false, -540]);
+        });
+        await check('자동 새로 받기(2026-12-04 사용자 「새로 고침을 자동으로」): 같은 자료면 다시 그리지 않고 · 새 날씨해설이면 머리줄·📋 가 새 것으로 · 서버가 실패하면 지금 화면을 지우지 않는다 · 1분 안에는 다시 받지 않는다', async () => {
+            const pub = () => jeju.$eval('#regional-forecast-title .regional-forecast-publish-time', (e) => e.textContent);
+            const refresh = (resetAt) => jeju.evaluate((r) => { if (r) _regionalLastAt = 0; refreshRegionalIfStale(); }, resetAt);
+            await jeju.evaluate(() => document.querySelector('#regional-forecast-body > *').setAttribute('data-mark', '1'));
+            await refresh(true); await jeju.waitForTimeout(600);
+            assert.equal(await jeju.$eval('#regional-forecast-body > *', (e) => e.getAttribute('data-mark')), '1', '같은 자료인데 다시 그렸다');
+            const next = JSON.parse(JSON.stringify(REGIONAL));
+            Object.assign(next['184'], { bulletinPublishTime: '2026.11.19 16:30', bulletinReportId: 'cmt:202611191630:38',
+                doc: { title: '제주지방기상청 날씨해설 제11-38호', viewUrl: '/api/bulletin-doc/fax_wcmt_202611191630_184_38/view', downloadUrl: '/api/bulletin-doc/fax_wcmt_202611191630_184_38/pdf' } });
+            regionalNow = next;
+            await refresh(false); await jeju.waitForTimeout(600);
+            assert.equal(T(await pub()), '(2026.11.19 04:50 발표)', '방금 받았는데(1분 안) 또 받았다');
+            await refresh(true); await jeju.waitForTimeout(600);
+            assert.equal(T(await pub()), '(2026.11.19 16:30 발표)');
+            await jeju.click('.regional-forecast-doc'); await jeju.waitForTimeout(400);
+            const ifr = await jeju.evaluate(() => { const f = document.querySelector('iframe'); return f ? f.getAttribute('src') : ''; });
+            assert.ok(/fax_wcmt_202611191630_184_38\/view/.test(ifr), '📋 가 새 원문을 열어야 한다: ' + ifr);
+            await jeju.keyboard.press('Escape'); await jeju.evaluate(() => document.querySelectorAll('.kma-iframe-modal, [data-kma-modal]').forEach((e) => e.remove()));
+            regionalFail = true;
+            await refresh(true); await jeju.waitForTimeout(600);
+            assert.equal(T(await pub()), '(2026.11.19 16:30 발표)', '실패했는데 화면이 바뀌었다');
+            assert.ok(!(await jeju.$('#regional-forecast-body .marine-forecast-empty')), '실패했는데 「불러오지 못했습니다」로 바뀌었다');
+            regionalFail = false; regionalNow = REGIONAL;
+            await jeju.evaluate(() => loadRegionalForecast()); await jeju.waitForTimeout(600);
         });
         await check('페이지 오류가 없다', async () => { assert.deepStrictEqual(errors, []); });
         console.log('스크린샷:', SHOT);

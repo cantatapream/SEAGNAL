@@ -58,7 +58,7 @@ const LABELS = {
     'forecast': '[탭1] 특보정보',
     'ocean-map': '[탭2] 해양종합정보',
     'marine-life': '[탭3] 해양안전생활',
-    'notice': '[탭4] 공지사항',
+    'notice': '[탭4] 뉴스·공지·어황',
     'push': '⚡ 푸시 알림', 'location-alert': '⚡ 위치기반 경보', 'typhoon': '⚡ 태풍',
     'assistant': '⚡ AI 비서', 'ai-chat': '⚡ AI 챗봇(해양법령)', 'settings': '⚡ 설정', 'engagement': '⚡ 제보·설문',
     'admin': '⚡ 관리자 센터',
@@ -117,7 +117,7 @@ const doc = `# SEAGNAL 설계도면 (ARCHITECTURE)
 
 SEAGNAL(바다날씨)은 해양 기상특보·해양종합정보·해양생활·공지를 제공하는
 **하이브리드 모바일 앱**(Capacitor + 웹)입니다. 하단 4개 메인탭으로 구성됩니다:
-특보정보 · 해양종합정보 · 해양안전생활 · 공지사항.
+특보정보 · 해양종합정보 · 해양안전생활 · 뉴스·공지·어황.
 
 ## 2. 설계 중점 사항 (5원칙)
 

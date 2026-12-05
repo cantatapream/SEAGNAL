@@ -772,10 +772,11 @@ function isPdfTemperatureForToday(publishTime) {
     }
     if (pdfMonth === null) return false;
 
-    // 현재 KST 날짜 — 서버 timezone 무관하게 동일 결과
-    const now = new Date();
-    const kstMs = now.getTime() + (now.getTimezoneOffset() * 60000) + (9 * 3600000);
-    const kst = new Date(kstMs);
+    // 현재 KST 날짜 — 기기 시간대 무관하게 동일 결과
+    //   getTime() 은 이미 UTC 기준이라 +9시간만 하고 getUTC* 로 읽는다.
+    //   (2026-11-21 고침: 종전엔 getTimezoneOffset 을 한 번 더 더해, 한국 시간 휴대폰에서는 UTC 날짜가 나왔다 —
+    //    매일 00~09시 KST 에 그날 05시 발표분 기온 상자가 사라졌다. test_regional_sea_ui 가 자정 뒤에 잡았다.)
+    const kst = new Date(Date.now() + (9 * 3600000));
     const todayMonth = kst.getUTCMonth() + 1;
     const todayDay = kst.getUTCDate();
 
@@ -1038,7 +1039,7 @@ function bindRegionalFold(bodyEl, code) {
 }
 
 // 「해상 기상 요약」 딱지 색 — 종류별(서버 regional_sea_summary.KINDS 의 종류). 모르는 종류는 회색.
-const SEA_CHIP = { '특보 가능성': 'red', '해제 예고': 'green', '이안류': 'red', '기상해일': 'red', '폭풍해일': 'red', '천둥·번개': 'yellow', '너울': 'purple', '조고': 'green', '바다 안개': 'grey' };
+const SEA_CHIP = { '특보 가능성': 'red', '해제 예고': 'green', '바람·물결': 'yellow', '이안류': 'red', '기상해일': 'red', '폭풍해일': 'red', '천둥·번개': 'yellow', '너울': 'purple', '조고': 'green', '바다 안개': 'grey' };
 
 /**
  * 「해상 기상 요약」 상자의 HTML — 기온 박스 아래. 서버가 만든 seaSummary 의 상태대로 그린다.
@@ -1081,29 +1082,54 @@ function seaSummaryHtml(s, open) {
     return html ? box('', html) : '';
 }
 
+let _regionalLastText = null;   // 마지막으로 그린 응답 글 — 자동 새로 받기에서 바뀐 것이 없으면 다시 그리지 않는다(펼침·스크롤이 흔들리지 않게)
+let _regionalLastAt = 0;        // 마지막으로 받으러 간 시각(ms)
+
 /**
- * 종합 예보 데이터 로드
+ * 「지방기상청 단기 전망」 자료를 받아 그린다.
+ * 예: loadRegionalForecast() — 처음·지방청을 바꿀 때(늘 다시 그림) · loadRegionalForecast({ quiet:true }) — 자동 새로 받기(바뀐 것이 없으면 그대로, 실패해도 지금 화면을 지우지 않음)
+ * @param {{quiet?:boolean}} [opts]
+ * [연계] ← DOMContentLoaded · 지방청 고르기([완료]) · settings.js · onboarding/zone_setup.js · refreshRegionalIfStale(이 파일) / → GET /api/regional-forecast · renderRegionalForecast
  */
-async function loadRegionalForecast() {
+async function loadRegionalForecast(opts) {
+    const quiet = !!(opts && opts.quiet);
     // 관심 기상청이 없으면 받을 것도 없다 — 안내 칸만 바로 그린다
     if (getRelevantOfficeCodes().length === 0) {
         renderRegionalForecast(null);
         return;
     }
+    _regionalLastAt = Date.now();
     try {
         // [캐시] 서버 Cache-Control: max-age=600 (10분) — 하루 3회 수집 데이터라 10분 캐시 안전.
         const response = await fetch('/api/regional-forecast');
         if (!response.ok) {
-            renderRegionalForecast(null);
+            if (!quiet) renderRegionalForecast(null);
             return;
         }
-        const data = await response.json();
+        const text = await response.text();
+        if (quiet && text === _regionalLastText) return;
+        const data = JSON.parse(text);
+        _regionalLastText = text;
         renderRegionalForecast(data);
     } catch (e) {
         console.error('[RegionalForecast] 로드 오류:', e);
-        renderRegionalForecast(null);
+        if (!quiet) renderRegionalForecast(null);
     }
 }
+
+// [자동 새로 받기 — 2026-12-04 사용자 「새로 고침을 자동으로 하면되는거아니야?」]
+//   앱을 다시 화면에 띄울 때와 열어 둔 동안 10분마다 단기 전망을 다시 받는다.
+//   없으면: 처음 열 때만 받아, 앱을 켜 둔 채 새 날씨해설이 나오면 화면은 앞 날씨해설(글·📋)을 들고 있고, 서버는 새 것이 나오는 순간 앞 원문을 지워
+//   📋·「PDF」가 「원문이 없습니다」·「페이지를 찾을 수 없음」이 된다(실제 12-04 제주 제12-7호 — 16:30 제12-8호가 나온 뒤).
+const REGIONAL_REFRESH_MS = 10 * 60e3;
+/** 화면이 보이고 마지막으로 받은 지 1분이 지났으면 조용히 다시 받는다. [연계] ← visibilitychange · setInterval(이 파일) */
+function refreshRegionalIfStale() {
+    if (document.visibilityState !== 'visible') return;
+    if (Date.now() - _regionalLastAt < 60e3) return;
+    loadRegionalForecast({ quiet: true });
+}
+document.addEventListener('visibilitychange', refreshRegionalIfStale);
+setInterval(refreshRegionalIfStale, REGIONAL_REFRESH_MS);
 
 // DOM 로드 후 데이터 불러오기
 document.addEventListener('DOMContentLoaded', function () {
