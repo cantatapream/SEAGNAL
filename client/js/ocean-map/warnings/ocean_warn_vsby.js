@@ -146,7 +146,8 @@
     function _loadGridMap() {
         if (state.gridMap) return Promise.resolve(state.gridMap);
         if (state.gridMapPromise) return state.gridMapPromise;
-        state.gridMapPromise = fetch('/assets/zone_grid_map.json')
+        // ?v= — 서비스워커가 옛 매핑을 내주지 않게(매핑을 바꾸면 이 값과 index2.html 의 이 파일 ?v= 를 함께 올린다. 2026-12-05 새 구역 8곳)
+        state.gridMapPromise = fetch('/assets/zone_grid_map.json?v=20261205')
             .then(function (r) { if (!r.ok) throw new Error('grid_map ' + r.status); return r.json(); })
             .then(function (j) {
                 state.gridMap = j || {};

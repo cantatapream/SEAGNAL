@@ -143,7 +143,8 @@
         STATE.loadPromise = (async () => {
             // grid map (없을 수 있음)
             try {
-                const r = await fetch('/zone_grid_map.json', { cache: 'no-store' });
+                // ?v= — 서비스워커가 옛 매핑을 내주지 않게(매핑을 바꾸면 이 값과 index2.html 의 이 파일 ?v= 를 함께 올린다. 2026-12-05 새 구역 8곳)
+                const r = await fetch('/zone_grid_map.json?v=20261205', { cache: 'no-store' });
                 if (r.ok) STATE.gridMap = await r.json();
             } catch (e) {
                 // ★조용히 넘어가지 않는다 (3-44). 격자 매핑이 없으면 **해구 평균이 덜 정확해진다** —
