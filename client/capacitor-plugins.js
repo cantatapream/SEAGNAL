@@ -1,4 +1,9 @@
 
+// [이 파일의 업데이트 관련 부분 — 2026-11-20]
+//   · 업데이트 안내 창(시안 C): showUpdatePopup — 옛 앱(1.1.1 이하)에서 서버 latestVersion 이 더 높을 때. 「나중에」 24시간.
+//     바뀐 점 목록은 관리자 센터 버전 탭 「업데이트 메시지」(서버 local_server/data/app_version.json — services/app_version_store.js). 관리자 미리 보기 = window.SeagnalUpdatePopup.
+//   · 앱 안 업데이트(유연형): tryInAppUpdate — 1.3.0 이후 앱. 설계·검증: 00_docs/operations/app-release-headsup-inapp-update.md
+//   · 시험: local_server/scripts/test_inapp_update_flow.js
 // Capacitor 전역 객체 확보
 import { Geolocation } from '@capacitor/geolocation';
 import { App } from '@capacitor/app';
@@ -35,11 +40,12 @@ window.subscribeUser = async (token = null) => {
         // 동해중부 소분류
         '강원북부앞바다', '강원중부앞바다', '강원남부앞바다', '동해중부안쪽먼바다', '동해중부바깥먼바다',
         // 서해중부 소분류
-        '인천·경기북부앞바다', '인천·경기남부앞바다', '충남북부앞바다', '충남남부앞바다', '서해중부안쪽먼바다', '서해중부바깥먼바다',
+        //   [구역 개편2 2026-11-28] 서해중부 먼바다 4개 · 남해동부중간 — 옛 이름 저장값은 js/core/zone_split.js 가 새 이름으로 옮겨 둔다
+        '인천·경기북부앞바다', '인천·경기남부앞바다', '충남북부앞바다', '충남남부앞바다', '서해중부북쪽안쪽먼바다', '서해중부북쪽바깥먼바다', '서해중부남쪽안쪽먼바다', '서해중부남쪽바깥먼바다',
         // 서해남부 소분류
         '전북북부앞바다', '전북남부앞바다', '전남북부서해앞바다', '전남중부서해앞바다', '전남남부서해앞바다', '서해남부북쪽안쪽먼바다', '서해남부북쪽바깥먼바다', '서해남부남쪽안쪽먼바다', '서해남부남쪽바깥먼바다',
         // 남해동부 소분류
-        '부산앞바다', '경남서부남해앞바다', '경남중부남해앞바다', '거제시동부앞바다', '남해동부안쪽먼바다', '남해동부바깥먼바다',
+        '부산앞바다', '경남서부남해앞바다', '경남중부남해앞바다', '거제시동부앞바다', '남해동부안쪽먼바다', '남해동부중간먼바다', '남해동부바깥먼바다',
         // 남해서부 소분류
         '전남서부남해앞바다', '전남동부남해앞바다', '남해서부서쪽먼바다', '남해서부동쪽먼바다',
         // 제주 소분류
@@ -48,9 +54,12 @@ window.subscribeUser = async (token = null) => {
 
     // 'all'이면 전체 소분류 목록 전송, 'interest'면 사용자가 끈 해역만 제외
     // (기본값 = true, 명시적으로 false 설정한 해역만 제외)
+    // [구역 분할] 전환(서버가 정한다) 뒤 「제주도남쪽바깥먼바다」 대신 남서쪽·남동쪽바깥먼바다 둘로 구독한다(js/core/zone_split.js).
+    //   저장값(옛 구역 켬/끔)은 zone_split.js 가 화면을 열 때 새 두 이름으로 이미 옮겨 두었다.
+    const ZONES_NOW = (window.ZoneSplit && window.ZoneSplit.splitNames) ? window.ZoneSplit.splitNames(ALL_ZONES) : ALL_ZONES;
     const selectedZones = (pushSettings.target === 'all')
-        ? ALL_ZONES
-        : ALL_ZONES.filter(zone => userSettings[zone] !== false);
+        ? ZONES_NOW
+        : ZONES_NOW.filter(zone => userSettings[zone] !== false);
 
     try {
         // deviceId: 제보 답변 푸시 등 기기 식별용
@@ -73,7 +82,10 @@ window.subscribeUser = async (token = null) => {
                 zones: selectedZones,
                 options: pushSettings, // 여기에 master(ON/OFF) 상태가 포함됨
                 deviceId: deviceId,
-                osPermission: osPermission
+                osPermission: osPermission,
+                // [구역 개편2 2026-11-28] 이 앱은 새 구역표(서해중부 4·남해동부 3)를 안다 — 서버는 이 표시가 없는 구독(옛 앱)만
+                //   「남해동부안쪽 = 안쪽+중간」으로 이어받는다(local_server/config/zone_split.js legacyExpand).
+                zoneSchema: 2
             })
         });
         console.log('Server subscription updated:', pushSettings.master ? 'ON' : 'OFF', '| Zones:', selectedZones.length);
@@ -540,12 +552,72 @@ function isVersionLower(a, b) {
     return false;
 }
 
+// [업데이트 안내 창 — 시안 C] (2026-11-20, 사용자 확정)
+//   사용자 원문: 「3안 처럼 반영하고자 하는데, 업데이트하러가기 버튼 내 텍스트 바로 아래 플레이스토어로 이동합니다. 라고 작게 명시」
+//              「하루(24시간) 뒤 … 이대로 하자.」
+//   - 새 아이콘 · 「새 버전이 나왔어요」 · v현재 → v최신 · 바뀐 점 목록 · [업데이트하러 가기(Play 스토어로 이동합니다)] · [나중에]
+//   - 바뀐 점 목록은 관리자 센터 버전 탭의 「업데이트 메시지」에서 온다(/api/app-version 의 updateMessage — 서버 services/app_version_store.js).
+//     입력 규칙: 한 줄 = 목록 한 칸, 줄 맨 앞 이모지 = 왼쪽 아이콘(없으면 •), 「|」 뒤 = 작은 설명.
+//   - [나중에] → 창을 닫고 24시간 동안 다시 띄우지 않는다(UPDATE_POPUP_LATER_KEY). 앱 안 업데이트(IN_APP_UPDATE_ASK_GAP_MS)와 같은 간격.
+//   - 이 창은 서버에서 내려가는 화면이라 1.1.1 앱에도 그대로 뜬다(APK 업데이트 불필요).
+const UPDATE_POPUP_LATER_KEY = 'seagnal_update_popup_later_at';
+const UPDATE_POPUP_LATER_MS = 24 * 60 * 60 * 1000;
+
+/** HTML 특수문자를 막는다 — 업데이트 메시지는 관리자 입력이지만 화면에 그대로 끼우므로 막아 둔다. */
+function escapeUpdateText(t) {
+    return String(t == null ? '' : t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+// 줄 맨 앞 이모지를 찾는 정규식. ★문자 속성(\p{…})을 모르는 오래된 WebView 에서 정규식을 "글자"로 적으면
+//   이 파일 전체가 문법 오류로 안 돌아 푸시 초기화까지 멈춘다 → new RegExp 로 만들고, 실패하면 이모지 없이(•) 보인다.
+let _leadingEmojiRe;
+function getLeadingEmojiRe() {
+    if (_leadingEmojiRe !== undefined) return _leadingEmojiRe;
+    try {
+        _leadingEmojiRe = new RegExp('^((?:\\p{Extended_Pictographic}|\\p{Regional_Indicator})(?:\\uFE0F|\\u20E3|\\u200D(?:\\p{Extended_Pictographic}|\\uFE0F)|\\p{Emoji_Modifier}|\\p{Regional_Indicator})*)\\s*', 'u');
+    } catch (_) {
+        _leadingEmojiRe = null; // 문자 속성을 모르는 WebView — 아이콘은 기본 점(•)으로 보인다
+    }
+    return _leadingEmojiRe;
+}
+
 /**
- * 업데이트 팝업 HTML을 생성하고 body에 삽입
+ * 업데이트 메시지를 목록 칸으로 나눈다.
+ * 예: '🔔 알림이 위에 떠요 | 놓치지 않게\n그냥 한 줄' → [{icon:'🔔', title:'알림이 위에 떠요', sub:'놓치지 않게'}, {icon:'•', title:'그냥 한 줄', sub:''}]
+ * @param {string} message - 관리자 센터 「업데이트 메시지」
+ * @returns {{icon:string, title:string, sub:string}[]}
+ * [연계] ← showUpdatePopup · 관리자 센터 미리 보기(window.SeagnalUpdatePopup.parse)
  */
-function showUpdatePopup(currentVersion, latestVersion, updateMessage, playStoreUrl) {
+function parseUpdateItems(message) {
+    return String(message || '').split(/\r?\n/).map((line) => line.trim()).filter(Boolean).map((line) => {
+        let icon = '•';
+        let rest = line;
+        // 줄 맨 앞 이모지(이어 붙는 변형 문자·ZWJ 조합 포함) 하나를 아이콘으로 쓴다.
+        const re = getLeadingEmojiRe();
+        const m = re ? line.match(re) : null;
+        if (m) { icon = m[1]; rest = line.slice(m[0].length); }
+        const bar = rest.indexOf('|');
+        const title = (bar >= 0 ? rest.slice(0, bar) : rest).trim();
+        const sub = bar >= 0 ? rest.slice(bar + 1).trim() : '';
+        return { icon, title, sub };
+    }).filter((it) => it.title || it.sub);
+}
+
+/**
+ * 업데이트 안내 창(시안 C)을 띄운다.
+ * 예: showUpdatePopup('1.1.1', '1.3.0', '🔔 알림이 위에 떠요 | 놓치지 않게', 'https://play.google.com/…')
+ * @param {string} currentVersion @param {string} latestVersion @param {string} updateMessage @param {string} playStoreUrl
+ * @param {{preview?:boolean}} [opts] - preview: 관리자 센터 미리 보기(「나중에」 기록을 남기지 않는다)
+ * [연계] ← checkAppUpdate(서버 버전이 더 높을 때) · admin.js 버전 탭 미리 보기 / → Browser.open(Play 스토어)
+ */
+function showUpdatePopup(currentVersion, latestVersion, updateMessage, playStoreUrl, opts) {
     // 이미 팝업이 있으면 중복 생성 방지
     if (document.getElementById('app-update-overlay')) return;
+    const preview = !!(opts && opts.preview);
+    const items = parseUpdateItems(updateMessage);
+    const listHTML = items.length ? `<div class="update-list">${items.map((it) => `
+                <div class="update-item"><span class="update-item-icon">${escapeUpdateText(it.icon)}</span><span class="update-item-text">${escapeUpdateText(it.title)}${it.sub ? `<small>${escapeUpdateText(it.sub)}</small>` : ''}</span></div>`).join('')}
+            </div>` : '';
 
     const overlay = document.createElement('div');
     overlay.id = 'app-update-overlay';
@@ -563,86 +635,73 @@ function showUpdatePopup(currentVersion, latestVersion, updateMessage, playStore
                 backdrop-filter: blur(4px);
                 -webkit-backdrop-filter: blur(4px);
             }
-            .update-popup {
+            #app-update-overlay .update-popup {
                 background: linear-gradient(135deg, #161b2d 0%, #1a2238 100%);
                 border: 1px solid rgba(255, 255, 255, 0.1);
                 border-radius: 20px;
-                padding: 36px 28px 28px;
-                max-width: 320px;
+                padding: 32px 24px 22px;
+                max-width: 330px;
                 width: 100%;
+                max-height: calc(100vh - 48px);
+                overflow-y: auto;
                 text-align: center;
                 box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5);
-            }
-            .update-icon {
-                width: 64px;
-                height: 64px;
-                margin: 0 auto 20px;
-                border-radius: 50%;
-                background: rgba(68, 138, 255, 0.12);
-                display: flex;
-                align-items: center;
-                justify-content: center;
-            }
-            .update-icon svg {
-                width: 32px;
-                height: 32px;
-                stroke: #448aff;
-                fill: none;
-                stroke-width: 2;
-                stroke-linecap: round;
-                stroke-linejoin: round;
-            }
-            .update-title {
                 font-family: 'Inter', 'Noto Sans KR', sans-serif;
-                font-size: 1.2rem;
-                font-weight: 700;
-                color: #ffffff;
-                margin-bottom: 8px;
             }
-            .update-version {
-                font-family: 'Inter', 'Noto Sans KR', sans-serif;
-                font-size: 0.85rem;
-                color: #94a3b8;
-                margin-bottom: 16px;
-            }
-            .update-message {
-                font-family: 'Inter', 'Noto Sans KR', sans-serif;
-                font-size: 0.95rem;
-                color: #94a3b8;
-                line-height: 1.6;
-                margin-bottom: 28px;
-            }
-            .update-button {
+            #app-update-overlay .update-appicon {
+                width: 68px; height: 68px;
+                border-radius: 16px;
+                margin: 0 auto 16px;
                 display: block;
-                width: 100%;
-                padding: 15px;
-                background: #448aff;
-                color: #ffffff;
-                border: none;
-                border-radius: 12px;
-                font-family: 'Inter', 'Noto Sans KR', sans-serif;
-                font-size: 1rem;
-                font-weight: 600;
+                box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+            }
+            #app-update-overlay .update-title { font-size: 1.2rem; font-weight: 700; color: #ffffff; margin-bottom: 8px; }
+            #app-update-overlay .update-version { font-size: 0.85rem; color: #94a3b8; margin-bottom: 16px; }
+            #app-update-overlay .update-version b { color: #60a5fa; font-weight: 700; }
+            #app-update-overlay .update-list {
+                text-align: left;
+                background: rgba(255, 255, 255, 0.04);
+                border: 1px solid rgba(255, 255, 255, 0.06);
+                border-radius: 14px;
+                padding: 14px 14px 2px;
+                margin-bottom: 22px;
+            }
+            #app-update-overlay .update-item { display: flex; gap: 10px; align-items: flex-start; margin-bottom: 12px; font-size: 0.9rem; color: #cbd5e1; line-height: 1.45; }
+            #app-update-overlay .update-item-icon {
+                flex: none; width: 26px; height: 26px; border-radius: 8px;
+                background: rgba(68, 138, 255, 0.14);
+                display: flex; align-items: center; justify-content: center;
+                font-size: 0.85rem; color: #60a5fa;
+            }
+            #app-update-overlay .update-item-text { word-break: keep-all; overflow-wrap: anywhere; }
+            #app-update-overlay .update-item-text small { display: block; color: #7c8aa0; font-size: 0.78rem; margin-top: 2px; }
+            #app-update-overlay .update-button {
+                display: block; width: 100%;
+                padding: 12px 15px;
+                background: #448aff; color: #ffffff;
+                border: none; border-radius: 12px;
+                font-family: inherit; font-size: 1rem; font-weight: 600;
                 cursor: pointer;
-                transition: background 0.2s;
                 -webkit-tap-highlight-color: transparent;
             }
-            .update-button:active {
-                background: #2962ff;
+            #app-update-overlay .update-button:active { background: #2962ff; }
+            #app-update-overlay .update-button small { display: block; font-size: 0.72rem; font-weight: 500; opacity: 0.85; margin-top: 3px; }
+            #app-update-overlay .update-later {
+                display: block; width: 100%;
+                margin-top: 8px; padding: 10px;
+                background: none; border: none;
+                color: #94a3b8; font-family: inherit; font-size: 0.9rem;
+                cursor: pointer;
+                -webkit-tap-highlight-color: transparent;
             }
         </style>
         <div class="update-popup">
-            <div class="update-icon">
-                <svg viewBox="0 0 24 24">
-                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
-                    <polyline points="7 10 12 15 17 10"/>
-                    <line x1="12" y1="15" x2="12" y2="3"/>
-                </svg>
-            </div>
-            <div class="update-title">업데이트가 필요합니다</div>
-            <div class="update-version">v${currentVersion} → v${latestVersion}</div>
-            <p class="update-message">${updateMessage}</p>
-            <button class="update-button" id="app-update-btn">업데이트</button>
+            <img class="update-appicon" src="assets/app_update_icon.png" alt="">
+            <div class="update-title">새 버전이 나왔어요</div>
+            <div class="update-version">v${escapeUpdateText(currentVersion)} → <b>v${escapeUpdateText(latestVersion)}</b></div>
+            ${listHTML}
+            <button class="update-button" id="app-update-btn">업데이트하러 가기<small>Play 스토어로 이동합니다</small></button>
+            <button class="update-later" id="app-update-later-btn">나중에</button>
         </div>
     `;
 
@@ -658,14 +717,191 @@ function showUpdatePopup(currentVersion, latestVersion, updateMessage, playStore
             window.open(playStoreUrl, '_blank');
         }
     });
+
+    // 나중에 → 창을 닫고, 24시간 동안 다시 띄우지 않는다(미리 보기는 기록하지 않는다).
+    document.getElementById('app-update-later-btn').addEventListener('click', () => {
+        if (!preview) {
+            try { localStorage.setItem(UPDATE_POPUP_LATER_KEY, String(Date.now())); } catch (_) { /* 저장소를 못 쓰면 다음 실행 때 다시 뜰 뿐이다 */ }
+        }
+        if (typeof overlay.remove === 'function') overlay.remove();
+        else if (overlay.parentNode) overlay.parentNode.removeChild(overlay);
+    });
+}
+
+/** 「나중에」를 누른 지 24시간이 안 됐는가. 예: 1시간 전에 눌렀으면 true. [연계] ← checkAppUpdate */
+function isUpdatePopupSnoozed() {
+    let at = 0;
+    try { at = Number(localStorage.getItem(UPDATE_POPUP_LATER_KEY)) || 0; } catch (_) { at = 0; }
+    return !!at && Date.now() - at < UPDATE_POPUP_LATER_MS;
+}
+
+// 관리자 센터 버전 탭의 미리 보기가 같은 창을 띄우도록 내보낸다(이 파일은 module 이라 전역이 아니다).
+if (typeof window !== 'undefined') {
+    window.SeagnalUpdatePopup = {
+        parse: parseUpdateItems,
+        preview: (current, latest, message, url) => showUpdatePopup(current, latest, message, url, { preview: true }),
+    };
+}
+
+// ----------------------------------------------------------------------------
+// [앱 안 업데이트 — 유연형] (2026-11-19, 사용자 확정)
+//   새 APK(네이티브 SeagnalAppUpdate 플러그인 — android/.../update/AppUpdatePlugin.java)에서만 동작한다.
+//   흐름: 앱 시작 → Play 스토어에 새 버전을 묻는다 → 있으면 Play 의 「업데이트할까요?」 창 →
+//         [업데이트]를 누르면 앱을 쓰는 동안 뒤에서 내려받는다 → 다 받으면 화면 아래 「다시 시작」 띠.
+//   못 쓰는 경우(옛 APK·스토어 밖 설치·Play 가 유연형을 불허)는 false 를 돌려줘 아래 종전 방식
+//   (서버 버전 비교 → 스토어 이동 팝업)이 그대로 돈다.
+// ----------------------------------------------------------------------------
+
+// 사용자가 Play 확인 창에서 [나중에]를 눌러도 앱을 켤 때마다 다시 묻지 않도록, 마지막으로 물은 시각을 남긴다.
+//   이 간격이 없으면 하루에도 앱을 켤 때마다 「업데이트할까요?」 창이 뜬다.
+const IN_APP_UPDATE_ASKED_KEY = 'seagnal_inapp_update_asked_at';
+const IN_APP_UPDATE_ASK_GAP_MS = 24 * 60 * 60 * 1000;
+// Play 에 새 버전을 묻는 호출(check)을 기다리는 한도. Capacitor 다리에는 시간 제한이 없어, Play 가 끝내 답하지 않으면
+//   이 한도 없이는 종전 방식(스토어 팝업)으로도 못 넘어가 업데이트 안내가 아예 안 뜬다(독립 검토 A·B 지적).
+const IN_APP_UPDATE_CHECK_TIMEOUT_MS = 10 * 1000;
+
+/** 네이티브 앱 안 업데이트 플러그인(없으면 null — 옛 APK). */
+function getInAppUpdatePlugin() {
+    const P = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.SeagnalAppUpdate;
+    return (P && typeof P.check === 'function') ? P : null;
 }
 
 /**
- * 앱 시작 시 서버에서 최신 버전을 확인하고, 업데이트가 필요하면 팝업 표시
+ * 새 버전을 다 내려받았을 때 화면 아래에 「다시 시작」 띠를 띄운다.
+ * 예: showUpdateReadyBar(AU) → 「새 버전을 내려받았습니다 [다시 시작]」 → 누르면 설치 후 앱이 새 버전으로 다시 켜진다
+ * @param {object} AU - SeagnalAppUpdate 플러그인
+ * [연계] ← tryInAppUpdate(앱 시작 때 이미 받아 둔 경우) · installState 리스너(쓰는 중에 다 받은 경우)
+ *        → AU.complete() (AppUpdatePlugin.complete — Play 가 설치하고 앱을 다시 시작한다)
+ */
+function showUpdateReadyBar(AU) {
+    if (!document.body || document.getElementById('app-update-ready-bar')) return; // 중복 생성 방지
+    const bar = document.createElement('div');
+    bar.id = 'app-update-ready-bar';
+    bar.innerHTML = `
+        <style>
+            #app-update-ready-bar {
+                position: fixed;
+                left: 12px; right: 12px;
+                bottom: calc(env(safe-area-inset-bottom, 0px) + 84px);
+                z-index: 999990;
+                display: flex; align-items: center; justify-content: space-between; gap: 12px;
+                padding: 12px 14px;
+                background: linear-gradient(135deg, #161b2d 0%, #1a2238 100%);
+                border: 1px solid rgba(96, 165, 250, 0.45);
+                border-radius: 14px;
+                box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+                color: #e2e8f0;
+                font-family: 'Inter', 'Noto Sans KR', sans-serif;
+                font-size: 0.9rem; font-weight: 600;
+            }
+            #app-update-ready-bar button {
+                flex: none;
+                padding: 9px 16px;
+                background: #2563eb; color: #fff;
+                border: none; border-radius: 10px;
+                font-size: 0.88rem; font-weight: 700;
+                cursor: pointer;
+            }
+            #app-update-ready-bar button:disabled { opacity: 0.6; }
+        </style>
+        <span>새 버전을 내려받았습니다.</span>
+        <button type="button" id="app-update-restart-btn">다시 시작</button>
+    `;
+    document.body.appendChild(bar);
+    const btn = document.getElementById('app-update-restart-btn');
+    btn.addEventListener('click', () => {
+        btn.disabled = true;
+        btn.textContent = '설치 중…';
+        // 성공하면 앱이 다시 시작되므로 아래 then 은 보통 실행되지 않는다. 실패하면 버튼을 되살린다.
+        AU.complete().catch((e) => {
+            console.error('[AppUpdate] 설치 시작 실패:', e && e.message);
+            btn.disabled = false;
+            btn.textContent = '다시 시작';
+        });
+    });
+}
+
+/**
+ * 앱 안 업데이트(유연형)를 시도한다.
+ * 예: 새 APK + Play 에 새 버전 있음 → Play 확인 창을 띄우고 true · 옛 APK → false(종전 방식으로)
+ * @returns {Promise<boolean>} true = 이 길이 맡았다(종전 스토어 팝업을 띄우지 않는다) · false = 못 썼다(종전 방식으로)
+ * [연계] ← checkAppUpdate / → AppUpdatePlugin(check·start·complete) · showUpdateReadyBar
+ */
+async function tryInAppUpdate() {
+    const AU = getInAppUpdatePlugin();
+    if (!AU) return false; // 옛 APK — 플러그인 없음
+
+    // 쓰는 중에 내려받기가 끝나면 「다시 시작」 띠를 띄운다. 실패·취소면 다음 실행 때 다시 묻도록 기록을 지운다.
+    //   ★check 보다 먼저 건다 — check 응답("내려받는 중")과 리스너 등록 사이에 완료 사건이 오면 놓친다(독립 검토 B).
+    const onListenFail = (e) => console.warn('[AppUpdate] 상태 리스너 등록 실패(다 받으면 다음 실행 때 띠가 뜬다):', e && e.message);
+    try {
+        Promise.resolve(AU.addListener('installState', (s) => {
+            if (!s) return;
+            if (s.downloaded) showUpdateReadyBar(AU);
+            else if (s.status === 'failed' || s.status === 'canceled') {
+                console.warn('[AppUpdate] 내려받기 ' + s.status + ' — 다음 실행 때 다시 묻는다');
+                try { localStorage.removeItem(IN_APP_UPDATE_ASKED_KEY); } catch (_) { /* 저장소를 못 쓰면 간격 기록도 없다 — 다음 실행 때 어차피 다시 묻는다 */ }
+            }
+        })).catch(onListenFail);
+    } catch (e) {
+        onListenFail(e);
+    }
+
+    let info;
+    try {
+        info = await Promise.race([
+            AU.check(),
+            new Promise((_, reject) => setTimeout(() => reject(new Error('check timeout')), IN_APP_UPDATE_CHECK_TIMEOUT_MS)),
+        ]);
+    } catch (e) {
+        // Play 에 물을 수 없다(스토어 밖 설치 등)·답이 없다 → 종전 방식.
+        console.warn('[AppUpdate] 앱 안 업데이트 확인 불가 → 종전 방식:', e && e.message);
+        return false;
+    }
+    if (!info) return false;
+    if (info.known === false) return false;                         // Play 가 "모름"이라고 답함 → 종전 방식(독립 검토 B)
+
+    if (info.downloaded) { showUpdateReadyBar(AU); return true; }   // 이미 받아 둠 → 설치만 남았다
+    if (info.inProgress) return true;                               // 내려받는 중 → 리스너가 이어받는다
+    if (!info.updateAvailable) {                                    // Play 기준 최신
+        console.log('[AppUpdate] Play 기준 최신 버전입니다.');
+        return true;
+    }
+    if (!info.flexibleAllowed) return false;                        // 새 버전은 있는데 유연형 불가 → 종전 방식(스토어)
+
+    // 마지막으로 물은 지 하루가 안 됐으면 다시 묻지 않는다.
+    let askedAt = 0;
+    try { askedAt = Number(localStorage.getItem(IN_APP_UPDATE_ASKED_KEY)) || 0; } catch (_) { askedAt = 0; }
+    if (askedAt && Date.now() - askedAt < IN_APP_UPDATE_ASK_GAP_MS) return true;
+    try { localStorage.setItem(IN_APP_UPDATE_ASKED_KEY, String(Date.now())); } catch (_) { /* 저장소를 못 쓰면 다음 실행 때 다시 묻게 될 뿐이다 */ }
+
+    try {
+        const r = await AU.start(); // Play 확인 창 — 사용자가 고를 때까지 기다린다
+        console.log('[AppUpdate] 앱 안 업데이트 ' + (r && r.accepted ? '수락 — 뒤에서 내려받는다' : '보류(나중에)'));
+        return true;
+    } catch (e) {
+        // 창을 못 띄웠다 → 물은 기록을 지우고 종전 방식으로.
+        console.warn('[AppUpdate] 앱 안 업데이트 시작 실패 → 종전 방식:', e && e.message);
+        try { localStorage.removeItem(IN_APP_UPDATE_ASKED_KEY); } catch (_) { /* 위와 같다 */ }
+        return false;
+    }
+}
+
+/**
+ * 앱 시작 시 업데이트를 확인한다.
+ *   ① 앱 안 업데이트(유연형)를 먼저 시도하고(tryInAppUpdate),
+ *   ② 그 길을 못 쓰면 종전대로 서버에서 최신 버전을 확인해 팝업(스토어 이동)을 띄운다.
  */
 const checkAppUpdate = async () => {
     // 네이티브 앱에서만 동작 (브라우저에서는 무시)
     if (!window.Capacitor || !window.Capacitor.isNativePlatform()) return;
+
+    // ① 앱 안 업데이트 — 여기서 맡았으면 끝. 어떤 예외가 나도 종전 방식(②)은 그대로 돈다.
+    try {
+        if (await tryInAppUpdate()) return;
+    } catch (e) {
+        console.warn('[AppUpdate] 앱 안 업데이트 처리 중 예외 → 종전 방식:', e && e.message);
+    }
 
     try {
         // 현재 앱 버전 가져오기 (@capacitor/app 플러그인)
@@ -688,6 +924,8 @@ const checkAppUpdate = async () => {
         // 버전 비교: 현재 버전이 최신 버전보다 낮으면 업데이트 팝업 표시
         if (isVersionLower(currentVersion, latestVersion)) {
             console.log(`[AppUpdate] 업데이트 필요: ${currentVersion} → ${latestVersion}`);
+            // 「나중에」를 누른 지 24시간이 안 됐으면 이번에는 띄우지 않는다(시안 C, 2026-11-20 사용자 확정).
+            if (isUpdatePopupSnoozed()) { console.log('[AppUpdate] 「나중에」 24시간 안 — 이번에는 안내 창을 띄우지 않는다'); return; }
             // DOM이 준비된 후 팝업 표시
             if (document.readyState === 'complete' || document.readyState === 'interactive') {
                 showUpdatePopup(currentVersion, latestVersion, updateMessage, playStoreUrl);
@@ -706,6 +944,16 @@ const checkAppUpdate = async () => {
 
 initPushNotifications();
 checkAppUpdate();
+
+// [음성 비서 삭제 2026-11-19] 사용자 지시로 마이크·호출어 듣기·음성 모델을 앱에서 뺐다(끄는 화면도 없어졌다).
+//   옛 시험용 APK(1.1.2~1.2.2)에는 상시 청취 서비스가 아직 들어 있다 — 켜 둔 채 남아 있으면 여기서 끈다.
+//   새 APK 와 스토어판(1.1.1)에는 disable 이 없어 아무 일도 하지 않는다.
+try {
+    const VA = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.SeagnalAssistant;
+    if (VA && typeof VA.disable === 'function') {
+        Promise.resolve(VA.disable()).catch((e) => console.warn('[앱] 옛 음성 비서 서비스 끄기 실패:', e && e.message));
+    }
+} catch (e) { console.warn('[앱] 옛 음성 비서 서비스 끄기 실패:', e && e.message); }
 
 // [위치기반 특보 #1] 앱 실행 시 fresh-fix 1회(이벤트 기반 전환).
 //   상시 watcher/전경 서비스를 제거했으므로 "되살리기"가 아니라, 기능이 활성(+동의)이면

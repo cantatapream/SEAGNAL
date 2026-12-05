@@ -1009,7 +1009,11 @@
 
         // 기본맵·전자해도로 전환 시 오버레이(파티클+범례+슬라이더) 자동 OFF
         // coast(해안도)로 전환할 때만 오버레이 상태를 유지합니다.
-        if (type !== 'coast' && window.oceanOverlayTurnOff) {
+        // [새 모드(body.om-mode) 예외 — 2026-11-22 사용자 「태풍, 해구기상이 켜진다면 태풍과 해구기상 배경 지도를 우선으로 적용」]
+        //   태풍(세계지도)·해구기상(기본맵)이 파고·풍향·유향과 함께 켜질 수 있어야 하므로, 새 모드에서는
+        //   배경이 바뀌어도 오버레이를 끄지 않는다. [연계] js/ocean-map/menu/ocean_menu.js _arbitrateBasemap
+        var _omMode = document.body && document.body.classList.contains('om-mode');
+        if (type !== 'coast' && window.oceanOverlayTurnOff && !_omMode) {
             window.oceanOverlayTurnOff();
         }
     }
@@ -1146,6 +1150,14 @@
         // INDEX1에서는 함수가 없으므로 이 블록 자체가 실행되지 않음
         if (window.handleOceanBuoyClick) {
             const hit = window.handleOceanBuoyClick(oceanMap, evt);
+            if (hit) return;
+        }
+
+        // 조석 지점·구역 클릭 (「조석」 스위치가 켜졌을 때만 — 꺼져 있으면 항상 false)
+        // 기상부이 다음 — 구역 면이 넓어 부이를 가리지 않게(독립 검토 2026-12-05)
+        // 지점 → 그 지점 바텀시트 / 구역 → 그 구역으로 확대. [연계] js/ocean-map/layers/tide_points_layer.js
+        if (window.TidePoints && typeof window.TidePoints.tryHandleMapClick === 'function') {
+            const hit = window.TidePoints.tryHandleMapClick(oceanMap, evt);
             if (hit) return;
         }
 

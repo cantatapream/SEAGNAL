@@ -15,7 +15,7 @@
  * ----------------------------------------------------------------------------
  * [연계]
  *  - 사용하는 파일 : analysis/bulletin_survey/ai_trial_sample.json·ai_trial_sample_2.json(표본·규칙 결과 — ai_trial_build.js 가 만든다) · services/llm_chain(클로드 키2) ·
- *                   analysis/bulletin_survey/lifecycle_check.js(해역 펼치기) · services/codex_bridge(ChatGPT 줄 — 나리야·브리핑 AI 와 같은 줄)
+ *                   analysis/bulletin_survey/lifecycle_check.js(해역 펼치기) · services/codex_bridge(ChatGPT 줄 — AI 챗봇·브리핑 AI 와 같은 줄)
  *  - 저장          : data/bulletin_ai_trial.json(1차)·bulletin_ai_trial_2.json(2차) — 진행·결과, 서버가 다시 떠도 이어서
  *  - 나를 쓰는 곳  : routes/bulletin_watch.js(관리자 시작·멈춤·상태·보고서) · 검사 test_bulletin_ai_trial
  * [로드 순서] 없음(서버 모듈)
@@ -27,7 +27,7 @@ const path = require('path');
 const SAMPLE_FILE = path.join(__dirname, '..', 'analysis', 'bulletin_survey', 'ai_trial_sample.json');
 const STATE_FILE = path.join(__dirname, '..', 'data', 'bulletin_ai_trial.json');
 const KINDS = ['예비취소', '예비연장', '예비연기', '예비추가', '해제예고연장', '해제예고변경', '등급변경가능성', '특보발표가능성', '일부해제', '정확해제시각', '안내'];
-const GAP_MS = 2000;               // 한 건 끝나고 다음 건까지 쉼(같은 줄을 쓰는 나리야가 끼어들 틈)
+const GAP_MS = 2000;               // 한 건 끝나고 다음 건까지 쉼(같은 줄을 쓰는 AI 챗봇이 끼어들 틈)
 const MAX_FAIL_IN_ROW = 3;         // 연달아 3번 실패하면 멈춘다(작업자 끊김 등 — 200번 헛돌지 않게)
 
 /**
@@ -63,7 +63,9 @@ const norm = (s) => String(s || '').replace(/\s+/g, '');
  * AI 가 적은 해역 표현을 규칙으로 펼친다(부모 해역 이름들). 못 펼치면 null.
  * 예: '동해중부앞바다(강원중부앞바다, 강원남부앞바다)' → ['강원중부앞바다','강원남부앞바다'] · '제주도서부앞바다 중 북서연안바다' → ['제주도서부앞바다'](자식은 그 부모로)
  *     · '동해중부먼바다' → 안쪽·바깥 두 곳(줄임 이름 규칙) · '동해남부남쪽해상' → null(못 읽음 — 보고서에 그대로 남긴다)
- * [연계] ← checkOne(이 파일) / → lifecycle_check.expand(규칙 — AI 는 펼치지 않는다)
+ *     · (ctx.units) '제주도서부앞바다 중 북서연안바다' → ['제주도서부앞바다중북서연안바다'](자식 단위 그대로 — bulletin_ai_live.checkEvent 의 자식 단위 덧씌우기)
+ * @param {string} expr  @param {{office?:string, bodyZones?:string[], units?:boolean}} [ctx]
+ * [연계] ← checkOne(이 파일) · bulletin_ai_live.checkEvent / → lifecycle_check.expand(규칙 — AI 는 펼치지 않는다)
  */
 function resolveZones(expr, ctx = {}) {
     const { expand, splitTop, PARENTS, childrenOf } = require('../analysis/bulletin_survey/lifecycle_check');
@@ -75,7 +77,7 @@ function resolveZones(expr, ctx = {}) {
     //   해역 이름이 아예 없는 표현(「풍랑 예비특보」 — 머리줄 「(2) 풍랑 예비특보(03일 새벽)」을 AI 가 해역 칸에 옮김, 2025 광주 3-2호)도 본문 해역으로
     if (!/(바다|해상|구역|해역|연안|평수)/.test(String(expr || '')) && ctx.bodyZones) return ctx.bodyZones.length ? [...ctx.bodyZones] : null;
     // 「A 중 B」(띄어 쓴 「중」만 — 「동해중부」의 중은 아니다) → 「A(B)」 · 끝에 붙은 조사 「의」 떼기(「동해중부해상의」)
-    let s = String(expr || '').replace(/\s+중\s+([^,，와과및]+)/g, '($1)').replace(/의\s*$/, '');
+    let s = require('../config/zone_split').innerText(String(expr || '')).replace(/\s+중\s+([^,，와과및]+)/g, '($1)').replace(/의\s*$/, '');   // innerText: 새 이름 「전남광주…」 → 내부 이름
     // ④ 점(.)으로 이어 쓴 이름 — 「제주도동부.남부앞바다」 「북서.남서.가파도연안바다」 「강원중.북부앞바다」: 끝말(앞바다·연안바다…)과 앞머리를 나눠 붙여 하나씩 푼다
     const dotSplit = (tok) => {
         const m = tok.match(/^(.+?)(앞바다|먼바다|연안바다|평수구역)$/);
@@ -115,6 +117,11 @@ function resolveZones(expr, ctx = {}) {
             const drop = splitTop(ex[2]).map((t) => t.replace(/\s+/g, ''));
             u = new Set(ZONE_GROUP_MAP[ex[1]].filter((p) => !drop.some((d) => p === d || p.endsWith(d))));
         }
+        //   ctx.units(자식 단위 덧씌우기 — 과제 ⑦)일 때는 **본문 규칙(expand)이 그대로 읽은 것만** 쓴다. 아래 어림 풀이(점으로 이은 이름·줄임 이름·
+        //   「앞바다 중」이 빠진 자식·부모 없는 자식·별칭·큰 묶음)는 부모가 다른 자식을 「하나뿐」이라며 고를 수 있다 — 독립 검토 2026-11-30:
+        //   「충남북부앞바다중천수만평수구역」을 충남**남부**앞바다중평수구역으로 풀었다(충남북부의 자식 이름에는 부모 이름이 안 붙어 있어서).
+        //   부모로 접는 평소 길에서는 그 어림이 부모 하나로 모여 해가 없었다.
+        if (!u && ctx.units) return null;
         if (!u) u = dotSplit(tok);
         if (!u) {
             const base = tok.replace(/\(.*$/, '');
@@ -153,20 +160,23 @@ function resolveZones(expr, ctx = {}) {
             if (!hit.length) return null;
             u = new Set(hit);
         }
-        for (const x of u) { const p = parentOf(x); if (p) out.add(p); }
+        //   ctx.units = 부모로 접지 않고 읽은 단위 그대로(자식은 자식으로) — 과제 ⑦(2026-11-30): 자식만 말한 표현을 그 자식 단위에만 덧씌우려고. 평소(없음)는 종전대로 부모로 접는다.
+        for (const x of u) { const p = parentOf(x); if (p) out.add(ctx.units ? x : p); }
     }
     // ① 관서 관할로 좁힌다 — 「서해중부앞바다」를 수도권청 글에서는 인천·경기만(충남은 대전청). 겹치는 게 없으면 좁히지 않는다.
     if (ctx.office) {
         const own = officeZones()[ctx.office] || [];
-        const mine = [...out].filter((z) => own.includes(z));
-        if (mine.length) return mine;
+        const mine = [...out].filter((z) => own.includes(ctx.units ? parentOf(z) : z));
+        if (mine.length) return require('../config/zone_split').splitNames(mine);
     }
-    return out.size ? [...out] : null;
+    // [구역 분할 2026-11-26] 전환 뒤 옛 이름 「제주도남쪽바깥먼바다」 = 새 두 구역 모두(통보문 기준 특보현황의 해역 열쇠가 새 이름이다)
+    return out.size ? require('../config/zone_split').splitNames(out) : null;
 }
 // 공식 목록에 없는 예보관 표기 → 공식 이름(사용자 확정 2026-11-15, 해역표로 확인):
 //   「제주도바깥먼바다」 = 제주도남쪽바깥먼바다(제주 바깥먼바다는 하나) · 「제주도남쪽안쪽먼바다」 = 남서쪽안쪽+남동쪽안쪽(제주 안쪽먼바다는 이 둘)
 //   「서해남부중부앞바다」 = 전남중부서해앞바다(서해남부 쪽 부모 중 「중부」는 이것뿐 — 같은 문장 「중 앞평수구역」도 이 부모의 자식, 광주 2026 10-5호)
-const ALIAS = { '제주도바깥먼바다': ['제주도남쪽바깥먼바다'], '제주도남쪽안쪽먼바다': ['제주도남서쪽안쪽먼바다', '제주도남동쪽안쪽먼바다'], '서해남부중부앞바다': ['전남중부서해앞바다'] };
+const ALIAS = { get '제주도바깥먼바다'() { return require('../config/zone_split').splitNames(['제주도남쪽바깥먼바다']); },   // 2026-11-26 구역 분할 뒤에는 남서쪽·남동쪽바깥 둘
+     '제주도남쪽안쪽먼바다': ['제주도남서쪽안쪽먼바다', '제주도남동쪽안쪽먼바다'], '서해남부중부앞바다': ['전남중부서해앞바다'] };
 /**
  * 글 안에 이름이 나온 부모 해역(관할 안) — 「제주도동부앞바다 풍랑주의보는 … 남동연안바다는 …」의 제주도동부앞바다.
  * 예: namedParents('제주도동부앞바다( 남동연안바다 ), 제주도남부앞바다( 연안바다 )', '제주청') → ['제주도동부앞바다','제주도남부앞바다']
@@ -175,7 +185,7 @@ const ALIAS = { '제주도바깥먼바다': ['제주도남쪽바깥먼바다'], 
  */
 function namedParents(text, office) {
     const own = officeZones()[office] || [];
-    const t = String(text || '').replace(/\s+/g, '').replace(/[.]/g, '·');
+    const t = require('../config/zone_split').innerText(String(text || '')).replace(/\s+/g, '').replace(/[.]/g, '·');   // 새 이름 「전남광주…」로 적혀 있어도 찾는다
     return own.filter((p) => t.includes(p));
 }
 let _oz = null;

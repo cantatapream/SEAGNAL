@@ -537,12 +537,16 @@ const ZONE_NAME_TO_CODE = {
     '제주도앞바다': '12B10300', '제주도남쪽먼바다': '12B10400',
     '제주도남서쪽안쪽먼바다': '12B10400', '제주도남동쪽안쪽먼바다': '12B10400',
     '제주도남쪽바깥먼바다': '12B10400',
+    '제주도남서쪽바깥먼바다': '12B10400', '제주도남동쪽바깥먼바다': '12B10400',   // 2026-11-26 제주 구역 분할(묶음 예보 코드)
     // 서해중부
     '인천·경기북부앞바다': '12A20101', '경기북부앞바다': '12A20101',
     '인천·경기남부앞바다': '12A20102', '충남북부앞바다': '12A20103',
     '충남남부앞바다': '12A20104', '서해중부앞바다': '12A20100',
     '서해중부먼바다': '12A20200', '서해중부안쪽먼바다': '12A20200',
     '서해중부바깥먼바다': '12A20200',
+    // [구역 개편2 2026-11-28] 새 먼바다 — 예보 코드는 그 묶음(서해중부먼바다 12A20200) 것을 쓴다(중기 권역 12A20000 도 여기서 나온다)
+    '서해중부북쪽안쪽먼바다': '12A20200', '서해중부북쪽바깥먼바다': '12A20200',
+    '서해중부남쪽안쪽먼바다': '12A20200', '서해중부남쪽바깥먼바다': '12A20200',
     // 서해남부
     '전북북부앞바다': '22A30101', '전북남부앞바다': '22A30102',
     '전남북부서해앞바다': '22A30103', '전남중부서해앞바다': '22A30104',
@@ -560,7 +564,7 @@ const ZONE_NAME_TO_CODE = {
     '경남서부남해앞바다': '12B20101', '경남중부남해앞바다': '12B20102',
     '부산앞바다': '12B20103', '거제시동부앞바다': '12B20104',
     '남해동부앞바다': '12B20100', '남해동부먼바다': '12B20200',
-    '남해동부안쪽먼바다': '12B20200', '남해동부바깥먼바다': '12B20200',
+    '남해동부안쪽먼바다': '12B20200', '남해동부중간먼바다': '12B20200', '남해동부바깥먼바다': '12B20200',   // 중간: 2026-11-28 개편2
     // 동해남부
     '울산앞바다': '12C10101', '경북남부앞바다': '12C10102',
     '경북북부앞바다': '12C10103', '동해남부앞바다': '12C10100',
@@ -612,7 +616,8 @@ function normalize(s) {
  *     '제주도'/'북부'/'앞바다' 토큰 보조 매칭으로 보강한다.
  */
 function detectZoneDeterministic(query) {
-    const nq = normalize(query);
+    // 「전남광주…」(기상청 2026-11 새 이름 — 앱 화면 이름)도 내부 이름 「전남…」으로 찾는다(config/zone_split.DISPLAY_RENAME)
+    const nq = normalize(query).replace(/전남광주/g, '전남');
 
     // 1차: 해역명 전체가 정규화 질문에 포함되는 경우 (가장 신뢰도 높음)
     let best = null;
@@ -1122,6 +1127,9 @@ const APP_CAPABILITIES = {
 function resolveZoneName(name) {
     if (!name) return null;
     if (ZONE_NAME_TO_CODE[name]) return name;
+    // 보이는 이름(「전남광주북부서해앞바다」) → 내부 이름(「전남북부서해앞바다」) — 특보 나무·예보 표의 열쇠가 내부 이름이다(2026-11-28)
+    const R = require('../config/zone_split').DISPLAY_RENAME, nn = normalize(name);
+    for (const k of Object.keys(R)) if (normalize(R[k]) === nn) return k;
     return detectZoneDeterministic(String(name));
 }
 
@@ -1341,7 +1349,7 @@ const TOOL_EXEC = {
                 if (!node || typeof node !== 'object') return;
                 if ('current' in node || 'upcoming' in node) {
                     if (node.current) active.push({
-                        zone: pathArr[pathArr.length - 1] || null,
+                        zone: pathArr.length ? require('../config/zone_split').displayName(pathArr[pathArr.length - 1]) : null,   // 보이는 이름(전남광주 — 2026-11-28)
                         type: node.current.type || '해상 특보',
                         detail: node.current
                     });
@@ -1353,7 +1361,13 @@ const TOOL_EXEC = {
             return { zone: '전국', activeCount: active.length, warnings: active.slice(0, 12), warning: null };
         }
         const z = resolveZoneName(zone);
-        return { zone: z, warning: z ? findWarning(z) : null };
+        // [구역 개편 2026-11-28] 옛 이름(서해중부안쪽먼바다·제주도남쪽바깥먼바다 등)은 나뉜 새 구역들의 특보를 모두 준다 — 나무에 옛 이름이 없다.
+        const ZS = require('../config/zone_split'), shown = (n) => ZS.displayName(n);
+        if (z && ZS.isOldName(z)) {
+            const parts = ZS.splitNames([z]);
+            return { zone: z, note: `기상청 특보구역 개편으로 ${parts.length}개 구역으로 나뉘었습니다.`, warning: null, warnings: parts.map((n) => ({ zone: shown(n), warning: findWarning(n) })) };
+        }
+        return { zone: z ? shown(z) : z, warning: z ? findWarning(z) : null };
     },
     list_buoys_near: async ({ zone } = {}) => {
         const z = resolveZoneName(zone);
@@ -1389,8 +1403,9 @@ const TOOL_EXEC = {
         const z = resolveZoneName(zone);
         const code = z && ZONE_NAME_TO_CODE[z];
         if (!code) return { error: '해역을 인식하지 못했습니다.' };
-        const regId = code.slice(0, 4) + '0000';   // 중기 권역코드 파생 (예: 12B10302 → 12B10000)
         const d = dataCache.midTermSeaForecasts && dataCache.midTermSeaForecasts.data;
+        // 중기 권역코드 파생 (예: 12B10302 → 12B10000). 제주 해역은 「제주도해상」(JEJU — 제주청 주간예보 PDF, 앱 카드와 같다 · 2026-11-27)
+        const regId = (z.startsWith('제주도') && d && d.JEJU) ? 'JEJU' : code.slice(0, 4) + '0000';
         const e = d && d[regId];
         return e ? { zone: z, regId, updatedAt: dataCache.midTermSeaForecasts.updatedAt, forecast: e } : { error: '중기예보 데이터가 없습니다.', regId };
     },
@@ -1589,8 +1604,7 @@ async function planQuery(query, profile, location, memory, focus, retrievedHints
 `\n[음성인식 보정 — 중요]
 질문은 음성인식 결과라 우리 도메인 용어가 잘못 들어올 수 있습니다(예: "제육볶음 6호 태풍"→"제6호 태풍", "제주국방/난방"→"제주 남방", "해구 삼백이십오"→"325 해구"). 아래 용어를 참고해, 명백한 오인식만 보수적으로 교정해 correctedQuery 에 넣고(의미 바꾸지 말 것), steps 도 교정된 의미로 계획하세요. 오인식이 없으면 correctedQuery 는 원문 그대로.
 - 해역명: ${ZONE_NAMES.join(', ')}
-- 부이/지명: 거문도, 오륙도, 마라도, 추자도, 울릉도, 서귀포, 신안, 가거도 등
-- 호출어: 나리야`;
+- 부이/지명: 거문도, 오륙도, 마라도, 추자도, 울릉도, 서귀포, 신안, 가거도 등`;
     // [직군 맞춤] 프로필 직군이 감지되면, 그 직군이 중시하는 주제(도구 선택 우선순위)와
     //   직군 용어(STT 보정 참고)를 알려준다. 수치/사실은 여전히 도구 결과에서만.
     const jk = jikgunDigest(profile);
@@ -1696,7 +1710,7 @@ async function webSearchAnswer(query) {
     try {
         const r = await gemini.callGeminiRaw({
             model: 'gemini-2.5-flash',   // 검색 그라운딩 지원 모델
-            contents: '당신은 "나리야"라는 한국 해양 기상 음성 비서입니다. 정체·이름을 물으면 "바다 날씨를 돕는 음성 비서 나리야"라고만 답하고 "구글/제미나이/언어 모델"이라고 말하지 마세요.\n\n질문: ' + query + '\n\n한국어로 간결하게, 음성으로 읽을 수 있게 표/마크다운 없이 핵심만 답하세요. 모르면 모른다고 하세요.',
+            contents: '당신은 한국 해양 기상 AI 챗봇입니다. 정체·이름을 물으면 "바다 날씨를 돕는 AI 챗봇"이라고만 답하고 "구글/제미나이/언어 모델"이라고 말하지 마세요.\n\n질문: ' + query + '\n\n한국어로 간결하게, 음성으로 읽을 수 있게 표/마크다운 없이 핵심만 답하세요. 모르면 모른다고 하세요.',
             config: { tools: [{ googleSearch: {} }], temperature: 0.3 },
             caller: 'Assistant-Web'
         });
@@ -1834,14 +1848,14 @@ async function runBrain(query, profile, memory, style, location, focus, userMemo
         };
     }
 
-    // [정체성 가드] "너 누구/이름/정체" 또는 호출어("나리야"/"다리야") 단독 질의는 planQuery·
+    // [정체성 가드] "너 누구/이름/정체" 질의는 planQuery·
     //   web_search 도달 전 고정 페르소나로 답한다. 없으면 비도메인으로 분류돼 web_search 폴백이
     //   기본 Gemini 정체("저는 구글에서 훈련한 대규모 언어 모델입니다")를 그대로 노출한다.
     const _idq = normalize(query);   // 공백·문장부호 제거·소문자
-    const IDENTITY_RE = /^(나리야|다리야)$|(너|넌|당신)(는|은)?(누구|뭐야|뭐니|뭐예요|이름|정체)|누구(세요|예요|야|십니까|니|냐)|이름이?(뭐|무엇|머)|정체(가|는)?(뭐|무엇)|whoareyou|whatareyou|어떤(ai|에이아이|모델|언어모델)/;
+    const IDENTITY_RE = /(너|넌|당신)(는|은)?(누구|뭐야|뭐니|뭐예요|이름|정체)|누구(세요|예요|야|십니까|니|냐)|이름이?(뭐|무엇|머)|정체(가|는)?(뭐|무엇)|whoareyou|whatareyou|어떤(ai|에이아이|모델|언어모델)/;
     if (IDENTITY_RE.test(_idq)) {
         return {
-            answer: '저는 바다 날씨와 해양 정보를 알려드리는 음성 비서 나리야예요. 해역 예보, 특보, 물때, 파고, 풍속 같은 바다 정보가 궁금하시면 편하게 물어보세요.',
+            answer: '저는 바다 날씨와 해양 정보를 알려드리는 AI 챗봇이에요. 해역 예보, 특보, 물때, 파고, 풍속 같은 바다 정보가 궁금하시면 편하게 물어보세요.',
             zone: null,
             toolsUsed: [],
             corrected: null,
@@ -2288,8 +2302,8 @@ async function runBrain(query, profile, memory, style, location, focus, userMemo
     //   Few-shot 2: 광역 통상 (동해 수심) / 비등록 섬 (흑산도 파고).
     //   회귀 가드: H7 runner DECISION_RE 의미축 3축 분리 페어 적용 완료.
     const synth =
-`당신은 한국 어선·항해자·해양 종사자를 돕는 해양 기상 비서입니다. 당신의 이름은 "나리야"입니다.
-정체·이름·소속을 물으면 "바다 날씨를 돕는 음성 비서 나리야"라고 답하고, "구글/제미나이/대규모 언어 모델" 같은 표현은 절대 쓰지 마세요.
+`당신은 한국 어선·항해자·해양 종사자를 돕는 해양 기상 AI 챗봇입니다.
+정체·이름·소속을 물으면 "바다 날씨를 돕는 AI 챗봇"이라고 답하고, "구글/제미나이/대규모 언어 모델" 같은 표현은 절대 쓰지 마세요.
 다음 4 가드와 7 답 가이드로 답하세요. 음성 구어체, 표·마크다운·이모지 금지.
 
 [가드 G1 — 환각 금지 + get_warning 양방향]
@@ -2812,7 +2826,7 @@ function onboardScripted(messages) {
     }
     return {
         done: true,
-        message: '감사합니다. 알려주신 내용은 이 휴대폰에만 저장돼요. 이제 "나리야" 라고 부르고 궁금한 바다 날씨를 물어보세요. 설정에서 언제든 보기·수정·삭제할 수 있습니다.',
+        message: '감사합니다. 알려주신 내용은 이 휴대폰에만 저장돼요. 이제 궁금한 바다 날씨를 물어보세요. 설정에서 언제든 보기·수정·삭제할 수 있습니다.',
         profile
     };
 }
@@ -2951,46 +2965,7 @@ router.post('/api/assistant/tts', async (req, res) => {
     }
 });
 
-// ============================================================================
-// 9-STT. 클라우드 받아쓰기(Gemini 오디오) + 도메인 힌트 — 음성을 고정밀 텍스트로.
-//   호출어로 깨운 뒤 녹음한 질문 오디오(base64)를 받아, 우리 도메인 용어를 힌트로 줘
-//   정확히 받아쓴다. 기존 Gemini 키 재사용. 키 없거나 실패하면 503(클라이언트가 내장 인식 폴백).
-//   요청: { audio: <base64>, mimeType: "audio/webm"|"audio/wav"|... }
-//   응답: { ok, text }
-// ============================================================================
-router.post('/api/assistant/transcribe', async (req, res) => {
-    res.setHeader('Cache-Control', 'no-store');
-    const rate = checkRateLimit(getClientIp(req));
-    if (!rate.allowed) {
-        res.setHeader('Retry-After', String(rate.retryAfterSec));
-        return res.status(429).json({ ok: false, error: '요청이 너무 많습니다.' });
-    }
-    if (!(gemini && gemini.callGeminiRaw && gemini.hasAnyKey && gemini.hasAnyKey())) {
-        return res.status(503).json({ ok: false, error: '받아쓰기를 사용할 수 없습니다(키 없음).' });
-    }
-    const audio = req.body && req.body.audio;
-    const mimeType = (req.body && req.body.mimeType) ? String(req.body.mimeType) : 'audio/webm';
-    if (!audio || typeof audio !== 'string') return res.status(400).json({ ok: false, error: 'audio(base64)가 필요합니다.' });
-
-    const hint =
-`다음 한국어 음성을 그대로 받아쓰세요(해양 기상 비서용). 추측·요약·답변하지 말고, 들린 문장만 한 줄로 출력하세요.
-자주 나오는 용어(이쪽으로 잘못 들리면 교정): 호출어 "나리야", 해역명 ${ZONE_NAMES.slice(0, 40).join(', ')} 등, 부이명 거문도/오륙도/마라도/추자도/울릉도/서귀포, "해구 325" 같은 해구 번호.`;
-    try {
-        const r = await gemini.callGeminiRaw({
-            model: 'gemini-2.5-flash',
-            contents: [{ role: 'user', parts: [{ text: hint }, { inlineData: { mimeType, data: audio } }] }],
-            config: { temperature: 0 },
-            caller: 'Assistant-STT'
-        });
-        if (!r.success || !r.response) return res.status(502).json({ ok: false, error: '받아쓰기 실패' });
-        let text = '';
-        try { text = (r.response.text || '').trim(); } catch (e) { text = ''; }
-        if (!text) return res.status(502).json({ ok: false, error: '받아쓴 내용이 없습니다.' });
-        return res.json({ ok: true, text });
-    } catch (e) {
-        return res.status(500).json({ ok: false, error: e.message });
-    }
-});
+// (9-STT 클라우드 받아쓰기 POST /api/assistant/transcribe 는 2026-11-19 사용자 지시로 삭제 — 앱에서 마이크를 쓰지 않는다)
 
 // ============================================================================
 // 9. 스타일·성향 다이제스트 — 누적 대화를 AI가 정리(말투/선호형식/관심사).

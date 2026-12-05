@@ -94,6 +94,7 @@ function formatWarnTimeKST(tmEf) {
 // [ZONE_HIERARCHY] 대분류 → 중분류 → 소분류(특보구역) 계층 구조
 // 앱의 SEA_REGIONS + SUB_REGION_ZONES 구조와 완전 일치시킴
 // ============================================================================
+const ZONE_SPLIT = require('../config/zone_split');   // 2026-11-26 구역 분할(제주 바깥먼바다 → 둘)
 const ZONE_HIERARCHY = {
     // 대분류: 동해
     '동해': {
@@ -112,7 +113,7 @@ const ZONE_HIERARCHY = {
         '서해중부해상': [
             '인천·경기북부앞바다', '인천·경기남부앞바다',
             '충남북부앞바다', '충남남부앞바다',
-            '서해중부안쪽먼바다', '서해중부바깥먼바다'
+            '서해중부북쪽안쪽먼바다', '서해중부북쪽바깥먼바다', '서해중부남쪽안쪽먼바다', '서해중부남쪽바깥먼바다'
         ],
         '서해남부해상': [
             '전북북부앞바다', '전북남부앞바다',
@@ -129,15 +130,18 @@ const ZONE_HIERARCHY = {
         ],
         '남해동부해상': [
             '부산앞바다', '경남서부남해앞바다', '경남중부남해앞바다', '거제시동부앞바다',
-            '남해동부안쪽먼바다', '남해동부바깥먼바다'
+            '남해동부안쪽먼바다', '남해동부중간먼바다', '남해동부바깥먼바다'
         ]
     },
     // 대분류: 제주
     '제주': {
-        '제주해역': [
-            '제주도북부앞바다', '제주도남부앞바다', '제주도동부앞바다', '제주도서부앞바다',
-            '제주도남서쪽안쪽먼바다', '제주도남동쪽안쪽먼바다', '제주도남쪽바깥먼바다'
-        ]
+        // [구역 분할 2026-11-26] 전환 뒤 옛 「제주도남쪽바깥먼바다」 자리에 남서쪽·남동쪽바깥 둘(config/zone_split.js). 읽을 때마다 지금 기준으로 답한다.
+        get '제주해역'() {
+            return ZONE_SPLIT.splitNames([
+                '제주도북부앞바다', '제주도남부앞바다', '제주도동부앞바다', '제주도서부앞바다',
+                '제주도남서쪽안쪽먼바다', '제주도남동쪽안쪽먼바다', '제주도남쪽바깥먼바다'
+            ]);
+        }
     }
 };
 
@@ -176,7 +180,9 @@ function expandToMinorZones(userZones) {
         minorZones.add(uz);
     });
 
-    return Array.from(minorZones);
+    // [구역 분할 2026-11-26] 기기가 옛 이름으로 구독해 둔 채면(앱을 다시 열기 전) 전환 뒤 새 두 구역 구독으로 본다 —
+    //   없으면: 옛 구독자가 구독자 통계 어느 칸에도 안 세어지고, 관리자 직접 발송(안내 푸시) 대상에서 빠진다.
+    return ZONE_SPLIT.splitNames(minorZones);
 }
 
 /**
@@ -237,12 +243,14 @@ function generateMessage(filteredPayload) {
             it.zones.forEach(z => { childStateByZone[z] = it.childState; });
         }
     });
+    // [구역 개편2 2026-11-28] 푸시 글에 보이는 이름만 「전남…」 → 「전남광주…」(코드·구독 열쇠는 그대로 — config/zone_split.displayName)
+    const shown = (zone) => ZONE_SPLIT.displayName(zone);
     const decorateZone = (zone) => {
-        if (!showChildZones) return zone;
+        if (!showChildZones) return shown(zone);
         const cs = childStateByZone[zone];
-        if (!cs) return zone;
+        if (!cs) return shown(zone);
         const qual = buildChildQualifier(zone, cs, templateId);   // 함수 선언 호이스팅
-        return zone + (qual || '');
+        return shown(zone) + (qual || '');
     };
 
     // 시각 포맷 헬퍼: D일 HH:mm 또는 D일 범위시간 형식으로 변환
@@ -463,7 +471,7 @@ function generateMessage(filteredPayload) {
     // Fallback
     else {
         genTitle = `📢 ${fullTitle} 알림`;
-        genBody = items.map(i => i.zones.join(', ')).join('\n');
+        genBody = items.map(i => i.zones.map(shown).join(', ')).join('\n');
     }
 
     return { title: genTitle, body: genBody };
@@ -1100,7 +1108,7 @@ function buildSplitPushes(eventType, parentEntries, opts = {}) {
     // 1) PushBuilder 로 부모 줄 → 시간 그룹 본문 변환
     const builder = new PushBuilder(eventType);
     for (const ex of expandedEntries) {
-        builder.addParent({ name: ex.parent, qualifier: ex.qualifier, time: ex.time });
+        builder.addParent({ name: ZONE_SPLIT.displayName(ex.parent), qualifier: ex.qualifier, time: ex.time });   // 관리자 알림 글도 보이는 이름(「전남광주…」 — 2026-11-28)
     }
     const groupBodies = builder.renderTimeGroups(fmtTime);
 

@@ -1,12 +1,13 @@
 /**
- * MMIS ↔ 통보문 비교 기록(services/bulletin_compare) · 메인 출처 전환 버튼(client/js/forecast/alerts/alert_source_toggle.js) 검사.
- * 지금 두 쪽이 다른 곳 표(diffSnapshot — 메인 「MMIS와 상이 N개소」 줄·팝업)도 본다.
+ * MMIS ↔ 통보문 비교 기록(services/bulletin_compare) 검사 · 메인 출처 전환 버튼을 없앤 것(2026-11-30) 확인.
+ * 지금 두 쪽이 다른 곳 표(diffSnapshot — 관리자 「특보 기준」 칸의 「MMIS와 상이 N개소」)도 본다.
  * 실행: node local_server/scripts/test_bulletin_compare.js
  * 사용자 확정 2026-11-15: 「MMIS는 … 몇 분 몇 초에 어떠한 그 푸시 알림이 나갔는데, 통보문을 했을 때는 몇 분 몇 초에 어떠한 내용의 푸시 알림이 나갔을 거다」 비교 문서 ·
  *   가상 푸시엔 MMIS 디바운스 없음 · 메인 「기상정보」 옆 [MMIS][통보문]은 관리자만, 기본 MMIS, 바뀌는 범위는 메인 목록만.
  * 시각은 고정값만 쓴다.
  */
 'use strict';
+require('../config/zone_split')._forceForTest(false);   // 2026-11-26 구역 분할 전 기준으로 고정 — 이 검사는 옛 이름(제주도남쪽바깥먼바다)을 쓴다. 전환 뒤 동작은 test_zone_split 이 본다(시각 의존 금지)
 const fs = require('fs'), os = require('os'), path = require('path'), vm = require('vm');
 const C = require('../services/bulletin_compare');
 
@@ -259,16 +260,14 @@ console.log('E. GET /api/admin/bulletin-status 에 diff');
     ok('비교 전이면 diff: null', call(null).diff === null);
 }
 
-console.log('C. 메인 [MMIS][통보문] 버튼');
+console.log('C. 메인 [MMIS][통보문] 버튼 — 없앴다(2026-11-30) · 자식만 특보 카드');
 {
     const root = path.join(__dirname, '..', '..');
     const html = fs.readFileSync(path.join(root, 'client/index2.html'), 'utf8');
     const data = fs.readFileSync(path.join(root, 'client/js/forecast/alerts/data.js'), 'utf8');
-    ok('「기상정보」 글자 오른쪽에 버튼 자리(기본 숨김)', /기상정보\s*\n\s*<!-- \[관리자만\][^\n]*\n\s*<span id="alert-source-toggle" style="display:none/.test(html) && /data-src="mmis"/.test(html) && /data-src="bulletin"/.test(html));
-    ok('스크립트는 data.js 바로 다음', html.indexOf('js/forecast/alerts/alert_source_toggle.js') > html.indexOf('js/forecast/alerts/data.js'));
-    ok('data.js 두 곳이 같은 출처 주소를 씀(평소 MMIS)', (data.match(/window\.__alertSourceUrl \|\| '\/api\/weather-alerts'/g) || []).length === 2);
-    ok('머리 아래 「MMIS와 상이」 줄 자리(기본 숨김) · 옛 버튼 옆 글(.ast-note)은 없앰', /<div id="ast-diff-line" style="display:none/.test(html) && !/ast-note/.test(html));
-    ok('data.js 가 특보 자료를 받을 때마다(두 곳) 상이 줄 갱신을 부름', (data.match(/window\.__alertSourceOnData\(rootData\)/g) || []).length === 2);
+    // 사용자 2026-11-30 「머지하면 메인화면에 있는 통보문 MMIS 버튼은 없애줘」 — 버튼·상이 줄·스크립트·data.js 갈고리가 남아 있지 않다
+    ok('메인 화면에 [MMIS][통보문] 버튼·상이 줄·스크립트가 없다', !/alert-source-toggle|ast-diff-line|alert_source_toggle|setAlertSource/.test(html) && !fs.existsSync(path.join(root, 'client/js/forecast/alerts/alert_source_toggle.js')));
+    ok('data.js 는 언제나 /api/weather-alerts 만 받는다(출처 전환 갈고리 없음 — 두 곳)', !/__alertSource/.test(data) && (data.match(/fetch\('\/api\/weather-alerts'/g) || []).length === 2);
     // 「자식만 특보」 부모 카드(서버 bulletin_status.fillParents → 나무 kidsOnly) — 사용자 2026-11-18 「부모해역명 오른쪽에 풍랑주의보를 빼고 일부해역만 이라고만 뱃지」
     {
         const calls = []; const mkEl = () => ({ style: {}, children: [], className: '', textContent: '', innerHTML: '', appendChild(c) { this.children.push(c); } });
@@ -282,57 +281,6 @@ console.log('C. 메인 [MMIS][통보문] 버튼');
         const render = fs.readFileSync(path.join(root, 'client/js/forecast/alerts/render.js'), 'utf8');
         ok('render.js: kidsOnly 카드는 등급 배지를 비우고 「일부 해역만」만 달며, 부모 시각 줄을 그리지 않음', /const kidsOnly = sortedAlerts\.some\(\(a\) => a && a\.kidsOnly\);\s*if \(kidsOnly\) \{\s*badgeContainer\.innerHTML = '';[\s\S]{0,200}textContent = '일부 해역만'/.test(render) && /if \(alert\.isDummy \|\| kidsOnly\) return;/.test(render));
     }
-    const mk = (admin, resp) => {
-        const box = { style: {}, btns: [{ a: 'mmis', style: {} }, { a: 'bulletin', style: {} }] };
-        box.querySelectorAll = () => box.btns.map((b) => ({ getAttribute: () => b.a, style: b.style }));
-        const link = { onclick: null };
-        const line = { style: {}, innerHTML: '', querySelector: () => (/ast-diff-link/.test(line.innerHTML) ? link : null) };
-        const appended = [];
-        const el = () => { const e = { style: {}, innerHTML: '', remove() { e.removed = true; }, querySelector: () => ({}), querySelectorAll: () => [] }; return e; };
-        const els = { 'alert-source-toggle': box, 'ast-diff-line': line };
-        const calls = { flatten: [], render: 0, refresh: 0, alerts: [] };
-        const sb = { window: {}, document: { readyState: 'complete', getElementById: (id) => els[id] || null, addEventListener: () => {}, createElement: el,
-                head: { appendChild: (e) => { els['ast-pop-css'] = e; } }, body: { appendChild: (e) => appended.push(e) } },
-            localStorage: { getItem: () => (admin ? 'true' : null) }, console,
-            fetch: async (u) => resp(u), flattenAlertsData: (d) => calls.flatten.push(d), renderApp: () => calls.render++, refreshAlertData: async () => calls.refresh++ };
-        sb.window.alert = (m) => calls.alerts.push(m);
-        vm.runInNewContext(fs.readFileSync(path.join(root, 'client/js/forecast/alerts/alert_source_toggle.js'), 'utf8'), sb);
-        return { sb, box, line, link, appended, calls };
-    };
-    const u = mk(false, async () => ({}));
-    ok('일반 사용자에겐 안 보임', u.box.style.display === 'none');
-    const AT = Date.parse('2026-11-16T03:00:00.000Z');
-    const DIFF = C.diffSnapshot({ 경북북부앞바다중연안바다: { parent: '경북북부앞바다', kind: 'formal', type: '풍랑', level: '주의보', tmFc: '', tmEf: '2026년 11월 15일 13시 30분', clr: '' } }, {}, AT, '');
-    const J = (body) => async () => ({ ok: true, status: 200, json: async () => body });
-    (async () => {
-        const a = mk(true, J({ updatedAt: '2026-11-16T03:00:00.000Z', bulletins: 12, current: { 동해: {} }, diff: DIFF }));
-        ok('관리자에겐 보이고 MMIS 가 눌린 채 시작(상이 줄은 숨김)', a.box.style.display === 'inline-flex' && a.box.btns[0].style.fontWeight === '800' && a.line.style.display !== 'flex');
-        await a.sb.window.setAlertSource('bulletin');
-        ok('[통보문]: 관리자 주소로 받아 같은 화면 코드로 그림 + 자동 새로고침도 그 주소', a.sb.window.__alertSourceUrl === '/api/admin/bulletin-status' && a.calls.flatten.length === 1 && a.calls.render === 1);
-        ok('[통보문]: 머리 아래 「12:00 기준 MMIS와 상이 1개소」(개소 = 누르는 글자)', a.line.style.display === 'flex' && /12:00 기준 MMIS와 상이 <a [^>]*class="ast-diff-link"[^>]*>1개소<\/a>/.test(a.line.innerHTML) && typeof a.link.onclick === 'function', a.line.innerHTML);
-        a.link.onclick();
-        const pop = a.appended[0] && a.appended[0].innerHTML || '';
-        ok('「N개소」 누르면 아래 팝업: 제목·부모 아코디언(1곳 다름·부제)·표(다른 칸 노랑)·「왜?」', /MMIS와 다른 해역 1곳/.test(pop) && /12:00 기준/.test(pop) && /경북북부앞바다<small>연안바다만 다름<\/small>/.test(pop) && /1곳 다름/.test(pop) &&
-            /<td class="k">특보 종류·단계<\/td><td class="diff">풍랑주의보<\/td><td class="diff">없음<\/td>/.test(pop) && /<td class="k">발표 시각<\/td><td>—<\/td><td>—<\/td>/.test(pop) && /<b>왜\?<\/b><span>통보문에는 이 구역에 아무 특보도 없는데/.test(pop), pop.slice(0, 400));
-        const z = mk(true, J({ updatedAt: '2026-11-16T03:00:00.000Z', bulletins: 0, current: {}, diff: DIFF }));
-        await z.sb.window.setAlertSource('bulletin');
-        ok('쓴 통보문이 0건이면 상이 대신 경고(「특보 없음」과 구분 — 옛 버튼 옆 글에서 옮김)', /⚠ 통보문 0건/.test(z.line.innerHTML) && !/개소/.test(z.line.innerHTML));
-        const c = mk(true, J({ updatedAt: '2026-11-16T03:00:00.000Z', bulletins: 12, current: {}, diff: Object.assign({}, DIFF, { count: 0, zones: [] }) }));
-        await c.sb.window.setAlertSource('bulletin');
-        ok('다른 곳 0개 = 「12:00 기준 MMIS와 상이 없음」(누를 것 없음)', /12:00 기준 MMIS와 상이 없음/.test(c.line.innerHTML) && !/ast-diff-link/.test(c.line.innerHTML));
-        const nd = mk(true, J({ updatedAt: 'x', bulletins: 12, current: {}, diff: null }));
-        await nd.sb.window.setAlertSource('bulletin');
-        ok('비교 전(diff 없음) = 「MMIS와 비교 전」', /MMIS와 비교 전/.test(nd.line.innerHTML));
-        a.sb.window.__alertSourceOnData({ bulletins: 12, diff: Object.assign({}, DIFF, { atMs: AT + 60e3, count: 0, zones: [] }) });
-        ok('자동 새로고침(data.js) 때 상이 줄도 새로(12:01)', /12:01 기준 MMIS와 상이 없음/.test(a.line.innerHTML));
-        await a.sb.window.setAlertSource('mmis');
-        ok('[MMIS]: 주소를 되돌리고 MMIS 로 다시 그림 + 상이 줄 숨김', a.sb.window.__alertSourceUrl === null && a.calls.refresh === 1 && a.calls.render === 2 && a.line.style.display === 'none');
-        a.sb.window.__alertSourceOnData({ bulletins: 12, diff: DIFF });
-        ok('MMIS 로 돌아간 뒤의 새로고침은 상이 줄을 다시 띄우지 않음', a.line.style.display === 'none');
-        const n = mk(true, async () => ({ ok: false, status: 401, json: async () => ({}) }));
-        await n.sb.window.setAlertSource('bulletin');
-        ok('관리자 로그인이 없으면(401) 안내만, 화면은 그대로', /관리자 로그인이 필요/.test(n.calls.alerts[0] || '') && n.calls.flatten.length === 0 && n.sb.window.__alertSourceUrl === undefined);
-        console.log(`\n결과: ${pass} PASS / ${fail} FAIL`);
-        process.exit(fail ? 1 : 0);
-    })().catch((e) => { console.error(e); process.exit(1); });
+    console.log(`\n결과: ${pass} PASS / ${fail} FAIL`);
+    process.exit(fail ? 1 : 0);
 }

@@ -139,6 +139,7 @@ try {
 //   이 없어졌고, 결과적으로 brotli 만 우선 동작했었다 (gzip 클라이언트
 //   는 무의미한 fallback 경로로 흘러갔음).
 // ============================================================================
+const { contentEtag } = require('./services/static_etag');   // 정적 파일 ETag 를 내용 해시로
 const STATIC_GZIP_OPTS = {
     enableBrotli: true,
     orderPreference: ['br', 'gzip'],        // brotli 우선, 없으면 gzip (표준 encodingName)
@@ -172,7 +173,13 @@ const STATIC_GZIP_OPTS = {
         //   3) 이미지 → 7일 캐시(가끔 교체되므로 만료 후 재검증).
         //   4) 그 외 → 안전하게 no-cache.
         //   [주의] fonts.css 자체는 .css(1번)라 no-cache — 폰트 '파일'만 immutable.
+        // [2026-12-05] ETag 를 「크기+mtime」이 아니라 **파일 내용**으로 — 배포마다 mtime 이 바뀌어 안 바뀐 파일까지
+        //   전부 다시 내려가던 것을 막는다(services/static_etag.js). lastModified:false 는 그 짝이다 —
+        //   fresh@0.5.2 가 If-Modified-Since 도 함께 견줘, Last-Modified(=배포 시각)를 내면 표시가 같아도 304 가 안 된다.
+        lastModified: false,
         setHeaders: function (res, filePath) {
+            var contentTag = contentEtag(filePath);
+            if (contentTag) res.setHeader('ETag', contentTag);
             var p = filePath.replace(/\.(gz|br)$/i, '');
             if (/\.(js|css|html|json)$/i.test(p)) {
                 res.setHeader('Cache-Control', 'no-cache');
@@ -269,6 +276,9 @@ app.use(require('./routes/push'));
 app.use(require('./routes/push_test'));
 app.use(require('./routes/location_alert'));  // 위치기반 특보 경보 동의 기록 API (④)
 app.use(require('./routes/risk_errors'));  // 기존 관리자 토큰으로 보호된 사고예측 오류현황
+app.use(require('./routes/tide_year'));   // 관리자 「조석」 탭 — 다음 해 조석 1년치 수집·검토 세션(services/tide_year_job.design.md)
+// 지난 실행에서 남은 수집 자식이 살아 있으면 끝낸다 — 새 서버가 또 띄워 같은 파일에 둘이 쓰지 않게(설계 §9-4)
+try { require('./services/tide_year_job').get().boot(); } catch (e) { console.error('[tide_year] boot 실패:', e && e.message); }
 app.use(require('./routes/data_collection'));  // 관리자 점검 → 데이터 수집현황(수집 목록) — 같은 토큰 인증
 app.use(require('./routes/station_briefing'));  // 활동지점 안전 브리핑(파출소 관할) — 노출 판정·관리자 설정(같은 토큰 인증)
 app.use(require('./routes/bulletin_watch'));  // 통보문 관찰기 기록 내려받기(관리자 토큰) — 관찰용, 특보현황 안 바꿈
@@ -299,7 +309,9 @@ app.use(require('./routes/tide_field'));    // 서해·남해 물빠짐(갯벌 �
 app.use(require('./routes/hazard_rocks'));  // 간출암 잠김경고 API (3시간 이내 잠기는 암초)
 app.use(require('./routes/navigational_warning'));  // 항행경보 현황 API (국립해양조사원)
 app.use(require('./routes/assistant'));     // AI 음성/텍스트 비서 (자연어 질문 → 실데이터 답변)
-app.use(require('./routes/legal'));          // 해양법령 챗봇(나리야) — 관리자 리뷰 검증 API + 현 DB 답변
+app.use(require('./routes/legal'));          // 해양법령 챗봇 — 관리자 리뷰 검증 API + 현 DB 답변
+app.use(require('./routes/fishcond'));      // 뉴스·공지·어황 탭 — 국립수산과학원 어황정보 목록·PDF·쪽 그림 (services/fishcond_collector 가 받아 둠)
+app.use(require('./routes/news'));          // 뉴스·공지·어황 탭 — 오늘의 뉴스 카드·보관 날짜·펼친 횟수 (services/news_collector 가 매시 모음)
 
 // ============================================================================
 // 4. 정기 작업 (Daily Cloud Backup)
@@ -372,7 +384,7 @@ cron.schedule('1 0 * * *', () => {
     } catch (e) { console.error('조석 카운트 리셋 오류:', e.message); }
 }, { timezone: 'Asia/Seoul' });
 
-// ── 나리야(해양법령) 새벽 점검 — 매일 03:00 KST, **하루 하나씩 돌려 가며** (2026-11-16 사용자 확정) ──
+// ── AI 챗봇(해양법령) 새벽 점검 — 매일 03:00 KST, **하루 하나씩 돌려 가며** (2026-11-16 사용자 확정) ──
 // 사용자 원문: 「그럼 격일마다 하도록 하자 하루 개정 하루는 결손 하루는 낡음 이런식으로 새벽 3시마다 돌아가게」
 //   → 날마다 셋 중 하나: 개정감지 → 원문결손 → 원문신선도(낡음) → 다시 개정감지 … 각 점검은 3일에 한 번.
 //   고르는 규칙은 services/nariya_autorun.js nightlyScanFor(KST 날짜 번호 % 3) — 재시작해도 순서가 어긋나지 않는다.
@@ -396,43 +408,46 @@ async function runNariyaNightly() {
     const which = ar.nightlyScanFor(Date.now());
     // 처리 결과 요약 푸시(2026-11-17 사용자 「각 매일마다 모든 사이클이 완료되면 완료되었다는 푸시알림」·「처리결과에 관한 알림」)를 위해 결과를 모은다.
     let scan = null, scanError = null, approved = 0, sweep = null, sweepError = null;
-    try { ar.setHold(true); } catch (e) { console.error('나리야 새벽 점검 — 세션 깨우기 보류 실패(점검은 계속):', e.message); }
+    // 배포 뒤 다시 점검(원문신선도)이 도는 중이면 끝나기를 먼저 기다린다 — law.go.kr 점검 둘이 겹치지 않고,
+    //   원문신선도 차례가 「이미 진행 중」을 실패로 받지 않게. setHold 보다 **먼저** 기다린다(켬/끔 하나라 서로 풀지 않게 · 2026-11-20 검토 M1).
+    try { await require('./services/admrul_fresh_scanner').waitIdle(); } catch (e) { console.error('AI 챗봇 새벽 점검 — 앞선 점검 기다리기 실패(점검은 계속):', e.message); }
+    try { ar.setHold(true); } catch (e) { console.error('AI 챗봇 새벽 점검 — 세션 깨우기 보류 실패(점검은 계속):', e.message); }
     try {
         if (which === 'amend') {
-            console.log('⏰ [Nightly · 개정감지 차례] 나리야 개정 감지 스캔을 시작합니다.');
+            console.log('⏰ [Nightly · 개정감지 차례] AI 챗봇 개정 감지 스캔을 시작합니다.');
             const r = scan = await require('./services/legal_amendment_scanner').runAmendmentScan();
-            console.log(`✅ [나리야 개정감지] 스캔 완료: ${r.scanned}건 조회, ${r.changed}건 변경 발견, ${r.errors}건 오류`);
+            console.log(`✅ [AI 챗봇 개정감지] 스캔 완료: ${r.scanned}건 조회, ${r.changed}건 변경 발견, ${r.errors}건 오류`);
         } else if (which === 'mok') {
-            console.log('⏰ [Nightly · 원문결손 차례] 나리야 원문 결손 점검을 시작합니다.');
+            console.log('⏰ [Nightly · 원문결손 차례] AI 챗봇 원문 결손 점검을 시작합니다.');
             const r = scan = await require('./services/mok_audit_scanner').runMokAuditScan();
             console.log(r.ok
-                ? `✅ [나리야 원문결손] 점검 완료: ${r.checked}계열 대조, 누락 ${r.missing}건(새로 발견 ${r.added}건), 판정불가 ${r.no_answer}건`
-                : `❌ [나리야 원문결손] 점검 실패: ${r.error}`);
+                ? `✅ [AI 챗봇 원문결손] 점검 완료: ${r.checked}계열 대조, 누락 ${r.missing}건(새로 발견 ${r.added}건), 판정불가 ${r.no_answer}건`
+                : `❌ [AI 챗봇 원문결손] 점검 실패: ${r.error}`);
         } else {
-            console.log('⏰ [Nightly · 원문신선도 차례] 나리야 원문 신선도 점검을 시작합니다.');
+            console.log('⏰ [Nightly · 원문신선도 차례] AI 챗봇 원문 신선도 점검을 시작합니다.');
             const r = scan = await require('./services/admrul_fresh_scanner').runFreshnessScan();
             console.log(r.ok
-                ? `✅ [나리야 원문신선도] 점검 완료: ${r.checked}건 대조, 구버전 ${r.stale}건(새로 발견 ${r.added}건), 조회실패 ${r.unknown}건`
-                : `❌ [나리야 원문신선도] 점검 실패: ${r.error}`);
+                ? `✅ [AI 챗봇 원문신선도] 점검 완료: ${r.checked}건 대조, 구버전 ${r.stale}건(새로 발견 ${r.added}건), 조회실패 ${r.unknown}건`
+                : `❌ [AI 챗봇 원문신선도] 점검 실패: ${r.error}`);
         }
     } catch (e) {
         scanError = e.message;
-        console.error(`나리야 새벽 점검(${which}) 오류:`, e.message);
+        console.error(`AI 챗봇 새벽 점검(${which}) 오류:`, e.message);
     } finally {
         // 대기 중이던 개정 카드를 전부 자동 승인한다(2026-11-16 사용자 「아예 전체 승인 버튼 누를 필요 없이 자동 진행되어도 좋고」) —
         //   감지 즉시 승인은 새 카드에만 걸리므로 그 전부터 대기하던 카드는 여기서 줍는다. 세션은 바로 뒤 남은 일 점검이 깨운다.
-        try { approved = ((await require('./services/legal_amendment_scanner').approveAllPending()).approved || []).length; } catch (e) { console.error('나리야 대기 개정 자동 승인 오류:', e.message); }
-        try { ar.setHold(false); } catch (e) { console.error('나리야 새벽 점검 — 세션 깨우기 보류 풀기 실패(6시간 뒤 저절로 풀림):', e.message); }
-        try { sweep = ar.sweep(ar.collectOutstanding()); } catch (e) { sweepError = e.message; console.error('나리야 자동 반영 남은 일 점검 오류:', e.message); }
+        try { approved = ((await require('./services/legal_amendment_scanner').approveAllPending()).approved || []).length; } catch (e) { console.error('AI 챗봇 대기 개정 자동 승인 오류:', e.message); }
+        try { ar.setHold(false); } catch (e) { console.error('AI 챗봇 새벽 점검 — 세션 깨우기 보류 풀기 실패(6시간 뒤 저절로 풀림):', e.message); }
+        try { sweep = ar.sweep(ar.collectOutstanding()); } catch (e) { sweepError = e.message; console.error('AI 챗봇 자동 반영 남은 일 점검 오류:', e.message); }
         // 매일 한 통 — 아무것도 없는 밤에도 「이상 없음」으로 온다(조용한 것과 안 돈 것이 같아 보이지 않게, L-291).
         try {
             const m = ar.nightlySummary({ which, scan, scanError, approved, sweep, sweepError, tomorrow: ar.nightlyScanFor(Date.now() + 24 * 3600000) });
             await require('./services/admin_push').sendAdminPush(m.title, m.body, { type: 'nariya_nightly_done', which, failed: String(m.failed) });
-        } catch (e) { console.error('나리야 새벽 점검 결과 푸시 실패:', e.message); }
+        } catch (e) { console.error('AI 챗봇 새벽 점검 결과 푸시 실패:', e.message); }
     }
 }
 cron.schedule('0 3 * * *', () => {
-    runNariyaNightly().catch((e) => console.error('나리야 새벽 점검 오류:', e.message));
+    runNariyaNightly().catch((e) => console.error('AI 챗봇 새벽 점검 오류:', e.message));
 }, { timezone: 'Asia/Seoul' });
 
 // ============================================================================
@@ -485,6 +500,8 @@ function _gracefulShutdown(signal) {
     } catch (e) {
         console.error('[shutdown] build-gzip 종료 실패:', e && e.message);
     }
+    // [조석 1년치 수집] 자식 프로세스(수집 도구)에도 SIGTERM — 받은 데까지는 도구가 파일에 남긴다(설계 §9-4)
+    try { require('./services/tide_year_job').get().stopAll(); } catch (e) { console.error('[shutdown] 조석 수집 자식 종료 실패:', e && e.message); }
     console.log(`🛑 ${signal} 수신 — graceful shutdown.`);
     process.exit(0);
 }
@@ -509,6 +526,20 @@ app.listen(PORT, '0.0.0.0', () => {
     // - cctvSeafogRouter.kickoffInitialFetch(): 해무 CCTV 첫 수집 (외부 API 호출)
     // 각 작업의 실패는 console.error 로만 기록하고 다른 작업/응답에 영향 주지 않는다.
     setImmediate(() => {
+        // 배포로 이미지 안 대기 목록·위키가 옛 내용으로 돌아간 것을, 볼륨의 승인 이력으로 다시 맞춘다(routes/legal.js · 2026-11-19)
+        try {
+            require('./routes/legal').replayApprovalsOnStart();
+        } catch (e) {
+            console.error('[startup] 승인 이력 다시 맞추기 실패:', e && e.message);
+        }
+        // 원문신선도 — 배포로 고친 원문이 올라왔으면 점검을 스스로 한 번 돌려 카드를 닫는다(services/admrul_fresh_scanner.js · 2026-11-20)
+        //   사장님 「지금점검도 자동으로 하는 로직을 만들면 좋겠는데?」. 운영 서버에서만 돈다. 실패해도 서버는 그대로.
+        try {
+            require('./services/admrul_fresh_scanner').rescanIfFixesDeployed()
+                .catch((e) => console.error('[startup] 원문신선도 배포 뒤 점검 오류:', e && e.message));
+        } catch (e) {
+            console.error('[startup] 원문신선도 배포 뒤 점검 시작 실패:', e && e.message);
+        }
         // VM 대신 이 서버 안에서 Codex(ChatGPT) 작업자 띄우기 — 시크릿 CODEX_AUTH_JSON 이 있을 때만 (services/codex_inproc.js)
         try {
             require('./services/codex_inproc').start(PORT);
@@ -541,19 +572,28 @@ app.listen(PORT, '0.0.0.0', () => {
         // 기상청 해수욕장 단기예보·수온 — 운영에서만 발표 15분 뒤(02:15·05:15·…·23:15 KST) 419곳(설계서 §18, 2026-10-18)
         try { require('./services/beach_weather_collector').start(); }
         catch (_) { console.error('[startup] 해수욕장 날씨 수집기 시작 실패'); }
+        // 국립수산과학원 어황정보 — 운영에서만 시작 직후 한 번·매시 7분(KST) 확인, 새 글 PDF 를 받아 쪽 그림으로(services/fishcond_collector.js, 2026-11-21)
+        try { require('./services/fishcond_collector').start(); }
+        catch (_) { console.error('[startup] 어황정보 수집기 시작 실패'); }
+        // 오늘의 뉴스 — 운영에서만 시작 2분 뒤 한 번·매시 2분(KST) 네이버 뉴스 수집 + AI 판정(관리자 「AI 모델 설정 ⑦」 순서) — services/news_collector.js(2026-11-21)
+        try { require('./services/news_collector').start(); }
+        catch (_) { console.error('[startup] 오늘의 뉴스 수집기 시작 실패'); }
         // 활동지점 안전 브리핑 — 운영에서만 1분 점검(08:00·17:30·23:00 KST + 특보 변경). 시작 때 계산·외부 호출은 없다(첫 점검 1분 뒤).
         try { require('./services/station_briefing').start(); }
         catch (_) { console.error('[startup] 활동지점 안전 브리핑 시작 실패'); }
         // 서버 디스크(Fly 볼륨) 사용량 — 운영에서만 10분마다, 80% 넘으면 관리자 푸시 1통(2026-11-15 ENOSPC 뒤 사용자 결정 — services/disk_usage.js)
         try { require('./services/disk_usage').start(); }
         catch (_) { console.error('[startup] 디스크 사용량 점검 시작 실패'); }
-        // 나리야 자동 반영 — 파일에 남은 대기(pending)·잠금을 되살려 10분 타이머·잠금 만료 타이머를 다시 건다(services/nariya_autorun.js, 2026-11-15).
+        // AI 챗봇 자동 반영 — 파일에 남은 대기(pending)·잠금을 되살려 10분 타이머·잠금 만료 타이머를 다시 건다(services/nariya_autorun.js, 2026-11-15).
         //   발사·푸시는 운영 앱(FLY_APP_NAME === 'seagnal-server')에서만 한다 — 스테이징·개발은 콘솔 한 줄.
         try { require('./services/nariya_autorun').start(); }
-        catch (e) { console.error('[startup] 나리야 자동 반영 복원 실패:', e && e.message); }
+        catch (e) { console.error('[startup] AI 챗봇 자동 반영 복원 실패:', e && e.message); }
         // 자동 반영 PR 의 조건부 자동 머지 — 검사를 기다리던 PR 의 확인 타이머를 되살린다(services/nariya_pr_merge.js, 2026-11-16 C).
         try { require('./services/nariya_pr_merge').start(); }
-        catch (e) { console.error('[startup] 나리야 PR 자동 머지 복원 실패:', e && e.message); }
+        catch (e) { console.error('[startup] AI 챗봇 PR 자동 머지 복원 실패:', e && e.message); }
+        // 브리핑 누적 오류 자동 처리 PR 도 같은 머지 담당(종류 briefing — 설계서 §11.10.59) — 검사를 기다리던 PR 의 확인 타이머를 되살린다.
+        try { require('./services/nariya_pr_merge').forBriefing().start(); }
+        catch (e) { console.error('[startup] 브리핑 오류 자동 처리 PR 자동 머지 복원 실패:', e && e.message); }
 
         // 해구별예측(소해구) 시정 캐시: 디스크 로드 + 런 변경 시에만 수집(자동 갱신).
         try {
@@ -644,6 +684,9 @@ app.listen(PORT, '0.0.0.0', () => {
         //   - 빌드 완료 전 정적 자원 요청이 오면 .gz/.br 가 없어
         //     express-static-gzip 이 원본 파일로 자동 fallback (정상 응답).
         //   - mtime 비교로 이미 최신이면 빠르게 종료하므로 재시작 부담 미미.
+        //   - ★2026-12-05: 압축은 이제 이미지 빌드 때 끝낸다(Dockerfile 의 build-gzip 줄). 운영에서는
+        //     여기서 「이미 최신」으로 건너뛴다. 조석 지점 파일이 들어온 뒤 누를 양이 약 170MB 가 되어
+        //     배포마다 운영 머신이 17분 넘게 압축에 매달려 응답이 멈췄기 때문이다. 이 실행은 안전망으로 남긴다.
         //   - 자식 stdout/stderr 는 메인 로그로 그대로 흘려보낸다.
         //   - 자식 실패해도 서버는 계속 가동 (압축본 없는 상태로 동작).
         // ====================================================================

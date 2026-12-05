@@ -64,6 +64,15 @@ const ADMIN_TOKEN_KEY = 'seagnal_admin_token';
  * @param {string} reason - 'login'|'logout'|'mode'|'device' (사건 detail 에 실림) @returns {void}
  * [연계] → forecast/station-briefing/station_briefing.js init(사건을 듣는다)
  */
+
+/**
+ * 관리자 화면에 보일 구역 이름 — 기상청이 「전남…」 앞바다 5곳을 「전남광주…」로 이름만 바꿨다(2026-11-28, 코드·내부 이름 그대로).
+ *   글자로 보이는 곳에만 쓴다. onclick·서버로 보내는 값은 내부 이름 그대로 둔다(특보 나무·구독 열쇠가 내부 이름이다).
+ * 예: _zoneLabel('전남북부서해앞바다') → '전남광주북부서해앞바다' · _zoneLabel('부산앞바다') → '부산앞바다'
+ * @param {string} z @returns {string} [연계] → js/core/zone_split.js displayName (사용자 2026-11-28 「고쳐」)
+ */
+function _zoneLabel(z) { return (window.ZoneSplit && window.ZoneSplit.displayName) ? window.ZoneSplit.displayName(z) : z; }
+
 function _notifyAdminChange(reason) {
     try { document.dispatchEvent(new CustomEvent('seagnal-admin-change', { detail: { reason: reason } })); }
     catch (e) { console.warn('[admin] 관리자 상태 변경 알림 실패:', e && e.message); }
@@ -139,7 +148,10 @@ window.fetch = function adminAwareFetch(input, init) {
     } catch (_) { /* 무시 */ }
 
     // /api/admin/* 외에, 관리자 전용으로 보호된 설문 백업/복구 라우트도 토큰 자동 첨부 대상.
-    const isAdminApi = url.indexOf('/api/admin/') !== -1 || url.indexOf('/api/surveys/backup/') !== -1;
+    // ★2026-11-20 푸시 발송·발송 기록 주소도 관리자 확인을 받게 됐다(routes/push.js requireAdminOrInternal) —
+    //   이름이 /api/admin/ 으로 시작하지 않아 여기서 따로 고른다. 조회(GET /api/push-history)에 붙어도 해가 없다.
+    const isPushAdminApi = url.indexOf('/api/push-custom') !== -1 || url.indexOf('/api/push-typhoon') !== -1 || url.indexOf('/api/push-history') !== -1;
+    const isAdminApi = url.indexOf('/api/admin/') !== -1 || url.indexOf('/api/surveys/backup/') !== -1 || isPushAdminApi;
     const isExempt = isAdminApi && (
         url.indexOf('/api/admin/login') !== -1 ||
         url.indexOf('/api/admin/maintenance-bypass-verify') !== -1
@@ -554,7 +566,9 @@ window.showUnifiedAdminModal = function (initialTab = 'alert') {
         { id: 'storage', name: '저장소', icon: 'fa-database' },
         { id: 'ai', name: 'AI', icon: 'fa-robot' },
         { id: 'locstatus', name: '위치 기반', icon: 'fa-location-dot' },
-        { id: 'zone-editor', name: '구역 편집', icon: 'fa-draw-polygon' }
+        { id: 'zone-editor', name: '구역 편집', icon: 'fa-draw-polygon' },
+        // [조석] 다음 해 조석 1년치 수집·검토 세션(2026-11-29 사용자 시안 — admin_tide_year.js · 서버 routes/tide_year.js)
+        { id: 'tide', name: '조석', icon: 'fa-water' }
     ];
 
     const modal = document.createElement('div');
@@ -629,6 +643,8 @@ window.showUnifiedAdminModal = function (initialTab = 'alert') {
 
     // [저장소 N 뱃지] 서버 디스크가 80% 이상이면 「저장소」 탭에 N (admin_collect.js refreshStorageBadge — 2026-11-15)
     if (typeof refreshStorageBadge === 'function') refreshStorageBadge();
+    // [조석 N 뱃지] 사람이 볼 일(세션 연결 미설정·검토 실패·사용자 결정 필요·진전 없음)이 있으면 (admin_tide_year.js)
+    if (typeof refreshTideYearBadge === 'function') refreshTideYearBadge();
 
     // [v7 정리] 수집 실패 팝업 제거 — 오류 로그 탭에서 의심 사례 결정 UI 로 대체.
     //   (의심 사례 push 가 별도로 발사되므로 별도 팝업 불필요)
@@ -646,7 +662,7 @@ window.switchUnifiedAdminTab = function (tabId) {
     const body = document.getElementById('unified-admin-body');
     if (!body) return;
 
-    // [나리야 전체화면] 메인 탭을 옮기면 일단 해제한다 — AI 탭이면 switchAiSubTab 이 곧바로 다시 붙인다.
+    // [AI 챗봇 전체화면] 메인 탭을 옮기면 일단 해제한다 — AI 탭이면 switchAiSubTab 이 곧바로 다시 붙인다.
     const _modal = document.getElementById('unified-admin-modal');
     if (_modal) _modal.classList.remove('admin-fullscreen');
 
@@ -686,6 +702,10 @@ window.switchUnifiedAdminTab = function (tabId) {
             // 저장소 탭 (서버 디스크 · Cloudinary · Google Cloud Storage 사용량)
             // → admin_collect.js의 renderUnifiedStorageContent()에서 렌더링
             renderUnifiedStorageContent(body);
+        } else if (tabId === 'tide') {
+            // [조석] 다음 해 조석 1년치 수집 게이지·검토 하위 탭 (js/admin/admin_tide_year.js)
+            if (typeof renderTideYearTab === 'function') renderTideYearTab(body);
+            else body.innerHTML = '<div style="padding:20px;color:#fca5a5;">조석 모듈(admin_tide_year.js)이 로드되지 않았습니다.</div>';
         } else if (tabId === 'ai') {
             renderUnifiedAiTab(body);
         } else if (tabId === 'locstatus') {
@@ -701,24 +721,11 @@ window.switchUnifiedAdminTab = function (tabId) {
 };
 
 // ============================================================================
-// AI 탭 — Gemini 호출량 + AI 비서 테스트 호출 + 음성 권한 토글
+// AI 탭 — Gemini 호출량 + AI 비서 테스트 호출 + 위치 권한
 // ----------------------------------------------------------------------------
 //  보안: 이 탭은 관리자만 진입 가능. AI 도구는 공개/사용자 데이터 한정이며
 //        관리자 기능에는 접근하지 않는다(서버 측 도구 카탈로그에서 제외됨).
 // ============================================================================
-// 전역 디버그 로그 버퍼 — 앱 내 "테스트" 하위탭에서 열람·JSON 복사 (휴대폰-PC 연결 불요).
-//   ⚠2026-11-03 「테스트」 하위탭 삭제로 지금은 읽는 곳이 없다(AI 비서가 쌓기만 함 — 메모리 300건 한도, 남겨 둠).
-//   네이티브 logcat 대신 voskState 이벤트·엔진 선택·권한·에러를 메모리에 적재해 사장님이
-//   관리자 화면에서 바로 보고 JSON 으로 복사·공유한다. 페이지 새로고침 시 소멸(휘발).
-window.SeagnalDebug = window.SeagnalDebug || (function () {
-    var BUF = [], MAX = 300;
-    return {
-        push:  function (tag, data) { try { BUF.push({ ts: Date.now(), tag: String(tag), data: data }); if (BUF.length > MAX) BUF.shift(); } catch (e) { /* 진단 버퍼 쌓기다 — 여기서 던져도 관리자 화면 동작을 멈추면 안 된다 */ } },
-        all:   function () { return BUF.slice(); },
-        clear: function () { BUF.length = 0; }
-    };
-})();
-
 // AI 탭 호스트 — [AI 비서] / [AI 챗봇] / [AI 브리핑] 하위탭(「테스트」는 2026-11-03 삭제). 시연 탭과 동일한 하위탭 패턴.
 //   「AI 브리핑」(2026-10-16, 설계서 §11.6 결정 16 — U61 「사고 분석·예측」 이름 대체)은 admin_station_briefing.js 가 그린다.
 //   「AI 사고예측(오류현황)」은 2026-10-15 사용자 결정으로 점검 → 데이터 수집현황 아래로 옮겼다
@@ -751,7 +758,7 @@ window.switchAiSubTab = function (which) {
     });
     var sub = document.getElementById('ai-subtab-body');
     if (!sub) return;
-    // [나리야 전체화면] 챗봇 콘솔만 화면 가득. 다른 하위탭으로 돌아가면 종전 크기로 되돌린다.
+    // [AI 챗봇 전체화면] 챗봇 콘솔만 화면 가득. 다른 하위탭으로 돌아가면 종전 크기로 되돌린다.
     //   (모달 폭은 style.css 의 `#unified-admin-modal.admin-fullscreen` 이 정한다)
     var _m = document.getElementById('unified-admin-modal');
     if (_m) _m.classList.toggle('admin-fullscreen', which === 'chatbot');
@@ -768,9 +775,9 @@ window.switchAiSubTab = function (which) {
         else sub.innerHTML = '<div style="padding:20px;color:#fca5a5;">AI 모델 설정 모듈(js/admin/admin_bulletin_ai.js)이 로드되지 않았습니다.</div>';
     }
     else if (which === 'chatbot') {
-        // [AI 챗봇] 나리야 법령 챗봇 관리 콘솔 — 지식 방 브라우저 + 리뷰 검토센터(승인/교정) + 노출토글 (js/ai-chat/ai_chat.js)
+        // [AI 챗봇] AI 법령 챗봇 관리 콘솔 — 지식 방 브라우저 + 리뷰 검토센터(승인/교정) + 노출토글 (js/ai-chat/ai_chat.js)
         if (window.NariyaChat && window.NariyaChat.renderAdminInto) window.NariyaChat.renderAdminInto(sub);
-        else sub.innerHTML = '<div style="padding:20px;color:#fca5a5;">나리야 모듈(js/ai-chat/ai_chat.js)이 로드되지 않았습니다.</div>';
+        else sub.innerHTML = '<div style="padding:20px;color:#fca5a5;">AI 챗봇 모듈(js/ai-chat/ai_chat.js)이 로드되지 않았습니다.</div>';
     }
     else renderAiAssistantSubtab(sub);
 };
@@ -907,13 +914,6 @@ async function renderAiAssistantSubtab(container) {
         <div style="background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08);border-radius:12px;padding:14px;margin-bottom:14px;">
             <div style="font-size:0.85rem;color:#94a3b8;margin-bottom:10px;"><i class="fa-solid fa-shield-halved"></i> 권한 관리</div>
 
-            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
-                <i class="fa-solid fa-microphone" style="color:#22d3ee;width:16px;"></i>
-                <span style="font-size:0.85rem;color:#cbd5e1;">마이크</span>
-                <span id="ai-perm-mic" style="font-size:0.8rem;color:#94a3b8;">확인 중…</span>
-                <button id="ai-perm-mic-req" style="padding:5px 10px;background:#3b82f6;color:#fff;border:none;border-radius:6px;font-size:0.75rem;cursor:pointer;">권한 요청</button>
-                <button id="ai-perm-mic-set" style="padding:5px 10px;background:#64748b;color:#fff;border:none;border-radius:6px;font-size:0.75rem;cursor:pointer;display:none;">설정 열기</button>
-            </div>
             <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
                 <i class="fa-solid fa-location-dot" style="color:#34d399;width:16px;"></i>
                 <span style="font-size:0.85rem;color:#cbd5e1;">위치(GPS)</span>
@@ -922,16 +922,6 @@ async function renderAiAssistantSubtab(container) {
                 <button id="ai-perm-gps-set" style="padding:5px 10px;background:#64748b;color:#fff;border:none;border-radius:6px;font-size:0.75rem;cursor:pointer;display:none;">설정 열기</button>
             </div>
             <div style="font-size:0.72rem;color:#64748b;margin-top:6px;">거부했어도 "권한 요청"을 다시 누르거나, 막혔으면 "설정 열기"로 직접 허용할 수 있습니다.</div>
-
-            <hr style="border:none;border-top:1px solid rgba(255,255,255,.08);margin:12px 0;">
-            <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
-                <i class="fa-solid fa-tower-broadcast" style="color:#22d3ee;"></i>
-                <span style="font-size:0.85rem;color:#cbd5e1;">음성 비서(나리야)</span>
-                <span id="ai-voice-status" style="font-size:0.8rem;color:#94a3b8;">상태 확인 중…</span>
-                <button id="ai-voice-toggle" style="padding:6px 14px;background:#22d3ee;color:#04263b;border:none;border-radius:8px;font-weight:700;cursor:pointer;">켜기</button>
-            </div>
-            <div style="font-size:0.72rem;color:#64748b;margin-top:6px;">켜면 백그라운드에서 "나리야" 호출을 대기합니다. (앱에서만 동작)</div>
-            <div id="ai-voice-engine" style="font-size:0.78rem;color:#94a3b8;margin-top:8px;display:none;"></div>
         </div>
 
         <div style="background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08);border-radius:12px;padding:14px;">
@@ -952,7 +942,7 @@ async function renderAiAssistantSubtab(container) {
                 </span>
             </div>
             <div id="ai-log-list" style="max-height:300px;overflow-y:auto;font-size:0.82rem;color:#cbd5e1;line-height:1.5;">불러오는 중…</div>
-            <div style="font-size:0.7rem;color:#64748b;margin-top:6px;">백그라운드 "나리야" 대화 포함. 서버 메모리에만 임시 보관(재시작 시 소멸).</div>
+            <div style="font-size:0.7rem;color:#64748b;margin-top:6px;">서버 메모리에만 임시 보관(재시작 시 소멸).</div>
         </div>
     `;
 
@@ -962,7 +952,7 @@ async function renderAiAssistantSubtab(container) {
         const d = await r.json();
         const u = d.usage || {};
         const keyTxt = (d.keys || []).map(k => `${k.label}${k.onCooldown ? '(쿨다운)' : ''}`).join(', ') || '없음';
-        // 나리야 법률봇(Legal-Ask)은 모델이 gemini-2.5-flash로 고정돼 있어 실측 토큰으로
+        // AI 법률봇(Legal-Ask)은 모델이 gemini-2.5-flash로 고정돼 있어 실측 토큰으로
         // 오늘자 비용을 바로 환산할 수 있다(단가는 legal_retriever.js 상단 주석과 동일 출처).
         const lt = u.byCallerTokens && u.byCallerTokens['Legal-Ask'];
         const legalCostTxt = lt
@@ -976,10 +966,10 @@ async function renderAiAssistantSubtab(container) {
         document.getElementById('ai-usage-content').textContent = '호출량을 불러오지 못했습니다: ' + e.message;
     }
 
-    // 2) 권한 관리 — 마이크/위치 권한 상태·요청·설정열기 (거부해도 재요청 가능)
+    // 2) 권한 관리 — 위치 권한 상태·요청·설정열기 (거부해도 재요청 가능)
+    //    (마이크 권한·음성 비서 켜기는 2026-11-19 사용자 지시로 삭제 — 앱에서 마이크를 쓰지 않는다)
     (function () {
         const P = (window.Capacitor && window.Capacitor.Plugins) ? window.Capacitor.Plugins : null;
-        const Native = P && P.SeagnalAssistant ? P.SeagnalAssistant : null;   // 마이크(@Permission) 보유
         const Geo = P && P.Geolocation ? P.Geolocation : null;               // 위치
         const Settings = P && P.NativeSettings ? P.NativeSettings : null;    // 앱 설정 열기
         const label = (s) => s === 'granted' ? '허용됨' : (s === 'denied' ? '거부됨' : '미요청');
@@ -1003,146 +993,7 @@ async function renderAiAssistantSubtab(container) {
             });
             setEl.addEventListener('click', openSettings);
         }
-        wire(Native, 'microphone', { st: 'ai-perm-mic', req: 'ai-perm-mic-req', set: 'ai-perm-mic-set' });
         wire(Geo, 'location', { st: 'ai-perm-gps', req: 'ai-perm-gps-req', set: 'ai-perm-gps-set' });
-
-        // 음성 비서(나리야) on/off 토글 — Vosk 모델 다운로드 다이얼로그·진행률·연속성 지원
-        const st = document.getElementById('ai-voice-status');
-        const btn = document.getElementById('ai-voice-toggle');
-        const engineEl = document.getElementById('ai-voice-engine');
-        if (!Native) { st.textContent = '앱(안드로이드)에서만 사용 가능'; btn.disabled = true; btn.style.opacity = .5; return; }
-        let running = false;
-        const render = () => { st.textContent = running ? '켜짐 — "나리야" 대기 중' : '꺼짐'; st.style.color = running ? '#34d399' : '#94a3b8'; btn.textContent = running ? '끄기' : '켜기'; };
-
-        // [#39] 현재 실제 선택된 호출어 엔진 표시 — 폴백(안드로이드 기본) 여부를 눈으로 확인.
-        const ENGINE_LABEL = {
-            porcupine: { txt: '현재 엔진: Porcupine ✅ (저전력 호출어)', color: '#34d399' },
-            vosk:      { txt: '현재 엔진: Vosk ✅ (오프라인 한국어)',     color: '#34d399' },
-            android:   { txt: '현재 엔진: 안드로이드 기본 ⚠️ (폴백 — Vosk 모델 미설치)', color: '#fbbf24' }
-        };
-        const refreshEngine = () => {
-            if (!engineEl) return;
-            if (!running || !Native.getCapabilities) { engineEl.style.display = 'none'; return; }
-            Native.getCapabilities().then(cap => {
-                window.SeagnalDebug.push('getCapabilities', cap);
-                const e = ENGINE_LABEL[cap && cap.activeEngine];
-                if (e) { engineEl.textContent = e.txt; engineEl.style.color = e.color; engineEl.style.display = 'block'; }
-                else { engineEl.style.display = 'none'; }
-            }).catch(err => { window.SeagnalDebug.push('getCapabilities.error', String(err && err.message || err)); engineEl.style.display = 'none'; });
-        };
-        Native.isEnabled().then(x => { running = !!(x && x.running); render(); refreshEngine(); }).catch(render);
-
-        // ── Vosk 다운로드 다이얼로그 (assistant.js 의 흐름을 admin.js 토글에도 동일 적용) ──
-        let dl = null;
-        const buildDialog = () => {
-            if (dl) return dl;
-            const root = document.createElement('div');
-            root.id = 'admin-vosk-dl';
-            root.style.cssText = 'position:fixed;inset:0;z-index:100000;background:rgba(0,0,0,.55);display:none;align-items:center;justify-content:center;padding:16px;font-family:-apple-system,BlinkMacSystemFont,Roboto,"Noto Sans KR",sans-serif;';
-            root.innerHTML =
-                '<div style="background:#0b1f33;border:1px solid rgba(56,189,248,.45);border-radius:16px;padding:18px;max-width:420px;width:100%;color:#e6f1ff;box-shadow:0 18px 50px rgba(0,0,0,.6);">' +
-                  '<div id="vdl-title" style="font-size:15px;font-weight:700;margin-bottom:8px;"></div>' +
-                  '<div id="vdl-body" style="font-size:13.5px;line-height:1.55;color:#cfe2f3;"></div>' +
-                  '<div id="vdl-progress" style="display:none;margin-top:12px;height:8px;background:rgba(255,255,255,.08);border-radius:6px;overflow:hidden;"><div id="vdl-bar" style="height:100%;width:0%;background:#38bdf8;transition:width .25s ease;"></div></div>' +
-                  '<div id="vdl-pct" style="display:none;margin-top:6px;font-size:12px;color:#a9c3d8;text-align:right;"></div>' +
-                  '<label id="vdl-wifi" style="display:none;margin-top:12px;font-size:12.5px;color:#a9c3d8;cursor:pointer;"><input type="checkbox" id="vdl-wifi-chk" checked style="vertical-align:middle;margin-right:6px;">Wi-Fi 에서만 다운로드 (체크 해제 시 모바일 데이터 사용)</label>' +
-                  '<div id="vdl-actions" style="display:flex;gap:8px;justify-content:flex-end;margin-top:14px;"></div>' +
-                '</div>';
-            document.body.appendChild(root);
-            dl = { root, title: root.querySelector('#vdl-title'), body: root.querySelector('#vdl-body'), actions: root.querySelector('#vdl-actions'), wifi: root.querySelector('#vdl-wifi'), wifiChk: root.querySelector('#vdl-wifi-chk'), progress: root.querySelector('#vdl-progress'), bar: root.querySelector('#vdl-bar'), pct: root.querySelector('#vdl-pct') };
-            return dl;
-        };
-        const mkBtn = (label, primary) => { const b = document.createElement('button'); b.textContent = label; b.style.cssText = 'padding:8px 14px;border-radius:10px;border:0;font-size:13.5px;font-weight:600;cursor:pointer;' + (primary ? 'background:#38bdf8;color:#04263b;' : 'background:rgba(255,255,255,.08);color:#cfe2f3;'); return b; };
-        const hideDialog = () => { if (dl) dl.root.style.display = 'none'; };
-        const showDialog = (kind, opts) => {
-            const d = buildDialog(); opts = opts || {};
-            d.actions.innerHTML = ''; d.wifi.style.display = 'none'; d.progress.style.display = 'none'; d.pct.style.display = 'none';
-            if (kind === 'prompt') {
-                d.title.textContent = '음성 지원 데이터 다운로드';
-                d.body.textContent = '"나리야" 호출어를 사용하려면 한국어 음성 모델(약 80MB)을 한 번 다운로드해야 합니다. 다운로드는 백그라운드로 진행되며 그동안 앱은 평소처럼 사용할 수 있습니다.';
-                d.wifi.style.display = 'block'; d.wifiChk.checked = true;
-                const later = mkBtn('나중에', false); later.addEventListener('click', hideDialog);
-                const go = mkBtn('지금 다운로드', true);
-                go.addEventListener('click', () => { showDialog('progress', { percent: 0 }); Native.requestVoskDownload({ allowMobile: !d.wifiChk.checked }); });
-                d.actions.appendChild(later); d.actions.appendChild(go);
-            } else if (kind === 'progress') {
-                d.title.textContent = '음성 지원 데이터 준비 중';
-                d.body.textContent = '음성 지원을 하기 위한 데이터를 다운로드 중입니다. 앱은 평소처럼 사용하셔도 됩니다.';
-                d.progress.style.display = 'block'; d.pct.style.display = 'block';
-                const p = Math.max(0, Math.min(100, opts.percent|0));
-                d.bar.style.width = p + '%'; d.pct.textContent = p + '%';
-                const cancel = mkBtn('취소', false); cancel.addEventListener('click', () => { if (Native.cancelVoskDownload) Native.cancelVoskDownload(); hideDialog(); });
-                const hide = mkBtn('숨기기', true); hide.addEventListener('click', hideDialog);
-                d.actions.appendChild(cancel); d.actions.appendChild(hide);
-            } else if (kind === 'wifiRequired') {
-                d.title.textContent = 'Wi-Fi 가 필요합니다';
-                d.body.textContent = opts.message || '현재 Wi-Fi 에 연결돼 있지 않습니다. Wi-Fi 연결 후 다시 시도하거나, 모바일 데이터로 받을 수 있습니다.';
-                const close = mkBtn('닫기', false); close.addEventListener('click', hideDialog);
-                const mobile = mkBtn('데이터로 받기', true);
-                mobile.addEventListener('click', () => { showDialog('progress', { percent: 0 }); Native.requestVoskDownload({ allowMobile: true }); });
-                d.actions.appendChild(close); d.actions.appendChild(mobile);
-            } else if (kind === 'failed') {
-                d.title.textContent = '다운로드 실패';
-                d.body.textContent = opts.message || '다운로드에 실패했습니다. 잠시 후 다시 시도해 주세요.';
-                const c2 = mkBtn('닫기', false); c2.addEventListener('click', hideDialog);
-                const retry = mkBtn('재시도', true); retry.addEventListener('click', () => showDialog('prompt'));
-                d.actions.appendChild(c2); d.actions.appendChild(retry);
-            }
-            d.root.style.display = 'flex';
-        };
-        const doEnable = () => {
-            btn.disabled = true;
-            let profile = '{}'; try { profile = localStorage.getItem('seagnal_profile') || '{}'; } catch (e) { /* 사생활 모드면 던진다 — 프로필 없이 기본값 {} 으로 보낸다 */ }
-            Native.enable({ serverUrl: location.origin, profile })
-                .then(x => { running = x ? !!x.running : true; render(); refreshEngine(); setTimeout(refreshEngine, 600); })
-                .catch(e => { st.textContent = '오류: ' + (e && e.message ? e.message : '권한/서비스 실패'); st.style.color = '#fbbf24'; })
-                .then(() => { btn.disabled = false; });
-        };
-        // [#40] 모델 다운로드 READY 시, 이미 가동 중(폴백)이면 서비스를 재기동해 Vosk 로 자동 전환.
-        //   onCreate 의 엔진 선택은 부팅 시 1회뿐이라 가동 중 READY 가 되어도 재선택되지 않는다.
-        const reEnableForVosk = () => {
-            btn.disabled = true;
-            Native.disable()
-                .then(() => { let profile = '{}'; try { profile = localStorage.getItem('seagnal_profile') || '{}'; } catch (e) { /* 같은 까닭 — 프로필을 못 읽어도 켜기 자체는 진행한다 */ }
-                              return Native.enable({ serverUrl: location.origin, profile }); })
-                .then(x => { running = x ? !!x.running : true; render(); refreshEngine(); setTimeout(refreshEngine, 600); })
-                .catch(() => {})
-                .then(() => { btn.disabled = false; });
-        };
-        // 모델 상태 이벤트 구독 — 진행률·완료·실패 다이얼로그 반영
-        if (Native.addListener) {
-            Native.addListener('voskState', e => {
-                window.SeagnalDebug.push('voskState', e);
-                const s = e && e.state;
-                if (s === 'DOWNLOADING')        showDialog('progress', { percent: e.progress|0 });
-                else if (s === 'READY')         { hideDialog(); if (!running) doEnable(); else reEnableForVosk(); }
-                else if (s === 'WIFI_REQUIRED') showDialog('wifiRequired', { message: e.message });
-                else if (s === 'FAILED')        showDialog('failed', { message: e.message });
-            });
-        }
-
-        btn.addEventListener('click', () => {
-            window.SeagnalDebug.push('voiceToggle.click', { wasRunning: running });
-            if (running) {
-                btn.disabled = true;
-                Native.disable()
-                    .then(x => { running = x ? !!x.running : false; render(); refreshEngine(); if (window.__nariyaOverlayHide) window.__nariyaOverlayHide(); })
-                    .catch(e => { st.textContent = '오류: ' + (e && e.message ? e.message : ''); })
-                    .then(() => { btn.disabled = false; });
-                return;
-            }
-            // ON — capabilities 분기
-            if (!Native.getCapabilities) { doEnable(); return; }  // 구버전 호환
-            Native.getCapabilities().then(cap => {
-                window.SeagnalDebug.push('getCapabilities', cap);
-                if (cap && cap.porcupineAvailable) { doEnable(); return; }
-                const v = (cap && cap.vosk) || { state: 'NOT_DOWNLOADED' };
-                if (v.state === 'READY')         { doEnable(); return; }
-                if (v.state === 'DOWNLOADING')   { showDialog('progress', { percent: v.progress|0 }); return; }
-                if (v.state === 'WIFI_REQUIRED') { showDialog('wifiRequired', { message: v.message }); return; }
-                showDialog('prompt');  // NOT_DOWNLOADED / FAILED
-            }).catch(() => doEnable());
-        });
     })();
 
     // 3) 테스트 호출 (기존 /api/assistant/ask 사용)
@@ -2317,7 +2168,7 @@ function buildZoneAccordion(zoneName, alerts) {
             <div onclick="toggleEfAccordion('${zoneId}')" style="padding:8px 10px;display:flex;align-items:center;cursor:pointer;user-select:none;background:rgba(255,255,255,0.02);">
                 <span style="width:6px;height:6px;border-radius:50%;background:${indicatorColor};margin-right:8px;flex-shrink:0;"></span>
                 <i class="fa-solid fa-chevron-right ef-arrow" id="arrow-${zoneId}" style="font-size:0.6rem;width:13px;transition:transform 0.2s;color:#64748b;"></i>
-                <span style="color:#ddd;font-size:0.85rem;">${zoneName}</span>
+                <span style="color:#ddd;font-size:0.85rem;">${_zoneLabel(zoneName)}</span>
                 ${countText}
             </div>
             <div id="${zoneId}" style="display:none;padding:8px;background:rgba(0,0,0,0.2);">
@@ -2569,7 +2420,7 @@ window.openAddAlertModal = function (zoneName) {
                 <button onclick="document.getElementById('manual-alert-modal').remove()" style="background:rgba(255,255,255,0.2);border:none;color:#fff;width:28px;height:28px;border-radius:50%;cursor:pointer;font-size:1rem;display:flex;align-items:center;justify-content:center;">&times;</button>
             </div>
             <div style="padding:18px;">
-                <div style="color:#94a3b8;font-size:0.82rem;margin-bottom:12px;"><i class="fa-solid fa-location-dot"></i> ${zoneName}</div>
+                <div style="color:#94a3b8;font-size:0.82rem;margin-bottom:12px;"><i class="fa-solid fa-location-dot"></i> ${_zoneLabel(zoneName)}</div>
                 <div style="margin-bottom:12px;">
                     <label style="display:block;color:#94a3b8;font-size:0.8rem;margin-bottom:4px;">특보 종류</label>
                     <select id="ma-warnType" style="width:100%;padding:10px;background:rgba(0,0,0,0.3);border:1px solid rgba(255,255,255,0.1);border-radius:8px;color:#fff;font-size:0.9rem;">
@@ -2637,7 +2488,7 @@ window.openEditAlertModal = function (zoneName, alertIdx) {
                 <button onclick="document.getElementById('manual-alert-modal').remove()" style="background:rgba(255,255,255,0.2);border:none;color:#fff;width:28px;height:28px;border-radius:50%;cursor:pointer;font-size:1rem;display:flex;align-items:center;justify-content:center;">&times;</button>
             </div>
             <div style="padding:18px;">
-                <div style="color:#94a3b8;font-size:0.82rem;margin-bottom:12px;"><i class="fa-solid fa-location-dot"></i> ${zoneName}</div>
+                <div style="color:#94a3b8;font-size:0.82rem;margin-bottom:12px;"><i class="fa-solid fa-location-dot"></i> ${_zoneLabel(zoneName)}</div>
                 <div style="margin-bottom:12px;">
                     <label style="display:block;color:#94a3b8;font-size:0.8rem;margin-bottom:4px;">특보 종류</label>
                     <select id="ma-warnType" style="width:100%;padding:10px;background:rgba(0,0,0,0.3);border:1px solid rgba(255,255,255,0.1);border-radius:8px;color:#fff;font-size:0.9rem;">
@@ -2878,7 +2729,7 @@ window.submitManualAlert = async function (zoneName, mode, alertIdx) {
         if (inner) renderManualInputTab(inner);
         if (typeof renderAlertSection === 'function') renderAlertSection();
 
-        alert(`${zoneName} ${warnType}${level} 등록 완료 (${result.applied ? '장부 반영됨' : '변경 없음'})`);
+        alert(`${_zoneLabel(zoneName)} ${warnType}${level} 등록 완료 (${result.applied ? '장부 반영됨' : '변경 없음'})`);
     } catch (e) {
         alert(`등록 실패: ${e.message}`);
     }
@@ -2886,7 +2737,7 @@ window.submitManualAlert = async function (zoneName, mode, alertIdx) {
 
 // --- 특보 삭제 (서버 zone tree에서 해제) ---
 window.deleteManualAlert = async function (zoneName) {
-    if (!confirm(`${zoneName}의 해당 특보를 해제(삭제)하시겠습니까?`)) return;
+    if (!confirm(`${_zoneLabel(zoneName)}의 해당 특보를 해제(삭제)하시겠습니까?`)) return;
 
     try {
         const resp = await fetch('/api/admin/manual-alert-release', {
@@ -2904,7 +2755,7 @@ window.deleteManualAlert = async function (zoneName) {
         if (inner) renderManualInputTab(inner);
         if (typeof renderAlertSection === 'function') renderAlertSection();
 
-        alert(`${zoneName} 특보 해제 완료`);
+        alert(`${_zoneLabel(zoneName)} 특보 해제 완료`);
     } catch (e) {
         alert(`해제 실패: ${e.message}`);
     }
@@ -2917,7 +2768,7 @@ window.openManualPushModal = function (zoneName) {
 
     // 해당 해역의 현재 특보 정보 수집
     const zoneAlerts = (appState.alerts || []).filter(a => a.zoneName === zoneName && !a.isCoastal);
-    let defaultTitle = `[${zoneName}] 해양특보 안내`;
+    let defaultTitle = `[${_zoneLabel(zoneName)}] 해양특보 안내`;   // 받는 사람에게 보이는 제목 — 보이는 이름(2026-11-28)
     let defaultContent = '';
     if (zoneAlerts.length > 0) {
         defaultContent = zoneAlerts.map(a => `${a.warnType} ${a.level} (${a.isPreliminary ? '발표예정' : '발효중'})`).join('\n');
@@ -2937,7 +2788,7 @@ window.openManualPushModal = function (zoneName) {
                 <button onclick="document.getElementById('manual-push-modal').remove()" style="background:rgba(255,255,255,0.2);border:none;color:#fff;width:28px;height:28px;border-radius:50%;cursor:pointer;font-size:1rem;display:flex;align-items:center;justify-content:center;">&times;</button>
             </div>
             <div style="padding:18px;">
-                <div style="color:#a78bfa;font-size:0.82rem;margin-bottom:12px;"><i class="fa-solid fa-location-dot"></i> 대상 해역: <strong>${zoneName}</strong></div>
+                <div style="color:#a78bfa;font-size:0.82rem;margin-bottom:12px;"><i class="fa-solid fa-location-dot"></i> 대상 해역: <strong>${_zoneLabel(zoneName)}</strong></div>
                 <div style="margin-bottom:12px;">
                     <label style="display:block;color:#94a3b8;font-size:0.8rem;margin-bottom:4px;">알림 제목</label>
                     <input type="text" id="mp-title" value="${defaultTitle}" style="width:100%;padding:10px;background:rgba(0,0,0,0.3);border:1px solid rgba(255,255,255,0.1);border-radius:8px;color:#fff;font-size:0.9rem;box-sizing:border-box;">
@@ -3655,7 +3506,7 @@ async function renderSubscriberTab(container) {
                     zones.forEach(function(z) {
                         var count = zc[z] || 0;
                         zoneHtml += '<div style="display:flex;justify-content:space-between;padding:3px 0 3px 16px;font-size:0.78rem;">'
-                            + '<span style="color:#94a3b8;">○' + z + '</span>'
+                            + '<span style="color:#94a3b8;">○' + _zoneLabel(z) + '</span>'
                             + '<span style="color:#818cf8;font-weight:600;">' + count + '명</span>'
                             + '</div>';
                     });
@@ -4186,7 +4037,7 @@ function _renderSuspiciousCaseCard(currentCase) {
     const zoneRows = (currentCase.zones || []).map(z => {
         return `
             <tr>
-                <td style="padding:8px 10px;color:#fcd34d;font-weight:600;">${_escapeHtml(z.name)}</td>
+                <td style="padding:8px 10px;color:#fcd34d;font-weight:600;">${_escapeHtml(_zoneLabel(z.name))}</td>
                 <td style="padding:8px 10px;color:#fef3c7;">${_escapeHtml(z.wrnTpNm || '-')}</td>
                 <td style="padding:8px 10px;color:#fef3c7;">${_escapeHtml(z.wrnLvlNm || '-')}</td>
                 <td style="padding:8px 10px;color:#d4a276;font-size:0.78rem;">${_escapeHtml(z.tmEf || '-')}</td>
@@ -4656,59 +4507,64 @@ async function renderMaintenanceFullTab(container) {
                 { id: 'mc-sst', label: '해수면온도' },
             ]},
         ]},
+        // [2026-11-23] 새 메뉴 화면(오른쪽 사이드바)이 기본이 되면서 그 폴더 순서대로 다시 짰다.
+        //   사용자 「통계나 점검의 기준이 예전에 머물러 있는 것 같아서 … 현재 상황에 맞게 수정」.
+        //   · 사이드바에서 한 줄인 것은 여기서도 한 항목이다 — 특보구역·현황(특보구역+활성특보 색칠) · 천기(천기+시정) ·
+        //     관제구역·항로(관제구역+항로·해역). 한 항목이 원래 버튼 두 개를 함께 막는다(index2.html applyFeatureBlocks).
+        //   · 없어진 것: 진북 정렬(버튼 삭제) · 「해양안전생활」 탭(아래 탭에서 빠짐 — 두 폴더로 나뉨).
+        //   · 새로 넣은 것: [전체 메뉴] 버튼 · 위험예측 · 너울.
+        //   · 막힌 줄은 사이드바에서 회색 + 「점검 중」으로 보인다(js/ocean-map/menu/ocean_menu.js _blocked).
         { id: 'main-ocean', label: '해양종합정보', children: [
-            { id: 'basemap-rltm', label: '배경지도 · 기본맵' },
-            { id: 'basemap-enc', label: '배경지도 · 전자해도' },
-            { id: 'basemap-coast', label: '배경지도 · 해안도' },
-            { id: 'basemap-osm', label: '배경지도 · 세계지도' },
-            { id: 'basemap-vworld', label: '배경지도 · 위성지도' },
-            { id: 'ov-current', label: '유향·유속' },
-            { id: 'ov-wind', label: '풍향·풍속' },
-            { id: 'ov-wave', label: '파고·파향' },
-            { id: 'ov-buoy', label: '기상부이', linked: ['weather-buoy'] },
-            { id: 'ov-warn-zone', label: '특보구역', linked: ['weather-alert'] },
-            { id: 'ov-warn-active', label: '활성특보 색칠' },
-            { id: 'ov-marine-zone', label: '해구도 (해구 전망표 포함)' },
-            { id: 'ov-other-wx', label: '천기' },
-            { id: 'ov-vsby', label: '시정' },
-            { id: 'ov-typhoon', label: '태풍' },
-            // ── 아래 6개는 해양안전(해양안전생활 지도)과 같은 버튼을 씀 → 막으면 두 화면 모두 막힘 ──
-            { id: 'ov-mudflat', label: '물빠짐 (해양안전 공용)' },
-            { id: 'ov-cctv', label: 'CCTV (해양안전 공용)' },
-            { id: 'ov-info', label: '안내 ⓘ (해양안전 공용)' },
-            { id: 'ov-gps', label: 'GPS · 내 위치 (해양안전 공용)' },
-            { id: 'ocean-bottomsheet', label: '해점 바텀시트 (해양안전 공용)' },
-            { id: 'ocean-search', label: '위치 검색창 (해양안전 공용)' },
-            { id: 'ov-northup', label: '진북 정렬' },
-            { id: 'ov-fav', label: '즐겨찾기' },
-        ]},
-        // [2026-09-10] 해양생활 → 해양안전생활 정식 전환에 맞춰 트리 갱신. 해양안전 8개 버튼 중
-        //   위험지형·사고정보·금지구역·항행경보·관제구역·항로해역은 이 화면 전용, 물빠짐·CCTV 는
-        //   위 해양종합정보 항목과 같은 버튼(공용).
-        { id: 'main-life', label: '해양안전생활', children: [
-            { id: 'ocean-safety', label: '해양안전 (지도 하위탭)', children: [
-                { id: 'sf-terrain', label: '위험지형 (노출암·간출암)' },
-                { id: 'sf-accident', label: '사고정보' },
-                { id: 'sf-banzone', label: '금지구역 (출입통제·낚시금지)' },
-                { id: 'sf-navwarn', label: '항행경보' },
-                { id: 'sf-vts', label: '관제구역' },
-                { id: 'sf-seaway', label: '항로·해역' },
+            { id: 'om-common', label: '지도 공통', children: [
+                { id: 'om-menu', label: '[전체 메뉴] 버튼 (사이드바 열기)' },
+                { id: 'basemap-rltm', label: '배경지도 · 기본맵' },
+                { id: 'basemap-enc', label: '배경지도 · 전자해도' },
+                { id: 'basemap-coast', label: '배경지도 · 해안도' },
+                { id: 'basemap-osm', label: '배경지도 · 세계지도' },
+                { id: 'basemap-vworld', label: '배경지도 · 위성지도' },
+                { id: 'ov-gps', label: '내 위치' },
+                { id: 'ov-info', label: '안내 ⓘ' },
+                { id: 'ocean-search', label: '위치 검색창' },
+                { id: 'ocean-bottomsheet', label: '해점 바텀시트 (지도를 눌렀을 때 뜨는 정보 창)' },
+                { id: 'ov-fav', label: '해점 즐겨찾기 ☆ (바텀시트 안)' },
             ]},
-            { id: 'life-activities', label: '해양생활 (활동 하위탭)', children: [
+            { id: 'om-weather', label: '해양기상정보 (사이드바 스위치)', children: [
+                { id: 'ov-warn-zone', label: '특보구역·현황', linked: ['weather-alert'] },
+                { id: 'ov-wave', label: '파고·파향' },
+                { id: 'ov-wind', label: '풍향·풍속' },
+                { id: 'ov-current', label: '유향·유속' },
+                { id: 'ov-buoy', label: '기상부이', linked: ['weather-buoy'] },
+                { id: 'ov-marine-zone', label: '해구기상 (해구 전망표 포함)' },
+                { id: 'ov-tide-points', label: '조석 (바다타임 지점 · 월별 물때)' },
+                { id: 'ov-other-wx', label: '천기 (기온·강수·적설·하늘상태·시정예측)' },
+                { id: 'ov-typhoon', label: '태풍' },
+            ]},
+            { id: 'ocean-safety', label: '해양안전정보 (사이드바 [보기] — 묶음 전체)', children: [
+                { id: 'sf-navwarn', label: '항행경보 현황' },
+                { id: 'sf-risk', label: '위험예측' },
+                { id: 'sf-accident', label: '사고발생 이력·분석 (사고이력 선박·인명 · 사고분석)' },
+                { id: 'sf-terrain', label: '위험지형 (노출암·간출암)' },
+                { id: 'ov-mudflat', label: '갯벌 수위 예측' },
+                { id: 'sf-banzone', label: '출입통제·낚시금지' },
+                { id: 'sf-vts', label: '관제구역·항로' },
+                { id: 'ov-cctv', label: 'CCTV' },
+            ]},
+            { id: 'life-activities', label: '해양생활지수 (사이드바 [보기] — 묶음 전체)', children: [
                 { id: 'fishing', label: '바다낚시' },
                 { id: 'surfing', label: '서핑' },
-                { id: 'swimming', label: '해수욕' },
                 { id: 'scuba', label: '스킨스쿠버' },
                 { id: 'mudflat', label: '갯벌체험' },
                 { id: 'sea-parting', label: '바다갈라짐' },
-                { id: 'ls-basemap', label: '배경지도 고르기' },
-                { id: 'ls-gps', label: '내 위치' },
-                { id: 'ls-gubun', label: '갯바위/선상 전환' },
-                { id: 'ls-info', label: '활동 안내 ⓘ' },
+                { id: 'swell', label: '너울' },
+                { id: 'swimming', label: '해수욕' },
+                { id: 'ls-basemap', label: '지수 화면 · 배경지도 고르기' },
+                { id: 'ls-gps', label: '지수 화면 · 내 위치' },
+                { id: 'ls-gubun', label: '바다낚시 · 갯바위/선상 전환' },
+                { id: 'ls-info', label: '지수 화면 · 안내 ⓘ' },
             ]},
         ]},
         { id: 'main-etc', label: '탭 밖 기능', children: [
-            { id: 'nariya-chat', label: '나리야 법령 챗봇 (우측 하단 버튼)' },
+            { id: 'nariya-chat', label: 'AI 법령 챗봇 (우측 하단 버튼)' },
             { id: 'settings-btn', label: '앱 설정 (헤더 톱니바퀴)', children: [
                 { id: 'settings-interest', label: '관심 해역 설정' },
                 { id: 'settings-notify', label: '알림 설정' },
@@ -4716,11 +4572,20 @@ async function renderMaintenanceFullTab(container) {
             ]},
             { id: 'survey-popup', label: '설문조사 자동 팝업' },
         ]},
-        { id: 'main-promo', label: '공지사항' },
+        { id: 'main-promo', label: '뉴스·공지·어황' },
     ];
 
     // 트리 평탄화: id→label 조회 + 짝꿍(linked) 양방향 맵 구성
-    const featureFlat = {};
+    // 지금 목록에는 없지만 서버에 저장돼 있을 수 있는 옛 항목 — 「차단된 서비스」에 영문 id 가 그대로 보이지 않게 이름을 준다.
+    //   (2026-11-23 목록을 새 메뉴 구조로 다시 짜면서 빠졌다. 사용자 화면에서는 여전히 통한다 — index2.html buttonMap·tabMap, ocean_menu.js BLOCK_IDS.
+    //    목록에 체크 상자가 없으므로 [차단 기능 저장]을 누르면 지워진다 — 새 목록의 항목으로 다시 고른다.)
+    const featureFlat = {
+        'main-life': '(옛 항목) 해양안전생활 탭 전체 — 지금은 「해양안전정보」+「해양생활지수」',
+        'ov-warn-active': '(옛 항목) 활성특보 색칠 — 지금은 「특보구역·현황」',
+        'ov-vsby': '(옛 항목) 시정 — 지금은 「천기」',
+        'sf-seaway': '(옛 항목) 항로·해역 — 지금은 「관제구역·항로」',
+        'ov-northup': '(옛 항목) 진북 정렬 — 버튼이 없어졌다',
+    };
     const featureLinks = {};
     const featureParent = {};
     (function walk(nodes, parentId) {
@@ -5185,7 +5050,17 @@ async function renderUnifiedVersionContent(container) {
             <label style="display:block;color:#94a3b8;font-size:0.8rem;margin-bottom:4px;font-weight:600;">현재 업데이트 메시지</label>
             <div style="${currentStyle}; white-space:pre-wrap; margin-bottom:10px;">${versionData.updateMessage || '-'}</div>
             <label style="display:block;color:#a78bfa;font-size:0.8rem;margin-bottom:4px;font-weight:600;">변경할 업데이트 메시지</label>
-            <textarea id="ver-updateMessage" rows="4" placeholder="사용자에게 표시할 업데이트 안내" style="${fieldStyle}; resize:vertical; line-height:1.5;">${versionData.updateMessage || ''}</textarea>
+            <textarea id="ver-updateMessage" rows="5" placeholder="🔔 알림이 화면 위에 바로 떠요 | 특보·공지를 놓치지 않게, 카톡처럼 위에 표시돼요" style="${fieldStyle}; resize:vertical; line-height:1.5;">${versionData.updateMessage || ''}</textarea>
+            <div style="color:#64748b;font-size:0.78rem;line-height:1.6;margin-top:6px;">
+                사용자 안내 창(옛 앱 1.1.1 이하에 뜨는 「새 버전이 나왔어요」)의 <b>바뀐 점 목록</b>이 됩니다.<br>
+                · 한 줄 = 목록 한 칸 · 줄 맨 앞 이모지 = 왼쪽 아이콘(없으면 •) · 「|」 뒤 = 작은 설명<br>
+                · 안내 창은 위 latestVersion 이 사용자 앱 버전보다 높을 때만 뜹니다. 「나중에」를 누르면 24시간 동안 다시 뜨지 않습니다.<br>
+                · [적용]하면 <b>바로</b> 반영되고 서버를 다시 배포해도 유지됩니다. 되돌릴 때도 예전 값으로 [적용]만 하면 됩니다.<br>
+                · 시작 화면 맨 아래 「Ver 1.3.0(17) · Updated 날짜」도 [적용]한 버전·날짜(한국 시각)로 바뀝니다.
+            </div>
+            <button type="button" onclick="previewUpdatePopup()" style="margin-top:10px;padding:9px 14px;background:rgba(68,138,255,0.15);color:#93c5fd;border:1px solid rgba(68,138,255,0.4);border-radius:8px;cursor:pointer;font-size:0.85rem;font-weight:600;">
+                <i class="fa-solid fa-eye"></i> 이 휴대폰에서 미리 보기
+            </button>
         </div>
 
         <!-- 적용 버튼 -->
@@ -5194,6 +5069,23 @@ async function renderUnifiedVersionContent(container) {
         </button>
     `;
 }
+
+/**
+ * 입력 중인 업데이트 메시지로 사용자 안내 창을 이 화면에서만 띄워 본다(저장·발송 없음).
+ * 예: 버전 탭에서 [이 휴대폰에서 미리 보기] → 「새 버전이 나왔어요」 창. [업데이트하러 가기]는 실제로 Play 스토어를 연다.
+ * [연계] → capacitor-plugins.js 의 window.SeagnalUpdatePopup.preview(같은 창 코드 — 「나중에」 기록은 남기지 않는다)
+ *        ← renderUnifiedVersionContent 의 미리 보기 버튼. 사용자 확정 2026-11-20(시안 C).
+ */
+window.previewUpdatePopup = function () {
+    const P = window.SeagnalUpdatePopup;
+    if (!P || typeof P.preview !== 'function') {
+        alert('안내 창 코드를 아직 불러오지 못했습니다(capacitor-plugins.js). 앱을 새로 고친 뒤 다시 눌러 주세요.');
+        return;
+    }
+    const latest = (document.getElementById('ver-latestVersion').value || '').trim() || '1.3.0';
+    const msg = document.getElementById('ver-updateMessage').value || '';
+    P.preview('1.1.1', latest, msg, 'https://play.google.com/store/apps/details?id=com.seagnal.app');
+};
 
 /** 버전 정보 적용 */
 window.applyVersionUpdate = async function () {

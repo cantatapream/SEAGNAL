@@ -29,13 +29,25 @@
  * 이 패턴들을 제외한 모든 GET 요청은 자동으로 캐시됨.
  * 새 API 가 /api/ 패턴을 따르면 자동으로 캐시 제외 → 누락 위험 낮음.
  *
- * [캐시 버전 관리]
- *   CACHE_VERSION 상수를 매 배포마다 새 값으로 bump → 옛 캐시 자동 무효화.
- *   activate 이벤트에서 다른 버전 캐시는 모두 삭제.
- *   (단위 3-B 에서 빌드 스크립트로 자동화 예정)
+ * [캐시 버전 관리 — 2026-12-05 「바뀐 파일만 다시 받기」로 바뀜]
+ *   사용자 원문: 「갑자기 처음 앱을 시작할 때 로딩에 관한 속도가 느려졌는데」 · 「바뀐 파일만 받도록 검토해줘」
+ *   종전: 배포마다 CACHE_VERSION 이 바뀌면 activate 에서 캐시를 **통째로** 지웠다 → 배포가 잦은 날은
+ *         배포 뒤 실행마다 약 4MB 를 처음부터 다시 받았다(2026-12-05 하루 5번 배포, 운영 실측 4.19MB).
+ *   지금: 빌드 때 파일별 내용 해시 목록(/sw_manifest.json — scripts/build_sw_manifest.js)을 만들고,
+ *         새 SW 가 **install 단계에서** 그 목록을 받아, 캐시에 든 항목마다 본문의 해시를 직접 뽑아 견준다.
+ *         **해시가 목록과 다른 항목만** 지운다. 캐시 이름은 고정(CACHE_NAME).
+ *   왜 install 인가: install 동안은 옛 SW 가 화면을 계속 받쳐 주므로 목록을 기다려도 화면이 멈추지 않는다.
+ *         (activate 에서 받으면 그동안 새로 여는 화면의 모든 요청이 멈춘다 — 전파가 약한 바다에서 최대 수 초.
+ *          2026-12-05 독립 검토가 재현: 목록 응답 4초 지연 → 새 탭 열기 3.5초 멈춤.)
+ *   왜 본문 해시인가: 「지난 배포의 목록」과 견주면 캐시가 그 목록과 같다고 믿어야 하는데, 배포를 건너뛰거나
+ *         되돌린 배포가 끼면 그 믿음이 깨진다(같은 검토의 지적). 캐시에 실제로 든 내용을 재면 믿을 것이 없다.
+ *   안전장치: 목록을 못 받았거나(MANIFEST_TIMEOUT_MS 포함) · 목록의 버전이 이 sw.js 와 다르면 **종전처럼 전부 지운다**.
+ *   CACHE_VERSION 은 그대로 배포마다 바뀐다 — sw.js 바이트가 달라져야 브라우저가 새 SW 를 깐다.
  *
  * [연계]
  *   - index2.html: navigator.serviceWorker.register('/sw.js') 호출 필요 (단위 3-C)
+ *   - 해시 목록: local_server/scripts/build_sw_manifest.js (Dockerfile 이 bump_cache_version.js 다음에 돌린다)
+ *   - 시험: local_server/scripts/test_sw_cache_keep.js (실제 브라우저)
  *   - 푸시 발송: routes/push.js + push_sender.js
  *
  * [초보자를 위한 안내]
@@ -53,13 +65,23 @@
 // 캐시 버전 — 배포마다 갱신 (단위 3-B 스크립트가 자동 bump)
 // ============================================================================
 //
-// 이 값이 바뀌면 옛 캐시는 activate 이벤트에서 모두 삭제됨 → 사용자는 새 자원
-// 을 다시 받음. 코드 변경 후 배포 시 반드시 bump 해야 옛 캐시 꼬임 방지.
+// 이 값이 바뀌면(=배포) 브라우저가 새 SW 를 깐다. install 이 해시 목록을 견줘
+// **바뀐 파일만** 캐시에서 지운다(위 [캐시 버전 관리]).
 //
 // 형식: 'YYYYMMDD-HHMMSS' (UTC) 또는 git short hash 또는 임의 문자열.
 // 단위 3-B 의 빌드 스크립트가 빌드 시점의 타임스탬프로 자동 치환합니다.
 const CACHE_VERSION = '__CACHE_VERSION__';
-const CACHE_NAME = `seagnal-${CACHE_VERSION}`;
+// 캐시 이름은 배포와 무관하게 고정 — 배포를 넘어 남아야 바뀐 것만 다시 받는다.
+// (종전 이름 `seagnal-<버전>` 캐시는 activate 가 지운다. 'v1' 은 캐시 구조 자체를 바꿀 때만 올린다.)
+const CACHE_NAME = 'seagnal-static-v1';
+// 빌드가 만든 파일별 내용 해시 목록: { version, files: { '/경로': 'sha1 앞 16자' } }
+const MANIFEST_URL = '/sw_manifest.json';
+// 목록을 이 시간 안에 못 받으면 못 받은 것으로 본다(ms).
+//   없으면: 응답 없는 연결 하나에 install 이 끝나지 않아 새 SW 가 영영 안 깔린다(화면은 안 멈춘다 — 옛 SW 가 받친다).
+const MANIFEST_TIMEOUT_MS = 10000;
+// 캐시 항목의 본문을 한 번에 몇 개씩 읽어 해시할지.
+//   없으면(전부 한꺼번에): 수 MB 짜리 본문 수백 개가 동시에 메모리에 올라온다.
+const HASH_POOL = 4;
 
 // ============================================================================
 // 캐시 금지 패턴 (블랙리스트) — 결정 사항 6 줄 규칙
@@ -80,6 +102,7 @@ const BLACKLIST_EXACT = new Set([
     '/index2.html',
     '/app_version.json',
     '/version.json',
+    '/sw_manifest.json',   // 해시 목록 — 늘 서버 것을 본다
     // 해양안전 폴리곤 레이어 데이터 — 수시로 수정·재배포되는 정적 GeoJSON.
     // 캐시 대상이면 수정해도 사용자 기기에 옛 데이터가 남아 반영이 안 된 것처럼
     // 보인다(실제 사례: 관제구역 수정 후에도 옛 34개 데이터가 계속 보임).
@@ -111,6 +134,9 @@ self.addEventListener('install', (event) => {
     // skipWaiting: 새 SW 가 즉시 활성화되도록 (옛 SW 의 종료를 기다리지 않음)
     // → 배포 후 사용자 새로고침 시 새 캐시 정책 즉시 적용
     self.skipWaiting();
+    // 이번 배포에서 바뀐 파일만 캐시에서 지운다(못 견주면 전부). install 동안은 옛 SW 가 화면을 받치므로 기다려도 화면이 안 멈춘다.
+    // 정리가 실패해도 설치는 막지 않는다 — 대신 전부 지워 본다(종전 동작). 그것마저 실패하면 SWR 이 다음 실행에 새로 받는다.
+    event.waitUntil(dropChangedEntries().catch(() => caches.delete(CACHE_NAME).catch(() => undefined)));
 });
 
 // ============================================================================
@@ -119,8 +145,8 @@ self.addEventListener('install', (event) => {
 self.addEventListener('activate', (event) => {
     event.waitUntil(
         (async () => {
-            // 1) 옛 버전 캐시 삭제 (CACHE_NAME 과 다른 것 모두)
-            //    배포로 CACHE_VERSION 이 bump 되면 자동으로 옛 캐시 비움.
+            // 1) 다른 이름의 캐시 삭제 — 종전 방식(`seagnal-<버전>`)이 남긴 것
+            //    (바뀐 파일 골라 지우기는 install 에서 이미 끝났다 — 여기서는 네트워크를 기다리지 않는다)
             const keys = await caches.keys();
             await Promise.all(
                 keys
@@ -134,6 +160,90 @@ self.addEventListener('activate', (event) => {
         })()
     );
 });
+
+/**
+ * 서버의 해시 목록을 받는다. 못 받았거나 · 꼴이 다르거나 · 이 sw.js 와 버전이 다르면 null.
+ * 예: await fetchManifest() → { version: '20261205-085702', files: { '/style.css': '3f2a…' } }
+ * [연계] ← dropChangedEntries(install) / → 서버 정적 파일 client/sw_manifest.json (scripts/build_sw_manifest.js)
+ * @returns {Promise<{version:string, files:Object<string,string>}|null>}
+ */
+async function fetchManifest() {
+    const ctl = new AbortController();
+    const timer = setTimeout(() => ctl.abort(), MANIFEST_TIMEOUT_MS);
+    try {
+        const r = await fetch(MANIFEST_URL + '?v=' + encodeURIComponent(CACHE_VERSION), { cache: 'no-store', signal: ctl.signal });
+        if (!r.ok) return null;
+        const m = await r.json();
+        // 버전이 다르면 이 sw.js 와 다른 배포의 목록이다(배포 교체 도중 옛 서버가 답한 경우 등) — 믿지 않는다.
+        //   없으면: 옛 서버의 목록과 견줘, 옛 내용을 「맞다」고 판정하고 그대로 남긴다.
+        if (!m || m.version !== CACHE_VERSION || !m.files || typeof m.files !== 'object') return null;
+        return m;
+    } catch (e) {
+        return null;
+    } finally {
+        clearTimeout(timer);
+    }
+}
+
+/**
+ * 응답 본문의 sha1 앞 16자(목록의 해시와 같은 꼴). 예: await bodyHash(res) → '3f2a9c0e11b2d4a7'
+ * 본문은 브라우저가 압축을 푼 뒤의 내용이라, 서버가 .br 로 보냈어도 원본 파일의 해시와 같다.
+ * @param {Response} res @returns {Promise<string>}
+ */
+async function bodyHash(res) {
+    const digest = await crypto.subtle.digest('SHA-1', await res.arrayBuffer());
+    let hex = '';
+    for (const b of new Uint8Array(digest).subarray(0, 8)) hex += b.toString(16).padStart(2, '0');
+    return hex;
+}
+
+/**
+ * 캐시에서 「지금 서버의 내용과 다른 항목」만 지운다. 견줄 수 없으면 전부 지운다(종전 동작).
+ *  - 항목 본문의 해시가 목록의 그 경로 해시와 같다 → 남긴다(다시 안 받는다).
+ *  - 다르거나 · 목록에 없는 경로 · 본문을 못 읽음 → 지운다(다음 요청 때 새로 받는다).
+ *  - 목록을 못 받았다 → 전부 지운다.
+ * 예: 목록에 /style.css 해시가 9… 인데 캐시의 /style.css?v=2 본문 해시가 2… → 그 항목만 지움
+ * [연계] ← install / 짝: scripts/build_sw_manifest.js(목록 생성) · scripts/test_sw_cache_keep.js(시험)
+ * @returns {Promise<void>}
+ */
+async function dropChangedEntries() {
+    const cache = await caches.open(CACHE_NAME);
+    const reqs = await cache.keys();
+    if (!reqs.length) return;                       // 지울 것이 없으면 목록도 안 받는다(처음 설치)
+    const next = await fetchManifest();
+    if (!next) { await Promise.all(reqs.map(r => cache.delete(r))); return; }
+    let i = 0;
+    const worker = async () => {
+        while (i < reqs.length) {
+            const req = reqs[i++];
+            let keep = false;
+            try {
+                let p = new URL(req.url).pathname;
+                try { p = decodeURIComponent(p); } catch (e) { /* 풀 수 없는 주소는 그대로 견준다 */ }
+                const want = next.files[p];
+                if (want !== undefined) {
+                    const res = await cache.match(req, { ignoreVary: true });
+                    keep = !!res && (await bodyHash(res)) === want;
+                }
+            } catch (e) { keep = false; }
+            if (!keep) await cache.delete(req);
+        }
+    };
+    await Promise.all(Array.from({ length: HASH_POOL }, worker));
+}
+
+/**
+ * 방금 넣은 요청과 **경로는 같고 ?쿼리만 다른** 옛 항목을 지운다.
+ *   없으면: 캐시가 배포를 넘어 남게 됐으므로 `x.js?v=옛번호` 가 번호를 올릴 때마다 하나씩 영원히 쌓인다
+ *   (종전엔 배포 때 통째로 지워져 쌓이지 않았다).
+ * 예: 방금 /a.js?v=3 을 넣음 → /a.js?v=2 · /a.js 삭제
+ * [연계] ← staleWhileRevalidate 의 cache.put 뒤
+ * @param {Cache} cache @param {Request} req @returns {Promise<void>}
+ */
+async function dropOtherQueries(cache, req) {
+    const same = await cache.keys(req, { ignoreSearch: true, ignoreVary: true });
+    await Promise.all(same.filter(k => k.url !== req.url).map(k => cache.delete(k)));
+}
 
 // ============================================================================
 // fetch — 모든 네트워크 요청 가로채기
@@ -192,7 +302,7 @@ async function staleWhileRevalidate(req, event) {
             if (res && res.ok && (res.type === 'basic' || res.type === 'cors')) {
                 // clone() 필수: 응답 본문은 한 번만 읽을 수 있으므로
                 // cache.put 과 사용자 반환에 각각 사용하려면 복제 필요.
-                cache.put(req, res.clone()).catch(() => {
+                cache.put(req, res.clone()).then(() => dropOtherQueries(cache, req)).catch(() => {
                     // 캐시 put 실패는 무시 (할당량 초과 등) — 사용자에겐 정상 응답 줌.
                 });
             }

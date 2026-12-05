@@ -95,7 +95,12 @@
 
     /** 한글 해역명 정규화 — 공백·중점·마침표·괄호 제거 후 비교용. */
     function _normName(s) {
-        return ('' + (s || '')).replace(/[\s·.()]/g, '').trim();
+        var n = ('' + (s || '')).replace(/[\s·.()]/g, '').trim();
+        // [2026-11-28] 카드 제목은 「전남광주…」(보이는 이름 — core/zone_split.js displayName)인데 시정 표(nameToCode)는 내부 이름 「전남…」이다.
+        //   카드 글자로 구역을 찾는 곳(_zoneNameOfCard·_badgeAnchor)이 그대로 맞도록 보이는 이름을 내부 이름으로 되돌린다.
+        var R = (typeof window !== 'undefined' && window.ZoneSplit) ? window.ZoneSplit.DISPLAY_RENAME : null;
+        if (R) for (var k in R) if (Object.prototype.hasOwnProperty.call(R, k) && n === R[k].replace(/[\s·.()]/g, '')) return k.replace(/[\s·.()]/g, '');
+        return n;
     }
 
     /** hex → "r,g,b" (rgba() 조립용). */
@@ -141,7 +146,8 @@
     function _loadGridMap() {
         if (state.gridMap) return Promise.resolve(state.gridMap);
         if (state.gridMapPromise) return state.gridMapPromise;
-        state.gridMapPromise = fetch('/assets/zone_grid_map.json')
+        // ?v= — 서비스워커가 옛 매핑을 내주지 않게(매핑을 바꾸면 이 값과 index2.html 의 이 파일 ?v= 를 함께 올린다. 2026-12-05 새 구역 8곳)
+        state.gridMapPromise = fetch('/assets/zone_grid_map.json?v=20261205b')
             .then(function (r) { if (!r.ok) throw new Error('grid_map ' + r.status); return r.json(); })
             .then(function (j) {
                 state.gridMap = j || {};
@@ -778,7 +784,7 @@
             boxEl.addEventListener('click', function (e) { e.stopPropagation(); });
             var head = document.createElement('div');
             head.className = 'vsby-pop-head';
-            head.innerHTML = '<span class="vsby-pop-title">' + (meta.name || code) + ' · 시정</span>'
+            head.innerHTML = '<span class="vsby-pop-title">' + (meta.name ? (window.ZoneSplit && window.ZoneSplit.displayName ? window.ZoneSplit.displayName(meta.name) : meta.name) : code) + ' · 시정</span>'   // 보이는 이름(2026-11-28)
                 + '<span class="vsby-pop-time">' + (built.time || '') + '</span>';
             var closeBtn = document.createElement('button');
             closeBtn.type = 'button'; closeBtn.className = 'vsby-pop-close'; closeBtn.textContent = '×';

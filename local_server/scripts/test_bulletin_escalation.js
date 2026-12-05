@@ -16,6 +16,7 @@
  * [로드 순서] 해당 없음(단독 실행: node local_server/scripts/test_bulletin_escalation.js)
  * ============================================================================
  */
+require('../config/zone_split')._forceForTest(false);   // 2026-11-26 구역 분할 전 기준으로 고정 — 이 검사는 옛 이름(제주도남쪽바깥먼바다)을 쓴다. 전환 뒤 동작은 test_zone_split 이 본다(시각 의존 금지)
 const fs = require('fs'), os = require('os'), path = require('path');
 process.env.BULLETIN_AI_CONFIG_FILE = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'esc-cfg-')), 'cfg.json');   // ⑤ 설정 검사가 운영 설정 파일을 건드리지 않게
 const E = require('../services/bulletin_escalation');
@@ -50,7 +51,7 @@ console.log('B. 통보문 참고사항 — 표 꼴');
     const b = B('대구청', '6', '제11-36호', '2026-11-18 16:00', { other: '○ 풍랑 경보 변경 가능 시점\n(3) 동해남부북쪽안쪽먼바다: 19일 새벽(00시~06시)\n(4) 동해남부북쪽바깥먼바다: 19일 새벽(00시~06시)\n\n※ 풍랑경보 변경 가능 시점은 먼바다를 대상으로 48시간 이내에 풍랑주의보가 풍랑경보로 변경이 예상되는 경우 제공되며, 풍랑경보의 발효 여부와 시점은 조정될 수 있으므로 최신 기상정보를 참고하여 안전에 유의하시기 바랍니다.' });
     const n = N(b);
     ok('줄마다 해역·시간창(단서 ※ 줄은 안 읽는다)', n.length === 2 && n[0].zones.join() === '동해남부북쪽안쪽먼바다' && n[0].label === '새벽(00시~06시)' && dm(n[0].startMs) === '11-19 00:00' && dm(n[0].endMs) === '11-19 06:00' && dm(n[0].dayMs) === '11-19 00:00' && n[1].zones.join() === '동해남부북쪽바깥먼바다', n);
-    ok('글머리가 「-」인 줄 · 한 줄에 여러 해역 · 「밤(18시~24시)」 = 다음 날 0시까지', (() => { const x = N(B('수도권청', '6', '제12-51호', '2025-12-24 17:57', { other: '○ 풍랑 경보 변경 가능 시점\n- 서해중부바깥먼바다, 서해중부안쪽먼바다: 25일 밤(18시~24시)\n※ 풍랑경보 변경 가능 시점은 …' })); return x.length === 1 && x[0].zones.length === 2 && dm(x[0].endMs) === '12-26 00:00'; })());
+    ok('글머리가 「-」인 줄 · 한 줄에 여러 해역 · 「밤(18시~24시)」 = 다음 날 0시까지', (() => { const x = N(B('수도권청', '6', '제12-51호', '2025-12-24 17:57', { other: '○ 풍랑 경보 변경 가능 시점\n- 서해중부바깥먼바다, 서해중부안쪽먼바다: 25일 밤(18시~24시)\n※ 풍랑경보 변경 가능 시점은 …' })); return x.length === 1 && x[0].zones.length === 4 && dm(x[0].endMs) === '12-26 00:00'; })());   // 2026-11-28 개편2: 옛 서해중부바깥·안쪽 = 새 구역 4개(config/zone_split.SPLIT2)
     ok('머리줄 표기 변형(풍랑경보 변경 가능 시점 · 가능성 시점 · 재변경)', ['o 풍랑경보 변경 가능 시점', '○ 풍랑 경보 변경 가능성 시점', '○ 풍랑 경보 재변경 가능 시점'].every((h) => N(B('강원청', '6', '제1-1호', '2026-01-12 10:00', { other: h + '\n(1) 동해중부안쪽먼바다: 13일 오전(06시~12시)' })).length === 1));
     const m = N(B('제주청', '6', '제2-66호', '2026-02-28 21:05', { other: '○ 풍랑 경보 변경 가능 시점\n(2), (3) 남해서부서쪽먼바다, 제주도전해상(제주도서부앞바다 제외): 2일 오후(12시~18시)' }));
     ok('월 넘김: 2월 28일 통보문의 「2일 오후」 = 3월 2일(같은 달로 읽으면 뜨자마자 지워진다) · 「제외」 반영 · 항목 번호는 안 쓴다', m.length === 1 && dm(m[0].startMs) === '03-02 12:00' && m[0].zones.length === 7 && !m[0].zones.includes('제주도서부앞바다') && m[0].zones.includes('남해서부서쪽먼바다'), m.map((x) => [dm(x.startMs), x.zones]));
@@ -69,7 +70,8 @@ console.log('C. 통보문 참고사항 — 문장 꼴');
     const b = N(B('광주청', '6', '제1-59호', '2025-01-27 01:01', { other: '- 서해남부북쪽바깥먼바다는 27일 오후(12~18시)에, 서해남부남쪽바깥먼바다는 27일 밤(18~24시)에 풍랑경보로 변경될 가능성이 있습니다.' }));
     ok('「12~18시」 꼴 시간창', b.length === 2 && dm(b[0].startMs) === '01-27 12:00' && dm(b[1].startMs) === '01-27 18:00' && dm(b[1].endMs) === '01-28 00:00', b);
     const c = N(B('수도권청', '7', '제1-7호', '2025-01-26 03:59', { other: 'o 특히, 내일(27일) 오후에 서해중부먼바다에 물결이 최대 5.0m 이상으로 더욱 높게 일면서 풍랑경보로 강화될 가능성이 있겠으니, 앞으로 발표되는 기상정보를 참고하기 바랍니다.' }));
-    ok('시간이 먼저 나오는 문장 · 시간창 숫자가 없으면 창 없이 날짜·시간대만', c.length === 1 && c[0].zones.length === 2 && dm(c[0].dayMs) === '01-27 00:00' && c[0].label === '오후' && c[0].startMs === null && c[0].endMs === null, c);
+    // 2026-11-28 개편2: 「서해중부안쪽먼바다와 서해중부바깥먼바다」 = 새 구역 4개(옛 이름은 늘 새 구역들로 — config/zone_split.SPLIT2)
+    ok('시간이 먼저 나오는 문장 · 시간창 숫자가 없으면 창 없이 날짜·시간대만', c.length === 1 && c[0].zones.length === 4 && dm(c[0].dayMs) === '01-27 00:00' && c[0].label === '오후' && c[0].startMs === null && c[0].endMs === null, c);
     const d = N(B('제주청', '7', '제1-6호', '2026-01-09 04:00', { other: 'o 제주도전해상과 남해서부서쪽먼바다에는 풍랑주의보가 풍랑경보로 변경될 가능성이 있겠습니다.\n※ 본 정보는 현 시점의 예측을 기반으로 제공되며 …\n※ 상세한 풍랑경보 시점은 풍랑특보가 발표되는 통보문을 참고하시기 바랍니다.' }));
     ok('시간이 없는 안내(예비 통보문) — 넓은 이름은 쓴 그대로 전 해역', d.length === 1 && d[0].zones.length === 8 && d[0].dayMs === null && d[0].label === '', d);
     ok('항목 번호가 낀 문장 「(2)A와 (3)B는 내일(3일) 오전(06~12시)에」', (() => { const x = N(B('광주청', '6', '제3-4호', '2025-03-02 23:32', { other: 'o (2)서해남부남쪽바깥먼바다와 (3)서해남부남쪽안쪽먼바다는 내일(3일) 오전(06~12시)에 풍랑경보로 변경될 가능성이 있습니다.' })); return x.length === 1 && x[0].zones.length === 2 && dm(x[0].startMs) === '03-03 06:00'; })());
@@ -279,7 +281,7 @@ console.log('G. AI(⑤) — 규칙이 못 읽은 문장만, 지어낸 해역 없
             for (const c of r.cancels) lines.push([b.office, b.result.t1Title, 'cancel', c.zones.join('+')].join('|'));
         }
         const digest = require('crypto').createHash('sha1').update(lines.join('\n')).digest('hex').slice(0, 12);
-        ok('읽은 내용 전체(통보문·해역·날짜·시간창)의 지문이 그대로다 — 개수는 같고 해역·시각만 달라지는 변화도 잡는다(2차 독립 검토가 원문과 전수 대조해 틀린 것 0 으로 확인한 결과)', digest === 'f9c2c4f57d47', digest);
+        ok('읽은 내용 전체(통보문·해역·날짜·시간창)의 지문이 그대로다 — 개수는 같고 해역·시각만 달라지는 변화도 잡는다(2차 독립 검토가 원문과 전수 대조해 틀린 것 0 으로 확인한 결과)', digest === 'e9149917073f', digest);   // 2026-11-28 개편2 로 바뀐 값 — 옛 코드(HEAD)와 줄마다 견줘 132줄·날짜·시간창 그대로, 해역 이름만 바뀐 것을 확인(서해중부 9줄 · 남해동부먼바다 묶음 1줄에 중간 추가). 종전 f9c2c4f57d47
         ok(`통보문 ${all.length}건: 표 줄 105 · 문장 안내 27 · 취소 1 · 못 읽은 줄 6(서해먼바다·제주도바깥먼바다·서해남부바깥(북쪽, 남쪽)먼바다 등 — 넘겨짚지 않는다)`,
             all.length === 5768 && table === 105 && sent === 27 && cancel === 1 && unread.length === 6 && unread.every((u) => /서해먼바다|제주도바깥먼바다|바깥\(북쪽|안쪽\(북쪽|^\(2\) :/.test(u)), { n: all.length, table, sent, cancel, unread });
     }
@@ -296,7 +298,7 @@ console.log('G. AI(⑤) — 규칙이 못 읽은 문장만, 지어낸 해역 없
         const sch = read('local_server/scheduler.js'), route = read('local_server/routes/weather.js'), cli = read('client/js/forecast/alerts/escalation.js'), ren = read('client/js/forecast/alerts/render.js'), dat = read('client/js/forecast/alerts/data.js'), idx = read('client/index2.html');
         ok('스케줄러: 통보문 기준 계산 다음 매분 — 실패해도 원문 보관은 간다 · 안내 통보문을 원문 보관에 넘긴다', /escRefs = esc\.run\(\{ zones: st\.zones \}\)\.refs/.test(sch) && /catch \(err\) \{ log\(`⚠️ \[bulletin_escalation\][^\n]*escRefs = \(esc\.read\(\) \|\| \{\}\)\.refs \|\| \[\]/.test(sch) && /extra: escRefs/.test(sch));
         ok('화면용 주소: 때가 지난 것은 빼고, 받아 둔 그림이 있으면 그 주소를 붙인다 — 특보현황 주소(/api/weather-alerts)와 따로', route.includes("router.get('/api/zone-escalations'") && /it\.expMs > now/.test(route) && /doc\.viewUrl = '\/api\/bulletin-doc\/' \+ d\.key \+ '\/view'/.test(route));
-        ok('화면: 뱃지 🔺 · 빨강 상자 · 출처 뱃지 셋 · 📋 원문 팝업 · 글은 textContent 로만', /firstBadge\.textContent \+= ' 🔺'/.test(ren) && /window\.renderZoneEscalation\(it\)/.test(ren) && ['통보문', '단기전망', '초단기전망'].every((s) => cli.includes("'" + s + "'")) && /풍랑 경보 변경 가능성/.test(cli) && /태풍 특보 변경 가능성/.test(cli)
+        ok('화면: 뱃지 🔺 · 빨강 상자 · 출처 뱃지 셋 · 📋 원문 팝업 · 글은 textContent 로만', /badge-trend-up/.test(ren) && /d\.textContent = down \? '▼' : '▲'/.test(ren) && /window\.renderZoneEscalation\(it\)/.test(ren) && ['통보문', '단기전망', '초단기전망'].every((s) => cli.includes("'" + s + "'")) && /풍랑 경보 변경 가능성/.test(cli) && /태풍 특보 변경 가능성/.test(cli)
             && /openKmaIframeModal\(url, safeTitle, dl\)/.test(cli) && /doc\.downloadUrl = '\/api\/bulletin-doc\/' \+ d\.key \+ '\/pdf'/.test(route) && !/innerHTML/.test(cli.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '')));
         ok('화면: 「일부 해역만」 카드에는 안 단다 · 이미 경보·태풍인 카드에는 풍랑 가능성을 안 그린다(태풍 가능성은 태풍일 때만 숨김)', /!kidsOnly && typeof window\.zoneEscalations === 'function'/.test(ren) && /it\.kind === 'typhoon' \? !any\(typhoon\) : !any\(typhoon\) && !any\(warning\)/.test(cli));
         ok('화면: 목록을 2.5초까지만 기다린다(느리면 카드를 먼저 그리고, 늦게 오면 다시 그린다) · 풍랑 특보가 없는 카드에는 안 그린다 · 지난 날은 「(어제)」 · 팝업에는 우리 서버 그림·https 주소와 꺾쇠 뺀 제목만',

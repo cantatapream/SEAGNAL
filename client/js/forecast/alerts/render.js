@@ -113,6 +113,11 @@ function openAlertZoneSetup() {
 window.openAlertZoneSetup = openAlertZoneSetup;
 document.addEventListener('DOMContentLoaded', syncAlertZoneGear);
 
+// 앱을 켠 뒤 특보현황/기상현황 자동 펼침을 이미 했는가(renderApp — 처음 한 번만). [연계] ← renderApp
+let _alertAccordionAutoDone = false;
+// 대분류(동해·서해·남해)마다 펼쳐 둔 중분류 이름 — renderApp 이 목록을 새로 만들어도 그 칸을 펼친 채로 그리려고. [연계] ← renderApp
+const _openAlertSubRegion = {};
+
 function renderApp() {
     const seaSections = {
         '동해': document.getElementById('east-sea-list'),
@@ -295,9 +300,11 @@ function renderApp() {
                     if (isCurrentlyHidden) {
                         slideDown(listContainer);
                         subHeader.style.marginLeft = '4px';
+                        _openAlertSubRegion[mainRegion] = subRegion;   // 다시 그려도 펼친 채로(아래 설명)
                         // [사용량] 특보현황 중분류(동해남부해상 등) "부모 해역" 펼침 → 1건
                         if (window.trackUsage) window.trackUsage('main.warn_region_open');
                     } else {
+                        if (_openAlertSubRegion[mainRegion] === subRegion) delete _openAlertSubRegion[mainRegion];
                         slideUp(listContainer);
                         const icon = subHeader.querySelector('.fa-chevron-right');
                         if (icon) icon.style.transform = 'rotate(0deg)';
@@ -311,6 +318,13 @@ function renderApp() {
                     counts[mainRegion]++;
                     listContainer.appendChild(createAlertElement(item));
                 });
+
+                // 직전에 펼쳐 두었던 중분류면 펼친 채로 그린다 — 5분마다 다시 그려도(자료 새로고침) 접히지 않게.
+                //   [2026-11-19 사용자] 큰 아코디언을 다시 펼쳤을 때 「그 아코디언 안에 직전에 펼쳐놨던 아코디언이 펼쳐져있게」.
+                if (_openAlertSubRegion[mainRegion] === subRegion) {
+                    listContainer.style.display = 'block';
+                    subHeader.style.marginLeft = '4px';
+                }
 
                 subSection.appendChild(subHeader);
                 subSection.appendChild(listContainer);
@@ -403,6 +417,12 @@ function renderApp() {
     }
 
     // --- Global Badge & Accordion State Logic ---
+    // [자동 펼침은 앱을 처음 켤 때만 — 2026-11-19 사용자] 큰 아코디언이 한 번에 하나만 펼쳐지게 되면서(main-accordion/main_accordion_solo.js),
+    //   자료를 새로 받을 때마다(5분마다·탭 이동·앱 복귀) 특보현황/기상현황을 다시 펼치면 사용자가 보던 아코디언이 갑자기 접힌다.
+    //   질문 「앱 처음 켤 때만 자동」에 사용자가 「1-가」로 답함 → 서버 자료를 처음 받은 뒤 그리는 한 번만 펼치고 접는다.
+    //   appState.lastUpdated 는 fetchAllData 가 자료를 받은 뒤에만 채운다 — 그 전에 다른 곳(settings.js)이 부른 renderApp 은 세지 않는다.
+    const autoOpen = !_alertAccordionAutoDone && !!appState.lastUpdated;
+    if (autoOpen) _alertAccordionAutoDone = true;
     const globalStatusContainer = document.querySelector('#main-accordion-header .header-status'); // 해역별 특보현황 헤더의 상태 배지 영역
     const mainHeader = document.getElementById('main-accordion-header');
     const mainBody = document.getElementById('main-accordion-body');
@@ -499,8 +519,8 @@ function renderApp() {
                 globalStatusContainer.appendChild(prelimBadge);
             }
 
-            // Start Expanded (필터링된 상태에서도 알림이 있으면 펼쳐짐)
-            if (mainBody && mainBody.classList.contains('collapsed')) {
+            // Start Expanded (필터링된 상태에서도 알림이 있으면 펼쳐짐) — 앱을 처음 켤 때만(아래 autoOpen 설명)
+            if (autoOpen && mainBody && mainBody.classList.contains('collapsed')) {
                 mainBody.classList.remove('collapsed');
                 if (mainHeader) mainHeader.classList.remove('collapsed-state');
             }
@@ -525,8 +545,8 @@ function renderApp() {
             safeBadge.style.marginRight = '6px';
             globalStatusContainer.appendChild(safeBadge);
 
-            // Start Collapsed
-            if (mainBody && !mainBody.classList.contains('collapsed')) {
+            // Start Collapsed — 앱을 처음 켤 때만
+            if (autoOpen && mainBody && !mainBody.classList.contains('collapsed')) {
                 mainBody.classList.add('collapsed');
                 if (mainHeader) mainHeader.classList.add('collapsed-state');
             }
@@ -547,7 +567,7 @@ function renderApp() {
     const statusBody = document.getElementById('marine-status-accordion-body');
     const statusHeader = document.getElementById('marine-status-accordion-header');
 
-    if (statusBody) {
+    if (statusBody && autoOpen) {
         if (totalCount > 0) {
             // 특보 있음 -> 기상현황 닫기 (특보에 집중)
             if (!statusBody.classList.contains('collapsed')) {
@@ -633,7 +653,7 @@ function createAlertElement(items) {
     const zoneName = clone.querySelector('.zone-name');
     zoneName.innerHTML = '';
     const nameSpan = document.createElement('span');
-    nameSpan.textContent = zoneNameStr;
+    nameSpan.textContent = (window.ZoneSplit && window.ZoneSplit.displayName) ? window.ZoneSplit.displayName(zoneNameStr) : zoneNameStr;   // 보이는 이름만 「전남광주…」(2026-11-28 — core/zone_split.js)
     zoneName.appendChild(nameSpan);
 
     // 원본 이름에 추가 정보(해제예고 등)가 있다면 함께 표시
@@ -960,9 +980,15 @@ function createAlertElement(items) {
     //   사용자: 「[풍랑주의보] 뱃지 안에 [풍랑주의보(올라가는 느낌의 이모지)]」 · 「태풍가능성때 해역뱃지 그대로 동일하게 유지」
     const escalations = (!kidsOnly && typeof window.zoneEscalations === 'function')
         ? window.zoneEscalations(zoneNameStr, { current: currentInView, upcoming: upcomingFromApi }) : [];
-    if (escalations.length) {
+    // [다가오는 특보로 본 오르내림 — 2026-11-20] 글에 적힌 「가능성」이 없어도, 다가오는 특보가 지금보다 높으면 🔺(그 특보가 발효될 때까지),
+    //   낮으면 초록 ▼ 를 단다(escalation.js zoneTrend — 예비특보는 견주지 않는다). 실제 발표가 나와 「가능성」 안내(빨강 상자)가 사라져도 🔺 는 남는다.
+    //   사용자: 「뱃지에는 올라가는 표시가 경보가 될때까지 남아있었으면」 · 「초록색 하단으로 표시되는 삼각형이(격상과는 반대) 뱃지안에」
+    //   둘이 엇갈리면(글은 오른다는데 다가오는 특보는 낮다) 발표된 쪽을 따른다 — 초록 ▼.
+    const trend = (!kidsOnly && typeof window.zoneTrend === 'function') ? window.zoneTrend({ current: currentInView, upcoming: upcomingFromApi }) : '';
+    if (trend === 'down' || trend === 'up' || escalations.length) {
         const firstBadge = badgeContainer.querySelector('.status-badge.warning, .status-badge.preliminary');
-        if (firstBadge) firstBadge.textContent += ' 🔺';
+        // 두 화살표는 같은 꼴(같은 글자 크기·같은 세모 글자, 색과 방향만 다르다 — 사용자 2026-11-20 「화살표 세모가 동일한 스타일로 구성될 수 있도록 통일」). 종전 오르는 쪽은 그림 글자 🔺 였다.
+        if (firstBadge) { const down = trend === 'down', d = document.createElement('span'); d.className = 'badge-trend ' + (down ? 'badge-trend-down' : 'badge-trend-up'); d.textContent = down ? '▼' : '▲'; d.setAttribute('aria-label', down ? '낮은 단계로 내려갈 예정' : '높은 단계로 올라갈 예정·가능성'); firstBadge.appendChild(document.createTextNode(' ')); firstBadge.appendChild(d); }
     }
 
     // 상세 정보 영역 표시용 데이터 리스트 구성
@@ -1321,6 +1347,25 @@ function createAlertElement(items) {
             }
         });
         actionsContainer.appendChild(allBtn);
+    }
+
+    // [구역 분할 2026-11-26] 새 두 구역(제주도남서쪽·남동쪽바깥먼바다) 카드는 해구기상·윈디·종합정보를 회색으로 두고, 누르면 안내만 띄운다 —
+    //   사용자 확정 「윈디 … 종합정보 버튼도 비활성화 … "기상청 특보구역 변경에 따른 수정 진행 중입니다." 토스트」「해구기상도 비활성」.
+    //   「기상예보」는 연다(사용자 2026-11-27 「기상예보 버튼 열어줘」 — 지방청 단기예보 PDF 가 새 두 구역 줄을 따로 실어 그대로 읽힌다, 위에서 만든 진짜 버튼을 그대로 쓴다).
+    //   위에서 만든 버튼(일부는 매핑이 없어 안 생긴다)을 걷어내고 네 칸을 같은 크기로 다시 놓는다.
+    if (window.ZoneSplit && window.ZoneSplit.isPending(data.zoneName)) {
+        const liveForecast = [...actionsContainer.querySelectorAll('button')].find((b) => b.textContent.trim() === '기상예보');
+        actionsContainer.innerHTML = '';
+        if (liveForecast) {
+            liveForecast.style.padding = '10px 4px';
+            liveForecast.style.fontSize = '0.78rem';
+            actionsContainer.appendChild(liveForecast);
+        }
+        [['해구기상', 'linear-gradient(135deg, #e94560, #0f3460)', 'white'],
+         ['윈디', 'linear-gradient(135deg, #00c6ff, #0072ff)', 'white'], ['종합정보', 'linear-gradient(135deg, #14b8a6, #0f766e)', 'white']].forEach(([label, bg, fg]) => {
+            actionsContainer.appendChild(window.ZoneSplit.makeDisabledButton(label, '',
+                `flex: 1; padding: 10px 4px; background: ${bg}; color: ${fg}; border: none; border-radius: 8px; font-size: 0.78rem; font-weight: bold;`));
+        });
     }
 
     details.appendChild(actionsContainer);

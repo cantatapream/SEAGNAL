@@ -142,7 +142,16 @@ function makeBriefings() {
         const ctl = { running: false, runs: 0 };
         const service = { ...real, run: async () => { ctl.runs++; return { ok: true }; }, status: () => ({ ...real.status(), running: ctl.running, progress: ctl.running ? ctl.progress || null : null }), progressNow: () => ({ running: ctl.running, progress: ctl.running ? ctl.progress || null : null }) };
         const reqLog = [];
-        const sbRouter = createRouter({ service, isAdminDevice: (id) => id === 'admin-push-token', verifyToken: (t) => t === 'admin-login',
+        // §11.10.59 「오류 자동 처리」 칸 — 가짜 기록·머지 담당(실제 서비스는 data/ 에 쓰고 GitHub 를 부른다). 시험이 afState 를 바꾼다.
+        const afState = { lastRun: null, runs: [], prs: [], tokenConfigured: true, prError: null, saveError: null }, afMerges = [];
+        const autofixFake = { started() {}, done: async () => ({ ok: true }), refresh: async () => {}, status: () => JSON.parse(JSON.stringify(afState)),
+            mergeNow: async (n) => { afMerges.push(n); const p = afState.prs.find((x) => x.number === n); if (!p || !p.canMerge) return { ok: false, status: 409, why: '검사 진행 중' }; Object.assign(p, { status: 'merged', mergedBy: '관리자(앱)', mergedAt: '2026-10-17T10:05:00+09:00', canMerge: false }); return { ok: true, state: 'merged' }; },
+            dismiss: (n) => { afState.prs = afState.prs.filter((x) => x.number !== n); return { ok: true }; },
+            // §11.10.62 결정 답 — 시험이 afState.decisions 를 넣고 afAnswers 로 보낸 것을 본다
+            answer: (id, choice, text) => { afAnswers.push([id, choice, text]); const d = (afState.decisions || []).find((x) => x.id === id); if (!d) return { ok: false, status: 404, error: '없는 결정' }; d.answer = { choice, text, at: '2026-10-17T10:06:00+09:00' }; if (choice === 'block') { d.handledAt = '2026-10-17T10:06:00+09:00'; d.result = 'block'; } return { ok: true, decision: d, close: null }; },
+            brief: () => ({ pendingFix: [], decisions: [] }) };
+        const afAnswers = [];
+        const sbRouter = createRouter({ service, autofix: autofixFake, isAdminDevice: (id) => id === 'admin-push-token', verifyToken: (t) => t === 'admin-login',
             authorize: (req, res, next) => req.get('X-Admin-Token') === 'admin-login' ? next() : res.status(401).json({ ok: false, error: '관리자 인증 필요' }),
             clock: () => clock.now,   // nextPublishAt(§11.10.9 ⑦)도 가짜 시계로
             // §11.10.24: 실시간 갱신 시험이 NOWFX 를 바꾼다(새 선박 자료). since 가 지금 자료 시각과 같으면 {unchanged} — routes defaultNowLine 과 같은 계약
@@ -454,7 +463,7 @@ function makeBriefings() {
                 const con = qa('.sb-conclusion').map((e) => ({ chip: e.querySelector('.sb-chip').textContent, head: e.querySelector('.sb-headline').textContent, w: getComputedStyle(e.querySelector('.sb-headline')).fontWeight }));
                 const wx = q('[data-sb-part="weather"]');
                 return { secs: qa('[data-sb-sec]').map((e) => e.dataset.sbSec), land: blk('land'), sea: blk('sea'), parts: qa('[data-sb-part]').map((e) => e.dataset.sbPart), con, oldPara: qa('[data-sb-overview]').length, cms: qa('[data-sb-commentary]').length,
-                    wx: { title: wx.querySelector('[data-sb-wx-head="weather"]').textContent, notesHead: (wx.querySelector('[data-sb-wx-head="notes"]') || {}).textContent || null, rows: [...wx.querySelectorAll('.sb-wx-rows li')].map((x) => x.textContent), notes: [...wx.querySelectorAll('.sb-wx-notes li')].map((x) => x.textContent), text: wx.textContent },
+                    wx: { title: wx.querySelector('[data-sb-wx-head="weather"]').textContent, notesHead: (wx.querySelector('[data-sb-wx-head="notes"]') || {}).textContent || null, rows: [...wx.querySelectorAll('.sb-wx-rows li')].map((x) => x.textContent), table: [...wx.querySelectorAll('[data-sb-wx-table] tbody tr')].map((tr) => [...tr.children].map((td) => [...td.childNodes].map((n) => n.nodeName === 'BR' ? ' ' : n.textContent).join(''))), tableHead: [...wx.querySelectorAll('[data-sb-wx-table] thead th')].map((x) => x.textContent), icons: [...wx.querySelectorAll('.sb-wx-head .sb-wx-ico svg')].length, notes: [...wx.querySelectorAll('.sb-wx-notes li')].map((x) => x.textContent), text: wx.textContent },
                     tideLines: qa('[data-sb-part="tide"] .sb-sum-tide').map((x) => x.textContent),
                     now: (q('[data-sb-summary="sea"] [data-sb-now]') || {}).textContent || '', basisOld: !!q('details.sb-basis'), source: (q('[data-sb-source]') || {}).dataset ? q('[data-sb-source]').dataset.sbSource : null,
                     special: qa('.sb-special-title').map((e) => e.textContent), wxbox: (() => { const x = q('[data-sb-summary="sea"] [data-sb-warnbox="basis"]'); return x ? { rows: x.querySelectorAll('tbody tr').length } : null; })(), slots: qa('.sb-slot').length, flags: qa('.sb-slot[data-event]').length, seaCards: qa('[data-sb-card="sea"]').length,
@@ -478,7 +487,11 @@ function makeBriefings() {
             const s = await grab();
             assert.deepEqual([s.land.exp, s.land.hidden, s.sea.exp, s.sea.hidden], ['true', false, 'true', false]);
             assert.equal(s.wx.title, '제주도서부앞바다 기상 현황'); assert.equal(s.wx.notesHead, '특이사항');
-            assert.deepEqual(s.wx.rows, ['오늘 오전 구름많음 · 파고 0.5~1.5m · 풍속 7~11m/s · 풍향 동→남동', '오늘 오후 구름많음 · 파고 0.5~1.5m · 풍속 7~11m/s · 풍향 남동']);
+            // 2026-11-19 사용자 「차라리 표로 — 천기 | 파고 | 풍향·속」: 서버가 칸별 값(cells)을 주면 「•」 줄 대신 표(때 | 천기 | 파고 | 풍향·풍속) · 머리마다 아이콘(B안)
+            assert.deepEqual(s.wx.rows, [], '표로 바뀌어 「•」 줄은 없다');
+            assert.deepEqual(s.wx.tableHead, ['', '천기', '파고', '풍향·풍속']);
+            assert.deepEqual(s.wx.table, [['오늘 오전', '구름많음', '0.5~1.5m', '동→남동 7~11m/s'], ['오늘 오후', '구름많음', '0.5~1.5m', '남동 7~11m/s']]);
+            assert.equal(s.wx.icons, 2, '「기상 현황」·「특이사항」 머리에 아이콘');
             assert.deepEqual(s.wx.notes, B.h.summary.weather.notes); assert.ok(s.wx.notes.length >= 1, '특이사항 글은 서버 규칙 값 그대로(§11.10.2 — 문구는 test_station_briefing.js 가 고정)');
             assert.ok(s.wx.text.includes('제주지방기상청 단기 해상예보 (10.17 05:00 발표)') && s.wx.text.includes('제주지방기상청 단기 전망 (10.17 04:40 발표)'), s.wx.text);
             assert.ok(!s.wx.text.includes('(기상)') && !s.wx.text.includes('(특이사항)') && !s.wx.text.includes('가장 가까운 특보구역'), '§11.10.9 — 「(기상)」·거리 줄 없음: ' + s.wx.text);
@@ -498,7 +511,7 @@ function makeBriefings() {
             assert.ok(B.h.tide && B.h.tide.gauge, '서버 b.tide 는 그대로 있다(화면만 뺌)'); assert.deepEqual([s.tideSec, s.tideBox, s.anchorLine], [0, 0, false], '「조석」 칸·게이지·고저조 목록·「관할 대표 위치에서 N km 떨어진 조석 지점 기준」 줄 없음(§11.10.34)');
             assert.ok(s.tideLines.length >= 1 && s.tideLines[0].includes('저조 뒤부터 물이 차오릅니다'), '물때 글은 총평 「물때」 칸에 그대로 ' + s.tideLines[0]);
             // §11.10.20: 「기준 시각 … 판」·「다루는 시간」 줄 없음 · 노란 안내(옛 「참고 정보이며 …」 대체) · 2026-10-18 「데이터 출처 보기」 삭제(출처는 [기준 상세]에만)
-            assert.equal(s.foot, '※각종 정보(API, 기상정보 등) 기반 AI 분석 결과로, 실제 현장상황과 다를 수 있습니다.', s.foot);   // §11.10.28 앞 「※」 칸
+            assert.equal(s.foot, '※AI 분석 결과로, 실제 현장상황과 다를 수 있습니다.', s.foot);   // §11.10.28 앞 「※」 칸
             assert.equal(s.edition, '다음 갱신 17:30 또는 특보 변경 시', '§11.10.9 ⑦ — 판 종류·생성 시각 없이, 제목과 같은 시각 + 다음 갱신');
             assert.ok(/^13:10 AI 연안 안전 브리핑/.test(s.title), '판 시각은 제목에만(2026-10-19 머리 글에서 뺌) — ' + s.title);
             await page.evaluate(() => { document.querySelectorAll('#station-briefing-content button[data-sb-x^="basis-"]').forEach((x) => { if (x.getAttribute('aria-expanded') === 'true') x.click(); }); });
@@ -536,6 +549,36 @@ function makeBriefings() {
             const wide = await page.evaluate(() => ({ doc: document.documentElement.scrollWidth, vw: innerWidth })); assert.ok(wide.doc <= wide.vw + 1, JSON.stringify(wide));
             await page.evaluate(() => { const x = document.querySelector('#station-briefing-content button[data-sb-x="basis-sea"]'); if (x.getAttribute('aria-expanded') === 'true') x.click(); });
             await page.setViewportSize({ width: 412, height: 915 });
+        });
+        // 2026-11-19 사용자 「휴대폰에서는 두줄로 나오거든 ? 글자 크기를 크게 설정하면 두줄로 나오거든 ? 차라리 표로」 + 머리 B안(아이콘 + 제목 + 선)
+        await check('[2026-11-19] 기상 현황 표 — 360px·글자 「크게」에서도 표가 칸 밖으로 안 나가고 파고·풍속은 한 줄 · 풍향/풍속 두 줄 · 머리 셋(기상 현황·특이사항·물때)은 아이콘 + 제목 + 선', async () => {
+            const before = await page.evaluate(() => ({ fs: document.documentElement.style.fontSize, attr: document.documentElement.getAttribute('data-font-size') }));   // 뒤 시험이 같은 글자 크기에서 돌게 그대로 돌려놓는다
+            await page.setViewportSize({ width: 360, height: 780 }); await openAcc(page); await clean(page);
+            const sizes = {};
+            for (const fs of ['medium', 'large']) {
+                await page.evaluate((f) => window.FontSizeManager && window.FontSizeManager.apply(f), fs); await page.waitForTimeout(250);
+                sizes[fs] = await page.evaluate(() => {
+                    const p = document.querySelector('#station-briefing-content [data-sb-part="weather"]'), t = p.querySelector('[data-sb-wx-table]'), box = p.getBoundingClientRect();
+                    const nums = [...t.querySelectorAll('.sb-wx-num')].map((e) => e.getClientRects().length);
+                    const wind = [...t.querySelectorAll('td.sb-wx-wind')].map((td) => td.innerText.split('\n').filter(Boolean).length);
+                    const heads = [...document.querySelectorAll('#station-briefing-content .sb-wx-head')].map((h) => ({ kind: (h.className.match(/sb-wx-head-(\w+)/) || [])[1], ico: !!h.querySelector('.sb-wx-ico svg'), rule: h.querySelector('.sb-wx-rule').getBoundingClientRect().width, text: h.textContent }));
+                    p.scrollIntoView({ block: 'start' }); window.scrollBy(0, -80);
+                    return { fit: t.getBoundingClientRect().right <= box.right + 1 && t.scrollWidth <= t.clientWidth + 1, nums, wind, heads, page: document.documentElement.scrollWidth };
+                });
+                await page.waitForTimeout(150); await clean(page);
+                await page.locator('#station-briefing-content [data-sb-part="weather"]').screenshot({ path: path.join(SHOT, 'briefing_wx_table_360_' + fs + '.png') });
+            }
+            for (const fs of ['medium', 'large']) {
+                const r = sizes[fs];
+                assert.ok(r.fit && r.page <= 360, fs + ' 표가 넘친다: ' + JSON.stringify(r));
+                assert.ok(r.nums.every((n) => n === 1), fs + ' 수치가 두 줄로 끊겼다: ' + JSON.stringify(r.nums));
+                assert.ok(r.wind.every((n) => n === 2), fs + ' 풍향/풍속 두 줄: ' + JSON.stringify(r.wind));
+                assert.deepEqual(r.heads.map((h) => h.kind), ['weather', 'notes', 'tide'], JSON.stringify(r.heads));
+                assert.ok(r.heads.every((h) => h.ico && h.rule >= 10), '아이콘·선: ' + JSON.stringify(r.heads));
+            }
+            await page.setViewportSize({ width: 412, height: 915 });
+            await page.evaluate((b) => { document.documentElement.style.fontSize = b.fs; if (b.attr === null) document.documentElement.removeAttribute('data-font-size'); else document.documentElement.setAttribute('data-font-size', b.attr); }, before);
+            await page.waitForTimeout(200);
         });
         await check('[§11.10.9] 사용자 결정 — 분석 근거 알약 배지(오른쪽·꺾쇠 뒤집힘·aria-expanded) · 「평소보다 위험이 높아진 곳 N곳」 표(전부) · 「○○ 기상 현황」 머리 = 결론 줄 모양 · 거리 줄 없음 · 특이사항 없으면 칸째 없음 · 맨 아래 출처 줄 없음 · 지금 밀집 두 줄', async () => {
             await page.setViewportSize({ width: 380, height: 844 }); await openAcc(page);
@@ -1241,7 +1284,7 @@ function makeBriefings() {
             await page.waitForSelector('[data-sb-next]'); assert.equal(await page.$eval('[data-sb-next]', (e) => e.textContent), '다음 판17:3016:50부터 만들기');
             assert.deepEqual(await page.$eval('[data-sb-admin] .sba-head', (e) => [e.querySelector('h2').textContent, e.querySelector('.sba-title-sub').textContent, [...e.querySelectorAll('.sba-head-acts > *')].map((x) => x.getAttribute('aria-label') || x.textContent)]),
                 ['연안 안전 브리핑', '07:30 · 17:30 · 23:00 공개 · 각 40분 전부터 만들기', ['대기 중', '새로고침', '지금 다시 만들기']], '머리 — 제목 한 줄 · 상태 알약 · [↻] · [지금 다시 만들기](위로 옮김)');
-            assert.deepEqual(await page.$$eval('[data-sb-admin] > .admin-card', (e) => e.map((x) => [...x.attributes].map((a) => a.name).find((n) => n.startsWith('data-sb-')))), ['data-sb-status', 'data-sb-errcard', 'data-sb-edition-times', 'data-sb-config', 'data-sb-preview'], '카드 순서 · 다른 관리자 탭과 같은 .admin-card');
+            assert.deepEqual(await page.$$eval('[data-sb-admin] > .admin-card', (e) => e.map((x) => [...x.attributes].map((a) => a.name).find((n) => n.startsWith('data-sb-')))), ['data-sb-status', 'data-sb-autofix', 'data-sb-edition-times', 'data-sb-config', 'data-sb-preview', 'data-sb-errcard'], '카드 순서(2026-11-23 오류 카드는 맨 끝 — 「정하실 것」이 있는 오류 자동 처리 칸이 위로) · 다른 관리자 탭과 같은 .admin-card');
             assert.deepEqual(await page.$eval('[data-sb-status]', (e) => { const c = getComputedStyle(e); return [c.backgroundColor, c.borderRadius]; }), ['rgba(30, 41, 59, 0.5)', '16px'], '카드 색·둥글기 = 다른 관리자 탭(.admin-card)');
             assert.ok(!(await page.$eval('[data-sb-admin]', (e) => e.textContent)).includes('저장된 날짜'), '「저장된 날짜」 뺌');
             assert.deepEqual(await page.$eval('[data-sb-errcard]', (e) => [...e.querySelectorAll('[data-sb-err-tab]')].map((b) => [b.dataset.sbErrTab, b.getAttribute('aria-selected')])), [['open', 'true'], ['run', 'false']], '오류 카드 기본 탭 = 처리 안 된 오류');
@@ -1506,6 +1549,63 @@ function makeBriefings() {
             assert.deepEqual(await page.evaluate(() => [localStorage.getItem('seagnal_ai_subtab'), getComputedStyle(document.querySelector('#ai-subtab-bar button[data-aisub="bulletinAi"]')).color, !!document.querySelector('[data-sb-admin]')]), ['bulletinAi', 'rgb(103, 232, 249)', false], '링크 = switchAiSubTab(\'bulletinAi\')');
             real.writeConfig({ method: keepMethod }); await page.evaluate(() => window.switchAiSubTab('briefing')); await page.waitForSelector('[data-sb-config] [data-field="exposure"]', { state: 'attached' });
         });
+        await check('[§11.10.59] 「오류 자동 처리」 칸 — 기록 없으면 「아직 없음」 · 마지막 세션 검사(시각·결과·내보내기·고친/그대로 유형·요약) · PR 상태 · [머지]는 canMerge 일 때만 · 누르면 확인 뒤 머지하고 「배포 뒤 갱신」 안내 · 머지된 PR 은 [확인]으로 치움 · 360px 넘침 없음', async () => {
+            await page.waitForSelector('[data-sb-autofix-last]');
+            assert.ok(/아직 없음/.test(await page.textContent('[data-sb-autofix-last]')), '기록 없으면 0 처럼 보이지 않게(L-291)');
+            afState.lastRun = { at: '2026-10-17T05:58:10+09:00', outcome: 'pr', export_id: 'E20261017-054812', fixed: ['G01'], left: ['G02'], summary: '지명 오판 1유형 고침 · 숫자 1유형은 AI 실제 어김' };
+            afState.prs = [{ number: 9, pr_url: 'https://github.com/cantatapream/SEAGNAL/pull/9', status: 'waiting', mode: 'auto', canMerge: false },
+                { number: 8, pr_url: 'https://github.com/cantatapream/SEAGNAL/pull/8', status: 'needs_human', mode: 'human', how: 'button', howText: '앱 → 관리자 → AI → 「AI 브리핑」 탭 「오류 자동 처리」 칸에서 내용을 확인하고 [머지] 버튼을 눌러 주세요', why: '자동 처리가 고칠 수 있는 파일 밖을 고침', canMerge: true,
+                    summary: '지명 오판 유형 하나를 고쳤습니다', needs: ['「동해 쪽 먼바다」를 허용할까요'], outside: ['local_server/routes/station_briefing.js'], outsideCount: 1 }];
+            await page.evaluate(() => document.querySelector('[data-sb-refresh]').click());
+            await page.waitForFunction(() => document.querySelectorAll('[data-sb-autofix-pr]').length === 2);
+            const last = await page.textContent('[data-sb-autofix-last]');
+            assert.ok(/^마지막 세션 검사 .*05:58 · PR 을 올렸습니다 · 내보내기 E20261017-054812 · 고친 유형 G01 · 그대로 G02$/.test(last), last);
+            assert.ok(/지명 오판 1유형 고침/.test(await page.textContent('[data-sb-autofix-summary]')));
+            assert.ok(/검사 기다리는 중 — 통과하면 자동 머지/.test(await page.textContent('[data-sb-autofix-pr="9"]')));
+            const r8 = await page.textContent('[data-sb-autofix-pr="8"]');   // 독립 검토 (E) — 무엇을 보고 누르는지
+            assert.ok(/지명 오판 유형 하나를 고쳤습니다/.test(r8) && /확인 필요 1 · 「동해 쪽 먼바다」를 허용할까요/.test(r8) && /자동 범위 밖 파일: local_server\/routes\/station_briefing\.js/.test(r8), r8);
+            assert.equal(await page.$('[data-sb-autofix-stale]'), null, '하루 안이면 경고 없음');
+            assert.deepEqual(await page.$$eval('[data-sb-autofix-merge]', (bs) => bs.map((b) => b.getAttribute('data-sb-autofix-merge') + ':' + b.disabled)), ['9:true', '8:false'], '검사 초록(canMerge)일 때만 눌림');
+            const w = await page.evaluate(() => { const c = document.querySelector('[data-sb-autofix]'); return [c.scrollWidth, c.clientWidth]; }); assert.ok(w[0] <= w[1] + 1, '넘침 없음 ' + w);
+            let dlg = ''; page.once('dialog', (d) => { dlg = d.message(); d.accept(); });
+            await page.click('[data-sb-autofix-merge="8"]');
+            await page.waitForSelector('[data-sb-autofix-dismiss="8"]');
+            assert.deepEqual(afMerges, [8]); assert.ok(/지명 오판 유형 하나를 고쳤습니다/.test(dlg) && /확인 필요 1건/.test(dlg), '확인창에 요약·확인 필요(§11.10.62 — 「결정 필요」는 「정하실 것」 카드로 옮김) ' + dlg);
+            assert.ok(/머지했습니다 — 배포/.test(await page.textContent('[data-sb-autofix]')), '다시 그려도 머지 안내가 남음');
+            assert.ok(/머지됨/.test(await page.textContent('[data-sb-autofix-pr="8"]')) && /처리 안 된 오류」가 자동으로 줄어듭니다/.test(await page.textContent('[data-sb-autofix-pr="8"]')));
+            await page.click('[data-sb-autofix-dismiss="8"]'); await page.waitForFunction(() => !document.querySelector('[data-sb-autofix-pr="8"]'));
+            afState.lastRun = { ...afState.lastRun, at: '2026-10-15T05:58:10+09:00' };   // 시험 시계 10-17 10:05 — 이틀 넘게 결과 없음
+            await page.evaluate(() => document.querySelector('[data-sb-refresh]').click()); await page.waitForSelector('[data-sb-autofix-stale]');
+            assert.ok(/2일 넘게 결과를 보내지 않았습니다/.test(await page.textContent('[data-sb-autofix-stale]')));
+            afState.lastRun = null; afState.prs = [];
+        });
+        await check('[§11.10.62] 「정하실 것」 카드 — 제목·배경·실제 문장·맞다면·아니다면·추천 · 고르기 전 [보내기] 꺼짐 · 기타는 글 없으면 안 보냄 · 맞다 보내면 「다음 새벽 05:48 세션이 반영」 · 아니다는 확인 뒤 끝 · 360px 넘침 없음', async () => {
+            afState.decisions = [{ id: 'd1', at: '2026-10-17T05:58:10+09:00', export_id: 'E1', group: 'G04', title: '띄어 쓰지 않은 「몽돌해변」을 통과시킬지', background: '거제남부 글이 지명 검사에 걸렸습니다.', example: '저녁에는 몽돌해변과 전망대 아래 갯바위 주변 연안 활동에 유의해야 합니다.', allow: '통과시킵니다.', block: '지금처럼 막습니다.', recommend: 'block', why: '같은 이름의 실제 관광지가 있습니다.', answer: null, handledAt: null, deferredAt: null },
+                { id: 'd2', at: '2026-10-17T05:58:10+09:00', export_id: 'E1', group: 'G05', title: '「남동쪽 연안바다」를 통과시킬지', background: '성산 글.', example: '남동쪽 연안바다는 …', allow: '조건부 통과.', block: '막습니다.', recommend: 'allow', why: '실제 구역 줄임.', answer: null, handledAt: null, deferredAt: null }];
+            await page.evaluate(() => document.querySelector('[data-sb-refresh]').click());
+            await page.waitForFunction(() => document.querySelectorAll('[data-sb-decision]').length === 2);
+            const c1 = await page.textContent('[data-sb-decision="d1"]');
+            for (const t of ['정하실 것 1 · 띄어 쓰지 않은 「몽돌해변」을 통과시킬지', '배경 거제남부 글이', '실제 문장 「저녁에는 몽돌해변과', '맞다(허용)면 통과시킵니다.', '아니다(막기)면 지금처럼 막습니다.', '추천 아니다 — 막기 · 같은 이름의 실제 관광지가 있습니다.', '아니다 — 막기 (추천)']) assert.ok(c1.includes(t), t + ' — ' + c1);
+            assert.ok(/정하실 것 2건/.test(await page.textContent('[data-sb-decisions]')));
+            assert.equal(await page.$eval('[data-sb-decision="d1"] [data-sb-decision-send]', (b) => b.disabled), true, '고르기 전에는 보내기 꺼짐');
+            // 기타 — 글 없으면 안 보냄
+            await page.click('[data-sb-decision="d2"] [data-sb-decision-pick="other"]'); await page.click('[data-sb-decision="d2"] [data-sb-decision-send]');
+            assert.ok(/글을 적어 주세요/.test(await page.textContent('[data-sb-decision="d2"]'))); assert.equal(afAnswers.length, 0);
+            // 맞다 — 보내면 세션 몫
+            await page.click('[data-sb-decision="d2"] [data-sb-decision-pick="allow"]'); await page.click('[data-sb-decision="d2"] [data-sb-decision-send]');
+            await page.waitForFunction(() => /다음 새벽 05:48 세션이 반영/.test((document.querySelector('[data-sb-decision="d2"] [data-sb-decision-state]') || {}).textContent || ''));
+            assert.deepEqual(afAnswers[0].slice(0, 2), ['d2', 'allow']);
+            // 아니다 — 확인 뒤 끝(카드는 끝난 결정으로, 버튼 없음)
+            let dlg = ''; page.once('dialog', (d) => { dlg = d.message(); d.accept(); });
+            await page.click('[data-sb-decision="d1"] [data-sb-decision-pick="block"]'); await page.click('[data-sb-decision="d1"] [data-sb-decision-send]');
+            await page.waitForFunction(() => /처리 완료로 닫았습니다/.test((document.querySelector('[data-sb-decision="d1"]') || {}).textContent || ''));
+            assert.ok(/바로 끝나고/.test(dlg), dlg); assert.equal(await page.$('[data-sb-decision="d1"] [data-sb-decision-send]'), null, '끝난 결정은 버튼 없음');
+            assert.ok(/정하실 것 — 답을 모두 보냈습니다/.test(await page.textContent('[data-sb-decisions]')));
+            await page.setViewportSize({ width: 360, height: 800 });
+            const w = await page.evaluate(() => { const c = document.querySelector('[data-sb-autofix]'); return [c.scrollWidth, c.clientWidth]; }); assert.ok(w[0] <= w[1] + 1, '360px 넘침 없음 ' + w);
+            await page.setViewportSize({ width: 1280, height: 900 });
+            afState.decisions = [];
+        });
         await page.context().close();
 
         // ── 8. 2단계 화면 독립 검토(review_ui1·review_ui2, 2026-10-16) — 결함마다 1:1 ──
@@ -1738,7 +1838,7 @@ function makeBriefings() {
             assert.equal(r.land.badges.reduce((a, [, t]) => a + Number(t.split(' ')[1]), 0), bb.land.attentionSpots, '연안 배지 합 = 관심 이상 전체 수');
             await page.evaluate(() => window.StationBriefingRender.render(document.getElementById('station-briefing-content'), JSON.parse(JSON.stringify(window.StationBriefing._state.resp)), { showSea: true, showLand: true, onLink: () => {} }));   // 되돌려 놓기(지금 밀집 now 포함 실제 응답)
         });
-        await check('[§11.10.16-C] 처음 상태 — 「총평과 권고」만 펼침(aria-expanded true), 해상 분석·연안 분석은 접힘(aria-expanded false·본문 높이 0 — 「조석」 칸은 §11.10.34 에 뺌) · 머리를 누르면 펼침 · 다시 그리면 다시 처음 상태(펼친 것을 기억하지 않음 — 종전과 같음)', async () => {
+        await check('[§11.10.16-C] 처음 상태 — 「총평과 권고」만 펼침(aria-expanded true), 해상 분석·연안 분석은 접힘(aria-expanded false·본문 높이 0 — 「조석」 칸은 §11.10.34 에 뺌) · 머리를 누르면 펼침 · 한 번에 한 칸만(2026-11-19) · 다시 그리면 다시 처음 상태(펼친 것을 기억하지 않음 — 종전과 같음)', async () => {
             const r = await page.evaluate(async ({ b, now }) => {
                 window.__sbKeepDefault = true;
                 const R = window.StationBriefingRender, box = document.getElementById('station-briefing-content');
@@ -1746,6 +1846,9 @@ function makeBriefings() {
                 R.render(box, { ok: true, briefing: b }, { now, showSea: true, showLand: true, onLink: () => {} }); await new Promise((res) => setTimeout(res, 500));
                 const out = { first: st() };
                 box.querySelector('[data-sb-sec="sea"] .marine-forecast-sub-header').click(); await new Promise((res) => setTimeout(res, 500)); out.clicked = st();
+                // 한 번에 한 칸만(2026-11-19 사용자 「한개씩만 열릴 수 있도록」) — 연안을 누르면 해상이 접히고, 펼친 칸을 다시 누르면 모두 접힘
+                box.querySelector('[data-sb-sec="land"] .marine-forecast-sub-header').click(); await new Promise((res) => setTimeout(res, 500)); out.land = st();
+                box.querySelector('[data-sb-sec="land"] .marine-forecast-sub-header').click(); await new Promise((res) => setTimeout(res, 500)); out.none = st();
                 R.render(box, { ok: true, briefing: b }, { now, showSea: true, showLand: true, onLink: () => {} }); await new Promise((res) => setTimeout(res, 500)); out.again = st();
                 window.__sbKeepDefault = false;
                 return out;
@@ -1753,6 +1856,9 @@ function makeBriefings() {
             const first = [['overview', true, 'true', true], ['land', false, 'false', false], ['sea', false, 'false', false]];   // 「조석」 칸은 §11.10.34 에 뺐다 · 연안 → 해상(§11.10.39)
             assert.deepEqual(r.first, first, JSON.stringify(r.first));
             assert.deepEqual(r.clicked[2], ['sea', true, 'true', true], '머리를 누르면 펼침');
+            assert.deepEqual(r.clicked.map((x) => x[1]), [false, false, true], '해상을 펼치면 총평과 권고는 접힌다(한 칸만): ' + JSON.stringify(r.clicked));
+            assert.deepEqual(r.land, [['overview', false, 'false', false], ['land', true, 'true', true], ['sea', false, 'false', false]], '연안을 펼치면 해상이 접힌다: ' + JSON.stringify(r.land));
+            assert.deepEqual(r.none.map((x) => x[1]), [false, false, false], '펼친 칸을 다시 누르면 그 칸만 접힌다');
             assert.deepEqual(r.again, first, '다시 그리면 처음 상태');
             await page.evaluate(() => window.StationBriefingRender.render(document.getElementById('station-briefing-content'), JSON.parse(JSON.stringify(window.StationBriefing._state.resp)), { showSea: true, showLand: true, onLink: () => {} }));   // 되돌려 놓기(지금 밀집 now 포함 실제 응답)
         });
@@ -2474,21 +2580,27 @@ function makeBriefings() {
             await L20.evaluate(() => { const c = document.querySelector('#sb20 [data-sb-card="land"]'); c.querySelector('button[data-sb-x="land-hazard"]').click(); c.querySelector('button[data-sb-x="land-hazard-map"]').click(); });
             await L20.waitForFunction(() => /위험구역 위치 자료가 없습니다/.test((document.querySelector('#sb20 [data-sb-zone-wait]') || {}).textContent || ''));
         });
-        await check('[§11.10.20-UI3] 맨 아래 — 「기준 시각」·「다루는 시간」 줄 없음 · 「데이터 출처 보기」 없음(2026-10-18 삭제 — 출처는 [기준 상세]) · 노란 안내 한 문장(br 없음 · 어절 단위 줄바꿈 keep-all) 「각종 정보(API, 기상정보 등) 기반 AI 분석 결과로, 실제 현장상황과 다를 수 있습니다.」 · 옛 판(b.notice 옛 글)도 새 안내 · 360px 넘침 없음', async () => {
+        await check('[§11.10.20-UI3] 맨 아래 — 「기준 시각」·「다루는 시간」 줄 없음 · 「데이터 출처 보기」 없음(2026-10-18 삭제 — 출처는 [기준 상세]) · 안내 한 문장(br 없음) 「AI 분석 결과로, 실제 현장상황과 다를 수 있습니다.」(2026-11-19 줄임) · 옛 판(b.notice 옛 글)도 새 안내 · 2026-11-19 흰색 · 한 줄(폭에 맞춰 글자 크기 — 320·360·1000px 잘림 없음, 최대 16.5px) · 넘침 없음', async () => {
             const old = JSON.parse(JSON.stringify(G)); old.notice = '참고 정보이며 안전을 보장하지 않습니다.'; await draw20(old);
             const r = await L20.evaluate(() => { const f = document.querySelector('#sb20 .sb-foot'), nt = f.querySelector('[data-sb-notice]'), o = { src: document.querySelectorAll('#sb20 button[data-sb-x="sources"], #sb20 [data-sb-sources], #sb20 .sb-src-tbl').length, kids: [...f.children].map((x) => x.className), noteBr: nt.querySelectorAll('br').length, note: nt.querySelector('.sb-notice-t').textContent, wb: getComputedStyle(nt).wordBreak, color: getComputedStyle(nt).color, w: getComputedStyle(nt).fontWeight, text: f.textContent,
                     kids2: [...nt.children].map((x) => [x.className, x.className === 'sb-notice-k' ? x.textContent + '|' + x.getAttribute('aria-hidden') : '']), fs: parseFloat(getComputedStyle(nt).fontSize), lh: parseFloat(getComputedStyle(nt).lineHeight) };
                 const tx = nt.querySelector('.sb-notice-t'), kL = nt.querySelector('.sb-notice-k').getBoundingClientRect().left, rt = document.createRange(); rt.selectNodeContents(tx);
-                o.lefts = [...new Set([...rt.getClientRects()].filter((q) => q.width > 0.5).map((q) => Math.round(q.left)))]; o.tL = Math.round(tx.getBoundingClientRect().left); o.kL = Math.round(kL);
+                o.lefts = [...new Set([...rt.getClientRects()].filter((q) => q.width > 0.5).map((q) => Math.round(q.left)))]; o.tL = Math.round(tx.getBoundingClientRect().left); o.kL = Math.round(kL); o.clip = tx.scrollWidth - tx.clientWidth;
                 const rg = document.createRange(); rg.selectNodeContents(nt); o.lines = new Set([...rg.getClientRects()].map((x) => Math.round(x.top))).size; o.over = f.scrollWidth - f.clientWidth; o.page = document.documentElement.scrollWidth; o.vw = innerWidth; return o; });
             assert.deepEqual([r.src, r.kids], [0, ['sb-notice']], '출처 버튼·표 없음 → 안내만');
-            assert.deepEqual([r.noteBr, r.note, r.wb, r.color, r.w], [0, '각종 정보(API, 기상정보 등) 기반 AI 분석 결과로, 실제 현장상황과 다를 수 있습니다.', 'keep-all', 'rgb(255, 210, 63)', '400'], '노란 안내 한 문장(옛 판 b.notice 대신) · §11.10.28 굵게 뺌');
+            assert.deepEqual([r.noteBr, r.note, r.wb, r.color, r.w], [0, 'AI 분석 결과로, 실제 현장상황과 다를 수 있습니다.', 'keep-all', 'rgb(255, 255, 255)', '400'], '흰 안내 한 문장(옛 판 b.notice 대신) · §11.10.28 굵게 뺌 · 2026-11-19 흰색');
             // §11.10.28 *"텍스트 크기 3포인트정도 크게 … 볼드는 빼고 텍스트 맨앞에 당구장 표시 처럼"* · *"줄간격을 좀 더 좁혀줘 지금의 1/2정도로"* — 약 16.5px · 줄높이 약 21px · 「※」 칸 + 글 칸(둘째 줄도 ※ 뒤 글자 시작)
             assert.deepEqual(r.kids2, [['sb-notice-k', '※|true'], ['sb-notice-t', '']], '「※」 칸 + 글 칸');
-            assert.ok(Math.abs(r.fs - 16.5) < 0.3 && Math.abs(r.lh - 21) < 0.5, '글자 약 16.5px·줄높이 약 21px ' + r.fs + '/' + r.lh);
-            assert.ok(r.lines >= 2 && r.tL > r.kL && r.lefts.length === 1 && r.lefts[0] === r.tL, '줄마다 글 칸 시작(※ 오른쪽) ' + JSON.stringify([r.kL, r.tL, r.lefts]));
+            // 2026-11-19 사용자 *"한줄에 들어가도록 화면의 크기에 맞춰 자동으로 텍스트 크기가 동적으로 바뀌도록 … 텍스트가 흰색"* — 줄바꿈 대신 글자 크기를 줄인다(최대 16.5px · 줄높이 비율 1.27 그대로)
+            assert.ok(r.fs <= 16.6 && r.fs > 8 && Math.abs(r.lh / r.fs - 1.27) < 0.02, '글자 16.5px 이하·줄높이 1.27배 ' + r.fs + '/' + r.lh);
+            assert.ok(r.lines === 1 && r.clip <= 0 && r.tL > r.kL, '한 줄·글 잘림 없음·※ 오른쪽에 글 ' + JSON.stringify([r.lines, r.clip, r.kL, r.tL]));
             assert.ok(!/기준 시각|다루는 시간|참고 정보이며|출처:|데이터 출처 보기/.test(r.text), r.text);
-            assert.equal(r.over, 0); assert.ok(r.page <= r.vw + 1); console.log('    안내 줄 수(360px):', r.lines);
+            assert.equal(r.over, 0); assert.ok(r.page <= r.vw + 1); console.log('    안내 줄 수·글자(360px):', r.lines, r.fs + 'px');
+            // 폭이 바뀌면 다시 맞춘다(화면 회전·창 크기) — 좁으면 더 작게 한 줄, 넓으면 16.5px 로 돌아옴
+            const fitAt = async (wd) => { await L20.setViewportSize({ width: wd, height: 780 }); await L20.waitForTimeout(250); return L20.evaluate(() => { const nt = document.querySelector('#sb20 [data-sb-notice]'), tx = nt.querySelector('.sb-notice-t'), rg = document.createRange(); rg.selectNodeContents(nt); const tops = []; [...rg.getClientRects()].filter((q) => q.width > 0.5).forEach((q) => { if (!tops.some((t) => Math.abs(t - q.top) < 3)) tops.push(q.top); }); return { fs: parseFloat(getComputedStyle(nt).fontSize), lines: tops.length, clip: tx.scrollWidth - tx.clientWidth }; }); };   // ※ 와 글자의 윗변이 1px 안팎 달라도 같은 줄(3px 안)
+            const n320 = await fitAt(320), n1000 = await fitAt(1000); await L20.setViewportSize({ width: 360, height: 780 }); await L20.waitForTimeout(250);
+            assert.ok(n320.lines === 1 && n320.clip <= 0 && n320.fs < r.fs, '320px 한 줄·더 작게 ' + JSON.stringify(n320));
+            assert.ok(n1000.lines === 1 && n1000.clip <= 0 && n1000.fs > r.fs && n1000.fs <= 16.6, '넓은 화면은 더 크게(16.5px 까지 — 브리핑 칸에 최대 폭이 있어 1000px 에서도 다 못 큼) ' + JSON.stringify(n1000)); console.log('    안내 글자 320px:', n320.fs + 'px · 1000px:', n1000.fs + 'px');
             await L20.evaluate(() => document.querySelector('#sb20 .sb-foot').scrollIntoView({ block: 'center' })); await clean(L20);
             await L20.locator('#sb20 .sb-foot').screenshot({ path: path.join(SHOT, 'land_sources_360.png') });
         });

@@ -33,6 +33,7 @@
 const https = require('https');
 const fs = require('fs');
 const path = require('path');
+const { fixSlctdDates } = require('./tidebed_time_fix');
 // IS_FLY_IO 는 디스크 캐시 분기에 사용되었으나 디스크 캐시 제거로 미사용 → import 에서 제외.
 const { DATA_DIR } = require('../config/server_config');
 const { tideCache } = require('./cache_manager');
@@ -283,6 +284,10 @@ async function fetchTideBedPage(lat, lon, reqDate, pageNo, numOfRows = 300, retr
 
         const req = https.get(url, (response) => {
             let data = '';
+            // [한글 깨짐 — 2026-12-05] 조각(Buffer)을 글자로 바로 이어 붙이면 조각 경계에 걸린 한글이 깨진다(「목포」 → 「목��」).
+            //   하루치 안에 기준항 이름이 둘로 보여 C 방식 재료 배우기(tide_ref_curves.learnParams)가 거부했다 — 운영 재료 0곳의 원인.
+            //   setEncoding 은 경계에 걸린 글자를 다음 조각과 합쳐 읽는다.
+            response.setEncoding('utf8');
             response.on('error', onNetError);   // 본문을 받다가 끊긴 경우(시간 초과 포함)
             response.on('data', chunk => data += chunk);
             response.on('end', async () => {
@@ -367,10 +372,17 @@ async function fetchTideBedPage(lat, lon, reqDate, pageNo, numOfRows = 300, retr
  *   기본값 [1,2,3,4,5] 적용 + 옛 사용처(배열 반환 기대) 를 위한 wrapper
  *   collectTideBedData 유지.
  */
-async function collectTideBedPages(lat, lon, reqDate, pages) {
+async function collectTideBedPages(lat, lon, reqDate, pages, opts) {
     const pageList = Array.isArray(pages) && pages.length > 0
         ? pages.slice().sort((a, b) => a - b)
         : [1, 2, 3, 4, 5];
+    // [C 방식 — 2026-11-29 사용자 「C로 하자」] 앵커 수집기(opts.synthetic)는 기준항 1년치 곡선 × 재료로 만든 줄을 먼저 쓴다 —
+    //   TideBED 를 부르지 않는다(services/tide_ref_curves.js). 못 만들면(재료·곡선 파일 없음) 아래로 내려가 예전처럼 부른다.
+    //   바텀시트(routes/tide.js)는 opts 를 안 넘기므로 그대로다.
+    if (opts && opts.synthetic) {
+        const syn = require('./tide_ref_curves').synthPages(lat, lon, reqDate, pageList);
+        if (syn) return { items: syn, loadedPages: pageList, failedPages: [], synthetic: true };
+    }
     console.log(`📡 TideBED API 수집 시작: lat=${lat}, lon=${lon}, date=${reqDate}, pages=[${pageList.join(',')}]`);
 
     const allItems = [];
@@ -461,6 +473,14 @@ async function collectTideBedPages(lat, lon, reqDate, pages) {
         console.error(`❌ ${remainingFailed.length}개 페이지 최종 실패: [${remainingFailed.join(', ')}] → 부분 데이터(${allItems.length}건) 반환`);
     }
 
+    // [지점 시각 날짜 바로잡기 — 2026-11-29] 기준항이 벽파진인 지점은 slctdDt 날짜가 하루 이르게 온다(시·분은 맞음).
+    //   아래 호출처(바텀시트 그날 줄 고르기·앵커 곡선 날짜 나누기)가 slctdDt 날짜로 고르므로 여기서 한 번 고친다 — services/tidebed_time_fix.js
+    const dateFixed = fixSlctdDates(allItems);
+    if (dateFixed) console.log(`🕒 TideBED 지점 시각 날짜 바로잡음: ${dateFixed}건 (lat=${lat}, lon=${lon}, date=${reqDate})`);
+    // [C 방식] 하루치를 다 받았으면 그 줄로 이 좌표의 재료(기준항·조시차·a·b)를 배워 둔다 — 다음 수집부터 만든 곡선을 쓴다(추가 호출 없음).
+    if (opts && opts.synthetic && pageList.length === 5 && remainingFailed.length === 0) {
+        try { require('./tide_ref_curves').learnParams(lat, lon, allItems); } catch (e) { console.warn('[tide_ref_curves] 재료 배우기 실패:', e.message); }
+    }
     console.log(`📡 TideBED 수집 완료: 총 ${allItems.length}건 (loadedPages=[${loadedPages.sort((a,b)=>a-b).join(',')}])`);
     return { items: allItems, loadedPages: loadedPages.sort((a, b) => a - b), failedPages: remainingFailed };
 }

@@ -1,8 +1,8 @@
 /**
  * ============================================================================
  * 파일명: client/js/ai-chat/ai_chat.js
- * 역할  : 해양법령 챗봇(나리야) 인앱 모듈. 두 갈래로 나뉜다.
- *         (A) 관리자 콘솔 — 통합관리자 센터의 "나리야 법령" 탭이 부르는
+ * 역할  : 해양법령 챗봇 인앱 모듈. 두 갈래로 나뉜다.
+ *         (A) 관리자 콘솔 — 통합관리자 센터의 "AI 챗봇 법령" 탭이 부르는
  *             window.NariyaChat.renderAdminInto(container) 로, 지식 방 브라우저
  *             (원문/위키개념/법령/비교허브/별표/지식그래프 + 역할설명 인트로카드 —
  *              2026-09-09부터 숫자·목록·시행일이 전부 서버 실데이터이고 목록은 한 쪽 10개씩
@@ -19,7 +19,7 @@
  *             ⚙·🕘 아이콘이었으나 무엇인지 알 수 없다는 지적으로 글자 버튼이 됐다).
  *             #nrya-overlays(body) 에 산다.
  *         FAB 는 (1) 앱 메인 특보 탭일 때만, (2) 서버 노출설정이 허용할 때만 보인다.
- *         (초보자용: 이 파일이 관리자용 나리야 콘솔과 사용자용 챗봇 버튼/창을 만든다)
+ *         (초보자용: 이 파일이 관리자용 AI 챗봇 콘솔과 사용자용 챗봇 버튼/창을 만든다)
  * ----------------------------------------------------------------------------
  * [연계]
  *  - 사용하는 파일 : css/ai_chat.css (스타일), js/admin/admin.js
@@ -298,10 +298,10 @@
     return ap + ' ' + hh + ':' + (m < 10 ? '0' + m : m);
   }
 
-  // 나리야 캐릭터(투명 PNG). 예전 conic-gradient orb 를 이 캐릭터 아바타로 전면 교체.
+  // AI 챗봇 캐릭터(투명 PNG). 예전 conic-gradient orb 를 이 캐릭터 아바타로 전면 교체.
   var NARIYA_IMG = 'images/nariya_character.png';
-  /** 나리야 캐릭터 원형 아바타 HTML. @param {string} [extra] 추가 클래스 @returns {string} */
-  function avatarHTML(extra) { return '<div class="nrya-ava' + (extra ? ' ' + extra : '') + '"><img src="' + NARIYA_IMG + '" alt="나리야"></div>'; }
+  /** AI 챗봇 캐릭터 원형 아바타 HTML. @param {string} [extra] 추가 클래스 @returns {string} */
+  function avatarHTML(extra) { return '<div class="nrya-ava' + (extra ? ' ' + extra : '') + '"><img src="' + NARIYA_IMG + '" alt="AI 챗봇"></div>'; }
 
   // ============================================================================
   // 지식 방 데이터 모델 (nrya- 접두어)
@@ -411,7 +411,7 @@
     피드백: { n: '…', desc: '답변 <b>👍/👎 익명 로그</b>를 모아 원인 분류(triage) 후 관리자에게 올리는 방. 👎가 쌓인 주제 → 위키 보강으로 연결.', render: null /* 서버 연동: renderFeedbackCards */ },
     새지식후보: { n: '…', desc: '대화 중 <b>새로 알게 된 지식 후보</b>. 공식 출처와 대조 후 관리자가 승인하면 위키에 편입됩니다(환각 방지 게이트).', render: null /* 서버 연동: renderCandidateCards */ },
     개정검토: { n: '…', desc: '★<b>2026-11-16부터 감지 즉시 자동 승인</b>됩니다 — 새벽 점검이 끝나면 <b>자동 반영 세션</b>이 원문을 받고 위키를 고쳐 <b>PR</b> 을 올리고, 사장님은 그 PR 을 <b>머지</b>합니다(새벽 03:00, 3일에 한 번 개정감지 차례). 아래 설명(승인 버튼·지시문)은 그 이전 방식이며, 이제 승인 버튼은 기각했던 건이나 그 전부터 대기 중이던 건을 승인할 때 씁니다.<br>법률 <b>개정·조문 변경이 감지</b>됐을 때 모아두는 방. 바뀐 조문마다 <b>개정 전 → 개정 후 본문</b>을 펼쳐 볼 수 있고, 우리 원문에 없는 조는 <b>신설</b>로 표시됩니다.<br><b>승인을 누르면</b> ①미리 받아 둔 새 원문이 있는 건은 <b>시행일부터 챗봇 답변이 새 내용으로 바뀝니다</b>(시행일이 이미 지났으면 즉시) ②재수집 대상으로 표시됩니다. <b>서버는 원문 재수집·위키 수정을 직접 하지 않습니다</b> — 저장소에 글을 쓸 수 없어, 자동 반영 세션이 받아서 반영합니다.<br><b>[✓ 전체 승인]</b> 은 대기 중인 건을 한 번에 승인합니다. <b>두 번 눌러야</b> 실행되며, 첫 번째 클릭에서 <b>몇 건이 승인 즉시(또는 시행일부터) 답변이 바뀌는지</b>를 먼저 알려 줍니다. 승인이 끝나면 <b>방금 승인한 전 건을 한 덩어리로 묶은 위키 반영 지시문</b>이 바로 펼쳐집니다.<br><b>[📋 승인분 전체 지시문]</b> 은 그 글을 나중에 다시 뽑을 때 씁니다(개별 카드의 지시문과 별개).', render: null /* 서버 연동: renderAmendCards */ },
-    원문신선도: { n: '…', desc: '우리가 받아 둔 <b>법령·고시 원문이 낡았는지</b> <b>새벽 03:00, 3일에 한 번</b>(개정감지 → 원문결손 → 원문신선도 순서로 하루 하나씩) 자동 대조해 모아두는 방(새로 낡은 것이 나오면 자동 반영 세션이 받는다). 대상은 <b>행정규칙(고시·훈령) 653건 + 법률·시행령·시행규칙 222건</b>. 원문 머리글의 수집 일련번호와 law.go.kr 현행 일련번호를 기계로 비교한다(2026-08-23에 「위험물 선박운송 기준」이 2016년판으로 남아 있어 <b>이미 삭제된 조문을 현행처럼</b> 설명하던 사고가 있었다). 카드마다 <b>어느 위키를 고쳐야 하는지·무엇을 해야 하는지</b>가 함께 적힌다.', render: null /* 서버 연동: renderFreshCards */ },
+    원문신선도: { n: '…', desc: '우리가 받아 둔 <b>법령·고시 원문이 낡았는지</b> <b>새벽 03:00, 3일에 한 번</b>(개정감지 → 원문결손 → 원문신선도 순서로 하루 하나씩) 자동 대조해 모아두는 방(새로 낡은 것이 나오면 자동 반영 세션이 받는다). ★2026-11-20부터 <b>고친 원문이 배포되면 서버가 스스로 한 번 다시 점검</b>해 카드를 닫고 결과를 알림으로 보낸다 — 「지금 점검」을 따로 누르지 않아도 된다. 대상은 <b>행정규칙(고시·훈령) 653건 + 법률·시행령·시행규칙 222건</b>. 원문 머리글의 수집 일련번호와 law.go.kr 현행 일련번호를 기계로 비교한다(2026-08-23에 「위험물 선박운송 기준」이 2016년판으로 남아 있어 <b>이미 삭제된 조문을 현행처럼</b> 설명하던 사고가 있었다). 카드마다 <b>어느 위키를 고쳐야 하는지·무엇을 해야 하는지</b>가 함께 적힌다.', render: null /* 서버 연동: renderFreshCards */ },
     원문결손: { n: '…', desc: '받아 둔 원문이 <b>낡았는지</b>가 아니라 <b>안이 비었는지</b>를 보는 방. 옆의 「원문신선도」가 판번호를 맞춘다면 이쪽은 <b>내용이 다 딸려왔는지</b>를 센다 — ①조문 <b>목(가·나·다) 누락</b> ②고시 <b>별표·별지 누락</b>. <b>새벽 03:00, 3일에 한 번</b> 자동으로 돈다(개정감지 → 결손 → 신선도 순서로 하루 하나씩 — 셋 다 law.go.kr 을 두드려서 한 밤에 하나만 돌린다). ⚠<b>발췌본은 모자란 것이 정상</b>이라, 카드의 첫 할 일이 "정말 빠진 것인지 먼저 확인한다"이다. ★2026-11-16부터 새로 뜬 카드는 <b>자동 반영 세션</b>이 받아 먼저 확인하고, 정말 빠졌으면 다시 받아 <b>PR</b> 로 올린다(사장님은 머지). 서버가 raw·위키를 직접 고치지는 않는다.', render: null /* 서버 연동: renderMokCards */ },
     // 「자동반영」(2026-11-16 사용자 「C로 하자 … 관련 머지 버튼도 앱 내에 반영하여야 해」) — 자동 반영 세션이 올린 PR 과 머지 버튼.
     자동반영: { n: '…', desc: '자동 반영 세션이 위키를 고쳐 올린 <b>PR</b> 을 모아 보는 방입니다. <b>결정 필요가 0건이고 GitHub 검사가 통과하면 서버가 자동으로 머지·배포</b>하고(누를 것 없음), <b>결정 필요가 있거나 자동 머지가 막히면</b> 여기서 내용을 보고 <b>[머지] 버튼</b>을 눌러 주세요(두 번 눌러야 실행). 머지하면 곧바로 배포됩니다. 검사가 실패한 PR 은 버튼이 잠깁니다. 「결정 필요」로 남은 건은 머지해도 손대지 않은 채 남고, 사장님 판단을 기다립니다.' },
@@ -426,7 +426,7 @@
   // ============================================================================
 
   /**
-   * 통합관리자 센터의 "나리야 법령" 탭이 부르는 진입점. 주어진 컨테이너에 나리야
+   * 통합관리자 센터의 "AI 챗봇 법령" 탭이 부르는 진입점. 주어진 컨테이너에 AI 챗봇
    * 관리자 콘솔 전체(지식 방 브라우저 + 관리자 검토센터 + 노출 토글 + AI 모델 탭)를 렌더한다.
    * 탭을 열 때마다 새로 불려도 안전하도록 매번 innerHTML 을 재구성한다.
    * @param {HTMLElement} container - 콘솔을 담을 컨테이너(예: #unified-admin-body)
@@ -438,9 +438,9 @@
     container.innerHTML =
       '<div class="nrya-console">' +
         '<div class="nrya-app">' +
-          '<div class="nrya-env-ribbon"><span class="nrya-dot"></span>나리야 법령 콘솔 · 챗봇 노출은 서버 전역 설정(기본: 비노출)</div>' +
+          '<div class="nrya-env-ribbon"><span class="nrya-dot"></span>AI 챗봇 법령 콘솔 · 챗봇 노출은 서버 전역 설정(기본: 비노출)</div>' +
           '<div class="nrya-header">' +
-            '<div class="nrya-h-row"><div class="nrya-h-mark">나</div><div><div class="nrya-h-title">AI 챗봇 · 나리야</div><div class="nrya-h-sub">해양법령 지식베이스 관리</div></div></div>' +
+            '<div class="nrya-h-row"><div class="nrya-h-mark">AI</div><div><div class="nrya-h-title">AI 챗봇</div><div class="nrya-h-sub">해양법령 지식베이스 관리</div></div></div>' +
             '<div class="nrya-vswitch" id="nryaVswitch">' +
               '<button class="nrya-active" data-view="rooms">💬 지식 방</button>' +
               '<button data-view="admin">🛠 관리자 검토 <span class="nrya-vb-badge" id="nryaVbBadge">…</span></button>' +
@@ -1973,7 +1973,7 @@
    */
   function downloadBriefMd(text, name) {
     var d = new Date(), p2 = function (n) { return (n < 10 ? '0' : '') + n; };
-    var fname = (name || '나리야_지시문') + '_' + d.getFullYear() + p2(d.getMonth() + 1) + p2(d.getDate()) + '-' + p2(d.getHours()) + p2(d.getMinutes()) + '.md';
+    var fname = (name || 'AI챗봇_지시문') + '_' + d.getFullYear() + p2(d.getMonth() + 1) + p2(d.getDate()) + '-' + p2(d.getHours()) + p2(d.getMinutes()) + '.md';
     var isNative = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
     if (!isNative && typeof Blob !== 'undefined' && window.URL && URL.createObjectURL) {
       try {
@@ -3615,12 +3615,12 @@
     var wrap = document.createElement('div');
     wrap.id = 'nrya-overlays';
     wrap.innerHTML =
-      '<button class="nrya-fab" id="nryaFab" title="나리야에게 물어보기" style="display:none"><span class="nrya-fab-inner"><img src="' + NARIYA_IMG + '" alt="나리야"><span class="nrya-fab-label">AI 챗봇</span></span><span class="nrya-fab-badge" style="display:none"></span></button>' +
+      '<button class="nrya-fab" id="nryaFab" title="AI 챗봇에게 물어보기" style="display:none"><span class="nrya-fab-inner"><img src="' + NARIYA_IMG + '" alt="AI 챗봇"><span class="nrya-fab-label">AI 챗봇</span></span><span class="nrya-fab-badge" style="display:none"></span></button>' +
       // 채팅 팝업
       '<div class="nrya-chat-wrap" id="nryaChatWrap">' +
         '<div class="nrya-chat">' +
           '<div class="nrya-chat-top">' +
-            '<div class="nrya-ava" id="nryaChatOrb"><img src="' + NARIYA_IMG + '" alt="나리야"></div>' +
+            '<div class="nrya-ava" id="nryaChatOrb"><img src="' + NARIYA_IMG + '" alt="AI 챗봇"></div>' +
             '<div class="nrya-chat-titles"><div class="nrya-chat-name">해양법령 도우미</div></div>' +
             '<div class="nrya-chat-acts">' +
               '<button class="nrya-chat-x nrya-chat-txt nrya-chat-back" id="nryaChatBack" title="채팅창으로 돌아가기" style="display:none">채팅창으로</button>' +
@@ -4210,7 +4210,7 @@
     var p = loadProfile();
     var h = '<div class="nrya-hist-day">나에 대해서 설명하기</div>' +
       '<div class="nrya-disc">여기 적은 내용은 <b>이 기기에만</b> 저장돼요. 답이 조건에 따라 갈릴 때 ' +
-      '나리야가 "저장된 정보로 답할까요?"라고 먼저 확인해요.</div>';
+      'AI 챗봇이 "저장된 정보로 답할까요?"라고 먼저 확인해요.</div>';
     PROFILE_MENU.forEach(function (m, mi) {
       if (m.pair) { h += profPairHTML(m, p); return; }          // ④ 톤수·길이(한 줄·숫자만)
       var cur = p.fields[m.k];
@@ -5576,7 +5576,7 @@
   // ── 답변완료 알림 동의 배너(6초 넘게 걸릴 때만) ────────────────────────
 
   /**
-   * 나리야 말풍선 한 줄을 만들어 채팅창 맨 아래에 붙이고 그 말풍선 요소를 돌려준다.
+   * AI 챗봇 말풍선 한 줄을 만들어 채팅창 맨 아래에 붙이고 그 말풍선 요소를 돌려준다.
    * 예: appendAiRow('<b>안녕</b>') → 아바타+이름+말풍선 행이 추가되고 .nrya-kbub 반환
    * @param {string} innerHTML - 말풍선 안에 넣을 HTML(호출자가 이스케이프 책임)
    * @param {string} [rowId] - 나중에 찾아 지우려면 붙일 행 id
@@ -6668,7 +6668,7 @@
   }
 
   /**
-   * 서버가 보관하고 있던 질문/답변을 평소의 말풍선 쌍(내 질문 → 나리야 답변)으로 그린다.
+   * 서버가 보관하고 있던 질문/답변을 평소의 말풍선 쌍(내 질문 → AI 챗봇 답변)으로 그린다.
    * @param {object} data - {ok:true, query, answer, sources, citationChain, note}
    * [연계] ← checkAnswerDeepLink. → answerHTML(평소 답변과 똑같이 근거 아코디언까지 렌더).
    */

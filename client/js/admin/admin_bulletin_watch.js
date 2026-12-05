@@ -5,6 +5,7 @@
  *         ① 통보문 관찰기 기록 내려받기(매분 관찰 — 빈 통보문이 채워지는 모습 등)
  *         ② MMIS ↔ 통보문 특보 비교 보고서 내려받기(services/bulletin_compare)
  *         ②-1 참고사항 AI 실시간 해석 기록 내려받기(services/bulletin_ai_live — 2026-11-16)
+ *         ⓪ 특보 기준 스위치 — 앱 특보현황·푸시를 MMIS / 통보문 중 어느 자료로 낼지(2026-11-30, 사용자 「통보문 방식으로 전환」)
  *         ③ 참고사항 AI 시험 — 3차(2025년)·2차(2026년)·1차(ChatGPT·200건) 칸마다 [시험 시작] [멈춤] [결과 내려받기]
  *         (사용자 확정 2026-11-15: 「카톡 중계 탭에 넣지말고 통보문 관찰이라는 탭을 하나 더 두고」 「보내는 시각은 ㄱ(누르면 바로)」)
  * ----------------------------------------------------------------------------
@@ -13,8 +14,10 @@
  *  - 서버 API      : POST /api/admin/station-briefing/download(앱 안 내려받기 — 글을 잠깐 맡기고 시스템 브라우저로 받음) · GET /api/admin/bulletin-watch/report.md · GET /api/admin/bulletin-ai-trial?trial=1|2|3|4(4 = 「AI 특보 분석」 설정 순서) ·
  *                    POST /api/admin/bulletin-ai-trial/start · POST /api/admin/bulletin-ai-trial/stop · GET /api/admin/bulletin-ai-trial/report.md ·
  *                    GET /api/admin/bulletin-compare/report.md · GET /api/admin/bulletin-ai-live/report.md
+ *                    GET·POST /api/admin/warning-source(특보 기준 스위치 — MMIS / 통보문, 2026-11-30)
  *                    (routes/bulletin_watch.js)
  *  - 마크업        : 없음(admin.js 의 #alert-top-content 안에 그린다)
+ *  - 맨 위 상자      : 「⚠ 관리자 확인 필요」 칸(#bw-decide-box)은 admin/admin_bulletin_decide.js 가 그린다(window.__bdMount)
  *  - 나를 쓰는 곳  : admin/admin.js renderUnifiedAlertContent → 「통보문 관찰」 탭 · 검사 test_bulletin_ai_trial(UI 부분)
  * [로드 순서] index2.html 에서 admin/admin.js 뒤.
  * ============================================================================
@@ -101,9 +104,9 @@
     }
 
     var START_ASK = {
-        '1': '1차 참고사항 AI 시험(ChatGPT, 200건)을 지금 시작할까요?\n\nChatGPT 줄을 나리야·브리핑 AI 와 함께 써서, 진행 중엔 나리야 답이 늦어질 수 있습니다.\n끝난 건은 건너뛰고 이어서 합니다.',
-        '3': '3차 참고사항 AI 시험(클로드 키2, 2025년 224건)을 지금 시작할까요?\n\n관리자 센터 「클로드 키2」 크레딧을 씁니다(나리야 답변 순서의 같은 키). 크레딧이 다 떨어지면 바로 멈춥니다.\n끝난 건은 건너뛰고 이어서 합니다.',
-        '2': '2차 참고사항 AI 시험(클로드 키2, 161건)을 지금 시작할까요?\n\n관리자 센터 「클로드 키2」 크레딧을 씁니다(나리야 답변 순서 1번 칸과 같은 키). 크레딧이 다 떨어지면 바로 멈춥니다.\n끝난 건은 건너뛰고 이어서 합니다.'
+        '1': '1차 참고사항 AI 시험(ChatGPT, 200건)을 지금 시작할까요?\n\nChatGPT 줄을 AI 챗봇·브리핑 AI 와 함께 써서, 진행 중엔 AI 챗봇 답이 늦어질 수 있습니다.\n끝난 건은 건너뛰고 이어서 합니다.',
+        '3': '3차 참고사항 AI 시험(클로드 키2, 2025년 224건)을 지금 시작할까요?\n\n관리자 센터 「클로드 키2」 크레딧을 씁니다(AI 챗봇 답변 순서의 같은 키). 크레딧이 다 떨어지면 바로 멈춥니다.\n끝난 건은 건너뛰고 이어서 합니다.',
+        '2': '2차 참고사항 AI 시험(클로드 키2, 161건)을 지금 시작할까요?\n\n관리자 센터 「클로드 키2」 크레딧을 씁니다(AI 챗봇 답변 순서 1번 칸과 같은 키). 크레딧이 다 떨어지면 바로 멈춥니다.\n끝난 건은 건너뛰고 이어서 합니다.'
     };
     /** [시험 시작]·[멈춤] — 시작은 한 번 더 묻는다. @param {'start'|'stop'} kind @param {'1'|'2'} id [연계] → POST /api/admin/bulletin-ai-trial/start|stop?trial= */
     async function trialAction(kind, id) {
@@ -140,6 +143,13 @@
      */
     function renderBulletinWatchAdminTab(container) {
         container.innerHTML = '<div style="padding:4px 2px">'
+            + '<div id="bw-decide-box"></div>'   // 「⚠ 관리자 확인 필요」 상자 — admin_bulletin_decide.js 가 채운다
+            + box('🔀 특보 기준 — MMIS / 통보문',
+                '<div style="font-size:0.8rem;color:#9aa7b4">앱의 특보현황 화면과 특보 푸시를 어느 자료로 낼지 정합니다. 「통보문」은 방재기상플랫폼 통보문, 「MMIS」는 종전 해양기상정보포털 자료입니다. '
+                + '바꾸는 순간에는 푸시가 나가지 않고, 그다음 바뀜부터 새 기준으로 나갑니다. 통보문 기준일 때 통보문을 10분 넘게 못 받으면 특보 화면이 자동으로 잠깁니다.</div>'
+                + '<div id="bw-source-status" style="font-size:0.82rem;color:#cdd6e0;margin-top:6px">불러오는 중…</div>'
+                + '<div>' + btn('통보문 기준으로 바꾸기', "window.__bwSource('bulletin')", '52,211,153') + btn('MMIS 기준으로 되돌리기', "window.__bwSource('mmis')", '248,113,113') + '</div>'
+                + '<div id="bw-source-log" style="font-size:0.74rem;color:#9aa7b4;margin-top:6px;max-height:180px;overflow:auto"></div>')
             + box('📡 통보문 관찰기록',
                 '<div style="font-size:0.8rem;color:#9aa7b4">방재기상플랫폼 특보·예비특보 통보문을 1분마다 보며 처음 보인 모습과 바뀐 모습(빈 통보문이 채워짐·내용 바뀜·번호 바뀜)을 남긴 기록입니다. 관찰만 하고 앱 특보현황·푸시는 바꾸지 않습니다.</div>'
                 + btn('기록 내려받기', "window.__bwDownload('/api/admin/bulletin-watch/report.md?day=all','bulletin_watch_all.md')", '52,211,153'))
@@ -157,18 +167,85 @@
                 '※ 「클로드 키2」 크레딧을 씁니다. 크레딧이 다 떨어지면 바로 멈춥니다. 멈추면 지금 건만 마치고 서고, 다시 시작하면 이어서 합니다.')
             + trialBox('2', '🤖 참고사항 AI 시험 2차 — 클로드 키2 · 2026년 새 표현 161건',
                 '1차 표본에 없던 2026년 문장 모양(해제예고 앞당김·정확한 해제 시각·바다와 육상이 섞인 문장 등)과 규칙이 못 읽던 해역 표현이 든 통보문 161건을, 관리자 센터 「클로드 키2」(claude-sonnet-5-5 · medium)에 한 건씩 읽혀 규칙 결과와 맞춰 봅니다. 실제 특보현황·푸시에는 반영하지 않습니다.',
-                '※ 「클로드 키2」 크레딧을 씁니다(나리야 답변 순서의 같은 키). 크레딧이 다 떨어지면 바로 멈춥니다. 멈추면 지금 건만 마치고 서고, 다시 시작하면 이어서 합니다.')
+                '※ 「클로드 키2」 크레딧을 씁니다(AI 챗봇 답변 순서의 같은 키). 크레딧이 다 떨어지면 바로 멈춥니다. 멈추면 지금 건만 마치고 서고, 다시 시작하면 이어서 합니다.')
             + trialBox('1', '🤖 참고사항 AI 시험 1차 — ChatGPT · 표본 200건',
                 '지난 통보문 참고사항 200건을 서버의 ChatGPT 에 읽혀 정해진 칸으로 옮기게 하고, 규칙 결과와 나란히 맞춰 봅니다. 한 건씩 차례로 보내며, 실제 특보현황·푸시에는 반영하지 않습니다.',
-                '※ ChatGPT 줄을 나리야·브리핑 AI 와 함께 씁니다. 진행 중엔 나리야 답이 늦어질 수 있습니다. 멈추면 지금 건만 마치고 서고, 다시 시작하면 이어서 합니다.')
+                '※ ChatGPT 줄을 AI 챗봇·브리핑 AI 와 함께 씁니다. 진행 중엔 AI 챗봇 답이 늦어질 수 있습니다. 멈추면 지금 건만 마치고 서고, 다시 시작하면 이어서 합니다.')
             + '</div>';
+        if (typeof window.__bdMount === 'function') window.__bdMount();
+        refreshSource();
         refreshTrial('4');
         refreshTrial('3');
         refreshTrial('2');
         refreshTrial('1');
     }
 
+    /**
+     * 지금 MMIS 와 통보문이 다른 곳 한 줄 — 통보문으로 바꿀 수 있는 때(0개소)를 누르기 전에 알려 준다.
+     * (메인 화면 [MMIS][통보문] 버튼 아래에 있던 「MMIS와 상이 N개소」 줄을 이 칸으로 옮겼다 — 사용자 2026-11-30 「메인화면에 있는 통보문 MMIS 버튼은 없애줘」)
+     * 예: diffText({ atMs:…, count:2, zones:['서해중부먼바다','동해중부앞바다'] }) → '11-30 16:40 KST 기준 MMIS와 상이 <b>2개소</b> — 서해중부먼바다, 동해중부앞바다'
+     * @param {{atMs:number, count:number, zones:string[]}|null} d GET /api/admin/warning-source 의 diff  @returns {string} HTML
+     * [연계] ← sourceText(이 파일)
+     */
+    function diffText(d) {
+        if (!d) return '<span style="color:#9aa7b4">MMIS와 비교 전(아직 견준 기록 없음)</span>';
+        var at = esc(KST(new Date(d.atMs).toISOString())) + ' 기준 ';
+        if (!d.count) return at + '<b style="color:#34d399">MMIS와 상이 없음</b>';
+        return at + 'MMIS와 상이 <b style="color:#ffd740">' + d.count + '개소</b> — ' + esc((d.zones || []).slice(0, 8).join(', ')) + (d.count > 8 ? ' …' : '');
+    }
+    /**
+     * 「특보 기준」 칸의 상태 글 — 지금 기준 · 지금 두 쪽이 다른 곳 · 마지막 계산 · 잠금 · 최근 보낸 푸시.
+     * 예: sourceText({ source:{source:'bulletin'}, lastOkMs:…, lock:{locked:false}, log:[…] }) → { head:'지금: 통보문 기준 · 마지막 계산 11-30 15:02 KST', log:'…' }
+     * @param {object} j GET /api/admin/warning-source 응답  @returns {{head:string, log:string}} HTML
+     * [연계] ← refreshSource(이 파일) · 검사 test_bulletin_live(UI 부분)
+     */
+    function sourceText(j) {
+        var src = (j.source && j.source.source) === 'bulletin' ? '통보문' : 'MMIS';
+        var head = '지금: <b style="color:' + (src === '통보문' ? '#34d399' : '#fbbf24') + '">' + src + ' 기준</b>'
+            + (j.source && j.source.at ? ' (' + esc(KST(j.source.at)) + ' 에 바꿈)' : '')
+            + (src === '통보문' ? ' · 마지막 계산 ' + esc(j.lastOkMs ? KST(new Date(j.lastOkMs).toISOString()) : '아직 없음') : '')
+            + '<br>' + diffText(j.diff)
+            + (j.lock && j.lock.locked ? '<br><b style="color:#f87171">🔒 특보 화면 잠김 — ' + esc(j.lock.why || '') + '</b>' : '')
+            + (j.watchEnabled === false ? '<br><span style="color:#f0b35a">통보문 관찰기가 꺼져 있습니다(방재기상플랫폼 계정 없음) — 통보문 기준으로 바꿀 수 없습니다.</span>' : '');
+        var log = (j.log || []).slice().reverse().map(function (e) {
+            var t = esc(KST(new Date(e.atMs).toISOString()));
+            if (e.baseline) return t + ' · 기준선만 세움(푸시 없음) — ' + esc(e.baseline);
+            return t + ' · ' + (e.groups || []).map(function (g) { return esc(g.templateId + ' ' + g.typeName + (g.level || '') + ' — ' + (g.zones || []).join(', ')); }).join(' | ')
+                + (e.sent === false ? ' <span style="color:#f87171">(보내기 실패 — 다시 시도)</span>' : '')
+                + ((e.skipped || []).length ? ' <span style="color:#f0b35a">(보내지 않은 바뀜 ' + e.skipped.length + ')</span>' : '');
+        }).join('<br>');
+        return { head: head, log: log ? '<b>통보문 기준으로 보낸 최근 푸시</b><br>' + log : '' };
+    }
+    /** 「특보 기준」 칸을 다시 그린다. [연계] ← renderBulletinWatchAdminTab · sourceAction / → GET /api/admin/warning-source */
+    function refreshSource() {
+        //   오류 응답(관리자 로그인 만료 401 등)을 「MMIS 기준」으로 그리지 않는다 — 실제로는 통보문 기준인데 MMIS 로 보이면 관리자가 거꾸로 누른다(전체 재검토 2026-11-30).
+        fetch('/api/admin/warning-source').then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { j.__http = r.status; j.__ok = r.ok; return j; }); }).then(function (j) {
+            var a = document.getElementById('bw-source-status'), b = document.getElementById('bw-source-log');
+            if (!a) return;
+            if (!j.__ok || j.ok === false || !j.source) { a.innerHTML = '<b style="color:#f87171">상태를 불러오지 못했습니다(' + esc(j.__http === 401 || j.__http === 403 ? '관리자 로그인이 필요합니다 — HTTP ' + j.__http : (j.error || 'HTTP ' + j.__http)) + ').</b> 지금 어느 기준인지 알 수 없습니다.'; if (b) b.innerHTML = ''; return; }
+            var t = sourceText(j); a.innerHTML = t.head; if (b) b.innerHTML = t.log;
+        }).catch(function () { var a = document.getElementById('bw-source-status'); if (a) a.textContent = '상태를 불러오지 못했습니다.'; });
+    }
+    /**
+     * 기준을 바꾼다(확인 창을 거친다 — 실제 사용자 푸시의 출처가 바뀐다).
+     * @param {'mmis'|'bulletin'} to
+     * [연계] ← 「특보 기준」 칸 버튼 / → POST /api/admin/warning-source
+     */
+    function sourceAction(to) {
+        var msg = to === 'bulletin'
+            ? '특보현황 화면과 특보 푸시를 「통보문 기준」으로 바꿉니다.\n바꾸는 순간에는 푸시가 나가지 않고, 다음 바뀜부터 통보문 기준으로 실제 사용자에게 나갑니다.\n계속할까요?'
+            : '특보현황 화면과 특보 푸시를 「MMIS 기준」(종전)으로 되돌립니다.\n계속할까요?';
+        if (!window.confirm(msg)) return;
+        fetch('/api/admin/warning-source', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ source: to }) })
+            .then(function (r) { return r.json(); })
+            .then(function (j) { if (!j.ok) window.alert(j.error || '바꾸지 못했습니다.'); refreshSource(); })
+            .catch(function () { window.alert('서버에 닿지 못했습니다. 잠시 뒤 다시 눌러 주세요.'); });
+    }
+
     window.renderBulletinWatchAdminTab = renderBulletinWatchAdminTab;
+    window.__bwSource = sourceAction;
+    window.__bwSourceText = sourceText;   // 검사용
+    window.__bwRefreshSource = refreshSource;   // 검사용
     window.__bwTrial = trialAction;
     window.__bwDownload = download;
     window.__bwTrialText = trialText;   // 검사용

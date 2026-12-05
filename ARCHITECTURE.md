@@ -2,7 +2,7 @@
 
 > 이 문서 하나로 앱의 전체 구조·중점 원칙·각 파일의 특징을 파악할 수 있습니다.
 > 자동 생성: `node scripts/refactor/gen_architecture.js > ARCHITECTURE.md` (구조 변경 시 재생성)
-> 마지막 생성 기준: 프론트 JS 132개 · 코드 추가·수정 규칙은 `DEVELOPMENT_GUIDE.md` 참고.
+> 마지막 생성 기준: 프론트 JS 141개 · 코드 추가·수정 규칙은 `DEVELOPMENT_GUIDE.md` 참고.
 
 ---
 
@@ -28,13 +28,16 @@ SEAGNAL(바다날씨)은 해양 기상특보·해양종합정보·해양생활·
 client/js/
 ├── admin/  ← ⚡ 관리자 센터
 │   ├── admin_bulletin_ai.js
+│   ├── admin_bulletin_decide.js
 │   ├── admin_bulletin_watch.js
 │   ├── admin_collect.js
 │   ├── admin_data_status.js
 │   ├── admin_location_status.js
+│   ├── admin_news_hub.js
 │   ├── admin_report.js
 │   ├── admin_station_briefing.js
 │   ├── admin_survey.js
+│   ├── admin_tide_year.js
 │   ├── admin_trigger.js
 │   ├── admin_zone_editor.js
 │   ├── admin.js
@@ -47,26 +50,27 @@ client/js/
 │   │   ├── user_memory_bridge.js
 │   │   ├── user_memory_web.js
 │   ├── assistant_deeplink.js
-│   ├── assistant_overlay.js
 │   ├── assistant.js
 ├── core/  ← 앱 구동(부트스트랩·설정·네이티브 브리지)
 │   ├── app_init.js
 │   ├── backbutton.js
 │   ├── config.js
 │   ├── index2_patch.js
+│   ├── zone_split.js
 ├── engagement/  ← ⚡ 제보·설문
 │   ├── report_user.js
 │   ├── survey_user.js
 ├── forecast/  ← [탭1] 특보 및 전망
 │   ├── alerts/
 │   │   ├── alert_history.js
-│   │   ├── alert_source_toggle.js
 │   │   ├── data.js
 │   │   ├── escalation.js
 │   │   ├── marine.js
 │   │   ├── render_coastal.js
 │   │   ├── render.js
 │   │   ├── zone_avg.js
+│   ├── main-accordion/
+│   │   ├── main_accordion_solo.js
 │   ├── marine-chart/
 │   │   ├── marine_chart1.js
 │   │   ├── marine_chart2.js
@@ -136,12 +140,18 @@ client/js/
 │   │   ├── image_compress.js
 │   │   ├── markdown_import.js
 │   │   ├── promo.js
-│   └── comments/
-│       ├── promo_comment1.js
-│       ├── promo_comment2.js
-│       ├── promo_comment3.js
-│       ├── promo_comment4.js
-│       ├── promo_comment5.js
+│   ├── comments/
+│   │   ├── promo_comment1.js
+│   │   ├── promo_comment2.js
+│   │   ├── promo_comment3.js
+│   │   ├── promo_comment4.js
+│   │   ├── promo_comment5.js
+│   ├── fishcond/
+│   │   ├── fishcond.js
+│   ├── hub/
+│   │   ├── notice_hub.js
+│   └── news/
+│       ├── news.js
 ├── ocean-map/  ← [탭2] 해양종합정보
 │   ├── bottom-sheet/
 │   │   ├── ocean_bottom_sheet_vsby.js
@@ -161,6 +171,7 @@ client/js/
 │   ├── layers/
 │   │   ├── shrt_forecast_layer.js
 │   │   ├── tide_field.js
+│   │   ├── tide_points_layer.js
 │   │   ├── vsby_forecast_layer.js
 │   ├── map/
 │   │   ├── ocean_map.js
@@ -168,6 +179,8 @@ client/js/
 │   │   ├── ocean_northup.js
 │   │   ├── ocean_overlay_labels.js
 │   │   ├── ocean_overlay.js
+│   ├── menu/
+│   │   ├── ocean_menu.js
 │   ├── observation/
 │   │   ├── ocean_buoy.js
 │   ├── timeline/
@@ -190,6 +203,7 @@ client/js/
 ├── shared/  ← 공용 재료(유틸·UI·데이터)
 │   ├── ui/
 │   │   ├── locate_toast.js
+│   │   ├── pull_refresh.js
 │   │   ├── text_fit.js
 │   │   ├── ui_modal.js
 │   │   ├── wheel_date_picker.js
@@ -198,7 +212,6 @@ client/js/
 │       ├── mappings.js
 │       ├── usage_keys.js
 │       ├── utils.js
-├── tutorial/
 └── typhoon/  ← ⚡ 태풍
     ├── location_alert_typhoon_runtime.js
     ├── ocean_typhoon.js
@@ -214,13 +227,16 @@ client/js/
 |------|------|
 | `admin.js` | 통합 관리자 시스템 (인증, 대시보드, 특보 관리) |
 | `admin_bulletin_ai.js` | 통합관리자 → AI 탭 → 하위 탭 「AI 모델 설정」(2026-11-16 이름 바꿈 — 종전 「AI 특보 분석」). |
+| `admin_bulletin_decide.js` | 관리자 → 특보 관리 → 「통보문 관찰」 탭 맨 위의 「⚠ 관리자 확인 필요」 카드 목록과 건 화면(아래에서 올라오는 창). |
 | `admin_bulletin_watch.js` | 관리자 → 특보 관리 → 「통보문 관찰」 탭. 방재기상플랫폼 통보문 관련 기능을 한곳에 모은다. |
 | `admin_collect.js` | 특보 수집 테스트, 결과 팝업, 방문자 통계 차트 |
 | `admin_data_status.js` | 관리자 → 점검 → 「데이터 수집현황」 화면(수집 목록·현재 원천 상태·오류·복구 이력) |
-| `admin_location_status.js` | 관리자 센터 "위치 기반" 탭 — 이 기기가 수집·저장한 최신 GPS 위치 표시 |
+| `admin_location_status.js` | 관리자 센터 "위치 기반" 탭 — ①설정 화면 「위치 기반 기상 정보 제공」을 누구에게 보일지 고르는 버튼 3개 |
+| `admin_news_hub.js` | 통합관리자 → 게시판 관리 → 「어황정보」·「오늘의 뉴스」 칸(2026-11-21 시안 8-2·8-3). |
 | `admin_report.js` | 관리자 제보 관리 + 차단 관리 UI |
 | `admin_station_briefing.js` | 통합관리자 → AI 탭 → 하위 탭 「AI 브리핑」(설계서 §11.6 결정 16·17 · 화면 정리 §11.10.50) — 연 |
 | `admin_survey.js` | 통합 관리자 센터 - 설문조사 탭 UI (생성/현황/결과분석/이력관리) |
+| `admin_tide_year.js` | 관리자 센터 「조석」 탭 — 다음 해 조석 1년치 수집 진행 게이지(앱을 껐다 켜도 서버가 기억한 진행 그대로)와 |
 | `admin_trigger.js` | 관리자 트리거(15회 클릭), 공지/점검/오류 팝업 |
 | `admin_zone_editor.js` | 출입통제구역(access_control_zones.json) 폴리곤 점 편집기 — 독립 페이지 |
 | `cctv7.js` | 마커 좌표가 잘못된 경우 지도 상에서 직접 위치를 교정합니다. |
@@ -230,15 +246,14 @@ client/js/
 
 | 파일 | 역할 |
 |------|------|
-| `ai_chat.js` | 해양법령 챗봇(나리야) 인앱 모듈. 두 갈래로 나뉜다. |
+| `ai_chat.js` | 해양법령 챗봇 인앱 모듈. 두 갈래로 나뉜다. |
 
 ### `client/js/assistant/`
 
 | 파일 | 역할 |
 |------|------|
-| `assistant.js` | SEAGNAL 음성 비서 프론트엔드 (호출어 "누구야" + STT + TTS + 텍스트 폴백) |
+| `assistant.js` | SEAGNAL AI 비서 프론트엔드 (글자 입력 질문 + 답변 표시 + TTS 읽어 주기) |
 | `assistant_deeplink.js` | AI 비서 답변의 "바로가기" 버튼 → 해양종합정보 페이지의 해당 레이어를 |
-| `assistant_overlay.js` | 백그라운드 "나리야" 음성 비서의 상태/대화를 앱 화면에 동적 오버레이로 표시. |
 
 ### `client/js/assistant/memory/`
 
@@ -255,6 +270,7 @@ client/js/
 | `backbutton.js` | 하드웨어 뒤로가기 버튼 처리 + 팝업 스택 관리 |
 | `config.js` | 전역 설정(CONFIG), 해역 상수, 윈디 매핑, 해역 분류 체계 |
 | `index2_patch.js` | 1. 하단 탭 바 구조에 맞춰 탭 그룹 매핑 데이터를 오버라이드 |
+| `zone_split.js` | 기상청 해상 특보구역 개편을 화면이 「서버가 전환한 순간부터」 스스로 따르게 한다(전환은 서버가 MMIS 를 보고 정한다). |
 
 ### `client/js/engagement/`
 
@@ -268,13 +284,18 @@ client/js/
 | 파일 | 역할 |
 |------|------|
 | `alert_history.js` | 특보 히스토리 팝업 모달 (해역별 통보문 이력 조회) |
-| `alert_source_toggle.js` | 메인 「기상정보」 글자 오른쪽의 [MMIS] [통보문] 버튼(관리자만). 누르면 메인 「해역별 특보현황」 목록만 |
 | `data.js` | 데이터 수집(fetchAllData), 부이 데이터, API 상태 관리 |
 | `escalation.js` | 「격상 가능성」 표시 — 기상청이 「풍랑경보로 변경될 가능성」「태풍특보로 변경될 가능성」이 있다고 알린 특보구역의 카드에 |
 | `marine.js` | 해구별 기상정보 모달, 해양 차트 렌더링 |
 | `render.js` | 메인 UI 렌더링 (renderApp, createAlertElement) |
 | `render_coastal.js` | 연안 구역 렌더링, 부이 데이터 표시, 로딩/시간 업데이트 |
 | `zone_avg.js` | 특보구역별로 매핑된 대해구의 3시간 예보 wh/ws 평균을 계산해 노란 점선 박스 생성 |
+
+### `client/js/forecast/main-accordion/`
+
+| 파일 | 역할 |
+|------|------|
+| `main_accordion_solo.js` | 특보정보 탭의 큰 아코디언 4개(기상청 해상 기상 전망 · AI 연안 안전 브리핑 · 해역별 특보현황 · 해역별 기상현황)가 |
 
 ### `client/js/forecast/marine-chart/`
 
@@ -413,6 +434,24 @@ client/js/
 | `promo_comment4.js` | 게시글 댓글 시스템 - 답글 입력 및 관리자 전용 기능 (원문 보기) |
 | `promo_comment5.js` | 게시글 댓글 시스템 - 댓글 섹션 초기화 진입점 및 새로고침 |
 
+### `client/js/notice/fishcond/`
+
+| 파일 | 역할 |
+|------|------|
+| `fishcond.js` | 「뉴스·공지·어황」 탭의 어황정보 화면 — 국립수산과학원 어황정보 글 목록(공지사항과 같은 모양, 시안 7-1 A)과 |
+
+### `client/js/notice/hub/`
+
+| 파일 | 역할 |
+|------|------|
+| `notice_hub.js` | 「뉴스·공지·어황」 탭의 안쪽 탭 3칸(오늘의 뉴스 · 공지사항 · 어황정보)을 바꾸고, 하단 탭을 누를 때 어느 칸부터 보일 |
+
+### `client/js/notice/news/`
+
+| 파일 | 역할 |
+|------|------|
+| `news.js` | 「뉴스·공지·어황」 탭의 오늘의 뉴스 화면 — 날짜줄(◀ 날짜 ▶ [오늘] … [달력]), 「최종 업데이트」, 뉴스 카드 목록 |
+
 ### `client/js/ocean-map/bottom-sheet/`
 
 | 파일 | 역할 |
@@ -440,6 +479,7 @@ client/js/
 |------|------|
 | `shrt_forecast_layer.js` | KMA 단기예보 (천기 — 강수확률/강수량/적설/하늘상태/강수형태) 오버레이 + |
 | `tide_field.js` | "서해·남해 물빠짐(갯벌 노출) 예측" 프론트 레이어 (Phase 3) |
+| `tide_points_layer.js` | 해양종합정보 [전체 메뉴] > 해양기상정보 > 「조석」 스위치. |
 | `vsby_forecast_layer.js` | KMA RDPS 시정예측 (visibility, 안개) PNG raster 오버레이 + |
 
 ### `client/js/ocean-map/map/`
@@ -451,6 +491,12 @@ client/js/
 | `ocean_northup.js` | 해양종합정보 지도의 "진북(North Up)" 회전 컨트롤 |
 | `ocean_overlay.js` | 해양현황 캔버스 오버레이 (해류/바람/파고 색상 + 파티클 애니메이션) |
 | `ocean_overlay_labels.js` | 해양종합정보 색칠 지도 위에 "그 자리 값"을 글자로 얹는 그리기 도구. |
+
+### `client/js/ocean-map/menu/`
+
+| 파일 | 역할 |
+|------|------|
+| `ocean_menu.js` | 해양종합정보의 「새 모드」 — 지도 오른쪽 버튼 줄 대신 [메뉴] 버튼 하나와 |
 
 ### `client/js/ocean-map/observation/`
 
@@ -500,6 +546,7 @@ client/js/
 | 파일 | 역할 |
 |------|------|
 | `locate_toast.js` | 「내 위치」(GPS) 버튼을 눌렀을 때 화면 하단에 진행 토스트를 띄우고 현재 위치를 가져온다. |
+| `pull_refresh.js` | 「당겨서 새로고침」 — 화면 맨 위에서 손가락으로 아래로 당겼다 놓으면 파란 동그라미가 돌며 목록을 다시 받는다(당기는 만큼  |
 | `text_fit.js` | 긴 안내 글을 읽기 좋게 줄을 맞춘다(여러 화면이 함께 쓰는 도구). |
 | `ui_modal.js` | 공통 UI 모달 (기상청 iframe, SEAGNAL 시스템 모달) |
 | `wheel_date_picker.js` | 앱의 모든 날짜칸(<input type="date">)·날짜시각칸(<input type="datetime-local">)을 누 |

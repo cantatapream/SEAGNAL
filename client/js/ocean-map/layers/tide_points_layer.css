@@ -1,0 +1,100 @@
+/**
+ * 파일명: client/js/ocean-map/layers/tide_points_layer.css
+ * 역할  : 조석 지점 기능의 모양 — 조석 칸의 지점 이름·「조차」「조류」 영역(i 설명)·「월별 물때」 버튼, 월별 물때 창(머리 가운데 달 넘기기·출처 뱃지·펼침 줄).
+ * [연계] js/ocean-map/layers/tide_points_layer.js(창을 만든다) · js/ocean-map/bottom-sheet/ocean_bottom_sheet3.js(버튼·이름을 그린다)
+ * [로드 순서] index2.html <head> 의 다른 기능 css 와 함께(순서 무관)
+ */
+.tp-30d-btn {
+    display: block; width: 100%; margin-top: 10px; padding: 9px 0;
+    border: 1px solid rgba(159, 211, 255, 0.5); border-radius: 10px;
+    background: rgba(30, 136, 229, 0.18); color: #e3f2fd; font-size: 14px; font-weight: 600;
+}
+.tp-30d-btn:active { background: rgba(30, 136, 229, 0.35); }
+
+.tp30-modal {
+    position: fixed; inset: 0; z-index: 1300; display: none;
+    align-items: center; justify-content: center; background: rgba(0, 0, 0, 0.5);
+}
+.tp30-box {
+    width: calc(100% - 24px); max-width: 480px; max-height: 86vh; display: flex; flex-direction: column;
+    background: #0f2147; color: #e8eef9; border-radius: 14px; overflow: hidden; box-shadow: 0 8px 30px rgba(0, 0, 0, 0.5);
+}
+.tp30-close { background: none; border: 0; color: #e8eef9; font-size: 24px; line-height: 1; padding: 0 4px; }
+.tp30-body { overflow-y: auto; padding: 0 6px 10px; }
+.tp30-wait { padding: 30px 0; text-align: center; color: #9fb3d9; }
+.tp30-table { width: 100%; border-collapse: collapse; font-size: 12px; text-align: center; }
+.tp30-table th { position: sticky; top: 0; background: #0f2147; padding: 8px 2px; color: #9fd3ff; font-weight: 600; border-bottom: 1px solid rgba(255, 255, 255, 0.18); }
+.tp30-table td { padding: 6px 2px; border-bottom: 1px solid rgba(255, 255, 255, 0.07); line-height: 1.45; white-space: nowrap; }
+.tp30-wd { font-size: 11px; margin-left: 1px; }
+.tp30-sun .tp30-wd { color: #ff8a80; }
+.tp30-sat .tp30-wd { color: #82b1ff; }
+.tp30-today td { background: rgba(30, 136, 229, 0.22); }
+.tp30-na { color: #6f82a8; }
+.tp30-note { margin-top: 8px; font-size: 11px; color: #8ea3cc; text-align: center; }
+
+/* 조석 칸 제목 — 지점이면 「조석」 대신 지명(제목 크기 그대로, 지명 색) · 사용자 2026-12-05 */
+.ocean-tide-point-title { color: #9fd3ff; }
+
+/* 「조차」·「조류」 영역 — 조석 칸과 월별 창 펼침 줄이 함께 쓴다(tide_points_layer.js flowBoxHtml·curBoxHtml).
+   줄 정렬: 저장소 NOTICE.md 「줄 정렬」 — 어절 단위 줄바꿈 · 줄간격 1.4 · 둘째 줄은 첫 줄 글자 시작점(격자 칸) */
+.tp-box {
+    margin-top: 8px; padding: 9px 12px; border-radius: 10px; background: rgba(255, 255, 255, 0.06);
+    word-break: keep-all; overflow-wrap: break-word; line-height: 1.4;
+}
+.tp-sec-head { display: flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 700; color: #9fd3ff; }
+.tp-i-btn {
+    width: 20px; height: 20px; padding: 0; border: 0; border-radius: 50%; flex: 0 0 auto;
+    background: rgba(159, 211, 255, 0.18); color: #9fd3ff; font-size: 11px; font-weight: 700; line-height: 20px;
+}
+.tp-head-badge { margin-left: auto; font-weight: 600; }
+/* 조차 칸 — 두 줄(시안 1-A): 첫 줄 [제목 i | 막대 | 값], 둘째 줄은 막대 칸 아래에 조금·조차·사리 */
+.tp-flow { display: grid; grid-template-columns: auto 1fr auto; column-gap: 10px; align-items: center; padding: 6px 12px; }
+.tp-flow .tp-gauge-sub { grid-column: 2; margin-top: 1px; }
+.tp-gauge-bar { flex: 1 1 auto; height: 8px; border-radius: 4px; background: rgba(255, 255, 255, 0.12); overflow: hidden; }
+.tp-gauge-fill { display: block; height: 100%; border-radius: 4px; background: linear-gradient(90deg, #4fc3f7, #1e88e5); }
+.tp-gauge-val { flex: 0 0 auto; font-size: 14px; font-weight: 700; color: #e3f2fd; }
+.tp-gauge-sub { display: flex; justify-content: space-between; margin-top: 2px; font-size: 10.5px; color: #6f82a8; }
+.tp-cur-grid { display: grid; grid-template-columns: auto 1fr; column-gap: 10px; row-gap: 5px; margin-top: 6px; font-size: 13px; color: #e3f2fd; }
+.tp-k { color: #c9d6ee; white-space: nowrap; }
+.tp-times b { margin-right: 10px; }
+.tp-peaks div { white-space: nowrap; }
+.tp-cur-none { margin-top: 6px; font-size: 12px; color: #8ea3cc; }
+
+/* 출처 뱃지 — 월별 창 머리(국립해양조사원 제공 / SEA:GNAL 자체 산출) · 조류 영역 머리(예측 기반) */
+.tp-badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; white-space: nowrap; }
+.tp-badge.own { background: rgba(255, 183, 77, 0.16); color: #ffcc80; border: 1px solid rgba(255, 183, 77, 0.45); }
+button.tp-badge { font-family: inherit; line-height: inherit; cursor: pointer; }   /* 자체 산출 뱃지 — 누르면 산출 방법 설명 */
+/* 산출 방법 설명 팝업의 값 표·계산식 */
+.tp-src-kv { display: grid; grid-template-columns: auto 1fr; gap: 4px 14px; background: rgba(0, 0, 0, 0.2); border-radius: 10px; padding: 10px 12px; margin: 0 0 8px; font-variant-numeric: tabular-nums; }
+.tp-src-kv span:nth-child(odd) { color: #9fb3d9; }
+.tp-src-kv small { font-size: 0.82em; }
+.tp-src-fx { background: rgba(0, 0, 0, 0.2); border-left: 3px solid #1e88e5; border-radius: 0 10px 10px 0; padding: 9px 12px; margin: 0 0 8px; font-variant-numeric: tabular-nums; }
+.tp-src-fx b { color: #ffcc80; }
+.tp-badge.khoa { background: rgba(79, 195, 247, 0.15); color: #81d4fa; border: 1px solid rgba(79, 195, 247, 0.45); }
+
+/* 월별 물때 창 머리 — 지명(왼쪽) · [<] N월 [>](지명·닫기와 무관하게 정가운데) · ×(오른쪽) */
+.mm-head { padding: 12px 14px 10px; border-bottom: 1px solid rgba(255, 255, 255, 0.12); }
+.mm-row1 { position: relative; display: flex; align-items: center; min-height: 32px; }
+.mm-name { font-size: 16px; font-weight: 700; max-width: 26%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mm-nav { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); display: flex; align-items: center; gap: 6px; }
+.mm-nav button {
+    width: 30px; height: 30px; border-radius: 8px; border: 1px solid rgba(159, 211, 255, 0.4);
+    background: rgba(30, 136, 229, 0.15); color: #e3f2fd; font-size: 14px;
+}
+.mm-nav button:disabled { opacity: 0.3; border-color: rgba(255, 255, 255, 0.2); }
+.mm-label { min-width: 48px; text-align: center; font-size: 16px; font-weight: 700; white-space: nowrap; }
+.mm-right { margin-left: auto; display: flex; align-items: center; gap: 6px; }
+tr.mm-day { cursor: pointer; }
+tr.mm-day td:first-child { font-weight: 600; }
+tr.mm-day.open td { background: rgba(30, 136, 229, 0.16); }
+tr.mm-detail td, tr.mm-detail-out td { padding: 0 6px; background: rgba(30, 136, 229, 0.08); text-align: left; white-space: normal; border: 0; }
+/* 펼침·접힘 — 격자 줄 높이를 0 ↔ 내용만큼으로 바꿔 부드럽게(내용 높이를 몰라도 된다) */
+.mm-wrap { display: grid; grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows 0.22s ease, opacity 0.22s ease; }
+.mm-wrap.in { grid-template-rows: 1fr; opacity: 1; }
+.mm-in { overflow: hidden; min-height: 0; }
+.mm-in > :last-child { margin-bottom: 10px; }
+/* 조류 받는 동안의 뼈대(스켈레톤) */
+.tp-skel { display: flex; flex-direction: column; gap: 8px; padding: 12px; }
+.tp-skel-bar { display: block; height: 11px; border-radius: 6px; background: linear-gradient(90deg, rgba(159,179,217,0.14) 25%, rgba(159,179,217,0.32) 50%, rgba(159,179,217,0.14) 75%); background-size: 200% 100%; animation: tp-skel-move 1.2s linear infinite; }
+@keyframes tp-skel-move { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+@media (prefers-reduced-motion: reduce) { .mm-wrap { transition: none; } .tp-skel-bar { animation: none; } }

@@ -9,10 +9,11 @@
  * - GET /api/vapid-public-key → VAPID 공개키 제공 (클라이언트 구독용)
  * - POST /api/subscribe → 알림 구독 추가/갱신 (Web Push + FCM 이중 지원)
  * - POST /api/unsubscribe → 알림 구독 취소
- * - POST /api/push-custom → 커스텀/개인화 푸시 발송 (Broadcast + Personalized)
+ * - POST /api/push-custom → 커스텀/개인화 푸시 발송 (Broadcast + Personalized) — 관리자 또는 서버 내부만(2026-11-20)
+ * - POST /api/admin/push-test-device → [관리자] 이 휴대폰 한 대에만 시험 발송(services/push_device_test.js)
  * - GET /api/push-history → 발송 이력 조회
- * - DELETE /api/push-history/:id → 개별 이력 삭제
- * - DELETE /api/push-history → 전체/선택 이력 삭제
+ * - DELETE /api/push-history/:id → 개별 이력 삭제 — 관리자만(2026-11-20)
+ * - DELETE /api/push-history → 전체/선택 이력 삭제 — 관리자만(2026-11-20)
  *
  * [연계 파일]
  * - services/push_helpers.js → 구역 매칭, 메시지 생성 로직
@@ -211,7 +212,7 @@ router.get('/api/vapid-public-key', (req, res) => {
 
 // 구독 추가/갱신 (Web Push & FCM)
 router.post('/api/subscribe', (req, res) => {
-    const { subscription, token, zones, options, deviceId, osPermission } = req.body;
+    const { subscription, token, zones, options, deviceId, osPermission, zoneSchema } = req.body;
 
     const isWebPush = subscription && subscription.endpoint;
     const isFcm = !!token;
@@ -242,6 +243,8 @@ router.post('/api/subscribe', (req, res) => {
             deviceId: deviceId || undefined,
             // 폰 자체의 알림 권한 상태(앱이 알려 옴 — 옛 앱은 안 보낸다). 「실제 수신자」를 세는 데만 쓰고 발송에서는 빼지 않는다.
             osPermission: ['granted', 'denied', 'prompt', 'prompt-with-rationale'].includes(osPermission) ? osPermission : undefined,
+            // [구역 개편2 2026-11-28] 새 구역표를 아는 앱(capacitor-plugins.js 가 2 를 보낸다). 없으면 옛 앱 구독 — config/zone_split.legacyExpand 가 이어받는다.
+            zoneSchema: zoneSchema === 2 ? 2 : undefined,
             updatedAt: Date.now()
         };
 
@@ -287,7 +290,9 @@ router.post('/api/unsubscribe', (req, res) => {
 // ============================================================================
 // 커스텀 푸시 발송 API (Broadcast + Personalized)
 // ============================================================================
-router.post('/api/push-custom', async (req, res) => {
+// ★2026-11-20 관리자 또는 서버 자신(자동 특보·태풍 푸시)만 — services/internal_push_auth.js. 종전에는 누구나 부를 수 있었다.
+const { requireAdminOrInternal } = require('../services/internal_push_auth');
+router.post('/api/push-custom', requireAdminOrInternal, async (req, res) => {
     const { title, content, targetZones, isManualGroupSend, payload, sendToAllSubscribers, adminToken } = req.body;
 
     // 수동 그룹 발송 모드 (개인화 필터링 적용)
@@ -338,7 +343,8 @@ router.post('/api/push-custom', async (req, res) => {
                 // 2. 모드별 처리
                 if (isManualGroupSend && payload) {
                     // [개인화 모드]
-                    userFilteredItems = getMatchedZones(user.zones, payload.items, user.options || {});
+                    // [구역 개편2 2026-11-28] 옛 앱이 저장한 「남해동부안쪽먼바다」 구독 = 지금 안쪽 + 중간(사용자 「이어받기 그대로」 — config/zone_split.legacyExpand)
+                    userFilteredItems = getMatchedZones(require('../config/zone_split').legacyExpand(user), payload.items, user.options || {});
                     if (!userFilteredItems || userFilteredItems.length === 0) return;
 
                     // [작업2b] "특정관리해역 푸시 알림 허용" — 기본 ON.
@@ -354,12 +360,13 @@ router.post('/api/push-custom', async (req, res) => {
                 } else {
                     // [기존 커스텀 모드]
                     const sendAll = sendToAllSubscribers || targetZones.includes('전체 해역') || targetZones.includes('전체해역') || targetZones.includes('구독자 전원');
-                    const zoneList = sendAll ? [] : targetZones.split(',').map(z => z.trim());
+                    // [구역 분할 2026-11-26] 대상에 옛 이름을 적어도 전환 뒤에는 새 두 구역으로 본다(구독 쪽 expandToMinorZones 와 같은 규칙)
+                    const zoneList = sendAll ? [] : require('../config/zone_split').splitNames(targetZones.split(',').map(z => z.trim()));
 
                     if (sendAll || (user.options && user.options.target === 'all')) {
                         shouldSend = true;
                     } else {
-                        const expandedUserZones = expandToMinorZones(user.zones);
+                        const expandedUserZones = expandToMinorZones(require('../config/zone_split').legacyExpand(user));   // 개편2 옛 구독 이어받기(위와 같다)
                         if (!expandedUserZones || expandedUserZones.length === 0) {
                             shouldSend = true;
                         } else {
@@ -612,6 +619,64 @@ router.post('/api/push-custom', async (req, res) => {
 });
 
 // ============================================================================
+// 시험 발송 — 이 휴대폰 한 대에만 (관리자 전용, 2026-11-20 사용자 확정)
+// ============================================================================
+//   관리자 센터 「직접 발송」의 "이 휴대폰에만 보내기(시험)" 가 부른다.
+//   - 구독자 목록을 읽지 않는다. 요청에 실린 푸시 주소(token) **한 개**에만 한 통을 보낸다
+//     (services/push_device_test.js — 여러 사람에게 나갈 길이 없다).
+//   - 푸시 모양은 위 `/api/push-custom` 의 일반 발송과 같다(채널 지정 없음 → 새 앱의 기본 채널=헤드업).
+//   - delaySec(0~60): 서버가 그만큼 기다렸다 보낸다 — 누른 뒤 앱을 끄고 "꺼진 상태"를 시험하려는 것.
+//   - 이 라우터는 routes/admin.js 보다 먼저 붙으므로(server.js) 그쪽 일괄 인증을 지나지 않는다 → 여기서 직접 건다.
+//   - 발송 이력·누적 집계에는 남기지 않는다(시험).
+router.post('/api/admin/push-test-device',
+    (req, res, next) => require('../services/admin_auth').requireAdminToken(req, res, next),
+    async (req, res) => {
+        res.setHeader('Cache-Control', 'no-store');
+        try {
+            const deviceTest = require('../services/push_device_test');
+            const v = deviceTest.validate(req.body);
+            if (!v.ok) return res.status(400).json({ success: false, error: v.error });
+            const admin = getAdmin();
+            if (!admin || !admin.apps || admin.apps.length === 0) {
+                return res.status(503).json({ success: false, error: '푸시 서비스(Firebase)가 준비되지 않았습니다.' });
+            }
+            const tok = _maskTok(v.token);
+            const out = await deviceTest.sendToDevice(v, {
+                send: (msg) => _sendFcmPart(admin, msg, { tok, tid: 'test_device', part: '1/1' }),
+            });
+            console.log(`[Push/test-device] tok=${tok} delay=${v.delaySec}s → ${out.scheduled ? '예약' : (out.success ? '성공' : '실패')}`);
+            return res.status(out.success ? 200 : 502).json(out);
+        } catch (e) {
+            console.error('[Push/test-device] 오류:', e && e.message);
+            return res.status(500).json({ success: false, error: e.message });
+        }
+    });
+
+// ============================================================================
+// [임시] 자동 푸시 경로 점검 — POST /api/admin/push-auto-path-check (2026-11-20, 사용자 「자동 푸시 경로 점검 버튼 임시로 만들어보자.」)
+// ============================================================================
+//   자동 특보·태풍 푸시가 쓰는 길(내부 열쇠)이 운영 서버에서 열리는지 본다(services/push_auto_path_check.js).
+//   - 특보 길: 이 휴대폰 한 대에만 실제로 보낸다(push-custom 관리자 테스트 모드 — 발송 기록 없음).
+//   - 태풍 길: 제목·본문 없이 불러 문지기만 본다(400 = 통과, 401 = 막힘) — 발송 없음.
+//   - 관리자 열쇠가 있어야 부를 수 있다. 확인이 끝나면 이 라우트·서비스·버튼을 지워도 된다.
+router.post('/api/admin/push-auto-path-check',
+    (req, res, next) => require('../services/admin_auth').requireAdminToken(req, res, next),
+    async (req, res) => {
+        res.setHeader('Cache-Control', 'no-store');
+        try {
+            const check = require('../services/push_auto_path_check');
+            const v = check.validate(req.body && req.body.token);
+            if (!v.ok) return res.status(400).json({ ok: false, error: v.error });
+            const out = await check.run(v.token, { fetchImpl: fetch, headers: require('../services/internal_push_auth').internalHeaders });
+            console.log(`[Push/auto-path-check] tok=${_maskTok(v.token)} 특보길=${out.custom && out.custom.status} 태풍길=${out.typhoon && out.typhoon.status}`);
+            return res.json(out);
+        } catch (e) {
+            console.error('[Push/auto-path-check] 오류:', e && e.message);
+            return res.status(500).json({ ok: false, error: e.message });
+        }
+    });
+
+// ============================================================================
 // 태풍 발생/소멸 푸시 발송 API (전국 단위 브로드캐스트)
 // ============================================================================
 //   - services/typhoon_notifier.js 가 호출. 특보(zone 기반 개인화)와 달리
@@ -621,7 +686,7 @@ router.post('/api/push-custom', async (req, res) => {
 //       nightCohort 'on'  → 야간수신 ON 사용자만 (야간 즉시 발송)
 //       nightCohort 'off' → 야간수신 OFF 사용자만 (아침 보류분 발송)
 //       (없음)            → 전원(옵트인) (주간 발송)
-router.post('/api/push-typhoon', async (req, res) => {
+router.post('/api/push-typhoon', requireAdminOrInternal, async (req, res) => {
     const { title, body, url, nightCohort } = req.body || {};
     if (!title || !body) return res.status(400).json({ error: 'title/body required' });
     const linkUrl = url || '/?assistant=ocean&layer=typhoon';
@@ -763,7 +828,7 @@ router.get('/api/push-history', (req, res) => {
 });
 
 // 이력 삭제 (개별)
-router.delete('/api/push-history/:id', (req, res) => {
+router.delete('/api/push-history/:id', requireAdminOrInternal, (req, res) => {
     try {
         const id = parseInt(req.params.id);
         if (!fs.existsSync(HISTORY_FILE)) return res.json({ success: true });
@@ -778,7 +843,7 @@ router.delete('/api/push-history/:id', (req, res) => {
 });
 
 // 이력 삭제 (전체 또는 선택)
-router.delete('/api/push-history', (req, res) => {
+router.delete('/api/push-history', requireAdminOrInternal, (req, res) => {
     try {
         const { ids } = req.body;
 
@@ -897,7 +962,7 @@ router.get('/api/push-subscriber-stats', (req, res) => {
                 allMinorZones.forEach(z => { zoneCounts[z]++; });
             } else {
                 // 개별 해역 구독자 → 소분류로 확장하여 해당 해역에만 +1
-                const expanded = expandToMinorZones(sub.zones);
+                const expanded = expandToMinorZones(require('../config/zone_split').legacyExpand(sub));   // 개편2 옛 구독 이어받기(발송과 같은 규칙으로 센다)
                 expanded.forEach(z => {
                     if (zoneCounts[z] !== undefined) zoneCounts[z]++;
                 });

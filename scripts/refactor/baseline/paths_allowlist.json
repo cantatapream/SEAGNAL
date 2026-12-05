@@ -1,5 +1,6 @@
 {
   "preexistingBroken": [
-    "sw-cache: icon-192.png"
+    "sw-cache: icon-192.png",
+    "sw-cache: /sw_manifest.json"
   ]
 }
