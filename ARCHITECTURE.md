@@ -10,12 +10,12 @@
 
 SEAGNAL(바다날씨)은 해양 기상특보·해양종합정보·해양생활·공지를 제공하는
 **하이브리드 모바일 앱**(Capacitor + 웹)입니다. 하단 4개 메인탭으로 구성됩니다:
-특보 및 전망 · 해양종합정보 · 해양생활 · 공지사항.
+특보정보 · 해양종합정보 · 해양안전생활 · 뉴스·공지·어황.
 
 ## 2. 설계 중점 사항 (5원칙)
 
 1. **3분리**: `client/`(브라우저 — 정적 서빙 루트) · `local_server/`(Node 서버 전용) ·
-   `android/·ios/`(네이티브 셸). ※ STEP 7 완료 — 서버 코드는 더 이상 정적 서빙되지 않음.
+   `android/`(네이티브 셸 — 저장소에 `ios/` 폴더는 없음). ※ STEP 7 완료 — 서버 코드는 더 이상 정적 서빙되지 않음.
 2. **client 3계층**: `core/`(구동) · `shared/`(공용) · `features/`(기능).
    판단 — 없으면 앱이 안 뜨면 core, 여럿이 쓰면 shared, 하나의 기능이면 features.
 3. **기능 폴더 = 자기완결 단위**: 코드 + README + (필요 시) guide/design 콜로케이션.
@@ -42,25 +42,25 @@ client/js/
 │   ├── admin_zone_editor.js
 │   ├── admin.js
 │   ├── cctv7.js
-│   ├── pagination_helper.js
-├── ai-chat/
-│   ├── ai_chat.js
-├── assistant/  ← ⚡ AI 음성비서
+│   └── pagination_helper.js
+├── ai-chat/  ← ⚡ AI 챗봇(해양법령)
+│   └── ai_chat.js
+├── assistant/  ← ⚡ AI 비서
 │   ├── memory/
 │   │   ├── user_memory_bridge.js
-│   │   ├── user_memory_web.js
+│   │   └── user_memory_web.js
 │   ├── assistant_deeplink.js
-│   ├── assistant.js
+│   └── assistant.js
 ├── core/  ← 앱 구동(부트스트랩·설정·네이티브 브리지)
 │   ├── app_init.js
 │   ├── backbutton.js
 │   ├── config.js
 │   ├── index2_patch.js
-│   ├── zone_split.js
+│   └── zone_split.js
 ├── engagement/  ← ⚡ 제보·설문
 │   ├── report_user.js
-│   ├── survey_user.js
-├── forecast/  ← [탭1] 특보 및 전망
+│   └── survey_user.js
+├── forecast/  ← [탭1] 특보정보
 │   ├── alerts/
 │   │   ├── alert_history.js
 │   │   ├── data.js
@@ -68,37 +68,37 @@ client/js/
 │   │   ├── marine.js
 │   │   ├── render_coastal.js
 │   │   ├── render.js
-│   │   ├── zone_avg.js
+│   │   └── zone_avg.js
 │   ├── main-accordion/
-│   │   ├── main_accordion_solo.js
+│   │   └── main_accordion_solo.js
 │   ├── marine-chart/
 │   │   ├── marine_chart1.js
 │   │   ├── marine_chart2.js
 │   │   ├── marine_chart3.js
 │   │   ├── marine_chart4.js
-│   │   ├── marine_chart5.js
+│   │   └── marine_chart5.js
 │   ├── outlook/
 │   │   ├── forecast.js
 │   │   ├── marine_forecast.js
-│   │   ├── windy.js
+│   │   └── windy.js
 │   └── station-briefing/
 │       ├── station_briefing_basis.js
 │       ├── station_briefing_picker.js
 │       ├── station_briefing_render.js
 │       ├── station_briefing_riskmap.js
-│       ├── station_briefing.js
+│       └── station_briefing.js
 ├── location-alert/  ← ⚡ 위치기반 경보
 │   ├── location_alert_background.js
 │   ├── location_alert_core.js
 │   ├── location_alert_runtime.js
-│   ├── location_alert_ui.js
-├── marine-life/  ← [탭3] 해양생활
+│   └── location_alert_ui.js
+├── marine-life/  ← [탭3] 해양안전생활
 │   ├── fishing/
-│   │   ├── fishing.js
+│   │   └── fishing.js
 │   ├── mudflat/
-│   │   ├── mudflat.js
+│   │   └── mudflat.js
 │   ├── ripcurrent/
-│   │   ├── ripcurrent.js
+│   │   └── ripcurrent.js
 │   ├── risk-forecast/
 │   │   ├── risk_api.js
 │   │   ├── risk_basis_content.js
@@ -108,7 +108,7 @@ client/js/
 │   │   ├── risk_map_layer.js
 │   │   ├── risk_marine.js
 │   │   ├── risk_sheet.js
-│   │   ├── risk_slider.js
+│   │   └── risk_slider.js
 │   ├── safety/
 │   │   ├── access_control.js
 │   │   ├── accident_geocode_review_person.js
@@ -120,38 +120,38 @@ client/js/
 │   │   ├── life_safety.js
 │   │   ├── navigational_warning.js
 │   │   ├── seaway.js
-│   │   ├── vts_zone.js
+│   │   └── vts_zone.js
 │   ├── scuba/
-│   │   ├── scuba.js
+│   │   └── scuba.js
 │   ├── sea-parting/
-│   │   ├── sea_parting.js
+│   │   └── sea_parting.js
 │   ├── surfing/
 │   │   ├── surfing1.js
 │   │   ├── surfing2.js
 │   │   ├── surfing3.js
 │   │   ├── surfing4.js
-│   │   ├── surfing5.js
+│   │   └── surfing5.js
 │   ├── swell/
-│   │   ├── swell.js
+│   │   └── swell.js
 │   └── swimming/
-│       ├── swimming.js
-├── notice/  ← [탭4] 공지사항
+│       └── swimming.js
+├── notice/  ← [탭4] 뉴스·공지·어황
 │   ├── board/
 │   │   ├── image_compress.js
 │   │   ├── markdown_import.js
-│   │   ├── promo.js
+│   │   └── promo.js
 │   ├── comments/
 │   │   ├── promo_comment1.js
 │   │   ├── promo_comment2.js
 │   │   ├── promo_comment3.js
 │   │   ├── promo_comment4.js
-│   │   ├── promo_comment5.js
+│   │   └── promo_comment5.js
 │   ├── fishcond/
-│   │   ├── fishcond.js
+│   │   └── fishcond.js
 │   ├── hub/
-│   │   ├── notice_hub.js
+│   │   └── notice_hub.js
 │   └── news/
-│       ├── news.js
+│       └── news.js
 ├── ocean-map/  ← [탭2] 해양종합정보
 │   ├── bottom-sheet/
 │   │   ├── ocean_bottom_sheet_vsby.js
@@ -161,30 +161,30 @@ client/js/
 │   │   ├── ocean_bottom_sheet3.js
 │   │   ├── ocean_bottom_sheet4.js
 │   │   ├── ocean_bottom_sheet5.js
-│   │   ├── ocean_sheet_timeline.js
+│   │   └── ocean_sheet_timeline.js
 │   ├── cctv/
 │   │   ├── cctv1.js
 │   │   ├── cctv4.js
-│   │   ├── ocean_cctv.js
+│   │   └── ocean_cctv.js
 │   ├── coastal-risk/
-│   │   ├── mock/
+│   │   └── mock/
 │   ├── layers/
 │   │   ├── shrt_forecast_layer.js
 │   │   ├── tide_field.js
 │   │   ├── tide_points_layer.js
-│   │   ├── vsby_forecast_layer.js
+│   │   └── vsby_forecast_layer.js
 │   ├── map/
 │   │   ├── ocean_map.js
 │   │   ├── ocean_markers.js
 │   │   ├── ocean_northup.js
 │   │   ├── ocean_overlay_labels.js
-│   │   ├── ocean_overlay.js
+│   │   └── ocean_overlay.js
 │   ├── menu/
-│   │   ├── ocean_menu.js
+│   │   └── ocean_menu.js
 │   ├── observation/
-│   │   ├── ocean_buoy.js
+│   │   └── ocean_buoy.js
 │   ├── timeline/
-│   │   ├── ocean_timeline.js
+│   │   └── ocean_timeline.js
 │   └── warnings/
 │       ├── ocean_warn_active1.js
 │       ├── ocean_warn_active2.js
@@ -192,29 +192,29 @@ client/js/
 │       ├── ocean_warn_active4.js
 │       ├── ocean_warn_active5.js
 │       ├── ocean_warn_vsby.js
-│       ├── ocean_warn_zone.js
+│       └── ocean_warn_zone.js
 ├── onboarding/
-│   ├── zone_setup.js
+│   └── zone_setup.js
 ├── push/  ← ⚡ 푸시 알림
-│   ├── alert_push.js
+│   └── alert_push.js
 ├── settings/  ← ⚡ 설정
 │   ├── settings.js
-│   ├── zone_guide.js
+│   └── zone_guide.js
 ├── shared/  ← 공용 재료(유틸·UI·데이터)
 │   ├── ui/
 │   │   ├── locate_toast.js
 │   │   ├── pull_refresh.js
 │   │   ├── text_fit.js
 │   │   ├── ui_modal.js
-│   │   ├── wheel_date_picker.js
+│   │   └── wheel_date_picker.js
 │   └── utils/
 │       ├── accident_codes.js
 │       ├── mappings.js
 │       ├── usage_keys.js
-│       ├── utils.js
+│       └── utils.js
 └── typhoon/  ← ⚡ 태풍
     ├── location_alert_typhoon_runtime.js
-    ├── ocean_typhoon.js
+    └── ocean_typhoon.js
 ```
 
 ## 4. 전체 파일 인덱스
@@ -570,8 +570,8 @@ client/js/
 
 ## 5. 서버 구조 (요약)
 
-- `local_server/routes/` (31) — Express API 라우트
-- `local_server/services/` (35) — 서버 서비스(캐시·푸시·수집 등)
+- `local_server/routes/` (43) — Express API 라우트
+- `local_server/services/` (140) — 서버 서비스(캐시·푸시·수집 등)
 - `local_server/scheduler.js` — 크롤러·수집 스케줄러
 - `local_server/data/` — 런타임 데이터 (Fly 볼륨 /app/local_server/data — 경로 변경 금지)
 - 예외: `services/typhoon_radius.js`·`typhoon_message.js` 는 서버·클라 공용 —

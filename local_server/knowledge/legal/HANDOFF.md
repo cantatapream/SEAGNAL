@@ -1537,6 +1537,26 @@ reach_eval 20→**18** · xref 0. **기준선은 하나도 건드리지 않았�
 ## 작업 로그 (append-only · 최신이 위)
 > 형식: `### [YYYY-MM-DD HH:MM KST] 🟢착수 / ✅완료 — 제목` + 무엇을·어떻게·진행률·다음.
 
+### [2026-12-06 01:49 KST] 🟢착수 — main 을 작업 브랜치에 합치기 → PR 로 main 에 반영
+사용자 지시 「머지하자」. origin/main(8b482a4f)이 작업 브랜치(ccr-fdcb52f0-tjukjd)보다 477 커밋 앞서 있어 먼저 main 을 브랜치에 합친다. 충돌 2곳: ARCHITECTURE.md(생성물 — 손으로 합치지 않고 gen_architecture.js 로 다시 만든다), HANDOFF.md(양쪽 다 로그 맨 위에 덧붙인 것 — 둘 다 남긴다). 합친 뒤 verify_all.sh 전체를 돌려 실패 목록을 끝까지 읽고, PR 을 열어 CI(verify-all-gate, Node 20)가 통과하면 main 에 합친다.
+
+
+### [2026-12-06 01:34 KST] ✅완료 — verify_all 에 설계도면 낡음 검사 추가 (V3-b)
+한 일: ①scripts/refactor/gen_architecture.js 에 --check 추가(다시 만든 도면이 저장된 ARCHITECTURE.md 와 다르면 exit 1 · 처음 달라지는 줄을 찍는다 · 파일은 안 바꾼다) ②scripts/refactor/verify_all.sh 에 「V3-b 설계도면 최신성」 추가(V4 줄 아래 — gen_rulebook 이 머리줄~다음 머리줄을 한 검사로 읽어서, V4 위에 두면 simulate.js 까지 이 검사 파일로 적힌다) ③_RULES.md: 「⚠검사 없다」 두 곳(§5ⓒ 표·§9 표)을 V3-b 로 갱신, 검사 목록 재생성(게이트 62→63). 확인: 지금 상태 통과 / 임시 .js 하나 넣으면 exit 1·5행 차이를 찍음 / 지우면 다시 통과 / LANG=C·ko_KR 두 로캘에서 같은 결과 / 종전 출력과 한 글자도 안 다름. verify_all 전체: V3-b·V5-47 통과, 실패 블록 23개는 변경 전과 이름이 같다(V4 시뮬레이션 + 화면 스위트 22 — 이 컨테이너에 playwright-core 없음, 미실행). ⚠못 본 것: CI 는 Node 20, 여기는 Node 22 — Node 20 에서 정렬(localeCompare)이 같은지는 재지 못했다. PR 에서 V3-b 가 빨간불이면 먼저 이것을 볼 것.
+
+
+### [2026-12-06 01:24 KST] 🟢착수 — verify_all 에 설계도면 낡음 검사 추가
+사용자 승인(「좋아 추가하자」). ARCHITECTURE.md 를 생성기로 다시 만든 결과가 저장된 파일과 같은지 보는 검사를 scripts/refactor/verify_all.sh 에 넣는다. 먼저 verify_all 의 기존 검사 꼴(번호·실패 모음·규칙집 V5-47 연동)을 읽고 같은 꼴로 넣는다.
+
+
+### [2026-12-06 01:13 KST] ✅완료 — ARCHITECTURE.md 설계도면 최신화(생성기 고침 + 재생성)
+한 일: scripts/refactor/gen_architecture.js — ①서버 routes·services 개수를 손으로 적은 숫자(31·35) 대신 실제 폴더의 .js 를 세게 함(지금 40·121) ②'android/·ios/' → 'android/'(저장소에 ios 폴더 없음 — ls 로 확인) ③탭 이름을 화면(client/index2.html 5550~5573행 tab-btn-label)과 맞춤: 특보 및 전망→특보정보, 해양생활→해양안전생활 ④이름표 'AI 음성비서'→'AI 비서', ai-chat 에 'AI 챗봇(해양법령)' 이름표 추가. 그 뒤 ARCHITECTURE.md 재생성(폴더 마지막 줄 가지 모양 ├→└ 35곳도 함께 바뀜 — 생성기는 이미 README 를 걸러 └ 를 찍는데 문서만 옛 모양으로 남아 있었다). 확인: 재생성 결과와 저장 파일이 같음(diff). verify_all.sh 는 이 컨테이너에서 실패로 끝남 — node_modules 를 깐 뒤 남은 실패는 V4 시뮬레이션 + 스위트 22개이고, 22개를 하나씩 다시 돌려 전부 'playwright-core 를 찾을 수 없음'(이 환경에 그 모듈 없음)임을 확인. 문서·생성기 변경과 닿는 실패는 없음. ⚠화면 스위트 22개는 이 환경에서 재지 못했다(통과가 아니라 미실행). 남은 것: ARCHITECTURE.md 가 낡았는지 보는 검사는 verify_all 에 없다(이번에도 사람이 보고 알았다) — 게이트 신설은 사용자에게 제안만 함.
+
+
+### [2026-12-06 01:00 KST] 🟢착수 — ARCHITECTURE.md 설계도면 최신화(생성기 고침 + 재생성)
+사용자 지시(「업데이트하자」). 구조도 HTML 을 만들며 확인한 낡은 곳 — ①서버 요약의 routes 31·services 35 가 생성기에 손으로 박혀 있음(실제 40·121) ②android/·ios/ 라고 적혀 있으나 저장소에 ios 폴더 없음 ③하단 탭 이름이 화면(index2.html)과 다름(특보 및 전망→특보정보, 해양생활→해양안전생활) ④assistant 이름표 「AI 음성비서」(음성 입력은 31af2dcb 에서 삭제). 방법: scripts/refactor/gen_architecture.js 에서 개수를 실제로 세게 고치고 문구를 맞춘 뒤 ARCHITECTURE.md 재생성 → verify_all.sh.
+
+
 ### [2026-12-06 00:43 KST] ✅완료 — 패치노트 사진 한 장 100KB 자동 줄이기
 사용자 「사진 용량은 100KB를 넘지 않도록 … 자동으로 반영되게」(2026-12-06). scripts/notice/build_notice.js: 저장 크기(base64) 100KB(파일 76,800바이트) 넘는 사진만 python3+Pillow 로 JPEG 품질 85→70·가로세로 90%씩 줄여 .upload.md 에 넣음(원본 shots 그대로, 못 줄이면 빌드 실패). test_notice_markdown 11/11(새 검사 1). CI verify-all-gate 에 Pillow 설치 단계 추가(CI 에서 아직 안 돌려 봄 — PR 검사에서 확인 필요). NOTICE.md 4 「사진 크기」. 대기: verify_all 결과 → 메인 머지, 그다음 POST /api/promo 관리자 확인 추가, 백업 자동 정리는 사용자 결정 대기.
 
