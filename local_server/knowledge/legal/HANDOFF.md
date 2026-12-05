@@ -1540,6 +1540,9 @@ reach_eval 20→**18** · xref 0. **기준선은 하나도 건드리지 않았�
 ### [2026-12-06 00:35 KST] ✅완료 — 자동 반영 ar-202612052321-7efe — 충돌 PR 5건 풀기 · 섬 발전 촉진법 승격 + 시행령 새 판 · 동해·묵호항 예선세칙 글자 개정
 충돌: #1604·#1618·#1620·#1622·#1625 를 HANDOFF.md 작업 로그 양쪽 보존으로 풀어 각 원래 가지에 merge 커밋 푸시(main·PR 가지 대비 삭제 0줄). 결정 답: ①섬 발전 촉진법 — recollect_tier 로 법률 286351·시행령 292185(efYd 20261203) 수집, 예고본과 본문 같음(부칙 띄어쓰기만), fold_effective --allow-unapproved(사장님 답 근거) 로 대기본 정리·위키 4쪽 접기, 위키 18쪽 반영(시행령 제11조의2~5 신설 반영). ②동해·묵호항 예선운영세칙 제2026-67호 — DRF 새 판 본문 + 옮겨 적은 표 블록 2개 보존, 새 그림 2장 수집(V5-23), 위키 1쪽. ③수협 시행령·지정검역물 답은 PR #1618/#1622 가 이미 그 답대로 처리(미머지). ④포항 해양레저 고시 답 3건은 서로 어긋나 보류(결정 필요). 다른 눈 읽기: 19쪽 모두 PASS(HOLD 3쪽은 정정 뒤 2~3회차 PASS). verify_all: 실패는 test_silent_catch 하나 — origin/main 워크트리에서 같은 2 FAIL 재현(코드 변경 없는 이번 PR 과 무관). 개정 승인분 7건은 전부 보류(시행 전 5·포항·지정검역물). 다음: 포항 고시 사장님 답 · 시행 전 고시는 시행일 뒤 자동으로 다시 넘어옴.
 
+### [2026-12-06 00:29 KST] 🟢착수 — 푸시 발송 창구 — 기록 저장 실패 시 같은 푸시가 다시 나가던 것 고침
+사용자 확정 2026-12-06 "고치자. 그리고 검토 꼼꼼히 해줘". /api/push-custom 은 휴대폰으로 보낸 뒤 custom_push_history.json 을 쓰는데, 그 파일이 깨졌거나 저장이 막히면 500 으로 답했고 push_sender.sendToApi 가 못 보냈다로 읽어 pending 에 넣어 24시간 동안 매 주기 다시 보냈다(본선 코드에 새 검사를 돌려 재현: 한 통 나간 뒤 500). 고침: 기록 저장 구간만 따로 try 로 받아 로그를 남기고 200(historySaved:false)으로 답한다. 깨진 파일은 덮어쓰지 않는다. 보내기 전 고장은 그대로 500. 검사 test_push_history_fail 11건(verify_all 등록). 가지 claude/festive-cerf-9hm8mq-histsave. 다음: 독립 검토 → PR → 자동 검사 → 반영.
+
 
 ### [2026-12-06 00:25 KST] ✅완료 — 기상부이·CCTV 표시 미끄러짐(확대·축소) 추가
 사용자 지시(「기상부이에도 그런 작동방식을 … 동일한 속도감으로」·「CCTV에도 반영해줘. 주요지점에는 반영 불필요」). client/js/ocean-map/observation/ocean_buoy.js 에 _glidePlan·_runGlide·_stopGlide 추가 — 확대 시 새 표시는 가까운 기존 표시(부이·CCTV 가리지 않음) 자리에서 나오고, 축소 시 빠지는 표시는 남는 표시 자리로 모인 뒤 빠진다. 0.32초·세제곱 감속(조석 말풍선과 동일). 주요지점 제외, 격자 샘플링 규칙은 그대로. 검사: local_server/scripts/test_ocean_marker_glide.js 5 PASS(verify_all SUITES 등록), test_tide_points_layer 17 PASS, test_ocean_menu_ui 30 PASS. verify_all 전체는 돌리지 않았다. 실기기 확인·독립 검토 미실시. main 병합은 사용자 승인 대기. 다음: 03:30 KST 기준점 학습 수치 확인.
