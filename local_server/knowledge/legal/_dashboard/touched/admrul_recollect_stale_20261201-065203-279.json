@@ -1,0 +1,8 @@
+{
+ "script": "admrul_recollect_stale",
+ "stamp": "20261201-065203-279",
+ "files": [
+  "local_server/knowledge/legal/raw/10_항만물류/유선및도선사업법/행정규칙/(포항해양경찰서)유선·도선및유선장·도선장게시사항과게시장소에관한고시.txt",
+  "local_server/knowledge/legal/raw/10_항만물류/유선및도선사업법/행정규칙/_admrul.json"
+ ]
+}
