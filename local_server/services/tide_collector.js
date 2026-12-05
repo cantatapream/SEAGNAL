@@ -284,6 +284,10 @@ async function fetchTideBedPage(lat, lon, reqDate, pageNo, numOfRows = 300, retr
 
         const req = https.get(url, (response) => {
             let data = '';
+            // [한글 깨짐 — 2026-12-05] 조각(Buffer)을 글자로 바로 이어 붙이면 조각 경계에 걸린 한글이 깨진다(「목포」 → 「목��」).
+            //   하루치 안에 기준항 이름이 둘로 보여 C 방식 재료 배우기(tide_ref_curves.learnParams)가 거부했다 — 운영 재료 0곳의 원인.
+            //   setEncoding 은 경계에 걸린 글자를 다음 조각과 합쳐 읽는다.
+            response.setEncoding('utf8');
             response.on('error', onNetError);   // 본문을 받다가 끊긴 경우(시간 초과 포함)
             response.on('data', chunk => data += chunk);
             response.on('end', async () => {

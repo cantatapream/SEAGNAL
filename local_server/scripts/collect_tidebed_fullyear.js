@@ -12,6 +12,9 @@
  *   --over-min N : 시각이 N분을 넘게 틀린 곳까지 고른다(기본 10 = 불합격만). 2027년엔 사용자가 3분 이상도 실측으로 바꾸기로 해
  *                  내년부터는 --over-min 2 가 기본 절차다(TIDE_YEARLY_RUNBOOK.md).
  *   지점 1곳 = 367일(앞뒤 하루 포함) × 5페이지 ≈ 1,835번. 끊겨도 받은 날까지 남아 다음 실행이 이어받는다.
+ *   해의 일부만(2026-12-05 사용자 「2026년 12월 6일부터의 것도」 — 30일 물때가 해를 넘긴다):
+ *     … collect_tidebed_fullyear.js 2026 --meta-year 2027 --from 20261205 --ids 211,212,…
+ *     --meta-year : 옮겨 물은 좌표(tidebed_verify)를 그 해 폴더에서 읽는다 · --from : 그 날짜부터 12-31 까지만(앞 하루 포함해 받는다).
  *
  * [바텀시트와 같게 한 점]
  *   그날 고조·저조 = findTidePeaks(전날+그날+다음날 1분 곡선, 그날) — 앞뒤 날을 이어 붙여 자정 근처 물때도 잡는다.
@@ -39,6 +42,8 @@ const UNTIL = opt('--until', '06:50');
 // TIDE_DATA_ROOT: 출력 뿌리(기본 저장소 client/tide_data) — 운영 서버 「조석」 탭은 볼륨을 넘긴다(services/tide_year_job.design.md)
 const PD = path.join(process.env.TIDE_DATA_ROOT || path.join(__dirname, '..', '..', 'client', 'tide_data'), `points_${YEAR}`);
 const OUT = path.join(PD, 'tidebed_full');
+const MD = path.join(path.dirname(PD), `points_${opt('--meta-year', YEAR)}`);   // tidebed_verify(좌표)를 읽는 곳
+const FROM = opt('--from', '');                                               // YYYYMMDD — 비면 1년 전체
 const MAX_POINTS = 50;
 const BREAKER = 8;
 
@@ -96,17 +101,18 @@ function peaksOf(prev, cur, next, ymd) {
 
 async function doPoint(id, name) {
     const file = path.join(OUT, id + '.json');
-    const vf = path.join(PD, 'tidebed_verify', id + '.json');
+    const vf = path.join(MD, 'tidebed_verify', id + '.json');
     const v = fs.existsSync(vf) ? JSON.parse(fs.readFileSync(vf, 'utf8')) : {};
     const rec = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8'))
         : { id, name: name || v.name || '', lat: v.qLat || v.lat, lon: v.qLon || v.lon, peaks: {}, tail: {} };
     const save = () => { fs.writeFileSync(file + '.tmp', JSON.stringify(rec)); fs.renameSync(file + '.tmp', file); };
     const days = [];
-    for (let t = Date.UTC(YEAR - 1, 11, 31); t <= Date.UTC(YEAR + 1, 0, 1); t += 86400000) days.push(ymdOf(new Date(t)));
+    const t0 = FROM ? Date.UTC(+FROM.slice(0, 4), +FROM.slice(4, 6) - 1, +FROM.slice(6, 8)) - 86400000 : Date.UTC(YEAR - 1, 11, 31);
+    for (let t = t0; t <= Date.UTC(YEAR + 1, 0, 1); t += 86400000) days.push(ymdOf(new Date(t)));
     if (opt('--max-days')) days.splice(+opt('--max-days'));   // 시험용 — 앞쪽 며칠만
     // 그 해 날짜 D 의 물때를 구하려면 D-1·D·D+1 원자료가 있어야 한다 — tail(지난 실행의 마지막 이틀)부터 이어 간다
     const Y = String(YEAR);
-    const want = j => j >= 0 && j < days.length && days[j].slice(0, 4) === Y && !rec.peaks[days[j]];
+    const want = j => j >= 0 && j < days.length && days[j].slice(0, 4) === Y && (!FROM || days[j] >= FROM) && !rec.peaks[days[j]];
     const raw = Object.assign({}, rec.tail);
     for (let i = 0; i < days.length; i++) {
         if (!(want(i - 1) || want(i) || want(i + 1))) continue;   // 이 날 원자료로 구할 물때가 없다
@@ -126,7 +132,7 @@ async function doPoint(id, name) {
         if (i % 10 === 0) save();
     }
     save();
-    return Object.keys(rec.peaks).filter(k => k.slice(0, 4) === String(YEAR)).length;
+    return Object.keys(rec.peaks).filter(k => k.slice(0, 4) === String(YEAR) && (!FROM || k >= FROM)).length;
 }
 
 /** 서버(services/tide_year_job.js)가 읽는 마지막 한 줄 — 멈춘 까닭을 기계가 읽는 꼴로(2026-11-29 설계 §9-2). */
@@ -143,7 +149,8 @@ async function main() {
         list = det.filter(d => d.dMin > overMin || d.dCm > 10).map(d => ({ id: String(d.id), name: d.name }));
         if (list.length > MAX_POINTS) { console.log(`불합격 ${list.length}곳 — ${MAX_POINTS}곳을 넘어 통째로 받지 않는다(계산 방식부터 살핀다).`); return; }
     }
-    const daysInYear = (YEAR % 4 === 0 && (YEAR % 100 !== 0 || YEAR % 400 === 0)) ? 366 : 365;
+    const daysInYear = FROM ? Math.round((Date.UTC(YEAR, 11, 31) - Date.UTC(+FROM.slice(0, 4), +FROM.slice(4, 6) - 1, +FROM.slice(6, 8))) / 86400000) + 1
+        : (YEAR % 4 === 0 && (YEAR % 100 !== 0 || YEAR % 400 === 0)) ? 366 : 365;
     console.log(`1년치 통째로 받기: ${list.length}곳 (${list.map(x => x.id + ' ' + x.name).join(', ')}) · 키 ${keys.length}개 × ${BUDGET}번 · ${UNTIL} KST 까지`);
     for (const p of list) {
         if (stop) break;
