@@ -20,6 +20,11 @@
  *   node local_server/scripts/build_tide_points_year.js 2027            # 계산·대조만(보고서만 쓴다)
  *   node local_server/scripts/build_tide_points_year.js 2027 --write    # 지점 파일(p/<id>.json)·목록(index.json)까지 쓴다
  *   기준 표준항 CSV 가 아직 없는 임의항은 「대기」로 세고 건너뛴다(표준항이 끝난 것부터 부분 실행 가능).
+ *   해의 일부만(2026-12-05 사용자 「2026년 12월 6일부터의 것도」 — 30일 물때가 해를 넘긴다):
+ *   node local_server/scripts/build_tide_points_year.js 2026 --meta-year 2027 --from 20261205 --write
+ *     --meta-year : 지점 목록(_points.csv)·TideBED 재료(tidebed_verify — 기준항·조시차·보정식)를 그 해 폴더에서 읽는다(재료는 해가 바뀌어도 같다).
+ *     --from      : 그 날짜부터만 줄을 쓴다. 12일 대조는 재료를 받은 해의 날짜라 하지 않고 보고서(VERIFY_REPORT.md·verify_detail.json)도 쓰지 않는다.
+ *                   원자료는 export_tide_hghlw_from_year_file.js 가 앱 표준항 파일에서 옮겨 둔다.
  *
  * [연계]
  *   - 읽는 것: client/tide_data/points_<연도>/_points.csv · points_<연도>/tidebed_verify/<id>.json ·
@@ -37,8 +42,12 @@ const { cleanForeign } = require('./tide_hghlw_clean');
 
 const YEAR = process.argv[2];
 const WRITE = process.argv.includes('--write');
+const optv = n => { const i = process.argv.indexOf(n); return i >= 0 ? process.argv[i + 1] : null; };
+const META = optv('--meta-year') || YEAR;   // 지점 목록·TideBED 재료를 읽을 해(기본 = 만드는 해)
+const FROM = +(optv('--from') || 0);         // 이 날짜(YYYYMMDD)부터만 쓴다 — 0 이면 1년 전체
 const TD = path.join(__dirname, '..', '..', 'client', 'tide_data');
 const PD = path.join(TD, `points_${YEAR}`);
+const MD = path.join(TD, `points_${META}`);   // 지점 목록·tidebed_verify 를 읽는 곳
 const SRC = path.join(TD, 'Raw_tide_data', `${YEAR}_hghlw`);
 const ALIAS = { DT_0903: 'DT_0040', DT_0066: 'SO_0565' };   // API 코드 → 앱 이름표(build_tide_year_file.js 와 같다)
 const EDGE_MIN = 30;       // TideBED 하루치 가장자리 이 분 안의 고조·저조는 대조에서 뺀다
@@ -78,7 +87,7 @@ function toRows(events) {
     const by = new Map();
     for (const e of events) {
         const f = fromMin(e.t);
-        if (Math.floor(f.date / 10000) !== +YEAR) continue;
+        if (Math.floor(f.date / 10000) !== +YEAR || f.date < FROM) continue;
         if (!by.has(f.date)) by.set(f.date, []);
         by.get(f.date).push({ ...e, hhmm: f.hhmm });
     }
@@ -169,6 +178,7 @@ function rowsByIDW(lat, lon) {
     const rows = [], used = new Set();
     for (let t = Date.UTC(+YEAR, 0, 1); new Date(t).getUTCFullYear() === +YEAR; t += 86400000) {
         const d = new Date(t), date = d.getUTCFullYear() * 10000 + (d.getUTCMonth() + 1) * 100 + d.getUTCDate();
+        if (date < FROM) continue;
         const withData = [];
         for (const s of near) {
             const info = table.get(s.code) && table.get(s.code).get(date);
@@ -211,7 +221,7 @@ function compareDay(day, ymd, row) {
 
 function main() {
     if (!YEAR) { console.error('사용: node build_tide_points_year.js <연도> [--write]'); process.exit(1); }
-    const pts = csv(path.join(PD, '_points.csv')).slice(1).map(c => ({ id: c[0], region: c[1], name: c[2], lat: +c[3], lon: +c[4], kind: c[5], std: c[6] }));
+    const pts = csv(path.join(MD, '_points.csv')).slice(1).map(c => ({ id: c[0], region: c[1], name: c[2], lat: +c[3], lon: +c[4], kind: c[5], std: c[6] }));
     // 기준 표준항 이름 → API 코드: 조석예보 API 가 준 이름(_coords.csv) 먼저, 없으면 앱 목록(이름 끝 항·도 무시)
     const nameToCode = new Map();
     if (fs.existsSync(path.join(SRC, '_coords.csv'))) for (const c of csv(path.join(SRC, '_coords.csv'))) nameToCode.set(norm(c[1]), c[0]);
@@ -229,7 +239,7 @@ function main() {
     const bump = k => { cnt[k] = (cnt[k] || 0) + 1; };
     for (const p of pts) {
         let method, rows = null, ref = null, shiftMin = null, note = null, cmp = null;
-        const vf = path.join(PD, 'tidebed_verify', p.id + '.json');
+        const vf = path.join(MD, 'tidebed_verify', p.id + '.json');
         const v = fs.existsSync(vf) ? JSON.parse(fs.readFileSync(vf, 'utf8')) : null;
         if (p.kind === '표준항') {
             const ev = loadStd(back[p.std] || p.std);
@@ -251,9 +261,10 @@ function main() {
                 const all = ev.concat(edge.get(code) || []);
                 rows = toRows(all.map(e => ({ t: e.t + v.shiftMin, lv: Math.round(a * e.lv + b), hl: e.hl })));
                 const byDate = new Map(rows.map(r => [r.date, r]));
-                if (Object.keys(v.days).length) cmp = { dMin: 0, dCm: 0, unmatched: 0, n: 0, days: Object.keys(v.days).length, a: +a.toFixed(4), b: +b.toFixed(2), worst: null };
+                if (FROM) { /* 해의 일부 — 재료(12일)는 다른 해 날짜라 대조하지 않는다 */ }
+                else if (Object.keys(v.days).length) cmp = { dMin: 0, dCm: 0, unmatched: 0, n: 0, days: Object.keys(v.days).length, a: +a.toFixed(4), b: +b.toFixed(2), worst: null };
                 else note = '1년치 계산됨 · 12일 대조 대기';
-                for (const [ymd, day] of Object.entries(v.days)) {
+                if (!FROM) for (const [ymd, day] of Object.entries(v.days)) {
                     const c = compareDay(day, ymd, byDate.get(+ymd));
                     if (c.dMin > cmp.dMin || c.dCm > cmp.dCm) cmp.worst = ymd;
                     cmp.dMin = Math.max(cmp.dMin, c.dMin); cmp.dCm = Math.max(cmp.dCm, c.dCm); cmp.unmatched += c.unmatched; cmp.n += c.n;
@@ -271,8 +282,10 @@ function main() {
         const ff = path.join(PD, 'tidebed_full', p.id + '.json');
         if (p.kind === '임의항' && fs.existsSync(ff)) {
             const full = JSON.parse(fs.readFileSync(ff, 'utf8'));
-            const ds = Object.keys(full.peaks).filter(k => k.slice(0, 4) === String(YEAR)).sort();
-            const daysInYear = (YEAR % 4 === 0 && (YEAR % 100 !== 0 || YEAR % 400 === 0)) ? 366 : 365;
+            const ds = Object.keys(full.peaks).filter(k => k.slice(0, 4) === String(YEAR) && +k >= FROM).sort();
+            // 덮어야 할 날 수 — 1년 전체 또는 --from 부터 12-31 까지
+            const daysInYear = FROM ? Math.round((Date.UTC(+YEAR, 11, 31) - Date.UTC(+YEAR, Math.floor(FROM / 100) % 100 - 1, FROM % 100)) / 86400000) + 1
+                : (YEAR % 4 === 0 && (YEAR % 100 !== 0 || YEAR % 400 === 0)) ? 366 : 365;
             if (ds.length === daysInYear) {
                 rows = ds.map(ymd => {
                     const r = { date: +ymd }, pk = full.peaks[ymd];
@@ -283,9 +296,14 @@ function main() {
                         });
                     return r;
                 });
-                method = 'tidebed실측'; note = '12일 대조 불합격 → 1년치를 실제 TideBED 로 받음';
+                method = 'tidebed실측'; note = FROM ? `실제 TideBED 로 받음(${FROM}~)` : '12일 대조 불합격 → 1년치를 실제 TideBED 로 받음';
                 if (cmp) cmp.replaced = true;
             } else if (cmp) cmp.fullDays = ds.length;
+        }
+        // 해의 일부: 재료를 받은 해에 「계산값이 나빠 실측으로 바꾼」 지점은 이 기간도 실측이 다 모이기 전엔 만들지 않는다
+        //   (계산값은 실제와 25~43분 벌어진 곳들이다 — 2026-11-30 기록. 파일이 없으면 앱은 지금처럼 그 자리에서 새로 받는다)
+        if (FROM && p.kind === '임의항' && method !== 'tidebed실측' && fs.existsSync(path.join(MD, 'tidebed_full', p.id + '.json'))) {
+            rows = null; method = 'tidebed실측'; note = '실측 대기(이 기간 실제 TideBED 를 아직 덜 받음)';
         }
         bump(method === '없음' ? '자료 없음(만들지 않음)' : rows ? method : '대기');
         index.push({ id: +p.id, name: p.name, region: p.region, lat: p.lat, lon: p.lon, method, ref, shiftMin, ready: !!rows, note,
@@ -338,9 +356,13 @@ function main() {
     const notes = {};
     for (const i of index) if (i.note) notes[i.note.replace(/「.*?」/, '「…」')] = (notes[i.note.replace(/「.*?」/, '「…」')] || 0) + 1;
     lines.push('## 따로 적을 것', '', ...Object.entries(notes).map(([k, v]) => `- ${k}: ${v}곳`), '');
-    fs.writeFileSync(path.join(PD, 'VERIFY_REPORT.md'), lines.join('\n'));
-    fs.writeFileSync(path.join(PD, 'verify_detail.json'), JSON.stringify(detail));
+    // 해의 일부(--from)는 대조를 안 했으니 보고서를 쓰지 않는다(재료를 받은 해의 보고서가 기준이다)
+    if (!FROM) {
+        fs.writeFileSync(path.join(PD, 'VERIFY_REPORT.md'), lines.join('\n'));
+        fs.writeFileSync(path.join(PD, 'verify_detail.json'), JSON.stringify(detail));
+    }
     // 자료 없는 곳(method '없음')은 앱 목록에 넣지 않는다 — 사용자 2026-11-29 「자료없음 개소는 제공하지 않도록 하자」. 보고서 리스트업 ④ 에만 남긴다.
+    if (WRITE) fs.mkdirSync(PD, { recursive: true });
     if (WRITE) fs.writeFileSync(path.join(PD, 'index.json'), JSON.stringify(index.filter(i => i.method !== '없음')));
     console.log(`지점 ${pts.length}곳:`, cnt);
     console.log(`대조 ${detail.length}곳:`, band, `· 불합격 ${fail.length} · 개수 다름 ${cntDiff.length}곳 · 대조 0건 ${noCmp.length}곳`);
