@@ -66,6 +66,7 @@
 
 | 스위트 (`local_server/scripts/`) | 지키는 것 |
 |---|---|
+| `test_bulletin_escalation_push.js` · `test_escalation_push_click_ui.js` | 「격상 가능성」 푸시(2026-12-05) — 🔺 가 붙는 해역 구독자에게 새 안내·시점 변경만 · 누르면 받은 해역 중 가장 위 카드가 열린다(`client/fix_popup_logic.js` `openTopZoneCard`). 규칙·검토 기록은 `local_server/analysis/bulletin_survey/README.md` 「격상 가능성 푸시 — 만든 것」 |
 | `test_child_relevance.js` | 자식 정합 필터 — "이번 특보에 해당하는 자식"만 집계 |
 | `test_child_confirm.js` | 자식 확정 관찰창 — 대기·재관찰·만료·폐기·복원 |
 | `test_parent_release_debounce.js` | 부모 해제 디바운스 — 발효중 해역이 사라졌을 때 1분 30초 관찰 |
