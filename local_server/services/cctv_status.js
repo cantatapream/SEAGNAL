@@ -46,6 +46,10 @@ const COASTAL_REFERER = 'https://coast.mof.go.kr/coastScene/coastMediaService.do
 const ok = (why) => ({ state: 'ok', why: why || '' });
 const down = (why) => ({ state: 'down', why });
 const unknown = (why) => ({ state: 'unknown', why });
+/** 답을 못 받았을 때의 판정 — 왜 못 받았는지(접속 끊김·시간 초과 등)를 사유에 싣는다. @param {?{error?:string}} res @returns {{state:string, why:string}} [연계] ← judgeImage·judgePlaylist·checkKbs */
+const noAnswer = (res) => unknown('답 없음' + (res && res.error ? '(' + res.error + ')' : ''));
+/** 답을 받았는가(상태 코드가 있는가). @param {?{status?:number}} res @returns {boolean} */
+const answered = (res) => !!(res && res.status);
 
 /**
  * 앱의 CCTV 목록(cctv1.js)을 서버에서 그대로 읽는다.
@@ -59,11 +63,11 @@ function loadProviders(file = CCTV1_PATH) {
 /**
  * 사진 한 장의 판정 — 「마지막으로 바뀐 시각」으로 본다.
  * 예: judgeImage({status:200, lastModified:'Thu, 03 Dec 2026 02:32:13 GMT'}, 12-06 00:55 KST) → down('사진이 61시간째 그대로')
- * @param {{status:number, lastModified:?string}|null} res - null 이면 답을 못 받은 것 @param {number} now
+ * @param {{status:number, lastModified:?string, error?:string}|null} res - null 이거나 status 0 이면 답을 못 받은 것 @param {number} now
  * @returns {{state:string, why:string}} [연계] ← checkCoastal
  */
 function judgeImage(res, now) {
-    if (!res) return unknown('답 없음');
+    if (!answered(res)) return noAnswer(res);
     if (res.status !== 200) return down('사진 요청 ' + res.status);
     const t = Date.parse(res.lastModified || '');
     if (!Number.isFinite(t)) return unknown('사진 시각 없음');
@@ -93,7 +97,7 @@ function judgeSeafog(src, obsName, now) {
  * @param {{status:number, text:string}|null} res @returns {{state:string, why:string}} [연계] ← checkHls · checkKbs
  */
 function judgePlaylist(res) {
-    if (!res) return unknown('답 없음');
+    if (!answered(res)) return noAnswer(res);
     if (res.status !== 200) return down('재생목록 ' + res.status);
     return /#EXTM3U/.test(res.text || '') ? ok() : down('재생목록 아님');
 }
@@ -132,12 +136,20 @@ function createChecker(opt = {}) {
     let providers = opt.providers || null, seafogSource = opt.seafogSource || null;
     let state = { checkedAt: null, providers: {}, down: {} }, timer = null, first = null, running = null;
 
-    /** 요청 한 번. 답을 못 받으면 null(=unknown 재료). @param {string} url @param {object} [o] - method·headers·text(본문도 읽을지) @returns {Promise<?{status:number, lastModified:?string, text:string}>} */
+    /**
+     * 요청 한 번. 답을 못 받으면 status 0 + error(왜 못 받았나 — ECONNRESET·TimeoutError 등)를 돌려주고 한 줄 남긴다(=unknown 재료).
+     * 예: ask('https://www.geoje.go.kr/…') → {status:0, error:'ECONNRESET', …} (해외 주소를 끊는 서버)
+     * @param {string} url @param {object} [o] - method·headers·text(본문도 읽을지) @returns {Promise<{status:number, lastModified:?string, text:string, error?:string}>}
+     */
     async function ask(url, o = {}) {
         try {
             const r = await fetchFn(url, { method: o.method || 'GET', headers: { 'User-Agent': UA, ...(o.headers || {}) }, signal: AbortSignal.timeout(TIMEOUT_MS), redirect: 'follow' });
             return { status: r.status, lastModified: r.headers && r.headers.get ? r.headers.get('last-modified') : null, text: o.text ? await r.text() : '' };
-        } catch (e) { return null; }
+        } catch (e) {
+            const why = String((e && e.cause && (e.cause.code || e.cause.message)) || (e && (e.name || e.message)) || '알 수 없음');
+            log('[cctv_status] 답 없음 — ' + url.replace(/^(https?:\/\/[^/]+).*/, '$1') + ' · ' + why);
+            return { status: 0, lastModified: null, text: '', error: why };
+        }
     }
 
     /** 연안침식 한 지점(카메라가 여러 대면 하나라도 살아 있으면 ok). @param {object} item @returns {Promise<object>} */
@@ -163,13 +175,13 @@ function createChecker(opt = {}) {
      */
     async function checkKbs(item) {
         const page = await ask('https://md.kbs.co.kr/special/cctvShare?cctvId=' + item.cctvId, { text: true });
-        if (!page) return unknown('답 없음');
+        if (!answered(page)) return noAnswer(page);
         if (page.status !== 200) return down('KBS 공유 화면 ' + page.status);
         const m = page.text.match(/https:\/\/kbsapi\.loomex\.net\/v1\/api\/cctvRequest\/[^'"\s]+/);
         if (!m) return down('KBS 공유 화면에 영상 없음');
         const req = await ask(m[0], { text: true, headers: { Referer: 'https://md.kbs.co.kr/' } });
         let stream;
-        if (!req) stream = unknown('영상 주소 답 없음');
+        if (!answered(req)) stream = unknown('영상 주소 ' + noAnswer(req).why);
         else if (req.status !== 200) stream = down('영상 주소 요청 ' + req.status);
         else {
             const u = (req.text.match(/https?:\/\/[^\s"'\\]+/) || [])[0];
@@ -199,7 +211,7 @@ function createChecker(opt = {}) {
         };
         await runBatch(items.slice(0, PROBE));
         if (items.length > PROBE && items.slice(0, PROBE).every((it) => results[it.cctvId].state === 'unknown')) {
-            for (const it of items.slice(PROBE)) results[it.cctvId] = unknown('앞선 ' + PROBE + '곳이 전부 답 없음 — 묻지 않음');
+            for (const it of items.slice(PROBE)) results[it.cctvId] = unknown('앞선 ' + PROBE + '곳이 전부 ' + results[items[0].cctvId].why + ' — 묻지 않음');
         } else await runBatch(items.slice(PROBE));
         // KBS 영상 단계: ok 가 한 곳이라도 있을 때만 믿는다(그때 영상이 안 되는 곳은 down). 한 곳도 없으면 화면 단계 결과만 쓴다.
         const streamOk = Object.values(results).some((r) => r.stream && r.stream.state === 'ok');
@@ -224,7 +236,7 @@ function createChecker(opt = {}) {
                 if (SKIP[key]) continue;
                 let results;
                 try { results = await checkProvider(key, providers[key]); }
-                catch (e) { results = {}; next.providers[key] = { total: (providers[key].items || []).length, ok: 0, down: 0, unknown: 0, note: '점검 오류: ' + (e && e.message) }; continue; }
+                catch (e) { console.error('[cctv_status] ' + key + ' 점검 오류:', e && e.message); results = {}; next.providers[key] = { total: (providers[key].items || []).length, ok: 0, down: 0, unknown: 0, note: '점검 오류: ' + (e && e.message) }; continue; }
                 const sum = { total: 0, ok: 0, down: 0, unknown: 0, note: '' };
                 for (const id of Object.keys(results)) {
                     const r = results[id]; sum.total++; sum[r.state]++;
