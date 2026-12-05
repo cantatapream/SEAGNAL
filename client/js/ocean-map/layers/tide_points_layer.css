@@ -80,4 +80,14 @@
 tr.mm-day { cursor: pointer; }
 tr.mm-day td:first-child { font-weight: 600; }
 tr.mm-day.open td { background: rgba(30, 136, 229, 0.16); }
-tr.mm-detail td { padding: 0 6px 10px; background: rgba(30, 136, 229, 0.08); text-align: left; white-space: normal; }
+tr.mm-detail td, tr.mm-detail-out td { padding: 0 6px; background: rgba(30, 136, 229, 0.08); text-align: left; white-space: normal; border: 0; }
+/* 펼침·접힘 — 격자 줄 높이를 0 ↔ 내용만큼으로 바꿔 부드럽게(내용 높이를 몰라도 된다) */
+.mm-wrap { display: grid; grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows 0.22s ease, opacity 0.22s ease; }
+.mm-wrap.in { grid-template-rows: 1fr; opacity: 1; }
+.mm-in { overflow: hidden; min-height: 0; }
+.mm-in > :last-child { margin-bottom: 10px; }
+/* 조류 받는 동안의 뼈대(스켈레톤) */
+.tp-skel { display: flex; flex-direction: column; gap: 8px; padding: 12px; }
+.tp-skel-bar { display: block; height: 11px; border-radius: 6px; background: linear-gradient(90deg, rgba(159,179,217,0.14) 25%, rgba(159,179,217,0.32) 50%, rgba(159,179,217,0.14) 75%); background-size: 200% 100%; animation: tp-skel-move 1.2s linear infinite; }
+@keyframes tp-skel-move { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+@media (prefers-reduced-motion: reduce) { .mm-wrap { transition: none; } .tp-skel-bar { animation: none; } }
