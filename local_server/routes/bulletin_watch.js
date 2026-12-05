@@ -18,6 +18,7 @@
  *                    GET /api/admin/bulletin-decide/list · GET …/item?key= · POST …/preview · POST …/apply · POST …/dismiss · POST …/undo(「관리자 확인 필요」 건 결정 — services/bulletin_admin_decide, 관리자 토큰만, 2026-12-01) ·
  *                    GET /api/admin/bulletin-zone-trial(상태) · POST …/start · POST …/stop · GET …/report.md(「구역 판독」 AI 시험 — services/bulletin_zone_trial, 2026-11-30) ·
  *                    ※ 보고서 4종(bulletin-watch·bulletin-compare·bulletin-ai-live·bulletin-ai/compare 의 report.md)은 관리자 토큰 또는 자동 반영 열쇠(X-Automation-Token — 읽기만, 2026-11-30)
+ *                    GET /api/admin/dmdw-wcmt/list?stn&from&to&sub · GET …/detail?stn&code(**임시** — 방재기상플랫폼 지난 날씨해설 받기, 자동 반영 열쇠로 읽기, 2026-12-05 · 다 받으면 지운다) ·
  *                    ※ 「구역 판독」 시험 네 경로도 같은 열쇠로 연다 — 이 시험만은 시작·멈춤까지(사용자 2026-11-30 「그 키를 이용 시험해서 결과를 알려줄래?」)
  *  - 마크업        : 없음
  *  - 나를 쓰는 곳  : server.js(등록) · client/js/admin/admin_bulletin_watch.js(특보 관리 → 통보문 관찰 탭) · 검사 test_bulletin_watch·test_bulletin_ai_trial
@@ -69,7 +70,7 @@ function reportMarkdown(events, day) {
  * [연계] ← server.js / → services/bulletin_watch
  */
 function createRouter({ bulletinAi = require('../services/bulletin_ai'), watch = require('../services/bulletin_watch'), trial = require('../services/bulletin_ai_trial'), status = require('../services/bulletin_status'), compare = require('../services/bulletin_compare'), aiLive = require('../services/bulletin_ai_live'), zoneTrial = require('../services/bulletin_zone_trial'), decide = require('../services/bulletin_admin_decide'), live = require('../services/bulletin_live'), source = require('../services/warning_source'), authorize = adminAuth.requireAdminToken,
-    readAuth = (req, res, next) => require('../services/nariya_autorun').requireAdminOrAutomation(req, res, next) } = {}) {
+    readAuth = (req, res, next) => require('../services/nariya_autorun').requireAdminOrAutomation(req, res, next), dmdw = null } = {}) {
     const router = express.Router();
     // 보고서 4종(관찰 기록·MMIS↔통보문 비교·참고사항 AI 해석·AI 비교 시험)은 「내려받기만」 자동 반영 열쇠(X-Automation-Token)로도 연다 — readAuth.
     //   사용자 2026-11-30 「1로.」(관리자 화면 다운로드가 인터넷이 느려 안 될 때 AI 세션이 서버에서 직접 받아 분석하게 — 법률 쪽 「읽기만」과 같은 방식).
@@ -233,6 +234,37 @@ function createRouter({ bulletinAi = require('../services/bulletin_ai'), watch =
         res.set('Content-Type', 'text/markdown; charset=utf-8');
         res.set('Content-Disposition', `attachment; filename="bulletin_zone_trial_${zoneTrial.vid ? zoneTrial.vid(zv(req)) : 'config'}.md"`);
         res.send(zoneTrial.report(zv(req)));
+    });
+    // [임시 — 본청 날씨해설 지난 글 받기, 2026-12-05] 격상 가능성 푸시를 만들기 전에 「본청 단기전망 때문에 푸시가 몇 번 더 나갔을지」를 세려고,
+    //   방재기상플랫폼의 지난 날씨해설(통보문 종류 10)을 서버가 쓰는 로그인 그대로 받아 돌려준다. 기상청 공개 누리집은 30일치만 남아 있다(2026-12-05 확인).
+    //   사용자 「본청 단기전망만 26년도 것만 확인해보자. "가"로 진행」 — 비밀번호를 작업 세션에 넘기지 않는 방법. **다 받으면 이 두 경로를 지운다.**
+    //   읽기만(자동 반영 열쇠 가능) · 통보문 종류는 10(날씨해설)으로 고정 · 관서·날짜·코드는 꼴을 확인한 것만 · 요청 사이 2초 이상 쉰다(기상청 서버 부담).
+    //   세션이 끊겼으면 한 번 다시 로그인해 한 번만 다시 묻는다(관찰기와 같은 세션을 쓴다 — 관찰기도 끊기면 스스로 다시 로그인한다).
+    let dmdwLast = 0, dmdwChain = Promise.resolve();
+    const dmdwCall = (p, form) => {
+        const run = async () => {
+            const wait = dmdwLast + 2000 - Date.now(); if (wait > 0) await new Promise((r) => setTimeout(r, wait));
+            dmdwLast = Date.now();
+            const d = dmdw || watch._real;
+            try { return await d.post(p, form); } catch (e) {
+                if (!(e && e.sessionLost)) throw e;
+                await d.login(); dmdwLast = Date.now();
+                return d.post(p, form);
+            }
+        };
+        const r = dmdwChain.then(run, run); dmdwChain = r.catch(() => {}); return r;
+    };
+    router.get('/api/admin/dmdw-wcmt/list', readAuth, async (req, res) => {
+        const stn = String(req.query.stn || ''), from = String(req.query.from || ''), to = String(req.query.to || ''), sub = String(req.query.sub || '');
+        if (!/^\d{3}$/.test(stn) || !/^\d{8}$/.test(from) || !/^\d{8}$/.test(to) || !/^(|11|12|13)$/.test(sub)) return res.status(400).json({ ok: false, error: 'stn=3자리 · from/to=YYYYMMDD · sub=11|12|13(없으면 전체)' });
+        try { res.json({ ok: true, list: await dmdwCall('/rsw/rest/mfp/wrn/retRswWrnRptList.json', { startDate: from, endDate: to, stnId: stn, rpt: '10', subTitleCd: sub }) }); }
+        catch (e) { res.status(502).json({ ok: false, error: String((e && e.message) || e).slice(0, 200) }); }
+    });
+    router.get('/api/admin/dmdw-wcmt/detail', readAuth, async (req, res) => {
+        const stn = String(req.query.stn || ''), code = String(req.query.code || '');
+        if (!/^\d{3}$/.test(stn) || !/^10\|\d{3}\|[\d|]{1,60}$/.test(code)) return res.status(400).json({ ok: false, error: 'stn=3자리 · code=목록의 code(날씨해설 10|… 꼴만)' });
+        try { res.json({ ok: true, body: await dmdwCall('/rsw/rest/mfp/wrn/retRswWrnRptDetail.json', { stnId: stn, rpt: code }) }); }
+        catch (e) { res.status(502).json({ ok: false, error: String((e && e.message) || e).slice(0, 200) }); }
     });
     return router;
 }
