@@ -18,11 +18,28 @@ const MAP = JSON.parse(fs.readFileSync(R + 'assets/zone_grid_map.json', 'utf8'))
 const inRing = (x, y, r) => { let ins = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) { const [xi, yi] = r[i], [xj, yj] = r[j]; if (((yi > y) !== (yj > y)) && (x < (xj - xi) * (y - yi) / (yj - yi) + xi)) ins = !ins; } return ins; };
 const bb = (r) => { let a = [1e9, 1e9, -1e9, -1e9]; for (const [x, y] of r) { a[0] = Math.min(a[0], x); a[1] = Math.min(a[1], y); a[2] = Math.max(a[2], x); a[3] = Math.max(a[3], y); } return a; };
 const landR = LAND.map(r => ({ r, b: bb(r) }));
-// 0.25° 버킷 색인
-const BK = {}; const key = (i, j) => i + ',' + j;
-for (const o of landR) { for (let i = Math.floor(o.b[0] * 4); i <= Math.floor(o.b[2] * 4); i++) for (let j = Math.floor(o.b[1] * 4); j <= Math.floor(o.b[3] * 4); j++) (BK[key(i, j)] = BK[key(i, j)] || []).push(o); }
-const isLand = (x, y) => (BK[key(Math.floor(x * 4), Math.floor(y * 4))] || []).some(o => x >= o.b[0] && x <= o.b[2] && y >= o.b[1] && y <= o.b[3] && inRing(x, y, o.r));
+// 칸 하나의 n×n 점 육지 여부를 가로줄 단위로 한 번에 칠한다(점마다 해안선 전체를 도는 것보다 훨씬 빠르다).
+//   각 육지 고리마다 가로줄과 만나는 x 들을 구해 짝수-홀수 규칙으로 안쪽 구간을 칠한다.
 const landCache = {};
+function landGrid(c, n) {
+  const k = n + ':' + c.idx; if (landCache[k]) return landCache[k];
+  const g = new Uint8Array(n * n), [x0, y0, x1, y1] = c.b, dx = (x1 - x0) / n, dy = (y1 - y0) / n;
+  const rings = landR.filter(o => !(o.b[2] < x0 || o.b[0] > x1 || o.b[3] < y0 || o.b[1] > y1));
+  for (const o of rings) {
+    const r = o.r;
+    for (let j = 0; j < n; j++) {
+      const y = y0 + (j + .5) * dy; if (y < o.b[1] || y > o.b[3]) continue;
+      const xs = [];
+      for (let a = 0, b = r.length - 1; a < r.length; b = a++) { const [xa, ya] = r[a], [xb, yb] = r[b]; if ((ya > y) !== (yb > y)) xs.push((xb - xa) * (y - ya) / (yb - ya) + xa); }
+      xs.sort((p, q) => p - q);
+      for (let t = 0; t + 1 < xs.length; t += 2) {
+        const i0 = Math.max(0, Math.ceil((xs[t] - x0) / dx - .5)), i1 = Math.min(n - 1, Math.floor((xs[t + 1] - x0) / dx - .5));
+        for (let i = i0; i <= i1; i++) g[i * n + j] = 1;
+      }
+    }
+  }
+  return (landCache[k] = g);
+}
 const cells = GEO.features.map((f, idx) => { let r = f.geometry.coordinates; while (Array.isArray(r[0][0])) r = r[0]; return { idx, no: String(f.properties.marine_zone_no), b: bb(r) }; });
 const N = 40, N2 = 200;
 const out = {};
@@ -34,10 +51,10 @@ for (const f of WZ.features) {
   for (const c of cells) {
     if (c.b[2] < zb[0] || c.b[0] > zb[2] || c.b[3] < zb[1] || c.b[1] > zb[3]) continue;
     const count = (n) => {
-      let tot = 0, sea = 0, inA = 0, inSea = 0;
+      let tot = 0, sea = 0, inA = 0, inSea = 0; const lg = landGrid(c, n);
       for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
         const x = c.b[0] + (i + .5) / n * (c.b[2] - c.b[0]), y = c.b[1] + (j + .5) / n * (c.b[3] - c.b[1]);
-        tot++; const lk = n + ':' + c.idx + ':' + i + ':' + j; const land = lk in landCache ? landCache[lk] : (landCache[lk] = isLand(x, y)); if (!land) sea++; const z = inZ(x, y); if (z) inA++; if (z && !land) inSea++;
+        tot++; const land = lg[i * n + j] === 1; if (!land) sea++; const z = inZ(x, y); if (z) inA++; if (z && !land) inSea++;
       }
       return { no: c.no, A: inA / tot, B: sea ? inSea / sea : 0, sea: sea / tot, N: n };
     };
