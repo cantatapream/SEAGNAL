@@ -2775,8 +2775,12 @@ async function init() {
                     //   계산이 실패한 분에는 앞서 계산해 둔 refs 를 그대로 넘긴다 — 빈 목록을 넘기면 안내 통보문 원문이 지워졌다가 다음 분에 다시 받아진다(별도 에이전트 검토 2026-11-19).
                     const esc = require('./services/bulletin_escalation');
                     let escRefs = [];
-                    try { escRefs = esc.run({ zones: st.zones }).refs; }
+                    let escRes = null;
+                    try { escRes = esc.run({ zones: st.zones }); escRefs = escRes.refs; }
                     catch (err) { log(`⚠️ [bulletin_escalation] 오류: ${err.message}`); escRefs = (esc.read() || {}).refs || []; }
+                    // 격상 가능성 푸시(2026-12-05) — 새로 생긴 안내·시점이 바뀐 안내를 그 해역 구독자에게(services/bulletin_escalation_push). 통보문 기준일 때만.
+                    //   방금 계산이 실패했으면 건너뛴다(저장된 옛 결과로 보내지 않는다). 기다리지 않는다 — 여기서 실패해도 특보 푸시·비교는 그대로 간다.
+                    if (escRes) require('./services/bulletin_escalation_push').tick(st, escRes).catch(err => log(`⚠️ [bulletin_escalation_push] 오류: ${err.message}`));
                     require('./services/bulletin_docs').sync({ trails: st.trails, bulletins: bulletinWatch.bulletins(), extra: escRefs }).catch(err => log(`⚠️ [bulletin_docs] 오류: ${err.message}`));
                     // [통보문 기준 전환 2026-11-30] 스위치(services/warning_source)가 통보문 기준이면 여기서 앱 특보현황 파일을 쓰고 실제 푸시를 보낸다.
                     //   MMIS 기준이면 아무것도 하지 않는다(종전대로 marine_warning_crawler 가 한다). 실패해도 비교 기록은 그대로 간다.
