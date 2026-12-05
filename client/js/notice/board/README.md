@@ -25,6 +25,7 @@ index.html 의 script 태그 순서를 따름 — 변경 금지 (번들러 없�
   - 중복 정리: 공지 탭을 누를 때 받는 일은 `switchMainTab`(forecast/alerts/marine.js) 한 곳만 — 이 파일의 탭 버튼 리스너는 지웠다. 앱이 켜질 때 공지 새 글은 `initPromoBadges` 한 번만 — `refreshBadges` 는 첫 회에 공지를 건너뛰고 30분마다만 받는다. 글을 열 때는 목록을 다시 받지 않고 그 줄 조회수만 받은 값으로 고친다.
   - 검색은 **제목만**(목록에 본문이 없다).
 - 시험: `local_server/scripts/test_promo_lite.js`(verify_all 등록 — 옛 코드로 돌리면 3건 실패함을 확인).
+- **게시글 저장·삭제는 관리자만(2026-12-06)**: 서버 `routes/content.js` 의 `POST /api/promo`·`DELETE /api/promo/:id` 가 `X-Admin-Token` 을 확인한다(종전에는 확인이 없어 주소만 알면 누구나 쓰고 고치고 지울 수 있었다). 화면은 `admin/admin.js` 의 fetch 래퍼가 그 두 요청에만 열쇠를 붙인다(읽기에는 안 붙임). 저장이 401 이면 「관리자 확인이 되지 않았다 · 앱을 닫았다 다시 열기」를 알리고 편집기를 닫지 않는다. ⚠배포 직후 첫 실행은 서비스워커(`client/sw.js`)가 옛 화면을 보여 주고 옛 `admin.js` 는 열쇠를 안 붙여 저장·삭제가 401 이 된다 — 그래서 열쇠가 아예 없는 요청에는 서버가 「앱을 완전히 닫았다 다시 연 뒤 …」 글귀로 답한다(`requirePromoAdmin`, 옛 화면은 서버 글귀를 그대로 띄운다). 다시 열면 풀린다. 시험 `local_server/scripts/test_promo_admin_guard.js`(verify_all 등록 — 확인을 빼고 돌리면 4건 실패함을 확인).
 - 조회수는 따로(2026-11-28 같은 날, 사용자 「조회수만 작은 파일에 따로 … 반영해줘」): 종전에는 글을 열 때마다 서버가 promo.json 전체(9.5MB)를 읽고 조회수 1 을 올려 전체를 다시 썼다(동기식 — 그동안 다른 요청을 못 받음, 약 87ms·조사 에이전트 측정).
   이제 조회수는 `local_server/data/promo_views.json`(`{count:{id:n}, adminDay:{id:'YYYY-MM-DD'}}`, 수 KB)에만 쓰고, 글은 메모리 캐시에서 꺼낸다. 목록(`/api/promo`, lite·page 모두)은 이 파일의 값을 입혀 보낸다.
   이 파일에 없는 글은 promo.json 의 옛 `views`·`adminViewDate` 를 이어받는다(따로 옮기는 작업 없음). 매일 클라우드 백업 목록(`cloud_backup.js`)에 넣었다. 시험 `test_promo_lite` ④.

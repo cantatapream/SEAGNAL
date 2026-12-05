@@ -151,7 +151,12 @@ window.fetch = function adminAwareFetch(input, init) {
     // ★2026-11-20 푸시 발송·발송 기록 주소도 관리자 확인을 받게 됐다(routes/push.js requireAdminOrInternal) —
     //   이름이 /api/admin/ 으로 시작하지 않아 여기서 따로 고른다. 조회(GET /api/push-history)에 붙어도 해가 없다.
     const isPushAdminApi = url.indexOf('/api/push-custom') !== -1 || url.indexOf('/api/push-typhoon') !== -1 || url.indexOf('/api/push-history') !== -1;
-    const isAdminApi = url.indexOf('/api/admin/') !== -1 || url.indexOf('/api/surveys/backup/') !== -1 || isPushAdminApi;
+    // ★2026-12-06 게시글 저장(POST /api/promo)·삭제(DELETE /api/promo/:id)도 관리자 확인을 받게 됐다(routes/content.js requireAdminToken).
+    //   읽기(GET — 목록·글·사진)는 누구나 보는 길이라 붙이지 않는다: 주소가 정확히 /api/promo 또는 /api/promo/<글 id> 이고 POST·DELETE 일 때만.
+    //   [연계] notice/board/promo.js savePromoPost·deletePromoPost · admin/admin_collect.js(게시글 관리 삭제)
+    const method = String((init && init.method) || (input && typeof input === 'object' && input.method) || 'GET').toUpperCase();
+    const isPromoWriteApi = (method === 'POST' || method === 'DELETE') && /\/api\/promo(?:\/[^\/?#]+)?(?:[?#]|$)/.test(url);
+    const isAdminApi = url.indexOf('/api/admin/') !== -1 || url.indexOf('/api/surveys/backup/') !== -1 || isPushAdminApi || isPromoWriteApi;
     const isExempt = isAdminApi && (
         url.indexOf('/api/admin/login') !== -1 ||
         url.indexOf('/api/admin/maintenance-bypass-verify') !== -1

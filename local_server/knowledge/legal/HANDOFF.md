@@ -1537,6 +1537,14 @@ reach_eval 20→**18** · xref 0. **기준선은 하나도 건드리지 않았�
 ## 작업 로그 (append-only · 최신이 위)
 > 형식: `### [YYYY-MM-DD HH:MM KST] 🟢착수 / ✅완료 — 제목` + 무엇을·어떻게·진행률·다음.
 
+### [2026-12-06 02:30 KST] ✅완료 — 게시글 저장·삭제에 관리자 확인 추가
+사용자 「네가 말한 부분은 손보자.」 — 종전에는 POST /api/promo · DELETE /api/promo/:id 에 확인이 없어 주소만 알면 누구나 공지 글을 쓰고 고치고 지울 수 있었다. 한 것: ①routes/content.js 두 주소 앞에 requirePromoAdmin(열쇠 X-Admin-Token 을 services/admin_auth.js requireAdminToken 으로 확인, 열쇠가 아예 없으면 「앱을 완전히 닫았다 다시 연 뒤 …」 글귀로 401) ②client/js/admin/admin.js fetch 래퍼가 저장 POST·삭제 DELETE 에만 열쇠를 붙임(읽기 GET 에는 안 붙임) ③promo.js 저장이 401 이면 안내하고 편집기를 닫지 않음 ④index2.html 캐시 번호 PromoGuard_20261206 ⑤새 검사 test_promo_admin_guard(6건, verify_all SUITES 등록 · _RULES.md 재생성) — 확인을 빼고 돌리면 4건 실패함을 확인. 독립 검토(별도 에이전트) 반영: 배포 직후 첫 실행은 서비스워커(client/sw.js)가 옛 화면을 보여 주고 옛 admin.js 는 열쇠를 안 붙여 저장·삭제가 401 이 된다(sw.js 를 읽어 확인) → 옛 화면은 서버 글귀를 그대로 띄우므로 서버 글귀에 「앱 다시 열기」를 넣음. 고치지 않고 남긴 것: 래퍼에 Request 객체를 넘기면 머리글이 덮인다(종전부터 · 화면 코드에 new Request 호출 0곳 확인) · 주소 끝 빗금/URL 객체는 안 걸림(호출처 없음). 검사: verify_all 전체 1회 — 실패 1묶음 test_push_route_auth 3건(내 수정으로 옛 고정 문구·캐시 번호 목록이 안 맞음) → 그 검사에 새 조건·번호를 더해 30/0, content.js·promo.js 를 읽는 등록 묶음 8개 재실행 전부 통과. 전체 재실행은 PR 의 GitHub 검사로 대신한다. 브랜치 claude/clever-brown-ue5sm5 에 올림 — main 머지는 사용자 확인 대기(운영 관리자 기능에 바로 영향). ⚠머지·배포 뒤 처음 한 번은 앱을 완전히 닫았다 다시 열고 글을 써야 한다. 사용자 결정 대기: 같은 파일의 다른 관리자 주소(팝업 공지 /api/notice(s) · 게시판 종류 /api/boards · 파일 올리기 /api/upload · /api/upload-file)도 막을지 / GCS 백업 자동 정리(30~90일 제안).
+
+
+### [2026-12-06 01:50 KST] 🟢착수 — 게시글 저장·삭제에 관리자 확인 추가
+사용자 「네가 말한 부분은 손보자」(2026-12-06): routes/content.js POST /api/promo · DELETE /api/promo/:id 에 X-Admin-Token 검사가 없어 누구나 글을 쓰고 고치고 지울 수 있다(오늘 요약 반영 때 인증 없이 저장되는 것을 실제로 확인). requireAdminToken 을 걸고, 화면(admin.js fetch 래퍼)이 그 주소에 토큰을 붙이게 한다. 앞 작업(요약 상자·사진 100KB)은 PR #1652 로 main 머지 완료.
+
+
 ### [2026-12-06 00:43 KST] ✅완료 — 패치노트 사진 한 장 100KB 자동 줄이기
 사용자 「사진 용량은 100KB를 넘지 않도록 … 자동으로 반영되게」(2026-12-06). scripts/notice/build_notice.js: 저장 크기(base64) 100KB(파일 76,800바이트) 넘는 사진만 python3+Pillow 로 JPEG 품질 85→70·가로세로 90%씩 줄여 .upload.md 에 넣음(원본 shots 그대로, 못 줄이면 빌드 실패). test_notice_markdown 11/11(새 검사 1). CI verify-all-gate 에 Pillow 설치 단계 추가(CI 에서 아직 안 돌려 봄 — PR 검사에서 확인 필요). NOTICE.md 4 「사진 크기」. 대기: verify_all 결과 → 메인 머지, 그다음 POST /api/promo 관리자 확인 추가, 백업 자동 정리는 사용자 결정 대기.
 

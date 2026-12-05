@@ -34,6 +34,28 @@ const { dataCache } = require('../services/cache_manager');
 const { upload } = require('../services/upload_manager');
 const { writeFileAtomic } = require('../services/atomic_write');
 const promoImages = require('../services/promo_images');
+// 게시글 저장·삭제는 관리자만(2026-12-06) — 종전에는 확인이 없어 주소만 알면 누구나 글을 쓰고 고치고 지울 수 있었다.
+//   화면은 admin/admin.js 의 fetch 래퍼가 이 두 주소에 X-Admin-Token 을 붙인다(푸시 발송 routes/push.js 와 같은 방식).
+const { requireAdminToken } = require('../services/admin_auth');
+/**
+ * 게시글 저장·삭제 앞에 서는 관리자 확인. 열쇠가 맞으면 통과, 아니면 401(파일은 건드리지 않는다).
+ * 열쇠가 **아예 없이** 온 요청은 대개 배포 직후의 옛 화면이다 — 서비스워커(client/sw.js)가 배포 뒤 첫 실행에는
+ * 옛 파일을 보여 주는데, 옛 admin.js 는 이 주소에 열쇠를 안 붙인다. 화면은 서버 글귀를 그대로 띄우므로
+ * (promo.js 「저장 실패: …」·「삭제 실패: …」) 여기서 「앱을 닫았다 다시 열기」를 알려 준다. 다시 열면 풀린다.
+ * 예: 열쇠 없는 POST /api/promo → 401 { error: '… 앱을 완전히 닫았다 다시 연 뒤 …', code: 'ADMIN_AUTH_REQUIRED' }
+ * @param {import('express').Request} req @param {import('express').Response} res @param {function} next
+ * @returns {void}
+ * [연계] ← 아래 POST /api/promo · DELETE /api/promo/:id / → services/admin_auth.js requireAdminToken / 시험 scripts/test_promo_admin_guard.js
+ */
+function requirePromoAdmin(req, res, next) {
+    if (!req.get('X-Admin-Token')) {
+        return res.status(401).json({
+            error: '관리자 확인이 되지 않아 처리하지 못했습니다. 앱을 완전히 닫았다 다시 연 뒤(관리자 로그인도 확인) 다시 해 주세요.',
+            code: 'ADMIN_AUTH_REQUIRED'
+        });
+    }
+    return requireAdminToken(req, res, next);
+}
 
 // ============================================================================
 // 공지사항 API
@@ -472,8 +494,8 @@ router.get('/api/promo/:id/full', (req, res) => {
     res.set('Cache-Control', 'no-store').json(post);
 });
 
-// 게시글 저장/수정
-router.post('/api/promo', (req, res) => {
+// 게시글 저장/수정 — 관리자만(X-Admin-Token, 없거나 틀리면 401 · 파일은 건드리지 않는다)
+router.post('/api/promo', requirePromoAdmin, (req, res) => {
     const postData = req.body;
     if (!postData.title || !postData.content) {
         return res.status(400).json({ error: '제목과 내용은 필수입니다.' });
@@ -553,7 +575,7 @@ router.post('/api/promo', (req, res) => {
 });
 
 // 게시글 삭제
-router.delete('/api/promo/:id', (req, res) => {
+router.delete('/api/promo/:id', requirePromoAdmin, (req, res) => {   // 관리자만(2026-12-06)
     const id = req.params.id;
     try {
         const filePath = path.join(DATA_DIR, 'promo.json');
