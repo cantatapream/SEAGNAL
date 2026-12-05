@@ -1537,6 +1537,10 @@ reach_eval 20→**18** · xref 0. **기준선은 하나도 건드리지 않았�
 ## 작업 로그 (append-only · 최신이 위)
 > 형식: `### [YYYY-MM-DD HH:MM KST] 🟢착수 / ✅완료 — 제목` + 무엇을·어떻게·진행률·다음.
 
+### [2026-12-06 00:25 KST] ✅완료 — 기상부이·CCTV 표시 미끄러짐(확대·축소) 추가
+사용자 지시(「기상부이에도 그런 작동방식을 … 동일한 속도감으로」·「CCTV에도 반영해줘. 주요지점에는 반영 불필요」). client/js/ocean-map/observation/ocean_buoy.js 에 _glidePlan·_runGlide·_stopGlide 추가 — 확대 시 새 표시는 가까운 기존 표시(부이·CCTV 가리지 않음) 자리에서 나오고, 축소 시 빠지는 표시는 남는 표시 자리로 모인 뒤 빠진다. 0.32초·세제곱 감속(조석 말풍선과 동일). 주요지점 제외, 격자 샘플링 규칙은 그대로. 검사: local_server/scripts/test_ocean_marker_glide.js 5 PASS(verify_all SUITES 등록), test_tide_points_layer 17 PASS, test_ocean_menu_ui 30 PASS. verify_all 전체는 돌리지 않았다. 실기기 확인·독립 검토 미실시. main 병합은 사용자 승인 대기. 다음: 03:30 KST 기준점 학습 수치 확인.
+
+
 ### [2026-12-05 23:54 KST] ✅완료 — 조석 — 묶음이 갈라질 때 움직임 + 관리자 조석 탭 연도 목록 2035까지
 ①사용자 「확대하면 자연스럽게 등 몇개소가 갈라지는면서 말풍선이 해당 정확한 위치에 찾아가지는 애니메이션이 있으면 좋겠어」 — tide_points_layer.js _glide: 다시 묶을 때 지점마다 이전 말풍선 자리를 적어 두고, 새 말풍선이 거기서 제자리로 0.32초 움직인다(갈라질 때는 묶음 자리에서 퍼지고 합쳐질 때는 대표 지점 자리에서 모임). 움직임 줄이기 설정이면 안 움직인다. ②사용자 「2028까지밖에 없는데 적어도 2035까지는」·「지나간 년도는 사라지도록」 — admin_tide_year.js 연도 목록을 max(올해, 2027) ~ max(2035, 올해+2)로. 서버 start 는 2027~2100 을 받는다(그대로). 그 해 자료를 해양조사원이 실제로 주는지는 확인하지 않았다. 확인: test_tide_points_layer.js 17 PASS / 0 FAIL(⑥-5 추가), test_tide_year_job.js 26 PASS / 0 FAIL. verify_all 전체는 돌리지 않았다. 브랜치에만 있음. (PR #1643 뱃지 설명·즐겨찾기만 보기는 23:47 KST 병합 — 운영 확인은 이 기록 시점에 진행 중)
 

@@ -23,6 +23,10 @@
  *   한쪽 몰림 없이 골고루 분산됨. 이를 위해 window.OceanGridSampler 라는
  *   공통 모듈을 이 파일에서 구현하고, ocean_cctv.js 는 CCTV 피처만 등록.
  *
+ * [움직임 — 2026-12-06]
+ *   축척이 바뀌어 부이·CCTV 가 새로 나타나거나 사라질 때, 가까운 표시(부이·CCTV) 자리에서 나오고/그리로 모인다(0.32초).
+ *   주요지점은 움직이지 않는다. 상세는 아래 「확대·축소 때의 움직임」.
+ *
  * [토글 동작]
  *   - 기상부이 / 주요지점 / CCTV 토글은 각각 "이 타입의 피처가 후보 풀에
  *     들어가느냐"를 결정함. 켜진 타입들끼리 같은 격자 칸에서 경쟁.
@@ -305,9 +309,75 @@ if (window.__SEAGNAL_PAGE === 'index2') {
         }
     }
 
+    // ── 확대·축소 때의 움직임 (사용자 2026-12-06 — 조석 말풍선과 같은 속도감으로) ───────────────────
+    //  원문: 「나는 우리 기상부이에도 그런 작동방식을 적용하고 싶은데 … 동일한 속도감으로」 · 「CCTV에도 반영해줘. 주요지점에는 반영 불필요」
+    //  이 레이어는 묶지 않고 칸마다 몇 개만 골라 보여 준다. 그래서 '갈라질 묶음'은 없고, 대신
+    //   · 확대해 새로 나타나는 표시는 → 가장 가까운 '방금까지 보이던 표시(부이·CCTV 가리지 않고)' 자리에서 나와 제자리로 간다
+    //   · 축소해 사라지는 표시는   → 가장 가까운 '계속 남는 표시' 자리로 모인 뒤 빠진다
+    //  ⚠피처의 좌표를 잠깐 옮기므로, 다시 고르기 전에 반드시 _stopGlide() 로 제자리(_home)에 돌려놓는다(고르기가 좌표를 읽는다).
+    //  시간·감속은 tide_points_layer.js 의 GLIDE_MS(320)·세제곱 감속과 같다.
+    var GLIDE_MS = 320, GLIDE_TYPES = { buoy: true, cctv: true }, GLIDE_MAX_PX = 400;
+    var _glideRaf = 0, _glideList = null, _lastSampleRes = null, _shownGlide = [];   // _shownGlide = 지난번에 보여 준 부이·CCTV [{f, sink}]
+    function _stopGlide() {
+        if (_glideRaf && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(_glideRaf);
+        _glideRaf = 0;
+        (_glideList || []).forEach(function (g) {
+            g.f.getGeometry().setCoordinates(g.home);
+            if (g.leave && g.sink.hasFeature(g.f)) g.sink.removeFeature(g.f);
+        });
+        _glideList = null;
+    }
+    /** 좌표 c 에서 가장 가까운 것(list 의 {c:[x,y]}) — 화면 GLIDE_MAX_PX 점 안에서만. 없으면 null */
+    function _nearest(c, list, res) {
+        var best = null, bd = GLIDE_MAX_PX * res;
+        for (var i = 0; i < list.length; i++) {
+            var d = Math.abs(list[i].c[0] - c[0]) + Math.abs(list[i].c[1] - c[1]);
+            if (d < bd) { bd = d; best = list[i]; }
+        }
+        return best;
+    }
+    /**
+     * 방금 고른 결과(now)와 지난번(prev)을 견줘 움직일 목록을 만든다. 부이·CCTV 를 한데 놓고 본다 —
+     * 예: 멀리서는 부이만 보이다가 확대하면 CCTV 가 처음 나타나는데, 그때도 가까운 부이 자리에서 나오게.
+     * @param {Array<{f:ol.Feature, sink:ol.source.Vector}>} prev - 지난번 표시 @param {Array<{f, sink}>} now - 이번 표시 @param {number} res
+     * @returns {Array<{f, home, from, to, sink, leave}>}
+     */
+    function _glidePlan(prev, now, res) {
+        var inNow = {}, inPrev = {}, list = [];
+        var uid = function (x) { return ol.util.getUid(x.f); }, at = function (x) { return { c: x.f.getGeometry().getCoordinates() }; };
+        now.forEach(function (x) { inNow[uid(x)] = true; });
+        prev.forEach(function (x) { inPrev[uid(x)] = true; });
+        var stay = now.filter(function (x) { return inPrev[uid(x)]; }).map(at), old = prev.map(at);
+        now.forEach(function (x) {   // 새로 나타남
+            if (inPrev[uid(x)]) return;
+            var home = x.f.getGeometry().getCoordinates(), n = _nearest(home, old, res);
+            if (n) list.push({ f: x.f, home: home, from: n.c, to: home, sink: x.sink });
+        });
+        prev.forEach(function (x) {  // 사라짐 — 움직이는 동안만 다시 넣어 둔다
+            if (inNow[uid(x)]) return;
+            var home = x.f.getGeometry().getCoordinates(), n = _nearest(home, stay, res);
+            if (!n) return;
+            x.sink.addFeature(x.f);
+            list.push({ f: x.f, home: home, from: home, to: n.c, sink: x.sink, leave: true });
+        });
+        return list;
+    }
+    function _runGlide(list) {
+        if (!list.length) return;
+        list.forEach(function (g) { g.f.getGeometry().setCoordinates(g.from); });
+        _glideList = list;
+        var t0 = Date.now();
+        (function step() {
+            var t = Math.min(1, (Date.now() - t0) / GLIDE_MS), e = 1 - Math.pow(1 - t, 3);
+            list.forEach(function (g) { g.f.getGeometry().setCoordinates([g.from[0] + (g.to[0] - g.from[0]) * e, g.from[1] + (g.to[1] - g.from[1]) * e]); });
+            if (t < 1) _glideRaf = requestAnimationFrame(step); else { _glideRaf = 0; _stopGlide(); }
+        })();
+    }
+
     function _doSample() {
         _samplerScheduled = false;
         if (!_samplerMap) return;
+        _stopGlide();   // 움직이던 표시를 제자리에 돌려놓고 고른다(아래에서 좌표를 읽는다)
         var view = _samplerMap.getView();
         var zoom = view.getZoom();
         var resolution = view.getResolution();
@@ -455,6 +525,19 @@ if (window.__SEAGNAL_PAGE === 'index2') {
                 sinkBatched[y].sink.addFeatures(sinkBatched[y].feats);
             }
         }
+
+        // 6. 축척이 바뀌었으면 부이·CCTV 를 움직인다(밀기만 했거나 처음 그릴 때·스위치를 켜고 끌 때는 그대로)
+        var zoomed = _lastSampleRes !== null && _lastSampleRes !== resolution, still = false, nowAll = [];
+        _lastSampleRes = resolution;
+        try { still = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (eM) { /* 못 읽으면 움직인다 */ }
+        for (var g2 = 0; g2 < _samplerRegistry.length; g2++) {
+            var rg = _samplerRegistry[g2];
+            if (!rg.sink || !GLIDE_TYPES[rg.type] || !rg.getVisible()) continue;
+            (byType[rg.type] || []).forEach(function (ft) { nowAll.push({ f: ft, sink: rg.sink }); });
+        }
+        var glide = (zoomed && !still && typeof requestAnimationFrame === 'function' && _shownGlide.length && nowAll.length) ? _glidePlan(_shownGlide, nowAll, resolution) : [];
+        _shownGlide = nowAll;
+        _runGlide(glide);
     }
 
     window.OceanGridSampler = {
