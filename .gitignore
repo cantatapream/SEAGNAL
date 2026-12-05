@@ -260,6 +260,8 @@ local_server/data/bulletin_docs/
 # 격상 가능성 계산 결과·AI 답(런타임 — services/bulletin_escalation.js)
 local_server/data/bulletin_escalation.json
 local_server/data/bulletin_escalation.json.tmp
+local_server/data/bulletin_escalation_push.json
+local_server/data/bulletin_escalation_push.json.tmp
 local_server/data/bulletin_escalation_ai.json
 local_server/data/bulletin_escalation_ai.json.tmp
 
