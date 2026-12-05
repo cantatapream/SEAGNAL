@@ -9,7 +9,7 @@
  *  ① 사이드바 「조석」 → 원래 버튼 켜짐 · 배경 해안도 · 구역 21개(지점 수 합 = 목록 수) · 끄면 레이어 숨김
  *  ② 구역을 누르면 지점이 보이는 축척(> 9.5)으로 확대
  *  ③ 지점을 누르면 바텀시트 · 조석 칸 = 지점 파일의 고조·저조(시각 「HH:MM」 · 0시 0분도 살아 있다) · 지점 이름 · 「30일 물때」 버튼
- *  ④ 해를 넘기는 날짜(12-31 → 01-01)도 두 해 파일을 이어 붙인다 · 실측 대기 지점의 12월은 null(시트는 평소 길)
+ *  ④ 해를 넘기는 날짜(12-31 → 01-01)도 두 해 파일을 이어 붙인다 · 파일 기간 밖 날짜는 null(시트는 평소 길) · 실측 지점 12월도 있다(2026-12-05 수집)
  *  ⑤ 30일 표 = 30줄 · 월령(음력)·물때·만조·간조 · 뒤로가기로 창 닫힘
  * [시각 의존 없음] 날짜는 모두 고정값(2027-01-15 · 2026-12-20 등)으로 직접 넘긴다. 창 줄 수(30)는 오늘과 무관하다.
  * [방법] client/ 를 그대로 올린 작은 서버 + 진짜 크로뮴. /api 는 404 · 127.0.0.1 밖 요청은 끊는다.
@@ -133,16 +133,17 @@ const hhmm = t => { const s = String(t).padStart(4, '0'); return s.slice(0, 2) +
       assert.equal(d[k].time, hhmm(zeroCase.row[k + 'Time']));
     });
 
-    await check('④ 해 넘김(2026-12-31 → 내일 2027-01-01) · 실측 대기 지점의 12월은 null', async () => {
+    await check('④ 해 넘김(2026-12-31 → 내일 2027-01-01) · 파일 기간 밖(2026-12-01)은 null · 실측 지점 12월도 있다', async () => {
       const p = index.find(x => x.id === 511), w = index.find(x => x.method === 'tidebed실측');
       const r = await page.evaluate(async ([p, w]) => {
         const T = window.TidePoints;
         const a = await T.dayData(T.pointAt(p.lat, p.lon), new Date(2026, 11, 31));
-        const b = await T.dayData(T.pointAt(w.lat, w.lon), new Date(2026, 11, 10));
+        const b = await T.dayData(T.pointAt(w.lat, w.lon), new Date(2026, 11, 1));
+        const b2 = await T.dayData(T.pointAt(w.lat, w.lon), new Date(2026, 11, 10));
         const c = await T.dayData(T.pointAt(w.lat, w.lon), new Date(2027, 0, 10));
-        return { a: a && [a.today.requestDate, a.tomorrow && a.tomorrow.requestDate, a.yesterday && a.yesterday.requestDate], b, c: !!(c && c.today) };
+        return { a: a && [a.today.requestDate, a.tomorrow && a.tomorrow.requestDate, a.yesterday && a.yesterday.requestDate], b, b2: !!(b2 && b2.today), c: !!(c && c.today) };
       }, [p, w]);
-      assert.deepEqual(r.a, [20261231, 20270101, 20261230]); assert.equal(r.b, null); assert.equal(r.c, true);
+      assert.deepEqual(r.a, [20261231, 20270101, 20261230]); assert.equal(r.b, null); assert.equal(r.b2, true); assert.equal(r.c, true);
     });
 
     await check('⑤ 30일 표(2026-12-20 부터) — 30줄 · 해를 넘겨 이어짐 · 월령·물때 · 만조·간조 「HH:MM (높이)」', async () => {
