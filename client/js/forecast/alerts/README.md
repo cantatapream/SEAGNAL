@@ -73,6 +73,7 @@
 | `test_ef_exact_refine.js` | 범위형 → 정확시각 정밀화 통지 |
 | `test_cancel_verdict_room.js` | 예비취소 판정 보류실 |
 | `test_push_pagination.js` | 푸시 본문 분할 |
+| `test_push_history_fail.js` | 푸시는 나갔는데 발송 기록 저장만 실패했을 때 — 500 이 아니라 200 으로 답해 같은 푸시를 다시 보내지 않는다(종전: pending 에 들어가 24시간 동안 매 주기 재발송). 깨진 기록 파일은 덮어쓰지 않는다. 보내기 전 고장은 여전히 500 (2026-12-06) |
 | `test_bulletin_cancel_scanner.js` | 통보문 취소 스캐너 |
 
 ## 로드 순서

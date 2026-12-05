@@ -562,46 +562,56 @@ router.post('/api/push-custom', requireAdminOrInternal, async (req, res) => {
         }
 
         // [History Save]
-        let histTitle = title;
-        let histContent = content;
-        let histTarget = targetZones;
+        //   ★여기서 실패해도 「보냈다」고 답한다(2026-12-06, 사용자 확정 "고치자"). 푸시는 위에서 이미 휴대폰으로 나갔다.
+        //   종전에는 기록 파일이 깨졌거나(JSON.parse) 저장이 막히면(writeFileSync) 바깥 catch 로 빠져 500 으로 답했고,
+        //   push_sender.sendToApi 가 그것을 「못 보냈다」로 읽어 pending 에 넣은 뒤 24시간 동안 매 주기 같은 푸시를 다시 보냈다.
+        //   깨진 기록 파일은 덮어쓰지 않는다(남은 내용을 살릴 수 있게) — 관리자 발송 이력 조회가 「이력 조회 실패」로 알린다.
+        let historySaved = true;
+        try {
+            let histTitle = title;
+            let histContent = content;
+            let histTarget = targetZones;
 
-        if (isManualGroupSend && payload) {
-            const gen = generateMessage(payload);
-            histTitle = gen.title;
-            histContent = gen.body;
-            histTarget = payload.items.flatMap(i => i.zones).join(', ');
+            if (isManualGroupSend && payload) {
+                const gen = generateMessage(payload);
+                histTitle = gen.title;
+                histContent = gen.body;
+                histTarget = payload.items.flatMap(i => i.zones).join(', ');
+            }
+
+            let history = [];
+            if (fs.existsSync(HISTORY_FILE)) {
+                history = JSON.parse(fs.readFileSync(HISTORY_FILE, 'utf8'));
+            }
+
+            const kstDate = new Date(Date.now() + (9 * 60 * 60 * 1000));
+            const timeStr = kstDate.toISOString().replace('T', ' ').substring(2, 16).replace(/-/g, '.');
+
+            const newLog = {
+                id: Date.now() + Math.floor(Math.random() * 1000),
+                time: timeStr,
+                title: histTitle,
+                content: histContent,
+                target: histTarget,
+                count: successCount,
+                status: 'sent',
+                type: req.body.type || 'manual',
+                tab: isManualGroupSend
+                    ? (payload.templateId && (payload.templateId.startsWith('level_') || payload.templateId.startsWith('type_'))   // 종류 격상/격하도 관리자 「격상/격하」 탭으로(2026-11-17)
+                        ? 'level'
+                        : (['time_ef_change', 'time_yn_change', 'child_time_ef_change', 'child_time_yn_change'].includes(payload.templateId)
+                            ? 'change-time'
+                            : (payload.templateId || 'active')))
+                    : 'custom',
+                tmRef: isManualGroupSend ? (payload.items[0].tmFc || payload.items[0].tmEf || '') : ''
+            };
+            history.unshift(newLog);
+            if (history.length > 500) history = history.slice(0, 500);
+            fs.writeFileSync(HISTORY_FILE, JSON.stringify(history, null, 2));
+        } catch (histErr) {
+            historySaved = false;
+            console.error('⚠ [Push] 발송은 끝났으나 발송 기록 저장 실패 — 다시 보내지 않도록 성공으로 답한다:', histErr && histErr.message);
         }
-
-        let history = [];
-        if (fs.existsSync(HISTORY_FILE)) {
-            history = JSON.parse(fs.readFileSync(HISTORY_FILE, 'utf8'));
-        }
-
-        const kstDate = new Date(Date.now() + (9 * 60 * 60 * 1000));
-        const timeStr = kstDate.toISOString().replace('T', ' ').substring(2, 16).replace(/-/g, '.');
-
-        const newLog = {
-            id: Date.now() + Math.floor(Math.random() * 1000),
-            time: timeStr,
-            title: histTitle,
-            content: histContent,
-            target: histTarget,
-            count: successCount,
-            status: 'sent',
-            type: req.body.type || 'manual',
-            tab: isManualGroupSend
-                ? (payload.templateId && (payload.templateId.startsWith('level_') || payload.templateId.startsWith('type_'))   // 종류 격상/격하도 관리자 「격상/격하」 탭으로(2026-11-17)
-                    ? 'level'
-                    : (['time_ef_change', 'time_yn_change', 'child_time_ef_change', 'child_time_yn_change'].includes(payload.templateId)
-                        ? 'change-time'
-                        : (payload.templateId || 'active')))
-                : 'custom',
-            tmRef: isManualGroupSend ? (payload.items[0].tmFc || payload.items[0].tmEf || '') : ''
-        };
-        history.unshift(newLog);
-        if (history.length > 500) history = history.slice(0, 500);
-        fs.writeFileSync(HISTORY_FILE, JSON.stringify(history, null, 2));
 
         // [push_counter] 누적 카운터 증가 — history 500 한도 우회.
         try {
@@ -611,7 +621,7 @@ router.post('/api/push-custom', requireAdminOrInternal, async (req, res) => {
         // [발송 요약] 성공/실패 집계 — 토큰별 상세는 위 [Push/send]·[Push/web] 로그 참조.
         console.log(`[Push/summary] tid=${isManualGroupSend && payload ? (payload.templateId || 'group') : 'custom'} success=${successCount} fail=${failCount}`);
 
-        res.json({ success: true, successCount, failCount });
+        res.json(historySaved ? { success: true, successCount, failCount } : { success: true, successCount, failCount, historySaved: false });
     } catch (e) {
         console.error('커스텀 푸시 발송 실패:', e);
         res.status(500).json({ error: e.message });
