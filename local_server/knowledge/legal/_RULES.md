@@ -267,7 +267,7 @@ bash scripts/refactor/verify_all.sh      # 게이트 + 스위트 전부
 | — | 서버 스모크 (대표 엔드포인트) | (`verify_all.sh` 안에서 바로) |
 | `V6` | API 자식 오염 가드 | (`verify_all.sh` 안에서 바로) |
 
-### ⓑ 테스트 스위트 200 개 — 같은 게이트가 이어서 돈다
+### ⓑ 테스트 스위트 201 개 — 같은 게이트가 이어서 돈다
 
 | 검사 이름 | 무엇을 못박나 |
 |---|---|
@@ -281,6 +281,7 @@ bash scripts/refactor/verify_all.sh      # 게이트 + 스위트 전부
 | `test_ref_tier_route` | 3-64 — 가리킴 앞의 **계층어**를 읽어 그 계층의 별표로 보낸다 (그리고 **안 보낼 것은 안 보낸다**) |
 | `test_cancel_verdict_room` | 판정 보류실 e2e 시뮬레이션 |
 | `test_push_pagination` | 2026-07-13 실사고: 전국 구독자에게 여러 해역 동시 "발표"(publish) 푸시가 |
+| `test_push_history_fail` | 푸시는 나갔는데 발송 기록 저장만 실패했을 때 「다시 보내지 않는가」 |
 | `test_bulletin_cancel_scanner` | bulletin_cancel_scanner 단위 테스트 |
 | `test_parent_release_debounce` | 부모 해제 디바운스 검증 |
 | `test_zone_split` | 구역 분할(제주도남쪽바깥먼바다 → 남서쪽·남동쪽바깥먼바다) 검사. |

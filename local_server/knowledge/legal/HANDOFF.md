@@ -1563,6 +1563,10 @@ services/bulletin_escalation_push.js(새) · push_helpers 'escalation' 문구 ·
 
 ### [2026-12-05 23:09 KST] 🟢착수 — 자동 반영 근본 개선 (가)(나)(다)
 사용자 「맞아」(2026-12-05 밤 — 근본 개선 후보도 진행). (나) 원문신선도가 우리 보유 판이 더 새 판인데 구버전으로 띄우는 오탐(지정검역물의 검역방법 및 기준) 고치기 → (가) needs_human 으로 넘긴 충돌 PR 을 관리자가 화면을 열지 않아도 주기적으로 다시 보게 → (다) 처리됐지만 PR 이 아직 안 합쳐진 카드에 「PR 대기 중」 표시. 각각 원인 코드 확인·검사·독립 검토 뒤 PR.
+### [2026-12-06 00:29 KST] 🟢착수 — 푸시 발송 창구 — 기록 저장 실패 시 같은 푸시가 다시 나가던 것 고침
+사용자 확정 2026-12-06 "고치자. 그리고 검토 꼼꼼히 해줘". /api/push-custom 은 휴대폰으로 보낸 뒤 custom_push_history.json 을 쓰는데, 그 파일이 깨졌거나 저장이 막히면 500 으로 답했고 push_sender.sendToApi 가 못 보냈다로 읽어 pending 에 넣어 24시간 동안 매 주기 다시 보냈다(본선 코드에 새 검사를 돌려 재현: 한 통 나간 뒤 500). 고침: 기록 저장 구간만 따로 try 로 받아 로그를 남기고 200(historySaved:false)으로 답한다. 깨진 파일은 덮어쓰지 않는다. 보내기 전 고장은 그대로 500. 검사 test_push_history_fail 11건(verify_all 등록). 가지 claude/festive-cerf-9hm8mq-histsave. 다음: 독립 검토 → PR → 자동 검사 → 반영.
+
+
 ### [2026-12-06 00:25 KST] ✅완료 — 기상부이·CCTV 표시 미끄러짐(확대·축소) 추가
 사용자 지시(「기상부이에도 그런 작동방식을 … 동일한 속도감으로」·「CCTV에도 반영해줘. 주요지점에는 반영 불필요」). client/js/ocean-map/observation/ocean_buoy.js 에 _glidePlan·_runGlide·_stopGlide 추가 — 확대 시 새 표시는 가까운 기존 표시(부이·CCTV 가리지 않음) 자리에서 나오고, 축소 시 빠지는 표시는 남는 표시 자리로 모인 뒤 빠진다. 0.32초·세제곱 감속(조석 말풍선과 동일). 주요지점 제외, 격자 샘플링 규칙은 그대로. 검사: local_server/scripts/test_ocean_marker_glide.js 5 PASS(verify_all SUITES 등록), test_tide_points_layer 17 PASS, test_ocean_menu_ui 30 PASS. verify_all 전체는 돌리지 않았다. 실기기 확인·독립 검토 미실시. main 병합은 사용자 승인 대기. 다음: 03:30 KST 기준점 학습 수치 확인.
 
