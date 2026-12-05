@@ -71,9 +71,10 @@ function baseParents(name) {
     if (PARENTS.has(name)) return require('../config/zone_split').splitNames([name]);   // 2026-11-26 구역 분할 뒤 옛 이름 = 새 두 구역(카드 열쇠가 새 이름이다)
     if (ZONE_GROUP_MAP[name]) return ZONE_GROUP_MAP[name].slice();
     if (ALIAS[name]) return ALIAS[name].slice();
-    const m = name.match(/^(.+)먼바다$/);   // 「○○먼바다」 = ○○안쪽먼바다 + ○○바깥먼바다(둘 다 있을 때만)
-    if (m && PARENTS.has(m[1] + '안쪽먼바다') && PARENTS.has(m[1] + '바깥먼바다')) return [m[1] + '안쪽먼바다', m[1] + '바깥먼바다'];
-    return null;
+    //   줄여 쓴 묶음 이름 — 「○○먼바다」 = 안쪽+바깥 · 「제주도바깥먼바다」「제주도안쪽먼바다」(사용자 확정 2026-12-06).
+    //   규칙은 통보문 기준 특보현황과 한 곳(lifecycle_check.shortGroup)을 같이 쓴다 — 따로 두면 한쪽만 읽어 카드의 특보와 🔺 가 어긋난다.
+    const sg = require('../analysis/bulletin_survey/lifecycle_check').shortGroup(name);
+    return sg ? require('../config/zone_split').splitNames(sg) : null;
 }
 /**
  * 해역 표현 하나 → 부모 해역들. 못 풀면 null(반만 풀지 않는다).

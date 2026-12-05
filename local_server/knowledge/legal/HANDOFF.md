@@ -1537,6 +1537,10 @@ reach_eval 20→**18** · xref 0. **기준선은 하나도 건드리지 않았�
 ## 작업 로그 (append-only · 최신이 위)
 > 형식: `### [YYYY-MM-DD HH:MM KST] 🟢착수 / ✅완료 — 제목` + 무엇을·어떻게·진행률·다음.
 
+### [2026-12-06 00:58 KST] 🟢착수 — 구역 분할·이름 변경 뒤 묶음 이름(제주도바깥먼바다 등) 누락 점검
+사용자 지시 2026-12-06: "최근에 구역이 분할되거나 명칭이 변경되거나 한것때문에 커밋한 것이 있을거야.. 그 부분을 확인해서 누락이 발생치 않도록 조치하고자 해. 제주도바깥먼바다는 제주도남서쪽바깥먼바다와 제주도남동쪽바깥먼바다를 합쳐서 표현하는거고 제주도안쪽먼바다는 제주도남서쪽안쪽먼바다와 제주도남동쪽안쪽먼바다를 합쳐서 표현하는것이며 제주도먼바다는 이 4개 개소를 모두 포함한 것을 의미해. 이런 형식으로 구성될 가능성이 있어." 한 것: 통보문 쪽 이름 풀이 셋(lifecycle_check.expand · bulletin_escalation.resolve · bulletin_ai_trial.resolveZones)을 분할을 켠 채 이름마다 실행해 표로 견줌. 빠진 것 = 「제주도바깥먼바다」「제주도안쪽먼바다」(expand·resolve 가 못 풂, expand 는 조용히 버림). 고침 = lifecycle_check.shortGroup 한 곳에 규칙을 두고 둘이 같이 씀. 22개월 전·후 대조: 정식 칸 11,536줄 달라진 것 0 · 격상 읽기는 제주청 제2-15호·제4-1호 두 줄만 못 읽음 → 안내. 가지 claude/festive-cerf-9hm8mq-zonenames. 다음: 독립 검토 → PR → 자동 검사. 사용자에게 물을 것: 제주도남쪽먼바다(4곳 vs 2곳)·제주도남쪽안쪽먼바다·MMIS 쪽 묶음표.
+
+
 ### [2026-12-06 00:25 KST] ✅완료 — 기상부이·CCTV 표시 미끄러짐(확대·축소) 추가
 사용자 지시(「기상부이에도 그런 작동방식을 … 동일한 속도감으로」·「CCTV에도 반영해줘. 주요지점에는 반영 불필요」). client/js/ocean-map/observation/ocean_buoy.js 에 _glidePlan·_runGlide·_stopGlide 추가 — 확대 시 새 표시는 가까운 기존 표시(부이·CCTV 가리지 않음) 자리에서 나오고, 축소 시 빠지는 표시는 남는 표시 자리로 모인 뒤 빠진다. 0.32초·세제곱 감속(조석 말풍선과 동일). 주요지점 제외, 격자 샘플링 규칙은 그대로. 검사: local_server/scripts/test_ocean_marker_glide.js 5 PASS(verify_all SUITES 등록), test_tide_points_layer 17 PASS, test_ocean_menu_ui 30 PASS. verify_all 전체는 돌리지 않았다. 실기기 확인·독립 검토 미실시. main 병합은 사용자 승인 대기. 다음: 03:30 KST 기준점 학습 수치 확인.
 
