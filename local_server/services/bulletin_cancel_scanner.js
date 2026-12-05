@@ -278,9 +278,11 @@ function _plausibleZoneToken(t) {
  */
 // 유지 선언 두 꼴: 「X는 풍랑 예비특보를 유지」 · 「X의 풍랑 예비특보는 (계속) 유지」(2026-12-06 — 둘째 꼴을 못 읽으면 「…해제하며 X의 예비특보는 유지됩니다」의 X 에
 //   예비취소가 확정된다). 종류는 [2] 또는 [3].
-const RE_KEEP = /([^.\n]{1,60}?)(?:(?:는|은)\s*(풍랑|태풍)\s*예비\s*특보를?|의\s*(풍랑|태풍)\s*예비\s*특보(?:는|은)\s*(?:계속\s*)?)\s*유지/g;
-/** 해역 이름으로 끝나는 토막인가(유지 절의 쉼표 나열 판별용). [연계] ← _keepSubject(이 파일) */
-const RE_ZONE_TAIL = /(?:바다|해상|구역)(?:\([^)]*)?$/;
+//   둘째 꼴은 그 뒤 같은 문장에 「해제」가 없을 때만 — 「X의 풍랑 예비특보는 유지되고 있으나 발표 가능성이 낮아져 해제합니다」는 취소 절 자신이다
+//   (없으면: 그 문장의 X 를 유지로 읽어 취소를 놓친다 — 독립 검토 2026-12-06 재현). 공백 묶음(\s*)은 서로 붙여 두지 않는다(긴 공백에서 느려진다 — 같은 검토).
+const RE_KEEP = /([^.\n]{1,60}?)(?:(?:는|은)\s*(풍랑|태풍)\s*예비\s*특보를?\s*유지|의\s*(풍랑|태풍)\s*예비\s*특보(?:는|은)(?:\s*계속)?\s*유지(?![^.\n]*해제))/g;
+/** 해역 이름으로 끝나는 토막인가(유지 절의 쉼표 나열 판별용) — 이름 뒤 괄호(「A(풍랑주의보 발효 중)」 · 쉼표에 잘려 안 닫힌 괄호)는 있어도 된다. [연계] ← _keepSubject(이 파일) */
+const RE_ZONE_TAIL = /(?:바다|해상|구역)(?:\([^)]*\)?)?$/;
 
 /**
  * 유지 선언의 주어(어느 해역이 유지인가)만 남긴다 — 앞 절(취소 주어)은 버린다.
@@ -338,8 +340,11 @@ function parseCancelPhrases(refText) {
             let clause = sentence.slice(m.index, RE_RELEASE.lastIndex);
             // 주어 절에 다른 특보가 함께 적혀 있으면(「A의 풍랑 주의보 및 B의 풍랑 예비특보는 … 해제」) 그 「주의보·경보」 뒤부터만 예비 취소 절이다.
             //   없으면: A 의 예비취소까지 확정된다(2026-12-06). 주어 절([1])은 매치 맨 앞이라 그 안의 자리가 곧 clause 안의 자리다.
+            //   자르는 것은 그 뒤에 해역 이름이 또 나올 때만(= 다른 해역의 특보를 함께 적은 것) · 괄호 안의 「주의보」는 자리가 아니다.
+            //   없으면: 「A와 B의 풍랑주의보와 풍랑 예비특보는 …」 「A(풍랑주의보 발효 중)의 …」에서 취소 대상인 해역 이름까지 잘려 취소를 놓친다(독립 검토 2026-12-06 재현).
             { const subj = m[1] || '', a = subj.lastIndexOf('주의보'), b = subj.lastIndexOf('경보'), cut = Math.max(a === -1 ? -1 : a + 3, b === -1 ? -1 : b + 2);
-              if (cut !== -1) clause = clause.slice(cut); }
+              const head = cut === -1 ? '' : subj.slice(0, cut), inParen = head.split('(').length > head.split(')').length;
+              if (cut !== -1 && !inParen && /바다|해상|구역/.test(subj.slice(cut))) clause = clause.slice(cut); }
             // [5차 전수열거 발견2] 재발효 회고 차단 — "…해제하였으나 다시 발표되었습니다"는
             //   과거 취소의 회고(현재는 살아있음). 과거형("되었/됐/하였/했")만 차단하고,
             //   실물 정당 문구 "…해제하나 …발표될 가능성이 있으니"(미래 안내)는 통과.
@@ -469,16 +474,21 @@ function _mentionsChildViaGroup(hay, prefixName, shortC) {
     for (const sep of ['중', '가운데']) {
         let idx = hay.indexOf(p + sep);
         while (idx !== -1) {
-            const tail = hay.slice(idx + p.length + sep.length, idx + p.length + sep.length + 24);
-            const tm = tail.match(/^[가-힣·]{1,18}?(?:구역|바다)/);   // 최단 매치 — "평수구역과…" → "평수구역"
-            if (tm) {
+            // 「중」 뒤에 자식을 여럿 나열할 수 있다(「A앞바다 가운데 북동연안바다, 남동연안바다의 …」) — 쉼표·와·과·및으로 이어진 이름을 차례로 본다.
+            //   없으면: 첫 이름만 보여 둘째 자식의 취소를 놓친다. 나열 끝이 「…를 제외」이면 나열한 이름 전부가 빠진 것이라 이 자리에서는 아무것도 맞추지 않는다(독립 검토 2026-12-06).
+            let rest = hay.slice(idx + p.length + sep.length, idx + p.length + sep.length + 120), named = false, excluded = false;
+            for (;;) {
+                const tm = rest.match(/^[가-힣·]{1,18}?(?:구역|바다)/);   // 최단 매치 — "평수구역과…" → "평수구역"
+                if (!tm) break;
                 const token = tm[0];
-                const after = tail.slice(token.length, token.length + 6);
-                const excluded = /^(?:를|을|은|는|만)?제외/.test(after);
-                const named = token === shortC ||
-                    (token.length >= 2 && _plausibleZoneToken(token) && shortC.indexOf(token) !== -1);
-                if (!excluded && named) return true;
+                rest = rest.slice(token.length);
+                if (token === shortC || (token.length >= 2 && _plausibleZoneToken(token) && shortC.indexOf(token) !== -1)) named = true;
+                if (/^(?:를|을|은|는|만)?제외/.test(rest)) { excluded = true; break; }
+                const more = rest.match(/^(?:,|와|과|및)/);
+                if (!more) break;
+                rest = rest.slice(more[0].length);
             }
+            if (named && !excluded) return true;
             idx = hay.indexOf(p + sep, idx + 1);
         }
     }
