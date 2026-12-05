@@ -2,7 +2,7 @@
 
 > 이 문서 하나로 앱의 전체 구조·중점 원칙·각 파일의 특징을 파악할 수 있습니다.
 > 자동 생성: `node scripts/refactor/gen_architecture.js > ARCHITECTURE.md` (구조 변경 시 재생성)
-> 마지막 생성 기준: 프론트 JS 139개 · 코드 추가·수정 규칙은 `DEVELOPMENT_GUIDE.md` 참고.
+> 마지막 생성 기준: 프론트 JS 140개 · 코드 추가·수정 규칙은 `DEVELOPMENT_GUIDE.md` 참고.
 
 ---
 
@@ -37,19 +37,20 @@ client/js/
 │   ├── admin_report.js
 │   ├── admin_station_briefing.js
 │   ├── admin_survey.js
+│   ├── admin_tide_year.js
 │   ├── admin_trigger.js
 │   ├── admin_zone_editor.js
 │   ├── admin.js
 │   ├── cctv7.js
-│   ├── pagination_helper.js
+│   └── pagination_helper.js
 ├── ai-chat/
-│   ├── ai_chat.js
+│   └── ai_chat.js
 ├── assistant/  ← ⚡ AI 음성비서
 │   ├── memory/
 │   │   ├── user_memory_bridge.js
-│   │   ├── user_memory_web.js
+│   │   └── user_memory_web.js
 │   ├── assistant_deeplink.js
-│   ├── assistant.js
+│   └── assistant.js
 ├── core/  ← 앱 구동(부트스트랩·설정·네이티브 브리지)
 │   ├── app_init.js
 │   ├── backbutton.js
@@ -58,7 +59,7 @@ client/js/
 │   └── zone_split.js
 ├── engagement/  ← ⚡ 제보·설문
 │   ├── report_user.js
-│   ├── survey_user.js
+│   └── survey_user.js
 ├── forecast/  ← [탭1] 특보 및 전망
 │   ├── alerts/
 │   │   ├── alert_history.js
@@ -67,37 +68,37 @@ client/js/
 │   │   ├── marine.js
 │   │   ├── render_coastal.js
 │   │   ├── render.js
-│   │   ├── zone_avg.js
+│   │   └── zone_avg.js
 │   ├── main-accordion/
-│   │   ├── main_accordion_solo.js
+│   │   └── main_accordion_solo.js
 │   ├── marine-chart/
 │   │   ├── marine_chart1.js
 │   │   ├── marine_chart2.js
 │   │   ├── marine_chart3.js
 │   │   ├── marine_chart4.js
-│   │   ├── marine_chart5.js
+│   │   └── marine_chart5.js
 │   ├── outlook/
 │   │   ├── forecast.js
 │   │   ├── marine_forecast.js
-│   │   ├── windy.js
+│   │   └── windy.js
 │   └── station-briefing/
 │       ├── station_briefing_basis.js
 │       ├── station_briefing_picker.js
 │       ├── station_briefing_render.js
 │       ├── station_briefing_riskmap.js
-│       ├── station_briefing.js
+│       └── station_briefing.js
 ├── location-alert/  ← ⚡ 위치기반 경보
 │   ├── location_alert_background.js
 │   ├── location_alert_core.js
 │   ├── location_alert_runtime.js
-│   ├── location_alert_ui.js
+│   └── location_alert_ui.js
 ├── marine-life/  ← [탭3] 해양생활
 │   ├── fishing/
-│   │   ├── fishing.js
+│   │   └── fishing.js
 │   ├── mudflat/
-│   │   ├── mudflat.js
+│   │   └── mudflat.js
 │   ├── ripcurrent/
-│   │   ├── ripcurrent.js
+│   │   └── ripcurrent.js
 │   ├── risk-forecast/
 │   │   ├── risk_api.js
 │   │   ├── risk_basis_content.js
@@ -119,38 +120,38 @@ client/js/
 │   │   ├── life_safety.js
 │   │   ├── navigational_warning.js
 │   │   ├── seaway.js
-│   │   ├── vts_zone.js
+│   │   └── vts_zone.js
 │   ├── scuba/
-│   │   ├── scuba.js
+│   │   └── scuba.js
 │   ├── sea-parting/
-│   │   ├── sea_parting.js
+│   │   └── sea_parting.js
 │   ├── surfing/
 │   │   ├── surfing1.js
 │   │   ├── surfing2.js
 │   │   ├── surfing3.js
 │   │   ├── surfing4.js
-│   │   ├── surfing5.js
+│   │   └── surfing5.js
 │   ├── swell/
-│   │   ├── swell.js
+│   │   └── swell.js
 │   └── swimming/
-│       ├── swimming.js
+│       └── swimming.js
 ├── notice/  ← [탭4] 공지사항
 │   ├── board/
 │   │   ├── image_compress.js
 │   │   ├── markdown_import.js
-│   │   ├── promo.js
+│   │   └── promo.js
 │   ├── comments/
 │   │   ├── promo_comment1.js
 │   │   ├── promo_comment2.js
 │   │   ├── promo_comment3.js
 │   │   ├── promo_comment4.js
-│   │   ├── promo_comment5.js
+│   │   └── promo_comment5.js
 │   ├── fishcond/
-│   │   ├── fishcond.js
+│   │   └── fishcond.js
 │   ├── hub/
-│   │   ├── notice_hub.js
+│   │   └── notice_hub.js
 │   └── news/
-│       ├── news.js
+│       └── news.js
 ├── ocean-map/  ← [탭2] 해양종합정보
 │   ├── bottom-sheet/
 │   │   ├── ocean_bottom_sheet_vsby.js
@@ -160,29 +161,29 @@ client/js/
 │   │   ├── ocean_bottom_sheet3.js
 │   │   ├── ocean_bottom_sheet4.js
 │   │   ├── ocean_bottom_sheet5.js
-│   │   ├── ocean_sheet_timeline.js
+│   │   └── ocean_sheet_timeline.js
 │   ├── cctv/
 │   │   ├── cctv1.js
 │   │   ├── cctv4.js
-│   │   ├── ocean_cctv.js
+│   │   └── ocean_cctv.js
 │   ├── coastal-risk/
 │   │   ├── mock/
 │   ├── layers/
 │   │   ├── shrt_forecast_layer.js
 │   │   ├── tide_field.js
-│   │   ├── vsby_forecast_layer.js
+│   │   └── vsby_forecast_layer.js
 │   ├── map/
 │   │   ├── ocean_map.js
 │   │   ├── ocean_markers.js
 │   │   ├── ocean_northup.js
 │   │   ├── ocean_overlay_labels.js
-│   │   ├── ocean_overlay.js
+│   │   └── ocean_overlay.js
 │   ├── menu/
-│   │   ├── ocean_menu.js
+│   │   └── ocean_menu.js
 │   ├── observation/
-│   │   ├── ocean_buoy.js
+│   │   └── ocean_buoy.js
 │   ├── timeline/
-│   │   ├── ocean_timeline.js
+│   │   └── ocean_timeline.js
 │   └── warnings/
 │       ├── ocean_warn_active1.js
 │       ├── ocean_warn_active2.js
@@ -190,30 +191,29 @@ client/js/
 │       ├── ocean_warn_active4.js
 │       ├── ocean_warn_active5.js
 │       ├── ocean_warn_vsby.js
-│       ├── ocean_warn_zone.js
+│       └── ocean_warn_zone.js
 ├── onboarding/
-│   ├── zone_setup.js
+│   └── zone_setup.js
 ├── push/  ← ⚡ 푸시 알림
-│   ├── alert_push.js
+│   └── alert_push.js
 ├── settings/  ← ⚡ 설정
 │   ├── settings.js
-│   ├── zone_guide.js
+│   └── zone_guide.js
 ├── shared/  ← 공용 재료(유틸·UI·데이터)
 │   ├── ui/
 │   │   ├── locate_toast.js
 │   │   ├── pull_refresh.js
 │   │   ├── text_fit.js
 │   │   ├── ui_modal.js
-│   │   ├── wheel_date_picker.js
+│   │   └── wheel_date_picker.js
 │   └── utils/
 │       ├── accident_codes.js
 │       ├── mappings.js
 │       ├── usage_keys.js
-│       ├── utils.js
-├── tutorial/
+│       └── utils.js
 └── typhoon/  ← ⚡ 태풍
     ├── location_alert_typhoon_runtime.js
-    ├── ocean_typhoon.js
+    └── ocean_typhoon.js
 ```
 
 ## 4. 전체 파일 인덱스
@@ -226,7 +226,7 @@ client/js/
 |------|------|
 | `admin.js` | 통합 관리자 시스템 (인증, 대시보드, 특보 관리) |
 | `admin_bulletin_ai.js` | 통합관리자 → AI 탭 → 하위 탭 「AI 모델 설정」(2026-11-16 이름 바꿈 — 종전 「AI 특보 분석」). |
-| `admin_bulletin_decide.js` | 관리자 → 특보 관리 → 「통보문 관찰」 탭 맨 위의 「⚠ 관리자 확인 필요」 상자와 건 화면(겹쳐 뜨는 창). |
+| `admin_bulletin_decide.js` | 관리자 → 특보 관리 → 「통보문 관찰」 탭 맨 위의 「⚠ 관리자 확인 필요」 카드 목록과 건 화면(아래에서 올라오는 창). |
 | `admin_bulletin_watch.js` | 관리자 → 특보 관리 → 「통보문 관찰」 탭. 방재기상플랫폼 통보문 관련 기능을 한곳에 모은다. |
 | `admin_collect.js` | 특보 수집 테스트, 결과 팝업, 방문자 통계 차트 |
 | `admin_data_status.js` | 관리자 → 점검 → 「데이터 수집현황」 화면(수집 목록·현재 원천 상태·오류·복구 이력) |
@@ -235,6 +235,7 @@ client/js/
 | `admin_report.js` | 관리자 제보 관리 + 차단 관리 UI |
 | `admin_station_briefing.js` | 통합관리자 → AI 탭 → 하위 탭 「AI 브리핑」(설계서 §11.6 결정 16·17 · 화면 정리 §11.10.50) — 연 |
 | `admin_survey.js` | 통합 관리자 센터 - 설문조사 탭 UI (생성/현황/결과분석/이력관리) |
+| `admin_tide_year.js` | 관리자 센터 「조석」 탭 — 다음 해 조석 1년치 수집 진행 게이지(앱을 껐다 켜도 서버가 기억한 진행 그대로)와 |
 | `admin_trigger.js` | 관리자 트리거(15회 클릭), 공지/점검/오류 팝업 |
 | `admin_zone_editor.js` | 출입통제구역(access_control_zones.json) 폴리곤 점 편집기 — 독립 페이지 |
 | `cctv7.js` | 마커 좌표가 잘못된 경우 지도 상에서 직접 위치를 교정합니다. |
