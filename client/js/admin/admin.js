@@ -4535,6 +4535,7 @@ async function renderMaintenanceFullTab(container) {
                 { id: 'ov-current', label: '유향·유속' },
                 { id: 'ov-buoy', label: '기상부이', linked: ['weather-buoy'] },
                 { id: 'ov-marine-zone', label: '해구기상 (해구 전망표 포함)' },
+                { id: 'ov-tide-points', label: '조석 (바다타임 지점 · 월별 물때)' },
                 { id: 'ov-other-wx', label: '천기 (기온·강수·적설·하늘상태·시정예측)' },
                 { id: 'ov-typhoon', label: '태풍' },
             ]},

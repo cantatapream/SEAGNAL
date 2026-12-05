@@ -41,7 +41,13 @@ const UNTIL = opt('--until', '06:50');
 const TD = process.env.TIDE_DATA_ROOT || path.join(__dirname, '..', '..', 'client', 'tide_data');
 const OUT = path.join(TD, `ref_curves_${YEAR}`);
 const BREAKER = 8;
-const DAYS_SPAN = (YEAR % 4 === 0 && (YEAR % 100 !== 0 || YEAR % 400 === 0) ? 366 : 365) + 2;   // 전해 12-31 ~ 다음 해 01-01 — 2028(윤년)은 368일(독립 검토)
+// 해의 일부만(2026-12-05 사용자 「지금할 수 있는 작업은 지금 당장 … 새벽 앵커 대체」 — 2026 기준항 곡선이 없어 12월 앵커를 못 만들었다):
+//   --from YYYYMMDD : 그 전날 ~ 다음 해 01-01 만 받는다 · --meta-year Y : 기준항마다 물을 좌표(tidebed_verify)를 그 해 폴더에서 읽는다
+//   예: … collect_tide_ref_curves.js 2026 --meta-year 2027 --from 20261205  (122곳 × 29일)
+const FROM = opt('--from', ''), META = opt('--meta-year', String(YEAR));
+const START_T = FROM ? Date.UTC(+FROM.slice(0, 4), +FROM.slice(4, 6) - 1, +FROM.slice(6, 8)) - 86400000 : Date.UTC(YEAR - 1, 11, 31);
+const DAYS_SPAN = FROM ? Math.round((Date.UTC(YEAR + 1, 0, 1) - START_T) / 86400000) + 1
+    : (YEAR % 4 === 0 && (YEAR % 100 !== 0 || YEAR % 400 === 0) ? 366 : 365) + 2;   // 전해 12-31 ~ 다음 해 01-01 — 2028(윤년)은 368일(독립 검토)
 // 다음 해 01-01 은 API 가 아직 안 주는 해가 있다(2026-11-30 실측: 2028-01-01 → 「자료 없음」, 표준항 API 도 17곳만 준다).
 // 그날은 있으면 받고 없으면 「끝」으로 친다 — 실행마다 한 번씩 다시 물어 나오면 채운다(서버 ① --edge 와 같은 취급, 설계 §9-13).
 const EDGE_YMD = `${YEAR + 1}0101`, REQUIRED = DAYS_SPAN - 1;
@@ -109,7 +115,7 @@ async function doRef(ref) {
         : { code: ref.code, name: ref.name, year: YEAR, step: 10, from: ref.from, days: {} };
     const save = () => { fs.writeFileSync(file + '.tmp', zlib.gzipSync(JSON.stringify(rec))); fs.renameSync(file + '.tmp', file); PROG[ref.code] = Object.keys(rec.days).length; writeProgress(); };
     let n = 0;
-    for (let t = Date.UTC(YEAR - 1, 11, 31); t <= Date.UTC(YEAR + 1, 0, 1); t += 86400000) {
+    for (let t = START_T; t <= Date.UTC(YEAR + 1, 0, 1); t += 86400000) {
         const ymd = ymdOf(new Date(t));
         if (rec.days[ymd]) continue;
         if (stop || pastUntil()) { stop = stop || `멈출 시각(${UNTIL} KST)`; break; }
@@ -134,9 +140,10 @@ async function main() {
     fs.mkdirSync(OUT, { recursive: true });
     const nameToCode = new Map(fs.readFileSync(path.join(TD, 'Raw_tide_data', `${YEAR}_hghlw`, '_coords.csv'), 'utf8').trim().split('\n').map(l => l.split(',')).map(c => [norm(c[1]), c[0]]));
     // 기준항마다 그 기준항을 쓰는 임의항 하나(물은 좌표 그대로) — id 가 작은 것부터
-    const VD = path.join(TD, `points_${YEAR}`, 'tidebed_verify');
+    const VD = path.join(TD, `points_${META}`, 'tidebed_verify');
     const refs = new Map();
-    for (const f of fs.readdirSync(VD).sort((a, b) => parseInt(a) - parseInt(b))) {
+    // .json 만 — 서버 기동 때 build-gzip.js 가 옆에 .gz·.br 를 만들어 둔다(2026-12-05 실제로 그것을 JSON 으로 읽다 멈췄다)
+    for (const f of fs.readdirSync(VD).filter(x => x.endsWith('.json')).sort((a, b) => parseInt(a) - parseInt(b))) {
         const v = JSON.parse(fs.readFileSync(path.join(VD, f), 'utf8'));
         if (v.status !== 'ok' || !v.ref || v.refChanged) continue;
         const code = nameToCode.get(norm(v.ref));
