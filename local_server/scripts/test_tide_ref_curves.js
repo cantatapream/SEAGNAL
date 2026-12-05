@@ -111,19 +111,19 @@ check('C1 격자 없음 기억 — 코드 10 만 · 7일 · 재료가 있는 좌
     RC.markNoGrid(LAT, LON, '10');
     assert.ok(RC.hasParams(LAT, LON), '재료 좌표는 격자 없음으로 덮지 않음');
 });
-check('C2 재료는 1년 지나면 무효(다시 배우게 — 사용자 결정 2026-12-05 「나로 하자.」, 종전 60일) · 다시 배울 때 2cm 넘게 바뀌면 drift 에 남는다', () => {
+check('C2 재료는 60일 지나면 무효(다시 배우게 — 사용자 결정 2026-12-05 「60일마다 하자」) · 다시 배울 때 2cm 넘게 바뀌면 drift 에 남는다', () => {
     const P = JSON.parse(fs.readFileSync(path.join(tmp, 'params.json'), 'utf8'));
-    // 61일(종전 기한)·300일 지난 재료는 아직 쓴다 — 두 달마다 새벽 호출이 되살아나지 않게
-    for (const days of [61, 300]) {
+    // 30·59일 지난 재료는 아직 쓴다
+    for (const days of [30, 59]) {
         P[RC.keyOf(LAT, LON)].at = new Date(Date.now() - days * 24 * 3600000).toISOString();
         fs.writeFileSync(path.join(tmp, 'params.json'), JSON.stringify(P));
         RC._setPathsForTest(path.join(tmp, 'params.json'), tmp);
         assert.ok(RC.hasParams(LAT, LON), days + '일 지난 재료는 아직 쓴다');
     }
-    P[RC.keyOf(LAT, LON)].at = new Date(Date.now() - 368 * 24 * 3600000).toISOString();   // 사흘 나눔(조에 따라 +0~2일)을 넘긴 날
+    P[RC.keyOf(LAT, LON)].at = new Date(Date.now() - 63 * 24 * 3600000).toISOString();   // 사흘 나눔(조에 따라 +0~2일)을 넘긴 날
     fs.writeFileSync(path.join(tmp, 'params.json'), JSON.stringify(P));
     RC._setPathsForTest(path.join(tmp, 'params.json'), tmp);
-    assert.ok(!RC.hasParams(LAT, LON) && RC.synthDay(LAT, LON, '20270102') === null, '368일 지난 재료로는 만들지 않는다');
+    assert.ok(!RC.hasParams(LAT, LON) && RC.synthDay(LAT, LON, '20270102') === null, '63일 지난 재료로는 만들지 않는다');
     RC.learnParams(LAT, LON, tidebedDay('20270124').map(x => ({ ...x, slctdHgt: String(+x.slctdHgt + 5) })));
     assert.ok(RC.hasParams(LAT, LON), '다시 배움');
     const d = RC.getStats().drift;
@@ -138,11 +138,11 @@ check('C2-1 재확인을 사흘로 나눈다(사용자 「105곳씩 … 3일간 
     assert.ok(n.every(c => c > 315 / 3 * 0.75 && c < 315 / 3 * 1.25), '조별 ' + n);
     const P = JSON.parse(fs.readFileSync(path.join(tmp, 'params.json'), 'utf8')), src = P[RC.keyOf(LAT, LON)];
     const pick = g => keys.find(k => RC.splitOf(k) === g);
-    for (const g of [0, 1, 2]) P[pick(g)] = { ...src, at: new Date(Date.now() - 365.5 * 24 * 3600000).toISOString() };
+    for (const g of [0, 1, 2]) P[pick(g)] = { ...src, at: new Date(Date.now() - 60.5 * 24 * 3600000).toISOString() };
     fs.writeFileSync(path.join(tmp, 'params.json'), JSON.stringify(P));
     RC._setPathsForTest(path.join(tmp, 'params.json'), tmp);
     const live = [0, 1, 2].map(g => { const [la, lo] = pick(g).split(',').map(Number); return RC.hasParams(la, lo); });
-    assert.deepStrictEqual(live, [false, true, true], '365.5일째: 0조만 다시 받는다 ' + live);
+    assert.deepStrictEqual(live, [false, true, true], '60.5일째: 0조만 다시 받는다 ' + live);
 });
 check('C3 곡선 파일이 없는 기준항·날은 상태(noCurveRef·fallbackWithParams)에 드러난다', () => {
     const before = RC.getStats().fallbackWithParams;

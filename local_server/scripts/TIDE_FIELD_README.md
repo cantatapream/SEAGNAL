@@ -244,7 +244,7 @@
 - **기준항 곡선**: `scripts/collect_tide_ref_curves.js <연도>` → `client/tide_data/ref_curves_<연도>/<코드>.refgz`(10분 간격·0.1cm 정수) + `_index.json`(이름→코드).
   기준항 좌표는 대개 격자 밖이라 **그 기준항을 쓰는 임의항 좌표**로 물어 응답의 기준항 곡선(obsrvnHgt)을 쓴다. 저장소에 두어 배포 이미지에 함께 간다.
 - **재료**: 앵커 좌표마다 a·b·조시차·기준항 — 평소처럼 TideBED 하루치를 한 번 받을 때 `tide_ref_curves.learnParams` 가 저절로 배운다(추가 호출 0).
-  `DATA_DIR/tide_ref_params.json`. 잔차 2cm 초과·줄 1,000 미만·기준항 섞임·조시차 여럿이면 배우지 않는다. **1년 지나면(2026-12-05 사용자 결정 「나로 하자.」 — 종전 60일은 두 달마다 새벽 호출을 되살렸다) 무효** → 한 번 TideBED 로 받아 다시 배우고, 옛 재료와 2cm 넘게 다르면 상태 `drift` 에 남긴다.
+  `DATA_DIR/tide_ref_params.json`. 잔차 2cm 초과·줄 1,000 미만·기준항 섞임·조시차 여럿이면 배우지 않는다. **60일 지나면(2026-12-05 사용자 결정 「60일마다 하자」 — 같은 날 앞서 1년으로 늘렸다가 되돌렸다. 재확인은 좌표 조에 따라 사흘로 나뉜다: 운영 좌표 311곳 실측 94/107/110) 무효** → 한 번 TideBED 로 받아 다시 배우고, 옛 재료와 2cm 넘게 다르면 상태 `drift` 에 남긴다.
 - **곡선 만들기**: `collectTideBedPages(…, { synthetic: true })` 가 재료 + 곡선 파일로 TideBED min=1 과 같은 꼴 1,440줄을 만들고 요청한 페이지만 준다.
   못 만들면(재료·곡선 없음) 예전처럼 부른다 — 그러니 배포 순서와 무관하게 안전하다. 바텀시트는 opts 가 없어 그대로.
 - **격자 조회 생략**: 재료가 있는 좌표는 격자가 있다 → 세 수집기가 `lookupGridHash` 를 건너뛴다. 격자 밖 답은 **코드 10 일 때만 7일** 기억(`markNoGrid` — 빈 정상 응답 등 다른 코드는 기억하지 않는다).
@@ -253,6 +253,6 @@
 - **상태**: `GET /api/tide-field/status` 의 `refCurve`(만든 수·배운 재료·거른 수·표에 없는 기준항 `missingRef`·곡선 파일/날이 없는 기준항 `noCurveRef`·재료가 있는데 TideBED 로 내려간 횟수 `fallbackWithParams`·`drift`) — 앞 셋이 있으면 그 앵커들은 계속 TideBED 를 부른다
   → 그 기준항을 `collect_tide_ref_curves.js --codes` 로 받아 넣는다(앵커 기준항이 임의항 기준항 122곳 밖일 수 있다 — 확인 안 함).
 - **실측 확인**: 벽파진 기준 앵커 2곳, 01-24 로 배운 재료 + 실제 받은 벽파진 곡선으로 01-03 을 만들어 실제 TideBED 와 견줌 — 1,440분 최대 1cm·평균 0.1cm.
-- 검사: `scripts/test_tide_ref_curves.js`(13건). 독립 검토(2026-11-29) 반영: 격자 없음 기억 코드 10·7일 · 재료 만료(지금은 1년)·drift · noCurveRef·fallbackWithParams · src 표시 · 잔차 2cm · 볼륨 자리.
+- 검사: `scripts/test_tide_ref_curves.js`(14건). 독립 검토(2026-11-29) 반영: 격자 없음 기억 코드 10·7일 · 재료 만료(지금은 60일 + 사흘 나눔)·drift · noCurveRef·fallbackWithParams · src 표시 · 잔차 2cm · 볼륨 자리.
   남긴 것(낮음): 재료가 있는데 곡선이 없어 TideBED 로 내려갔고 그 좌표가 격자를 잃었으면 「failed」로 센다(예전엔 no_grid) — 일어날 확률이 낮아 두었다. 시험은 `TIDE_REF_PARAMS_FILE` 로 임시 파일을 쓴다(진짜 data 에 시험 값이 남지 않게).
 

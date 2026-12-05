@@ -1537,6 +1537,10 @@ reach_eval 20→**18** · xref 0. **기준선은 하나도 건드리지 않았�
 ## 작업 로그 (append-only · 최신이 위)
 > 형식: `### [YYYY-MM-DD HH:MM KST] 🟢착수 / ✅완료 — 제목` + 무엇을·어떻게·진행률·다음.
 
+### [2026-12-05 21:57 KST] ✅완료 — 앵커 재료 재확인 주기 1년 → 60일로 되돌림(사흘 나눔 유지)
+사용자 「60일마다 하자」. PARAMS_TTL_MS = 60일, splitOf 사흘 나눔(운영 좌표 311곳 실측 94/107/110)은 그대로 — 60일마다 사흘에 걸쳐 재확인. test_tide_ref_curves.js 14 PASS / 0 FAIL. TIDE_FIELD_README·TIDE_YEARLY_RUNBOOK 고침. verify_all 전체는 돌리지 않았다. 브랜치에만 있음(운영은 원래 60일·나눔 없음).
+
+
 ### [2026-12-05 21:53 KST] ✅완료 — 앵커 재료 1년 재확인을 사흘로 나눔
 사용자 「315곳을 105곳씩 나눠서 하는게 좋겠다. 3일간 나눠서」. tide_ref_curves.js splitOf(좌표 열쇠 → 0·1·2 조) — 재료 기한을 365일 + 조×1일로. 운영 앵커 좌표(GET /api/tide-field/anchors, 315곳·서로 다른 좌표 311) 실측 조별 94/107/110. 처음 배우는 밤(오늘 02:00 KST)은 나뉘지 않는다. test_tide_ref_curves.js 14 PASS / 0 FAIL(C2-1 추가). verify_all 전체는 돌리지 않았다. 브랜치에만 있음 — 운영 반영은 사용자 승인 뒤. 남은 일: 03:30 KST 운영 refCurve 수치 확인, 배우지 못한 앵커가 매일 부르는 문제.
 
