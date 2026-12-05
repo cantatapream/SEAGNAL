@@ -6,7 +6,7 @@
  *   A. 재료 배우기 — a·b·조시차를 맞게 배운다 · 줄이 모자라거나·기준항이 섞이거나·조시차가 여럿이거나·잔차(2cm)가 크면 배우지 않는다
  *   B. 곡선 만들기 — TideBED min=1 하루치와 같은 꼴(1,440줄·시각·정수 cm) · 10분 사이 직선 · 자정 넘김(다음 날 첫 표본) · 페이지 자르기 ·
  *      곡선 파일·기준항 표가 없으면 null(호출처가 TideBED 로 내려간다)
- *   C. 격자 없음 기억(코드 10·7일) · 재료 60일 만료·drift · 곡선 없음이 상태에 드러남 · 서버 볼륨에서도 찾음 (2026-11-29 독립 검토 반영)
+ *   C. 격자 없음 기억(코드 10·7일) · 재료 1년 만료·drift · 곡선 없음이 상태에 드러남 · 서버 볼륨에서도 찾음 (2026-11-29 독립 검토 반영)
  *   D. 연결 자리 — collectTideBedPages(opts.synthetic) 먼저 만들고 못 하면 부른 뒤 배움 · 세 수집기가 synthetic 을 넘기고 재료가 있으면 격자 조회를 건너뜀
  * ----------------------------------------------------------------------------
  * [연계]
@@ -111,17 +111,38 @@ check('C1 격자 없음 기억 — 코드 10 만 · 7일 · 재료가 있는 좌
     RC.markNoGrid(LAT, LON, '10');
     assert.ok(RC.hasParams(LAT, LON), '재료 좌표는 격자 없음으로 덮지 않음');
 });
-check('C2 재료는 60일 지나면 무효(다시 배우게) · 다시 배울 때 2cm 넘게 바뀌면 drift 에 남는다', () => {
+check('C2 재료는 60일 지나면 무효(다시 배우게 — 사용자 결정 2026-12-05 「60일마다 하자」) · 다시 배울 때 2cm 넘게 바뀌면 drift 에 남는다', () => {
     const P = JSON.parse(fs.readFileSync(path.join(tmp, 'params.json'), 'utf8'));
-    P[RC.keyOf(LAT, LON)].at = new Date(Date.now() - 61 * 24 * 3600000).toISOString();
+    // 30·59일 지난 재료는 아직 쓴다
+    for (const days of [30, 59]) {
+        P[RC.keyOf(LAT, LON)].at = new Date(Date.now() - days * 24 * 3600000).toISOString();
+        fs.writeFileSync(path.join(tmp, 'params.json'), JSON.stringify(P));
+        RC._setPathsForTest(path.join(tmp, 'params.json'), tmp);
+        assert.ok(RC.hasParams(LAT, LON), days + '일 지난 재료는 아직 쓴다');
+    }
+    P[RC.keyOf(LAT, LON)].at = new Date(Date.now() - 63 * 24 * 3600000).toISOString();   // 사흘 나눔(조에 따라 +0~2일)을 넘긴 날
     fs.writeFileSync(path.join(tmp, 'params.json'), JSON.stringify(P));
     RC._setPathsForTest(path.join(tmp, 'params.json'), tmp);
-    assert.ok(!RC.hasParams(LAT, LON) && RC.synthDay(LAT, LON, '20270102') === null, '61일 지난 재료로는 만들지 않는다');
+    assert.ok(!RC.hasParams(LAT, LON) && RC.synthDay(LAT, LON, '20270102') === null, '63일 지난 재료로는 만들지 않는다');
     RC.learnParams(LAT, LON, tidebedDay('20270124').map(x => ({ ...x, slctdHgt: String(+x.slctdHgt + 5) })));
     assert.ok(RC.hasParams(LAT, LON), '다시 배움');
     const d = RC.getStats().drift;
     assert.ok(d.length === 1 && d[0].driftCm >= 4.5, JSON.stringify(d));
     RC.learnParams(LAT, LON, tidebedDay('20270124'));   // 원래대로 되돌려 둔다
+});
+check('C2-1 재확인을 사흘로 나눈다(사용자 「105곳씩 … 3일간 나눠서」) — 좌표가 세 조에 고르게 · 조마다 기한이 하루씩 다르다', () => {
+    // 앵커 목록은 운영 서버에만 있다 — 여기서는 격자 좌표 315곳으로 본다(운영 좌표 311곳 실측 2026-12-05: 94 / 107 / 110)
+    const keys = [], n = [0, 0, 0];
+    for (let i = 0; i < 315; i++) keys.push(RC.keyOf(34 + (i % 21) * 0.1037, 125 + Math.floor(i / 21) * 0.2113));
+    keys.forEach(k => n[RC.splitOf(k)]++);
+    assert.ok(n.every(c => c > 315 / 3 * 0.75 && c < 315 / 3 * 1.25), '조별 ' + n);
+    const P = JSON.parse(fs.readFileSync(path.join(tmp, 'params.json'), 'utf8')), src = P[RC.keyOf(LAT, LON)];
+    const pick = g => keys.find(k => RC.splitOf(k) === g);
+    for (const g of [0, 1, 2]) P[pick(g)] = { ...src, at: new Date(Date.now() - 60.5 * 24 * 3600000).toISOString() };
+    fs.writeFileSync(path.join(tmp, 'params.json'), JSON.stringify(P));
+    RC._setPathsForTest(path.join(tmp, 'params.json'), tmp);
+    const live = [0, 1, 2].map(g => { const [la, lo] = pick(g).split(',').map(Number); return RC.hasParams(la, lo); });
+    assert.deepStrictEqual(live, [false, true, true], '60.5일째: 0조만 다시 받는다 ' + live);
 });
 check('C3 곡선 파일이 없는 기준항·날은 상태(noCurveRef·fallbackWithParams)에 드러난다', () => {
     const before = RC.getStats().fallbackWithParams;

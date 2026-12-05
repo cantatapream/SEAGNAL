@@ -272,3 +272,6 @@ local_server/data/bulletin_live_state.json
 local_server/data/bulletin_live_state.json.tmp
 local_server/data/weather_alerts_mmis.json
 local_server/data/weather_alerts_mmis.json.tmp
+
+# 서비스워커 해시 목록 — 빌드(Dockerfile)가 만든다(local_server/scripts/build_sw_manifest.js). 커밋하지 않는다.
+client/sw_manifest.json
