@@ -17,6 +17,11 @@
  * 5. 제출 성공 → localStorage에 'seagnal_survey_done_{설문ID}' = 'true' 저장
  * 6. 다음 접속 시 → 해당 키가 있으면 그 설문은 건너뜀 (재표시 안 함)
  * 7. "나중에" → 아무것도 저장하지 않음 → 다음 접속 시 다시 표시
+ * 8. [2026-12-05] 이 기기에서 앱을 3번째 이상 켰을 때만 띄운다(1·2번째 실행에는 안 띄움).
+ *    사용자 「이 설문조사는 앱 방문이 3번째 이상인 경우에만 표출될 수 있도록 해줘. 지금 표출되는 사람들에 대해서도 그렇게 해주고(이미 설문 완료한 사람 제외)」.
+ *    「방문」= 앱 실행 한 번(방문자 카운터 app_init.js updateVisitorStats 와 같은 기준 — sessionStorage 가 남아 있는 동안은 같은 방문).
+ *    기기별 실행 횟수는 localStorage 'seagnal_launch_count' 에 센다. 이 기능 전에는 기기별 횟수를 어디에도 적지 않았으므로
+ *    이미 쓰던 사람도 이 업데이트 뒤 실행부터 센다(옛 실행은 셀 수 없다). 설문을 끝낸 사람은 종전대로 안 뜬다(7·5번).
  *
  * [재표시 방지 메커니즘 상세]
  * - 저장 위치: 브라우저 localStorage (서버가 아닌 클라이언트 측)
@@ -63,6 +68,32 @@
         localStorage.setItem('seagnal_survey_done_' + surveyId, 'true');
     }
 
+    // ------------------------------------------------------------------------
+    // 앱 실행 횟수(이 기기) — 3번째 실행부터 설문을 띄운다(2026-12-05, 위 머리글 8번)
+    // ------------------------------------------------------------------------
+    var MIN_LAUNCHES = 3;
+    /**
+     * 이번 실행을 한 번 센다(같은 실행 안에서 다시 불려도 한 번만). 이 파일이 읽힐 때 바로 부른다.
+     * 예: 처음 설치 후 첫 실행 → 1 · 앱을 닫았다 다시 켬 → 2 · 같은 실행 중 새로고침 → 그대로
+     * @returns {number} 지금까지 실행 횟수(저장소를 못 쓰면 0 — 그때는 설문을 띄우지 않는다)
+     * [연계] → localStorage 'seagnal_launch_count' · sessionStorage 'seagnal_launch_counted' / ← initSurveyCheck
+     */
+    function countLaunch() {
+        try {
+            var n = parseInt(localStorage.getItem('seagnal_launch_count'), 10) || 0;
+            if (sessionStorage.getItem('seagnal_launch_counted') !== 'true') {
+                n += 1;
+                localStorage.setItem('seagnal_launch_count', String(n));
+                sessionStorage.setItem('seagnal_launch_counted', 'true');
+            }
+            return n;
+        } catch (e) {
+            console.warn('[설문] 실행 횟수를 못 셌다 — 이번에는 설문을 띄우지 않는다:', e && e.message);
+            return 0;
+        }
+    }
+    var launchCount = countLaunch();
+
     // 설문 종료 후 공지사항 체크 실행
     function triggerNoticeAfterSurvey() {
         if (typeof checkNoticeStatus === 'function') {
@@ -72,6 +103,11 @@
 
     // 스플래시 이후 설문 팝업 체크 (지연 호출)
     function initSurveyCheck() {
+        // 1·2번째 실행에는 설문을 띄우지 않고 서버에 묻지도 않는다(공지는 그대로 — 2026-12-05)
+        if (launchCount < MIN_LAUNCHES) {
+            setTimeout(triggerNoticeAfterSurvey, 3000);   // 설문이 없을 때와 같은 시각에 공지 확인
+            return;
+        }
         // 스플래시가 끝난 후 체크 (3초 딜레이)
         setTimeout(async () => {
             try {

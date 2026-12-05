@@ -75,11 +75,11 @@ console.log('\n[6] 중기 — 단기보다 파고 엄격히 크면 사용(파고
     const shortPeriods = [
         { date: '20260620', period: 'am', wind: '남동 / 4~12', weather: '흐림', waveHeight: '1.0~2.0' },
     ];
-    // 제주도북부앞바다 regId=12B10000. tmFc=20260617... base=2026-06-17. d=7 → 6/24.
+    // 제주도북부앞바다 regId=JEJU(제주청 주간예보 — 2026-12-05 전엔 12B10000). tmFc=20260617... base=2026-06-17. d=7 → 6/24.
     const midItem = {};
     // d=7 오전에 큰 파고
     midItem['wh7AAm'] = '2.0'; midItem['wh7BAm'] = '3.0';
-    const midTerm = { tmFc: '202606170600', data: { '12B10000': midItem } };
+    const midTerm = { tmFc: '202606170600', data: { 'JEJU': midItem } };
     const r = F.worstForZone('제주도북부앞바다', {
         loadCoastal: coastalOf('제주도북부앞바다', shortPeriods),
         midTerm,
@@ -95,7 +95,7 @@ console.log('\n[7] 중기가 단기보다 크지 않으면 단기 유지');
         { date: '20260620', period: 'am', wind: '남동 / 4~12', weather: '흐림', waveHeight: '2.0~3.0' },
     ];
     const midItem = { 'wh7AAm': '1.0', 'wh7BAm': '2.0' }; // 중기 max 2.0 ≤ 단기 3.0
-    const midTerm = { tmFc: '202606170600', data: { '12B10000': midItem } };
+    const midTerm = { tmFc: '202606170600', data: { 'JEJU': midItem } };
     const r = F.worstForZone('제주도북부앞바다', {
         loadCoastal: coastalOf('제주도북부앞바다', shortPeriods),
         midTerm,
@@ -115,7 +115,7 @@ console.log('\n[8] 방어성 — 데이터 없음/형식오류 → null');
 console.log('\n[9] 중기 전용(단기 없음) — 파고만');
 {
     const midItem = { 'wh7AAm': '2.0', 'wh7BAm': '3.0' };
-    const midTerm = { tmFc: '202606170600', data: { '12B10000': midItem } };
+    const midTerm = { tmFc: '202606170600', data: { 'JEJU': midItem } };
     const r = F.worstForZone('제주도북부앞바다', { loadCoastal: () => ({}), midTerm });
     check('단기 없고 중기만 → 중기(파고) 사용', r && /파고 2.0~3.0m/.test(r.summary) && !/풍/.test(r.summary), r);
 }
@@ -128,5 +128,21 @@ console.log('\n[10] 단기 파고만(풍향 없음) → 파고형 한 줄');
     check('풍향 없으면 파고 only 표시', r && r.day === '24' && r.summary === '파고 2.0~3.0m', r);
 }
 
-console.log(`\n결과: ${pass} 통과 / ${fail} 실패`);
+console.log('\n[11] 제주 해역 중기 = 제주청 주간예보(JEJU) — 앱 기상예보 표와 같게 (2026-12-05)');
+{
+    check('새 두 구역도 JEJU', F._internals.midTermRegId('제주도남서쪽바깥먼바다') === 'JEJU' && F._internals.midTermRegId('제주도남동쪽바깥먼바다') === 'JEJU');
+    // 남해서부 값만 있고 제주 줄이 없으면 제주 구역에 남해서부 값을 쓰지 않는다
+    const midTerm = { tmFc: '202606170600', data: { '12B10000': { 'wh7AAm': '2.0', 'wh7BAm': '3.0' } } };
+    check('JEJU 줄 없으면 남해서부 값으로 대신하지 않음 → null', F.worstForZone('제주도남서쪽바깥먼바다', { loadMarine: () => ({}), midTerm }) === null);
+    // 앱(client forecast.js)이 'JEJU' 로 보는 구역 = 서버도 'JEJU'
+    const fs = require('fs'), path = require('path');
+    const src = fs.readFileSync(path.join(__dirname, '..', '..', 'client', 'js', 'forecast', 'outlook', 'forecast.js'), 'utf8');
+    const blk = src.slice(src.indexOf('const ZONE_NAME_TO_MID_TERM_REG_ID'), src.indexOf('};', src.indexOf('const ZONE_NAME_TO_MID_TERM_REG_ID')));
+    const jejuNames = [...blk.matchAll(/'([^']+)':\s*'JEJU'/g)].map((m) => m[1]);
+    const off = jejuNames.filter((n) => F._internals.midTermRegId(n) !== 'JEJU');
+    check(`앱이 JEJU 로 보는 ${jejuNames.length}곳 = 서버도 JEJU`, jejuNames.length >= 11 && off.length === 0, off);
+}
+
+// verify_all.sh 는 「N PASS / M FAIL」 꼴을 읽는다(2026-12-05 SUITES 등록)
+console.log(`\n결과: ${pass} PASS / ${fail} FAIL`);
 process.exit(fail ? 1 : 0);

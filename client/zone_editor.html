@@ -113,7 +113,8 @@
       [GEO, MAP, WARN] = await Promise.all([
         fetch('/marine_zone_area.json').then(r => r.json()),
         fetch('/assets/zone_grid_map.json').then(r => r.json()),
-        fetch('/assets/warn_zones.geojson').then(r => r.json()).catch(() => null)
+        // 경계: 지금 특보구역(48곳 — 2026-11 구역 개편 반영)을 서버에서 받는다. 원본 assets/warn_zones.geojson 은 옛 44곳이라 새 구역 경계가 없다.
+        fetch('/api/warn-zones').then(r => r.ok ? r.json() : Promise.reject()).catch(() => fetch('/assets/warn_zones.geojson').then(r => r.json())).catch(() => null)
       ]);
     }
   } catch (e) { setHud('데이터 로드 실패: ' + e.message); return; }
