@@ -95,7 +95,8 @@ function expandRaw(token, unknown) {
     if (ZONE_GROUP_MAP[name]) {
         parents = ZONE_GROUP_MAP[name];
         if (inner) {
-            const sub = splitTop(inner).map(norm).filter((x) => PARENTS.has(x));
+            //   괄호 안에 줄여 쓴 묶음 이름(「제주도먼바다(제주도안쪽먼바다)」)도 읽는다 — 없으면: 괄호를 통째로 못 읽어 묶음 전체(4곳)로 넓게 읽는다(독립 검토 2026-12-06).
+            const sub = splitTop(inner).map(norm).flatMap((x) => (PARENTS.has(x) ? [x] : shortGroup(x) || []));
             if (sub.length) return new Set(sub.flatMap((p) => [p, ...childrenOf(p)]));
         }
         return new Set(parents.flatMap((p) => [p, ...childrenOf(p)]));
