@@ -566,7 +566,9 @@ window.showUnifiedAdminModal = function (initialTab = 'alert') {
         { id: 'storage', name: '저장소', icon: 'fa-database' },
         { id: 'ai', name: 'AI', icon: 'fa-robot' },
         { id: 'locstatus', name: '위치 기반', icon: 'fa-location-dot' },
-        { id: 'zone-editor', name: '구역 편집', icon: 'fa-draw-polygon' }
+        { id: 'zone-editor', name: '구역 편집', icon: 'fa-draw-polygon' },
+        // [조석] 다음 해 조석 1년치 수집·검토 세션(2026-11-29 사용자 시안 — admin_tide_year.js · 서버 routes/tide_year.js)
+        { id: 'tide', name: '조석', icon: 'fa-water' }
     ];
 
     const modal = document.createElement('div');
@@ -641,6 +643,8 @@ window.showUnifiedAdminModal = function (initialTab = 'alert') {
 
     // [저장소 N 뱃지] 서버 디스크가 80% 이상이면 「저장소」 탭에 N (admin_collect.js refreshStorageBadge — 2026-11-15)
     if (typeof refreshStorageBadge === 'function') refreshStorageBadge();
+    // [조석 N 뱃지] 사람이 볼 일(세션 연결 미설정·검토 실패·사용자 결정 필요·진전 없음)이 있으면 (admin_tide_year.js)
+    if (typeof refreshTideYearBadge === 'function') refreshTideYearBadge();
 
     // [v7 정리] 수집 실패 팝업 제거 — 오류 로그 탭에서 의심 사례 결정 UI 로 대체.
     //   (의심 사례 push 가 별도로 발사되므로 별도 팝업 불필요)
@@ -698,6 +702,10 @@ window.switchUnifiedAdminTab = function (tabId) {
             // 저장소 탭 (서버 디스크 · Cloudinary · Google Cloud Storage 사용량)
             // → admin_collect.js의 renderUnifiedStorageContent()에서 렌더링
             renderUnifiedStorageContent(body);
+        } else if (tabId === 'tide') {
+            // [조석] 다음 해 조석 1년치 수집 게이지·검토 하위 탭 (js/admin/admin_tide_year.js)
+            if (typeof renderTideYearTab === 'function') renderTideYearTab(body);
+            else body.innerHTML = '<div style="padding:20px;color:#fca5a5;">조석 모듈(admin_tide_year.js)이 로드되지 않았습니다.</div>';
         } else if (tabId === 'ai') {
             renderUnifiedAiTab(body);
         } else if (tabId === 'locstatus') {
@@ -4527,6 +4535,7 @@ async function renderMaintenanceFullTab(container) {
                 { id: 'ov-current', label: '유향·유속' },
                 { id: 'ov-buoy', label: '기상부이', linked: ['weather-buoy'] },
                 { id: 'ov-marine-zone', label: '해구기상 (해구 전망표 포함)' },
+                { id: 'ov-tide-points', label: '조석 (바다타임 지점 · 월별 물때)' },
                 { id: 'ov-other-wx', label: '천기 (기온·강수·적설·하늘상태·시정예측)' },
                 { id: 'ov-typhoon', label: '태풍' },
             ]},

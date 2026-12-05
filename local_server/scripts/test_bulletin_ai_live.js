@@ -289,6 +289,35 @@ const tmp = () => path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'bai-live-')),
         ok('해역마다 시각이 다른 문장(「A, B 는 … 늦은 오후와 밤으로 연장」 — 실제 문장 시험에서 유일하게 틀린 꼴)은 → 관리자 확인', !pairV.판정 && /해역마다 시각이 다른/.test(pairV.구역판독.결과), pairV);
         const oneS = '동해중부안쪽먼바다, 동해중부바깥먼바다의 풍랑주의보 해제 예고를 모레(19일) 밤(21~24시)으로 연장합니다.';
         ok('시각이 하나뿐인 문장은 두 해역을 함께 답해도 통과한다', L.zoneVerdict({ 판정: '확인필요', 종류: '해제예고연장', 해역표현: '동해중부안쪽먼바다, 동해중부바깥먼바다', 시간_후: '모레(19일) 밤(21~24시)', 근거문장: oneS }, { office: '강원청', 참고사항: 'o ' + oneS }, { units: ['동해중부안쪽먼바다', '울릉도울릉읍연안바다', '울릉도서면연안바다', '울릉도북면연안바다', '동해중부바깥먼바다'], unsure: false }).판정 === '후보');
+        // 「위 해역」 문장 — 고른 구역은 그 통보문 본문의 실제 단위 안에서만(22개월 전수 2026-12-01 · 부산 2026 제6-21호, 사용자 「하자」)
+        const UP = '울산앞바다', UPa = '울산앞바다중평수구역', UPb = '울산앞바다중연안바다';
+        const aboveS = '위 해역의 풍랑주의보는 내일(21일) 00시를 기해 해제되겠으나';
+        const aboveEv = () => ({ 판정: '확인필요', 종류: '정확해제시각', 해역표현: '울산앞바다', 시간_후: '내일(21일) 00시', 근거문장: aboveS });
+        const aboveItem = { office: '부산청', 참고사항: 'o ' + aboveS + ', 다시 풍랑특보가 발표될 가능성이 있겠으니 유의하기 바랍니다.' };
+        const kidsBody = [UPa, UPb];
+        const aboveBad = L.zoneVerdict(aboveEv(), aboveItem, { units: [UP, UPa, UPb], unsure: false }, kidsBody);
+        ok('「위 해역」 문장에서 본문에 없는 큰 해역까지 고르면 → 관리자 확인(실제 부산 제6-21호 — 본문은 딸린 구역만 해제)', !aboveBad.판정 && /본문에 적힌 구역 밖/.test(aboveBad.구역판독.결과), aboveBad);
+        const aboveOk = L.zoneVerdict(aboveEv(), aboveItem, { units: [UPa, UPb], unsure: false }, kidsBody);
+        ok('「위 해역」 문장에서 본문 단위만 고르면 → 그 단위에만 거는 후보', aboveOk.판정 === '후보' && aboveOk.exact && aboveOk.zones.join() === kidsBody.join(), aboveOk);
+        ok('「위 해역」 문장인데 본문 단위가 없으면(못 읽음) → 관리자 확인', /본문에서 구역을 못 찾았다/.test(L.zoneVerdict(aboveEv(), aboveItem, { units: [UPa, UPb], unsure: false }, []).구역판독.결과)
+            && /본문에서 구역을 못 찾았다/.test(L.zoneVerdict(aboveEv(), aboveItem, { units: [UPa, UPb], unsure: false }).구역판독.결과));
+        ok('「위 해역」을 말하지 않는 문장은 본문 단위를 보지 않는다(종전 그대로)', L.zoneVerdict(ev(), item, { units: [U1, U2, U3], unsure: false }, []).판정 === '후보');
+        ok('「주위 해역」처럼 낱말 안에 든 「위 해역」은 「위 해역」 문장으로 치지 않는다', (() => { const s3 = '남해서부앞바다 중 평수구역과 주위 해역의 풍랑 예비특보는 발표 가능성이 낮아져 해제합니다.'; return L.zoneVerdict({ 판정: '확인필요', 종류: '예비취소', 해역표현: '남해서부앞바다 중 평수구역', 근거문장: s3 }, { office: '광주청', 참고사항: s3 }, { units: [U1, U2, U3], unsure: false }, []).판정 === '후보'; })());
+        ok('1차가 「위 해역의」 뒤부터만 잘라 인용해도 참고사항 줄에서 「위 해역」을 찾아 본문 단위로 검사한다(독립 검토 재현)', (() => {
+            const cut = '풍랑주의보는 내일(21일) 00시를 기해 해제되겠으나';
+            const r = L.zoneVerdict(Object.assign(aboveEv(), { 근거문장: cut }), aboveItem, { units: [UP, UPa, UPb], unsure: false }, kidsBody);
+            return !r.판정 && /본문에 적힌 구역 밖/.test(r.구역판독.결과); })());
+        ok('「위의 해역」「상기 해역」 표기도 「위 해역」으로 본다', ['위의 해역', '상기 해역'].every((w) => { const s4 = w + '의 풍랑주의보는 내일(21일) 00시를 기해 해제되겠으나';
+            const r = L.zoneVerdict(Object.assign(aboveEv(), { 근거문장: s4 }), { office: '부산청', 참고사항: 'o ' + s4 }, { units: [UP, UPa, UPb], unsure: false }, kidsBody); return !r.판정 && /본문에 적힌 구역 밖/.test(r.구역판독.결과); }));
+        {   // 실행기가 본문 단위를 넘기는지 — 특보 본문 「울산앞바다( 평수구역 , 연안바다 )」 해제
+            const bU = { code: 'ZQ9', office: '부산청', rpt: '6', result: { t1Title: '제 6-21호', tmFc: '2026-06-20 23:20:00.0', tmIn: '2026-06-20 23:23:00.0', t1: '풍랑주의보 해제', t2: '(1) 풍랑주의보 해제 : 울산앞바다( 평수구역 , 연안바다 )', t3: '(1) 풍랑주의보 해제 : 2026년 06월 21일 00시 00분', t4: '(1) 풍랑주의보 해제', t6: 'o 없음', t7: 'o 없음', other: aboveItem.참고사항 } };
+            ok('바탕: 그 본문의 실제 단위 = 딸린 구역 둘', L.bodyUnits(bU).slice().sort().join() === kidsBody.slice().sort().join(), L.bodyUnits(bU));
+            const liveU = L.createLive({ ai: async () => ({ success: true, text: JSON.stringify({ 요약: '', 사건: [{ 종류: '정확해제시각', 해역표현: '울산앞바다', 시간_후: '내일(21일) 00시', 근거문장: aboveS }] }), provider: 'fake' }),
+                zoneAi: async () => ({ units: [UP, UPa, UPb], unsure: false, by: 'fake' }), watch: { bulletins: () => [bU] }, file: tmp(), now: () => K('2026-06-20 23:25'), sleep: async () => {}, gapMs: 0 });
+            await liveU.run();
+            const eU = liveU.entries()[0].events[0];
+            ok('실행기: 「위 해역」 문장에 큰 해역까지 고른 답은 후보가 되지 않는다(본문 단위를 넘겨 검사)', eU.판정 === '확인필요' && /본문에 적힌 구역 밖/.test(eU.구역판독.결과) && !liveU.candidates().length, eU);
+        }
         let failCalls = 0, seenDuring = null;
         const live3 = L.createLive({ ai: async () => ({ success: true, text: JSON.stringify({ 요약: '', 사건: [{ 종류: '예비취소', 해역표현: '남해서부앞바다 중 평수구역', 근거문장: SENT }] }), provider: 'fake' }),
             zoneAi: async () => { failCalls++; if (seenDuring === null) seenDuring = live3.entries().length; return { error: '한도 초과' }; }, watch: { bulletins: () => [b1] }, file: tmp(), now: () => K('2026-12-01 16:05'), sleep: async () => {}, gapMs: 0 });

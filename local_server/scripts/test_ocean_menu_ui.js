@@ -135,7 +135,7 @@ async function check(name, fn) { try { await fn(); console.log('✅', name); pas
       assert.equal(s.open, true); assert.ok(s.sideX < 390 && s.sideX >= 70, 'sideX=' + s.sideX); assert.deepEqual(s.stack, ['om-sidebar']);
       assert.deepEqual(s.folders, [
         '즐겨찾기:',
-        '해양기상정보:특보구역·현황,파고·파향,풍향·풍속,유향·유속,기상부이,해구기상,천기,태풍',
+        '해양기상정보:특보구역·현황,파고·파향,풍향·풍속,유향·유속,기상부이,해구기상,조석,천기,태풍',
         '해양안전정보:항행경보 현황,위험예측,사고발생 이력·분석,사고이력,사고분석,위험지형,갯벌 수위 예측,출입통제·낚시금지,관제구역·항로,CCTV',
         '해양생활지수:바다낚시,서핑,스킨스쿠버,갯벌체험,바다갈라짐,너울,해수욕']);
       await clean(); await page.mouse.click(20, 400); await wait(450); s = await S(); assert.equal(s.open, false); assert.deepEqual(s.stack, []);

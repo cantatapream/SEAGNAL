@@ -23,6 +23,7 @@
  *   - getStream(date, hour) : Promise<{ ts, points, meta, _failed?, _reason? }>
  *       points 는 가공 후의 [{ lat, lon, s, d, temp }] 배열 (s 는 m/s, d 는 deg,
  *       temp 는 °C). routes/ocean1.js 는 이 모듈을 통해 데이터를 얻는다.
+ *   - peekStream(date, hour) : 받아 둔 칸만(외부 호출 없음) | null — 조류 하루치(/api/ocean/khoa-stream-day)용.
  *   - refreshCycle(opts) : 현재 시각 ~ +72h (총 73 슬롯) 를 ~500ms 간격으로
  *       순차 fetch. scheduler.js 가 30분 주기로 호출.
  *   - hydrateFromDisk() : 부팅 시 gzip 백업을 읽어 메모리 캐시 복원.
@@ -582,6 +583,18 @@ async function refreshCycle(opts) {
 // 디버그 / 관리자용
 // ============================================================================
 
+/**
+ * 받아 둔 칸만 돌려준다(외부 호출 없음). 없거나 24시간보다 오래됐으면 null.
+ * 예: peekStream('20261206', 7) → { ts, points, meta } | null
+ * [연계] ← routes/ocean1.js GET /api/ocean/khoa-stream-day(하루 24칸 — getStream 이면 빈 칸마다 해양조사원을 부른다)
+ * @param {string} date YYYYMMDD @param {number|string} hour 0~23 @returns {object|null}
+ */
+function peekStream(date, hour) {
+    _prune();
+    const e = _cache.get(_cacheKey(date, hour));
+    return e && (Date.now() - e.ts) < MAX_STALE_MS ? e : null;
+}
+
 function getCacheSnapshot() {
     const out = {};
     for (const [k, v] of _cache.entries()) {
@@ -592,6 +605,7 @@ function getCacheSnapshot() {
 
 module.exports = {
     getStream,
+    peekStream,
     refreshCycle,
     hydrateFromDisk,
     persistToDisk,
