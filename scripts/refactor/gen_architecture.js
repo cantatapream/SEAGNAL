@@ -54,12 +54,12 @@ function roleOf(file) {
 const LABELS = {
     'core': '앱 구동(부트스트랩·설정·네이티브 브리지)',
     'shared': '공용 재료(유틸·UI·데이터)',
-    'forecast': '[탭1] 특보 및 전망',
+    'forecast': '[탭1] 특보정보',
     'ocean-map': '[탭2] 해양종합정보',
-    'marine-life': '[탭3] 해양생활',
+    'marine-life': '[탭3] 해양안전생활',
     'notice': '[탭4] 공지사항',
     'push': '⚡ 푸시 알림', 'location-alert': '⚡ 위치기반 경보', 'typhoon': '⚡ 태풍',
-    'assistant': '⚡ AI 음성비서', 'settings': '⚡ 설정', 'engagement': '⚡ 제보·설문',
+    'assistant': '⚡ AI 비서', 'ai-chat': '⚡ AI 챗봇(해양법령)', 'settings': '⚡ 설정', 'engagement': '⚡ 제보·설문',
     'admin': '⚡ 관리자 센터',
 };
 
@@ -101,6 +101,8 @@ function indexTables(dir) {
 }
 
 const jsCount = require('child_process').execSync(`find ${JS} -name '*.js' | wc -l`).toString().trim();
+// 서버 폴더의 .js 개수 — 손으로 적어 두면 낡는다(31·35 로 적힌 채 실제는 40·121 이었다, 2026-12-05).
+const serverCount = (d) => fs.readdirSync(path.join(ROOT, 'local_server', d)).filter((n) => n.endsWith('.js')).length;
 
 process.stdout.write(`# SEAGNAL 설계도면 (ARCHITECTURE)
 
@@ -114,12 +116,12 @@ process.stdout.write(`# SEAGNAL 설계도면 (ARCHITECTURE)
 
 SEAGNAL(바다날씨)은 해양 기상특보·해양종합정보·해양생활·공지를 제공하는
 **하이브리드 모바일 앱**(Capacitor + 웹)입니다. 하단 4개 메인탭으로 구성됩니다:
-특보 및 전망 · 해양종합정보 · 해양생활 · 공지사항.
+특보정보 · 해양종합정보 · 해양안전생활 · 공지사항.
 
 ## 2. 설계 중점 사항 (5원칙)
 
 1. **3분리**: \`client/\`(브라우저 — 정적 서빙 루트) · \`local_server/\`(Node 서버 전용) ·
-   \`android/·ios/\`(네이티브 셸). ※ STEP 7 완료 — 서버 코드는 더 이상 정적 서빙되지 않음.
+   \`android/\`(네이티브 셸 — 저장소에 \`ios/\` 폴더는 없음). ※ STEP 7 완료 — 서버 코드는 더 이상 정적 서빙되지 않음.
 2. **client 3계층**: \`core/\`(구동) · \`shared/\`(공용) · \`features/\`(기능).
    판단 — 없으면 앱이 안 뜨면 core, 여럿이 쓰면 shared, 하나의 기능이면 features.
 3. **기능 폴더 = 자기완결 단위**: 코드 + README + (필요 시) guide/design 콜로케이션.
@@ -140,8 +142,8 @@ ${indexTables(JS)}
 
 ## 5. 서버 구조 (요약)
 
-- \`local_server/routes/\` (31) — Express API 라우트
-- \`local_server/services/\` (35) — 서버 서비스(캐시·푸시·수집 등)
+- \`local_server/routes/\` (${serverCount('routes')}) — Express API 라우트
+- \`local_server/services/\` (${serverCount('services')}) — 서버 서비스(캐시·푸시·수집 등)
 - \`local_server/scheduler.js\` — 크롤러·수집 스케줄러
 - \`local_server/data/\` — 런타임 데이터 (Fly 볼륨 /app/local_server/data — 경로 변경 금지)
 - 예외: \`services/typhoon_radius.js\`·\`typhoon_message.js\` 는 서버·클라 공용 —

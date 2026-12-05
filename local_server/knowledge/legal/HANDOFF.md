@@ -1537,6 +1537,14 @@ reach_eval 20→**18** · xref 0. **기준선은 하나도 건드리지 않았�
 ## 작업 로그 (append-only · 최신이 위)
 > 형식: `### [YYYY-MM-DD HH:MM KST] 🟢착수 / ✅완료 — 제목` + 무엇을·어떻게·진행률·다음.
 
+### [2026-12-06 01:13 KST] ✅완료 — ARCHITECTURE.md 설계도면 최신화(생성기 고침 + 재생성)
+한 일: scripts/refactor/gen_architecture.js — ①서버 routes·services 개수를 손으로 적은 숫자(31·35) 대신 실제 폴더의 .js 를 세게 함(지금 40·121) ②'android/·ios/' → 'android/'(저장소에 ios 폴더 없음 — ls 로 확인) ③탭 이름을 화면(client/index2.html 5550~5573행 tab-btn-label)과 맞춤: 특보 및 전망→특보정보, 해양생활→해양안전생활 ④이름표 'AI 음성비서'→'AI 비서', ai-chat 에 'AI 챗봇(해양법령)' 이름표 추가. 그 뒤 ARCHITECTURE.md 재생성(폴더 마지막 줄 가지 모양 ├→└ 35곳도 함께 바뀜 — 생성기는 이미 README 를 걸러 └ 를 찍는데 문서만 옛 모양으로 남아 있었다). 확인: 재생성 결과와 저장 파일이 같음(diff). verify_all.sh 는 이 컨테이너에서 실패로 끝남 — node_modules 를 깐 뒤 남은 실패는 V4 시뮬레이션 + 스위트 22개이고, 22개를 하나씩 다시 돌려 전부 'playwright-core 를 찾을 수 없음'(이 환경에 그 모듈 없음)임을 확인. 문서·생성기 변경과 닿는 실패는 없음. ⚠화면 스위트 22개는 이 환경에서 재지 못했다(통과가 아니라 미실행). 남은 것: ARCHITECTURE.md 가 낡았는지 보는 검사는 verify_all 에 없다(이번에도 사람이 보고 알았다) — 게이트 신설은 사용자에게 제안만 함.
+
+
+### [2026-12-06 01:00 KST] 🟢착수 — ARCHITECTURE.md 설계도면 최신화(생성기 고침 + 재생성)
+사용자 지시(「업데이트하자」). 구조도 HTML 을 만들며 확인한 낡은 곳 — ①서버 요약의 routes 31·services 35 가 생성기에 손으로 박혀 있음(실제 40·121) ②android/·ios/ 라고 적혀 있으나 저장소에 ios 폴더 없음 ③하단 탭 이름이 화면(index2.html)과 다름(특보 및 전망→특보정보, 해양생활→해양안전생활) ④assistant 이름표 「AI 음성비서」(음성 입력은 31af2dcb 에서 삭제). 방법: scripts/refactor/gen_architecture.js 에서 개수를 실제로 세게 고치고 문구를 맞춘 뒤 ARCHITECTURE.md 재생성 → verify_all.sh.
+
+
 ### [2026-11-20 13:49 KST] ✅완료 — 원문신선도 — 고친 원문이 배포되면 서버가 스스로 다시 점검
 완료(브랜치 claude/wonderful-fermi-9qv0d8 · PR 은 사용자 지시 대기). admrul_fresh_scanner.js fixedOnDisk()·rescanIfFixesDeployed()·waitIdle() + server.js 시작부 호출 · 새벽 점검이 setHold 전에 waitIdle. 설계 nariya_autorun.design.md §8.11. 확인: test_fresh_rescan_on_deploy 23/0 · test_stale_reopen 41/0 · test_fresh_progress 21/0 · test_nariya_autorun 49/0 · verify_all.sh 전체 「✅ 전체 검증 통과」(로컬 서버를 먼저 띄우고 NODE_PATH=/opt/node-tools/node_modules 로 playwright-core 를 찾게 해서 돌림 — 첫 실행은 서버 미기동·playwright-core 부재로 스모크 21·화면 스위트 22 실패였고 재실행으로 이번 변경과 무관함을 확인). 총정리의 ❌ 줄은 분류 표시이고 같은 날 PR #1540 CI 로그와 같은 수치. 운영 카드 76장 재판정 73장 고름 · 낙동강 카드 main 안 고름/PR #1543 파일 고름. 독립 검토 반영(M1·M3·M4·L1·L2), M2·L3 남김(사유 설계 메모). 점검용 로컬 서버가 바꾼 data 파일 3개·새 파일 1개는 파일 단위로 되돌림. 다음: 사용자가 PR 을 지시하면 올림 → 머지·배포 뒤부터 작동. ARCHITECTURE.md 는 생성기 출력이 이번 변경과 무관한 트리 기호 35줄 차이를 내 손대지 않음(별건).
 
