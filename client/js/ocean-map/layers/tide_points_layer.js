@@ -19,6 +19,7 @@
  *  추천(받아들임): 구역 = 대표 표준항 21곳 중 가장 가까운 곳 · 만조/간조 칸은 「시각 (높이)」만 · 자료 없는 지점은 안 보임
  *  「조차로 하고, 그 영역을 눌렀을 때 설명이 나왔으면 좋겠어. 쉬운 설명이,」 · 「조류시각 넣는게 좋겠어 안 처럼」
  *  (같은 날 이어서) 월별 물때 · 출처 뱃지 · [위·경도] · 「정조/최강 유속」 · 15km 넘으면 조류 숨김 — 아래 「조석 칸 … 월별 물때 창」 절 머리에 원문
+ *  「그리고 위경도를 빼줘.」(2026-12-05, 월별 물때 창 화면을 보여 주며) → [위·경도] 버튼·도분초 줄을 뺐다
  * ----------------------------------------------------------------------------
  * [연계]
  *  - 사용하는 파일 : ocean-map/map/ocean_map.js(window.getOceanMap) · tide.js(getLunarDate·computeMulddae) ·
@@ -342,11 +343,6 @@
     function _srcBadge(pt) {
         return _isKhoa(pt) ? '<span class="tp-badge khoa">국립해양조사원 제공</span>' : '<span class="tp-badge own">SEA:GNAL 자체 산출</span>';
     }
-    /** 도 → 도분초 글자. 예: _dms(34.483333, 'N', 'S') → '34°29′00″N' */
-    function _dms(v, p, n) {
-        var t = Math.round(Math.abs(v) * 3600), d = Math.floor(t / 3600), m = Math.floor(t % 3600 / 60), c = t % 60;
-        return d + '°' + (m < 10 ? '0' : '') + m + '′' + (c < 10 ? '0' : '') + c + '″' + (v >= 0 ? p : n);
-    }
 
     var FLOW_INFO = '<p><strong>조차</strong></p><p>하루 중 가장 높은 물(만조)과 가장 낮은 물(간조)의 높이 차이예요.</p>' +
         '<p><strong>게이지 보는 법</strong></p><p>앞뒤 15일 가운데 차이가 가장 큰 날(사리 무렵)을 100%, 가장 작은 날(조금 무렵)을 0%로 놓아요. 이날이 그 사이 어디쯤인지 보여 줘요.</p>' +
@@ -511,8 +507,8 @@
         tr.classList.add('open');
     }
     /**
-     * 「월별 물때」 창을 연다 — 이번 달(한국 날짜, 자료 있는 달 범위 안으로)부터. 머리: 지명 · 가운데 [<] N월 [>] · [위·경도] · ×,
-     * 둘째 줄: 출처 뱃지 · (위·경도 누르면) 도분초.
+     * 「월별 물때」 창을 연다 — 이번 달(한국 날짜, 자료 있는 달 범위 안으로)부터. 머리: 지명 · 가운데 [<] N월 [>] · ×,
+     * 둘째 줄: 출처 뱃지.
      * 예: openMonth(511) → 가사도 12월 표
      * [연계] ← 조석 칸의 .tp-30d-btn(ocean_bottom_sheet3.js 가 그린다) / → window.PopupStack(뒤로가기로 닫힘)
      * @param {number} id - 지점 id
@@ -527,17 +523,13 @@
             m.innerHTML = '<div class="tp30-box"><div class="mm-head"><div class="mm-row1"><span class="mm-name"></span>' +
                 '<div class="mm-nav"><button type="button" class="mm-prev" aria-label="앞 달">&lt;</button><span class="mm-label"></span>' +
                 '<button type="button" class="mm-next" aria-label="다음 달">&gt;</button></div>' +
-                '<div class="mm-right"><button type="button" class="mm-ll-btn">위·경도</button><button type="button" class="tp30-close" aria-label="닫기">×</button></div></div>' +
-                '<div class="mm-row2"><span class="mm-src"></span><span class="mm-ll"></span></div></div><div class="tp30-body"></div></div>';
+                '<div class="mm-right"><button type="button" class="tp30-close" aria-label="닫기">×</button></div></div>' +
+                '<div class="mm-row2"><span class="mm-src"></span></div></div><div class="tp30-body"></div></div>';
             m.addEventListener('click', function (e) {
                 if (e.target === m || e.target.closest('.tp30-close')) return closeMonth();
                 if (e.target.closest('.tp-i-btn')) return;   // i 는 문서 전체 듣기가 받는다
                 if (e.target.closest('.mm-prev') && m.__ym > MONTH_FIRST) return _drawMonth(m, m.__pt, _addMonth(m.__ym, -1));
                 if (e.target.closest('.mm-next') && m.__ym < MONTH_LAST) return _drawMonth(m, m.__pt, _addMonth(m.__ym, 1));
-                if (e.target.closest('.mm-ll-btn')) {
-                    var on = !m.querySelector('.mm-ll').classList.contains('on');
-                    m.querySelector('.mm-ll').classList.toggle('on', on); m.querySelector('.mm-ll-btn').classList.toggle('on', on); return;
-                }
                 var tr = e.target.closest('tr.mm-day');
                 if (tr) _toggleDay(m, tr);
             });
@@ -546,8 +538,6 @@
         m.__pt = pt;
         m.querySelector('.mm-name').textContent = pt.name;
         m.querySelector('.mm-src').innerHTML = _srcBadge(pt);
-        m.querySelector('.mm-ll').textContent = _dms(pt.lat, 'N', 'S') + ' ' + _dms(pt.lon, 'E', 'W');
-        m.querySelector('.mm-ll').classList.remove('on'); m.querySelector('.mm-ll-btn').classList.remove('on');   // 기본은 숨김
         m.style.display = 'flex';
         if (window.PopupStack) window.PopupStack.push('tp30', closeMonth);
         if (typeof window.trackUsage === 'function') window.trackUsage('ocean.tide_points_30d');   // 열쇠 이름은 그대로(사용 통계가 이어지게)
@@ -588,6 +578,6 @@
         tryHandleMapClick: tryHandleMapClick,
         // 시험용(local_server/scripts/test_tide_points_layer.js)
         _t: { regionOf: regionOf, toSheetDay: toSheetDay, events: _events, shift: _shift, hull: _hull, REPS: REPS, curBoxHtml: curBoxHtml, flowBoxHtml: flowBoxHtml,
-              addMonth: _addMonth, dms: _dms, FAR_KM: FAR_KM, MONTH_FIRST: MONTH_FIRST, MONTH_LAST: MONTH_LAST }
+              addMonth: _addMonth, FAR_KM: FAR_KM, MONTH_FIRST: MONTH_FIRST, MONTH_LAST: MONTH_LAST }
     };
 })();

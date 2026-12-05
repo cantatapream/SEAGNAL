@@ -12,7 +12,7 @@
  *  ③-3 조차 영역(지점 파일 flow·range) · 조류 영역(ㆍ정조/ㆍ최강 유속, 예측 기반 뱃지, 15km 넘거나 실패면 없음) · i 안내 팝업
  *       (/api/ocean/khoa-stream-day 는 고정 응답으로 바꿔 끼움)
  *  ④ 해를 넘기는 날짜(12-31 → 01-01)도 두 해 파일을 이어 붙인다 · 파일 기간 밖 날짜는 null(시트는 평소 길) · 실측 지점 12월도 있다(2026-12-05 수집)
- *  ⑤ 월별 물때 = 자료 있는 날만 · 일(요일)·월령·물때·만조·간조 · 머리 가운데 달 넘기기(끝 달에서 막힘) · 출처 뱃지 · 위·경도 · 줄 펼침 · 뒤로가기로 닫힘
+ *  ⑤ 월별 물때 = 자료 있는 날만 · 일(요일)·월령·물때·만조·간조 · 머리 가운데 달 넘기기(끝 달에서 막힘) · 출처 뱃지 · 위·경도 없음 · 줄 펼침 · 뒤로가기로 닫힘
  * [시각 의존 없음] 날짜는 모두 고정값(2027-01-15 · 2026-12-20 등)으로 직접 넘긴다. 창 줄 수(30)는 오늘과 무관하다.
  * [방법] client/ 를 그대로 올린 작은 서버 + 진짜 크로뮴. /api 는 404(조류 하루치만 고정 응답) · 127.0.0.1 밖 요청은 끊는다.
  * [연계] → client/js/ocean-map/layers/tide_points_layer.js(window.TidePoints) · ocean_menu.js(SWITCHES.tide) ·
@@ -222,11 +222,11 @@ const hhmm = t => { const s = String(t).padStart(4, '0'); return s.slice(0, 2) +
       assert.ok(all.every(r => r.high.concat(r.low).every(s => /^\d\d:\d\d \(-?\d+\)$/.test(s))), JSON.stringify(all[0]));
       const j15 = jan.find(r => r.date === 20270115), f15 = f511.rows.find(r => r.date === 20270115);
       assert.equal(j15.flow, f15.flow); assert.equal(j15.range, f15.range);
-      const t = await page.evaluate(() => { const T = window.TidePoints._t; return [T.addMonth(202612, 1), T.addMonth(202701, -1), T.addMonth(202712, 1), T.dms(34.483333, 'N', 'S'), T.dms(126.066667, 'E', 'W')]; });
-      assert.deepEqual(t, [202701, 202612, 202801, '34°29′00″N', '126°04′00″E']);
+      const t = await page.evaluate(() => { const T = window.TidePoints._t; return [T.addMonth(202612, 1), T.addMonth(202701, -1), T.addMonth(202712, 1)]; });
+      assert.deepEqual(t, [202701, 202612, 202801]);
     });
 
-    await check('⑤-2 「월별 물때」 창 — 머리(지명 · 가운데 달 넘기기 · 위·경도 · ×) · 출처 뱃지 · 끝 달에서 버튼 막힘 · 줄 펼침(조차·조류) · 뒤로가기로 닫힘', async () => {
+    await check('⑤-2 「월별 물때」 창 — 머리(지명 · 가운데 달 넘기기 · ×, 위·경도 없음) · 출처 뱃지 · 끝 달에서 버튼 막힘 · 줄 펼침(조차·조류) · 뒤로가기로 닫힘', async () => {
       // 기대 글자는 오늘과 무관하게: 첫 달(2026-12)·끝 달(2027-12)로 직접 넘겨서 본다. 달 이름은 올해가 아니면 연도를 붙인다.
       const thisYear = +new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 4);
       const lab = (y, m) => (y !== thisYear ? y + '년 ' : '') + m + '월';
@@ -242,18 +242,14 @@ const hhmm = t => { const s = String(t).padStart(4, '0'); return s.slice(0, 2) +
           prevDis: m.querySelector('.mm-prev').disabled, nextDis: m.querySelector('.mm-next').disabled,
           centered: Math.abs((nav.left + nav.right) / 2 - (r1.left + r1.right) / 2) < 1.5,
           rightOrder: [...m.querySelectorAll('.mm-right button')].map(b => b.textContent),
-          src: m.querySelector('.mm-src').textContent, llVis: getComputedStyle(m.querySelector('.mm-ll')).visibility,
+          src: m.querySelector('.mm-src').textContent, noLL: !m.querySelector('.mm-ll, .mm-ll-btn') && !/위·경도|°/.test(m.querySelector('.mm-head').textContent),
           head: [...m.querySelectorAll('th')].map(t => t.textContent).join(','), first: m.querySelector('tr.mm-day td').textContent,
           noEarly: !m.querySelector('tr.mm-day[data-date="20261204"]'), overflow: box.scrollWidth <= box.clientWidth };
       });
       assert.equal(s.disp, 'flex'); assert.equal(s.name, '가사도'); assert.equal(s.label, lab(2026, 12));
       assert.ok(s.prevDis && !s.nextDis, '첫 달이면 [<] 만 막힌다'); assert.ok(s.centered, '달 넘기기가 머리 가운데가 아니다');
-      assert.deepEqual(s.rightOrder, ['위·경도', '×']); assert.equal(s.src, 'SEA:GNAL 자체 산출'); assert.equal(s.llVis, 'hidden');
+      assert.deepEqual(s.rightOrder, ['×']); assert.equal(s.src, 'SEA:GNAL 자체 산출'); assert.ok(s.noLL, '위·경도가 남아 있다(사용자 「위경도를 빼줘」)');
       assert.equal(s.head, '일,월령,물때,만조,간조'); assert.equal(s.first, '5(토)'); assert.ok(s.noEarly); assert.ok(s.overflow, '휴대폰 폭(390)에서 표가 옆으로 넘친다');
-      // 위·경도 — 누르면 보이고 다시 누르면 숨는다
-      const ll = await page.evaluate(() => { const m = document.getElementById('tp30-modal'), b = m.querySelector('.mm-ll-btn'), el = m.querySelector('.mm-ll');
-        b.click(); const on = getComputedStyle(el).visibility; const txt = el.textContent; b.click(); return [on, getComputedStyle(el).visibility, txt]; });
-      assert.deepEqual(ll, ['visible', 'hidden', '34°29′00″N 126°04′00″E']);
       // 줄 펼침 — 2026-12-06(조류 받기 실패 → 조차만) · 다시 누르면 접힘
       const ex = await page.evaluate(async () => { const m = document.getElementById('tp30-modal'), tr = m.querySelector('tr.mm-day[data-date="20261206"]');
         tr.click(); await new Promise(r => setTimeout(r, 600)); const d = tr.nextElementSibling;
