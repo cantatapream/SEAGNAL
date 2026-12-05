@@ -400,6 +400,12 @@ const hhmm = t => { const s = String(t).padStart(4, '0'); return s.slice(0, 2) +
         // 즐겨찾기 말풍선을 눌러 시트를 열고 ☆ 로 끈다
         const fpx = map.getPixelFromCoordinate(ol.proj.fromLonLat([a.lon, a.lat]));
         out.favHit = T.tryHandleMapClick(map, { pixel: [fpx[0], fpx[1] - 12] }); await tick(600);
+        // 전국 화면(7)에서 누르면 적당히(12) 확대되고 — 과도하지 않게 — 이미 가까우면(15) 축척은 그대로다
+        //   (사용자 「확대되면서(과도한 확대 말고) 해당 바텀시트가 켜지기를 바래」)
+        await tick(600); out.favZoom = v.getZoom(); out.favSheet = document.getElementById('ocean-bottom-sheet').classList.contains('open');
+        v.setZoom(15); map.renderSync(); await tick();
+        const fpx2 = map.getPixelFromCoordinate(ol.proj.fromLonLat([a.lon, a.lat]));
+        T.tryHandleMapClick(map, { pixel: [fpx2[0], fpx2[1] - 12] }); await tick(700); out.favZoomNear = v.getZoom();
         out.openActive = btn.classList.contains('active'); out.picked = T.pointAt(a.lat, a.lon) && [a.id, b.id].includes(T.pointAt(a.lat, a.lon).id);
         T.toggleFav(a.id); T.toggleFav(b.id); await tick(200);
         out.cleared = lay(127).getSource().getFeatures().length; out.stored2 = localStorage.getItem('seagnal_tide_fav_v1');
@@ -410,6 +416,7 @@ const hhmm = t => { const s = String(t).padStart(4, '0'); return s.slice(0, 2) +
       assert.equal(r.favN, 2, JSON.stringify(r)); assert.ok(r.favLabels.every(l => l.startsWith('★ ')) && r.favKinds.every(k => k === 'fav'));
       assert.equal(r.inGroups, false); assert.equal(r.total, index.length);
       assert.equal(r.farVisible, 2); assert.equal(r.farBub, 0);
+      assert.ok(Math.abs(r.favZoom - 12) < 0.01 && r.favSheet, '멀리서 즐겨찾기를 누르면 12 로 확대 + 시트: ' + r.favZoom + ' ' + r.favSheet); assert.equal(r.favZoomNear, 15, '가까이서는 축척 그대로');
       assert.equal(r.chips1, r.chips0, '하단 즐겨찾기 줄은 그대로');
       assert.ok(r.favHit && r.openActive && r.picked, JSON.stringify(r));
       assert.equal(r.cleared, 0); assert.equal(r.stored2, '[]');

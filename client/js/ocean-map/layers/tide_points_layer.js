@@ -62,6 +62,7 @@
     var LS_FAV = 'seagnal_tide_fav_v1';   // 즐겨찾기한 지점 id 목록(기기 저장소) — 해양종합정보 위치 즐겨찾기(하단 줄)와 따로 둔다
     var GROUP_PX = [92, 34];     // 말풍선 하나가 차지하는 화면 크기(가로·세로 화면점) — 이 안에 드는 지점은 한 묶음. 없으면 말풍선이 서로 덮어 못 누른다
     var SPLIT_ZOOM = 14.5;       // 이보다 가까우면 거리로 묶지 않는다 — 없으면 같은 좌표 지점 묶음은 눌러도 끝없이 확대만 된다(여기부터는 눌러서 펼친다)
+    var FAV_TAP_ZOOM = 12;       // 멀리서 즐겨찾기를 눌렀을 때 맞추는 축척 — 주변 지점 말풍선이 보이기 시작하는 정도(지도 최대는 15)
     var SPREAD_LIFT = 20;        // 펼친 말풍선을 띄우는 높이(화면점) — 그만큼 꼬리가 길어져 같은 자리를 가리킨다
     var SPREAD_GAP = 6;          // 펼친 말풍선 사이 틈
     var SHAPE_KM = 60;           // 구역 말풍선 자리는 대표항 60km 안 지점의 가운데 — 백령도·이어도·독도 같은 먼 섬이 자리를 끌고 가지 않게(소속은 그대로)
@@ -416,7 +417,7 @@
         if (typeof window.showOceanBottomSheet === 'function') window.showOceanBottomSheet(p.lat, p.lon, { tidePoint: p });
     }
     /**
-     * 지도 클릭 — 지점 말풍선이면 바텀시트, 묶음이면 풀릴 만큼 확대(같은 자리 묶음은 확대하며 옆으로 펼침), 구역이면 그 구역으로 확대. 처리했으면 true.
+     * 지도 클릭 — 지점 말풍선이면 바텀시트(멀리서 누른 즐겨찾기는 적당히 확대하며), 묶음이면 풀릴 만큼 확대(같은 자리 묶음은 확대하며 옆으로 펼침), 구역이면 그 구역으로 확대. 처리했으면 true.
      * 겹친 말풍선은 맨 위(즐겨찾기 → 지점·묶음 → 구역) 것이 받는다.
      * [연계] ← ocean_map.js handleMapClick (기상부이 처리 앞)
      * @param {ol.Map} map @param {object} evt - ol 클릭 이벤트 @returns {boolean}
@@ -431,7 +432,12 @@
             var r = view.getResolutionForExtent(ext, [size[0] * w, size[1] * h]);
             return { center: ol.extent.getCenter(ext), zoom: r > 0 ? view.getZoomForResolution(r) : Infinity };
         };
-        if (p) { _openPoint(p); return true; }
+        if (p) {
+            // 멀리서 즐겨찾기를 누르면 그 자리로 적당히 확대하면서 시트를 연다(사용자 2026-12-05 「확대되면서(과도한 확대 말고) 해당 바텀시트가 켜지기를」).
+            //   이미 그보다 가까우면 축척은 그대로 둔다(멀어지게 하지 않는다)
+            if (f.get('bKind') === 'fav' && view.getZoom() < FAV_TAP_ZOOM) view.animate({ center: [p.mx, p.my], zoom: FAV_TAP_ZOOM, duration: 500 });
+            _openPoint(p); return true;
+        }
         if (grp) {
             // 이미 가까운 축척인데도 묶여 있으면 같은 자리 지점들이다 — 확대하면서 말풍선을 옆으로 펼친다
             if (view.getZoom() >= SPLIT_ZOOM) {
