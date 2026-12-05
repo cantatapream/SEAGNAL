@@ -569,8 +569,12 @@
             var html = curBoxHtml(j), els = document.querySelectorAll('.tp-cur-slot[data-k="' + k + '"]');
             for (var i = 0; i < els.length; i++) if (els[i].innerHTML !== html) els[i].innerHTML = html;
         });
-        return '<div class="tp-cur-slot" data-k="' + k + '">' + (c && c.j ? curBoxHtml(c.j) : '') + '</div>';
+        return '<div class="tp-cur-slot" data-k="' + k + '">' + (c && c.j ? curBoxHtml(c.j) : SKEL_HTML) + '</div>';
     }
+    // 조류를 받는 동안 보여 주는 뼈대(스켈레톤) — 받으면 _curSlot 이 실제 내용(없으면 빈칸)으로 바꾼다
+    //   (사용자 2026-12-05 「로딩이 안된게 있으면 스켈레톤으로 로딩현황을 반영」)
+    var SKEL_HTML = '<div class="tp-box tp-skel" aria-label="조류 불러오는 중"><span class="tp-skel-bar" style="width:22%"></span>' +
+        '<span class="tp-skel-bar" style="width:58%"></span><span class="tp-skel-bar" style="width:74%"></span></div>';
 
     /**
      * 조석 칸에 끼울 「조차」+「조류」 영역. 지점(dayData)일 때만 ocean_bottom_sheet3.js renderTideData 가 부른다.
@@ -645,21 +649,29 @@
         });
     }
     /** 날짜 줄을 누르면 아래로 펼친다/접는다(한 번에 하나만 — 다른 날은 접힌다) — 조차 게이지 + 조류(그릴 수 있을 때만). [연계] ← 월별 창 표 누름 */
+    var FOLD_MS = 240;   // 접히는 시간 — css .mm-wrap 의 transition(0.22s)보다 조금 길게
     function _toggleDay(m, tr) {
         var nx = tr.nextElementSibling;
-        if (nx && nx.classList.contains('mm-detail')) { nx.remove(); tr.classList.remove('open'); return; }
-        // 하나만 펼친다 — 다른 날이 펼쳐져 있으면 접는다(사용자 2026-12-05 「하나가 열리면 다른 하나는 닫히도록 아코디언」)
-        Array.prototype.forEach.call(tr.parentNode.querySelectorAll('tr.mm-detail'), function (d) {
+        // 접기 — 높이가 줄어드는 동안은 mm-detail-out 으로 두었다가(다시 눌러도 '펼쳐진 줄'로 세지 않게) 끝나면 지운다
+        var fold = function (d) {
             if (d.previousElementSibling) d.previousElementSibling.classList.remove('open');
-            d.remove();
-        });
+            d.className = 'mm-detail-out';
+            var w = d.querySelector('.mm-wrap'); if (w) w.classList.remove('in');
+            setTimeout(function () { d.remove(); }, FOLD_MS);
+        };
+        if (nx && nx.classList.contains('mm-detail')) { fold(nx); return; }
+        // 하나만 펼친다 — 다른 날이 펼쳐져 있으면 접는다(사용자 2026-12-05 「하나가 열리면 다른 하나는 닫히도록 아코디언」)
+        Array.prototype.forEach.call(tr.parentNode.querySelectorAll('tr.mm-detail'), fold);
         var pt = m.__pt, date = +tr.getAttribute('data-date');
         var fl = tr.getAttribute('data-flow'), rg = tr.getAttribute('data-range');
         var det = document.createElement('tr');
         det.className = 'mm-detail';
-        det.innerHTML = '<td colspan="5">' + flowBoxHtml(fl === '' ? null : +fl, rg === '' ? null : +rg) + _curSlot(pt, date) + '</td>';
+        det.innerHTML = '<td colspan="5"><div class="mm-wrap"><div class="mm-in">' + flowBoxHtml(fl === '' ? null : +fl, rg === '' ? null : +rg) + _curSlot(pt, date) + '</div></div></td>';
         tr.parentNode.insertBefore(det, tr.nextSibling);
         tr.classList.add('open');
+        // 높이 0 에서 한 박자 뒤에 펼친다 — 부드럽게 열리도록(사용자 「애니메이션으로 자연스럽게 열리도록」). 꾸밈은 .mm-wrap(css)
+        det.offsetHeight;
+        det.querySelector('.mm-wrap').classList.add('in');
     }
     /**
      * 「월별 물때」 창을 연다 — 이번 달(한국 날짜, 자료 있는 달 범위 안으로)부터. 머리: 지명 · 가운데 [<] N월 [>] · ×.
