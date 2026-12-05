@@ -2398,9 +2398,10 @@
     var u = String((it && it.inPr) || '');
     var m = u.match(/^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/(\d+)$/);
     if (!m || (it.status || 'pending') !== 'pending') return '';
-    return '<div class="nrya-notice-box" style="margin:0 0 8px"><span class="nrya-em">⏳</span>' +
-      '<b>자동 반영이 이미 처리했습니다 — PR #' + m[1] + ' 머지 대기</b><br>' +
-      '<span style="font-size:11.5px">PR 이 머지·배포된 뒤 다음 정기 점검에서 이 카드가 저절로 닫힙니다. ' +
+    var merged = it.inPrState === 'merged';   // 머지 없이 닫힌 PR 은 서버가 아예 안 붙인다(routes/legal.js withInPr)
+    return '<div class="nrya-notice-box" style="margin:0 0 8px"><span class="nrya-em">' + (merged ? '✅' : '⏳') + '</span>' +
+      '<b>자동 반영이 이미 처리했습니다 — PR #' + m[1] + (merged ? ' 머지됨' : ' 머지 대기') + '</b><br>' +
+      '<span style="font-size:11.5px">' + (merged ? '배포된 뒤 다음 정기 점검에서 이 카드가 저절로 닫힙니다. ' : 'PR 이 머지·배포된 뒤 다음 정기 점검에서 이 카드가 저절로 닫힙니다. ') +
       '<a href="' + esc(u) + '" target="_blank" rel="noopener">PR 보기</a></span></div>';
   }
 

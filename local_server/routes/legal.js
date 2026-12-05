@@ -1373,6 +1373,22 @@ router.post('/api/legal/amendments/scan-now', adminAuth.requireAdminToken, (req,
 // 하나(wiki_pages)** 가 함께 담긴다 — 그게 없으면 관리자가 손을 댈 수가 없다.
 // ============================================================================
 
+/**
+ * 대기 카드에 그 일을 실은 자동 반영 PR(inPr)과 그 PR 상태(inPrState: 'merged' | 그 밖 = 머지 대기)를 붙인다. 머지 없이 닫힌 PR 은 붙이지 않는다.
+ *   없으면: 사람이 PR 을 닫았거나 이미 머지됐는데도 카드가 최대 14일 「머지 대기」로 거짓 안내한다(독립 검토 2026-12-05 A).
+ * 예: withInPr([{id:'adf_a'}], new Map([['adf_a','https://github.com/…/pull/1618']])) → [{id:'adf_a', inPr:'…/1618', inPrState:'needs_human'}]
+ * [연계] ← GET freshness · GET mok-audit / → services/nariya_pr_merge.statusOf · nariya_autorun.prOf
+ */
+function withInPr(list, prs) {
+  return list.map((e) => {
+    const u = prs.get(String(e.id)); if (!u) return e;
+    const m = /\/pull\/(\d+)$/.exec(u); let st = null;
+    try { st = m ? require('../services/nariya_pr_merge').statusOf(+m[1]) : null; } catch (err) { console.error('[legal] PR 상태 읽기 실패 — 머지 대기로 둔다:', err && err.message); }
+    if (st === 'closed') return e;
+    return Object.assign({}, e, { inPr: u, inPrState: st || '' });
+  });
+}
+
 // GET /api/legal/freshness?status=pending|done|dismissed|all (관리자)
 //   last: 마지막 점검이 언제·어떻게 끝났는지. **"이상 없음"과 "점검 실패"를 반드시 구분해
 //   보여주기 위해** 함께 내려준다(실패를 이상 없음으로 읽으면 낡은 원문을 놓친다).
@@ -1396,8 +1412,7 @@ router.get('/api/legal/freshness', autorun.requireAdminOrAutomation, (req, res) 
       return res.json({ ok: true, count: list.length, items: list, skippedInFlight, last: freshScanner.readStatus() });
     }
     // [2026-12-05] 자동 반영 세션이 이미 PR 에 실은 카드에는 그 PR 주소(inPr)를 붙인다 — 화면이 「PR 머지 대기」를 띄운다(사용자 「이것은 왜 자동으로 처리되지 않은거지 ?」).
-    const prs = autorun.prOf().fresh;
-    list = list.map((e) => (prs.has(String(e.id)) ? Object.assign({}, e, { inPr: prs.get(String(e.id)) }) : e));
+    list = withInPr(list, autorun.prOf().fresh);   // [2026-12-05] 자동 반영 PR 에 실린 카드 표시(머지 없이 닫힌 PR 은 빼고, 머지된 PR 은 inPrState 로)
     res.json({ ok: true, count: list.length, items: list, last: freshScanner.readStatus() });
   } catch (e) { res.status(500).json({ ok: false, error: String(e.message || e) }); }
 });
@@ -1545,8 +1560,7 @@ router.get('/api/legal/mok-audit', adminAuth.requireAdminToken, (req, res) => {
     const status = req.query.status || 'pending';
     let list = adminQueues.readJsonl(mokScanner.QUEUE_FILE).reverse();
     if (status !== 'all') list = list.filter((e) => (e.status || 'pending') === status);
-    const prs = autorun.prOf().mok;   // [2026-12-05] PR 에 실린 카드 표시 — 위 freshness 와 같다
-    list = list.map((e) => (prs.has(String(e.id)) ? Object.assign({}, e, { inPr: prs.get(String(e.id)) }) : e));
+    list = withInPr(list, autorun.prOf().mok);   // [2026-12-05] 자동 반영 PR 에 실린 카드 표시(머지 없이 닫힌 PR 은 빼고, 머지된 PR 은 inPrState 로)
     // running: 지금 도는 점검({startedAt, phase} · 없으면 null) — `last` 는 끝난 점검이라 도는 동안 옛 결과다(3-90).
     res.json({ ok: true, count: list.length, items: list, last: mokScanner.readStatus(), running: mokScanner.scanState() });
   } catch (e) { res.status(500).json({ ok: false, error: String(e.message || e) }); }

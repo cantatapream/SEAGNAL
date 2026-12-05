@@ -210,6 +210,8 @@ for (const name of GEN) {
   const plain = String(C.freshnessCardHTML(SPEC.freshnessCardHTML.make('pending')) || '');
   const done = String(C.freshnessCardHTML(Object.assign(SPEC.freshnessCardHTML.make('done'), { inPr: U })) || '');
   const bad = String(C.freshnessCardHTML(Object.assign(SPEC.freshnessCardHTML.make('pending'), { inPr: 'javascript:alert(1)' })) || '');
+  const mg = String(C.freshnessCardHTML(Object.assign(SPEC.freshnessCardHTML.make('pending'), { inPr: U, inPrState: 'merged' })) || '');
+  ok('⑪ 이미 머지된 PR 이면 「머지됨 — 배포 뒤 다음 점검에서 닫힘」(독립 검토 A)', mg.indexOf('PR #1618 머지됨') >= 0 && mg.indexOf('머지 대기') < 0);
   ok('⑪ inPr 없음·닫힌 카드·GitHub PR 주소가 아닌 값은 안내를 안 띄운다', plain.indexOf('머지 대기') < 0 && done.indexOf('머지 대기') < 0 && bad.indexOf('머지 대기') < 0 && bad.indexOf('javascript:') < 0);
 }
 

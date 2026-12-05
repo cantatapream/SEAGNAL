@@ -497,12 +497,14 @@ const TR = (n, needs, extra) => Object.assign({ pr_url: URL(n), run_id: RUN, nee
         g.m.track(TR(21, ['x']), OWN); await quiet(() => g.time.advance(5 * MIN)); assert.equal(g.m.list().prs[0].status, 'needs_human');
         g.m.start();
         g.gh.pr = prJson({ mergeable: false, mergeable_state: 'dirty' });   // 그 뒤 main 이 움직여 충돌
-        await quiet(() => g.time.advance(29 * MIN)); assert.deepEqual(h.calls, [], '30분 전에는 아직');
-        await quiet(() => g.time.advance(2 * MIN)); assert.deepEqual(h.calls, [21], '30분에 다시 읽어 맡김');
+        await quiet(() => g.time.advance(1 * MIN)); assert.deepEqual(h.calls, [], '켠 직후엔 아직');
+        await quiet(() => g.time.advance(2 * MIN)); assert.deepEqual(h.calls, [21], '켠 뒤 2분에 첫 번 — 배포로 자주 다시 켜져도 돈다(독립 검토 B)');
+        assert.equal(g.m.statusOf(21), 'conflict_fixing'); assert.equal(g.m.statusOf(999), null);
         const reads = () => g.gh.calls.filter((x) => /\/pulls\/21$/.test(x.url) && x.method === 'GET').length, r0 = reads();
         await quiet(() => g.time.advance(31 * MIN)); assert.ok(reads() > r0, '다음 30분에도 다시 읽는다');
         g.m.start(); const before = g.time.pending(); g.m.start(); assert.equal(g.time.pending(), before, 'start 를 여러 번 불러도 타이머는 하나');
         const k = make({ env: { FLY_APP_NAME: 'seagnal-server' } }); k.m.start(); await quiet(() => k.time.advance(31 * MIN)); assert.equal(k.gh.calls.length, 0, '열쇠가 없으면 GitHub 를 부르지 않는다');
+        g.gh.pr = prJson({ mergeable: true }); const r1 = reads(); await quiet(() => g.time.advance(30 * MIN)); assert.ok(reads() > r1, '그 뒤에는 30분마다');
     });
 
     fs.rmSync(tmp, { recursive: true, force: true });
