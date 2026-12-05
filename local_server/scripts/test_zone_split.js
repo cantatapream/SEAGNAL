@@ -491,6 +491,13 @@ const info = (lv) => ({ wrnTp: 'V', wrnTpNm: '풍랑', wrnLvlNm: lv, tmFc: '2026
         ok('새 8곳: 지도 이동 중심을 위경도로 되돌리면 자기 경계 안(깜빡임이 이웃 구역에 가지 않는다 — 옛 남해동부안쪽 중심은 중간 안이었다)', offC.length === 0, offC);
         const offW = NEW8.filter((n) => { const w = windyNames.find((x) => x.n === n); return !inF([w.lon, w.lat], fc.features.find((f) => nm(f) === n)); });
         ok('새 8곳: 윈디 좌표가 자기 경계 안', offW.length === 0, offW);
+        // 2026-12-05 사용자 확정: 시정(소해구)은 육지·섬이 있는 구역만, 파고·풍속(대해구)은 8곳 모두 따로 지정
+        const byName = (n) => Object.values(grid).find((z) => z.name === n);
+        const LAND4 = ['서해중부북쪽안쪽먼바다', '서해중부남쪽안쪽먼바다', '남해동부안쪽먼바다', '남해동부중간먼바다'];
+        const badSm = NEW8.filter((n) => (byName(n).smallZones.length > 0) !== LAND4.includes(n));
+        ok('새 8곳: 시정 칸(소해구)은 육지·섬 있는 4곳에만 있고 바깥 4곳은 비었다', badSm.length === 0, badSm);
+        const noMaj = NEW8.filter((n) => !(byName(n).majorZones.length > 0));
+        ok('새 8곳: 파고·풍속 칸(대해구)을 따로 지정했다(시정 칸을 따라가지 않게)', noMaj.length === 0, noMaj);
     }
 
     ZS._forceForTest(null);
