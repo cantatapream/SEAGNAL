@@ -298,15 +298,26 @@ const hhmm = t => { const s = String(t).padStart(4, '0'); return s.slice(0, 2) +
         if (window.OceanSheet.closeSheet) window.OceanSheet.closeSheet();
         await new Promise(r => setTimeout(r, 500)); map.renderSync();
         const px = map.getPixelFromCoordinate(ol.proj.fromLonLat([g.lon, g.lat]));
-        // 같은 좌표 지점은 위로 쌓인다 — 말풍선이 지점 수만큼 따로 있고(높이가 다르다), 맨 아래 것을 누른다
-        const same = map.getLayers().getArray().find(l => l.getZIndex() === 126).getSource().getFeatures().filter(f => { const q = f.get('tidePoint'); return q && q.lat.toFixed(5) === g.lat.toFixed(5) && q.lon.toFixed(5) === g.lon.toFixed(5); });
-        window.__stack = same.map(f => f.get('bUp') || 0).sort((a, b) => a - b);
+        // 같은 좌표 지점은 가까이서도 「○○ 등 N개소」 하나로 남고(사용자 「이거는 묶으면 되는거 아니야 ?」), 누르면 고르는 창이 뜬다 — 확대하지 않는다
+        const grp = map.getLayers().getArray().find(l => l.getZIndex() === 126).getSource().getFeatures().filter(f => (f.get('tideGroup') || []).includes(g));
+        const z0 = v.getZoom();
         T.tryHandleMapClick(map, { pixel: [px[0], px[1] - 12] });
+        await new Promise(r => setTimeout(r, 300));
+        const m = document.getElementById('tp-pick-modal'), items = m ? [...m.querySelectorAll('.tp-pick-item')] : [];
+        window.__pick = { groups: grp.length, label: grp[0] && grp[0].get('bMain') + grp[0].get('bSub'), shown: !!m && getComputedStyle(m).display !== 'none', names: items.map(b => b.textContent), zoomSame: v.getZoom() === z0,
+          title: m && m.querySelector('.tp-pick-title').textContent, h: items[0] && items[0].getBoundingClientRect().height };
+        const want = items.find(b => b.textContent === '통영죽도'); if (want) want.click();
+        await new Promise(r => setTimeout(r, 400));
+        window.__pick.closed = getComputedStyle(m).display === 'none'; window.__pick.sheet = document.getElementById('ocean-bottom-sheet').classList.contains('open');
         const picked = T.pointAt(g.lat, g.lon);
-        return { stack: window.__stack, n: others.length, picked: picked && picked.name, ids: [g.id].concat(others.map(o => o.id)) , pid: picked && picked.id };
+        return { pick: window.__pick, n: others.length, picked: picked && picked.name, ids: [g.id].concat(others.map(o => o.id)) , pid: picked && picked.id };
       });
       assert.ok(r.n >= 1, '같은 좌표 지점이 없어졌다 — 사례를 바꿀 것'); assert.ok(r.ids.includes(r.pid), JSON.stringify(r));
-      assert.equal(r.stack.length, r.n + 1, JSON.stringify(r)); assert.equal(new Set(r.stack).size, r.stack.length, '같은 좌표 말풍선이 서로 다른 높이로 쌓인다: ' + r.stack);
+      const k = r.pick;
+      assert.equal(k.groups, 1, JSON.stringify(k)); assert.ok(new RegExp('^.+ 등 ' + (r.n + 1) + '개소$').test(k.label), k.label);
+      assert.ok(k.shown && k.zoomSame, '고르는 창이 뜨고 확대하지 않는다: ' + JSON.stringify(k));
+      assert.deepEqual(k.names.slice().sort(), ['고현항', '오비리', '통영죽도'].sort()); assert.equal(k.title, '같은 자리에 3곳이 있어요'); assert.ok(k.h >= 44, '이름 버튼 높이: ' + k.h);
+      assert.ok(k.closed && k.sheet, JSON.stringify(k)); assert.equal(r.picked, '통영죽도', '고른 지점이 시트 기준');
       // 누른 지점(_active)을 돌려준다 — 목록 순서상 마지막(오비리)으로 고정되지 않는다
       const again = await page.evaluate(async () => { const T = window.TidePoints, all = await T.loadIndex(); const g = all.find(p => p.name === '고현항'); return T.pointAt(g.lat, g.lon).name; });
       assert.equal(again, r.picked);
@@ -333,12 +344,14 @@ const hhmm = t => { const s = String(t).padStart(4, '0'); return s.slice(0, 2) +
         const z1 = v.getZoom(), sheet = document.getElementById('ocean-bottom-sheet').classList.contains('open');
         v.setZoom(15); map.renderSync(); await new Promise(r => setTimeout(r, 400));
         const near = src();
-        return { groups: grp.length, total, label, n, hit, z0, z1, sheet, nearGroups: near.filter(f => f.get('tideGroup')).length, nearOnes: near.length };
+        return { groups: grp.length, total, label, n, hit, z0, z1, sheet, nearSameOnly: near.filter(f => f.get('tideGroup')).every(f => { const a = f.get('tideGroup'); return a.every(q => Math.abs(q.lat - a[0].lat) < 1e-3 && Math.abs(q.lon - a[0].lon) < 1e-3); }),
+          nearTotal: near.reduce((n, f) => n + (f.get('tideGroup') ? f.get('tideGroup').length : 1), 0) };
       }, mok);
       assert.ok(r.groups > 0, JSON.stringify(r)); assert.equal(r.total, index.length, '묶음+낱개 = 전체 지점: ' + JSON.stringify(r));
       assert.ok(new RegExp('^.+ 등 ' + r.n + '개소$').test(r.label) && r.n >= 2, r.label);
       assert.ok(r.hit && r.z1 >= r.z0 + 1 && !r.sheet, '묶음을 누르면 확대만 한다: ' + JSON.stringify(r));
-      assert.equal(r.nearGroups, 0); assert.equal(r.nearOnes, index.length);
+      // 가까이서는 거리로 묶지 않는다 — 남는 묶음은 같은 자리 지점뿐이고 지점은 하나도 안 빠진다
+      assert.ok(r.nearSameOnly, JSON.stringify(r)); assert.equal(r.nearTotal, index.length);
     });
 
     await check('⑥-2 즐겨찾기 — 조석 지점 시트의 ☆ 로 켜고 끈다 · 묶이지 않고 따로(붙어 있어도 각각) · 전국 화면에서도 보인다 · 하단 즐겨찾기 줄에는 안 들어간다', async () => {

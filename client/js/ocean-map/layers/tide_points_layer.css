@@ -20,6 +20,15 @@
     background: #0f2147; color: #e8eef9; border-radius: 14px; overflow: hidden; box-shadow: 0 8px 30px rgba(0, 0, 0, 0.5);
 }
 .tp30-close { background: none; border: 0; color: #e8eef9; font-size: 24px; line-height: 1; padding: 0 4px; }
+/* 같은 자리 지점 고르는 창 — 월별 창과 같은 틀(.tp30-modal·.tp30-box), 이름 버튼은 손가락으로 누르기 쉽게 높이 46px */
+.tp-pick-box { max-width: 320px; }
+.tp-pick-head { display: flex; align-items: center; justify-content: space-between; padding: 12px 10px 8px 16px; font-size: 15px; font-weight: 700; color: #9fd3ff; }
+.tp-pick-list { display: flex; flex-direction: column; gap: 8px; padding: 4px 14px 16px; overflow-y: auto; }
+.tp-pick-item {
+    min-height: 46px; padding: 0 14px; border-radius: 10px; border: 1px solid rgba(159, 211, 255, 0.35);
+    background: rgba(255, 255, 255, 0.07); color: #e8eef9; font-size: 15px; font-weight: 600; text-align: left;
+}
+.tp-pick-item:active { background: rgba(30, 136, 229, 0.35); }
 .tp30-body { overflow-y: auto; padding: 0 6px 10px; }
 .tp30-wait { padding: 30px 0; text-align: center; color: #9fb3d9; }
 .tp30-table { width: 100%; border-collapse: collapse; font-size: 12px; text-align: center; }

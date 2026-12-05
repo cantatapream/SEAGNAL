@@ -58,8 +58,7 @@
     var REGION_MAX_ZOOM = 9.5;   // 이보다 멀면 구역 말풍선, 가까우면 지점·묶음 말풍선
     var LS_FAV = 'seagnal_tide_fav_v1';   // 즐겨찾기한 지점 id 목록(기기 저장소) — 해양종합정보 위치 즐겨찾기(하단 줄)와 따로 둔다
     var GROUP_PX = [92, 34];     // 말풍선 하나가 차지하는 화면 크기(가로·세로 화면점) — 이 안에 드는 지점은 한 묶음. 없으면 말풍선이 서로 덮어 못 누른다
-    var SPLIT_ZOOM = 14.5;       // 이보다 가까우면 묶지 않는다 — 같은 좌표 지점은 아무리 확대해도 안 갈라지므로 여기서 위로 쌓아 다 보인다
-    var STACK_PX = 27;           // 같은 자리 지점을 위로 쌓는 간격(말풍선 높이 24 + 틈)
+    var SPLIT_ZOOM = 14.5;       // 이보다 가까우면 거리로 묶지 않는다 — 없으면 같은 좌표 지점 묶음은 눌러도 끝없이 확대만 된다(여기부터는 고르는 창)
     var SHAPE_KM = 60;           // 구역 말풍선 자리는 대표항 60km 안 지점의 가운데 — 백령도·이어도·독도 같은 먼 섬이 자리를 끌고 가지 않게(소속은 그대로)
 
     var _on = false, _map = null, _points = null, _byKey = {}, _loading = null;
@@ -299,15 +298,15 @@
         return (_imgCache[key] = { img: cv, scale: 1 / dpr });
     }
     var _styleCache = {};
-    /** 말풍선 스타일 — 꼬리 끝이 지점 자리. up = 같은 자리 지점을 위로 쌓을 때 올리는 화면점 */
-    function _bubbleStyle(main, sub, kind, up) {
-        var key = kind + '|' + main + '|' + sub + '|' + (up || 0);
+    /** 말풍선 스타일 — 꼬리 끝이 지점 자리 */
+    function _bubbleStyle(main, sub, kind) {
+        var key = kind + '|' + main + '|' + sub;
         if (_styleCache[key]) return _styleCache[key];
         var b = _bubble(main, sub, kind);
-        return (_styleCache[key] = new ol.style.Style({ image: new ol.style.Icon({ img: b.img, scale: b.scale, anchor: [0.5, 1], displacement: [0, up || 0] }) }));
+        return (_styleCache[key] = new ol.style.Style({ image: new ol.style.Icon({ img: b.img, scale: b.scale, anchor: [0.5, 1] }) }));
     }
     /** 레이어 공통 스타일 함수 — 피처에 적어 둔 글·종류로 말풍선을 고른다 */
-    function _featStyle(f) { return _bubbleStyle(f.get('bMain'), f.get('bSub') || '', f.get('bKind'), f.get('bUp')); }
+    function _featStyle(f) { return _bubbleStyle(f.get('bMain'), f.get('bSub') || '', f.get('bKind')); }
     function _feat(coord, main, sub, kind, props) {
         var f = new ol.Feature({ geometry: new ol.geom.Point(coord) });
         f.set('bMain', main); f.set('bSub', sub); f.set('bKind', kind);
@@ -342,7 +341,8 @@
 
     /**
      * 지점·묶음·즐겨찾기 말풍선을 지금 축척에 맞게 다시 만든다. 축척이 그대로면 하지 않는다(force 면 한다 — 즐겨찾기가 바뀌었을 때).
-     *  · SPLIT_ZOOM 보다 가까우면 묶지 않고 하나씩. 같은 자리(화면 14점 안)에 겹치는 지점은 위로 쌓는다(같은 좌표 지점이 19묶음 39곳 있다).
+     *  · SPLIT_ZOOM 보다 가까우면 묶지 않고 하나씩. 다만 같은 자리(화면 14점 안)에 겹치는 지점은 「○○ 등 N개소」로 남는다
+     *    (같은 좌표 지점이 19묶음 39곳 — 사용자 2026-12-05 「이거는 묶으면 되는거 아니야 ? 등 0개소 처럼 말이야.」). 그 묶음을 누르면 고르는 창이 뜬다.
      *  · 그보다 멀면 groupPoints 로 묶어 「○○ 등 N개소」
      */
     function _refreshBubbles(force) {
@@ -358,10 +358,15 @@
         groupPoints(_points, res, fav).forEach(function (g) {
             if (g.pts.length === 1) { feats.push(_feat([g.rep.mx, g.rep.my], g.rep.name, '', 'pt', { tidePoint: g.rep })); return; }
             if (z < SPLIT_ZOOM) { feats.push(_feat([g.x, g.y], g.rep.name, ' 등 ' + g.pts.length + '개소', 'grp', { tideGroup: g.pts })); return; }
-            g.pts.forEach(function (p, i) {
-                var k = 0, j;
-                for (j = 0; j < i; j++) if (Math.abs(g.pts[j].mx - p.mx) < 14 * res && Math.abs(g.pts[j].my - p.my) < 14 * res) k++;
-                feats.push(_feat([p.mx, p.my], p.name, '', 'pt', { tidePoint: p, bUp: k * STACK_PX }));
+            // 가까운 축척 — 거리로는 묶지 않되, 같은 자리(화면 14점 안)에 겹친 지점끼리만 「○○ 등 N개소」로 남긴다
+            var same = [];
+            g.pts.forEach(function (p) {
+                var s0 = same.filter(function (c) { return Math.abs(c[0].mx - p.mx) < 14 * res && Math.abs(c[0].my - p.my) < 14 * res; })[0];
+                if (s0) s0.push(p); else same.push([p]);
+            });
+            same.forEach(function (c) {
+                if (c.length === 1) feats.push(_feat([c[0].mx, c[0].my], c[0].name, '', 'pt', { tidePoint: c[0] }));
+                else feats.push(_feat([c[0].mx, c[0].my], c[0].name, ' 등 ' + c.length + '개소', 'grp', { tideGroup: c }));
             });
         });
         _bubbleLayer.getSource().addFeatures(feats);
@@ -383,8 +388,49 @@
         });
     }
 
+    /** 그 지점의 바텀시트를 연다(누른 지점을 기억 — 같은 좌표에 지점이 여럿이라 좌표만으론 못 가린다) */
+    function _openPoint(p) {
+        _active = p;
+        if (typeof window.showOceanBottomSheet === 'function') window.showOceanBottomSheet(p.lat, p.lon, { tidePoint: p });
+    }
+    function _closePick() {
+        var m = document.getElementById('tp-pick-modal');
+        if (m) m.style.display = 'none';
+        if (window.PopupStack) window.PopupStack.remove('tp-pick');
+    }
     /**
-     * 지도 클릭 — 지점 말풍선이면 바텀시트, 묶음이면 풀릴 만큼 확대, 구역이면 그 구역으로 확대. 처리했으면 true.
+     * 같은 자리에 있는 지점 가운데 하나를 고르는 창. 이름을 누르면 그 지점의 바텀시트가 열린다.
+     * 예: _openPick([{name:'고현항',…},{name:'통영죽도',…},{name:'오비리',…}])
+     * [연계] ← tryHandleMapClick(가까운 축척의 묶음 말풍선) / → window.PopupStack(뒤로가기로 닫힘) · 틀은 월별 창(.tp30-modal·.tp30-box)과 같다
+     */
+    function _openPick(pts) {
+        var m = document.getElementById('tp-pick-modal');
+        if (!m) {
+            m = document.createElement('div');
+            m.id = 'tp-pick-modal'; m.className = 'tp30-modal';
+            m.innerHTML = '<div class="tp30-box tp-pick-box"><div class="tp-pick-head"><span class="tp-pick-title"></span><button type="button" class="tp30-close" aria-label="닫기">×</button></div><div class="tp-pick-list"></div></div>';
+            m.addEventListener('click', function (e) {
+                var b = e.target.closest('.tp-pick-item');
+                if (b) { var p = m.__pts[+b.getAttribute('data-i')]; _closePick(); if (p) _openPoint(p); return; }
+                if (e.target === m || e.target.closest('.tp30-close')) _closePick();
+            });
+            document.body.appendChild(m);
+        }
+        m.__pts = pts;
+        m.querySelector('.tp-pick-title').textContent = '같은 자리에 ' + pts.length + '곳이 있어요';
+        var list = m.querySelector('.tp-pick-list');
+        list.textContent = '';
+        pts.forEach(function (p, i) {
+            var b = document.createElement('button');
+            b.type = 'button'; b.className = 'tp-pick-item'; b.setAttribute('data-i', i); b.textContent = (isFav(p.id) ? '★ ' : '') + p.name;
+            list.appendChild(b);
+        });
+        m.style.display = 'flex';
+        if (window.PopupStack) window.PopupStack.push('tp-pick', _closePick);
+    }
+
+    /**
+     * 지도 클릭 — 지점 말풍선이면 바텀시트, 묶음이면 풀릴 만큼 확대(같은 자리 묶음은 고르는 창), 구역이면 그 구역으로 확대. 처리했으면 true.
      * 겹친 말풍선은 맨 위(즐겨찾기 → 지점·묶음 → 구역) 것이 받는다.
      * [연계] ← ocean_map.js handleMapClick (기상부이 처리 앞)
      * @param {ol.Map} map @param {object} evt - ol 클릭 이벤트 @returns {boolean}
@@ -399,13 +445,11 @@
             var r = view.getResolutionForExtent(ext, [size[0] * w, size[1] * h]);
             return { center: ol.extent.getCenter(ext), zoom: r > 0 ? view.getZoomForResolution(r) : Infinity };
         };
-        if (p) {
-            _active = p;
-            if (typeof window.showOceanBottomSheet === 'function') window.showOceanBottomSheet(p.lat, p.lon, { tidePoint: p });
-            return true;
-        }
+        if (p) { _openPoint(p); return true; }
         if (grp) {
-            // 묶음이 풀리게: 지점들이 화면에 다 들어오는 축척, 적어도 한 단계는 확대, 많아야 「묶지 않는 축척」 바로 위(같은 좌표 지점은 거기서 위로 쌓인다)
+            // 이미 가까운 축척인데도 묶여 있으면 같은 자리 지점들이다 — 확대해도 안 갈라지니 고르는 창을 띄운다
+            if (view.getZoom() >= SPLIT_ZOOM) { _openPick(grp); return true; }
+            // 묶음이 풀리게: 지점들이 화면에 다 들어오는 축척, 적어도 한 단계는 확대, 많아야 「묶지 않는 축척」 바로 위
             var g = fit(grp, 0.6, 0.4);
             view.animate({ center: g.center, zoom: Math.min(SPLIT_ZOOM + 0.5, Math.max(view.getZoom() + 1, g.zoom)), duration: 400 });
             return true;
