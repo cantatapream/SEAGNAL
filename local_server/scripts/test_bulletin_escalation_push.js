@@ -237,6 +237,14 @@ const quiet = async (fn) => { const o = console.log, w = console.warn; console.l
         ok('관심 해역만 남기고도 예상시점·출처는 그대로 간다', mine.length === 1 && mine[0].zones.join() === '제주도남서쪽안쪽먼바다' && mine[0].escWhen === 'X' && mine[0].escSource === '통보문', mine);
     }
 
+    {   // 3차 독립 검토(발송 창구를 실제로 돌림): 시점이 다른 해역 3~4곳이면 본문이 165자를 넘어 끝줄이 잘린다 → 기존 특보 푸시처럼 나눠 보낸다
+        const long = H.generateMessage({ templateId: 'escalation', typeName: '풍랑', level: '경보', showChildZones: true, items: [1, 2, 3, 4, 5].map((i) => ({ zones: ['제주도남쪽바깥먼바다', '제주도남서쪽안쪽먼바다'], escWhen: `12월 ${i}일 새벽(00시~06시)`, escSource: '통보문' })) });
+        const parts = H.paginateByZoneBlocks(long.title, long.body);
+        ok('긴 본문은 (1/N) 으로 나뉜다 — 해역 줄과 「- 예상시점」 줄이 갈라지지 않고, 끝줄 ※ 는 마지막 쪽에 한 번만', parts.length > 1 && parts[0].title === '🔺 풍랑 경보 격상 가능성 (1/' + parts.length + ')' && parts.every((p) => p.body.split('\n').filter((l) => l.startsWith('ㅇ')).length === p.body.split('\n').filter((l) => l.startsWith('   - 예상시점')).length) && parts.filter((p) => p.body.includes('※')).length === 1 && /※ 기상청 통보문 기준/.test(parts[parts.length - 1].body), parts);
+        const push = fs.readFileSync(path.join(__dirname, '..', 'routes', 'push.js'), 'utf8');
+        ok('발송 창구가 격상 가능성 푸시도 나눠 보낸다(PAGINATE_TIDS) · 짧은 본문은 그대로 한 통', /'ef_extend', 'yn_extend',\s*\n\s*'escalation', 'escalation_change'/.test(push) && H.paginateByZoneBlocks('t', H.generateMessage({ templateId: 'escalation', typeName: '풍랑', level: '경보', items: [{ zones: ['울산앞바다'], escWhen: '', escSource: '통보문' }] }).body).length === 1);
+    }
+
     console.log('D. 발송 창구·앱 연결(소스 확인)');
     {
         const push = fs.readFileSync(path.join(__dirname, '..', 'routes', 'push.js'), 'utf8');

@@ -481,7 +481,8 @@ router.post('/api/push-custom', requireAdminOrInternal, async (req, res) => {
                         'time_ef_change', 'time_yn_change',
                         'child_time_ef_change', 'child_time_yn_change',
                         'time_yn_confirm',
-                        'ef_extend', 'yn_extend'
+                        'ef_extend', 'yn_extend',
+                        'escalation', 'escalation_change'   // 격상 가능성 — 시점이 다른 해역 3~4곳이면 165자를 넘는다(끝줄 ※ 는 마지막 쪽에 붙는다)
                     ];
                     const shouldPaginate = isManualGroupSend && payload &&
                         PAGINATE_TIDS.includes(payload.templateId);
