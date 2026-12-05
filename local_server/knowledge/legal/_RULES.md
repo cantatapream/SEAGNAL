@@ -94,7 +94,7 @@ bash scripts/refactor/verify_all.sh      # 게이트 + 스위트 전부
 | **파일 헤더** — 역할(초보자용 1~3줄) + `[연계]` + `[로드 순서]` | ⚠검사 없다 (`check_comment_only.js` 는 있으나 게이트에 안 걸려 있다) |
 | **함수 주석** — 무엇을 한다 + 예시 + `@param/@returns` + `[연계]` | ⚠검사 없다 |
 | **문서는 코드와 같은 커밋**에서 갱신 | ⚠검사 없다(규약) |
-| **설계도면 재생성** — 파일 추가·이동·삭제 시 `node scripts/refactor/gen_architecture.js > ARCHITECTURE.md` | ⚠검사 없다 — 게이트가 도면 최신성을 안 본다 |
+| **설계도면 재생성** — 파일 추가·이동·삭제 시 `node scripts/refactor/gen_architecture.js > ARCHITECTURE.md` | `V3-b` 설계도면 최신성(`gen_architecture.js --check`) — 2026-12-06 신설. 그 전에는 검사가 없었다 |
 | **로드 순서** — `index2.html` script 순서 = 실행 순서(번들러 없다) | `V3` 로드 순서 |
 | **커밋 전 게이트 통과** | `verify_all.sh`(CI 가 자동으로 돈다 — `.github/workflows/verify-all-gate.yml`) |
 | **화면을 뜯기 전에 시험을 깐다** — 특히 **관리자·운영자 화면**(아무도 비명을 안 지른다) | `test_admin_cards`(카드 7종) · `test_chat_render`(답변 렌더) |
@@ -200,10 +200,11 @@ bash scripts/refactor/verify_all.sh      # 게이트 + 스위트 전부
 
 <!-- 검사목록:시작 — `python3 scripts/refactor/gen_rulebook.py` 가 다시 쓴다. 손으로 고치지 않는다 -->
 
-### ⓐ 게이트 62 개 — `bash scripts/refactor/verify_all.sh` 가 한 번에 돈다
+### ⓐ 게이트 63 개 — `bash scripts/refactor/verify_all.sh` 가 한 번에 돈다
 
 | 검사 이름 | 무엇을 못박나 | 자 |
 |---|---|---|
+| `V3-b` | 설계도면 최신성(다시 만들면 저장된 것과 같은가) | `scripts/refactor/gen_architecture.js` |
 | `V5-0` | 계기판 최신성(색인이 위키보다 낡지 않았나) | `local_server/knowledge/legal/_dashboard/loop/index_fresh.py` |
 | `V5-3` | 근거 조문 표 무결성 | `local_server/knowledge/legal/_dashboard/loop/citation_table_scan.js` |
 | `V5-4` | 정답 페이지 도달 | `local_server/knowledge/legal/_dashboard/loop/page_eval.js` · `local_server/knowledge/legal/_dashboard/loop/context_eval.js` · `local_server/knowledge/legal/_dashboard/loop/reach_eval.js` |
@@ -487,7 +488,7 @@ bash scripts/refactor/verify_all.sh      # 게이트 + 스위트 전부
 |---|---|
 | 카파시 4 (단순함·외과수술식 변경) | 사람의 판단이다. 검토자가 본다 |
 | 파일 헤더·함수 주석 표준 | `check_comment_only.js` 가 있는데 **게이트에 안 걸려 있다** — 걸 수 있는 일감이다 |
-| `ARCHITECTURE.md` 재생성 | 도면 최신성을 재는 자가 없다 — `gen_architecture.js` 출력과 견주면 된다 |
+| ~~`ARCHITECTURE.md` 재생성~~ | ✅2026-12-06 검사가 생겼다 — `V3-b`(`gen_architecture.js --check`). 종전 메모: *도면 최신성을 재는 자가 없다 — `gen_architecture.js` 출력과 견주면 된다* |
 | 「없다·못 한다」에 확인 기록 | 대화·커밋 메시지 속 진술은 기계가 못 잡는다 |
 | `git add -A` 금지 | 훅으로 막을 수는 있으나 아직 없다 |
 | 병렬 경합 규칙 | 어떤 파일을 동시에 쓰는지 사후에만 안다 |
