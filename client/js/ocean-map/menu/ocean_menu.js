@@ -35,6 +35,7 @@
  *                    typhoon/ocean_typhoon.js(window.OceanTyphoon.hasActive·isVisible),
  *                    ocean-map/layers/shrt_forecast_layer.js(window._shrtForecastHasFrames),
  *                    ocean-map/layers/vsby_forecast_layer.js(window.VsbyRaster.frames),
+ *                    ocean-map/layers/tide_points_layer.js(「조석」 스위치 — #ocean-tide-points-toggle-btn 를 대신 누른다),
  *                    shared/ui/locate_toast.js(window.showLocateStyleNotice — 자료 없음 알림),
  *                    shared/utils/utils.js(window.withUsageSuppressed — 대신 누를 때 사용량 이중 집계 방지)
  *  - 서버 API      : GET /api/swimming-index (routes/fishing.js) — 개장 해수욕장 유무
@@ -69,6 +70,8 @@
         cur:   { label: '유향·유속', sel: '.ocean-overlay-btn[data-layer="current"]' },
         buoy:  { label: '기상부이', sel: '#ocean-buoy-toggle-btn' },
         grid:  { label: '해구기상', sel: '#ocean-marine-zone-toggle-btn' },
+        // 2026-12-05 사용자 「전체매뉴 … 조석 탭을 만들어서 넣고 해양기상정보 부분에」 — 바다타임 지점 구역·핀(tide_points_layer.js)
+        tide:  { label: '조석', sel: '#ocean-tide-points-toggle-btn' },
         wx:    { label: '천기', sel: null },
         cctv:  { label: 'CCTV', sel: '#ocean-cctv-toggle-btn' }
     };
@@ -98,7 +101,7 @@
     var FOLDERS = [
         { id: 'wx', title: '해양기상정보', rows: [
             { kind: 'sw', id: 'zone' }, { kind: 'sw', id: 'typh' }, { kind: 'sw', id: 'wav' }, { kind: 'sw', id: 'wind' },
-            { kind: 'sw', id: 'cur' }, { kind: 'sw', id: 'buoy' }, { kind: 'sw', id: 'grid' }, { kind: 'sw', id: 'wx' }
+            { kind: 'sw', id: 'cur' }, { kind: 'sw', id: 'buoy' }, { kind: 'sw', id: 'grid' }, { kind: 'sw', id: 'tide' }, { kind: 'sw', id: 'wx' }
         ] },
         { id: 'safe', title: '해양안전정보', rows: [
             { kind: 'view', id: 'navw' }, { kind: 'view', id: 'risk' },
@@ -171,7 +174,7 @@
     // 둘째 이름은 2026-11-23 에 한 줄로 합치기 전의 옛 id — 서버에 저장돼 있던 옛 차단 값도 그대로 통하게 한다.
     var BLOCK_IDS = {
         zone: ['ov-warn-zone', 'ov-warn-active'], typh: ['ov-typhoon'], wav: ['ov-wave'], wind: ['ov-wind'], cur: ['ov-current'],
-        buoy: ['ov-buoy'], grid: ['ov-marine-zone'], wx: ['ov-other-wx', 'ov-vsby'], cctv: ['ov-cctv'],
+        buoy: ['ov-buoy'], grid: ['ov-marine-zone'], tide: ['ov-tide-points'], wx: ['ov-other-wx', 'ov-vsby'], cctv: ['ov-cctv'],
         navw: ['sf-navwarn'], risk: ['sf-risk'], accShip: ['sf-accident'], accPerson: ['sf-accident'], accStat: ['sf-accident'],
         terr: ['sf-terrain'], mud: ['ov-mudflat'], ban: ['sf-banzone'], vts: ['sf-vts', 'sf-seaway'],
         fish: ['fishing'], surf: ['surfing'], scuba: ['scuba'], swim: ['swimming'], flat: ['mudflat'], part: ['sea-parting'], swell: ['swell']
@@ -266,7 +269,7 @@
     //   ALWAYS: 원래 버튼이 스스로 세지 않는 것 — 여기서 센다(특보구역·현황은 우리가 「현황」 버튼을 조용히 대신 눌러 원래 집계가 빠진다).
     //   DEFERRED: 원래 버튼이 스스로 세는 것 — 바로 켤 때는 그 버튼이 세고, [보기] 중이라 미뤄 둘 때만 여기서 센다
     //             (나중에 지도에 반영할 때는 조용히 대신 누르므로 그때는 안 세어진다).
-    var USAGE_SW_ALWAYS = { zone: 'ocean.warn_zone', buoy: 'ocean.buoy', grid: 'ocean.marine_zone', cctv: 'ocean.cctv' };
+    var USAGE_SW_ALWAYS = { zone: 'ocean.warn_zone', buoy: 'ocean.buoy', grid: 'ocean.marine_zone', tide: 'ocean.tide_points', cctv: 'ocean.cctv' };
     var USAGE_SW_DEFERRED = { wav: 'ocean.wave', wind: 'ocean.wind', cur: 'ocean.current', typh: 'ocean.typhoon' };
     var USAGE_VIEW = { accShip: 'safety.accident.ship', accPerson: 'safety.accident.person', accStat: 'safety.accident.stats' };
     function _track(key) { if (key && typeof window.trackUsage === 'function') window.trackUsage(key); }
@@ -327,7 +330,8 @@
     function _wantBase() {
         if (window.OceanTyphoon && window.OceanTyphoon.isVisible && window.OceanTyphoon.isVisible()) return 'osm';
         if (_liveOn('grid')) return 'rltm';
-        if (_liveOn('zone') || _liveOn('wav') || _liveOn('wind') || _liveOn('cur')) return 'coast';
+        // 조석 지점도 해안도 위에 그린다(2026-12-05 사용자 「해안도를 사용」)
+        if (_liveOn('zone') || _liveOn('wav') || _liveOn('wind') || _liveOn('cur') || _liveOn('tide')) return 'coast';
         return null;
     }
     /**

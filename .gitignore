@@ -265,3 +265,13 @@ local_server/data/bulletin_escalation_ai.json.tmp
 
 # 앱 최신 버전 정보 — 관리자 센터 [적용]이 서버 볼륨에 쓴다(services/app_version_store.js). 처음 값은 client/app_version.json
 local_server/data/app_version.json
+# 통보문 기준 전환(2026-11-30) — 런타임 상태(Fly.io 볼륨): 특보 기준 스위치 · 통보문 기준 실행기 상태 · MMIS 그림자 특보현황
+local_server/data/warning_source.json
+local_server/data/warning_source.json.tmp
+local_server/data/bulletin_live_state.json
+local_server/data/bulletin_live_state.json.tmp
+local_server/data/weather_alerts_mmis.json
+local_server/data/weather_alerts_mmis.json.tmp
+
+# 서비스워커 해시 목록 — 빌드(Dockerfile)가 만든다(local_server/scripts/build_sw_manifest.js). 커밋하지 않는다.
+client/sw_manifest.json

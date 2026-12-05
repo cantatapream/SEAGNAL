@@ -82,6 +82,7 @@ function baseParents(name) {
  * [연계] ← readHead · readBulletin(이 파일). lifecycle_check.expand 는 묶음 이름의 「제외」를 무시한다(정식 칸에는 그런 표현이 0건이라 거기서는 문제가 없다).
  */
 function resolve(token) {
+    token = require('../config/zone_split').innerText(token);   // 새 표시 이름 「전남광주…앞바다」도 같은 해역으로 — 괄호 안 이름까지(2026-11-30)
     const m = String(token || '').match(/^([^()]+)(?:\(([^()]*)\))?$/);
     if (!m) return null;
     const base = baseParents(nz(m[1])), inner = nz(m[2] || '');

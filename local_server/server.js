@@ -139,6 +139,7 @@ try {
 //   이 없어졌고, 결과적으로 brotli 만 우선 동작했었다 (gzip 클라이언트
 //   는 무의미한 fallback 경로로 흘러갔음).
 // ============================================================================
+const { contentEtag } = require('./services/static_etag');   // 정적 파일 ETag 를 내용 해시로
 const STATIC_GZIP_OPTS = {
     enableBrotli: true,
     orderPreference: ['br', 'gzip'],        // brotli 우선, 없으면 gzip (표준 encodingName)
@@ -172,7 +173,13 @@ const STATIC_GZIP_OPTS = {
         //   3) 이미지 → 7일 캐시(가끔 교체되므로 만료 후 재검증).
         //   4) 그 외 → 안전하게 no-cache.
         //   [주의] fonts.css 자체는 .css(1번)라 no-cache — 폰트 '파일'만 immutable.
+        // [2026-12-05] ETag 를 「크기+mtime」이 아니라 **파일 내용**으로 — 배포마다 mtime 이 바뀌어 안 바뀐 파일까지
+        //   전부 다시 내려가던 것을 막는다(services/static_etag.js). lastModified:false 는 그 짝이다 —
+        //   fresh@0.5.2 가 If-Modified-Since 도 함께 견줘, Last-Modified(=배포 시각)를 내면 표시가 같아도 304 가 안 된다.
+        lastModified: false,
         setHeaders: function (res, filePath) {
+            var contentTag = contentEtag(filePath);
+            if (contentTag) res.setHeader('ETag', contentTag);
             var p = filePath.replace(/\.(gz|br)$/i, '');
             if (/\.(js|css|html|json)$/i.test(p)) {
                 res.setHeader('Cache-Control', 'no-cache');
@@ -269,6 +276,9 @@ app.use(require('./routes/push'));
 app.use(require('./routes/push_test'));
 app.use(require('./routes/location_alert'));  // 위치기반 특보 경보 동의 기록 API (④)
 app.use(require('./routes/risk_errors'));  // 기존 관리자 토큰으로 보호된 사고예측 오류현황
+app.use(require('./routes/tide_year'));   // 관리자 「조석」 탭 — 다음 해 조석 1년치 수집·검토 세션(services/tide_year_job.design.md)
+// 지난 실행에서 남은 수집 자식이 살아 있으면 끝낸다 — 새 서버가 또 띄워 같은 파일에 둘이 쓰지 않게(설계 §9-4)
+try { require('./services/tide_year_job').get().boot(); } catch (e) { console.error('[tide_year] boot 실패:', e && e.message); }
 app.use(require('./routes/data_collection'));  // 관리자 점검 → 데이터 수집현황(수집 목록) — 같은 토큰 인증
 app.use(require('./routes/station_briefing'));  // 활동지점 안전 브리핑(파출소 관할) — 노출 판정·관리자 설정(같은 토큰 인증)
 app.use(require('./routes/bulletin_watch'));  // 통보문 관찰기 기록 내려받기(관리자 토큰) — 관찰용, 특보현황 안 바꿈
@@ -490,6 +500,8 @@ function _gracefulShutdown(signal) {
     } catch (e) {
         console.error('[shutdown] build-gzip 종료 실패:', e && e.message);
     }
+    // [조석 1년치 수집] 자식 프로세스(수집 도구)에도 SIGTERM — 받은 데까지는 도구가 파일에 남긴다(설계 §9-4)
+    try { require('./services/tide_year_job').get().stopAll(); } catch (e) { console.error('[shutdown] 조석 수집 자식 종료 실패:', e && e.message); }
     console.log(`🛑 ${signal} 수신 — graceful shutdown.`);
     process.exit(0);
 }
@@ -672,6 +684,9 @@ app.listen(PORT, '0.0.0.0', () => {
         //   - 빌드 완료 전 정적 자원 요청이 오면 .gz/.br 가 없어
         //     express-static-gzip 이 원본 파일로 자동 fallback (정상 응답).
         //   - mtime 비교로 이미 최신이면 빠르게 종료하므로 재시작 부담 미미.
+        //   - ★2026-12-05: 압축은 이제 이미지 빌드 때 끝낸다(Dockerfile 의 build-gzip 줄). 운영에서는
+        //     여기서 「이미 최신」으로 건너뛴다. 조석 지점 파일이 들어온 뒤 누를 양이 약 170MB 가 되어
+        //     배포마다 운영 머신이 17분 넘게 압축에 매달려 응답이 멈췄기 때문이다. 이 실행은 안전망으로 남긴다.
         //   - 자식 stdout/stderr 는 메인 로그로 그대로 흘려보낸다.
         //   - 자식 실패해도 서버는 계속 가동 (압축본 없는 상태로 동작).
         // ====================================================================

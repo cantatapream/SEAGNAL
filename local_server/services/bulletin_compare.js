@@ -18,7 +18,7 @@
  *                   data/custom_push_history.json(실제 보낸 푸시 — routes/push.js 가 씀) · services/push_helpers.generateMessage(문구)
  *  - 저장          : data/bulletin_compare/<KST 날짜>.jsonl(기록, 60일) · data/bulletin_compare/state.json(앞 상태 + 지금 다른 곳 표 diff)
  *  - 나를 쓰는 곳  : scheduler.js(통보문 기준 계산 다음 매분) · routes/bulletin_watch.js(GET /api/admin/bulletin-compare/report.md ·
- *                   GET /api/admin/bulletin-status 의 diff — 관리자 메인 「MMIS와 상이 N개소」 팝업) · 검사 test_bulletin_compare
+ *                   GET /api/admin/bulletin-status 의 diff · GET /api/admin/warning-source 의 diff — 관리자 「특보 기준」 칸의 「MMIS와 상이 N개소」. 메인 화면 팝업은 2026-11-30 없앰) · 검사 test_bulletin_compare
  * [로드 순서] 없음(서버 모듈)
  * ============================================================================
  */
@@ -27,6 +27,10 @@ const path = require('path');
 
 const DIR = path.join(__dirname, '..', 'data', 'bulletin_compare');
 const ALERTS_FILE = path.join(__dirname, '..', 'data', 'weather_alerts.json');
+// [통보문 기준 전환 2026-11-30] 통보문 기준으로 운영할 때 MMIS 쪽 특보현황은 그림자 파일에 있다(marine_warning_crawler 가 쓴다) — 그때 weather_alerts.json 은 통보문 기준이라 견줄 것이 못 된다.
+const ALERTS_MMIS_FILE = path.join(__dirname, '..', 'data', 'weather_alerts_mmis.json');
+const bulletinMode = () => { try { return require('./warning_source').isBulletin(); } catch (_) { return false; } };
+const mmisFile = () => (bulletinMode() ? ALERTS_MMIS_FILE : ALERTS_FILE);
 const PUSH_FILE = path.join(__dirname, '..', 'data', 'custom_push_history.json');
 const KEEP_DAYS = 60;
 const KST = (ms) => new Date(ms + 9 * 3600e3).toISOString().replace('Z', '+09:00');
@@ -202,6 +206,15 @@ function diffSnapshot(M, B, atMs, mmisAt) {
 // 범위 끝 비교용(연장 판정) — 예비 시간창 「2026년 11월 16일 오전(06시~12시)」 → 날짜·끝 시각 ms, 해제 예고 「17일 오전(09시~12시)」 → 일·끝 시(같은 달로 봄). 범위가 아니면 null.
 const winEnd = (t) => { const k = winKey(t); const m = k.match(/^(\d{4}-\d{2}-\d{2})\|\d+-(\d+)$/); return m ? Date.parse(m[1] + 'T00:00:00+09:00') + (+m[2]) * 3600e3 : null; };
 const clrEnd = (t) => { const k = clrKey(t); const m = k.match(/^(\d+)\|\d+-(\d+)$/); return m ? (+m[1]) * 100 + (+m[2]) : null; };
+/**
+ * 해제 예고가 더 늦어졌나(연장) — 해제 예고 글에는 달이 없어 「29일 밤 → 1일 밤」처럼 달(해)을 넘기면 일 숫자만으로는 거꾸로 읽힌다.
+ *   일이 15일 넘게 줄었으면 다음 달로, 15일 넘게 늘었으면 앞 달로 본다(해제 예고는 며칠 앞까지만 적는다 — 실자료 2025-01~2026-11 달 넘김 32건 모두 말일 무렵 → 초순).
+ *   없으면: 달 넘김 연장이 「🕐 해제시각 변경」으로 나간다(운영 2026-11-29 21:58 강원 제11-62호·대구 제11-71호 「29일 밤 → 1일 밤」 — 나중 과제 ⑧, 사용자 2026-11-30 「과제로 적어두고」 → 전환 때 고침).
+ * 예: clrLater(2924, 124) → true(29일 24시 → 다음 달 1일 24시) · clrLater(124, 2924) → false · clrLater(2412, 2418) → true
+ * @param {number} o 앞(일×100+끝 시)  @param {number} n 뒤  @returns {boolean}
+ * [연계] ← templateOf(이 파일)
+ */
+const clrLater = (o, n) => { const d = Math.floor(n / 100) - Math.floor(o / 100); return d < -15 ? true : d > 15 ? false : n > o; };
 
 /**
  * 통보문 쪽 단위 하나의 바뀜 → 실제 푸시와 같은 종류(templateId). 앱(push_sender·marine_warning_crawler)과 같은 규칙(2026-11-16 사용자 「앱과 맞춰」):
@@ -276,7 +289,7 @@ function templateOf(unit, before, after, parentNow, parentChanged) {
     if (before.level !== after.level) return { templateId: (LV[after.level] || 0) > (LV[before.level] || 0) ? 'level_upgrade_active' : 'level_downgrade_active', typeName: after.type, level: after.level, prevLevel: before.level };
     if (clrKey(before.clr) !== clrKey(after.clr)) {
         const o = clrEnd(before.clr), n = clrEnd(after.clr);
-        if (o != null && n != null && n > o) return isChild && parentChanged ? null : { templateId: 'yn_extend', typeName: after.type, level: after.level, oldTime: before.clr, newTime: after.clr };
+        if (o != null && n != null && clrLater(o, n)) return isChild && parentChanged ? null : { templateId: 'yn_extend', typeName: after.type, level: after.level, oldTime: before.clr, newTime: after.clr };
         return timeTp({ templateId: 'time_yn_change' }, { typeName: after.type, level: after.level });
     }
     return null;
@@ -284,15 +297,17 @@ function templateOf(unit, before, after, parentNow, parentChanged) {
 
 /**
  * 비교 기록기를 만든다. 검사에서는 읽는 곳(통보문 기준·MMIS·푸시 기록)·시계·저장 위치를 바꿔 끼운다.
- * @param {{getBulletin?: function(): object|null, getMmis?: function(): object|null, getMmisAt?: function(): string, getPushes?: function(): Array, now?: function(): number, dir?: string}} o
+ * @param {{getBulletin?: function(): object|null, getMmis?: function(): object|null, getMmisAt?: function(): string, getMmisMtime?: function(): number, getPushes?: function(): Array, now?: function(): number, dir?: string}} o
  *   getMmisAt = MMIS 자료를 마지막으로 쓴 시각(weather_alerts.json updatedAt) — 팝업 「근거 자료」 칸
  * @returns {{run: function(): object, readDay: function(string): Array, days: function(): string[], latestDiff: function(): object|null}}
  * [연계] ← module.exports · test_bulletin_compare
  */
 function createCompare({
     getBulletin = () => require('./bulletin_status').read(),
-    getMmis = () => { try { return JSON.parse(fs.readFileSync(ALERTS_FILE, 'utf8')).current; } catch (_) { return null; } },
-    getMmisAt = () => { try { return String(JSON.parse(fs.readFileSync(ALERTS_FILE, 'utf8')).updatedAt || ''); } catch (_) { return ''; } },
+    getMmis = () => { try { return JSON.parse(fs.readFileSync(mmisFile(), 'utf8')).current; } catch (_) { return null; } },
+    getMmisAt = () => { try { return String(JSON.parse(fs.readFileSync(mmisFile(), 'utf8')).updatedAt || ''); } catch (_) { return ''; } },
+    getMmisMtime = () => { try { return fs.statSync(mmisFile()).mtimeMs; } catch (_) { return 0; } },   // 견준 MMIS 쪽 파일을 마지막으로 쓴 때 — 전환 창구가 「되돌린 뒤 MMIS 가 다시 쓴 파일과 견줬나」를 본다
+    isBulletinMode = bulletinMode,
     getPushes = () => { try { const h = JSON.parse(fs.readFileSync(PUSH_FILE, 'utf8')); return Array.isArray(h) ? h : (h.history || []); } catch (_) { return []; } },
     now = () => Date.now(), dir = DIR,
 } = {}) {
@@ -312,7 +327,7 @@ function createCompare({
         const stat = { events: 0 };
         const emit = (ev) => { log(Object.assign({ atMs: t }, ev)); stat.events++; };
         if (!st) {   // 처음: 지금 상태를 기준으로만 남기고 바뀜·푸시는 세지 않는다
-            st = { ver: 2, mmis: M, bulletin: B, lastPushId: Math.max(0, ...pushes.map((p) => +p.id || 0)), mismatch: {}, diff: diffSnapshot(M, B, t, getMmisAt()) };
+            st = { ver: 2, mmis: M, bulletin: B, lastPushId: Math.max(0, ...pushes.map((p) => +p.id || 0)), mismatch: {}, diff: Object.assign(diffSnapshot(M, B, t, getMmisAt()), { mmisFileMs: getMmisMtime() }) };
             emit({ kind: 'baseline', mmis: Object.keys(M).length, bulletin: Object.keys(B).length, 설명: `비교 시작 — MMIS ${Object.keys(M).length}곳 · 통보문 ${Object.keys(B).length}곳에 특보·예비` });
             save(); return stat;
         }
@@ -378,7 +393,9 @@ function createCompare({
         }
         // ② 통보문 기준 가상 푸시(보내지 않음 — 같은 분·같은 종류는 한 묶음, 실제와 같은 문구 함수)
         const { generateMessage } = require('./push_helpers');
-        for (const v of Object.values(virtual)) {
+        //   통보문 기준으로 운영 중이면 가상 푸시를 적지 않는다 — 실제 푸시가 통보문 기준이라 아래 ③이 그것을 적는다(「통보문 기준 실제 푸시」).
+        const liveBulletin = isBulletinMode();
+        for (const v of liveBulletin ? [] : Object.values(virtual)) {
             // 자식 단독 종류(child_*)는 앱이 「자식 해역 보기」를 켠 사용자에게만 보낸다 — 비교 기록에서는 그 사용자 기준 문구로 남긴다
             const msg = generateMessage(/^child_/.test(v.templateId) ? Object.assign({ showChildZones: true }, v) : v);
             if (!msg.title) continue;
@@ -386,11 +403,11 @@ function createCompare({
         }
         // ③ 실제 MMIS 푸시(보낸 기록 — id 가 보낸 시각 ms)
         for (const p of pushes.filter((p) => (+p.id || 0) > st.lastPushId).sort((a, b) => a.id - b.id)) {
-            log({ atMs: Math.floor(+p.id), kind: 'mmis_push', title: p.title, content: p.content, target: p.target, count: p.count, tab: p.tab || '', 설명: `MMIS 기준 실제 푸시: ${p.title} (${p.target})` });
+            log({ atMs: Math.floor(+p.id), kind: liveBulletin ? 'bulletin_push' : 'mmis_push', title: p.title, content: p.content, target: p.target, count: p.count, tab: p.tab || '', 설명: `${liveBulletin ? '통보문' : 'MMIS'} 기준 실제 푸시: ${p.title} (${p.target})` });
             stat.events++;
             st.lastPushId = Math.max(st.lastPushId, +p.id);
         }
-        st.mmis = M; st.bulletin = B; st.diff = diffSnapshot(M, B, t, getMmisAt());   // 지금 다른 곳 표(관리자 메인 팝업)
+        st.mmis = M; st.bulletin = B; st.diff = Object.assign(diffSnapshot(M, B, t, getMmisAt()), { mmisFileMs: getMmisMtime() });   // 지금 다른 곳 표(관리자 메인 팝업)
         save(); prune();
         return stat;
     }
@@ -419,6 +436,7 @@ function reportMarkdown(events, day) {
     const isTyp = (e) => e.tab === 'typhoon' || (!e.tab && /🌀|태풍 반경/.test(String(e.title || '')));
     const isLoc = (e) => !isTyp(e) && (e.tab === 'location' || (!e.tab && /\[위치기반\]\s*해상특보/.test(String(e.title || ''))));
     const mp = events.filter((e) => e.kind === 'mmis_push');
+    const bp = events.filter((e) => e.kind === 'bulletin_push');   // 통보문 기준으로 운영한 동안의 실제 푸시(2026-11-30 전환 — run 의 ③)
     const real = mp.filter((e) => !isLoc(e) && !isTyp(e)), loc = mp.filter(isLoc), typ = mp.filter(isTyp), virt = events.filter((e) => e.kind === 'virtual_push');
     const zonesOf = (e) => String(e.target || '').split(/,\s*/).filter(Boolean);
     const used = new Set(), pairs = [];
@@ -441,6 +459,7 @@ function reportMarkdown(events, day) {
         `- 상태 바뀜: MMIS ${events.filter((e) => e.kind === 'change' && e.side === 'mmis').length}번 · 통보문 ${events.filter((e) => e.kind === 'change' && e.side === 'bulletin').length}번`,
         `- 푸시: MMIS 실제 ${real.length}건 · 통보문 가상 ${virt.length}건 · 짝이 맞은 것 ${pairs.filter((p) => p.v).length}건 · MMIS 만 ${pairs.filter((p) => !p.v).length}건 · 통보문만 ${lone.length}건`,
         `- 위치기반 경보(MMIS, 짝 맞추기에서 뺌): ${loc.length}건 — 아래 「위치기반 경보」 · 태풍 알림(짝 맞추기에서 뺌): ${typ.length}건`,
+        ...(bp.length ? [`- **통보문 기준으로 운영한 동안의 실제 푸시: ${bp.length}건**(위치기반·태풍 포함) — 이 동안에는 가상 푸시가 없고 MMIS 는 비교용으로만 계산했다. 아래 「시간순 기록」의 「통보문 기준 실제 푸시」 줄`] : []),
         `- 두 쪽 상태가 달랐다가 같아진 일: ${mis.length}번${mis.length ? ` (길이 중앙 ${mis.map((e) => e.minutes).sort((a, b) => a - b)[Math.floor(mis.length / 2)]}분)` : ''} · 지금도 다른 해역: ${Object.keys(open).length}곳`, '',
         '## 푸시 짝 맞추기 (같은 해역 · 6시간 안 가장 가까운 것)', '',
         '| MMIS 실제 | 통보문 가상 | 시간 차이 |', '|---|---|---|',
@@ -456,7 +475,7 @@ function reportMarkdown(events, day) {
         ...mis.map((e) => `- ${hm(e.at)}까지 ${e.unit}: ${e.minutes}분`),
         ...Object.values(open).map((e) => `- ${hm(e.at)}부터 지금까지 ${e.unit}: MMIS ${word(e.mmis)} / 통보문 ${word(e.bulletin)}`), '',
         '## 시간순 기록 (쉬운 설명)', '',
-        ...events.map((e) => `- ${hm(e.at)} ${e.설명 || e.kind}${e.kind === 'mmis_push' || e.kind === 'virtual_push' ? `\n  > ${String(e.content || '').replace(/\n/g, ' / ')}` : ''}`), '',
+        ...events.map((e) => `- ${hm(e.at)} ${e.설명 || e.kind}${e.kind === 'mmis_push' || e.kind === 'virtual_push' || e.kind === 'bulletin_push' ? `\n  > ${String(e.content || '').replace(/\n/g, ' / ')}` : ''}`), '',
         '## 부록: 원본 기록(한 줄 = 한 사건, JSON)', '', '```jsonl', ...events.map((e) => JSON.stringify(e)), '```', '',
     ];
     return out.join('\n');
@@ -464,4 +483,4 @@ function reportMarkdown(events, day) {
 
 let real = null;
 const getReal = () => (real = real || createCompare());
-module.exports = { upTemplate, run: () => getReal().run(), days: () => getReal().days(), readDay: (d) => getReal().readDay(d), latestDiff: () => getReal().latestDiff(), createCompare, flattenTree, templateOf, reportMarkdown, sig, pendingOf, winKey, clrKey, diffSnapshot, whyOf, mmisHm };
+module.exports = { upTemplate, run: () => getReal().run(), days: () => getReal().days(), readDay: (d) => getReal().readDay(d), latestDiff: () => getReal().latestDiff(), createCompare, flattenTree, templateOf, reportMarkdown, sig, sig1, pendingOf, winKey, clrKey, diffSnapshot, whyOf, mmisHm };

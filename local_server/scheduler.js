@@ -2633,6 +2633,10 @@ async function init() {
         const hm = `${String(kstDate.getHours()).padStart(2, '0')}:${String(kstDate.getMinutes()).padStart(2, '0')}`;
         const min = kstDate.getMinutes();
 
+        // [관리자 「조석」 탭] 다음 해 조석 1년치 — 1분마다 「지금 할 수 있는 단계」를 띄운다(TideBED 는 02:40~06:30, 한도 재시도 00:05·06:05·12:05·18:05 —
+        //   services/tide_year_job.js). 시작하지 않았으면 아무것도 안 한다. 실패해도 아래 다른 일은 계속.
+        try { require('./services/tide_year_job').get().tick(); } catch (e) { log(`⚠️ 조석 1년치 수집 틱 오류: ${e.message}`); }
+
         // 부이(sea_obs.php): 매시 5분, 35분 — J타입(기상1호 22003) baseline 유지용으로 그대로 운영
         if (min % 30 === 5) {
             collectBuoys();
@@ -2774,8 +2778,13 @@ async function init() {
                     try { escRefs = esc.run({ zones: st.zones }).refs; }
                     catch (err) { log(`⚠️ [bulletin_escalation] 오류: ${err.message}`); escRefs = (esc.read() || {}).refs || []; }
                     require('./services/bulletin_docs').sync({ trails: st.trails, bulletins: bulletinWatch.bulletins(), extra: escRefs }).catch(err => log(`⚠️ [bulletin_docs] 오류: ${err.message}`));
+                    // [통보문 기준 전환 2026-11-30] 스위치(services/warning_source)가 통보문 기준이면 여기서 앱 특보현황 파일을 쓰고 실제 푸시를 보낸다.
+                    //   MMIS 기준이면 아무것도 하지 않는다(종전대로 marine_warning_crawler 가 한다). 실패해도 비교 기록은 그대로 간다.
+                    return require('./services/bulletin_live').tick(st).catch(err => log(`⚠️ [bulletin_live] 오류: ${err.message}`));
                 })
                 .then(() => require('./services/bulletin_compare').run())
+                // 「관리자 확인 필요」 건이 새로 생겼으면 관리자에게 푸시 한 번(2026-12-01 — services/bulletin_admin_decide). 비교 기록 뒤에 — 여기서 실패해도 계산·푸시·비교는 이미 끝났다.
+                .then(() => require('./services/bulletin_admin_decide').notifyNew().catch(err => log(`⚠️ [bulletin_admin_decide] 알림 오류: ${err.message}`)))
                 .catch(err => log(`⚠️ [bulletin_watch/status/compare] 오류: ${err.message}`));
         }
 

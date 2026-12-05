@@ -46,6 +46,7 @@ const CFG = C.TIDE_FIELD_CONFIG;
 const { findTidePeaks } = require('../peak_finder');
 const prevPeaks = require('./hazard_rocks_prev_peaks');
 const Edges = require('./tide_curve_edges');
+const RefCurves = require('./tide_ref_curves');   // C 방식 — 격자 조회 생략 판단(재료·격자 없음 기억)
 
 // tide_collector 는 server_config(→dotenv/express) 체인을 끌어온다. 실제 수집
 // 시점에만 필요하므로 lazy-require 로 둔다. 덕분에 helper(날짜/경로/완전성)만
@@ -316,9 +317,11 @@ async function collectOne(anchor, yyyymmdd, opts = {}) {
     // [새벽 빈칸 메우기 — 2026-10-18] 옆날 파일의 spill 을 먼저 쓰고, 모자라면 옆날 한 페이지만 받는다
     //   (services/tide_curve_edges.js). 옆날 페이지도 하루치와 같은 좌표(보정됐으면 보정 좌표)로 받는다.
     const edgeIo = (lat, lon) => ({
-        readNeighbor: (ymd) => Edges.readJson(curvePath(anchor.id, ymd)),
+        // 지점 시각 날짜를 바로잡기 전(timeFix 없음)에 쓴 옆날 파일의 spill 은 쓰지 않는다 — 벽파진 기준 앵커는 날짜가 하루 밀려 저장됐다
+        //   (2026-11-29 독립 검토 2 · services/tidebed_time_fix.js). 그때는 옆날 한 페이지를 새로 받는다(전환기 며칠만).
+        readNeighbor: (ymd) => { const j = Edges.readJson(curvePath(anchor.id, ymd)); return j && j.timeFix ? j : null; },
         // 못 받았으면 null(빈 배열과 구분 — fillEdges 가 장애로 센다)
-        fetchPage: (reqYmd, page) => collectTideBedPages(lat, lon, String(reqYmd), [page]).then(r => (r && r.loadedPages && r.loadedPages.length) ? r.items : null)
+        fetchPage: (reqYmd, page) => collectTideBedPages(lat, lon, String(reqYmd), [page], { synthetic: true }).then(r => (r && r.loadedPages && r.loadedPages.length) ? r.items : null)
     });
     // 하루치는 이미 받았고 가장자리만 빈 파일이면(예: 이 수정 전에 받은 파일) 하루치를 다시 받지 않는다.
     const reuse = opts.force ? null : Edges.reusableOwnDay(Edges.readJson(curvePath(anchor.id, yyyymmdd)));
@@ -337,8 +340,15 @@ async function collectOne(anchor, yyyymmdd, opts = {}) {
         //   (연속 실패 차단기가 센다). 예전엔 둘이 같아서 곡선이 있던 파일(4·3페이지 부분 파일 포함)을
         //   no_grid 빈 파일로 덮고, 인근 격자 탐색 시도 횟수까지 올렸다.
         let g = { hash: null, error: true };
-        try { g = await lookupGridHash(qLat, qLon, yyyymmdd); }
-        catch (e) { console.warn('[조석] 격자 검증 조회 실패 — 파일을 그대로 두고 다음에 다시:', e && e.message); }
+        // [C 방식] 재료를 배운 좌표는 격자가 있다 · 30일 안에 격자 밖이라는 답을 받은 좌표는 다시 묻지 않는다(services/tide_ref_curves.js) —
+        //   이 조회도 앵커·날짜마다 TideBED 1번이었다.
+        if (RefCurves.hasParams(qLat, qLon)) g = { hash: 'params', error: false };
+        else if (RefCurves.isNoGrid(qLat, qLon)) g = { hash: null, error: false };
+        else {
+            try { g = await lookupGridHash(qLat, qLon, yyyymmdd); }
+            catch (e) { console.warn('[조석] 격자 검증 조회 실패 — 파일을 그대로 두고 다음에 다시:', e && e.message); }
+            if (!g.error && !g.hash) RefCurves.markNoGrid(qLat, qLon, g.code);   // 코드 10(격자 밖)일 때만 기억한다
+        }
         if (g.error) return { anchorId: anchor.id, date: yyyymmdd, status: 'failed', reason: 'grid_lookup_failed' };
         if (!g.hash) {
             // 앵커 자체는 격자 미제공 → 인근 격자 셀로 보정 시도(캐시·자가복구).
@@ -361,7 +371,7 @@ async function collectOne(anchor, yyyymmdd, opts = {}) {
         }
     }
 
-    const { items, loadedPages, failedPages } = await collectTideBedPages(cLat, cLon, String(yyyymmdd));
+    const { items, loadedPages, failedPages, synthetic } = await collectTideBedPages(cLat, cLon, String(yyyymmdd), null, { synthetic: true });
 
     // [하드 실패] 한 페이지도 못 받음(게이트웨이 HTML/무응답 추정) → 파일을
     //   쓰지 않고 'failed' 반환. 빈 파일 littering 방지 + 다음 사이클 깨끗한 재시도.
@@ -381,6 +391,7 @@ async function collectOne(anchor, yyyymmdd, opts = {}) {
     const complete = Edges.isFullDay({ loadedPages, failedPages, curve });
     const rec = {
         status: complete ? 'complete' : 'partial',
+        src: synthetic ? 'ref' : 'tidebed',   // C 방식으로 만든 곡선인가(감사용 — 2026-11-29 독립 검토 3)
         loadedPages, failedPages,
         count: curve.length,
         // 곡선(1분) + 피크 요약 동시 저장. 라우트는 곡선으로 보간, 피크는 클릭 표시용.
@@ -405,7 +416,8 @@ function writeCurve(anchor, yyyymmdd, rec) {
         stationCode: anchor.stationCode || null,
         date: yyyymmdd,
         collected_at: new Date().toISOString(),
-        ...rec
+        ...rec,
+        timeFix: 1   // 지점 시각 날짜 바로잡기 뒤에 쓴 파일 표시 — 옆날이 spill 을 믿고 써도 되는지(readNeighbor)
     };
     // 원자적 쓰기 (tmp → rename) — 부분 쓰기 중 라우트가 읽는 race 방지.
     const p = curvePath(anchor.id, yyyymmdd);
@@ -704,7 +716,10 @@ function getStatus() {
         total,
         collected: Math.min(collected, total),
         remaining: Math.max(0, total - collected),
-        percent: total > 0 ? Math.round((Math.min(collected, total) / total) * 1000) / 10 : 0
+        percent: total > 0 ? Math.round((Math.min(collected, total) / total) * 1000) / 10 : 0,
+        // C 방식 상태 — 만든 곡선 수·배운 재료·곡선 파일이 없는 기준항(있으면 그 앵커는 계속 TideBED 를 부른다).
+        //   조용히 API 로 내려가는 것이 「잘 되고 있음」처럼 보이지 않게(CLAUDE.md L-291).
+        refCurve: RefCurves.getStats()
     };
 }
 
