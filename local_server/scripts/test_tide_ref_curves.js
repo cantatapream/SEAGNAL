@@ -120,15 +120,29 @@ check('C2 재료는 1년 지나면 무효(다시 배우게 — 사용자 결정 
         RC._setPathsForTest(path.join(tmp, 'params.json'), tmp);
         assert.ok(RC.hasParams(LAT, LON), days + '일 지난 재료는 아직 쓴다');
     }
-    P[RC.keyOf(LAT, LON)].at = new Date(Date.now() - 366 * 24 * 3600000).toISOString();
+    P[RC.keyOf(LAT, LON)].at = new Date(Date.now() - 368 * 24 * 3600000).toISOString();   // 사흘 나눔(조에 따라 +0~2일)을 넘긴 날
     fs.writeFileSync(path.join(tmp, 'params.json'), JSON.stringify(P));
     RC._setPathsForTest(path.join(tmp, 'params.json'), tmp);
-    assert.ok(!RC.hasParams(LAT, LON) && RC.synthDay(LAT, LON, '20270102') === null, '366일 지난 재료로는 만들지 않는다');
+    assert.ok(!RC.hasParams(LAT, LON) && RC.synthDay(LAT, LON, '20270102') === null, '368일 지난 재료로는 만들지 않는다');
     RC.learnParams(LAT, LON, tidebedDay('20270124').map(x => ({ ...x, slctdHgt: String(+x.slctdHgt + 5) })));
     assert.ok(RC.hasParams(LAT, LON), '다시 배움');
     const d = RC.getStats().drift;
     assert.ok(d.length === 1 && d[0].driftCm >= 4.5, JSON.stringify(d));
     RC.learnParams(LAT, LON, tidebedDay('20270124'));   // 원래대로 되돌려 둔다
+});
+check('C2-1 재확인을 사흘로 나눈다(사용자 「105곳씩 … 3일간 나눠서」) — 좌표가 세 조에 고르게 · 조마다 기한이 하루씩 다르다', () => {
+    // 앵커 목록은 운영 서버에만 있다 — 여기서는 격자 좌표 315곳으로 본다(운영 좌표 311곳 실측 2026-12-05: 94 / 107 / 110)
+    const keys = [], n = [0, 0, 0];
+    for (let i = 0; i < 315; i++) keys.push(RC.keyOf(34 + (i % 21) * 0.1037, 125 + Math.floor(i / 21) * 0.2113));
+    keys.forEach(k => n[RC.splitOf(k)]++);
+    assert.ok(n.every(c => c > 315 / 3 * 0.75 && c < 315 / 3 * 1.25), '조별 ' + n);
+    const P = JSON.parse(fs.readFileSync(path.join(tmp, 'params.json'), 'utf8')), src = P[RC.keyOf(LAT, LON)];
+    const pick = g => keys.find(k => RC.splitOf(k) === g);
+    for (const g of [0, 1, 2]) P[pick(g)] = { ...src, at: new Date(Date.now() - 365.5 * 24 * 3600000).toISOString() };
+    fs.writeFileSync(path.join(tmp, 'params.json'), JSON.stringify(P));
+    RC._setPathsForTest(path.join(tmp, 'params.json'), tmp);
+    const live = [0, 1, 2].map(g => { const [la, lo] = pick(g).split(',').map(Number); return RC.hasParams(la, lo); });
+    assert.deepStrictEqual(live, [false, true, true], '365.5일째: 0조만 다시 받는다 ' + live);
 });
 check('C3 곡선 파일이 없는 기준항·날은 상태(noCurveRef·fallbackWithParams)에 드러난다', () => {
     const before = RC.getStats().fallbackWithParams;
