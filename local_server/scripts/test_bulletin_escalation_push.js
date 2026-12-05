@@ -18,9 +18,9 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'escpush-'));
 let seq = 0;
 /** 실행기 하나(가짜 발송·스위치·시계). */
 function make(o = {}) {
-    const sent = [], c = { bulletin: true, catchUp: false, catchUpEnd: 0, sendOk: () => true, calls: 0 };
+    const sent = [], c = { bulletin: true, catchUp: false, catchUpEnd: 0, sendOk: () => true, calls: 0, blocked: false };
     const p = E.createEscPush({ file: o.file || path.join(tmp, 's' + (++seq) + '.json'), source: { isBulletin: () => c.bulletin }, watch: { catchingUp: () => c.catchUp, catchUpEndMs: () => c.catchUpEnd },
-        send: async (g) => { c.calls++; const r = c.sendOk(g[0]); if (r === 'throw') throw new Error('망'); if (r) sent.push(...JSON.parse(JSON.stringify(g))); return !!r; }, staleMs: 10 * 60e3, now: () => 0 });
+        send: async (g) => { c.calls++; const r = c.sendOk(g[0]); if (r === 'throw') throw new Error('망'); if (r) sent.push(...JSON.parse(JSON.stringify(g))); return !!r; }, staleMs: 10 * 60e3, now: () => 0, blocked: () => c.blocked });
     return { p, sent, c };
 }
 const WAVE = { kind: 'formal', type: '풍랑', level: '주의보' };
@@ -173,16 +173,34 @@ const quiet = async (fn) => { const o = console.log, w = console.warn; console.l
         await a.p.tick(st(T0 + MIN, Z), { items: { A: [it()] } });
         let r = await a.p.tick(st(T0 + 2 * MIN, Z), { items: { A: [it({ dayMs: null, label: '' })] } });      // 시점이 빠짐
         const n1 = r.sent.length;
-        r = await a.p.tick(st(T0 + 3 * MIN, Z), { items: { A: [it()] } });                                     // 다시 생김
+        r = await a.p.tick(st(T0 + 3 * MIN, Z), { items: { A: [it()] } });                                     // 같은 시점이 돌아옴
+        const n2 = r.sent.length;
+        r = await a.p.tick(st(T0 + 4 * MIN, Z), { items: { A: [it({ label: '밤(18시~24시)' })] } });          // 다른 시점
         const b = make(), Zb = { A: WAVE, B: WAVE };
         await b.p.tick(st(T0, Zb), { items: {} });
         b.c.catchUpEnd = T0 + 30e3;                                                                            // 보충이 한 회차 안에서 시작해 끝남
         const r2 = await b.p.tick(st(T0 + MIN, Zb), { items: { A: [it()] } });
         const r3 = await b.p.tick(st(T0 + 2 * MIN, Zb), { items: { A: [it()], B: [it()] } });
-        global._j = [n1, r.sent.map((x) => x.zone + (x.changed ? '*' : '')).join(), r2.baseline, b.sent.length, r3.sent.map((x) => x.zone).join()];
+        global._j = [n1, r.sent.map((x) => x.zone + (x.changed ? '*' : '')).join(), r2.baseline, b.sent.length, r3.sent.map((x) => x.zone).join(), n2];
     });
-    ok('시점이 빠지는 쪽(있음 → 없음)은 보내지 않는다 · 그 뒤 시점이 다시 생기면 「시점 변경」', global._j[0] === 0 && global._j[1] === 'A*', global._j);
+    ok('시점이 빠지는 쪽(있음 → 없음)은 보내지 않는다 · 같은 시점이 돌아와도 안 보낸다(넣었다 뺐다 해도 되풀이 없음) · 다른 시점이면 「시점 변경」', global._j[0] === 0 && global._j[5] === 0 && global._j[1] === 'A*', global._j);
     ok('보충이 한 회차 안에서 끝나도(catchUpEndMs) 그 회차는 기준선만 · 다음 분부터는 새 안내를 보낸다', global._j[2] === '보충이 끝남' && global._j[4] === 'B' && global._j[3] === 1, global._j);
+
+    await quiet(async () => {
+        const a = make(), Z = { A: WAVE };
+        await a.p.tick(st(T0, Z), { items: {} });
+        a.c.sendOk = () => false;                                                     // 발송 창구가 계속 오류로 답함
+        for (let i = 1; i <= 6; i++) await a.p.tick(st(T0 + i * MIN, Z), { items: { A: [it()] } });
+        const calls = a.c.calls, kept = !!a.p._state().sent['A|wave'];
+        const b = make(); await b.p.tick(st(T0, Z), { items: {} });
+        b.c.blocked = true;                                                           // 점검 모드 — 횟수에 세지 않는다
+        for (let i = 1; i <= 6; i++) await b.p.tick(st(T0 + i * MIN, Z), { items: { A: [it()] } });
+        const bc = b.c.calls; b.c.blocked = false;
+        const r = await b.p.tick(st(T0 + 7 * MIN, Z), { items: { A: [it()] } });
+        global._m = [calls, kept, bc, r.sent.length, b.sent.length, E.MAX_TRY];
+    });
+    ok('발송 오류가 이어지면 3번까지만 다시 보내 본다(같은 푸시가 매분 되풀이되지 않게) — 그 뒤에는 「보냄」으로 둔다', global._m[5] === 3 && global._m[0] === 3 && global._m[1] === true, global._m);
+    ok('점검 모드에서는 보내 보지도 않고 횟수도 안 센다 → 점검이 풀린 첫 분에 (아직 살아 있는 안내면) 보낸다', global._m[2] === 0 && global._m[3] === 1 && global._m[4] === 1, global._m);
 
     await quiet(async () => {
         const file = path.join(tmp, 'deploy.json'), Z = { A: WAVE, B: WAVE };

@@ -108,6 +108,18 @@ async function check(name, fn) { try { await fn(); console.log('✅', name); pas
         });
         await p3.close();
 
+        {   // 2차 독립 검토: 자료가 늦게 오는 동안 화면을 만져도 카드는 열려야 한다
+            const page = await ctx.newPage();
+            await page.route('**/*', (r) => r.request().url().startsWith(base) ? r.continue() : r.abort());
+            await page.route('**/api/weather-alerts*', async (r) => { await new Promise((x) => setTimeout(x, 3500)); r.continue(); });
+            await page.goto(base + '/?tab=weather-alert-section&status=escalation&zones=' + encodeURIComponent('제주도남쪽바깥먼바다'));
+            await page.waitForTimeout(1200);
+            await page.mouse.click(200, 300);
+            await check('자료를 기다리는 동안 화면을 만져도 카드는 열린다(만짐으로 그만두는 것은 펼친 뒤의 지킴뿐)', async () => {
+                await page.waitForFunction(() => { const d = [...document.querySelectorAll('#main-accordion-body .alert-card')].find((c) => c.querySelector('.zone-name span').textContent.trim() === '제주도남쪽바깥먼바다'); return d && !d.querySelector('.alert-details').classList.contains('hidden'); }, null, { timeout: 25000 });
+            });
+            await page.close();
+        }
         const p4 = await openApp('?tab=weather-alert-section&status=active&alertType=' + encodeURIComponent('풍랑주의보') + '&zones=' + encodeURIComponent('제주도남쪽바깥먼바다') + '&popup=true');
         await check('회귀: 기존 특보 푸시(popup=true)는 전과 같이 팝업이 뜬다', async () => {
             await p4.waitForFunction(() => !!document.getElementById('alert-detail-popup'), null, { timeout: 20000 });

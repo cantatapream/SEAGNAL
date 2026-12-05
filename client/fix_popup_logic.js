@@ -486,7 +486,8 @@ window.AlertDetailPopup.openTopZoneCard = function (zones) {
     const alive = () => window.AlertDetailPopup._escRun === run;
     let tries = 0, opened = 0, touched = false;
     //   사용자가 화면을 만지면 지킴을 그만둔다 — 없으면: 사용자가 그 카드를 닫거나 다른 카드를 열어도 다시 펼쳐 버린다.
-    const onTouch = () => { touched = true; document.removeEventListener('pointerdown', onTouch, true); };
+    const onTouch = () => { if (opened) touched = true; };   // 펼친 뒤의 만짐만 센다
+    const done = () => document.removeEventListener('pointerdown', onTouch, true);
     document.addEventListener('pointerdown', onTouch, true);
     /** 그 카드를 펼친다(first = 처음 여는 때만 탭 이동·스크롤·반짝임) */
     const show = (card, first) => {
@@ -509,15 +510,15 @@ window.AlertDetailPopup.openTopZoneCard = function (zones) {
     //   0.5초마다 본다. 카드가 아직 없으면 기다리고(최대 60초 — 느린 통신), 펼친 뒤에도 10초 동안은 지킨다 —
     //   없으면: 푸시로 앱이 깨어나며 자료를 새로 받아 목록을 다시 그리면(render.js renderApp 이 목록을 비우고 새로 만든다) 방금 펼친 카드가 닫힌 채로 남는다(독립 검토 2026-12-05 재현).
     const step = () => {
-        if (!alive() || touched) return;
+        if (!alive() || touched) return done();   // 만짐으로 그만두는 것은 **펼친 뒤의 지킴**만 — 카드를 기다리는 동안 만진 것으로는 그만두지 않는다(2차 독립 검토: 느린 통신에서 화면을 한 번 건드리면 영영 안 열렸다)
         const card = findCard();
         if (card) {
             const d = card.querySelector('.alert-details');
             if (!opened) { opened = Date.now(); show(card, true); }
             else if (d && d.classList.contains('hidden')) show(card, false);
-            if (Date.now() - opened > 10000) return;
-        } else if (!opened && ++tries >= 120) return;
-        else if (opened && Date.now() - opened > 10000) return;
+            if (Date.now() - opened > 10000) return done();
+        } else if (!opened && ++tries >= 120) return done();
+        else if (opened && Date.now() - opened > 10000) return done();
         setTimeout(step, 500);
     };
     step();

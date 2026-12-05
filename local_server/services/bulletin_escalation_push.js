@@ -28,6 +28,8 @@
  *   · 서버를 켠 뒤 첫 회차에는 「시점 변경」을 보내지 않고 기록만 고친다 — 없으면: 배포로 시점 글 읽는 법이 바뀐 날, 살아 있는 안내가 전부 「(시점 변경)」으로 한꺼번에 나간다.
  *   · 보내기는 묶음마다 따로, **미발송 보관함(pending)을 쓰지 않는다**(push_sender noPending). 못 보낸 묶음(서버 오류 · 점검 모드)은 기록을 되돌려 다음 분에 다시 판단한다 —
  *     없으면: 보관함은 24시간까지 다시 보내면서 「아직 🔺 가 붙는가」를 다시 보지 않아 낡은 안내가 나가고, 밤에 못 보낸 것이 아침에 야간 거부자에게 나간다(독립 검토 2026-12-05).
+ *     다시 보내 보는 것은 MAX_TRY 번까지 — 없으면: 발송 창구가 「다 보낸 뒤」 오류로 답하는 고장(푸시 기록 파일 깨짐 등)에서 같은 푸시가 매분 모두에게 나간다(2차 독립 검토).
+ *     점검 모드로 못 보낸 것은 횟수에 세지 않는다(보낸 것이 없다 — 점검이 풀린 첫 분에, 아직 살아 있는 안내면 보낸다).
  * MMIS 코드와 엮지 않는다 — 통보문 기준(services/warning_source)일 때만 보낸다.
  * ----------------------------------------------------------------------------
  * [연계]
@@ -44,6 +46,7 @@ const path = require('path');
 const FILE = path.join(__dirname, '..', 'data', 'bulletin_escalation_push.json');
 const KEEP_MS = 6 * 3600e3;   // 사라진 안내를 기억하는 시간 — 머리 주석 「안내가 사라진 해역은」
 const BANDS = ['늦은 오후', '늦은 밤', '이른 새벽', '새벽', '아침', '오전', '낮', '오후', '저녁', '밤'];
+const MAX_TRY = 3;             // 같은 안내를 다시 보내 보는 횟수 — 머리 주석 「못 보낸 묶음」
 const KIND = { wave: { typeName: '풍랑', level: '경보' }, typhoon: { typeName: '태풍', level: '특보' } };
 
 /** KST 월·일. 예: mdOf(Date.parse('2026-12-06T00:00:00+09:00')) → { m:12, d:6 } */
@@ -111,12 +114,12 @@ function toGroups(list) {
 
 /**
  * 실행기를 만든다. 검사에서는 발송·스위치·관찰기·저장 위치·시계를 바꿔 끼운다.
- * @param {{file?:string, source?:{isBulletin:function}, watch?:{catchingUp?:function}, send?:function(Array):Promise<boolean>, staleMs?:number, now?:function():number}} [o]
+ * @param {{file?:string, source?:{isBulletin:function}, watch?:{catchingUp?:function}, send?:function(Array):Promise<boolean>, blocked?:function():boolean, staleMs?:number, now?:function():number}} [o]
  * @returns {{tick:function(object, object):Promise<object>, _state:function():object}}
  * [연계] ← module.exports.tick(실제) · 검사
  */
 function createEscPush({ file = FILE, source = require('./warning_source'), watch = require('./bulletin_watch'),
-    send = (groups) => require('../push_sender').sendGroups(groups, { noPending: true }), staleMs = require('./bulletin_status').STALE_MS, now = () => Date.now() } = {}) {
+    send = (groups) => require('../push_sender').sendGroups(groups, { noPending: true }), blocked = () => require('../push_sender').isPushBlocked(), staleMs = require('./bulletin_status').STALE_MS, now = () => Date.now() } = {}) {
     let s = null, running = false, firstTick = true;
     const load = () => { if (s) return s; try { s = JSON.parse(fs.readFileSync(file, 'utf8')); } catch (e) { if (e.code !== 'ENOENT') console.warn('[격상 가능성 푸시] 상태 파일을 못 읽어 기준선부터 다시:', e.message); s = {}; } if (!s || typeof s !== 'object' || Array.isArray(s)) s = {}; if (!s.sent || typeof s.sent !== 'object') s.sent = {}; return s; };
     //   저장에 실패하면 메모리의 기록을 버린다(다음 분에 파일에서 다시 읽는다) — 없으면: 「보냈다」는 기록만 메모리에 남아 그 안내가 영영 안 나간다.
@@ -148,11 +151,13 @@ function createEscPush({ file = FILE, source = require('./warning_source'), watc
                 if (seen.has(k)) continue;   // 같은 해역·종류가 둘이면 앞의 것(통보문이 먼저 들어 있다)
                 seen.add(k);
                 if (!prev) { if (!baseline) out.push({ k, prev: null, zone, kind: it.kind, changed: false, source: it.source, when: whenOf(it) }); s.sent[k] = { sig, source: it.source, seenMs: t }; continue; }
-                if (fromBulletin && prev.sig !== sig) { if (!baseline && !quietChange && sig) out.push({ k, prev, zone, kind: it.kind, changed: true, source: it.source, when: whenOf(it) }); s.sent[k] = { sig, source: it.source, seenMs: t }; continue; }
+                if (fromBulletin && prev.sig !== sig && !sig && prev.sig) { prev.seenMs = t; prev.source = '통보문'; continue; }   // 시점이 빠짐 — 보내지 않고 앞 시점 기록도 그대로(같은 시점이 돌아와도 다시 안 보낸다)
+                if (fromBulletin && prev.sig !== sig) { if (!baseline && !quietChange) out.push({ k, prev, zone, kind: it.kind, changed: true, source: it.source, when: whenOf(it) }); s.sent[k] = { sig, source: it.source, seenMs: t }; continue; }
                 prev.seenMs = t;
                 if (fromBulletin && prev.source !== '통보문') prev.source = '통보문';
             }
             for (const [k, v] of Object.entries(s.sent)) if (!seen.has(k) && !(t - (v.seenMs || 0) < KEEP_MS)) delete s.sent[k];
+            if (s.tries) for (const k of Object.keys(s.tries)) if (!seen.has(k)) delete s.tries[k];   // 안내가 사라졌으면 횟수도 지운다
             s.active = true; s.held = false; s.lastOkMs = t;
             const groups = toGroups(out);
             //   상태를 먼저 저장한다 — 보내는 도중 서버가 꺼졌다 켜지면 같은 안내가 또 나간다. 못 보낸 묶음은 아래에서 기록을 되돌린다.
@@ -160,18 +165,26 @@ function createEscPush({ file = FILE, source = require('./warning_source'), watc
             if (baseline) { console.log(`[격상 가능성 푸시] 기준선만 세움(푸시 없음) — ${baseline} · 지금 안내 ${seen.size}곳`); return { baseline, sent: [], groups: 0 }; }
             if (groups.length) {
                 console.log(`[격상 가능성 푸시] ${groups.length}묶음: ` + out.map((x) => `${x.zone}(${x.kind === 'wave' ? '풍랑' : '태풍'}${x.changed ? ' 시점 변경' : ''} · ${x.when || '시점 없음'})`).join(', '));
-                const failed = [];
+                const failed = [], isBlocked = !!blocked();
                 for (const g of groups) {
                     let okSend = false;
-                    try { okSend = await send([g]); } catch (e) { console.warn('[격상 가능성 푸시] 보내기 실패:', e && e.message); }
+                    try { okSend = !isBlocked && await send([g]); } catch (e) { console.warn('[격상 가능성 푸시] 보내기 실패:', e && e.message); }
                     if (okSend) continue;
                     const zs = new Set(g.items.flatMap((i) => i.zones)), changed = g.templateId === 'escalation_change', src = g.items[0].escSource;
                     for (const x of out) if (zs.has(x.zone) && KIND[x.kind].typeName === g.typeName && x.changed === changed && x.source === src) failed.push(x);
                 }
+                if (s && s.tries) { let cleared = false; for (const x of out) if (!failed.includes(x) && s.tries[x.k]) { delete s.tries[x.k]; cleared = true; } if (cleared && !failed.length) save(); }   // 보냈으면 횟수를 지운다
                 if (failed.length && s) {   // 못 보낸 것은 보내기 전 기록으로 되돌린다 → 다음 분에 (아직 🔺 가 붙어 있으면) 다시 보낸다
-                    for (const x of failed) { if (x.prev) s.sent[x.k] = x.prev; else delete s.sent[x.k]; }
+                    s.tries = s.tries || {};
+                    const again = [];
+                    for (const x of failed) {
+                        if (!isBlocked) s.tries[x.k] = (s.tries[x.k] || 0) + 1;
+                        if (s.tries[x.k] >= MAX_TRY) { delete s.tries[x.k]; continue; }   // 그만 — 「보냄」 기록을 그대로 둔다
+                        again.push(x);
+                        if (x.prev) s.sent[x.k] = x.prev; else delete s.sent[x.k];
+                    }
                     save();
-                    console.warn(`[격상 가능성 푸시] ${failed.length}곳을 못 보냄(서버 오류 또는 점검 모드) — 다음 분에 다시 판단: ` + failed.map((x) => x.zone).join(', '));
+                    console.warn(`[격상 가능성 푸시] ${failed.length}곳을 못 보냄(${isBlocked ? '점검 모드' : '발송 오류'}) — 다음 분에 다시 판단 ${again.length}곳` + (again.length < failed.length ? ` · ${MAX_TRY}번 못 보내 그만둠 ${failed.length - again.length}곳` : '') + ': ' + failed.map((x) => x.zone).join(', '));
                     return { sent: out.filter((x) => !failed.includes(x)), failed, groups: groups.length };
                 }
             }
@@ -184,5 +197,5 @@ function createEscPush({ file = FILE, source = require('./warning_source'), watc
 let real = null;
 module.exports = {
     tick: (st, esc) => (real = real || createEscPush()).tick(st, esc),
-    createEscPush, sigOf, whenOf, shows, toGroups, KEEP_MS, FILE,
+    createEscPush, sigOf, whenOf, shows, toGroups, KEEP_MS, MAX_TRY, FILE,
 };
