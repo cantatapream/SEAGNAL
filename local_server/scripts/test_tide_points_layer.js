@@ -168,6 +168,24 @@ const hhmm = t => { const s = String(t).padStart(4, '0'); return s.slice(0, 2) +
       assert.equal(await page.evaluate(() => getComputedStyle(document.getElementById('tp30-modal')).display), 'none');
     });
 
+    await check('⑥-0 같은 좌표에 지점이 여럿(고현항·통영죽도·오비리)이어도 누른 지점이 시트 기준이 된다', async () => {
+      const r = await page.evaluate(async () => {
+        const T = window.TidePoints, all = await T.loadIndex();
+        const g = all.find(p => p.name === '고현항'), others = all.filter(p => p !== g && p.lat.toFixed(5) === g.lat.toFixed(5) && p.lon.toFixed(5) === g.lon.toFixed(5));
+        const map = window.getOceanMap(), v = map.getView();
+        v.setCenter(ol.proj.fromLonLat([g.lon, g.lat])); v.setZoom(12.5); map.renderSync();
+        if (window.OceanSheet.closeSheet) window.OceanSheet.closeSheet();
+        await new Promise(r => setTimeout(r, 500));
+        T.tryHandleMapClick(map, { pixel: map.getPixelFromCoordinate(ol.proj.fromLonLat([g.lon, g.lat])) });
+        const picked = T.pointAt(g.lat, g.lon);
+        return { n: others.length, picked: picked && picked.name, ids: [g.id].concat(others.map(o => o.id)) , pid: picked && picked.id };
+      });
+      assert.ok(r.n >= 1, '같은 좌표 지점이 없어졌다 — 사례를 바꿀 것'); assert.ok(r.ids.includes(r.pid), JSON.stringify(r));
+      // 누른 지점(_active)을 돌려준다 — 목록 순서상 마지막(오비리)으로 고정되지 않는다
+      const again = await page.evaluate(async () => { const T = window.TidePoints, all = await T.loadIndex(); const g = all.find(p => p.name === '고현항'); return T.pointAt(g.lat, g.lon).name; });
+      assert.equal(again, r.picked);
+    });
+
     await check('⑥ 조석 지점이 아닌 자리는 평소 길(pointAt = null)', async () => {
       assert.equal(await page.evaluate(() => window.TidePoints.pointAt(35.0, 128.0)), null);
     });

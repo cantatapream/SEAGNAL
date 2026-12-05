@@ -54,7 +54,9 @@
 
     var _on = false, _map = null, _points = null, _byKey = {}, _loading = null;
     var _regionLayer = null, _pointLayer = null, _nameLayer = null;
-    var _files = {};   // '2027:511' → Promise<rows 지도 {date: row}|null>
+    var _files = {};
+    var _active = null;  // 마지막으로 누른 지점 — 같은 좌표에 지점이 둘 이상(19묶음 39곳)이라 좌표만으론 못 가린다(독립 검토 2026-12-05)
+    var _seq30 = 0;      // 30일 창 요청 번호 — 늦게 온 앞 지점 응답이 뒤 지점 표를 덮지 않게   // '2027:511' → Promise<rows 지도 {date: row}|null>
 
     // ── 계산(화면과 무관 — 시험에서 바로 부른다) ───────────────────────────
 
@@ -124,11 +126,11 @@
     function loadIndex() {
         if (_points) return Promise.resolve(_points);
         if (_loading) return _loading;
-        _loading = fetch(INDEX_URL).then(function (r) { return r.ok ? r.json() : []; }).then(function (arr) {
+        _loading = fetch(INDEX_URL).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); }).then(function (arr) {
             _points = (arr || []).filter(function (p) { return p && p.ready && typeof p.lat === 'number' && typeof p.lon === 'number'; });
             _points.forEach(function (p) { p.rg = regionOf(p.lat, p.lon); _byKey[_key(p.lat, p.lon)] = p; });
             return _points;
-        }).catch(function () { _loading = null; return []; });
+        }).catch(function () { _points = null; _loading = null; return []; });   // 서버 오류면 굳히지 않는다 — 다음에 켤 때 다시 받는다
         return _loading;
     }
     /** 한 해의 지점 파일 → {YYYYMMDD: 줄}. 없거나 실측 대기(rows=null)면 null. [연계] → GET tide_data/points_<연도>/p/<id>.json */
@@ -162,7 +164,11 @@
      * 예: pointAt(34.483333, 126.066667) → {id:511, name:'가사도', …}
      * [연계] ← ocean_bottom_sheet3.js OS.fetchTideForSheet
      */
-    function pointAt(lat, lon) { return _byKey[_key(lat, lon)] || null; }
+    function pointAt(lat, lon) {
+        var k = _key(lat, lon);
+        if (_active && _key(_active.lat, _active.lon) === k) return _active;
+        return _byKey[k] || null;
+    }
 
     /**
      * 그 날의 조석(어제·오늘·내일) — 바텀시트 조석 칸용. 오늘 줄이 없으면 null(시트는 평소 길로 간다).
@@ -313,6 +319,7 @@
         }, { hitTolerance: 8 });
         if (best) {
             var p = best.get('tidePoint');
+            _active = p;
             if (typeof window.showOceanBottomSheet === 'function') window.showOceanBottomSheet(p.lat, p.lon, { tidePoint: p });
             return true;
         }
@@ -358,9 +365,10 @@
         m.style.display = 'flex';
         if (window.PopupStack) window.PopupStack.push('tp30', close30);
         if (typeof window.trackUsage === 'function') window.trackUsage('ocean.tide_points_30d');
-        var today = _todayKst();
+        var today = _todayKst(), my = ++_seq30;
         table30(pt, today).then(function (rows) {
-            var cell = function (a) { return a == null ? '<span class="tp30-na">-</span>' : a.map(_esc).join('<br>'); };
+            if (my !== _seq30) return;
+            var cell = function (a) { return (a == null || !a.length) ? '<span class="tp30-na">-</span>' : a.map(_esc).join('<br>'); };
             var html = '<table class="tp30-table"><thead><tr><th>날짜</th><th>월령</th><th>물때</th><th>만조</th><th>간조</th></tr></thead><tbody>';
             rows.forEach(function (r) {
                 var mo = Math.floor(r.date / 100) % 100, d = r.date % 100;
