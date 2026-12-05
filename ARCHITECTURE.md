@@ -108,7 +108,7 @@ client/js/
 │   │   ├── risk_map_layer.js
 │   │   ├── risk_marine.js
 │   │   ├── risk_sheet.js
-│   │   ├── risk_slider.js
+│   │   └── risk_slider.js
 │   ├── safety/
 │   │   ├── access_control.js
 │   │   ├── accident_geocode_review_person.js
@@ -167,7 +167,7 @@ client/js/
 │   │   ├── cctv4.js
 │   │   └── ocean_cctv.js
 │   ├── coastal-risk/
-│   │   ├── mock/
+│   │   └── mock/
 │   ├── layers/
 │   │   ├── shrt_forecast_layer.js
 │   │   ├── tide_field.js

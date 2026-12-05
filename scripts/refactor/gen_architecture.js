@@ -67,7 +67,9 @@ const LABELS = {
 function tree(dir, prefix = '') {
     let out = '';
     const entries = fs.readdirSync(dir, { withFileTypes: true })
-        .filter((e) => e.name !== 'README.md' && !e.name.endsWith('.guide.md') && !e.name.endsWith('.design.md'))
+        // 그리는 것(폴더·.js)만 남긴다 — 안 그리는 파일이 끼면 "마지막 가지(└)"가 어긋난다.
+        //   서버가 뜨면 build-gzip 이 .js 옆에 .gz/.br 을 만들어서, 서버를 켠 곳(CI)에서만 도면이 달라졌다(2026-12-06, V3-b 첫 실행).
+        .filter((e) => e.isDirectory() || e.name.endsWith('.js'))
         .sort((a, b) => (a.isDirectory() === b.isDirectory() ? a.name.localeCompare(b.name) : a.isDirectory() ? -1 : 1));
     entries.forEach((e, i) => {
         const last = i === entries.length - 1;
