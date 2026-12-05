@@ -43,10 +43,9 @@ function fake() {
     f.groups = () => [];   // 그날 카드 전체 같은 사건 묶기(가짜) — 기본은 묶을 것 없음
     f.grouped = [];
     f.dedupe = async (cards) => { f.grouped.push(cards.map((x) => x.title)); return { groups: f.groups(cards), by: 'gemma' }; };
-    f.bizinfo = async () => ({ ok: false, skipped: true, items: [], error: 'BIZINFO_API_KEY 없음' });   // 기업마당 — 기본은 열쇠 없음
     return f;
 }
-const mk = (f, dir) => N.createNews({ dir, configFile: path.join(dir, 'cfg.json'), search: f.search, judge: f.judge, meta: (u) => f.meta(u), now: f.now, dedupe: (cards) => f.dedupe(cards), bizinfo: () => f.bizinfo() });
+const mk = (f, dir) => N.createNews({ dir, configFile: path.join(dir, 'cfg.json'), search: f.search, judge: f.judge, meta: (u) => f.meta(u), now: f.now, dedupe: (cards) => f.dedupe(cards) });
 
 (async () => {
     console.log('① 글 정리·열쇠');
@@ -304,7 +303,7 @@ const mk = (f, dir) => N.createNews({ dir, configFile: path.join(dir, 'cfg.json'
         ok('빈 목록은 거절', c4.setKeywords([]).ok === false && c4.setKeywords('x').ok === false);
     }
 
-    console.log('⑨-2 보강 검색어 한 번만 더하기 · 기업마당 공고(사용자 2026-11-30 「1 2 3 모두 진행해줘 / 승선자명부 komsa 3해리, 취득세 모두 없어」)');
+    console.log('⑨-2 보강 검색어 한 번만 더하기(사용자 2026-11-30 「1 2 3 모두 진행해줘 / 승선자명부 komsa 3해리, 취득세 모두 없어」)');
     {
         const g = fake(), dd = tmp(), cc = mk(g, dd);
         fs.writeFileSync(path.join(dd, 'cfg.json'), JSON.stringify({ keywords: ['금어기', '적조'] }));   // 운영처럼 예전에 관리자가 고쳐 둔 검색어(보강 기록 없음)
@@ -317,31 +316,6 @@ const mk = (f, dir) => N.createNews({ dir, configFile: path.join(dir, 'cfg.json'
         ok('한 번만 — 관리자가 지운 검색어는 다시 넣지 않는다', !s2.keywordsAdded && !cc.keywords().includes('승선자명부'), { s2: s2.keywordsAdded, n: cc.keywords().length });
         ok('기본 목록에도 들어 있다(고친 목록이 없는 새 설치)', add.every((k) => N.DEFAULT_KEYWORDS.includes(k)));
         { const d5 = tmp(), c5 = mk(fake(), d5); c5.setKeywords(['금어기']); const s5 = await c5.run(); ok('새 설치에서 관리자가 처음 저장한 목록은 그대로(보강 검색어는 이미 기본 목록에 있었다)', !s5.keywordsAdded && c5.keywords().join() === '금어기', c5.keywords()); }
-        ok('기업마당 열쇠가 없으면 받지 않고 그 까닭을 남긴다(관리자 화면)', s2.bizinfo && s2.bizinfo.ok === false && s2.bizinfo.skipped && /BIZINFO_API_KEY/.test(s2.bizinfo.error), s2.bizinfo);
-    }
-    {
-        const g = fake(), dd = tmp(), cc = mk(g, dd);
-        cc.setKeywords(['k']);
-        const kst = (ms) => new Date(ms + 9 * H).toISOString().replace('T', ' ').slice(0, 19);
-        g.bizinfo = async () => ({ ok: true, items: [
-            { pblancNm: '군산시 2026년 3차 어업인 경영안정 지원사업 공고', pblancUrl: 'https://www.bizinfo.go.kr/sii/siia/selectSIIA200Detail.do?pblancId=PBLN_000000000128102', creatPnttm: kst(T0 - 3 * H), bsnsSumryCn: '면허·허가 양식어업인 대상 일반영어자금 대출 이차보전', reqstBeginEndDe: '20261124 ~ 20261210', jrsdInsttNm: '전북특별자치도 군산시' },
-            { pblancNm: '소상공인 온라인 판로 지원', pblancUrl: 'https://www.bizinfo.go.kr/x?pblancId=PBLN_1', creatPnttm: kst(T0 - 2 * H), bsnsSumryCn: '소상공인 대상', jrsdInsttNm: '중소벤처기업부' },
-            { pblancNm: '고성군 수산자원보호 직불제 사업자 모집', pblancUrl: 'https://www.bizinfo.go.kr/x?pblancId=PBLN_2', creatPnttm: kst(T0 - 40 * H), bsnsSumryCn: '어업인', jrsdInsttNm: '강원 고성군' },
-        ] });
-        g.verdict = (t) => /어업인 경영안정/.test(t) ? { score: 4, cat: 'money', region: '전북' } : { score: 1 };
-        const s = await cc.run();
-        const judged = g.judged.flatMap((j) => j.titles);
-        ok('어업·수산 공고만, 지난 확인 뒤(처음은 26시간) 등록된 것만 판정으로 보낸다(소상공인·40시간 전 공고는 안 감)', judged.includes('군산시 2026년 3차 어업인 경영안정 지원사업 공고') && !judged.some((t) => /소상공인|고성군/.test(t)), judged);
-        const card = cc.day('2026-11-21').cards.find((c) => /어업인 경영안정/.test(c.title));
-        ok('판정에서 4점이면 「돈」 카드로 실린다 — 원문은 기업마당 공고 주소', card && card.cat === 'money' && /bizinfo\.go\.kr/.test(card.link), card);
-        ok('관리자 화면용 결과: 확인 3건 · 어업·수산 새 공고 1건', s.bizinfo.ok && s.bizinfo.items === 3 && s.bizinfo.kept === 1, s.bizinfo);
-        g.clock = T0 + H; g.judged.length = 0;
-        await cc.run();
-        ok('다음 회차엔 같은 공고를 다시 판정하지 않는다', !g.judged.some((j) => j.titles.some((t) => /어업인 경영안정/.test(t))), g.judged);
-        g.bizinfo = async () => ({ ok: false, items: [], error: 'HTTP 500' });
-        g.clock = T0 + 2 * H; const s3 = await cc.run();
-        ok('기업마당을 못 받아도 뉴스 수집은 정상 · 실패 까닭을 남긴다', s3.ok && s3.bizinfo.ok === false && s3.bizinfo.error === 'HTTP 500', s3);
-        ok('bizMs: 기업마당 등록 시각은 한국 시각', N.bizMs('2026-11-27 15:38:29') === Date.parse('2026-11-27T06:38:29Z') && Number.isNaN(N.bizMs('')));
     }
 
     console.log('⑨-3 본문 입력일 확인 · 1차 출처 우선(사용자 2026-11-30 「이것을 지금 진행해줘」 — 피클 기준)');
@@ -401,7 +375,7 @@ const mk = (f, dir) => N.createNews({ dir, configFile: path.join(dir, 'cfg.json'
         ok('요약·원문 요약이 주소뿐이면 제목을 쓴다(실제 시험에서 유튜브 주소가 나갔다)', fu.fixed === true && fu.text === '외국인 선원 55% 시대… 정부 개편에 어업현장 반발', fu);
         {
             const pr = J.prompt([{ title: 'T', desc: 'D', source: 's', time: 't' }], []);
-            ok('지시문(2026-11-30): 일반 날씨·농업·예산 편성·검역은 1점 · 지원 공고·세금 감면·시행령 국무회의 통과는 4 · 기업마당 공고 규칙', /일반 날씨 예보/.test(pr) && /농업·축산·농협/.test(pr) && /예산 편성/.test(pr) && /시행령·시행규칙 개정 국무회의 통과/.test(pr) && /세금 감면/.test(pr) && /기업마당 공고\(출처 bizinfo\.go\.kr\)/.test(pr));
+            ok('지시문(2026-11-30): 일반 날씨·농업·예산 편성·검역은 1점 · 지원 공고·세금 감면·시행령 국무회의 통과는 4 ', /일반 날씨 예보/.test(pr) && /농업·축산·농협/.test(pr) && /예산 편성/.test(pr) && /시행령·시행규칙 개정 국무회의 통과/.test(pr) && /세금 감면/.test(pr));
             // 사용자가 보낸 다른 앱(피클) 기준 2026-11-30 중 지시문으로 옮길 수 있는 것
             ok('지시문(피클 기준): 지원금은 대상·금액·마감·신청 방법이 구체적일 때 4 · 단속은 기간·대상·적발 사례만 · 레저 축제 1점 · 계절 안 맞는 짜깁기 1점 · 오늘 날짜 · 법 단계 짚기 · 전망 해석 금지 · 수치 빠뜨리지 않기',
                 /대상·금액·마감일·신청 방법/.test(pr) && /추진한다·검토한다/.test(pr) && /집중단속 예고\(기간·대상/.test(pr) && /발대식·표창/.test(pr) && /지역 축제·관광 홍보는 1점/.test(pr) && /여름철 휴가객/.test(pr)
