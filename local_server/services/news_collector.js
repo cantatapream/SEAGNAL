@@ -18,7 +18,7 @@
  *      판정이 끝까지 실패한 기사는 pending 에 두고 다음 시간에 다시 묻는다(26시간이 지나면 버린다).
  *   ③-2 새 카드가 생긴 날은 그날 카드 전체(숨긴 것 빼고)를 news_judge.groupDuplicates 로 한 번 더 묶어 같은 사건 카드를 합친다
  *      (사용자 2026-11-22 「중복내용 제외」 — 판정 묶음에서 빠뜨려 해수부 원산지 점검 한 발표가 카드 4장으로 실렸다).
- *   ①-2 (2026-11-30) 기업마당 지원사업 공고(BIZINFO_API_KEY) 중 어업·수산 것을 뉴스와 같은 판정으로 · 보강 검색어를 운영 검색어에 한 번만 더함(addKeywordsOnce)
+ *   ①-2 (2026-11-30) 보강 검색어를 운영 검색어에 한 번만 더함(addKeywordsOnce)
  *   ③-0 (2026-11-30 피클 기준) 3점 이상 기사는 페이지를 미리 읽어 실제 입력일(parsePublished)이 목록 날짜보다 24시간 넘게 앞서면 「옛 기사 다시 올림」으로 뺀다 ·
  *        대표 기사는 1차 출처 우선(hostTier: 정부 보도자료 > 통신사 > 그 밖)
  *   ④ 새 카드의 대표 기사 페이지에서 og:image·og:site_name 을 읽는다(사진 파일은 저장하지 않는다 — 주소만).
@@ -67,12 +67,6 @@ const DEFAULT_KEYWORDS = [
  */
 const KEYWORD_ADDS = { id: 'kw-20261130', list: ['낚시어선', '승선자명부', '해루질', '어선 취득세', '어업인 감면', '면세유', '수산업법 시행령', '조업금지구역', '어선 검사', '해양교통안전공단', '직불제 어업인', '어업인 경영안정', '청년어촌정착', '수산자원관리법'] };
 DEFAULT_KEYWORDS.push(...KEYWORD_ADDS.list.filter((k) => !DEFAULT_KEYWORDS.includes(k)));
-/**
- * 기업마당(정부 지원사업 공고) — 뉴스가 아닌 공고라 네이버 뉴스 검색에 안 잡힌다(사용자 2026-11-30 「1 2 3 모두 진행」의 2).
- * 공고 제목·개요·대상·기관에 이 낱말이 있는 것만 뉴스와 같은 판정으로 보낸다. 열쇠는 운영 비밀 BIZINFO_API_KEY.
- */
-const BIZ_URL = 'https://www.bizinfo.go.kr/uss/rss/bizinfoApi.do';
-const BIZ_RE = /어업|수산|어선|양식|어촌|어민|어항|해양수산|해녀|낚시|선원|수협|해조|패류|김\s?양식/;
 // 확실한 것만 기계로 버린다(②). 넓은 낱말 거르기는 하지 않는다.
 const DROP_RE = [
     /(이마트|롯데마트|홈플러스|코스트코|쿠팡|컬리|GS25|CU|세븐일레븐|이마트24)[^.]{0,30}(할인|특가|세일|반값)/,
@@ -168,7 +162,7 @@ async function realMeta(url) {
  * @returns {object} run · day · dates · hit · state · keywords · setKeywords · imageKnown · start
  * [연계] ← 모듈 기본(운영) / 검사 test_news_collector
  */
-function createNews({ dir = path.join(DATA, 'news'), configFile = path.join(DATA, 'news_config.json'), search = null, judge = null, meta = realMeta, now = Date.now, dedupe = null, bizinfo = realBizinfo } = {}) {
+function createNews({ dir = path.join(DATA, 'news'), configFile = path.join(DATA, 'news_config.json'), search = null, judge = null, meta = realMeta, now = Date.now, dedupe = null } = {}) {
     const doSearch = search || ((q, opt) => require('./naver_search').searchNews(q, opt));
     const doJudge = judge || ((arts, cards) => require('./news_judge').judge(arts, cards));
     const doGroup = dedupe || ((cards) => require('./news_judge').groupDuplicates(cards));
@@ -217,29 +211,6 @@ function createNews({ dir = path.join(DATA, 'news'), configFile = path.join(DATA
         return add.length;
     }
 
-    /**
-     * 기업마당 공고 중 어업·수산 것만, 지난 확인 뒤 등록된 것을 기사 모양으로. 예: → [{ title:'군산시 2026년 3차 어업인 경영안정 지원사업 공고', desc:'… (신청 20261124 ~ 20261210)', link, originallink, pubMs, kw:'@기업마당' }]
-     * @param {number} sinceMs @param {object} st 이번 회차 결과(st.bizinfo 에 받은 결과를 남긴다 — 관리자 화면) @returns {Promise<object[]>}
-     * [연계] ← run ① · realBizinfo
-     */
-    async function fetchBiz(sinceMs, st) {
-        const r = await bizinfo();
-        st.bizinfo = { ok: !!(r && r.ok), skipped: !!(r && r.skipped), error: (r && r.error) || null, items: 0, kept: 0 };
-        if (!r || !r.ok) return [];
-        st.bizinfo.items = r.items.length;
-        const out = [];
-        for (const it of r.items) {
-            const title = clean(it.pblancNm || it.title), url = it.pblancUrl || it.link || '';
-            const text = [title, clean(it.bsnsSumryCn || it.description), clean(it.trgetNm), clean(it.jrsdInsttNm || it.author), clean(it.excInsttNm)].join(' ');
-            const ms = bizMs(it.creatPnttm || it.pubDate);
-            if (!title || !url || !Number.isFinite(ms) || ms < sinceMs || !BIZ_RE.test(text)) continue;
-            const period = clean(it.reqstBeginEndDe || it.reqstDt);
-            const desc = (clean(it.bsnsSumryCn || it.description).slice(0, 300) + (period ? ' (신청 ' + period + ')' : '') + ' — ' + (clean(it.jrsdInsttNm || it.author) || '기관 모름') + ' 공고(기업마당)').trim();
-            out.push({ title, desc, link: url, originallink: url, pubMs: ms, kw: '@기업마당' });
-        }
-        st.bizinfo.kept = out.length;
-        return out;
-    }
 
     /** ① 검색어 하나 — 지난 확인 뒤 기사만, 필요하면 다음 쪽까지. */
     async function fetchKeyword(q, sinceMs, stat) {
@@ -285,13 +256,7 @@ function createNews({ dir = path.join(DATA, 'news'), configFile = path.join(DATA
                     raw.push(...await fetchKeyword(q, sinceMs, st));
                     if (st.keywordErrors.length === errs) kwLast[q] = t0;   // 이번에 받았다
                 }
-                {   // 기업마당 공고(뉴스가 아닌 것) — 검색어와 같은 방식으로 「마지막으로 받은 때」부터
-                    const last = kwLast['@기업마당'];
-                    const sinceMs = Number.isFinite(last) && t0 - last < FIRST_WINDOW_MS ? last - OVERLAP_MS : t0 - FIRST_WINDOW_MS;
-                    raw.push(...await fetchBiz(sinceMs, st));
-                    if (st.bizinfo.ok) kwLast['@기업마당'] = t0;
-                }
-                for (const k of Object.keys(kwLast)) if (!kws.includes(k) && !k.startsWith('@')) delete kwLast[k];   // 저장은 판정 결과·pending 을 쓴 뒤에(도중에 죽으면 다음 회차가 같은 창을 다시 받게)
+                for (const k of Object.keys(kwLast)) if (!kws.includes(k)) delete kwLast[k];   // 저장은 판정 결과·pending 을 쓴 뒤에(도중에 죽으면 다음 회차가 같은 창을 다시 받게)
                 st.fetched = raw.length;
                 // ② 겹침·이미 판정·확실한 것 거르기
                 const seen = readJson(f('seen.json'), {}) || {};
@@ -331,9 +296,9 @@ function createNews({ dir = path.join(DATA, 'news'), configFile = path.join(DATA
                 for (const [k, v] of Object.entries(J.providers || {})) st.providers[k] = (st.providers[k] || 0) + v;
                 judgeErrors.push(...(J.errors || []));
                 for (const i of J.failed || []) failedSet.add(b + i);
-                // 실을 만한 기사(3점 이상)만 기사 페이지를 미리 읽는다 — 다섯 개씩 함께(본문 입력일 확인 · 사진). 기업마당 공고는 등록일이 정확해 건너뛴다.
+                // 실을 만한 기사(3점 이상)만 기사 페이지를 미리 읽는다 — 다섯 개씩 함께(본문 입력일 확인 · 사진).
                 {
-                    const urls = [...new Set((J.results || []).filter((x) => x.score >= MIN_SCORE && cands[b + x.i] && cands[b + x.i].kw !== '@기업마당').map((x) => cands[b + x.i].originallink || cands[b + x.i].link))];
+                    const urls = [...new Set((J.results || []).filter((x) => x.score >= MIN_SCORE && cands[b + x.i]).map((x) => cands[b + x.i].originallink || cands[b + x.i].link))];
                     for (let u = 0; u < urls.length; u += 5) await Promise.all(urls.slice(u, u + 5).map(getMeta));
                 }
                 for (const r0 of (J.results || []).slice().sort((x, y) => cands[b + x.i].pubMs - cands[b + y.i].pubMs)) {
@@ -348,7 +313,7 @@ function createNews({ dir = path.join(DATA, 'news'), configFile = path.join(DATA
                         continue;
                     }
                     // 날짜 함정 — 기사 페이지의 실제 입력일이 네이버 날짜보다 24시간 넘게 앞서면 옛 기사를 다시 올린 것(피클 기준). 「뺀 기사」에 까닭을 남긴다(관리자가 [싣기]로 되살릴 수 있게).
-                    if (a.kw !== '@기업마당') {
+                    {
                         const pm = await getMeta(a.originallink || a.link);
                         if (pm && Number.isFinite(pm.published) && pm.published < a.pubMs - STALE_MS) {
                             const day = getDay(d);
@@ -590,29 +555,6 @@ function createNews({ dir = path.join(DATA, 'news'), configFile = path.join(DATA
     return { run, day, dates, hit, state, keywords, setKeywords, imageKnown, start, adminDay, setHidden, publish, runNow, running: () => !!running, today: () => kstDate(now()) };
 }
 
-/**
- * 기업마당 지원사업 공고 목록(최근 200건). 열쇠가 없으면 받지 않는다. 예: await realBizinfo() → { ok:true, items:[{ pblancNm, pblancUrl, creatPnttm, bsnsSumryCn, … }] }
- * 응답: { jsonArray: { item:[…] } } (bizinfo.go.kr/apiDetail.do?id=bizinfoApi — 2026-11-30 문서 확인). 문서 예시가 올바른 JSON 이 아니어서 배열이 바로 와도 받는다.
- * @returns {Promise<{ok:boolean, items:object[], error?:string, skipped?:boolean}>}
- */
-async function realBizinfo() {
-    const key = process.env.BIZINFO_API_KEY;
-    if (!key) return { ok: false, skipped: true, items: [], error: 'BIZINFO_API_KEY 없음(기업마당 열쇠를 운영 비밀에 넣으면 받는다)' };
-    try {
-        const r = await fetch(BIZ_URL + '?crtfcKey=' + encodeURIComponent(key) + '&dataType=json&searchCnt=200', { signal: AbortSignal.timeout(15000) });
-        if (!r.ok) return { ok: false, items: [], error: 'HTTP ' + r.status };
-        const j = await r.json();
-        const ja = j && j.jsonArray;
-        const items = Array.isArray(ja) ? ja : Array.isArray(ja && ja.item) ? ja.item : ja && ja.item ? [ja.item] : [];
-        return { ok: true, items };
-    } catch (e) {
-        console.warn('[오늘의 뉴스] 기업마당 공고 받기 실패(이번 회차 공고만 건너뜀):', String((e && e.message) || e).slice(0, 120));
-        return { ok: false, items: [], error: String((e && e.message) || e).slice(0, 120) };
-    }
-}
-/** 기업마당 등록 시각(KST '2026-11-27 15:38:29') → ms. 못 읽으면 NaN. */
-const bizMs = (s) => { const m = String(s || '').match(/^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2})(?::(\d{2}))?)?/); return m ? Date.UTC(+m[1], m[2] - 1, +m[3], +(m[4] || 0) - 9, +(m[5] || 0), +(m[6] || 0)) : NaN; };
-
 let real = null;
 const getReal = () => (real = real || createNews());
 
@@ -620,5 +562,5 @@ module.exports = {
     run: () => getReal().run(), day: (d) => getReal().day(d), dates: () => getReal().dates(), hit: (d, id, a) => getReal().hit(d, id, a),
     state: () => getReal().state(), keywords: () => getReal().keywords(), setKeywords: (l) => getReal().setKeywords(l), imageKnown: (u) => getReal().imageKnown(u), start: () => getReal().start(),
     adminDay: (d) => getReal().adminDay(d), setHidden: (d, id, h) => getReal().setHidden(d, id, h), publish: (d, i, c) => getReal().publish(d, i, c), runNow: () => getReal().runNow(), running: () => getReal().running(), today: () => getReal().today(),
-    createNews, clean, urlKey, titleKey, kstDate, kstShort, DEFAULT_KEYWORDS, DROP_RE, KEEP_DAYS, KEYWORD_ADDS, BIZ_RE, bizMs, parsePublished, hostTier, STALE_MS,
+    createNews, clean, urlKey, titleKey, kstDate, kstShort, DEFAULT_KEYWORDS, DROP_RE, KEEP_DAYS, KEYWORD_ADDS, parsePublished, hostTier, STALE_MS,
 };

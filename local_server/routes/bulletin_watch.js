@@ -258,13 +258,13 @@ function createRouter({ bulletinAi = require('../services/bulletin_ai'), watch =
         const stn = String(req.query.stn || ''), from = String(req.query.from || ''), to = String(req.query.to || ''), sub = String(req.query.sub || '');
         if (!/^\d{3}$/.test(stn) || !/^\d{8}$/.test(from) || !/^\d{8}$/.test(to) || !/^(|11|12|13)$/.test(sub)) return res.status(400).json({ ok: false, error: 'stn=3자리 · from/to=YYYYMMDD · sub=11|12|13(없으면 전체)' });
         try { res.json({ ok: true, list: await dmdwCall('/rsw/rest/mfp/wrn/retRswWrnRptList.json', { startDate: from, endDate: to, stnId: stn, rpt: '10', subTitleCd: sub }) }); }
-        catch (e) { res.status(502).json({ ok: false, error: String((e && e.message) || e).slice(0, 200) }); }
+        catch (e) { console.warn('[방재기상 지난 날씨해설] 목록 받기 실패:', String((e && e.message) || e).slice(0, 200)); res.status(502).json({ ok: false, error: String((e && e.message) || e).slice(0, 200) }); }
     });
     router.get('/api/admin/dmdw-wcmt/detail', readAuth, async (req, res) => {
         const stn = String(req.query.stn || ''), code = String(req.query.code || '');
         if (!/^\d{3}$/.test(stn) || !/^10\|\d{3}\|[\d|]{1,60}$/.test(code)) return res.status(400).json({ ok: false, error: 'stn=3자리 · code=목록의 code(날씨해설 10|… 꼴만)' });
         try { res.json({ ok: true, body: await dmdwCall('/rsw/rest/mfp/wrn/retRswWrnRptDetail.json', { stnId: stn, rpt: code }) }); }
-        catch (e) { res.status(502).json({ ok: false, error: String((e && e.message) || e).slice(0, 200) }); }
+        catch (e) { console.warn('[방재기상 지난 날씨해설] 본문 받기 실패:', String((e && e.message) || e).slice(0, 200)); res.status(502).json({ ok: false, error: String((e && e.message) || e).slice(0, 200) }); }
     });
     return router;
 }
