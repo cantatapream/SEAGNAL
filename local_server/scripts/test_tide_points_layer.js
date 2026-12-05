@@ -422,6 +422,53 @@ const hhmm = t => { const s = String(t).padStart(4, '0'); return s.slice(0, 2) +
       assert.equal(r.cleared, 0); assert.equal(r.stored2, '[]');
     });
 
+    await check('⑥-3 「SEA:GNAL 자체 산출」 뱃지 — 누르면 산출 방법(기준 항구·조시차·조고비·계산식)이 뜬다 · 해양조사원 뱃지는 누르는 것이 아니다', async () => {
+      const r = await page.evaluate(async () => {
+        const T = window.TidePoints, all = await T.loadIndex();
+        const by = n => all.find(p => p.name === n), det = await (await fetch('tide_data/points_2027/verify_detail.json')).json();
+        const b = by('비양도'), d = det.find(x => x.id === b.id), e = all.find(p => p.method === '표준항3곳'), k = all.find(p => p.method === '표준항');
+        const h = T.srcInfoHtml(b, d), he = T.srcInfoHtml(e, null);
+        const box = document.createElement('div'); box.innerHTML = T.srcBadgeHtml({ pointId: b.id }) + T.srcBadgeHtml({ pointId: k.id }); document.body.appendChild(box);
+        const own = box.querySelector('.tp-badge.own'), khoa = box.querySelector('.tp-badge.khoa');
+        own.click(); await new Promise(r => setTimeout(r, 900));
+        const m = document.getElementById('seagnal-custom-modal'), txt = m ? m.textContent : '';
+        const close = m && m.querySelector('button'); if (close) close.click(); box.remove();
+        return { h, he, d, ownTag: own.tagName, khoaTag: khoa.tagName, modal: /이 조석은 어떻게 만들었나요/.test(txt) && /화순항/.test(txt) && /0\.942배/.test(txt) };
+      });
+      assert.ok(r.d.a === 0.9419 && r.d.b === 0.33, '비양도 대조 기록이 바뀌었다 — 사례를 다시 볼 것: ' + JSON.stringify(r.d));
+      for (const t of ['화순항', '+67분', '0.942배', '+0.3 cm', '시각 = 화순항 시각 <b>+ 67분</b>', '높이 = 화순항 높이 <b>× 0.942</b> <b>+ 0.3 cm</b>', '시각 1분 · 높이 1cm']) assert.ok(r.h.includes(t), '설명에 「' + t + '」 이 없다');
+      assert.ok(r.h.indexOf('알아 둘 점') < r.h.indexOf('이 지점의 계산값') && r.h.indexOf('얼마나 맞나요') < r.h.indexOf('알아 둘 점'), '값 표·계산식은 맨 아래(사용자 「가장 아래에」)');
+      assert.ok(!/예\)/.test(r.h), '예시 줄은 뺀다(사용자 「이 부분은 빼도 좋겠는데 ?」)');
+      assert.ok(/3곳/.test(r.he) && !/조시차|조고비|얼마나 맞나요/.test(r.he), '동해 북부는 조시차·조고비 칸이 없다');
+      assert.equal(r.ownTag, 'BUTTON'); assert.equal(r.khoaTag, 'SPAN'); assert.ok(r.modal, '뱃지를 눌러도 설명 창이 안 뜬다');
+    });
+
+    await check('⑥-4 즐겨찾기만 보기 — 전체 메뉴 「조석」 아래 줄 · 켜면 ★ 만 남는다 · 0곳이면 안 켜진다 · 마지막을 지우면 전체 보기로', async () => {
+      const r = await page.evaluate(async () => {
+        const T = window.TidePoints, all = await T.loadIndex(), map = window.getOceanMap(), v = map.getView();
+        const lay = z => map.getLayers().getArray().find(l => l.getZIndex() === z), tick = ms => new Promise(r => setTimeout(r, ms || 300));
+        const row = () => document.querySelector('#om-sidebar [data-om="tidefav"]'), vis = () => [125, 126, 127].map(z => lay(z).getVisible());
+        const b = all.find(p => p.name === '비양도'), o = {};
+        localStorage.removeItem('seagnal_tide_favonly_v1'); if (T.isFav(b.id)) T.toggleFav(b.id);
+        v.setZoom(8); map.renderSync(); await tick();
+        o.n0 = T.favCount(); o.refuse = T.setFavOnly(true); o.vis0 = vis(); o.rowThere = !!row();
+        // 0곳일 때 메뉴 줄을 누르면 안내만 뜨고 켜지지 않는다
+        row().click(); await tick(600);
+        const m = document.getElementById('seagnal-custom-modal'); o.hint = !!m && /즐겨찾기한 지점이 없어요/.test(m.textContent); const c = m && m.querySelector('button'); if (c) c.click();
+        o.stillOff = !T.isFavOnly();
+        T.toggleFav(b.id); row().click(); await tick();
+        o.on = T.isFavOnly(); o.vis1 = vis(); o.aria1 = row().getAttribute('aria-checked'); o.stored = localStorage.getItem('seagnal_tide_favonly_v1');
+        o.favFeat = lay(127).getSource().getFeatures().length;
+        T.toggleFav(b.id); await tick();   // 마지막 즐겨찾기를 지운다
+        o.off = !T.isFavOnly(); o.vis2 = vis(); o.aria2 = row().getAttribute('aria-checked');
+        return o;
+      });
+      assert.equal(r.n0, 0); assert.equal(r.refuse, false, '0곳인데 켜졌다'); assert.deepEqual(r.vis0, [true, true, true]); assert.ok(r.rowThere, '조석이 켜져 있는데 줄이 없다');
+      assert.ok(r.hint && r.stillOff, '0곳일 때 안내만: ' + JSON.stringify(r));
+      assert.ok(r.on && r.aria1 === 'true' && r.stored === '1' && r.favFeat === 1, JSON.stringify(r)); assert.deepEqual(r.vis1, [false, false, true], '켜면 구역·지점은 숨고 ★ 만');
+      assert.ok(r.off && r.aria2 === 'false', '마지막을 지우면 꺼진다: ' + JSON.stringify(r)); assert.deepEqual(r.vis2, [true, true, true]);
+    });
+
     await check('⑥ 조석 지점이 아닌 자리는 평소 길(pointAt = null)', async () => {
       assert.equal(await page.evaluate(() => window.TidePoints.pointAt(35.0, 128.0)), null);
     });

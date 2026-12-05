@@ -63,6 +63,13 @@
 /* 출처 뱃지 — 월별 창 머리(국립해양조사원 제공 / SEA:GNAL 자체 산출) · 조류 영역 머리(예측 기반) */
 .tp-badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; white-space: nowrap; }
 .tp-badge.own { background: rgba(255, 183, 77, 0.16); color: #ffcc80; border: 1px solid rgba(255, 183, 77, 0.45); }
+button.tp-badge { font-family: inherit; line-height: inherit; cursor: pointer; }   /* 자체 산출 뱃지 — 누르면 산출 방법 설명 */
+/* 산출 방법 설명 팝업의 값 표·계산식 */
+.tp-src-kv { display: grid; grid-template-columns: auto 1fr; gap: 4px 14px; background: rgba(0, 0, 0, 0.2); border-radius: 10px; padding: 10px 12px; margin: 0 0 8px; font-variant-numeric: tabular-nums; }
+.tp-src-kv span:nth-child(odd) { color: #9fb3d9; }
+.tp-src-kv small { font-size: 0.82em; }
+.tp-src-fx { background: rgba(0, 0, 0, 0.2); border-left: 3px solid #1e88e5; border-radius: 0 10px 10px 0; padding: 9px 12px; margin: 0 0 8px; font-variant-numeric: tabular-nums; }
+.tp-src-fx b { color: #ffcc80; }
 .tp-badge.khoa { background: rgba(79, 195, 247, 0.15); color: #81d4fa; border: 1px solid rgba(79, 195, 247, 0.45); }
 
 /* 월별 물때 창 머리 — 지명(왼쪽) · [<] N월 [>](지명·닫기와 무관하게 정가운데) · ×(오른쪽) */
