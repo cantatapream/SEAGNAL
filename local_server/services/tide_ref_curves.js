@@ -44,9 +44,16 @@ const MAX_FIT_RES_CM = 2;
 // 격자 없음 기억 7일·코드 10 만: 이 기한이 없으면 격자가 바뀌어 생긴 좌표도 영원히 다시 묻지 않는다. 30일이던 것을 독립 검토 1 로 줄였다
 //   (일시 이상 응답 하나가 한 달짜리 기억이 되지 않게).
 const NOGRID_TTL_MS = 7 * 24 * 3600000;
-// 재료 유효 60일: 이 기한이 없으면 한 번 배운 재료를 다시 맞춰 볼 일이 없다(재료가 있으면 TideBED 를 부르지 않으므로). 지나면 한 번 TideBED 로 받아 다시 배우고,
+// 재료 유효 60일(사용자 결정 2026-12-05 「60일마다 하자」 — 같은 날 앞서 1년(「나로 하자.」)으로 늘렸다가 되돌렸다).
+//   이 기한이 없으면 한 번 배운 재료를 다시 맞춰 볼 일이 없다(재료가 있으면 TideBED 를 부르지 않으므로). 지나면 한 번 TideBED 로 받아 다시 배우고,
 //   옛 재료와 2cm 넘게 다르면 상태에 남긴다(독립 검토 2 — 임의항 12일 맞춤은 한 해 안에서 a 의 흔들림 중앙 0.0005 였다).
 const PARAMS_TTL_MS = 60 * 24 * 3600000;
+// 재확인을 사흘로 나눈다(사용자 결정 2026-12-05 「315곳을 105곳씩 나눠서 하는게 좋겠다. 3일간 나눠서」).
+//   이게 없으면 같은 밤에 배운 앵커 전부가 60일 뒤 같은 밤에 한꺼번에 TideBED 를 부른다(315곳 × 5번).
+//   좌표 열쇠로 0·1·2 조를 정해 기한에 0·1·2일을 더한다 — 좌표가 고르게 흩어져 조마다 대략 3분의 1(정확히 105 는 아니다).
+const SPLIT_DAYS = 3;
+/** 그 좌표의 재확인 조(0·1·2). 예: splitOf('34.50000,126.30000') → 1 */
+const splitOf = key => { let h = 0; for (const ch of String(key)) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return h % SPLIT_DAYS; };
 const DRIFT_WARN_CM = 2;
 const CACHE_MAX = 40;   // 메모리에 둘 기준항 곡선 파일 수(한 파일 약 300KB 풀린 크기)
 const norm = s => String(s || '').replace(/\(.*?\)/g, '').replace(/(항|도)$/, '');
@@ -167,8 +174,8 @@ function learnParams(lat, lon, items) {
     return p;
 }
 
-/** 그 좌표의 재료(격자 없음 표시·60일 지난 재료는 null — 지나면 수집기가 TideBED 로 한 번 받아 다시 배운다). */
-function getParams(lat, lon) { const p = loadParams()[keyOf(lat, lon)]; return p && !p.noGrid && Date.now() - Date.parse(p.at) < PARAMS_TTL_MS ? p : null; }
+/** 그 좌표의 재료(격자 없음 표시·60일(+조에 따라 0~2일) 지난 재료는 null — 지나면 수집기가 TideBED 로 한 번 받아 다시 배운다). */
+function getParams(lat, lon) { const k = keyOf(lat, lon), p = loadParams()[k]; return p && !p.noGrid && Date.now() - Date.parse(p.at) < PARAMS_TTL_MS + splitOf(k) * 24 * 3600000 ? p : null; }
 /** 재료가 있나 — 있으면 그 좌표는 격자가 있다(수집기가 격자 조회를 건너뛴다). */
 function hasParams(lat, lon) { return !!getParams(lat, lon); }
 /** 그 좌표가 격자 밖이라는 답(코드 10)을 받았다 — 7일 동안 다시 묻지 않게 적어 둔다. 코드 10 이 아니면(빈 정상 응답 등) 적지 않는다 ·
@@ -232,4 +239,4 @@ function _setPathsForTest(paramsFile, refRoot, volumeRoot) {
     stats.synth = stats.learned = stats.refused = stats.noCurveDay = stats.fallbackWithParams = 0; stats.missingRef.clear(); stats.noCurveRef.clear(); stats.drift.length = 0;
 }
 
-module.exports = { learnParams, getParams, hasParams, markNoGrid, isNoGrid, synthDay, synthPages, refValue, getStats, keyOf, _setPathsForTest };
+module.exports = { learnParams, getParams, hasParams, markNoGrid, isNoGrid, synthDay, synthPages, refValue, getStats, keyOf, splitOf, _setPathsForTest };

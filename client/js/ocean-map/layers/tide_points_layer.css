@@ -47,7 +47,9 @@
     background: rgba(159, 211, 255, 0.18); color: #9fd3ff; font-size: 11px; font-weight: 700; line-height: 20px;
 }
 .tp-head-badge { margin-left: auto; font-weight: 600; }
-.tp-gauge { display: flex; align-items: center; gap: 10px; margin-top: 6px; }
+/* 조차 칸 — 두 줄(시안 1-A): 첫 줄 [제목 i | 막대 | 값], 둘째 줄은 막대 칸 아래에 조금·조차·사리 */
+.tp-flow { display: grid; grid-template-columns: auto 1fr auto; column-gap: 10px; align-items: center; padding: 6px 12px; }
+.tp-flow .tp-gauge-sub { grid-column: 2; margin-top: 1px; }
 .tp-gauge-bar { flex: 1 1 auto; height: 8px; border-radius: 4px; background: rgba(255, 255, 255, 0.12); overflow: hidden; }
 .tp-gauge-fill { display: block; height: 100%; border-radius: 4px; background: linear-gradient(90deg, #4fc3f7, #1e88e5); }
 .tp-gauge-val { flex: 0 0 auto; font-size: 14px; font-weight: 700; color: #e3f2fd; }
@@ -57,7 +59,6 @@
 .tp-times b { margin-right: 10px; }
 .tp-peaks div { white-space: nowrap; }
 .tp-cur-none { margin-top: 6px; font-size: 12px; color: #8ea3cc; }
-.tp-na { color: #8ea3cc; }
 
 /* 출처 뱃지 — 월별 창 머리(국립해양조사원 제공 / SEA:GNAL 자체 산출) · 조류 영역 머리(예측 기반) */
 .tp-badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; white-space: nowrap; }
