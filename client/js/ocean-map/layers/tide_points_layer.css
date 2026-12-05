@@ -64,7 +64,7 @@
 .tp-badge.own { background: rgba(255, 183, 77, 0.16); color: #ffcc80; border: 1px solid rgba(255, 183, 77, 0.45); }
 .tp-badge.khoa { background: rgba(79, 195, 247, 0.15); color: #81d4fa; border: 1px solid rgba(79, 195, 247, 0.45); }
 
-/* 월별 물때 창 머리 — 지명(왼쪽) · [<] N월 [>](지명·닫기와 무관하게 정가운데) · [위·경도] · ×(오른쪽) / 둘째 줄: 뱃지 · 도분초(오른쪽, 기본 숨김) */
+/* 월별 물때 창 머리 — 지명(왼쪽) · [<] N월 [>](지명·닫기와 무관하게 정가운데) · ×(오른쪽) */
 .mm-head { padding: 12px 14px 10px; border-bottom: 1px solid rgba(255, 255, 255, 0.12); }
 .mm-row1 { position: relative; display: flex; align-items: center; min-height: 32px; }
 .mm-name { font-size: 16px; font-weight: 700; max-width: 26%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -76,11 +76,6 @@
 .mm-nav button:disabled { opacity: 0.3; border-color: rgba(255, 255, 255, 0.2); }
 .mm-label { min-width: 48px; text-align: center; font-size: 16px; font-weight: 700; white-space: nowrap; }
 .mm-right { margin-left: auto; display: flex; align-items: center; gap: 6px; }
-.mm-ll-btn { height: 26px; padding: 0 8px; border-radius: 7px; border: 1px solid rgba(159, 211, 255, 0.4); background: none; color: #9fd3ff; font-size: 11px; }
-.mm-ll-btn.on { background: rgba(30, 136, 229, 0.3); color: #e3f2fd; }
-.mm-row2 { display: flex; justify-content: space-between; align-items: center; margin-top: 7px; font-size: 11px; color: #8ea3cc; }
-.mm-ll { visibility: hidden; }
-.mm-ll.on { visibility: visible; }
 tr.mm-day { cursor: pointer; }
 tr.mm-day td:first-child { font-weight: 600; }
 tr.mm-day.open td { background: rgba(30, 136, 229, 0.16); }
