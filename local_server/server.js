@@ -139,6 +139,7 @@ try {
 //   이 없어졌고, 결과적으로 brotli 만 우선 동작했었다 (gzip 클라이언트
 //   는 무의미한 fallback 경로로 흘러갔음).
 // ============================================================================
+const { contentEtag } = require('./services/static_etag');   // 정적 파일 ETag 를 내용 해시로
 const STATIC_GZIP_OPTS = {
     enableBrotli: true,
     orderPreference: ['br', 'gzip'],        // brotli 우선, 없으면 gzip (표준 encodingName)
@@ -172,7 +173,13 @@ const STATIC_GZIP_OPTS = {
         //   3) 이미지 → 7일 캐시(가끔 교체되므로 만료 후 재검증).
         //   4) 그 외 → 안전하게 no-cache.
         //   [주의] fonts.css 자체는 .css(1번)라 no-cache — 폰트 '파일'만 immutable.
+        // [2026-12-05] ETag 를 「크기+mtime」이 아니라 **파일 내용**으로 — 배포마다 mtime 이 바뀌어 안 바뀐 파일까지
+        //   전부 다시 내려가던 것을 막는다(services/static_etag.js). lastModified:false 는 그 짝이다 —
+        //   fresh@0.5.2 가 If-Modified-Since 도 함께 견줘, Last-Modified(=배포 시각)를 내면 표시가 같아도 304 가 안 된다.
+        lastModified: false,
         setHeaders: function (res, filePath) {
+            var contentTag = contentEtag(filePath);
+            if (contentTag) res.setHeader('ETag', contentTag);
             var p = filePath.replace(/\.(gz|br)$/i, '');
             if (/\.(js|css|html|json)$/i.test(p)) {
                 res.setHeader('Cache-Control', 'no-cache');

@@ -95,6 +95,10 @@ COPY . .
 # 매 배포마다 새 캐시 키가 되어 사용자의 옛 캐시가 자동 무효화됨.
 RUN node local_server/scripts/bump_cache_version.js
 
+# 파일별 내용 해시 목록(client/sw_manifest.json) — sw.js 가 지난 배포와 견줘 「바뀐 파일만」 캐시에서 지운다.
+# 목록의 version 이 sw.js 의 CACHE_VERSION 과 같아야 하므로 반드시 bump 다음에 돌린다.
+RUN node local_server/scripts/build_sw_manifest.js
+
 # 포트 노출
 EXPOSE 3001
 

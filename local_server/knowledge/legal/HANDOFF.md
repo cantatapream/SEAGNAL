@@ -1537,6 +1537,18 @@ reach_eval 20→**18** · xref 0. **기준선은 하나도 건드리지 않았�
 ## 작업 로그 (append-only · 최신이 위)
 > 형식: `### [YYYY-MM-DD HH:MM KST] 🟢착수 / ✅완료 — 제목` + 무엇을·어떻게·진행률·다음.
 
+### [2026-12-05 19:53 KST] ✅완료 — 배포 뒤 「바뀐 파일만 다시 받기」 구현 (브랜치에 저장 — main 머지·배포는 사용자 승인 대기)
+무엇: ①빌드 때 파일별 내용 해시 목록 client/sw_manifest.json(scripts/build_sw_manifest.js, Dockerfile 이 bump 다음에 실행, gitignore) ②client/sw.js: 캐시 이름 고정(seagnal-static-v1), install 단계에서 목록을 받아 캐시 항목마다 본문 sha1 을 직접 뽑아 견줘 다른 것만 삭제(목록 못 받음·10초 타임아웃·버전 어긋남이면 전부 삭제), put 뒤 같은 경로의 다른 ?쿼리 항목 정리, activate 는 종전 이름 캐시 삭제+claim 만 ③server.js 정적 ETag 를 내용 해시로(services/static_etag.js, 눌러 둔 .br/.gz 가 원본보다 낡으면 기본 ETag) + lastModified:false. 독립 검토 3각도 반영: (서버) 낡은 .br + 새 원본 해시 ETag → 영구 틀린 304 재현 → mtime 가드 / (SW) activate 가 목록을 기다려 새 화면 열기 3.5초 정지 재현 → install 로 옮김 / (전제·SW) 지난 목록과 견주면 건너뛴·되돌린 배포에서 옛 파일 잔존 → 본문 해시 직접 대조로 교체. 확인: test_sw_cache_keep 11/0(변형 5가지 — 버전검사 제거·쿼리정리 제거·해시비교 제거·activate 로 되돌림·본문해시 제거 — 모두 시험이 잡음), 실제 server.js E2E(로컬, 배포 흉내=전 파일 mtime 갱신+버전·목록 새로+서버 재시작): 빈 캐시 첫 실행 정적 202개 3,070KB → 배포 뒤 첫 실행 1개 2KB(304 177개), 캐시 201→201 유지, 설치~활성화 1.2초(화면 안 막음). verify_all: 실패는 V2 경로 무결성 하나(sw.js 주석의 예시 주소 2개 + 빌드 산출물 /sw_manifest.json) → 주석 고치고 산출물은 paths_allowlist 에 등록, check_paths 통과. 남은 것: 그림 파일은 HTTP 캐시 7일(종전과 같음), ?v= 만 올린 파일은 1회 재다운로드, 사파리 미확인. 다음: 사용자 승인 뒤 main 머지 — 이 변경이 처음 나가는 배포 1회는 종전처럼 전부 다시 받는다(캐시 이름이 바뀜), 효과는 그다음 배포부터.
+
+
+### [2026-12-05 18:53 KST] 🟢착수 — 배포 뒤 첫 실행 느림 — 바뀐 파일만 다시 받게 (사용자 「바뀐 파일만 받도록 검토해줘」→「다시 한번 더 검토해보고 진행해줘」)
+원인(확인): ①sw.js 가 배포마다 캐시를 통째로 지움(CACHE_VERSION bump → activate 에서 전부 삭제) ②정적 파일 ETag 가 크기+mtime 이라 배포마다 전 파일이 바뀐 것으로 보임(운영 Last-Modified 전부 배포 시각). 계획: (1) 빌드 때 파일별 내용 해시 목록(client/sw_manifest.json) 생성 → sw.js activate 가 이전 목록과 견줘 바뀐 경로만 삭제(목록 없음·버전 어긋남이면 종전처럼 전부 삭제), 같은 경로의 다른 ?쿼리 항목 정리 (2) server.js 정적 ETag 를 내용 해시로(+lastModified 끔 — fresh 0.5.2 가 If-Modified-Since 도 함께 봐서) (3) 실제 브라우저 시험 스위트 + 독립 검토 3각도. 지난 제안(?v= 붙은 것만 보존·vendor 에 ?v= 달기·bump 게이트)은 재검토에서 해시 목록 방식이 더 정확하고 ?v= 규율에 안 기대므로 대체. main 머지(배포)는 sw.js 가 전 사용자에 걸리므로 사용자 승인 뒤.
+
+
+### [2026-12-05 18:01 KST] ✅완료 — 조석 칸 조차·조류·월별 물때 main 머지·배포 (PR #1629, 사용자 「진행」)
+origin/main 합친 뒤 verify_all 「✅ 전체 검증 통과」(실패를 세운 검사 없음) → PR #1629 머지(de888475) → Deploy to Fly.io success. 운영 확인: index2 가 tide_points_layer.js?v=20261205d·ocean_bottom_sheet3.js?v=TidePt_20261205c 를 부름, /api/ocean/khoa-stream-day 용초도 12-06 km 4.8·hours 있음, 12-20 hours [] km 4.6(폴백), points_2026/p/24.json 200.
+
+
 ### [2026-12-05 17:18 KST] ✅완료 — 조석 칸 조차·조류 영역 + 월별 물때 창 (사용자 시안 승인 「좋아. 진행하자.」)
 무엇: 조석 칸 제목=지명(#9fd3ff)·「조석」 글자 제거 / 「조차」 % 게이지 + i 팝업 / 「조류」 ㆍ정조·ㆍ최강 유속(머리 오른쪽 뱃지 「국립해양조사원 예측 기반」, 가장 가까운 예측 칸 15km 초과면 영역 없음) / 「30일 물때」→「월별 물때」 창(머리 가운데 [<] N월 [>], 2026-12~2027-12 밖 비활성, 12/1~4 등 자료 없는 날 숨김, [위·경도] 토글 도분초, 출처 뱃지 표준항·실측=국립해양조사원 제공·나머지=SEA:GNAL 자체 산출, 날짜 줄 아코디언으로 조차·조류). 서버 GET /api/ocean/khoa-stream-day 에 그날 칸 없을 때 km 폴백(서버 현지 시각 열쇠 — 캐시 refreshCycle 과 같은 기준). 독립 검토 지적 3건 반영(폴백 시각 기준·Infinity 거절·늦은 응답 TypeError), 1건(지난 날짜에도 '오늘부터 3일' 문구)은 사실이라 유지·사용자에 보고. 검사: test_tide_points_layer 12/0 · test_tidal_current_day 5/0(TZ UTC·Seoul·New_York, 옛 폴백 코드로 되돌리면 실패함을 확인) · verify_all 실패는 V5-47(내 문구 변경) 하나 → gen_rulebook 재생성 후 --check 통과. 실제 앱 화면 5장 확인(용초도 12-06, 운영 조류 예측). 다음: main 머지(배포)는 사용자 승인 대기 — 브랜치에만 있는 커밋 17+개. 02:41 KST 표본 대조 예약은 이미 끝난 일이라 꺼 둠.
 
