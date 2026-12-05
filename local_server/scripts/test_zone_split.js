@@ -498,6 +498,14 @@ const info = (lv) => ({ wrnTp: 'V', wrnTpNm: '풍랑', wrnLvlNm: lv, tmFc: '2026
         ok('새 8곳: 시정 칸(소해구)은 육지·섬 있는 4곳에만 있고 바깥 4곳은 비었다', badSm.length === 0, badSm);
         const noMaj = NEW8.filter((n) => !(byName(n).majorZones.length > 0));
         ok('새 8곳: 파고·풍속 칸(대해구)을 따로 지정했다(시정 칸을 따라가지 않게)', noMaj.length === 0, noMaj);
+        // 2026-12-05 기존 40곳: 바다 부분 2/3 이상이 구역 안인 대해구 자동 선별(local_server/tools/zone_major_cells.js) — 2/3 규칙이면 한 칸이 두 구역에 들 수 없다
+        const geoNos = new Set(JSON.parse(fs.readFileSync(path.join(CL, 'marine_zone_area.json'), 'utf8')).features.map((f) => String(f.properties.marine_zone_no)));
+        const badNo = Object.values(grid).flatMap((z) => (z.majorZones || []).filter((n) => !geoNos.has(String(n))).map((n) => z.name + ':' + n));
+        ok('대해구 칸 번호가 모두 실제 격자에 있다', badNo.length === 0, badNo);
+        const owner = {}; Object.values(grid).forEach((z) => (z.majorZones || []).forEach((n) => { (owner[n] = owner[n] || []).push(z.name); }));
+        const SHARED_OK = ['100', '105', '106'];   // 사용자가 남해동부안쪽·중간 둘 다에 고른 칸(2026-12-05)
+        const dup = Object.entries(owner).filter(([n, zs]) => zs.length > 1 && !SHARED_OK.includes(String(n))).map(([n, zs]) => n + ':' + zs.join('/'));
+        ok('대해구 한 칸이 두 구역에 겹치지 않는다(사용자 지정 100·105·106 제외)', dup.length === 0, dup);
     }
 
     ZS._forceForTest(null);
