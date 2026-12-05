@@ -43,9 +43,10 @@ function fake() {
     f.groups = () => [];   // 그날 카드 전체 같은 사건 묶기(가짜) — 기본은 묶을 것 없음
     f.grouped = [];
     f.dedupe = async (cards) => { f.grouped.push(cards.map((x) => x.title)); return { groups: f.groups(cards), by: 'gemma' }; };
+    f.bizinfo = async () => ({ ok: false, skipped: true, items: [], error: 'BIZINFO_API_KEY 없음' });   // 기업마당 — 기본은 열쇠 없음
     return f;
 }
-const mk = (f, dir) => N.createNews({ dir, configFile: path.join(dir, 'cfg.json'), search: f.search, judge: f.judge, meta: f.meta, now: f.now, dedupe: (cards) => f.dedupe(cards) });
+const mk = (f, dir) => N.createNews({ dir, configFile: path.join(dir, 'cfg.json'), search: f.search, judge: f.judge, meta: (u) => f.meta(u), now: f.now, dedupe: (cards) => f.dedupe(cards), bizinfo: () => f.bizinfo() });
 
 (async () => {
     console.log('① 글 정리·열쇠');
@@ -78,7 +79,8 @@ const mk = (f, dir) => N.createNews({ dir, configFile: path.join(dir, 'cfg.json'
     ok('카드 2장 · 최신순(발행 시각)', D.cards.length === 2 && D.cards[0].pubMs > D.cards[1].pubMs, D.cards.map((x) => x.title));
     const crab = D.cards.find((x) => /대게/.test(x.title));
     ok('같은 사건 묶음: 「외 1건」 · 대표는 원문 요약이 더 긴 기사 · 분류·지역 · 시각 꼴', crab && crab.more === 1 && /암컷 대게/.test(crab.title) && crab.cat === 'duty' && crab.catName === '처벌·의무' && crab.region === '경북' && /^\d{2}\.\d{2} \d{2}:\d{2}$/.test(crab.time), crab);
-    ok('사진·언론사: 새 카드 대표 기사 페이지에서만 읽는다(2장 = 2번)', f.metas.length === 2 && D.cards.every((x) => /^https?:\/\//.test(x.image)), f.metas);
+    // 2026-11-30: 실을 만한 기사(3점 이상)는 모두 페이지를 한 번 읽는다(본문 입력일 확인) — 사진도 그 읽은 것을 쓴다(같은 페이지 두 번 안 받음). 1점 기사는 안 읽는다.
+    ok('기사 페이지는 실을 만한 기사(3건)만 · 한 번씩만 읽는다 · 카드 사진은 그 읽은 것', f.metas.length === 3 && new Set(f.metas).size === 3 && D.cards.every((x) => /^https?:\/\//.test(x.image)), f.metas);
     ok('뺀 기사는 그날 파일에 남는다(관리자 [원문]·[싣기]용)', (() => { const raw = JSON.parse(fs.readFileSync(path.join(dir, '2026-11-21.json'), 'utf8')); return raw.rejected.length === 1 && raw.rejected[0].link === 'https://fira.com/w' && raw.rejected[0].reason === '행사'; })());
     ok('보관 날짜 목록', c.dates().join() === '2026-11-21');
 
@@ -302,6 +304,87 @@ const mk = (f, dir) => N.createNews({ dir, configFile: path.join(dir, 'cfg.json'
         ok('빈 목록은 거절', c4.setKeywords([]).ok === false && c4.setKeywords('x').ok === false);
     }
 
+    console.log('⑨-2 보강 검색어 한 번만 더하기 · 기업마당 공고(사용자 2026-11-30 「1 2 3 모두 진행해줘 / 승선자명부 komsa 3해리, 취득세 모두 없어」)');
+    {
+        const g = fake(), dd = tmp(), cc = mk(g, dd);
+        fs.writeFileSync(path.join(dd, 'cfg.json'), JSON.stringify({ keywords: ['금어기', '적조'] }));   // 운영처럼 예전에 관리자가 고쳐 둔 검색어(보강 기록 없음)
+        let s1 = await cc.run();
+        const add = N.KEYWORD_ADDS.list;
+        ok('관리자가 고친 검색어에 보강 검색어를 더한다(승선자명부·해양교통안전공단·수산업법 시행령·어선 취득세 포함)', s1.keywordsAdded === add.length && ['승선자명부', '해양교통안전공단', '수산업법 시행령', '어선 취득세'].every((k) => cc.keywords().includes(k)) && cc.keywords().slice(0, 2).join() === '금어기,적조', { added: s1.keywordsAdded, kws: cc.keywords() });
+        ok('그 검색어로 실제로 찾는다', ['승선자명부@1', '수산업법 시행령@1'].every((q) => g.searched.includes(q)), g.searched.slice(-5));
+        cc.setKeywords(cc.keywords().filter((k) => k !== '승선자명부'));   // 관리자가 하나 지움
+        g.clock = T0 + H; const s2 = await cc.run();
+        ok('한 번만 — 관리자가 지운 검색어는 다시 넣지 않는다', !s2.keywordsAdded && !cc.keywords().includes('승선자명부'), { s2: s2.keywordsAdded, n: cc.keywords().length });
+        ok('기본 목록에도 들어 있다(고친 목록이 없는 새 설치)', add.every((k) => N.DEFAULT_KEYWORDS.includes(k)));
+        { const d5 = tmp(), c5 = mk(fake(), d5); c5.setKeywords(['금어기']); const s5 = await c5.run(); ok('새 설치에서 관리자가 처음 저장한 목록은 그대로(보강 검색어는 이미 기본 목록에 있었다)', !s5.keywordsAdded && c5.keywords().join() === '금어기', c5.keywords()); }
+        ok('기업마당 열쇠가 없으면 받지 않고 그 까닭을 남긴다(관리자 화면)', s2.bizinfo && s2.bizinfo.ok === false && s2.bizinfo.skipped && /BIZINFO_API_KEY/.test(s2.bizinfo.error), s2.bizinfo);
+    }
+    {
+        const g = fake(), dd = tmp(), cc = mk(g, dd);
+        cc.setKeywords(['k']);
+        const kst = (ms) => new Date(ms + 9 * H).toISOString().replace('T', ' ').slice(0, 19);
+        g.bizinfo = async () => ({ ok: true, items: [
+            { pblancNm: '군산시 2026년 3차 어업인 경영안정 지원사업 공고', pblancUrl: 'https://www.bizinfo.go.kr/sii/siia/selectSIIA200Detail.do?pblancId=PBLN_000000000128102', creatPnttm: kst(T0 - 3 * H), bsnsSumryCn: '면허·허가 양식어업인 대상 일반영어자금 대출 이차보전', reqstBeginEndDe: '20261124 ~ 20261210', jrsdInsttNm: '전북특별자치도 군산시' },
+            { pblancNm: '소상공인 온라인 판로 지원', pblancUrl: 'https://www.bizinfo.go.kr/x?pblancId=PBLN_1', creatPnttm: kst(T0 - 2 * H), bsnsSumryCn: '소상공인 대상', jrsdInsttNm: '중소벤처기업부' },
+            { pblancNm: '고성군 수산자원보호 직불제 사업자 모집', pblancUrl: 'https://www.bizinfo.go.kr/x?pblancId=PBLN_2', creatPnttm: kst(T0 - 40 * H), bsnsSumryCn: '어업인', jrsdInsttNm: '강원 고성군' },
+        ] });
+        g.verdict = (t) => /어업인 경영안정/.test(t) ? { score: 4, cat: 'money', region: '전북' } : { score: 1 };
+        const s = await cc.run();
+        const judged = g.judged.flatMap((j) => j.titles);
+        ok('어업·수산 공고만, 지난 확인 뒤(처음은 26시간) 등록된 것만 판정으로 보낸다(소상공인·40시간 전 공고는 안 감)', judged.includes('군산시 2026년 3차 어업인 경영안정 지원사업 공고') && !judged.some((t) => /소상공인|고성군/.test(t)), judged);
+        const card = cc.day('2026-11-21').cards.find((c) => /어업인 경영안정/.test(c.title));
+        ok('판정에서 4점이면 「돈」 카드로 실린다 — 원문은 기업마당 공고 주소', card && card.cat === 'money' && /bizinfo\.go\.kr/.test(card.link), card);
+        ok('관리자 화면용 결과: 확인 3건 · 어업·수산 새 공고 1건', s.bizinfo.ok && s.bizinfo.items === 3 && s.bizinfo.kept === 1, s.bizinfo);
+        g.clock = T0 + H; g.judged.length = 0;
+        await cc.run();
+        ok('다음 회차엔 같은 공고를 다시 판정하지 않는다', !g.judged.some((j) => j.titles.some((t) => /어업인 경영안정/.test(t))), g.judged);
+        g.bizinfo = async () => ({ ok: false, items: [], error: 'HTTP 500' });
+        g.clock = T0 + 2 * H; const s3 = await cc.run();
+        ok('기업마당을 못 받아도 뉴스 수집은 정상 · 실패 까닭을 남긴다', s3.ok && s3.bizinfo.ok === false && s3.bizinfo.error === 'HTTP 500', s3);
+        ok('bizMs: 기업마당 등록 시각은 한국 시각', N.bizMs('2026-11-27 15:38:29') === Date.parse('2026-11-27T06:38:29Z') && Number.isNaN(N.bizMs('')));
+    }
+
+    console.log('⑨-3 본문 입력일 확인 · 1차 출처 우선(사용자 2026-11-30 「이것을 지금 진행해줘」 — 피클 기준)');
+    {
+        const P = N.parsePublished, Z = (iso) => Date.parse(iso);
+        ok('입력일: 메타 article:published_time(시간대 있음)', P('<meta property="article:published_time" content="2026-08-01T10:00:00+09:00">') === Z('2026-08-01T01:00:00Z'));
+        ok('입력일: 메타는 새 날짜·본문 「입력」은 옛 날짜면 이른 쪽(다시 올린 기사)', P('<meta property="article:published_time" content="2026-11-30T09:00:00+09:00"><div>입력 2026.08.01 10:00 · 수정 2026.11.30 09:00</div>') === Z('2026-08-01T01:00:00Z'));
+        ok('입력일: JSON-LD datePublished · 시간대 없으면 한국 시각', P('<script type="application/ld+json">{"datePublished":"2026-11-29 08:30"}</script>') === Z('2026-11-28T23:30:00Z'));
+        ok('입력일: 날짜만 있으면 그날 끝(23:59 KST) — 시각 모를 때 멀쩡한 기사를 옛것으로 오판하지 않게 · 없으면 NaN', P('<span>기사입력 2026-11-29</span>') === Z('2026-11-29T14:59:00Z') && Number.isNaN(P('<p>날짜 없음</p>')));
+        ok('출처 등급: 정부(go.kr·korea.kr) 2 > 통신사(연합·뉴시스·뉴스1) 1 > 그 밖 0', [N.hostTier('mof.go.kr'), N.hostTier('korea.kr'), N.hostTier('yna.co.kr'), N.hostTier('newsis.com'), N.hostTier('news1.kr'), N.hostTier('kbmaeil.com')].join() === '2,2,1,1,1,0');
+
+        const g = fake(), dd = tmp(), cc = mk(g, dd);
+        cc.setKeywords(['k']);
+        g.results.k = [
+            item('[재게시] 여름철 해수욕장 안전요원 배치', '옛 기사', 'https://old.example.com/a', T0 - 2 * H),
+            item('해수부, 김장철 원산지 단속', '단속한다', 'https://www.kbmaeil.com/x1', T0 - 3 * H),
+            item('해수부, 김장철 원산지 단속(연합)', '단속한다', 'https://www.yna.co.kr/view/AKR1', T0 - 2.5 * H),
+            item('해수부, 김장철 원산지 특별점검 보도자료', '보도자료', 'https://www.korea.kr/briefing/pressReleaseView.do?newsId=1', T0 - 2.2 * H),
+        ];
+        g.verdict = (t) => /재게시/.test(t) ? { score: 4, cat: 'safety' } : { score: 4, cat: 'duty', group: 'g1' };
+        g.meta = async (u) => { g.metas.push(u); return /old\.example/.test(u) ? { image: '', site: '', published: Z('2026-07-15T01:00:00Z') } : { image: 'https://img.example.com/' + u.length + '.jpg', site: '', published: NaN }; };
+        const s1 = await cc.run();
+        const D = cc.adminDay('2026-11-21');
+        const stale = D.rejected.find((x) => /재게시/.test(x.title));
+        ok('본문 입력일이 목록 날짜보다 24시간 넘게 앞서면 빼고 「뺀 기사」에 까닭(관리자가 되살릴 수 있게)', !D.cards.some((c) => /재게시/.test(c.title)) && stale && /옛 기사 다시 올림/.test(stale.reason) && /2026-07-15/.test(stale.reason) && s1.stale === 1, { stale, s1: s1.stale });
+        const card = D.cards.find((c) => /원산지/.test(c.title));
+        ok('같은 사건이면 대표 기사는 정부 보도자료(korea.kr) — 일반 언론·통신사보다 먼저', card && /korea\.kr/.test(card.link) && /보도자료/.test(card.title) && card.more === 2, card && [card.link, card.title, card.more]);
+        ok('입력일을 못 읽은 기사(NaN)는 그대로 둔다', D.cards.length === 1 && card);
+        // 이미 실은 카드(일반 언론)에 다음 회차 통신사 1보가 오면 대표를 바꾼다
+        const g2 = fake(), d2 = tmp(), c2 = mk(g2, d2);
+        c2.setKeywords(['k']);
+        g2.results.k = [item('고성 앞바다 어선 전복', '전복', 'https://local.example.com/1', T0 - 3 * H)];
+        g2.verdict = () => ({ score: 5, cat: 'safety' });
+        await c2.run();
+        const first = c2.day('2026-11-21').cards[0];
+        g2.clock = T0 + H; g2.metas.length = 0;
+        g2.results.k.unshift(item('고성 앞바다 어선 전복(연합)', '전복', 'https://www.yna.co.kr/view/AKR2', T0 + 0.5 * H));
+        g2.verdict = () => ({ score: 5, cat: 'safety', same: first.id, newInfo: false });
+        await c2.run();
+        const after = c2.day('2026-11-21').cards[0];
+        ok('이미 실은 카드도 통신사 1보가 오면 대표 기사를 바꾸고 사진을 다시 읽는다', after.id === first.id && /yna\.co\.kr/.test(after.link) && after.more === 1 && g2.metas.includes('https://www.yna.co.kr/view/AKR2'), [after.link, after.more, g2.metas]);
+    }
+
     console.log('⑩ 판정 모듈 — 지시문·답 검사·지어낸 숫자 막기');
     {
         const p = J.prompt([{ title: 'T', desc: 'D', source: 's', time: '11.21 09:00' }], [{ id: 'nabc', title: '해광호', date: '2026-11-21' }]);
@@ -316,6 +399,14 @@ const mk = (f, dir) => N.createNews({ dir, configFile: path.join(dir, 'cfg.json'
         ok('숫자는 덩이째 견준다 — 원문 2023년의 3·100억의 10 으로 지어낸 3명·10억을 통과시키지 않는다(검토 지적)', J.fixSummary('어선 전복으로 3명이 숨졌다.', '2023년 이후 1명 실종', '원문 요약이다. 둘째.', 't').fixed === true
             && J.fixSummary('보조금 10억원', '보조금 100억원 지원', '원문 요약이다. 둘째.', 't').fixed === true && J.fixSummary('1,000명 지원', '1000명을 지원', 'x', 't').fixed === false && J.fixSummary('12월 1일부터 3개월', '12월 1일부터 3개월간', 'x', 't').fixed === false);
         ok('요약·원문 요약이 주소뿐이면 제목을 쓴다(실제 시험에서 유튜브 주소가 나갔다)', fu.fixed === true && fu.text === '외국인 선원 55% 시대… 정부 개편에 어업현장 반발', fu);
+        {
+            const pr = J.prompt([{ title: 'T', desc: 'D', source: 's', time: 't' }], []);
+            ok('지시문(2026-11-30): 일반 날씨·농업·예산 편성·검역은 1점 · 지원 공고·세금 감면·시행령 국무회의 통과는 4 · 기업마당 공고 규칙', /일반 날씨 예보/.test(pr) && /농업·축산·농협/.test(pr) && /예산 편성/.test(pr) && /시행령·시행규칙 개정 국무회의 통과/.test(pr) && /세금 감면/.test(pr) && /기업마당 공고\(출처 bizinfo\.go\.kr\)/.test(pr));
+            // 사용자가 보낸 다른 앱(피클) 기준 2026-11-30 중 지시문으로 옮길 수 있는 것
+            ok('지시문(피클 기준): 지원금은 대상·금액·마감·신청 방법이 구체적일 때 4 · 단속은 기간·대상·적발 사례만 · 레저 축제 1점 · 계절 안 맞는 짜깁기 1점 · 오늘 날짜 · 법 단계 짚기 · 전망 해석 금지 · 수치 빠뜨리지 않기',
+                /대상·금액·마감일·신청 방법/.test(pr) && /추진한다·검토한다/.test(pr) && /집중단속 예고\(기간·대상/.test(pr) && /발대식·표창/.test(pr) && /지역 축제·관광 홍보는 1점/.test(pr) && /여름철 휴가객/.test(pr)
+                && /오늘은 \d{4}-\d{2}-\d{2}\(한국 시각\)/.test(pr) && /법안 발의 \/ 입법예고 \/ 국무회의 통과 \/ 공포 \/ 시행/.test(pr) && /전망이다/.test(pr) && /톤수·금액·과태료·파고·풍속/.test(pr));
+        }
         ok('지시문: 시·군 이름이면 그 시·도(태안→충남)', /태안→충남/.test(J.prompt([{ title: 'T', desc: 'D', source: 's', time: 't' }], [])));
         ok('지시문: 관광 개발은 수상레저가 함께 나와도 1점(실제 시험에서 홍도 관광 기사가 3점으로 실림)', /관광 개발·관광객 유치 계획은 수상레저·여객선이 함께 언급돼도 1점/.test(J.prompt([{ title: 'T', desc: 'D', source: 's', time: 't' }], [])));
         const calls = [];

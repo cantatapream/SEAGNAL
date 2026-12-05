@@ -47,6 +47,9 @@
  "(동해지방해양수산청)공유수면점용·사용허가면제대상시설고시.txt": [
   "local_server/knowledge/legal/raw/07_해양환경생태/공유수면관리및매립에관한법률"
  ],
+ "(동해지방해양수산청)해기품질관리규칙.txt": [
+  "local_server/knowledge/legal/raw/04_선박해운/선박직원법"
+ ],
  "(동해해양경찰서)수상레저활동금지구역지정.txt": [
   "local_server/knowledge/legal/raw/09_레저관광/수상레저안전법"
  ],
@@ -524,6 +527,9 @@
  ],
  "국가유산청공무원행동강령.txt": [
   "local_server/knowledge/legal/raw/12_수산물유통/농수산물품질관리법"
+ ],
+ "국가유산청특별사법경찰관리직무규정.txt": [
+  "local_server/knowledge/legal/raw/15_관련타부처/자연유산의보존및활용에관한법률"
  ],
  "국가지정문화재천연기념물명승공개제한기한연장_고시2021-62.txt": [
   "local_server/knowledge/legal/raw/08_섬영토/독도의지속가능한이용에관한법률"
@@ -2583,6 +2589,9 @@
  "해양경찰청명예해양환경감시원운영규칙.txt": [
   "local_server/knowledge/legal/raw/07_해양환경생태/해양환경관리법"
  ],
+ "해양경찰청연구개발사업운영규칙.txt": [
+  "local_server/knowledge/legal/raw/02_해양경비구조/해양경찰법"
+ ],
  "해양경찰청함정내구연한에관한규칙.txt": [
   "local_server/knowledge/legal/raw/02_해양경비구조/해양경비법"
  ],
@@ -2843,6 +2852,9 @@
   "local_server/knowledge/legal/raw/15_관련타부처/물환경보전법"
  ],
  "환경오염물질배출시설등에관한통합지도·점검규정.txt": [
+  "local_server/knowledge/legal/raw/15_관련타부처/폐기물관리법"
+ ],
+ "환경유해인자시험·검사기관의지정등에관한규정.txt": [
   "local_server/knowledge/legal/raw/15_관련타부처/폐기물관리법"
  ],
  "훈련기록부에관한규정.txt": [

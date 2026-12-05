@@ -7,6 +7,7 @@
  * 실제 AI 는 부르지 않는다(가짜 call 을 끼운다). 시각 의존 없음.
  */
 'use strict';
+require('../config/zone_split')._forceForTest(false);   // 구역 분할 전 기준으로 고정 — 정답표가 옛 이름(제주도남쪽바깥먼바다) 통보문이다. 없으면: 서버가 전환된 뒤(data/zone_split_state.json) 제주청 11-43호가 새 두 이름으로 펼쳐져 실패한다(2026-11-27 verify_all 실측)
 const fs = require('fs'), os = require('os'), path = require('path');
 const C = require('../services/ai_compare_trial');
 const all = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'analysis', 'bulletin_survey', 'ai_compare_cases.json'), 'utf8'));
@@ -104,7 +105,7 @@ const wrong={
 
     console.log('D. 창구·화면');
     const rt = fs.readFileSync(path.join(__dirname, '..', 'routes', 'bulletin_watch.js'), 'utf8'), ui = fs.readFileSync(path.join(__dirname, '..', '..', 'client', 'js', 'admin', 'admin_bulletin_ai.js'), 'utf8');
-    ok('관리자 창구 넷(상태·시작·멈춤·보고서) 모두 관리자 인증', ["'/api/admin/bulletin-ai/compare', authorize", "'/api/admin/bulletin-ai/compare/start', authorize", "'/api/admin/bulletin-ai/compare/stop', authorize", "'/api/admin/bulletin-ai/compare/report.md', authorize"].every((x) => rt.includes(x)));
+    ok('관리자 창구 넷: 상태·시작·멈춤 = 관리자 인증 · 보고서 = 관리자 또는 자동 반영 열쇠(읽기만, 2026-11-30)', ["'/api/admin/bulletin-ai/compare', authorize", "'/api/admin/bulletin-ai/compare/start', authorize", "'/api/admin/bulletin-ai/compare/stop', authorize", "'/api/admin/bulletin-ai/compare/report.md', readAuth"].every((x) => rt.includes(x)));
     ok('화면: 시작 전에 부르는 횟수를 묻는다 · 도는 동안 10초마다 갱신 · 연결이 끊겨도 30초 뒤 다시 묻는다 · 결과 내려받기', /w\.confirm\('AI 를 ' \+ n \+ '번 부릅니다/.test(ui) && /setTimeout\(load, 10000\)/.test(ui) && /setTimeout\(load, 30000\)/.test(ui) && /compare\/report\.md/.test(ui));
 
     console.log(`\n결과: ${pass} PASS / ${fail} FAIL`);

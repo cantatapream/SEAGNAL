@@ -43,6 +43,7 @@ const fs = require('fs');
 const path = require('path');
 const dmdwPush = require('./services/dmdw_push_sender');
 const pushHelpers = require('./services/push_helpers');
+const ZONE_SPLIT = require('./config/zone_split');   // 제주도남쪽바깥먼바다 → 남서쪽·남동쪽바깥 분할(전환 조건·이름·코드)
 
 // [수정1] 관리자 알림 푸시(dmdw 채널) 전면 비활성.
 //   작업2 통합으로 사용자 푸시에 이미 자식 한정사가 포함되므로 관리자 채널은 중복.
@@ -182,14 +183,24 @@ const MMIS_CODE_TO_NAME = {
     'S1251200': '인천·경기남부앞바다',
     'S1251300': '충남북부앞바다',
     'S1251400': '충남남부앞바다',
+    // [구역 개편2 2026-11-28] 서해중부 먼바다 2 → 4 (config/zone_split.js SPLIT2_* 와 같다). 옛 두 코드는 폐지됐지만 남겨 둔다 —
+    //   혹시 옛 코드로 특보가 오면 옛 이름으로 읽고 _foldOldSplitZone 이 새 구역들로 옮긴다.
     'S1252010': '서해중부안쪽먼바다',
     'S1252020': '서해중부바깥먼바다',
+    'S1252110': '서해중부북쪽안쪽먼바다',
+    'S1252120': '서해중부북쪽바깥먼바다',
+    'S1252210': '서해중부남쪽안쪽먼바다',
+    'S1252220': '서해중부남쪽바깥먼바다',
     'S1311100': '부산앞바다',
     'S1311200': '경남서부남해앞바다',
     'S1311300': '경남중부남해앞바다',
     'S1311400': '거제시동부앞바다',
-    'S1312010': '남해동부안쪽먼바다',
+    // [구역 개편2 2026-11-28] 남해동부 먼바다 2 → 3. 새 안쪽(S1312030)은 이름이 같고 넓이만 줄었다 —
+    //   폐지된 옛 안쪽(S1312010)은 옛 넓이(= 안쪽+중간)라 따로 이름표를 달아 _foldOldSplitZone 이 둘로 옮긴다(config/zone_split.OLD_INNER_SE).
+    'S1312010': '남해동부안쪽먼바다(옛구역)',
     'S1312020': '남해동부바깥먼바다',
+    'S1312030': '남해동부안쪽먼바다',
+    'S1312040': '남해동부중간먼바다',
     'S1321100': '전남서부남해앞바다',
     'S1321200': '전남동부남해앞바다',
     'S1322100': '남해서부서쪽먼바다',
@@ -199,6 +210,10 @@ const MMIS_CODE_TO_NAME = {
     'S1323300': '제주도남부앞바다',
     'S1323400': '제주도서부앞바다',
     'S1324020': '제주도남쪽바깥먼바다',
+    // [구역 분할] 기상청 회신 2026-11-24: 옛 S1324020 폐지 → 남동쪽 S1324120 · 남서쪽 S1324220(config/zone_split.js NEW_CODES 와 같다).
+    //   옛 코드는 지우지 않는다 — 전환 전까지, 그리고 전환 뒤에도 기상청이 작업을 마치기 전에는 옛 코드로 특보가 온다.
+    'S1324120': '제주도남동쪽바깥먼바다',
+    'S1324220': '제주도남서쪽바깥먼바다',
     'S1324110': '제주도남동쪽안쪽먼바다',
     'S1324210': '제주도남서쪽안쪽먼바다',
     'S2110100': '경북남부앞바다중평수구역',
@@ -3148,7 +3163,8 @@ function getSuspiciousState() {
 //     의 shape 검사 (current·children 보유 여부) 와 mtime 기반 캐시 무력화 자연 호환.
 
 const _WEATHER_ALERTS_FILE = path.join(__dirname, 'data', 'weather_alerts.json');
-const _WEATHER_ALERTS_TMP = _WEATHER_ALERTS_FILE + '.tmp';
+// [통보문 기준 전환 2026-11-30] 통보문 기준일 때 MMIS 로 계산한 특보현황을 따로 두는 그림자 파일 — 비교 기록(services/bulletin_compare)의 MMIS 쪽이 읽는다.
+const _WEATHER_ALERTS_MMIS_FILE = path.join(__dirname, 'data', 'weather_alerts_mmis.json');
 
 /** weather_alerts.json zone tree skeleton — 기존 weather_alerts_crawler.createZoneStructure() 와 동일. */
 function _createZoneSkeleton() {
@@ -3203,9 +3219,12 @@ function _createZoneSkeleton() {
                     "충남북부앞바다": leaf({ "천수만평수구역": null, "안면도서쪽평수구역": null, "당진평수구역": null, "태안·서산북쪽평수구역": null }),
                     "충남남부앞바다": leaf({ "충남남부앞바다중평수구역": null })
                 },
+                // [구역 개편2 2026-11-28] 서해중부안쪽·바깥 → 북쪽·남쪽 안쪽·바깥 4개(config/zone_split.SPLIT2 — 늘 적용)
                 "서해중부먼바다": {
-                    "서해중부안쪽먼바다": leaf(),
-                    "서해중부바깥먼바다": leaf()
+                    "서해중부북쪽안쪽먼바다": leaf(),
+                    "서해중부북쪽바깥먼바다": leaf(),
+                    "서해중부남쪽안쪽먼바다": leaf(),
+                    "서해중부남쪽바깥먼바다": leaf()
                 }
             }
         },
@@ -3217,8 +3236,10 @@ function _createZoneSkeleton() {
                     "경남중부남해앞바다": leaf({ "경남중부남해앞바다중평수구역": null, "경남중부남해앞바다중연안바다": null }),
                     "거제시동부앞바다": leaf({ "거제시동부앞바다중연안바다": null })
                 },
+                // [구역 개편2 2026-11-28] 남해동부 안쪽(넓이 줄어듦)·중간(새로)·바깥
                 "남해동부먼바다": {
                     "남해동부안쪽먼바다": leaf(),
+                    "남해동부중간먼바다": leaf(),
                     "남해동부바깥먼바다": leaf()
                 }
             },
@@ -3240,13 +3261,188 @@ function _createZoneSkeleton() {
                 "제주도남부앞바다": leaf({ "제주도남부앞바다중연안바다": null }),
                 "제주도서부앞바다": leaf({ "제주도서부앞바다중북서연안바다": null, "제주도서부앞바다중남서연안바다": null, "제주도서부앞바다중가파도연안바다": null })
             },
-            "제주도먼바다": {
-                "제주도남쪽바깥먼바다": leaf(),
-                "제주도남동쪽안쪽먼바다": leaf(),
-                "제주도남서쪽안쪽먼바다": leaf()
-            }
+            // 전환(config/zone_split.js) 뒤 「제주도남쪽바깥먼바다」 잎 1개 → 「남서쪽·남동쪽바깥먼바다」 잎 2개 — 사용자 확정.
+            //   이 뼈대에 없는 이름은 나무에서 조용히 빠지므로(_buildZoneTreeFromSnapshot 의 `if (!leaf) continue`) 화면·통보문 기준 나무가 모두 이 잎을 따른다.
+            "제주도먼바다": Object.assign(
+                ZONE_SPLIT.isActive()
+                    ? { [ZONE_SPLIT.NEW_WEST]: leaf(), [ZONE_SPLIT.NEW_EAST]: leaf() }
+                    : { [ZONE_SPLIT.OLD]: leaf() },
+                {
+                    "제주도남동쪽안쪽먼바다": leaf(),
+                    "제주도남서쪽안쪽먼바다": leaf()
+                })
         }
     };
+}
+
+/**
+ * [구역 분할] 전환 뒤, 스냅샷에 옛 구역(제주도남쪽바깥먼바다)으로 든 특보를 새 두 구역의 특보로 옮긴다.
+ *   전환 뒤에도 기상청이 작업을 마치기 전에는 MMIS 가 옛 코드(S1324020)로 특보를 준다 — 옛 구역 = 새 두 구역 전체이므로 둘 다의 특보다
+ *   (사용자 확정 「제주도남쪽바깥먼바다라고 칭하면 두구역 모두」). 새 구역에 이미 값이 있으면(MMIS 가 새 코드로 준 것) 그것을 둔다.
+ *   직전 스냅샷에도 건다 — 옛 이름으로 발효 중이던 특보가 전환 주기에 「옛 구역 해제 + 새 구역 발효」로 읽혀 거짓 푸시가 나가지 않게
+ *   (직전·이번이 같은 이름표가 되어 변화가 없다. 사용자 「기존 남쪽바깥먼바다 구독자는 해당 2개해역을 그대로 이어받아」).
+ *   이 구역은 자식(연안바다·평수구역)이 없어 children 은 건드리지 않는다.
+ * 예: parents {제주도남쪽바깥먼바다: 풍랑주의보} → {제주도남서쪽바깥먼바다: 풍랑주의보, 제주도남동쪽바깥먼바다: 풍랑주의보}
+ * @param {StateSnapshot|null} snap
+ * @returns {number} 옮긴 칸 수
+ * [연계] ← run(이 파일) — 스냅샷을 다 만든 직후, 디바운스·가드·변화 비교 전에
+ */
+function _foldOldSplitZone(snap) {
+    if (!snap) return 0;
+    let n = 0;
+    // 제주(전환 뒤에만) + 2차 개편(늘 — 서해중부안쪽·바깥, 옛 남해동부안쪽 코드 S1312010). 옛 이름 = 그 새 구역들 모두.
+    const pairs = Object.entries(ZONE_SPLIT.SPLIT2);
+    if (ZONE_SPLIT.isActive()) pairs.unshift([ZONE_SPLIT.OLD, ZONE_SPLIT.NEW]);
+    for (const [OLD_NAME, NEW_NAMES] of pairs) for (const m of [snap.parents, snap.upcomings]) {
+        if (!(m instanceof Map) || !m.has(OLD_NAME)) continue;
+        const info = m.get(OLD_NAME);
+        m.delete(OLD_NAME);
+        for (const name of NEW_NAMES) {
+            const has = m.get(name);
+            if (!has) { m.set(name, Object.assign({}, info)); n++; continue; }
+            // 옛 코드로는 발효 중인데 새 코드로는 예비만 온 경우(코드가 섞여 오는 동안) — 발효 중인 것을 지우지 않는다: 새 코드 예비는 「다가오는 특보」로 옮기고 발효를 둔다.
+            //   없으면: 그 구역에 거짓 「해제」가 나간다(독립 검토 2026-11-24 재현).
+            if (m === snap.parents && has.wrnLvlNm === '예비' && info && info.wrnLvlNm && info.wrnLvlNm !== '예비') {
+                if (!snap.upcomings.has(name)) snap.upcomings.set(name, has);
+                m.set(name, Object.assign({}, info)); n++;
+            }
+        }
+    }
+    return n;
+}
+
+// ⚠2026-11-28 실측: 이 지도 목록의 속성 이름이 WarnCode·name → zone_id·kor_nm 으로 바뀌었다(옛 이름을 물으면 오류 쪽을 준다).
+//   제주 전환은 이미 끝나 이 감지는 더 쓰이지 않지만, 오류를 모른 채 두지 않으려고 새 이름으로 묻는다.
+const SPLIT_ZONE_LIST_URL = 'https://marine.kma.go.kr/geoserver/mmis/ows?service=WFS&version=1.0.0&request=GetFeature&typeName=mmis:shp_wrn_poly&outputFormat=application/json&propertyName=zone_id,kor_nm';
+const SPLIT_ZONE_LIST_EVERY_MS = 5 * 60 * 1000;   // 구역 지도 목록은 5분에 한 번만 묻는다(특보 자료는 매분 본다) — 없으면: 포털 지도 서버에 매분 요청이 는다
+let _splitZoneList = { at: 0, code: null, busy: false };
+/**
+ * [구역 분할] 포털 특보구역 지도 목록에 새 구역코드가 올라왔는지 — **마지막으로 받아 둔 결과**를 돌려주고, 5분이 지났으면 뒤에서 다시 받는다(기다리지 않는다).
+ *   특보 자료(warn/list·ready)에는 특보가 걸린 구역만 온다(실측 2026-11-24: 발효 82줄, 등급 0 줄 없음) — 특보가 없는 시간에 기상청이 구역을 바꾸면
+ *   특보 자료만으로는 모른다. 지도 목록은 44개 구역이 코드와 함께 늘 온다(같은 날 실측: S1324020 「제주도 남쪽 바깥먼바다」).
+ *   ★특보 주기(run)가 이 요청을 기다리지 않게 한다 — 응답이 멈추면 그동안 모든 구역 푸시가 선다(독립 검토 2026-11-24: 머리글만 오고 본문이 멈추면 제한 시간이 안 걸렸다).
+ *   못 받으면 「못 봤다」(null) — 조건 ②와 특보 자료 쪽 감지가 따로 있다.
+ * 예: 목록에 S1324220 이 있으면 (다음 주기부터) 'S1324220', 없으면 null
+ * @returns {string|null}
+ * [연계] ← _observeZoneSplitCode(이 파일)
+ */
+function _newCodeInZoneList() {
+    if (!_splitZoneList.busy && Date.now() - _splitZoneList.at >= SPLIT_ZONE_LIST_EVERY_MS) {
+        _splitZoneList.at = Date.now(); _splitZoneList.busy = true;
+        const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 10000);   // 본문을 다 읽을 때까지 건다
+        fetch(SPLIT_ZONE_LIST_URL, { signal: ctl.signal })
+            .then((res) => (res.ok ? res.json() : null))
+            .then((j) => {
+                const codes = j && Array.isArray(j.features) ? j.features.map((f) => f && f.properties && (f.properties.zone_id || f.properties.WarnCode)) : [];
+                _splitZoneList.code = Object.keys(ZONE_SPLIT.NEW_CODES).find((c) => codes.includes(c)) || null;
+            })
+            .catch((e) => { _splitZoneList.code = null; console.warn('[구역 분할] 특보구역 지도 목록을 못 받음(다음에 다시):', e && e.message); })
+            .finally(() => { clearTimeout(t); _splitZoneList.busy = false; });
+    }
+    return _splitZoneList.code;
+}
+
+/**
+ * [구역 분할] 통보문이 새 두 구역 이름으로 특보·예비특보를 내기 시작했나 — 방재기상플랫폼 통보문(services/bulletin_watch)의 **구역 칸**만 본다.
+ *   사용자 2026-11-24 「변경시점에 추가로 통보문에서 그렇게 나누어서 발표하는 시점도 포함하면 될것같은데」.
+ *   보는 칸: 특보 통보문(rpt 6)의 해당 구역(t2)·발효 현황(t6), 예비특보 통보문(rpt 7)의 목록(t4). 참고사항·날씨해설은 보지 않는다 —
+ *   「26일부터 … 남서쪽·남동쪽바깥먼바다로 나뉩니다」 같은 **예고 문장**에 새 이름이 먼저 나올 수 있어서다(그걸로 넘어가면 기상청보다 먼저 바뀐다).
+ *   통보문 수집이 꺼져 있거나 못 읽으면 「못 봤다」(null) — 다른 조건이 따로 있다.
+ * 예: 제주청 특보 통보문 t2 가 「(1) 풍랑주의보 발표 : 제주도남서쪽바깥먼바다」 → '제주도남서쪽바깥먼바다'
+ * @returns {string|null} 본 새 구역 이름(없으면 null)
+ * [연계] ← _observeZoneSplitCode(이 파일) / → services/bulletin_watch.bulletins
+ */
+function _newNameInBulletins() {
+    try {
+        const squash = (v) => String(v == null ? '' : v).replace(/<br\s*\/?>/gi, ' ').replace(/\s+/g, '');
+        for (const b of require('./services/bulletin_watch').bulletins()) {
+            const r = b && b.result; if (!r) continue;
+            const text = String(b.rpt) === '7' ? squash(r.t4) : squash(r.t2) + '|' + squash(r.t6);
+            const hit = ZONE_SPLIT.NEW.find((n) => text.includes(n));
+            if (hit) return hit;
+        }
+    } catch (e) { console.warn('[구역 분할] 통보문에서 새 구역 이름을 못 찾아봄(다음에 다시):', e && e.message); }
+    return null;
+}
+
+let _splitNotifyBusy = false;
+/**
+ * [구역 분할] 전환을 관리자 휴대폰에 알린다 — **전달될 때까지** 매 주기 다시 보낸다(전달되면 상태 파일에 적고 그친다).
+ *   전환은 조용히 일어난다(화면·푸시 이름이 바뀐다). 한 번만 보내면 — 관리자 기기 미등록·발송 실패·그 순간 재시작 때 아무도 모른 채 넘어간다
+ *   (독립 검토 2026-11-24: sendAdminPush 는 실패해도 던지지 않고 {sent:0} 을 돌려준다). 상태(전환됨)이지 사건이 아니다 — 알았다는 표시가 있을 때만 그친다.
+ *   푸시 말고도 GET /api/zone-split 이 전환 시각·사유를 보여 준다.
+ * 예: 전환 뒤 첫 주기 — 관리자 기기 1대에 전달 → notified 표시 → 다음 주기부터 안 보낸다
+ * [연계] ← run(이 파일) — 전환 뒤 매 주기 / → services/admin_push.sendAdminPush · config/zone_split.markNotified
+ */
+function _notifyZoneSplit() {
+    const st = ZONE_SPLIT.status();
+    if (!st.active || st.notified || !st.at || _splitNotifyBusy) return;   // at 없음 = 손으로 켠 것(ZONE_SPLIT_FORCE) — 알릴 전환이 아니다
+    _splitNotifyBusy = true;
+    Promise.resolve().then(() => require('./services/admin_push').sendAdminPush('🗺️ 제주 바깥먼바다 특보구역 전환됨',
+        `${st.reason}. 지금부터 제주도남서쪽·남동쪽바깥먼바다 2구역으로 표출·푸시합니다. 운영 화면을 한 번 확인해 주세요.`))
+        .then((r) => { if (r && r.sent > 0) ZONE_SPLIT.markNotified(); else console.warn('[구역 분할] ⚠ 전환 알림이 전달되지 않았다(관리자 기기 미등록·발송 실패) — 다음 주기에 다시 보낸다'); })
+        .catch((e) => console.warn('[구역 분할] 전환 알림(관리자 푸시) 실패 — 다음 주기에 다시:', e && e.message))
+        .finally(() => { _splitNotifyBusy = false; });
+}
+
+/**
+ * [구역 분할] 전환 조건 ① — MMIS 가 새 구역코드를 쓰기 시작했나(특보 자료 줄 또는 지도 목록). 봤으면 **이 주기에 바로** 전환한다.
+ *   기다리지 않는 까닭: 코드표에 새 코드가 있어 그 줄은 이번 주기부터 새 이름으로 읽힌다 — 전환 전 규칙으로 비교하면 발효 중이던 특보가
+ *   「새 구역 발효」로 다시 나가고(옛 이름 구독자는 못 받는다), 새 코드로 온 진짜 첫 예비 「발표」도 옛 이름 구독자가 놓친다(독립 검토 2026-11-24 재현).
+ * 예: warnList 에 S1324220 줄이 있다 → 전환(true) + 관리자 푸시
+ * @param {{warnList: Array, warnReady: Array}} fetched 이번 주기 MMIS 응답
+ * @returns {boolean} 이번에 전환했으면 true
+ * [연계] ← run(이 파일, 스케줄러가 부른 주기 — opts.zoneSplitDetect) — 스냅샷 보강 직후·접기 전 / → config/zone_split.observe
+ */
+function _observeZoneSplitCode(fetched) {
+    if (ZONE_SPLIT.isActive()) return false;
+    const rows = [].concat(fetched.warnList || [], fetched.warnReady || []);
+    const inRows = Object.keys(ZONE_SPLIT.NEW_CODES).find((c) => rows.some((r) => r && r.warn_zone_cd === c)) || null;
+    const r = ZONE_SPLIT.observe({ newCodeSeen: inRows || _newCodeInZoneList(), bulletinNewName: (inRows ? null : _newNameInBulletins()) });
+    return r.activated;
+}
+
+/**
+ * [구역 분할] 전환 조건 ② — 준비 시각 뒤 옛 구역에 특보가 없나. **해제·예비취소 디바운스와 의심 가드가 끝난 스냅샷**으로 본다.
+ *   디바운스는 MMIS 가 잠깐 그 줄을 빼고 줘도 3분 동안 특보를 붙들어 둔다 — 그 전 스냅샷으로 보면 특보가 살아 있는데 「없음」으로 읽고 넘어간다
+ *   (독립 검토 2026-11-24 재현: 2주기 빈 응답에 전환). 그래서 붙들린 특보가 남아 있는 동안은 「있음」이다.
+ *   여기서 전환하면 다음 주기부터 새 기준이다(이번 주기의 비교·푸시는 이미 옛 이름으로 일관되게 끝났다).
+ * 예: 준비 시각 뒤, 디바운스까지 끝난 스냅샷에 옛 구역이 없는 주기가 10번(약 10분) 이어짐 → 전환
+ * @param {StateSnapshot} curr 디바운스·가드가 끝난 이번 스냅샷
+ * @returns {boolean}
+ * [연계] ← run(이 파일) — 디바운스·가드 뒤 / → config/zone_split.observe
+ */
+function _observeZoneSplitQuiet(curr) {
+    if (ZONE_SPLIT.isActive()) return false;
+    const has = curr.parents.has(ZONE_SPLIT.OLD) || curr.upcomings.has(ZONE_SPLIT.OLD)
+        || !!_parentReleasePending[ZONE_SPLIT.OLD] || !!_upcomingCancelPending[ZONE_SPLIT.OLD];
+    const r = ZONE_SPLIT.observe({ oldZoneHasWarning: has, mmisOk: true });
+    return r.activated;
+}
+
+/**
+ * [구역 분할] 전환 뒤, 구역 이름을 열쇠로 든 기억(메모리·파일)의 옛 구역 칸을 새 두 구역 칸으로 옮긴다(여러 번 불러도 같다).
+ *   스냅샷만 옮기면 기억은 옛 이름으로 남아 — 예비취소 판정 보류실이 **옛 이름**으로 취소 푸시를 내고(옛 이름 구독자는 전환 뒤 새 이름으로 읽혀 못 받는다),
+ *   해제시각 확정 이력이 새 이름에 없어 「해제시각 확정」이 한 번 더 나간다(독립 검토 2026-11-24 재현).
+ *   옮기는 것: 예비취소 판정 보류실(부모)·해제시각 확정 이력·발송 이력·연장 기억·해제/발효 시간창·시각 변경 관찰·부모 해제/예비취소 디바운스.
+ * 예: _clrConfirms {'제주도남쪽바깥먼바다|풍랑|…': t} → {'제주도남서쪽바깥먼바다|풍랑|…': t, '제주도남동쪽바깥먼바다|풍랑|…': t}
+ * @returns {number} 옮긴 칸 수
+ * [연계] ← run(이 파일) — 전환 뒤 매 주기(옛 칸이 없으면 아무 일도 안 한다)
+ */
+function _migrateSplitMemories() {
+    if (!ZONE_SPLIT.isActive()) return 0;
+    const O = ZONE_SPLIT.OLD;
+    const mine = (k) => typeof k === 'string' && (k === O || k.startsWith(O + '|'));
+    const clone = (v, name) => { if (!v || typeof v !== 'object') return v; const c = Object.assign({}, v); if (c.zone === O) c.zone = name; return c; };
+    let n = 0;
+    const rekeyObj = (o) => { if (!o) return; for (const k of Object.keys(o).filter(mine)) { for (const name of ZONE_SPLIT.NEW) { const nk = name + k.slice(O.length); if (!(nk in o)) { o[nk] = clone(o[k], name); n++; } } delete o[k]; } };
+    const rekeyMap = (m) => { if (!(m instanceof Map)) return false; let hit = false; for (const k of [...m.keys()].filter(mine)) { for (const name of ZONE_SPLIT.NEW) { const nk = name + k.slice(O.length); if (!m.has(nk)) { m.set(nk, clone(m.get(k), name)); n++; } } m.delete(k); hit = true; } return hit; };
+    for (const o of [_upcomingCancelPending, _parentReleasePending, _extensionMemory, _clrWindowEnd, _efWindowEnd, _clrRangeDisp, _efRangeDisp, _tcConfirmed, _tcPending]) rekeyObj(o);
+    try { _loadCancelVerdicts(); const before = n; rekeyObj(_cancelVerdicts && _cancelVerdicts.parents); if (n !== before) _cancelVerdictsDirty = true; } catch (e) { console.warn('[구역 분할] 보류실 옮기기 실패:', e && e.message); }
+    try { _loadPushedPubs(); if (rekeyMap(_pushedPubs)) _pushedPubsDirty = true; } catch (e) { console.warn('[구역 분할] 발송 이력 옮기기 실패:', e && e.message); }
+    try { _loadClrConfirms(); if (rekeyMap(_clrConfirms)) _clrConfirmsDirty = true; } catch (e) { console.warn('[구역 분할] 해제시각 확정 이력 옮기기 실패:', e && e.message); }
+    if (n) console.log(`[구역 분할] 옛 구역 이름으로 든 기억 ${n}칸을 새 두 구역으로 옮김`);
+    return n;
 }
 
 /** zone tree leaf 노드 (current + children 보유) 를 부모 이름 → 노드 Map 으로 수집. */
@@ -3452,27 +3648,36 @@ function _buildZoneTreeFromSnapshot(snap) {
  *
  * @param {StateSnapshot} prevSnap — 직전 cycle snapshot
  * @param {StateSnapshot} currSnap — 이번 cycle snapshot
+ * @param {string} [file] — 쓸 파일(기본 weather_alerts.json). [통보문 기준 전환 2026-11-30] 통보문 기준일 때 MMIS 쪽은
+ *   비교용 그림자 파일(_WEATHER_ALERTS_MMIS_FILE)에 쓴다 — 앱이 읽는 weather_alerts.json 은 services/bulletin_live 가 쓴다.
  */
-function _writeWeatherAlertsJson(prevSnap, currSnap) {
+function _writeWeatherAlertsJson(prevSnap, currSnap, file) {
+    _writeWeatherAlertsTrees(_buildZoneTreeFromSnapshot(prevSnap), _buildZoneTreeFromSnapshot(currSnap), file);
+}
+
+/**
+ * 이미 만든 나무 두 그루(previous·current)를 weather_alerts.json 꼴로 쓴다 — 위 함수의 쓰기 부분(메타·history 보존, atomic).
+ * 예: _writeWeatherAlertsTrees(bulletinStatus.toTree(prevZones, t0), bulletinStatus.toTree(zones, t1))  // 통보문 기준 나무를 앱이 읽는 파일에
+ * @param {object} newPrevious  @param {object} newCurrent  @param {string} [file] 기본 weather_alerts.json
+ * [연계] ← _writeWeatherAlertsJson(MMIS 기준) · services/bulletin_live.tick(통보문 기준) / → routes/weather.js GET /api/weather-alerts 등 이 파일을 읽는 모든 곳
+ */
+function _writeWeatherAlertsTrees(newPrevious, newCurrent, file) {
+    const _FILE = file || _WEATHER_ALERTS_FILE, _TMP = _FILE + '.tmp';
     try {
-        const dir = path.dirname(_WEATHER_ALERTS_FILE);
+        const dir = path.dirname(_FILE);
         if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
 
         // 1) 디스크 read — 메타 + history 보존용
         let disk = null;
         try {
-            if (fs.existsSync(_WEATHER_ALERTS_FILE)) {
-                disk = JSON.parse(fs.readFileSync(_WEATHER_ALERTS_FILE, 'utf8'));
+            if (fs.existsSync(_FILE)) {
+                disk = JSON.parse(fs.readFileSync(_FILE, 'utf8'));
             }
         } catch (e) {
             // 깨진 파일이면 새로 생성
             console.warn('[marine_warning_crawler] weather_alerts.json 읽기 실패 — 새 파일 생성:', e && e.message);
             disk = null;
         }
-
-        // 2) 새 current / previous 트리 생성
-        const newCurrent = _buildZoneTreeFromSnapshot(currSnap);
-        const newPrevious = _buildZoneTreeFromSnapshot(prevSnap);
 
         // 3) 기존 디스크의 history / 메타 보존
         if (disk && typeof disk === 'object') {
@@ -3500,8 +3705,8 @@ function _writeWeatherAlertsJson(prevSnap, currSnap) {
             current: newCurrent
         };
 
-        fs.writeFileSync(_WEATHER_ALERTS_TMP, JSON.stringify(merged, null, 2), 'utf8');
-        fs.renameSync(_WEATHER_ALERTS_TMP, _WEATHER_ALERTS_FILE);
+        fs.writeFileSync(_TMP, JSON.stringify(merged, null, 2), 'utf8');
+        fs.renameSync(_TMP, _FILE);
     } catch (e) {
         console.warn('[marine_warning_crawler] weather_alerts.json 저장 실패 (무시):', e && e.message);
     }
@@ -4452,7 +4657,26 @@ async function run(opts = {}) {
         //    [테스트] forceBaseline 이 true 면 이 가드를 1회 우회 →
         //    빈 prev vs 현재 발효+예비 를 "전부 신규" 로 diff 하여 실제 푸시 발사.
         //    (관리자 "장부 초기화(테스트 푸시)" 버튼 전용. opts 또는 예약 플래그로 지정)
-        const forceBaseline = !!opts.forceBaselinePush || _forceBaselinePending;
+        // [구역 분할] ① MMIS 가 새 구역코드를 쓰기 시작했으면 이 주기에 바로 전환한다(스케줄러가 부른 주기에서만 — 검사·관리자 수동 실행은 전환을 일으키지 않는다)
+        //   ② 전환 뒤에는 옛 구역으로 든 특보를 새 두 구역으로 옮기고(이번·직전 스냅샷 모두 — _foldOldSplitZone 주석), 이름 열쇠 기억도 옮긴다.
+        //   (조건 ② 「특보 없음」은 디바운스·가드가 끝난 뒤 아래에서 본다.)
+        const detectSplit = !!opts.zoneSplitDetect && !opts.dryRun && !opts.adminToken;
+        if (detectSplit) {
+            try { _observeZoneSplitCode(fetched); }
+            catch (e) { console.warn('[구역 분할] 전환 감지 실패(이번 주기 건너뜀):', e && e.message); }
+        }
+        //   [구역 개편2 2026-11-28] 옛 코드 접기는 늘 한다(서해중부안쪽·바깥·옛 남해동부안쪽 → 새 구역들) — 제주 몫은 함수 안에서 전환 뒤에만.
+        _foldOldSplitZone(curr); _foldOldSplitZone(_prevSnapshot);
+        if (ZONE_SPLIT.isActive()) { _migrateSplitMemories(); if (detectSplit) _notifyZoneSplit(); }
+
+        // [통보문 기준 전환 2026-11-30] shadow = 통보문 기준으로 운영 중 — MMIS 는 계산만 이어 가고(되돌릴 때 끊김 없이 이어받게) 사용자 푸시·위치기반 신호·자식 통보문 보강은 하지 않는다.
+        //   특보현황 파일도 앱이 읽는 weather_alerts.json 이 아니라 그림자 파일에 쓴다(앱 파일은 services/bulletin_live 가 쓴다).
+        //   없으면: 같은 특보를 MMIS 와 통보문이 한 번씩 두 번 알리고, 두 쪽이 화면 파일을 번갈아 덮어쓴다.
+        //   스위치(services/warning_source)를 여기서 직접 본다 — 스케줄러 말고 관리자 화면의 수동 실행(시험 푸시·장부 초기화)도 통보문 기준일 때는 그림자로만 돈다.
+        let shadow = !!opts.shadow;
+        try { shadow = shadow || require('./services/warning_source').isBulletin(); } catch (e) { console.warn('[Marine] 특보 기준 스위치를 못 읽어 MMIS 기준으로:', e && e.message); }
+        const alertsFile = shadow ? _WEATHER_ALERTS_MMIS_FILE : undefined;
+        const forceBaseline = !shadow && (!!opts.forceBaselinePush || _forceBaselinePending);
         if (_isSnapshotEmpty(_prevSnapshot) && !forceBaseline && isFirstLoad) {
             console.log('[Marine] 콜드 부팅 + 빈 prev — push skip, state 저장만 (현재 발효 부모=' +
                 curr.parents.size + ', 자식=' + curr.children.size + ')');
@@ -4460,7 +4684,7 @@ async function run(opts = {}) {
             _savePrevSnapshot(curr);
             // [Followup E-2] weather_alerts.json 도 갱신 — 첫 부팅 후에도 사용자 앱 즉시 fresh.
             //   prev 가 비어있으므로 previous 트리도 비어있는 skeleton 으로 기록.
-            _writeWeatherAlertsJson(new StateSnapshot(), curr);
+            _writeWeatherAlertsJson(new StateSnapshot(), curr, alertsFile);
             return [];
         }
         if (forceBaseline && _isSnapshotEmpty(_prevSnapshot)) {
@@ -4469,9 +4693,11 @@ async function run(opts = {}) {
         // 예약 플래그는 이번 사이클에서 소비 (1회성).
         // [4차 통합검증 1] cron 이 예약을 소비하는 경우(opts 에 토큰 없음) 보존해둔 관리자
         //   토큰을 이어받아 사용 — 테스트 예약이 전체 발송으로 둔갑하지 않도록.
-        const _baselineTokenCarry = (!opts.adminToken && _forceBaselinePending) ? _forceBaselineAdminToken : undefined;
-        _forceBaselinePending = false;
-        _forceBaselineAdminToken = undefined;
+        const _baselineTokenCarry = (!shadow && !opts.adminToken && _forceBaselinePending) ? _forceBaselineAdminToken : undefined;
+        if (!shadow) {   // 그림자 주기는 관리자 시험 푸시 예약을 쓰지 않는다 — MMIS 기준으로 돌아간 뒤의 첫 주기가 쓴다
+            _forceBaselinePending = false;
+            _forceBaselineAdminToken = undefined;
+        }
 
         // 4) [D-medium 인터랙티브] 의심 가드 — mmis 빈 응답 / 부분 누락 폭주 차단.
         //    clr_ntc_tm 미등록 zone 이 SUSPICIOUS_THRESHOLD 이상 사라지면
@@ -4525,6 +4751,12 @@ async function run(opts = {}) {
         //   진동(값 왔다갔다) 시 확정 안 되어 푸시 억제. _buildUserPushChanges 전 적용.
         _debounceTimeValues(curr);
 
+        // [구역 분할] 조건 ② — 디바운스·가드가 끝난 스냅샷에 옛 구역 특보가 없으면(10주기 연속) 전환. 다음 주기부터 새 기준이다.
+        if (detectSplit) {
+            try { _observeZoneSplitQuiet(curr); }
+            catch (e) { console.warn('[구역 분할] 전환 감지(특보 없음) 실패:', e && e.message); }
+        }
+
         // 4-G) [§7.7.23 판정 보류실] 보류 건이 열려 있을 때만 관할 지방청 통보문 스캔.
         //   결과는 _lastCancelScan 에 담겨 diff 말미의 _evaluateCancelVerdicts (c) 판정에 쓰임.
         //   실패해도 이번 사이클 (c) 만 생략(무푸시 안전) — (a)(b)(d) 판정은 계속 돈다.
@@ -4565,6 +4797,13 @@ async function run(opts = {}) {
         //   "확정 푸시 신호"다(SPEC §2). 이 결과를 자식 통보문 보강 모듈에 그대로 넘겨 자식
         //   변동 펜딩을 등록한다(부모만 변동한 신호는 childState.added/released 가 비어 등록 안 됨).
         let _userChanges = null;
+        if (shadow && !opts.dryRun) {
+            // 그림자: 바뀜 계산은 해서(발송 이력·판정 보류 등 기억이 「보낸 것처럼」 이어지게) 버린다 — MMIS 기준으로 돌아갔을 때 밀린 푸시가 한꺼번에 나가지 않는다.
+            //   「자식 확정 관찰창」(발표를 3분 보류했다 내는 보류실)도 똑같이 돌려서 버린다 — 안 돌리면 전환 직전에 보류된 발표가 그림자 동안 얼어 있다가,
+            //   MMIS 기준으로 되돌린 첫 주기에 「마감 지남 → 발사」로 낡은 발표가 나간다(전체 재검토 2026-11-30 — 보류 1건을 20분 뒤 게이트에 넣어 재현).
+            try { _userChanges = _buildUserPushChanges(prevForDiff, curr); _applyChildConfirmGate(_userChanges, curr); }
+            catch (e) { console.error('[marine_warning_crawler] (그림자) 바뀜 계산 실패:', e && e.message); _userChanges = []; }
+        } else
         if (!opts.dryRun && pushSender && typeof pushSender.processChanges === 'function') {
             try {
                 // [4차 통합검증 4] 관리자 테스트 사이클(adminToken)에는 (c) 확정 발사를 이월 —
@@ -4591,7 +4830,7 @@ async function run(opts = {}) {
 
         // 5-B1) [위치기반 특보 경보 ④] 활성 특보 변화 → 동의(활성) 단말에 깨우는 신호(데이터 메시지).
         //   기존 푸시와 완전 독립. 위치 좌표는 서버로 오지 않음(단말이 판정). 실패는 흡수.
-        if (!opts.dryRun) {
+        if (!opts.dryRun && !shadow) {
             try {
                 await require('./services/location_alert_dispatch').dispatchOnLatest();
             } catch (e) {
@@ -4602,7 +4841,7 @@ async function run(opts = {}) {
         // 5-B2) [자식-only 통보문 보강] 확정 자식 변동을 펜딩 등록 + 열린 펜딩 부모만 ntfctn/list 조회·매칭.
         //   - 평상시(변동 없음·펜딩 없음) ntfctn 호출 0회 (tick 내부 가드).
         //   - dryRun 이면 네트워크/등록 모두 skip. 실패해도 기존 흐름 무영향.
-        if (!opts.dryRun && childBulletin) {
+        if (!opts.dryRun && !shadow && childBulletin) {
             try {
                 if (_userChanges === null) _userChanges = _buildUserPushChanges(prevForDiff, curr);
                 childBulletin.registerChildChanges(_userChanges, ZONE_HOME_OFFICE);
@@ -4626,7 +4865,10 @@ async function run(opts = {}) {
         // 7) [Followup E-2] weather_alerts.json 갱신 — SPEC §4.
         //    dispatch 후 / state 저장 후 / cycle 끝에 한 번. atomic tmp → rename.
         //    실패해도 push 흐름엔 영향 없음 (다음 cycle 에서 재시도).
-        _writeWeatherAlertsJson(prevForDiff, curr);
+        //   주기 도중(푸시를 보내는 동안)에 기준이 통보문으로 바뀌었으면 앱 파일을 덮지 않는다 — 통보문 기준 실행기가 이미 쓴 파일을 MMIS 나무가 최대 1분 덮던 틈(독립 검토 2026-11-30).
+        let fileNow = alertsFile;
+        try { if (!fileNow && require('./services/warning_source').isBulletin()) fileNow = _WEATHER_ALERTS_MMIS_FILE; } catch (_) { /* 못 읽으면 처음 정한 대로 */ }
+        _writeWeatherAlertsJson(prevForDiff, curr, fileNow);
 
         return sent;
     } catch (err) {
@@ -4664,7 +4906,14 @@ module.exports = {
     _STATE_FILE,
     // [Followup E-2] weather_alerts.json 갱신 (테스트용 노출)
     _buildZoneTreeFromSnapshot,
+    _foldOldSplitZone,            // [구역 분할] 검사용
+    _observeZoneSplitCode,
+    _newNameInBulletins,
+    _observeZoneSplitQuiet,
+    _migrateSplitMemories,
     _writeWeatherAlertsJson,
+    _writeWeatherAlertsTrees,       // [통보문 기준 전환] services/bulletin_live 가 통보문 기준 나무를 앱 파일에 쓸 때
+    _WEATHER_ALERTS_MMIS_FILE,
     _WEATHER_ALERTS_FILE,
     _isSnapshotEmpty,
     _buildUserPushChanges,

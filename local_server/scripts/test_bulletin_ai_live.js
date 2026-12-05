@@ -7,6 +7,7 @@
  * AI 는 가짜로 바꿔 끼운다(네트워크 없음). 시각은 고정값만 쓴다.
  */
 'use strict';
+require('../config/zone_split')._forceForTest(false);   // 2026-11-26 구역 분할 전 기준으로 고정 — 이 검사는 옛 이름(제주도남쪽바깥먼바다)을 쓴다. 전환 뒤 동작은 test_zone_split 이 본다(시각 의존 금지)
 const fs = require('fs'), os = require('os'), path = require('path');
 const L = require('../services/bulletin_ai_live');
 const S = require('../services/bulletin_status');
@@ -37,7 +38,6 @@ const tmp = () => path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'bai-live-')),
             ['#2 해역표현 null', { 종류: '예비취소', 해역표현: null, 근거문장: '추자도 부근의 풍랑예비특보는 해제합니다.' }],
             ['#2 해역 낱말 없는 「추자도 부근」', { 종류: '예비취소', 해역표현: '추자도 부근', 근거문장: '추자도 부근의 풍랑예비특보는 해제합니다.' }],
             ['#8 「위 구역」', { 종류: '예비취소', 해역표현: '위 구역', 근거문장: '위 구역의 풍랑예비특보는 해제합니다.' }],
-            ['#3 자식만 말함(「A 중 북서연안바다」)', { 종류: '예비취소', 해역표현: '제주도서부앞바다 중 북서연안바다', 근거문장: '제주도서부앞바다 중 북서연안바다의 풍랑예비특보는 해제합니다.' }],
             ['#6 관할 밖(제주청 글의 동해중부앞바다)', { 종류: '예비취소', 해역표현: '동해중부앞바다', 근거문장: '동해중부앞바다의 풍랑예비특보는 해제합니다.' }],
             ['#7 근거 두 글자 「해제」', { 종류: '예비취소', 해역표현: '제주도남쪽바깥먼바다', 근거문장: '해제' }],
             ['#7 근거에 없는 해역(동부앞바다)', { 종류: '예비취소', 해역표현: '제주도동부앞바다', 근거문장: '제주도남쪽바깥먼바다 예비특보는 유지합니다.' }],
@@ -61,6 +61,55 @@ const tmp = () => path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'bai-live-')),
             const it6 = { office: '대구청', 본문: '경북남부앞바다( 평수구역 )', 참고사항: 'o 위 평수구역의 풍랑 예비특보는 해제합니다.' };
             const c6 = L.checkEvent({ 종류: '예비취소', 해역표현: '위 구역', 근거문장: '위 평수구역의 풍랑 예비특보는 해제합니다.' }, it6, ['경북남부앞바다'], ['경북남부앞바다중평수구역']);
             ok('「위 구역」 = 본문의 실제 자식 단위는 종전대로 후보(그 단위에만 — 부모로 넓히지 않음, 독립 검토)', c6.판정 === '후보' && c6.exact && JSON.stringify(c6.zones) === '["경북남부앞바다중평수구역"]', c6);
+            // [과제 ⑦ 2026-11-30] 자식을 표현으로 직접 적었고 규칙이 자식 단위로만 펼치면 그 단위에만(exact) — 사용자 「가를 진행하고」.
+            //   (2026-11-16 적대검증 #3 「A 중 북서연안바다 → 관리자 확인」은 그때 규칙이 부모로 접어 형제까지 걸렸기 때문 — 이제 그 자식 단위에만 건다.)
+            {
+                const ck = (office, kind, expr, ev, extra) => L.checkEvent(Object.assign({ 종류: kind, 해역표현: expr, 근거문장: ev }, extra || {}), { office, 참고사항: 'o ' + ev }, []);
+                const a = ck('제주청', '예비취소', '제주도서부앞바다 중 북서연안바다', '제주도서부앞바다 중 북서연안바다의 풍랑예비특보는 해제합니다.');
+                ok('⑦ 「A 중 북서연안바다」 예비취소 → 그 자식 단위에만 후보(exact)', a.판정 === '후보' && a.exact === true && JSON.stringify(a.zones) === '["제주도서부앞바다중북서연안바다"]', a);
+                const b = ck('제주청', '예비취소', '제주도동부앞바다 중 남동연안바다', '제주도동부앞바다 중 남동연안바다의 풍랑 예비특보는 해제하나, 바람이 30~45km/h(9~13m/s)로 강하게 불겠고, 물결이 1.0~2.5m로 높게 일겠으니, 항해나 조업하는 선박은 안전사고에 유의하기 바랍니다.');
+                ok('⑦ 실제 제주 2026 제10-25호 「동부앞바다 중 남동연안바다의 예비특보는 해제」 → 남동연안바다만', b.판정 === '후보' && b.exact && JSON.stringify(b.zones) === '["제주도동부앞바다중남동연안바다"]', b);
+                const c = ck('대구청', '해제예고연장', '경북남부앞바다(평수구역)', '오늘(12일) 오전(09~12시)으로 예고 되었던 경북남부앞바다(평수구역)의 해제예고를 오늘(12일) 늦은 오후(15~18시)로 연장합니다.', { 시간_후: '오늘(12일) 늦은 오후(15~18시)' });
+                ok('⑦ 「경북남부앞바다(평수구역)」 해제예고연장 → 평수구역만(부모·연안바다는 안 건드림)', c.판정 === '후보' && c.exact && JSON.stringify(c.zones) === '["경북남부앞바다중평수구역"]', c);
+                const d = ck('부산청', '정확해제시각', '울산앞바다( 평수구역 , 연안바다 )', '울산앞바다( 평수구역 , 연안바다 )의 풍랑주의보는 내일(21일) 00시를 기해 해제되겠으나, 다시 풍랑특보가 발표될 가능성이 있겠습니다.', { 시간_후: '내일(21일) 00시' });
+                ok('⑦ 자식 둘을 괄호로 적은 표현 → 그 둘만', d.판정 === '후보' && d.exact && d.zones.slice().sort().join() === '울산앞바다중연안바다,울산앞바다중평수구역', d);
+                // 막이 — 하나라도 걸리면 종전대로 관리자 확인(표본 검산 2026-11-30 에서 규칙이 넓게 펼친 5건·못 펼친 2건)
+                const w1 = ck('제주청', '예비취소', '제주도서부앞바다 중 북서.남서연안바다', '제주도서부앞바다 중 북서.남서연안바다의 풍랑 예비특보는 해제하나, 바람이 강하게 불겠습니다.');
+                const w2 = ck('광주청', '예비취소', '서해남부앞바다 중 평수구역', '당초 오늘(14일) 오전으로 예정되었던 서해남부앞바다 중 평수구역과 남해서부앞바다 중 평수구역의 풍랑 예비특보는 발표 가능성이 낮아져 해제하나, 바람이 강하게 불겠습니다.');
+                const w3 = ck('광주청', '예비취소', '서해남부남쪽안쪽먼바다 중 조도부근평수구역, 서해남부중부앞바다 중 앞평수구역', '오늘(14일) 새벽으로 예고된 서해남부남쪽안쪽먼바다 중 조도부근평수구역, 서해남부중부앞바다 중 앞평수구역의 풍랑 예비특보는 가능성이 낮아져 해제합니다.');
+                ok('⑦ 막이: 점으로 이은 자식 이름·묶음 이름·별칭 — 본문 규칙으로 자식 단위만 나오지 않으면(부모가 섞이거나 못 펼침) 관리자 확인(실제 제주 9-10호·광주 7-17호·10-5호)', [w1, w2, w3].every((x) => x.판정 === '확인필요' && !x.exact) && /부모 단위가 섞였다/.test(w1.까닭), [w1, w2, w3]);
+                const w4 = ck('부산청', '정확해제시각', '부산앞바다 중 동부평수구역과 연안바다', '오늘 12시 00분 발효로 부산앞바다 중 동부평수구역과 연안바다의 풍랑주의보는 해제하나, 동풍이 강하게 유입되겠습니다.', { 시간_후: '오늘 12시 00분' });
+                const w5 = ck('부산청', '예비취소', '경남서부남해앞바다 중 동부평수구역, 서부평수구역, 남해군연안바다', '당초 오늘(2일)  예고되었던 경남서부남해앞바다 중 동부평수구역, 서부평수구역, 남해군연안바다의 풍랑예비특보는 발표가능성이 적어져 해제함을 알려드립니다.');
+                ok('⑦ 막이: 「A 중 B과 C」「A 중 B, C, D」 — 규칙이 못 펼치면 관리자 확인(실제 부산 9-18호·3-4호)', [w4, w5].every((x) => x.판정 === '확인필요' && !x.exact), [w4, w5]);
+                const w6 = ck('제주청', '예비취소', '제주도남부앞바다 중 연안바다', '제주도앞바다(북부앞바다 제외)는 유지하나 제주도남부앞바다 중 연안바다의 풍랑 예비특보는 해제합니다.');
+                const w7 = ck('제주청', '예비취소', '제주도남부앞바다(연안바다 제외)', '제주도남부앞바다(연안바다 제외)의 풍랑 예비특보는 해제합니다.');
+                ok('⑦ 막이: 근거 문장이나 표현에 「제외」가 있으면 관리자 확인', [w6, w7].every((x) => x.판정 === '확인필요' && !x.exact), [w6, w7]);
+                const w8 = L.checkEvent({ 종류: '예비취소', 해역표현: '제주도서부앞바다 중 남서연안바다', 근거문장: '제주도서부앞바다 중 북서연안바다의 풍랑예비특보는 해제합니다.' }, { office: '제주청', 참고사항: 'o 제주도서부앞바다 중 북서연안바다의 풍랑예비특보는 해제합니다.' }, []);
+                const w9 = ck('제주청', '예비취소', '경북남부앞바다중 평수구역', '오늘(18일) 오전으로 예고된 경북남부앞바다중 평수구역의 풍랑 예비특보는 발표 가능성이 낮아져 해제합니다.');
+                const w10 = ck('제주청', '정확해제시각', '제주도남부앞바다 중 연안바다', '제주도남부앞바다 중 연안바다의 풍랑주의보는 곧 해제할 예정입니다.');
+                ok('⑦ 막이: 표현이 근거 문장에 없음 · 관할 밖 자식 · 해제 시각 글자가 없음 → 관리자 확인(부모 표현과 같은 검사를 그대로 거친다)', [w8, w9, w10].every((x) => x.판정 === '확인필요') && /관할 밖/.test(w9.까닭), [w8, w9, w10]);
+                // 독립 검토 2026-11-30 재현 — 어림 풀이가 부모가 다른 자식을 고르던 것 · 빼는 말·남기는 말 · 표현 밖의 다른 자식
+                const r1 = ck('대전청', '예비취소', '충남북부앞바다중천수만평수구역', '충남북부앞바다중천수만평수구역의 풍랑 예비특보는 해제합니다.');
+                const r2 = ck('대전청', '예비취소', '충남북부 안면도서쪽평수구역', '충남북부 안면도서쪽평수구역의 풍랑 예비특보는 해제합니다.');
+                const r3 = ck('대구청', '예비취소', '경북북부앞바다 중 연안바다와 평수구역', '경북북부앞바다 중 연안바다와 평수구역의 풍랑 예비특보는 해제합니다.');
+                ok('⑦ 막이: 본문 규칙으로 안 읽히는 꼴은 어림으로 풀지 않는다 — 「충남북부…천수만평수구역」을 충남남부 평수구역으로, 「경북북부 … 와 평수구역」을 경북남부 평수구역으로 풀지 않는다', [r1, r2, r3].every((x) => x.판정 === '확인필요' && !x.exact && /펼치지 못했다/.test(x.까닭)), [r1, r2, r3]);
+                const r4 = ck('대전청', '예비취소', '충남북부앞바다(천수만 평수구역)', '충남북부앞바다(천수만 평수구역)의 풍랑 예비특보는 해제합니다.');
+                const r5 = ck('대전청', '예비취소', '충남북부앞바다 중 당진평수구역', '충남북부앞바다 중 당진평수구역의 풍랑 예비특보는 해제합니다.');
+                ok('⑦ 부모 이름과 그 부모의 자식을 함께 적으면 그 자식만(자식 이름에 부모 이름이 안 붙은 충남북부도)', r4.판정 === '후보' && r4.exact && r4.zones.join() === '천수만평수구역' && r5.판정 === '후보' && r5.zones.join() === '당진평수구역', [r4, r5]);
+                const JE = '제주도동부앞바다 중 남동연안바다';
+                const neg = ['제주도동부앞바다 중 남동연안바다 외의 풍랑 예비특보는 해제합니다.', '제주도동부앞바다 중 남동연안바다만 남기고 해제합니다.', '제주도동부앞바다 중 남동연안바다는 해제하지 않습니다.', '제주도동부앞바다 중 남동연안바다는 유지하고, 나머지 해역은 해제합니다.']
+                    .map((ev) => ck('제주청', '예비취소', JE, ev));
+                ok('⑦ 막이: 근거 문장에 빼는 말·남기는 말(외의·만 남기고·하지 않·유지·나머지)이 있으면 관리자 확인(뜻이 반대일 수 있다)', neg.every((x) => x.판정 === '확인필요' && !x.exact), neg);
+                const oth = ck('제주청', '예비취소', JE, '우도연안바다와 달리 제주도동부앞바다 중 남동연안바다의 예비특보는 해제합니다.');
+                const rep = ck('제주청', '예비취소', '남동연안바다', '제주도동부앞바다 풍랑주의보는 14시 발표(16시 발효)됐으며 남동연안바다는 14시10분 발표(발효)로 예비특를 해제하였으나 기상상황에 따라 남동연안바다도 풍랑주의보 가능성이 있으니 참고하기 바랍니다.');
+                ok('⑦ 막이: 표현 밖의 다른 자식 이름이 근거 문장에 더 있으면 관리자 확인 · 부모 없이 자식 이름만 적은 표현도 관리자 확인(실제 제주 2026 3-26호)', oth.판정 === '확인필요' && /표현 밖의 다른 딸린 해역/.test(oth.까닭) && rep.판정 === '확인필요' && !rep.exact, [oth, rep]);
+                // 덧씌우기: 그 자식 단위에만 — 부모와 형제 자식은 그대로(bulletin_status.applyAi exact)
+                const BS = require('../services/bulletin_status');
+                const Y = (parent, inMs) => ({ parent, kind: 'yebi', type: '풍랑', level: '예비', inMs });
+                const zs = { 제주도동부앞바다: Y('제주도동부앞바다', 100), 제주도동부앞바다중남동연안바다: Y('제주도동부앞바다', 100), 제주도동부앞바다중우도연안바다: Y('제주도동부앞바다', 100) };
+                const done = BS.applyAi(zs, [{ 종류: b.종류 || '예비취소', zones: b.zones, exact: b.exact, office: '제주청', ho: '제10-25호', inMs: 200 }]);
+                ok('⑦ 덧씌우기: 남동연안바다 예비만 빠지고 부모(동부앞바다)·형제(우도연안바다) 예비는 그대로', !('제주도동부앞바다중남동연안바다' in zs) && zs.제주도동부앞바다 && zs.제주도동부앞바다중우도연안바다 && done.length === 1, [Object.keys(zs), done]);
+            }
             ok('딸린 해역 말이 없는 부모 예비취소는 종전대로 후보', L.checkEvent({ 종류: '예비취소', 해역표현: '제주도남쪽바깥먼바다', 근거문장: '제주도남쪽바깥먼바다의 풍랑예비특보는 해제합니다.' }, item, []).판정 === '후보');
             ok('자동 반영이 아닌 종류(안내 등)는 딸린 해역 말이 있어도 종전대로 기록', L.checkEvent({ 종류: '특보발표가능성', 해역표현: '제주도서부앞바다', 근거문장: '제주도서부앞바다(북서연안바다), 동부앞바다(북동연안바다)에도 바람이 매우 강하게 불고' }, { office: '제주청', 본문: '…', 참고사항: '오늘(10일) 오전부터 제주도서부앞바다(북서연안바다), 동부앞바다(북동연안바다)에도 바람이 매우 강하게 불고 물결이 매우 높게 일면서 풍랑특보가 발표될 가능성이 있겠으니' }, ['제주도서부앞바다']).판정 !== '확인필요');
         }
@@ -138,6 +187,15 @@ const tmp = () => path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'bai-live-')),
             const n1 = lv.candidates().length;
             l2.push(Y('r2', '제11-4호', '2026-11-16 10:04', 'o 없음', 'o 없음'));
             ok('적대검증 #4 같은 호를 다시 낸 판이 있으면 앞 판 해석은 후보에서 빠짐', n1 === 1 && lv.candidates().length === 0, [n1, lv.candidates().length]);
+            // 특보와 예비특보는 호 번호를 따로 매긴다 — 같은 번호의 「특보」가 나중에 들어와도 「예비」 통보문의 후보는 남는다(전체 재검토 2026-11-30)
+            const l3 = [Y('r3', '제11-51호', '2026-11-16 10:02', 'o 없음', 'o 제주도남쪽바깥먼바다의 풍랑예비특보는 해제합니다.')];
+            const lv3 = L.createLive({ ai: ai2, watch: { bulletins: () => l3 }, file: tmp(), now: () => K('2026-11-16 10:10'), gapMs: 0 });
+            await lv3.run();
+            const m1 = lv3.candidates().length;
+            l3.push(Object.assign(Y('r4', '제11-51호', '2026-11-16 10:30', 'o 없음', 'o 없음'), { rpt: '6' }));
+            ok('같은 번호의 특보 통보문이 나중에 와도 예비 통보문의 후보는 그대로(종류를 가른다)', m1 === 1 && lv3.candidates().length === 1, [m1, lv3.candidates().length]);
+            ok('② 참고사항 해석의 AI 를 모두 뺐으면 꺼진 것으로 본다(이미 만든 후보도 덧씌우지 않는 스위치)', L.interpretOff({ order: ['claude2', 'claude1'], removed: ['claude1', 'claude2'] }) === true && L.interpretOff({ order: ['claude2', 'claude1'], removed: ['claude1'] }) === false && L.interpretOff({ order: [], removed: [] }) === true && L.interpretOff(undefined) === true
+                && /candidates: \(\) => \(interpretOff\(require\('\.\/bulletin_ai'\)\.getConfig\(\)\.interpret\) \? \[\] : getReal\(\)\.candidates\(\)\)/.test(fs.readFileSync(path.join(__dirname, '..', 'services', 'bulletin_ai_live.js'), 'utf8')));
         }
         const md = L.reportMarkdown([{ ok: true, office: '제주청', ho: '제11-2호', tmIn: '2026-11-16 09:00:30', events: [{ 판정: '확인필요', 종류: '예비취소', 해역표현: 'x', 까닭: '근거 없음', 근거문장: 'y' }] }], [{ office: '제주청', ho: '제11-2호', unit: 'a', 종류: '예비취소', what: '예비 뺌' }]);
         ok('보고서: 요약·덧씌운 것·관리자 확인 칸', /## 지금 덧씌운 것[\s\S]*예비 뺌/.test(md) && /## 관리자 확인 필요[\s\S]*근거 없음/.test(md));
@@ -173,6 +231,102 @@ const tmp = () => path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'bai-live-')),
         ok('AI 끔(BULLETIN_AI_LIVE_DISABLE=1) → 규칙만', off.zones['제주도남쪽바깥먼바다'] && !off.aiApplied.length);
         const bad = S.run({ watch: { bulletins: () => [yebi] }, ai: { candidates: () => { throw new Error('깨진 파일'); } }, now: () => now, file: path.join(d, 's3.json') });
         ok('AI 후보를 못 읽어도 규칙 결과는 나온다', bad.zones['제주도남쪽바깥먼바다']);
+    }
+
+    console.log('Z. AI 구역 판독 — 규칙이 구역을 못 정한 자동 반영 사건을 한 번 더 묻는다(2026-12-01 사용자 「하이쿠 로우, 따져보고 답하기로 진행」「1-1」)');
+    {
+        require('../config/zone_split')._forceForTest(true);   // 지금 구역 이름 기준(운영과 같게)
+        const SENT = '남해서부앞바다 중 평수구역의 풍랑 예비특보는 발표 가능성이 낮아져 해제합니다.';
+        const item = { office: '광주청', 참고사항: 'o ' + SENT + '\no 전남서부남해앞바다의 풍랑 예비특보는 유지합니다.' };
+        const ev = () => Object.assign({ 종류: '예비취소', 해역표현: '남해서부앞바다 중 평수구역', 근거문장: SENT }, L.checkEvent({ 종류: '예비취소', 해역표현: '남해서부앞바다 중 평수구역', 근거문장: SENT }, item, [], []));
+        const U1 = '전남서부남해앞바다중평수구역', U2 = '전남동부남해앞바다중서부평수구역', U3 = '전남동부남해앞바다중동부평수구역';
+        ok('바탕: 묶음 이름 + 딸린 구역 문장은 규칙이 못 정해 관리자 확인', ev().판정 === '확인필요', ev());
+        ok('물을 것인가: 자동 반영 종류 · 확인필요 · 근거가 원문에 있음 · 문장이 해역을 말함', L.needsZone(ev(), item) === true);
+        ok('묻지 않는 것: 후보·참고 · 자동 반영 종류가 아님 · 근거가 원문에 없음 · 「위 해역」', !L.needsZone(Object.assign(ev(), { 판정: '후보' }), item) && !L.needsZone(Object.assign(ev(), { 종류: '안내' }), item)
+            && !L.needsZone(Object.assign(ev(), { 근거문장: '원문에 없는 문장입니다 풍랑 예비특보는 해제합니다 바다' }), item) && !L.needsZone(Object.assign(ev(), { 해역표현: '위 해역' }), item));
+        const v = L.zoneVerdict(ev(), item, { units: [U1, U2, U3], unsure: false, by: 'claude1:claude-haiku-5-5:low' });
+        ok('맞게 고른 답 → 그 구역에만 거는 후보(exact) · 까닭에 「AI 구역 판독」', v.판정 === '후보' && v.exact === true && v.zones.join() === [U1, U2, U3].join() && /AI 구역 판독/.test(v.까닭) && v.구역판독.결과 === '통과', v);
+        const stay = (ans) => { const r = L.zoneVerdict(ev(), item, ans); return !r.판정 && r.구역판독; };
+        ok('모르겠다고 한 답 · 빈 답 · 호출 실패 → 판정을 바꾸지 않는다(관리자 확인으로 남는다)', /모르겠다/.test(stay({ units: [], unsure: true }).결과) && /구역이 없다/.test(stay({ units: [], unsure: false }).결과) && /호출 실패/.test(stay({ error: '키 없음' }).결과) && /호출 실패/.test(stay(null).결과));
+        ok('목록에 없는 이름(지어낸 구역)이 섞이면 → 관리자 확인', /목록에 없는/.test(stay({ units: [U1, '전남서부남해앞바다중연안바다'], unsure: false }).결과));
+        ok('남의 관서 구역 → 관리자 확인', /목록에 없는/.test(stay({ units: ['울산앞바다중평수구역'], unsure: false }).결과));
+        ok('문장에 적히지 않은 해역의 구역 → 관리자 확인(문장 밖으로 새지 않는다)', /문장에 적히지 않은/.test(stay({ units: ['전남북부서해앞바다중평수구역'], unsure: false }).결과));
+        const tm = { office: '광주청', 참고사항: 'o 남해서부앞바다 중 평수구역의 풍랑주의보 해제 예고를 내일 오전(06~12시)으로 연장합니다.' };
+        const te = { 판정: '확인필요', 종류: '해제예고연장', 해역표현: '남해서부앞바다 중 평수구역', 시간_후: '모레 밤', 근거문장: '남해서부앞바다 중 평수구역의 풍랑주의보 해제 예고를 내일 오전(06~12시)으로 연장합니다.' };
+        ok('구역은 맞아도 바뀐 시각 글자가 문장에 없으면 → 관리자 확인(종전 검사 그대로)', /다른 검사에 걸림/.test(L.zoneVerdict(te, tm, { units: [U1], unsure: false }).구역판독.결과));
+        ok('딸린 구역 이름만 적은 문장(큰 해역 이름 없음)도 그 이름이 관서 안에서 하나뿐이면 문장에 근거가 있다', (() => { const s2 = '조도부근평수구역의 풍랑 예비특보는 발표 가능성이 낮아져 해제합니다.'; const r = L.zoneVerdict({ 판정: '확인필요', 종류: '예비취소', 해역표현: '조도부근평수구역', 근거문장: s2 }, { office: '광주청', 참고사항: s2 }, { units: ['서해남부남쪽안쪽먼바다중조도부근평수구역'], unsure: false }); return r.판정 === '후보' && r.exact; })());
+
+        // 실행기 — 한 번만 묻고, 통과한 것은 후보로 저장돼 candidates() 에 나온다
+        //   15:00 예비 목록(큰 해역 이름 = 딸린 구역 포함) → 16:00 특보 통보문의 참고사항이 「평수구역 예비는 해제」라고 적음(제주 2026 제10-25호와 같은 꼴 — 후보는 그 구역의 규칙 근거보다 새 통보문일 때 덧씌워진다)
+        const b0 = { code: 'ZQ0', office: '광주청', rpt: '7', result: { t1Title: '제12-1호', tmFc: '2026-12-01 15:00:00.0', tmIn: '2026-12-01 15:00:30.0', t1: '풍랑 예비특보', t4: '(1) 풍랑 예비특보\n o 12월 02일 오전(06시~12시) : 남해서부앞바다', other: 'o 없음' } };
+        const b1 = { code: 'ZQ1', office: '광주청', rpt: '6', result: { t1Title: '제12-7호', tmFc: '2026-12-01 16:00:00.0', tmIn: '2026-12-01 16:00:30.0', t1: '풍랑주의보 발표', t2: '(1) 풍랑주의보 발표 : 서해남부북쪽바깥먼바다', t3: '(1) 풍랑주의보 발표 : 2026년 12월 02일 03시 00분', t4: '(1) 풍랑주의보 발표', t6: 'o 없음', t7: 'o 없음', other: item.참고사항 } };
+        let zoneCalls = 0; const asked = [];
+        const live = L.createLive({ ai: async () => ({ success: true, text: JSON.stringify({ 요약: '', 사건: [{ 종류: '예비취소', 해역표현: '남해서부앞바다 중 평수구역', 근거문장: SENT }, { 종류: '안내', 해역표현: '전남서부남해앞바다', 근거문장: '전남서부남해앞바다의 풍랑 예비특보는 유지합니다.' }] }), provider: 'fake' }),
+            zoneAi: async (e2, it2) => { zoneCalls++; asked.push([e2.종류, it2.office]); return { units: [U1, U2, U3], unsure: false, by: 'fake' }; }, watch: { bulletins: () => [b1] }, file: tmp(), now: () => K('2026-12-01 16:05'), sleep: async () => {}, gapMs: 0 });
+        await live.run();
+        const c = live.candidates();
+        ok('실행기: 관리자 확인으로 가던 사건만 한 번 묻는다(안내 문장은 묻지 않는다)', zoneCalls === 1 && asked[0].join() === '예비취소,광주청', asked);
+        ok('통과한 답은 그 구역에만 거는 후보로 나온다(exact)', c.length === 1 && c[0].exact === true && c[0].zones.join() === [U1, U2, U3].join() && c[0].종류 === '예비취소', c);
+        const z0 = S.compute([b0, b1], K('2026-12-01 16:10'), []).zones, z1 = S.compute([b0, b1], K('2026-12-01 16:10'), c).zones;
+        ok('덧씌우면 평수구역 예비만 빠지고 큰 해역 예비는 그대로 남는다', z0[U1] && !z1[U1] && !z1[U2] && !z1[U3] && z1['전남서부남해앞바다'] && z1['전남서부남해앞바다'].kind === 'yebi' && z1['전남동부남해앞바다'].kind === 'yebi', Object.keys(z1));
+        const live2 = L.createLive({ ai: async () => ({ success: true, text: JSON.stringify({ 요약: '', 사건: [{ 종류: '예비취소', 해역표현: '남해서부앞바다 중 평수구역', 근거문장: SENT }] }), provider: 'fake' }),
+            zoneAi: async () => { throw new Error('연결 끊김'); }, watch: { bulletins: () => [b1] }, file: tmp(), now: () => K('2026-12-01 16:05'), sleep: async () => {}, gapMs: 0 });
+        await live2.run();
+        const e2 = live2.entries()[0];
+        ok('구역 판독 호출이 던져도 해석은 저장되고 그 사건은 관리자 확인으로 남는다', e2.ok === true && e2.events[0].판정 === '확인필요' && /호출 실패/.test(e2.events[0].구역판독.결과) && live2.candidates().length === 0, e2.events[0]);
+        // 독립 검토(2026-12-01) 뒤 보강
+        ok('표현이 딸린 구역(평수구역)을 말하는데 답에 큰 해역이 들어 있으면 → 관리자 확인', /큰 해역이 들어 있다/.test(stay({ units: ['전남서부남해앞바다', U1], unsure: false }).결과));
+        const mixItem = { office: '부산청', 참고사항: 'o 부산앞바다 중 연안바다의 풍랑 예비특보는 발표 가능성이 낮아져 해제합니다.' };
+        const mixEv = { 판정: '확인필요', 종류: '예비취소', 해역표현: '부산앞바다 중 연안바다', 근거문장: '부산앞바다 중 연안바다의 풍랑 예비특보는 발표 가능성이 낮아져 해제합니다.' };
+        ok('표현은 연안바다인데 평수구역(형제 구역)을 답하면 → 관리자 확인 · 연안바다를 답하면 후보', /꼴\(연안바다·평수구역\)이 아닌/.test(L.zoneVerdict(mixEv, mixItem, { units: ['부산앞바다중동부평수구역'], unsure: false }).구역판독.결과) && L.zoneVerdict(mixEv, mixItem, { units: ['부산앞바다중연안바다'], unsure: false }).판정 === '후보');
+        const exItem = { office: '부산청', 참고사항: 'o 부산앞바다 중 연안바다 외의 해역에 발표된 풍랑 예비특보는 해제합니다.' };
+        const exEv = { 판정: '확인필요', 종류: '예비취소', 해역표현: '부산앞바다 중 연안바다', 근거문장: '부산앞바다 중 연안바다 외의 해역에 발표된 풍랑 예비특보는 해제합니다.' };
+        ok('「외의」「제외」 문장은 큰 해역이 답에 들어가는 것이 맞다 — 그 검사를 하지 않는다', L.zoneVerdict(exEv, exItem, { units: ['부산앞바다', '부산앞바다중동부평수구역', '부산앞바다중서부평수구역'], unsure: false }).판정 === '후보');
+        const gItem = { office: '대구청', 참고사항: 'o 평수구역에 발표된 풍랑 예비특보는 발표 가능성이 낮아져 해제합니다.' };
+        ok('큰 해역 이름 없이 흔한 낱말(「평수구역」)만 있는 문장은, 그 관서에 평수구역이 하나뿐이어도 문장 근거로 치지 않는다', /문장에 적히지 않은/.test(L.zoneVerdict({ 판정: '확인필요', 종류: '예비취소', 해역표현: '평수구역', 근거문장: '평수구역에 발표된 풍랑 예비특보는 발표 가능성이 낮아져 해제합니다.' }, gItem, { units: ['경북남부앞바다중평수구역'], unsure: false }).구역판독.결과));
+        const pairS = '오늘(17일) 밤(21~24시)과 내일(18일) 새벽(03~06시)으로 해제 예고되었던 동해중부안쪽먼바다, 동해중부바깥먼바다의 풍랑특보는 모레(19일) 늦은 오후(15~18시)와 밤(21~24시)으로 해제 예고를 연장합니다.';
+        const pairV = L.zoneVerdict({ 판정: '확인필요', 종류: '해제예고연장', 해역표현: '동해중부안쪽먼바다', 시간_후: '늦은 오후(15~18시)', 근거문장: pairS }, { office: '강원청', 참고사항: 'o ' + pairS }, { units: ['동해중부안쪽먼바다', '동해중부바깥먼바다'], unsure: false });
+        ok('해역마다 시각이 다른 문장(「A, B 는 … 늦은 오후와 밤으로 연장」 — 실제 문장 시험에서 유일하게 틀린 꼴)은 → 관리자 확인', !pairV.판정 && /해역마다 시각이 다른/.test(pairV.구역판독.결과), pairV);
+        const oneS = '동해중부안쪽먼바다, 동해중부바깥먼바다의 풍랑주의보 해제 예고를 모레(19일) 밤(21~24시)으로 연장합니다.';
+        ok('시각이 하나뿐인 문장은 두 해역을 함께 답해도 통과한다', L.zoneVerdict({ 판정: '확인필요', 종류: '해제예고연장', 해역표현: '동해중부안쪽먼바다, 동해중부바깥먼바다', 시간_후: '모레(19일) 밤(21~24시)', 근거문장: oneS }, { office: '강원청', 참고사항: 'o ' + oneS }, { units: ['동해중부안쪽먼바다', '울릉도울릉읍연안바다', '울릉도서면연안바다', '울릉도북면연안바다', '동해중부바깥먼바다'], unsure: false }).판정 === '후보');
+        // 「위 해역」 문장 — 고른 구역은 그 통보문 본문의 실제 단위 안에서만(22개월 전수 2026-12-01 · 부산 2026 제6-21호, 사용자 「하자」)
+        const UP = '울산앞바다', UPa = '울산앞바다중평수구역', UPb = '울산앞바다중연안바다';
+        const aboveS = '위 해역의 풍랑주의보는 내일(21일) 00시를 기해 해제되겠으나';
+        const aboveEv = () => ({ 판정: '확인필요', 종류: '정확해제시각', 해역표현: '울산앞바다', 시간_후: '내일(21일) 00시', 근거문장: aboveS });
+        const aboveItem = { office: '부산청', 참고사항: 'o ' + aboveS + ', 다시 풍랑특보가 발표될 가능성이 있겠으니 유의하기 바랍니다.' };
+        const kidsBody = [UPa, UPb];
+        const aboveBad = L.zoneVerdict(aboveEv(), aboveItem, { units: [UP, UPa, UPb], unsure: false }, kidsBody);
+        ok('「위 해역」 문장에서 본문에 없는 큰 해역까지 고르면 → 관리자 확인(실제 부산 제6-21호 — 본문은 딸린 구역만 해제)', !aboveBad.판정 && /본문에 적힌 구역 밖/.test(aboveBad.구역판독.결과), aboveBad);
+        const aboveOk = L.zoneVerdict(aboveEv(), aboveItem, { units: [UPa, UPb], unsure: false }, kidsBody);
+        ok('「위 해역」 문장에서 본문 단위만 고르면 → 그 단위에만 거는 후보', aboveOk.판정 === '후보' && aboveOk.exact && aboveOk.zones.join() === kidsBody.join(), aboveOk);
+        ok('「위 해역」 문장인데 본문 단위가 없으면(못 읽음) → 관리자 확인', /본문에서 구역을 못 찾았다/.test(L.zoneVerdict(aboveEv(), aboveItem, { units: [UPa, UPb], unsure: false }, []).구역판독.결과)
+            && /본문에서 구역을 못 찾았다/.test(L.zoneVerdict(aboveEv(), aboveItem, { units: [UPa, UPb], unsure: false }).구역판독.결과));
+        ok('「위 해역」을 말하지 않는 문장은 본문 단위를 보지 않는다(종전 그대로)', L.zoneVerdict(ev(), item, { units: [U1, U2, U3], unsure: false }, []).판정 === '후보');
+        ok('「주위 해역」처럼 낱말 안에 든 「위 해역」은 「위 해역」 문장으로 치지 않는다', (() => { const s3 = '남해서부앞바다 중 평수구역과 주위 해역의 풍랑 예비특보는 발표 가능성이 낮아져 해제합니다.'; return L.zoneVerdict({ 판정: '확인필요', 종류: '예비취소', 해역표현: '남해서부앞바다 중 평수구역', 근거문장: s3 }, { office: '광주청', 참고사항: s3 }, { units: [U1, U2, U3], unsure: false }, []).판정 === '후보'; })());
+        ok('1차가 「위 해역의」 뒤부터만 잘라 인용해도 참고사항 줄에서 「위 해역」을 찾아 본문 단위로 검사한다(독립 검토 재현)', (() => {
+            const cut = '풍랑주의보는 내일(21일) 00시를 기해 해제되겠으나';
+            const r = L.zoneVerdict(Object.assign(aboveEv(), { 근거문장: cut }), aboveItem, { units: [UP, UPa, UPb], unsure: false }, kidsBody);
+            return !r.판정 && /본문에 적힌 구역 밖/.test(r.구역판독.결과); })());
+        ok('「위의 해역」「상기 해역」 표기도 「위 해역」으로 본다', ['위의 해역', '상기 해역'].every((w) => { const s4 = w + '의 풍랑주의보는 내일(21일) 00시를 기해 해제되겠으나';
+            const r = L.zoneVerdict(Object.assign(aboveEv(), { 근거문장: s4 }), { office: '부산청', 참고사항: 'o ' + s4 }, { units: [UP, UPa, UPb], unsure: false }, kidsBody); return !r.판정 && /본문에 적힌 구역 밖/.test(r.구역판독.결과); }));
+        {   // 실행기가 본문 단위를 넘기는지 — 특보 본문 「울산앞바다( 평수구역 , 연안바다 )」 해제
+            const bU = { code: 'ZQ9', office: '부산청', rpt: '6', result: { t1Title: '제 6-21호', tmFc: '2026-06-20 23:20:00.0', tmIn: '2026-06-20 23:23:00.0', t1: '풍랑주의보 해제', t2: '(1) 풍랑주의보 해제 : 울산앞바다( 평수구역 , 연안바다 )', t3: '(1) 풍랑주의보 해제 : 2026년 06월 21일 00시 00분', t4: '(1) 풍랑주의보 해제', t6: 'o 없음', t7: 'o 없음', other: aboveItem.참고사항 } };
+            ok('바탕: 그 본문의 실제 단위 = 딸린 구역 둘', L.bodyUnits(bU).slice().sort().join() === kidsBody.slice().sort().join(), L.bodyUnits(bU));
+            const liveU = L.createLive({ ai: async () => ({ success: true, text: JSON.stringify({ 요약: '', 사건: [{ 종류: '정확해제시각', 해역표현: '울산앞바다', 시간_후: '내일(21일) 00시', 근거문장: aboveS }] }), provider: 'fake' }),
+                zoneAi: async () => ({ units: [UP, UPa, UPb], unsure: false, by: 'fake' }), watch: { bulletins: () => [bU] }, file: tmp(), now: () => K('2026-06-20 23:25'), sleep: async () => {}, gapMs: 0 });
+            await liveU.run();
+            const eU = liveU.entries()[0].events[0];
+            ok('실행기: 「위 해역」 문장에 큰 해역까지 고른 답은 후보가 되지 않는다(본문 단위를 넘겨 검사)', eU.판정 === '확인필요' && /본문에 적힌 구역 밖/.test(eU.구역판독.결과) && !liveU.candidates().length, eU);
+        }
+        let failCalls = 0, seenDuring = null;
+        const live3 = L.createLive({ ai: async () => ({ success: true, text: JSON.stringify({ 요약: '', 사건: [{ 종류: '예비취소', 해역표현: '남해서부앞바다 중 평수구역', 근거문장: SENT }] }), provider: 'fake' }),
+            zoneAi: async () => { failCalls++; if (seenDuring === null) seenDuring = live3.entries().length; return { error: '한도 초과' }; }, watch: { bulletins: () => [b1] }, file: tmp(), now: () => K('2026-12-01 16:05'), sleep: async () => {}, gapMs: 0 });
+        await live3.run();
+        ok('구역 판독 호출이 실패하면 한 번 더 해 보고(두 번), 그래도 안 되면 관리자 확인으로 둔다', failCalls === 2 && live3.entries()[0].events[0].판정 === '확인필요', failCalls);
+        ok('1차 해석은 구역 판독을 기다리지 않고 먼저 저장된다(판독 중에도 기록이 보인다)', seenDuring === 1, seenDuring);
+        const src = fs.readFileSync(path.join(__dirname, '..', 'services', 'bulletin_ai_live.js'), 'utf8');
+        ok('구역 판독은 시험한 지시문 그대로(3판 — 따져 보고 답하기) · 「JSON 만」 규칙 없이 · 20초 한도 · 순서의 클로드 칸으로만 부른다', (() => { const az = src.slice(src.indexOf('async function askZone')); return az.includes("}, 3), config: { httpOptions: { timeout: ZONE_TIMEOUT_MS } } }, pick)") && !az.slice(0, 1600).includes('responseMimeType') && az.includes("x === 'claude1' || x === 'claude2'"); })());
+        require('../config/zone_split')._forceForTest(false);
     }
 
     console.log(`\n결과: ${pass} PASS / ${fail} FAIL`);

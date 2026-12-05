@@ -2,7 +2,7 @@
 
 > 이 문서 하나로 앱의 전체 구조·중점 원칙·각 파일의 특징을 파악할 수 있습니다.
 > 자동 생성: `node scripts/refactor/gen_architecture.js > ARCHITECTURE.md` (구조 변경 시 재생성)
-> 마지막 생성 기준: 프론트 JS 139개 · 코드 추가·수정 규칙은 `DEVELOPMENT_GUIDE.md` 참고.
+> 마지막 생성 기준: 프론트 JS 140개 · 코드 추가·수정 규칙은 `DEVELOPMENT_GUIDE.md` 참고.
 
 ---
 
@@ -28,6 +28,7 @@ SEAGNAL(바다날씨)은 해양 기상특보·해양종합정보·해양생활·
 client/js/
 ├── admin/  ← ⚡ 관리자 센터
 │   ├── admin_bulletin_ai.js
+│   ├── admin_bulletin_decide.js
 │   ├── admin_bulletin_watch.js
 │   ├── admin_collect.js
 │   ├── admin_data_status.js
@@ -54,14 +55,14 @@ client/js/
 │   ├── app_init.js
 │   ├── backbutton.js
 │   ├── config.js
-│   └── index2_patch.js
+│   ├── index2_patch.js
+│   └── zone_split.js
 ├── engagement/  ← ⚡ 제보·설문
 │   ├── report_user.js
 │   └── survey_user.js
 ├── forecast/  ← [탭1] 특보 및 전망
 │   ├── alerts/
 │   │   ├── alert_history.js
-│   │   ├── alert_source_toggle.js
 │   │   ├── data.js
 │   │   ├── escalation.js
 │   │   ├── marine.js
@@ -225,6 +226,7 @@ client/js/
 |------|------|
 | `admin.js` | 통합 관리자 시스템 (인증, 대시보드, 특보 관리) |
 | `admin_bulletin_ai.js` | 통합관리자 → AI 탭 → 하위 탭 「AI 모델 설정」(2026-11-16 이름 바꿈 — 종전 「AI 특보 분석」). |
+| `admin_bulletin_decide.js` | 관리자 → 특보 관리 → 「통보문 관찰」 탭 맨 위의 「⚠ 관리자 확인 필요」 카드 목록과 건 화면(아래에서 올라오는 창). |
 | `admin_bulletin_watch.js` | 관리자 → 특보 관리 → 「통보문 관찰」 탭. 방재기상플랫폼 통보문 관련 기능을 한곳에 모은다. |
 | `admin_collect.js` | 특보 수집 테스트, 결과 팝업, 방문자 통계 차트 |
 | `admin_data_status.js` | 관리자 → 점검 → 「데이터 수집현황」 화면(수집 목록·현재 원천 상태·오류·복구 이력) |
@@ -267,6 +269,7 @@ client/js/
 | `backbutton.js` | 하드웨어 뒤로가기 버튼 처리 + 팝업 스택 관리 |
 | `config.js` | 전역 설정(CONFIG), 해역 상수, 윈디 매핑, 해역 분류 체계 |
 | `index2_patch.js` | 1. 하단 탭 바 구조에 맞춰 탭 그룹 매핑 데이터를 오버라이드 |
+| `zone_split.js` | 기상청 해상 특보구역 개편을 화면이 「서버가 전환한 순간부터」 스스로 따르게 한다(전환은 서버가 MMIS 를 보고 정한다). |
 
 ### `client/js/engagement/`
 
@@ -280,7 +283,6 @@ client/js/
 | 파일 | 역할 |
 |------|------|
 | `alert_history.js` | 특보 히스토리 팝업 모달 (해역별 통보문 이력 조회) |
-| `alert_source_toggle.js` | 메인 「기상정보」 글자 오른쪽의 [MMIS] [통보문] 버튼(관리자만). 누르면 메인 「해역별 특보현황」 목록만 |
 | `data.js` | 데이터 수집(fetchAllData), 부이 데이터, API 상태 관리 |
 | `escalation.js` | 「격상 가능성」 표시 — 기상청이 「풍랑경보로 변경될 가능성」「태풍특보로 변경될 가능성」이 있다고 알린 특보구역의 카드에 |
 | `marine.js` | 해구별 기상정보 모달, 해양 차트 렌더링 |

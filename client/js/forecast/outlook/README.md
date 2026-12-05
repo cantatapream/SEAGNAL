@@ -103,6 +103,8 @@ index.html 의 script 태그 순서를 따름 — 변경 금지 (번들러 없�
 
 - **머리줄**(`renderRegionalForecast`): 왼쪽 묶음(`.regional-forecast-office-head`) = 이름 한 줄 + 그 아래 발표 정보. 오른쪽 = 📋(`.regional-forecast-doc`, 원문을 받아 둔 관서만) · 접기 화살표.
   📋 는 `openKmaIframeModal` 로 원문 쪽 그림(분포도 포함)을 띄우고 머리줄에 「⬇ PDF」가 붙는다(`regionalDocOf` — 우리 서버 원문 주소 꼴일 때만 넘긴다). 눌러도 카드는 접히지 않는다. 카드가 접혀 있어도 📋 는 보이고 눌린다.
+- **자동 새로 받기**(2026-12-04 사용자 「새로 고침을 자동으로 하면되는거아니야?」): 앱을 다시 화면에 띄울 때(`visibilitychange`)와 열어 둔 동안 10분마다 `loadRegionalForecast({ quiet:true })` — 마지막으로 받은 지 1분이 지났을 때만. 받은 글이 같으면 다시 그리지 않고(펼침·스크롤 그대로), 실패하면 지금 화면을 지우지 않는다.
+  까닭: 종전엔 처음 열 때만 받아, 앱을 켜 둔 채 새 날씨해설이 나오면 화면은 앞 날씨해설을 들고 있고 서버는 앞 원문을 지워 📋·「PDF」가 「원문이 없습니다」·「페이지를 찾을 수 없음」이 됐다(12-04 제주 제12-7호 → 16:30 제12-8호). 검사 `test_regional_sea_ui`.
 - **「AI 해상 기상 요약」 상자**(`seaSummaryHtml`) — 기온 박스 아래. 제목은 2026-11-19 오후 사용자 *"여기서 AI 해상 기상 요약 이라고 표현되었으면 좋겠어"* 로 바꿨다(「원문 그대로」 상자만 종전 제목).
   서버가 만든 `seaSummary.state` 대로:
   | state | 화면 |
@@ -155,3 +157,13 @@ index.html 의 script 태그 순서를 따름 — 변경 금지 (번들러 없�
 - AI 가 닫는 괄호를 띄어 쓴 꼴(「{{warn:물결이} }」)이 운영 `/api/regional-forecast` 에 3곳(제주 2·부산 1) 있었고 화면에 글자 그대로 보였다(사용자 「고쳐줘」).
 - 고친 곳 셋: ①`local_server/regional_bulletin_collector.js` `fixMarkup` — 저장 전 summary 를 바로잡음 ②`renderMarineMarkup` 이 「} }」도 읽음(이미 저장된 옛 자료용) ③`local_server/services/station_briefing_rules.js` `stripMarkup` 도 같은 꼴을 벗김(AI 연안 안전 브리핑 입력에 깨진 기호가 섞이던 것).
 - 시험: `test_text_fit` ⑨ · `test_station_briefing`(stripMarkup·fixMarkup).
+
+## 중기예보 「제주도해상」 — 제주청 주간예보 PDF (2026-11-27 사용자 확정)
+
+> 사용자 원문: *"중기예보부분도 수정해줘. 제주도해상으로 나오도록"*
+
+- `forecast.js` `ZONE_NAME_TO_MID_TERM_REG_ID` 에서 제주 이름 11개(새 두 구역 제주도남서쪽·남동쪽바깥먼바다 포함)는 `'JEJU'` 다.
+  중기 해상예보 API 권역에는 제주가 없어, 종전엔 남해서부(`12B10000`) 값을 「제주도해상」 이름으로 보여 주었다.
+- `'JEJU'` 는 서버가 제주청 주간예보 PDF 의 「제주도 해상」 줄로 채운다(`local_server/regional_forecast_collector.js` `parseWeekSeaTable`).
+  `/api/mid-term-sea-forecasts` 의 `data.JEJU` 가 없으면 중기 칸을 비운다(남해서부로 돌아가지 않는다).
+- 상세: `client/js/core/zone_split.design.md` 「2026-11-27 중기예보를 「제주도해상」 값으로」. 검사 `local_server/scripts/test_week_sea_parse.js`.

@@ -1469,6 +1469,9 @@ router.get('/api/block-status', (req, res) => {
             maintenance = { active: config.active, title: config.title, content: config.content, blockedFeatures: config.blockedFeatures || [] };
         }
         const workMode = loadWorkModeConfig();
+        // [통보문 기준 전환 2026-11-30 — README 한곳 모음 ②] 통보문 기준인데 통보문을 못 받는 동안에는 특보 화면 셋을 잠근다(보충이 끝날 때까지).
+        //   사용자 「보충되는 과정에서 보충이 완료될때까지 잠금이 유지되도록 해야겠지 ?」. 없으면: 낡은 특보현황이 「지금」처럼 보인다. MMIS 기준일 때는 아무것도 더하지 않는다.
+        maintenance = require('../services/bulletin_live').withLock(maintenance);
         res.json({
             maintenance,
             workMode: { active: workMode.active, content: workMode.content, estimatedEnd: workMode.estimatedEnd }
