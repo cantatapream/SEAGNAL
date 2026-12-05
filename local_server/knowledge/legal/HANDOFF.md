@@ -1537,6 +1537,10 @@ reach_eval 20→**18** · xref 0. **기준선은 하나도 건드리지 않았�
 ## 작업 로그 (append-only · 최신이 위)
 > 형식: `### [YYYY-MM-DD HH:MM KST] 🟢착수 / ✅완료 — 제목` + 무엇을·어떻게·진행률·다음.
 
+### [2026-12-06 00:28 KST] ✅완료 — 기존 마크다운 공지 10개에 맨 위 요약 반영
+사용자 「기존 올라간(MD 파일로써 올라간것 한정) 게시글에 대해서도 요약을 반영」 → 방법 「서버에 바로 넣기」. 운영 /api/promo 각 글 본문 맨 앞에 요약 HTML 만 덧붙여 POST(id) 저장 → /full 로 다시 받아 10개 모두 「요약+원래 본문」 글자 일치 확인(updatedAt 만 2026.12.06 00:27). 백업은 세션 scratchpad. 원본 patchnote.md 11개(미게시 11-30 포함)에도 요약. ⚠발견: POST /api/promo 에 관리자 토큰 검사 없음(사용자에게 보고, 결정 대기).
+
+
 ### [2026-12-06 00:01 KST] ✅완료 — 패치노트 맨 위 요약 상자(B안)
 style.css .promo-md > h2:first-child(+ 바로 다음 ul/ol) = 연한 파란 요약 상자 · index2 style.css 캐시표 MdSumBox_20261205 · NOTICE.md 「맨 위 요약」 규칙(3~5줄·종류 그림·본문 첫 칸) · test_notice_markdown 10/10(Quill 거친 저장 글에서 상자 확인) · verify_all: 실패 1건 test_regional_sea_ui = 기존 시각 의존 문제(자료 날짜 11.19 고정 ↔ isPdfTemperatureForToday) — 이번 변경 무관. 다음: 사용자 머지 지시 대기.
 
