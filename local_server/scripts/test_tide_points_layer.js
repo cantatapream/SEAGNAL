@@ -402,7 +402,7 @@ const hhmm = t => { const s = String(t).padStart(4, '0'); return s.slice(0, 2) +
         out.favHit = T.tryHandleMapClick(map, { pixel: [fpx[0], fpx[1] - 12] }); await tick(600);
         // 전국 화면(7)에서 누르면 적당히(12) 확대되고 — 과도하지 않게 — 이미 가까우면(15) 축척은 그대로다
         //   (사용자 「확대되면서(과도한 확대 말고) 해당 바텀시트가 켜지기를 바래」)
-        await tick(600); out.favZoom = v.getZoom(); out.favSheet = document.getElementById('ocean-bottom-sheet').classList.contains('open');
+        await tick(1600); /* 확대에 1.4초 걸린다(FAV_TAP_MS) */ out.favZoom = v.getZoom(); out.favSheet = document.getElementById('ocean-bottom-sheet').classList.contains('open');
         v.setZoom(15); map.renderSync(); await tick();
         const fpx2 = map.getPixelFromCoordinate(ol.proj.fromLonLat([a.lon, a.lat]));
         T.tryHandleMapClick(map, { pixel: [fpx2[0], fpx2[1] - 12] }); await tick(700); out.favZoomNear = v.getZoom();
