@@ -1063,6 +1063,13 @@
 
     /** 현재 바텀시트에 표시 중인 좌표 { lat, lon } (없으면 null) */
     var _currentSheetCoord = null;
+    /**
+     * 지금 시트가 조석 지점 말풍선을 눌러 연 것이면 그 지점(아니면 null).
+     * 이때 ⭐ 는 「조석 지점 즐겨찾기」로 움직인다 — 이름을 묻지 않고, 화면 하단 즐겨찾기 줄에 넣지 않고, 지도 말풍선(노란 ★)으로만 보인다.
+     * (사용자 2026-12-05 「조석에서 즐겨찾기한 위치는 하단에 나오는 것이 아니라 지도에 표시되도록 해줘.」)
+     * [연계] ← tide_points_layer.js tryHandleMapClick 이 showOceanBottomSheet(lat, lon, {tidePoint}) 로 넘긴다 · → window.TidePoints.isFav·toggleFav
+     */
+    var _currentSheetTidePt = null;
 
     /**
      * 바텀시트 ⭐ 버튼의 활성/비활성 UI 를 _currentSheetCoord 기준으로 갱신.
@@ -1071,7 +1078,9 @@
         var btn = document.getElementById('ocean-sheet-fav-btn');
         if (!btn) return;
         var active = false;
-        if (_currentSheetCoord) {
+        if (_currentSheetTidePt && window.TidePoints && typeof window.TidePoints.isFav === 'function') {
+            active = window.TidePoints.isFav(_currentSheetTidePt.id);
+        } else if (_currentSheetCoord) {
             var near = _locationFindNear(_currentSheetCoord.lat, _currentSheetCoord.lon);
             active = !!near;
         }
@@ -1101,6 +1110,7 @@
                         _currentSheetCoord = null;
                     }
                 } catch (e) { _currentSheetCoord = null; }
+                _currentSheetTidePt = (stationInfo && stationInfo.tidePoint) || null;
                 var ret = orig.apply(this, arguments);
                 // 시트 DOM 이 그려진 다음 프레임에 ⭐ 상태 반영 (원본이 DOM 을 바꿨을 수 있음)
                 requestAnimationFrame(_updateSheetFavButton);
@@ -1208,6 +1218,12 @@
      */
     function _onSheetFavBtnClick() {
         if (!_currentSheetCoord) return;
+        // 조석 지점 시트 — 조석 즐겨찾기만 켜고 끈다(지도 말풍선). 위치 즐겨찾기(하단 줄)는 건드리지 않는다.
+        if (_currentSheetTidePt && window.TidePoints && typeof window.TidePoints.toggleFav === 'function') {
+            window.TidePoints.toggleFav(_currentSheetTidePt.id);
+            _updateSheetFavButton();
+            return;
+        }
         var lat = _currentSheetCoord.lat;
         var lon = _currentSheetCoord.lon;
 

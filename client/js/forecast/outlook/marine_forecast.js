@@ -1082,29 +1082,54 @@ function seaSummaryHtml(s, open) {
     return html ? box('', html) : '';
 }
 
+let _regionalLastText = null;   // 마지막으로 그린 응답 글 — 자동 새로 받기에서 바뀐 것이 없으면 다시 그리지 않는다(펼침·스크롤이 흔들리지 않게)
+let _regionalLastAt = 0;        // 마지막으로 받으러 간 시각(ms)
+
 /**
- * 종합 예보 데이터 로드
+ * 「지방기상청 단기 전망」 자료를 받아 그린다.
+ * 예: loadRegionalForecast() — 처음·지방청을 바꿀 때(늘 다시 그림) · loadRegionalForecast({ quiet:true }) — 자동 새로 받기(바뀐 것이 없으면 그대로, 실패해도 지금 화면을 지우지 않음)
+ * @param {{quiet?:boolean}} [opts]
+ * [연계] ← DOMContentLoaded · 지방청 고르기([완료]) · settings.js · onboarding/zone_setup.js · refreshRegionalIfStale(이 파일) / → GET /api/regional-forecast · renderRegionalForecast
  */
-async function loadRegionalForecast() {
+async function loadRegionalForecast(opts) {
+    const quiet = !!(opts && opts.quiet);
     // 관심 기상청이 없으면 받을 것도 없다 — 안내 칸만 바로 그린다
     if (getRelevantOfficeCodes().length === 0) {
         renderRegionalForecast(null);
         return;
     }
+    _regionalLastAt = Date.now();
     try {
         // [캐시] 서버 Cache-Control: max-age=600 (10분) — 하루 3회 수집 데이터라 10분 캐시 안전.
         const response = await fetch('/api/regional-forecast');
         if (!response.ok) {
-            renderRegionalForecast(null);
+            if (!quiet) renderRegionalForecast(null);
             return;
         }
-        const data = await response.json();
+        const text = await response.text();
+        if (quiet && text === _regionalLastText) return;
+        const data = JSON.parse(text);
+        _regionalLastText = text;
         renderRegionalForecast(data);
     } catch (e) {
         console.error('[RegionalForecast] 로드 오류:', e);
-        renderRegionalForecast(null);
+        if (!quiet) renderRegionalForecast(null);
     }
 }
+
+// [자동 새로 받기 — 2026-12-04 사용자 「새로 고침을 자동으로 하면되는거아니야?」]
+//   앱을 다시 화면에 띄울 때와 열어 둔 동안 10분마다 단기 전망을 다시 받는다.
+//   없으면: 처음 열 때만 받아, 앱을 켜 둔 채 새 날씨해설이 나오면 화면은 앞 날씨해설(글·📋)을 들고 있고, 서버는 새 것이 나오는 순간 앞 원문을 지워
+//   📋·「PDF」가 「원문이 없습니다」·「페이지를 찾을 수 없음」이 된다(실제 12-04 제주 제12-7호 — 16:30 제12-8호가 나온 뒤).
+const REGIONAL_REFRESH_MS = 10 * 60e3;
+/** 화면이 보이고 마지막으로 받은 지 1분이 지났으면 조용히 다시 받는다. [연계] ← visibilitychange · setInterval(이 파일) */
+function refreshRegionalIfStale() {
+    if (document.visibilityState !== 'visible') return;
+    if (Date.now() - _regionalLastAt < 60e3) return;
+    loadRegionalForecast({ quiet: true });
+}
+document.addEventListener('visibilitychange', refreshRegionalIfStale);
+setInterval(refreshRegionalIfStale, REGIONAL_REFRESH_MS);
 
 // DOM 로드 후 데이터 불러오기
 document.addEventListener('DOMContentLoaded', function () {
