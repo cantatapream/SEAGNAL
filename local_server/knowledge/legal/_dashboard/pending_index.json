@@ -265,20 +265,6 @@
    }
   }
  ],
- "local_server/knowledge/legal/raw/08_섬영토/섬발전촉진법": [
-  {
-   "date": "20261203",
-   "files": [
-    "법률.txt"
-   ],
-   "mst": {
-    "법률.txt": "286351"
-   },
-   "queue_id": {
-    "법률.txt": "chg_20260810_ab2051"
-   }
-  }
- ],
  "local_server/knowledge/legal/raw/09_레저관광/낚시관리및육성법": [
   {
    "date": "20270323",
