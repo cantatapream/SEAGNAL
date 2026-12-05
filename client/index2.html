@@ -2780,7 +2780,7 @@
     <link rel="stylesheet" href="js/forecast/station-briefing/station_briefing.css?v=20261119wxGrid">
     <!-- 해양종합정보 「새 모드」(탭 10회 누르면 켜지는 통합 메뉴) — 전부 body.om-mode 아래라 평소 화면엔 영향 없음 -->
     <link rel="stylesheet" href="js/ocean-map/menu/ocean_menu.css?v=20261123q">
-    <link rel="stylesheet" href="js/ocean-map/layers/tide_points_layer.css?v=20261205m">
+    <link rel="stylesheet" href="js/ocean-map/layers/tide_points_layer.css?v=20261205q">
 </head>
 
 <body class="loading">
@@ -5788,9 +5788,9 @@
     <script src="js/ocean-map/map/ocean_overlay.js"></script>
     <!-- 진북(North Up) 회전 컨트롤 — 3-state 사이클 + 잠금 상태 localStorage 보존 -->
     <script src="js/ocean-map/map/ocean_northup.js"></script>
-    <script src="js/ocean-map/observation/ocean_buoy.js"></script>
+    <script src="js/ocean-map/observation/ocean_buoy.js?v=Glide_20261206"></script>
     <!-- 조석 지점(바다타임 지점 구역·핀 · 지점 조석 · 월별 물때) — [전체 메뉴] 「조석」 스위치 -->
-    <script src="js/ocean-map/layers/tide_points_layer.js?v=20261205n"></script>
+    <script src="js/ocean-map/layers/tide_points_layer.js?v=20261205r"></script>
     <script src="js/ocean-map/warnings/ocean_warn_zone.js?v=ZoneLabelTri_20261128"></script>
     <!-- 태풍 진로/예보 오버레이 + 재생 애니메이션 (의존: ocean_map.js + /api/typhoon) -->
     <script src="js/typhoon/ocean_typhoon.js?v=NoDebug_20261123"></script>
@@ -5838,7 +5838,7 @@
     <!-- [AI 브리핑] AI 탭 하위 탭(활동지점 안전 브리핑 생성 방식·모델·노출 범위·상태·미리보기). admin.js switchAiSubTab 이 부른다 -->
     <script src="js/admin/admin_station_briefing.js?v=20261120autofix"></script>
     <!-- 관리자 → 「조석」 탭(다음 해 조석 1년치 수집 게이지·검토 하위 탭 — 2026-11-29) — admin.js switchUnifiedAdminTab('tide') 이 부른다 -->
-    <script src="js/admin/admin_tide_year.js?v=TideYear_20261129"></script>
+    <script src="js/admin/admin_tide_year.js?v=TideYear_20261205"></script>
     <!-- [AI 특보 분석] AI 탭 하위 탭(특보 읽기·참고사항 해석의 AI 우선순위). admin.js switchAiSubTab 이 부른다 -->
     <script src="js/admin/admin_bulletin_ai.js?v=AiCmp_20261123b"></script>
     <!-- 게시판 관리 → 어황정보·오늘의 뉴스 칸(2026-11-21 시안 8-2·8-3) — admin_collect.js switchNhubAdminTab 이 부른다 -->
@@ -5951,7 +5951,7 @@
     <script src="js/marine-life/risk-forecast/risk_forecast.js?v=20261019all"></script>
     <script src="js/marine-life/safety/life_safety.js?v=KeepOn_20261124"></script>
     <!-- 해양종합정보 「새 모드」 통합 메뉴 — life_safety.js 가 감싼 탭 전환 위에 한 겹 더 얹으므로 반드시 그 뒤 -->
-    <script src="js/ocean-map/menu/ocean_menu.js?v=TidePt_20261205"></script>
+    <script src="js/ocean-map/menu/ocean_menu.js?v=TideFavOnly_20261205"></script>
     <!-- 활동지점 안전 브리핑(해양예보 탭 아코디언, 설계서 §11) — 바로가기가 위험예측(risk_forecast.js)·탭 전환(life_safety.js)을,
          [기준 상세] 문안이 risk_basis_content.js 의 RiskBasisContent 를 쓰므로 그 뒤. 렌더 → 기준 문안 → 관할 고르기 탭(picker) → 본체 순서. -->
     <!-- 위험예측 배경 지도·바텀시트 부품(설계서 §11.10.24) — risk_*.js(RiskMapLayer·RiskSheet·RiskMarine) 뒤, 렌더 앞 -->
@@ -7087,18 +7087,25 @@
     </style>
 
 <!-- 운영 병행 모드 팝업 (body 레벨 - 화면 중앙 표시) -->
-<div id="work-mode-popup" style="display:none;position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,0.6);z-index:99998;justify-content:center;align-items:center;" onclick="closeWorkModePopup()">
-    <div onclick="event.stopPropagation();" style="background:linear-gradient(135deg,#1e293b,#334155);border:1px solid rgba(212,160,23,0.3);border-radius:16px;padding:24px;max-width:380px;width:90%;box-shadow:0 20px 60px rgba(0,0,0,0.5);">
-        <div style="display:flex;align-items:center;gap:8px;margin-bottom:16px;">
-            <i class="fa-solid fa-helmet-safety" style="color:#d4a017;font-size:1.2rem;"></i>
-            <span style="color:#fbbf24;font-weight:700;font-size:0.95rem;">SEA:GNAL의 기능 개선을 위해 작업 중입니다.</span>
+<!-- [2026-12-05] 앱의 공지 팝업(.notice-popup — style.css, 공지·서버 연결 불가·설문 초대와 같은 꼴)으로 바꿨다.
+     사용자 「이 팝업이 우리 앱 디자인 및 색상과 유사한 스타일을 갖도록 수정해줄래 ?」 — 종전 회색 카드·노란 글씨는 이 팝업만 달랐다.
+     id 네 개(work-mode-popup · -content · -end · -end-time)와 열고 닫는 방식(style.display flex/none)은 그대로 — 여는 곳: 위 showWorkModePopup -->
+<div id="work-mode-popup" class="notice-modal-overlay" style="display:none;z-index:99998;" onclick="closeWorkModePopup()">
+    <div class="notice-popup" onclick="event.stopPropagation();">
+        <div class="notice-header-area">
+            <div class="notice-icon-badge"><i class="fa-solid fa-helmet-safety"></i></div>
+            <div class="notice-title">SEA:GNAL의 기능 개선을 위해<br>작업 중입니다</div>
         </div>
-        <div id="work-mode-popup-content" style="color:#cbd5e1;font-size:0.85rem;line-height:1.7;margin-bottom:16px;white-space:pre-line;"></div>
-        <div id="work-mode-popup-end" style="display:none;padding:12px;background:rgba(212,160,23,0.1);border:1px solid rgba(212,160,23,0.2);border-radius:10px;margin-bottom:16px;">
-            <div style="color:#94a3b8;font-size:0.8rem;margin-bottom:4px;">작업 종료 예상시점</div>
-            <div id="work-mode-popup-end-time" style="color:#fbbf24;font-weight:700;font-size:0.95rem;"></div>
+        <div class="notice-body">
+            <div id="work-mode-popup-content" class="notice-body-inner" style="white-space:pre-line;"></div>
+            <div id="work-mode-popup-end" style="display:none;margin-top:14px;padding:12px 14px;background:rgba(59,130,246,0.08);border:1px solid rgba(59,130,246,0.25);border-radius:12px;">
+                <div style="color:#94a3b8;font-size:0.78rem;margin-bottom:4px;">작업 종료 예상시점</div>
+                <div id="work-mode-popup-end-time" style="color:#93c5fd;font-weight:700;font-size:0.95rem;"></div>
+            </div>
         </div>
-        <button onclick="closeWorkModePopup()" style="width:100%;padding:12px;background:linear-gradient(135deg,#475569,#334155);color:#e2e8f0;border:1px solid rgba(255,255,255,0.1);border-radius:10px;cursor:pointer;font-weight:600;font-size:0.9rem;">확인</button>
+        <div class="notice-footer" style="justify-content:flex-end;">
+            <button class="notice-close-btn" onclick="closeWorkModePopup()">확인</button>
+        </div>
     </div>
 </div>
 

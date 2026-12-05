@@ -59,10 +59,12 @@
         ['모슬포', 33.214, 126.251]
     ];
     var REGION_MAX_ZOOM = 9.5;   // 이보다 멀면 구역 말풍선, 가까우면 지점·묶음 말풍선
-    var LS_FAV = 'seagnal_tide_fav_v1';   // 즐겨찾기한 지점 id 목록(기기 저장소) — 해양종합정보 위치 즐겨찾기(하단 줄)와 따로 둔다
+    var LS_FAV = 'seagnal_tide_fav_v1';
+    var LS_FAVONLY = 'seagnal_tide_favonly_v1';   // 「즐겨찾기만 보기」 켬('1')/끔   // 즐겨찾기한 지점 id 목록(기기 저장소) — 해양종합정보 위치 즐겨찾기(하단 줄)와 따로 둔다
     var GROUP_PX = [92, 34];     // 말풍선 하나가 차지하는 화면 크기(가로·세로 화면점) — 이 안에 드는 지점은 한 묶음. 없으면 말풍선이 서로 덮어 못 누른다
     var SPLIT_ZOOM = 14.5;       // 이보다 가까우면 거리로 묶지 않는다 — 없으면 같은 좌표 지점 묶음은 눌러도 끝없이 확대만 된다(여기부터는 눌러서 펼친다)
     var FAV_TAP_ZOOM = 12;       // 멀리서 즐겨찾기를 눌렀을 때 맞추는 축척 — 주변 지점 말풍선이 보이기 시작하는 정도(지도 최대는 15)
+    var FAV_TAP_MS = 1400;       // 그 확대에 걸리는 시간 — 0.5초는 너무 빨랐다(사용자 2026-12-05 「확대되는 속도를 늦춰줘 너무 빨라.」)
     var SPREAD_LIFT = 20;        // 펼친 말풍선을 띄우는 높이(화면점) — 그만큼 꼬리가 길어져 같은 자리를 가리킨다
     var SPREAD_GAP = 6;          // 펼친 말풍선 사이 틈
     var SHAPE_KM = 60;           // 구역 말풍선 자리는 대표항 60km 안 지점의 가운데 — 백령도·이어도·독도 같은 먼 섬이 자리를 끌고 가지 않게(소속은 그대로)
@@ -239,8 +241,35 @@
         var f = _favLoad();
         if (f[id]) delete f[id]; else f[id] = true;
         try { localStorage.setItem(LS_FAV, JSON.stringify(Object.keys(f).map(Number))); } catch (e) { console.warn('[TidePoints] 즐겨찾기 저장 실패:', e); }
+        // 마지막 즐겨찾기를 지웠는데 「즐겨찾기만 보기」가 켜져 있으면 지도가 텅 빈다 — 전체 보기로 돌린다
+        if (_favOnlyLoad() && !favCount()) setFavOnly(false);
         _refreshBubbles(true);
         return !!f[id];
+    }
+    /** 즐겨찾기한 지점 수. 예: favCount() → 2  [연계] ← ocean_menu.js(0곳이면 「즐겨찾기만 보기」를 켜지 않는다) */
+    function favCount() { return Object.keys(_favLoad()).length; }
+
+    // ── 즐겨찾기만 보기 (사용자 확정 2026-12-05 — 시안 2-B 「전체 메뉴 안에 스위치」) ─────────────────
+    //  원문: 「조석을 ON 하더라도 … 즐겨찾기한 부분만 지도에 표출하고 싶을 수 있잖아 ? 그래서 전체보는것과 즐찾 한 것만 보는 기능이 있었으면 좋겠는데」
+    //  켜면 구역·지점·묶음 말풍선 레이어를 숨기고 ★ 레이어만 둔다. 상태는 기기에 기억한다(LS_FAVONLY).
+    var _favOnly = null;
+    function _favOnlyLoad() {
+        if (_favOnly === null) { try { _favOnly = localStorage.getItem(LS_FAVONLY) === '1'; } catch (e) { _favOnly = false; } }
+        return _favOnly;
+    }
+    /** 지금 「즐겨찾기만 보기」인가(즐겨찾기가 0곳이면 언제나 false — 빈 지도를 만들지 않는다). 예: isFavOnly() → false */
+    function isFavOnly() { return _favOnlyLoad() && favCount() > 0; }
+    /**
+     * 「즐겨찾기만 보기」를 켜거나 끈다. 즐겨찾기가 0곳이면 켜지지 않는다. 예: setFavOnly(true) → true(켜짐) / 0곳이면 false
+     * [연계] ← ocean_menu.js 「★ 즐겨찾기만 보기」 줄 / → 메뉴가 다시 그리도록 window 에 'tidepoints:favonly' 를 알린다
+     * @param {boolean} v @returns {boolean} 바뀐 뒤 상태
+     */
+    function setFavOnly(v) {
+        _favOnly = !!v && favCount() > 0;
+        try { localStorage.setItem(LS_FAVONLY, _favOnly ? '1' : '0'); } catch (e) { /* 저장 못 해도 이번 화면에서는 동작 */ }
+        if (_on) _setVisible(true);
+        try { window.dispatchEvent(new CustomEvent('tidepoints:favonly')); } catch (e2) { /* 옛 브라우저 */ }
+        return _favOnly;
     }
 
     /**
@@ -347,7 +376,12 @@
         _map.addLayer(_regionLayer); _map.addLayer(_bubbleLayer); _map.addLayer(_favLayer);
         _map.on('moveend', function () { if (_on) _refreshBubbles(false); });
     }
-    function _setVisible(v) { [_regionLayer, _bubbleLayer, _favLayer].forEach(function (l) { if (l) l.setVisible(v); }); }
+    function _setVisible(v) {
+        var all = v && !isFavOnly();   // 「즐겨찾기만 보기」면 구역·지점·묶음은 숨긴다
+        if (_regionLayer) _regionLayer.setVisible(all);
+        if (_bubbleLayer) _bubbleLayer.setVisible(all);
+        if (_favLayer) _favLayer.setVisible(v);
+    }
 
     /**
      * 지점·묶음·즐겨찾기 말풍선을 지금 축척에 맞게 다시 만든다. 축척이 그대로면 하지 않는다(force 면 한다 — 즐겨찾기가 바뀌었을 때).
@@ -363,14 +397,21 @@
         if (!force && res === _lastRes) return;
         _lastRes = res;
         var fav = _favLoad(), feats = [];
+        // 다시 묶기 전에, 지점마다 '지금 어느 말풍선 자리에 있었는지' 적어 둔다 — 새 말풍선이 거기서 제자리로 움직이게(_glide)
+        var was = {};
+        _stopGlide();
+        _bubbleLayer.getSource().getFeatures().forEach(function (f) {
+            var c = f.getGeometry().getCoordinates(), p0 = f.get('tidePoint');
+            (f.get('tideGroup') || (p0 ? [p0] : [])).forEach(function (q) { was[q.id] = c; });
+        });
         _favLayer.getSource().clear();
         _favLayer.getSource().addFeatures(_points.filter(function (p) { return fav[p.id]; }).map(function (p) { return _feat([p.mx, p.my], '★ ' + p.name, '', 'fav', { tidePoint: p }); }));
         _bubbleLayer.getSource().clear();
         if (z < SPLIT_ZOOM) _spread = null;   // 멀어지면 펼친 것을 접는다
         if (z <= REGION_MAX_ZOOM) return;   // 구역 화면 — 지점 말풍선은 그리지 않는다
         groupPoints(_points, res, fav).forEach(function (g) {
-            if (g.pts.length === 1) { feats.push(_feat([g.rep.mx, g.rep.my], g.rep.name, '', 'pt', { tidePoint: g.rep })); return; }
-            if (z < SPLIT_ZOOM) { feats.push(_feat([g.x, g.y], g.rep.name, ' 등 ' + g.pts.length + '개소', 'grp', { tideGroup: g.pts })); return; }
+            if (g.pts.length === 1) { feats.push(_feat([g.rep.mx, g.rep.my], g.rep.name, '', 'pt', { tidePoint: g.rep, bFrom: g.rep.id })); return; }
+            if (z < SPLIT_ZOOM) { feats.push(_feat([g.x, g.y], g.rep.name, ' 등 ' + g.pts.length + '개소', 'grp', { tideGroup: g.pts, bFrom: g.rep.id })); return; }
             // 가까운 축척 — 거리로는 묶지 않되, 같은 자리(화면 14점 안)에 겹친 지점끼리만 「○○ 등 N개소」로 남긴다
             var same = [];
             g.pts.forEach(function (p) {
@@ -378,7 +419,7 @@
                 if (s0) s0.push(p); else same.push([p]);
             });
             same.forEach(function (c) {
-                if (c.length === 1) feats.push(_feat([c[0].mx, c[0].my], c[0].name, '', 'pt', { tidePoint: c[0] }));
+                if (c.length === 1) feats.push(_feat([c[0].mx, c[0].my], c[0].name, '', 'pt', { tidePoint: c[0], bFrom: c[0].id }));
                 else if (_spread === c[0].id) {
                     // 눌러서 펼친 묶음 — 옆으로 나란히 띄우고 꼬리를 길게 늘여 같은 자리를 가리킨다
                     // (사용자 「말풍선 아래 뾰죡한 것이 좀 길게 늘어나도 되지 않을까 ?」 — 지도는 15 까지만 확대된다)
@@ -389,10 +430,44 @@
                         feats.push(_feat([q.mx, q.my], q.name, '', 'pt', { tidePoint: q, bDx: d })); x += ws[k] + SPREAD_GAP;
                     });
                 }
-                else feats.push(_feat([c[0].mx, c[0].my], c[0].name, ' 등 ' + c.length + '개소', 'grp', { tideGroup: c }));
+                else feats.push(_feat([c[0].mx, c[0].my], c[0].name, ' 등 ' + c.length + '개소', 'grp', { tideGroup: c, bFrom: c[0].id }));
             });
         });
         _bubbleLayer.getSource().addFeatures(feats);
+        _glide(feats, was, res);
+    }
+
+    // ── 묶음이 갈라지고 합쳐질 때의 움직임 (사용자 2026-12-05) ─────────────────────────────────────
+    //  원문: 「확대하면 자연스럽게 등 몇개소가 갈라지는면서 말풍선이 해당 정확한 위치에 찾아가지는 애니메이션이 있으면 좋겠어 지금은 너무 딱딱한것 같은데.」
+    //  새 말풍선은 '그 지점이 방금까지 들어 있던 말풍선 자리'에서 나와 제자리로 간다 — 갈라질 때는 묶음 자리에서 퍼지고,
+    //  합쳐질 때는 대표 지점 자리에서 묶음 자리로 모인다. 움직이는 동안 다시 묶이면(_stopGlide) 곧바로 제자리에 놓는다.
+    var GLIDE_MS = 320, _glideRaf = 0, _glideList = null;
+    function _stopGlide() {
+        if (_glideRaf) cancelAnimationFrame(_glideRaf);
+        _glideRaf = 0;
+        (_glideList || []).forEach(function (g) { g.f.getGeometry().setCoordinates(g.to); });
+        _glideList = null;
+    }
+    /** @param {Array} feats - 방금 만든 말풍선 @param {Object} was - 지점 id → 이전 말풍선 좌표 @param {number} res - 지금 해상도(화면 1점의 지도 길이) */
+    function _glide(feats, was, res) {
+        var still = false;
+        try { still = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) { /* 못 읽으면 움직인다 */ }
+        if (still || typeof requestAnimationFrame !== 'function') return;
+        var list = [];
+        feats.forEach(function (f) {
+            var from = was[f.get('bFrom')], to = f.getGeometry().getCoordinates();
+            if (!from || (Math.abs(from[0] - to[0]) < 2 * res && Math.abs(from[1] - to[1]) < 2 * res)) return;   // 처음 그리거나 거의 안 움직이면 그대로
+            f.getGeometry().setCoordinates(from);
+            list.push({ f: f, from: from, to: to });
+        });
+        if (!list.length) return;
+        _glideList = list;
+        var t0 = Date.now();
+        (function step() {
+            var t = Math.min(1, (Date.now() - t0) / GLIDE_MS), e = 1 - Math.pow(1 - t, 3);   // 끝에서 느려지게
+            list.forEach(function (g) { g.f.getGeometry().setCoordinates([g.from[0] + (g.to[0] - g.from[0]) * e, g.from[1] + (g.to[1] - g.from[1]) * e]); });
+            if (t < 1) _glideRaf = requestAnimationFrame(step); else { _glideRaf = 0; _glideList = null; }
+        })();
     }
 
     /** 켜짐 상태를 지도에 반영한다 — 지도·목록이 늦게 준비되면 준비된 뒤에. */
@@ -435,7 +510,7 @@
         if (p) {
             // 멀리서 즐겨찾기를 누르면 그 자리로 적당히 확대하면서 시트를 연다(사용자 2026-12-05 「확대되면서(과도한 확대 말고) 해당 바텀시트가 켜지기를」).
             //   이미 그보다 가까우면 축척은 그대로 둔다(멀어지게 하지 않는다)
-            if (f.get('bKind') === 'fav' && view.getZoom() < FAV_TAP_ZOOM) view.animate({ center: [p.mx, p.my], zoom: FAV_TAP_ZOOM, duration: 500 });
+            if (f.get('bKind') === 'fav' && view.getZoom() < FAV_TAP_ZOOM) view.animate({ center: [p.mx, p.my], zoom: FAV_TAP_ZOOM, duration: FAV_TAP_MS });
             _openPoint(p); return true;
         }
         if (grp) {
@@ -483,7 +558,62 @@
     /** 지점 자료의 출처 — 표준항(조석예보 그대로)·실측(TideBED 직접)은 해양조사원, 나머지는 우리 계산(사용자 확정 2026-12-05) */
     function _isKhoa(pt) { return pt && (pt.method === '표준항' || pt.method === 'tidebed실측'); }
     function _srcBadge(pt) {
-        return _isKhoa(pt) ? '<span class="tp-badge khoa">국립해양조사원 제공</span>' : '<span class="tp-badge own">SEA:GNAL 자체 산출</span>';
+        // 자체 산출 뱃지는 누르면 산출 방법 설명이 뜬다(_srcInfo). 해양조사원 뱃지는 설명 없음(사용자 2026-12-05 「국립해양조사원 제공은 불필요.」)
+        return _isKhoa(pt) ? '<span class="tp-badge khoa">국립해양조사원 제공</span>'
+            : '<button type="button" class="tp-badge own" data-src-pt="' + pt.id + '" aria-label="SEA:GNAL 자체 산출 — 산출 방법 보기">SEA:GNAL 자체 산출</button>';
+    }
+
+    // ── 「SEA:GNAL 자체 산출」 설명 (사용자 확정 2026-12-05 — 시안 1-A) ─────────────────────────────
+    //  원문: 「SEA:GNAL 자체 산출 뱃지를 눌렀을 때 어떤 방식으로 산출된 데이터인지 설명하는것이 좋겠어.」 ·
+    //   「계산할 때 산출 로직 있잖아 ? … 조고비? 조고시? 그런 걸 반영하는거잖아? 그게 얼마인지도 들어가있으면 좋겠어.」 ·
+    //   (값 표·계산식은) 「가장 아래에 알아둘 점에 들어가는게 좋겠어」 · (예시 줄은) 「이 부분은 빼도 좋겠는데 ?」
+    //  값의 출처: tide_data/points_2027/verify_detail.json [{id, ref, shiftMin, a, b, dMin, dCm, days}] — build_tide_points_year.js 가
+    //   지점 파일을 만들 때 쓴 바로 그 식(시각 = 기준항 시각 + shiftMin 분 · 높이 = round(a × 기준항 높이 + b))의 a·b 와 12일 대조 결과.
+    //   2026년 지점 파일도 같은 a·b 로 만들었다(비양도 2026-12-10 세 값 검산 일치).
+    var DETAIL_URL = 'tide_data/points_2027/verify_detail.json', _detail = null;
+    /** 대조 기록을 한 번 받아 id 로 찾게 둔다. 못 받으면 {} (설명은 값 없이 뜬다). */
+    function _loadDetail() {
+        if (!_detail) _detail = fetch(DETAIL_URL).then(function (r) { return r.ok ? r.json() : []; }).then(function (arr) {
+            var m = {}; (arr || []).forEach(function (d) { m[d.id] = d; }); return m;
+        }).catch(function () { _detail = null; return {}; });
+        return _detail;
+    }
+    /**
+     * 설명 팝업의 속 내용. 예: srcInfoHtml({name:'비양도',method:'tidebed계산',ref:'화순항',shiftMin:67}, {a:0.9419,b:0.33,dMin:1,dCm:1,days:12})
+     *   → 만든 방법 · 얼마나 맞나요 · 알아 둘 점 · 이 지점의 계산값(기준 항구 화순항 / 조시차 +67분 / 조고비 0.942배 / 높이 보정 +0.3 cm / 계산식)
+     * @param {object} pt - 지점(index.json 한 줄) @param {object|null} d - 대조 기록 한 줄(없으면 값·대조 문단을 뺀다) @returns {string}
+     */
+    function srcInfoHtml(pt, d) {
+        var sg = function (v, unit) { return (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v) + unit; };
+        var note = '<p><strong>알아 둘 점</strong></p><p>예측값이라 날씨(바람·기압)에 따라 실제 물높이는 달라질 수 있어요.</p>';
+        if (pt.method === '표준항3곳') {
+            return '<p><strong>만든 방법</strong></p><p>이 해역은 국립해양조사원이 지점별 값을 내놓지 않아요. 그래서 가까운 기준 항구 3곳의 조석 예보를 섞어 계산했어요.</p>' +
+                note.replace('<p>예측값', '<p>참고용으로 봐 주세요. 예측값') +
+                '<p><strong>이 지점의 계산값</strong></p><div class="tp-src-kv"><span>기준 항구</span><span>' + _esc(String(pt.ref || '').replace(/·/g, ' · ')) + '</span></div>' +
+                '<div class="tp-src-fx"><div>가까운 기준 항구 3곳의 시각·높이를 <b>가까운 곳일수록 크게</b> 반영해 섞음</div></div>';
+        }
+        var ref = _esc(pt.ref || '기준 항구'), html = '<p><strong>만든 방법</strong></p><p>기준 항구는 국립해양조사원이 조석을 직접 예보하는 항구예요. ' +
+            '조시차와 조고비는 국립해양조사원이 이 지점에 대해 내놓는 값에서 얻었고, 그 값으로 SEA:GNAL이 1년치를 계산했어요.</p>';
+        if (d && d.days) html += '<p><strong>얼마나 맞나요</strong></p><p>' + d.days + '일치를 국립해양조사원 값과 견줘 봤어요. ' +
+            (d.dMin || d.dCm ? '이 지점은 가장 크게 어긋난 날이 <b>시각 ' + d.dMin + '분 · 높이 ' + d.dCm + 'cm</b>였어요.' : '이 지점은 시각·높이가 모두 같았어요.') + '</p>';
+        html += note;
+        if (!d || d.a == null || pt.shiftMin == null) return html;
+        var a = d.a.toFixed(3), b = +d.b.toFixed(1), sh = pt.shiftMin;
+        return html + '<p><strong>이 지점의 계산값</strong></p><div class="tp-src-kv"><span>기준 항구</span><span>' + ref + '</span>' +
+            '<span>조시차 <small>(시간 차이)</small></span><span>' + sg(sh, '분') + '</span>' +
+            '<span>조고비 <small>(높이 비율)</small></span><span>' + a + '배</span>' +
+            '<span>높이 보정</span><span>' + sg(b, ' cm') + '</span></div>' +
+            '<div class="tp-src-fx"><div>시각 = ' + ref + ' 시각' + (sh ? ' <b>' + (sh > 0 ? '+ ' : '− ') + Math.abs(sh) + '분</b>' : '과 같음') + '</div>' +
+            '<div>높이 = ' + ref + ' 높이 <b>× ' + a + '</b>' + (b ? ' <b>' + (b > 0 ? '+ ' : '− ') + Math.abs(b) + ' cm</b>' : '') + '</div></div>';
+    }
+    /** 뱃지를 눌렀을 때 — 대조 기록을 받아 설명 팝업을 띄운다. [연계] ← 문서 전체 듣기(.tp-badge.own[data-src-pt]) / → window.showSeagnalModal */
+    function _srcInfo(id) {
+        var pt = (_points || []).filter(function (p) { return p.id === id; })[0];
+        if (!pt || typeof window.showSeagnalModal !== 'function') return;
+        _loadDetail().then(function (m) {
+            window.showSeagnalModal('이 조석은 어떻게 만들었나요', '<div class="ocean-info-panels"><div class="ocean-info-panel active">' + srcInfoHtml(pt, m[id] || null) + '</div></div>', 'info');
+            if (window.textFitInfo) window.textFitInfo(document.getElementById('seagnal-custom-modal'));
+        });
     }
     /**
      * 바텀시트 조석 칸 제목 줄 오른쪽 끝에 붙일 출처 뱃지 — 지점 id 로 찾는다(목록에 없으면 '').
@@ -738,16 +868,18 @@
         var b = e.target && e.target.closest && e.target.closest('.tp-30d-btn');
         if (b) { e.stopPropagation(); openMonth(+b.getAttribute('data-id')); return; }
         var i = e.target && e.target.closest && e.target.closest('.tp-i-btn');   // 조차·조류 i — 설명 팝업
-        if (i) { e.stopPropagation(); _info(i.getAttribute('data-info')); }
+        if (i) { e.stopPropagation(); _info(i.getAttribute('data-info')); return; }
+        var sb = e.target && e.target.closest && e.target.closest('.tp-badge.own[data-src-pt]');   // 자체 산출 뱃지 — 산출 방법 설명
+        if (sb) { e.stopPropagation(); _srcInfo(+sb.getAttribute('data-src-pt')); }
     });
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', _bind); else _bind();
 
     window.TidePoints = {
         isOn: function () { return _on; },
         loadIndex: loadIndex, pointAt: pointAt, dayData: dayData, monthRows: monthRows, openMonth: openMonth, closeMonth: closeMonth,
-        sheetRowsHtml: sheetRowsHtml, srcBadgeHtml: srcBadgeHtml,
+        sheetRowsHtml: sheetRowsHtml, srcBadgeHtml: srcBadgeHtml, srcInfoHtml: srcInfoHtml,
         tryHandleMapClick: tryHandleMapClick,
-        isFav: isFav, toggleFav: toggleFav,
+        isFav: isFav, toggleFav: toggleFav, isFavOnly: isFavOnly, setFavOnly: setFavOnly, favCount: favCount,
         // 시험용(local_server/scripts/test_tide_points_layer.js)
         _t: { regionOf: regionOf, toSheetDay: toSheetDay, events: _events, shift: _shift, groupPoints: groupPoints, REPS: REPS, curBoxHtml: curBoxHtml, flowBoxHtml: flowBoxHtml,
               addMonth: _addMonth, FAR_KM: FAR_KM, MONTH_FIRST: MONTH_FIRST, MONTH_LAST: MONTH_LAST }
