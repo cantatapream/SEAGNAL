@@ -263,6 +263,7 @@ function createDecide({ file = FILE, watch = require('./bulletin_watch'), ai = r
         if (d.action === '해제' && d.timeMs && d.timeMs > ms) notes.push(`${status.msKor(d.timeMs)} 에 「해제」 푸시가 한 번 더 나갑니다(지금은 해제 예정 시각이 바뀝니다).`);
         if (d.action === '예비취소') notes.push('예비특보 취소는 그 관서의 다음 예비특보 목록이 올 때까지의 조치입니다. 다음 목록이 그 구역을 다시 적으면 예비특보가 되살아납니다.');
         if (d.action === '발표취소' || (d.action === '해제' && applied.some((x) => /발효 전/.test(x.what)))) notes.push('발효 전 특보의 취소는 푸시 문구가 「해제」로 나갑니다.');
+        if (d.action === '발표취소') notes.push('발표 취소한 특보보다 먼저 나온 예비특보도 함께 없어집니다(예비특보로 되돌아가지 않습니다). 그 뒤에 온 예비특보 목록이 다시 적은 예비는 그대로 보입니다.');   // 2026-12-06 — 계산: bulletin_status.patchItems 의 dropped
         const left = d.units.filter((u) => LC.PARENTS.has(u)).flatMap((u) => LC.childrenOf(u).filter((k) => !d.units.includes(k) && after.zones[k]));
         if (left.length && ['해제', '발표취소'].includes(d.action)) notes.push(`딸린 구역이 남습니다(${left.join(', ')}) — 큰 해역 카드가 「일부 해역만」으로 남습니다.`);
         if (!st || !(ms - (st.listsOkMs || 0) < status.STALE_MS)) notes.push('지금은 통보문 목록을 못 받아 화면이 잠긴 상태입니다 — 잠금이 풀린 뒤 반영됩니다.');
