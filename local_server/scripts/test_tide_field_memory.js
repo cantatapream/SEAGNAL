@@ -3,6 +3,8 @@
  * [로드 순서] verify_all.sh에서 Node로 실행한다.
  */
 'use strict';
+// C 방식 재료·격자 없음 기억(services/tide_ref_curves.js)을 진짜 data 파일이 아닌 임시 파일에 — 시험끼리·운영 자료와 섞이지 않게
+process.env.TIDE_REF_PARAMS_FILE = require('path').join(require('os').tmpdir(), `tide_ref_params_test_${process.pid}.json`);
 const fs = require('fs'),
     path = require('path'),
     vm = require('vm'),

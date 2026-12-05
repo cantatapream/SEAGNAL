@@ -2633,6 +2633,10 @@ async function init() {
         const hm = `${String(kstDate.getHours()).padStart(2, '0')}:${String(kstDate.getMinutes()).padStart(2, '0')}`;
         const min = kstDate.getMinutes();
 
+        // [관리자 「조석」 탭] 다음 해 조석 1년치 — 1분마다 「지금 할 수 있는 단계」를 띄운다(TideBED 는 02:40~06:30, 한도 재시도 00:05·06:05·12:05·18:05 —
+        //   services/tide_year_job.js). 시작하지 않았으면 아무것도 안 한다. 실패해도 아래 다른 일은 계속.
+        try { require('./services/tide_year_job').get().tick(); } catch (e) { log(`⚠️ 조석 1년치 수집 틱 오류: ${e.message}`); }
+
         // 부이(sea_obs.php): 매시 5분, 35분 — J타입(기상1호 22003) baseline 유지용으로 그대로 운영
         if (min % 30 === 5) {
             collectBuoys();
