@@ -2388,6 +2388,22 @@
    * @param {object} it - {id,ts,title,held_ids,current,files,wiki_pages,actions,status}
    * @returns {string} HTML
    */
+  /**
+   * 자동 반영 세션이 이미 처리해 PR 에 실은 카드 — 「PR 머지 대기」 안내(2026-12-05 사용자 「이것은 왜 자동으로 처리되지 않은거지 ?」).
+   *   카드는 PR 이 머지·배포된 뒤 다음 정기 점검이 「이제 현행」을 확인해야 닫힌다 — 그 사이 그냥 「구버전」으로만 보이면 안 된 것처럼 읽힌다.
+   * @param {{inPr?:string}} it @returns {string} HTML(없으면 '')
+   * [연계] ← freshnessCardHTML · mokCardHTML / 서버 GET /api/legal/freshness · mok-audit 의 inPr(nariya_autorun.prOf)
+   */
+  function inPrHTML(it) {
+    var u = String((it && it.inPr) || '');
+    var m = u.match(/^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/(\d+)$/);
+    if (!m || (it.status || 'pending') !== 'pending') return '';
+    return '<div class="nrya-notice-box" style="margin:0 0 8px"><span class="nrya-em">⏳</span>' +
+      '<b>자동 반영이 이미 처리했습니다 — PR #' + m[1] + ' 머지 대기</b><br>' +
+      '<span style="font-size:11.5px">PR 이 머지·배포된 뒤 다음 정기 점검에서 이 카드가 저절로 닫힙니다. ' +
+      '<a href="' + esc(u) + '" target="_blank" rel="noopener">PR 보기</a></span></div>';
+  }
+
   function freshnessCardHTML(it) {
     var st = it.status === 'done' ? '<span class="nrya-rv-st nrya-done">✓ 처리완료</span>'
       : it.status === 'dismissed' ? '<span class="nrya-rv-st nrya-rej">✗ 해당없음</span>'
@@ -2437,7 +2453,7 @@
           '<br>원문을 실제로 다시 받으면 다음 점검에서 사라집니다.</span></div>'
       : '';
     var body =
-      '<div class="nrya-rv-body">' + reopen +
+      '<div class="nrya-rv-body">' + inPrHTML(it) + reopen +
         '<div class="nrya-rv-field"><div class="nrya-rv-flab">📚 계열</div><div class="nrya-rv-fval">' + esc(tier) + '</div></div>' +
         '<div class="nrya-rv-field"><div class="nrya-rv-flab">🔢 어떻게 낡았나</div><div class="nrya-rv-fval">' +
           (cands.length
@@ -2701,7 +2717,7 @@
         ' <span style="font-size:11.5px;color:var(--nrya-text-sub)">' + esc(it.tier || '') + '</span></div>' + st,
       // ⚠판정 버튼이 `status` 와 무관하게 언제나 붙는다 — 목록이 `?status=pending` 만 받아 오기
       //   때문이다(scripts/test_admin_cards.js 가 이 꼴을 못박고 있다).
-      bodyHTML: re + cnt + mst + spots + files + acts +
+      bodyHTML: inPrHTML(it) + re + cnt + mst + spots + files + acts +
         '<div class="nrya-rv-actions"><button class="nrya-btn-ok" data-act="ok">처리완료</button>' +
         '<button class="nrya-btn-no" data-act="no">해당없음</button></div>',
     });

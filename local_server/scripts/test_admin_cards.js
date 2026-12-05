@@ -62,7 +62,9 @@ const GEN = ['draftCardHTML', 'feedbackCardHTML', 'candidateCardHTML', 'amendmen
 // `cardShell()` 이 생기면 그것도 같이 떼어 온다 — 있으면 쓰고, 없으면 지금 그대로 돈다.
 const OPTIONAL = ['cardShell', 'cardField', 'cardStatus', 'cardActions',
   // ⚠수치검증 카드 「한눈에 보기」·「AI 조사 결론」(2026-11-03) — reviewCardHTML 이 부른다
-  'rvInline', 'easyHTML', 'aiDoneHTML'];
+  'rvInline', 'easyHTML', 'aiDoneHTML',
+  // 자동 반영 PR 에 실린 카드의 「PR 머지 대기」 안내(2026-12-05) — freshnessCardHTML·mokCardHTML 이 부른다
+  'inPrHTML'];
 const optional = OPTIONAL.filter((n) => SRC.indexOf('function ' + n + '(') >= 0);
 
 const parts = [
@@ -197,6 +199,18 @@ for (const name of GEN) {
   const cd = String(C.candidateCardHTML(SPEC.candidateCardHTML.make('pending')) || '');
   ok('⑩ 지식후보 카드 라벨 (❓ 질문 · ⚖️ 관련 법)',
     cd.indexOf('❓ 질문') >= 0 && cd.indexOf('⚖️ 관련 법') >= 0);
+}
+
+// ── ⑪ 자동 반영 PR 에 실린 카드 = 「PR 머지 대기」(2026-12-05 사용자 「이것은 왜 자동으로 처리되지 않은거지 ?」) ──
+{
+  const U = 'https://github.com/cantatapream/SEAGNAL/pull/1618';
+  const f = String(C.freshnessCardHTML(Object.assign(SPEC.freshnessCardHTML.make('pending'), { inPr: U })) || '');
+  const m = String(C.mokCardHTML(Object.assign(SPEC.mokCardHTML.make('pending'), { inPr: U })) || '');
+  ok('⑪ 원문신선도·원문결손 대기 카드에 PR 번호와 「머지 대기」·PR 링크', f.indexOf('PR #1618 머지 대기') >= 0 && m.indexOf('PR #1618 머지 대기') >= 0 && f.indexOf('href="' + U + '"') >= 0);
+  const plain = String(C.freshnessCardHTML(SPEC.freshnessCardHTML.make('pending')) || '');
+  const done = String(C.freshnessCardHTML(Object.assign(SPEC.freshnessCardHTML.make('done'), { inPr: U })) || '');
+  const bad = String(C.freshnessCardHTML(Object.assign(SPEC.freshnessCardHTML.make('pending'), { inPr: 'javascript:alert(1)' })) || '');
+  ok('⑪ inPr 없음·닫힌 카드·GitHub PR 주소가 아닌 값은 안내를 안 띄운다', plain.indexOf('머지 대기') < 0 && done.indexOf('머지 대기') < 0 && bad.indexOf('머지 대기') < 0 && bad.indexOf('javascript:') < 0);
 }
 
 console.log(`\n  ${pass} PASS / ${fail} FAIL`);

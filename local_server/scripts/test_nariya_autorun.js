@@ -992,6 +992,18 @@ const titles = (push, re) => push.sent.filter((p) => re.test(p.title));
         assert.ok(/sendAdminPush\(m\.title, m\.body, \{ type: 'nariya_nightly_done'/.test(nightly), '조건 없이 매일 보낸다');
     });
 
+    await check('[2026-12-05] prOf — 카드 id → 그 일을 실은 PR 주소(관리자 화면 「PR 머지 대기」) · 상태를 바꾸지 않음 · 14일 지나면 빠짐', async () => {
+        const ctx = make(), { ar, time } = ctx;
+        const runId = await fired(ctx);
+        await quiet(async () => { ar.done({ run_id: runId, outcome: 'pr', pr_url: PR(7), fresh_ids: ['adf_a'], mok_ids: ['mok_b'], amend_ids: ['chg_c'] }); await flush(); });
+        const before = JSON.stringify(ar._state().inFlight);
+        const m = ar.prOf();
+        assert.equal(m.fresh.get('adf_a'), PR(7)); assert.equal(m.mok.get('mok_b'), PR(7)); assert.equal(m.amend.get('chg_c'), PR(7)); assert.equal(m.fresh.has('mok_b'), false);
+        assert.equal(JSON.stringify(ar._state().inFlight), before, '상태를 바꾸지 않는다');
+        await time.advance(14 * DAY + MIN);
+        assert.equal(ar.prOf().fresh.size, 0, '14일 지나면 빠진다');
+    });
+
     fs.rmSync(tmp, { recursive: true, force: true });
     console.log('\n' + pass + ' PASS / ' + fail + ' FAIL');
     process.exit(fail ? 1 : 0);

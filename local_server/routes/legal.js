@@ -1395,6 +1395,9 @@ router.get('/api/legal/freshness', autorun.requireAdminOrAutomation, (req, res) 
       if (status === 'pending' && list.length) { try { autorun.noteServed('fresh', list.map((e) => String(e.id))); } catch (e) { console.error('[autorun] noteServed 실패(응답은 정상):', e && e.message); } }
       return res.json({ ok: true, count: list.length, items: list, skippedInFlight, last: freshScanner.readStatus() });
     }
+    // [2026-12-05] 자동 반영 세션이 이미 PR 에 실은 카드에는 그 PR 주소(inPr)를 붙인다 — 화면이 「PR 머지 대기」를 띄운다(사용자 「이것은 왜 자동으로 처리되지 않은거지 ?」).
+    const prs = autorun.prOf().fresh;
+    list = list.map((e) => (prs.has(String(e.id)) ? Object.assign({}, e, { inPr: prs.get(String(e.id)) }) : e));
     res.json({ ok: true, count: list.length, items: list, last: freshScanner.readStatus() });
   } catch (e) { res.status(500).json({ ok: false, error: String(e.message || e) }); }
 });
@@ -1542,6 +1545,8 @@ router.get('/api/legal/mok-audit', adminAuth.requireAdminToken, (req, res) => {
     const status = req.query.status || 'pending';
     let list = adminQueues.readJsonl(mokScanner.QUEUE_FILE).reverse();
     if (status !== 'all') list = list.filter((e) => (e.status || 'pending') === status);
+    const prs = autorun.prOf().mok;   // [2026-12-05] PR 에 실린 카드 표시 — 위 freshness 와 같다
+    list = list.map((e) => (prs.has(String(e.id)) ? Object.assign({}, e, { inPr: prs.get(String(e.id)) }) : e));
     // running: 지금 도는 점검({startedAt, phase} · 없으면 null) — `last` 는 끝난 점검이라 도는 동안 옛 결과다(3-90).
     res.json({ ok: true, count: list.length, items: list, last: mokScanner.readStatus(), running: mokScanner.scanState() });
   } catch (e) { res.status(500).json({ ok: false, error: String(e.message || e) }); }
