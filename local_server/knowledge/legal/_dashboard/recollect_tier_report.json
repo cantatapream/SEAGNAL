@@ -579,6 +579,27 @@
      "status": "갱신"
     }
    ]
+  },
+  {
+   "ran_at": "2026-12-04 03:45 KST",
+   "results": [
+    {
+     "slug": "수산업협동조합법",
+     "tier": "시행령",
+     "old_mst": "284957",
+     "new_mst": "292307",
+     "old_eff": "20260324",
+     "new_eff": "20261201",
+     "old_chars": 43395,
+     "new_chars": 43379,
+     "old_has_budchik": true,
+     "new_has_budchik": true,
+     "old_byl": 1,
+     "legacy": "_legacy/수산업협동조합법/20260324",
+     "new_byl": 2,
+     "status": "갱신"
+    }
+   ]
   }
  ]
 }
