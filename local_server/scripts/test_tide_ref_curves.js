@@ -116,8 +116,9 @@ check('C1-1 진단 — listKeys 가 재료 좌표와 격자 없음 좌표를 갈
     assert.ok(k.params.includes(RC.keyOf(LAT, LON)) && !k.noGrid.includes(RC.keyOf(LAT, LON)), '재료 좌표');
     assert.ok(k.noGrid.includes(RC.keyOf(36, 126)) && !k.params.includes(RC.keyOf(36, 126)), '8일 지난 격자 없음 기억도 목록에는 있다');
     const s = fs.readFileSync(path.join(__dirname, '../services/tide_field_collector.js'), 'utf8');
-    assert.ok(/learn: lv/.test(s) && /RefCurves\.hasParams\(cLat, cLon\) \? 'learned'/.test(s), '앵커마다 learn 을 수집 좌표(보정 반영)로 가린다');
-    assert.ok(/return \{ count: anchors\.length, secured, nudged: nudgedCount, learn, origMemo, paramKeys/.test(s), '합계를 함께 돌려준다');
+    assert.ok(/learn: lv/.test(s) && /pOrig = nudged \? RefCurves\.getParams\(a\.lat, a\.lon\) : null, pUse = pOrig \|\| RefCurves\.getParams\(cLat, cLon\)/.test(s), '앵커마다 learn 을 수집기와 같은 순서(제자리 좌표 재료 먼저 → 보정 좌표)로 가린다');
+    assert.ok(RC.hasRefCurve('벽파진', 2027) && !RC.hasRefCurve('없는항', 2027), '기준항 곡선이 목록에 있나');
+    assert.ok(/return \{ count: anchors\.length, secured, nudged: nudgedCount, learn, origMemo, noRefCurve, paramKeys/.test(s), '합계를 함께 돌려준다');
 });
 check('C1-2 진단 — 못 배운 까닭을 좌표마다 남기고(서버가 다시 켜져도 남게 파일로), 배우면 지운다', () => {
     const la = 35.5, lo = 126.1, day = tidebedDay('20270124');
