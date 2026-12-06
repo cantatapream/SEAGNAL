@@ -786,6 +786,24 @@ function createAutorun({
      * @param {{applied?:Map<string,*>, freshCards?:Map<string,{status?:string, auto_closed?:boolean}>, mokCards?:Map<string,{status?:string, auto_resolved?:boolean}>}} [ctx] @returns {{amend:Set<string>, fresh:Set<string>, mok:Set<string>}}
      * [연계] ← routes/legal.js wiki-brief-all(applied) · GET freshness(freshCards) — 자동화 열쇠로 부를 때만
      */
+    /**
+     * 카드 id → 그 일을 실은 자동 반영 PR(아직 머지·반영 안 됨) — 관리자 화면이 카드에 「PR 머지 대기」를 붙이게(2026-12-05).
+     *   상태를 바꾸지 않는다(hiddenIds 와 달리 정리하지 않음) · 14일 지난 것은 뺀다.
+     *   없으면: 세션이 이미 처리해 PR 에 실은 카드가 머지·다음 점검 전까지 그냥 「구버전」으로 남아, 관리자는 「왜 자동으로 안 됐나」로 읽는다(12-05 사용자 질문).
+     * 예: prOf() → { fresh: Map{'adf_a' => 'https://github.com/…/pull/1618'}, mok: Map{…}, amend: Map{…} }
+     * @returns {{fresh:Map<string,string>, mok:Map<string,string>, amend:Map<string,string>}}
+     * [연계] ← routes/legal.js GET freshness · GET mok-audit(관리자 토큰으로 부를 때)
+     */
+    function prOf() {
+        const t = now(), out = { fresh: new Map(), mok: new Map(), amend: new Map() };
+        for (const f of load().inFlight) {
+            if (!(t - f.since < INFLIGHT_TTL_MS) || !f.pr_url) continue;
+            (f.fresh_ids || []).forEach((id) => out.fresh.set(id, f.pr_url));
+            (f.mok_ids || []).forEach((id) => out.mok.set(id, f.pr_url));
+            (f.amend_ids || []).forEach((id) => out.amend.set(id, f.pr_url));
+        }
+        return out;
+    }
     function hiddenIds(ctx) {
         const s = load(), t = now(), c = ctx || {};
         const before = JSON.stringify(s.inFlight);
@@ -855,7 +873,7 @@ function createAutorun({
         return adminCheck(req, res, next);
     }
 
-    return { requestRun, fire, claim, done, status, start, hiddenIds, noteServed, sweep, setHold, requireAutomation, requireAdminOrAutomation, _state: () => load() };
+    return { requestRun, fire, claim, done, status, start, hiddenIds, prOf, noteServed, sweep, setHold, requireAutomation, requireAdminOrAutomation, _state: () => load() };
 }
 
 /**
@@ -967,6 +985,7 @@ module.exports = {
     status: () => forDefault().status(),
     start: () => forDefault().start(),
     hiddenIds: (c) => forDefault().hiddenIds(c),
+    prOf: () => forDefault().prOf(),
     noteServed: (k, ids) => forDefault().noteServed(k, ids),
     sweep: (o) => forDefault().sweep(o),
     setHold: (on) => forDefault().setHold(on),

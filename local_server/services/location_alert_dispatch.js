@@ -24,6 +24,8 @@
  * 노출 범위(2026-11-19): 보낼 대상은 location_alert_store.getTargetConsents() — 관리자 센터 「위치 기반」 탭의
  *   노출 범위(일반 공개/관리자만/모두 비노출)로 거른 동의 기기. 숨겨진 대상에게는 보내지 않는다.
  *   검사: scripts/test_location_alert_exposure.js
+ * 옛 구역 이름(2026-12-06): 보내는 데이터에는 분할 전 이름(제주도남쪽바깥먼바다·서해중부안쪽먼바다·서해중부바깥먼바다) 칸도 덧붙인다(withOldNames)
+ *   — 안드로이드 기기 안의 도형이 분할 전 44구역이라 앱이 꺼진 상태의 판정이 옛 이름으로 특보를 찾는다. 지문·발송 이력은 덧붙이기 전 그대로.
  * 점검 모드(2026-09-10): push_sender.isPushBlocked() 가 true(점검 중 + 푸시 차단)면 보내지 않는다
  *   — opts.isPushBlocked 로 주입 가능. 검사: scripts/test_maintenance_tree.js
  * ============================================================================
@@ -149,6 +151,50 @@ function _dataBytes(data) {
     return n;
 }
 
+/**
+ * 보내기 직전, 분할 전 구역 이름으로도 찾을 수 있게 옛 이름 칸을 덧붙인 스냅샷을 돌려준다(받은 것은 바꾸지 않는다).
+ * 예: withOldNames({zones:{'서해중부북쪽안쪽먼바다':{tier:'advisory'}}}).zones['서해중부안쪽먼바다'] → {tier:'advisory'}
+ * 왜: 안드로이드 기기 안에 든 도형(android/app/src/main/assets/warn_zones.geojson)은 분할 전 44구역이다. 앱이 완전히 꺼진 상태에서는
+ *   네이티브(LocationAlertDecider)가 그 도형으로 「내 구역 이름」을 정해 스냅샷에서 찾는데, 스냅샷에는 새 이름만 있어 「특보 없음」으로 끝났다.
+ * 사용자 확정 2026-12-06(원문): 「서버에서 옛 이름도 함께 보내기: 앱 업데이트 없이 바로 됩니다. 다만 옛 구역이 둘로 나뉜 곳은 한쪽에만 특보가 있어도
+ *   옛 구역 전체에 알림이 갑니다(조금 넓게 알림) 진행하고, 나머지는 추후과제로 남겨두자」
+ * 규칙: 옛 이름 칸 = 그 옛 구역에서 갈라진 새 구역들 가운데 **가장 높은 단계**의 칸. 단계가 같으면 발효 중인 쪽, 그것도 같으면 발효 시각이 이른 쪽
+ *   (_betterForOld — 없으면: 한쪽이 이미 발효 중인데 옛 도형 단말이 「발효 예정」이라는 약한 문구를 받는다, 독립 검토 2026-12-06 재현). 예측 문구(forecast)는 싣지 않는다 —
+ *   두 구역 중 어느 쪽 예측인지 옛 구역으로는 말할 수 없고, 전 해역 특보 때 이미 4096B 한도를 넘나드는 데이터를 더 키우지 않으려고(단말은 없으면 예측 줄을 생략한다).
+ *   같은 이름이 이미 있으면(전환 전 제주처럼 그 이름이 지금 구역인 때) 건드리지 않는다.
+ * ⚠안 다루는 것(추후과제): 남해동부 — 옛 「남해동부안쪽먼바다」 도형은 새 「남해동부중간먼바다」까지 덮는데 이름이 새 안쪽 구역과 같아 덧붙일 옛 이름이 없다
+ *   (옛 도형으로 중간 구역에 있는 단말은 안쪽 구역의 특보로 판정된다). 앱에 새 도형을 넣어야 풀린다.
+ * @param {{zones:Object}} snapshot buildSnapshot 결과  @returns {{zones:Object}}
+ * [연계] ← dispatchWake(이 파일) / → config/zone_split.oldNamesOf · 단말 LocationAlertDecider.lookupZone(Java)·location_alert_runtime.decideAlert(JS — 이름으로만 찾아 남는 칸은 무해)
+ */
+function withOldNames(snapshot) {
+    const zones = (snapshot && snapshot.zones) || {};
+    const oldNamesOf = require('../config/zone_split').oldNamesOf;
+    const add = {};
+    for (const z of Object.keys(zones)) {
+        for (const o of oldNamesOf(z)) {
+            if (zones[o]) continue;
+            if (add[o] && !_betterForOld(zones[z], add[o])) continue;
+            add[o] = Object.assign({}, zones[z]); delete add[o].forecast;
+        }
+    }
+    return Object.keys(add).length ? { zones: Object.assign({}, zones, add) } : snapshot;
+}
+
+/**
+ * 옛 이름 칸의 대표로 a 가 b 보다 나은가 — 단계 높은 쪽 → 같으면 발효 중인 쪽 → 같으면 발효 시각이 이른 쪽. 다 같으면 false(먼저 든 것을 둔다).
+ * 예: _betterForOld({tier:'advisory'}, {tier:'advisory', event:'publish', efTime:'2026.12.07 09:00'}) → true (발효 중이 발효 예정을 이긴다)
+ * @param {{tier:string, event?:string, efTime?:string}} a  @param {{tier:string, event?:string, efTime?:string}} b  @returns {boolean}
+ * [연계] ← withOldNames(이 파일). event 가 없으면 발효 중이다(buildSnapshot 이 'active' 는 싣지 않는다). 모르는 단계는 0 으로 친다.
+ */
+function _betterForOld(a, b) {
+    const rank = (RANK[a.tier] || 0) - (RANK[b.tier] || 0);
+    if (rank) return rank > 0;
+    const active = (x) => (!x.event || x.event === 'active');
+    if (active(a) !== active(b)) return active(a);
+    return !!(a.efTime && b.efTime && a.efTime < b.efTime);
+}
+
 function buildDataMessage(snapshot) {
     const snapStr = JSON.stringify(snapshot);
     const data = {
@@ -198,7 +244,13 @@ async function dispatchWake(activeWarnings, opts = {}) {
     if (tokens.length === 0) return { sent: 0, targets: 0, reason: 'no_targets' };
 
     const sendFn = opts.sendFn || _defaultSendFn;
-    const message = buildDataMessage(snapshot);
+    let message = buildDataMessage(withOldNames(snapshot));   // 옛 이름 칸은 보내는 데이터에만 — 지문(dispatchOnLatest)·이력은 snapshot 그대로
+    // 옛 이름 칸 때문에 4096B 한도를 넘게 되면(안 붙이면 안 넘는 때만) 붙이지 않는다. 없으면: 덧붙인 150~290B 가 한도를 넘겨 발송 전체가 실패하는
+    //   구간이 생긴다(독립 검토 2026-12-06 실측: 특보 구역 33개일 때 4,039B → 4,192B). 안 붙여도 넘는 때는 종전대로 그대로 보낸다(구역은 빼지 않는다).
+    if (_dataBytes(message.data) > _FCM_DATA_LIMIT_BYTES) {
+        const plain = buildDataMessage(snapshot);
+        if (_dataBytes(plain.data) <= _FCM_DATA_LIMIT_BYTES) message = plain;
+    }
     const result = await sendFn(tokens, message);
     // [2026-10-15] 실제 성공 수만 센다 — 결과에 숫자 successCount 가 없으면(예외·미구성) 0.
     //   종전엔 tokens.length 로 채워 "못 보냈는데 보낸 것처럼" 이력이 남을 수 있었다.
@@ -327,6 +379,6 @@ async function dispatchOnLatest(opts = {}) {
 }
 
 module.exports = {
-    buildSnapshot, selectTargetTokens, buildDataMessage,
+    buildSnapshot, withOldNames, selectTargetTokens, buildDataMessage,
     dispatchWake, extractActiveWarnings, dispatchOnLatest,
 };

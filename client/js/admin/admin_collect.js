@@ -2942,7 +2942,7 @@ function processStatsAndRender(data, type) {
      * @returns {string} 한글 라벨
      */
     function getAlertLabel(tab) {
-        var map = { publish: '발표', active: '발효', release: '해제', level: '격상/격하' };
+        var map = { publish: '발표', active: '발효', release: '해제', level: '격상/격하', escalation: '격상 가능성', escalation_change: '격상 가능성(시점 변경)' };
         return map[tab] || tab;
     }
 
