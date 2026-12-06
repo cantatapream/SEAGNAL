@@ -1596,8 +1596,9 @@ router.get('/api/admin/storage-usage', async (req, res) => {
             const [files] = await bucket.getFiles();
             let totalSize = 0;
             let latestDate = '';
-            // (2026-12-06) 보관 중인 백업 날짜 수 — cloud_backup.js pruneOldBackups 가 최근 30일치만 남긴다.
-            //   「정리가 돌았다」는 기록이 아니라 버킷에 **지금 실제로 있는** 날짜 폴더를 센다(정리가 실패하면 이 수가 30 을 넘어 화면에 드러난다).
+            // (2026-12-06) 게시물 사본(promo.json)이 남아 있는 날짜 수 — cloud_backup.js pruneOldBackups 가 게시물 사본만 최근 30일치를 남긴다.
+            //   (나머지 자료의 사본은 전부 남는다.) 「정리가 돌았다」는 기록이 아니라 버킷에 **지금 실제로 있는** 것을 센다
+            //   — 정리가 실패하면 이 수가 30 을 넘어 화면에 드러난다.
             const backupDates = new Set();
             const todayFolderDate = require('../cloud_backup').backupFolderName().slice('backup_'.length);   // 정리와 같은 기준 — 오늘보다 뒤 날짜 폴더는 안 센다
 
@@ -1608,7 +1609,7 @@ router.get('/api/admin/storage-usage', async (req, res) => {
                 if (match && match[1] > latestDate) {
                     latestDate = match[1];
                 }
-                const dated = /^backup_(\d{8})\/./.exec(file.name);
+                const dated = /^backup_(\d{8})\/promo\.json$/.exec(file.name);
                 if (dated && dated[1] <= todayFolderDate) backupDates.add(dated[1]);
             });
             const oldestDate = [...backupDates].sort()[0] || '';
@@ -1626,9 +1627,9 @@ router.get('/api/admin/storage-usage', async (req, res) => {
                 },
                 fileCount: files.length,                       // 총 파일 수
                 latestBackup: formattedDate,                   // 가장 최근 백업 날짜
-                backupDays: backupDates.size,                  // 보관 중인 백업 날짜 수(폴더 수)
+                backupDays: backupDates.size,                  // 게시물 사본(promo.json)이 남아 있는 날짜 수
                 oldestBackup: oldestDate ? `${oldestDate.slice(0, 4)}-${oldestDate.slice(4, 6)}-${oldestDate.slice(6, 8)}` : '-',
-                keepDays: require('../cloud_backup').KEEP_DAYS // 남겨 두기로 한 일수(30)
+                keepDays: require('../cloud_backup').KEEP_DAYS // 게시물 사본을 남겨 두기로 한 일수(30)
             };
         }
     } catch (e) {

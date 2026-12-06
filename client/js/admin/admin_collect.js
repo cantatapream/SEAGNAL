@@ -5601,9 +5601,10 @@ function _renderCloudinaryCard(cData) {
 }
 
 /**
- * 백업 보관 줄 — 「보관 중인 백업 N일치(가장 오래된 날짜 ~)」. 서버가 최근 keepDays(30)일치만 남기고 지운다(2026-12-06).
- * 보관 수가 keepDays 를 넘으면 정리가 안 되고 있다는 뜻이라 주황 경고로 바꾼다 — 조용히 쌓이는 것이 「이상 없음」처럼 보이지 않게.
- * 예: { backupDays: 30, oldestBackup: '2026-11-07', keepDays: 30 } → 「보관 중인 백업 30일치 · 가장 오래된 날짜 2026-11-07 · 30일치만 남기고 자동 정리」
+ * 백업 보관 줄 — 「게시물 사본 N일치(가장 오래된 날짜 ~)」. 서버가 **게시물 사본만** 최근 keepDays(30)일치를 남기고 지운다(2026-12-06).
+ * 방문자·설문·구독자 등 나머지 자료의 사본은 전부 남는다(사용자 「게시물에 대해서만 30일 백업해줘 나머지는 그대로 유지하고」).
+ * 게시물 사본 수가 keepDays 를 넘으면 정리가 안 되고 있다는 뜻이라 주황 경고로 바꾼다 — 조용히 쌓이는 것이 「이상 없음」처럼 보이지 않게.
+ * 예: { backupDays: 30, oldestBackup: '2026-11-07', keepDays: 30 } → 「게시물 사본 30일치 · 가장 오래된 날짜 2026-11-07 · 30일치만 남기고 자동 정리(나머지 자료는 전부 보관)」
  * 옛 서버(값 없음)면 빈 문자열.
  * @param {Object} gData /api/admin/storage-usage 응답의 gcs 객체
  * @returns {string} HTML 문자열
@@ -5613,8 +5614,8 @@ function _renderGcsKeepLine(gData) {
     if (!gData || typeof gData.backupDays !== 'number' || !gData.keepDays) return '';
     const over = gData.backupDays > gData.keepDays;
     const text = over
-        ? `⚠ 보관 중인 백업 ${gData.backupDays}일치 — ${gData.keepDays}일치만 남기는 자동 정리가 아직 안 됐습니다(매일 00:05 백업 뒤 정리 · 가장 오래된 날짜 ${gData.oldestBackup})`
-        : `보관 중인 백업 ${gData.backupDays}일치 · 가장 오래된 날짜 ${gData.oldestBackup} · ${gData.keepDays}일치만 남기고 자동 정리`;
+        ? `⚠ 게시물 사본 ${gData.backupDays}일치 — ${gData.keepDays}일치만 남기는 자동 정리가 아직 안 됐습니다(매일 00:05 백업 뒤 정리 · 가장 오래된 날짜 ${gData.oldestBackup})`
+        : `게시물 사본 ${gData.backupDays}일치 · 가장 오래된 날짜 ${gData.oldestBackup} · ${gData.keepDays}일치만 남기고 자동 정리(나머지 자료는 전부 보관)`;
     return `<div data-gcs-keep="${over ? 'over' : 'ok'}" style="margin-top:8px; font-size:0.72rem; line-height:1.5; color:${over ? '#fbbf24' : '#94a3b8'};">${text}</div>`;
 }
 
