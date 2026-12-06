@@ -1537,6 +1537,10 @@ reach_eval 20→**18** · xref 0. **기준선은 하나도 건드리지 않았�
 ## 작업 로그 (append-only · 최신이 위)
 > 형식: `### [YYYY-MM-DD HH:MM KST] 🟢착수 / ✅완료 — 제목` + 무엇을·어떻게·진행률·다음.
 
+### [2026-12-06 13:04 KST] ✅완료 — 관리자 발송 이력 「격상 가능성」 칸 — 본선 반영·배포 확인 (PR #1663)
+본선 989d262ba(2026-12-06 12:59 KST 합침 · 전체 자동 검사 성공). 운영 서버 새로 켜짐 startedAt=2026-12-06T04:04:33.193Z(UTC). 운영이 내려주는 /js/push/alert_push.js 를 직접 받아 새 칸 줄(id:'escalation' · escalation_change 모음)이 있는 것을 확인. 못 본 것: 운영에서 격상 가능성 푸시가 아직 0건이라 실제 이력이 그 칸에 들어오는 것은 못 봄. 사용자 결정 대기: ①일부 해제·추가 발효·예비특보 분류도 칸에 넣을지 ②웹 브라우저 알림(구독 화면)을 만들지 — 네이버·다음 앱 안 브라우저에서 되는지는 문서로 확인 못 함(실기기 시험 필요), 브라우저마다 구독이 따로라 같은 휴대폰에서 중복 수신됨.
+
+
 ### [2026-12-06 12:30 KST] ✅완료 — 관리자 푸시 이력에 「격상 가능성」 탭 만들기 (본선 반영 전)
 client/js/push/alert_push.js renderHistoryTab — 분류 칸에 「격상 가능성」을 「격상/격하」 뒤에 넣고, escalation_change 를 escalation 칸으로 모음(화면만 · 서버와 쌓인 이력은 그대로). 이력의 분류 값이 묶음 이름 그대로 적히는 것은 routes/push.js 발송 기록 저장과 push_sender.sendToApi(type:'auto')를 읽어 확인. 검사 test_push_history_tabs_ui.js 8건(실제 화면 · 고치기 전 코드로 4건 실패 · 종전 칸 9개의 이름·순서·내용 그대로) — SUITES 등록, 규칙집 다시 찍음(스위트 205). 함께 돌린 것: test_escalation_push_click_ui 14 · test_push_device_test 69 · test_silent_catch 22 · test_no_nariya_name 13 PASS. 문서: client/js/push/README.md(분류 칸) · analysis/bulletin_survey/README.md(3차 검토가 남긴 것 ⑩ → 만듦). 못 본 것: 운영에서 격상 가능성 푸시가 아직 0건이라 실제 이력으로는 못 봄. 알고 두는 것: 일부 해제·추가 발효·예비특보 분류는 전용 칸이 없어 「전체」에서만 보임(기존 동작, 손대지 않음). 다음: PR → 자동 검사 → 본선 반영 → 배포 확인.
 
