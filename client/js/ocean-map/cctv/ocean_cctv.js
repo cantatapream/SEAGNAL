@@ -26,6 +26,8 @@
  *   - js/cctv1.js  window.CCTV_PROVIDERS — 지점 데이터
  *   - js/cctv4.js  window.showCctvPopup  — 영상 팝업
  *   - js/ocean_map.js window.getOceanMap() — oceanMap 인스턴스 조회
+ *   - 서버 GET /api/cctv-status (routes/cctv_seafog.js ← services/cctv_status.js) — 안 나오는 CCTV 목록.
+ *     CCTV 를 켤 때마다 받아, 그 목록의 CCTV 는 금지 표시 마커(_buildDownStyle)로 그린다 [2026-12-06]
  *
  * [index1 무영향]
  *   - 기존 cctv1~7.js 코드 수정 없음
@@ -55,6 +57,8 @@
     var _cctvActive = false;
     /** click/pointermove 리스너 바인딩 여부 (1회) */
     var _mapHooksBound = false;
+    /** 안 나오는 CCTV — { '기관키:cctvId': 사유 }. 서버가 30분마다 확인한 목록(_loadCctvStatus 가 채운다). 못 받았으면 빈 채(전부 보통 마커) */
+    var _cctvDown = {};
 
     // ──────────────────────────────────────────────────────────────
     // 안내사항 팝업(ⓘ) — 탭별 본문 정의
@@ -258,6 +262,7 @@
     //  feature.get('features') 같은 cluster 래핑 없음.
     function _buildSingleStyle(feature) {
         var name = feature.get('name') || '';
+        if (_cctvDown[feature.get('providerKey') + ':' + feature.get('cctvId')]) return _buildDownStyle(name);
         return [
             // [모바일 히트 영역 확장]
             // CCTV 아이콘(scale 0.07)이 작고 투명 픽셀이 많아 손가락 탭 hit 실패 방지용
@@ -285,6 +290,52 @@
                 })
             })
         ];
+    }
+
+    /**
+     * 안 나오는 CCTV 의 마커 — 금지 표시(채우지 않은 빨간 원 + 대각선) 안에 CCTV 그림.
+     * 사용자 「안나오는 CCTV는 빨간 동그라미 안에 CCTV가 들어가있고 대각선 선이 그려진 그런 느낌으로 … 동그라미에 색 채우기는 되어있지 않도록
+     * 하고, 금지 표시처럼 말이야.」(2026-12-06)
+     * 예: _buildDownStyle('영진') → [누름 영역, CCTV 그림, 빨간 원, 대각선+이름] 네 겹
+     * 보통 마커는 그림의 아래 끝이 지점이지만, 여기는 원의 가운데가 지점이다(원·대각선·그림을 한 점에 겹치려고).
+     * @param {string} name - 지점 이름(마커 위 글자) @returns {ol.style.Style[]}
+     * [연계] ← _buildSingleStyle (_cctvDown 에 있는 CCTV 일 때) · 목록은 _loadCctvStatus
+     */
+    function _buildDownStyle(name) {
+        var red = new ol.style.Stroke({ color: '#ef4444', width: 2.5 });
+        return [
+            // 누름 영역 — 보통 마커와 같다
+            new ol.style.Style({ image: new ol.style.Circle({ radius: 38, fill: new ol.style.Fill({ color: 'rgba(0,0,0,0.02)' }) }) }),
+            // CCTV 그림 — 원(반지름 15) 안에 들어가게 조금 작게, 가운데 맞춤
+            new ol.style.Style({ image: new ol.style.Icon({ src: '/images/cctv_image.png', anchor: [0.5, 0.5], anchorXUnits: 'fraction', anchorYUnits: 'fraction', scale: 0.052 }) }),
+            // 빨간 원 — 채우지 않는다
+            new ol.style.Style({ image: new ol.style.Circle({ radius: 15, stroke: red }) }),
+            // 대각선(왼쪽 위 → 오른쪽 아래) + 이름
+            new ol.style.Style({
+                image: new ol.style.RegularShape({ points: 2, radius: 15, angle: -Math.PI / 4, stroke: red }),
+                text: new ol.style.Text({
+                    text: name,
+                    font: '600 11px "Noto Sans KR", sans-serif',
+                    fill: new ol.style.Fill({ color: '#ffffff' }),
+                    stroke: new ol.style.Stroke({ color: 'rgba(0,0,0,0.85)', width: 3 }),
+                    offsetY: -26
+                })
+            })
+        ];
+    }
+
+    /**
+     * 안 나오는 CCTV 목록을 서버에서 받아 마커를 다시 그린다. CCTV 를 켤 때마다 부른다(서버 응답은 5분 캐시).
+     * 예: 응답 {down:{'coastal:55':'사진이 352시간째 그대로'}} → 영진 마커가 금지 표시로 바뀐다
+     * 못 받으면 종전 목록을 그대로 둔다(처음이면 빈 목록 = 전부 보통 마커) — 모르는 것을 안 나온다고 그리지 않는다.
+     * @returns {void} [연계] ← _setCctvActive(on) · 서버 GET /api/cctv-status · → _buildSingleStyle 이 _cctvDown 을 본다
+     */
+    function _loadCctvStatus() {
+        fetch('/api/cctv-status').then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {
+            if (!j || !j.down) return;
+            _cctvDown = j.down;
+            if (_cctvLayer) _cctvLayer.changed();
+        }).catch(function () { /* 못 받음 — 종전 목록 유지 */ });
     }
 
     // ──────────────────────────────────────────────────────────────
@@ -601,6 +652,7 @@
             _bindMapHooks(map);
             _cctvActive = true;
             document.body.classList.add('ocean-cctv-on');
+            _loadCctvStatus();   // 안 나오는 곳 목록(금지 표시 마커) — 켤 때마다 새로 받는다
             // 토글 상태 변경 → 격자 재샘플링 (CCTV 후보 풀 추가)
             if (window.OceanGridSampler && typeof window.OceanGridSampler.refresh === 'function') {
                 window.OceanGridSampler.refresh();
