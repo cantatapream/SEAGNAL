@@ -272,13 +272,15 @@
     async function readDiag() {
         var d = { notif: null, query: null, push: null, sw: '지원하지 않음' };
         var nav = root.navigator || {};
-        try { if ('Notification' in root) d.notif = root.Notification.permission; } catch (e) { d.notif = '읽기 실패(' + (e && e.name) + ')'; }
-        try { if (nav.permissions && nav.permissions.query) d.query = (await nav.permissions.query({ name: 'notifications' })).state; } catch (e) { d.query = '읽기 실패(' + (e && e.name) + ')'; }
+        // 못 읽은 까닭은 카드 줄에 적고(읽기 실패(오류 이름)) 콘솔에도 남긴다 — 말없이 삼키지 않는다.
+        var failText = function (e) { return '읽기 실패(' + (e && e.name) + ')'; };
+        try { if ('Notification' in root) d.notif = root.Notification.permission; } catch (e) { console.warn('[웹 푸시 시험] 알림 권한 읽기 실패:', e && e.message); d.notif = failText(e); }
+        try { if (nav.permissions && nav.permissions.query) d.query = (await nav.permissions.query({ name: 'notifications' })).state; } catch (e) { console.warn('[웹 푸시 시험] 권한 조회 읽기 실패:', e && e.message); d.query = failText(e); }
         if (!('serviceWorker' in nav)) return d;
         var reg = null;
-        try { reg = await nav.serviceWorker.getRegistration(); } catch (e) { d.sw = '읽기 실패(' + (e && e.name) + ')'; return d; }
+        try { reg = await nav.serviceWorker.getRegistration(); } catch (e) { console.warn('[웹 푸시 시험] 서비스워커 읽기 실패:', e && e.message); d.sw = failText(e); return d; }
         d.sw = !reg ? '등록 안 됨' : reg.active ? '켜짐(' + reg.active.state + ')' : (reg.installing || reg.waiting) ? '설치 중' : '멈춤';
-        try { if (reg && reg.pushManager && reg.pushManager.permissionState) d.push = await reg.pushManager.permissionState({ userVisibleOnly: true }); } catch (e) { d.push = '읽기 실패(' + (e && e.name) + ')'; }
+        try { if (reg && reg.pushManager && reg.pushManager.permissionState) d.push = await reg.pushManager.permissionState({ userVisibleOnly: true }); } catch (e) { console.warn('[웹 푸시 시험] 푸시 권한 읽기 실패:', e && e.message); d.push = failText(e); }
         return d;
     }
     /** 서비스워커가 준비되기를 기다린다(한도 SW_READY_TIMEOUT_MS — 넘으면 까닭을 적은 오류). [연계] ← subscribe / localNotify */
