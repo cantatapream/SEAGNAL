@@ -96,7 +96,7 @@ async function call(app, method, url, headers = {}, body) {
     check('typhoon_notifier.js(자동 태풍 푸시) → /api/push-typhoon 에 내부 열쇠를 붙인다', /PUSH_API = 'http:\/\/localhost:3001\/api\/push-typhoon'/.test(typhoon) && /internal_push_auth'\)\.internalHeaders\(\)/.test(typhoon));
     check('typhoon_notifier.js 가 거절(401 등)을 「성공 0」으로 삼키지 않는다', /if \(!res\.ok\) \{ console\.error\(`\[typhoon-notify\] 발송 거절/.test(typhoon));
     const admin = read('client/js/admin/admin.js');
-    check('관리자 화면 fetch 래퍼가 /api/push-custom·push-typhoon·push-history 에도 관리자 열쇠를 붙인다', /isPushAdminApi = url\.indexOf\('\/api\/push-custom'\) !== -1 \|\| url\.indexOf\('\/api\/push-typhoon'\) !== -1 \|\| url\.indexOf\('\/api\/push-history'\) !== -1/.test(admin) && /\|\| isPushAdminApi(?: \|\| isPromoWriteApi)?;/.test(/* 2026-12-06 게시글 저장·삭제도 열쇠를 붙이게 돼 조건이 하나 늘었다 */ admin));
+    check('관리자 화면 fetch 래퍼가 /api/push-custom·push-typhoon·push-history 에도 관리자 열쇠를 붙인다', /isPushAdminApi = url\.indexOf\('\/api\/push-custom'\) !== -1 \|\| url\.indexOf\('\/api\/push-typhoon'\) !== -1 \|\| url\.indexOf\('\/api\/push-history'\) !== -1/.test(admin) && /\|\| isPushAdminApi(?: \|\| isContentWriteApi)?;/.test(/* 2026-12-06 게시글 저장·삭제도 열쇠를 붙이게 돼 조건이 하나 늘었다 */ admin));
     const promo = read('client/js/notice/board/promo.js');
     check('관리자 모드 비밀번호 없는 진입은 서버 열쇠가 있을 때만(없으면 로그인 창) — 열쇠 없이 들어가 발송·삭제가 401 로 막히지 않게(독립 검토 A)', /const hasServerKey = typeof getStoredAdminToken === 'function' && !!getStoredAdminToken\(\);\s*if \(isAdminMode && hasServerKey\) \{/.test(promo));
     const ap = read('client/js/push/alert_push.js');

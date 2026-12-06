@@ -11,11 +11,13 @@
  *   (2026-11-29) GET /api/promo/:id?lite=1 — 글을 열 때 본문 속 사진(base64)을 「사진 주소 + 가로·세로」로 바꿔 글자만 먼저(services/promo_images.js)
  *   · GET /api/promo/:id/img/:n — 그 사진 파일 · GET /api/promo/:id/full — 고치기용 원본(조회수 안 올림)
  * - 파일 업로드: POST /api/upload (이미지), POST /api/upload-file (문서)
+ * - (2026-12-06) 위의 쓰기(POST·DELETE) 10곳은 전부 관리자만 — requireContentAdmin(X-Admin-Token). 읽기(GET)는 누구나.
  *
  * [연계 파일]
  * - services/cache_manager.js → dataCache.notice, dataCache.promo 캐시 업데이트
  * - services/upload_manager.js → upload(이미지), uploadFile(문서) 미들웨어
  * - config/server_config.js → DATA_DIR 경로
+ * - services/admin_auth.js → requireAdminToken(쓰기 주소의 관리자 확인) · 화면 짝: client/js/admin/admin.js fetch 래퍼
  * - server.js → app.use()로 이 라우터 등록
  *
  * [초보자를 위한 안내]
@@ -34,20 +36,24 @@ const { dataCache } = require('../services/cache_manager');
 const { upload } = require('../services/upload_manager');
 const { writeFileAtomic } = require('../services/atomic_write');
 const promoImages = require('../services/promo_images');
-// 게시글 저장·삭제는 관리자만(2026-12-06) — 종전에는 확인이 없어 주소만 알면 누구나 글을 쓰고 고치고 지울 수 있었다.
-//   화면은 admin/admin.js 의 fetch 래퍼가 이 두 주소에 X-Admin-Token 을 붙인다(푸시 발송 routes/push.js 와 같은 방식).
+// 이 파일의 「쓰기」 주소는 전부 관리자만(2026-12-06) — 게시글 · 팝업 공지 · 게시판 종류 · 파일 올리기.
+//   종전에는 확인이 없어 주소만 알면 누구나 글·공지를 쓰고 고치고 지우고 파일을 올릴 수 있었다. 읽기(GET)는 그대로 누구나.
+//   화면은 admin/admin.js 의 fetch 래퍼가 이 주소들의 POST·DELETE 에 X-Admin-Token 을 붙인다(푸시 발송 routes/push.js 와 같은 방식).
 const { requireAdminToken } = require('../services/admin_auth');
 /**
- * 게시글 저장·삭제 앞에 서는 관리자 확인. 열쇠가 맞으면 통과, 아니면 401(파일은 건드리지 않는다).
- * 열쇠가 **아예 없이** 온 요청은 대개 배포 직후의 옛 화면이다 — 서비스워커(client/sw.js)가 배포 뒤 첫 실행에는
- * 옛 파일을 보여 주는데, 옛 admin.js 는 이 주소에 열쇠를 안 붙인다. 화면은 서버 글귀를 그대로 띄우므로
- * (promo.js 「저장 실패: …」·「삭제 실패: …」) 여기서 「앱을 닫았다 다시 열기」를 알려 준다. 다시 열면 풀린다.
+ * 이 파일의 쓰기 주소(게시글·팝업 공지·게시판 종류·파일 올리기) 앞에 서는 관리자 확인. 열쇠가 맞으면 통과, 아니면 401(파일은 건드리지 않는다).
+ * 열쇠가 **아예 없이** 온 요청은 대개 「배포 전부터 켜져 있던 앱」이다 — 메모리에 남은 옛 admin.js 는 이 주소에
+ * 열쇠를 안 붙인다. 그 화면은 서버 글귀를 그대로 띄우므로(promo.js 「저장 실패: …」·「삭제 실패: …」)
+ * 여기서 「앱을 닫았다 다시 열기」를 알려 준다. 다시 열면 풀린다 — index2.html 은 서비스워커가 건드리지 않고
+ * (client/sw.js BLACKLIST_EXACT) 늘 서버 것을 받아, 새 ?v= 번호의 새 admin.js 를 싣는다.
+ * (처음에는 「배포 뒤 첫 실행에 서비스워커가 옛 화면을 준다」고 적었으나 틀렸다 — 두 번째 독립 검토가 sw.js 로 바로잡음.)
+ * ⚠파일 올리기 주소에서는 multer(upload.single) **앞에** 둔다 — 뒤에 두면 거절하기 전에 파일이 이미 저장된다.
  * 예: 열쇠 없는 POST /api/promo → 401 { error: '… 앱을 완전히 닫았다 다시 연 뒤 …', code: 'ADMIN_AUTH_REQUIRED' }
  * @param {import('express').Request} req @param {import('express').Response} res @param {function} next
  * @returns {void}
- * [연계] ← 아래 POST /api/promo · DELETE /api/promo/:id / → services/admin_auth.js requireAdminToken / 시험 scripts/test_promo_admin_guard.js
+ * [연계] ← 아래 쓰기 주소 10곳(POST·DELETE) / → services/admin_auth.js requireAdminToken / 시험 scripts/test_promo_admin_guard.js
  */
-function requirePromoAdmin(req, res, next) {
+function requireContentAdmin(req, res, next) {
     if (!req.get('X-Admin-Token')) {
         return res.status(401).json({
             error: '관리자 확인이 되지 않아 처리하지 못했습니다. 앱을 완전히 닫았다 다시 연 뒤(관리자 로그인도 확인) 다시 해 주세요.',
@@ -68,7 +74,7 @@ router.get('/api/notice', (req, res) => {
 });
 
 // 단일 공지사항 저장/수정
-router.post('/api/notice', (req, res) => {
+router.post('/api/notice', requireContentAdmin, (req, res) => {
     const newNotice = req.body;
 
     if (typeof newNotice.isActive !== 'boolean') {
@@ -136,7 +142,7 @@ router.get('/api/notices', (req, res) => {
 });
 
 // 다중 공지사항 저장/수정
-router.post('/api/notices', (req, res) => {
+router.post('/api/notices', requireContentAdmin, (req, res) => {
     const newNotice = req.body;
 
     try {
@@ -170,7 +176,7 @@ router.post('/api/notices', (req, res) => {
 });
 
 // 공지사항 삭제
-router.delete('/api/notice/:id', (req, res) => {
+router.delete('/api/notice/:id', requireContentAdmin, (req, res) => {
     const id = req.params.id; // 문자열 그대로 유지 (타입 불일치 방지)
 
     try {
@@ -223,7 +229,7 @@ router.get('/api/boards', (req, res) => {
 });
 
 // 게시판 저장 (추가/수정)
-router.post('/api/boards', (req, res) => {
+router.post('/api/boards', requireContentAdmin, (req, res) => {
     const boardData = req.body;
     if (!boardData.name) {
         return res.status(400).json({ error: '게시판 이름은 필수입니다.' });
@@ -273,7 +279,7 @@ router.post('/api/boards', (req, res) => {
 });
 
 // 게시판 순서 일괄 변경
-router.post('/api/boards/reorder', (req, res) => {
+router.post('/api/boards/reorder', requireContentAdmin, (req, res) => {
     const { order } = req.body; // [{ id, sortOrder }, ...]
     if (!Array.isArray(order)) {
         return res.status(400).json({ error: '올바른 순서 데이터가 필요합니다.' });
@@ -306,7 +312,7 @@ router.post('/api/boards/reorder', (req, res) => {
 });
 
 // 게시판 삭제
-router.delete('/api/boards/:id', (req, res) => {
+router.delete('/api/boards/:id', requireContentAdmin, (req, res) => {
     const id = req.params.id;
 
     try {
@@ -495,7 +501,7 @@ router.get('/api/promo/:id/full', (req, res) => {
 });
 
 // 게시글 저장/수정 — 관리자만(X-Admin-Token, 없거나 틀리면 401 · 파일은 건드리지 않는다)
-router.post('/api/promo', requirePromoAdmin, (req, res) => {
+router.post('/api/promo', requireContentAdmin, (req, res) => {
     const postData = req.body;
     if (!postData.title || !postData.content) {
         return res.status(400).json({ error: '제목과 내용은 필수입니다.' });
@@ -575,7 +581,7 @@ router.post('/api/promo', requirePromoAdmin, (req, res) => {
 });
 
 // 게시글 삭제
-router.delete('/api/promo/:id', requirePromoAdmin, (req, res) => {   // 관리자만(2026-12-06)
+router.delete('/api/promo/:id', requireContentAdmin, (req, res) => {   // 관리자만(2026-12-06)
     const id = req.params.id;
     try {
         const filePath = path.join(DATA_DIR, 'promo.json');
@@ -606,7 +612,7 @@ router.delete('/api/promo/:id', requirePromoAdmin, (req, res) => {   // 관리�
 // ============================================================================
 
 // 이미지 업로드
-router.post('/api/upload', upload.single('file'), (req, res) => {
+router.post('/api/upload', requireContentAdmin, upload.single('file'), (req, res) => {
     if (!req.file) {
         return res.status(400).json({ error: '파일이 없습니다.' });
     }
@@ -622,7 +628,7 @@ router.post('/api/upload', upload.single('file'), (req, res) => {
 });
 
 // 문서 파일 업로드 (엑셀, 한글, PDF 등)
-router.post('/api/upload-file', (req, res, next) => {
+router.post('/api/upload-file', requireContentAdmin, (req, res, next) => {
     const uploadHandler = global.uploadFile || upload;
     uploadHandler.single('file')(req, res, (err) => {
         if (err) {
