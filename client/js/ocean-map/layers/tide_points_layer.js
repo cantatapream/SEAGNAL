@@ -475,10 +475,11 @@
         if (!_on) { _setVisible(false); return; }
         loadIndex().then(function (pts) {
             if (!_on || !pts.length) return;
-            var tries = 0;
             (function wait() {
+                if (!_on) return;   // 기다리는 동안 끄면 그만 기다린다
                 _map = _map || (typeof window.getOceanMap === 'function' && window.getOceanMap());
-                if (!_map) { if (tries++ < 60) setTimeout(wait, 500); return; }
+                // 지도는 해양종합정보 탭을 처음 여는 때 만들어진다 — 앱을 켜고 한참 뒤에 열어도 나오도록 횟수 제한 없이 기다린다(종전 30초 뒤 포기 → 켠 채 재실행하면 지도가 비었다)
+                if (!_map) { setTimeout(wait, 500); return; }
                 if (!_regionLayer) _build();
                 _refreshBubbles(true);
                 _setVisible(_on);

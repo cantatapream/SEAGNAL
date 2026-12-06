@@ -1539,6 +1539,22 @@ reach_eval 20→**18** · xref 0. **기준선은 하나도 건드리지 않았�
 ## 작업 로그 (append-only · 최신이 위)
 > 형식: `### [YYYY-MM-DD HH:MM KST] 🟢착수 / ✅완료 — 제목` + 무엇을·어떻게·진행률·다음.
 
+### [2026-12-07 07:09 KST] ✅완료 — CCTV 켬 상태 저장·복원 + 조석·기준점 수정과 함께 병합
+사용자 「바로 해양종합정보갔을때는 켜져 · 다른부이는 정상인것같아. 그런데 cctv는 그냥 켜고 껐는데 다시 들어가면 꺼져있어 토글이 · 함께 머지하자 수정하고」. ①조석: 바로 가면 켜진다 = 진단(30초 대기 후 포기)과 맞다. ②CCTV: ocean_cctv.js 가 켬 상태를 저장하지 않았다(_cctvActive 메모리뿐 — 부이·조석은 localStorage). LS seagnal_cctv_visible 저장(_setCctvActive 끝) + _restoreOn(지도 생길 때까지 0.5초마다·횟수 제한 없음, 해양안전이면 _lsSuspendLateOverlay). index2.html ?v=CctvKeep_20261207. 검사 test_ocean_marker_glide ⑤ — 고치기 전 5 PASS/1 FAIL → 고친 뒤 6 PASS/0 FAIL 직접 확인. test_cctv_status 21 · test_ocean_menu_ui 30 · test_tide_points_layer 18 PASS. verify_all 전체는 돌리지 않았다. 사용자 승인으로 조석 미표출 수정·기준점 표시 바로잡기와 함께 main 병합.
+
+
+### [2026-12-07 06:39 KST] ✅완료 — 재실행 후 조석 미표출 수정(브랜치) + 기준점 표시 바로잡기(브랜치) + 곡선 없는 기준항 원인
+①[버그·별도 에이전트 조사 → 내가 재검증] 사용자 「앱을 껏다키면 조석이 켜져잇는데도 지도에 조석이 표출안돼」. 원인: tide_points_layer.js _apply() 가 지도(getOceanMap)를 0.5초×60번(30초)만 기다리고 포기 — 지도는 해양종합정보 탭을 처음 열 때 생기므로, 앱을 켜고 30초 넘어 그 탭을 열면 레이어가 영영 안 생긴다(메뉴 스위치는 저장값을 읽어 켬으로 보임). 수정: 횟수 제한 제거(끄면 대기 중단). index2.html ?v=20261207a. 검사 ⑧ 추가 — 수정 전 코드 17 PASS/1 FAIL, 수정 후 18 PASS/0 FAIL 을 내가 직접 재현. test_ocean_menu_ui 30 PASS · test_ocean_marker_glide 5 PASS. 미확인: 사용자가 실제로 30초 넘게 걸렸는지(재현 조건은 이것뿐이었다) · 서비스워커/캐시 조건 · 다른 레이어의 같은 포기형 대기. ②getAnchorReport 가 수집기와 같은 순서(제자리 좌표 재료 먼저)로 learn 을 보고 learnAt·ref·refCurve·noRefCurve 를 붙임 — test_tide_ref_curves 16 PASS. ③missingRef 어청도·향화도항·영광: ref_curves_2026·2027 _index.json(122곳)에 없다 — 목록이 임의항(tidebed_verify)이 쓰는 기준항으로만 만들어져서. 고치려면 세 항 1년치 곡선 추가 수집(TideBED 02:40~06:50 KST). ★①②는 브랜치에만 있다 — main 병합은 사용자 승인 대기(자동 안전장치가 승인 없는 병합을 막았다). verify_all 전체는 돌리지 않았다.
+
+
+### [2026-12-07 06:28 KST] 🟢착수 — 기준점 표시 바로잡기 + 곡선 없는 기준항 3곳 조사 + (별도 에이전트) 재실행 후 조석 미표출
+사용자 「확인하고 별도에이전트로 이것도확인해줘」. ①getAnchorReport 가 실제 수집과 같은 순서(제자리 좌표 재료 먼저)로 learn 을 보게 고친다 ②missingRef 어청도·향화도항·영광 — 재료는 있는데 1년치 곡선 파일이 없는 까닭 조사 ③별도 에이전트(sonnet): 앱 재실행 뒤 조석 스위치는 켬인데 지도에 안 뜨는 버그 재현·원인·수정(client/js/ocean-map 쪽만, git 금지).
+
+
+### [2026-12-07 03:31 KST] ✅완료 — 기준점 못 배운 까닭 — 12-07 02:00 수집 뒤 집계(03:30 KST)
+운영 실측: learn 배움 239(+2: A0149·A0197) · 없음 65(전부 보정 이동) · 자료없음 11. 65곳 모두 learnWhy·origWhy 가 비어 있다 = 어젯밤 그 좌표에서 학습 거부도, 제자리 격자 조회의 빈 답·실패도 없었다. 코드상 그 조합이 나오는 길은 하나 — collectOne 이 제자리 좌표에 재료가 있어(hasParams(qLat,qLon)) 격자 조회·보정 이동을 건너뛰고 제자리 좌표로 만든 경우. 셈 대조: 남는 재료 99 = 못배움 65곳의 제자리 좌표(고유 65, 다른 앵커 수집좌표와 겹침 0) + 34(간출암 17 + 제주 고립판정 격자로 추정 — 34 의 내역은 세지 않았다). ★따라서 65곳은 「못 배움」이 아니라 내 진단 표시(getAnchorReport)가 옛 보정 좌표(probe override)로 봐서 생긴 오표시일 가능성이 높다 — 직접 확인은 표시를 「제자리 좌표 재료 먼저」로 고쳐야 가능(미실시, 사용자 승인 대기). 별건으로 드러난 것: status.refCurve.fallbackWithParams 9 · missingRef [어청도, 향화도항, 영광] — 재료는 있는데 기준항 1년치 곡선 파일이 없어 TideBED 로 되돌아간 건(서버 20:36 KST 재시작 이후 누계). synth 336 · learned 12 · refused 0 · params 334 · noGrid 60. 코드 변경 없음.
+
+
 ### [2026-12-06 19:21 KST] ✅완료 — 웹 푸시 1단계 — PR #1665 열림
 사용자에게 홈 화면 추가 설정(manifest)이 모든 웹 방문자에게 적용된다는 점을 쉬운 말로 다시 설명 → 사용자 「좋아 진행」. origin/main(새 변경 13건)을 합침 — 충돌 3곳(client/js/push/README.md · HANDOFF.md · _RULES.md)은 양쪽을 살리고 규칙집 검사 목록은 gen_rulebook.py 로 다시 찍음(스위트 207). 합친 상태에서 verify_all.sh 전체 exit 0 「전체 검증 통과」(스위트 207개 통과 · 실패를 세운 검사 0개 · NODE_PATH=/opt/node-tools/node_modules 를 준 실행). PR https://github.com/cantatapream/SEAGNAL/pull/1665 (base main). [다음] ①사용자가 PR 을 합치면 운영 배포 → 휴대폰으로 접속 경로별 시험(시험표 client/js/push/web_push.guide.md) ②첫 시험 발송이 「서버 열쇠를 거절」로 실패하면 운영 서버의 VAPID 열쇠 확인 ③시험 결과를 본 뒤 2단계(일반 공개) — 사용자 지시 전 착수 금지. 합치기는 이 세션이 스스로 하지 않는다.
 
