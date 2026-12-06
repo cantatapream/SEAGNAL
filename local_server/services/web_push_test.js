@@ -261,8 +261,13 @@ async function send(target, delaySec, deps) {
             const cur = readDevices(file);
             jobs.forEach((job) => {
                 const d = cur.find((x) => x.id === job.d.id);
-                if (d && d.lastSend && d.lastSend.ackId === job.ackId) fire(job);
-                else log(`[WebPushTest] 예약 발송 건너뜀(${d ? '그 뒤에 새로 보냄' : '명단에서 지워짐'}): ${job.d.label}`);
+                if (!(d && d.lastSend && d.lastSend.ackId === job.ackId)) {
+                    log(`[WebPushTest] 예약 발송 건너뜀(${d ? '그 뒤에 새로 보냄' : '명단에서 지워짐'}): ${job.d.label}`);
+                    return;
+                }
+                // 지금 명단의 줄(d)로 보낸다 — 기다리는 동안 같은 주소로 열쇠·이름표가 다시 올라왔으면 예약 때 복사해 둔 것은 옛것이다.
+                // 여기는 타이머 안이라 기다려 주는 곳이 없다 — 결과를 적다 난 오류(디스크 등)를 잡지 않으면 서버 프로세스가 꺼진다.
+                fire({ d, ackId: job.ackId }).catch((e) => log('[WebPushTest] 예약 발송 결과 기록 오류: ' + (e && e.message)));
             });
         }, delaySec * 1000);
         return { ok: true, scheduled: true, delaySec, count: jobs.length };

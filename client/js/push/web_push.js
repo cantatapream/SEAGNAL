@@ -36,7 +36,6 @@
     var RESULT_GRACE_MS = 15000;
 
     var _seq = 0;          // 설정 창을 연달아 열 때 늦게 온 옛 응답이 새 화면을 덮지 않게
-    var _busy = false;     // 버튼 동작이 도는 중 — 그동안 다른 버튼(연달아 두 번 누르기 포함)을 받지 않는다
     var _vapidKey = null;  // 서버 공개 열쇠(카드를 그릴 때 미리 받아 둔다 — 누른 뒤 할 일을 줄인다)
 
     // ── 순수 함수(검사: local_server/scripts/test_web_push_test.js) ─────────────
@@ -110,10 +109,11 @@
         var got = ls.ackAt ? kst(ls.ackAt) + ' 기기가 받음' : '';
         if (ls.ok === null || ls.ok === undefined) {
             var due = (ls.requestedAt || 0) + (ls.scheduled ? (ls.delaySec || 0) * 1000 : 0);
-            var head;
+            var head, asked = kst(ls.requestedAt) + ' 요청' + (ls.scheduled ? '(' + ls.delaySec + '초 뒤 예약)' : '');
             if (now && now > due + RESULT_GRACE_MS) {
-                head = kst(ls.requestedAt) + ' 요청' + (ls.scheduled ? '(' + ls.delaySec + '초 뒤 예약)' : '') +
-                    ' — 결과 기록이 없습니다(그 사이 서버가 다시 켜졌을 수 있습니다). 다시 보내 보세요';
+                head = asked + ' — 결과 기록이 없습니다(보내는 데 오래 걸리고 있거나, 그 사이 서버가 다시 켜졌을 수 있습니다). 새로고침해도 그대로면 다시 보내 보세요';
+            } else if (ls.scheduled && now && now >= due) {
+                head = asked + ' — 보내는 중';   // 예약 시각은 지났다 — 「○초 뒤에 보냅니다」는 이제 사실이 아니다
             } else {
                 head = ls.scheduled ? kst(ls.requestedAt) + ' 요청 — ' + ls.delaySec + '초 뒤에 보냅니다' : kst(ls.requestedAt) + ' 보내는 중';
             }
@@ -229,7 +229,7 @@
         var box = root.document && root.document.getElementById('web-push-test-card');
         if (!box) return;
         var seq = ++_seq;
-        _busy = false;   // 설정 창을 다시 열면 멈춰 있던 동작(끝나지 않는 구독 요청 등)의 잠금을 푼다
+        box.__wptBusy = false;   // 설정 창을 다시 열면 멈춰 있던 동작(끝나지 않는 권한 창·구독 요청 등)의 잠금을 푼다 — 안 풀면 페이지를 새로 열 때까지 버튼이 죽는다
         box.hidden = true;
         box.innerHTML = '';
         if (isNative() || !getAdminToken()) return;
@@ -262,13 +262,18 @@
     /** 버튼 동작 하나를 끝날 때까지 혼자 돌린다 — 도는 동안 그 칸의 버튼을 흐리게 잠그고, 그동안 누른 것은 받지 않는다.
      * 예: exclusive(box, subscribe) — 「구독」을 연달아 두 번 눌러도 한 번만 돈다
      * @param {HTMLElement} el - 버튼들이 든 칸(카드 또는 목록)  @param {function():Promise} fn
-     * [연계] ← renderCard / renderAdminPanel 의 버튼. fn 을 **누른 그 순간에 바로** 부른다(아이폰 권한 창 — subscribe 주석 참고) */
+     * [연계] ← renderCard / renderAdminPanel 의 버튼. fn 을 **누른 그 순간에 바로** 부른다(아이폰 권한 창 — subscribe 주석 참고)
+     *   잠금은 칸마다 따로다(el.__wptBusy) — 카드의 동작이 끝나지 않고 있어도 목록의 버튼은 눌려야 한다.
+     *   풀 때는 **내가 잠근 버튼만** 푼다 — 동작이 화면을 다시 그렸다면 새 버튼은 그려진 상태(예: 기기 0대라 꺼진 「전체에 보내기」) 그대로 둔다. */
     async function exclusive(el, fn) {
-        if (_busy) return;
-        _busy = true;
-        var lock = function (on) { el.querySelectorAll('button[data-wpt]').forEach(function (b) { b.disabled = on; b.style.opacity = on ? '0.5' : ''; }); };
-        lock(true);
-        try { await fn(); } finally { _busy = false; lock(false); }
+        if (el.__wptBusy) return;
+        el.__wptBusy = true;
+        var locked = [];
+        el.querySelectorAll('button[data-wpt]').forEach(function (b) { if (!b.disabled) { b.disabled = true; b.style.opacity = '0.5'; locked.push(b); } });
+        try { await fn(); } finally {
+            el.__wptBusy = false;
+            locked.forEach(function (b) { b.disabled = false; b.style.opacity = ''; });
+        }
     }
 
     /**
@@ -411,7 +416,12 @@
                 await refresh('');
             }
             // 「받음」은 알림이 뜬 뒤에야 서버에 적힌다 — 조금 뒤에 두 번 다시 본다(화면이 열려 있을 때만).
-            [4000, 12000].forEach(function (ms) { root.setTimeout(function () { if (!_busy) refresh(''); }, delaySec * 1000 + ms); });
+            [4000, 12000].forEach(function (ms) {
+                root.setTimeout(function () {
+                    var box = root.document.getElementById('web-push-test-card');
+                    if (box && !box.__wptBusy) refresh('');   // 다른 동작이 도는 중이면 그 진행 문구를 덮지 않는다
+                }, delaySec * 1000 + ms);
+            });
         } catch (e) {
             console.warn('[웹 푸시 시험] 시험 발송 실패:', e);
             await refresh('시험 발송 실패: ' + (e && e.message));
@@ -492,7 +502,7 @@
                     : rs.length + '대에 보냈습니다. 「받음」은 몇 초 뒤 「새로고침」으로 봅니다.';
             }
             await renderAdminPanel(el, done);
-            root.setTimeout(function () { if (el.isConnected && !_busy) renderAdminPanel(el, ''); }, delaySec * 1000 + 5000);
+            root.setTimeout(function () { if (el.isConnected && !el.__wptBusy) renderAdminPanel(el, ''); }, delaySec * 1000 + 5000);
         } catch (e) {
             console.warn('[웹 푸시 시험] 목록에서 발송 실패:', e);
             await renderAdminPanel(el, '발송 실패: ' + (e && e.message));

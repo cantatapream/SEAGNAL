@@ -367,6 +367,40 @@ const SUB = (n) => ({ endpoint: `https://push.example.test/send/${n}`, keys: { p
     W.register({ subscription: SUB(21), label: '크롬(안드로이드) · 홈 화면 아이콘' }, { file: F9 });   // 지우지 않고 구독 정보만 다시 올림
     timers[0].fn(); await new Promise((r) => setImmediate(r));
     check('예약 중에 같은 브라우저가 구독 정보를 다시 올려도(지우지 않음) 예약은 그대로 나간다', sent.length === 1 && W.readDevices(F9).find((d) => d.id === q3.id).lastSend.ok === true, sent.length);
+    // 두 번째 독립 검토(수정분)가 재현한 것
+    sent = []; timers.length = 0;
+    await W.send({ id: q3.id }, 30, { sendWeb, file: F9, now, setTimer, log: quiet });
+    W.register({ subscription: { endpoint: SUB(21).endpoint, keys: { p256dh: 'Pnew', auth: 'Anew' } }, label: '새 이름표' }, { file: F9 });
+    timers[0].fn(); await new Promise((r) => setImmediate(r));
+    check('★예약 중에 같은 주소로 열쇠가 바뀌어 다시 올라오면 — 옛 열쇠가 아니라 지금 명단의 열쇠·이름표로 보낸다', sent.length === 1 && sent[0].subscription.keys.auth === 'Anew' && /새 이름표/.test(sent[0].payload.body), sent[0] && [sent[0].subscription.keys, sent[0].payload.body]);
+    sent = []; timers.length = 0;
+    await W.send({ id: q3.id }, 30, { sendWeb, file: F9, now, setTimer, log: quiet });
+    await W.send({ id: q3.id }, 10, { sendWeb, file: F9, now, setTimer, log: quiet });
+    timers[0].fn(); await new Promise((r) => setImmediate(r));
+    const afterFirstTimer = sent.length;
+    timers[1].fn(); await new Promise((r) => setImmediate(r));
+    check('같은 기기에 예약을 두 번 걸면 — 앞 예약은 건너뛰고 뒤 예약만 나간다', afterFirstTimer === 0 && sent.length === 1, [afterFirstTimer, sent.length]);
+    const q4 = W.register({ subscription: SUB(22), label: '삼성 인터넷(안드로이드)' }, { file: F9 });
+    sent = []; timers.length = 0;
+    await W.send({ all: true }, 30, { sendWeb, file: F9, now, setTimer, log: quiet });
+    W.unregister({ id: q4.id }, { file: F9 });
+    timers[0].fn(); await new Promise((r) => setImmediate(r));
+    check('「전체」 예약 중 한 대만 지우면 — 남은 기기에는 그대로 나간다', sent.length === 1 && sent[0].subscription.endpoint === SUB(21).endpoint, sent.map((x) => x.subscription.endpoint));
+    sent = [];
+    const midDelete = await W.send({ id: q3.id }, 0, { sendWeb: async (sub, payload, ctx) => { W.unregister({ id: q3.id }, { file: F9 }); return sendWeb(sub, payload, ctx); }, file: F9, now, log: quiet });
+    check('보내는 도중에 그 기기를 지워도 죽지 않는다(푸시는 나갔고, 줄이 없으니 기록도 없다)', midDelete.ok && midDelete.results[0].ok === true && sent.length === 1 && W.readDevices(F9).length === 0, midDelete);
+    const q5 = W.register({ subscription: SUB(23), label: '크롬(안드로이드)' }, { file: F9 });
+    sent = []; timers.length = 0;
+    await W.send({ id: q5.id }, 30, { sendWeb, file: F9, now, setTimer, log: quiet });
+    fs.mkdirSync(F9 + '.tmp');   // 결과를 적지 못하게 만든다(임시 파일 자리에 폴더)
+    let unhandled = 0; const onUnhandled = () => { unhandled++; };
+    process.on('unhandledRejection', onUnhandled);
+    timers[0].fn();
+    for (let i = 0; i < 20; i++) await new Promise((r) => setImmediate(r));
+    process.removeListener('unhandledRejection', onUnhandled);
+    fs.rmdirSync(F9 + '.tmp');
+    check('★예약 발송의 결과를 적다 실패해도(디스크 오류) 잡히지 않은 오류가 새지 않는다 — 새면 서버가 꺼진다', sent.length === 1 && unhandled === 0, [sent.length, unhandled]);
+
     const F10 = path.join(TMP, 'rows.json');
     fs.writeFileSync(F10, JSON.stringify([null, { id: 'x1' }, { id: 'x2', subscription: {} }, 'text', { id: 'ok1', label: '정상', subscription: SUB(31) }]));
     let listed10 = null, listErr = null;
@@ -382,6 +416,7 @@ const SUB = (n) => ({ endpoint: `https://push.example.test/send/${n}`, keys: { p
         /결과 기록이 없습니다/.test(UI.describeLastSend({ requestedAt: T, scheduled: true, delaySec: 30, ok: null }, NOW))
         && !/뒤에 보냅니다$/.test(UI.describeLastSend({ requestedAt: T, scheduled: true, delaySec: 30, ok: null }, NOW)), UI.describeLastSend({ requestedAt: T, scheduled: true, delaySec: 30, ok: null }, NOW));
     check('예약 시각 전이면 그대로 「30초 뒤에 보냅니다」', UI.describeLastSend({ requestedAt: T, scheduled: true, delaySec: 30, ok: null }, T + 5000) === '12:50:03 요청 — 30초 뒤에 보냅니다');
+    check('예약 시각은 지났고 아직 결과가 없는 몇 초 — 「뒤에 보냅니다」가 아니라 「보내는 중」', /30초 뒤 예약\) — 보내는 중/.test(UI.describeLastSend({ requestedAt: T, scheduled: true, delaySec: 30, ok: null }, T + 35000)), UI.describeLastSend({ requestedAt: T, scheduled: true, delaySec: 30, ok: null }, T + 35000));
     check('바로 보낸 것이 한참 「보내는 중」이면 결과 기록이 없다고 말한다', /결과 기록이 없습니다/.test(UI.describeLastSend({ requestedAt: T, scheduled: false, delaySec: 0, ok: null }, NOW)));
     check('★실패로 적혔어도 기기가 받았다고 알려 왔으면 그 사실을 함께 말한다', /실패/.test(UI.describeLastSend({ sentAt: T, ok: false, code: null, ackAt: T + 2000 }, NOW))
         && /12:50:05 기기가 받음/.test(UI.describeLastSend({ sentAt: T, ok: false, code: null, ackAt: T + 2000 }, NOW)), UI.describeLastSend({ sentAt: T, ok: false, code: null, ackAt: T + 2000 }, NOW));
@@ -450,13 +485,14 @@ const SUB = (n) => ({ endpoint: `https://push.example.test/send/${n}`, keys: { p
     // 직접 발송 탭의 표 — 보낸 결과가 실패인데 「보냈습니다」라고 하지 않는다
     const panel = { isConnected: true, innerHTML: '', querySelector: () => ({ value: '0' }) };
     let pButtons = [];
-    panel.querySelectorAll = () => { if (!pButtons.length || pButtons[0].html !== panel.innerHTML) { pButtons = (panel.innerHTML.match(/<button type="button" data-wpt="[^>]*>/g) || []).map((tag) => ({ html: panel.innerHTML, disabled: false, style: {}, getAttribute: (n) => { const m = tag.match(new RegExp(n + '="([^"]*)"')); return m ? m[1] : null; }, addEventListener(_, cb) { this.click = cb; } })); } return pButtons; };
+    panel.querySelectorAll = () => { if (!pButtons.length || pButtons[0].html !== panel.innerHTML) { pButtons = (panel.innerHTML.match(/<button type="button" data-wpt="[^>]*>/g) || []).map((tag) => ({ html: panel.innerHTML, disabled: / disabled/.test(tag), style: {}, getAttribute: (n) => { const m = tag.match(new RegExp(n + '="([^"]*)"')); return m ? m[1] : null; }, addEventListener(_, cb) { this.click = cb; } })); } return pButtons; };
     liveSub = null;
+    let panelDevices = [{ id: 'p1', label: '크롬(안드로이드)', ua: 'UA', pushHost: 'h', registeredAt: T, lastSend: null, isThis: false }];
     let panelSendBody = { ok: true, scheduled: false, results: [{ ok: true }, { ok: false, code: 410, dead: true }] };
     const fetchCard = global.fetch;
     global.fetch = async (url, init) => {
         if (String(url).includes('/send')) { calls.push(String(url)); return { status: 200, ok: true, json: async () => panelSendBody }; }
-        if (String(url).includes('/devices')) return { status: 200, ok: true, json: async () => ({ ok: true, vapidReady: true, serverNow: T, devices: [{ id: 'p1', label: '크롬(안드로이드)', ua: 'UA', pushHost: 'h', registeredAt: T, lastSend: null, isThis: false }] }) };
+        if (String(url).includes('/devices')) return { status: 200, ok: true, json: async () => ({ ok: true, vapidReady: true, serverNow: T, devices: panelDevices }) };
         return fetchCard(url, init);
     };
     global.localStorage.setItem('seagnal_admin_token', 'GOOD');
@@ -468,6 +504,30 @@ const SUB = (n) => ({ endpoint: `https://push.example.test/send/${n}`, keys: { p
     panel.querySelectorAll().find((b) => b.getAttribute('data-wpt') === 'send-all').click();
     for (let i = 0; i < 30; i++) await new Promise((r) => setImmediate(r));
     check('전부 접수됐으면 「2대에 보냈습니다」', /2대에 보냈습니다/.test(panel.innerHTML), panel.innerHTML.slice(-260));
+    unregisterStatus = 200;
+    global.confirm = () => false;
+    const rm1 = panel.querySelectorAll().find((b) => b.getAttribute('data-wpt') === 'remove');
+    const all1 = panel.querySelectorAll().find((b) => b.getAttribute('data-wpt') === 'send-all');
+    rm1.click();
+    for (let i = 0; i < 10; i++) await new Promise((r) => setImmediate(r));
+    check('삭제를 묻는 창에서 「취소」 — 화면을 다시 그리지 않으므로 잠갔던 그 버튼들을 그대로 푼다', rm1.disabled === false && all1.disabled === false && panel.querySelectorAll().includes(rm1), [rm1.disabled, all1.disabled]);
+    global.confirm = () => true;
+    panelDevices = [];
+    rm1.click();
+    for (let i = 0; i < 30; i++) await new Promise((r) => setImmediate(r));
+    const all2 = panel.querySelectorAll().find((b) => b.getAttribute('data-wpt') === 'send-all');
+    check('★마지막 기기를 지운 뒤 — 꺼진 채 그려진 「전체에 보내기」를 잠금 해제가 다시 켜지 않는다', /지웠습니다/.test(panel.innerHTML) && all2 && all2 !== all1 && all2.disabled === true, all2 && all2.disabled);
+    delete global.confirm;
+    // 카드에서 끝나지 않는 동작(권한 창이 닫히지 않는 경우)이 있어도 목록의 버튼은 따로 돈다
+    panelDevices = [{ id: 'p1', label: '크롬(안드로이드)', ua: 'UA', pushHost: 'h', registeredAt: T, lastSend: null, isThis: false }];
+    await UI.renderAdminPanel(panel);
+    await UI.initSettingsCard();
+    global.Notification.permission = 'default'; global.Notification.requestPermission = () => new Promise(() => { });
+    box.querySelectorAll().find((b) => b.getAttribute('data-wpt') === 'subscribe').click();
+    const sendsBefore = calls.filter((u) => u.includes('/send')).length;
+    panel.querySelectorAll().find((b) => b.getAttribute('data-wpt') === 'send-all').click();
+    for (let i = 0; i < 30; i++) await new Promise((r) => setImmediate(r));
+    check('★카드의 동작이 끝나지 않고 있어도 목록의 「전체에 보내기」는 눌린다(잠금은 칸마다 따로)', calls.filter((u) => u.includes('/send')).length === sendsBefore + 1, [sendsBefore, calls.filter((u) => u.includes('/send')).length]);
     global.fetch = realFetch9; global.setTimeout = realTimeout;
     global.localStorage.removeItem('seagnal_admin_token');
     delete global.PushManager; delete global.Notification; delete global.navigator.serviceWorker;
