@@ -268,7 +268,7 @@ bash scripts/refactor/verify_all.sh      # 게이트 + 스위트 전부
 | — | 서버 스모크 (대표 엔드포인트) | (`verify_all.sh` 안에서 바로) |
 | `V6` | API 자식 오염 가드 | (`verify_all.sh` 안에서 바로) |
 
-### ⓑ 테스트 스위트 204 개 — 같은 게이트가 이어서 돈다
+### ⓑ 테스트 스위트 207 개 — 같은 게이트가 이어서 돈다
 
 | 검사 이름 | 무엇을 못박나 |
 |---|---|
@@ -350,6 +350,7 @@ bash scripts/refactor/verify_all.sh      # 게이트 + 스위트 전부
 | `test_tidal_current_day` | 조석 칸 「조류」 줄 계산(정조·가장 센 때)과 그 창구(GET /api/ocean/khoa-stream-day)를 시험한다. |
 | `test_sw_cache_keep` | 배포 뒤 「바뀐 파일만 다시 받기」를 실제 브라우저의 서비스워커로 시험한다. |
 | `test_sw_push_tag` | 웹 알림 이름표(tag) 검사 — client/sw.js 의 push 수신이 알림마다 어떤 이름표를 붙이는가. |
+| `test_web_push_test` | 「웹 푸시 관리자 시험」 검증 |
 | `test_mulddae_lunar` | 물때(1물~14물·조금·무시)와 음력 날짜 계산을 검사한다. |
 | `test_promo_lite` | 공지 목록이 본문(사진 base64) 없이 가볍게 오고, 같은 목록을 두 번씩 받지 않는지 본다(2026-11-28). |
 | `test_survey_launch` | 설문 팝업은 이 기기에서 앱을 3번째 이상 켰을 때만 뜬다(2026-12-05)를 실제 Chromium 으로 index2.html 을 띄워 본다. |
@@ -423,6 +424,7 @@ bash scripts/refactor/verify_all.sh      # 게이트 + 스위트 전부
 | `test_risk_goto_frame` | 「연안 안전 브리핑」 카드의 [위험예측에서 보기 ›](RiskForecast.openAt)로 위험예측을 열었을 때, 고른 해상 칸·연안 관광지가 |
 | `test_usage_briefing_risk_ui` | 사용량 통계 「연안 안전 브리핑」·「위험예측」 두 묶음이 실제 클릭 한 번에 정확히 1건씩(키·건수) 서버로 가는지 실제 Chromium 으로 index2.html 전체를 띄워 눌러 본다. |
 | `test_disk_usage` | 서버 디스크(Fly 볼륨) 사용량 점검(services/disk_usage.js)과 관리자 「저장소」 탭 그리기(admin_collect.js _renderDiskCard·_setStorageBad… |
+| `test_backup_promo_split` | 매일 백업에서 게시물 파일(promo.json)만 「글은 날마다 · 사진은 한 번만」 나눠 올리고, 아무것도 지우지 않는 것(cloud_backup.js backupPromoSplit)을 고정한다. |
 | `test_nariya_autorun` | AI 챗봇 자동 반영(services/nariya_autorun.js)을 고정한다 — 설계안(services/nariya_autorun.design.md) §5 |
 | `test_nariya_pr_merge` | 자동 반영 PR 의 조건부 자동 머지(services/nariya_pr_merge.js)를 고정한다 — 설계안(services/nariya_autorun.design.md) §9 |
 | `test_location_dispatch_reliability` | 위치기반 깨우기(특보·태풍) 발송 신뢰성 + 스냅샷 축약 회귀검사 |
@@ -445,6 +447,7 @@ bash scripts/refactor/verify_all.sh      # 게이트 + 스위트 전부
 | `test_bulletin_escalation` | 격상 가능성(services/bulletin_escalation) 검사 — 통보문 참고사항·날씨해설에서 「풍랑경보로 변경될 가능성」「태풍특보로 변경될 가능성」의 |
 | `test_bulletin_escalation_push` | 격상 가능성 푸시(services/bulletin_escalation_push · push_helpers.generateMessage 'escalation') 검사. |
 | `test_escalation_push_click_ui` | 「격상 가능성」 푸시를 눌러 들어왔을 때를 실제 화면(Chromium)으로 본다 — 받은 해역 중 화면에서 가장 위 카드 하나만 펼쳐지고, |
+| `test_push_history_tabs_ui` | 관리자 「발송 이력」의 분류 칸을 실제 화면(Chromium)으로 본다 — 「격상 가능성」 칸이 있고, 누르면 격상 가능성 안내 푸시 |
 | `test_regional_sea_summary` | 지방청 단기 전망 「해상 기상 요약」 검사 — 바다 항목 뽑기(규칙) · AI 답의 원문 대조(check) · 요약 흐름(없음/요약됨/원문 그대로) · |
 | `test_ai_compare_trial` | 「AI 비교 시험」(services/ai_compare_trial) · 관리자 창구(routes/bulletin_watch) · 화면 카드(client/js/admin/admin_bulletin_a… |
 | `test_bulletin_push` | 통보문 기준 푸시 묶기(services/bulletin_push) 검사 — 통보문 상태의 바뀜이 실제 앱 푸시와 같은 꼴(부모 해역 + 괄호 설명)로 묶이는가. |
