@@ -348,6 +348,10 @@ async function collectOne(anchor, yyyymmdd, opts = {}) {
             try { g = await lookupGridHash(qLat, qLon, yyyymmdd); }
             catch (e) { console.warn('[조석] 격자 검증 조회 실패 — 파일을 그대로 두고 다음에 다시:', e && e.message); }
             if (!g.error && !g.hash) RefCurves.markNoGrid(qLat, qLon, g.code);   // 코드 10(격자 밖)일 때만 기억한다
+            // 진단(읽기 전용 기록): 코드 10 이 아닌 빈 답·조회 실패는 기억되지 않아 밤마다 다시 묻는다 — 어떤 답이었는지 남긴다(RefCurves.noteWhy)
+            if (g.error) RefCurves.noteWhy(qLat, qLon, { why: 'grid_error', code: g.code || null });
+            else if (!g.hash && String(g.code) !== '10') RefCurves.noteWhy(qLat, qLon, { why: 'grid_code', code: g.code || null });
+            else RefCurves.noteWhy(qLat, qLon, null);
         }
         if (g.error) return { anchorId: anchor.id, date: yyyymmdd, status: 'failed', reason: 'grid_lookup_failed' };
         if (!g.hash) {
@@ -775,6 +779,9 @@ function getAnchorReport() {
             origLon: a.lon, origLat: a.lat, // 논리 위치(보간 기준)
             nudged, status, learn: lv
         };
+        const w1 = lv === 'learned' ? null : RefCurves.whyOf(cLat, cLon), w0 = (nudged || status === 'no_grid') ? RefCurves.whyOf(a.lat, a.lon) : null;
+        if (w1) row.learnWhy = w1;   // 수집 좌표에서 못 배운 마지막 까닭
+        if (w0) row.origWhy = w0;    // 제자리 좌표의 격자 조회가 어떤 답이었나
         if (nudged || status === 'no_grid') {
             row.origMemo = RefCurves.isNoGrid(a.lat, a.lon) ? 'fresh' : ngKey.has(RefCurves.keyOf(a.lat, a.lon)) ? 'old' : 'none';
             origMemo[row.origMemo]++;

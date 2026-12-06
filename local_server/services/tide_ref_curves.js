@@ -76,6 +76,32 @@ function saveParams() {
     } catch (e) { console.warn('[tide_ref_curves] 재료 저장 실패:', e.message); }
 }
 
+// [못 배운 까닭 기록 — 2026-12-06 사용자 「진행」] 운영에서 앵커 67곳이 재료를 못 배웠는데 거른 횟수(stats.refused)는 서버가 다시 켜지면 0 이 되고
+//   까닭은 어디에도 남지 않아 가릴 수 없었다. 좌표마다 마지막 까닭을 재료 파일 옆(…_why.json)에 적는다 — 없으면: 왜 못 배웠는지 알 길이 없다.
+//   why: 'rows'(쓸 줄이 1000 미만) · 'ref'(하루치에 기준항 이름이 여럿) · 'shift'(조시차가 한 값이 아님) · 'flat'(기준항 높이가 한 값) · 'fit'(맞춤 잔차 2cm 초과) ·
+//        'grid_code'(격자 조회가 10 아닌 코드로 빈 답) · 'grid_error'(격자 조회 실패). 배우면 지운다. 수집 동작에는 쓰지 않는다(읽기는 진단뿐).
+let _why = null;
+const whyFile = () => PARAMS_FILE.replace(/\.json$/, '') + '_why.json';
+function loadWhy() {
+    if (_why) return _why;
+    try { _why = JSON.parse(fs.readFileSync(whyFile(), 'utf8')) || {}; } catch (e) { _why = {}; }
+    return _why;
+}
+/** 그 좌표의 못 배운 까닭을 적는다(why 가 null 이면 지운다). 예: noteWhy(34.656, 125.424, { why: 'fit', maxRes: 3.1 })
+ *  [연계] ← learnParams · services/tide_field_collector.js collectOne(격자 조회 답) / → whyOf */
+function noteWhy(lat, lon, why) {
+    const W = loadWhy(), k = keyOf(lat, lon);
+    if (!why && !W[k]) return;
+    if (why) W[k] = Object.assign({ at: new Date().toISOString() }, why); else delete W[k];
+    try {
+        fs.mkdirSync(path.dirname(whyFile()), { recursive: true });
+        fs.writeFileSync(whyFile() + '.tmp', JSON.stringify(W));
+        fs.renameSync(whyFile() + '.tmp', whyFile());
+    } catch (e) { console.warn('[tide_ref_curves] 까닭 저장 실패:', e.message); }
+}
+/** 그 좌표에 적힌 마지막 까닭(없으면 null). 예: whyOf(34.656, 125.424) → { at:'2026-12-06T17:03:11.000Z', why:'fit', maxRes:3.1, … } */
+function whyOf(lat, lon) { return loadWhy()[keyOf(lat, lon)] || null; }
+
 /**
  * 그 해 기준항 이름 → 코드 표. 예: indexOf(2027) → Map{'벽파진' → 'SO_0537', …}
  * @param {number} year @returns {Map<string,string>}
@@ -142,21 +168,21 @@ function refValue(code, absMin) {
  */
 function learnParams(lat, lon, items) {
     const rows = (items || []).filter(i => i && i.obsrvnDt && i.slctdDt && i.obsrvnHgt != null && i.slctdHgt != null && !i._synthetic);
-    if (rows.length < 1000) return null;
+    if (rows.length < 1000) { noteWhy(lat, lon, { why: 'rows', rows: rows.length, items: (items || []).length }); return null; }
     const ref = rows[0].obsvtrNm;
-    if (!ref || rows.some(r => r.obsvtrNm !== ref)) { stats.refused++; return null; }
+    if (!ref || rows.some(r => r.obsvtrNm !== ref)) { stats.refused++; noteWhy(lat, lon, { why: 'ref', refs: [...new Set(rows.map(r => r.obsvtrNm))].slice(0, 4) }); return null; }
     const shifts = new Set(rows.map(r => toAbsMin(r.slctdDt) - toAbsMin(r.obsrvnDt)));
-    if (shifts.size !== 1) { stats.refused++; return null; }
+    if (shifts.size !== 1) { stats.refused++; noteWhy(lat, lon, { why: 'shift', ref, shifts: [...shifts].slice(0, 6), kinds: shifts.size }); return null; }
     const shift = [...shifts][0];
     const xs = rows.map(r => parseFloat(r.obsrvnHgt)), ys = rows.map(r => parseFloat(r.slctdHgt)), n = xs.length;
     const mx = xs.reduce((s, x) => s + x, 0) / n, my = ys.reduce((s, y) => s + y, 0) / n;
     let sxy = 0, sxx = 0;
     for (let i = 0; i < n; i++) { sxy += (xs[i] - mx) * (ys[i] - my); sxx += (xs[i] - mx) ** 2; }
-    if (!sxx) { stats.refused++; return null; }
+    if (!sxx) { stats.refused++; noteWhy(lat, lon, { why: 'flat', ref }); return null; }
     const a = sxy / sxx, b = my - a * mx;
     let maxRes = 0;
     for (let i = 0; i < n; i++) maxRes = Math.max(maxRes, Math.abs(ys[i] - (a * xs[i] + b)));
-    if (maxRes > MAX_FIT_RES_CM) { stats.refused++; return null; }
+    if (maxRes > MAX_FIT_RES_CM) { stats.refused++; noteWhy(lat, lon, { why: 'fit', ref, shift, maxRes: +maxRes.toFixed(2), a: +a.toFixed(4), b: +b.toFixed(2) }); return null; }
     const p = { ref, shift, a: +a.toFixed(6), b: +b.toFixed(3), maxRes: +maxRes.toFixed(2), at: new Date().toISOString() };
     const old = loadParams()[keyOf(lat, lon)];
     if (old && !old.noGrid) {   // 다시 배울 때 옛 재료와 견준다 — 그날 높이 범위에서 두 식의 차가 2cm 넘거나 조시차·기준항이 바뀌었으면 남긴다
@@ -170,6 +196,7 @@ function learnParams(lat, lon, items) {
     }
     loadParams()[keyOf(lat, lon)] = p;
     saveParams();
+    noteWhy(lat, lon, null);
     stats.learned++;
     return p;
 }
@@ -243,8 +270,8 @@ function listKeys() {
 
 /** 시험용 — 파일 위치를 바꾸고 메모리를 비운다. */
 function _setPathsForTest(paramsFile, refRoot, volumeRoot) {
-    PARAMS_FILE = paramsFile; REF_ROOT = refRoot; VOLUME_ROOT = volumeRoot || path.join(refRoot, '_volume'); _params = null; _refCache.clear(); _index.clear();
+    PARAMS_FILE = paramsFile; REF_ROOT = refRoot; VOLUME_ROOT = volumeRoot || path.join(refRoot, '_volume'); _params = null; _why = null; _refCache.clear(); _index.clear();
     stats.synth = stats.learned = stats.refused = stats.noCurveDay = stats.fallbackWithParams = 0; stats.missingRef.clear(); stats.noCurveRef.clear(); stats.drift.length = 0;
 }
 
-module.exports = { learnParams, getParams, hasParams, markNoGrid, isNoGrid, synthDay, synthPages, refValue, getStats, listKeys, keyOf, splitOf, _setPathsForTest };
+module.exports = { learnParams, getParams, hasParams, markNoGrid, isNoGrid, synthDay, synthPages, refValue, getStats, listKeys, noteWhy, whyOf, keyOf, splitOf, _setPathsForTest };
