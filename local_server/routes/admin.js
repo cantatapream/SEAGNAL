@@ -1596,6 +1596,10 @@ router.get('/api/admin/storage-usage', async (req, res) => {
             const [files] = await bucket.getFiles();
             let totalSize = 0;
             let latestDate = '';
+            // (2026-12-06) 보관 중인 백업 날짜 수 — cloud_backup.js pruneOldBackups 가 최근 30일치만 남긴다.
+            //   「정리가 돌았다」는 기록이 아니라 버킷에 **지금 실제로 있는** 날짜 폴더를 센다(정리가 실패하면 이 수가 30 을 넘어 화면에 드러난다).
+            const backupDates = new Set();
+            const todayFolderDate = require('../cloud_backup').backupFolderName().slice('backup_'.length);   // 정리와 같은 기준 — 오늘보다 뒤 날짜 폴더는 안 센다
 
             files.forEach(file => {
                 totalSize += parseInt(file.metadata.size || 0);
@@ -1604,7 +1608,10 @@ router.get('/api/admin/storage-usage', async (req, res) => {
                 if (match && match[1] > latestDate) {
                     latestDate = match[1];
                 }
+                const dated = /^backup_(\d{8})\/./.exec(file.name);
+                if (dated && dated[1] <= todayFolderDate) backupDates.add(dated[1]);
             });
+            const oldestDate = [...backupDates].sort()[0] || '';
 
             // 최근 백업 날짜를 읽기 쉬운 형식으로 변환 (20260402 → 2026-04-02)
             const formattedDate = latestDate
@@ -1618,7 +1625,10 @@ router.get('/api/admin/storage-usage', async (req, res) => {
                     limit: 5 * 1024 * 1024 * 1024              // 무료 한도 5GB (바이트)
                 },
                 fileCount: files.length,                       // 총 파일 수
-                latestBackup: formattedDate                    // 가장 최근 백업 날짜
+                latestBackup: formattedDate,                   // 가장 최근 백업 날짜
+                backupDays: backupDates.size,                  // 보관 중인 백업 날짜 수(폴더 수)
+                oldestBackup: oldestDate ? `${oldestDate.slice(0, 4)}-${oldestDate.slice(4, 6)}-${oldestDate.slice(6, 8)}` : '-',
+                keepDays: require('../cloud_backup').KEEP_DAYS // 남겨 두기로 한 일수(30)
             };
         }
     } catch (e) {

@@ -13,6 +13,10 @@
 //   - server.js → const cloudBackup = require('./cloud_backup')
 //                 cron.schedule(..., () => cloudBackup.performBackup())
 //   - cron 호출 시점(매일 KST 00:05)에 첫 require 가 일어나며 사용자 응답에는 영향 없음.
+//   - (2026-12-06) 백업이 끝나면 오래된 날짜 폴더를 지워 최근 30일치만 남긴다 — pruneOldBackups.
+//     사용자 「30일치로 하자」. 종전에는 지우는 코드가 없어 날마다 쌓이기만 했다(무료 한도 5GB — routes/admin.js storage-usage).
+//     화면: 관리자 → 저장소 → Google Cloud Storage 카드의 「보관 중인 백업」(routes/admin.js 가 버킷을 직접 세어 보여 준다).
+//     시험: scripts/test_backup_prune.js
 // ============================================================================
 
 const path = require('path');
@@ -22,6 +26,19 @@ const fs = require('fs');
 const KEY_FILE_PATH = path.join(__dirname, '..', 'secrets', 'serviceAccountKey_Backup.json');
 const BUCKET_NAME = 'seagnal-server-backup'; // 사용자 버킷 이름
 const DATA_DIR = path.join(__dirname, 'data');
+// 남겨 둘 백업 날짜 폴더 수 — 사용자 확정 2026-12-06 「30일치로 하자」
+const KEEP_DAYS = 30;
+
+/**
+ * 오늘(KST)의 백업 폴더 이름. 예: backupFolderName(new Date('2026-12-05T15:05:00Z')) → 'backup_20261206'
+ * @param {Date} [now]
+ * @returns {string}
+ * [연계] ← uploadFile(올릴 자리) · performBackup(정리 기준일)
+ */
+function backupFolderName(now = new Date()) {
+    const kstDate = new Date(now.getTime() + (9 * 60 * 60 * 1000));
+    return `backup_${kstDate.toISOString().split('T')[0].replace(/-/g, '')}`;
+}
 
 // ============================================================================
 // Bucket 인스턴스 lazy 초기화
@@ -68,22 +85,23 @@ function getBucket() {
  * 단일 파일 업로드 함수
  * 로컬 data/ 폴더에 있는 파일을 클라우드 버킷의 backup_YYYYMMDD/ 경로로 업로드한다.
  * 인증키가 없거나 대상 파일이 없으면 조용히 종료한다.
+ * @param {string} fileName 예: 'promo.json'
+ * @param {object} [bucket] 시험용 주입(기본: 실제 버킷)
+ * @param {string} [dataDir] 시험용 주입(기본: data/)
+ * @returns {Promise<'ok'|'skip'|'fail'>} 올림 / 대상 없음 / 실패 — performBackup 이 「실패가 있으면 오래된 사본을 지우지 않는다」에 쓴다
  */
-async function uploadFile(fileName) {
-    const bucket = getBucket();
-    if (!bucket) return;
+async function uploadFile(fileName, bucket = getBucket(), dataDir = DATA_DIR) {
+    if (!bucket) return 'skip';
 
-    const filePath = path.join(DATA_DIR, fileName);
+    const filePath = path.join(dataDir, fileName);
     if (!fs.existsSync(filePath)) {
         // console.log(`ℹ️ 백업 대상 파일 없음: ${fileName}`);
-        return;
+        return 'skip';
     }
 
     try {
         // 클라우드 저장 경로: backup_YYYYMMDD/filename.json
-        const today = new Date();
-        const kstDate = new Date(today.getTime() + (9 * 60 * 60 * 1000));
-        const dateFolder = `backup_${kstDate.toISOString().split('T')[0].replace(/-/g, '')}`;
+        const dateFolder = backupFolderName();
         const destination = `${dateFolder}/${fileName}`;
 
         await bucket.upload(filePath, {
@@ -94,18 +112,93 @@ async function uploadFile(fileName) {
         });
 
         console.log(`✅ [Backup] ${fileName} -> ${destination} 업로드 성공`);
+        return 'ok';
     } catch (e) {
         console.error(`❌ [Backup] ${fileName} 업로드 실패:`, e.message);
+        return 'fail';
     }
+}
+
+/**
+ * 오래된 백업 날짜 폴더를 지워 최근 keep 개(기본 30일치)만 남긴다. ⚠지운 사본은 되돌릴 수 없다.
+ *
+ * 지우는 것: 이름이 정확히 `backup_YYYYMMDD/…` 꼴인 파일 중, 날짜 폴더를 최신순으로 세어 keep 번째 뒤의 폴더에 든 것.
+ * 안 지우는 것(안전 조건):
+ *  - 오늘 폴더가 버킷 목록에 실제로 보이지 않으면 아무것도 지우지 않는다(오늘 백업이 안 올라간 날).
+ *  - 「30일」은 달력이 아니라 **날짜 폴더 개수**다 — 백업이 한동안 멈췄다 다시 돌아도 남은 사본이 30개 밑으로 줄지 않는다.
+ *  - `backup_YYYYMMDD/` 꼴이 아닌 것(다른 이름·맨 위 파일·날짜 자리가 8자리 숫자가 아닌 것)과 오늘보다 뒤 날짜 폴더는 건드리지도 세지도 않는다.
+ *  - 파일 하나를 못 지워도 나머지는 계속 지우고, 못 지운 수를 돌려준다(부르는 쪽이 관리자에게 알린다).
+ *  - 이미 없는 파일(404 — 사람이 먼저 지웠거나 두 곳이 동시에 돎)은 실패로 세지 않는다(ignoreNotFound).
+ *  - 구글 SDK 는 삭제를 다시 시도하지 않는다(@google-cloud/storage 7.19 file.js disableAutoRetryConditionallyIdempotent_ — 독립 검토 확인)
+ *    → 못 지운 것만 끝에 한 번 더 지워 본다. 잠깐의 통신 오류로 「정리 실패」 푸시가 가지 않게.
+ * 예: 폴더 35개(오늘 포함) → 가장 오래된 5개 폴더의 파일을 지움 → { kept: 30, prunedFolders: 5, deleted: 65, failed: 0 }
+ * @param {object} bucket GCS 버킷(getFiles() → [파일들], 파일.name · 파일.delete())
+ * @param {{keep?: number, today?: string}} [opt] today 예: 'backup_20261206'
+ * @returns {Promise<{kept:number, prunedFolders:number, deleted:number, failed:number, skipped?:string, error?:string}>}
+ * [연계] ← performBackup(백업이 실패 없이 끝난 뒤에만) / 시험 scripts/test_backup_prune.js / 화면 routes/admin.js storage-usage(보관 일수)
+ */
+async function pruneOldBackups(bucket, { keep = KEEP_DAYS, today = backupFolderName() } = {}) {
+    const [files] = await bucket.getFiles();
+    const byFolder = new Map();
+    for (const f of files) {
+        const m = /^(backup_\d{8})\/./.exec(f.name);
+        if (!m || m[1] > today) continue;
+        if (!byFolder.has(m[1])) byFolder.set(m[1], []);
+        byFolder.get(m[1]).push(f);
+    }
+    const folders = [...byFolder.keys()].sort().reverse();   // 최신 먼저
+    if (!byFolder.has(today)) return { kept: folders.length, prunedFolders: 0, deleted: 0, failed: 0, skipped: 'no_today_backup' };
+    const doomed = folders.slice(keep).reverse();             // 가장 오래된 것부터 지운다
+    let deleted = 0, failed = 0, error;
+    let todo = [].concat(...doomed.map((folder) => byFolder.get(folder)));
+    for (let round = 0; round < 2 && todo.length; round++) {   // 1회째 + 못 지운 것만 한 번 더
+        const again = []; failed = 0; error = undefined;
+        for (const f of todo) {
+            try { await f.delete({ ignoreNotFound: true }); deleted++; } catch (e) { again.push(f); failed++; error = String((e && e.message) || e).slice(0, 200); }
+        }
+        todo = again;
+    }
+    return Object.assign({ kept: Math.min(folders.length, keep), prunedFolders: doomed.length, deleted, failed }, error ? { error } : {});
+}
+
+// 「오늘 백업이 쓸 만한 사본인가」를 가르는 핵심 파일 — 운영에서는 늘 내용이 있다(게시물 · 푸시 구독자).
+const CORE_FILES = ['promo.json', 'subscriptions.json'];
+
+/**
+ * 서버 자료 폴더의 핵심 파일이 멀쩡한지 본다. 멀쩡하면 '' , 아니면 까닭 한 줄.
+ * 올리기가 「성공」해도 올린 내용이 빈 껍데기일 수 있다 — 디스크가 꽉 차 0바이트로 잘린 날, 볼륨이 안 붙어 자료 폴더가 빈 날.
+ * 그런 날에도 옛 사본을 지우면 30일 뒤에는 좋은 사본이 하나도 안 남는다(독립 검토가 0바이트 파일 하나로 재현) → 그런 날은 지우지 않는다.
+ * 예: promo.json 이 '[]' → 'promo.json 이 비어 있음' · subscriptions.json 없음 → 'subscriptions.json 없음' · 둘 다 내용 있음 → ''
+ * @param {string} dataDir
+ * @returns {string}
+ * [연계] ← performBackup(정리 전) / 시험 scripts/test_backup_prune.js
+ */
+function coreDataProblem(dataDir) {
+    for (const name of CORE_FILES) {
+        const file = path.join(dataDir, name);
+        if (!fs.existsSync(file)) return `${name} 없음`;
+        let v; try { v = JSON.parse(fs.readFileSync(file, 'utf8')); } catch (e) { return `${name} 을 읽을 수 없음(깨짐)`; }
+        const n = Array.isArray(v) ? v.length : (v && typeof v === 'object' ? Object.keys(v).length : 0);
+        if (!n) return `${name} 이 비어 있음`;
+    }
+    return '';
 }
 
 /**
  * 전체 데이터 백업 실행 (주요 파일)
  * server.js 의 cron 에서 매일 KST 00:05 에 호출됨.
+ * 오래된 사본 정리(pruneOldBackups — 최근 30일치만 남김)는 아래가 모두 맞을 때만 한다:
+ *   ① 운영 앱(FLY_APP_NAME === 'seagnal-server') — 같은 인증키를 가진 다른 환경(스테이징·수동 배포)이 운영 사본을 지우지 않게
+ *   ② 올리기가 하나도 실패하지 않았고 하나 이상 올라감  ③ 핵심 파일이 멀쩡함(coreDataProblem)
+ * ②③이 아니면 정리를 건너뛰고 관리자에게 푸시 「백업 확인 필요」 — 백업이 온전하지 않은 날이 조용히 이어지지 않게.
+ * 정리가 실패해도(지울 권한 없음 등) 푸시 「백업 정리 실패」. ①이 아니면 조용히 건너뛴다(운영이 아니니 알릴 일이 아니다).
+ * @param {{bucket?: object, dataDir?: string, push?: function, appName?: string}} [deps] 시험용 주입. 기본: 실제 버킷 · data/ · services/admin_push.js sendAdminPush · FLY_APP_NAME
+ * @returns {Promise<{ok:number, failed:number, prune?:object}|undefined>} 인증키가 없으면 undefined
  */
-async function performBackup() {
-    const bucket = getBucket();
+async function performBackup({ bucket = getBucket(), dataDir = DATA_DIR, push = (t, b, d) => require('./services/admin_push').sendAdminPush(t, b, d), appName = process.env.FLY_APP_NAME } = {}) {
     if (!bucket) return;
+    let ok = 0, failed = 0;
+    const count = (r) => { if (r === 'ok') ok++; else if (r === 'fail') failed++; };
 
     console.log('🔄 [Daily Backup] 클라우드 백업 시작...');
     const targetFiles = [
@@ -124,22 +217,50 @@ async function performBackup() {
     ];
 
     for (const file of targetFiles) {
-        await uploadFile(file);
+        count(await uploadFile(file, bucket, dataDir));
     }
 
     // 설문 응답 파일들 (survey_responses_*.json) 동적 백업
     try {
-        const surveyResponseFiles = fs.readdirSync(DATA_DIR)
+        const surveyResponseFiles = fs.readdirSync(dataDir)
             .filter(f => f.startsWith('survey_responses_') && f.endsWith('.json'));
         for (const file of surveyResponseFiles) {
-            await uploadFile(file);
+            count(await uploadFile(file, bucket, dataDir));
         }
     } catch (e) {
+        failed++;
         console.error('❌ [Backup] 설문 응답 파일 백업 실패:', e.message);
     }
-    console.log('✨ [Daily Backup] 모든 백업 작업 완료');
+    console.log(`✨ [Daily Backup] 모든 백업 작업 완료 — 올림 ${ok} · 실패 ${failed}`);
+
+    // 오래된 사본 정리 — 오늘 백업이 온전할 때만. 온전하지 않은 날 지우면 「쓸 수 있는 사본」이 줄어든다.
+    /** 관리자 푸시(던져도 백업은 끝난다). @param {string} t @param {string} b @param {string} kind @returns {Promise<void>} [연계] ← 바로 아래 */
+    const tell = async (t, b, kind) => { try { await push(t, b, { kind }); } catch (e) { console.error('[Backup] 관리자 푸시 실패:', e && e.message); } };
+    let prune;
+    const problem = failed > 0 ? `올리기 실패 ${failed}건` : (ok === 0 ? '올린 파일이 없음' : coreDataProblem(dataDir));
+    if (problem) {
+        console.warn(`⚠️ [Backup] 오래된 백업 정리 건너뜀 — 오늘 백업이 온전하지 않다(${problem} · 올림 ${ok} · 실패 ${failed})`);
+        prune = { kept: 0, prunedFolders: 0, deleted: 0, failed: 0, skipped: 'backup_incomplete', problem };
+        await tell('백업 확인 필요', `오늘 백업이 온전하지 않습니다(${problem}). 오래된 백업 사본은 지우지 않았습니다 — 서버 자료와 관리자 → 저장소를 확인하세요.`, 'backup_incomplete');
+    } else if (appName !== 'seagnal-server') {
+        console.log(`ℹ️ [Backup] 오래된 백업 정리 건너뜀 — 운영 앱이 아님(${appName || 'FLY_APP_NAME 없음'})`);
+        prune = { kept: 0, prunedFolders: 0, deleted: 0, failed: 0, skipped: 'not_production' };
+    } else {
+        try {
+            prune = await pruneOldBackups(bucket);
+            console.log(`🧹 [Backup] 오래된 백업 정리 — 남김 ${prune.kept}일치 · 지운 폴더 ${prune.prunedFolders} · 지운 파일 ${prune.deleted} · 못 지움 ${prune.failed}${prune.skipped ? ' · 건너뜀 ' + prune.skipped : ''}`);
+        } catch (e) {
+            prune = { kept: 0, prunedFolders: 0, deleted: 0, failed: 1, error: String((e && e.message) || e).slice(0, 200) };
+            console.error('❌ [Backup] 오래된 백업 정리 실패:', prune.error);
+        }
+        if (prune.failed > 0) await tell('백업 정리 실패', `오래된 백업 사본을 지우지 못했습니다(${prune.error || '원인 모름'}). 백업 저장소가 계속 쌓입니다 — 관리자 → 저장소에서 확인하세요.`, 'backup_prune');
+    }
+    return { ok, failed, prune };
 }
 
 module.exports = {
-    performBackup
+    performBackup,
+    pruneOldBackups,
+    backupFolderName,
+    KEEP_DAYS
 };
