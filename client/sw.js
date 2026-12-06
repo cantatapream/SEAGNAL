@@ -49,6 +49,7 @@
  *   - 해시 목록: local_server/scripts/build_sw_manifest.js (Dockerfile 이 bump_cache_version.js 다음에 돌린다)
  *   - 시험: local_server/scripts/test_sw_cache_keep.js (실제 브라우저)
  *   - 푸시 발송: routes/push.js + push_sender.js
+ *   - 웹 푸시 관리자 시험(2026-12-06): 시험 푸시의 번호(ackId)를 POST /api/web-push-test/ack 로 알린다 — local_server/services/web_push_test.js · 화면 js/push/web_push.js
  *
  * [초보자를 위한 안내]
  * "서비스 워커(Service Worker)" 는 웹 페이지와 네트워크 사이에 위치하는
@@ -353,16 +354,24 @@ self.addEventListener('push', (event) => {
         const title = payload.title || '기상특보 알림';
         const options = {
             body: payload.body || '새로운 특보가 발표되었습니다.',
-            icon: 'icon-192.png', // 앱 아이콘 경로
-            badge: 'icon-192.png', // 상단바 작은 아이콘
+            // 2026-12-06: 종전 'icon-192.png' 는 없는 파일이었다(운영 404 확인) — 실제 있는 아이콘으로.
+            icon: '/assets/android-launchericon-192-192.png', // 앱 아이콘
+            badge: '/assets/android-launchericon-192-192.png', // 상단바 작은 아이콘
             vibrate: [200, 100, 200],
             data: { url: payload.url || '/' },
             tag: notificationTag(title, payload.body || ''), // 내용이 다른 알림은 따로 쌓이고, 같은 알림만 덮인다(아래 notificationTag)
             renotify: true // tag가 같아도 다시 진동/알림
         };
 
+        // [웹 푸시 관리자 시험 2026-12-06] 시험 푸시에는 서버가 번호(ackId)를 실어 보낸다 — 알림을 띄우면서 그 번호를 서버에 알려
+        //   관리자 표에 「받음」이 찍히게 한다(local_server/services/web_push_test.js ack). 실제 특보 푸시에는 번호가 없어 아무것도 보내지 않는다.
+        //   알리는 데 실패해도 알림은 뜬다.
+        const acked = payload.ackId
+            ? fetch('/api/web-push-test/ack', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ackId: payload.ackId }) })
+                .catch((e) => console.warn('[SW] 시험 푸시 받음 알림 실패:', e && e.message))
+            : Promise.resolve();
         event.waitUntil(
-            self.registration.showNotification(title, options)
+            Promise.all([self.registration.showNotification(title, options), acked])
         );
     } catch (e) {
         console.error('Push parse error:', e);

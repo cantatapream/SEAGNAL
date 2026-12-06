@@ -2620,6 +2620,11 @@
     <link rel="icon" type="image/png" sizes="48x48" href="./assets/android-launchericon-48-48.png">
     <link rel="icon" type="image/png" sizes="96x96" href="./assets/android-launchericon-96-96.png">
     <link rel="apple-touch-icon" sizes="192x192" href="./assets/android-launchericon-192-192.png">
+    <!-- [웹 푸시 관리자 시험 2026-12-06] 홈 화면 추가용 설정 파일 연결 — 아이폰은 「홈 화면에 추가」한 아이콘(이 파일의 display:standalone)에서만 웹 푸시가 된다.
+         이 연결로 안드로이드 브라우저가 「앱 설치」를 스스로 권할 수 있어, 그 권유는 띄우지 않게 한다(사용자 2026-12-06 「추천대로」 — 브라우저 메뉴의 「홈 화면에 추가」는 그대로 된다).
+         앱(안드로이드 패키지)의 화면에는 영향이 없다. -->
+    <link rel="manifest" href="/manifest.json">
+    <script>window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); });</script>
 
     <!-- Fonts (자체 호스팅 — A안 단위 2-C 적용)
          이전: Google Fonts 외부 CDN (fonts.googleapis.com / fonts.gstatic.com)
@@ -5729,7 +5734,7 @@
     <script src="js/forecast/alerts/alert_history.js?v=ZoneSplit2_20261128"></script>
     <script src="js/forecast/alerts/render_coastal.js"></script>
     <script src="js/forecast/alerts/marine.js?v=20261018sb20"></script>
-    <script src="js/settings/settings.js?v=ZoneSplit2_20261128"></script>
+    <script src="js/settings/settings.js?v=WebPushTest_20261206"></script>
     <script src="js/location-alert/location_alert_core.js"></script>
     <script src="js/location-alert/location_alert_background.js"></script>
     <script src="js/location-alert/location_alert_runtime.js"></script>
@@ -5858,7 +5863,9 @@
     <script src="js/engagement/report_user.js"></script>
     <script src="js/engagement/survey_user.js?v=Launch3_20261205"></script>
     <script src="js/settings/zone_guide.js?v=ZoneSplit2_20261128"></script>
-    <script src="js/push/alert_push.js?v=HistSave_20261206"></script>
+    <!-- 웹 푸시 관리자 시험(설정 창 카드 + 직접 발송 탭의 시험 기기 목록) — admin.js 다음 · alert_push.js 이전 -->
+    <script src="js/push/web_push.js?v=WebPushTest_20261206"></script>
+    <script src="js/push/alert_push.js?v=WebPushTest_20261206"></script>
     <script src="js/shared/ui/ui_modal.js"></script>
     <!-- 내 위치(GPS) 버튼 진행 토스트 — 「위치정보를 확인하고 있어요」 스피너 → 초록 체크 → fade out (2026-11-18)
          버튼을 누를 때 호출되므로 위치 버튼 처리 파일들보다 늦게 로드돼도 된다. -->
@@ -6610,6 +6617,8 @@
 
                 <!-- 1. 관심 해역 설정 탭 -->
                 <div id="tab-zones" class="settings-tab-content active">
+                    <!-- 웹 푸시 구독 카드(관리자 시험) — 앱이 아닌 브라우저 + 관리자 열쇠가 유효할 때만 js/push/web_push.js initSettingsCard 가 채우고 보인다 -->
+                    <div id="web-push-test-card" hidden></div>
                     <div id="interest-area-card"
                         style="margin: 15px; background: rgba(30, 41, 59, 0.4); border-radius: 12px; border: 1px solid rgba(255, 255, 255, 0.08); overflow: hidden; backdrop-filter: blur(10px);">
                         <div style="padding: 18px 18px 12px 18px; border-bottom: 1px solid rgba(255, 255, 255, 0.05);">

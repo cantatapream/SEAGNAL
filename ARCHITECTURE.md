@@ -2,7 +2,7 @@
 
 > 이 문서 하나로 앱의 전체 구조·중점 원칙·각 파일의 특징을 파악할 수 있습니다.
 > 자동 생성: `node scripts/refactor/gen_architecture.js > ARCHITECTURE.md` (구조 변경 시 재생성)
-> 마지막 생성 기준: 프론트 JS 141개 · 코드 추가·수정 규칙은 `DEVELOPMENT_GUIDE.md` 참고.
+> 마지막 생성 기준: 프론트 JS 142개 · 코드 추가·수정 규칙은 `DEVELOPMENT_GUIDE.md` 참고.
 
 ---
 
@@ -196,7 +196,8 @@ client/js/
 ├── onboarding/
 │   └── zone_setup.js
 ├── push/  ← ⚡ 푸시 알림
-│   └── alert_push.js
+│   ├── alert_push.js
+│   └── web_push.js
 ├── settings/  ← ⚡ 설정
 │   ├── settings.js
 │   └── zone_guide.js
@@ -533,6 +534,7 @@ client/js/
 | 파일 | 역할 |
 |------|------|
 | `alert_push.js` | 해양특보 알림 관리 모달 (발표/발효/해제/격상/직접발송/이력) |
+| `web_push.js` | 「웹 푸시 관리자 시험」 화면 — 앱이 아닌 브라우저로 들어온 **관리자에게만** 설정 창에 웹 푸시 구독 카드를 보이고, |
 
 ### `client/js/settings/`
 
@@ -571,7 +573,7 @@ client/js/
 ## 5. 서버 구조 (요약)
 
 - `local_server/routes/` (43) — Express API 라우트
-- `local_server/services/` (142) — 서버 서비스(캐시·푸시·수집 등)
+- `local_server/services/` (143) — 서버 서비스(캐시·푸시·수집 등)
 - `local_server/scheduler.js` — 크롤러·수집 스케줄러
 - `local_server/data/` — 런타임 데이터 (Fly 볼륨 /app/local_server/data — 경로 변경 금지)
 - 예외: `services/typhoon_radius.js`·`typhoon_message.js` 는 서버·클라 공용 —

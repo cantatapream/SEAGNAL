@@ -1537,6 +1537,10 @@ reach_eval 20→**18** · xref 0. **기준선은 하나도 건드리지 않았�
 ## 작업 로그 (append-only · 최신이 위)
 > 형식: `### [YYYY-MM-DD HH:MM KST] 🟢착수 / ✅완료 — 제목` + 무엇을·어떻게·진행률·다음.
 
+### [2026-12-06 12:47 KST] 🟢착수 — 웹 푸시 — 관리자 시험 단계(1단계) 구현
+사용자 승인(추천대로): ①시험 구독은 실제 구독자 명단(subscriptions.json)과 분리한 별도 파일 ②index2.html 에 manifest 연결(아이폰 홈 화면 경로 시험용, 설치 권유가 뜨면 막는다) ③기기가 실제로 받았다는 기록(ack). 만들 것: client/js/push/web_push.js(설정 카드 — 앱이 아닌 브라우저 + 관리자 열쇠 유효일 때만), services/web_push_test.js + 관리자 전용 창구(등록·해지·목록·발송), 관리자 센터 직접 발송 탭의 시험 기기 표, sw.js 아이콘 경로(404) 수정, 검사 등록. 일반 사용자·앱 화면은 그대로. 2단계(일반 공개·/api/unsubscribe 오류 수정)는 사용자가 휴대폰 시험을 마친 뒤.
+
+
 ### [2026-12-06 10:41 KST] ✅완료 — 기준점 67곳 못 배운 원인 조사 — 1차(원인 미확정) + 까닭 기록 추가(브랜치)
 확인한 것: ①남는 재료 97개는 고장이 아니다 — 간출암·제주 고립판정 수집기도 같은 학습을 쓴다(hazard_rocks_tide_collector.js:178 · jeju_isolation_tide_collector.js:173). ②수집 좌표와 조회 좌표는 같다(둘 다 probe override) — 좌표 어긋남 가설 기각. ③운영 실측 교차표: learn=none 65곳(보정 이동) = origMemo none 65곳과 정확히 겹침, 배운 보정 이동 43곳 중 42곳은 origMemo fresh. ④저장된 곡선(/api/tide-field/debug, 60분 간격)에서 바닥에 잘린 흔적 없음 — 갯벌 잘림 가설은 뒷받침 못 얻음. 원인은 미확정(거부 사유가 서버에 안 남고, 이 환경에서 TideBED 호출은 02:40~06:50 KST 만). 조치: tide_ref_curves.noteWhy/whyOf 로 좌표마다 못 배운 까닭을 tide_ref_params_why.json 에 남기고 앵커 목록이 learnWhy·origWhy 로 돌려주게 함(읽기 전용 진단). test_tide_ref_curves 16 PASS. 브랜치에만 올림 — main 병합은 사용자 승인 대기. 병합되면 12-07 02:00 수집 뒤 /api/tide-field/anchors 의 learnWhy·origWhy 를 집계해 보고.
 
