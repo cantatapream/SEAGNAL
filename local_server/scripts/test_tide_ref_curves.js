@@ -111,6 +111,30 @@ check('C1 격자 없음 기억 — 코드 10 만 · 7일 · 재료가 있는 좌
     RC.markNoGrid(LAT, LON, '10');
     assert.ok(RC.hasParams(LAT, LON), '재료 좌표는 격자 없음으로 덮지 않음');
 });
+check('C1-1 진단 — listKeys 가 재료 좌표와 격자 없음 좌표를 갈라 주고(기한 지난 것도), 앵커 목록이 그것으로 배움 여부를 붙인다', () => {
+    const k = RC.listKeys();
+    assert.ok(k.params.includes(RC.keyOf(LAT, LON)) && !k.noGrid.includes(RC.keyOf(LAT, LON)), '재료 좌표');
+    assert.ok(k.noGrid.includes(RC.keyOf(36, 126)) && !k.params.includes(RC.keyOf(36, 126)), '8일 지난 격자 없음 기억도 목록에는 있다');
+    const s = fs.readFileSync(path.join(__dirname, '../services/tide_field_collector.js'), 'utf8');
+    assert.ok(/learn: lv/.test(s) && /RefCurves\.hasParams\(cLat, cLon\) \? 'learned'/.test(s), '앵커마다 learn 을 수집 좌표(보정 반영)로 가린다');
+    assert.ok(/return \{ count: anchors\.length, secured, nudged: nudgedCount, learn, origMemo, paramKeys/.test(s), '합계를 함께 돌려준다');
+});
+check('C1-2 진단 — 못 배운 까닭을 좌표마다 남기고(서버가 다시 켜져도 남게 파일로), 배우면 지운다', () => {
+    const la = 35.5, lo = 126.1, day = tidebedDay('20270124');
+    assert.equal(RC.whyOf(la, lo), null);
+    RC.learnParams(la, lo, day.slice(0, 500));
+    assert.equal(RC.whyOf(la, lo).why, 'rows'); assert.equal(RC.whyOf(la, lo).rows, 500);
+    RC.learnParams(la, lo, day.map((x, i) => (i === 7 ? { ...x, obsvtrNm: '다른항' } : x)));
+    assert.equal(RC.whyOf(la, lo).why, 'ref'); assert.ok(RC.whyOf(la, lo).refs.includes('다른항'));
+    RC.learnParams(la, lo, day.map((x, i) => (i % 2 ? { ...x, slctdHgt: String(+x.slctdHgt + 9) } : x)));
+    assert.equal(RC.whyOf(la, lo).why, 'fit'); assert.ok(RC.whyOf(la, lo).maxRes > 2);
+    RC._setPathsForTest(path.join(tmp, 'params.json'), tmp);
+    assert.equal(RC.whyOf(la, lo).why, 'fit', '다시 켜져도(메모리를 비워도) 파일에서 읽는다');
+    assert.ok(RC.learnParams(la, lo, day), '온전한 하루치는 배운다');
+    assert.equal(RC.whyOf(la, lo), null, '배우면 까닭을 지운다');
+    const s = fs.readFileSync(path.join(__dirname, '../services/tide_field_collector.js'), 'utf8');
+    assert.ok(/noteWhy\(qLat, qLon, \{ why: 'grid_code'/.test(s) && /row\.learnWhy = w1/.test(s) && /row\.origWhy = w0/.test(s), '수집기가 격자 답을 남기고 앵커 목록이 까닭을 붙인다');
+});
 check('C2 재료는 60일 지나면 무효(다시 배우게 — 사용자 결정 2026-12-05 「60일마다 하자」) · 다시 배울 때 2cm 넘게 바뀌면 drift 에 남는다', () => {
     const P = JSON.parse(fs.readFileSync(path.join(tmp, 'params.json'), 'utf8'));
     // 30·59일 지난 재료는 아직 쓴다
