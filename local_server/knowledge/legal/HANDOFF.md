@@ -1537,6 +1537,10 @@ reach_eval 20→**18** · xref 0. **기준선은 하나도 건드리지 않았�
 ## 작업 로그 (append-only · 최신이 위)
 > 형식: `### [YYYY-MM-DD HH:MM KST] 🟢착수 / ✅완료 — 제목` + 무엇을·어떻게·진행률·다음.
 
+### [2026-12-07 03:31 KST] ✅완료 — 기준점 못 배운 까닭 — 12-07 02:00 수집 뒤 집계(03:30 KST)
+운영 실측: learn 배움 239(+2: A0149·A0197) · 없음 65(전부 보정 이동) · 자료없음 11. 65곳 모두 learnWhy·origWhy 가 비어 있다 = 어젯밤 그 좌표에서 학습 거부도, 제자리 격자 조회의 빈 답·실패도 없었다. 코드상 그 조합이 나오는 길은 하나 — collectOne 이 제자리 좌표에 재료가 있어(hasParams(qLat,qLon)) 격자 조회·보정 이동을 건너뛰고 제자리 좌표로 만든 경우. 셈 대조: 남는 재료 99 = 못배움 65곳의 제자리 좌표(고유 65, 다른 앵커 수집좌표와 겹침 0) + 34(간출암 17 + 제주 고립판정 격자로 추정 — 34 의 내역은 세지 않았다). ★따라서 65곳은 「못 배움」이 아니라 내 진단 표시(getAnchorReport)가 옛 보정 좌표(probe override)로 봐서 생긴 오표시일 가능성이 높다 — 직접 확인은 표시를 「제자리 좌표 재료 먼저」로 고쳐야 가능(미실시, 사용자 승인 대기). 별건으로 드러난 것: status.refCurve.fallbackWithParams 9 · missingRef [어청도, 향화도항, 영광] — 재료는 있는데 기준항 1년치 곡선 파일이 없어 TideBED 로 되돌아간 건(서버 20:36 KST 재시작 이후 누계). synth 336 · learned 12 · refused 0 · params 334 · noGrid 60. 코드 변경 없음.
+
+
 ### [2026-12-06 10:41 KST] ✅완료 — 기준점 67곳 못 배운 원인 조사 — 1차(원인 미확정) + 까닭 기록 추가(브랜치)
 확인한 것: ①남는 재료 97개는 고장이 아니다 — 간출암·제주 고립판정 수집기도 같은 학습을 쓴다(hazard_rocks_tide_collector.js:178 · jeju_isolation_tide_collector.js:173). ②수집 좌표와 조회 좌표는 같다(둘 다 probe override) — 좌표 어긋남 가설 기각. ③운영 실측 교차표: learn=none 65곳(보정 이동) = origMemo none 65곳과 정확히 겹침, 배운 보정 이동 43곳 중 42곳은 origMemo fresh. ④저장된 곡선(/api/tide-field/debug, 60분 간격)에서 바닥에 잘린 흔적 없음 — 갯벌 잘림 가설은 뒷받침 못 얻음. 원인은 미확정(거부 사유가 서버에 안 남고, 이 환경에서 TideBED 호출은 02:40~06:50 KST 만). 조치: tide_ref_curves.noteWhy/whyOf 로 좌표마다 못 배운 까닭을 tide_ref_params_why.json 에 남기고 앵커 목록이 learnWhy·origWhy 로 돌려주게 함(읽기 전용 진단). test_tide_ref_curves 16 PASS. 브랜치에만 올림 — main 병합은 사용자 승인 대기. 병합되면 12-07 02:00 수집 뒤 /api/tide-field/anchors 의 learnWhy·origWhy 를 집계해 보고.
 
