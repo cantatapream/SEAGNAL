@@ -386,7 +386,7 @@ router.post('/api/push-custom', requireAdminOrInternal, async (req, res) => {
                     // 발표 관련 (publish, 격상/격하 발표, 발효시각 변경)
                     //   child_time_ef_change(수정 #3 자식 단독 발효시각 변경)도 발표(announce) 계열.
                     if (opts.announce === false &&
-                        ['publish', 'level_upgrade_publish', 'level_downgrade_publish', 'type_upgrade_publish', 'type_downgrade_publish', 'time_ef_change', 'child_time_ef_change'].includes(tid)) {   // type_* = 종류 격상/격하(풍랑경보→태풍주의보) — 2026-11-17 적대검증: 빠져 있어 「발표 알림 끔」 사용자에게도 갔다
+                        ['publish', 'level_upgrade_publish', 'level_downgrade_publish', 'type_upgrade_publish', 'type_downgrade_publish', 'time_ef_change', 'child_time_ef_change', 'escalation', 'escalation_change'].includes(tid)) {   // type_* = 종류 격상/격하(풍랑경보→태풍주의보) — 2026-11-17 적대검증: 빠져 있어 「발표 알림 끔」 사용자에게도 갔다
                         return;
                     }
                     // 발효 관련 (active, 격상/격하 발효, 해제시각 변경)
@@ -445,8 +445,14 @@ router.post('/api/push-custom', requireAdminOrInternal, async (req, res) => {
                 try {
                     // URL 파라미터 구성 (개인화 정보 포함)
                     const params = new URLSearchParams();
-                    params.append('popup', 'true');
-                    if (isManualGroupSend && payload) {
+                    // [격상 가능성 2026-12-05] 이 푸시는 「특보 발생」 팝업을 띄우지 않고 그 해역 카드를 연다 — popup·alertType 을 넣지 않는다
+                    //   (없으면: 이 갈래를 모르는 옛 화면 코드가 「…에 풍랑경보가 발생했습니다」 팝업을 띄운다). client/fix_popup_logic.js checkForPushPopup 이 status 로 읽는다.
+                    const isEscalation = isManualGroupSend && payload && (payload.templateId === 'escalation' || payload.templateId === 'escalation_change');
+                    if (isEscalation) {
+                        params.append('status', payload.templateId);
+                        params.append('zones', userFilteredItems.flatMap(i => i.zones).join(','));
+                    } else params.append('popup', 'true');
+                    if (isManualGroupSend && payload && !isEscalation) {
                         const fullAlertType = (payload.typeName || '') + (payload.level ? payload.level : '');
                         params.append('alertType', fullAlertType);
                         params.append('status', payload.templateId);
@@ -475,7 +481,8 @@ router.post('/api/push-custom', requireAdminOrInternal, async (req, res) => {
                         'time_ef_change', 'time_yn_change',
                         'child_time_ef_change', 'child_time_yn_change',
                         'time_yn_confirm',
-                        'ef_extend', 'yn_extend'
+                        'ef_extend', 'yn_extend',
+                        'escalation', 'escalation_change'   // 격상 가능성 — 시점이 다른 해역 3~4곳이면 165자를 넘는다(끝줄 ※ 는 마지막 쪽에 붙는다)
                     ];
                     const shouldPaginate = isManualGroupSend && payload &&
                         PAGINATE_TIDS.includes(payload.templateId);
@@ -551,8 +558,14 @@ router.post('/api/push-custom', requireAdminOrInternal, async (req, res) => {
         if (deadSubscriptionsFound && !adminToken) {
             // 지우기·사건 기록은 services/subscriber_audit.js removeDead 가 한다(매일 점검과 같은 기준).
             const deadTokens = new Set(subs.filter(u => u._isDead).map(u => u.type === 'fcm' ? u.token : (u.subscription ? u.subscription.endpoint : null)));
-            const rm = subscriberAudit.removeDead(deadTokens);
-            console.log(`🧹 [Push/Manual] 만료된 구독 데이터 ${rm.removed}건 정리 완료`);
+            //   ★정리에 실패해도 「보냈다」고 답한다(독립 검토 2026-12-06) — 여기도 「보낸 뒤」다. 없으면: 저장 공간이 꽉 찬 채 만료 토큰이 하나라도 있으면
+            //   500 → push_sender 가 pending 에 넣어 매 주기 같은 푸시를 다시 보낸다(만료 토큰이 안 지워지니 계속). 못 지운 구독은 매일 점검(subscriber_audit)이 다시 본다.
+            try {
+                const rm = subscriberAudit.removeDead(deadTokens);
+                console.log(`🧹 [Push/Manual] 만료된 구독 데이터 ${rm.removed}건 정리 완료`);
+            } catch (deadErr) {
+                console.error('⚠ [Push] 발송은 끝났으나 만료 구독 정리 실패 — 다시 보내지 않도록 계속한다:', deadErr && deadErr.message);
+            }
         }
 
         // 관리자 테스트 모드에서는 히스토리 기록 생략
@@ -562,46 +575,57 @@ router.post('/api/push-custom', requireAdminOrInternal, async (req, res) => {
         }
 
         // [History Save]
-        let histTitle = title;
-        let histContent = content;
-        let histTarget = targetZones;
+        //   ★여기서 실패해도 「보냈다」고 답한다(2026-12-06, 사용자 확정 "고치자"). 푸시는 위에서 이미 휴대폰으로 나갔다.
+        //   종전에는 기록 파일이 깨졌거나(JSON.parse) 저장이 막히면(writeFileSync) 바깥 catch 로 빠져 500 으로 답했고,
+        //   push_sender.sendToApi 가 그것을 「못 보냈다」로 읽어 pending 에 넣은 뒤 24시간 동안 매 주기 같은 푸시를 다시 보냈다.
+        //   이 길은 깨진 기록 파일을 덮어쓰지 않는다(다만 위치기반·태풍 반경 발송의 recordHistory 는 깨진 파일을 빈 목록으로 보고 새로 쓴다 — 기존 동작).
+        //   기록을 못 남긴 것은 서버 로그와 응답의 historySaved:false 로 알린다(관리자가 직접 보낸 때는 화면 알림에 한 줄).
+        let historySaved = true;
+        try {
+            let histTitle = title;
+            let histContent = content;
+            let histTarget = targetZones;
 
-        if (isManualGroupSend && payload) {
-            const gen = generateMessage(payload);
-            histTitle = gen.title;
-            histContent = gen.body;
-            histTarget = payload.items.flatMap(i => i.zones).join(', ');
+            if (isManualGroupSend && payload) {
+                const gen = generateMessage(payload);
+                histTitle = gen.title;
+                histContent = gen.body;
+                histTarget = payload.items.flatMap(i => i.zones).join(', ');
+            }
+
+            let history = [];
+            if (fs.existsSync(HISTORY_FILE)) {
+                history = JSON.parse(fs.readFileSync(HISTORY_FILE, 'utf8'));
+            }
+
+            const kstDate = new Date(Date.now() + (9 * 60 * 60 * 1000));
+            const timeStr = kstDate.toISOString().replace('T', ' ').substring(2, 16).replace(/-/g, '.');
+
+            const newLog = {
+                id: Date.now() + Math.floor(Math.random() * 1000),
+                time: timeStr,
+                title: histTitle,
+                content: histContent,
+                target: histTarget,
+                count: successCount,
+                status: 'sent',
+                type: req.body.type || 'manual',
+                tab: isManualGroupSend
+                    ? (payload.templateId && (payload.templateId.startsWith('level_') || payload.templateId.startsWith('type_'))   // 격상 가능성 안내(escalation…)는 여기 넣지 않는다 — 관리자 「격상/격하」 카드가 태풍 격상을 「발송완료」로 잘못 본다(독립 검토 2026-12-05)도 이 탭(2026-12-05) · 종류 격상/격하도 관리자 「격상/격하」 탭으로(2026-11-17)
+                        ? 'level'
+                        : (['time_ef_change', 'time_yn_change', 'child_time_ef_change', 'child_time_yn_change'].includes(payload.templateId)
+                            ? 'change-time'
+                            : (payload.templateId || 'active')))
+                    : 'custom',
+                tmRef: isManualGroupSend ? (payload.items[0].tmFc || payload.items[0].tmEf || '') : ''
+            };
+            history.unshift(newLog);
+            if (history.length > 500) history = history.slice(0, 500);
+            fs.writeFileSync(HISTORY_FILE, JSON.stringify(history, null, 2));
+        } catch (histErr) {
+            historySaved = false;
+            console.error('⚠ [Push] 발송은 끝났으나 발송 기록 저장 실패 — 다시 보내지 않도록 성공으로 답한다:', histErr && histErr.message);
         }
-
-        let history = [];
-        if (fs.existsSync(HISTORY_FILE)) {
-            history = JSON.parse(fs.readFileSync(HISTORY_FILE, 'utf8'));
-        }
-
-        const kstDate = new Date(Date.now() + (9 * 60 * 60 * 1000));
-        const timeStr = kstDate.toISOString().replace('T', ' ').substring(2, 16).replace(/-/g, '.');
-
-        const newLog = {
-            id: Date.now() + Math.floor(Math.random() * 1000),
-            time: timeStr,
-            title: histTitle,
-            content: histContent,
-            target: histTarget,
-            count: successCount,
-            status: 'sent',
-            type: req.body.type || 'manual',
-            tab: isManualGroupSend
-                ? (payload.templateId && (payload.templateId.startsWith('level_') || payload.templateId.startsWith('type_'))   // 종류 격상/격하도 관리자 「격상/격하」 탭으로(2026-11-17)
-                    ? 'level'
-                    : (['time_ef_change', 'time_yn_change', 'child_time_ef_change', 'child_time_yn_change'].includes(payload.templateId)
-                        ? 'change-time'
-                        : (payload.templateId || 'active')))
-                : 'custom',
-            tmRef: isManualGroupSend ? (payload.items[0].tmFc || payload.items[0].tmEf || '') : ''
-        };
-        history.unshift(newLog);
-        if (history.length > 500) history = history.slice(0, 500);
-        fs.writeFileSync(HISTORY_FILE, JSON.stringify(history, null, 2));
 
         // [push_counter] 누적 카운터 증가 — history 500 한도 우회.
         try {
@@ -611,7 +635,7 @@ router.post('/api/push-custom', requireAdminOrInternal, async (req, res) => {
         // [발송 요약] 성공/실패 집계 — 토큰별 상세는 위 [Push/send]·[Push/web] 로그 참조.
         console.log(`[Push/summary] tid=${isManualGroupSend && payload ? (payload.templateId || 'group') : 'custom'} success=${successCount} fail=${failCount}`);
 
-        res.json({ success: true, successCount, failCount });
+        res.json(historySaved ? { success: true, successCount, failCount } : { success: true, successCount, failCount, historySaved: false });
     } catch (e) {
         console.error('커스텀 푸시 발송 실패:', e);
         res.status(500).json({ error: e.message });

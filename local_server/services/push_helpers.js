@@ -468,6 +468,20 @@ function generateMessage(filteredPayload) {
         items.forEach(i => i.zones.forEach(z => { if (!allZones.includes(z)) allZones.push(z); }));
         genBody = `ㅇ${allZones.map(decorateZone).join(', ')}`;
     }
+    // [격상 가능성 2026-12-05] 「풍랑경보·태풍특보로 변경될 가능성」 안내 — services/bulletin_escalation_push 가 만든 묶음.
+    //   사용자 확정 문구: 제목 「🔺 풍랑 경보 격상 가능성」(내용이 바뀐 안내는 뒤에 「(시점 변경)」) · 「   - 예상시점 : …」(없으면 「정보 없음」) ·
+    //   끝줄 「※ 기상청 통보문 기준 · 발효 여부와 시점은 바뀔 수 있음」(날씨해설이면 「기상청 단기 해상 전망 기준」, 태풍은 「태풍 진로에 따라 매우 유동적」).
+    //   items = [{ zones, escWhen:'12월 8일 새벽(00시~06시)'|'', escSource:'통보문'|'단기전망'|'초단기전망' }] — 한 묶음의 출처는 하나다.
+    else if (templateId === 'escalation' || templateId === 'escalation_change') {
+        const typhoon = typeName === '태풍';
+        genTitle = `🔺 ${typhoon ? '태풍 특보' : '풍랑 경보'} 격상 가능성` + (templateId === 'escalation_change' ? ' (시점 변경)' : '');
+        const byWhen = new Map();
+        (items || []).forEach((it) => { const w = String(it.escWhen || '').trim() || '정보 없음'; if (!byWhen.has(w)) byWhen.set(w, []); (it.zones || []).forEach((z) => { if (!byWhen.get(w).includes(z)) byWhen.get(w).push(z); }); });
+        const src = ((items || [])[0] || {}).escSource;
+        const from = src === '초단기전망' ? '기상청 초단기 해상 전망 기준' : src === '단기전망' ? '기상청 단기 해상 전망 기준' : '기상청 통보문 기준';
+        genBody = [...byWhen].map(([w, zs]) => `ㅇ${zs.map(shown).join(', ')}\n   - 예상시점 : ${w}`).join('\n')
+            + `\n※ ${from} · ${typhoon ? '태풍 진로에 따라 매우 유동적' : '발효 여부와 시점은 바뀔 수 있음'}`;
+    }
     // Fallback
     else {
         genTitle = `📢 ${fullTitle} 알림`;

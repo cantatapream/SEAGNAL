@@ -74,6 +74,8 @@ const BRIEFING_ALLOW_FILES = new Set([
 ]);
 // 5분: 검사(실측 약 19분 — PR #1471)를 기다리며 다시 볼 간격. 없으면 검사가 끝나도 아무도 머지하지 않는다.
 const POLL_MS = 5 * 60000;
+const REFRESH_MS = 30 * 60000;   // 사람 몫 PR 도 다시 읽는 간격 — start() 주석
+const FIRST_REFRESH_MS = 2 * 60000;   // 켠 뒤 첫 번은 2분 뒤 — 없으면: 배포로 30분보다 자주 다시 켜지면 한 번도 못 돈다(독립 검토 2026-12-05 B)
 // 30분 · 24시간: 검사 실패 뒤에도 드물게 다시 본다 — 다시 돌려 초록이 되면 머지할 수 있게(적대검증 C#중-2). 24시간 뒤엔 그만.
 const FAIL_POLL_MS = 30 * 60000, FAIL_WATCH_MS = 24 * 3600000;
 // 3시간: 이 안에 검사가 안 끝나면 자동 머지를 그만두고 사람에게 넘긴다. 없으면 멈춘 검사를 영원히 본다.
@@ -204,6 +206,7 @@ function createMerger({
 } = {}) {
     let state = null, conflictHook = onConflict, answerHook = onAnswer;
     const timers = new Map();   // number → 타이머
+    let refreshTimer = null;   // 30분마다 열린 PR 다시 읽기(start)
     const busy = new Set();     // number → 판정·머지 중(같은 PR 을 두 번 머지하지 않게)
     const isProd = () => env.FLY_APP_NAME === PROD_APP;
     const token = () => env.GITHUB_MERGE_TOKEN || '';
@@ -617,6 +620,11 @@ function createMerger({
 
     /** 서버 시작 때 — 기다리던 PR(자동 대기·실패 뒤 감시)의 확인을 1분 뒤로 되살린다. [연계] ← server.js */
     function start() {
+        // [2026-12-05] 사람 몫(needs_human)으로 넘긴 PR 도 30분마다 다시 읽는다(refresh — 충돌이면 자동 반영 세션에 풀기를 맡긴다).
+        //   없으면: 그 뒤 main 이 움직여 충돌이 난 PR 을 관리자가 「자동반영」 방을 열기 전까지 아무도 다시 보지 않는다
+        //   (실제 12-05 — #1604·#1618·#1620·#1622·#1625 가 HANDOFF.md 충돌로 11-30부터 묶여 카드가 「구버전」으로 쌓였다. 사용자 「진행」).
+        //   운영 아님·열쇠 없음이면 refresh 가 아무것도 안 한다. 한 번에 최근 10개만 · 이미 맡긴 PR 은 다시 맡기지 않는다(refresh 의 조건 그대로).
+        if (!refreshTimer) { const loop = () => { refresh().catch((e) => console.error('[nariya_pr_merge] 30분 다시 읽기 실패:', e && e.message)).finally(() => { refreshTimer = setTimer(loop, REFRESH_MS); }); }; refreshTimer = setTimer(loop, FIRST_REFRESH_MS); }
         let k = 0;
         for (const p of load().prs) if (p.status === 'waiting' || p.status === 'conflict_fixing' || (p.status === 'failed_checks' && now() - (p.failedAt || 0) < FAIL_WATCH_MS)) { arm(p.number, 60000); k++; }
         return { waiting: k };
@@ -670,7 +678,9 @@ function createMerger({
     function setAnswerHook(fn) { answerHook = typeof fn === 'function' ? fn : null; }
     /** 충돌 처리 담당을 넣는다(운영 forDefault). @param {Function|null} fn */
     function setConflictHook(fn) { conflictHook = typeof fn === 'function' ? fn : null; }
-    return { track, evaluate, mergeNow, refresh, list, start, tick, conflicts, conflictResult, setConflictHook, answer, answers, answersResult, setAnswerHook, dismiss, _state: () => load() };
+    /** 그 PR 의 지금 상태(waiting·needs_human·merged·closed …) — 없으면 null. [연계] ← routes/legal.js 카드 「PR 머지 대기」 표시 */
+    const statusOf = (n) => { const p = find(n); return p ? p.status : null; };
+    return { track, evaluate, mergeNow, refresh, list, start, tick, statusOf, conflicts, conflictResult, setConflictHook, answer, answers, answersResult, setAnswerHook, dismiss, _state: () => load() };
 }
 
 let def = null, defBriefing = null;
@@ -696,4 +706,5 @@ module.exports = {
     answers: () => forDefault().answers(),
     dismiss: (n) => forDefault().dismiss(n),
     start: () => forDefault().start(),
+    statusOf: (n) => forDefault().statusOf(n),
 };

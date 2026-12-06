@@ -85,6 +85,14 @@ run "V3 로드 순서" node scripts/refactor/check_order.js
 #   2026-09-18 L-289 · 2026-09-22 이것). 교훈을 한 줄 더 적는 대신 재는 것을 둔다.
 run "V2-b 절대경로(그 컴퓨터에서만 도는 코드)" node scripts/refactor/check_abs_paths.js
 run "V4 시뮬레이션" node scripts/refactor/simulate.js
+# ── V3-b 설계도면 최신성 (2026-12-06 신설) ─────────────────────────────────────
+#   「파일을 더하면 도면을 재생성한다」는 규칙은 있었는데 재는 자가 없었다(`_RULES.md` 에 「⚠검사 없다」).
+#   그 사이 도면의 서버 개수는 31·35 로 적힌 채 실제는 40·121 이 됐고, 사람이 보고서야 알았다.
+#   다시 만든 결과가 저장된 파일과 한 글자라도 다르면 빨간불. 고치기: gen_architecture.js > ARCHITECTURE.md
+#   ⚠V4 줄 **아래**에 둔다 — 규칙집 생성기(gen_rulebook.py)는 머리줄부터 다음 머리줄까지를 한 검사로 읽어서,
+#     V4 위에 두면 이 검사가 simulate.js 까지 부르는 것으로 적힌다.
+echo; echo "── V3-b 설계도면 최신성(다시 만들면 저장된 것과 같은가) ──"
+node scripts/refactor/gen_architecture.js --check || fail "V3-b 설계도면(ARCHITECTURE.md)이 낡았다 — gen_architecture.js 로 다시 쓴다"
 
 # ============================================================================
 # V5 테스트 스위트 (2026-08-09 신설)
@@ -110,7 +118,7 @@ run "V4 시뮬레이션" node scripts/refactor/simulate.js
 echo; echo "── V5 테스트 스위트 ──"
 SUITES=(test_child_relevance test_child_unknown_gate test_child_confirm test_ef_exact_refine
   test_unverified_leak test_split_law_ask test_section_name_kinds test_ref_tier_route
-        test_cancel_verdict_room test_push_pagination test_bulletin_cancel_scanner
+        test_cancel_verdict_room test_push_pagination test_push_history_fail test_bulletin_cancel_scanner
         test_parent_release_debounce test_zone_split test_regional_marine_parse test_week_sea_parse
         test_zone_tree_wiring test_ask_context test_naver_term_step test_article_images test_chat_render
         test_glossary_parse test_citation_chain
@@ -125,7 +133,7 @@ SUITES=(test_child_relevance test_child_unknown_gate test_child_confirm test_ef_
   test_risk_points test_risk_time test_risk_score_sea test_risk_score_coast test_risk_static test_coast_accidents test_risk_geo
   test_risk_format test_risk_preview test_risk_lifecycle test_risk_map_layer
   test_risk_collectors test_risk_store test_tour_concentration_daily test_risk_missing_notice test_risk_store_file_cache test_risk_errors test_risk_errors_ui test_risk_errors_filter_ui test_data_collection_status test_collect_fail_alert test_data_collection_ui test_zone_forecast_guard test_risk_history_sources test_risk_routes test_risk_accident test_marine_fusion test_harbor_cells test_marine_ui test_risk_basemap test_risk_main_time test_risk_sheet_ui test_risk_sea_sheet_ui test_risk_station_label test_realtime_tolerant test_traffic_history test_sea_traffic_profile test_no_mtis_web test_root_deps test_slow_request_log test_risk_map_wait test_life_safety_tab_keep test_safety_late_overlay test_risk_select_motion test_risk_coast_day test_station_briefing test_station_briefing_ui test_risk_goto_frame test_usage_briefing_risk_ui test_disk_usage test_nariya_autorun test_nariya_pr_merge
-  test_location_dispatch_reliability test_location_alert_forecast test_forecast_gear_ui test_smallzone_forecast test_marine_smallzone_ui test_beach_weather test_notice_markdown test_text_fit test_bulletin_watch test_bulletin_ai_trial test_bulletin_zone_trial test_bulletin_admin_decide test_bulletin_decide_ui test_bulletin_status test_bulletin_docs test_fishcond_collector test_news_collector test_bulletin_escalation test_regional_sea_summary test_ai_compare_trial test_bulletin_push test_bulletin_live test_crawler_shadow test_regional_sea_ui test_zone_trend_ui test_bulletin_compare test_bulletin_ai_live test_push_upcoming_type test_subscriber_audit test_push_master_keep test_wheel_date_picker test_promo_youtube_shorts test_promo_detail_ui test_promo_detail_keyboard test_news_hub_ui test_news_admin test_news_hub_ui test_news_admin
+  test_location_dispatch_reliability test_location_alert_forecast test_forecast_gear_ui test_smallzone_forecast test_marine_smallzone_ui test_beach_weather test_notice_markdown test_text_fit test_bulletin_watch test_bulletin_ai_trial test_bulletin_zone_trial test_bulletin_admin_decide test_bulletin_decide_ui test_bulletin_status test_bulletin_docs test_fishcond_collector test_news_collector test_bulletin_escalation test_bulletin_escalation_push test_escalation_push_click_ui test_regional_sea_summary test_ai_compare_trial test_bulletin_push test_bulletin_live test_crawler_shadow test_regional_sea_ui test_zone_trend_ui test_bulletin_compare test_bulletin_ai_live test_push_upcoming_type test_subscriber_audit test_push_master_keep test_wheel_date_picker test_promo_youtube_shorts test_promo_detail_ui test_promo_detail_keyboard test_news_hub_ui test_news_admin test_news_hub_ui test_news_admin
   test_location_alert_exposure test_inapp_update_flow test_push_device_test test_no_nariya_name test_app_version_store test_push_route_auth test_push_auto_path_check
   test_tidebed_time_fix test_tide_ref_curves test_tide_year_job)
 for suite in "${SUITES[@]}"; do
