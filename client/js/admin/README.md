@@ -122,3 +122,9 @@ index.html 의 script 태그 순서를 따름 — 변경 금지 (번들러 없�
 - **폰 권한 꺼짐 보고**: 앱이 서버에 구독 정보를 보낼 때마다 폰의 알림 권한 상태(`osPermission`)를 함께 보낸다(`client/capacitor-plugins.js subscribeUser`). 권한이 꺼진 채 앱을 켜면 등록 이벤트가 없으므로, 토큰을 가진 기기는 그 자리에서 한 번 보낸다. **세는 데만 쓰고 발송에서는 빼지 않는다** — 권한을 다시 켜고 앱을 아직 안 연 사람에게도 푸시가 가야 한다.
 - 알 수 없는 것: 폰 권한을 끄고 **앱을 한 번도 안 연** 경우(앱이 알려 줄 기회가 없다), 옛 화면 코드가 남아 있는 기기(값을 안 보낸다 — 받는 것으로 센다), 앱을 지운 직후(FCM 도 며칠 뒤에 안다).
 - 시험: `local_server/scripts/test_subscriber_audit.js` (`verify_all.sh` SUITES 등록).
+
+## 공지·게시판·파일 올리기 쓰기는 관리자 열쇠가 필요하다 (2026-12-06)
+`admin.js` 의 fetch 래퍼(`adminAwareFetch`)가 `/api/admin/*`·푸시 주소에 더해, `routes/content.js` 의 쓰기 주소(게시글 `/api/promo` · 팝업 공지 `/api/notice(s)` · 게시판 종류 `/api/boards` · 파일 올리기 `/api/upload(-file)`)의 **POST·DELETE** 에도 `X-Admin-Token` 을 붙인다. 읽기(GET)에는 붙이지 않는다.
+- 이 파일들의 호출처: `admin_collect.js`(공지 저장·삭제, 게시판 추가·순서·삭제, 게시글 삭제) · `admin_trigger.js`(공지 등록·내림) · `notice/board/promo.js`(게시글 저장·삭제, 첨부 올리기).
+- 공지 저장(`saveNoticeUnified`)·게시판 순서 바꾸기는 종전에 실패해도 아무 표시가 없었다 → 거절되면 알림을 띄운다.
+- 상세·주의(배포 전부터 켜 둔 앱)와 시험은 `client/js/notice/board/README.md` 의 「쓰기는 관리자만」 줄.

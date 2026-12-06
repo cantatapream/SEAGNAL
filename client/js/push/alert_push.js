@@ -407,7 +407,12 @@ window.sendManualPushFromGroup = async function (groupKey, tabId) {
             // 새 이력이 추가되었으므로 캐시 무효화 — 이력 탭 재진입 시 최신 fetch
             // (executeCustomPush 와 동일 패턴)
             _invalidateHistoryCache();
-            alert('성공적으로 발송 요청되었습니다.');
+            var sentInfo = null;
+            try { sentInfo = await res.json(); } catch (parseErr) { console.warn('[alert_push] 발송 응답을 읽지 못함:', parseErr && parseErr.message); }
+            //   기록 저장만 실패한 때 — 이력에 안 남아 이 카드가 「발송 대기」로 보인다. 다시 누르면 같은 푸시가 또 나간다.
+            alert(sentInfo && sentInfo.historySaved === false
+                ? '발송되었습니다.\n\n⚠ 푸시는 나갔지만 발송 기록을 저장하지 못했습니다. 이 카드가 「발송 대기」로 보여도 다시 보내지 마세요.'
+                : '성공적으로 발송 요청되었습니다.');
             window.switchAlertAdminTab(tabId);
         }
         else { var err = await res.text(); alert('발송 실패: ' + err); if (btn) btn.innerText = originalText; }
@@ -1045,7 +1050,8 @@ window.executeCustomPush = async function () {
         if (result.success) {
             // 새 이력이 추가되었으므로 캐시 무효화 — 이력 탭 재진입 시 최신 fetch
             _invalidateHistoryCache();
-            alert('✅ 푸시 발송 완료\n성공: ' + result.successCount + '건 / 실패: ' + result.failCount + '건');
+            alert('✅ 푸시 발송 완료\n성공: ' + result.successCount + '건 / 실패: ' + result.failCount + '건'
+                + (result.historySaved === false ? '\n\n⚠ 푸시는 나갔지만 발송 기록을 저장하지 못했습니다(이력에 안 보입니다). 다시 보내지 마세요.' : ''));   // 서버가 기록 저장만 실패한 때(routes/push.js /api/push-custom)
             window.switchAlertAdminTab('custom');
         }
         else { alert('❌ 발송 실패: ' + (result.error || '알 수 없는 오류')); document.getElementById('custom-push-confirm-overlay').style.display = 'none'; }

@@ -411,7 +411,7 @@ async function processAndSendNotifications(changes, options = {}) {
 /**
  * 발송 묶음들을 차례로 보내고, 실패한 것은 pending 파일에 남긴다(다음 주기 재시도).
  * 예: _sendGroupList([{ key:'publish_풍랑_주의보', group:{ templateId:'publish', typeName:'풍랑', level:'주의보', items:[…] } }], {})
- * @param {Array<{key:string, group:object}>} list  @param {{adminToken?: string}} options
+ * @param {Array<{key:string, group:object}>} list  @param {{adminToken?: string, noPending?: boolean}} options  noPending = 실패분을 pending 에 남기지 않는다
  * @returns {Promise<boolean>} 전부 성공했나
  * [연계] ← processAndSendNotifications(MMIS 기준) · sendGroups(통보문 기준) / → sendToApi(/api/push-custom)
  */
@@ -444,6 +444,9 @@ async function _sendGroupList(list, options = {}) {
     //   테스트 푸시가 전체 사용자 브로드캐스트로 둔갑하던 문제. 테스트 푸시는 재시도 불필요.
     if (failedPayloads.length > 0 && options.adminToken) {
         console.warn(`[PushSender] 관리자 테스트 발송 실패 ${failedPayloads.length}건 — 재시도 없이 폐기 (전체 재발송 둔갑 방지)`);
+    } else if (failedPayloads.length > 0 && options.noPending) {
+        // [격상 가능성 푸시 2026-12-05] 보관하지 않는다 — 부른 쪽(services/bulletin_escalation_push)이 다음 분에 「아직 보낼 안내인가」부터 다시 판단한다.
+        console.warn(`[PushSender] ${failedPayloads.length}건 발송 실패 — 보관하지 않음(부른 쪽이 다시 판단)`);
     } else if (failedPayloads.length > 0) {
         console.error(`[PushSender] ⚠️ ${failedPayloads.length}건 발송 실패 → pending 저장 (다음 크롤링 시 재시도)`);
         const existing = loadPendingPushes();

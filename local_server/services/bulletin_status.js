@@ -106,10 +106,15 @@ function computeFormal(list, nowMs = Infinity, decs = [], office = '') {
     // ended: 단위 → 해제로 끝난 마지막 정식 특보를 낸 통보문 시각. 그 특보보다 먼저 나온 예비 목록은 그 특보로 넘어간 「옛 예비」라, 특보가 해제된 뒤 다시 예비로 보이면 안 된다.
     //   전수조사 2026-11-18: 실자료에서 부모 3번(창 끝 시각에 해제 → 10분 대기 동안. 제주 2026-11-02 서부앞바다 18:01~18:09) ·
     //   자식 22번(부모 발표로 함께 발효됐다가 자식만 먼저 해제 — 최장 제주 2026-03-25 남부 연안바다 10:31~12:09) 되살아났다.
-    //   한 번도 발효하지 않고 빠진 것(「x 제외」 · 발효 전 해제)은 여기 넣지 않는다 — 그 예비는 특보로 넘어간 적이 없어 그대로 남는다(대구 2026 6-3호가 나중에 따로 취소).
+    //   한 번도 발효하지 않고 빠진 것(「x 제외」 · 발효 전 해제)은 여기 넣지 않는다 — 「x 제외」의 예비는 특보로 넘어간 적이 없어 그대로 남는다(대구 2026 6-3호가 나중에 따로 취소). 발효 전 해제는 아래 dropped 가 다룬다.
     const ended = new Map(), end = (u, z) => ended.set(u, z.issueMs || z.inMs || 0);
     // dropped: 단위 → 발효 전에 해제(취소)된 정식 특보를 낸 통보문 시각과 종류(풍랑·태풍 — 다른 종류의 예비는 건드리지 않는다, 검토). 그 특보보다 먼저 나온 같은 종류의 예비는 그 특보가 한 번 마무리한 것이라,
-    //   **시간창이 끝난 뒤에는** 10분 대기(YEBI_WAIT_MS) 없이 바로 뺀다. 시간창이 남아 있는 동안은 종전대로 예비로 둔다(위 「한 번도 발효하지 않고 빠진 것」).
+    //   되살리지 않는다 — 시간창이 남아 있어도(2026-12-06 바꿈. 그 전에는 「시간창이 끝난 뒤에만」 뺐고 남은 동안은 예비로 뒀다).
+    //   2026-12-06 운영: 대구 제12-2호(예비 「5일 밤(18시~24시)」 경북남부앞바다) → 제12-14호(21:00 풍랑주의보 발표, 23시 발효) → 제12-16호(21:10 「풍랑주의보 해제 : 경북남부앞바다( 평수구역 )」).
+    //   평수구역이 21:12 에 예비로 되살아났다가 자정에 시간창이 끝나며 「풍랑 예비특보 취소 (평수구역만 취소)」 푸시(618명)가 나갔다 — 기상청은 21:10 뒤 아무것도 내지 않았다.
+    //   사용자: 「평수구역만 취소는 어느 근거로 발송된거니?」 「여기에는 21시 10분에 해제된다고 나왔는데 ?」 → 「진행」.
+    //   22개월 실자료에서 이렇게 되살아난 단위 24번: 21번은 통보문 없이 시간창만 끝났고(그때마다 근거 없는 「예비특보 취소」가 나갈 자리), 3번은 그 뒤 정식 특보가 따로 발표됐다(예비가 없어도 그 발표로 알린다).
+    //   기상청이 그 예비를 따로 취소한 것은 0번. 「x 제외」로 처음부터 발표에 안 들어간 자식의 예비는 이 규칙과 무관하다(발효 전 특보가 없었으니 dropped 에 안 들어간다 — 종전 그대로 남는다).
     //   2026-11-19 운영 기록: 제주 제11-49호(12:00 「제주도동부앞바다 발표, 13시」) 1분 뒤 제11-50호(「남동연안바다 해제」) —
     //   이미 끝난 예비(18일 오전 06~12시)가 12:10 까지 되살아나고 가상 푸시 「주의보→주의보 격하 발효」「예비특보 취소」가 나갔다.
     //   사용자: 「10분간 본다는 개념은 … 그 어중간한 해역을 마무리지어주는 통보문 나올때까지 대기하는개념인데, 갑자기 전 통보문을 가져온거야 ?」
@@ -160,6 +165,10 @@ function computeFormal(list, nowMs = Infinity, decs = [], office = '') {
                 const rest = new Set([...it.units].filter((u) => !chosen.includes(u)));
                 const out = rest.size ? [Object.assign({}, it, { units: rest })] : [];
                 if (d.action === '발효시각') out.push(Object.assign({}, it, { units: new Set(chosen), efOver: { ms: d.timeMs, text: msKor(d.timeMs) }, adminId: d.id }));
+                //   발표 취소한 특보보다 먼저 나온 같은 종류의 예비는 되살리지 않는다 — 발효 전 해제와 같은 규칙(위 dropped). 사용자 2026-12-06 「3번 수정」
+                //   (설명한 장면: 예비 → 12시 주의보 발표(15시 발효) → 12:30 관리자 발표 취소 → 예비가 되살아나 저녁에 「예비특보 취소」 푸시가 한 번 더).
+                //   없으면: 그 근거 없는 「예비특보 취소」 푸시가 나간다. 그 발표보다 나중에 온 예비 목록이 다시 적은 예비는 그대로 보인다.
+                if (d.action === '발표취소') for (const u of chosen) dropped.set(u, { ms: inMs, type: it.type });
                 for (const u of chosen) { patched.add(d.id + '|' + u); adminLog.push({ id: d.id, unit: u, action: d.action, ok: true, what: d.action === '발효시각' ? '발효 시각 → ' + msKor(d.timeMs) : '발표 취소' }); }
                 return out;
             });
@@ -303,12 +312,15 @@ function compute(bulletins, nowMs, cands = [], decisions = []) {
               if (rel) { if (rel.admin && !adminApplied.some((x) => x.id === rel.admin && x.unit === e.unit)) adminApplied.push({ id: rel.admin, unit: e.unit, action: '예비취소', ok: true, what: '예비 뺌' }); continue; } }
             const z0 = zones[e.unit], tY = e.tY;
             if (!z0 && ended.has(e.unit) && tY <= ended.get(e.unit)) continue;   // 이미 끝난 정식 특보로 넘어갔던 옛 예비 — 되살리지 않는다(위 ended)
-            if (!z0 && dropped.has(e.unit) && dropped.get(e.unit).type === e.type && tY <= dropped.get(e.unit).ms && e.end <= nowMs) continue;   // 발효 전에 취소된 특보가 한 번 마무리한 옛 예비 — 시간창이 끝났으면 10분 대기 없이 뺀다(위 dropped)
+            if (!z0 && dropped.has(e.unit) && dropped.get(e.unit).type === e.type && tY <= dropped.get(e.unit).ms) continue;   // 발효 전에 해제(취소)된 특보가 한 번 마무리한 옛 예비 — 시간창이 남아 있어도 되살리지 않는다(위 dropped · 2026-12-06)
             if (z0) {
                 // 정식 특보가 발효 중인 해역의 예비 = 「다가오는 특보」(upYebi — 앱 MMIS 의 current·upcoming 공존과 같다). 정식이 해제되면 이 예비가 이어받는다(정식이 지워진 계산에선 아래 일반 예비로).
                 //   사용자 확정 2026-11-17 「풍랑주의보 발효 중인경우 같은 해역에 예비 특보가 나오는 경우 다가오는 특보로」 — 종전엔 버렸다(실측 155건 전부).
                 //   다음 정식 특보(next)가 이미 기다리면 그쪽이 다가오는 칸을 쓴다. 시간창이 여럿이면 가장 이른 것.
                 //   단, 그 예비 목록이 이 정식 특보보다 나중에 나왔을 때만 — 먼저 나온 목록의 예비는 이 정식 특보로 넘어간 것(실측: 종전 규칙대로면 1,441건이 더 있음)
+                //   발표 취소(관리자)로 다음 특보만 빠지고 앞 특보가 남은 구역: 취소한 특보보다 먼저 나온 예비는 그 특보가 한 번 마무리한 것 — 다가오는 칸으로도 되살리지 않는다(2026-12-06).
+                //   (dropped 와 정식 특보가 함께 있는 것은 이 경우뿐이다 — 발효 전 해제는 그 구역의 상태를 지우고, 그 뒤 새로 발표된 특보는 dropped 시각보다 늦어 아래 tY 조건이 먼저 거른다.)
+                if (dropped.has(e.unit) && dropped.get(e.unit).type === e.type && tY <= dropped.get(e.unit).ms) continue;
                 if (z0.kind === 'formal' && !z0.next && !z0.upYebi && tY > (z0.issueMs || z0.inMs || 0)) z0.upYebi = { type: e.type, level: '예비', tmFc: korTime(e.src.tmFc), tmEf: e.tmEf, ho: e.src.t1Title, inMs: tY, endMs: e.end, yebiWins: wins[e.unit] };
                 continue;
             }

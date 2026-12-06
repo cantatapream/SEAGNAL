@@ -1957,6 +1957,8 @@ async function renderUnifiedNoticeContent(container) {
         if (!payload.title || !payload.content) return alert('내용을 입력하세요.');
         const res = await fetch(CONFIG.API_BASE + '/api/notices', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
         if (res.ok) { alert('저장되었습니다.'); refreshUnifiedNoticeList(); }
+        // 2026-12-06 공지 저장이 관리자만(routes/content.js requireContentAdmin)이 됐다 — 종전에는 실패해도 아무 표시가 없었다.
+        else alert(res.status === 401 ? '관리자 확인이 되지 않아 저장하지 못했습니다.\n앱을 닫았다 다시 열고 관리자 로그인을 한 다음 다시 해 주세요.' : '저장 실패');
     };
 
     // 게시글 목록 로드 (공지 연결용) - 전체 로드 + 검색 필터
@@ -2262,11 +2264,13 @@ async function renderUnifiedPromoContent(container) {
             order[idx].sortOrder = order[targetIdx].sortOrder;
             order[targetIdx].sortOrder = temp;
 
-            await fetch(CONFIG.API_BASE + '/api/boards/reorder', {
+            const res2 = await fetch(CONFIG.API_BASE + '/api/boards/reorder', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ order })
             });
+            // 2026-12-06 순서 바꾸기가 관리자만이 됐다 — 종전에는 거절돼도 아무 표시 없이 목록만 다시 그렸다.
+            if (!res2.ok) alert(res2.status === 401 ? '관리자 확인이 되지 않아 순서를 바꾸지 못했습니다.\n앱을 닫았다 다시 열고 관리자 로그인을 한 다음 다시 해 주세요.' : '순서 변경 실패');
             loadBoardList();
         } catch (e) {
             alert('순서 변경 실패');
@@ -2938,7 +2942,7 @@ function processStatsAndRender(data, type) {
      * @returns {string} 한글 라벨
      */
     function getAlertLabel(tab) {
-        var map = { publish: '발표', active: '발효', release: '해제', level: '격상/격하' };
+        var map = { publish: '발표', active: '발효', release: '해제', level: '격상/격하', escalation: '격상 가능성', escalation_change: '격상 가능성(시점 변경)' };
         return map[tab] || tab;
     }
 
