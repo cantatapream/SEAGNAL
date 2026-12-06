@@ -533,6 +533,6 @@ const SUB = (n) => ({ endpoint: `https://push.example.test/send/${n}`, keys: { p
     delete global.PushManager; delete global.Notification; delete global.navigator.serviceWorker;
 
     fs.rmSync(TMP, { recursive: true, force: true });
-    console.log(`\n결과: ${pass} 통과 / ${fail} 실패`);
+    console.log(`\n결과: ${pass} PASS / ${fail} FAIL`);   // verify_all.sh 가 「N PASS / M FAIL」 꼴의 줄을 찾는다 — 다른 꼴이면 「결과줄 없음」으로 실패 처리된다
     process.exit(fail ? 1 : 0);
 })().catch((e) => { console.error('검사 중 오류:', e); process.exit(1); });
