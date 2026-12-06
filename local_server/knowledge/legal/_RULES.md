@@ -461,6 +461,7 @@ bash scripts/refactor/verify_all.sh      # 게이트 + 스위트 전부
 | `test_promo_youtube_shorts` | 2026-11-19: 게시글 편집기 「동영상」(필름 모양) 버튼에 쇼츠 주소를 넣으면 Quill 1.3.6 이 |
 | `test_promo_detail_ui` | 공지사항 게시글 상세 팝업의 새 모양(2026-11-19 사용자 확정 시안)을 실제 Chromium 으로 index2.html 전체를 띄워 본다. |
 | `test_promo_detail_keyboard` | 2026-11-19 사용자 지적: 게시글 상세에서 댓글 입력창을 누르면 머리(제목)가 위로 밀려 올라가고 본문이 |
+| `test_promo_admin_guard` | routes/content.js 의 쓰기 주소(게시글 · 팝업 공지 · 게시판 종류 · 파일 올리기)는 관리자만 할 수 있는지 본다 |
 | `test_news_hub_ui` | 「뉴스·공지·어황」 탭(2026-11-21)을 실제 Chromium 으로 index2.html 전체를 띄워 본다 — |
 | `test_news_admin` | 「뉴스·공지·어황」 관리자(2026-11-21 시안 8-1 A·8-2·8-3) 검사 — |
 | `test_news_hub_ui` | 「뉴스·공지·어황」 탭(2026-11-21)을 실제 Chromium 으로 index2.html 전체를 띄워 본다 — |

@@ -151,7 +151,18 @@ window.fetch = function adminAwareFetch(input, init) {
     // ★2026-11-20 푸시 발송·발송 기록 주소도 관리자 확인을 받게 됐다(routes/push.js requireAdminOrInternal) —
     //   이름이 /api/admin/ 으로 시작하지 않아 여기서 따로 고른다. 조회(GET /api/push-history)에 붙어도 해가 없다.
     const isPushAdminApi = url.indexOf('/api/push-custom') !== -1 || url.indexOf('/api/push-typhoon') !== -1 || url.indexOf('/api/push-history') !== -1;
-    const isAdminApi = url.indexOf('/api/admin/') !== -1 || url.indexOf('/api/surveys/backup/') !== -1 || isPushAdminApi;
+    // ★2026-12-06 routes/content.js 의 쓰기 주소가 전부 관리자 확인을 받게 됐다(requireContentAdmin):
+    //   게시글 /api/promo · 팝업 공지 /api/notice(s) · 게시판 종류 /api/boards · 파일 올리기 /api/upload(-file).
+    //   읽기(GET — 목록·글·사진·공지 확인)는 누구나 보는 길이라 붙이지 않는다: POST·DELETE 이고, 주소가 정확히
+    //   그 이름이거나 그 아래 한 칸(/api/promo/<글 id> · /api/notice/<id> · /api/boards/reorder)일 때만.
+    //   공지 옛 주소는 CONFIG.NOTICE_API_URL = 'api/notice'(앞 빗금 없음)라 앞 빗금 없이 시작하는 것도 받는다.
+    //   [연계] notice/board/promo.js savePromoPost·deletePromoPost·handleFileUpload · admin/admin_collect.js · admin/admin_trigger.js
+    const method = String((init && init.method) || (input && typeof input === 'object' && input.method) || 'GET').toUpperCase();
+    //   열쇠가 밖으로 새지 않게: 우리 서버로 가는 요청일 때만(상대 주소이거나 지금 화면과 같은 출처), 그리고 ?뒤·#뒤가 아니라
+    //   주소의 경로만 보고 고른다(예: 남의 서버 https://x/api/upload · /api/other?next=/api/upload 에는 안 붙음) — 독립 검토 지적.
+    const sameOrigin = !/^(?:[a-z][a-z0-9+.-]*:)?\/\//i.test(url) || url.indexOf(window.location.origin + '/') === 0;
+    const isContentWriteApi = (method === 'POST' || method === 'DELETE') && sameOrigin && /(?:^|\/)api\/(?:promo|notices?|boards|upload|upload-file)(?:\/[^\/]+)?$/.test(url.split(/[?#]/)[0]);
+    const isAdminApi = url.indexOf('/api/admin/') !== -1 || url.indexOf('/api/surveys/backup/') !== -1 || isPushAdminApi || isContentWriteApi;
     const isExempt = isAdminApi && (
         url.indexOf('/api/admin/login') !== -1 ||
         url.indexOf('/api/admin/maintenance-bypass-verify') !== -1
