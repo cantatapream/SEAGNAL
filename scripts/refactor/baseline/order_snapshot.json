@@ -116,6 +116,7 @@
     "report_user.js",
     "survey_user.js",
     "zone_guide.js",
+    "web_push.js",
     "alert_push.js",
     "ui_modal.js",
     "locate_toast.js",
