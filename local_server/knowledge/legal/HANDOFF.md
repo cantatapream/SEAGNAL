@@ -1539,6 +1539,10 @@ reach_eval 20→**18** · xref 0. **기준선은 하나도 건드리지 않았�
 ## 작업 로그 (append-only · 최신이 위)
 > 형식: `### [YYYY-MM-DD HH:MM KST] 🟢착수 / ✅완료 — 제목` + 무엇을·어떻게·진행률·다음.
 
+### [2026-12-07 07:18 KST] ✅완료 — PR #1668 운영 반영 + 기준점 학습 확정
+12-07 07:18 KST 운영 반영 확인(ocean_cctv.js?v=CctvKeep_20261207). /api/tide-field/anchors 실측: learn 배움 304 · 없음 0 · 자료없음 11 — 종전 「못 배움 65」는 표시 오류였다(66곳이 제자리 좌표로 배움 learnAt=orig). 남는 재료 strayParams 33(간출암·제주 고립판정 몫으로 보임 — 내역 미집계). noRefCurve: 향화도항 6 · 어청도 1 · 영광 1 = 8곳(A0022 A0077 A0078 A0106 A0107 A0133 A0134 A0136)이 기준항 1년치 곡선이 없어 밤마다 TideBED 로 되돌아간다. 고치려면 세 항 곡선 추가 수집(collect_tide_ref_curves.js, 02:40~06:50 KST) — 사용자 결정 대기. 앱 화면(조석·CCTV 재실행) 실기기 확인은 사용자 몫.
+
+
 ### [2026-12-07 07:09 KST] ✅완료 — CCTV 켬 상태 저장·복원 + 조석·기준점 수정과 함께 병합
 사용자 「바로 해양종합정보갔을때는 켜져 · 다른부이는 정상인것같아. 그런데 cctv는 그냥 켜고 껐는데 다시 들어가면 꺼져있어 토글이 · 함께 머지하자 수정하고」. ①조석: 바로 가면 켜진다 = 진단(30초 대기 후 포기)과 맞다. ②CCTV: ocean_cctv.js 가 켬 상태를 저장하지 않았다(_cctvActive 메모리뿐 — 부이·조석은 localStorage). LS seagnal_cctv_visible 저장(_setCctvActive 끝) + _restoreOn(지도 생길 때까지 0.5초마다·횟수 제한 없음, 해양안전이면 _lsSuspendLateOverlay). index2.html ?v=CctvKeep_20261207. 검사 test_ocean_marker_glide ⑤ — 고치기 전 5 PASS/1 FAIL → 고친 뒤 6 PASS/0 FAIL 직접 확인. test_cctv_status 21 · test_ocean_menu_ui 30 · test_tide_points_layer 18 PASS. verify_all 전체는 돌리지 않았다. 사용자 승인으로 조석 미표출 수정·기준점 표시 바로잡기와 함께 main 병합.
 
