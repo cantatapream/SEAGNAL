@@ -256,3 +256,8 @@
 - 검사: `scripts/test_tide_ref_curves.js`(14건). 독립 검토(2026-11-29) 반영: 격자 없음 기억 코드 10·7일 · 재료 만료(지금은 60일 + 사흘 나눔)·drift · noCurveRef·fallbackWithParams · src 표시 · 잔차 2cm · 볼륨 자리.
   남긴 것(낮음): 재료가 있는데 곡선이 없어 TideBED 로 내려갔고 그 좌표가 격자를 잃었으면 「failed」로 센다(예전엔 no_grid) — 일어날 확률이 낮아 두었다. 시험은 `TIDE_REF_PARAMS_FILE` 로 임시 파일을 쓴다(진짜 data 에 시험 값이 남지 않게).
 
+## 앵커마다 「재료를 배웠나」 보기 (2026-12-06)
+- `GET /api/tide-field/anchors` 가 앵커마다 `learn` 을 붙인다 — `learned`(배움·기한 안) · `stale`(배웠는데 60일 기한 지남) · `none`(재료 없음 — 밤마다 TideBED 를 부른다) · `no_grid`(곡선이 없는 앵커).
+- 제자리에 자료가 없는 앵커(보정 이동·no_grid)는 `origMemo` 도 붙인다 — `fresh`(격자 밖이라고 기억 중) · `old`(기억이 7일 지남) · `none`(기억 없음 — 밤마다 격자를 다시 묻는다).
+- 합계: `learn` · `origMemo` · `paramKeys`(재료 수) · `strayParams`(어느 앵커의 수집 좌표도 아닌 재료 수).
+- 읽기만 한다 — 수집 동작은 바꾸지 않는다. 까닭: `/api/tide-field/status` 는 재료 **개수**만 보여 줘, 315곳 중 어느 곳이 못 배웠는지 가릴 수 없었다.
