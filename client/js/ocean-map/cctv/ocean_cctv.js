@@ -60,6 +60,8 @@
     var _mapHooksBound = false;
     /** 안 나오는 CCTV — { '기관키:cctvId': 사유 }. 서버가 30분마다 확인한 목록(_loadCctvStatus 가 채운다). 못 받았으면 빈 채(전부 보통 마커) */
     var _cctvDown = {};
+    /** 멈춘 사진의 멈춘 시각 — { '기관키:cctvId': ISO }. 창(cctv4.js)이 「○월 ○일 ○○:○○에 멈춘 사진입니다」를 띄운다 [2026-12-07] */
+    var _cctvStale = {};
 
     // ──────────────────────────────────────────────────────────────
     // 안내사항 팝업(ⓘ) — 탭별 본문 정의
@@ -335,9 +337,21 @@
         fetch('/api/cctv-status').then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {
             if (!j || !j.down) return;
             _cctvDown = j.down;
+            _cctvStale = j.stale || {};
             if (_cctvLayer) _cctvLayer.changed();
         }).catch(function () { /* 못 받음 — 종전 목록 유지 */ });
     }
+
+    /**
+     * 이 CCTV 의 사진이 멈춘 시각(ISO). 멈춘 곳이 아니거나 목록을 못 받았으면 null.
+     * 예: window.cctvStaleSince('coastal', 55) → '2026-11-20T23:38:13.000Z'
+     * 사용자 결정 ③(2026-12-07) 「금지 표시는 유지하고, 눌렀을 때 창에 ○월 ○일에 멈춘 사진입니다 안내」
+     * @param {string} providerKey @param {number|string} cctvId @returns {?string}
+     * [연계] ← cctv4.js showCctvPopup(멈춘 사진 안내 줄) · 값은 _loadCctvStatus 가 /api/cctv-status 의 stale 로 채운다
+     */
+    window.cctvStaleSince = function (providerKey, cctvId) {
+        return _cctvStale[providerKey + ':' + cctvId] || null;
+    };
 
     // ──────────────────────────────────────────────────────────────
     // CCTV 데이터 → ol.Feature 배열

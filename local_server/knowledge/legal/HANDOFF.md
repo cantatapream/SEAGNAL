@@ -1539,6 +1539,10 @@ reach_eval 20→**18** · xref 0. **기준선은 하나도 건드리지 않았�
 ## 작업 로그 (append-only · 최신이 위)
 > 형식: `### [YYYY-MM-DD HH:MM KST] 🟢착수 / ✅완료 — 제목` + 무엇을·어떻게·진행률·다음.
 
+### [2026-12-07 07:14 KST] 🟢착수 — CCTV 멈춘 사진 안내 + 거제 휴대폰 재생 신고
+사용자 결정(2026-12-07): ③금지 표시 유지 + 눌렀을 때 창에 「○월 ○일 ○○:○○에 멈춘 사진입니다」 안내 · 거제 27곳은 휴대폰이 재생 성공/실패를 서버에 알리는 방식 적용. 서버: 판정에 since(멈춘 시각) 추가 → /api/cctv-status 에 stale 맵 · POST /api/cctv-report(거제만) → data/cctv_reports.json · 서버 판정이 모름인 곳에만 휴대폰 결과를 쓴다. 앱: cctv4.js 창 안내 + HLS 재생 성공(playing)/실패(HTTP 오류 코드가 있을 때만) 신고.
+
+
 ### [2026-12-07 07:09 KST] ✅완료 — CCTV 켬 상태 저장·복원 + 조석·기준점 수정과 함께 병합
 사용자 「바로 해양종합정보갔을때는 켜져 · 다른부이는 정상인것같아. 그런데 cctv는 그냥 켜고 껐는데 다시 들어가면 꺼져있어 토글이 · 함께 머지하자 수정하고」. ①조석: 바로 가면 켜진다 = 진단(30초 대기 후 포기)과 맞다. ②CCTV: ocean_cctv.js 가 켬 상태를 저장하지 않았다(_cctvActive 메모리뿐 — 부이·조석은 localStorage). LS seagnal_cctv_visible 저장(_setCctvActive 끝) + _restoreOn(지도 생길 때까지 0.5초마다·횟수 제한 없음, 해양안전이면 _lsSuspendLateOverlay). index2.html ?v=CctvKeep_20261207. 검사 test_ocean_marker_glide ⑤ — 고치기 전 5 PASS/1 FAIL → 고친 뒤 6 PASS/0 FAIL 직접 확인. test_cctv_status 21 · test_ocean_menu_ui 30 · test_tide_points_layer 18 PASS. verify_all 전체는 돌리지 않았다. 사용자 승인으로 조석 미표출 수정·기준점 표시 바로잡기와 함께 main 병합.
 
