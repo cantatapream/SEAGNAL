@@ -14,3 +14,13 @@
 
 index2.html 의 script 태그 순서를 따름 — 변경 금지 (번들러 없음).
 `js/admin/admin.js` → `js/push/web_push.js` → `js/push/alert_push.js`
+
+## 발송 이력의 분류 칸
+
+「발송 이력」 탭(`renderHistoryTab`)은 서버가 적어 둔 분류 값(`tab`)으로 이력을 가른다.
+칸: 전체 · 발표 · 발효 · 시각변경 · 해제 · 격상/격하 · **격상 가능성** · 직접 발송 · 태풍 발생/소멸 · 위치기반.
+
+- 「격상 가능성」(2026-12-06 추가) — 「경보로 바뀔 가능성」 안내 푸시. 새 안내(`escalation`)와 시점 변경(`escalation_change`)을 한 칸에 모은다.
+- 「시각변경」 — `time_ef_change` · `time_yn_change` 등 다섯 가지를 한 칸에 모은다.
+- 전용 칸이 없는 분류(일부 해제 · 추가 발효 · 예비특보 등)는 「전체」에서만 보인다.
+- 검사: `local_server/scripts/test_push_history_tabs_ui.js`

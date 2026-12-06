@@ -603,6 +603,8 @@ window.renderHistoryTab = async function (container) {
         var normalizeTab = function(t) {
             if (t === 'time_ef_change' || t === 'time_yn_change' || t === 'time_yn_confirm' ||
                 t === 'child_time_ef_change' || t === 'child_time_yn_change') return 'change-time';
+            // 격상 가능성 안내(새 안내 escalation · 시점 변경 escalation_change)는 「격상 가능성」 칸 하나로 모은다(2026-12-06 — 종전에는 칸이 없어 「전체」에서만 보였다).
+            if (t === 'escalation_change') return 'escalation';
             return t;
         };
         var filtered = history.filter(function(h) {
@@ -625,7 +627,9 @@ window.renderHistoryTab = async function (container) {
             { id: 'all', name: '전체' }, { id: 'publish', name: '발표' },
             { id: 'active', name: '발효' }, { id: 'change-time', name: '시각변경' },
             { id: 'release', name: '해제' },
-            { id: 'level', name: '격상/격하' }, { id: 'custom', name: '직접 발송' },
+            { id: 'level', name: '격상/격하' },
+            { id: 'escalation', name: '격상 가능성' },   // 「경보로 바뀔 가능성」 안내 푸시(tab:'escalation'·'escalation_change' — 보낸 쪽: services/bulletin_escalation_push)
+            { id: 'custom', name: '직접 발송' },
             { id: 'typhoon', name: '태풍 발생/소멸' },  // 태풍 알림(tab:'typhoon')만 필터링
             { id: 'location', name: '위치기반' }        // 위치기반 알림(tab:'location')만 필터링
         ];
