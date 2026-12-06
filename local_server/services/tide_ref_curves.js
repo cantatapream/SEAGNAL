@@ -233,10 +233,18 @@ function getStats() {
         params: Object.values(P).filter(p => !p.noGrid).length, noGrid: Object.values(P).filter(p => p.noGrid).length };
 }
 
+/** 재료 파일에 든 좌표 열쇠들(진단용 — 기한이 지난 것도 넣는다). 예: listKeys() → { params: ['34.65600,125.42400', …], noGrid: ['34.68450,125.18400', …] }
+ *  [연계] ← services/tide_field_collector.js getAnchorReport(앵커마다 배웠는지 가린다) */
+function listKeys() {
+    const P = loadParams(), out = { params: [], noGrid: [] };
+    Object.keys(P).forEach(k => (P[k].noGrid ? out.noGrid : out.params).push(k));
+    return out;
+}
+
 /** 시험용 — 파일 위치를 바꾸고 메모리를 비운다. */
 function _setPathsForTest(paramsFile, refRoot, volumeRoot) {
     PARAMS_FILE = paramsFile; REF_ROOT = refRoot; VOLUME_ROOT = volumeRoot || path.join(refRoot, '_volume'); _params = null; _refCache.clear(); _index.clear();
     stats.synth = stats.learned = stats.refused = stats.noCurveDay = stats.fallbackWithParams = 0; stats.missingRef.clear(); stats.noCurveRef.clear(); stats.drift.length = 0;
 }
 
-module.exports = { learnParams, getParams, hasParams, markNoGrid, isNoGrid, synthDay, synthPages, refValue, getStats, keyOf, splitOf, _setPathsForTest };
+module.exports = { learnParams, getParams, hasParams, markNoGrid, isNoGrid, synthDay, synthPages, refValue, getStats, listKeys, keyOf, splitOf, _setPathsForTest };

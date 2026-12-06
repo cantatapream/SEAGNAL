@@ -1537,6 +1537,10 @@ reach_eval 20→**18** · xref 0. **기준선은 하나도 건드리지 않았�
 ## 작업 로그 (append-only · 최신이 위)
 > 형식: `### [YYYY-MM-DD HH:MM KST] 🟢착수 / ✅완료 — 제목` + 무엇을·어떻게·진행률·다음.
 
+### [2026-12-06 10:25 KST] 🟢착수 — 기준점 목록 조회에 곳마다 학습 여부 표시(읽기 전용)
+사용자 「진행」. /api/tide-field/anchors 응답에 기준점마다 learn(배움/못 배움/자료 없음) 과 합계를 덧붙인다 — 운영에서 315곳 중 몇 곳이 C 방식 재료를 배웠는지 바깥에서 가릴 수 없었다(재료 330·격자없음 60 개수만 보임). 동작은 바꾸지 않는다.
+
+
 ### [2026-12-06 00:25 KST] ✅완료 — 기상부이·CCTV 표시 미끄러짐(확대·축소) 추가
 사용자 지시(「기상부이에도 그런 작동방식을 … 동일한 속도감으로」·「CCTV에도 반영해줘. 주요지점에는 반영 불필요」). client/js/ocean-map/observation/ocean_buoy.js 에 _glidePlan·_runGlide·_stopGlide 추가 — 확대 시 새 표시는 가까운 기존 표시(부이·CCTV 가리지 않음) 자리에서 나오고, 축소 시 빠지는 표시는 남는 표시 자리로 모인 뒤 빠진다. 0.32초·세제곱 감속(조석 말풍선과 동일). 주요지점 제외, 격자 샘플링 규칙은 그대로. 검사: local_server/scripts/test_ocean_marker_glide.js 5 PASS(verify_all SUITES 등록), test_tide_points_layer 17 PASS, test_ocean_menu_ui 30 PASS. verify_all 전체는 돌리지 않았다. 실기기 확인·독립 검토 미실시. main 병합은 사용자 승인 대기. 다음: 03:30 KST 기준점 학습 수치 확인.
 

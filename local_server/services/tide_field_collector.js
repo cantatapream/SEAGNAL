@@ -754,21 +754,36 @@ function getAnchorReport() {
     const overrides = loadProbeOverrides();
     let secured = 0, nudgedCount = 0;
     const out = [];
+    // [C 방식 진단 — 2026-12-06 사용자 「진행」] 앵커마다 재료를 배웠는지 가린다(읽기만 — 수집 동작은 그대로).
+    //   learn: 'learned'(수집 좌표의 재료가 있고 기한 안) | 'stale'(재료는 있는데 기한이 지남) | 'none'(재료 없음 — 밤마다 TideBED 를 부른다) | 'no_grid'(곡선이 없는 앵커)
+    //   origMemo: 제자리 좌표에 자료가 없는 앵커(보정 이동·no_grid)만 — 'fresh'(격자 밖이라고 기억 중) | 'old'(기억이 7일 지남) | 'none'(기억 없음 — 밤마다 격자를 다시 묻는다)
+    const keys = RefCurves.listKeys(), hasKey = new Set(keys.params), ngKey = new Set(keys.noGrid), used = new Set();
+    const learn = { learned: 0, stale: 0, none: 0, no_grid: 0 }, origMemo = { fresh: 0, old: 0, none: 0 };
     for (const a of anchors) {
         const status = anchorBestStatus(a.id, dates);
         const ov = overrides[a.id];
         const nudged = !!(ov && ov.lon != null);
         if (status === 'complete' || status === 'partial') secured++;
         if (nudged) nudgedCount++;
-        out.push({
+        const cLat = nudged ? ov.lat : a.lat, cLon = nudged ? ov.lon : a.lon, ck = RefCurves.keyOf(cLat, cLon);
+        const lv = status === 'no_grid' ? 'no_grid' : RefCurves.hasParams(cLat, cLon) ? 'learned' : hasKey.has(ck) ? 'stale' : 'none';
+        learn[lv]++; used.add(ck);
+        const row = {
             id: a.id,
-            lon: nudged ? ov.lon : a.lon,   // 실제 수집 좌표(보정 반영)
-            lat: nudged ? ov.lat : a.lat,
+            lon: cLon,   // 실제 수집 좌표(보정 반영)
+            lat: cLat,
             origLon: a.lon, origLat: a.lat, // 논리 위치(보간 기준)
-            nudged, status
-        });
+            nudged, status, learn: lv
+        };
+        if (nudged || status === 'no_grid') {
+            row.origMemo = RefCurves.isNoGrid(a.lat, a.lon) ? 'fresh' : ngKey.has(RefCurves.keyOf(a.lat, a.lon)) ? 'old' : 'none';
+            origMemo[row.origMemo]++;
+        }
+        out.push(row);
     }
-    return { count: anchors.length, secured, nudged: nudgedCount, anchors: out };
+    // 어느 앵커의 수집 좌표도 아닌 재료(예전 보정 좌표 등)
+    const strayParams = keys.params.filter(k => !used.has(k)).length;
+    return { count: anchors.length, secured, nudged: nudgedCount, learn, origMemo, paramKeys: keys.params.length, strayParams, anchors: out };
 }
 
 /**

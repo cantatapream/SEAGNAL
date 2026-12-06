@@ -111,6 +111,14 @@ check('C1 격자 없음 기억 — 코드 10 만 · 7일 · 재료가 있는 좌
     RC.markNoGrid(LAT, LON, '10');
     assert.ok(RC.hasParams(LAT, LON), '재료 좌표는 격자 없음으로 덮지 않음');
 });
+check('C1-1 진단 — listKeys 가 재료 좌표와 격자 없음 좌표를 갈라 주고(기한 지난 것도), 앵커 목록이 그것으로 배움 여부를 붙인다', () => {
+    const k = RC.listKeys();
+    assert.ok(k.params.includes(RC.keyOf(LAT, LON)) && !k.noGrid.includes(RC.keyOf(LAT, LON)), '재료 좌표');
+    assert.ok(k.noGrid.includes(RC.keyOf(36, 126)) && !k.params.includes(RC.keyOf(36, 126)), '8일 지난 격자 없음 기억도 목록에는 있다');
+    const s = fs.readFileSync(path.join(__dirname, '../services/tide_field_collector.js'), 'utf8');
+    assert.ok(/learn: lv/.test(s) && /RefCurves\.hasParams\(cLat, cLon\) \? 'learned'/.test(s), '앵커마다 learn 을 수집 좌표(보정 반영)로 가린다');
+    assert.ok(/return \{ count: anchors\.length, secured, nudged: nudgedCount, learn, origMemo, paramKeys/.test(s), '합계를 함께 돌려준다');
+});
 check('C2 재료는 60일 지나면 무효(다시 배우게 — 사용자 결정 2026-12-05 「60일마다 하자」) · 다시 배울 때 2cm 넘게 바뀌면 drift 에 남는다', () => {
     const P = JSON.parse(fs.readFileSync(path.join(tmp, 'params.json'), 'utf8'));
     // 30·59일 지난 재료는 아직 쓴다
