@@ -268,7 +268,7 @@ bash scripts/refactor/verify_all.sh      # 게이트 + 스위트 전부
 | — | 서버 스모크 (대표 엔드포인트) | (`verify_all.sh` 안에서 바로) |
 | `V6` | API 자식 오염 가드 | (`verify_all.sh` 안에서 바로) |
 
-### ⓑ 테스트 스위트 202 개 — 같은 게이트가 이어서 돈다
+### ⓑ 테스트 스위트 203 개 — 같은 게이트가 이어서 돈다
 
 | 검사 이름 | 무엇을 못박나 |
 |---|---|
@@ -353,6 +353,7 @@ bash scripts/refactor/verify_all.sh      # 게이트 + 스위트 전부
 | `test_mulddae_lunar` | 물때(1물~14물·조금·무시)와 음력 날짜 계산을 검사한다. |
 | `test_promo_lite` | 공지 목록이 본문(사진 base64) 없이 가볍게 오고, 같은 목록을 두 번씩 받지 않는지 본다(2026-11-28). |
 | `test_survey_launch` | 설문 팝업은 이 기기에서 앱을 3번째 이상 켰을 때만 뜬다(2026-12-05)를 실제 Chromium 으로 index2.html 을 띄워 본다. |
+| `test_cctv_status` | CCTV 작동현황 점검(services/cctv_status.js)과 「안 나오는 CCTV = 금지 표시 마커」(ocean_cctv.js)를 고정한다(2026-12-06). |
 | `test_promo_images` | 공지 게시글 사진 따로 받기 검사 — 글은 사진을 「주소 + 가로·세로」로 바꿔 글자만 먼저 · 사진은 따로 · 고치기용 원본. |
 | `test_codex_bridge` | Codex 개발자 모드(services/codex_bridge.js)의 삼중 잠금·중계를 고정한다. |
 | `test_bulletin_ai` | 「AI 모델 설정」(종전 「AI 특보 분석」) 기능별 AI 순서(services/bulletin_ai.js — ① 특보 읽기·② 참고사항 해석·④ 연안 안전 브리핑)와 그 API·일감별 실행 위치를… |

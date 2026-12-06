@@ -1654,6 +1654,13 @@ style.css .promo-md > h2:first-child(+ 바로 다음 ul/ol) = 연한 파란 요�
 ### [2026-12-06 00:29 KST] 🟢착수 — 푸시 발송 창구 — 기록 저장 실패 시 같은 푸시가 다시 나가던 것 고침
 사용자 확정 2026-12-06 "고치자. 그리고 검토 꼼꼼히 해줘". /api/push-custom 은 휴대폰으로 보낸 뒤 custom_push_history.json 을 쓰는데, 그 파일이 깨졌거나 저장이 막히면 500 으로 답했고 push_sender.sendToApi 가 못 보냈다로 읽어 pending 에 넣어 24시간 동안 매 주기 다시 보냈다(본선 코드에 새 검사를 돌려 재현: 한 통 나간 뒤 500). 고침: 기록 저장 구간만 따로 try 로 받아 로그를 남기고 200(historySaved:false)으로 답한다. 깨진 파일은 덮어쓰지 않는다. 보내기 전 고장은 그대로 500. 검사 test_push_history_fail 11건(verify_all 등록). 가지 claude/festive-cerf-9hm8mq-histsave. 다음: 독립 검토 → PR → 자동 검사 → 반영.
 
+### [2026-12-06 02:09 KST] ✅완료 — CCTV 작동현황 확인 + 안 나오는 곳 금지표시 마커
+만든 것: services/cctv_status.js(운영에서만 30분마다 점검 · 판정 셋 정상/안 나옴/모름 · 한 기관에 정상 0곳이면 전부 모름) · routes/cctv_seafog.js GET /api/cctv-status · ocean_cctv.js(_loadCctvStatus·_buildDownStyle — CCTV 켤 때 목록 받아 해당 마커만 채우지 않은 빨간 원+대각선) · test_cctv_status.js 21건(SUITES 등록·규칙집 재생성). 전수조사(작업 컴퓨터=해외 주소, 실제 사이트로 점검기 실행): 연안침식 38곳 중 2곳 멈춤(소돌 61시간·영진 352시간) · 해무 9곳 정상 · KBS 30곳 중 13곳 공유 화면 500(소청초 3·흑산도·홍도·진도·진도항·신비의바닷길·성산일출봉·모슬포항 2·신도포구·이어도 북) · 거제 27·부산 48은 접속이 끊겨 모름 · 옹진 85는 사용자 결정으로 점검 안 함. verify_all: 1차 실패(test_silent_catch — 새 파일의 조용한 catch 2곳으로 server io 37 > 기준선 35) → 답 없음 까닭을 남기게 고침(기준선 안 올림) → 2차 전체 통과. 확인 못 한 것: 운영 서버(도쿄)에서 거제·부산·KBS 영상 주소가 열리는지(머지 뒤 /api/cctv-status 의 providers 로 확인) · 부산·거제의 고장난 카메라가 무엇을 답하는지 · KBS 13곳이 한국에서도 안 나오는지(사용자에게 앱에서 확인 요청함). main 머지는 사용자 지시 대기. 후속 후보: 모름으로 남는 기관은 휴대폰이 재생 성공/실패를 서버에 알리는 방식(사용자 발상 — 스크린샷은 끼워 넣은 남의 화면이라 웹에서 못 찍음) · CCTV 안내 문구에 금지 표시 뜻 한 줄(사용자 답 대기).
+
+
+### [2026-12-06 00:45 KST] 🟢착수 — CCTV 작동현황 확인 + 안 나오는 곳 금지표시 마커
+사용자 지시: 영상 안 나오는 CCTV는 빨간 원(채움 없음)+대각선 금지표시 마커. 작동현황 확인 로직 필요. 사용자 결정: ①옹진군 85곳(원래 새 창 전용)은 보통 마커 유지 ②KBS 30·부산 48은 기관 내부 영상 주소까지 조사해 확인 ③어디가 안 나오는지 전수조사. 순서: 제공기관별 확인 방법 조사 → 전수조사 → 서버 주기 점검 + /api 응답 + 마커 스타일.
+
 
 ### [2026-12-06 00:25 KST] ✅완료 — 기상부이·CCTV 표시 미끄러짐(확대·축소) 추가
 사용자 지시(「기상부이에도 그런 작동방식을 … 동일한 속도감으로」·「CCTV에도 반영해줘. 주요지점에는 반영 불필요」). client/js/ocean-map/observation/ocean_buoy.js 에 _glidePlan·_runGlide·_stopGlide 추가 — 확대 시 새 표시는 가까운 기존 표시(부이·CCTV 가리지 않음) 자리에서 나오고, 축소 시 빠지는 표시는 남는 표시 자리로 모인 뒤 빠진다. 0.32초·세제곱 감속(조석 말풍선과 동일). 주요지점 제외, 격자 샘플링 규칙은 그대로. 검사: local_server/scripts/test_ocean_marker_glide.js 5 PASS(verify_all SUITES 등록), test_tide_points_layer 17 PASS, test_ocean_menu_ui 30 PASS. verify_all 전체는 돌리지 않았다. 실기기 확인·독립 검토 미실시. main 병합은 사용자 승인 대기. 다음: 03:30 KST 기준점 학습 수치 확인.
