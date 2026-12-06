@@ -13,29 +13,40 @@
 //   - server.js → const cloudBackup = require('./cloud_backup')
 //                 cron.schedule(..., () => cloudBackup.performBackup())
 //   - cron 호출 시점(매일 KST 00:05)에 첫 require 가 일어나며 사용자 응답에는 영향 없음.
-//   - (2026-12-06) 백업이 끝나면 오래된 날짜 폴더의 **게시물 사본(promo.json)만** 지워 최근 30일치만 남긴다 — pruneOldBackups.
-//     사용자 「30일치로 하자」 → 「게시물에 대해서만 30일 백업해줘 나머지는 그대로 유지하고」.
-//     방문자·설문·구독자·공지·조회수 등 나머지 사본은 날짜와 상관없이 전부 남는다(지우는 코드 없음).
-//     게시물 파일만 사진이 들어 있어 크다(2026-12 약 9.5MB/일) — 종전에는 날마다 쌓이기만 했다(무료 한도 5GB — routes/admin.js storage-usage).
+//   - (2026-12-06) 게시물 파일(promo.json)만 **글과 사진을 나눠** 올린다 — backupPromoSplit. 아무것도 지우지 않는다.
+//     사용자 원문: 「혹시 지우지 않고 고밀도로 압축해서 보관하는 방법은 있니?」 → 「2로」(= 사진은 한 번만 · 글은 매일).
+//     까닭(실측 2026-12-06, 운영 자료 9,493,743바이트): 98.0% 가 글 속 사진 99장(data:image…base64)이고 사진은 한 번 올리면 안 바뀌는데,
+//       종전에는 같은 사진을 날마다 통째로 다시 올렸다. 통째 압축은 약 34% 만 줄지만(사진은 이미 압축된 것),
+//       사진을 빼면 글 부분은 187,114바이트 → gzip 53,908바이트다.
+//     올리는 꼴: promo_images/<사진 글자열의 sha256>.txt.gz (처음 한 번만) + backup_YYYYMMDD/promo_slim.json.gz (매일 — 사진 자리에 표식).
+//     되살리기: restorePromo(버킷, 'backup_YYYYMMDD') — 손으로는 scripts/restore_promo_backup.js.
+//     안전: 올리기 전에 다시 합쳐 원본 파일과 **바이트까지 같은지** 본다. 다르거나 올리다 실패하면 종전처럼 통째로(promo.json) 올리고 관리자에게 푸시.
+//     방문자·설문·구독자·공지·조회수 등 나머지 파일은 종전 그대로(통째로, 날마다).
 //     화면: 관리자 → 저장소 → Google Cloud Storage 카드의 「게시물 사본」 줄(routes/admin.js 가 버킷을 직접 세어 보여 준다).
-//     시험: scripts/test_backup_prune.js
+//     시험: scripts/test_backup_promo_split.js
 // ============================================================================
 
 const path = require('path');
 const fs = require('fs');
+const zlib = require('zlib');
+const crypto = require('crypto');
 
 // 백업 봇 인증키 경로
 const KEY_FILE_PATH = path.join(__dirname, '..', 'secrets', 'serviceAccountKey_Backup.json');
 const BUCKET_NAME = 'seagnal-server-backup'; // 사용자 버킷 이름
 const DATA_DIR = path.join(__dirname, 'data');
-// 게시물 사본(promo.json)을 남겨 둘 날짜 수 — 사용자 확정 2026-12-06 「30일치로 하자」·「게시물에 대해서만」
-const KEEP_DAYS = 30;
+// 게시물 속 사진을 한 번만 올려 두는 자리 — promo_images/<sha256>.txt.gz
+const PROMO_IMAGE_DIR = 'promo_images';
+// 글 속에 통째로 들어 있는 사진(data URI). JSON 문자열 안에서 base64 글자가 끊기지 않는 데까지.
+const PROMO_IMAGE_RE = /data:image\/[a-zA-Z0-9.+-]+;base64,[A-Za-z0-9+\/=]+/g;
+// 사진을 뺀 자리에 남기는 표식. 예: promoimg:sha256-9f86d0…(64자)
+const PROMO_TOKEN_RE = /promoimg:sha256-([0-9a-f]{64})/g;
 
 /**
  * 오늘(KST)의 백업 폴더 이름. 예: backupFolderName(new Date('2026-12-05T15:05:00Z')) → 'backup_20261206'
  * @param {Date} [now]
  * @returns {string}
- * [연계] ← uploadFile(올릴 자리) · performBackup(정리 기준일)
+ * [연계] ← uploadFile · backupPromoSplit(올릴 자리) / routes/admin.js storage-usage(오늘보다 뒤 날짜를 안 세려고)
  */
 function backupFolderName(now = new Date()) {
     const kstDate = new Date(now.getTime() + (9 * 60 * 60 * 1000));
@@ -90,7 +101,7 @@ function getBucket() {
  * @param {string} fileName 예: 'promo.json'
  * @param {object} [bucket] 시험용 주입(기본: 실제 버킷)
  * @param {string} [dataDir] 시험용 주입(기본: data/)
- * @returns {Promise<'ok'|'skip'|'fail'>} 올림 / 대상 없음 / 실패 — performBackup 이 「실패가 있으면 오래된 사본을 지우지 않는다」에 쓴다
+ * @returns {Promise<'ok'|'skip'|'fail'>} 올림 / 대상 없음 / 실패 — performBackup 이 세어 실패가 있으면 관리자에게 알린다
  */
 async function uploadFile(fileName, bucket = getBucket(), dataDir = DATA_DIR) {
     if (!bucket) return 'skip';
@@ -122,85 +133,147 @@ async function uploadFile(fileName, bucket = getBucket(), dataDir = DATA_DIR) {
 }
 
 /**
- * 오래된 **게시물 사본**(`backup_YYYYMMDD/promo.json`)을 지워 최근 keep 개(기본 30일치)만 남긴다. ⚠지운 사본은 되돌릴 수 없다.
- *
- * 지우는 것: 이름이 정확히 `backup_YYYYMMDD/promo.json` 인 파일 중, 날짜를 최신순으로 세어 keep 번째 뒤의 것.
- * 안 지우는 것(안전 조건):
- *  - **게시물 사본이 아닌 것은 전부** — 같은 날짜 폴더의 방문자·설문·구독자·공지·조회수(promo_views.json) 등은 날짜와 상관없이 남는다.
- *  - 오늘의 게시물 사본이 버킷 목록에 실제로 보이지 않으면 아무것도 지우지 않는다(오늘 백업이 안 올라간 날).
- *  - 「30일」은 달력이 아니라 **게시물 사본이 든 날짜의 개수**다 — 백업이 한동안 멈췄다 다시 돌아도 남은 사본이 30개 밑으로 줄지 않는다.
- *  - `backup_YYYYMMDD/promo.json` 꼴이 아닌 것(다른 폴더·더 깊은 경로·날짜 자리가 8자리 숫자가 아닌 것)과 오늘보다 뒤 날짜는 건드리지도 세지도 않는다.
- *  - 파일 하나를 못 지워도 나머지는 계속 지우고, 못 지운 수를 돌려준다(부르는 쪽이 관리자에게 알린다).
- *  - 이미 없는 파일(404 — 사람이 먼저 지웠거나 두 곳이 동시에 돎)은 실패로 세지 않는다(ignoreNotFound).
- *  - 못 지운 것만 끝에 한 번 더 지워 본다. 잠깐의 통신 오류로 「정리 실패」 푸시가 가지 않게.
- *    (종전 주석 「구글 SDK 는 삭제를 다시 시도하지 않는다」는 소스 한 곳만 읽고 쓴 말이라 지웠다 — 진짜 SDK(7.19)를 가짜 서버에 물려 500 을 주면
- *     삭제 한 번에 요청이 4번 간다(실측 2026-12-06). 왜 다시 시도하는지는 끝까지 확인하지 못했다. 한 번 더 지워 보는 것은 있어도 해롭지 않아 둔다.)
- * 예: 게시물 사본이 35일치(오늘 포함) → 가장 오래된 5일치의 promo.json 만 지움 → { kept: 30, prunedFolders: 5, deleted: 5, failed: 0 }
- * @param {object} bucket GCS 버킷(getFiles() → [파일들], 파일.name · 파일.delete())
- * @param {{keep?: number, today?: string}} [opt] today 예: 'backup_20261206'
- * @returns {Promise<{kept:number, prunedFolders:number, deleted:number, failed:number, skipped?:string, error?:string}>}
- * [연계] ← performBackup(백업이 실패 없이 끝난 뒤에만) / 시험 scripts/test_backup_prune.js / 화면 routes/admin.js storage-usage(보관 일수)
+ * 게시물 파일 글자열에서 사진을 빼고 표식을 남긴다. 예: splitPromo('[{"c":"<img src=\\"data:image/png;base64,AAAA\\">"}]')
+ *   → { slim: '[{"c":"<img src=\\"promoimg:sha256-…\\">"}]', images: Map{ '…' → 'data:image/png;base64,AAAA' } }
+ * 같은 사진이 여러 번 나와도 images 에는 한 번만 들어간다(이름이 내용의 sha256 이라서).
+ * @param {string} text promo.json 의 글자열
+ * @returns {{slim: string, images: Map<string, string>}}
+ * [연계] → joinPromo(거꾸로) ← backupPromoSplit
  */
-async function pruneOldBackups(bucket, { keep = KEEP_DAYS, today = backupFolderName() } = {}) {
-    const [files] = await bucket.getFiles();
-    const byFolder = new Map();
-    for (const f of files) {
-        const m = /^(backup_\d{8})\/promo\.json$/.exec(f.name);
-        if (!m || m[1] > today) continue;
-        if (!byFolder.has(m[1])) byFolder.set(m[1], []);
-        byFolder.get(m[1]).push(f);
-    }
-    const folders = [...byFolder.keys()].sort().reverse();   // 최신 먼저
-    if (!byFolder.has(today)) return { kept: folders.length, prunedFolders: 0, deleted: 0, failed: 0, skipped: 'no_today_backup' };
-    const doomed = folders.slice(keep).reverse();             // 가장 오래된 것부터 지운다
-    let deleted = 0, failed = 0, error;
-    let todo = [].concat(...doomed.map((folder) => byFolder.get(folder)));
-    for (let round = 0; round < 2 && todo.length; round++) {   // 1회째 + 못 지운 것만 한 번 더
-        const again = []; failed = 0; error = undefined;
-        for (const f of todo) {
-            try { await f.delete({ ignoreNotFound: true }); deleted++; } catch (e) { again.push(f); failed++; error = String((e && e.message) || e).slice(0, 200); }
-        }
-        todo = again;
-    }
-    return Object.assign({ kept: Math.min(folders.length, keep), prunedFolders: doomed.length, deleted, failed }, error ? { error } : {});
+function splitPromo(text) {
+    const images = new Map();
+    const slim = text.replace(PROMO_IMAGE_RE, (uri) => {
+        const hash = crypto.createHash('sha256').update(uri).digest('hex');
+        images.set(hash, uri);
+        return 'promoimg:sha256-' + hash;
+    });
+    return { slim, images };
 }
 
-// 「오늘의 게시물 사본이 쓸 만한가」를 가르는 파일 — 운영에서는 늘 내용이 있다. 지우는 것이 게시물 사본뿐이라 이것만 본다.
-const CORE_FILES = ['promo.json'];
+/**
+ * splitPromo 의 거꾸로 — 표식 자리에 사진을 도로 넣는다. 표식의 사진이 없으면 던진다(빠진 채로 되살리지 않는다).
+ * 예: joinPromo(slim, images) === 원래 글자열
+ * @param {string} slim @param {Map<string, string>} images
+ * @returns {string}
+ * [연계] ← backupPromoSplit(올리기 전 확인) · restorePromo(되살리기)
+ */
+function joinPromo(slim, images) {
+    return slim.replace(PROMO_TOKEN_RE, (token, hash) => {
+        if (!images.has(hash)) throw new Error('사진이 없다: ' + hash);
+        return images.get(hash);
+    });
+}
 
 /**
- * 서버 자료 폴더의 핵심 파일이 멀쩡한지 본다. 멀쩡하면 '' , 아니면 까닭 한 줄.
- * 올리기가 「성공」해도 올린 내용이 빈 껍데기일 수 있다 — 디스크가 꽉 차 0바이트로 잘린 날, 볼륨이 안 붙어 자료 폴더가 빈 날.
- * 그런 날에도 옛 사본을 지우면 30일 뒤에는 좋은 사본이 하나도 안 남는다(독립 검토가 0바이트 파일 하나로 재현) → 그런 날은 지우지 않는다.
- * 예: promo.json 이 '[]' → 'promo.json 이 비어 있음' · 없음 → 'promo.json 없음' · 내용 있음 → ''
+ * 게시물 파일(promo.json)을 글과 사진으로 나눠 올린다 — 사진은 버킷에 아직 없는 것만, 글은 오늘 폴더에.
+ * 예: 사진 99장 중 버킷에 97장이 있으면 2장 + backup_20261207/promo_slim.json.gz 만 올린다 → { status: 'ok', images: 99, added: 2 }
+ * 순서: ①나눈 것을 다시 합쳐 원본 파일과 바이트까지 같은지 확인(다르면 올리지 않고 fail) ②사진 ③글.
+ *   글이 올라가 있으면 그 글이 가리키는 사진은 모두 올라가 있다(사진이 먼저다 — 단, 버킷의 사진을 누가 지우거나 바꾸지 않는 한.
+ *   이미 있는 사진은 이름만 보고 믿는다. 내용이 어긋난 것은 되살릴 때 restorePromo 가 sha256 으로 잡아 던진다).
+ * 버킷 요청(목록·사진·글)은 실패하면 한 번 더 해 본다 — 구글 SDK 는 올리기(save·upload)를 한 번 하고 나면 그 Storage 의
+ *   자동 재시도(autoRetry)를 꺼 둔 채 되돌리지 않는다(@google-cloud/storage 7.19 file.js save · 독립 검토가 재현, 내가 다시 돌려 확인).
+ *   서버는 Storage 를 하나만 만들어 계속 쓰므로, 한 번 더 안 해 보면 잠깐의 통신 오류 한 번에 그날은 통째 사본 + 푸시가 된다.
+ *   같은 이름에 같은 내용을 다시 올리는 것이라 두 번 해도 해롭지 않다.
+ * @param {object} bucket GCS 버킷(getFiles({prefix}) · file(이름).save(버퍼, 옵션))
  * @param {string} dataDir
- * @returns {string}
- * [연계] ← performBackup(정리 전) / 시험 scripts/test_backup_prune.js
+ * @returns {Promise<{status:'ok'|'skip'|'fail', images?:number, added?:number, error?:string}>} skip = 게시물 파일이 없음
+ * [연계] ← performBackup(fail 이면 종전처럼 통째로 올린다) / 되살리기 restorePromo / 시험 scripts/test_backup_promo_split.js
  */
-function coreDataProblem(dataDir) {
-    for (const name of CORE_FILES) {
-        const file = path.join(dataDir, name);
-        if (!fs.existsSync(file)) return `${name} 없음`;
-        let v; try { v = JSON.parse(fs.readFileSync(file, 'utf8')); } catch (e) { return `${name} 을 읽을 수 없음(깨짐)`; }
-        const n = Array.isArray(v) ? v.length : (v && typeof v === 'object' ? Object.keys(v).length : 0);
-        if (!n) return `${name} 이 비어 있음`;
+async function backupPromoSplit(bucket, dataDir) {
+    const filePath = path.join(dataDir, 'promo.json');
+    if (!fs.existsSync(filePath)) return { status: 'skip' };
+    try {
+        const raw = fs.readFileSync(filePath);
+        const { slim, images } = splitPromo(raw.toString('utf8'));
+        if (!Buffer.from(joinPromo(slim, images), 'utf8').equals(raw)) throw new Error('나눈 것을 다시 합치니 원본과 다르다');
+
+        /** 한 번 실패하면 한 번 더. @param {function} fn @returns {Promise<*>} [연계] ← 바로 아래 버킷 요청 셋 */
+        const twice = async (fn) => { try { return await fn(); } catch (e) { return await fn(); } };
+        const [files] = await twice(() => bucket.getFiles({ prefix: PROMO_IMAGE_DIR + '/' }));
+        const have = new Set(files.map((f) => f.name));
+        const save = { resumable: false, contentType: 'application/gzip', metadata: { cacheControl: 'private, max-age=0' } };
+        let added = 0;
+        for (const [hash, uri] of images) {
+            const name = `${PROMO_IMAGE_DIR}/${hash}.txt.gz`;
+            if (have.has(name)) continue;
+            await twice(() => bucket.file(name).save(zlib.gzipSync(uri), save));
+            added++;
+        }
+        const destination = `${backupFolderName()}/promo_slim.json.gz`;
+        await twice(() => bucket.file(destination).save(zlib.gzipSync(slim), save));
+        console.log(`✅ [Backup] promo.json -> ${destination} (글) + 사진 ${images.size}장 중 새로 올린 것 ${added}장`);
+        return { status: 'ok', images: images.size, added };
+    } catch (e) {
+        console.error('❌ [Backup] 게시물을 글·사진으로 나눠 올리기 실패:', e && e.message);
+        return { status: 'fail', error: String((e && e.message) || e).slice(0, 200) };
     }
-    return '';
+}
+
+/**
+ * 어느 날짜의 게시물 사본을 원래 promo.json 내용으로 되살린다(버킷에서 읽기만 한다 — 서버 자료는 안 건드린다).
+ * 예: restorePromo(bucket, 'backup_20261207') → 그날 promo.json 과 바이트까지 같은 Buffer
+ * 그 날짜에 나눠 올린 글(promo_slim.json.gz)이 있으면 사진을 받아 합치고, 없고 통째 사본(promo.json — 옛 방식·나눠 올리기 실패한 날)이 있으면 그것을 준다.
+ * 받은 사진은 이름(sha256)과 내용이 맞는지 확인한다 — 어긋나면 던진다.
+ * @param {object} bucket GCS 버킷(file(이름).exists() · file(이름).download())
+ * @param {string} folder 예: 'backup_20261207'
+ * @returns {Promise<Buffer>}
+ * [연계] ← scripts/restore_promo_backup.js(손으로 되살리기) / 시험 scripts/test_backup_promo_split.js
+ */
+async function restorePromo(bucket, folder) {
+    const slimFile = bucket.file(`${folder}/promo_slim.json.gz`);
+    if (!(await slimFile.exists())[0]) {
+        const whole = bucket.file(`${folder}/promo.json`);
+        if (!(await whole.exists())[0]) throw new Error(`${folder} 에 게시물 사본이 없다`);
+        return (await whole.download())[0];
+    }
+    const slim = zlib.gunzipSync((await slimFile.download())[0]).toString('utf8');
+    const images = new Map();
+    for (const hash of new Set(Array.from(slim.matchAll(PROMO_TOKEN_RE), (m) => m[1]))) {
+        const uri = zlib.gunzipSync((await bucket.file(`${PROMO_IMAGE_DIR}/${hash}.txt.gz`).download())[0]).toString('utf8');
+        if (crypto.createHash('sha256').update(uri).digest('hex') !== hash) throw new Error('사진 내용이 이름과 다르다: ' + hash);
+        images.set(hash, uri);
+    }
+    return Buffer.from(joinPromo(slim, images), 'utf8');
+}
+
+/**
+ * 버킷 파일 이름들에서 게시물 사본의 현재 모습을 센다(관리자 → 저장소 카드용).
+ * 예: promoBackupStatus(['backup_20261207/promo_slim.json.gz', 'backup_20261206/promo.json', 'promo_images/<64자>.txt.gz'], 'backup_20261207')
+ *   → { promoSlimLatest: '2026-12-07', promoWholeLatest: '2026-12-06', promoImages: 1, promoSlimAgeDays: 0 }
+ * 통째 사본이 더 최근이면 나눠 올리기가 안 되고 있는 것이다(화면이 주황 경고로 바꾼다). 오늘보다 뒤 날짜 폴더는 안 센다.
+ * promoSlimAgeDays = 마지막으로 나눠 올린 날에서 오늘까지 며칠(없으면 null). 2 이상이면 백업이 하루 넘게 안 돈 것이다
+ *   (00:05 전에는 어제 것이 마지막이라 1 까지는 정상) — 백업이 아예 멈춘 것이 화면에서 「정상」으로 보이지 않게.
+ * @param {string[]} names 버킷의 파일 이름들
+ * @param {string} [today] 예: 'backup_20261207'
+ * @returns {{promoSlimLatest: string, promoWholeLatest: string, promoImages: number, promoSlimAgeDays: number|null}} 날짜는 'YYYY-MM-DD', 없으면 ''
+ * [연계] ← routes/admin.js storage-usage → client/js/admin/admin_collect.js _renderGcsPromoLine
+ */
+function promoBackupStatus(names, today = backupFolderName()) {
+    const todayDate = today.slice('backup_'.length);
+    let slim = '', whole = '', promoImages = 0;
+    for (const name of names) {
+        const m = /^backup_(\d{8})\/(promo_slim\.json\.gz|promo\.json)$/.exec(name);
+        if (m && m[1] <= todayDate) {
+            if (m[2] === 'promo.json') { if (m[1] > whole) whole = m[1]; } else if (m[1] > slim) slim = m[1];
+        }
+        if (/^promo_images\/[0-9a-f]{64}\.txt\.gz$/.test(name)) promoImages++;
+    }
+    const ymd = (d) => (d ? `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 8)}` : '');
+    const utc = (d) => Date.UTC(+d.slice(0, 4), +d.slice(4, 6) - 1, +d.slice(6, 8));
+    return { promoSlimLatest: ymd(slim), promoWholeLatest: ymd(whole), promoImages, promoSlimAgeDays: slim ? Math.round((utc(todayDate) - utc(slim)) / 86400000) : null };
 }
 
 /**
  * 전체 데이터 백업 실행 (주요 파일)
- * server.js 의 cron 에서 매일 KST 00:05 에 호출됨.
- * 오래된 게시물 사본 정리(pruneOldBackups — promo.json 만, 최근 30일치만 남김)는 아래가 모두 맞을 때만 한다:
- *   ① 운영 앱(FLY_APP_NAME === 'seagnal-server') — 같은 인증키를 가진 다른 환경(스테이징·수동 배포)이 운영 사본을 지우지 않게
- *   ② 올리기가 하나도 실패하지 않았고 하나 이상 올라감  ③ 핵심 파일이 멀쩡함(coreDataProblem)
- * ①이 아니면 조용히 건너뛴다(운영이 아니니 알릴 일이 아니다 — ②③이 틀어져 있어도 푸시 없음. ①을 가장 먼저 본다).
- * 운영인데 ②③이 아니면 정리를 건너뛰고 관리자에게 푸시 「백업 확인 필요」 — 백업이 온전하지 않은 날이 조용히 이어지지 않게.
- * 정리가 실패해도(지울 권한 없음 등) 푸시 「백업 정리 실패」.
- * @param {{bucket?: object, dataDir?: string, push?: function, appName?: string}} [deps] 시험용 주입. 기본: 실제 버킷 · data/ · services/admin_push.js sendAdminPush · FLY_APP_NAME
- * @returns {Promise<{ok:number, failed:number, prune?:object}|undefined>} 인증키가 없으면 undefined
+ * server.js 의 cron 에서 매일 KST 00:05 에 호출됨. **아무것도 지우지 않는다.**
+ * 게시물 파일(promo.json)만 글·사진으로 나눠 올리고(backupPromoSplit), 그것이 실패하면 종전처럼 통째로 올린다.
+ * 오늘 백업이 온전하지 않으면(올리기 실패 · 올린 파일 없음 · 게시물을 나눠 올리지 못함) 관리자에게 푸시 「백업 확인 필요」
+ *   — 백업이 온전하지 않은 날이 조용히 이어지지 않게(고쳐질 때까지 참인 상태라 날마다 알린다).
+ *   푸시는 관리자 기기가 등록돼 있을 때만 닿는다(sendAdminPush 는 보낼 곳이 없어도 던지지 않는다) — 화면(저장소 카드 줄)이 두 번째 길이다.
+ * @param {{bucket?: object, dataDir?: string, push?: function}} [deps] 시험용 주입. 기본: 실제 버킷 · data/ · services/admin_push.js sendAdminPush
+ * @returns {Promise<{ok:number, failed:number, promo:object, problem:string}|undefined>} 인증키가 없으면 undefined
  */
-async function performBackup({ bucket = getBucket(), dataDir = DATA_DIR, push = (t, b, d) => require('./services/admin_push').sendAdminPush(t, b, d), appName = process.env.FLY_APP_NAME } = {}) {
+async function performBackup({ bucket = getBucket(), dataDir = DATA_DIR, push = (t, b, d) => require('./services/admin_push').sendAdminPush(t, b, d) } = {}) {
     if (!bucket) return;
     let ok = 0, failed = 0;
     const count = (r) => { if (r === 'ok') ok++; else if (r === 'fail') failed++; };
@@ -213,7 +286,7 @@ async function performBackup({ bucket = getBucket(), dataDir = DATA_DIR, push = 
         'tidebed_config.json',
         'notice.json',
         'notices.json',
-        'promo.json',
+        'promo.json',             // [2026-12-06] 글·사진으로 나눠 올린다(아래) — 나누기에 실패한 날만 통째로
         'promo_views.json',       // [추가 2026-11-28] 공지 조회수 — promo.json 과 따로 둔다(routes/content.js)
         'surveys.json',
         'subscriptions.json',     // [추가] 푸시 구독자(토큰) — 핵심 자산. 기존 미백업이라 손상 시 복구불가였음.
@@ -221,7 +294,14 @@ async function performBackup({ bucket = getBucket(), dataDir = DATA_DIR, push = 
         'subscriber_events.json'  // [추가] 구독/해지/만료 일별 카운트 — 통계 보존.
     ];
 
+    let promo = { status: 'skip' };
     for (const file of targetFiles) {
+        if (file === 'promo.json') {
+            promo = await backupPromoSplit(bucket, dataDir);
+            if (promo.status === 'ok') { ok++; continue; }
+            if (promo.status === 'skip') continue;
+            // fail → 아래에서 종전처럼 통째로 올린다(오늘 사본이 아예 없는 것보다 낫다)
+        }
         count(await uploadFile(file, bucket, dataDir));
     }
 
@@ -238,34 +318,24 @@ async function performBackup({ bucket = getBucket(), dataDir = DATA_DIR, push = 
     }
     console.log(`✨ [Daily Backup] 모든 백업 작업 완료 — 올림 ${ok} · 실패 ${failed}`);
 
-    // 오래된 사본 정리 — 오늘 백업이 온전할 때만. 온전하지 않은 날 지우면 「쓸 수 있는 사본」이 줄어든다.
-    /** 관리자 푸시(던져도 백업은 끝난다). @param {string} t @param {string} b @param {string} kind @returns {Promise<void>} [연계] ← 바로 아래 */
-    const tell = async (t, b, kind) => { try { await push(t, b, { kind }); } catch (e) { console.error('[Backup] 관리자 푸시 실패:', e && e.message); } };
-    let prune;
-    const problem = failed > 0 ? `올리기 실패 ${failed}건` : (ok === 0 ? '올린 파일이 없음' : coreDataProblem(dataDir));
-    if (appName !== 'seagnal-server') {
-        console.log(`ℹ️ [Backup] 오래된 백업 정리 건너뜀 — 운영 앱이 아님(${appName || 'FLY_APP_NAME 없음'})${problem ? ' · 오늘 백업도 온전하지 않다(' + problem + ')' : ''}`);
-        prune = { kept: 0, prunedFolders: 0, deleted: 0, failed: 0, skipped: 'not_production' };
-    } else if (problem) {
-        console.warn(`⚠️ [Backup] 오래된 백업 정리 건너뜀 — 오늘 백업이 온전하지 않다(${problem} · 올림 ${ok} · 실패 ${failed})`);
-        prune = { kept: 0, prunedFolders: 0, deleted: 0, failed: 0, skipped: 'backup_incomplete', problem };
-        await tell('백업 확인 필요', `오늘 백업이 온전하지 않습니다(${problem}). 오래된 게시물 사본은 지우지 않았습니다 — 서버 자료와 관리자 → 저장소를 확인하세요.`, 'backup_incomplete');
-    } else {
-        try {
-            prune = await pruneOldBackups(bucket);
-            console.log(`🧹 [Backup] 오래된 게시물 사본 정리 — 남김 ${prune.kept}일치 · 지운 날짜 ${prune.prunedFolders} · 지운 파일 ${prune.deleted} · 못 지움 ${prune.failed}${prune.skipped ? ' · 건너뜀 ' + prune.skipped : ''}`);
-        } catch (e) {
-            prune = { kept: 0, prunedFolders: 0, deleted: 0, failed: 1, error: String((e && e.message) || e).slice(0, 200) };
-            console.error('❌ [Backup] 오래된 백업 정리 실패:', prune.error);
-        }
-        if (prune.failed > 0) await tell('백업 정리 실패', `오래된 게시물 사본을 지우지 못했습니다(${prune.error || '원인 모름'}). 백업 저장소가 계속 쌓입니다 — 관리자 → 저장소에서 확인하세요.`, 'backup_prune');
+    const problem = failed > 0 ? `올리기 실패 ${failed}건`
+        : (ok === 0 ? '올린 파일이 없음'
+            : (promo.status === 'fail' ? `게시물을 글·사진으로 나눠 올리지 못해 통째로 올렸음(${promo.error})` : ''));
+    if (problem) {
+        console.warn(`⚠️ [Backup] 오늘 백업이 온전하지 않다(${problem} · 올림 ${ok} · 실패 ${failed})`);
+        try { await push('백업 확인 필요', `오늘 백업이 온전하지 않습니다(${problem}). 서버 자료와 관리자 → 저장소를 확인하세요.`, { kind: 'backup_incomplete' }); }
+        catch (e) { console.error('[Backup] 관리자 푸시 실패:', e && e.message); }
     }
-    return { ok, failed, prune };
+    return { ok, failed, promo, problem };
 }
 
 module.exports = {
     performBackup,
-    pruneOldBackups,
+    backupPromoSplit,
+    restorePromo,
+    promoBackupStatus,
+    splitPromo,
+    joinPromo,
     backupFolderName,
-    KEEP_DAYS
+    getBucket
 };

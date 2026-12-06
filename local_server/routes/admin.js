@@ -1523,6 +1523,10 @@ router.get('/api/admin/disk-usage', (req, res) => {
  *     storage: { used: bytes, limit: 5368709120 (5GB) },  // 저장 공간
  *     fileCount: number,              // 총 파일 수
  *     latestBackup: string,           // 최근 백업 날짜
+ *     promoSlimLatest: string,        // 게시물을 글·사진으로 나눠 올린 마지막 날짜 'YYYY-MM-DD'('' = 아직 없음) — cloud_backup.js promoBackupStatus
+ *     promoWholeLatest: string,       // 게시물을 통째로 올린 마지막 날짜(옛 방식 · 나누기에 실패한 날)
+ *     promoImages: number,            // 한 번만 올려 둔 게시물 사진 수
+ *     promoSlimAgeDays: number|null,  // 마지막으로 나눠 올린 날에서 오늘까지 며칠(2 이상이면 백업이 멈춘 것)
  *     error: string (실패 시)
  *   }
  * }
@@ -1596,12 +1600,6 @@ router.get('/api/admin/storage-usage', async (req, res) => {
             const [files] = await bucket.getFiles();
             let totalSize = 0;
             let latestDate = '';
-            // (2026-12-06) 게시물 사본(promo.json)이 남아 있는 날짜 수 — cloud_backup.js pruneOldBackups 가 게시물 사본만 최근 30일치를 남긴다.
-            //   (나머지 자료의 사본은 전부 남는다.) 「정리가 돌았다」는 기록이 아니라 버킷에 **지금 실제로 있는** 것을 센다
-            //   — 정리가 실패하면 이 수가 30 을 넘어 화면에 드러난다.
-            const backupDates = new Set();
-            const todayFolderDate = require('../cloud_backup').backupFolderName().slice('backup_'.length);   // 정리와 같은 기준 — 오늘보다 뒤 날짜 폴더는 안 센다
-
             files.forEach(file => {
                 totalSize += parseInt(file.metadata.size || 0);
                 // 파일명에서 백업 날짜 추출 (backup_YYYYMMDD/filename.json)
@@ -1609,10 +1607,7 @@ router.get('/api/admin/storage-usage', async (req, res) => {
                 if (match && match[1] > latestDate) {
                     latestDate = match[1];
                 }
-                const dated = /^backup_(\d{8})\/promo\.json$/.exec(file.name);
-                if (dated && dated[1] <= todayFolderDate) backupDates.add(dated[1]);
             });
-            const oldestDate = [...backupDates].sort()[0] || '';
 
             // 최근 백업 날짜를 읽기 쉬운 형식으로 변환 (20260402 → 2026-04-02)
             const formattedDate = latestDate
@@ -1627,9 +1622,9 @@ router.get('/api/admin/storage-usage', async (req, res) => {
                 },
                 fileCount: files.length,                       // 총 파일 수
                 latestBackup: formattedDate,                   // 가장 최근 백업 날짜
-                backupDays: backupDates.size,                  // 게시물 사본(promo.json)이 남아 있는 날짜 수
-                oldestBackup: oldestDate ? `${oldestDate.slice(0, 4)}-${oldestDate.slice(4, 6)}-${oldestDate.slice(6, 8)}` : '-',
-                keepDays: require('../cloud_backup').KEEP_DAYS // 게시물 사본을 남겨 두기로 한 일수(30)
+                // (2026-12-06) 게시물 사본 — 글은 날마다 · 사진은 한 번만(cloud_backup.js backupPromoSplit). 「백업이 돌았다」는 기록이 아니라
+                //   버킷에 **지금 실제로 있는** 것을 센다: promoSlimLatest · promoWholeLatest · promoImages · promoSlimAgeDays → 화면 _renderGcsPromoLine
+                ...require('../cloud_backup').promoBackupStatus(files.map((f) => f.name))
             };
         }
     } catch (e) {

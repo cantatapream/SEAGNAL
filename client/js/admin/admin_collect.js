@@ -5601,22 +5601,28 @@ function _renderCloudinaryCard(cData) {
 }
 
 /**
- * 백업 보관 줄 — 「게시물 사본 N일치(가장 오래된 날짜 ~)」. 서버가 **게시물 사본만** 최근 keepDays(30)일치를 남기고 지운다(2026-12-06).
- * 방문자·설문·구독자 등 나머지 자료의 사본은 전부 남는다(사용자 「게시물에 대해서만 30일 백업해줘 나머지는 그대로 유지하고」).
- * 게시물 사본 수가 keepDays 를 넘으면 정리가 안 되고 있다는 뜻이라 주황 경고로 바꾼다 — 조용히 쌓이는 것이 「이상 없음」처럼 보이지 않게.
- * 예: { backupDays: 30, oldestBackup: '2026-11-07', keepDays: 30 } → 「게시물 사본 30일치 · 가장 오래된 날짜 2026-11-07 · 30일치만 남기고 자동 정리(나머지 자료는 전부 보관)」
+ * 게시물 사본 줄 — 서버가 게시물 파일만 「글은 매일 · 사진은 한 번만」 나눠 올린다(2026-12-06, 아무것도 지우지 않는다).
+ * 사용자 「혹시 지우지 않고 고밀도로 압축해서 보관하는 방법은 있니?」 → 「2로」.
+ * 나눠 올리기가 안 되고 있으면 주황 경고로 바꾼다 — 조용한 것이 「이상 없음」처럼 보이지 않게:
+ *   아직 한 번도 안 됨 · 통째 사본이 더 최근(나누기에 실패해 통째로 올린 날) · 최근 백업에 게시물 사본이 없음
+ *   · 마지막 저장이 이틀 넘게 전(promoSlimAgeDays ≥ 2 — 백업이 아예 멈춘 것. 00:05 전에는 어제 것이 마지막이라 1 까지는 정상).
+ * 예: { promoSlimLatest: '2026-12-07', promoWholeLatest: '2026-12-06', promoImages: 99, latestBackup: '2026-12-07' }
+ *   → 「게시물 사본 — 글은 매일 · 사진 99장은 한 번만 저장 · 마지막 저장 2026-12-07 · 지우지 않고 전부 보관」
  * 옛 서버(값 없음)면 빈 문자열.
  * @param {Object} gData /api/admin/storage-usage 응답의 gcs 객체
  * @returns {string} HTML 문자열
- * [연계] ← _renderGcsCard / 서버 routes/admin.js storage-usage(backupDays·oldestBackup·keepDays) · cloud_backup.js pruneOldBackups
+ * [연계] ← _renderGcsCard / 서버 routes/admin.js storage-usage(promoSlimLatest·promoWholeLatest·promoImages·promoSlimAgeDays) · cloud_backup.js backupPromoSplit
  */
-function _renderGcsKeepLine(gData) {
-    if (!gData || typeof gData.backupDays !== 'number' || !gData.keepDays) return '';
-    const over = gData.backupDays > gData.keepDays;
-    const text = over
-        ? `⚠ 게시물 사본 ${gData.backupDays}일치 — ${gData.keepDays}일치만 남기는 자동 정리가 아직 안 됐습니다(매일 00:05 백업 뒤 정리 · 가장 오래된 날짜 ${gData.oldestBackup})`
-        : `게시물 사본 ${gData.backupDays}일치 · 가장 오래된 날짜 ${gData.oldestBackup} · ${gData.keepDays}일치만 남기고 자동 정리(나머지 자료는 전부 보관)`;
-    return `<div data-gcs-keep="${over ? 'over' : 'ok'}" style="margin-top:8px; font-size:0.72rem; line-height:1.5; color:${over ? '#fbbf24' : '#94a3b8'};">${text}</div>`;
+function _renderGcsPromoLine(gData) {
+    if (!gData || typeof gData.promoSlimLatest !== 'string') return '';
+    const slim = gData.promoSlimLatest, whole = gData.promoWholeLatest || '';
+    let warn = '';
+    if (!slim) warn = `게시물 사본이 아직 새 방식(글은 매일 · 사진은 한 번만)으로 저장된 적이 없습니다 — 매일 00:05 백업 때 저장됩니다(통째 사본 마지막 날짜 ${whole || '없음'})`;
+    else if (whole > slim) warn = `게시물을 글·사진으로 나눠 저장하지 못해 통째로 저장했습니다(통째 저장 ${whole} · 마지막 나눠 저장 ${slim})`;
+    else if (gData.latestBackup && gData.latestBackup !== '-' && gData.latestBackup > slim) warn = `최근 백업(${gData.latestBackup})에 게시물 사본이 없습니다 — 마지막 저장 ${slim}`;
+    else if (gData.promoSlimAgeDays >= 2) warn = `게시물 사본이 ${gData.promoSlimAgeDays}일째 저장되지 않았습니다(매일 00:05 백업이 돌지 않은 것 같습니다) — 마지막 저장 ${slim}`;
+    const text = warn ? '⚠ ' + warn : `게시물 사본 — 글은 매일 · 사진 ${gData.promoImages}장은 한 번만 저장 · 마지막 저장 ${slim} · 지우지 않고 전부 보관`;
+    return `<div data-gcs-promo="${warn ? 'warn' : 'ok'}" style="margin-top:8px; font-size:0.72rem; line-height:1.5; color:${warn ? '#fbbf24' : '#94a3b8'};">${text}</div>`;
 }
 
 /**
@@ -5660,7 +5666,7 @@ function _renderGcsCard(gData) {
                     <div style="font-size:1.1rem; font-weight:800; color:#fff;">${gData.latestBackup || '-'}</div>
                 </div>
             </div>
-            ${_renderGcsKeepLine(gData)}
+            ${_renderGcsPromoLine(gData)}
         `;
     }
 
