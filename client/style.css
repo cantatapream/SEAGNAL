@@ -8389,6 +8389,23 @@ line-height: 1.1;
     background: #0f172a;
 }
 
+/* 멈춘 사진 안내 줄 (2026-12-07) — 사진이 오래돼 금지 표시된 CCTV 를 열었을 때 영상 영역 바로 위에.
+   [연계] js/ocean-map/cctv/cctv4.js showCctvPopup staleHtml */
+.cctv-stale-notice {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 9px 12px;
+    background: rgba(239, 68, 68, 0.12);
+    border-top: 1px solid rgba(239, 68, 68, 0.35);
+    border-bottom: 1px solid rgba(239, 68, 68, 0.35);
+    color: #fca5a5;
+    font-size: 0.85rem;
+    font-weight: 700;
+}
+.cctv-stale-notice i { color: #ef4444; }
+
 /* 이미지 로딩 실패 시 표시되는 에러 패널 */
 .cctv-coast-err {
     width: 100%;
