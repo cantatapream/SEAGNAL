@@ -77,3 +77,10 @@ KBS 정상 17·안 나옴 13(영상 주소 요청은 도쿄에서도 500 — 화
 ## 로드 순서
 
 index.html 의 script 태그 순서를 따름 — 변경 금지 (번들러 없음).
+
+## 켬 상태 기억 (2026-12-07)
+- 사용자 원문: 「cctv는 그냥 켜고 껐는데 다시 들어가면 꺼져있어 토글이」
+- CCTV 스위치 켬/끔을 `localStorage` `seagnal_cctv_visible` 에 저장한다(기상부이 `seagnal_buoys_visible`·조석 `seagnal_tide_points_visible` 과 같다).
+- 켠 채 앱을 다시 열면 `_restoreOn` 이 지도가 생길 때까지(해양종합정보 탭을 처음 여는 때) 0.5초마다 기다렸다가 켠다 — 횟수 제한 없음.
+- 해양안전 화면에서 지도가 처음 생겼으면 다른 오버레이처럼 잠시 끈다(`life_safety.js _lsSuspendLateOverlay`).
+- 검사: `local_server/scripts/test_ocean_marker_glide.js` ⑤

@@ -165,6 +165,10 @@ function computeFormal(list, nowMs = Infinity, decs = [], office = '') {
                 const rest = new Set([...it.units].filter((u) => !chosen.includes(u)));
                 const out = rest.size ? [Object.assign({}, it, { units: rest })] : [];
                 if (d.action === '발효시각') out.push(Object.assign({}, it, { units: new Set(chosen), efOver: { ms: d.timeMs, text: msKor(d.timeMs) }, adminId: d.id }));
+                //   발표 취소한 특보보다 먼저 나온 같은 종류의 예비는 되살리지 않는다 — 발효 전 해제와 같은 규칙(위 dropped). 사용자 2026-12-06 「3번 수정」
+                //   (설명한 장면: 예비 → 12시 주의보 발표(15시 발효) → 12:30 관리자 발표 취소 → 예비가 되살아나 저녁에 「예비특보 취소」 푸시가 한 번 더).
+                //   없으면: 그 근거 없는 「예비특보 취소」 푸시가 나간다. 그 발표보다 나중에 온 예비 목록이 다시 적은 예비는 그대로 보인다.
+                if (d.action === '발표취소') for (const u of chosen) dropped.set(u, { ms: inMs, type: it.type });
                 for (const u of chosen) { patched.add(d.id + '|' + u); adminLog.push({ id: d.id, unit: u, action: d.action, ok: true, what: d.action === '발효시각' ? '발효 시각 → ' + msKor(d.timeMs) : '발표 취소' }); }
                 return out;
             });
@@ -314,6 +318,9 @@ function compute(bulletins, nowMs, cands = [], decisions = []) {
                 //   사용자 확정 2026-11-17 「풍랑주의보 발효 중인경우 같은 해역에 예비 특보가 나오는 경우 다가오는 특보로」 — 종전엔 버렸다(실측 155건 전부).
                 //   다음 정식 특보(next)가 이미 기다리면 그쪽이 다가오는 칸을 쓴다. 시간창이 여럿이면 가장 이른 것.
                 //   단, 그 예비 목록이 이 정식 특보보다 나중에 나왔을 때만 — 먼저 나온 목록의 예비는 이 정식 특보로 넘어간 것(실측: 종전 규칙대로면 1,441건이 더 있음)
+                //   발표 취소(관리자)로 다음 특보만 빠지고 앞 특보가 남은 구역: 취소한 특보보다 먼저 나온 예비는 그 특보가 한 번 마무리한 것 — 다가오는 칸으로도 되살리지 않는다(2026-12-06).
+                //   (dropped 와 정식 특보가 함께 있는 것은 이 경우뿐이다 — 발효 전 해제는 그 구역의 상태를 지우고, 그 뒤 새로 발표된 특보는 dropped 시각보다 늦어 아래 tY 조건이 먼저 거른다.)
+                if (dropped.has(e.unit) && dropped.get(e.unit).type === e.type && tY <= dropped.get(e.unit).ms) continue;
                 if (z0.kind === 'formal' && !z0.next && !z0.upYebi && tY > (z0.issueMs || z0.inMs || 0)) z0.upYebi = { type: e.type, level: '예비', tmFc: korTime(e.src.tmFc), tmEf: e.tmEf, ho: e.src.t1Title, inMs: tY, endMs: e.end, yebiWins: wins[e.unit] };
                 continue;
             }

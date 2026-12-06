@@ -507,6 +507,28 @@ const hhmm = t => { const s = String(t).padStart(4, '0'); return s.slice(0, 2) +
       const L = await layers(); assert.ok(L.length === 3 && L.every(l => !l.v), JSON.stringify(L));
     });
 
+    await check('⑧ 켠 채로 다시 열면(해양종합정보 탭을 한참 뒤에 열어도) 지도에 조석이 나온다', async () => {
+      // 새 브라우저 칸 = 앱 재실행. 저장값만 「켜짐」으로 두고, 지도가 없는 날씨 탭에서 시작한다.
+      // 「한참」은 setTimeout 을 빨리 돌려(최대 5ms) 흉내 낸다 — 종전에는 지도를 60번(=30초) 기다리고 포기해 레이어가 영영 안 생겼다.
+      const c2 = await browser.newContext({ viewport: { width: 390, height: 844 } }), p2 = await c2.newPage();
+      try {
+        await c2.addInitScript(() => {
+          try { localStorage.setItem('seagnal_tide_points_visible', 'true'); } catch (e) { /* 저장 불가면 아래 단정이 알려 준다 */ }
+          const st = window.setTimeout; window.setTimeout = (f, d, ...a) => st(f, Math.min(d || 0, 5), ...a);
+        });
+        await p2.route('**/*', r => r.request().url().startsWith(base) ? r.continue() : r.abort());
+        await p2.goto(base + '/');
+        await p2.waitForFunction(() => window.OceanMenu && window.TidePoints);
+        await p2.waitForTimeout(1500);   // 포기하기에 충분한 횟수가 지난다(60회 × 5ms)
+        assert.equal(await p2.evaluate(() => window.TidePoints.isOn()), true);
+        await p2.evaluate(() => document.querySelector('.tab-btn[data-target="ocean-map-section"]').click());
+        await p2.waitForFunction(() => window.getOceanMap && window.getOceanMap(), null, { timeout: 20000 });
+        await p2.waitForFunction(() => window.getOceanMap().getLayers().getArray().some(l => l.getZIndex() === 125 && l.getVisible() && l.getSource().getFeatures().length > 0), null, { timeout: 15000 });
+        await p2.evaluate(() => window.OceanMenu.open && window.OceanMenu.open());
+        assert.equal(await p2.evaluate(() => document.querySelector('#om-sidebar [data-om="sw"][data-id="tide"]').getAttribute('aria-checked')), 'true');
+      } finally { await c2.close(); }
+    });
+
     await check('화면 오류 없음', async () => { assert.deepEqual(errors, []); });
   } catch (e) { console.error('❌ 준비 실패 —', e && e.message); fail++; }
   finally { if (browser) await browser.close(); if (server) server.close(); }

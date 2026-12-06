@@ -1523,6 +1523,10 @@ router.get('/api/admin/disk-usage', (req, res) => {
  *     storage: { used: bytes, limit: 5368709120 (5GB) },  // 저장 공간
  *     fileCount: number,              // 총 파일 수
  *     latestBackup: string,           // 최근 백업 날짜
+ *     promoSlimLatest: string,        // 게시물을 글·사진으로 나눠 올린 마지막 날짜 'YYYY-MM-DD'('' = 아직 없음) — cloud_backup.js promoBackupStatus
+ *     promoWholeLatest: string,       // 게시물을 통째로 올린 마지막 날짜(옛 방식 · 나누기에 실패한 날)
+ *     promoImages: number,            // 한 번만 올려 둔 게시물 사진 수
+ *     promoSlimAgeDays: number|null,  // 마지막으로 나눠 올린 날에서 오늘까지 며칠(2 이상이면 백업이 멈춘 것)
  *     error: string (실패 시)
  *   }
  * }
@@ -1596,7 +1600,6 @@ router.get('/api/admin/storage-usage', async (req, res) => {
             const [files] = await bucket.getFiles();
             let totalSize = 0;
             let latestDate = '';
-
             files.forEach(file => {
                 totalSize += parseInt(file.metadata.size || 0);
                 // 파일명에서 백업 날짜 추출 (backup_YYYYMMDD/filename.json)
@@ -1618,7 +1621,10 @@ router.get('/api/admin/storage-usage', async (req, res) => {
                     limit: 5 * 1024 * 1024 * 1024              // 무료 한도 5GB (바이트)
                 },
                 fileCount: files.length,                       // 총 파일 수
-                latestBackup: formattedDate                    // 가장 최근 백업 날짜
+                latestBackup: formattedDate,                   // 가장 최근 백업 날짜
+                // (2026-12-06) 게시물 사본 — 글은 날마다 · 사진은 한 번만(cloud_backup.js backupPromoSplit). 「백업이 돌았다」는 기록이 아니라
+                //   버킷에 **지금 실제로 있는** 것을 센다: promoSlimLatest · promoWholeLatest · promoImages · promoSlimAgeDays → 화면 _renderGcsPromoLine
+                ...require('../cloud_backup').promoBackupStatus(files.map((f) => f.name))
             };
         }
     } catch (e) {
