@@ -55,6 +55,15 @@ console.log('B. 해역 펼치기(규칙 — AI 는 안 펼친다)');
         const cG = T.checkOne(ITEM_G, { 사건: [{ 종류: '예비취소', 해역표현: '남해동부앞바다', 근거문장: '남해동부앞바다의 풍랑 예비특보는 발표 가능성이 적어져 해제' }] });
         ok('묶음 이름으로 일부를 가리킴(남해동부앞바다 = 부산·거제만 예비였음) — 예비가 없던 경남 2곳은 빼고 일치', cG.판정[0].판정 === '일치' && /예비가 없던 2곳은 뺌/.test(cG.판정[0].까닭), cG.판정[0]);
     }
+    // 독립 검토 2026-12-06: 줄임 묶음 이름(lifecycle_check.shortGroup)이 생긴 뒤 이 길도 그 규칙을 먼저 탄다 — 종전에는 관할 어림이 수도권청의 「서해남부안쪽먼바다」를 **서해중부**남쪽안쪽먼바다(엉뚱한 해역)로 풀었다.
+    ok('줄임 묶음 이름은 관할 어림보다 먼저 — 수도권청 「서해남부안쪽먼바다」 = 서해남부 북쪽·남쪽 안쪽(서해중부로 넘겨짚지 않는다) · 제주청 「제주도안쪽먼바다」 = 안쪽 두 곳',
+        JSON.stringify(z('서해남부안쪽먼바다', { office: '수도권청' }).sort()) === JSON.stringify(['서해남부남쪽안쪽먼바다', '서해남부북쪽안쪽먼바다'])
+        && JSON.stringify(z('제주도안쪽먼바다', { office: '제주청' }).sort()) === JSON.stringify(['제주도남동쪽안쪽먼바다', '제주도남서쪽안쪽먼바다']), z('서해남부안쪽먼바다', { office: '수도권청' }));
+    {   // 사용자 확정 2026-12-06 「1번에 가」 — 「제주도남쪽먼바다」는 세 곳(특보현황·격상 읽기·AI 판독)이 모두 제주 먼바다 전부로 읽는다. 종전에 이 길은 바깥 쪽만으로 읽었다.
+        const ZS = require('../config/zone_split'); ZS._forceForTest(true);
+        try { ok('「제주도남쪽먼바다」 = 제주 먼바다 네 곳(종전: 바깥 두 곳)', JSON.stringify(z('제주도남쪽먼바다', { office: '제주청' }).sort()) === JSON.stringify(['제주도남동쪽바깥먼바다', '제주도남동쪽안쪽먼바다', '제주도남서쪽바깥먼바다', '제주도남서쪽안쪽먼바다']), z('제주도남쪽먼바다', { office: '제주청' })); }
+        finally { ZS._forceForTest(false); }
+    }
     ok('별칭(사용자 확정): 제주도남쪽안쪽먼바다 = 남서쪽+남동쪽안쪽 · 서해남부중부앞바다 중 앞평수구역 = 전남중부서해앞바다', JSON.stringify(z('제주도남쪽안쪽먼바다', { office: '제주청' }).sort()) === JSON.stringify(['제주도남동쪽안쪽먼바다', '제주도남서쪽안쪽먼바다'])
         && JSON.stringify(z('서해남부중부앞바다 중 앞평수구역', { office: '광주청' })) === JSON.stringify(['전남중부서해앞바다']));
     ok('통보문에 이름이 나온 부모(관할 안) — 「(1) …:」 없는 예비해제 꼴도', JSON.stringify(T.namedParents('제주도동부앞바다( 남동연안바다 ), 제주도남부앞바다( 연안바다 )', '제주청').sort()) === JSON.stringify(['제주도남부앞바다', '제주도동부앞바다']));
@@ -218,10 +227,10 @@ console.log('C. 검산');
         vm.runInNewContext(fs.readFileSync(path.join(root, 'client/js/admin/admin_bulletin_watch.js'), 'utf8'), sandbox);
         const c = { innerHTML: '' };
         sandbox.window.renderBulletinWatchAdminTab(c);
-        ok('탭에 관찰기록 내려받기 + AI 시험 [시험 시작][멈춤][결과 내려받기] + AI 챗봇 경고', /기록 내려받기/.test(c.innerHTML) && /시험 시작/.test(c.innerHTML) && /멈춤/.test(c.innerHTML) && /결과 내려받기/.test(c.innerHTML) && /AI 챗봇 답이 늦어질 수/.test(c.innerHTML));
-        ok('2차(클로드 키2·161건) 칸과 1차 칸이 따로, 버튼이 각 시험 번호로', /2차 — 클로드 키2/.test(c.innerHTML) && /1차 — ChatGPT/.test(c.innerHTML) && /__bwTrial\('start','2'\)/.test(c.innerHTML) && /report\.md\?trial=1/.test(c.innerHTML) && /클로드 키2」 크레딧/.test(c.innerHTML));
-        const txt = sandbox.window.__bwTrialText({ status: 'running', done: 37, total: 200, failed: 1, lastAt: '2026-11-15T13:41:00.000Z', stopReason: null });
-        ok('상태 글: 진행 중 · 37/200 · 실패 1 · 마지막 응답 KST', /진행 중/.test(txt) && /37\/200 끝남/.test(txt) && /실패 1/.test(txt) && /11-15 22:41 KST/.test(txt), txt);
+        // 2026-12-07 사용자 「통보문 관찰 ai 시험 기능은 삭제」 — 시험 칸 4개와 [시험 시작][멈춤][결과 내려받기]를 화면에서 뺐다.
+        //   서버 쪽(services/bulletin_ai_trial·위 F 의 창구)은 실시간 해석·관리자 결정이 함께 써서 그대로다.
+        ok('탭에 관찰기록 내려받기는 있고 AI 시험 칸·버튼은 없다', /기록 내려받기/.test(c.innerHTML) && !/시험 시작/.test(c.innerHTML) && !/참고사항 AI 시험/.test(c.innerHTML) && !/__bwTrial/.test(c.innerHTML) && !/bulletin-ai-trial/.test(c.innerHTML));
+        ok('시험용 전역(__bwTrial·__bwTrialText)도 없다', sandbox.window.__bwTrial === undefined && sandbox.window.__bwTrialText === undefined);
         ok('탭에 참고사항 AI 실시간 해석 [해석 기록 내려받기]', /참고사항 AI 실시간 해석/.test(c.innerHTML) && /bulletin-ai-live\/report\.md/.test(c.innerHTML));
         // 앱 안(Capacitor WebView)은 <a download> 를 처리하지 않는다 — 2026-11-16 사용자 「각 버튼이 먹히지 않는데??」.
         //   글을 서버에 맡기고 시스템 브라우저로 받게 한다(AI 브리핑 [md로 저장]과 같은 방식).

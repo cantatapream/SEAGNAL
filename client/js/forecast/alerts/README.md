@@ -66,6 +66,7 @@
 
 | 스위트 (`local_server/scripts/`) | 지키는 것 |
 |---|---|
+| `test_bulletin_escalation_push.js` · `test_escalation_push_click_ui.js` | 「격상 가능성」 푸시(2026-12-05) — 🔺 가 붙는 해역 구독자에게 새 안내·시점 변경만 · 누르면 받은 해역 중 가장 위 카드가 열린다(`client/fix_popup_logic.js` `openTopZoneCard`). 규칙·검토 기록은 `local_server/analysis/bulletin_survey/README.md` 「격상 가능성 푸시 — 만든 것」 |
 | `test_child_relevance.js` | 자식 정합 필터 — "이번 특보에 해당하는 자식"만 집계 |
 | `test_child_confirm.js` | 자식 확정 관찰창 — 대기·재관찰·만료·폐기·복원 |
 | `test_parent_release_debounce.js` | 부모 해제 디바운스 — 발효중 해역이 사라졌을 때 1분 30초 관찰 |
@@ -73,6 +74,7 @@
 | `test_ef_exact_refine.js` | 범위형 → 정확시각 정밀화 통지 |
 | `test_cancel_verdict_room.js` | 예비취소 판정 보류실 |
 | `test_push_pagination.js` | 푸시 본문 분할 |
+| `test_push_history_fail.js` | 푸시는 나갔는데 발송 기록 저장만 실패했을 때 — 500 이 아니라 200 으로 답해 같은 푸시를 다시 보내지 않는다(종전: pending 에 들어가 24시간 동안 매 주기 재발송). 만료 구독 정리 실패도 같다. 이 길은 깨진 기록 파일을 덮어쓰지 않는다. 보내기 전 고장은 여전히 500. 관리자가 직접 보낸 때는 화면 알림에 「기록을 저장하지 못했습니다 — 다시 보내지 마세요」 (2026-12-06) |
 | `test_bulletin_cancel_scanner.js` | 통보문 취소 스캐너 |
 
 ## 로드 순서

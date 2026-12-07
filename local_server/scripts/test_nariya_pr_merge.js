@@ -491,6 +491,22 @@ const TR = (n, needs, extra) => Object.assign({ pr_url: URL(n), run_id: RUN, nee
         assert.ok(/「AI 브리핑」 탭/.test(mb2.list().prs[0].howText), '카드 안내 글도 브리핑 탭');
     });
 
+    await check('S 30분 다시 읽기(2026-12-05 사용자 「진행」) — 사람 몫 PR 이 나중에 충돌이 나면 방을 열지 않아도 30분 안에 자동 반영 세션에 풀기를 맡긴다 · 되풀이된다', async () => {
+        const hook = () => { const f = (n) => { f.calls.push(n); return f.reply || { queued: true, locked: false }; }; f.calls = []; return f; };
+        const h = hook(), g = make({ onConflict: h }); g.gh.runs = [run('success')];
+        g.m.track(TR(21, ['x']), OWN); await quiet(() => g.time.advance(5 * MIN)); assert.equal(g.m.list().prs[0].status, 'needs_human');
+        g.m.start();
+        g.gh.pr = prJson({ mergeable: false, mergeable_state: 'dirty' });   // 그 뒤 main 이 움직여 충돌
+        await quiet(() => g.time.advance(1 * MIN)); assert.deepEqual(h.calls, [], '켠 직후엔 아직');
+        await quiet(() => g.time.advance(2 * MIN)); assert.deepEqual(h.calls, [21], '켠 뒤 2분에 첫 번 — 배포로 자주 다시 켜져도 돈다(독립 검토 B)');
+        assert.equal(g.m.statusOf(21), 'conflict_fixing'); assert.equal(g.m.statusOf(999), null);
+        const reads = () => g.gh.calls.filter((x) => /\/pulls\/21$/.test(x.url) && x.method === 'GET').length, r0 = reads();
+        await quiet(() => g.time.advance(31 * MIN)); assert.ok(reads() > r0, '다음 30분에도 다시 읽는다');
+        g.m.start(); const before = g.time.pending(); g.m.start(); assert.equal(g.time.pending(), before, 'start 를 여러 번 불러도 타이머는 하나');
+        const k = make({ env: { FLY_APP_NAME: 'seagnal-server' } }); k.m.start(); await quiet(() => k.time.advance(31 * MIN)); assert.equal(k.gh.calls.length, 0, '열쇠가 없으면 GitHub 를 부르지 않는다');
+        g.gh.pr = prJson({ mergeable: true }); const r1 = reads(); await quiet(() => g.time.advance(30 * MIN)); assert.ok(reads() > r1, '그 뒤에는 30분마다');
+    });
+
     fs.rmSync(tmp, { recursive: true, force: true });
     console.log('\n' + pass + ' PASS / ' + fail + ' FAIL');
     process.exit(fail ? 1 : 0);

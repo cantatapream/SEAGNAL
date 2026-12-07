@@ -172,6 +172,29 @@ const _REPORT_LIMIT = 20;
 let _reportSeq = 0;
 let _commentReportSeq = 0;
 
+// 목록을 못 받았는가(오류 글) — 못 받은 것을 「없음」으로 그리지 않는다(2026-12-07 관리자 화면 검토).
+//   전에는 서버 오류·관리자 로그인 만료 때도 「제보가 없습니다」가 떠서, 급한 제보를 못 보고 지나칠 수 있었다.
+let _reportLoadErr = '';
+let _commentReportLoadErr = '';
+let _blockLoadErr = '';
+
+/**
+ * 「불러오지 못했습니다 [다시 불러오기]」 칸.
+ * 예: _loadFailHTML('제보 목록', 'HTTP 500', 'loadReportList()') → 빨간 안내 + 버튼 HTML
+ * @param {string} what 무엇을 못 받았나  @param {string} why 오류 글  @param {string} retry 다시 부를 식(onclick)
+ * @returns {string} HTML
+ * [연계] ← renderReportList · _renderCommentReportList · renderBlockList(이 파일)
+ */
+function _loadFailHTML(what, why, retry) {
+    return `<div style="text-align:center;padding:40px 16px;color:#f87171;">
+            <i class="fa-solid fa-triangle-exclamation" style="font-size:2rem;margin-bottom:10px;display:block;"></i>
+            <div style="font-weight:700;">${escapeHTML(what)}을 불러오지 못했습니다.</div>
+            <div style="font-size:0.75rem;color:#94a3b8;margin-top:6px;">없는 것이 아니라 받지 못한 것입니다 (${escapeHTML(why)})</div>
+            <button onclick="${retry}" style="margin-top:14px;padding:10px 18px;background:rgba(248,113,113,0.12);border:1px solid rgba(248,113,113,0.5);border-radius:8px;color:#f87171;font-weight:600;cursor:pointer;">
+                <i class="fa-solid fa-rotate-right"></i> 다시 불러오기</button>
+        </div>`;
+}
+
 /**
  * 게시글 신고 목록을 서버에서 조회 → renderReportList 로 화면 갱신.
  * 관리자 화면 진입 시 + 신고 처리 후 다시 호출되어 목록을 최신 상태로 유지.
@@ -187,7 +210,7 @@ async function loadReportList() {
     try {
         const res = await fetch(CONFIG.API_BASE + '/api/reports');
         if (myReq !== _reportSeq) return; // race: 더 최신 요청이 떴으므로 폐기
-        if (!res.ok) throw new Error('API 오류');
+        if (!res.ok) throw new Error('HTTP ' + res.status);
         const raw = await res.json();
         // 공용 normalize 로 future-proof: 라우트가 { data, pagination } 으로
         // 바뀌어도 클라이언트 변경 없이 안전 동작.
@@ -196,12 +219,13 @@ async function loadReportList() {
             : { items: Array.isArray(raw) ? raw : [], pagination: null };
         if (myReq !== _reportSeq) return;
         _allReports = norm.items;
+        _reportLoadErr = '';
     } catch (e) {
         if (myReq !== _reportSeq) return;
-        // ★조용히 넘어가지 않는다 (3-44). **제보가 하나도 없는 것처럼** 그려진다 —
-        //   「제보가 없다」와 「못 받았다」가 구분되지 않았다.
-        console.warn('[관리자] 제보 목록 조회 실패 — 「제보 없음」으로 그린다:', e && e.message);
+        // ★조용히 넘어가지 않는다 (3-44). 「제보가 없다」와 「못 받았다」를 화면에서 가른다(_loadFailHTML).
+        console.warn('[관리자] 제보 목록 조회 실패:', e && e.message);
         _allReports = [];
+        _reportLoadErr = (e && e.message) || '알 수 없는 오류';
     }
     if (myReq !== _reportSeq) return;
     // [빈 결과 가드] 데이터가 0건이면 다음 진입 시 1페이지부터.
@@ -221,6 +245,12 @@ async function loadReportList() {
 function renderReportList() {
     const container = document.getElementById('report-list');
     if (!container) return;
+    if (_reportLoadErr) {
+        container.innerHTML = _loadFailHTML('제보 목록', _reportLoadErr, 'loadReportList()');
+        const pg = document.getElementById('report-list-pagination');
+        if (pg) pg.innerHTML = '';
+        return;
+    }
 
     let filtered = _allReports;
     if (_currentFilter !== 'all') {
@@ -334,6 +364,8 @@ window._bulkDeleteReports = async function () {
         if (res.ok) {
             alert(`${ids.length}건 삭제되었습니다.`);
             await loadReportList();
+        } else {
+            alert('삭제하지 못했습니다 (서버 응답 ' + res.status + '). 제보는 그대로 있습니다.');
         }
     } catch (e) { alert('삭제 실패: ' + e.message); }
 };
@@ -401,16 +433,17 @@ async function _loadCommentReportList(depth = 0) {
             if (result && typeof result === 'object' && typeof result.pendingTotal === 'number') {
                 pendingTotalFromServer = result.pendingTotal;
             }
+            _commentReportLoadErr = '';
         } else {
-            _allCommentReports = [];
-            _commentReportPagination = { page: 1, limit: _COMMENT_REPORT_LIMIT, total: 0, totalPages: 1 };
+            throw new Error('HTTP ' + res.status);
         }
     } catch (e) {
         if (myReq !== _commentReportSeq) return;
-        // ★조용히 넘어가지 않는다 (3-44). **댓글 신고가 하나도 없는 것처럼** 그려진다.
-        console.warn('[관리자] 댓글 신고 목록 조회 실패 — 「신고 없음」으로 그린다:', e && e.message);
+        // ★조용히 넘어가지 않는다 (3-44). 「신고가 없다」와 「못 받았다」를 화면에서 가른다(_loadFailHTML).
+        console.warn('[관리자] 댓글 신고 목록 조회 실패:', e && e.message);
         _allCommentReports = [];
         _commentReportPagination = { page: 1, limit: _COMMENT_REPORT_LIMIT, total: 0, totalPages: 1 };
+        _commentReportLoadErr = (e && e.message) || '알 수 없는 오류';
     }
     if (myReq !== _commentReportSeq) return;
 
@@ -445,6 +478,12 @@ function _renderCommentReportList(pendingTotalFromServer) {
     // _renderCommentReportList 는 container.innerHTML 만 갱신하므로 형제 페이지네이션은 보존된다.
     // (이전에 있던 동적 생성 fallback 분기는 정적 wrapper 도입 후 도달 불가 dead path 라 제거)
     const ensurePaginationEl = () => document.getElementById('comment-report-pagination');
+    if (_commentReportLoadErr) {
+        container.innerHTML = _loadFailHTML('댓글 신고 목록', _commentReportLoadErr, '_loadCommentReportList()');
+        const pe = ensurePaginationEl();
+        if (pe) pe.innerHTML = '';
+        return;
+    }
 
     // 댓글 신고 뱃지 업데이트.
     // 서버 응답의 pendingTotal (페이지와 무관한 전체 pending 카운트) 을 우선 사용.
@@ -531,9 +570,25 @@ function _renderCommentReportList(pendingTotalFromServer) {
     }
 }
 
-window._processCommentReport = async function(id, status) {
+window._processCommentReport = async function(id, status, _blockDone, _commentId) {
     const labels = { deleted: '댓글 삭제 후 처리', blocked: '작성자 차단', ignored: '무시', done: '처리완료' };
-    if (!confirm(`"${labels[status]}"로 처리하시겠습니까?`)) return;
+    // 「작성자 차단」은 먼저 실제 차단을 등록한다(2026-12-07 — 전에는 댓글만 지우고 차단은 하지 않았다).
+    //   작성자 기기 번호를 서버에서 받아 차단 창을 띄우고, 차단이 등록된 뒤에 이 함수가 다시 불려(_blockDone) 댓글 삭제·신고 처리를 잇는다.
+    //   차단 창을 취소하면 아무것도 바뀌지 않는다(신고는 대기 상태 그대로).
+    if (status === 'blocked' && !_blockDone) {
+        const rep0 = _allCommentReports.find(r => r.id === id);
+        if (!rep0 || !rep0.commentId) { alert('이 신고에는 댓글 정보가 없어 작성자를 차단할 수 없습니다.'); return; }
+        try {
+            const ar = await fetch(CONFIG.API_BASE + '/api/admin/comment-author/' + encodeURIComponent(rep0.commentId));
+            const aj = await ar.json().catch(() => ({}));
+            if (!ar.ok || !aj.deviceId) throw new Error(aj.error || ('HTTP ' + ar.status));
+            window._blockReportUser(aj.deviceId, { fromComment: true, onDone: () => window._processCommentReport(id, 'blocked', true, rep0.commentId) });
+        } catch (e) {
+            alert('작성자 기기를 찾지 못해 차단하지 못했습니다 — ' + e.message + '\n(아무것도 바뀌지 않았습니다.)');
+        }
+        return;
+    }
+    if (!_blockDone && !confirm(`"${labels[status]}"로 처리하시겠습니까?`)) return;
 
     // 댓글 삭제 처리인 경우: 먼저 해당 댓글을 소프트 삭제
     if (status === 'deleted') {
@@ -553,11 +608,12 @@ window._processCommentReport = async function(id, status) {
         }
     }
 
-    // 차단 처리인 경우: 작성자 기기 ID 차단 (comment_reports에서 commentId로 신고된 댓글 찾아서 deviceId 차단)
+    // 차단 처리인 경우: 차단은 위에서 이미 등록됐다(_blockDone) — 여기서는 신고된 댓글을 지운다.
+    //   댓글 번호는 차단 창을 띄울 때 붙잡아 둔 것(_commentId)을 쓴다 — 창이 떠 있는 사이 목록이 다시 받아져 비면
+    //   댓글은 안 지우고 신고만 「처리됨」이 되던 틈을 막는다(독립 검토 2026-12-07).
     if (status === 'blocked') {
-        const report = _allCommentReports.find(r => r.id === id);
+        const report = _commentId ? { commentId: _commentId } : _allCommentReports.find(r => r.id === id);
         if (report && report.commentId) {
-            // 댓글 목록에서 해당 댓글의 deviceId를 찾아서 차단
             try {
                 await fetch(CONFIG.API_BASE + '/api/comments/' + report.commentId, {
                     method: 'DELETE',
@@ -581,8 +637,10 @@ window._processCommentReport = async function(id, status) {
             await _loadCommentReportList();
             // 헤더 봉투 뱃지 갱신
             if (typeof window.updateReportBadge === 'function') window.updateReportBadge();
+        } else {
+            alert('처리 실패: 서버가 거절했습니다 (HTTP ' + res.status + ')' + (_blockDone ? '\n차단은 이미 등록됐습니다 — 신고만 대기 상태로 남았습니다.' : ''));
         }
-    } catch (e) { alert('처리 실패: ' + e.message); }
+    } catch (e) { alert('처리 실패: ' + e.message + (_blockDone ? '\n차단은 이미 등록됐습니다 — 신고만 대기 상태로 남았습니다.' : '')); }
 };
 
 // ============================================================================
@@ -597,7 +655,9 @@ window._showReportDetail = async function (id) {
     // - 로컬 배열도 즉시 업데이트 → 목록 돌아왔을 때 뱃지 즉시 반영
     if (!report.isRead) {
         try {
-            await fetch(CONFIG.API_BASE + '/api/reports/' + id + '/read', { method: 'PATCH' });
+            const readRes = await fetch(CONFIG.API_BASE + '/api/reports/' + id + '/read', { method: 'PATCH' });
+            // 서버가 거절했으면(관리자 확인 만료 등) 읽음으로 그리지 않는다 — 서버에는 안 남았다(2026-12-07 독립 검토).
+            if (!readRes.ok) throw new Error('서버 응답 ' + readRes.status);
             report.isRead = true; // 로컬 상태 즉시 반영
             // 헤더 봉투 뱃지도 즉시 갱신
             if (typeof window.updateReportBadge === 'function') window.updateReportBadge();
@@ -1195,6 +1255,8 @@ window._deleteReport = async function (reportId) {
             alert('삭제되었습니다.');
             const body = document.getElementById('unified-admin-body');
             if (body) await renderUnifiedReportContent(body);
+        } else {
+            alert('삭제하지 못했습니다 (서버 응답 ' + res.status + '). 제보는 그대로 있습니다.');
         }
     } catch (e) { alert('삭제 실패: ' + e.message); }
 };
@@ -1202,9 +1264,18 @@ window._deleteReport = async function (reportId) {
 // ============================================================================
 // 3. 사용자 차단 모달
 // ============================================================================
-window._blockReportUser = function (deviceId) {
+/**
+ * 사용자 차단 창을 띄운다.
+ * 예: _blockReportUser('abc123') → 제보 상세에서(기본 「제보 차단」)
+ *     _blockReportUser('abc123', { fromComment: true, onDone: fn }) → 댓글 신고에서(기본 「앱 차단」 · 차단이 등록되면 fn 을 부른다)
+ * @param {string} deviceId 차단할 기기  @param {{fromComment?:boolean, onDone?:Function}} [opt]
+ * [연계] ← 제보 상세 [사용자 차단] · _processCommentReport('…','blocked') / → _confirmBlockUser → POST /api/blocks
+ */
+window._blockReportUser = function (deviceId, opt) {
     const existing = document.getElementById('block-user-modal');
     if (existing) existing.remove();
+    const fromComment = !!(opt && opt.fromComment);
+    window._blockAfterOk = (opt && typeof opt.onDone === 'function') ? opt.onDone : null;
 
     const modal = document.createElement('div');
     modal.id = 'block-user-modal';
@@ -1221,8 +1292,9 @@ window._blockReportUser = function (deviceId) {
                 <label style="display:block;font-size:0.75rem;color:#94a3b8;margin-bottom:4px;">차단 유형</label>
                 <select id="block-type" style="width:100%;padding:8px;background:#0f172a;border:1px solid #334155;border-radius:6px;color:#e2e8f0;font-size:0.85rem;box-sizing:border-box;">
                     <option value="report">제보 차단</option>
-                    <option value="app">앱 차단</option>
+                    <option value="app" ${fromComment ? 'selected' : ''}>앱 차단</option>
                 </select>
+                ${fromComment ? '<div style="font-size:0.7rem;color:#f0b35a;margin-top:4px;">댓글 쓰기까지 막는 것은 「앱 차단」뿐입니다(그 기기는 다음에 앱을 열 때부터 앱 전체를 못 씁니다). 「제보 차단」은 제보만 막습니다. 차단이 등록되면 신고된 댓글도 지웁니다.</div>' : ''}
             </div>
 
             <div style="margin-bottom:12px;">
@@ -1244,7 +1316,7 @@ window._blockReportUser = function (deviceId) {
             </div>
 
             <div style="display:flex;gap:10px;">
-                <button onclick="document.getElementById('block-user-modal').remove();"
+                <button onclick="window._blockAfterOk = null; if (window.PopupStack) window.PopupStack.remove('block-user-modal'); document.getElementById('block-user-modal').remove();"
                         style="flex:1;padding:10px;background:rgba(255,255,255,0.05);border:none;border-radius:6px;color:#aaa;cursor:pointer;">취소</button>
                 <button onclick="window._confirmBlockUser('${deviceId}')"
                         style="flex:1;padding:10px;background:#ef4444;border:none;border-radius:6px;color:#fff;font-weight:600;cursor:pointer;">차단</button>
@@ -1253,6 +1325,10 @@ window._blockReportUser = function (deviceId) {
     `;
 
     document.body.appendChild(modal);
+    // 휴대폰 뒤로가기로 이 창이 닫히게 한다 — 전에는 뒤쪽 창만 닫히고 이 창이 남아, 다른 화면 위에서 [차단]이 눌릴 수 있었다(독립 검토 2026-12-07).
+    try {
+        if (window.PopupStack) window.PopupStack.push('block-user-modal', function () { window._blockAfterOk = null; const m = document.getElementById('block-user-modal'); if (m) m.remove(); });
+    } catch (e) { /* 없어도 된다 */ }
 };
 
 window._confirmBlockUser = async function (deviceId) {
@@ -1270,7 +1346,11 @@ window._confirmBlockUser = async function (deviceId) {
         });
         if (res.ok) {
             alert('차단이 등록되었습니다.');
+            if (window.PopupStack) window.PopupStack.remove('block-user-modal');
             document.getElementById('block-user-modal').remove();
+            // 댓글 신고에서 온 차단이면 이어서 댓글 삭제·신고 처리(_processCommentReport)
+            const after = window._blockAfterOk; window._blockAfterOk = null;
+            if (typeof after === 'function') after();
         } else {
             const data = await res.json();
             alert(data.error || '차단 등록 실패');
@@ -1310,13 +1390,14 @@ let _currentBlockFilter = 'all';
 async function loadBlockList() {
     try {
         const res = await fetch(CONFIG.API_BASE + '/api/blocks');
-        if (!res.ok) throw new Error('API 오류');
+        if (!res.ok) throw new Error('HTTP ' + res.status);
         _allBlocks = await res.json();
+        _blockLoadErr = '';
     } catch (e) {
-        // ★조용히 넘어가지 않는다 (3-44). **차단 목록이 빈 채로** 그려진다 —
-        //   「차단된 것이 없다」와 같아 보여, 실제 차단을 못 보고 지나친다.
-        console.warn('[관리자] 차단 목록 조회 실패 — 「차단 없음」으로 그린다:', e && e.message);
+        // ★조용히 넘어가지 않는다 (3-44). 「차단된 것이 없다」와 「못 받았다」를 화면에서 가른다(_loadFailHTML).
+        console.warn('[관리자] 차단 목록 조회 실패:', e && e.message);
         _allBlocks = { reportBlocks: [], tideBlocks: [], appBlocks: [] };
+        _blockLoadErr = (e && e.message) || '알 수 없는 오류';
     }
     renderBlockList();
 }
@@ -1328,6 +1409,7 @@ async function loadBlockList() {
 function renderBlockList() {
     const container = document.getElementById('block-list');
     if (!container) return;
+    if (_blockLoadErr) { container.innerHTML = _loadFailHTML('차단 목록', _blockLoadErr, 'loadBlockList()'); return; }
 
     // 모든 차단을 통합 리스트로 변환
     let items = [];
@@ -1408,6 +1490,8 @@ window._unblockUser = async function (deviceId, type) {
         if (res.ok) {
             alert('차단이 해제되었습니다.');
             await loadBlockList();
+        } else {
+            alert('차단을 해제하지 못했습니다 (서버 응답 ' + res.status + '). 차단은 그대로입니다.');
         }
     } catch (e) { alert('해제 실패: ' + e.message); }
 };

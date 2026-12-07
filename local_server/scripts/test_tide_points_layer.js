@@ -402,7 +402,7 @@ const hhmm = t => { const s = String(t).padStart(4, '0'); return s.slice(0, 2) +
         out.favHit = T.tryHandleMapClick(map, { pixel: [fpx[0], fpx[1] - 12] }); await tick(600);
         // 전국 화면(7)에서 누르면 적당히(12) 확대되고 — 과도하지 않게 — 이미 가까우면(15) 축척은 그대로다
         //   (사용자 「확대되면서(과도한 확대 말고) 해당 바텀시트가 켜지기를 바래」)
-        await tick(600); out.favZoom = v.getZoom(); out.favSheet = document.getElementById('ocean-bottom-sheet').classList.contains('open');
+        await tick(1600); /* 확대에 1.4초 걸린다(FAV_TAP_MS) */ out.favZoom = v.getZoom(); out.favSheet = document.getElementById('ocean-bottom-sheet').classList.contains('open');
         v.setZoom(15); map.renderSync(); await tick();
         const fpx2 = map.getPixelFromCoordinate(ol.proj.fromLonLat([a.lon, a.lat]));
         T.tryHandleMapClick(map, { pixel: [fpx2[0], fpx2[1] - 12] }); await tick(700); out.favZoomNear = v.getZoom();
@@ -422,6 +422,80 @@ const hhmm = t => { const s = String(t).padStart(4, '0'); return s.slice(0, 2) +
       assert.equal(r.cleared, 0); assert.equal(r.stored2, '[]');
     });
 
+    await check('⑥-5 묶음이 갈라질 때 말풍선이 묶음 자리에서 나와 제자리로 움직인다(뚝 끊겨 바뀌지 않는다) · 끝나면 정확히 제자리', async () => {
+      const r = await page.evaluate(async () => {
+        const T = window.TidePoints, map = window.getOceanMap(), v = map.getView();
+        const lay = () => map.getLayers().getArray().find(l => l.getZIndex() === 126).getSource().getFeatures(), wait = ms => new Promise(r => setTimeout(r, ms));
+        v.setCenter(ol.proj.fromLonLat([126.3, 34.78])); v.setZoom(11); map.renderSync(); await wait(700);
+        const grp = lay().filter(f => (f.get('tideGroup') || []).length >= 3).sort((a, b) => b.get('tideGroup').length - a.get('tideGroup').length)[0];
+        if (!grp) return { none: true };
+        const g0 = grp.getGeometry().getCoordinates(), ids = grp.get('tideGroup').map(q => q.id);
+        v.setCenter(g0); v.setZoom(13.5); map.renderSync();
+        // 다시 묶인 직후부터 여러 번 잰다 — 묶음에서 떨어져 나온 지점 말풍선 하나를 따라간다
+        let seen = null, path = [];
+        for (let i = 0; i < 40; i++) {
+          await wait(20); map.renderSync();
+          const f = lay().find(x => { const q = x.get('tidePoint'); return q && ids.includes(q.id) && Math.hypot(q.mx - g0[0], q.my - g0[1]) > 30 * v.getResolution(); });
+          if (!f) continue;
+          const q = f.get('tidePoint'), c = f.getGeometry().getCoordinates();
+          seen = q; path.push(Math.hypot(c[0] - q.mx, c[1] - q.my) / v.getResolution());
+        }
+        return { n: ids.length, path, name: seen && seen.name };
+      });
+      assert.ok(!r.none, '세 곳 넘게 묶인 말풍선이 없다 — 사례 자리를 바꿀 것');
+      assert.ok(r.path.length >= 5, '갈라져 나온 지점 말풍선을 못 찾았다: ' + JSON.stringify(r));
+      const mid = r.path.filter(d => d > 3), last = r.path[r.path.length - 1];
+      assert.ok(mid.length >= 2, '제자리 밖에서 움직이는 모습이 안 잡혔다(뚝 끊겨 바뀜): ' + r.path.map(d => d.toFixed(0)).join(','));
+      assert.ok(r.path[0] > last && last < 0.5, '끝나면 정확히 제자리: ' + r.path.map(d => d.toFixed(0)).join(','));
+    });
+
+    await check('⑥-3 「SEA:GNAL 자체 산출」 뱃지 — 누르면 산출 방법(기준 항구·조시차·조고비·계산식)이 뜬다 · 해양조사원 뱃지는 누르는 것이 아니다', async () => {
+      const r = await page.evaluate(async () => {
+        const T = window.TidePoints, all = await T.loadIndex();
+        const by = n => all.find(p => p.name === n), det = await (await fetch('tide_data/points_2027/verify_detail.json')).json();
+        const b = by('비양도'), d = det.find(x => x.id === b.id), e = all.find(p => p.method === '표준항3곳'), k = all.find(p => p.method === '표준항');
+        const h = T.srcInfoHtml(b, d), he = T.srcInfoHtml(e, null);
+        const box = document.createElement('div'); box.innerHTML = T.srcBadgeHtml({ pointId: b.id }) + T.srcBadgeHtml({ pointId: k.id }); document.body.appendChild(box);
+        const own = box.querySelector('.tp-badge.own'), khoa = box.querySelector('.tp-badge.khoa');
+        own.click(); await new Promise(r => setTimeout(r, 900));
+        const m = document.getElementById('seagnal-custom-modal'), txt = m ? m.textContent : '';
+        const close = m && m.querySelector('button'); if (close) close.click(); box.remove();
+        return { h, he, d, ownTag: own.tagName, khoaTag: khoa.tagName, modal: /이 조석은 어떻게 만들었나요/.test(txt) && /화순항/.test(txt) && /0\.942배/.test(txt) };
+      });
+      assert.ok(r.d.a === 0.9419 && r.d.b === 0.33, '비양도 대조 기록이 바뀌었다 — 사례를 다시 볼 것: ' + JSON.stringify(r.d));
+      for (const t of ['화순항', '+67분', '0.942배', '+0.3 cm', '시각 = 화순항 시각 <b>+ 67분</b>', '높이 = 화순항 높이 <b>× 0.942</b> <b>+ 0.3 cm</b>', '시각 1분 · 높이 1cm']) assert.ok(r.h.includes(t), '설명에 「' + t + '」 이 없다');
+      assert.ok(r.h.indexOf('알아 둘 점') < r.h.indexOf('이 지점의 계산값') && r.h.indexOf('얼마나 맞나요') < r.h.indexOf('알아 둘 점'), '값 표·계산식은 맨 아래(사용자 「가장 아래에」)');
+      assert.ok(!/예\)/.test(r.h), '예시 줄은 뺀다(사용자 「이 부분은 빼도 좋겠는데 ?」)');
+      assert.ok(/3곳/.test(r.he) && !/조시차|조고비|얼마나 맞나요/.test(r.he), '동해 북부는 조시차·조고비 칸이 없다');
+      assert.equal(r.ownTag, 'BUTTON'); assert.equal(r.khoaTag, 'SPAN'); assert.ok(r.modal, '뱃지를 눌러도 설명 창이 안 뜬다');
+    });
+
+    await check('⑥-4 즐겨찾기만 보기 — 전체 메뉴 「조석」 아래 줄 · 켜면 ★ 만 남는다 · 0곳이면 안 켜진다 · 마지막을 지우면 전체 보기로', async () => {
+      const r = await page.evaluate(async () => {
+        const T = window.TidePoints, all = await T.loadIndex(), map = window.getOceanMap(), v = map.getView();
+        const lay = z => map.getLayers().getArray().find(l => l.getZIndex() === z), tick = ms => new Promise(r => setTimeout(r, ms || 300));
+        const row = () => document.querySelector('#om-sidebar [data-om="tidefav"]'), vis = () => [125, 126, 127].map(z => lay(z).getVisible());
+        const b = all.find(p => p.name === '비양도'), o = {};
+        localStorage.removeItem('seagnal_tide_favonly_v1'); if (T.isFav(b.id)) T.toggleFav(b.id);
+        v.setZoom(8); map.renderSync(); await tick();
+        o.n0 = T.favCount(); o.refuse = T.setFavOnly(true); o.vis0 = vis(); o.rowThere = !!row();
+        // 0곳일 때 메뉴 줄을 누르면 안내만 뜨고 켜지지 않는다
+        row().click(); await tick(600);
+        const m = document.getElementById('seagnal-custom-modal'); o.hint = !!m && /즐겨찾기한 지점이 없어요/.test(m.textContent); const c = m && m.querySelector('button'); if (c) c.click();
+        o.stillOff = !T.isFavOnly();
+        T.toggleFav(b.id); row().click(); await tick();
+        o.on = T.isFavOnly(); o.vis1 = vis(); o.aria1 = row().getAttribute('aria-checked'); o.stored = localStorage.getItem('seagnal_tide_favonly_v1');
+        o.favFeat = lay(127).getSource().getFeatures().length;
+        T.toggleFav(b.id); await tick();   // 마지막 즐겨찾기를 지운다
+        o.off = !T.isFavOnly(); o.vis2 = vis(); o.aria2 = row().getAttribute('aria-checked');
+        return o;
+      });
+      assert.equal(r.n0, 0); assert.equal(r.refuse, false, '0곳인데 켜졌다'); assert.deepEqual(r.vis0, [true, true, true]); assert.ok(r.rowThere, '조석이 켜져 있는데 줄이 없다');
+      assert.ok(r.hint && r.stillOff, '0곳일 때 안내만: ' + JSON.stringify(r));
+      assert.ok(r.on && r.aria1 === 'true' && r.stored === '1' && r.favFeat === 1, JSON.stringify(r)); assert.deepEqual(r.vis1, [false, false, true], '켜면 구역·지점은 숨고 ★ 만');
+      assert.ok(r.off && r.aria2 === 'false', '마지막을 지우면 꺼진다: ' + JSON.stringify(r)); assert.deepEqual(r.vis2, [true, true, true]);
+    });
+
     await check('⑥ 조석 지점이 아닌 자리는 평소 길(pointAt = null)', async () => {
       assert.equal(await page.evaluate(() => window.TidePoints.pointAt(35.0, 128.0)), null);
     });
@@ -431,6 +505,28 @@ const hhmm = t => { const s = String(t).padStart(4, '0'); return s.slice(0, 2) +
       await page.evaluate(() => document.getElementById('ocean-tide-points-toggle-btn').click());
       await wait(300);
       const L = await layers(); assert.ok(L.length === 3 && L.every(l => !l.v), JSON.stringify(L));
+    });
+
+    await check('⑧ 켠 채로 다시 열면(해양종합정보 탭을 한참 뒤에 열어도) 지도에 조석이 나온다', async () => {
+      // 새 브라우저 칸 = 앱 재실행. 저장값만 「켜짐」으로 두고, 지도가 없는 날씨 탭에서 시작한다.
+      // 「한참」은 setTimeout 을 빨리 돌려(최대 5ms) 흉내 낸다 — 종전에는 지도를 60번(=30초) 기다리고 포기해 레이어가 영영 안 생겼다.
+      const c2 = await browser.newContext({ viewport: { width: 390, height: 844 } }), p2 = await c2.newPage();
+      try {
+        await c2.addInitScript(() => {
+          try { localStorage.setItem('seagnal_tide_points_visible', 'true'); } catch (e) { /* 저장 불가면 아래 단정이 알려 준다 */ }
+          const st = window.setTimeout; window.setTimeout = (f, d, ...a) => st(f, Math.min(d || 0, 5), ...a);
+        });
+        await p2.route('**/*', r => r.request().url().startsWith(base) ? r.continue() : r.abort());
+        await p2.goto(base + '/');
+        await p2.waitForFunction(() => window.OceanMenu && window.TidePoints);
+        await p2.waitForTimeout(1500);   // 포기하기에 충분한 횟수가 지난다(60회 × 5ms)
+        assert.equal(await p2.evaluate(() => window.TidePoints.isOn()), true);
+        await p2.evaluate(() => document.querySelector('.tab-btn[data-target="ocean-map-section"]').click());
+        await p2.waitForFunction(() => window.getOceanMap && window.getOceanMap(), null, { timeout: 20000 });
+        await p2.waitForFunction(() => window.getOceanMap().getLayers().getArray().some(l => l.getZIndex() === 125 && l.getVisible() && l.getSource().getFeatures().length > 0), null, { timeout: 15000 });
+        await p2.evaluate(() => window.OceanMenu.open && window.OceanMenu.open());
+        assert.equal(await p2.evaluate(() => document.querySelector('#om-sidebar [data-om="sw"][data-id="tide"]').getAttribute('aria-checked')), 'true');
+      } finally { await c2.close(); }
     });
 
     await check('화면 오류 없음', async () => { assert.deepEqual(errors, []); });

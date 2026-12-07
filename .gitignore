@@ -67,6 +67,11 @@ local_server/data/review_approvals.json.broken-*
 local_server/data/admin_tokens.json
 local_server/data/admin_tokens.json.tmp
 
+# 웹 푸시 관리자 시험 기기 명단 (services/web_push_test.js — 런타임 생성)
+# 브라우저 구독 주소·열쇠가 들어 있다 — 노출되면 그 브라우저로 푸시를 보낼 수 있으므로 git 추적 금지
+local_server/data/web_push_test_devices.json
+local_server/data/web_push_test_devices.json.tmp
+
 # AI 챗봇 답변완료 푸시용 1회용 임시 보관함 (최대 3시간, 조회 즉시 삭제 — 런타임 생성)
 # 사용자 질문/답변이 잠깐 들어 있으므로 절대 git 추적 금지
 local_server/data/pending_answers.json
@@ -260,6 +265,8 @@ local_server/data/bulletin_docs/
 # 격상 가능성 계산 결과·AI 답(런타임 — services/bulletin_escalation.js)
 local_server/data/bulletin_escalation.json
 local_server/data/bulletin_escalation.json.tmp
+local_server/data/bulletin_escalation_push.json
+local_server/data/bulletin_escalation_push.json.tmp
 local_server/data/bulletin_escalation_ai.json
 local_server/data/bulletin_escalation_ai.json.tmp
 
