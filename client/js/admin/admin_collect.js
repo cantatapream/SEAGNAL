@@ -1955,10 +1955,22 @@ async function renderUnifiedNoticeContent(container) {
             isActive: true
         };
         if (!payload.title || !payload.content) return alert('내용을 입력하세요.');
-        const res = await fetch(CONFIG.API_BASE + '/api/notices', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
-        if (res.ok) { alert('저장되었습니다.'); refreshUnifiedNoticeList(); }
-        // 2026-12-06 공지 저장이 관리자만(routes/content.js requireContentAdmin)이 됐다 — 종전에는 실패해도 아무 표시가 없었다.
-        else alert(res.status === 401 ? '관리자 확인이 되지 않아 저장하지 못했습니다.\n앱을 닫았다 다시 열고 관리자 로그인을 한 다음 다시 해 주세요.' : '저장 실패');
+        // 2026-12-07 관리자 화면 검토 — ①모든 사용자에게 바로 뜨는 조작이라 한 번 묻는다 ②연달아 눌러 공지가 둘 생기지 않게 잠근다
+        //   (새 공지 id 가 Date.now() 라 두 번 누르면 두 건이 됐다) ③망 오류를 조용히 넘기지 않는다.
+        if (window._noticeSaving) return;
+        if (!confirm('이 공지를 저장할까요?\n\n저장하면 모든 사용자에게 앱 시작 팝업으로 바로 뜹니다.\n제목: ' + payload.title)) return;
+        window._noticeSaving = true;
+        try {
+            const res = await fetch(CONFIG.API_BASE + '/api/notices', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+            if (res.ok) { alert('저장되었습니다.'); refreshUnifiedNoticeList(); }
+            // 2026-12-06 공지 저장이 관리자만(routes/content.js requireContentAdmin)이 됐다 — 종전에는 실패해도 아무 표시가 없었다.
+            else alert(res.status === 401 ? '관리자 확인이 되지 않아 저장하지 못했습니다.\n앱을 닫았다 다시 열고 관리자 로그인을 한 다음 다시 해 주세요.' : '저장 실패');
+        } catch (e) {
+            console.warn('[admin_collect] 공지 저장 요청 실패:', e && e.message);
+            alert('서버에 닿지 못해 저장하지 못했습니다. 잠시 뒤 다시 눌러 주세요.\n(' + ((e && e.message) || '') + ')');
+        } finally {
+            window._noticeSaving = false;
+        }
     };
 
     // 게시글 목록 로드 (공지 연결용) - 전체 로드 + 검색 필터
