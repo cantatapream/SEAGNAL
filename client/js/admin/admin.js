@@ -1060,6 +1060,10 @@ function formatElapsed(ms) {
 async function renderErrorListTab(container, depth = 0) {
     // 재귀 가드: 서버에서 totalPages 가 NaN/0 으로 잘못 와도 무한 재귀 차단
     if (depth > 1) return;
+    // 「수집 오류」 탭이 열려 있을 때만 그린다 — 단추(확인·삭제)를 누른 뒤 응답이 오기 전에 다른 탭으로 옮기면,
+    //   늦게 끝난 처리가 이 함수를 다시 불러 그 탭 화면을 덮고 자동 새로고침까지 걸었다(2026-12-07 독립 검토).
+    const _activeTop = document.querySelector('.alert-top-tab.active');
+    if (!_activeTop || _activeTop.dataset.tab !== 'error-list') return;
 
     // 진입 시 자동 갱신 타이머 정리(중복 방지)
     clearErrorListAutoRefresh();

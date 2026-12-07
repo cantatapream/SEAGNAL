@@ -23,7 +23,7 @@
 - 관리자 센터: AI 탭의 「AI 비서」 하위 탭 → 「AI 사용량」(Gemini 호출량·위치 권한 상자만 남김. 테스트 호출·대화 내역 삭제).
 - **남긴 것**: 안드로이드 `voice/SeagnalAssistantPlugin.java`·`memory/`(앱을 다시 빌드해야 지울 수 있다 — 불러 쓰는 곳은 없다),
   `local_server/knowledge/` 의 AI 비서용 자료(`jikgun/`·`graph/`·`data_catalog`·`phases/` 시험 도구 — 서버가 더는 읽지 않는다).
-  `knowledge/build_data_catalog.js` 와 `knowledge/phases/*_runner.py` 는 지운 파일·주소를 전제로 하므로 **이제 돌지 않는다.**
+  `knowledge/build_data_catalog.js` · `knowledge/graph/build_graph.js` 와 `knowledge/phases/*_runner.py` 는 지운 파일·주소를 전제로 하므로 **이제 돌지 않는다.**
 
 ## 로드 순서
 

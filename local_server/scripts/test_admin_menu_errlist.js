@@ -26,6 +26,7 @@ const idx = read('client', 'index2.html');
 console.log('1. 수집 오류 목록이 다시 붙어 있다');
 check('특보 관리 상위 탭에 「수집 오류」(error-list)가 있다', /\{ id: 'error-list',\s+name: '수집 오류'/.test(admin));
 check('그 탭을 누르면 renderErrorListTab 이 그린다', /topTabId === 'error-list'\) \{\s*renderErrorListTab\(topContent\);/.test(admin));
+check('수집 오류 탭이 열려 있을 때만 그린다(늦게 끝난 단추 처리가 다른 탭을 덮지 않는다)', /if \(!_activeTop \|\| _activeTop\.dataset\.tab !== 'error-list'\) return;/.test(admin));
 check('다른 탭으로 옮기면 늦게 온 응답을 버린다(요청 번호 올림)', /if \(topTabId !== 'error-list'\) _errorListSeq\+\+;/.test(admin));
 
 console.log('2. 휴대폰에서 메뉴가 한 줄이다');

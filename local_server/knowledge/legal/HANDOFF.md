@@ -1544,6 +1544,10 @@ reach_eval 20→**18** · xref 0. **기준선은 하나도 건드리지 않았�
 ## 작업 로그 (append-only · 최신이 위)
 > 형식: `### [YYYY-MM-DD HH:MM KST] 🟢착수 / ✅완료 — 제목` + 무엇을·어떻게·진행률·다음.
 
+### [2026-12-07 16:20 KST] ✅완료 — 관리자 센터 4차 — 수집 오류 다시 붙임 · 휴대폰 한 줄 메뉴 · AI 비서 삭제
+사용자 지시(「추천대로, AI 비서 안씀 없애도됌. 다만 다른 곳에 영향을 미치는 코드가 있는지 여부 확인 필요.」)대로 세 가지를 했다. ①특보 관리 탭에 「수집 오류」 상위 탭(error-list → renderErrorListTab)을 다시 붙였다 — 2026-11-15 뒤로 들어갈 길이 없었다. 그 탭이 열려 있을 때만 그리게 막았다(독립 검토 지적: 단추 처리 응답이 늦게 오면 다른 탭을 덮었다). ②768px 이하에서 메인 메뉴 15개를 한 줄로 두고 옆으로 민다(style.css) — 사용자 확인 대기(화면 사진 보냄). ③AI 비서 삭제: client/assistant.html·js/assistant/assistant.js·memory/, routes/assistant.js, services/assistant_log·user_memory·topic_embedding, /api/admin/assistant-log, phase0-gate 야간 예약. 남긴 것: js/assistant/assistant_deeplink.js(태풍 푸시·안드로이드 위치 태풍 알림이 /?assistant=ocean&layer=typhoon 을 쓴다 — 코드로 확인), /api/admin/gemini-status, 안드로이드 voice/·memory/, local_server/knowledge/ 자료. 이제 안 도는 수동 도구: knowledge/build_data_catalog.js · graph/build_graph.js · phases/*_runner.py(지운 파일·주소를 읽는다 — 자동으로 부르는 곳은 못 찾았다). 관리자 AI 탭 「AI 비서」 하위탭은 「AI 사용량」(Gemini 호출량·위치 권한만)으로 남겼다. 확인: verify_all 전체 통과(검토 수정 전 커밋 6d480b7e1 기준), 그 뒤 수정분은 관련 시험 6개(test_admin_menu_errlist 21건 포함)·simulate 통과, 로컬 390px 화면 확인. 독립 검토(sonnet) 1회 — 서버 기동·다른 기능 깨짐 없음. 다음 할 일: 사용자가 한 줄 메뉴를 확인하면 PR·머지(사용자 지시가 있을 때만). 상세: client/js/assistant/README.md · client/js/admin/README.md 「4차 정리」.
+
+
 ### [2026-12-07 15:30 KST] 🟢착수 — 관리자 센터 정리 4차 — AI 비서 삭제·옛 오류 목록 다시 붙이기·메뉴 한 줄
 사용자 「추천대로, AI 비서 안씀 없애도됌. 다만 다른 곳에 영향을 미치는 코드가 있는지 여부 확인 필요.」 ①AI 탭의 AI 비서 화면 삭제 — 화면·서버 창구·서비스가 다른 기능과 엮였는지 먼저 전수 확인, 엮인 서버 부품은 남긴다 ②숨은 오류 목록(renderErrorListTab)을 알림 탭에 다시 붙이고 지금 자료로 그려지는지 확인 ③메뉴 15개를 한 줄로(옆으로 밀기) — 메뉴 방식은 내가 추천을 명시하지 않았으므로 「가」로 만들어 그림을 보여 주고 확인받는다. CCTV 작동현황은 PR 1679 로 머지됨.
 
