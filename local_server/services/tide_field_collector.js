@@ -348,6 +348,10 @@ async function collectOne(anchor, yyyymmdd, opts = {}) {
             try { g = await lookupGridHash(qLat, qLon, yyyymmdd); }
             catch (e) { console.warn('[조석] 격자 검증 조회 실패 — 파일을 그대로 두고 다음에 다시:', e && e.message); }
             if (!g.error && !g.hash) RefCurves.markNoGrid(qLat, qLon, g.code);   // 코드 10(격자 밖)일 때만 기억한다
+            // 진단(읽기 전용 기록): 코드 10 이 아닌 빈 답·조회 실패는 기억되지 않아 밤마다 다시 묻는다 — 어떤 답이었는지 남긴다(RefCurves.noteWhy)
+            if (g.error) RefCurves.noteWhy(qLat, qLon, { why: 'grid_error', code: g.code || null });
+            else if (!g.hash && String(g.code) !== '10') RefCurves.noteWhy(qLat, qLon, { why: 'grid_code', code: g.code || null });
+            else RefCurves.noteWhy(qLat, qLon, null);
         }
         if (g.error) return { anchorId: anchor.id, date: yyyymmdd, status: 'failed', reason: 'grid_lookup_failed' };
         if (!g.hash) {
@@ -754,21 +758,47 @@ function getAnchorReport() {
     const overrides = loadProbeOverrides();
     let secured = 0, nudgedCount = 0;
     const out = [];
+    // [C 방식 진단 — 2026-12-06 사용자 「진행」] 앵커마다 재료를 배웠는지 가린다(읽기만 — 수집 동작은 그대로).
+    //   learn: 'learned'(수집 좌표의 재료가 있고 기한 안) | 'stale'(재료는 있는데 기한이 지남) | 'none'(재료 없음 — 밤마다 TideBED 를 부른다) | 'no_grid'(곡선이 없는 앵커)
+    //   origMemo: 제자리 좌표에 자료가 없는 앵커(보정 이동·no_grid)만 — 'fresh'(격자 밖이라고 기억 중) | 'old'(기억이 7일 지남) | 'none'(기억 없음 — 밤마다 격자를 다시 묻는다)
+    const keys = RefCurves.listKeys(), hasKey = new Set(keys.params), ngKey = new Set(keys.noGrid), used = new Set();
+    const learn = { learned: 0, stale: 0, none: 0, no_grid: 0 }, origMemo = { fresh: 0, old: 0, none: 0 }, noRefCurve = {};
     for (const a of anchors) {
         const status = anchorBestStatus(a.id, dates);
         const ov = overrides[a.id];
         const nudged = !!(ov && ov.lon != null);
         if (status === 'complete' || status === 'partial') secured++;
         if (nudged) nudgedCount++;
-        out.push({
+        const cLat = nudged ? ov.lat : a.lat, cLon = nudged ? ov.lon : a.lon, ck = RefCurves.keyOf(cLat, cLon);
+        // [2026-12-07 바로잡음] collectOne 과 같은 순서로 본다 — 제자리 좌표에 재료가 있으면 격자 조회·보정 이동을 건너뛰고 제자리 좌표로 만든다.
+        //   종전엔 보정 좌표만 봐서, 제자리에 격자가 생겨 제자리로 배운 앵커 65곳이 「none」으로 찍혔다(운영 12-06·12-07 실측 — 못 배운 까닭 기록이 하나도 없었다).
+        const pOrig = nudged ? RefCurves.getParams(a.lat, a.lon) : null, pUse = pOrig || RefCurves.getParams(cLat, cLon);
+        const lv = status === 'no_grid' ? 'no_grid' : pUse ? 'learned' : (hasKey.has(ck) || hasKey.has(RefCurves.keyOf(a.lat, a.lon))) ? 'stale' : 'none';
+        learn[lv]++; used.add(ck); if (pOrig) used.add(RefCurves.keyOf(a.lat, a.lon));
+        const row = {
             id: a.id,
-            lon: nudged ? ov.lon : a.lon,   // 실제 수집 좌표(보정 반영)
-            lat: nudged ? ov.lat : a.lat,
+            lon: cLon,   // 실제 수집 좌표(보정 반영)
+            lat: cLat,
             origLon: a.lon, origLat: a.lat, // 논리 위치(보간 기준)
-            nudged, status
-        });
+            nudged, status, learn: lv
+        };
+        const w1 = lv === 'learned' ? null : RefCurves.whyOf(cLat, cLon), w0 = (nudged || status === 'no_grid') ? RefCurves.whyOf(a.lat, a.lon) : null;
+        if (lv === 'learned') {
+            row.learnAt = pOrig ? 'orig' : 'collect';   // 재료가 어느 좌표에 있나(orig = 보정 이동 기록이 있지만 제자리 좌표로 만든다)
+            row.ref = pUse.ref;                         // 기준항 이름
+            if (!RefCurves.hasRefCurve(pUse.ref, +String(dates[0]).slice(0, 4))) { row.refCurve = false; noRefCurve[pUse.ref] = (noRefCurve[pUse.ref] || 0) + 1; }   // 1년치 곡선이 없어 밤마다 TideBED 로 되돌아간다
+        }
+        if (w1) row.learnWhy = w1;   // 수집 좌표에서 못 배운 마지막 까닭
+        if (w0) row.origWhy = w0;    // 제자리 좌표의 격자 조회가 어떤 답이었나
+        if (nudged || status === 'no_grid') {
+            row.origMemo = RefCurves.isNoGrid(a.lat, a.lon) ? 'fresh' : ngKey.has(RefCurves.keyOf(a.lat, a.lon)) ? 'old' : 'none';
+            origMemo[row.origMemo]++;
+        }
+        out.push(row);
     }
-    return { count: anchors.length, secured, nudged: nudgedCount, anchors: out };
+    // 어느 앵커의 수집 좌표도 아닌 재료(예전 보정 좌표 등)
+    const strayParams = keys.params.filter(k => !used.has(k)).length;
+    return { count: anchors.length, secured, nudged: nudgedCount, learn, origMemo, noRefCurve, paramKeys: keys.params.length, strayParams, anchors: out };
 }
 
 /**

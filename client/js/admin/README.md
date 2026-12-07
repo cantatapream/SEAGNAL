@@ -12,9 +12,9 @@
 | `admin_station_briefing.js` | 관리자 → AI → 「AI 브리핑」 하위 탭(2026-11-16 시안 A2 로 정리 — 설계서 §11.10.50). 위에서부터 머리(「연안 안전 브리핑」 한 줄 · 상태 알약 · [↻] · [지금 다시 만들기](409)) → 상태 카드(숫자 3칸 다음 판·마지막 실행·처리 안 된 오류 · 칩 한 줄 AI·재사용·규칙 분석·오류·「쓴 AI」(`stats.byProvider`) · 관광지 자료 이상 없음/문제 있을 때만 펼침(§11.10.21) · 있을 때만 건너뜀(`lastRun.skipped`)·공개 예정·특보 변경 대기·실행 실패 줄 · 실행 중 진행 게이지 — 전체 막대·단계 4칸·묶음 칩·관할 칩, 2.5초마다 `status?only=progress`) → 오류 카드(세그먼트 탭 「처리 안 된 오류」 = §11.10.48 누적 유형 목록·[md로 저장]·[복사]·[남은 N개 완료 처리] / 「실행별」 = 최근 3일 실행 드롭다운·관할별 한글 풀이·[복사]·[md로 저장] §11.10.7·§11.10.31 — 0건이면 버튼 숨김) → 정시 판 기록 표(판·소요·AI·재사용·규칙·오류, 마감 걸린 판만 「마감 N곳」, 줄 누르면 실행별) → 설정(접힘 — AI 분석 스위치 `method` 'ai'/'template' · 노출 범위·묶음 단위 세그먼트 · 바뀐 곳만 스위치, AI 모델·순서는 「AI 모델 설정」 ④ 로 옮김) → 관할 하나 미리보기(접힘). 카드는 `.admin-card`, 세그먼트는 특보 관리 `.admin-sub-tabs` 꼴(`/api/admin/station-briefing/*`) | `renderStationBriefingAdmin`, `drawConfig`, `drawStatus`, `providersText`, `drawSpotFail`, `drawEditionTimes`, `mmss`, `drawProgress`, `startPoll`, `drawErrorCard`, `drawRunErrors`, `drawOpenErrors`, `runGroups`, `errorsByStation`, `codeText`, `reasonTexts`, `errorsMarkdown`, `rejectedMarkdown`, `cumulativeMarkdown`, `familyText`, `saveMarkdown`, `copyText`, `doneMark`, `drawPreview`, `nextEdition`, `collapsible`, `card` |
 | `admin_news_hub.js` | 관리자 → 게시판 관리 → 「어황정보」·「오늘의 뉴스」 칸(2026-11-21 시안 8-2·8-3 — 위 3칸 [공지사항·어황정보·오늘의 뉴스]은 `admin_collect.js switchNhubAdminTab`, [게시판 관리·게시글 관리] 두 단추는 공지사항 칸에만 — 사용자 「게시판 괸리 게시글관리 선택버튼은 공지사항눌럿을때만 표출」). 어황정보: 마지막 확인·결과·보관 건수·[지금 확인] · 글마다 [원문]·[숨기기/다시 보이기]·[다시 변환]·[삭제](파일째, 다시 받지 않음). 오늘의 뉴스: 날짜 · 마지막 갱신·결과·이번 회차 받음→판정→실음·판정한 AI·받지 못한 검색어·[지금 뉴스 수집](사용자 「수집버튼은 요기에 반영」 — 수집 중이면 「수집 중…」으로 막고 15초마다 저절로 다시 그림) · 수집 검색어 칩 추가·삭제 · 실린 기사 [원문]·[숨기기/다시 보이기] · AI 가 뺀 기사 [원문]·[싣기](분류 고름 — 사용자 「뺀기사는 원문 링크 볼수있는 버튼 [원문] 반영」). 서버 `routes/news.js`·`routes/fishcond.js` 의 `/api/admin/*`(관리자 토큰). 시험 `test_news_admin.js` | `renderAdminFishcond`, `renderAdminNews`, `statBox`, `post` |
 | `admin_bulletin_ai.js` | 관리자 → AI → 「AI 모델 설정」 하위 탭(2026-11-16 이름 바꿈, 종전 「AI 특보 분석」) — 맨 위 「AI 챗봇 모델」(AI 챗봇 답변 AI 순서·일반 사용자 적용·ChatGPT 실행 위치 — `ai_chat.js` `renderModelSettingsInto` 가 그림, 종전 자리 AI 챗봇 → 🤖 AI 모델) · 그 아래 「AI 특보 분석」 — ① 특보 통보문 읽기 · ② 참고사항 해석 · ③ 해상 기상 전망 색칠(2026-11-16, 종전 Gemini 고정 — 운영에서 바로 쓰임, 기본 Gemini 만)마다 AI 우선순위(▲▼·삭제·다시 추가, Gemini 는 뺄 수 없음) · 칸별 모델·노력 · ChatGPT 칸은 모델과 실행 위치(Fly 서버/VM, 연결 상태 표시). 바꾸면 바로 저장(`GET·POST /api/admin/bulletin-ai/config` → `services/bulletin_ai.js`). ⚠① 은 운영에서 아직 꺼져 있다(순서만 저장) · **④ 연안 안전 브리핑**(§11.10.51, 2026-11-16) — AI 브리핑이 실제로 쓰는 순서(처음 클로드 키2→키1→업스테이지→ChatGPT(VM)→Gemini). ④ 에만 칸별 시도 횟수 「최대 1~3번」(`data-bai-attempts`)·Gemini 모델 고르기·맨 아래 고정 줄 「규칙 분석」(`data-bai-rule`). 카드마다 `data-bai-feature`. 시험 `test_bulletin_ai_ui.js` **⑤ 격상 가능성 읽기**(2026-11-19 — 규칙이 못 읽은 「풍랑경보·태풍특보로 변경될 가능성」 문장만) · **Gemma**(2026-11-19 사용자 「젬마가 색칠하는 기능을 넣자 격상읽기는 하지말고 … 문제가 있다면 그때 내가 선택한 api가 호출하여 색칠하도록」): ③ 색칠 칸 맨 위 「먼저 Gemma」 줄(쓰지 않음·`gemma-4-26b-a4b-it`·`gemma-4-31b-it`, 같은 Gemini 키) — Gemma 가 색칠하지 못하면 아래 순서대로 이어서 부른다. 「시험 호출」 버튼(`POST /api/admin/bulletin-ai/try-model`)과 마지막 Gemma 결과(못 해서 다음 AI 가 대신했으면 붉게)를 그 줄에 보인다 · **⑥ 해상 기상 요약**(2026-11-19 사용자 「2.순서 - 전용칸 6」 — 지방청 단기 전망 카드의 「해상 기상 요약」 상자를 만드는 AI 순서. 「먼저 Gemma」가 처음부터 켜져 있고(26b — 「쓰지 않음」으로 저장하면 그대로 꺼진다) 순서 기본은 Gemini 만. 「시험 요약」 줄(`seaTrialRow` — 지방청을 골라 `POST /api/admin/bulletin-ai/try-sea-summary`): 지금 설정대로 그 지방청 글을 요약해 보고 누가 답했는지·걸린 시간·요약·원문 대조에 걸린 까닭·**답은 냈는데 못 쓴 AI 의 답 전체**(앞 4,000자 — 서버 `tried[].raw`, 2026-11-19 오후: 오류 문구가 앞 120자뿐이라 Gemma 가 왜 실패했는지 알 수 없었다)·AI 에게 준 바다 글을 보인다(저장하지 않음 — 작업 환경에 AI 키가 없어 운영 키로 여기서 확인한다)) · **⑦ 오늘의 뉴스 판정**(2026-11-21 사용자 「Ai를 통합관리자센터에 있는거처럼 선택할수있도록 해줘. Ai모델선택하는것」 — 「뉴스·공지·어황」 탭 오늘의 뉴스가 매시 기사를 판정·분류·요약할 AI 순서. ⑥ 처럼 「먼저 Gemma」(26b)가 처음부터 켜져 있고 순서 기본은 Gemini 만. 판정 코드 `services/news_judge.js` — 설계 `client/js/notice/news_hub.design.md`. ⑦ 의 「시험 호출」은 날씨 문장이 아니라 견본 기사 2건(대게 단속·반찬 나눔 행사)으로 실제 뉴스 판정을 해 「1번 4점·처벌·의무 / 2번 1점」처럼 보인다 — 2026-11-21 사용자 「왜 시험호출햇는데 기상전망을 읽은거지?」)  · **🧪 AI 비교 시험**(2026-11-23 사용자 「클로드는 하이쿠 - low, midium, 소넷 - low, midium … 업스테이지도 mini low, midium, high, pro low, midium, high로 테스트해서 … 어떤 모델이 적절한지 판단해보자」 — 맨 아래 카드 `drawCompare`: ② 참고사항 해석 · ⑥ 해상 기상 요약을 그 10가지 설정으로 같은 글(업스테이지가 실수한 글 전체 + 유형별 표본, `local_server/analysis/bulletin_survey/ai_compare_cases.json`)에 한 번씩 돌려 운영과 같은 검사로 채점. 「② 시작·⑥ 시작·둘 다 시작」(부르는 횟수를 먼저 묻는다) · 도는 동안 10초마다 설정별 표(맞음·통과 / 실패 / 실수했던 글 중 맞힌 수 / 평균 시간) · 「결과 내려받기(답 전문)」. 설정·화면에는 반영하지 않는다. 서버 `services/ai_compare_trial.js` · `GET /api/admin/bulletin-ai/compare` · `POST …/start·stop` · `GET …/report.md` · 시험 `test_ai_compare_trial.js`) | `renderBulletinAiAdmin`, `drawFeature`, `draw`, `save`, `gemmaRow`, `seaTrialRow`, `drawCompare` |
-| `admin_tide_year.js` | 관리자 → 「조석」 탭(2026-11-29 사용자 시안) — 다음 해 조석 1년치 수집 게이지(단계 6줄: ① 표준항 · ①-b 앞뒤 하루 · ⑤-b 올해 남은 날 · ② 임의항 12일 · ②-c 기준항 곡선(C) · ⑤ 실측 교체 — 진행은 서버가 볼륨 파일로 세어 앱을 껐다 켜도 이어서) · 기다리는 까닭·마지막 실행의 멈춘 까닭·서버 틱 시각 · [수집 시작/이어서]·[멈추기]·[검토 세션 열기](환경 변수 없으면 [검토 지시문 복사]) · 하위 탭 6개(요약·시각 차이·높이 차이·물때 개수·자료 없음·좌표·조치 기록 — 검토 세션 보고 summary 로, 실측 교체 뒤면 전/후) · N 뱃지(세션 연결 미설정·검토 실패·사용자 결정 필요·진전 없음). 수집 중 3초·아니면 30초 폴링, 탭을 떠나면 멈춤. 서버 `routes/tide_year.js`·`services/tide_year_job.js`(설계 `tide_year_job.design.md`) · 시험 `test_tide_year_job.js` | `renderTideYearTab`, `refreshTideYearBadge`, `draw`, `subBody`, `act` |
+| `admin_tide_year.js` | 관리자 → 「조석」 탭(2026-11-29 사용자 시안) — 고를 수 있는 해는 올해(2027 이상)부터 적어도 2035년까지·지나간 해는 없음(2026-12-05) · 다음 해 조석 1년치 수집 게이지(단계 6줄: ① 표준항 · ①-b 앞뒤 하루 · ⑤-b 올해 남은 날 · ② 임의항 12일 · ②-c 기준항 곡선(C) · ⑤ 실측 교체 — 진행은 서버가 볼륨 파일로 세어 앱을 껐다 켜도 이어서) · 기다리는 까닭·마지막 실행의 멈춘 까닭·서버 틱 시각 · [수집 시작/이어서]·[멈추기]·[검토 세션 열기](환경 변수 없으면 [검토 지시문 복사]) · 하위 탭 6개(요약·시각 차이·높이 차이·물때 개수·자료 없음·좌표·조치 기록 — 검토 세션 보고 summary 로, 실측 교체 뒤면 전/후) · N 뱃지(세션 연결 미설정·검토 실패·사용자 결정 필요·진전 없음). 수집 중 3초·아니면 30초 폴링, 탭을 떠나면 멈춤. 서버 `routes/tide_year.js`·`services/tide_year_job.js`(설계 `tide_year_job.design.md`) · 시험 `test_tide_year_job.js` | `renderTideYearTab`, `refreshTideYearBadge`, `draw`, `subBody`, `act` |
 | `admin_collect.js` | 특보 수집 테스트, 결과 팝업, 방문자 통계 차트 · 「저장소」 탭(서버 디스크·Cloudinary·GCS — 아래 「저장소」 절) | `isAdminTestMode`, `getAdminToken`, `getTestModeParams`, `renderATMStatus`, `renderATMCollect`, `renderATMForecast` |
-| `admin_bulletin_watch.js` | 관리자 → 특보 관리 → 「통보문 관찰」 탭 — 방재기상플랫폼 통보문 관찰기록 내려받기, 참고사항 AI 실시간 해석 기록 내려받기(2026-11-16 — `services/bulletin_ai_live.js`), 참고사항 AI 시험(표본 200건, 서버 ChatGPT) 시작·멈춤·결과 내려받기, **「특보 기준」 스위치**(2026-11-30 — 앱 특보현황·푸시를 MMIS / 통보문 중 어느 자료로 낼지. 지금 기준·**지금 MMIS와 통보문이 다른 곳(「MMIS와 상이 N개소」 — 메인 화면 [MMIS][통보문] 버튼을 없애며 이 칸으로 옮김)**·잠김·최근 보낸 푸시 표시, 바꾸기 전 확인 창. 서버 `services/warning_source.js`·`bulletin_live.js`, 설계 `local_server/services/bulletin_live.design.md`) | `renderBulletinWatchAdminTab`, `trialText`, `refreshTrial`, `trialAction`, `sourceText`, `diffText`, `refreshSource`, `sourceAction` |
+| `admin_bulletin_watch.js` | 관리자 → 특보 관리 → 「통보문 관찰」 탭 — 방재기상플랫폼 통보문 관찰기록 내려받기, 참고사항 AI 실시간 해석 기록 내려받기(2026-11-16 — `services/bulletin_ai_live.js`), ~~참고사항 AI 시험 시작·멈춤·결과 내려받기~~(2026-12-07 화면에서 삭제 — 아래 「관리자 센터 정리」), **「특보 기준」 스위치**(2026-11-30 — 앱 특보현황·푸시를 MMIS / 통보문 중 어느 자료로 낼지. 지금 기준·**지금 MMIS와 통보문이 다른 곳(「MMIS와 상이 N개소」 — 메인 화면 [MMIS][통보문] 버튼을 없애며 이 칸으로 옮김)**·잠김·최근 보낸 푸시 표시, 바꾸기 전 확인 창. 서버 `services/warning_source.js`·`bulletin_live.js`, 설계 `local_server/services/bulletin_live.design.md`) | `renderBulletinWatchAdminTab`, `sourceText`, `diffText`, `refreshSource`, `sourceAction` |
 | `admin_bulletin_decide.js` | 관리자 → 특보 관리 → 「통보문 관찰」 탭 맨 위 「⚠ 관리자 확인 필요」 상자(2026-12-01 — 참고사항 AI 가 확인 필요로 넘긴 통보문 목록: 머리에 마지막 해석·수신 시각과 경고 셋, 결정 대기 → 결정함 → 접힌 나머지)와 건 화면(겹쳐 뜨는 창: 문제의 문장 · 통보문 원문 · 구역별 생애주기 표 · 해역·조치·일시 고르기 → 미리보기 → 반영 / 반영 안 함 / 되돌리기). 반영은 저장만 하며 앱 화면·알림은 다음 분에 나간다. 서버 `services/bulletin_admin_decide.js`(`/api/admin/bulletin-decide/*`), 설계 `local_server/services/bulletin_admin_decide.design.md`, 검사 `test_bulletin_decide_ui.js` | `mount`, `listHtml`, `commonActions`, `kstMs`, `buildBody`, `openItem`, `renderForm`, `pvHtml` |
 | `admin_location_status.js` | (역할 헤더 없음 — STEP 6 에서 작성 필요) | `readPrefFirst`, `readPos`, `fmtAgo`, `fmtAbs`, `esc`, `seaLandOf` |
 | `admin_report.js` | 관리자 제보 관리 + 차단 관리 UI | `escapeHTML`, `_reportDisplayName`, `loadReportList`, `renderReportList`, `_loadCommentReportList`, `_renderCommentReportList` |
@@ -67,6 +67,39 @@ index.html 의 script 태그 순서를 따름 — 변경 금지 (번들러 없�
 - **N 뱃지**: 관리자 센터를 열 때 `refreshStorageBadge` 가 `GET /api/admin/disk-usage?only=summary`(폴더를 훑지 않는 가벼운 응답)로 80% 이상이면 「저장소」 탭에 공지사항과 같은 `.new-badge` 「N」. 디스크를 재지 못했을 때도 켠다(「80% 미만」과 「못 잼」이 같아 보이지 않게 — 탭 안에 사유). 탭을 열어 다시 재면 그 값으로 다시 맞춘다.
 - **종류 나누기는 이름 기준**(`disk_usage.CATEGORIES`)이라 틀릴 수 있다 — 그래서 종류 아래에 실제 이름을 함께 보인다. 모르는 이름은 「기타」.
 - 검사: `test_disk_usage`(사용률 식 · 알림 규칙 표 행마다 · 재기 실패 · 다시 켜진 서버 · 종류별 크기 · 화면 카드 · N 뱃지 · 탭 이름).
+
+### 백업의 게시물 사본은 글과 사진을 나눠 올린다 — 아무것도 지우지 않는다 (2026-12-06)
+매일 00:05 KST 백업(`local_server/cloud_backup.js performBackup` — 게시물·팝업 공지·조회수·방문자·사용량·조석 설정·설문·구독자 등을 구글 저장소 버킷 `seagnal-server-backup` 의 날짜 폴더 `backup_YYYYMMDD/` 로)은 **쌓이기만 한다**(무료 한도 5GB). 그 가운데 게시물 파일(`promo.json`)만 크다.
+
+**사용자 결정의 흐름(원문)**: 「30일치로 하자」 → 「게시물에 대해서만 30일 백업해줘 나머지는 그대로 유지하고」 → (메인 반영 도중 멈추고) 「혹시 지우지 않고 고밀도로 압축해서 보관하는 방법은 있니? 그러면 얼마나 차이가 나겠니?」 → 「2로」(= 30일 삭제는 빼고, 사진은 한 번만 · 글은 매일). **오래된 사본을 지우는 코드는 메인에 나간 적이 없고 지금 코드에도 없다.**
+
+**까닭(실측 2026-12-06, 운영 `GET /api/promo` 9,493,743바이트 · 글 60편)**: 98.0% 가 글 속 사진 99장(`data:image…;base64,…`)이다. 사진은 한 번 올리면 안 바뀌는데 종전에는 같은 사진을 날마다 통째로 다시 올렸다. 통째 압축은 6.26~6.49MB 로 약 32~34% 만 준다(사진은 이미 압축된 것). 사진을 빼면 글 부분은 187,114바이트다.
+
+| 무엇 | 어디에 | 언제 |
+|---|---|---|
+| 사진 한 장(글 속 `data:image…` 글자열 그대로, gzip) | `promo_images/<그 글자열의 sha256>.txt.gz` | 버킷에 아직 없을 때 한 번만 |
+| 글(사진 자리에 표식 `promoimg:sha256-<64자>`, gzip) | `backup_YYYYMMDD/promo_slim.json.gz` | 날마다 |
+| 통째 사본 `backup_YYYYMMDD/promo.json` | (종전 방식) | 나눠 올리기에 **실패한 날만** — 그리고 이 변경 전의 날짜들 |
+
+같은 운영 자료를 진짜 구글 SDK(가짜 서버)로 올려 본 결과: 사진 99장 6,364,397바이트(한 번) + 글 59,648바이트(매일). 이튿날 같은 내용이면 요청은 목록 1번 + 글 1번뿐.
+
+| 경우 | 동작 |
+|---|---|
+| 보통 날 | ①나눈 것을 다시 합쳐 **원본 파일과 바이트까지 같은지** 확인 ②버킷에 없는 사진만 올림 ③글을 올림(사진이 먼저 — 글이 올라가 있으면 그 글의 사진은 다 있다) |
+| 다시 합친 것이 원본과 다름(파일에 UTF-8 이 아닌 바이트 · 원래 글 속에 표식 꼴이 들어 있음) | 나눠 올리지 않고 종전처럼 통째로 올림 + 관리자 푸시 「백업 확인 필요」 |
+| 사진·글 올리기나 사진 목록 조회가 잠깐 실패(한 번) | 한 번 더 해 보고 되면 그대로 나눠 올림(통째 사본·푸시 없음) — 구글 SDK 는 올리기를 한 번 하고 나면 그 연결의 자동 재시도를 꺼 둔 채 되돌리지 않는다(7.19 `file.js save` · 독립 검토가 재현, 다시 돌려 확인) |
+| 두 번 다 실패 | 글은 올리지 않고 통째로 올림 + 푸시(사진이 빠진 글이 올라가지 않는다) |
+| 다른 파일 올리기가 실패 · 올린 파일이 하나도 없음 | 푸시 「백업 확인 필요」(고쳐질 때까지 참인 상태라 날마다) |
+| 게시물 파일이 없음 | 건너뜀(푸시 없음) |
+| 글을 지우거나 고침 | 옛 날짜의 글은 옛 사진을 그대로 가리킨다 — 사진은 지우지 않으므로 옛 날짜도 그대로 되살아난다 |
+
+- **되살리기**: `restorePromo(버킷, 'backup_YYYYMMDD')` 가 글을 받고, 표식마다 사진을 받아 이름(sha256)과 내용이 맞는지 확인한 뒤 합친다 → 그날 `promo.json` 과 바이트까지 같다. 통째 사본만 있는 날짜(옛 방식·실패한 날)는 그것을 그대로 준다. 손으로는 **운영 서버 안에서**(백업 인증키가 거기에만 있다) `node local_server/scripts/restore_promo_backup.js backup_YYYYMMDD <받을 파일>` — 새 파일로만 쓰고 이미 있는 파일은 덮어쓰지 않는다. 서버의 `data/promo.json` 은 건드리지 않는다(넣을지는 사람이 정한다). ⚠구글 저장소 화면에서 파일 하나만 내려받아서는 되살릴 수 없다(글과 사진이 따로다).
+- **화면**: 저장소 → Google Cloud Storage 카드 맨 아래 「게시물 사본 — 글은 매일 · 사진 N장은 한 번만 저장 · 마지막 저장 … · 지우지 않고 전부 보관」(`_renderGcsPromoLine`). 서버(`cloud_backup.js promoBackupStatus` → `routes/admin.js storage-usage` 의 `promoSlimLatest`·`promoWholeLatest`·`promoImages`)가 「백업이 돌았다」는 기록이 아니라 **버킷에 지금 있는 파일 이름을 직접 센다.** 주황 경고 넷: 아직 한 번도 나눠 올린 적 없음(배포 뒤 첫 00:05 전까지는 이것이 보인다) · 통째 사본이 더 최근(나누기에 실패한 날) · 최근 백업에 게시물 사본이 없음 · 마지막 저장이 이틀 넘게 전(`promoSlimAgeDays` ≥ 2 — 백업이 아예 멈춘 것이 「정상」으로 보이지 않게). 푸시 「백업 확인 필요」는 관리자 기기가 등록돼 있을 때만 닿으므로(`sendAdminPush` 는 보낼 곳이 없어도 던지지 않는다) 이 줄이 두 번째 길이다.
+- **용량**: 게시물 몫은 하루 약 0.06MB + 새 사진으로 준다. 방문자·설문·구독자 등 **다른 파일은 종전처럼 날마다 통째로 쌓인다**(그 몫이 하루 얼마인지는 재지 못했다). 이 변경 전에 쌓인 통째 사본도 그대로 남는다(지우지 않는다).
+- **알고 둔 것**: ⓐ이미 버킷에 있는 사진은 **이름만 보고 믿는다**(내용은 다시 안 본다). 올리는 순간의 손상은 SDK 의 crc32c 확인이 잡고, 그 뒤 누가 바꾼 것은 되살릴 때 sha256 대조에서 던진다. 사진 하나가 사라지거나 바뀌면 그 사진을 쓰는 **모든 날짜**가 되살릴 수 없게 된다(날마다 통째로 두던 종전에는 없던 성질). ⓑ같은 날짜에 글(slim)과 통째 사본이 함께 있으면(하루에 두 번 돌고 한 번이 실패한 경우) `restorePromo` 는 글 쪽을 고르고 화면은 정상으로 보인다 — 어느 쪽이 나중인지는 가리지 않는다(백업은 하루 한 번이다). ⓒ게시물 글 속에 `promoimg:sha256-<64자>` 꼴 문장을 쓰면 그 글이 있는 동안 날마다 통째 사본 + 푸시가 된다(안전한 쪽으로 실패). ⓓ원본 파일이 올바른 JSON 인지는 보지 않는다 — 읽은 그대로 올린다(종전과 같다).
+- **확인 못 한 것(운영에서만 알 수 있다)**: ⓪버킷에 **수명주기 규칙(오래된 객체 자동 삭제)·객체 버전 관리**가 걸려 있는지 — 오래된 것을 지우는 규칙이 있으면 한 번만 올린 사진이 먼저 사라져 옛 날짜를 되살릴 수 없게 된다(오늘 글의 사진은 다음 날 다시 올라가 스스로 고쳐진다). 저장소 카드의 사진 수가 줄어드는지로 알 수 있다. ①버킷에 지금 며칠 치가 쌓여 있는지 ②서버 디스크의 실제 `promo.json` 크기(위 숫자는 앱이 내려주는 `GET /api/promo` 응답으로 쟀다) ③진짜 구글 서버에서의 올리기 — 진짜 SDK 클래스를 가짜 서버에 물려 본 것이다. 첫 실행(사진 99장을 차례로 올린다 — 걸리는 시간은 재지 못했다) 결과는 저장소 카드 줄로 확인한다.
+- **독립 검토 2각도(2026-12-06, sonnet)**: 되살릴 수 없게 되는 결함은 둘 다 재현하지 못했다(운영 자료 실물로 나누기→합치기 바이트 동일, 진짜 SDK 로 2,500개 목록 쪽 나눔·`exists`/`download` 꼴·올린 내용이 gzip 버퍼 그대로이고 내려받을 때 자동으로 풀리지 않음 확인). 반영한 것: SDK 자동 재시도가 꺼지는 것 → 한 번 더 시도 · 백업이 멈춘 것이 화면에서 정상으로 보이던 것 → 며칠째 경고 · `storage-usage` 응답 설명에 새 칸 · 위 「알고 둔 것」.
+- 검사: `test_backup_promo_split` 22건(나누기·합치기 · 올리는 순서 · 되살리면 바이트까지 같음 · 잠깐의 오류는 한 번 더 · 어긋날 때 통째로+푸시 · 화면 줄 · 지우는 호출이 소스에 없음 — 일부러 망가뜨린 16가지가 모두 실패로 잡힘).
 
 ## 점검 → 데이터 수집현황 (2026-10-15)
 
@@ -122,3 +155,64 @@ index.html 의 script 태그 순서를 따름 — 변경 금지 (번들러 없�
 - **폰 권한 꺼짐 보고**: 앱이 서버에 구독 정보를 보낼 때마다 폰의 알림 권한 상태(`osPermission`)를 함께 보낸다(`client/capacitor-plugins.js subscribeUser`). 권한이 꺼진 채 앱을 켜면 등록 이벤트가 없으므로, 토큰을 가진 기기는 그 자리에서 한 번 보낸다. **세는 데만 쓰고 발송에서는 빼지 않는다** — 권한을 다시 켜고 앱을 아직 안 연 사람에게도 푸시가 가야 한다.
 - 알 수 없는 것: 폰 권한을 끄고 **앱을 한 번도 안 연** 경우(앱이 알려 줄 기회가 없다), 옛 화면 코드가 남아 있는 기기(값을 안 보낸다 — 받는 것으로 센다), 앱을 지운 직후(FCM 도 며칠 뒤에 안다).
 - 시험: `local_server/scripts/test_subscriber_audit.js` (`verify_all.sh` SUITES 등록).
+
+## 공지·게시판·파일 올리기 쓰기는 관리자 열쇠가 필요하다 (2026-12-06)
+`admin.js` 의 fetch 래퍼(`adminAwareFetch`)가 `/api/admin/*`·푸시 주소에 더해, `routes/content.js` 의 쓰기 주소(게시글 `/api/promo` · 팝업 공지 `/api/notice(s)` · 게시판 종류 `/api/boards` · 파일 올리기 `/api/upload(-file)`)의 **POST·DELETE** 에도 `X-Admin-Token` 을 붙인다. 읽기(GET)에는 붙이지 않는다.
+- 이 파일들의 호출처: `admin_collect.js`(공지 저장·삭제, 게시판 추가·순서·삭제, 게시글 삭제) · `admin_trigger.js`(공지 등록·내림) · `notice/board/promo.js`(게시글 저장·삭제, 첨부 올리기).
+- 공지 저장(`saveNoticeUnified`)·게시판 순서 바꾸기는 종전에 실패해도 아무 표시가 없었다 → 거절되면 알림을 띄운다.
+- 상세·주의(배포 전부터 켜 둔 앱)와 시험은 `client/js/notice/board/README.md` 의 「쓰기는 관리자만」 줄.
+
+## 관리자 센터 정리 (2026-12-07 — 여러 관점 검토 뒤 사용자 지시)
+사용자 원문: 「장부, 특보수정, 통보문 관찰 ai 시험 기능은 삭제, 단, 전체적으로 다른 기능과 연계가 되어있는지를 사전에 확인하며 문제발생가능성을 확인할것.」 · 「1번 표 전체부터와 위에서 언급한 삭제 부분부터 시작.」
+
+**지운 화면 셋 — 지우기 전에 본 연계**
+
+| 지운 것 | 함께 지운 것 | 남긴 것과 까닭 |
+|---|---|---|
+| 특보 관리 → 「장부」(`weather_alerts.json` 원문 표출) | `admin.js` `renderLedgerViewTab`·`refreshLedger`, 서버 `GET /api/admin/weather-alerts-json` | 부르는 곳이 그 탭뿐이었다(client·local_server·android grep). `weather_alerts.json` 자체는 그대로다. |
+| 특보 관리 → 「특보 수정」(수동 특보 추가·수정·해제 + 수동 푸시) | `admin.js` `renderManualInputTab` 부터 `sendManualPush` 까지 15개 함수, 서버 `POST /api/admin/manual-alert`·`/manual-alert-release` | 수동 푸시가 쓰던 `/api/push-custom` 은 「직접 발송」이 계속 쓴다. 특보 상태를 사람이 바꾸는 일은 「통보문 관찰 → ⚠ 관리자 확인 필요」(`admin_bulletin_decide.js`)가 맡는다. `scripts/refactor/baseline/simulate_baseline.json` 의 전역 함수 목록에서 17개 이름을 뺐다(「사라진 전역 함수」 검사). |
+| 통보문 관찰 → 「참고사항 AI 시험」 칸 4개([시험 시작]·[멈춤]·[결과 내려받기]) | `admin_bulletin_watch.js` `trialText`·`refreshTrial`·`trialAction`·`trialBox`·`START_ASK`·`window.__bwTrial(Text)` | **서버는 그대로** — `services/bulletin_ai_trial.js` 를 실시간 해석(`bulletin_ai_live.js`)·관리자 결정(`bulletin_admin_decide.js`)·AI 비교(`ai_compare_trial.js`)가 함께 쓴다. 시험 창구(`/api/admin/bulletin-ai-trial*`)도 남아 있으나 화면에서 부르는 곳은 없다. |
+
+특보 관리 위 탭은 셋이 됐다 — 실시간 특보 알림 관리 · 통보문 관찰 · 오류 로그.
+
+**「말과 동작이 다르던」 곳**
+
+| 어디 | 전에는 | 지금은 |
+|---|---|---|
+| 제보 관리 → 댓글 신고 「작성자 차단」(`admin_report.js` `_processCommentReport`) | 댓글만 지우고 신고 상태만 「차단」으로 바꿨다 — 차단 목록에는 안 들어갔다 | 작성자 기기를 `GET /api/admin/comment-author/:commentId`(관리자 인증)로 받아 **차단 창을 먼저 띄운다.** 차단이 등록된 뒤에 댓글 삭제 → 신고 처리. 창을 취소하면 아무것도 안 바뀐다. 댓글 쓰기까지 막는 것은 「앱 차단」뿐이라(댓글 쓰기는 차단 목록을 보지 않는다 — `routes/comment.js`) 이 길에서는 「앱 차단」이 기본이고 그 안내가 붙는다. |
+| 제보·댓글 신고·차단 목록 | 못 받아도 「없습니다」로 그렸다 | 「불러오지 못했습니다 [다시 불러오기]」(`_loadFailHTML`) — 정말 0건일 때만 「없습니다」 |
+| 점검 → 점검 모드 | 상태를 못 읽으면 「정상 운영(꺼짐)」으로 그리고 단추도 그 기준으로 눌렸다 | 화면: 단추 대신 「상태를 읽지 못했습니다 [다시 읽기]」. 단추: 지금 상태를 못 읽으면 바꾸지 않고 알린다 |
+| 점검 → 「선택적 차단」에 고른 것 0개 | 빈 목록이 「전체 차단」으로 읽혀 앱 전체가 막혔다(확인 창은 「선택한 기능만」이라고 말했다) | 시작·[차단 기능 저장] 모두 막고 알린다. 「전체 차단」과 점검 해제는 종전대로 |
+| 공지 팝업 저장(`admin_collect.js` `saveNoticeUnified`) | 확인 없이 바로 전체에 떴고, 연달아 누르면 공지가 둘 생겼고, 망 오류는 조용했다 | 한 번 묻고(제목 표시) · 보내는 동안 잠그고 · 망 오류를 알린다 |
+| 설문 마감·발행·삭제(`admin_survey.js`) | 서버가 거절해도 「되었습니다」 | 응답을 보고 말한다 — 거절이면 「실패」 |
+| 특보 수정 → 수동 푸시(확인 창 없음) | — | 탭을 지우며 함께 없어졌다 |
+
+- 시험: `local_server/scripts/test_admin_tidy.js`(50건, `verify_all.sh` SUITES 등록).
+- **독립 검토(2026-12-07, 다른 에이전트)** — 지운 이름을 부르는 곳 0건(client·local_server·scripts·android grep), 지운 블록 밖에서 쓰이던 변수 0건. 반영한 지적 셋:
+  ①차단 창이 떠 있는 사이 목록이 비면 댓글은 안 지우고 신고만 처리되던 틈 → 댓글 번호를 미리 붙잡아 둔다 ②휴대폰 뒤로가기가 차단 창을 못 닫던 것 → `PopupStack` 등록
+  ③재시도 대기열 제거 확인 글이 지운 「특보 수정」 탭을 가리키던 것 → 글 고침.
+- **이제 화면에서 할 수 없는 일(알고 지운 것)**: 없는 특보를 손으로 새로 만들기 · 해역 장부를 손으로 비우기 · `weather_alerts.json` 원문 보기 · AI 시험 돌리기(서버 창구로만 가능).
+  「관리자 확인 필요」는 AI 가 사람에게 넘긴 건에서 해제·해제예고·발효시각·예비취소·발표취소만 고른다(`bulletin_admin_decide.js`).
+- **이번에 손대지 않은 것(알고 남긴 것)**: 운영 병행 모드도 상태를 못 읽으면 「미활성」으로 그린다(같은 모양) · 제보 삭제·차단 해제가 실패해도 조용하다 ·
+  `/api/comment-reports`·`/api/blocks` 는 관리자 인증 없이 열려 있다(`routes/comment_report.js`·`routes/report.js` — 2026-12-07 운영에서 인증 없이 200 확인).
+  → **이 셋은 같은 날 2차 작업에서 고쳤다(아래).**
+
+### 2차 (2026-12-07) — 관리자만 쓰는 주소 잠그기 · 조용한 실패 · 운영 병행 모드
+
+- **관리자 확인(X-Admin-Token)을 받게 된 주소 12곳** (`routes/report.js`·`routes/comment_report.js` → `services/admin_auth.js requireAdminToken`):
+  제보 전체 목록(`GET /api/reports` — 기기 id 없이 부를 때만) · 읽음 처리 · 답변 · 추가 답변 · 삭제 · 일괄 삭제 /
+  차단 등록 · 차단 목록 · 차단 해제 / 댓글 신고 목록 · 신고 처리 상태 바꾸기.
+  종전에는 주소만 알면 누구나 남을 차단하고·차단을 풀고·제보를 지우고·모든 제보와 신고를 읽을 수 있었다.
+- **그대로 열어 둔 길(사용자가 쓴다)**: 제보 접수 · 내 제보 목록(`?deviceId=`) · 제보 하나 · 첨부 내려받기 · 답변 확인/닫기 · 사용자 댓글 ·
+  건수 둘(`pending-count`) · 차단 여부 확인(`/api/blocks/check/:deviceId`) · 댓글 신고 접수.
+- **화면 짝**: `admin.js` fetch 래퍼의 `isReportAdminApi` — 같은 출처의 `/api/reports|comment-reports|blocks` 경로에 열쇠를 붙인다.
+  배포 전부터 켜 둔 옛 화면은 열쇠를 안 붙여 401 을 받는다 → 앱을 닫았다 다시 열면 된다(스크립트 번호 `AdminGuard_20261207`).
+- **조용한 실패**: 제보 삭제·일괄 삭제·차단 해제가 거절되면 「하지 못했습니다 (서버 응답 N)」를 알린다(`admin_report.js`).
+- **운영 병행 모드**: 상태를 못 읽으면 「미활성」 대신 「읽지 못했습니다 [다시 읽기]」를 그리고(`renderMaintenanceWorkTab`), 모르는 채로는 켜고 끄지 않는다(`toggleWorkMode`).
+- **시험**: `local_server/scripts/test_report_admin_guard.js`(SUITES 등록).
+- **독립 검토(다른 에이전트)**: 사용자 코드·서버 안 호출·android 에서 잠근 주소를 부르는 곳 0건, 빈 값·배열 `deviceId` 우회 없음. 지적 반영 — 읽음 처리가 거절되면 읽음으로 그리지 않는다.
+- **남은 것(후속 과제)**: `GET /api/reports/:id` 는 사용자 화면이 쓰는 길이라 열려 있는데, 번호가 `rpt_날짜_000~999` 라 맞히기 쉽다(남의 제보 내용을 볼 수 있다).
+  막으려면 기기 id 소유 확인을 붙이고 `report_user.js` 호출을 함께 고쳐야 한다.
+- **손대지 않은 것**: 시작 화면의 주황 띠(`core/app_init.js showAdminAlertBanner`)는 **지우지 않았다** — 「수집 실패·검토 필요」 미확인 건이 있을 때만 뜨는 살아 있는 알림이고,
+  그 목록은 알림 탭 → 「오류 로그」에 있다. 다만 띠의 [관리자 센터] 버튼은 알림 탭의 첫 화면(실시간 특보 알림 관리)으로 가서 목록까지 한 번 더 눌러야 한다.
+

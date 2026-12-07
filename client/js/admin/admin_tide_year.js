@@ -56,6 +56,10 @@
         }
         var s = r.body;
         var thisYear = new Date(Date.now() + 9 * 3600000).getUTCFullYear();
+        // 고를 수 있는 해 — 올해부터 적어도 2035년까지(사용자 2026-12-05 「2028까지밖에 없는데 적어도 2035까지는」 · 「지나간 년도는 사라지도록」).
+        //   지나간 해는 목록에 없다(올해부터 시작하므로). 서버가 받지 않는 2026년 이전도 뺀다(tide_year_job.js start: 2027~2100).
+        var years = [], yEnd = Math.max(2035, thisYear + 2);
+        for (var yy = Math.max(thisYear, 2027); yy <= yEnd; yy++) years.push(yy);
         if (!ui.year) ui.year = s.year || thisYear + 1;
         var running = Object.keys(s.children || {}).length > 0;
         var pill = !s.year ? ['시작 전', '#64748b'] : running ? ['수집 중', C.cyan] : s.active ? ['진행 중(대기)', C.amber] : ['멈춤', '#64748b'];
@@ -77,7 +81,7 @@
             alerts +
             '<div style="background:' + C.card + ';border:1px solid ' + C.line + ';border-radius:16px;padding:16px;display:flex;flex-direction:column;gap:14px">' +
             '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><div style="display:flex;align-items:center;gap:8px"><b style="font-size:15px">조석 미리 받기</b>' +
-            '<select data-ty-year aria-label="수집할 해" style="height:32px;border-radius:8px;border:1px solid #2a3650;background:' + C.bg + ';color:' + C.text + '">' + [thisYear, thisYear + 1, thisYear + 2].map(function (y) { return '<option value="' + y + '"' + (y === ui.year ? ' selected' : '') + '>' + y + '년</option>'; }).join('') + '</select></div>' + badge(pill[0], pill[1]) + '</div>' +
+            '<select data-ty-year aria-label="수집할 해" style="height:32px;border-radius:8px;border:1px solid #2a3650;background:' + C.bg + ';color:' + C.text + '">' + years.map(function (y) { return '<option value="' + y + '"' + (y === ui.year ? ' selected' : '') + '>' + y + '년</option>'; }).join('') + '</select></div>' + badge(pill[0], pill[1]) + '</div>' +
             '<div><div style="display:flex;justify-content:space-between;align-items:baseline"><span style="font-size:13px;color:#cbd5e1">전체 진행' + (s.year ? ' — ' + s.year + '년' : '') + '</span><b style="font-size:22px;color:' + C.cyan + '">' + (s.overall || 0) + '%</b></div>' + bar(s.overall || 0, C.cyan, 12) + '</div>' +
             '<div style="display:flex;flex-direction:column;gap:10px">' + stages + '</div>' +
             '<div style="padding:10px 12px;border-radius:10px;background:#0f1a2c;font-size:12px;color:' + C.mute + ';line-height:18px">' +

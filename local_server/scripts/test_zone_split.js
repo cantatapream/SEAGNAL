@@ -425,7 +425,8 @@ const info = (lv) => ({ wrnTp: 'V', wrnTpNm: '풍랑', wrnLvlNm: lv, tmFc: '2026
         ok('risk_store: 특보 찾기 3곳이 지금 구역 이름으로(warnZoneOf)', (rs.match(/warningsFor\(warnZoneOf\((p|c)\)/g) || []).length === 3 && !/warningsFor\((p|c)\.warnZone/.test(rs));
         // 관리자 화면 — 보이는 이름만 「전남광주」, 누르는 값은 내부 이름
         const aj = fs.readFileSync(path.join(__dirname, '..', '..', 'client', 'js', 'admin', 'admin.js'), 'utf8');
-        ok('관리자 화면: 구역 이름 글자 9곳이 _zoneLabel · onclick 값은 내부 이름 그대로', (aj.match(/_zoneLabel\(/g) || []).length >= 10 && /onclick="openAddAlertModal\('\$\{zoneName\}'\)"/.test(aj));
+        // 2026-12-07 「특보 수정」 탭 삭제(사용자 지시)로 _zoneLabel 쓰는 곳이 9 → 2곳(구독 점검 줄·의심 사례 표)으로 줄었다. onclick 검사는 그 탭의 것이라 함께 뺐다.
+        ok('관리자 화면: 남은 구역 이름 글자 2곳이 _zoneLabel', (aj.match(/[^n] _zoneLabel\(|\(_zoneLabel\(/g) || []).length >= 2 && /'<span style="color:#94a3b8;">○' \+ _zoneLabel\(z\)/.test(aj) && /_escapeHtml\(_zoneLabel\(z\.name\)\)/.test(aj));
         const H2 = require('../services/push_helpers');
         const sp = H2.buildSplitPushes('publish', [{ parent: '전남북부서해앞바다', childState: null, time: null }]);
         ok('관리자 알림 글도 「전남광주…」', JSON.stringify(sp).includes('전남광주북부서해앞바다') && !/전남북부서해/.test(JSON.stringify(sp)), JSON.stringify(sp).slice(0, 200));

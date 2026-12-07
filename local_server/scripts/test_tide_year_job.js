@@ -336,6 +336,8 @@ function writeAllCollected(root) {
     await check('G3 화면 파일 — 「껐다 켜도 이어서」·하위 탭 6개·탭 떠나면 폴링 멈춤·실패를 「못 봄」으로', async () => {
         const u = fs.readFileSync(path.join(__dirname, '..', '..', 'client', 'js', 'admin', 'admin_tide_year.js'), 'utf8');
         for (const t of ['요약', '시각 차이', '높이 차이', '물때 개수', '자료 없음·좌표', '조치 기록', '앱을 껐다 켜도 이어서', 'box.isConnected', '못 본 것']) assert.ok(u.includes(t), t);
+        // 고를 수 있는 해 — 올해부터 적어도 2035년까지 · 지나간 해는 없다(사용자 2026-12-05)
+        assert.ok(/Math\.max\(2035, thisYear \+ 2\)/.test(u) && /Math\.max\(thisYear, 2027\)/.test(u), '연도 목록 범위');
     });
 
     fs.rmSync(tmp, { recursive: true, force: true });

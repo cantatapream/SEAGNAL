@@ -94,7 +94,7 @@ bash scripts/refactor/verify_all.sh      # 게이트 + 스위트 전부
 | **파일 헤더** — 역할(초보자용 1~3줄) + `[연계]` + `[로드 순서]` | ⚠검사 없다 (`check_comment_only.js` 는 있으나 게이트에 안 걸려 있다) |
 | **함수 주석** — 무엇을 한다 + 예시 + `@param/@returns` + `[연계]` | ⚠검사 없다 |
 | **문서는 코드와 같은 커밋**에서 갱신 | ⚠검사 없다(규약) |
-| **설계도면 재생성** — 파일 추가·이동·삭제 시 `node scripts/refactor/gen_architecture.js > ARCHITECTURE.md` | ⚠검사 없다 — 게이트가 도면 최신성을 안 본다 |
+| **설계도면 재생성** — 파일 추가·이동·삭제 시 `node scripts/refactor/gen_architecture.js > ARCHITECTURE.md` | `V3-b` 설계도면 최신성(`gen_architecture.js --check`) — 2026-12-06 신설. 그 전에는 검사가 없었다 |
 | **로드 순서** — `index2.html` script 순서 = 실행 순서(번들러 없다) | `V3` 로드 순서 |
 | **커밋 전 게이트 통과** | `verify_all.sh`(CI 가 자동으로 돈다 — `.github/workflows/verify-all-gate.yml`) |
 | **화면을 뜯기 전에 시험을 깐다** — 특히 **관리자·운영자 화면**(아무도 비명을 안 지른다) | `test_admin_cards`(카드 7종) · `test_chat_render`(답변 렌더) |
@@ -200,10 +200,11 @@ bash scripts/refactor/verify_all.sh      # 게이트 + 스위트 전부
 
 <!-- 검사목록:시작 — `python3 scripts/refactor/gen_rulebook.py` 가 다시 쓴다. 손으로 고치지 않는다 -->
 
-### ⓐ 게이트 62 개 — `bash scripts/refactor/verify_all.sh` 가 한 번에 돈다
+### ⓐ 게이트 63 개 — `bash scripts/refactor/verify_all.sh` 가 한 번에 돈다
 
 | 검사 이름 | 무엇을 못박나 | 자 |
 |---|---|---|
+| `V3-b` | 설계도면 최신성(다시 만들면 저장된 것과 같은가) | `scripts/refactor/gen_architecture.js` |
 | `V5-0` | 계기판 최신성(색인이 위키보다 낡지 않았나) | `local_server/knowledge/legal/_dashboard/loop/index_fresh.py` |
 | `V5-3` | 근거 조문 표 무결성 | `local_server/knowledge/legal/_dashboard/loop/citation_table_scan.js` |
 | `V5-4` | 정답 페이지 도달 | `local_server/knowledge/legal/_dashboard/loop/page_eval.js` · `local_server/knowledge/legal/_dashboard/loop/context_eval.js` · `local_server/knowledge/legal/_dashboard/loop/reach_eval.js` |
@@ -267,7 +268,7 @@ bash scripts/refactor/verify_all.sh      # 게이트 + 스위트 전부
 | — | 서버 스모크 (대표 엔드포인트) | (`verify_all.sh` 안에서 바로) |
 | `V6` | API 자식 오염 가드 | (`verify_all.sh` 안에서 바로) |
 
-### ⓑ 테스트 스위트 197 개 — 같은 게이트가 이어서 돈다
+### ⓑ 테스트 스위트 209 개 — 같은 게이트가 이어서 돈다
 
 | 검사 이름 | 무엇을 못박나 |
 |---|---|
@@ -281,6 +282,7 @@ bash scripts/refactor/verify_all.sh      # 게이트 + 스위트 전부
 | `test_ref_tier_route` | 3-64 — 가리킴 앞의 **계층어**를 읽어 그 계층의 별표로 보낸다 (그리고 **안 보낼 것은 안 보낸다**) |
 | `test_cancel_verdict_room` | 판정 보류실 e2e 시뮬레이션 |
 | `test_push_pagination` | 2026-07-13 실사고: 전국 구독자에게 여러 해역 동시 "발표"(publish) 푸시가 |
+| `test_push_history_fail` | 푸시는 나갔는데 발송 기록 저장만 실패했을 때 「다시 보내지 않는가」 |
 | `test_bulletin_cancel_scanner` | bulletin_cancel_scanner 단위 테스트 |
 | `test_parent_release_debounce` | 부모 해제 디바운스 검증 |
 | `test_zone_split` | 구역 분할(제주도남쪽바깥먼바다 → 남서쪽·남동쪽바깥먼바다) 검사. |
@@ -343,12 +345,18 @@ bash scripts/refactor/verify_all.sh      # 게이트 + 스위트 전부
 | `test_review_replay` | 관리자 검토 센터에서 누른 「승인」이 **배포 뒤에도 남는지** 확인한다. |
 | `test_ocean_menu_ui` | 해양종합정보 새 메뉴 화면(통합 메뉴 — 2026-11-23 부터 앱이 뜨면 바로 이 화면)을 실제 브라우저로 눌러 본다. |
 | `test_tide_points_layer` | 해양종합정보 [전체 메뉴] 「조석」 스위치(바다타임 지점 구역·핀 · 지점 조석 · 월별 물때)를 실제 브라우저로 눌러 본다. |
+| `test_ocean_marker_glide` | 해양종합정보 지도의 기상부이·CCTV 표시가 확대·축소 때 「가까운 표시 자리에서 나와 제자리로 / 가까운 표시 자리로 모여」 |
 | `test_tidebed_utf8_chunks` | TideBED 응답을 조각으로 받을 때 한글(기준항 이름)이 깨지지 않는지 본다. |
 | `test_tidal_current_day` | 조석 칸 「조류」 줄 계산(정조·가장 센 때)과 그 창구(GET /api/ocean/khoa-stream-day)를 시험한다. |
 | `test_sw_cache_keep` | 배포 뒤 「바뀐 파일만 다시 받기」를 실제 브라우저의 서비스워커로 시험한다. |
+| `test_sw_push_tag` | 웹 알림 이름표(tag) 검사 — client/sw.js 의 push 수신이 알림마다 어떤 이름표를 붙이는가. |
+| `test_web_push_test` | 「웹 푸시 관리자 시험」 검증 |
 | `test_mulddae_lunar` | 물때(1물~14물·조금·무시)와 음력 날짜 계산을 검사한다. |
 | `test_promo_lite` | 공지 목록이 본문(사진 base64) 없이 가볍게 오고, 같은 목록을 두 번씩 받지 않는지 본다(2026-11-28). |
 | `test_survey_launch` | 설문 팝업은 이 기기에서 앱을 3번째 이상 켰을 때만 뜬다(2026-12-05)를 실제 Chromium 으로 index2.html 을 띄워 본다. |
+| `test_cctv_status` | CCTV 작동현황 점검(services/cctv_status.js)과 「안 나오는 CCTV = 금지 표시 마커」(ocean_cctv.js)를 고정한다(2026-12-06). |
+| `test_admin_tidy` | 통합 관리자 센터 정리(2026-12-07) 검사 — ①지운 화면 셋(장부·특보 수정·통보문 관찰의 AI 시험)이 다시 생기지 않았나 |
+| `test_report_admin_guard` | 제보·댓글 신고·차단 주소 가운데 **관리자만 쓰는 것**은 관리자 열쇠(X-Admin-Token) 없이는 안 되고, |
 | `test_promo_images` | 공지 게시글 사진 따로 받기 검사 — 글은 사진을 「주소 + 가로·세로」로 바꿔 글자만 먼저 · 사진은 따로 · 고치기용 원본. |
 | `test_codex_bridge` | Codex 개발자 모드(services/codex_bridge.js)의 삼중 잠금·중계를 고정한다. |
 | `test_bulletin_ai` | 「AI 모델 설정」(종전 「AI 특보 분석」) 기능별 AI 순서(services/bulletin_ai.js — ① 특보 읽기·② 참고사항 해석·④ 연안 안전 브리핑)와 그 API·일감별 실행 위치를… |
@@ -418,6 +426,7 @@ bash scripts/refactor/verify_all.sh      # 게이트 + 스위트 전부
 | `test_risk_goto_frame` | 「연안 안전 브리핑」 카드의 [위험예측에서 보기 ›](RiskForecast.openAt)로 위험예측을 열었을 때, 고른 해상 칸·연안 관광지가 |
 | `test_usage_briefing_risk_ui` | 사용량 통계 「연안 안전 브리핑」·「위험예측」 두 묶음이 실제 클릭 한 번에 정확히 1건씩(키·건수) 서버로 가는지 실제 Chromium 으로 index2.html 전체를 띄워 눌러 본다. |
 | `test_disk_usage` | 서버 디스크(Fly 볼륨) 사용량 점검(services/disk_usage.js)과 관리자 「저장소」 탭 그리기(admin_collect.js _renderDiskCard·_setStorageBad… |
+| `test_backup_promo_split` | 매일 백업에서 게시물 파일(promo.json)만 「글은 날마다 · 사진은 한 번만」 나눠 올리고, 아무것도 지우지 않는 것(cloud_backup.js backupPromoSplit)을 고정한다. |
 | `test_nariya_autorun` | AI 챗봇 자동 반영(services/nariya_autorun.js)을 고정한다 — 설계안(services/nariya_autorun.design.md) §5 |
 | `test_nariya_pr_merge` | 자동 반영 PR 의 조건부 자동 머지(services/nariya_pr_merge.js)를 고정한다 — 설계안(services/nariya_autorun.design.md) §9 |
 | `test_location_dispatch_reliability` | 위치기반 깨우기(특보·태풍) 발송 신뢰성 + 스냅샷 축약 회귀검사 |
@@ -438,6 +447,9 @@ bash scripts/refactor/verify_all.sh      # 게이트 + 스위트 전부
 | `test_fishcond_collector` | 어황정보 수집기(services/fishcond_collector) 검사 — 게시판 목록 읽기, 최근 1주치만 더하기, PDF 받기·쪽 그림 만들기, |
 | `test_news_collector` | 오늘의 뉴스(services/news_collector · services/news_judge) 검사 — 모으기·겹침 지우기·확실한 것만 거르기·AI 판정·같은 사건 묶기· |
 | `test_bulletin_escalation` | 격상 가능성(services/bulletin_escalation) 검사 — 통보문 참고사항·날씨해설에서 「풍랑경보로 변경될 가능성」「태풍특보로 변경될 가능성」의 |
+| `test_bulletin_escalation_push` | 격상 가능성 푸시(services/bulletin_escalation_push · push_helpers.generateMessage 'escalation') 검사. |
+| `test_escalation_push_click_ui` | 「격상 가능성」 푸시를 눌러 들어왔을 때를 실제 화면(Chromium)으로 본다 — 받은 해역 중 화면에서 가장 위 카드 하나만 펼쳐지고, |
+| `test_push_history_tabs_ui` | 관리자 「발송 이력」의 분류 칸을 실제 화면(Chromium)으로 본다 — 「격상 가능성」 칸이 있고, 누르면 격상 가능성 안내 푸시 |
 | `test_regional_sea_summary` | 지방청 단기 전망 「해상 기상 요약」 검사 — 바다 항목 뽑기(규칙) · AI 답의 원문 대조(check) · 요약 흐름(없음/요약됨/원문 그대로) · |
 | `test_ai_compare_trial` | 「AI 비교 시험」(services/ai_compare_trial) · 관리자 창구(routes/bulletin_watch) · 화면 카드(client/js/admin/admin_bulletin_a… |
 | `test_bulletin_push` | 통보문 기준 푸시 묶기(services/bulletin_push) 검사 — 통보문 상태의 바뀜이 실제 앱 푸시와 같은 꼴(부모 해역 + 괄호 설명)로 묶이는가. |
@@ -454,6 +466,7 @@ bash scripts/refactor/verify_all.sh      # 게이트 + 스위트 전부
 | `test_promo_youtube_shorts` | 2026-11-19: 게시글 편집기 「동영상」(필름 모양) 버튼에 쇼츠 주소를 넣으면 Quill 1.3.6 이 |
 | `test_promo_detail_ui` | 공지사항 게시글 상세 팝업의 새 모양(2026-11-19 사용자 확정 시안)을 실제 Chromium 으로 index2.html 전체를 띄워 본다. |
 | `test_promo_detail_keyboard` | 2026-11-19 사용자 지적: 게시글 상세에서 댓글 입력창을 누르면 머리(제목)가 위로 밀려 올라가고 본문이 |
+| `test_promo_admin_guard` | routes/content.js 의 쓰기 주소(게시글 · 팝업 공지 · 게시판 종류 · 파일 올리기)는 관리자만 할 수 있는지 본다 |
 | `test_news_hub_ui` | 「뉴스·공지·어황」 탭(2026-11-21)을 실제 Chromium 으로 index2.html 전체를 띄워 본다 — |
 | `test_news_admin` | 「뉴스·공지·어황」 관리자(2026-11-21 시안 8-1 A·8-2·8-3) 검사 — |
 | `test_news_hub_ui` | 「뉴스·공지·어황」 탭(2026-11-21)을 실제 Chromium 으로 index2.html 전체를 띄워 본다 — |
@@ -485,7 +498,7 @@ bash scripts/refactor/verify_all.sh      # 게이트 + 스위트 전부
 |---|---|
 | 카파시 4 (단순함·외과수술식 변경) | 사람의 판단이다. 검토자가 본다 |
 | 파일 헤더·함수 주석 표준 | `check_comment_only.js` 가 있는데 **게이트에 안 걸려 있다** — 걸 수 있는 일감이다 |
-| `ARCHITECTURE.md` 재생성 | 도면 최신성을 재는 자가 없다 — `gen_architecture.js` 출력과 견주면 된다 |
+| ~~`ARCHITECTURE.md` 재생성~~ | ✅2026-12-06 검사가 생겼다 — `V3-b`(`gen_architecture.js --check`). 종전 메모: *도면 최신성을 재는 자가 없다 — `gen_architecture.js` 출력과 견주면 된다* |
 | 「없다·못 한다」에 확인 기록 | 대화·커밋 메시지 속 진술은 기계가 못 잡는다 |
 | `git add -A` 금지 | 훅으로 막을 수는 있으나 아직 없다 |
 | 병렬 경합 규칙 | 어떤 파일을 동시에 쓰는지 사후에만 안다 |
