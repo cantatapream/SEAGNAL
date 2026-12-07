@@ -1,0 +1,190 @@
+<!DOCTYPE html><html><head><meta charset="utf-8">
+<link rel="stylesheet" href="file:///home/user/SEAGNAL/client/assets/vendor/fonts/fonts.css">
+<style>
+:root{--navy:#17325e;--blue:#1b64be;--sky:#eaf2fc;--line:#c9d6e8;--ink:#191919;--sub:#5a6472;--note:#2e7d4f;--warm:#c2410c;--warmbg:#fff4ec}
+*{box-sizing:border-box}
+body{margin:0;background:#888;font-family:'Noto Sans KR',sans-serif;color:var(--ink)}
+.page{width:794px;min-height:1123px;background:#fff;margin:0 auto 24px;padding:34px 46px 30px;position:relative}
+.date{text-align:right;font-size:12px;color:var(--sub)}
+.title{border-top:3px solid var(--navy);border-bottom:3px solid var(--navy);margin:6px 0 10px;padding:9px 0;text-align:center;font-size:22px;font-weight:800;color:var(--navy);letter-spacing:-.5px}
+.summary{background:var(--sky);border-left:5px solid var(--blue);padding:9px 14px;font-size:13.5px;line-height:1.6}
+.summary b{color:var(--navy)}
+.sec{display:flex;align-items:center;gap:10px;margin:18px 0 8px}
+.sec .no{background:var(--navy);color:#fff;font-weight:800;font-size:16px;width:28px;height:28px;display:flex;align-items:center;justify-content:center;border-radius:4px}
+.sec .t{font-size:19px;font-weight:800;color:var(--navy)}
+.sec .t small{font-size:12.5px;color:var(--sub);font-weight:500;margin-left:6px}
+.sec:after{content:'';flex:1;height:2px;background:linear-gradient(90deg,var(--line),transparent)}
+h3{font-size:15.5px;font-weight:800;margin:14px 0 6px;color:var(--ink)}
+h3:before{content:'□ ';color:var(--navy)}
+h3 .src{font-size:11px;color:var(--note);font-weight:500;margin-left:6px}
+.b{font-size:13.5px;line-height:1.65;margin:3px 0 3px 6px;padding-left:16px;text-indent:-16px}
+.b:before{content:'❍ ';color:var(--navy)}
+.d{font-size:13px;line-height:1.6;margin:2px 0 2px 26px;padding-left:12px;text-indent:-12px;color:#333}
+.d:before{content:'- '}
+.k{font-weight:700}
+.n{color:var(--blue);font-weight:800}
+.hl{background:linear-gradient(transparent 58%,#ffe58a 58%);font-weight:700}
+.note{font-size:11px;color:var(--note);margin-left:6px}
+.fn{font-size:11px;color:var(--note);margin:2px 0 2px 28px}
+/* KPI 카드 */
+.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:6px 0 8px}
+.kpi{border:1px solid var(--line);border-top:4px solid var(--blue);border-radius:6px;padding:8px 8px 7px;text-align:center}
+.kpi .l{font-size:11.5px;color:var(--sub);font-weight:700}
+.kpi .v{font-size:22px;font-weight:800;color:var(--navy);line-height:1.25;margin-top:2px}
+.kpi .v small{font-size:12px;font-weight:700}
+.kpi .c{font-size:10.5px;white-space:nowrap;color:var(--sub);margin-top:2px}
+.kpi .c b{color:var(--warm)}
+.kpi.warm{border-top-color:var(--warm)}
+.chart{border:1px dashed #aab;border-radius:6px;padding:8px;margin:6px 0 4px;text-align:center}
+.chart img{width:100%;display:block}
+.box{background:#f7f9fc;border:1px solid var(--line);border-radius:6px;padding:8px 12px 8px;margin-top:8px}
+.vs{display:grid;grid-template-columns:96px 1fr 1fr;gap:4px 10px;align-items:center;font-size:12px;margin:5px 0 3px 26px;width:470px}
+.vs .h{font-size:11px;color:var(--sub);font-weight:700}
+.bar{height:13px;border-radius:0 3px 3px 0;display:flex;align-items:center;justify-content:flex-end;padding-right:4px;font-size:10.5px;font-weight:700;color:#fff}
+.kcg{background:#1b64be}.non{background:#c2410c}
+.chips{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:6px 0 4px}
+.chip{background:var(--navy);color:#fff;border-radius:6px;padding:9px 10px;text-align:center}
+.chip .l{font-size:11.5px;opacity:.85}.chip .v{font-size:20px;font-weight:800}
+.chip .v small{font-size:12px;font-weight:600;opacity:.9}
+.tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:6px 0}
+.tile{border:1px solid var(--line);border-radius:6px;padding:8px 10px}
+.tile .h{display:flex;justify-content:space-between;align-items:baseline;border-bottom:1px solid var(--line);padding-bottom:4px;margin-bottom:4px}
+.tile .h b{font-size:13.5px;color:var(--navy)}.tile .h span{font-size:22px;font-weight:800;color:var(--blue)}
+.tile .h span small{font-size:12px}
+.tile p{margin:0;font-size:12px;color:#333;line-height:1.5}
+table.t{width:100%;border-collapse:collapse;font-size:12.5px;margin-top:4px}
+table.t th{background:var(--sky);color:var(--navy);width:92px;text-align:center;font-weight:800;border:1px solid var(--line);padding:6px}
+table.t td{border:1px solid var(--line);padding:6px 9px;line-height:1.55}
+.tag{display:inline-block;font-size:10.5px;font-weight:700;border-radius:10px;padding:1px 7px;margin-left:4px;vertical-align:1px}
+.tag.tg{background:#e3f4ea;color:#1d6b3f}.tag.tb{background:#e3edfb;color:#1b4f9c}.tag.to{background:var(--warmbg);color:var(--warm)}
+.flow{display:flex;align-items:stretch;gap:0;margin:6px 0 4px}
+.step{flex:1;background:var(--sky);padding:8px 10px 8px 18px;font-size:12px;line-height:1.5;clip-path:polygon(0 0,calc(100% - 12px) 0,100% 50%,calc(100% - 12px) 100%,0 100%,12px 50%)}
+.step:first-child{clip-path:polygon(0 0,calc(100% - 12px) 0,100% 50%,calc(100% - 12px) 100%,0 100%);padding-left:10px}
+.step b{display:block;color:var(--navy);font-size:12.5px}
+.step.last{background:var(--navy);color:#fff}.step.last b{color:#fff}
+.cards{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:6px 0}
+.card{border:1px solid var(--line);border-radius:6px;padding:8px 10px}
+.card .h{font-size:13.5px;font-weight:800;color:var(--navy);margin-bottom:3px}
+.card p{margin:0;font-size:12px;line-height:1.5;color:#333}
+.card .f{font-size:10.5px;color:var(--note);margin-top:4px}
+.three{display:grid;grid-template-columns:1fr 18px 1fr 18px 1fr;align-items:stretch;margin:6px 0}
+.three .c{border:1px solid var(--line);border-radius:6px;padding:8px 10px;font-size:12px;line-height:1.5}
+.three .c b{display:block;color:var(--navy);font-size:12.5px;margin-bottom:2px}
+.three .c.o{border-color:#f0c8ad;background:var(--warmbg)}.three .c.o b{color:var(--warm)}
+.three .ar{display:flex;align-items:center;justify-content:center;color:#9aa;font-size:16px}
+.callout{border:1px solid #f0c8ad;background:var(--warmbg);border-radius:6px;padding:9px 12px;font-size:13px;line-height:1.6}
+.callout b{color:var(--warm)}
+.pg{position:absolute;bottom:14px;left:0;right:0;text-align:center;font-size:11px;color:#999}
+</style></head><body>
+
+<!-- ───────── 1쪽 ───────── -->
+<div class="page" id="p1">
+<div class="date">’26. 12. 26.(토) / JS Shin</div>
+<div class="title">「SEA:GNAL(바다:그 날)」 운영성과(2차) 및 서비스 발전 방향</div>
+<div class="summary">❖ 1차(4월) 게시 이후 <b>설치자 2천 명·특보 알림 145만 건</b>을 돌파하며 <b>해경 외 이용이 과반</b>을 넘는 대민 해양정보 앱으로 확산 중인바, 그간의 서비스 고도화 현황과 향후 과제를 정리 보고함</div>
+
+<div class="sec"><div class="no">1</div><div class="t">그간의 운영성과</div></div>
+<h3>앱 이용자 현황 <span style="font-weight:500;font-size:13px">(4. 26. 대비 현재)</span><span class="src">* 구글 플레이 콘솔 및 자체 집계 DB 기준</span></h3>
+<div class="kpis">
+ <div class="kpi"><div class="l">설치자</div><div class="v">2,000<small>명+</small></div><div class="c">830명 → <b>2.4배</b> (11. 22. 돌파)</div></div>
+ <div class="kpi"><div class="l">특보 알림 구독자</div><div class="v">1,371<small>명</small></div><div class="c">817명 → <b>1.7배</b> (설치자의 69%)</div></div>
+ <div class="kpi"><div class="l">특보 알림 발송</div><div class="v">145<small>만 건</small></div><div class="c">9.2만 건 → <b>15.7배</b></div></div>
+ <div class="kpi warm"><div class="l">해경 외 이용 비중</div><div class="v">53.2<small>%</small></div><div class="c">정보조회 기준 <b>과반</b></div></div>
+</div>
+<div class="b"><span class="k">(평균/누적 이용)</span> 최근 30일 일 평균 <span class="n">약 240회</span>(최대 503회), 누적 <span class="n">42,700여 회</span><span class="note">* 앱 실행 횟수 기준</span></div>
+<div class="b"><span class="k">(이용자 구성 변화)</span> <span class="hl">해경 중심에서 비해경으로 이용 확산</span></div>
+<div class="d">비해경 이용자가 총 정보조회의 <span class="n">53.2%</span>를 구성<span class="note">* 소속 미응답 포함</span></div>
+<div class="d">비해경 이용자 비율이 <span class="n">7.3% → 24.9%</span>로 대폭 증가<span class="note">* 소속 응답자 기준</span></div>
+
+<h3>해양정보 서비스 제공 현황</h3>
+<div class="b"><span class="k">(누적 현황)</span> 정보제공 <span class="n">8.1만 건</span>(5. 26.부터 집계), 특보 알림 <span class="n">145만 건</span>(15.7배 증가)</div>
+<div class="chart"><img src="chart.png"></div>
+<div class="box">
+<div class="b"><span class="k">(분 석)</span> 앱 특성상 이용이 <span class="hl">「특보 확인 + 실시간 관측」 핵심 기능에 집중</span>될 수밖에 없는 구조로, 그 외 기능은 눈에 잘 띄지 않는 상태</div>
+<div class="d"><span class="k">(이용 집중)</span> 집계 항목 99개 중 상위 9개가 <span class="n">81.1%</span> 차지</div>
+<div class="d"><span class="k">(소속별 차이)</span> 해경은 「특보 발효 여부」, 비해경은 기상현황·파고 등 <span class="k">실제 기상 수치</span> 중심으로 확인</div>
+<div class="vs">
+ <div class="h">정보조회 비중</div><div class="h" style="color:#1b64be">■ 해경</div><div class="h" style="color:#c2410c">■ 비해경</div>
+ <div>해역별 특보현황</div><div><div class="bar kcg" style="width:100%">33.6%</div></div><div><div class="bar non" style="width:64.6%">21.7%</div></div>
+ <div>해역별 기상현황</div><div><div class="bar kcg" style="width:35%">6.7%</div></div><div><div class="bar non" style="width:40.5%">13.6%</div></div>
+ <div>파고 지도</div><div><div class="bar kcg" style="width:23%">2.9%</div></div><div><div class="bar non" style="width:26%">6.5%</div></div>
+</div>
+<div class="b" style="margin-top:6px"><span class="k">(개선 필요성)</span> ❶ 핵심 기능은 현 수준 유지 관리 ❷ <span class="hl">저이용·신규 기능은 홍보·노출 강화로 이용률 제고</span></div>
+</div>
+<div class="pg">- 1 -</div>
+</div>
+
+<!-- ───────── 2쪽 ───────── -->
+<div class="page" id="p2">
+<div class="sec"><div class="no">2</div><div class="t">서비스 확대 및 고도화 현황<small>(4. 26. 이후)</small></div></div>
+<div class="chips">
+ <div class="chip"><div class="l">AI 적용</div><div class="v">7<small>개 분야</small></div></div>
+ <div class="chip"><div class="l">연계 데이터</div><div class="v">24 → 79<small>종 (+55)</small></div></div>
+ <div class="chip"><div class="l">신규 기능</div><div class="v">19<small>개</small></div></div>
+</div>
+
+<h3>앱 내 AI 적용 분야 확대</h3>
+<div class="b"><span class="k">(적용 분야)</span> 특보, 기상전망, 연안안전, 법령 등 <span class="n">총 7개 분야</span>에 AI 적용</div>
+<div class="b"><span class="k">(AI 활용 원칙)</span> <span class="hl">판정은 규칙·원문을 기준으로, AI는 분석·요약을 보조</span></div>
+
+<h3>연계 데이터(API 등) 확대 : 24종 → 79종(+55종)</h3>
+<div class="b"><span class="k">(연계 기관)</span> <span class="n">5곳 → 13곳</span> — 해양교통안전공단(교통·사고), 한국관광공사(관광객 집중도), 법제처(법령) 등 해양 외 분야와 해외 태풍 예측(미·일·유럽)까지 연계</div>
+<div class="b"><span class="k">(활 용)</span> 확대된 자료를 결합해 AI 연안 안전 브리핑, AI 챗봇 등 신규 기능 제공</div>
+
+<h3>신규 개발·적용 : 총 19개 <span style="font-weight:500;font-size:12.5px">(붙임 1)</span></h3>
+<div class="tiles">
+ <div class="tile"><div class="h"><b>AI 기반 서비스</b><span>4<small>개</small></span></div><p>연안 안전 브리핑, 해양법령 챗봇, 위험예측, 오늘의 뉴스</p></div>
+ <div class="tile"><div class="h"><b>해양안전</b><span>7<small>개</small></span></div><p>사고분석·위험지형·항행경보 등 안전정보 5종, 시정·갯벌 수위 예측</p></div>
+ <div class="tile"><div class="h"><b>해양생활·기상</b><span>8<small>개</small></span></div><p>스킨스쿠버·갯벌체험·해수욕·너울 지수, 천기·기압·위성지도·어황정보</p></div>
+</div>
+
+<h3>기존 서비스 고도화 <span class="src">* 주요 기능 위주 / 상세 붙임 2</span></h3>
+<table class="t">
+ <tr><th>서버 인프라</th><td>서버 CPU·메모리 증설, 데이터 수집·관리 효율화 등</td></tr>
+ <tr><th>기상특보</th><td>❶ 특정관리해역 특보 확인 로직 자체 개발·고도화로 <span class="k">정확성·신속성 제고</span><br>
+  &nbsp;&nbsp;→ 해양기상정보포털 대비 <span class="hl">4~14분 빠른 특보 전파</span>, 오류 가능성 감소 확인<br>
+  ❷ 「해상특보 격상 가능성」 알림·표출 기능 추가<span class="tag tb">12월</span></td></tr>
+ <tr><th>기상전망</th><td>긴 본문 중 <span class="k">해상 부분 핵심만 AI가 요약</span> 제공</td></tr>
+ <tr><th>조석정보</th><td>주요 지점(<span class="n">1,557개소</span>) 조석 데이터 사전 확보로 <span class="k">기다림 없이 바로 표시</span></td></tr>
+ <tr><th>태풍정보</th><td>해외 태풍 예보기관(미·일·유럽) 정보 반영, <span class="k">국가별 예측 경로 비교</span> 제공</td></tr>
+ <tr><th>UI/UX</th><td>분산된 기능을 「전체 메뉴」 하나로 통합, 주요 기능 상단 배치로 불편 최소화<br>앱 업데이트로 <span class="k">특보 헤드업 알림</span> 반영</td></tr>
+</table>
+<div class="pg">- 2 -</div>
+</div>
+
+<!-- ───────── 3쪽 ───────── -->
+<div class="page" id="p3">
+<div class="sec"><div class="no">3</div><div class="t">향후 발전 방향</div></div>
+
+<h3>이용 대상 확대</h3>
+<div class="flow">
+ <div class="step"><b>현재</b>「경찰관 위주 이용」→ 어업인·낚시인 등 대민 이용 자연 확산 중</div>
+ <div class="step"><b>1단계 (’27. 1월)</b>고령 어업인 등 대상 어촌계 직접 방문·홍보</div>
+ <div class="step"><b>2단계</b>현장 피드백을 받아 UI/UX 개선</div>
+ <div class="step last"><b>3단계</b>관내 어촌계 전반 홍보로 대민 저변 확대·활용성 제고</div>
+</div>
+
+<h3>접속 환경 확대</h3>
+<div class="cards">
+ <div class="card"><div class="h">📱 아이폰 <span class="tag tg">추진 중 ’26. 12.~</span></div><p>앱 없이 사파리 「홈 화면 추가」만으로 알림 등 이용</p><div class="f">* 앱스토어 등록은 연 $99 부담(구글 플레이는 최초 1회 $25)</div></div>
+ <div class="card"><div class="h">🖥 PC 전용 화면 <span class="tag tb">개발 중</span></div><p>상황실·외부망 PC 등 큰 화면에서 쓰기 편한 전용 화면</p></div>
+ <div class="card"><div class="h">🔲 위젯 <span class="tag to">예정</span></div><p>앱을 열지 않아도 홈 화면에서 특보 현황 바로 확인</p></div>
+</div>
+
+<h3>관리자 부재 시 대응 <span style="font-weight:500;font-size:13px">(함정 출동 등)</span></h3>
+<div class="three">
+ <div class="c"><b>그간 조치</b>「사람이 없어도 스스로 고치는」 체계(AI) 구축 — 수집 실패 알림, 「특보 정보 확인 불가」 안내 등</div>
+ <div class="ar">▶</div>
+ <div class="c o"><b>남은 과제</b>관리자 판단이 필요한 건의 부재 시 처리 방안 강구 필요</div>
+ <div class="ar">▶</div>
+ <div class="c"><b>대 안</b>공동 관리자 지정 등 운영 인력 보강 검토</div>
+</div>
+
+<h3>지속 가능성</h3>
+<div class="callout">
+ ❍ 현재 <b>별도 예산 지원 없이 자부담으로 운영</b> 지속 중 <span class="note">* 서버 운영비, AI 구독료(개발·유지보수 등), AI API 사용료 등</span><br>
+ ❍ 대민 서비스 확대 시 안정성을 위한 <b>운영 재원 확보 등 장기적 유지관리 대책</b> 검토 필요
+</div>
+<div class="pg">- 3 -</div>
+</div>
+</body></html>
