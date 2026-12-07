@@ -1544,6 +1544,10 @@ reach_eval 20→**18** · xref 0. **기준선은 하나도 건드리지 않았�
 ## 작업 로그 (append-only · 최신이 위)
 > 형식: `### [YYYY-MM-DD HH:MM KST] 🟢착수 / ✅완료 — 제목` + 무엇을·어떻게·진행률·다음.
 
+### [2026-12-07 15:21 KST] ✅완료 — 관리자 센터 정리 3차 — CCTV 작동현황 하위 탭(옛 오류 목록 삭제는 보류)
+①점검→데이터 수집현황에 「CCTV 작동현황」 하위 탭(admin_data_status.js renderCctvStatus → GET /api/cctv-status). 점검 기록 없음·70분 넘게 점검 없음·읽기 실패를 정상과 구분. 시험 test_cctv_status_admin 14 PASS(SUITES 등록), 운영 점검 결과를 넣어 실제 관리자 화면 확인, verify_all 최종 코드로 완주 '✅ 전체 검증 통과'. ②옛 오류 목록(admin.js renderErrorListTab 일대, 구역 439-558·1062-2068) 삭제는 보류 — 그 구역 이름 54개 중 구역 밖에서 쓰이는 것은 clearErrorListAutoRefresh·errorListAutoRefreshTimer·escapeHtml(다른 파일의 동명 함수) 뿐이라 지울 수는 있으나, 서버가 지금도 review_needed.json(report_alert_processor.js)·pending-retries·dmdw-errors 를 만들고 있어 볼 화면이 없는 상태다. 사용자에게 「다시 붙이기(권장)/삭제/그대로」 질문함. 운영 건수는 미확인(관리자 인증 필요). ③사용자 결정 대기: 숨은 오류 목록 처리 · 메뉴 15개가 휴대폰 화면 절반 이상 차지(가:한 줄 밀기/나:접이식/다:고정 해제) · AI 탭 기본 화면. 브랜치 푸시됨, 머지는 사용자 지시 대기.
+
+
 ### [2026-12-07 14:48 KST] 🟢착수 — 관리자 센터 정리 3차 — 열리지 않는 옛 「오류 목록」 화면 코드 삭제 + CCTV 작동현황을 수집현황에
 사용자 「계속 진행. 우리 하던거」. 검토 결과의 남은 항목 중 판단이 필요 없는 둘부터: ①admin.js renderErrorListTab·showCollectFailureAlert 일대(부르는 곳 0) — 그 구역에서 정의한 이름이 구역 밖에서 쓰이는지 전수 확인 후 안 쓰이는 것만 삭제 ②CCTV 작동 점검 결과(services/cctv_status.js)를 점검→데이터 수집현황에 표시. 메뉴 구조(탭 15개가 휴대폰 화면의 58% 차지·배지·첫 화면 요약)와 AI 비서 기본 탭은 화면 모양이 바뀌므로 시안을 보여 주고 사용자 결정 뒤 진행.
 
