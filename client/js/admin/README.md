@@ -110,6 +110,7 @@ index.html 의 script 태그 순서를 따름 — 변경 금지 (번들러 없�
 | 수집 목록 | 앱이 모으는 데이터마다 카드 한 장, 출처별 묶음 | `admin_data_status.js renderDataCollectionList` → `GET /api/admin/data-collection`(`routes/data_collection.js` → `services/data_collection_status.js`) |
 | 현재 원천 상태 | 종전 「AI 사고예측 → 오류현황」의 위쪽 구역 | `admin.js renderAiForecastSubtab(host, {view:'current'})` |
 | 오류·복구 이력 | 종전 화면의 아래쪽 구역(「일부 실패」 포함) | `renderAiForecastSubtab(host, {view:'history'})` |
+| CCTV 작동현황 (2026-12-07) | 서버가 30분마다 확인한 기관별 나옴·안 나옴·모름과 안 나오는 카메라 목록. 점검 기록 없음·70분 넘게 점검 없음·읽기 실패를 정상과 구분해 알린다 | `admin_data_status.js renderCctvStatus` → `GET /api/cctv-status`(`routes/cctv_seafog.js` ← `services/cctv_status.js snapshot`) · 검사 `test_cctv_status_admin` |
 
 ②·③은 종전 화면을 그대로 쓰고(합치지 않음) `view` 로 한 구역만 그린다. `view` 를 안 주면 두 구역을 함께 그린다(검사 `test_risk_errors_ui`·`test_risk_errors_filter_ui` 가 그 꼴을 본다).
 
