@@ -7,6 +7,7 @@
  * [1] 구독 정보 확인  [2] 명단 넣기·보기·지우기  [3] 발송(한 대·전체·끊김·예약)  [4] 「받음」 기록
  * [5] 서버 창구 — 관리자 확인·오류  [6] 화면 — 이름표·결과 문구·카드 노출 조건  [7] 서비스워커 — 받음 알림·아이콘  [8] 연결(첫 화면·설정 창)
  * [9] 독립 검토가 재현한 것 — 예약 대기 중 상태 변화(지움·새 발송·다시 등록) · 깨진 줄 · 결과 문구(기록 없음·실패인데 받음) · 이름표 · 열쇠 만료 · 버튼 잠금 · 해지 실패
+ * [10] 진단 — 권한 세 가지 읽기·바로 알림 띄워 보기·사라진 구독(2026-12-07 실기기 시험)
  * 실제 푸시 서비스·네트워크·운영 자료 폴더를 쓰지 않는다(임시 폴더). 브라우저가 실제로 알림을 띄우는지는 이 검사가 보지 않는다(휴대폰으로 확인).
  * [연계] → services/web_push_test.js · routes/push.js · client/js/push/web_push.js · client/sw.js · client/index2.html
  */
@@ -528,6 +529,108 @@ const SUB = (n) => ({ endpoint: `https://push.example.test/send/${n}`, keys: { p
     panel.querySelectorAll().find((b) => b.getAttribute('data-wpt') === 'send-all').click();
     for (let i = 0; i < 30; i++) await new Promise((r) => setImmediate(r));
     check('★카드의 동작이 끝나지 않고 있어도 목록의 「전체에 보내기」는 눌린다(잠금은 칸마다 따로)', calls.filter((u) => u.includes('/send')).length === sendsBefore + 1, [sendsBefore, calls.filter((u) => u.includes('/send')).length]);
+
+    console.log('\n[10] 진단 — 권한 세 가지 읽기 · 바로 알림 띄워 보기 · 사라진 구독 (2026-12-07 삼성 브라우저 실기기 시험에서 나온 것)');
+    const dg = UI.describeDiag({ notif: 'default', query: 'granted', push: 'prompt' }, 'granted', true);
+    check('권한을 세 방법으로 읽은 값과 방금 물은 답을 한 줄로 — 브라우저가 준 원래 값도 함께', /알림 안 물음\(default\)/.test(dg.text) && /조회 허용\(granted\)/.test(dg.text) && /푸시 안 물음\(prompt\)/.test(dg.text) && /방금 물은 답 허용\(granted\)/.test(dg.text), dg);
+    check('★구독은 있는데 권한이 「허용」으로 안 읽히면 경고한다', dg.bad === true && /구독을 지울 수 있습니다/.test(dg.text), dg);
+    const dgOk = UI.describeDiag({ notif: 'granted', query: 'granted', push: 'granted' }, null, true);
+    check('셋 다 허용이면 경고 없음(물은 적 없으면 「방금 물은 답」도 없다)', dgOk.bad === false && !/⚠/.test(dgOk.text) && !/방금 물은 답/.test(dgOk.text), dgOk);
+    const dgNone = UI.describeDiag({ notif: 'default', query: 'prompt', push: 'prompt' }, null, false);
+    check('구독이 없고 아직 안 물은 상태는 경고가 아니다(default 와 prompt 는 같은 뜻)', dgNone.bad === false && !/⚠/.test(dgNone.text), dgNone);
+    const dgMix = UI.describeDiag({ notif: 'granted', query: 'denied', push: null }, null, false);
+    check('읽는 방법마다 값이 다르면 그 사실을 말한다 · 못 읽은 값은 「읽을 수 없음」', dgMix.bad === true && /값이 다릅니다/.test(dgMix.text) && /푸시 읽을 수 없음/.test(dgMix.text), dgMix);
+    check('진단 값이 통째로 없어도 죽지 않는다', UI.describeDiag(undefined, null, false).bad === false && /알림 읽을 수 없음/.test(UI.describeDiag(null, null, true).text));
+
+    const tick = async (n) => { for (let i = 0; i < (n || 40); i++) await new Promise((r) => setImmediate(r)); };
+    const cardBtn = (kind) => box.querySelectorAll().find((b) => b.getAttribute('data-wpt') === kind);
+    const shownLocal = [];
+    let showFail = null, registered10 = false, lastSend10 = null;
+    const sub10 = { endpoint: SUB(51).endpoint, toJSON: () => SUB(51), unsubscribe: async () => { liveSub = null; return true; } };
+    liveSub = sub10;
+    swReg.active = { state: 'activated' };
+    swReg.pushManager.permissionState = async () => 'prompt';
+    swReg.showNotification = async (title, options) => { if (showFail) throw showFail; shownLocal.push({ title, options }); };
+    swReg.getNotifications = async () => shownLocal;
+    global.navigator.permissions = { query: async () => ({ state: 'granted' }) };
+    global.Notification.permission = 'default'; global.Notification.requestPermission = async () => 'granted';   // 실기기에서 본 꼴 — 물으면 허용, 다시 읽으면 default
+    const devCalls = [];
+    global.fetch = async (url) => {
+        const u = String(url), json = (status, body) => ({ status, ok: status === 200, json: async () => body });
+        if (u.includes('/devices')) {
+            devCalls.push(u);
+            return json(200, { ok: true, vapidReady: true, serverNow: T, devices: registered10 ? [{ id: 'd51', label: '삼성 인터넷(안드로이드)', ua: 'UA', pushHost: 'h', registeredAt: T, lastSend: lastSend10, isThis: u.includes(encodeURIComponent(SUB(51).endpoint)) }] : [] });
+        }
+        if (u.includes('/unregister')) { registered10 = false; return json(200, { ok: true, removed: 1 }); }
+        if (u.includes('/register')) { registered10 = true; return json(200, { ok: true, id: 'd51' }); }
+        return json(200, { publicKey: 'AQID' });
+    };
+    await UI.initSettingsCard();
+    check('카드에 「권한 자세히」(세 값)와 「서비스워커」 줄이 보인다', /권한 자세히/.test(box.innerHTML) && /알림 안 물음\(default\)/.test(box.innerHTML) && /조회 허용\(granted\)/.test(box.innerHTML) && /푸시 안 물음\(prompt\)/.test(box.innerHTML)
+        && /서비스워커/.test(box.innerHTML) && /켜짐\(activated\)/.test(box.innerHTML), box.innerHTML.slice(300, 1500));
+    check('「바로 알림 띄워 보기」 버튼이 있다', !!cardBtn('local'));
+    cardBtn('subscribe').click();
+    await tick();
+    check('★구독 직후 권한이 「허용」으로 안 읽히면 「구독했습니다」로 끝내지 않고 그 사실을 말한다(물었을 때 답·지금 값)', /「허용」이라고 알려 주지 않습니다/.test(box.innerHTML) && /granted/.test(box.innerHTML) && !/구독했습니다\. 「시험 발송」/.test(box.innerHTML), box.innerHTML.slice(-500));
+    check('방금 물은 답이 「권한 자세히」 줄에 남는다', /방금 물은 답 허용\(granted\)/.test(box.innerHTML));
+    cardBtn('local').click();
+    await tick();
+    check('「바로 알림 띄워 보기」 → 서버를 거치지 않고 이 브라우저에 알림을 요청하고, 표시 중 건수를 말한다', shownLocal.length === 1 && /바로 띄운/.test(shownLocal[0].title) && shownLocal[0].options.data && shownLocal[0].options.data.url
+        && /오류는 없었습니다/.test(box.innerHTML) && /표시 중인 알림 1건/.test(box.innerHTML) && !devCalls.some((u) => u.includes('/send')), box.innerHTML.slice(-400));
+    showFail = new TypeError('No notification permission has been granted for this origin.');
+    mute();
+    cardBtn('local').click();
+    await tick();
+    unmute();
+    check('★브라우저가 거절하면 그 오류를 그대로 보인다', shownLocal.length === 1 && /알림 띄우기 실패: TypeError — No notification permission/.test(box.innerHTML), box.innerHTML.slice(-400));
+    showFail = null;
+    // 사라진 구독 — 이 화면에서 해지하지 않았는데 브라우저에서 구독이 없어진 경우(실기기: 시험 발송 1~2초 뒤)
+    lastSend10 = { requestedAt: T, sentAt: T, ok: true, code: 201, dead: false, ackAt: null, scheduled: false, delaySec: 0 };
+    liveSub = null;
+    devCalls.length = 0;
+    await UI.refresh('');
+    check('★구독이 사라지면 — 그 사실을 말하고, 사라진 구독의 마지막 발송 결과를 보인다', /조금 전까지 있던 구독이 보이지 않습니다/.test(box.innerHTML) && /사라진 구독의 마지막 발송/.test(box.innerHTML) && /아직 「받음」 기록 없음/.test(box.innerHTML)
+        && devCalls.length === 1 && devCalls[0].includes(encodeURIComponent(SUB(51).endpoint)), [devCalls, box.innerHTML.slice(300, 1400)]);
+    check('사라진 구독에는 발송 버튼이 없고 「웹 푸시 구독」이 다시 보인다', !cardBtn('send') && !!cardBtn('subscribe') && !cardBtn('unsubscribe'));
+    await UI.initSettingsCard();
+    check('설정 창을 다시 열어도(페이지를 새로 열어도) 사라졌다는 표시가 남는다 — 꺼 놓고 받는 시험 뒤에도 보여야 한다', /조금 전까지 있던 구독이 보이지 않습니다/.test(box.innerHTML) && global.localStorage.getItem('wpt_seen_endpoint') === SUB(51).endpoint);
+    liveSub = sub10;
+    await UI.initSettingsCard();
+    check('다시 구독이 생기면 사라졌다는 표시가 없어진다', !/보이지 않습니다/.test(box.innerHTML) && !!cardBtn('send'));
+    cardBtn('unsubscribe').click();
+    await tick();
+    check('★이 화면에서 「구독 해지」한 것은 사라진 것으로 치지 않는다', /해지했습니다\./.test(box.innerHTML) && !/보이지 않습니다/.test(box.innerHTML) && global.localStorage.getItem('wpt_seen_endpoint') === null, box.innerHTML.slice(300, 900));
+    // 독립 검토(2026-12-07)가 찾은 것 — 「못 읽은 것」을 「어긋난 것」·「사라진 것」으로 말하지 않는다
+    const dgErr = UI.describeDiag({ notif: 'granted', query: '읽기 실패(TypeError)', push: 'granted' }, null, true);
+    check('★한 값을 못 읽었을 뿐이면 경고하지 않는다(읽기 실패는 값이 아니다) — 문구에는 그대로 보인다', dgErr.bad === false && !/⚠/.test(dgErr.text) && /조회 읽기 실패\(TypeError\)/.test(dgErr.text), dgErr);
+    const dgErr2 = UI.describeDiag({ notif: 'granted', query: 'granted', push: '읽기 실패(InvalidStateError)' }, null, false);
+    check('★못 읽은 값 때문에 「값이 다릅니다」라고 하지 않는다', dgErr2.bad === false && !/값이 다릅니다/.test(dgErr2.text), dgErr2);
+    check('읽은 값이 하나도 없으면 구독이 있어도 「허용이 아니다」라고 단정하지 않는다', UI.describeDiag({ notif: null, query: '읽기 실패(X)', push: null }, null, true).bad === false);
+    global.navigator.permissions = { query: async () => { throw Object.assign(new TypeError('notifications 이름을 모른다'), { name: 'TypeError' }); } };
+    liveSub = sub10; registered10 = true; global.Notification.permission = 'granted';
+    swReg.pushManager.permissionState = async () => 'granted';
+    await UI.initSettingsCard();
+    check('권한 조회가 거절돼도 카드는 뜨고, 그 줄에 「읽기 실패」가 보이며 경고는 없다', box.hidden === false && /조회 읽기 실패\(TypeError\)/.test(box.innerHTML) && !/⚠/.test(box.innerHTML), box.innerHTML.slice(300, 900));
+    // 구독을 읽다 오류 — 「사라졌다」가 아니라 「못 읽었다」
+    const realGetReg = global.navigator.serviceWorker.getRegistration;
+    global.navigator.serviceWorker.getRegistration = async () => { throw new Error('일시 오류'); };
+    mute();
+    await UI.initSettingsCard();
+    unmute();
+    check('★구독을 읽다 오류가 난 것을 「구독이 보이지 않습니다」라고 하지 않는다', box.hidden === false && !/보이지 않습니다/.test(box.innerHTML) && global.localStorage.getItem('wpt_seen_endpoint') === SUB(51).endpoint, box.innerHTML.slice(300, 900));
+    global.navigator.serviceWorker.getRegistration = realGetReg;
+    // 서버 명단에서 이미 지운 구독 — 경고가 영영 남지 않는다
+    liveSub = null; registered10 = false;
+    await UI.initSettingsCard();
+    check('★사라진 구독의 줄을 관리자가 명단에서 지웠으면 「보이지 않습니다」가 계속 뜨지 않고, 적어 둔 주소도 지운다', !/보이지 않습니다/.test(box.innerHTML) && /구독 안 됨/.test(box.innerHTML) && global.localStorage.getItem('wpt_seen_endpoint') === null, box.innerHTML.slice(300, 900));
+    // 관리자가 아닌 사람(만료된 열쇠가 남은 브라우저)에게는 아무것도 적지 않는다
+    liveSub = sub10;
+    const fetch10 = global.fetch;
+    global.fetch = async (url) => (String(url).includes('/devices') ? { status: 401, ok: false, json: async () => ({ error: 'auth' }) } : fetch10(url));
+    await UI.initSettingsCard();
+    check('★열쇠가 만료된 브라우저 — 카드는 숨기고 이 브라우저에 구독 주소를 적어 두지도 않는다', box.hidden === true && global.localStorage.getItem('wpt_seen_endpoint') === null);
+    global.fetch = fetch10;
+    delete global.navigator.permissions;
     global.fetch = realFetch9; global.setTimeout = realTimeout;
     global.localStorage.removeItem('seagnal_admin_token');
     delete global.PushManager; delete global.Notification; delete global.navigator.serviceWorker;
