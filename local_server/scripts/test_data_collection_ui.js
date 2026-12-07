@@ -94,7 +94,7 @@ app.get('/', (req, res) =>
             assert.ok(/tab === 'data'[\s\S]{0,200}renderDataCollectionTab/.test(admin));
             const html = fs.readFileSync(path.join(ROOT, 'client/index2.html'), 'utf8'),
                 a = html.indexOf('src="js/admin/admin.js'),
-                b = html.indexOf('src="js/admin/admin_data_status.js"'),
+                b = html.indexOf('src="js/admin/admin_data_status.js'),
                 c = html.indexOf('src="js/admin/admin_collect.js');
             assert.ok(a > 0 && b > a && c > b, 'admin.js → admin_data_status.js → admin_collect.js');
         });
