@@ -1544,6 +1544,10 @@ reach_eval 20→**18** · xref 0. **기준선은 하나도 건드리지 않았�
 ## 작업 로그 (append-only · 최신이 위)
 > 형식: `### [YYYY-MM-DD HH:MM KST] 🟢착수 / ✅완료 — 제목` + 무엇을·어떻게·진행률·다음.
 
+### [2026-12-07 12:53 KST] 🟢착수 — 시작 화면 주황 띠(showAdminAlertBanner) 삭제
+사용자 결정(권장대로). 띠가 세는 수집 실패·검토 필요 목록 화면(renderErrorListTab)은 2026-11-15 이후 어느 메뉴에서도 열리지 않아(호출 0곳 — grep 확인) 띠를 눌러도 볼 곳이 없다. app_init.js 의 함수·호출만 지운다. 열리지 않는 목록 코드(admin.js renderErrorListTab 일대)는 이번에 손대지 않는다. simulate 기준선에서 전역 이름 1개 제거, verify_all 통과까지.
+
+
 ### [2026-12-07 12:28 KST] ✅완료 — 제보 한 건 보기(GET /api/reports/:id)에 소유 확인
 ?deviceId= 가 그 제보를 쓴 기기와 같거나 관리자 열쇠가 있을 때만 돌려준다(아니면 없는 번호와 똑같이 404). report_user.js _showMyReportDetail 이 기기 id 를 함께 보낸다(스크립트 번호 ReportOwn_20261207). 첨부 내려받기는 <img> 로 불러 머리글을 못 붙여 그대로 열어 둠(파일 이름=올린 시각 ms+원래 이름을 알아야 함). 검증: test_report_admin_guard 9 PASS, 로컬 서버·실제 화면 확인(기기 없음·남의 기기 404, 내 것 200, 상세 표시), verify_all 최종 코드로 완주 '✅ 전체 검증 통과'. 2차 작업은 PR 1673 으로 머지됨. 이 건은 브랜치 claude/festive-tesla-k7ie2s 푸시됨·머지는 사용자 지시 대기. 주황 띠는 남김(사용자에게 역할 설명함 — 버튼을 오류 로그로 바로 보내는 수정은 사용자 판단 대기).
 

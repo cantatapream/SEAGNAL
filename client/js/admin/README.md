@@ -216,6 +216,8 @@ index.html 의 script 태그 순서를 따름 — 변경 금지 (번들러 없�
   → **같은 날 고쳤다**: `GET /api/reports/:id` 는 `?deviceId=` 가 그 제보를 쓴 기기와 같거나 관리자 열쇠가 있을 때만 돌려준다(남의 것은 없는 번호와 똑같이 404).
   `report_user.js _showMyReportDetail` 이 기기 id 를 함께 보낸다(스크립트 번호 `ReportOwn_20261207`). 배포 전부터 켜 둔 옛 화면은 「내 제보」 상세가 안 열린다 → 앱을 다시 열면 된다.
   첨부 내려받기(`/download/:filename`)는 `<img>` 로 불러 머리글을 못 붙이므로 그대로 열려 있다 — 파일 이름(올린 시각 ms + 원래 이름)을 알아야 한다.
-- **손대지 않은 것**: 시작 화면의 주황 띠(`core/app_init.js showAdminAlertBanner`)는 **지우지 않았다** — 「수집 실패·검토 필요」 미확인 건이 있을 때만 뜨는 살아 있는 알림이고,
-  그 목록은 알림 탭 → 「오류 로그」에 있다. 다만 띠의 [관리자 센터] 버튼은 알림 탭의 첫 화면(실시간 특보 알림 관리)으로 가서 목록까지 한 번 더 눌러야 한다.
+- **주황 띠 — 삭제(같은 날, 사용자 결정)**: 시작 화면의 관리자 알림 띠(`core/app_init.js showAdminAlertBanner`)를 지웠다.
+  띠가 세던 「수집 실패·검토 필요」 목록 화면(`admin.js renderErrorListTab`)은 2026-11-15 부터 **어느 메뉴에서도 열리지 않는다**(부르는 곳 0곳 — 지금의 「오류 로그」 탭은 `renderErrorLogTab`, 의심 사례 화면이다).
+  ⚠이 README 의 앞선 판에 「목록은 알림 탭 → 오류 로그에 있다」고 적었던 것은 틀렸다(이름이 비슷한 두 함수를 혼동).
+  열리지 않는 목록 코드(`renderErrorListTab`·`showCollectFailureAlert` 일대)는 이번에 지우지 않았다 — 남은 죽은 코드다.
 

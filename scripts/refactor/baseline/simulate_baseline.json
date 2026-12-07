@@ -674,7 +674,6 @@
     "setTimelineStep",
     "setUsageTheme",
     "setWarnZoneVisible",
-    "showAdminAlertBanner",
     "showAdminNoticeModal",
     "showAlertHistoryPopup",
     "showAlertManagementModal",
