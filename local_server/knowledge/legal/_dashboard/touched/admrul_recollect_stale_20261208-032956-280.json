@@ -1,0 +1,8 @@
+{
+ "script": "admrul_recollect_stale",
+ "stamp": "20261208-032956-280",
+ "files": [
+  "local_server/knowledge/legal/raw/12_수산물유통/농수산물품질관리법/행정규칙/유전자변형식품등의표시기준.txt",
+  "local_server/knowledge/legal/raw/12_수산물유통/농수산물품질관리법/행정규칙/_admrul.json"
+ ]
+}
