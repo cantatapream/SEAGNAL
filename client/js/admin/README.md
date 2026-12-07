@@ -187,7 +187,12 @@ index.html 의 script 태그 순서를 따름 — 변경 금지 (번들러 없�
 | 설문 마감·발행·삭제(`admin_survey.js`) | 서버가 거절해도 「되었습니다」 | 응답을 보고 말한다 — 거절이면 「실패」 |
 | 특보 수정 → 수동 푸시(확인 창 없음) | — | 탭을 지우며 함께 없어졌다 |
 
-- 시험: `local_server/scripts/test_admin_tidy.js`(47건, `verify_all.sh` SUITES 등록).
+- 시험: `local_server/scripts/test_admin_tidy.js`(50건, `verify_all.sh` SUITES 등록).
+- **독립 검토(2026-12-07, 다른 에이전트)** — 지운 이름을 부르는 곳 0건(client·local_server·scripts·android grep), 지운 블록 밖에서 쓰이던 변수 0건. 반영한 지적 셋:
+  ①차단 창이 떠 있는 사이 목록이 비면 댓글은 안 지우고 신고만 처리되던 틈 → 댓글 번호를 미리 붙잡아 둔다 ②휴대폰 뒤로가기가 차단 창을 못 닫던 것 → `PopupStack` 등록
+  ③재시도 대기열 제거 확인 글이 지운 「특보 수정」 탭을 가리키던 것 → 글 고침.
+- **이제 화면에서 할 수 없는 일(알고 지운 것)**: 없는 특보를 손으로 새로 만들기 · 해역 장부를 손으로 비우기 · `weather_alerts.json` 원문 보기 · AI 시험 돌리기(서버 창구로만 가능).
+  「관리자 확인 필요」는 AI 가 사람에게 넘긴 건에서 해제·해제예고·발효시각·예비취소·발표취소만 고른다(`bulletin_admin_decide.js`).
 - **이번에 손대지 않은 것(알고 남긴 것)**: 운영 병행 모드도 상태를 못 읽으면 「미활성」으로 그린다(같은 모양) · 제보 삭제·차단 해제가 실패해도 조용하다 ·
   `/api/comment-reports`·`/api/blocks` 는 관리자 인증 없이 열려 있다(`routes/comment_report.js`·`routes/report.js` — 2026-12-07 운영에서 인증 없이 200 확인).
 

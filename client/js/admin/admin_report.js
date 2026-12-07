@@ -568,7 +568,7 @@ function _renderCommentReportList(pendingTotalFromServer) {
     }
 }
 
-window._processCommentReport = async function(id, status, _blockDone) {
+window._processCommentReport = async function(id, status, _blockDone, _commentId) {
     const labels = { deleted: '댓글 삭제 후 처리', blocked: '작성자 차단', ignored: '무시', done: '처리완료' };
     // 「작성자 차단」은 먼저 실제 차단을 등록한다(2026-12-07 — 전에는 댓글만 지우고 차단은 하지 않았다).
     //   작성자 기기 번호를 서버에서 받아 차단 창을 띄우고, 차단이 등록된 뒤에 이 함수가 다시 불려(_blockDone) 댓글 삭제·신고 처리를 잇는다.
@@ -580,7 +580,7 @@ window._processCommentReport = async function(id, status, _blockDone) {
             const ar = await fetch(CONFIG.API_BASE + '/api/admin/comment-author/' + encodeURIComponent(rep0.commentId));
             const aj = await ar.json().catch(() => ({}));
             if (!ar.ok || !aj.deviceId) throw new Error(aj.error || ('HTTP ' + ar.status));
-            window._blockReportUser(aj.deviceId, { fromComment: true, onDone: () => window._processCommentReport(id, 'blocked', true) });
+            window._blockReportUser(aj.deviceId, { fromComment: true, onDone: () => window._processCommentReport(id, 'blocked', true, rep0.commentId) });
         } catch (e) {
             alert('작성자 기기를 찾지 못해 차단하지 못했습니다 — ' + e.message + '\n(아무것도 바뀌지 않았습니다.)');
         }
@@ -607,8 +607,10 @@ window._processCommentReport = async function(id, status, _blockDone) {
     }
 
     // 차단 처리인 경우: 차단은 위에서 이미 등록됐다(_blockDone) — 여기서는 신고된 댓글을 지운다.
+    //   댓글 번호는 차단 창을 띄울 때 붙잡아 둔 것(_commentId)을 쓴다 — 창이 떠 있는 사이 목록이 다시 받아져 비면
+    //   댓글은 안 지우고 신고만 「처리됨」이 되던 틈을 막는다(독립 검토 2026-12-07).
     if (status === 'blocked') {
-        const report = _allCommentReports.find(r => r.id === id);
+        const report = _commentId ? { commentId: _commentId } : _allCommentReports.find(r => r.id === id);
         if (report && report.commentId) {
             try {
                 await fetch(CONFIG.API_BASE + '/api/comments/' + report.commentId, {
@@ -634,9 +636,9 @@ window._processCommentReport = async function(id, status, _blockDone) {
             // 헤더 봉투 뱃지 갱신
             if (typeof window.updateReportBadge === 'function') window.updateReportBadge();
         } else {
-            alert('처리 실패: 서버가 거절했습니다 (HTTP ' + res.status + ')');
+            alert('처리 실패: 서버가 거절했습니다 (HTTP ' + res.status + ')' + (_blockDone ? '\n차단은 이미 등록됐습니다 — 신고만 대기 상태로 남았습니다.' : ''));
         }
-    } catch (e) { alert('처리 실패: ' + e.message); }
+    } catch (e) { alert('처리 실패: ' + e.message + (_blockDone ? '\n차단은 이미 등록됐습니다 — 신고만 대기 상태로 남았습니다.' : '')); }
 };
 
 // ============================================================================
@@ -1286,7 +1288,7 @@ window._blockReportUser = function (deviceId, opt) {
                     <option value="report">제보 차단</option>
                     <option value="app" ${fromComment ? 'selected' : ''}>앱 차단</option>
                 </select>
-                ${fromComment ? '<div style="font-size:0.7rem;color:#f0b35a;margin-top:4px;">댓글 쓰기까지 막는 것은 「앱 차단」뿐입니다(앱 전체를 못 씁니다). 「제보 차단」은 제보만 막습니다. 차단이 등록되면 신고된 댓글도 지웁니다.</div>' : ''}
+                ${fromComment ? '<div style="font-size:0.7rem;color:#f0b35a;margin-top:4px;">댓글 쓰기까지 막는 것은 「앱 차단」뿐입니다(그 기기는 다음에 앱을 열 때부터 앱 전체를 못 씁니다). 「제보 차단」은 제보만 막습니다. 차단이 등록되면 신고된 댓글도 지웁니다.</div>' : ''}
             </div>
 
             <div style="margin-bottom:12px;">
@@ -1308,7 +1310,7 @@ window._blockReportUser = function (deviceId, opt) {
             </div>
 
             <div style="display:flex;gap:10px;">
-                <button onclick="window._blockAfterOk = null; document.getElementById('block-user-modal').remove();"
+                <button onclick="window._blockAfterOk = null; if (window.PopupStack) window.PopupStack.remove('block-user-modal'); document.getElementById('block-user-modal').remove();"
                         style="flex:1;padding:10px;background:rgba(255,255,255,0.05);border:none;border-radius:6px;color:#aaa;cursor:pointer;">취소</button>
                 <button onclick="window._confirmBlockUser('${deviceId}')"
                         style="flex:1;padding:10px;background:#ef4444;border:none;border-radius:6px;color:#fff;font-weight:600;cursor:pointer;">차단</button>
@@ -1317,6 +1319,10 @@ window._blockReportUser = function (deviceId, opt) {
     `;
 
     document.body.appendChild(modal);
+    // 휴대폰 뒤로가기로 이 창이 닫히게 한다 — 전에는 뒤쪽 창만 닫히고 이 창이 남아, 다른 화면 위에서 [차단]이 눌릴 수 있었다(독립 검토 2026-12-07).
+    try {
+        if (window.PopupStack) window.PopupStack.push('block-user-modal', function () { window._blockAfterOk = null; const m = document.getElementById('block-user-modal'); if (m) m.remove(); });
+    } catch (e) { /* 없어도 된다 */ }
 };
 
 window._confirmBlockUser = async function (deviceId) {
@@ -1334,6 +1340,7 @@ window._confirmBlockUser = async function (deviceId) {
         });
         if (res.ok) {
             alert('차단이 등록되었습니다.');
+            if (window.PopupStack) window.PopupStack.remove('block-user-modal');
             document.getElementById('block-user-modal').remove();
             // 댓글 신고에서 온 차단이면 이어서 댓글 삭제·신고 처리(_processCommentReport)
             const after = window._blockAfterOk; window._blockAfterOk = null;

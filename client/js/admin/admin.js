@@ -5,7 +5,7 @@
  * ----------------------------------------------------------------------------
  * [연계]
  *  - 사용하는 파일 : admin_collect.js·admin_survey.js·admin_report.js·admin_bulletin_watch.js(특보 관리 → 통보문 관찰)·admin_location_status.js·admin_data_status.js·admin_station_briefing.js(AI → AI 브리핑) (각 탭 렌더러), push/alert_push.js(특보 알림 모달), admin/pagination_helper.js
- *  - 서버 API      : /api/admin/login·manual-alert(-release)·maintenance*·work-mode·device-status·weather-alerts-json 등 /api/admin/* 다수, /api/assistant/ask, /api/stats/*, /api/push-*
+ *  - 서버 API      : /api/admin/login·maintenance*·work-mode·device-status 등 /api/admin/* 다수, /api/assistant/ask, /api/stats/*, /api/push-*
  *  - 마크업        : index2.html 관리자 센터 모달 (#admin-modal, #alert-admin-inner-content, #ait-* 등)
  *  - 나를 쓰는 곳  : admin_trigger.js·notice/board/promo.js(showUnifiedLoginModal 트리거), core/backbutton.js
  * ============================================================================
@@ -14,8 +14,6 @@
  * - adminAuthenticated: 관리자 인증 상태
  * - showUnifiedLoginModal(): 관리자 로그인 모달
  * - showAlertManagementModal(): 특보 관리 모달
- * - buildZoneAccordion(): 해역 선택 아코디언
- * - 수동 특보 등록/삭제 API 호출
  *
  * [로딩 순서] 13번째 (promo.js 이후)
  * ============================================================================
@@ -1980,7 +1978,7 @@ window.removePendingRetry = async function (reportId, title) {
         `· AI 자동 재시도가 중단됩니다\n` +
         `· 관리자 지속 알림이 더 이상 발송되지 않습니다\n` +
         `· 이 통보문은 다시 자동 수집 대상이 되지 않습니다\n\n` +
-        `이미 '특보 수정' 탭에서 수동 반영하신 경우 선택하세요.`;
+        `이미 다른 방법으로 반영하신 경우 선택하세요.`;
     if (!confirm(confirmMsg)) return;
     try {
         const res = await fetch(`/api/admin/pending-retries/${encodeURIComponent(reportId)}`, { method: 'DELETE' });

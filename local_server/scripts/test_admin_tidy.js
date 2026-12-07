@@ -116,6 +116,25 @@ const json = (body, status = 200) => ({ ok: status >= 200 && status < 300, statu
         ok('차단이 실제로 등록된다(POST /api/blocks — 작성자 기기·앱 차단·사유·기간)', !!post && post.o.method === 'POST' && JSON.parse(post.o.body).deviceId === 'dev-author-1' && JSON.parse(post.o.body).type === 'app' && JSON.parse(post.o.body).duration === '7d', u2);
         ok('그다음에 댓글 삭제 → 신고를 「차단」으로 처리(순서대로)', u2.indexOf('POST /api/blocks') < u2.indexOf('DELETE /api/comments/c_9') && u2.indexOf('DELETE /api/comments/c_9') < u2.indexOf('PATCH /api/comment-reports/cr_1/status'), u2);
 
+        // 차단 창이 떠 있는 사이 목록이 비어도(다시 받기 실패 등) 붙잡아 둔 댓글 번호로 지운다(독립 검토 2026-12-07)
+        const g = mk(200);
+        await g.ctx.__t._loadCommentReportList(); g.calls.length = 0;
+        await g.win._processCommentReport('cr_1', 'blocked');
+        vm.runInContext('_allCommentReports = [];', g.ctx);
+        g.el('block-type').value = 'app'; g.el('block-reason').value = '욕설'; g.el('block-duration').value = '1d';
+        await g.win._confirmBlockUser('dev-author-1');
+        await new Promise((r) => setTimeout(r, 20));
+        ok('창이 떠 있는 사이 목록이 비어도 그 댓글을 지운다(신고만 처리되고 댓글이 남지 않는다)', g.calls.some((x) => x.u === '/api/comments/c_9' && x.o.method === 'DELETE'), g.calls.map((x) => x.u));
+        // 휴대폰 뒤로가기 — 창을 닫고, 이어 붙인 일도 버린다
+        const stack = [];
+        const h = mk(200);
+        h.win.PopupStack = { push: (id, fn) => stack.push({ id, fn }), remove: () => {} };
+        await h.ctx.__t._loadCommentReportList(); h.calls.length = 0;
+        await h.win._processCommentReport('cr_1', 'blocked');
+        ok('차단 창이 뒤로가기 목록에 오른다', stack.length === 1 && stack[0].id === 'block-user-modal');
+        stack[0].fn();
+        ok('뒤로가기로 닫으면 이어 붙인 댓글 삭제·신고 처리도 버린다', h.win._blockAfterOk === null && h.ctx.document.getElementById('block-user-modal') === null);
+
         // 차단 창을 취소하면 아무것도 바뀌지 않는다
         const c = mk(200);
         await c.ctx.__t._loadCommentReportList(); c.calls.length = 0;
