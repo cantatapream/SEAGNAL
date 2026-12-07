@@ -4673,6 +4673,29 @@ line-height: 1.1;
     font-size: 1.25rem;
 }
 
+/* [휴대폰 한 줄 메뉴 2026-12-07] 좁은 화면에서는 메뉴 15개를 여러 줄로 쌓지 않고 한 줄로 두고 옆으로 민다
+   (쌓으면 메뉴가 화면의 절반 넘게 차지해 내용이 안 보였다). 넓은 화면은 종전대로 줄바꿈. */
+@media (max-width: 768px) {
+    .unified-admin-main-tabs {
+        flex-wrap: nowrap;
+        padding: 0.4rem 0.5rem;
+        gap: 4px;
+    }
+
+    .admin-main-tab {
+        flex: 0 0 auto;
+        min-width: 64px;
+        padding: 7px 8px;
+        font-size: 0.72rem;
+        gap: 3px;
+        white-space: nowrap;
+    }
+
+    .admin-main-tab i {
+        font-size: 1rem;
+    }
+}
+
 .admin-main-tab:hover {
     background: rgba(255, 255, 255, 0.05);
     color: #cbd5e1;
