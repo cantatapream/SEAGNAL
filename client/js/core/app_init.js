@@ -8,7 +8,7 @@
  *  - 서버 API      : GET /api/visit (방문자 카운터), GET /api/app-version (시작 화면 버전 줄), GET /api/admin/collect-failures ·
  *                    /api/admin/review-needed (관리자 알림 배지)
  *  - 마크업        : index2.html #current-time, #current-date, #today-count,
- *                    #total-count, #admin-alert-banner, .header-content, .splash-version(시작 화면 버전 줄)
+ *                    #total-count, .header-content, .splash-version(시작 화면 버전 줄)
  *  - 나를 쓰는 곳  : DOMContentLoaded 자가 실행 + 다수 feature 공용 —
  *                    FontSizeManager 는 settings.js·ocean_timeline.js 가,
  *                    updateVisitorStats()·updateTimeDisplay() 등은 data.js·marine.js 등이 호출
@@ -237,70 +237,14 @@ window.updateVisitorStats = async function () {
 };
 
 // [제거됨] markVisitorCounterError: 방문자 카운터 빨간색 경고 표시 기능 삭제
-// 관리자 알림은 이제 관리자 배너(showAdminAlertBanner)와 FCM 푸시로 대체됨
+// 관리자 알림은 이제 FCM 푸시로 대체됨(관리자 띠는 2026-12-07 삭제)
 // 호환성을 위해 빈 함수로 유지 (외부 호출 시 오류 방지)
 window.markVisitorCounterError = function () { };
 window.checkCollectFailures = function () { };
 
-// ============================================================================
-// [관리자 배너] 관리자 모드 기기로 일반 앱 접속 시 미확인 항목 배너 표시
-// ============================================================================
-window.showAdminAlertBanner = async function () {
-    // 관리자 모드가 아니면 표시하지 않음
-    if (localStorage.getItem('seagnal_admin_mode') !== 'true') return;
-
-    // [Phase 4-B 보완] 인증 토큰이 없으면 admin API 호출 자체를 건너뜀.
-    //   - admin 모드 토글(localStorage)은 UI 가드일 뿐, 서버 인증과 별개.
-    //   - 토큰 없는 상태에서 호출하면 서버가 401 응답 → fetch 래퍼가
-    //     "인증 만료" 콘솔 경고를 출력 → 사용자 콘솔 노이즈.
-    //   - admin.js 의 getStoredAdminToken() 헬퍼는 admin.js 가 본 파일보다
-    //     먼저 로드되므로 (index2.html 스크립트 순서: admin.js < app_init.js)
-    //     이 시점에 사용 가능.
-    if (typeof getStoredAdminToken === 'function' && !getStoredAdminToken()) return;
-
-    try {
-        const [failRes, reviewRes] = await Promise.all([
-            fetch('/api/admin/collect-failures'),
-            fetch('/api/admin/review-needed')
-        ]);
-        let failures = [];
-        let reviews = [];
-        if (failRes.ok) failures = await failRes.json();
-        if (reviewRes.ok) reviews = await reviewRes.json();
-
-        const pendingReviews = (reviews || []).filter(r => !r.acknowledged);
-        const totalPending = pendingReviews.length + (failures ? failures.length : 0);
-
-        // 기존 배너 제거
-        const existing = document.getElementById('admin-alert-banner');
-        if (existing) existing.remove();
-
-        // 미확인 항목 없으면 배너 표시하지 않음
-        if (totalPending === 0) return;
-
-        // 배너 메시지 구성
-        const parts = [];
-        if (pendingReviews.length > 0) parts.push(`검토 필요 ${pendingReviews.length}건`);
-        if (failures && failures.length > 0) parts.push(`수집 실패 ${failures.length}건`);
-
-        const banner = document.createElement('div');
-        banner.id = 'admin-alert-banner';
-        banner.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:9999;background:linear-gradient(135deg,#f59e0b,#d97706);color:#fff;padding:10px 16px;display:flex;align-items:center;justify-content:space-between;font-size:0.85rem;font-weight:600;box-shadow:0 2px 8px rgba(0,0,0,0.3);';
-        banner.innerHTML = `
-            <div style="display:flex;align-items:center;gap:8px;">
-                <i class="fa-solid fa-bell" style="font-size:1rem;"></i>
-                <span>관리자 확인 필요: ${parts.join(', ')}</span>
-            </div>
-            <div style="display:flex;gap:8px;">
-                <button onclick="if(typeof showUnifiedAdminModal==='function')showUnifiedAdminModal('alert');document.getElementById('admin-alert-banner').remove();" style="padding:4px 12px;background:rgba(255,255,255,0.25);color:#fff;border:1px solid rgba(255,255,255,0.4);border-radius:6px;cursor:pointer;font-size:0.78rem;font-weight:600;">관리자 센터</button>
-                <button onclick="document.getElementById('admin-alert-banner').remove()" style="background:none;border:none;color:rgba(255,255,255,0.8);font-size:1.2rem;cursor:pointer;padding:0 4px;">&times;</button>
-            </div>`;
-        document.body.prepend(banner);
-    } catch (e) {
-        // ★조용히 넘어가지 않는다 (3-44). **관리자 알림 띠가 안 뜬다** — 「알릴 것이 없다」와 같아 보인다.
-        console.warn('[앱] 관리자 알림 띠를 못 띄웠다 — 「알릴 것 없음」과 구분이 안 된다:', e && e.message);
-    }
-};
+// [삭제 2026-12-07] 관리자 알림 띠(showAdminAlertBanner — 시작 화면 맨 위 주황 줄 「관리자 확인 필요: 검토 필요 N건, 수집 실패 N건」).
+//   사용자 결정. 띠가 세던 목록 화면은 2026-11-15 부터 어느 메뉴에서도 열리지 않아, 눌러도 그 건을 보거나 지울 곳이 없었다.
+//   수집 문제는 관리자 센터 → 점검 → 데이터 수집현황과 관리자 기기 푸시가 알린다.
 
 // ============================================================================
 // DOMContentLoaded: 헤더 좀비 리스너 제거
@@ -311,11 +255,6 @@ document.addEventListener('DOMContentLoaded', () => {
         const newHeader = headerContent.cloneNode(true);
         headerContent.parentNode.replaceChild(newHeader, headerContent);
         newHeader.setAttribute('title', '전체 데이터 새로고침');
-    }
-
-    // [관리자 배너] 관리자 모드 기기 접속 시 미확인 항목 배너 표시
-    if (typeof showAdminAlertBanner === 'function') {
-        showAdminAlertBanner();
     }
 });
 

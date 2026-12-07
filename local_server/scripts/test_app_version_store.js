@@ -127,7 +127,7 @@ async function getApi() {
         check('버전이 없으면 null(화면 글자를 그대로 둔다)', fmt(null) === null && fmt({}) === null);
     }
     check('시작 화면이 /api/app-version 을 부르고, 지난 값을 휴대폰에 남겨 먼저 보여 준다', /fetch\('\/api\/app-version\?_t='/.test(appInit) && /localStorage\.getItem\(SPLASH_VERSION_CACHE_KEY\)/.test(appInit) && /document\.querySelector\('\.splash-version'\)/.test(appInit));
-    check('index2.html 에 버전 줄이 있고 app_init.js 를 새로 받는다(캐시 번호)', /class="splash-version"/.test(fs.readFileSync(path.join(root, 'client', 'index2.html'), 'utf8')) && /js\/core\/app_init\.js\?v=SplashVer_20261120/.test(fs.readFileSync(path.join(root, 'client', 'index2.html'), 'utf8')));
+    check('index2.html 에 버전 줄이 있고 app_init.js 를 새로 받는다(캐시 번호)', /class="splash-version"/.test(fs.readFileSync(path.join(root, 'client', 'index2.html'), 'utf8')) && /js\/core\/app_init\.js\?v=(SplashVer_20261120|NoBanner_20261207)/.test(fs.readFileSync(path.join(root, 'client', 'index2.html'), 'utf8')));
 
     console.warn = origWarn;
     fs.rmSync(tmp, { recursive: true, force: true });

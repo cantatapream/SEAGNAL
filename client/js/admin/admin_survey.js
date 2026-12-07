@@ -506,7 +506,9 @@ function buildSurveyCard(s) {
 window.closeSurveyEarly = async function (id) {
     if (!confirm('이 설문을 마감하시겠습니까?')) return;
     try {
-        await fetch(CONFIG.API_BASE + `/api/surveys/${id}/close`, { method: 'POST' });
+        // 서버가 거절(401·500)해도 fetch 는 던지지 않는다 — 응답을 보고 나서 「되었습니다」라고 말한다(2026-12-07).
+        const res = await fetch(CONFIG.API_BASE + `/api/surveys/${id}/close`, { method: 'POST' });
+        if (!res.ok) throw new Error('서버가 거절했습니다 (HTTP ' + res.status + ')');
         alert('설문이 마감되었습니다.');
         // 보던 페이지 유지 (#4) — 탭 재진입이 아니라 같은 탭의 데이터 갱신.
         // 빈 페이지 폴백 가드는 _loadSurveyStatusPage 내부에 있어 안전.
@@ -517,10 +519,11 @@ window.closeSurveyEarly = async function (id) {
 window.publishSurvey = async function (id) {
     if (!confirm('이 설문을 발행하시겠습니까? 사용자에게 즉시 노출됩니다.')) return;
     try {
-        await fetch(CONFIG.API_BASE + `/api/surveys/${id}`, {
+        const res = await fetch(CONFIG.API_BASE + `/api/surveys/${id}`, {
             method: 'PUT', headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ status: 'active' })
         });
+        if (!res.ok) throw new Error('서버가 거절했습니다 (HTTP ' + res.status + ')');
         alert('설문이 발행되었습니다!');
         // 보던 페이지 유지 (#4)
         await _reloadSurveyStatusKeepPage();
@@ -530,7 +533,8 @@ window.publishSurvey = async function (id) {
 window.deleteSurvey = async function (id) {
     if (!confirm('이 설문을 삭제하시겠습니까? 모든 응답 데이터도 함께 삭제됩니다.')) return;
     try {
-        await fetch(CONFIG.API_BASE + `/api/surveys/${id}`, { method: 'DELETE' });
+        const res = await fetch(CONFIG.API_BASE + `/api/surveys/${id}`, { method: 'DELETE' });
+        if (!res.ok) throw new Error('서버가 거절했습니다 (HTTP ' + res.status + ')');
         alert('삭제되었습니다.');
         // 보던 페이지 유지 (#4) — 마지막 항목 삭제 시 빈 페이지 폴백으로 1페이지 자동 복귀
         await _reloadSurveyStatusKeepPage();

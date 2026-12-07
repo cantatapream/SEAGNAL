@@ -323,7 +323,8 @@
         panel.innerHTML = '<div style="text-align:center;padding:40px 0;color:#64748b;"><i class="fa-solid fa-spinner fa-spin" style="font-size:1.5rem;"></i></div>';
 
         try {
-            const res = await fetch(CONFIG.API_BASE + '/api/reports/' + encodeURIComponent(reportId));
+            // 서버가 「이 제보를 쓴 기기」인지 확인한다(2026-12-07) — 기기 id 를 함께 보낸다.
+            const res = await fetch(CONFIG.API_BASE + '/api/reports/' + encodeURIComponent(reportId) + '?deviceId=' + encodeURIComponent(getDeviceId()));
             if (!res.ok) throw new Error('조회 실패');
             const r = await res.json();
 

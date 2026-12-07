@@ -216,6 +216,14 @@ function showCctvPopup(data) {
            </div>`
         : '';
 
+    // ── 멈춘 사진 안내 줄 (2026-12-07 사용자 결정 ③) ─────────────────────
+    // 「금지 표시는 유지하고, 눌렀을 때 창에 ○월 ○일에 멈춘 사진입니다 안내」 — 사진은 뜨지만 지금 바다가 아니다.
+    // 멈춘 시각은 서버 점검(services/cctv_status.js → /api/cctv-status stale)이 준다. ocean_cctv.js 가 없는 화면(index1)에선 안 뜬다.
+    const staleIso = (typeof window.cctvStaleSince === 'function') ? window.cctvStaleSince(data.providerKey, data.cctvId) : null;
+    const staleHtml = staleIso
+        ? `<div class="cctv-stale-notice"><i class="fa-solid fa-triangle-exclamation"></i>${_fmtCctvStaleTime(staleIso)}에 멈춘 사진입니다</div>`
+        : '';
+
     // ── 영상 영역 HTML ────────────────────────────────────────────────
     // seafog → 스틸컷 슬라이더 | streamUrl → HLS video | ongjin → 안내+버튼
     // image → img 태그 | 나머지 → iframe
@@ -416,6 +424,9 @@ function showCctvPopup(data) {
                 </div>
             </div>
 
+            <!-- 멈춘 사진 안내(멈춘 곳만) -->
+            ${staleHtml}
+
             <!-- 영상 영역: 제공기관 방식에 따라 video 또는 iframe -->
             ${mediaHtml}
 
@@ -429,7 +440,9 @@ function showCctvPopup(data) {
 
     // HLS 스트림인 경우 비디오 플레이어 초기화 (innerHTML 설정 후 실행)
     if (data.streamUrl) {
-        _initCctvHlsPlayer(data.streamUrl);
+        // 거제는 서버가 직접 확인할 수 없어(운영 서버에서도 접속 시간 초과) 재생 결과를 서버에 알린다(2026-12-07).
+        // 받는 기관은 서버 services/cctv_status.js REPORT_PROVIDERS 와 맞춘다.
+        _initCctvHlsPlayer(data.streamUrl, data.providerKey === 'geoje' ? 'geoje:' + data.cctvId : null);
     }
 
     // 연안침식 이미지인 경우 3초마다 src 갱신 타이머 시작
@@ -464,11 +477,24 @@ function showCctvPopup(data) {
  *   closeCctvPopup()에서 팝업을 닫을 때 hls.destroy()로
  *   스트림 수신을 완전히 중단하기 위함입니다.
  *
+ * [재생 결과 신고 — 2026-12-07] reportKey 가 있으면 한 번만 서버에 알린다(_reportCctvPlayback).
+ *   재생 시작(playing) → 정상 · 상대 서버가 HTTP 오류 코드(400~599)로 거절했거나 재생목록이 아님 → 안 나옴.
+ *   시간 초과·접속 실패(코드 없음)는 알리지 않는다 — 휴대폰 통신이 나쁜 것과 카메라 고장을 가릴 수 없다.
+ *
  * @param {string} streamUrl — HLS .m3u8 스트림 URL
+ * @param {?string} [reportKey] — '기관키:cctvId'. 없으면 신고하지 않는다
  */
-function _initCctvHlsPlayer(streamUrl) {
+function _initCctvHlsPlayer(streamUrl, reportKey) {
     const video = document.getElementById('cctv-modal-video');
     if (!video) return;
+
+    let reported = false;
+    const send = function (ok, code) {
+        if (reported || !reportKey) return;
+        reported = true;
+        _reportCctvPlayback(reportKey, ok, code);
+    };
+    video.addEventListener('playing', function () { send(true); }, { once: true });
 
     if (typeof Hls !== 'undefined' && Hls.isSupported()) {
         // Chrome/Firefox/Edge 등: HLS.js 사용
@@ -479,6 +505,13 @@ function _initCctvHlsPlayer(streamUrl) {
             // 재생목록 파싱 완료 후 자동 재생 시도 (음소거 상태이므로 대부분 허용)
             video.play().catch(function () {});
         });
+        // 재생을 포기한 오류(fatal)만 본다. 상대가 코드로 거절했을 때만 「안 나옴」으로 알린다.
+        hls.on(Hls.Events.ERROR, function (ev, d) {
+            if (!d || !d.fatal) return;
+            const code = d.response && d.response.code;
+            if (code >= 400 && code <= 599) send(false, code);
+            else if (d.details === 'manifestParsingError') send(false, 'parse');
+        });
         // 닫기 시 참조할 수 있도록 video 엘리먼트에 보관
         video._hls = hls;
     } else if (video.canPlayType('application/vnd.apple.mpegurl')) {
@@ -488,6 +521,31 @@ function _initCctvHlsPlayer(streamUrl) {
             video.play().catch(function () {});
         });
     }
+}
+
+/**
+ * 영상 재생 결과를 서버에 알린다(한 번 열 때 한 번). 실패해도 화면에는 아무 영향이 없다.
+ * 예: _reportCctvPlayback('geoje:101693', false, 404) → POST /api/cctv-report {key, ok:false, code:404}
+ * @param {string} key - '기관키:cctvId' @param {boolean} ok @param {number|string} [code]
+ * [연계] ← _initCctvHlsPlayer · 서버 routes/cctv_seafog.js POST /api/cctv-report → services/cctv_status.js report
+ */
+function _reportCctvPlayback(key, ok, code) {
+    fetch('/api/cctv-report', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(ok ? { key: key, ok: true } : { key: key, ok: false, code: code })
+    }).catch(function (e) { console.warn('[cctv] 재생 결과 신고 실패:', e && e.message); });
+}
+
+/**
+ * 멈춘 시각(ISO)을 KST 「11월 21일 08:38」 꼴로.
+ * 예: _fmtCctvStaleTime('2026-11-20T23:38:13.000Z') → '11월 21일 08:38'
+ * @param {string} iso @returns {string} [연계] ← showCctvPopup 멈춘 사진 안내 줄
+ */
+function _fmtCctvStaleTime(iso) {
+    const d = new Date(Date.parse(iso) + 9 * 3600000);   // KST — 기기 시간대와 무관하게
+    const p2 = function (n) { return String(n).padStart(2, '0'); };
+    return (d.getUTCMonth() + 1) + '월 ' + d.getUTCDate() + '일 ' + p2(d.getUTCHours()) + ':' + p2(d.getUTCMinutes());
 }
 
 // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
