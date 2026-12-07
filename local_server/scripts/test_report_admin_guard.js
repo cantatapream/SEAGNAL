@@ -61,10 +61,19 @@ async function check(name, fn) { try { await fn(); console.log('✅', name); pas
             assert.deepStrictEqual(st, ADMIN_ONLY.map(() => 401), st.join(',')); assert.equal(all(), before);
         });
         await check('③ 사용자가 쓰는 길은 열쇠 없이 그대로 된다(내 제보·제보 하나·건수 둘·차단 여부·답변 확인)', async () => {
-            const urls = ['/api/reports?deviceId=dev-A', '/api/reports/r1', '/api/reports/pending-count', '/api/comment-reports/pending-count', '/api/blocks/check/dev-X', '/api/reports/pending-answer?deviceId=dev-A'];
+            const urls = ['/api/reports?deviceId=dev-A', '/api/reports/r1?deviceId=dev-A', '/api/reports/pending-count', '/api/comment-reports/pending-count', '/api/blocks/check/dev-X', '/api/reports/pending-answer?deviceId=dev-A'];
             const rs = []; for (const u of urls) rs.push(await fetch(base + u));
             assert.deepStrictEqual(rs.map((r) => r.status), urls.map(() => 200));
             const mine = await rs[0].json(); assert.deepStrictEqual(mine.map((r) => r.id), ['r1'], '내 기기 것만');
+        });
+        await check('③-2 제보 한 건 보기: 쓴 기기·관리자만 — 기기 id 없음·남의 기기·빈 값·배열·틀린 열쇠는 「없다」(404)로, 없는 번호와 똑같이 답한다', async () => {
+            const st = []; for (const u of ['/api/reports/r1', '/api/reports/r1?deviceId=dev-B', '/api/reports/r1?deviceId=', '/api/reports/r1?deviceId[]=dev-A', '/api/reports/r1?deviceId=dev-A&deviceId=dev-A', '/api/reports/none?deviceId=dev-A']) st.push((await fetch(base + u)).status);
+            assert.deepStrictEqual(st, [404, 404, 404, 404, 404, 404], st.join(','));
+            const a = await (await fetch(base + '/api/reports/r1?deviceId=dev-B')).text(), b = await (await fetch(base + '/api/reports/none?deviceId=dev-B')).text(); assert.equal(a, b, '남의 것과 없는 것의 답이 같다');
+            assert.equal((await send('GET', '/api/reports/r1', null, 'not-a-real-token')).status, 404);
+            const ok = await send('GET', '/api/reports/r1', null, auth.issueToken('test-only-password', false).token); assert.equal(ok.status, 200); assert.equal((await ok.json()).id, 'r1');
+            const src = fs.readFileSync(path.join(root, 'client/js/engagement/report_user.js'), 'utf8');
+            assert.ok(src.includes("'/api/reports/' + encodeURIComponent(reportId) + '?deviceId=' + encodeURIComponent(getDeviceId())"), '화면이 기기 id 를 함께 보낸다');
         });
         await check('④ 열쇠 없이 댓글 신고 접수(POST /api/comment-reports)는 401 이 아니다 — 사용자가 쓰는 길', async () => {
             const r = await send('POST', '/api/comment-reports', {}); assert.notEqual(r.status, 401);
