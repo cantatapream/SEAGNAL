@@ -10,6 +10,7 @@
  *  ② 축소 — 빠질 표시가 움직이는 동안 남아 있다가 빠지고, 좌표는 제자리로 돌아와 있다
  *  ③ 주요지점(station)은 움직이지 않는다 · 지도를 밀기만 하면 아무것도 움직이지 않는다
  *  ④ 조석 말풍선과 같은 시간(320ms)·감속(세제곱)을 쓴다
+ *  ⑤ CCTV 켬 상태는 앱을 다시 열어도 그대로(사용자 2026-12-07 「cctv는 그냥 켜고 껐는데 다시 들어가면 꺼져있어 토글이」 · ocean_cctv.js _restoreOn)
  * [방법] client/ 를 그대로 올린 작은 서버 + 진짜 크로뮴. /api 는 404 — 표시는 window.OceanGridSampler.register 로 가짜 30곳을 끼운다
  *        (같은 type 을 다시 등록하면 덮어쓴다). 127.0.0.1 밖 요청은 끊는다. 시각 의존 없음.
  * [연계] → client/js/ocean-map/observation/ocean_buoy.js(OceanGridSampler · _glidePlan · _stopGlide) · tide_points_layer.js(GLIDE_MS)
@@ -120,6 +121,39 @@ async function check(name, fn) { try { await fn(); console.log('✅', name); pas
       const b = fs.readFileSync(path.join(root, 'client/js/ocean-map/observation/ocean_buoy.js'), 'utf8'), t = fs.readFileSync(path.join(root, 'client/js/ocean-map/layers/tide_points_layer.js'), 'utf8');
       const ms = s => (s.match(/GLIDE_MS = (\d+)/) || [])[1], ease = s => /1 - Math\.pow\(1 - t, 3\)/.test(s);
       assert.ok(ms(b) && ms(b) === ms(t), '시간이 다르다: 부이 ' + ms(b) + ' · 조석 ' + ms(t)); assert.ok(ease(b) && ease(t), '감속식이 다르다');
+    });
+
+    await check('⑤ CCTV 를 켠 채 앱을 다시 열면(해양종합정보 탭을 한참 뒤에 열어도) 켬 그대로 · 끄면 끔 그대로', async () => {
+      // 사용자 2026-12-07 「cctv는 그냥 켜고 껐는데 다시 들어가면 꺼져있어 토글이」 — 켬 상태를 저장하지 않았다(기상부이·조석은 저장).
+      //   새 브라우저 칸 = 앱 재실행. setTimeout 을 최대 5ms 로 줄여 「한참」을 흉내 낸다(시계 의존 없음).
+      const reopen = async (saved) => {
+        const c2 = await browser.newContext({ viewport: { width: 390, height: 844 } }), p2 = await c2.newPage(), errs = [];
+        p2.on('pageerror', e => errs.push(e.message));
+        try {
+          await c2.addInitScript((v) => {
+            try { if (v != null) localStorage.setItem('seagnal_cctv_visible', v); } catch (e) { /* 저장 불가면 아래 단정이 알려 준다 */ }
+            const st = window.setTimeout; window.setTimeout = (f, d, ...a) => st(f, Math.min(d || 0, 5), ...a);
+          }, saved);
+          await p2.route('**/*', r => r.request().url().startsWith(base) ? r.continue() : r.abort());
+          await p2.goto(base + '/');
+          await p2.waitForFunction(() => window.oceanCctv && window.OceanMenu);
+          await p2.waitForTimeout(1500);   // 지도 없이 한참(5ms × 300번)
+          await p2.evaluate(() => document.querySelector('.tab-btn[data-target="ocean-map-section"]').click());
+          await p2.waitForFunction(() => window.getOceanMap && window.getOceanMap(), null, { timeout: 20000 });
+          await p2.waitForTimeout(800);
+          const r = await p2.evaluate(() => ({ on: window.oceanCctv.isActive(), btn: document.getElementById('ocean-cctv-toggle-btn').classList.contains('active'), body: document.body.classList.contains('ocean-cctv-on') }));
+          // 켜 둔 채 끄면 저장값도 끔으로 바뀐다
+          let after = null;
+          if (r.on) { await p2.evaluate(() => document.getElementById('ocean-cctv-toggle-btn').click()); after = await p2.evaluate(() => localStorage.getItem('seagnal_cctv_visible')); }
+          return { ...r, after, errs };
+        } finally { await c2.close(); }
+      };
+      const on = await reopen('true');
+      assert.deepEqual([on.on, on.btn, on.body], [true, true, true], '켜 둔 채 다시 열었는데 CCTV 가 꺼져 있다: ' + JSON.stringify(on));
+      assert.equal(on.after, 'false', '끄면 저장값도 끔이어야 한다');
+      const off = await reopen('false'), none = await reopen(null);
+      assert.deepEqual([off.on, off.btn, none.on, none.btn], [false, false, false, false], '꺼 둔 채(또는 처음) 열면 꺼져 있어야 한다');
+      assert.deepEqual([...on.errs, ...off.errs, ...none.errs], [], '화면 오류');
     });
 
     await check('화면 오류 없음', async () => { assert.deepEqual(errors, []); });
