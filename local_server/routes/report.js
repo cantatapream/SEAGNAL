@@ -423,6 +423,11 @@ router.get('/api/reports/:id', (req, res) => {
     const reports = getReports();
     const report = reports.find(r => r.id === req.params.id);
     if (!report) return res.status(404).json({ error: '제보를 찾을 수 없습니다.' });
+    // ★2026-12-07 제보를 쓴 기기이거나 관리자일 때만 보여 준다. 번호가 rpt_날짜_000~999 라 맞히기 쉬워,
+    //   종전에는 번호만 넣으면 남의 제보(내용·별명·답변)를 볼 수 있었다. 남의 것이면 「없다」와 똑같이 답한다(있는지도 안 알린다).
+    //   [연계] 화면 짝: client/js/engagement/report_user.js _showMyReportDetail(?deviceId=) · 시험 scripts/test_report_admin_guard.js
+    const mine = typeof req.query.deviceId === 'string' && req.query.deviceId !== '' && req.query.deviceId === report.deviceId;
+    if (!mine && !verifyToken(req.get('X-Admin-Token') || '')) return res.status(404).json({ error: '제보를 찾을 수 없습니다.' });
     res.json(report);
 });
 
