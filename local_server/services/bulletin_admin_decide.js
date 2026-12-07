@@ -42,6 +42,62 @@ const sha = (s) => crypto.createHash('sha1').update(String(s)).digest('hex');
 const parentOf = (x) => (LC.PARENTS.has(x) ? x : [...LC.PARENTS].find((p) => LC.childrenOf(p).includes(x)));
 const SECTIONS = { 6: [['t2', '해당 구역'], ['t3', '발효 시각'], ['t4', '내용'], ['t6', '특보 발효현황'], ['t7', '예비특보 발효현황'], ['other', '참고사항']], 7: [['t4', '예비특보 현황'], ['other', '참고사항']] };
 
+const DAY_WORDS = { 오늘: 0, 내일: 1, 모레: 2, 글피: 3, 그글피: 4 };
+const PERIOD_WORDS = ['늦은오후', '새벽', '아침', '오전', '낮', '오후', '저녁', '밤'];   // 통보문 [내용] 칸의 「해제 예고:」에 22개월 동안 나온 낱말 7 + 「오후」. 「늦은오후」를 「오후」보다 먼저 본다
+
+/**
+ * 해제 예고 글자에서 「며칠 · 몇 시~몇 시 · 시간대 낱말」을 꺼낸다. 그 셋 말고 **글자가 하나라도 남으면 null**(같다고 보지 않는다).
+ * 예: whenOf('8일 새벽(03시~06시)') → { day:8, hours:'3-6', word:'새벽' }
+ *     whenOf('8일 새벽(03~06시)')   → { day:8, hours:'3-6', word:'새벽' }      ← 참고사항이 흔히 쓰는 짧은 꼴
+ *     whenOf('내일 밤(21~24시)', 12월 7일 16시) → { day:8, hours:'21-24', word:'밤' }   ← 날짜 없이 적은 꼴은 통보문 입력 날로 센다
+ *     whenOf('내일(29일) 새벽', …)   → { day:29, hours:null, word:'새벽' }      ← 숫자 날짜가 있으면 그것을 쓴다
+ * null 이 되는 것(독립 검토 2026-12-08 이 재현 — 전부 「같다」로 잘못 접히던 꼴):
+ *   · 날이 둘(「8일 밤에서 9일」「내일부터 모레까지」) · 시간대 낱말이 둘(「새벽에서 오전」) · 시 범위가 둘
+ *   · 남는 글자 — 정확한 시각(「오후(15시)」「15:00」) · 꼬리말(「새벽 이후」「새벽부터」「새벽까지」) · 달(「1월 8일」)
+ *   · 날짜 없는 「오늘·내일」인데 통보문 입력이 23:50~00:59 — 없으면: 자정에 발표되는 통보문은 「오늘」을 전날 기준으로도 당일 기준으로도 적어
+ *     (22개월 통보문의 「오늘·내일(N일)」 59회 가운데 입력 날 기준 34 · 아님 25 — 그 밖 시간은 646회 가운데 643회가 입력 날 기준)
+ *     한쪽으로 세면 실제로 바뀐 해제 예고가 「이미 반영됨」으로 접혀 관리자 알림이 안 간다.
+ * @param {string} text  @param {number} [baseMs] 그 통보문의 입력 시각(「오늘·내일」을 날짜로 바꿀 때만 쓴다)
+ * @returns {{day:number, hours:string|null, word:string|null}|null}
+ * [연계] ← sameWhen(이 파일)
+ */
+function whenOf(text, baseMs) {
+    const s = norm(text), REL = /그글피|글피|모레|내일|오늘/g, RANGE = /\((\d{1,2})시?~(\d{1,2})시\)/g;
+    const days = [...new Set([...s.matchAll(/(\d{1,2})일/g)].map((m) => +m[1]))], rels = s.match(REL) || [];
+    if (days.length > 1 || rels.length > 1) return null;
+    let day = days.length ? days[0] : null;
+    if (day == null) {
+        if (!rels.length || !(baseMs > 0)) return null;
+        const t = new Date(baseMs + 9 * 3600e3), min = t.getUTCHours() * 60 + t.getUTCMinutes();
+        if (min < 60 || min >= 23 * 60 + 50) return null;   // 자정 발표 무렵 — 「오늘」이 어느 날인지 정할 수 없다(위 주석)
+        day = new Date(baseMs + 9 * 3600e3 + DAY_WORDS[rels[0]] * 86400e3).getUTCDate();
+    }
+    const ranges = [...s.matchAll(RANGE)];
+    if (ranges.length > 1) return null;
+    let left = s.replace(RANGE, '').replace(/\(\d{1,2}일\)|\d{1,2}일/g, '').replace(REL, ''); const words = [];
+    for (const p of PERIOD_WORDS) if (left.includes(p)) { words.push(p); left = left.split(p).join(''); }
+    if (words.length > 1 || left) return null;
+    return { day, hours: ranges.length ? `${+ranges[0][1]}-${+ranges[0][2] === 0 ? 24 : +ranges[0][2]}` : null, word: words[0] || null };
+}
+
+/**
+ * 지금 화면의 해제 예고(clr)와 AI 가 읽은 「바뀐 시각」이 같은 시간대인가 — 글자 꼴이 달라도 날·시가 같으면 같다.
+ * 예: sameWhen('8일 새벽(03시~06시)', '8일 새벽(03~06시)', ms) → true(사용자 2026-12-08 부산청 제12-20호 — 종전: 글자가 달라 「결정 대기」 + 관리자 푸시)
+ *     sameWhen('8일 밤(21시~24시)', '내일 밤(21~24시)', 12월 7일 16시) → true · sameWhen('29일 새벽(03시~06시)', '내일(29일) 새벽', …) → true
+ *     sameWhen('8일 새벽(00시~06시)', '8일 새벽(03~06시)', ms) → false(시가 다르다) · sameWhen('8일 오후(12시~18시)', '8일 오후(15시)', ms) → false(정확한 시각)
+ * 규칙: 날이 같고 ①AI 글자에 시 범위가 있으면 화면의 범위와 같다 ②없으면 시간대 낱말이 같다(「내일(29일) 새벽」). 화면 쪽에 범위가 없고 AI 쪽에만 있으면 같다고 보지 않는다.
+ * 어느 한쪽이라도 읽지 못하면(whenOf 가 null) 같다고 보지 않는다 — 그 건은 종전대로 관리자에게 간다.
+ * @param {string} clr 화면 상태의 해제 예고 글자  @param {string} text AI 가 읽은 시간_후  @param {number} baseMs 그 통보문 입력 시각
+ * @returns {boolean}
+ * [연계] ← sameClr(이 파일 — 「이미 반영됨」 판정 · 화면 비교 칸) · test_bulletin_admin_decide
+ */
+function sameWhen(clr, text, baseMs) {
+    const a = whenOf(clr), b = whenOf(text, baseMs);
+    if (!a || !b || a.day !== b.day) return false;
+    if (b.hours) return a.hours === b.hours;
+    return !!b.word && a.word === b.word;
+}
+
 let _oz = null;
 const officeZones = () => (_oz = _oz || JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'analysis', 'bulletin_survey', 'office_zones.json'), 'utf8')));
 
@@ -90,6 +146,36 @@ function createDecide({ file = FILE, watch = require('./bulletin_watch'), ai = r
         const head = `${z.type}${z.level} ` + (z.efMs > ms ? `발표(발효 예정 ${z.tmEf})` : '발효 중');
         return head + (z.clr ? ` · 해제 예정 ${z.clr}` : '') + (z.next ? ` · 다음 ${z.next.type}${z.next.level}(발효 예정 ${z.next.tmEf})` : '') + (z.upYebi ? ` · 다가오는 예비 ${z.upYebi.tmEf || ''}` : '') + (z.derived ? ' · 일부 해역만' : '');
     }
+    /**
+     * 이 건이 그 구역에서 아직 손댈 수 있는 상태가 남아 있나 — 예비취소는 예비(다가오는 예비 포함), 그 밖은 정식 특보.
+     * 그 상태의 근거가 이 통보문보다 새것이면 새 통보문이 정리한 것이라 아니다.
+     * 예: isLive({종류:'해제예고변경', inMs:100}, {kind:'formal', inMs:90}) → true · 구역 상태가 없으면 false
+     * [연계] ← items(건 상태) · compareOf(화면 비교 칸)
+     */
+    const isLive = (it, z) => !!z && (it.종류 === '예비취소' ? (z.kind === 'yebi' ? (z.inMs || 0) <= it.inMs : !!z.upYebi && (z.upYebi.inMs || 0) <= it.inMs) : (z.kind === 'formal' && (z.inMs || 0) <= it.inMs));
+    /**
+     * 그 구역의 지금 해제 예정이 통보문이 말한 시각(시간_후)과 같은가 — 같으면 앱은 이미 통보문대로다.
+     * AI 가 「16일 밤」처럼 괄호 없이 적어도(통보문은 「16일 밤(18시~24시)」) · 글자 꼴만 다른 같은 시간대(「(03~06시)」「내일 밤(21~24시)」 — sameWhen, 2026-12-08)도 같다고 본다.
+     * 예비취소와 시각이 없는 건은 견줄 것이 없어 false.
+     * [연계] ← items(「이미 반영됨」) · compareOf
+     */
+    const sameClr = (it, z) => it.종류 !== '예비취소' && !!it.시간_후 && (push.timeKey(z.clr) === push.timeKey(it.시간_후) || (norm(it.시간_후).length >= 3 && norm(z.clr).startsWith(norm(it.시간_후))) || sameWhen(z.clr, it.시간_후, it.inMs));
+    /**
+     * 화면 맨 위 비교 칸의 자료 — 통보문이 말하는 것 · 구역별 지금 앱 상태 · 같은지.
+     * 사용자 2026-12-08: 「지금 앱이 통보문 기준으로 어떻게 반영되어 있는데 지금 어떤 부분이 문제가 있다라고 나에게 이야기하는구나 라고 판단할 수 있잖아」
+     * 예: compareOf({종류:'해제예고변경', 시간_후:'8일 새벽(03~06시)', units:['남해동부앞바다'], inMs}, zones, ms)
+     *     → { says:'해제 예정 → 8일 새벽(03~06시)', was:null(바뀌기 전 시각 — AI 가 읽었을 때만), rows:[{ unit:'남해동부앞바다', now:'풍랑주의보 발효 중 · 해제 예정 8일 새벽(03시~06시)', same:true }], verdict:'same' }
+     * rows[].same: true 같다 · false 다르다 · null 견줄 것이 없다(그 구역에 이 통보문으로 손댈 특보가 없다 — 건 상태 판정에서도 빠지는 구역).
+     * verdict: 'same' 견줄 구역이 있고 전부 같다(= 건 상태 「이미 반영됨」과 같은 조건) · 'diff' 다른 구역이 있다 · 'none' 견줄 구역이 없다 · 'unknown' 자동 반영 종류가 아니라 기계가 견주지 않는다.
+     * @param {object} it 건  @param {object} zones 지금 구역 상태  @param {number} ms 지금  @returns {{says:string, was:string|null, rows:Array, verdict:string}}
+     * [연계] ← detail → 화면 admin_bulletin_decide.js cmpHtml · renderFoot(같으면 「조치 필요 없음」을 앞세운다)
+     */
+    function compareOf(it, zones, ms) {
+        const says = it.종류 === '예비취소' ? '예비특보를 없앤다(취소)' : it.시간_후 ? `해제 예정 → ${it.시간_후}` : String(it.종류 || '');
+        const rows = it.units.map((u) => { const z = zones[u], lv = it.auto && isLive(it, z); return { unit: u, now: describe(z, ms), same: lv ? sameClr(it, z) : null }; });
+        const cmp = rows.filter((r) => r.same !== null);
+        return { says, was: it.종류 !== '예비취소' && it.시간_후 && it.시간_전 ? it.시간_전 : null, rows, verdict: !it.auto ? 'unknown' : !cmp.length ? 'none' : cmp.every((r) => r.same) ? 'same' : 'diff' };
+    }
     /** 그 단위에서 지금 고를 수 있는 조치. 예: 예비 → ['예비취소'] · 발효 중 → ['해제','해제예고'] */
     function allowed(z, ms) {
         if (!z || z.derived) return [];
@@ -129,9 +215,9 @@ function createDecide({ file = FILE, watch = require('./bulletin_watch'), ai = r
                 else if (!it.auto) it.state = '참고';
                 else {
                     // 이 건이 아직 손댈 수 있는 상태가 남아 있나 — 예비취소는 예비(다가오는 예비 포함), 그 밖은 정식 특보. 그 상태의 근거가 이 통보문보다 새것이면 새 통보문이 정리한 것이다.
-                    const live = it.units.map((u) => st.zones[u]).filter(Boolean).filter((z) => (it.종류 === '예비취소' ? (z.kind === 'yebi' ? (z.inMs || 0) <= it.inMs : !!z.upYebi && (z.upYebi.inMs || 0) <= it.inMs) : (z.kind === 'formal' && (z.inMs || 0) <= it.inMs)));
+                    const live = it.units.map((u) => st.zones[u]).filter((z) => isLive(it, z));
                     if (!live.length) it.state = '지나감';
-                    else if (it.종류 !== '예비취소' && it.시간_후 && live.every((z) => push.timeKey(z.clr) === push.timeKey(it.시간_후) || (norm(it.시간_후).length >= 3 && norm(z.clr).startsWith(norm(it.시간_후))))) it.state = '이미 반영됨';   // AI 가 「16일 밤」처럼 괄호 없이 적어도(통보문은 「16일 밤(18시~24시)」)
+                    else if (live.every((z) => sameClr(it, z))) it.state = '이미 반영됨';
                     else it.state = '결정 대기';
                 }
                 it.notified = mine.filter((r) => r.type === 'notified').pop() || null;
@@ -195,7 +281,7 @@ function createDecide({ file = FILE, watch = require('./bulletin_watch'), ai = r
             const rows = src.sort((x, y) => KST(x.b.result.tmIn) - KST(y.b.result.tmIn)).map(({ b: x, act }) => { const t = KST(x.result.tmIn); return { time: String(x.result.tmIn).slice(0, 16), office: x.office, ho: (x.rpt === '7' ? '예비 ' : '특보 ') + x.result.t1Title, act, lines: linesFor(x, u), state: describe(stateAt(t)[u], t + 1), mine: !!b && x.code === b.code && x.result.tmIn === b.result.tmIn }; });
             return { unit: u, parent: parentOf(u), isParent: LC.PARENTS.has(u), now: describe(z, ms), actions: allowed(z, ms), rows };
         });
-        return { item: it, sections: b ? (SECTIONS[b.rpt] || []).map(([k, label]) => ({ label, text: LC.lines(b.result[k]).join('\n') })).filter((x) => x.text) : [], units, times: b ? timesOf(b, it) : [], bands: Object.keys(BANDS), nowMs: ms };
+        return { item: it, sections: b ? (SECTIONS[b.rpt] || []).map(([k, label]) => ({ label, text: LC.lines(b.result[k]).join('\n') })).filter((x) => x.text) : [], units, compare: compareOf(it, st.zones, ms), times: b ? timesOf(b, it) : [], bands: Object.keys(BANDS), nowMs: ms };
     }
 
     /** 고른 내용 검사 → 결정 꼴. 틀리면 { error }. */
@@ -332,7 +418,7 @@ function createDecide({ file = FILE, watch = require('./bulletin_watch'), ai = r
 let real = null;
 const get = () => (real = real || createDecide());
 module.exports = {
-    FILE, AUTO, ACTIONS, BANDS, createDecide,
+    FILE, AUTO, ACTIONS, BANDS, createDecide, whenOf, sameWhen,
     active: (ms) => get().active(ms), items: () => get().items(), head: () => get().head(), detail: (k) => get().detail(k), preview: (p) => get().preview(p), apply: (p) => get().apply(p),
     dismiss: (k) => get().dismiss(k), undo: (id) => get().undo(id), notifyNew: () => get().notifyNew(),
 };
