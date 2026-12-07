@@ -1544,6 +1544,10 @@ reach_eval 20→**18** · xref 0. **기준선은 하나도 건드리지 않았�
 ## 작업 로그 (append-only · 최신이 위)
 > 형식: `### [YYYY-MM-DD HH:MM KST] 🟢착수 / ✅완료 — 제목` + 무엇을·어떻게·진행률·다음.
 
+### [2026-12-07 11:17 KST] 🟢착수 — 관리자 센터 정리 2차 — 인증 없는 창구 잠그기·조용한 실패 2곳·주황 띠 삭제
+①/api/comment-reports·/api/blocks 중 관리자만 써야 하는 것에 관리자 인증을 건다(일반 사용자가 쓰는 신고 접수·차단 여부 조회는 열어 둔다 — 호출처를 먼저 전수 확인) ②운영 병행 모드 상태 못 읽으면 '꺼짐' 표시되는 것, 제보 삭제·차단 해제 실패가 조용한 것 수정 ③app_init.js 주황 띠 삭제(연계 확인 후). 검사 추가 후 verify_all 통과까지.
+
+
 ### [2026-12-07 10:58 KST] ✅완료 — 관리자 센터 정리 — 화면 3개 삭제 + 말과 동작이 다르던 7곳 수정
 삭제: 장부 탭·특보 수정 탭(서버 /api/admin/manual-alert·manual-alert-release·weather-alerts-json 포함)·통보문 관찰의 AI 시험 상자 4개. 서버 services/bulletin_ai_trial.js 와 /api/admin/bulletin-ai-trial* 는 bulletin_ai_live·bulletin_admin_decide·ai_compare_trial 이 쓰므로 유지. 수정 7곳: ①댓글 신고 「작성자 차단」이 실제로 차단(신규 GET /api/admin/comment-author/:commentId) ②점검 선택 차단 0개면 시작·저장 막음 ③특보 수정 푸시 확인 없음=삭제로 해소 ④공지 저장 확인창+연타 잠금 ⑤설문 종료·게시·삭제 res.ok 확인 ⑥제보·댓글 신고·차단 목록 실패 시 '없음' 대신 실패 안내+다시 읽기 ⑦점검 모드 상태 못 읽으면 '꺼짐' 대신 읽기 실패 표시. 검증: verify_all.sh 최종 코드로 완주 '✅ 전체 검증 통과'(V4 simulate 사라진 전역함수 0, 신규 test_admin_tidy 50 PASS, SUITES 등록). 독립 검토(sonnet) 지적 3건 반영. 브랜치 claude/festive-tesla-k7ie2s 푸시됨, PR·머지는 사용자 지시 대기. 미수정(사용자 판단 대기): /api/comment-reports·/api/blocks 가 관리자 인증 없이 열림(기존부터), 운영 병행 모드의 같은 '꺼짐' 패턴, 제보 삭제·차단 해제 조용한 실패, app_init.js 주황 띠(사용자: 본 적 없음). 상세 client/js/admin/README.md 「관리자 센터 정리 (2026-12-07)」.
 

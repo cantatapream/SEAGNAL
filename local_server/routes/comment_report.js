@@ -31,6 +31,9 @@ const router = express.Router();
 const fs = require('fs');
 const path = require('path');
 const { DATA_DIR } = require('../config/server_config');
+// ★2026-12-07 신고 목록 보기·처리 상태 바꾸기는 관리자만(X-Admin-Token). 신고 접수(POST)·건수는 누구나.
+//   [연계] services/admin_auth.js · 화면 짝: client/js/admin/admin.js fetch 래퍼 · 시험 scripts/test_report_admin_guard.js
+const { requireAdminToken } = require('../services/admin_auth');
 
 const COMMENT_REPORTS_FILE = path.join(DATA_DIR, 'comment_reports.json');
 
@@ -87,7 +90,7 @@ router.get('/api/comment-reports/pending-count', (req, res) => {
 // 전체 신고 목록 조회 (관리자용)
 // ============================================================================
 
-router.get('/api/comment-reports', (req, res) => {
+router.get('/api/comment-reports', requireAdminToken, (req, res) => {
     const reports = getCommentReports();
     // 최신순 정렬. 동일 시각(createdAt 분 단위 동률) 일 때 id 의 ms 부분으로
     // tiebreaker — 'cr_<ms>_<rand>' 포맷이라 localeCompare desc 로 ms 큰 쪽이 먼저.
@@ -176,7 +179,7 @@ router.post('/api/comment-reports', (req, res) => {
 // 신고 처리 상태 변경 (관리자용)
 // ============================================================================
 
-router.patch('/api/comment-reports/:id/status', (req, res) => {
+router.patch('/api/comment-reports/:id/status', requireAdminToken, (req, res) => {
     const { id } = req.params;
     const { status, processNote } = req.body;
 

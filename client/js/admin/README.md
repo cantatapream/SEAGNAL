@@ -195,4 +195,21 @@ index.html 의 script 태그 순서를 따름 — 변경 금지 (번들러 없�
   「관리자 확인 필요」는 AI 가 사람에게 넘긴 건에서 해제·해제예고·발효시각·예비취소·발표취소만 고른다(`bulletin_admin_decide.js`).
 - **이번에 손대지 않은 것(알고 남긴 것)**: 운영 병행 모드도 상태를 못 읽으면 「미활성」으로 그린다(같은 모양) · 제보 삭제·차단 해제가 실패해도 조용하다 ·
   `/api/comment-reports`·`/api/blocks` 는 관리자 인증 없이 열려 있다(`routes/comment_report.js`·`routes/report.js` — 2026-12-07 운영에서 인증 없이 200 확인).
+  → **이 셋은 같은 날 2차 작업에서 고쳤다(아래).**
+
+### 2차 (2026-12-07) — 관리자만 쓰는 주소 잠그기 · 조용한 실패 · 운영 병행 모드
+
+- **관리자 확인(X-Admin-Token)을 받게 된 주소 12곳** (`routes/report.js`·`routes/comment_report.js` → `services/admin_auth.js requireAdminToken`):
+  제보 전체 목록(`GET /api/reports` — 기기 id 없이 부를 때만) · 읽음 처리 · 답변 · 추가 답변 · 삭제 · 일괄 삭제 /
+  차단 등록 · 차단 목록 · 차단 해제 / 댓글 신고 목록 · 신고 처리 상태 바꾸기.
+  종전에는 주소만 알면 누구나 남을 차단하고·차단을 풀고·제보를 지우고·모든 제보와 신고를 읽을 수 있었다.
+- **그대로 열어 둔 길(사용자가 쓴다)**: 제보 접수 · 내 제보 목록(`?deviceId=`) · 제보 하나 · 첨부 내려받기 · 답변 확인/닫기 · 사용자 댓글 ·
+  건수 둘(`pending-count`) · 차단 여부 확인(`/api/blocks/check/:deviceId`) · 댓글 신고 접수.
+- **화면 짝**: `admin.js` fetch 래퍼의 `isReportAdminApi` — 같은 출처의 `/api/reports|comment-reports|blocks` 경로에 열쇠를 붙인다.
+  배포 전부터 켜 둔 옛 화면은 열쇠를 안 붙여 401 을 받는다 → 앱을 닫았다 다시 열면 된다(스크립트 번호 `AdminGuard_20261207`).
+- **조용한 실패**: 제보 삭제·일괄 삭제·차단 해제가 거절되면 「하지 못했습니다 (서버 응답 N)」를 알린다(`admin_report.js`).
+- **운영 병행 모드**: 상태를 못 읽으면 「미활성」 대신 「읽지 못했습니다 [다시 읽기]」를 그리고(`renderMaintenanceWorkTab`), 모르는 채로는 켜고 끄지 않는다(`toggleWorkMode`).
+- **시험**: `local_server/scripts/test_report_admin_guard.js`(SUITES 등록).
+- **손대지 않은 것**: 시작 화면의 주황 띠(`core/app_init.js showAdminAlertBanner`)는 **지우지 않았다** — 「수집 실패·검토 필요」 미확인 건이 있을 때만 뜨는 살아 있는 알림이고,
+  그 목록은 알림 탭 → 「오류 로그」에 있다. 다만 띠의 [관리자 센터] 버튼은 알림 탭의 첫 화면(실시간 특보 알림 관리)으로 가서 목록까지 한 번 더 눌러야 한다.
 

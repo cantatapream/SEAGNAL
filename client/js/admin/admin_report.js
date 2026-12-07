@@ -364,6 +364,8 @@ window._bulkDeleteReports = async function () {
         if (res.ok) {
             alert(`${ids.length}건 삭제되었습니다.`);
             await loadReportList();
+        } else {
+            alert('삭제하지 못했습니다 (서버 응답 ' + res.status + '). 제보는 그대로 있습니다.');
         }
     } catch (e) { alert('삭제 실패: ' + e.message); }
 };
@@ -1251,6 +1253,8 @@ window._deleteReport = async function (reportId) {
             alert('삭제되었습니다.');
             const body = document.getElementById('unified-admin-body');
             if (body) await renderUnifiedReportContent(body);
+        } else {
+            alert('삭제하지 못했습니다 (서버 응답 ' + res.status + '). 제보는 그대로 있습니다.');
         }
     } catch (e) { alert('삭제 실패: ' + e.message); }
 };
@@ -1484,6 +1488,8 @@ window._unblockUser = async function (deviceId, type) {
         if (res.ok) {
             alert('차단이 해제되었습니다.');
             await loadBlockList();
+        } else {
+            alert('차단을 해제하지 못했습니다 (서버 응답 ' + res.status + '). 차단은 그대로입니다.');
         }
     } catch (e) { alert('해제 실패: ' + e.message); }
 };
