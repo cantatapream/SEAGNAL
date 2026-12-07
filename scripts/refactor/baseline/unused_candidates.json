@@ -1,8 +1,6 @@
 {
   "unusedJs": [
-    "js/admin/cctv7.js",
-    "js/assistant/memory/user_memory_bridge.js",
-    "js/assistant/memory/user_memory_web.js"
+    "js/admin/cctv7.js"
   ],
   "unusedImg": [
     "assets/Untitled-1.png",

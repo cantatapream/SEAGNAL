@@ -1,25 +1,30 @@
-# assistant  `local_server/js/assistant/`
+# assistant  `client/js/assistant/`
 
-> 이 폴더의 파일별 상세 설명은 각 `<파일명>.guide.md` 참고 (단일 파일이면 이 문서에 통합).
-> 이 초안은 파일 헤더의 `역할:` 에서 자동 생성됨 — 데이터 흐름·주의사항은 검수하며 보강.
+> **AI 비서 기능은 2026-12-07 삭제됐다**(사용자: 「AI 비서 안씀 없애도됌. 다만 다른 곳에 영향을 미치는 코드가 있는지 여부 확인 필요.」).
+> 이 폴더에는 **알림 바로가기 주소를 처리하는 파일 하나만** 남았다. 폴더 이름은 옛 이름 그대로다.
 
 ## 파일 구성
 
 | 파일 | 역할 | 주요 함수 |
 |------|------|-----------|
-| `assistant.js` | SEAGNAL AI 비서 프론트엔드 (글자 입력 질문 + 답변 표시 + TTS 읽어 주기. 마이크·음성 인식은 2026-11-19 제거) | `normalize`, `setStatus`, `setBanner`, `showEq`, `setHeard`, `setAnswer` |
-| `assistant_deeplink.js` | AI 비서 답변의 "바로가기" 버튼 → 해양종합정보 페이지의 해당 레이어를 | `cleanUrl`, `waitFor`, `activateOverlay`, `activateToggle`, `run`, `appReady` |
+| `assistant_deeplink.js` | 알림을 눌러 들어온 주소 `/?assistant=ocean&layer=…` 를 읽어 해양종합정보 화면의 해당 레이어(태풍 등)를 켠다 | `cleanUrl`, `waitFor`, `activateOverlay`, `activateToggle`, `run`, `appReady` |
+
+## 왜 이 파일은 남겼나 (지우면 안 된다)
+
+이름과 달리 AI 비서 전용이 아니다. **태풍 푸시·위치 기반 태풍 알림을 누르면** 이 주소로 앱이 열리고, 이 파일이 태풍 화면까지 데려다준다.
+- 주소를 만드는 곳: 서버 `services/typhoon_message.js`(`TYPHOON_DEEPLINK_URL`) · `routes/push.js`(`/api/push-typhoon`) · 안드로이드 `locationalert/TyphoonRadiusDecider.java`.
+- 주소의 `assistant` 라는 이름은 **이미 깔린 앱이 만들어 보내므로 바꾸지 않는다.**
+- `?assistant=tab|tide` 처리 부분은 AI 비서 페이지만 만들던 주소라 지금은 쓰이지 않는다(해가 없어 그대로 뒀다).
+
+## 2026-12-07 에 지운 것
+
+- 화면: `client/assistant.html` · `assistant_overlay_preview.html` · `js/assistant/assistant.js` · `js/assistant/memory/`(어디서도 불러오지 않던 파일).
+- 서버: `routes/assistant.js`(`/api/assistant/ask·onboard·tts·style-digest·health`) · `services/assistant_log.js` · `services/user_memory.js` · `services/topic_embedding.js` · `/api/admin/assistant-log`.
+- 관리자 센터: AI 탭의 「AI 비서」 하위 탭 → 「AI 사용량」(Gemini 호출량·위치 권한 상자만 남김. 테스트 호출·대화 내역 삭제).
+- **남긴 것**: 안드로이드 `voice/SeagnalAssistantPlugin.java`·`memory/`(앱을 다시 빌드해야 지울 수 있다 — 불러 쓰는 곳은 없다),
+  `local_server/knowledge/` 의 AI 비서용 자료(`jikgun/`·`graph/`·`data_catalog`·`phases/` 시험 도구 — 서버가 더는 읽지 않는다).
+  `knowledge/build_data_catalog.js` 와 `knowledge/phases/*_runner.py` 는 지운 파일·주소를 전제로 하므로 **이제 돌지 않는다.**
 
 ## 로드 순서
 
-index.html 의 script 태그 순서를 따름 — 변경 금지 (번들러 없음).
-
-## 음성 비서 삭제 (2026-11-19, 사용자 지시)
-
-> 원문: *"마이크가 들어가는 부분은 모두 제거해줘. 사용하지 않을거야."* · *"음성모델 ? 그것도 제거해줘."*
-
-마이크로 듣는 기능을 앱 전체에서 뺐다 — 호출어("나리야") 상시 청취, 웹 음성 인식, 클라우드 받아쓰기, Vosk 음성 모델 내려받기.
-- 지운 파일: `assistant_overlay.js`(상시 청취 상태 오버레이), 안드로이드 `voice/` 의 서비스·엔진 7개.
-- 남긴 것: 글자 입력 질문, 답변 읽어 주기(TTS — 스피커 출력), 사용자 기억(`memory/`, 네이티브 `SeagnalAssistant` 플러그인의 기억 메서드).
-- 서버 `POST /api/assistant/transcribe` 삭제. 관리자 센터 AI → AI 비서의 「마이크」·「음성 비서(나리야)」 줄 삭제.
-- 상세·검사: `00_docs/operations/app-release-headsup-inapp-update.md` §3-1, `local_server/scripts/test_inapp_update_flow.js` [6].
+index2.html 의 script 태그 순서를 따름 — 변경 금지 (번들러 없음).

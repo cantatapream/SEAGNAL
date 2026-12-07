@@ -222,3 +222,17 @@ index.html 의 script 태그 순서를 따름 — 변경 금지 (번들러 없�
   ⚠이 README 의 앞선 판에 「목록은 알림 탭 → 오류 로그에 있다」고 적었던 것은 틀렸다(이름이 비슷한 두 함수를 혼동).
   열리지 않는 목록 코드(`renderErrorListTab`·`showCollectFailureAlert` 일대)는 이번에 지우지 않았다 — 남은 죽은 코드다.
 
+
+## 4차 정리 (2026-12-07) — 수집 오류 다시 붙임 · 휴대폰 한 줄 메뉴 · AI 비서 삭제
+
+> 사용자: 「추천대로, AI 비서 안씀 없애도됌. 다만 다른 곳에 영향을 미치는 코드가 있는지 여부 확인 필요.」
+
+- **수집 오류 목록**: 특보 관리 탭의 상위 탭 「수집 오류」(`error-list`) → `renderErrorListTab`.
+  검토 필요·재시도 중·수집 실패·dmdw 오류 네 묶음. 2026-11-15 뒤로 들어갈 길이 없었는데 서버는 계속 기록하고 있었다.
+  「오류 로그」(`error-log`, 의심 사례 결정 — `renderErrorLogTab`)와는 **다른 화면**이다. 둘이 자동 새로고침 타이머 하나를 같이 쓴다.
+  다른 상위 탭으로 옮기면 `_errorListSeq` 를 올려, 늦게 온 응답이 새 탭 화면을 덮지 않게 한다.
+- **휴대폰 한 줄 메뉴**: 화면 폭 768px 이하에서 메인 메뉴 15개를 한 줄로 두고 옆으로 민다(`style.css` — `.unified-admin-main-tabs`).
+  종전에는 여러 줄로 쌓여 화면의 절반 넘게 차지했다. 고른 메뉴는 `switchUnifiedAdminTab` 이 보이는 곳으로 당겨 온다. 넓은 화면은 종전대로다.
+- **AI 비서 삭제**: AI 탭의 「AI 비서」 하위 탭 → 「AI 사용량」(`renderAiUsageSubtab`). Gemini 호출량·위치 권한 상자만 남기고
+  테스트 호출·대화 내역은 지웠다(서버 `/api/admin/assistant-log` 도). 지운 것·남긴 것 전체는 `client/js/assistant/README.md`.
+- 검사: `local_server/scripts/test_admin_menu_errlist.js`.

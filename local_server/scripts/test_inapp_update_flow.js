@@ -212,10 +212,8 @@ const NONE = { updateAvailable: false, flexibleAllowed: false, inProgress: false
     const adminJs = fs.readFileSync(path.join(root, 'client', 'js', 'admin', 'admin.js'), 'utf8');
     check('관리자 화면에 마이크·음성 비서 줄이 없다', !/ai-perm-mic|ai-voice-toggle|requestVoskDownload/.test(adminJs));
     check('관리자 화면의 위치 권한 줄은 그대로 있다', /ai-perm-gps/.test(adminJs) && /wire\(Geo, 'location'/.test(adminJs));
-    const asJs = fs.readFileSync(path.join(root, 'client', 'js', 'assistant', 'assistant.js'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
-    check('AI 비서 페이지 코드에 마이크 입력이 없다', !/getUserMedia|MediaRecorder|SpeechRecognition|requestVoskDownload|api\/assistant\/transcribe/.test(asJs));
-    const asRoute = fs.readFileSync(path.join(root, 'local_server', 'routes', 'assistant.js'), 'utf8');
-    check('서버에 받아쓰기 주소가 없다', !/router\.post\('\/api\/assistant\/transcribe'/.test(asRoute));
+    // (AI 비서 페이지·서버 주소 검사는 2026-12-07 AI 비서 기능 삭제와 함께 뺐다 — 파일이 없는지를 본다)
+    check('AI 비서 페이지·서버 파일이 없다', !fs.existsSync(path.join(root, 'client', 'js', 'assistant', 'assistant.js')) && !fs.existsSync(path.join(root, 'local_server', 'routes', 'assistant.js')));
     // 옛 시험용 APK 에 남은 상시 청취 서비스를 끄는 정리 코드 — 새 APK·스토어판에서는 아무 일도 하지 않아야 한다.
     const tail = src.slice(src.indexOf('// [음성 비서 삭제 2026-11-19]'), src.indexOf('// [위치기반 특보 #1]'));
     const runCleanup = (plugins) => { const calls = []; const c = { window: { Capacitor: { Plugins: plugins(calls) } }, console: { warn: (...x) => calls.push('warn:' + x.join(' ')) }, Promise }; vm.createContext(c); vm.runInContext(tail, c); return calls; };

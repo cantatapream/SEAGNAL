@@ -5,7 +5,7 @@
  * ----------------------------------------------------------------------------
  * [연계]
  *  - 사용하는 파일 : admin_collect.js·admin_survey.js·admin_report.js·admin_bulletin_watch.js(특보 관리 → 통보문 관찰)·admin_location_status.js·admin_data_status.js·admin_station_briefing.js(AI → AI 브리핑) (각 탭 렌더러), push/alert_push.js(특보 알림 모달), admin/pagination_helper.js
- *  - 서버 API      : /api/admin/login·maintenance*·work-mode·device-status 등 /api/admin/* 다수, /api/assistant/ask, /api/stats/*, /api/push-*
+ *  - 서버 API      : /api/admin/login·maintenance*·work-mode·device-status 등 /api/admin/* 다수, /api/stats/*, /api/push-*
  *  - 마크업        : index2.html 관리자 센터 모달 (#admin-modal, #alert-admin-inner-content, #ait-* 등)
  *  - 나를 쓰는 곳  : admin_trigger.js·notice/board/promo.js(showUnifiedLoginModal 트리거), core/backbutton.js
  * ============================================================================
