@@ -33,6 +33,11 @@ const fs = require('fs');
 const path = require('path');
 const multer = require('multer');
 const { DATA_DIR, UPLOAD_DIR, FILES } = require('../config/server_config');
+// ★2026-12-07 관리자만 쓰는 주소(전체 목록·답변·삭제·차단 등록/목록/해제)는 관리자 확인(X-Admin-Token)을 받는다.
+//   그전에는 주소만 알면 누구나 남을 차단하거나 차단을 풀고, 제보를 지울 수 있었다.
+//   사용자가 쓰는 길(제보 접수·내 제보 보기·답변 확인·차단 여부 확인·건수)은 그대로 열어 둔다.
+//   [연계] services/admin_auth.js requireAdminToken · 화면 짝: client/js/admin/admin.js fetch 래퍼(isReportAdminApi) · 시험 scripts/test_report_admin_guard.js
+const { requireAdminToken, verifyToken } = require('../services/admin_auth');
 
 // [Lazy] Firebase Admin (푸시 알림용)
 //   기존: 파일 상단에서 require('firebase-admin') → startup require 체인에서 ~3초 소요.
@@ -239,6 +244,12 @@ router.get('/api/reports', (req, res) => {
     const reports = getReports();
     const { status, category, deviceId } = req.query;
 
+    // 기기 id 없이 부르면 모든 사람의 제보가 나온다 — 그건 관리자만(2026-12-07). 내 기기 것만 볼 때는 그대로 연다.
+    if (!deviceId) {
+        const token = req.get('X-Admin-Token') || '';
+        if (!verifyToken(token)) return res.status(401).json({ error: '관리자 인증이 필요합니다. 다시 로그인하세요.', code: 'ADMIN_AUTH_REQUIRED' });
+    }
+
     let filtered = reports;
     if (deviceId) {
         filtered = filtered.filter(r => r.deviceId === deviceId);
@@ -296,7 +307,7 @@ router.get('/api/reports/pending-count', (req, res) => {
 // isRead를 true로 설정하여 뱃지 카운트에서 제외합니다.
 // 이미 읽은 제보를 다시 호출해도 오류 없이 성공 응답합니다(멱등성 보장).
 // ============================================================================
-router.patch('/api/reports/:id/read', (req, res) => {
+router.patch('/api/reports/:id/read', requireAdminToken, (req, res) => {
     const { id } = req.params;
     const reports = getReports();
     const report = reports.find(r => r.id === id);
@@ -440,7 +451,7 @@ router.get('/api/reports/:id/download/:filename', (req, res) => {
 // ============================================================================
 // 답변 작성 (POST /api/reports/:id/answer)
 // ============================================================================
-router.post('/api/reports/:id/answer', (req, res) => {
+router.post('/api/reports/:id/answer', requireAdminToken, (req, res) => {
     answerUpload(req, res, async (err) => {
         if (err) {
             if (err.code === 'LIMIT_FILE_SIZE') return res.status(400).json({ error: '파일 크기는 5MB 이하만 가능합니다.' });
@@ -556,7 +567,7 @@ router.post('/api/reports/:id/user-comment', (req, res) => {
  * [연계] admin_report.js → 관리자 제보 상세 화면의 추가 답변 작성란
  * [연계] report_user.js → 사용자 제보 상세에서 추가 답변 표시
  */
-router.post('/api/reports/:id/additional-answer', async (req, res) => {
+router.post('/api/reports/:id/additional-answer', requireAdminToken, async (req, res) => {
     const { answer, sendPush: pushFlag } = req.body;
     if (!answer) return res.status(400).json({ error: '추가 답변 내용을 입력해주세요.' });
 
@@ -587,7 +598,7 @@ router.post('/api/reports/:id/additional-answer', async (req, res) => {
 // ============================================================================
 // 제보 삭제 (DELETE /api/reports/:id)
 // ============================================================================
-router.delete('/api/reports/:id', (req, res) => {
+router.delete('/api/reports/:id', requireAdminToken, (req, res) => {
     let reports = getReports();
     const report = reports.find(r => r.id === req.params.id);
     if (!report) return res.status(404).json({ error: '제보를 찾을 수 없습니다.' });
@@ -606,7 +617,7 @@ router.delete('/api/reports/:id', (req, res) => {
 // ============================================================================
 // 일괄 삭제 (POST /api/reports/bulk-delete)
 // ============================================================================
-router.post('/api/reports/bulk-delete', (req, res) => {
+router.post('/api/reports/bulk-delete', requireAdminToken, (req, res) => {
     const { ids } = req.body;
     if (!ids || !Array.isArray(ids) || ids.length === 0) {
         return res.status(400).json({ error: '삭제할 제보 ID 목록이 필요합니다.' });
@@ -631,7 +642,7 @@ router.post('/api/reports/bulk-delete', (req, res) => {
 // ============================================================================
 // 차단 등록 (POST /api/blocks)
 // ============================================================================
-router.post('/api/blocks', (req, res) => {
+router.post('/api/blocks', requireAdminToken, (req, res) => {
     const { deviceId, type, reason, duration } = req.body;
 
     if (!deviceId || !type || !reason || !duration) {
@@ -685,7 +696,7 @@ router.post('/api/blocks', (req, res) => {
 // ============================================================================
 // 차단 목록 조회 (GET /api/blocks)
 // ============================================================================
-router.get('/api/blocks', (req, res) => {
+router.get('/api/blocks', requireAdminToken, (req, res) => {
     const blocks = getBlocks();
     const { type } = req.query;
 
@@ -700,7 +711,7 @@ router.get('/api/blocks', (req, res) => {
 // ============================================================================
 // 차단 해제 (DELETE /api/blocks/:deviceId/:type)
 // ============================================================================
-router.delete('/api/blocks/:deviceId/:type', (req, res) => {
+router.delete('/api/blocks/:deviceId/:type', requireAdminToken, (req, res) => {
     const { deviceId, type } = req.params;
     const validTypes = ['report', 'app', 'tide'];
     if (!validTypes.includes(type)) {

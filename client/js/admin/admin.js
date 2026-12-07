@@ -160,7 +160,10 @@ window.fetch = function adminAwareFetch(input, init) {
     //   주소의 경로만 보고 고른다(예: 남의 서버 https://x/api/upload · /api/other?next=/api/upload 에는 안 붙음) — 독립 검토 지적.
     const sameOrigin = !/^(?:[a-z][a-z0-9+.-]*:)?\/\//i.test(url) || url.indexOf(window.location.origin + '/') === 0;
     const isContentWriteApi = (method === 'POST' || method === 'DELETE') && sameOrigin && /(?:^|\/)api\/(?:promo|notices?|boards|upload|upload-file)(?:\/[^\/]+)?$/.test(url.split(/[?#]/)[0]);
-    const isAdminApi = url.indexOf('/api/admin/') !== -1 || url.indexOf('/api/surveys/backup/') !== -1 || isPushAdminApi || isContentWriteApi;
+    // ★2026-12-07 제보·댓글 신고·차단 주소 중 관리자만 쓰는 것이 관리자 확인을 받게 됐다(routes/report.js · comment_report.js).
+    //   사용자가 쓰는 길(제보 접수·내 제보·차단 여부 확인·건수)에도 붙지만, 그 길은 열쇠를 보지 않아 해가 없다.
+    const isReportAdminApi = sameOrigin && /(?:^|\/)api\/(?:reports|comment-reports|blocks)(?:\/|$)/.test(url.split(/[?#]/)[0]);
+    const isAdminApi = url.indexOf('/api/admin/') !== -1 || url.indexOf('/api/surveys/backup/') !== -1 || isPushAdminApi || isContentWriteApi || isReportAdminApi;
     const isExempt = isAdminApi && (
         url.indexOf('/api/admin/login') !== -1 ||
         url.indexOf('/api/admin/maintenance-bypass-verify') !== -1
@@ -3999,13 +4002,22 @@ async function renderMaintenanceWorkTab(container) {
     container.innerHTML = '<div style="text-align:center;padding:40px;color:#64748b;"><i class="fa-solid fa-circle-notch fa-spin"></i> 로딩 중...</div>';
 
     let config = { active: false, content: '', estimatedEnd: '', startedAt: null };
+    // ★2026-12-07 상태를 못 읽으면 「미활성」으로 그리지 않는다 — 실제로 켜져 있어도 꺼진 것처럼 보이고,
+    //   그 상태로 누르면 엉뚱한 쪽으로 바뀐다. 점검 모드 탭(renderMaintenanceFullTab)과 같은 처리.
+    let readFail = '';
     try {
         const res = await fetch('/api/admin/work-mode');
         if (res.ok) config = await res.json();
+        else readFail = '서버 응답 ' + res.status;
     } catch (e) {
-        // ★조용히 넘어가지 않는다 (3-44). 지금 상태를 못 읽었는데 **기본값(꺼짐)으로 그린다** —
-        //   실제로 켜져 있어도 화면엔 꺼진 것처럼 보이고, 그 상태로 누르면 **엉뚱한 쪽으로 바뀐다.**
-        console.warn('[관리자] 작업 모드 상태 조회 실패 — 기본값(꺼짐)으로 그린다. 누르기 전에 새로고침할 것:', e && e.message);
+        readFail = (e && e.message) || '연결 실패';
+    }
+    if (readFail) {
+        container.innerHTML = '<div style="padding:24px;text-align:center;color:#fca5a5;line-height:1.7;">'
+            + '<i class="fa-solid fa-triangle-exclamation"></i> 운영 병행 모드 상태를 읽지 못했습니다 (' + readFail + ').<br>'
+            + '<span style="color:#94a3b8;font-size:0.85rem;">지금 켜져 있는지 꺼져 있는지 알 수 없습니다.</span><br>'
+            + '<button onclick="renderMaintenanceWorkTab(document.getElementById(\'maint-subtab-body\'))" style="margin-top:12px;padding:10px 18px;background:#3b82f6;color:#fff;border:none;border-radius:8px;cursor:pointer;font-weight:700;">다시 읽기</button></div>';
+        return;
     }
 
     const statusColor = config.active ? '#f59e0b' : '#22c55e';
@@ -4089,15 +4101,13 @@ window.saveWorkModeContent = async function () {
 };
 
 window.toggleWorkMode = async function () {
-    let config = { active: false };
+    let config = null;
     try {
         const res = await fetch('/api/admin/work-mode');
         if (res.ok) config = await res.json();
-    } catch (e) {
-        // ★조용히 넘어가지 않는다 (3-44). 지금 상태를 못 읽었는데 **기본값(꺼짐)으로 그린다** —
-        //   실제로 켜져 있어도 화면엔 꺼진 것처럼 보이고, 그 상태로 누르면 **엉뚱한 쪽으로 바뀐다.**
-        console.warn('[관리자] 작업 모드 상태 조회 실패 — 기본값(꺼짐)으로 그린다. 누르기 전에 새로고침할 것:', e && e.message);
-    }
+    } catch (e) { /* 아래에서 알린다 */ }
+    // ★2026-12-07 지금 상태를 모르면 켜고 끄지 않는다(모르는 채로 누르면 반대로 바뀔 수 있다).
+    if (!config) { alert('운영 병행 모드 상태를 읽지 못해 바꾸지 않았습니다. 잠시 뒤 다시 눌러 주세요.'); return; }
 
     const newActive = !config.active;
     const content = document.getElementById('work-mode-content').value.trim();
