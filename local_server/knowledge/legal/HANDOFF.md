@@ -1544,6 +1544,14 @@ reach_eval 20→**18** · xref 0. **기준선은 하나도 건드리지 않았�
 ## 작업 로그 (append-only · 최신이 위)
 > 형식: `### [YYYY-MM-DD HH:MM KST] 🟢착수 / ✅완료 — 제목` + 무엇을·어떻게·진행률·다음.
 
+### [2026-12-07 11:53 KST] ✅완료 — 관리자 센터 정리 2차 — 관리자 전용 주소 잠금·조용한 실패·운영 병행 모드
+①routes/report.js·comment_report.js 의 관리자 전용 주소(제보 전체 목록(deviceId 없을 때)·읽음·답변·추가 답변·삭제·일괄 삭제·차단 등록/목록/해제·댓글 신고 목록/처리)에 requireAdminToken. 사용자용(제보 접수·내 제보·제보 하나·첨부·답변 확인·건수·차단 여부 확인·신고 접수)은 그대로 연다. 화면 짝 admin.js fetch 래퍼 isReportAdminApi. ②제보 삭제·일괄 삭제·차단 해제 거절 시 알림, 읽음 처리 거절 시 읽음으로 안 그림. ③운영 병행 모드 상태 못 읽으면 읽기 실패 표시+토글 중단. 검증: 로컬 서버 실측(열쇠 없이 401·사용자용 200·로그인 후 200), test_report_admin_guard 8 PASS(SUITES 등록), 독립 검토(sonnet) 결함 0·지적 1건 반영, verify_all 최종 코드로 완주 '✅ 전체 검증 통과'. ★주황 띠(app_init.js showAdminAlertBanner)는 지우지 않음 — 앞서 '갈 곳 없는 코드'라 한 것은 오판, 수집 실패·검토 필요 미확인 건이 있을 때 뜨는 살아 있는 알림(목록은 알림 탭→오류 로그). 삭제 여부 사용자 판단 대기. 후속 과제: GET /api/reports/:id 가 열려 있고 번호(rpt_날짜_000~999)가 추측 가능 — 소유 확인 붙이려면 report_user.js 함께 수정. 브랜치 claude/festive-tesla-k7ie2s 푸시됨, 머지는 사용자 지시 대기.
+
+
+### [2026-12-07 11:17 KST] 🟢착수 — 관리자 센터 정리 2차 — 인증 없는 창구 잠그기·조용한 실패 2곳·주황 띠 삭제
+①/api/comment-reports·/api/blocks 중 관리자만 써야 하는 것에 관리자 인증을 건다(일반 사용자가 쓰는 신고 접수·차단 여부 조회는 열어 둔다 — 호출처를 먼저 전수 확인) ②운영 병행 모드 상태 못 읽으면 '꺼짐' 표시되는 것, 제보 삭제·차단 해제 실패가 조용한 것 수정 ③app_init.js 주황 띠 삭제(연계 확인 후). 검사 추가 후 verify_all 통과까지.
+
+
 ### [2026-12-07 10:58 KST] ✅완료 — 관리자 센터 정리 — 화면 3개 삭제 + 말과 동작이 다르던 7곳 수정
 삭제: 장부 탭·특보 수정 탭(서버 /api/admin/manual-alert·manual-alert-release·weather-alerts-json 포함)·통보문 관찰의 AI 시험 상자 4개. 서버 services/bulletin_ai_trial.js 와 /api/admin/bulletin-ai-trial* 는 bulletin_ai_live·bulletin_admin_decide·ai_compare_trial 이 쓰므로 유지. 수정 7곳: ①댓글 신고 「작성자 차단」이 실제로 차단(신규 GET /api/admin/comment-author/:commentId) ②점검 선택 차단 0개면 시작·저장 막음 ③특보 수정 푸시 확인 없음=삭제로 해소 ④공지 저장 확인창+연타 잠금 ⑤설문 종료·게시·삭제 res.ok 확인 ⑥제보·댓글 신고·차단 목록 실패 시 '없음' 대신 실패 안내+다시 읽기 ⑦점검 모드 상태 못 읽으면 '꺼짐' 대신 읽기 실패 표시. 검증: verify_all.sh 최종 코드로 완주 '✅ 전체 검증 통과'(V4 simulate 사라진 전역함수 0, 신규 test_admin_tidy 50 PASS, SUITES 등록). 독립 검토(sonnet) 지적 3건 반영. 브랜치 claude/festive-tesla-k7ie2s 푸시됨, PR·머지는 사용자 지시 대기. 미수정(사용자 판단 대기): /api/comment-reports·/api/blocks 가 관리자 인증 없이 열림(기존부터), 운영 병행 모드의 같은 '꺼짐' 패턴, 제보 삭제·차단 해제 조용한 실패, app_init.js 주황 띠(사용자: 본 적 없음). 상세 client/js/admin/README.md 「관리자 센터 정리 (2026-12-07)」.
 

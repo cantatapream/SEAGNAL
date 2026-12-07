@@ -364,6 +364,8 @@ window._bulkDeleteReports = async function () {
         if (res.ok) {
             alert(`${ids.length}건 삭제되었습니다.`);
             await loadReportList();
+        } else {
+            alert('삭제하지 못했습니다 (서버 응답 ' + res.status + '). 제보는 그대로 있습니다.');
         }
     } catch (e) { alert('삭제 실패: ' + e.message); }
 };
@@ -653,7 +655,9 @@ window._showReportDetail = async function (id) {
     // - 로컬 배열도 즉시 업데이트 → 목록 돌아왔을 때 뱃지 즉시 반영
     if (!report.isRead) {
         try {
-            await fetch(CONFIG.API_BASE + '/api/reports/' + id + '/read', { method: 'PATCH' });
+            const readRes = await fetch(CONFIG.API_BASE + '/api/reports/' + id + '/read', { method: 'PATCH' });
+            // 서버가 거절했으면(관리자 확인 만료 등) 읽음으로 그리지 않는다 — 서버에는 안 남았다(2026-12-07 독립 검토).
+            if (!readRes.ok) throw new Error('서버 응답 ' + readRes.status);
             report.isRead = true; // 로컬 상태 즉시 반영
             // 헤더 봉투 뱃지도 즉시 갱신
             if (typeof window.updateReportBadge === 'function') window.updateReportBadge();
@@ -1251,6 +1255,8 @@ window._deleteReport = async function (reportId) {
             alert('삭제되었습니다.');
             const body = document.getElementById('unified-admin-body');
             if (body) await renderUnifiedReportContent(body);
+        } else {
+            alert('삭제하지 못했습니다 (서버 응답 ' + res.status + '). 제보는 그대로 있습니다.');
         }
     } catch (e) { alert('삭제 실패: ' + e.message); }
 };
@@ -1484,6 +1490,8 @@ window._unblockUser = async function (deviceId, type) {
         if (res.ok) {
             alert('차단이 해제되었습니다.');
             await loadBlockList();
+        } else {
+            alert('차단을 해제하지 못했습니다 (서버 응답 ' + res.status + '). 차단은 그대로입니다.');
         }
     } catch (e) { alert('해제 실패: ' + e.message); }
 };
