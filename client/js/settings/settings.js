@@ -637,6 +637,9 @@ function openSettingsModal() {
     //   관리자 모드를 막 켰을 수 있으므로 판정을 다시 받는다(받으면 applyVisibility 가 이 칸을 다시 그린다). 이 칸은 누르는 즉시 적용 — 아래 스냅샷과 무관.
     //   [연계] js/forecast/station-briefing/station_briefing.js renderSettings·refresh
     if (window.StationBriefing) { window.StationBriefing.renderSettings(); window.StationBriefing.refresh(); }
+    // [웹 푸시 관리자 시험 2026-12-06] 앱이 아닌 브라우저 + 관리자 열쇠가 유효할 때만 「관심해역」 탭 맨 위에 구독 카드가 보인다(일반 사용자·앱은 그대로).
+    //   [연계] js/push/web_push.js initSettingsCard
+    if (window.WebPushTest) window.WebPushTest.initSettingsCard();
 
     // 스냅샷 저장 (initNotificationUI 이후에 생성해야 localStorage 최신 값 기준)
     UserSettings._snapshot = JSON.parse(JSON.stringify(UserSettings.settings));

@@ -2620,6 +2620,11 @@
     <link rel="icon" type="image/png" sizes="48x48" href="./assets/android-launchericon-48-48.png">
     <link rel="icon" type="image/png" sizes="96x96" href="./assets/android-launchericon-96-96.png">
     <link rel="apple-touch-icon" sizes="192x192" href="./assets/android-launchericon-192-192.png">
+    <!-- [웹 푸시 관리자 시험 2026-12-06] 홈 화면 추가용 설정 파일 연결 — 아이폰은 「홈 화면에 추가」한 아이콘(이 파일의 display:standalone)에서만 웹 푸시가 된다.
+         이 연결로 안드로이드 브라우저가 「앱 설치」를 스스로 권할 수 있어, 그 권유는 띄우지 않게 한다(사용자 2026-12-06 「추천대로」 — 브라우저 메뉴의 「홈 화면에 추가」는 그대로 된다).
+         앱(안드로이드 패키지)의 화면에는 영향이 없다. -->
+    <link rel="manifest" href="/manifest.json">
+    <script>window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); });</script>
 
     <!-- Fonts (자체 호스팅 — A안 단위 2-C 적용)
          이전: Google Fonts 외부 CDN (fonts.googleapis.com / fonts.gstatic.com)
@@ -2647,7 +2652,7 @@
     <link rel="stylesheet" href="/assets/vendor/fonts/fonts.css">
 
     <!-- Styles -->
-    <link rel="stylesheet" href="style.css?v=MdSumBox_20261205">
+    <link rel="stylesheet" href="style.css?v=CctvStale_20261207">
     <link rel="stylesheet" href="splash.css?v=Lifevest_20261120">
 
 
@@ -5729,7 +5734,7 @@
     <script src="js/forecast/alerts/alert_history.js?v=ZoneSplit2_20261128"></script>
     <script src="js/forecast/alerts/render_coastal.js"></script>
     <script src="js/forecast/alerts/marine.js?v=20261018sb20"></script>
-    <script src="js/settings/settings.js?v=ZoneSplit2_20261128"></script>
+    <script src="js/settings/settings.js?v=WebPushTest_20261206"></script>
     <script src="js/location-alert/location_alert_core.js"></script>
     <script src="js/location-alert/location_alert_background.js"></script>
     <script src="js/location-alert/location_alert_runtime.js"></script>
@@ -5790,8 +5795,8 @@
     <script src="js/ocean-map/map/ocean_northup.js"></script>
     <script src="js/ocean-map/observation/ocean_buoy.js?v=Glide_20261206"></script>
     <!-- 조석 지점(바다타임 지점 구역·핀 · 지점 조석 · 월별 물때) — [전체 메뉴] 「조석」 스위치 -->
-    <script src="js/ocean-map/layers/tide_points_layer.js?v=20261205r"></script>
-    <script src="js/ocean-map/warnings/ocean_warn_zone.js?v=ZoneLabelTri_20261128"></script>
+    <script src="js/ocean-map/layers/tide_points_layer.js?v=20261207a"></script>
+    <script src="js/ocean-map/warnings/ocean_warn_zone.js?v=ZoneRetry_20261207"></script>
     <!-- 태풍 진로/예보 오버레이 + 재생 애니메이션 (의존: ocean_map.js + /api/typhoon) -->
     <script src="js/typhoon/ocean_typhoon.js?v=NoDebug_20261123"></script>
     <!-- 활성 특보 색칠 모듈 (5개 파일 분할, 의존: ocean_warn_zone.js + data.js + ocean_map.js) -->
@@ -5832,9 +5837,9 @@
     <script src="js/admin/pagination_helper.js"></script>
     <!-- 사용량 통계 기능 키 → 한글 이름표(화면·CSV 공용). admin_collect.js 보다 먼저 -->
     <script src="js/shared/utils/usage_keys.js?v=TidePt_20261205c"></script>
-    <script src="js/admin/admin.js?v=PromoGuard_20261206"></script>
+    <script src="js/admin/admin.js?v=AdminGuard_20261207"></script>
     <!-- [데이터 수집현황] 점검 탭 하위 화면(수집 목록·현재 원천 상태·오류·복구 이력). admin.js 의 renderAiForecastSubtab 을 쓰므로 그 뒤 -->
-    <script src="js/admin/admin_data_status.js"></script>
+    <script src="js/admin/admin_data_status.js?v=CctvStatus_20261207"></script>
     <!-- [AI 브리핑] AI 탭 하위 탭(활동지점 안전 브리핑 생성 방식·모델·노출 범위·상태·미리보기). admin.js switchAiSubTab 이 부른다 -->
     <script src="js/admin/admin_station_briefing.js?v=20261120autofix"></script>
     <!-- 관리자 → 「조석」 탭(다음 해 조석 1년치 수집 게이지·검토 하위 탭 — 2026-11-29) — admin.js switchUnifiedAdminTab('tide') 이 부른다 -->
@@ -5843,11 +5848,11 @@
     <script src="js/admin/admin_bulletin_ai.js?v=AiCmp_20261123b"></script>
     <!-- 게시판 관리 → 어황정보·오늘의 뉴스 칸(2026-11-21 시안 8-2·8-3) — admin_collect.js switchNhubAdminTab 이 부른다 -->
     <script src="js/admin/admin_news_hub.js?v=NHub_20261121"></script>
-    <script src="js/admin/admin_collect.js?v=EscPushGuard_20261206"></script>
-    <script src="js/admin/admin_survey.js"></script>
-    <script src="js/admin/admin_report.js"></script>
+    <script src="js/admin/admin_collect.js?v=AdminTidy_20261207"></script>
+    <script src="js/admin/admin_survey.js?v=AdminTidy_20261207"></script>
+    <script src="js/admin/admin_report.js?v=AdminGuard_20261207"></script>
     <!-- [통보문 관찰] 관리자 센터 특보 관리 → 통보문 관찰 탭(관찰기록·참고사항 AI 시험, 2026-11-15) -->
-    <script src="js/admin/admin_bulletin_watch.js?v=Decide_20261201"></script>
+    <script src="js/admin/admin_bulletin_watch.js?v=AdminTidy_20261207"></script>
     <!-- [통보문 관리자 결정] 통보문 관찰 탭 맨 위 「관리자 확인 필요」 상자·건 화면(2026-12-01) -->
     <script src="js/admin/admin_bulletin_decide.js?v=Decide_20261201"></script>
     <!-- [위치 기반] 관리자 센터 위치 기반 탭: 이 기기 수집 GPS 위치 + 해상/육상 + 지도 팝업 -->
@@ -5855,10 +5860,12 @@
     <!-- [구역 편집] 이제 모달 탭이 아니라 /admin_zone_editor.html 독립 페이지로 분리(admin.js 의
          "구역 편집" 버튼이 새 창으로 엶) — admin_zone_editor.js 는 그 페이지가 직접 로드하므로
          여기서는 더 이상 스크립트를 얹지 않는다 -->
-    <script src="js/engagement/report_user.js"></script>
+    <script src="js/engagement/report_user.js?v=ReportOwn_20261207"></script>
     <script src="js/engagement/survey_user.js?v=Launch3_20261205"></script>
     <script src="js/settings/zone_guide.js?v=ZoneSplit2_20261128"></script>
-    <script src="js/push/alert_push.js?v=HistSave_20261206"></script>
+    <!-- 웹 푸시 관리자 시험(설정 창 카드 + 직접 발송 탭의 시험 기기 목록) — admin.js 다음 · alert_push.js 이전 -->
+    <script src="js/push/web_push.js?v=WebPushDiag_20261207"></script>
+    <script src="js/push/alert_push.js?v=WebPushTest_20261206"></script>
     <script src="js/shared/ui/ui_modal.js"></script>
     <!-- 내 위치(GPS) 버튼 진행 토스트 — 「위치정보를 확인하고 있어요」 스피너 → 초록 체크 → fade out (2026-11-18)
          버튼을 누를 때 호출되므로 위치 버튼 처리 파일들보다 늦게 로드돼도 된다. -->
@@ -5866,7 +5873,7 @@
     <!-- 날짜칸(type=date·datetime-local)을 누르면 기본 달력 대신 휠(년·월·일[·시·분]) 선택기 (2026-11-18)
          문서 전체에서 누름을 가로채므로 날짜칸을 만드는 파일들보다 늦게 로드돼도 된다. -->
     <script src="js/shared/ui/wheel_date_picker.js?v=20261118wdp2"></script>
-    <script src="js/core/app_init.js?v=SplashVer_20261120"></script>
+    <script src="js/core/app_init.js?v=NoBanner_20261207"></script>
     <script src="js/core/backbutton.js?v=ZoneBulletinBack_20261118"></script>
     <!-- AI 비서 바로가기 딥링크(?assistant=ocean&layer=...) → 해양종합정보 레이어 자동 활성화 -->
     <script src="js/assistant/assistant_deeplink.js?v=Patch_20260706_01"></script>
@@ -5888,8 +5895,8 @@
          [주의] index1(index.html) 은 변함없이 cctv1~7.js 전체를 로드함.
          ================================================================ -->
     <script src="js/ocean-map/cctv/cctv1.js"></script>
-    <script src="js/ocean-map/cctv/cctv4.js"></script>
-    <script src="js/ocean-map/cctv/ocean_cctv.js?v=CctvDown_20261206"></script>
+    <script src="js/ocean-map/cctv/cctv4.js?v=CctvStale_20261207"></script>
+    <script src="js/ocean-map/cctv/ocean_cctv.js?v=CctvStale_20261207"></script>
 
     <!-- AI 챗봇: 관리자 검토센터+법령 챗봇 · ai-chat-section 렌더 (index2_patch 앞) -->
     <script src="js/ai-chat/ai_chat.js"></script>
@@ -6610,6 +6617,8 @@
 
                 <!-- 1. 관심 해역 설정 탭 -->
                 <div id="tab-zones" class="settings-tab-content active">
+                    <!-- 웹 푸시 구독 카드(관리자 시험) — 앱이 아닌 브라우저 + 관리자 열쇠가 유효할 때만 js/push/web_push.js initSettingsCard 가 채우고 보인다 -->
+                    <div id="web-push-test-card" hidden></div>
                     <div id="interest-area-card"
                         style="margin: 15px; background: rgba(30, 41, 59, 0.4); border-radius: 12px; border: 1px solid rgba(255, 255, 255, 0.08); overflow: hidden; backdrop-filter: blur(10px);">
                         <div style="padding: 18px 18px 12px 18px; border-bottom: 1px solid rgba(255, 255, 255, 0.05);">

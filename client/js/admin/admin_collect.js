@@ -1955,10 +1955,22 @@ async function renderUnifiedNoticeContent(container) {
             isActive: true
         };
         if (!payload.title || !payload.content) return alert('내용을 입력하세요.');
-        const res = await fetch(CONFIG.API_BASE + '/api/notices', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
-        if (res.ok) { alert('저장되었습니다.'); refreshUnifiedNoticeList(); }
-        // 2026-12-06 공지 저장이 관리자만(routes/content.js requireContentAdmin)이 됐다 — 종전에는 실패해도 아무 표시가 없었다.
-        else alert(res.status === 401 ? '관리자 확인이 되지 않아 저장하지 못했습니다.\n앱을 닫았다 다시 열고 관리자 로그인을 한 다음 다시 해 주세요.' : '저장 실패');
+        // 2026-12-07 관리자 화면 검토 — ①모든 사용자에게 바로 뜨는 조작이라 한 번 묻는다 ②연달아 눌러 공지가 둘 생기지 않게 잠근다
+        //   (새 공지 id 가 Date.now() 라 두 번 누르면 두 건이 됐다) ③망 오류를 조용히 넘기지 않는다.
+        if (window._noticeSaving) return;
+        if (!confirm('이 공지를 저장할까요?\n\n저장하면 모든 사용자에게 앱 시작 팝업으로 바로 뜹니다.\n제목: ' + payload.title)) return;
+        window._noticeSaving = true;
+        try {
+            const res = await fetch(CONFIG.API_BASE + '/api/notices', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+            if (res.ok) { alert('저장되었습니다.'); refreshUnifiedNoticeList(); }
+            // 2026-12-06 공지 저장이 관리자만(routes/content.js requireContentAdmin)이 됐다 — 종전에는 실패해도 아무 표시가 없었다.
+            else alert(res.status === 401 ? '관리자 확인이 되지 않아 저장하지 못했습니다.\n앱을 닫았다 다시 열고 관리자 로그인을 한 다음 다시 해 주세요.' : '저장 실패');
+        } catch (e) {
+            console.warn('[admin_collect] 공지 저장 요청 실패:', e && e.message);
+            alert('서버에 닿지 못해 저장하지 못했습니다. 잠시 뒤 다시 눌러 주세요.\n(' + ((e && e.message) || '') + ')');
+        } finally {
+            window._noticeSaving = false;
+        }
     };
 
     // 게시글 목록 로드 (공지 연결용) - 전체 로드 + 검색 필터
@@ -5601,6 +5613,31 @@ function _renderCloudinaryCard(cData) {
 }
 
 /**
+ * 게시물 사본 줄 — 서버가 게시물 파일만 「글은 매일 · 사진은 한 번만」 나눠 올린다(2026-12-06, 아무것도 지우지 않는다).
+ * 사용자 「혹시 지우지 않고 고밀도로 압축해서 보관하는 방법은 있니?」 → 「2로」.
+ * 나눠 올리기가 안 되고 있으면 주황 경고로 바꾼다 — 조용한 것이 「이상 없음」처럼 보이지 않게:
+ *   아직 한 번도 안 됨 · 통째 사본이 더 최근(나누기에 실패해 통째로 올린 날) · 최근 백업에 게시물 사본이 없음
+ *   · 마지막 저장이 이틀 넘게 전(promoSlimAgeDays ≥ 2 — 백업이 아예 멈춘 것. 00:05 전에는 어제 것이 마지막이라 1 까지는 정상).
+ * 예: { promoSlimLatest: '2026-12-07', promoWholeLatest: '2026-12-06', promoImages: 99, latestBackup: '2026-12-07' }
+ *   → 「게시물 사본 — 글은 매일 · 사진 99장은 한 번만 저장 · 마지막 저장 2026-12-07 · 지우지 않고 전부 보관」
+ * 옛 서버(값 없음)면 빈 문자열.
+ * @param {Object} gData /api/admin/storage-usage 응답의 gcs 객체
+ * @returns {string} HTML 문자열
+ * [연계] ← _renderGcsCard / 서버 routes/admin.js storage-usage(promoSlimLatest·promoWholeLatest·promoImages·promoSlimAgeDays) · cloud_backup.js backupPromoSplit
+ */
+function _renderGcsPromoLine(gData) {
+    if (!gData || typeof gData.promoSlimLatest !== 'string') return '';
+    const slim = gData.promoSlimLatest, whole = gData.promoWholeLatest || '';
+    let warn = '';
+    if (!slim) warn = `게시물 사본이 아직 새 방식(글은 매일 · 사진은 한 번만)으로 저장된 적이 없습니다 — 매일 00:05 백업 때 저장됩니다(통째 사본 마지막 날짜 ${whole || '없음'})`;
+    else if (whole > slim) warn = `게시물을 글·사진으로 나눠 저장하지 못해 통째로 저장했습니다(통째 저장 ${whole} · 마지막 나눠 저장 ${slim})`;
+    else if (gData.latestBackup && gData.latestBackup !== '-' && gData.latestBackup > slim) warn = `최근 백업(${gData.latestBackup})에 게시물 사본이 없습니다 — 마지막 저장 ${slim}`;
+    else if (gData.promoSlimAgeDays >= 2) warn = `게시물 사본이 ${gData.promoSlimAgeDays}일째 저장되지 않았습니다(매일 00:05 백업이 돌지 않은 것 같습니다) — 마지막 저장 ${slim}`;
+    const text = warn ? '⚠ ' + warn : `게시물 사본 — 글은 매일 · 사진 ${gData.promoImages}장은 한 번만 저장 · 마지막 저장 ${slim} · 지우지 않고 전부 보관`;
+    return `<div data-gcs-promo="${warn ? 'warn' : 'ok'}" style="margin-top:8px; font-size:0.72rem; line-height:1.5; color:${warn ? '#fbbf24' : '#94a3b8'};">${text}</div>`;
+}
+
+/**
  * Google Cloud Storage 현황 카드를 렌더링합니다.
  * - 사용 중이면: 저장 공간 게이지, 파일 수, 최근 백업 날짜 표시
  * - 미설정이면: "GCS가 설정되지 않았습니다" 안내
@@ -5641,6 +5678,7 @@ function _renderGcsCard(gData) {
                     <div style="font-size:1.1rem; font-weight:800; color:#fff;">${gData.latestBackup || '-'}</div>
                 </div>
             </div>
+            ${_renderGcsPromoLine(gData)}
         `;
     }
 

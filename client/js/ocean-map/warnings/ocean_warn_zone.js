@@ -534,6 +534,35 @@
     }
 
     /** 메인 특보구역 GeoJSON lazy fetch */
+    // ── 받기에 실패하면 다시 받는다 (2026-12-07) ─────────────────────────────
+    //   종전: 구역 자료 받기가 한 번 실패하면(서버가 다시 켜지는 순간·통신 끊김) 콘솔에만 적고 끝이라,
+    //   스위치는 켜져 있는데 구역선·색칠이 안 나왔고 스위치를 껐다 켜기 전에는 돌아오지 않았다.
+    //   사용자 2026-12-07 「특보해역 현황을 켰는데도 왜 구역선이 안나오지」 — 두 주소를 막고 열어 같은 화면을 재현함.
+    //   간격은 2초에서 두 배씩 늘려 30초까지(서버가 오래 내려가 있을 때 계속 두드리지 않게). 꺼져 있으면 받지 않는다.
+    var _retryTimer = null;
+    var _retryDelay = 2000;
+    /**
+     * 잠시 뒤 구역 자료를 다시 받는다(이미 예약돼 있거나 특보구역이 꺼져 있으면 아무것도 안 한다).
+     * 예: 받기 실패 → 2초 뒤 → 또 실패 → 4초 뒤 → … → 30초마다.
+     * [연계] ← _loadMain·_loadSub 의 실패 / → _loadMain·_loadSub(이미 받은 쪽은 스스로 건너뛴다) · 시험 scripts/test_warn_zone_retry.js
+     */
+    function _retryLoadSoon() {
+        if (_retryTimer || !_visible) return;
+        _retryTimer = setTimeout(function () {
+            _retryTimer = null;
+            if (!_visible) return;
+            _retryDelay = Math.min(_retryDelay * 2, 30000);
+            _loadMain(); _loadSub();
+        }, _retryDelay);
+    }
+    // 통신이 돌아오면 기다리지 않고 바로 다시 받는다
+    window.addEventListener('online', function () {
+        if (!_visible || (_loaded && _subLoaded)) return;
+        if (_retryTimer) { clearTimeout(_retryTimer); _retryTimer = null; }
+        _retryDelay = 2000;
+        _loadMain(); _loadSub();
+    });
+
     function _loadMain() {
         if (_loaded || _loading) return;
         _loading = true;
@@ -560,6 +589,7 @@
             .catch(function (err) {
                 _loading = false;
                 console.warn('[OceanWarnZone] 메인 GeoJSON 로드 실패:', err.message);
+                _retryLoadSoon();
             });
     }
 
@@ -591,6 +621,7 @@
             .catch(function (err) {
                 _subLoading = false;
                 console.warn('[OceanWarnZone] 자식 GeoJSON 로드 실패:', err.message);
+                _retryLoadSoon();
             });
     }
 

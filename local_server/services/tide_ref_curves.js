@@ -268,10 +268,14 @@ function listKeys() {
     return out;
 }
 
+/** 그 기준항의 1년치 곡선이 그 해(또는 앞뒤 해) 목록에 있나 — 없으면 재료가 있어도 못 만들어 TideBED 로 되돌아간다(진단용). 예: hasRefCurve('벽파진', 2026) → true · hasRefCurve('영광', 2026) → false
+ *  @param {string} name 기준항 이름 @param {number} year @returns {boolean}  [연계] ← services/tide_field_collector.js getAnchorReport / synthDay 와 같은 찾기 순서 */
+function hasRefCurve(name, year) { return [year, year - 1, year + 1].some(y => indexOf(y).has(norm(name))); }
+
 /** 시험용 — 파일 위치를 바꾸고 메모리를 비운다. */
 function _setPathsForTest(paramsFile, refRoot, volumeRoot) {
     PARAMS_FILE = paramsFile; REF_ROOT = refRoot; VOLUME_ROOT = volumeRoot || path.join(refRoot, '_volume'); _params = null; _why = null; _refCache.clear(); _index.clear();
     stats.synth = stats.learned = stats.refused = stats.noCurveDay = stats.fallbackWithParams = 0; stats.missingRef.clear(); stats.noCurveRef.clear(); stats.drift.length = 0;
 }
 
-module.exports = { learnParams, getParams, hasParams, markNoGrid, isNoGrid, synthDay, synthPages, refValue, getStats, listKeys, noteWhy, whyOf, keyOf, splitOf, _setPathsForTest };
+module.exports = { learnParams, getParams, hasParams, markNoGrid, isNoGrid, synthDay, synthPages, refValue, getStats, listKeys, noteWhy, whyOf, hasRefCurve, keyOf, splitOf, _setPathsForTest };
