@@ -26,6 +26,8 @@
  *   - js/cctv1.js  window.CCTV_PROVIDERS — 지점 데이터
  *   - js/cctv4.js  window.showCctvPopup  — 영상 팝업
  *   - js/ocean_map.js window.getOceanMap() — oceanMap 인스턴스 조회
+ *   - 서버 GET /api/cctv-status (routes/cctv_seafog.js ← services/cctv_status.js) — 안 나오는 CCTV 목록.
+ *     CCTV 를 켤 때마다 받아, 그 목록의 CCTV 는 금지 표시 마커(_buildDownStyle)로 그린다 [2026-12-06]
  *
  * [index1 무영향]
  *   - 기존 cctv1~7.js 코드 수정 없음
@@ -53,8 +55,13 @@
     var _cctvAllFeatures = null;
     /** CCTV 토글 활성 상태 (true 면 마커 표시 중) */
     var _cctvActive = false;
+    var LS_CCTV_ON = 'seagnal_cctv_visible';   // 켬 상태 저장 열쇠(앱을 다시 열어도 그대로 — _restoreOn)
     /** click/pointermove 리스너 바인딩 여부 (1회) */
     var _mapHooksBound = false;
+    /** 안 나오는 CCTV — { '기관키:cctvId': 사유 }. 서버가 30분마다 확인한 목록(_loadCctvStatus 가 채운다). 못 받았으면 빈 채(전부 보통 마커) */
+    var _cctvDown = {};
+    /** 멈춘 사진의 멈춘 시각 — { '기관키:cctvId': ISO }. 창(cctv4.js)이 「○월 ○일 ○○:○○에 멈춘 사진입니다」를 띄운다 [2026-12-07] */
+    var _cctvStale = {};
 
     // ──────────────────────────────────────────────────────────────
     // 안내사항 팝업(ⓘ) — 탭별 본문 정의
@@ -258,6 +265,7 @@
     //  feature.get('features') 같은 cluster 래핑 없음.
     function _buildSingleStyle(feature) {
         var name = feature.get('name') || '';
+        if (_cctvDown[feature.get('providerKey') + ':' + feature.get('cctvId')]) return _buildDownStyle(name);
         return [
             // [모바일 히트 영역 확장]
             // CCTV 아이콘(scale 0.07)이 작고 투명 픽셀이 많아 손가락 탭 hit 실패 방지용
@@ -286,6 +294,64 @@
             })
         ];
     }
+
+    /**
+     * 안 나오는 CCTV 의 마커 — 금지 표시(채우지 않은 빨간 원 + 대각선) 안에 CCTV 그림.
+     * 사용자 「안나오는 CCTV는 빨간 동그라미 안에 CCTV가 들어가있고 대각선 선이 그려진 그런 느낌으로 … 동그라미에 색 채우기는 되어있지 않도록
+     * 하고, 금지 표시처럼 말이야.」(2026-12-06)
+     * 예: _buildDownStyle('영진') → [누름 영역, CCTV 그림, 빨간 원, 대각선+이름] 네 겹
+     * 보통 마커는 그림의 아래 끝이 지점이지만, 여기는 원의 가운데가 지점이다(원·대각선·그림을 한 점에 겹치려고).
+     * @param {string} name - 지점 이름(마커 위 글자) @returns {ol.style.Style[]}
+     * [연계] ← _buildSingleStyle (_cctvDown 에 있는 CCTV 일 때) · 목록은 _loadCctvStatus
+     */
+    function _buildDownStyle(name) {
+        var red = new ol.style.Stroke({ color: '#ef4444', width: 2.5 });
+        return [
+            // 누름 영역 — 보통 마커와 같다
+            new ol.style.Style({ image: new ol.style.Circle({ radius: 38, fill: new ol.style.Fill({ color: 'rgba(0,0,0,0.02)' }) }) }),
+            // CCTV 그림 — 원(반지름 15) 안에 들어가게 조금 작게, 가운데 맞춤
+            new ol.style.Style({ image: new ol.style.Icon({ src: '/images/cctv_image.png', anchor: [0.5, 0.5], anchorXUnits: 'fraction', anchorYUnits: 'fraction', scale: 0.052 }) }),
+            // 빨간 원 — 채우지 않는다
+            new ol.style.Style({ image: new ol.style.Circle({ radius: 15, stroke: red }) }),
+            // 대각선(왼쪽 위 → 오른쪽 아래) + 이름
+            new ol.style.Style({
+                image: new ol.style.RegularShape({ points: 2, radius: 15, angle: -Math.PI / 4, stroke: red }),
+                text: new ol.style.Text({
+                    text: name,
+                    font: '600 11px "Noto Sans KR", sans-serif',
+                    fill: new ol.style.Fill({ color: '#ffffff' }),
+                    stroke: new ol.style.Stroke({ color: 'rgba(0,0,0,0.85)', width: 3 }),
+                    offsetY: -26
+                })
+            })
+        ];
+    }
+
+    /**
+     * 안 나오는 CCTV 목록을 서버에서 받아 마커를 다시 그린다. CCTV 를 켤 때마다 부른다(서버 응답은 5분 캐시).
+     * 예: 응답 {down:{'coastal:55':'사진이 352시간째 그대로'}} → 영진 마커가 금지 표시로 바뀐다
+     * 못 받으면 종전 목록을 그대로 둔다(처음이면 빈 목록 = 전부 보통 마커) — 모르는 것을 안 나온다고 그리지 않는다.
+     * @returns {void} [연계] ← _setCctvActive(on) · 서버 GET /api/cctv-status · → _buildSingleStyle 이 _cctvDown 을 본다
+     */
+    function _loadCctvStatus() {
+        fetch('/api/cctv-status').then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {
+            if (!j || !j.down) return;
+            _cctvDown = j.down;
+            _cctvStale = j.stale || {};
+            if (_cctvLayer) _cctvLayer.changed();
+        }).catch(function () { /* 못 받음 — 종전 목록 유지 */ });
+    }
+
+    /**
+     * 이 CCTV 의 사진이 멈춘 시각(ISO). 멈춘 곳이 아니거나 목록을 못 받았으면 null.
+     * 예: window.cctvStaleSince('coastal', 55) → '2026-11-20T23:38:13.000Z'
+     * 사용자 결정 ③(2026-12-07) 「금지 표시는 유지하고, 눌렀을 때 창에 ○월 ○일에 멈춘 사진입니다 안내」
+     * @param {string} providerKey @param {number|string} cctvId @returns {?string}
+     * [연계] ← cctv4.js showCctvPopup(멈춘 사진 안내 줄) · 값은 _loadCctvStatus 가 /api/cctv-status 의 stale 로 채운다
+     */
+    window.cctvStaleSince = function (providerKey, cctvId) {
+        return _cctvStale[providerKey + ':' + cctvId] || null;
+    };
 
     // ──────────────────────────────────────────────────────────────
     // CCTV 데이터 → ol.Feature 배열
@@ -601,6 +667,7 @@
             _bindMapHooks(map);
             _cctvActive = true;
             document.body.classList.add('ocean-cctv-on');
+            _loadCctvStatus();   // 안 나오는 곳 목록(금지 표시 마커) — 켤 때마다 새로 받는다
             // 토글 상태 변경 → 격자 재샘플링 (CCTV 후보 풀 추가)
             if (window.OceanGridSampler && typeof window.OceanGridSampler.refresh === 'function') {
                 window.OceanGridSampler.refresh();
@@ -631,6 +698,8 @@
         // 버튼 시각 상태 갱신
         var toggleBtn = document.getElementById('ocean-cctv-toggle-btn');
         if (toggleBtn) toggleBtn.classList.toggle('active', _cctvActive);
+        // 켬 상태를 기억한다 — 앱을 다시 열어도 그대로(기상부이·조석과 같다). 사용자 2026-12-07 「cctv는 그냥 켜고 껐는데 다시 들어가면 꺼져있어 토글이」
+        try { localStorage.setItem(LS_CCTV_ON, String(_cctvActive)); } catch (eS) { /* 저장이 안 돼도 화면은 그대로 돈다 */ }
 
         // 하단 즐겨찾기 바 내용 전환 (CCTV ↔ 위치)
         _renderFavBar();
@@ -661,6 +730,7 @@
                 _setCctvActive(!_cctvActive);
             });
             toggleBtn.dataset.bound = '1';
+            _restoreOn(toggleBtn);
         }
         // 상시 노출 ⓘ 버튼 — 지도 좌측 상단, 기본맵 오른쪽 옆
         //  CCTV ON/OFF 와 무관하게 언제든 안내사항 팝업(7탭) 을 열 수 있음.
@@ -669,6 +739,29 @@
             infoBtn.addEventListener('click', _openNoticePopup);
             infoBtn.dataset.bound = '1';
         }
+    }
+
+    /**
+     * 지난번에 CCTV 를 켜 둔 채 앱을 닫았으면 다시 켠다.
+     * 예: 켠 채 앱을 닫음 → 다시 열어 해양종합정보 탭을 열면 스위치가 켬이고 지도에 CCTV 가 나온다.
+     *   지도는 해양종합정보 탭을 처음 여는 때 만들어지므로(그 전엔 _setCctvActive 가 아무것도 못 한다) 지도가 생길 때까지 0.5초마다 본다 —
+     *   횟수 제한을 두지 않는다(조석이 30초 뒤 포기해 켠 채 재실행하면 지도가 비던 것과 같은 일을 막는다 — tide_points_layer.js _apply).
+     *   기다리는 동안 스위치는 켬으로 보인다(메뉴가 이 버튼의 active 를 읽는다).
+     * @param {HTMLElement} btn #ocean-cctv-toggle-btn
+     * [연계] ← _bindButtons / → _setCctvActive · life_safety.js _lsSuspendLateOverlay(해양안전 화면에서 지도가 처음 생겼으면 잠시 끈다 — 기상부이·조석과 같다)
+     */
+    function _restoreOn(btn) {
+        var on = false;
+        try { on = localStorage.getItem(LS_CCTV_ON) === 'true'; } catch (eR) { /* 못 읽으면 꺼 둔다 */ }
+        if (!on) return;
+        btn.classList.add('active');
+        (function wait() {
+            if (_cctvActive) return;                                  // 그새 켜졌다
+            if (!btn.classList.contains('active')) return;            // 그새 꺼졌다
+            if (!(window.getOceanMap && window.getOceanMap())) { setTimeout(wait, 500); return; }
+            _setCctvActive(true);
+            if (typeof window._lsSuspendLateOverlay === 'function') window._lsSuspendLateOverlay(btn);
+        })();
     }
 
     // DOMContentLoaded 후 버튼 바인딩 (oceanMap 생성과 독립적 — 첫 클릭 시 layer 지연 생성)

@@ -113,7 +113,9 @@ jobs:
   verify:
     name: verify_all.sh 전체 실행
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # 30 → 45 (2026-12-06): 전체 실행이 25~31분 걸려 30분 제한에 걸려 취소됐다 — 2026-12-06 새벽에 세 번(PR #1640 두 번 · #1651 한 번,
+    #   세 번 다 스위트는 전부 통과한 뒤 V5-48 단계에서 끊겼다 · 같은 때 통과한 실행은 25분대). 취소는 실패도 통과도 아니어서 다시 돌려야 했다.
+    timeout-minutes: 45
     # ⚠★잡 레벨 `continue-on-error` 는 쓰지 않는다 (2026-09-22 run #9 에서 배웠다).
     #   처음에 여기에 걸었더니 **잡이 언제나 초록**이 돼서, verify_all 이 exit 1 인데도
     #   PR 화면은 통과로 보이고 check_run 실패 알림도 오지 않았다. 관찰 단계의 목적은
@@ -164,6 +166,11 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: '3.11'
+
+      # 패치노트 빌드 도구(scripts/notice/build_notice.js)가 큰 사진을 100KB 안으로 줄일 때 python3 + Pillow 를 쓴다.
+      #   test_notice_markdown 의 「[사진 100KB]」 검사가 그것을 실제로 돌린다(2026-12-06).
+      - name: Pillow 설치 (패치노트 사진 줄이기 검사용)
+        run: python -m pip install Pillow
 
       - name: 서버 의존성 설치
         working-directory: local_server

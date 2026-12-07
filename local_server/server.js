@@ -562,6 +562,10 @@ app.listen(PORT, '0.0.0.0', () => {
             console.error('[startup] CCTV 초기수집 트리거 실패:', e && e.message);
         }
 
+        // CCTV 작동현황 — 운영에서만 시작 2분 뒤 한 번·30분마다 확인해 안 나오는 곳 목록을 만든다(services/cctv_status.js, 2026-12-06).
+        try { require('./services/cctv_status').start(); }
+        catch (e) { console.error('[startup] CCTV 작동현황 점검 시작 실패:', e && e.message); }
+
         // 위험예측은 운영에서만 외부 수집. 각 실패는 다른 수집기와 서버 응답을 막지 않는다.
         try { require('./services/risk_error_history').start(); }
         catch (_) { console.error('[startup] 위험예측 상태 감시 시작 실패'); }
