@@ -655,7 +655,9 @@ window._showReportDetail = async function (id) {
     // - 로컬 배열도 즉시 업데이트 → 목록 돌아왔을 때 뱃지 즉시 반영
     if (!report.isRead) {
         try {
-            await fetch(CONFIG.API_BASE + '/api/reports/' + id + '/read', { method: 'PATCH' });
+            const readRes = await fetch(CONFIG.API_BASE + '/api/reports/' + id + '/read', { method: 'PATCH' });
+            // 서버가 거절했으면(관리자 확인 만료 등) 읽음으로 그리지 않는다 — 서버에는 안 남았다(2026-12-07 독립 검토).
+            if (!readRes.ok) throw new Error('서버 응답 ' + readRes.status);
             report.isRead = true; // 로컬 상태 즉시 반영
             // 헤더 봉투 뱃지도 즉시 갱신
             if (typeof window.updateReportBadge === 'function') window.updateReportBadge();
