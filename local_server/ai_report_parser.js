@@ -112,6 +112,7 @@ function validateParenthesisZones(parsed, noticeText) {
     // 별도 규칙으로 만들면 뒤 규칙이 앞 규칙의 정상 결과를 오교정함
     // → 같은 부모는 specifiedChildren을 병합하여 단일 규칙으로 통합
     const ruleMap = {}; // parent → { parent, allChildren, specifiedChildren }
+    const shortMap = groupMapWithShort();
 
     let match;
     while ((match = parenthesisPattern.exec(noticeText)) !== null) {
@@ -131,10 +132,12 @@ function validateParenthesisZones(parsed, noticeText) {
         }
 
         // 괄호 안 해역들을 병합 추가
+        // 괄호 안에 줄임 묶음 이름(「제주도안쪽먼바다」)이 오면 그 안의 해역들이 지목된 것이다 — 글은 AI 에게 가기 전에 그렇게 펼쳐진다(resolveParenthesizedZones).
+        //   없으면: 「제주도전해상(제주도안쪽먼바다, 제주도남부앞바다)」의 지목이 남부앞바다뿐인 줄 알고, 같은 통보문 다른 사건의 안쪽먼바다를 남부앞바다로 바꿔 버린다(독립 검토 2026-12-06 재현).
         inner.split(/[,，]/).forEach(z => {
             const trimmed = z.trim();
-            if (childrenOfParent.includes(trimmed)) {
-                ruleMap[parent].specifiedChildren.add(trimmed);
+            for (const one of (!ZONE_GROUP_MAP[trimmed] && shortMap[trimmed]) || [trimmed]) {
+                if (childrenOfParent.includes(one)) ruleMap[parent].specifiedChildren.add(one);
             }
         });
     }
@@ -305,6 +308,21 @@ function splitNumberedEvents(noticeText) {
 }
 
 /**
+ * 묶음표 + 줄여 쓴 묶음 이름(「제주도바깥먼바다」「제주도안쪽먼바다」「제주도남쪽먼바다」 …)을 합친 표. 부를 때마다 지금 구역 기준으로 만든다.
+ * 예: groupMapWithShort()['제주도안쪽먼바다'] → ['제주도남동쪽안쪽먼바다', '제주도남서쪽안쪽먼바다']
+ * @returns {Object<string, string[]>}
+ * [연계] ← resolveParenthesizedZones · parseNoticeWithAI 의 묶음 펼치기(이 파일) / → analysis/bulletin_survey/lifecycle_check.shortGroup(뜻은 통보문 쪽과 한 규칙)
+ *        AI 지시문(SYSTEM_INSTRUCTION)의 표는 그대로 둔다 — 지시문을 바꾸면 실제 AI 로 다시 검증해야 한다. 글은 AI 에게 가기 전에 여기서 펼쳐진다.
+ *        lifecycle_check 가 marine_warning_crawler 를 읽으므로 부를 때 읽는다.
+ */
+function groupMapWithShort() {
+    const LC = require('./analysis/bulletin_survey/lifecycle_check'), ZS = require('./config/zone_split');
+    const map = {};
+    for (const k of LC.shortGroupNames()) map[k] = ZS.splitNames(LC.shortGroup(k));
+    return Object.assign(map, ZONE_GROUP_MAP);
+}
+
+/**
  * 부모해역(자식1, 자식2) 패턴을 코드 레벨에서 사전 확장
  * AI에게 전달하기 전에 해역명을 확정하여 괄호 해석 오류를 방지
  *
@@ -318,8 +336,10 @@ function splitNumberedEvents(noticeText) {
 function resolveParenthesizedZones(text) {
     if (!text) return text;
 
+    // 줄여 쓴 묶음 이름(「제주도바깥먼바다」 …)도 묶음표의 이름처럼 미리 펼친다 — 아래 두 단계가 묶음표 대신 이 표를 본다(사용자 확정 2026-12-06 「3번에 나」).
+    const groupMap = groupMapWithShort();
     // 부모 해역 키를 길이 내림차순 정렬 (긴 이름 우선 매칭으로 부분 매칭 방지)
-    const parentKeys = Object.keys(ZONE_GROUP_MAP).sort((a, b) => b.length - a.length);
+    const parentKeys = Object.keys(groupMap).sort((a, b) => b.length - a.length);
 
     let result = text;
 
@@ -328,6 +348,9 @@ function resolveParenthesizedZones(text) {
         const escaped = parentKey.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
         const parenRegex = new RegExp(escaped + '\\(([^)]+)\\)', 'g');
         result = result.replace(parenRegex, (match, children) => {
+            // 줄임 묶음 이름 뒤의 괄호가 해역 나열이 아니면(「동해남부북쪽먼바다(24일 02시 해제)」) 그대로 둔다 — 아래 2단계가 이름만 펼친다.
+            //   없으면: 해역 이름이 글에서 사라진다(2026-04 통보문 2건, 독립 검토 2026-12-06 재현). 묶음표 이름 쪽은 종전 동작 그대로 둔다.
+            if (!ZONE_GROUP_MAP[parentKey] && !children.split(/[,，]/).every((c) => /(앞바다|먼바다|전해상)$/.test(c.trim()))) return match;
             console.log(`[Zone Pre-parse] 괄호 제한: ${parentKey}(...) → ${children.trim()}`);
             return children.trim();
         });
@@ -338,7 +361,7 @@ function resolveParenthesizedZones(text) {
         if (!result.includes(parentKey)) continue;
         const escaped = parentKey.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
         result = result.replace(new RegExp(escaped, 'g'), (match) => {
-            const expanded = ZONE_GROUP_MAP[parentKey].join(', ');
+            const expanded = groupMap[parentKey].join(', ');
             console.log(`[Zone Pre-parse] 전체 확장: ${parentKey} → ${expanded}`);
             return expanded;
         });
@@ -485,10 +508,10 @@ async function parseNoticeWithAI(noticeText, baseDate = '') {
         // [후처리] AI가 부모 해역(전해상, 앞바다, 먼바다 등)을 확장하지 않고 반환한 경우 코드 레벨에서 강제 확장
         for (const item of parsed) {
             if (item.zones && Array.isArray(item.zones)) {
-                const expanded = [];
+                const expanded = [], groupMap = groupMapWithShort();   // 줄여 쓴 묶음 이름으로 답해도 펼친다
                 for (const zone of item.zones) {
-                    if (ZONE_GROUP_MAP[zone]) {
-                        expanded.push(...ZONE_GROUP_MAP[zone]);
+                    if (groupMap[zone]) {
+                        expanded.push(...groupMap[zone]);
                     } else {
                         expanded.push(zone);
                     }
@@ -605,6 +628,8 @@ module.exports = {
     extractStartTime,
     splitNumberedEvents,
     resolveParenthesizedZones,
+    validateParenthesisZones,
+    groupMapWithShort,
     filterMaritimeBlocks,
     ZONE_GROUP_MAP
 };

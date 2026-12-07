@@ -188,7 +188,7 @@ echo ${#TOKEN}   # 64 면 성공
 - **⚠① 특보 읽기는 운영에서 아직 꺼져 있다** — `ai_report_parser.js` 첫 줄 검사가 `GEMINI_API_KEY` 를 보는데 운영에는 그 시크릿이 없다
   (2026-11-15 `fly ssh console` 에서 `GEMINI_API_KEY: 없음`, `GEMINI_API_KEY_26_8: 있음` 확인). 그래서 통보문 AI 읽기가 매번 「키 없음」으로 건너뛰어진다.
   사용자 결정(*"권장대로"*): 탭·순서 저장·② 시험을 먼저 내고, ① 켜기는 지난 통보문으로 비교한 뒤 따로 정한다.
-- **② 사용처**: 「특보 관리 → 통보문 관찰」의 「참고사항 AI 시험 — 설정한 순서 · 표본 200건」(trial=4). 결과에 답한 AI(`provider`)가 남는다.
+- **② 사용처**: 「특보 관리 → 통보문 관찰」의 「참고사항 AI 시험 — 설정한 순서 · 표본 200건」(trial=4). 결과에 답한 AI(`provider`)가 남는다. ⚠2026-12-07: 그 화면 칸은 지웠다(사용자 지시) — 서버 창구 `/api/admin/bulletin-ai-trial?trial=4` 는 남아 있다.
 - 시험: `test_bulletin_ai.js`(23) · `test_codex_bridge.js` ⑥ 일감별 위치 · `test_bulletin_ai_trial.js`.
 
 ## 13. 화면 자리 옮김 — 「AI 모델 설정」 탭 (2026-11-16)

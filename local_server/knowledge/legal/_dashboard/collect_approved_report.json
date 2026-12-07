@@ -1,27 +1,80 @@
 {
- "ran_at": "2026-12-02 03:27 KST",
- "source": "인계문 /tmp/claude-0/-home-user-SEAGNAL/b68992e1-b92e-5ce2-a6ad-d4115a805d79/scratchpad/fresh_brief2.md",
+ "ran_at": "2026-12-07 03:48 KST",
+ "source": "인계문 /tmp/claude-0/-home-user-SEAGNAL/fb7106f1-7360-5c42-90ee-2f9959a398fb/scratchpad/brief.md",
  "summary": {
   "행정규칙": {
-   "수집": 2
+   "보류": 8,
+   "수집": 1
   }
  },
  "results": [
   {
-   "id": "adf_b3570c9d",
-   "kind": "admrul_amended",
+   "id": "chg_20261118_829ef9",
+   "kind": "admrul_unknown_new",
    "layer": "행정규칙",
-   "title": "지정검역물의 검역방법 및 기준",
-   "status": "수집",
-   "note": "옛 판번호 2100000285742 로 찾은 1파일 — 갱신 local_server/knowledge/legal/raw/15_관련타부처/폐기물관리법/행정규칙/지정검역물의검역방법및기준.txt · 별표: 다시썼다 56"
+   "title": "(군산지방해양수산청) 공유수면 점용·사용허가 면제 대상",
+   "status": "보류(시행 전 20270101 — 그날 뒤에 다시 돌린다)"
   },
   {
-   "id": "adf_3558d1c2",
+   "id": "chg_20261118_bceaf2",
+   "kind": "admrul_unknown_new",
+   "layer": "행정규칙",
+   "title": "재활용가능자원의 분리수거 등에 관한 지침",
+   "status": "보류(시행 전 20270101 — 그날 뒤에 다시 돌린다)"
+  },
+  {
+   "id": "chg_20261121_5b4cdf",
+   "kind": "admrul_unknown_new",
+   "layer": "행정규칙",
+   "title": "석면해체작업감리인 기준",
+   "status": "보류(시행 전 20270220 — 그날 뒤에 다시 돌린다)"
+  },
+  {
+   "id": "chg_20261203_660f61",
    "kind": "admrul_amended",
    "layer": "행정규칙",
-   "title": "국가유산청 공무원 행동강령",
+   "title": "국가어업지도선 운용관리 및 지도선 직원 복무 규칙",
    "status": "수집",
-   "note": "옛 판번호 2100000286586 로 찾은 1파일 — 갱신 local_server/knowledge/legal/raw/12_수산물유통/농수산물품질관리법/행정규칙/국가유산청공무원행동강령.txt · 별표: 다시썼다 34"
+   "note": "옛 판번호 2100000223118 로 찾은 1파일 — 갱신 local_server/knowledge/legal/raw/05_수산어업/수산업법/행정규칙/국가어업지도선운용관리및지도선직원복무규칙.txt · 별표: 다시썼다 29, 새로썼다 1, 새판에없음 1"
+  },
+  {
+   "id": "chg_20261203_5841ba",
+   "kind": "admrul_unknown_new",
+   "layer": "행정규칙",
+   "title": "연안여객선 운항명령 손실보상금 산정기준",
+   "status": "보류(시행 전 20270101 — 그날 뒤에 다시 돌린다)"
+  },
+  {
+   "id": "chg_20261203_debbd5",
+   "kind": "admrul_amended",
+   "layer": "행정규칙",
+   "title": "(포항해양경찰서) 해양레저활동 허가필요수역 고시",
+   "status": "보류(본문축소)",
+   "note": "옛 판번호 2100000231118 로 찾은 1파일 — 보류(본문축소) local_server/knowledge/legal/raw/03_해상교통안전/해상교통안전법/행정규칙/(포항해양경찰서)해양레저활동허가필요수역고시.txt"
+  },
+  {
+   "id": "chg_20261203_e6b021",
+   "kind": "admrul_unknown_new",
+   "layer": "행정규칙",
+   "title": "지정검역물의 검역방법 및 기준",
+   "status": "보류(같은 제목 파일이 있다 — 그 파일의 새 판인지 사람이 확인)",
+   "note": "local_server/knowledge/legal/raw/15_관련타부처/폐기물관리법/행정규칙/지정검역물의검역방법및기준.txt"
+  },
+  {
+   "id": "chg_20261206_ca19c6",
+   "kind": "admrul_amended",
+   "layer": "행정규칙",
+   "title": "동해·묵호항 예선운영세칙",
+   "status": "보류(사람작업 소실)",
+   "note": "옛 판번호 2100000239754 로 찾은 1파일 — 보류(사람작업 소실) local_server/knowledge/legal/raw/03_해상교통안전/선박의입항및출항등에관한법률/행정규칙/동해·묵호항예선운영세칙.txt"
+  },
+  {
+   "id": "chg_20261206_f5589f",
+   "kind": "admrul_unknown_new",
+   "layer": "행정규칙",
+   "title": "자유무역협정에 따른 수산물 저율관세율할당물량의 협정관세 추천 및 수입관리요령",
+   "status": "보류(관련 법 4개 — 둘 폴더를 사람이 정한다: --place chg_20261206_f5589f=<법slug>)",
+   "note": "내수면어업법 · 수산업ㆍ어촌발전기본법 · 수산자원관리법 · 양식산업발전법"
   }
  ]
 }

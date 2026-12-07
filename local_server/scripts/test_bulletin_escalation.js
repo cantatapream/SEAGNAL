@@ -41,7 +41,13 @@ console.log('A. 해역 이름 풀기');
     ok('줄임 이름: ○○먼바다 = 안쪽+바깥 · 제주도남쪽안쪽먼바다 = 남동·남서 안쪽 · 제주도남쪽먼바다 = 제주 먼바다 셋',
         same(E.resolve('동해남부북쪽먼바다'), ['동해남부북쪽안쪽먼바다', '동해남부북쪽바깥먼바다']) && same(E.resolve('서해남부남쪽먼바다'), ['서해남부남쪽안쪽먼바다', '서해남부남쪽바깥먼바다'])
         && same(E.resolve('제주도남쪽안쪽먼바다'), ['제주도남동쪽안쪽먼바다', '제주도남서쪽안쪽먼바다']) && E.resolve('제주도남쪽먼바다').length === 3 && E.resolve('동해중부먼바다').length === 2);
-    ok('못 푸는 이름은 null(반만 풀지 않는다) — 제주도해상·서해먼바다·제주도바깥먼바다·괄호가 해역 말이 아닌 것', E.resolve('제주도해상') === null && E.resolve('서해먼바다') === null && E.resolve('제주도바깥먼바다') === null
+    //   사용자 확정 2026-12-06: 「제주도바깥먼바다는 제주도남서쪽바깥먼바다와 제주도남동쪽바깥먼바다를 합쳐서 … 제주도안쪽먼바다는 제주도남서쪽안쪽먼바다와 제주도남동쪽안쪽먼바다를 합쳐서 … 이런 형식으로 구성될 가능성이 있어.」
+    ok('줄임 묶음: 「제주도바깥먼바다」 = 제주 바깥먼바다 전부(전환 전 1곳·전환 뒤 2곳) · 「제주도안쪽먼바다」 = 남동·남서 안쪽',
+        same(E.resolve('제주도바깥먼바다'), E.resolve('제주도남쪽바깥먼바다')) && E.resolve('제주도바깥먼바다').length >= 1 && same(E.resolve('제주도안쪽먼바다'), ['제주도남동쪽안쪽먼바다', '제주도남서쪽안쪽먼바다']), [E.resolve('제주도바깥먼바다'), E.resolve('제주도안쪽먼바다')]);
+    ok('줄임 묶음(같은 꼴): 「서해남부바깥먼바다」 = 북쪽·남쪽 바깥 · 「동해남부안쪽먼바다」 = 남쪽·북쪽 안쪽 — 큰 해역 하나 안에서만',
+        same(E.resolve('서해남부바깥먼바다'), ['서해남부북쪽바깥먼바다', '서해남부남쪽바깥먼바다']) && same(E.resolve('동해남부안쪽먼바다'), ['동해남부남쪽안쪽먼바다', '동해남부북쪽안쪽먼바다'])
+        && E.resolve('서해바깥먼바다') === null && E.resolve('남해서부안쪽먼바다') === null, [E.resolve('서해남부바깥먼바다'), E.resolve('서해바깥먼바다')]);
+    ok('못 푸는 이름은 null(반만 풀지 않는다) — 제주도해상·서해먼바다·괄호가 해역 말이 아닌 것', E.resolve('제주도해상') === null && E.resolve('서해먼바다') === null
         && E.resolve('동해남부북쪽먼바다(12시 발효)') === null && E.resolve('제주도앞바다(중부 제외)') === null);
     ok('부모 하나에 붙은 괄호: 「(연안바다 제외)」 = 부모 그대로 · 「(연안바다)」 = 자식만이라 부모 카드에 안 붙인다', same(E.resolve('제주도남부앞바다(연안바다 제외)'), ['제주도남부앞바다']) && E.resolve('경북북부앞바다(연안바다)') === null);
 }
@@ -77,7 +83,10 @@ console.log('C. 통보문 참고사항 — 문장 꼴');
     ok('항목 번호가 낀 문장 「(2)A와 (3)B는 내일(3일) 오전(06~12시)에」', (() => { const x = N(B('광주청', '6', '제3-4호', '2025-03-02 23:32', { other: 'o (2)서해남부남쪽바깥먼바다와 (3)서해남부남쪽안쪽먼바다는 내일(3일) 오전(06~12시)에 풍랑경보로 변경될 가능성이 있습니다.' })); return x.length === 1 && x[0].zones.length === 2 && dm(x[0].startMs) === '03-03 06:00'; })());
     ok('경보를 주의보로 내리며 「다시 경보로 변경 발표 될 가능성」(격상) — 읽는다', (() => { const x = N(B('광주청', '6', '제3-33호', '2025-03-16 09:01', { other: '(1) 남해서부동쪽먼바다에 풍랑경보를 풍랑주의보로 변경하나 16일 오후부터 점차 물결이 높아지면서 풍랑경보로 변경 발표 될 가능성이 있으니 최신 정보를 참고하시기 바랍니다.' })); return x.length === 1 && x[0].zones.join() === '남해서부동쪽먼바다' && x[0].label === '오후부터'; })());
     const un = E.readBulletin(B('제주청', '7', '제2-15호', '2026-02-26 18:02', { other: '○ 참고사항: 제주도동부앞바다, 제주도남동쪽안쪽먼바다, 제주도바깥먼바다에는 풍랑주의보가 풍랑경보로 변경될 가능성이 있겠습니다.' }));
-    ok('문장에 못 푸는 이름이 하나라도 있으면 통째로 안 쓴다(반만 보이지 않는다) — 못 읽은 줄로 남긴다', un.notices.length === 0 && un.unread.length === 1, un);
+    ok('제주청 제2-15호 「…, 제주도바깥먼바다에는 …」 — 이제 읽는다(종전: 그 줄 통째로 못 읽음 → 제4-1호는 🔺·푸시가 31시간 늦었다)', un.notices.length === 1 && un.unread.length === 0
+        && same(un.notices[0].zones, ['제주도동부앞바다', '제주도남동쪽안쪽먼바다', ...E.resolve('제주도남쪽바깥먼바다')]), un);
+    const un2 = E.readBulletin(B('제주청', '7', '제2-15호', '2026-02-26 18:02', { other: '○ 참고사항: 제주도동부앞바다, 제주도해상에는 풍랑주의보가 풍랑경보로 변경될 가능성이 있겠습니다.' }));
+    ok('문장에 못 푸는 이름이 하나라도 있으면 통째로 안 쓴다(반만 보이지 않는다) — 못 읽은 줄로 남긴다', un2.notices.length === 0 && un2.unread.length === 1, un2);
     ok('「서해남부바깥(북쪽, 남쪽)먼바다」 같은 변형도 넘겨짚지 않는다', E.readBulletin(B('광주청', '6', '제2-47호', '2025-02-07 00:01', { other: '- 서해남부바깥(북쪽, 남쪽)먼바다는 7일 오후(12~18시)에 풍랑경보로 변경될 가능성이 있습니다.' })).notices.length === 0);
     const cn = E.readBulletin(B('강원청', '7', '제10-8호', '2026-10-21 17:57', { other: '오늘(21일) 오후로 예고된 동해중부앞바다 풍랑 예비특보는 가능성이 낮아져 해제합니다.\n또한, 동해중부먼바다의 풍랑경보는 발표 가능성이 낮아졌음을 알려드립니다.' }));
     ok('취소 문구 「풍랑경보는 발표 가능성이 낮아졌음」 — 그 해역만(예비특보 취소 줄은 경보 안내가 아니다)', cn.notices.length === 0 && cn.cancels.length === 1 && same(cn.cancels[0].zones, ['동해중부안쪽먼바다', '동해중부바깥먼바다']), cn);
@@ -223,7 +232,7 @@ console.log('G. AI(⑤) — 규칙이 못 읽은 문장만, 지어낸 해역 없
     ok('AI 답: 해역 말·시점 말이 문장에 그대로 있고 규칙이 풀 수 있으면 쓴다', good && good.length === 1 && good[0].zones.join() === '서해남부북쪽바깥먼바다' && good[0].label === '밤부터', good);
     ok('AI 가 문장에 없는 해역을 내면 통째로 안 쓴다(지어낸 해역 막기)', E.fromAi(S, [{ 해역: '서해남부북쪽바깥먼바다', 시점: '오늘 밤부터' }, { 해역: '서해남부남쪽바깥먼바다', 시점: '' }], base) === null);
     ok('AI 가 풀어 쓴 이름(문장에 없는 글자)·규칙이 못 푸는 이름·문장에 없는 시점·빈 답 = 안 쓴다', E.fromAi('제주도바깥먼바다에는 풍랑경보로 변경될 가능성', [{ 해역: '제주도남쪽바깥먼바다', 시점: '' }], base) === null
-        && E.fromAi('제주도바깥먼바다에는 풍랑경보로 변경될 가능성', [{ 해역: '제주도바깥먼바다', 시점: '' }], base) === null && E.fromAi(S, [{ 해역: '서해남부북쪽바깥먼바다', 시점: '내일 새벽' }], base) === null
+        && E.fromAi('제주도해상에는 풍랑경보로 변경될 가능성', [{ 해역: '제주도해상', 시점: '' }], base) === null && E.fromAi(S, [{ 해역: '서해남부북쪽바깥먼바다', 시점: '내일 새벽' }], base) === null
         && E.fromAi(S, [], base) === null && E.fromAi(S, null, base) === null && E.fromAi(S, [{}], base) === null);
     const bS = B('광주청', '6', '제11-40호', '2026-11-18 16:00', { other: '- ' + S });
     ok('지금 상태를 함께 적은 글(「발효 중인 …」「…해제하나」)은 AI 로 읽지 않는다 — AI 가 그 해역을 골라도 「글에 있는 해역」이라 통과해 버리기 때문', E.fromAi('풍랑주의보가 발효 중인 서해남부북쪽바깥먼바다 일대 해역과 서해남부남쪽바깥먼바다 인근 해역에는', [{ 해역: '서해남부북쪽바깥먼바다', 시점: '' }], base) === null);
@@ -281,9 +290,9 @@ console.log('G. AI(⑤) — 규칙이 못 읽은 문장만, 지어낸 해역 없
             for (const c of r.cancels) lines.push([b.office, b.result.t1Title, 'cancel', c.zones.join('+')].join('|'));
         }
         const digest = require('crypto').createHash('sha1').update(lines.join('\n')).digest('hex').slice(0, 12);
-        ok('읽은 내용 전체(통보문·해역·날짜·시간창)의 지문이 그대로다 — 개수는 같고 해역·시각만 달라지는 변화도 잡는다(2차 독립 검토가 원문과 전수 대조해 틀린 것 0 으로 확인한 결과)', digest === 'e9149917073f', digest);   // 2026-11-28 개편2 로 바뀐 값 — 옛 코드(HEAD)와 줄마다 견줘 132줄·날짜·시간창 그대로, 해역 이름만 바뀐 것을 확인(서해중부 9줄 · 남해동부먼바다 묶음 1줄에 중간 추가). 종전 f9c2c4f57d47
-        ok(`통보문 ${all.length}건: 표 줄 105 · 문장 안내 27 · 취소 1 · 못 읽은 줄 6(서해먼바다·제주도바깥먼바다·서해남부바깥(북쪽, 남쪽)먼바다 등 — 넘겨짚지 않는다)`,
-            all.length === 5768 && table === 105 && sent === 27 && cancel === 1 && unread.length === 6 && unread.every((u) => /서해먼바다|제주도바깥먼바다|바깥\(북쪽|안쪽\(북쪽|^\(2\) :/.test(u)), { n: all.length, table, sent, cancel, unread });
+        ok('읽은 내용 전체(통보문·해역·날짜·시간창)의 지문이 그대로다 — 개수는 같고 해역·시각만 달라지는 변화도 잡는다(2차 독립 검토가 원문과 전수 대조해 틀린 것 0 으로 확인한 결과)', digest === '5caec93a6cc4', digest);   // 2026-12-06 「제주도바깥먼바다」를 읽게 되며 바뀐 값 — 옛 판과 줄마다 견줘 달라진 것은 제주청 제2-15호·제4-1호 두 줄(못 읽음 → 안내)뿐, 정식 칸 11,536줄은 그대로.   // 2026-11-28 개편2 로 바뀐 값 — 옛 코드(HEAD)와 줄마다 견줘 132줄·날짜·시간창 그대로, 해역 이름만 바뀐 것을 확인(서해중부 9줄 · 남해동부먼바다 묶음 1줄에 중간 추가). 종전 f9c2c4f57d47
+        ok(`통보문 ${all.length}건: 표 줄 105 · 문장 안내 29 · 취소 1 · 못 읽은 줄 4(서해먼바다·서해남부바깥(북쪽, 남쪽)먼바다 등 — 넘겨짚지 않는다)`,
+            all.length === 5768 && table === 105 && sent === 29 && cancel === 1 && unread.length === 4 && unread.every((u) => /서해먼바다|바깥\(북쪽|안쪽\(북쪽|^\(2\) :/.test(u)), { n: all.length, table, sent, cancel, unread });
     }
 
     console.log('I. 이어진 곳');
@@ -296,7 +305,7 @@ console.log('G. AI(⑤) — 규칙이 못 읽은 문장만, 지어낸 해역 없
         ok('원문 보관: 발자취에 없어도 안내가 적힌 통보문은 둔다(extra) · extra 가 없으면 종전 그대로', need.size === 2 && need.has('KTKO50_202611181600_105_25') && D.needed({ z: { list: [ref(bB)] } }, [bA, bB]).size === 1 && D.needed({}, [bA], [ref(bA)]).size === 1);
         const read = (p) => fs.readFileSync(path.join(__dirname, '..', '..', p), 'utf8');
         const sch = read('local_server/scheduler.js'), route = read('local_server/routes/weather.js'), cli = read('client/js/forecast/alerts/escalation.js'), ren = read('client/js/forecast/alerts/render.js'), dat = read('client/js/forecast/alerts/data.js'), idx = read('client/index2.html');
-        ok('스케줄러: 통보문 기준 계산 다음 매분 — 실패해도 원문 보관은 간다 · 안내 통보문을 원문 보관에 넘긴다', /escRefs = esc\.run\(\{ zones: st\.zones \}\)\.refs/.test(sch) && /catch \(err\) \{ log\(`⚠️ \[bulletin_escalation\][^\n]*escRefs = \(esc\.read\(\) \|\| \{\}\)\.refs \|\| \[\]/.test(sch) && /extra: escRefs/.test(sch));
+        ok('스케줄러: 통보문 기준 계산 다음 매분 — 실패해도 원문 보관은 간다 · 안내 통보문을 원문 보관에 넘긴다', /escRes = esc\.run\(\{ zones: st\.zones \}\); escRefs = escRes\.refs/.test(sch) && /catch \(err\) \{ log\(`⚠️ \[bulletin_escalation\][^\n]*escRefs = \(esc\.read\(\) \|\| \{\}\)\.refs \|\| \[\]/.test(sch) && /extra: escRefs/.test(sch));
         ok('화면용 주소: 때가 지난 것은 빼고, 받아 둔 그림이 있으면 그 주소를 붙인다 — 특보현황 주소(/api/weather-alerts)와 따로', route.includes("router.get('/api/zone-escalations'") && /it\.expMs > now/.test(route) && /doc\.viewUrl = '\/api\/bulletin-doc\/' \+ d\.key \+ '\/view'/.test(route));
         ok('화면: 뱃지 🔺 · 빨강 상자 · 출처 뱃지 셋 · 📋 원문 팝업 · 글은 textContent 로만', /badge-trend-up/.test(ren) && /d\.textContent = down \? '▼' : '▲'/.test(ren) && /window\.renderZoneEscalation\(it\)/.test(ren) && ['통보문', '단기전망', '초단기전망'].every((s) => cli.includes("'" + s + "'")) && /풍랑 경보 변경 가능성/.test(cli) && /태풍 특보 변경 가능성/.test(cli)
             && /openKmaIframeModal\(url, safeTitle, dl\)/.test(cli) && /doc\.downloadUrl = '\/api\/bulletin-doc\/' \+ d\.key \+ '\/pdf'/.test(route) && !/innerHTML/.test(cli.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '')));

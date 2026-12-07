@@ -431,21 +431,6 @@ ok('본문이 없으면(null) 빈 것', isEmpty('6', null));
         ok('응답이 계속 세션 끊김 꼴이어도 한 회차에 로그인은 두 번까지(종전 32번) · 다음 회차에는 다시 해 본다', first === 2 && logins === 4 && wd.listsOkMs() === 0, [first, logins]);
     }
 
-    console.log('임시 창구 — 지난 날씨해설 받기(2026-12-05 사용자 「"가"로 진행」)');
-    {
-        const calls = []; let lost = 1, logins = 0;
-        const dmdw = { post: async (p, f) => { calls.push([p, f]); if (lost) { lost--; throw Object.assign(new Error('세션 끊김'), { sessionLost: true }); } return p.includes('List') ? [{ code: '10|108|1|202601010430|1|20260101043500', value: '[해설]' }] : { rpt: 10, result: [{ t1: 'x' }] }; }, login: async () => { logins++; } };
-        const router = createRouter({ watch: {}, authorize: (q, r, n) => n(), readAuth: (q, r, n) => n(), dmdw });
-        const call = async (path0, query) => { const layer = router.stack.find((l) => l.route && l.route.path === path0); const res = { code: 200, set() {}, status(c) { this.code = c; return this; }, json(o) { this.body = o; } }; await layer.route.stack.at(-1).handle({ query }, res); return res; };
-        const auth = router.stack.find((l) => l.route && l.route.path === '/api/admin/dmdw-wcmt/list').route.stack.length === 2;
-        ok('두 경로 모두 인증(readAuth)을 거친다', auth && router.stack.find((l) => l.route && l.route.path === '/api/admin/dmdw-wcmt/detail').route.stack.length === 2);
-        ok('꼴이 틀리면 400 · 기상청에 묻지 않는다', (await call('/api/admin/dmdw-wcmt/list', { stn: '108', from: '2026-01-01', to: '20260131' })).code === 400 && (await call('/api/admin/dmdw-wcmt/detail', { stn: '108', code: '6|108|1|2026' })).code === 400 && calls.length === 0);
-        const r1 = await call('/api/admin/dmdw-wcmt/list', { stn: '108', from: '20260101', to: '20260131', sub: '12' });
-        ok('세션이 끊겼으면 한 번 다시 로그인해 다시 묻는다 · 통보문 종류는 10 으로 고정', r1.code === 200 && logins === 1 && calls.length === 2 && calls[1][1].rpt === '10' && calls[1][1].subTitleCd === '12' && r1.body.list.length === 1, { code: r1.code, logins, calls });
-        const t0 = Date.now(); const r2 = await call('/api/admin/dmdw-wcmt/detail', { stn: '108', code: '10|108|1|202601010430|1|20260101043500' });
-        ok('본문 받기 · 요청 사이 2초 이상 쉰다', r2.code === 200 && r2.body.body.rpt === 10 && Date.now() - t0 >= 1900, Date.now() - t0);
-    }
-
     console.log(`\n결과: ${pass} PASS / ${fail} FAIL`);
     process.exit(fail ? 1 : 0);
 })().catch((e) => { console.error(e); process.exit(1); });

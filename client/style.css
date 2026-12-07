@@ -3656,6 +3656,11 @@ line-height: 1.1;
 .ql-editor.promo-md ul > li.ql-indent-2:not(.ql-direction-rtl)::before { content: '·'; }
 .ql-editor.promo-md img { margin: 2px 0; }
 .ql-editor.promo-md blockquote { font-size: 13px; line-height: 1.4; color: #94a3b8; border-left: 3px solid #334155; padding-left: 10px; }
+/* 맨 위 요약 상자(2026-12-05 사용자 「b안이 좋겠어」 — NOTICE.md 「맨 위 요약」): 본문 맨 처음이 ## 소제목이면 그 소제목과 바로 아래 목록 하나를
+   연한 파란 상자 하나로 그린다. 편집기(Quill)는 상자·class 를 글에 담지 못해 「첫 칸」 자리로 건다 — 마크다운 글(format:'md')만이고,
+   2026-12-05 운영 마크다운 글 중 첫 칸이 ## 인 글은 없었다(이미 올린 글 모양은 그대로). */
+.ql-editor.promo-md > h2:first-child { font-size: 15px; color: #7dd3fc; background: rgba(56, 189, 248, .08); border: 1px solid rgba(125, 211, 252, .35); border-bottom: 0; border-radius: 12px 12px 0 0; padding: 12px 14px 8px 12px; }
+.ql-editor.promo-md > h2:first-child + ul, .ql-editor.promo-md > h2:first-child + ol { margin-top: 0; background: rgba(56, 189, 248, .08); border: 1px solid rgba(125, 211, 252, .35); border-top: 0; border-radius: 0 0 12px 12px; padding: 0 14px 12px 12px; }
 /* promo-md:end */
 
 /* 관리자 - 게시글 에디터 모달 */
@@ -8383,6 +8388,23 @@ line-height: 1.1;
     max-height: 380px;
     background: #0f172a;
 }
+
+/* 멈춘 사진 안내 줄 (2026-12-07) — 사진이 오래돼 금지 표시된 CCTV 를 열었을 때 영상 영역 바로 위에.
+   [연계] js/ocean-map/cctv/cctv4.js showCctvPopup staleHtml */
+.cctv-stale-notice {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 9px 12px;
+    background: rgba(239, 68, 68, 0.12);
+    border-top: 1px solid rgba(239, 68, 68, 0.35);
+    border-bottom: 1px solid rgba(239, 68, 68, 0.35);
+    color: #fca5a5;
+    font-size: 0.85rem;
+    font-weight: 700;
+}
+.cctv-stale-notice i { color: #ef4444; }
 
 /* 이미지 로딩 실패 시 표시되는 에러 패널 */
 .cctv-coast-err {

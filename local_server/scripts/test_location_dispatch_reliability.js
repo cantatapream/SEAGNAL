@@ -280,6 +280,85 @@ const stdNames = features.map(f => core.canonZone(f.properties.name));
     }
     check('비교 ' + compared + '건(알림 ' + notified + '건) — 제목·본문·tier·event·진단 전부 동일', diffs.length === 0 && notified > 0, diffs.slice(0, 5).join(' / '));
 
+    // ── [6-b] 분할 전 도형을 쓰는 단말 — 옛 구역 이름 칸 ────────────────────────
+    //   사용자 확정 2026-12-06(원문): 「서버에서 옛 이름도 함께 보내기: 앱 업데이트 없이 바로 됩니다. 다만 옛 구역이 둘로 나뉜 곳은 한쪽에만 특보가 있어도
+    //   옛 구역 전체에 알림이 갑니다(조금 넓게 알림) 진행하고, 나머지는 추후과제로 남겨두자」
+    console.log('\n[6-b] 분할 전 도형을 쓰는 단말 — 보내는 데이터에 옛 구역 이름 칸을 덧붙인다');
+    {
+        const ZS = require('../config/zone_split');
+        const fc = { day: '6', summary: '파고 2.0~4.0m' };
+        const recs = [
+            { zone: '서해중부북쪽안쪽먼바다', warnType: '풍랑', level: '주의보', event: 'active', forecast: fc },
+            { zone: '서해중부남쪽안쪽먼바다', warnType: '풍랑', level: '경보', event: 'active', forecast: fc },
+            { zone: '제주도남동쪽바깥먼바다', warnType: '풍랑', level: '주의보', event: 'active', forecast: fc },
+            { zone: '남해동부중간먼바다', warnType: '풍랑', level: '주의보', event: 'active', forecast: fc },
+        ];
+        ZS._forceForTest(true);   // 지금 구역(제주 전환 뒤) 기준
+        try {
+            const snap = D.buildSnapshot(recs), before = JSON.stringify(snap), sent = D.withOldNames(snap);
+            check('옛 이름 칸: 서해중부안쪽 = 갈라진 두 곳 중 높은 단계(경보) · 제주도남쪽바깥 = 주의보(한쪽에만 특보가 있어도)',
+                sent.zones['서해중부안쪽먼바다'] && sent.zones['서해중부안쪽먼바다'].tier === 'severe' && sent.zones['제주도남쪽바깥먼바다'] && sent.zones['제주도남쪽바깥먼바다'].tier === 'advisory', JSON.stringify(sent.zones));
+            check('옛 이름 칸에는 예측 문구가 없고, 새 이름 칸은 한 글자도 안 바뀐다', !('forecast' in sent.zones['서해중부안쪽먼바다']) && !('forecast' in sent.zones['제주도남쪽바깥먼바다'])
+                && Object.keys(snap.zones).every((z) => JSON.stringify(sent.zones[z]) === JSON.stringify(snap.zones[z])));
+            check('덧붙인 칸은 둘뿐 — 특보 없는 서해중부바깥·이름이 그대로인 남해동부는 없다', Object.keys(sent.zones).length === 6 && !('서해중부바깥먼바다' in sent.zones), Object.keys(sent.zones).join(','));
+            check('받은 스냅샷은 바꾸지 않는다', JSON.stringify(snap) === before && !('서해중부안쪽먼바다' in snap.zones));
+            const plain = D.buildSnapshot([{ zone: '울산앞바다', warnType: '풍랑', level: '주의보', event: 'active', forecast: fc }]);
+            check('덧붙일 것이 없으면 그대로 돌려준다', D.withOldNames(plain) === plain);
+            // 이 검사가 쓰는 도형(client/assets/warn_zones.geojson — 분할 전 44구역)이 안드로이드 기기 안 도형과 같은 파일인지
+            const apkAsset = path.join(__dirname, '..', '..', 'android', 'app', 'src', 'main', 'assets', 'warn_zones.geojson');
+            check('안드로이드 기기 안 도형 = 이 검사가 쓰는 도형(바이트까지 같다) · 옛 이름 두 곳이 그 안에 있다', fs.readFileSync(apkAsset).equals(fs.readFileSync(path.join(__dirname, '..', '..', 'client', 'assets', 'warn_zones.geojson')))
+                && ['서해중부안쪽먼바다', '제주도남쪽바깥먼바다'].every((n) => stdNames.includes(n)) && !stdNames.includes('서해중부북쪽안쪽먼바다'));
+            // 기기 안 도형의 이름 44개 전부가, 지금 구역 전부에 특보가 있을 때 보내는 데이터에서 찾아지는가 — 구역이 또 나뉘거나 이름이 바뀌면 여기서 걸린다
+            //   (종전에는 이것을 보는 검사가 상시 목록에 없었다 — test_location_alert_zonematch 는 verify_all 에 등록돼 있지 않고 2026-11-28 개편 뒤로 실패 중이다).
+            const allNow = D.withOldNames(D.buildSnapshot(ZS.splitNames(stdNames).map((z) => ({ zone: z, warnType: '풍랑', level: '주의보', event: 'active', forecast: fc }))));
+            const lost = stdNames.filter((n) => !allNow.zones[n]);
+            check('기기 안 도형 이름 44개 전부가 보내는 데이터에 있다(없는 이름 = 그 도형 안 단말은 특보를 못 찾는다)', lost.length === 0, lost.join(','));
+            // 단말 판정(JS decideAlert — Java LocationAlertDecider 와 같은 규칙): 옛 도형 안에 있는 단말
+            for (const nm of ['서해중부안쪽먼바다', '제주도남쪽바깥먼바다']) {
+                const p = interiorPointOf(features[stdNames.indexOf(nm)]), pos = { lat: p[1], lng: p[0], accuracyM: 30 };
+                const dA = {}, dB = {};
+                const a = RT.decideAlert(pos, features, JSON.parse(before), dA);
+                const b = RT.decideAlert(pos, features, JSON.parse(JSON.stringify(sent)), dB);
+                check('★옛 「' + nm + '」 도형 안 단말: 종전 데이터로는 알림 없음(no-warning) → 옛 이름 칸이 있으면 알림', a === null && dA.reason === 'no-warning' && !!b, JSON.stringify({ a, dA, b, dB }));
+            }
+            // 실제 발송 길: 보내는 데이터에만 덧붙고, 이력에 넘기는 스냅샷은 그대로
+            let msg = null, histSnap = null;
+            const capB = captureLogs();
+            const rB = await D.dispatchWake(recs, { getConsents: consentsOf(tokensN(2)), isPushBlocked: () => false,
+                sendFn: async (t, m) => { msg = m; return { ok: true, successCount: t.length, failureCount: 0, errorCodes: {} }; }, recordHistory: (sn) => { histSnap = sn; } });
+            capB.restore();
+            const wire = msg && JSON.parse(msg.data.snapshot);
+            check('dispatchWake: 보내는 데이터에 옛 이름 칸이 있다 · 이력·돌려주는 스냅샷에는 없다', wire && wire.zones['서해중부안쪽먼바다'].tier === 'severe' && wire.zones['제주도남쪽바깥먼바다'].tier === 'advisory'
+                && histSnap && !('서해중부안쪽먼바다' in histSnap.zones) && !('서해중부안쪽먼바다' in rB.snapshot.zones) && rB.sent === 2, JSON.stringify({ wire: wire && Object.keys(wire.zones), sent: rB.sent }));
+            // [독립 검토 2026-12-06 반영] 대표 고르기 — 입력 순서와 무관해야 한다(종전 검사는 높은 단계가 늘 뒤에 와서 「마지막 것 채택」으로 바꿔도 통과했다).
+            const N = '서해중부북쪽안쪽먼바다', S = '서해중부남쪽안쪽먼바다', OLD = '서해중부안쪽먼바다';
+            const rep = (a, b) => D.withOldNames({ zones: { [N]: a, [S]: b } }).zones[OLD];
+            const both = (a, b, want) => JSON.stringify(rep(a, b)) === JSON.stringify(want) && JSON.stringify(rep(b, a)) === JSON.stringify(want);
+            const act = { tier: 'advisory' }, pubLate = { tier: 'advisory', event: 'publish', efTime: '2026.12.07 09:00' }, pubEarly = { tier: 'advisory', event: 'publish', efTime: '2026.12.06 21:00' };
+            check('대표: 단계가 높은 쪽 — 높은 단계가 먼저 와도·나중에 와도', both({ tier: 'severe' }, act, { tier: 'severe' }) && both({ tier: 'prelim', efTime: '2026.12.07 09:00' }, act, act));
+            check('대표: 단계가 같으면 발효 중인 쪽(종전: 먼저 나온 「발효 예정」이 이겼다)', both(act, pubLate, act));
+            check('대표: 둘 다 발효 예정이면 발효 시각이 이른 쪽', both(pubLate, pubEarly, pubEarly));
+            check('대표: 예정 경보는 발효 중 주의보를 이긴다(단계가 먼저) · 모르는 단계는 아는 단계를 못 덮는다',
+                both({ tier: 'severe', event: 'publish', efTime: '2026.12.07 09:00' }, act, { tier: 'severe', event: 'publish', efTime: '2026.12.07 09:00' }) && both({ tier: 'weird' }, act, act));
+            // 크기 한도: 옛 이름 칸 때문에 4096B 를 넘게 되면 붙이지 않는다(안 붙여도 넘으면 종전대로 그대로 보낸다)
+            const bytesOf = (m) => Object.keys(m.data).reduce((n, k) => n + Buffer.byteLength(k) + Buffer.byteLength(String(m.data[k])), 0);
+            const many = (n) => [{ zone: N, warnType: '풍랑', level: '주의보', event: 'active', forecast: fc }].concat(Array.from({ length: n }, (_, i) => ({ zone: '가상구역' + String(i).padStart(3, '0'), warnType: '풍랑', level: '주의보', event: 'active', forecast: fc })));
+            const sendOf = async (list) => { let m = null; const c = captureLogs();
+                await D.dispatchWake(list, { getConsents: consentsOf(tokensN(1)), isPushBlocked: () => false, record: false, sendFn: async (t, mm) => { m = mm; return { ok: true, successCount: 1, failureCount: 0, errorCodes: {} }; } });
+                c.restore(); return m; };
+            let edge = -1;   // 옛 이름 칸을 붙이면 넘고 안 붙이면 안 넘는 구역 수를 찾는다
+            for (let n = 1; n < 200 && edge < 0; n++) { const sn = D.buildSnapshot(many(n)); if (bytesOf(D.buildDataMessage(sn)) <= 4096 && bytesOf(D.buildDataMessage(D.withOldNames(sn))) > 4096) edge = n; }
+            const mEdge = edge > 0 ? await sendOf(many(edge)) : null, mSmall = await sendOf(many(3)), mBig = await sendOf(many(edge + 20));
+            check('크기 한도: 옛 이름 칸을 붙이면 4096B 를 넘는 경계에서는 붙이지 않고 보낸다(새 이름 칸은 전부 그대로)', edge > 0 && mEdge && bytesOf(mEdge) <= 4096
+                && !(OLD in JSON.parse(mEdge.data.snapshot).zones) && Object.keys(JSON.parse(mEdge.data.snapshot).zones).length === edge + 1, 'edge=' + edge + ' bytes=' + (mEdge && bytesOf(mEdge)));
+            check('크기 한도: 여유가 있으면 붙인다 · 안 붙여도 넘는 때는 종전대로 붙여 보낸다(구역은 빼지 않는다)', OLD in JSON.parse(mSmall.data.snapshot).zones
+                && bytesOf(mBig) > 4096 && OLD in JSON.parse(mBig.data.snapshot).zones && Object.keys(JSON.parse(mBig.data.snapshot).zones).length === edge + 22);
+        } finally { ZS._forceForTest(false); }
+        // 제주 전환 전: 「제주도남쪽바깥먼바다」가 지금 구역 이름 — 그 칸은 건드리지 않는다(서해중부 개편은 전환과 무관하게 늘 적용)
+        const pre = D.buildSnapshot([{ zone: '제주도남쪽바깥먼바다', warnType: '풍랑', level: '경보', event: 'active', forecast: fc }]);
+        check('제주 전환 전: 옛 이름이 지금 구역이면 그대로(예측 문구도 그대로)', D.withOldNames(pre) === pre && !!pre.zones['제주도남쪽바깥먼바다'].forecast);
+    }
+
     // ── [7] 태풍 dispatchTyphoon ────────────────────────────────────────────
     console.log('\n[7] 태풍 반경 디스패치');
     const tj = { typhoons: [{ seq: '6', name: '장미', latestTmFc: '202606261059' }] };

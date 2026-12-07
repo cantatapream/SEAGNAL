@@ -198,7 +198,8 @@ const initPushNotifications = async () => {
                 const targetUrl = new URL(data.url, window.location.origin);
                 const isSamePage = targetUrl.pathname.endsWith('index.html') || targetUrl.pathname === '/';
 
-                if (isSamePage && targetUrl.searchParams.get('popup') === 'true') {
+                // 격상 가능성 푸시(status=escalation…, 2026-12-05)도 같은 화면에서 처리한다 — 새로 고치지 않고 그 해역 카드를 연다(fix_popup_logic.js)
+                if (isSamePage && (targetUrl.searchParams.get('popup') === 'true' || /^escalation/.test(targetUrl.searchParams.get('status') || ''))) {
                     // URL 파라미터만 업데이트하고 팝업 함수 직접 호출
                     window.history.replaceState(null, '', data.url);
                     if (typeof window.checkForPushPopup === 'function') {
