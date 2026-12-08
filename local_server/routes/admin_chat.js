@@ -3,7 +3,7 @@
  * 파일명: local_server/routes/admin_chat.js
  * 역할  : 「관리자와 대화」(사용자 ↔ 관리자 1:1 채팅) 서버. 옛 「제보」를 대신한다(2026-12-08 사용자 확정).
  *         사용자(기기)마다 대화방 하나 · 글과 사진(한 번에 3장, 장당 100KB 이하) · 읽음/안 읽음 ·
- *         종료(관리자 정리용 — 사용자가 다시 쓰면 다시 열림) · 새 메시지 푸시(관리자 쪽은 안 읽은 첫 메시지만) · 30일 지난 사진 자동 정리(글은 보관) ·
+ *         종료(관리자 정리용 — 사용자가 다시 쓰면 다시 열림) · 새 메시지 푸시(관리자 쪽은 읽은 뒤 첫 메시지만) · 30일 지난 사진 자동 정리(글은 보관) ·
  *         기기 비밀 열쇠(X-Chat-Secret) · 대화방 삭제.
  * ----------------------------------------------------------------------------
  * [연계]
@@ -152,9 +152,18 @@ function saveRoom(key, room) {
 
 /** 새 대화방 꼴. @param {string} deviceId @returns {object} */
 function newRoom(deviceId) {
-    return { deviceId, nickname: null, status: 'open', createdAt: nowKST(), updatedAt: nowKST(), closedAt: null,
+    return { roomId: crypto.randomBytes(8).toString('hex'), deviceId, nickname: null, status: 'open', createdAt: nowKST(), updatedAt: nowKST(), closedAt: null,
         seq: 0, userReadSeq: 0, adminReadSeq: 0, messages: [] };
 }
+
+/**
+ * 방 고유 번호 — 방을 지우고 다시 만들면 바뀐다. 사용자 화면이 「내가 보던 방이 지워지고 새 방이 생겼다」를 알아채는 데 쓴다
+ * (번호가 줄었는지만 보면 새 방 번호가 옛 화면 번호를 따라잡은 뒤에는 못 알아챘다 — 독립 검토 2026-12-08).
+ * 이 값이 생기기 전에 만든 방(옛 제보 이관 포함)은 만든 시각을 대신 쓴다. 방이 없으면 null.
+ * 예: roomIdOf({ roomId:'a1b2…' }) → 'a1b2…' · roomIdOf({ createdAt:'2026-12-01T…' }) → '2026-12-01T…'
+ * @param {object|null} room @returns {string|null} [연계] ← roomView · POST messages / → report_user.js sameRoom
+ */
+function roomIdOf(room) { return room ? (room.roomId || room.createdAt || null) : null; }
 
 /** 현재 시각(KST ISO 문자열, 예 "2026-12-08T12:45:00.000+09:00") — 옛 제보 기록과 같은 꼴. @returns {string} */
 function nowKST() { return new Date(Date.now() + 9 * 3600 * 1000).toISOString().replace('Z', '+09:00'); }
@@ -234,7 +243,7 @@ function userBlockOf(deviceId) {
 /**
  * 관리자가 아직 안 읽은 사용자 메시지 수.
  * 예: adminReadSeq 4 · 사용자 메시지 5·6 → 2
- * @param {object} room @returns {number} [연계] ← summarize(목록 숫자) · POST messages(관리자 푸시 도배 막기)
+ * @param {object} room @returns {number} [연계] ← summarize(목록 숫자 · pending-count)
  */
 function unreadForAdmin(room) {
     return (room.messages || []).filter((m) => m.from === 'user' && m.seq > (room.adminReadSeq || 0)).length;
@@ -243,7 +252,7 @@ function unreadForAdmin(room) {
 /** 대화방을 화면에 줄 꼴로 바꾼다(after 번호 다음 메시지만). @param {object} room @param {number} after @returns {object} */
 function roomView(room, after) {
     const msgs = (room.messages || []).filter((m) => m.seq > after);
-    return { status: room.status || 'open', lastSeq: room.seq || 0, userReadSeq: room.userReadSeq || 0,
+    return { roomId: roomIdOf(room), status: room.status || 'open', lastSeq: room.seq || 0, userReadSeq: room.userReadSeq || 0,
         adminReadSeq: room.adminReadSeq || 0, messages: msgs };
 }
 
@@ -307,6 +316,9 @@ function appendMessage(room, from, text, images, topic) {
     return msg;
 }
 
+// 관리자 푸시를 보내는 중인 방(열쇠) — 응답을 기다리는 사이 같은 방 알림을 또 보내지 않는다
+const pushingRooms = new Set();
+
 // 도배 막기 — 기기마다 최근 1분 보낸 시각
 const recentSends = new Map();
 /** 1분에 10개를 넘으면 true. @param {string} deviceId @returns {boolean} */
@@ -337,7 +349,7 @@ router.get('/api/admin-chat/room', (req, res) => {
     const claimed = room && !room.secretHash;
     if (!ownsRoom(req, res, room)) return;
     const blocked = userBlockOf(deviceId);
-    if (!room) return res.json({ status: 'open', lastSeq: 0, userReadSeq: 0, adminReadSeq: 0, messages: [], blocked });
+    if (!room) return res.json({ roomId: null, status: 'open', lastSeq: 0, userReadSeq: 0, adminReadSeq: 0, messages: [], blocked });
     const mark = req.query.markRead === '1' && (room.userReadSeq || 0) < (room.seq || 0);
     if (mark) room.userReadSeq = room.seq;
     if (mark || claimed) saveRoom(key, room);
@@ -385,14 +397,25 @@ router.post('/api/admin-chat/messages', receive, (req, res) => {
     saveRoom(key, room);
 
     // 관리자 푸시 도배 막기(사용자 확정 2026-12-08 「추천대로」 — ⓑ 그 방에 관리자가 아직 안 읽은 메시지가 있으면 건너뛴다).
-    // 안 읽은 사용자 메시지가 지금 보낸 이 하나뿐일 때만 보낸다. 관리자가 그 방을 열어 읽거나 답하면(adminReadSeq 가 오른다)
-    // 다음 메시지부터 다시 알린다. 한 사람이 몰아 보내도 관리자 휴대폰에는 한 번만 울린다.
-    if (sendAdminPush && unreadForAdmin(room) === 1) {
+    // 「관리자가 마지막으로 읽은 뒤로 이 방 알림이 한 번이라도 실제로 갔는가」로 판단한다(adminNotifiedSeq > adminReadSeq 면 이미 감).
+    // 관리자가 그 방을 열어 읽거나 답하면(adminReadSeq 가 오른다) 다음 메시지부터 다시 알린다.
+    // 알림이 실제로 못 갔으면(기기 0대·FCM 오류·서버 막 켜짐) 표시를 안 남겨 다음 메시지가 다시 시도한다 — 첫 알림 하나를 잃으면
+    // 그 방이 관리자가 열 때까지 조용해지던 것을 막는다(독립 검토 2026-12-08). 옛 제보에서 옮겨 와 안 읽음이 이미 있는 방도 첫 새 메시지는 알린다.
+    // 보내는 중(pushingRooms)에 또 오면 건너뛴다 — 몰아 보낼 때 응답을 기다리는 사이 여러 번 울리지 않게.
+    if (sendAdminPush && !((room.adminNotifiedSeq || 0) > (room.adminReadSeq || 0)) && !pushingRooms.has(key)) {
         const who = room.nickname || '사용자';
-        sendAdminPush('💬 관리자와 대화', who + ': ' + previewOf(msg), { type: 'admin_chat', key })
-            .catch((e) => console.error('[AdminChat] 관리자 푸시 실패:', e.message));
+        pushingRooms.add(key);
+        Promise.resolve()
+            .then(() => sendAdminPush('💬 관리자와 대화', who + ': ' + previewOf(msg), { type: 'admin_chat', key }))
+            .then((r) => {
+                if (!r || !(r.sent > 0)) return;
+                const cur = loadRoom(key);   // 기다리는 사이 바뀌었을 수 있어 다시 읽는다(삭제됐거나 지우고 새로 생긴 방이면 그만)
+                if (cur && roomIdOf(cur) === roomIdOf(room) && msg.seq > (cur.adminNotifiedSeq || 0)) { cur.adminNotifiedSeq = msg.seq; saveRoom(key, cur); }
+            })
+            .catch((e) => console.error('[AdminChat] 관리자 푸시 실패:', e.message))
+            .then(() => pushingRooms.delete(key));
     }
-    res.json({ success: true, message: msg });
+    res.json({ success: true, message: msg, roomId: roomIdOf(room) });
 });
 
 // ============================================================================
@@ -506,7 +529,7 @@ router.post('/api/admin-chat/rooms/:key/reset-secret', requireAdminToken, (req, 
  * 사용자 쪽에서는 빈 대화방이 되고, 그 사람이 다시 쓰면 새 방(번호 1부터)이 생긴다. 차단 목록은 건드리지 않는다.
  * 사진은 메시지에 적힌 것 + 이 방 열쇠로 시작하는 남은 파일까지 지운다(저장 도중 끊겨 메시지에 안 적힌 것).
  * 예: DELETE /api/admin-chat/rooms/c3f1… → { success:true, images:2 }
- * [연계] ← admin_chat.js 대화방 [삭제] · 화면 짝 report_user.js poll(번호가 줄면 화면을 비운다)
+ * [연계] ← admin_chat.js 대화방 [삭제] · 화면 짝 report_user.js sameRoom(방 고유 번호가 바뀌면 화면을 비운다)
  */
 router.delete('/api/admin-chat/rooms/:key', requireAdminToken, (req, res) => {
     const key = req.params.key;

@@ -86,6 +86,7 @@
     // 대화방 상태 — 대화방을 열 때마다 resetChat() 으로 새로 맞춘다
     const chat = {
         lastSeq: 0, adminReadSeq: 0, status: 'open', blocked: null, lastDay: null,
+        roomId: null,                  // 서버 방 고유 번호 — 관리자가 방을 지우고 새 방이 생기면 바뀐다(sameRoom)
         timer: null, polling: false, again: false, sending: false, compressing: 0,
         topic: null, photos: [],       // photos: { blob, orig, url }
         // gen: 대화방을 열 때마다 1씩 오른다 — 닫았다 바로 다시 열었을 때 늦게 도착한 옛 응답을 버리려고.
@@ -279,7 +280,7 @@
     function resetChat() {
         stopPolling();
         chat.photos.forEach(function (p) { URL.revokeObjectURL(p.url); });
-        Object.assign(chat, { lastSeq: 0, adminReadSeq: 0, status: 'open', blocked: null, lastDay: null,
+        Object.assign(chat, { lastSeq: 0, adminReadSeq: 0, status: 'open', blocked: null, lastDay: null, roomId: null,
             polling: false, again: false, sending: false, compressing: 0, topic: null, photos: [], loaded: false, refused: false });
         chat.gen++;
     }
@@ -331,6 +332,7 @@
             if (!res.ok) throw new Error('HTTP ' + res.status);
             const data = await res.json();
             if (gen !== chat.gen || !document.getElementById('report-modal')) return;
+            chat.roomId = data.roomId || null;
             const divider = applyRoom(data, data.userReadSeq || 0);
             const list = document.getElementById('ac-list');
             if (list) list.scrollTop = divider ? Math.max(0, divider.offsetTop - 8) : list.scrollHeight;
@@ -366,8 +368,13 @@
             if (!res.ok) throw new Error('HTTP ' + res.status);
             const data = await res.json();
             if (gen !== chat.gen) return;   // 그사이 닫혔다가 다시 열렸다 — 이 응답은 옛 방 것이다(깃발도 새 방 것이라 건드리지 않는다)
-            if ((data.lastSeq || 0) < chat.lastSeq) { clearRoomView(); chat.again = true; }   // 관리자가 대화방을 지웠다 — 번호가 처음부터 다시 간다(그새 생긴 새 글은 곧바로 다시 받는다)
-            if (document.getElementById('report-modal')) {
+            if (!sameRoom(data.roomId)) {
+                // 관리자가 대화방을 지웠다(방 고유 번호가 바뀜) — 화면을 비우고 처음부터 다시 받는다.
+                // 이 응답은 옛 번호 뒤의 것만 담고 있어 그리지 않는다(그리면 앞 번호를 놓친다).
+                clearRoomView();
+                chat.roomId = data.roomId || null;
+                chat.again = true;
+            } else if (document.getElementById('report-modal')) {
                 const list = document.getElementById('ac-list');
                 const nearBottom = list && list.scrollHeight - list.scrollTop - list.clientHeight < 80;
                 const before = chat.lastSeq;
@@ -384,10 +391,23 @@
     }
 
     /**
-     * 그려 둔 메시지를 다 지우고 번호를 처음으로 돌린다. 관리자가 대화방을 삭제하면 서버 번호(lastSeq)가 0부터 다시 가므로,
-     * 그대로 두면 지워진 글이 계속 보이고 새 메시지(번호 1~)는 「이미 그린 것」으로 여겨져 안 보인다.
-     * 예: 화면 lastSeq 12 · 서버 lastSeq 0 → 목록을 비우고 「궁금한 점이나…」 안내
-     * [연계] ← poll (서버 DELETE /api/admin-chat/rooms/:key 뒤) · 짝 admin/admin_chat.js _deleteRoom
+     * 서버가 준 방 고유 번호가 지금 화면의 방과 같은지. 아직 방이 없던 화면(번호도 0)은 처음 받은 번호를 이 방 것으로 삼는다.
+     * 번호가 줄었는지로 보면 새 방 번호가 옛 화면 번호를 따라잡거나, 늦게 도착한 옛 응답을 「지워졌다」로 오판했다(독립 검토 2026-12-08).
+     * 예: chat.roomId 'a1' · sameRoom('a1') → true · sameRoom('b2') → false · sameRoom(null)(방이 지워져 없음) → false
+     * @param {string|null|undefined} id 서버 roomId @returns {boolean}
+     * [연계] ← poll · sendMessage / → 서버 routes/admin_chat.js roomIdOf
+     */
+    function sameRoom(id) {
+        id = id || null;
+        if (!chat.roomId && chat.lastSeq === 0) { chat.roomId = id; return true; }
+        return id === chat.roomId;
+    }
+
+    /**
+     * 그려 둔 메시지를 다 지우고 번호를 처음으로 돌린다. 관리자가 대화방을 삭제하면 새 방이 번호 1부터 다시 가므로,
+     * 그대로 두면 지워진 글이 계속 보이고 새 메시지는 「이미 그린 것」으로 여겨져 안 보인다.
+     * 예: 화면 lastSeq 12 · 방 고유 번호가 바뀜 → 목록을 비우고 「궁금한 점이나…」 안내
+     * [연계] ← poll (sameRoom 이 false — 서버 DELETE /api/admin-chat/rooms/:key 뒤) · 짝 admin/admin_chat.js _deleteRoom
      */
     function clearRoomView() {
         chat.lastSeq = 0; chat.adminReadSeq = 0; chat.lastDay = null;
@@ -764,7 +784,7 @@
 
             const list = document.getElementById('ac-list');
             // 바로 앞 번호까지 다 그려 둔 때만 붙인다 — 사이에 못 받은 관리자 메시지가 있으면 poll 이 차례대로 받아 온다
-            if (list && data.message && data.message.seq === chat.lastSeq + 1) {
+            if (list && data.message && data.message.seq === chat.lastSeq + 1 && sameRoom(data.roomId)) {
                 const empty = document.getElementById('ac-empty');
                 if (empty) empty.remove();
                 appendMessage(list, data.message);

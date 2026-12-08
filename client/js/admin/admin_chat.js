@@ -825,7 +825,7 @@
      * 글·사진·기기 열쇠를 모두 지운다(되돌릴 수 없음 — 사용자 확정 2026-12-08 「삭제 넣자」). 사용자 쪽에는 빈 대화방이 보인다.
      * 차단은 따로 남는다(차단 목록은 기기 번호로 따로 둔다).
      * @param {object} st 대화방 상태 @returns {Promise<void>}
-     * [연계] → routes/admin_chat.js DELETE /api/admin-chat/rooms/:key · _backToList · 화면 짝 report_user.js poll(번호가 줄면 비운다)
+     * [연계] → routes/admin_chat.js DELETE /api/admin-chat/rooms/:key · _backToList · 화면 짝 report_user.js sameRoom(방 고유 번호가 바뀌면 비운다)
      */
     async function _deleteRoom(st) {
         const name = _name({ nickname: st.nickname, deviceId: st.deviceId });

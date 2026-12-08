@@ -35,8 +35,8 @@ async function check(name, fn) { try { await fn(); console.log('✅', name); pas
         require.cache[require.resolve(authFile)] = { id: authFile, filename: authFile, loaded: true, exports: auth };
         // 푸시는 보내지 않는다(관리자 푸시 서비스 자리를 빈 함수로)
         const apFile = require.resolve(path.join(root, 'local_server/services/admin_push'));
-        const adminPushes = [];
-        require.cache[apFile] = { id: apFile, filename: apFile, loaded: true, exports: { sendAdminPush: async (t, b, d) => { adminPushes.push([t, b, d]); return { sent: 0, failed: 0 }; } } };
+        const adminPushes = []; let pushResult = { sent: 1, failed: 0 };   // ⑫ 가 「못 보냄」(sent 0)·예외로 바꿔 본다
+        require.cache[apFile] = { id: apFile, filename: apFile, loaded: true, exports: { sendAdminPush: async (t, b, d) => { adminPushes.push([t, b, d]); if (pushResult instanceof Error) throw pushResult; return pushResult; } } };
         // 자료 폴더만 임시 폴더로
         const cfgPath = require.resolve(path.join(root, 'local_server/config/server_config'));
         const realCfg = require(cfgPath); const upDir = path.join(tmp, 'uploads'); fs.mkdirSync(path.join(upDir, 'reports'), { recursive: true });
@@ -301,6 +301,25 @@ async function check(name, fn) { try { await fn(); console.log('✅', name); pas
             await post('/api/admin-chat/rooms/' + keyP + '/messages', { text: '네', sendPush: 'false' }, [], H);   // 관리자가 답했다
             await post('/api/admin-chat/messages', { deviceId: 'dev-P', text: '일곱' });
             assert.equal(adminPushes.length, 3, '답한 뒤 첫 메시지도 알린다');
+            // 알림이 실제로 못 갔으면(기기 0대·FCM 오류) 다음 메시지가 다시 시도한다 — 첫 알림 하나 잃으면 방이 조용해지던 것(독립 검토)
+            await get('/api/admin-chat/rooms/' + keyP + '?after=0&markRead=1', H);
+            pushResult = { sent: 0, failed: 1 };
+            await post('/api/admin-chat/messages', { deviceId: 'dev-P', text: '여덟' });
+            pushResult = new Error('FCM 잠깐 오류');
+            await post('/api/admin-chat/messages', { deviceId: 'dev-P', text: '아홉' });
+            pushResult = { sent: 1, failed: 0 };
+            await post('/api/admin-chat/messages', { deviceId: 'dev-P', text: '열' });
+            await post('/api/admin-chat/messages', { deviceId: 'dev-P', text: '열하나' });
+            assert.equal(adminPushes.length, 6, '못 감 · 오류 · 성공 → 세 번 시도, 성공 뒤로는 조용');
+            assert.ok(adminPushes[5][1].endsWith('열'));
+        });
+        await check('⑫ 옛 제보에서 옮겨 와 관리자가 안 연 제보가 남은 방(dev-B 류)도 첫 새 메시지는 알린다(독립 검토)', async () => {
+            fs.writeFileSync(roomFile('dev-M'), JSON.stringify({ deviceId: 'dev-M', status: 'open', createdAt: '2026-12-02T09:00:00.000+09:00', seq: 1, userReadSeq: 1, adminReadSeq: 0,
+                messages: [{ seq: 1, from: 'user', text: '옛 제보', images: [], at: '2026-12-02T09:00:00.000+09:00' }] }));
+            adminPushes.length = 0;
+            await post('/api/admin-chat/messages', { deviceId: 'dev-M', text: '아직이요?' });
+            await post('/api/admin-chat/messages', { deviceId: 'dev-M', text: '또' });
+            assert.equal(adminPushes.length, 1);
         });
         await check('⑬ 대화방 삭제(사용자 확정 「삭제 넣자」): 관리자만 · 글·사진·남은 사진·열쇠까지 지운다 · 다른 방·차단은 그대로 · 사용자가 다시 쓰면 1번부터', async () => {
             const keyZ = chat.roomKey('dev-Z'), img = { buf: Buffer.alloc(500, 1), type: 'image/jpeg' };
@@ -309,6 +328,10 @@ async function check(name, fn) { try { await fn(); console.log('✅', name); pas
             const stray = keyZ + '_' + 'b'.repeat(24) + '.jpg'; fs.writeFileSync(path.join(upDir, 'admin_chat', stray), 'X');   // 메시지에 안 적힌 남은 사진
             await post('/api/admin-chat/rooms/' + keyZ + '/messages', { text: '받았어요', sendPush: 'false' }, [img], H);
             const all = readRoom('dev-Z').messages.flatMap((m) => m.images);
+            const roomIdBefore = (await get('/api/admin-chat/room?deviceId=dev-Z&after=0')).body.roomId;
+            assert.ok(roomIdBefore && roomIdBefore === s1.body.roomId, '방 고유 번호(roomId)를 준다');
+            assert.ok(readRoom('dev-B').roomId, '옛 제보에서 옮긴 방도 고유 번호가 있다');
+            assert.equal((await get('/api/admin-chat/room?deviceId=dev-M&after=0')).body.roomId, '2026-12-02T09:00:00.000+09:00', '번호 없이 만든 방은 만든 시각을 쓴다');
             assert.equal(all.length, 3);
             const otherRoom = fs.readFileSync(roomFile('dev-C'), 'utf8');
             const del = async (k, h) => { const r = await fetch(base + '/api/admin-chat/rooms/' + k, { method: 'DELETE', headers: h || {} }); return { status: r.status, body: await r.json().catch(() => null) }; };
@@ -325,11 +348,20 @@ async function check(name, fn) { try { await fn(); console.log('✅', name); pas
             assert.equal(fs.readFileSync(roomFile('dev-C'), 'utf8'), otherRoom, '다른 방은 그대로');
             assert.ok(JSON.parse(fs.readFileSync(bFile, 'utf8')).reportBlocks.some((b) => b.deviceId === 'dev-X'), '차단 목록은 건드리지 않는다');
             const v = await get('/api/admin-chat/room?deviceId=dev-Z&after=0');
-            assert.equal(v.status, 200); assert.equal(v.body.lastSeq, 0); assert.deepStrictEqual(v.body.messages, []);
+            assert.equal(v.status, 200); assert.equal(v.body.lastSeq, 0); assert.deepStrictEqual(v.body.messages, []); assert.equal(v.body.roomId, null, '방이 없으면 고유 번호도 없다');
             const again = await post('/api/admin-chat/messages', { deviceId: 'dev-Z', text: '다시요' }, [], { 'X-Chat-Secret': 'n'.repeat(40) });
             assert.equal(again.status, 200, '열쇠도 지워져 다음 기기가 새 주인'); assert.equal(again.body.message.seq, 1, '번호는 1부터');
+            assert.ok(again.body.roomId && again.body.roomId !== roomIdBefore, '새 방은 고유 번호가 다르다 — 화면이 이것으로 지워진 것을 안다');
+            assert.equal((await get('/api/admin-chat/room?deviceId=dev-Z&after=0', { 'X-Chat-Secret': 'n'.repeat(40) })).body.roomId, again.body.roomId, '읽기에도 같은 번호');
             const userSrc = fs.readFileSync(path.join(root, 'client/js/engagement/report_user.js'), 'utf8');
-            assert.ok(/\(data\.lastSeq \|\| 0\) < chat\.lastSeq\) \{ clearRoomView\(\); chat\.again = true; \}/.test(userSrc), '사용자 화면: 서버 번호가 줄면 비우고 곧바로 다시 받는다');
+            // 사용자 화면의 판정 함수를 떼어 실제로 돌려 본다(문자열만 보지 않는다 — 독립 검토)
+            const fnSrc = /function sameRoom\(id\) \{[\s\S]*?\n    \}/.exec(userSrc); assert.ok(fnSrc, 'sameRoom 함수');
+            const mk = (st) => { const chat = Object.assign({ roomId: null, lastSeq: 0 }, st); return { chat, f: new Function('chat', fnSrc[0] + '; return sameRoom;')(chat) }; };
+            let t = mk({}); assert.equal(t.f(null), true, '방 없던 화면 · 방 없음'); assert.equal(t.f('a'), true, '방 없던 화면이 첫 번호를 삼는다'); assert.equal(t.chat.roomId, 'a');
+            t = mk({ roomId: 'a', lastSeq: 1 }); assert.equal(t.f('b'), false, '지우고 새로 생긴 방(번호가 옛 화면을 따라잡아도)'); assert.equal(t.f(null), false, '지워져 방이 없다'); assert.equal(t.f('a'), true, '같은 방 — 늦게 온 옛 응답도 지운 것으로 오판하지 않는다');
+            assert.ok(/if \(!sameRoom\(data\.roomId\)\) \{\s*(?:\/\/[^\n]*\s*)*clearRoomView\(\);\s*chat\.roomId = data\.roomId \|\| null;\s*chat\.again = true;\s*\} else if/.test(userSrc), 'poll: 다른 방이면 비우고 그 응답은 그리지 않고 다시 받는다');
+            assert.ok(/data\.message\.seq === chat\.lastSeq \+ 1 && sameRoom\(data\.roomId\)/.test(userSrc), '보내기: 다른 방 답이면 poll 로 넘긴다');
+            assert.ok(/chat\.roomId = data\.roomId \|\| null;\s*const divider = applyRoom/.test(userSrc), '처음 불러올 때 방 번호를 잡는다');
             const adminSrc = fs.readFileSync(path.join(root, 'client/js/admin/admin_chat.js'), 'utf8');
             assert.ok(/data-ac-act="delete"/.test(adminSrc) && /method: 'DELETE'/.test(adminSrc) && /a === 'delete'\) _deleteRoom\(st\)/.test(adminSrc), '관리자 화면: 삭제 단추 연결');
         });
