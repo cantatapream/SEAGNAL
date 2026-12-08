@@ -1546,6 +1546,10 @@ reach_eval 20→**18** · xref 0. **기준선은 하나도 건드리지 않았�
 ## 작업 로그 (append-only · 최신이 위)
 > 형식: `### [YYYY-MM-DD HH:MM KST] 🟢착수 / ✅완료 — 제목` + 무엇을·어떻게·진행률·다음.
 
+### [2026-12-08 15:28 KST] ✅완료 — 향화도항 끼운 곡선 main 반영·배포
+사용자 「좋아」 → PR #1691 머지(91dc6b88), Deploy app success. 운영 /api/tide-field/status refCurve 에 synthRef:[]·keptParams:0 칸 확인(새 코드 동작). 지금 0 인 것은 정상 — 수집 창(오늘~+2일)이 진짜 12월 곡선을 쓰기 때문. 끼운 곡선은 창이 2026-12-31 에 닿는 12-29 무렵부터 synthRef 에 향화도항이 나와야 한다(그때 확인). 남은 일: 2027-11 연례 작업 때 2028 고저조·낙월도 2028 곡선 받은 뒤 build_synth_ref_curve.js 2027 DT_0066 --donor SO_1251 재실행(12-30·31 채움) · 향화도항 진짜 자료 수동 재확인.
+
+
 ### [2026-12-08 10:54 KST] ✅완료 — 향화도항 2027 끼운 곡선 + 6앵커 재료 유지 + 진짜 자료 교체
 커밋 13b61bf2·60a42d14·(이번). build_synth_ref_curve.js 로 ref_curves_2027/DT_0066.synth.refgz(조석예보 고저조+낙월도 모양, 2026-12-31~2027-12-30 365일, 12월 진짜와 RMS 8.60·최대 32.0cm). tide_ref_curves.js: 진짜 refgz 날 우선→없을 때만 .synth · 오늘 곡선이 끼운 것뿐이면 만료 재료 유지 · status.refCurve.synthRef/keptParams. 검사 test_synth_ref_curve 5 PASS(verify_all 등록, V5-47 규칙집 갱신). verify_all: 새 실패 없음(12-05 기준과 같은 playwright-core 부재 + 12-05 뒤 생긴 3개 express/playwright-core 부재 — 직접 실행 확인). 독립 검토 5건: ①2027-12-30·31 빠짐(실측 확인, 문서 정정) ②12-31 채우려면 다음 해 고저조+이웃 2028 곡선 필요(확인, 문서) ③S4 2027-01-01 실패(고정일 2000년으로, 여러 날짜로 5 PASS) ④유지 중 재학습 없음(문서) ⑤수집기 재실행 시 빈 refgz(기존 동작, 문서). 미결: 진짜 자료 자동 재확인 장치 없음 · main 반영은 사용자 확인 필요(2027-01-01 전 배포 필요).
 
