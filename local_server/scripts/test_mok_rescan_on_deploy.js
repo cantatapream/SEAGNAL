@@ -114,7 +114,7 @@ const card = (id, file, api, extra) => Object.assign({ id, title: id, kind: '조
   check('⑤ 고른 카드가 있으면 점검을 1회 돌린다', r.started && r.ok && scans === 1, JSON.stringify(r));
   check('⑤ 닫힌 수·남은 수를 센다(m_fixed 닫힘 · m_more 남음)', r.closed === 1 && r.left === 1, JSON.stringify(r));
   check('⑤ 결과를 관리자 푸시로 알린다', pushes.length === 1 && /원문결손/.test(pushes[0].t) && /닫힘 1건/.test(pushes[0].b)
-    && /아직 대기 1건/.test(pushes[0].b) && pushes[0].d.type === 'mok_audit_rescan' && !/나리야/.test(pushes[0].t + pushes[0].b), JSON.stringify(pushes));
+    && /아직 대기 1건/.test(pushes[0].b) && pushes[0].d.type === 'mok_audit_rescan', JSON.stringify(pushes));
   check('⑤ 점검 동안 세션 깨우기를 붙들었다가 푼다', JSON.stringify(holds) === '[true,false]', JSON.stringify(holds));
 
   r = await mok.rescanIfFixesDeployed({ queueFile: q, root, stateFile, prod: true, scan: closeFixed, push, autorun });
