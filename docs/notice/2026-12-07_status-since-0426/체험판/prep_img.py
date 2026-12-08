@@ -55,7 +55,7 @@ print('v3 done')
 V4 = ['B_acc0', 'B_acc1', 'B_acc2', 'B_acc3', 'B_acc4', 'B_acc5', 'B_acc6', 'B_acc7', 'B_acc_pop',
       'B_stat0', 'B_stat_sheet', 'B_stat_trend', 'B_stat_month', 'B_stat_hourly', 'B_stat_weekday', 'B_stat_org', 'B_stat_chip_hk', 'B_stat_chip_person',
       'B_terr_far', 'B_terr0', 'B_terr_pop', 'B_ban_zoom', 'B_ban_z13', 'B_ban_pop',
-      'B_nav0', 'B_nav_zoom', 'B_nav_pop', 'B_nav_t360', 'B_nav_t720', 'B_nav_t1380',
+      'D_nav0', 'D_nav_zoom', 'D_nav_pop', 'D_nav_t360', 'D_nav_t1380',   # 항행경보: 지금 보이는(빨간) D-72 구역으로 다시 찍음 — 옛 B_nav 는 이미 끝난(회색) 구역을 눌렀었다
       'B_mud0', 'B_mud1', 'B_mud2', 'B_mud3', 'B_mud4', 'B_mud5',
       'C_scuba0', 'C_scuba_pop', 'C_flat0', 'C_flat_pop',
       'T2_map13', 'T2_win', 'T2_fav', 'T2_month', 'T2_month_open', 'T2_map13fav', 'T2_favmap', 'T2_menu', 'T2_menu_on', 'T2_favonly',

@@ -14,7 +14,7 @@
     {run: async P => {…}}          휴대폰 한 대에서 움직이는 장면(P = 아래 makePhone 이 주는 도구)
   좌표는 모두 휴대폰 화면 폭 390 기준 픽셀(사진 좌표는 2026-12-08 촬영 때 앱에서 잰 실제 위치).
   [누름 규칙 v3] 단계 하나 = 누름 한 번. run 은 맨 끝에만 P.tap(누를 자리)을 쓰거나, 아무것도 없이 끝낸다.
-    화면 어디를 눌러도 — 누를 자리를 기다리면 그 자리를 누른 것으로, 움직이는 중이면 빨리 끝내기, 다 끝났으면 다음 단계.
+    화면 어디를 눌러도 — 누를 자리를 기다리면 그 자리를 누른 것으로, 다 끝났으면 다음 단계. 움직이는 중에는 누르지 않은 것으로 친다(사용자 요청 12. 8.).
     아래 ◀ ▶ 는 바로 앞 · 다음 단계로. 그래서 단계 시작 장면은 앞 단계가 끝난 모습에서 출발하게 짠다(앞으로 되돌아와도 맞게).
 -->
 <style>
@@ -22,8 +22,8 @@
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; }
 body { font-family: 'Inter', 'Noto Sans KR', sans-serif; background: #eef2f7; color: #1b2430; word-break: keep-all; overflow: hidden; }
-#app { display: grid; grid-template-columns: 260px 1fr 400px; grid-template-rows: 60px 1fr; height: 100vh; }
-header { grid-column: 1 / 4; background: linear-gradient(90deg, #0b2a5b, #13508f); color: #fff; display: flex; align-items: center; padding: 0 24px; gap: 14px; }
+#app { display: grid; grid-template-columns: 260px 1fr; grid-template-rows: 60px 1fr; height: 100vh; }
+header { grid-column: 1 / 3; background: linear-gradient(90deg, #0b2a5b, #13508f); color: #fff; display: flex; align-items: center; padding: 0 24px; gap: 14px; }
 header .logo { font-weight: 700; font-size: 22px; letter-spacing: 1px; }
 header .sub { opacity: .85; font-size: 15px; }
 header .help { margin-left: auto; font-size: 13px; opacity: .85; }
@@ -36,7 +36,7 @@ nav button .ic { width: 30px; height: 30px; border-radius: 8px; background: #edf
 nav button.on .ic { background: #0b4fa3; color: #fff; }
 nav .new { font-size: 10.5px; font-weight: 700; color: #fff; background: #e8590c; border-radius: 6px; padding: 1px 5px; margin-left: auto; }
 main { position: relative; display: flex; flex-direction: column; overflow: hidden; padding: 10px 10px 4px; min-width: 0; }
-#stage { flex: 1; width: 100%; display: flex; align-items: center; justify-content: center; min-height: 0; gap: 56px; }
+#stage { flex: 1; width: 100%; display: flex; align-items: center; justify-content: flex-start; min-height: 0; gap: 56px; }
 #hint { align-self: center; margin-top: 8px; pointer-events: none; font-size: 14px; font-weight: 700; padding: 7px 16px; border-radius: 20px; white-space: nowrap; transition: opacity .25s; box-shadow: 0 4px 14px rgba(10, 30, 60, .2); }
 #hint.go { background: #0b4fa3; color: #fff; animation: hintp 1.4s ease-in-out infinite; }
 #hint.busy { background: rgba(255, 255, 255, .95); color: #5a6a80; }
@@ -141,8 +141,8 @@ main { position: relative; display: flex; flex-direction: column; overflow: hidd
 .tile .d { font-size: 13.5px; color: #66758a; line-height: 1.5; }
 .dg .src { margin-top: 18px; font-size: 13px; color: #8692a3; text-align: center; }
 
-/* 설명 */
-aside { background: #fff; border-left: 1px solid #d7dee8; display: flex; flex-direction: column; min-height: 0; }
+/* 설명 — 휴대폰(여러 대면 맨 오른쪽 휴대폰) 바로 오른쪽에 붙는 카드. 자리는 fitPhones() 가 잰다(사용자 요청 12. 8.) */
+aside { position: absolute; z-index: 4; background: #fff; border: 1px solid #d7dee8; border-radius: 18px; box-shadow: 0 10px 30px rgba(10, 30, 60, .12); display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
 #desc { padding: 22px 24px 10px; overflow-y: auto; flex: 1; }
 .ftitle { font-size: 13px; color: #6b7a90; font-weight: 700; margin-bottom: 6px; }
 .chip { display: inline-block; font-size: 13px; font-weight: 700; color: #fff; padding: 3px 11px; border-radius: 12px; margin-bottom: 8px; }
@@ -181,8 +181,8 @@ aside { background: #fff; border-left: 1px solid #d7dee8; display: flex; flex-di
 <div id="app">
   <header><span class="logo">SEA:GNAL</span><span class="sub">새 기능 둘러보기 · 2026년 4월 ~ 12월 업데이트</span><span class="help"><b style="color:#9fe0ff">휴대폰 화면을 누르면</b> 실제 앱처럼 다음으로 · 휴대폰 바깥 <b style="color:#9fe0ff">왼쪽 = 이전 · 오른쪽 = 다음</b> · ◀ ▶ (키보드 ← →)</span></header>
   <nav id="nav"></nav>
-  <main><div id="ttl"></div><div id="stage"></div><div id="hint" class="off"></div><div id="bar"><button class="nv" id="prev">◀ 이전</button><div id="dots"></div><button class="nv" id="next">다음 ▶</button></div></main>
-  <aside><div id="desc"></div><div id="steps"></div><div class="foot">2026. 12. 8. 실제 앱에서 찍은 화면과, 실제 앱이 그린 화면 구조로 만들었어요. 앱을 여는 시각에 따라 특보·숫자는 다르게 보여요.</div></aside>
+  <main><div id="ttl"></div><div id="stage"></div><div id="hint" class="off"></div><div id="bar"><button class="nv" id="prev">◀ 이전</button><div id="dots"></div><button class="nv" id="next">다음 ▶</button></div>
+  <aside id="aside"><div id="desc"></div><div id="steps"></div><div class="foot">2026. 12. 8. 실제 앱에서 찍은 화면과, 실제 앱이 그린 화면 구조로 만들었어요. 앱을 여는 시각에 따라 특보·숫자는 다르게 보여요.</div></aside></main>
 </div>
 <script>
 const IMG = /*IMAGES*/{};
@@ -230,7 +230,7 @@ const R = {
   chipsTop: [20, 250, 354, 56], chipPerson: [282, 250, 92, 56], chipFilter: [20, 318, 354, 28],
   terrTog2: [12, 105, 140, 56], terrFar: [176, 444, 48, 48], terrMk2: [174, 422, 42, 42], terrLb: [146, 386, 98, 36], terrPop: [28, 200, 334, 530],
   banTog2: [12, 105, 132, 52], banZ13: [170, 386, 70, 116], banPop: [26, 130, 338, 520],
-  navDate2: [92, 112, 206, 40], navZone: [190, 542, 54, 54], navZone2: [128, 412, 60, 56], navPop: [26, 176, 338, 250], navSlider: [8, 750, 374, 30], navLive: [168, 196, 222, 116],
+  navDate2: [92, 112, 206, 40], navZone: [215, 500, 44, 44], navZone2: [168, 440, 44, 44], navPop: [30, 176, 330, 296], navSlider: [8, 750, 374, 30], navLive: [76, 204, 314, 312],
   mudPlay: [10, 746, 36, 36], mudBar: [8, 712, 374, 70], mudLeg2: [10, 682, 86, 26],
   scubaPt: [292, 486, 38, 38], scubaPop: [14, 210, 362, 424], scubaLeg2: [8, 640, 74, 106], flatPt: [52, 403, 40, 40], flatPop: [16, 210, 360, 424], flatLeg2: [8, 620, 74, 126],
   noticePost: [14, 178, 362, 82], glance: [18, 140, 356, 230],
@@ -816,28 +816,28 @@ ${tile('모델 경로', '유럽 <b>ECMWF</b>', '유럽중기예보센터 컴퓨�
     h: '지정 사유 · 기간 · 대상 · 벌칙 · 문의처',
     tx: `<p>관할 해양경찰서 · 고시 · <b>지정 사유 · 통제 기간과 시간 · 대상 · 벌칙 · 문의처</b>가 나오고, <b>공고 원문</b>도 내려받을 수 있어요.</p>` },
   { tag: 'try', label: '항행경보', view: { run: async P => {
-      P.photo('e_b_ban_pop'); await P.wait(80); P.photo('e_b_nav0', true); P.crumb('전체 메뉴 › 해양안전정보 › 항행경보 현황'); await P.wait(500);
+      P.photo('e_b_ban_pop'); await P.wait(80); P.photo('e_d_nav0', true); P.crumb('전체 메뉴 › 해양안전정보 › 항행경보 현황'); await P.wait(500);
       await P.tap(R.navZone, '해상사격 구역을 눌러 보세요', 'up', [R.navDate2, R.navSlider]); } },
     h: '지금 유효한 항행경보 구역만',
     tx: `<p>선박사고 · 표류물 · <b>해상사격훈련</b> 등 항행경보 구역을 지도에 그리고, 구역마다 <b>종류와 오늘 시간</b>(예: 해상사격 09:00~21:00)을 적어 줘요(8. 3.).</p><p>위 ◀ ▶ 로 날짜, 아래 막대로 <b>기준 시각</b>을 바꿔요.</p>` },
   { tag: 'result', label: '작은 구역은 먼저 확대', view: { run: async P => {
-      P.photo('e_b_nav0'); await P.wait(80); P.photo('e_b_nav_zoom', true); await P.wait(450);
+      P.photo('e_d_nav0'); await P.wait(80); P.photo('e_d_nav_zoom', true); await P.wait(450);
       await P.tap(R.navZone2, '한 번 더 누르면 자세히', 'up'); } },
     h: '작게 보이는 구역은 누르면 먼저 확대돼요',
     tx: `<p>축소된 지도에서 작게 보이는 구역을 누르면 먼저 <b>그 구역이 화면에 차도록 확대</b>돼요. 다시 누르면 자세한 내용이 떠요.</p>` },
   { tag: 'result', label: '경보 내용', view: { run: async P => {
-      P.photo('e_b_nav_zoom'); await P.wait(80); P.photo('e_b_nav_pop', true); await P.wait(450);
+      P.photo('e_d_nav_zoom'); await P.wait(80); P.photo('e_d_nav_pop', true); await P.wait(450);
       P.spot([R.navPop]); } },
     h: '구분 · 발표기관 · 유효기간 · 근거',
-    tx: `<p>구역 이름(대한해협-제주도동방근해 D-118)과 <b>훈련 제목 · 구분 · 발표기관 · 유효기간 · 근거</b>, 안내문이 나와요.</p>` },
+    tx: `<p>구역 이름(대한해협-욕지도남방근해 D-72)과 <b>훈련 제목 · 구분 · 발표기관 · 유효기간 · 근거</b>, 안내문이 나와요.</p>` },
   { tag: 'try', label: '시각 막대 옮기기', view: { run: async P => {
-      P.photo('e_b_nav_pop'); await P.wait(80); P.photo('e_b_nav_t360', true); await P.wait(450);
-      P.spot([R.navSlider, R.navLive]); P.tip(R.navSlider, '기준 시각 06:00', 'up'); await P.wait(1200);
-      await autoTaps(P, [[R.navSlider, 'e_b_nav_t720', [R.navSlider, '12:00 — 아직 유효해서 빨강']], [R.navSlider, 'e_b_nav_t1380', [R.navSlider, '23:00 — 끝난 구역은 회색']]], 1500); } },
-    h: '시각을 옮기면 그때 유효한 구역만 빨갛게',
-    tx: `<p>아래 <b>기준 시각</b> 막대를 옮기면, 그 시각에 <b>이미 끝난 구역은 회색</b>으로 바뀌고 글자가 사라져요. 아직 끝나지 않은 구역만 빨갛게 남아요.</p>` },
+      P.photo('e_d_nav_pop'); await P.wait(80); P.photo('e_d_nav_t360', true); await P.wait(450);
+      P.spot([R.navSlider, R.navLive]); P.tip(R.navSlider, '06:00 — 오늘 구역 두 곳', 'up'); await P.wait(1600);
+      await autoTaps(P, [[R.navSlider, 'e_d_nav_zoom', [R.navSlider, '20:45 — 13:00에 끝난 구역은 사라져요']], [R.navSlider, 'e_d_nav_t1380', [R.navSlider, '23:00 — 다 끝나서 구역이 없어요']]], 1800); } },
+    h: '시각을 옮기면 그때 남은 구역만',
+    tx: `<p>아래 <b>기준 시각</b> 막대를 옮기면, 그 시각에 <b>이미 끝난 구역은 지도에서 사라져요.</b></p><ul><li>06:00 — 08:00~13:00 구역과 09:00~21:00 구역이 둘 다 보여요</li><li>20:45 — 13:00에 끝난 구역은 없어지고 09:00~21:00 구역만 남아요</li><li>23:00 — 오늘 구역이 다 끝나 아무것도 없어요</li></ul>` },
   { tag: 'new', label: '관제구역 · 항로', view: { run: async P => {
-      P.photo('e_b_nav_t1380'); await P.wait(80); P.photo('d_vts', true); P.crumb('전체 메뉴 › 해양안전정보 › 관제구역·항로'); await P.wait(500);
+      P.photo('e_d_nav_t1380'); await P.wait(80); P.photo('d_vts', true); P.crumb('전체 메뉴 › 해양안전정보 › 관제구역·항로'); await P.wait(500);
       P.spot([R.vtsLb]); } },
     h: 'VTS 관제구역과 관제 채널',
     tx: `<p>해양경찰청 <b>VTS 관제구역과 관제 채널 · 연락처</b>, 통항분리대 · 지정항로, 한중 · 한일 해양경계를 보여 줘요(8. 3.).</p>` },
@@ -999,9 +999,11 @@ async function favZone(P, app, instant) {
   if (instant) { put(); return; }
   star.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.6)' }, { transform: 'scale(1)' }], { duration: 450 });
   await P.wait(450);
-  const s = P.k(), sr = P.screen.getBoundingClientRect(), a = row.getBoundingClientRect(), g = row.cloneNode(true);
-  g.classList.add('ghost'); g.style.width = a.width / s + 'px'; g.style.left = (a.left - sr.left) / s + 'px'; g.style.top = (a.top - sr.top) / s + 'px';
-  g.style.background = '#1e2a44'; app.appendChild(g);
+  // 날아가는 줄은 메뉴(#om-sidebar) 안에 붙인다 — 앱 CSS 가 「#om-sidebar .om-row」 로만 먹어서, 밖에 붙이면 줄 모양이 깨진다
+  const host = app.querySelector('#om-sidebar') || app;
+  const s = P.k(), sr = host.getBoundingClientRect(), a = row.getBoundingClientRect(), g = row.cloneNode(true);
+  g.classList.add('ghost'); g.style.position = 'absolute'; g.style.width = a.width / s + 'px'; g.style.left = (a.left - sr.left) / s + 'px'; g.style.top = (a.top - sr.top) / s + 'px';
+  g.style.background = '#1e2a44'; host.appendChild(g);
   const b = inner.getBoundingClientRect();
   await P.frame(); g.style.transform = `translateY(${(b.top - a.top) / s}px)`;
   await P.wait(720); g.remove(); put(); copy.classList.add('flash');
@@ -1193,7 +1195,8 @@ function renderNav() {
 
 /* 누름 규칙(한 가지): 화면을 누르면 —
    ① 누를 자리를 기다리는 중이면 그 자리를 누른 것으로 치고 다음 단계로
-   ② 장면이 아직 움직이는 중이면 남은 움직임을 빨리 끝낸다(그 단계의 마지막 모습에서 멈춤)
+   ② 장면이 아직 움직이는 중(재생 · 막대 · 차례로 넘어가는 화면)이면 아무 일도 하지 않는다 — 다 볼 때까지 다음으로 안 넘어감
+      (사용자 요청 12. 8.: 「넘어가고 있는 중에는 다음으로 넘어가지 않도록」. 휴대폰 바깥 오른쪽도 같다. ◀ ▶ 단추 · 키보드는 그대로 움직인다)
    ③ 장면이 다 끝났으면 다음 단계로
    아래 ◀ ▶ 는 바로 앞 · 다음 단계(= 누르는 단위 하나)로 간다. */
 let T0 = 0;
@@ -1201,24 +1204,28 @@ function setWait(fn) { WAIT = { fn }; hint(); }
 function hint() {
   const h = $('#hint'), lastAll = fi === FEATURES.length - 1 && si === FEATURES[fi].steps.length - 1;
   if (WAIT) { h.className = 'go'; h.textContent = lastAll ? '마지막 단계예요 · 왼쪽에서 다른 기능을 골라 보세요' : '👆 화면을 누르면 다음으로'; }
-  else { h.className = 'busy'; h.textContent = '⏩ 누르면 빨리 넘어가요'; }
+  else { h.className = 'busy'; h.textContent = '⏳ 화면이 넘어가는 중이에요 · 끝나면 눌러 주세요'; }
 }
-// 휴대폰(또는 구조도) 바깥 빈 곳: 가운데를 세로로 나눠 왼쪽 = 이전 단계, 오른쪽 = 다음 단계(왼쪽 목차·오른쪽 설명은 #stage 밖이라 해당 없음)
+// 휴대폰(또는 구조도) 바깥 빈 곳: 휴대폰 가운데를 세로로 나눠 왼쪽 = 이전 단계, 오른쪽 = 다음 단계(왼쪽 목차·설명 카드는 #stage 밖이라 해당 없음)
 const outside = e => !e.target.closest('.pcol, .dg');
-const leftHalf = e => { const r = $('#stage').getBoundingClientRect(); return e.clientX < r.left + r.width / 2; };
+const leftHalf = e => {   // 기준선 = 휴대폰(여러 대면 묶음 · 구조도) 한가운데 — 휴대폰이 설명 카드 때문에 왼쪽으로 비켜 있어서 무대 가운데가 아니다
+  const els = $('#stage').querySelectorAll('.pcol, .dg'); if (!els.length) return false;
+  const a = els[0].getBoundingClientRect(), b = els[els.length - 1].getBoundingClientRect(); return e.clientX < (a.left + b.right) / 2;
+};
 $('#stage').addEventListener('mousemove', e => { const st = $('#stage'), o = outside(e); st.classList.toggle('side-l', o && leftHalf(e)); st.classList.toggle('side-r', o && !leftHalf(e)); });
 $('#stage').addEventListener('click', e => {
-  if (outside(e)) { (leftHalf(e) ? prev : next)(); return; }
+  if (outside(e) && leftHalf(e)) { prev(); return; }
+  if (!WAIT) { const h = $('#hint'); h.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.08)' }, { transform: 'scale(1)' }], { duration: 350 }); return; }   // 움직이는 중: 넘기지 않음
+  if (outside(e)) { next(); return; }
   if (performance.now() - T0 < 250) return;   // 앞 단계에서 연달아 누른 것은 무시
-  if (WAIT) { const f = WAIT.fn; WAIT = null; f(); }
-  else if (!FAST) { FAST = true; hint(); }
+  const f = WAIT.fn; WAIT = null; f();
 });
 
 function renderStage() {
   const st = FEATURES[fi].steps[si], v = st.view, stage = $('#stage');
   phones.forEach(p => p.stop()); phones = []; FAST = false; WAIT = null; T0 = performance.now(); const run = ++RUN;
   const done = () => { if (run === RUN) setWait(next); };
-  if (v.diagram) { stage.innerHTML = `<div class="dg">${v.diagram()}</div>`; done(); return; }
+  if (v.diagram) { stage.innerHTML = `<div class="dg">${v.diagram()}</div>`; done(); fitPhones(); return; }
   const list = v.pair || [v];
   stage.innerHTML = list.map(x => `<div class="pcol">${x.cap ? `<div class="pcap ${/전/.test(x.cap) ? 'old' : 'now'}">${x.cap}</div>` : ''}<div class="pbox"></div></div>`).join('');
   stage.querySelectorAll('.pbox').forEach((box, i) => {
@@ -1232,12 +1239,29 @@ function renderStage() {
 }
 
 function fitPhones() {
-  const s = $('#stage'), boxes = s.querySelectorAll('.pbox'); if (!boxes.length) return;
+  const s = $('#stage'), m = s.parentNode, a = $('#aside'), boxes = s.querySelectorAll('.pbox'), dg = s.querySelector('.dg');
+  if (!boxes.length && !dg) return;
   const n = boxes.length, capH = s.querySelector('.pcap') ? 48 : 0;
-  // 두 대 · 세 대일 때는 아래쪽에 붙이고 위쪽은 왼쪽 위 제목 자리로 비운다(제목과 휴대폰이 겹치지 않게)
-  const gap = n > 2 ? 28 : 56, top = n > 1 ? 120 : 0; s.style.gap = gap + 'px'; s.classList.toggle('multi', n > 1);
-  const k = Math.min(1, (s.clientHeight - 10 - capH - top) / 868, (s.clientWidth - 20 - (n - 1) * gap) / (414 * n));
+  // 오른쪽 설명 카드 폭 D · 휴대폰과의 사이 G. 휴대폰(또는 구조도) + 설명 카드 묶음을 가운데에 놓는다
+  const D = Math.round(Math.max(300, Math.min(400, s.clientWidth * .3))), G = 24, availW = s.clientWidth - 20 - D - G;
+  // 두 대 · 세 대 · 구조도일 때는 위쪽을 왼쪽 위 제목 자리로 비운다(제목과 겹치지 않게)
+  let top = n > 1 || dg ? 120 : 0, k = 1, W = 0;
+  const gap = n > 2 ? 28 : 56;
+  const size = () => {
+    k = n ? Math.min(1, (s.clientHeight - 10 - capH - top) / 868, (availW - (n - 1) * gap) / (414 * n)) : 1;
+    W = n ? 414 * k * n + gap * (n - 1) : Math.min(960, availW);
+  };
+  size();
+  if (n === 1 && (s.clientWidth - W - G - D) / 2 < 270) { top = 120; size(); }   // 한 대인데 왼쪽 제목 자리가 좁으면 위를 비우고 조금 작게
+  const padL = Math.max(10, Math.floor((s.clientWidth - W - G - D) / 2));
+  s.style.gap = gap + 'px'; s.classList.toggle('multi', n > 1 || !!dg); s.style.paddingTop = top + 'px'; s.style.paddingLeft = padL + 'px';
   boxes.forEach(b => { b.style.width = 414 * k + 'px'; b.style.height = 868 * k + 'px'; const p = b.querySelector('.phone'); if (p) p.style.transform = `scale(${k})`; });
+  if (dg) { dg.style.width = W + 'px'; dg.style.maxHeight = '100%'; }
+  $('#ttl').style.maxWidth = top ? 'calc(100% - 44px)' : Math.max(200, padL - 40) + 'px';
+  // 설명 카드: 맨 오른쪽 휴대폰(구조도) 바로 오른쪽. 한 대면 휴대폰과 같은 높이, 여러 대 · 구조도면 무대 높이 전부(휴대폰이 작아 글이 잘리지 않게)
+  const last = dg || boxes[n - 1], r = last.getBoundingClientRect(), mr = m.getBoundingClientRect(), sr = s.getBoundingClientRect();
+  const h = top ? sr.height : Math.min(sr.height, Math.max(r.height, 480)), t = top ? sr.top : Math.max(sr.top, Math.min(r.top, sr.bottom - h));
+  a.style.left = r.right - mr.left + G + 'px'; a.style.width = D + 'px'; a.style.top = t - mr.top + 'px'; a.style.height = h + 'px';
 }
 
 function renderDesc() {
