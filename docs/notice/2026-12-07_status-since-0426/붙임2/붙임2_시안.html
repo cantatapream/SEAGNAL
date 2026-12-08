@@ -1,0 +1,594 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8">
+<title>붙임 2. 신규 기능 반영 및 기능 개선 소개자료('26. 4. 26. 이후) — 시안</title>
+<!--
+  붙임 2 시안 (2026-12-08 작성). 가로 A4(1123×794 CSS px) 쪽마다 .page 하나.
+  사진: img/ — 운영 앱(seagnal-server.fly.dev)을 2026-12-08 KST 에 390×844·2배로 직접 찍어 자른 것 + 공지사항 게시 사진 + 1차 보고 붙임(4. 26.) 사진.
+  어떤 사진이 어디서 왔는지는 README.md 표에 있다.
+-->
+<style>
+@page { size: A4 landscape; margin: 0; }
+* { box-sizing: border-box; }
+body { margin: 0; background: #888; font-family: 'Pretendard', sans-serif; color: #111; }
+.page { width: 1123px; height: 794px; padding: 22px 30px; background: #fff; margin: 0 auto 20px; position: relative; overflow: hidden; page-break-after: always; display: flex; flex-direction: column; gap: 10px; }
+@media print { body { background: #fff; } .page { margin: 0; } }
+.doc-h { display: flex; gap: 8px; align-items: stretch; }
+.doc-h .tag { border: 1.5px solid #222; background: #e9e9e9; padding: 3px 12px; font-weight: 800; font-size: 16px; }
+.doc-h .t { flex: 1; border: 1.5px solid #222; padding: 3px 12px; font-weight: 800; font-size: 16px; }
+.grp { font-size: 15px; font-weight: 800; color: #0b3d91; border-bottom: 2px solid #0b3d91; padding-bottom: 2px; }
+.sec { border: 1.5px solid #222; display: flex; flex-direction: column; min-height: 0; }
+.sec.fill { flex: 1; }
+.sec-h { background: linear-gradient(#f4f7fc, #dbe5f3); border-bottom: 1.5px solid #222; padding: 5px 10px; font-weight: 800; font-size: 16.5px; display: flex; align-items: center; }
+.sec-h .n { border: 1.5px solid #222; background: #fff; min-width: 24px; height: 24px; text-align: center; line-height: 21px; margin-right: 8px; font-size: 14px; }
+.sec-h .tab { color: #0b3d91; margin-right: 6px; }
+.row { display: flex; flex: 1; min-height: 0; }
+.txt { border-right: 1px solid #222; padding: 9px 12px; font-size: 13px; line-height: 1.55; }
+.txt p { margin: 0 0 5px; }
+.txt .i1 { padding-left: 14px; text-indent: -14px; margin: 0 0 4px; }
+.txt .i2 { padding-left: 26px; text-indent: -10px; margin: 0 0 3px; font-size: 12.5px; }
+.imgs { flex: 1; display: flex; gap: 10px; align-items: flex-end; justify-content: center; padding: 8px; min-width: 0; }
+figure { margin: 0; display: flex; flex-direction: column; align-items: center; }
+.fw { position: relative; display: inline-block; }
+.fw img { display: block; border: 1px solid #888; }
+figcaption { margin-top: 5px; border: 1.5px solid #222; padding: 2px 9px; font-weight: 800; font-size: 12px; background: #fff; white-space: nowrap; }
+.hl { position: absolute; border: 3px dashed #e00000; border-radius: 9px; }
+.b { font-weight: 800; }
+.bl { color: #0047b3; font-weight: 700; }
+.rd { color: #d00000; font-weight: 700; }
+.gr { color: #1d7a3a; font-weight: 700; }
+.note { border: 1px solid #b58b00; background: #fff8dc; padding: 4px 8px; font-size: 11.5px; line-height: 1.45; margin-top: 6px; }
+.src { font-size: 10.5px; color: #555; }
+.ba { display: inline-block; font-weight: 800; font-size: 12px; padding: 2px 10px; border-radius: 11px; color: #fff; background: #777; margin-bottom: 4px; }
+.ba.af { background: #0b5cad; }
+.arr { font-size: 30px; color: #2a5fa8; align-self: center; padding: 0 2px; }
+table.t { border-collapse: collapse; font-size: 12px; width: 100%; }
+table.t th, table.t td { border: 1px solid #333; padding: 3px 6px; vertical-align: middle; }
+table.t th { background: #e6edf7; font-weight: 800; }
+table.t td.c { text-align: center; }
+.flow { display: flex; align-items: center; gap: 5px; }
+.box { border: 1.5px solid #34507a; border-radius: 6px; padding: 5px 8px; background: #f3f7fd; text-align: center; font-size: 12px; line-height: 1.35; }
+.box.dk { background: #0b3d91; color: #fff; border-color: #0b3d91; }
+.box.bad { background: #fdeaea; border-color: #c62828; }
+.box.good { background: #e8f5e9; border-color: #2e7d32; }
+.box.ai { background: #f3e8fd; border-color: #6a1b9a; }
+.fa { color: #34507a; font-size: 18px; font-weight: 800; }
+.lbl { font-size: 12px; font-weight: 800; min-width: 54px; text-align: center; }
+.col { display: flex; flex-direction: column; gap: 6px; }
+</style></head><body>
+
+<!-- ================= 1쪽 ================= -->
+<div class="page">
+  <div class="doc-h"><span class="tag">붙임 2</span><span class="t">신규 기능 반영 및 기능 개선 소개자료 ('26. 4. 26. 1차 보고 이후 ~ 12. 7.)</span></div>
+  <div class="grp">Ⅰ. 탭 통폐합 및 화면(UI) 개선</div>
+  <div class="sec fill">
+    <div class="sec-h"><span class="n">1</span><span class="tab">[탭 통폐합]</span>하단 탭 4개 → 3개로 통폐합</div>
+    <div class="row">
+      <div class="txt" style="width:380px">
+        <p class="i1">① 하단 탭을 <span class="b">4개에서 3개로 줄였습니다.</span> 비슷한 성격의 화면을 한 곳에 모아, 원하는 정보를 찾기 위해 탭을 옮겨 다니는 일을 줄였습니다.</p>
+        <p class="i1">② 「해양생활」 탭은 9. 10. <span class="b">「해양안전생활」</span>로 바뀌며 해양안전 기능(사고이력·위험지형·금지구역·항행경보 등)이 새로 들어갔고, 11. 23. <span class="bl">「해양종합정보」 탭 안으로 통합</span>되었습니다.</p>
+        <p class="i2">- 해양안전·해양생활 기능은 하나도 없어지지 않았으며, 해양종합정보 「전체 메뉴」에서 그대로 이용합니다(②번 참고).</p>
+        <p class="i1">③ 「공지사항」 탭은 11. 23. <span class="bl">「뉴스·공지·어황」</span> 탭으로 새 단장하여, AI가 고른 <span class="b">오늘의 뉴스</span>와 국립수산과학원 <span class="b">어황정보</span>를 함께 봅니다(Ⅳ장 참고).</p>
+        <div class="note">※ 1차 보고(4. 26.) 때 이미 「상단 → 하단 이동」과 「조석정보 탭 폐지」를 반영하였고, 이번에는 그 뒤 바뀐 내용입니다.</div>
+      </div>
+      <div style="flex:1;padding:10px 14px;display:flex;flex-direction:column;gap:12px;min-width:0">
+        <div class="flow" style="justify-content:center">
+          <div class="col" style="align-items:center"><span class="ba">변경 전 ('26. 4. 26.)</span>
+            <div class="fw"><img src="img/1_tab_old.jpg" style="width:300px"></div></div>
+          <span class="arr">➡</span>
+          <div class="col" style="align-items:center"><span class="ba af">변경 후 (현재)</span>
+            <div class="fw"><img src="img/1_tab_new.jpg" style="width:330px"></div></div>
+        </div>
+        <table class="t">
+          <tr><th style="width:110px">탭</th><th>'26. 4. 26. (1차 보고)</th><th style="width:36px"></th><th>'26. 9. 10.</th><th style="width:36px"></th><th>'26. 11. 23. ~ 현재</th></tr>
+          <tr><td class="c b">1번 탭</td><td class="c">특보정보</td><td class="c">→</td><td class="c">특보정보</td><td class="c">→</td><td class="c">특보정보</td></tr>
+          <tr><td class="c b">2번 탭</td><td class="c">해양종합정보</td><td class="c">→</td><td class="c">해양종합정보</td><td class="c" rowspan="2" style="font-size:18px">⤵</td><td class="c" rowspan="2"><span class="b">해양종합정보</span><br><span class="bl">+ 해양안전정보 · 해양생활지수</span><br><span class="src">(「전체 메뉴」 4칸으로 통합)</span></td></tr>
+          <tr><td class="c b">3번 탭</td><td class="c">해양생활<br><span class="src">(바다낚시·서핑·해수욕 등)</span></td><td class="c">→</td><td class="c"><span class="b">해양안전생활</span><br><span class="src">[해양안전] 신설 + [해양생활]</span></td></tr>
+          <tr><td class="c b">4번 탭</td><td class="c">공지사항</td><td class="c">→</td><td class="c">공지사항</td><td class="c">→</td><td class="c"><span class="b">뉴스·공지·어황</span><br><span class="src">(오늘의 뉴스·공지사항·어황정보)</span></td></tr>
+          <tr><td class="c b">탭 개수</td><td class="c">4개</td><td></td><td class="c">4개</td><td></td><td class="c rd">3개</td></tr>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ================= 2쪽 ================= -->
+<div class="page">
+  <div class="sec fill">
+    <div class="sec-h"><span class="n">2</span><span class="tab">[해양종합정보 탭]</span>지도 오른쪽 버튼 → 「전체 메뉴」 하나로 통합 · 즐겨찾기</div>
+    <div class="row">
+      <div class="txt" style="width:360px">
+        <p class="i1">① 지도 오른쪽에 세로로 늘어서 있던 버튼들을 <span class="b">「전체 메뉴」 버튼 하나로 정리</span>하여 지도를 넓게 볼 수 있습니다.</p>
+        <p class="i1">② 전체 메뉴는 <span class="b">네 칸</span>으로 나뉩니다.</p>
+        <p class="i2">- <span class="b">즐겨찾기</span> : 자주 쓰는 기능을 모아 둠</p>
+        <p class="i2">- <span class="b">해양기상정보(9)</span> : 특보구역·현황, 태풍, 파고·파향, 풍향·풍속, 유향·유속, 기상부이, 해구기상, 조석, 천기 — 스위치로 켜고 끔</p>
+        <p class="i2">- <span class="b">해양안전정보(9)</span> : 항행경보 현황, 위험예측, 사고이력·분석, 위험지형, 갯벌 수위 예측, 출입통제·낚시금지, 관제구역·항로, CCTV — [보기]로 엶</p>
+        <p class="i2">- <span class="b">해양생활지수(7)</span> : 바다낚시, 서핑, 스킨스쿠버, 해수욕, 갯벌체험, 바다갈라짐, 너울</p>
+        <p class="i1">③ 겹쳐 보기 어려운 정보(특보구역·파고·풍향·유향·천기)는 <span class="b">한 번에 하나만</span> 켜지고, 켠 정보에 맞춰 <span class="bl">배경지도가 자동으로 바뀝니다</span>(태풍 → 세계지도, 해구기상 → 기본맵, 파고·풍향 등 → 해안도).</p>
+        <p class="i1">④ 줄마다 있는 <span class="b">☆를 누르면 맨 위 「즐겨찾기」에 모이고</span>, 휴대폰에 저장되어 앱을 다시 켜도 남습니다.</p>
+        <p class="i1">⑤ [보기] 화면을 여는 동안 맨 위에 「○○ 화면 표출 중」 안내와 <span class="b">[끄기]</span>가 떠, 누르면 보던 기상정보 화면으로 그대로 돌아옵니다.</p>
+      </div>
+      <div class="imgs" style="gap:8px">
+        <figure><span class="ba">변경 전 ('26. 4. 26.)</span>
+          <div class="fw"><img src="img/1_ocean_old.jpg" style="height:520px"><i class="hl" style="left:87%;top:1%;width:13%;height:47%"></i></div>
+          <figcaption>오른쪽 버튼 12개가 세로로 나열</figcaption></figure>
+        <span class="arr">➡</span>
+        <figure><span class="ba af">변경 후</span>
+          <div class="fw"><img src="img/1_ocean_new.jpg" style="height:520px"><i class="hl" style="left:71%;top:7%;width:29%;height:6.5%"></i></div>
+          <figcaption>「전체 메뉴」 버튼 하나</figcaption></figure>
+        <figure>
+          <div class="fw"><img src="img/1_sidebar.jpg" style="height:520px"></div>
+          <figcaption>전체 메뉴 (4칸)</figcaption></figure>
+        <figure>
+          <div class="fw"><img src="img/1_fav.jpg" style="width:150px"><i class="hl" style="left:2%;top:13%;width:96%;height:86%"></i></div>
+          <figcaption>☆ 즐겨찾기</figcaption></figure>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ================= 3쪽 ================= -->
+<div class="page">
+  <div class="sec" style="height:390px">
+    <div class="sec-h"><span class="n">3</span><span class="tab">[앱 공통]</span>특보 「헤드업」 알림 · 앱 안에서 바로 업데이트 (APK 1.3.0, '26. 11. 20.)</div>
+    <div class="row">
+      <div class="txt" style="width:520px">
+        <p class="i1">① 특보 알림이 휴대폰 <span class="b">화면 위쪽에 바로 떠서 보이는 「헤드업」 알림</span>으로 바뀌었습니다. 다른 앱을 쓰는 중에도 특보 발표를 놓치지 않습니다.</p>
+        <p class="i1">② 1.3.0부터 새 버전이 나오면 <span class="bl">앱 안에서 바로 업데이트</span>할 수 있습니다(구글 인앱 업데이트).</p>
+        <p class="i1">③ 쓰지 않는 음성 비서 기능을 빼 <span class="b">앱 용량을 절반으로</span> 줄였고, 마이크·백그라운드 위치 권한 요청을 없애 일부 태블릿·크롬북에서도 설치됩니다.</p>
+        <p class="i1">④ 새 앱 아이콘, 시작 화면에 버전·업데이트 날짜 표시</p>
+      </div>
+      <div class="imgs" style="align-items:center">
+        <figure><div class="fw"><img src="img/1_headsup.jpg" style="width:330px"></div><figcaption>헤드업 알림 (사용자 휴대폰 화면)</figcaption></figure>
+        <figure><div class="fw"><img src="img/1_update.jpg" style="height:300px"></div><figcaption>앱 안 업데이트 안내</figcaption></figure>
+      </div>
+    </div>
+  </div>
+  <div class="sec fill">
+    <div class="sec-h"><span class="n">4</span><span class="tab">[앱 공통]</span>속도·안정성 개선 (서버 인프라)</div>
+    <div class="row">
+      <div class="txt" style="width:100%;border-right:0">
+        <table class="t">
+          <tr><th style="width:150px">구분</th><th style="width:330px">변경 전</th><th>변경 후</th><th style="width:90px">반영</th></tr>
+          <tr><td class="c b">서버 증설·응답 압축</td><td>요청이 몰리면 응답 지연·서버 다운(4. 24.)</td><td>서버 CPU·메모리 증설, 응답 데이터 압축 — 응답 크기 <span class="rd">최대 96% 감소</span></td><td class="c">4. 29.</td></tr>
+          <tr><td class="c b">앱 첫 실행 속도</td><td>업데이트 직후 처음 접속 시 <span class="b">10~20초</span> 소요</td><td>바뀌지 않는 자료는 휴대폰에 보관(캐시) → <span class="rd">3초 이내</span></td><td class="c">6. 9.~14.</td></tr>
+          <tr><td class="c b">업데이트 후 다시 받기</td><td>배포 때마다 화면 파일 전체(약 3MB)를 다시 받음</td><td><span class="b">바뀐 파일만</span> 다시 받음(약 2KB), 배포 직후 서버 멈춤 해소</td><td class="c">12. 5.</td></tr>
+          <tr><td class="c b">자료 수집 효율화</td><td>유향·유속·조석 자료를 요청 때마다 바깥 기관에서 받아 옴</td><td>서버에 미리 받아 둠(캐시), 조석은 새벽 시간에 나눠 수집 — 조석 1,557곳 즉시 표시(⑬번)</td><td class="c">5월~12월</td></tr>
+          <tr><td class="c b">느린 바다 통신 환경</td><td>신호가 약하면 「서버 연결 불가」 창이 잘못 뜸</td><td>응답이 늦을 뿐인 경우는 기다리도록 판정 개선</td><td class="c">6. 24.</td></tr>
+          <tr><td class="c b">게시판</td><td>게시글 목록에 사진까지 한꺼번에 받아 느림</td><td>목록은 가볍게, 사진은 자리 먼저 잡고 나중에 표시</td><td class="c">11. 28.~29.</td></tr>
+        </table>
+        <p class="src" style="margin-top:6px">※ 수치는 당시 앱 공지사항(패치노트)에 게시한 측정값입니다.</p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ================= 4쪽 : 통보문 ================= -->
+<div class="page">
+  <div class="grp">Ⅱ. 「특보정보」 탭</div>
+  <div class="sec fill">
+    <div class="sec-h"><span class="n">5</span><span class="tab">[특보정보 탭]</span>특보 산출 방식 전환 — 기상청 「특보 통보문」 원문을 직접 읽어 판정 ('26. 11. 30.)</div>
+    <div class="row">
+      <div style="flex:1;padding:10px 12px;display:flex;flex-direction:column;gap:9px;min-width:0;border-right:1px solid #222">
+        <div class="flow"><span class="lbl"><span class="ba">변경 전</span></span>
+          <div class="box">기상청<br>특보 발표</div><span class="fa">→</span>
+          <div class="box">해양기상정보포털<br>(MMIS) 특보 화면</div><span class="fa">→</span>
+          <div class="box">우리 서버가<br>그 화면 자료를 옮겨 옴</div><span class="fa">→</span>
+          <div class="box">앱 화면·푸시</div>
+          <div class="box bad" style="margin-left:6px;text-align:left">⚠ 포털에 실린 뒤에야 알 수 있어 <b>늦음</b><br>⚠ 포털 자료가 1~3분 사라졌다 돌아오면<br>　 실제로 없던 「해제」·「발표」 알림 발송</div>
+        </div>
+        <div class="flow"><span class="lbl"><span class="ba af">변경 후</span></span>
+          <div class="box dk">기상청<br>특보 통보문 원문</div><span class="fa">→</span>
+          <div class="box">1분마다<br>새 통보문 확인</div><span class="fa">→</span>
+          <div class="box ai">규칙 + AI가 읽기<br><span class="src">해역·발효 시각·해제 예정</span></div><span class="fa">→</span>
+          <div class="box">앱 화면·푸시<br><span class="src">(관심해역 설정 그대로)</span></div>
+          <div class="box good" style="margin-left:6px;text-align:left">✔ 원문을 바로 읽어 <b>빠름</b><br>✔ 통보문에 적힌 변화만 알림<br>✔ 짐작해서 바꾸거나 덧붙이지 않음</div>
+        </div>
+        <table class="t" style="margin-top:2px">
+          <tr><th style="width:150px">비교 항목<br><span class="src">('26. 11. 23.~30. 두 방식 동시 운영)</span></th><th>변경 전 (포털 자료)</th><th>변경 후 (통보문 원문)</th></tr>
+          <tr><td class="c b">발표·변경 알림 속도</td><td class="c">기준</td><td class="c">86건 중 <span class="b">81건</span>이 더 빠름 — 보통 <span class="rd">4분</span>, 많게는 <span class="rd">14분</span> 빨리 전파</td></tr>
+          <tr><td class="c b">정시 발효·해제 알림</td><td class="c">기준</td><td class="c">같은 시각</td></tr>
+          <tr><td class="c b">없던 「해제·발표」 알림</td><td class="c rd">한 주 3회</td><td class="c gr">0회</td></tr>
+          <tr><td class="c b">자료를 못 받을 때</td><td class="c">마지막 정보를 그대로 보여 줌</td><td class="c">10분 넘게 못 받으면 <span class="b">「특보 정보 확인 불가」</span> 안내 → 다시 받으면 자동 복귀</td></tr>
+        </table>
+        <div class="note">※ 통보문 읽기는 정해 둔 규칙과 AI가 함께 하므로, 판정이 달라진 사례를 관리자 화면에서 계속 찾아 고치고 있습니다(예: 기상청이 내지 않은 「예비특보 취소」 오발송 수정, 12. 5.~6.).</div>
+      </div>
+      <div class="imgs" style="flex:0 0 auto;width:330px;flex-direction:column;align-items:center;justify-content:center;gap:8px">
+        <figure><div class="fw"><img src="img/2_card.jpg" style="width:300px"><i class="hl" style="left:53%;top:22%;width:10%;height:17%"></i></div><figcaption>해역 카드 — 📋 통보문 버튼</figcaption></figure>
+        <figure><div class="fw"><img src="img/2_bulletins.jpg" style="width:300px"></div><figcaption>📋 그 해역의 통보문 목록(누르면 원문)</figcaption></figure>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ================= 5쪽 ================= -->
+<div class="page">
+  <div class="sec" style="height:372px">
+    <div class="sec-h"><span class="n">6</span><span class="tab">[특보정보 탭]</span>경보·태풍 「격상 가능성」 미리 알림 ('26. 11. 18. 화면 · 12. 5. 푸시)</div>
+    <div class="row">
+      <div class="txt" style="width:520px">
+        <p class="i1">① 기상청 통보문·날씨해설에 <span class="b">「풍랑경보·태풍특보로 바뀔 가능성」</span>이 적히면 해역 카드에 <span class="rd">🔺 표시</span>와 예상 시점이 붙고, 누르면 그 근거 원문을 보여 줍니다.</p>
+        <p class="i1">② 구역 이름 옆에 <span class="rd">빨간 ▲</span>(더 높은 특보 가능)·<span class="gr">초록 ▼</span>(내려갈 예정)을 붙이고, 지도에도 같이 표시합니다.</p>
+        <p class="i1">③ 12. 5.부터는 <span class="bl">푸시 알림</span>으로도 보냅니다. 예) 「🔺 풍랑 경보 격상 가능성 · 해역 · 예상 시점」</p>
+        <p class="i2">- 그 해역을 관심해역으로 고르고 「발표 정보」 알림을 켠 분께만 발송, 알림을 누르면 그 해역 카드가 바로 열림</p>
+        <p class="i2">- 「야간(23:00~07:00) 알림 허용」을 끈 분께는 밤에 보내지 않음</p>
+      </div>
+      <div class="imgs" style="align-items:center">
+        <figure><div class="fw"><img src="img/2_esc_badge.jpg" style="width:250px"></div><figcaption>구역 이름 옆 ▲ 표시</figcaption></figure>
+        <figure><div class="fw"><img src="img/2_esc_box.jpg" style="width:250px"><i class="hl" style="left:2%;top:58%;width:96%;height:40%"></i></div><figcaption>🔺 격상 가능성 + 근거 원문</figcaption></figure>
+      </div>
+    </div>
+  </div>
+  <div class="sec fill">
+    <div class="sec-h"><span class="n">7</span><span class="tab">[특보정보 탭]</span>기상청 특보구역 개편 즉시 반영 · 연안바다·평수구역 별도 표출</div>
+    <div class="row">
+      <div class="txt" style="width:520px">
+        <p class="i1">① 기상청 특보구역 개편을 앱에 바로 반영하여 특보구역이 <span class="b">44곳 → 48곳</span>이 되었습니다.</p>
+        <p class="i2">- 제주도남쪽바깥먼바다 → 남서·남동 분할('26. 11. 24.)</p>
+        <p class="i2">- 서해중부 먼바다 2곳 → 4곳, 남해동부 먼바다 2곳 → 3곳('26. 11. 28.), 전남 → 전남광주 이름 변경</p>
+        <p class="i1">② 기존에 관심해역으로 골라 둔 구역은 <span class="bl">새 구역으로 자동 이어받아</span> 알림이 끊기지 않으며, 새 구역도 해구기상·파고·풍속·시정이 그대로 나옵니다.</p>
+        <p class="i1">③ 연안바다·평수구역 특보를 큰 해역과 따로 색칠하고, 누르면 발표·발효·해제 시각을 보여 주며 푸시에도 반영합니다('26. 5. 16.).</p>
+        <p class="i1">④ 특보구역의 평균 파고·풍속은 <span class="b">구역에 2/3 이상 들어간 해구의 바다 부분만</span> 평균하도록 계산을 정밀하게 바꾸었습니다('26. 12. 5.).</p>
+      </div>
+      <div class="imgs" style="align-items:center">
+        <figure><div class="fw"><img src="img/2_zone_map.jpg" style="height:300px"></div><figcaption>서해중부 먼바다 4곳</figcaption></figure>
+        <figure><div class="fw"><img src="img/2_zone_cards.jpg" style="width:230px"></div><figcaption>새 구역 카드</figcaption></figure>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ================= 6쪽 ================= -->
+<div class="page">
+  <div class="sec fill">
+    <div class="sec-h"><span class="n">8</span><span class="tab">[특보정보 탭]</span>기상청 해상 기상 전망 — 「AI 해상 기상 요약」 · 해역 카드에 시정·평균 파고·풍속</div>
+    <div class="row">
+      <div class="txt" style="width:400px">
+        <p class="i1">① 지방기상청 단기 전망은 글이 길어 바다에 필요한 부분을 찾기 어려웠습니다. 이제 AI가 <span class="b">바람·물결·특보 가능성·해제 예고</span>만 뽑아 위에 보여 주고, 전문은 접어 둡니다('26. 11. 19.).</p>
+        <p class="i2">- 요약은 10분마다 자동으로 새로 고침('26. 12. 4.)</p>
+        <p class="i2">- ⚙ 버튼으로 보고 싶은 지방기상청을 고름('26. 10. 16.)</p>
+        <p class="i2">- 원문 「전문 보기」를 누르면 기상청 글 전체를 그대로 확인</p>
+        <p class="i1">② 해역별 특보현황 카드를 펼치면 <span class="bl">시정(가시거리) · 평균 유의파고 · 평균 풍속</span>이 한 줄에 나옵니다. 시정 칸을 누르면 그 구역 안 어디가 시정이 나쁜지 소해구별 색으로 보여 줍니다('26. 6. 14.).</p>
+        <p class="i1">③ 특보정보 탭의 큰 칸 4개(전망·브리핑·특보현황·기상현황)는 <span class="b">한 번에 하나만 펼쳐지게</span> 정리했습니다('26. 11. 19.).</p>
+        <div class="note">※ 요약은 AI가 만든 것이라 표시 옆에 「AI 해상 기상 요약」이라고 밝히고, 판단이 필요하면 원문을 확인하도록 안내합니다.</div>
+      </div>
+      <div class="imgs" style="align-items:center">
+        <figure><div class="fw"><img src="img/2_summary.jpg" style="height:560px"><i class="hl" style="left:2%;top:12%;width:96%;height:46%"></i></div><figcaption>AI 해상 기상 요약 (공지 게시 화면)</figcaption></figure>
+        <figure><div class="fw"><img src="img/2_card.jpg" style="width:300px"><i class="hl" style="left:6%;top:49%;width:76%;height:16%"></i></div><figcaption>시정 · 평균 파고 · 평균 풍속</figcaption></figure>
+        <figure><div class="fw"><img src="img/3_vsby_pop.jpg" style="width:200px"></div><figcaption>시정 칸 → 소해구별 시정</figcaption></figure>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ================= 7쪽 : 브리핑 ================= -->
+<div class="page">
+  <div class="sec fill">
+    <div class="sec-h"><span class="n">9</span><span class="tab">[특보정보 탭]</span>(신규) AI 연안 안전 브리핑 — 파출소 관할별 오늘의 바다·해안 위험 ('26. 10. 20.)</div>
+    <div class="row">
+      <div class="txt" style="width:350px">
+        <p class="i1">① 고른 <span class="b">파출소 관할(97곳)</span>의 오늘 바다·해안 위험을 <span class="b">평소 · 관심 · 주의 · 경계</span> 4단계로 알려 줍니다.</p>
+        <p class="i1">② <span class="b">단계는 기준표로 먼저 정하고</span>, AI는 그 결과를 문장으로 풀어 쓰는 일만 합니다. 판정과 설명을 나눠 AI가 단계를 바꾸지 못하게 했습니다.</p>
+        <p class="i2">- 근거 자료 : 과거 사고 이력, 발효 중 특보·예보, 관광객 집중도(한국관광공사), 선박 교통량, 조석·잠기는 바위(간출암)</p>
+        <p class="i1">③ 하루 3회(<span class="b">07:30 · 17:30 · 23:00</span>) 발행하고, 특보가 바뀌면 다시 씁니다.</p>
+        <p class="i1">④ 화면 구성</p>
+        <p class="i2">- <span class="b">총평과 권고</span> : 연안·해상 단계와 이유, [권고]</p>
+        <p class="i2">- <span class="b">해상 분석</span> : 소해구별 위험 예보·시간대·사고 현황</p>
+        <p class="i2">- <span class="b">기상 현황·물때</span> : 오늘 오전·오후 날씨, 잠기는 바위와 고립 주의 시간</p>
+        <p class="i2">- 근거 상세 보기 : 위험지수·오늘 달라진 점·출처</p>
+        <p class="i1">⑤ 지도 또는 파출소 이름으로 관할을 고릅니다.</p>
+        <div class="note">※ 「AI 분석 결과로, 실제 현장상황과 다를 수 있습니다」를 늘 함께 표시합니다.</div>
+      </div>
+      <div class="imgs" style="gap:7px">
+        <figure><div class="fw"><img src="img/2_brief_setup.jpg" style="width:150px"></div><figcaption>관할 선택</figcaption></figure>
+        <figure><div class="fw"><img src="img/2_brief_a.jpg" style="height:560px"><i class="hl" style="left:2%;top:21%;width:96%;height:20%"></i></div><figcaption>총평과 권고</figcaption></figure>
+        <figure><div class="fw"><img src="img/2_brief_b.jpg" style="height:560px"></div><figcaption>해상 분석</figcaption></figure>
+        <figure><div class="fw"><img src="img/2_brief_c.jpg" style="height:472px"></div><figcaption>기상 현황·물때</figcaption></figure>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ================= 8쪽 : 챗봇 1 ================= -->
+<div class="page">
+  <div class="sec fill">
+    <div class="sec-h"><span class="n">10</span><span class="tab">[특보정보 탭]</span>(신규) AI 법령 챗봇 「해양법령 도우미」 ① 실제 질문과 답변 ('26. 11. 3.)</div>
+    <div class="row">
+      <div class="txt" style="width:330px">
+        <p class="i1">① 「특보정보」 탭 오른쪽 아래 <span class="b">[AI 챗봇]</span> 버튼을 눌러 바다·어업·선박 법령을 편하게 묻습니다.</p>
+        <p class="i1">② 답변은 <span class="b">「쉽게 말하면」으로 결론부터</span> 말하고, 근거가 되는 법 조문을 이어서 설명합니다.</p>
+        <p class="i1">③ 답변 속 <span class="bl">파란 글씨(조문·별표)</span>는 누르면 원문 팝업이 열립니다(다음 쪽).</p>
+        <p class="i1">④ 오른쪽 예시는 운영 앱에서 실제로 물어본 결과입니다(12. 8.).</p>
+        <p class="i2">- 질문 : 「낚시어선에서 승객이 구명조끼를 안 입으면 과태료가 얼마인가요?」</p>
+        <p class="i2">- 답변 : 의무는 낚시어선업자·선원(법 제29조③), 위반 시 과태료(법 제55조①11호), 금액은 <span class="b">시행령 별표6</span>에 따라 1차 75만원, 승객이 착용 조치를 거부·방해하면 100만원(법 제36조·제55조②6호)</p>
+        <p class="i1">⑤ 답변 아래 표시</p>
+        <p class="i2">- 답한 AI 모델 이름, 「참고용입니다」 안내</p>
+        <p class="i2">- <span class="rd">⚠ 원문 미수집</span> : 근거 중 원문을 구할 수 없는 자료(시·군·구 개별 고시 등)가 있으면 따로 알림</p>
+        <p class="i2">- 👍👎 평가, 「관련해서 더 궁금해요」 등 이어 묻기 버튼</p>
+      </div>
+      <div class="imgs" style="gap:8px">
+        <figure><div class="fw"><img src="img/2_chat_fab.jpg" style="width:110px"></div><figcaption>AI 챗봇 버튼</figcaption></figure>
+        <figure><div class="fw"><img src="img/2_chat_answer_1.jpg" style="height:590px"><i class="hl" style="left:22%;top:66.5%;width:28%;height:4.5%"></i></div><figcaption>질문 → 답변 (1)</figcaption></figure>
+        <figure><div class="fw"><img src="img/2_chat_answer_2.jpg" style="height:532px"><i class="hl" style="left:2%;top:58%;width:96%;height:11%"></i></div><figcaption>답변 (2) · 원문 미수집 · 평가</figcaption></figure>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ================= 9쪽 : 챗봇 2 ================= -->
+<div class="page">
+  <div class="sec fill">
+    <div class="sec-h"><span class="n">10</span><span class="tab">[특보정보 탭]</span>AI 법령 챗봇 ② 조문·시행령·시행규칙·별표 원문 팝업</div>
+    <div class="row">
+      <div class="txt" style="width:300px">
+        <p class="i1">① 답변 속 조문을 누르면 <span class="b">그 조문의 원문</span>이 팝업으로 열립니다. 답변이 인용한 항·호는 강조해서 보여 줍니다.</p>
+        <p class="i1">② 팝업 위에는 법령 이름·조문 제목·<span class="b">시행일자</span>, 아래에는 <span class="bl">담당 부서와 전화번호</span>(누르면 전화 연결)가 붙습니다.</p>
+        <p class="i1">③ 법률뿐 아니라 <span class="b">시행령·시행규칙</span> 조문도 같은 방식으로 열리고, 「조문 전체 보기」·「부칙 보기」로 더 볼 수 있습니다.</p>
+        <p class="i1">④ <span class="b">별표</span>를 누르면 별표 원문이 열립니다.</p>
+        <p class="i2">- 국가법령정보센터 원본을 <span class="b">PDF로 열기 · HWPX 내려받기</span></p>
+        <p class="i2">- 「글자로 보기」로 표 내용을 글자로 확인(검색·복사 가능)</p>
+        <p class="i1">⑤ 시행규칙 조문 속 <span class="bl">별지 서식</span>도 바로 이어서 열 수 있습니다.</p>
+        <div class="note">※ 별표 원본 그림은 국가법령정보센터(law.go.kr)에서 바로 불러옵니다. 이 자료를 만든 작업 환경에서는 그 주소 접속이 막혀 그림 대신 「글자로 보기」 화면을 실었습니다(앱에서는 그림으로 나옵니다).</div>
+      </div>
+      <div class="imgs" style="gap:8px;align-items:flex-start;padding-top:12px">
+        <div class="col" style="gap:10px">
+          <figure><div class="fw"><img src="img/2_pop_law.jpg" style="width:250px"><i class="hl" style="left:2%;top:36%;width:96%;height:37%"></i></div><figcaption>법률 조문 (제29조③)</figcaption></figure>
+          <figure><div class="fw"><img src="img/2_pop_decree.jpg" style="width:250px"></div><figcaption>시행령 조문 (제25조)</figcaption></figure>
+        </div>
+        <figure><div class="fw"><img src="img/2_pop_byl_head.jpg" style="width:230px;border-bottom:0"><img src="img/2_pop_byl_text.jpg" style="width:230px"><i class="hl" style="left:30%;top:0;width:68%;height:11%"></i></div><figcaption>시행령 별표6 (PDF·HWPX·글자로 보기)</figcaption></figure>
+        <figure><div class="fw"><img src="img/2_pop_rule.jpg" style="height:590px"><i class="hl" style="left:2%;top:0;width:96%;height:6%"></i></div><figcaption>시행규칙 조문 (제16조) · 별지 서식</figcaption></figure>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ================= 10쪽 : 챗봇 3 ================= -->
+<div class="page">
+  <div class="sec fill">
+    <div class="sec-h"><span class="n">10</span><span class="tab">[특보정보 탭]</span>AI 법령 챗봇 ③ 서식 내려받기 · 답변의 근거 자료와 답변 과정</div>
+    <div class="row">
+      <div style="flex:1;padding:10px 12px;display:flex;flex-direction:column;gap:8px;min-width:0;border-right:1px solid #222;font-size:12.5px;line-height:1.5">
+        <div><span class="b" style="font-size:13.5px">■ 근거 자료 — 어디서 가져오나</span></div>
+        <div class="flow">
+          <div class="box dk" style="width:120px">법제처<br>국가법령정보센터<br><span style="font-size:10.5px">(공식 공개 API)</span></div><span class="fa">→</span>
+          <div class="box" style="flex:1;text-align:left"><b>① 원문 수집</b> — 법률 · 시행령 · 시행규칙 · 행정규칙(고시·훈령) · 자치법규(조례) · 조약·협약 · 별표 · 별지서식을 원문 그대로 보관 <span class="src">(법령마다 법령번호·시행일 꼬리표)</span></div><span class="fa">→</span>
+          <div class="box ai" style="flex:1;text-align:left"><b>② AI 사서가 정리</b> — 원문을 읽어 주제별 설명 카드(개념·법령 요약·별표 정리·법령 비교표)로 정리, 카드마다 근거 조문 연결</div>
+        </div>
+        <p style="margin:0">　→ 해양수산 기준법과 관련 타부처 법, 시·도 조례 등 <span class="b">1,970개 법령정보</span>를 바탕으로 답합니다.</p>
+        <div><span class="b" style="font-size:13.5px">■ 답변 과정 — 질문 하나가 처리되는 순서</span></div>
+        <div class="flow" style="flex-wrap:nowrap">
+          <div class="box">질문</div><span class="fa">→</span>
+          <div class="box">정리 카드 검색<br><span class="src">정식 법령명 + 「조개껍데기→폐기물」 같은 일상어 사전</span></div><span class="fa">→</span>
+          <div class="box">조건이 갈리면<br><b>되묻기</b> 버튼</div><span class="fa">→</span>
+          <div class="box ai">AI가 <b>찾은 근거로만</b><br>답변 작성</div><span class="fa">→</span>
+          <div class="box good">답변에 실제로 쓴<br>근거만 남김</div><span class="fa">→</span>
+          <div class="box">조문 팝업 · 서식 ·<br>별표 · 안내 문구</div>
+        </div>
+        <table class="t">
+          <tr><th style="width:150px">장치</th><th>하는 일</th></tr>
+          <tr><td class="c b">근거 없는 답 막기</td><td>정리 카드에 근거가 없으면 원문을 직접 다시 읽어 답하고, 그때는 근거 목록을 비워 「확인된 근거 없음」이 드러나게 함</td></tr>
+          <tr><td class="c b">AI 자동 이어받기</td><td>답변 AI가 응답하지 않거나 오류가 나면 <span class="b">다른 AI가 그 질문을 자동으로 이어받아</span> 답함(여러 AI를 순서대로 대기)</td></tr>
+          <tr><td class="c b">인용 조문 확인</td><td>답변에 적힌 조문을 원문에서 찾아 근거 카드로 만들고, <span class="b">원문에서 못 찾으면 카드를 만들지 않음</span></td></tr>
+          <tr><td class="c b">미수집 경고</td><td>원문을 구할 수 없는 자료(시·군·구 개별 고시 등)가 근거에 섞이면 「⚠ 원문 미수집 — 별도 확인 필요」를 늘 보이게 붙임</td></tr>
+        </table>
+      </div>
+      <div class="imgs" style="flex:0 0 auto;width:430px;gap:8px">
+        <figure><div class="fw"><img src="img/2_chat_form_1.jpg" style="height:560px"></div><figcaption>질문 : 낚시어선업 신고 서류</figcaption></figure>
+        <figure><div class="fw"><img src="img/2_chat_form_2.jpg" style="height:521px"><i class="hl" style="left:1%;top:41%;width:98%;height:34%"></i></div><figcaption>📄 서식 내려받기</figcaption></figure>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ================= 11쪽 : 챗봇 4 자동 점검 ================= -->
+<div class="page">
+  <div class="sec fill">
+    <div class="sec-h"><span class="n">10</span><span class="tab">[특보정보 탭]</span>AI 법령 챗봇 ④ 자동 점검 — 법이 바뀌면 스스로 찾아 고치는 체계</div>
+    <div class="row">
+      <div style="flex:1;padding:12px 14px;display:flex;flex-direction:column;gap:10px;font-size:12.5px;line-height:1.5">
+        <p style="margin:0">법령은 수시로 개정되므로, 챗봇 자료가 낡거나 빠지지 않도록 <span class="b">매일 새벽 03:00 자동 점검</span>을 돌리고, 찾은 문제는 사람 손을 최소로 하여 고칩니다.</p>
+        <div class="flow" style="align-items:stretch">
+          <div class="col" style="flex:0 0 250px">
+            <div class="box dk">매일 03:00 새벽 점검<br><span style="font-size:10.5px">아래 셋이 하루씩 번갈아(각 3일에 한 번)</span></div>
+            <div class="box" style="text-align:left"><b>① 개정 감지</b> — 국가법령정보센터에 「최근 바뀐 법」을 물어, 우리 기준법과 관련 있으면 검토 카드 생성</div>
+            <div class="box" style="text-align:left"><b>② 원문 빠짐 점검</b> — 조문 속 목(가·나·다)이나 고시 별표가 빠졌는지 현행 원문과 대조</div>
+            <div class="box" style="text-align:left"><b>③ 원문 최신성 점검</b> — 우리가 가진 원문의 번호를 현행 번호와 숫자로 대조해 낡은 원문을 찾음(AI 판단 없이 기계 대조)</div>
+          </div>
+          <span class="fa" style="align-self:center">→</span>
+          <div class="col" style="flex:1;justify-content:center">
+            <div class="box">검토 카드 · <b>관리자에게 결과 푸시</b><br><span class="src">이상이 없어도 「이상 없음」으로 매일 1통 — 점검이 멈춘 것과 구별</span></div>
+            <span class="fa" style="text-align:center">↓</span>
+            <div class="box ai"><b>자동 반영</b> — AI(클라우드 작업 세션)가 원문을 다시 받고 정리 카드를 고쳐 <b>수정안</b>을 올림</div>
+            <span class="fa" style="text-align:center">↓</span>
+            <div class="box"><b>검사 60종 자동 실행</b><br><span class="src">근거 조문 짝 일치 · 기준 질문의 기대 조문이 검색되는지 · 조문 링크가 원문을 여는지 · 시행 전 조문이 섞이지 않았는지 · 깨진 글자 없는지 등 (AI 채점 없이 글자 대조)</span></div>
+          </div>
+          <span class="fa" style="align-self:center">→</span>
+          <div class="col" style="flex:0 0 230px;justify-content:center">
+            <div class="box good"><b>모두 통과 + 사람 결정 필요 0건</b><br>→ 자동 반영(배포)</div>
+            <div class="box bad"><b>하나라도 걸리면</b><br>→ 관리자 푸시 → 앱에서 확인 후 반영</div>
+            <div class="box">배포 직후 최신성 점검 한 번 더</div>
+          </div>
+        </div>
+        <table class="t">
+          <tr><th style="width:170px">사용자 의견</th><td>👍👎 평가는 익명으로 기록, 👎는 AI가 「정리 카드 보강이 필요한 문제인지」 다시 판정하여 관리자 검토 목록에 올림</td></tr>
+          <tr><th>관리자 검토</th><td>과태료·벌칙 금액처럼 틀리면 안 되는 값, AI가 찾은 새 지식 후보는 관리자가 앱에서 승인·반려</td></tr>
+        </table>
+        <div class="note">※ 이 체계는 본문 「관리자 부재 시 대응 — 사람이 없어도 스스로 고치는 체계(AI)」의 실제 적용 사례입니다.</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ================= 12쪽 : 해양기상정보 ================= -->
+<div class="page">
+  <div class="grp">Ⅲ. 「해양종합정보」 탭</div>
+  <div class="sec fill">
+    <div class="sec-h"><span class="n">11</span><span class="tab">[해양종합정보 탭]</span>(신규) 천기 · 시정 · 기압 · 위성지도 배경</div>
+    <div class="row">
+      <div class="txt" style="width:350px">
+        <p class="i1">① <span class="b">천기</span>('26. 5. 2.) — 기온·강수량·강수형태·강수확률·적설·하늘상태·시정예측 7종을 지도에 색으로, 현재~72시간 뒤까지 보여 줍니다.</p>
+        <p class="i1">② <span class="b">시정(가시거리)</span>('26. 6. 14.) — 기상청 국지예보모델 자료로 한반도 전체 시정 예측을 지도에 표시합니다.</p>
+        <p class="i2">- 해역 카드 시정 칸, 지점 정보창 시정 카드, 해구별 기상 전망 1시간 간격 시정</p>
+        <p class="i1">③ <span class="b">기압</span>('26. 9. 20.) — 바다 아무 곳이나 누르면 나오는 정보창 맨 끝에 해면기압(hPa)을 보여 줍니다. 3시간 간격, 최대 5일 뒤까지(항박일지 작성 참고).</p>
+        <p class="i1">④ <span class="b">위성지도 배경</span>('26. 7. 31.) — 기본맵·전자해도·해안도에 위성사진 배경을 더했습니다. 해양안전정보 화면은 위성지도로 열립니다.</p>
+        <p class="i1">⑤ 지점 정보창 : 조석 · 천기 · 파고 · 풍향풍속 · 유향유속 · 수온 · 수심 · <span class="bl">시정</span> · 천문 · 월상 · <span class="bl">기압</span></p>
+        <div class="note">※ 천기·위성지도 사진은 공지사항 게시 화면입니다(이 자료를 만든 작업 환경에서 기상청·브이월드 지도 서버 접속이 막혀 새로 찍지 못함).</div>
+      </div>
+      <div class="imgs" style="gap:8px;align-items:center">
+        <figure><div class="fw"><img src="img/3_sheet.jpg" style="width:250px"><i class="hl" style="left:52%;top:56%;width:46%;height:14%"></i><i class="hl" style="left:3%;top:84%;width:47%;height:15%"></i></div><figcaption>지점 정보창 — 시정·기압</figcaption></figure>
+        <div class="col" style="gap:10px">
+          <figure><div class="fw"><img src="img/3_wx_old.jpg" style="width:260px"></div><figcaption>천기 (공지 화면 '26. 5. 2.)</figcaption></figure>
+          <figure><div class="fw"><img src="img/3_sat.jpg" style="width:260px"></div><figcaption>위성지도 배경 (공지 화면)</figcaption></figure>
+        </div>
+        <figure><div class="fw"><img src="img/3_vsby_map.jpg" style="width:180px"></div><figcaption>시정 예측 지도 (공지 화면)</figcaption></figure>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ================= 13쪽 : 조석 · 태풍 ================= -->
+<div class="page">
+  <div class="sec" style="height:430px">
+    <div class="sec-h"><span class="n">12</span><span class="tab">[해양종합정보 탭]</span>(고도화) 조석 — 전국 1,557개소 물때를 지도에서 바로 ('26. 12. 5.)</div>
+    <div class="row">
+      <div class="txt" style="width:470px">
+        <p class="i1">① 전국 바닷가 <span class="b">1,557개소</span>의 물때를 지도에서 봅니다. 가까운 지점은 「○○ 등 N개소」로 묶였다가 확대하면 풀립니다.</p>
+        <p class="i1">② 지점을 누르면 오늘의 <span class="b">고조·저조 시각과 높이</span>, 조차(조금~사리 막대), 조류(정조 시각·가장 센 흐름의 방향·속도)가 열립니다.</p>
+        <p class="i1">③ 물때를 <span class="bl">미리 계산해 두어</span> 누르고 0.5초 안에 뜹니다. 그 밖의 바다는 국립해양조사원에 물어 3~5초 걸립니다.</p>
+        <p class="i1">④ 「월별 물때」로 2027년 12월까지 날짜별 물때를 보고, ★ 즐겨찾기·「즐겨찾기만 보기」로 자주 가는 곳만 지도에 남깁니다.</p>
+        <p class="i1">⑤ 물때를 음력 기준으로 바로잡아 12물 → 14물로 건너뛰던 문제를 고쳤습니다('26. 11. 24.).</p>
+      </div>
+      <div class="imgs" style="align-items:center">
+        <figure><div class="fw"><img src="img/3_tide_map.jpg" style="height:330px"></div><figcaption>조석 지점 (묶음 표시)</figcaption></figure>
+        <figure><div class="fw"><img src="img/3_tide_win.jpg" style="height:330px"><i class="hl" style="left:58%;top:28%;width:34%;height:7%"></i><i class="hl" style="left:7%;top:86%;width:86%;height:11%"></i></div><figcaption>지점 조석 창 · 월별 물때</figcaption></figure>
+      </div>
+    </div>
+  </div>
+  <div class="sec fill">
+    <div class="sec-h"><span class="n">13</span><span class="tab">[해양종합정보 탭]</span>(고도화) 태풍 — 국가별 예보기관 선택 · 예측 경로 비교 ('26. 9. 24.)</div>
+    <div class="row">
+      <div class="txt" style="width:100%;border-right:0">
+        <p class="i1">① 태풍 정보창 맨 윗줄에서 <span class="b">어느 기관의 예보로 볼지</span> 고릅니다. 고르지 않으면 지금까지처럼 기상청 자료가 나옵니다.</p>
+        <table class="t" style="margin:4px 0 6px">
+          <tr><th style="width:150px">기관</th><th>보여 주는 것</th></tr>
+          <tr><td class="c b">한국 (기상청)</td><td>기본값 — 예상 경로·강풍/폭풍 반경·시간대별 재생, 지점별 강풍반경 도달 시간, 해상·육상 행동요령('26. 5. 27. 태풍 진로 지도)</td></tr>
+          <tr><td class="c b">미국 (JTWC)</td><td>미국 합동태풍경보센터 공식 예보 — 넓은 「위험구역」, 지나온 실제 경로, 4방향 강풍·폭풍 범위, 미국 예보도 내려받기</td></tr>
+          <tr><td class="c b">일본 (JMA)</td><td>일본 기상청 공식 예보 — 70% 반경·예상 위치별 중심기압, 우리 기상청과 같은 10분 평균 바람이라 숫자 그대로 비교</td></tr>
+          <tr><td class="c b">유럽 (ECMWF)</td><td>유럽중기예보센터 컴퓨터 모델 예측 경로(공식 예보 아님) — 5일 뒤까지 12시간 간격 위치·기압·바람·강풍 범위</td></tr>
+        </table>
+        <p class="i1">② 기관을 바꿔도 보던 태풍이 유지되고, 해외 태풍 이름도 한글로 표시합니다('26. 10. 6.). 기관이 발표하지 않는 항목은 흐리게 잠기고 누르면 이유가 나옵니다.</p>
+        <div class="note">※ 이 자료를 만든 12. 8. 현재 활동 중인 태풍이 없어(메뉴에 「활성 태풍 없음」) 화면은 싣지 않았습니다.</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ================= 14쪽 : 해양안전 1 ================= -->
+<div class="page">
+  <div class="sec fill">
+    <div class="sec-h"><span class="n">14</span><span class="tab">[해양종합정보 탭]</span>(신규) 해양안전정보 ① 위험예측 · 사고발생 이력·분석</div>
+    <div class="row">
+      <div class="txt" style="width:330px">
+        <p class="i1">① <span class="b">위험예측</span>('26. 10. 18. 공개) — 해안 관광지 위험지수(0~100), 바다 사고 위험 예측·선박 혼잡도를 지도에 색으로 보여 줍니다.</p>
+        <p class="i2">- 지점을 누르면 시간별 위험지수, 지난 2주 선박 교통량, 발효 중 특보, 주변 사고를 안내하고 산출 근거를 PDF로 제공</p>
+        <p class="i1">② <span class="b">사고이력</span>('26. 8. 12.~) — 선박사고(2008~2025년)와 인명사고(2009~2024년)를 합쳐 <span class="b">71,492건</span>을 지도에 표시합니다. 마커를 누르면 발생일·종류·위치·관할 해양경찰서</p>
+        <p class="i1">③ <span class="b">사고분석</span> — 지도를 칸으로 나눠 사고가 많은 곳을 색으로(파랑=적음 → 빨강=많음) 보여 주고, 칸을 누르면 <span class="bl">통계 화면</span>이 열립니다.</p>
+        <p class="i2">- 연도별 추이, 특보 중 사고, 사고 유형·원인 순위, 사망·실종 발생률</p>
+        <p class="i2">- 사고 종류·기간·관할서·시간대·특보 5가지로 걸러 보기</p>
+        <div class="note">※ 지도 배경은 위성지도 대신 기본맵으로 찍었습니다(작업 환경 사정). 위험예측 지점 창은 공지 게시 화면입니다.</div>
+      </div>
+      <div class="imgs" style="gap:7px">
+        <figure><div class="fw"><img src="img/3_risk.jpg" style="width:180px"></div><figcaption>위험예측 지도</figcaption></figure>
+        <figure><div class="fw"><img src="img/3_risk_sheet.jpg" style="width:170px"></div><figcaption>위험예측 지점 창</figcaption></figure>
+        <figure><div class="fw"><img src="img/3_acc_ship.jpg" style="width:180px"></div><figcaption>사고이력(선박)</figcaption></figure>
+        <figure><div class="fw"><img src="img/3_acc_stat.jpg" style="width:180px"></div><figcaption>사고분석(많은 곳 색)</figcaption></figure>
+        <figure><div class="fw"><img src="img/3_acc_cell.jpg" style="width:200px"></div><figcaption>칸 → 통계 화면</figcaption></figure>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ================= 15쪽 : 해양안전 2 ================= -->
+<div class="page">
+  <div class="sec fill">
+    <div class="sec-h"><span class="n">15</span><span class="tab">[해양종합정보 탭]</span>(신규) 해양안전정보 ② 위험지형 · 출입통제·낚시금지 · 항행경보 · 관제구역·항로 · 갯벌 수위 예측</div>
+    <div class="row">
+      <div class="txt" style="width:360px">
+        <p class="i1">① <span class="b">위험지형</span>('26. 8. 1.) — 바다 위·물속 바위를 종류별로 표시합니다. 노출암 4,287개·갯바위 9,959곳, 물때에 따라 드러났다 잠기는 간출암 1,778개·세암 658개, 늘 물속에 있는 암암 106개</p>
+        <p class="i2">- 간출암이 밀물에 잠기기 3시간 전부터 마커가 빨갛게 깜빡이며 남은 시간 표시</p>
+        <p class="i1">② <span class="b">출입통제·낚시금지구역</span>('26. 8. 3.) — 연안사고예방법 출입통제구역(빨강)과 낚시금지구역 236곳(주황). 누르면 지정 사유·기간·대상·벌칙·문의 전화</p>
+        <p class="i1">③ <span class="b">항행경보</span>('26. 8. 3.) — 선박사고·표류물·해상사격훈련 등 발효 중 구역을 날짜·시각별로 유효한 것만</p>
+        <p class="i1">④ <span class="b">관제구역·항로</span>('26. 8. 3.) — 해양경찰청 VTS 관제구역과 관제 채널·연락처, 통항분리대·지정항로, 한중·한일 해양경계</p>
+        <p class="i1">⑤ <span class="b">갯벌 수위 예측</span>('26. 6. 14.) — 서해·남해 갯벌에서 3일 동안 물이 얼마나 빠지고 드는지 색으로(표준항 128곳 + 해점 315곳 조석 자료)</p>
+      </div>
+      <div class="imgs" style="gap:7px">
+        <figure><div class="fw"><img src="img/3_terr.jpg" style="width:150px"></div><figcaption>위험지형</figcaption></figure>
+        <figure><div class="fw"><img src="img/3_ban.jpg" style="width:150px"></div><figcaption>출입통제·낚시금지</figcaption></figure>
+        <figure><div class="fw"><img src="img/3_navw.jpg" style="width:150px"></div><figcaption>항행경보 현황</figcaption></figure>
+        <figure><div class="fw"><img src="img/3_vts.jpg" style="width:150px"></div><figcaption>관제구역·항로</figcaption></figure>
+        <figure><div class="fw"><img src="img/3_mud.jpg" style="width:180px"></div><figcaption>갯벌 수위 예측 (공지 화면)</figcaption></figure>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ================= 16쪽 : 해양생활 · 특보구역 팝업 ================= -->
+<div class="page">
+  <div class="sec" style="height:450px">
+    <div class="sec-h"><span class="n">16</span><span class="tab">[해양종합정보 탭]</span>(신규) 해양생활지수 — 스킨스쿠버 · 갯벌체험 · 해수욕 · 너울</div>
+    <div class="row">
+      <div class="txt" style="width:420px">
+        <p class="i1">① 기존 바다낚시·서핑·바다갈라짐에 <span class="b">4종을 더해 7종</span>이 되었습니다.</p>
+        <p class="i2">- <span class="b">스킨스쿠버·갯벌체험 지수</span>('26. 6. 7.) — 지점별 매우좋음~매우나쁨 단계</p>
+        <p class="i2">- <span class="b">해수욕 지수</span>('26. 8. 3.) — 전국 해수욕장 5단계(파고·수온·기온·풍속)</p>
+        <p class="i2">- <span class="b">너울</span>('26. 9. 10.) — 해안선을 소해구별 너울 위험 등급(관심·주의·경계·위험) 색으로</p>
+        <p class="i1">② 활동은 전체 메뉴 「해양생활지수」에서 [보기]로 엽니다.</p>
+        <div class="note">※ 해수욕 지수는 개장 해수욕장이 없는 기간(현재)에는 메뉴에 「개장 해수욕장 없음」으로 잠겨 화면을 싣지 않았습니다.</div>
+      </div>
+      <div class="imgs" style="gap:8px">
+        <figure><div class="fw"><img src="img/3_scuba.jpg" style="width:175px"></div><figcaption>스킨스쿠버 지수</figcaption></figure>
+        <figure><div class="fw"><img src="img/3_flat.jpg" style="width:175px"></div><figcaption>갯벌체험 지수</figcaption></figure>
+        <figure><div class="fw"><img src="img/3_swell.jpg" style="width:175px"></div><figcaption>너울</figcaption></figure>
+      </div>
+    </div>
+  </div>
+  <div class="sec fill">
+    <div class="sec-h"><span class="n">17</span><span class="tab">[해양종합정보 탭]</span>특보구역을 누르면 특보 팝업 → 그 해점 기상정보로 바로 이동 ('26. 11. 23.)</div>
+    <div class="row">
+      <div class="txt" style="width:620px">
+        <p class="i1">① 「특보구역·현황」을 켠 지도에서 특보 해역을 누르면 <span class="b">발표·발효·해제 예정 시각</span>과 격상 가능성(🔺)이 담긴 팝업이 뜹니다.</p>
+        <p class="i1">② 팝업의 <span class="bl">[해당 해점 기상정보 보기]</span>를 누르면 그 자리의 파고·바람·시정 등 정보창으로 바로 이어집니다.</p>
+        <p class="i1">③ 특보 단계는 예비(옅은 색) → 주의보(회색 빗금) → 경보(빨간 빗금) 무늬로 구분합니다('26. 5. 3.).</p>
+        <p class="src">※ 사용자 개선 요구를 반영한 기능입니다('26. 11. 23. 공지).</p>
+      </div>
+      <div class="imgs" style="align-items:center"><figure><div class="fw"><img src="img/3_zone_popup.jpg" style="height:220px"><i class="hl" style="left:4%;top:80%;width:92%;height:16%"></i></div><figcaption>특보 팝업 (공지 화면)</figcaption></figure></div>
+    </div>
+  </div>
+</div>
+
+<!-- ================= 17쪽 : 뉴스·공지·어황 ================= -->
+<div class="page">
+  <div class="grp">Ⅳ. 「뉴스·공지·어황」 탭 (구 「공지사항」 탭)</div>
+  <div class="sec fill">
+    <div class="sec-h"><span class="n">18</span><span class="tab">[뉴스·공지·어황 탭]</span>(신규) 오늘의 뉴스 · 어황정보 / 공지 게시판 새 단장 ('26. 11. 23.)</div>
+    <div class="row">
+      <div class="txt" style="width:350px">
+        <p class="i1">① <span class="b">오늘의 뉴스</span> — 바다에서 일하고 활동하는 분께 필요한 뉴스만 <span class="bl">AI가 매시간</span> 골라 모읍니다.</p>
+        <p class="i2">- 돈·처벌·의무·조업 규칙·안전·바다 여건·갈등·제도 꼬리표와 시·도 꼬리표</p>
+        <p class="i2">- 같은 사건 기사는 한 장으로 묶음(「외 N건」), 누르면 요약, 한 번 더 누르면 원문 기사</p>
+        <p class="i2">- 임명·행사·단순 홍보 기사는 싣지 않음, 최근 30일 날짜별 보기</p>
+        <p class="i1">② <span class="b">어황정보</span> — 국립수산과학원 어황정보(주간 해어황 등)를 매시간 확인해 가져오고, 동해·서해·남해·전국 꼬리표를 붙입니다. 누르면 원문이 그림으로 열리고 PDF 받기·원문 보기</p>
+        <p class="i1">③ <span class="b">공지 게시판</span> — 글이 화면을 꽉 채우고, 제목·댓글 칸이 고정되며, 패치노트 맨 위에 「📋 한눈에 보기」 요약을 둡니다.</p>
+        <p class="i1">④ 새 글이 있으면 칸과 아래 탭에 <span class="rd">N</span> 표시, 당겨서 새로고침</p>
+        <div class="note">※ 뉴스 요약은 AI가 만들므로 화면에 그 사실을 밝히고 원문 확인을 안내합니다.</div>
+      </div>
+      <div class="imgs" style="gap:7px">
+        <figure><div class="fw"><img src="img/4_news.jpg" style="height:470px"></div><figcaption>오늘의 뉴스</figcaption></figure>
+        <figure><div class="fw"><img src="img/4_news_open.jpg" style="width:200px"><i class="hl" style="left:1%;top:22%;width:98%;height:60%"></i></div><figcaption>누르면 요약 → 원문</figcaption></figure>
+        <figure><div class="fw"><img src="img/4_fish.jpg" style="height:470px"></div><figcaption>어황정보</figcaption></figure>
+        <figure><div class="fw"><img src="img/4_notice_post.jpg" style="height:470px"></div><figcaption>공지 게시글 (공지 화면)</figcaption></figure>
+      </div>
+    </div>
+  </div>
+</div>
+
+</body></html>
