@@ -588,7 +588,11 @@ router.post('/api/push-custom', requireAdminOrInternal, async (req, res) => {
             let histTarget = targetZones;
 
             if (isManualGroupSend && payload) {
-                const gen = generateMessage(payload);
+                //   딸린 구역 전용 종류(child_prelim_cancel·child_time_*)와 딸린 구역만 연장된 묶음은 「딸린 구역 알림 켬」 표시가 없으면
+                //   빈 글이 나온다(push_helpers — 끈 사용자에게 안 보내려는 장치). 기록까지 비면 관리자가 무엇이 나갔는지 못 본다
+                //   (운영 2026-12-05~07 빈 기록 4건, 사용자 "빈제목 고쳐" 2026-12-08) → 그때만 켠 사용자(기본값)가 받은 글로 적는다.
+                let gen = generateMessage(payload);
+                if (!gen.title || !gen.body) gen = generateMessage({ ...payload, showChildZones: true });
                 histTitle = gen.title;
                 histContent = gen.body;
                 histTarget = payload.items.flatMap(i => i.zones).join(', ');

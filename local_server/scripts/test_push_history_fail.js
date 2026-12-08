@@ -8,6 +8,7 @@
  * [A] 실제 라우트를 돌린다 — 정상 / 기록 파일 깨짐 / 저장 막힘  [B] 깨진 기록 파일을 덮어쓰지 않는다
  * [A4] 만료 구독 정리(removeDead)가 실패해도 같다 — 여기도 「보낸 뒤」다(독립 검토 2026-12-06)
  * [C] 보내기 **전** 고장(구독자 파일 깨짐)은 여전히 500 — 그때는 다시 보내는 것이 맞다
+ * [F] 딸린 구역 전용 묶음(child_prelim_cancel·child_time_*)·딸린 구역만 연장된 묶음의 기록에 제목·본문이 비지 않는다(2026-12-08, 사용자 "빈제목 고쳐")
  * [연계] routes/push.js(/api/push-custom) · push_sender.sendToApi(response.ok 로 성공을 본다)
  * 실제 FCM·네트워크·data 폴더를 쓰지 않는다(fs 의 두 파일 경로와 FCM 을 가짜로 바꾼다).
  */
@@ -123,6 +124,38 @@ const quiet = async (fn) => { const e = console.error, l = console.log; const er
     console.log('\n[E] 관리자 화면 — 기록을 못 남긴 것을 알린다(조용히 넘어가지 않게)');
     const ui = fs.readFileSync(path.join(__dirname, '..', '..', 'client', 'js', 'push', 'alert_push.js'), 'utf8');
     check('직접 발송·카드 발송 알림이 historySaved === false 를 읽어 「다시 보내지 마세요」를 띄운다', (ui.match(/historySaved === false/g) || []).length === 2 && (ui.match(/다시 보내지 마세요/g) || []).length === 2);
+
+    console.log('\n[F] 딸린 구역 전용 묶음 — 발송 기록에 제목·본문이 비지 않는다');
+    //   운영 기록(2026-12-05~12-07)에서 제목·본문이 빈 실제 푸시 4건이 나왔다 — 휴대폰에는 정상 글이 갔고 기록만 비었다.
+    //   기록용 글을 만들 때 「딸린 구역 알림 켬」 표시(showChildZones)가 없어 딸린 구역 전용 틀이 빈 글을 돌려준 것.
+    const CHILD_SUB = [{ type: 'fcm', token: 'TOK_C_' + 'x'.repeat(30), zones: ['제주도동부앞바다', '충남북부앞바다', '울산앞바다'], options: {}, zoneSchema: 2 }];
+    const OFF_SUB = [{ type: 'fcm', token: 'TOK_D_' + 'x'.repeat(30), zones: ['제주도동부앞바다'], options: { childZones: false }, zoneSchema: 2 }];
+    const lastHist = () => JSON.parse(mem[HIST])[0];
+    const send = async (subs, payload) => { fcmLog.length = 0; mem[HIST] = '[]'; mem[SUBS] = JSON.stringify(subs); return (await quiet(() => call({ isManualGroupSend: true, payload, type: 'auto' })))[0]; };
+    const cancel = { templateId: 'child_prelim_cancel', typeName: '풍랑', level: '', items: [{ zones: ['제주도동부앞바다'], tmFc: '202612071600', childState: { all: ['제주도동부앞바다중남동연안바다'], active: [], added: [], released: ['제주도동부앞바다중남동연안바다'] } }] };
+    r = await send(CHILD_SUB, cancel);
+    let h = lastHist();
+    check('앞 조건: 휴대폰에는 정상 글이 한 통 나갔다', r.status === 200 && fcmLog.length === 1 && /예비특보 취소/.test(JSON.stringify(fcmLog[0])) && /남동연안바다만 취소/.test(JSON.stringify(fcmLog[0])), fcmLog[0]);
+    check('★예비 취소(딸린 구역만): 기록의 제목·본문이 휴대폰에 간 글과 같다', h.title === '✅ 풍랑 예비특보 취소' && h.content === 'ㅇ제주도동부앞바다(남동연안바다만 취소)', h);
+    check('기록의 대상·탭·발송 수는 종전 그대로', h.target === '제주도동부앞바다' && h.tab === 'child_prelim_cancel' && h.count === 1 && h.tmRef === '202612071600', h);
+    for (const [tpl, key, label] of [['child_time_ef_change', 'tmEf', '발효시각 변경'], ['child_time_yn_change', 'tmYn', '해제시각 변경']]) {
+        const pl = { templateId: tpl, typeName: '풍랑', level: '주의보', items: [{ zones: ['충남북부앞바다'], tmFc: '202612051100', [key]: '202612051500', childState: { all: ['충남북부앞바다중천수만평수구역'], active: ['충남북부앞바다중천수만평수구역'], added: [], released: [], timeChanged: ['충남북부앞바다중천수만평수구역'] } }] };
+        r = await send(CHILD_SUB, pl); h = lastHist();
+        const sent = fcmLog[0] && fcmLog[0].notification ? fcmLog[0].notification : (fcmLog[0] && fcmLog[0].data) || {};
+        check(`★${tpl}: 기록의 제목·본문이 비지 않고(「${label}」) 휴대폰에 간 글과 같다 · 탭 change-time`, fcmLog.length === 1 && h.title === `🕐 ${label}` && !!h.content && h.tab === 'change-time'
+            && JSON.stringify(fcmLog[0]).includes(JSON.stringify(h.content).slice(1, -1)), { h, sent });
+    }
+    const ext = { templateId: 'yn_extend', typeName: '풍랑', level: '주의보', items: [{ zones: ['울산앞바다'], tmFc: '202612051100', oldTime: '202612051500', newTime: '202612051800', childState: { all: ['울산앞바다중평수구역'], active: ['울산앞바다중평수구역'], added: [], released: [], extended: ['울산앞바다중평수구역'] } }] };
+    r = await send(CHILD_SUB, ext); h = lastHist();
+    check('★딸린 구역만 연장된 묶음: 나갔으면 기록의 제목·본문도 비지 않는다', fcmLog.length === 1 && /연장/.test(h.title) && !!h.content, h);
+    const plain = { templateId: 'active', typeName: '풍랑', level: '주의보', items: [{ zones: ['울산앞바다'], tmFc: '202612060400', tmEf: '202612060600', childState: { all: ['울산앞바다중평수구역'], active: [], added: [], released: [] } }] };
+    const { generateMessage } = require('../services/push_helpers');
+    r = await send(CHILD_SUB, plain); h = lastHist();
+    const before = generateMessage(plain);
+    check('빈 글이 아닌 종류의 기록은 종전 글 그대로(바꾸지 않는다)', !!before.title && h.title === before.title && h.content === before.body, { h, before });
+    r = await send(OFF_SUB, cancel);
+    check('딸린 구역 알림을 끈 사용자에게는 여전히 안 나간다(발송은 건드리지 않았다)', r.status === 200 && fcmLog.length === 0 && r.body.successCount === 0, { r, n: fcmLog.length });
+    mem[SUBS] = JSON.stringify(SUB);
 
     console.log(`\n결과: ${pass} PASS / ${fail} FAIL`);
     process.exit(fail ? 1 : 0);
