@@ -141,6 +141,8 @@ main { position: relative; display: flex; flex-direction: column; overflow: hidd
 .dg .src { margin-top: 18px; font-size: 13px; color: #8692a3; text-align: center; }
 /* 시작 · 마무리 화면 */
 .dg h3.big { font-size: 30px; margin-bottom: 6px; }
+/* 묶음이 5개일 때(v8, 「다시 켠 기능」 추가) — 3번째 칸이 두 줄을 차지하고 4·5번째가 그 오른쪽에 위아래로 선다: 시작·마무리 화면이 한 화면에 들어오게 */
+.tiles.t4 .tile:nth-child(3):nth-last-child(3) { grid-row: span 2; }
 .tiles.sm { gap: 12px; } .tiles.sm .tile { padding: 12px 14px; } .tiles.sm .tile .v { font-size: 24px; margin: 4px 0 6px; }
 .dg .lead { text-align: center; font-size: 17px; color: #5a6a80; margin-bottom: 16px; } .dg .lead b { color: #0b4fa3; }
 .tile .d .go { display: inline-block; margin: 2px 3px; padding: 3px 9px; border-radius: 10px; background: #fff; border: 1px solid #c5d3e6; color: #10233f; font-weight: 700; cursor: pointer; }
@@ -225,7 +227,12 @@ const R = {
   t2Today: [18, 154, 354, 48], t2Open: [18, 200, 354, 150], t2Fav13: [160, 386, 72, 32], t2FavFar: [48, 479, 66, 30], t2MenuFav: [168, 546, 216, 46], t2MenuTide: [168, 500, 216, 46],
   accFil2: [12, 108, 98, 36], accPop: [104, 304, 200, 138],
   statCell: [28, 618, 54, 44], statLeg: [8, 700, 150, 52], statChips: [14, 252, 362, 54], statSum: [14, 362, 362, 172], statTabs0: [14, 550, 362, 34],
-  statCard: [14, 322, 362, 264], statTab: { month: [98, 270, 56, 32], hourly: [160, 270, 66, 32], weekday: [234, 270, 60, 32], org: [300, 270, 72, 32] },
+  // v8(12. 8. 밤): 사고분석 정보창 아래쪽 칸 · 관제구역 확대 · 내 위치 — 운영 앱에서 getBoundingClientRect 로 잰 값
+  sec3: [14, 186, 363, 379], sec3T: [26, 199, 185, 20], sec4: [14, 186, 363, 226], sec4More: [26, 368, 338, 31], sec4All: [14, 186, 363, 577], sec4Fold: [26, 718, 338, 31],
+  sec4Person: [326, 198, 42, 26], sec4P: [14, 186, 363, 206], sec5: [14, 186, 363, 218], sec6b: [14, 413, 363, 218], sec7: [14, 627, 363, 109], sec7Nat: [272, 636, 36, 28], sec7N: [14, 499, 363, 237],
+  vtsZ86: [120, 290, 270, 190], vtsZ10: [110, 285, 280, 160],
+  gpsBtnZ: [66, 60, 48, 42], gpsBtnV: [66, 55, 48, 42], gpsToastZ: [97, 662, 195, 42], gpsToastV: [97, 702, 195, 42], gpsDotZ: [160, 380, 60, 70], gpsDotV: [160, 404, 60, 70],
+  statCard: [14, 322, 362, 264], statTabRow: [14, 266, 362, 40], statTab: { trend: [20, 270, 72, 32], month: [98, 270, 56, 32], hourly: [160, 270, 66, 32], weekday: [234, 270, 60, 32], org: [300, 270, 72, 32] },
   chipsTop: [20, 250, 354, 56], chipPerson: [282, 250, 92, 56], chipFilter: [20, 318, 354, 28],
   terrTog2: [12, 105, 140, 56], terrFar: [176, 444, 48, 48], terrMk2: [174, 422, 42, 42], terrLb: [146, 386, 98, 36], terrPop: [28, 200, 334, 530],
   banTog2: [12, 105, 132, 52], banZ13: [170, 386, 70, 116], banPop: [26, 130, 338, 520],
@@ -775,9 +782,10 @@ ${tile('모델 경로', '유럽 <b>ECMWF</b>', '유럽중기예보센터 컴퓨�
     h: '그 칸의 사고 건수와 추세 요약',
     tx: `<ul><li>맨 위 칸 — <b>전체 · 선박사고 · 인명사고</b> 건수와 비율(이 칸은 전체 272건 · 선박 89.0% · 인명 11.0%)</li><li><b>추세 요약</b> — 가장 많이 난 해, 특보 중에 난 사고, 사고 유형 구성</li><li>그 아래 <b>사고유형 · 기간 · 관할서 · 특보</b>로 걸러 볼 수 있어요</li></ul>` },
   { tag: 'result', label: '그래프 5가지', view: { run: async P => {
-      P.photo('e_b_stat_trend'); await P.wait(300); P.spot([R.statCard]); P.tip(R.statCard, '연도별', 'up'); await P.wait(700);
-      await autoTaps(P, [[R.statTab.month, 'e_b_stat_month', [R.statCard, '월별']], [R.statTab.hourly, 'e_b_stat_hourly', [R.statCard, '시간대별 (선박사고만)']],
-        [R.statTab.weekday, 'e_b_stat_weekday', [R.statCard, '요일별']], [R.statTab.org, 'e_b_stat_org', [R.statCard, '관할서별']]], 1100); } },
+      // 누른 탭이 어둡게 가려지지 않도록 탭 줄 전체도 밝힌다(사용자 의견 12. 8.: 「클릭된 버튼이 잘 보이도록」) · 말풍선은 누른 탭 위에
+      P.photo('e_b_stat_trend'); await P.wait(300); P.spot([R.statTabRow, R.statCard]); P.tip(R.statTab.trend, '연도별', 'up'); await P.wait(700);
+      await autoTaps(P, [[R.statTab.month, 'e_b_stat_month', [R.statTab.month, '월별']], [R.statTab.hourly, 'e_b_stat_hourly', [R.statTab.hourly, '시간대별 (선박사고만)']],
+        [R.statTab.weekday, 'e_b_stat_weekday', [R.statTab.weekday, '요일별']], [R.statTab.org, 'e_b_stat_org', [R.statTab.org, '관할서별']]], 1100); } },
     h: '연도별 · 월별 · 시간대별 · 요일별 · 관할서별',
     tx: `<p>탭을 누를 때마다 같은 칸의 사고를 다른 기준으로 나눈 그래프가 나와요.</p>
 <ul><li><b>연도별</b> — 해마다 몇 건(해를 누르면 그해 월별)</li><li><b>월별 · 요일별</b> — 어느 달 · 어느 요일에 많은지</li><li><b>시간대별</b> — 몇 시에 많은지(발생 시각이 있는 선박사고만)</li><li><b>관할서별</b> — 어느 해양경찰서 관할에서 났는지</li></ul>
@@ -788,6 +796,45 @@ ${tile('모델 경로', '유럽 <b>ECMWF</b>', '유럽중기예보센터 컴퓨�
       await autoTaps(P, [[R.chipPerson, 'e_b_stat_chip_person', [R.chipsTop, '인명사고만', 'dn']]], 300); } },
     h: '맨 위 칸을 누르면 선박 · 인명사고만 따로',
     tx: `<p>맨 위 <b>선박사고</b> · <b>인명사고</b> 칸을 누르면 그 사고만 세어 요약과 그래프가 다시 그려져요. <b>전체</b>를 누르면 다시 합쳐 봐요.</p>` },
+  // ↓ v8: 정보창을 아래로 내리면 나오는 3~7번 칸(사용자 의견 12. 8.: 「아래에 더 많은 정보가 있고 … 상세히 소개할 수 있도록」) — 전남권 칸을 눌러 찍은 화면
+  { tag: 'result', label: '특보 중 사고', view: { run: async P => {
+      P.photo('e_b_stat_chip_person'); await P.wait(80); P.photo('e_f_s3', true); await P.wait(450);
+      P.spot([R.sec3]); P.tip(R.sec3T, '아래로 내리면 3번 칸', 'dn'); } },
+    h: '특보가 발효된 동안 난 사고만 따로',
+    tx: `<p>정보창을 아래로 내리면 칸이 더 있어요. <b>3번 칸</b>은 2016년 8월부터 <b>특보가 발효된 시각에 난 사고</b>만 모아요.</p>
+<ul><li><b>특보 중 사고 건수</b> — 이 칸(전남권)은 8건, 전체의 4.0%</li><li><b>특보 발효 일수</b> — 해상 1,023일 · 육상 379일</li><li><b>선박사고 7건 · 인명사고 1건</b>으로 나눠서</li><li><b>특보 종류별</b> — 강풍주의보 1건 · 풍랑주의보 7건과 그 발효 일수</li></ul>
+<p>오른쪽 <b>「사고 내역 보기」</b> 버튼도 있어요.</p>` },
+  { tag: 'try', label: '상위 사고 유형', view: { run: async P => {
+      P.photo('e_f_s3'); await P.wait(80); P.photo('e_f_s4', true); await P.wait(450);
+      await P.tap(R.sec4More, '눌러서 전체를 펼쳐 보세요', 'up', [R.sec4]); } },
+    h: '가장 많이 난 사고 유형 5가지',
+    tx: `<p><b>4번 칸</b>은 사고 유형 상위 5가지예요. 선박사고는 <b>기관손상 55건(24%)</b> · 부유물감김 27건 · 침수 26건 · 충돌 25건 · 운항저해 20건(분류된 225건 기준).</p><p>아래 <b>「전체 21종 보기」</b>를 누르면 나머지도 다 나와요.</p>` },
+  { tag: 'result', label: '전체 21종', view: { run: async P => {
+      P.photo('e_f_s4'); await P.wait(80); P.photo('e_f_s4all', true); await P.wait(450);
+      await P.tap(R.sec4Fold, '「접기」를 누르면 다시 5개만', 'up', [R.sec4All]); } },
+    h: '펼치면 유형 21가지가 모두',
+    tx: `<p>유형 21가지가 건수 순으로 모두 나와요. 맨 아래 <b>「접기」</b>를 누르면 다시 5개만 보여요.</p>` },
+  { tag: 'result', label: '선박 · 인명 바꾸기', view: { run: async P => {
+      P.photo('e_f_s4all'); await P.wait(80); P.photo('e_f_s4', true); await P.wait(500);
+      P.spot([R.sec4]); P.tip(R.sec4Person, '오른쪽 위 「인명」', 'up'); await P.wait(1300);
+      await autoTaps(P, [[R.sec4Person, 'e_f_s4p', [R.sec4Person, '인명사고 기준으로 바뀌어요', 'up']]], 300); P.spot([R.sec4P]); } },
+    h: '오른쪽 위에서 선박 · 인명을 바꿔요',
+    tx: `<p>오른쪽 위 <b>선박 · 인명</b>을 누르면 기준이 바뀌어요. 인명사고로 바꾸면 <b>익수자 15건(50%)</b> · 응급환자 6건 · 추락자 5건 · 고립자 2건 · 변사자 1건(분류된 30건 기준)이에요.</p>` },
+  { tag: 'result', label: '원인 · 선박 종류', view: { run: async P => {
+      P.photo('e_f_s4p'); await P.wait(80); P.photo('e_f_s5', true); await P.wait(450);
+      P.spot([R.sec5, R.sec6b]); P.tip(R.sec5, '5. 주요 발생 원인', 'dn'); await P.wait(1600); P.tip(R.sec6b, '6. 선박 종류별', 'dn'); } },
+    h: '왜 났는지 · 어떤 배였는지',
+    tx: `<ul><li><b>5. 주요 발생 원인</b>(선박사고) — 정비불량 60건(37%) · 운항부주의 59건(36%) · 관리소홀 15건 · 안전부주의 12건 · 연료고갈 6건</li><li><b>6. 선박 종류별</b> — 어선 86건(59%) · 예부선 16건 · 낚시어선 14건 · 화물선 9건 · 모터보트 8건</li></ul><p>두 칸 모두 <b>「전체 9종 보기」</b>로 나머지를 펼칠 수 있어요.</p>` },
+  { tag: 'try', label: '사망·실종 발생률', view: { run: async P => {
+      P.photo('e_f_s5'); await P.wait(80); P.photo('e_f_s67', true); await P.wait(450);
+      await P.tap(R.sec7Nat, '「전국」을 눌러 보세요', 'up', [R.sec7]); } },
+    h: '사망·실종으로 이어진 비율이 높은 사고',
+    tx: `<p><b>7번 칸</b>은 사고가 나면 <b>사망·실종</b>으로 이어진 비율이 높은 유형이에요. 이 구역은 사고가 적어 「인명사상 33.3%(2/6건, 표본 적음)」 하나만 나와요.</p><p>오른쪽 위 <b>「전국」</b>을 누르면 전국 자료로 바꿔 볼 수 있어요.</p>` },
+  { tag: 'result', label: '전국으로 보면', view: { run: async P => {
+      P.photo('e_f_s67'); await P.wait(80); P.photo('e_f_s7n', true); await P.wait(450);
+      P.spot([R.sec7N]); P.tip(R.sec7N, '전국 · 선박사고 기준', 'up'); } },
+    h: '전국으로 보면 다섯 가지',
+    tx: `<p>전국 선박사고 기준으로 <b>인명사상 25.4%</b>(422/1,663건) · 전복 13.0% · 안전저해 6.7% · 침몰 4.8% · 충돌 2.2%예요. 빨간 숫자가 사망·실종이 난 사고 수예요.</p><p>「전체 20종 보기」로 나머지도 볼 수 있어요.</p>` },
 ] },
 
 /* ───────────── 14. 해양안전정보 ② ───────────── */
@@ -846,12 +893,14 @@ ${tile('모델 경로', '유럽 <b>ECMWF</b>', '유럽중기예보센터 컴퓨�
     h: '시각을 옮기면 그때 남은 구역만',
     tx: `<p>아래 <b>기준 시각</b> 막대를 옮기면, 그 시각에 <b>이미 끝난 구역은 지도에서 사라져요.</b></p><ul><li>06:00 — 08:00~13:00 구역과 09:00~21:00 구역이 둘 다 보여요</li><li>20:45 — 13:00에 끝난 구역은 없어지고 09:00~21:00 구역만 남아요</li><li>23:00 — 오늘 구역이 다 끝나 아무것도 없어요</li></ul>` },
   { tag: 'new', label: '관제구역 · 항로', view: { run: async P => {
-      P.photo('e_d_nav_t1380'); await P.wait(80); P.photo('d_vts', true); P.crumb('전체 메뉴 › 해양안전정보 › 관제구역·항로'); await P.wait(500);
-      P.spot([R.vtsLb]); } },
+      // v8: 전국 화면만으로는 글자가 작아 안 보인다(사용자 의견 12. 8.) → 남해 동부 · 부산 앞바다로 차례로 확대해 찍은 화면
+      P.photo('e_d_nav_t1380'); await P.wait(80); P.photo('e_g_vts0', true); P.crumb('전체 메뉴 › 해양안전정보 › 관제구역·항로'); await P.wait(1400);
+      P.photo('e_g_vts_z86', true); await P.wait(450); P.spot([R.vtsZ86]); P.tip(R.vtsZ86, '남해 동부를 확대하면', 'up'); await P.wait(2200);
+      P.photo('e_g_vts_z10', true); await P.wait(450); P.spot([R.vtsZ10]); P.tip(R.vtsZ10, '부산 앞바다 — 관제구역마다 채널', 'up'); } },
     h: 'VTS 관제구역과 관제 채널',
-    tx: `<p>해양경찰청 <b>VTS 관제구역과 관제 채널 · 연락처</b>, 통항분리대 · 지정항로, 한중 · 한일 해양경계를 보여 줘요(8. 3.).</p>` },
+    tx: `<p>해양경찰청 <b>VTS 관제구역과 관제 채널 · 연락처</b>, 통항분리대 · 지정항로, 한중 · 한일 해양경계를 보여 줘요(8. 3.).</p><p>확대하면 구역마다 이름과 채널이 적혀 있어요(예: 부산항 VTS Ch.12 · 부산신항 VTS Ch.10).</p>` },
   { tag: 'try', label: '갯벌 수위 예측', view: { run: async P => {
-      P.photo('d_vts'); await P.wait(80); P.photo('e_b_mud0', true); P.crumb('전체 메뉴 › 해양안전정보 › 갯벌 수위 예측'); await P.wait(500);
+      P.photo('e_g_vts_z10'); await P.wait(80); P.photo('e_b_mud0', true); P.crumb('전체 메뉴 › 해양안전정보 › 갯벌 수위 예측'); await P.wait(500);
       await P.tap(R.mudPlay, '재생을 눌러 보세요', 'up', [R.mudLeg2]); } },
     h: '갯벌에 물이 빠지고 드는 3일',
     tx: `<p>서해 · 남해 갯벌에서 <b>3일 동안</b> 물이 얼마나 빠지고 드는지 색으로 보여 줘요(6. 14.). 표준항 128곳 + 해점 315곳 조석 자료를 써요.</p>` },
@@ -943,6 +992,28 @@ ${tile('모델 경로', '유럽 <b>ECMWF</b>', '유럽중기예보센터 컴퓨�
     tx: `<ul><li>글이 <b>화면을 꽉 채워</b> 열리고, 위 <b>제목</b>과 아래 <b>댓글 칸</b>은 스크롤해도 고정돼요.</li><li>패치노트 맨 위에 바뀐 점을 몇 줄로 줄인 <b>「📋 한눈에 보기」</b>가 있어요.</li></ul>` },
 ] },
 
+/* ───────────── 내 위치(GPS) 다시 켬 (v8, 사용자 의견 12. 8.: 「gps를 뺐었는데 다시 넣었잖아 … 마지막 페이지 바로 앞에 …
+   휴대폰 화면 2개로 특보현황 화면에서 그리고 관제구역 화면에서 gps를 누르는(동시에) 모션과 설명」)
+   기록: 2026-09-09 화면에서 뺌(b3518e911) → 2026-11-18 다시 넣음(58296b17f) · 진행 토스트(985e4e6bd · adc6bd868)
+   화면: 운영 앱에서 위치를 부산 영도 부근으로 정해 찍은 실제 화면. 확대 움직임은 4배 느리게 돌려 찍은 장면을 원래 빠르기로 이어 붙였다. ───────────── */
+{ id: 'gps', grp: 'Ⅴ. 다시 켠 기능', icon: '📍', name: '내 위치(GPS) 다시 켬', isNew: true, title: '지도에서 내 위치를 다시 볼 수 있어요 (11. 18.)', steps: [
+  { tag: 'try', label: '내 위치 버튼', view: { pair: [
+      { cap: '특보구역 현황', run: async P => { P.photo('e_g_zone0'); await P.wait(300); await P.tap(R.gpsBtnZ, '「내 위치」를 눌러 보세요', 'dn'); } },
+      { cap: '관제구역 · 항로', run: async P => { P.photo('e_g_vts0'); await P.wait(300); P.spot([R.gpsBtnV]); P.tip(R.gpsBtnV, '같은 자리에 같은 버튼', 'dn'); } }] },
+    h: '왼쪽 위 「기본맵」 바로 아래 「내 위치」',
+    tx: `<p>9월에 화면에서 뺐던 <b>「내 위치」(GPS) 버튼</b>을 <b>11월 18일</b>에 다시 넣었어요.</p>
+<ul><li>자리는 지도 왼쪽 위 <b>「기본맵」 바로 아래</b>예요.</li><li>해양종합정보 · 해양안전정보 · 해양생활 지도 어디서든 같은 자리에 있어요.</li></ul>
+<p>두 화면에서 함께 눌러 볼게요. 어느 휴대폰을 눌러도 돼요.</p>` },
+  { tag: 'result', label: '위치 확인 → 확대', view: { pair: [
+      { cap: '특보구역 현황', run: P => gpsRun(P, 'zone', R.gpsToastZ, R.gpsDotZ) },
+      { cap: '관제구역 · 항로', run: P => gpsRun(P, 'vg', R.gpsToastV, R.gpsDotV) }] },
+    h: '토스트가 뜨고, 지도가 내 위치로 확대돼요',
+    tx: `<ul><li>누르면 아래에 <b>「위치정보를 확인하고 있어요」</b>가 떠요.</li><li>위치를 찾으면 <b>초록 체크 「위치정보를 확인했어요」</b>로 바뀌고, 지도가 <b>내 위치로 확대</b>되며 그 자리에 <b>파란 점</b>이 찍혀요.</li><li>특보구역 현황 · 관제구역처럼 켜 둔 정보는 그대로 보여요.</li></ul>
+<div class="good">내 위치 정보는 <b>폰 안에서만</b> 처리되고 서버로 보내지 않아요. 지도에 점을 찍는 데에만 쓰여요.</div>
+<p>폰의 위치 기능이 꺼져 있거나 앱에 위치 권한을 주지 않았으면 「위치를 확인하지 못했어요」가 떠요.</p>
+<div class="note">찍을 때 위치를 부산 영도 부근으로 정해 두고 찍은 실제 앱 화면이에요.</div>` },
+] },
+
 /* ───────────── 마무리 화면(사용자 요청 12. 8.: 「이 이후 마무리 화면이 나왔으면」) — 기능 이름을 누르면 그 기능으로 간다 ───────────── */
 { id: 'end', edge: true, grp: '마치며', icon: '🏁', name: '마무리', title: '끝까지 봐 주셔서 고마워요', steps: [
   { tag: 'outro', label: '마무리', view: { diagram: () => `<h3 class="big">끝까지 봐 주셔서 고마워요</h3>
@@ -954,6 +1025,13 @@ ${tile('모델 경로', '유럽 <b>ECMWF</b>', '유럽중기예보센터 컴퓨�
 <p>앱의 <b>뉴스·공지·어황</b> 탭 공지사항에도 바뀐 점을 정리해 올려 두었어요.</p>` },
 ] },
 ];
+// 내 위치 한 대 분량: 확인 중 토스트 → 확인 완료 + 확대 장면 10장(약 1초) → 파란 점. 사진 key = e_g_<tag>_load · _z0~9 · _end
+async function gpsRun(P, tag, toast, dot) {
+  P.photo('e_g_' + (tag === 'zone' ? 'zone0' : 'vts0')); await P.wait(250);
+  await P.press(tag === 'zone' ? R.gpsBtnZ : R.gpsBtnV); P.photo('e_g_' + tag + '_load'); P.spot([toast]); await P.wait(1300);
+  for (let i = 0; i < 10; i++) { P.photo('e_g_' + tag + '_z' + i); if (!i) P.spot([toast]); await P.wait(i ? 105 : 500); }
+  P.photo('e_g_' + tag + '_end', true); await P.wait(500); P.spot([dot]); P.tip(dot, '내 위치', 'up');
+}
 // 시작 · 마무리 화면을 뺀 실제 기능들, 그리고 그것을 탭(묶음)별로 나눈 것 — 시작 · 마무리 화면의 숫자와 목록은 여기서 센다
 const REAL = () => FEATURES.filter(f => !f.edge);
 const GROUPS = () => { const m = new Map(); REAL().forEach(f => { if (!m.has(f.grp)) m.set(f.grp, []); m.get(f.grp).push(f); }); return [...m]; };
@@ -1284,6 +1362,10 @@ function fitPhones() {
   if (hits() && room >= 220) { T.style.maxWidth = room + 'px'; ttl = T.getBoundingClientRect(); }
   if (hits()) { T.style.maxWidth = ''; ttl = T.getBoundingClientRect(); }
   while (hits() && top < ttl.bottom - s.getBoundingClientRect().top + 12) { top += 12; lay(top); }
+  // 구조도가 무대보다 길면(예: 시작 · 마무리 화면 — 묶음 5개) 안의 글과 칸을 그만큼 줄여 스크롤 없이 한 화면에 넣는다(v8)
+  //   줄이면 줄바꿈이 줄어 키가 비례보다 더 준다 → 들어가는 가장 큰 배율을 반씩 좁혀 찾는다
+  if (dg) { const kids = [...dg.children], fit = z => (kids.forEach(c => c.style.zoom = z), dg.scrollHeight <= dg.clientHeight + 1);
+    if (!fit('')) { let lo = .5, hi = 1; for (let i = 0; i < 7; i++) { const m = (lo + hi) / 2; fit(m) ? lo = m : hi = m; } fit(lo); } }
   placeAside();
 }
 // 설명 카드: 맨 오른쪽 휴대폰(구조도) 바로 오른쪽. 높이는 글 길이만큼(스크롤 없이 쭉) — 무대보다 길 때만 무대 안에서 스크롤
