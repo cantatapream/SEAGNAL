@@ -246,9 +246,9 @@
         resetChat();
         const modal = document.createElement('div');
         modal.id = 'report-modal';
-        modal.style.cssText = 'position:fixed;inset:0;z-index:10000;background:rgba(0,0,0,0.6);backdrop-filter:blur(4px);display:flex;align-items:center;justify-content:center;animation:fadeIn 0.2s ease-out;';
+        modal.style.cssText = 'position:fixed;inset:0;z-index:10000;background:rgba(0,0,0,0.6);backdrop-filter:blur(4px);display:flex;align-items:center;justify-content:center;animation:fadeIn 0.2s ease-out;box-sizing:border-box;padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px);';
         modal.innerHTML = `
-            <div style="background:#1e2435;border-radius:12px;width:95%;max-width:420px;height:85vh;box-shadow:0 10px 25px rgba(0,0,0,0.5);border:1px solid rgba(255,255,255,0.08);display:flex;flex-direction:column;overflow:hidden;">
+            <div style="background:#1e2435;border-radius:12px;width:95%;max-width:420px;height:calc(100% - 24px);max-height:85vh;box-shadow:0 10px 25px rgba(0,0,0,0.5);border:1px solid rgba(255,255,255,0.08);display:flex;flex-direction:column;overflow:hidden;">
                 <div style="background:#2d3548;padding:12px 16px;display:flex;justify-content:space-between;align-items:center;flex-shrink:0;">
                     <div>
                         <h3 style="margin:0;color:#fff;font-size:1rem;display:flex;align-items:center;gap:8px;">
@@ -267,6 +267,7 @@
             </div>
         `;
         document.body.appendChild(modal);
+        bindKeyboardFit();
         modal.querySelector('#ac-close').addEventListener('click', closeChat);
         modal.querySelector('#ac-list').addEventListener('click', function (e) {
             const img = e.target.closest && e.target.closest('[data-full]');
@@ -276,9 +277,48 @@
         loadRoom();
     };
 
+    /**
+     * 대화창을 **지금 실제로 보이는 화면**(visualViewport — 키보드를 뺀 나머지) 안에 맞춘다.
+     * 예: 입력칸을 눌러 키보드가 아래 절반을 덮으면 → 창이 위 절반 안에 들어가고 머리(제목)·입력칸은 그대로 보이며 대화 칸만 줄어든다.
+     * [왜] 2026-12-08 사용자 화면 사진: 입력칸을 누르면 창이 휴대폰 상태표시줄까지 올라갔다. 키보드가 떠도 이 앱 웹 화면은
+     *      「보이는 화면」만 줄고 전체 크기(85vh 의 기준)는 그대로라, 가운데 놓인 창이 키보드 뒤로 들어가고 브라우저가 입력칸을 보이려고
+     *      화면을 위로 밀었다. 게시글 상세(notice/board/promo.js fitPromoDetailToViewport)·AI 챗봇 창(ai_chat.js fitChat)과 같은 방식.
+     * @returns {void} [연계] ← bindKeyboardFit(visualViewport resize·scroll) · 창 높이는 calc(100% - 24px)(최대 85vh)라 이 높이를 따라 줄어든다
+     */
+    function fitChatToViewport() {
+        const modal = document.getElementById('report-modal');
+        const vv = window.visualViewport;
+        if (!modal || !vv) return;
+        modal.style.bottom = 'auto';
+        modal.style.top = vv.offsetTop + 'px';
+        modal.style.height = vv.height + 'px';
+    }
+
+    /** 대화창이 열려 있는 동안 키보드(보이는 화면 크기·위치)를 따라가게 한다. 두 번 불러도 한 번만 건다.
+     * @returns {void} [연계] ← openReportModal / → fitChatToViewport · 해제는 unbindKeyboardFit(resetChat) */
+    function bindKeyboardFit() {
+        const vv = window.visualViewport;
+        if (!vv || bindKeyboardFit.on) return;
+        bindKeyboardFit.on = true;
+        vv.addEventListener('resize', fitChatToViewport);
+        vv.addEventListener('scroll', fitChatToViewport);
+        fitChatToViewport();
+    }
+
+    /** 키보드 따라가기를 끈다. [연계] ← resetChat(닫기·뒤로가기로 사라짐) ↔ bindKeyboardFit */
+    function unbindKeyboardFit() {
+        const vv = window.visualViewport;
+        if (vv && bindKeyboardFit.on) {
+            vv.removeEventListener('resize', fitChatToViewport);
+            vv.removeEventListener('scroll', fitChatToViewport);
+        }
+        bindKeyboardFit.on = false;
+    }
+
     /** 대화방 상태를 처음으로 되돌린다(사진 미리보기 주소도 풀어 준다). [연계] ← openReportModal · closeChat */
     function resetChat() {
         stopPolling();
+        unbindKeyboardFit();
         chat.photos.forEach(function (p) { URL.revokeObjectURL(p.url); });
         Object.assign(chat, { lastSeq: 0, adminReadSeq: 0, status: 'open', blocked: null, lastDay: null, roomId: null,
             polling: false, again: false, sending: false, compressing: 0, topic: null, photos: [], loaded: false, refused: false });

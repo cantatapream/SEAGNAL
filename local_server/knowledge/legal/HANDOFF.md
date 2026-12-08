@@ -1546,6 +1546,10 @@ reach_eval 20→**18** · xref 0. **기준선은 하나도 건드리지 않았�
 ## 작업 로그 (append-only · 최신이 위)
 > 형식: `### [YYYY-MM-DD HH:MM KST] 🟢착수 / ✅완료 — 제목` + 무엇을·어떻게·진행률·다음.
 
+### [2026-12-08 16:40 KST] 🟢착수 — 관리자와 대화 — 화면 고침(키보드 때 상태표시줄 침범·관리자 머리줄 넘침·이름 안 보임)
+사용자 스크린샷 2장: ①사용자 대화방에서 입력칸을 누르면(키보드) 창이 상태표시줄까지 올라감 ②관리자 대화방 머리줄 단추가 좌우로 튀어나가고 상대 이름이 안 보임.
+
+
 ### [2026-12-08 16:27 KST] ✅완료 — 관리자와 대화 3차 — 알림 도배 막기·대화방 삭제 · PR #1693 머지·운영 배포
 사용자 결정: 추천대로(ⓑ)·삭제 넣자·옛 uploads/reports 그대로·배포 → 「머지해줘 바로」. ①관리자 푸시: 관리자가 읽은 뒤 첫 메시지만(adminNotifiedSeq > adminReadSeq 면 건너뜀), 못 갔으면(기기 0대·FCM 오류) 다음 메시지가 다시 시도, 보내는 중 같은 방 건너뜀. ②대화방 삭제 DELETE /api/admin-chat/rooms/:key(관리자 열쇠) — 글·사진·남은 사진·기기 열쇠. 방 고유 번호 roomId 로 사용자 화면이 지워진 것을 알아채 비운다(sameRoom·clearRoomView). 독립 검토(sonnet) F1~F3 반영, F4(옮긴 방 지워도 옛 reports 원본 남음)·F5(삭제 뒤 남이 먼저 쓰면 새 주인)는 README 한계로. 시험 test_admin_chat 18/0, 로컬 verify_all 전체 통과(main 합친 뒤), PR 직전 버전 CI verify_all 통과. 마지막 main 재합침(조례 3건·HANDOFF 충돌) 뒤 CI 를 기다리지 않고 사용자 지시로 머지(16:20 KST, 6f4e1a8c). 운영 확인: Deploy to Fly.io 성공, index2.html report_user.js?v=AdminChat_20261208, /api/admin-chat/unread 열쇠 없으면 400 CHAT_SECRET_REQUIRED, /api/admin-chat/rooms 관리자 열쇠 없으면 401. 옛 제보 이관 결과·관리자 화면은 운영에서 직접 열어 보지 못함(관리자 열쇠 없음). 남은 한계: 옮겨 온 방은 처음 연 기기가 주인, 배포 전 켜 둔 앱은 다시 열어야 함, GET /api/surveys 임시저장 설문 문항 노출, 닉네임 '관리자' 사칭.
 
