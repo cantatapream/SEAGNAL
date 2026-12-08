@@ -43,10 +43,9 @@ main { position: relative; display: flex; flex-direction: column; overflow: hidd
 #hint.off { visibility: hidden; }
 @keyframes hintp { 50% { box-shadow: 0 0 0 6px rgba(11, 79, 163, .18), 0 4px 14px rgba(10, 30, 60, .25); } }
 #stage { cursor: pointer; }
-#stage.multi { align-items: flex-end; padding-bottom: 4px; }
 #stage.side-l { cursor: w-resize; } #stage.side-r { cursor: e-resize; }
 /* 왼쪽 위 제목: 지금 보는 기능(왼쪽 목차와 같은 이름)과 단계 */
-#ttl { position: absolute; left: 22px; top: 16px; z-index: 3; pointer-events: none; max-width: calc(50% - 230px); min-width: 200px; }
+#ttl { position: absolute; left: 22px; top: 16px; z-index: 3; pointer-events: none; max-width: min(440px, calc(100% - 44px)); }
 #ttl .g { font-size: 13px; font-weight: 700; color: #6b7a90; }
 #ttl .n { display: flex; align-items: center; gap: 10px; margin-top: 6px; font-size: 24px; font-weight: 700; color: #0b2a5b; line-height: 1.3; }
 #ttl .n .ic { width: 40px; height: 40px; border-radius: 10px; background: #0b4fa3; color: #fff; display: grid; place-items: center; font-size: 20px; flex: none; }
@@ -140,10 +139,18 @@ main { position: relative; display: flex; flex-direction: column; overflow: hidd
 .tile .v s { font-size: 22px; color: #a0a9b6; font-weight: 500; }
 .tile .d { font-size: 13.5px; color: #66758a; line-height: 1.5; }
 .dg .src { margin-top: 18px; font-size: 13px; color: #8692a3; text-align: center; }
+/* 시작 · 마무리 화면 */
+.dg h3.big { font-size: 30px; margin-bottom: 6px; }
+.tiles.sm { gap: 12px; } .tiles.sm .tile { padding: 12px 14px; } .tiles.sm .tile .v { font-size: 24px; margin: 4px 0 6px; }
+.dg .lead { text-align: center; font-size: 17px; color: #5a6a80; margin-bottom: 16px; } .dg .lead b { color: #0b4fa3; }
+.tile .d .go { display: inline-block; margin: 2px 3px; padding: 3px 9px; border-radius: 10px; background: #fff; border: 1px solid #c5d3e6; color: #10233f; font-weight: 700; cursor: pointer; }
+.tile .d .go:hover { background: #e3edfb; border-color: #0b4fa3; }
+.dg .again { text-align: center; margin-top: 16px; }
+.dg .again button { border: 0; background: #0b4fa3; color: #fff; font: inherit; font-size: 17px; font-weight: 700; padding: 12px 26px; border-radius: 24px; cursor: pointer; }
 
 /* 설명 — 휴대폰(여러 대면 맨 오른쪽 휴대폰) 바로 오른쪽에 붙는 카드. 자리는 fitPhones() 가 잰다(사용자 요청 12. 8.) */
 aside { position: absolute; z-index: 4; background: #fff; border: 1px solid #d7dee8; border-radius: 18px; box-shadow: 0 10px 30px rgba(10, 30, 60, .12); display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
-#desc { padding: 22px 24px 10px; overflow-y: auto; flex: 1; }
+#desc { padding: 22px 24px 10px; overflow-y: auto; flex: 0 1 auto; min-height: 0; }
 .ftitle { font-size: 13px; color: #6b7a90; font-weight: 700; margin-bottom: 6px; }
 .chip { display: inline-block; font-size: 13px; font-weight: 700; color: #fff; padding: 3px 11px; border-radius: 12px; margin-bottom: 8px; }
 .c-cmp { background: #5c6b80; } .c-before { background: #7b8494; } .c-after { background: #0b6fd6; } .c-try { background: #e8890c; } .c-result { background: #2f9e44; } .c-new { background: #7b3fc4; } .c-how { background: #0b2a5b; }
@@ -156,14 +163,6 @@ aside { position: absolute; z-index: 4; background: #fff; border: 1px solid #d7d
 #desc .tx .good { background: #ecf8ef; border-left: 4px solid #2f9e44; padding: 8px 12px; border-radius: 6px; margin: 10px 0; }
 #desc .tx .note { background: #fff8e1; border-left: 4px solid #e8a30c; padding: 8px 12px; border-radius: 6px; font-size: 13.5px; color: #5b4a17; margin: 10px 0; }
 #desc .tx .do { background: #eaf6ff; border: 1px solid #9fd2f5; padding: 8px 12px; border-radius: 8px; font-weight: 700; color: #0b5a8f; margin: 10px 0; }
-#steps { border-top: 1px solid #e3e8ef; padding: 10px 16px 14px; max-height: 44%; overflow-y: auto; }
-#steps .h { font-size: 12.5px; font-weight: 700; color: #6b7a90; margin: 0 6px 6px; }
-#steps button { display: flex; gap: 8px; align-items: center; width: 100%; border: 0; background: none; font: inherit; font-size: 14px; text-align: left; padding: 7px 8px; border-radius: 8px; cursor: pointer; color: #3a4658; }
-#steps button:hover { background: #f2f5f9; }
-#steps button.on { background: #e3edfb; color: #0b4fa3; font-weight: 700; }
-#steps button .n { width: 22px; height: 22px; border-radius: 50%; background: #dfe6ef; display: grid; place-items: center; font-size: 12px; flex: none; }
-#steps button.on .n { background: #0b4fa3; color: #fff; }
-#steps button .t { font-size: 11px; font-weight: 700; padding: 1px 6px; border-radius: 6px; color: #fff; flex: none; }
 .foot { font-size: 11.5px; color: #8692a3; padding: 6px 24px 12px; line-height: 1.5; }
 </style>
 <style>
@@ -182,12 +181,12 @@ aside { position: absolute; z-index: 4; background: #fff; border: 1px solid #d7d
   <header><span class="logo">SEA:GNAL</span><span class="sub">새 기능 둘러보기 · 2026년 4월 ~ 12월 업데이트</span><span class="help"><b style="color:#9fe0ff">휴대폰 화면을 누르면</b> 실제 앱처럼 다음으로 · 휴대폰 바깥 <b style="color:#9fe0ff">왼쪽 = 이전 · 오른쪽 = 다음</b> · ◀ ▶ (키보드 ← →)</span></header>
   <nav id="nav"></nav>
   <main><div id="ttl"></div><div id="stage"></div><div id="hint" class="off"></div><div id="bar"><button class="nv" id="prev">◀ 이전</button><div id="dots"></div><button class="nv" id="next">다음 ▶</button></div>
-  <aside id="aside"><div id="desc"></div><div id="steps"></div><div class="foot">2026. 12. 8. 실제 앱에서 찍은 화면과, 실제 앱이 그린 화면 구조로 만들었어요. 앱을 여는 시각에 따라 특보·숫자는 다르게 보여요.</div></aside></main>
+  <aside id="aside"><div id="desc"></div><div class="foot">2026. 12. 8. 실제 앱에서 찍은 화면과, 실제 앱이 그린 화면 구조로 만들었어요. 앱을 여는 시각에 따라 특보·숫자는 다르게 보여요.</div></aside></main>
 </div>
 <script>
 const IMG = /*IMAGES*/{};
 const PARTS = /*PARTS*/{};
-const CHIP = { cmp: ['변경 전·후', 'c-cmp'], before: ['변경 전', 'c-before'], after: ['변경 후', 'c-after'], try: ['눌러 보기', 'c-try'], result: ['결과', 'c-result'], new: ['새 기능', 'c-new'], how: ['이렇게 돌아가요', 'c-how'] };
+const CHIP = { cmp: ['변경 전·후', 'c-cmp'], before: ['변경 전', 'c-before'], after: ['변경 후', 'c-after'], try: ['눌러 보기', 'c-try'], result: ['결과', 'c-result'], new: ['새 기능', 'c-new'], how: ['이렇게 돌아가요', 'c-how'], intro: ['시작', 'c-how'], outro: ['마무리', 'c-result'] };
 const STALE = { stale: true };
 let RUN = 0, FAST = false, WAIT = null;   // WAIT: 지금 사용자의 누름을 기다리는 중이면 {fn: 눌렀을 때 할 일}
 
@@ -253,6 +252,17 @@ const B = (b, s = '') => `<b>${b}</b>${s ? `<span>${s}</span>` : ''}`;
 const tile = (k, v, d, i) => `<div class="tile" style="animation-delay:${(i * 0.12).toFixed(2)}s"><div class="k">${k}</div><div class="v">${v}</div><div class="d">${d}</div></div>`;
 
 const FEATURES = [
+/* ───────────── 시작 화면(사용자 요청 12. 8.: 「처음 화면도 시작 화면이 나왔으면」) ───────────── */
+{ id: 'start', edge: true, grp: '들어가며', icon: '▶️', name: '시작 화면', title: '새 기능 둘러보기를 시작해요', steps: [
+  { tag: 'intro', label: '시작', view: { diagram: () => `<h3 class="big">SEA:GNAL 새 기능 둘러보기</h3>
+<div class="lead">2026년 4월 ~ 12월에 바뀐 점 · 기능 <b>${REAL().length}가지</b> · <b>${REAL().reduce((a, f) => a + f.steps.length, 0)}단계</b></div>
+<div class="tiles t4 sm">${GROUPS().map(([g, fs], i) => tile(g, fs.length + '가지', fs.map(f => f.name).join(' · '), i)).join('')}</div>
+${lane('보는 법', 'dk', [[B('휴대폰 화면 누르기', '다음으로'), 'blue'], [B('바깥 왼쪽 · 오른쪽', '이전 · 다음')], [B('◀ ▶ · 키보드 ← →', '한 단계씩')], [B('왼쪽 목록', '기능 바로 가기')]], .5)}
+<div class="note2 good" style="animation-delay:1.1s; margin-left:0; text-align:center">👆 화면을 누르면 시작해요</div>` },
+    h: '화면을 누르며 따라와 보세요',
+    tx: `<p>2026년 4월부터 12월까지 SEA:GNAL에 <b>새로 생기거나 바뀐 기능</b>을, 실제 앱 화면으로 하나씩 보여 드려요.</p>
+<ul><li><b>휴대폰 화면</b>을 누르면 실제 앱처럼 다음으로 넘어가요. 손가락이 뜬 자리가 다음에 누를 곳이에요.</li><li>휴대폰 <b>바깥 왼쪽</b>을 누르면 이전, <b>오른쪽</b>을 누르면 다음이에요.</li><li>화면이 스스로 넘어가는 중에는 끝날 때까지 기다려 주세요.</li><li><b>왼쪽 목록</b>에서 보고 싶은 기능으로 바로 갈 수 있어요.</li></ul>` },
+] },
 /* ═════════════ Ⅰ. 화면 구성 · 앱 공통 ═════════════ */
 /* ───────────── 1. 새 메뉴 구성 ───────────── */
 { id: 'menu', grp: 'Ⅰ. 화면 구성 · 앱 공통', icon: '🧭', name: '새 메뉴 구성', title: '하단 탭 4개 → 3개, 지도 버튼은 「전체 메뉴」 하나로', steps: [
@@ -409,13 +419,13 @@ ${tile('자료를 못 받을 때', '「확인 불가」<br>안내', '10분 넘�
     h: '펼치면 🔺 격상 가능성과 예상 시점',
     tx: `<p>카드를 펼치면 <b>🔺 풍랑 경보 변경 가능성</b>과 <b>예상 시점</b>이 나와요. 오른쪽 📋 를 누르면 그렇게 판단한 <b>기상청 원문</b>을 보여 줘요.</p>` },
   { tag: 'new', label: '푸시 알림으로도', view: { run: async P => {
-      P.home(); await P.wait(250);
-      const n = P.noti('🔺 풍랑 경보 격상 가능성 · 해역 · 예상 시점'); await P.wait(450);
-      P.spot([n]); P.tip(n, '예시 — 문구 틀만 보여 드려요', 'dn'); } },
+      P.home('19:32'); await P.wait(250);
+      const c = P.card('p2_esc_push', { w: 374, at: 'top', from: 'top', dim: false, pad: 12 }); await P.wait(450);
+      P.spot([c]); P.tip(c, '실제로 받은 알림이에요', 'dn'); } },
     h: '12월 5일부터는 푸시 알림으로도 보내요',
-    tx: `<p>예) 「<b>🔺 풍랑 경보 격상 가능성 · 해역 · 예상 시점</b>」</p>
+    tx: `<p>알림에는 <b>「▲ 풍랑 경보 격상 가능성」</b>과 <b>해역</b>, <b>예상 시점</b>(예: 12월 9일 오전 06시~12시)이 적혀 오고, 「기상청 통보문 기준 · 발효 여부와 시점은 바뀔 수 있음」이라고 함께 알려 드려요.</p>
 <ul><li>그 해역을 <b>관심해역</b>으로 고르고 <b>「발표 정보」 알림</b>을 켠 분께만 보내요.</li><li>알림을 누르면 <b>그 해역 카드</b>가 바로 열려요.</li><li>「야간(23:00~07:00) 알림 허용」을 끈 분께는 <b>밤에 보내지 않아요.</b></li></ul>
-<div class="note">알림 그림은 문구 틀을 보여 드리려고 그린 예시예요.</div>` },
+<div class="note">알림 그림은 휴대폰에 실제로 온 알림을 찍은 사진에서 그 부분만 잘라 낸 거예요(12. 8. 저녁).</div>` },
 ] },
 
 /* ───────────── 6. 특보구역 개편 ───────────── */
@@ -933,7 +943,21 @@ ${tile('모델 경로', '유럽 <b>ECMWF</b>', '유럽중기예보센터 컴퓨�
     h: '패치노트 맨 위 「📋 한눈에 보기」',
     tx: `<ul><li>글이 <b>화면을 꽉 채워</b> 열리고, 위 <b>제목</b>과 아래 <b>댓글 칸</b>은 스크롤해도 고정돼요.</li><li>패치노트 맨 위에 바뀐 점을 몇 줄로 줄인 <b>「📋 한눈에 보기」</b>가 있어요.</li></ul>` },
 ] },
+
+/* ───────────── 마무리 화면(사용자 요청 12. 8.: 「이 이후 마무리 화면이 나왔으면」) — 기능 이름을 누르면 그 기능으로 간다 ───────────── */
+{ id: 'end', edge: true, grp: '마치며', icon: '🏁', name: '마무리', title: '끝까지 봐 주셔서 고마워요', steps: [
+  { tag: 'outro', label: '마무리', view: { diagram: () => `<h3 class="big">끝까지 봐 주셔서 고마워요</h3>
+<div class="lead">기능 <b>${REAL().length}가지</b>를 모두 둘러봤어요 · 다시 보고 싶은 기능을 눌러 보세요</div>
+<div class="tiles t4 sm">${GROUPS().map(([g, fs], i) => tile(g, fs.length + '가지', fs.map(f => `<span class="go" data-go="${FEATURES.indexOf(f)}">${f.icon} ${f.name}</span>`).join(''), i)).join('')}</div>
+<div class="again"><button data-go="0">↺ 처음부터 다시 보기</button></div>` },
+    h: '새 기능을 모두 둘러봤어요',
+    tx: `<p>보고 싶은 기능이 있으면 가운데 칸의 <b>기능 이름</b>이나 <b>왼쪽 목록</b>을 누르세요. 그 기능의 첫 단계부터 다시 볼 수 있어요.</p>
+<p>앱의 <b>뉴스·공지·어황</b> 탭 공지사항에도 바뀐 점을 정리해 올려 두었어요.</p>` },
+] },
 ];
+// 시작 · 마무리 화면을 뺀 실제 기능들, 그리고 그것을 탭(묶음)별로 나눈 것 — 시작 · 마무리 화면의 숫자와 목록은 여기서 센다
+const REAL = () => FEATURES.filter(f => !f.edge);
+const GROUPS = () => { const m = new Map(); REAL().forEach(f => { if (!m.has(f.grp)) m.set(f.grp, []); m.get(f.grp).push(f); }); return [...m]; };
 
 
 /* ───────────── 장면 도우미(앱 화면 조각 다루기) ───────────── */
@@ -1168,7 +1192,7 @@ function makePhone(host, run) {
       return { getBoundingClientRect: () => { const a = img.getBoundingClientRect(), q = a.width / (img.naturalWidth || 1); return new DOMRect(a.left + x * q, a.top + y * q, w * q, h * q); } };
     },
     // 휴대폰 홈 화면(설명용 그림) · 그 위 알림 한 줄
-    home() { cnt.innerHTML = '<div class="home"><b>12:00</b><span>12월 8일 화요일</span></div>'; },
+    home(t = '12:00') { cnt.innerHTML = `<div class="home"><b>${t}</b><span>12월 8일 화요일</span></div>`; },   // t: 알림 사진의 시각에 맞춘다
     noti(text) { const n = document.createElement('div'); n.className = 'noti'; n.innerHTML = `<span class="ico">SEA</span><div><b>SEA:GNAL · 지금</b><p>${text}</p></div>`; screen.appendChild(n); P.frame().then(() => n.classList.add('on')); return n; },
     // 메뉴에서 어디를 눌러 왔는지 아래에 잠깐 보여 준다(예: 전체 메뉴 › 해양안전정보 › 위험지형)
     crumb(text) { const c = document.createElement('div'); c.className = 'crumb'; c.textContent = text; screen.appendChild(c); setTimeout(() => c.remove(), 2700); },
@@ -1203,7 +1227,7 @@ let T0 = 0;
 function setWait(fn) { WAIT = { fn }; hint(); }
 function hint() {
   const h = $('#hint'), lastAll = fi === FEATURES.length - 1 && si === FEATURES[fi].steps.length - 1;
-  if (WAIT) { h.className = 'go'; h.textContent = lastAll ? '마지막 단계예요 · 왼쪽에서 다른 기능을 골라 보세요' : '👆 화면을 누르면 다음으로'; }
+  if (WAIT) { h.className = 'go'; h.textContent = lastAll ? '끝까지 보셨어요 · 기능 이름을 누르면 다시 볼 수 있어요' : '👆 화면을 누르면 다음으로'; }
   else { h.className = 'busy'; h.textContent = '⏳ 화면이 넘어가는 중이에요 · 끝나면 눌러 주세요'; }
 }
 // 휴대폰(또는 구조도) 바깥 빈 곳: 휴대폰 가운데를 세로로 나눠 왼쪽 = 이전 단계, 오른쪽 = 다음 단계(왼쪽 목차·설명 카드는 #stage 밖이라 해당 없음)
@@ -1214,6 +1238,7 @@ const leftHalf = e => {   // 기준선 = 휴대폰(여러 대면 묶음 · 구�
 };
 $('#stage').addEventListener('mousemove', e => { const st = $('#stage'), o = outside(e); st.classList.toggle('side-l', o && leftHalf(e)); st.classList.toggle('side-r', o && !leftHalf(e)); });
 $('#stage').addEventListener('click', e => {
+  const g = e.target.closest('[data-go]'); if (g) { go(+g.dataset.go, 0); return; }   // 마무리 화면의 기능 이름 · 처음부터 다시 보기
   if (outside(e) && leftHalf(e)) { prev(); return; }
   if (!WAIT) { const h = $('#hint'); h.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.08)' }, { transform: 'scale(1)' }], { duration: 350 }); return; }   // 움직이는 중: 넘기지 않음
   if (outside(e)) { next(); return; }
@@ -1239,38 +1264,44 @@ function renderStage() {
 }
 
 function fitPhones() {
-  const s = $('#stage'), m = s.parentNode, a = $('#aside'), boxes = s.querySelectorAll('.pbox'), dg = s.querySelector('.dg');
+  const s = $('#stage'), boxes = s.querySelectorAll('.pbox'), dg = s.querySelector('.dg');
   if (!boxes.length && !dg) return;
   const n = boxes.length, capH = s.querySelector('.pcap') ? 48 : 0;
-  // 오른쪽 설명 카드 폭 D · 휴대폰과의 사이 G. 휴대폰(또는 구조도) + 설명 카드 묶음을 가운데에 놓는다
+  // 설명 카드 폭 D · 휴대폰과의 사이 G. 휴대폰(또는 구조도) + 설명 카드 묶음을 가로 가운데 · 세로 가운데에 놓는다
   const D = Math.round(Math.max(300, Math.min(400, s.clientWidth * .3))), G = 24, availW = s.clientWidth - 20 - D - G;
-  // 두 대 · 세 대 · 구조도일 때는 위쪽을 왼쪽 위 제목 자리로 비운다(제목과 겹치지 않게)
-  let top = n > 1 || dg ? 120 : 0, k = 1, W = 0;
-  const gap = n > 2 ? 28 : 56;
-  const size = () => {
-    k = n ? Math.min(1, (s.clientHeight - 10 - capH - top) / 868, (availW - (n - 1) * gap) / (414 * n)) : 1;
-    W = n ? 414 * k * n + gap * (n - 1) : Math.min(960, availW);
+  const gap = n > 2 ? 28 : 56, T = $('#ttl'); T.style.maxWidth = ''; let ttl = T.getBoundingClientRect();
+  const lay = top => {
+    const k = n ? Math.min(1, (s.clientHeight - 10 - capH - top) / 868, (availW - (n - 1) * gap) / (414 * n)) : 1;
+    const W = n ? 414 * k * n + gap * (n - 1) : Math.min(960, availW);
+    s.style.gap = gap + 'px'; s.style.paddingTop = top + 'px'; s.style.paddingLeft = Math.max(10, Math.floor((s.clientWidth - W - G - D) / 2)) + 'px';
+    boxes.forEach(b => { b.style.width = 414 * k + 'px'; b.style.height = 868 * k + 'px'; const p = b.querySelector('.phone'); if (p) p.style.transform = `scale(${k})`; });
+    if (dg) dg.style.width = W + 'px';
   };
-  size();
-  if (n === 1 && (s.clientWidth - W - G - D) / 2 < 270) { top = 120; size(); }   // 한 대인데 왼쪽 제목 자리가 좁으면 위를 비우고 조금 작게
-  const padL = Math.max(10, Math.floor((s.clientWidth - W - G - D) / 2));
-  s.style.gap = gap + 'px'; s.classList.toggle('multi', n > 1 || !!dg); s.style.paddingTop = top + 'px'; s.style.paddingLeft = padL + 'px';
-  boxes.forEach(b => { b.style.width = 414 * k + 'px'; b.style.height = 868 * k + 'px'; const p = b.querySelector('.phone'); if (p) p.style.transform = `scale(${k})`; });
-  if (dg) { dg.style.width = W + 'px'; dg.style.maxHeight = '100%'; }
-  $('#ttl').style.maxWidth = top ? 'calc(100% - 44px)' : Math.max(200, padL - 40) + 'px';
-  // 설명 카드: 맨 오른쪽 휴대폰(구조도) 바로 오른쪽. 한 대면 휴대폰과 같은 높이, 여러 대 · 구조도면 무대 높이 전부(휴대폰이 작아 글이 잘리지 않게)
-  const last = dg || boxes[n - 1], r = last.getBoundingClientRect(), mr = m.getBoundingClientRect(), sr = s.getBoundingClientRect();
-  const h = top ? sr.height : Math.min(sr.height, Math.max(r.height, 480)), t = top ? sr.top : Math.max(sr.top, Math.min(r.top, sr.bottom - h));
-  a.style.left = r.right - mr.left + G + 'px'; a.style.width = D + 'px'; a.style.top = t - mr.top + 'px'; a.style.height = h + 'px';
+  // 왼쪽 위 제목과 겹칠 때만 위를 비운다 — 처음엔 비우지 않고, 겹치면 조금씩 내려 본다(전에는 여러 대 · 구조도면 늘 120 을 비워 아래로 처졌다)
+  const hits = () => [...s.querySelectorAll('.pcol, .dg')].some(el => { const r = el.getBoundingClientRect(); return r.left < ttl.right + 16 && r.top < ttl.bottom + 12; });
+  let top = 0; lay(0);
+  // 휴대폰 왼쪽 빈자리가 220px 넘으면 제목을 그 폭 안에서 줄바꿈해 옆에 둔다(휴대폰을 작게 만들지 않으려고)
+  const room = s.querySelector('.pcol, .dg').getBoundingClientRect().left - ttl.left - 16;
+  if (hits() && room >= 220) { T.style.maxWidth = room + 'px'; ttl = T.getBoundingClientRect(); }
+  if (hits()) { T.style.maxWidth = ''; ttl = T.getBoundingClientRect(); }
+  while (hits() && top < ttl.bottom - s.getBoundingClientRect().top + 12) { top += 12; lay(top); }
+  placeAside();
+}
+// 설명 카드: 맨 오른쪽 휴대폰(구조도) 바로 오른쪽. 높이는 글 길이만큼(스크롤 없이 쭉) — 무대보다 길 때만 무대 안에서 스크롤
+function placeAside() {
+  const s = $('#stage'), m = s.parentNode, a = $('#aside'), els = s.querySelectorAll('.pcol, .dg'); if (!els.length) return;
+  const last = els[els.length - 1], r = last.getBoundingClientRect(), mr = m.getBoundingClientRect(), sr = s.getBoundingClientRect();
+  const D = Math.round(Math.max(300, Math.min(400, s.clientWidth * .3)));
+  a.style.left = r.right - mr.left + 24 + 'px'; a.style.width = D + 'px'; a.style.maxHeight = sr.height + 'px'; a.style.height = 'auto';
+  const h = a.getBoundingClientRect().height, t = Math.max(sr.top, Math.min(r.top, sr.bottom - h));
+  a.style.top = t - mr.top + 'px';
 }
 
 function renderDesc() {
   const f = FEATURES[fi], st = f.steps[si], c = CHIP[st.tag];
   $('#ttl').innerHTML = `<div class="g">${f.grp}</div><div class="n"><span class="ic">${f.icon}</span><span>${f.name}</span></div><div class="s">${si + 1}/${f.steps.length} · ${st.label}</div>`;
   $('#desc').innerHTML = `<div class="ftitle">${f.icon} ${f.name} — ${f.title}</div><span class="chip ${c[1]}">${si + 1}/${f.steps.length} · ${c[0]}</span><h2>${st.h}</h2><div class="tx">${st.tx}</div>`;
-  $('#steps').innerHTML = '<div class="h">이 기능의 단계</div>' + f.steps.map((s, i) => `<button class="${i === si ? 'on' : ''}" data-i="${i}"><span class="n">${i + 1}</span><span class="t ${CHIP[s.tag][1]}">${CHIP[s.tag][0]}</span>${s.label}</button>`).join('');
-  $('#steps').querySelectorAll('button').forEach(b => { b.onclick = () => go(fi, +b.dataset.i); });
-  $('#desc').scrollTop = 0;
+  $('#desc').scrollTop = 0; fitPhones();   // 제목(#ttl)이 바뀐 뒤에 다시 잰다 — 휴대폰이 제목과 겹치는지는 새 제목 크기로 봐야 한다
   $('#dots').innerHTML = f.steps.map((s, i) => `<i class="${i === si ? 'on' : ''}" data-i="${i}" title="${s.label}"></i>`).join('');
   $('#dots').querySelectorAll('i').forEach(d => { d.onclick = () => go(fi, +d.dataset.i); });
   $('#prev').disabled = fi === 0 && si === 0;
