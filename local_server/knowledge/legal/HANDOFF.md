@@ -1544,6 +1544,10 @@ reach_eval 20→**18** · xref 0. **기준선은 하나도 건드리지 않았�
 ## 작업 로그 (append-only · 최신이 위)
 > 형식: `### [YYYY-MM-DD HH:MM KST] 🟢착수 / ✅완료 — 제목` + 무엇을·어떻게·진행률·다음.
 
+### [2026-12-08 11:41 KST] ✅완료 — 정정 — 바깥 지도 서버 건의 「작업 제안 카드」는 올라가지 않았다
+바로 앞 기록에 「사용자에게 별도 작업 제안 카드로 올렸다」고 적었으나 틀렸다 — 그 도구(spawn_task)가 60초 시간 초과로 실패했다(이 세션에서 세 번째). 카드는 없다. 사용자에게는 대화로 알렸다. 할 일 자체는 그대로 남는다(사용자 결정 대기): scripts/refactor/simulate.js 가 브이월드 타일처럼 /api/ocean/khoa-wms GetMap 도 page.route 로 대신 주게 하면 verify_all 이 바깥 지도 서버 상태에 흔들리지 않는다. 근거: 2026-12-08 하루 두 번 실패(run 47931066233 본선 ff9facd4a · PR #1686 머리 a5138d48a), 같은 코드의 본선 b8aa495bd 는 통과. 첫 실패(「위험예측:실제앱 기본층·OFF」 시간 초과)가 타일 500 때문인지는 재현으로 확인하지 않았다.
+
+
 ### [2026-12-08 11:41 KST] ✅완료 — PR #1686 자동 검사 결과 확인 — 본선 통과 · PR 머리는 바깥 지도 서버 시간 초과로 실패
 CI 기록 두 개를 받아 읽었다. ①본선 합침 커밋 b8aa495bd verify_all = 「✅ 전체 검증 통과」(test_push_history_fail 30 PASS / 0 FAIL · test_promo_admin_guard 9 PASS / 0 FAIL · 신규 콘솔에러 0 · 깨진 시나리오 0). ②PR 머리 a5138d48a verify_all = 「❌ 검증 실패」 — 원인은 V4 화면 시뮬레이션의 「신규 콘솔 에러 1건」: /api/ocean/khoa-wms GetMap(BASEMAP_RLTM3857) 한 건이 500, 「proxy error: The operation was aborted due to timeout」. 스위트는 전부 통과(history_fail 30/0 포함). 같은 코드가 본선에서 통과했으므로 이번 변경 탓이 아니라 그 순간 바깥 지도 서버 응답에 달린 것. 오늘 07:10 KST 본선 실패(run 47931066233, 「위험예측:실제앱 기본층·OFF」 시간 초과)에도 같은 주소의 연결 시간 초과가 찍혀 있었다 — 하루 두 번. 시뮬레이션은 브이월드 타일은 이미 page.route 로 대신 주는데 khoa-wms 는 아니다. 이번 범위 밖이라 고치지 않았고, 사용자에게 별도 작업 제안 카드로 올렸다(「Stub KHOA map tiles in the verify_all simulation」). ⚠이 PR 은 사용자가 자동 검사가 끝나기 전에 직접 합쳤다 — 내 대기 스크립트였다면 PR 머리 실패에서 멈췄을 것이다. 운영 배포는 앞 기록대로 성공(11:13 KST).
 
