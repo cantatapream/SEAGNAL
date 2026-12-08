@@ -256,6 +256,12 @@
 - 검사: `scripts/test_tide_ref_curves.js`(14건). 독립 검토(2026-11-29) 반영: 격자 없음 기억 코드 10·7일 · 재료 만료(지금은 60일 + 사흘 나눔)·drift · noCurveRef·fallbackWithParams · src 표시 · 잔차 2cm · 볼륨 자리.
   남긴 것(낮음): 재료가 있는데 곡선이 없어 TideBED 로 내려갔고 그 좌표가 격자를 잃었으면 「failed」로 센다(예전엔 no_grid) — 일어날 확률이 낮아 두었다. 시험은 `TIDE_REF_PARAMS_FILE` 로 임시 파일을 쓴다(진짜 data 에 시험 값이 남지 않게).
 
+### 끼운 기준항 곡선 — TideBED 가 그 해 곡선을 주지 않는 기준항 (2026-12-08, 사용자 「진행」)
+- 2027 향화도항(DT_0066)은 TideBED 가 한 해 내내 「자료 없음」(03) — 앵커 6곳이 1월 1일부터 끊긴다. 비워 두면 지도는 가까운 앵커 4곳으로 메우는데 향화도 근처는 그 4곳이 전부 이 6곳이라 영향권 1km 점 1,544개 중 42%가 값 없음, 남는 점도 RMS 41.7cm·최대 156.7cm(12-08~12-10 운영 곡선으로 측정).
+- 그래서 조석예보 고·저조 + 낙월도 곡선 모양으로 끼운 대용 곡선 `client/tide_data/ref_curves_2027/DT_0066.synth.refgz` 를 둔다(`scripts/build_synth_ref_curve.js` — 12월 진짜 곡선과 RMS 8.6cm·최대 32cm, 지도 보간 기준 RMS 약 5cm).
+- 서버(`services/tide_ref_curves.js`): 진짜 `<코드>.refgz` 의 날이 우선 · 오늘 곡선이 끼운 것뿐이면 그 기준항 재료를 60일 지나도 유지(다시 배울 자료가 없음) · 상태 `refCurve.synthRef`·`keptParams`. 검사 `scripts/test_synth_ref_curve.js`.
+- 진짜로 바꾸는 법·12-31 채우기: `TIDE_YEARLY_RUNBOOK.md` ②-c.
+
 ## 앵커마다 「재료를 배웠나」 보기 (2026-12-06)
 - `GET /api/tide-field/anchors` 가 앵커마다 `learn` 을 붙인다 — `learned`(배움·기한 안) · `stale`(배웠는데 60일 기한 지남) · `none`(재료 없음 — 밤마다 TideBED 를 부른다) · `no_grid`(곡선이 없는 앵커).
 - 제자리에 자료가 없는 앵커(보정 이동·no_grid)는 `origMemo` 도 붙인다 — `fresh`(격자 밖이라고 기억 중) · `old`(기억이 7일 지남) · `none`(기억 없음 — 밤마다 격자를 다시 묻는다).
