@@ -1,0 +1,12 @@
+{
+ "script": "fold_effective",
+ "stamp": "20261205-231557-279",
+ "files": [
+  "local_server/knowledge/legal/raw/08_섬영토/섬발전촉진법/_대기/20261203/법률.txt",
+  "local_server/knowledge/legal/_dashboard/pending_index.json",
+  "local_server/knowledge/legal/wiki/concepts/섬발전촉진법__교통편의증진지원.md",
+  "local_server/knowledge/legal/wiki/concepts/섬발전촉진법__사업계획수립절차.md",
+  "local_server/knowledge/legal/wiki/concepts/섬발전촉진법__사업시행자지정.md",
+  "local_server/knowledge/legal/wiki/statutes/섬발전촉진법.md"
+ ]
+}

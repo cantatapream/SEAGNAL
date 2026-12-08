@@ -581,22 +581,41 @@
    ]
   },
   {
-   "ran_at": "2026-12-02 03:27 KST",
+   "ran_at": "2026-12-05 23:25 KST",
    "results": [
     {
-     "slug": "수산업협동조합법",
-     "tier": "시행령",
-     "old_mst": "284957",
-     "new_mst": "292307",
-     "old_eff": "20260324",
-     "new_eff": "20261201",
-     "old_chars": 43395,
-     "new_chars": 43379,
+     "slug": "섬발전촉진법",
+     "tier": "법률",
+     "old_mst": "258727",
+     "new_mst": "286351",
+     "old_eff": "20250117",
+     "new_eff": "20261203",
+     "old_chars": 8467,
+     "new_chars": 9751,
      "old_has_budchik": true,
      "new_has_budchik": true,
-     "old_byl": 1,
-     "legacy": "_legacy/수산업협동조합법/20260324",
-     "new_byl": 2,
+     "old_byl": 0,
+     "legacy": "_legacy/섬발전촉진법/20250117",
+     "status": "갱신"
+    }
+   ]
+  },
+  {
+   "ran_at": "2026-12-05 23:25 KST",
+   "results": [
+    {
+     "slug": "섬발전촉진법",
+     "tier": "시행령",
+     "old_mst": "281531",
+     "new_mst": "292185",
+     "old_eff": "20260102",
+     "new_eff": "20261203",
+     "old_chars": 16791,
+     "new_chars": 18917,
+     "old_has_budchik": true,
+     "new_has_budchik": true,
+     "old_byl": 0,
+     "legacy": "_legacy/섬발전촉진법/20260102",
      "status": "갱신"
     }
    ]
