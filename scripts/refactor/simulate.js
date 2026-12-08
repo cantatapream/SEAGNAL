@@ -113,14 +113,17 @@ if (require.main === module) (async () => {
     });
     // ⚠개방海 배경 해도 타일(우리 서버의 /api/ocean/khoa-wms GetMap)은 **첫 한 장만** 진짜로 보내고 나머지는 투명 그림으로 대신 준다 (2026-12-08).
     //   [무엇이 문제였나] 상류(www.khoa.go.kr)가 느리게 실패하면 우리 프록시는 한 장에 약 20초(10초 연결 시간 초과 × 두 번)를 붙든다.
-    //     브라우저는 한 호스트에 동시에 몇 줄만 열어서, 타일 수십 장이 그 줄을 다 차지하면 **같은 서버의 다른 요청**(위험예측 자료)이 뒤에서 기다리다
+    //     크로뮴은 한 호스트에 **동시에 6줄**만 연다. 느린 타일 6장이 그 줄을 다 차지하면 **같은 서버의 다른 요청**(위험예측 자료)이 뒤에서 기다리다
     //     15초 대기를 넘긴다 — 본선 CI run 47931066233(2026-12-08 07:10 KST)의 「위험예측:실제앱 기본층·OFF — Timeout 15000ms」.
-    //   [재현] 상류만 한 번에 10초씩 걸려 실패하게 한 서버로 이 주행을 돌리면 같은 시나리오가 같은 글로 깨진다(이 줄 없이 1회 실패 → 있으면 통과, 2026-12-08 실측).
-    //   [왜 한 장은 보내나] 프록시 경로(routes/ocean1.js)가 V4 에서 통째로 빠지지 않게 한다 — 그 한 장이 5xx 면 아래 classify5xx 가 종전대로 가른다
-    //     (바깥길 끊김이라고 본문이 말하면 환경, 우리 코드의 터짐이면 실패). 한 장은 줄 하나만 차지해 다른 요청을 막지 않는다.
-    let khoaReal = 0, khoaStubbed = 0;
+    //   [실측 2026-12-08] 느린 타일 5장을 띄워 둔 채 같은 서버의 빠른 주소를 부르면 0.01초, 6장이면 19.82초, 8장이면 19.82초.
+    //     상류만 한 번에 10초씩 걸려 실패하게 한 서버로 이 주행을 돌리면 같은 시나리오가 같은 글로 깨지고, 아래 줄을 넣으면 통과한다.
+    //   [왜 한 장은 보내나] 프록시 경로(routes/ocean1.js)가 V4 에서 통째로 빠지지 않게 한다. 한 장은 줄 하나만 차지해 다른 요청을 막지 않는다.
+    //     ⚠그 한 장은 느린 상류에서는 주행이 끝날 때까지 답이 안 온다(독립 검토 2026-12-08 — 보낸 것만으로는 아무것도 못 본다).
+    //       그래서 판정 전에 **그 한 장의 끝을 기다려** 직접 가른다(아래 「개방海 첫 한 장」). 못 봤으면 못 봤다고 찍는다.
+    //     ⚠둘째 장부터는 프록시를 타지 않는다 — 특정 장에서만 나는 프록시 결함은 이 게이트가 못 잡는다(프록시는 장마다 갈리는 코드가 없다: layer 글자 검사뿐).
+    let khoaReal = 0, khoaStubbed = 0, khoaFirstReq = null;
     await page.route((url) => url.href.startsWith(URL_BASE) && url.pathname === '/api/ocean/khoa-wms' && /^getmap$/i.test(url.searchParams.get('REQUEST') || ''), (route) => {
-        if (khoaReal++ === 0) return route.continue();
+        if (khoaReal++ === 0) { khoaFirstReq = route.request(); return route.continue(); }
         khoaStubbed++;
         route.fulfill({ status: 200, contentType: 'image/png', body: BLANK_PNG });
     });
@@ -362,6 +365,22 @@ if (require.main === module) (async () => {
     }
     for (const t of LIFE_SUBTABS) await clickTab(t, `서브탭:${t}`);
 
+    // ★개방海 첫 한 장 — 진짜로 보낸 그 요청의 **끝을 기다려** 직접 가른다 (2026-12-08).
+    //   콘솔 문구에 기대지 않는다: 답이 주행 끝 무렵에 오면 「Failed to load resource」 가 브라우저를 닫기 전에 안 올 수 있다.
+    //   30초 상한 — 없으면 우리 서버가 끝내 답을 안 줄 때 게이트가 끝나지 않는다(프록시 스스로의 한도는 12초 × 두 번 ≈ 24초).
+    let khoaFirst = null;   // { seen: '화면에 찍을 글', real5xx: '우리 코드의 터짐일 때 그 줄' | null }
+    if (khoaFirstReq) {
+        const r = await Promise.race([khoaFirstReq.response().catch(() => null), new Promise((ok) => setTimeout(() => ok(undefined), 30000))]);
+        if (r === undefined) khoaFirst = { seen: '30초 안에 답이 안 왔다 — **못 봤다**(통과 아님)', real5xx: null };
+        else if (!r) khoaFirst = { seen: '요청이 끊겼다(페이지가 그 그림을 더 기다리지 않음) — **못 봤다**(통과 아님)', real5xx: null };
+        else if (r.status() < 500) khoaFirst = { seen: '응답 ' + r.status(), real5xx: null };
+        else {
+            const body = await r.text().then((b) => String(b == null ? '' : b).replace(/\s+/g, ' ').slice(0, 160)).catch(() => '(본문을 못 읽었다)');
+            const entry = r.status() + ' ' + r.url().replace(URL_BASE, '') + '\n          ↳ ' + body;
+            khoaFirst = isOutwardProxyFail(entry) ? { seen: '응답 ' + r.status() + ' — 프록시가 바깥으로 못 나갔다고 적었다: ' + body, real5xx: null } : { seen: '응답 ' + r.status(), real5xx: entry };
+        }
+    }
+
     // ★판정 전에 404 본문 읽기를 **다 기다린다**(G-38).
     //   ⚠그런데 `Promise.all(bodyReads)` 는 **그 순간의 배열**만 본다. 기다리는 동안 새 404 가
     //     들어오면 그 읽기는 아무도 안 기다리고, 곧바로 `browser.close()` 가 돌아
@@ -466,8 +485,9 @@ if (require.main === module) (async () => {
 
     console.log(`[simulate] 신규 콘솔에러 ${realErrors.length}(+환경 ${envErrors.length}) · 신규 404 ${real404.length}(+자료부재 ${envMiss.length}) · 사라진 전역함수 ${lostGlobals.length} · 깨진 시나리오 ${brokenScenarios.length}`);
     if (vworldStubbed) console.log(`  ⏭️  브이월드 위성 타일 ${vworldStubbed}건은 투명 그림으로 대신 줬다(바깥 타일 서버에 의존하지 않음 — 위 page.route 설명)`);
-    if (khoaReal) console.log(`  ⏭️  개방海 배경 해도 타일은 첫 1건만 우리 프록시로 보내고 ${khoaStubbed}건은 투명 그림으로 대신 줬다(느린 상류가 다른 요청을 막지 않게 — 위 page.route 설명)`);
+    if (khoaFirst) console.log(`  ⏭️  개방海 배경 해도 타일은 첫 1건만 우리 프록시로 보내고 ${khoaStubbed}건은 투명 그림으로 대신 줬다(느린 상류가 다른 요청을 막지 않게 — 위 page.route 설명)\n      ↳ 그 첫 1건: ${khoaFirst.seen}`);
     let fail = false;
+    if (khoaFirst && khoaFirst.real5xx) { fail = true; console.error('  ❌ 개방海 첫 한 장이 5xx 인데 바깥길 끊김이라고 적지 않았다(우리 프록시의 터짐):'); console.error('      ' + khoaFirst.real5xx); }
     if (envErrors.length) {
         console.log(`  ⏭️  환경 탓인 콘솔 에러 ${envErrors.length}건 — 회귀로 세지 않는다`);
         envErrors.forEach((e) => console.log('    - ' + e));
