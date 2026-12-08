@@ -11,6 +11,7 @@
  *  ② ★**하나라도 진짜 5xx 가 섞이면 아무것도 봐주지 않는다** (콘솔 문구는 주소를 안 담는다)
  *  ③ 봐주는 것은 **그 상태코드만** — 500 을 봐준다고 502 까지 봐주면 안 된다
  *  ④ 5xx 가 하나도 없으면 빼주는 규칙도 없다
+ *  ⑥ ★지도 중계가 **실제로 적는 본문**이 이 규칙과 맞물린다 — 상류 시간 초과(TimeoutError)도 까닭 이름을 말한다(2026-12-08)
  *
  * ⚠이 시험은 규칙을 **다시 적지 않고** `simulate.js` 가 내보낸 함수를 그대로 부른다(L-136).
  *   같은 규칙을 두 번 적으면 둘이 갈라져도 아무도 모른다(뿌리 사슬 ⑥).
@@ -82,5 +83,39 @@ console.log('\n\u2500\u2500 \u2464 \uc911\ubcf5\uc740 \ud55c \ubc88\uc73c\ub85c 
   ok('\uac19\uc740 \uc904 \uc14b\uc740 \ud55c \uac74\uc774\ub2e4', r.env5xx.length === 1, `env=${r.env5xx.length}`);
 }
 
-console.log(`\n  ${pass} PASS / ${fail} FAIL`);
-process.exit(fail ? 1 : 0);
+// ⑥ ★지도 중계(routes/ocean1 /api/ocean/khoa-wms)가 **실제로 적는 본문**이 위 규칙과 맞물리는가 (2026-12-08)
+//   [왜 있나] ①~⑤는 본문 글을 손으로 적어 규칙만 쟀다. 그런데 CI(PR #1686 머리)에서 중계가 낸 진짜 본문은
+//     `proxy error: The operation was aborted due to timeout` 였다 — `AbortSignal.timeout` 이 던지는 TimeoutError 는
+//     `cause` 가 없어 까닭 이름이 본문에 안 실렸고, 게이트는 그것을 「진짜 5xx」로 세어 실패했다(같은 코드가 본선에서는 통과).
+//   규칙을 헐겁게 하지 않는다(③ `NO_ERRNO` 는 그대로 실패) — **실패한 자리가 까닭 이름을 말하게** 한다(G-42 와 같은 마디).
+//   실제 라우트 본체를 가짜 fetch 로 돌린다. 바깥 요청은 없다.
+(async () => {
+  console.log('\n\u2500\u2500 \u2465 \uc9c0\ub3c4 \uc911\uacc4\uac00 \uc2e4\uc81c\ub85c \uc801\ub294 \ubcf8\ubb38 \u2500\u2500');
+  const quiet = (fn) => { const e = console.error, l = console.log, w = console.warn; console.error = console.log = console.warn = () => {}; try { return fn(); } finally { console.error = e; console.log = l; console.warn = w; } };
+  const router = quiet(() => require('../routes/ocean1'));
+  const layer = router.stack.find((x) => x.route && x.route.path === '/api/ocean/khoa-wms');
+  const handler = layer.route.stack[layer.route.stack.length - 1].handle;
+  /** 중계 본체를 한 번 부른다(상류 fetch 는 늘 thrower() 를 던진다). 예: await wms(() => new Error('x')) → { entry: '500 /api/…\n ↳ proxy error: x', calls: 1 } */
+  const wms = (thrower) => new Promise((resolve) => {
+    const realFetch = global.fetch, realErr = console.error; let calls = 0;
+    global.fetch = async () => { calls++; throw thrower(); }; console.error = () => {};
+    const res = { _s: 200, status(c) { this._s = c; return this; }, set() { return this; },
+      send(b) { global.fetch = realFetch; console.error = realErr; resolve({ status: this._s, body: String(b), calls, entry: this._s + ' /api/ocean/khoa-wms?x=6\n          \u21b3 ' + String(b) }); return this; } };
+    handler({ query: { layer: 'BASEMAP_RLTM3857', REQUEST: 'GetMap' }, headers: {} }, res);
+  });
+  const timeout = await wms(() => new DOMException('The operation was aborted due to timeout', 'TimeoutError'));
+  ok('\u2605\uc0c1\ub958 \uc2dc\uac04 \ucd08\uacfc(AbortSignal.timeout) \u2014 \ubcf8\ubb38\uc774 TimeoutError \ub97c \ub9d0\ud558\uace0 \ud658\uacbd\uc73c\ub85c \uac08\ub9b0\ub2e4', timeout.status === 500 && /\(TimeoutError\)/.test(timeout.body) && S.isOutwardProxyFail(timeout.entry), timeout.body);
+  ok('\uc2dc\uac04 \ucd08\uacfc\ub294 \ud55c \ubc88 \ub2e4\uc2dc \ubd80\ub978\ub2e4(G-44 \uadf8\ub300\ub85c)', timeout.calls === 2, 'calls=' + timeout.calls);
+  ok('\uadf8 \ud55c \uac74\ub9cc \ub0ac\uc73c\uba74 500 \ucf58\uc194 \uc904\uc744 \ubd10\uc900\ub2e4', S.classify5xx([timeout.entry]).exemptRes.some((r) => r.test('Failed to load resource: the server responded with a status of 500 (Internal Server Error)')));
+  const conn = await wms(() => Object.assign(new TypeError('fetch failed'), { cause: { code: 'UND_ERR_CONNECT_TIMEOUT' } }));
+  ok('\uc5f0\uacb0 \uc2e4\ud328(cause.code) \ubcf8\ubb38\uc740 \uc885\uc804 \uadf8\ub300\ub85c', conn.body === 'proxy error: fetch failed (UND_ERR_CONNECT_TIMEOUT)' && S.isOutwardProxyFail(conn.entry), conn.body);
+  const ours = await wms(() => new TypeError('x is not a function'));
+  ok('\u2605\uc6b0\ub9ac \ucf54\ub4dc\uc758 \ud130\uc9d0(TypeError)\uc740 \uc774\ub984\uc774 \uc2e4\ub824\ub3c4 \ud658\uacbd\uc774 \uc544\ub2c8\ub2e4 \u00b7 \ub2e4\uc2dc \ubd80\ub974\uc9c0\ub3c4 \uc54a\ub294\ub2e4', ours.status === 500 && !S.isOutwardProxyFail(ours.entry) && ours.calls === 1 && S.classify5xx([ours.entry]).exemptRes.length === 0, ours.body);
+  const plain = await wms(() => new Error('\ubb34\uc5b8\uac00 \uc798\ubabb\ub410\ub2e4'));
+  ok('\uae4c\ub2ed \uc774\ub984\uc774 \uc5c6\ub294 \ud3c9\ubc94\ud55c Error \ub3c4 \ud658\uacbd\uc774 \uc544\ub2c8\ub2e4', !S.isOutwardProxyFail(plain.entry), plain.body);
+  const mixed = S.classify5xx([timeout.entry, ours.entry]);
+  ok('\uc2dc\uac04 \ucd08\uacfc\uc640 \uc6b0\ub9ac \ud130\uc9d0\uc774 \uc11e\uc774\uba74 \uc544\ubb34\uac83\ub3c4 \ubd10\uc8fc\uc9c0 \uc54a\ub294\ub2e4(\u2461 \uadf8\ub300\ub85c)', mixed.exemptRes.length === 0 && mixed.env5xx.length === 1 && mixed.real5xx.length === 1);
+
+  console.log(`\n  ${pass} PASS / ${fail} FAIL`);
+  process.exit(fail ? 1 : 0);
+})();

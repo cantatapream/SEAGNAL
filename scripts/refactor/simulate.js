@@ -105,10 +105,24 @@ if (require.main === module) (async () => {
     //   ERR_HTTP2_SERVER_REFUSED_STREAM 으로 거절했다(run 38668118019 — 진단 출력으로 호스트 확인).
     //   타일 서버가 받아 주는지는 우리 코드의 회귀가 아니고, 실제 사용자 단말이 받는 경로와도 다르다.
     //   그래서 이 시뮬레이션에서는 바깥 타일 서버에 의존하지 않게 한다. 우리 서버(/api/…)·다른 호스트는 그대로 간다.
+    const BLANK_PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');
     let vworldStubbed = 0;
     await page.route(/^https:\/\/api\.vworld\.kr\//, (route) => {
         vworldStubbed++;
-        route.fulfill({ status: 200, contentType: 'image/png', body: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64') });
+        route.fulfill({ status: 200, contentType: 'image/png', body: BLANK_PNG });
+    });
+    // ⚠개방海 배경 해도 타일(우리 서버의 /api/ocean/khoa-wms GetMap)은 **첫 한 장만** 진짜로 보내고 나머지는 투명 그림으로 대신 준다 (2026-12-08).
+    //   [무엇이 문제였나] 상류(www.khoa.go.kr)가 느리게 실패하면 우리 프록시는 한 장에 약 20초(10초 연결 시간 초과 × 두 번)를 붙든다.
+    //     브라우저는 한 호스트에 동시에 몇 줄만 열어서, 타일 수십 장이 그 줄을 다 차지하면 **같은 서버의 다른 요청**(위험예측 자료)이 뒤에서 기다리다
+    //     15초 대기를 넘긴다 — 본선 CI run 47931066233(2026-12-08 07:10 KST)의 「위험예측:실제앱 기본층·OFF — Timeout 15000ms」.
+    //   [재현] 상류만 한 번에 10초씩 걸려 실패하게 한 서버로 이 주행을 돌리면 같은 시나리오가 같은 글로 깨진다(이 줄 없이 1회 실패 → 있으면 통과, 2026-12-08 실측).
+    //   [왜 한 장은 보내나] 프록시 경로(routes/ocean1.js)가 V4 에서 통째로 빠지지 않게 한다 — 그 한 장이 5xx 면 아래 classify5xx 가 종전대로 가른다
+    //     (바깥길 끊김이라고 본문이 말하면 환경, 우리 코드의 터짐이면 실패). 한 장은 줄 하나만 차지해 다른 요청을 막지 않는다.
+    let khoaReal = 0, khoaStubbed = 0;
+    await page.route((url) => url.href.startsWith(URL_BASE) && url.pathname === '/api/ocean/khoa-wms' && /^getmap$/i.test(url.searchParams.get('REQUEST') || ''), (route) => {
+        if (khoaReal++ === 0) return route.continue();
+        khoaStubbed++;
+        route.fulfill({ status: 200, contentType: 'image/png', body: BLANK_PNG });
     });
 
     const consoleErrors = [];
@@ -452,6 +466,7 @@ if (require.main === module) (async () => {
 
     console.log(`[simulate] 신규 콘솔에러 ${realErrors.length}(+환경 ${envErrors.length}) · 신규 404 ${real404.length}(+자료부재 ${envMiss.length}) · 사라진 전역함수 ${lostGlobals.length} · 깨진 시나리오 ${brokenScenarios.length}`);
     if (vworldStubbed) console.log(`  ⏭️  브이월드 위성 타일 ${vworldStubbed}건은 투명 그림으로 대신 줬다(바깥 타일 서버에 의존하지 않음 — 위 page.route 설명)`);
+    if (khoaReal) console.log(`  ⏭️  개방海 배경 해도 타일은 첫 1건만 우리 프록시로 보내고 ${khoaStubbed}건은 투명 그림으로 대신 줬다(느린 상류가 다른 요청을 막지 않게 — 위 page.route 설명)`);
     let fail = false;
     if (envErrors.length) {
         console.log(`  ⏭️  환경 탓인 콘솔 에러 ${envErrors.length}건 — 회귀로 세지 않는다`);
