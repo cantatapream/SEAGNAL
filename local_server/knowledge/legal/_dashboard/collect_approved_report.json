@@ -1,10 +1,14 @@
 {
- "ran_at": "2026-12-07 03:48 KST",
- "source": "인계문 /tmp/claude-0/-home-user-SEAGNAL/fb7106f1-7360-5c42-90ee-2f9959a398fb/scratchpad/brief.md",
+ "ran_at": "2026-12-06 03:13 KST",
+ "source": "인계문 /tmp/claude-0/-home-user-SEAGNAL/6a3df96b-d654-5f10-8011-710d4fb33508/scratchpad/brief.md",
  "summary": {
   "행정규칙": {
-   "보류": 8,
+   "보류": 9,
    "수집": 1
+  },
+  "법령": {
+   "수집": 2,
+   "보류": 1
   }
  },
  "results": [
@@ -34,8 +38,7 @@
    "kind": "admrul_amended",
    "layer": "행정규칙",
    "title": "국가어업지도선 운용관리 및 지도선 직원 복무 규칙",
-   "status": "수집",
-   "note": "옛 판번호 2100000223118 로 찾은 1파일 — 갱신 local_server/knowledge/legal/raw/05_수산어업/수산업법/행정규칙/국가어업지도선운용관리및지도선직원복무규칙.txt · 별표: 다시썼다 29, 새로썼다 1, 새판에없음 1"
+   "status": "보류(시행 전 20261207 — 그날 뒤에 다시 돌린다)"
   },
   {
    "id": "chg_20261203_5841ba",
@@ -61,6 +64,30 @@
    "note": "local_server/knowledge/legal/raw/15_관련타부처/폐기물관리법/행정규칙/지정검역물의검역방법및기준.txt"
   },
   {
+   "id": "chg_20261206_2d3720",
+   "kind": "law_amended",
+   "layer": "시행령",
+   "title": "섬 발전 촉진법",
+   "status": "수집",
+   "note": "갱신"
+  },
+  {
+   "id": "chg_20261206_a74636",
+   "kind": "law_amended",
+   "layer": "시행령",
+   "title": "출입국관리법",
+   "status": "보류(meta MST 290501 ≠ 보고서 289697)",
+   "note": "{\"status\": \"보류(meta MST 290501 ≠ 보고서 289697)\"}"
+  },
+  {
+   "id": "chg_20261206_9a60cb",
+   "kind": "law_amended",
+   "layer": "법률",
+   "title": "섬 발전 촉진법",
+   "status": "수집",
+   "note": "갱신"
+  },
+  {
    "id": "chg_20261206_ca19c6",
    "kind": "admrul_amended",
    "layer": "행정규칙",
@@ -75,6 +102,14 @@
    "title": "자유무역협정에 따른 수산물 저율관세율할당물량의 협정관세 추천 및 수입관리요령",
    "status": "보류(관련 법 4개 — 둘 폴더를 사람이 정한다: --place chg_20261206_f5589f=<법slug>)",
    "note": "내수면어업법 · 수산업ㆍ어촌발전기본법 · 수산자원관리법 · 양식산업발전법"
+  },
+  {
+   "id": "chg_20261206_8c8403",
+   "kind": "admrul_unknown_new",
+   "layer": "행정규칙",
+   "title": "지방공무원 인사제도 운영지침",
+   "status": "수집",
+   "note": "local_server/knowledge/legal/raw/15_관련타부처/출입국관리법/행정규칙/지방공무원인사제도운영지침.txt · 별표: 새로썼다 28"
   }
  ]
 }

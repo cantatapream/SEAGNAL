@@ -581,41 +581,22 @@
    ]
   },
   {
-   "ran_at": "2026-12-05 23:25 KST",
+   "ran_at": "2026-12-06 03:14 KST",
    "results": [
     {
-     "slug": "섬발전촉진법",
-     "tier": "법률",
-     "old_mst": "258727",
-     "new_mst": "286351",
-     "old_eff": "20250117",
-     "new_eff": "20261203",
-     "old_chars": 8467,
-     "new_chars": 9751,
-     "old_has_budchik": true,
-     "new_has_budchik": true,
-     "old_byl": 0,
-     "legacy": "_legacy/섬발전촉진법/20250117",
-     "status": "갱신"
-    }
-   ]
-  },
-  {
-   "ran_at": "2026-12-05 23:25 KST",
-   "results": [
-    {
-     "slug": "섬발전촉진법",
+     "slug": "출입국관리법",
      "tier": "시행령",
-     "old_mst": "281531",
-     "new_mst": "292185",
-     "old_eff": "20260102",
+     "old_mst": "290501",
+     "new_mst": "292177",
+     "old_eff": "20261002",
      "new_eff": "20261203",
-     "old_chars": 16791,
-     "new_chars": 18917,
+     "old_chars": 105365,
+     "new_chars": 105656,
      "old_has_budchik": true,
      "new_has_budchik": true,
-     "old_byl": 0,
-     "legacy": "_legacy/섬발전촉진법/20260102",
+     "old_byl": 4,
+     "legacy": "_legacy/출입국관리법/20261002",
+     "new_byl": 4,
      "status": "갱신"
     }
    ]
