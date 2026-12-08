@@ -31,3 +31,22 @@ for i, s in enumerate(['03', '05', '07', '09', '11', '13']):
 ch = Image.open(os.path.join(os.path.dirname(OUT), '../../../../client/images/nariya_character.png'))
 ch.thumbnail((140, 140)); ch.save(os.path.join(OUT, 'character.png'), optimize=True)
 print('done')
+
+# v3(2026-12-08): 남은 기능(헤드업 ~ 뉴스·어황) — WebP 로 넣어 파일 크기를 줄인다(PC 브라우저는 모두 연다)
+FULL = {  # 운영 앱 전체 화면(390×844, 2배) — 2026-12-08 촬영
+    'd_sheet': 'O1_sheet', 'd_tide': 'O2b_tide', 'd_tidewin': 'O2b_tide_win',
+    'd_risk': 'V2_risk', 'd_accship': 'V2_accShip', 'd_accstat': 'V2_accStat', 'd_acccell': 'V2_accStat_cell',
+    'd_terr': 'V2_terr', 'd_ban': 'V2_ban', 'd_navw': 'O5_navw', 'd_vts': 'V_vts', 'd_mud': 'V2_mud',
+    'd_scuba': 'V2_scuba', 'd_flat': 'V2_flat', 'd_swell': 'V2_swell',
+    'd_news': 'N1_news', 'd_newsopen': 'N2_news_open', 'd_fish': 'N3_fish', 'd_notice': 'N4_notice',
+    'd_fcst': 'W1_forecast', 'd_alert': 'W3_alert',
+}
+for k, f in FULL.items():
+    im = Image.open(RAW + f + '.png').convert('RGB').crop((0, 0, 780, 1688))
+    im.save(os.path.join(OUT, k + '.webp'), quality=72, method=6)
+# 앱 공지사항에 올린 사진 · 붙임2 에 실은 자른 사진(붙임2/img) — 화면 위에 띄우는 카드로 쓴다
+B2 = os.path.join(os.path.dirname(OUT), '../붙임2/img/')
+for f in ['1_headsup', '1_update', '2_esc_badge', '2_esc_box', '2_summary', '2_zone_map', '2_zone_cards', '3_wx_old',
+          '3_vsby_map', '3_vsby_pop', '3_sat', '3_risk_sheet', '3_zone_popup', '4_fish_view', '4_notice_post']:
+    Image.open(B2 + f + '.jpg').convert('RGB').save(os.path.join(OUT, 'p' + f + '.webp'), quality=75, method=6)
+print('v3 done')

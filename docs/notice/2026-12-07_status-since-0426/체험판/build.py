@@ -6,7 +6,7 @@
 import base64, glob, json, os, re
 D = os.path.dirname(os.path.abspath(__file__))
 FONTDIR = os.path.join(D, '../../../../client/assets/vendor/fonts')
-MIME = {'.jpg': 'image/jpeg', '.gif': 'image/gif', '.png': 'image/png'}
+MIME = {'.jpg': 'image/jpeg', '.gif': 'image/gif', '.png': 'image/png', '.webp': 'image/webp'}
 
 imgs = {}
 for p in sorted(glob.glob(os.path.join(D, 'img', '*'))):

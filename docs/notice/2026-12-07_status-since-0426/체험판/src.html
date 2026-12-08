@@ -13,6 +13,9 @@
     {diagram:()=>HTML}            구조도
     {run: async P => {…}}          휴대폰 한 대에서 움직이는 장면(P = 아래 makePhone 이 주는 도구)
   좌표는 모두 휴대폰 화면 폭 390 기준 픽셀(사진 좌표는 2026-12-08 촬영 때 앱에서 잰 실제 위치).
+  [누름 규칙 v3] 단계 하나 = 누름 한 번. run 은 맨 끝에만 P.tap(누를 자리)을 쓰거나, 아무것도 없이 끝낸다.
+    화면 어디를 눌러도 — 누를 자리를 기다리면 그 자리를 누른 것으로, 움직이는 중이면 빨리 끝내기, 다 끝났으면 다음 단계.
+    아래 ◀ ▶ 는 바로 앞 · 다음 단계로. 그래서 단계 시작 장면은 앞 단계가 끝난 모습에서 출발하게 짠다(앞으로 되돌아와도 맞게).
 -->
 <style>
 /*FONTS*/
@@ -34,6 +37,12 @@ nav button.on .ic { background: #0b4fa3; color: #fff; }
 nav .new { font-size: 10.5px; font-weight: 700; color: #fff; background: #e8590c; border-radius: 6px; padding: 1px 5px; margin-left: auto; }
 main { position: relative; display: flex; flex-direction: column; overflow: hidden; padding: 10px 10px 4px; min-width: 0; }
 #stage { flex: 1; width: 100%; display: flex; align-items: center; justify-content: center; min-height: 0; gap: 56px; }
+#hint { align-self: center; margin-top: 8px; pointer-events: none; font-size: 14px; font-weight: 700; padding: 7px 16px; border-radius: 20px; white-space: nowrap; transition: opacity .25s; box-shadow: 0 4px 14px rgba(10, 30, 60, .2); }
+#hint.go { background: #0b4fa3; color: #fff; animation: hintp 1.4s ease-in-out infinite; }
+#hint.busy { background: rgba(255, 255, 255, .95); color: #5a6a80; }
+#hint.off { visibility: hidden; }
+@keyframes hintp { 50% { box-shadow: 0 0 0 6px rgba(11, 79, 163, .18), 0 4px 14px rgba(10, 30, 60, .25); } }
+#stage { cursor: pointer; }
 #bar { display: flex; align-items: center; justify-content: center; gap: 10px; padding: 8px 0 4px; }
 #bar button.nv { border: 0; background: #0b4fa3; color: #fff; font: inherit; font-size: 15px; font-weight: 700; padding: 9px 18px; border-radius: 22px; cursor: pointer; }
 #bar button.nv:disabled { background: #b8c4d4; cursor: default; }
@@ -59,7 +68,7 @@ main { position: relative; display: flex; flex-direction: column; overflow: hidd
 .fx svg { position: absolute; left: 0; top: 0; overflow: visible; transition: opacity .45s ease; }
 .fx .ring { fill: none; stroke: #7fd4ff; stroke-width: 2.5; filter: drop-shadow(0 0 6px rgba(80, 190, 255, .95)) drop-shadow(0 0 14px rgba(80, 190, 255, .55)); animation: breathe 2.2s ease-in-out infinite; }
 @keyframes breathe { 50% { stroke-opacity: .55; stroke-width: 3.5; } }
-.tap { position: absolute; pointer-events: auto; cursor: pointer; border-radius: 12px; }
+.tap { position: absolute; pointer-events: none; border-radius: 12px; }
 .tap .rip { position: absolute; left: 50%; top: 50%; width: 46px; height: 46px; margin: -23px 0 0 -23px; border-radius: 50%; border: 2.5px solid rgba(255, 255, 255, .95); box-shadow: 0 0 10px rgba(80, 190, 255, .9); animation: rip 1.6s ease-out infinite; pointer-events: none; }
 .tap .rip.b { animation-delay: .8s; }
 @keyframes rip { 0% { transform: scale(.35); opacity: 1; } 100% { transform: scale(1.5); opacity: 0; } }
@@ -71,7 +80,21 @@ main { position: relative; display: flex; flex-direction: column; overflow: hidd
 .tip.dn::after { bottom: 100%; border-bottom-color: #fff; }
 @keyframes tipin { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 .toast { position: absolute; left: 50%; bottom: 120px; transform: translateX(-50%); background: rgba(20, 30, 50, .94); color: #fff; font-size: 13.5px; padding: 9px 14px; border-radius: 12px; white-space: nowrap; z-index: 9; animation: tipin .3s ease; }
-.fast { position: absolute; right: 14px; top: 14px; z-index: 9; border: 0; background: rgba(255, 255, 255, .92); color: #0b4fa3; font: inherit; font-size: 13px; font-weight: 700; padding: 6px 12px; border-radius: 16px; cursor: pointer; box-shadow: 0 3px 10px rgba(0, 0, 0, .3); }
+.crumb { position: absolute; left: 50%; bottom: 78px; transform: translateX(-50%); background: rgba(11, 79, 163, .95); color: #fff; font-size: 13px; font-weight: 700; padding: 8px 14px; border-radius: 14px; white-space: nowrap; z-index: 6; pointer-events: none; animation: crumb 2.6s ease forwards; }
+@keyframes crumb { 0% { opacity: 0; transform: translate(-50%, 8px); } 12%, 75% { opacity: 1; transform: translate(-50%, 0); } 100% { opacity: 0; } }
+/* 화면 위에 띄우는 카드(공지사항에 올린 사진 등) */
+.cardw { position: absolute; inset: 0; z-index: 4; display: flex; justify-content: center; align-items: center; transition: background .3s; }
+.cardw.dim.on { background: rgba(0, 0, 0, .55); }
+.cardw.top { align-items: flex-start; } .cardw.bottom { align-items: flex-end; }
+.cardw img { display: block; border-radius: 14px; box-shadow: 0 12px 34px rgba(0, 0, 0, .55); transition: transform .38s cubic-bezier(.2, .8, .2, 1), opacity .3s; }
+.cardw img.pop { transform: scale(.92); opacity: 0; } .cardw img.up { transform: translateY(110%); } .cardw img.top { transform: translateY(-130%); }
+.cardw.on img { transform: none; opacity: 1; }
+.home { width: 390px; height: 844px; background: radial-gradient(120% 70% at 30% 20%, #3a6fb0 0%, #1b3560 45%, #0c1a33 100%); color: #fff; display: flex; flex-direction: column; align-items: center; padding-top: 150px; }
+.home b { font-size: 76px; font-weight: 500; letter-spacing: 2px; } .home span { font-size: 17px; opacity: .85; margin-top: 4px; }
+.noti { position: absolute; left: 10px; right: 10px; top: 12px; z-index: 4; background: rgba(245, 247, 250, .97); color: #1b2430; border-radius: 18px; padding: 12px 14px; display: flex; gap: 10px; align-items: center; box-shadow: 0 8px 24px rgba(0, 0, 0, .4); transform: translateY(-140%); transition: transform .38s cubic-bezier(.2, .8, .2, 1); }
+.noti.on { transform: none; }
+.noti .ico { width: 36px; height: 36px; border-radius: 9px; background: #0b4fa3; color: #fff; display: grid; place-items: center; font-weight: 700; flex: none; font-size: 13px; }
+.noti b { font-size: 13px; color: #5a6a80; } .noti p { margin: 2px 0 0; font-size: 14.5px; font-weight: 700; }
 .sheet { position: absolute; inset: 0; background: rgba(0, 0, 0, .55); display: flex; align-items: flex-end; justify-content: center; z-index: 4; opacity: 0; transition: opacity .3s; }
 .sheet.on { opacity: 1; }
 .sheet img { width: 360px; margin-bottom: 40px; border-radius: 16px; box-shadow: 0 10px 30px rgba(0, 0, 0, .5); transform: translateY(110%); transition: transform .45s cubic-bezier(.2, .8, .2, 1); }
@@ -90,7 +113,7 @@ main { position: relative; display: flex; flex-direction: column; overflow: hidd
 .lane .who { justify-self: center; font-size: 17px; font-weight: 700; color: #fff; border-radius: 12px; padding: 10px 0; width: 84px; text-align: center; }
 .who.old { background: #8590a0; } .who.now { background: #0b6fd6; } .who.ai { background: #7b3fc4; } .who.dk { background: #0b2a5b; }
 .flow { display: flex; align-items: stretch; gap: 8px; }
-.flow .bx { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; border: 2px solid #c5d3e6; background: #f6f9fd; border-radius: 14px; padding: 14px 8px; min-height: 92px; font-size: 13.5px; color: #5a6a80; line-height: 1.4; opacity: 0; animation: bxin .45s ease forwards; }
+.flow .bx { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; border: 2px solid #c5d3e6; background: #f6f9fd; border-radius: 14px; padding: 14px 8px; min-height: 92px; font-size: 13.5px; color: #5a6a80; line-height: 1.4; opacity: 0; animation: bxin .3s ease forwards; }
 .flow .bx b { display: block; font-size: 18px; font-weight: 700; color: #10233f; line-height: 1.3; }
 .flow .bx b + span { margin-top: 4px; }
 .flow .ar { align-self: center; font-size: 22px; color: #8aa0bf; opacity: 0; animation: bxin .3s ease forwards; }
@@ -101,9 +124,11 @@ main { position: relative; display: flex; flex-direction: column; overflow: hidd
 .note2.bad { color: #c92a2a; } .note2.good { color: #2b8a3e; }
 @keyframes bxin { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 .tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-top: 8px; }
-.tile { border-radius: 16px; padding: 22px 16px; text-align: center; background: #f6f9fd; border: 2px solid #d6e2f1; opacity: 0; animation: bxin .5s ease forwards; }
+.tiles.t4 { grid-template-columns: repeat(2, 1fr); }
+.tile .v b { color: #0b4fa3; }
+.tile { border-radius: 16px; padding: 20px 16px; text-align: center; background: #f6f9fd; border: 2px solid #d6e2f1; opacity: 0; animation: bxin .35s ease forwards; }
 .tile .k { font-size: 15px; color: #5a6a80; font-weight: 700; }
-.tile .v { font-size: 34px; font-weight: 700; color: #0b4fa3; margin: 10px 0 6px; line-height: 1.15; }
+.tile .v { font-size: 30px; font-weight: 700; color: #0b4fa3; margin: 10px 0 6px; line-height: 1.15; }
 .tile .v s { font-size: 22px; color: #a0a9b6; font-weight: 500; }
 .tile .d { font-size: 13.5px; color: #66758a; line-height: 1.5; }
 .dg .src { margin-top: 18px; font-size: 13px; color: #8692a3; text-align: center; }
@@ -146,9 +171,9 @@ aside { background: #fff; border-left: 1px solid #d7dee8; display: flex; flex-di
 .app .om-fav-ico { color: #fbbf24; }
 </style></head><body>
 <div id="app">
-  <header><span class="logo">SEA:GNAL</span><span class="sub">새 기능 둘러보기 · 2026년 4월 ~ 12월 업데이트</span><span class="help">◀ ▶ 버튼 또는 키보드 ← → 로 넘겨 보세요 · 화면에서 <b style="color:#9fe0ff">빛나는 테두리와 👆</b>를 누르면 실제 앱처럼 움직여요</span></header>
+  <header><span class="logo">SEA:GNAL</span><span class="sub">새 기능 둘러보기 · 2026년 4월 ~ 12월 업데이트</span><span class="help"><b style="color:#9fe0ff">화면을 누르면</b> 실제 앱처럼 다음으로 · ◀ ▶ (키보드 ← →) 로 앞뒤 단계</span></header>
   <nav id="nav"></nav>
-  <main><div id="stage"></div><div id="bar"><button class="nv" id="prev">◀ 이전</button><div id="dots"></div><button class="nv" id="next">다음 ▶</button></div></main>
+  <main><div id="stage"></div><div id="hint" class="off"></div><div id="bar"><button class="nv" id="prev">◀ 이전</button><div id="dots"></div><button class="nv" id="next">다음 ▶</button></div></main>
   <aside><div id="desc"></div><div id="steps"></div><div class="foot">2026. 12. 8. 실제 앱에서 찍은 화면과, 실제 앱이 그린 화면 구조로 만들었어요. 앱을 여는 시각에 따라 특보·숫자는 다르게 보여요.</div></aside>
 </div>
 <script>
@@ -156,7 +181,7 @@ const IMG = /*IMAGES*/{};
 const PARTS = /*PARTS*/{};
 const CHIP = { cmp: ['변경 전·후', 'c-cmp'], before: ['변경 전', 'c-before'], after: ['변경 후', 'c-after'], try: ['눌러 보기', 'c-try'], result: ['결과', 'c-result'], new: ['새 기능', 'c-new'], how: ['이렇게 돌아가요', 'c-how'] };
 const STALE = { stale: true };
-let RUN = 0, FAST = false;
+let RUN = 0, FAST = false, WAIT = null;   // WAIT: 지금 사용자의 누름을 기다리는 중이면 {fn: 눌렀을 때 할 일}
 
 /* ───────────── 사진 속 위치(2026-12-08 촬영 때 앱에서 getBoundingClientRect 로 잰 값, 390 폭 기준) ───────────── */
 const R = {
@@ -169,6 +194,22 @@ const R = {
   bullDoc: [12, 134, 366, 644], zoneLegend: [226, 712, 160, 62],
   coastLv: [28, 398, 334, 50], adv0: [33, 687, 324, 65], seaLv: [28, 806, 334, 70], adv1: [33, 1203, 324, 107],
   wx: [24, 1412, 342, 292], tide: [24, 1708, 342, 202],
+  // ↓ v3(남은 기능): 2026-12-08 촬영본에 50px 격자를 얹어 눈으로 읽은 자리
+  briefGear: [320, 232, 36, 36], fcstText: [16, 300, 358, 480], vsbyChip: [58, 666, 76, 28],
+  bigFour: [[16, 163, 358, 52], [16, 226, 358, 52], [16, 288, 358, 84], [16, 665, 358, 46]],
+  seaPt: [190, 600, 64, 64], sheetVsby: [200, 455, 170, 62], sheetPres: [20, 598, 172, 56], sheetCards: [20, 318, 350, 340],
+  tidePt: [108, 122, 56, 28], tideCl1: [86, 236, 90, 24], tideCl2: [118, 388, 98, 24],
+  tideRows: [20, 440, 350, 112], tideRange: [20, 565, 350, 40], tideMonth: [37, 620, 316, 40],
+  riskPt: [60, 300, 44, 44], riskTog: [12, 104, 162, 52], riskLeg: [8, 686, 180, 62],
+  accFilter: [12, 108, 98, 36], accMk1: [44, 362, 46, 40], accMk2: [168, 340, 46, 40], accCell: [212, 330, 64, 50], accLeg: [8, 700, 150, 52],
+  accSum: [12, 350, 366, 175], accFil: [12, 250, 366, 85],
+  terrTog: [12, 105, 140, 56], terrMk: [15, 260, 300, 320], banTog: [12, 105, 130, 52], banZone: [80, 485, 250, 95],
+  navDate: [92, 112, 206, 38], navZ1: [278, 165, 112, 70], navZ2: [205, 575, 100, 70], navTime: [8, 752, 374, 28],
+  vtsLb: [0, 245, 215, 210], mudLeg: [10, 682, 86, 26], mudTime: [8, 722, 374, 58],
+  scubaLeg: [8, 645, 70, 102], scubaMk: [250, 140, 135, 280], flatLeg: [8, 625, 72, 122], flatMk: [10, 230, 110, 370], swellLeg: [12, 628, 66, 112],
+  zonePt: [330, 120, 56, 60],
+  newsCard: [12, 175, 366, 135], newsTags: [20, 183, 56, 60], newsMore: [112, 288, 180, 16], newsOpen: [16, 174, 358, 166], tabFish: [262, 60, 104, 28],
+  fishItem: [12, 106, 366, 84], fishTags: [26, 112, 52, 580], noticeTabs: [14, 58, 362, 30], noticeList: [12, 175, 366, 580],
 };
 
 /* ───────────── 구조도 도우미 ───────────── */
@@ -179,10 +220,13 @@ const flow = (items, base = 0) => '<div class="flow">' + items.map((it, i) => {
 }).join('') + '</div>';
 const lane = (who, cls, items, base) => `<div class="lane"><div class="who ${cls}">${who}</div>${flow(items, base)}</div>`;
 const B = (b, s = '') => `<b>${b}</b>${s ? `<span>${s}</span>` : ''}`;
+// 숫자 칸: k 제목 · v 큰 글씨 · d 설명 · i 순서(나타나는 차례)
+const tile = (k, v, d, i) => `<div class="tile" style="animation-delay:${(i * 0.12).toFixed(2)}s"><div class="k">${k}</div><div class="v">${v}</div><div class="d">${d}</div></div>`;
 
 const FEATURES = [
+/* ═════════════ Ⅰ. 화면 구성 · 앱 공통 ═════════════ */
 /* ───────────── 1. 새 메뉴 구성 ───────────── */
-{ id: 'menu', grp: 'Ⅰ. 화면 구성', icon: '🧭', name: '새 메뉴 구성', title: '하단 탭 4개 → 3개, 지도 버튼은 「전체 메뉴」 하나로', steps: [
+{ id: 'menu', grp: 'Ⅰ. 화면 구성 · 앱 공통', icon: '🧭', name: '새 메뉴 구성', title: '하단 탭 4개 → 3개, 지도 버튼은 「전체 메뉴」 하나로', steps: [
   { tag: 'cmp', label: '하단 탭', view: { pair: [
       { img: 'old_start', cap: '변경 전 · 4월', spots: [R.tabs] },
       { img: 'd_start', cap: '변경 후 · 지금', spots: [R.tabs] }] },
@@ -199,220 +243,558 @@ const FEATURES = [
 <p>지금은 오른쪽 위 <b>[전체 메뉴]</b> 하나만 남겨 <b>지도를 넓게</b> 볼 수 있어요.</p>
 <div class="note">4월 지도 화면은 1차 보고 자료에 실린 그림이에요(손가락 그림도 그 자료에 있던 것).</div>` },
   { tag: 'try', label: '[전체 메뉴] 누르기', view: { run: async P => {
-      P.photo('d_map'); await P.wait(250);
-      await P.tap(R.menuBtn, '[전체 메뉴]를 눌러 보세요', 'dn'); next(); } },
+      P.photo('d_map'); await P.wait(150);
+      await P.tap(R.menuBtn, '[전체 메뉴]를 눌러 보세요', 'dn'); } },
     h: '[전체 메뉴]를 눌러 볼까요?',
-    tx: `<p>해양종합정보 탭의 지도 화면이에요. 오른쪽 위에 <b>[전체 메뉴]</b> 버튼이 있어요.</p><div class="do">👆 화면에서 [전체 메뉴]를 눌러 보세요.</div>` },
+    tx: `<p>해양종합정보 탭의 지도 화면이에요. 오른쪽 위에 <b>[전체 메뉴]</b> 버튼이 있어요.</p>` },
   { tag: 'try', label: '전체 메뉴 열림', view: { run: async P => {
-      P.photo('d_map'); const app = menuOpen(P, true); await P.wait(700);
-      P.spot([app.querySelector('.om-folder[data-folder="fav"]'), app.querySelector('.om-folder[data-folder="wx"]')]); await P.wait(1600);
-      await P.tap(app.querySelector('.om-folder[data-folder="wx"] .om-star[data-id="zone"]'), '☆ 를 눌러 보세요', 'dn'); next(); } },
+      P.photo('d_map'); const app = menuOpen(P, true); await P.wait(450);
+      const fav = app.querySelector('.om-folder[data-folder="fav"]'), wx = app.querySelector('.om-folder[data-folder="wx"]');
+      P.spot([fav, wx]); await P.wait(500);
+      await P.tap(wx.querySelector('.om-star[data-id="zone"]'), '☆ 를 눌러 즐겨찾기에 넣어 보세요', 'dn', [fav, wx]); } },
     h: '메뉴가 오른쪽에서 열려요',
     tx: `<p>메뉴는 칸으로 나뉘어 있어요.</p>
 <ul><li><b>즐겨찾기</b> — 자주 쓰는 것만 모아 둬요</li><li><b>해양기상정보</b> — 특보구역, 파고, 바람, 해류, 조석, 천기… <small>(스위치로 켜고 꺼요)</small></li><li><b>해양안전정보</b> — 항행경보, 위험예측, 사고이력, 위험지형… <small>([보기]로 열어요)</small></li><li><b>해양생활지수</b> — 바다낚시, 서핑, 스킨스쿠버, 해수욕, 갯벌체험…</li></ul>
-<p>파고·바람처럼 겹쳐 보기 어려운 정보는 <b>한 번에 하나만</b> 켜지고, 켠 정보에 맞춰 <b>배경지도가 알아서 바뀌어요.</b></p>
-<div class="do">👆 「특보구역·현황」 줄 끝의 ☆ 를 눌러 보세요.</div>` },
+<p>파고·바람처럼 겹쳐 보기 어려운 정보는 <b>한 번에 하나만</b> 켜지고, 켠 정보에 맞춰 <b>배경지도가 알아서 바뀌어요.</b></p>` },
   { tag: 'result', label: '즐겨찾기로 올라감', view: { run: async P => {
-      P.photo('d_map'); const app = menuOpen(P, false); await P.wait(300);
-      await favZone(P, app); await P.wait(500);
-      P.spot([app.querySelector('.om-folder[data-folder="fav"]')]); await P.wait(1200);
-      await P.tap(app.querySelector('.om-folder[data-folder="fav"] .om-main'), '켜 보세요', 'dn'); next(); } },
+      P.photo('d_map'); const app = menuOpen(P, false); await P.wait(150);
+      await favZone(P, app); await P.wait(200);
+      const fav = app.querySelector('.om-folder[data-folder="fav"]');
+      await P.tap(fav.querySelector('.om-main'), '스위치를 눌러 켜 보세요', 'dn', [fav]); } },
     h: '☆ 를 누른 기능이 맨 위 「즐겨찾기」로 올라가요',
     tx: `<p>☆ 가 <b>노란 ★</b> 로 바뀌고, 그 기능이 <b>맨 위 즐겨찾기 칸</b>에 들어가요. 다음부터는 메뉴를 열자마자 바로 켤 수 있어요.</p>
-<p>즐겨찾기는 <b>내 휴대폰에 저장</b>돼서 앱을 껐다 켜도 그대로 남아요.</p>
-<div class="do">👆 즐겨찾기에 올라온 「특보구역·현황」 스위치를 눌러 켜 보세요.</div>` },
+<p>즐겨찾기는 <b>내 휴대폰에 저장</b>돼서 앱을 껐다 켜도 그대로 남아요.</p>` },
   { tag: 'result', label: '켜면 지도에 바로', view: { run: async P => {
-      P.photo('d_map'); const app = menuOpen(P, false); favZone(P, app, true); await P.wait(400);
+      P.photo('d_map'); const app = menuOpen(P, false); favZone(P, app, true); await P.wait(200);
       app.querySelectorAll('.om-main[data-id="zone"] .om-sw').forEach(s => s.classList.add('on'));
-      await P.wait(250); P.photo('d_zone', true); await P.wait(1100);
-      await P.tap(app.querySelector('.om-x'), '닫고 지도를 볼까요?', 'dn');
-      app.classList.remove('om-open'); await P.wait(500);
-      P.spot([R.zoneLegend]); P.tip(R.zoneLegend, '특보 종류 색 안내', 'up'); } },
+      await P.wait(150); P.photo('d_zone', true); await P.wait(600);
+      await P.tap(app.querySelector('.om-x'), '× 로 메뉴를 닫아 보세요', 'dn'); } },
     h: '켜면 바로 지도에 나타나요',
-    tx: `<p>스위치를 켜면 지도에 <b>바다 특보구역</b>과 지금 발효 중인 특보가 색으로 나타나요. 오른쪽 아래에 색 안내가 붙어요.</p>
-<p>[전체 메뉴] 버튼 위 숫자는 <b>지금 켜 둔 정보의 수</b>예요.</p>
-<div class="do">👆 스위치가 켜지면 오른쪽 위 × 를 눌러 메뉴를 닫아 보세요.</div>
-<div class="note">마지막 지도는 특보구역·현황을 켠 실제 화면을 찍은 사진이에요(찍은 날의 특보).</div>` },
+    tx: `<p>스위치를 켜면 지도에 <b>바다 특보구역</b>과 지금 발효 중인 특보가 색으로 나타나요.</p>
+<p>[전체 메뉴] 버튼 위 숫자는 <b>지금 켜 둔 정보의 수</b>예요.</p>` },
+  { tag: 'result', label: '특보구역 지도', view: { run: async P => {
+      P.photo('d_zone'); const app = menuOpen(P, false); favZone(P, app, true);
+      app.querySelectorAll('.om-main[data-id="zone"] .om-sw').forEach(s => s.classList.add('on'));
+      await P.wait(120); app.classList.remove('om-open'); await P.wait(450);
+      P.spot([R.zoneLegend]); P.tip(R.zoneLegend, '특보 종류 색 안내', 'up'); } },
+    h: '지도에 특보구역과 색 안내가 붙어요',
+    tx: `<p>메뉴를 닫으면 지도를 넓게 볼 수 있어요. 오른쪽 아래에 <b>특보 종류별 색 안내</b>가 붙어요.</p>
+<div class="note">특보구역·현황을 켠 실제 화면을 찍은 사진이에요(찍은 날의 특보).</div>` },
 ] },
 
-/* ───────────── 2. 특보 통보문 ───────────── */
-{ id: 'bulletin', grp: 'Ⅱ. 특보정보', icon: '⚡', name: '더 빨라진 특보 알림', title: '기상청 「특보 통보문」 원문을 직접 읽어요', steps: [
+/* ───────────── 2. 헤드업 알림 · 앱 안 업데이트 ───────────── */
+{ id: 'headsup', grp: 'Ⅰ. 화면 구성 · 앱 공통', icon: '🔔', name: '헤드업 알림 · 앱 안 업데이트', title: '특보 알림이 화면 위에 바로 떠요 (앱 1.3.0, 11. 20.)', steps: [
+  { tag: 'new', label: '헤드업 알림', view: { run: async P => {
+      P.home(); await P.wait(250);
+      const c = P.card('p1_headsup', { w: 374, at: 'top', from: 'top', dim: false, pad: 12 }); await P.wait(450);
+      P.spot([c]); P.tip(c, '다른 앱을 쓰는 중에도 위에 떠요', 'dn'); } },
+    h: '특보 알림이 화면 위쪽에 바로 떠요',
+    tx: `<p>특보 알림이 휴대폰 화면 위쪽에 바로 떠서 보이는 <b>「헤드업」 알림</b>으로 바뀌었어요. <b>다른 앱을 쓰는 중에도</b> 특보 발표를 놓치지 않아요.</p>
+<div class="note">알림 그림은 공지사항에 올린 실제 알림 화면이에요. 뒤 배경은 설명용 그림이에요.</div>` },
+  { tag: 'new', label: '앱 안에서 업데이트', view: { run: async P => {
+      P.photo('d_start'); await P.wait(200);
+      const c = P.card('p1_update', { w: 320, from: 'pop' }); await P.wait(450);
+      P.spot([P.inCard(c, [20, 290, 660, 560])]); } },
+    h: '새 버전이 나오면 앱 안에서 바로 업데이트',
+    tx: `<ul><li>1.3.0부터 새 버전이 나오면 <b>앱 안에서 바로 업데이트</b>할 수 있어요(구글 인앱 업데이트).</li><li>쓰지 않는 음성 비서 기능을 빼 <b>앱 용량을 절반으로</b> 줄였어요.</li><li>마이크·백그라운드 위치 권한 요청을 없애 <b>일부 태블릿·크롬북에서도 설치</b>돼요.</li><li>새 앱 아이콘, 시작 화면에 버전·업데이트 날짜 표시</li></ul>
+<div class="note">안내 창은 공지사항에 올린 화면이에요.</div>` },
+] },
+
+/* ───────────── 3. 속도·안정성 ───────────── */
+{ id: 'speed', grp: 'Ⅰ. 화면 구성 · 앱 공통', icon: '🚀', name: '더 빠르고 안정적으로', title: '서버와 앱을 손봐 빨라졌어요', steps: [
+  { tag: 'result', label: '무엇이 빨라졌나', view: { diagram: () => `<h3>더 빠르고 안정적으로 바뀌었어요</h3>
+<div class="tiles">
+${tile('서버 증설 · 응답 압축', '최대 <b>96%</b>', '요청이 몰리면 느려지던 서버를 늘리고<br>주고받는 자료를 압축(4. 29.)', 0)}
+${tile('앱 첫 실행', '<s>10~20초</s> → <b>3초</b>', '바뀌지 않는 자료는 휴대폰에 보관<br>(6. 9.~14.)', 1)}
+${tile('업데이트 후 다시 받기', '<s>3MB</s> → <b>2KB</b>', '바뀐 파일만 다시 받아요<br>(12. 5.)', 2)}
+${tile('자료 수집', '조석 <b>1,557곳</b>', '서버에 미리 받아 두어<br>누르면 바로 표시(5월~12월)', 3)}
+${tile('느린 바다 통신', '잘못 뜨던 창 <b>해소</b>', '응답이 늦을 뿐이면 기다려요<br>(6. 24.)', 4)}
+${tile('게시판', '목록 <b>가볍게</b>', '사진은 자리 먼저 잡고 나중에<br>(11. 28.~29.)', 5)}
+</div><div class="src">수치는 그때 앱 공지사항(패치노트)에 게시한 측정값이에요</div>` },
+    h: '첫 실행 3초, 업데이트 후 다시 받는 양은 2KB',
+    tx: `<ul><li>4월 24일처럼 요청이 몰려 서버가 멈추던 일을 막으려고 <b>서버를 늘리고 응답을 압축</b>했어요(응답 크기 최대 96% 감소).</li><li>업데이트 직후 처음 열 때 <b>10~20초</b> 걸리던 것이 <b>3초 이내</b>가 됐어요.</li><li>배포 때마다 화면 파일 전체(약 3MB)를 다시 받던 것을 <b>바뀐 파일만</b>(약 2KB) 받게 했어요.</li><li>바다에서 신호가 약할 때 「서버 연결 불가」 창이 잘못 뜨던 문제를 고쳤어요.</li></ul>` },
+] },
+
+/* ═════════════ Ⅱ. 특보정보 탭 ═════════════ */
+/* ───────────── 4. 특보 통보문 ───────────── */
+{ id: 'bulletin', grp: 'Ⅱ. 특보정보 탭', icon: '⚡', name: '더 빨라진 특보 알림', title: '기상청 「특보 통보문」 원문을 직접 읽어요 (11. 30.)', steps: [
   { tag: 'cmp', label: '예전 방식 · 지금 방식', view: { diagram: () => `<h3>특보를 알아내는 길이 짧아졌어요</h3>
 ${lane('예전', 'old', [[B('기상청', '특보 발표')], '→', [B('해양기상정보포털', '특보 화면에 실림'), 'bad'], '→', [B('SEA:GNAL', '포털 화면을 옮겨 옴')], '→', [B('알림', '앱 화면 · 푸시')]], 0)}
-<div class="note2 bad" style="animation-delay:.8s">⏱ 포털에 실릴 때까지 기다려야 했어요</div>
-${lane('지금', 'now', [[B('기상청', '특보 통보문 원문'), 'dk'], '→', [B('1분마다', '새 통보문 확인'), 'blue'], '→', [B('해역 · 시각 읽기', '규칙 + AI'), 'ai'], '→', [B('알림', '관심해역 설정 그대로'), 'good']], 1.1)}
-<div class="note2 good" style="animation-delay:1.9s">⚡ 중간 단계 없이 원문에서 바로</div>` },
+<div class="note2 bad" style="animation-delay:.45s">⏱ 포털에 실릴 때까지 기다려야 했어요</div>
+${lane('지금', 'now', [[B('기상청', '특보 통보문 원문'), 'dk'], '→', [B('1분마다', '새 통보문 확인'), 'blue'], '→', [B('해역 · 시각 읽기', '규칙 + AI'), 'ai'], '→', [B('알림', '관심해역 설정 그대로'), 'good']], .6)}
+<div class="note2 good" style="animation-delay:1.05s">⚡ 중간 단계 없이 원문에서 바로</div>` },
     h: '중간 단계를 빼고 기상청 원문을 직접 읽어요',
     tx: `<p><b>예전</b>에는 기상청이 특보를 내면 먼저 <b>해양기상정보포털</b>에 실리고, SEA:GNAL은 그 포털 화면을 옮겨 와서 알려 드렸어요. 포털에 실릴 때까지 기다리는 만큼 늦었고, 포털 자료가 잠깐 비면 엉뚱한 알림이 가기도 했어요.</p>
 <p><b>지금</b>은 기상청이 내는 <b>특보 통보문 원문</b>을 1분마다 확인해서, 통보문에 적힌 해역·발효 시각·해제 예정을 그대로 알려 드려요.</p>
 <p>관심해역·알림 설정은 <b>그대로</b>예요. 따로 바꾸실 것은 없어요.</p>` },
   { tag: 'result', label: '한 주 비교 결과', view: { diagram: () => `<h3>두 방식을 한 주 동안 함께 돌려 비교했어요</h3>
 <div class="tiles">
-<div class="tile" style="animation-delay:.1s"><div class="k">특보 발표·변경 알림</div><div class="v">보통 4분<br>빨라요</div><div class="d">86건 중 81건이 더 빨랐고<br>많게는 14분</div></div>
-<div class="tile" style="animation-delay:.35s"><div class="k">없던 「해제·발표」 알림</div><div class="v"><s>3번</s> → 0번</div><div class="d">포털 자료가 잠깐 비어 생기던<br>엉뚱한 알림이 없어졌어요</div></div>
-<div class="tile" style="animation-delay:.6s"><div class="k">자료를 못 받을 때</div><div class="v">「확인 불가」<br>안내</div><div class="d">10분 넘게 못 받으면 옛 정보 대신<br>「특보 정보 확인 불가」를 보여 줘요</div></div>
+${tile('특보 발표·변경 알림', '보통 <b>4분</b><br>빨라요', '86건 중 81건이 더 빨랐고<br>많게는 14분', 0)}
+${tile('없던 「해제·발표」 알림', '<s>3번</s> → <b>0번</b>', '포털 자료가 잠깐 비어 생기던<br>엉뚱한 알림이 없어졌어요', 1)}
+${tile('자료를 못 받을 때', '「확인 불가」<br>안내', '10분 넘게 못 받으면 옛 정보 대신<br>「특보 정보 확인 불가」를 보여 줘요', 2)}
 </div><div class="src">비교 기간 2026. 11. 23. ~ 30. · 정해진 시각에 발효·해제되는 알림은 두 방식이 같아요</div>` },
     h: '발표·변경 알림이 보통 4분 빨라졌어요',
     tx: `<p>한 주 동안 두 방식을 함께 돌려 보니 발표·변경 알림이 <b>보통 4분, 많게는 14분</b> 빨랐어요.</p>
 <p>포털 자료가 잠깐 비었다 돌아올 때 생기던 <b>없던 「해제·발표」 알림</b>도 한 주 3번에서 <b>0번</b>이 됐어요.</p>
 <div class="note">11월 30일부터 이 방식으로 바뀌었어요.</div>` },
   { tag: 'try', label: '해역별 특보현황', view: { run: async P => {
-      P.photo('d_start'); await P.wait(250); P.spot([R.mainHead]); await P.wait(900);
-      await P.tap(R.west, '서해 해역을 눌러 보세요', 'up'); next(); } },
+      P.photo('d_start'); await P.wait(150);
+      await P.tap(R.west, '서해 해역을 눌러 보세요', 'up', [R.mainHead]); } },
     h: '특보정보 탭 → 해역별 특보현황',
-    tx: `<p>「해역별 특보현황」에서 동해·서해·남해·제주 해역별로 지금 발효 중인 특보를 볼 수 있어요.</p><div class="do">👆 「서해 해역」을 눌러 보세요.</div>` },
+    tx: `<p>「해역별 특보현황」에서 동해·서해·남해·제주 해역별로 지금 발효 중인 특보를 볼 수 있어요.</p>` },
   { tag: 'try', label: '해역 카드', view: { run: async P => {
-      P.photo('d_card'); await P.wait(250); P.spot([R.vsby]); P.tip(R.vsby, '시정 · 파고 · 풍속', 'dn'); await P.wait(1500); P.clearTip();
-      await P.tap(R.clip, '📋 를 눌러 보세요', 'up'); next(); } },
+      P.photo('d_start'); await P.wait(100); P.photo('d_card', true); await P.wait(450);
+      await P.tap(R.clip, '📋 를 눌러 보세요', 'up', [R.vsby]); } },
     h: '해역 카드에 시정·파고·바람까지',
     tx: `<p>카드 하나에 특보 종류와 <b>발표·발효·해제 예정 시각</b>, 그리고 <b>시정(가시거리) · 평균 파고 · 평균 풍속</b>이 함께 나와요.</p>
-<p>해역 이름 옆의 <b>📋</b> 를 누르면 그 해역에 나온 <b>기상청 통보문</b>을 바로 볼 수 있어요.</p><div class="do">👆 📋 를 눌러 보세요.</div>` },
+<p>해역 이름 옆의 <b>📋</b> 를 누르면 그 해역에 나온 <b>기상청 통보문</b>을 바로 볼 수 있어요.</p>` },
   { tag: 'result', label: '통보문 목록', view: { run: async P => {
       P.photo('d_card'); const app = P.app(PARTS.bull); const m = app.querySelector('#alert-history-modal');
-      m.classList.remove('show'); await P.frame(); m.classList.add('show'); await P.wait(600);
-      P.spot([app.querySelector('.alert-history-body')]); await P.wait(1100);
-      await P.tap(app.querySelector('.history-item'), '눌러서 원문을 열어 보세요', 'dn'); next(); } },
+      m.classList.remove('show'); await P.frame(); m.classList.add('show'); await P.wait(400);
+      await P.tap(app.querySelector('.history-item'), '눌러서 원문을 열어 보세요', 'dn', [app.querySelector('.alert-history-body')]); } },
     h: '그 해역의 기상청 통보문이 최신순으로',
-    tx: `<p>그 해역에 나온 통보문이 <b>최신순</b>으로 나와요. 앱이 알려 준 특보가 <b>어떤 통보문에서 나왔는지</b> 직접 확인할 수 있어요.</p><div class="do">👆 맨 위 「제12-4호 풍랑주의보 발표」를 눌러 보세요.</div>` },
+    tx: `<p>그 해역에 나온 통보문이 <b>최신순</b>으로 나와요. 앱이 알려 준 특보가 <b>어떤 통보문에서 나왔는지</b> 직접 확인할 수 있어요.</p>` },
   { tag: 'result', label: '기상청 원문', view: { run: async P => {
-      P.photo('d_card'); P.app(PARTS.bull); await P.wait(200);
-      P.slide('d_bullopen'); await P.wait(700); P.spot([R.bullDoc]); } },
+      P.photo('d_card'); P.app(PARTS.bull); await P.wait(100);
+      P.slide('d_bullopen'); await P.wait(480); P.spot([R.bullDoc]); } },
     h: '누르면 기상청 통보문 원문이 그대로',
     tx: `<p>기상청이 낸 통보문 <b>원문 그대로</b>예요. 특보 구역 그림과 <b>해당 구역 · 발효 시각 · 내용 · 참고사항</b>이 적혀 있어요.</p>
 <p>오른쪽 위 <b>[PDF]</b> 로 원문 파일을 받을 수도 있어요.</p>` },
 ] },
 
-/* ───────────── 3. AI 법령 챗봇 ───────────── */
-{ id: 'chat', grp: 'Ⅱ. 특보정보', icon: '⚖️', name: 'AI 법령 챗봇', isNew: true, title: '바다·어업·선박 법령을 쉽게 물어보세요', steps: [
-  { tag: 'new', label: '챗봇 버튼', view: { run: async P => {
-      P.photo('d_start'); await P.wait(250); await P.tap(R.fab, 'AI 챗봇을 눌러 보세요', 'up'); next(); } },
-    h: '특보정보 탭 오른쪽 아래 [AI 챗봇]',
-    tx: `<p>바다에서 일하다 궁금한 법 — 과태료가 얼마인지, 무슨 서류가 필요한지 — 를 <b>말로 물어보면</b> 법 조문을 찾아 쉽게 설명해 드려요.</p>
-<div class="do">👆 오른쪽 아래 [AI 챗봇] 버튼을 눌러 보세요.</div>` },
-  { tag: 'try', label: '질문 쓰기', view: { run: async P => {
-      const c = chatOpen(P, 1, true); await P.wait(700);
-      await P.tap(c.input, '입력칸을 눌러 보세요', 'up');
-      await P.type(c.input, Q[0]); await P.wait(300);
-      await P.tap(c.send, '보내기', 'up'); next(); } },
-    h: '「해양법령 도우미」가 열려요',
-    tx: `<p>아래 입력칸에 궁금한 것을 편하게 써요. 법령 이름이나 조문 번호를 몰라도 괜찮아요.</p>
-<p>예로 이렇게 물어볼게요.<br>「<b>낚시어선에서 승객이 구명조끼를 안 입으면 과태료가 얼마인가요?</b>」</p>
-<div class="do">👆 입력칸을 누르고, 글자가 다 써지면 노란 [보내기]를 눌러 보세요.</div>` },
-  { tag: 'result', label: 'AI가 답을 찾는 과정', view: { run: async P => {
-      const c = chatOpen(P, 1, false); await ask(P, c, 0);
-      const bub = aiBub(c, 0);
-      await P.scrollIn(c.body, bub, 8); await P.wait(500);
-      P.spot([P.textRect(bub, '쉽게 말하면', '대상입니다.')]); await P.wait(1600);
-      await P.tap(citeOf(bub, '제29조제3항'), '파란 글씨를 눌러 보세요', 'dn'); next(); } },
-    h: '생각하는 과정을 보여 주고, 결론부터 답해요',
-    tx: `<p>보내면 AI가 <b>「관련 법령을 찾고 있습니다」 → 「조문 구조를 확인하고 있습니다」 → 「답변을 정리하고 있습니다」</b> 처럼 지금 하는 일을 보여 줘요.</p>
-<p>답변은 <b>「쉽게 말하면」으로 결론부터</b> 말하고, 이어서 근거가 되는 법 조문을 설명해요.</p>
-<ul><li>구명조끼를 착용시킬 의무는 <b>낚시어선업자와 선원</b>에게 있어요.</li><li>어기면 과태료 — 시행령 별표6에 따라 <b>1차 75만원</b>(상한 300만원).</li></ul>
-<div class="do">👆 답변 속 <b>파란 글씨</b>는 누르면 그 조문 원문이 열려요. 「제29조제3항」을 눌러 보세요.</div>
-<div class="note">12월 8일 실제 앱에 이 질문을 했을 때 받은 답변이에요. 오른쪽 위 [빨리 보기]로 기다리지 않고 넘길 수 있어요.</div>` },
-  { tag: 'result', label: '조문 원문 창', view: { run: async P => {
-      const c = chatOpen(P, 3, false); const bub = aiBub(c, 0); P.scrollIn(c.body, citeOf(bub, '제29조제3항'), 260, true);
-      await P.wait(250); const pop = openPop(P, c, 'pop_law', 'veil_art'); await P.wait(500);
-      P.spot([pop.querySelector('.nrya-artpop-para.nrya-hit'), pop.querySelector('.nrya-artpop-tel')]); await P.wait(1800);
-      await P.tap(pop.querySelector('#nryaArtX'), '닫기', 'dn'); closePop(pop); await P.wait(250); next(); } },
-    h: '누르면 그 조문 원문이 바로 떠요',
-    tx: `<p>법령 이름 · 조문 제목 · <b>시행일자</b>와 함께 원문이 나오고, 답변이 인용한 <b>제3항이 초록색으로 강조</b>돼요.</p>
-<p>아래에는 <b>담당 부서와 전화번호</b>가 있어서 누르면 바로 전화할 수 있어요. 「조문 전체 보기」로 조문 전체도 볼 수 있어요.</p>
-<p>법률뿐 아니라 <b>시행령 · 시행규칙</b> 조문도 같은 방식으로 열려요.</p>
-<div class="do">👆 오른쪽 위 × 를 눌러 닫아 보세요.</div>` },
-  { tag: 'try', label: '별표 누르기', view: { run: async P => {
-      const c = chatOpen(P, 3, false); const bub = aiBub(c, 0); P.scrollIn(c.body, citeOf(bub, '제29조제3항'), 260, true); await P.wait(300);
-      const cite = citeOf(bub, '별표6'); await P.scrollIn(c.body, cite, 300); await P.wait(300);
-      await P.tap(cite, '별표6을 눌러 보세요', 'dn'); next(); } },
-    h: '금액표 같은 「별표」도 눌러서 볼 수 있어요',
-    tx: `<p>과태료 금액표처럼 법령 끝에 붙은 <b>별표</b>도 답변 속에서 바로 열 수 있어요.</p><div class="do">👆 파란 「별표6」을 눌러 보세요.</div>` },
-  { tag: 'result', label: '별표 원문 창', view: { run: async P => {
-      const c = chatOpen(P, 3, false); const bub = aiBub(c, 0); P.scrollIn(c.body, citeOf(bub, '별표6'), 300, true);
-      await P.wait(250); const pop = openPop(P, c, 'pop_byl', 'veil_byl'); await P.wait(500);
-      const row = pop.querySelector('.nrya-byl-big-row');
-      P.spot([row]); P.tip(row, 'PDF로 열기 · 한글 파일 받기', 'dn'); await P.wait(1800); P.clearTip();
-      const body = pop.querySelector('.nrya-bylpop-body'); P.spot([body]); await P.smooth(body, 520, 1600); await P.wait(800);
-      await P.tap(pop.querySelector('#nryaBylX'), '닫기', 'dn'); closePop(pop); await P.wait(250); next(); } },
-    h: '별표 원문 — 국가법령정보센터 원본 그대로',
-    tx: `<p>국가법령정보센터의 <b>원본 그림 그대로</b> 보여 줘요. 위쪽 버튼으로 <b>PDF로 열기</b>, <b>HWPX(한글 파일) 내려받기</b>도 돼요.</p>
-<p>그림 아래에는 같은 내용을 <b>글자로도</b> 붙여 둬서 찾거나 복사하기 쉬워요.</p>
-<div class="do">👆 표를 위아래로 굴려 본 뒤 × 를 눌러 닫아 보세요.</div>` },
-  { tag: 'result', label: '답변 끝부분', view: { run: async P => {
-      const c = chatOpen(P, 3, false); const bub = aiBub(c, 0); P.scrollIn(c.body, citeOf(bub, '별표6'), 300, true); await P.wait(300);
-      await P.smooth(c.body, c.body.scrollHeight, 900); await P.wait(300);
-      P.spot([P.textRect(bub, '※ 이 답변은', '답했습니다.'), bub.querySelector('.nrya-gap')]); await P.wait(1800);
-      P.spot([bub.querySelector('.nrya-fb'), bub.querySelector('.nrya-cont')]); } },
-    h: '근거를 다 못 찾았으면 솔직하게 알려 줘요',
-    tx: `<ul><li>답변 끝에 <b>답한 AI 모델 이름</b>이 붙어요.</li><li><b>⚠ 원문 미수집</b> — 시·군·구가 따로 정한 고시처럼 원문을 구하지 못한 자료가 근거에 있으면, 그 사실을 꼭 붙여서 따로 확인하도록 알려 드려요.</li><li>👍👎 로 답변을 평가할 수 있고, 「관련해서 더 궁금해요」 같은 버튼으로 <b>이어서 물을 수</b> 있어요.</li></ul>
-<div class="note">모든 답변에 「참고용입니다. 최종 확인은 공식 출처를 확인하세요」가 붙어요.</div>` },
-  { tag: 'result', label: '서식 내려받기', view: { run: async P => {
-      const c = chatOpen(P, 3, false); c.body.scrollTop = c.body.scrollHeight; await P.wait(300);
-      await P.type(c.input, Q[1], 26); await P.wait(200); await P.press(c.send);
-      await ask(P, c, 1, true);
-      const forms = aiBub(c, 1).querySelector('.nrya-forms');
-      await P.scrollIn(c.body, forms, 200); await P.wait(300); P.spot([forms]); } },
-    h: '서류를 물으면 신청서 서식까지 받을 수 있어요',
-    tx: `<p>이번에는 「<b>낚시어선업 신고를 하려면 어떤 서류가 필요한가요?</b>」라고 물어봤어요.</p>
-<p>시행규칙 조문에 따라 필요한 서류를 정리해 주고, 맨 아래 <b>📄 서식 내려받기</b>에 신고서 · 변경신고서 · 신고확인증 <b>서식 3개</b>를 붙여 줘요. [받기]를 누르면 바로 내려받아요.</p>
-<div class="note">12월 8일 실제 앱에 이 질문을 했을 때 받은 답변이에요.</div>` },
-  { tag: 'result', label: '시행규칙 조문', view: { run: async P => {
-      const c = chatOpen(P, 5, false); const bub = aiBub(c, 1); const cite = citeOf(bub, '제16조제1항');
-      await P.scrollIn(c.body, cite, 300, true); await P.wait(300);
-      await P.tap(cite, '시행규칙 조문도 눌러 볼까요?', 'dn');
-      const pop = openPop(P, c, 'pop_rule', 'veil_art'); await P.wait(500); P.spot([pop.querySelector('.nrya-artpop-head')]);
-      await P.wait(1400); const b = pop.querySelector('.nrya-artpop-body'); P.spot([b]); await P.smooth(b, 260, 1400); } },
-    h: '시행령 · 시행규칙도 같은 창으로 열려요',
-    tx: `<p>「시행규칙 제16조제1항」을 누르면 <b>시행규칙</b> 원문이 같은 창으로 열려요. 법률 · 시행령 · 시행규칙을 오가며 찾을 필요가 없어요.</p>
-<p>창 안에서 위아래로 굴려 조문을 끝까지 읽을 수 있어요.</p>
-<div class="do">👆 파란 「제16조제1항」을 눌러 보세요.</div>` },
-  { tag: 'how', label: '답변은 이렇게 만들어져요', view: { diagram: () => `<h3>답변은 이렇게 만들어져요</h3>
-${lane('자료', 'dk', [[B('법제처', '국가법령정보센터 공식 자료'), 'dk'], '→', [B('원문 그대로 모아 둠', '법률·시행령·시행규칙·고시·조례·별표·서식')], '→', [B('주제별 설명 카드', 'AI가 원문을 읽고 정리 · 카드마다 근거 조문'), 'ai']], 0)}
-${lane('답변', 'now', [[B('질문')], '→', [B('설명 카드 검색', '일상어도 알아들어요')], '→', [B('되묻기', '조건이 갈리면')], '→', [B('근거로만 답변'), 'ai'], '→', [B('원문 연결', '쓴 근거만 남김'), 'good']], .7)}
-${lane('점검', 'ai', [[B('매일 새벽 3시', '자동 점검'), 'dk'], '→', [B('바뀐 법 · 빠진 조문 확인', '가진 원문이 최신인지도')], '→', [B('원문 다시 받아 고침', '문제가 있으면')], '→', [B('검사 60가지 통과', '통과해야 반영'), 'good']], 1.6)}` },
-    h: '법이 바뀌어도 스스로 확인하고 고쳐요',
-    tx: `<ul><li>답변의 근거는 <b>법제처 국가법령정보센터</b>의 공식 원문이에요. 해양수산 법률과 관련 법, 시·도 조례 등을 모아 두었어요.</li><li>AI는 <b>찾은 근거로만</b> 답하고, 답변에 적힌 조문이 원문에 실제로 있는지 다시 확인해요.</li><li>답하던 AI가 응답하지 않으면 <b>다른 AI가 이어받아</b> 답해요.</li><li>법은 수시로 바뀌니까 <b>매일 새벽 3시에 자동 점검</b>을 하고, 고친 내용은 검사를 모두 통과해야 반영돼요.</li></ul>
-<div class="note">챗봇 답변은 참고용이에요. 중요한 결정은 원문과 담당 기관에 꼭 확인하세요.</div>` },
+/* ───────────── 5. 격상 가능성 ───────────── */
+{ id: 'esc', grp: 'Ⅱ. 특보정보 탭', icon: '🔺', name: '경보·태풍 격상 가능성', title: '더 높은 특보로 바뀔 가능성을 미리 알려요 (11. 18. · 푸시 12. 5.)', steps: [
+  { tag: 'new', label: '구역 옆 ▲ 표시', view: { run: async P => {
+      P.photo('d_alert'); await P.wait(150);
+      const c = P.card('p2_esc_badge', { w: 360, from: 'pop' }); await P.wait(400);
+      await P.tap(P.inCard(c, [10, 116, 644, 104]), '구역을 눌러 펼쳐 보세요', 'dn', [P.inCard(c, [410, 10, 230, 316])]); } },
+    h: '구역 이름 옆에 ▲ · ▼',
+    tx: `<p>기상청 통보문·날씨해설에 <b>「풍랑경보·태풍특보로 바뀔 가능성」</b>이 적히면 구역 이름 옆에 표시가 붙어요.</p>
+<ul><li><b style="color:#e03131">빨간 ▲</b> — 더 높은 특보가 될 수 있어요</li><li><b style="color:#2f9e44">초록 ▼</b> — 곧 내려갈 예정이에요</li></ul>
+<p>지도에도 같이 표시돼요.</p>
+<div class="note">이 화면은 공지사항에 올린 사진이에요.</div>` },
+  { tag: 'result', label: '🔺 근거 원문', view: { run: async P => {
+      P.photo('d_alert'); await P.wait(100);
+      const c = P.card('p2_esc_box', { w: 360, from: 'pop' }); await P.wait(400);
+      const box = P.inCard(c, [26, 380, 612, 186]); P.spot([box]); P.tip(box, '예상 시점과 근거 원문', 'up'); } },
+    h: '펼치면 🔺 격상 가능성과 예상 시점',
+    tx: `<p>카드를 펼치면 <b>🔺 풍랑 경보 변경 가능성</b>과 <b>예상 시점</b>이 나와요. 오른쪽 📋 를 누르면 그렇게 판단한 <b>기상청 원문</b>을 보여 줘요.</p>` },
+  { tag: 'new', label: '푸시 알림으로도', view: { run: async P => {
+      P.home(); await P.wait(250);
+      const n = P.noti('🔺 풍랑 경보 격상 가능성 · 해역 · 예상 시점'); await P.wait(450);
+      P.spot([n]); P.tip(n, '예시 — 문구 틀만 보여 드려요', 'dn'); } },
+    h: '12월 5일부터는 푸시 알림으로도 보내요',
+    tx: `<p>예) 「<b>🔺 풍랑 경보 격상 가능성 · 해역 · 예상 시점</b>」</p>
+<ul><li>그 해역을 <b>관심해역</b>으로 고르고 <b>「발표 정보」 알림</b>을 켠 분께만 보내요.</li><li>알림을 누르면 <b>그 해역 카드</b>가 바로 열려요.</li><li>「야간(23:00~07:00) 알림 허용」을 끈 분께는 <b>밤에 보내지 않아요.</b></li></ul>
+<div class="note">알림 그림은 문구 틀을 보여 드리려고 그린 예시예요.</div>` },
 ] },
 
-/* ───────────── 4. AI 연안 안전 브리핑 ───────────── */
-{ id: 'brief', grp: 'Ⅱ. 특보정보', icon: '🧭', name: 'AI 연안 안전 브리핑', isNew: true, title: '우리 동네 바다의 오늘 위험을 한눈에', steps: [
+/* ───────────── 6. 특보구역 개편 ───────────── */
+{ id: 'zone', grp: 'Ⅱ. 특보정보 탭', icon: '🗺️', name: '특보구역 개편 즉시 반영', title: '기상청 특보구역 44곳 → 48곳, 바로 반영했어요', steps: [
+  { tag: 'cmp', label: '무엇이 바뀌었나', view: { diagram: () => `<h3>기상청 특보구역 개편을 앱에 바로 반영했어요</h3>
+<div class="tiles">
+${tile('특보구역', '<s>44곳</s> → <b>48곳</b>', '기상청 개편 그대로', 0)}
+${tile('제주도남쪽바깥먼바다', '<b>2곳</b>으로', '남서 · 남동으로 나뉨<br>(11. 24.)', 1)}
+${tile('서해중부 · 남해동부 먼바다', '<b>2→4</b> · <b>2→3</b>', '전남 → 전남광주 이름 변경<br>(11. 28.)', 2)}
+</div>
+${lane('관심해역', 'now', [[B('예전 구역', '골라 둔 관심해역')], '→', [B('새 구역으로', '자동으로 이어받음'), 'blue'], '→', [B('알림 그대로', '끊기지 않아요'), 'good']], .5)}` },
+    h: '특보구역이 44곳에서 48곳이 됐어요',
+    tx: `<ul><li>제주도남쪽바깥먼바다 → <b>남서·남동</b>으로 나뉨(11. 24.)</li><li>서해중부 먼바다 <b>2곳 → 4곳</b>, 남해동부 먼바다 <b>2곳 → 3곳</b>, 전남 → 전남광주 이름 변경(11. 28.)</li></ul>
+<div class="good">예전에 관심해역으로 골라 둔 구역은 <b>새 구역으로 자동으로 이어받아</b> 알림이 끊기지 않아요.</div>` },
+  { tag: 'result', label: '서해중부 먼바다 4곳', view: { run: async P => {
+      P.photo('d_alert'); await P.wait(150);
+      const c = P.card('p2_zone_map', { w: 380, from: 'pop' }); await P.wait(450);
+      P.spot([c]); P.tip(c, '서해중부 먼바다가 4곳으로', 'up'); } },
+    h: '지도에도 새 구역 그대로',
+    tx: `<p>지도의 특보구역 경계도 <b>새 구역</b>으로 바뀌었어요. 새 구역도 <b>해구기상·파고·풍속·시정</b>이 그대로 나와요.</p>
+<p><b>연안바다·평수구역</b> 특보는 큰 해역과 따로 색칠하고, 누르면 발표·발효·해제 시각을 보여 줘요(5. 16.).</p>
+<div class="note">공지사항에 올린 화면이에요.</div>` },
+  { tag: 'result', label: '새 구역 카드', view: { run: async P => {
+      P.photo('d_alert'); await P.wait(100);
+      const c = P.card('p2_zone_cards', { w: 360, from: 'pop' }); await P.wait(400); P.spot([c]); } },
+    h: '해역별 특보현황에도 새 구역 카드',
+    tx: `<p>특보정보 탭의 해역 카드도 <b>새 구역 이름</b>으로 나와요.</p>
+<p>구역의 평균 파고·풍속은 구역에 <b>2/3 이상 들어간 해구의 바다 부분만</b> 평균하도록 계산을 더 정밀하게 바꿨어요(12. 5.).</p>` },
+] },
+
+/* ───────────── 7. AI 해상 기상 요약 · 시정 ───────────── */
+{ id: 'summary', grp: 'Ⅱ. 특보정보 탭', icon: '🌊', name: 'AI 해상 기상 요약', title: '긴 기상 전망에서 바다에 필요한 것만 · 해역 카드에 시정', steps: [
+  { tag: 'before', label: '길었던 전망 글', view: { run: async P => {
+      P.photo('d_fcst'); await P.wait(200);
+      P.spot([R.fcstText]); P.tip(R.fcstText, '바다에 필요한 부분을 찾기 어려웠어요', 'up'); } },
+    h: '기상청 단기 전망은 글이 길었어요',
+    tx: `<p>지방기상청 단기 전망은 글이 길어서 <b>바다에 필요한 부분을 찾기 어려웠어요.</b></p>` },
+  { tag: 'new', label: 'AI 해상 기상 요약', view: { run: async P => {
+      P.photo('d_fcst'); await P.wait(100);
+      const c = P.card('p2_summary', { w: 330, from: 'up' }); await P.wait(450);
+      const ai = P.inCard(c, [28, 278, 604, 1000]); P.spot([ai]); } },
+    h: 'AI가 바람·물결·특보 가능성만 뽑아 위에',
+    tx: `<p>이제 AI가 <b>바람 · 물결 · 특보 가능성 · 해제 예고</b>만 뽑아 위에 보여 주고, 전문은 접어 둬요(11. 19.).</p>
+<ul><li>요약은 <b>10분마다</b> 자동으로 새로 고쳐요(12. 4.)</li><li>⚙ 로 보고 싶은 지방기상청을 골라요(10. 16.)</li><li>맨 아래 <b>「전문 보기」</b>로 기상청 글 전체를 그대로 볼 수 있어요</li></ul>
+<div class="note">요약은 AI가 만든 것이라 「AI 해상 기상 요약」이라고 밝혀 둬요. 이 화면은 공지사항에 올린 사진이에요.</div>` },
+  { tag: 'try', label: '해역 카드 시정', view: { run: async P => {
+      P.photo('d_card'); await P.wait(150);
+      await P.tap(R.vsbyChip, '시정 칸을 눌러 보세요', 'up', [R.vsby]); } },
+    h: '해역 카드에 시정 · 평균 파고 · 평균 풍속',
+    tx: `<p>해역별 특보현황 카드를 펼치면 <b>시정(가시거리) · 평균 유의파고 · 평균 풍속</b>이 한 줄에 나와요.</p>` },
+  { tag: 'result', label: '어디가 시정이 나쁜지', view: { run: async P => {
+      P.photo('d_card'); await P.wait(100);
+      const c = P.card('p3_vsby_pop', { w: 370, from: 'pop' }); await P.wait(400); P.spot([c]); } },
+    h: '그 구역 안 어디가 시정이 나쁜지 색으로',
+    tx: `<p>시정 칸을 누르면 그 구역 안 <b>어디가 시정이 나쁜지 소해구별 색</b>으로 보여 줘요(6. 14.).</p>
+<div class="note">공지사항에 올린 화면이에요.</div>` },
+  { tag: 'result', label: '큰 칸은 하나씩', view: { run: async P => {
+      P.photo('d_alert'); await P.wait(200); P.spot(R.bigFour); } },
+    h: '큰 칸 4개는 한 번에 하나만 펼쳐져요',
+    tx: `<p>특보정보 탭의 큰 칸 4개 — <b>기상 전망 · 연안 안전 브리핑 · 해역별 특보현황 · 해역별 기상현황</b> — 는 한 번에 하나만 펼쳐지게 정리했어요(11. 19.).</p>` },
+] },
+
+/* ───────────── 8. AI 연안 안전 브리핑 ───────────── */
+{ id: 'brief', grp: 'Ⅱ. 특보정보 탭', icon: '🧭', name: 'AI 연안 안전 브리핑', isNew: true, title: '우리 동네 바다의 오늘 위험을 한눈에 (10. 20.)', steps: [
   { tag: 'new', label: '브리핑 칸', view: { run: async P => {
-      P.photo('d_start'); await P.wait(250); await P.tap(R.briefHead, '브리핑을 눌러 보세요', 'dn'); next(); } },
+      P.photo('d_start'); await P.wait(150);
+      await P.tap(R.briefGear, '⚙ 로 우리 동네를 골라요', 'dn', [R.briefHead]); } },
     h: '특보정보 탭에 「AI 연안 안전 브리핑」이 생겼어요',
     tx: `<p>고른 <b>해양경찰 파출소 관할</b>의 오늘 바다·해안 위험을 <b>평소 · 관심 · 주의 · 경계</b> 4단계로 알려 드려요.</p>
-<p>하루 3번(<b>07:30 · 17:30 · 23:00</b>) 새로 쓰고, 특보가 바뀌면 다시 써요.</p>
-<div class="do">👆 「07:30 AI 연안 안전 브리핑」을 눌러 보세요.</div>` },
+<p>하루 3번(<b>07:30 · 17:30 · 23:00</b>) 새로 쓰고, 특보가 바뀌면 다시 써요.</p>` },
   { tag: 'try', label: '관할 고르기', view: { run: async P => {
-      P.photo('d_start'); await P.wait(300); P.sheet('brief_set'); } },
-    h: '⚙ 로 우리 동네 관할을 골라요',
-    tx: `<p>브리핑 칸의 ⚙ 를 누르면 <b>지도에서 고르거나 파출소 이름으로</b> 관할을 고를 수 있어요(전국 97곳).</p>
+      P.photo('d_start'); await P.wait(100); P.sheet('brief_set'); } },
+    h: '지도나 파출소 이름으로 관할을 골라요',
+    tx: `<p><b>지도에서 고르거나 파출소 이름으로</b> 관할을 고를 수 있어요(전국 97곳).</p>
 <p>해상 브리핑·연안 브리핑을 따로 켜고 끌 수도 있어요.</p>
 <div class="note">이 창은 공지사항에 올린 화면이에요.</div>` },
+  { tag: 'try', label: '브리핑 펼치기', view: { run: async P => {
+      P.photo('d_start'); await P.wait(150);
+      await P.tap(R.briefHead, '눌러서 펼쳐 보세요', 'dn'); } },
+    h: '브리핑 칸을 눌러 펼쳐 볼까요?',
+    tx: `<p>브리핑 칸을 누르면 오늘의 연안 · 해상 분석과 날씨 · 물때가 펼쳐져요.</p>` },
   { tag: 'result', label: '연안: 단계와 권고', view: { run: async P => {
-      P.photo('d_start'); await P.expand('d_start', 'd_brief', 278); await P.smoothScr(330, 900);
-      P.spot([R.coastLv]); await P.wait(1300); P.spot([R.coastLv, R.adv0]); } },
+      P.photo('d_start'); await P.expand('d_start', 'd_brief', 278); await P.smoothScr(330, 550);
+      P.spot([R.coastLv, R.adv0]); } },
     h: '연안: 오늘 단계와 그 이유, 그리고 [권고]',
     tx: `<p>펼치면 맨 위에 <b>오늘 연안의 단계</b>(예: 주의)를 보여 주고, 왜 그런지 이유를 짧게 설명해요.</p>
 <ul><li>과거에 사고가 났던 곳, 지금 발효 중인 특보, 사람이 많이 오는 관광지 등을 함께 따져요.</li><li>마지막 <b>[권고]</b>에 오늘 조심할 일을 정리해요.</li></ul>
 <div class="good"><b>단계는 정해 둔 기준표로 먼저 정하고</b>, AI는 그 결과를 읽기 쉬운 문장으로 풀어 쓰기만 해요. AI가 마음대로 단계를 바꾸지 못해요.</div>` },
   { tag: 'result', label: '해상 분석', view: { run: async P => {
-      P.photo('d_brief'); P.scr.scrollTop = 330; await P.wait(200); await P.smoothScr(760, 1000);
-      P.spot([R.seaLv]); await P.wait(1300); P.spot([R.seaLv, R.adv1]); } },
+      P.photo('d_brief'); P.scr.scrollTop = 330; await P.wait(100); await P.smoothScr(760, 600);
+      P.spot([R.seaLv, R.adv1]); } },
     h: '해상: 배가 다니는 바다의 위험',
     tx: `<p>관할 바다를 작은 구역(해구)으로 나눠, <b>어느 구역이 몇 시에 위험한지</b> 알려 줘요.</p>
 <p>그 구역의 파고·바람 예보, 과거 선박 사고, 지금 다니는 배의 수를 함께 따지고, 마지막에 <b>[권고]</b>로 정리해요.</p>` },
   { tag: 'result', label: '기상·물때', view: { run: async P => {
-      P.photo('d_brief'); P.scr.scrollTop = 760; await P.wait(200); await P.smoothScr(1350, 1100);
-      P.spot([R.wx]); await P.wait(1300); P.spot([R.wx, R.tide]); } },
+      P.photo('d_brief'); P.scr.scrollTop = 760; await P.wait(100); await P.smoothScr(1350, 650);
+      P.spot([R.wx, R.tide]); } },
     h: '오늘 날씨와 물때, 고립 주의 시간까지',
     tx: `<ul><li>오늘 오전·오후 <b>날씨 · 파고 · 바람</b>, 기상청 특이사항</li><li><b>물때</b> — 물이 언제 차오르는지, 밀물에 잠기는 바위(간출암)가 몇 시에 잠기는지</li><li>바위 위 낚시·채취 중 <b>고립 주의</b> 시간과 과거 고립 사고</li></ul>
 <div class="note">브리핑에는 늘 「AI 분석 결과로, 실제 현장상황과 다를 수 있습니다」가 함께 표시돼요.</div>` },
 ] },
+
+/* ───────────── 9. AI 법령 챗봇 ───────────── */
+{ id: 'chat', grp: 'Ⅱ. 특보정보 탭', icon: '⚖️', name: 'AI 법령 챗봇', isNew: true, title: '바다·어업·선박 법령을 쉽게 물어보세요 (11. 3.)', steps: [
+  { tag: 'new', label: '챗봇 버튼', view: { run: async P => {
+      P.photo('d_start'); await P.wait(150); await P.tap(R.fab, 'AI 챗봇을 눌러 보세요', 'up'); } },
+    h: '특보정보 탭 오른쪽 아래 [AI 챗봇]',
+    tx: `<p>바다에서 일하다 궁금한 법 — 과태료가 얼마인지, 무슨 서류가 필요한지 — 를 <b>말로 물어보면</b> 법 조문을 찾아 쉽게 설명해 드려요.</p>` },
+  { tag: 'try', label: '질문 쓰기', view: { run: async P => {
+      const c = chatOpen(P, 1, true); await P.wait(450);
+      P.spot([c.input]); await P.type(c.input, Q[0]); await P.wait(150);
+      await P.tap(c.send, '[보내기]를 눌러 보세요', 'up', [c.input]); } },
+    h: '「해양법령 도우미」가 열려요',
+    tx: `<p>아래 입력칸에 궁금한 것을 편하게 써요. 법령 이름이나 조문 번호를 몰라도 괜찮아요.</p>
+<p>예로 이렇게 물어볼게요.<br>「<b>낚시어선에서 승객이 구명조끼를 안 입으면 과태료가 얼마인가요?</b>」</p>` },
+  { tag: 'result', label: 'AI가 답을 찾는 과정', view: { run: async P => {
+      const c = chatOpen(P, 1, false); await ask(P, c, 0);
+      const bub = aiBub(c, 0);
+      await P.scrollIn(c.body, bub, 8); await P.wait(200);
+      await P.tap(citeOf(bub, '제29조제3항'), '파란 글씨를 눌러 보세요', 'dn', [P.textRect(bub, '쉽게 말하면', '대상입니다.')]); } },
+    h: '생각하는 과정을 보여 주고, 결론부터 답해요',
+    tx: `<p>보내면 AI가 <b>「관련 법령을 찾고 있습니다」 → 「조문 구조를 확인하고 있습니다」 → 「답변을 정리하고 있습니다」</b> 처럼 지금 하는 일을 보여 줘요.</p>
+<p>답변은 <b>「쉽게 말하면」으로 결론부터</b> 말하고, 이어서 근거가 되는 법 조문을 설명해요.</p>
+<ul><li>구명조끼를 착용시킬 의무는 <b>낚시어선업자와 선원</b>에게 있어요.</li><li>어기면 과태료 — 시행령 별표6에 따라 <b>1차 75만원</b>(상한 300만원).</li></ul>
+<p>답변 속 <b>파란 글씨</b>는 누르면 그 조문 원문이 열려요.</p>
+<div class="note">12월 8일 실제 앱에 이 질문을 했을 때 받은 답변이에요.</div>` },
+  { tag: 'result', label: '조문 원문 창', view: { run: async P => {
+      const c = chatOpen(P, 3, false); const bub = aiBub(c, 0); P.scrollIn(c.body, citeOf(bub, '제29조제3항'), 260, true);
+      await P.wait(120); const pop = openPop(P, c, 'pop_law', 'veil_art'); await P.wait(400);
+      await P.tap(pop.querySelector('#nryaArtX'), '× 로 닫아 보세요', 'dn', [pop.querySelector('.nrya-artpop-para.nrya-hit'), pop.querySelector('.nrya-artpop-tel')]); closePop(pop); } },
+    h: '누르면 그 조문 원문이 바로 떠요',
+    tx: `<p>법령 이름 · 조문 제목 · <b>시행일자</b>와 함께 원문이 나오고, 답변이 인용한 <b>제3항이 초록색으로 강조</b>돼요.</p>
+<p>아래에는 <b>담당 부서와 전화번호</b>가 있어서 누르면 바로 전화할 수 있어요. 「조문 전체 보기」로 조문 전체도 볼 수 있어요.</p>
+<p>법률뿐 아니라 <b>시행령 · 시행규칙</b> 조문도 같은 방식으로 열려요.</p>` },
+  { tag: 'try', label: '별표 누르기', view: { run: async P => {
+      const c = chatOpen(P, 3, false); const bub = aiBub(c, 0); P.scrollIn(c.body, citeOf(bub, '제29조제3항'), 260, true); await P.wait(120);
+      const cite = citeOf(bub, '별표6'); await P.scrollIn(c.body, cite, 300); await P.wait(120);
+      await P.tap(cite, '별표6을 눌러 보세요', 'dn'); } },
+    h: '금액표 같은 「별표」도 눌러서 볼 수 있어요',
+    tx: `<p>과태료 금액표처럼 법령 끝에 붙은 <b>별표</b>도 답변 속에서 바로 열 수 있어요.</p>` },
+  { tag: 'result', label: '별표 원문 창', view: { run: async P => {
+      const c = chatOpen(P, 3, false); const bub = aiBub(c, 0); P.scrollIn(c.body, citeOf(bub, '별표6'), 300, true);
+      await P.wait(120); const pop = openPop(P, c, 'pop_byl', 'veil_byl'); await P.wait(400);
+      const row = pop.querySelector('.nrya-byl-big-row');
+      P.spot([row]); P.tip(row, 'PDF로 열기 · 한글 파일 받기', 'dn'); await P.wait(1000); P.clearTip();
+      const body = pop.querySelector('.nrya-bylpop-body'); P.spot([body]); await P.smooth(body, 520, 1000);
+      await P.tap(pop.querySelector('#nryaBylX'), '× 로 닫아 보세요', 'dn', [body]); closePop(pop); } },
+    h: '별표 원문 — 국가법령정보센터 원본 그대로',
+    tx: `<p>국가법령정보센터의 <b>원본 그림 그대로</b> 보여 줘요. 위쪽 버튼으로 <b>PDF로 열기</b>, <b>HWPX(한글 파일) 내려받기</b>도 돼요.</p>
+<p>그림 아래에는 같은 내용을 <b>글자로도</b> 붙여 둬서 찾거나 복사하기 쉬워요.</p>` },
+  { tag: 'result', label: '답변 끝부분', view: { run: async P => {
+      const c = chatOpen(P, 3, false); const bub = aiBub(c, 0); P.scrollIn(c.body, citeOf(bub, '별표6'), 300, true); await P.wait(120);
+      await P.smooth(c.body, c.body.scrollHeight, 600); await P.wait(120);
+      P.spot([P.textRect(bub, '※ 이 답변은', '답했습니다.'), bub.querySelector('.nrya-gap'), bub.querySelector('.nrya-fb'), bub.querySelector('.nrya-cont')]); } },
+    h: '근거를 다 못 찾았으면 솔직하게 알려 줘요',
+    tx: `<ul><li>답변 끝에 <b>답한 AI 모델 이름</b>이 붙어요.</li><li><b>⚠ 원문 미수집</b> — 시·군·구가 따로 정한 고시처럼 원문을 구하지 못한 자료가 근거에 있으면, 그 사실을 꼭 붙여서 따로 확인하도록 알려 드려요.</li><li>👍👎 로 답변을 평가할 수 있고, 「관련해서 더 궁금해요」 같은 버튼으로 <b>이어서 물을 수</b> 있어요.</li></ul>
+<div class="note">모든 답변에 「참고용입니다. 최종 확인은 공식 출처를 확인하세요」가 붙어요.</div>` },
+  { tag: 'result', label: '서식 내려받기', view: { run: async P => {
+      const c = chatOpen(P, 3, false); c.body.scrollTop = c.body.scrollHeight; await P.wait(150);
+      await P.type(c.input, Q[1], 40); await P.wait(100); await P.press(c.send);
+      await ask(P, c, 1, true);
+      const forms = aiBub(c, 1).querySelector('.nrya-forms');
+      await P.scrollIn(c.body, forms, 200); await P.wait(120); P.spot([forms]); } },
+    h: '서류를 물으면 신청서 서식까지 받을 수 있어요',
+    tx: `<p>이번에는 「<b>낚시어선업 신고를 하려면 어떤 서류가 필요한가요?</b>」라고 물어봤어요.</p>
+<p>시행규칙 조문에 따라 필요한 서류를 정리해 주고, 맨 아래 <b>📄 서식 내려받기</b>에 신고서 · 변경신고서 · 신고확인증 <b>서식 3개</b>를 붙여 줘요. [받기]를 누르면 바로 내려받아요.</p>
+<div class="note">12월 8일 실제 앱에 이 질문을 했을 때 받은 답변이에요.</div>` },
+  { tag: 'try', label: '시행규칙 조문 누르기', view: { run: async P => {
+      const c = chatOpen(P, 5, false); const bub = aiBub(c, 1); const cite = citeOf(bub, '제16조제1항');
+      c.body.scrollTop = c.body.scrollHeight; await P.wait(120);
+      await P.scrollIn(c.body, cite, 300); await P.wait(120);
+      await P.tap(cite, '시행규칙 조문도 눌러 볼까요?', 'dn'); } },
+    h: '시행규칙 조문도 눌러서 볼 수 있어요',
+    tx: `<p>답변 속 「<b>시행규칙 제16조제1항</b>」도 파란 글씨예요. 눌러 볼까요?</p>` },
+  { tag: 'result', label: '시행규칙 원문 창', view: { run: async P => {
+      const c = chatOpen(P, 5, false); const bub = aiBub(c, 1); P.scrollIn(c.body, citeOf(bub, '제16조제1항'), 300, true); await P.wait(120);
+      const pop = openPop(P, c, 'pop_rule', 'veil_art'); await P.wait(400); P.spot([pop.querySelector('.nrya-artpop-head')]);
+      await P.wait(700); const b = pop.querySelector('.nrya-artpop-body'); P.spot([b]); await P.smooth(b, 260, 900); } },
+    h: '시행령 · 시행규칙도 같은 창으로 열려요',
+    tx: `<p><b>시행규칙</b> 원문이 같은 창으로 열려요. 법률 · 시행령 · 시행규칙을 오가며 찾을 필요가 없어요.</p>
+<p>창 안에서 위아래로 굴려 조문을 끝까지 읽을 수 있어요.</p>` },
+  { tag: 'how', label: '답변은 이렇게 만들어져요', view: { diagram: () => `<h3>답변은 이렇게 만들어져요</h3>
+${lane('자료', 'dk', [[B('법제처', '국가법령정보센터 공식 자료'), 'dk'], '→', [B('원문 그대로 모아 둠', '법률·시행령·시행규칙·고시·조례·별표·서식')], '→', [B('주제별 설명 카드', 'AI가 원문을 읽고 정리 · 카드마다 근거 조문'), 'ai']], 0)}
+${lane('답변', 'now', [[B('질문')], '→', [B('설명 카드 검색', '일상어도 알아들어요')], '→', [B('되묻기', '조건이 갈리면')], '→', [B('근거로만 답변'), 'ai'], '→', [B('원문 연결', '쓴 근거만 남김'), 'good']], .45)}
+${lane('점검', 'ai', [[B('매일 새벽 3시', '자동 점검'), 'dk'], '→', [B('바뀐 법 · 빠진 조문 확인', '가진 원문이 최신인지도')], '→', [B('원문 다시 받아 고침', '문제가 있으면')], '→', [B('검사 60가지 통과', '통과해야 반영'), 'good']], .95)}` },
+    h: '법이 바뀌어도 스스로 확인하고 고쳐요',
+    tx: `<ul><li>답변의 근거는 <b>법제처 국가법령정보센터</b>의 공식 원문이에요. 해양수산 법률과 관련 법, 시·도 조례 등을 모아 두었어요.</li><li>AI는 <b>찾은 근거로만</b> 답하고, 답변에 적힌 조문이 원문에 실제로 있는지 다시 확인해요.</li><li>답하던 AI가 응답하지 않으면 <b>다른 AI가 이어받아</b> 답해요.</li><li>법은 수시로 바뀌니까 <b>매일 새벽 3시에 자동 점검</b>을 하고, 고친 내용은 검사를 모두 통과해야 반영돼요.</li></ul>
+<div class="note">챗봇 답변은 참고용이에요. 중요한 결정은 원문과 담당 기관에 꼭 확인하세요.</div>` },
+] },
+
+/* ═════════════ Ⅲ. 해양종합정보 탭 ═════════════ */
+/* ───────────── 10. 천기 · 시정 · 기압 · 위성지도 ───────────── */
+{ id: 'wx', grp: 'Ⅲ. 해양종합정보 탭', icon: '☁️', name: '천기 · 시정 · 기압 · 위성지도', isNew: true, title: '바다 날씨를 지도와 정보창에서', steps: [
+  { tag: 'try', label: '바다를 눌러 보기', view: { run: async P => {
+      P.photo('d_map'); await P.wait(150);
+      await P.tap(R.seaPt, '바다 아무 곳이나 눌러 보세요', 'up'); } },
+    h: '바다 아무 곳이나 누르면 정보창이 열려요',
+    tx: `<p>해양종합정보 지도에서 <b>바다 아무 곳이나</b> 누르면 그 자리의 바다 정보를 모은 <b>지점 정보창</b>이 열려요.</p>` },
+  { tag: 'result', label: '지점 정보창', view: { run: async P => {
+      P.photo('d_map'); await P.rise('d_sheet', 190); await P.wait(150);
+      P.spot([R.sheetVsby, R.sheetPres]); P.tip(R.sheetPres, '해면기압 (3시간 간격 · 5일 뒤까지)', 'up'); } },
+    h: '시정 · 기압이 정보창에 더해졌어요',
+    tx: `<p>정보창에 <b>조석 · 천기 · 파고 · 풍향풍속 · 유향유속 · 수온 · 수심 · 시정 · 천문 · 월상 · 기압</b>이 모여 있어요.</p>
+<ul><li><b>시정(가시거리)</b> — 기상청 국지예보모델 자료(6. 14.)</li><li><b>기압</b> — 맨 끝에 해면기압(hPa). 3시간 간격, 최대 5일 뒤까지 — 항박일지 작성에 참고(9. 20.)</li></ul>` },
+  { tag: 'new', label: '천기', view: { run: async P => {
+      P.photo('d_sheet'); await P.wait(100);
+      const c = P.card('p3_wx_old', { w: 380, from: 'pop' }); await P.wait(400); P.spot([c]); } },
+    h: '천기 — 날씨 7가지를 지도에 색으로',
+    tx: `<p><b>기온 · 강수량 · 강수형태 · 강수확률 · 적설 · 하늘상태 · 시정예측</b> 7가지를 지도에 색으로, <b>지금부터 72시간 뒤까지</b> 보여 줘요(5. 2.).</p>
+<div class="note">공지사항에 올린 화면이에요.</div>` },
+  { tag: 'new', label: '시정 예측 지도', view: { run: async P => {
+      P.photo('d_sheet'); await P.wait(100);
+      const c = P.card('p3_vsby_map', { w: 370, from: 'pop' }); await P.wait(400); P.spot([c]); } },
+    h: '한반도 전체 시정 예측을 지도에',
+    tx: `<p>기상청 국지예보모델 자료로 <b>한반도 전체 시정 예측</b>을 지도에 보여 줘요(6. 14.).</p>
+<p>해역 카드의 시정 칸, 지점 정보창의 시정 카드, 해구별 기상 전망(1시간 간격)에서도 시정을 볼 수 있어요.</p>
+<div class="note">공지사항에 올린 화면이에요.</div>` },
+  { tag: 'new', label: '위성지도 배경', view: { run: async P => {
+      P.photo('d_sheet'); await P.wait(100);
+      const c = P.card('p3_sat', { w: 380, from: 'pop' }); await P.wait(400); P.spot([c]); } },
+    h: '위성사진 배경지도가 생겼어요',
+    tx: `<p>기본맵 · 전자해도 · 해안도에 <b>위성사진 배경</b>을 더했어요(7. 31.). 해양안전정보 화면은 위성지도로 열려요.</p>
+<div class="note">공지사항에 올린 화면이에요.</div>` },
+] },
+
+/* ───────────── 11. 조석 ───────────── */
+{ id: 'tide', grp: 'Ⅲ. 해양종합정보 탭', icon: '🌙', name: '조석 1,557곳', title: '전국 바닷가 물때를 지도에서 바로 (12. 5.)', steps: [
+  { tag: 'try', label: '조석 지점 지도', view: { run: async P => {
+      P.photo('d_tide'); await P.wait(200);
+      await P.tap(R.tidePt, '지점을 눌러 보세요', 'dn', [R.tideCl1, R.tideCl2]); } },
+    h: '전국 1,557곳의 물때를 지도에서',
+    tx: `<p>전국 바닷가 <b>1,557곳</b>의 물때를 지도에서 봐요. 가까운 지점은 <b>「○○ 등 N개소」</b>로 묶였다가 확대하면 풀려요.</p>` },
+  { tag: 'result', label: '지점 조석 창', view: { run: async P => {
+      P.photo('d_tide'); await P.rise('d_tidewin', 190); await P.wait(150);
+      P.spot([R.tideRows, R.tideRange, R.tideMonth]); } },
+    h: '누르면 0.5초 안에 오늘 물때',
+    tx: `<ul><li>오늘의 <b>고조·저조 시각과 높이</b>, <b>조차</b>(조금~사리 막대)가 나와요.</li><li>물때를 미리 계산해 두어 <b>누르고 0.5초 안에</b> 떠요. 그 밖의 바다는 국립해양조사원에 물어 3~5초 걸려요.</li><li><b>「월별 물때」</b>로 2027년 12월까지 날짜별 물때를 보고, ★ 즐겨찾기·「즐겨찾기만 보기」로 자주 가는 곳만 지도에 남겨요.</li></ul>
+<div class="good">물때를 음력 기준으로 바로잡아 <b>12물 → 14물로 건너뛰던 문제</b>를 고쳤어요(11. 24.).</div>` },
+] },
+
+/* ───────────── 12. 태풍 ───────────── */
+{ id: 'typhoon', grp: 'Ⅲ. 해양종합정보 탭', icon: '🌀', name: '태풍 예보기관 선택', title: '나라별 예보기관을 골라 예측 경로를 비교해요 (9. 24.)', steps: [
+  { tag: 'new', label: '예보기관 4곳', view: { diagram: () => `<h3>태풍 정보창 맨 윗줄에서 예보기관을 골라요</h3>
+<div class="tiles t4">
+${tile('🇰🇷 한국 · 기상청', '<b>기본값</b>', '예상 경로 · 강풍/폭풍 반경 · 시간대별 재생<br>지점별 강풍반경 도달 시간 · 행동요령', 0)}
+${tile('🇺🇸 미국 · JTWC', '<b>위험구역</b>', '합동태풍경보센터 공식 예보<br>지나온 실제 경로 · 4방향 강풍 범위', 1)}
+${tile('🇯🇵 일본 · JMA', '<b>70% 반경</b>', '예상 위치별 중심기압<br>우리 기상청과 같은 10분 평균 바람', 2)}
+${tile('🇪🇺 유럽 · ECMWF', '<b>모델 경로</b>', '컴퓨터 모델 예측(공식 예보 아님)<br>5일 뒤까지 12시간 간격', 3)}
+</div><div class="src">12. 8. 현재 활동 중인 태풍이 없어(메뉴에 「활성 태풍 없음」) 화면 대신 표로 보여 드려요</div>` },
+    h: '기관을 골라 예측 경로를 비교해요',
+    tx: `<p>태풍 정보창 맨 윗줄에서 <b>어느 기관의 예보로 볼지</b> 골라요. 고르지 않으면 지금까지처럼 <b>기상청</b> 자료가 나와요.</p>
+<ul><li>기관을 바꿔도 <b>보던 태풍이 그대로</b> 유지되고, 해외 태풍 이름도 <b>한글</b>로 보여 줘요(10. 6.).</li><li>그 기관이 발표하지 않는 항목은 흐리게 잠기고, 누르면 이유가 나와요.</li></ul>` },
+] },
+
+/* ───────────── 13. 해양안전정보 ① ───────────── */
+{ id: 'safety1', grp: 'Ⅲ. 해양종합정보 탭', icon: '🛟', name: '위험예측 · 사고 이력·분석', isNew: true, title: '해양안전정보 ① — 어디가 위험한지, 어디서 사고가 났는지', steps: [
+  { tag: 'try', label: '전체 메뉴 › 해양안전정보', view: { run: async P => {
+      P.photo('d_map'); const app = menuOpen(P, true); await P.wait(450);
+      const safe = app.querySelector('.om-folder[data-folder="safe"]');
+      await P.scrollIn(app.querySelector('.om-body'), safe, 6); await P.wait(150);
+      await P.tap(safe.querySelector('.om-main[data-id="risk"] .om-view-btn'), '위험예측 [보기]', 'dn', [safe]); } },
+    h: '전체 메뉴에 「해양안전정보」 칸이 생겼어요',
+    tx: `<p>항행경보 · 위험예측 · 사고발생 이력·분석 · 위험지형 · 갯벌 수위 예측 · 출입통제·낚시금지 · 관제구역·항로를 <b>[보기]</b>로 열어요.</p>` },
+  { tag: 'new', label: '위험예측 지도', view: { run: async P => {
+      await fromMenu(P, 'd_risk', 'safe');
+      await P.tap(R.riskPt, '지점을 눌러 보세요', 'up', [R.riskTog, R.riskLeg]); } },
+    h: '해안 관광지 위험지수를 지도에 색으로',
+    tx: `<p><b>해안 관광지 위험지수(0~100)</b>, 바다 사고 위험 예측 · 선박 혼잡도를 지도에 색으로 보여 줘요(10. 18. 공개).</p>
+<p>왼쪽 위 스위치로 연안 · 해상을 고르고, 날짜를 넘겨 볼 수 있어요.</p>` },
+  { tag: 'result', label: '위험예측 지점 창', view: { run: async P => {
+      P.photo('d_risk'); await P.wait(100);
+      const c = P.card('p3_risk_sheet', { w: 390, at: 'bottom', from: 'up', pad: 0 }); await P.wait(450);
+      P.spot([P.inCard(c, [10, 250, 760, 240])]); } },
+    h: '시간별 위험지수와 그 근거',
+    tx: `<p>지점을 누르면 <b>시간별 위험지수</b>, 지난 2주 선박 교통량, 발효 중 특보, 주변 사고를 안내하고 <b>산출 근거를 PDF</b>로 제공해요.</p>
+<div class="note">지점 창은 공지사항에 올린 화면이에요.</div>` },
+  { tag: 'new', label: '사고이력', view: { run: async P => {
+      P.photo('d_risk'); await P.wait(80); P.photo('d_accship', true); P.crumb('전체 메뉴 › 사고발생 이력 › 사고이력 [선박]'); await P.wait(500);
+      P.spot([R.accFilter, R.accMk1, R.accMk2]); } },
+    h: '사고 71,492건을 지도에',
+    tx: `<p><b>선박사고(2008~2025년)</b>와 <b>인명사고(2009~2024년)</b>를 합쳐 <b>71,492건</b>을 지도에 표시해요(8. 12.~). 마커를 누르면 발생일 · 종류 · 위치 · 관할 해양경찰서가 나와요.</p>` },
+  { tag: 'try', label: '사고분석', view: { run: async P => {
+      P.photo('d_accship'); await P.wait(80); P.photo('d_accstat', true); P.crumb('전체 메뉴 › 사고발생 이력 › 사고분석'); await P.wait(500);
+      await P.tap(R.accCell, '칸을 눌러 보세요', 'up', [R.accLeg]); } },
+    h: '사고가 많은 곳을 칸마다 색으로',
+    tx: `<p>지도를 칸으로 나눠 사고가 많은 곳을 색으로(<b>파랑=적음 → 빨강=많음</b>) 보여 줘요. 칸을 누르면 통계 화면이 열려요.</p>` },
+  { tag: 'result', label: '칸별 통계', view: { run: async P => {
+      P.photo('d_accstat'); await P.rise('d_acccell', 105); await P.wait(150);
+      P.spot([R.accSum, R.accFil]); } },
+    h: '연도별 추이 · 유형 · 원인까지',
+    tx: `<ul><li>연도별 추이, <b>특보 중 사고</b>, 사고 유형·원인 순위, 사망·실종 발생률</li><li>사고 종류 · 기간 · 관할서 · 시간대 · 특보 <b>5가지로 걸러</b> 볼 수 있어요</li></ul>
+<div class="note">지도 배경은 위성지도 대신 기본맵으로 찍었어요.</div>` },
+] },
+
+/* ───────────── 14. 해양안전정보 ② ───────────── */
+{ id: 'safety2', grp: 'Ⅲ. 해양종합정보 탭', icon: '⚓', name: '위험지형 · 금지구역 · 항행경보', isNew: true, title: '해양안전정보 ② — 바위 · 금지구역 · 경보구역 · 항로 · 갯벌', steps: [
+  { tag: 'new', label: '위험지형', view: { run: async P => {
+      P.photo('d_map'); await P.wait(80); P.photo('d_terr', true); P.crumb('전체 메뉴 › 해양안전정보 › 위험지형'); await P.wait(500);
+      P.spot([R.terrTog, R.terrMk]); } },
+    h: '바다 위 · 물속 바위를 종류별로',
+    tx: `<ul><li><b>노출암</b> 4,287개 · <b>갯바위</b> 9,959곳</li><li>물때에 따라 드러났다 잠기는 <b>간출암</b> 1,778개 · <b>세암</b> 658개</li><li>늘 물속에 있는 <b>암암</b> 106개</li></ul>
+<div class="good">간출암이 밀물에 잠기기 <b>3시간 전부터</b> 마커가 빨갛게 깜빡이며 남은 시간을 보여 줘요.</div>` },
+  { tag: 'new', label: '출입통제 · 낚시금지', view: { run: async P => {
+      P.photo('d_terr'); await P.wait(80); P.photo('d_ban', true); P.crumb('전체 메뉴 › 해양안전정보 › 출입통제·낚시금지'); await P.wait(500);
+      P.spot([R.banTog, R.banZone]); } },
+    h: '출입통제구역 · 낚시금지구역',
+    tx: `<p>연안사고예방법 <b>출입통제구역(빨강)</b>과 <b>낚시금지구역 236곳(주황)</b>을 보여 줘요(8. 3.).</p>
+<p>누르면 지정 사유 · 기간 · 대상 · 벌칙 · 문의 전화가 나와요.</p>` },
+  { tag: 'new', label: '항행경보', view: { run: async P => {
+      P.photo('d_ban'); await P.wait(80); P.photo('d_navw', true); P.crumb('전체 메뉴 › 해양안전정보 › 항행경보 현황'); await P.wait(500);
+      P.spot([R.navDate, R.navZ1, R.navZ2, R.navTime]); } },
+    h: '지금 유효한 항행경보 구역만',
+    tx: `<p>선박사고 · 표류물 · <b>해상사격훈련</b> 등 발효 중인 구역을 <b>날짜 · 시각별로 유효한 것만</b> 보여 줘요(8. 3.).</p>` },
+  { tag: 'new', label: '관제구역 · 항로', view: { run: async P => {
+      P.photo('d_navw'); await P.wait(80); P.photo('d_vts', true); P.crumb('전체 메뉴 › 해양안전정보 › 관제구역·항로'); await P.wait(500);
+      P.spot([R.vtsLb]); } },
+    h: 'VTS 관제구역과 관제 채널',
+    tx: `<p>해양경찰청 <b>VTS 관제구역과 관제 채널 · 연락처</b>, 통항분리대 · 지정항로, 한중 · 한일 해양경계를 보여 줘요(8. 3.).</p>` },
+  { tag: 'new', label: '갯벌 수위 예측', view: { run: async P => {
+      P.photo('d_vts'); await P.wait(80); P.photo('d_mud', true); P.crumb('전체 메뉴 › 해양안전정보 › 갯벌 수위 예측'); await P.wait(500);
+      P.spot([R.mudLeg, R.mudTime]); } },
+    h: '갯벌에 물이 빠지고 드는 3일',
+    tx: `<p>서해 · 남해 갯벌에서 <b>3일 동안</b> 물이 얼마나 빠지고 드는지 색으로 보여 줘요(6. 14.). 아래 재생 막대로 시간을 넘겨 봐요.</p>
+<p>표준항 128곳 + 해점 315곳 조석 자료를 써요.</p>` },
+] },
+
+/* ───────────── 15. 해양생활지수 ───────────── */
+{ id: 'life', grp: 'Ⅲ. 해양종합정보 탭', icon: '🏄', name: '해양생활지수 7종', title: '스킨스쿠버 · 갯벌체험 · 해수욕 · 너울이 더해졌어요', steps: [
+  { tag: 'new', label: '스킨스쿠버', view: { run: async P => {
+      P.photo('d_map'); await P.wait(80); P.photo('d_scuba', true); P.crumb('전체 메뉴 › 해양생활지수 › 스킨스쿠버'); await P.wait(500);
+      P.spot([R.scubaLeg, R.scubaMk]); } },
+    h: '스킨스쿠버 지수',
+    tx: `<p>기존 <b>바다낚시 · 서핑 · 바다갈라짐</b>에 4가지를 더해 <b>7종</b>이 됐어요. 전체 메뉴 「해양생활지수」에서 [보기]로 열어요.</p>
+<p><b>스킨스쿠버</b> — 지점별 <b>매우좋음 ~ 매우나쁨</b> 단계(6. 7.)</p>` },
+  { tag: 'new', label: '갯벌체험', view: { run: async P => {
+      P.photo('d_scuba'); await P.wait(80); P.photo('d_flat', true); P.crumb('전체 메뉴 › 해양생활지수 › 갯벌체험'); await P.wait(500);
+      P.spot([R.flatLeg, R.flatMk]); } },
+    h: '갯벌체험 지수',
+    tx: `<p><b>갯벌체험</b> — 지점별 매우좋음 ~ 매우나쁨 단계(6. 7.)</p>
+<p><b>해수욕</b> 지수는 전국 해수욕장 5단계(파고 · 수온 · 기온 · 풍속, 8. 3.) — 개장 해수욕장이 없는 지금은 메뉴에 「개장 해수욕장 없음」으로 잠겨 있어요.</p>` },
+  { tag: 'new', label: '너울', view: { run: async P => {
+      P.photo('d_flat'); await P.wait(80); P.photo('d_swell', true); P.crumb('전체 메뉴 › 해양생활지수 › 너울'); await P.wait(500);
+      P.spot([R.swellLeg]); } },
+    h: '해안선 너울 위험 등급',
+    tx: `<p><b>너울</b> — 해안선을 소해구별 너울 위험 등급(<b>관심 · 주의 · 경계 · 위험</b>) 색으로 보여 줘요(9. 10.).</p>` },
+] },
+
+/* ───────────── 16. 특보 팝업 ───────────── */
+{ id: 'zonepop', grp: 'Ⅲ. 해양종합정보 탭', icon: '📍', name: '특보구역 누르면 특보 팝업', title: '특보 해역을 누르면 팝업 → 그 자리 기상정보로 (11. 23.)', steps: [
+  { tag: 'try', label: '특보 해역 누르기', view: { run: async P => {
+      P.photo('d_zone'); await P.wait(150);
+      await P.tap(R.zonePt, '특보 해역을 눌러 보세요', 'dn'); } },
+    h: '「특보구역·현황」을 켠 지도에서',
+    tx: `<p>특보 해역을 누르면 팝업이 떠요.</p>
+<p>특보 단계는 <b>예비(옅은 색) → 주의보(회색 빗금) → 경보(빨간 빗금)</b> 무늬로 구분해요(5. 3.).</p>
+<p>사용자 개선 요구를 반영한 기능이에요.</p>` },
+  { tag: 'result', label: '특보 팝업', view: { run: async P => {
+      P.photo('d_zone'); await P.wait(100);
+      const c = P.card('p3_zone_popup', { w: 370, from: 'pop' }); await P.wait(400);
+      await P.tap(P.inCard(c, [40, 556, 632, 90]), '[해당 해점 기상정보 보기]', 'dn', [P.inCard(c, [10, 70, 692, 450])]); } },
+    h: '발표 · 발효 · 해제 예정과 🔺 격상 가능성',
+    tx: `<p>팝업에 <b>발표 · 발효 · 해제 예정 시각</b>과 <b>격상 가능성(🔺)</b>이 담겨 있어요.</p>
+<div class="note">팝업은 공지사항에 올린 화면이에요.</div>` },
+  { tag: 'result', label: '그 자리 기상정보', view: { run: async P => {
+      P.photo('d_zone'); await P.rise('d_sheet', 190); await P.wait(150); P.spot([R.sheetCards]); } },
+    h: '그 자리의 파고 · 바람 · 시정으로 바로',
+    tx: `<p>[해당 해점 기상정보 보기]를 누르면 그 자리의 <b>파고 · 바람 · 시정</b> 등 정보창으로 바로 이어져요.</p>` },
+] },
+
+/* ═════════════ Ⅳ. 뉴스·공지·어황 탭 ═════════════ */
+{ id: 'news', grp: 'Ⅳ. 뉴스·공지·어황 탭', icon: '📰', name: '오늘의 뉴스 · 어황정보', isNew: true, title: 'AI가 고른 뉴스 · 어황정보 · 새 공지 게시판 (11. 23.)', steps: [
+  { tag: 'new', label: '오늘의 뉴스', view: { run: async P => {
+      P.photo('d_news'); await P.wait(200);
+      await P.tap(R.newsCard, '기사를 눌러 보세요', 'dn', [R.newsTags]); } },
+    h: '바다에서 일하는 분께 필요한 뉴스만',
+    tx: `<p>바다에서 일하고 활동하는 분께 필요한 뉴스만 <b>AI가 매시간</b> 골라 모아요.</p>
+<ul><li><b>돈 · 처벌 · 의무 · 조업 규칙 · 안전 · 바다 여건 · 갈등 · 제도</b> 꼬리표와 시·도 꼬리표</li><li>임명 · 행사 · 단순 홍보 기사는 싣지 않아요. 최근 30일을 날짜별로 볼 수 있어요.</li></ul>` },
+  { tag: 'result', label: '누르면 요약', view: { run: async P => {
+      P.photo('d_news'); await P.wait(80); P.photo('d_newsopen', true); await P.wait(450);
+      P.tip(R.newsMore, '한 번 더 누르면 원문 기사', 'dn');
+      await P.tap(R.tabFish, '어황정보 탭', 'dn', [R.newsOpen]); P.clearTip(); } },
+    h: '누르면 요약, 한 번 더 누르면 원문',
+    tx: `<p>같은 사건 기사는 <b>한 장으로 묶어</b>(「외 N건」) 보여 줘요. 누르면 <b>요약</b>, 한 번 더 누르면 <b>원문 기사</b>가 열려요.</p>
+<div class="note">뉴스 요약은 AI가 만들어서 화면에 그 사실을 밝히고 원문 확인을 안내해요.</div>` },
+  { tag: 'new', label: '어황정보', view: { run: async P => {
+      P.photo('d_newsopen'); await P.wait(80); P.photo('d_fish', true); await P.wait(450);
+      await P.tap(R.fishItem, '눌러 보세요', 'dn', [R.fishTags]); } },
+    h: '국립수산과학원 어황정보',
+    tx: `<p>국립수산과학원 어황정보(주간 해어황 등)를 <b>매시간</b> 확인해 가져오고, <b>동해 · 서해 · 남해 · 전국</b> 꼬리표를 붙여요.</p>` },
+  { tag: 'result', label: '어황 원문', view: { run: async P => {
+      P.photo('d_fish'); await P.wait(80);
+      const c = P.card('p4_fish_view', { w: 372, at: 'bottom', from: 'up', pad: 8 }); await P.wait(450);
+      P.spot([P.inCard(c, [10, 110, 736, 80])]); P.tip(P.inCard(c, [10, 110, 736, 80]), 'PDF 받기 · 원문 보기', 'dn'); } },
+    h: '누르면 원문이 그림으로',
+    tx: `<p>누르면 원문이 <b>그림으로</b> 열리고, <b>PDF 받기 · 원문 보기</b>도 돼요.</p>
+<div class="note">공지사항에 올린 화면이에요.</div>` },
+  { tag: 'result', label: '공지 게시판', view: { run: async P => {
+      P.photo('d_fish'); await P.wait(80); P.photo('d_notice', true); await P.wait(450);
+      P.spot([R.noticeTabs, R.noticeList]); } },
+    h: '공지 게시판도 새 단장',
+    tx: `<ul><li>글이 화면을 꽉 채우고, 제목 · 댓글 칸이 고정돼요.</li><li>패치노트 맨 위에 <b>「📋 한눈에 보기」</b> 요약을 둬요.</li><li>새 글이 있으면 칸과 아래 탭에 <b>N</b> 표시, 당겨서 새로고침</li></ul>` },
+] },
 ];
+
 
 /* ───────────── 장면 도우미(앱 화면 조각 다루기) ───────────── */
 const Q = ['낚시어선에서 승객이 구명조끼를 안 입으면 과태료가 얼마인가요?', '낚시어선업 신고를 하려면 어떤 서류가 필요한가요?'];
-// 앱의 생각 중 문구(client/js/ai-chat/ai_chat.js 의 STEPS, 850ms 마다 다음 문구)
+// 앱의 생각 중 문구(client/js/ai-chat/ai_chat.js 의 STEPS — 앱은 850ms 마다 바꾸지만 체험판은 빠르게 480ms)
 const THINK = ['생각하고 있습니다', '관련 법령을 찾고 있습니다', '조문 구조를 확인하고 있습니다', '답변을 정리하고 있습니다'];
 let _rows = null;
 function chatRows() {   // 0 첫 인사 · 1 질문1 · 2 답변1 · 3 질문2 · 4 답변2 (실제 앱이 그린 말풍선)
@@ -433,15 +815,14 @@ const citeOf = (bub, label) => [...bub.querySelectorAll('.nrya-cite')].find(e =>
 async function ask(P, c, k, quick) {
   c.input.value = '';
   c.body.insertAdjacentHTML('beforeend', chatRows()[1 + k * 2]); P.pop(c.body.lastElementChild); P.toBottom(c.body);
-  await P.wait(350);
+  await P.wait(220);
   c.body.insertAdjacentHTML('beforeend', thinkRow()); const tr = c.body.lastElementChild; P.pop(tr); P.toBottom(c.body);
-  c.orb.classList.add('nrya-think'); P.showFast();
+  c.orb.classList.add('nrya-think');
   const ts = tr.querySelector('.nrya-ts');
-  for (let i = 1; i < (quick ? 3 : THINK.length + 1); i++) { await P.wait(850); if (i < THINK.length) ts.textContent = THINK[i]; }
+  for (let i = 1; i < (quick ? 3 : THINK.length + 1); i++) { await P.wait(quick ? 320 : 480); if (i < THINK.length) ts.textContent = THINK[i]; }
   tr.remove(); c.orb.classList.remove('nrya-think');
   c.body.insertAdjacentHTML('beforeend', chatRows()[2 + k * 2]);
-  await P.stream(c.body, c.body.lastElementChild.querySelector('.nrya-kbub'), quick ? 260 : 95);
-  P.hideFast();
+  await P.stream(c.body, c.body.lastElementChild.querySelector('.nrya-kbub'), quick ? 700 : 320);
 }
 function openPop(P, c, part, veil) {
   const ov = c.app.querySelector('#nrya-overlays');
@@ -456,6 +837,12 @@ function menuOpen(P, animate) {
   const app = P.app(PARTS.menu, 'om-mode om-here' + (animate ? '' : ' om-open'));
   if (animate) P.frame().then(() => app.classList.add('om-open'));
   return app;
+}
+// 전체 메뉴(그 칸까지 내린 상태)가 닫히며 지도가 사진 img 로 바뀐다 — 「[보기]를 누른 뒤」 장면
+async function fromMenu(P, img, folder) {
+  P.photo('d_map'); const app = menuOpen(P, false);
+  const f = app.querySelector(`.om-folder[data-folder="${folder}"]`); P.scrollIn(app.querySelector('.om-body'), f, 6, true);
+  await P.wait(100); app.classList.remove('om-open'); P.photo(img, true); await P.wait(500); P.app('');
 }
 // ☆ → ★ 로 바꾸고 그 줄을 즐겨찾기 칸으로 날려 보낸다(앱은 메뉴를 다시 그려 같은 결과가 된다)
 async function favZone(P, app, instant) {
@@ -539,21 +926,22 @@ function makePhone(host, run) {
     spot(list) { spots = (list || []).filter(Boolean); if (!spots.length && svg) { const s = svg; svg = null; s.style.opacity = 0; setTimeout(() => s.remove(), 450); } },
     tip(t, text, dir = 'up') { P.clearTip(); const el = document.createElement('div'); el.className = 'tip'; el.textContent = text; fx.appendChild(el); tipT = { t, el, tip: el, dir }; place(tipT); },
     clearTip() { if (tipT) { tipT.el.remove(); tipT = null; } },
-    // 누를 자리: 빛나는 테두리 + 손가락 + 말풍선. 누르면 풀린다.
-    tap(t, text, dir = 'up') {
+    // 누를 자리: 빛나는 테두리 + 손가락 + 말풍선(extra = 함께 밝혀 둘 자리). 단계의 맨 끝에만 쓴다.
+    // 화면 어디를 눌러도 이 자리를 누른 것으로 친다(체험판 규칙: 화면을 누르면 다음으로).
+    tap(t, text, dir = 'up', extra = []) {
       return new Promise((res, rej) => {
         if (!alive()) return rej(STALE);
-        P.clearTip(); P.spot([t]);
+        P.spot([t, ...extra]);
         const el = document.createElement('div'); el.className = 'tap'; el.innerHTML = '<i class="rip"></i><i class="rip b"></i>' + HAND; fx.appendChild(el);
         const tip = document.createElement('div'); tip.className = 'tip'; tip.textContent = text; fx.appendChild(tip);
         tapT = { t, el, tip, dir, kind: 'tap' }; place(tapT);
-        el.onclick = () => { el.remove(); tip.remove(); tapT = null; P.spot([]); P.ripple(t); alive() ? res() : rej(STALE); };
+        setWait(() => { el.remove(); tip.remove(); tapT = null; P.clearTip(); P.spot([]); P.ripple(t); P.tapped = true; alive() ? res() : rej(STALE); });
       });
     },
     ripple(t) { const r = rectOf(t); if (!r) return; const d = document.createElement('div'); d.style.cssText = `position:absolute;left:${r.x + r.w / 2 - 20}px;top:${r.y + r.h / 2 - 20}px;width:40px;height:40px;border-radius:50%;background:rgba(255,255,255,.6);pointer-events:none`; fx.appendChild(d); d.animate([{ transform: 'scale(.3)', opacity: 1 }, { transform: 'scale(1.8)', opacity: 0 }], { duration: 450 }).onfinish = () => d.remove(); },
     async press(t) { P.ripple(t); await wait(200); },
     // 입력칸에 한 글자씩
-    async type(input, text, cps = 14) {
+    async type(input, text, cps = 32) {
       input.value = '';
       for (const ch of text) { input.value += ch; input.scrollLeft = input.scrollWidth; await wait(1000 / cps); }
     },
@@ -579,15 +967,13 @@ function makePhone(host, run) {
         }
       }
       tail.forEach((e, j) => { e.style.display = ''; e.animate([{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }], { duration: 350, delay: j * 90, fill: 'backwards' }); });
-      box.scrollTop = box.scrollHeight; await wait(400);
+      box.scrollTop = box.scrollHeight; await wait(150);
     },
-    showFast() { if (fx.querySelector('.fast')) return; const b = document.createElement('button'); b.className = 'fast'; b.textContent = '⏩ 빨리 보기'; b.style.pointerEvents = 'auto'; b.onclick = () => { FAST = true; b.remove(); }; fx.appendChild(b); },
-    hideFast() { const b = fx.querySelector('.fast'); if (b) b.remove(); FAST = false; },
     // 스크롤 상자 안의 요소를 위에서 off 만큼 아래에 오게(instant 면 바로)
     scrollIn(box, el, off = 100, instant) {
       const top = box.scrollTop + (el.getBoundingClientRect().top - box.getBoundingClientRect().top) / k() - off;
       if (instant) { box.scrollTop = top; return Promise.resolve(); }
-      return P.smooth(box, top, 700);
+      return P.smooth(box, top, 450);
     },
     smooth(box, to, ms) {
       to = Math.max(0, Math.min(to, box.scrollHeight - box.clientHeight));
@@ -612,13 +998,38 @@ function makePhone(host, run) {
       const lid = document.createElement('div');
       lid.style.cssText = `position:absolute;left:0;top:${y}px;width:390px;height:${844 - y}px;background:url(${IMG[a]}) 0 -${y}px / 390px auto no-repeat;z-index:3;box-shadow:0 -8px 18px rgba(0,0,0,.45)`;
       cnt.appendChild(lid);
-      lid.animate([{ transform: 'none' }, { transform: `translateY(${844 - y + 30}px)` }], { duration: FAST ? 1 : 900, easing: 'cubic-bezier(.5,0,.2,1)', fill: 'forwards' });
-      await wait(950); lid.remove();
+      lid.animate([{ transform: 'none' }, { transform: `translateY(${844 - y + 30}px)` }], { duration: FAST ? 1 : 550, easing: 'cubic-bezier(.5,0,.2,1)', fill: 'forwards' });
+      await wait(580); lid.remove();
     },
+    // 아래에서 올라오는 정보창: 사진 b 의 y 아래 부분이 밀려 올라와 화면이 b 가 된다
+    async rise(b, y = 190) {
+      const lid = document.createElement('div');
+      lid.style.cssText = `position:absolute;left:0;top:${y}px;width:390px;height:${844 - y}px;background:url(${IMG[b]}) 0 -${y}px / 390px auto no-repeat;z-index:3;box-shadow:0 -8px 18px rgba(0,0,0,.45)`;
+      screen.appendChild(lid);
+      lid.animate([{ transform: `translateY(${844 - y}px)` }, { transform: 'none' }], { duration: FAST ? 1 : 400, easing: 'cubic-bezier(.2,.8,.2,1)' });
+      await wait(410); P.photo(b); lid.remove();
+    },
+    // 사진 한 장을 화면 위 카드로 띄운다. o = {w 폭, at 'center'|'top'|'bottom', from 'pop'|'up'|'top', dim 뒤를 어둡게(기본 예), pad 가장자리 여백}
+    card(key, o = {}) {
+      const w = o.w || 360, d = document.createElement('div');
+      d.className = `cardw ${o.at || ''} ${o.dim === false ? '' : 'dim'}`; d.style.padding = (o.pad ?? 16) + 'px 0';
+      d.innerHTML = `<img class="${o.from || 'pop'}" src="${IMG[key]}" style="width:${w}px" alt="">`;
+      screen.appendChild(d); P.frame().then(() => d.classList.add('on'));
+      return d.firstElementChild;
+    },
+    // 카드 사진 안의 자리(원본 사진 픽셀 [x,y,w,h]) — 밝히기·누르기에 쓴다
+    inCard(img, [x, y, w, h]) {
+      return { getBoundingClientRect: () => { const a = img.getBoundingClientRect(), q = a.width / (img.naturalWidth || 1); return new DOMRect(a.left + x * q, a.top + y * q, w * q, h * q); } };
+    },
+    // 휴대폰 홈 화면(설명용 그림) · 그 위 알림 한 줄
+    home() { cnt.innerHTML = '<div class="home"><b>12:00</b><span>12월 8일 화요일</span></div>'; },
+    noti(text) { const n = document.createElement('div'); n.className = 'noti'; n.innerHTML = `<span class="ico">SEA</span><div><b>SEA:GNAL · 지금</b><p>${text}</p></div>`; screen.appendChild(n); P.frame().then(() => n.classList.add('on')); return n; },
+    // 메뉴에서 어디를 눌러 왔는지 아래에 잠깐 보여 준다(예: 전체 메뉴 › 해양안전정보 › 위험지형)
+    crumb(text) { const c = document.createElement('div'); c.className = 'crumb'; c.textContent = text; screen.appendChild(c); setTimeout(() => c.remove(), 2700); },
     stop() { cancelAnimationFrame(raf); },
   };
-  // 체험판에서는 링크(서식 받기·전화·PDF)를 실제로 열지 않는다
-  app.addEventListener('click', e => { if (e.target.closest('a')) { e.preventDefault(); P.toast('체험판에서는 실제로 내려받거나 전화를 걸지 않아요'); } }, true);
+  // 체험판에서는 링크(서식 받기·전화·PDF)를 실제로 열지 않는다(누르면 다음 단계로 넘어갈 뿐)
+  app.addEventListener('click', e => { if (e.target.closest('a')) e.preventDefault(); }, true);
   return P;
 }
 
@@ -636,18 +1047,38 @@ function renderNav() {
   $('#nav').querySelectorAll('button').forEach(b => { b.onclick = () => go(+b.dataset.i, 0); });
 }
 
+/* 누름 규칙(한 가지): 화면을 누르면 —
+   ① 누를 자리를 기다리는 중이면 그 자리를 누른 것으로 치고 다음 단계로
+   ② 장면이 아직 움직이는 중이면 남은 움직임을 빨리 끝낸다(그 단계의 마지막 모습에서 멈춤)
+   ③ 장면이 다 끝났으면 다음 단계로
+   아래 ◀ ▶ 는 바로 앞 · 다음 단계(= 누르는 단위 하나)로 간다. */
+let T0 = 0;
+function setWait(fn) { WAIT = { fn }; hint(); }
+function hint() {
+  const h = $('#hint'), lastAll = fi === FEATURES.length - 1 && si === FEATURES[fi].steps.length - 1;
+  if (WAIT) { h.className = 'go'; h.textContent = lastAll ? '마지막 단계예요 · 왼쪽에서 다른 기능을 골라 보세요' : '👆 화면을 누르면 다음으로'; }
+  else { h.className = 'busy'; h.textContent = '⏩ 누르면 빨리 넘어가요'; }
+}
+$('#stage').addEventListener('click', () => {
+  if (performance.now() - T0 < 250) return;   // 앞 단계에서 연달아 누른 것은 무시
+  if (WAIT) { const f = WAIT.fn; WAIT = null; f(); }
+  else if (!FAST) { FAST = true; hint(); }
+});
+
 function renderStage() {
   const st = FEATURES[fi].steps[si], v = st.view, stage = $('#stage');
-  phones.forEach(p => p.stop()); phones = []; FAST = false; const run = ++RUN;
-  if (v.diagram) { stage.innerHTML = `<div class="dg">${v.diagram()}</div>`; return; }
+  phones.forEach(p => p.stop()); phones = []; FAST = false; WAIT = null; T0 = performance.now(); const run = ++RUN;
+  const done = () => { if (run === RUN) setWait(next); };
+  if (v.diagram) { stage.innerHTML = `<div class="dg">${v.diagram()}</div>`; done(); return; }
   const list = v.pair || [v];
   stage.innerHTML = list.map(x => `<div class="pcol">${x.cap ? `<div class="pcap ${/전/.test(x.cap) ? 'old' : 'now'}">${x.cap}</div>` : ''}<div class="pbox"></div></div>`).join('');
   stage.querySelectorAll('.pbox').forEach((box, i) => {
     const P = makePhone(box, run); phones.push(P);
     const x = list[i];
-    if (x.run) x.run(P).catch(e => { if (e !== STALE) console.error(e); });
-    else { P.photo(x.img); setTimeout(() => { if (P.alive()) P.spot(x.spots); }, 350); }
+    if (x.run) { hint(); x.run(P).then(() => { if (!P.alive()) return; if (P.tapped) next(); else done(); }).catch(e => { if (e !== STALE) console.error(e); }); }
+    else { P.photo(x.img); setTimeout(() => { if (P.alive()) P.spot(x.spots); }, 250); }
   });
+  if (!list.some(x => x.run)) done();
   fitPhones();
 }
 
