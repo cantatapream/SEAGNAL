@@ -293,7 +293,11 @@ router.get('/api/ocean/khoa-wms', async (req, res) => {
         //   (단건 3/3 · 동시 10건 2회차 모두 200, 2026-09-22 실측). 넘겨짚지 않으려면
         //   **실패한 자리가 까닭을 말해야 한다**(G-40 과 같은 마디).
         //   `e.cause.code` 가 진짜 이름이다(UND_ERR_SOCKET·ECONNRESET·ETIMEDOUT …).
-        const cause = e && e.cause ? (e.cause.code || e.cause.message || '') : '';
+        //   ⚠`AbortSignal.timeout` 이 던지는 TimeoutError 는 `cause` 가 없다 — 그때는 **오류 이름**을 까닭으로 적는다(2026-12-08).
+        //     종전 본문은 `proxy error: The operation was aborted due to timeout` 뿐이라 V4 게이트(simulate.classify5xx)가
+        //     바깥길 끊김인지 가르지 못하고 「진짜 5xx」로 세었다(PR #1686 머리 — 같은 코드가 본선에서는 통과).
+        //     우리 코드의 터짐도 이름(TypeError 등)이 실리지만 게이트는 바깥길 이름만 봐준다(검사 test_gate_5xx_class ⑥).
+        const cause = e && e.cause ? (e.cause.code || e.cause.message || '') : (e && e.name && e.name !== 'Error' ? e.name : '');
         const why = String(e && e.message || e) + (cause ? ' (' + cause + ')' : '');
         console.error('[KHOA-WMS proxy] error:', why, '· layer=' + String(req.query.layer || ''));
         // 본문은 브라우저의 <img> 가 받아 화면에 안 보인다 — 진단용으로만 쓰인다.
