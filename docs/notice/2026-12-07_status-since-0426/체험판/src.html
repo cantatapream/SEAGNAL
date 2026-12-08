@@ -1,0 +1,338 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SEA:GNAL 새 기능 둘러보기</title>
+<!--
+  SEA:GNAL 새 기능 체험판 — 원본 틀(src.html). 이 파일을 직접 열지 말고 build.py 로 만든
+  「SEAGNAL_새기능_체험.html」(사진을 파일 안에 넣은 한 파일)을 연다.
+  [구성] 왼쪽 기능 목록 · 가운데 휴대폰 화면(또는 구조도) · 오른쪽 설명 · 아래 단계 버튼
+  [기능 더하기] 아래 FEATURES 배열에 기능 하나 = 객체 하나. 단계(steps)마다
+    img(사진 키) · scroll(긴 화면에서 보여 줄 높이) · hl(빨간 점선 [x,y,폭,높이]) · tap(누를 자리, 누르면 다음 단계)
+    · diagram(휴대폰 대신 보여 줄 구조도 HTML) · overlay(화면 위에 띄울 작은 창 사진) 를 적는다.
+    좌표는 모두 휴대폰 화면 폭 390 기준 픽셀이다.
+-->
+<style>
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body { font-family: 'Pretendard', 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif; background: #eef2f7; color: #1b2430; word-break: keep-all; overflow: hidden; }
+#app { display: grid; grid-template-columns: 270px 1fr 400px; grid-template-rows: 64px 1fr; height: 100vh; }
+header { grid-column: 1 / 4; background: linear-gradient(90deg, #0b2a5b, #13508f); color: #fff; display: flex; align-items: center; padding: 0 24px; gap: 14px; }
+header .logo { font-weight: 900; font-size: 22px; letter-spacing: 1px; }
+header .sub { opacity: .85; font-size: 15px; }
+header .help { margin-left: auto; font-size: 13px; opacity: .8; }
+nav { background: #fff; border-right: 1px solid #d7dee8; overflow-y: auto; padding: 14px 10px; }
+nav .grp { font-size: 12.5px; font-weight: 800; color: #6b7a90; margin: 12px 8px 6px; }
+nav button { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; border: 0; background: none; padding: 11px 10px; border-radius: 10px; font: inherit; font-size: 15px; cursor: pointer; color: #1b2430; }
+nav button:hover { background: #f0f4fa; }
+nav button.on { background: #e3edfb; color: #0b4fa3; font-weight: 800; }
+nav button .ic { width: 30px; height: 30px; border-radius: 8px; background: #edf1f7; display: grid; place-items: center; font-size: 16px; flex: none; }
+nav button.on .ic { background: #0b4fa3; color: #fff; }
+nav .new { font-size: 10.5px; font-weight: 800; color: #fff; background: #e8590c; border-radius: 6px; padding: 1px 5px; margin-left: auto; }
+main { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; overflow: hidden; padding: 10px; }
+#stage { flex: 1; width: 100%; display: flex; align-items: center; justify-content: center; min-height: 0; position: relative; }
+#bar { display: flex; align-items: center; gap: 10px; padding: 8px 0 4px; }
+#bar button.nv { border: 0; background: #0b4fa3; color: #fff; font: inherit; font-size: 15px; font-weight: 700; padding: 9px 18px; border-radius: 22px; cursor: pointer; }
+#bar button.nv:disabled { background: #b8c4d4; cursor: default; }
+#dots { display: flex; gap: 6px; }
+#dots i { width: 11px; height: 11px; border-radius: 50%; background: #c3cddb; cursor: pointer; }
+#dots i.on { background: #0b4fa3; transform: scale(1.25); }
+/* 휴대폰 */
+.phone { position: absolute; left: 50%; top: 50%; width: 414px; height: 868px; border-radius: 46px; background: #10151d; padding: 12px; box-shadow: 0 20px 50px rgba(10, 30, 60, .35), inset 0 0 0 2px #2a3442; transform-origin: center center; }
+.screen { width: 390px; height: 844px; border-radius: 34px; overflow: hidden; position: relative; background: #0d1626; }
+.scr { position: absolute; inset: 0; overflow-y: auto; overflow-x: hidden; scrollbar-width: thin; }
+.cnt { position: relative; width: 390px; }
+.cnt > img.shot { display: block; width: 390px; }
+.hl { position: absolute; border: 3px dashed #ff2b2b; border-radius: 10px; box-shadow: 0 0 0 3px rgba(255, 43, 43, .18); pointer-events: none; animation: hlin .5s ease; }
+@keyframes hlin { from { opacity: 0; transform: scale(1.08); } to { opacity: 1; transform: none; } }
+.tap { position: absolute; border-radius: 12px; cursor: pointer; border: 3px solid #ffb300; background: rgba(255, 179, 0, .16); animation: pulse 1.4s infinite; }
+@keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(255, 179, 0, .75); } 70% { box-shadow: 0 0 0 14px rgba(255, 179, 0, 0); } 100% { box-shadow: 0 0 0 0 rgba(255, 179, 0, 0); } }
+.tip { position: absolute; background: #ffb300; color: #1b1300; font-weight: 800; font-size: 13px; padding: 5px 10px; border-radius: 8px; white-space: nowrap; pointer-events: none; box-shadow: 0 3px 8px rgba(0, 0, 0, .3); }
+.tip::after { content: ''; position: absolute; left: 50%; margin-left: -6px; border: 6px solid transparent; }
+.tip.up::after { top: 100%; border-top-color: #ffb300; }
+.tip.dn::after { bottom: 100%; border-bottom-color: #ffb300; }
+.dim { position: absolute; inset: 0; background: rgba(0, 0, 0, .55); display: flex; align-items: center; justify-content: center; }
+.dim img { width: 330px; border-radius: 14px; box-shadow: 0 10px 30px rgba(0, 0, 0, .5); }
+.patch { position: absolute; background: #e9edf3; border: 2px dashed #8a97a8; border-radius: 8px; color: #3c4858; font-size: 13px; line-height: 1.5; display: flex; align-items: center; justify-content: center; text-align: center; padding: 10px; }
+.scrollhint { white-space: nowrap; position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); background: rgba(11, 79, 163, .92); color: #fff; font-size: 12.5px; font-weight: 700; padding: 5px 12px; border-radius: 14px; pointer-events: none; animation: bob 1.6s infinite; }
+@keyframes bob { 50% { transform: translate(-50%, -5px); } }
+/* 구조도 */
+.dg { background: #fff; border-radius: 18px; box-shadow: 0 10px 30px rgba(10, 30, 60, .15); padding: 26px 30px; width: min(880px, 96%); max-height: 100%; overflow: auto; }
+.dg h3 { margin: 0 0 16px; font-size: 20px; }
+.flow { display: flex; align-items: stretch; gap: 10px; margin: 10px 0; }
+.flow .bx { flex: 1; border: 2px solid #9fb3cf; background: #f5f8fc; border-radius: 12px; padding: 12px 10px; text-align: center; font-size: 15px; line-height: 1.45; opacity: 0; animation: bxin .45s ease forwards; }
+.flow .ar { align-self: center; font-size: 26px; color: #6a84a8; opacity: 0; animation: bxin .3s ease forwards; }
+@keyframes bxin { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+.bx small { display: block; color: #66758a; font-size: 12.5px; margin-top: 3px; }
+.bx.dk { background: #0b4fa3; border-color: #0b4fa3; color: #fff; }
+.bx.dk small { color: #d6e4f7; }
+.bx.bad { background: #fff0f0; border-color: #e35d5d; }
+.bx.good { background: #ecf8ef; border-color: #3c9a55; }
+.bx.ai { background: #f5edfd; border-color: #8a4fc4; }
+.cmp { width: 100%; border-collapse: collapse; margin-top: 16px; font-size: 15px; opacity: 0; animation: bxin .5s ease forwards; }
+.cmp th, .cmp td { border: 1px solid #c9d3e0; padding: 9px 12px; text-align: center; }
+.cmp th { background: #eaf0f8; }
+.big { font-size: 26px; font-weight: 900; color: #d9480f; }
+/* 설명 */
+aside { background: #fff; border-left: 1px solid #d7dee8; display: flex; flex-direction: column; min-height: 0; }
+#desc { padding: 22px 24px 10px; overflow-y: auto; flex: 1; }
+.ftitle { font-size: 13px; color: #6b7a90; font-weight: 700; margin-bottom: 4px; }
+.chip { display: inline-block; font-size: 13px; font-weight: 800; color: #fff; padding: 3px 11px; border-radius: 12px; margin-bottom: 8px; }
+.c-before { background: #7b8494; } .c-after { background: #0b6fd6; } .c-try { background: #e8890c; } .c-result { background: #2f9e44; } .c-new { background: #7b3fc4; } .c-how { background: #0b2a5b; }
+#desc h2 { margin: 2px 0 12px; font-size: 22px; line-height: 1.35; }
+#desc .tx { font-size: 15.5px; line-height: 1.75; }
+#desc .tx p { margin: 0 0 10px; }
+#desc .tx ul { margin: 0 0 10px; padding-left: 20px; }
+#desc .tx li { margin-bottom: 5px; }
+#desc .tx b { color: #0b4fa3; }
+#desc .tx .good { background: #ecf8ef; border-left: 4px solid #2f9e44; padding: 8px 12px; border-radius: 6px; margin: 10px 0; }
+#desc .tx .note { background: #fff8e1; border-left: 4px solid #e8a30c; padding: 8px 12px; border-radius: 6px; font-size: 13.5px; color: #5b4a17; margin: 10px 0; }
+#desc .tx .do { background: #fff3e0; border: 1px dashed #e8890c; padding: 8px 12px; border-radius: 8px; font-weight: 700; color: #a85a00; margin: 10px 0; }
+#steps { border-top: 1px solid #e3e8ef; padding: 10px 16px 14px; max-height: 42%; overflow-y: auto; }
+#steps .h { font-size: 12.5px; font-weight: 800; color: #6b7a90; margin: 0 6px 6px; }
+#steps button { display: flex; gap: 8px; align-items: center; width: 100%; border: 0; background: none; font: inherit; font-size: 14px; text-align: left; padding: 7px 8px; border-radius: 8px; cursor: pointer; color: #3a4658; }
+#steps button:hover { background: #f2f5f9; }
+#steps button.on { background: #e3edfb; color: #0b4fa3; font-weight: 800; }
+#steps button .n { width: 22px; height: 22px; border-radius: 50%; background: #dfe6ef; display: grid; place-items: center; font-size: 12px; flex: none; }
+#steps button.on .n { background: #0b4fa3; color: #fff; }
+#steps button .t { font-size: 11px; font-weight: 800; padding: 1px 6px; border-radius: 6px; color: #fff; flex: none; }
+.foot { font-size: 11.5px; color: #8692a3; padding: 6px 24px 12px; }
+</style></head><body>
+<div id="app">
+  <header><span class="logo">SEA:GNAL</span><span class="sub">새 기능 둘러보기 · 2026년 4월 ~ 12월 업데이트</span><span class="help">◀ ▶ 버튼 또는 키보드 ← → 로 넘겨 보세요 · 화면의 <b style="color:#ffd166">노란 테두리</b>를 누르면 실제처럼 움직여요</span></header>
+  <nav id="nav"></nav>
+  <main><div id="stage"></div><div id="bar"><button class="nv" id="prev">◀ 이전</button><div id="dots"></div><button class="nv" id="next">다음 ▶</button></div></main>
+  <aside><div id="desc"></div><div id="steps"></div><div class="foot">화면은 2026. 12. 8. 실제 앱에서 찍은 사진이에요. 앱을 여는 시각에 따라 특보·숫자는 다르게 보여요.</div></aside>
+</div>
+<script>
+const IMG = /*IMAGES*/{};
+const CHIP = { before: ['변경 전', 'c-before'], after: ['변경 후', 'c-after'], try: ['눌러 보기', 'c-try'], result: ['결과', 'c-result'], new: ['새 기능', 'c-new'], how: ['이렇게 돌아가요', 'c-how'] };
+
+// 구조도에서 상자가 차례로 나타나도록 지연 시간을 붙인다
+const flow = (items, base = 0) => '<div class="flow">' + items.map((it, i) => {
+  const d = (base + i * 0.22).toFixed(2);
+  return it === '→' ? `<span class="ar" style="animation-delay:${d}s">➜</span>` : `<div class="bx ${it[1] || ''}" style="animation-delay:${d}s">${it[0]}</div>`;
+}).join('') + '</div>';
+
+const FEATURES = [
+/* ───────────── 1. 새 메뉴 구성 ───────────── */
+{ id: 'menu', grp: 'Ⅰ. 화면 구성', icon: '🧭', name: '새 메뉴 구성', title: '하단 탭 4개 → 3개, 지도 버튼은 「전체 메뉴」 하나로', steps: [
+  { tag: 'before', label: '4월의 하단 탭', img: 'old_start', hl: [0, 782, 390, 62],
+    h: '4월에는 아래 탭이 4개였어요',
+    tx: `<p>앱 맨 아래에 <b>특보정보 · 해양종합정보 · 해양생활 · 공지사항</b> 4개의 탭이 있었어요.</p>
+<p>비슷한 정보가 여러 탭에 나뉘어 있어서, 필요한 화면을 찾으려면 탭을 여러 번 옮겨 다녀야 했어요.</p>
+<div class="note">4월 버전 앱을 다시 띄워 찍은 화면이에요(특보 숫자는 촬영한 날의 것).</div>` },
+  { tag: 'after', label: '지금의 하단 탭', img: 'start', hl: [0, 782, 390, 62], tap: { r: [132, 786, 126, 56], tip: '해양종합정보를 눌러 보세요', dir: 'up' },
+    h: '지금은 탭이 3개로 줄었어요',
+    tx: `<ul><li><b>특보정보</b> — 그대로</li><li><b>해양종합정보</b> — 지도 화면. 예전 「해양생활」 탭의 기능(바다낚시·서핑 지수 등)과 새로 생긴 해양안전 기능이 모두 이 안의 「전체 메뉴」로 들어왔어요.</li><li><b>뉴스·공지·어황</b> — 공지사항에 AI가 고른 오늘의 뉴스와 어황정보가 더해졌어요.</li></ul>
+<div class="good">예전 기능은 하나도 없어지지 않았어요. 자리만 한곳으로 모았어요.</div>
+<div class="do">👉 화면에서 노란 테두리(해양종합정보)를 눌러 보세요.</div>` },
+  { tag: 'before', label: '4월의 지도 화면', img: 'old_map', hl: [336, 4, 52, 392],
+    h: '4월에는 지도 오른쪽에 버튼이 줄지어 있었어요',
+    tx: `<p>파고·풍향·주요지점·기상부이·CCTV… 보고 싶은 정보마다 버튼이 하나씩 있어서 <b>지도 오른쪽을 버튼이 가렸어요.</b></p>
+<p>버튼 그림만으로는 무엇인지 알아보기도 어려웠어요.</p>
+<div class="note">4월 1차 보고 자료에 실린 화면이에요.</div>` },
+  { tag: 'after', label: '지금의 지도 화면', img: 'map', hl: [280, 58, 104, 46], tap: { r: [280, 58, 104, 46], tip: '「전체 메뉴」를 눌러 보세요', dir: 'dn' },
+    h: '버튼들이 「전체 메뉴」 하나로 들어갔어요',
+    tx: `<p>오른쪽 위 <b>[전체 메뉴]</b> 버튼 하나만 남겨 <b>지도를 넓게</b> 볼 수 있어요.</p>
+<div class="do">👉 [전체 메뉴]를 눌러 보세요.</div>` },
+  { tag: 'try', label: '전체 메뉴 열기', img: 'menu', hl: [158, 138, 230, 640], tap: { r: [352, 220, 34, 34], tip: '☆ 를 눌러 보세요', dir: 'dn' },
+    h: '전체 메뉴는 네 칸으로 나뉘어요',
+    tx: `<ul><li><b>즐겨찾기</b> — 자주 쓰는 것만 모아 둬요</li><li><b>해양기상정보</b> — 특보구역, 파고, 바람, 해류, 조석, 천기… <small>(스위치로 켜고 꺼요)</small></li><li><b>해양안전정보</b> — 항행경보, 위험예측, 사고이력, 위험지형… <small>([보기]로 열어요)</small></li><li><b>해양생활지수</b> — 바다낚시, 서핑, 스킨스쿠버, 해수욕, 갯벌체험…</li></ul>
+<p>파고·바람처럼 겹쳐 보기 어려운 정보는 <b>한 번에 하나만</b> 켜지고, 켠 정보에 맞춰 <b>배경지도가 알아서 바뀌어요.</b></p>
+<div class="do">👉 「특보구역·현황」 줄 끝의 ☆ 를 눌러 보세요.</div>` },
+  { tag: 'result', label: '즐겨찾기에 모임', img: 'fav', hl: [158, 60, 230, 270],
+    h: '☆ 를 누른 기능이 맨 위 「즐겨찾기」에 모여요',
+    tx: `<p>☆ 를 누르면 별이 노랗게 바뀌고, 그 기능이 <b>맨 위 즐겨찾기 칸</b>으로 올라가요. 다음부터는 메뉴를 열자마자 바로 켤 수 있어요.</p>
+<p>즐겨찾기는 <b>내 휴대폰에 저장</b>돼서 앱을 껐다 켜도 그대로 남아요.</p>
+<div class="note">이 화면은 즐겨찾기 4개(특보구역·현황, 조석, 항행경보 현황, 사고분석)를 담고 「특보구역·현황」을 켠 모습이에요.</div>` },
+] },
+
+/* ───────────── 2. 특보 통보문 ───────────── */
+{ id: 'bulletin', grp: 'Ⅱ. 특보정보', icon: '⚡', name: '더 빨라진 특보 알림', title: '기상청 「특보 통보문」 원문을 직접 읽어요', steps: [
+  { tag: 'before', label: '예전 방식', diagram: () => `<h3>예전: 다른 사이트에 실린 뒤에야 알 수 있었어요</h3>
+${flow([['기상청<br>특보 발표'], '→', ['해양기상정보포털<br>특보 화면'], '→', ['SEA:GNAL 서버가<br>그 화면을 옮겨 옴'], '→', ['앱 화면 · 푸시']])}
+${flow([['⏱ 포털에 실린 다음에야 알 수 있어 <b>늦었어요</b>', 'bad'], ['⚠ 포털 자료가 잠깐 사라졌다 돌아오면<br>실제로 없던 「해제」·「발표」 알림이 가기도 했어요', 'bad']], 1.4)}`,
+    h: '예전에는 한 단계를 더 거쳐서 늦었어요',
+    tx: `<p>기상청이 특보를 내면 먼저 <b>해양기상정보포털</b>에 실리고, SEA:GNAL은 그 포털 화면을 옮겨 와서 알려 드렸어요.</p>
+<p>그래서 <b>포털에 실릴 때까지 기다리는 시간</b>만큼 늦었고, 포털 자료가 잠깐 비면 엉뚱한 알림이 가는 일도 있었어요.</p>` },
+  { tag: 'after', label: '지금 방식', diagram: () => `<h3>지금: 기상청 원문을 1분마다 직접 읽어요</h3>
+${flow([['기상청<br>특보 통보문 원문', 'dk'], '→', ['1분마다<br>새 통보문 확인'], '→', ['해역 · 발효 시각 ·<br>해제 예정을 읽음<small>규칙 + AI</small>', 'ai'], '→', ['앱 화면 · 푸시<small>관심해역 설정 그대로</small>']])}
+<table class="cmp" style="animation-delay:1.3s"><tr><th>두 방식을 한 주 동안 함께 돌려 비교<br><small>('26. 11. 23. ~ 30.)</small></th><th>예전 방식</th><th>지금 방식</th></tr>
+<tr><td>특보 발표·변경 알림</td><td>기준</td><td><span class="big">보통 4분</span> 빨라요<br><small>86건 중 81건이 더 빨랐고, 많게는 14분</small></td></tr>
+<tr><td>없던 「해제·발표」 알림</td><td>한 주 3번</td><td><b style="color:#2f9e44">0번</b></td></tr>
+<tr><td>자료를 못 받을 때</td><td>옛 정보를 그대로 보여 줌</td><td>10분 넘게 못 받으면<br>「특보 정보 확인 불가」 안내</td></tr></table>`,
+    h: '지금은 기상청 원문을 직접 읽어서 빨라졌어요',
+    tx: `<p>기상청이 내는 <b>특보 통보문 원문</b>을 1분마다 확인해서, 통보문에 적힌 해역·발효 시각·해제 예정을 그대로 알려 드려요.</p>
+<div class="good">한 주 동안 두 방식을 함께 돌려 보니 발표·변경 알림이 <b>보통 4분, 많게는 14분</b> 빨랐어요. 정해진 시각에 발효·해제되는 알림은 두 방식이 같아요.</div>
+<p>관심해역·알림 설정은 <b>그대로</b>예요. 따로 바꾸실 것은 없어요.</p>
+<div class="note">11월 30일부터 이 방식으로 바뀌었어요.</div>` },
+  { tag: 'try', label: '해역별 특보현황', img: 'alert', hl: [10, 290, 370, 78], tap: { r: [16, 460, 300, 46], tip: '서해 해역을 눌러 보세요', dir: 'up' },
+    h: '특보정보 탭 → 해역별 특보현황',
+    tx: `<p>「해역별 특보현황」을 펼치면 동해·서해·남해·제주 해역별로 지금 발효 중인 특보가 보여요.</p>
+<div class="do">👉 「서해 해역」을 눌러 보세요.</div>` },
+  { tag: 'try', label: '해역 카드', img: 'card', hl: [56, 652, 272, 42], tap: { r: [207, 598, 38, 36], tip: '📋 를 눌러 보세요', dir: 'up' },
+    h: '해역 카드를 펼치면 시정·파고·바람까지',
+    tx: `<p>카드 하나에 특보 종류와 <b>발표·발효·해제 예정 시각</b>, 그리고 <b>시정(가시거리) · 평균 파고 · 평균 풍속</b>이 함께 나와요.</p>
+<p>해역 이름 옆의 <b>📋 버튼</b>을 누르면 그 해역에 나온 <b>기상청 통보문</b>을 바로 볼 수 있어요.</p>
+<div class="do">👉 📋 를 눌러 보세요.</div>` },
+  { tag: 'result', label: '통보문 목록', img: 'bull', hl: [14, 395, 362, 130],
+    h: '그 해역의 기상청 통보문이 시간순으로',
+    tx: `<p>그 해역에 나온 통보문이 최신순으로 나와요. 항목을 누르면 <b>기상청 원문</b>과 PDF를 볼 수 있어요.</p>
+<p>앱이 알려 준 특보가 <b>어떤 통보문에서 나왔는지</b> 직접 확인할 수 있어요.</p>` },
+] },
+
+/* ───────────── 3. AI 법령 챗봇 ───────────── */
+{ id: 'chat', grp: 'Ⅱ. 특보정보', icon: '⚖️', name: 'AI 법령 챗봇', isNew: true, title: '바다·어업·선박 법령을 쉽게 물어보세요', steps: [
+  { tag: 'new', label: '챗봇 버튼', img: 'start', hl: [302, 656, 80, 80], tap: { r: [302, 656, 80, 80], tip: 'AI 챗봇을 눌러 보세요', dir: 'up' },
+    h: '특보정보 탭 오른쪽 아래 [AI 챗봇]',
+    tx: `<p>바다에서 일하다 궁금한 법 — 과태료가 얼마인지, 무슨 서류가 필요한지 — 를 <b>말로 물어보면</b> 법 조문을 찾아 쉽게 설명해 드려요.</p>
+<div class="do">👉 오른쪽 아래 [AI 챗봇] 버튼을 눌러 보세요.</div>` },
+  { tag: 'try', label: '질문 쓰기', img: 'chat0', tap: { r: [60, 762, 250, 46], tip: '여기에 질문을 써요', dir: 'up' },
+    h: '「해양법령 도우미」가 열려요',
+    tx: `<p>아래 입력칸에 궁금한 것을 편하게 써요. 법령 이름이나 조문 번호를 몰라도 괜찮아요.</p>
+<div class="do">👉 입력칸을 눌러 보세요.</div>` },
+  { tag: 'try', label: '보내기', img: 'chat1', tap: { r: [306, 762, 50, 46], tip: '보내기', dir: 'up' },
+    h: '예) 「낚시어선에서 승객이 구명조끼를 안 입으면 과태료가 얼마인가요?」',
+    tx: `<p>실제로 이 질문을 해 봤어요(12월 8일).</p><div class="do">👉 노란 [보내기] 버튼을 눌러 보세요.</div>` },
+  { tag: 'result', label: '답변: 결론부터', img: 'ans', scroll: 170, hl: [36, 280, 320, 72], tap: { r: [188, 410, 108, 25], tip: '파란 조문을 눌러 보세요', dir: 'dn' },
+    h: '「쉽게 말하면」으로 결론부터 알려 줘요',
+    tx: `<p>답변은 <b>결론부터</b> 말하고, 이어서 근거가 되는 법 조문을 설명해요.</p>
+<ul><li>구명조끼를 착용시킬 의무는 <b>낚시어선업자와 선원</b>에게 있어요(낚시 관리 및 육성법 제29조).</li><li>어기면 과태료 — 시행령 별표6에 따라 <b>1차 75만원</b>(상한 300만원).</li></ul>
+<p>답변 속 <b>파란 글씨</b>는 누르면 그 조문의 원문이 열려요.</p>
+<div class="do">👉 파란 「제29조제3항」을 눌러 보세요.</div>` },
+  { tag: 'result', label: '조문 원문 창', img: 'law', hl: [24, 380, 344, 96], tap: { r: [338, 288, 26, 24], tip: '닫기', dir: 'dn' },
+    h: '누르면 그 조문 원문이 바로 떠요',
+    tx: `<p>법령 이름 · 조문 제목 · <b>시행일자</b>와 함께 원문이 나오고, 답변이 인용한 항은 강조돼요.</p>
+<p>아래에는 <b>담당 부서와 전화번호</b>가 있어서 누르면 바로 전화할 수 있어요. 「조문 전체 보기」로 조문 전체도 볼 수 있어요.</p>
+<p>법률뿐 아니라 <b>시행령 · 시행규칙</b> 조문도 같은 방식으로 열려요.</p>
+<div class="do">👉 오른쪽 위 ✕ 를 눌러 닫아 보세요.</div>` },
+  { tag: 'try', label: '별표 누르기', img: 'ans', scroll: 380, hl: [36, 504, 320, 40], tap: { r: [158, 512, 40, 26], tip: '별표6을 눌러 보세요', dir: 'dn' },
+    h: '금액표 같은 「별표」도 눌러서 볼 수 있어요',
+    tx: `<p>과태료 금액표처럼 법령 끝에 붙은 <b>별표</b>도 답변 속에서 바로 열 수 있어요.</p><div class="do">👉 파란 「별표6」을 눌러 보세요.</div>` },
+  { tag: 'result', label: '별표 원문 창', img: 'byl', hl: [136, 112, 208, 36], patch: [16, 194, 358, 202, '별표 원본 그림이 나오는 자리예요.<br><small>앱에서는 국가법령정보센터의 원본 그림이 그대로 나와요.<br>(이 자료를 만든 곳에서는 그 사이트 접속이 막혀 그림을 불러오지 못했어요)</small>'],
+    h: '별표 원문 — PDF로 열기 · HWPX 내려받기',
+    tx: `<p>국가법령정보센터 <b>원본 그대로</b> 보여 줘요. 위쪽 버튼으로 <b>PDF로 열기</b>, <b>HWPX(한글 파일) 내려받기</b>도 돼요.</p>
+<p>「글자로 보기」를 누르면 표 내용을 글자로 바꿔 보여 줘서 찾거나 복사하기 쉬워요.</p>` },
+  { tag: 'result', label: '답변 끝부분', img: 'ans', scroll: 760, hl: [36, 940, 320, 46],
+    h: '근거를 다 못 찾았으면 솔직하게 알려 줘요',
+    tx: `<ul><li><b>⚠ 원문 미수집</b> — 시·군·구가 따로 정한 고시처럼 원문을 구하지 못한 자료가 근거에 있으면, 그 사실을 꼭 붙여서 따로 확인하도록 알려 드려요.</li><li>답변 아래에 <b>답한 AI 모델 이름</b>과 「참고용입니다」 안내가 붙어요.</li><li>👍👎 로 답변을 평가할 수 있고, 「관련해서 더 궁금해요」 같은 버튼으로 이어서 물을 수 있어요.</li></ul>` },
+  { tag: 'result', label: '서식 내려받기', img: 'ans2', scroll: 1730, hl: [36, 2062, 320, 145],
+    h: '서류를 물으면 신청서 서식까지 받을 수 있어요',
+    tx: `<p>다른 예로 「<b>낚시어선업 신고를 하려면 어떤 서류가 필요한가요?</b>」라고 물었더니, 시행규칙 조문에 따라 필요한 서류를 정리해 주고</p>
+<p>맨 아래 <b>📄 서식 내려받기</b>에 신고서 · 변경신고서 · 신고확인증 <b>서식 3개</b>를 붙여 줬어요. [받기]를 누르면 바로 내려받아요.</p>
+<div class="note">답변 안 「나머지 5가지 서류는 확인되지 않습니다」처럼, 찾지 못한 부분은 찾지 못했다고 말해요.</div>` },
+  { tag: 'how', label: '답변은 이렇게 만들어져요', diagram: () => `<h3>답변은 이렇게 만들어져요</h3>
+${flow([['법제처<br>국가법령정보센터<small>공식 공개 자료</small>', 'dk'], '→', ['법률·시행령·시행규칙·고시·조례·별표·서식<br><b>원문 그대로 모아 둠</b>'], '→', ['AI가 원문을 읽고<br><b>주제별 설명 카드</b>로 정리<small>카드마다 근거 조문 연결</small>', 'ai']])}
+${flow([['질문'], '→', ['설명 카드 검색<small>「조개껍데기→폐기물」 같은 일상어도 알아들음</small>'], '→', ['조건이 갈리면<br><b>되물어요</b>'], '→', ['찾은 근거로만<br>답변 작성', 'ai'], '→', ['실제로 쓴 근거만 남기고<br>조문 원문 연결', 'good']], 1.0)}
+${flow([['🌙 매일 새벽 3시 자동 점검<small>법이 바뀌었는지 · 빠진 조문이 없는지 · 가진 원문이 최신인지 번갈아 확인</small>', 'dk'], '→', ['문제가 있으면 AI가<br>원문을 다시 받아 고침'], '→', ['검사 60가지를 통과해야<br>반영', 'good']], 2.2)}`,
+    h: '법이 바뀌어도 스스로 확인하고 고쳐요',
+    tx: `<ul><li>답변의 근거는 <b>법제처 국가법령정보센터</b>의 공식 원문이에요. 해양수산 법률과 관련 법, 시·도 조례 등을 모아 두었어요.</li><li>AI는 <b>찾은 근거로만</b> 답하고, 답변에 적힌 조문이 원문에 실제로 있는지 다시 확인해요.</li><li>답하던 AI가 응답하지 않으면 <b>다른 AI가 이어받아</b> 답해요.</li><li>법은 수시로 바뀌니까 <b>매일 새벽 3시에 자동 점검</b>을 하고, 고친 내용은 검사를 모두 통과해야 반영돼요.</li></ul>
+<div class="note">챗봇 답변은 참고용이에요. 중요한 결정은 원문과 담당 기관에 꼭 확인하세요.</div>` },
+] },
+
+/* ───────────── 4. AI 연안 안전 브리핑 ───────────── */
+{ id: 'brief', grp: 'Ⅱ. 특보정보', icon: '🧭', name: 'AI 연안 안전 브리핑', isNew: true, title: '우리 동네 바다의 오늘 위험을 한눈에', steps: [
+  { tag: 'new', label: '브리핑 칸', img: 'start', hl: [16, 226, 358, 52], tap: { r: [16, 226, 290, 52], tip: '브리핑을 눌러 보세요', dir: 'dn' },
+    h: '특보정보 탭에 「AI 연안 안전 브리핑」이 생겼어요',
+    tx: `<p>고른 <b>해양경찰 파출소 관할</b>의 오늘 바다·해안 위험을 <b>평소 · 관심 · 주의 · 경계</b> 4단계로 알려 드려요.</p>
+<p>하루 3번(<b>07:30 · 17:30 · 23:00</b>) 새로 쓰고, 특보가 바뀌면 다시 써요.</p>
+<div class="do">👉 「07:30 AI 연안 안전 브리핑」을 눌러 보세요.</div>` },
+  { tag: 'try', label: '관할 고르기', img: 'start', overlay: 'brief_set', hl: [0, 0, 0, 0],
+    h: '⚙ 로 우리 동네 관할을 골라요',
+    tx: `<p>브리핑 칸의 ⚙ 를 누르면 <b>지도에서 고르거나 파출소 이름으로</b> 관할을 고를 수 있어요(전국 97곳).</p>
+<p>해상 브리핑·연안 브리핑을 따로 켜고 끌 수도 있어요.</p>
+<div class="note">이 창은 공지사항에 올린 화면이에요.</div>` },
+  { tag: 'result', label: '총평과 권고', img: 'brief', scroll: 220, hl: [16, 395, 358, 50], hl2: [34, 686, 322, 64],
+    h: '연안: 오늘 단계와 그 이유, 그리고 [권고]',
+    tx: `<p>맨 위에 <b>오늘 연안의 단계</b>(예: 주의)를 크게 보여 주고, 왜 그런지 이유를 짧게 설명해요.</p>
+<ul><li>과거에 사고가 났던 곳, 지금 발효 중인 특보, 사람이 많이 오는 관광지 등을 함께 따져요.</li><li>마지막 <b>[권고]</b>에 오늘 조심할 일을 한 줄로 정리해요.</li></ul>
+<div class="good"><b>단계는 정해 둔 기준표로 먼저 정하고</b>, AI는 그 결과를 읽기 쉬운 문장으로 풀어 쓰기만 해요. AI가 마음대로 단계를 바꾸지 못해요.</div>` },
+  { tag: 'result', label: '해상 분석', img: 'brief', scroll: 790, hl: [30, 800, 200, 56], hl2: [34, 1200, 322, 88],
+    h: '해상: 배가 다니는 바다의 위험',
+    tx: `<p>관할 바다를 작은 구역으로 나눠, <b>어느 구역이 몇 시에 위험한지</b> 알려 줘요.</p>
+<p>그 구역의 파고·바람 예보, 과거 선박 사고, 지금 다니는 배의 수(관할 해역 선박 16척 등)를 함께 보여 주고, 마지막에 <b>[권고]</b>로 정리해요.</p>` },
+  { tag: 'result', label: '기상·물때', img: 'brief', scroll: 1390, hl: [16, 1690, 358, 220],
+    h: '오늘 날씨와 물때, 고립 주의 시간까지',
+    tx: `<ul><li>오늘 오전·오후 <b>날씨 · 파고 · 바람</b>, 기상청 특이사항</li><li><b>물때</b> — 물이 언제 차오르는지, 밀물에 잠기는 바위(간출암)가 몇 시에 잠기는지</li><li>바위 위 낚시·채취 중 <b>고립 주의</b> 시간과 과거 고립 사고</li></ul>
+<div class="note">브리핑에는 늘 「AI 분석 결과로, 실제 현장상황과 다를 수 있습니다」가 함께 표시돼요.</div>` },
+] },
+];
+
+/* ───────────── 화면 그리기 ───────────── */
+let fi = 0, si = 0;
+const $ = s => document.querySelector(s);
+
+function renderNav() {
+  let html = '', last = '';
+  FEATURES.forEach((f, i) => {
+    if (f.grp !== last) { html += `<div class="grp">${f.grp}</div>`; last = f.grp; }
+    html += `<button class="${i === fi ? 'on' : ''}" data-i="${i}"><span class="ic">${f.icon}</span><span>${f.name}</span>${f.isNew ? '<span class="new">NEW</span>' : ''}</button>`;
+  });
+  $('#nav').innerHTML = html;
+  $('#nav').querySelectorAll('button').forEach(b => b.onclick = () => go(+b.dataset.i, 0));
+}
+
+function box(cls, r, extra = '') { return `<div class="${cls}" style="left:${r[0]}px;top:${r[1]}px;width:${r[2]}px;height:${r[3]}px;${extra}">`; }
+
+function renderStage() {
+  const st = FEATURES[fi].steps[si], stage = $('#stage');
+  if (st.diagram) { stage.innerHTML = `<div class="dg">${st.diagram()}</div>`; return; }
+  let inner = `<img class="shot" src="${IMG[st.img]}" alt="">`;
+  [st.hl, st.hl2].forEach(r => { if (r && r[2] > 0) inner += box('hl', r) + '</div>'; });
+  if (st.patch) inner += box('patch', st.patch) + '<div>' + st.patch[4] + '</div></div>';
+  if (st.tap) {
+    const r = st.tap.r;
+    inner += box('tap', r, '') + '</div>';
+    const cx = r[0] + r[2] / 2, tw = st.tap.tip.length * 13 + 24, left = Math.max(6, Math.min(390 - tw - 6, cx - tw / 2));
+    const top = st.tap.dir === 'up' ? r[1] - 40 : r[1] + r[3] + 10;
+    inner += `<div class="tip ${st.tap.dir === 'up' ? 'up' : 'dn'}" style="left:${left}px;top:${top}px">${st.tap.tip}</div>`;
+  }
+  let over = '';
+  if (st.overlay) over = `<div class="dim"><img src="${IMG[st.overlay]}" alt=""></div>`;
+  stage.innerHTML = `<div class="phone"><div class="screen"><div class="scr"><div class="cnt">${inner}</div></div>${over}</div></div>`;
+  fitPhone();
+  const scr = stage.querySelector('.scr'), img = stage.querySelector('img.shot');
+  const after = () => {
+    const tall = img.getBoundingClientRect().height / scale() > 860;
+    if (st.scroll != null) scr.scrollTop = st.scroll;
+    if (tall) { const h = document.createElement('div'); h.className = 'scrollhint'; h.textContent = '↕ 화면을 위아래로 굴려 볼 수 있어요'; stage.querySelector('.screen').appendChild(h); setTimeout(() => h.remove(), 3500); }
+  };
+  img.complete ? after() : img.onload = after;
+  const t = stage.querySelector('.tap'); if (t) t.onclick = () => next();
+}
+
+let _scale = 1; const scale = () => _scale;
+function fitPhone() {
+  const p = $('#stage .phone'); if (!p) return;
+  const s = $('#stage'), k = Math.min(1, (s.clientHeight - 10) / 868, (s.clientWidth - 10) / 414);
+  _scale = k; p.style.transform = `translate(-50%, -50%) scale(${k})`;
+}
+
+function renderDesc() {
+  const f = FEATURES[fi], st = f.steps[si], c = CHIP[st.tag];
+  $('#desc').innerHTML = `<div class="ftitle">${f.icon} ${f.name} — ${f.title}</div><span class="chip ${c[1]}">${si + 1}/${f.steps.length} · ${c[0]}</span><h2>${st.h}</h2><div class="tx">${st.tx}</div>`;
+  $('#steps').innerHTML = '<div class="h">이 기능의 단계</div>' + f.steps.map((s, i) => `<button class="${i === si ? 'on' : ''}" data-i="${i}"><span class="n">${i + 1}</span><span class="t ${CHIP[s.tag][1]}">${CHIP[s.tag][0]}</span>${s.label}</button>`).join('');
+  $('#steps').querySelectorAll('button').forEach(b => b.onclick = () => go(fi, +b.dataset.i));
+  $('#desc').scrollTop = 0;
+  $('#dots').innerHTML = f.steps.map((s, i) => `<i class="${i === si ? 'on' : ''}" data-i="${i}" title="${s.label}"></i>`).join('');
+  $('#dots').querySelectorAll('i').forEach(d => d.onclick = () => go(fi, +d.dataset.i));
+  $('#prev').disabled = fi === 0 && si === 0;
+  const lastF = fi === FEATURES.length - 1, lastS = si === f.steps.length - 1;
+  $('#next').disabled = lastF && lastS;
+  $('#next').textContent = lastS && !lastF ? '다음 기능 ▶' : '다음 ▶';
+}
+
+function go(f, s) { fi = f; si = s; renderNav(); renderStage(); renderDesc(); location.hash = FEATURES[fi].id + '-' + (si + 1); }
+function next() { const f = FEATURES[fi]; if (si < f.steps.length - 1) go(fi, si + 1); else if (fi < FEATURES.length - 1) go(fi + 1, 0); }
+function prev() { if (si > 0) go(fi, si - 1); else if (fi > 0) go(fi - 1, FEATURES[fi - 1].steps.length - 1); }
+$('#next').onclick = next; $('#prev').onclick = prev;
+document.addEventListener('keydown', e => {
+  if (e.key === 'ArrowRight') next(); else if (e.key === 'ArrowLeft') prev();
+  else if (e.key === 'ArrowDown' && fi < FEATURES.length - 1) { e.preventDefault(); go(fi + 1, 0); }
+  else if (e.key === 'ArrowUp' && fi > 0) { e.preventDefault(); go(fi - 1, 0); }
+});
+window.addEventListener('resize', fitPhone);
+(() => { const m = /^#(\w+)-(\d+)$/.exec(location.hash); const f = m ? FEATURES.findIndex(x => x.id === m[1]) : -1;
+  if (f >= 0) go(f, Math.min(+m[2] - 1, FEATURES[f].steps.length - 1)); else go(0, 0); })();
+</script>
+</body></html>
