@@ -23,5 +23,5 @@ index2.html 의 script 태그 순서를 따름 — 변경 금지 (번들러 없�
 - 「격상 가능성」(2026-12-06 추가) — 「경보로 바뀔 가능성」 안내 푸시. 새 안내(`escalation`)와 시점 변경(`escalation_change`)을 한 칸에 모은다.
 - 「시각변경」 — `time_ef_change` · `time_yn_change` 등 다섯 가지를 한 칸에 모은다.
 - 전용 칸이 없는 분류(일부 해제 · 추가 발효 · 예비특보 등)는 「전체」에서만 보인다.
-- 딸린 구역 전용 알림(`child_prelim_cancel` · `child_time_*`)과 딸린 구역만 연장된 알림의 이력에는 **「딸린 구역 알림」을 켠 사용자(기본값)가 받은 글**이 적힌다(2026-12-08 — 종전에는 제목·본문이 빈 채 적혔다. 휴대폰에 간 글은 그때도 정상이었다). 검사: `local_server/scripts/test_push_history_fail.js` [F]
+- 이력의 제목·본문은 **「딸린 구역 알림」을 켠 사용자(기본값)가 받은 글**이다(2026-12-08). 종전에는 끈 사용자 기준이라 딸린 구역 전용 알림(`child_prelim_cancel` · `child_time_*`)과 딸린 구역만 연장된 알림은 제목·본문이 빈 채 적혔고, 일부 해제 · 추가 발효 · 추가 발표는 「(…만 해제)」 괄호가 빠졌다. 휴대폰에 간 글은 그때도 정상이었다. 검사: `local_server/scripts/test_push_history_fail.js` [F]
 - 검사: `local_server/scripts/test_push_history_tabs_ui.js`
