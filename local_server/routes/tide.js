@@ -67,7 +67,7 @@ function getTodayKST() {
  *
  * [동작]
  *   - usage[YYYY-MM-DD][deviceId] 카운터 사용
- *   - 한도 초과 시 자동으로 FILES.BLOCKS 에 tideBlocks 항목 추가 (자동 차단)
+ *   - 한도 초과 시 { allowed: false } — 자정(KST)에 날짜 키가 바뀌며 풀린다
  *   - 미초과면 카운터 +1 후 { allowed: true }
  *
  * @param {string} deviceId - 클라이언트 디바이스 식별자 (없으면 free pass)
@@ -83,31 +83,8 @@ function checkTideRateLimit(deviceId) {
     const count = usage[today][deviceId] || 0;
 
     if (count >= TIDE_DAILY_LIMIT) {
-        // 차단 관리에 자동 등록
-        try {
-            const blocksPath = FILES.BLOCKS;
-            let blocks = { reportBlocks: [], tideBlocks: [], appBlocks: [] };
-            if (fs.existsSync(blocksPath)) {
-                blocks = JSON.parse(fs.readFileSync(blocksPath, 'utf8'));
-            }
-            const existing = blocks.tideBlocks.find(b => b.deviceId === deviceId);
-            if (!existing) {
-                const endOfDay = new Date(Date.now() + 9 * 60 * 60 * 1000);
-                endOfDay.setHours(23, 59, 59, 999);
-                blocks.tideBlocks.push({
-                    deviceId,
-                    reason: '과도 조회 (자동)',
-                    duration: '1d',
-                    blockedAt: new Date(Date.now() + 9 * 60 * 60 * 1000).toISOString(),
-                    until: endOfDay.toISOString(),
-                    dailyCount: count + 1
-                });
-                fs.writeFileSync(blocksPath, JSON.stringify(blocks, null, 2), 'utf8');
-                console.log(`🚫 [Tide] 조석 조회 제한 초과: ${deviceId} (${count + 1}회)`);
-            }
-        } catch (e) {
-            console.error('[Tide] 차단 등록 오류:', e.message);
-        }
+        // (차단 관리 목록에 자동 등록하던 것은 2026-12-08 삭제 — 「조석 조회 차단」 목록을 없앴다. 하루 한도 자체는 그대로다)
+        console.log(`🚫 [Tide] 조석 조회 제한 초과: ${deviceId} (${count + 1}회)`);
         return { allowed: false, count };
     }
 

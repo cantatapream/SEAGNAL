@@ -50,5 +50,17 @@ check('index2.html 이 assistant_deeplink.js 를 불러온다', /js\/assistant\/
 check('서버 태풍 알림이 그 주소를 만든다', /TYPHOON_DEEPLINK_URL = '\/\?assistant=ocean&layer=typhoon'/.test(read('local_server', 'services', 'typhoon_message.js')));
 check('바로가기 파일이 태풍 레이어를 처리한다', /typhoon/.test(read('client', 'js', 'assistant', 'assistant_deeplink.js')));
 
+console.log('5. 「조석 조회 차단」 목록이 지워졌다 · 차단 관리 단추 모양 (2026-12-08)');
+const rep = read('client', 'js', 'admin', 'admin_report.js');
+const repRoute = read('local_server', 'routes', 'report.js');
+const tideRoute = read('local_server', 'routes', 'tide.js');
+check('관리자 화면에 조석 조회 차단 단추·목록이 없다', !/조석 조회 차단|tideBlocks|data-bfilter="tide"/.test(rep));
+check('서버가 tide 차단 유형을 받지 않는다', (repRoute.match(/const validTypes = \['report', 'app'\];/g) || []).length === 2 && !/'tide'/.test(repRoute));
+check('옛 파일에 남은 tideBlocks 는 읽을 때 버린다', /delete blocks\.tideBlocks;/.test(repRoute));
+check('차단 확인 응답에 tideBlocked 가 없다', !/tideBlocked/.test(repRoute));
+check('조석 조회가 차단 목록에 자동 등록하지 않는다', !/tideBlocks|FILES\.BLOCKS/.test(tideRoute));
+check('조석 하루 한도 자체는 그대로다', /const TIDE_DAILY_LIMIT = \d+;/.test(tideRoute) && /checkTideRateLimit\(deviceId\)/.test(tideRoute) && /status\(429\)/.test(tideRoute));
+check('제보·차단 탭이 같은 모양 함수를 부른다(차단 탭을 먼저 열어도 단추가 깨지지 않는다)', (rep.match(/^    _ensureReportAdminStyles\(\);/gm) || []).length === 2);
+
 console.log(`\n결과: ${pass} PASS / ${fail} FAIL`);
 process.exit(fail ? 1 : 0);

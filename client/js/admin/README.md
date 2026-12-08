@@ -321,3 +321,15 @@ index.html 의 script 태그 순서를 따름 — 변경 금지 (번들러 없�
 - **AI 비서 삭제**: AI 탭의 「AI 비서」 하위 탭 → 「AI 사용량」(`renderAiUsageSubtab`). Gemini 호출량·위치 권한 상자만 남기고
   테스트 호출·대화 내역은 지웠다(서버 `/api/admin/assistant-log` 도). 지운 것·남긴 것 전체는 `client/js/assistant/README.md`.
 - 검사: `local_server/scripts/test_admin_menu_errlist.js`.
+
+## 「조석 조회 차단」 목록 삭제 · 차단 관리 단추 모양 (2026-12-08)
+
+> 사용자: 「과정에서 깨진 부분은 앱 디자인에 맞게 수정해주고, 조석 조회 차단 부분은 더이상 사용되지 않으니 관련 코드를 삭제해줘.」
+
+- **지운 것**: 차단 관리 탭의 「조석 조회 차단」 단추·목록, 서버 차단 유형 `tide`(`routes/report.js` — 등록·조회·해제·확인 응답의 `tideBlocked`),
+  조석 조회가 한도를 넘으면 차단 목록에 자동으로 적던 것(`routes/tide.js`). 옛 `blocks.json` 에 남은 `tideBlocks` 는 읽을 때 버린다.
+- **남긴 것**: 조석 하루 조회 한도(`TIDE_DAILY_LIMIT` — 넘으면 429) 자체. 그 목록은 **기록일 뿐**이었다 — 막는 일은 하루 횟수 세기가 했고,
+  목록에서 「해제」를 눌러도 한도는 풀리지 않았다. 한도까지 없앨지는 사용자 결정 대기.
+- **단추 모양**: `.report-filter-btn` 등은 제보 탭을 그릴 때만 `<style id="report-admin-styles">` 로 붙었다. 차단 관리 탭을 먼저 열면
+  브라우저 기본 회색 단추로 보였다 → `_ensureReportAdminStyles()` 로 빼서 두 탭이 다 부른다.
+- 검사: `local_server/scripts/test_admin_menu_errlist.js` 5번.
