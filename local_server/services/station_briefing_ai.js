@@ -642,7 +642,9 @@ function validateOverview(o, si) {
             //   풍속 범위와 같이 양 끝이 둘 다 그 관할 허용 숫자(「8곳」·「9곳」)이고 작은 수~큰 수일 때만. 「7~9곳」(7곳 없음)·「9~8곳」은 그대로 실패.
             const countRangeOk = n.range && n.unit === '곳' && n.ends.length === 2 && n.ends.every((e) => allowedN.has(e)) && Number(n.ends[0].split('|')[0]) < Number(n.ends[1].split('|')[0]);
             // 정각 시각(v38, 설계서 §11.10.75 — 사용자 결정 d9 「맞다 — 허용」 2026-12-08, 제주 12-06 「17시 해제 예고」): 허용 숫자에 「17:00」(시:00)이 있으면 「17시」도 통과. 「17:30」만 있으면 「17시」는 그대로 막고, 범위 「15~17시」는 결정에 없어 종전 규칙만.
-            const hourOk = !n.range && n.unit === '시' && allowedN.has(n.key.split('|')[0] + ':00|:');
+            //   독립 검토 반영: 정수 시각만(「17.0시」 아님) · 「오후·저녁·밤 2시」(12시간제 — 「02:00」을 오후로 옮긴 꼴)·「17시 30분」(정각이 아님)은 이 길로 통과하지 않는다(결정은 같은 24시간제 정각만).
+            const hourOk = !n.range && n.unit === '시' && /^\d+\s*시$/.test(n.text) && allowedN.has(n.key.split('|')[0] + ':00|:') && (() => { const h = Number(n.key.split('|')[0]);
+                return !(h < 12 && new RegExp('(?:오후|저녁|밤)\\s*0*' + h + '\\s*시').test(t)) && !new RegExp('(?<![\\d.])0*' + h + '\\s*시\\s*\\d+\\s*분').test(t); })();
             if (!allowedN.has(n.key) && !yearOk && !chainOk && !windRangeOk && !countRangeOk && !hourOk) errors.push('number:' + n.text);
         }
         const paraCount = si.count_keys ? new Set(si.count_keys[k] || []) : allowedN;   // 셈말은 그 문단 결론·근거에 있는 수만(독립 검토 7)
