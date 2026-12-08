@@ -44,12 +44,12 @@ check('S2 2027 향화도항 끼운 곡선 — 표식·2026-12-31~2027-12-30 365�
     assert.strictEqual(JSON.parse(fs.readFileSync(path.join(TD, 'ref_curves_2027', '_index.json'), 'utf8'))['향화도항'], 'DT_0066');
 });
 
-// 가짜 기준항: 진짜 파일엔 20270101 만, 끼운 파일엔 20270101·20270102 + 오늘·내일(자정 넘김 칸이 내일 첫 표본을 쓴다)
+// 가짜 기준항: 진짜 파일엔 20000101 만, 끼운 파일엔 20000101·20000102(오늘이 될 수 없는 날 — 2027-01-01 하루 실패하던 것, 독립 검토 3) + 오늘·내일(자정 넘김 칸이 내일 첫 표본을 쓴다)
 const ymdAt = ms => new Date(ms + 9 * 3600000).toISOString().slice(0, 10).replace(/-/g, '');
 const todayYmd = ymdAt(Date.now()), tomorrowYmd = ymdAt(Date.now() + 86400000);
 function setup(withRealToday) {
     const root = fs.mkdtempSync(path.join(tmp, 'r-'));
-    const real = { '20270101': 1000 }, syn = { '20270101': 2000, '20270102': 2000, [todayYmd]: 2000, [tomorrowYmd]: 2000 };
+    const real = { '20000101': 1000 }, syn = { '20000101': 2000, '20000102': 2000, [todayYmd]: 2000, [tomorrowYmd]: 2000 };
     if (withRealToday) Object.assign(real, { [todayYmd]: 1000, [tomorrowYmd]: 1000 });
     const files = {};   // 'YYYY/파일' → days — 날마다 그 해 파일에
     for (const [suffix, src] of [['', real], ['.synth', syn]]) for (const [ymd, v] of Object.entries(src)) {
@@ -69,8 +69,8 @@ function params(atMsAgo, ref = '시험항') {
 
 check('S3 같은 날 진짜·끼운 곡선이 다 있으면 진짜 · 끼운 곡선뿐인 날은 끼운 곡선 · 상태 synthRef 에 드러남', () => {
     RC._setPathsForTest(path.join(tmp, 'params.json'), setup(false));
-    assert.strictEqual(RC.refValue('DT_7777', S.dayMin('20270101') + 30), 100, '진짜(100cm)');
-    assert.strictEqual(RC.refValue('DT_7777', S.dayMin('20270102') + 30), 200, '끼운 곡선(200cm)');
+    assert.strictEqual(RC.refValue('DT_7777', S.dayMin('20000101') + 30), 100, '진짜(100cm)');
+    assert.strictEqual(RC.refValue('DT_7777', S.dayMin('20000102') + 30), 200, '끼운 곡선(200cm)');
     assert.ok(RC.getStats().synthRef.includes('시험항'), JSON.stringify(RC.getStats().synthRef));
 });
 
