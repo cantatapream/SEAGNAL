@@ -1638,8 +1638,16 @@ app_init.js 의 함수·호출 삭제, simulate 기준선에서 이름 1개 제�
 ①/api/comment-reports·/api/blocks 중 관리자만 써야 하는 것에 관리자 인증을 건다(일반 사용자가 쓰는 신고 접수·차단 여부 조회는 열어 둔다 — 호출처를 먼저 전수 확인) ②운영 병행 모드 상태 못 읽으면 '꺼짐' 표시되는 것, 제보 삭제·차단 해제 실패가 조용한 것 수정 ③app_init.js 주황 띠 삭제(연계 확인 후). 검사 추가 후 verify_all 통과까지.
 
 
+### [2026-12-07 10:59 KST] ✅완료 — 자동 반영 ar-202612071019-9de1
+충돌 PR #1622 장부 충돌(wiki_applied·verdicts) 양쪽 기록 남겨 원래 가지에 푸시. #1604·#1618·#1620 은 collect_approved_report.json 충돌로 보류. 결정 답: FTA 수산물 저율관세 고시를 수산자원관리법 폴더에 수집(본문+별표3+별지6, 위키 수정 없음) · 지정검역물(#1618)·동해묵호 예선세칙(#1648)·섬 발전 승격(#1648)은 이미 처리된 가지 확인 · 포항 해양레저 고시 답 5건은 두 갈래라 보류. 시행 전 4건 미수집. 검사: verify_all 실패 2(test_admrul_review 978→979 기준·V5-8c notice_index) 둘 다 이 수집 탓 — 기준 갱신·sync_notice_index --apply 뒤 해당 검사 단독 재실행 통과. 다음: 미머지 자동 PR 정리 필요.
+
+
 ### [2026-12-07 10:58 KST] ✅완료 — 관리자 센터 정리 — 화면 3개 삭제 + 말과 동작이 다르던 7곳 수정
 삭제: 장부 탭·특보 수정 탭(서버 /api/admin/manual-alert·manual-alert-release·weather-alerts-json 포함)·통보문 관찰의 AI 시험 상자 4개. 서버 services/bulletin_ai_trial.js 와 /api/admin/bulletin-ai-trial* 는 bulletin_ai_live·bulletin_admin_decide·ai_compare_trial 이 쓰므로 유지. 수정 7곳: ①댓글 신고 「작성자 차단」이 실제로 차단(신규 GET /api/admin/comment-author/:commentId) ②점검 선택 차단 0개면 시작·저장 막음 ③특보 수정 푸시 확인 없음=삭제로 해소 ④공지 저장 확인창+연타 잠금 ⑤설문 종료·게시·삭제 res.ok 확인 ⑥제보·댓글 신고·차단 목록 실패 시 '없음' 대신 실패 안내+다시 읽기 ⑦점검 모드 상태 못 읽으면 '꺼짐' 대신 읽기 실패 표시. 검증: verify_all.sh 최종 코드로 완주 '✅ 전체 검증 통과'(V4 simulate 사라진 전역함수 0, 신규 test_admin_tidy 50 PASS, SUITES 등록). 독립 검토(sonnet) 지적 3건 반영. 브랜치 claude/festive-tesla-k7ie2s 푸시됨, PR·머지는 사용자 지시 대기. 미수정(사용자 판단 대기): /api/comment-reports·/api/blocks 가 관리자 인증 없이 열림(기존부터), 운영 병행 모드의 같은 '꺼짐' 패턴, 제보 삭제·차단 해제 조용한 실패, app_init.js 주황 띠(사용자: 본 적 없음). 상세 client/js/admin/README.md 「관리자 센터 정리 (2026-12-07)」.
+
+
+### [2026-12-07 10:22 KST] 🟢착수 — 자동 반영 ar-202612071019-9de1
+충돌 PR 4건(#1622 장부 충돌만 풀어 푸시, #1604·#1618·#1620 은 보고 파일 충돌로 보류) · 결정 답 9건 · 개정검토 8건 · 원문신선도 1건. 사장님 답대로 FTA 수산물 저율관세 고시를 수산자원관리법 폴더에 수집.
 
 
 ### [2026-12-07 10:09 KST] 🟢착수 — 관리자 센터 — 말과 동작이 다른 7곳 고치기 + 장부·특보 수정·통보문 AI 시험 삭제
