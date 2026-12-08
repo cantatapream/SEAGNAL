@@ -2732,6 +2732,7 @@
     needs_human: ['nrya-warn', '🖐 머지 버튼 필요'], waiting: ['', '⏳ 검사 기다림 → 통과하면 자동 머지'],
     failed_checks: ['nrya-rej', '❌ 검사 실패(머지 잠김)'], merged: ['nrya-done', '✅ 머지됨'], closed: ['nrya-rej', '닫힘'],
     conflict_fixing: ['nrya-warn', '🔧 충돌 — 자동 반영 세션이 푸는 중'],   // 2026-11-18 사용자 「자동으로 세션이 해결」 — 풀리면 검사 뒤 알림
+    superseded: ['nrya-done', '📦 다음 PR 에 담김'],   // 2026-12-08 이어받기(설계안 §9.14) — 다음 자동 반영 PR 이 이 PR 의 커밋을 다 담아 서버가 닫음
   };
   // 사람 몫 PR 도 검사를 지켜본다(서버 nariya_pr_merge — 2026-11-18): 초록이 되면 「머지 버튼」 푸시가 온다.
   var AUTORUN_ST_HUMAN_WAIT = ['', '⏳ 검사 중 → 끝나면 머지 버튼 알림'];
@@ -2751,7 +2752,7 @@
     // 결정 필요 — 항목마다 접고 펴는 칸(아코디언). 펴면 세션이 준 추천안 버튼(첫 칸 = 추천) · 「기타」 직접 쓰기 · [보내기].
     //   2026-11-18 사용자 「각각 결정 필요사항을 아코디언으로 리스트업 하고, 그 아코디언을 누르면 추천안을 버튼으로 제공 … 기타로 직접 적을 수 있도록 하고 보내기 버튼도」.
     //   보낸 답은 다음 자동 반영 세션이 그 답대로 처리한다(서버 nariya_pr_merge.answer). 세션이 추천안을 주지 않은 옛 PR 은 일반 보기 둘을 보인다.
-    var canAnswer = p.status !== 'merged' && p.status !== 'closed';
+    var canAnswer = p.status !== 'merged' && p.status !== 'closed' && p.status !== 'superseded';
     var FALLBACK_OPTS = ['알아서 알맞게 처리해 주세요', '그대로 두세요(할 것 없음)'];
     var needs = (p.needs || []).length
       ? field('🧭 결정 필요 ' + p.needs.length + '건', p.needs.map(function (x, i) {
@@ -2796,9 +2797,11 @@
       : open && p.check && !fixing ? '<div class="nrya-card-note"><span class="nrya-em">⏸</span>지금은 머지 버튼이 잠겨 있습니다 — ' + esc(p.check.why || chkName) + (p.check.state === 'pending' || p.check.state === 'missing' ? (p.status === 'waiting' || p.status === 'failed_checks' || p.status === 'conflict_fixing' ? ' (검사는 보통 20분쯤 걸립니다. 끝나 초록이면 알림이 옵니다)' : ' (검사는 보통 20분쯤 걸립니다. 끝난 뒤 이 방을 다시 열어 주세요)') : '') + '</div>' : '';
     // 머지·닫힌 PR 은 한 줄 + [확인] — 누르면 목록에서 사라진다(2026-11-18 사용자 「처리하여 머지된 내역을 남길 필요가 있니 ? 확인 버튼을 눌러서 … 더이상 표출할 필요없게」 ·
     //   「마지막확인 머지됨 - 이미 머지됨 그리고 그 아래 머지 부분이 필요한 이유는 ?」 — 안내 상자·결정 필요·마지막 확인·머지 칸을 겹쳐 보이지 않는다).
-    var done = p.status === 'merged' || p.status === 'closed';
+    var done = p.status === 'merged' || p.status === 'closed' || p.status === 'superseded';
     var doneHTML = done ? '<div class="nrya-card-note">' + (p.status === 'merged'
         ? '<span class="nrya-em">✅</span>머지됐습니다' + (p.mergedAt ? ' · ' + esc(p.mergedAt.slice(5, 16).replace('T', ' ')) : '') + (p.mergedBy ? ' (' + esc(p.mergedBy === 'auto' ? '자동' : p.mergedBy) + ')' : '')
+        : p.status === 'superseded'
+        ? '<span class="nrya-em">📦</span>다음 자동 반영 PR #' + esc(String(p.supersededBy || '?')) + ' 이 이 PR 의 내용을 모두 담아 이어받았습니다 — 그 PR 이 머지되면 함께 반영됩니다(남은 결정 필요도 그 카드로 옮겨졌습니다)'
         : '<span class="nrya-em">🚫</span>닫혔습니다(머지 안 됨)') + ((p.needs || []).length ? ' · 결정 필요 ' + p.needs.length + '건 중 처리됨 ' + (p.answers || []).filter(function (a) { return a && a.handled; }).length + '건' : '') + '</div>' +
         '<div class="nrya-dec-etc" style="padding:0"><button type="button" class="nrya-dec-send" data-dismiss="' + esc(String(p.number)) + '">확인 — 목록에서 치우기</button></div>' : '';
     return cardShell({

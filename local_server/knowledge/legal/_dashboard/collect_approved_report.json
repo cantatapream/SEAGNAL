@@ -1,9 +1,9 @@
 {
- "ran_at": "2026-12-07 03:48 KST",
- "source": "인계문 /tmp/claude-0/-home-user-SEAGNAL/fb7106f1-7360-5c42-90ee-2f9959a398fb/scratchpad/brief.md",
+ "ran_at": "2026-12-07 10:22 KST",
+ "source": "인계문 /tmp/claude-0/-home-user-SEAGNAL/4555a795-1550-5d14-b7c3-26ee0c314bf7/scratchpad/brief.md",
  "summary": {
   "행정규칙": {
-   "보류": 8,
+   "보류": 7,
    "수집": 1
   }
  },
@@ -28,14 +28,6 @@
    "layer": "행정규칙",
    "title": "석면해체작업감리인 기준",
    "status": "보류(시행 전 20270220 — 그날 뒤에 다시 돌린다)"
-  },
-  {
-   "id": "chg_20261203_660f61",
-   "kind": "admrul_amended",
-   "layer": "행정규칙",
-   "title": "국가어업지도선 운용관리 및 지도선 직원 복무 규칙",
-   "status": "수집",
-   "note": "옛 판번호 2100000223118 로 찾은 1파일 — 갱신 local_server/knowledge/legal/raw/05_수산어업/수산업법/행정규칙/국가어업지도선운용관리및지도선직원복무규칙.txt · 별표: 다시썼다 29, 새로썼다 1, 새판에없음 1"
   },
   {
    "id": "chg_20261203_5841ba",
@@ -73,8 +65,8 @@
    "kind": "admrul_unknown_new",
    "layer": "행정규칙",
    "title": "자유무역협정에 따른 수산물 저율관세율할당물량의 협정관세 추천 및 수입관리요령",
-   "status": "보류(관련 법 4개 — 둘 폴더를 사람이 정한다: --place chg_20261206_f5589f=<법slug>)",
-   "note": "내수면어업법 · 수산업ㆍ어촌발전기본법 · 수산자원관리법 · 양식산업발전법"
+   "status": "수집",
+   "note": "local_server/knowledge/legal/raw/05_수산어업/수산자원관리법/행정규칙/자유무역협정에따른수산물저율관세율할당물량의협정관세추천및수입관리요령.txt · 별표: 새로썼다 9"
   }
  ]
 }
