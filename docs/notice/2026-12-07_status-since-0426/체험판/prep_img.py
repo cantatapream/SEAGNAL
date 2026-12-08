@@ -35,7 +35,7 @@ print('done')
 # v3(2026-12-08): 남은 기능(헤드업 ~ 뉴스·어황) — WebP 로 넣어 파일 크기를 줄인다(PC 브라우저는 모두 연다)
 FULL = {  # 운영 앱 전체 화면(390×844, 2배) — 2026-12-08 촬영
     # (v4 에서 조석 · 사고 · 위험지형 · 금지구역 · 항행경보 · 갯벌 · 스쿠버 · 갯벌체험 화면은 아래 V4 촬영본으로 바꿔 뺐다)
-    'd_sheet': 'O1_sheet', 'd_risk': 'V2_risk', 'd_vts': 'V_vts', 'd_swell': 'V2_swell',
+    'd_sheet': 'O1_sheet', 'd_risk': 'V2_risk', 'd_vts': 'V_vts',  # 너울(d_swell)은 v5 사용자 사진으로 바꿈
     'd_news': 'N1_news', 'd_newsopen': 'N2_news_open', 'd_fish': 'N3_fish', 'd_notice': 'N4_notice',
     'd_fcst': 'W1_forecast', 'd_alert': 'W3_alert',
 }
@@ -44,8 +44,8 @@ for k, f in FULL.items():
     im.save(os.path.join(OUT, k + '.webp'), quality=72, method=6)
 # 앱 공지사항에 올린 사진 · 붙임2 에 실은 자른 사진(붙임2/img) — 화면 위에 띄우는 카드로 쓴다
 B2 = os.path.join(os.path.dirname(OUT), '../붙임2/img/')
-for f in ['1_headsup', '1_update', '2_esc_badge', '2_esc_box', '2_summary', '2_zone_map', '2_zone_cards', '3_wx_old',
-          '3_vsby_map', '3_vsby_pop', '3_sat', '3_risk_sheet', '3_zone_popup', '4_fish_view']:
+for f in ['1_headsup', '1_update', '2_esc_badge', '2_esc_box', '2_summary', '2_zone_map', '2_zone_cards',
+          '3_vsby_pop', '3_risk_sheet', '3_zone_popup', '4_fish_view']:  # 천기 · 시정 지도 · 위성은 v5 사용자 사진으로 바꿈
     Image.open(B2 + f + '.jpg').convert('RGB').save(os.path.join(OUT, 'p' + f + '.webp'), quality=75, method=6)
 print('v3 done')
 
@@ -65,3 +65,12 @@ if __name__ == '__main__' and 'v4' in sys.argv:
         im = Image.open(RAW + f + '.png').convert('RGB').crop((0, 0, 780, 1688))
         im.save(os.path.join(OUT, 'e_' + f.lower() + '.webp'), quality=66, method=6)
     print('v4 done', len(V4))
+
+# v5(2026-12-08 오후): 촬영 환경에서 지도 그림을 못 받은 화면 4장 — 사용자가 휴대폰으로 찍어 보내 준 것(1440×2939).
+# 휴대폰 화면 비율(390×801)이 체험판 화면(390×844)보다 조금 짧아, 세로만 5% 늘려 맞춘다(가로 위치는 그대로).
+UP = '/root/.claude/uploads/98afe6d9-466d-5ac2-aa9a-b912d8c2333b/'
+V5 = {'e_u_swell': 'b727970e-image.jpg', 'e_u_wx': '281d0ca2-image.jpg', 'e_u_sat': 'acaa1755-image.jpg', 'e_u_vsby': '6f418312-image.jpg'}
+if __name__ == '__main__' and 'v5' in sys.argv:
+    for k, f in V5.items():
+        Image.open(UP + f).convert('RGB').resize((780, 1688), Image.LANCZOS).save(os.path.join(OUT, k + '.webp'), quality=70, method=6)
+    print('v5 done')

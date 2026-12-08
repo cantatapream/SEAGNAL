@@ -220,6 +220,8 @@ const R = {
   fishItem: [12, 106, 366, 84], noticeTabs: [14, 58, 362, 30], noticeList: [12, 175, 366, 580],
   // ↓ v4(사용자 피드백): 누르면 확대·팝업까지 따라가며 찍은 화면에 50px 격자를 얹어 읽은 자리. 앞 v3 자리 몇 개도 다시 쟀다.
   baseBtn: [12, 60, 48, 42], satItem: [12, 234, 94, 30],
+  // ↓ v5: 사용자가 휴대폰으로 찍어 보낸 4장(천기 · 시정예측 · 위성지도 · 너울) — 1440×2939 를 390×844 로 맞춘 자리
+  wxBtns: [342, 108, 44, 316], wxVsbyBtn: [342, 380, 44, 44], wxBar: [6, 706, 380, 68], swellLeg2: [6, 622, 70, 120],
   t2Pt: [166, 386, 54, 34], t2Star: [334, 228, 38, 38], t2Rows: [20, 424, 350, 132], t2Range: [20, 562, 350, 40], t2Cur: [20, 618, 350, 86], t2Month: [37, 714, 316, 42],
   t2Today: [18, 154, 354, 48], t2Open: [18, 200, 354, 150], t2Fav13: [160, 386, 72, 32], t2FavFar: [48, 479, 66, 30], t2MenuFav: [168, 546, 216, 46], t2MenuTide: [168, 500, 216, 46],
   accFil2: [12, 108, 98, 36], accPop: [104, 304, 200, 138],
@@ -619,18 +621,20 @@ ${lane('점검', 'ai', [[B('매일 새벽 3시', '자동 점검'), 'dk'], '→',
     tx: `<p>정보창에 <b>조석 · 천기 · 파고 · 풍향풍속 · 유향유속 · 수온 · 수심 · 시정 · 천문 · 월상 · 기압</b>이 모여 있어요.</p>
 <ul><li><b>시정(가시거리)</b> — 기상청 국지예보모델 자료(6. 14.)</li><li><b>기압</b> — 맨 끝에 해면기압(hPa). 3시간 간격, 최대 5일 뒤까지 — 항박일지 작성에 참고(9. 20.)</li></ul>` },
   { tag: 'new', label: '천기', view: { run: async P => {
-      P.photo('d_sheet'); await P.wait(100);
-      const c = P.card('p3_wx_old', { w: 380, from: 'pop' }); await P.wait(400); P.spot([c]); } },
+      P.photo('d_sheet'); await P.wait(80); P.photo('e_u_wx', true); P.crumb('전체 메뉴 › 해양기상정보 › 천기'); await P.wait(500);
+      P.tip(R.wxBar, '색 = 기온 · 아래 막대로 시간 넘기기', 'up');
+      await P.tap(R.wxVsbyBtn, '시정예측', 'dn', [R.wxBtns, R.wxBar]); P.clearTip(); } },
     h: '천기 — 날씨 7가지를 지도에 색으로',
-    tx: `<p><b>기온 · 강수량 · 강수형태 · 강수확률 · 적설 · 하늘상태 · 시정예측</b> 7가지를 지도에 색으로, <b>지금부터 72시간 뒤까지</b> 보여 줘요(5. 2.).</p>
-<div class="note">공지사항에 올린 화면이에요.</div>` },
-  { tag: 'new', label: '시정 예측 지도', view: { run: async P => {
-      P.photo('d_sheet'); await P.wait(100);
-      const c = P.card('p3_vsby_map', { w: 370, from: 'pop' }); await P.wait(400); P.spot([c]); } },
+    tx: `<p>전체 메뉴에서 <b>천기</b>를 켜면 지도 오른쪽에 <b>기온 · 강수량 · 강수형태 · 강수확률 · 적설 · 하늘상태 · 시정예측</b> 7가지 버튼이 생겨요. 고른 것을 지도에 색으로 칠해요(5. 2.).</p>
+<p>아래 색 막대가 범례(기온이면 -15℃ ~ 15℃)이고, 그 밑 재생 막대로 <b>며칠 뒤까지</b> 시간을 넘겨 봐요.</p>
+<div class="note">이 화면은 실제 앱을 휴대폰으로 찍은 것이에요.</div>` },
+  { tag: 'result', label: '시정 예측 지도', view: { run: async P => {
+      P.photo('e_u_wx'); await P.wait(80); P.photo('e_u_vsby', true); await P.wait(500);
+      P.spot([R.wxVsbyBtn, R.wxBar]); P.tip(R.wxBar, '색 = 가시거리(km)', 'up'); } },
     h: '한반도 전체 시정 예측을 지도에',
-    tx: `<p>기상청 국지예보모델 자료로 <b>한반도 전체 시정 예측</b>을 지도에 보여 줘요(6. 14.).</p>
+    tx: `<p><b>시정예측</b>을 누르면 기상청 국지예보모델 자료로 <b>한반도 전체 시정(가시거리)</b>을 색으로 보여 줘요(6. 14.). 빨강일수록 가까운 곳까지만 보여요.</p>
 <p>해역 카드의 시정 칸, 지점 정보창의 시정 카드, 해구별 기상 전망(1시간 간격)에서도 시정을 볼 수 있어요.</p>
-<div class="note">공지사항에 올린 화면이에요.</div>` },
+<div class="note">이 화면은 실제 앱을 휴대폰으로 찍은 것이에요(배경은 위성지도).</div>` },
   { tag: 'try', label: '배경지도 버튼', view: { run: async P => {
       P.photo('d_map'); await P.wait(150);
       await P.tap(R.baseBtn, '배경지도 버튼', 'dn'); } },
@@ -642,11 +646,11 @@ ${lane('점검', 'ai', [[B('매일 새벽 3시', '자동 점검'), 'dk'], '→',
     h: '기본맵 · 전자해도 · 해안도 · 세계지도 · 위성지도',
     tx: `<p>목록에서 <b>위성지도</b>를 고르면 바탕이 위성사진으로 바뀌어요(7. 31.).</p>` },
   { tag: 'result', label: '위성지도 배경', view: { run: async P => {
-      P.photo('e_x_basemenu'); await P.wait(100);
-      const c = P.card('p3_sat', { w: 380, from: 'pop' }); await P.wait(400); P.spot([c]); } },
+      P.photo('e_x_basemenu'); await P.wait(80); P.photo('e_u_sat', true); await P.wait(500);
+      P.spot([R.baseBtn]); P.tip(R.baseBtn, '버튼 이름도 「위성지도」로', 'dn'); } },
     h: '위성사진 배경지도',
-    tx: `<p>바탕이 <b>위성사진</b>으로 바뀌어요. 해양안전정보 화면은 처음부터 위성지도로 열려요.</p>
-<div class="note">위성지도 화면은 공지사항에 올린 사진이에요(이 체험판을 만든 컴퓨터에서는 위성사진을 받아 오지 못했어요).</div>` },
+    tx: `<p>바탕이 <b>위성사진</b>으로 바뀌고, 왼쪽 위 버튼 이름도 「위성지도」로 바뀌어요. 해양안전정보 화면은 처음부터 위성지도로 열려요.</p>
+<div class="note">이 화면은 실제 앱을 휴대폰으로 찍은 것이에요.</div>` },
 ] },
 
 /* ───────────── 11. 조석 ───────────── */
@@ -851,19 +855,19 @@ ${tile('모델 경로', '유럽 <b>ECMWF</b>', '유럽중기예보센터 컴퓨�
 
 /* ───────────── 15. 해양생활지수 ───────────── */
 { id: 'life', grp: 'Ⅲ. 해양종합정보 탭', icon: '🏄', name: '해양생활지수 7종', title: '스킨스쿠버 · 갯벌체험 · 해수욕 · 너울이 더해졌어요', steps: [
-  { tag: 'new', label: '새 지수 3가지', view: { pair: [{ img: 'e_c_scuba0', cap: '스킨스쿠버', spots: [R.scubaLeg2] }, { img: 'e_c_flat0', cap: '갯벌체험', spots: [R.flatLeg2] }, { img: 'd_swell', cap: '너울', spots: [R.swellLeg] }] },
+  { tag: 'new', label: '새 지수 3가지', view: { pair: [{ img: 'e_c_scuba0', cap: '스킨스쿠버', spots: [R.scubaLeg2] }, { img: 'e_c_flat0', cap: '갯벌체험', spots: [R.flatLeg2] }, { img: 'e_u_swell', cap: '너울', spots: [R.swellLeg2] }] },
     h: '스킨스쿠버 · 갯벌체험 · 너울',
     tx: `<p>기존 <b>바다낚시 · 서핑 · 바다갈라짐</b>에 4가지를 더해 <b>7종</b>이 됐어요. 전체 메뉴 「해양생활지수」에서 [보기]로 열어요.</p>
 <ul><li><b>스킨스쿠버</b> — 지점별 <b>매우좋음 ~ 매우나쁨</b> 5단계(6. 7.)</li><li><b>갯벌체험</b> — 지점별 매우좋음 ~ 매우나쁨, <b>체험불가</b>(6. 7.)</li><li><b>너울</b> — 해안선을 소해구별 너울 위험 등급(<b>관심 · 주의 · 경계 · 위험</b>) 색으로(9. 10.)</li></ul>
 <p><b>해수욕</b> 지수(전국 해수욕장 5단계, 8. 3.)는 개장 해수욕장이 없는 지금 메뉴에 「개장 해수욕장 없음」으로 잠겨 있어요.</p>` },
-  { tag: 'try', label: '스킨스쿠버 지점', view: { pair: [{ cap: '스킨스쿠버', run: async P => { P.photo('e_c_scuba0'); await P.wait(200); await P.tap(R.scubaPt, '지점을 눌러 보세요', 'up'); } }, { img: 'e_c_flat0', cap: '갯벌체험' }, { img: 'd_swell', cap: '너울', spots: [R.swellLeg] }] },
+  { tag: 'try', label: '스킨스쿠버 지점', view: { pair: [{ cap: '스킨스쿠버', run: async P => { P.photo('e_c_scuba0'); await P.wait(200); await P.tap(R.scubaPt, '지점을 눌러 보세요', 'up'); } }, { img: 'e_c_flat0', cap: '갯벌체험' }, { img: 'e_u_swell', cap: '너울', spots: [R.swellLeg2] }] },
     h: '스킨스쿠버 — 지점을 누르면',
     tx: `<p>지도 위 점 하나가 스킨스쿠버 지점이에요. 색이 그 지점의 단계예요. 태종대를 눌러 볼게요.</p>` },
-  { tag: 'try', label: '갯벌체험 지점', view: { pair: [{ img: 'e_c_scuba_pop', cap: '스킨스쿠버', spots: [R.scubaPop] }, { cap: '갯벌체험', run: async P => { P.photo('e_c_flat0'); await P.wait(200); await P.tap(R.flatPt, '지점을 눌러 보세요', 'up'); } }, { img: 'd_swell', cap: '너울', spots: [R.swellLeg] }] },
+  { tag: 'try', label: '갯벌체험 지점', view: { pair: [{ img: 'e_c_scuba_pop', cap: '스킨스쿠버', spots: [R.scubaPop] }, { cap: '갯벌체험', run: async P => { P.photo('e_c_flat0'); await P.wait(200); await P.tap(R.flatPt, '지점을 눌러 보세요', 'up'); } }, { img: 'e_u_swell', cap: '너울', spots: [R.swellLeg2] }] },
     h: '스킨스쿠버 창 · 갯벌체험 지점',
     tx: `<p><b>스킨스쿠버</b> — 지점을 누르면 그날 <b>오전 · 오후</b> 단계와 <b>파고 · 유속 · 수온 · 물때</b>가 나와요. 날짜를 넘겨 볼 수 있어요.</p>
 <p>이번엔 갯벌체험 지점(신시도마을)을 눌러 볼게요.</p>` },
-  { tag: 'result', label: '갯벌체험 창', view: { pair: [{ img: 'e_c_scuba_pop', cap: '스킨스쿠버', spots: [R.scubaPop] }, { img: 'e_c_flat_pop', cap: '갯벌체험', spots: [R.flatPop] }, { img: 'd_swell', cap: '너울', spots: [R.swellLeg] }] },
+  { tag: 'result', label: '갯벌체험 창', view: { pair: [{ img: 'e_c_scuba_pop', cap: '스킨스쿠버', spots: [R.scubaPop] }, { img: 'e_c_flat_pop', cap: '갯벌체험', spots: [R.flatPop] }, { img: 'e_u_swell', cap: '너울', spots: [R.swellLeg2] }] },
     h: '갯벌체험 — 날짜별 체험 시간',
     tx: `<p><b>갯벌체험</b> — 지점을 누르면 날짜마다 <b>체험 가능 시간 · 기온 · 날씨</b>가 나와요. 물이 충분히 빠지지 않는 날은 「체험 가능 시간 없음」이에요.</p>
 <p><b>너울</b>은 해안선 색으로 보는 지수라 누르는 창이 없어요.</p>` },
