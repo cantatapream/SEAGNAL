@@ -408,6 +408,14 @@ cron.schedule('1 0 * * *', () => {
 // [무엇도 멈추지 않는다] 점검이 실패해도 각자 실패 푸시·상태 파일이 있다. 위키·raw 는 서버가 직접 고치지 않는다.
 // [연계] services/legal_amendment_scanner.js · services/mok_audit_scanner.js · services/admrul_fresh_scanner.js
 //        · services/nariya_autorun.js(nightlyScanFor·setHold·sweep·collectOutstanding) · routes/legal.js GET /api/legal/amendments·freshness·mok-audit
+/**
+ * 켜질 때 도는 「배포 뒤 다시 점검」 묶음(원문신선도 → 원문결손)의 약속. 새벽 점검이 이것부터 기다린다(2026-12-08).
+ * [왜] 각 점검기의 waitIdle() 은 「점검이 도는 동안」만 본다 — 원문신선도 쪽이 끝나 푸시를 보내는 몇 초 사이에는
+ *   원문결손 쪽이 아직 시작 전이라 둘 다 「한가함」으로 보이고, 그 틈에 03:00 이 오면 새벽 점검과 원문결손 점검이 겹친다.
+ *   묶음 전체를 기다리면 그 틈이 없다. 약속은 실패해도 거절하지 않는다(아래에서 .catch 로 받는다).
+ */
+let deployRescan = Promise.resolve();
+
 async function runNariyaNightly() {
     const ar = require('./services/nariya_autorun');
     const which = ar.nightlyScanFor(Date.now());
@@ -415,7 +423,10 @@ async function runNariyaNightly() {
     let scan = null, scanError = null, approved = 0, sweep = null, sweepError = null;
     // 배포 뒤 다시 점검(원문신선도)이 도는 중이면 끝나기를 먼저 기다린다 — law.go.kr 점검 둘이 겹치지 않고,
     //   원문신선도 차례가 「이미 진행 중」을 실패로 받지 않게. setHold 보다 **먼저** 기다린다(켬/끔 하나라 서로 풀지 않게 · 2026-11-20 검토 M1).
+    await deployRescan;   // 켜질 때 돈 배포 뒤 다시 점검 묶음 전체(원문신선도 → 원문결손)가 끝나기를 먼저 — 위 deployRescan 머리말
     try { await require('./services/admrul_fresh_scanner').waitIdle(); } catch (e) { console.error('AI 챗봇 새벽 점검 — 앞선 점검 기다리기 실패(점검은 계속):', e.message); }
+    //   원문결손 배포 뒤 다시 점검도 같은 까닭으로 기다린다(2026-12-08) — 원문신선도 쪽이 끝난 뒤 잇달아 돌기 때문에 그 다음에 본다.
+    try { await require('./services/mok_audit_scanner').waitIdle(); } catch (e) { console.error('AI 챗봇 새벽 점검 — 앞선 원문결손 점검 기다리기 실패(점검은 계속):', e.message); }
     try { ar.setHold(true); } catch (e) { console.error('AI 챗봇 새벽 점검 — 세션 깨우기 보류 실패(점검은 계속):', e.message); }
     try {
         if (which === 'amend') {
@@ -539,11 +550,15 @@ app.listen(PORT, '0.0.0.0', () => {
         }
         // 원문신선도 — 배포로 고친 원문이 올라왔으면 점검을 스스로 한 번 돌려 카드를 닫는다(services/admrul_fresh_scanner.js · 2026-11-20)
         //   사장님 「지금점검도 자동으로 하는 로직을 만들면 좋겠는데?」. 운영 서버에서만 돈다. 실패해도 서버는 그대로.
+        //   원문결손도 같은 일을 한다(services/mok_audit_scanner.js · 2026-12-08 사장님 「진행」) — 둘 다 law.go.kr 을 두드리므로
+        //   원문신선도 쪽이 끝난 **뒤에** 잇달아 부른다(겹치지 않게). 앞쪽이 실패해도 원문결손 쪽은 돈다.
         try {
-            require('./services/admrul_fresh_scanner').rescanIfFixesDeployed()
-                .catch((e) => console.error('[startup] 원문신선도 배포 뒤 점검 오류:', e && e.message));
+            deployRescan = require('./services/admrul_fresh_scanner').rescanIfFixesDeployed()
+                .catch((e) => console.error('[startup] 원문신선도 배포 뒤 점검 오류:', e && e.message))
+                .then(() => require('./services/mok_audit_scanner').rescanIfFixesDeployed())
+                .catch((e) => console.error('[startup] 원문결손 배포 뒤 점검 오류:', e && e.message));
         } catch (e) {
-            console.error('[startup] 원문신선도 배포 뒤 점검 시작 실패:', e && e.message);
+            console.error('[startup] 원문신선도·원문결손 배포 뒤 점검 시작 실패:', e && e.message);
         }
         // VM 대신 이 서버 안에서 Codex(ChatGPT) 작업자 띄우기 — 시크릿 CODEX_AUTH_JSON 이 있을 때만 (services/codex_inproc.js)
         try {
