@@ -10,7 +10,8 @@
  *                    admin/admin.js(fetch 래퍼가 /api/admin-chat/… 에 X-Admin-Token 을 붙인다) · core/backbutton.js(PopupStack — 뒤로가기) ·
  *                    engagement/report_user.js(updateReportBadge — 위쪽 봉투 숫자, 있으면 부른다)
  *  - 서버 API      : GET /api/admin-chat/rooms · GET /api/admin-chat/rooms/:key · POST /api/admin-chat/rooms/:key/messages ·
- *                    POST /api/admin-chat/rooms/:key/close · GET /api/admin-chat/image/:file (local_server/routes/admin_chat.js)
+ *                    POST /api/admin-chat/rooms/:key/close · POST …/reset-secret · DELETE /api/admin-chat/rooms/:key(대화방 삭제) ·
+ *                    GET /api/admin-chat/image/:file (local_server/routes/admin_chat.js)
  *  - 마크업        : 따로 없다 — admin_report.js 가 만든 #report-panel-chat 안에 그린다(모양은 이 파일의 <style id="admin-chat-styles">)
  *  - 나를 쓰는 곳  : admin_report.js renderUnifiedReportContent · _switchReportSubTab → window.renderAdminChatList(panel)
  * ============================================================================
@@ -560,6 +561,7 @@
             else if (a === 'block') _block(st);
             else if (a === 'close') _close(st);
             else if (a === 'reset-secret') _resetSecret(st);
+            else if (a === 'delete') _deleteRoom(st);
             else if (a === 'photo') root.querySelector('.ac-file').click();
             else if (a === 'send') _send(st);
         });
@@ -683,6 +685,7 @@
                 <div style="font-size:11px;color:#94a3b8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" title="${_esc(st.deviceId)}">${_esc(st.deviceId)}${startK ? ' · ' + startK.m + '월 ' + startK.d + '일 시작' : ''}</div>
             </div>
             <button class="ac-icon-btn" data-ac-act="reset-secret" aria-label="기기 열쇠 초기화" title="기기 열쇠 초기화 — 사용자가 「이 기기에서는 대화방을 열 수 없어요」로 막혔을 때"><i class="fa-solid fa-key"></i></button>
+            <button class="ac-icon-btn" data-ac-act="delete" aria-label="대화방 삭제" title="대화방 삭제 — 글·사진을 모두 지운다(되돌릴 수 없음)" style="color:#f87171;"><i class="fa-solid fa-trash-can"></i></button>
             <button class="ac-head-btn" data-ac-act="block" style="border:1px solid rgba(251,146,60,0.5);color:#fdba74;">차단</button>
             ${closed
                 ? '<span class="ac-tag" style="height:34px;display:flex;align-items:center;padding:0 10px;margin-right:4px;border-radius:8px;color:#94a3b8;background:rgba(148,163,184,0.14);">종료된 대화</span>'
@@ -815,6 +818,23 @@
             const d = await res.json().catch(function () { return {}; });
             alert(d.hadSecret ? '초기화했습니다. 사용자가 앱에서 대화방을 다시 열면 그 기기가 주인이 됩니다.' : '이 방에는 아직 기기 열쇠가 없었습니다(바뀐 것 없음).');
         } catch (e) { alert('초기화하지 못했습니다: ' + e.message); }
+    }
+
+    /**
+     * [대화방 삭제](휴지통 단추) → 확인 뒤 DELETE /api/admin-chat/rooms/:key, 끝나면 목록으로 돌아간다.
+     * 글·사진·기기 열쇠를 모두 지운다(되돌릴 수 없음 — 사용자 확정 2026-12-08 「삭제 넣자」). 사용자 쪽에는 빈 대화방이 보인다.
+     * 차단은 따로 남는다(차단 목록은 기기 번호로 따로 둔다).
+     * @param {object} st 대화방 상태 @returns {Promise<void>}
+     * [연계] → routes/admin_chat.js DELETE /api/admin-chat/rooms/:key · _backToList · 화면 짝 report_user.js poll(번호가 줄면 비운다)
+     */
+    async function _deleteRoom(st) {
+        const name = _name({ nickname: st.nickname, deviceId: st.deviceId });
+        if (!confirm('「' + name + '」 대화방을 삭제할까요?\n\n글과 사진이 모두 지워지고 되돌릴 수 없습니다.\n사용자 앱에서도 대화가 사라집니다.')) return;
+        try {
+            const res = await fetch(CONFIG.API_BASE + '/api/admin-chat/rooms/' + encodeURIComponent(st.key), { method: 'DELETE' });
+            if (!res.ok && res.status !== 404) { alert('삭제하지 못했습니다 (서버 응답 ' + res.status + '). 대화는 그대로입니다.'); return; }
+            if (st === _room) _backToList(st);
+        } catch (e) { alert('삭제하지 못했습니다: ' + e.message); }
     }
 
     // ========================================================================

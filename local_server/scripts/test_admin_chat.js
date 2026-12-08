@@ -5,6 +5,7 @@
  *         ① 옛 제보 이관(원본 보존·한 번만·읽음/종료 판정) ② 주고받기·읽음 번호 ③ 사진 100KB·3장 ④ 차단·도배·글자 수
  *         ⑤ 종료 뒤 다시 열림 ⑥ 관리자 주소 열쇠 ⑦ 사진 주소 ⑧ 사진 30일 정리(글은 보관) ⑨ 화면 연결(관리자 래퍼·푸시 주소·팝업 제거)
  *         ⑩ 댓글 목록 기기 번호 없음 ⑪ 기기 비밀 열쇠(X-Chat-Secret — 없으면 400 · 다른 열쇠 403 · 옮겨 온 방은 처음 연 기기가 주인)
+ *         ⑫ 관리자 푸시 도배 막기(안 읽은 첫 메시지만) ⑬ 대화방 삭제(글·사진·열쇠 · 관리자만 · 사용자 화면이 비운다)
  * ----------------------------------------------------------------------------
  * [연계]
  *  - 보는 파일 : local_server/routes/admin_chat.js · routes/report.js(getActiveReportBlock) · services/admin_auth.js(vm 으로 따로 돌림)
@@ -282,6 +283,55 @@ async function check(name, fn) { try { await fn(); console.log('✅', name); pas
             const cap = fs.readFileSync(path.join(root, 'client/capacitor-plugins.js'), 'utf8');
             assert.ok(/d\.type === 'admin_chat'[\s\S]{0,200}refreshAdminChatBadge/.test(cap), '앱을 보는 중 푸시가 오면 숫자를 다시 센다');
             assert.ok(/get\('popup'\) === 'admin_chat' && typeof window\.openReportModal === 'function'\) \{\s*window\.openReportModal\(\);/.test(cap), '푸시를 누르면 새로 고치지 않고 대화방만 연다');
+        });
+        await check('⑫ 관리자 푸시 도배 막기(사용자 확정 「추천대로」): 안 읽은 메시지가 이미 있으면 건너뛰고, 관리자가 읽거나 답하면 다시 알린다', async () => {
+            const keyP = chat.roomKey('dev-P');
+            adminPushes.length = 0;
+            for (const t of ['하나', '둘', '셋']) assert.equal((await post('/api/admin-chat/messages', { deviceId: 'dev-P', text: t })).status, 200);
+            assert.equal(adminPushes.length, 1, '세 개 몰아 보내도 한 번만'); assert.ok(adminPushes[0][1].endsWith('하나'));
+            assert.equal((await get('/api/admin-chat/rooms', H)).body.rooms.find((x) => x.key === keyP).unreadForAdmin, 3, '목록 숫자는 그대로 3');
+            await get('/api/admin-chat/rooms/' + keyP + '?after=0', H);   // 그냥 열기(읽음 안 남김)는 다시 켜지 않는다
+            await post('/api/admin-chat/messages', { deviceId: 'dev-P', text: '넷' });
+            assert.equal(adminPushes.length, 1);
+            await get('/api/admin-chat/rooms/' + keyP + '?after=0&markRead=1', H);   // 관리자가 읽었다
+            await post('/api/admin-chat/messages', { deviceId: 'dev-P', text: '다섯' });
+            assert.equal(adminPushes.length, 2, '읽은 뒤 첫 메시지는 알린다');
+            await post('/api/admin-chat/messages', { deviceId: 'dev-P', text: '여섯' });
+            assert.equal(adminPushes.length, 2);
+            await post('/api/admin-chat/rooms/' + keyP + '/messages', { text: '네', sendPush: 'false' }, [], H);   // 관리자가 답했다
+            await post('/api/admin-chat/messages', { deviceId: 'dev-P', text: '일곱' });
+            assert.equal(adminPushes.length, 3, '답한 뒤 첫 메시지도 알린다');
+        });
+        await check('⑬ 대화방 삭제(사용자 확정 「삭제 넣자」): 관리자만 · 글·사진·남은 사진·열쇠까지 지운다 · 다른 방·차단은 그대로 · 사용자가 다시 쓰면 1번부터', async () => {
+            const keyZ = chat.roomKey('dev-Z'), img = { buf: Buffer.alloc(500, 1), type: 'image/jpeg' };
+            const s1 = await post('/api/admin-chat/messages', { deviceId: 'dev-Z', text: '사진이요' }, [img, img]);
+            assert.equal(s1.status, 200); const names = s1.body.message.images; assert.equal(names.length, 2);
+            const stray = keyZ + '_' + 'b'.repeat(24) + '.jpg'; fs.writeFileSync(path.join(upDir, 'admin_chat', stray), 'X');   // 메시지에 안 적힌 남은 사진
+            await post('/api/admin-chat/rooms/' + keyZ + '/messages', { text: '받았어요', sendPush: 'false' }, [img], H);
+            const all = readRoom('dev-Z').messages.flatMap((m) => m.images);
+            assert.equal(all.length, 3);
+            const otherRoom = fs.readFileSync(roomFile('dev-C'), 'utf8');
+            const del = async (k, h) => { const r = await fetch(base + '/api/admin-chat/rooms/' + k, { method: 'DELETE', headers: h || {} }); return { status: r.status, body: await r.json().catch(() => null) }; };
+            assert.equal((await del(keyZ)).status, 401, '관리자 열쇠 없으면 못 지운다');
+            assert.equal((await del(keyZ, userH('dev-Z'))).status, 401, '사용자 기기 열쇠로도 못 지운다');
+            assert.ok(fs.existsSync(roomFile('dev-Z')));
+            assert.equal((await del('../etc', H)).status, 404); assert.equal((await del('0'.repeat(24), H)).status, 404, '없는 방은 404');
+            const r = await del(keyZ, H);
+            assert.equal(r.status, 200); assert.equal(r.body.images, 4, '메시지 사진 3 + 남은 사진 1');
+            assert.ok(!fs.existsSync(roomFile('dev-Z')), '대화방 파일이 없다');
+            for (const n of all.concat([stray])) assert.ok(!fs.existsSync(path.join(upDir, 'admin_chat', n)), '사진 파일이 없다: ' + n);
+            assert.equal((await get('/api/admin-chat/image/' + names[0])).status, 404);
+            assert.ok(!(await get('/api/admin-chat/rooms', H)).body.rooms.some((x) => x.key === keyZ), '관리자 목록에서 빠진다');
+            assert.equal(fs.readFileSync(roomFile('dev-C'), 'utf8'), otherRoom, '다른 방은 그대로');
+            assert.ok(JSON.parse(fs.readFileSync(bFile, 'utf8')).reportBlocks.some((b) => b.deviceId === 'dev-X'), '차단 목록은 건드리지 않는다');
+            const v = await get('/api/admin-chat/room?deviceId=dev-Z&after=0');
+            assert.equal(v.status, 200); assert.equal(v.body.lastSeq, 0); assert.deepStrictEqual(v.body.messages, []);
+            const again = await post('/api/admin-chat/messages', { deviceId: 'dev-Z', text: '다시요' }, [], { 'X-Chat-Secret': 'n'.repeat(40) });
+            assert.equal(again.status, 200, '열쇠도 지워져 다음 기기가 새 주인'); assert.equal(again.body.message.seq, 1, '번호는 1부터');
+            const userSrc = fs.readFileSync(path.join(root, 'client/js/engagement/report_user.js'), 'utf8');
+            assert.ok(/\(data\.lastSeq \|\| 0\) < chat\.lastSeq\) \{ clearRoomView\(\); chat\.again = true; \}/.test(userSrc), '사용자 화면: 서버 번호가 줄면 비우고 곧바로 다시 받는다');
+            const adminSrc = fs.readFileSync(path.join(root, 'client/js/admin/admin_chat.js'), 'utf8');
+            assert.ok(/data-ac-act="delete"/.test(adminSrc) && /method: 'DELETE'/.test(adminSrc) && /a === 'delete'\) _deleteRoom\(st\)/.test(adminSrc), '관리자 화면: 삭제 단추 연결');
         });
     } finally { if (server) server.close(); fs.rmSync(tmp, { recursive: true, force: true }); }
     console.log(`\n${pass} PASS / ${fail} FAIL`);

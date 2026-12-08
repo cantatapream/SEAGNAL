@@ -1544,6 +1544,10 @@ reach_eval 20→**18** · xref 0. **기준선은 하나도 건드리지 않았�
 ## 작업 로그 (append-only · 최신이 위)
 > 형식: `### [YYYY-MM-DD HH:MM KST] 🟢착수 / ✅완료 — 제목` + 무엇을·어떻게·진행률·다음.
 
+### [2026-12-08 15:04 KST] 🟢착수 — 관리자와 대화 3차 — 알림 도배 막기(ⓑ)·대화방 삭제·배포
+사용자 결정: 추천대로(ⓑ 안 읽은 글 있으면 관리자 푸시 건너뜀), 삭제 넣자, 옛 uploads/reports 그대로, 배포.
+
+
 ### [2026-12-08 14:57 KST] ✅완료 — 관리자와 대화 — 기기 비밀 열쇠·사진 30일 보관·댓글/설문 관리자 확인
 ①기기별 비밀 열쇠: 앱이 처음 켤 때 32바이트 무작위 열쇠를 만들어 localStorage seagnal_chat_secret 에 두고, 대화 요청마다 X-Chat-Secret 으로 보낸다. 서버는 sha256 만 room.secretHash 로 저장(처음 연 기기가 방 주인). 열쇠 없음 400 CHAT_SECRET_REQUIRED, 다름 403 CHAT_SECRET_MISMATCH. 관리자 대화방에 [열쇠 초기화] 버튼(POST /api/admin-chat/rooms/:key/reset-secret). ②보관: 1년 삭제 규칙 폐지(사용자 확정). 글은 계속 보관, 사진 파일만 30일 뒤 매일 00:01 cleanupOldChatPhotos 가 지우고 말풍선에 '보관 기간 지남' 표시. ③댓글: 주소 끝 관리자 표시만으로 지운 원문이 보이던 결함 → 토큰 확인(verifyToken)으로 GET/POST authorType/PATCH/DELETE/영구삭제 잠금. ④설문: 만들기·고치기·지우기·마감·복제·응답·CSV 를 관리자 토큰으로 잠금(응답에 기기번호가 실려 있었다). 시험: test_admin_chat 15/0 · test_comment_admin_guard 11/0 · test_survey_admin_guard 21/0, SUITES 등록, verify_all 전체 통과. 남은 것(사용자 결정 대기): 관리자 푸시 도배 방식 ⓐⓑⓒ, [대화방 삭제] 버튼 여부, 옛 uploads/reports 원본 사진 삭제 여부, 운영 배포. 알려진 한계: 이관된 방은 처음 연 기기가 주인(선점 틈), 배포 전 열린 앱은 다시 열어야 함, GET /api/surveys 가 임시저장 설문 문항을 보여 줌, 닉네임 '관리자' 사칭 가능.
 

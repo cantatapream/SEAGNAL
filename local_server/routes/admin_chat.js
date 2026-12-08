@@ -3,7 +3,8 @@
  * 파일명: local_server/routes/admin_chat.js
  * 역할  : 「관리자와 대화」(사용자 ↔ 관리자 1:1 채팅) 서버. 옛 「제보」를 대신한다(2026-12-08 사용자 확정).
  *         사용자(기기)마다 대화방 하나 · 글과 사진(한 번에 3장, 장당 100KB 이하) · 읽음/안 읽음 ·
- *         종료(관리자 정리용 — 사용자가 다시 쓰면 다시 열림) · 새 메시지 푸시 · 30일 지난 사진 자동 정리(글은 보관) · 기기 비밀 열쇠(X-Chat-Secret).
+ *         종료(관리자 정리용 — 사용자가 다시 쓰면 다시 열림) · 새 메시지 푸시(관리자 쪽은 안 읽은 첫 메시지만) · 30일 지난 사진 자동 정리(글은 보관) ·
+ *         기기 비밀 열쇠(X-Chat-Secret) · 대화방 삭제.
  * ----------------------------------------------------------------------------
  * [연계]
  *  - 사용하는 파일 : config/server_config.js(DATA_DIR·UPLOAD_DIR·FILES) · services/atomic_write.js(파일 안전 저장)
@@ -12,6 +13,7 @@
  *  - 서버 API      : 사용자 — GET /api/admin-chat/room · GET /api/admin-chat/unread · POST /api/admin-chat/messages
  *                    관리자 — GET /api/admin-chat/rooms · GET /api/admin-chat/rooms/:key · POST /api/admin-chat/rooms/:key/messages
  *                             POST /api/admin-chat/rooms/:key/close · POST …/reset-secret(기기 열쇠 초기화) · GET /api/admin-chat/pending-count
+ *                             DELETE /api/admin-chat/rooms/:key (대화방 통째 삭제 — 글·사진·열쇠)
  *                    공용   — GET /api/admin-chat/image/:file (사진 — 이름에 대화방 열쇠+무작위 24자)
  *  - 데이터 파일   : data/admin_chat/rooms/<열쇠>.json (사람마다 파일 하나) · data/uploads/admin_chat/<열쇠>_<무작위>.jpg
  *                    data/admin_chat/_migrated_reports.json (옛 reports.json 을 옮겼다는 표시 — 옛 파일은 그대로 둔다)
@@ -167,12 +169,12 @@ function nowKST() { return new Date(Date.now() + 9 * 3600 * 1000).toISOString().
 function summarize(key, room) {
     const msgs = room.messages || [];
     const last = msgs[msgs.length - 1] || null;
-    let topic = null, images = 0, unread = 0;
+    let topic = null, images = 0;
     for (const m of msgs) {
         if (m.topic) topic = m.topic;
         images += (m.images || []).length;
-        if (m.from === 'user' && m.seq > (room.adminReadSeq || 0)) unread++;
     }
+    const unread = unreadForAdmin(room);
     return {
         key, deviceId: room.deviceId, nickname: room.nickname || null, status: room.status || 'open',
         lastSeq: room.seq || 0, lastAt: last ? last.at : room.updatedAt, lastFrom: last ? last.from : null,
@@ -227,6 +229,15 @@ function blockOf(deviceId) {
 function userBlockOf(deviceId) {
     const b = blockOf(deviceId);
     return b ? { until: b.until } : null;
+}
+
+/**
+ * 관리자가 아직 안 읽은 사용자 메시지 수.
+ * 예: adminReadSeq 4 · 사용자 메시지 5·6 → 2
+ * @param {object} room @returns {number} [연계] ← summarize(목록 숫자) · POST messages(관리자 푸시 도배 막기)
+ */
+function unreadForAdmin(room) {
+    return (room.messages || []).filter((m) => m.from === 'user' && m.seq > (room.adminReadSeq || 0)).length;
 }
 
 /** 대화방을 화면에 줄 꼴로 바꾼다(after 번호 다음 메시지만). @param {object} room @param {number} after @returns {object} */
@@ -373,7 +384,10 @@ router.post('/api/admin-chat/messages', receive, (req, res) => {
     const msg = appendMessage(room, 'user', text, storeImages(key, req.files), topic);
     saveRoom(key, room);
 
-    if (sendAdminPush) {
+    // 관리자 푸시 도배 막기(사용자 확정 2026-12-08 「추천대로」 — ⓑ 그 방에 관리자가 아직 안 읽은 메시지가 있으면 건너뛴다).
+    // 안 읽은 사용자 메시지가 지금 보낸 이 하나뿐일 때만 보낸다. 관리자가 그 방을 열어 읽거나 답하면(adminReadSeq 가 오른다)
+    // 다음 메시지부터 다시 알린다. 한 사람이 몰아 보내도 관리자 휴대폰에는 한 번만 울린다.
+    if (sendAdminPush && unreadForAdmin(room) === 1) {
         const who = room.nickname || '사용자';
         sendAdminPush('💬 관리자와 대화', who + ': ' + previewOf(msg), { type: 'admin_chat', key })
             .catch((e) => console.error('[AdminChat] 관리자 푸시 실패:', e.message));
@@ -484,6 +498,28 @@ router.post('/api/admin-chat/rooms/:key/reset-secret', requireAdminToken, (req, 
     if (hadSecret) { delete room.secretHash; saveRoom(key, room); }
     console.log(`🔑 [AdminChat] 기기 열쇠 초기화 ${key} (있었음: ${hadSecret})`);
     res.json({ success: true, hadSecret });
+});
+
+/**
+ * 대화방을 통째로 지운다 — 글·사진 파일·기기 열쇠까지(사용자 확정 2026-12-08 「삭제 넣자」).
+ * 옛 제보의 [삭제]를 대신한다: 장난·스팸 방을 치우거나 사용자가 기록 삭제를 원할 때. 되돌릴 수 없다(화면이 한 번 묻는다).
+ * 사용자 쪽에서는 빈 대화방이 되고, 그 사람이 다시 쓰면 새 방(번호 1부터)이 생긴다. 차단 목록은 건드리지 않는다.
+ * 사진은 메시지에 적힌 것 + 이 방 열쇠로 시작하는 남은 파일까지 지운다(저장 도중 끊겨 메시지에 안 적힌 것).
+ * 예: DELETE /api/admin-chat/rooms/c3f1… → { success:true, images:2 }
+ * [연계] ← admin_chat.js 대화방 [삭제] · 화면 짝 report_user.js poll(번호가 줄면 화면을 비운다)
+ */
+router.delete('/api/admin-chat/rooms/:key', requireAdminToken, (req, res) => {
+    const key = req.params.key;
+    const room = isKey(key) ? loadRoom(key) : null;
+    if (!room) return res.status(404).json({ error: '대화방을 찾을 수 없어요.' });
+    const names = new Set();
+    for (const m of room.messages || []) for (const n of m.images || []) names.add(n);
+    try { for (const f of fs.readdirSync(IMAGE_DIR)) if (f.startsWith(key + '_')) names.add(f); } catch (e) { /* 사진 폴더 없음 */ }
+    deleteImages(Array.from(names));
+    try { fs.unlinkSync(roomPath(key)); } catch (e) { /* 이미 없음 */ }
+    if (summaries) summaries.delete(key);
+    console.log(`🗑️ [AdminChat] 대화방 삭제 ${key} (메시지 ${(room.messages || []).length}개 · 사진 ${names.size}장)`);
+    res.json({ success: true, images: names.size });
 });
 
 router.post('/api/admin-chat/rooms/:key/close', requireAdminToken, (req, res) => {

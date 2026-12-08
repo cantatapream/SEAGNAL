@@ -366,6 +366,7 @@
             if (!res.ok) throw new Error('HTTP ' + res.status);
             const data = await res.json();
             if (gen !== chat.gen) return;   // 그사이 닫혔다가 다시 열렸다 — 이 응답은 옛 방 것이다(깃발도 새 방 것이라 건드리지 않는다)
+            if ((data.lastSeq || 0) < chat.lastSeq) { clearRoomView(); chat.again = true; }   // 관리자가 대화방을 지웠다 — 번호가 처음부터 다시 간다(그새 생긴 새 글은 곧바로 다시 받는다)
             if (document.getElementById('report-modal')) {
                 const list = document.getElementById('ac-list');
                 const nearBottom = list && list.scrollHeight - list.scrollTop - list.clientHeight < 80;
@@ -380,6 +381,18 @@
         }
         chat.polling = false;
         if (chat.again) { chat.again = false; poll(); }
+    }
+
+    /**
+     * 그려 둔 메시지를 다 지우고 번호를 처음으로 돌린다. 관리자가 대화방을 삭제하면 서버 번호(lastSeq)가 0부터 다시 가므로,
+     * 그대로 두면 지워진 글이 계속 보이고 새 메시지(번호 1~)는 「이미 그린 것」으로 여겨져 안 보인다.
+     * 예: 화면 lastSeq 12 · 서버 lastSeq 0 → 목록을 비우고 「궁금한 점이나…」 안내
+     * [연계] ← poll (서버 DELETE /api/admin-chat/rooms/:key 뒤) · 짝 admin/admin_chat.js _deleteRoom
+     */
+    function clearRoomView() {
+        chat.lastSeq = 0; chat.adminReadSeq = 0; chat.lastDay = null;
+        const list = document.getElementById('ac-list');
+        if (list) list.innerHTML = '<div id="ac-empty" style="margin:auto;color:#64748b;font-size:0.85rem;"></div>';
     }
 
     /** 5초 확인을 시작한다(이미 돌고 있으면 그대로). [연계] ← loadRoom · visibilitychange */
