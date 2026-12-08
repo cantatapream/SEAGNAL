@@ -588,7 +588,10 @@ router.post('/api/push-custom', requireAdminOrInternal, async (req, res) => {
             let histTarget = targetZones;
 
             if (isManualGroupSend && payload) {
-                const gen = generateMessage(payload);
+                //   기록에는 「딸린 구역 알림」을 켠 사용자(기본값)가 받은 글을 적는다(showChildZones — 위 사용자별 발송과 같은 표시).
+                //   없으면 딸린 구역 전용 종류(child_prelim_cancel·child_time_*)·딸린 구역만 연장된 묶음은 빈 글이 되고(끈 사용자에게 안 보내려는 장치),
+                //   일부 해제·추가 발효·추가 발표는 「(…만 해제)」 괄호가 빠져 큰 해역 전체로 읽힌다 — 운영 2026-12-05~07 빈 기록 4건, 사용자 "빈제목 고쳐"(2026-12-08).
+                const gen = generateMessage({ ...payload, showChildZones: true });
                 histTitle = gen.title;
                 histContent = gen.body;
                 histTarget = payload.items.flatMap(i => i.zones).join(', ');
