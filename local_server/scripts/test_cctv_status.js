@@ -259,14 +259,15 @@ function fakeFetch(rules) {
     }
 
     // ── E. 실제 목록 · 응답 주소 · 운영에서만 ──
-    await check('E 실제 목록(cctv1.js) — 여섯 기관 · 점검기가 기대는 모양(해무 obsName · 거제 streamUrl · 부산 cctvId 문자열)', async () => {
+    await check('E 실제 목록(cctv1.js) — 일곱 기관(제주 2026-12-08) · 점검기가 기대는 모양(해무 obsName · 거제 streamUrl · 부산 cctvId 문자열)', async () => {
         const P = S.loadProviders();
-        assert.deepStrictEqual(Object.keys(P).sort(), ['busan', 'coastal', 'geoje', 'kbs', 'ongjin', 'seafog']);
+        assert.deepStrictEqual(Object.keys(P).sort(), ['busan', 'coastal', 'geoje', 'jeju', 'kbs', 'ongjin', 'seafog']);
         assert.ok(P.seafog.items.every((i) => i.obsName), '해무 obsName');
         assert.ok(P.geoje.type === 'hls' && /^https:\/\//.test(P.geoje.streamUrl(P.geoje.items[0].cctvId)));
         assert.ok(P.busan.items.every((i) => typeof i.cctvId === 'string' && i.cctvId.length));
         assert.ok(P.coastal.items.every((i) => /^\d+$/.test(String(i.cctvId))));
         assert.strictEqual(S.SKIP.ongjin, true);
+        assert.strictEqual(S.SKIP.jeju, true);   // 제주(2026-12-08) — 새 창으로만 보는 곳, 점검 안 함
     });
     await check('E 개발·시험 서버에서는 켜지지 않는다(바깥에 요청하지 않는다) · server.js 가 start 를 부른다', async () => {
         assert.strictEqual(S.createChecker({ fetchFn: fakeFetch([]), providers: {} }).start(), false);

@@ -330,6 +330,24 @@ function showCctvPopup(data) {
                    </a>
                </div>
            </div>`;
+    } else if (data.providerKey === 'jeju') {
+        // 제주 재해위험지구(2026-12-08 사용자 결정 「옹진군처럼 새 창」): 영상이 http 주소라 앱 안 재생 불가.
+        // 제주 페이지에는 카메라별 화면이 없어 목록 화면(data.shareUrl)을 열고, 거기서 지점 이름을 누르게 안내한다.
+        mediaHtml = `
+           <div class="cctv-modal-ongjin-notice">
+               <p class="cctv-ongjin-msg">
+                   <i class="fa-solid fa-triangle-exclamation"></i>
+                   이 CCTV는 보안 연결(HTTPS)을 지원하지 않아<br>앱 내에서 영상을 표시할 수 없습니다.<br>
+                   새 창에서 「${data.name}」을 눌러 보세요.
+               </p>
+               <div class="cctv-ongjin-buttons">
+                   <a class="cctv-ongjin-btn cctv-ongjin-btn-primary"
+                      href="${data.shareUrl}"
+                      target="_blank" rel="noopener noreferrer">
+                       <i class="fa-solid fa-play"></i> 제주 재해위험지구 CCTV 열기
+                   </a>
+               </div>
+           </div>`;
     } else if (data.streamUrl) {
         // HLS 스트림 (거제시 등 지자체)
         mediaHtml = `<!-- HLS 스트림 비디오 -->
