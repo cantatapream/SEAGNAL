@@ -985,7 +985,7 @@
             '데이터를 받아오면 곧 바로 정상적으로 표출됩니다.';
         toast.style.cssText = [
             'position: fixed',
-            'bottom: 80px',
+            'bottom: calc(80px + var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)))',   // 하단 시스템 바(내비게이션 바·작업표시줄) 두께만큼 올린다 — 2026-12-08
             'left: 50%',
             'transform: translateX(-50%) translateY(20px)',
             'background: rgba(30, 41, 59, 0.95)',

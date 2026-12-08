@@ -60,7 +60,7 @@
 
         /* 헤더 상태바 겹침 방지 */
         .main-header {
-            padding-top: calc(0.25rem + env(safe-area-inset-top)) !important;
+            padding-top: calc(0.25rem + var(--safe-area-inset-top, env(safe-area-inset-top))) !important;
         }
 
         /* 헤더: 기본 숨김, 특보정보 탭일 때만 표시 */
@@ -79,7 +79,7 @@
             - 이전엔 0.5rem 이었으나 "제목이 너무 위에 붙는다" 제보로 증가.
            [대상 탭] 해양생활(모든 하위탭), 공지사항, 종합기상(해안 CCTV 등) */
         body:not([data-active-tab="weather-group"]) .content-area {
-            padding-top: calc(1.5rem + env(safe-area-inset-top, 20px)) !important;
+            padding-top: calc(1.5rem + var(--safe-area-inset-top, env(safe-area-inset-top, 20px))) !important;
         }
 
         /* 종합기상(ocean-map) 진입 시에도 헤더 유지 (특보정보 탭일 때만 해당) */
@@ -110,7 +110,7 @@
             margin: 0 !important;
             border-radius: 0 !important;
             /* safe-area 하단 패딩 (아이폰 홈 인디케이터 등) */
-            padding-bottom: env(safe-area-inset-bottom, 0px) !important;
+            padding-bottom: var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)) !important;
         }
         /* ──────────────────────────────────────────────────────────
            하단 메인탭 버튼: [아이콘 + 라벨] 2단 세로 레이아웃
@@ -219,7 +219,7 @@
             따라서 bottom 계산 시 env() 를 또 더하면 safe-area 가 두 번 반영되어
             섹션·슬라이더 하단에 불필요한 여백이 생김. 변수 단독으로만 사용. */
         #ocean-map-section.tab-content.active {
-            top: env(safe-area-inset-top, 20px) !important;
+            top: var(--safe-area-inset-top, env(safe-area-inset-top, 20px)) !important;
             bottom: var(--main-tab-height);
         }
 
@@ -486,7 +486,7 @@
         #swell-section.tab-content.active,
         #swimming-section.tab-content.active {
             position: fixed !important;
-            top: env(safe-area-inset-top, 20px) !important;
+            top: var(--safe-area-inset-top, env(safe-area-inset-top, 20px)) !important;
             bottom: var(--main-tab-height) !important;
             left: 0 !important;
             right: 0 !important;
@@ -664,7 +664,7 @@
         #ls-topleft-controls {
             position: fixed;
             /* 제목 줄을 없앴으므로 지도 맨 위에 붙인다(해양종합정보 컨트롤과 같은 여백 10px) */
-            top: calc(env(safe-area-inset-top, 20px) + 10px);
+            top: calc(var(--safe-area-inset-top, env(safe-area-inset-top, 20px)) + 10px);
             left: 12px;
             z-index: 60;
             flex-direction: row;
@@ -689,7 +689,7 @@
         /* 우측 레일: 활동 버튼 세로 스택 (내 위치 버튼은 2026-11-18 좌측 상단으로 이동) */
         #ls-rail {
             position: fixed;
-            top: calc(env(safe-area-inset-top, 20px) + 10px);
+            top: calc(var(--safe-area-inset-top, env(safe-area-inset-top, 20px)) + 10px);
             right: 10px;
             z-index: 60;
             flex-direction: column;
@@ -767,7 +767,7 @@
            표가 가로로 넓어 우측 세로 레일에 가려지므로, 활동 버튼을
            기본맵·안내 버튼 아래에 가로 한 줄로 펼친다(내용은 폭 전체 사용). */
         body.ls-mode.ls-life.ls-row #ls-rail {
-            top: calc(env(safe-area-inset-top, 20px) + 58px);
+            top: calc(var(--safe-area-inset-top, env(safe-area-inset-top, 20px)) + 58px);
             left: 10px;
             right: 10px;
             flex-direction: row;
@@ -1587,7 +1587,7 @@
                  (--main-tab-height - safe-area) 만큼 위에 위치해야 함.
                PC (safe-area 0): bottom = --main-tab-height (~68px) → 정확히 메인탭 위에 붙음
                iPhone (safe-area 34): bottom = 102-34 = 68px → 정확히 메인탭 위에 붙음 */
-            bottom: calc(var(--main-tab-height, 68px) - env(safe-area-inset-bottom, 0px));
+            bottom: calc(var(--main-tab-height, 68px) - var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)));
             /* z-index: 슬라이더 바 자체는 천기 범례(.shrt-fcst-legend, z-index 1100) 와
                같은 1100 이면 말풍선이 범례에 가려진다 (말풍선이 슬라이더 바 안 자식이라
                부모의 stacking context 에 묶임). 1200 으로 올려 말풍선이 항상 범례 위.
@@ -1802,7 +1802,7 @@
             position: absolute;
             left: 0;
             right: 0;
-            bottom: calc(var(--main-tab-height, 68px) - env(safe-area-inset-bottom, 0px));
+            bottom: calc(var(--main-tab-height, 68px) - var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)));
             z-index: 1200;
             display: flex;
             align-items: center;
@@ -2086,7 +2086,7 @@
         .shrt-fcst-legend {
             position: absolute;
             left: 0.75rem;                  /* 12px @ 16, 카테고리형 기본 */
-            bottom: calc(var(--main-tab-height, 68px) - env(safe-area-inset-bottom, 0px) + 4.0625rem);
+            bottom: calc(var(--main-tab-height, 68px) - var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)) + 4.0625rem);
             z-index: 1100;
             background: rgba(15, 25, 50, 0.92);    /* 슬라이더 바와 동일 어두운 남색 */
             backdrop-filter: blur(2px);
@@ -2141,7 +2141,7 @@
             width: auto;
             max-width: none;
             /* slider bar height(2.25rem) 위 = 슬라이더 상단에 정확히 밀착 (여백 0) */
-            bottom: calc(var(--main-tab-height, 68px) - env(safe-area-inset-bottom, 0px) + 2.25rem);
+            bottom: calc(var(--main-tab-height, 68px) - var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)) + 2.25rem);
             border-radius: 0;
             border-left: none;
             border-right: none;
@@ -2260,7 +2260,7 @@
             position: absolute;
             left: 0;
             right: 0;
-            bottom: calc(var(--main-tab-height, 68px) - env(safe-area-inset-bottom, 0px));
+            bottom: calc(var(--main-tab-height, 68px) - var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)));
             z-index: 1200;
             display: flex;
             align-items: center;
@@ -2394,7 +2394,7 @@
             position: absolute;
             left: 0;
             right: 0;
-            bottom: calc(var(--main-tab-height, 68px) - env(safe-area-inset-bottom, 0px) + 2.25rem);
+            bottom: calc(var(--main-tab-height, 68px) - var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)) + 2.25rem);
             z-index: 1100;
             background: rgba(15, 25, 50, 0.92);
             backdrop-filter: blur(2px);
@@ -4146,7 +4146,7 @@
                          [위치] 지도 하단(메인 탭 위), 태풍 토글 ON 시에만 표출 -->
                     <style id="tphn-style">
                         .ocean-typhoon-panel{position:absolute;left:8px;right:8px;
-                            bottom:calc(var(--main-tab-height,68px) - env(safe-area-inset-bottom,0px) + 8px);
+                            bottom:calc(var(--main-tab-height,68px) - var(--safe-area-inset-bottom, env(safe-area-inset-bottom,0px)) + 8px);
                             z-index:1150;background:rgba(15,25,50,0.92);backdrop-filter:blur(2px);
                             border:1px solid rgba(120,150,200,0.25);border-radius:10px;padding:8px 10px;
                             color:#eaf2ff;box-shadow:0 2px 12px rgba(0,0,0,0.4);font-size:12px;}

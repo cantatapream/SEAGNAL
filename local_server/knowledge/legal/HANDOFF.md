@@ -1546,6 +1546,14 @@ reach_eval 20→**18** · xref 0. **기준선은 하나도 건드리지 않았�
 ## 작업 로그 (append-only · 최신이 위)
 > 형식: `### [YYYY-MM-DD HH:MM KST] 🟢착수 / ✅완료 — 제목` + 무엇을·어떻게·진행률·다음.
 
+### [2026-12-08 18:27 KST] ✅완료 — 앱·웹 하단 시스템바 겹침 점검·수정
+원인: targetSdk 36 + Capacitor 7(adjustMarginsForEdgeToEdge=disable) → Android 15+ 에서 웹뷰가 화면 끝까지 그려지는데, WebView 140 미만은 env(safe-area-inset-*) 로 바 두께를 제대로 안 준다. 고침: ①MainActivity installSafeAreaInsets·recalcSafeArea·pushSafeAreaInsets — 시스템 바+카메라 구멍 중 웹뷰와 실제로 겹치는 두께를 --safe-area-inset-top/right/bottom/left 로 넣고 seagnal-safe-area 이벤트(값 바뀔 때만·배치 끝난 뒤 재계산·onPageFinished 마다 다시 넣음, 키보드 제외) ②client 의 env(safe-area-inset-X…) 48곳을 var(--safe-area-inset-X, env(…)) 로(브라우저는 그대로 env) ③index2_patch 가 이벤트로 메인탭 높이 재측정 ④바닥 고정 px 안내 띠 5곳·AI 챗봇 창(fitChat)·게시글 상세 아래 여백·가운데 90vh 팝업 5곳·사고 통계 상세 판·관리자 글쓰기 창. 점검: Playwright 로 바 24/48/64px 흉내, 메인탭·서브탭 전부 + 화면마다 버튼 눌러 열리는 창 + 해양종합 전체 메뉴 22항목(각 버튼). 대조(변수 없음)는 메인탭 글자가 바 자리에 36~46px 들어감을 재현. 시험 test_safe_area_inset 10/0(고치기 전 코드에서는 1/9) SUITES 등록 · test_promo_detail_ui/keyboard 정규식 갱신 · 독립 검토(sonnet) — 배치 전 계산·중복 전송 지적 반영. verify_all: 실패 5건 중 4건은 이 환경에 local_server/node_modules 없음(연결 후 재실행 9·19·11·21 PASS), V5-47 은 gen_rulebook 재생성으로 해소. 한계: ⚠네이티브 부분은 앱 새 판(스토어 업데이트)을 깔아야 적용 — 지금 깔린 앱은 그대로 겹친다 · 안드로이드 빌드는 이 환경에서 못 돌림(CI 빌드로 확인 필요) · 실기기 미확인 · 외부 자료가 안 와 자료로 열리는 팝업 일부는 코드로만 봄 · 가로 화면 좌우(카메라 구멍)는 따로 안 봄. 다음: 사용자 확인 → 앱 versionCode 올려 AAB 빌드·스토어 업데이트.
+
+
+### [2026-12-08 17:32 KST] 🟢착수 — 앱·웹 하단 시스템바(내비게이션 바·제스처 바·삼성 작업표시줄) 겹침 점검·수정
+사용자 사진(폴더블 펼침, 삼성 작업표시줄이 하단 메인탭을 가림). 원인 추적: Capacitor 7.4.4 는 adjustMarginsForEdgeToEdge=disable(기본) → targetSdk 36 에서 웹뷰가 화면 끝까지 그려짐. 웹은 env(safe-area-inset-*) 만 쓰는데 WebView 140 미만은 시스템 바 높이를 제대로 안 준다(Capacitor 8 이 --safe-area-inset-* 변수를 주입하는 까닭). 계획: ①MainActivity 가 실제 인셋(systemBars+displayCutout)을 --safe-area-inset-* CSS 변수로 주입 ②웹의 env(safe-area-inset-X…) 를 var(--safe-area-inset-X, env(…)) 로 바꿈(브라우저는 그대로) ③Playwright 로 하단 인셋 24px(제스처)·48px(3버튼)·작업표시줄을 흉내 내 화면별 하단 고정 요소 겹침 전수 측정 → 고침.
+
+
 ### [2026-12-08 16:40 KST] 🟢착수 — 관리자와 대화 — 화면 고침(키보드 때 상태표시줄 침범·관리자 머리줄 넘침·이름 안 보임)
 사용자 스크린샷 2장: ①사용자 대화방에서 입력칸을 누르면(키보드) 창이 상태표시줄까지 올라감 ②관리자 대화방 머리줄 단추가 좌우로 튀어나가고 상대 이름이 안 보임.
 

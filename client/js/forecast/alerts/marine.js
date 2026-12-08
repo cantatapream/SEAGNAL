@@ -693,7 +693,7 @@ function openZoneWindy() {
             @media (max-width: 768px) {
                 .zone-windy-content {
                     width: 95%;
-                    height: 90vh;
+                    height: min(90vh, calc(100vh - 2 * var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)) - 16px));   /* 가운데 팝업 아래 여백(5vh)이 하단 시스템 바(내비게이션 바·작업표시줄)보다 얇으면 줄인다 — 2026-12-08 */
                     border-radius: 12px;
                 }
                 .zone-windy-header {
@@ -737,7 +737,7 @@ function showMarineZoneModal(zoneId, data, isLoading, errorMessage, baseTime = n
         const modalMaxWidth = isMobile ? '100%' : '1400px';
 
         modal.innerHTML = `
-        <div class="modal-content" style="background:#1e1e1e; width:${modalWidth}; min-width:${isMobile ? '0' : '600px'}; max-width:${modalMaxWidth}; max-height:90vh; height:${isMobile ? 'auto' : 'auto'}; border-radius:${modalRadius}; overflow:hidden; display:flex; flex-direction:column; box-shadow:0 10px 40px rgba(0,0,0,0.5); border:1px solid rgba(255,255,255,0.1); transform:translateY(20px); transition:transform 0.3s ease;">
+        <div class="modal-content" style="background:#1e1e1e; width:${modalWidth}; min-width:${isMobile ? '0' : '600px'}; max-width:${modalMaxWidth}; max-height:min(90vh, calc(100vh - 2 * var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)) - 16px)); height:${isMobile ? 'auto' : 'auto'}; border-radius:${modalRadius}; overflow:hidden; display:flex; flex-direction:column; box-shadow:0 10px 40px rgba(0,0,0,0.5); border:1px solid rgba(255,255,255,0.1); transform:translateY(20px); transition:transform 0.3s ease;">
             <div class="modal-header" style="background:#2c3e50; color:white; padding:12px 15px; display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid #333; flex-shrink:0;">
                 <div style="display:flex; align-items:center; gap:12px;">
                     <h3 style="margin:0; font-size:${isMobile ? '16px' : '18px'}; display:flex; align-items:center; gap:8px;">

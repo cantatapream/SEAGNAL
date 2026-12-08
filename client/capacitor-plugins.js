@@ -794,7 +794,7 @@ function showUpdateReadyBar(AU) {
             #app-update-ready-bar {
                 position: fixed;
                 left: 12px; right: 12px;
-                bottom: calc(env(safe-area-inset-bottom, 0px) + 84px);
+                bottom: calc(var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)) + 84px);
                 z-index: 999990;
                 display: flex; align-items: center; justify-content: space-between; gap: 12px;
                 padding: 12px 14px;

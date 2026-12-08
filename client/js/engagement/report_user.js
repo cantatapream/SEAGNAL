@@ -246,7 +246,7 @@
         resetChat();
         const modal = document.createElement('div');
         modal.id = 'report-modal';
-        modal.style.cssText = 'position:fixed;inset:0;z-index:10000;background:rgba(0,0,0,0.6);backdrop-filter:blur(4px);display:flex;align-items:center;justify-content:center;animation:fadeIn 0.2s ease-out;box-sizing:border-box;padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px);';
+        modal.style.cssText = 'position:fixed;inset:0;z-index:10000;background:rgba(0,0,0,0.6);backdrop-filter:blur(4px);display:flex;align-items:center;justify-content:center;animation:fadeIn 0.2s ease-out;box-sizing:border-box;padding:var(--safe-area-inset-top, env(safe-area-inset-top,0px)) 0 var(--safe-area-inset-bottom, env(safe-area-inset-bottom,0px));';
         modal.innerHTML = `
             <div style="background:#1e2435;border-radius:12px;width:95%;max-width:420px;height:calc(100% - 24px);max-height:85vh;box-shadow:0 10px 25px rgba(0,0,0,0.5);border:1px solid rgba(255,255,255,0.08);display:flex;flex-direction:column;overflow:hidden;">
                 <div style="background:#2d3548;padding:12px 16px;display:flex;justify-content:space-between;align-items:center;flex-shrink:0;">

@@ -166,7 +166,7 @@
 
         const popup = document.createElement('div');
         popup.id = 'survey-user-popup';
-        popup.style.cssText = 'position:fixed;inset:0;z-index:10100;background:rgba(0,0,0,0.75);backdrop-filter:blur(6px);display:flex;align-items:center;justify-content:center;padding:env(safe-area-inset-top, 0px) 0 env(safe-area-inset-bottom, 0px);box-sizing:border-box;animation:svFadeIn 0.3s ease-out;';
+        popup.style.cssText = 'position:fixed;inset:0;z-index:10100;background:rgba(0,0,0,0.75);backdrop-filter:blur(6px);display:flex;align-items:center;justify-content:center;padding:var(--safe-area-inset-top, env(safe-area-inset-top, 0px)) 0 var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px));box-sizing:border-box;animation:svFadeIn 0.3s ease-out;';
 
         popup.innerHTML = `
             <style>
@@ -293,7 +293,7 @@
                         </div>`;
                     }).join('')}
                 </div>
-                <div style="padding:16px 20px calc(16px + env(safe-area-inset-bottom, 0px)); display:flex; gap:10px; border-top:1px solid rgba(255,255,255,0.06);">
+                <div style="padding:16px 20px calc(16px + var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px))); display:flex; gap:10px; border-top:1px solid rgba(255,255,255,0.06);">
                     ${!isFirst ? `<button id="sv-btn-prev" style="flex:1; padding:14px; background:rgba(255,255,255,0.06); border:1px solid rgba(255,255,255,0.1); border-radius:12px; color:#94a3b8; font-size:0.92rem; cursor:pointer; font-weight:600;"><i class="fa-solid fa-chevron-left"></i> 이전</button>` : ''}
                     <button id="sv-btn-next" style="flex:2; padding:14px; background:linear-gradient(135deg,#10b981,#059669); border:none; border-radius:12px; color:#fff; font-size:0.95rem; cursor:pointer; font-weight:700; box-shadow:0 4px 15px rgba(16,185,129,0.3);">
                         ${isLast ? '<i class="fa-solid fa-check"></i> 제출하기' : '다음 <i class="fa-solid fa-chevron-right"></i>'}
@@ -475,7 +475,7 @@
             <style>
                 @keyframes svBounce { 0% { transform:scale(0); } 50% { transform:scale(1.2); } 100% { transform:scale(1); } }
             </style>
-            <div style="flex:1;display:flex;align-items:center;justify-content:center;padding:40px 40px calc(40px + env(safe-area-inset-bottom, 0px));">
+            <div style="flex:1;display:flex;align-items:center;justify-content:center;padding:40px 40px calc(40px + var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)));">
                 <div style="text-align:center;">
                     <div style="width:80px;height:80px;margin:0 auto 20px;background:linear-gradient(135deg,#10b981,#059669);border-radius:50%;display:flex;align-items:center;justify-content:center;animation:svBounce 0.5s ease-out;">
                         <i class="fa-solid fa-check" style="font-size:2rem;color:#fff;"></i>

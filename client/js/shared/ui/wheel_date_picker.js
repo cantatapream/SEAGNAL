@@ -89,7 +89,7 @@
             '#wdp-overlay .wdp-sheet { width: 100%; max-width: 480px; background: #141b2d; color: #fff;',
             '  border-radius: 16px 16px 0 0; border: 1px solid rgba(255,255,255,0.08); border-bottom: 0;',
             '  box-shadow: 0 -8px 30px rgba(0,0,0,0.5); font-family: inherit;',
-            '  padding-bottom: calc(12px + env(safe-area-inset-bottom, 0px));',
+            '  padding-bottom: calc(12px + var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)));',
             '  transform: translateY(100%); transition: transform .22s ease; }',
             '#wdp-overlay.show .wdp-sheet { transform: none; }',
             '#wdp-overlay .wdp-head { display: flex; align-items: center; justify-content: space-between;',

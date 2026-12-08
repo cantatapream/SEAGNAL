@@ -13,6 +13,10 @@ import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
+import android.view.View;
+import androidx.core.graphics.Insets;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowInsetsCompat;
 import com.getcapacitor.BridgeActivity;
 import com.getcapacitor.BridgeWebViewClient;
 import com.seagnal.app.voice.SeagnalAssistantPlugin;
@@ -25,6 +29,8 @@ import com.seagnal.app.update.AppUpdatePlugin;
  * [역할]
  *   - WebView 기본 설정 (텍스트 줌 100% 고정, 핀치 줌 활성화)
  *   - 네트워크 오류 시 커스텀 오프라인 페이지 표출
+ *   - 시스템 바(상태표시줄·하단 내비게이션 바·제스처 바·삼성 작업표시줄)·카메라 구멍이
+ *     웹 화면을 덮는 두께를 CSS 변수 --safe-area-inset-* 로 웹에 알려 준다(2026-12-08)
  *   - Capacitor 브릿지 기능 유지 (BridgeWebViewClient 상속)
  *
  * [WebView 정책]
@@ -73,6 +79,16 @@ public class MainActivity extends BridgeActivity {
      *   알림 탭을 받지 못하므로, 딥링크가 실제로 동작하려면 여기서 직접 읽어야 한다.)
      */
     private static final String EXTRA_NOTIFICATION_URL = "url";
+
+    /**
+     * 시스템 바·카메라 구멍이 웹 화면을 덮는 두께(CSS px) — [위, 오른쪽, 아래, 왼쪽].
+     *   null 이면 아직 못 쟀다(그때 웹은 env(safe-area-inset-*) 로 돌아간다).
+     */
+    private int[] safeAreaCss = null;
+    /** 마지막으로 받은 시스템 바 + 카메라 구멍 두께(기기 px). 배치가 끝난 뒤 다시 계산할 때 쓴다. */
+    private Insets lastBarsPx = null;
+    /** 웹뷰 배치 변화 감시를 이미 걸었는지(onStart 가 여러 번 불려도 한 번만). */
+    private boolean safeAreaLayoutHooked = false;
 
     /**
      * Capacitor 브릿지 초기화 전에 커스텀 플러그인을 등록한다.
@@ -131,6 +147,13 @@ public class MainActivity extends BridgeActivity {
                 }
 
                 @Override
+                public void onPageFinished(WebView view, String url) {
+                    super.onPageFinished(view, url);
+                    // 새 페이지는 변수를 모르므로 마지막으로 잰 두께를 다시 넣는다.
+                    pushSafeAreaInsets(view);
+                }
+
+                @Override
                 public void onPageStarted(WebView view, String url, Bitmap favicon) {
                     // 에러 페이지의 자체 로딩은 무시
                     if (url == null || url.equals("about:blank")) return;
@@ -138,6 +161,9 @@ public class MainActivity extends BridgeActivity {
                     super.onPageStarted(view, url, favicon);
                 }
             });
+
+            // 시스템 바 두께를 웹에 알려 주기(하단 메인탭이 작업표시줄·내비게이션 바에 가리지 않게).
+            installSafeAreaInsets(webView);
 
             // [음성 비서 삭제 2026-11-19, 사용자 지시] WebView 의 마이크 권한 요청을 허용하던 WebChromeClient 를 지웠다.
             //   Capacitor 기본 BridgeWebChromeClient 가 그대로 쓰인다(파일 선택 등 기본 동작 유지).
@@ -193,6 +219,102 @@ public class MainActivity extends BridgeActivity {
         } catch (Throwable ignore) {
             // 어떤 실패도 기본 앱 열기로 폴백(절대 크래시 금지).
         }
+    }
+
+    /**
+     * 시스템 바·카메라 구멍이 웹 화면을 덮는 두께를 잴 때마다 웹에 알려 주도록 걸어 둔다.
+     * 예: 삼성 폴더블 펼침 + 작업표시줄 → 아래 56px 을 덮으면 웹의 --safe-area-inset-bottom = 56px.
+     *     제스처 바 → 약 24px, 3버튼 내비게이션 바 → 약 48px, 바를 숨긴 전체 화면 → 0px.
+     *
+     * [왜] 2026-12-08 사용자 사진: 폴더블 작업표시줄이 하단 메인탭(특보정보·해양종합·뉴스·공지·어항)을 가렸다.
+     *   targetSdk 35 이상 앱은 Android 15 부터 화면 끝까지(edge-to-edge) 그려지고, Capacitor 7 은
+     *   adjustMarginsForEdgeToEdge 기본값 "disable" 이라 웹뷰를 바 밖으로 비켜 주지 않는다.
+     *   웹은 env(safe-area-inset-*) 로 피하는데, 안드로이드 WebView 140 미만은 시스템 바 두께를 제대로
+     *   주지 않는다(Capacitor 8 의 SystemBars 가 같은 이름의 변수를 넣는 까닭 — 이름을 맞춰 두어 나중에 올려도 그대로 쓴다).
+     *   웹 CSS 는 var(--safe-area-inset-bottom, env(safe-area-inset-bottom)) 꼴이라 브라우저에서는 env 로 돈다.
+     *
+     * [바와 실제로 겹치는 만큼만] Android 14 이하처럼 웹뷰가 이미 바 안쪽에 놓이면 바 두께를 그대로 주면
+     *   빈 띠가 두 번 생긴다. 그래서 「바 두께 − 웹뷰 가장자리와 창 가장자리 사이 거리」(0 이상)만 준다.
+     *   키보드(ime)는 넣지 않는다 — 키보드는 웹이 visualViewport 로 따로 맞춘다.
+     * @param webView 브리지 웹뷰
+     * [연계] ← onStart / → recalcSafeArea → pushSafeAreaInsets. 웹 쪽 쓰임 = client/index2.html·style.css 의 var(--safe-area-inset-*),
+     *        이벤트 'seagnal-safe-area' ← client/js/core/index2_patch.js(메인탭 높이 다시 재기)
+     */
+    private void installSafeAreaInsets(final WebView webView) {
+        try {
+            // ⚠ capacitor.config 의 android.adjustMarginsForEdgeToEdge 를 "auto"/"force" 로 바꾸면 Capacitor 가 같은 웹뷰에
+            //   거는 인셋 리스너(CapacitorWebView.edgeToEdgeHandler)를 이 리스너가 덮어쓴다 — 그때는 이 방식을 다시 정할 것.
+            ViewCompat.setOnApplyWindowInsetsListener(webView, (v, insets) -> {
+                try {
+                    lastBarsPx = insets.getInsets(WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout());
+                    recalcSafeArea(webView, false);
+                } catch (Throwable ignore) { /* 못 재면 웹은 env() 로 돌아간다 */ }
+                // 웹뷰 자신의 인셋 처리(env 값)는 그대로 두도록 넘겨준다.
+                return ViewCompat.onApplyWindowInsets(v, insets);
+            });
+            // 인셋은 배치가 끝나기 전에 먼저 올 수 있다(그때 웹뷰 크기·위치가 0 이라 겹침 계산이 틀린다 — 독립 검토 2026-12-08).
+            //   배치가 바뀔 때마다(처음 배치·폴더블 접고 펴기·화면 분할) 마지막 인셋으로 다시 계산한다.
+            if (!safeAreaLayoutHooked) {
+                safeAreaLayoutHooked = true;
+                webView.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
+                    try { recalcSafeArea(webView, false); } catch (Throwable ignore) { /* 비치명적 */ }
+                });
+            }
+            ViewCompat.requestApplyInsets(webView);
+        } catch (Throwable ignore) { /* 비치명적 — 종전 동작 유지 */ }
+    }
+
+    /**
+     * 마지막 인셋(lastBarsPx)과 웹뷰의 지금 위치로 「바와 실제로 겹치는 두께」(CSS px)를 계산하고, 값이 바뀌었을 때만 웹에 넣는다.
+     * 예: 화면 끝까지 그린 웹뷰 + 3버튼 바 126px(밀도 2.625) → [위, 0, 48, 0] · 웹뷰가 바 위에서 끝나면(옛 안드로이드) 아래 0.
+     * 웹뷰나 창 크기가 아직 0 이면(배치 전) 계산하지 않고 다음 배치를 기다린다.
+     * @param webView 브리지 웹뷰 @param force true 면 값이 같아도 넣는다
+     * [연계] ← installSafeAreaInsets(인셋 리스너·배치 변화 리스너) / → pushSafeAreaInsets
+     */
+    private void recalcSafeArea(final WebView webView, boolean force) {
+        final Insets bars = lastBarsPx;
+        if (webView == null || bars == null) return;
+        View root = webView.getRootView();
+        if (root == null || webView.getHeight() <= 0 || webView.getWidth() <= 0 || root.getHeight() <= 0 || root.getWidth() <= 0) return;
+        int[] loc = new int[2];
+        webView.getLocationInWindow(loc);
+        int gapTop = Math.max(0, loc[1]);
+        int gapLeft = Math.max(0, loc[0]);
+        int gapBottom = Math.max(0, root.getHeight() - (loc[1] + webView.getHeight()));
+        int gapRight = Math.max(0, root.getWidth() - (loc[0] + webView.getWidth()));
+        float d = webView.getResources().getDisplayMetrics().density;
+        if (d <= 0) d = 1f;
+        int[] next = new int[] {
+            Math.round(Math.max(0, bars.top - gapTop) / d),
+            Math.round(Math.max(0, bars.right - gapRight) / d),
+            Math.round(Math.max(0, bars.bottom - gapBottom) / d),
+            Math.round(Math.max(0, bars.left - gapLeft) / d)
+        };
+        // 같은 값이면 다시 쏘지 않는다 — 키보드가 열고 닫히는 동안 인셋이 여러 번 와도 웹이 매번 다시 계산하지 않게(독립 검토 2026-12-08).
+        if (!force && java.util.Arrays.equals(next, safeAreaCss)) return;
+        safeAreaCss = next;
+        pushSafeAreaInsets(webView);
+    }
+
+    /**
+     * 마지막으로 잰 두께를 웹 문서의 CSS 변수로 넣고 'seagnal-safe-area' 이벤트를 쏜다.
+     * 예: safeAreaCss=[32,0,56,0] → :root 에 --safe-area-inset-top:32px … --safe-area-inset-bottom:56px
+     * [연계] ← recalcSafeArea(바 두께가 바뀔 때) · onPageFinished(새 페이지 — 값이 같아도 늘 넣는다)
+     */
+    private void pushSafeAreaInsets(final WebView webView) {
+        final int[] s = safeAreaCss;
+        if (webView == null || s == null) return;
+        final String js = "(function(){try{var r=document.documentElement;if(!r)return;var st=r.style;"
+            + "st.setProperty('--safe-area-inset-top','" + s[0] + "px');"
+            + "st.setProperty('--safe-area-inset-right','" + s[1] + "px');"
+            + "st.setProperty('--safe-area-inset-bottom','" + s[2] + "px');"
+            + "st.setProperty('--safe-area-inset-left','" + s[3] + "px');"
+            + "window.dispatchEvent(new Event('seagnal-safe-area'));}catch(e){}})();";
+        webView.post(new Runnable() {
+            @Override public void run() {
+                try { webView.evaluateJavascript(js, null); } catch (Throwable ignore) { /* 비치명적 */ }
+            }
+        });
     }
 
     /**

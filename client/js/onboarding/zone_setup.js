@@ -108,7 +108,7 @@
         root.id = 'zone-setup-overlay';
         root.style.cssText = 'position:fixed;inset:0;z-index:100000;background:' + C_DIM
             + ';display:flex;align-items:center;justify-content:center;'
-            + 'padding:calc(16px + env(safe-area-inset-top,0px)) 14px calc(16px + env(safe-area-inset-bottom,0px));'
+            + 'padding:calc(16px + var(--safe-area-inset-top, env(safe-area-inset-top,0px))) 14px calc(16px + var(--safe-area-inset-bottom, env(safe-area-inset-bottom,0px)));'
             + 'box-sizing:border-box;font-family:\'Noto Sans KR\',sans-serif;';
 
         var card = document.createElement('div');

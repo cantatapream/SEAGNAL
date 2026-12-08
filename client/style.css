@@ -88,7 +88,7 @@ body {
     display: flex;
     justify-content: center;
     overflow-x: hidden;
-    padding-bottom: env(safe-area-inset-bottom);
+    padding-bottom: var(--safe-area-inset-bottom, env(safe-area-inset-bottom));
 }
 
 /* 고정 배경(Nanobanana 패턴).
@@ -3893,10 +3893,11 @@ line-height: 1.1;
     /* 키보드 대응(2026-11-19 사용자 지적 — 댓글 입력 때 머리가 밀려 올라가 상태표시줄 밑까지 넘어감):
        promo.js fitPromoDetailToViewport 가 바깥 칸(#promo-detail-modal)을 「보이는 화면」(키보드 뺀 나머지)에 맞추고,
        창 높이는 vh(전체 화면 — 키보드가 떠도 그대로) 대신 바깥 칸 기준으로 잡는다.
-       위 여백은 상태표시줄 높이(safe-area) 이상 — 종전 위아래 40px 그대로를 기본으로. */
+       위 여백은 상태표시줄 높이(safe-area) 이상 — 종전 위아래 40px 그대로를 기본으로.
+       아래 여백도 하단 시스템 바(내비게이션 바·제스처 바·작업표시줄) + 8px 이상(2026-12-08 — 3버튼 바 48px 에서 긴 글의 댓글 입력칸이 가려졌다). */
     #promo-detail-modal {
         box-sizing: border-box;
-        padding: max(40px, env(safe-area-inset-top, 0px)) 0 40px;
+        padding: max(40px, var(--safe-area-inset-top, env(safe-area-inset-top, 0px))) 0 max(40px, calc(var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)) + 8px));
     }
     #promo-detail-modal .promo-modal-content { max-height: 100%; }
     #promo-detail-modal.promo-kb-open { padding-bottom: 6px; }
@@ -3911,7 +3912,8 @@ line-height: 1.1;
         /* 화면을 꽉 채우므로 머리(「글 수정」·댓글 허용·닫기)가 휴대폰 상태표시줄 밑으로 들어가지 않게 그 높이만큼 띄운다
            (2026-11-19 사용자 — 앱 머리말 .main-header 와 같은 env(safe-area-inset-top)). */
         box-sizing: border-box;
-        padding-top: env(safe-area-inset-top, 0px);
+        padding-top: var(--safe-area-inset-top, env(safe-area-inset-top, 0px));
+        padding-bottom: var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px));   /* 아래 [저장] 줄이 하단 시스템 바에 가리지 않게(2026-12-08) */
     }
 
 }
@@ -4279,7 +4281,7 @@ line-height: 1.1;
     /* Utility bar - positioned to align with logo elements */
     .header-utility-bar {
         position: absolute !important;
-        top: calc(3px + env(safe-area-inset-top)) !important;
+        top: calc(3px + var(--safe-area-inset-top, env(safe-area-inset-top))) !important;
         /* Safe area for mobile app - reduced 30% */
         right: 12px !important;
         display: flex !important;
@@ -4495,8 +4497,8 @@ line-height: 1.1;
     border-right: none;
     /* 화면 가득일 때 휴대폰 위 상태표시줄·아래 탐색줄 자리를 비운다 — 없으면 관리자 창 머리가 상태표시줄 밑으로
        들어간다(사용자 지적 2026-11-03 「AI 탭을 눌렀을 때만 상태 표시줄 바깥까지 침범」). 다른 탭은 90vh 가운데라 안 겹친다. */
-    padding-top: env(safe-area-inset-top, 0px);
-    padding-bottom: env(safe-area-inset-bottom, 0px);
+    padding-top: var(--safe-area-inset-top, env(safe-area-inset-top, 0px));
+    padding-bottom: var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px));
     box-sizing: border-box;
 }
 
@@ -4508,7 +4510,7 @@ line-height: 1.1;
     background: linear-gradient(145deg, #1e293b, #0f172a);
     width: 95%;
     max-width: 800px;
-    height: 90vh;
+    height: min(90vh, calc(100vh - 2 * var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)) - 16px));   /* 가운데 팝업 아래 여백(5vh)이 하단 시스템 바(내비게이션 바·작업표시줄)보다 얇으면 줄인다 — 2026-12-08 */
     border-radius: 24px;
     border: 1px solid rgba(255, 255, 255, 0.1);
     box-shadow: 0 40px 100px rgba(0, 0, 0, 0.6);
@@ -5344,7 +5346,7 @@ line-height: 1.1;
    ============================================================================ */
 #back-exit-toast {
     position: fixed;
-    bottom: 80px;
+    bottom: calc(80px + var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)));   /* 하단 시스템 바(내비게이션 바·작업표시줄) 두께만큼 올린다 — 2026-12-08 */
     left: 50%;
     transform: translateX(-50%) translateY(20px);
     background: rgba(30, 41, 59, 0.95);
@@ -5407,7 +5409,7 @@ line-height: 1.1;
 /* 관심해역 설정을 마쳤을 때 아래쪽 안내 띠(render.js showZoneSetupDoneToast — settings/zone_guide.js 알림 띠와 같은 모양) */
 .zone-setup-done-toast {
     position: fixed;
-    bottom: 80px;
+    bottom: calc(80px + var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)));   /* 하단 시스템 바 두께만큼 올린다 — 2026-12-08 */
     left: 50%;
     transform: translateX(-50%) translateY(20px);
     background: rgba(30, 41, 59, 0.95);
@@ -10274,7 +10276,7 @@ html[data-font-size="large"] .ocean-overlay-btn {
 .ash-d-chip.on { color: #fff; background: var(--ash-blue); border-color: var(--ash-blue); }
 .ash-d-chip.on .n { color: rgba(255, 255, 255, 0.72); }
 
-.ash-detail-body { flex: 1; overflow-y: auto; padding: 0.9em 0.95em 1.2em; }
+.ash-detail-body { flex: 1; overflow-y: auto; padding: 0.9em 0.95em calc(1.2em + var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px))); }   /* 바닥에 붙은 판 — 끝 내용이 하단 시스템 바에 가리지 않게(2026-12-08) */
 
 /* 요약 */
 .ash-d-sum { background: var(--ash-card); border: 1px solid var(--ash-card-br); border-radius: 0.9em; padding: 0.85em 0.9em; }
@@ -10723,7 +10725,7 @@ body.ocean-map-active .main-header .header-content {
     right: 0;
     /* 휴대폰 하단 네비게이션바(홈/뒤로가기) 영역만큼 bottom 을 띄워서
        지도/오버레이 컨트롤이 시스템 바에 가려지지 않도록 한다 */
-    bottom: env(safe-area-inset-bottom, 0);
+    bottom: var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0));
     left: 0;
     max-width: none;
     width: 100%;
@@ -10865,7 +10867,7 @@ body.ocean-map-active .main-header .header-content {
     overflow-y: auto;
     box-shadow: 0 -4px 30px rgba(0,0,0,0.5);
     /* 휴대폰 하단 네비게이션바(홈/뒤로가기)에 가려지지 않도록 안전영역 보정 */
-    padding-bottom: env(safe-area-inset-bottom);
+    padding-bottom: var(--safe-area-inset-bottom, env(safe-area-inset-bottom));
 }
 /* 핸들(──) + 헤더(년월일/네비) 는 단일 wrapper(.ocean-sheet-stickytop) 로 묶여
    시트 본문을 스크롤해도 항상 시트 상단에 고정된다.
@@ -12365,8 +12367,8 @@ html[data-font-size="large"] .mc-time-row-above-chart {
     flex-direction: column;
     overflow: hidden;
     /* 모바일 노치/홈인디케이터 영역 회피 */
-    padding-top: env(safe-area-inset-top, 0);
-    padding-bottom: env(safe-area-inset-bottom, 0);
+    padding-top: var(--safe-area-inset-top, env(safe-area-inset-top, 0));
+    padding-bottom: var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0));
 }
 .mc-fullscreen[hidden] {
     display: none;
@@ -12382,7 +12384,7 @@ body.mc-fullscreen-active .bottom-sub-tabs {
 /* 상단 페이드 영역: 시각 정보 + 닫기 버튼 */
 .mc-fs-top {
     position: absolute;
-    top: env(safe-area-inset-top, 0);
+    top: var(--safe-area-inset-top, env(safe-area-inset-top, 0));
     left: 0;
     right: 0;
     z-index: 2;
@@ -12493,7 +12495,7 @@ body.mc-fullscreen-active .bottom-sub-tabs {
 /* 하단 페이드 영역: 이전/재생/다음 + 슬라이더 */
 .mc-fs-bottom {
     position: absolute;
-    bottom: env(safe-area-inset-bottom, 0);
+    bottom: var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0));
     left: 0;
     right: 0;
     z-index: 2;
@@ -12750,7 +12752,7 @@ body.mc-fullscreen-active {
 body[data-active-tab="promo-section"] .content-area { overflow: visible !important; }
 .nhub-head {
     position: sticky; top: 0; z-index: 30;
-    margin: calc(-6px - env(safe-area-inset-top, 0px)) -1rem 0; padding: calc(6px + env(safe-area-inset-top, 0px)) 1rem 0;   /* 6px = 붙었을 때 제목이 상태표시줄에 딱 붙지 않게(안 붙었을 때 자리는 그대로) */
+    margin: calc(-6px - var(--safe-area-inset-top, env(safe-area-inset-top, 0px))) -1rem 0; padding: calc(6px + var(--safe-area-inset-top, env(safe-area-inset-top, 0px))) 1rem 0;   /* 6px = 붙었을 때 제목이 상태표시줄에 딱 붙지 않게(안 붙었을 때 자리는 그대로) */
 }
 /* 맨 위에 붙었을 때만(notice_hub.js 가 .stuck) 배경을 깐다 — 짙은 단색이면 띠처럼 보여 「헤더부분 배경색이 기존 스타일과 다른데?」(사용자 2026-11-22).
    페이지 배경(body::before — 화면에 고정된 무늬)과 같은 무늬를 화면 크기(100vw×100vh)로, 화면 왼쪽 위에 맞춰 깐다 → 붙었을 때(머리 top 0) 이음매 없이 같아 보인다.

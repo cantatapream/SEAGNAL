@@ -189,7 +189,7 @@
         + '.bd-sheet{display:flex;flex-direction:column;width:min(560px,100vw);max-height:94vh;background:#1e2435;border:1px solid rgba(255,255,255,0.08);border-radius:18px 18px 0 0;box-shadow:0 -8px 30px rgba(0,0,0,0.5)}'
         + '.bd-shead{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:12px 14px;border-bottom:1px solid var(--c-line);flex:0 0 auto}'
         + '.bd-sbody{flex:1 1 auto;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:4px 14px 18px}'
-        + '.bd-sfoot{flex:0 0 auto;padding:10px 14px calc(10px + env(safe-area-inset-bottom,0px));border-top:1px solid var(--c-line);background:#1a2030}'
+        + '.bd-sfoot{flex:0 0 auto;padding:10px 14px calc(10px + var(--safe-area-inset-bottom, env(safe-area-inset-bottom,0px)));border-top:1px solid var(--c-line);background:#1a2030}'
         + '.bd-hl{background:#fbbf24;color:#111;padding:0 2px;border-radius:2px}'
         + '.bd-quote{margin:8px 0 6px;font-size:0.92rem;line-height:1.55;font-weight:600}'
         // 결정하기 단계

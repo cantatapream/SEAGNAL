@@ -467,7 +467,7 @@ async function showSeaForecastTable(zoneName) {
         border-radius: 16px;
         max-width: 900px;
         width: 100%;
-        max-height: 90vh;
+        max-height: min(90vh, calc(100vh - 2 * var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)) - 16px));   /* 가운데 팝업 아래 여백(5vh)이 하단 시스템 바(내비게이션 바·작업표시줄)보다 얇으면 줄인다 — 2026-12-08 */
         overflow: hidden;
         box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5);
         border: 1px solid rgba(255, 255, 255, 0.1);

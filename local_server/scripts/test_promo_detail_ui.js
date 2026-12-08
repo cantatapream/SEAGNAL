@@ -234,7 +234,7 @@ async function check(name, fn) { try { await fn(); console.log('✅', name); pas
         await check('⑧ 폰에서 화면을 꽉 채우는 글쓰기·수정 창은 위를 상태표시줄 높이(safe-area)만큼 띄운다', async () => {
             const css = fs.readFileSync(path.join(root, 'client/style.css'), 'utf8');
             const m = css.match(/@media \(max-width: 600px\)[\s\S]*?\.promo-editor-modal-content \{([^}]*)\}/);
-            assert.ok(m && /padding-top: env\(safe-area-inset-top, 0px\);/.test(m[1]) && /box-sizing: border-box;/.test(m[1]), m && m[1]);
+            assert.ok(m && /padding-top: var\(--safe-area-inset-top, env\(safe-area-inset-top, 0px\)\);/.test(m[1]) && /box-sizing: border-box;/.test(m[1]), m && m[1]);
         });
 
         await check('페이지 오류가 없다', async () => { assert.deepStrictEqual(errors.filter((m) => !/Failed to fetch|NetworkError|Load failed/.test(m)), []); });

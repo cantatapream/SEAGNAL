@@ -104,6 +104,9 @@ function updateSubTabsBottomPosition() {
 requestAnimationFrame(updateSubTabsBottomPosition);
 window.addEventListener('resize', updateSubTabsBottomPosition);
 window.addEventListener('orientationchange', updateSubTabsBottomPosition);
+// 앱(MainActivity)이 하단 시스템 바 두께(--safe-area-inset-bottom)를 넣거나 바꾸면 메인탭 높이가 달라진다
+// (2026-12-08 — 폴더블 작업표시줄·내비게이션 바 겹침). 창 크기는 그대로라 resize 가 안 온다.
+window.addEventListener('seagnal-safe-area', updateSubTabsBottomPosition);
 
 // ──────────────────────────────────────────────────────────────
 // 3. 현재 열려 있는 서브탭 그룹 추적 변수
@@ -679,7 +682,7 @@ function _showOceanToast(message, position, durationMs, multiLine) {
     if (position === 'top') {
         // 상단: safe-area + 16px
         el.style.bottom = '';
-        el.style.top = 'calc(env(safe-area-inset-top, 0px) + 16px)';
+        el.style.top = 'calc(var(--safe-area-inset-top, env(safe-area-inset-top, 0px)) + 16px)';
     } else {
         // 하단: 즐겨찾기 바 위 (바가 숨겨져 있으면 메인탭 + 여유)
         el.style.top = '';

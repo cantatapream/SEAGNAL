@@ -170,7 +170,7 @@ function showWindyPopup(zoneName) {
         @media (max-width: 768px) {
             .windy-modal-content {
                 width: 95%;
-                height: 90vh;
+                height: min(90vh, calc(100vh - 2 * var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)) - 16px));   /* 가운데 팝업 아래 여백(5vh)이 하단 시스템 바(내비게이션 바·작업표시줄)보다 얇으면 줄인다 — 2026-12-08 */
                 border-radius: 12px;
             }
             .windy-modal-header {

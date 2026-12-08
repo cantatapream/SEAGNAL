@@ -68,7 +68,7 @@ console.log('\n[연결·모양]');
 ok('openPromoDetail: 창을 보인 직후 bindPromoDetailKeyboardFit()', /modal\.classList\.remove\('hidden'\);\s*\n\s*bindPromoDetailKeyboardFit\(\);/.test(src));
 ok('closePromoDetail: unbindPromoDetailKeyboardFit()', /window\.closePromoDetail = function \(\) \{\s*const modal = document\.getElementById\('promo-detail-modal'\);\s*unbindPromoDetailKeyboardFit\(\);/.test(src));
 const block = (css.match(/#promo-detail-modal \{[^}]*\}/) || [''])[0];
-ok('폰: 위 여백은 상태표시줄(safe-area) 이상, 기본 위아래 40px', /padding: max\(40px, env\(safe-area-inset-top, 0px\)\) 0 40px;/.test(block), block);
+ok('폰: 위 여백은 상태표시줄(safe-area) 이상, 기본 위아래 40px · 아래는 하단 시스템 바 + 8px 이상', /padding: max\(40px, var\(--safe-area-inset-top, env\(safe-area-inset-top, 0px\)\)\) 0 max\(40px, calc\(var\(--safe-area-inset-bottom, env\(safe-area-inset-bottom, 0px\)\) \+ 8px\)\);/.test(block), block);
 ok('폰: 창 높이는 vh 가 아니라 바깥 칸 기준(max-height:100%)', /#promo-detail-modal \.promo-modal-content \{ max-height: 100%; \}/.test(css));
 ok('폰: 키보드가 떠 있으면 아래 여백 6px(댓글 입력이 키보드 바로 위)', /#promo-detail-modal\.promo-kb-open \{ padding-bottom: 6px; \}/.test(css));
 

@@ -3733,14 +3733,33 @@
     var chat = document.querySelector('#nryaChatWrap .nrya-chat'); if (!chat) return;
     var margin = 28;   // ⚠ ai_chat.css 의 .nrya-chat top(28px)·height(100vh-56px)와 같은 값
     var vv = window.visualViewport;
-    if (vv) {
-      var h = Math.max(240, vv.height - margin * 2);
-      chat.style.height = h + 'px';
-      chat.style.top = (vv.offsetTop + margin) + 'px';
-    } else {
-      chat.style.height = Math.max(240, (window.innerHeight - margin * 2)) + 'px';
-      chat.style.top = margin + 'px';
-    }
+    // 상태표시줄·하단 시스템 바(내비게이션 바·제스처 바·작업표시줄)가 보이는 화면을 덮는 두께(2026-12-08 —
+    // 바 48px 에서 입력칸이 9px 가려졌다). 키보드가 떠서 바가 키보드 밑에 숨으면 아래 두께는 0 이 된다.
+    var sa = _safeArea();
+    var visTop = vv ? vv.offsetTop : 0, visH = vv ? vv.height : window.innerHeight;
+    var topGap = Math.max(margin, sa.top - visTop + 8);
+    var botGap = margin + Math.max(0, sa.bottom - (window.innerHeight - (visTop + visH)));
+    chat.style.height = Math.max(240, visH - topGap - botGap) + 'px';
+    chat.style.top = (visTop + topGap) + 'px';
+  }
+
+  /**
+   * 상태표시줄·하단 시스템 바가 화면을 덮는 두께(px)를 읽는다.
+   * 예: 3버튼 내비게이션 바 휴대폰 앱 → { top: 32, bottom: 48 } · PC 브라우저 → { top: 0, bottom: 0 }
+   * @returns {{top:number, bottom:number}}
+   * [연계] ← fitChat. 값은 앱(MainActivity)이 넣는 --safe-area-inset-* 가 먼저, 없으면 env(safe-area-inset-*)
+   *        (index2.html·style.css 와 같은 꼴). CSS 값을 JS 로 읽으려고 보이지 않는 칸 하나에 패딩으로 걸어 잰다.
+   */
+  function _safeArea() {
+    var p = document.createElement('div');
+    p.style.cssText = 'position:fixed;left:0;top:0;width:0;height:0;visibility:hidden;pointer-events:none;' +
+      'padding-top:var(--safe-area-inset-top, env(safe-area-inset-top, 0px));' +
+      'padding-bottom:var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px));';
+    document.body.appendChild(p);
+    var cs = getComputedStyle(p);
+    var r = { top: parseFloat(cs.paddingTop) || 0, bottom: parseFloat(cs.paddingBottom) || 0 };
+    p.remove();
+    return r;
   }
 
   function _onVV() { fitChat(); }
@@ -3748,11 +3767,13 @@
     if (_vvBound) return; _vvBound = true;
     if (window.visualViewport) { window.visualViewport.addEventListener('resize', _onVV); window.visualViewport.addEventListener('scroll', _onVV); }
     window.addEventListener('resize', _onVV);
+    window.addEventListener('seagnal-safe-area', _onVV);   // 앱이 시스템 바 두께를 새로 알려 줄 때
   }
   function removeVV() {
     if (!_vvBound) return; _vvBound = false;
     if (window.visualViewport) { window.visualViewport.removeEventListener('resize', _onVV); window.visualViewport.removeEventListener('scroll', _onVV); }
     window.removeEventListener('resize', _onVV);
+    window.removeEventListener('seagnal-safe-area', _onVV);
   }
 
   /**

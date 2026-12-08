@@ -1419,7 +1419,7 @@
             // 기본은 한 줄(헤더)만 보이는 접힌 상태 — 목록·버튼은 헤더를 눌러야 펼쳐진다
             // (사용자 보고 2026-08-20: 목록이 펼쳐진 채로 고정돼 있어 지도 화면을 거의 다 가림).
             '#accident-review-panel{position:fixed;left:12px;right:12px;max-width:360px;margin:0 auto;' +
-            'bottom:78px;background:rgba(20,26,32,0.94);color:#fff;font-size:12px;border-radius:10px;' +
+            'bottom:calc(78px + var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)));background:rgba(20,26,32,0.94);color:#fff;font-size:12px;border-radius:10px;' +
             'z-index:900;box-shadow:0 4px 16px rgba(0,0,0,0.4);font-family:sans-serif;overflow:hidden;}' +
             '#accident-review-panel .arp-hdr{display:flex;align-items:center;gap:6px;font-weight:700;' +
             'padding:10px;cursor:pointer;user-select:none;}' +
@@ -1793,7 +1793,7 @@
         var style = document.createElement('style');
         style.textContent =
             '#jurisdiction-walk-panel{position:fixed;left:12px;right:12px;max-width:360px;margin:0 auto;' +
-            'top:calc(env(safe-area-inset-top,0px) + 64px);background:rgba(20,26,32,0.96);color:#fff;' +
+            'top:calc(var(--safe-area-inset-top, env(safe-area-inset-top,0px)) + 64px);background:rgba(20,26,32,0.96);color:#fff;' +
             'font-size:12px;border-radius:10px;z-index:910;box-shadow:0 4px 16px rgba(0,0,0,0.4);' +
             'font-family:sans-serif;padding:10px;box-sizing:border-box;}' +
             '#jurisdiction-walk-panel select{width:100%;padding:6px;border-radius:6px;border:1px solid #555;' +
