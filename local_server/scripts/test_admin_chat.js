@@ -5,7 +5,8 @@
  *         ① 옛 제보 이관(원본 보존·한 번만·읽음/종료 판정) ② 주고받기·읽음 번호 ③ 사진 100KB·3장 ④ 차단·도배·글자 수
  *         ⑤ 종료 뒤 다시 열림 ⑥ 관리자 주소 열쇠 ⑦ 사진 주소 ⑧ 사진 30일 정리(글은 보관) ⑨ 화면 연결(관리자 래퍼·푸시 주소·팝업 제거)
  *         ⑩ 댓글 목록 기기 번호 없음 ⑪ 기기 비밀 열쇠(X-Chat-Secret — 없으면 400 · 다른 열쇠 403 · 옮겨 온 방은 처음 연 기기가 주인)
- *         ⑫ 관리자 푸시 도배 막기(안 읽은 첫 메시지만) ⑬ 대화방 삭제(글·사진·열쇠 · 관리자만 · 사용자 화면이 비운다)
+ *         ⑫ 관리자 푸시 도배 막기(읽은 뒤 첫 메시지만) ⑬ 대화방 삭제(글·사진·열쇠 · 관리자만 · 사용자 화면이 비운다)
+ *         ⑭ 화면 모양(사용자 창 키보드 맞춤 · 관리자 머리줄 줄바꿈)
  * ----------------------------------------------------------------------------
  * [연계]
  *  - 보는 파일 : local_server/routes/admin_chat.js · routes/report.js(getActiveReportBlock) · services/admin_auth.js(vm 으로 따로 돌림)
@@ -364,6 +365,17 @@ async function check(name, fn) { try { await fn(); console.log('✅', name); pas
             assert.ok(/chat\.roomId = data\.roomId \|\| null;\s*const divider = applyRoom/.test(userSrc), '처음 불러올 때 방 번호를 잡는다');
             const adminSrc = fs.readFileSync(path.join(root, 'client/js/admin/admin_chat.js'), 'utf8');
             assert.ok(/data-ac-act="delete"/.test(adminSrc) && /method: 'DELETE'/.test(adminSrc) && /a === 'delete'\) _deleteRoom\(st\)/.test(adminSrc), '관리자 화면: 삭제 단추 연결');
+        });
+        await check('⑭ 화면 모양(2026-12-08 사용자 사진): 사용자 창은 키보드를 뺀 보이는 화면 안에 · 관리자 머리줄은 단추 묶음이 줄을 바꿔 이름 칸을 남긴다', () => {
+            const user = fs.readFileSync(path.join(root, 'client/js/engagement/report_user.js'), 'utf8');
+            assert.ok(/document\.body\.appendChild\(modal\);\s*bindKeyboardFit\(\);/.test(user), '창을 붙이자마자 키보드 따라가기');
+            assert.ok(/function resetChat\(\) \{\s*stopPolling\(\);\s*unbindKeyboardFit\(\);/.test(user), '닫으면 끈다');
+            assert.ok(/modal\.style\.top = vv\.offsetTop \+ 'px';\s*modal\.style\.height = vv\.height \+ 'px';/.test(user), '보이는 화면 위치·높이를 따른다');
+            assert.ok(user.includes('height:calc(100% - 24px);max-height:85vh;') && !/max-width:420px;height:85vh;/.test(user), '창 높이는 바깥 틀(보이는 화면)을 따라 줄어든다 — 85vh 고정이면 키보드 때 위로 넘친다');
+            const admin = fs.readFileSync(path.join(root, 'client/js/admin/admin_chat.js'), 'utf8');
+            assert.ok(/\.ac-head \{[^}]*flex-wrap:wrap/.test(admin) && /\.ac-head-name \{ flex:1 1 140px; min-width:0;/.test(admin), '머리줄은 줄바꿈 · 이름 칸 최소 140px');
+            const head = /function _drawHead\(\) \{[\s\S]*?\n    \}/.exec(admin)[0];
+            for (const act of ['reset-secret', 'delete', 'block', 'close']) assert.ok(new RegExp('<div class="ac-head-acts">[\\s\\S]*data-ac-act="' + act + '"[\\s\\S]*</div>`;').test(head), '단추 묶음 안: ' + act);
         });
     } finally { if (server) server.close(); fs.rmSync(tmp, { recursive: true, force: true }); }
     console.log(`\n${pass} PASS / ${fail} FAIL`);

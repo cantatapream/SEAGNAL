@@ -239,7 +239,12 @@
             .ac-avatar { width:44px; height:44px; border-radius:50%; color:#0f172a; font-weight:700; font-size:16px; display:flex; align-items:center; justify-content:center; flex-shrink:0; }
             .ac-tag { font-size:11px; padding:1px 6px; border-radius:4px; flex-shrink:0; }
             .ac-topic { font-size:11px; color:#cbd5e1; background:rgba(148,163,184,0.14); padding:1px 6px; border-radius:4px; flex-shrink:0; }
-            .ac-head { position:sticky; top:0; z-index:2; display:flex; align-items:center; gap:4px; min-height:56px; background:#1a1f2e; border:1px solid #334155; border-radius:10px 10px 0 0; padding:0 6px; }
+            .ac-head { position:sticky; top:0; z-index:2; display:flex; flex-wrap:wrap; align-items:center; gap:2px 4px; min-height:56px; background:#1a1f2e; border:1px solid #334155; border-radius:10px 10px 0 0; padding:0 6px; }
+            /* 이름 칸은 적어도 140px — 휴대폰처럼 좁으면 단추 묶음(.ac-head-acts)이 둘째 줄 오른쪽으로 내려간다
+               (2026-12-08 사용자 화면 사진: 단추가 한 줄에 다 들어가려다 좌우로 튀어나가고 이름 칸이 0이 되어 이름이 안 보였다) */
+            .ac-head-name { flex:1 1 140px; min-width:0; padding-left:6px; }
+            .ac-head-acts { display:flex; align-items:center; gap:4px; margin-left:auto; padding-bottom:4px; flex-shrink:0; }
+            .ac-head-acts .ac-icon-btn { width:38px; height:38px; }
             .ac-icon-btn { width:44px; height:44px; border:none; background:transparent; color:#e2e8f0; font-size:1.05rem; cursor:pointer; flex-shrink:0; }
             .ac-head-btn { height:34px; padding:0 10px; border-radius:8px; background:transparent; font-size:12px; cursor:pointer; flex-shrink:0; font-family:inherit; }
             .ac-info { display:flex; gap:8px; align-items:center; flex-wrap:wrap; padding:8px 12px; background:rgba(59,130,246,0.08); border:1px solid #1e293b; border-top:none; font-size:12px; color:#cbd5e1; }
@@ -680,16 +685,18 @@
         root.querySelector('.ac-head').innerHTML = `
             <button class="ac-icon-btn" data-ac-act="back" aria-label="목록으로"><i class="fa-solid fa-chevron-left"></i></button>
             <div class="ac-avatar" style="width:34px;height:34px;font-size:14px;background:${_avatarColor(st.key)};">${_esc(name.charAt(0))}</div>
-            <div style="flex:1;min-width:0;padding-left:6px;">
+            <div class="ac-head-name">
                 <div style="font-size:15px;font-weight:700;color:#f1f5f9;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${_esc(name)}</div>
                 <div style="font-size:11px;color:#94a3b8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" title="${_esc(st.deviceId)}">${_esc(st.deviceId)}${startK ? ' · ' + startK.m + '월 ' + startK.d + '일 시작' : ''}</div>
             </div>
+            <div class="ac-head-acts">
             <button class="ac-icon-btn" data-ac-act="reset-secret" aria-label="기기 열쇠 초기화" title="기기 열쇠 초기화 — 사용자가 「이 기기에서는 대화방을 열 수 없어요」로 막혔을 때"><i class="fa-solid fa-key"></i></button>
             <button class="ac-icon-btn" data-ac-act="delete" aria-label="대화방 삭제" title="대화방 삭제 — 글·사진을 모두 지운다(되돌릴 수 없음)" style="color:#f87171;"><i class="fa-solid fa-trash-can"></i></button>
             <button class="ac-head-btn" data-ac-act="block" style="border:1px solid rgba(251,146,60,0.5);color:#fdba74;">차단</button>
             ${closed
                 ? '<span class="ac-tag" style="height:34px;display:flex;align-items:center;padding:0 10px;margin-right:4px;border-radius:8px;color:#94a3b8;background:rgba(148,163,184,0.14);">종료된 대화</span>'
-                : '<button class="ac-head-btn" data-ac-act="close" style="margin-right:4px;border:1px solid #334155;color:#cbd5e1;">종료</button>'}`;
+                : '<button class="ac-head-btn" data-ac-act="close" style="margin-right:4px;border:1px solid #334155;color:#cbd5e1;">종료</button>'}
+            </div>`;
         const info = root.querySelector('.ac-info');
         info.style.display = 'flex';
         info.innerHTML = `
