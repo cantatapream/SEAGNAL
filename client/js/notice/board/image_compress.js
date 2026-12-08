@@ -8,6 +8,8 @@
  *  - 서버 API      : 없음
  *  - 마크업        : 없음 (Quill 에디터 이미지 입력 훅으로만 동작)
  *  - 나를 쓰는 곳  : promo.js (관리자 게시글 에디터 이미지 삽입 시 window.compressImageToJpeg/blobToDataURL 호출)
+ *                    engagement/report_user.js · admin/admin_chat.js (「관리자와 대화」 사진 — targetBytes 100KB 로 불러 줄이고,
+ *                    가로 하한에 닿아 100KB 를 넘긴 채 돌아오면 그 사진은 거절한다. 2026-12-08)
  * ============================================================================
  *
  * [배경]
