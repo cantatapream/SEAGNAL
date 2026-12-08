@@ -268,7 +268,7 @@ bash scripts/refactor/verify_all.sh      # 게이트 + 스위트 전부
 | — | 서버 스모크 (대표 엔드포인트) | (`verify_all.sh` 안에서 바로) |
 | `V6` | API 자식 오염 가드 | (`verify_all.sh` 안에서 바로) |
 
-### ⓑ 테스트 스위트 213 개 — 같은 게이트가 이어서 돈다
+### ⓑ 테스트 스위트 216 개 — 같은 게이트가 이어서 돈다
 
 | 검사 이름 | 무엇을 못박나 |
 |---|---|
@@ -358,6 +358,9 @@ bash scripts/refactor/verify_all.sh      # 게이트 + 스위트 전부
 | `test_cctv_status` | CCTV 작동현황 점검(services/cctv_status.js)과 「안 나오는 CCTV = 금지 표시 마커」(ocean_cctv.js)를 고정한다(2026-12-06). |
 | `test_admin_tidy` | 통합 관리자 센터 정리(2026-12-07) 검사 — ①지운 화면 셋(장부·특보 수정·통보문 관찰의 AI 시험)이 다시 생기지 않았나 |
 | `test_report_admin_guard` | 제보·댓글 신고·차단 주소 가운데 **관리자만 쓰는 것**은 관리자 열쇠(X-Admin-Token) 없이는 안 되고, |
+| `test_admin_chat` | 「관리자와 대화」(routes/admin_chat.js) 서버가 정한 대로 도는지 본다 (2026-12-08 신설). |
+| `test_comment_admin_guard` | 댓글 주소(/api/comments…)에서 「관리자」는 관리자 열쇠(X-Admin-Token)가 맞을 때만인지 본다 (2026-12-08 — |
+| `test_survey_admin_guard` | 설문 관리자 주소 7개(만들기·고치기·지우기·마감·복제·응답 보기·CSV)가 관리자 열쇠(X-Admin-Token) 없이는 안 되는지 본다 |
 | `test_warn_zone_retry` | 특보구역 자료(/api/warn-zones · /api/warn-zones-sub) 받기가 실패해도, 스위치를 다시 누르지 않아도 |
 | `test_cctv_status_admin` | 관리자 → 점검 → 데이터 수집현황 → 「CCTV 작동현황」 하위 탭이 서버 점검 결과를 바르게 그리는지 본다(2026-12-07). |
 | `test_promo_images` | 공지 게시글 사진 따로 받기 검사 — 글은 사진을 「주소 + 가로·세로」로 바꿔 글자만 먼저 · 사진은 따로 · 고치기용 원본. |

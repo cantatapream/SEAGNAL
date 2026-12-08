@@ -6,6 +6,7 @@
  * [연계]
  *  - 사용하는 파일 : admin_collect.js·admin_survey.js·admin_report.js·admin_bulletin_watch.js(특보 관리 → 통보문 관찰)·admin_location_status.js·admin_data_status.js·admin_station_briefing.js(AI → AI 브리핑) (각 탭 렌더러), push/alert_push.js(특보 알림 모달), admin/pagination_helper.js
  *  - 서버 API      : /api/admin/login·maintenance*·work-mode·device-status 등 /api/admin/* 다수, /api/assistant/ask, /api/stats/*, /api/push-*
+ *                    (fetch 래퍼가 X-Admin-Token 을 붙이는 주소 — /api/admin/* · 푸시 · 게시글 쓰기 · 신고·차단·관리자와 대화 · 댓글 /api/comments… · 설문 /api/surveys… (2026-12-08))
  *  - 마크업        : index2.html 관리자 센터 모달 (#admin-modal, #alert-admin-inner-content, #ait-* 등)
  *  - 나를 쓰는 곳  : admin_trigger.js·notice/board/promo.js(showUnifiedLoginModal 트리거), core/backbutton.js
  * ============================================================================
@@ -162,8 +163,22 @@ window.fetch = function adminAwareFetch(input, init) {
     const isContentWriteApi = (method === 'POST' || method === 'DELETE') && sameOrigin && /(?:^|\/)api\/(?:promo|notices?|boards|upload|upload-file)(?:\/[^\/]+)?$/.test(url.split(/[?#]/)[0]);
     // ★2026-12-07 제보·댓글 신고·차단 주소 중 관리자만 쓰는 것이 관리자 확인을 받게 됐다(routes/report.js · comment_report.js).
     //   사용자가 쓰는 길(제보 접수·내 제보·차단 여부 확인·건수)에도 붙지만, 그 길은 열쇠를 보지 않아 해가 없다.
-    const isReportAdminApi = sameOrigin && /(?:^|\/)api\/(?:reports|comment-reports|blocks)(?:\/|$)/.test(url.split(/[?#]/)[0]);
-    const isAdminApi = url.indexOf('/api/admin/') !== -1 || url.indexOf('/api/surveys/backup/') !== -1 || isPushAdminApi || isContentWriteApi || isReportAdminApi;
+    // ★2026-12-08 「관리자와 대화」(/api/admin-chat/…) 도 같은 줄에 넣었다 — 대화 목록·대화방·답장·종료·건수는 관리자 열쇠가 있어야 한다(routes/admin_chat.js).
+    const isReportAdminApi = sameOrigin && /(?:^|\/)api\/(?:reports|comment-reports|blocks|admin-chat)(?:\/|$)/.test(url.split(/[?#]/)[0]);
+    // ★2026-12-08 댓글(/api/comments · /api/comments/…)도 관리자 열쇠로 관리자를 가린다(routes/comment.js isAdminRequest) —
+    //   지운 댓글 원문 보기(?admin=true)·남의 댓글 고치기·지우기·영구 삭제·「관리자」 배지 글쓰기는 열쇠가 맞을 때만 된다.
+    //   열쇠는 관리자 기기에만 저장돼 있으므로 모든 댓글 요청에 붙여도 사용자에게는 해가 없다(서버는 열쇠가 없으면 일반 사용자로 처리).
+    //   경로가 정확히 /api/comments 이거나 그 아래일 때만(예: /api/comments-x · /api/other?next=/api/comments · 남의 서버에는 안 붙음).
+    //   [연계] notice/comments/promo_comment3.js(등록·수정·삭제·영구 삭제) · promo_comment4.js(답글·원문 보기) · promo_comment5.js(목록) · admin_report.js(신고 처리 댓글 삭제)
+    const isCommentApi = sameOrigin && /(?:^|\/)api\/comments(?:\/|$)/.test(url.split(/[?#]/)[0]);
+    // ★2026-12-08 설문 관리 주소(만들기·고치기·지우기·마감·복제·응답 보기·CSV — routes/survey.js)도 관리자 열쇠를 받게 됐다 —
+    //   응답 보기에 응답자마다의 기기 번호가 들어 있어 누구나 모을 수 있었기 때문이다(기기 번호는 「관리자와 대화」 방을 여는 데 쓰인다).
+    //   사용자가 쓰는 길(GET /api/surveys/active · POST /api/surveys/<id>/respond · 목록)에도 붙지만, 열쇠는 관리자 기기에만 있고
+    //   그 길은 열쇠를 보지 않아 401 을 돌려주지 않는다 — 그래서 아래 「401 이면 로그아웃」이 사용자 설문 때문에 일어나지 않는다.
+    //   경로가 정확히 /api/surveys 이거나 그 아래일 때만(예: /api/surveysx · /api/other?next=/api/surveys · 남의 서버에는 안 붙음).
+    //   [연계] admin/admin_survey.js(설문 관리 탭 전부 · CSV 받기) · engagement/survey_user.js(사용자 팝업)
+    const isSurveyApi = sameOrigin && /(?:^|\/)api\/surveys(?:\/|$)/.test(url.split(/[?#]/)[0]);
+    const isAdminApi = url.indexOf('/api/admin/') !== -1 || url.indexOf('/api/surveys/backup/') !== -1 || isPushAdminApi || isContentWriteApi || isReportAdminApi || isCommentApi || isSurveyApi;
     const isExempt = isAdminApi && (
         url.indexOf('/api/admin/login') !== -1 ||
         url.indexOf('/api/admin/maintenance-bypass-verify') !== -1

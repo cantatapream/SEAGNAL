@@ -9,6 +9,13 @@
  * - POST /api/comments             → 댓글/답글 등록
  * - PATCH /api/comments/:id        → 댓글 수정 (본인 or 관리자)
  * - DELETE /api/comments/:id       → 댓글 삭제 (soft delete, 원문 보존)
+ * - DELETE /api/comments/:id/permanent → 영구 삭제 (관리자만)
+ *
+ * [관리자 확인] ★2026-12-08 「관리자」는 관리자 열쇠(X-Admin-Token)가 맞을 때만이다 — isAdminRequest().
+ *   종전에는 요청이 스스로 적어 보낸 표시(?admin=true · 본문 isAdmin · authorType:'admin')를 그대로 믿어,
+ *   주소만 알면 누구나 지운 댓글 원문을 읽고·남의 댓글을 고치고·지우고·영구 삭제하고·「관리자」 배지로 글을 쓸 수 있었다.
+ *   열쇠가 없거나 틀리면 거절하지 않고 **일반 사용자로** 처리한다(목록은 그대로 뜨고, 고치기·지우기는 본인 댓글만 — 기기 번호 확인).
+ *   화면은 admin/admin.js 의 fetch 래퍼(isCommentApi)가 /api/comments… 에 열쇠를 붙인다. 시험 scripts/test_comment_admin_guard.js
  *
  * [데이터 구조] data/comments.json
  * {
@@ -39,6 +46,7 @@ const router = express.Router();
 const fs = require('fs');
 const path = require('path');
 const { DATA_DIR } = require('../config/server_config');
+const adminAuth = require('../services/admin_auth');
 
 // 댓글 데이터 파일 경로
 const COMMENTS_FILE = path.join(DATA_DIR, 'comments.json');
@@ -85,6 +93,22 @@ function getKstString() {
 }
 
 /**
+ * 이 요청이 관리자 것인지 — 관리자 열쇠(X-Admin-Token)가 맞을 때만 참이다(2026-12-08).
+ * 요청이 적어 보낸 ?admin=true · isAdmin · authorType 은 「관리자로 해 달라」는 뜻일 뿐, 이 답이 참일 때만 따른다.
+ * 예: 열쇠 없음·틀린 열쇠 → false / 관리자 로그인으로 받은 열쇠 → true
+ * @param {import('express').Request} req
+ * @returns {boolean}
+ * [연계] ← 아래 GET·POST·PATCH·DELETE·영구 삭제 / → services/admin_auth.js verifyToken(routes/location_alert.js 와 같은 방식)
+ *        화면 짝: client/js/admin/admin.js fetch 래퍼 isCommentApi
+ */
+function isAdminRequest(req) {
+    try { return adminAuth.verifyToken(req.get('X-Admin-Token') || ''); } catch (_) { return false; } // 확인 실패 = 관리자 아님
+}
+
+/** 관리자 표시는 있는데 열쇠가 안 맞아 거절할 때 덧붙이는 글 — 배포 전부터 켜 둔 옛 화면(열쇠를 안 붙임)·로그인 만료를 알려 준다. */
+const ADMIN_RETRY_HINT = ' (관리자라면: 관리자 확인이 되지 않았습니다. 앱을 완전히 닫았다 다시 연 뒤(관리자 로그인도 확인) 다시 해 주세요.)';
+
+/**
  * 댓글 고유 ID를 생성한다.
  * 형식: "c_타임스탬프_랜덤4자리"
  */
@@ -102,7 +126,8 @@ function generateCommentId() {
  *
  * 특정 게시글의 댓글 목록을 반환한다.
  * - 일반 사용자: 삭제된 댓글의 원문(originalContent)은 포함되지 않음
- * - 관리자(?admin=true): 삭제된 댓글의 originalContent 포함하여 반환
+ * - 관리자(?admin=true + 맞는 X-Admin-Token): 삭제된 댓글의 originalContent 포함하여 반환
+ *   (열쇠가 없거나 틀리면 일반 사용자와 똑같이 준다 — 거절하지 않는다, 2026-12-08)
  *
  * 반환 데이터는 createdAt 오름차순(오래된 순)으로 정렬된다.
  */
@@ -112,7 +137,7 @@ router.get('/api/comments', (req, res) => {
         return res.status(400).json({ error: 'postId가 필요합니다.' });
     }
 
-    const isAdmin = admin === 'true';
+    const isAdmin = admin === 'true' && isAdminRequest(req);   // 열쇠가 맞을 때만(2026-12-08)
     const comments = getComments();
 
     // 요청한 기기 ID (비밀 댓글 열람 권한 판별용)
@@ -140,7 +165,11 @@ router.get('/api/comments', (req, res) => {
         });
     }
 
-    res.json(postComments);
+    // ★2026-12-08 기기 번호(deviceId)는 내보내지 않는다 — 누구나 부르는 목록이라, 그 번호 하나로 남의
+    //   「관리자와 대화」 방을 읽고·대신 쓰고·읽음 처리할 수 있었다(대화 주소는 기기 번호만 자격으로 본다 · 독립 검토 재현).
+    //   화면은 「내 댓글인가」만 알면 되므로 그 답(isMine)만 붙인다. 관리자는 작성자 기기를 /api/admin/comment-author 로 받는다.
+    //   [연계] client/js/notice/comments/promo_comment2.js renderCommentItem · routes/admin_chat.js
+    res.json(postComments.map(({ deviceId, ...rest }) => ({ ...rest, isMine: !!requestDeviceId && deviceId === requestDeviceId })));
 });
 
 // ============================================================================
@@ -154,6 +183,7 @@ router.get('/api/comments', (req, res) => {
  * 새 댓글 또는 답글을 등록한다.
  * - parentId 없음 → 최상위 댓글
  * - parentId 있음 → 해당 댓글의 답글 (관리자만 가능하도록 클라이언트에서 제한)
+ * - authorType 'admin'(관리자 배지)은 관리자 열쇠가 맞을 때만 — 아니면 'user' 로 저장한다(2026-12-08)
  */
 router.post('/api/comments', (req, res) => {
     const { postId, parentId, authorType, deviceId, nickname, content, isSecret } = req.body;
@@ -183,7 +213,7 @@ router.post('/api/comments', (req, res) => {
         id: generateCommentId(),
         postId: String(postId),
         parentId: parentId || null,
-        authorType: authorType || 'user',   // "user" | "admin"
+        authorType: (authorType === 'admin' && isAdminRequest(req)) ? 'admin' : 'user',   // "user" | "admin" — 관리자 배지는 열쇠가 맞을 때만
         deviceId: String(deviceId),
         nickname: nickname,
         content: content.trim(),
@@ -212,12 +242,13 @@ router.post('/api/comments', (req, res) => {
  *
  * 댓글 내용을 수정한다.
  * - 사용자: deviceId가 일치해야만 수정 가능 (본인 댓글)
- * - 관리자: isAdmin=true 이면 deviceId 검증 없이 수정 가능
+ * - 관리자: isAdmin=true 이고 관리자 열쇠가 맞으면 deviceId 검증 없이 수정 가능(열쇠가 안 맞으면 사용자와 같다)
  * 수정 후 isEdited=true, updatedAt 갱신
  */
 router.patch('/api/comments/:id', (req, res) => {
     const { id } = req.params;
-    const { content, deviceId, isAdmin } = req.body;
+    const { content, deviceId } = req.body;
+    const askedAdmin = !!req.body.isAdmin, isAdmin = askedAdmin && isAdminRequest(req);   // 열쇠가 맞을 때만(2026-12-08)
 
     if (!content || !content.trim()) {
         return res.status(400).json({ error: '수정할 내용이 필요합니다.' });
@@ -242,7 +273,7 @@ router.patch('/api/comments/:id', (req, res) => {
 
     // 권한 검증: 관리자가 아니면 deviceId가 일치해야 함
     if (!isAdmin && comment.deviceId !== String(deviceId)) {
-        return res.status(403).json({ error: '수정 권한이 없습니다.' });
+        return res.status(403).json({ error: '수정 권한이 없습니다.' + (askedAdmin ? ADMIN_RETRY_HINT : '') });
     }
 
     comments[idx] = {
@@ -262,17 +293,18 @@ router.patch('/api/comments/:id', (req, res) => {
 
 /**
  * DELETE /api/comments/:id
- * Body: { deviceId, isAdmin?, deletedBy }
+ * Body: { deviceId, isAdmin? }  (deletedBy 는 보내도 쓰지 않는다 — 2026-12-08)
  *
  * 댓글을 소프트 삭제한다. 실제로 제거하지 않고 isDeleted=true로 표시.
  * - originalContent: 삭제 전 원문을 보존 (관리자 원문 보기용)
- * - deletedBy: "user" 또는 "admin" → 화면에 다른 메시지 표시
+ * - deletedBy: "user" 또는 "admin" → 화면에 다른 메시지 표시 (서버가 정한다 — 관리자 확인이 되면 admin, 아니면 user · 2026-12-08)
  * - 사용자: deviceId 일치 시만 가능
- * - 관리자: isAdmin=true 이면 무조건 가능
+ * - 관리자: isAdmin=true 이고 관리자 열쇠가 맞으면 무조건 가능(열쇠가 안 맞으면 사용자와 같다)
  */
 router.delete('/api/comments/:id', (req, res) => {
     const { id } = req.params;
-    const { deviceId, isAdmin, deletedBy } = req.body;
+    const { deviceId } = req.body;   // deletedBy 는 받지 않는다 — 사용자가 「관리자가 삭제」로 적어 보내던 틈(2026-12-08)
+    const askedAdmin = !!req.body.isAdmin, isAdmin = askedAdmin && isAdminRequest(req);   // 열쇠가 맞을 때만(2026-12-08)
 
     const comments = getComments();
     const idx = comments.findIndex(c => c.id === id);
@@ -290,14 +322,14 @@ router.delete('/api/comments/:id', (req, res) => {
 
     // 권한 검증
     if (!isAdmin && comment.deviceId !== String(deviceId)) {
-        return res.status(403).json({ error: '삭제 권한이 없습니다.' });
+        return res.status(403).json({ error: '삭제 권한이 없습니다.' + (askedAdmin ? ADMIN_RETRY_HINT : '') });
     }
 
     // soft delete: 원문 보존, 삭제 표시
     comments[idx] = {
         ...comment,
         isDeleted: true,
-        deletedBy: deletedBy || (isAdmin ? 'admin' : 'user'),
+        deletedBy: isAdmin ? 'admin' : 'user',
         originalContent: comment.content, // 원문 보존
         content: '',                       // 본문 비움
         updatedAt: getKstString()
@@ -333,7 +365,7 @@ router.get('/api/comments/counts', (req, res) => {
 
 /**
  * DELETE /api/comments/:id/permanent
- * Body: { isAdmin: true }
+ * Body: { isAdmin: true } + 헤더 X-Admin-Token(관리자 열쇠 — 2026-12-08부터 이것이 자격이다)
  *
  * soft-delete된 댓글을 완전히 제거한다.
  * 해당 댓글에 달린 답글도 함께 제거한다.
@@ -342,10 +374,8 @@ router.get('/api/comments/counts', (req, res) => {
  */
 router.delete('/api/comments/:id/permanent', (req, res) => {
     const { id } = req.params;
-    const { isAdmin } = req.body;
-
-    if (!isAdmin) {
-        return res.status(403).json({ error: '관리자만 영구 삭제할 수 있습니다.' });
+    if (!isAdminRequest(req)) {   // 본문 isAdmin 은 보지 않는다 — 열쇠가 맞아야 한다(2026-12-08)
+        return res.status(403).json({ error: '관리자만 영구 삭제할 수 있습니다.' + ADMIN_RETRY_HINT });
     }
 
     const comments = getComments();
