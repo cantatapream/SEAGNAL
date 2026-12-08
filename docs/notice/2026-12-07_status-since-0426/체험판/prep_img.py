@@ -1,31 +1,19 @@
-# 체험판에 쓸 화면 사진을 고르고 JPEG 로 줄여 img/ 에 넣는다(한 번만 돌리면 된다).
-# 원본: 2026-12-08 운영 앱 촬영본(작업 세션 임시 폴더) · 1차 보고 붙임 그림 · 공지사항 게시 사진.
-# 임시 폴더가 지워진 뒤에는 img/ 에 남은 JPEG 를 그대로 쓴다(이 스크립트를 다시 돌릴 필요 없음).
-import os, sys
+# 체험판에 쓸 화면 사진을 고르고 줄여 img/ 에 넣는다(한 번만 돌리면 된다).
+# 원본: 2026-12-08 운영 앱 촬영본(작업 세션 임시 폴더) · 1차 보고 붙임 그림 · 공지사항 게시 사진 · 국가법령정보센터 별표 그림.
+# 임시 폴더가 지워진 뒤에는 img/ 에 남은 파일을 그대로 쓴다(이 스크립트를 다시 돌릴 필요 없음).
+# v2(2026-12-08): 챗봇·통보문 목록·전체 메뉴는 사진 대신 앱 화면 구조(app/parts.json)로 그린다 → 그 사진들은 뺐다.
+import os, sys, shutil
 from PIL import Image
 RAW = '/tmp/claude-0/s/245645095461/scratchpad/b2/raw/'
-PDF = '/tmp/claude-0/s/245645095461/scratchpad/b2/pdfimg/'
-NOTICE = os.path.join(os.path.dirname(__file__), '..', '..')
-OUT = os.path.join(os.path.dirname(__file__), 'img')
+OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'img')
 os.makedirs(OUT, exist_ok=True)
-SRC = {  # 키: 원본
-    'old_start': RAW + 'old_1_start.png',       # 4월 버전 앱 첫 화면(하단 탭 4개)
-    'start': RAW + 'L1_start.png',              # 지금 특보정보 첫 화면
-    'old_map': PDF + 'i-009-012.png',           # 1차 보고 붙임의 4월 해양종합정보 화면
-    'map': RAW + 'L2_ocean.png',                # 지금 해양종합정보 화면
-    'menu': RAW + 'M0_sidebar.png',             # 전체 메뉴
-    'fav': RAW + 'O6_fav.png',                  # 즐겨찾기 결과
-    'alert': RAW + 'W3_alert.png',              # 특보현황 펼친 화면
-    'card': RAW + 'W6_card_open.png',           # 해역 카드 펼침
-    'bull': RAW + 'W7_bulletins.png',           # 📋 통보문 목록
-    'chat0': RAW + 'C1_open.png',               # 챗봇 처음 화면
-    'chat1': RAW + 'C2_typed.png',              # 질문 입력
-    'ans': RAW + 'C0_answer.png',               # 답변(긴 화면)
-    'law': RAW + 'P0_law_제29조제3항.png',      # 법률 조문 창
-    'byl': RAW + 'P0_byl_별표6_byltext.png',    # 시행령 별표6 창
-    'ans2': RAW + 'C1_answer.png',              # 두 번째 질문(서식 내려받기, 긴 화면)
-    'brief': RAW + 'W2_briefing_tall.png',      # 브리핑(긴 화면)
-    'brief_set': os.path.join(NOTICE, '2026-10-20_ai-briefing-risk/shots/3_briefing_setup.jpg'),  # 관할 선택 창
+SRC = {  # 키: 원본  (old_start · old_map · brief_set 은 v1 에서 넣은 것을 그대로 쓴다)
+    'd_start': RAW + 'D_start.png',          # 특보정보 첫 화면(위치 기록 D_rects.json 과 같은 촬영)
+    'd_card': RAW + 'D_card.png',            # 서해중부해상 해역 카드 펼침
+    'd_bullopen': RAW + 'D_bull_open.png',   # 통보문 항목을 눌러 연 기상청 원문 창
+    'd_map': RAW + 'D_map.png',              # 해양종합정보 지도 화면
+    'd_zone': RAW + 'O4b_zone.png',          # 특보구역·현황을 켠 지도
+    'd_brief': RAW + 'D_brief.png',          # 브리핑 펼친 긴 화면(390×2600)
 }
 for k, src in SRC.items():
     if not os.path.exists(src):
@@ -35,3 +23,11 @@ for k, src in SRC.items():
         im = im.resize((780, round(im.height * 780 / im.width)))
     im.save(os.path.join(OUT, k + '.jpg'), quality=80, optimize=True)
     print(k, im.size)
+# 시행령 별표6 원본 그림 6장(국가법령정보센터, 앱이 별표 창에 그대로 띄우는 그림) — GIF 그대로
+BYL = '/tmp/claude-0/s/245645095461/scratchpad/b2/byl/'
+for i, s in enumerate(['03', '05', '07', '09', '11', '13']):
+    shutil.copy(BYL + 'b' + s + '.gif', os.path.join(OUT, 'byl%d.gif' % (i + 1)))
+# AI 챗봇 캐릭터(앱의 client/images/nariya_character.png) — 화면에 작게 나오므로 줄인다
+ch = Image.open(os.path.join(os.path.dirname(OUT), '../../../../client/images/nariya_character.png'))
+ch.thumbnail((140, 140)); ch.save(os.path.join(OUT, 'character.png'), optimize=True)
+print('done')

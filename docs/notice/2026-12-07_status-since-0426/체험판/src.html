@@ -3,81 +3,117 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SEA:GNAL 새 기능 둘러보기</title>
 <!--
-  SEA:GNAL 새 기능 체험판 — 원본 틀(src.html). 이 파일을 직접 열지 말고 build.py 로 만든
-  「SEAGNAL_새기능_체험.html」(사진을 파일 안에 넣은 한 파일)을 연다.
-  [구성] 왼쪽 기능 목록 · 가운데 휴대폰 화면(또는 구조도) · 오른쪽 설명 · 아래 단계 버튼
-  [기능 더하기] 아래 FEATURES 배열에 기능 하나 = 객체 하나. 단계(steps)마다
-    img(사진 키) · scroll(긴 화면에서 보여 줄 높이) · hl(빨간 점선 [x,y,폭,높이]) · tap(누를 자리, 누르면 다음 단계)
-    · diagram(휴대폰 대신 보여 줄 구조도 HTML) · overlay(화면 위에 띄울 작은 창 사진) 를 적는다.
-    좌표는 모두 휴대폰 화면 폭 390 기준 픽셀이다.
+  SEA:GNAL 새 기능 체험판 — 원본 틀(src.html) v2. 이 파일을 직접 열지 말고 build.py 로 만든
+  「SEAGNAL_새기능_체험.html」(사진·앱 화면·글꼴을 파일 안에 넣은 한 파일)을 연다.
+  [구성] 왼쪽 기능 목록 · 가운데 휴대폰(변경 전·후는 두 대) 또는 구조도 · 오른쪽 설명 · 아래 단계 버튼
+  [화면 재료] ①사진(IMG) — 지도처럼 그림이 많은 화면  ②앱 화면 조각(PARTS) — 운영 앱이 직접 그린 HTML 을 앱 CSS(.app 안)로
+             다시 띄운 것. 챗봇·조문 창·별표 창·통보문 목록·전체 메뉴가 이것이라 실제 앱처럼 열리고 글자가 나온다.
+  [기능 더하기] FEATURES 배열에 기능 하나 = 객체 하나. 단계(steps)마다 view 를 하나 적는다:
+    {pair:[{img,cap,spots},{…}]}  변경 전·후 휴대폰 두 대
+    {diagram:()=>HTML}            구조도
+    {run: async P => {…}}          휴대폰 한 대에서 움직이는 장면(P = 아래 makePhone 이 주는 도구)
+  좌표는 모두 휴대폰 화면 폭 390 기준 픽셀(사진 좌표는 2026-12-08 촬영 때 앱에서 잰 실제 위치).
 -->
 <style>
+/*FONTS*/
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; }
-body { font-family: 'Pretendard', 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif; background: #eef2f7; color: #1b2430; word-break: keep-all; overflow: hidden; }
-#app { display: grid; grid-template-columns: 270px 1fr 400px; grid-template-rows: 64px 1fr; height: 100vh; }
+body { font-family: 'Inter', 'Noto Sans KR', sans-serif; background: #eef2f7; color: #1b2430; word-break: keep-all; overflow: hidden; }
+#app { display: grid; grid-template-columns: 260px 1fr 400px; grid-template-rows: 60px 1fr; height: 100vh; }
 header { grid-column: 1 / 4; background: linear-gradient(90deg, #0b2a5b, #13508f); color: #fff; display: flex; align-items: center; padding: 0 24px; gap: 14px; }
-header .logo { font-weight: 900; font-size: 22px; letter-spacing: 1px; }
+header .logo { font-weight: 700; font-size: 22px; letter-spacing: 1px; }
 header .sub { opacity: .85; font-size: 15px; }
-header .help { margin-left: auto; font-size: 13px; opacity: .8; }
+header .help { margin-left: auto; font-size: 13px; opacity: .85; }
 nav { background: #fff; border-right: 1px solid #d7dee8; overflow-y: auto; padding: 14px 10px; }
-nav .grp { font-size: 12.5px; font-weight: 800; color: #6b7a90; margin: 12px 8px 6px; }
+nav .grp { font-size: 12.5px; font-weight: 700; color: #6b7a90; margin: 12px 8px 6px; }
 nav button { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; border: 0; background: none; padding: 11px 10px; border-radius: 10px; font: inherit; font-size: 15px; cursor: pointer; color: #1b2430; }
 nav button:hover { background: #f0f4fa; }
-nav button.on { background: #e3edfb; color: #0b4fa3; font-weight: 800; }
+nav button.on { background: #e3edfb; color: #0b4fa3; font-weight: 700; }
 nav button .ic { width: 30px; height: 30px; border-radius: 8px; background: #edf1f7; display: grid; place-items: center; font-size: 16px; flex: none; }
 nav button.on .ic { background: #0b4fa3; color: #fff; }
-nav .new { font-size: 10.5px; font-weight: 800; color: #fff; background: #e8590c; border-radius: 6px; padding: 1px 5px; margin-left: auto; }
-main { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; overflow: hidden; padding: 10px; }
-#stage { flex: 1; width: 100%; display: flex; align-items: center; justify-content: center; min-height: 0; position: relative; }
-#bar { display: flex; align-items: center; gap: 10px; padding: 8px 0 4px; }
+nav .new { font-size: 10.5px; font-weight: 700; color: #fff; background: #e8590c; border-radius: 6px; padding: 1px 5px; margin-left: auto; }
+main { position: relative; display: flex; flex-direction: column; overflow: hidden; padding: 10px 10px 4px; min-width: 0; }
+#stage { flex: 1; width: 100%; display: flex; align-items: center; justify-content: center; min-height: 0; gap: 56px; }
+#bar { display: flex; align-items: center; justify-content: center; gap: 10px; padding: 8px 0 4px; }
 #bar button.nv { border: 0; background: #0b4fa3; color: #fff; font: inherit; font-size: 15px; font-weight: 700; padding: 9px 18px; border-radius: 22px; cursor: pointer; }
 #bar button.nv:disabled { background: #b8c4d4; cursor: default; }
 #dots { display: flex; gap: 6px; }
 #dots i { width: 11px; height: 11px; border-radius: 50%; background: #c3cddb; cursor: pointer; }
 #dots i.on { background: #0b4fa3; transform: scale(1.25); }
+
 /* 휴대폰 */
-.phone { position: absolute; left: 50%; top: 50%; width: 414px; height: 868px; border-radius: 46px; background: #10151d; padding: 12px; box-shadow: 0 20px 50px rgba(10, 30, 60, .35), inset 0 0 0 2px #2a3442; transform-origin: center center; }
-.screen { width: 390px; height: 844px; border-radius: 34px; overflow: hidden; position: relative; background: #0d1626; }
-.scr { position: absolute; inset: 0; overflow-y: auto; overflow-x: hidden; scrollbar-width: thin; }
+.pcol { display: flex; flex-direction: column; align-items: center; gap: 12px; }
+.pcap { font-size: 16px; font-weight: 700; padding: 6px 16px; border-radius: 20px; color: #fff; }
+.pcap.old { background: #7b8494; } .pcap.now { background: #0b6fd6; }
+.pbox { position: relative; flex: none; }
+.phone { position: absolute; left: 0; top: 0; width: 414px; height: 868px; border-radius: 46px; background: #10151d; padding: 12px; box-shadow: 0 20px 50px rgba(10, 30, 60, .35), inset 0 0 0 2px #2a3442; transform-origin: 0 0; }
+.screen { width: 390px; height: 844px; border-radius: 34px; overflow: hidden; position: relative; background: #0a101f; isolation: isolate; }
+.scr { position: absolute; inset: 0; overflow-y: auto; overflow-x: hidden; scrollbar-width: none; }
+.scr::-webkit-scrollbar { display: none; }
 .cnt { position: relative; width: 390px; }
-.cnt > img.shot { display: block; width: 390px; }
-.hl { position: absolute; border: 3px dashed #ff2b2b; border-radius: 10px; box-shadow: 0 0 0 3px rgba(255, 43, 43, .18); pointer-events: none; animation: hlin .5s ease; }
-@keyframes hlin { from { opacity: 0; transform: scale(1.08); } to { opacity: 1; transform: none; } }
-.tap { position: absolute; border-radius: 12px; cursor: pointer; border: 3px solid #ffb300; background: rgba(255, 179, 0, .16); animation: pulse 1.4s infinite; }
-@keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(255, 179, 0, .75); } 70% { box-shadow: 0 0 0 14px rgba(255, 179, 0, 0); } 100% { box-shadow: 0 0 0 0 rgba(255, 179, 0, 0); } }
-.tip { position: absolute; background: #ffb300; color: #1b1300; font-weight: 800; font-size: 13px; padding: 5px 10px; border-radius: 8px; white-space: nowrap; pointer-events: none; box-shadow: 0 3px 8px rgba(0, 0, 0, .3); }
-.tip::after { content: ''; position: absolute; left: 50%; margin-left: -6px; border: 6px solid transparent; }
-.tip.up::after { top: 100%; border-top-color: #ffb300; }
-.tip.dn::after { bottom: 100%; border-bottom-color: #ffb300; }
-.dim { position: absolute; inset: 0; background: rgba(0, 0, 0, .55); display: flex; align-items: center; justify-content: center; }
-.dim img { width: 330px; border-radius: 14px; box-shadow: 0 10px 30px rgba(0, 0, 0, .5); }
-.patch { position: absolute; background: #e9edf3; border: 2px dashed #8a97a8; border-radius: 8px; color: #3c4858; font-size: 13px; line-height: 1.5; display: flex; align-items: center; justify-content: center; text-align: center; padding: 10px; }
-.scrollhint { white-space: nowrap; position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); background: rgba(11, 79, 163, .92); color: #fff; font-size: 12.5px; font-weight: 700; padding: 5px 12px; border-radius: 14px; pointer-events: none; animation: bob 1.6s infinite; }
-@keyframes bob { 50% { transform: translate(-50%, -5px); } }
+.cnt img.shot { display: block; width: 390px; }
+.cnt img.shot.top { position: absolute; left: 0; top: 0; opacity: 0; transition: opacity .6s ease; }
+.app { position: absolute; inset: 0; transform: translateZ(0); overflow: hidden; pointer-events: none; font-family: var(--font-family); color: var(--text-main); line-height: normal; text-align: left; }
+.app > * { pointer-events: auto; }
+.fx { position: absolute; inset: 0; pointer-events: none; z-index: 5; }
+.fx svg { position: absolute; left: 0; top: 0; overflow: visible; transition: opacity .45s ease; }
+.fx .ring { fill: none; stroke: #7fd4ff; stroke-width: 2.5; filter: drop-shadow(0 0 6px rgba(80, 190, 255, .95)) drop-shadow(0 0 14px rgba(80, 190, 255, .55)); animation: breathe 2.2s ease-in-out infinite; }
+@keyframes breathe { 50% { stroke-opacity: .55; stroke-width: 3.5; } }
+.tap { position: absolute; pointer-events: auto; cursor: pointer; border-radius: 12px; }
+.tap .rip { position: absolute; left: 50%; top: 50%; width: 46px; height: 46px; margin: -23px 0 0 -23px; border-radius: 50%; border: 2.5px solid rgba(255, 255, 255, .95); box-shadow: 0 0 10px rgba(80, 190, 255, .9); animation: rip 1.6s ease-out infinite; pointer-events: none; }
+.tap .rip.b { animation-delay: .8s; }
+@keyframes rip { 0% { transform: scale(.35); opacity: 1; } 100% { transform: scale(1.5); opacity: 0; } }
+.tap .hand { position: absolute; left: 50%; top: 50%; width: 34px; height: 34px; margin: 2px 0 0 -6px; pointer-events: none; filter: drop-shadow(0 3px 4px rgba(0, 0, 0, .55)); animation: press 1.6s ease-in-out infinite; }
+@keyframes press { 0%, 100% { transform: translate(6px, 8px); } 45% { transform: translate(0, 0) scale(.92); } }
+.tip { position: absolute; pointer-events: none; background: #fff; color: #10233f; font-weight: 700; font-size: 14px; padding: 7px 13px; border-radius: 10px; white-space: nowrap; box-shadow: 0 6px 18px rgba(0, 0, 0, .35); animation: tipin .35s ease; }
+.tip::after { content: ''; position: absolute; left: var(--ax, 50%); margin-left: -7px; border: 7px solid transparent; }
+.tip.up::after { top: 100%; border-top-color: #fff; }
+.tip.dn::after { bottom: 100%; border-bottom-color: #fff; }
+@keyframes tipin { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+.toast { position: absolute; left: 50%; bottom: 120px; transform: translateX(-50%); background: rgba(20, 30, 50, .94); color: #fff; font-size: 13.5px; padding: 9px 14px; border-radius: 12px; white-space: nowrap; z-index: 9; animation: tipin .3s ease; }
+.fast { position: absolute; right: 14px; top: 14px; z-index: 9; border: 0; background: rgba(255, 255, 255, .92); color: #0b4fa3; font: inherit; font-size: 13px; font-weight: 700; padding: 6px 12px; border-radius: 16px; cursor: pointer; box-shadow: 0 3px 10px rgba(0, 0, 0, .3); }
+.sheet { position: absolute; inset: 0; background: rgba(0, 0, 0, .55); display: flex; align-items: flex-end; justify-content: center; z-index: 4; opacity: 0; transition: opacity .3s; }
+.sheet.on { opacity: 1; }
+.sheet img { width: 360px; margin-bottom: 40px; border-radius: 16px; box-shadow: 0 10px 30px rgba(0, 0, 0, .5); transform: translateY(110%); transition: transform .45s cubic-bezier(.2, .8, .2, 1); }
+.sheet.on img { transform: none; }
+.slide { position: absolute; inset: 0; z-index: 4; transform: translateY(100%); transition: transform .45s cubic-bezier(.2, .8, .2, 1); }
+.slide.on { transform: none; }
+.slide img { display: block; width: 390px; }
+.ghost { position: fixed; z-index: 2000; pointer-events: none; transition: transform .7s cubic-bezier(.3, .8, .3, 1), opacity .7s; box-shadow: 0 8px 22px rgba(0, 0, 0, .55); border-radius: 10px; }
+.flash { animation: flash 1.2s ease; }
+@keyframes flash { 0%, 40% { background: rgba(127, 212, 255, .28); } 100% { background: transparent; } }
+
 /* 구조도 */
-.dg { background: #fff; border-radius: 18px; box-shadow: 0 10px 30px rgba(10, 30, 60, .15); padding: 26px 30px; width: min(880px, 96%); max-height: 100%; overflow: auto; }
-.dg h3 { margin: 0 0 16px; font-size: 20px; }
-.flow { display: flex; align-items: stretch; gap: 10px; margin: 10px 0; }
-.flow .bx { flex: 1; border: 2px solid #9fb3cf; background: #f5f8fc; border-radius: 12px; padding: 12px 10px; text-align: center; font-size: 15px; line-height: 1.45; opacity: 0; animation: bxin .45s ease forwards; }
-.flow .ar { align-self: center; font-size: 26px; color: #6a84a8; opacity: 0; animation: bxin .3s ease forwards; }
+.dg { background: #fff; border-radius: 20px; box-shadow: 0 10px 30px rgba(10, 30, 60, .15); padding: 30px 34px; width: min(960px, 98%); max-height: 100%; overflow: auto; }
+.dg h3 { margin: 0 0 22px; font-size: 24px; text-align: center; color: #0b2a5b; }
+.lane { display: grid; grid-template-columns: 92px 1fr; align-items: center; gap: 16px; margin: 14px 0; }
+.lane .who { justify-self: center; font-size: 17px; font-weight: 700; color: #fff; border-radius: 12px; padding: 10px 0; width: 84px; text-align: center; }
+.who.old { background: #8590a0; } .who.now { background: #0b6fd6; } .who.ai { background: #7b3fc4; } .who.dk { background: #0b2a5b; }
+.flow { display: flex; align-items: stretch; gap: 8px; }
+.flow .bx { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; border: 2px solid #c5d3e6; background: #f6f9fd; border-radius: 14px; padding: 14px 8px; min-height: 92px; font-size: 13.5px; color: #5a6a80; line-height: 1.4; opacity: 0; animation: bxin .45s ease forwards; }
+.flow .bx b { display: block; font-size: 18px; font-weight: 700; color: #10233f; line-height: 1.3; }
+.flow .bx b + span { margin-top: 4px; }
+.flow .ar { align-self: center; font-size: 22px; color: #8aa0bf; opacity: 0; animation: bxin .3s ease forwards; }
+.bx.dk { background: #0b2a5b; border-color: #0b2a5b; color: #c9d8ee; } .bx.dk b { color: #fff; }
+.bx.bad { background: #fff3f3; border-color: #f1a5a5; } .bx.good { background: #eefaf1; border-color: #8fd1a0; }
+.bx.ai { background: #f6effd; border-color: #c7a6ea; } .bx.blue { background: #eaf3ff; border-color: #8dbcf5; }
+.note2 { margin: 2px 0 6px 108px; font-size: 16px; font-weight: 700; opacity: 0; animation: bxin .4s ease forwards; }
+.note2.bad { color: #c92a2a; } .note2.good { color: #2b8a3e; }
 @keyframes bxin { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
-.bx small { display: block; color: #66758a; font-size: 12.5px; margin-top: 3px; }
-.bx.dk { background: #0b4fa3; border-color: #0b4fa3; color: #fff; }
-.bx.dk small { color: #d6e4f7; }
-.bx.bad { background: #fff0f0; border-color: #e35d5d; }
-.bx.good { background: #ecf8ef; border-color: #3c9a55; }
-.bx.ai { background: #f5edfd; border-color: #8a4fc4; }
-.cmp { width: 100%; border-collapse: collapse; margin-top: 16px; font-size: 15px; opacity: 0; animation: bxin .5s ease forwards; }
-.cmp th, .cmp td { border: 1px solid #c9d3e0; padding: 9px 12px; text-align: center; }
-.cmp th { background: #eaf0f8; }
-.big { font-size: 26px; font-weight: 900; color: #d9480f; }
+.tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-top: 8px; }
+.tile { border-radius: 16px; padding: 22px 16px; text-align: center; background: #f6f9fd; border: 2px solid #d6e2f1; opacity: 0; animation: bxin .5s ease forwards; }
+.tile .k { font-size: 15px; color: #5a6a80; font-weight: 700; }
+.tile .v { font-size: 34px; font-weight: 700; color: #0b4fa3; margin: 10px 0 6px; line-height: 1.15; }
+.tile .v s { font-size: 22px; color: #a0a9b6; font-weight: 500; }
+.tile .d { font-size: 13.5px; color: #66758a; line-height: 1.5; }
+.dg .src { margin-top: 18px; font-size: 13px; color: #8692a3; text-align: center; }
+
 /* 설명 */
 aside { background: #fff; border-left: 1px solid #d7dee8; display: flex; flex-direction: column; min-height: 0; }
 #desc { padding: 22px 24px 10px; overflow-y: auto; flex: 1; }
-.ftitle { font-size: 13px; color: #6b7a90; font-weight: 700; margin-bottom: 4px; }
-.chip { display: inline-block; font-size: 13px; font-weight: 800; color: #fff; padding: 3px 11px; border-radius: 12px; margin-bottom: 8px; }
-.c-before { background: #7b8494; } .c-after { background: #0b6fd6; } .c-try { background: #e8890c; } .c-result { background: #2f9e44; } .c-new { background: #7b3fc4; } .c-how { background: #0b2a5b; }
+.ftitle { font-size: 13px; color: #6b7a90; font-weight: 700; margin-bottom: 6px; }
+.chip { display: inline-block; font-size: 13px; font-weight: 700; color: #fff; padding: 3px 11px; border-radius: 12px; margin-bottom: 8px; }
+.c-cmp { background: #5c6b80; } .c-before { background: #7b8494; } .c-after { background: #0b6fd6; } .c-try { background: #e8890c; } .c-result { background: #2f9e44; } .c-new { background: #7b3fc4; } .c-how { background: #0b2a5b; }
 #desc h2 { margin: 2px 0 12px; font-size: 22px; line-height: 1.35; }
 #desc .tx { font-size: 15.5px; line-height: 1.75; }
 #desc .tx p { margin: 0 0 10px; }
@@ -86,145 +122,253 @@ aside { background: #fff; border-left: 1px solid #d7dee8; display: flex; flex-di
 #desc .tx b { color: #0b4fa3; }
 #desc .tx .good { background: #ecf8ef; border-left: 4px solid #2f9e44; padding: 8px 12px; border-radius: 6px; margin: 10px 0; }
 #desc .tx .note { background: #fff8e1; border-left: 4px solid #e8a30c; padding: 8px 12px; border-radius: 6px; font-size: 13.5px; color: #5b4a17; margin: 10px 0; }
-#desc .tx .do { background: #fff3e0; border: 1px dashed #e8890c; padding: 8px 12px; border-radius: 8px; font-weight: 700; color: #a85a00; margin: 10px 0; }
-#steps { border-top: 1px solid #e3e8ef; padding: 10px 16px 14px; max-height: 42%; overflow-y: auto; }
-#steps .h { font-size: 12.5px; font-weight: 800; color: #6b7a90; margin: 0 6px 6px; }
+#desc .tx .do { background: #eaf6ff; border: 1px solid #9fd2f5; padding: 8px 12px; border-radius: 8px; font-weight: 700; color: #0b5a8f; margin: 10px 0; }
+#steps { border-top: 1px solid #e3e8ef; padding: 10px 16px 14px; max-height: 44%; overflow-y: auto; }
+#steps .h { font-size: 12.5px; font-weight: 700; color: #6b7a90; margin: 0 6px 6px; }
 #steps button { display: flex; gap: 8px; align-items: center; width: 100%; border: 0; background: none; font: inherit; font-size: 14px; text-align: left; padding: 7px 8px; border-radius: 8px; cursor: pointer; color: #3a4658; }
 #steps button:hover { background: #f2f5f9; }
-#steps button.on { background: #e3edfb; color: #0b4fa3; font-weight: 800; }
+#steps button.on { background: #e3edfb; color: #0b4fa3; font-weight: 700; }
 #steps button .n { width: 22px; height: 22px; border-radius: 50%; background: #dfe6ef; display: grid; place-items: center; font-size: 12px; flex: none; }
 #steps button.on .n { background: #0b4fa3; color: #fff; }
-#steps button .t { font-size: 11px; font-weight: 800; padding: 1px 6px; border-radius: 6px; color: #fff; flex: none; }
-.foot { font-size: 11.5px; color: #8692a3; padding: 6px 24px 12px; }
+#steps button .t { font-size: 11px; font-weight: 700; padding: 1px 6px; border-radius: 6px; color: #fff; flex: none; }
+.foot { font-size: 11.5px; color: #8692a3; padding: 6px 24px 12px; line-height: 1.5; }
+</style>
+<style>
+/* ↓ 운영 앱 CSS(앱 화면 조각용). build.py 가 app/app.css 를 넣는다 — 모든 규칙이 .app 안에서만 먹는다 */
+/*APPCSS*/
+/* 체험판 보정: 앱 머리글의 캐릭터가 생각할 때 두근거리는 모양(앱 ai_chat.css 508행과 같은 규칙) · 사진에 이미 있는 AI 챗봇 버튼은 숨김 */
+.app #nrya-overlays .nrya-ava.nrya-think { animation: nrya-charPulse 1.1s ease-in-out infinite; }
+@keyframes nrya-charPulse { 0%, 100% { transform: scale(.92); } 50% { transform: scale(1.07); } }
+.app #nrya-overlays .nrya-fab { display: none !important; }
+.app .fic { font-style: normal; display: inline-flex; align-items: center; justify-content: center; line-height: 1; }
+.app .om-star .fic { font-size: 17px; }
+.app .om-star.on .fic { color: #fbbf24; }
+.app .om-fav-ico { color: #fbbf24; }
 </style></head><body>
 <div id="app">
-  <header><span class="logo">SEA:GNAL</span><span class="sub">새 기능 둘러보기 · 2026년 4월 ~ 12월 업데이트</span><span class="help">◀ ▶ 버튼 또는 키보드 ← → 로 넘겨 보세요 · 화면의 <b style="color:#ffd166">노란 테두리</b>를 누르면 실제처럼 움직여요</span></header>
+  <header><span class="logo">SEA:GNAL</span><span class="sub">새 기능 둘러보기 · 2026년 4월 ~ 12월 업데이트</span><span class="help">◀ ▶ 버튼 또는 키보드 ← → 로 넘겨 보세요 · 화면에서 <b style="color:#9fe0ff">빛나는 테두리와 👆</b>를 누르면 실제 앱처럼 움직여요</span></header>
   <nav id="nav"></nav>
   <main><div id="stage"></div><div id="bar"><button class="nv" id="prev">◀ 이전</button><div id="dots"></div><button class="nv" id="next">다음 ▶</button></div></main>
-  <aside><div id="desc"></div><div id="steps"></div><div class="foot">화면은 2026. 12. 8. 실제 앱에서 찍은 사진이에요. 앱을 여는 시각에 따라 특보·숫자는 다르게 보여요.</div></aside>
+  <aside><div id="desc"></div><div id="steps"></div><div class="foot">2026. 12. 8. 실제 앱에서 찍은 화면과, 실제 앱이 그린 화면 구조로 만들었어요. 앱을 여는 시각에 따라 특보·숫자는 다르게 보여요.</div></aside>
 </div>
 <script>
 const IMG = /*IMAGES*/{};
-const CHIP = { before: ['변경 전', 'c-before'], after: ['변경 후', 'c-after'], try: ['눌러 보기', 'c-try'], result: ['결과', 'c-result'], new: ['새 기능', 'c-new'], how: ['이렇게 돌아가요', 'c-how'] };
+const PARTS = /*PARTS*/{};
+const CHIP = { cmp: ['변경 전·후', 'c-cmp'], before: ['변경 전', 'c-before'], after: ['변경 후', 'c-after'], try: ['눌러 보기', 'c-try'], result: ['결과', 'c-result'], new: ['새 기능', 'c-new'], how: ['이렇게 돌아가요', 'c-how'] };
+const STALE = { stale: true };
+let RUN = 0, FAST = false;
 
-// 구조도에서 상자가 차례로 나타나도록 지연 시간을 붙인다
+/* ───────────── 사진 속 위치(2026-12-08 촬영 때 앱에서 getBoundingClientRect 로 잰 값, 390 폭 기준) ───────────── */
+const R = {
+  tabs: [4, 783, 382, 58, 26], fab: [306, 659, 68, 68, 34],
+  briefHead: [16, 225, 358, 53], mainHead: [16, 288, 358, 84], west: [17, 455, 356, 56],
+  clip: [212, 601, 28, 28], vsby: [58, 668, 269, 24],
+  menuBtn: [281, 60, 99, 42],
+  // ↓ 아래는 눈으로 맞춘 자리: 4월 사진(1차 보고 붙임 그림) · 기상청 원문 창 · 특보구역 색 안내 · 브리핑 칸 묶음
+  oldBtns: [340, 6, 48, 388],
+  bullDoc: [12, 134, 366, 644], zoneLegend: [226, 712, 160, 62],
+  coastLv: [28, 398, 334, 50], adv0: [33, 687, 324, 65], seaLv: [28, 806, 334, 70], adv1: [33, 1203, 324, 107],
+  wx: [24, 1412, 342, 292], tide: [24, 1708, 342, 202],
+};
+
+/* ───────────── 구조도 도우미 ───────────── */
+// 상자 줄: items = [['<b>굵은 핵심</b><span>작은 설명</span>', 'dk|bad|good|ai|blue'], '→', …]  base = 나타나기 시작하는 초
 const flow = (items, base = 0) => '<div class="flow">' + items.map((it, i) => {
-  const d = (base + i * 0.22).toFixed(2);
+  const d = (base + i * 0.16).toFixed(2);
   return it === '→' ? `<span class="ar" style="animation-delay:${d}s">➜</span>` : `<div class="bx ${it[1] || ''}" style="animation-delay:${d}s">${it[0]}</div>`;
 }).join('') + '</div>';
+const lane = (who, cls, items, base) => `<div class="lane"><div class="who ${cls}">${who}</div>${flow(items, base)}</div>`;
+const B = (b, s = '') => `<b>${b}</b>${s ? `<span>${s}</span>` : ''}`;
 
 const FEATURES = [
 /* ───────────── 1. 새 메뉴 구성 ───────────── */
 { id: 'menu', grp: 'Ⅰ. 화면 구성', icon: '🧭', name: '새 메뉴 구성', title: '하단 탭 4개 → 3개, 지도 버튼은 「전체 메뉴」 하나로', steps: [
-  { tag: 'before', label: '4월의 하단 탭', img: 'old_start', hl: [0, 782, 390, 62],
-    h: '4월에는 아래 탭이 4개였어요',
-    tx: `<p>앱 맨 아래에 <b>특보정보 · 해양종합정보 · 해양생활 · 공지사항</b> 4개의 탭이 있었어요.</p>
-<p>비슷한 정보가 여러 탭에 나뉘어 있어서, 필요한 화면을 찾으려면 탭을 여러 번 옮겨 다녀야 했어요.</p>
-<div class="note">4월 버전 앱을 다시 띄워 찍은 화면이에요(특보 숫자는 촬영한 날의 것).</div>` },
-  { tag: 'after', label: '지금의 하단 탭', img: 'start', hl: [0, 782, 390, 62], tap: { r: [132, 786, 126, 56], tip: '해양종합정보를 눌러 보세요', dir: 'up' },
-    h: '지금은 탭이 3개로 줄었어요',
-    tx: `<ul><li><b>특보정보</b> — 그대로</li><li><b>해양종합정보</b> — 지도 화면. 예전 「해양생활」 탭의 기능(바다낚시·서핑 지수 등)과 새로 생긴 해양안전 기능이 모두 이 안의 「전체 메뉴」로 들어왔어요.</li><li><b>뉴스·공지·어황</b> — 공지사항에 AI가 고른 오늘의 뉴스와 어황정보가 더해졌어요.</li></ul>
+  { tag: 'cmp', label: '하단 탭', view: { pair: [
+      { img: 'old_start', cap: '변경 전 · 4월', spots: [R.tabs] },
+      { img: 'd_start', cap: '변경 후 · 지금', spots: [R.tabs] }] },
+    h: '아래 탭이 4개에서 3개로 줄었어요',
+    tx: `<p><b>4월</b>에는 특보정보 · 해양종합정보 · 해양생활 · 공지사항 <b>4개</b>였어요. 비슷한 정보가 여러 탭에 나뉘어 있었어요.</p>
+<ul><li><b>특보정보</b> — 그대로</li><li><b>해양종합정보</b> — 지도 화면. 예전 「해양생활」 탭의 기능(바다낚시·서핑 지수 등)과 새 해양안전 기능이 모두 이 안의 「전체 메뉴」로 들어왔어요.</li><li><b>뉴스·공지·어황</b> — 공지사항에 AI가 고른 오늘의 뉴스와 어황정보가 더해졌어요.</li></ul>
 <div class="good">예전 기능은 하나도 없어지지 않았어요. 자리만 한곳으로 모았어요.</div>
-<div class="do">👉 화면에서 노란 테두리(해양종합정보)를 눌러 보세요.</div>` },
-  { tag: 'before', label: '4월의 지도 화면', img: 'old_map', hl: [336, 4, 52, 392],
-    h: '4월에는 지도 오른쪽에 버튼이 줄지어 있었어요',
-    tx: `<p>파고·풍향·주요지점·기상부이·CCTV… 보고 싶은 정보마다 버튼이 하나씩 있어서 <b>지도 오른쪽을 버튼이 가렸어요.</b></p>
-<p>버튼 그림만으로는 무엇인지 알아보기도 어려웠어요.</p>
-<div class="note">4월 1차 보고 자료에 실린 화면이에요.</div>` },
-  { tag: 'after', label: '지금의 지도 화면', img: 'map', hl: [280, 58, 104, 46], tap: { r: [280, 58, 104, 46], tip: '「전체 메뉴」를 눌러 보세요', dir: 'dn' },
-    h: '버튼들이 「전체 메뉴」 하나로 들어갔어요',
-    tx: `<p>오른쪽 위 <b>[전체 메뉴]</b> 버튼 하나만 남겨 <b>지도를 넓게</b> 볼 수 있어요.</p>
-<div class="do">👉 [전체 메뉴]를 눌러 보세요.</div>` },
-  { tag: 'try', label: '전체 메뉴 열기', img: 'menu', hl: [158, 138, 230, 640], tap: { r: [352, 220, 34, 34], tip: '☆ 를 눌러 보세요', dir: 'dn' },
-    h: '전체 메뉴는 네 칸으로 나뉘어요',
-    tx: `<ul><li><b>즐겨찾기</b> — 자주 쓰는 것만 모아 둬요</li><li><b>해양기상정보</b> — 특보구역, 파고, 바람, 해류, 조석, 천기… <small>(스위치로 켜고 꺼요)</small></li><li><b>해양안전정보</b> — 항행경보, 위험예측, 사고이력, 위험지형… <small>([보기]로 열어요)</small></li><li><b>해양생활지수</b> — 바다낚시, 서핑, 스킨스쿠버, 해수욕, 갯벌체험…</li></ul>
+<div class="note">4월 화면은 4월 버전 앱을 다시 띄워 찍은 것이에요(특보 숫자는 촬영한 날의 것).</div>` },
+  { tag: 'cmp', label: '지도 위 버튼', view: { pair: [
+      { img: 'old_map', cap: '변경 전 · 4월', spots: [R.oldBtns] },
+      { img: 'd_map', cap: '변경 후 · 지금', spots: [R.menuBtn] }] },
+    h: '지도 오른쪽 버튼 줄이 「전체 메뉴」 하나로',
+    tx: `<p>4월에는 파고·풍향·주요지점·기상부이·CCTV… 보고 싶은 정보마다 버튼이 하나씩 있어서 <b>지도 오른쪽을 버튼이 가렸어요.</b> 그림만으로는 무슨 버튼인지 알아보기도 어려웠어요.</p>
+<p>지금은 오른쪽 위 <b>[전체 메뉴]</b> 하나만 남겨 <b>지도를 넓게</b> 볼 수 있어요.</p>
+<div class="note">4월 지도 화면은 1차 보고 자료에 실린 그림이에요(손가락 그림도 그 자료에 있던 것).</div>` },
+  { tag: 'try', label: '[전체 메뉴] 누르기', view: { run: async P => {
+      P.photo('d_map'); await P.wait(250);
+      await P.tap(R.menuBtn, '[전체 메뉴]를 눌러 보세요', 'dn'); next(); } },
+    h: '[전체 메뉴]를 눌러 볼까요?',
+    tx: `<p>해양종합정보 탭의 지도 화면이에요. 오른쪽 위에 <b>[전체 메뉴]</b> 버튼이 있어요.</p><div class="do">👆 화면에서 [전체 메뉴]를 눌러 보세요.</div>` },
+  { tag: 'try', label: '전체 메뉴 열림', view: { run: async P => {
+      P.photo('d_map'); const app = menuOpen(P, true); await P.wait(700);
+      P.spot([app.querySelector('.om-folder[data-folder="fav"]'), app.querySelector('.om-folder[data-folder="wx"]')]); await P.wait(1600);
+      await P.tap(app.querySelector('.om-folder[data-folder="wx"] .om-star[data-id="zone"]'), '☆ 를 눌러 보세요', 'dn'); next(); } },
+    h: '메뉴가 오른쪽에서 열려요',
+    tx: `<p>메뉴는 칸으로 나뉘어 있어요.</p>
+<ul><li><b>즐겨찾기</b> — 자주 쓰는 것만 모아 둬요</li><li><b>해양기상정보</b> — 특보구역, 파고, 바람, 해류, 조석, 천기… <small>(스위치로 켜고 꺼요)</small></li><li><b>해양안전정보</b> — 항행경보, 위험예측, 사고이력, 위험지형… <small>([보기]로 열어요)</small></li><li><b>해양생활지수</b> — 바다낚시, 서핑, 스킨스쿠버, 해수욕, 갯벌체험…</li></ul>
 <p>파고·바람처럼 겹쳐 보기 어려운 정보는 <b>한 번에 하나만</b> 켜지고, 켠 정보에 맞춰 <b>배경지도가 알아서 바뀌어요.</b></p>
-<div class="do">👉 「특보구역·현황」 줄 끝의 ☆ 를 눌러 보세요.</div>` },
-  { tag: 'result', label: '즐겨찾기에 모임', img: 'fav', hl: [158, 60, 230, 270],
-    h: '☆ 를 누른 기능이 맨 위 「즐겨찾기」에 모여요',
-    tx: `<p>☆ 를 누르면 별이 노랗게 바뀌고, 그 기능이 <b>맨 위 즐겨찾기 칸</b>으로 올라가요. 다음부터는 메뉴를 열자마자 바로 켤 수 있어요.</p>
+<div class="do">👆 「특보구역·현황」 줄 끝의 ☆ 를 눌러 보세요.</div>` },
+  { tag: 'result', label: '즐겨찾기로 올라감', view: { run: async P => {
+      P.photo('d_map'); const app = menuOpen(P, false); await P.wait(300);
+      await favZone(P, app); await P.wait(500);
+      P.spot([app.querySelector('.om-folder[data-folder="fav"]')]); await P.wait(1200);
+      await P.tap(app.querySelector('.om-folder[data-folder="fav"] .om-main'), '켜 보세요', 'dn'); next(); } },
+    h: '☆ 를 누른 기능이 맨 위 「즐겨찾기」로 올라가요',
+    tx: `<p>☆ 가 <b>노란 ★</b> 로 바뀌고, 그 기능이 <b>맨 위 즐겨찾기 칸</b>에 들어가요. 다음부터는 메뉴를 열자마자 바로 켤 수 있어요.</p>
 <p>즐겨찾기는 <b>내 휴대폰에 저장</b>돼서 앱을 껐다 켜도 그대로 남아요.</p>
-<div class="note">이 화면은 즐겨찾기 4개(특보구역·현황, 조석, 항행경보 현황, 사고분석)를 담고 「특보구역·현황」을 켠 모습이에요.</div>` },
+<div class="do">👆 즐겨찾기에 올라온 「특보구역·현황」 스위치를 눌러 켜 보세요.</div>` },
+  { tag: 'result', label: '켜면 지도에 바로', view: { run: async P => {
+      P.photo('d_map'); const app = menuOpen(P, false); favZone(P, app, true); await P.wait(400);
+      app.querySelectorAll('.om-main[data-id="zone"] .om-sw').forEach(s => s.classList.add('on'));
+      await P.wait(250); P.photo('d_zone', true); await P.wait(1100);
+      await P.tap(app.querySelector('.om-x'), '닫고 지도를 볼까요?', 'dn');
+      app.classList.remove('om-open'); await P.wait(500);
+      P.spot([R.zoneLegend]); P.tip(R.zoneLegend, '특보 종류 색 안내', 'up'); } },
+    h: '켜면 바로 지도에 나타나요',
+    tx: `<p>스위치를 켜면 지도에 <b>바다 특보구역</b>과 지금 발효 중인 특보가 색으로 나타나요. 오른쪽 아래에 색 안내가 붙어요.</p>
+<p>[전체 메뉴] 버튼 위 숫자는 <b>지금 켜 둔 정보의 수</b>예요.</p>
+<div class="do">👆 스위치가 켜지면 오른쪽 위 × 를 눌러 메뉴를 닫아 보세요.</div>
+<div class="note">마지막 지도는 특보구역·현황을 켠 실제 화면을 찍은 사진이에요(찍은 날의 특보).</div>` },
 ] },
 
 /* ───────────── 2. 특보 통보문 ───────────── */
 { id: 'bulletin', grp: 'Ⅱ. 특보정보', icon: '⚡', name: '더 빨라진 특보 알림', title: '기상청 「특보 통보문」 원문을 직접 읽어요', steps: [
-  { tag: 'before', label: '예전 방식', diagram: () => `<h3>예전: 다른 사이트에 실린 뒤에야 알 수 있었어요</h3>
-${flow([['기상청<br>특보 발표'], '→', ['해양기상정보포털<br>특보 화면'], '→', ['SEA:GNAL 서버가<br>그 화면을 옮겨 옴'], '→', ['앱 화면 · 푸시']])}
-${flow([['⏱ 포털에 실린 다음에야 알 수 있어 <b>늦었어요</b>', 'bad'], ['⚠ 포털 자료가 잠깐 사라졌다 돌아오면<br>실제로 없던 「해제」·「발표」 알림이 가기도 했어요', 'bad']], 1.4)}`,
-    h: '예전에는 한 단계를 더 거쳐서 늦었어요',
-    tx: `<p>기상청이 특보를 내면 먼저 <b>해양기상정보포털</b>에 실리고, SEA:GNAL은 그 포털 화면을 옮겨 와서 알려 드렸어요.</p>
-<p>그래서 <b>포털에 실릴 때까지 기다리는 시간</b>만큼 늦었고, 포털 자료가 잠깐 비면 엉뚱한 알림이 가는 일도 있었어요.</p>` },
-  { tag: 'after', label: '지금 방식', diagram: () => `<h3>지금: 기상청 원문을 1분마다 직접 읽어요</h3>
-${flow([['기상청<br>특보 통보문 원문', 'dk'], '→', ['1분마다<br>새 통보문 확인'], '→', ['해역 · 발효 시각 ·<br>해제 예정을 읽음<small>규칙 + AI</small>', 'ai'], '→', ['앱 화면 · 푸시<small>관심해역 설정 그대로</small>']])}
-<table class="cmp" style="animation-delay:1.3s"><tr><th>두 방식을 한 주 동안 함께 돌려 비교<br><small>('26. 11. 23. ~ 30.)</small></th><th>예전 방식</th><th>지금 방식</th></tr>
-<tr><td>특보 발표·변경 알림</td><td>기준</td><td><span class="big">보통 4분</span> 빨라요<br><small>86건 중 81건이 더 빨랐고, 많게는 14분</small></td></tr>
-<tr><td>없던 「해제·발표」 알림</td><td>한 주 3번</td><td><b style="color:#2f9e44">0번</b></td></tr>
-<tr><td>자료를 못 받을 때</td><td>옛 정보를 그대로 보여 줌</td><td>10분 넘게 못 받으면<br>「특보 정보 확인 불가」 안내</td></tr></table>`,
-    h: '지금은 기상청 원문을 직접 읽어서 빨라졌어요',
-    tx: `<p>기상청이 내는 <b>특보 통보문 원문</b>을 1분마다 확인해서, 통보문에 적힌 해역·발효 시각·해제 예정을 그대로 알려 드려요.</p>
-<div class="good">한 주 동안 두 방식을 함께 돌려 보니 발표·변경 알림이 <b>보통 4분, 많게는 14분</b> 빨랐어요. 정해진 시각에 발효·해제되는 알림은 두 방식이 같아요.</div>
-<p>관심해역·알림 설정은 <b>그대로</b>예요. 따로 바꾸실 것은 없어요.</p>
+  { tag: 'cmp', label: '예전 방식 · 지금 방식', view: { diagram: () => `<h3>특보를 알아내는 길이 짧아졌어요</h3>
+${lane('예전', 'old', [[B('기상청', '특보 발표')], '→', [B('해양기상정보포털', '특보 화면에 실림'), 'bad'], '→', [B('SEA:GNAL', '포털 화면을 옮겨 옴')], '→', [B('알림', '앱 화면 · 푸시')]], 0)}
+<div class="note2 bad" style="animation-delay:.8s">⏱ 포털에 실릴 때까지 기다려야 했어요</div>
+${lane('지금', 'now', [[B('기상청', '특보 통보문 원문'), 'dk'], '→', [B('1분마다', '새 통보문 확인'), 'blue'], '→', [B('해역 · 시각 읽기', '규칙 + AI'), 'ai'], '→', [B('알림', '관심해역 설정 그대로'), 'good']], 1.1)}
+<div class="note2 good" style="animation-delay:1.9s">⚡ 중간 단계 없이 원문에서 바로</div>` },
+    h: '중간 단계를 빼고 기상청 원문을 직접 읽어요',
+    tx: `<p><b>예전</b>에는 기상청이 특보를 내면 먼저 <b>해양기상정보포털</b>에 실리고, SEA:GNAL은 그 포털 화면을 옮겨 와서 알려 드렸어요. 포털에 실릴 때까지 기다리는 만큼 늦었고, 포털 자료가 잠깐 비면 엉뚱한 알림이 가기도 했어요.</p>
+<p><b>지금</b>은 기상청이 내는 <b>특보 통보문 원문</b>을 1분마다 확인해서, 통보문에 적힌 해역·발효 시각·해제 예정을 그대로 알려 드려요.</p>
+<p>관심해역·알림 설정은 <b>그대로</b>예요. 따로 바꾸실 것은 없어요.</p>` },
+  { tag: 'result', label: '한 주 비교 결과', view: { diagram: () => `<h3>두 방식을 한 주 동안 함께 돌려 비교했어요</h3>
+<div class="tiles">
+<div class="tile" style="animation-delay:.1s"><div class="k">특보 발표·변경 알림</div><div class="v">보통 4분<br>빨라요</div><div class="d">86건 중 81건이 더 빨랐고<br>많게는 14분</div></div>
+<div class="tile" style="animation-delay:.35s"><div class="k">없던 「해제·발표」 알림</div><div class="v"><s>3번</s> → 0번</div><div class="d">포털 자료가 잠깐 비어 생기던<br>엉뚱한 알림이 없어졌어요</div></div>
+<div class="tile" style="animation-delay:.6s"><div class="k">자료를 못 받을 때</div><div class="v">「확인 불가」<br>안내</div><div class="d">10분 넘게 못 받으면 옛 정보 대신<br>「특보 정보 확인 불가」를 보여 줘요</div></div>
+</div><div class="src">비교 기간 2026. 11. 23. ~ 30. · 정해진 시각에 발효·해제되는 알림은 두 방식이 같아요</div>` },
+    h: '발표·변경 알림이 보통 4분 빨라졌어요',
+    tx: `<p>한 주 동안 두 방식을 함께 돌려 보니 발표·변경 알림이 <b>보통 4분, 많게는 14분</b> 빨랐어요.</p>
+<p>포털 자료가 잠깐 비었다 돌아올 때 생기던 <b>없던 「해제·발표」 알림</b>도 한 주 3번에서 <b>0번</b>이 됐어요.</p>
 <div class="note">11월 30일부터 이 방식으로 바뀌었어요.</div>` },
-  { tag: 'try', label: '해역별 특보현황', img: 'alert', hl: [10, 290, 370, 78], tap: { r: [16, 460, 300, 46], tip: '서해 해역을 눌러 보세요', dir: 'up' },
+  { tag: 'try', label: '해역별 특보현황', view: { run: async P => {
+      P.photo('d_start'); await P.wait(250); P.spot([R.mainHead]); await P.wait(900);
+      await P.tap(R.west, '서해 해역을 눌러 보세요', 'up'); next(); } },
     h: '특보정보 탭 → 해역별 특보현황',
-    tx: `<p>「해역별 특보현황」을 펼치면 동해·서해·남해·제주 해역별로 지금 발효 중인 특보가 보여요.</p>
-<div class="do">👉 「서해 해역」을 눌러 보세요.</div>` },
-  { tag: 'try', label: '해역 카드', img: 'card', hl: [56, 652, 272, 42], tap: { r: [207, 598, 38, 36], tip: '📋 를 눌러 보세요', dir: 'up' },
-    h: '해역 카드를 펼치면 시정·파고·바람까지',
+    tx: `<p>「해역별 특보현황」에서 동해·서해·남해·제주 해역별로 지금 발효 중인 특보를 볼 수 있어요.</p><div class="do">👆 「서해 해역」을 눌러 보세요.</div>` },
+  { tag: 'try', label: '해역 카드', view: { run: async P => {
+      P.photo('d_card'); await P.wait(250); P.spot([R.vsby]); P.tip(R.vsby, '시정 · 파고 · 풍속', 'dn'); await P.wait(1500); P.clearTip();
+      await P.tap(R.clip, '📋 를 눌러 보세요', 'up'); next(); } },
+    h: '해역 카드에 시정·파고·바람까지',
     tx: `<p>카드 하나에 특보 종류와 <b>발표·발효·해제 예정 시각</b>, 그리고 <b>시정(가시거리) · 평균 파고 · 평균 풍속</b>이 함께 나와요.</p>
-<p>해역 이름 옆의 <b>📋 버튼</b>을 누르면 그 해역에 나온 <b>기상청 통보문</b>을 바로 볼 수 있어요.</p>
-<div class="do">👉 📋 를 눌러 보세요.</div>` },
-  { tag: 'result', label: '통보문 목록', img: 'bull', hl: [14, 395, 362, 130],
-    h: '그 해역의 기상청 통보문이 시간순으로',
-    tx: `<p>그 해역에 나온 통보문이 최신순으로 나와요. 항목을 누르면 <b>기상청 원문</b>과 PDF를 볼 수 있어요.</p>
-<p>앱이 알려 준 특보가 <b>어떤 통보문에서 나왔는지</b> 직접 확인할 수 있어요.</p>` },
+<p>해역 이름 옆의 <b>📋</b> 를 누르면 그 해역에 나온 <b>기상청 통보문</b>을 바로 볼 수 있어요.</p><div class="do">👆 📋 를 눌러 보세요.</div>` },
+  { tag: 'result', label: '통보문 목록', view: { run: async P => {
+      P.photo('d_card'); const app = P.app(PARTS.bull); const m = app.querySelector('#alert-history-modal');
+      m.classList.remove('show'); await P.frame(); m.classList.add('show'); await P.wait(600);
+      P.spot([app.querySelector('.alert-history-body')]); await P.wait(1100);
+      await P.tap(app.querySelector('.history-item'), '눌러서 원문을 열어 보세요', 'dn'); next(); } },
+    h: '그 해역의 기상청 통보문이 최신순으로',
+    tx: `<p>그 해역에 나온 통보문이 <b>최신순</b>으로 나와요. 앱이 알려 준 특보가 <b>어떤 통보문에서 나왔는지</b> 직접 확인할 수 있어요.</p><div class="do">👆 맨 위 「제12-4호 풍랑주의보 발표」를 눌러 보세요.</div>` },
+  { tag: 'result', label: '기상청 원문', view: { run: async P => {
+      P.photo('d_card'); P.app(PARTS.bull); await P.wait(200);
+      P.slide('d_bullopen'); await P.wait(700); P.spot([R.bullDoc]); } },
+    h: '누르면 기상청 통보문 원문이 그대로',
+    tx: `<p>기상청이 낸 통보문 <b>원문 그대로</b>예요. 특보 구역 그림과 <b>해당 구역 · 발효 시각 · 내용 · 참고사항</b>이 적혀 있어요.</p>
+<p>오른쪽 위 <b>[PDF]</b> 로 원문 파일을 받을 수도 있어요.</p>` },
 ] },
 
 /* ───────────── 3. AI 법령 챗봇 ───────────── */
 { id: 'chat', grp: 'Ⅱ. 특보정보', icon: '⚖️', name: 'AI 법령 챗봇', isNew: true, title: '바다·어업·선박 법령을 쉽게 물어보세요', steps: [
-  { tag: 'new', label: '챗봇 버튼', img: 'start', hl: [302, 656, 80, 80], tap: { r: [302, 656, 80, 80], tip: 'AI 챗봇을 눌러 보세요', dir: 'up' },
+  { tag: 'new', label: '챗봇 버튼', view: { run: async P => {
+      P.photo('d_start'); await P.wait(250); await P.tap(R.fab, 'AI 챗봇을 눌러 보세요', 'up'); next(); } },
     h: '특보정보 탭 오른쪽 아래 [AI 챗봇]',
     tx: `<p>바다에서 일하다 궁금한 법 — 과태료가 얼마인지, 무슨 서류가 필요한지 — 를 <b>말로 물어보면</b> 법 조문을 찾아 쉽게 설명해 드려요.</p>
-<div class="do">👉 오른쪽 아래 [AI 챗봇] 버튼을 눌러 보세요.</div>` },
-  { tag: 'try', label: '질문 쓰기', img: 'chat0', tap: { r: [60, 762, 250, 46], tip: '여기에 질문을 써요', dir: 'up' },
+<div class="do">👆 오른쪽 아래 [AI 챗봇] 버튼을 눌러 보세요.</div>` },
+  { tag: 'try', label: '질문 쓰기', view: { run: async P => {
+      const c = chatOpen(P, 1, true); await P.wait(700);
+      await P.tap(c.input, '입력칸을 눌러 보세요', 'up');
+      await P.type(c.input, Q[0]); await P.wait(300);
+      await P.tap(c.send, '보내기', 'up'); next(); } },
     h: '「해양법령 도우미」가 열려요',
     tx: `<p>아래 입력칸에 궁금한 것을 편하게 써요. 법령 이름이나 조문 번호를 몰라도 괜찮아요.</p>
-<div class="do">👉 입력칸을 눌러 보세요.</div>` },
-  { tag: 'try', label: '보내기', img: 'chat1', tap: { r: [306, 762, 50, 46], tip: '보내기', dir: 'up' },
-    h: '예) 「낚시어선에서 승객이 구명조끼를 안 입으면 과태료가 얼마인가요?」',
-    tx: `<p>실제로 이 질문을 해 봤어요(12월 8일).</p><div class="do">👉 노란 [보내기] 버튼을 눌러 보세요.</div>` },
-  { tag: 'result', label: '답변: 결론부터', img: 'ans', scroll: 170, hl: [36, 280, 320, 72], tap: { r: [188, 410, 108, 25], tip: '파란 조문을 눌러 보세요', dir: 'dn' },
-    h: '「쉽게 말하면」으로 결론부터 알려 줘요',
-    tx: `<p>답변은 <b>결론부터</b> 말하고, 이어서 근거가 되는 법 조문을 설명해요.</p>
-<ul><li>구명조끼를 착용시킬 의무는 <b>낚시어선업자와 선원</b>에게 있어요(낚시 관리 및 육성법 제29조).</li><li>어기면 과태료 — 시행령 별표6에 따라 <b>1차 75만원</b>(상한 300만원).</li></ul>
-<p>답변 속 <b>파란 글씨</b>는 누르면 그 조문의 원문이 열려요.</p>
-<div class="do">👉 파란 「제29조제3항」을 눌러 보세요.</div>` },
-  { tag: 'result', label: '조문 원문 창', img: 'law', hl: [24, 380, 344, 96], tap: { r: [338, 288, 26, 24], tip: '닫기', dir: 'dn' },
+<p>예로 이렇게 물어볼게요.<br>「<b>낚시어선에서 승객이 구명조끼를 안 입으면 과태료가 얼마인가요?</b>」</p>
+<div class="do">👆 입력칸을 누르고, 글자가 다 써지면 노란 [보내기]를 눌러 보세요.</div>` },
+  { tag: 'result', label: 'AI가 답을 찾는 과정', view: { run: async P => {
+      const c = chatOpen(P, 1, false); await ask(P, c, 0);
+      const bub = aiBub(c, 0);
+      await P.scrollIn(c.body, bub, 8); await P.wait(500);
+      P.spot([P.textRect(bub, '쉽게 말하면', '대상입니다.')]); await P.wait(1600);
+      await P.tap(citeOf(bub, '제29조제3항'), '파란 글씨를 눌러 보세요', 'dn'); next(); } },
+    h: '생각하는 과정을 보여 주고, 결론부터 답해요',
+    tx: `<p>보내면 AI가 <b>「관련 법령을 찾고 있습니다」 → 「조문 구조를 확인하고 있습니다」 → 「답변을 정리하고 있습니다」</b> 처럼 지금 하는 일을 보여 줘요.</p>
+<p>답변은 <b>「쉽게 말하면」으로 결론부터</b> 말하고, 이어서 근거가 되는 법 조문을 설명해요.</p>
+<ul><li>구명조끼를 착용시킬 의무는 <b>낚시어선업자와 선원</b>에게 있어요.</li><li>어기면 과태료 — 시행령 별표6에 따라 <b>1차 75만원</b>(상한 300만원).</li></ul>
+<div class="do">👆 답변 속 <b>파란 글씨</b>는 누르면 그 조문 원문이 열려요. 「제29조제3항」을 눌러 보세요.</div>
+<div class="note">12월 8일 실제 앱에 이 질문을 했을 때 받은 답변이에요. 오른쪽 위 [빨리 보기]로 기다리지 않고 넘길 수 있어요.</div>` },
+  { tag: 'result', label: '조문 원문 창', view: { run: async P => {
+      const c = chatOpen(P, 3, false); const bub = aiBub(c, 0); P.scrollIn(c.body, citeOf(bub, '제29조제3항'), 260, true);
+      await P.wait(250); const pop = openPop(P, c, 'pop_law', 'veil_art'); await P.wait(500);
+      P.spot([pop.querySelector('.nrya-artpop-para.nrya-hit'), pop.querySelector('.nrya-artpop-tel')]); await P.wait(1800);
+      await P.tap(pop.querySelector('#nryaArtX'), '닫기', 'dn'); closePop(pop); await P.wait(250); next(); } },
     h: '누르면 그 조문 원문이 바로 떠요',
-    tx: `<p>법령 이름 · 조문 제목 · <b>시행일자</b>와 함께 원문이 나오고, 답변이 인용한 항은 강조돼요.</p>
+    tx: `<p>법령 이름 · 조문 제목 · <b>시행일자</b>와 함께 원문이 나오고, 답변이 인용한 <b>제3항이 초록색으로 강조</b>돼요.</p>
 <p>아래에는 <b>담당 부서와 전화번호</b>가 있어서 누르면 바로 전화할 수 있어요. 「조문 전체 보기」로 조문 전체도 볼 수 있어요.</p>
 <p>법률뿐 아니라 <b>시행령 · 시행규칙</b> 조문도 같은 방식으로 열려요.</p>
-<div class="do">👉 오른쪽 위 ✕ 를 눌러 닫아 보세요.</div>` },
-  { tag: 'try', label: '별표 누르기', img: 'ans', scroll: 380, hl: [36, 504, 320, 40], tap: { r: [158, 512, 40, 26], tip: '별표6을 눌러 보세요', dir: 'dn' },
+<div class="do">👆 오른쪽 위 × 를 눌러 닫아 보세요.</div>` },
+  { tag: 'try', label: '별표 누르기', view: { run: async P => {
+      const c = chatOpen(P, 3, false); const bub = aiBub(c, 0); P.scrollIn(c.body, citeOf(bub, '제29조제3항'), 260, true); await P.wait(300);
+      const cite = citeOf(bub, '별표6'); await P.scrollIn(c.body, cite, 300); await P.wait(300);
+      await P.tap(cite, '별표6을 눌러 보세요', 'dn'); next(); } },
     h: '금액표 같은 「별표」도 눌러서 볼 수 있어요',
-    tx: `<p>과태료 금액표처럼 법령 끝에 붙은 <b>별표</b>도 답변 속에서 바로 열 수 있어요.</p><div class="do">👉 파란 「별표6」을 눌러 보세요.</div>` },
-  { tag: 'result', label: '별표 원문 창', img: 'byl', hl: [136, 112, 208, 36], patch: [16, 194, 358, 202, '별표 원본 그림이 나오는 자리예요.<br><small>앱에서는 국가법령정보센터의 원본 그림이 그대로 나와요.<br>(이 자료를 만든 곳에서는 그 사이트 접속이 막혀 그림을 불러오지 못했어요)</small>'],
-    h: '별표 원문 — PDF로 열기 · HWPX 내려받기',
-    tx: `<p>국가법령정보센터 <b>원본 그대로</b> 보여 줘요. 위쪽 버튼으로 <b>PDF로 열기</b>, <b>HWPX(한글 파일) 내려받기</b>도 돼요.</p>
-<p>「글자로 보기」를 누르면 표 내용을 글자로 바꿔 보여 줘서 찾거나 복사하기 쉬워요.</p>` },
-  { tag: 'result', label: '답변 끝부분', img: 'ans', scroll: 760, hl: [36, 940, 320, 46],
+    tx: `<p>과태료 금액표처럼 법령 끝에 붙은 <b>별표</b>도 답변 속에서 바로 열 수 있어요.</p><div class="do">👆 파란 「별표6」을 눌러 보세요.</div>` },
+  { tag: 'result', label: '별표 원문 창', view: { run: async P => {
+      const c = chatOpen(P, 3, false); const bub = aiBub(c, 0); P.scrollIn(c.body, citeOf(bub, '별표6'), 300, true);
+      await P.wait(250); const pop = openPop(P, c, 'pop_byl', 'veil_byl'); await P.wait(500);
+      const row = pop.querySelector('.nrya-byl-big-row');
+      P.spot([row]); P.tip(row, 'PDF로 열기 · 한글 파일 받기', 'dn'); await P.wait(1800); P.clearTip();
+      const body = pop.querySelector('.nrya-bylpop-body'); P.spot([body]); await P.smooth(body, 520, 1600); await P.wait(800);
+      await P.tap(pop.querySelector('#nryaBylX'), '닫기', 'dn'); closePop(pop); await P.wait(250); next(); } },
+    h: '별표 원문 — 국가법령정보센터 원본 그대로',
+    tx: `<p>국가법령정보센터의 <b>원본 그림 그대로</b> 보여 줘요. 위쪽 버튼으로 <b>PDF로 열기</b>, <b>HWPX(한글 파일) 내려받기</b>도 돼요.</p>
+<p>그림 아래에는 같은 내용을 <b>글자로도</b> 붙여 둬서 찾거나 복사하기 쉬워요.</p>
+<div class="do">👆 표를 위아래로 굴려 본 뒤 × 를 눌러 닫아 보세요.</div>` },
+  { tag: 'result', label: '답변 끝부분', view: { run: async P => {
+      const c = chatOpen(P, 3, false); const bub = aiBub(c, 0); P.scrollIn(c.body, citeOf(bub, '별표6'), 300, true); await P.wait(300);
+      await P.smooth(c.body, c.body.scrollHeight, 900); await P.wait(300);
+      P.spot([P.textRect(bub, '※ 이 답변은', '답했습니다.'), bub.querySelector('.nrya-gap')]); await P.wait(1800);
+      P.spot([bub.querySelector('.nrya-fb'), bub.querySelector('.nrya-cont')]); } },
     h: '근거를 다 못 찾았으면 솔직하게 알려 줘요',
-    tx: `<ul><li><b>⚠ 원문 미수집</b> — 시·군·구가 따로 정한 고시처럼 원문을 구하지 못한 자료가 근거에 있으면, 그 사실을 꼭 붙여서 따로 확인하도록 알려 드려요.</li><li>답변 아래에 <b>답한 AI 모델 이름</b>과 「참고용입니다」 안내가 붙어요.</li><li>👍👎 로 답변을 평가할 수 있고, 「관련해서 더 궁금해요」 같은 버튼으로 이어서 물을 수 있어요.</li></ul>` },
-  { tag: 'result', label: '서식 내려받기', img: 'ans2', scroll: 1730, hl: [36, 2062, 320, 145],
+    tx: `<ul><li>답변 끝에 <b>답한 AI 모델 이름</b>이 붙어요.</li><li><b>⚠ 원문 미수집</b> — 시·군·구가 따로 정한 고시처럼 원문을 구하지 못한 자료가 근거에 있으면, 그 사실을 꼭 붙여서 따로 확인하도록 알려 드려요.</li><li>👍👎 로 답변을 평가할 수 있고, 「관련해서 더 궁금해요」 같은 버튼으로 <b>이어서 물을 수</b> 있어요.</li></ul>
+<div class="note">모든 답변에 「참고용입니다. 최종 확인은 공식 출처를 확인하세요」가 붙어요.</div>` },
+  { tag: 'result', label: '서식 내려받기', view: { run: async P => {
+      const c = chatOpen(P, 3, false); c.body.scrollTop = c.body.scrollHeight; await P.wait(300);
+      await P.type(c.input, Q[1], 26); await P.wait(200); await P.press(c.send);
+      await ask(P, c, 1, true);
+      const forms = aiBub(c, 1).querySelector('.nrya-forms');
+      await P.scrollIn(c.body, forms, 200); await P.wait(300); P.spot([forms]); } },
     h: '서류를 물으면 신청서 서식까지 받을 수 있어요',
-    tx: `<p>다른 예로 「<b>낚시어선업 신고를 하려면 어떤 서류가 필요한가요?</b>」라고 물었더니, 시행규칙 조문에 따라 필요한 서류를 정리해 주고</p>
-<p>맨 아래 <b>📄 서식 내려받기</b>에 신고서 · 변경신고서 · 신고확인증 <b>서식 3개</b>를 붙여 줬어요. [받기]를 누르면 바로 내려받아요.</p>
-<div class="note">답변 안 「나머지 5가지 서류는 확인되지 않습니다」처럼, 찾지 못한 부분은 찾지 못했다고 말해요.</div>` },
-  { tag: 'how', label: '답변은 이렇게 만들어져요', diagram: () => `<h3>답변은 이렇게 만들어져요</h3>
-${flow([['법제처<br>국가법령정보센터<small>공식 공개 자료</small>', 'dk'], '→', ['법률·시행령·시행규칙·고시·조례·별표·서식<br><b>원문 그대로 모아 둠</b>'], '→', ['AI가 원문을 읽고<br><b>주제별 설명 카드</b>로 정리<small>카드마다 근거 조문 연결</small>', 'ai']])}
-${flow([['질문'], '→', ['설명 카드 검색<small>「조개껍데기→폐기물」 같은 일상어도 알아들음</small>'], '→', ['조건이 갈리면<br><b>되물어요</b>'], '→', ['찾은 근거로만<br>답변 작성', 'ai'], '→', ['실제로 쓴 근거만 남기고<br>조문 원문 연결', 'good']], 1.0)}
-${flow([['🌙 매일 새벽 3시 자동 점검<small>법이 바뀌었는지 · 빠진 조문이 없는지 · 가진 원문이 최신인지 번갈아 확인</small>', 'dk'], '→', ['문제가 있으면 AI가<br>원문을 다시 받아 고침'], '→', ['검사 60가지를 통과해야<br>반영', 'good']], 2.2)}`,
+    tx: `<p>이번에는 「<b>낚시어선업 신고를 하려면 어떤 서류가 필요한가요?</b>」라고 물어봤어요.</p>
+<p>시행규칙 조문에 따라 필요한 서류를 정리해 주고, 맨 아래 <b>📄 서식 내려받기</b>에 신고서 · 변경신고서 · 신고확인증 <b>서식 3개</b>를 붙여 줘요. [받기]를 누르면 바로 내려받아요.</p>
+<div class="note">12월 8일 실제 앱에 이 질문을 했을 때 받은 답변이에요.</div>` },
+  { tag: 'result', label: '시행규칙 조문', view: { run: async P => {
+      const c = chatOpen(P, 5, false); const bub = aiBub(c, 1); const cite = citeOf(bub, '제16조제1항');
+      await P.scrollIn(c.body, cite, 300, true); await P.wait(300);
+      await P.tap(cite, '시행규칙 조문도 눌러 볼까요?', 'dn');
+      const pop = openPop(P, c, 'pop_rule', 'veil_art'); await P.wait(500); P.spot([pop.querySelector('.nrya-artpop-head')]);
+      await P.wait(1400); const b = pop.querySelector('.nrya-artpop-body'); P.spot([b]); await P.smooth(b, 260, 1400); } },
+    h: '시행령 · 시행규칙도 같은 창으로 열려요',
+    tx: `<p>「시행규칙 제16조제1항」을 누르면 <b>시행규칙</b> 원문이 같은 창으로 열려요. 법률 · 시행령 · 시행규칙을 오가며 찾을 필요가 없어요.</p>
+<p>창 안에서 위아래로 굴려 조문을 끝까지 읽을 수 있어요.</p>
+<div class="do">👆 파란 「제16조제1항」을 눌러 보세요.</div>` },
+  { tag: 'how', label: '답변은 이렇게 만들어져요', view: { diagram: () => `<h3>답변은 이렇게 만들어져요</h3>
+${lane('자료', 'dk', [[B('법제처', '국가법령정보센터 공식 자료'), 'dk'], '→', [B('원문 그대로 모아 둠', '법률·시행령·시행규칙·고시·조례·별표·서식')], '→', [B('주제별 설명 카드', 'AI가 원문을 읽고 정리 · 카드마다 근거 조문'), 'ai']], 0)}
+${lane('답변', 'now', [[B('질문')], '→', [B('설명 카드 검색', '일상어도 알아들어요')], '→', [B('되묻기', '조건이 갈리면')], '→', [B('근거로만 답변'), 'ai'], '→', [B('원문 연결', '쓴 근거만 남김'), 'good']], .7)}
+${lane('점검', 'ai', [[B('매일 새벽 3시', '자동 점검'), 'dk'], '→', [B('바뀐 법 · 빠진 조문 확인', '가진 원문이 최신인지도')], '→', [B('원문 다시 받아 고침', '문제가 있으면')], '→', [B('검사 60가지 통과', '통과해야 반영'), 'good']], 1.6)}` },
     h: '법이 바뀌어도 스스로 확인하고 고쳐요',
     tx: `<ul><li>답변의 근거는 <b>법제처 국가법령정보센터</b>의 공식 원문이에요. 해양수산 법률과 관련 법, 시·도 조례 등을 모아 두었어요.</li><li>AI는 <b>찾은 근거로만</b> 답하고, 답변에 적힌 조문이 원문에 실제로 있는지 다시 확인해요.</li><li>답하던 AI가 응답하지 않으면 <b>다른 AI가 이어받아</b> 답해요.</li><li>법은 수시로 바뀌니까 <b>매일 새벽 3시에 자동 점검</b>을 하고, 고친 내용은 검사를 모두 통과해야 반영돼요.</li></ul>
 <div class="note">챗봇 답변은 참고용이에요. 중요한 결정은 원문과 담당 기관에 꼭 확인하세요.</div>` },
@@ -232,34 +376,254 @@ ${flow([['🌙 매일 새벽 3시 자동 점검<small>법이 바뀌었는지 · 
 
 /* ───────────── 4. AI 연안 안전 브리핑 ───────────── */
 { id: 'brief', grp: 'Ⅱ. 특보정보', icon: '🧭', name: 'AI 연안 안전 브리핑', isNew: true, title: '우리 동네 바다의 오늘 위험을 한눈에', steps: [
-  { tag: 'new', label: '브리핑 칸', img: 'start', hl: [16, 226, 358, 52], tap: { r: [16, 226, 290, 52], tip: '브리핑을 눌러 보세요', dir: 'dn' },
+  { tag: 'new', label: '브리핑 칸', view: { run: async P => {
+      P.photo('d_start'); await P.wait(250); await P.tap(R.briefHead, '브리핑을 눌러 보세요', 'dn'); next(); } },
     h: '특보정보 탭에 「AI 연안 안전 브리핑」이 생겼어요',
     tx: `<p>고른 <b>해양경찰 파출소 관할</b>의 오늘 바다·해안 위험을 <b>평소 · 관심 · 주의 · 경계</b> 4단계로 알려 드려요.</p>
 <p>하루 3번(<b>07:30 · 17:30 · 23:00</b>) 새로 쓰고, 특보가 바뀌면 다시 써요.</p>
-<div class="do">👉 「07:30 AI 연안 안전 브리핑」을 눌러 보세요.</div>` },
-  { tag: 'try', label: '관할 고르기', img: 'start', overlay: 'brief_set', hl: [0, 0, 0, 0],
+<div class="do">👆 「07:30 AI 연안 안전 브리핑」을 눌러 보세요.</div>` },
+  { tag: 'try', label: '관할 고르기', view: { run: async P => {
+      P.photo('d_start'); await P.wait(300); P.sheet('brief_set'); } },
     h: '⚙ 로 우리 동네 관할을 골라요',
     tx: `<p>브리핑 칸의 ⚙ 를 누르면 <b>지도에서 고르거나 파출소 이름으로</b> 관할을 고를 수 있어요(전국 97곳).</p>
 <p>해상 브리핑·연안 브리핑을 따로 켜고 끌 수도 있어요.</p>
 <div class="note">이 창은 공지사항에 올린 화면이에요.</div>` },
-  { tag: 'result', label: '총평과 권고', img: 'brief', scroll: 220, hl: [16, 395, 358, 50], hl2: [34, 686, 322, 64],
+  { tag: 'result', label: '연안: 단계와 권고', view: { run: async P => {
+      P.photo('d_start'); await P.expand('d_start', 'd_brief', 278); await P.smoothScr(330, 900);
+      P.spot([R.coastLv]); await P.wait(1300); P.spot([R.coastLv, R.adv0]); } },
     h: '연안: 오늘 단계와 그 이유, 그리고 [권고]',
-    tx: `<p>맨 위에 <b>오늘 연안의 단계</b>(예: 주의)를 크게 보여 주고, 왜 그런지 이유를 짧게 설명해요.</p>
-<ul><li>과거에 사고가 났던 곳, 지금 발효 중인 특보, 사람이 많이 오는 관광지 등을 함께 따져요.</li><li>마지막 <b>[권고]</b>에 오늘 조심할 일을 한 줄로 정리해요.</li></ul>
+    tx: `<p>펼치면 맨 위에 <b>오늘 연안의 단계</b>(예: 주의)를 보여 주고, 왜 그런지 이유를 짧게 설명해요.</p>
+<ul><li>과거에 사고가 났던 곳, 지금 발효 중인 특보, 사람이 많이 오는 관광지 등을 함께 따져요.</li><li>마지막 <b>[권고]</b>에 오늘 조심할 일을 정리해요.</li></ul>
 <div class="good"><b>단계는 정해 둔 기준표로 먼저 정하고</b>, AI는 그 결과를 읽기 쉬운 문장으로 풀어 쓰기만 해요. AI가 마음대로 단계를 바꾸지 못해요.</div>` },
-  { tag: 'result', label: '해상 분석', img: 'brief', scroll: 790, hl: [30, 800, 200, 56], hl2: [34, 1200, 322, 88],
+  { tag: 'result', label: '해상 분석', view: { run: async P => {
+      P.photo('d_brief'); P.scr.scrollTop = 330; await P.wait(200); await P.smoothScr(760, 1000);
+      P.spot([R.seaLv]); await P.wait(1300); P.spot([R.seaLv, R.adv1]); } },
     h: '해상: 배가 다니는 바다의 위험',
-    tx: `<p>관할 바다를 작은 구역으로 나눠, <b>어느 구역이 몇 시에 위험한지</b> 알려 줘요.</p>
-<p>그 구역의 파고·바람 예보, 과거 선박 사고, 지금 다니는 배의 수(관할 해역 선박 16척 등)를 함께 보여 주고, 마지막에 <b>[권고]</b>로 정리해요.</p>` },
-  { tag: 'result', label: '기상·물때', img: 'brief', scroll: 1390, hl: [16, 1690, 358, 220],
+    tx: `<p>관할 바다를 작은 구역(해구)으로 나눠, <b>어느 구역이 몇 시에 위험한지</b> 알려 줘요.</p>
+<p>그 구역의 파고·바람 예보, 과거 선박 사고, 지금 다니는 배의 수를 함께 따지고, 마지막에 <b>[권고]</b>로 정리해요.</p>` },
+  { tag: 'result', label: '기상·물때', view: { run: async P => {
+      P.photo('d_brief'); P.scr.scrollTop = 760; await P.wait(200); await P.smoothScr(1350, 1100);
+      P.spot([R.wx]); await P.wait(1300); P.spot([R.wx, R.tide]); } },
     h: '오늘 날씨와 물때, 고립 주의 시간까지',
     tx: `<ul><li>오늘 오전·오후 <b>날씨 · 파고 · 바람</b>, 기상청 특이사항</li><li><b>물때</b> — 물이 언제 차오르는지, 밀물에 잠기는 바위(간출암)가 몇 시에 잠기는지</li><li>바위 위 낚시·채취 중 <b>고립 주의</b> 시간과 과거 고립 사고</li></ul>
 <div class="note">브리핑에는 늘 「AI 분석 결과로, 실제 현장상황과 다를 수 있습니다」가 함께 표시돼요.</div>` },
 ] },
 ];
 
+/* ───────────── 장면 도우미(앱 화면 조각 다루기) ───────────── */
+const Q = ['낚시어선에서 승객이 구명조끼를 안 입으면 과태료가 얼마인가요?', '낚시어선업 신고를 하려면 어떤 서류가 필요한가요?'];
+// 앱의 생각 중 문구(client/js/ai-chat/ai_chat.js 의 STEPS, 850ms 마다 다음 문구)
+const THINK = ['생각하고 있습니다', '관련 법령을 찾고 있습니다', '조문 구조를 확인하고 있습니다', '답변을 정리하고 있습니다'];
+let _rows = null;
+function chatRows() {   // 0 첫 인사 · 1 질문1 · 2 답변1 · 3 질문2 · 4 답변2 (실제 앱이 그린 말풍선)
+  if (!_rows) { const d = document.createElement('div'); d.innerHTML = PARTS.chat_ans1; _rows = [...d.firstElementChild.children].map(e => e.outerHTML); }
+  return _rows;
+}
+function thinkRow() { const d = document.createElement('div'); d.innerHTML = PARTS.chat_think0; const r = d.firstElementChild.lastElementChild; r.querySelector('.nrya-ts').textContent = THINK[0]; return r.outerHTML; }
+function chatOpen(P, n, animate) {
+  P.photo('d_start'); const app = P.app(PARTS.chat_home);
+  const wrap = app.querySelector('#nryaChatWrap'), body = app.querySelector('#nryaChatBody');
+  body.innerHTML = chatRows().slice(0, n).join('');
+  if (animate) { wrap.classList.remove('nrya-open'); P.frame().then(() => wrap.classList.add('nrya-open')); }
+  return { app, wrap, body, input: app.querySelector('#nryaChatInput'), send: app.querySelector('#nryaChatSend'), orb: app.querySelector('#nryaChatOrb') };
+}
+const aiBub = (c, k) => c.body.querySelectorAll('.nrya-krow.nrya-ai')[k + 1].querySelector('.nrya-kbub');
+const citeOf = (bub, label) => [...bub.querySelectorAll('.nrya-cite')].find(e => e.textContent.trim() === label);
+// 질문 보내기 → 말풍선 → 생각 중(문구 4단계) → 답변이 글자 단위로 나옴 → 끝에 안내·버튼
+async function ask(P, c, k, quick) {
+  c.input.value = '';
+  c.body.insertAdjacentHTML('beforeend', chatRows()[1 + k * 2]); P.pop(c.body.lastElementChild); P.toBottom(c.body);
+  await P.wait(350);
+  c.body.insertAdjacentHTML('beforeend', thinkRow()); const tr = c.body.lastElementChild; P.pop(tr); P.toBottom(c.body);
+  c.orb.classList.add('nrya-think'); P.showFast();
+  const ts = tr.querySelector('.nrya-ts');
+  for (let i = 1; i < (quick ? 3 : THINK.length + 1); i++) { await P.wait(850); if (i < THINK.length) ts.textContent = THINK[i]; }
+  tr.remove(); c.orb.classList.remove('nrya-think');
+  c.body.insertAdjacentHTML('beforeend', chatRows()[2 + k * 2]);
+  await P.stream(c.body, c.body.lastElementChild.querySelector('.nrya-kbub'), quick ? 260 : 95);
+  P.hideFast();
+}
+function openPop(P, c, part, veil) {
+  const ov = c.app.querySelector('#nrya-overlays');
+  ov.insertAdjacentHTML('beforeend', PARTS[veil] + PARTS[part]);
+  const pop = ov.lastElementChild, v = pop.previousElementSibling; P.fixImg(pop);
+  [pop, v].forEach(e => e.classList.remove('nrya-open'));
+  P.frame().then(() => [pop, v].forEach(e => e.classList.add('nrya-open')));
+  return pop;
+}
+function closePop(pop) { pop.classList.remove('nrya-open'); pop.previousElementSibling.classList.remove('nrya-open'); }
+function menuOpen(P, animate) {
+  const app = P.app(PARTS.menu, 'om-mode om-here' + (animate ? '' : ' om-open'));
+  if (animate) P.frame().then(() => app.classList.add('om-open'));
+  return app;
+}
+// ☆ → ★ 로 바꾸고 그 줄을 즐겨찾기 칸으로 날려 보낸다(앱은 메뉴를 다시 그려 같은 결과가 된다)
+async function favZone(P, app, instant) {
+  const row = app.querySelector('.om-folder[data-folder="wx"] .om-star[data-id="zone"]').closest('.om-row');
+  const star = row.querySelector('.om-star');
+  star.classList.add('on'); star.setAttribute('aria-pressed', 'true'); star.querySelector('.fic').textContent = '★';
+  const inner = app.querySelector('.om-folder[data-folder="fav"] .om-folder-inner');
+  const copy = row.cloneNode(true);
+  const put = () => { inner.innerHTML = ''; inner.appendChild(copy); app.querySelector('.om-folder[data-folder="fav"] .om-folder-count').textContent = '1'; };
+  if (instant) { put(); return; }
+  star.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.6)' }, { transform: 'scale(1)' }], { duration: 450 });
+  await P.wait(450);
+  const s = P.k(), sr = P.screen.getBoundingClientRect(), a = row.getBoundingClientRect(), g = row.cloneNode(true);
+  g.classList.add('ghost'); g.style.width = a.width / s + 'px'; g.style.left = (a.left - sr.left) / s + 'px'; g.style.top = (a.top - sr.top) / s + 'px';
+  g.style.background = '#1e2a44'; app.appendChild(g);
+  const b = inner.getBoundingClientRect();
+  await P.frame(); g.style.transform = `translateY(${(b.top - a.top) / s}px)`;
+  await P.wait(720); g.remove(); put(); copy.classList.add('flash');
+}
+
+/* ───────────── 휴대폰 한 대 = 도구 묶음 P ───────────── */
+function makePhone(host, run) {
+  const id = run;
+  host.innerHTML = `<div class="phone"><div class="screen"><div class="scr"><div class="cnt"></div></div><div class="app"></div><div class="fx"></div></div></div>`;
+  const screen = host.querySelector('.screen'), scr = host.querySelector('.scr'), cnt = host.querySelector('.cnt');
+  const app = host.querySelector('.app'), fx = host.querySelector('.fx');
+  const alive = () => id === RUN;
+  const k = () => screen.getBoundingClientRect().width / 390 || 1;
+  let spots = [], tapT = null, tipT = null, svg = null, raf = 0;
+  const mid = 'm' + Math.random().toString(36).slice(2, 8);
+  // 사진 좌표 [x,y,w,h,rad] 는 스크롤을 빼고, 요소는 지금 위치를 잰다. 휴대폰 둥근 모서리 안쪽으로 줄인다.
+  const rectOf = t => {
+    if (!t) return null;
+    let x, y, w, h, rad = 12;
+    if (Array.isArray(t)) { [x, y, w, h] = t; rad = t[4] || 12; y -= scr.scrollTop; }
+    else { const a = t.getBoundingClientRect(), s = screen.getBoundingClientRect(), q = k(); if (!a.width) return null; x = (a.left - s.left) / q - 4; y = (a.top - s.top) / q - 4; w = a.width / q + 8; h = a.height / q + 8; }
+    const L = Math.max(4, x), T = Math.max(4, y), Rr = Math.min(386, x + w), Bt = Math.min(840, y + h);
+    return Rr - L > 2 && Bt - T > 2 ? { x: L, y: T, w: Rr - L, h: Bt - T, rad } : null;
+  };
+  const place = o => {
+    const r = rectOf(o.t); if (!r) { o.el.style.display = 'none'; if (o.tip && o.tip !== o.el) o.tip.style.display = 'none'; return; }
+    o.el.style.display = ''; if (o.tip) o.tip.style.display = '';
+    if (o.kind === 'tap') Object.assign(o.el.style, { left: r.x + 'px', top: r.y + 'px', width: r.w + 'px', height: r.h + 'px', borderRadius: r.rad + 'px' });
+    if (o.tip) {
+      const tw = o.tip.offsetWidth, th = o.tip.offsetHeight, cx = r.x + r.w / 2;
+      const left = Math.max(8, Math.min(382 - tw, cx - tw / 2));
+      let up = o.dir === 'up'; if (up && r.y - th - 14 < 6) up = false; if (!up && r.y + r.h + th + 14 > 838) up = true;
+      o.tip.classList.toggle('up', up); o.tip.classList.toggle('dn', !up);
+      o.tip.style.left = left + 'px'; o.tip.style.top = (up ? r.y - th - 12 : r.y + r.h + 12) + 'px';
+      o.tip.style.setProperty('--ax', Math.max(14, Math.min(tw - 14, cx - left)) + 'px');
+    }
+  };
+  const draw = () => {
+    if (!alive()) return;
+    if (spots.length) {
+      if (!svg) { fx.insertAdjacentHTML('afterbegin', `<svg width="390" height="844" style="opacity:0"><defs><mask id="${mid}"><rect width="390" height="844" fill="#fff"/></mask></defs><rect width="390" height="844" fill="rgba(3,9,22,.6)" mask="url(#${mid})"/><g class="rings"></g></svg>`); svg = fx.firstElementChild; const s = svg; requestAnimationFrame(() => { s.style.opacity = 1; }); }
+      const rs = spots.map(rectOf).filter(Boolean);
+      svg.querySelector('mask').innerHTML = '<rect width="390" height="844" fill="#fff"/>' + rs.map(r => `<rect x="${r.x}" y="${r.y}" width="${r.w}" height="${r.h}" rx="${r.rad}" fill="#000"/>`).join('');
+      svg.querySelector('.rings').innerHTML = rs.map(r => `<rect class="ring" x="${r.x}" y="${r.y}" width="${r.w}" height="${r.h}" rx="${r.rad}"/>`).join('');
+    }
+    [tapT, tipT].forEach(o => { if (o) place(o); });
+    raf = requestAnimationFrame(draw);
+  };
+  raf = requestAnimationFrame(draw);
+  const wait = ms => new Promise((res, rej) => { if (!alive()) return rej(STALE); setTimeout(() => alive() ? res() : rej(STALE), FAST ? 0 : ms); });
+  const HAND = `<svg class="hand" viewBox="0 0 24 24"><path fill="#fff" stroke="#10233f" stroke-width="1.3" d="M9 11.2V4.6a1.6 1.6 0 0 1 3.2 0v5.3l.1-.4a1.5 1.5 0 0 1 3 .2v.6a1.5 1.5 0 0 1 3 .3v.7a1.5 1.5 0 0 1 3 .4v4.4c0 3.4-2.6 6.4-6.2 6.4h-1.2c-2 0-3.6-.9-4.8-2.5l-3.4-4.6a1.6 1.6 0 0 1 2.4-2.1L9 14.6z"/></svg>`;
+  const P = {
+    screen, scr, k, alive, wait, frame: () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))),
+    photo(key, fade) {
+      const old = cnt.querySelector('img.shot');
+      if (old && old.dataset.k === key) return;
+      const im = new Image(); im.className = 'shot'; im.src = IMG[key]; im.dataset.k = key; im.alt = '';
+      if (old && fade) { im.classList.add('top'); cnt.appendChild(im); requestAnimationFrame(() => requestAnimationFrame(() => { im.style.opacity = 1; })); setTimeout(() => { if (!alive()) return; old.remove(); im.classList.remove('top'); im.style.opacity = ''; }, 650); }
+      else { if (old) old.remove(); cnt.prepend(im); }
+    },
+    app(html, cls = '') {
+      app.className = 'app ' + cls; app.innerHTML = html; P.fixImg(app);
+      return app;
+    },
+    fixImg(root) { root.querySelectorAll('img[src^="IMG:"]').forEach(i => { i.src = IMG[i.getAttribute('src').slice(4)]; }); },
+    spot(list) { spots = (list || []).filter(Boolean); if (!spots.length && svg) { const s = svg; svg = null; s.style.opacity = 0; setTimeout(() => s.remove(), 450); } },
+    tip(t, text, dir = 'up') { P.clearTip(); const el = document.createElement('div'); el.className = 'tip'; el.textContent = text; fx.appendChild(el); tipT = { t, el, tip: el, dir }; place(tipT); },
+    clearTip() { if (tipT) { tipT.el.remove(); tipT = null; } },
+    // 누를 자리: 빛나는 테두리 + 손가락 + 말풍선. 누르면 풀린다.
+    tap(t, text, dir = 'up') {
+      return new Promise((res, rej) => {
+        if (!alive()) return rej(STALE);
+        P.clearTip(); P.spot([t]);
+        const el = document.createElement('div'); el.className = 'tap'; el.innerHTML = '<i class="rip"></i><i class="rip b"></i>' + HAND; fx.appendChild(el);
+        const tip = document.createElement('div'); tip.className = 'tip'; tip.textContent = text; fx.appendChild(tip);
+        tapT = { t, el, tip, dir, kind: 'tap' }; place(tapT);
+        el.onclick = () => { el.remove(); tip.remove(); tapT = null; P.spot([]); P.ripple(t); alive() ? res() : rej(STALE); };
+      });
+    },
+    ripple(t) { const r = rectOf(t); if (!r) return; const d = document.createElement('div'); d.style.cssText = `position:absolute;left:${r.x + r.w / 2 - 20}px;top:${r.y + r.h / 2 - 20}px;width:40px;height:40px;border-radius:50%;background:rgba(255,255,255,.6);pointer-events:none`; fx.appendChild(d); d.animate([{ transform: 'scale(.3)', opacity: 1 }, { transform: 'scale(1.8)', opacity: 0 }], { duration: 450 }).onfinish = () => d.remove(); },
+    async press(t) { P.ripple(t); await wait(200); },
+    // 입력칸에 한 글자씩
+    async type(input, text, cps = 14) {
+      input.value = '';
+      for (const ch of text) { input.value += ch; input.scrollLeft = input.scrollWidth; await wait(1000 / cps); }
+    },
+    pop(el) { el.animate([{ opacity: 0, transform: 'translateY(10px)' }, { opacity: 1, transform: 'none' }], { duration: 300, easing: 'ease-out' }); },
+    toBottom(box) { box.scrollTop = box.scrollHeight; },
+    // 답변 말풍선을 글자 단위로 채운다. 끝의 안내·버튼 묶음은 다 쓴 뒤에 나온다(앱도 답변이 끝나면 붙인다).
+    async stream(box, bub, cps) {
+      const tail = [...bub.children].filter(e => /nrya-(gap|disc|fb|cont|forms)\b/.test(e.className));
+      tail.forEach(e => { e.style.display = 'none'; });
+      // 글자 마디와 줄바꿈(<br>)을 차례대로 — 줄바꿈도 그 자리에 왔을 때 보여 줘야 빈 말풍선이 미리 길어지지 않는다
+      const w = document.createTreeWalker(bub, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT, { acceptNode: n => tail.some(t => t.contains(n)) ? 2 : (n.nodeType === 3 || n.tagName === 'BR' ? 1 : 3) });
+      const nodes = []; while (w.nextNode()) nodes.push([w.currentNode, w.currentNode.nodeValue]);
+      nodes.forEach(([n]) => { if (n.nodeType === 3) n.nodeValue = ''; else n.style.display = 'none'; });
+      let last = performance.now();
+      for (const [n, full] of nodes) {
+        if (n.nodeType !== 3) { n.style.display = ''; continue; }
+        let i = 0;
+        while (i < full.length) {
+          if (!alive()) throw STALE;
+          if (FAST) i = full.length;
+          else { await new Promise(r => requestAnimationFrame(r)); const now = performance.now(); i = Math.min(full.length, i + Math.max(1, Math.round((now - last) / 1000 * cps))); last = now; }
+          n.nodeValue = full.slice(0, i); box.scrollTop = box.scrollHeight;
+        }
+      }
+      tail.forEach((e, j) => { e.style.display = ''; e.animate([{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }], { duration: 350, delay: j * 90, fill: 'backwards' }); });
+      box.scrollTop = box.scrollHeight; await wait(400);
+    },
+    showFast() { if (fx.querySelector('.fast')) return; const b = document.createElement('button'); b.className = 'fast'; b.textContent = '⏩ 빨리 보기'; b.style.pointerEvents = 'auto'; b.onclick = () => { FAST = true; b.remove(); }; fx.appendChild(b); },
+    hideFast() { const b = fx.querySelector('.fast'); if (b) b.remove(); FAST = false; },
+    // 스크롤 상자 안의 요소를 위에서 off 만큼 아래에 오게(instant 면 바로)
+    scrollIn(box, el, off = 100, instant) {
+      const top = box.scrollTop + (el.getBoundingClientRect().top - box.getBoundingClientRect().top) / k() - off;
+      if (instant) { box.scrollTop = top; return Promise.resolve(); }
+      return P.smooth(box, top, 700);
+    },
+    smooth(box, to, ms) {
+      to = Math.max(0, Math.min(to, box.scrollHeight - box.clientHeight));
+      const from = box.scrollTop, t0 = performance.now();
+      return new Promise((res, rej) => { const step = now => { if (!alive()) return rej(STALE); const p = FAST ? 1 : Math.min(1, (now - t0) / ms), e = p < .5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2; box.scrollTop = from + (to - from) * e; if (p < 1) requestAnimationFrame(step); else res(); }; requestAnimationFrame(step); });
+    },
+    smoothScr(to, ms) { return P.smooth(scr, to, ms); },
+    // 말풍선 안 글자 구간(시작 문구 ~ 끝 문구)의 자리
+    textRect(root, a, b) {
+      const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT); let sN, sO, eN, eO;
+      while (w.nextNode()) { const n = w.currentNode, v = n.nodeValue; if (!sN && v.includes(a)) { sN = n; sO = v.indexOf(a); } if (sN && v.includes(b)) { eN = n; eO = v.indexOf(b) + b.length; break; } }
+      if (!sN || !eN) return null;
+      const rg = document.createRange(); rg.setStart(sN, sO); rg.setEnd(eN, eO);
+      return { getBoundingClientRect: () => rg.getBoundingClientRect() };
+    },
+    toast(text) { const t = document.createElement('div'); t.className = 'toast'; t.textContent = text; screen.appendChild(t); setTimeout(() => t.remove(), 2200); },
+    sheet(key) { const s = document.createElement('div'); s.className = 'sheet'; s.innerHTML = `<img src="${IMG[key]}" alt="">`; screen.appendChild(s); P.frame().then(() => s.classList.add('on')); },
+    slide(key) { const s = document.createElement('div'); s.className = 'slide'; s.innerHTML = `<img src="${IMG[key]}" alt="">`; screen.appendChild(s); P.frame().then(() => s.classList.add('on')); return s; },
+    // 접힌 칸이 펼쳐지는 모습: 사진 a 의 y 아래 부분이 밀려 내려가며 사진 b 가 드러난다
+    async expand(a, b, y) {
+      await wait(350); P.photo(b);
+      const lid = document.createElement('div');
+      lid.style.cssText = `position:absolute;left:0;top:${y}px;width:390px;height:${844 - y}px;background:url(${IMG[a]}) 0 -${y}px / 390px auto no-repeat;z-index:3;box-shadow:0 -8px 18px rgba(0,0,0,.45)`;
+      cnt.appendChild(lid);
+      lid.animate([{ transform: 'none' }, { transform: `translateY(${844 - y + 30}px)` }], { duration: FAST ? 1 : 900, easing: 'cubic-bezier(.5,0,.2,1)', fill: 'forwards' });
+      await wait(950); lid.remove();
+    },
+    stop() { cancelAnimationFrame(raf); },
+  };
+  // 체험판에서는 링크(서식 받기·전화·PDF)를 실제로 열지 않는다
+  app.addEventListener('click', e => { if (e.target.closest('a')) { e.preventDefault(); P.toast('체험판에서는 실제로 내려받거나 전화를 걸지 않아요'); } }, true);
+  return P;
+}
+
 /* ───────────── 화면 그리기 ───────────── */
-let fi = 0, si = 0;
+let fi = 0, si = 0, phones = [];
 const $ = s => document.querySelector(s);
 
 function renderNav() {
@@ -269,70 +633,57 @@ function renderNav() {
     html += `<button class="${i === fi ? 'on' : ''}" data-i="${i}"><span class="ic">${f.icon}</span><span>${f.name}</span>${f.isNew ? '<span class="new">NEW</span>' : ''}</button>`;
   });
   $('#nav').innerHTML = html;
-  $('#nav').querySelectorAll('button').forEach(b => b.onclick = () => go(+b.dataset.i, 0));
+  $('#nav').querySelectorAll('button').forEach(b => { b.onclick = () => go(+b.dataset.i, 0); });
 }
-
-function box(cls, r, extra = '') { return `<div class="${cls}" style="left:${r[0]}px;top:${r[1]}px;width:${r[2]}px;height:${r[3]}px;${extra}">`; }
 
 function renderStage() {
-  const st = FEATURES[fi].steps[si], stage = $('#stage');
-  if (st.diagram) { stage.innerHTML = `<div class="dg">${st.diagram()}</div>`; return; }
-  let inner = `<img class="shot" src="${IMG[st.img]}" alt="">`;
-  [st.hl, st.hl2].forEach(r => { if (r && r[2] > 0) inner += box('hl', r) + '</div>'; });
-  if (st.patch) inner += box('patch', st.patch) + '<div>' + st.patch[4] + '</div></div>';
-  if (st.tap) {
-    const r = st.tap.r;
-    inner += box('tap', r, '') + '</div>';
-    const cx = r[0] + r[2] / 2, tw = st.tap.tip.length * 13 + 24, left = Math.max(6, Math.min(390 - tw - 6, cx - tw / 2));
-    const top = st.tap.dir === 'up' ? r[1] - 40 : r[1] + r[3] + 10;
-    inner += `<div class="tip ${st.tap.dir === 'up' ? 'up' : 'dn'}" style="left:${left}px;top:${top}px">${st.tap.tip}</div>`;
-  }
-  let over = '';
-  if (st.overlay) over = `<div class="dim"><img src="${IMG[st.overlay]}" alt=""></div>`;
-  stage.innerHTML = `<div class="phone"><div class="screen"><div class="scr"><div class="cnt">${inner}</div></div>${over}</div></div>`;
-  fitPhone();
-  const scr = stage.querySelector('.scr'), img = stage.querySelector('img.shot');
-  const after = () => {
-    const tall = img.getBoundingClientRect().height / scale() > 860;
-    if (st.scroll != null) scr.scrollTop = st.scroll;
-    if (tall) { const h = document.createElement('div'); h.className = 'scrollhint'; h.textContent = '↕ 화면을 위아래로 굴려 볼 수 있어요'; stage.querySelector('.screen').appendChild(h); setTimeout(() => h.remove(), 3500); }
-  };
-  img.complete ? after() : img.onload = after;
-  const t = stage.querySelector('.tap'); if (t) t.onclick = () => next();
+  const st = FEATURES[fi].steps[si], v = st.view, stage = $('#stage');
+  phones.forEach(p => p.stop()); phones = []; FAST = false; const run = ++RUN;
+  if (v.diagram) { stage.innerHTML = `<div class="dg">${v.diagram()}</div>`; return; }
+  const list = v.pair || [v];
+  stage.innerHTML = list.map(x => `<div class="pcol">${x.cap ? `<div class="pcap ${/전/.test(x.cap) ? 'old' : 'now'}">${x.cap}</div>` : ''}<div class="pbox"></div></div>`).join('');
+  stage.querySelectorAll('.pbox').forEach((box, i) => {
+    const P = makePhone(box, run); phones.push(P);
+    const x = list[i];
+    if (x.run) x.run(P).catch(e => { if (e !== STALE) console.error(e); });
+    else { P.photo(x.img); setTimeout(() => { if (P.alive()) P.spot(x.spots); }, 350); }
+  });
+  fitPhones();
 }
 
-let _scale = 1; const scale = () => _scale;
-function fitPhone() {
-  const p = $('#stage .phone'); if (!p) return;
-  const s = $('#stage'), k = Math.min(1, (s.clientHeight - 10) / 868, (s.clientWidth - 10) / 414);
-  _scale = k; p.style.transform = `translate(-50%, -50%) scale(${k})`;
+function fitPhones() {
+  const s = $('#stage'), boxes = s.querySelectorAll('.pbox'); if (!boxes.length) return;
+  const n = boxes.length, capH = s.querySelector('.pcap') ? 48 : 0;
+  const k = Math.min(1, (s.clientHeight - 10 - capH) / 868, (s.clientWidth - 20 - (n - 1) * 56) / (414 * n));
+  boxes.forEach(b => { b.style.width = 414 * k + 'px'; b.style.height = 868 * k + 'px'; const p = b.querySelector('.phone'); if (p) p.style.transform = `scale(${k})`; });
 }
 
 function renderDesc() {
   const f = FEATURES[fi], st = f.steps[si], c = CHIP[st.tag];
   $('#desc').innerHTML = `<div class="ftitle">${f.icon} ${f.name} — ${f.title}</div><span class="chip ${c[1]}">${si + 1}/${f.steps.length} · ${c[0]}</span><h2>${st.h}</h2><div class="tx">${st.tx}</div>`;
   $('#steps').innerHTML = '<div class="h">이 기능의 단계</div>' + f.steps.map((s, i) => `<button class="${i === si ? 'on' : ''}" data-i="${i}"><span class="n">${i + 1}</span><span class="t ${CHIP[s.tag][1]}">${CHIP[s.tag][0]}</span>${s.label}</button>`).join('');
-  $('#steps').querySelectorAll('button').forEach(b => b.onclick = () => go(fi, +b.dataset.i));
+  $('#steps').querySelectorAll('button').forEach(b => { b.onclick = () => go(fi, +b.dataset.i); });
   $('#desc').scrollTop = 0;
   $('#dots').innerHTML = f.steps.map((s, i) => `<i class="${i === si ? 'on' : ''}" data-i="${i}" title="${s.label}"></i>`).join('');
-  $('#dots').querySelectorAll('i').forEach(d => d.onclick = () => go(fi, +d.dataset.i));
+  $('#dots').querySelectorAll('i').forEach(d => { d.onclick = () => go(fi, +d.dataset.i); });
   $('#prev').disabled = fi === 0 && si === 0;
   const lastF = fi === FEATURES.length - 1, lastS = si === f.steps.length - 1;
   $('#next').disabled = lastF && lastS;
   $('#next').textContent = lastS && !lastF ? '다음 기능 ▶' : '다음 ▶';
 }
 
-function go(f, s) { fi = f; si = s; renderNav(); renderStage(); renderDesc(); location.hash = FEATURES[fi].id + '-' + (si + 1); }
+function go(f, s) { fi = f; si = s; renderNav(); renderStage(); renderDesc(); try { history.replaceState(null, '', '#' + FEATURES[fi].id + '-' + (si + 1)); } catch (e) {} }
 function next() { const f = FEATURES[fi]; if (si < f.steps.length - 1) go(fi, si + 1); else if (fi < FEATURES.length - 1) go(fi + 1, 0); }
 function prev() { if (si > 0) go(fi, si - 1); else if (fi > 0) go(fi - 1, FEATURES[fi - 1].steps.length - 1); }
 $('#next').onclick = next; $('#prev').onclick = prev;
 document.addEventListener('keydown', e => {
+  if (e.target.tagName === 'INPUT') return;
   if (e.key === 'ArrowRight') next(); else if (e.key === 'ArrowLeft') prev();
   else if (e.key === 'ArrowDown' && fi < FEATURES.length - 1) { e.preventDefault(); go(fi + 1, 0); }
   else if (e.key === 'ArrowUp' && fi > 0) { e.preventDefault(); go(fi - 1, 0); }
 });
-window.addEventListener('resize', fitPhone);
+window.addEventListener('resize', fitPhones);
 (() => { const m = /^#(\w+)-(\d+)$/.exec(location.hash); const f = m ? FEATURES.findIndex(x => x.id === m[1]) : -1;
-  if (f >= 0) go(f, Math.min(+m[2] - 1, FEATURES[f].steps.length - 1)); else go(0, 0); })();
+  document.fonts.ready.then(() => { if (f >= 0) go(f, Math.min(+m[2] - 1, FEATURES[f].steps.length - 1)); else go(0, 0); }); })();
 </script>
 </body></html>
