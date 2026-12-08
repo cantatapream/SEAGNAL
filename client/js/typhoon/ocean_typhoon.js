@@ -1019,7 +1019,7 @@
         var head = new ol.Feature(pointAt(f.lon, f.lat));
         head.setStyle(new ol.style.Style({
             image: new ol.style.Circle({ radius: 9, fill: new ol.style.Fill({ color: rgba(c, 1) }), stroke: new ol.style.Stroke({ color: '#fff', width: 2.5 }) }),
-            text: new ol.style.Text({ text: '🌀', font: '15px sans-serif', offsetY: 1 })
+            text: new ol.style.Text({ text: '\uf751', font: '900 14px "Font Awesome 6 Free"', fill: new ol.style.Fill({ color: '#fff' }), offsetY: 1 })   // \uf751 = fa-hurricane
         }));
         _headSrc.addFeature(head);
 

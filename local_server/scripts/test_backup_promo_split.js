@@ -205,7 +205,7 @@ const imgName = (uri) => 'promo_images/' + sha(uri) + '.txt.gz';
         let h = ctx._renderGcsCard({ ...base, promoSlimLatest: '2026-12-07', promoWholeLatest: '2026-12-06', promoImages: 99 });
         assert.ok(/data-gcs-promo="ok"/.test(h) && /게시물 사본 — 글은 매일 · 사진 99장은 한 번만 저장 · 마지막 저장 2026-12-07 · 지우지 않고 전부 보관/.test(h) && !/⚠/.test(h), h.slice(-600));
         h = ctx._renderGcsCard({ ...base, promoSlimLatest: '', promoWholeLatest: '2026-12-07', promoImages: 0 });
-        assert.ok(/data-gcs-promo="warn"/.test(h) && /⚠ 게시물 사본이 아직 새 방식/.test(h) && /통째 사본 마지막 날짜 2026-12-07/.test(h) && /#fbbf24/.test(h));
+        assert.ok(/data-gcs-promo="warn"/.test(h) && /fa-triangle-exclamation" aria-hidden="true"><\/i> 게시물 사본이 아직 새 방식/.test(h) && /통째 사본 마지막 날짜 2026-12-07/.test(h) && /#fbbf24/.test(h));
         h = ctx._renderGcsCard({ ...base, promoSlimLatest: '2026-12-05', promoWholeLatest: '2026-12-07', promoImages: 99 });
         assert.ok(/data-gcs-promo="warn"/.test(h) && /나눠 저장하지 못해 통째로 저장했습니다\(통째 저장 2026-12-07 · 마지막 나눠 저장 2026-12-05\)/.test(h));
         h = ctx._renderGcsCard({ ...base, promoSlimLatest: '2026-12-05', promoWholeLatest: '2026-12-01', promoImages: 99 });

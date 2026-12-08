@@ -89,7 +89,7 @@ function displayBuoyInfo(buoy, container) {
 
     // 위치 보기 버튼
     const locationBtn = document.createElement('button');
-    locationBtn.innerHTML = '📍';
+    locationBtn.innerHTML = '<i class="fa-solid fa-location-dot" aria-hidden="true"></i>';
     locationBtn.title = '지도에서 위치 보기';
     locationBtn.style.cssText = `
         background: rgba(79, 195, 247, 0.2);
@@ -129,7 +129,7 @@ function displayBuoyInfo(buoy, container) {
         noData.style.backgroundColor = 'rgba(255, 152, 0, 0.1)';
         noData.style.borderRadius = '6px';
         noData.style.fontSize = '0.9rem';
-        noData.innerHTML = '⚠️ 해당 부이에서는 기상정보가 관측되지 않았습니다.';
+        noData.innerHTML = '<i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> 해당 부이에서는 기상정보가 관측되지 않았습니다.';
         container.appendChild(noData);
         return;
     }
@@ -154,23 +154,23 @@ function displayBuoyInfo(buoy, container) {
         const waveDiv = document.createElement('div');
         waveDiv.style.cssText = 'width:100%;margin-bottom:-10px;';
         waveDiv.innerHTML = `
-            <div style="font-size:0.85rem;color:#8b949e;margin-bottom:2px;">🌊 파고</div>
+            <div style="font-size:0.85rem;color:#8b949e;margin-bottom:2px;"><i class="fa-solid fa-water" aria-hidden="true"></i> 파고</div>
             <div>${parts.join(`<span style="${sepStyle}">|</span>`)}</div>
         `;
         mainData.appendChild(waveDiv);
     } else if (buoyData.waveHeight !== null) {
-        const waveBox = createDataBox('🌊 파고', _fmt(buoyData.waveHeight, 'waveHeight'), 'm', '#4fc3f7');
+        const waveBox = createDataBox('<i class="fa-solid fa-water" aria-hidden="true"></i> 파고', _fmt(buoyData.waveHeight, 'waveHeight'), 'm', '#4fc3f7');
         mainData.appendChild(waveBox);
     }
 
     if (buoyData.windSpeed !== null) {
         const windDir = buoyData.windDirection !== null ? getWindDirectionText(buoyData.windDirection) : '';
-        const windBox = createDataBox('💨 풍속', _fmt(buoyData.windSpeed, 'windSpeed'), `m/s ${windDir}`, '#81c784');
+        const windBox = createDataBox('<i class="fa-solid fa-wind" aria-hidden="true"></i> 풍속', _fmt(buoyData.windSpeed, 'windSpeed'), `m/s ${windDir}`, '#81c784');
         mainData.appendChild(windBox);
     }
 
     if (buoyData.waterTemp !== null) {
-        const tempBox = createDataBox('🌡️ 수온', _fmt(buoyData.waterTemp, 'waterTemp'), '°C', '#ffb74d');
+        const tempBox = createDataBox('<i class="fa-solid fa-temperature-low" aria-hidden="true"></i> 수온', _fmt(buoyData.waterTemp, 'waterTemp'), '°C', '#ffb74d');
         mainData.appendChild(tempBox);
     }
 
@@ -223,7 +223,7 @@ function createDataBox(label, value, unit, color) {
     const labelSpan = document.createElement('span');
     labelSpan.style.fontSize = '0.7rem';
     labelSpan.style.color = '#8b949e';
-    labelSpan.textContent = label;
+    labelSpan.innerHTML = label;   // 이름표는 이 파일 안의 고정 글(아이콘 포함)만 들어온다
 
     const valueSpan = document.createElement('span');
     valueSpan.style.fontSize = '1.1rem';

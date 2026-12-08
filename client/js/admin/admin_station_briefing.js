@@ -1142,7 +1142,7 @@
         var head = elc('div', 'sba-sub'); head.setAttribute('data-sb-open-count', ''); head.style.marginBottom = '2px'; box.appendChild(head);
         var list = el('div'); box.appendChild(list);
         var acts = elc('div', 'sba-acts');
-        var save = elc('button', 'sba-btn', '⬇ md로 저장'); save.type = 'button'; save.setAttribute('data-sb-open-md', '');
+        var save = elc('button', 'sba-btn'); save.innerHTML = '<i class="fa-solid fa-download" aria-hidden="true"></i> md로 저장'; save.type = 'button'; save.setAttribute('data-sb-open-md', '');
         var copy = elc('button', 'sba-btn', '⧉ 복사'); copy.type = 'button'; copy.setAttribute('data-sb-open-copy', '');
         acts.appendChild(save); acts.appendChild(copy); acts.appendChild(elc('span', 'sba-muted', '받은 md 로 고쳐 머지하면 고친 유형이 자동으로 처리 완료(md 안 「처리 완료 기록 방법」)')); box.appendChild(acts);
         var msg = el('div', 'font-size:0.76rem;min-height:1.1em;margin-top:4px;line-height:1.5;'); msg.setAttribute('data-sb-open-msg', ''); msg.setAttribute('aria-live', 'polite'); box.appendChild(msg);

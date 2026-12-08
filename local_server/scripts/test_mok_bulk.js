@@ -104,7 +104,7 @@ ok('B5 원문결손 머리 줄이 접힌다(flex-wrap) — 「대기 전체 지�
 ok('B5 「✓ 전체 처리」: 첫 클릭은 대기 건수를 묻고 확인 문구로, 두 번째 클릭에서 decide-all',
   /id="nryaMokAllBtn"/.test(mok) && /legalGet\('\/api\/legal\/mok-audit\?status=pending'\)/.test(mok) && /한 번 더 누르면 실행/.test(mok) && /legalPost\('\/api\/legal\/mok-audit\/decide-all', \{ decision: 'done' \}\)/.test(mok));
 const box = ui.slice(ui.indexOf('function renderBriefBox'), ui.indexOf('function bindAmendBulk'));
-ok('B5 지시문 상자에 「⬇ .md 파일」', /class="nrya-btn-md">⬇ \.md 파일</.test(box) && /downloadBriefMd\(ta\.value, fileName\)/.test(box));
+ok('B5 지시문 상자에 「⬇ .md 파일」', /class="nrya-btn-md"><i class="fa-solid fa-download" aria-hidden="true"><\/i> \.md 파일</.test(box) && /downloadBriefMd\(ta\.value, fileName\)/.test(box));
 const dl = ui.slice(ui.indexOf('function downloadBriefMd'), ui.indexOf('function renderBriefBox'));
 ok('B5 앱(웹뷰)은 서버에 맡기고 시스템 브라우저로 받는다 · 웹은 blob',
   /isNativePlatform/.test(dl) && /legalPost\('\/api\/legal\/brief-file'/.test(dl) && /Browser\.open\(\{ url: furl \}\)/.test(dl) && /new Blob\(\[text\], \{ type: 'text\/markdown/.test(dl));
