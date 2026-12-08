@@ -1382,10 +1382,11 @@ router.post('/api/legal/amendments/scan-now', adminAuth.requireAdminToken, (req,
 function withInPr(list, prs) {
   return list.map((e) => {
     const u = prs.get(String(e.id)); if (!u) return e;
-    const m = /\/pull\/(\d+)$/.exec(u); let st = null;
-    try { st = m ? require('../services/nariya_pr_merge').statusOf(+m[1]) : null; } catch (err) { console.error('[legal] PR 상태 읽기 실패 — 머지 대기로 둔다:', err && err.message); }
+    const m = /\/pull\/(\d+)$/.exec(u); let st = null, url = u;
+    // 다음 PR 이 이어받아 닫힌 PR(superseded — §9.14)이면 이어받은 PR 을 가리킨다(「머지 없이 닫힘」으로 빼지 않게).
+    try { const L = m ? require('../services/nariya_pr_merge').latestOf(+m[1]) : null; if (L) { st = L.status; url = L.pr_url || u; } } catch (err) { console.error('[legal] PR 상태 읽기 실패 — 머지 대기로 둔다:', err && err.message); }
     if (st === 'closed') return e;
-    return Object.assign({}, e, { inPr: u, inPrState: st || '' });
+    return Object.assign({}, e, { inPr: url, inPrState: st || '' });
   });
 }
 
@@ -1451,6 +1452,14 @@ router.post('/api/legal/autorun/done', autorun.requireAdminOrAutomation, (req, r
 router.get('/api/legal/autorun/status', autorun.requireAdminOrAutomation, (req, res) => {
   try { res.json(Object.assign({ ok: true }, autorun.status())); }
   catch (e) { res.status(500).json({ ok: false, error: String(e.message || e) }); }
+});
+
+// GET /api/legal/autorun/base — 이어받기 바탕(2026-12-08 사용자 「누적되어있으면 통합해서 한꺼번에」, 설계안 §9.14).
+//   가장 최근의 열린 자동 반영 PR {number, branch, pr_url, head_sha} 또는 null. 세션은 main 이 아니라 그 가지 위에서 일하고 done 에 base_pr 을 싣는다 →
+//   서버가 새 PR 이 그 PR 을 다 품었는지 확인한 뒤 옛 PR 을 닫는다(nariya_pr_merge.supersede). 자동화 열쇠 또는 관리자 토큰.
+router.get('/api/legal/autorun/base', autorun.requireAdminOrAutomation, async (req, res) => {
+  try { res.json({ ok: true, base: await require('../services/nariya_pr_merge').base() }); }
+  catch (e) { console.error('[autorun] 이어받기 바탕 실패:', e && e.message); res.status(500).json({ ok: false, error: String(e.message || e) }); }
 });
 
 // GET /api/legal/autorun/conflicts — 자동 반영 세션이 풀 충돌 PR 목록(2026-11-18 사용자 「자동으로 세션이 해결」).

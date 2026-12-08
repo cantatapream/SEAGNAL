@@ -150,6 +150,13 @@ async function main() {
         if (!code || refs.has(code)) continue;
         refs.set(code, { code, name: v.ref, from: { id: v.id, lat: v.qLat || v.lat, lon: v.qLon || v.lon } });
     }
+    // [앵커만 쓰는 기준항 — 2026-12-07 사용자 「진행」] 위 목록은 임의항이 쓰는 기준항뿐이라 앵커만 쓰는 어청도·향화도항·영광이 빠졌다
+    //   (운영에서 앵커 8곳이 재료는 있는데 곡선이 없어 밤마다 TideBED 로 되돌아갔다 — status.refCurve.missingRef). 그 기준항을 쓰는 앵커 좌표로 묻는다.
+    //   없으면: 그 앵커들은 새벽마다 TideBED 를 부른다. 파일이 없거나 깨졌으면 종전대로(임의항 기준항만).
+    try {
+        const ex = JSON.parse(fs.readFileSync(path.join(TD, 'ref_curves_extra.json'), 'utf8'));
+        for (const r of (ex.refs || [])) if (r && r.code && r.name && r.from && !refs.has(r.code)) refs.set(r.code, { code: r.code, name: r.name, from: r.from });
+    } catch (e) { /* 없음 — 종전대로 */ }
     const index = {}; for (const r of refs.values()) index[r.name] = r.code;
     fs.writeFileSync(path.join(OUT, '_index.json'), JSON.stringify(index, null, 1));
     REFS_TOTAL = refs.size;

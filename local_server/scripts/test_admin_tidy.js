@@ -43,7 +43,7 @@ function bootReport(fetchFn) {
     const ctx = { window: win, document, console: { warn() {}, log() {}, error() {} }, CONFIG: { API_BASE: '' }, setTimeout, alert: win.alert, confirm: (m) => win.confirm(m),
         fetch: async (u, o) => { calls.push({ u: String(u), o: o || {} }); return fetchFn(String(u), o || {}); } };
     vm.createContext(ctx);
-    vm.runInContext(read('client/js/admin/admin_report.js') + '\n;this.__t = { loadReportList, _loadCommentReportList, loadBlockList };', ctx);
+    vm.runInContext(read('client/js/admin/admin_report.js') + '\n;this.__t = { _loadCommentReportList, loadBlockList };', ctx);
     return { ctx, el, alerts, calls, appended, win };
 }
 const json = (body, status = 200) => ({ ok: status >= 200 && status < 300, status, json: async () => body });
@@ -68,8 +68,11 @@ const json = (body, status = 200) => ({ ok: status >= 200 && status < 300, statu
     console.log('B. 못 받은 목록을 「없음」으로 그리지 않는다(제보 · 댓글 신고 · 차단)');
     {
         const bad = bootReport(async () => json({ error: 'x' }, 500));
-        await bad.ctx.__t.loadReportList();
-        ok('제보: 서버 오류 → 「불러오지 못했습니다」 + [다시 불러오기], 「제보가 없습니다」는 아니다', /제보 목록을 불러오지 못했습니다/.test(bad.el('report-list').innerHTML) && /loadReportList\(\)/.test(bad.el('report-list').innerHTML) && /HTTP 500/.test(bad.el('report-list').innerHTML), bad.el('report-list').innerHTML.slice(0, 200));
+        // ★2026-12-08 옛 「기능 제보」 목록(loadReportList)은 「관리자와 대화」(admin_chat.js)로 바뀌어 없어졌다 —
+        //   그 화면도 못 받으면 「없음」이 아니라 「불러오지 못했습니다 + [다시 불러오기]」를 그리는지 글로 본다(동작 시험은 test_admin_chat.js 몫이 아니라 화면 글 확인).
+        const chatJs = read('client/js/admin/admin_chat.js');
+        ok('관리자와 대화: 목록·대화방을 못 받으면 「불러오지 못했습니다」 + [다시 불러오기]', /대화 목록을 불러오지 못했습니다/.test(chatJs) && /대화를 불러오지 못했습니다/.test(chatJs) && (chatJs.match(/다시 불러오기<\/button>/g) || []).length >= 2);
+        ok('옛 기능 제보 목록 함수가 남지 않았다', !/\bloadReportList\b|\brenderReportList\b/.test(read('client/js/admin/admin_report.js')));
         await bad.ctx.__t._loadCommentReportList();
         ok('댓글 신고: 서버 오류 → 「불러오지 못했습니다」', /댓글 신고 목록을 불러오지 못했습니다/.test(bad.el('comment-report-list').innerHTML), bad.el('comment-report-list').innerHTML.slice(0, 200));
         await bad.ctx.__t.loadBlockList();

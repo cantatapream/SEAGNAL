@@ -110,6 +110,33 @@ function load(fetchImpl) {
         ok('반영 뒤 안내 문구', P.SAVED_TEXT === '저장했습니다 — 1분 안에 앱 화면과 알림에 반영됩니다');
     }
 
+    // 사용자 2026-12-08: 「지금 앱상에는 어떻게 반영되어 있는지가 보여야 … 내 눈에 잘 안 띄는 것 같고 … 필요 없다, 이거 조치할 필요 없다, 이미 앱상에서 제대로 반영됐기 때문에 하는 기능이 없는 것 같아」
+    console.log('F2. 통보문과 지금 앱 견주기 · [조치 필요 없음] 버튼');
+    {
+        const units = [{ unit: '남해동부앞바다', parent: '남해동부앞바다', isParent: true, now: 'x', actions: [], rows: [] }, { unit: '남해동부앞바다중거제시동부연안바다', parent: '남해동부앞바다', isParent: false, now: 'x', actions: [], rows: [] }, { unit: '부산앞바다', parent: '부산앞바다', isParent: true, now: '특보 없음', actions: [], rows: [] }];
+        const NOW = '풍랑주의보 발효 중 · 해제 예정 8일 새벽(03시~06시)';
+        const cmp = (verdict, same) => ({ says: '해제 예정 → 8일 새벽(03~06시)', verdict, rows: [{ unit: '남해동부앞바다', now: NOW, same }, { unit: '남해동부앞바다중거제시동부연안바다', now: NOW, same }, { unit: '부산앞바다', now: '특보 없음', same: null }] });
+        const hs = P.cmpHtml({ compare: cmp('same', true), units });
+        ok('통보문이 말하는 것 · 지금 앱에 보이는 것 두 칸이 보임', /통보문이 말하는 것/.test(hs) && /해제 예정 → 8일 새벽\(03~06시\)/.test(hs) && /지금 앱에 보이는 것/.test(hs) && hs.indexOf(NOW) > 0, hs.slice(0, 300));
+        ok('상태가 같은 구역은 한 줄로 묶고 딸린 구역은 짧은 이름으로', hs.split(NOW).length === 2 && /남해동부앞바다, 거제시동부연안바다/.test(hs), hs);
+        ok('같음 표 · 「같습니다」 판정 · [조치 필요 없음] 안내', /class="mk s">같음/.test(hs) && /class="bd-verdict same">✔ 같습니다/.test(hs) && /\[조치 필요 없음\]/.test(hs));
+        ok('견줄 것 없는 구역은 뒤에 흐리게(— 표)', hs.indexOf('특보 없음') > hs.indexOf(NOW) && /class="row n"><span class="mk n">—/.test(hs));
+        ok('바뀌기 전 시각(was)이 있으면 작은 글씨로 덧붙인다 · 없으면 안 그린다', /<small>바뀌기 전 8일 새벽\(00~03시\)<\/small>/.test(P.cmpHtml({ compare: Object.assign(cmp('same', true), { was: '8일 새벽(00~03시)' }), units })) && !/바뀌기 전/.test(hs));
+        const hd = P.cmpHtml({ compare: cmp('diff', false), units });
+        ok('다르면 다름 표 · 「다릅니다」 판정', /class="mk d">다름/.test(hd) && /class="bd-verdict diff">✖ 다릅니다/.test(hd) && !/같습니다/.test(hd));
+        ok('견줄 특보 없음 · 기계가 견주지 않는 종류도 그렇게 적는다(같다·다르다로 보이지 않는다)', /견줄 특보가 지금 없습니다/.test(P.cmpHtml({ compare: cmp('none', null), units })) && /기계가 견주지 않는 종류/.test(P.cmpHtml({ compare: cmp('unknown', null), units })) && !/같습니다|다릅니다/.test(P.cmpHtml({ compare: cmp('none', null), units })));
+        ok('구역이 넷 이상이면 「외 N곳」', /A, B 외 2곳/.test(P.cmpHtml({ compare: { says: 's', verdict: 'none', rows: ['A', 'B', 'C', 'D'].map((u) => ({ unit: u, now: '특보 없음', same: null })) }, units: [] })));
+        ok('서버가 비교 값을 안 주면 칸을 그리지 않는다 · HTML 이스케이프', P.cmpHtml({ units }) === '' && !/<script/.test(P.cmpHtml({ compare: { says: '<script>', verdict: 'diff', rows: [{ unit: '<script>', now: '<script>', same: false }] }, units: [] })));
+        const item = { key: 'k', office: '부산청', ho: '제12-20호', inMs: 0, 종류: '해제예고변경', 해역표현: '남해동부앞바다', 근거문장: '문장', 까닭: 'c', state: '결정 대기', units: [], suggest: [] };
+        const dh = P.detailHtml({ item, sections: [], units, compare: cmp('same', true) }, {});
+        ok('건 화면 맨 위가 비교 칸(「무슨 건인가」보다 앞)', dh.indexOf('통보문과 지금 앱 견주기') >= 0 && dh.indexOf('통보문과 지금 앱 견주기') < dh.indexOf('무슨 건인가'));
+        const f0 = P.footHtml({ hasAction: false, pvOk: false, same: false }), f1 = P.footHtml({ hasAction: false, pvOk: false, same: true });
+        ok('[조치 필요 없음]은 밑줄 글씨가 아니라 버튼(bd-btn) · 누르면 dismiss', /<button type="button" class="bd-btn bd-none" data-bd="dismiss">조치 필요 없음/.test(f0) && !/bd-ghost/.test(f0) && !/text-decoration:underline/.test(f0), f0);
+        ok('버튼 높이가 [미리보기]·[반영]과 같다(46px)', (() => { const src = fs.readFileSync(path.join(root, 'client/js/admin/admin_bulletin_decide.js'), 'utf8'); return /\.bd-none\{[^}]*min-height:46px/.test(src) && /\.bd-foot-row \.bd-btn\{min-height:46px/.test(src) && !/\.bd-ghost\{/.test(src); })());
+        ok('평소에는 [미리보기][반영] 아래 · 앱이 이미 통보문대로면 초록으로 맨 위', f0.indexOf('data-bd="dismiss"') > f0.indexOf('data-bd="apply"') && f1.indexOf('data-bd="dismiss"') < f1.indexOf('data-bd="preview"') && /bd-none same/.test(f1) && /앱이 이미 통보문대로입니다/.test(f1));
+        ok('[미리보기]·[반영]의 눌림 조건은 그대로', /data-bd="preview" disabled/.test(f0) && /data-bd="apply" disabled/.test(f0) && !/data-bd="preview" disabled/.test(P.footHtml({ hasAction: true, pvOk: false, same: false })) && !/disabled/.test(P.footHtml({ hasAction: true, pvOk: true, same: false })));
+    }
+
     console.log('G. 요청 실패는 삼키지 않는다');
     {
         ok('실패 문구: 불러오지 못했습니다(까닭)', P.failText('HTTP 500') === '불러오지 못했습니다(HTTP 500)');

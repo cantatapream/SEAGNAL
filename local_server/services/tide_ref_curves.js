@@ -17,6 +17,8 @@
  *     그날을 덮으면, TideBED min=1 응답과 같은 꼴의 1,440줄(obsrvnDt·obsrvnHgt·slctdDt·slctdHgt·obsvtrNm)을 만들어 요청한 페이지만 돌려준다.
  *     기준항 곡선은 10분 간격 — 사이 분은 직선으로 메운다(측정: 직선 메움 오차 최대 1.7cm). slctdHgt 는 TideBED 처럼 정수 cm.
  *   - 못 만들면 null → 호출처(tide_collector.collectTideBedPages)가 예전처럼 TideBED 를 부른다(그 결과로 재료를 배운다).
+ *   - 끼운 곡선(<코드>.synth.refgz — scripts/build_synth_ref_curve.js, 2026-12-08): TideBED 가 그 해 곡선을 주지 않는 기준항(2027 향화도항)의 대용. 진짜 날이 우선 ·
+ *     오늘 곡선이 끼운 것뿐이면 그 기준항 재료는 만료돼도 유지(getParams). 검사 scripts/test_synth_ref_curve.js.
  *   - 격자 없음 기억 markNoGrid/isNoGrid: 앵커 원좌표가 격자 밖(코드 10)이면(인근 좌표로 보정해 받는 앵커) 7일 동안 다시 묻지 않게.
  *
  * [연계]
@@ -61,7 +63,7 @@ const keyOf = (lat, lon) => `${(Math.round(+lat * 100000) / 100000).toFixed(5)},
 
 let _params = null;
 const _refCache = new Map(), _index = new Map();
-const stats = { synth: 0, learned: 0, refused: 0, missingRef: new Set(), noCurveRef: new Set(), noCurveDay: 0, fallbackWithParams: 0, drift: [] };
+const stats = { synth: 0, learned: 0, refused: 0, missingRef: new Set(), noCurveRef: new Set(), noCurveDay: 0, fallbackWithParams: 0, drift: [], synthRef: new Set(), keptParams: new Set() };
 
 function loadParams() {
     if (_params) return _params;
@@ -123,23 +125,60 @@ function indexOf(year) {
  * [연계] ← refValue
  */
 function dayArray(code, ymd) {
-    const y = +ymd.slice(0, 4);
-    for (const yr of [y, y + 1, y - 1]) {
-        const k = `${yr}/${code}`;
-        let rec = _refCache.get(k);
-        if (rec === undefined) {
-            rec = null;
-            for (const root of [REF_ROOT, path.join(VOLUME_ROOT, String(yr))]) {
-                try { rec = JSON.parse(zlib.gunzipSync(fs.readFileSync(path.join(root, `ref_curves_${yr}`, `${code}.refgz`))).toString()); break; }
-                catch (e) { /* 이 자리에 없음 */ }
-            }
-            if (_refCache.size >= CACHE_MAX) _refCache.delete(_refCache.keys().next().value);
-            _refCache.set(k, rec);
+    const r = dayRec(code, ymd);
+    return r ? r.arr : null;
+}
+
+/** 그 해 파일 하나(진짜 <코드>.refgz 또는 끼운 <코드>.synth.refgz)를 읽어 캐시에 둔다 — 없으면 null. */
+function refFile(yr, code, suffix) {
+    const k = `${yr}/${code}${suffix}`;
+    let rec = _refCache.get(k);
+    if (rec === undefined) {
+        rec = null;
+        for (const root of [REF_ROOT, path.join(VOLUME_ROOT, String(yr))]) {
+            try { rec = JSON.parse(zlib.gunzipSync(fs.readFileSync(path.join(root, `ref_curves_${yr}`, `${code}${suffix}.refgz`))).toString()); break; }
+            catch (e) { /* 이 자리에 없음 */ }
         }
-        const arr = rec && rec.days && rec.days[ymd];
-        if (Array.isArray(arr) && arr.length === 144) return arr;
+        if (_refCache.size >= CACHE_MAX) _refCache.delete(_refCache.keys().next().value);
+        _refCache.set(k, rec);
+    }
+    return rec;
+}
+
+/**
+ * 그날 144개와 출처. 진짜 파일(그 해·다음 해·전해)을 먼저 다 보고, 어디에도 그날이 없을 때만 끼운 곡선(<코드>.synth.refgz)을 본다.
+ *   [끼운 곡선 — 2026-12-08 사용자 「진행」] TideBED 가 2027 향화도항 곡선을 주지 않아(resultCode 03) 조석예보 고·저조 + 낙월도 모양으로 만든 대용
+ *   (scripts/build_synth_ref_curve.js — 12월 측정 RMS 8.6cm). 진짜를 나중에 받으면(수집기가 <코드>.refgz 에 쓴다) 그날부터 진짜가 이긴다 —
+ *   이 순서가 없으면 대용이 진짜를 가리거나, 수집기가 대용 날을 「받은 날」로 보고 건너뛴다(그래서 파일 이름도 따로).
+ * 예: dayRec('DT_0066', '20270124') → { arr:[1210, …], synth:true } · dayRec('SO_0537', '20270124') → { arr:[…], synth:false } | null
+ * [연계] ← dayArray · getParams(재료 유지 판단)
+ */
+function dayRec(code, ymd) {
+    const y = +ymd.slice(0, 4), yrs = [y, y + 1, y - 1];
+    for (const suffix of ['', '.synth']) {
+        for (const yr of yrs) {
+            const rec = refFile(yr, code, suffix), arr = rec && rec.days && rec.days[ymd];
+            if (Array.isArray(arr) && arr.length === 144) {
+                if (suffix) stats.synthRef.add(rec.name || code);
+                return { arr, synth: !!suffix };
+            }
+        }
     }
     return null;
+}
+
+/** 오늘(KST) 그 기준항 곡선이 끼운 곡선뿐인가. 예: todayIsSynth('향화도항') → true(2027 향화도항) · todayIsSynth('벽파진') → false */
+function todayIsSynth(ref) {
+    const ymd = new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 10).replace(/-/g, '');
+    const code = refCodeFor(ref, ymd);
+    const r = code ? dayRec(code, ymd) : null;
+    return !!(r && r.synth);
+}
+
+/** 기준항 이름 → 코드(그 해, 없으면 전해·다음 해 목록). 예: refCodeFor('향화도항', '20270124') → 'DT_0066' | null  [연계] ← synthDay · todayIsSynth */
+function refCodeFor(ref, ymd) {
+    const y = +ymd.slice(0, 4);
+    return indexOf(y).get(norm(ref)) || indexOf(y - 1).get(norm(ref)) || indexOf(y + 1).get(norm(ref)) || null;
 }
 
 /**
@@ -201,8 +240,17 @@ function learnParams(lat, lon, items) {
     return p;
 }
 
-/** 그 좌표의 재료(격자 없음 표시·60일(+조에 따라 0~2일) 지난 재료는 null — 지나면 수집기가 TideBED 로 한 번 받아 다시 배운다). */
-function getParams(lat, lon) { const k = keyOf(lat, lon), p = loadParams()[k]; return p && !p.noGrid && Date.now() - Date.parse(p.at) < PARAMS_TTL_MS + splitOf(k) * 24 * 3600000 ? p : null; }
+/** 그 좌표의 재료(격자 없음 표시·60일(+조에 따라 0~2일) 지난 재료는 null — 지나면 수집기가 TideBED 로 한 번 받아 다시 배운다).
+ *  [재료 유지 — 2026-12-08 사용자 「진행」 「6곳은 새로 배울 수 없을 때 기존 보정값을 계속 쓰게」] 기한이 지났어도 오늘 그 기준항 곡선이
+ *  끼운 곡선뿐이면(진짜가 없음 = TideBED 가 그 기준항 자료를 안 줌) 그대로 쓴다 — 없으면: 다시 배우려고 TideBED 를 부르지만 자료가 없어(03) 못 배우고,
+ *  재료가 없으니 끼운 곡선도 못 써 그 앵커는 곡선이 끊긴다(2027 향화도항 6곳 — 2월쯤). 진짜 날이 생기면 이 예외는 저절로 풀려 다시 배운다. */
+function getParams(lat, lon) {
+    const k = keyOf(lat, lon), p = loadParams()[k];
+    if (!p || p.noGrid) return null;
+    if (Date.now() - Date.parse(p.at) < PARAMS_TTL_MS + splitOf(k) * 24 * 3600000) return p;
+    if (todayIsSynth(p.ref)) { stats.keptParams.add(k); return p; }
+    return null;
+}
 /** 재료가 있나 — 있으면 그 좌표는 격자가 있다(수집기가 격자 조회를 건너뛴다). */
 function hasParams(lat, lon) { return !!getParams(lat, lon); }
 /** 그 좌표가 격자 밖이라는 답(코드 10)을 받았다 — 7일 동안 다시 묻지 않게 적어 둔다. 코드 10 이 아니면(빈 정상 응답 등) 적지 않는다 ·
@@ -228,7 +276,7 @@ function isNoGrid(lat, lon) {
 function synthDay(lat, lon, ymd) {
     const p = getParams(lat, lon);
     if (!p) return null;
-    const code = indexOf(+ymd.slice(0, 4)).get(norm(p.ref)) || indexOf(+ymd.slice(0, 4) - 1).get(norm(p.ref)) || indexOf(+ymd.slice(0, 4) + 1).get(norm(p.ref));
+    const code = refCodeFor(p.ref, ymd);
     if (!code) { stats.missingRef.add(p.ref); stats.fallbackWithParams++; return null; }
     const t0 = toAbsMin(`${ymd.slice(0, 4)}-${ymd.slice(4, 6)}-${ymd.slice(6, 8)} 00:00`), out = [];
     for (let m = 0; m < 1440; m++) {
@@ -256,6 +304,7 @@ function getStats() {
     const P = loadParams();
     return { synth: stats.synth, learned: stats.learned, refused: stats.refused, noCurveDay: stats.noCurveDay, missingRef: [...stats.missingRef],
         noCurveRef: [...stats.noCurveRef], fallbackWithParams: stats.fallbackWithParams, drift: stats.drift.slice(-10),
+        synthRef: [...stats.synthRef], keptParams: stats.keptParams.size,   // 끼운 곡선을 쓴 기준항 · 그 때문에 기한 지나도 유지한 재료 수(2026-12-08)
         note: '서버가 다시 켜지면 숫자는 0 부터 다시 센다(재료·격자 없음 수는 파일에서)',
         params: Object.values(P).filter(p => !p.noGrid).length, noGrid: Object.values(P).filter(p => p.noGrid).length };
 }
@@ -275,7 +324,7 @@ function hasRefCurve(name, year) { return [year, year - 1, year + 1].some(y => i
 /** 시험용 — 파일 위치를 바꾸고 메모리를 비운다. */
 function _setPathsForTest(paramsFile, refRoot, volumeRoot) {
     PARAMS_FILE = paramsFile; REF_ROOT = refRoot; VOLUME_ROOT = volumeRoot || path.join(refRoot, '_volume'); _params = null; _why = null; _refCache.clear(); _index.clear();
-    stats.synth = stats.learned = stats.refused = stats.noCurveDay = stats.fallbackWithParams = 0; stats.missingRef.clear(); stats.noCurveRef.clear(); stats.drift.length = 0;
+    stats.synth = stats.learned = stats.refused = stats.noCurveDay = stats.fallbackWithParams = 0; stats.missingRef.clear(); stats.noCurveRef.clear(); stats.drift.length = 0; stats.synthRef.clear(); stats.keptParams.clear();
 }
 
 module.exports = { learnParams, getParams, hasParams, markNoGrid, isNoGrid, synthDay, synthPages, refValue, getStats, listKeys, noteWhy, whyOf, hasRefCurve, keyOf, splitOf, _setPathsForTest };

@@ -145,7 +145,8 @@ function _renderCommentSubtree(comment, myDeviceId, isAdmin, depth) {
  * @returns {string} HTML 문자열
  */
 function renderCommentItem(comment, myDeviceId, isAdmin, isReply) {
-    var isMine = (comment.deviceId === myDeviceId); // 내가 쓴 댓글인지
+    // 내가 쓴 댓글인지 — 서버가 판정해 준다(2026-12-08부터 목록에 기기 번호를 싣지 않는다 · routes/comment.js GET /api/comments)
+    var isMine = (comment.isMine === true);
     var isAdminComment = (comment.authorType === 'admin');
     var itemClass = isReply ? 'comment-item comment-item-reply' : 'comment-item';
 
