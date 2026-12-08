@@ -328,8 +328,10 @@ index.html 의 script 태그 순서를 따름 — 변경 금지 (번들러 없�
 
 - **지운 것**: 차단 관리 탭의 「조석 조회 차단」 단추·목록, 서버 차단 유형 `tide`(`routes/report.js` — 등록·조회·해제·확인 응답의 `tideBlocked`),
   조석 조회가 한도를 넘으면 차단 목록에 자동으로 적던 것(`routes/tide.js`). 옛 `blocks.json` 에 남은 `tideBlocks` 는 읽을 때 버린다.
-- **남긴 것**: 조석 하루 조회 한도(`TIDE_DAILY_LIMIT` — 넘으면 429) 자체. 그 목록은 **기록일 뿐**이었다 — 막는 일은 하루 횟수 세기가 했고,
-  목록에서 「해제」를 눌러도 한도는 풀리지 않았다. 한도까지 없앨지는 사용자 결정 대기.
+- **조석 하루 조회 한도(15회)도 삭제** — 사용자 「조석 하루 한도 없애자.」(같은 날 뒤이은 결정). `routes/tide.js` 의 횟수 세기·429 응답,
+  `server.js` 자정 정리, `server_config.js` `FILES.TIDE_USAGE`, 이용 안내의 「하루 15회까지」 문장을 지웠다.
+  운영 볼륨의 `tide_usage.json` 은 더 읽지도 쓰지도 않는다(남아 있어도 해가 없다). ⚠이제 한 기기가 조석 조회를 몇 번이든 부를 수 있다 —
+  같은 격자·날짜는 서버 캐시가 받지만, 새 격자마다 국립해양조사원 호출이 생긴다.
 - **단추 모양**: `.report-filter-btn` 등은 제보 탭을 그릴 때만 `<style id="report-admin-styles">` 로 붙었다. 차단 관리 탭을 먼저 열면
   브라우저 기본 회색 단추로 보였다 → `_ensureReportAdminStyles()` 로 빼서 두 탭이 다 부른다.
 - 검사: `local_server/scripts/test_admin_menu_errlist.js` 5번.

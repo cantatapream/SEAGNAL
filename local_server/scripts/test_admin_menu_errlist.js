@@ -59,7 +59,7 @@ check('서버가 tide 차단 유형을 받지 않는다', (repRoute.match(/const
 check('옛 파일에 남은 tideBlocks 는 읽을 때 버린다', /delete blocks\.tideBlocks;/.test(repRoute));
 check('차단 확인 응답에 tideBlocked 가 없다', !/tideBlocked/.test(repRoute));
 check('조석 조회가 차단 목록에 자동 등록하지 않는다', !/tideBlocks|FILES\.BLOCKS/.test(tideRoute));
-check('조석 하루 한도 자체는 그대로다', /const TIDE_DAILY_LIMIT = \d+;/.test(tideRoute) && /checkTideRateLimit\(deviceId\)/.test(tideRoute) && /status\(429\)/.test(tideRoute));
+check('조석 하루 한도도 없다(2026-12-08 사용자 「조석 하루 한도 없애자.」)', !/TIDE_DAILY_LIMIT|checkTideRateLimit|status\(429\)|TIDE_USAGE/.test(tideRoute) && !/resetDailyTideUsage/.test(read('local_server', 'server.js')));
 check('제보·차단 탭이 같은 모양 함수를 부른다(차단 탭을 먼저 열어도 단추가 깨지지 않는다)', (rep.match(/^    _ensureReportAdminStyles\(\);/gm) || []).length === 2);
 
 console.log(`\n결과: ${pass} PASS / ${fail} FAIL`);

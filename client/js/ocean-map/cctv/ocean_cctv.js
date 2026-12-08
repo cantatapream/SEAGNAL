@@ -175,7 +175,6 @@
           + '<p><i class="fa-solid fa-circle-check"></i> <strong>누른 그 지점의 좌표를 그대로 넣어</strong> 어제·오늘·내일 3일치를 계산합니다. 전국을 격자로 나누거나 표준항 값을 옮겨오는 방식이 아닙니다.</p>'
           + '<p><i class="fa-solid fa-circle-check"></i> <strong>동해 북부(북위 36° 이상이면서 동경 128° 이상)는 예외입니다</strong> — 이 해역은 예측 자료가 제공되지 않아, 가까운 <strong>표준항 3곳</strong>의 연간 조석표를 거리에 따라 가중평균해 계산합니다. 이때만 카드에 <strong>「표준항 보간 결과」</strong> 표시가 붙습니다.</p>'
           + '<p><i class="fa-solid fa-circle-check"></i> 바깥 자료를 그때그때 받아오므로 처음 열 때 <strong>3~5초</strong>가 걸릴 수 있고, 같은 지점을 다시 누르면 저장해 둔 값으로 즉시 표시됩니다.</p>'
-          + '<p><i class="fa-solid fa-triangle-exclamation" style="color:#f59e0b;"></i> <strong>하루 15회까지</strong> 조회할 수 있습니다(자정에 초기화).</p>'
           + '<p><i class="fa-solid fa-triangle-exclamation" style="color:#f59e0b;"></i> 예측값입니다. 실제 조위는 그날의 기상·기압에 따라 달라질 수 있습니다.</p>',
           src: '국립해양조사원 조석예측자료(TideBED, 공공데이터포털)<br>동해 북부 · 연간 조석표(표준항 165곳)' },
         // 기압[2026-09-20 신설] — 우리 해양 자료(기상청·KHOA)에 없는 값이라 OpenWeather 에서 받는다.
