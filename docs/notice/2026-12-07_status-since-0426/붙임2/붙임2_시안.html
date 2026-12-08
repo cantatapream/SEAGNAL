@@ -4,12 +4,12 @@
 <!--
   붙임 2 시안 (2026-12-08 작성). 가로 A4(1123×794 CSS px) 쪽마다 .page 하나.
   사진: img/ — 운영 앱(seagnal-server.fly.dev)을 2026-12-08 KST 에 390×844·2배로 직접 찍어 자른 것 + 공지사항 게시 사진 + 1차 보고 붙임(4. 26.) 사진.
-  어떤 사진이 어디서 왔는지는 README.md 표에 있다.
+  어떤 사진이 어디서 왔는지는 붙임2_문구.md 맨 위 표에 있다.
 -->
 <style>
 @page { size: A4 landscape; margin: 0; }
 * { box-sizing: border-box; }
-body { margin: 0; background: #888; font-family: 'Pretendard', sans-serif; color: #111; }
+body { margin: 0; word-break: keep-all; background: #888; font-family: 'Pretendard', sans-serif; color: #111; }
 .page { width: 1123px; height: 794px; padding: 22px 30px; background: #fff; margin: 0 auto 20px; position: relative; overflow: hidden; page-break-after: always; display: flex; flex-direction: column; gap: 10px; }
 @media print { body { background: #fff; } .page { margin: 0; } }
 .doc-h { display: flex; gap: 8px; align-items: stretch; }
@@ -26,7 +26,7 @@ body { margin: 0; background: #888; font-family: 'Pretendard', sans-serif; color
 .txt p { margin: 0 0 5px; }
 .txt .i1 { padding-left: 14px; text-indent: -14px; margin: 0 0 4px; }
 .txt .i2 { padding-left: 26px; text-indent: -10px; margin: 0 0 3px; font-size: 12.5px; }
-.imgs { flex: 1; display: flex; gap: 10px; align-items: flex-end; justify-content: center; padding: 8px; min-width: 0; }
+.imgs { flex: 1; overflow: hidden; display: flex; gap: 10px; align-items: center; align-content: center; justify-content: center; padding: 8px; min-width: 0; }
 figure { margin: 0; display: flex; flex-direction: column; align-items: center; }
 .fw { position: relative; display: inline-block; }
 .fw img { display: block; border: 1px solid #888; }
@@ -54,6 +54,18 @@ table.t td.c { text-align: center; }
 .fa { color: #34507a; font-size: 18px; font-weight: 800; }
 .lbl { font-size: 12px; font-weight: 800; min-width: 54px; text-align: center; }
 .col { display: flex; flex-direction: column; gap: 6px; }
+.big .box { font-size: 14px; padding: 10px 12px; line-height: 1.5; }
+.big .box .src, .big .box span[style] { font-size: 12.5px !important; }
+.big .col { gap: 10px; }
+.big table.t { font-size: 13.5px; }
+.big table.t th, .big table.t td { padding: 6px 8px; }
+.big .note { font-size: 13px; }
+.mid .box { font-size: 13.5px; padding: 8px 10px; }
+.mid table.t { font-size: 13.5px; }
+.mid table.t th, .mid table.t td { padding: 6px 8px; }
+.mid .note { font-size: 12.5px; }
+.mid .lbl .ba { font-size: 13px; white-space: nowrap; }
+.mid .lbl { min-width: 70px; }
 </style></head><body>
 
 <!-- ================= 1쪽 ================= -->
@@ -70,7 +82,7 @@ table.t td.c { text-align: center; }
         <p class="i1">③ 「공지사항」 탭은 11. 23. <span class="bl">「뉴스·공지·어황」</span> 탭으로 새 단장하여, AI가 고른 <span class="b">오늘의 뉴스</span>와 국립수산과학원 <span class="b">어황정보</span>를 함께 봅니다(Ⅳ장 참고).</p>
         <div class="note">※ 1차 보고(4. 26.) 때 이미 「상단 → 하단 이동」과 「조석정보 탭 폐지」를 반영하였고, 이번에는 그 뒤 바뀐 내용입니다.</div>
       </div>
-      <div style="flex:1;padding:10px 14px;display:flex;flex-direction:column;gap:12px;min-width:0">
+      <div style="flex:1;padding:10px 14px;display:flex;flex-direction:column;justify-content:center;gap:22px;min-width:0;font-size:13px">
         <div class="flow" style="justify-content:center">
           <div class="col" style="align-items:center"><span class="ba">변경 전 ('26. 4. 26.)</span>
             <div class="fw"><img src="img/1_tab_old.jpg" style="width:300px"></div></div>
@@ -128,7 +140,7 @@ table.t td.c { text-align: center; }
 
 <!-- ================= 3쪽 ================= -->
 <div class="page">
-  <div class="sec" style="height:390px">
+  <div class="sec fill">
     <div class="sec-h"><span class="n">3</span><span class="tab">[앱 공통]</span>특보 「헤드업」 알림 · 앱 안에서 바로 업데이트 (APK 1.3.0, '26. 11. 20.)</div>
     <div class="row">
       <div class="txt" style="width:520px">
@@ -143,7 +155,7 @@ table.t td.c { text-align: center; }
       </div>
     </div>
   </div>
-  <div class="sec fill">
+  <div class="sec">
     <div class="sec-h"><span class="n">4</span><span class="tab">[앱 공통]</span>속도·안정성 개선 (서버 인프라)</div>
     <div class="row">
       <div class="txt" style="width:100%;border-right:0">
@@ -168,7 +180,7 @@ table.t td.c { text-align: center; }
   <div class="sec fill">
     <div class="sec-h"><span class="n">5</span><span class="tab">[특보정보 탭]</span>특보 산출 방식 전환 — 기상청 「특보 통보문」 원문을 직접 읽어 판정 ('26. 11. 30.)</div>
     <div class="row">
-      <div style="flex:1;padding:10px 12px;display:flex;flex-direction:column;gap:9px;min-width:0;border-right:1px solid #222">
+      <div class="mid" style="flex:1;padding:12px 14px;display:flex;flex-direction:column;justify-content:space-evenly;gap:12px;min-width:0;border-right:1px solid #222">
         <div class="flow"><span class="lbl"><span class="ba">변경 전</span></span>
           <div class="box">기상청<br>특보 발표</div><span class="fa">→</span>
           <div class="box">해양기상정보포털<br>(MMIS) 특보 화면</div><span class="fa">→</span>
@@ -307,8 +319,8 @@ table.t td.c { text-align: center; }
       </div>
       <div class="imgs" style="gap:8px">
         <figure><div class="fw"><img src="img/2_chat_fab.jpg" style="width:110px"></div><figcaption>AI 챗봇 버튼</figcaption></figure>
-        <figure><div class="fw"><img src="img/2_chat_answer_1.jpg" style="height:590px"><i class="hl" style="left:22%;top:66.5%;width:28%;height:4.5%"></i></div><figcaption>질문 → 답변 (1)</figcaption></figure>
-        <figure><div class="fw"><img src="img/2_chat_answer_2.jpg" style="height:532px"><i class="hl" style="left:2%;top:58%;width:96%;height:11%"></i></div><figcaption>답변 (2) · 원문 미수집 · 평가</figcaption></figure>
+        <figure><div class="fw"><img src="img/2_chat_answer_1.jpg" style="height:590px"><i class="hl" style="left:39%;top:90.5%;width:22%;height:5%"></i></div><figcaption>질문 → 답변 (1)</figcaption></figure>
+        <figure><div class="fw"><img src="img/2_chat_answer_2.jpg" style="height:532px"><i class="hl" style="left:4%;top:77%;width:92%;height:11.5%"></i></div><figcaption>답변 (2) · 원문 미수집 · 평가</figcaption></figure>
       </div>
     </div>
   </div>
@@ -371,9 +383,9 @@ table.t td.c { text-align: center; }
           <tr><td class="c b">미수집 경고</td><td>원문을 구할 수 없는 자료(시·군·구 개별 고시 등)가 근거에 섞이면 「⚠ 원문 미수집 — 별도 확인 필요」를 늘 보이게 붙임</td></tr>
         </table>
       </div>
-      <div class="imgs" style="flex:0 0 auto;width:430px;gap:8px">
+      <div class="imgs" style="flex:0 0 auto;width:500px;gap:8px">
         <figure><div class="fw"><img src="img/2_chat_form_1.jpg" style="height:560px"></div><figcaption>질문 : 낚시어선업 신고 서류</figcaption></figure>
-        <figure><div class="fw"><img src="img/2_chat_form_2.jpg" style="height:521px"><i class="hl" style="left:1%;top:41%;width:98%;height:34%"></i></div><figcaption>📄 서식 내려받기</figcaption></figure>
+        <figure><div class="fw"><img src="img/2_chat_form_2.jpg" style="height:521px"><i class="hl" style="left:1%;top:69%;width:98%;height:30.5%"></i></div><figcaption>📄 서식 내려받기</figcaption></figure>
       </div>
     </div>
   </div>
@@ -384,7 +396,7 @@ table.t td.c { text-align: center; }
   <div class="sec fill">
     <div class="sec-h"><span class="n">10</span><span class="tab">[특보정보 탭]</span>AI 법령 챗봇 ④ 자동 점검 — 법이 바뀌면 스스로 찾아 고치는 체계</div>
     <div class="row">
-      <div style="flex:1;padding:12px 14px;display:flex;flex-direction:column;gap:10px;font-size:12.5px;line-height:1.5">
+      <div class="big" style="flex:1;padding:14px 16px;display:flex;flex-direction:column;justify-content:space-evenly;gap:12px;font-size:14px;line-height:1.55">
         <p style="margin:0">법령은 수시로 개정되므로, 챗봇 자료가 낡거나 빠지지 않도록 <span class="b">매일 새벽 03:00 자동 점검</span>을 돌리고, 찾은 문제는 사람 손을 최소로 하여 고칩니다.</p>
         <div class="flow" style="align-items:stretch">
           <div class="col" style="flex:0 0 250px">
@@ -412,7 +424,7 @@ table.t td.c { text-align: center; }
           <tr><th style="width:170px">사용자 의견</th><td>👍👎 평가는 익명으로 기록, 👎는 AI가 「정리 카드 보강이 필요한 문제인지」 다시 판정하여 관리자 검토 목록에 올림</td></tr>
           <tr><th>관리자 검토</th><td>과태료·벌칙 금액처럼 틀리면 안 되는 값, AI가 찾은 새 지식 후보는 관리자가 앱에서 승인·반려</td></tr>
         </table>
-        <div class="note">※ 이 체계는 본문 「관리자 부재 시 대응 — 사람이 없어도 스스로 고치는 체계(AI)」의 실제 적용 사례입니다.</div>
+        <div class="note">※ 이 체계는 본문 「출동 중 대응곤란(관리자 부재 시 대응)」의 「사람이 없어도 스스로 알리고·고치는 체계」 중 「법령 개정 자동 감지 → 원문 재수집·반영 자동화」의 실제 모습입니다.</div>
       </div>
     </div>
   </div>
@@ -447,7 +459,7 @@ table.t td.c { text-align: center; }
 
 <!-- ================= 13쪽 : 조석 · 태풍 ================= -->
 <div class="page">
-  <div class="sec" style="height:430px">
+  <div class="sec fill">
     <div class="sec-h"><span class="n">12</span><span class="tab">[해양종합정보 탭]</span>(고도화) 조석 — 전국 1,557개소 물때를 지도에서 바로 ('26. 12. 5.)</div>
     <div class="row">
       <div class="txt" style="width:470px">
@@ -463,7 +475,7 @@ table.t td.c { text-align: center; }
       </div>
     </div>
   </div>
-  <div class="sec fill">
+  <div class="sec">
     <div class="sec-h"><span class="n">13</span><span class="tab">[해양종합정보 탭]</span>(고도화) 태풍 — 국가별 예보기관 선택 · 예측 경로 비교 ('26. 9. 24.)</div>
     <div class="row">
       <div class="txt" style="width:100%;border-right:0">
@@ -591,4 +603,35 @@ table.t td.c { text-align: center; }
   </div>
 </div>
 
+<script>
+// 사진 칸(.imgs)에 사진이 넘치면 같은 비율로 줄여 칸 안에 맞춘다. 한 줄로 놓을 때와 여러 줄로 감쌀 때를 둘 다 해 보고
+// 사진이 더 크게 나오는 쪽을 고른다(빨간 점선 상자는 % 위치라 함께 줄어든다).
+window.addEventListener('load', () => {
+  document.querySelectorAll('.imgs').forEach(box => {
+    const imgs = [...box.querySelectorAll('img')];
+    const orig = imgs.map(im => [im.style.width, im.style.height]);
+    const cs = getComputedStyle(box);
+    const fit = wrap => {
+      // 먼저 크게(원래 크기의 2.5배, 단 사진 원본 픽셀 폭 이하) 키운 뒤 칸에 맞을 때까지 줄인다 → 남는 공간 없이 채움
+      imgs.forEach((im, k) => { im.style.width = orig[k][0]; im.style.height = orig[k][1]; });
+      const w0 = imgs.map(im => im.getBoundingClientRect().width);
+      imgs.forEach((im, k) => { im.style.height = 'auto'; im.style.width = Math.min(im.naturalWidth, w0[k] * 2.5) + 'px'; });
+      box.style.flexWrap = wrap ? 'wrap' : 'nowrap';
+      for (let k = 0; k < 40; k++) {
+        const aw = box.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+        const ah = box.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
+        let L = 1e9, R = -1e9, T = 1e9, B = -1e9;
+        box.querySelectorAll(':scope > *').forEach(c => { const q = c.getBoundingClientRect(); L = Math.min(L, q.left); R = Math.max(R, q.right); T = Math.min(T, q.top); B = Math.max(B, q.bottom); });
+        const f = Math.min(1, aw / (R - L), ah / (B - T));
+        if (f > 0.995) break;
+        imgs.forEach(im => { const w = im.getBoundingClientRect().width; im.style.height = 'auto'; im.style.width = (w * Math.max(f, 0.93) * 0.995) + 'px'; });
+      }
+      return imgs.reduce((a, im) => { const q = im.getBoundingClientRect(); return a + q.width * q.height; }, 0);
+    };
+    const a1 = fit(false), a2 = imgs.length > 2 ? fit(true) : 0;
+    if (a1 >= a2) fit(false);
+  });
+  document.body.dataset.fit = '1';
+});
+</script>
 </body></html>
