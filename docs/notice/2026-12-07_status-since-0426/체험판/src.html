@@ -232,7 +232,9 @@ const R = {
   sec4Person: [326, 198, 42, 26], sec4P: [14, 186, 363, 206], sec5: [14, 186, 363, 218], sec6b: [14, 413, 363, 218], sec7: [14, 627, 363, 109], sec7Nat: [272, 636, 36, 28], sec7N: [14, 499, 363, 237],
   vtsZ86: [120, 290, 270, 190], vtsZ10: [110, 285, 280, 160],
   gpsBtnZ: [66, 60, 48, 42], gpsBtnV: [66, 55, 48, 42], gpsToastZ: [97, 662, 195, 42], gpsToastV: [97, 702, 195, 42], gpsDotZ: [160, 380, 60, 70], gpsDotV: [160, 404, 60, 70],
-  statCard: [14, 322, 362, 264], statTabRow: [14, 266, 362, 40], statTab: { trend: [20, 270, 72, 32], month: [98, 270, 56, 32], hourly: [160, 270, 66, 32], weekday: [234, 270, 60, 32], org: [300, 270, 72, 32] },
+  // 그래프 탭 줄 — 사진에서 파란 탭을 픽셀로 잰 값(12. 8.). 「연도별」 사진만 정보창이 7px 덜 내려가 찍혀 따로 둔다(전에는 한 벌로 써서 다른 탭 사진에서 네모가 어긋났다)
+  statCard0: [14, 315, 362, 264], statTabRow0: [14, 269, 362, 35], statCard: [14, 322, 362, 264], statTabRow: [14, 276, 362, 35],
+  statTab: { trend: [18, 273, 71, 28], month: [89, 280, 70, 28], hourly: [160, 280, 70, 28], weekday: [230, 280, 71, 28], org: [301, 280, 71, 28] },
   chipsTop: [20, 250, 354, 56], chipPerson: [282, 250, 92, 56], chipFilter: [20, 318, 354, 28],
   terrTog2: [12, 105, 140, 56], terrFar: [176, 444, 48, 48], terrMk2: [174, 422, 42, 42], terrLb: [146, 386, 98, 36], terrPop: [28, 200, 334, 530],
   banTog2: [12, 105, 132, 52], banZ13: [170, 386, 70, 116], banPop: [26, 130, 338, 520],
@@ -783,9 +785,9 @@ ${tile('모델 경로', '유럽 <b>ECMWF</b>', '유럽중기예보센터 컴퓨�
     tx: `<ul><li>맨 위 칸 — <b>전체 · 선박사고 · 인명사고</b> 건수와 비율(이 칸은 전체 272건 · 선박 89.0% · 인명 11.0%)</li><li><b>추세 요약</b> — 가장 많이 난 해, 특보 중에 난 사고, 사고 유형 구성</li><li>그 아래 <b>사고유형 · 기간 · 관할서 · 특보</b>로 걸러 볼 수 있어요</li></ul>` },
   { tag: 'result', label: '그래프 5가지', view: { run: async P => {
       // 누른 탭이 어둡게 가려지지 않도록 탭 줄 전체도 밝힌다(사용자 의견 12. 8.: 「클릭된 버튼이 잘 보이도록」) · 말풍선은 누른 탭 위에
-      P.photo('e_b_stat_trend'); await P.wait(300); P.spot([R.statTabRow, R.statCard]); P.tip(R.statTab.trend, '연도별', 'up'); await P.wait(700);
-      await autoTaps(P, [[R.statTab.month, 'e_b_stat_month', [R.statTab.month, '월별']], [R.statTab.hourly, 'e_b_stat_hourly', [R.statTab.hourly, '시간대별 (선박사고만)']],
-        [R.statTab.weekday, 'e_b_stat_weekday', [R.statTab.weekday, '요일별']], [R.statTab.org, 'e_b_stat_org', [R.statTab.org, '관할서별']]], 1100); } },
+      P.photo('e_b_stat_trend'); await P.wait(300); P.spot([R.statTabRow0, R.statCard0]); P.tip(R.statTab.trend, '연도별', 'up'); await P.wait(700);
+      for (const [k, t] of [['month', '월별'], ['hourly', '시간대별 (선박사고만)'], ['weekday', '요일별'], ['org', '관할서별']]) {
+        await P.press(R.statTab[k]); P.photo('e_b_stat_' + k, true); P.spot([R.statTabRow, R.statCard]); P.tip(R.statTab[k], t, 'up'); await P.wait(1100); } } },
     h: '연도별 · 월별 · 시간대별 · 요일별 · 관할서별',
     tx: `<p>탭을 누를 때마다 같은 칸의 사고를 다른 기준으로 나눈 그래프가 나와요.</p>
 <ul><li><b>연도별</b> — 해마다 몇 건(해를 누르면 그해 월별)</li><li><b>월별 · 요일별</b> — 어느 달 · 어느 요일에 많은지</li><li><b>시간대별</b> — 몇 시에 많은지(발생 시각이 있는 선박사고만)</li><li><b>관할서별</b> — 어느 해양경찰서 관할에서 났는지</li></ul>
