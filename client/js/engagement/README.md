@@ -7,7 +7,7 @@
 
 | 파일 | 역할 | 주요 함수 |
 |------|------|-----------|
-| `report_user.js` | 사용자 제보 기능 (제보 작성, 답변 팝업, 차단 상태 확인) | `escapeHTML`, `getDeviceId`, `initReport`, `updateReportBadge`, `showAppBlockedScreen`, `renderAttachPreviews` |
+| `report_user.js` | 「관리자와 대화」 사용자 화면(2026-12-08, 종전 제보 작성·답변 팝업을 대신함) — 머리 봉투 단추로 여는 1:1 대화방(`#report-modal`): 주제 꼬리표(오류 제보·기능 건의·기타 문의)·내 메시지 읽음/안 읽음·「새 메시지」 줄·날짜 칸·사진 한 번에 3장(각 100KB 이하로 자동 축소)·방을 보는 동안만 5초마다 새 메시지 확인·제보 차단이면 입력 잠금(기록은 보임)·관리자가 종료한 방 안내. 봉투 단추 빨간 숫자(사용자=안 읽은 관리자 메시지 `/api/admin-chat/unread`, 관리자 모드=대화 답장 필요+댓글 신고 대기). 푸시 눌러 `?popup=admin_chat` 로 들어오면 대화방을 바로 연다. 차단 여부 확인·앱 차단 화면은 그대로. 서버 `local_server/routes/admin_chat.js` · 시험 `test_admin_chat.js` | `getDeviceId`, `initReport`, `updateReportBadge`, `refreshAdminChatBadge`, `openReportModal`, `loadRoom`, `poll`, `sendMessage`, `addPhotos`, `showAppBlockedScreen` |
 | `survey_user.js` | 사용자 설문조사 팝업 (앱 접속 시 자동 표시, 완료 시 재표시 방지). **이 기기에서 앱을 3번째 이상 켰을 때만 띄운다**(2026-12-05 — 실행 횟수 localStorage `seagnal_launch_count`, 같은 실행은 sessionStorage 로 한 번만 셈. 이전 실행은 기록이 없어 업데이트 뒤부터 센다. 시험 `test_survey_launch`) | `getDeviceId`, `isSurveyDone`, `markSurveyDone`, `countLaunch`, `triggerNoticeAfterSurvey`, `initSurveyCheck`, `showSurveyInvitePopup` |
 
 ## 로드 순서

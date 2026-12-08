@@ -285,6 +285,7 @@ app.use(require('./routes/bulletin_watch'));  // 통보문 관찰기 기록 내�
 app.use(require('./routes/admin'));
 app.use(require('./routes/survey'));
 app.use(require('./routes/report'));
+app.use(require('./routes/admin_chat'));  // 관리자와 대화(1:1 채팅) — 옛 제보 자리. report.js 다음(차단 확인 함수를 쓴다)
 app.use(require('./routes/version'));
 app.use(require('./routes/fishing'));  // 바다낚시 지수 API
 app.use(require('./routes/typhoon'));  // 태풍 통보문/예보 API (방재기상플랫폼 기반)
@@ -370,13 +371,14 @@ cron.schedule('5 0 * * *', () => {
     cloudBackup.performBackup();
 }, { timezone: 'Asia/Seoul' });
 
-// 매일 KST 00:01 에 제보 데이터 정리 + 조석 일일 카운트 리셋 + 만료 차단 해제
+// 매일 KST 00:01 에 관리자와 대화 1년 지난 메시지 정리 + 조석 일일 카운트 리셋 + 만료 차단 해제
 cron.schedule('1 0 * * *', () => {
-    console.log('⏰ [Daily Schedule] 제보/차단/조석 일일 정리 작업을 시작합니다.');
+    console.log('⏰ [Daily Schedule] 대화/차단/조석 일일 정리 작업을 시작합니다.');
     try {
         const reportRouter = require('./routes/report');
-        if (reportRouter.cleanupExpiredReports) reportRouter.cleanupExpiredReports();
         if (reportRouter.cleanupExpiredBlocks) reportRouter.cleanupExpiredBlocks();
+        // 관리자와 대화 — 1년 지난 메시지 정리(옛 제보 1년 보관 규칙을 그대로 잇는다)
+        require('./routes/admin_chat').cleanupExpiredChats();
     } catch (e) { console.error('제보 정리 오류:', e.message); }
     try {
         const tideRouter = require('./routes/tide');

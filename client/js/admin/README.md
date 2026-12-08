@@ -17,7 +17,8 @@
 | `admin_bulletin_watch.js` | 관리자 → 특보 관리 → 「통보문 관찰」 탭 — 방재기상플랫폼 통보문 관찰기록 내려받기, 참고사항 AI 실시간 해석 기록 내려받기(2026-11-16 — `services/bulletin_ai_live.js`), ~~참고사항 AI 시험 시작·멈춤·결과 내려받기~~(2026-12-07 화면에서 삭제 — 아래 「관리자 센터 정리」), **「특보 기준」 스위치**(2026-11-30 — 앱 특보현황·푸시를 MMIS / 통보문 중 어느 자료로 낼지. 지금 기준·**지금 MMIS와 통보문이 다른 곳(「MMIS와 상이 N개소」 — 메인 화면 [MMIS][통보문] 버튼을 없애며 이 칸으로 옮김)**·잠김·최근 보낸 푸시 표시, 바꾸기 전 확인 창. 서버 `services/warning_source.js`·`bulletin_live.js`, 설계 `local_server/services/bulletin_live.design.md`) | `renderBulletinWatchAdminTab`, `sourceText`, `diffText`, `refreshSource`, `sourceAction` |
 | `admin_bulletin_decide.js` | 관리자 → 특보 관리 → 「통보문 관찰」 탭 맨 위 「⚠ 관리자 확인 필요」 상자(2026-12-01 — 참고사항 AI 가 확인 필요로 넘긴 통보문 목록: 머리에 마지막 해석·수신 시각과 경고 셋, 결정 대기 → 결정함 → 접힌 나머지)와 건 화면(겹쳐 뜨는 창: **맨 위 「통보문과 지금 앱 견주기」**(통보문이 말하는 것 / 지금 앱에 보이는 것 / 같습니다·다릅니다 — 2026-12-08) · 문제의 문장 · 통보문 원문 · 구역별 생애주기 표 · 해역·조치·일시 고르기 → 미리보기 → 반영 / **조치 필요 없음**(손대지 않고 목록에서 내림 — 종전 밑줄 글씨 「반영 안 함」을 같은 크기의 버튼으로, 앱이 이미 통보문대로면 초록으로 맨 위) / 되돌리기). 반영은 저장만 하며 앱 화면·알림은 다음 분에 나간다. 서버 `services/bulletin_admin_decide.js`(`/api/admin/bulletin-decide/*`), 설계 `local_server/services/bulletin_admin_decide.design.md`, 검사 `test_bulletin_decide_ui.js` | `mount`, `listHtml`, `commonActions`, `kstMs`, `buildBody`, `openItem`, `renderForm`, `pvHtml`, `cmpHtml`, `footHtml` |
 | `admin_location_status.js` | (역할 헤더 없음 — STEP 6 에서 작성 필요) | `readPrefFirst`, `readPos`, `fmtAgo`, `fmtAbs`, `esc`, `seaLandOf` |
-| `admin_report.js` | 관리자 제보 관리 + 차단 관리 UI | `escapeHTML`, `_reportDisplayName`, `loadReportList`, `renderReportList`, `_loadCommentReportList`, `_renderCommentReportList` |
+| `admin_report.js` | 관리자 → 제보·신고 탭 틀(하위 탭 「관리자와 대화」·「댓글 신고」) + 댓글 신고 + 차단 관리 + 차단 창(`_blockReportUser` — 대화방·댓글 신고가 함께 씀). 2026-12-08 옛 「기능 제보」 목록·상세·답변·삭제를 지우고 그 자리를 `admin_chat.js` 에 넘겼다 | `escapeHTML`, `_reportDisplayName`, `renderUnifiedReportContent`, `_refreshAdminChatBadge`, `_loadCommentReportList`, `_blockReportUser`, `renderUnifiedBlockContent` |
+| `admin_chat.js` | 관리자 → 제보·신고 → 「관리자와 대화」(2026-12-08) — 사용자별 대화방 목록(전체·안 읽음·답장 필요·종료됨 · 검색 · 5초마다 새로 받기)과 대화방(안 읽은 줄 · 내 답장 읽음/안 읽음 · 사진 3장씩 100KB 축소 · 「푸시도 보내기」 기본 켬 · [차단] · [종료]). 서버 `local_server/routes/admin_chat.js` | `renderAdminChatList` |
 | `admin_survey.js` | 통합 관리자 센터 - 설문조사 탭 UI (생성/현황/결과분석/이력관리) | `renderUnifiedSurveyContent`, `escSvAttr`, `renderSurveyCreateTab`, `renderQuestionsList`, `renderSurveyStatusTab`, `_reloadSurveyStatusKeepPage` |
 | `admin_trigger.js` | 관리자 트리거(15회 클릭), 공지/점검/오류 팝업 | `initAdminTrigger`, `checkNoticeStatus`, `showAdminNoticeModal`, `loadPromoListForNoticeLegacy`, `requestNoticeUpdate`, `showNoticePopup` |
 | `cctv7.js` | (역할 헤더 없음 — STEP 6 에서 작성 필요) | `toggleCctvEditMode`, `handleCctvEditClick`, `_selectEditFeature`, `_moveSelectedFeature`, `_clearEditSelection`, `_updateEditPanel` |
@@ -162,6 +163,29 @@ index.html 의 script 태그 순서를 따름 — 변경 금지 (번들러 없�
 - 이 파일들의 호출처: `admin_collect.js`(공지 저장·삭제, 게시판 추가·순서·삭제, 게시글 삭제) · `admin_trigger.js`(공지 등록·내림) · `notice/board/promo.js`(게시글 저장·삭제, 첨부 올리기).
 - 공지 저장(`saveNoticeUnified`)·게시판 순서 바꾸기는 종전에 실패해도 아무 표시가 없었다 → 거절되면 알림을 띄운다.
 - 상세·주의(배포 전부터 켜 둔 앱)와 시험은 `client/js/notice/board/README.md` 의 「쓰기는 관리자만」 줄.
+
+## 제보 → 「관리자와 대화」(1:1 대화) (2026-12-08 — 사용자 확정 시안대로)
+
+- **무엇이 바뀌었나**: 사용자가 봉투 단추로 보내던 「제보」와 관리자 「답변 팝업」이 없어지고, 사용자(기기)마다 대화방 하나가 생겼다.
+  사용자 화면 `engagement/report_user.js` · 관리자 화면 `admin_chat.js`(제보·신고 탭의 첫 하위 탭) · 서버 `local_server/routes/admin_chat.js`.
+- **사용자 확정 사항**: 이름 「관리자와 대화」 · 사용자별 방 하나 · 새 메시지는 방(관리자는 목록·방)을 보는 동안만 5초마다 확인(앱을 닫거나 뒤로 보내면 멈춘다) ·
+  사람마다 파일 하나로 저장 · 사진 한 번에 3장(각 100KB 이하로 자동 축소, 총 개수 제한 없음) · 관리자 답장 「푸시도 보내기」 기본 켬, 사용자가 보내면 매번 관리자에게 푸시 ·
+  [종료]는 관리자 정리용(누가 새로 쓰면 다시 열린다) · 목록 필터 전체/안 읽음/답장 필요/종료됨 · 새 답 알림 = 푸시 + 봉투 단추 빨간 숫자 + 방 안 「새 메시지」 줄 · 옛 답변 팝업 삭제 ·
+  지난 제보는 대화 기록으로 옮김(원본 `reports.json` 은 지우지 않고 둔다).
+- **옛 제보 옮기기**: 서버가 처음 뜰 때 한 번(`migrateReportsOnce` — 표식 파일 `data/admin_chat/_migrated_reports.json`). 제보 하나 = 사용자 메시지(제목+내용·주제·첨부 사진 복사) + 관리자 답변 + 사용자 추가 글 + 추가 답변, 시각 순.
+- **관리자 열쇠**: `/api/admin-chat/rooms…`·`pending-count` 는 관리자 열쇠가 필요하다 — `admin.js` fetch 래퍼가 `admin-chat` 경로에 붙인다. 사진은 `<img>` 로 불러 머리글을 못 붙이므로 맞히기 어려운 이름(24자리)으로 연다.
+- **없어진 것**: 옛 `/api/reports…` 주소 전부 · 제보 삭제/일괄 삭제(대화방 지우기 기능은 없다) · 제보 목록 화면(`loadReportList` 등).
+- **같이 고친 원래 결함(독립 확인)**: 차단 창·차단 목록이 기기 ID(사용자가 보내는 아무 글)를 `onclick` 안에 그대로 끼워, 따옴표가 든 기기 ID 로 관리자 화면에서 글이 코드로 실행될 수 있었다 → 끼우지 않고 담아 둔 값을 읽는다(`_blockTargetId`·`data-dev`).
+- **독립 검토(다른 에이전트, 재현)에서 나와 고친 것**:
+  ① 공개 댓글 목록(`GET /api/comments`)이 작성자 기기 번호를 그대로 돌려줘, 그 번호로 남의 대화방을 읽고·대신 쓰고·읽음 처리할 수 있었다(대화 주소는 기기 번호만 자격으로 본다)
+     → 목록에서 기기 번호를 빼고 「내 댓글인가」(`isMine`)만 준다(`routes/comment.js` · `notice/comments/promo_comment2.js`).
+  ② 옛 제보 옮기기가 중간에 실패한 뒤 다시 돌면 읽음 번호가 메시지 수보다 커져 다음 관리자 답장이 안 읽음으로 안 잡혔다 → 지난번 몫 번호를 빼고 다시 매긴다.
+  ③ 「앱 차단」 기기도 서버로 직접 보내면 글이 들어가고 관리자 푸시가 갔다(옛 제보 접수는 막았다) → 앱 차단도 대화를 막는다(`routes/report.js getActiveReportBlock`).
+  ④ 사용자가 답장 푸시를 누르면 앱이 떠 있어도 시작 화면부터 다시 떴다 → 대화방만 연다(`capacitor-plugins.js`).
+  ⑤ 대화방을 닫았다 바로 열 때 늦게 온 옛 응답이 끼어드는 것 · 도배 막기 기록이 계속 쌓이는 것.
+- **알고 남긴 것(사용자 판단 필요)**: 기기 번호가 곧 열쇠인 구조 자체(기기마다 비밀 열쇠를 따로 두는 것이 근본 해결) · 기기 번호를 바꿔 가며 보내면 관리자 푸시를 여러 번 받을 수 있음(사용자 확정이 「매번 푸시」) ·
+  옛 `reports.json`·`uploads/reports` 는 1년 보관 정리 대상에서 빠짐(원본 보존 결정) · 댓글 목록 `?admin=true` 가 열쇠 없이 지운 댓글 원문을 돌려줌(원래 있던 것).
+- **시험**: `local_server/scripts/test_admin_chat.js`(서버·옮기기·사진·차단·종료·지우기·화면 연결) · `test_report_admin_guard.js`(옛 주소 404·열쇠·기기 ID 끼우기 없음) · `test_admin_tidy.js`.
 
 ## 관리자 센터 정리 (2026-12-07 — 여러 관점 검토 뒤 사용자 지시)
 사용자 원문: 「장부, 특보수정, 통보문 관찰 ai 시험 기능은 삭제, 단, 전체적으로 다른 기능과 연계가 되어있는지를 사전에 확인하며 문제발생가능성을 확인할것.」 · 「1번 표 전체부터와 위에서 언급한 삭제 부분부터 시작.」

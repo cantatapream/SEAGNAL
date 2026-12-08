@@ -140,7 +140,11 @@ router.get('/api/comments', (req, res) => {
         });
     }
 
-    res.json(postComments);
+    // ★2026-12-08 기기 번호(deviceId)는 내보내지 않는다 — 누구나 부르는 목록이라, 그 번호 하나로 남의
+    //   「관리자와 대화」 방을 읽고·대신 쓰고·읽음 처리할 수 있었다(대화 주소는 기기 번호만 자격으로 본다 · 독립 검토 재현).
+    //   화면은 「내 댓글인가」만 알면 되므로 그 답(isMine)만 붙인다. 관리자는 작성자 기기를 /api/admin/comment-author 로 받는다.
+    //   [연계] client/js/notice/comments/promo_comment2.js renderCommentItem · routes/admin_chat.js
+    res.json(postComments.map(({ deviceId, ...rest }) => ({ ...rest, isMine: !!requestDeviceId && deviceId === requestDeviceId })));
 });
 
 // ============================================================================

@@ -162,7 +162,8 @@ window.fetch = function adminAwareFetch(input, init) {
     const isContentWriteApi = (method === 'POST' || method === 'DELETE') && sameOrigin && /(?:^|\/)api\/(?:promo|notices?|boards|upload|upload-file)(?:\/[^\/]+)?$/.test(url.split(/[?#]/)[0]);
     // ★2026-12-07 제보·댓글 신고·차단 주소 중 관리자만 쓰는 것이 관리자 확인을 받게 됐다(routes/report.js · comment_report.js).
     //   사용자가 쓰는 길(제보 접수·내 제보·차단 여부 확인·건수)에도 붙지만, 그 길은 열쇠를 보지 않아 해가 없다.
-    const isReportAdminApi = sameOrigin && /(?:^|\/)api\/(?:reports|comment-reports|blocks)(?:\/|$)/.test(url.split(/[?#]/)[0]);
+    // ★2026-12-08 「관리자와 대화」(/api/admin-chat/…) 도 같은 줄에 넣었다 — 대화 목록·대화방·답장·종료·건수는 관리자 열쇠가 있어야 한다(routes/admin_chat.js).
+    const isReportAdminApi = sameOrigin && /(?:^|\/)api\/(?:reports|comment-reports|blocks|admin-chat)(?:\/|$)/.test(url.split(/[?#]/)[0]);
     const isAdminApi = url.indexOf('/api/admin/') !== -1 || url.indexOf('/api/surveys/backup/') !== -1 || isPushAdminApi || isContentWriteApi || isReportAdminApi;
     const isExempt = isAdminApi && (
         url.indexOf('/api/admin/login') !== -1 ||
