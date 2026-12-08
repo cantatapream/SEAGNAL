@@ -34,10 +34,8 @@ print('done')
 
 # v3(2026-12-08): 남은 기능(헤드업 ~ 뉴스·어황) — WebP 로 넣어 파일 크기를 줄인다(PC 브라우저는 모두 연다)
 FULL = {  # 운영 앱 전체 화면(390×844, 2배) — 2026-12-08 촬영
-    'd_sheet': 'O1_sheet', 'd_tide': 'O2b_tide', 'd_tidewin': 'O2b_tide_win',
-    'd_risk': 'V2_risk', 'd_accship': 'V2_accShip', 'd_accstat': 'V2_accStat', 'd_acccell': 'V2_accStat_cell',
-    'd_terr': 'V2_terr', 'd_ban': 'V2_ban', 'd_navw': 'O5_navw', 'd_vts': 'V_vts', 'd_mud': 'V2_mud',
-    'd_scuba': 'V2_scuba', 'd_flat': 'V2_flat', 'd_swell': 'V2_swell',
+    # (v4 에서 조석 · 사고 · 위험지형 · 금지구역 · 항행경보 · 갯벌 · 스쿠버 · 갯벌체험 화면은 아래 V4 촬영본으로 바꿔 뺐다)
+    'd_sheet': 'O1_sheet', 'd_risk': 'V2_risk', 'd_vts': 'V_vts', 'd_swell': 'V2_swell',
     'd_news': 'N1_news', 'd_newsopen': 'N2_news_open', 'd_fish': 'N3_fish', 'd_notice': 'N4_notice',
     'd_fcst': 'W1_forecast', 'd_alert': 'W3_alert',
 }
@@ -47,6 +45,23 @@ for k, f in FULL.items():
 # 앱 공지사항에 올린 사진 · 붙임2 에 실은 자른 사진(붙임2/img) — 화면 위에 띄우는 카드로 쓴다
 B2 = os.path.join(os.path.dirname(OUT), '../붙임2/img/')
 for f in ['1_headsup', '1_update', '2_esc_badge', '2_esc_box', '2_summary', '2_zone_map', '2_zone_cards', '3_wx_old',
-          '3_vsby_map', '3_vsby_pop', '3_sat', '3_risk_sheet', '3_zone_popup', '4_fish_view', '4_notice_post']:
+          '3_vsby_map', '3_vsby_pop', '3_sat', '3_risk_sheet', '3_zone_popup', '4_fish_view']:
     Image.open(B2 + f + '.jpg').convert('RGB').save(os.path.join(OUT, 'p' + f + '.webp'), quality=75, method=6)
 print('v3 done')
+
+# v4(2026-12-08 오후): 사용자 피드백 반영 — 누르면 확대·팝업까지 실제로 따라가며 찍은 화면들.
+# 해양안전정보 화면은 앱에서 위성지도 배경으로 열리지만, 촬영 환경에서 위성지도 그림을 받지 못해(검게 나옴)
+# 배경을 「기본맵」으로 바꿔 찍었다. 키 이름 = e_ + 촬영 파일명(소문자).
+V4 = ['B_acc0', 'B_acc1', 'B_acc2', 'B_acc3', 'B_acc4', 'B_acc5', 'B_acc6', 'B_acc7', 'B_acc_pop',
+      'B_stat0', 'B_stat_sheet', 'B_stat_trend', 'B_stat_month', 'B_stat_hourly', 'B_stat_weekday', 'B_stat_org', 'B_stat_chip_hk', 'B_stat_chip_person',
+      'B_terr_far', 'B_terr0', 'B_terr_pop', 'B_ban_zoom', 'B_ban_z13', 'B_ban_pop',
+      'B_nav0', 'B_nav_zoom', 'B_nav_pop', 'B_nav_t360', 'B_nav_t720', 'B_nav_t1380',
+      'B_mud0', 'B_mud1', 'B_mud2', 'B_mud3', 'B_mud4', 'B_mud5',
+      'C_scuba0', 'C_scuba_pop', 'C_flat0', 'C_flat_pop',
+      'T2_map13', 'T2_win', 'T2_fav', 'T2_month', 'T2_month_open', 'T2_map13fav', 'T2_favmap', 'T2_menu', 'T2_menu_on', 'T2_favonly',
+      'X_basemenu', 'N5_post']
+if __name__ == '__main__' and 'v4' in sys.argv:
+    for f in V4:
+        im = Image.open(RAW + f + '.png').convert('RGB').crop((0, 0, 780, 1688))
+        im.save(os.path.join(OUT, 'e_' + f.lower() + '.webp'), quality=66, method=6)
+    print('v4 done', len(V4))
