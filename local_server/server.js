@@ -309,7 +309,6 @@ app.use(require('./routes/swell_smallzone'));// 소해구별 너울 위험등급
 app.use(require('./routes/tide_field'));    // 서해·남해 물빠짐(갯벌 노출) 예측 API (Phase 2)
 app.use(require('./routes/hazard_rocks'));  // 간출암 잠김경고 API (3시간 이내 잠기는 암초)
 app.use(require('./routes/navigational_warning'));  // 항행경보 현황 API (국립해양조사원)
-app.use(require('./routes/assistant'));     // AI 음성/텍스트 비서 (자연어 질문 → 실데이터 답변)
 app.use(require('./routes/legal'));          // 해양법령 챗봇 — 관리자 리뷰 검증 API + 현 DB 답변
 app.use(require('./routes/fishcond'));      // 뉴스·공지·어황 탭 — 국립수산과학원 어황정보 목록·PDF·쪽 그림 (services/fishcond_collector 가 받아 둠)
 app.use(require('./routes/news'));          // 뉴스·공지·어황 탭 — 오늘의 뉴스 카드·보관 날짜·펼친 횟수 (services/news_collector 가 매시 모음)
@@ -330,8 +329,7 @@ app.use(require('./routes/news'));          // 뉴스·공지·어황 탭 — �
 //   실제로 어긋난 것(코드를 읽어 확인한 범위):
 //     · 구독자 스냅샷 — "하루가 끝나기 직전의 수"를 남기려던 것인데 오후 2시 55분 값을 남겼다.
 //     · 클라우드 백업 — 자정 직후가 아니라 오후 3시 5분에 돌았다.
-//   반대로 **어긋나지 않은 것**도 있다. 조석 일일 카운트 정리는 `getTodayKST()` 로 날짜를 보고
-//   지난 날짜만 지우므로, 도는 시각이 달라도 사용자의 하루 할당량은 KST 자정에 바뀐다.
+//   반대로 **어긋나지 않은 것**도 있다. (조석 일일 카운트 정리도 그랬다 — 하루 한도와 함께 2026-12-08 삭제)
 //   제보·차단 만료 정리도 만료시각 기준이라 도는 시각이 결과를 바꾸지 않는다.
 //   그래도 넷 다 바로잡는다 — 주석이 말하는 시각과 실제가 다르면 다음 사람이 또 틀린다.
 //   이제 **식을 KST 로 적고 시간대도 명시**한다 — 어느 쪽으로 읽히든 같은 시각이 되게.
@@ -383,10 +381,6 @@ cron.schedule('1 0 * * *', () => {
         //   차단 정리가 실패해도 사진 정리는 돌게 따로 감싼다(독립 검토).
         require('./routes/admin_chat').cleanupOldChatPhotos();
     } catch (e) { console.error('대화 사진 정리 오류:', e.message); }
-    try {
-        const tideRouter = require('./routes/tide');
-        if (tideRouter.resetDailyTideUsage) tideRouter.resetDailyTideUsage();
-    } catch (e) { console.error('조석 카운트 리셋 오류:', e.message); }
 }, { timezone: 'Asia/Seoul' });
 
 // ── AI 챗봇(해양법령) 새벽 점검 — 매일 03:00 KST, **하루 하나씩 돌려 가며** (2026-11-16 사용자 확정) ──

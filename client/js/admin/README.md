@@ -307,3 +307,31 @@ index.html 의 script 태그 순서를 따름 — 변경 금지 (번들러 없�
   ⚠이 README 의 앞선 판에 「목록은 알림 탭 → 오류 로그에 있다」고 적었던 것은 틀렸다(이름이 비슷한 두 함수를 혼동).
   열리지 않는 목록 코드(`renderErrorListTab`·`showCollectFailureAlert` 일대)는 이번에 지우지 않았다 — 남은 죽은 코드다.
 
+
+## 4차 정리 (2026-12-07) — 수집 오류 다시 붙임 · 휴대폰 한 줄 메뉴 · AI 비서 삭제
+
+> 사용자: 「추천대로, AI 비서 안씀 없애도됌. 다만 다른 곳에 영향을 미치는 코드가 있는지 여부 확인 필요.」
+
+- **수집 오류 목록**: 특보 관리 탭의 상위 탭 「수집 오류」(`error-list`) → `renderErrorListTab`.
+  검토 필요·재시도 중·수집 실패·dmdw 오류 네 묶음. 2026-11-15 뒤로 들어갈 길이 없었는데 서버는 계속 기록하고 있었다.
+  「오류 로그」(`error-log`, 의심 사례 결정 — `renderErrorLogTab`)와는 **다른 화면**이다. 둘이 자동 새로고침 타이머 하나를 같이 쓴다.
+  다른 상위 탭으로 옮기면 `_errorListSeq` 를 올려, 늦게 온 응답이 새 탭 화면을 덮지 않게 한다.
+- **휴대폰 한 줄 메뉴**: 화면 폭 768px 이하에서 메인 메뉴 15개를 한 줄로 두고 옆으로 민다(`style.css` — `.unified-admin-main-tabs`).
+  종전에는 여러 줄로 쌓여 화면의 절반 넘게 차지했다. 고른 메뉴는 `switchUnifiedAdminTab` 이 보이는 곳으로 당겨 온다. 넓은 화면은 종전대로다.
+- **AI 비서 삭제**: AI 탭의 「AI 비서」 하위 탭 → 「AI 사용량」(`renderAiUsageSubtab`). Gemini 호출량·위치 권한 상자만 남기고
+  테스트 호출·대화 내역은 지웠다(서버 `/api/admin/assistant-log` 도). 지운 것·남긴 것 전체는 `client/js/assistant/README.md`.
+- 검사: `local_server/scripts/test_admin_menu_errlist.js`.
+
+## 「조석 조회 차단」 목록 삭제 · 차단 관리 단추 모양 (2026-12-08)
+
+> 사용자: 「과정에서 깨진 부분은 앱 디자인에 맞게 수정해주고, 조석 조회 차단 부분은 더이상 사용되지 않으니 관련 코드를 삭제해줘.」
+
+- **지운 것**: 차단 관리 탭의 「조석 조회 차단」 단추·목록, 서버 차단 유형 `tide`(`routes/report.js` — 등록·조회·해제·확인 응답의 `tideBlocked`),
+  조석 조회가 한도를 넘으면 차단 목록에 자동으로 적던 것(`routes/tide.js`). 옛 `blocks.json` 에 남은 `tideBlocks` 는 읽을 때 버린다.
+- **조석 하루 조회 한도(15회)도 삭제** — 사용자 「조석 하루 한도 없애자.」(같은 날 뒤이은 결정). `routes/tide.js` 의 횟수 세기·429 응답,
+  `server.js` 자정 정리, `server_config.js` `FILES.TIDE_USAGE`, 이용 안내의 「하루 15회까지」 문장을 지웠다.
+  운영 볼륨의 `tide_usage.json` 은 더 읽지도 쓰지도 않는다(남아 있어도 해가 없다). ⚠이제 한 기기가 조석 조회를 몇 번이든 부를 수 있다 —
+  같은 격자·날짜는 서버 캐시가 받지만, 새 격자마다 국립해양조사원 호출이 생긴다.
+- **단추 모양**: `.report-filter-btn` 등은 제보 탭을 그릴 때만 `<style id="report-admin-styles">` 로 붙었다. 차단 관리 탭을 먼저 열면
+  브라우저 기본 회색 단추로 보였다 → `_ensureReportAdminStyles()` 로 빼서 두 탭이 다 부른다.
+- 검사: `local_server/scripts/test_admin_menu_errlist.js` 5번.

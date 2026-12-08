@@ -1546,6 +1546,10 @@ reach_eval 20→**18** · xref 0. **기준선은 하나도 건드리지 않았�
 ## 작업 로그 (append-only · 최신이 위)
 > 형식: `### [YYYY-MM-DD HH:MM KST] 🟢착수 / ✅완료 — 제목` + 무엇을·어떻게·진행률·다음.
 
+### [2026-12-08 22:02 KST] ✅완료 — 관리자 센터 4차 뒤 — 본선 합침 · 조석 조회 차단 목록과 하루 한도 삭제 · 차단 탭 단추 모양
+①origin/main(제보 → 관리자와 대화 1:1 전환 등)을 작업 가지에 합쳤다 — 충돌 8곳(admin.js 머리말·index2 캐시 번호·test_push_route_auth·simulate 기준선·verify_all SUITES·HANDOFF·ARCHITECTURE·_RULES). ②사용자 「조석 조회 차단 부분은 더이상 사용되지 않으니 관련 코드를 삭제해줘」: 차단 관리 탭의 조석 조회 차단 단추·목록, 서버 차단 유형 tide·tideBlocked, 조석 조회의 차단 목록 자동 등록 삭제(옛 blocks.json 의 tideBlocks 는 읽을 때 버린다). ③사용자 「조석 하루 한도 없애자.」: routes/tide.js 횟수 세기·429, server.js 자정 정리, FILES.TIDE_USAGE, 이용 안내 「하루 15회까지」 문장 삭제. 이제 한 기기가 조석 조회를 몇 번이든 부를 수 있다(운영 볼륨 tide_usage.json 은 안 쓴다). ④차단 관리 탭을 먼저 열면 필터 단추가 기본 회색으로 보이던 것 — _ensureReportAdminStyles() 로 고침. ⑤사용자 질문 「제보 관리 탭 인터페이스를 1:1 대화에 맞게 바꿔야 하나」: 화면은 본선에서 이미 관리자와 대화·댓글 신고로 바뀌어 있다. 옛 이름 세 곳이 남았다 — 메인 메뉴 「제보 관리」(admin.js), 차단 유형 「제보 차단」(admin_report.js 필터·차단 창), 점검 기능 목록 「오류 제보 버튼」(admin.js). 바꿀지는 사용자 결정 대기 — 손대지 않았다. 확인: 본선 합친 뒤 verify_all 전체 통과(커밋 be99d94e0 기준), 로컬에서 같은 기기 17번 조석 조회 전부 200, 차단 탭 먼저 열어 단추 모양 확인. 눌러 보는 시안(관리자 센터 전체)을 사용자에게 아티팩트로 보냈다 — 저장소에는 넣지 않았다. 다음 할 일: 사용자가 머지를 지시하면 PR·머지. 이름 바꾸기는 답을 받은 뒤.
+
+
 ### [2026-12-08 16:40 KST] 🟢착수 — 관리자와 대화 — 화면 고침(키보드 때 상태표시줄 침범·관리자 머리줄 넘침·이름 안 보임)
 사용자 스크린샷 2장: ①사용자 대화방에서 입력칸을 누르면(키보드) 창이 상태표시줄까지 올라감 ②관리자 대화방 머리줄 단추가 좌우로 튀어나가고 상대 이름이 안 보임.
 
@@ -1735,6 +1739,14 @@ PR #1681(「이미 반영됨」을 날·시로 판정 + 건 화면 비교 칸·�
 
 ### [2026-12-06 13:04 KST] ✅완료 — 관리자 발송 이력 「격상 가능성」 칸 — 본선 반영·배포 확인 (PR #1663)
 본선 989d262ba(2026-12-06 12:59 KST 합침 · 전체 자동 검사 성공). 운영 서버 새로 켜짐 startedAt=2026-12-06T04:04:33.193Z(UTC). 운영이 내려주는 /js/push/alert_push.js 를 직접 받아 새 칸 줄(id:'escalation' · escalation_change 모음)이 있는 것을 확인. 못 본 것: 운영에서 격상 가능성 푸시가 아직 0건이라 실제 이력이 그 칸에 들어오는 것은 못 봄. 사용자 결정 대기: ①일부 해제·추가 발효·예비특보 분류도 칸에 넣을지 ②웹 브라우저 알림(구독 화면)을 만들지 — 네이버·다음 앱 안 브라우저에서 되는지는 문서로 확인 못 함(실기기 시험 필요), 브라우저마다 구독이 따로라 같은 휴대폰에서 중복 수신됨.
+### [2026-12-07 16:20 KST] ✅완료 — 관리자 센터 4차 — 수집 오류 다시 붙임 · 휴대폰 한 줄 메뉴 · AI 비서 삭제
+사용자 지시(「추천대로, AI 비서 안씀 없애도됌. 다만 다른 곳에 영향을 미치는 코드가 있는지 여부 확인 필요.」)대로 세 가지를 했다. ①특보 관리 탭에 「수집 오류」 상위 탭(error-list → renderErrorListTab)을 다시 붙였다 — 2026-11-15 뒤로 들어갈 길이 없었다. 그 탭이 열려 있을 때만 그리게 막았다(독립 검토 지적: 단추 처리 응답이 늦게 오면 다른 탭을 덮었다). ②768px 이하에서 메인 메뉴 15개를 한 줄로 두고 옆으로 민다(style.css) — 사용자 확인 대기(화면 사진 보냄). ③AI 비서 삭제: client/assistant.html·js/assistant/assistant.js·memory/, routes/assistant.js, services/assistant_log·user_memory·topic_embedding, /api/admin/assistant-log, phase0-gate 야간 예약. 남긴 것: js/assistant/assistant_deeplink.js(태풍 푸시·안드로이드 위치 태풍 알림이 /?assistant=ocean&layer=typhoon 을 쓴다 — 코드로 확인), /api/admin/gemini-status, 안드로이드 voice/·memory/, local_server/knowledge/ 자료. 이제 안 도는 수동 도구: knowledge/build_data_catalog.js · graph/build_graph.js · phases/*_runner.py(지운 파일·주소를 읽는다 — 자동으로 부르는 곳은 못 찾았다). 관리자 AI 탭 「AI 비서」 하위탭은 「AI 사용량」(Gemini 호출량·위치 권한만)으로 남겼다. 확인: verify_all 전체 통과(검토 수정 전 커밋 6d480b7e1 기준), 그 뒤 수정분은 관련 시험 6개(test_admin_menu_errlist 21건 포함)·simulate 통과, 로컬 390px 화면 확인. 독립 검토(sonnet) 1회 — 서버 기동·다른 기능 깨짐 없음. 다음 할 일: 사용자가 한 줄 메뉴를 확인하면 PR·머지(사용자 지시가 있을 때만). 상세: client/js/assistant/README.md · client/js/admin/README.md 「4차 정리」.
+
+
+### [2026-12-07 15:30 KST] 🟢착수 — 관리자 센터 정리 4차 — AI 비서 삭제·옛 오류 목록 다시 붙이기·메뉴 한 줄
+사용자 「추천대로, AI 비서 안씀 없애도됌. 다만 다른 곳에 영향을 미치는 코드가 있는지 여부 확인 필요.」 ①AI 탭의 AI 비서 화면 삭제 — 화면·서버 창구·서비스가 다른 기능과 엮였는지 먼저 전수 확인, 엮인 서버 부품은 남긴다 ②숨은 오류 목록(renderErrorListTab)을 알림 탭에 다시 붙이고 지금 자료로 그려지는지 확인 ③메뉴 15개를 한 줄로(옆으로 밀기) — 메뉴 방식은 내가 추천을 명시하지 않았으므로 「가」로 만들어 그림을 보여 주고 확인받는다. CCTV 작동현황은 PR 1679 로 머지됨.
+
+
 ### [2026-12-07 15:21 KST] ✅완료 — 관리자 센터 정리 3차 — CCTV 작동현황 하위 탭(옛 오류 목록 삭제는 보류)
 ①점검→데이터 수집현황에 「CCTV 작동현황」 하위 탭(admin_data_status.js renderCctvStatus → GET /api/cctv-status). 점검 기록 없음·70분 넘게 점검 없음·읽기 실패를 정상과 구분. 시험 test_cctv_status_admin 14 PASS(SUITES 등록), 운영 점검 결과를 넣어 실제 관리자 화면 확인, verify_all 최종 코드로 완주 '✅ 전체 검증 통과'. ②옛 오류 목록(admin.js renderErrorListTab 일대, 구역 439-558·1062-2068) 삭제는 보류 — 그 구역 이름 54개 중 구역 밖에서 쓰이는 것은 clearErrorListAutoRefresh·errorListAutoRefreshTimer·escapeHtml(다른 파일의 동명 함수) 뿐이라 지울 수는 있으나, 서버가 지금도 review_needed.json(report_alert_processor.js)·pending-retries·dmdw-errors 를 만들고 있어 볼 화면이 없는 상태다. 사용자에게 「다시 붙이기(권장)/삭제/그대로」 질문함. 운영 건수는 미확인(관리자 인증 필요). ③사용자 결정 대기: 숨은 오류 목록 처리 · 메뉴 15개가 휴대폰 화면 절반 이상 차지(가:한 줄 밀기/나:접이식/다:고정 해제) · AI 탭 기본 화면. 브랜치 푸시됨, 머지는 사용자 지시 대기.
 

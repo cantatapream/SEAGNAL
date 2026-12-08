@@ -73,7 +73,7 @@ const app = express();
 app.use(createRouter({ history, authorize: (req, res, next) => next() }));
 const admin = fs.readFileSync(path.join(ROOT, 'client/js/admin/admin.js'), 'utf8'),
     start = admin.indexOf('function renderAiForecastSubtab('),
-    end = admin.indexOf('// AI 비서 하위탭 —', start);
+    end = admin.indexOf('// AI 사용량 하위탭 —', start);
 app.get('/slice.js', (req, res) => res.type('js').send(admin.slice(start, end)));
 app.get('/style.css', (req, res) => res.sendFile(path.join(ROOT, 'client/style.css')));
 // 관리자 모달 본문과 같은 어두운 바탕 안에 그린다(모달의 고정 높이·등장 효과만 끈다).

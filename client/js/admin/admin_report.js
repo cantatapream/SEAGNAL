@@ -45,6 +45,29 @@ function _reportDisplayName(report) {
     return adj + noun + num;
 }
 
+/**
+ * 제보 관리·차단 관리 탭이 같이 쓰는 단추·카드 모양을 한 번만 붙인다.
+ * 예: _ensureReportAdminStyles() → <style id="report-admin-styles"> 가 없으면 head 에 붙인다.
+ * @returns {void}
+ * [연계] ← renderUnifiedReportContent · renderUnifiedBlockContent.
+ *   종전에는 제보 관리 탭만 붙여서, 차단 관리 탭을 먼저 열면 필터 단추가 브라우저 기본 회색 단추로 보였다(2026-12-08 사용자 지적).
+ */
+function _ensureReportAdminStyles() {
+    if (!document.getElementById('report-admin-styles')) {
+        const style = document.createElement('style');
+        style.id = 'report-admin-styles';
+        style.textContent = `
+            .report-filter-btn { background:rgba(255,255,255,0.05); border:1px solid rgba(255,255,255,0.1); color:#94a3b8; padding:6px 14px; border-radius:6px; font-size:0.75rem; cursor:pointer; transition:all 0.2s; }
+            .report-filter-btn.active { background:rgba(59,130,246,0.2); border-color:#3b82f6; color:#60a5fa; }
+            .report-item { background:rgba(255,255,255,0.03); border:1px solid rgba(255,255,255,0.06); border-radius:8px; padding:12px; cursor:pointer; transition:background 0.2s; }
+            .report-item:hover { background:rgba(255,255,255,0.06); }
+            .report-subtab-btn { background:rgba(255,255,255,0.05); border:1px solid rgba(255,255,255,0.1); color:#94a3b8; padding:8px 16px; border-radius:8px; font-size:0.8rem; cursor:pointer; transition:all 0.2s; flex:1; }
+            .report-subtab-btn.active { background:rgba(59,130,246,0.2); border-color:#3b82f6; color:#60a5fa; font-weight:600; }
+        `;
+        document.head.appendChild(style);
+    }
+}
+
 // ============================================================================
 // 1. 제보·신고 탭 렌더링 (하위탭: [관리자와 대화] / [댓글 신고])
 // ============================================================================
@@ -99,20 +122,7 @@ window.renderUnifiedReportContent = async function (body) {
         </div>
     `;
 
-    // 스타일 추가
-    if (!document.getElementById('report-admin-styles')) {
-        const style = document.createElement('style');
-        style.id = 'report-admin-styles';
-        style.textContent = `
-            .report-filter-btn { background:rgba(255,255,255,0.05); border:1px solid rgba(255,255,255,0.1); color:#94a3b8; padding:6px 14px; border-radius:6px; font-size:0.75rem; cursor:pointer; transition:all 0.2s; }
-            .report-filter-btn.active { background:rgba(59,130,246,0.2); border-color:#3b82f6; color:#60a5fa; }
-            .report-item { background:rgba(255,255,255,0.03); border:1px solid rgba(255,255,255,0.06); border-radius:8px; padding:12px; cursor:pointer; transition:background 0.2s; }
-            .report-item:hover { background:rgba(255,255,255,0.06); }
-            .report-subtab-btn { background:rgba(255,255,255,0.05); border:1px solid rgba(255,255,255,0.1); color:#94a3b8; padding:8px 16px; border-radius:8px; font-size:0.8rem; cursor:pointer; transition:all 0.2s; flex:1; }
-            .report-subtab-btn.active { background:rgba(59,130,246,0.2); border-color:#3b82f6; color:#60a5fa; font-weight:600; }
-        `;
-        document.head.appendChild(style);
-    }
+    _ensureReportAdminStyles();
 
     // [D-2] 진입 시 서브탭 상태를 복원한 값으로 동기화. (직전 기억 → 그 탭, 없으면 chat)
     _currentReportSubTab = initialTab;
@@ -591,12 +601,12 @@ window._confirmBlockUser = async function (deviceId) {
 // 4. 차단 관리 탭 렌더링
 // ============================================================================
 window.renderUnifiedBlockContent = async function (body) {
+    _ensureReportAdminStyles();
     body.innerHTML = `
         <div style="padding:15px;">
             <div id="block-filter-tabs" style="display:flex;gap:6px;margin-bottom:15px;flex-wrap:wrap;">
                 <button class="report-filter-btn active" data-bfilter="all" onclick="window._filterBlocks('all')">전체</button>
                 <button class="report-filter-btn" data-bfilter="report" onclick="window._filterBlocks('report')">제보 차단</button>
-                <button class="report-filter-btn" data-bfilter="tide" onclick="window._filterBlocks('tide')">조석 조회 차단</button>
                 <button class="report-filter-btn" data-bfilter="app" onclick="window._filterBlocks('app')">앱 차단</button>
             </div>
 
@@ -609,7 +619,7 @@ window.renderUnifiedBlockContent = async function (body) {
     await loadBlockList();
 };
 
-let _allBlocks = { reportBlocks: [], tideBlocks: [], appBlocks: [] };
+let _allBlocks = { reportBlocks: [], appBlocks: [] };
 let _currentBlockFilter = 'all';
 
 /**
@@ -625,7 +635,7 @@ async function loadBlockList() {
     } catch (e) {
         // ★조용히 넘어가지 않는다 (3-44). 「차단된 것이 없다」와 「못 받았다」를 화면에서 가른다(_loadFailHTML).
         console.warn('[관리자] 차단 목록 조회 실패:', e && e.message);
-        _allBlocks = { reportBlocks: [], tideBlocks: [], appBlocks: [] };
+        _allBlocks = { reportBlocks: [], appBlocks: [] };
         _blockLoadErr = (e && e.message) || '알 수 없는 오류';
     }
     renderBlockList();
@@ -644,9 +654,6 @@ function renderBlockList() {
     let items = [];
     if (_currentBlockFilter === 'all' || _currentBlockFilter === 'report') {
         items = items.concat((_allBlocks.reportBlocks || []).map(b => ({ ...b, type: '제보 차단', typeKey: 'report' })));
-    }
-    if (_currentBlockFilter === 'all' || _currentBlockFilter === 'tide') {
-        items = items.concat((_allBlocks.tideBlocks || []).map(b => ({ ...b, type: '조석 조회 차단', typeKey: 'tide' })));
     }
     if (_currentBlockFilter === 'all' || _currentBlockFilter === 'app') {
         items = items.concat((_allBlocks.appBlocks || []).map(b => ({ ...b, type: '앱 차단', typeKey: 'app' })));
@@ -681,7 +688,7 @@ function renderBlockList() {
             }
         }
 
-        const typeColor = b.typeKey === 'app' ? '#ef4444' : (b.typeKey === 'report' ? '#f59e0b' : '#3b82f6');
+        const typeColor = b.typeKey === 'app' ? '#ef4444' : '#f59e0b';
 
         return `
             <div class="report-item" style="display:flex;align-items:center;gap:10px;">

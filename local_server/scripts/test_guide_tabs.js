@@ -246,8 +246,8 @@ function has(text, s) { return text.indexOf(s) >= 0; }
     ok(`표준항 ${stations.length}곳이 조석 탭과 같다`,
         stations.length > 0 && has(oceanText, `표준항 ${stations.length}곳`), String(stations.length));
 
-    const limit = (TIDE_ROUTE.match(/TIDE_DAILY_LIMIT = (\d+)/) || [])[1];
-    ok(`조석 하루 ${limit}회 제한이 안내와 같다`, has(oceanText, `하루 ${limit}회까지`), String(limit));
+    // 조석 하루 한도는 2026-12-08 삭제(사용자 지시) — 서버에 한도가 없고 안내에도 그 말이 없어야 한다.
+    ok('조석 하루 한도가 서버에도 안내에도 없다', !/TIDE_DAILY_LIMIT|status\(429\)/.test(TIDE_ROUTE) && !/하루 \d+회까지/.test(oceanText));
 })();
 
 (function () {
