@@ -371,15 +371,18 @@ cron.schedule('5 0 * * *', () => {
     cloudBackup.performBackup();
 }, { timezone: 'Asia/Seoul' });
 
-// 매일 KST 00:01 에 관리자와 대화 1년 지난 메시지 정리 + 조석 일일 카운트 리셋 + 만료 차단 해제
+// 매일 KST 00:01 에 관리자와 대화 30일 지난 사진 정리(글은 보관) + 조석 일일 카운트 리셋 + 만료 차단 해제
 cron.schedule('1 0 * * *', () => {
     console.log('⏰ [Daily Schedule] 대화/차단/조석 일일 정리 작업을 시작합니다.');
     try {
         const reportRouter = require('./routes/report');
         if (reportRouter.cleanupExpiredBlocks) reportRouter.cleanupExpiredBlocks();
-        // 관리자와 대화 — 1년 지난 메시지 정리(옛 제보 1년 보관 규칙을 그대로 잇는다)
-        require('./routes/admin_chat').cleanupExpiredChats();
-    } catch (e) { console.error('제보 정리 오류:', e.message); }
+    } catch (e) { console.error('차단 정리 오류:', e.message); }
+    try {
+        // 관리자와 대화 — 30일 지난 사진만 지운다, 글은 보관(사용자 확정 2026-12-08 — 옛 「1년 보관」은 대화에 쓰지 않는다)
+        //   차단 정리가 실패해도 사진 정리는 돌게 따로 감싼다(독립 검토).
+        require('./routes/admin_chat').cleanupOldChatPhotos();
+    } catch (e) { console.error('대화 사진 정리 오류:', e.message); }
     try {
         const tideRouter = require('./routes/tide');
         if (tideRouter.resetDailyTideUsage) tideRouter.resetDailyTideUsage();

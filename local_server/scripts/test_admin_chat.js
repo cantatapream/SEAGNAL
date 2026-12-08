@@ -3,7 +3,8 @@
  * 파일명: local_server/scripts/test_admin_chat.js
  * 역할  : 「관리자와 대화」(routes/admin_chat.js) 서버가 정한 대로 도는지 본다 (2026-12-08 신설).
  *         ① 옛 제보 이관(원본 보존·한 번만·읽음/종료 판정) ② 주고받기·읽음 번호 ③ 사진 100KB·3장 ④ 차단·도배·글자 수
- *         ⑤ 종료 뒤 다시 열림 ⑥ 관리자 주소 열쇠 ⑦ 사진 주소 ⑧ 1년 정리 ⑨ 화면 연결(관리자 래퍼·푸시 주소·팝업 제거)
+ *         ⑤ 종료 뒤 다시 열림 ⑥ 관리자 주소 열쇠 ⑦ 사진 주소 ⑧ 사진 30일 정리(글은 보관) ⑨ 화면 연결(관리자 래퍼·푸시 주소·팝업 제거)
+ *         ⑩ 댓글 목록 기기 번호 없음 ⑪ 기기 비밀 열쇠(X-Chat-Secret — 없으면 400 · 다른 열쇠 403 · 옮겨 온 방은 처음 연 기기가 주인)
  * ----------------------------------------------------------------------------
  * [연계]
  *  - 보는 파일 : local_server/routes/admin_chat.js · routes/report.js(getActiveReportBlock) · services/admin_auth.js(vm 으로 따로 돌림)
@@ -85,15 +86,55 @@ async function check(name, fn) { try { await fn(); console.log('✅', name); pas
         const base = 'http://127.0.0.1:' + server.address().port;
         const token = auth.issueToken('test-only-password', false).token;
         const H = { 'X-Admin-Token': token };
-        const get = async (u, h) => { const r = await fetch(base + u, { headers: h || {} }); return { status: r.status, body: await r.json().catch(() => null) }; };
+        // 사용자 주소는 기기마다 늘 같은 비밀 열쇠를 붙인다(화면 report_user.js chatHeaders 와 같은 몫). 머리글을 따로 주면 그것만 쓴다.
+        const secretOf = (dev) => ('sec_' + dev + '_'.repeat(40)).slice(0, 40);
+        const userH = (dev) => (dev ? { 'X-Chat-Secret': secretOf(dev) } : {});
+        const devOf = (u) => { const m = /[?&]deviceId=([^&]+)/.exec(u); return m ? decodeURIComponent(m[1]) : null; };
+        const get = async (u, h) => { const r = await fetch(base + u, { headers: h || userH(devOf(u)) }); return { status: r.status, body: await r.json().catch(() => null) }; };
         const post = async (u, fields, files, h) => {
             const fd = new FormData();
             for (const [k, v] of Object.entries(fields || {})) fd.append(k, v);
             for (const f of files || []) fd.append('images', new Blob([f.buf], { type: f.type || 'image/jpeg' }), f.name || 'a.jpg');
-            const r = await fetch(base + u, { method: 'POST', body: fd, headers: h || {} });
+            const r = await fetch(base + u, { method: 'POST', body: fd, headers: h || userH(fields && fields.deviceId) });
             return { status: r.status, body: await r.json().catch(() => null) };
         };
         const keyC = chat.roomKey('dev-C');
+        await check('⑪ 기기 비밀 열쇠: 옮겨 온 방은 처음 연 기기가 주인 · 열쇠 없으면 400 · 다른 열쇠는 읽기·숫자·보내기 모두 403 · 관리자 화면에 열쇠가 안 나간다', async () => {
+            assert.ok(!readRoom('dev-A').secretHash, '옮겨 온 방은 아직 주인 열쇠가 없다');
+            assert.equal((await get('/api/admin-chat/unread?deviceId=dev-A')).status, 200);
+            const h = readRoom('dev-A').secretHash; assert.ok(/^[0-9a-f]{64}$/.test(h), '앱을 켤 때 숫자를 세면 그 기기 열쇠(해시)가 붙는다');
+            assert.ok(!JSON.stringify(readRoom('dev-A')).includes(secretOf('dev-A')), '열쇠 원문은 저장하지 않는다');
+            const other = { 'X-Chat-Secret': 'x'.repeat(40) }, pushes = adminPushes.length, before = readRoom('dev-A').messages.length;
+            for (const u of ['/api/admin-chat/room?deviceId=dev-A', '/api/admin-chat/room?deviceId=dev-A&markRead=1', '/api/admin-chat/unread?deviceId=dev-A']) {
+                const r = await get(u, other); assert.equal(r.status, 403, u); assert.equal(r.body.code, 'CHAT_SECRET_MISMATCH'); assert.ok(!r.body.messages, '메시지를 주지 않는다');
+                assert.equal((await get(u, { 'X-Chat-Secret': 'short' })).status, 400, '꼴이 틀린 열쇠');
+            }
+            assert.equal((await get('/api/admin-chat/room?deviceId=dev-A', {})).status, 400, '열쇠 없음');
+            const p = await post('/api/admin-chat/messages', { deviceId: 'dev-A', text: '끼어들기' }, [], other);
+            assert.equal(p.status, 403); assert.equal(readRoom('dev-A').messages.length, before, '남의 방에 글이 안 들어간다'); assert.equal(adminPushes.length, pushes, '푸시도 없음');
+            assert.equal(readRoom('dev-A').userReadSeq, 5, '남이 읽음 처리하지 못했다');
+            assert.equal(readRoom('dev-A').secretHash, h, '주인 열쇠가 바뀌지 않는다');
+            const v = await get('/api/admin-chat/room?deviceId=dev-A'); assert.equal(v.status, 200); assert.equal(v.body.messages.length, 6, '주인 기기는 연다');
+            const adminView = JSON.stringify((await get('/api/admin-chat/rooms/' + chat.roomKey('dev-A'), H)).body) + JSON.stringify((await get('/api/admin-chat/rooms', H)).body);
+            assert.ok(!/secretHash/.test(adminView) && !adminView.includes(h), '관리자 화면에도 열쇠 해시가 안 나간다');
+            const nv = await post('/api/admin-chat/messages', { deviceId: 'dev-new', text: '처음' }); assert.equal(nv.status, 200);
+            assert.equal((await get('/api/admin-chat/room?deviceId=dev-new', other)).status, 403, '새 방은 처음 보낸 기기가 주인');
+            assert.equal((await post('/api/admin-chat/messages', { deviceId: 'dev-new', text: '열쇠 없이' }, [], {})).status, 400, '보내기도 열쇠 없으면 400');
+            // 관리자 「기기 열쇠 초기화」 — 열쇠 없이는 401 · 초기화하면 다음에 여는 기기가 주인 · 글은 그대로
+            const keyN = chat.roomKey('dev-new'), msgsN = readRoom('dev-new').messages.length;
+            assert.equal((await post('/api/admin-chat/rooms/' + keyN + '/reset-secret', {}, [], {})).status, 401);
+            const rs = await post('/api/admin-chat/rooms/' + keyN + '/reset-secret', {}, [], H); assert.equal(rs.status, 200); assert.equal(rs.body.hadSecret, true);
+            assert.ok(!readRoom('dev-new').secretHash); assert.equal(readRoom('dev-new').messages.length, msgsN, '글은 그대로');
+            assert.equal((await get('/api/admin-chat/room?deviceId=dev-new', other)).status, 200, '초기화 뒤 처음 연 기기가 새 주인');
+            assert.equal((await get('/api/admin-chat/room?deviceId=dev-new')).status, 403, '옛 열쇠는 이제 막힌다');
+            assert.equal((await post('/api/admin-chat/rooms/' + 'f'.repeat(24) + '/reset-secret', {}, [], H)).status, 404);
+            // 옛 제보를 다시 옮겨도(표식이 없어져도) 주인 열쇠는 남는다
+            fs.unlinkSync(path.join(tmp, 'admin_chat', '_migrated_reports.json')); chat.migrateReportsOnce();
+            assert.equal(readRoom('dev-A').secretHash, h, '다시 옮겨도 주인 열쇠가 남는다');
+            const uSrc = fs.readFileSync(path.join(root, 'client/js/engagement/report_user.js'), 'utf8');
+            assert.ok(/chat\.refused = true/.test(uSrc) && /if \(chat\.timer \|\| chat\.refused\) return;/.test(uSrc) && /!chat\.loaded \|\| chat\.refused/.test(uSrc), '화면: 남의 방으로 막히면 다시 켜지 않는다');
+            assert.ok(/reset-secret/.test(fs.readFileSync(path.join(root, 'client/js/admin/admin_chat.js'), 'utf8')), '관리자 화면에 초기화 단추');
+        });
         await check('① 이관을 다시 돌려도(중간 실패 뒤 재시도) 번호가 비거나 읽음 번호가 메시지 수를 넘지 않는다 — 그 사이 쓴 글은 한 번만 이어 붙는다', async () => {
             // dev-B: 옮긴 글 1개 뒤 사용자가 새로 씀(seq 2, 사용자 읽음 2). 표식이 없어진 셈 치고 다시 옮긴다.
             assert.equal((await post('/api/admin-chat/messages', { deviceId: 'dev-B', text: '이어서' })).status, 200);
@@ -158,7 +199,9 @@ async function check(name, fn) { try { await fn(); console.log('✅', name); pas
             assert.equal(x.status, 403); assert.equal(x.body.blocked.until, 'permanent');
             assert.equal((await get('/api/admin-chat/room?deviceId=dev-X')).body.blocked.until, 'permanent');
             const pushesBefore = adminPushes.length, y = await post('/api/admin-chat/messages', { deviceId: 'dev-Y', text: '하이' });
-            assert.equal(y.status, 403, '앱 차단도 대화를 막는다'); assert.equal(y.body.blocked.reason, '욕설'); assert.equal(adminPushes.length, pushesBefore, '막힌 글은 관리자 푸시 없음');
+            assert.equal(y.status, 403, '앱 차단도 대화를 막는다'); assert.equal(y.body.blocked.until, '2099-01-01T00:00:00+09:00'); assert.ok(!('reason' in y.body.blocked), '사용자 쪽엔 차단 사유를 주지 않는다');
+            const nr = await get('/api/admin-chat/room?deviceId=dev-X', { 'X-Chat-Secret': 'z'.repeat(40) });
+            assert.equal(nr.status, 200); assert.deepStrictEqual(nr.body.blocked, { until: 'permanent' }, '방 없는 기기 번호로 물어도 사유(도배)는 안 나간다'); assert.equal(adminPushes.length, pushesBefore, '막힌 글은 관리자 푸시 없음');
             assert.equal((await post('/api/admin-chat/messages', { deviceId: 'dev-D', text: '   ' })).status, 400);
             assert.equal((await post('/api/admin-chat/messages', { deviceId: 'dev-D', text: '가'.repeat(1001) })).status, 400);
             assert.equal((await post('/api/admin-chat/messages', { deviceId: 'dev-D', text: '가'.repeat(1000) })).status, 200);
@@ -200,14 +243,30 @@ async function check(name, fn) { try { await fn(); console.log('✅', name); pas
                 assert.ok(/comment\.isMine === true/.test(fs.readFileSync(path.join(root, 'client/js/notice/comments/promo_comment2.js'), 'utf8')), '화면은 isMine 을 본다');
             } finally { cs.close(); }
         });
-        await check('⑧ 1년 지난 메시지·사진 정리, 다 지워진 방은 파일째 없음', () => {
-            const imgA = readRoom('dev-A').messages[4].images[0];
-            // 기준 2027-12-02 08:00 → dev-A(마지막 2026-12-01 11:00)는 전부 1년 넘음, dev-B(2026-12-02 09:00)는 아직 아님
-            const removed = chat.cleanupExpiredChats(Date.parse('2027-12-02T08:00:00+09:00'));
-            assert.equal(removed, 6, 'dev-A 여섯 개');
-            assert.ok(!fs.existsSync(roomFile('dev-A')), 'dev-A 파일 없음');
-            assert.ok(!fs.existsSync(path.join(upDir, 'admin_chat', imgA)), '그 사진도 지움');
-            assert.equal(readRoom('dev-B').messages[0].text, '건의\n\n지도', 'dev-B 는 남는다');
+        await check('⑧ 30일 지난 사진만 지운다 — 글·대화방은 그대로(사용자 확정 2026-12-08) · 시각을 못 읽으면 안 지운다 · 화면은 지운 장수를 알린다', async () => {
+            const imgA = readRoom('dev-A').messages[4].images[0], textBefore = readRoom('dev-A').messages.map((m) => m.text);
+            const imgsC = readRoom('dev-C').messages.flatMap((m) => m.images);
+            // 시각을 못 읽는 메시지(사진 1장) — 지우지 않아야 한다
+            const keyQ = chat.roomKey('dev-Q'), nameQ = keyQ + '_' + 'a'.repeat(24) + '.jpg';
+            fs.writeFileSync(path.join(upDir, 'admin_chat', nameQ), 'IMG-Q');
+            fs.writeFileSync(roomFile('dev-Q'), JSON.stringify({ deviceId: 'dev-Q', status: 'open', seq: 1, userReadSeq: 1, adminReadSeq: 0, messages: [{ seq: 1, from: 'user', text: '', images: [nameQ], at: '언젠가' }] }));
+            // 기준 2027-01-05 → dev-A 옛 사진(2026-12-01)은 30일 넘음 · dev-C 사진(지금 보낸 것)은 아님
+            const removed = chat.cleanupOldChatPhotos(Date.parse('2027-01-05T00:00:00+09:00'));
+            assert.equal(removed, 1, 'dev-A 사진 한 장');
+            assert.ok(!fs.existsSync(path.join(upDir, 'admin_chat', imgA)), '그 사진 파일은 지움');
+            const a = readRoom('dev-A');
+            assert.deepStrictEqual(a.messages.map((m) => m.text), textBefore, '글은 하나도 안 지운다');
+            assert.deepStrictEqual(a.messages[4].images, []); assert.equal(a.messages[4].imagesExpired, 1, '지운 장수를 남긴다');
+            assert.ok(imgsC.length > 0 && imgsC.every((n) => fs.existsSync(path.join(upDir, 'admin_chat', n))), '30일 안 된 사진은 그대로');
+            assert.ok(fs.existsSync(path.join(upDir, 'admin_chat', nameQ)), '시각을 못 읽는 메시지의 사진은 그대로');
+            assert.equal(chat.cleanupOldChatPhotos(Date.parse('2027-01-05T00:00:00+09:00')), 0, '두 번 돌려도 더 지우지 않는다');
+            assert.equal(chat.cleanupOldChatPhotos(Date.parse('2099-01-01T00:00:00+09:00')) >= imgsC.length, true);
+            assert.ok(fs.existsSync(roomFile('dev-A')) && fs.existsSync(roomFile('dev-C')), '대화방 파일은 남는다');
+            assert.equal((await get('/api/admin-chat/image/' + imgA)).status, 404, '지운 사진 주소는 404');
+            const userSrc = fs.readFileSync(path.join(root, 'client/js/engagement/report_user.js'), 'utf8'), adminSrc = fs.readFileSync(path.join(root, 'client/js/admin/admin_chat.js'), 'utf8');
+            assert.equal((userSrc.match(/fetch\(CONFIG\.API_BASE \+ '\/api\/admin-chat\/(?:room|unread|messages)/g) || []).length, (userSrc.match(/headers: chatHeaders\(\)/g) || []).length, '사용자 화면의 대화 주소마다 기기 열쇠를 붙인다');
+            assert.ok(/imagesExpired/.test(userSrc) && /imagesExpired/.test(adminSrc) && /보관 기간\(30일\)이 지나 지워졌어요/.test(userSrc + adminSrc), '두 화면이 지운 사진을 알린다');
+            assert.ok(/cleanupOldChatPhotos\(\)/.test(fs.readFileSync(path.join(root, 'local_server/server.js'), 'utf8')), '매일 정리가 부른다');
         });
         await check('⑨ 화면 연결: 관리자 래퍼가 /api/admin-chat 에 열쇠를 붙인다 · 사용자 푸시는 ?popup=admin_chat · 옛 답변 팝업은 없다', () => {
             const adminSrc = fs.readFileSync(path.join(root, 'client/js/admin/admin.js'), 'utf8');

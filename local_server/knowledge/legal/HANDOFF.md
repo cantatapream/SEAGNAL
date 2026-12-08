@@ -1544,6 +1544,14 @@ reach_eval 20→**18** · xref 0. **기준선은 하나도 건드리지 않았�
 ## 작업 로그 (append-only · 최신이 위)
 > 형식: `### [YYYY-MM-DD HH:MM KST] 🟢착수 / ✅완료 — 제목` + 무엇을·어떻게·진행률·다음.
 
+### [2026-12-08 14:57 KST] ✅완료 — 관리자와 대화 — 기기 비밀 열쇠·사진 30일 보관·댓글/설문 관리자 확인
+①기기별 비밀 열쇠: 앱이 처음 켤 때 32바이트 무작위 열쇠를 만들어 localStorage seagnal_chat_secret 에 두고, 대화 요청마다 X-Chat-Secret 으로 보낸다. 서버는 sha256 만 room.secretHash 로 저장(처음 연 기기가 방 주인). 열쇠 없음 400 CHAT_SECRET_REQUIRED, 다름 403 CHAT_SECRET_MISMATCH. 관리자 대화방에 [열쇠 초기화] 버튼(POST /api/admin-chat/rooms/:key/reset-secret). ②보관: 1년 삭제 규칙 폐지(사용자 확정). 글은 계속 보관, 사진 파일만 30일 뒤 매일 00:01 cleanupOldChatPhotos 가 지우고 말풍선에 '보관 기간 지남' 표시. ③댓글: 주소 끝 관리자 표시만으로 지운 원문이 보이던 결함 → 토큰 확인(verifyToken)으로 GET/POST authorType/PATCH/DELETE/영구삭제 잠금. ④설문: 만들기·고치기·지우기·마감·복제·응답·CSV 를 관리자 토큰으로 잠금(응답에 기기번호가 실려 있었다). 시험: test_admin_chat 15/0 · test_comment_admin_guard 11/0 · test_survey_admin_guard 21/0, SUITES 등록, verify_all 전체 통과. 남은 것(사용자 결정 대기): 관리자 푸시 도배 방식 ⓐⓑⓒ, [대화방 삭제] 버튼 여부, 옛 uploads/reports 원본 사진 삭제 여부, 운영 배포. 알려진 한계: 이관된 방은 처음 연 기기가 주인(선점 틈), 배포 전 열린 앱은 다시 열어야 함, GET /api/surveys 가 임시저장 설문 문항을 보여 줌, 닉네임 '관리자' 사칭 가능.
+
+
+### [2026-12-08 14:04 KST] 🟢착수 — 관리자와 대화 — 기기별 비밀 열쇠 + 사진 30일 보관
+사용자 2026-12-08: 기기 번호=열쇠 구조 「해야하지 않을까?」 → 기기마다 비밀 열쇠(브라우저 저장, 서버엔 해시만, 첫 사용 기기가 등록). 보관: 「1년 지우는 규칙을 적용하지 말자. 단 … 텍스트만 계속 유지 저장하고 텍스트 이외의 사진파일은 30일간 보관 후 사진파일은 서버에서 날리자」 → 대화 글은 영구, 사진만 30일 뒤 삭제(말풍선엔 지워졌다는 표시).
+
+
 ### [2026-12-08 14:00 KST] ✅완료 — 제보 → 관리자와 대화(1:1 채팅) 전환 완료
 사용자 확정 시안대로 구현·검증·커밋. 서버 routes/admin_chat.js(사용자별 방 파일·seq 읽음 번호·사진 3장×100KB·도배 1분 10개·1000자·1년 정리·옛 제보 1회 이관(원본 reports.json 보존)·사용자/관리자 푸시) · routes/report.js 는 차단만 남김(옛 /api/reports 전부 삭제, getActiveReportBlock 이 앱 차단도 봄). 화면: engagement/report_user.js(대화창·5초 폴링은 방이 보일 때만·「새 메시지」 줄·읽음/안 읽음·?popup=admin_chat 딥링크·옛 답변 팝업 삭제) · admin/admin_chat.js 신설(목록 전체/안 읽음/답장 필요/종료됨·대화방·[차단]·[종료]·푸시 기본 켬) · admin_report.js 옛 기능 제보 코드 삭제. 독립 검토(재현) 지적 반영: ①공개 댓글 목록이 기기 번호를 노출해 남의 대화방을 열 수 있었음 → routes/comment.js 가 deviceId 빼고 isMine 만 줌 ②이관 재시도 시 읽음 번호 과대 ③앱 차단 우회 ④푸시 누르면 새로고침 ⑤닫았다 다시 열 때 옛 응답 끼어듦 ⑥차단 창·차단 목록 onclick 에 기기 번호 끼우기(관리자 화면 XSS). 시험: test_admin_chat 14/0(SUITES 등록)·test_report_admin_guard 9/0·test_admin_tidy 51/0·test_inapp_update_flow 104/0. verify_all: 실패 검사는 V3 로드순서·V4 사라진 전역함수 23(전부 옛 제보 함수)·V5-47 규칙집 셋 — 모두 이번 변경에 따른 기준선 갱신으로 해소(simulate 기준선은 전역함수 목록만 갱신, 이 환경의 콘솔오류·404 는 넣지 않음). 남은 사용자 판단: 기기 번호=열쇠 구조(근본 해결은 기기별 비밀 열쇠)·기기 번호 바꿔가며 보내면 관리자 푸시 여러 번·옛 reports.json 1년 정리 대상 아님·댓글 ?admin=true 무인증 원문 노출(원래 결함)·이관 시 안 읽음이 실제보다 많게 잡힐 수 있음. 다음: 사용자 보고 후 배포 판단.
 

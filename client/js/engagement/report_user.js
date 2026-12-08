@@ -9,7 +9,7 @@
  *                    notice/board/image_compress.js (window.compressImageToJpeg — 사진을 100KB 이하로 줄인다)
  *                    notice/comments/promo_comment1.js (getOrCreateNickname — 댓글과 같은 해양 닉네임)
  *                    admin/admin.js (fetch 래퍼 — /api/admin-chat/… 에 관리자 열쇠를 알아서 붙인다)
- *  - 서버 API      : 사용자 — GET /api/admin-chat/room · GET /api/admin-chat/unread · POST /api/admin-chat/messages
+ *  - 서버 API      : 사용자 — GET /api/admin-chat/room · GET /api/admin-chat/unread · POST /api/admin-chat/messages (늘 X-Chat-Secret — 이 기기 비밀 열쇠, localStorage seagnal_chat_secret · 2026-12-08)
  *                    공용   — GET /api/admin-chat/image/:file (사진)
  *                    관리자 — GET /api/admin-chat/pending-count · /api/comment-reports/pending-count (편지 단추 숫자)
  *                    차단   — GET /api/blocks/check/:deviceId
@@ -49,6 +49,30 @@
         }
         return id;
     }
+
+    /**
+     * 이 기기의 대화방 비밀 열쇠 — 처음 한 번 무작위로 만들어 이 기기 브라우저에만 둔다(사용자 확정 2026-12-08).
+     * 기기 번호만으로는 남의 대화방이 열렸다. 서버는 이 열쇠의 해시만 저장하고, 방에 처음 들어온 기기의 열쇠를 그 방 열쇠로 삼는다.
+     * 예: getChatSecret() → 'k3J…'(43자, 늘 같은 값)
+     * @returns {string}
+     * [연계] → chatHeaders → 서버 routes/admin_chat.js ownsRoom(X-Chat-Secret)
+     */
+    function getChatSecret() {
+        let s = localStorage.getItem('seagnal_chat_secret');
+        if (!s || !/^[A-Za-z0-9_-]{32,128}$/.test(s)) {
+            const b = new Uint8Array(32);
+            crypto.getRandomValues(b);
+            s = btoa(String.fromCharCode.apply(null, b)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+            localStorage.setItem('seagnal_chat_secret', s);
+        }
+        return s;
+    }
+
+    /** 대화 주소(room·unread·messages)에 붙일 머리글. @returns {object} [연계] → getChatSecret */
+    function chatHeaders() { return { 'X-Chat-Secret': getChatSecret() }; }
+
+    /** 「이 기기에서는 이 대화방을 열 수 없어요」(서버 403 CHAT_SECRET_MISMATCH)인가. @param {Response} res @param {object} data @returns {boolean} */
+    function secretRefused(res, data) { return res.status === 403 && data && data.code === 'CHAT_SECRET_MISMATCH'; }
 
     /** 관리자 모드인지. @returns {boolean} [연계] ← 단추·숫자·대화방 열기에서 사용자/관리자 길을 가른다 */
     function isAdminMode() { return localStorage.getItem('seagnal_admin_mode') === 'true'; }
@@ -164,7 +188,7 @@
         if (isAdminMode()) { updateReportBadge(); return; }
         if (document.getElementById('report-modal')) { poll(); return; }
         try {
-            const res = await fetch(CONFIG.API_BASE + '/api/admin-chat/unread?deviceId=' + encodeURIComponent(getDeviceId()));
+            const res = await fetch(CONFIG.API_BASE + '/api/admin-chat/unread?deviceId=' + encodeURIComponent(getDeviceId()), { headers: chatHeaders() });
             if (!res.ok) throw new Error('HTTP ' + res.status);
             const data = await res.json();
             setBadge(data.count || 0);
@@ -256,7 +280,7 @@
         stopPolling();
         chat.photos.forEach(function (p) { URL.revokeObjectURL(p.url); });
         Object.assign(chat, { lastSeq: 0, adminReadSeq: 0, status: 'open', blocked: null, lastDay: null,
-            polling: false, again: false, sending: false, compressing: 0, topic: null, photos: [], loaded: false });
+            polling: false, again: false, sending: false, compressing: 0, topic: null, photos: [], loaded: false, refused: false });
         chat.gen++;
     }
 
@@ -276,6 +300,20 @@
     // ========================================================================
 
     /**
+     * 서버가 「이 기기의 방이 아니다」라고 하면(비밀 열쇠가 다름 — 브라우저 저장소 일부가 지워진 경우 등)
+     * 확인을 멈추고 안내만 보인다. 입력칸도 닫는다.
+     * [연계] ← loadRoom · sendMessage (서버 403 CHAT_SECRET_MISMATCH)
+     */
+    function showSecretRefused() {
+        chat.refused = true;   // 앱으로 돌아와도(visibilitychange) 확인을 다시 켜지 않는다 — 다시 열 때 resetChat 이 푼다
+        stopPolling();
+        const list = document.getElementById('ac-list');
+        if (list) list.innerHTML = '<div style="margin:auto;text-align:center;color:#94a3b8;font-size:0.85rem;line-height:1.6;padding:20px;">이 기기에서는 대화방을 열 수 없어요.<br>앱 저장 정보가 바뀐 것 같아요.</div>';
+        const comp = document.getElementById('ac-composer');
+        if (comp) comp.innerHTML = '';
+    }
+
+    /**
      * 대화방을 처음 연 때 지난 메시지를 다 받아 그린다. 이때는 읽음으로 남기지 않고(markRead 없이) 받아,
      * 서버가 준 userReadSeq(읽기 전 값)로 「새 메시지」 줄 자리를 정한 뒤, 곧바로 poll() 이 읽음으로 남긴다.
      * (서버 /room 은 markRead=1 이면 값을 먼저 올린 뒤 답하므로, 한 번에 받으면 읽기 전 값을 알 수 없다.)
@@ -285,7 +323,11 @@
     async function loadRoom() {
         const gen = chat.gen;
         try {
-            const res = await fetch(CONFIG.API_BASE + '/api/admin-chat/room?deviceId=' + encodeURIComponent(getDeviceId()) + '&after=0');
+            const res = await fetch(CONFIG.API_BASE + '/api/admin-chat/room?deviceId=' + encodeURIComponent(getDeviceId()) + '&after=0', { headers: chatHeaders() });
+            if (res.status === 403) {
+                const d = await res.json().catch(function () { return {}; });
+                if (gen === chat.gen && secretRefused(res, d)) { showSecretRefused(); return; }
+            }
             if (!res.ok) throw new Error('HTTP ' + res.status);
             const data = await res.json();
             if (gen !== chat.gen || !document.getElementById('report-modal')) return;
@@ -311,12 +353,16 @@
      */
     async function poll() {
         if (!document.getElementById('report-modal')) { stopPolling(); return; }
-        if (!chat.loaded) return;   // 처음 불러오기가 끝나면 loadRoom 이 부른다
+        if (!chat.loaded || chat.refused) return;   // 처음 불러오기가 끝나면 loadRoom 이 부른다 · 남의 방이라 막혔으면 묻지 않는다
         if (chat.polling) { chat.again = true; return; }
         chat.polling = true;
         const gen = chat.gen;
         try {
-            const res = await fetch(CONFIG.API_BASE + '/api/admin-chat/room?deviceId=' + encodeURIComponent(getDeviceId()) + '&after=' + chat.lastSeq + '&markRead=1');
+            const res = await fetch(CONFIG.API_BASE + '/api/admin-chat/room?deviceId=' + encodeURIComponent(getDeviceId()) + '&after=' + chat.lastSeq + '&markRead=1', { headers: chatHeaders() });
+            if (res.status === 403) {   // 보는 중에 열쇠가 안 맞게 됐다(관리자가 초기화한 뒤 다른 기기가 먼저 열었다 등)
+                const d = await res.json().catch(function () { return {}; });
+                if (gen === chat.gen && secretRefused(res, d)) { chat.polling = false; showSecretRefused(); return; }
+            }
             if (!res.ok) throw new Error('HTTP ' + res.status);
             const data = await res.json();
             if (gen !== chat.gen) return;   // 그사이 닫혔다가 다시 열렸다 — 이 응답은 옛 방 것이다(깃발도 새 방 것이라 건드리지 않는다)
@@ -338,7 +384,7 @@
 
     /** 5초 확인을 시작한다(이미 돌고 있으면 그대로). [연계] ← loadRoom · visibilitychange */
     function startPolling() {
-        if (chat.timer) return;
+        if (chat.timer || chat.refused) return;
         chat.timer = setInterval(tick, POLL_MS);
     }
 
@@ -446,7 +492,9 @@
             const url = escapeHTML(CONFIG.API_BASE + '/api/admin-chat/image/' + encodeURIComponent(f));
             return `<img src="${url}" data-full="${url}" alt="사진" style="width:84px;height:84px;object-fit:cover;border-radius:8px;border:1px solid rgba(255,255,255,0.08);cursor:pointer;background:#0f172a;" onerror="this.style.display='none'">`;
         }).join('');
-        const imgRow = imgs ? `<div style="display:flex;gap:4px;flex-wrap:wrap;${mine ? 'justify-content:flex-end;' : ''}">${imgs}</div>` : '';
+        // 30일 지나 서버에서 지운 사진(imagesExpired — 서버 cleanupOldChatPhotos, 사용자 확정 2026-12-08)은 장수만 알린다
+        const gone = m.imagesExpired ? `<div style="font-size:0.72rem;color:#94a3b8;padding:6px 10px;border:1px dashed rgba(255,255,255,0.15);border-radius:8px;"><i class="fa-regular fa-image"></i> 사진 ${Number(m.imagesExpired)}장 · 보관 기간(30일)이 지나 지워졌어요</div>` : '';
+        const imgRow = (imgs || gone) ? `<div style="display:flex;gap:4px;flex-wrap:wrap;${mine ? 'justify-content:flex-end;' : ''}">${imgs}${gone}</div>` : '';
         const text = m.text ? `<div style="padding:8px 12px;border-radius:${mine ? '14px 14px 4px 14px' : '4px 14px 14px 14px'};background:${mine ? 'linear-gradient(135deg,#fbbf24,#f59e0b)' : '#2d3548'};color:${mine ? '#1a1f2e' : '#e2e8f0'};${mine ? '' : 'border:1px solid rgba(255,255,255,0.08);'}font-size:0.85rem;line-height:1.5;word-break:break-word;white-space:normal;">${escapeHTML(m.text).replace(/\n/g, '<br>')}</div>` : '';
         const el = document.createElement('div');
         el.style.cssText = 'display:flex;flex-shrink:0;align-items:flex-end;gap:6px;' + (mine ? 'justify-content:flex-end;' : '');
@@ -677,7 +725,7 @@
             fd.append('topic', chat.topic || '');
             chat.photos.forEach(function (p, i) { fd.append('images', p.blob, 'photo' + (i + 1) + '.jpg'); });
 
-            const res = await fetch(CONFIG.API_BASE + '/api/admin-chat/messages', { method: 'POST', body: fd });
+            const res = await fetch(CONFIG.API_BASE + '/api/admin-chat/messages', { method: 'POST', body: fd, headers: chatHeaders() });
             let data = {};
             try { data = await res.json(); } catch (e) { /* 답이 JSON 이 아니면 아래 오류 글로 */ }
             if (!res.ok) {
@@ -687,6 +735,7 @@
                     renderComposer();
                     return;
                 }
+                if (secretRefused(res, data)) { chat.sending = false; showSecretRefused(); return; }
                 if (res.status === 429) alert(data.error || '너무 빨리 보내고 있어요. 잠시 뒤에 다시 보내 주세요.');
                 else alert(data.error || ('보내지 못했어요 (오류 ' + res.status + ')'));
                 return;

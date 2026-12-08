@@ -559,6 +559,7 @@
             else if (a === 'retry') _openRoom(st.container, st.key);
             else if (a === 'block') _block(st);
             else if (a === 'close') _close(st);
+            else if (a === 'reset-secret') _resetSecret(st);
             else if (a === 'photo') root.querySelector('.ac-file').click();
             else if (a === 'send') _send(st);
         });
@@ -627,16 +628,18 @@
         const imgs = (m.images || []).length ? `<div class="ac-thumbs"${m.from === 'admin' ? ' style="justify-content:flex-end;"' : ''}>${m.images.map(function (f) {
             return `<img class="ac-thumb" data-ac-img="1" loading="lazy" alt="첨부 사진" src="${_esc(CONFIG.API_BASE + '/api/admin-chat/image/' + encodeURIComponent(f))}">`;
         }).join('')}</div>` : '';
+        // 30일 지나 서버가 지운 사진은 장수만 알린다(서버 cleanupOldChatPhotos · imagesExpired, 사용자 확정 2026-12-08)
+        const gone = m.imagesExpired ? `<div style="font-size:0.72rem;color:#94a3b8;padding:5px 9px;border:1px dashed rgba(255,255,255,0.15);border-radius:8px;align-self:${m.from === 'admin' ? 'flex-end' : 'flex-start'};"><i class="fa-regular fa-image"></i> 사진 ${Number(m.imagesExpired)}장 · 보관 기간(30일)이 지나 지워졌어요</div>` : '';
         const topic = m.topic ? `<span class="ac-topic" style="align-self:${m.from === 'admin' ? 'flex-end' : 'flex-start'};background:#fde68a;color:#1a1f2e;font-weight:700;border-radius:999px;padding:1px 8px;">${_esc(m.topic)}</span>` : '';
         if (m.from === 'admin') {
             return `<div class="ac-m-a" data-seq="${Number(m.seq)}">
                     <div class="ac-meta" style="align-items:flex-end;"><span data-ac-read="${Number(m.seq)}"></span><span>${_esc(time)}</span></div>
-                    <div class="ac-col" style="align-items:flex-end;">${topic}${text}${imgs}</div>
+                    <div class="ac-col" style="align-items:flex-end;">${topic}${text}${imgs}${gone}</div>
                 </div>`;
         }
         const who = showName ? `<span style="font-size:11px;color:#94a3b8;padding-left:2px;">${_esc(_name({ nickname: st.nickname, deviceId: st.deviceId }))}</span>` : '';
         return `<div class="ac-m-u" data-seq="${Number(m.seq)}">
-                <div class="ac-col" style="align-items:flex-start;">${who}${topic}${text}${imgs}</div>
+                <div class="ac-col" style="align-items:flex-start;">${who}${topic}${text}${imgs}${gone}</div>
                 <span class="ac-meta">${_esc(time)}</span>
             </div>`;
     }
@@ -679,6 +682,7 @@
                 <div style="font-size:15px;font-weight:700;color:#f1f5f9;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${_esc(name)}</div>
                 <div style="font-size:11px;color:#94a3b8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" title="${_esc(st.deviceId)}">${_esc(st.deviceId)}${startK ? ' · ' + startK.m + '월 ' + startK.d + '일 시작' : ''}</div>
             </div>
+            <button class="ac-icon-btn" data-ac-act="reset-secret" aria-label="기기 열쇠 초기화" title="기기 열쇠 초기화 — 사용자가 「이 기기에서는 대화방을 열 수 없어요」로 막혔을 때"><i class="fa-solid fa-key"></i></button>
             <button class="ac-head-btn" data-ac-act="block" style="border:1px solid rgba(251,146,60,0.5);color:#fdba74;">차단</button>
             ${closed
                 ? '<span class="ac-tag" style="height:34px;display:flex;align-items:center;padding:0 10px;margin-right:4px;border-radius:8px;color:#94a3b8;background:rgba(148,163,184,0.14);">종료된 대화</span>'
@@ -794,6 +798,23 @@
             if (!res.ok) { alert('종료하지 못했습니다 (서버 응답 ' + res.status + '). 대화는 그대로입니다.'); return; }
             if (st === _room) await _fetchNew({});
         } catch (e) { alert('종료하지 못했습니다: ' + e.message); }
+    }
+
+    /**
+     * [기기 열쇠 초기화](열쇠 단추) → 확인 뒤 POST /api/admin-chat/rooms/:key/reset-secret.
+     * 사용자가 「이 기기에서는 대화방을 열 수 없어요」로 막혔을 때 푼다 — 다음에 이 방을 여는 기기가 새 주인이 된다.
+     * 그래서 사용자에게 「지금 앱을 열어 보세요」라고 알린 직후에 누르는 것이 안전하다(그 사이 남이 먼저 열면 그 사람이 주인).
+     * @param {object} st 대화방 상태 @returns {Promise<void>}
+     * [연계] → routes/admin_chat.js reset-secret · ownsRoom(열쇠 없는 방은 처음 연 기기가 주인) · 화면 짝 report_user.js showSecretRefused
+     */
+    async function _resetSecret(st) {
+        if (!confirm('이 대화방의 기기 열쇠를 초기화할까요?\n\n사용자가 「이 기기에서는 대화방을 열 수 없어요」로 막혔을 때만 쓰세요.\n초기화 뒤 이 방을 처음 여는 기기가 새 주인이 됩니다. 대화 내용은 그대로입니다.')) return;
+        try {
+            const res = await fetch(CONFIG.API_BASE + '/api/admin-chat/rooms/' + encodeURIComponent(st.key) + '/reset-secret', { method: 'POST' });
+            if (!res.ok) { alert('초기화하지 못했습니다 (서버 응답 ' + res.status + ').'); return; }
+            const d = await res.json().catch(function () { return {}; });
+            alert(d.hadSecret ? '초기화했습니다. 사용자가 앱에서 대화방을 다시 열면 그 기기가 주인이 됩니다.' : '이 방에는 아직 기기 열쇠가 없었습니다(바뀐 것 없음).');
+        } catch (e) { alert('초기화하지 못했습니다: ' + e.message); }
     }
 
     // ========================================================================

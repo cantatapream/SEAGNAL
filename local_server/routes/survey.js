@@ -32,10 +32,21 @@
  * - POST   /api/surveys/:id/respond  → 설문 응답 제출 (사용자)
  * - GET    /api/surveys/:id/csv      → CSV 다운로드 (관리자)
  *
+ * [관리자 열쇠 — ★2026-12-08]
+ * 위 목록에서 「(관리자)」 라우트 7개(생성·수정·삭제·마감·복제·응답 조회·CSV)와 백업/복구 4개는
+ * 관리자 열쇠(X-Admin-Token, services/admin_auth.js requireAdminToken)가 맞아야 한다 — 없거나 틀리면 401.
+ * 종전에는 열쇠 없이 열려 있어, 설문 번호(누구나 보는 GET /api/surveys 에 나온다)만 알면
+ * 응답 조회로 응답자마다의 기기 번호(deviceId)를 모을 수 있었다. 기기 번호는 이제 그 사람의
+ * 「관리자와 대화」 방을 여는 열쇠의 한 조각이라 새면 안 된다. 사용자가 쓰는 길 3개
+ * (GET /api/surveys · /api/surveys/active · POST /:id/respond)는 그대로 열려 있다 — 셋 다 기기 번호를 내주지 않는다.
+ * 관리자 화면(admin_survey.js)의 호출에는 admin.js fetch 래퍼(isSurveyApi)가 열쇠를 붙인다.
+ *
  * [연계 파일]
  * - config/server_config.js  → DATA_DIR 경로 설정 (surveys.json 저장 위치)
  * - server.js                → app.use()로 이 라우터를 Express 앱에 등록
  * - js/admin_survey.js       → 관리자 화면에서 이 API를 호출하는 프론트엔드
+ * - services/admin_auth.js   → requireAdminToken (관리자 라우트 열쇠 확인)
+ * - js/admin/admin.js        → fetch 래퍼가 /api/surveys… 에 X-Admin-Token 을 붙인다 (2026-12-08)
  * - js/survey_user.js        → 사용자 팝업에서 이 API를 호출하는 프론트엔드
  * - data/surveys.json        → 설문 메타데이터 저장소
  * - data/survey_responses_*.json → 각 설문별 응답 저장소
@@ -53,6 +64,9 @@ const { DATA_DIR } = require('../config/server_config');
 // [데이터 보호] 설문/응답 파일을 원자적(tmp→rename)으로 저장 — 디스크 풀/크래시 손상 방지.
 const { writeFileAtomic } = require('../services/atomic_write');
 // [보안] 백업/복구 엔드포인트는 관리자 토큰 필요(아래 백업 라우트에 미들웨어로 적용).
+// ★2026-12-08 관리자 라우트 7개(생성·수정·삭제·마감·복제·응답 조회·CSV)에도 같은 미들웨어를 붙였다 —
+//   응답 조회·CSV 가 열쇠 없이 열려 있어 응답자 기기 번호(deviceId)를 누구나 모을 수 있었고,
+//   기기 번호는 이제 그 사람의 「관리자와 대화」 방을 여는 데 쓰인다. 생성·수정·삭제·마감·복제도 누구나 할 수 있었다.
 const adminAuth = require('../services/admin_auth');
 
 const SURVEYS_FILE = path.join(DATA_DIR, 'surveys.json');
@@ -209,7 +223,7 @@ router.get('/api/surveys/active', (req, res) => {
 });
 
 // 설문 생성
-router.post('/api/surveys', (req, res) => {
+router.post('/api/surveys', adminAuth.requireAdminToken, (req, res) => {
     try {
         const surveys = readSurveys();
         const data = req.body;
@@ -239,7 +253,7 @@ router.post('/api/surveys', (req, res) => {
 });
 
 // 설문 수정
-router.put('/api/surveys/:id', (req, res) => {
+router.put('/api/surveys/:id', adminAuth.requireAdminToken, (req, res) => {
     try {
         const surveys = readSurveys();
         const id = Number(req.params.id);
@@ -270,7 +284,7 @@ router.put('/api/surveys/:id', (req, res) => {
 });
 
 // 설문 삭제
-router.delete('/api/surveys/:id', (req, res) => {
+router.delete('/api/surveys/:id', adminAuth.requireAdminToken, (req, res) => {
     try {
         let surveys = readSurveys();
         const id = Number(req.params.id);
@@ -293,7 +307,7 @@ router.delete('/api/surveys/:id', (req, res) => {
 });
 
 // 설문 조기 마감
-router.post('/api/surveys/:id/close', (req, res) => {
+router.post('/api/surveys/:id/close', adminAuth.requireAdminToken, (req, res) => {
     try {
         const surveys = readSurveys();
         const id = Number(req.params.id);
@@ -312,7 +326,7 @@ router.post('/api/surveys/:id/close', (req, res) => {
 });
 
 // 설문 복제
-router.post('/api/surveys/:id/duplicate', (req, res) => {
+router.post('/api/surveys/:id/duplicate', adminAuth.requireAdminToken, (req, res) => {
     try {
         const surveys = readSurveys();
         const id = Number(req.params.id);
@@ -341,10 +355,11 @@ router.post('/api/surveys/:id/duplicate', (req, res) => {
 });
 
 // 응답 조회 (관리자용)
+// ★2026-12-08 관리자 열쇠 필요 — 응답마다 기기 번호(deviceId)가 들어 있어, 열쇠 없이 열려 있으면 누구나 기기 번호를 모은다.
 // - 기본(쿼리 없음): 기존 raw 배열(파일 저장 순서) 반환 — 하위호환
 //   (결과/분석 탭의 차트 집계 등)
 // - ?page= 동반 시: responseId 역순(최신 먼저) 정렬 후 { data, pagination } 새 포맷.
-router.get('/api/surveys/:id/responses', (req, res) => {
+router.get('/api/surveys/:id/responses', adminAuth.requireAdminToken, (req, res) => {
     try {
         const id = Number(req.params.id);
         const responses = readResponses(id);
@@ -474,7 +489,8 @@ router.post('/api/surveys/backup/restore/:date', adminAuth.requireAdminToken, as
 });
 
 // CSV 다운로드
-router.get('/api/surveys/:id/csv', (req, res) => {
+// ★2026-12-08 관리자 열쇠 필요 — 링크(<a href>)로는 머리글을 못 보내므로 admin_survey.js 는 fetch(래퍼가 열쇠를 붙임)로 받는다.
+router.get('/api/surveys/:id/csv', adminAuth.requireAdminToken, (req, res) => {
     try {
         const id = Number(req.params.id);
         const surveys = readSurveys();

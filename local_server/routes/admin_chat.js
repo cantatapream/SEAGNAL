@@ -3,7 +3,7 @@
  * 파일명: local_server/routes/admin_chat.js
  * 역할  : 「관리자와 대화」(사용자 ↔ 관리자 1:1 채팅) 서버. 옛 「제보」를 대신한다(2026-12-08 사용자 확정).
  *         사용자(기기)마다 대화방 하나 · 글과 사진(한 번에 3장, 장당 100KB 이하) · 읽음/안 읽음 ·
- *         종료(관리자 정리용 — 사용자가 다시 쓰면 다시 열림) · 새 메시지 푸시 · 1년 지난 메시지 자동 정리.
+ *         종료(관리자 정리용 — 사용자가 다시 쓰면 다시 열림) · 새 메시지 푸시 · 30일 지난 사진 자동 정리(글은 보관) · 기기 비밀 열쇠(X-Chat-Secret).
  * ----------------------------------------------------------------------------
  * [연계]
  *  - 사용하는 파일 : config/server_config.js(DATA_DIR·UPLOAD_DIR·FILES) · services/atomic_write.js(파일 안전 저장)
@@ -11,11 +11,11 @@
  *                    services/firebase_admin_lazy.js(사용자 푸시) · routes/report.js(getActiveReportBlock — 제보 차단 여부)
  *  - 서버 API      : 사용자 — GET /api/admin-chat/room · GET /api/admin-chat/unread · POST /api/admin-chat/messages
  *                    관리자 — GET /api/admin-chat/rooms · GET /api/admin-chat/rooms/:key · POST /api/admin-chat/rooms/:key/messages
- *                             POST /api/admin-chat/rooms/:key/close · GET /api/admin-chat/pending-count
+ *                             POST /api/admin-chat/rooms/:key/close · POST …/reset-secret(기기 열쇠 초기화) · GET /api/admin-chat/pending-count
  *                    공용   — GET /api/admin-chat/image/:file (사진 — 이름에 대화방 열쇠+무작위 24자)
  *  - 데이터 파일   : data/admin_chat/rooms/<열쇠>.json (사람마다 파일 하나) · data/uploads/admin_chat/<열쇠>_<무작위>.jpg
  *                    data/admin_chat/_migrated_reports.json (옛 reports.json 을 옮겼다는 표시 — 옛 파일은 그대로 둔다)
- *  - 나를 쓰는 곳  : server.js(app.use · 매일 00:01 cleanupExpiredChats) · client/js/engagement/report_user.js(사용자 화면)
+ *  - 나를 쓰는 곳  : server.js(app.use · 매일 00:01 cleanupOldChatPhotos) · client/js/engagement/report_user.js(사용자 화면)
  *                    client/js/admin/admin_chat.js(관리자 화면) · 시험 local_server/scripts/test_admin_chat.js
  * [로드 순서] server.js 가 routes/report.js 다음에 붙인다(차단 확인 함수를 쓰므로).
  * ============================================================================
@@ -53,7 +53,11 @@ const MAX_TEXT = 1000;                 // 메시지 한 개 글자 수 (옛 제�
 const MAX_IMAGES = 3;                  // 한 번에 보낼 사진 (사용자 확정 — 전체 장수 제한은 없다)
 const MAX_IMAGE_BYTES = 100 * 1024;    // 사진 한 장 (사용자 확정 100KB — 화면이 먼저 줄이고 서버가 한 번 더 막는다)
 const TOPICS = ['오류 제보', '기능 건의', '기타 문의'];
-const RETENTION_DAYS = 365;            // 보관 1년 (옛 제보와 같은 사용자 확정 2026-09-09)
+// 보관(사용자 확정 2026-12-08 — 옛 「1년 보관」(2026-09-09)을 대화에는 쓰지 않는다):
+//   「1년 지우는 규칙을 적용하지 말자. 단 우리 대화 내용을 서버에 저장하는데 서버에 용량 고려하여 텍스트만 계속 유지
+//    저장하고 텍스트 이외의 사진파일은 30일간 보관 후 사진파일은 서버에서 날리자」
+//   → 글은 지우지 않는다. 사진만 메시지 시각에서 30일이 지나면 파일을 지우고, 메시지에는 지운 장수(imagesExpired)만 남긴다.
+const PHOTO_KEEP_DAYS = 30;
 const RATE_WINDOW_MS = 60 * 1000, RATE_MAX = 10;   // 도배 막기 — 1분에 10개까지
 const USER_PUSH_URL = 'https://seagnal-server.fly.dev/?popup=admin_chat';
 
@@ -73,6 +77,40 @@ function roomKey(deviceId) {
 
 /** 열쇠가 우리가 만든 꼴(24자 16진수)인지. 경로 장난(../)을 막는다. @param {string} key @returns {boolean} */
 function isKey(key) { return typeof key === 'string' && /^[0-9a-f]{24}$/.test(key); }
+
+/**
+ * 기기 비밀 열쇠 확인(사용자 확정 2026-12-08 「해야하지 않을까?」 — 기기 번호만으로는 남의 방이 열렸다).
+ * 화면이 처음 한 번 만든 무작위 글(X-Chat-Secret, 그 기기 브라우저에만 저장)을 늘 함께 보낸다. 서버에는 그 해시만 둔다.
+ * 그 방에 아직 열쇠가 없으면(새 방 · 옛 제보에서 옮긴 방 · 이 기능 전에 만든 방) 처음 연 기기의 열쇠가 그 방 열쇠가 된다.
+ * 예: chatSecretHash(req) → 'ab12…'(64자) · 열쇠가 없거나 꼴이 틀리면 null
+ * @param {import('express').Request} req @returns {string|null}
+ * [연계] ← 사용자 API 셋(room · unread · messages) · 화면 짝 client/js/engagement/report_user.js chatHeaders
+ */
+function chatSecretHash(req) {
+    const s = req.get('X-Chat-Secret') || '';
+    if (!/^[A-Za-z0-9_-]{32,128}$/.test(s)) return null;
+    return crypto.createHash('sha256').update(s).digest('hex');
+}
+
+/**
+ * 이 요청이 이 방의 주인 기기인지 본다. 아니면 응답을 보내고 false.
+ * 방에 열쇠가 아직 없으면 이 요청의 열쇠를 등록할 수 있게 room.secretHash 를 채운다(저장은 부른 쪽이).
+ * 예: if (!ownsRoom(req, res, room)) return;  → 열쇠 없음 400 · 다른 열쇠 403
+ * @param {import('express').Request} req @param {import('express').Response} res @param {object|null} room
+ * @returns {boolean} [연계] ← GET room · GET unread · POST messages
+ */
+function ownsRoom(req, res, room) {
+    const hash = chatSecretHash(req);
+    if (!hash) { res.status(400).json({ error: '기기 열쇠가 없어요. 앱을 다시 열어 주세요.', code: 'CHAT_SECRET_REQUIRED' }); return false; }
+    if (room && room.secretHash) {
+        const a = Buffer.from(room.secretHash, 'hex'), b = Buffer.from(hash, 'hex');
+        if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
+            res.status(403).json({ error: '이 기기에서는 이 대화방을 열 수 없어요.', code: 'CHAT_SECRET_MISMATCH' });
+            return false;
+        }
+    } else if (room) room.secretHash = hash;
+    return true;
+}
 
 /** 대화방 파일 경로. @param {string} key @returns {string} */
 function roomPath(key) { return path.join(ROOMS_DIR, key + '.json'); }
@@ -149,7 +187,8 @@ function previewOf(m) {
     const t = (m.text || '').replace(/\s+/g, ' ').trim();
     if (t) return t.length > 60 ? t.slice(0, 60) + '…' : t;
     const n = (m.images || []).length;
-    return n ? '[사진 ' + n + '장]' : '';
+    if (n) return '[사진 ' + n + '장]';
+    return m.imagesExpired ? '[사진 ' + m.imagesExpired + '장 — 보관 기간 지남]' : '';
 }
 
 // 관리자 목록용 요약 모음 — 첫 사용 때 파일을 한 번 다 읽고, 그 뒤로는 saveRoom 이 맞춘다(쓰는 곳이 이 파일 하나뿐).
@@ -177,6 +216,17 @@ function loadSummaries() {
 function blockOf(deviceId) {
     const b = getActiveReportBlock(deviceId);
     return b ? { until: b.until, reason: b.reason } : null;
+}
+
+/**
+ * 사용자 화면에 줄 차단 정보 — 해제일만 준다. 차단 사유는 관리자만 본다(방이 없는 기기 번호로 물으면 열쇠 검사 없이 답하므로,
+ * 사유를 주면 남의 차단 사유가 샜다 — 독립 검토 2026-12-08. 공개 /api/blocks/check 도 제보 차단 사유는 주지 않는다).
+ * 예: userBlockOf('dev_x') → { until:'permanent' } · 없으면 null
+ * @param {string} deviceId @returns {{until:string}|null} [연계] ← GET room · POST messages (화면은 해제일만 쓴다)
+ */
+function userBlockOf(deviceId) {
+    const b = blockOf(deviceId);
+    return b ? { until: b.until } : null;
 }
 
 /** 대화방을 화면에 줄 꼴로 바꾼다(after 번호 다음 메시지만). @param {object} room @param {number} after @returns {object} */
@@ -224,6 +274,7 @@ function storeImages(key, files) {
 /** 사진 파일들을 지운다(없으면 넘어간다). @param {string[]} names */
 function deleteImages(names) {
     for (const n of names || []) {
+        if (!/^[0-9a-f]{24}_[0-9a-f]{24}\.(jpg|png|webp|gif)$/.test(String(n))) continue;   // 우리가 붙인 이름 꼴만(경로 장난 막기)
         try { fs.unlinkSync(path.join(IMAGE_DIR, n)); } catch (e) { /* 이미 없음 */ }
     }
 }
@@ -272,12 +323,13 @@ router.get('/api/admin-chat/room', (req, res) => {
     const after = Math.max(0, parseInt(req.query.after, 10) || 0);
     const key = roomKey(deviceId);
     const room = loadRoom(key);
-    const blocked = blockOf(deviceId);
+    const claimed = room && !room.secretHash;
+    if (!ownsRoom(req, res, room)) return;
+    const blocked = userBlockOf(deviceId);
     if (!room) return res.json({ status: 'open', lastSeq: 0, userReadSeq: 0, adminReadSeq: 0, messages: [], blocked });
-    if (req.query.markRead === '1' && (room.userReadSeq || 0) < (room.seq || 0)) {
-        room.userReadSeq = room.seq;
-        saveRoom(key, room);
-    }
+    const mark = req.query.markRead === '1' && (room.userReadSeq || 0) < (room.seq || 0);
+    if (mark) room.userReadSeq = room.seq;
+    if (mark || claimed) saveRoom(key, room);
     res.json(Object.assign(roomView(room, after), { blocked }));
 });
 
@@ -289,8 +341,11 @@ router.get('/api/admin-chat/room', (req, res) => {
 router.get('/api/admin-chat/unread', (req, res) => {
     const deviceId = req.query.deviceId;
     if (typeof deviceId !== 'string' || !deviceId) return res.status(400).json({ error: 'deviceId 필요' });
-    const room = loadRoom(roomKey(deviceId));
+    const key = roomKey(deviceId), room = loadRoom(key);
+    const claimed = room && !room.secretHash;
+    if (!ownsRoom(req, res, room)) return;
     if (!room) return res.json({ count: 0 });
+    if (claimed) saveRoom(key, room);   // 앱을 켤 때 이 숫자를 세므로, 옮겨 온 방은 여기서 주인 기기 열쇠가 붙는다
     const count = room.messages.filter((m) => m.from === 'admin' && m.seq > (room.userReadSeq || 0)).length;
     res.json({ count });
 });
@@ -305,14 +360,15 @@ router.post('/api/admin-chat/messages', receive, (req, res) => {
     const text = typeof req.body.text === 'string' ? req.body.text.trim() : '';
     const topic = TOPICS.includes(req.body.topic) ? req.body.topic : null;
     if (typeof deviceId !== 'string' || !deviceId) return res.status(400).json({ error: '필수 항목이 누락되었습니다.' });
+    const key = roomKey(deviceId);
+    const room = loadRoom(key) || newRoom(deviceId);
+    if (!ownsRoom(req, res, room)) return;
     if (!text && !(req.files || []).length) return res.status(400).json({ error: '보낼 내용이 없어요.' });
     if (text.length > MAX_TEXT) return res.status(400).json({ error: '메시지는 1000자까지 보낼 수 있어요.' });
-    const blocked = blockOf(deviceId);
+    const blocked = userBlockOf(deviceId);
     if (blocked) return res.status(403).json({ error: '관리자와 대화가 제한된 상태입니다.', blocked });
     if (tooFast(deviceId)) return res.status(429).json({ error: '너무 빨리 보내고 있어요. 잠시 뒤에 다시 보내 주세요.' });
 
-    const key = roomKey(deviceId);
-    const room = loadRoom(key) || newRoom(deviceId);
     if (typeof nickname === 'string' && nickname.trim()) room.nickname = nickname.trim().slice(0, 40);
     const msg = appendMessage(room, 'user', text, storeImages(key, req.files), topic);
     saveRoom(key, room);
@@ -413,6 +469,23 @@ router.post('/api/admin-chat/rooms/:key/messages', requireAdminToken, receive, a
  * 예: POST /api/admin-chat/rooms/c3f1…/close → { success:true }
  * [연계] ← admin_chat.js [종료]
  */
+/**
+ * 그 방의 기기 비밀 열쇠를 지운다 — 다음에 그 방을 여는 기기가 새 주인이 된다.
+ * 진짜 주인이 「이 기기에서는 대화방을 열 수 없어요」로 막혔을 때(앱 저장 정보가 일부 지워졌거나, 남이 먼저 열어 주인이 된 경우)
+ * 관리자가 풀어 주는 길이다. 열쇠 말고는 아무것도 바꾸지 않는다(독립 검토 2026-12-08 — 막히면 되돌릴 길이 없었다).
+ * 예: POST /api/admin-chat/rooms/c3f1…/reset-secret → { success:true, hadSecret:true }
+ * [연계] ← admin_chat.js 대화방 [기기 열쇠 초기화] · ownsRoom(열쇠 없는 방은 처음 연 기기가 주인)
+ */
+router.post('/api/admin-chat/rooms/:key/reset-secret', requireAdminToken, (req, res) => {
+    const key = req.params.key;
+    const room = isKey(key) ? loadRoom(key) : null;
+    if (!room) return res.status(404).json({ error: '대화방을 찾을 수 없어요.' });
+    const hadSecret = !!room.secretHash;
+    if (hadSecret) { delete room.secretHash; saveRoom(key, room); }
+    console.log(`🔑 [AdminChat] 기기 열쇠 초기화 ${key} (있었음: ${hadSecret})`);
+    res.json({ success: true, hadSecret });
+});
+
 router.post('/api/admin-chat/rooms/:key/close', requireAdminToken, (req, res) => {
     const key = req.params.key;
     const room = isKey(key) ? loadRoom(key) : null;
@@ -455,30 +528,37 @@ async function sendUserPush(deviceId) {
 }
 
 // ============================================================================
-// 1년 지난 메시지 정리 (server.js 가 매일 00:01 KST 에 부른다)
+// 30일 지난 사진 정리 — 글은 그대로 (server.js 가 매일 00:01 KST 에 부른다)
 // ============================================================================
 
 /**
- * 1년(365일)이 지난 메시지와 그 사진을 지운다. 메시지가 다 지워진 대화방은 파일째 없앤다.
- * 예: cleanupExpiredChats() → 7 (지운 메시지 수)
+ * 30일이 지난 사진 파일을 지운다. 글은 지우지 않는다(사용자 확정 2026-12-08 — 위 PHOTO_KEEP_DAYS).
+ * 지운 메시지에는 images 를 비우고 imagesExpired(지운 장수)를 남겨 화면이 「보관 기간이 지나 지워졌어요」를 보인다.
+ * 시각을 못 읽는 메시지는 건드리지 않는다(모르면 지우지 않는다).
+ * 예: cleanupOldChatPhotos() → 4 (지운 사진 수)
  * @param {number} [nowMs] 시험용 기준 시각 @returns {number}
- * [연계] ← server.js 매일 정리 (옛 cleanupExpiredReports 자리)
+ * [연계] ← server.js 매일 정리(00:01) · 화면 report_user.js · admin_chat.js(imagesExpired 표시)
  */
-function cleanupExpiredChats(nowMs) {
-    const now = nowMs || Date.now(), limit = RETENTION_DAYS * 24 * 3600 * 1000;
+function cleanupOldChatPhotos(nowMs) {
+    const now = nowMs || Date.now(), limit = PHOTO_KEEP_DAYS * 24 * 3600 * 1000;
     let removed = 0;
     for (const f of fs.readdirSync(ROOMS_DIR)) {
         if (!/^[0-9a-f]{24}\.json$/.test(f)) continue;
         const key = f.slice(0, 24), room = loadRoom(key);
         if (!room) continue;
-        const keep = room.messages.filter((m) => now - Date.parse(m.at) <= limit);
-        if (keep.length === room.messages.length) continue;
-        room.messages.filter((m) => !keep.includes(m)).forEach((m) => deleteImages(m.images));
-        removed += room.messages.length - keep.length;
-        room.messages = keep;
-        saveRoom(key, room);
+        let changed = false;
+        for (const m of room.messages || []) {
+            const t = Date.parse(m.at);
+            if (!(m.images || []).length || !Number.isFinite(t) || now - t <= limit) continue;
+            deleteImages(m.images);
+            removed += m.images.length;
+            m.imagesExpired = (m.imagesExpired || 0) + m.images.length;
+            m.images = [];
+            changed = true;
+        }
+        if (changed) saveRoom(key, room);
     }
-    if (removed) console.log(`🧹 [AdminChat] 1년 지난 메시지 ${removed}개 정리`);
+    if (removed) console.log(`🧹 [AdminChat] 30일 지난 사진 ${removed}장 정리(글은 그대로)`);
     return removed;
 }
 
@@ -575,6 +655,6 @@ function migrateReportsOnce() {
 try { migrateReportsOnce(); } catch (e) { console.error('[AdminChat] 옛 제보 이관 실패 — 다음 시작 때 다시 해 본다:', e.message); }
 
 module.exports = router;
-module.exports.cleanupExpiredChats = cleanupExpiredChats;
+module.exports.cleanupOldChatPhotos = cleanupOldChatPhotos;
 module.exports.migrateReportsOnce = migrateReportsOnce;
 module.exports.roomKey = roomKey;
