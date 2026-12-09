@@ -124,9 +124,9 @@ function fakeFetch(rules) {
         assert.strictEqual(snap.stale['seafog:9002'], '2026-12-05T03:00:00.000Z');   // 2026-12-05 12:00 KST
         assert.strictEqual(Date.parse(snap.stale['coastal:55']), Math.floor((NOW - 352 * H) / 1000) * 1000);
     });
-    await check('D 옹진군은 묻지 않는다(사용자 결정 — 보통 마커) · 결과에도 없다', async () => {
+    await check('D 확인할 길이 없는 꼴(예전 옹진 iframe)은 묻지 않고 모름 — 옹진 SKIP 은 2026-12-09 풀림(실제 목록 점검은 M)', async () => {
         assert.ok(!f.calls.some((u) => /218\.148|ongjin/.test(u)), '옹진군에 요청함');
-        assert.strictEqual(snap.providers.ongjin, undefined);
+        assert.deepStrictEqual([snap.providers.ongjin.ok, snap.providers.ongjin.down, snap.providers.ongjin.unknown], [0, 0, 1]);
     });
     await check('D 연안침식 — 352시간째 그대로=안 나옴 · 2대 중 1대가 살아 있으면 정상 · 사진을 내려받지 않고 머리(HEAD)만 묻는다', async () => {
         assert.strictEqual(snap.down['coastal:55'], '사진이 352시간째 그대로');
@@ -258,15 +258,124 @@ function fakeFetch(rules) {
         });
     }
 
-    // ── E. 실제 목록 · 응답 주소 · 운영에서만 ──
-    await check('E 실제 목록(cctv1.js) — 여섯 기관 · 점검기가 기대는 모양(해무 obsName · 거제 streamUrl · 부산 cctvId 문자열)', async () => {
+    // ── K. 기상청 해상·교량(2026-12-09 사용자 「사진 없는 동안도 지도에서 표출하되 우리 금지표시 마커」) ──
+    // NOW = 2026-12-06 00:55 KST. 사진 이름의 시각은 KST.
+    const kmaImg = (file) => JSON.stringify({ code: '0000', msg: '성공', data: { img_file: file } });
+    const KMA_NONE = JSON.stringify({ code: '9003', msg: '존재하지 않는 자료입니다.', data: null });
+    await check('K 사진 이름의 시각 — 해상 두 꼴(…_202612091050_44007.jpg · ULLD_20261209014000001.jpg)·교량 꼴 모두 KST 로 읽는다', async () => {
+        assert.strictEqual(new Date(S.kmaFileTime('/r/SEAVIS_IMG_202612091050_44007-2.jpg')).toISOString(), '2026-12-09T01:50:00.000Z');
+        assert.strictEqual(new Date(S.kmaFileTime('/r/KMA/CCTV/20261209/ULLD_20261209014000001.jpg')).toISOString(), '2026-12-08T16:40:00.000Z');
+        assert.strictEqual(new Date(S.kmaFileTime('/resources/portal/koast/bridge/bridge_GWANGAN_11_202612091100.jpg')).toISOString(), '2026-12-09T02:00:00.000Z');
+        assert.ok(Number.isNaN(S.kmaFileTime('/r/no_time.jpg')));
+    });
+    await check('K 해상 — 「존재하지 않는 자료」(9003)=안 나옴(금지 표시) · 10분 전 사진=정상 · 2시간 전 사진=안 나옴+멈춘 시각 · 답 없음=모름 · 깨진 답=모름', async () => {
+        const none = S.judgeKmaSea({ status: 200, text: KMA_NONE }, NOW);
+        assert.deepStrictEqual([none.state, none.why, none.since], ['down', '기상청: 지금 사진 없음(9003)', undefined]);
+        assert.strictEqual(S.judgeKmaSea({ status: 200, text: kmaImg('/r/SEAVIS_IMG_202612060045_44007.jpg') }, NOW).state, 'ok');
+        const old = S.judgeKmaSea({ status: 200, text: kmaImg('/r/SEAVIS_IMG_202612052255_44007.jpg') }, NOW);
+        assert.deepStrictEqual([old.state, old.since], ['down', '2026-12-05T13:55:00.000Z']);
+        assert.strictEqual(S.judgeKmaSea(null, NOW).state, 'unknown');
+        assert.strictEqual(S.judgeKmaSea({ status: 200, text: '<html>' }, NOW).state, 'unknown');
+        assert.strictEqual(S.judgeKmaSea({ status: 500, text: '' }, NOW).state, 'unknown', '기상청 API 오류는 카메라 고장이 아니다');
+        assert.strictEqual(S.judgeKmaSea({ status: 429, text: '' }, NOW).state, 'unknown');
+        assert.strictEqual(S.judgeKmaSea({ status: 200, text: JSON.stringify({ code: '9999', data: null }) }, NOW).state, 'unknown', '9003 이 아닌 code 는 모름');
+        assert.strictEqual(S.judgeKmaSea({ status: 200, text: kmaImg('/r/no_time.jpg') }, NOW).state, 'unknown');
+    });
+    await check('K 교량 — 목록의 사진 시각(img_file_time)으로 본다 · 116시간 전=안 나옴(멈춘 시각) · 목록에 없음=안 나옴 · 사진 경로 없음=안 나옴', async () => {
+        const list = (cams) => JSON.stringify({ code: '0000', data: [{ svc: cams }] });   // 실제 목록도 code '0000'
+        const fresh = { eng_nm: 'GWANGAN_11', img_file_nm: '/b/bridge_GWANGAN_11_202612060040.jpg', img_file_time: '2026-12-05T15:40:00.000+00:00' };
+        const stale = { eng_nm: 'YEONGJONG_1', img_file_nm: '/b/bridge_YEONGJONG_1_202612010500.jpg', img_file_time: '2026-11-30T20:55:00.000+00:00' };
+        const text = list([fresh, stale, { eng_nm: 'X_1', img_file_nm: '' }]);
+        assert.strictEqual(S.judgeKmaBridge({ status: 200, text }, 'GWANGAN_11', NOW).state, 'ok');
+        const s1 = S.judgeKmaBridge({ status: 200, text }, 'YEONGJONG_1', NOW);
+        assert.deepStrictEqual([s1.state, s1.since], ['down', '2026-11-30T20:55:00.000Z']);
+        assert.strictEqual(S.judgeKmaBridge({ status: 200, text }, 'NOPE_1', NOW).state, 'down');
+        assert.strictEqual(S.judgeKmaBridge({ status: 200, text }, 'X_1', NOW).state, 'down');
+        assert.strictEqual(S.judgeKmaBridge(null, 'GWANGAN_11', NOW).state, 'unknown');
+        assert.strictEqual(S.judgeKmaBridge({ status: 200, text: JSON.stringify({ code: '9999', data: null }) }, 'GWANGAN_11', NOW).state, 'unknown', '목록이 비정상이면 「목록에 없음」이라 하지 않는다');
+        assert.strictEqual(S.judgeKmaBridge({ status: 200, text: JSON.stringify({ code: '0000', data: [] }) }, 'GWANGAN_11', NOW).state, 'unknown');
+        assert.strictEqual(S.judgeKmaBridge({ status: 502, text: '' }, 'GWANGAN_11', NOW).state, 'unknown');
+    });
+    await check('L 해양조사원 영상 — 공식 창구가 주소를 주고 재생목록이 열리면 정상 · 204+사진 없음=안 나옴 · 204+사진 나옴=정상 · 창구 오류+사진 없음=모름', async () => {
+        const API = 'https://khoa.example/api?obsPostId=';
+        const prov = { type: 'seafog', liveApi: API, items: [
+            { cctvId: 9002, obsName: '인천항', khoaCode: 'SF_0003' },   // 영상 ok
+            { cctvId: 9010, obsName: null, khoaCode: 'DT_0001' },       // 204, 사진 없음 → down
+            { cctvId: 9001, obsName: '대산항', khoaCode: 'SF_0006' },   // 204, 사진 ok → ok
+            { cctvId: 9011, obsName: null, khoaCode: 'DT_0005' }        // 500 → unknown
+        ] };
+        const f = async (u) => {
+            if (u === API + 'SF_0003') return { status: 200, headers: { get: () => null }, text: async () => '"https://khoa.example/hls/a/s.m3u8"' };
+            if (u === 'https://khoa.example/hls/a/s.m3u8') return { status: 200, headers: { get: () => null }, text: async () => '#EXTM3U\n#EXTINF:6,\ns1.ts\n' };
+            if (u === API + 'DT_0005') return { status: 500, headers: { get: () => null }, text: async () => '' };
+            return { status: 204, headers: { get: () => null }, text: async () => '' };
+        };
+        const seafogSource = () => ({ lastUpdated: new Date(NOW - 5 * M).toISOString(), stations: { '대산항': [{ imgDt: '2026-12-06 00:30' }] } });
+        const c = S.createChecker({ fetchFn: f, now: () => NOW, providers: { seafog: prov }, seafogSource, log() {} });
+        const snap = await c.runOnce();
+        assert.deepStrictEqual(Object.keys(snap.down).sort(), ['seafog:9010'], JSON.stringify(snap.down));
+    });
+    await check('L 해양조사원 — 이번 바퀴에 영상 정상 0곳이면 204 도 모름(우리 쪽 문제일 수 있다) · 영상 답 없음+사진 멈춤=모름(안 나옴 아님, 멈춘 시각도 안 냄)', async () => {
+        const API = 'https://khoa.example/api?obsPostId=';
+        const prov = { type: 'seafog', liveApi: API, items: [
+            { cctvId: 9001, obsName: '대산항', khoaCode: 'SF_0006' },   // 204, 사진 ok → ok(정상이 있어 settle 은 안 걸린다)
+            { cctvId: 9010, obsName: null, khoaCode: 'DT_0001' },       // 204, 사진 없음 → 영상 정상 0곳이라 모름
+            { cctvId: 9002, obsName: '인천항', khoaCode: 'SF_0003' }    // 창구 답 없음, 사진 멈춤 → 모름
+        ] };
+        const f = async (u) => {
+            if (u === API + 'SF_0003') throw new Error('timeout');
+            return { status: 204, headers: { get: () => null }, text: async () => '' };
+        };
+        const seafogSource = () => ({ lastUpdated: new Date(NOW - 5 * M).toISOString(), stations: { '대산항': [{ imgDt: '2026-12-06 00:30' }], '인천항': [{ imgDt: '2026-12-05 12:00' }] } });
+        const c = S.createChecker({ fetchFn: f, now: () => NOW, providers: { seafog: prov }, seafogSource, log() {} });
+        const snap = await c.runOnce();
+        assert.deepStrictEqual(snap.down, {}, JSON.stringify(snap.down));
+        assert.deepStrictEqual(snap.stale || {}, {}, JSON.stringify(snap.stale));
+    });
+    await check('M 중계 기관(옹진·제주) — 중계 주소가 아니라 원래 영상 주소에 직접 묻는다 · 재생목록 404=안 나옴', async () => {
+        const asked = [];
+        const f = async (u) => { asked.push(u); return /\/live\/9\./.test(u) ? { status: 404, headers: { get: () => null }, text: async () => '' } : { status: 200, headers: { get: () => null }, text: async () => '#EXTM3U\n' }; };
         const P = S.loadProviders();
-        assert.deepStrictEqual(Object.keys(P).sort(), ['busan', 'coastal', 'geoje', 'kbs', 'ongjin', 'seafog']);
-        assert.ok(P.seafog.items.every((i) => i.obsName), '해무 obsName');
+        const providers = { ongjin: { ...P.ongjin, items: P.ongjin.items.filter((i) => ['oj9', 'oj10'].includes(i.cctvId)) }, jeju_etc: P.jeju_etc };
+        const c = S.createChecker({ fetchFn: f, now: () => NOW, providers, log() {} });
+        const snap = await c.runOnce();
+        assert.ok(asked.includes('http://218.148.169.193:1935/live/10.stream/playlist.m3u8') && asked.includes('http://123.140.197.51/stream/33/play.m3u8'), asked.join(' '));
+        assert.ok(asked.every((u) => !u.includes('/api/cctv-relay/')), '중계 주소로 묻지 않는다');
+        assert.deepStrictEqual(Object.keys(snap.down), ['ongjin:oj9']);
+    });
+    await check('K 한 바퀴 — 해상은 곳마다 사진 주소(eng_cd·stn_id)를 묻고, 교량은 목록을 한 번만 받는다 · 밤에 사진 없는 곳은 금지 표시 목록에 든다', async () => {
+        const f = fakeFetch([
+            [/vs\/cctv\/img\?eng_cd=ULLD&stn_id=6020146$/, () => res(200, kmaImg('/r/ULLD_20261206005000001.jpg'))],
+            [/vs\/cctv\/img\?eng_cd=&stn_id=44007$/, () => res(200, KMA_NONE)],
+            [/bridge-cctv\/list$/, () => res(200, JSON.stringify({ code: '0000', data: [{ svc: [
+                { eng_nm: 'A_1', img_file_nm: '/b/bridge_A_1_202612060050.jpg', img_file_time: '2026-12-05T15:50:00.000+00:00' },
+                { eng_nm: 'A_2', img_file_nm: '/b/bridge_A_2_202612010500.jpg', img_file_time: '2026-11-30T20:00:00.000+00:00' }] }] }))]
+        ]);
+        const c = S.createChecker({ fetchFn: f, now: () => NOW, reportsFile: null, log: () => {}, providers: {
+            kma_sea: { type: 'kma', items: [{ cctvId: '6020146', engCd: 'ULLD' }, { cctvId: '44007', engCd: '' }] },
+            kma_bridge: { type: 'kma', items: [{ cctvId: 'A_1' }, { cctvId: 'A_2' }] } } });
+        const snap = await c.runOnce();
+        assert.deepStrictEqual(Object.keys(snap.down).sort(), ['kma_bridge:A_2', 'kma_sea:44007']);
+        assert.ok(snap.stale['kma_bridge:A_2'] && !snap.stale['kma_sea:44007'], '멈춘 시각은 사진이 오래된 곳만');
+        assert.strictEqual(f.calls.filter((u) => /bridge-cctv\/list/.test(u)).length, 1, '교량 목록은 한 번만');
+        await c.runOnce();
+        assert.strictEqual(f.calls.filter((u) => /bridge-cctv\/list/.test(u)).length, 2, '다음 바퀴엔 새로 받는다');
+    });
+
+    // ── E. 실제 목록 · 응답 주소 · 운영에서만 ──
+    await check('E 실제 목록(cctv1.js) — 아홉 기관(제주 2026-12-08 · 기상청 해상·교량 2026-12-09) · 점검기가 기대는 모양(해무 obsName · 거제 streamUrl · 부산 cctvId 문자열)', async () => {
+        const P = S.loadProviders();
+        assert.deepStrictEqual(Object.keys(P).sort(), ['busan', 'coastal', 'geoje', 'jeju', 'jeju_etc', 'kbs', 'kma_bridge', 'kma_sea', 'ongjin', 'seafog']);
+        assert.ok(P.kma_sea.items.length === 125 && P.kma_bridge.items.length === 52, '기상청 해상 125 · 교량 52(2026-12-09 목록)');
+        assert.ok(P.kma_sea.items.every((i) => typeof i.cctvId === 'string' && typeof i.engCd === 'string'), '해상 stn_id·eng_cd');
+        assert.ok(P.seafog.items.length === 13 && P.seafog.items.every((i) => /^(SF|DT)_\d{4}$/.test(i.khoaCode)), '해양조사원 13곳 관측소 코드(2026-12-09)');
+        assert.ok(P.seafog.items.filter((i) => i.obsName).length === 9, '사진 obsName 은 해무관측소 9곳');
+        assert.ok(P.ongjin.items.length === 88 && P.ongjin.items.every((i) => /^oj\d+$/.test(i.cctvId)), '옹진 88곳 oj+영상번호(2026-12-09)');
+        assert.strictEqual(P.busan.items.length, 55, '부산 55곳(7곳 추가 2026-12-09)');
         assert.ok(P.geoje.type === 'hls' && /^https:\/\//.test(P.geoje.streamUrl(P.geoje.items[0].cctvId)));
         assert.ok(P.busan.items.every((i) => typeof i.cctvId === 'string' && i.cctvId.length));
         assert.ok(P.coastal.items.every((i) => /^\d+$/.test(String(i.cctvId))));
-        assert.strictEqual(S.SKIP.ongjin, true);
+        assert.deepStrictEqual(S.SKIP, {}, '옹진·제주도 점검한다(2026-12-09 「점검에 넣자」)');
     });
     await check('E 개발·시험 서버에서는 켜지지 않는다(바깥에 요청하지 않는다) · server.js 가 start 를 부른다', async () => {
         assert.strictEqual(S.createChecker({ fetchFn: fakeFetch([]), providers: {} }).start(), false);

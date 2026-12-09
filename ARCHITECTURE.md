@@ -562,7 +562,7 @@ client/js/
 
 ## 5. 서버 구조 (요약)
 
-- `local_server/routes/` (43) — Express API 라우트
+- `local_server/routes/` (44) — Express API 라우트
 - `local_server/services/` (140) — 서버 서비스(캐시·푸시·수집 등)
 - `local_server/scheduler.js` — 크롤러·수집 스케줄러
 - `local_server/data/` — 런타임 데이터 (Fly 볼륨 /app/local_server/data — 경로 변경 금지)
