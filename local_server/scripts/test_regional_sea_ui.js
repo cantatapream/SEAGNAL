@@ -118,7 +118,7 @@ async function check(name, fn) { try { await fn(); console.log('✅', name); pas
             assert.ok(doc.l >= head.r - 1, '📋 가 묶음 오른쪽이 아니다');
             assert.ok(ic.l >= doc.r - 1, '화살표가 📋 오른쪽이 아니다');
             assert.ok(Math.abs((doc.t + doc.b) / 2 - (head.t + head.b) / 2) <= 2, '📋 가 묶음의 세로 가운데가 아니다: ' + JSON.stringify({ head, doc }));
-            assert.equal(await jeju.textContent('.regional-forecast-doc'), '📋');
+            assert.ok(await jeju.$('.regional-forecast-doc i.fa-file-lines'), '원문 버튼에 문서 아이콘이 없다');   /* 2026-12-09 📋 → 아이콘 */
         });
         await check('📋 를 누르면 원문 팝업(보기 주소·제목·「⬇ PDF」)이 열리고 칸은 접히지 않는다', async () => {
             await jeju.click('.regional-forecast-doc');
@@ -176,13 +176,13 @@ async function check(name, fn) { try { await fn(); console.log('✅', name); pas
         // 「전문 보기」 접는 줄(사용자 2026-11-19 오후 「1안」) — 요약이 있는 지방청은 전문을 접어 두고, 누르면 아래로 펼친다
         await check('전문 접기: 요약이 있으면 전문은 접힌 채 시작하고 「제주지방기상청 단기 전망 전문 보기」 줄이 요약 상자 아래에 있다', async () => {
             const st = await jeju.evaluate(() => { const b = document.querySelector('.regional-forecast-full-btn'), f = document.querySelector('.regional-forecast-summary'); return { text: b.textContent.replace(/⁠/g, '').replace(/\s+/g, ' ').trim(), exp: b.getAttribute('aria-expanded'), shown: getComputedStyle(f).display, next: b.nextElementSibling === f, prev: b.previousElementSibling.className, w: b.getBoundingClientRect().width, cw: document.querySelector('.regional-forecast-sea').getBoundingClientRect().width }; });
-            assert.equal(st.text, '📄 제주지방기상청 단기 전망 전문 보기'); assert.equal(st.exp, 'false'); assert.equal(st.shown, 'none');
+            assert.equal(st.text, '제주지방기상청 단기 전망 전문 보기'); assert.equal(st.exp, 'false'); assert.equal(st.shown, 'none');
             assert.ok(st.next && /regional-forecast-sea/.test(st.prev) && Math.abs(st.w - st.cw) < 2, JSON.stringify(st));
         });
         await check('전문 접기: 누르면 펼쳐지고 글자가 「전문 접기」로 바뀐다 · 칸은 접히지 않는다 · 「AI 해상 기상 요약」은 접힌다 · 다시 누르면 접힌다 · 화면을 다시 그려도 펼친 채로', async () => {
             await jeju.click('.regional-forecast-full-btn');
             const a = await jeju.evaluate(() => { const b = document.querySelector('.regional-forecast-full-btn'), f = document.querySelector('.regional-forecast-summary'); return { text: b.textContent.replace(/⁠/g, '').replace(/\s+/g, ' ').trim(), exp: b.getAttribute('aria-expanded'), shown: getComputedStyle(f).display, lines: f.querySelectorAll('.regional-forecast-line').length, card: document.getElementById('regional-forecast-section').classList.contains('open'), seaClosed: document.querySelector('.regional-forecast-sea').classList.contains('rf-sea-closed'), over: [...f.querySelectorAll('.regional-forecast-line')].filter((l) => l.scrollWidth > l.clientWidth + 1).length }; });
-            assert.equal(a.text, '📄 제주지방기상청 단기 전망 전문 접기'); assert.equal(a.exp, 'true'); assert.notEqual(a.shown, 'none');
+            assert.equal(a.text, '제주지방기상청 단기 전망 전문 접기'); assert.equal(a.exp, 'true'); assert.notEqual(a.shown, 'none');
             assert.ok(a.lines > 3 && a.card && a.over === 0, JSON.stringify(a));
             assert.equal(a.seaClosed, true, '전문을 펴면 요약이 접혀야 한다(2026-11-19 사용자): ' + JSON.stringify(a));
             await jeju.evaluate(() => loadRegionalForecast()); await jeju.waitForTimeout(600);

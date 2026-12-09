@@ -127,7 +127,7 @@ async function check(name, fn) { try { await fn(); console.log('✅', name); pas
             const r = await p.evaluate(() => { const P = document.getElementById('office-settings-panel'); return { text: P.innerText, radios: P.querySelectorAll('input[type=radio]').length, group: !!P.querySelector('[role=radiogroup]'), checkbox: P.querySelectorAll('input[type=checkbox]').length, done: P.querySelector('[data-office-action=done]').disabled, cancel: !!P.querySelector('[data-office-action=cancel]') }; });
             assert.equal(r.radios, 7); assert.equal(r.group, true); assert.equal(r.checkbox, 0); assert.equal(r.done, true); assert.equal(r.cancel, true);
             assert.ok(!r.text.includes('초기화'), '초기화 버튼이 남아 있음');
-            for (const s of ['📋 지방청 표시 설정', '※ 이 설정은 관심해역 설정보다 우선 적용됩니다.', '취소', '완료', '수도권기상청', '제주지방기상청']) assert.ok(r.text.includes(s), s);
+            for (const s of ['지방청 표시 설정', '※ 이 설정은 관심해역 설정보다 우선 적용됩니다.', '취소', '완료', '수도권기상청', '제주지방기상청']) assert.ok(r.text.includes(s), s);
             assert.deepEqual(await checkedCodes(p), []);
         });
         await p.evaluate(() => document.getElementById('office-settings-panel').scrollIntoView({ block: 'center' })); await p.screenshot({ path: path.join(SHOT, 'office_popup_380.png') });
@@ -373,7 +373,7 @@ async function check(name, fn) { try { await fn(); console.log('✅', name); pas
             await btn('설정 마치기');
             assert.equal(await p.locator('#zone-setup-overlay').count(), 0);
             await p.waitForSelector('#zone-setup-done-toast');
-            assert.equal(await p.textContent('#zone-setup-done-toast'), '관심해역은 언제든 메인 화면 설정 ⚙ → 관심해역 탭에서 바꿀 수 있습니다.');
+            assert.equal(await p.textContent('#zone-setup-done-toast'), '관심해역은 언제든 메인 화면 설정  → 관심해역 탭에서 바꿀 수 있습니다.');   /* 2026-12-09 ⚙ 는 아이콘(글자 없음) */
             const s = JSON.parse(await stored(p, 'weatherAppSettings_v1'));
             assert.equal(s['제주도북부앞바다'], true); assert.equal(s['제주도남부앞바다'], false);
             assert.equal(await p.evaluate(() => document.getElementById('alert-zone-settings-btn').classList.contains('is-fading')), true, '바로 사라지지 않고 흐려져야 한다');

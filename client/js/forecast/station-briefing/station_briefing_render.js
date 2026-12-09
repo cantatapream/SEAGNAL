@@ -783,7 +783,7 @@
             var b = el('span', 'sb-slot'); b.setAttribute('role', 'img');
             b.style.background = colorOf(s.rank, s.word);
             var past = Number.isFinite(nowMs) && Date.parse(s.at) + 3 * 3600000 <= nowMs; if (past) { b.classList.add('sb-slot-past'); b.setAttribute('data-past', 'true'); }
-            if (Array.isArray(s.events) && s.events.length) { var f = el('span', 'sb-slot-flag', '⚑'); f.style.left = ((i + 0.5) * 100 / n) + '%'; flags.appendChild(f); b.setAttribute('data-event', 'true'); }
+            if (Array.isArray(s.events) && s.events.length) { var f = el('span', 'sb-slot-flag'); f.innerHTML = '<i class="fa-solid fa-flag" aria-hidden="true"></i>'; f.style.left = ((i + 0.5) * 100 / n) + '%'; flags.appendChild(f); b.setAttribute('data-event', 'true'); }
             b.setAttribute('aria-label', (s.label || '') + ' ' + (s.word || WORDS[s.rank] || '') + (s.events && s.events.length ? ' — 특보 사건 있음' : '') + (past ? ' — 지난 시간' : ''));
             b.setAttribute('data-rank', String(s.rank));
             bar.appendChild(b);
@@ -793,7 +793,7 @@
         wrap.appendChild(bar); wrap.appendChild(ticks);
         var legend = el('div', 'sb-legend');
         WORDS.forEach(function (word, r) { var k = el('span', 'sb-legend-k'); var sw = el('i'); sw.style.background = colorOf(r); k.appendChild(sw); k.appendChild(document.createTextNode(word)); legend.appendChild(k); });
-        legend.appendChild(el('span', 'sb-legend-k', '⚑ 특보 사건'));
+        var lgEv = el('span', 'sb-legend-k'); lgEv.innerHTML = '<i class="fa-solid fa-flag" aria-hidden="true"></i> 특보 사건'; legend.appendChild(lgEv);
         if (slots.some(function (s) { return Number.isFinite(nowMs) && Date.parse(s.at) + 3 * 3600000 <= nowMs; })) legend.appendChild(el('span', 'sb-legend-k', '흐린 칸 = 이미 지난 시간'));
         wrap.appendChild(legend);
         return wrap;

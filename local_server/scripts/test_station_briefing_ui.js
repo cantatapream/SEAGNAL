@@ -1500,7 +1500,7 @@ function makeBriefings() {
             assert.equal(r.skipped, '건너뜀: 클로드 키1(키 없음), 업스테이지(크레딧 소진)');
             assert.ok(r.count.startsWith('처리 안 된 오류 3건 · 유형 2개 · 10-15 08:01부터'), r.count);
             assert.deepEqual(r.fam, [['실행 실패 — k 실행 실패(#번째): ENOSPC', '관할 없음 · 10-16 22:20 ~ 22:30', '2건'], ['AI 응답에 이 관할이 빠짐', '대천 · 10-17 06:52', '1건']], '관할 없는 유형은 「관할 없음」(종전 「0곳 —」)');
-            assert.deepEqual([r.acts, r.btns], [false, ['⬇ md로 저장', '⧉ 복사']]);
+            assert.deepEqual([r.acts, r.btns], [false, [' md로 저장', '⧉ 복사']]   /* 2026-12-09 ⬇ 는 아이콘(글자 없음)으로 바뀜 */);
             assert.equal(r.resolve, '남은 2개 완료 처리'); assert.equal(r.exp, '최근 내보내기 E20261017-003253 · 10-17 00:32 · 유형 2개 · 남은 유형 2');
             // 사람 눈 확인용 화면(시안 A2 와 비교) — 탭을 새로 그려(미리보기 접힘) 정시 판 6회를 넣고 설정만 펼쳐 모달 전체를 찍는다 · 360·720px 넘침·겹침 없음
             const ed = (d, kind, h, ms, o) => ({ at: d + 'T' + h + ':00+09:00', kind, method: 'ai', ms, publishAt: d + 'T' + { morning: '07:30', evening: '17:30', night: '23:00' }[kind] + ':00+09:00', results: [{ date: d, stations: 97, stats: { ai: o.ai, reused: o.reused || 0, template: o.template || 0, deadline: o.deadline || 0 }, errors: o.errors || 0 }] });

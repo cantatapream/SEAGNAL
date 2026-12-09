@@ -342,8 +342,8 @@ function createDecide({ file = FILE, watch = require('./bulletin_watch'), ai = r
         const applied = after.adminApplied.filter((x) => x.id === 'preview');
         const units = d.units.map((u) => { const a = applied.find((x) => x.unit === u) || { ok: false, what: '걸리지 않는다' }; return { unit: u, before: describe(before.zones[u], ms), after: describe(after.zones[u], ms), applied: !!a.ok, what: a.what }; });
         let groups = []; try { groups = push.diffToGroups(before.zones, ms, after.zones, ms).groups; } catch (e) { return { ok: false, error: '바뀜을 계산하지 못했습니다: ' + (e && e.message) }; }
-        //   딸린 구역만 바뀌는 묶음(child_*)은 「딸린 구역 알림」을 켠 사용자에게만 나간다 — 그 문구로 보인다(showChildZones)
-        const pushes = groups.map((g) => { try { const m = helpers.generateMessage(Object.assign({}, g, { showChildZones: true })); return { title: m.title, body: m.body, childOnly: /^child_/.test(g.templateId) }; } catch (e) { return { title: `${g.templateId} ${g.typeName || ''}${g.level || ''}`, body: g.items.map((i) => i.zones[0]).join(', ') }; } });
+        //   딸린 구역만 바뀌는 묶음(child_* · 모든 줄이 childState.childOnly — 추가 발효·일부 해제·딸린 구역만 격상·격하 등)은 「딸린 구역 알림」을 켠 사용자에게만 나간다 — 그 문구로 보인다(showChildZones)
+        const pushes = groups.map((g) => { try { const m = helpers.generateMessage(Object.assign({}, g, { showChildZones: true })); return { title: m.title, body: m.body, childOnly: /^child_/.test(g.templateId) || g.items.every((i) => i.childState && i.childState.childOnly === true) }; } catch (e) { return { title: `${g.templateId} ${g.typeName || ''}${g.level || ''}`, body: g.items.map((i) => i.zones[0]).join(', ') }; } });
         const notes = [], st = status.read();
         if (!applied.some((x) => x.ok)) notes.push('고른 해역 어디에도 걸리지 않습니다 — 반영할 수 없습니다.');
         if (d.action === '해제' && d.timeMs && d.timeMs > ms) notes.push(`${status.msKor(d.timeMs)} 에 「해제」 푸시가 한 번 더 나갑니다(지금은 해제 예정 시각이 바뀝니다).`);

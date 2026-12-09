@@ -82,19 +82,19 @@
     function renderBulletinWatchAdminTab(container) {
         container.innerHTML = '<div style="padding:4px 2px">'
             + '<div id="bw-decide-box"></div>'   // 「⚠ 관리자 확인 필요」 상자 — admin_bulletin_decide.js 가 채운다
-            + box('🔀 특보 기준 — MMIS / 통보문',
+            + box('<i class="fa-solid fa-shuffle" aria-hidden="true"></i> 특보 기준 — MMIS / 통보문',
                 '<div style="font-size:0.8rem;color:#9aa7b4">앱의 특보현황 화면과 특보 푸시를 어느 자료로 낼지 정합니다. 「통보문」은 방재기상플랫폼 통보문, 「MMIS」는 종전 해양기상정보포털 자료입니다. '
                 + '바꾸는 순간에는 푸시가 나가지 않고, 그다음 바뀜부터 새 기준으로 나갑니다. 통보문 기준일 때 통보문을 10분 넘게 못 받으면 특보 화면이 자동으로 잠깁니다.</div>'
                 + '<div id="bw-source-status" style="font-size:0.82rem;color:#cdd6e0;margin-top:6px">불러오는 중…</div>'
                 + '<div>' + btn('통보문 기준으로 바꾸기', "window.__bwSource('bulletin')", '52,211,153') + btn('MMIS 기준으로 되돌리기', "window.__bwSource('mmis')", '248,113,113') + '</div>'
                 + '<div id="bw-source-log" style="font-size:0.74rem;color:#9aa7b4;margin-top:6px;max-height:180px;overflow:auto"></div>')
-            + box('📡 통보문 관찰기록',
+            + box('<i class="fa-solid fa-satellite-dish" aria-hidden="true"></i> 통보문 관찰기록',
                 '<div style="font-size:0.8rem;color:#9aa7b4">방재기상플랫폼 특보·예비특보 통보문을 1분마다 보며 처음 보인 모습과 바뀐 모습(빈 통보문이 채워짐·내용 바뀜·번호 바뀜)을 남긴 기록입니다. 관찰만 하고 앱 특보현황·푸시는 바꾸지 않습니다.</div>'
                 + btn('기록 내려받기', "window.__bwDownload('/api/admin/bulletin-watch/report.md?day=all','bulletin_watch_all.md')", '52,211,153'))
-            + box('📊 MMIS ↔ 통보문 특보 비교',
+            + box('<i class="fa-solid fa-chart-column" aria-hidden="true"></i> MMIS ↔ 통보문 특보 비교',
                 '<div style="font-size:0.8rem;color:#9aa7b4">MMIS 기준(실제 앱)과 통보문 기준(관찰·계산만)의 해역별 특보 상태와 푸시를 매분 맞대어 남긴 기록입니다. MMIS 실제 푸시가 몇 분 몇 초에 무엇으로 나갔는지, 통보문 기준이었다면 언제 무엇으로 나갔을지(보내지 않은 가상 푸시)를 나란히 봅니다. 메인 화면 「기상정보」 옆 [통보문] 버튼으로 통보문 기준 목록도 볼 수 있습니다.</div>'
                 + btn('비교 보고서 내려받기', "window.__bwDownload('/api/admin/bulletin-compare/report.md?day=all','bulletin_compare_all.md')", '251,191,36'))
-            + box('🧠 참고사항 AI 실시간 해석',
+            + box('<i class="fa-solid fa-brain" aria-hidden="true"></i> 참고사항 AI 실시간 해석',
                 '<div style="font-size:0.8rem;color:#9aa7b4">받은 통보문의 참고사항을 「AI 모델 설정 → ② 참고사항 해석」 순서 AI 가 한 번씩 읽습니다(같은 관서 최근 3일 흐름을 함께 줌). 검사를 통과한 것 중 예비특보 취소·해제 예고 변경만, 그 해역의 규칙 근거보다 새 통보문일 때 통보문 기준 특보현황에 덧씌웁니다. 검사에 떨어진 것은 「관리자 확인 필요」로 남습니다. 앱·푸시는 바꾸지 않습니다.</div>'
                 + btn('해석 기록 내려받기', "window.__bwDownload('/api/admin/bulletin-ai-live/report.md','bulletin_ai_live.md')", '244,114,182'))
             + '</div>';
@@ -127,7 +127,7 @@
             + (j.source && j.source.at ? ' (' + esc(KST(j.source.at)) + ' 에 바꿈)' : '')
             + (src === '통보문' ? ' · 마지막 계산 ' + esc(j.lastOkMs ? KST(new Date(j.lastOkMs).toISOString()) : '아직 없음') : '')
             + '<br>' + diffText(j.diff)
-            + (j.lock && j.lock.locked ? '<br><b style="color:#f87171">🔒 특보 화면 잠김 — ' + esc(j.lock.why || '') + '</b>' : '')
+            + (j.lock && j.lock.locked ? '<br><b style="color:#f87171"><i class="fa-solid fa-lock" aria-hidden="true"></i> 특보 화면 잠김 — ' + esc(j.lock.why || '') + '</b>' : '')
             + (j.watchEnabled === false ? '<br><span style="color:#f0b35a">통보문 관찰기가 꺼져 있습니다(방재기상플랫폼 계정 없음) — 통보문 기준으로 바꿀 수 없습니다.</span>' : '');
         var log = (j.log || []).slice().reverse().map(function (e) {
             var t = esc(KST(new Date(e.atMs).toISOString()));

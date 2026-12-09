@@ -206,7 +206,7 @@
         const isNew = userType === 'new';
 
         // 신규: 설정 유도, 기존: 현재 상태 알림
-        const icon = isNew ? '📍' : '🔔';
+        const icon = isNew ? '<i class="fa-solid fa-location-dot" aria-hidden="true"></i>' : '<i class="fa-solid fa-bell" aria-hidden="true"></i>';
         const title = isNew
             ? '관심 해역을 설정해보세요'
             : '현재 모든 해역(' + Object.values(SUB_REGION_ZONES).reduce((n, a) => n + a.length, 0) + '개)의\n특보 알림을 받고 있어요';   // 구역 수는 목록에서 센다(2026-11-26 부터 45개)

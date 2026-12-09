@@ -42,13 +42,13 @@ console.log('B. 부모만 바뀌고 자식은 빠짐(「평수구역 제외」) 
     const s0 = all(CN, CK, (p) => yebi(p));
     const s1 = Object.assign({}, s0, { [CN]: formal(CN, T + 2 * H) });           // 09:03 부모만 발표(11시 발효) — 자식은 예비 그대로
     const g1 = one(run(s0, s1));
-    ok('발표: 발효시각 변경, 자식이 예비로 따로 있으니 괄호를 달지 않는다(「미발표」라고 단정하지 않음)', g1 && g1.templateId === 'time_ef_change' && g1.items[0].childState.unknown === true && msg(g1).body.startsWith('ㅇ충남북부앞바다\n'), g1 && msg(g1));
+    ok('발표: 발효시각 변경, 자식은 예비로 따로 있다 → 「(모든 평수구역 제외)」(「미발표」라고 단정하지 않는다 — 2026-12-09 부터 괄호 없음 대신 「제외」)', g1 && g1.templateId === 'time_ef_change' && g1.items[0].childState.unknown === true && msg(g1).body.startsWith('ㅇ충남북부앞바다(모든 평수구역 제외)\n'), g1 && msg(g1));
     const g2 = one(run(s1, s1, T + 60e3, T + 2 * H));                          // 11:00 발효 시각이 됨
     ok('발효: 「(평수구역 미발효)」 — 자식은 정식 특보가 아니다', g2 && g2.templateId === 'active' && /ㅇ충남북부앞바다\(평수구역 미발효\)/.test(msg(g2).body), g2 && msg(g2));
     const s3 = { [CN]: s1[CN] };                                              // 11:04 예비 목록 「없음」 — 자식 예비가 사라짐
     const g3 = one(run(s1, s3, T + 2 * H, T + 2 * H + 4 * 60e3));
     const m3 = g3 && msg(g3);
-    ok('자식만 예비 취소 = child_prelim_cancel 한 통 「(…만 취소)」', g3 && g3.templateId === 'child_prelim_cancel' && m3.title === '✅ 풍랑 예비특보 취소' && m3.body === 'ㅇ충남북부앞바다(천수만평수구역, 안면도서쪽평수구역, 당진평수구역, 태안·서산북쪽평수구역만 취소)', m3);
+    ok('자식만 예비 취소 = child_prelim_cancel 한 통 「(모든 평수구역만)」(종전 「(천수만평수구역, …만 취소)」)', g3 && g3.templateId === 'child_prelim_cancel' && m3.title === '✅ 풍랑 예비특보 취소' && m3.body === 'ㅇ충남북부앞바다(모든 평수구역만)', m3);
     ok('「자식 해역 보기」를 끈 사람에게는 이 푸시가 없다(빈 문구)', g3 && !msg(g3, false).title);
 }
 
@@ -57,46 +57,48 @@ console.log('C. 자식만 바뀜 → 자식 전용 종류로 부모 한 줄');
     const base = all(JE, JK, (p) => formal(p, T - 5 * H, { clr: '25일 새벽(03시~06시)' }));
     const s1 = Object.assign({}, base, { [JK[1]]: formal(JE, T - 5 * H, { clr: '2026년 11월 23일 10시 00분', relMs: T + H }) });
     const g1 = one(run(base, s1)), m1 = g1 && msg(g1);
-    ok('자식만 해제 시각이 정해짐 = child_time_yn_change 「(남동연안바다만 시각 변경)」', g1 && g1.templateId === 'child_time_yn_change' && m1.title === '🕐 해제시각 변경' && /ㅇ제주도동부앞바다\(남동연안바다만 시각 변경\)\n   - 해제예정 : 11월 23일 10시/.test(m1.body), m1);
+    ok('자식만 해제 시각이 정해짐 = child_time_yn_change 「(남동연안바다만)」(종전 「…만 시각 변경」)', g1 && g1.templateId === 'child_time_yn_change' && m1.title === '🕐 해제시각 변경' && /ㅇ제주도동부앞바다\(남동연안바다만\)\n   - 해제예정 : 11월 23일 10시/.test(m1.body), m1);
     const s2 = Object.assign({}, base); delete s2[JK[1]];
     const g2 = one(run(s1, s2)), m2 = g2 && msg(g2);
-    ok('자식만 해제 = partial_release 「(남동연안바다만 해제)」', g2 && g2.templateId === 'partial_release' && m2.title === '✅ 풍랑 주의보 일부 해제' && m2.body === 'ㅇ제주도동부앞바다(남동연안바다만 해제)', m2);
+    ok('자식만 해제 = partial_release 「(남동연안바다만)」(종전 「…만 해제」)', g2 && g2.templateId === 'partial_release' && m2.title === '✅ 풍랑 주의보 일부 해제' && m2.body === 'ㅇ제주도동부앞바다(남동연안바다만)', m2);
     const s3 = Object.assign({}, s2, { [JK[1]]: formal(JE, T + 2 * H, { level: '경보', tmEf: '2026년 11월 23일 11시 00분', clr: '23일 밤(21시~24시)' }) });
     const g3 = one(run(s2, s3)), m3 = g3 && msg(g3);
-    ok('자식만 새 발표 = child_prelim 「(남동연안바다 추가 발표)」, 등급은 그 자식 것(경보)', g3 && g3.templateId === 'child_prelim' && m3.title === '📢 풍랑 경보 추가 발표' && /ㅇ제주도동부앞바다\(남동연안바다 추가 발표\)\n   - 발효예정 : 11월 23일 11시/.test(m3.body), m3);
+    ok('자식만 새 발표 = child_prelim 「(남동연안바다만)」(종전 「… 추가 발표」), 등급은 그 자식 것(경보)', g3 && g3.templateId === 'child_prelim' && m3.title === '📢 풍랑 경보 추가 발표' && /ㅇ제주도동부앞바다\(남동연안바다만\)\n   - 발효예정 : 11월 23일 11시/.test(m3.body), m3);
     const g4 = one(run(s3, s3, T + 60e3, T + 2 * H)), m4 = g4 && msg(g4);
-    ok('그 자식이 발효 = additional_active 「(남동연안바다 추가 발효)」', g4 && g4.templateId === 'additional_active' && m4.title === '📢 풍랑 경보 추가 발효' && /\(남동연안바다 추가 발효\)/.test(m4.body), m4);
+    ok('그 자식이 발효 = additional_active 「(남동연안바다만)」(종전 「… 추가 발효」)', g4 && g4.templateId === 'additional_active' && m4.title === '📢 풍랑 경보 추가 발효' && /ㅇ제주도동부앞바다\(남동연안바다만\)\n/.test(m4.body), m4);
     const kidOnly = { [JK[0]]: formal(JE, T - H), [JE]: Object.assign(formal(JE, T - H), { derived: true }) };   // 자식만 특보(부모 칸은 화면용으로 채운 것)
     const g5 = one(run({}, kidOnly));
-    ok('부모는 특보가 없고 자식만 발효 — 부모 이름 한 줄로 추가 발효(해역 칸은 부모)', g5 && g5.templateId === 'additional_active' && g5.items[0].zones.join() === JE && /\(북동연안바다 추가 발효\)/.test(msg(g5).body), g5 && msg(g5));
+    ok('부모는 특보가 없고 자식만 발효 — 부모 이름 한 줄로 추가 발효(해역 칸은 부모)', g5 && g5.templateId === 'additional_active' && g5.items[0].zones.join() === JE && /ㅇ제주도동부앞바다\(북동연안바다만\)\n/.test(msg(g5).body), g5 && msg(g5));
     const s6 = Object.assign({}, base, { [JK[0]]: formal(JE, T - 5 * H, { clr: '26일 새벽(03시~06시)' }), [JK[2]]: formal(JE, T - 5 * H, { clr: '26일 새벽(03시~06시)' }) });
     const g6 = one(run(base, s6)), m6 = g6 && msg(g6);
-    ok('자식 둘만 해제 예고가 같은 값으로 늦춰짐 = 연장 한 줄 「(북동연안바다, 우도연안바다)」', g6 && g6.templateId === 'yn_extend' && g6.items.length === 1 && /ㅇ제주도동부앞바다\(북동연안바다, 우도연안바다\)\n   - 기존 : 11월 25일 03시~06시\n   - 변경 후 : 11월 26일 03시~06시/.test(m6.body), m6);
+    ok('자식 둘만 해제 예고가 같은 값으로 늦춰짐 = 연장 한 줄 「(북동·우도연안바다만)」(종전 「(북동연안바다, 우도연안바다)」)', g6 && g6.templateId === 'yn_extend' && g6.items.length === 1 && /ㅇ제주도동부앞바다\(북동·우도연안바다만\)\n   - 기존 : 11월 25일 03시~06시\n   - 변경 후 : 11월 26일 03시~06시/.test(m6.body), m6);
 }
 
-console.log('D. 격상·격하 — 함께 오른 자식만 「포함」, 없으면 「격상 없음」');
+console.log('D. 격상·격하 — 함께 오른 자식은 「포함」, 안 오른 자식은 「제외」 · 자식만 오르내리면 부모용 제목 그대로 「…만」(2026-12-09)');
 {
     const s0 = all(JE, JK, (p) => formal(p, T - 5 * H));
     const up = (o) => Object.assign({ type: '풍랑', level: '경보', tmFc: '2026년 11월 23일 09시 00분', tmEf: '2026년 11월 23일 11시 00분', efMs: T + 2 * H, clr: '25일 새벽(03시~06시)', inMs: T, issueMs: T }, o);
     const s1 = Object.assign({}, s0); for (const u of [JE, JK[0], JK[2]]) s1[u] = Object.assign({}, s0[u], { next: up() });
     const g1 = one(run(s0, s1)), m1 = g1 && msg(g1);
-    ok('격상 발표(남동연안바다 제외): 「(북동연안바다, 우도연안바다 포함)」', g1 && g1.templateId === 'level_upgrade_publish' && m1.title === '📢 풍랑 주의보→경보 격상 발표' && /ㅇ제주도동부앞바다\(북동연안바다, 우도연안바다 포함\)\n   - 발효예정 : 11월 23일 11시/.test(m1.body), m1);
+    ok('격상 발표(남동연안바다 제외): 「(북동·우도연안바다 포함·남동연안바다 제외)」', g1 && g1.templateId === 'level_upgrade_publish' && m1.title === '📢 풍랑 주의보→경보 격상 발표' && /ㅇ제주도동부앞바다\(북동·우도연안바다 포함·남동연안바다 제외\)\n   - 발효예정 : 11월 23일 11시/.test(m1.body), m1);
     const s2 = Object.assign({}, s0); for (const u of [JE, JK[0], JK[2]]) s2[u] = formal(JE, T + 2 * H, { level: '경보', clr: '25일 새벽(03시~06시)' });
     const g2 = one(run(s1, s2, T + 60e3, T + 2 * H)), m2 = g2 && msg(g2);
-    ok('격상 발효: 같은 자식만 포함, 그대로인 남동연안바다는 사건 없음', g2 && g2.templateId === 'level_upgrade_active' && /\(북동연안바다, 우도연안바다 포함\)/.test(m2.body), m2);
+    ok('격상 발효: 같은 자식만 포함, 그대로인 남동연안바다는 사건 없이 「제외」', g2 && g2.templateId === 'level_upgrade_active' && /\(북동·우도연안바다 포함·남동연안바다 제외\)/.test(m2.body), m2);
     const s3 = Object.assign({}, s0, { [JE]: Object.assign({}, s0[JE], { next: up() }) });
     const g3 = one(run(s0, s3));
-    ok('자식이 아무도 안 오르면 「(연안바다 격상 없음)」', g3 && /ㅇ제주도동부앞바다\(연안바다 격상 없음\)/.test(msg(g3).body), g3 && msg(g3));
+    ok('자식이 아무도 안 오르면 「(모든 연안바다 제외)」(종전 「(연안바다 격상 없음)」)', g3 && /ㅇ제주도동부앞바다\(모든 연안바다 제외\)/.test(msg(g3).body), g3 && msg(g3));
     const s4 = Object.assign({}, s0, { [JK[1]]: formal(JE, T - 5 * H, { level: '경보' }) });
     const r4 = run(s0, s4);
-    ok('자식만 등급이 바뀜(부모 그대로) — 맞는 종류가 없어 보내지 않고 적어 둔다', r4.groups.length === 0 && r4.skipped.length === 1 && r4.skipped[0].unit === JK[1], r4);
+    const g4 = one(r4), m4 = g4 && msg(g4);
+    ok('자식만 등급이 오름(부모 그대로) — 부모용 제목 「격상 발효」로 보낸다 「(남동연안바다만)」(종전: 보내지 않고 skipped)', g4 && g4.templateId === 'level_upgrade_active' && r4.skipped.length === 0 && m4.title === '🚨 풍랑 주의보→경보 격상 발효' && /^ㅇ제주도동부앞바다\(남동연안바다만\)\n   - 해제예정 : /.test(m4.body) && g4.items[0].childState.childOnly === true, [r4, m4]);
+    ok('「자식 해역 보기」를 끈 사람에게는 이 푸시가 없다(빈 문구 — 부모는 그대로인데 부모 이름만 적힌 격상이 나가지 않게)', g4 && !msg(g4, false).title && !msg(g4, false).body, g4 && msg(g4, false));
     // 운영 2026-11-29 광주 제11-69호: 부모 경보 → 주의보 「변경」(부모 이름만)이 줄곧 주의보였던 평수구역까지 덮음
     const JN = '전남북부서해앞바다', JNK = '전남북부서해앞바다중평수구역';
     const a = { [JN]: formal(JN, T - 5 * H, { level: '경보' }), [JNK]: formal(JN, T - 20 * H) };
     const nx = up({ level: '주의보' });
     const b = { [JN]: Object.assign({}, a[JN], { next: nx }), [JNK]: Object.assign({}, a[JNK], { next: nx }) };
     const r5 = run(a, b), g5 = one(r5);
-    ok('이미 그 등급인 자식의 「다음 특보」는 새 소식이 아니다 — 부모 격하 발표 한 통만 「(평수구역 격하 없음)」', g5 && g5.templateId === 'level_downgrade_publish' && /\(평수구역 격하 없음\)/.test(msg(g5).body), r5.groups.map((g) => g.templateId));
+    ok('이미 그 등급인 자식의 「다음 특보」는 새 소식이 아니다 — 부모 격하 발표 한 통만 「(평수구역 제외)」(종전 「(평수구역 격하 없음)」)', g5 && g5.templateId === 'level_downgrade_publish' && /ㅇ전남광주북부서해앞바다\(평수구역 제외\)|ㅇ전남북부서해앞바다\(평수구역 제외\)/.test(msg(g5).body), [r5.groups.map((g) => g.templateId), g5 && msg(g5)]);
     const c = { [FAR]: formal(FAR, T - 5 * H, { clr: '2026년 11월 23일 10시 00분', relMs: T + H }) };
     const d = { [FAR]: Object.assign({}, c[FAR], { next: up({ level: '주의보', tmEf: '2026년 11월 23일 13시 00분', efMs: T + 4 * H }) }) };
     ok('해제를 앞둔 특보 위의 같은 등급 재발표는 진짜 새 특보 — 발표를 알린다', one(run(c, d)) && one(run(c, d)).templateId === 'publish', run(c, d).groups.map((g) => g.templateId));
@@ -123,7 +125,7 @@ console.log('G. 독립 검토(2026-11-30)가 재현한 구멍 — 고친 뒤');
     const a = Object.assign(all(CN, CK, (p) => formal(p, T - 5 * H)), { [CN]: yebi(CN) });
     const b = Object.assign({}, a, { [CN]: formal(CN, T + 2 * H) });
     const g1 = one(run(a, b));
-    ok('부모 발표 + 자식은 이미 발효 중: 괄호 없음(「평수구역 미발표」는 틀린 말)', g1 && g1.templateId === 'time_ef_change' && msg(g1).body.startsWith('ㅇ충남북부앞바다\n'), g1 && msg(g1));
+    ok('부모 발표 + 자식은 이미 발효 중: 「(모든 평수구역 제외)」(「평수구역 미발표」는 틀린 말 — 2026-12-09 부터 괄호 없음 대신 「제외」)', g1 && g1.templateId === 'time_ef_change' && msg(g1).body.startsWith('ㅇ충남북부앞바다(모든 평수구역 제외)\n'), g1 && msg(g1));
     // ② 같은 해제 시각인데 글자 꼴이 다름 → 한 통
     const c = all(CN, CK, (p) => formal(p, T - 5 * H));
     const d = Object.assign(all(CN, CK, (p) => formal(p, T - 5 * H, { clr: '23일 21시' })), { [CN]: formal(CN, T - 5 * H, { clr: '2026년 11월 23일 21시 00분' }) });

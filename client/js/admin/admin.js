@@ -1674,8 +1674,8 @@ function _renderPendingRetriesListInnerHtml(items) {
     }
     const rows = items.map(p => {
         const reasonLabel = p.reason === 'API_RATE_LIMIT'
-            ? '<span style="color:#fca5a5;background:rgba(239,68,68,0.1);padding:2px 8px;border-radius:4px;font-size:0.7rem;font-weight:600;">⚠️ AI 할당량 초과</span>'
-            : '<span style="color:#fcd34d;background:rgba(245,158,11,0.1);padding:2px 8px;border-radius:4px;font-size:0.7rem;font-weight:600;">📝 빈 양식 판정</span>';
+            ? '<span style="color:#fca5a5;background:rgba(239,68,68,0.1);padding:2px 8px;border-radius:4px;font-size:0.7rem;font-weight:600;"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> AI 할당량 초과</span>'
+            : '<span style="color:#fcd34d;background:rgba(245,158,11,0.1);padding:2px 8px;border-radius:4px;font-size:0.7rem;font-weight:600;"><i class="fa-solid fa-pen-to-square" aria-hidden="true"></i> 빈 양식 판정</span>';
         const firstSeenStr = p.firstSeen ? new Date(p.firstSeen).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' }) : '-';
         const elapsedStr = formatElapsed(p.elapsedMs);
         const safeId = String(p.reportId).replace(/"/g, '&quot;');
@@ -1826,7 +1826,7 @@ function renderDmdwErrorsSectionHtml(items) {
                         <span style="font-size:0.88rem;font-weight:700;color:#e2e8f0;">${escapeHtml(e.title)}</span>
                         ${ackBadge}${ackTime}
                     </div>
-                    <div style="font-size:0.78rem;color:#94a3b8;margin-bottom:4px;">📅 ${time}</div>
+                    <div style="font-size:0.78rem;color:#94a3b8;margin-bottom:4px;"><i class="fa-solid fa-calendar-day" aria-hidden="true"></i> ${time}</div>
                     <div style="font-size:0.8rem;color:#cbd5e1;line-height:1.5;">${escapeHtml(e.body)}</div>
                     ${detailLine}
                 </div>
