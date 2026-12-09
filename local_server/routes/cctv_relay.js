@@ -42,7 +42,15 @@ const ORIGINS = {
     // 옹진군 재난 CCTV 영상 서버(Wowza — 바다타임 지점별 화면의 영상 주소, 2026-12-09). 처음 주소는 …/live/<번호>.stream/playlist.m3u8
     ongjin: { origin: 'http://218.148.169.193:1935', prefix: '/live/', entry: /^\/live\/\d{1,4}\.stream\/playlist\.m3u8$/ },
     // 제주공항·서귀포항·성산일출봉 영상 서버(운영 기관 미확인 — 바다타임 지점 화면의 주소, 2026-12-09 사용자 「원래 링크로 반영」)
-    jejust: { origin: 'http://123.140.197.51', prefix: '/stream/', entry: /^\/stream\/\d{1,3}\/play\.m3u8$/ }
+    jejust: { origin: 'http://123.140.197.51', prefix: '/stream/', entry: /^\/stream\/\d{1,3}\/play\.m3u8$/ },
+    // 부산시 안전ON 해안·해양 CCTV(2026-12-09 사용자 「허가증 받아줘」). 부산시가 2026-12-08 배포로 영상 앞에 「재생 허가증」(쿠키)을 요구한다:
+    //   POST https://safecity.busan.go.kr/api/hls/session.do (부산시 주소에서 온 요청만 200) → hls_md5·hls_expires 쿠키(10분, SameSite=Strict)
+    //   → 그 쿠키를 달아야 :30443/play/hls/<번호>/index.m3u8 를 준다. 앱 안에 끼운 화면(iframe)에선 쿠키가 안 붙어 재생이 막혔다.
+    //   ⚠운영 서버(도쿄)에서 :30443 이 열리는지·허가증이 돌려지는지는 배포 뒤에 확인한다(작업 컴퓨터는 443 밖 포트가 막혀 못 봤다).
+    busan: {
+        origin: 'https://safecity.busan.go.kr:30443', prefix: '/play/hls/', entry: /^\/play\/hls\/00-8\d{2}-\d{4}\/index\.m3u8$/,
+        session: { url: 'https://safecity.busan.go.kr/api/hls/session.do', origin: 'https://safecity.busan.go.kr' }
+    }
 };
 
 /**
@@ -169,6 +177,32 @@ function createRelay(opt = {}) {
     const inflight = new Map();   // href → Promise
     const seen = new Map();       // 최근 바꿔 쓴 재생목록에 나온 기관 주소 href → 기억한 시각
     let cacheBytes = 0, upstreamCount = 0, servedBytes = 0;
+    let sess = null, sessInflight = null;   // 부산 재생 허가증 {cookie, until} · 받는 중인 요청(여럿이 동시에 와도 한 번만)
+
+    /**
+     * 기관이 요구하는 재생 허가증(쿠키)을 받아 둔다 — 만료 1분 전까지 재사용. 허가증이 필요 없는 기관은 ''.
+     * 예: sessionCookie('busan') → 'hls_md5=…; hls_expires=1796824564'
+     * @param {string} org @param {boolean} [force] - true 면 새로 받는다(상대가 403·410 으로 거절했을 때) @returns {Promise<string>} [연계] ← fetchUpstream
+     */
+    async function sessionCookie(org, force) {
+        const o = ORIGINS[org];
+        if (!o || !o.session) return '';
+        if (!force && sess && sess.until > now()) return sess.cookie;
+        if (!sessInflight) {
+            sessInflight = (async () => {
+                const r = await fetchFn(o.session.url, { method: 'POST', headers: { 'User-Agent': UA, Origin: o.session.origin }, signal: AbortSignal.timeout(TIMEOUT_MS) });
+                try { r.body && r.body.cancel(); } catch (e) { /* 본문 없음 */ }
+                if (r.status !== 200) throw new Error('허가증 ' + r.status);
+                const list = typeof r.headers.getSetCookie === 'function' ? r.headers.getSetCookie() : [];
+                const pick = (n) => { for (const c of list) { const m = String(c).match(new RegExp('^' + n + '=([^;]+)')); if (m) return m[1]; } return null; };
+                const md5 = pick('hls_md5'), exp = pick('hls_expires');
+                if (!md5 || !exp) throw new Error('허가증 쿠키 없음');
+                sess = { cookie: 'hls_md5=' + md5 + '; hls_expires=' + exp, until: Math.min(Number(exp) * 1000, now() + 540000) - 60000 };
+                return sess.cookie;
+            })().finally(() => { sessInflight = null; });
+        }
+        return sessInflight;
+    }
 
     /** 오래된 것·넘친 것 버리기. @returns {void} */
     function trim() {
@@ -203,10 +237,18 @@ function createRelay(opt = {}) {
      * @param {string} org @param {URL} u @returns {Promise<{status:number, ct:string, buf:Buffer, finalHref:string}>}
      */
     async function fetchUpstream(org, u) {
-        let cur = u;
+        let cur = u, renewed = false;
         for (let i = 0; i <= MAX_REDIRECTS; i++) {
             upstreamCount++;
-            const r = await fetchFn(cur.href, { headers: { 'User-Agent': UA }, redirect: 'manual', signal: AbortSignal.timeout(TIMEOUT_MS) });
+            const cookie = await sessionCookie(org);
+            const r = await fetchFn(cur.href, { headers: cookie ? { 'User-Agent': UA, Cookie: cookie } : { 'User-Agent': UA }, redirect: 'manual', signal: AbortSignal.timeout(TIMEOUT_MS) });
+            // 허가증이 만료·거부됐으면(403·410) 한 번만 새로 받아 다시 묻는다
+            if ((r.status === 403 || r.status === 410) && ORIGINS[org].session && !renewed) {
+                renewed = true;
+                try { r.body && r.body.cancel(); } catch (e) { /* 본문 없음 */ }
+                await sessionCookie(org, true);
+                i--; continue;
+            }
             if (r.status >= 300 && r.status < 400) {
                 try { r.body && r.body.cancel(); } catch (e) { /* 본문 없음 */ }
                 const loc = r.headers.get('location');
