@@ -1546,6 +1546,10 @@ reach_eval 20→**18** · xref 0. **기준선은 하나도 건드리지 않았�
 ## 작업 로그 (append-only · 최신이 위)
 > 형식: `### [YYYY-MM-DD HH:MM KST] 🟢착수 / ✅완료 — 제목` + 무엇을·어떻게·진행률·다음.
 
+### [2026-12-09 14:22 KST] ✅완료 — CCTV 운영 배포·제주 중계 조각 경로 수정 (2026-12-09)
+main 반영 303316ba(배포 성공) → 운영에서 제주 12곳 조각 주소(/media/api/v1/ts/…)가 허용 앞부분 밖이라 재생 안 됨을 발견 → ORIGINS.jeju.prefix '/media/api/v1/' 로 넓힘·⑩에 운영 재생목록 꼴 고정 → ed61a3ce 배포 성공. 운영 브라우저 확인(Playwright, index2.html 에서 showCctvPopup): 제주 100004·100001, 제주3곳 js33·35·34, 옹진 oj32·oj1 전부 재생(currentTime 8~11초, 오류 없음). 운영 점검(05:10 UTC): jeju 12 ok · jeju_etc 3 ok · ongjin 41 ok / 47 down(옹진 서버 자체 404 — 18,45,47~62,64~118 짝수 다수 등) · seafog 13 ok. 제주 재해위험지구 서버는 가끔 502/7초 지연(같은 카메라가 잠시 뒤 200). 통신량 실측(조각 크기): 옹진 32번 ≈4.2MB/분 · 제주3곳 ≈11.7MB/분 · 제주 재해위험지구 ≈3.3~7.2MB/분(시청자 1명 기준, 같은 카메라 동시 시청은 기관 서버엔 1번만 받음).
+
+
 ### [2026-12-09 13:24 KST] ✅완료 — CCTV 제주 3곳 추가·중계 기관 점검 (2026-12-09)
 사용자 「운영서버 반영, 원래 링크로 반영, 점검에 넣자.」. ①cctv1.js jeju_etc(제주공항 js33·서귀포항 js35·성산일출봉 js34) — 원래 주소 http://123.140.197.51/stream/{n}/play.m3u8 를 중계(cctv_relay ORIGINS.jejust). pageUrl 없음 → 중계 실패 시 버튼 없는 안내(cctv4.js _showRelayNotice). ②cctv_status.js SKIP 비움 — 옹진·제주·제주3곳 중계 주소를 upstreamOfRelay 로 기관 서버 주소로 바꿔 재생목록 점검. ③검사 test_cctv_status 41 PASS(D 갱신·M 신설) · test_cctv_relay 11 PASS(⑩ 103곳·⑪ 제주3곳 안내) · admin 14 PASS. index2.html ?v=Bt_20261209b. 다음: main 병합→운영 배포→도쿄에서 세 숫자주소 서버 열리는지·트래픽 확인.
 
