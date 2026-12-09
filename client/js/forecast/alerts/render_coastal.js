@@ -99,6 +99,7 @@ function displayBuoyInfo(buoy, container) {
         height: 24px;
         cursor: pointer;
         font-size: 0.8rem;
+        color: #4fc3f7;
         display: flex;
         align-items: center;
         justify-content: center;

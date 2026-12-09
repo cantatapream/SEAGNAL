@@ -699,6 +699,7 @@ function createAlertElement(items) {
             align-items: center;
             justify-content: center;
             font-size: 0.82rem;
+            color: #81d4fa;
             transition: all 0.2s;
             flex-shrink: 0;
             margin-left: 4px;
