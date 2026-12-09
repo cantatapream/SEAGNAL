@@ -104,6 +104,67 @@ const res = (status, body, headers = {}) => ({ status, headers: { get: (k) => he
         assert.ok(/require\('\.\/routes\/cctv_relay'\)/.test(fs.readFileSync(path.join(root, 'local_server/server.js'), 'utf8')));
     });
 
+    await check('⑧ 독립 검토 반영(경로) — 두 번 감싼 「..」 404 · 재생목록에 안 나온 주소 404 · 처음 주소에 물음표 404 · 영상 아닌 형식은 octet-stream+nosniff · CORS 머리글 없음', async () => {
+        const calls = [], realFetch = global.fetch;
+        global.fetch = async (u) => {
+            calls.push(u);
+            if (/\/100001\/0\/0$/.test(u)) return new Response('#EXTM3U\n#EXTINF:2,\nseg_a.ts\nevil.html\n', { status: 200, headers: { 'content-type': 'application/vnd.apple.mpegurl' } });
+            if (/evil\.html$/.test(u)) return new Response('<script>alert(1)</script>', { status: 200, headers: { 'content-type': 'text/html' } });
+            return new Response('TS', { status: 200, headers: { 'content-type': 'video/mp2t' } });
+        };
+        const app = express(); app.use(require('cors')()); app.use(R);
+        const srv = app.listen(0); const port = srv.address().port;
+        const get = (p) => new Promise((ok) => http.get({ port, path: p, headers: { Origin: 'http://other.example' } }, (r) => { let b = ''; r.on('data', (c) => { b += c; }); r.on('end', () => ok({ status: r.statusCode, body: b, h: r.headers })); }));
+        const B = '/api/cctv-relay/jeju/media/api/v1/hls/vurix/192871/';
+        try {
+            assert.strictEqual((await get(B + '%252e%252e%252f%252e%252e%252fadmin')).status, 404);
+            assert.strictEqual((await get(B + '100001/%2e%2e/x')).status, 404);
+            assert.strictEqual((await get(B + '100001/0/seg_a.ts')).status, 404, '재생목록을 받기 전에는 조각도 404');
+            assert.strictEqual((await get(B + '100001/0/0?x=1')).status, 404, '처음 주소에 물음표');
+            assert.strictEqual((await get(B + '1234567/0/0')).status, 404, '카메라 번호 꼴이 아님');
+            assert.strictEqual(calls.length, 0, '위 요청은 기관 서버에 가지 않는다');
+            const pl = await get(B + '100001/0/0');
+            assert.strictEqual(pl.status, 200);
+            assert.ok(!pl.h['access-control-allow-origin'], 'CORS 머리글을 뗀다');
+            assert.strictEqual(pl.h['x-content-type-options'], 'nosniff');
+            const seg = await get(B + '100001/0/seg_a.ts');
+            assert.strictEqual(seg.status, 200); assert.ok(/video\/mp2t/.test(seg.h['content-type']));
+            const ev = await get(B + '100001/0/evil.html');
+            assert.strictEqual(ev.status, 200); assert.ok(/application\/octet-stream/.test(ev.h['content-type']), ev.h['content-type']);
+            assert.strictEqual((await get(B + '100001/0/other.ts')).status, 404, '재생목록에 없던 조각');
+        } finally { srv.close(); global.fetch = realFetch; }
+    });
+
+    await check('⑨ 독립 검토 반영(자원) — 동시 요청 상한 503 · 큰 본문은 받는 중에 끊음 · 실패 답 5초 기억 · 넣은 직후에도 메모리 상한', async () => {
+        let release; const gate = new Promise((r) => { release = r; });
+        const relayA = T.createRelay({ fetchFn: async () => { await gate; return new Response('x', { status: 200 }); } });
+        const many = []; for (let i = 0; i < 40; i++) many.push(relayA.handle('jeju', new URL(J + 'p' + i + '.ts')));
+        const busy = await Promise.race([relayA.handle('jeju', new URL(J + 'q.ts')), new Promise((r) => setTimeout(() => r({ status: '상한 없음(기다림)' }), 300))]);
+        assert.strictEqual(busy.status, 503);
+        release(); const rs = await Promise.all(many);
+        assert.strictEqual(rs.filter((r) => r.status === 503).length, 8, '32개 넘는 8개는 503');
+
+        let pulled = 0;
+        const big = () => new Response(new ReadableStream({ pull(c) { pulled++; if (pulled > 40) c.close(); else c.enqueue(new Uint8Array(1024 * 1024)); } }), { status: 200 });
+        const relayB = T.createRelay({ fetchFn: async () => big() });
+        assert.strictEqual((await relayB.handle('jeju', new URL(J + 'big.ts'))).status, 502);
+        assert.ok(pulled <= 18, '16MB 근처에서 끊는다 — 받은 조각 ' + pulled);
+        const relayC = T.createRelay({ fetchFn: async () => new Response('x', { status: 200, headers: { 'content-length': String(20 * 1024 * 1024) } }) });
+        assert.strictEqual((await relayC.handle('jeju', new URL(J + 'cl.ts'))).status, 502, 'content-length 가 크면 받지 않는다');
+
+        let t = 0, n = 0;
+        const relayD = T.createRelay({ fetchFn: async () => { n++; return new Response('', { status: 503 }); }, now: () => t });
+        for (let i = 0; i < 5; i++) assert.strictEqual((await relayD.handle('jeju', new URL(J + 'dead/0/0'))).status, 503);
+        assert.strictEqual(n, 1, '5초 안에는 한 번만');
+        t += 6000; await relayD.handle('jeju', new URL(J + 'dead/0/0'));
+        assert.strictEqual(n, 2);
+
+        const relayE = T.createRelay({ fetchFn: async () => new Response(Buffer.alloc(15 * 1024 * 1024), { status: 200, headers: { 'content-type': 'video/mp2t' } }) });
+        const ten = []; for (let i = 0; i < 10; i++) ten.push(relayE.handle('jeju', new URL(J + 'm' + i + '.ts')));
+        await Promise.all(ten);
+        assert.ok(relayE.stats().cacheBytes <= 64 * 1024 * 1024, '넣은 직후 ' + relayE.stats().cacheBytes);
+    });
+
     // ⑦ 앱 화면 — 중계가 502 를 주면 영상 자리가 「새 창」 안내로 바뀐다
     let chromium = null;
     try { ({ chromium } = require('playwright')); } catch (e) { try { ({ chromium } = require('playwright-core')); } catch (e2) { chromium = null; } }

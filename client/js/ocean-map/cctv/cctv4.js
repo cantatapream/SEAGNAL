@@ -530,8 +530,11 @@ function _initCctvHlsPlayer(streamUrl, reportKey, onFail) {
             video.play().catch(function () {});
         });
         // 재생을 포기한 오류(fatal)만 본다. 상대가 코드로 거절했을 때만 「안 나옴」으로 알린다.
+        let mediaRecovered = false;
         hls.on(Hls.Events.ERROR, function (ev, d) {
             if (!d || !d.fatal) return;
+            // 영상 해석 오류는 HLS.js 가 한 번 되살릴 수 있다 — 바로 포기하지 않는다(2026-12-09 독립 검토)
+            if (d.type === Hls.ErrorTypes.MEDIA_ERROR && !mediaRecovered) { mediaRecovered = true; hls.recoverMediaError(); return; }
             fail();
             const code = d.response && d.response.code;
             if (code >= 400 && code <= 599) send(false, code);
