@@ -354,6 +354,8 @@ router.post('/api/push-custom', requireAdminOrInternal, async (req, res) => {
                     const showChildZones = !(user.options && user.options.childZones === false);
                     const generated = generateMessage({ ...payload, items: userFilteredItems, showChildZones });
                     // 연장 등에서 본문이 비면(예: childZones OFF + 자식 단독 연장) 미발송.
+                    //   통보문 기준의 「딸린 구역만 격상·격하」 줄(childState.childOnly — 2026-12-09)도 여기서 걸린다:
+                    //   종류 이름이 부모 격상·격하와 같아 아래 종류별 가름(childZones)으로는 못 가리므로, generateMessage 가 끈 사람의 글에서 그 줄을 빼고 그런 줄뿐이면 빈 글을 준다.
                     if (!generated.body || !generated.title) return;
                     finalTitle = generated.title;
                     finalBody = generated.body;
