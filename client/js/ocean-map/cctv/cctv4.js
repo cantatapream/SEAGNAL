@@ -7,6 +7,8 @@
 //   3. 제공기관(providerKey)에 따라 영상 표출 방식을 분기합니다.
 //      - KBS(iframe): KBS cctvShare 페이지를 iframe으로 임베드
 //      - 거제시(hls):  HLS 스트림을 HLS.js video 엘리먼트로 직접 재생
+//      - 기상청 해상·교량(kma): 창을 열 때 기상청(marine.kma.go.kr)에서 가장 최근 사진 한 장(_initKmaPhoto, 2026-12-09)
+//      - 옹진·제주(새 창): 앱 안 재생 없이 안내 + 기관 화면 새 창
 //   4. 팝업 헤더 링크 버튼을 제공기관별로 동적 생성합니다.
 //   5. 팝업 닫을 때 iframe src 또는 HLS 인스턴스를 즉시 해제합니다.
 //
@@ -36,6 +38,7 @@
 //   - index.html #cctv-modal-backdrop — 모달 배경 딤처리 DOM
 //   - backbutton.js PopupStack        — 뒤로가기로 팝업 닫기 지원
 //   - HLS.js (CDN)                    — HLS 스트림 재생 라이브러리
+//   - 기상청 API(marine.kma.go.kr)    — /mmis_marine_api/v1/kma/obs/vs/cctv/img · /kma/svc/bridge-cctv/list (로그인 필요 없음)
 // ====================================================================
 
 // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
@@ -330,6 +333,17 @@ function showCctvPopup(data) {
                    </a>
                </div>
            </div>`;
+    } else if (provider && provider.type === 'kma') {
+        // 기상청 해상·교량 CCTV(2026-12-09): 처음엔 「불러오는 중」, _initKmaPhoto 가 기상청에서 가장 최근 사진을 받아 채운다.
+        mediaHtml = `<div class="cctv-coast-wrap">
+               <div class="cctv-coast-img-wrap">
+                   <img id="cctv-kma-img" class="cctv-coast-img" referrerpolicy="no-referrer" alt="${data.name}" style="display:none;">
+                   <div id="cctv-kma-msg" class="cctv-coast-err" style="display:flex;">
+                       <i class="fa-solid fa-spinner fa-spin"></i><span>사진 불러오는 중...</span>
+                   </div>
+               </div>
+               <div id="cctv-kma-time" style="text-align:center;font-size:0.78rem;color:#94a3b8;padding:6px 0 2px;"></div>
+           </div>`;
     } else if (data.providerKey === 'jeju') {
         // 제주 재해위험지구(2026-12-08 사용자 결정 「옹진군처럼 새 창」): 영상이 http 주소라 앱 안 재생 불가.
         // 제주 페이지에는 카메라별 화면이 없어 목록 화면(data.shareUrl)을 열고, 거기서 지점 이름을 누르게 안내한다.
@@ -473,6 +487,11 @@ function showCctvPopup(data) {
         _initSeafogSlider(data);
     }
 
+    // 기상청 해상·교량 CCTV — 가장 최근 사진 한 장(2026-12-09)
+    if (provider && provider.type === 'kma') {
+        _initKmaPhoto(provider, data);
+    }
+
     // PopupStack 등록: 뒤로가기 버튼으로 모달 닫기 지원
     if (window.PopupStack) {
         PopupStack.push('cctv-popup', closeCctvPopup);
@@ -564,6 +583,72 @@ function _fmtCctvStaleTime(iso) {
     const d = new Date(Date.parse(iso) + 9 * 3600000);   // KST — 기기 시간대와 무관하게
     const p2 = function (n) { return String(n).padStart(2, '0'); };
     return (d.getUTCMonth() + 1) + '월 ' + d.getUTCDate() + '일 ' + p2(d.getUTCHours()) + ':' + p2(d.getUTCMinutes());
+}
+
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+// 기상청 해상·교량 CCTV — 가장 최근 사진 (2026-12-09)
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+/** 창을 연 차례 번호 — 사진을 받는 사이 창이 닫히거나 다른 CCTV 로 바뀌면 늦게 온 답을 버린다 */
+let _kmaPhotoSeq = 0;
+const _KMA_BASE = 'https://marine.kma.go.kr';
+
+/**
+ * 기상청 사진 파일 이름에서 촬영 시각(ISO)을 읽는다 — 이름에 「_YYYYMMDDHHmm」(KST)이 들어 있다.
+ * 예: _kmaPhotoTime('/x/SEAVIS_IMG_202612091050_44007.jpg') → '2026-12-09T01:50:00.000Z'
+ * @param {string} file @returns {?string} [연계] ← _initKmaPhoto · 서버 services/cctv_status.js kmaFileTime 과 같은 규칙
+ */
+function _kmaPhotoTime(file) {
+    const m = /_(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})/.exec(String(file || '').split('/').pop());
+    if (!m) return null;
+    const t = Date.parse(m[1] + '-' + m[2] + '-' + m[3] + 'T' + m[4] + ':' + m[5] + ':00+09:00');
+    return Number.isFinite(t) ? new Date(t).toISOString() : null;
+}
+
+/**
+ * 기상청 해상·교량 CCTV 창 — 기상청 주소에서 가장 최근 사진 한 장을 받아 보여 준다.
+ * 해상: /kma/obs/vs/cctv/img?eng_cd=&stn_id= → data.img_file · 교량: /kma/svc/bridge-cctv/list 에서 eng_nm = cctvId.
+ * 사진이 없으면(기상청 「존재하지 않는 자료」 — 밤에 많다) 안내만 띄운다. 지도 금지 표시는 서버 점검이 따로 정한다.
+ * 예: _initKmaPhoto(CCTV_PROVIDERS.kma_sea, {providerKey:'kma_sea', cctvId:'6020146', …}) → 울릉도 사진 + 「12월 9일 01:40 사진」
+ * @param {object} provider @param {object} data - showCctvPopup 의 data @returns {Promise<void>}
+ * [연계] ← showCctvPopup / → 기상청 marine.kma.go.kr(우리 앱 주소의 직접 호출 허용 — 2026-12-09 확인) · cctv1.js kma_sea·kma_bridge
+ */
+async function _initKmaPhoto(provider, data) {
+    const seq = ++_kmaPhotoSeq;
+    const item = (provider.items || []).find(function (it) { return String(it.cctvId) === String(data.cctvId); }) || {};
+    const show = function (file, iso) {
+        if (seq !== _kmaPhotoSeq) return;
+        const img = document.getElementById('cctv-kma-img'), msg = document.getElementById('cctv-kma-msg'), tm = document.getElementById('cctv-kma-time');
+        if (!img || !msg) return;
+        if (!file) {
+            msg.innerHTML = '<i class="fa-solid fa-triangle-exclamation"></i><span>지금은 기상청 사진이 없습니다<br>(밤에는 사진이 없는 곳이 많습니다)</span>';
+            return;
+        }
+        img.onload = function () { img.style.display = ''; msg.style.display = 'none'; };
+        img.onerror = function () { msg.innerHTML = '<i class="fa-solid fa-triangle-exclamation"></i><span>이미지를 불러올 수 없습니다</span>'; };
+        img.src = _KMA_BASE + file;
+        if (tm) tm.textContent = iso ? _fmtCctvStaleTime(iso) + ' 사진 · 기상청' : '기상청 사진';
+    };
+    try {
+        if (data.providerKey === 'kma_bridge') {
+            const r = await fetch(_KMA_BASE + '/mmis_marine_api/v1/kma/svc/bridge-cctv/list', { cache: 'no-store' });
+            const j = await r.json();
+            let cam = null;
+            ((j && j.data) || []).forEach(function (g) { (g.svc || []).forEach(function (c) { if (c.eng_nm === String(data.cctvId)) cam = c; }); });
+            const t = cam && Date.parse(cam.img_file_time || '');
+            show(cam && cam.img_file_nm, Number.isFinite(t) ? new Date(t).toISOString() : (cam && _kmaPhotoTime(cam.img_file_nm)));
+        } else {
+            const r = await fetch(_KMA_BASE + '/mmis_marine_api/v1/kma/obs/vs/cctv/img?eng_cd=' + encodeURIComponent(item.engCd || '') + '&stn_id=' + encodeURIComponent(data.cctvId), { cache: 'no-store' });
+            const j = await r.json();
+            const file = j && j.data && j.data.img_file;
+            show(file, _kmaPhotoTime(file));
+        }
+    } catch (e) {
+        console.warn('[cctv] 기상청 사진 받기 실패:', e && e.message);
+        if (seq !== _kmaPhotoSeq) return;
+        const msg = document.getElementById('cctv-kma-msg');
+        if (msg) msg.innerHTML = '<i class="fa-solid fa-triangle-exclamation"></i><span>기상청 사진을 받지 못했습니다</span>';
+    }
 }
 
 // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━

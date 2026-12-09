@@ -13,6 +13,7 @@
 //   type      {string}   — 'iframe' | 'hls'
 //                           iframe: shareUrl() 결과를 iframe src로 임베드
 //                           hls:    streamUrl() 결과를 HLS.js video로 재생
+//                           kma:    창을 열 때 기상청에서 가장 최근 사진을 받아 표시(기상청 해상·교량, 2026-12-09)
 //   name      {string}   — 팝업 출처 표기용 기관명
 //   shareUrl  {Function} — (iframe 전용) cctvId → 영상 공유 페이지 URL
 //   streamUrl {Function} — (hls 전용)   cctvId → HLS .m3u8 스트림 URL
@@ -701,6 +702,232 @@ const CCTV_PROVIDERS = {
                 lat:     '36.0211',
                 lng:     '129.3636'
             }
+        ]
+    },
+
+    // ─────────────────────────────────────────────────────────────────
+    // 기상청 해상 CCTV · 교량 CCTV (2026-12-09 사용자 지시)
+    //   사용자 「붙이자. 사진 없는 동안도 지도에서 표출하되 우리 금지표시 마커 붙이는 방식으로 적용하자.」
+    // 출처: 기상청 해양기상포털 https://marine.kma.go.kr/mmis/ (포털 지도의 CCTV 레이어가 부르는 주소 — 로그인 필요 없음)
+    // 영상 방식: kma — 창을 열 때 기상청 주소에서 가장 최근 사진 한 장을 받아 보여 준다(cctv4.js _initKmaPhoto).
+    //   해상: GET /mmis_marine_api/v1/kma/obs/vs/cctv/img?eng_cd={engCd}&stn_id={cctvId} → data.img_file
+    //   교량: GET /mmis_marine_api/v1/kma/svc/bridge-cctv/list → data[].svc[] 중 eng_nm = cctvId 의 img_file_nm·img_file_time
+    //   기상청이 우리 앱 주소(https://seagnal-server.fly.dev)의 직접 호출을 허용한다(2026-12-09 응답 머리글 access-control-allow-origin 확인).
+    // 목록: 위 두 주소의 목록(해상 GET /mmis_marine_api/v1/kma/obs/vs?vs_ty_cd=cctv)을 2026-12-09 에 그대로 옮겼다 — 해상 125곳 · 교량 17개 다리 52곳.
+    //   기상청이 카메라를 더하거나 빼도 여기는 저절로 바뀌지 않는다.
+    // ⚠사진이 없는 때가 있다(2026-12-08·09 직접 셈): 해상 125곳 중 장비 종류 0016(100곳)은 새벽 1시대에 99곳이 「존재하지 않는 자료」,
+    //   낮 11시에는 87곳이 사진을 줬다(13곳은 낮에도 없음). 사진이 없거나 1시간 넘게 그대로면 서버 점검(services/cctv_status.js)이
+    //   「안 나옴」으로 판정해 지도에 금지 표시로 그린다(사용자 결정 — 숨기지 않는다).
+    // subtitle: 해상은 기상청 목록의 예보 권역(fct_zone_cd → 서해중부 등), 교량은 다리 이름. cctvId: 해상 stn_id · 교량 eng_nm.
+    // ─────────────────────────────────────────────────────────────────
+    kma_sea: {
+        /** 팝업 출처 표기용 기관명 */
+        name: '기상청 해상 CCTV',
+
+        /** 창을 열 때 기상청에서 가장 최근 사진을 받는다(cctv4.js) */
+        type: 'kma',
+
+        /** 팝업 헤더 외부 링크 버튼 */
+        links: [ { label: '해양기상포털', org: '기상청', url: 'https://marine.kma.go.kr/mmis/' } ],
+
+        /** 마커 아이콘 색상 — 기상청 남색 */
+        color: '#1e3a8a',
+
+        items: [
+            { cctvId: '44076', engCd: '', name: '고성대진항', subtitle: '동해중부 해상', lat: '38.49969', lng: '128.42967' },
+            { cctvId: '44077', engCd: '', name: '오호항', subtitle: '동해중부 해상', lat: '38.32492', lng: '128.53083' },
+            { cctvId: '6020147', engCd: 'SUKC', name: '속초', subtitle: '동해중부 해상', lat: '38.2509', lng: '128.5647' },
+            { cctvId: '44078', engCd: '', name: '속초항', subtitle: '동해중부 해상', lat: '38.2035', lng: '128.60319' },
+            { cctvId: '44079', engCd: '', name: '수산항', subtitle: '동해중부 해상', lat: '38.07892', lng: '128.68019' },
+            { cctvId: '6020134', engCd: 'YEON', name: '연곡', subtitle: '동해중부 해상', lat: '37.85', lng: '128.85' },
+            { cctvId: '44027', engCd: '', name: '선진포항', subtitle: '서해중부 해상', lat: '37.82967', lng: '124.7165' },
+            { cctvId: '44028', engCd: '', name: '소청도', subtitle: '서해중부 해상', lat: '37.7775', lng: '124.74567' },
+            { cctvId: '44029', engCd: '', name: '주문도', subtitle: '서해중부 해상', lat: '37.65667', lng: '126.23667' },
+            { cctvId: '44030', engCd: '', name: '어유정항', subtitle: '서해중부 해상', lat: '37.645', lng: '126.34167' },
+            { cctvId: '44026', engCd: '', name: '소연평도', subtitle: '서해중부 해상', lat: '37.60444', lng: '125.71778' },
+            { cctvId: '6010263', engCd: 'MUKH', name: '묵호', subtitle: '동해중부 해상', lat: '37.553871', lng: '129.118608' },
+            { cctvId: '44031', engCd: '', name: '신도', subtitle: '서해중부 해상', lat: '37.54111', lng: '126.47667' },
+            { cctvId: '44082', engCd: '', name: '저동항', subtitle: '동해남부 해상', lat: '37.49783', lng: '130.91417' },
+            { cctvId: '44080', engCd: '', name: '삼척항', subtitle: '동해중부 해상', lat: '37.43228', lng: '129.19711' },
+            { cctvId: '6020146', engCd: 'ULLD', name: '울릉도', subtitle: '동해중부 해상', lat: '37.4311', lng: '130.8986' },
+            { cctvId: '44032', engCd: '', name: '광명항', subtitle: '서해중부 해상', lat: '37.37222', lng: '126.43583' },
+            { cctvId: '44033', engCd: '', name: '소초지도', subtitle: '서해중부 해상', lat: '37.31389', lng: '126.27542' },
+            { cctvId: '44081', engCd: '', name: '초곡항', subtitle: '동해중부 해상', lat: '37.31167', lng: '129.29231' },
+            { cctvId: '44034', engCd: '', name: '묵통도', subtitle: '서해중부 해상', lat: '37.27417', lng: '126.27733' },
+            { cctvId: '44035', engCd: '', name: '덕적도항', subtitle: '서해중부 해상', lat: '37.25278', lng: '126.12306' },
+            { cctvId: '44041', engCd: '', name: '진두항', subtitle: '서해중부 해상', lat: '37.25217', lng: '126.4985' },
+            { cctvId: '6020132', engCd: 'DOKD', name: '독도', subtitle: '해상', lat: '37.238329', lng: '131.868634' },
+            { cctvId: '44038', engCd: '', name: '월암두', subtitle: '서해중부 해상', lat: '37.23617', lng: '126.318' },
+            { cctvId: '6010268', engCd: 'DEUK', name: '덕적도', subtitle: '서해중부 해상', lat: '37.22743', lng: '126.15006' },
+            { cctvId: '44042', engCd: '', name: '행낭곡', subtitle: '서해중부 해상', lat: '37.19089', lng: '126.56383' },
+            { cctvId: '44036', engCd: '', name: '굴업도', subtitle: '서해중부 해상', lat: '37.17972', lng: '125.98639' },
+            { cctvId: '44043', engCd: '', name: '제부도항', subtitle: '서해중부 해상', lat: '37.17947', lng: '126.62208' },
+            { cctvId: '44039', engCd: '', name: '광여등표', subtitle: '서해중부 해상', lat: '37.17117', lng: '126.28633' },
+            { cctvId: '44040', engCd: '', name: '부도', subtitle: '서해중부 해상', lat: '37.14967', lng: '126.34725' },
+            { cctvId: '44045', engCd: '', name: '도리도', subtitle: '서해중부 해상', lat: '37.11872', lng: '126.61267' },
+            { cctvId: '44048', engCd: '', name: '풍도', subtitle: '서해중부 해상', lat: '37.11594', lng: '126.38558' },
+            { cctvId: '44044', engCd: '', name: '궁평항', subtitle: '서해중부 해상', lat: '37.10986', lng: '126.68436' },
+            { cctvId: '44046', engCd: '', name: '입파도', subtitle: '서해중부 해상', lat: '37.10856', lng: '126.53967' },
+            { cctvId: '44047', engCd: '', name: '국화도항', subtitle: '서해중부 해상', lat: '37.06053', lng: '126.56067' },
+            { cctvId: '44083', engCd: '', name: '죽변', subtitle: '동해남부 해상', lat: '37.05819', lng: '129.4295' },
+            { cctvId: '44050', engCd: '', name: '대난지도항', subtitle: '서해중부 해상', lat: '37.05371', lng: '126.45143' },
+            { cctvId: '44037', engCd: '', name: '울도항', subtitle: '서해중부 해상', lat: '37.02978', lng: '126.00658' },
+            { cctvId: '6020145', engCd: 'ULJI', name: '울진', subtitle: '동해남부 해상', lat: '36.99', lng: '129.41' },
+            { cctvId: '44051', engCd: '', name: '수인여', subtitle: '서해중부 해상', lat: '36.9838', lng: '126.3012' },
+            { cctvId: '44049', engCd: '', name: '평택당진항', subtitle: '서해중부 해상', lat: '36.96842', lng: '126.82167' },
+            { cctvId: '44052', engCd: '', name: '안도', subtitle: '서해중부 해상', lat: '36.9587', lng: '126.168' },
+            { cctvId: '44053', engCd: '', name: '닭섬', subtitle: '서해중부 해상', lat: '36.8036', lng: '126.1393' },
+            { cctvId: '44084', engCd: '', name: '후포', subtitle: '동해남부 해상', lat: '36.68075', lng: '129.46214' },
+            { cctvId: '44055', engCd: '', name: '안흥신항', subtitle: '서해중부 해상', lat: '36.676', lng: '126.1273' },
+            { cctvId: '44056', engCd: '', name: '몽산포항', subtitle: '서해중부 해상', lat: '36.6696', lng: '126.2705' },
+            { cctvId: '44054', engCd: '', name: '궁시도', subtitle: '서해중부 해상', lat: '36.6644', lng: '125.8583' },
+            { cctvId: '668', engCd: 'YEOD', name: '격렬비열도', subtitle: '해상', lat: '36.6318', lng: '125.5557' },
+            { cctvId: '44057', engCd: '', name: '울미도', subtitle: '서해중부 해상', lat: '36.5951', lng: '126.1988' },
+            { cctvId: '44058', engCd: '', name: '궁리항', subtitle: '서해중부 해상', lat: '36.5885', lng: '126.4555' },
+            { cctvId: '6020136', engCd: 'ANME', name: '안면도', subtitle: '서해중부 해상', lat: '36.5387', lng: '126.33' },
+            { cctvId: '6010262', engCd: 'CHUK', name: '축산', subtitle: '동해남부 해상', lat: '36.50833', lng: '129.45166' },
+            { cctvId: '44059', engCd: '', name: '외도', subtitle: '서해중부 해상', lat: '36.4541', lng: '126.3078' },
+            { cctvId: '44061', engCd: '', name: '영목항', subtitle: '서해중부 해상', lat: '36.4003', lng: '126.4279' },
+            { cctvId: '44060', engCd: '', name: '고대도', subtitle: '서해중부 해상', lat: '36.3929', lng: '126.3704' },
+            { cctvId: '44062', engCd: '', name: '녹도', subtitle: '서해중부 해상', lat: '36.2699', lng: '126.2683' },
+            { cctvId: '44085', engCd: '', name: '방석항', subtitle: '동해남부 해상', lat: '36.23119', lng: '129.38339' },
+            { cctvId: '44063', engCd: '', name: '외범현서', subtitle: '서해중부 해상', lat: '36.1967', lng: '126.0639' },
+            { cctvId: '6010269', engCd: 'SEON', name: '서천동백정', subtitle: '서해중부 해상', lat: '36.1464', lng: '126.4886' },
+            { cctvId: '44064', engCd: '', name: '비인항', subtitle: '서해중부 해상', lat: '36.1295', lng: '126.5087' },
+            { cctvId: '44086', engCd: '', name: '영일만항', subtitle: '동해남부 해상', lat: '36.11269', lng: '129.44008' },
+            { cctvId: '44087', engCd: '', name: '강사1항', subtitle: '동해남부 해상', lat: '36.03911', lng: '129.58078' },
+            { cctvId: '44065', engCd: '', name: '장서', subtitle: '서해중부 해상', lat: '36.0263', lng: '126.5579' },
+            { cctvId: '44066', engCd: '', name: '장항항', subtitle: '서해중부 해상', lat: '36.0088', lng: '126.6608' },
+            { cctvId: '44088', engCd: '', name: '양포항', subtitle: '동해남부 해상', lat: '35.87572', lng: '129.52794' },
+            { cctvId: '44067', engCd: '', name: '소횡경도', subtitle: '서해남부 해상', lat: '35.8548', lng: '126.395' },
+            { cctvId: '44068', engCd: '', name: '도토머리도', subtitle: '서해남부 해상', lat: '35.8318', lng: '126.441' },
+            { cctvId: '44069', engCd: '', name: '무녀도', subtitle: '서해남부 해상', lat: '35.7931', lng: '126.4181' },
+            { cctvId: '44070', engCd: '', name: '비안도', subtitle: '서해남부 해상', lat: '35.73573', lng: '126.46054' },
+            { cctvId: '44089', engCd: '', name: '읍천항', subtitle: '동해남부 해상', lat: '35.68978', lng: '129.4775' },
+            { cctvId: '44071', engCd: '', name: '위도항', subtitle: '서해남부 해상', lat: '35.6205', lng: '126.301' },
+            { cctvId: '44101', engCd: '', name: '울산남신항', subtitle: '동해남부 해상', lat: '35.43111', lng: '129.37389' },
+            { cctvId: '44072', engCd: '', name: '계마항', subtitle: '서해남부 해상', lat: '35.3897', lng: '126.4046' },
+            { cctvId: '6010265', engCd: 'KANJ', name: '간절곶', subtitle: '동해남부 해상', lat: '35.35862', lng: '129.36025' },
+            { cctvId: '44073', engCd: '', name: '낙월항', subtitle: '서해남부 해상', lat: '35.20198', lng: '126.13494' },
+            { cctvId: '6010264', engCd: 'HAEU', name: '해운대', subtitle: '남해동부 해상', lat: '35.1589', lng: '129.157' },
+            { cctvId: '44002', engCd: '', name: '전장포항', subtitle: '서해남부 해상', lat: '35.1382', lng: '126.1442' },
+            { cctvId: '6020144', engCd: 'YEDO', name: '영도', subtitle: '남해동부 해상', lat: '35.05225', lng: '129.09216' },
+            { cctvId: '44091', engCd: '', name: '감천항', subtitle: '남해동부 해상', lat: '35.04903', lng: '129.00692' },
+            { cctvId: '44007', engCd: '', name: '송도항', subtitle: '서해남부 해상', lat: '35.04321', lng: '126.20373' },
+            { cctvId: '6010266', engCd: 'KADU', name: '가덕도', subtitle: '남해동부 해상', lat: '34.9895', lng: '128.82905' },
+            { cctvId: '44095', engCd: '', name: '향기도', subtitle: '남해동부 해상', lat: '34.9465', lng: '127.96617' },
+            { cctvId: '44074', engCd: '', name: '황달서', subtitle: '서해남부 해상', lat: '34.8675', lng: '126.183' },
+            { cctvId: '44094', engCd: '', name: '동강', subtitle: '남해동부 해상', lat: '34.841', lng: '128.23617' },
+            { cctvId: '6020143', engCd: 'SEOY', name: '서이말', subtitle: '남해동부 해상', lat: '34.787868', lng: '128.738754' },
+            { cctvId: '44003', engCd: '', name: '삼도', subtitle: '서해남부 해상', lat: '34.77111', lng: '126.0506' },
+            { cctvId: '44006', engCd: '', name: '목포구', subtitle: '서해남부 해상', lat: '34.76222', lng: '126.2975' },
+            { cctvId: '44001', engCd: '', name: '불무기도', subtitle: '서해남부 해상', lat: '34.75917', lng: '126.2236' },
+            { cctvId: '6010260', engCd: 'MOKP', name: '목포', subtitle: '서해남부 해상', lat: '34.75722', lng: '126.28583' },
+            { cctvId: '44016', engCd: '', name: '여수신항', subtitle: '남해서부 해상', lat: '34.75114', lng: '127.761' },
+            { cctvId: '44009', engCd: '', name: '송도', subtitle: '서해남부 해상', lat: '34.70889', lng: '125.9056' },
+            { cctvId: '44093', engCd: '', name: '작도', subtitle: '남해동부 해상', lat: '34.70333', lng: '128.484' },
+            { cctvId: '44092', engCd: '', name: '석문도', subtitle: '남해동부 해상', lat: '34.6935', lng: '128.59883' },
+            { cctvId: '6020137', engCd: 'HEUK', name: '흑산도', subtitle: '서해남부 해상', lat: '34.68727', lng: '125.45005' },
+            { cctvId: '44004', engCd: '', name: '홍도항', subtitle: '서해남부 해상', lat: '34.68083', lng: '125.1978' },
+            { cctvId: '44096', engCd: '', name: '고도', subtitle: '남해동부 해상', lat: '34.67925', lng: '128.06275' },
+            { cctvId: '44010', engCd: '', name: '장병도', subtitle: '서해남부 해상', lat: '34.66861', lng: '126.0469' },
+            { cctvId: '44097', engCd: '', name: '욕지항', subtitle: '남해동부 해상', lat: '34.631', lng: '128.27533' },
+            { cctvId: '44008', engCd: '', name: '장도', subtitle: '서해남부 해상', lat: '34.6225', lng: '126.2211' },
+            { cctvId: '44005', engCd: '', name: '우이도항', subtitle: '서해남부 해상', lat: '34.62111', lng: '125.8592' },
+            { cctvId: '44014', engCd: '', name: '낭도항', subtitle: '남해서부 해상', lat: '34.59981', lng: '127.5312' },
+            { cctvId: '44011', engCd: '', name: '호리도', subtitle: '남해서부 해상', lat: '34.58706', lng: '127.6762' },
+            { cctvId: '44013', engCd: '', name: '함구미', subtitle: '남해서부 해상', lat: '34.539', lng: '127.6969' },
+            { cctvId: '44023', engCd: '', name: '가사도', subtitle: '서해남부 해상', lat: '34.46039', lng: '126.0428' },
+            { cctvId: '44015', engCd: '', name: '나로도', subtitle: '남해서부 해상', lat: '34.45536', lng: '127.4521' },
+            { cctvId: '44075', engCd: '', name: '하태도', subtitle: '서해남부 해상', lat: '34.3948', lng: '125.2995' },
+            { cctvId: '44021', engCd: '', name: '공고지산', subtitle: '남해서부 해상', lat: '34.36817', lng: '126.948' },
+            { cctvId: '44019', engCd: '', name: '삼동항', subtitle: '남해서부 해상', lat: '34.33472', lng: '127.07556' },
+            { cctvId: '44020', engCd: '', name: '완도항', subtitle: '남해서부 해상', lat: '34.32567', lng: '126.7532' },
+            { cctvId: '6010261', engCd: 'WAND', name: '완도', subtitle: '남해서부 해상', lat: '34.31556', lng: '126.76639' },
+            { cctvId: '44024', engCd: '', name: '하조도', subtitle: '서해남부 해상', lat: '34.31172', lng: '126.0878' },
+            { cctvId: '44025', engCd: '', name: '서거차도', subtitle: '서해남부 해상', lat: '34.2565', lng: '125.9263' },
+            { cctvId: '44012', engCd: '', name: '초도항', subtitle: '남해서부 해상', lat: '34.24067', lng: '127.2397' },
+            { cctvId: '44018', engCd: '', name: '각씨여', subtitle: '남해서부 해상', lat: '34.216', lng: '126.6467' },
+            { cctvId: '44022', engCd: '', name: '넙도항', subtitle: '남해서부 해상', lat: '34.19878', lng: '126.51808' },
+            { cctvId: '44017', engCd: '', name: '청산도항', subtitle: '남해서부 해상', lat: '34.17933', lng: '126.85781' },
+            { cctvId: '6020138', engCd: 'CHUJ', name: '추자도', subtitle: '남해서부 해상', lat: '33.95869', lng: '126.3056' },
+            { cctvId: '44099', engCd: '', name: '함덕항', subtitle: '제주도 해상', lat: '33.54825', lng: '126.66153' },
+            { cctvId: '6020139', engCd: 'JEJU', name: '제주항', subtitle: '제주도 해상', lat: '33.51443', lng: '126.5296' },
+            { cctvId: '6020140', engCd: 'UIDO', name: '우도', subtitle: '제주도 해상', lat: '33.49181', lng: '126.9653' },
+            { cctvId: '44100', engCd: '', name: '애월항', subtitle: '제주도 해상', lat: '33.47189', lng: '126.32939' },
+            { cctvId: '6010267', engCd: 'POUS', name: '표선', subtitle: '제주도 해상', lat: '33.32508', lng: '126.8458' },
+            { cctvId: '6020141', engCd: 'SEOG', name: '서귀포', subtitle: '제주도 해상', lat: '33.24645', lng: '126.5653' },
+            { cctvId: '44098', engCd: '', name: '모슬포항', subtitle: '제주도 해상', lat: '33.21383', lng: '126.25036' },
+            { cctvId: '6020142', engCd: 'MARA', name: '마라도', subtitle: '제주도 해상', lat: '33.11686', lng: '126.2694' },
+        ]
+    },
+
+    kma_bridge: {
+        /** 팝업 출처 표기용 기관명 */
+        name: '기상청 교량 CCTV',
+
+        /** 창을 열 때 기상청 교량 목록에서 이 카메라의 가장 최근 사진을 찾는다(cctv4.js) */
+        type: 'kma',
+
+        /** 팝업 헤더 외부 링크 버튼 */
+        links: [ { label: '해양기상포털', org: '기상청', url: 'https://marine.kma.go.kr/mmis/' } ],
+
+        /** 마커 아이콘 색상 — 교량 갈색 */
+        color: '#92400e',
+
+        items: [
+            { cctvId: 'GWANGAN_11', name: '광안대교 상부 앵커리지2', subtitle: '광안대교', lat: '35.14877695', lng: '129.1315448' },
+            { cctvId: 'GWANGAN_17', name: '광안대교 상부 49호 진출부', subtitle: '광안대교', lat: '35.13660865', lng: '129.1172121' },
+            { cctvId: 'GWANGAN_5', name: '광안대교 상부 벡스코 합류지점', subtitle: '광안대교', lat: '35.16156394', lng: '129.1340183' },
+            { cctvId: 'GWANGAN_15', name: '광안대교 상부 주탑2', subtitle: '광안대교', lat: '35.14414117', lng: '129.1270486' },
+            { cctvId: 'GWANGAN_8', name: '광안대교 상부 롯데아파트', subtitle: '광안대교', lat: '35.15880344', lng: '129.1359257' },
+            { cctvId: 'YEONGJONG_2', name: '영종대교', subtitle: '영종대교', lat: '37.54514', lng: '126.58236' },
+            { cctvId: 'YEONGJONG_3', name: '영종대교종점', subtitle: '영종대교', lat: '37.54909515', lng: '126.5951996' },
+            { cctvId: 'YEONGJONG_1', name: '영종대교시점', subtitle: '영종대교', lat: '37.53494', lng: '126.55918' },
+            { cctvId: 'INCHEON_6', name: '인천대교 동측고가교', subtitle: '인천대교', lat: '37.406515', lng: '126.604533' },
+            { cctvId: 'INCHEON_3', name: '인천대교 사장교서측', subtitle: '인천대교', lat: '37.417777', lng: '126.560971' },
+            { cctvId: 'INCHEON_5', name: '인천대교 사장교동측', subtitle: '인천대교', lat: '37.407847', lng: '126.583086' },
+            { cctvId: 'INCHEON_4', name: '인천대교 사장교중앙', subtitle: '인천대교', lat: '37.411562', lng: '126.573761' },
+            { cctvId: 'INCHEON_1', name: '인천대교 서측고가교1', subtitle: '인천대교', lat: '37.452714', lng: '126.528095' },
+            { cctvId: 'INCHEON_2', name: '인천대교 서측고가교2', subtitle: '인천대교', lat: '37.437421', lng: '126.53995' },
+            { cctvId: 'SEOHAE_5', name: '서해대교 주탑케이블6', subtitle: '서해대교', lat: '36.95194626', lng: '126.8414764' },
+            { cctvId: 'SEOHAE_4', name: '서해대교 서해주탑', subtitle: '서해대교', lat: '36.95056', lng: '126.83833' },
+            { cctvId: 'SEOHAE_2', name: '서해대교 행담도전방', subtitle: '서해대교', lat: '36.94306', lng: '126.81639' },
+            { cctvId: 'SEOHAE_1', name: '서해대교 행담도후방', subtitle: '서해대교', lat: '36.94306', lng: '126.80278' },
+            { cctvId: 'SEOHAE_3', name: '서해대교 서해PF2갓길', subtitle: '서해대교', lat: '36.94537735', lng: '126.8267517' },
+            { cctvId: 'SAEMAN_2', name: '새만금 방조제 비안도', subtitle: '새만금 방조제', lat: '35.73573', lng: '126.46054' },
+            { cctvId: 'SAEMAN_3', name: '새만금 방조제 무녀도', subtitle: '새만금 방조제', lat: '35.79308', lng: '126.41808' },
+            { cctvId: 'MOKPO_3', name: '목포대교 주탑2 영암방향', subtitle: '목포대교', lat: '34.791313', lng: '126.356179' },
+            { cctvId: 'MOKPO_1', name: '목포대교 주탑1 목포방향', subtitle: '목포대교', lat: '34.786883', lng: '126.354808' },
+            { cctvId: 'CHEONSA_1', name: '천사대교 황달서', subtitle: '천사대교', lat: '34.8675', lng: '126.18278' },
+            { cctvId: 'CHEONSA_3', name: '천사대교 황달서', subtitle: '천사대교', lat: '34.8675', lng: '126.18278' },
+            { cctvId: 'CHEONSA_5', name: '천사대교 암태방향1', subtitle: '천사대교', lat: '34.860333', lng: '126.20189' },
+            { cctvId: 'CHEONSA_4', name: '천사대교 압해방향1', subtitle: '천사대교', lat: '34.86082', lng: '126.1718' },
+            { cctvId: 'CHEONSA_7', name: '천사대교 암태방향2', subtitle: '천사대교', lat: '34.860188', lng: '126.220264' },
+            { cctvId: 'CHEONSA_6', name: '천사대교 압해방향2', subtitle: '천사대교', lat: '34.860178', lng: '126.228621' },
+            { cctvId: 'IMJA1_2', name: '임자1대교 무안방향1', subtitle: '임자1대교', lat: '35.086752', lng: '126.124333' },
+            { cctvId: 'IMJA1_1', name: '임자1대교 임자방향', subtitle: '임자1대교', lat: '35.085201', lng: '126.130044' },
+            { cctvId: 'IMJA1_3', name: '임자1대교 무안방향2', subtitle: '임자1대교', lat: '35.087116', lng: '126.122414' },
+            { cctvId: 'JANGBOGO_1', name: '장보고대교 고금방향', subtitle: '장보고대교', lat: '34.347695', lng: '126.783537' },
+            { cctvId: 'JANGBOGO_2', name: '장보고대교 신지방향', subtitle: '장보고대교', lat: '34.349244', lng: '126.782093' },
+            { cctvId: 'WONSANANMYEON_2', name: '원산안면대교 보령방향', subtitle: '원산안면대교', lat: '36.392204', lng: '126.423714' },
+            { cctvId: 'WONSANANMYEON_1', name: '원산안면대교 태안방향', subtitle: '원산안면대교', lat: '36.394379', lng: '126.423416' },
+            { cctvId: 'GOGUNSAN_1', name: '고군산대교 장자도방향', subtitle: '고군산대교', lat: '35.812558', lng: '126.443773' },
+            { cctvId: 'GOGUNSAN_2', name: '고군산대교 새만금방향', subtitle: '고군산대교', lat: '35.809519', lng: '126.439498' },
+            { cctvId: 'PALYEONG_1', name: '팔영대교 고흥방향1', subtitle: '팔영대교', lat: '34.631461', lng: '127.503029' },
+            { cctvId: 'PALYEONG_3', name: '팔영대교 고흥방향3', subtitle: '팔영대교', lat: '34.63107', lng: '127.498279' },
+            { cctvId: 'PALYEONG_2', name: '팔영대교 고흥방향2', subtitle: '팔영대교', lat: '34.631703', lng: '127.507595' },
+            { cctvId: 'GEOGEUM_1', name: '거금대교 거금도방향', subtitle: '거금대교', lat: '34.506462', lng: '127.129306' },
+            { cctvId: 'GEOGEUM_2', name: '거금대교 소록도방향', subtitle: '거금대교', lat: '34.489934', lng: '127.124428' },
+            { cctvId: 'HAWTAE_1', name: '화태대교 돌산방향', subtitle: '화태대교', lat: '34.600357', lng: '127.736066' },
+            { cctvId: 'HAWTAE_2', name: '화태대교 화태방향', subtitle: '화태대교', lat: '34.604642', lng: '127.737499' },
+            { cctvId: 'HAWTAE_3', name: '화태대교 종점부 돌산방향', subtitle: '화태대교', lat: '34.595529', lng: '127.734362' },
+            { cctvId: 'JINDO_1', name: '진도대교 진도사무소 진도방향', subtitle: '진도대교', lat: '34.573087', lng: '126.307623' },
+            { cctvId: 'JINDO_2', name: '진도대교 진도방향', subtitle: '진도대교', lat: '34.572739', lng: '126.306386' },
+            { cctvId: 'CHILSAN_2', name: '칠산대교 해제방향', subtitle: '칠산대교', lat: '35.168024', lng: '126.361433' },
+            { cctvId: 'CHILSAN_1', name: '칠산대교 영광방향', subtitle: '칠산대교', lat: '35.159206', lng: '126.347293' },
+            { cctvId: 'SOROK_2', name: '소록대교 도양방향2', subtitle: '소록대교', lat: '34.527955', lng: '127.122747' },
+            { cctvId: 'SOROK_1', name: '소록대교 도양방향1', subtitle: '소록대교', lat: '34.525714', lng: '127.122859' },
         ]
     }
 };

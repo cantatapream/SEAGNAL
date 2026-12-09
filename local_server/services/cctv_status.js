@@ -18,6 +18,9 @@
  *     · seafog(해무 사진)      : 우리 서버가 10분마다 받아 둔 목록의 마지막 촬영 시각(routes/cctv_seafog.js).
  *     · kbs                    : 공유 화면이 열리는가(조사 때 30곳 중 13곳이 「페이지를 찾을 수 없습니다」 500) → 열리면 그 화면이 쓰는 영상 주소 요청·재생목록.
  *     · busan · geoje          : 영상 재생목록(.m3u8) 주소. ⚠작업 컴퓨터에서는 접속이 끊겨 「고장난 카메라가 무엇을 답하는지」 직접 보지 못했다.
+ *     · kma_sea(기상청 해상)   : 사진 주소 요청(JSON) — 「존재하지 않는 자료」(9003)면 down, 사진 이름의 촬영 시각이 STALE_MS 넘으면 down(since).
+ *       2026-12-09 사용자 「사진 없는 동안도 지도에서 표출하되 우리 금지표시 마커」 — 밤에는 사진이 없는 곳이 많다(새벽 1시대 100곳 중 99곳, 낮 11시 13곳).
+ *     · kma_bridge(기상청 교량): 교량 목록 한 번(52곳)에서 그 카메라의 사진 시각.
  *
  *   ★멈춘 사진(2026-12-07 사용자 결정 ③) — 「금지 표시는 유지하고, 눌렀을 때 창에 ○월 ○일에 멈춘 사진입니다 안내」.
  *     사진이 오래돼 down 인 곳은 멈춘 시각(since)을 함께 내보낸다 → snapshot().stale → 앱 창(cctv4.js)이 안내 줄을 띄운다.
@@ -62,6 +65,8 @@ const REPORT_TTL_MS = 48 * 3600000;
 const REPORTS_PATH = path.join(__dirname, '..', 'data', 'cctv_reports.json');
 const UA = 'Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36';
 const COASTAL_REFERER = 'https://coast.mof.go.kr/coastScene/coastMediaService.do';
+// 기상청 해양기상포털 API(로그인 필요 없음) — 해상·교량 CCTV 사진(2026-12-09)
+const KMA_API = 'https://marine.kma.go.kr/mmis_marine_api/v1';
 
 const ok = (why) => ({ state: 'ok', why: why || '' });
 const down = (why, since) => (since ? { state: 'down', why, since } : { state: 'down', why });   // since = 사진이 멈춘 시각(ISO) — 창 안내용
@@ -123,6 +128,58 @@ function judgePlaylist(res) {
 }
 
 /**
+ * 기상청 사진 파일 이름에서 촬영 시각(KST)을 읽는다. 해상·교량 모두 이름에 「_YYYYMMDDHHmm」이 들어 있다(2026-12-09 확인).
+ * 예: '/resources/ions/KHOPE2/KMA/CCTV/20261209/ULLD_20261209014000001.jpg' → 2026-12-09 01:40 KST
+ *     '/resources/kmas/C5N_DATA/SEA/SEAVIS/202612/09/SEAVIS_IMG_202612091050_44007.jpg' → 2026-12-09 10:50 KST
+ * @param {string} file @returns {number} ms (못 읽으면 NaN) [연계] ← judgeKmaSea · judgeKmaBridge · 앱 cctv4.js _kmaPhotoTime 과 같은 규칙
+ */
+function kmaFileTime(file) {
+    const m = /_(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})/.exec(String(file || '').split('/').pop());
+    return m ? Date.parse(m[1] + '-' + m[2] + '-' + m[3] + 'T' + m[4] + ':' + m[5] + ':00+09:00') : NaN;
+}
+
+/**
+ * 기상청 해상 CCTV 한 곳의 판정 — 사진 주소 요청의 답(JSON)으로 본다(2026-12-09 사용자 「사진 없는 동안도 … 금지표시 마커」).
+ * 예: judgeKmaSea({status:200, text:'{"code":"9003","msg":"존재하지 않는 자료입니다.","data":null}'}) → down('기상청: 지금 사진 없음')
+ *     judgeKmaSea({status:200, text:'{"code":"0000","data":{"img_file":"…_202612091050_44007.jpg"}}'}, 11:00 KST) → ok
+ *     (같은 사진이 12:30 이면) → down('사진이 2시간 전', since)
+ * @param {{status:number, text:string}|null} res @param {number} now @returns {{state:string, why:string, since?:string}} [연계] ← checkItem(kma_sea)
+ */
+function judgeKmaSea(res, now) {
+    if (!answered(res)) return noAnswer(res);
+    if (res.status !== 200) return down('사진 주소 요청 ' + res.status);
+    let j;
+    try { j = JSON.parse(res.text || ''); } catch (e) { return unknown('기상청 답을 못 읽음'); }
+    const file = j && j.data && j.data.img_file;
+    if (!file) return down('기상청: 지금 사진 없음' + (j && j.code ? '(' + j.code + ')' : ''));
+    return judgeKmaTime(kmaFileTime(file), now);
+}
+
+/**
+ * 기상청 교량 CCTV 한 곳의 판정 — 교량 목록(한 번에 52곳) 안에서 그 카메라를 찾는다.
+ * 예: judgeKmaBridge({status:200, text:목록}, 'GWANGAN_11', now) — 목록에 없거나 사진 경로가 없으면 down · 사진이 오래면 down(since)
+ * @param {{status:number, text:string}|null} res @param {string} engNm @param {number} now @returns {{state:string, why:string, since?:string}} [연계] ← checkItem(kma_bridge)
+ */
+function judgeKmaBridge(res, engNm, now) {
+    if (!answered(res)) return noAnswer(res);
+    if (res.status !== 200) return down('교량 목록 요청 ' + res.status);
+    let j;
+    try { j = JSON.parse(res.text || ''); } catch (e) { return unknown('기상청 답을 못 읽음'); }
+    let cam = null;
+    for (const g of (j && j.data) || []) for (const c of g.svc || []) if (c.eng_nm === engNm) cam = c;
+    if (!cam) return down('기상청 교량 목록에 없음');
+    if (!cam.img_file_nm) return down('기상청: 지금 사진 없음');
+    const t = Date.parse(cam.img_file_time || '');
+    return judgeKmaTime(Number.isFinite(t) ? t : kmaFileTime(cam.img_file_nm), now);
+}
+
+/** 기상청 사진 시각의 판정(STALE_MS 넘으면 down + 그 시각). @param {number} t @param {number} now @returns {{state:string, why:string, since?:string}} [연계] ← judgeKmaSea · judgeKmaBridge */
+function judgeKmaTime(t, now) {
+    if (!Number.isFinite(t)) return unknown('사진 시각 없음');
+    return now - t > STALE_MS ? down('사진이 ' + Math.round((now - t) / 3600000) + '시간 전', new Date(t).toISOString()) : ok();
+}
+
+/**
  * 여러 화면(채널)을 가진 한 지점의 판정을 하나로 — 하나라도 나오면 ok, 전부 안 나올 때만 down(팝업에 한 화면이라도 나오면 「안 나오는 곳」이 아니다).
  * 예: mergeAny([down('a'), ok()]) → ok · mergeAny([down('a'), unknown('b')]) → unknown · mergeAny([down('a'), down('b')]) → down('a')
  * @param {Array<{state:string, why:string}>} list @returns {{state:string, why:string}} [연계] ← checkCoastal(하맹방 2대) · checkHls(부산 다채널)
@@ -170,6 +227,7 @@ function createChecker(opt = {}) {
     const log = opt.log || console.log;
     let providers = opt.providers || null, seafogSource = opt.seafogSource || null;
     let state = { checkedAt: null, providers: {}, down: {}, stale: {} }, timer = null, first = null, running = null;
+    let bridgeList = null;   // 이번 바퀴의 기상청 교량 목록 요청(Promise) — runOnce 가 바퀴마다 비운다
     // 카메라별 서버 판정('기관키:cctvId' → ok/down/unknown) — 휴대폰 신고는 unknown(또는 아직 점검 전)인 곳에만 쓴다
     let serverStates = {};
     const reportsFile = opt.reportsFile === undefined ? REPORTS_PATH : opt.reportsFile;   // null 이면 파일에 남기지 않는다(시험)
@@ -254,6 +312,8 @@ function createChecker(opt = {}) {
         if (key === 'coastal') return checkCoastal(item);
         if (key === 'seafog') return Promise.resolve(judgeSeafog(seafogSource ? seafogSource() : null, item.obsName, now()));
         if (key === 'kbs') return checkKbs(item);
+        if (key === 'kma_sea') return ask(KMA_API + '/kma/obs/vs/cctv/img?eng_cd=' + encodeURIComponent(item.engCd || '') + '&stn_id=' + encodeURIComponent(item.cctvId), { text: true }).then((r) => judgeKmaSea(r, now()));
+        if (key === 'kma_bridge') return (bridgeList || (bridgeList = ask(KMA_API + '/kma/svc/bridge-cctv/list', { text: true }))).then((r) => judgeKmaBridge(r, item.cctvId, now()));
         if (key === 'busan') return checkHls(String(item.cctvId).split(',').map((cd) => 'https://safecity.busan.go.kr:30443/play/hls/' + cd.trim() + '/index.m3u8'));
         if (prov.type === 'hls' && typeof prov.streamUrl === 'function') return checkHls([prov.streamUrl(item.cctvId)]);
         return Promise.resolve(unknown('확인 방법 없음'));
@@ -291,6 +351,7 @@ function createChecker(opt = {}) {
         running = (async () => {
             if (!providers) providers = loadProviders();
             const next = { checkedAt: null, providers: {}, down: {}, stale: {} }, states = {};
+            bridgeList = null;   // 교량 목록은 한 바퀴에 한 번만 받는다(52곳이 한 목록)
             for (const key of Object.keys(providers)) {
                 if (SKIP[key]) continue;
                 let results;
@@ -371,4 +432,4 @@ let def = null;
 /** 운영 기본 점검기. @returns {object} [연계] ← routes/cctv_seafog.js · server.js */
 function forDefault() { return def || (def = createChecker()); }
 
-module.exports = { loadProviders, judgeImage, judgeSeafog, judgePlaylist, judgeReport, mergeAny, settle, createChecker, forDefault, start: () => forDefault().start(), CHECK_MS, STALE_MS, SEAFOG_COLLECT_MAX_MS, PROBE, SKIP, REPORT_PROVIDERS, REPORT_TTL_MS };
+module.exports = { loadProviders, judgeImage, judgeSeafog, judgePlaylist, judgeKmaSea, judgeKmaBridge, kmaFileTime, judgeReport, mergeAny, settle, createChecker, forDefault, start: () => forDefault().start(), CHECK_MS, STALE_MS, SEAFOG_COLLECT_MAX_MS, PROBE, SKIP, REPORT_PROVIDERS, REPORT_TTL_MS };

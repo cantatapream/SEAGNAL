@@ -1546,6 +1546,10 @@ reach_eval 20→**18** · xref 0. **기준선은 하나도 건드리지 않았�
 ## 작업 로그 (append-only · 최신이 위)
 > 형식: `### [YYYY-MM-DD HH:MM KST] 🟢착수 / ✅완료 — 제목` + 무엇을·어떻게·진행률·다음.
 
+### [2026-12-09 11:17 KST] 🟢착수 — 기상청 해상·교량 CCTV 177곳 추가 + 사진 없으면 금지 표시
+사용자 「붙이자. 사진 없는 동안도 지도에서 표출하되 우리 금지표시 마커 붙이는 방식으로 적용하자.」 — 공식 목록(/kma/obs/vs?vs_ty_cd=cctv 125, /kma/svc/bridge-cctv/list 52)을 cctv1.js 에 넣고, 창에서 최신 사진, cctv_status 에 판정 추가
+
+
 ### [2026-12-09 02:07 KST] ✅완료 — 제주 재해위험지구 CCTV 12곳 + 바다타임·기상청 CCTV 출처 분석
 완료: cctv1.js jeju 12곳(새 창 안내, cctv4.js 분기, cctv_status SKIP.jeju), 좌표 9곳 바다타임·3곳(구좌읍사무소·산방산·평화교) 지도그림 추정(±1~3km). 문서 cctv_sources_badatime.design.md — 바다타임 393곳 출처 8종 + 기상청 공식 목록(해상 /kma/obs/vs?vs_ty_cd=cctv 125곳: 0017 25곳 사진 나옴·0016 100곳 01시대 9003 / 교량 /kma/svc/bridge-cctv/list 52곳). 검증: verify_all 1차 27 스위트 실패는 전부 playwright-core 경로 — NODE_PATH=/opt/node-tools/node_modules:/opt/node22/lib/node_modules 로 27개 재실행 전부 PASS. 다음: 사용자 결정 대기 — 기상청 77곳(교량52+해상0017 25) 추가 여부, 0016 낮 재확인, 제주 3곳 좌표 확인, 본선 머지.
 
