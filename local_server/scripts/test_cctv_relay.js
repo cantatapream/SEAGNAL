@@ -1,0 +1,139 @@
+/**
+ * ============================================================================
+ * 파일명: local_server/scripts/test_cctv_relay.js
+ * 역할  : http CCTV 영상 중계(routes/cctv_relay.js)와 앱 쪽 되돌림(cctv4.js _showJejuNotice)을 본다(2026-12-09).
+ *         ①아무 주소나 받아 주지 않는다 ②재생목록 안의 주소를 중계 주소로 바꾼다 ③같은 조각은 한 번만 받는다
+ *         ④받아 줄 수 없는 곳으로의 넘겨주기는 따라가지 않는다 ⑤중계가 안 되면 앱이 「새 창」 안내로 돌아간다.
+ * ----------------------------------------------------------------------------
+ * [연계]
+ *  - 보는 파일 : local_server/routes/cctv_relay.js · client/js/ocean-map/cctv/cctv1.js(jeju) · cctv4.js(_initCctvHlsPlayer · _showJejuNotice)
+ *  - 나를 부르는 곳 : scripts/refactor/verify_all.sh SUITES
+ * [로드 순서] 독립 검사 — 바깥 호출 없음(가짜 fetch · 로컬 서버 · 로컬 Chromium).
+ * [실행] NODE_PATH=<playwright 가 있는 node_modules> node local_server/scripts/test_cctv_relay.js
+ * ============================================================================
+ */
+'use strict';
+const assert = require('assert'), path = require('path'), http = require('http'), fs = require('fs'), express = require('express');
+const root = path.join(__dirname, '../..');
+const R = require('../routes/cctv_relay');
+const T = R._test;
+let pass = 0, fail = 0;
+/** 사례 하나. @param {string} name @param {Function} fn [연계] ← 아래 사례 */
+async function check(name, fn) { try { await fn(); console.log('✅', name); pass++; } catch (e) { console.error('❌', name, '—', String(e && e.message).slice(0, 600)); fail++; } }
+
+const J = 'http://59.8.86.94:8080/media/api/v1/hls/vurix/192871/';
+/** 가짜 응답. @returns {object} */
+const res = (status, body, headers = {}) => ({ status, headers: { get: (k) => headers[k.toLowerCase()] || null }, arrayBuffer: async () => Buffer.from(body || '') });
+
+(async () => {
+    await check('① 받아 주는 곳 — 제주 영상 서버의 정해진 경로 앞부분만 · 다른 서버·다른 경로·「..」로 빠져나가기·다른 기관 이름은 거절', async () => {
+        assert.ok(T.allowed('jeju', J + '100001/0/0'));
+        assert.strictEqual(T.allowed('jeju', 'http://59.8.86.94:8080/etc/passwd'), null);
+        assert.strictEqual(T.allowed('jeju', 'http://evil.example/media/api/v1/hls/vurix/192871/1'), null);
+        assert.strictEqual(T.allowed('jeju', 'http://59.8.86.94:9999/media/api/v1/hls/vurix/192871/1'), null, '다른 포트');
+        assert.strictEqual(T.upstreamOf('jeju', '/media/api/v1/hls/vurix/192871/../../../../etc/passwd', ''), null);
+        assert.strictEqual(T.upstreamOf('nope', '/media/api/v1/hls/vurix/192871/1', ''), null);
+        assert.strictEqual(T.upstreamOf('jeju', '/media/api/v1/hls/vurix/192871/100001/0/0', '?a=1').href, J + '100001/0/0?a=1');
+    });
+
+    await check('② 재생목록 바꿔 쓰기 — 상대 주소·/로 시작하는 주소·전체 주소·URI="…" 를 중계 주소로 · 받아 줄 수 없는 주소는 그대로', async () => {
+        const text = ['#EXTM3U', '#EXT-X-KEY:METHOD=AES-128,URI="key.bin"', '#EXTINF:2.0,', 'seg_1.ts', '/media/api/v1/hls/vurix/192871/100001/0/seg_2.ts?t=9', J + '100001/0/seg_3.ts', 'http://other.example/x.ts', ''].join('\n');
+        const out = T.rewritePlaylist('jeju', text, J + '100001/0/0').split('\n');
+        const P = '/api/cctv-relay/jeju/media/api/v1/hls/vurix/192871/100001/0/';
+        assert.strictEqual(out[1], '#EXT-X-KEY:METHOD=AES-128,URI="' + P + 'key.bin"');
+        assert.strictEqual(out[3], P + 'seg_1.ts');
+        assert.strictEqual(out[4], P + 'seg_2.ts?t=9');
+        assert.strictEqual(out[5], P + 'seg_3.ts');
+        assert.strictEqual(out[6], 'http://other.example/x.ts');
+        assert.ok(T.isPlaylist('', Buffer.from('#EXTM3U\n')) && T.isPlaylist('application/vnd.apple.mpegurl', Buffer.from('x')) && !T.isPlaylist('video/mp2t', Buffer.from('G@')));
+    });
+
+    await check('③ 같은 조각은 한 번만 — 동시에 셋이 와도 기관 서버에 한 번 · 60초 안에 또 와도 한 번 · 재생목록은 1초 지나면 새로', async () => {
+        let t = 1000; const calls = [];
+        const fetchFn = async (u) => { calls.push(u); await new Promise((r) => setTimeout(r, 20)); return /\.ts$/.test(u) ? res(200, 'TSDATA', { 'content-type': 'video/mp2t' }) : res(200, '#EXTM3U\nseg.ts\n', { 'content-type': 'application/vnd.apple.mpegurl' }); };
+        const relay = T.createRelay({ fetchFn, now: () => t });
+        const seg = new URL(J + '1/0/seg.ts');
+        const three = await Promise.all([relay.handle('jeju', seg), relay.handle('jeju', seg), relay.handle('jeju', seg)]);
+        assert.ok(three.every((r) => r.status === 200 && r.body.toString() === 'TSDATA' && r.ct === 'video/mp2t'));
+        t += 30000; await relay.handle('jeju', seg);
+        assert.strictEqual(calls.filter((u) => /seg\.ts$/.test(u)).length, 1);
+        t += 31000; await relay.handle('jeju', seg);
+        assert.strictEqual(calls.filter((u) => /seg\.ts$/.test(u)).length, 2, '60초 지나면 새로');
+        const list = new URL(J + '1/0/0');
+        const a = await relay.handle('jeju', list); await relay.handle('jeju', list);
+        assert.strictEqual(a.ct, 'application/vnd.apple.mpegurl');
+        assert.ok(/\/api\/cctv-relay\/jeju\/.*\/1\/0\/seg\.ts/.test(a.body.toString()), a.body.toString());
+        assert.strictEqual(calls.filter((u) => /\/0\/0$/.test(u)).length, 1);
+        t += 1500; await relay.handle('jeju', list);
+        assert.strictEqual(calls.filter((u) => /\/0\/0$/.test(u)).length, 2);
+    });
+
+    await check('④ 넘겨주기(3xx) — 받아 주는 곳이면 따라가고 그 주소 기준으로 바꿔 쓴다 · 다른 서버로 보내면 502', async () => {
+        const fetchFn = async (u) => {
+            if (u.endsWith('/1/0/0')) return res(302, '', { location: '/media/api/v1/hls/vurix/192871/1/live/index.m3u8' });
+            if (u.endsWith('/2/0/0')) return res(302, '', { location: 'http://evil.example/x.m3u8' });
+            if (u.endsWith('/1/live/index.m3u8')) return res(200, '#EXTM3U\nc1.ts\n');
+            return res(404, '');
+        };
+        const relay = T.createRelay({ fetchFn });
+        const a = await relay.handle('jeju', new URL(J + '1/0/0'));
+        assert.ok(a.body.toString().includes('/api/cctv-relay/jeju/media/api/v1/hls/vurix/192871/1/live/c1.ts'), a.body.toString());
+        assert.strictEqual((await relay.handle('jeju', new URL(J + '2/0/0'))).status, 502);
+        assert.strictEqual((await relay.handle('jeju', new URL(J + '3/0/0'))).status, 404, '기관 서버의 404 는 그대로');
+    });
+
+    await check('⑤ 경로 — 다른 기관 이름은 404(기관 서버에 묻지 않는다) · 통계 주소는 카메라를 담지 않는다', async () => {
+        const app = express(); app.use(R);
+        const srv = app.listen(0); const port = srv.address().port;
+        const get = (p) => new Promise((ok) => http.get({ port, path: p }, (r) => { let b = ''; r.on('data', (c) => { b += c; }); r.on('end', () => ok({ status: r.statusCode, body: b })); }));
+        try {
+            assert.strictEqual((await get('/api/cctv-relay/evil/media/api/v1/hls/vurix/192871/1/0/0')).status, 404);
+            assert.strictEqual((await get('/api/cctv-relay/jeju/etc/passwd')).status, 404);
+            const s = await get('/api/cctv-relay-stats');
+            assert.strictEqual(s.status, 200);
+            assert.deepStrictEqual(Object.keys(JSON.parse(s.body)).sort(), ['cacheBytes', 'cacheEntries', 'ok', 'servedBytes', 'upstreamCount']);
+        } finally { srv.close(); }
+    });
+
+    await check('⑥ 앱 목록 — 제주는 중계 주소로 재생(hls) · 실패 때 열 제주 화면 주소가 있다 · server.js 가 이 경로를 등록한다', async () => {
+        const P = new Function('window', fs.readFileSync(path.join(root, 'client/js/ocean-map/cctv/cctv1.js'), 'utf8') + '\n;return CCTV_PROVIDERS;')({});
+        assert.strictEqual(P.jeju.type, 'hls');
+        assert.strictEqual(P.jeju.streamUrl(100001), '/api/cctv-relay/jeju/media/api/v1/hls/vurix/192871/100001/0/0');
+        assert.ok(P.jeju.items.every((it) => T.upstreamOf('jeju', P.jeju.streamUrl(it.cctvId).replace('/api/cctv-relay/jeju', ''), '')), '12곳 모두 받아 주는 범위');
+        assert.ok(/^http:\/\/bangjae\.jeju\.go\.kr\//.test(P.jeju.pageUrl));
+        assert.ok(/require\('\.\/routes\/cctv_relay'\)/.test(fs.readFileSync(path.join(root, 'local_server/server.js'), 'utf8')));
+    });
+
+    // ⑦ 앱 화면 — 중계가 502 를 주면 영상 자리가 「새 창」 안내로 바뀐다
+    let chromium = null;
+    try { ({ chromium } = require('playwright')); } catch (e) { try { ({ chromium } = require('playwright-core')); } catch (e2) { chromium = null; } }
+    if (!chromium) { console.error('❌ ⑦ 화면 시험 — playwright 없음'); fail++; }
+    else await check('⑦ 앱 창 — 중계가 안 되면(502) 영상 자리가 「새 창에서 「탑동」을 눌러 보세요」 + 제주 화면 버튼으로 바뀐다 · 화면 오류 0', async () => {
+        const types = { '.js': 'text/javascript', '.css': 'text/css' };
+        const srv = http.createServer((q, r) => {
+            const u = new URL(q.url, 'http://x');
+            if (u.pathname === '/t') { r.setHeader('content-type', 'text/html'); return r.end('<!doctype html><meta charset="utf-8"><div id="cctv-modal-backdrop" style="display:none"></div><script src="/assets/vendor/hls.js/hls.min.js"></script><script src="/js/ocean-map/cctv/cctv1.js"></script><script src="/js/ocean-map/cctv/cctv4.js"></script>'); }
+            if (u.pathname.startsWith('/api/cctv-relay/')) { r.statusCode = 502; return r.end('upstream failed'); }
+            fs.readFile(path.join(root, 'client', decodeURIComponent(u.pathname)), (e, d) => { if (e) { r.statusCode = 404; return r.end(); } r.setHeader('content-type', types[path.extname(u.pathname)] || 'application/octet-stream'); r.end(d); });
+        }).listen(0);
+        const exe = process.env.PW_CHROME || process.env.SIM_CHROMIUM || process.env.CHROMIUM_EXECUTABLE;
+        const browser = await chromium.launch({ ...(exe ? { executablePath: exe } : {}), headless: true, args: ['--no-sandbox'] });
+        try {
+            const page = await browser.newPage(); const errs = []; page.on('pageerror', (e) => errs.push(e.message));
+            await page.goto('http://127.0.0.1:' + srv.address().port + '/t');
+            await page.evaluate(() => {
+                const p = window.CCTV_PROVIDERS.jeju, it = p.items[0];
+                window.showCctvPopup({ id: 'jeju-' + it.cctvId, cctvId: it.cctvId, name: it.name, subtitle: it.subtitle, providerKey: 'jeju', providerName: p.name, shareUrl: null, streamUrl: p.streamUrl(it.cctvId) });
+            });
+            await page.waitForFunction(() => /새 창에서/.test(document.getElementById('cctv-modal-backdrop').innerText), null, { timeout: 30000 });
+            const r = await page.evaluate(() => ({ text: document.getElementById('cctv-modal-backdrop').innerText, video: !!document.getElementById('cctv-modal-video'), href: (document.querySelector('.cctv-ongjin-btn-primary') || {}).href }));
+            assert.ok(/새 창에서 「탑동」을 눌러 보세요/.test(r.text) && /제주 재해위험지구 CCTV 열기/.test(r.text), r.text);
+            assert.ok(!r.video, '영상 자리는 없어진다');
+            assert.strictEqual(r.href, 'http://bangjae.jeju.go.kr/realtimeinfor/cctv/danger.htm');
+            assert.strictEqual(errs.length, 0, errs.join(' / '));
+        } finally { await browser.close(); srv.close(); }
+    });
+
+    console.log(`\n${pass} PASS / ${fail} FAIL`);
+    process.exit(fail ? 1 : 0);
+})();

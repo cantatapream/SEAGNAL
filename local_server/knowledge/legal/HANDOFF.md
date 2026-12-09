@@ -1546,6 +1546,10 @@ reach_eval 20→**18** · xref 0. **기준선은 하나도 건드리지 않았�
 ## 작업 로그 (append-only · 최신이 위)
 > 형식: `### [YYYY-MM-DD HH:MM KST] 🟢착수 / ✅완료 — 제목` + 무엇을·어떻게·진행률·다음.
 
+### [2026-12-09 11:44 KST] ✅완료 — CCTV http 영상 서버 중계(제주 12곳) 구현 — 미배포
+local_server/routes/cctv_relay.js 신설(허용 origin+경로 앞부분만, m3u8 주소 재작성, 조각 60s/목록 1s 캐시 64MB, 동시요청 공유, 허용 주소로만 리다이렉트). cctv1.js jeju → type hls + 중계 streamUrl, cctv4.js 중계 실패 시 _showJejuNotice(새 창 안내). test_cctv_relay.js 7 PASS(되돌림 코드 제거 시 실패 확인). 독립 보안검토 진행 중. 다음: 검토 반영 → 사용자 승인 후 main 머지·배포 → 운영(도쿄)에서 /api/cctv-relay/jeju/... 재생·/api/cctv-relay-stats 로 통신량 측정 보고. 옹진은 cctvId↔스트림번호 짝 확인 후.
+
+
 ### [2026-12-09 11:17 KST] 🟢착수 — 기상청 해상·교량 CCTV 177곳 추가 + 사진 없으면 금지 표시
 사용자 「붙이자. 사진 없는 동안도 지도에서 표출하되 우리 금지표시 마커 붙이는 방식으로 적용하자.」 — 공식 목록(/kma/obs/vs?vs_ty_cd=cctv 125, /kma/svc/bridge-cctv/list 52)을 cctv1.js 에 넣고, 창에서 최신 사진, cctv_status 에 판정 추가
 

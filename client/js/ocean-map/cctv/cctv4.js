@@ -8,7 +8,8 @@
 //      - KBS(iframe): KBS cctvShare 페이지를 iframe으로 임베드
 //      - 거제시(hls):  HLS 스트림을 HLS.js video 엘리먼트로 직접 재생
 //      - 기상청 해상·교량(kma): 창을 열 때 기상청(marine.kma.go.kr)에서 가장 최근 사진 한 장(_initKmaPhoto, 2026-12-09)
-//      - 옹진·제주(새 창): 앱 안 재생 없이 안내 + 기관 화면 새 창
+//      - 옹진(새 창): 앱 안 재생 없이 안내 + 기관 화면 새 창
+//      - 제주(hls, 우리 서버 중계 routes/cctv_relay.js): 안 되면 새 창 안내(_showJejuNotice, 2026-12-09)
 //   4. 팝업 헤더 링크 버튼을 제공기관별로 동적 생성합니다.
 //   5. 팝업 닫을 때 iframe src 또는 HLS 인스턴스를 즉시 해제합니다.
 //
@@ -344,24 +345,6 @@ function showCctvPopup(data) {
                </div>
                <div id="cctv-kma-time" style="text-align:center;font-size:0.78rem;color:#94a3b8;padding:6px 0 2px;"></div>
            </div>`;
-    } else if (data.providerKey === 'jeju') {
-        // 제주 재해위험지구(2026-12-08 사용자 결정 「옹진군처럼 새 창」): 영상이 http 주소라 앱 안 재생 불가.
-        // 제주 페이지에는 카메라별 화면이 없어 목록 화면(data.shareUrl)을 열고, 거기서 지점 이름을 누르게 안내한다.
-        mediaHtml = `
-           <div class="cctv-modal-ongjin-notice">
-               <p class="cctv-ongjin-msg">
-                   <i class="fa-solid fa-triangle-exclamation"></i>
-                   이 CCTV는 보안 연결(HTTPS)을 지원하지 않아<br>앱 내에서 영상을 표시할 수 없습니다.<br>
-                   새 창에서 「${data.name}」을 눌러 보세요.
-               </p>
-               <div class="cctv-ongjin-buttons">
-                   <a class="cctv-ongjin-btn cctv-ongjin-btn-primary"
-                      href="${data.shareUrl}"
-                      target="_blank" rel="noopener noreferrer">
-                       <i class="fa-solid fa-play"></i> 제주 재해위험지구 CCTV 열기
-                   </a>
-               </div>
-           </div>`;
     } else if (data.streamUrl) {
         // HLS 스트림 (거제시 등 지자체)
         mediaHtml = `<!-- HLS 스트림 비디오 -->
@@ -474,7 +457,9 @@ function showCctvPopup(data) {
     if (data.streamUrl) {
         // 거제는 서버가 직접 확인할 수 없어(운영 서버에서도 접속 시간 초과) 재생 결과를 서버에 알린다(2026-12-07).
         // 받는 기관은 서버 services/cctv_status.js REPORT_PROVIDERS 와 맞춘다.
-        _initCctvHlsPlayer(data.streamUrl, data.providerKey === 'geoje' ? 'geoje:' + data.cctvId : null);
+        // 제주는 우리 서버 중계(routes/cctv_relay.js)로 재생 — 안 되면(도쿄에서 제주 서버가 막힘 등) 예전 「새 창」 안내로 바꾼다(2026-12-09).
+        _initCctvHlsPlayer(data.streamUrl, data.providerKey === 'geoje' ? 'geoje:' + data.cctvId : null,
+            data.providerKey === 'jeju' ? function () { _showJejuNotice(data, provider); } : null);
     }
 
     // 연안침식 이미지인 경우 3초마다 src 갱신 타이머 시작
@@ -521,9 +506,11 @@ function showCctvPopup(data) {
  * @param {string} streamUrl — HLS .m3u8 스트림 URL
  * @param {?string} [reportKey] — '기관키:cctvId'. 없으면 신고하지 않는다
  */
-function _initCctvHlsPlayer(streamUrl, reportKey) {
+function _initCctvHlsPlayer(streamUrl, reportKey, onFail) {
     const video = document.getElementById('cctv-modal-video');
     if (!video) return;
+    let failed = false;
+    const fail = function () { if (failed || !onFail) return; failed = true; onFail(); };
 
     let reported = false;
     const send = function (ok, code) {
@@ -545,6 +532,7 @@ function _initCctvHlsPlayer(streamUrl, reportKey) {
         // 재생을 포기한 오류(fatal)만 본다. 상대가 코드로 거절했을 때만 「안 나옴」으로 알린다.
         hls.on(Hls.Events.ERROR, function (ev, d) {
             if (!d || !d.fatal) return;
+            fail();
             const code = d.response && d.response.code;
             if (code >= 400 && code <= 599) send(false, code);
             else if (d.details === 'manifestParsingError') send(false, 'parse');
@@ -557,7 +545,36 @@ function _initCctvHlsPlayer(streamUrl, reportKey) {
         video.addEventListener('loadedmetadata', function () {
             video.play().catch(function () {});
         });
+        video.addEventListener('error', fail, { once: true });
     }
+}
+
+/**
+ * 제주 중계 재생이 안 될 때 — 영상 자리를 예전 「새 창」 안내로 바꾼다(2026-12-08 사용자 결정 「옹진군처럼 새 창」이 그대로 남는 길).
+ * 제주 페이지에는 카메라별 화면이 없어 목록 화면을 열고, 거기서 지점 이름을 누르게 안내한다.
+ * 예: _showJejuNotice({name:'탑동', …}, CCTV_PROVIDERS.jeju) → 「새 창에서 「탑동」을 눌러 보세요」 + [제주 재해위험지구 CCTV 열기]
+ * @param {object} data @param {object} provider - cctv1.js jeju(pageUrl) @returns {void} [연계] ← _initCctvHlsPlayer onFail
+ */
+function _showJejuNotice(data, provider) {
+    const video = document.getElementById('cctv-modal-video');
+    const wrap = video && video.closest('.cctv-modal-video-wrap');
+    if (!wrap) return;
+    if (video._hls) { video._hls.destroy(); video._hls = null; }
+    wrap.outerHTML = `
+           <div class="cctv-modal-ongjin-notice">
+               <p class="cctv-ongjin-msg">
+                   <i class="fa-solid fa-triangle-exclamation"></i>
+                   이 CCTV는 보안 연결(HTTPS)을 지원하지 않아<br>앱 내에서 영상을 표시할 수 없습니다.<br>
+                   새 창에서 「${data.name}」을 눌러 보세요.
+               </p>
+               <div class="cctv-ongjin-buttons">
+                   <a class="cctv-ongjin-btn cctv-ongjin-btn-primary"
+                      href="${(provider && provider.pageUrl) || ''}"
+                      target="_blank" rel="noopener noreferrer">
+                       <i class="fa-solid fa-play"></i> 제주 재해위험지구 CCTV 열기
+                   </a>
+               </div>
+           </div>`;
 }
 
 /**

@@ -333,7 +333,8 @@ const CCTV_PROVIDERS = {
     //   결정: 「옹진군처럼 새 창」·「13곳 전부」(목록 13줄 중 라마다호텔은 제주 페이지에서 꺼져 있어 실제 12곳).
     // 출처: 제주 재난안전 방재 홈페이지 http://bangjae.jeju.go.kr/realtimeinfor/cctv/danger.htm
     //   (https 로 열면 http 로 되돌려 보낸다 — 2026-12-08 확인)
-    // 영상 방식: 앱 안 재생 안 함 → 안내 + 제주 페이지 새 창(cctv4.js). 영상이 http 주소라서다:
+    // 영상 방식(2026-12-09~): 우리 서버 중계로 앱 안 재생(routes/cctv_relay.js) — 안 되면 안내 + 제주 페이지 새 창(cctv4.js _showJejuNotice).
+//   (2026-12-08 처음엔 새 창만 — 영상이 http 주소라서다:)
     //   http://59.8.86.94:8080/media/api/v1/hls/vurix/192871/{cctvId}/0/0  (제주 페이지 HTML 의 목록 그대로)
     //   제주 페이지에는 카메라마다 따로 열리는 화면이 없다 — 새 창은 목록 화면을 열고 사용자가 지점을 누른다.
     // 좌표: 제주 페이지에 없다.
@@ -346,11 +347,17 @@ const CCTV_PROVIDERS = {
         /** 팝업 출처 표기용 기관명 */
         name: '제주 재해위험지구 CCTV',
 
-        /** 앱 안 재생은 안 하고 새 창 안내만 한다(cctv4.js 의 jeju 분기). type 은 shareUrl 을 만들기 위한 것 */
-        type: 'iframe',
+        /**
+         * 2026-12-09 사용자 「② 우리 서버가 영상을 받아 넘겨 주기 (중계) 이거한번 해보자.」 →
+         * 우리 서버 중계(local_server/routes/cctv_relay.js)로 HLS 재생. 안 되면 cctv4.js _showJejuNotice 가 새 창 안내로 바꾼다.
+         */
+        type: 'hls',
 
-        /** 카메라별 화면이 없어 모든 지점이 같은 목록 화면을 연다 */
-        shareUrl: () => 'http://bangjae.jeju.go.kr/realtimeinfor/cctv/danger.htm',
+        /** cctvId → 우리 서버 중계 주소(뒤쪽은 제주 영상 주소의 경로 그대로) */
+        streamUrl: (cctvId) => `/api/cctv-relay/jeju/media/api/v1/hls/vurix/192871/${cctvId}/0/0`,
+
+        /** 중계가 안 될 때 새 창으로 여는 제주 목록 화면(카메라별 화면이 없다) */
+        pageUrl: 'http://bangjae.jeju.go.kr/realtimeinfor/cctv/danger.htm',
 
         /** 팝업 헤더 외부 링크 버튼 목록 (안내 패널 내 버튼과 중복되므로 비움) */
         links: [],

@@ -1,0 +1,186 @@
+/**
+ * ============================================================================
+ * 파일명: routes/cctv_relay.js
+ * 역할  : 암호화 안 된(http) CCTV 영상을 우리 서버가 대신 받아 앱에 넘겨 준다(중계).
+ *         앱·웹은 https 라 http 영상을 직접 틀면 브라우저가 막는다 → 앱은 우리 서버(https)에만 묻고,
+ *         우리 서버가 기관 영상 서버(http)에서 받아 그대로 돌려준다. 저장하지 않는다.
+ *         2026-12-09 사용자 「② 우리 서버가 영상을 받아 넘겨 주기 (중계) 이거한번 해보자.」
+ *
+ *   ★아무 주소나 받아 주지 않는다(남이 우리 서버를 심부름꾼으로 쓰지 못하게) — ORIGINS 의 기관·주소 앞부분만.
+ *     주소는 `/api/cctv-relay/<기관>/<기관 서버의 경로>` 꼴이다. 예:
+ *       /api/cctv-relay/jeju/media/api/v1/hls/vurix/192871/100001/0/0
+ *         → http://59.8.86.94:8080/media/api/v1/hls/vurix/192871/100001/0/0
+ *   ★재생목록(.m3u8)은 안의 주소를 전부 이 중계 주소로 바꿔 쓴다 — 조각 영상도 중계로 받게.
+ *   ★같은 조각을 여러 명이 보면 한 번만 받는다 — 동시에 오면 같은 요청을 나눠 쓰고(inflight),
+ *     조각은 SEG_TTL_MS 동안, 재생목록은 LIST_TTL_MS 동안 메모리에 둔다(총량 MAX_CACHE_BYTES 넘으면 오래된 것부터 버림).
+ *   ⚠운영 서버(도쿄)에서 기관 서버가 열리는지는 배포 뒤에 확인한다(거제는 도쿄에서 접속 시간 초과였다).
+ *     안 열리면 이 경로가 502 를 주고, 앱은 지금처럼 「새 창」 안내로 돌아간다(cctv4.js).
+ * ----------------------------------------------------------------------------
+ * [연계]
+ *  - 사용하는 파일 : 없음
+ *  - 서버 API      : GET /api/cctv-relay/:org/* (이 파일)
+ *  - 나를 쓰는 곳  : client/js/ocean-map/cctv/cctv1.js jeju.streamUrl → cctv4.js _initCctvHlsPlayer(HLS.js) · server.js 등록 · scripts/test_cctv_relay.js
+ * [로드 순서] require 부작용 없음(타이머 없음).
+ * ============================================================================
+ */
+'use strict';
+const express = require('express');
+const router = express.Router();
+
+// 기관별 영상 서버 — origin 과 허용 경로 앞부분. 여기 없는 곳은 받지 않는다.
+const ORIGINS = {
+    // 제주 재해위험지구 CCTV(bangjae.jeju.go.kr 재해위험지구 화면의 영상 주소, 2026-12-08 확인)
+    jeju: { origin: 'http://59.8.86.94:8080', prefix: '/media/api/v1/hls/vurix/192871/' }
+};
+const TIMEOUT_MS = 15000;
+const SEG_TTL_MS = 60000, LIST_TTL_MS = 1000;
+const MAX_CACHE_BYTES = 64 * 1024 * 1024, MAX_BODY_BYTES = 16 * 1024 * 1024, MAX_REDIRECTS = 3;
+const UA = 'Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36';
+
+/**
+ * 기관 서버 주소가 받아 줄 수 있는 곳인가. 경로의 「..」 등은 URL 로 정규화한 뒤 본다.
+ * 예: allowed('jeju', 'http://59.8.86.94:8080/media/api/v1/hls/vurix/192871/100001/0/0') → URL · 다른 서버나 앞부분이 다르면 null
+ * @param {string} org @param {string} href @returns {?URL} [연계] ← upstreamOf · rewritePlaylist · fetchUpstream(넘겨받은 주소)
+ */
+function allowed(org, href) {
+    const o = ORIGINS[org];
+    if (!o) return null;
+    let u;
+    try { u = new URL(href); } catch (e) { return null; }
+    return u.origin === o.origin && u.pathname.startsWith(o.prefix) ? u : null;
+}
+
+/**
+ * 중계 주소의 나머지 경로(+물음표 뒤)를 기관 서버 주소로.
+ * 예: upstreamOf('jeju', '/media/api/v1/hls/vurix/192871/100001/0/0', '') → URL(http://59.8.86.94:8080/media/…/0/0)
+ * @param {string} org @param {string} rest - '/'로 시작 @param {string} search - '?…' 또는 '' @returns {?URL} [연계] ← 라우트
+ */
+function upstreamOf(org, rest, search) {
+    const o = ORIGINS[org];
+    if (!o) return null;
+    return allowed(org, o.origin + rest + (search || ''));
+}
+
+/** 기관 서버 주소 → 우리 중계 주소. @param {string} org @param {URL} u @returns {string} [연계] ← rewritePlaylist */
+function relayPath(org, u) { return '/api/cctv-relay/' + org + u.pathname + u.search; }
+
+/**
+ * 재생목록 안의 주소(주석이 아닌 줄 · URI="…")를 전부 중계 주소로 바꾼다. 상대 주소는 base 기준으로 푼다.
+ * 받아 줄 수 없는 주소는 그대로 둔다(앱에서 그 조각은 안 나온다 — 받아 주는 범위를 넓히지 않는다).
+ * 예: base …/192871/100001/0/0, 줄 'chunk_5.ts' → '/api/cctv-relay/jeju/media/api/v1/hls/vurix/192871/100001/0/chunk_5.ts'
+ * @param {string} org @param {string} text @param {string} base - 그 재생목록을 실제로 받은 주소 @returns {string} [연계] ← 라우트
+ */
+function rewritePlaylist(org, text, base) {
+    const map = (uri) => {
+        let abs;
+        try { abs = new URL(uri, base); } catch (e) { return uri; }
+        const ok = allowed(org, abs.href);
+        return ok ? relayPath(org, ok) : uri;
+    };
+    return String(text).split(/\r?\n/).map((line) => {
+        const t = line.trim();
+        if (!t) return line;
+        if (t.startsWith('#')) return line.replace(/URI="([^"]+)"/g, (m, u) => 'URI="' + map(u) + '"');
+        return map(t);
+    }).join('\n');
+}
+
+/** 재생목록인가(머리글 또는 본문 첫머리). @param {string} ct @param {Buffer} buf @returns {boolean} [연계] ← 라우트 */
+function isPlaylist(ct, buf) {
+    return /mpegurl/i.test(ct || '') || buf.slice(0, 16).toString('utf8').replace(/^﻿/, '').startsWith('#EXTM3U');
+}
+
+/**
+ * 중계기를 만든다(시험에서 fetch·시계를 바꿔 끼우려고).
+ * @param {object} [opt] - fetchFn · now @returns {{handle:Function, stats:Function}} [연계] ← 아래 router · scripts/test_cctv_relay.js
+ */
+function createRelay(opt = {}) {
+    const fetchFn = opt.fetchFn || ((u, o) => fetch(u, o));
+    const now = opt.now || Date.now;
+    const cache = new Map();      // href → {at, ttl, status, ct, buf, finalHref}
+    const inflight = new Map();   // href → Promise
+    let cacheBytes = 0, upstreamCount = 0, servedBytes = 0;
+
+    /** 오래된 것·넘친 것 버리기. @returns {void} */
+    function trim() {
+        for (const [k, v] of cache) {
+            if (now() - v.at > v.ttl || cacheBytes > MAX_CACHE_BYTES) { cache.delete(k); cacheBytes -= v.buf.length; }
+        }
+    }
+
+    /**
+     * 기관 서버에서 한 번 받는다. 넘겨주기(3xx)는 받아 줄 수 있는 주소일 때만 따라간다.
+     * @param {string} org @param {URL} u @returns {Promise<{status:number, ct:string, buf:Buffer, finalHref:string}>}
+     */
+    async function fetchUpstream(org, u) {
+        let cur = u;
+        for (let i = 0; i <= MAX_REDIRECTS; i++) {
+            upstreamCount++;
+            const r = await fetchFn(cur.href, { headers: { 'User-Agent': UA }, redirect: 'manual', signal: AbortSignal.timeout(TIMEOUT_MS) });
+            if (r.status >= 300 && r.status < 400) {
+                const loc = r.headers.get('location');
+                const next = loc && allowed(org, new URL(loc, cur).href);
+                if (!next) return { status: 502, ct: 'text/plain', buf: Buffer.from('redirect not allowed'), finalHref: cur.href };
+                cur = next; continue;
+            }
+            const buf = Buffer.from(await r.arrayBuffer());
+            if (buf.length > MAX_BODY_BYTES) return { status: 502, ct: 'text/plain', buf: Buffer.from('too large'), finalHref: cur.href };
+            return { status: r.status, ct: r.headers.get('content-type') || '', buf, finalHref: cur.href };
+        }
+        return { status: 502, ct: 'text/plain', buf: Buffer.from('too many redirects'), finalHref: cur.href };
+    }
+
+    /**
+     * 한 요청 처리 — 캐시 → 진행 중 요청 나눠 쓰기 → 새로 받기. 재생목록이면 안의 주소를 바꿔 쓴다.
+     * @param {string} org @param {URL} u @returns {Promise<{status:number, ct:string, body:Buffer}>}
+     */
+    async function handle(org, u) {
+        trim();
+        const key = u.href;
+        let hit = cache.get(key);
+        if (!hit) {
+            if (!inflight.has(key)) {
+                inflight.set(key, fetchUpstream(org, u).then((r) => {
+                    const pl = r.status === 200 && isPlaylist(r.ct, r.buf);
+                    const v = { at: now(), ttl: pl ? LIST_TTL_MS : SEG_TTL_MS, status: r.status, ct: r.ct, buf: r.buf, finalHref: r.finalHref, pl };
+                    if (r.status === 200) { cache.set(key, v); cacheBytes += v.buf.length; }
+                    return v;
+                }).finally(() => inflight.delete(key)));
+            }
+            hit = await inflight.get(key);
+        }
+        if (hit.status !== 200) return { status: hit.status >= 400 && hit.status < 600 ? hit.status : 502, ct: 'text/plain', body: Buffer.from('upstream ' + hit.status) };
+        const body = hit.pl ? Buffer.from(rewritePlaylist(org, hit.buf.toString('utf8'), hit.finalHref)) : hit.buf;
+        servedBytes += body.length;
+        return { status: 200, ct: hit.pl ? 'application/vnd.apple.mpegurl' : (hit.ct || 'application/octet-stream'), body };
+    }
+
+    /** 운영 확인용 숫자(기관 서버에 간 횟수 · 내보낸 양 · 캐시). @returns {object} */
+    function stats() { return { upstreamCount, servedBytes, cacheEntries: cache.size, cacheBytes }; }
+    return { handle, stats };
+}
+
+const relay = createRelay();
+
+// GET /api/cctv-relay/:org/* — 기관 서버 경로를 그대로 이어 붙인다.
+router.get(/^\/api\/cctv-relay\/([a-z]+)(\/.*)$/, async (req, res) => {
+    const org = req.params[0];
+    const q = req.originalUrl.indexOf('?');
+    const u = upstreamOf(org, req.params[1], q >= 0 ? req.originalUrl.slice(q) : '');
+    if (!u) return res.status(404).send('not relayed');
+    try {
+        const r = await relay.handle(org, u);
+        res.set('Cache-Control', 'no-store');
+        res.status(r.status).type(r.ct).send(r.body);
+    } catch (e) {
+        const why = String((e && e.cause && (e.cause.code || e.cause.message)) || (e && (e.name || e.message)) || '알 수 없음');
+        console.warn('[cctv_relay] ' + org + ' 받기 실패 — ' + why);
+        res.status(502).set('Cache-Control', 'no-store').type('text/plain').send('upstream failed: ' + why);
+    }
+});
+
+// GET /api/cctv-relay-stats — 운영에서 통신량을 보려는 숫자(카메라·주소는 담지 않는다)
+router.get('/api/cctv-relay-stats', (req, res) => res.json({ ok: true, ...relay.stats() }));
+
+module.exports = router;
+module.exports._test = { allowed, upstreamOf, rewritePlaylist, isPlaylist, createRelay, ORIGINS };
