@@ -161,6 +161,18 @@ function fakeFetch(rules) {
         assert.deepStrictEqual(Object.keys(s2.down).sort(), ['kbs:32003', 'kbs:9957']);
         assert.strictEqual(s2.down['kbs:9957'], '재생목록 404');
     });
+    await check('D 재생목록 500 은 한 번 더 묻는다 — 일시 오류면 정상 · 계속이면 안 나옴 · 404 는 다시 묻지 않는다(남원어촌계 2026-12-09)', async () => {
+        let n500 = 0;
+        const fa = fakeFetch([[/hls\/session\.do/, busanPermit], [/play\/hls\/A1\//, () => (n500++ === 0 ? res(500) : res(200, '#EXTM3U'))], [/play\/hls\/A2\//, () => res(500)], [/play\/hls\/B1\//, () => res(404)], [/play\/hls\/B2\//, () => res(404)], [/play\/hls\/C1\//, () => res(200, '#EXTM3U')]]);
+        const sa = await S.createChecker({ fetchFn: fa, now: () => NOW, providers: { busan: providers.busan }, log() {}, retryMs: 0 }).runOnce();
+        assert.ok(!sa.down['busan:A1,A2'], '한 번 500 뒤 200 이면 정상');
+        assert.ok(sa.down['busan:B1,B2'], '404 는 안 나옴');
+        assert.strictEqual(fa.calls.filter((u) => /play\/hls\/B1\//.test(u)).length, 1, '404 는 한 번만 묻는다');
+        assert.strictEqual(fa.calls.filter((u) => /play\/hls\/A1\//.test(u)).length, 2, '500 은 두 번 묻는다');
+        const fb = fakeFetch([[/hls\/session\.do/, busanPermit], [/play\/hls\/C1\//, () => res(500)], [/play\/hls\/[AB]\d\//, () => res(200, '#EXTM3U')]]);
+        const sb = await S.createChecker({ fetchFn: fb, now: () => NOW, providers: { busan: providers.busan }, log() {}, retryMs: 0 }).runOnce();
+        assert.ok(sb.down['busan:C1'] && /500/.test(sb.down['busan:C1']), '두 번 다 500 이면 안 나옴');
+    });
     await check('D 한 기관이 전부 거절(403) — 전부 모름, 목록에 안 든다(우리 서버가 막힌 날 전부 금지 표시가 되지 않게)', async () => {
         const f3 = fakeFetch([[/play\/hls\//, () => res(403)]]);
         const s3 = await S.createChecker({ fetchFn: f3, now: () => NOW, providers: { busan: providers.busan }, log() {} }).runOnce();
