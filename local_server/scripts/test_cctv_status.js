@@ -296,6 +296,25 @@ function fakeFetch(rules) {
         assert.strictEqual(S.judgeKmaBridge({ status: 200, text: JSON.stringify({ code: '0000', data: [] }) }, 'GWANGAN_11', NOW).state, 'unknown');
         assert.strictEqual(S.judgeKmaBridge({ status: 502, text: '' }, 'GWANGAN_11', NOW).state, 'unknown');
     });
+    await check('L 해양조사원 영상 — 공식 창구가 주소를 주고 재생목록이 열리면 정상 · 204+사진 없음=안 나옴 · 204+사진 나옴=정상 · 창구 오류+사진 없음=모름', async () => {
+        const API = 'https://khoa.example/api?obsPostId=';
+        const prov = { type: 'seafog', liveApi: API, items: [
+            { cctvId: 9002, obsName: '인천항', khoaCode: 'SF_0003' },   // 영상 ok
+            { cctvId: 9010, obsName: null, khoaCode: 'DT_0001' },       // 204, 사진 없음 → down
+            { cctvId: 9001, obsName: '대산항', khoaCode: 'SF_0006' },   // 204, 사진 ok → ok
+            { cctvId: 9011, obsName: null, khoaCode: 'DT_0005' }        // 500 → unknown
+        ] };
+        const f = async (u) => {
+            if (u === API + 'SF_0003') return { status: 200, headers: { get: () => null }, text: async () => '"https://khoa.example/hls/a/s.m3u8"' };
+            if (u === 'https://khoa.example/hls/a/s.m3u8') return { status: 200, headers: { get: () => null }, text: async () => '#EXTM3U\n#EXTINF:6,\ns1.ts\n' };
+            if (u === API + 'DT_0005') return { status: 500, headers: { get: () => null }, text: async () => '' };
+            return { status: 204, headers: { get: () => null }, text: async () => '' };
+        };
+        const seafogSource = () => ({ lastUpdated: new Date(NOW - 5 * M).toISOString(), stations: { '대산항': [{ imgDt: '2026-12-06 00:30' }] } });
+        const c = S.createChecker({ fetchFn: f, now: () => NOW, providers: { seafog: prov }, seafogSource, log() {} });
+        const snap = await c.runOnce();
+        assert.deepStrictEqual(Object.keys(snap.down).sort(), ['seafog:9010'], JSON.stringify(snap.down));
+    });
     await check('K 한 바퀴 — 해상은 곳마다 사진 주소(eng_cd·stn_id)를 묻고, 교량은 목록을 한 번만 받는다 · 밤에 사진 없는 곳은 금지 표시 목록에 든다', async () => {
         const f = fakeFetch([
             [/vs\/cctv\/img\?eng_cd=ULLD&stn_id=6020146$/, () => res(200, kmaImg('/r/ULLD_20261206005000001.jpg'))],
@@ -321,7 +340,10 @@ function fakeFetch(rules) {
         assert.deepStrictEqual(Object.keys(P).sort(), ['busan', 'coastal', 'geoje', 'jeju', 'kbs', 'kma_bridge', 'kma_sea', 'ongjin', 'seafog']);
         assert.ok(P.kma_sea.items.length === 125 && P.kma_bridge.items.length === 52, '기상청 해상 125 · 교량 52(2026-12-09 목록)');
         assert.ok(P.kma_sea.items.every((i) => typeof i.cctvId === 'string' && typeof i.engCd === 'string'), '해상 stn_id·eng_cd');
-        assert.ok(P.seafog.items.every((i) => i.obsName), '해무 obsName');
+        assert.ok(P.seafog.items.length === 13 && P.seafog.items.every((i) => /^(SF|DT)_\d{4}$/.test(i.khoaCode)), '해양조사원 13곳 관측소 코드(2026-12-09)');
+        assert.ok(P.seafog.items.filter((i) => i.obsName).length === 9, '사진 obsName 은 해무관측소 9곳');
+        assert.ok(P.ongjin.items.length === 88 && P.ongjin.items.every((i) => /^oj\d+$/.test(i.cctvId)), '옹진 88곳 oj+영상번호(2026-12-09)');
+        assert.strictEqual(P.busan.items.length, 55, '부산 55곳(7곳 추가 2026-12-09)');
         assert.ok(P.geoje.type === 'hls' && /^https:\/\//.test(P.geoje.streamUrl(P.geoje.items[0].cctvId)));
         assert.ok(P.busan.items.every((i) => typeof i.cctvId === 'string' && i.cctvId.length));
         assert.ok(P.coastal.items.every((i) => /^\d+$/.test(String(i.cctvId))));

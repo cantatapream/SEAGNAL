@@ -1,12 +1,13 @@
 /**
  * ============================================================================
  * 파일명: local_server/scripts/test_cctv_relay.js
- * 역할  : http CCTV 영상 중계(routes/cctv_relay.js)와 앱 쪽 되돌림(cctv4.js _showJejuNotice)을 본다(2026-12-09).
+ * 역할  : http CCTV 영상 중계(routes/cctv_relay.js)와 앱 쪽 되돌림(cctv4.js _showRelayNotice)을 본다(2026-12-09).
+ *         + 옹진 중계·옛 옹진 즐겨찾기 안내·해양조사원 실시간 영상(_initKhoaLive)의 창 동작(2026-12-09).
  *         ①아무 주소나 받아 주지 않는다 ②재생목록 안의 주소를 중계 주소로 바꾼다 ③같은 조각은 한 번만 받는다
  *         ④받아 줄 수 없는 곳으로의 넘겨주기는 따라가지 않는다 ⑤중계가 안 되면 앱이 「새 창」 안내로 돌아간다.
  * ----------------------------------------------------------------------------
  * [연계]
- *  - 보는 파일 : local_server/routes/cctv_relay.js · client/js/ocean-map/cctv/cctv1.js(jeju) · cctv4.js(_initCctvHlsPlayer · _showJejuNotice)
+ *  - 보는 파일 : local_server/routes/cctv_relay.js · client/js/ocean-map/cctv/cctv1.js(jeju) · cctv4.js(_initCctvHlsPlayer · _showRelayNotice · _initKhoaLive)
  *  - 나를 부르는 곳 : scripts/refactor/verify_all.sh SUITES
  * [로드 순서] 독립 검사 — 바깥 호출 없음(가짜 fetch · 로컬 서버 · 로컬 Chromium).
  * [실행] NODE_PATH=<playwright 가 있는 node_modules> node local_server/scripts/test_cctv_relay.js
@@ -191,6 +192,74 @@ const res = (status, body, headers = {}) => ({ status, headers: { get: (k) => he
             assert.ok(/새 창에서 「탑동」을 눌러 보세요/.test(r.text) && /제주 재해위험지구 CCTV 열기/.test(r.text), r.text);
             assert.ok(!r.video, '영상 자리는 없어진다');
             assert.strictEqual(r.href, 'http://bangjae.jeju.go.kr/realtimeinfor/cctv/danger.htm');
+            assert.strictEqual(errs.length, 0, errs.join(' / '));
+        } finally { await browser.close(); srv.close(); }
+    });
+
+    await check('⑩ 옹진 중계(2026-12-09) — 처음 주소는 …/live/<번호>.stream/playlist.m3u8 꼴만 · 88곳 전부 받아 주는 범위 · 다른 경로·포트는 거절', async () => {
+        const P = new Function('window', fs.readFileSync(path.join(root, 'client/js/ocean-map/cctv/cctv1.js'), 'utf8') + '\n;return CCTV_PROVIDERS;')({});
+        assert.strictEqual(P.ongjin.type, 'hls');
+        assert.strictEqual(P.ongjin.streamUrl('oj32'), '/api/cctv-relay/ongjin/live/32.stream/playlist.m3u8');
+        const relay = T.createRelay({ fetchFn: async () => new Response('x') });
+        for (const it of P.ongjin.items) {
+            const u = T.upstreamOf('ongjin', P.ongjin.streamUrl(it.cctvId).replace('/api/cctv-relay/ongjin', ''), '');
+            assert.ok(u && relay.permitted('ongjin', u), it.name);
+        }
+        assert.strictEqual(T.allowed('ongjin', 'http://218.148.169.193/content/channelView.hu?cctv_idx=2'), null, '80번 포트(화면)는 거절');
+        assert.ok(!relay.permitted('ongjin', T.upstreamOf('ongjin', '/live/32.stream/other.m3u8', '')), '재생목록에 안 나온 주소');
+        const ids = P.ongjin.items.map((i) => i.cctvId);
+        assert.strictEqual(new Set(ids).size, 88, 'cctvId 겹침 없음');
+    });
+
+    if (chromium) await check('⑪ 앱 창 — 옹진 중계 실패=「옹진군 재난 CCTV 열기」 · 옛 옹진 즐겨찾기(숫자 번호)=「목록이 바뀌어」 · 해양조사원: 영상 주소 받으면 그 주소로 재생 / 204+사진 있는 곳=사진 / 204+사진 없는 곳=안내', async () => {
+        const types = { '.js': 'text/javascript', '.css': 'text/css' };
+        const srv = http.createServer((q, r) => {
+            const u = new URL(q.url, 'http://x');
+            if (u.pathname === '/t') { r.setHeader('content-type', 'text/html'); return r.end('<!doctype html><meta charset="utf-8"><div id="cctv-modal-backdrop" style="display:none"></div><script src="/assets/vendor/hls.js/hls.min.js"></script><script src="/js/ocean-map/cctv/cctv1.js"></script><script src="/js/ocean-map/cctv/cctv4.js"></script>'); }
+            if (u.pathname.startsWith('/api/cctv-relay/')) { r.statusCode = 502; return r.end('upstream failed'); }
+            if (u.pathname === '/api/seafog-cctv') { r.setHeader('content-type', 'application/json'); return r.end(JSON.stringify({ stations: {} })); }
+            fs.readFile(path.join(root, 'client', decodeURIComponent(u.pathname)), (e, d) => { if (e) { r.statusCode = 404; return r.end(); } r.setHeader('content-type', types[path.extname(u.pathname)] || 'application/octet-stream'); r.end(d); });
+        }).listen(0);
+        const exe = process.env.PW_CHROME || process.env.SIM_CHROMIUM || process.env.CHROMIUM_EXECUTABLE;
+        const browser = await chromium.launch({ ...(exe ? { executablePath: exe } : {}), headless: true, args: ['--no-sandbox'] });
+        try {
+            const page = await browser.newPage(); const errs = []; page.on('pageerror', (e) => errs.push(e.message));
+            const LIVE = 'https://www.khoa.go.kr/SEAFOG/test/hls/khoa/SeaFog_Incheon/s.m3u8';
+            await page.route('https://www.khoa.go.kr/**', (route) => {
+                const u = route.request().url();
+                if (/obsPostId=SF_0003$/.test(u)) return route.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify(LIVE) });
+                if (/obsPostId=/.test(u)) return route.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*' }, body: '' });
+                return new Promise(() => {});   // 영상 재생목록은 답하지 않는다(재생 시도만 본다)
+            });
+            await page.goto('http://127.0.0.1:' + srv.address().port + '/t');
+            const open = (key, it, extra) => page.evaluate(([key, it, extra]) => {
+                const p = window.CCTV_PROVIDERS[key];
+                window.showCctvPopup(Object.assign({ id: key + '-' + it.cctvId, cctvId: it.cctvId, name: it.name, subtitle: it.subtitle, providerKey: key, providerName: p.name, obsName: it.obsName || null, shareUrl: null, streamUrl: p.type === 'hls' ? p.streamUrl(it.cctvId) : null }, extra || {}));
+            }, [key, it, extra]);
+            const text = () => page.evaluate(() => document.getElementById('cctv-modal-backdrop').innerText);
+            const P = await page.evaluate(() => ({ oj: window.CCTV_PROVIDERS.ongjin.items[0], sf: window.CCTV_PROVIDERS.seafog.items }));
+
+            await open('ongjin', P.oj);
+            await page.waitForFunction(() => /새 창에서/.test(document.getElementById('cctv-modal-backdrop').innerText), null, { timeout: 30000 });
+            assert.ok(/옹진군 재난 CCTV 열기/.test(await text()), await text());
+            assert.strictEqual(await page.evaluate(() => document.querySelector('.cctv-ongjin-btn-primary').href), 'http://218.148.169.193/');
+
+            await open('ongjin', { cctvId: 22, name: '두무진항-1', subtitle: '인천 옹진 백령도' }, { streamUrl: null, shareUrl: 'http://218.148.169.193/content/channelView.hu?cctv_idx=22' });
+            assert.ok(/목록이 바뀌어/.test(await text()), await text());
+            assert.ok(!(await page.evaluate(() => !!document.querySelector('iframe'))), 'http 화면을 iframe 으로 열지 않는다');
+
+            const inc = P.sf.find((i) => i.khoaCode === 'SF_0003');
+            await open('seafog', inc);
+            await page.waitForFunction(() => { const v = document.getElementById('cctv-modal-video'); return v && v._hls && v._hls.url; }, null, { timeout: 15000 });
+            assert.strictEqual(await page.evaluate(() => document.getElementById('cctv-modal-video')._hls.url), LIVE);
+
+            const ds = P.sf.find((i) => i.khoaCode === 'SF_0006');
+            await open('seafog', ds);
+            await page.waitForFunction(() => !!document.getElementById('cctv-seafog-wrap'), null, { timeout: 15000 });
+
+            const dt = P.sf.find((i) => i.khoaCode === 'DT_0001');
+            await open('seafog', dt);
+            await page.waitForFunction(() => /해양조사원이 지금 이 영상을 주지 않습니다/.test(document.getElementById('cctv-modal-backdrop').innerText), null, { timeout: 15000 });
             assert.strictEqual(errs.length, 0, errs.join(' / '));
         } finally { await browser.close(); srv.close(); }
     });

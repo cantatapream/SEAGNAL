@@ -8,8 +8,7 @@
 //      - KBS(iframe): KBS cctvShare 페이지를 iframe으로 임베드
 //      - 거제시(hls):  HLS 스트림을 HLS.js video 엘리먼트로 직접 재생
 //      - 기상청 해상·교량(kma): 창을 열 때 기상청(marine.kma.go.kr)에서 가장 최근 사진 한 장(_initKmaPhoto, 2026-12-09)
-//      - 옹진(새 창): 앱 안 재생 없이 안내 + 기관 화면 새 창
-//      - 제주(hls, 우리 서버 중계 routes/cctv_relay.js): 안 되면 새 창 안내(_showJejuNotice, 2026-12-09)
+//      - 제주·옹진(hls, 우리 서버 중계 routes/cctv_relay.js): 안 되면 새 창 안내(_showRelayNotice, 2026-12-09) · 해양조사원: 실시간 영상(_initKhoaLive) → 안 되면 사진
 //   4. 팝업 헤더 링크 버튼을 제공기관별로 동적 생성합니다.
 //   5. 팝업 닫을 때 iframe src 또는 HLS 인스턴스를 즉시 해제합니다.
 //
@@ -197,6 +196,16 @@ function showCctvPopup(data) {
     // 거제시 → [거제시 CCTV↗]
     const provider  = window.CCTV_PROVIDERS ? window.CCTV_PROVIDERS[data.providerKey] : null;
     const links     = provider ? (provider.links || []) : [];
+
+    // 영상(hls) 기관인데 영상 주소가 없다 = 그 기관이 예전엔 새 창 방식일 때 저장한 즐겨찾기(2026-12-09 옹진·제주를 중계로 바꿈).
+    // 지금 목록에 같은 cctvId 가 있으면 그 영상 주소로 연다. 없으면(옹진 옛 번호) 아래 hls 안내 분기가 「목록이 바뀌었다」고 알린다.
+    if (provider && provider.type === 'hls' && !data.streamUrl && typeof provider.streamUrl === 'function') {
+        const same = (provider.items || []).find(function (it) { return String(it.cctvId) === String(data.cctvId); });
+        if (same) data.streamUrl = provider.streamUrl(same.cctvId);
+    }
+    // 해양조사원: 관측소 코드가 있으면 실시간 영상을 먼저 튼다(2026-12-09) — 없으면 예전처럼 사진.
+    const khoaItem = (provider && provider.type === 'seafog' && provider.liveApi)
+        ? (provider.items || []).find(function (it) { return it.cctvId === data.cctvId && it.khoaCode; }) : null;
     const linksHtml = links.map(function (l) {
         const orgLine = l.org
             ? `<span class="cctv-link-org">${l.org}</span>`
@@ -233,65 +242,12 @@ function showCctvPopup(data) {
     // image → img 태그 | 나머지 → iframe
     let mediaHtml;
     if (provider && provider.type === 'seafog') {
-        // ── 해무 CCTV 스틸컷 슬라이더 ──────────────────────────────────
-        // 처음에는 로딩 상태로 렌더링하고, _initSeafogSlider()가 비동기로
-        // 서버 API를 호출한 뒤 이 영역을 실제 이미지로 교체합니다.
-        //
-        // [팝업 구조]
-        //   ┌──────────────────────────────────────────────────┐
-        //   │  [이미지 영역] — 클릭 시 전체화면                 │
-        //   │  (전체화면 중 hover → 하단에 ◀ 1/4 ▶ 오버레이)   │
-        //   ├──────────────────────────────────────────────────┤
-        //   │  ◀  1/4  ▶  │  04월 05일 09:30 기준             │
-        //   │              │  CCTV는 스틸컷으로 제공합니다.     │
-        //   └──────────────────────────────────────────────────┘
-        mediaHtml = `
-            <div class="cctv-seafog-wrap" id="cctv-seafog-wrap">
-
-                <!-- 이미지 영역: 클릭 시 전체화면. 슬라이드 전환 시 src만 교체 (DOM 유지) -->
-                <div class="cctv-seafog-img-area" id="cctv-seafog-img-area"
-                     onclick="seafogFullscreen()" title="클릭하여 전체화면">
-
-                    <!-- 로딩 스피너: 이미지 로드 전 표시 -->
-                    <div class="cctv-seafog-loading" id="cctv-seafog-loading">
-                        <i class="fa-solid fa-spinner fa-spin"></i>
-                        <span>이미지 불러오는 중...</span>
-                    </div>
-
-                    <!-- 전체화면 전용 네비게이션 오버레이
-                         평소: display:none / 전체화면+hover: 하단에 표시 -->
-                    <div class="cctv-seafog-fs-nav" id="cctv-seafog-fs-nav"
-                         onclick="event.stopPropagation()">
-                        <button class="cctv-seafog-fs-btn" onclick="seafogPrev()" title="이전">
-                            <i class="fa-solid fa-chevron-left"></i>
-                        </button>
-                        <span class="cctv-seafog-fs-page" id="cctv-seafog-fs-page">—</span>
-                        <button class="cctv-seafog-fs-btn" onclick="seafogNext()" title="다음">
-                            <i class="fa-solid fa-chevron-right"></i>
-                        </button>
-                    </div>
-                </div>
-
-                <!-- 네비게이션 바: ◀ 1/4 ▶ | 기준 시각 + 안내 문구 -->
-                <div class="cctv-seafog-nav">
-                    <div class="cctv-seafog-nav-controls">
-                        <button class="cctv-seafog-nav-btn" onclick="seafogPrev()" title="이전 이미지">
-                            <i class="fa-solid fa-chevron-left"></i>
-                        </button>
-                        <!-- 페이지 인디케이터: "1/4" -->
-                        <span class="cctv-seafog-page-indicator" id="cctv-seafog-page-indicator">—</span>
-                        <button class="cctv-seafog-nav-btn" onclick="seafogNext()" title="다음 이미지">
-                            <i class="fa-solid fa-chevron-right"></i>
-                        </button>
-                    </div>
-                    <!-- 기준 시각 + 안내 문구 (세로 배치) -->
-                    <div class="cctv-seafog-timestamp-wrap">
-                        <div class="cctv-seafog-timestamp" id="cctv-seafog-timestamp">—</div>
-                        <div class="cctv-seafog-notice-inline">CCTV는 스틸컷으로 제공합니다.</div>
-                    </div>
-                </div>
-
-            </div>`;
+        // 해양조사원 — 실시간 영상(관측소 코드가 있는 곳) 또는 스틸컷 슬라이더(_seafogSliderHtml)
+        mediaHtml = khoaItem
+            ? `<div class="cctv-modal-video-wrap">
+                   <video id="cctv-modal-video" autoplay muted playsinline controls title="${data.name} CCTV 영상"></video>
+               </div>`
+            : _seafogSliderHtml();
     } else if (provider && provider.type === 'image') {
         // 연안침식 모니터링: 이미지 직접 표시 (3초마다 src 갱신)
         const camCount = parseInt(data.cameraCount, 10) || 1;
@@ -311,29 +267,6 @@ function showCctvPopup(data) {
                 `</div>`;
         }
         mediaHtml = `<div class="cctv-coast-wrap">${imgsHtml}</div>`;
-    } else if (data.providerKey === 'ongjin') {
-        // 옹진군: HTTP 전용 서버 → HTTPS 앱에서 iframe 임베드 불가
-        // 안내 메시지 + CCTV 보기(새 창) + 옹진군 시스템 링크 버튼
-        mediaHtml = `
-           <div class="cctv-modal-ongjin-notice">
-               <p class="cctv-ongjin-msg">
-                   <i class="fa-solid fa-triangle-exclamation"></i>
-                   이 CCTV는 보안 연결(HTTPS)을 지원하지 않아<br>앱 내에서 영상을 표시할 수 없습니다.
-               </p>
-               <div class="cctv-ongjin-buttons">
-                   <a class="cctv-ongjin-btn cctv-ongjin-btn-primary"
-                      href="${data.shareUrl}"
-                      target="_blank" rel="noopener noreferrer">
-                       <i class="fa-solid fa-play"></i> CCTV 보기
-                   </a>
-                   <a class="cctv-ongjin-btn"
-                      href="http://218.148.169.193/"
-                      target="_blank" rel="noopener noreferrer">
-                       옹진군 재난 CCTV 시스템
-                       <i class="fa-solid fa-arrow-up-right-from-square" style="font-size:0.65rem;"></i>
-                   </a>
-               </div>
-           </div>`;
     } else if (provider && provider.type === 'kma') {
         // 기상청 해상·교량 CCTV(2026-12-09): 처음엔 「불러오는 중」, _initKmaPhoto 가 기상청에서 가장 최근 사진을 받아 채운다.
         mediaHtml = `<div class="cctv-coast-wrap">
@@ -353,6 +286,15 @@ function showCctvPopup(data) {
                       autoplay muted playsinline controls
                       title="${data.name} CCTV 영상">
                </video>
+           </div>`;
+    } else if (provider && provider.type === 'hls') {
+        // 영상 기관인데 이 번호가 지금 목록에 없다 — 옹진 목록을 바꾸기 전(2026-12-09)에 저장한 즐겨찾기.
+        mediaHtml = `
+           <div class="cctv-modal-ongjin-notice">
+               <p class="cctv-ongjin-msg">
+                   <i class="fa-solid fa-triangle-exclamation"></i>
+                   이 CCTV 목록이 바뀌어 이 즐겨찾기로는 열 수 없습니다.<br>지도에서 다시 찾아 ★를 눌러 주세요.
+               </p>
            </div>`;
     } else {
         // iframe 공유 페이지 — 제공기관별 클리핑 값을 인라인 스타일로 적용
@@ -457,9 +399,9 @@ function showCctvPopup(data) {
     if (data.streamUrl) {
         // 거제는 서버가 직접 확인할 수 없어(운영 서버에서도 접속 시간 초과) 재생 결과를 서버에 알린다(2026-12-07).
         // 받는 기관은 서버 services/cctv_status.js REPORT_PROVIDERS 와 맞춘다.
-        // 제주는 우리 서버 중계(routes/cctv_relay.js)로 재생 — 안 되면(도쿄에서 제주 서버가 막힘 등) 예전 「새 창」 안내로 바꾼다(2026-12-09).
+        // 제주·옹진은 우리 서버 중계(routes/cctv_relay.js)로 재생 — 안 되면(도쿄에서 그 서버가 막힘 등) 「새 창」 안내로 바꾼다(2026-12-09).
         _initCctvHlsPlayer(data.streamUrl, data.providerKey === 'geoje' ? 'geoje:' + data.cctvId : null,
-            data.providerKey === 'jeju' ? function () { _showJejuNotice(data, provider); } : null);
+            /^\/api\/cctv-relay\//.test(data.streamUrl) ? function () { _showRelayNotice(data, provider); } : null);
     }
 
     // 연안침식 이미지인 경우 3초마다 src 갱신 타이머 시작
@@ -467,9 +409,10 @@ function showCctvPopup(data) {
         _startCoastImageRefresh(provider, data);
     }
 
-    // 해무 CCTV인 경우 서버 API 호출 후 슬라이더 초기화
+    // 해양조사원 — 영상 먼저(안 되면 _initKhoaLive 가 사진으로), 코드 없는 곳은 사진 슬라이더
     if (provider && provider.type === 'seafog') {
-        _initSeafogSlider(data);
+        if (khoaItem) _initKhoaLive(provider, data, khoaItem);
+        else _initSeafogSlider(data);
     }
 
     // 기상청 해상·교량 CCTV — 가장 최근 사진 한 장(2026-12-09)
@@ -553,12 +496,12 @@ function _initCctvHlsPlayer(streamUrl, reportKey, onFail) {
 }
 
 /**
- * 제주 중계 재생이 안 될 때 — 영상 자리를 예전 「새 창」 안내로 바꾼다(2026-12-08 사용자 결정 「옹진군처럼 새 창」이 그대로 남는 길).
- * 제주 페이지에는 카메라별 화면이 없어 목록 화면을 열고, 거기서 지점 이름을 누르게 안내한다.
- * 예: _showJejuNotice({name:'탑동', …}, CCTV_PROVIDERS.jeju) → 「새 창에서 「탑동」을 눌러 보세요」 + [제주 재해위험지구 CCTV 열기]
- * @param {object} data @param {object} provider - cctv1.js jeju(pageUrl) @returns {void} [연계] ← _initCctvHlsPlayer onFail
+ * 중계 재생(제주·옹진)이 안 될 때 — 영상 자리를 「새 창」 안내로 바꾼다(2026-12-08 사용자 결정 「옹진군처럼 새 창」이 그대로 남는 길).
+ * 두 기관 화면에는 카메라별 주소가 없어 목록 화면(provider.pageUrl)을 열고, 거기서 지점 이름을 누르게 안내한다.
+ * 예: _showRelayNotice({name:'탑동', …}, CCTV_PROVIDERS.jeju) → 「새 창에서 「탑동」을 눌러 보세요」 + [제주 재해위험지구 CCTV 열기]
+ * @param {object} data @param {object} provider - cctv1.js jeju·ongjin(name·pageUrl) @returns {void} [연계] ← _initCctvHlsPlayer onFail
  */
-function _showJejuNotice(data, provider) {
+function _showRelayNotice(data, provider) {
     const video = document.getElementById('cctv-modal-video');
     const wrap = video && video.closest('.cctv-modal-video-wrap');
     if (!wrap) return;
@@ -574,7 +517,7 @@ function _showJejuNotice(data, provider) {
                    <a class="cctv-ongjin-btn cctv-ongjin-btn-primary"
                       href="${(provider && provider.pageUrl) || ''}"
                       target="_blank" rel="noopener noreferrer">
-                       <i class="fa-solid fa-play"></i> 제주 재해위험지구 CCTV 열기
+                       <i class="fa-solid fa-play"></i> ${(provider && provider.name) || ''} 열기
                    </a>
                </div>
            </div>`;
@@ -611,6 +554,37 @@ function _fmtCctvStaleTime(iso) {
 
 /** 창을 연 차례 번호 — 사진을 받는 사이 창이 닫히거나 다른 CCTV 로 바뀌면 늦게 온 답을 버린다 */
 let _kmaPhotoSeq = 0;
+let _khoaLiveSeq = 0;
+
+/**
+ * 해양조사원 실시간 영상 — 공식 창구에서 영상 주소를 받아 튼다. 안 되면 사진(obsName 있는 곳) 또는 안내로 바꾼다(2026-12-09).
+ * 예: 인천항(SF_0003) → 200 "https://www.khoa.go.kr/SEAFOG/…/SeaFog_Incheon/s.m3u8" → 재생
+ *     영상 없음(204)·오류 → 사진 슬라이더(_seafogSliderHtml + _initSeafogSlider)
+ * @param {object} provider - cctv1.js seafog(liveApi) @param {object} data @param {object} item - khoaCode·obsName
+ * @returns {Promise<void>} [연계] ← showCctvPopup(seafog) · _initCctvHlsPlayer
+ */
+async function _initKhoaLive(provider, data, item) {
+    const seq = ++_khoaLiveSeq;
+    const toPhoto = function () {
+        if (seq !== _khoaLiveSeq) return;
+        const video = document.getElementById('cctv-modal-video');
+        const wrap = video && video.closest('.cctv-modal-video-wrap');
+        if (!wrap) return;
+        if (video._hls) { video._hls.destroy(); video._hls = null; }
+        if (data.obsName) { wrap.outerHTML = _seafogSliderHtml(); _initSeafogSlider(data); return; }
+        wrap.outerHTML = `<div class="cctv-coast-wrap"><div class="cctv-coast-img-wrap">
+               <div class="cctv-coast-err" style="display:flex;"><i class="fa-solid fa-triangle-exclamation"></i><span>해양조사원이 지금 이 영상을 주지 않습니다</span></div>
+           </div></div>`;
+    };
+    let url = null;
+    try {
+        const r = await fetch(provider.liveApi + encodeURIComponent(item.khoaCode));
+        if (r.status === 200) { const j = await r.json(); if (typeof j === 'string' && /^https:\/\//.test(j)) url = j; }
+    } catch (e) { url = null; }
+    if (seq !== _khoaLiveSeq) return;
+    if (!url) { toPhoto(); return; }
+    _initCctvHlsPlayer(url, null, toPhoto);
+}
 const _KMA_BASE = 'https://marine.kma.go.kr';
 
 /**
@@ -733,6 +707,73 @@ function _stopCoastImageRefresh() {
  *
  * @param {Object} data — showCctvPopup()에서 전달된 CCTV 데이터
  */
+/**
+ * 해양조사원 스틸컷 슬라이더 틀 HTML — 영상이 안 될 때도 이것으로 바꾼다(2026-12-09 함수로 뺌).
+ * 예: wrap.outerHTML = _seafogSliderHtml(); _initSeafogSlider(data);
+ * @returns {string} [연계] ← showCctvPopup(seafog) · _initKhoaLive(영상 실패) → _initSeafogSlider 가 채운다
+ */
+function _seafogSliderHtml() {
+    // ── 해무 CCTV 스틸컷 슬라이더 ──────────────────────────────────
+    // 처음에는 로딩 상태로 렌더링하고, _initSeafogSlider()가 비동기로
+    // 서버 API를 호출한 뒤 이 영역을 실제 이미지로 교체합니다.
+    //
+    // [팝업 구조]
+    //   ┌──────────────────────────────────────────────────┐
+    //   │  [이미지 영역] — 클릭 시 전체화면         │
+    //   │  (전체화면 중 hover → 하단에 ◀ 1/4 ▶ 오버레이)   │
+    //   ├──────────────────────────────────────────────────┤
+    //   │  ◀  1/4  ▶  │  04월 05일 09:30 기준         │
+    //   │          │  CCTV는 스틸컷으로 제공합니다.     │
+    //   └──────────────────────────────────────────────────┘
+    return `
+            <div class="cctv-seafog-wrap" id="cctv-seafog-wrap">
+
+                <!-- 이미지 영역: 클릭 시 전체화면. 슬라이드 전환 시 src만 교체 (DOM 유지) -->
+                <div class="cctv-seafog-img-area" id="cctv-seafog-img-area"
+                     onclick="seafogFullscreen()" title="클릭하여 전체화면">
+
+                    <!-- 로딩 스피너: 이미지 로드 전 표시 -->
+                    <div class="cctv-seafog-loading" id="cctv-seafog-loading">
+                        <i class="fa-solid fa-spinner fa-spin"></i>
+                        <span>이미지 불러오는 중...</span>
+                    </div>
+
+                    <!-- 전체화면 전용 네비게이션 오버레이
+                         평소: display:none / 전체화면+hover: 하단에 표시 -->
+                    <div class="cctv-seafog-fs-nav" id="cctv-seafog-fs-nav"
+                         onclick="event.stopPropagation()">
+                        <button class="cctv-seafog-fs-btn" onclick="seafogPrev()" title="이전">
+                            <i class="fa-solid fa-chevron-left"></i>
+                        </button>
+                        <span class="cctv-seafog-fs-page" id="cctv-seafog-fs-page">—</span>
+                        <button class="cctv-seafog-fs-btn" onclick="seafogNext()" title="다음">
+                            <i class="fa-solid fa-chevron-right"></i>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- 네비게이션 바: ◀ 1/4 ▶ | 기준 시각 + 안내 문구 -->
+                <div class="cctv-seafog-nav">
+                    <div class="cctv-seafog-nav-controls">
+                        <button class="cctv-seafog-nav-btn" onclick="seafogPrev()" title="이전 이미지">
+                            <i class="fa-solid fa-chevron-left"></i>
+                        </button>
+                        <!-- 페이지 인디케이터: "1/4" -->
+                        <span class="cctv-seafog-page-indicator" id="cctv-seafog-page-indicator">—</span>
+                        <button class="cctv-seafog-nav-btn" onclick="seafogNext()" title="다음 이미지">
+                            <i class="fa-solid fa-chevron-right"></i>
+                        </button>
+                    </div>
+                    <!-- 기준 시각 + 안내 문구 (세로 배치) -->
+                    <div class="cctv-seafog-timestamp-wrap">
+                        <div class="cctv-seafog-timestamp" id="cctv-seafog-timestamp">—</div>
+                        <div class="cctv-seafog-notice-inline">CCTV는 스틸컷으로 제공합니다.</div>
+                    </div>
+                </div>
+
+            </div>`;
+}
+
 async function _initSeafogSlider(data) {
     const imgArea = document.getElementById('cctv-seafog-img-area');
     const tsEl    = document.getElementById('cctv-seafog-timestamp');

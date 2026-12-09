@@ -311,10 +311,33 @@ function createChecker(opt = {}) {
         return { ...ok(), stream };
     }
 
+    /**
+     * 해양조사원 한 곳 — 창이 먼저 트는 실시간 영상(공식 창구 → 재생목록)으로 본다(2026-12-09).
+     * 영상이 안 돼도 사진(obsName 이 있는 곳)이 나오면 창이 사진으로 돌아가므로 정상으로 둔다.
+     * 예: 204(해양조사원이 영상 안 줌) + 사진 없음(조위관측소) → down · 영상 ok → ok
+     * @param {object} prov - cctv1.js seafog(liveApi) @param {object} item - khoaCode·obsName @returns {Promise<{state:string, why:string}>}
+     */
+    async function checkKhoa(prov, item) {
+        const photo = item.obsName ? judgeSeafog(seafogSource ? seafogSource() : null, item.obsName, now()) : null;
+        const r = await ask(prov.liveApi + encodeURIComponent(item.khoaCode), { text: true });
+        let v;
+        if (!answered(r)) v = noAnswer(r);
+        else if (r.status === 204) v = down('해양조사원: 영상 제공 안 함(204)');
+        else if (r.status !== 200) v = unknown('해양조사원 영상 주소 ' + r.status);
+        else {
+            let u = null;
+            try { u = JSON.parse(r.text); } catch (e) { u = null; }
+            v = (typeof u === 'string' && /^https:\/\//.test(u)) ? judgePlaylist(await ask(u, { text: true })) : unknown('해양조사원 영상 주소 못 읽음');
+        }
+        if (v.state === 'ok') return v;
+        if (photo && photo.state === 'ok') return { state: 'ok', why: '영상 ' + v.why + ' — 사진으로 보임' };
+        return v.state === 'down' ? v : (photo || v);
+    }
+
     /** 한 지점 점검. @param {string} key - 기관 키 @param {object} prov @param {object} item @returns {Promise<object>} */
     function checkItem(key, prov, item) {
         if (key === 'coastal') return checkCoastal(item);
-        if (key === 'seafog') return Promise.resolve(judgeSeafog(seafogSource ? seafogSource() : null, item.obsName, now()));
+        if (key === 'seafog') return item.khoaCode ? checkKhoa(prov, item) : Promise.resolve(judgeSeafog(seafogSource ? seafogSource() : null, item.obsName, now()));
         if (key === 'kbs') return checkKbs(item);
         if (key === 'kma_sea') return ask(KMA_API + '/kma/obs/vs/cctv/img?eng_cd=' + encodeURIComponent(item.engCd || '') + '&stn_id=' + encodeURIComponent(item.cctvId), { text: true }).then((r) => judgeKmaSea(r, now()));
         if (key === 'kma_bridge') return (bridgeList || (bridgeList = ask(KMA_API + '/kma/svc/bridge-cctv/list', { text: true }))).then((r) => judgeKmaBridge(r, item.cctvId, now()));

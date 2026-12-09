@@ -24,7 +24,7 @@
  * [연계]
  *  - 사용하는 파일 : 없음
  *  - 서버 API      : GET /api/cctv-relay/:org/* (이 파일)
- *  - 나를 쓰는 곳  : client/js/ocean-map/cctv/cctv1.js jeju.streamUrl → cctv4.js _initCctvHlsPlayer(HLS.js) · server.js 등록 · scripts/test_cctv_relay.js
+ *  - 나를 쓰는 곳  : client/js/ocean-map/cctv/cctv1.js jeju·ongjin.streamUrl → cctv4.js _initCctvHlsPlayer(HLS.js) · server.js 등록 · scripts/test_cctv_relay.js
  * [로드 순서] require 부작용 없음(타이머 없음).
  * ============================================================================
  */
@@ -35,7 +35,9 @@ const router = express.Router();
 // 기관별 영상 서버 — origin 과 허용 경로 앞부분. 여기 없는 곳은 받지 않는다.
 const ORIGINS = {
     // 제주 재해위험지구 CCTV(bangjae.jeju.go.kr 재해위험지구 화면의 영상 주소, 2026-12-08 확인)
-    jeju: { origin: 'http://59.8.86.94:8080', prefix: '/media/api/v1/hls/vurix/192871/', entry: /^\/media\/api\/v1\/hls\/vurix\/192871\/\d{6}\/0\/0$/ }
+    jeju: { origin: 'http://59.8.86.94:8080', prefix: '/media/api/v1/hls/vurix/192871/', entry: /^\/media\/api\/v1\/hls\/vurix\/192871\/\d{6}\/0\/0$/ },
+    // 옹진군 재난 CCTV 영상 서버(Wowza — 바다타임 지점별 화면의 영상 주소, 2026-12-09). 처음 주소는 …/live/<번호>.stream/playlist.m3u8
+    ongjin: { origin: 'http://218.148.169.193:1935', prefix: '/live/', entry: /^\/live\/\d{1,4}\.stream\/playlist\.m3u8$/ }
 };
 const TIMEOUT_MS = 15000;
 const SEG_TTL_MS = 60000, LIST_TTL_MS = 1000, NEG_TTL_MS = 5000, SEEN_TTL_MS = 120000;
