@@ -242,6 +242,7 @@ function khoaPathUrl(url, path) {
 function createChecker(opt = {}) {
     const fetchFn = opt.fetchFn || ((url, o) => fetch(url, o));
     const now = opt.now || Date.now;
+    const retryMs = opt.retryMs === undefined ? 3000 : opt.retryMs;   // 재생목록이 500대일 때 다시 묻기까지(시험은 0)
     const log = opt.log || console.log;
     let providers = opt.providers || null, seafogSource = opt.seafogSource || null;
     let state = { checkedAt: null, providers: {}, down: {}, stale: {} }, timer = null, first = null, running = null;
@@ -289,6 +290,19 @@ function createChecker(opt = {}) {
         }
     }
 
+    /**
+     * 재생목록을 묻는다 — 서버 오류(500대)는 한 번 더 묻는다(2026-12-09). 점검은 30분마다 한 번뿐이라 일시 오류 한 번이 30분 내내 금지 표시로 남았다
+     * (제주 남원어촌계: 점검은 「재생목록 500」, 같은 시각 이후 25번 물으면 전부 200). 404·403 은 다시 묻지 않는다 — 진짜 없는 것이다.
+     * 예: askPlaylist('https://…/s.m3u8', {text:true}) → 500 이면 retryMs 뒤 한 번 더 → 그 답
+     * @param {string} url @param {object} o - ask 와 같음 @returns {Promise<object>} [연계] ← checkHls · checkKbs · checkKhoa
+     */
+    async function askPlaylist(url, o) {
+        const r = await ask(url, o);
+        if (!(r && r.status >= 500 && r.status < 600)) return r;
+        if (retryMs > 0) await new Promise((ok) => setTimeout(ok, retryMs));
+        return ask(url, o);
+    }
+
     /** 연안침식 한 지점(카메라가 여러 대면 하나라도 살아 있으면 ok). @param {object} item @returns {Promise<object>} */
     async function checkCoastal(item) {
         const out = [];
@@ -301,7 +315,7 @@ function createChecker(opt = {}) {
     /** 재생목록 주소 여럿(부산 다채널) 또는 하나(거제). @param {string[]} urls @param {object} [headers] - 부산 재생 허가증(Cookie) @returns {Promise<object>} */
     async function checkHls(urls, headers) {
         const out = [];
-        for (const u of urls) out.push(judgePlaylist(await ask(u, { text: true, headers })));
+        for (const u of urls) out.push(judgePlaylist(await askPlaylist(u, { text: true, headers })));
         return mergeAny(out);
     }
 
@@ -338,7 +352,7 @@ function createChecker(opt = {}) {
         else if (req.status !== 200) stream = down('영상 주소 요청 ' + req.status);
         else {
             const u = (req.text.match(/https?:\/\/[^\s"'\\]+/) || [])[0];
-            stream = u ? judgePlaylist(await ask(u, { text: true, headers: { Referer: 'https://md.kbs.co.kr/' } })) : down('영상 주소 없음');
+            stream = u ? judgePlaylist(await askPlaylist(u, { text: true, headers: { Referer: 'https://md.kbs.co.kr/' } })) : down('영상 주소 없음');
         }
         return { ...ok(), stream };
     }
@@ -364,7 +378,7 @@ function createChecker(opt = {}) {
                 return null;
             })();
             const u = khoaPathUrl(await khoaKey, item.khoaPath);
-            const v = u ? judgePlaylist(await ask(u, { text: true })) : unknown('해양조사원 영상 주소(열쇠)를 못 받음');
+            const v = u ? judgePlaylist(await askPlaylist(u, { text: true })) : unknown('해양조사원 영상 주소(열쇠)를 못 받음');
             return { ...v, khoaVideo: v.state };
         }
         const r = await ask(prov.liveApi + encodeURIComponent(item.khoaCode), { text: true });
@@ -375,7 +389,7 @@ function createChecker(opt = {}) {
         else {
             let u = null;
             try { u = JSON.parse(r.text); } catch (e) { u = null; }
-            v = (typeof u === 'string' && /^https:\/\//.test(u)) ? judgePlaylist(await ask(u, { text: true })) : unknown('해양조사원 영상 주소 못 읽음');
+            v = (typeof u === 'string' && /^https:\/\//.test(u)) ? judgePlaylist(await askPlaylist(u, { text: true })) : unknown('해양조사원 영상 주소 못 읽음');
         }
         // khoaVideo: 영상 단계 결과 — checkProvider 가 「이번 바퀴에 영상 정상이 한 곳도 없으면 영상 때문의 down 은 버린다」에 쓴다.
         if (v.state === 'ok') return { ...v, khoaVideo: 'ok' };
