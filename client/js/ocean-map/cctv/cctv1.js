@@ -431,8 +431,20 @@ const CCTV_PROVIDERS = {
         /** 팝업 출처 표기용 기관명 */
         name: '부산시 안전 CCTV',
 
-        /** 임베드 방식: safecity 페이지를 iframe으로 로드 */
-        type: 'iframe',
+        /**
+         * 영상 방식: HLS — 우리 서버 중계(routes/cctv_relay.js busan).
+         * 2026-12-08 부산시가 영상 앞에 「재생 허가증」(SameSite=Strict 쿠키)을 요구해 iframe 임베드로는 재생이 막혔다 →
+         * 우리 서버가 허가증을 받아 영상을 대신 가져온다(2026-12-09). 안 되면 cctv4.js 가 「받을 수 없습니다」 안내 + 위 links 버튼.
+         * ⚠카메라 2대(cnt 2)인 지점은 첫 번째 카메라만 튼다 — 둘째는 부산 안전ON 버튼으로.
+         */
+        type: 'hls',
+
+        /**
+         * 지점 번호(cctvId, 콤마로 2대면 첫 번째)를 우리 서버 중계 주소로.
+         * 예: streamUrl('00-800-0143,00-800-0144') → '/api/cctv-relay/busan/play/hls/00-800-0143/index.m3u8'
+         * @param {string} cctvId @returns {string}
+         */
+        streamUrl: (cctvId) => `/api/cctv-relay/busan/play/hls/${String(cctvId).split(',')[0].trim()}/index.m3u8`,
 
         /**
          * cctvCd를 받아 부산시 안전ON CCTV 페이지 URL을 반환합니다.

@@ -37,7 +37,9 @@ const gmt = (msAgo) => new Date(NOW - msAgo).toUTCString();
 const H = 3600000, M = 60000;
 
 /** 가짜 fetch 응답. @param {number} status @param {string} [text] @param {?string} [lastModified] @returns {object} */
-const res = (status, text, lastModified) => ({ status, headers: { get: (k) => (k === 'last-modified' ? (lastModified || null) : null) }, text: async () => text || '' });
+const res = (status, text, lastModified, setCookie) => ({ status, headers: { get: (k) => (k === 'last-modified' ? (lastModified || null) : null), getSetCookie: () => setCookie || [] }, text: async () => text || '' });
+/** 부산 재생 허가증 응답(쿠키 둘) — NOW 기준 10분 뒤 만료. [연계] ← baseRules · D 부산 */
+const busanPermit = () => res(200, '{}', null, ['hls_md5=abc; Path=/play/hls/', 'hls_expires=' + Math.floor((NOW + 10 * M) / 1000) + '; Path=/play/hls/']);
 /** 주소 규칙표로 가짜 fetch 를 만든다 — 맞는 규칙이 없으면 「답 없음」(던진다). 부른 주소를 calls 에 남긴다. @param {Array<[RegExp, Function]>} rules @returns {Function} */
 function fakeFetch(rules) {
     const f = async (url, o) => { f.calls.push((o && o.method === 'HEAD' ? 'HEAD ' : '') + url); for (const [re, fn] of rules) if (re.test(url)) return fn(url); throw new Error('no response'); };
@@ -96,7 +98,7 @@ function fakeFetch(rules) {
         coastal: { type: 'image', items: [{ cctvId: 60 }, { cctvId: 55 }, { cctvId: 62, cameraCount: 2 }] },
         kbs: { type: 'iframe', items: [{ cctvId: 9986 }, { cctvId: 32003 }, { cctvId: 9957 }] },
         geoje: { type: 'hls', streamUrl: (id) => 'https://geoje.test/hls/' + id, items: [1, 2, 3, 4, 5, 6, 7, 8].map((n) => ({ cctvId: n })) },
-        busan: { type: 'iframe', items: [{ cctvId: 'A1,A2' }, { cctvId: 'B1,B2' }, { cctvId: 'C1' }] },
+        busan: { type: 'hls', items: [{ cctvId: 'A1,A2' }, { cctvId: 'B1,B2' }, { cctvId: 'C1' }] },
         seafog: { type: 'seafog', items: [{ cctvId: 9001, obsName: '대산항' }, { cctvId: 9002, obsName: '인천항' }] }
     };
     const seafogSource = () => ({ lastUpdated: new Date(NOW - 5 * M).toISOString(), stations: { '대산항': [{ imgDt: '2026-12-06 00:30' }], '인천항': [{ imgDt: '2026-12-05 12:00' }] } });
@@ -104,7 +106,7 @@ function fakeFetch(rules) {
         [/camera\/60_0/, () => res(200, '', gmt(2 * M))], [/camera\/55_0/, () => res(200, '', gmt(352 * H))],
         [/camera\/62_0/, () => res(200, '', gmt(100 * H))], [/camera\/62_1/, () => res(200, '', gmt(3 * M))],
         [/cctvShare\?cctvId=32003/, () => res(500, '페이지를 찾을 수 없습니다')], [/cctvShare\?cctvId=(\d+)/, (u) => res(200, KBS_PAGE(u.match(/cctvId=(\d+)/)[1]))],
-        [/play\/hls\/A1\//, () => res(404)], [/play\/hls\/A2\//, () => res(200, '#EXTM3U')],
+        [/hls\/session\.do/, busanPermit], [/play\/hls\/A1\//, () => res(404)], [/play\/hls\/A2\//, () => res(200, '#EXTM3U')],
         [/play\/hls\/B\d\//, () => res(404)], [/play\/hls\/C1\//, () => res(200, '#EXTM3U')]
     ];
     let snap, f;
