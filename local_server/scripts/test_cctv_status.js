@@ -276,11 +276,13 @@ function fakeFetch(rules) {
         assert.deepStrictEqual([old.state, old.since], ['down', '2026-12-05T13:55:00.000Z']);
         assert.strictEqual(S.judgeKmaSea(null, NOW).state, 'unknown');
         assert.strictEqual(S.judgeKmaSea({ status: 200, text: '<html>' }, NOW).state, 'unknown');
-        assert.strictEqual(S.judgeKmaSea({ status: 500, text: '' }, NOW).state, 'down');
+        assert.strictEqual(S.judgeKmaSea({ status: 500, text: '' }, NOW).state, 'unknown', '기상청 API 오류는 카메라 고장이 아니다');
+        assert.strictEqual(S.judgeKmaSea({ status: 429, text: '' }, NOW).state, 'unknown');
+        assert.strictEqual(S.judgeKmaSea({ status: 200, text: JSON.stringify({ code: '9999', data: null }) }, NOW).state, 'unknown', '9003 이 아닌 code 는 모름');
         assert.strictEqual(S.judgeKmaSea({ status: 200, text: kmaImg('/r/no_time.jpg') }, NOW).state, 'unknown');
     });
     await check('K 교량 — 목록의 사진 시각(img_file_time)으로 본다 · 116시간 전=안 나옴(멈춘 시각) · 목록에 없음=안 나옴 · 사진 경로 없음=안 나옴', async () => {
-        const list = (cams) => JSON.stringify({ code: '0000', data: [{ svc: cams }] });
+        const list = (cams) => JSON.stringify({ code: '0000', data: [{ svc: cams }] });   // 실제 목록도 code '0000'
         const fresh = { eng_nm: 'GWANGAN_11', img_file_nm: '/b/bridge_GWANGAN_11_202612060040.jpg', img_file_time: '2026-12-05T15:40:00.000+00:00' };
         const stale = { eng_nm: 'YEONGJONG_1', img_file_nm: '/b/bridge_YEONGJONG_1_202612010500.jpg', img_file_time: '2026-11-30T20:55:00.000+00:00' };
         const text = list([fresh, stale, { eng_nm: 'X_1', img_file_nm: '' }]);
@@ -290,6 +292,9 @@ function fakeFetch(rules) {
         assert.strictEqual(S.judgeKmaBridge({ status: 200, text }, 'NOPE_1', NOW).state, 'down');
         assert.strictEqual(S.judgeKmaBridge({ status: 200, text }, 'X_1', NOW).state, 'down');
         assert.strictEqual(S.judgeKmaBridge(null, 'GWANGAN_11', NOW).state, 'unknown');
+        assert.strictEqual(S.judgeKmaBridge({ status: 200, text: JSON.stringify({ code: '9999', data: null }) }, 'GWANGAN_11', NOW).state, 'unknown', '목록이 비정상이면 「목록에 없음」이라 하지 않는다');
+        assert.strictEqual(S.judgeKmaBridge({ status: 200, text: JSON.stringify({ code: '0000', data: [] }) }, 'GWANGAN_11', NOW).state, 'unknown');
+        assert.strictEqual(S.judgeKmaBridge({ status: 502, text: '' }, 'GWANGAN_11', NOW).state, 'unknown');
     });
     await check('K 한 바퀴 — 해상은 곳마다 사진 주소(eng_cd·stn_id)를 묻고, 교량은 목록을 한 번만 받는다 · 밤에 사진 없는 곳은 금지 표시 목록에 든다', async () => {
         const f = fakeFetch([

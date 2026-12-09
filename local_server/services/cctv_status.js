@@ -18,7 +18,7 @@
  *     · seafog(해무 사진)      : 우리 서버가 10분마다 받아 둔 목록의 마지막 촬영 시각(routes/cctv_seafog.js).
  *     · kbs                    : 공유 화면이 열리는가(조사 때 30곳 중 13곳이 「페이지를 찾을 수 없습니다」 500) → 열리면 그 화면이 쓰는 영상 주소 요청·재생목록.
  *     · busan · geoje          : 영상 재생목록(.m3u8) 주소. ⚠작업 컴퓨터에서는 접속이 끊겨 「고장난 카메라가 무엇을 답하는지」 직접 보지 못했다.
- *     · kma_sea(기상청 해상)   : 사진 주소 요청(JSON) — 「존재하지 않는 자료」(9003)면 down, 사진 이름의 촬영 시각이 STALE_MS 넘으면 down(since).
+ *     · kma_sea(기상청 해상)   : 사진 주소 요청(JSON) — 「존재하지 않는 자료」(9003)면 down(그 밖의 code·비-200 은 unknown), 사진 이름의 촬영 시각이 STALE_MS 넘으면 down(since).
  *       2026-12-09 사용자 「사진 없는 동안도 지도에서 표출하되 우리 금지표시 마커」 — 밤에는 사진이 없는 곳이 많다(새벽 1시대 100곳 중 99곳, 낮 11시 13곳).
  *     · kma_bridge(기상청 교량): 교량 목록 한 번(52곳)에서 그 카메라의 사진 시각.
  *
@@ -147,12 +147,14 @@ function kmaFileTime(file) {
  */
 function judgeKmaSea(res, now) {
     if (!answered(res)) return noAnswer(res);
-    if (res.status !== 200) return down('사진 주소 요청 ' + res.status);
+    // 기상청 API 자체의 오류(429·5xx 등)는 카메라 상태가 아니다 → 모름(독립 검토 2026-12-09)
+    if (res.status !== 200) return unknown('기상청 사진 주소 요청 ' + res.status);
     let j;
     try { j = JSON.parse(res.text || ''); } catch (e) { return unknown('기상청 답을 못 읽음'); }
     const file = j && j.data && j.data.img_file;
-    if (!file) return down('기상청: 지금 사진 없음' + (j && j.code ? '(' + j.code + ')' : ''));
-    return judgeKmaTime(kmaFileTime(file), now);
+    if (file) return judgeKmaTime(kmaFileTime(file), now);
+    // 「사진 없음」으로 확인된 답은 9003(존재하지 않는 자료)뿐이다 — 다른 code 는 모름
+    return j && j.code === '9003' ? down('기상청: 지금 사진 없음(9003)') : unknown('기상청 답 code ' + (j && j.code));
 }
 
 /**
@@ -162,9 +164,11 @@ function judgeKmaSea(res, now) {
  */
 function judgeKmaBridge(res, engNm, now) {
     if (!answered(res)) return noAnswer(res);
-    if (res.status !== 200) return down('교량 목록 요청 ' + res.status);
+    if (res.status !== 200) return unknown('기상청 교량 목록 요청 ' + res.status);
     let j;
     try { j = JSON.parse(res.text || ''); } catch (e) { return unknown('기상청 답을 못 읽음'); }
+    // 목록 자체가 비정상이면(code 오류·빈 목록) 카메라마다 「목록에 없음」이라 하지 않는다 → 모름
+    if (!j || j.code !== '0000' || !Array.isArray(j.data) || !j.data.length) return unknown('기상청 교량 목록 비정상(code ' + (j && j.code) + ')');
     let cam = null;
     for (const g of (j && j.data) || []) for (const c of g.svc || []) if (c.eng_nm === engNm) cam = c;
     if (!cam) return down('기상청 교량 목록에 없음');
