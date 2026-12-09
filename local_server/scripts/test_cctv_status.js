@@ -124,9 +124,9 @@ function fakeFetch(rules) {
         assert.strictEqual(snap.stale['seafog:9002'], '2026-12-05T03:00:00.000Z');   // 2026-12-05 12:00 KST
         assert.strictEqual(Date.parse(snap.stale['coastal:55']), Math.floor((NOW - 352 * H) / 1000) * 1000);
     });
-    await check('D 옹진군은 묻지 않는다(사용자 결정 — 보통 마커) · 결과에도 없다', async () => {
+    await check('D 확인할 길이 없는 꼴(예전 옹진 iframe)은 묻지 않고 모름 — 옹진 SKIP 은 2026-12-09 풀림(실제 목록 점검은 M)', async () => {
         assert.ok(!f.calls.some((u) => /218\.148|ongjin/.test(u)), '옹진군에 요청함');
-        assert.strictEqual(snap.providers.ongjin, undefined);
+        assert.deepStrictEqual([snap.providers.ongjin.ok, snap.providers.ongjin.down, snap.providers.ongjin.unknown], [0, 0, 1]);
     });
     await check('D 연안침식 — 352시간째 그대로=안 나옴 · 2대 중 1대가 살아 있으면 정상 · 사진을 내려받지 않고 머리(HEAD)만 묻는다', async () => {
         assert.strictEqual(snap.down['coastal:55'], '사진이 352시간째 그대로');
@@ -332,6 +332,17 @@ function fakeFetch(rules) {
         assert.deepStrictEqual(snap.down, {}, JSON.stringify(snap.down));
         assert.deepStrictEqual(snap.stale || {}, {}, JSON.stringify(snap.stale));
     });
+    await check('M 중계 기관(옹진·제주) — 중계 주소가 아니라 원래 영상 주소에 직접 묻는다 · 재생목록 404=안 나옴', async () => {
+        const asked = [];
+        const f = async (u) => { asked.push(u); return /\/live\/9\./.test(u) ? { status: 404, headers: { get: () => null }, text: async () => '' } : { status: 200, headers: { get: () => null }, text: async () => '#EXTM3U\n' }; };
+        const P = S.loadProviders();
+        const providers = { ongjin: { ...P.ongjin, items: P.ongjin.items.filter((i) => ['oj9', 'oj10'].includes(i.cctvId)) }, jeju_etc: P.jeju_etc };
+        const c = S.createChecker({ fetchFn: f, now: () => NOW, providers, log() {} });
+        const snap = await c.runOnce();
+        assert.ok(asked.includes('http://218.148.169.193:1935/live/10.stream/playlist.m3u8') && asked.includes('http://123.140.197.51/stream/33/play.m3u8'), asked.join(' '));
+        assert.ok(asked.every((u) => !u.includes('/api/cctv-relay/')), '중계 주소로 묻지 않는다');
+        assert.deepStrictEqual(Object.keys(snap.down), ['ongjin:oj9']);
+    });
     await check('K 한 바퀴 — 해상은 곳마다 사진 주소(eng_cd·stn_id)를 묻고, 교량은 목록을 한 번만 받는다 · 밤에 사진 없는 곳은 금지 표시 목록에 든다', async () => {
         const f = fakeFetch([
             [/vs\/cctv\/img\?eng_cd=ULLD&stn_id=6020146$/, () => res(200, kmaImg('/r/ULLD_20261206005000001.jpg'))],
@@ -354,7 +365,7 @@ function fakeFetch(rules) {
     // ── E. 실제 목록 · 응답 주소 · 운영에서만 ──
     await check('E 실제 목록(cctv1.js) — 아홉 기관(제주 2026-12-08 · 기상청 해상·교량 2026-12-09) · 점검기가 기대는 모양(해무 obsName · 거제 streamUrl · 부산 cctvId 문자열)', async () => {
         const P = S.loadProviders();
-        assert.deepStrictEqual(Object.keys(P).sort(), ['busan', 'coastal', 'geoje', 'jeju', 'kbs', 'kma_bridge', 'kma_sea', 'ongjin', 'seafog']);
+        assert.deepStrictEqual(Object.keys(P).sort(), ['busan', 'coastal', 'geoje', 'jeju', 'jeju_etc', 'kbs', 'kma_bridge', 'kma_sea', 'ongjin', 'seafog']);
         assert.ok(P.kma_sea.items.length === 125 && P.kma_bridge.items.length === 52, '기상청 해상 125 · 교량 52(2026-12-09 목록)');
         assert.ok(P.kma_sea.items.every((i) => typeof i.cctvId === 'string' && typeof i.engCd === 'string'), '해상 stn_id·eng_cd');
         assert.ok(P.seafog.items.length === 13 && P.seafog.items.every((i) => /^(SF|DT)_\d{4}$/.test(i.khoaCode)), '해양조사원 13곳 관측소 코드(2026-12-09)');
@@ -364,8 +375,7 @@ function fakeFetch(rules) {
         assert.ok(P.geoje.type === 'hls' && /^https:\/\//.test(P.geoje.streamUrl(P.geoje.items[0].cctvId)));
         assert.ok(P.busan.items.every((i) => typeof i.cctvId === 'string' && i.cctvId.length));
         assert.ok(P.coastal.items.every((i) => /^\d+$/.test(String(i.cctvId))));
-        assert.strictEqual(S.SKIP.ongjin, true);
-        assert.strictEqual(S.SKIP.jeju, true);   // 제주(2026-12-08) — 새 창으로만 보는 곳, 점검 안 함
+        assert.deepStrictEqual(S.SKIP, {}, '옹진·제주도 점검한다(2026-12-09 「점검에 넣자」)');
     });
     await check('E 개발·시험 서버에서는 켜지지 않는다(바깥에 요청하지 않는다) · server.js 가 start 를 부른다', async () => {
         assert.strictEqual(S.createChecker({ fetchFn: fakeFetch([]), providers: {} }).start(), false);

@@ -210,12 +210,12 @@ const res = (status, body, headers = {}) => ({ status, headers: { get: (k) => he
         assert.ok(!relay.permitted('ongjin', T.upstreamOf('ongjin', '/live/9999.stream/playlist.m3u8', '')), '목록에 없는 번호(독립 검토 2026-12-09)');
         assert.ok(!relay.permitted('ongjin', T.upstreamOf('ongjin', '/live/0032.stream/playlist.m3u8', '')), '0 을 붙인 번호');
         assert.ok(!relay.permitted('jeju', T.upstreamOf('jeju', '/media/api/v1/hls/vurix/192871/100099/0/0', '')), '제주도 목록 밖 카메라는 거절');
-        assert.strictEqual(T.entryPathsFromProviders().size, P.ongjin.items.length + P.jeju.items.length);
+        assert.strictEqual(T.entryPathsFromProviders().size, P.ongjin.items.length + P.jeju.items.length + P.jeju_etc.items.length);
         const ids = P.ongjin.items.map((i) => i.cctvId);
         assert.strictEqual(new Set(ids).size, 88, 'cctvId 겹침 없음');
     });
 
-    if (chromium) await check('⑪ 앱 창 — 옹진 중계 실패=「옹진군 재난 CCTV 열기」 · 옛 옹진 즐겨찾기(숫자 번호)=「목록이 바뀌어」 · 해양조사원: 영상 주소 받으면 그 주소로 재생 / 204+사진 있는 곳=사진 / 204+사진 없는 곳=안내', async () => {
+    if (chromium) await check('⑪ 앱 창 — 옹진 중계 실패=「옹진군 재난 CCTV 열기」 · 제주 3곳 중계 실패=버튼 없는 안내 · 옛 옹진 즐겨찾기(숫자 번호)=「목록이 바뀌어」 · 해양조사원: 영상 주소 받으면 그 주소로 재생 / 204+사진 있는 곳=사진 / 204+사진 없는 곳=안내', async () => {
         const types = { '.js': 'text/javascript', '.css': 'text/css' };
         const srv = http.createServer((q, r) => {
             const u = new URL(q.url, 'http://x');
@@ -249,6 +249,12 @@ const res = (status, body, headers = {}) => ({ status, headers: { get: (k) => he
             await page.waitForFunction(() => /새 창에서/.test(document.getElementById('cctv-modal-backdrop').innerText), null, { timeout: 30000 });
             assert.ok(/옹진군 재난 CCTV 열기/.test(await text()), await text());
             assert.strictEqual(await page.evaluate(() => document.querySelector('.cctv-ongjin-btn-primary').href), 'http://218.148.169.193/');
+
+            const js = await page.evaluate(() => window.CCTV_PROVIDERS.jeju_etc.items.find((i) => i.cctvId === 'js33'));
+            await open('jeju_etc', js);
+            await page.waitForFunction(() => /받을 수 없습니다/.test(document.getElementById('cctv-modal-backdrop').innerText), null, { timeout: 30000 });
+            assert.ok(/제주공항/.test(await text()), await text());
+            assert.ok(!(await page.evaluate(() => !!document.querySelector('.cctv-ongjin-btn-primary'))), '누리집 없는 곳은 빈 버튼을 만들지 않는다');
 
             await open('ongjin', { cctvId: 22, name: '두무진항-1', subtitle: '인천 옹진 백령도' }, { streamUrl: null, shareUrl: 'http://218.148.169.193/content/channelView.hu?cctv_idx=22' });
             assert.ok(/목록이 바뀌어/.test(await text()), await text());

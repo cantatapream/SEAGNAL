@@ -5,7 +5,7 @@
  *         앱은 그 목록의 CCTV 를 「금지 표시(빨간 원 + 대각선)」 마커로 그린다(ocean_cctv.js).
  *         2026-12-06 사용자 지시 — 「안나오는 CCTV는 빨간 동그라미 안에 CCTV가 들어가있고 대각선 선이 그려진 그런 느낌으로 마커를 표출하게
  *         할 수 있을까 ? … 그렇다면 CCTV 작동현황을 확인하는 로직이 필요할 것 같아.」
- *         사용자 결정: ①옹진군 85곳(원래 새 창으로만 보는 곳)은 점검하지 않고 보통 마커 ②KBS·부산시는 기관 화면이 속으로 쓰는 영상 주소까지 확인.
+ *         사용자 결정: ①옹진군 85곳(원래 새 창으로만 보는 곳)은 점검하지 않고 보통 마커(→ 2026-12-09 중계 재생이 되며 풀림: 「점검에 넣자」) ②KBS·부산시는 기관 화면이 속으로 쓰는 영상 주소까지 확인.
  *
  *   판정은 셋이다 — ok(나온다) · down(안 나온다) · unknown(모른다). **모르는 것을 안 나온다고 하지 않는다.**
  *     · 상대 서버가 「없다·오류」라고 답했거나 사진이 STALE_MS 넘게 그대로 → down
@@ -58,8 +58,9 @@ const SEAFOG_COLLECT_MAX_MS = 30 * 60000;
 const TIMEOUT_MS = 12000, POOL = 5;
 // 한 기관의 처음 PROBE 곳이 전부 답이 없으면 나머지는 묻지 않는다(막힌 서버를 계속 두드리지 않는다).
 const PROBE = 5;
-const SKIP = { ongjin: true, jeju: true };   // 사용자 결정 ① — 원래 앱 안에서 안 나오는 곳이라 보통 마커 · 제주(2026-12-08 「옹진군처럼 새 창」)도 같다
-// (2026-12-09 두 곳 다 우리 서버 중계로 앱 안 재생이 됐지만 점검은 아직 안 한다 — 점검할지는 사용자 결정 대기)
+// 점검하지 않는 기관. 옛 사용자 결정 ①(옹진·제주는 새 창으로만 보는 곳이라 보통 마커)은 2026-12-09 풀었다 —
+// 두 곳 다 우리 서버 중계로 앱 안에서 재생되고, 사용자 「점검에 넣자」. 중계 주소 대신 원래 영상 주소를 직접 묻는다(checkItem).
+const SKIP = {};
 // 휴대폰 재생 신고를 받는 기관 — 서버가 직접 확인할 수 없는 곳(2026-12-07 거제: 운영 서버에서도 접속 시간 초과).
 const REPORT_PROVIDERS = { geoje: true };
 // 신고를 믿는 기간. 지나면 버린다(→ 보통 마커 → 누가 다시 열면 그 결과로). 거제를 여는 사람이 하루 몇 명뿐이라 너무 짧으면 금지 표시가 금방 사라진다.
@@ -346,7 +347,15 @@ function createChecker(opt = {}) {
         if (key === 'kma_sea') return ask(KMA_API + '/kma/obs/vs/cctv/img?eng_cd=' + encodeURIComponent(item.engCd || '') + '&stn_id=' + encodeURIComponent(item.cctvId), { text: true }).then((r) => judgeKmaSea(r, now()));
         if (key === 'kma_bridge') return (bridgeList || (bridgeList = ask(KMA_API + '/kma/svc/bridge-cctv/list', { text: true }))).then((r) => judgeKmaBridge(r, item.cctvId, now()));
         if (key === 'busan') return checkHls(String(item.cctvId).split(',').map((cd) => 'https://safecity.busan.go.kr:30443/play/hls/' + cd.trim() + '/index.m3u8'));
-        if (prov.type === 'hls' && typeof prov.streamUrl === 'function') return checkHls([prov.streamUrl(item.cctvId)]);
+        if (prov.type === 'hls' && typeof prov.streamUrl === 'function') {
+            // 중계 주소(/api/cctv-relay/…)는 우리 서버 자신을 가리키니, 중계가 받는 원래 주소에 직접 묻는다(옹진·제주 — 2026-12-09)
+            const u = prov.streamUrl(item.cctvId);
+            if (/^\/api\/cctv-relay\//.test(u)) {
+                const up = require('../routes/cctv_relay').upstreamOfRelay(u);
+                return up ? checkHls([up]) : Promise.resolve(unknown('중계 주소를 원래 주소로 못 바꿈'));
+            }
+            return checkHls([u]);
+        }
         return Promise.resolve(unknown('확인 방법 없음'));
     }
 

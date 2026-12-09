@@ -1546,6 +1546,10 @@ reach_eval 20→**18** · xref 0. **기준선은 하나도 건드리지 않았�
 ## 작업 로그 (append-only · 최신이 위)
 > 형식: `### [YYYY-MM-DD HH:MM KST] 🟢착수 / ✅완료 — 제목` + 무엇을·어떻게·진행률·다음.
 
+### [2026-12-09 13:24 KST] ✅완료 — CCTV 제주 3곳 추가·중계 기관 점검 (2026-12-09)
+사용자 「운영서버 반영, 원래 링크로 반영, 점검에 넣자.」. ①cctv1.js jeju_etc(제주공항 js33·서귀포항 js35·성산일출봉 js34) — 원래 주소 http://123.140.197.51/stream/{n}/play.m3u8 를 중계(cctv_relay ORIGINS.jejust). pageUrl 없음 → 중계 실패 시 버튼 없는 안내(cctv4.js _showRelayNotice). ②cctv_status.js SKIP 비움 — 옹진·제주·제주3곳 중계 주소를 upstreamOfRelay 로 기관 서버 주소로 바꿔 재생목록 점검. ③검사 test_cctv_status 41 PASS(D 갱신·M 신설) · test_cctv_relay 11 PASS(⑩ 103곳·⑪ 제주3곳 안내) · admin 14 PASS. index2.html ?v=Bt_20261209b. 다음: main 병합→운영 배포→도쿄에서 세 숫자주소 서버 열리는지·트래픽 확인.
+
+
 ### [2026-12-09 12:28 KST] ✅완료 — 바다타임 반영 CCTV 적용(옹진 88·해양조사원 13·부산 7) — 미배포
 옹진: 바다타임 88곳(cctvId oj+영상번호)으로 교체, 좌표 바다타임(고봉포-2·소야대교·연육교·좌표없는 9곳은 옛 좌표, 선진포항 전광판 추정), 중계 ORIGINS.ongjin, 옛 즐겨찾기 안내. 해양조사원: 공식 창구 portsafety/cctv-streaming.do 로 실시간 영상 13곳(cctvYn=Y 전부), 실패 시 사진, 점검 checkKhoa. 부산 공식 목록에 있던 7곳 추가. 거제3·연안1 이미 있음. 제주 3곳(123.140.197.51) 운영기관 몰라 보류. test_cctv_relay 11·test_cctv_status 39 PASS. 다음: verify_all·독립검토 → 사용자 승인 후 main 머지·배포 → 도쿄에서 제주·옹진 중계 확인.
 

@@ -499,14 +499,17 @@ function _initCctvHlsPlayer(streamUrl, reportKey, onFail) {
  * 중계 재생(제주·옹진)이 안 될 때 — 영상 자리를 「새 창」 안내로 바꾼다(2026-12-08 사용자 결정 「옹진군처럼 새 창」이 그대로 남는 길).
  * 두 기관 화면에는 카메라별 주소가 없어 목록 화면(provider.pageUrl)을 열고, 거기서 지점 이름을 누르게 안내한다.
  * 예: _showRelayNotice({name:'탑동', …}, CCTV_PROVIDERS.jeju) → 「새 창에서 「탑동」을 눌러 보세요」 + [제주 재해위험지구 CCTV 열기]
- * @param {object} data @param {object} provider - cctv1.js jeju·ongjin(name·pageUrl) @returns {void} [연계] ← _initCctvHlsPlayer onFail
+ * pageUrl 이 빈 기관(jeju_etc)은 버튼 없이 「지금은 받을 수 없습니다」만 띄운다.
+ * @param {object} data @param {object} provider - cctv1.js jeju·ongjin·jeju_etc(name·pageUrl) @returns {void} [연계] ← _initCctvHlsPlayer onFail
  */
 function _showRelayNotice(data, provider) {
     const video = document.getElementById('cctv-modal-video');
     const wrap = video && video.closest('.cctv-modal-video-wrap');
     if (!wrap) return;
     if (video._hls) { video._hls.destroy(); video._hls = null; }
-    wrap.outerHTML = `
+    // 기관 누리집이 따로 없는 곳(jeju_etc — pageUrl '')은 버튼 없이 「지금은 못 받는다」만 알린다(2026-12-09)
+    const page = (provider && provider.pageUrl) || '';
+    wrap.outerHTML = page ? `
            <div class="cctv-modal-ongjin-notice">
                <p class="cctv-ongjin-msg">
                    <i class="fa-solid fa-triangle-exclamation"></i>
@@ -515,11 +518,17 @@ function _showRelayNotice(data, provider) {
                </p>
                <div class="cctv-ongjin-buttons">
                    <a class="cctv-ongjin-btn cctv-ongjin-btn-primary"
-                      href="${(provider && provider.pageUrl) || ''}"
+                      href="${page}"
                       target="_blank" rel="noopener noreferrer">
                        <i class="fa-solid fa-play"></i> ${(provider && provider.name) || ''} 열기
                    </a>
                </div>
+           </div>` : `
+           <div class="cctv-modal-ongjin-notice">
+               <p class="cctv-ongjin-msg">
+                   <i class="fa-solid fa-triangle-exclamation"></i>
+                   지금은 「${data.name}」 영상을 받을 수 없습니다.<br>잠시 뒤 다시 열어 보세요.
+               </p>
            </div>`;
 }
 

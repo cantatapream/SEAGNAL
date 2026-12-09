@@ -25,7 +25,7 @@
  * [연계]
  *  - 사용하는 파일 : 없음
  *  - 서버 API      : GET /api/cctv-relay/:org/* (이 파일)
- *  - 나를 쓰는 곳  : client/js/ocean-map/cctv/cctv1.js jeju·ongjin.streamUrl → cctv4.js _initCctvHlsPlayer(HLS.js) · server.js 등록 · scripts/test_cctv_relay.js
+ *  - 나를 쓰는 곳  : client/js/ocean-map/cctv/cctv1.js jeju·ongjin·jeju_etc.streamUrl → cctv4.js _initCctvHlsPlayer(HLS.js) · server.js 등록 · scripts/test_cctv_relay.js
  * [로드 순서] require 부작용 없음(타이머 없음).
  * ============================================================================
  */
@@ -38,8 +38,21 @@ const ORIGINS = {
     // 제주 재해위험지구 CCTV(bangjae.jeju.go.kr 재해위험지구 화면의 영상 주소, 2026-12-08 확인)
     jeju: { origin: 'http://59.8.86.94:8080', prefix: '/media/api/v1/hls/vurix/192871/', entry: /^\/media\/api\/v1\/hls\/vurix\/192871\/\d{6}\/0\/0$/ },
     // 옹진군 재난 CCTV 영상 서버(Wowza — 바다타임 지점별 화면의 영상 주소, 2026-12-09). 처음 주소는 …/live/<번호>.stream/playlist.m3u8
-    ongjin: { origin: 'http://218.148.169.193:1935', prefix: '/live/', entry: /^\/live\/\d{1,4}\.stream\/playlist\.m3u8$/ }
+    ongjin: { origin: 'http://218.148.169.193:1935', prefix: '/live/', entry: /^\/live\/\d{1,4}\.stream\/playlist\.m3u8$/ },
+    // 제주공항·서귀포항·성산일출봉 영상 서버(운영 기관 미확인 — 바다타임 지점 화면의 주소, 2026-12-09 사용자 「원래 링크로 반영」)
+    jejust: { origin: 'http://123.140.197.51', prefix: '/stream/', entry: /^\/stream\/\d{1,3}\/play\.m3u8$/ }
 };
+
+/**
+ * 중계 주소를 기관 서버 주소로 — 작동현황 점검(services/cctv_status.js)이 원래 주소에 직접 묻는 데 쓴다.
+ * 예: upstreamOfRelay('/api/cctv-relay/ongjin/live/32.stream/playlist.m3u8') → 'http://218.148.169.193:1935/live/32.stream/playlist.m3u8'
+ * @param {string} relay @returns {?string} 받아 줄 수 없는 주소면 null [연계] ← services/cctv_status.js checkItem
+ */
+function upstreamOfRelay(relay) {
+    const m = String(relay).match(/^\/api\/cctv-relay\/([a-z]+)(\/[^?]*)$/);
+    const u = m && upstreamOf(m[1], m[2], '');
+    return u ? u.href : null;
+}
 const TIMEOUT_MS = 15000;
 const SEG_TTL_MS = 60000, LIST_TTL_MS = 1000, NEG_TTL_MS = 5000, SEEN_TTL_MS = 120000;
 const MAX_INFLIGHT = 32, MAX_SEEN = 5000;
@@ -268,4 +281,5 @@ router.get(/^\/api\/cctv-relay\/([a-z]+)(\/.*)$/, async (req, res) => {
 router.get('/api/cctv-relay-stats', (req, res) => res.json({ ok: true, ...relay.stats() }));
 
 module.exports = router;
+module.exports.upstreamOfRelay = upstreamOfRelay;
 module.exports._test = { allowed, upstreamOf, rewritePlaylist, isPlaylist, createRelay, entryPathsFromProviders, ORIGINS };
