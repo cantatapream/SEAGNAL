@@ -219,7 +219,7 @@ const res = (status, body, headers = {}) => ({ status, headers: { get: (k) => he
         assert.strictEqual(new Set(ids).size, 88, 'cctvId 겹침 없음');
     });
 
-    if (chromium) await check('⑪ 앱 창 — 옹진 중계 실패=「옹진군 재난 CCTV 열기」 · 제주 3곳 중계 실패=버튼 없는 안내 · 옛 옹진 즐겨찾기(숫자 번호)=「목록이 바뀌어」 · 해양조사원: 영상 주소 받으면 그 주소로 재생 / 204+사진 있는 곳=사진 / 204+사진 없는 곳=안내', async () => {
+    if (chromium) await check('⑪ 앱 창 — 옹진 중계 실패=「옹진군 재난 CCTV 열기」 · 제주 3곳 중계 실패=버튼 없는 안내 · 옛 옹진 즐겨찾기(숫자 번호)=「목록이 바뀌어」 · 해양조사원: 영상 주소 받으면 그 주소로 재생 · 공식 밖(진도)=지점 이름만 바꾼 주소 / 204+사진 있는 곳=사진 / 204+사진 없는 곳=안내', async () => {
         const types = { '.js': 'text/javascript', '.css': 'text/css' };
         const srv = http.createServer((q, r) => {
             const u = new URL(q.url, 'http://x');
@@ -268,6 +268,11 @@ const res = (status, body, headers = {}) => ({ status, headers: { get: (k) => he
             await open('seafog', inc);
             await page.waitForFunction(() => { const v = document.getElementById('cctv-modal-video'); return v && v._hls && v._hls.url; }, null, { timeout: 15000 });
             assert.strictEqual(await page.evaluate(() => document.getElementById('cctv-modal-video')._hls.url), LIVE);
+
+            // 공식 목록 밖(khoaPath, 2026-12-09) — 공식 지점 주소의 지점 이름만 바꿔 튼다
+            await open('seafog', P.sf.find((i) => i.khoaPath === 'Jindo'));
+            await page.waitForFunction(() => { const v = document.getElementById('cctv-modal-video'); return v && v._hls && v._hls.url; }, null, { timeout: 15000 });
+            assert.strictEqual(await page.evaluate(() => document.getElementById('cctv-modal-video')._hls.url), LIVE.replace('SeaFog_Incheon', 'Jindo'));
 
             const ds = P.sf.find((i) => i.khoaCode === 'SF_0006');
             await open('seafog', ds);

@@ -224,6 +224,17 @@ function settle(results) {
 }
 
 /**
+ * 해양조사원 영상 주소의 지점 이름 자리를 바꾼다 — 공식 목록 밖 지점(cctv1.js seafog khoaPath)용(2026-12-09).
+ * 예: khoaPathUrl('https://www.khoa.go.kr/SEAFOG/<열쇠>/hls/khoa/SeaFog_Incheon/s.m3u8', 'Jindo') → '…/hls/khoa/Jindo/s.m3u8'
+ * 주소 꼴이 다르면 null(짐작해 만들지 않는다). 창 cctv4.js _khoaPathUrl 과 같은 규칙.
+ * @param {?string} url @param {string} path @returns {?string} [연계] ← createChecker checkKhoa
+ */
+function khoaPathUrl(url, path) {
+    const re = /^(https:\/\/www\.khoa\.go\.kr\/SEAFOG\/[^/]+\/hls\/khoa\/)[^/]+(\/s\.m3u8)$/;
+    return (typeof url === 'string' && re.test(url) && /^[A-Za-z_]+$/.test(path)) ? url.replace(re, '$1' + path + '$2') : null;
+}
+
+/**
  * 점검기를 만든다. 바깥 요청·시계·목록을 주입할 수 있다(시험용).
  * @param {object} [opt] - fetchFn(url, {method, headers}) → fetch 응답 · now() · providers · log · reportsFile(휴대폰 신고 파일 — null 이면 파일에 남기지 않음, 시험용)
  * @returns {{runOnce:Function, snapshot:Function, report:Function, setSeafogSource:Function, start:Function, stop:Function}} [연계] ← forDefault · scripts/test_cctv_status.js
@@ -235,6 +246,7 @@ function createChecker(opt = {}) {
     let providers = opt.providers || null, seafogSource = opt.seafogSource || null;
     let state = { checkedAt: null, providers: {}, down: {}, stale: {} }, timer = null, first = null, running = null;
     let bridgeList = null;   // 이번 바퀴의 기상청 교량 목록 요청(Promise) — runOnce 가 바퀴마다 비운다
+    let khoaKey = null;      // 이번 바퀴의 해양조사원 영상 주소 하나(Promise<?string>) — 공식 목록 밖 지점(khoaPath)이 지점 이름만 바꿔 쓴다
     // 카메라별 서버 판정('기관키:cctvId' → ok/down/unknown) — 휴대폰 신고는 unknown(또는 아직 점검 전)인 곳에만 쓴다
     let serverStates = {};
     const reportsFile = opt.reportsFile === undefined ? REPORTS_PATH : opt.reportsFile;   // null 이면 파일에 남기지 않는다(시험)
@@ -322,6 +334,22 @@ function createChecker(opt = {}) {
      */
     async function checkKhoa(prov, item) {
         const photo = item.obsName ? judgeSeafog(seafogSource ? seafogSource() : null, item.obsName, now()) : null;
+        if (item.khoaPath) {
+            // 공식 목록 밖(진도 등, 2026-12-09): 공식 지점의 영상 주소를 받아 지점 이름만 바꿔 묻는다 — 창(cctv4.js _initKhoaLive)과 같은 길
+            if (!khoaKey) khoaKey = (async () => {
+                for (const it of (prov.items || []).filter((x) => x.khoaCode).slice(0, 3)) {
+                    const k = await ask(prov.liveApi + encodeURIComponent(it.khoaCode), { text: true });
+                    if (!answered(k) || k.status !== 200) continue;
+                    let u = null;
+                    try { u = JSON.parse(k.text); } catch (e) { u = null; }
+                    if (typeof u === 'string') return u;
+                }
+                return null;
+            })();
+            const u = khoaPathUrl(await khoaKey, item.khoaPath);
+            const v = u ? judgePlaylist(await ask(u, { text: true })) : unknown('해양조사원 영상 주소(열쇠)를 못 받음');
+            return { ...v, khoaVideo: v.state };
+        }
         const r = await ask(prov.liveApi + encodeURIComponent(item.khoaCode), { text: true });
         let v;
         if (!answered(r)) v = noAnswer(r);
@@ -342,7 +370,7 @@ function createChecker(opt = {}) {
     /** 한 지점 점검. @param {string} key - 기관 키 @param {object} prov @param {object} item @returns {Promise<object>} */
     function checkItem(key, prov, item) {
         if (key === 'coastal') return checkCoastal(item);
-        if (key === 'seafog') return item.khoaCode ? checkKhoa(prov, item) : Promise.resolve(judgeSeafog(seafogSource ? seafogSource() : null, item.obsName, now()));
+        if (key === 'seafog') return (item.khoaCode || item.khoaPath) ? checkKhoa(prov, item) : Promise.resolve(judgeSeafog(seafogSource ? seafogSource() : null, item.obsName, now()));
         if (key === 'kbs') return checkKbs(item);
         if (key === 'kma_sea') return ask(KMA_API + '/kma/obs/vs/cctv/img?eng_cd=' + encodeURIComponent(item.engCd || '') + '&stn_id=' + encodeURIComponent(item.cctvId), { text: true }).then((r) => judgeKmaSea(r, now()));
         if (key === 'kma_bridge') return (bridgeList || (bridgeList = ask(KMA_API + '/kma/svc/bridge-cctv/list', { text: true }))).then((r) => judgeKmaBridge(r, item.cctvId, now()));
@@ -402,6 +430,7 @@ function createChecker(opt = {}) {
             if (!providers) providers = loadProviders();
             const next = { checkedAt: null, providers: {}, down: {}, stale: {} }, states = {};
             bridgeList = null;   // 교량 목록은 한 바퀴에 한 번만 받는다(52곳이 한 목록)
+            khoaKey = null;
             for (const key of Object.keys(providers)) {
                 if (SKIP[key]) continue;
                 let results;
@@ -482,4 +511,4 @@ let def = null;
 /** 운영 기본 점검기. @returns {object} [연계] ← routes/cctv_seafog.js · server.js */
 function forDefault() { return def || (def = createChecker()); }
 
-module.exports = { loadProviders, judgeImage, judgeSeafog, judgePlaylist, judgeKmaSea, judgeKmaBridge, kmaFileTime, judgeReport, mergeAny, settle, createChecker, forDefault, start: () => forDefault().start(), CHECK_MS, STALE_MS, SEAFOG_COLLECT_MAX_MS, PROBE, SKIP, REPORT_PROVIDERS, REPORT_TTL_MS };
+module.exports = { loadProviders, khoaPathUrl, judgeImage, judgeSeafog, judgePlaylist, judgeKmaSea, judgeKmaBridge, kmaFileTime, judgeReport, mergeAny, settle, createChecker, forDefault, start: () => forDefault().start(), CHECK_MS, STALE_MS, SEAFOG_COLLECT_MAX_MS, PROBE, SKIP, REPORT_PROVIDERS, REPORT_TTL_MS };

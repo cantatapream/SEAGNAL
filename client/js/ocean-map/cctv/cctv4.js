@@ -205,7 +205,7 @@ function showCctvPopup(data) {
     }
     // 해양조사원: 관측소 코드가 있으면 실시간 영상을 먼저 튼다(2026-12-09) — 없으면 예전처럼 사진.
     const khoaItem = (provider && provider.type === 'seafog' && provider.liveApi)
-        ? (provider.items || []).find(function (it) { return it.cctvId === data.cctvId && it.khoaCode; }) : null;
+        ? (provider.items || []).find(function (it) { return it.cctvId === data.cctvId && (it.khoaCode || it.khoaPath); }) : null;
     const linksHtml = links.map(function (l) {
         const orgLine = l.org
             ? `<span class="cctv-link-org">${l.org}</span>`
@@ -569,8 +569,9 @@ let _khoaLiveSeq = 0;
  * 해양조사원 실시간 영상 — 공식 창구에서 영상 주소를 받아 튼다. 안 되면 사진(obsName 있는 곳) 또는 안내로 바꾼다(2026-12-09).
  * 예: 인천항(SF_0003) → 200 "https://www.khoa.go.kr/SEAFOG/…/SeaFog_Incheon/s.m3u8" → 재생
  *     영상 없음(204)·오류 → 사진 슬라이더(_seafogSliderHtml + _initSeafogSlider)
- * @param {object} provider - cctv1.js seafog(liveApi) @param {object} data @param {object} item - khoaCode·obsName
- * @returns {Promise<void>} [연계] ← showCctvPopup(seafog) · _initCctvHlsPlayer
+ *     공식 목록 밖(khoaPath — 진도 등): 공식 지점 주소를 받아 지점 이름만 바꿔 튼다(_khoaPathUrl)
+ * @param {object} provider - cctv1.js seafog(liveApi) @param {object} data @param {object} item - khoaCode·khoaPath·obsName
+ * @returns {Promise<void>} [연계] ← showCctvPopup(seafog) · _initCctvHlsPlayer · _khoaLiveUrl
  */
 async function _initKhoaLive(provider, data, item) {
     const seq = ++_khoaLiveSeq;
@@ -589,13 +590,39 @@ async function _initKhoaLive(provider, data, item) {
            </div></div>`;
     };
     let url = null;
-    try {
-        const r = await fetch(provider.liveApi + encodeURIComponent(item.khoaCode), { signal: AbortSignal.timeout(10000) });
-        if (r.status === 200) { const j = await r.json(); if (typeof j === 'string' && /^https:\/\//.test(j)) url = j; }
-    } catch (e) { url = null; }
+    if (item.khoaPath) {
+        // 공식 목록 밖(진도 등): 공식 목록 지점의 영상 주소를 받아 지점 이름 자리만 바꾼다(열쇠 문자열은 매번 창구에서)
+        const codes = (provider.items || []).filter(function (it) { return it.khoaCode; }).slice(0, 3);
+        for (let i = 0; i < codes.length && !url && mine(); i++) url = _khoaPathUrl(await _khoaLiveUrl(provider, codes[i].khoaCode), item.khoaPath);
+    } else url = await _khoaLiveUrl(provider, item.khoaCode);
     if (!mine()) return;
     if (!url) { toPhoto(); return; }
     _initCctvHlsPlayer(url, null, toPhoto);
+}
+
+/**
+ * 해양조사원 공식 창구에서 한 지점의 영상 주소를 받는다. 없거나(204) 오류면 null.
+ * 예: _khoaLiveUrl(seafog, 'SF_0003') → 'https://www.khoa.go.kr/SEAFOG/…/hls/khoa/SeaFog_Incheon/s.m3u8'
+ * @param {object} provider - cctv1.js seafog(liveApi) @param {string} code @returns {Promise<?string>} [연계] ← _initKhoaLive
+ */
+async function _khoaLiveUrl(provider, code) {
+    try {
+        const r = await fetch(provider.liveApi + encodeURIComponent(code), { signal: AbortSignal.timeout(10000) });
+        if (r.status !== 200) return null;
+        const j = await r.json();
+        return (typeof j === 'string' && /^https:\/\//.test(j)) ? j : null;
+    } catch (e) { return null; }
+}
+
+/**
+ * 받은 영상 주소의 지점 이름 자리를 바꾼다 — 공식 목록 밖 지점(cctv1.js khoaPath)용(2026-12-09).
+ * 예: _khoaPathUrl('https://www.khoa.go.kr/SEAFOG/<열쇠>/hls/khoa/SeaFog_Incheon/s.m3u8', 'Jindo') → '…/hls/khoa/Jindo/s.m3u8'
+ * 주소 꼴이 다르면(해양조사원이 바꿈) null — 짐작해 만들지 않는다. 서버 services/cctv_status.js khoaPathUrl 과 같은 규칙.
+ * @param {?string} url @param {string} path @returns {?string} [연계] ← _initKhoaLive
+ */
+function _khoaPathUrl(url, path) {
+    const re = /^(https:\/\/www\.khoa\.go\.kr\/SEAFOG\/[^/]+\/hls\/khoa\/)[^/]+(\/s\.m3u8)$/;
+    return (url && re.test(url) && /^[A-Za-z_]+$/.test(path)) ? url.replace(re, '$1' + path + '$2') : null;
 }
 const _KMA_BASE = 'https://marine.kma.go.kr';
 

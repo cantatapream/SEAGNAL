@@ -332,6 +332,33 @@ function fakeFetch(rules) {
         assert.deepStrictEqual(snap.down, {}, JSON.stringify(snap.down));
         assert.deepStrictEqual(snap.stale || {}, {}, JSON.stringify(snap.stale));
     });
+    await check('N 해양조사원 공식 목록 밖(khoaPath) — 공식 지점 주소의 지점 이름만 바꿔 묻는다 · File Not Found=안 나옴 · 열쇠를 못 받으면 모름', async () => {
+        const API = 'https://khoa.example/api?obsPostId=';
+        const K = 'https://www.khoa.go.kr/SEAFOG/KEY123/hls/khoa/';
+        assert.strictEqual(S.khoaPathUrl(K + 'SeaFog_Incheon/s.m3u8', 'Jindo'), K + 'Jindo/s.m3u8');
+        assert.strictEqual(S.khoaPathUrl('https://evil.example/x/hls/khoa/A/s.m3u8', 'Jindo'), null, '다른 꼴 주소로는 만들지 않는다');
+        assert.strictEqual(S.khoaPathUrl(K + 'A/s.m3u8', '../x'), null);
+        const items = [
+            { cctvId: 9002, obsName: null, khoaCode: 'SF_0003' },
+            { cctvId: 9014, obsName: null, khoaPath: 'Jindo' },
+            { cctvId: 9015, obsName: null, khoaPath: 'SeaFog_Haeundae' }
+        ];
+        const asked = [];
+        const f = async (u) => {
+            asked.push(u);
+            if (u === API + 'SF_0003') return { status: 200, headers: { get: () => null }, text: async () => JSON.stringify(K + 'SeaFog_Incheon/s.m3u8') };
+            if (u === K + 'SeaFog_Haeundae/s.m3u8') return { status: 200, headers: { get: () => null }, text: async () => 'File Not Found' };
+            return { status: 200, headers: { get: () => null }, text: async () => '#EXTM3U\n#EXTINF:6,\ns1.ts\n' };
+        };
+        const snap = await S.createChecker({ fetchFn: f, now: () => NOW, providers: { seafog: { type: 'seafog', liveApi: API, items } }, log() {} }).runOnce();
+        assert.ok(asked.includes(K + 'Jindo/s.m3u8'), asked.join(' '));
+        assert.deepStrictEqual(Object.keys(snap.down), ['seafog:9015'], JSON.stringify(snap.down));
+        assert.strictEqual(snap.providers.seafog.ok, 2);
+        // 창구가 열쇠를 안 주면(204) 공식 밖 지점은 모름 — 안 나옴이라 하지 않는다
+        const g = async (u) => ({ status: 204, headers: { get: () => null }, text: async () => '' });
+        const snap2 = await S.createChecker({ fetchFn: g, now: () => NOW, providers: { seafog: { type: 'seafog', liveApi: API, items: items.slice(1).concat([{ cctvId: 9003, obsName: null, khoaCode: 'SF_0004' }]) } }, log() {} }).runOnce();
+        assert.deepStrictEqual(snap2.down, {}, JSON.stringify(snap2.down));
+    });
     await check('M 중계 기관(옹진·제주) — 중계 주소가 아니라 원래 영상 주소에 직접 묻는다 · 재생목록 404=안 나옴', async () => {
         const asked = [];
         const f = async (u) => { asked.push(u); return /\/live\/9\./.test(u) ? { status: 404, headers: { get: () => null }, text: async () => '' } : { status: 200, headers: { get: () => null }, text: async () => '#EXTM3U\n' }; };
@@ -368,7 +395,9 @@ function fakeFetch(rules) {
         assert.deepStrictEqual(Object.keys(P).sort(), ['busan', 'coastal', 'geoje', 'jeju', 'jeju_etc', 'kbs', 'kma_bridge', 'kma_sea', 'ongjin', 'seafog']);
         assert.ok(P.kma_sea.items.length === 125 && P.kma_bridge.items.length === 52, '기상청 해상 125 · 교량 52(2026-12-09 목록)');
         assert.ok(P.kma_sea.items.every((i) => typeof i.cctvId === 'string' && typeof i.engCd === 'string'), '해상 stn_id·eng_cd');
-        assert.ok(P.seafog.items.length === 13 && P.seafog.items.every((i) => /^(SF|DT)_\d{4}$/.test(i.khoaCode)), '해양조사원 13곳 관측소 코드(2026-12-09)');
+        assert.ok(P.seafog.items.filter((i) => /^(SF|DT)_\d{4}$/.test(i.khoaCode)).length === 13, '해양조사원 공식 13곳 관측소 코드(2026-12-09)');
+        assert.deepStrictEqual(P.seafog.items.filter((i) => i.khoaPath).map((i) => i.khoaPath), ['Jindo', 'SeaFog_Haeundae', 'Mukho', 'Moseulpo'], '공식 목록 밖 4곳(사용자 「3곳 넣어,해운대도 넣고」)');
+        assert.strictEqual(P.seafog.items.length, 17);
         assert.ok(P.seafog.items.filter((i) => i.obsName).length === 9, '사진 obsName 은 해무관측소 9곳');
         assert.ok(P.ongjin.items.length === 88 && P.ongjin.items.every((i) => /^oj\d+$/.test(i.cctvId)), '옹진 88곳 oj+영상번호(2026-12-09)');
         assert.strictEqual(P.busan.items.length, 55, '부산 55곳(7곳 추가 2026-12-09)');
