@@ -214,10 +214,15 @@ const CCTV_PROVIDERS = {
         type: 'hls',
 
         /**
-         * 영상 번호를 받아 우리 서버 중계 주소를 돌려준다. 예: streamUrl('oj32') → '/api/cctv-relay/ongjin/live/32.stream/playlist.m3u8'
+         * 영상 번호를 받아 우리 서버 중계 주소를 돌려준다. 예: streamUrl('oj32') → '/api/cctv-relay/ongjin/live/32.stream/playlist.m3u8' · streamUrl('oj100') → '/api/cctv-relay/ongjinb/live/100.stream/playlist.m3u8'
          * @param {string} cctvId - 'oj' + 영상 번호 @returns {string}
          */
-        streamUrl: (cctvId) => `/api/cctv-relay/ongjin/live/${String(cctvId).replace(/^oj/, '')}.stream/playlist.m3u8`,
+        streamUrl: (cctvId) => {
+            const n = String(cctvId).replace(/^oj/, '');
+            // 둘째 영상 서버(218.148.169.194)에 있는 47곳 — 바다타임 지점별 화면의 원래 주소(2026-12-09). 나머지는 첫째 서버(.193).
+            const B = [38,45,47,48,49,50,52,53,54,55,56,57,58,59,60,61,62,64,66,68,70,72,74,76,78,80,82,84,85,86,88,90,92,94,96,98,100,102,104,106,108,110,112,113,115,116,118];
+            return `/api/cctv-relay/${B.indexOf(Number(n)) >= 0 ? 'ongjinb' : 'ongjin'}/live/${n}.stream/playlist.m3u8`;
+        },
 
         /** 중계가 안 될 때 새 창으로 여는 옹진군 화면(cctv4.js _showRelayNotice) */
         pageUrl: 'http://218.148.169.193/',

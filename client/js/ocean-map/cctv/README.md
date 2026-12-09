@@ -194,6 +194,7 @@ index.html 의 script 태그 순서를 따름 — 변경 금지 (번들러 없�
     ③바다타임에 좌표 없는 9곳: 이름이 같은 옛 우리 좌표 ④선진포항 전광판: 어디에도 없음 → 바다타임 「선진포항」 자리(부제목 「위치 추정」).
     ⚠어느 쪽이 정답인지 현장 자료로 확인한 것은 아니다.
   - 재생: `routes/cctv_relay.js ORIGINS.ongjin`(`http://218.148.169.193:1935`, 처음 주소 `/live/<번호>.stream/playlist.m3u8` 꼴만).
+    ⚠**영상 서버가 둘이다**(2026-12-09 운영 점검 404 47곳으로 발견 · 바다타임 지점별 화면 88곳의 원래 주소로 확인): `.193` 41곳 · `.194` 47곳(`ORIGINS.ongjinb`). 어느 번호가 어느 서버인지는 `cctv1.js ongjin.streamUrl` 의 목록.
     안 되면 `_showRelayNotice` 가 「새 창에서 「지점」을 눌러 보세요」 + [옹진군 재난 CCTV 열기](`http://218.148.169.193/`). ⚠도쿄에서 열리는지는 배포 뒤.
 - **해양조사원 — 사진 9곳 → 공식 실시간 영상 13곳**(해무관측소 9 + 조위관측소 4)
   - 영상 주소는 해양조사원 공식 창구 `https://www.khoa.go.kr/oceandata/oceaninfo/portsafety/cctv-streaming.do?obsPostId=<코드>` 가 준다

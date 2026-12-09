@@ -41,6 +41,9 @@ const ORIGINS = {
     jeju: { origin: 'http://59.8.86.94:8080', prefix: '/media/api/v1/', entry: /^\/media\/api\/v1\/hls\/vurix\/192871\/\d{6}\/0\/0$/ },
     // 옹진군 재난 CCTV 영상 서버(Wowza — 바다타임 지점별 화면의 영상 주소, 2026-12-09). 처음 주소는 …/live/<번호>.stream/playlist.m3u8
     ongjin: { origin: 'http://218.148.169.193:1935', prefix: '/live/', entry: /^\/live\/\d{1,4}\.stream\/playlist\.m3u8$/ },
+    // 옹진군 둘째 영상 서버(같은 Wowza — 47곳이 이 서버에 있다. 바다타임 지점별 화면 88곳의 원래 주소로 확인, 2026-12-09:
+    //   .193 41곳 · .194 47곳). .193 으로 물으면 404 라 앱 안 재생이 안 됐다. 어느 번호가 어느 서버인지는 cctv1.js ongjin.streamUrl 이 정한다.
+    ongjinb: { origin: 'http://218.148.169.194:1935', prefix: '/live/', entry: /^\/live\/\d{1,4}\.stream\/playlist\.m3u8$/ },
     // 제주공항·서귀포항·성산일출봉 영상 서버(운영 기관 미확인 — 바다타임 지점 화면의 주소, 2026-12-09 사용자 「원래 링크로 반영」)
     jejust: { origin: 'http://123.140.197.51', prefix: '/stream/', entry: /^\/stream\/\d{1,3}\/play\.m3u8$/ },
     // 부산시 안전ON 해안·해양 CCTV(2026-12-09 사용자 「허가증 받아줘」). 부산시가 2026-12-08 배포로 영상 앞에 「재생 허가증」(쿠키)을 요구한다:
