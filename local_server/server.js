@@ -298,6 +298,7 @@ app.use(require('./routes/comment_report')); // 댓글 신고 API
 // router 모듈에 attach 된 kickoffInitialFetch 를 listen 콜백에서 호출하기 위해 참조 유지.
 const cctvSeafogRouter = require('./routes/cctv_seafog');
 app.use(cctvSeafogRouter);
+app.use(require('./routes/cctv_relay'));   // http CCTV 영상 중계(제주 — 2026-12-09)
 app.use(require('./routes/ocean1'));        // 해양종합정보 API (수심/ROMS/기상/파고/저질)
 app.use(require('./routes/ocean2'));        // ROMS 격자/저질 API
 app.use(require('./routes/risk_forecast'));  // 위험예측 시간축·점수·산출근거 PDF API
