@@ -166,6 +166,7 @@ const kidKind = (k) => (/연안바다$/.test(k) ? '연안바다' : '평수구역
  * 예: kidsText('경북남부앞바다', [평수구역, 연안바다], [평수구역]) → '평수구역'(그 부모에 평수구역이 하나뿐)
  *     kidsText('부산앞바다', [동부평수구역, 서부평수구역, 연안바다], [동부평수구역]) → '동부평수구역' · [동부, 서부] → '모든 평수구역' · [동부, 연안바다] → '동부평수구역·연안바다' · 셋 다 → '모든 평수구역/연안바다'
  *     kidsText('인천·경기남부앞바다', [먼, 북부앞, 남부앞 평수구역], [북부앞, 남부앞]) → '북부앞·남부앞평수구역' · kidsText('충남북부앞바다', […넷], ['천수만평수구역']) → '천수만평수구역'
+ *     이름 안에 가운뎃점이 든 구역이 다른 구역과 나열될 때만 쉼표: kidsText('충남북부앞바다', […넷], [당진, 태안·서산북쪽]) → '당진, 태안·서산북쪽평수구역'(혼자면 '태안·서산북쪽평수구역' 그대로)
  * @param {string} P 부모 해역  @param {string[]} kids 그 부모의 딸린 구역 전부(정식 이름)  @param {string[]} names 적을 딸린 구역(정식 이름)
  * @returns {string} 적을 것이 없으면 ''
  * [연계] ← zoneNote · soloNote(이 파일) — 사용자 확정 2026-12-09(머리말 ③)
@@ -179,7 +180,8 @@ function kidsText(P, kids, names) {
         if (!mine.length) return '';
         if (all.length === 1) return t;
         if (mine.length === all.length) return '모든 ' + t;
-        return mine.map((k) => (k.startsWith(P + '중') ? k.slice(P.length + 1) : k).slice(0, -t.length)).join('·') + t;
+        const short = mine.map((k) => (k.startsWith(P + '중') ? k.slice(P.length + 1) : k).slice(0, -t.length));
+        return short.join(short.length > 1 && short.some((n) => n.includes('·')) ? ', ' : '·') + t;   // 이름 안에 가운뎃점이 든 구역(태안·서산북쪽)이 끼면 쉼표로 가른다 — 둘인지 셋인지 헷갈리지 않게(사용자 2026-12-09 「이곳은 나로 하자」)
     }).filter(Boolean).join('·');
 }
 
