@@ -360,7 +360,7 @@ function _renderCommentReportList(pendingTotalFromServer) {
         return;
     }
 
-    const statusLabel = { pending: '🔴 대기중', deleted: '🗑️ 삭제됨', blocked: '🚫 차단', ignored: '⬜ 무시', done: '✅ 처리완료' };
+    const statusLabel = { pending: '<i class="fa-solid fa-circle" aria-hidden="true"></i> 대기중', deleted: '<i class="fa-solid fa-trash" aria-hidden="true"></i> 삭제됨', blocked: '<i class="fa-solid fa-ban" aria-hidden="true"></i> 차단', ignored: '<i class="fa-regular fa-circle" aria-hidden="true"></i> 무시', done: '<i class="fa-solid fa-circle-check" aria-hidden="true"></i> 처리완료' };
     const statusColor = { pending: '#f87171', deleted: '#94a3b8', blocked: '#fb923c', ignored: '#64748b', done: '#4ade80' };
 
     container.innerHTML = _allCommentReports.map(r => {

@@ -78,7 +78,7 @@
      */
     function headNotes(h) {
         var out = [];
-        if (h.stale) out.push({ tone: 'bad', text: '⚠ 통보문 목록을 10분 넘게 못 받고 있습니다' });
+        if (h.stale) out.push({ tone: 'bad', text: '통보문 목록을 10분 넘게 못 받고 있습니다', warnIcon: true });
         if (h.aiOff) out.push({ tone: 'warn', text: 'AI 해석이 꺼져 있습니다' });
         if ((h.aiFailed || []).length) out.push({ tone: 'bad', text: 'AI 가 읽지 못한 통보문 ' + h.aiFailed.length + '건 — 직접 읽어 보세요' });
         if (h.notifyFailed > 0) out.push({ tone: 'bad', text: '관리자 알림을 못 보낸 건 ' + h.notifyFailed + '건 — 이 화면에서 직접 확인하세요' });
@@ -303,7 +303,7 @@
     function listHtml(j) {
         var h = j.head || {}, g = groupItems(j.items);
         var out = '<div class="bd-dim">참고사항 AI 마지막 해석 ' + esc(hm(h.aiLastAt)) + ' · 통보문 목록 마지막 수신 ' + esc(hm(h.listsOkMs || null)) + '</div>';
-        headNotes(h).forEach(function (n) { out += '<div class="bd-note ' + (n.tone === 'bad' ? 'bad' : 'warn') + '" style="margin-top:6px"><b>' + esc(n.text) + '</b></div>'; });
+        headNotes(h).forEach(function (n) { out += '<div class="bd-note ' + (n.tone === 'bad' ? 'bad' : 'warn') + '" style="margin-top:6px"><b>' + (n.warnIcon ? '<i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> ' : '') + esc(n.text) + '</b></div>'; });
         (h.aiFailed || []).forEach(function (f) { out += '<div class="bd-sub bad" style="margin-left:8px">· ' + esc(f.office) + ' ' + esc(f.ho) + ' (입력 ' + esc(String(f.tmIn || '').slice(5, 16)) + ')</div>'; });
         out += '<div class="bd-sec" style="color:#ffb74d"><i style="background:#ffb74d"></i>결정 대기 ' + g.wait.length + '건</div>';
         out += g.wait.length ? g.wait.map(itemHtml).join('') : '<div class="bd-card bd-dim" style="text-align:center">결정을 기다리는 건이 없습니다.</div>';
@@ -312,7 +312,7 @@
         return out;
     }
     function boxHtml(inner) {
-        return BD_CSS + '<div class="bd-root bd-box"><div class="bd-title"><span>⚠ 관리자 확인 필요</span><button type="button" class="bd-btn" data-bd="refresh">새로 고침</button></div>' + inner + '</div>';
+        return BD_CSS + '<div class="bd-root bd-box"><div class="bd-title"><span><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> 관리자 확인 필요</span><button type="button" class="bd-btn" data-bd="refresh">새로 고침</button></div>' + inner + '</div>';
     }
 
     /** 글에서 근거 문장을 강조. 못 찾으면 그냥 글. [연계] ← detailHtml */
@@ -342,7 +342,7 @@
                 + (u.applied ? '<b style="color:#69f0ae">' + esc(u.after) + '</b>' : '걸리지 않음(' + esc(u.what || '') + ')') + '</div></div></div>';
         }).join('');
         out += '<div class="bd-dim" style="margin-top:10px">나갈 알림</div>';
-        out += (pv.pushes || []).length ? pv.pushes.map(function (p) { return '<div class="bd-push"><span class="ic">🔔</span><div><b>' + esc(p.title) + '</b><p>' + esc(p.body).replace(/\n/g, '<br>') + '</p>' + (p.childOnly ? '<span class="tag">딸린 구역 알림을 켠 사용자만 받습니다</span>' : '') + '</div></div>'; }).join('') : '<div class="bd-card bd-dim" style="margin:6px 0">나가는 알림 없음</div>';
+        out += (pv.pushes || []).length ? pv.pushes.map(function (p) { return '<div class="bd-push"><span class="ic"><i class="fa-solid fa-bell" aria-hidden="true"></i></span><div><b>' + esc(p.title) + '</b><p>' + esc(p.body).replace(/\n/g, '<br>') + '</p>' + (p.childOnly ? '<span class="tag">딸린 구역 알림을 켠 사용자만 받습니다</span>' : '') + '</div></div>'; }).join('') : '<div class="bd-card bd-dim" style="margin:6px 0">나가는 알림 없음</div>';
         if ((pv.notes || []).length) out += '<div class="bd-note warn"><b>알아두세요</b>' + pv.notes.map(function (n) { return '<div style="margin-top:3px">· ' + esc(n) + '</div>'; }).join('') + '</div>';
         return out;
     }
@@ -415,7 +415,7 @@
     }
     /** 창 틀 — 위(제목·닫기) · 가운데(스크롤) · 아래 고정 줄. [연계] ← openItem */
     function shell(inner, foot) {
-        return BD_CSS + '<div class="bd-root bd-sheet"><div class="bd-shead"><b style="font-size:0.95rem">⚠ 관리자 확인 필요</b><button type="button" class="bd-btn" data-bd="close">닫기</button></div>'
+        return BD_CSS + '<div class="bd-root bd-sheet"><div class="bd-shead"><b style="font-size:0.95rem"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> 관리자 확인 필요</b><button type="button" class="bd-btn" data-bd="close">닫기</button></div>'
             + '<div class="bd-sbody" id="bd-body">' + inner + '</div>' + (foot ? '<div class="bd-sfoot" id="bd-foot">' + foot + '</div>' : '') + '</div>';
     }
     /** 건 화면을 연다. [연계] ← 목록 카드 누름 / → GET /api/admin/bulletin-decide/item */

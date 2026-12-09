@@ -239,7 +239,7 @@ async function showAdminNoticeModal() {
         <div class="notice-modal-overlay" id="admin-modal-overlay">
             <div class="notice-popup" style="background: #1f2937; width: 95%; max-width: 400px; max-height: 85vh; overflow-y: auto; border-radius: 10px;">
                 <div class="notice-header" style="background: #4b5563; padding: 8px 12px; position: sticky; top: 0; z-index: 10;">
-                    <span style="font-size: 0.9rem;">🔔 공지 팝업 관리</span>
+                    <span style="font-size: 0.9rem;"><i class="fa-solid fa-bell" aria-hidden="true"></i> 공지 팝업 관리</span>
                     <button class="notice-close-btn" onclick="document.getElementById('admin-modal-overlay').remove()" style="padding: 2px 8px; font-size: 1rem;">×</button>
                 </div>
                 <div class="notice-content" style="padding: 8px !important;">

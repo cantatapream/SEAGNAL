@@ -68,7 +68,7 @@ window.openKmaIframeModal = function (url, title, opt) {
         btn.type = 'button';
         btn.className = 'kma-iframe-download';
         btn.title = '원문 PDF 받기';
-        btn.textContent = '⬇ PDF';
+        var dlIc = document.createElement('i'); dlIc.className = 'fa-solid fa-download'; dlIc.setAttribute('aria-hidden', 'true'); btn.appendChild(dlIc); btn.appendChild(document.createTextNode(' PDF'));
         btn.addEventListener('click', function () { window.downloadKmaFile(dl.url, dl.name); });
         var closeBtn = modal.querySelector('.kma-iframe-close');
         closeBtn.parentNode.insertBefore(btn, closeBtn);

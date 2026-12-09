@@ -2233,13 +2233,13 @@ function displayBuoyDataInModal(container, data) {
     }
 
     const metrics = [
-        { label: '💨 풍속', key: 'ws', unit: 'm/s', color: '#81c784' },
-        { label: '🧭 풍향', key: 'wd', unit: '°', color: 'white' },
-        { label: '🌀 파주기', key: 'wp', unit: '초', color: '#4fc3f7' },  // [NEW]
-        { label: '🌊 수온', key: 'tw', unit: '°C', color: '#64b5f6' },
-        { label: '🌡 기온', key: 'ta', unit: '°C', color: 'white' },
-        { label: '📊 기압', key: 'pa', unit: 'hPa', color: 'white' },
-        { label: '🌫 시정', key: 'vsKm', unit: 'km', color: 'white' }    // [NEW]
+        { label: '<i class="fa-solid fa-wind" aria-hidden="true"></i> 풍속', key: 'ws', unit: 'm/s', color: '#81c784' },
+        { label: '<i class="fa-solid fa-location-arrow" aria-hidden="true"></i> 풍향', key: 'wd', unit: '°', color: 'white' },
+        { label: '<i class="fa-solid fa-wave-square" aria-hidden="true"></i> 파주기', key: 'wp', unit: '초', color: '#4fc3f7' },  // [NEW]
+        { label: '<i class="fa-solid fa-temperature-low" aria-hidden="true"></i> 수온', key: 'tw', unit: '°C', color: '#64b5f6' },
+        { label: '<i class="fa-solid fa-temperature-half" aria-hidden="true"></i> 기온', key: 'ta', unit: '°C', color: 'white' },
+        { label: '<i class="fa-solid fa-gauge-high" aria-hidden="true"></i> 기압', key: 'pa', unit: 'hPa', color: 'white' },
+        { label: '<i class="fa-solid fa-smog" aria-hidden="true"></i> 시정', key: 'vsKm', unit: 'km', color: 'white' }    // [NEW]
     ];
 
     /**
@@ -2296,13 +2296,13 @@ function displayBuoyDataInModal(container, data) {
         if (data.whAvg != null) parts.push(`<span style="${valStyle}">${_fmt(data.whAvg, 'whAvg')}</span><span style="${unitStyle}">m(평균)</span>`);
         if (data.whSig != null) parts.push(`<span style="${valStyle}">${_fmt(data.whSig, 'whSig')}</span><span style="${unitStyle}">m(유의)</span>`);
         html += `<div style="margin-bottom:2px;">
-            <div style="color:#888;margin-bottom:4px;">🌊 파고</div>
+            <div style="color:#888;margin-bottom:4px;"><i class="fa-solid fa-water" aria-hidden="true"></i> 파고</div>
             <div>${parts.join(`<span style="${sepStyle}">|</span>`)}</div>
         </div>`;
         hasData = true;
     } else if (data.wh != null) {
         html += `<div style="display:flex; justify-content:space-between;">
-            <span style="color:#888;">🌊 파고</span>
+            <span style="color:#888;"><i class="fa-solid fa-water" aria-hidden="true"></i> 파고</span>
             <span style="color:#4fc3f7; font-weight:500;">${_fmt(data.wh, 'wh')}<span style="font-size:0.75em;font-weight:400;color:#888;">m</span></span>
         </div>`;
         hasData = true;

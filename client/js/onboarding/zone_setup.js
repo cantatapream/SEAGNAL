@@ -320,7 +320,7 @@
             if (!_root || !geo || typeof ol === 'undefined') {
                 box.innerHTML = '<div style="padding:24px;color:' + C_SUB + ';font-size:0.85rem;'
                     + 'text-align:center;line-height:1.6;">지도를 불러오지 못했습니다.<br>'
-                    + '설정(⚙️) → 관심해역 에서 고를 수 있습니다.</div>';
+                    + '설정(<i class="fa-solid fa-gear" aria-hidden="true"></i>) → 관심해역 에서 고를 수 있습니다.</div>';
                 return;
             }
             var all = new ol.format.GeoJSON().readFeatures(geo, {

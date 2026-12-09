@@ -28,11 +28,11 @@
 
 // 카테고리별 이모지 매핑
 const MARINE_FORECAST_EMOJI = {
-    '강풍': '💨',
-    '해상': '🌅',
-    '너울': '🌊',
-    '바다안개': '🌫️',
-    '바다 안개': '🌫️'
+    '강풍': '<i class="fa-solid fa-wind" aria-hidden="true"></i>',
+    '해상': '<i class="fa-solid fa-sailboat" aria-hidden="true"></i>',
+    '너울': '<i class="fa-solid fa-house-tsunami" aria-hidden="true"></i>',
+    '바다안개': '<i class="fa-solid fa-smog" aria-hidden="true"></i>',
+    '바다 안개': '<i class="fa-solid fa-smog" aria-hidden="true"></i>'
 };
 
 // 카테고리 표시 순서
@@ -87,7 +87,7 @@ function openOnlyMarineForecastSub(section) {
 function renderCategoryHtml(categoryKey, text) {
     if (!text) return '';
 
-    const emoji = MARINE_FORECAST_EMOJI[categoryKey] || '📋';
+    const emoji = MARINE_FORECAST_EMOJI[categoryKey] || '<i class="fa-solid fa-clipboard-list" aria-hidden="true"></i>';
     const displayName = categoryKey === '바다 안개' ? '바다안개' : categoryKey;
 
     let mainText = '';
@@ -620,7 +620,7 @@ function openOfficeSettingsPanel() {
     var title = document.createElement('span');
     title.id = 'office-settings-title';
     title.className = 'office-settings-title';
-    title.textContent = '📋 지방청 표시 설정';
+    title.innerHTML = '<i class="fa-solid fa-gear" aria-hidden="true"></i> 지방청 표시 설정';
     var x = document.createElement('button');
     x.type = 'button';
     x.className = 'office-settings-x';
@@ -838,7 +838,7 @@ function setRegionalHeader(item) {
     btn.type = 'button';
     btn.className = 'regional-forecast-doc';
     btn.title = '기상청 원문 보기(그림 포함)';
-    btn.textContent = '📋';
+    btn.innerHTML = '<i class="fa-solid fa-file-lines" aria-hidden="true"></i>';
     // 칸 접힘·펼침(머리 onclick)으로 번지지 않게 막는다
     btn.addEventListener('click', (e) => {
         e.stopPropagation();
@@ -908,7 +908,7 @@ function renderRegionalForecast(data) {
     //   둘 다 있을 때만 가운데 분리선(|) 출력.
     if (hasTemp) {
         html += `<div class="regional-forecast-temp">`;
-        html += `<span class="regional-forecast-temp-icon">🌡️</span>`;
+        html += `<span class="regional-forecast-temp-icon"><i class="fa-solid fa-temperature-half" aria-hidden="true"></i></span>`;
         html += `<span class="regional-forecast-temp-label">기온</span>`;
         html += `<div class="regional-forecast-temp-grid">`;
         if (lowText) {
@@ -946,7 +946,7 @@ function renderRegionalForecast(data) {
     const fullOpen = fold && foldState === 'full';
     if (fold) {
         html += `<button type="button" class="regional-forecast-full-btn${fullOpen ? ' open' : ''}" data-full-office="${escapeHtml(item.officeCode || '')}" aria-expanded="${fullOpen ? 'true' : 'false'}">`;
-        html += `<span>📄 ${escapeHtml(item.officeName || '')} 단기 전망 전문 <span class="rf-full-verb">${fullOpen ? '접기' : '보기'}</span></span><i class="fa-solid fa-chevron-down"></i></button>`;
+        html += `<span><i class="fa-solid fa-file-lines" aria-hidden="true"></i> ${escapeHtml(item.officeName || '')} 단기 전망 전문 <span class="rf-full-verb">${fullOpen ? '접기' : '보기'}</span></span><i class="fa-solid fa-chevron-down"></i></button>`;
     }
 
     // [종합 전망 본문]
@@ -1059,7 +1059,7 @@ function seaSummaryHtml(s, open) {
     if (!s || !s.state) return '';
     // 머리 = 아코디언(2026-11-19 사용자 「"AI 해상 기상 요약" 부분 헤더는 아코디언으로」) — 누르면 아래 .rf-sea-body 를 접고 편다(bindRegionalFold)
     const isOpen = open !== false;
-    const head = (title, note) => `<div class="rf-sea-ttl" role="button" tabindex="0" aria-expanded="${isOpen ? 'true' : 'false'}"><span>🌊 ${title}</span>${note ? `<span class="rf-sea-by">${note}</span>` : ''}<i class="fa-solid fa-chevron-down rf-sea-icon" aria-hidden="true"></i></div>`;
+    const head = (title, note) => `<div class="rf-sea-ttl" role="button" tabindex="0" aria-expanded="${isOpen ? 'true' : 'false'}"><span><i class="fa-solid fa-water" aria-hidden="true"></i> ${title}</span>${note ? `<span class="rf-sea-by">${note}</span>` : ''}<i class="fa-solid fa-chevron-down rf-sea-icon" aria-hidden="true"></i></div>`;
     const box = (cls, inner) => `<div class="regional-forecast-sea${cls}${isOpen ? '' : ' rf-sea-closed'}">${head('AI 해상 기상 요약')}<div class="rf-sea-body">${inner}</div></div>`;
     if (s.state === 'none') return box(' off', '<div class="rf-sea-none">해상 기상 내용이 포함되어 있지 않습니다.</div>');
     // 요약을 만들지 못한 때(raw)는 상자를 그리지 않는다 — 사용자 2026-11-19 오후: 「요약을 만들지 못한 경우는 아예 상자를 표시하지 말자.」

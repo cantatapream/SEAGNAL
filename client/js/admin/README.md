@@ -335,3 +335,22 @@ index.html 의 script 태그 순서를 따름 — 변경 금지 (번들러 없�
 - **단추 모양**: `.report-filter-btn` 등은 제보 탭을 그릴 때만 `<style id="report-admin-styles">` 로 붙었다. 차단 관리 탭을 먼저 열면
   브라우저 기본 회색 단추로 보였다 → `_ensureReportAdminStyles()` 로 빼서 두 탭이 다 부른다.
 - 검사: `local_server/scripts/test_admin_menu_errlist.js` 5번.
+
+## 이모지 → 아이콘 정리 (2026-12-09)
+
+사용자 지시: 「이모지가 중복되거나, 적절치 않게 반영되어있는 곳 … 전체적으로 찾아내서 적절한 이미지를 추천받아서 대체」. 사용자가 고르기 화면에서 줄마다 고른 109곳을 반영했다.
+
+- **화면에 HTML 로 그리는 자리**는 앱에 이미 들어 있는 Font Awesome 6.4(`/assets/vendor/fontawesome`) 아이콘을 쓴다 — `<i class="fa-solid fa-이름" aria-hidden="true"></i>`. 새로 받는 파일은 없다.
+- **같은 뜻은 같은 그림**: 파고 `fa-water` · 풍속/강풍 `fa-wind` · 풍향 `fa-location-arrow` · 파주기 `fa-wave-square` · 수온 `fa-temperature-low` · 기온 `fa-temperature-half` · 기압 `fa-gauge-high` · 시정/안개 `fa-smog` · 너울 `fa-house-tsunami` · 해상 `fa-sailboat` · 태풍 `fa-hurricane` · 오류/주의 `fa-triangle-exclamation` · 완료 `fa-circle-check` · 실패 `fa-circle-xmark` · 불러오는 중 `fa-spinner` · 대기 `fa-hourglass-half` · 머지 `fa-code-merge` · 비교 `fa-shuffle`.
+- **이모지를 그대로 둔 곳**(사용자 결정 또는 구조상 아이콘을 넣을 수 없는 곳):
+  - 해역 제목(동해·서해·남해·제주) · 날씨(맑음·비 등)와 날씨 모름(❓) · 달 모양 · 공지 반응(❤️👍😮) — 사용자 「그대로」.
+  - **푸시·알림 제목과 서버가 만드는 글** — 휴대폰 알림 제목에는 아이콘을 넣을 수 없고, `admin_collect.js` 의 푸시 기록 분류 정규식과 `bulletin_compare.js` 가 그 글자를 본다. 관리자 푸시 카드의 표시(`alert_push.js` tabSymbol)는 실제 푸시 제목과 같게 발표 📢 · 발효 🚨 로 맞췄다.
+  - `alert()` 안내창 글(`alert_push.js`) · 입력칸 안내문(placeholder) · 차트 말풍선 · 서버 로그 — 글자만 들어가는 자리.
+  - 문장 가운데 붙여 쓴 표식(`⚠수치검증` 방 이름, `⚠REVIEW`, 「⚠운영에서는…」) — 방 이름은 코드가 열쇠로 쓴다(`ai_chat.js` ADMIN_ORDER · `textContent.indexOf('⚠수치검증')`).
+  - `zone_editor.html` — 이 쪽은 아이콘 글꼴을 싣지 않는다.
+  - 「설정(⚙) 버튼」 안내 한 곳(`station_briefing.js`) — 글자로만 띄우는 창.
+- **글자 자리 → HTML 자리로 바꾼 곳**: 버튼 글을 `textContent` 로 넣던 자리는 아이콘이 들어가도록 `innerHTML` 로 바꿨다. 고정 글만 그렇게 했고, 서버에서 온 값이 섞이는 자리는 `esc()` 를 거친다(`ai_chat.js` 받기 실패 글 · PR 번호 · 모르는 상태 이름).
+- `BUOY_TYPES` 의 `icon`(shared/utils/mappings.js)은 화면 어디에도 쓰이지 않아 손대지 않았다.
+- 확인: 로컬 서버를 띄워 메인 화면·부이 창·관리자 14개 탭과 그 아래 탭을 돌며 ①아이콘 태그가 글자로 새어 나온 곳 0 ②스크립트 오류 0 ③화면에 남은 이모지가 위 「그대로 둔 곳」뿐인지 봤다. 지도 위 태풍 중심 표시는 태풍 자료가 없어 지도에서는 못 봤고, 같은 글꼴·글자가 캔버스에 그려지는 것만 따로 확인했다.
+- **달 이름 통일**(2026-12-09 사용자 「추천대로」): 지도 아래 창(`ocean_bottom_sheet4.js` MOON_PHASES)의 「그믐」→「삭(신월)」, 「그믐 직전」→「그믐달」 — 조석 화면(`tide.js`)과 같은 말. 두 화면은 달 모양을 나누는 경계값이 달라(아래 창은 8등분, 조석 화면은 삭·보름 폭이 좁다) 그 밖의 중간 이름(「상현 지나」/「상현망간」 등)은 그대로다.
+- 앞으로의 규칙은 `DEVELOPMENT_GUIDE.md` §3-4 에 적었다.
