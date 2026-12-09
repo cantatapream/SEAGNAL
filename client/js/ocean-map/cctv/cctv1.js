@@ -191,139 +191,138 @@ const CCTV_PROVIDERS = {
     },
 
     // ─────────────────────────────────────────────────────────────────
-    // 옹진군 재난 CCTV
-    // 출처: 옹진군 재난안전 CCTV (http://218.148.169.193)
-    // 영상 방식: iframe (channelView.hu 페이지 임베드)
-    // 영상 URL 패턴:
-    //   http://218.148.169.193/content/channelView.hu?cctv_idx={id}
-    // 데이터 출처: cctv.xml 및 채널 페이지 탐색 (2026년 4월 기준)
-    // ※ HTTP 전용 서버 — HTTPS 환경에서 Mixed Content 차단 발생 가능
+    // 옹진군 재난 CCTV — 2026-12-09 바다타임 목록 88곳으로 교체(사용자 「옹진 목록 - 바꿔」)
+    // 출처: 옹진군 재난안전 CCTV (http://218.148.169.193) — 영상 서버 http://218.148.169.193:1935/live/{번호}.stream/playlist.m3u8
+    // 영상 방식: 우리 서버 중계로 앱 안 재생(routes/cctv_relay.js ORIGINS.ongjin) — 안 되면 안내 + 옹진군 화면 새 창(cctv4.js _showRelayNotice).
+    //   (2026-12-08 까지는 옛 목록 85곳 · channelView.hu?cctv_idx= 새 창. 그 번호는 영상 번호와 달라 중계에 쓸 수 없었다.)
+    // 목록·영상 번호: 바다타임(badatime.com/cctv) 지점별 화면의 영상 주소에서 받았다(2026-12-09).
+    //   원래 옹진 서버는 숫자 주소라 작업 환경에서 열 수 없어 번호↔이름 짝을 바다타임에서만 얻을 수 있었다.
+    // cctvId: 'oj' + 영상 번호. 옛 즐겨찾기(숫자 cctv_idx)와 겹치지 않게 앞에 oj 를 붙였다 — 옛 번호 32 와 새 영상 32 는 다른 곳이다.
+    // 좌표(사용자 「옹진 위치 - 추천대로」): 바다타임 좌표를 쓰되 —
+    //   · 고봉포-2·소야대교 — 바다타임 좌표가 다른 지점(장촌항-2·진말선착장)과 겹치고 옛 우리 좌표와 300m 넘게 달라 옛 우리 좌표
+    //   · 연육교 인근 어선 선착장 — 바다타임은 연평도에 찍었으나 연육교(영흥대교)는 영흥도다. 옛 우리 좌표(진두항 옆)
+    //   · 바다타임에 좌표 없는 9곳 — 이름이 같은 옛 우리 좌표
+    //   · 선진포항 전광판 — 어디에도 좌표 없음 → 바다타임 「선진포항」 자리(부제목에 위치 추정)
+    // 작동현황 점검(services/cctv_status.js)은 하지 않는다(SKIP — 중계 주소는 서버가 자기에게 묻는 꼴이 된다) — 보통 마커.
     // ─────────────────────────────────────────────────────────────────
     ongjin: {
         /** 팝업 출처 표기용 기관명 */
         name: '옹진군 재난 CCTV',
 
-        /** 임베드 방식: channelView.hu 페이지를 iframe으로 로드 */
-        type: 'iframe',
+        /** 영상 방식: HLS — 우리 서버 중계 주소 */
+        type: 'hls',
 
         /**
-         * cctv_idx를 받아 옹진군 채널 뷰 URL을 반환합니다.
-         * @param {number} cctvIdx
-         * @returns {string}
+         * 영상 번호를 받아 우리 서버 중계 주소를 돌려준다. 예: streamUrl('oj32') → '/api/cctv-relay/ongjin/live/32.stream/playlist.m3u8'
+         * @param {string} cctvId - 'oj' + 영상 번호 @returns {string}
          */
-        shareUrl: (cctvIdx) =>
-            `http://218.148.169.193/content/channelView.hu?cctv_idx=${cctvIdx}`,
+        streamUrl: (cctvId) => `/api/cctv-relay/ongjin/live/${String(cctvId).replace(/^oj/, '')}.stream/playlist.m3u8`,
 
-        /** 팝업 헤더 외부 링크 버튼 목록 (안내 패널 내 버튼과 중복되므로 비움) */
+        /** 중계가 안 될 때 새 창으로 여는 옹진군 화면(cctv4.js _showRelayNotice) */
+        pageUrl: 'http://218.148.169.193/',
+
         links: [],
-
-        /**
-         * iframe 클리핑 설정
-         * channelView.hu 페이지는 별도 상단 타이틀 클리핑이 필요하지 않음
-         * (KBS와 달리 클리핑 없이 전체 영상 페이지를 표출)
-         */
-        iframeTopClip: 0,
-        iframeWrapHeight: 420,
 
         /** 마커 아이콘 색상 — 옹진군 청록 계열 */
         color: '#0891b2',
 
-        /** 옹진군 도서 해안 CCTV 지점 목록 (cctv_idx 2~99, 2026년 4월 기준) */
+        /** 옹진군 도서 해안 CCTV 88곳(면별) */
         items: [
-            // 백령도 ────────────────────────────────────────────────
-            { cctvId: 22, name: '두무진항-1',        subtitle: '인천 옹진 백령도',  lat: '37.9747408', lng: '124.6191804' },
-            { cctvId: 30, name: '두무진항-2',        subtitle: '인천 옹진 백령도',  lat: '37.9747944', lng: '124.6190084' },
-            { cctvId: 65, name: '사항포구',          subtitle: '인천 옹진 백령도',  lat: '37.9722058', lng: '124.6471211' },
-            { cctvId: 35, name: '고봉포-1',          subtitle: '인천 옹진 백령도',  lat: '37.9825136', lng: '124.6983184' },
-            { cctvId: 36, name: '고봉포-2',          subtitle: '인천 옹진 백령도',  lat: '37.9829262', lng: '124.6973252' },
-            { cctvId: 82, name: '중앙배수로 인근',   subtitle: '인천 옹진 백령도',  lat: '37.9542',    lng: '124.6955'    },
-            { cctvId: 58, name: '아진포항',          subtitle: '인천 옹진 백령도',  lat: '37.7720958', lng: '124.7401581' },
-            { cctvId: 50, name: '중화동 포구',       subtitle: '인천 옹진 백령도',  lat: '37.9232732', lng: '124.6565717' },
-            { cctvId: 64, name: '오군포구',          subtitle: '인천 옹진 백령도',  lat: '37.9234150', lng: '124.6981552' },
-            { cctvId: 47, name: '용기포신항',        subtitle: '인천 옹진 백령도',  lat: '37.9560765', lng: '124.7350533' },
-            { cctvId: 21, name: '구용기포항①',      subtitle: '인천 옹진 백령도',  lat: '37.9518660', lng: '124.7312710' },
-            { cctvId: 41, name: '구용기포항②',      subtitle: '인천 옹진 백령도',  lat: '37.9520064', lng: '124.7314590' },
-            { cctvId: 23, name: '장촌항-1',          subtitle: '인천 옹진 백령도',  lat: '37.9222559', lng: '124.6731069' },
-            { cctvId: 34, name: '장촌항-2',          subtitle: '인천 옹진 백령도',  lat: '37.9216376', lng: '124.6732300' },
-            { cctvId: 81, name: '백령대교 인근',     subtitle: '인천 옹진 백령도',  lat: '37.9400208', lng: '124.7028054' },
-            // 연평도 ────────────────────────────────────────────────
-            { cctvId: 78, name: '동방파제',          subtitle: '인천 옹진 연평도',  lat: '37.6590959', lng: '125.7127233' },
-            { cctvId: 76, name: '아리까리 삼거리',   subtitle: '인천 옹진 연평도',  lat: '37.6586194', lng: '125.7004968' },
-            { cctvId: 79, name: '연평발전소',        subtitle: '인천 옹진 연평도',  lat: '37.6665',    lng: '125.6945'    },
-            { cctvId: 19, name: '대연평항',          subtitle: '인천 옹진 연평도',  lat: '37.6605',    lng: '125.7011'    },
-            { cctvId: 17, name: '대연평 내항',       subtitle: '인천 옹진 연평도',  lat: '37.6607860', lng: '125.7038243' },
-            { cctvId: 18, name: '대연평 외항',       subtitle: '인천 옹진 연평도',  lat: '37.6549639', lng: '125.7111006' },
-            { cctvId: 77, name: '메드라까리',        subtitle: '인천 옹진 연평도',  lat: '37.6562948', lng: '125.6838924' },
-            { cctvId: 80, name: '새마을리',          subtitle: '인천 옹진 연평도',  lat: '37.6710483', lng: '125.7115035' },
-            { cctvId: 24, name: '소연평항',          subtitle: '인천 옹진 연평도',  lat: '37.6123032', lng: '125.7090329' },
-            // 대청도 ────────────────────────────────────────────────
-            { cctvId: 61, name: '답동 부잔교',       subtitle: '인천 옹진 대청도',  lat: '37.7758993', lng: '124.7436863' },
-            { cctvId: 14, name: '선진포항②',        subtitle: '인천 옹진 대청도',  lat: '37.8257861', lng: '124.7162039' },
-            { cctvId: 13, name: '선진포항①',        subtitle: '인천 옹진 대청도',  lat: '37.8278853', lng: '124.7174823' },
-            { cctvId: 15, name: '수협공판장①',      subtitle: '인천 옹진 대청도',  lat: '37.8269157', lng: '124.7147770' },
-            { cctvId: 31, name: '수협공판장②',      subtitle: '인천 옹진 대청도',  lat: '37.8269960', lng: '124.7147066' },
-            { cctvId: 44, name: '수협공판장③',      subtitle: '인천 옹진 대청도',  lat: '37.8270696', lng: '124.7146223' },
-            { cctvId: 45, name: '수협공판장④',      subtitle: '인천 옹진 대청도',  lat: '37.8271672', lng: '124.7145343' },
-            { cctvId: 67, name: '대청 선외기①',     subtitle: '인천 옹진 대청도',  lat: '37.8278',    lng: '124.7092'    },
-            { cctvId: 68, name: '대청 선외기②',     subtitle: '인천 옹진 대청도',  lat: '37.8276',    lng: '124.7088'    },
-            { cctvId: 70, name: '대청 여객선착장',   subtitle: '인천 옹진 대청도',  lat: '37.8286628', lng: '124.7180865' },
-            // 소청도 ────────────────────────────────────────────────
-            { cctvId: 57, name: '노화동 방파제',     subtitle: '인천 옹진 소청도',  lat: '37.7663',    lng: '124.7335'    },
-            { cctvId: 11, name: '소청항',            subtitle: '인천 옹진 소청도',  lat: '37.7758990', lng: '124.7456954' },
-            { cctvId: 12, name: '소청 매표소',       subtitle: '인천 옹진 소청도',  lat: '37.7760230', lng: '124.7478619' },
-            // 덕적도 ────────────────────────────────────────────────
-            { cctvId: 42, name: '북2리 물량장①',    subtitle: '인천 옹진 덕적도',  lat: '37.2527738', lng: '126.1180924' },
-            { cctvId: 43, name: '북2리 물량장②',    subtitle: '인천 옹진 덕적도',  lat: '37.2534872', lng: '126.1186628' },
-            { cctvId: 83, name: '대부해운 매표소',   subtitle: '인천 옹진 덕적도',  lat: '37.2283847', lng: '126.1576324' },
-            { cctvId: 33, name: '소야대교',          subtitle: '인천 옹진 덕적도',  lat: '37.2245329', lng: '126.1592120' },
-            { cctvId: 32, name: '진말선착장',        subtitle: '인천 옹진 덕적도',  lat: '37.2277515', lng: '126.1552374' },
-            { cctvId: 28, name: '도우 선착장',       subtitle: '인천 옹진 덕적도',  lat: '37.2262940', lng: '126.1563380' },
-            { cctvId: 20, name: '진리항',            subtitle: '인천 옹진 덕적도',  lat: '37.2275548', lng: '126.1549087' },
-            { cctvId: 84, name: '밧지름 해변',       subtitle: '인천 옹진 덕적도',  lat: '37.2153154', lng: '126.1404120' },
-            { cctvId: 85, name: '서포1리 해수욕장',  subtitle: '인천 옹진 덕적도',  lat: '37.2202121', lng: '126.1152843' },
-            { cctvId: 86, name: '여객선 선착장',     subtitle: '인천 옹진 덕적도',  lat: '37.2141628', lng: '126.1110215' },
-            { cctvId: 87, name: '헬기장 인근',       subtitle: '인천 옹진 덕적도',  lat: '37.2219217', lng: '126.1102010' },
-            // 소야도·울도·문갑도·백아도·굴업도·지도 ─────────────────
-            { cctvId: 29, name: '소야 선착장',       subtitle: '인천 옹진 소야도',  lat: '37.2240082', lng: '126.1608037' },
-            { cctvId: 37, name: '소야 큰말',         subtitle: '인천 옹진 소야도',  lat: '37.2148764', lng: '126.1798191' },
-            { cctvId: 88, name: '떼뿌루 해안',       subtitle: '인천 옹진 소야도',  lat: '37.2121898', lng: '126.1757554' },
-            { cctvId: 40, name: '울도항',            subtitle: '인천 옹진 울도',    lat: '37.0260753', lng: '125.9972724' },
-            { cctvId: 89, name: '문갑 선착장',       subtitle: '인천 옹진 문갑도',  lat: '37.1707231', lng: '126.1130293' },
-            { cctvId: 91, name: '보건소 선착장',     subtitle: '인천 옹진 백아도',  lat: '37.0846241', lng: '125.9564360' },
-            { cctvId: 90, name: '굴업도 부두',       subtitle: '인천 옹진 굴업도',  lat: '37.1914134', lng: '125.9823788' },
-            { cctvId: 92, name: '지도 선착장',       subtitle: '인천 옹진 지도',    lat: '37.0658435', lng: '126.0126991' },
-            // 자월도·대이작도·소이작도·승봉도 ─────────────────────────
-            { cctvId: 10, name: '자월 선착장',       subtitle: '인천 옹진 자월도',  lat: '37.2450653', lng: '126.3185259' },
-            { cctvId: 38, name: '다싯물 선착장',     subtitle: '인천 옹진 자월도',  lat: '37.2530519', lng: '126.3013728' },
-            { cctvId: 27, name: '대이작 선착장',     subtitle: '인천 옹진 이작도',  lat: '37.1785171', lng: '126.2478196' },
-            { cctvId: 59, name: '대이작 부잔교①',   subtitle: '인천 옹진 이작도',  lat: '37.1784608', lng: '126.2488265' },
-            { cctvId: 60, name: '대이작 부잔교②',   subtitle: '인천 옹진 이작도',  lat: '37.1782043', lng: '126.2488619' },
-            { cctvId: 25, name: '소이작 큰마을',     subtitle: '인천 옹진 이작도',  lat: '37.1811418', lng: '126.2396949' },
-            { cctvId: 26, name: '소이작 벌안①',     subtitle: '인천 옹진 이작도',  lat: '37.1770874', lng: '126.2498371' },
-            { cctvId: 66, name: '소이작 벌안②',     subtitle: '인천 옹진 이작도',  lat: '37.1770874', lng: '126.2523273' },
-            { cctvId: 39, name: '승봉 선착장',       subtitle: '인천 옹진 승봉도',  lat: '37.1702417', lng: '126.2913597' },
-            { cctvId: 93, name: '승봉대합실',        subtitle: '인천 옹진 승봉도',  lat: '37.1705097', lng: '126.2910682' },
-            { cctvId: 94, name: '이일레 해수욕장',   subtitle: '인천 옹진 승봉도',  lat: '37.1653727', lng: '126.3031663' },
-            // 영흥도·선재도 ─────────────────────────────────────────
-            { cctvId: 99, name: '십리포 해수욕장',   subtitle: '인천 옹진 영흥도',  lat: '37.2818349', lng: '126.4857470' },
-            { cctvId: 16, name: '진두 구철탑',       subtitle: '인천 옹진 영흥도',  lat: '37.2547139', lng: '126.4966765' },
-            { cctvId: 95, name: '영흥 파출소 앞',    subtitle: '인천 옹진 영흥도',  lat: '37.2547015', lng: '126.4983060' },
-            { cctvId: 56, name: '연육교 어선선착장', subtitle: '인천 옹진 영흥도',  lat: '37.2545',    lng: '126.4955'    },
-            { cctvId:  5, name: '진두항-1',          subtitle: '인천 옹진 영흥도',  lat: '37.2535',    lng: '126.4965'    },
-            { cctvId:  2, name: '진두항-2',          subtitle: '인천 옹진 영흥도',  lat: '37.2535',    lng: '126.4967'    },
-            { cctvId:  6, name: '진두항-3',          subtitle: '인천 옹진 영흥도',  lat: '37.2535',    lng: '126.4969'    },
-            { cctvId: 96, name: '중앙천 배수갑문',   subtitle: '인천 옹진 영흥도',  lat: '37.2526832', lng: '126.4711326' },
-            { cctvId: 98, name: '장경리 해수욕장',   subtitle: '인천 옹진 영흥도',  lat: '37.2728010', lng: '126.4502706' },
-            { cctvId: 97, name: '노가리 해변',       subtitle: '인천 옹진 영흥도',  lat: '37.2398296', lng: '126.4715343' },
-            { cctvId:  9, name: '선재 어촌계',       subtitle: '인천 옹진 선재도',  lat: '37.2356315', lng: '126.5363464' },
-            // 신도·시도·장봉 (북도면) ───────────────────────────────
-            { cctvId: 72, name: '시도 선착장',       subtitle: '인천 옹진 시도',    lat: '37.5368330', lng: '126.4194836' },
-            { cctvId:  7, name: '신도 선착장①',     subtitle: '인천 옹진 신도',    lat: '37.5145894', lng: '126.4392719' },
-            { cctvId: 71, name: '신도 선착장②',     subtitle: '인천 옹진 신도',    lat: '37.5147573', lng: '126.4384081' },
-            { cctvId:  8, name: '장봉 선착장',       subtitle: '인천 옹진 장봉도',  lat: '37.5304168', lng: '126.3845863' },
-            { cctvId: 73, name: '장봉 매표소',       subtitle: '인천 옹진 장봉도',  lat: '37.5308993', lng: '126.3843264' },
-            { cctvId: 74, name: '야달 선착장',       subtitle: '인천 옹진 장봉도',  lat: '37.5234872', lng: '126.3272442' },
-            { cctvId: 75, name: '대빈창 입구',       subtitle: '인천 옹진 장봉도',  lat: '37.5458',    lng: '126.2925'    },
+            // 대청면 ────────
+            { cctvId: 'oj9', name: '소청항 조명탑', subtitle: '인천 옹진 대청면', lat: '37.7758990', lng: '124.7456954' },
+            { cctvId: 'oj10', name: '소청매표소 앞', subtitle: '인천 옹진 대청면', lat: '37.7760230', lng: '124.7478619' },
+            { cctvId: 'oj11', name: '선진포항', subtitle: '인천 옹진 대청면', lat: '37.8279600', lng: '124.7170300' },
+            { cctvId: 'oj12', name: '선진포항 전광판', subtitle: '인천 옹진 대청면 (위치 추정)', lat: '37.8279600', lng: '124.7170300' },
+            { cctvId: 'oj13', name: '수협공판장 조명탑-1', subtitle: '인천 옹진 대청면', lat: '37.8267678', lng: '124.7148662' },
+            { cctvId: 'oj28', name: '수협공판장 조명탑-2', subtitle: '인천 옹진 대청면', lat: '37.8267678', lng: '124.7148662' },
+            { cctvId: 'oj43', name: '수협공판장 조명탑-3', subtitle: '인천 옹진 대청면', lat: '37.8267678', lng: '124.7148662' },
+            { cctvId: 'oj44', name: '수협공판장 조명탑-4', subtitle: '인천 옹진 대청면', lat: '37.8267678', lng: '124.7148662' },
+            { cctvId: 'oj45', name: '답동 어선전용 부잔교 앞 조명탑', subtitle: '인천 옹진 대청면', lat: '37.7759659', lng: '124.7481904' },
+            { cctvId: 'oj47', name: '아진포항', subtitle: '인천 옹진 대청면', lat: '37.7708559', lng: '124.7352687' },
+            { cctvId: 'oj84', name: '대청도 선외기 (좌)', subtitle: '인천 옹진 대청면', lat: '37.8245574', lng: '124.7164682' },
+            { cctvId: 'oj85', name: '대청도 선외기 (우)', subtitle: '인천 옹진 대청면', lat: '37.8245574', lng: '124.7164682' },
+            { cctvId: 'oj118', name: '대청도 여객선 선착장', subtitle: '인천 옹진 대청면', lat: '37.8245574', lng: '124.7164682' },
+            // 덕적면 ────────
+            { cctvId: 'oj17', name: '진리항', subtitle: '인천 옹진 덕적면', lat: '37.2272390', lng: '126.1551490' },
+            { cctvId: 'oj25', name: '소야선착장', subtitle: '인천 옹진 덕적면', lat: '37.2244342', lng: '126.1604635' },
+            { cctvId: 'oj26', name: '도우 선착장', subtitle: '인천 옹진 덕적면', lat: '37.2277464', lng: '126.1543671' },
+            { cctvId: 'oj29', name: '진말선착장', subtitle: '인천 옹진 덕적면', lat: '37.2284467', lng: '126.1577515' },
+            { cctvId: 'oj30', name: '소야대교', subtitle: '인천 옹진 덕적면', lat: '37.2245329', lng: '126.1592120' },
+            { cctvId: 'oj34', name: '소야 큰말 선착장', subtitle: '인천 옹진 덕적면', lat: '37.2227431', lng: '126.1621982' },
+            { cctvId: 'oj37', name: '울도항', subtitle: '인천 옹진 덕적면', lat: '37.0267670', lng: '125.9979640' },
+            { cctvId: 'oj40', name: '북2리 물량장1', subtitle: '인천 옹진 덕적면', lat: '37.2566549', lng: '126.1127350' },
+            { cctvId: 'oj41', name: '북2리 물량장2', subtitle: '인천 옹진 덕적면', lat: '37.2535224', lng: '126.1188487' },
+            { cctvId: 'oj86', name: '대부해운 매표소 앞 조명탑', subtitle: '인천 옹진 덕적면', lat: '37.2282991', lng: '126.1556946' },
+            { cctvId: 'oj88', name: '밧지름 해변 금속주', subtitle: '인천 옹진 덕적면', lat: '37.2151719', lng: '126.1407879' },
+            { cctvId: 'oj90', name: '서포1리 해수욕장 한전주', subtitle: '인천 옹진 덕적면', lat: '37.2154937', lng: '126.1159411' },
+            { cctvId: 'oj92', name: '여객선 선착장 한전주', subtitle: '인천 옹진 덕적면', lat: '37.2145500', lng: '126.1149475' },
+            { cctvId: 'oj94', name: '헬기장 인근 한전주', subtitle: '인천 옹진 덕적면', lat: '37.2230533', lng: '126.1097149' },
+            { cctvId: 'oj96', name: '떼뿌루해안 방범폴', subtitle: '인천 옹진 덕적면', lat: '37.2128176', lng: '126.1745871' },
+            { cctvId: 'oj98', name: '문갑 안선착장 한전주', subtitle: '인천 옹진 덕적면', lat: '37.1727997', lng: '126.1073090' },
+            { cctvId: 'oj100', name: '여객선 부두 앞 한전주', subtitle: '인천 옹진 덕적면', lat: '37.1911685', lng: '125.9829812' },
+            { cctvId: 'oj102', name: '보건소마을 중간선착장 앞 한전주', subtitle: '인천 옹진 덕적면', lat: '37.0848726', lng: '125.9586573' },
+            { cctvId: 'oj104', name: '지도리여객선 선착장 앞 조명탑', subtitle: '인천 옹진 덕적면', lat: '37.0662368', lng: '126.0136931' },
+            // 백령면 ────────
+            { cctvId: 'oj19', name: '구용기포항1', subtitle: '인천 옹진 백령면', lat: '37.9520160', lng: '124.7312780' },
+            { cctvId: 'oj20', name: '두무진항-1', subtitle: '인천 옹진 백령면', lat: '37.9747003', lng: '124.6191754' },
+            { cctvId: 'oj21', name: '장촌항-1', subtitle: '인천 옹진 백령면', lat: '37.9223509', lng: '124.6731163' },
+            { cctvId: 'oj27', name: '두문진항', subtitle: '인천 옹진 백령면', lat: '37.9750400', lng: '124.6195600' },
+            { cctvId: 'oj31', name: '장촌항-2', subtitle: '인천 옹진 백령면', lat: '37.9293200', lng: '124.6727954' },
+            { cctvId: 'oj32', name: '고봉포구', subtitle: '인천 옹진 백령면', lat: '37.9804000', lng: '124.6928000' },
+            { cctvId: 'oj33', name: '고봉포-2', subtitle: '인천 옹진 백령면', lat: '37.9829262', lng: '124.6973252' },
+            { cctvId: 'oj38', name: '사항포구', subtitle: '인천 옹진 백령면', lat: '37.9587948', lng: '124.6596048' },
+            { cctvId: 'oj39', name: '구용기포항2', subtitle: '인천 옹진 백령면', lat: '37.9523095', lng: '124.7317523' },
+            { cctvId: 'oj52', name: '용기포신항', subtitle: '인천 옹진 백령면', lat: '37.9562352', lng: '124.7350855' },
+            { cctvId: 'oj53', name: '북포리 중앙배수로 (좌)', subtitle: '인천 옹진 백령면', lat: '37.9496977', lng: '124.6777929' },
+            { cctvId: 'oj54', name: '북포리 중앙배수로(우)', subtitle: '인천 옹진 백령면', lat: '37.9496977', lng: '124.6777929' },
+            { cctvId: 'oj55', name: '배수갑문(좌)', subtitle: '인천 옹진 백령면', lat: '37.9523000', lng: '124.6523187' },
+            { cctvId: 'oj56', name: '배수갑문(우)', subtitle: '인천 옹진 백령면', lat: '37.9523000', lng: '124.6523187' },
+            { cctvId: 'oj57', name: '백령대교 외수문', subtitle: '인천 옹진 백령면', lat: '37.9461282', lng: '124.6924669' },
+            { cctvId: 'oj58', name: '오군포구 어선 선착장', subtitle: '인천 옹진 백령면', lat: '37.9234470', lng: '124.6981037' },
+            { cctvId: 'oj59', name: '중화동 포구', subtitle: '인천 옹진 백령면', lat: '37.9232805', lng: '124.6565748' },
+            { cctvId: 'oj80', name: '백령대교 외수문 인근', subtitle: '인천 옹진 백령면', lat: '37.9734974', lng: '124.6933715' },
+            { cctvId: 'oj82', name: '중앙배수로 인근 한전주', subtitle: '인천 옹진 백령면', lat: '37.9413828', lng: '124.6867382' },
+            // 북도면 ────────
+            { cctvId: 'oj4', name: '신도선착장', subtitle: '인천 옹진 북도면', lat: '37.5145894', lng: '126.4392719' },
+            { cctvId: 'oj5', name: '장봉선착장', subtitle: '인천 옹진 북도면', lat: '37.5307876', lng: '126.3845536' },
+            { cctvId: 'oj61', name: '신도선착장 조명탑', subtitle: '인천 옹진 북도면', lat: '37.5146614', lng: '126.4389537' },
+            { cctvId: 'oj62', name: '시도리 선착장 입구', subtitle: '인천 옹진 북도면', lat: '37.5416805', lng: '126.4324704' },
+            { cctvId: 'oj64', name: '장봉매표소 뒤 조명탑', subtitle: '인천 옹진 북도면', lat: '37.5356384', lng: '126.3840349' },
+            { cctvId: 'oj66', name: '야달선착장 한전주', subtitle: '인천 옹진 북도면', lat: '37.5372639', lng: '126.3819513' },
+            { cctvId: 'oj68', name: '대빈창 입구 한전주', subtitle: '인천 옹진 북도면', lat: '37.5504312', lng: '126.3352657' },
+            // 연평면 ────────
+            { cctvId: 'oj14', name: '대연평 내항', subtitle: '인천 옹진 연평면', lat: '37.6607860', lng: '125.7038243' },
+            { cctvId: 'oj15', name: '대연평항', subtitle: '인천 옹진 연평면', lat: '37.6547960', lng: '125.7142080' },
+            { cctvId: 'oj16', name: '대연평 외항', subtitle: '인천 옹진 연평면', lat: '37.6549639', lng: '125.7111006' },
+            { cctvId: 'oj18', name: '소연평항', subtitle: '인천 옹진 연평면', lat: '37.6137024', lng: '125.7209375' },
+            { cctvId: 'oj70', name: '아리까리 삼거리 인근 한전주', subtitle: '인천 옹진 연평면', lat: '37.6610653', lng: '125.7019445' },
+            { cctvId: 'oj72', name: '메드라까리 삼거리 한전주', subtitle: '인천 옹진 연평면', lat: '37.6714141', lng: '125.6906772' },
+            { cctvId: 'oj74', name: '동방파제 앞 무단투기주', subtitle: '인천 옹진 연평면', lat: '37.6674737', lng: '125.6953932' },
+            { cctvId: 'oj76', name: '연평발전소 앞 한전주', subtitle: '인천 옹진 연평면', lat: '37.6674462', lng: '125.7085673' },
+            { cctvId: 'oj78', name: '새마을리마을 앞 가로등주', subtitle: '인천 옹진 연평면', lat: '37.6717386', lng: '125.7122318' },
+            // 영흥면 ────────
+            { cctvId: 'oj60', name: '연육교 인근 어선 선착장', subtitle: '인천 옹진 영흥면', lat: '37.2545000', lng: '126.4955000' },
+            { cctvId: 'oj1', name: '진두항-1', subtitle: '인천 옹진 영흥면', lat: '37.2535000', lng: '126.4965000' },
+            { cctvId: 'oj2', name: '진두항-2', subtitle: '인천 옹진 영흥면', lat: '37.2535000', lng: '126.4967000' },
+            { cctvId: 'oj3', name: '진두항', subtitle: '인천 옹진 영흥면', lat: '37.2548640', lng: '126.4984250' },
+            { cctvId: 'oj6', name: '선재 어촌계', subtitle: '인천 옹진 영흥면', lat: '37.2356315', lng: '126.5363464' },
+            { cctvId: 'oj8', name: '진두 구한전철탑', subtitle: '인천 옹진 영흥면', lat: '37.2547139', lng: '126.4966765' },
+            { cctvId: 'oj110', name: '파출소 앞 해안도로 자립식 금속주', subtitle: '인천 옹진 영흥면', lat: '37.2559575', lng: '126.4997982' },
+            { cctvId: 'oj112', name: '중앙천 배수갑문 금속주', subtitle: '인천 옹진 영흥면', lat: '37.2534013', lng: '126.4671727' },
+            { cctvId: 'oj113', name: '노가리해변 금속주', subtitle: '인천 옹진 영흥면', lat: '37.2402292', lng: '126.4715229' },
+            { cctvId: 'oj115', name: '장경리 해수욕장 가로등주', subtitle: '인천 옹진 영흥면', lat: '37.2724904', lng: '126.4511991' },
+            { cctvId: 'oj116', name: '십리포 해수욕장 인근 경계탑', subtitle: '인천 옹진 영흥면', lat: '37.2811784', lng: '126.4856808' },
+            // 자월면 ────────
+            { cctvId: 'oj7', name: '자월선착장', subtitle: '인천 옹진 자월면', lat: '37.2464366', lng: '126.3218419' },
+            { cctvId: 'oj23', name: '벌안 선착장', subtitle: '인천 옹진 자월면', lat: '37.1850900', lng: '126.2173847' },
+            { cctvId: 'oj24', name: '대이작 선착장', subtitle: '인천 옹진 자월면', lat: '37.1782800', lng: '126.2476690' },
+            { cctvId: 'oj35', name: '다싯물선착장', subtitle: '인천 옹진 자월면', lat: '37.2540272', lng: '126.3009025' },
+            { cctvId: 'oj36', name: '승봉선착장', subtitle: '인천 옹진 자월면', lat: '37.1705432', lng: '126.2908144' },
+            { cctvId: 'oj48', name: '대이작 관용선 부잔교 앞(부잔교 방향)', subtitle: '인천 옹진 자월면', lat: '37.1780709', lng: '126.2477714' },
+            { cctvId: 'oj49', name: '대이작 관용선 부잔교 앞(여객선착장향)', subtitle: '인천 옹진 자월면', lat: '37.1780709', lng: '126.2477714' },
+            { cctvId: 'oj50', name: '소이작 벌안항 부잔교', subtitle: '인천 옹진 자월면', lat: '37.1754482', lng: '126.2470197' },
+            { cctvId: 'oj106', name: '승봉대합실 옥상 마을방송주', subtitle: '인천 옹진 자월면', lat: '37.1700169', lng: '126.2919342' },
+            { cctvId: 'oj108', name: '이일레 해수욕장 화장실옥상 통신주', subtitle: '인천 옹진 자월면', lat: '37.1654515', lng: '126.3035009' },
         ]
     },
 
@@ -333,7 +332,7 @@ const CCTV_PROVIDERS = {
     //   결정: 「옹진군처럼 새 창」·「13곳 전부」(목록 13줄 중 라마다호텔은 제주 페이지에서 꺼져 있어 실제 12곳).
     // 출처: 제주 재난안전 방재 홈페이지 http://bangjae.jeju.go.kr/realtimeinfor/cctv/danger.htm
     //   (https 로 열면 http 로 되돌려 보낸다 — 2026-12-08 확인)
-    // 영상 방식(2026-12-09~): 우리 서버 중계로 앱 안 재생(routes/cctv_relay.js) — 안 되면 안내 + 제주 페이지 새 창(cctv4.js _showJejuNotice).
+    // 영상 방식(2026-12-09~): 우리 서버 중계로 앱 안 재생(routes/cctv_relay.js) — 안 되면 안내 + 제주 페이지 새 창(cctv4.js _showRelayNotice).
 //   (2026-12-08 처음엔 새 창만 — 영상이 http 주소라서다:)
     //   http://59.8.86.94:8080/media/api/v1/hls/vurix/192871/{cctvId}/0/0  (제주 페이지 HTML 의 목록 그대로)
     //   제주 페이지에는 카메라마다 따로 열리는 화면이 없다 — 새 창은 목록 화면을 열고 사용자가 지점을 누른다.
@@ -349,7 +348,7 @@ const CCTV_PROVIDERS = {
 
         /**
          * 2026-12-09 사용자 「② 우리 서버가 영상을 받아 넘겨 주기 (중계) 이거한번 해보자.」 →
-         * 우리 서버 중계(local_server/routes/cctv_relay.js)로 HLS 재생. 안 되면 cctv4.js _showJejuNotice 가 새 창 안내로 바꾼다.
+         * 우리 서버 중계(local_server/routes/cctv_relay.js)로 HLS 재생. 안 되면 cctv4.js _showRelayNotice 가 새 창 안내로 바꾼다.
          */
         type: 'hls',
 
@@ -490,6 +489,13 @@ const CCTV_PROVIDERS = {
             { cctvId: '00-800-0052', name: '죽성방파제', subtitle: '부산 기장군', lat: '35.239711', lng: '129.247837', cnt: '1', sensorName: '기장군_죽성방파제' },
             { cctvId: '00-800-0054', name: '칠암마을', subtitle: '부산 기장군', lat: '35.29742585', lng: '129.2593381', cnt: '1', sensorName: '기장군_칠암마을' },
             { cctvId: '00-800-0237', name: '학리방파제1(회전형)', subtitle: '부산 기장군', lat: '35.260641', lng: '129.24738', cnt: '1', sensorName: '기장군_학리방파제1(회전형)' },
+            { cctvId: '00-800-0008', name: '녹산수문', subtitle: '부산 강서구', lat: '35.12031', lng: '128.897318', cnt: '1', sensorName: '강서구_녹산수문' },  // 2026-12-09 추가(부산 공식 목록·바다타임 대조)
+            { cctvId: '00-800-0116', name: '노을정 휴게소 옆', subtitle: '부산 사하구', lat: '35.049749', lng: '128.96028', cnt: '1', sensorName: '사하구_노을정_휴게소_옆' },  // 2026-12-09 추가(부산 공식 목록·바다타임 대조)
+            { cctvId: '00-800-0136', name: '공영주차장 옥상', subtitle: '부산 서구', lat: '35.073763', lng: '129.015924', cnt: '1', sensorName: '서구_공영주차장_옥상' },  // 2026-12-09 추가(부산 공식 목록·바다타임 대조)
+            { cctvId: '00-800-0161', name: '유라리광장 화장실 앞', subtitle: '부산 중구', lat: '35.09664996', lng: '129.0351266', cnt: '1', sensorName: '중구_유라리광장_화장실_앞' },  // 2026-12-09 추가(부산 공식 목록·바다타임 대조)
+            { cctvId: '00-800-0176', name: '현대까멜리아 앞', subtitle: '부산 해운대구', lat: '35.15719', lng: '129.150487', cnt: '1', sensorName: '(재난)현대까멜리아_앞(우동1445)_고' },  // 2026-12-09 추가(부산 공식 목록·바다타임 대조)
+            { cctvId: '00-810-0083', name: '해운대바다', subtitle: '부산 해운대구', lat: '35.1597335', lng: '129.1621345', cnt: '1', sensorName: '086_해운대바다' },  // 2026-12-09 추가(부산 공식 목록·바다타임 대조)
+            { cctvId: '00-810-0116', name: '광안리해변', subtitle: '부산 수영구', lat: '35.1542544', lng: '129.1193541', cnt: '1', sensorName: '119_광안리해변' },  // 2026-12-09 추가(부산 공식 목록·바다타임 대조)
         ]
     },
 
@@ -596,7 +602,10 @@ const CCTV_PROVIDERS = {
     // 서버 API: GET /api/seafog-cctv?obs={obsName}
     // 이미지 URL: https://khoa.go.kr/oceandata/openapi/odmi/odmiImage.do?fileKey=...
     //
-    // [cctvId 범위: 9001~9009]
+    // ★2026-12-09~ 먼저 해양조사원 공식 실시간 영상(liveApi)을 틀고, 안 되면 아래 스틸컷으로 돌아간다(cctv4.js _initKhoaLive).
+    //   조위관측소 4곳(9010~9013)을 더해 13곳. 작동현황 점검도 영상 기준(services/cctv_status.js checkKhoa).
+    //
+    // [cctvId 범위: 9001~9013]
     //   다른 프로바이더(KBS, 거제, 부산, 옹진, coastal)와 cctvId 충돌을 피하기 위해
     //   9001번대 ID를 할당합니다.
     //
@@ -606,7 +615,14 @@ const CCTV_PROVIDERS = {
     // ─────────────────────────────────────────────────────────────────
     seafog: {
         /** 팝업 출처 표기용 기관명 */
-        name: '국립해양조사원 해무 CCTV',
+        name: '국립해양조사원 CCTV',
+
+        /**
+         * 실시간 영상 주소를 주는 해양조사원 공식 창구(2026-12-09) — ?obsPostId=<khoaCode>.
+         * 답: 200 + "https://…/s.m3u8"(JSON 문자열) · 204 = 영상 없음(대민 제공 제한). 다른 사이트 호출 허용(Access-Control-Allow-Origin: *).
+         * cctv4.js _initKhoaLive 가 부르고, 안 되면 아래 사진(obsName 이 있는 9곳)으로 돌아간다.
+         */
+        liveApi: 'https://www.khoa.go.kr/oceandata/oceaninfo/portsafety/cctv-streaming.do?obsPostId=',
 
         /**
          * 영상 방식: seafog
@@ -628,87 +644,32 @@ const CCTV_PROVIDERS = {
         color: '#607d8b',
 
         /**
-         * 해무 관측 항구 9개 지점
+         * 해양조사원 실시간 CCTV 13곳(2026-12-09 — 사용자 「좋아 그렇게 해」: 사진 9곳 → 공식 실시간 영상, 영상 있는 곳 전부)
+         *   = 해무관측소 9 + 조위관측소 4. 해양조사원 항계안전 목록(port-config.do)에서 cctvYn='Y' 인 곳 전부이고,
+         *   위 liveApi 가 영상 주소를 주는 곳과 정확히 같다(SF_0001~0020·DT_0001~0070 을 하나씩 물어 확인).
+         *   좌표도 그 목록의 관측소 좌표(2026-12-09). 진도·묵호·모슬포 등은 해양조사원이 204(제공 안 함)로 답해 넣지 않았다.
          *
-         * [obsName] 공공API sfogObsvtrNm 값과 정확히 일치해야 합니다.
-         *           팝업에서 이 값으로 /api/seafog-cctv?obs= 쿼리를 만듭니다.
+         * [khoaCode] 해양조사원 관측소 코드 — liveApi 에 붙인다.
+         * [obsName] 공공API sfogObsvtrNm 값과 정확히 일치해야 합니다(해무관측소 9곳만 — 조위관측소 4곳은 null, 사진 없음).
+         *           영상이 안 될 때 이 값으로 /api/seafog-cctv?obs= 사진을 불러온다.
          */
         items: [
             // 서해 ─────────────────────────────────────────────────────
-            {
-                cctvId:  9001,
-                name:    '대산항',
-                subtitle:'충남 서산 대산항',
-                obsName: '대산항',
-                lat:     '37.0021',
-                lng:     '126.4398'
-            },
-            {
-                cctvId:  9002,
-                name:    '인천항',
-                subtitle:'인천 인천항',
-                obsName: '인천항',
-                lat:     '37.4591',
-                lng:     '126.5912'
-            },
-            {
-                cctvId:  9003,
-                name:    '평택당진항',
-                subtitle:'충남 당진 평택당진항',
-                obsName: '평택당진항',
-                lat:     '36.9761',
-                lng:     '126.7764'
-            },
+            { cctvId: 9001, name: '대산항', subtitle: '충남 서산 대산항', obsName: '대산항', khoaCode: 'SF_0006', lat: '36.978', lng: '126.304' },
+            { cctvId: 9002, name: '인천항', subtitle: '인천 인천항', obsName: '인천항', khoaCode: 'SF_0003', lat: '37.38', lng: '126.616' },
+            { cctvId: 9003, name: '평택당진항', subtitle: '충남 당진 평택당진항', obsName: '평택당진항', khoaCode: 'SF_0004', lat: '37.113', lng: '126.393' },
+            { cctvId: 9010, name: '인천 조위관측소', subtitle: '인천 중구 인천항', obsName: null, khoaCode: 'DT_0001', lat: '37.452', lng: '126.5921' },
+            { cctvId: 9013, name: '군산 조위관측소', subtitle: '전북 군산 군산항', obsName: null, khoaCode: 'DT_0018', lat: '35.9739', lng: '126.5604' },
             // 남해 ─────────────────────────────────────────────────────
-            {
-                cctvId:  9004,
-                name:    '목포항',
-                subtitle:'전남 목포항',
-                obsName: '목포항',
-                lat:     '34.7781',
-                lng:     '126.3718'
-            },
-            {
-                cctvId:  9005,
-                name:    '여수항',
-                subtitle:'전남 여수항',
-                obsName: '여수항',
-                lat:     '34.7436',
-                lng:     '127.7443'
-            },
-            {
-                cctvId:  9006,
-                name:    '부산항(북항)',
-                subtitle:'부산 북항',
-                obsName: '부산항(북항)',
-                lat:     '35.1057',
-                lng:     '129.0362'
-            },
-            {
-                cctvId:  9007,
-                name:    '부산항(신항서측)',
-                subtitle:'부산 강서 신항',
-                obsName: '부산항(신항서측)',
-                lat:     '35.0839',
-                lng:     '128.7978'
-            },
+            { cctvId: 9004, name: '목포항', subtitle: '전남 목포항', obsName: '목포항', khoaCode: 'SF_0007', lat: '34.751', lng: '126.31' },
+            { cctvId: 9005, name: '여수항', subtitle: '전남 여수항', obsName: '여수항', khoaCode: 'SF_0008', lat: '34.754', lng: '127.753' },
+            { cctvId: 9012, name: '여수 조위관측소', subtitle: '전남 여수 여수항', obsName: null, khoaCode: 'DT_0016', lat: '34.7472', lng: '127.7658' },
+            { cctvId: 9006, name: '부산항(북항)', subtitle: '부산 북항', obsName: '부산항(북항)', khoaCode: 'SF_0001', lat: '35.076', lng: '129.08' },
+            { cctvId: 9011, name: '부산 조위관측소', subtitle: '부산 중구 부산항', obsName: null, khoaCode: 'DT_0005', lat: '35.0963', lng: '129.0351' },
+            { cctvId: 9007, name: '부산항(신항서측)', subtitle: '부산 강서 신항', obsName: '부산항(신항서측)', khoaCode: 'SF_0012', lat: '35.078', lng: '128.784' },
             // 동해 ─────────────────────────────────────────────────────
-            {
-                cctvId:  9008,
-                name:    '울산항',
-                subtitle:'울산 울산항',
-                obsName: '울산항',
-                lat:     '35.5139',
-                lng:     '129.3873'
-            },
-            {
-                cctvId:  9009,
-                name:    '포항항',
-                subtitle:'경북 포항항',
-                obsName: '포항항',
-                lat:     '36.0211',
-                lng:     '129.3636'
-            }
+            { cctvId: 9008, name: '울산항', subtitle: '울산 울산항', obsName: '울산항', khoaCode: 'SF_0010', lat: '35.502', lng: '129.387' },
+            { cctvId: 9009, name: '포항항', subtitle: '경북 포항항', obsName: '포항항', khoaCode: 'SF_0011', lat: '36.052', lng: '129.379' },
         ]
     },
 
