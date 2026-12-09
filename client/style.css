@@ -8298,6 +8298,10 @@ line-height: 1.1;
     justify-content: center;
 }
 
+/* 카메라 여럿(부산 2대) — 위아래로 쌓는다. 한 칸은 절반 높이 */
+.cctv-modal-video-stack { display: flex; flex-direction: column; gap: 4px; background: rgba(0,0,0,0.4); }
+.cctv-modal-video-wrap--half { height: min(240px, calc((88vh - 120px) / 2)); }
+
 /* 비디오 엘리먼트: 레터박스 방식으로 비율 유지 */
 .cctv-modal-video-wrap video {
     display: block;

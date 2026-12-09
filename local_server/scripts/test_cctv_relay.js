@@ -286,6 +286,17 @@ const res = (status, body, headers = {}) => ({ status, headers: { get: (k) => he
             await open('seafog', P.sf.find((i) => i.khoaCode === 'SF_0007'));
             await page.waitForTimeout(500);
             await page.evaluate(() => window.closeCctvPopup());
+            // 부산 카메라 2대 — 영상 둘이 위아래로 쌓인다(2026-12-09) · 한 대(2대 아님)는 영상 하나
+            await page.evaluate(() => window.closeCctvPopup());
+            const b2 = await page.evaluate(() => window.CCTV_PROVIDERS.busan.items.find((i) => i.cctvId.includes(',')));
+            await open('busan', b2);
+            const lay = await page.evaluate(() => { const v = ['cctv-modal-video', 'cctv-modal-video-2'].map((id) => document.getElementById(id)); return v.map((e) => e && e.getBoundingClientRect().top); });
+            assert.ok(lay[0] !== null && lay[1] !== null && lay[1] > lay[0], '둘째 영상이 첫째 아래: ' + lay);
+            await page.evaluate(() => window.closeCctvPopup());
+            const b1 = await page.evaluate(() => window.CCTV_PROVIDERS.busan.items.find((i) => !i.cctvId.includes(',')));
+            await open('busan', b1);
+            assert.ok(await page.evaluate(() => !!document.getElementById('cctv-modal-video') && !document.getElementById('cctv-modal-video-2')), '한 대 지점은 영상 하나');
+            await page.evaluate(() => window.closeCctvPopup());
             const gj = await page.evaluate(() => window.CCTV_PROVIDERS.geoje.items[0]);
             await open('geoje', gj);
             await page.waitForTimeout(3500);
