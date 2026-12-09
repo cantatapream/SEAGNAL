@@ -202,9 +202,14 @@ const res = (status, body, headers = {}) => ({ status, headers: { get: (k) => he
         assert.strictEqual(P.ongjin.streamUrl('oj32'), '/api/cctv-relay/ongjin/live/32.stream/playlist.m3u8');
         const relay = T.createRelay({ fetchFn: async () => new Response('x') });
         for (const it of P.ongjin.items) {
-            const u = T.upstreamOf('ongjin', P.ongjin.streamUrl(it.cctvId).replace('/api/cctv-relay/ongjin', ''), '');
-            assert.ok(u && relay.permitted('ongjin', u), it.name);
+            const m = P.ongjin.streamUrl(it.cctvId).match(/^\/api\/cctv-relay\/(ongjinb?)(\/.*)$/);
+            const u = T.upstreamOf(m[1], m[2], '');
+            assert.ok(u && relay.permitted(m[1], u), it.name);
         }
+        assert.strictEqual(P.ongjin.streamUrl('oj100'), '/api/cctv-relay/ongjinb/live/100.stream/playlist.m3u8', '둘째 서버(.194) 카메라');
+        assert.strictEqual(R.upstreamOfRelay('/api/cctv-relay/ongjinb/live/100.stream/playlist.m3u8'), 'http://218.148.169.194:1935/live/100.stream/playlist.m3u8');
+        assert.strictEqual(P.ongjin.items.filter((i) => /ongjinb/.test(P.ongjin.streamUrl(i.cctvId))).length, 47, '둘째 서버 47곳(바다타임 지점별 화면 88곳 확인)');
+        assert.ok(!relay.permitted('ongjinb', T.upstreamOf('ongjinb', '/live/32.stream/playlist.m3u8', '')), '첫째 서버 카메라 번호는 둘째 서버로 받지 않는다');
         assert.strictEqual(T.allowed('ongjin', 'http://218.148.169.193/content/channelView.hu?cctv_idx=2'), null, '80번 포트(화면)는 거절');
         assert.ok(!relay.permitted('ongjin', T.upstreamOf('ongjin', '/live/32.stream/other.m3u8', '')), '재생목록에 안 나온 주소');
         assert.ok(!relay.permitted('ongjin', T.upstreamOf('ongjin', '/live/9999.stream/playlist.m3u8', '')), '목록에 없는 번호(독립 검토 2026-12-09)');
@@ -285,6 +290,17 @@ const res = (status, body, headers = {}) => ({ status, headers: { get: (k) => he
             // 경합(독립 검토 재현): 목포(답 2.5초 늦음) 창 → 닫기 → 거제 창 — 늦은 답이 거제 창의 영상 자리를 바꾸면 안 된다
             await open('seafog', P.sf.find((i) => i.khoaCode === 'SF_0007'));
             await page.waitForTimeout(500);
+            await page.evaluate(() => window.closeCctvPopup());
+            // 부산 카메라 2대 — 영상 둘이 위아래로 쌓인다(2026-12-09) · 한 대(2대 아님)는 영상 하나
+            await page.evaluate(() => window.closeCctvPopup());
+            const b2 = await page.evaluate(() => window.CCTV_PROVIDERS.busan.items.find((i) => i.cctvId.includes(',')));
+            await open('busan', b2);
+            const lay = await page.evaluate(() => { const v = ['cctv-modal-video', 'cctv-modal-video-2'].map((id) => document.getElementById(id)); return v.map((e) => e && e.getBoundingClientRect().top); });
+            assert.ok(lay[0] !== null && lay[1] !== null && lay[1] > lay[0], '둘째 영상이 첫째 아래: ' + lay);
+            await page.evaluate(() => window.closeCctvPopup());
+            const b1 = await page.evaluate(() => window.CCTV_PROVIDERS.busan.items.find((i) => !i.cctvId.includes(',')));
+            await open('busan', b1);
+            assert.ok(await page.evaluate(() => !!document.getElementById('cctv-modal-video') && !document.getElementById('cctv-modal-video-2')), '한 대 지점은 영상 하나');
             await page.evaluate(() => window.closeCctvPopup());
             const gj = await page.evaluate(() => window.CCTV_PROVIDERS.geoje.items[0]);
             await open('geoje', gj);

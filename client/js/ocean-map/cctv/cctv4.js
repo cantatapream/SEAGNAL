@@ -278,6 +278,13 @@ function showCctvPopup(data) {
                </div>
                <div id="cctv-kma-time" style="text-align:center;font-size:0.78rem;color:#94a3b8;padding:6px 0 2px;"></div>
            </div>`;
+    } else if (data.streamUrl && provider && typeof provider.streamUrls === 'function' && provider.streamUrls(data.cctvId).length > 1) {
+        // 카메라가 여럿인 영상 지점(부산 2대) — 위아래로 쌓는다(2026-12-09). 첫 영상만 id="cctv-modal-video"(닫기·안내가 이 id 를 본다), 나머지는 -2, -3
+        mediaHtml = `<div class="cctv-modal-video-stack">` + provider.streamUrls(data.cctvId).map(function (u, i) {
+            return `<div class="cctv-modal-video-wrap cctv-modal-video-wrap--half">
+               <video id="cctv-modal-video${i ? '-' + (i + 1) : ''}" autoplay muted playsinline controls title="${data.name} CCTV 영상 ${i + 1}"></video>
+           </div>`;
+        }).join('') + `</div>`;
     } else if (data.streamUrl) {
         // HLS 스트림 (거제시 등 지자체)
         mediaHtml = `<!-- HLS 스트림 비디오 -->
@@ -396,12 +403,19 @@ function showCctvPopup(data) {
     _cctvPopupOpenedAt = Date.now();
 
     // HLS 스트림인 경우 비디오 플레이어 초기화 (innerHTML 설정 후 실행)
-    if (data.streamUrl) {
+    if (data.streamUrl && provider && typeof provider.streamUrls === 'function' && provider.streamUrls(data.cctvId).length > 1) {
+        // 여러 카메라 — 영상마다 따로 틀고, 안 나오는 카메라는 그 칸만 안내로 바꾼다
+        provider.streamUrls(data.cctvId).forEach(function (u, i) {
+            const vid = 'cctv-modal-video' + (i ? '-' + (i + 1) : '');
+            const el = document.getElementById(vid);   // id 가 아니라 요소를 붙잡는다 — 닫은 창의 늦은 실패가 새 창의 같은 id 를 바꾸지 않게
+            _initCctvHlsPlayer(u, null, function () { _showCameraDown(el, i + 1); }, vid);
+        });
+    } else if (data.streamUrl) {
         // 거제는 서버가 직접 확인할 수 없어(운영 서버에서도 접속 시간 초과) 재생 결과를 서버에 알린다(2026-12-07).
         // 받는 기관은 서버 services/cctv_status.js REPORT_PROVIDERS 와 맞춘다.
         // 제주·옹진은 우리 서버 중계(routes/cctv_relay.js)로 재생 — 안 되면(도쿄에서 그 서버가 막힘 등) 「새 창」 안내로 바꾼다(2026-12-09).
         _initCctvHlsPlayer(data.streamUrl, data.providerKey === 'geoje' ? 'geoje:' + data.cctvId : null,
-            /^\/api\/cctv-relay\//.test(data.streamUrl) ? function () { _showRelayNotice(data, provider); } : null);
+            /^\/api\/cctv-relay\//.test(data.streamUrl) ? (function (el) { return function () { _showRelayNotice(data, provider, el); }; })(document.getElementById('cctv-modal-video')) : null);
     }
 
     // 연안침식 이미지인 경우 3초마다 src 갱신 타이머 시작
@@ -448,9 +462,11 @@ function showCctvPopup(data) {
  *
  * @param {string} streamUrl — HLS .m3u8 스트림 URL
  * @param {?string} [reportKey] — '기관키:cctvId'. 없으면 신고하지 않는다
+ * @param {?Function} [onFail] — 재생을 포기했을 때
+ * @param {string} [videoId] — video 엘리먼트 id(기본 'cctv-modal-video'. 카메라가 여럿인 지점은 -2, -3)
  */
-function _initCctvHlsPlayer(streamUrl, reportKey, onFail) {
-    const video = document.getElementById('cctv-modal-video');
+function _initCctvHlsPlayer(streamUrl, reportKey, onFail, videoId) {
+    const video = document.getElementById(videoId || 'cctv-modal-video');
     if (!video) return;
     let failed = false;
     const fail = function () { if (failed || !onFail) return; failed = true; onFail(); };
@@ -496,15 +512,28 @@ function _initCctvHlsPlayer(streamUrl, reportKey, onFail) {
 }
 
 /**
+ * 여러 카메라 중 한 대가 안 나올 때 — 그 칸만 안내 글로 바꾼다(다른 카메라는 그대로).
+ * 예: _showCameraDown(document.getElementById('cctv-modal-video-2'), 2) → 아래 칸에 「카메라 2 영상을 받을 수 없습니다」
+ * @param {?Element} video - 그 카메라의 video 요소(창이 이미 닫혔으면 아무것도 안 한다) @param {number} n - 몇 번째 카메라 @returns {void} [연계] ← showCctvPopup(여러 카메라) onFail
+ */
+function _showCameraDown(video, n) {
+    const wrap = video && video.isConnected && video.closest('.cctv-modal-video-wrap');
+    if (!wrap) return;
+    if (video._hls) { video._hls.destroy(); video._hls = null; }
+    wrap.innerHTML = '<p class="cctv-ongjin-msg" style="color:#cbd5e1;text-align:center;margin:0;">카메라 ' + n + ' 영상을 받을 수 없습니다.</p>';
+}
+
+/**
  * 중계 재생(제주·옹진)이 안 될 때 — 영상 자리를 「새 창」 안내로 바꾼다(2026-12-08 사용자 결정 「옹진군처럼 새 창」이 그대로 남는 길).
  * 두 기관 화면에는 카메라별 주소가 없어 목록 화면(provider.pageUrl)을 열고, 거기서 지점 이름을 누르게 안내한다.
  * 예: _showRelayNotice({name:'탑동', …}, CCTV_PROVIDERS.jeju) → 「새 창에서 「탑동」을 눌러 보세요」 + [제주 재해위험지구 CCTV 열기]
  * pageUrl 이 빈 기관(jeju_etc)은 버튼 없이 「지금은 받을 수 없습니다」만 띄운다.
  * @param {object} data @param {object} provider - cctv1.js jeju·ongjin·jeju_etc(name·pageUrl) @returns {void} [연계] ← _initCctvHlsPlayer onFail
  */
-function _showRelayNotice(data, provider) {
-    const video = document.getElementById('cctv-modal-video');
-    const wrap = video && video.closest('.cctv-modal-video-wrap');
+function _showRelayNotice(data, provider, el) {
+    // el: 그 창의 video 요소 — 닫은 창의 늦은 실패가 새 창의 같은 id 를 바꾸지 않게(2026-12-09 시험에서 드러남). 창이 닫혔으면 아무것도 안 한다.
+    const video = el === undefined ? document.getElementById('cctv-modal-video') : el;
+    const wrap = video && video.isConnected && video.closest('.cctv-modal-video-wrap');
     if (!wrap) return;
     if (video._hls) { video._hls.destroy(); video._hls = null; }
     // 기관 누리집이 따로 없는 곳(jeju_etc — pageUrl '')은 버튼 없이 「지금은 못 받는다」만 알린다(2026-12-09)
@@ -1017,15 +1046,14 @@ function closeCctvPopup() {
     if (iframe) iframe.src = '';
 
     // HLS 스트림 즉시 중단 (거제시 등 HLS 방식)
-    const video = backdrop.querySelector('#cctv-modal-video');
-    if (video) {
+    backdrop.querySelectorAll('video').forEach(function (video) {
         video.pause();
         video.src = '';
         if (video._hls) {
             video._hls.destroy();
             video._hls = null;
         }
-    }
+    });
 
     // 연안침식 이미지 갱신 타이머 중단
     _stopCoastImageRefresh();
