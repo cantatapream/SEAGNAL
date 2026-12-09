@@ -585,7 +585,7 @@ window.showUnifiedAdminModal = function (initialTab = 'alert') {
         { id: 'notice', name: '공지 팝업', icon: 'fa-bell' },
         { id: 'promo', name: '게시판 관리', icon: 'fa-bullhorn' },
         { id: 'survey', name: '설문조사', icon: 'fa-clipboard-list' },
-        { id: 'report', name: '제보 관리', icon: 'fa-envelope' },
+        { id: 'report', name: '대화·신고', icon: 'fa-envelope' },
         { id: 'block', name: '차단 관리', icon: 'fa-ban' },
         { id: 'maintenance', name: '점검', icon: 'fa-wrench' },
         { id: 'version', name: '버전 관리', icon: 'fa-code-branch' },
@@ -3619,7 +3619,7 @@ async function renderMaintenanceFullTab(container) {
     const featureTree = [
         { id: 'main-weather', label: '특보정보', children: [
             { id: 'weather-alert-tab', label: '특보 및 전망', children: [
-                { id: 'report-btn', label: '오류 제보 버튼' },
+                { id: 'report-btn', label: '관리자와 대화 버튼' },
                 { id: 'marine-forecast', label: '기상청 해상 기상 전망' },
                 { id: 'station-briefing', label: '연안 안전 브리핑' },
                 { id: 'weather-alert', label: '해역별 특보현황', linked: ['ov-warn-zone'] },

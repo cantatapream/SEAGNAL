@@ -530,10 +530,10 @@ window._blockReportUser = function (deviceId, opt) {
             <div style="margin-bottom:12px;">
                 <label style="display:block;font-size:0.75rem;color:#94a3b8;margin-bottom:4px;">차단 유형</label>
                 <select id="block-type" style="width:100%;padding:8px;background:#0f172a;border:1px solid #334155;border-radius:6px;color:#e2e8f0;font-size:0.85rem;box-sizing:border-box;">
-                    <option value="report">제보 차단</option>
+                    <option value="report">대화 차단</option>
                     <option value="app" ${fromComment ? 'selected' : ''}>앱 차단</option>
                 </select>
-                ${fromComment ? '<div style="font-size:0.7rem;color:#f0b35a;margin-top:4px;">댓글 쓰기까지 막는 것은 「앱 차단」뿐입니다(그 기기는 다음에 앱을 열 때부터 앱 전체를 못 씁니다). 「제보 차단」은 제보만 막습니다. 차단이 등록되면 신고된 댓글도 지웁니다.</div>' : ''}
+                ${fromComment ? '<div style="font-size:0.7rem;color:#f0b35a;margin-top:4px;">댓글 쓰기까지 막는 것은 「앱 차단」뿐입니다(그 기기는 다음에 앱을 열 때부터 앱 전체를 못 씁니다). 「대화 차단」은 관리자와 대화만 막습니다. 차단이 등록되면 신고된 댓글도 지웁니다.</div>' : ''}
             </div>
 
             <div style="margin-bottom:12px;">
@@ -606,7 +606,7 @@ window.renderUnifiedBlockContent = async function (body) {
         <div style="padding:15px;">
             <div id="block-filter-tabs" style="display:flex;gap:6px;margin-bottom:15px;flex-wrap:wrap;">
                 <button class="report-filter-btn active" data-bfilter="all" onclick="window._filterBlocks('all')">전체</button>
-                <button class="report-filter-btn" data-bfilter="report" onclick="window._filterBlocks('report')">제보 차단</button>
+                <button class="report-filter-btn" data-bfilter="report" onclick="window._filterBlocks('report')">대화 차단</button>
                 <button class="report-filter-btn" data-bfilter="app" onclick="window._filterBlocks('app')">앱 차단</button>
             </div>
 
@@ -653,7 +653,7 @@ function renderBlockList() {
     // 모든 차단을 통합 리스트로 변환
     let items = [];
     if (_currentBlockFilter === 'all' || _currentBlockFilter === 'report') {
-        items = items.concat((_allBlocks.reportBlocks || []).map(b => ({ ...b, type: '제보 차단', typeKey: 'report' })));
+        items = items.concat((_allBlocks.reportBlocks || []).map(b => ({ ...b, type: '대화 차단', typeKey: 'report' })));
     }
     if (_currentBlockFilter === 'all' || _currentBlockFilter === 'app') {
         items = items.concat((_allBlocks.appBlocks || []).map(b => ({ ...b, type: '앱 차단', typeKey: 'app' })));
