@@ -36,7 +36,9 @@ const router = express.Router();
 // 기관별 영상 서버 — origin 과 허용 경로 앞부분. 여기 없는 곳은 받지 않는다.
 const ORIGINS = {
     // 제주 재해위험지구 CCTV(bangjae.jeju.go.kr 재해위험지구 화면의 영상 주소, 2026-12-08 확인)
-    jeju: { origin: 'http://59.8.86.94:8080', prefix: '/media/api/v1/hls/vurix/192871/', entry: /^\/media\/api\/v1\/hls\/vurix\/192871\/\d{6}\/0\/0$/ },
+    // ⚠영상 조각은 /media/api/v1/ts/<해시>_N 에서 준다(운영 서버에서 처음 받아 보고 확인, 2026-12-09) — 그래서 앞부분은 /media/api/v1/.
+    //   처음 주소는 entry(우리 목록 카메라)만, 그다음은 재생목록에 나온 주소만 받으므로 앞부분을 넓혀도 받는 범위는 그대로 좁다.
+    jeju: { origin: 'http://59.8.86.94:8080', prefix: '/media/api/v1/', entry: /^\/media\/api\/v1\/hls\/vurix\/192871\/\d{6}\/0\/0$/ },
     // 옹진군 재난 CCTV 영상 서버(Wowza — 바다타임 지점별 화면의 영상 주소, 2026-12-09). 처음 주소는 …/live/<번호>.stream/playlist.m3u8
     ongjin: { origin: 'http://218.148.169.193:1935', prefix: '/live/', entry: /^\/live\/\d{1,4}\.stream\/playlist\.m3u8$/ },
     // 제주공항·서귀포항·성산일출봉 영상 서버(운영 기관 미확인 — 바다타임 지점 화면의 주소, 2026-12-09 사용자 「원래 링크로 반영」)

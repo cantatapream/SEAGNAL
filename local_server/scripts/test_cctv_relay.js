@@ -210,6 +210,10 @@ const res = (status, body, headers = {}) => ({ status, headers: { get: (k) => he
         assert.ok(!relay.permitted('ongjin', T.upstreamOf('ongjin', '/live/9999.stream/playlist.m3u8', '')), '목록에 없는 번호(독립 검토 2026-12-09)');
         assert.ok(!relay.permitted('ongjin', T.upstreamOf('ongjin', '/live/0032.stream/playlist.m3u8', '')), '0 을 붙인 번호');
         assert.ok(!relay.permitted('jeju', T.upstreamOf('jeju', '/media/api/v1/hls/vurix/192871/100099/0/0', '')), '제주도 목록 밖 카메라는 거절');
+        // 제주 서버의 실제 재생목록(운영에서 받은 것, 2026-12-09) — 조각은 /media/api/v1/ts/… 에 있다
+        const jl = '#EXTM3U\n#EXTINF:1.115,\n/media/api/v1/ts/84f5f51c_0\n';
+        assert.strictEqual(T.rewritePlaylist('jeju', jl, 'http://59.8.86.94:8080/media/api/v1/hls/vurix/192871/100001/0/0').split('\n')[2], '/api/cctv-relay/jeju/media/api/v1/ts/84f5f51c_0', '제주 조각 주소를 중계로 바꾼다');
+        assert.strictEqual(T.allowed('jeju', 'http://59.8.86.94:8080/other/x'), null, '제주 서버의 /media/api/v1/ 밖은 거절');
         assert.strictEqual(T.entryPathsFromProviders().size, P.ongjin.items.length + P.jeju.items.length + P.jeju_etc.items.length);
         const ids = P.ongjin.items.map((i) => i.cctvId);
         assert.strictEqual(new Set(ids).size, 88, 'cctvId 겹침 없음');
