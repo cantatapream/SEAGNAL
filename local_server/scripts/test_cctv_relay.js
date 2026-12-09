@@ -207,6 +207,10 @@ const res = (status, body, headers = {}) => ({ status, headers: { get: (k) => he
         }
         assert.strictEqual(T.allowed('ongjin', 'http://218.148.169.193/content/channelView.hu?cctv_idx=2'), null, '80번 포트(화면)는 거절');
         assert.ok(!relay.permitted('ongjin', T.upstreamOf('ongjin', '/live/32.stream/other.m3u8', '')), '재생목록에 안 나온 주소');
+        assert.ok(!relay.permitted('ongjin', T.upstreamOf('ongjin', '/live/9999.stream/playlist.m3u8', '')), '목록에 없는 번호(독립 검토 2026-12-09)');
+        assert.ok(!relay.permitted('ongjin', T.upstreamOf('ongjin', '/live/0032.stream/playlist.m3u8', '')), '0 을 붙인 번호');
+        assert.ok(!relay.permitted('jeju', T.upstreamOf('jeju', '/media/api/v1/hls/vurix/192871/100099/0/0', '')), '제주도 목록 밖 카메라는 거절');
+        assert.strictEqual(T.entryPathsFromProviders().size, P.ongjin.items.length + P.jeju.items.length);
         const ids = P.ongjin.items.map((i) => i.cctvId);
         assert.strictEqual(new Set(ids).size, 88, 'cctvId 겹침 없음');
     });
@@ -227,10 +231,12 @@ const res = (status, body, headers = {}) => ({ status, headers: { get: (k) => he
             const LIVE = 'https://www.khoa.go.kr/SEAFOG/test/hls/khoa/SeaFog_Incheon/s.m3u8';
             await page.route('https://www.khoa.go.kr/**', (route) => {
                 const u = route.request().url();
+                if (/obsPostId=SF_0007$/.test(u)) return new Promise((ok) => setTimeout(ok, 2500)).then(() => route.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*' }, body: '' }));
                 if (/obsPostId=SF_0003$/.test(u)) return route.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify(LIVE) });
                 if (/obsPostId=/.test(u)) return route.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*' }, body: '' });
                 return new Promise(() => {});   // 영상 재생목록은 답하지 않는다(재생 시도만 본다)
             });
+            await page.route('https://www.geoje.go.kr/**', () => new Promise(() => {}));   // 거제 영상은 답하지 않는다(영상 자리가 그대로 남게)
             await page.goto('http://127.0.0.1:' + srv.address().port + '/t');
             const open = (key, it, extra) => page.evaluate(([key, it, extra]) => {
                 const p = window.CCTV_PROVIDERS[key];
@@ -260,6 +266,16 @@ const res = (status, body, headers = {}) => ({ status, headers: { get: (k) => he
             const dt = P.sf.find((i) => i.khoaCode === 'DT_0001');
             await open('seafog', dt);
             await page.waitForFunction(() => /해양조사원이 지금 이 영상을 주지 않습니다/.test(document.getElementById('cctv-modal-backdrop').innerText), null, { timeout: 15000 });
+
+            // 경합(독립 검토 재현): 목포(답 2.5초 늦음) 창 → 닫기 → 거제 창 — 늦은 답이 거제 창의 영상 자리를 바꾸면 안 된다
+            await open('seafog', P.sf.find((i) => i.khoaCode === 'SF_0007'));
+            await page.waitForTimeout(500);
+            await page.evaluate(() => window.closeCctvPopup());
+            const gj = await page.evaluate(() => window.CCTV_PROVIDERS.geoje.items[0]);
+            await open('geoje', gj);
+            await page.waitForTimeout(3500);
+            const after = await page.evaluate(() => ({ seafog: !!document.getElementById('cctv-seafog-wrap'), video: !!document.getElementById('cctv-modal-video'), text: document.getElementById('cctv-modal-backdrop').innerText }));
+            assert.ok(!after.seafog && after.video && after.text.includes(gj.name), JSON.stringify(after));
             assert.strictEqual(errs.length, 0, errs.join(' / '));
         } finally { await browser.close(); srv.close(); }
     });

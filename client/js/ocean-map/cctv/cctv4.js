@@ -565,8 +565,11 @@ let _khoaLiveSeq = 0;
  */
 async function _initKhoaLive(provider, data, item) {
     const seq = ++_khoaLiveSeq;
+    // 지금 떠 있는 창이 이 지점일 때만 손댄다 — 창을 닫고 다른 기관(제주 등) 창을 열었는데 늦게 온 답이
+    // 그 창의 영상 자리(같은 id="cctv-modal-video")를 바꾸던 문제(2026-12-09 독립 검토 재현).
+    const mine = function () { return seq === _khoaLiveSeq && _currentCctvData === data; };
     const toPhoto = function () {
-        if (seq !== _khoaLiveSeq) return;
+        if (!mine()) return;
         const video = document.getElementById('cctv-modal-video');
         const wrap = video && video.closest('.cctv-modal-video-wrap');
         if (!wrap) return;
@@ -578,10 +581,10 @@ async function _initKhoaLive(provider, data, item) {
     };
     let url = null;
     try {
-        const r = await fetch(provider.liveApi + encodeURIComponent(item.khoaCode));
+        const r = await fetch(provider.liveApi + encodeURIComponent(item.khoaCode), { signal: AbortSignal.timeout(10000) });
         if (r.status === 200) { const j = await r.json(); if (typeof j === 'string' && /^https:\/\//.test(j)) url = j; }
     } catch (e) { url = null; }
-    if (seq !== _khoaLiveSeq) return;
+    if (!mine()) return;
     if (!url) { toPhoto(); return; }
     _initCctvHlsPlayer(url, null, toPhoto);
 }
@@ -691,23 +694,6 @@ function _stopCoastImageRefresh() {
 // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
 /**
- * 해무 CCTV 팝업 슬라이더를 초기화합니다.
- *
- * [동작 순서]
- * 1. 서버 /api/seafog-cctv?obs={obsName} 호출
- * 2. 응답받은 이미지 배열을 _seafogSlides에 저장
- * 3. 첫 번째 이미지(가장 오래된 것)부터 표시
- *
- * [자동 전환 없음]
- * ◀/▶ 버튼으로만 수동 전환합니다.
- *
- * [전체화면]
- * imgArea 컨테이너를 전체화면 대상으로 사용합니다.
- * 이미지는 src만 교체하므로 DOM 구조가 유지되어 전체화면이 해제되지 않습니다.
- *
- * @param {Object} data — showCctvPopup()에서 전달된 CCTV 데이터
- */
-/**
  * 해양조사원 스틸컷 슬라이더 틀 HTML — 영상이 안 될 때도 이것으로 바꾼다(2026-12-09 함수로 뺌).
  * 예: wrap.outerHTML = _seafogSliderHtml(); _initSeafogSlider(data);
  * @returns {string} [연계] ← showCctvPopup(seafog) · _initKhoaLive(영상 실패) → _initSeafogSlider 가 채운다
@@ -774,6 +760,23 @@ function _seafogSliderHtml() {
             </div>`;
 }
 
+/**
+ * 해무 CCTV 팝업 슬라이더를 초기화합니다.
+ *
+ * [동작 순서]
+ * 1. 서버 /api/seafog-cctv?obs={obsName} 호출
+ * 2. 응답받은 이미지 배열을 _seafogSlides에 저장
+ * 3. 첫 번째 이미지(가장 오래된 것)부터 표시
+ *
+ * [자동 전환 없음]
+ * ◀/▶ 버튼으로만 수동 전환합니다.
+ *
+ * [전체화면]
+ * imgArea 컨테이너를 전체화면 대상으로 사용합니다.
+ * 이미지는 src만 교체하므로 DOM 구조가 유지되어 전체화면이 해제되지 않습니다.
+ *
+ * @param {Object} data — showCctvPopup()에서 전달된 CCTV 데이터
+ */
 async function _initSeafogSlider(data) {
     const imgArea = document.getElementById('cctv-seafog-img-area');
     const tsEl    = document.getElementById('cctv-seafog-timestamp');
@@ -971,6 +974,7 @@ function closeCctvPopup() {
     //   350ms 이내의 닫기 요청은 무시한다. 정상적인 '바깥 클릭/닫기 버튼' 은
     //   항상 그 이후라 영향 없음.
     if (Date.now() - _cctvPopupOpenedAt < 350) return;
+    _khoaLiveSeq++;   // 기다리던 해양조사원 답은 버린다(_initKhoaLive)
 
     // iframe 스트림 즉시 중단 (KBS 방식)
     const iframe = backdrop.querySelector('iframe');

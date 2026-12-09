@@ -14,7 +14,8 @@
  *   ★같은 조각을 여러 명이 보면 한 번만 받는다 — 동시에 오면 같은 요청을 나눠 쓰고(inflight),
  *     조각은 SEG_TTL_MS 동안, 재생목록은 LIST_TTL_MS 동안 메모리에 둔다(총량 MAX_CACHE_BYTES 넘으면 오래된 것부터 버림).
  *   ★독립 검토(2026-12-09)로 조인 것 — 같은 제주 서버 안에서도 아무 주소나 받지 않는다:
- *     ①처음 주소는 카메라 재생목록 꼴(entry)만, 그 밖은 우리가 최근 바꿔 쓴 재생목록에 실제로 나온 주소만(seen)
+ *     ①처음 주소는 카메라 재생목록 꼴(entry)이면서 **우리 목록(cctv1.js)에 있는 카메라**만(entryPaths — 2026-12-09 독립 검토: 목록 밖 번호도 받던 것),
+ *       그 밖은 우리가 최근 바꿔 쓴 재생목록에 실제로 나온 주소만(seen)
  *     ②경로의 %2f·%5c·%2e·%25(두 번 감싼 「..」 등)는 거절 ③기관이 준 형식이 영상이 아니면 내용 형식을 바꿔 내보냄(+nosniff)
  *     ④동시에 기관에 가는 요청 MAX_INFLIGHT 개까지 ⑤본문은 받는 중에 크기를 세다 넘으면 끊음 ⑥실패 답도 잠깐 기억(NEG_TTL_MS)
  *     ⑦다른 사이트에서 가져다 쓰지 못하게 이 경로는 CORS 머리글을 뗀다(앱은 우리 서버 주소에서 열린다 — capacitor.config.json server.url)
@@ -123,12 +124,32 @@ function isPlaylist(ct, buf) {
 }
 
 /**
+ * 우리 목록(cctv1.js)의 중계 카메라 처음 주소 묶음 — '<기관><기관 서버 경로>' 꼴.
+ * 예: 'ongjin/live/32.stream/playlist.m3u8' · 'jeju/media/api/v1/hls/vurix/192871/100001/0/0'
+ * @returns {Set<string>} [연계] ← createRelay 기본값 · services/cctv_status.js loadProviders(같은 읽기 방식)
+ */
+function entryPathsFromProviders() {
+    const P = require('../services/cctv_status').loadProviders();
+    const out = new Set();
+    for (const key of Object.keys(P)) {
+        const p = P[key];
+        if (p.type !== 'hls' || typeof p.streamUrl !== 'function') continue;
+        for (const it of p.items || []) {
+            const m = String(p.streamUrl(it.cctvId)).match(/^\/api\/cctv-relay\/([a-z]+)(\/.*)$/);
+            if (m) out.add(m[1] + m[2]);
+        }
+    }
+    return out;
+}
+
+/**
  * 중계기를 만든다(시험에서 fetch·시계를 바꿔 끼우려고).
- * @param {object} [opt] - fetchFn · now @returns {{handle:Function, stats:Function}} [연계] ← 아래 router · scripts/test_cctv_relay.js
+ * @param {object} [opt] - fetchFn · now · entries(처음 주소 묶음 Set — 없으면 cctv1.js 에서 처음 한 번 읽음) @returns {{handle:Function, stats:Function}} [연계] ← 아래 router · scripts/test_cctv_relay.js
  */
 function createRelay(opt = {}) {
     const fetchFn = opt.fetchFn || ((u, o) => fetch(u, o));
     const now = opt.now || Date.now;
+    let entries = opt.entries || null;
     const cache = new Map();      // href → {at, ttl, status, ct, buf, finalHref}
     const inflight = new Map();   // href → Promise
     const seen = new Map();       // 최근 바꿔 쓴 재생목록에 나온 기관 주소 href → 기억한 시각
@@ -154,7 +175,10 @@ function createRelay(opt = {}) {
      */
     function permitted(org, u) {
         const o = ORIGINS[org];
-        if (o && o.entry && !u.search && o.entry.test(u.pathname)) return true;
+        if (o && o.entry && !u.search && o.entry.test(u.pathname)) {
+            if (!entries) entries = entryPathsFromProviders();
+            if (entries.has(org + u.pathname)) return true;
+        }
         const at = seen.get(u.href);
         return at !== undefined && now() - at <= SEEN_TTL_MS;
     }
@@ -244,4 +268,4 @@ router.get(/^\/api\/cctv-relay\/([a-z]+)(\/.*)$/, async (req, res) => {
 router.get('/api/cctv-relay-stats', (req, res) => res.json({ ok: true, ...relay.stats() }));
 
 module.exports = router;
-module.exports._test = { allowed, upstreamOf, rewritePlaylist, isPlaylist, createRelay, ORIGINS };
+module.exports._test = { allowed, upstreamOf, rewritePlaylist, isPlaylist, createRelay, entryPathsFromProviders, ORIGINS };

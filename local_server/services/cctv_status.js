@@ -15,7 +15,8 @@
  *
  *   기관별 확인 방법(2026-12-06 조사)
  *     · coastal(연안침식 사진) : 사진 파일의 「마지막으로 바뀐 시각」(Last-Modified). 보통 5분 안쪽 — 조사 때 소돌 2.5일·영진 14.7일 전에서 멈춰 있었다.
- *     · seafog(해무 사진)      : 우리 서버가 10분마다 받아 둔 목록의 마지막 촬영 시각(routes/cctv_seafog.js).
+ *     · seafog(해양조사원)     : 2026-12-09~ 관측소 코드(khoaCode)가 있으면 실시간 영상(checkKhoa — 공식 창구 → 재생목록, 안 되면 사진).
+ *                                코드가 없으면 우리 서버가 10분마다 받아 둔 사진 목록의 마지막 촬영 시각(routes/cctv_seafog.js).
  *     · kbs                    : 공유 화면이 열리는가(조사 때 30곳 중 13곳이 「페이지를 찾을 수 없습니다」 500) → 열리면 그 화면이 쓰는 영상 주소 요청·재생목록.
  *     · busan · geoje          : 영상 재생목록(.m3u8) 주소. ⚠작업 컴퓨터에서는 접속이 끊겨 「고장난 카메라가 무엇을 답하는지」 직접 보지 못했다.
  *     · kma_sea(기상청 해상)   : 사진 주소 요청(JSON) — 「존재하지 않는 자료」(9003)면 down(그 밖의 code·비-200 은 unknown), 사진 이름의 촬영 시각이 STALE_MS 넘으면 down(since).
@@ -58,6 +59,7 @@ const TIMEOUT_MS = 12000, POOL = 5;
 // 한 기관의 처음 PROBE 곳이 전부 답이 없으면 나머지는 묻지 않는다(막힌 서버를 계속 두드리지 않는다).
 const PROBE = 5;
 const SKIP = { ongjin: true, jeju: true };   // 사용자 결정 ① — 원래 앱 안에서 안 나오는 곳이라 보통 마커 · 제주(2026-12-08 「옹진군처럼 새 창」)도 같다
+// (2026-12-09 두 곳 다 우리 서버 중계로 앱 안 재생이 됐지만 점검은 아직 안 한다 — 점검할지는 사용자 결정 대기)
 // 휴대폰 재생 신고를 받는 기관 — 서버가 직접 확인할 수 없는 곳(2026-12-07 거제: 운영 서버에서도 접속 시간 초과).
 const REPORT_PROVIDERS = { geoje: true };
 // 신고를 믿는 기간. 지나면 버린다(→ 보통 마커 → 누가 다시 열면 그 결과로). 거제를 여는 사람이 하루 몇 명뿐이라 너무 짧으면 금지 표시가 금방 사라진다.
@@ -329,9 +331,11 @@ function createChecker(opt = {}) {
             try { u = JSON.parse(r.text); } catch (e) { u = null; }
             v = (typeof u === 'string' && /^https:\/\//.test(u)) ? judgePlaylist(await ask(u, { text: true })) : unknown('해양조사원 영상 주소 못 읽음');
         }
-        if (v.state === 'ok') return v;
-        if (photo && photo.state === 'ok') return { state: 'ok', why: '영상 ' + v.why + ' — 사진으로 보임' };
-        return v.state === 'down' ? v : (photo || v);
+        // khoaVideo: 영상 단계 결과 — checkProvider 가 「이번 바퀴에 영상 정상이 한 곳도 없으면 영상 때문의 down 은 버린다」에 쓴다.
+        if (v.state === 'ok') return { ...v, khoaVideo: 'ok' };
+        if (photo && photo.state === 'ok') return { state: 'ok', why: '영상 ' + v.why + ' — 사진으로 보임', khoaVideo: v.state };
+        // 영상을 모르면 모름 — 사진이 멈췄어도 창은 영상을 먼저 트니 「안 나옴」이라 하지 않는다(2026-12-09 독립 검토)
+        return { ...v, khoaVideo: v.state };
     }
 
     /** 한 지점 점검. @param {string} key - 기관 키 @param {object} prov @param {object} item @returns {Promise<object>} */
@@ -359,6 +363,16 @@ function createChecker(opt = {}) {
         if (items.length > PROBE && items.slice(0, PROBE).every((it) => results[it.cctvId].state === 'unknown')) {
             for (const it of items.slice(PROBE)) results[it.cctvId] = unknown('앞선 ' + PROBE + '곳이 전부 ' + results[items[0].cctvId].why + ' — 묻지 않음');
         } else await runBatch(items.slice(PROBE));
+        // 해양조사원 영상 단계(2026-12-09): KBS 와 같은 까닭 — 이번 바퀴에 영상 정상이 한 곳도 없으면(우리 서버가 창구에서 일괄 204 를 받는 경우 등)
+        // 영상 때문의 down 은 모름으로 둔다. 사진(다른 출처) 덕에 정상이 생겨 아래 settle 이 안 걸리기 때문에 여기서 따로 막는다.
+        if (key === 'seafog') {
+            const videoOk = Object.values(results).some((r) => r.khoaVideo === 'ok');
+            for (const id of Object.keys(results)) {
+                const r = results[id];
+                if (!('khoaVideo' in r)) continue;
+                results[id] = (!videoOk && r.state === 'down') ? unknown('영상이 이번에 한 곳도 안 나와 우리 쪽 문제일 수 있음 — ' + r.why) : { state: r.state, why: r.why };
+            }
+        }
         // KBS 영상 단계: ok 가 한 곳이라도 있을 때만 믿는다(그때 영상이 안 되는 곳은 down). 한 곳도 없으면 화면 단계 결과만 쓴다.
         const streamOk = Object.values(results).some((r) => r.stream && r.stream.state === 'ok');
         for (const id of Object.keys(results)) {

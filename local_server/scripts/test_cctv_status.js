@@ -315,6 +315,23 @@ function fakeFetch(rules) {
         const snap = await c.runOnce();
         assert.deepStrictEqual(Object.keys(snap.down).sort(), ['seafog:9010'], JSON.stringify(snap.down));
     });
+    await check('L 해양조사원 — 이번 바퀴에 영상 정상 0곳이면 204 도 모름(우리 쪽 문제일 수 있다) · 영상 답 없음+사진 멈춤=모름(안 나옴 아님, 멈춘 시각도 안 냄)', async () => {
+        const API = 'https://khoa.example/api?obsPostId=';
+        const prov = { type: 'seafog', liveApi: API, items: [
+            { cctvId: 9001, obsName: '대산항', khoaCode: 'SF_0006' },   // 204, 사진 ok → ok(정상이 있어 settle 은 안 걸린다)
+            { cctvId: 9010, obsName: null, khoaCode: 'DT_0001' },       // 204, 사진 없음 → 영상 정상 0곳이라 모름
+            { cctvId: 9002, obsName: '인천항', khoaCode: 'SF_0003' }    // 창구 답 없음, 사진 멈춤 → 모름
+        ] };
+        const f = async (u) => {
+            if (u === API + 'SF_0003') throw new Error('timeout');
+            return { status: 204, headers: { get: () => null }, text: async () => '' };
+        };
+        const seafogSource = () => ({ lastUpdated: new Date(NOW - 5 * M).toISOString(), stations: { '대산항': [{ imgDt: '2026-12-06 00:30' }], '인천항': [{ imgDt: '2026-12-05 12:00' }] } });
+        const c = S.createChecker({ fetchFn: f, now: () => NOW, providers: { seafog: prov }, seafogSource, log() {} });
+        const snap = await c.runOnce();
+        assert.deepStrictEqual(snap.down, {}, JSON.stringify(snap.down));
+        assert.deepStrictEqual(snap.stale || {}, {}, JSON.stringify(snap.stale));
+    });
     await check('K 한 바퀴 — 해상은 곳마다 사진 주소(eng_cd·stn_id)를 묻고, 교량은 목록을 한 번만 받는다 · 밤에 사진 없는 곳은 금지 표시 목록에 든다', async () => {
         const f = fakeFetch([
             [/vs\/cctv\/img\?eng_cd=ULLD&stn_id=6020146$/, () => res(200, kmaImg('/r/ULLD_20261206005000001.jpg'))],
