@@ -1610,7 +1610,7 @@ function _renderReviewHeaderHtml(total) {
             <div style="color:#fcd34d;font-size:0.9rem;font-weight:600;">
                 <i class="fa-solid fa-magnifying-glass"></i> 검토 필요 ${total}건
             </div>
-            <button onclick="acknowledgeAllReviews()" style="padding:5px 12px;background:linear-gradient(135deg,#f59e0b,#d97706);color:#fff;border:none;border-radius:8px;cursor:pointer;font-size:0.78rem;font-weight:600;">
+            <button onclick="acknowledgeAllReviews()" style="padding:5px 12px;background:linear-gradient(135deg,#d97706,#b45309);color:#fff;border:none;border-radius:8px;cursor:pointer;font-size:0.78rem;font-weight:600;">
                 <i class="fa-solid fa-check-double"></i> 전체 확인완료
             </button>
         </div>`;
@@ -1727,7 +1727,7 @@ function _renderFailureHeaderHtml(total) {
             <div style="color:#fca5a5;font-size:0.9rem;font-weight:600;">
                 <i class="fa-solid fa-triangle-exclamation"></i> 수집 실패 ${total}건
             </div>
-            <button onclick="clearAllCollectFailuresAndRefresh()" style="padding:5px 12px;background:linear-gradient(135deg,#22c55e,#16a34a);color:#fff;border:none;border-radius:8px;cursor:pointer;font-size:0.78rem;font-weight:600;">
+            <button onclick="clearAllCollectFailuresAndRefresh()" style="padding:5px 12px;background:linear-gradient(135deg,#16a34a,#15803d);color:#fff;border:none;border-radius:8px;cursor:pointer;font-size:0.78rem;font-weight:600;">
                 <i class="fa-solid fa-check"></i> 전체 삭제
             </button>
         </div>`;
@@ -3379,13 +3379,13 @@ async function renderUnifiedMaintenanceContent(container) {
             <button id="maint-subtab-full" onclick="switchMaintenanceSubTab('full')" style="flex:1;padding:12px;background:rgba(255,255,255,0.1);color:#fff;border:none;cursor:pointer;font-weight:700;font-size:0.85rem;">
                 <i class="fa-solid fa-ban"></i> 점검 모드
             </button>
-            <button id="maint-subtab-work" onclick="switchMaintenanceSubTab('work')" style="flex:1;padding:12px;background:rgba(255,255,255,0.03);color:#64748b;border:none;cursor:pointer;font-weight:700;font-size:0.85rem;">
+            <button id="maint-subtab-work" onclick="switchMaintenanceSubTab('work')" style="flex:1;padding:12px;background:rgba(255,255,255,0.03);color:#94a3b8;border:none;cursor:pointer;font-weight:700;font-size:0.85rem;">
                 <i class="fa-solid fa-helmet-safety"></i> 운영 병행 모드
             </button>
-            <button id="maint-subtab-log" onclick="switchMaintenanceSubTab('log')" style="flex:1;padding:12px;background:rgba(255,255,255,0.03);color:#64748b;border:none;cursor:pointer;font-weight:700;font-size:0.85rem;">
+            <button id="maint-subtab-log" onclick="switchMaintenanceSubTab('log')" style="flex:1;padding:12px;background:rgba(255,255,255,0.03);color:#94a3b8;border:none;cursor:pointer;font-weight:700;font-size:0.85rem;">
                 <i class="fa-solid fa-file-lines"></i> 서버로그
             </button>
-            <button id="maint-subtab-data" onclick="switchMaintenanceSubTab('data')" style="flex:1;padding:12px;background:rgba(255,255,255,0.03);color:#64748b;border:none;cursor:pointer;font-weight:700;font-size:0.85rem;">
+            <button id="maint-subtab-data" onclick="switchMaintenanceSubTab('data')" style="flex:1;padding:12px;background:rgba(255,255,255,0.03);color:#94a3b8;border:none;cursor:pointer;font-weight:700;font-size:0.85rem;">
                 <i class="fa-solid fa-database"></i> 데이터 수집현황
             </button>
         </div>
@@ -3404,7 +3404,7 @@ window.switchMaintenanceSubTab = function (tab) {
     if (!body) return;
 
     const activeStyle = 'flex:1;padding:12px;background:rgba(255,255,255,0.1);color:#fff;border:none;cursor:pointer;font-weight:700;font-size:0.85rem;';
-    const inactiveStyle = 'flex:1;padding:12px;background:rgba(255,255,255,0.03);color:#64748b;border:none;cursor:pointer;font-weight:700;font-size:0.85rem;';
+    const inactiveStyle = 'flex:1;padding:12px;background:rgba(255,255,255,0.03);color:#94a3b8;border:none;cursor:pointer;font-weight:700;font-size:0.85rem;';
 
     if (fullBtn) fullBtn.style.cssText = inactiveStyle;
     if (workBtn) workBtn.style.cssText = inactiveStyle;
@@ -3987,7 +3987,7 @@ async function renderMaintenanceWorkTab(container) {
     const statusText = config.active ? '작업 중' : '미활성';
     const statusIcon = config.active ? 'fa-helmet-safety' : 'fa-check-circle';
     const btnLabel = config.active ? '작업 종료' : '작업 시작';
-    const btnColor = config.active ? 'linear-gradient(135deg,#22c55e,#16a34a)' : 'linear-gradient(135deg,#f59e0b,#d97706)';
+    const btnColor = config.active ? 'linear-gradient(135deg,#16a34a,#15803d)' : 'linear-gradient(135deg,#d97706,#b45309)';
     const btnIcon = config.active ? 'fa-stop' : 'fa-play';
 
     const defaultContent = `현재 관리자가 SEA:GNAL의 쾌적한 사용 및 운영을 위하여 기능 개선작업을 진행 중입니다.\n작업 중에는 표출 오류, 서버 멈춤 등 기타 문제가 일시적으로 발생할 수 있습니다.\n하지만 작업 소요시간은 오래 걸리지 않으니 사용 중 문제가 발생하지 않도록 신속하게 마무리하겠습니다.\n이용해주셔서 감사합니다.`;

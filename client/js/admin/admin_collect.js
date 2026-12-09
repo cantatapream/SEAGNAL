@@ -2208,12 +2208,12 @@ async function renderUnifiedPromoContent(container) {
                         <div class="admin-card" style="margin-bottom:0; padding:12px; display:flex; align-items:center; gap:12px;" data-board-id="${board.id}">
                             <div style="display:flex; flex-direction:column; gap:4px; flex-shrink:0;">
                                 <button class="board-sort-btn" onclick="moveBoardOrder('${board.id}', -1)"
-                                    style="background:none; border:none; color:${isFirst ? '#334155' : '#64748b'}; cursor:${isFirst ? 'default' : 'pointer'}; font-size:0.7rem; padding:2px; opacity:${isFirst ? '0.3' : '1'};"
+                                    style="background:none; border:none; color:${isFirst ? '#64748b' : '#cbd5e1'}; cursor:${isFirst ? 'default' : 'pointer'}; font-size:0.7rem; padding:2px; opacity:${isFirst ? '0.6' : '1'};"
                                     ${isFirst ? 'disabled' : ''}>
                                     <i class="fa-solid fa-chevron-up"></i>
                                 </button>
                                 <button class="board-sort-btn" onclick="moveBoardOrder('${board.id}', 1)"
-                                    style="background:none; border:none; color:${isLast ? '#334155' : '#64748b'}; cursor:${isLast ? 'default' : 'pointer'}; font-size:0.7rem; padding:2px; opacity:${isLast ? '0.3' : '1'};"
+                                    style="background:none; border:none; color:${isLast ? '#64748b' : '#cbd5e1'}; cursor:${isLast ? 'default' : 'pointer'}; font-size:0.7rem; padding:2px; opacity:${isLast ? '0.6' : '1'};"
                                     ${isLast ? 'disabled' : ''}>
                                     <i class="fa-solid fa-chevron-down"></i>
                                 </button>
