@@ -1546,6 +1546,10 @@ reach_eval 20→**18** · xref 0. **기준선은 하나도 건드리지 않았�
 ## 작업 로그 (append-only · 최신이 위)
 > 형식: `### [YYYY-MM-DD HH:MM KST] 🟢착수 / ✅완료 — 제목` + 무엇을·어떻게·진행률·다음.
 
+### [2026-12-09 10:41 KST] ✅완료 — 이모지 정리 후속 — 달 이름 통일·개발 지침 §3-4·머지
+사용자 「추천대로 하고 머지하자」 → ①지도 아래 창(ocean_bottom_sheet4.js MOON_PHASES) 「그믐」→「삭(신월)」, 「그믐 직전」→「그믐달」(조석 화면 tide.js 와 같은 말. 두 화면의 경계값이 달라 중간 이름은 그대로) ②DEVELOPMENT_GUIDE.md §3-4 신설(화면 그림은 Font Awesome 아이콘, 이모지는 푸시·알림 제목·날씨·달·공지 반응·해역 제목에만, 글자 자리에는 태그를 넣지 않는다) ③origin/main(다른 작업 8건)을 이 가지에 합침 — HANDOFF 충돌 1곳은 양쪽 모두 살림. 검사: 이모지 반영 커밋 ac293a785 는 verify_all 전체 통과를 확인했다. 그 뒤 main 합치기 + 달 이름·문서 3파일에 대한 전체 검사는 돌리던 중 사용자 「바로머지해」 지시로 중단했다 — 중단 시점까지 스위트 82개 통과·실패 0, 나머지는 돌지 않았다(확인 못 함). node --check 통과.
+
+
 ### [2026-12-09 02:17 KST] ✅완료 — 이모지 → 아이콘 반영 (사용자 선택 109곳)
 사용자가 고르기 화면에서 내보낸 선택 v1 대로 반영. 앱 파일 28개(client/index2.html · seaZones.js · tide.js · js/forecast·ocean-map·typhoon·settings·onboarding·shared/ui · js/admin 9개 · js/push/alert_push.js · js/ai-chat/ai_chat.js)와 검사 11개를 고쳤다. 방식: HTML 로 그리는 자리는 Font Awesome 6.4 아이콘(<i class=fa-solid fa-이름 aria-hidden=true>), 버튼 글을 textContent 로 넣던 고정 글은 innerHTML 로(서버 값이 섞이면 esc), escalation.js·ui_modal.js 는 태그 글 금지 검사가 있어 요소를 만들어 붙임. 그대로 둔 것: 해역 제목·날씨·달·공지 반응(사용자 선택), 푸시·알림 제목과 서버 글, alert() 안내창 글 약 8곳, 입력칸 안내문, 「⚠수치검증」 방 이름(코드 열쇠)과 문장 속 ⚠ 표식, 관리자 푸시 카드의 시각변경·해제·격상·격하·태풍 표시(실제 푸시와 같게 — 발표 확성기·발효 경광등만 맞춤), station_briefing.js 「설정(⚙)」 1곳, zone_editor.html 1곳(아이콘 글꼴 없음). 확인: 로컬 서버 + Playwright 로 메인·부이 창·관리자 14개 탭과 하위 탭을 돌아 아이콘 태그가 글자로 샌 곳 0·스크립트 오류 0·남은 이모지는 그대로 둔 것뿐. verify_all 1차는 스위트 10개 14건 실패(전부 검사가 옛 이모지 글자·옛 캐시 번호를 기대) → 검사를 새 아이콘에 맞추고 2차 전체 통과(✅ 전체 검증 통과). 확인 못 한 것: 지도 위 태풍 중심 표시(태풍 자료 없음 — 같은 글꼴이 캔버스에 그려지는 것만 확인), AI 챗봇 관리자 방의 카드가 실제 자료로 뜬 모습 일부, 운영 배포. 상세는 client/js/admin/README.md 「이모지 → 아이콘 정리」. 해양지도 탭 아티팩트는 별도 세션(session_01S4bd5QEy3bhykN9yztsNXe)에 맡김. 다음: 사용자 지시 대기(머지 여부).
 
