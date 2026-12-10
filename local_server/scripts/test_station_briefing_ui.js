@@ -1635,12 +1635,14 @@ function makeBriefings() {
                 const box = document.getElementById('station-briefing-content');
                 window.StationBriefingRender.render(box, resp, { showSea: true, showLand: true, onLink: () => {} });
                 box.querySelectorAll('details').forEach((d) => { d.open = true; });
+                const shown0 = [...box.querySelectorAll('.sb-card')].filter((c) => !c.hidden).length;
+                box.querySelectorAll('[data-sb-more]').forEach((m) => { while (!m.disabled) m.click(); });   // [더 보기]를 끝까지 — 전부 펼친 높이로 잰다(2026-12-10 카드 2장 먼저)
                 await new Promise((res) => setTimeout(res, 700));
                 const body = document.getElementById('station-briefing-accordion-body'), nb = box.querySelector('.sb-notice').getBoundingClientRect(), bb = body.getBoundingClientRect();
                 const secs = [...box.querySelectorAll('.sb-sec-body')].map((e) => e.scrollHeight - e.clientHeight);
-                return { content: box.scrollHeight, bodyClient: body.clientHeight, bodyScroll: body.scrollHeight, maxH: getComputedStyle(body).maxHeight, notice: nb.bottom, bodyBottom: bb.bottom, secs, cards: box.querySelectorAll('.sb-card').length };
+                return { content: box.scrollHeight, bodyClient: body.clientHeight, bodyScroll: body.scrollHeight, maxH: getComputedStyle(body).maxHeight, notice: nb.bottom, bodyBottom: bb.bottom, secs, shown0, cards: [...box.querySelectorAll('.sb-card')].filter((c) => !c.hidden).length };
             });
-            assert.equal(r.cards, 20); assert.ok(r.content > 8000, '시험 자료가 옛 상한(8000px)을 넘어야 의미가 있다 — ' + r.content);
+            assert.equal(r.shown0, 4, '처음에는 칸마다 2장'); assert.equal(r.cards, 20, '[더 보기]를 끝까지 누르면 전부'); assert.ok(r.content > 8000, '시험 자료가 옛 상한(8000px)을 넘어야 의미가 있다 — ' + r.content);
             assert.equal(r.maxH, 'none'); assert.ok(r.bodyScroll <= r.bodyClient + 1, JSON.stringify(r)); assert.ok(r.notice <= r.bodyBottom + 1, JSON.stringify(r));
             assert.ok(r.secs.every((d) => d <= 1), '안쪽 칸도 잘리지 않음 ' + r.secs.join(','));
             // 접으면 기존처럼 0 으로
@@ -1706,7 +1708,7 @@ function makeBriefings() {
                         all: sec(k).querySelectorAll('.sb-card').length, panels: [...sec(k).querySelectorAll('[role="tabpanel"]')].map((p) => p.getAttribute('aria-labelledby') === document.getElementById(p.id.replace(/-p(\d+)$/, '-t$1')).id && document.getElementById(p.id.replace(/-p(\d+)$/, '-t$1')).getAttribute('aria-controls') === p.id),
                         overflowX: getComputedStyle(bar).overflowX, below: (() => { const cnt = sec(k).querySelector(k === 'sea' ? '.sb-timebar-wrap' : '.sb-sec-head'); return !!(cnt.compareDocumentPosition(bar) & Node.DOCUMENT_POSITION_FOLLOWING); })() }; };
                 out.colors = [0, 1, 2, 3].map((x) => rgb(R.colorOf(x)));
-                out.seaHead = head('sea'); out.landHead = head('land'); out.sea0 = tabs('sea'); out.land0 = tabs('land');
+                out.seaHead = head('sea'); out.landHead = head('land'); out.sea0 = tabs('sea'); out.land0 = tabs('land'); sec('sea').querySelector('[role="tabpanel"]:not([hidden]) [data-sb-more]').click(); out.seaAll = tabs('sea').shown;
                 out.common = { count: !sec('sea').querySelector('[data-sb-sea-count]') && !sec('land').querySelector('[data-sb-land-count]'), bar: sec('sea').querySelectorAll('.sb-slot').length, barShown: !!(sec('sea').querySelector('.sb-timebar') || {}).offsetParent };
                 // 누르기 — 관심 단추 → 관심 카드만(공통 줄·막대는 그대로)
                 sec('sea').querySelectorAll('[role="tab"]')[1].click(); out.sea1 = tabs('sea');
@@ -1740,7 +1742,7 @@ function makeBriefings() {
             assert.deepEqual(r.landHead.badges, ['경계 1', '주의 2', '관심 1'], '연안 — 경계 → 주의 → 관심(§11.10.16 단위 없음)'); assert.deepEqual(r.landHead.bg, [c3, c2, c1]);
             assert.ok(r.seaHead.noOverlap && r.seaHead.inside && r.landHead.noOverlap && r.landHead.inside, '360px 머리 — 제목·배지·꺾쇠 안 겹침 ' + JSON.stringify([r.seaHead, r.landHead]));
             assert.deepEqual([r.sea0.role, r.sea0.text, r.sea0.sel, r.sea0.tabIndex], ['tablist', ['주의 5', '관심 1'], ['true', 'false'], [0, -1]], '처음 = 가장 높은 단계(주의)');
-            assert.deepEqual(r.sea0.shown, ['주의해역1', '주의해역2', '주의해역3', '주의해역4', '주의해역5'], '주의 카드만 · 받은 순서 그대로'); assert.equal(r.sea0.all, 6, '카드는 모두 만들어 둔다(숨김만)');
+            assert.deepEqual(r.sea0.shown, ['주의해역1', '주의해역2'], '주의 카드만 · 받은 순서 그대로 · 처음 2장(2026-12-10)'); assert.deepEqual(r.seaAll, ['주의해역1', '주의해역2', '주의해역3', '주의해역4', '주의해역5'], '[더 보기] 뒤 — 주의 카드만 · 받은 순서 그대로'); assert.equal(r.sea0.all, 6, '카드는 모두 만들어 둔다(숨김만)');
             assert.deepEqual([r.sea0.bg, r.sea0.border], [[c2, 'rgba(0, 0, 0, 0)'], [c2, c1]], '고른 단추 = 단계 색 채움, 나머지 = 단계 색 테두리'); assert.ok(r.sea0.panels.every(Boolean) && r.sea0.below, 'tab↔tabpanel 연결 · 단추는 시간 막대 아래(검토 줄은 §11.10.16 에 없앰)');
             assert.deepEqual([r.common.count, r.common.barShown, r.common.bar > 0], [true, true, true], '「관할 해역 N칸 검토」·「관광지 N곳 검토」 줄 없음(§11.10.16) · 시간 막대는 그대로');
             assert.deepEqual([r.sea1.sel, r.sea1.shown, r.sea1.bg], [['false', 'true'], ['관심해역1'], ['rgba(0, 0, 0, 0)', c1]], '관심 단추 → 관심 카드만');
@@ -1750,7 +1752,7 @@ function makeBriefings() {
             assert.ok(r.w360.page <= 360 && r.w360.inside && r.land0.overflowX === 'auto', '360px 가로 넘침 없음 · 단추 줄은 가로 스크롤 ' + JSON.stringify(r.w360));
             assert.deepEqual([r.closed.open, r.closed.head.badges, r.closed.head.noOverlap], [false, ['주의 5', '관심 1'], true], '접은 머리에도 배지');
             assert.deepEqual([r.reSea, r.reLand], [['true', 'false'], ['true', 'false', 'false']], '다시 그리면 가장 높은 단계로');
-            assert.deepEqual(r.single, { tabs: false, badges: ['주의 5'], cards: 5, landBadges: false, landTabs: false }, '단계 하나 → 단추 없음 · 카드 없음 → 배지 없음');
+            assert.deepEqual(r.single, { tabs: false, badges: ['주의 5'], cards: 2, landBadges: false, landTabs: false }, '단계 하나 → 단추 없음(카드는 처음 2장) · 카드 없음 → 배지 없음');
             assert.deepEqual(r.seaOnly, { landBadges: false, seaTabs: true });
             await page.locator('#station-briefing-content [data-sb-sec="sea"]').screenshot({ path: path.join(SHOT, 'briefing_levels_sea_360.png') });
             await page.locator('#station-briefing-content [data-sb-sec="land"]').screenshot({ path: path.join(SHOT, 'briefing_levels_land_360.png') });
@@ -1827,6 +1829,41 @@ function makeBriefings() {
             await page.evaluate(() => window.StationBriefingRender.render(document.getElementById('station-briefing-content'), JSON.parse(JSON.stringify(window.StationBriefing._state.resp)), { showSea: true, showLand: true, onLink: () => {} }));
             await page.setViewportSize({ width: 412, height: 915 });
         });
+        await check('[2026-12-10 더 보기] 해상·연안 분석 카드 — 처음 2장 · [더 보기] 누를 때마다 3장씩(2→5→8→10) · 다 보이면 [더 보기] 꺼짐 · [모두 접기] 는 언제든 처음 2장으로(처음에는 꺼짐) · 두 단추 좌우 나란히 · 단계 단추마다 따로 셈 · 2장 이하면 단추 없음 · 단추를 눌러도 칸이 접히지 않음 · 360px 넘침 없음', async () => {
+            await page.setViewportSize({ width: 360, height: 780 });
+            const r = await page.evaluate(async ({ base, now }) => {
+                const R = window.StationBriefingRender, box = document.getElementById('station-briefing-content'), out = {};
+                const one = (src, rank, name) => Object.assign(JSON.parse(JSON.stringify(src)), { rank, word: { 1: '관심', 2: '주의', 3: '경계' }[rank], name });
+                const fx = JSON.parse(JSON.stringify(base)), s0 = base.sea.cards[0], l0 = base.land.cards[0];
+                fx.land.cards = Array.from({ length: 10 }, (_, i) => one(l0, 1, '곳' + (i + 1)));                                                   // 단계 하나 10장
+                fx.sea.cards = Array.from({ length: 6 }, (_, i) => one(s0, 2, '주의' + (i + 1))).concat([one(s0, 1, '관심1'), one(s0, 1, '관심2')]);   // 주의 6 · 관심 2
+                R.render(box, { ok: true, briefing: fx }, { now, showSea: true, showLand: true, onLink: () => {} });
+                const sec = (k) => box.querySelector('[data-sb-sec="' + k + '"]'); await new Promise((res) => setTimeout(res, 300)); out.open0 = sec('land').classList.contains('open');
+                const st = (host) => { const m = host.querySelector('[data-sb-more]'), f = host.querySelector('[data-sb-fold]');
+                    return [[...host.querySelectorAll('.sb-card')].filter((c) => !c.hidden).map((c) => c.querySelector('.sb-card-name').textContent).join(), m.textContent, m.disabled, f.disabled]; };
+                const L = sec('land'), lm = L.querySelector('[data-sb-more]'), lf = L.querySelector('[data-sb-fold]');
+                out.land = [st(L)]; for (let i = 0; i < 3; i++) { lm.click(); out.land.push(st(L)); } lm.click(); out.landExtra = st(L);
+                out.open = L.classList.contains('open');
+                const mb = lm.getBoundingClientRect(), fb = lf.getBoundingClientRect(), last = [...L.querySelectorAll('.sb-card')].pop().getBoundingClientRect();
+                out.row = { rows: L.querySelectorAll('[data-sb-more-row]').length, side: Math.abs(mb.top - fb.top) < 1 && mb.right <= fb.left, same: Math.abs(mb.width - fb.width) < 1, below: mb.top >= last.bottom - 1, fold: lf.textContent, page: document.documentElement.scrollWidth };
+                lf.click(); out.folded = st(L); lm.click(); lf.click(); out.folded2 = st(L);
+                // 해상 — 단계 단추마다 따로
+                const S = sec('sea'), panels = [...S.querySelectorAll('[role="tabpanel"]')];
+                out.sea = { rows: panels.map((p) => p.querySelectorAll('[data-sb-more-row]').length), p0: st(panels[0]) };
+                panels[0].querySelector('[data-sb-more]').click(); out.sea.p0b = st(panels[0]);
+                S.querySelectorAll('[role="tab"]')[1].click(); out.sea.p1 = [...panels[1].querySelectorAll('.sb-card')].filter((c) => c.offsetParent !== null).length;
+                S.querySelectorAll('[role="tab"]')[0].click(); out.sea.back = st(panels[0])[1];
+                return out;
+            }, { base: JSON.parse(JSON.stringify(B.h)), now: clock.now });
+            const n = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => '곳' + (a + i)).join();
+            assert.deepEqual(r.land, [[n(1, 2), '더 보기 (2/10)', false, true], [n(1, 5), '더 보기 (5/10)', false, false], [n(1, 8), '더 보기 (8/10)', false, false], [n(1, 10), '더 보기 (10/10)', true, false]], '2 → 5 → 8 → 10 · 다 보이면 [더 보기] 꺼짐 · 처음에는 [모두 접기] 꺼짐');
+            assert.deepEqual(r.landExtra, [n(1, 10), '더 보기 (10/10)', true, false], '꺼진 [더 보기]는 눌러도 그대로'); assert.deepEqual([r.open0, r.open], [true, true], '단추를 눌러도 칸이 접히지 않음(시험 화면은 칸이 처음부터 펼쳐져 있다)');
+            assert.deepEqual(r.row, { rows: 1, side: true, same: true, below: true, fold: '모두 접기', page: 360 }, '[더 보기] 왼쪽·[모두 접기] 오른쪽 · 같은 너비 · 마지막 카드 아래 · 360px');
+            assert.deepEqual([r.folded, r.folded2], [[n(1, 2), '더 보기 (2/10)', false, true], [n(1, 2), '더 보기 (2/10)', false, true]], '[모두 접기] → 처음 2장(끝에서도, 중간에서도)');
+            assert.deepEqual(r.sea, { rows: [1, 0], p0: ['주의1,주의2', '더 보기 (2/6)', false, true], p0b: ['주의1,주의2,주의3,주의4,주의5', '더 보기 (5/6)', false, false], p1: 2, back: '더 보기 (5/6)' }, '해상 — 단계마다 따로 셈 · 2장 이하 단계는 단추 없음 · 단계를 오가도 펼친 만큼 그대로');
+            await page.evaluate(() => window.StationBriefingRender.render(document.getElementById('station-briefing-content'), JSON.parse(JSON.stringify(window.StationBriefing._state.resp)), { showSea: true, showLand: true, onLink: () => {} }));
+            await page.setViewportSize({ width: 412, height: 915 });
+        });
         // ── §11.10.16 소절 추가 결정(2026-10-17): B 카드 상한 없음 · C 처음 펼침은 「총평과 권고」만 · D 「특별 상황」 칸 없음 ──
         await check('[§11.10.16-B] 카드 상한 없음 — 서버 규칙으로 해역 13·관광지 12(관심 이상) → 카드 13·12 · 머리 배지 수 = 단계 단추 수 = 그 단계 카드 수 = 단계별 전체 수 · 단추마다 그 단계 카드 전부', async () => {
             const inp = mapInputs(hallimInput()), r0 = inp.sea.regions[0], s0 = inp.land.spots[0];
@@ -1840,7 +1877,7 @@ function makeBriefings() {
                 R.render(box, { ok: true, briefing: bb }, { now, showSea: true, showLand: true, onLink: () => {} });
                 const one = (k) => { const sec = box.querySelector('[data-sb-sec="' + k + '"]'), tabs = [...sec.querySelectorAll('[role="tab"]')];
                     const badges = [...sec.querySelectorAll('[data-sb-sec-badges] .sb-chip')].map((c) => [Number(c.dataset.rank), c.textContent]);
-                    const per = tabs.length ? tabs.map((t) => { t.click(); return [t.textContent, [...sec.querySelectorAll('.sb-card')].filter((c) => c.offsetParent !== null).length]; }) : [['', [...sec.querySelectorAll('.sb-card')].length]];
+                    const per = tabs.length ? tabs.map((t) => { t.click(); sec.querySelectorAll('[data-sb-more]').forEach((m) => { while (!m.disabled) m.click(); }); return [t.textContent, [...sec.querySelectorAll('.sb-card')].filter((c) => c.offsetParent !== null).length]; }) : [['', [...sec.querySelectorAll('.sb-card')].length]];
                     return { badges, per, all: sec.querySelectorAll('.sb-card').length }; };
                 return { sea: one('sea'), land: one('land') };
             }, { bb, now: clock.now });
@@ -1848,7 +1885,7 @@ function makeBriefings() {
                 const w = want(cards), word = { 1: '관심', 2: '주의', 3: '경계' };
                 assert.equal(r[k].all, cards.length, k + ' 카드 전부 ' + r[k].all);
                 assert.deepEqual(r[k].badges, w.map(([rk, n]) => [rk, word[rk] + ' ' + n]), k + ' 머리 배지 수 = 단계별 카드 수');
-                if (w.length > 1) assert.deepEqual(r[k].per, w.map(([rk, n]) => [word[rk] + ' ' + n, n]), k + ' 단추마다 그 단계 카드 전부');
+                if (w.length > 1) assert.deepEqual(r[k].per, w.map(([rk, n]) => [word[rk] + ' ' + n, n]), k + ' 단추마다 그 단계 카드 전부([더 보기]를 끝까지 누른 뒤 — 2026-12-10)');
             }
             assert.equal(r.land.badges.reduce((a, [, t]) => a + Number(t.split(' ')[1]), 0), bb.land.attentionSpots, '연안 배지 합 = 관심 이상 전체 수');
             await page.evaluate(() => window.StationBriefingRender.render(document.getElementById('station-briefing-content'), JSON.parse(JSON.stringify(window.StationBriefing._state.resp)), { showSea: true, showLand: true, onLink: () => {} }));   // 되돌려 놓기(지금 밀집 now 포함 실제 응답)
@@ -2716,6 +2753,7 @@ function makeBriefings() {
             await draw20(G);
             const r = await L20.evaluate(() => {
                 const box = document.getElementById('sb20'), out = {};
+                box.querySelectorAll('[data-sb-more]').forEach((m) => { while (!m.disabled) m.click(); });   // 숨긴 카드는 자리를 잴 수 없다 — 전부 펼친 뒤
                 out.cards = [...box.querySelectorAll('[data-sb-card="sea"]')].map((c) => {
                     const row = [...c.querySelectorAll(':scope > .sb-row')].find((x) => /^\[사고현황/.test(x.querySelector('.sb-row-k').textContent)), line = row && row.nextElementSibling;
                     const k = row.querySelector('.sb-row-k').getBoundingClientRect(), lb = line.getBoundingClientRect(), rg = document.createRange(); rg.selectNodeContents(line); const lr = rg.getClientRects()[0];
