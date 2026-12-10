@@ -267,7 +267,7 @@ index.html 의 script 태그 순서를 따름 — 변경 금지 (번들러 없�
 - 코드: `ocean_cctv.js` 의 `window.CctvFavOnly`(isFavOnly·setFavOnly·favCount), 저장 열쇠 `seagnal_cctv_favonly_v1`, 알림 `cctv:favonly` / 메뉴 줄은 `ocean_menu.js` 의 `_cctvFavRowHTML`.
 
 ## 묶음 말풍선 + ★ 상시 표시 (2026-12-10, 사용자 요청)
-- CCTV 즐겨찾기 **개수 제한(3곳) 없음**. CCTV 를 켜면 아래 칩 줄은 비우고(위치 즐겨찾기 칩은 CCTV 를 끌 때만), ★ 한 CCTV 는 지도에 「★ 이름」으로 **언제나 하나씩** 보인다(묶이지 않음 · 조석 ★ 과 같다).
+- CCTV 즐겨찾기 **개수 제한(3곳) 없음**. 아래 칩 줄에는 CCTV 칩이 없다(칩 줄은 위치 즐겨찾기만 — **2026-12-11 부터 CCTV 를 켜도 위치 즐겨찾기 칩은 그대로 보인다**, 사용자 「조석, cctv와는 별개로 별도 칩이 하단에 생성되어야 함」), ★ 한 CCTV 는 지도에 「★ 이름」으로 **언제나 하나씩** 보인다(묶이지 않음 · 조석 ★ 과 같다).
 - ★ 아닌 CCTV 는 화면에서 가까우면(~~가로 92·세로 34~~ → 아래 「A안」에서 가로 120·세로 40 화면점) ~~「○○ 등 N개소」~~ → 「○○ 외 N」 묶음 말풍선. 누르면 그 묶음이 다 보이게 확대. 지도 최대 확대(15)에서는 묶지 않는다.
 - 격자 샘플러(OceanGridSampler)에는 더 이상 등록하지 않는다. 코드: `ocean_cctv.js` `_cctvRefresh` · `_cctvGroup`. 시험: `local_server/scripts/test_cctv_favcluster.js`.
 

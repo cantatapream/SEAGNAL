@@ -106,6 +106,17 @@ async function check(name, fn) { try { await fn(); console.log('✅', name); pas
       await setView(15); await page.waitForTimeout(600);
       assert.ok((await shown()).every(x => !x.g));
     });
+    await check('⑧ CCTV 를 켠 채로도 위치 즐겨찾기 칩은 아래 줄에 보인다(2026-12-11 사용자 「조석, cctv와는 별개로 별도 칩이 하단에」) — CCTV 칩은 없다 · 끄면 그대로 · 지우면 줄이 사라진다', async () => {
+      const bar = () => page.evaluate(() => { const b = document.getElementById('ocean-fav-bar'); return { on: document.body.classList.contains('ocean-cctv-on'), empty: b.classList.contains('empty'), display: getComputedStyle(b).display, chips: [...b.querySelectorAll('.ocean-fav-chip')].map(c => c.dataset.kind + ':' + c.querySelector('.chip-name').textContent) }; });
+      const r = await page.evaluate(() => window.oceanFav.locationAdd({ id: 'loc-t1', name: '시험지점', lat: 32.5, lon: 126.0 }));
+      assert.ok(r && r.ok, JSON.stringify(r));
+      assert.deepEqual(await bar(), { on: true, empty: false, display: 'flex', chips: ['location:시험지점'] }, 'CCTV 켬');
+      await page.evaluate(() => document.querySelector('#om-sidebar [data-om="sw"][data-id="cctv"]').click()); await page.waitForTimeout(500);
+      assert.deepEqual(await bar(), { on: false, empty: false, display: 'flex', chips: ['location:시험지점'] }, 'CCTV 끔');
+      await page.evaluate(() => document.querySelector('#om-sidebar [data-om="sw"][data-id="cctv"]').click()); await page.waitForTimeout(500);
+      await page.evaluate(() => window.oceanFav.locationRemoveById('loc-t1'));
+      assert.deepEqual(await bar(), { on: true, empty: true, display: 'none', chips: [] }, '지운 뒤');
+    });
     await check('화면 오류 없음', async () => { assert.deepEqual(errors, []); });
   } catch (e) { console.error('❌ 시험 준비 실패', e.message); fail++; }
   finally { if (browser) await browser.close(); if (server) server.close(); }
