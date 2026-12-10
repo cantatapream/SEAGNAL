@@ -72,6 +72,23 @@
     }
 
     /**
+     * 보낸 곳 이름표 HTML — 앱 · 모바일 웹 · PC 웹(사용자 확정 2026-12-10 「pc에서 1:1 문의준것과 휴대폰 웹 브라우져에서 문의준것
+     * 그리고 앱을 통해 문의준것에 대한 구분이 되었으면 좋겠는데 관리자 페이지에서」). 모르면(이 기능 전 글·옛 제보) 빈 글.
+     * 사용자 화면이 정해 보낸 값이라(report_user.js chatSource) 알아보기용일 뿐이다.
+     * 예: _sourceTag('app') → '<span …>📱 앱</span>' · _sourceTag(null) → ''
+     * @param {string|null} src 'app'|'mobile'|'pc' @param {boolean} [small] 말풍선 옆 작은 글씨 @returns {string}
+     * [연계] ← _rowHTML(목록 꼬리표) · _drawHead(정보 줄) · _msgHTML(사용자 말풍선 시각 옆) / 서버 routes/admin_chat.js SOURCES
+     */
+    function _sourceTag(src, small) {
+        const t = { app: ['fa-solid fa-mobile-screen-button', '앱', '#86efac', 'rgba(34,197,94,0.14)'],
+            mobile: ['fa-solid fa-globe', '모바일 웹', '#7dd3fc', 'rgba(56,189,248,0.14)'],
+            pc: ['fa-solid fa-desktop', 'PC 웹', '#c4b5fd', 'rgba(167,139,250,0.14)'] }[src];
+        if (!t) return '';
+        if (small) return `<span class="ac-src" data-ac-src="${src}" style="color:${t[2]};">${t[1]}</span>`;
+        return `<span class="ac-tag ac-src" data-ac-src="${src}" style="color:${t[2]};background:${t[3]};"><i class="${t[0]}"></i> ${t[1]}</span>`;
+    }
+
+    /**
      * 대화방 열쇠로 동그라미 색을 고른다(같은 사람은 늘 같은 색).
      * 예: _avatarColor('c3f1…') → '#7dd3fc'
      * @param {string} key @returns {string}
@@ -420,6 +437,8 @@
     function _rowHTML(r) {
         const name = _name(r), unread = r.unreadForAdmin > 0;
         const tags = [];
+        const src = _sourceTag(r.source);
+        if (src) tags.push(src);
         if (r.needsReply) tags.push('<span class="ac-tag" style="color:#fca5a5;background:rgba(239,68,68,0.12);">답장 필요</span>');
         if (r.status === 'closed') tags.push('<span class="ac-tag" style="color:#94a3b8;background:rgba(148,163,184,0.14);">종료</span>');
         if (r.blocked) tags.push('<span class="ac-tag" style="color:#fdba74;background:rgba(251,146,60,0.14);">차단</span>');
@@ -647,7 +666,7 @@
         const who = showName ? `<span style="font-size:11px;color:#94a3b8;padding-left:2px;">${_esc(_name({ nickname: st.nickname, deviceId: st.deviceId }))}</span>` : '';
         return `<div class="ac-m-u" data-seq="${Number(m.seq)}">
                 <div class="ac-col" style="align-items:flex-start;">${who}${topic}${text}${imgs}${gone}</div>
-                <span class="ac-meta">${_esc(time)}</span>
+                <span class="ac-meta">${_sourceTag(m.source, true)}<span>${_esc(time)}</span></span>
             </div>`;
     }
 
@@ -667,7 +686,7 @@
         if (data.createdAt) st.createdAt = data.createdAt;
         if (data.summary) st.summary = data.summary;
         const s = st.summary || {};
-        const sig = JSON.stringify([st.status, st.blocked, st.nickname, st.deviceId, s.topic, s.imageCount, s.messageCount, s.firstAt]);
+        const sig = JSON.stringify([st.status, st.blocked, st.nickname, st.deviceId, s.topic, s.source, s.imageCount, s.messageCount, s.firstAt]);
         if (sig !== st.metaSig) { st.metaSig = sig; _drawHead(); }
     }
 
@@ -701,6 +720,7 @@
         info.style.display = 'flex';
         info.innerHTML = `
             ${s.topic ? `<span style="padding:1px 8px;border-radius:999px;background:#fde68a;color:#1a1f2e;font-weight:700;font-size:11px;">${_esc(s.topic)}</span>` : ''}
+            ${_sourceTag(s.source)}
             <span>사진 ${Number(s.imageCount) || 0}장 · 메시지 ${Number(s.messageCount) || 0}개</span>
             <span style="margin-left:auto;color:${closed ? '#94a3b8' : '#86efac'};">${closed ? '종료됨 · 사용자가 다시 쓰면 열림' : '진행 중'}</span>`;
         const note = root.querySelector('.ac-block-note');

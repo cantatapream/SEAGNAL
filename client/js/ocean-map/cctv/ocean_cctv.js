@@ -55,6 +55,7 @@
     var _cctvAllFeatures = null;
     /** CCTV 토글 활성 상태 (true 면 마커 표시 중) */
     var _cctvActive = false;
+    var LS_CCTV_FAVONLY = 'seagnal_cctv_favonly_v1';   // 「★ 즐겨찾기만 보기」 저장 열쇠(조석 seagnal_tide_favonly_v1 과 같은 방식)
     var LS_CCTV_ON = 'seagnal_cctv_visible';   // 켬 상태 저장 열쇠(앱을 다시 열어도 그대로 — _restoreOn)
     /** click/pointermove 리스너 바인딩 여부 (1회) */
     var _mapHooksBound = false;
@@ -263,7 +264,8 @@
     //  Feature 는 ocean_buoy.js 의 OceanGridSampler 가 직접 전달하므로
     //  feature.get('features') 같은 cluster 래핑 없음.
     function _buildSingleStyle(feature) {
-        var name = feature.get('name') || '';
+        var name = (feature.get('isFav') ? '★ ' : '') + (feature.get('name') || '');
+        if (feature.get('cctvGroup')) return _buildGroupStyle(feature.get('gMain') || '', feature.get('gSub') || '');
         if (_cctvDown[feature.get('providerKey') + ':' + feature.get('cctvId')]) return _buildDownStyle(name);
         return [
             // [모바일 히트 영역 확장]
@@ -292,6 +294,70 @@
                 })
             })
         ];
+    }
+
+    var _grpImg = {}, _grpStyle = {};
+    /**
+     * 묶음 말풍선 그림 — 남색 알약 + 아래 꼬리 + 카메라 그림 + 「교암 외 11」. 같은 글은 한 번만 그린다.
+     * 조석 말풍선(흰 바탕·파란 테두리, tide_points_layer.js _bubble)과 헷갈리지 않게 어두운 바탕에 카메라 그림을 붙였다.
+     * [사용자 확정 2026-12-10] 「디자인 할 때 시안을 먼저 보여주고, 또한 기존 조석과 겹치지 않도록」 → 시안 5종 중 「a형이 좋겠어」
+     *   (시안: https://claude.ai/artifact/JFH113NPuoUyxiu1US8E3U)
+     * 예: _grpBubble('교암', ' 외 11') → {img: <canvas>, scale: 0.5, ax: 104, ay: 64}
+     * @param {string} main - 대표 CCTV 이름(굵게) @param {string} sub - ' 외 N'(가늘게)
+     * @returns {{img:HTMLCanvasElement, scale:number, ax:number, ay:number}} ax·ay = 꼬리 끝의 그림 안 자리(그림 화소)
+     * [연계] ← _buildGroupStyle
+     */
+    function _grpBubble(main, sub) {
+        var key = main + '|' + sub;
+        if (_grpImg[key]) return _grpImg[key];
+        var dpr = Math.min(3, Math.max(1, Math.round(window.devicePixelRatio || 1)));
+        var fam = '"Noto Sans KR","Apple SD Gothic Neo","Malgun Gothic",sans-serif', fMain = 'bold 12px ' + fam, fSub = '11px ' + fam;
+        var cv = document.createElement('canvas'), c = cv.getContext('2d');
+        c.font = fMain; var wm = c.measureText(main).width;
+        c.font = fSub; var ws = sub ? c.measureText(sub).width : 0;
+        var h = 24, r = 12, tail = 6, icon = 14, padL = 7, gap = 4, padR = 9, o = 2;   // o = 그림자 여백
+        // 말풍선 폭이 묶는 가로 간격을 넘으면 이웃 말풍선과 덮인다 → 이름 뒤를 「…」로 줄인다
+        var maxW = CCTV_GROUP_PX[0] - 2, fixedW = padL + icon + gap + ws + padR;
+        c.font = fMain;
+        while (main.length > 1 && fixedW + wm > maxW) { main = main.slice(0, -1); wm = c.measureText(main + '…').width; }
+        if (wm !== c.measureText(main).width) main += '…';
+        var w = Math.ceil(fixedW + wm), mx = w / 2;
+        cv.width = (w + o * 2) * dpr; cv.height = (h + tail + o * 2) * dpr;
+        c.scale(dpr, dpr); c.translate(o, o);
+        c.beginPath();
+        c.moveTo(r, 0); c.lineTo(w - r, 0); c.arc(w - r, r, r, -Math.PI / 2, Math.PI / 2);
+        c.lineTo(mx + 6, h); c.lineTo(mx, h + tail); c.lineTo(mx - 6, h);
+        c.lineTo(r, h); c.arc(r, r, r, Math.PI / 2, Math.PI * 1.5); c.closePath();
+        c.shadowColor = 'rgba(0,0,0,0.35)'; c.shadowBlur = 3; c.shadowOffsetY = 1;
+        c.fillStyle = '#1e293b'; c.fill();
+        c.shadowColor = 'transparent';
+        // 카메라 그림(24칸 기준 선 그림을 14로 줄여 그린다)
+        c.save(); c.translate(padL, (h - icon) / 2); c.scale(icon / 24, icon / 24);
+        c.strokeStyle = '#7dd3fc'; c.lineWidth = 2.4; c.lineCap = 'round'; c.lineJoin = 'round';
+        c.beginPath(); c.moveTo(3, 7); c.lineTo(17, 11); c.lineTo(15.4, 16.5); c.lineTo(2, 12.6); c.closePath(); c.stroke();
+        c.beginPath(); c.moveTo(17, 11); c.lineTo(21, 10); c.lineTo(21, 15); c.lineTo(16.4, 14); c.stroke();
+        c.beginPath(); c.moveTo(7, 15); c.lineTo(7, 19); c.lineTo(3, 19); c.stroke();
+        c.restore();
+        c.textBaseline = 'middle';
+        c.fillStyle = '#ffffff'; c.font = fMain; c.fillText(main, padL + icon + gap, h / 2 + 0.5);
+        if (sub) { c.fillStyle = '#cbd5e1'; c.font = fSub; c.fillText(sub, padL + icon + gap + wm, h / 2 + 0.5); }
+        return (_grpImg[key] = { img: cv, scale: 1 / dpr, ax: (o + mx) * dpr, ay: (o + h + tail) * dpr });
+    }
+
+    /**
+     * 묶음 말풍선 스타일 — 꼬리 끝이 묶음 자리를 가리킨다. 누르면 그 묶음이 보이게 확대한다(_handleCctvClick).
+     * 예: _buildGroupStyle('교암', ' 외 11') → [누름 영역, 말풍선]
+     * @param {string} main @param {string} sub @returns {ol.style.Style[]}
+     * [연계] ← _buildSingleStyle(피처의 gMain·gSub — _cctvRefresh 가 적는다) / → _grpBubble
+     */
+    function _buildGroupStyle(main, sub) {
+        var key = main + '|' + sub;
+        if (_grpStyle[key]) return _grpStyle[key];
+        var b = _grpBubble(main, sub);
+        return (_grpStyle[key] = [
+            new ol.style.Style({ image: new ol.style.Circle({ radius: 30, fill: new ol.style.Fill({ color: 'rgba(0,0,0,0.02)' }) }) }),
+            new ol.style.Style({ image: new ol.style.Icon({ img: b.img, scale: b.scale, anchor: [b.ax, b.ay], anchorXUnits: 'pixels', anchorYUnits: 'pixels' }) })
+        ]);
     }
 
     /**
@@ -414,6 +480,84 @@
     }
 
     // ──────────────────────────────────────────────────────────────
+    // 묶음 말풍선 (조석과 같은 방식 — 사용자 2026-12-10)
+    //  원문: 「즐겨찾기를 하였을 때 아래 쌓이는것이 아니라 조석처럼 클러스터 방식으로 표현하되 즐겨찾기가 되어있는 cctv는 조석과 마찬가지로 상시 떠있도록」
+    // ──────────────────────────────────────────────────────────────
+    var CCTV_GROUP_PX = [120, 40];  // 한 묶음이 차지하는 화면 크기(가로·세로 화면점). 말풍선(높이 30·폭 최대 118, _grpBubble)이 이 안에 들어가야 안 겹친다.
+                                    // 2026-12-10 실측(지도 화면 48장 = 확대 7~14 × 연안 6곳, 390점 폭): 조석과 같은 [92,34]·평균 자리 → 묶음 275개 중 47쌍 겹침 / [120,40]·첫 지점 자리·긴 이름 줄임 → 229개 중 0쌍
+    var CCTV_NOGROUP_ZOOM = 14.99;  // 지도 최대 확대(15)에서는 묶지 않는다(같은 자리 CCTV 가 갈라질 길이 없으므로)
+    var _cctvLastRes = null;
+
+    /** 이 CCTV 피처가 즐겨찾기인가(기관키까지 같아야 한다). 예: _cctvIsFavFeature(f) → true */
+    function _cctvIsFavFeature(f, favs) {
+        var id = String(f.get('cctvId')), pk = f.get('providerKey');
+        for (var i = 0; i < favs.length; i++) {
+            if (String(favs[i].id) === id && (!favs[i].providerKey || favs[i].providerKey === pk)) return true;
+        }
+        return false;
+    }
+
+    /**
+     * 화면에서 가까운 CCTV 끼리 묶는다(★ 는 빼고). 조석 groupPoints 와 같은 규칙 — 먼저 생긴 묶음의 첫 지점에서 가로·세로 화면점 안이면 한 묶음.
+     * 예: _cctvGroup([{x:0,y:0,f:a},{x:50,y:0,f:b}], 1) → [{items:[a,b], x:0, y:0, rep:(이름이 더 짧은 쪽)}]  (말풍선 자리 = 첫 지점 a)
+     * @param {Array<{x:number,y:number,f:ol.Feature}>} pts @param {number} res - 화면점 하나의 지도 길이 @returns {Array}
+     */
+    function _cctvGroup(pts, res) {
+        var gx = CCTV_GROUP_PX[0] * res, gy = CCTV_GROUP_PX[1] * res, out = [], cells = {};
+        pts.forEach(function (p) {
+            var cx = Math.floor(p.x / gx), cy = Math.floor(p.y / gy), g = null, i, j, k, arr;
+            for (i = -1; i <= 1 && !g; i++) for (j = -1; j <= 1 && !g; j++) {
+                arr = cells[(cx + i) + ':' + (cy + j)];
+                if (arr) for (k = 0; k < arr.length; k++) if (Math.abs(arr[k].sx - p.x) < gx && Math.abs(arr[k].sy - p.y) < gy) { g = arr[k]; break; }
+            }
+            if (g) { g.items.push(p); return; }
+            g = { sx: p.x, sy: p.y, items: [p] }; out.push(g);
+            (cells[cx + ':' + cy] = cells[cx + ':' + cy] || []).push(g);
+        });
+        // 말풍선은 묶음의 첫 지점(sx·sy)에 둔다 — 평균 자리에 두면 이웃 묶음 쪽으로 밀려 서로 덮였다(실측: 묶음 275개 중 47쌍).
+        // 첫 지점끼리는 가로 gx 또는 세로 gy 이상 떨어져 있으므로, 말풍선이 그 크기 안이면 겹치지 않는다.
+        // 대표 이름은 묶음 안에서 가장 짧은 것 — 말풍선 폭이 넉넉해 이름이 「…」로 잘리는 일이 드물다(CCTV 이름 436개 중 4분의 1이 7글자 넘음).
+        out.forEach(function (g) {
+            g.x = g.sx; g.y = g.sy; g.rep = g.items[0];
+            g.items.forEach(function (p) { if (String(p.f.get('name') || '').length < String(g.rep.f.get('name') || '').length) g.rep = p; });
+        });
+        return out;
+    }
+
+    /**
+     * 지금 축척에 맞게 지도에 올릴 CCTV 를 다시 정한다. ★ 는 언제나 하나씩, 나머지는 묶음 말풍선(또는 하나씩).
+     * 「즐겨찾기만 보기」면 ★ 만. 축척이 그대로면 하지 않는다(force 면 한다 — 즐겨찾기·켬 상태가 바뀔 때).
+     * @param {boolean} force @returns {void}
+     * [연계] ← _setCctvActive · map moveend · _renderFavBar(즐겨찾기 변경) · _cctvSetFavOnly / → _cctvDisplaySource
+     */
+    function _cctvRefresh(force) {
+        var map = window.getOceanMap && window.getOceanMap();
+        if (!map || !_cctvLayer || !_cctvDisplaySource) return;
+        var view = map.getView(), res = view.getResolution(), z = view.getZoom();
+        if (!force && res === _cctvLastRes) return;
+        _cctvLastRes = res;
+        var favs = _favCctv.items, favOnly = _cctvFavOnlyNow(), favF = [], rest = [];
+        (_cctvAllFeatures || []).forEach(function (f) {
+            var isFav = _cctvIsFavFeature(f, favs);
+            f.set('isFav', isFav, true);
+            if (isFav) favF.push(f); else if (!favOnly) { var c = f.getGeometry().getCoordinates(); rest.push({ x: c[0], y: c[1], f: f }); }
+        });
+        var out = [];
+        if (z >= CCTV_NOGROUP_ZOOM) rest.forEach(function (p) { out.push(p.f); });
+        else _cctvGroup(rest, res).forEach(function (g) {
+            if (g.items.length === 1) { out.push(g.rep.f); return; }
+            var rep = g.rep.f.get('name') || '', more = ' 외 ' + (g.items.length - 1);
+            out.push(new ol.Feature({
+                geometry: new ol.geom.Point([g.x, g.y]),
+                cctvGroup: g.items.map(function (p) { return p.f; }),
+                name: rep + more, gMain: rep, gSub: more   // 「교암 외 11」 — gMain 굵게, gSub 가늘게(_grpBubble)
+            }));
+        });
+        _cctvDisplaySource.clear();
+        _cctvDisplaySource.addFeatures(out.concat(favF));   // ★ 를 마지막에 그려 묶음 위에 둔다
+    }
+
+    // ──────────────────────────────────────────────────────────────
     // 마커 레이어 생성 (지연 생성: CCTV 버튼 처음 ON 시에만)
     // ──────────────────────────────────────────────────────────────
     //
@@ -440,20 +584,8 @@
         });
         map.addLayer(_cctvLayer);
 
-        // 격자 샘플러에 CCTV 등록 (부이/주요지점과 같은 grid 에서 경쟁)
-        if (window.OceanGridSampler && typeof window.OceanGridSampler.register === 'function') {
-            window.OceanGridSampler.register({
-                type: 'cctv',
-                getAll: function () { return _cctvAllFeatures || []; },
-                getVisible: function () { return _cctvActive; },
-                sink: _cctvDisplaySource
-            });
-            // attach 는 ocean_buoy.js 가 이미 했지만 안전하게 호출 (idempotent)
-            if (typeof window.OceanGridSampler.attach === 'function') {
-                window.OceanGridSampler.attach(map);
-            }
-            window.OceanGridSampler.refresh();
-        }
+        // [2026-12-10] 격자 샘플러에서 빠졌다 — 조석처럼 가까운 지점을 「○○ 외 N」 말풍선으로 묶고, ★ 한 곳은 묶지 않고 언제나 보인다(_cctvRefresh).
+        map.on('moveend', function () { if (_cctvActive) _cctvRefresh(false); });
 
         return _cctvLayer;
     }
@@ -599,6 +731,15 @@
         candidates.sort(function (a, b) { return a.dist - b.dist; });
         var f = candidates[0].feature;
 
+        // 묶음 말풍선 — 그 안의 CCTV 가 다 보이게 확대한다(영상 창은 열지 않는다)
+        var grp = f.get('cctvGroup');
+        if (grp) {
+            var ext = ol.extent.createEmpty();
+            grp.forEach(function (g) { ol.extent.extend(ext, g.getGeometry().getExtent()); });
+            map.getView().fit(ext, { padding: [80, 60, 120, 60], maxZoom: 15, duration: 350 });
+            return true;
+        }
+
         if (typeof window.showCctvPopup === 'function') {
             // [사용량] CCTV 아이콘 클릭으로 팝업이 켜질 때만 +1
             if (window.trackUsage) window.trackUsage('ocean.cctv_open');
@@ -667,19 +808,12 @@
             _cctvActive = true;
             document.body.classList.add('ocean-cctv-on');
             _loadCctvStatus();   // 안 나오는 곳 목록(금지 표시 마커) — 켤 때마다 새로 받는다
-            // 토글 상태 변경 → 격자 재샘플링 (CCTV 후보 풀 추가)
-            if (window.OceanGridSampler && typeof window.OceanGridSampler.refresh === 'function') {
-                window.OceanGridSampler.refresh();
-            }
+            _cctvRefresh(true);   // 묶음·★ 를 지금 축척으로 다시 정한다
             // [제거됨] 종전 CCTV ON 시만 표출되던 #ocean-cctv-notice-btn 은
             //          상시 노출 #ocean-info-btn (탭형 팝업) 으로 대체됨.
         } else {
             if (_cctvLayer) _cctvLayer.setVisible(false);
             _cctvActive = false;
-            // 토글 OFF → 격자 재샘플링 (CCTV 후보 풀 제거 → 부이/지명에 슬롯 양보)
-            if (window.OceanGridSampler && typeof window.OceanGridSampler.refresh === 'function') {
-                window.OceanGridSampler.refresh();
-            }
             document.body.classList.remove('ocean-cctv-on');
             // 열려있던 CCTV 영상 팝업도 함께 닫음 (사용자 요구: CCTV OFF 시 팝업 동기 닫힘)
             if (typeof window.closeCctvPopup === 'function') {
@@ -858,10 +992,10 @@
         };
     }
 
-    // CCTV 즐겨찾기 저장소 (변경 없음 — 최대 3개)
+    // CCTV 즐겨찾기 저장소 (2026-12-10 개수 제한 없앰 — 사용자 「선택하는대로 추가」)
     // item 구조: { id, cctvId, name, subtitle, providerKey, providerName,
     //              shareUrl, streamUrl, cnt, sensorName, cameraCount, obsName }
-    var _favCctv = _createFavStore('cctv_favorites_ocean_v1', 3);
+    var _favCctv = _createFavStore('cctv_favorites_ocean_v1', 9999);
 
     // 위치 즐겨찾기 저장소 (최대 6개 — 한 줄 3개 × 최대 2줄)
     // item 구조: { id, name, lat, lon, addedAt }
@@ -874,6 +1008,31 @@
     // (레이어가 아직 설치 전이면 _rerenderFavLocFeatures() 가 no-op,
     //  설치 시점에 _ensureFavLocLayer 가 다시 호출되어 반영됨)
     _rerenderFavLocFeatures();
+
+    // ── 즐겨찾기만 보기 (사용자 요청 2026-12-10 「cctv도 조석처럼 즐겨찾기한 곳만 보는 기능」) ──
+    //  조석(tide_points_layer.js)과 같은 규칙: 즐겨찾기 0곳이면 언제나 꺼진 것으로 본다(빈 지도 방지).
+    var _cctvFavOnlyFlag = null;
+    function _cctvFavOnlyNow() {
+        if (_cctvFavOnlyFlag === null) { try { _cctvFavOnlyFlag = localStorage.getItem(LS_CCTV_FAVONLY) === '1'; } catch (e) { _cctvFavOnlyFlag = false; } }
+        return _cctvFavOnlyFlag && _favCctv.items.length > 0;
+    }
+    /**
+     * 「즐겨찾기만 보기」를 켜거나 끈다. 즐겨찾기가 0곳이면 켜지지 않는다. 예: setFavOnly(true) → true / 0곳이면 false
+     * @param {boolean} v @returns {boolean} 바뀐 뒤 상태
+     * [연계] ← ocean_menu.js 「★ 즐겨찾기만 보기」 줄 · _renderFavBar(즐겨찾기가 바뀔 때) / → 격자 샘플러 다시 그림 + 메뉴에 'cctv:favonly' 알림
+     */
+    function _cctvSetFavOnly(v) {
+        _cctvFavOnlyFlag = !!v && _favCctv.items.length > 0;
+        try { localStorage.setItem(LS_CCTV_FAVONLY, _cctvFavOnlyFlag ? '1' : '0'); } catch (e) { /* 저장 못 해도 이번 화면은 동작 */ }
+        if (_cctvActive) _cctvRefresh(true);
+        try { window.dispatchEvent(new CustomEvent('cctv:favonly')); } catch (e2) { /* 옛 브라우저 */ }
+        return _cctvFavOnlyFlag;
+    }
+    window.CctvFavOnly = {
+        isFavOnly: _cctvFavOnlyNow,
+        setFavOnly: _cctvSetFavOnly,
+        favCount: function () { return _favCctv.items.length; }
+    };
 
     /**
      * CCTV 즐겨찾기: id 로 존재 여부 확인.
@@ -931,9 +1090,14 @@
      *  렌더 대상이 비어 있으면 .empty 클래스 추가 → CSS 에서 display:none
      */
     function _renderFavBar() {
+        // 즐겨찾기가 바뀌었다 — 「즐겨찾기만 보기」 중이면 지도를 다시 거르고, 마지막 ★ 을 지웠으면 전체 보기로 돌린다
+        if (_cctvFavOnlyFlag) _cctvSetFavOnly(_favCctv.items.length > 0);
+        else if (_cctvActive) _cctvRefresh(true);   // ★ 가 늘거나 줄었다 — 지도의 ★ 말풍선을 다시 정한다
         var bar = document.getElementById('ocean-fav-bar');
         if (!bar) return;
         bar.innerHTML = '';
+        // [2026-12-10] CCTV 즐겨찾기는 아래 칩 줄 대신 지도에 ★ 말풍선으로 언제나 보인다 — CCTV 가 켜져 있으면 칩 줄은 비운다
+        if (_cctvActive) { bar.classList.add('empty'); return; }
 
         var isCctv = _cctvActive;
         var items  = isCctv ? _favCctv.items : _favLocation.items;

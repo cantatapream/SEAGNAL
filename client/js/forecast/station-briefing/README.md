@@ -671,3 +671,9 @@ CSS 는 `<head>` 의 `risk_forecast.css` 다음.
 - 카드는 종전처럼 **모두 만들어 두고 숨기기만** 한다(`hidden`) — 서버 글·규칙 판·AI 입력은 그대로다. 다시 그리면 처음 2장으로 돌아간다.
 - 코드: `station_briefing_render.js` 의 `pagedCards`(← `levelTabs`) · 모양: `station_briefing.css` 의 `.sb-more-row`·`.sb-more-btn`.
 - 검사: `local_server/scripts/test_station_briefing_ui.js` 의 `[2026-12-10 더 보기]`. 카드 전부를 재는 옛 검사 넷(UI-A1 · §11.10.14→16 · §11.10.16-B · §11.10.22-UI)은 **[더 보기]를 끝까지 누른 뒤** 재도록 고쳤다.
+
+## 관리자 「AI 브리핑」 탭 — 끝난 결정 접기 · 정하실 것 요약 · 오류 머리줄 (2026-12-10 — 설계서 §11.10.76, 관리자 화면만)
+
+- 끝난 결정은 「끝난 결정 N건 — 눌러서 보기」 접힌 상자 안에 한 줄씩(「제목 → 답 · 결과 · 시각」, 누르면 전문). 열린 결정은 제목·실제 문장·추천만 보이고 배경·맞다면·아니다면은 「자세히」 안.
+- 「처리 안 된 오류」 머리줄 아래 「다음 자동 점검 오늘|내일 05:48 — …」 한 줄 — 자동 처리가 하루 한 번이라 낮에 생긴 오류는 다음 새벽까지 남는다는 것과 사장님 할 일이 있는지.
+- 시험: `test_station_briefing.js`(`decisionShort`·`nextAutofixText`) · `test_station_briefing_ui.js` 「[§11.10.62] 정하실 것」·누적 칸.
