@@ -55,6 +55,7 @@
     var _cctvAllFeatures = null;
     /** CCTV 토글 활성 상태 (true 면 마커 표시 중) */
     var _cctvActive = false;
+    var LS_CCTV_FAVONLY = 'seagnal_cctv_favonly_v1';   // 「★ 즐겨찾기만 보기」 저장 열쇠(조석 seagnal_tide_favonly_v1 과 같은 방식)
     var LS_CCTV_ON = 'seagnal_cctv_visible';   // 켬 상태 저장 열쇠(앱을 다시 열어도 그대로 — _restoreOn)
     /** click/pointermove 리스너 바인딩 여부 (1회) */
     var _mapHooksBound = false;
@@ -444,7 +445,11 @@
         if (window.OceanGridSampler && typeof window.OceanGridSampler.register === 'function') {
             window.OceanGridSampler.register({
                 type: 'cctv',
-                getAll: function () { return _cctvAllFeatures || []; },
+                getAll: function () {
+                    var all = _cctvAllFeatures || [];
+                    if (!_cctvFavOnlyNow()) return all;
+                    return all.filter(function (f) { return _cctvHas(f.get('cctvId')); });   // 즐겨찾기만 보기 — ★ 한 곳만 후보로
+                },
                 getVisible: function () { return _cctvActive; },
                 sink: _cctvDisplaySource
             });
@@ -875,6 +880,31 @@
     //  설치 시점에 _ensureFavLocLayer 가 다시 호출되어 반영됨)
     _rerenderFavLocFeatures();
 
+    // ── 즐겨찾기만 보기 (사용자 요청 2026-12-10 「cctv도 조석처럼 즐겨찾기한 곳만 보는 기능」) ──
+    //  조석(tide_points_layer.js)과 같은 규칙: 즐겨찾기 0곳이면 언제나 꺼진 것으로 본다(빈 지도 방지).
+    var _cctvFavOnlyFlag = null;
+    function _cctvFavOnlyNow() {
+        if (_cctvFavOnlyFlag === null) { try { _cctvFavOnlyFlag = localStorage.getItem(LS_CCTV_FAVONLY) === '1'; } catch (e) { _cctvFavOnlyFlag = false; } }
+        return _cctvFavOnlyFlag && _favCctv.items.length > 0;
+    }
+    /**
+     * 「즐겨찾기만 보기」를 켜거나 끈다. 즐겨찾기가 0곳이면 켜지지 않는다. 예: setFavOnly(true) → true / 0곳이면 false
+     * @param {boolean} v @returns {boolean} 바뀐 뒤 상태
+     * [연계] ← ocean_menu.js 「★ 즐겨찾기만 보기」 줄 · _renderFavBar(즐겨찾기가 바뀔 때) / → 격자 샘플러 다시 그림 + 메뉴에 'cctv:favonly' 알림
+     */
+    function _cctvSetFavOnly(v) {
+        _cctvFavOnlyFlag = !!v && _favCctv.items.length > 0;
+        try { localStorage.setItem(LS_CCTV_FAVONLY, _cctvFavOnlyFlag ? '1' : '0'); } catch (e) { /* 저장 못 해도 이번 화면은 동작 */ }
+        if (window.OceanGridSampler && typeof window.OceanGridSampler.refresh === 'function') window.OceanGridSampler.refresh();
+        try { window.dispatchEvent(new CustomEvent('cctv:favonly')); } catch (e2) { /* 옛 브라우저 */ }
+        return _cctvFavOnlyFlag;
+    }
+    window.CctvFavOnly = {
+        isFavOnly: _cctvFavOnlyNow,
+        setFavOnly: _cctvSetFavOnly,
+        favCount: function () { return _favCctv.items.length; }
+    };
+
     /**
      * CCTV 즐겨찾기: id 로 존재 여부 확인.
      * [사용] 팝업 헤더의 별 버튼 상태 판정 (그룹3 에서 활용)
@@ -931,6 +961,8 @@
      *  렌더 대상이 비어 있으면 .empty 클래스 추가 → CSS 에서 display:none
      */
     function _renderFavBar() {
+        // 즐겨찾기가 바뀌었다 — 「즐겨찾기만 보기」 중이면 지도를 다시 거르고, 마지막 ★ 을 지웠으면 전체 보기로 돌린다
+        if (_cctvFavOnlyFlag) _cctvSetFavOnly(_favCctv.items.length > 0);
         var bar = document.getElementById('ocean-fav-bar');
         if (!bar) return;
         bar.innerHTML = '';
