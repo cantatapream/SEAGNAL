@@ -126,6 +126,10 @@ function load(fetchImpl) {
         ok('다르면 다름 표 · 「다릅니다」 판정', /class="mk d">다름/.test(hd) && /class="bd-verdict diff">✖ 다릅니다/.test(hd) && !/같습니다/.test(hd));
         ok('견줄 특보 없음 · 기계가 견주지 않는 종류도 그렇게 적는다(같다·다르다로 보이지 않는다)', /견줄 특보가 지금 없습니다/.test(P.cmpHtml({ compare: cmp('none', null), units })) && /기계가 견주지 않는 종류/.test(P.cmpHtml({ compare: cmp('unknown', null), units })) && !/같습니다|다릅니다/.test(P.cmpHtml({ compare: cmp('none', null), units })));
         ok('구역이 넷 이상이면 「외 N곳」', /A, B 외 2곳/.test(P.cmpHtml({ compare: { says: 's', verdict: 'none', rows: ['A', 'B', 'C', 'D'].map((u) => ({ unit: u, now: '특보 없음', same: null })) }, units: [] })));
+        // 같은 통보문의 다른 건이 맡은 구역(rows[].other) — 사용자 2026-12-10(대구청 제12-31호): 「통보문 하나 안에 참고사항으로 3개가 들어가 있거든」
+        const ho = P.cmpHtml({ compare: { says: '해제 예정 → 11일 오전(09시~12시)', verdict: 'same', rows: [{ unit: 'A', now: '풍랑주의보 발효 중 · 해제 예정 11일 오전(09시~12시)', same: true }, { unit: 'B', now: '풍랑주의보 발효 중 · 해제 예정 12일 밤(21시~24시)', same: null, other: true }, { unit: 'C', now: '특보 없음', same: null }] }, units: [] });
+        ok('다른 건이 맡은 구역은 「다른 건」으로 적는다(「다름」이 아니다) · 견줄 것이 없는 구역의 「—」와 따로 묶인다', />다른 건<\/span>/.test(ho) && !/>다름</.test(ho) && (ho.match(/class="mk n"/g) || []).length === 2 && />—<\/span>/.test(ho), ho);
+        ok('서버가 other 를 안 주는 종전 자료는 종전대로 「—」', !/다른 건/.test(P.cmpHtml({ compare: cmp('none', null), units })));
         ok('서버가 비교 값을 안 주면 칸을 그리지 않는다 · HTML 이스케이프', P.cmpHtml({ units }) === '' && !/<script/.test(P.cmpHtml({ compare: { says: '<script>', verdict: 'diff', rows: [{ unit: '<script>', now: '<script>', same: false }] }, units: [] })));
         const item = { key: 'k', office: '부산청', ho: '제12-20호', inMs: 0, 종류: '해제예고변경', 해역표현: '남해동부앞바다', 근거문장: '문장', 까닭: 'c', state: '결정 대기', units: [], suggest: [] };
         const dh = P.detailHtml({ item, sections: [], units, compare: cmp('same', true) }, {});

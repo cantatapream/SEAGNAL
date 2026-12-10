@@ -343,6 +343,82 @@ const extend = W('제11-3호', '2026-11-14 17:00', { t1: '풍랑주의보 해제
         ok('#20 꼴이 깨진 결정 파일도 던진다', threw);
     }
 
+    console.log('E2. 한 문장에 해역마다 다른 시각 — 건마다 자기 구역만 자기 시각과 견준다(2026-12-10 대구청 제12-31호)');
+    //   사용자 2026-12-10: 「통보문 하나 안에 참고사항으로 3개가 들어가 있거든. … 지금 각각 연장하겠다고 나왔거든」
+    //   통보문 [내용] 칸에는 (1)(2)(3) 항목별 해제 예고가 있어 앱은 세 해역 모두 통보문대로였다. AI 도 사건 셋으로 제대로 나눴다(셋 다 검사 통과).
+    //   그런데 건마다 「문장에 나온 해역 전부」를 자기 시각 하나와 견줘 셋 다 「결정 대기」 → 「⚠ 통보문 확인 필요」가 나갔다(고치기 전 코드로는 ★ 문항이 실패한다).
+    {
+        const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bad2-')), file = path.join(dir, 'd.json'), stFile = path.join(dir, 'st.json');
+        const A = '경북북부앞바다', B = '동해남부북쪽안쪽먼바다', C = '동해남부북쪽바깥먼바다', AK = A + '중연안바다';
+        const TA = '11일 오전(09시~12시)', TB = '12일 늦은 오후(15시~18시)', TC = '12일 밤(21시~24시)';
+        const DG = (ho, tmIn, o) => Object.assign(W(ho, tmIn, o), { code: 'DG' + ho, office: '대구청' });
+        const first = DG('제12-28호', '2026-12-09 10:00', { t1: '풍랑주의보 발표', t2: `(1) 풍랑주의보 발표 : 동해남부앞바다(${A}), ${B}, ${C}`, t3: '(1) 풍랑주의보 발표 : 2026년 12월 09일 12시 00분', t4: '(1) 풍랑주의보 발표\n  o 해제 예고: 10일 밤(21시~24시)' });
+        const SENT = `o 오늘(10일) 밤으로 예고되었던 ${A}의 풍랑주의보 해제 예고를 ${TA}, ${B}의 풍랑주의보 해제 예고를 ${TB}, ${C}의 풍랑주의보 해제 예고를 ${TC}으로 연장합니다.`;
+        const ext = DG('제12-31호', '2026-12-10 16:00', { t1: '풍랑주의보 해제예고연장', t2: `(1) 풍랑주의보 연장 : 동해남부앞바다(${A})\n(2) 풍랑주의보 연장 : ${B}\n(3) 풍랑주의보 연장 : ${C}`,
+            t3: '(1) 풍랑주의보 연장 : 2026년 12월 10일 16시 00분\n(2) 풍랑주의보 연장 : 2026년 12월 10일 16시 00분\n(3) 풍랑주의보 연장 : 2026년 12월 10일 16시 00분',
+            t4: `(1) 풍랑주의보 연장\n  o 해제 예고: ${TA}\n(2) 풍랑주의보 연장\n  o 해제 예고: ${TB}\n(3) 풍랑주의보 연장\n  o 해제 예고: ${TC}`, other: SENT });
+        const bulletins = [first, ext], clock = K('2026-12-10 16:10'), inMs = K('2026-12-10 16:00') + 30e3;
+        const ev = (zone, after, o) => Object.assign({ 종류: '해제예고연장', 해역표현: zone, zones: zone ? [zone] : [], 시간_전: '오늘(10일) 밤', 시간_후: after, 근거문장: SENT.slice(2), 판정: '후보', 까닭: '검사 통과' }, o);
+        const three = () => [ev(A, TA), ev(B, TB), ev(C, TC)];
+        let events = three(), ho = '제12-31호';
+        const pushed = [];
+        const dz = D.createDecide({ file, now: () => clock, watch: { bulletins: () => bulletins }, ai: { entries: () => [{ ok: true, code: ext.code, office: '대구청', rpt: '6', ho, tmIn: ext.result.tmIn, inMs, at: 'x', events }], candidates: () => [] },
+            status: Object.assign({}, S, { read: () => JSON.parse(fs.readFileSync(stFile, 'utf8')) }), adminPush: async (t, b) => { pushed.push(t + ' ' + b); return { sent: 1, failed: 0 }; } });
+        const base = S.compute(bulletins, clock);
+        const put = (zones, more) => fs.writeFileSync(stFile, JSON.stringify(Object.assign({ zones, trails: base.trails, adminApplied: [], listsOkMs: clock, updatedAt: new Date(clock).toISOString() }, more)));
+        const alter = (u, clr) => { const z = JSON.parse(JSON.stringify(base.zones)); z[u].clr = clr; return z; };
+        put(base.zones);
+        ok('바탕: 앱(통보문 기준 상태)은 세 해역 모두 통보문대로 — 해역마다 해제 예정이 다르다', base.zones[A].clr === TA && base.zones[AK].clr === TA && base.zones[B].clr === TB && base.zones[C].clr === TC, [A, AK, B, C].map((u) => base.zones[u] && base.zones[u].clr));
+        const by = (zone) => dz.items().find((x) => x.해역표현 === zone);
+        const eq = (got, want) => JSON.stringify(got.slice().sort()) === JSON.stringify(want.slice().sort());   // 순서는 보지 않는다(관서 해역 목록 순서를 따른다)
+        let its = dz.items();
+        ok('★세 건 모두 「이미 반영됨」(종전: 셋 다 「결정 대기」)', its.length === 3 && its.every((x) => x.state === '이미 반영됨'), its.map((x) => x.해역표현 + '=' + x.state));
+        ok('건마다 다른 건이 맡은 구역을 others 로 뺀다 — 자기 구역(딸린 구역 포함)은 남는다', eq(by(A).others, [B, C]) && eq(by(B).others, [A, AK, C]) && eq(by(A).suggest, [A, AK]), [by(A).others, by(B).others, by(A).suggest]);
+        ok('관리자가 고를 수 있는 구역(units)은 줄이지 않는다 — 문장에 나온 해역 전부', [A, AK, B, C].every((u) => by(A).units.includes(u)) && by(A).units.length === 4, by(A).units);
+        await dz.notifyNew();   // 첫 회차 = 기준선
+        ho = '제12-32호'; const n1 = await dz.notifyNew();
+        ok('★그런 통보문으로는 관리자 푸시가 나가지 않는다(종전: 「확인 필요」 3통)', n1.sent === 0 && pushed.length === 0, [n1, pushed]);
+        ho = '제12-31호';
+        const cmp = dz.detail(by(A).key).compare, row = (u) => cmp.rows.find((r) => r.unit === u);
+        ok('화면 비교 칸: 자기 구역은 같음 · 다른 건의 구역은 견주지 않고 other 표시 · 판정 same', cmp.verdict === 'same' && row(A).same === true && row(AK).same === true && row(B).same === null && row(B).other === true && row(C).other === true && !('other' in row(A)), cmp);
+
+        // 맡은 구역이 실제로 다르면 — 그 건만 알린다
+        put(alter(B, '10일 밤(21시~24시)'));
+        its = dz.items();
+        ok('맡은 구역의 앱 시각이 통보문과 실제로 다르면 그 건만 「결정 대기」(나머지 둘은 「이미 반영됨」)', by(B).state === '결정 대기' && by(A).state === '이미 반영됨' && by(C).state === '이미 반영됨', its.map((x) => x.해역표현 + '=' + x.state));
+        ho = '제12-33호'; pushed.length = 0; const n2 = await dz.notifyNew(); ho = '제12-31호';
+        ok('그때 관리자 푸시는 그 건 하나(종전: 3통)', n2.sent === 1 && pushed.length === 1, [n2, pushed]);
+        ok('비교 칸 판정도 그 건은 diff', dz.detail(by(B).key).compare.verdict === 'diff' && dz.detail(by(A).key).compare.verdict === 'same');
+        put(alter(AK, '10일 밤(21시~24시)'));
+        ok('자기 큰 해역에 딸린 구역만 달라도 그 건은 「결정 대기」', by(A).state === '결정 대기' && by(B).state === '이미 반영됨', dz.items().map((x) => x.해역표현 + '=' + x.state));
+        put(base.zones);
+
+        // 넘기지 않는 경우 — 종전대로 전부 견준다(조용히 사라지지 않게)
+        events = [ev(A, TA), ev('', TB, { 해역표현: '먼바다', 판정: '확인필요', 까닭: '해역 표현을 규칙이 펼치지 못했다' })];
+        ok('다른 사건이 구역을 못 풀었으면 넘기지 않는다 — 이 건이 종전대로 그 구역도 견준다(「결정 대기」)', by(A).state === '결정 대기' && by(A).others.length === 0, [by(A).state, by(A).others]);
+        ok('자기 구역을 못 푼 건은 종전대로 문장의 해역 전부를 견준다(「결정 대기」 · others 없음)', by('먼바다').state === '결정 대기' && by('먼바다').others.length === 0 && by('먼바다').suggest.length === 0, [by('먼바다').state, by('먼바다').others]);
+        events = [ev(A, TA), ev(B, null, { 종류: '안내', 판정: '참고', 까닭: '자동으로 덧씌우지 않는 종류(기록만)' }), ev(C, TC)];
+        ok('자동 반영 종류가 아닌 사건(참고)은 구역을 맡지 않는다 — 이 건이 그 구역도 견준다', eq(by(A).others, [C]) && by(A).state === '결정 대기', [by(A).others, by(A).state]);
+        events = [ev(A, TA), ev(B, null, { 종류: '예비취소', 시간_전: null }), ev(C, TC)];
+        ok('견주는 것이 다른 종류(예비취소)는 해제 예정을 견주는 건의 구역을 가져가지 않는다', eq(by(A).others, [C]) && by(A).state === '결정 대기', [by(A).others, by(A).state]);
+        events = [ev(A, TA, { zones: [A, B] }), ev(B, TB), ev(C, TC)];
+        ok('두 건이 함께 맡은 구역은 둘 다 견준다 — 이 건 시각과 다르면 「결정 대기」', eq(by(A).others, [C]) && by(A).state === '결정 대기' && by(B).state === '이미 반영됨', [by(A).others, by(A).state, by(B).state]);
+
+        // 이미 덧씌워져 건이 되지 않는 사건 — 실제로 덧씌워진 구역만 넘긴다
+        events = [ev(A, TA), ev(B, TB, { zones: [B, C], 해역표현: `${B}, ${C}` })];
+        put(alter(C, TB), { aiApplied: [{ office: '대구청', ho: '제12-31호', unit: B, 종류: '해제예고연장', what: '해제 예고 → ' + TB }] });
+        its = dz.items();
+        ok('덧씌워진 사건은 건이 아니다 · 덧씌워진 구역만 넘기고, 덧씌워지지 않은 구역은 이 건이 종전대로 견준다', its.length === 1 && eq(its[0].others, [B]) && its[0].state === '결정 대기', its.map((x) => [x.해역표현, x.others, x.state]));
+        put(alter(C, TB), { aiApplied: [B, C].map((u) => ({ office: '대구청', ho: '제12-31호', unit: u, 종류: '해제예고연장', what: '해제 예고 → ' + TB })) });
+        its = dz.items();
+        ok('둘 다 덧씌워졌으면 둘 다 넘긴다 — 이 건은 자기 구역만 보고 「이미 반영됨」', its.length === 1 && eq(its[0].others, [B, C]) && its[0].state === '이미 반영됨', its.map((x) => [x.해역표현, x.others, x.state]));
+        put(base.zones);
+
+        // 사건이 하나뿐인 통보문은 종전과 같다
+        events = [ev(A, TA)];
+        ok('사건이 하나뿐이면 종전대로 문장의 해역 전부를 견준다(others 없음 → 「결정 대기」)', by(A).others.length === 0 && by(A).state === '결정 대기', [by(A).others, by(A).state]);
+    }
+
     console.log('F. 창구·연결');
     {
         const express = require('express'), http = require('http');

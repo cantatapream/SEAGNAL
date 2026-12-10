@@ -326,6 +326,10 @@ router.post('/api/push-custom', requireAdminOrInternal, async (req, res) => {
 
         let successCount = 0;
         let failCount = 0;
+        // [받은 사람 수 2026-12-10] successCount 는 「보낸 조각 수」다 — 긴 글을 (1/2)(2/2) 로 나눠 보내면 한 사람이 2로 세어진다.
+        //   발송 이력의 「○○명」은 사람 수여야 하므로 한 조각이라도 받은 기기를 따로 센다(같은 기기는 1).
+        //   없으면: 2026-12-10 16:05 해제 예정시각 연장이 두 조각으로 나가 이력에 「1284명」으로 적혔다(실제 받은 기기는 그 절반 남짓). 사용자 「왜 1300명에게 다나간거야?」
+        let sentUsers = 0;
         let deadSubscriptionsFound = false;
 
         // 배치 발송 (100명씩 끊어서 발송하여 메모리 절약)
@@ -495,6 +499,7 @@ router.post('/api/push-custom', requireAdminOrInternal, async (req, res) => {
 
                     // [로깅 컨텍스트] 토큰별·조각별 발송 결과 추적용 식별자.
                     const dbgTid = (isManualGroupSend && payload) ? (payload.templateId || 'group') : 'custom';
+                    let gotOne = false;   // 이 기기가 한 조각이라도 받았나(받은 사람 수 — 위 sentUsers)
 
                     if (user.type === 'fcm' && user.token) {
                         // [Lazy] 여기서 처음으로 firebase-admin 이 로딩되고 initializeApp 이 호출됨
@@ -514,6 +519,7 @@ router.post('/api/push-custom', requireAdminOrInternal, async (req, res) => {
                                 const r = await _sendFcmPart(admin, msg, { tok, tid: dbgTid, part: `${pi + 1}/${parts.length}` });
                                 if (r.ok) {
                                     successCount++;
+                                    gotOne = true;
                                 } else {
                                     failCount++;
                                     if (r.dead) {
@@ -539,6 +545,7 @@ router.post('/api/push-custom', requireAdminOrInternal, async (req, res) => {
                             const r = await _sendWebPushPart(webpush, user.subscription, pushPayload, { tok: ep, tid: dbgTid, part: `${pi + 1}/${parts.length}` });
                             if (r.ok) {
                                 successCount++;
+                                gotOne = true;
                             } else {
                                 failCount++;
                                 if (r.dead) {
@@ -549,6 +556,7 @@ router.post('/api/push-custom', requireAdminOrInternal, async (req, res) => {
                             }
                         }
                     }
+                    if (gotOne) sentUsers++;
                 } catch (e) {
                     failCount++;
                 }
@@ -613,7 +621,7 @@ router.post('/api/push-custom', requireAdminOrInternal, async (req, res) => {
                 title: histTitle,
                 content: histContent,
                 target: histTarget,
-                count: successCount,
+                count: sentUsers,   // 받은 기기 수(화면의 「○○명」) — 나눠 보낸 조각 수(successCount)가 아니다
                 status: 'sent',
                 type: req.body.type || 'manual',
                 tab: isManualGroupSend
@@ -635,13 +643,14 @@ router.post('/api/push-custom', requireAdminOrInternal, async (req, res) => {
 
         // [push_counter] 누적 카운터 증가 — history 500 한도 우회.
         try {
-            pushCounter.incrementSend(successCount || 0);
+            pushCounter.incrementSend(sentUsers || 0);   // 누적도 받은 기기 수로(push_counter.incrementSend 의 뜻 = 「도달한 수신자 수」)
         } catch (_e) { /* counter 실패 무시 */ }
 
         // [발송 요약] 성공/실패 집계 — 토큰별 상세는 위 [Push/send]·[Push/web] 로그 참조.
         console.log(`[Push/summary] tid=${isManualGroupSend && payload ? (payload.templateId || 'group') : 'custom'} success=${successCount} fail=${failCount}`);
 
-        res.json(historySaved ? { success: true, successCount, failCount } : { success: true, successCount, failCount, historySaved: false });
+        // successCount = 보낸 조각 수(종전 뜻 그대로 — 관리자 화면의 「성공: N건」) · sentUsers = 받은 기기 수(이력의 「○○명」)
+        res.json(historySaved ? { success: true, successCount, failCount, sentUsers } : { success: true, successCount, failCount, sentUsers, historySaved: false });
     } catch (e) {
         console.error('커스텀 푸시 발송 실패:', e);
         res.status(500).json({ error: e.message });

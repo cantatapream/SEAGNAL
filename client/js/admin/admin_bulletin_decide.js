@@ -442,6 +442,7 @@
     /**
      * ⓪통보문과 지금 앱 견주기 — 통보문이 말하는 것 / 지금 앱에 보이는 것(구역별 · 같음·다름 표) / 한 줄 판정.
      * 지금 상태와 같음 여부가 같은 구역은 한 줄로 묶고(이름 셋까지 · 넘으면 「외 N곳」), 견줄 구역을 먼저 보인다.
+     * 같은 통보문의 다른 건이 맡은 구역(rows[].other)은 「다른 건」으로 적는다 — 이 건이 견주지 않는 구역이다.
      * 예: cmpHtml({ compare:{ says:'해제 예정 → 8일 새벽(03~06시)', verdict:'same', rows:[{unit:'남해동부앞바다', now:'풍랑주의보 발효 중 · 해제 예정 8일 새벽(03시~06시)', same:true}] }, units:[…] })
      *     → 「통보문이 말하는 것 …」「지금 앱에 보이는 것 … 같음」「✔ 같습니다 …」이 든 상자 글. 서버가 compare 를 안 주면 ''.
      * @param {object} d GET …/item 응답  @returns {string} HTML
@@ -452,8 +453,8 @@
         var byUnit = {}; (d.units || []).forEach(function (u) { byUnit[u.unit] = u; });
         var groups = [], idx = {};
         (c.rows || []).forEach(function (r) {
-            var k = String(r.same) + '|' + r.now;
-            if (!(k in idx)) { idx[k] = groups.length; groups.push({ same: r.same, now: r.now, names: [] }); }
+            var k = String(r.same) + '|' + (r.other ? 'o' : '') + '|' + r.now;
+            if (!(k in idx)) { idx[k] = groups.length; groups.push({ same: r.same, other: !!r.other, now: r.now, names: [] }); }
             groups[idx[k]].names.push(shortUnit(byUnit[r.unit] || { unit: r.unit, isParent: true }));
         });
         groups.sort(function (a, b) { return (a.same === null ? 1 : 0) - (b.same === null ? 1 : 0); });
@@ -462,7 +463,8 @@
             + '<div class="bd-vs' + cls + '"><h5>통보문이 말하는 것</h5><div class="say">' + esc(c.says) + (c.was ? '<small>바뀌기 전 ' + esc(c.was) + '</small>' : '') + '</div>'
             + '<h5>지금 앱에 보이는 것</h5>'
             + (groups.length ? groups.map(function (g) {
-                var m = g.same === true ? ['s', '같음'] : g.same === false ? ['d', '다름'] : ['n', '—'];
+                //   「다른 건」 = 같은 통보문의 다른 건이 맡아 견주는 구역(서버 compareOf rows[].other) — 이 건의 시각과는 견주지 않는다(한 문장에 해역마다 다른 시각, 2026-12-10)
+                var m = g.same === true ? ['s', '같음'] : g.same === false ? ['d', '다름'] : g.other ? ['n', '다른 건'] : ['n', '—'];
                 var names = g.names.length > 3 ? g.names.slice(0, 2).join(', ') + ' 외 ' + (g.names.length - 2) + '곳' : g.names.join(', ');
                 return '<div class="row ' + m[0] + '"><span class="mk ' + m[0] + '">' + m[1] + '</span><span style="min-width:0"><b>' + esc(g.now) + '</b><small>' + esc(names) + '</small></span></div>';
             }).join('') : '<div class="bd-dim">구역이 없습니다.</div>')

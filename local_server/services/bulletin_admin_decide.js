@@ -166,13 +166,15 @@ function createDecide({ file = FILE, watch = require('./bulletin_watch'), ai = r
      * 예: compareOf({종류:'해제예고변경', 시간_후:'8일 새벽(03~06시)', units:['남해동부앞바다'], inMs}, zones, ms)
      *     → { says:'해제 예정 → 8일 새벽(03~06시)', was:null(바뀌기 전 시각 — AI 가 읽었을 때만), rows:[{ unit:'남해동부앞바다', now:'풍랑주의보 발효 중 · 해제 예정 8일 새벽(03시~06시)', same:true }], verdict:'same' }
      * rows[].same: true 같다 · false 다르다 · null 견줄 것이 없다(그 구역에 이 통보문으로 손댈 특보가 없다 — 건 상태 판정에서도 빠지는 구역).
+     * rows[].other: true = 같은 통보문의 다른 건이 맡은 구역(it.others — claimOf) · 이 건은 견주지 않는다(same:null). 화면은 「다른 건」으로 적는다.
      * verdict: 'same' 견줄 구역이 있고 전부 같다(= 건 상태 「이미 반영됨」과 같은 조건) · 'diff' 다른 구역이 있다 · 'none' 견줄 구역이 없다 · 'unknown' 자동 반영 종류가 아니라 기계가 견주지 않는다.
      * @param {object} it 건  @param {object} zones 지금 구역 상태  @param {number} ms 지금  @returns {{says:string, was:string|null, rows:Array, verdict:string}}
      * [연계] ← detail → 화면 admin_bulletin_decide.js cmpHtml · renderFoot(같으면 「조치 필요 없음」을 앞세운다)
      */
     function compareOf(it, zones, ms) {
         const says = it.종류 === '예비취소' ? '예비특보를 없앤다(취소)' : it.시간_후 ? `해제 예정 → ${it.시간_후}` : String(it.종류 || '');
-        const rows = it.units.map((u) => { const z = zones[u], lv = it.auto && isLive(it, z); return { unit: u, now: describe(z, ms), same: lv ? sameClr(it, z) : null }; });
+        const oth = new Set(it.others || []);
+        const rows = it.units.map((u) => { const z = zones[u], lv = it.auto && !oth.has(u) && isLive(it, z); const row = { unit: u, now: describe(z, ms), same: lv ? sameClr(it, z) : null }; if (oth.has(u)) row.other = true; return row; });
         const cmp = rows.filter((r) => r.same !== null);
         return { says, was: it.종류 !== '예비취소' && it.시간_후 && it.시간_전 ? it.시간_전 : null, rows, verdict: !it.auto ? 'unknown' : !cmp.length ? 'none' : cmp.every((r) => r.same) ? 'same' : 'diff' };
     }
@@ -187,6 +189,33 @@ function createDecide({ file = FILE, watch = require('./bulletin_watch'), ai = r
     }
 
     /**
+     * 사건 하나가 「자기 것」으로 맡은 구역 — AI 구역 판독이 고른 구역, 없으면 규칙이 풀어 본 구역(큰 해역이면 딸린 구역까지). 풀지 못한 사건은 [].
+     * 예: ownUnits({ zones:['경북북부앞바다'] }) → ['경북북부앞바다', '경북북부앞바다중연안바다']
+     * [연계] ← items(suggest — 화면이 처음 체크해 둘 구역) · claimOf
+     */
+    const ownUnits = (e) => { const zp = e.구역판독 || {}; return [...new Set((Array.isArray(zp.units) && zp.units.length ? zp.units : (e.zones || []).flatMap((p) => (LC.PARENTS.has(p) ? [p, ...LC.childrenOf(p)] : [p]))).map(norm))]; };
+    /** 견주는 것이 같은 종류끼리만 구역을 나눈다 — 예비취소는 예비특보를, 나머지 자동 반영 종류는 해제 예정 시각을 견준다. */
+    const famOf = (k) => (k === '예비취소' ? 'yebi' : 'clr');
+    /**
+     * 같은 통보문의 다른 사건(형제)이 「이 구역은 내가 견준다」고 맡은 구역 — 그 사건이 **스스로 건이 되어 실제로 견주는** 구역만이다(자기 구역 ∩ 자기 관련 구역).
+     *   사용자 2026-12-10: 「통보문 하나 안에 참고사항으로 3개가 들어가 있거든. … 지금 각각 연장하겠다고 나왔거든」 — 대구청 제12-31호 한 문장에 해역 셋·시각 셋.
+     *   AI 는 해역마다 사건을 따로 냈는데(셋 다 검사 통과), 건마다 「문장에 나온 해역 전부」를 자기 시각 하나와 견줘 셋 다 「다름」 → 「⚠ 통보문 확인 필요」가 잘못 나갔다(앱은 이미 통보문대로였다).
+     *   맡지 않는 사건: 자동 반영 종류가 아니다(참고 — 건이 되어도 기계가 견주지 않는다) · 판정이 후보·확인필요가 아니다 · 구역을 풀지 못했다([]).
+     *   이미 덧씌워져 건이 되지 않는 사건(items 의 applied)은 **실제로 덧씌워진 구역만** 맡는다 — 덧씌워지지 않은 나머지 구역은 아무 건도 견주지 않게 되므로 넘기지 않는다.
+     *   그래서: 관련 구역마다 「어느 건이 자기 시각과 견준다」 또는 「그 사건의 시각으로 이미 덧씌워졌다」 둘 중 하나가 늘 남는다.
+     * 예: claimOf({ office:'대구청', ho:'제12-31호' }, { 종류:'해제예고연장', 판정:'후보', zones:['경북북부앞바다'], 근거문장:'…', 해역표현:'경북북부앞바다' }, st) → ['경북북부앞바다', '경북북부앞바다중연안바다']
+     * @param {object} d 통보문 판독 한 건  @param {object} e 그 안의 사건  @param {object} st 지금 통보문 기준 상태(aiApplied)  @returns {string[]}
+     * [연계] ← items(it.others)
+     */
+    function claimOf(d, e, st) {
+        if (!AUTO.includes(e.종류) || (e.판정 !== '후보' && e.판정 !== '확인필요')) return [];
+        const own = ownUnits(e); if (!own.length) return [];
+        const rel = relatedUnits({ office: d.office, 근거문장: e.근거문장, 해역표현: e.해역표현 }).units, mine = own.filter((u) => rel.includes(u));
+        const hit = e.판정 === '후보' ? (st.aiApplied || []).filter((x) => x.office === d.office && x.ho === d.ho && x.종류 === e.종류 && (e.zones || []).some((u) => u === x.unit || parentOf(x.unit) === u)) : [];
+        return hit.length ? mine.filter((u) => hit.some((x) => x.unit === u)) : mine;
+    }
+
+    /**
      * 확인 필요 건 목록(최신 먼저). state: '결정 대기' | '결정함' | '지나감' | '이미 반영됨' | '반영 안 함' | '참고'.
      * 예: items() → [{ key:'KTKO…:ab12cd34ef', office:'대전청', ho:'제11-6호', 종류:'예비취소', 근거문장:'…', 까닭:'…', state:'결정 대기', units:[…] }]
      * @returns {Array<object>}
@@ -198,7 +227,8 @@ function createDecide({ file = FILE, watch = require('./bulletin_watch'), ai = r
         const out = [];
         for (const d of ai.entries()) {
             if (!d.ok) continue;
-            (d.events || []).forEach((e) => {
+            let claims = null;   // 이 통보문의 사건마다 맡은 구역(claimOf) — 건이 하나라도 생길 때만 푼다
+            (d.events || []).forEach((e, ei) => {
                 //   「후보」(검사 통과)인데 실제로는 덧씌워지지 않은 사건도 건으로 본다 — 같은 통보문의 본문이 그 구역을 적고 있으면 규칙이 이겨 덧씌워지지 않는데,
                 //   그대로 두면 관리자 목록에도 없어 아무 데도 안 보인다(독립 검토 2026-12-01). 덧씌워졌거나 이미 그 상태면 아래 판정에서 「지나감·이미 반영됨」으로 접힌다.
                 const applied = e.판정 === '후보' && (st.aiApplied || []).some((x) => x.office === d.office && x.ho === d.ho && x.종류 === e.종류 && (e.zones || []).some((u) => u === x.unit || parentOf(x.unit) === u));
@@ -206,8 +236,15 @@ function createDecide({ file = FILE, watch = require('./bulletin_watch'), ai = r
                 const it = { key: keyOfEvent(d, e), code: d.code, office: d.office, rpt: d.rpt, ho: d.ho, tmIn: d.tmIn, inMs: d.inMs, 종류: e.종류, 해역표현: e.해역표현, 시간_전: e.시간_전 || null, 시간_후: e.시간_후 || null, 근거문장: e.근거문장, 까닭: e.판정 === '후보' ? '검사는 통과했으나 덧씌워지지 않았다(그 구역의 근거가 같은 통보문이거나 더 새 통보문이다)' : e.까닭, auto: AUTO.includes(e.종류) };
                 const rel = relatedUnits(it); it.units = rel.units; it.guess = rel.guess;
                 //   suggest = 화면이 처음에 체크해 둘 구역 — AI 구역 판독이 고른 구역, 없으면 규칙이 풀어 본 구역(큰 해역이면 딸린 구역까지). 관련 구역 밖의 것은 뺀다. 없으면 빈 것(관리자가 직접 고른다).
-                { const zp = e.구역판독 || {}; const raw = (Array.isArray(zp.units) && zp.units.length ? zp.units : (e.zones || []).flatMap((p) => (LC.PARENTS.has(p) ? [p, ...LC.childrenOf(p)] : [p]))).map(norm);
-                  it.suggest = [...new Set(raw)].filter((u) => it.units.includes(u)); it.zoneAi = zp.결과 || null; }
+                it.suggest = ownUnits(e).filter((u) => it.units.includes(u)); it.zoneAi = (e.구역판독 || {}).결과 || null;
+                //   others = 같은 통보문의 다른 사건이 맡아 견주는 구역(이 건 자신이 맡은 구역은 빼지 않는다) — 이 건은 그 구역을 자기 시각과 견주지 않는다(claimOf 머리말).
+                //   이 건이 자기 구역을 하나도 못 풀었으면(suggest 가 빈 것) 종전대로 전부 견준다 — 어느 구역 이야기인지 모르는 건이 조용히 「지나감」으로 접히지 않게.
+                //   units(관리자가 고를 수 있는 구역)는 줄이지 않는다 — 판정에서만 뺀다.
+                if (it.auto && it.suggest.length) {
+                    claims = claims || d.events.map((x) => ({ fam: famOf(x.종류), units: claimOf(d, x, st) }));
+                    const taken = new Set(claims.filter((c, j) => j !== ei && c.fam === famOf(e.종류)).flatMap((c) => c.units));
+                    it.others = it.units.filter((u) => taken.has(u) && !it.suggest.includes(u));
+                } else it.others = [];
                 const mine = recs.filter((r) => r.key === it.key);
                 const dec = mine.filter((r) => r.type === 'decide' && !undone.has(r.id)).pop();
                 if (dec) { it.state = '결정함'; it.decision = { id: dec.id, at: dec.at, action: dec.action, units: dec.units, timeMs: dec.timeMs || null, timeText: dec.timeText || null, applied: (st.adminApplied || []).filter((x) => x.id === dec.id) }; }
@@ -215,7 +252,7 @@ function createDecide({ file = FILE, watch = require('./bulletin_watch'), ai = r
                 else if (!it.auto) it.state = '참고';
                 else {
                     // 이 건이 아직 손댈 수 있는 상태가 남아 있나 — 예비취소는 예비(다가오는 예비 포함), 그 밖은 정식 특보. 그 상태의 근거가 이 통보문보다 새것이면 새 통보문이 정리한 것이다.
-                    const live = it.units.map((u) => st.zones[u]).filter((z) => isLive(it, z));
+                    const live = it.units.filter((u) => !it.others.includes(u)).map((u) => st.zones[u]).filter((z) => isLive(it, z));
                     if (!live.length) it.state = '지나감';
                     else if (live.every((z) => sameClr(it, z))) it.state = '이미 반영됨';
                     else it.state = '결정 대기';
