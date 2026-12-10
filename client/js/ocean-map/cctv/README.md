@@ -260,3 +260,8 @@ index.html 의 script 태그 순서를 따름 — 변경 금지 (번들러 없�
 - 넣은 날 상태(작업 컴퓨터에서 실제 점검): 진도·묵호·모슬포 정상, **해운대 「File Not Found」 → 금지 표시**(사용자 「해운대도 넣고」 — 살아나면 보통 마커). 사진이 없는 곳이라 영상이 안 되면 창은 안내만 띄운다.
 - 검사: `test_cctv_status.js` N(지점 이름만 바꿔 묻기 · File Not Found=안 나옴 · 열쇠 못 받으면 모름 · 다른 꼴 주소로는 안 만듦) · E(17곳) — 42 PASS ·
   `test_cctv_relay.js` ⑪(진도 창 = 지점 이름만 바꾼 주소로 재생) — 11 PASS.
+
+## 즐겨찾기만 보기 (2026-12-10)
+- 전체 메뉴에서 CCTV 를 켜면 그 아래 「★ 즐겨찾기만 보기」 줄이 생긴다(조석과 같은 모양). 켜면 ★ 한 CCTV 만 지도에 나온다.
+- 즐겨찾기가 0곳이면 켜지지 않고 안내창만 뜬다. 켠 채 마지막 ★ 을 지우면 자동으로 전체 보기로 돌아간다.
+- 코드: `ocean_cctv.js` 의 `window.CctvFavOnly`(isFavOnly·setFavOnly·favCount), 저장 열쇠 `seagnal_cctv_favonly_v1`, 알림 `cctv:favonly` / 메뉴 줄은 `ocean_menu.js` 의 `_cctvFavRowHTML`.
