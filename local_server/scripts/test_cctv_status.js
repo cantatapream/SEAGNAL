@@ -37,7 +37,9 @@ const gmt = (msAgo) => new Date(NOW - msAgo).toUTCString();
 const H = 3600000, M = 60000;
 
 /** 가짜 fetch 응답. @param {number} status @param {string} [text] @param {?string} [lastModified] @returns {object} */
-const res = (status, text, lastModified) => ({ status, headers: { get: (k) => (k === 'last-modified' ? (lastModified || null) : null) }, text: async () => text || '' });
+const res = (status, text, lastModified, setCookie) => ({ status, headers: { get: (k) => (k === 'last-modified' ? (lastModified || null) : null), getSetCookie: () => setCookie || [] }, text: async () => text || '' });
+/** 부산 재생 허가증 응답(쿠키 둘) — NOW 기준 10분 뒤 만료. [연계] ← baseRules · D 부산 */
+const busanPermit = () => res(200, '{}', null, ['hls_md5=abc; Path=/play/hls/', 'hls_expires=' + Math.floor((NOW + 10 * M) / 1000) + '; Path=/play/hls/']);
 /** 주소 규칙표로 가짜 fetch 를 만든다 — 맞는 규칙이 없으면 「답 없음」(던진다). 부른 주소를 calls 에 남긴다. @param {Array<[RegExp, Function]>} rules @returns {Function} */
 function fakeFetch(rules) {
     const f = async (url, o) => { f.calls.push((o && o.method === 'HEAD' ? 'HEAD ' : '') + url); for (const [re, fn] of rules) if (re.test(url)) return fn(url); throw new Error('no response'); };
@@ -96,7 +98,7 @@ function fakeFetch(rules) {
         coastal: { type: 'image', items: [{ cctvId: 60 }, { cctvId: 55 }, { cctvId: 62, cameraCount: 2 }] },
         kbs: { type: 'iframe', items: [{ cctvId: 9986 }, { cctvId: 32003 }, { cctvId: 9957 }] },
         geoje: { type: 'hls', streamUrl: (id) => 'https://geoje.test/hls/' + id, items: [1, 2, 3, 4, 5, 6, 7, 8].map((n) => ({ cctvId: n })) },
-        busan: { type: 'iframe', items: [{ cctvId: 'A1,A2' }, { cctvId: 'B1,B2' }, { cctvId: 'C1' }] },
+        busan: { type: 'hls', items: [{ cctvId: 'A1,A2' }, { cctvId: 'B1,B2' }, { cctvId: 'C1' }] },
         seafog: { type: 'seafog', items: [{ cctvId: 9001, obsName: '대산항' }, { cctvId: 9002, obsName: '인천항' }] }
     };
     const seafogSource = () => ({ lastUpdated: new Date(NOW - 5 * M).toISOString(), stations: { '대산항': [{ imgDt: '2026-12-06 00:30' }], '인천항': [{ imgDt: '2026-12-05 12:00' }] } });
@@ -104,7 +106,7 @@ function fakeFetch(rules) {
         [/camera\/60_0/, () => res(200, '', gmt(2 * M))], [/camera\/55_0/, () => res(200, '', gmt(352 * H))],
         [/camera\/62_0/, () => res(200, '', gmt(100 * H))], [/camera\/62_1/, () => res(200, '', gmt(3 * M))],
         [/cctvShare\?cctvId=32003/, () => res(500, '페이지를 찾을 수 없습니다')], [/cctvShare\?cctvId=(\d+)/, (u) => res(200, KBS_PAGE(u.match(/cctvId=(\d+)/)[1]))],
-        [/play\/hls\/A1\//, () => res(404)], [/play\/hls\/A2\//, () => res(200, '#EXTM3U')],
+        [/hls\/session\.do/, busanPermit], [/play\/hls\/A1\//, () => res(404)], [/play\/hls\/A2\//, () => res(200, '#EXTM3U')],
         [/play\/hls\/B\d\//, () => res(404)], [/play\/hls\/C1\//, () => res(200, '#EXTM3U')]
     ];
     let snap, f;
@@ -158,6 +160,18 @@ function fakeFetch(rules) {
         const s2 = await S.createChecker({ fetchFn: f2, now: () => NOW, providers: { kbs: providers.kbs }, log() {} }).runOnce();
         assert.deepStrictEqual(Object.keys(s2.down).sort(), ['kbs:32003', 'kbs:9957']);
         assert.strictEqual(s2.down['kbs:9957'], '재생목록 404');
+    });
+    await check('D 재생목록 500 은 한 번 더 묻는다 — 일시 오류면 정상 · 계속이면 안 나옴 · 404 는 다시 묻지 않는다(남원어촌계 2026-12-09)', async () => {
+        let n500 = 0;
+        const fa = fakeFetch([[/hls\/session\.do/, busanPermit], [/play\/hls\/A1\//, () => (n500++ === 0 ? res(500) : res(200, '#EXTM3U'))], [/play\/hls\/A2\//, () => res(500)], [/play\/hls\/B1\//, () => res(404)], [/play\/hls\/B2\//, () => res(404)], [/play\/hls\/C1\//, () => res(200, '#EXTM3U')]]);
+        const sa = await S.createChecker({ fetchFn: fa, now: () => NOW, providers: { busan: providers.busan }, log() {}, retryMs: 0 }).runOnce();
+        assert.ok(!sa.down['busan:A1,A2'], '한 번 500 뒤 200 이면 정상');
+        assert.ok(sa.down['busan:B1,B2'], '404 는 안 나옴');
+        assert.strictEqual(fa.calls.filter((u) => /play\/hls\/B1\//.test(u)).length, 1, '404 는 한 번만 묻는다');
+        assert.strictEqual(fa.calls.filter((u) => /play\/hls\/A1\//.test(u)).length, 2, '500 은 두 번 묻는다');
+        const fb = fakeFetch([[/hls\/session\.do/, busanPermit], [/play\/hls\/C1\//, () => res(500)], [/play\/hls\/[AB]\d\//, () => res(200, '#EXTM3U')]]);
+        const sb = await S.createChecker({ fetchFn: fb, now: () => NOW, providers: { busan: providers.busan }, log() {}, retryMs: 0 }).runOnce();
+        assert.ok(sb.down['busan:C1'] && /500/.test(sb.down['busan:C1']), '두 번 다 500 이면 안 나옴');
     });
     await check('D 한 기관이 전부 거절(403) — 전부 모름, 목록에 안 든다(우리 서버가 막힌 날 전부 금지 표시가 되지 않게)', async () => {
         const f3 = fakeFetch([[/play\/hls\//, () => res(403)]]);

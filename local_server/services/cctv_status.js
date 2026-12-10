@@ -242,6 +242,7 @@ function khoaPathUrl(url, path) {
 function createChecker(opt = {}) {
     const fetchFn = opt.fetchFn || ((url, o) => fetch(url, o));
     const now = opt.now || Date.now;
+    const retryMs = opt.retryMs === undefined ? 3000 : opt.retryMs;   // 재생목록이 500대일 때 다시 묻기까지(시험은 0)
     const log = opt.log || console.log;
     let providers = opt.providers || null, seafogSource = opt.seafogSource || null;
     let state = { checkedAt: null, providers: {}, down: {}, stale: {} }, timer = null, first = null, running = null;
@@ -280,12 +281,26 @@ function createChecker(opt = {}) {
     async function ask(url, o = {}) {
         try {
             const r = await fetchFn(url, { method: o.method || 'GET', headers: { 'User-Agent': UA, ...(o.headers || {}) }, signal: AbortSignal.timeout(TIMEOUT_MS), redirect: 'follow' });
-            return { status: r.status, lastModified: r.headers && r.headers.get ? r.headers.get('last-modified') : null, text: o.text ? await r.text() : '' };
+            return { status: r.status, lastModified: r.headers && r.headers.get ? r.headers.get('last-modified') : null, text: o.text ? await r.text() : '',
+                setCookie: r.headers && typeof r.headers.getSetCookie === 'function' ? r.headers.getSetCookie() : [] };
         } catch (e) {
             const why = String((e && e.cause && (e.cause.code || e.cause.message)) || (e && (e.name || e.message)) || '알 수 없음');
             log('[cctv_status] 답 없음 — ' + url.replace(/^(https?:\/\/[^/]+).*/, '$1') + ' · ' + why);
             return { status: 0, lastModified: null, text: '', error: why };
         }
+    }
+
+    /**
+     * 재생목록을 묻는다 — 서버 오류(500대)는 한 번 더 묻는다(2026-12-09). 점검은 30분마다 한 번뿐이라 일시 오류 한 번이 30분 내내 금지 표시로 남았다
+     * (제주 남원어촌계: 점검은 「재생목록 500」, 같은 시각 이후 25번 물으면 전부 200). 404·403 은 다시 묻지 않는다 — 진짜 없는 것이다.
+     * 예: askPlaylist('https://…/s.m3u8', {text:true}) → 500 이면 retryMs 뒤 한 번 더 → 그 답
+     * @param {string} url @param {object} o - ask 와 같음 @returns {Promise<object>} [연계] ← checkHls · checkKbs · checkKhoa
+     */
+    async function askPlaylist(url, o) {
+        const r = await ask(url, o);
+        if (!(r && r.status >= 500 && r.status < 600)) return r;
+        if (retryMs > 0) await new Promise((ok) => setTimeout(ok, retryMs));
+        return ask(url, o);
     }
 
     /** 연안침식 한 지점(카메라가 여러 대면 하나라도 살아 있으면 ok). @param {object} item @returns {Promise<object>} */
@@ -297,11 +312,27 @@ function createChecker(opt = {}) {
         return mergeAny(out);
     }
 
-    /** 재생목록 주소 여럿(부산 다채널) 또는 하나(거제). @param {string[]} urls @returns {Promise<object>} */
-    async function checkHls(urls) {
+    /** 재생목록 주소 여럿(부산 다채널) 또는 하나(거제). @param {string[]} urls @param {object} [headers] - 부산 재생 허가증(Cookie) @returns {Promise<object>} */
+    async function checkHls(urls, headers) {
         const out = [];
-        for (const u of urls) out.push(judgePlaylist(await ask(u, { text: true })));
+        for (const u of urls) out.push(judgePlaylist(await askPlaylist(u, { text: true, headers })));
         return mergeAny(out);
+    }
+
+    let busanSess = null;
+    /**
+     * 부산 재생 허가증(쿠키) — 2026-12-08 부터 이게 있어야 영상 주소가 열린다(routes/cctv_relay.js busan 과 같은 방식). 한 번 받으면 만료 1분 전까지 쓴다.
+     * @returns {Promise<?string>} 'hls_md5=…; hls_expires=…' · 못 받으면 null [연계] ← checkItem busan
+     */
+    async function busanCookie() {
+        if (busanSess && busanSess.until > now()) return busanSess.cookie;
+        const r = await ask('https://safecity.busan.go.kr/api/hls/session.do', { method: 'POST', headers: { Origin: 'https://safecity.busan.go.kr' } });
+        if (r.status !== 200) return null;
+        const pick = (n) => { for (const c of r.setCookie || []) { const m = String(c).match(new RegExp('^' + n + '=([^;]+)')); if (m) return m[1]; } return null; };
+        const md5 = pick('hls_md5'), exp = pick('hls_expires');
+        if (!md5 || !exp) return null;
+        busanSess = { cookie: 'hls_md5=' + md5 + '; hls_expires=' + exp, until: Math.min(Number(exp) * 1000, now() + 540000) - 60000 };
+        return busanSess.cookie;
     }
 
     /**
@@ -321,7 +352,7 @@ function createChecker(opt = {}) {
         else if (req.status !== 200) stream = down('영상 주소 요청 ' + req.status);
         else {
             const u = (req.text.match(/https?:\/\/[^\s"'\\]+/) || [])[0];
-            stream = u ? judgePlaylist(await ask(u, { text: true, headers: { Referer: 'https://md.kbs.co.kr/' } })) : down('영상 주소 없음');
+            stream = u ? judgePlaylist(await askPlaylist(u, { text: true, headers: { Referer: 'https://md.kbs.co.kr/' } })) : down('영상 주소 없음');
         }
         return { ...ok(), stream };
     }
@@ -347,7 +378,7 @@ function createChecker(opt = {}) {
                 return null;
             })();
             const u = khoaPathUrl(await khoaKey, item.khoaPath);
-            const v = u ? judgePlaylist(await ask(u, { text: true })) : unknown('해양조사원 영상 주소(열쇠)를 못 받음');
+            const v = u ? judgePlaylist(await askPlaylist(u, { text: true })) : unknown('해양조사원 영상 주소(열쇠)를 못 받음');
             return { ...v, khoaVideo: v.state };
         }
         const r = await ask(prov.liveApi + encodeURIComponent(item.khoaCode), { text: true });
@@ -358,7 +389,7 @@ function createChecker(opt = {}) {
         else {
             let u = null;
             try { u = JSON.parse(r.text); } catch (e) { u = null; }
-            v = (typeof u === 'string' && /^https:\/\//.test(u)) ? judgePlaylist(await ask(u, { text: true })) : unknown('해양조사원 영상 주소 못 읽음');
+            v = (typeof u === 'string' && /^https:\/\//.test(u)) ? judgePlaylist(await askPlaylist(u, { text: true })) : unknown('해양조사원 영상 주소 못 읽음');
         }
         // khoaVideo: 영상 단계 결과 — checkProvider 가 「이번 바퀴에 영상 정상이 한 곳도 없으면 영상 때문의 down 은 버린다」에 쓴다.
         if (v.state === 'ok') return { ...v, khoaVideo: 'ok' };
@@ -374,7 +405,10 @@ function createChecker(opt = {}) {
         if (key === 'kbs') return checkKbs(item);
         if (key === 'kma_sea') return ask(KMA_API + '/kma/obs/vs/cctv/img?eng_cd=' + encodeURIComponent(item.engCd || '') + '&stn_id=' + encodeURIComponent(item.cctvId), { text: true }).then((r) => judgeKmaSea(r, now()));
         if (key === 'kma_bridge') return (bridgeList || (bridgeList = ask(KMA_API + '/kma/svc/bridge-cctv/list', { text: true }))).then((r) => judgeKmaBridge(r, item.cctvId, now()));
-        if (key === 'busan') return checkHls(String(item.cctvId).split(',').map((cd) => 'https://safecity.busan.go.kr:30443/play/hls/' + cd.trim() + '/index.m3u8'));
+        // 부산은 2026-12-08 부터 재생 허가증(쿠키)을 달아야 영상 주소가 열린다 — 허가증 없이 물으면 전부 403 이라 「고장」으로 잘못 나오므로 먼저 받는다(2026-12-09).
+        if (key === 'busan') return busanCookie().then((cookie) => cookie
+            ? checkHls(String(item.cctvId).split(',').map((cd) => 'https://safecity.busan.go.kr:30443/play/hls/' + cd.trim() + '/index.m3u8'), { Cookie: cookie })
+            : unknown('재생 허가증을 못 받음'));
         if (prov.type === 'hls' && typeof prov.streamUrl === 'function') {
             // 중계 주소(/api/cctv-relay/…)는 우리 서버 자신을 가리키니, 중계가 받는 원래 주소에 직접 묻는다(옹진·제주 — 2026-12-09)
             const u = prov.streamUrl(item.cctvId);

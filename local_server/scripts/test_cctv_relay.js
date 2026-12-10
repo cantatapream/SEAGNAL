@@ -202,9 +202,14 @@ const res = (status, body, headers = {}) => ({ status, headers: { get: (k) => he
         assert.strictEqual(P.ongjin.streamUrl('oj32'), '/api/cctv-relay/ongjin/live/32.stream/playlist.m3u8');
         const relay = T.createRelay({ fetchFn: async () => new Response('x') });
         for (const it of P.ongjin.items) {
-            const u = T.upstreamOf('ongjin', P.ongjin.streamUrl(it.cctvId).replace('/api/cctv-relay/ongjin', ''), '');
-            assert.ok(u && relay.permitted('ongjin', u), it.name);
+            const m = P.ongjin.streamUrl(it.cctvId).match(/^\/api\/cctv-relay\/(ongjinb?)(\/.*)$/);
+            const u = T.upstreamOf(m[1], m[2], '');
+            assert.ok(u && relay.permitted(m[1], u), it.name);
         }
+        assert.strictEqual(P.ongjin.streamUrl('oj100'), '/api/cctv-relay/ongjinb/live/100.stream/playlist.m3u8', '둘째 서버(.194) 카메라');
+        assert.strictEqual(R.upstreamOfRelay('/api/cctv-relay/ongjinb/live/100.stream/playlist.m3u8'), 'http://218.148.169.194:1935/live/100.stream/playlist.m3u8');
+        assert.strictEqual(P.ongjin.items.filter((i) => /ongjinb/.test(P.ongjin.streamUrl(i.cctvId))).length, 47, '둘째 서버 47곳(바다타임 지점별 화면 88곳 확인)');
+        assert.ok(!relay.permitted('ongjinb', T.upstreamOf('ongjinb', '/live/32.stream/playlist.m3u8', '')), '첫째 서버 카메라 번호는 둘째 서버로 받지 않는다');
         assert.strictEqual(T.allowed('ongjin', 'http://218.148.169.193/content/channelView.hu?cctv_idx=2'), null, '80번 포트(화면)는 거절');
         assert.ok(!relay.permitted('ongjin', T.upstreamOf('ongjin', '/live/32.stream/other.m3u8', '')), '재생목록에 안 나온 주소');
         assert.ok(!relay.permitted('ongjin', T.upstreamOf('ongjin', '/live/9999.stream/playlist.m3u8', '')), '목록에 없는 번호(독립 검토 2026-12-09)');
@@ -214,7 +219,7 @@ const res = (status, body, headers = {}) => ({ status, headers: { get: (k) => he
         const jl = '#EXTM3U\n#EXTINF:1.115,\n/media/api/v1/ts/84f5f51c_0\n';
         assert.strictEqual(T.rewritePlaylist('jeju', jl, 'http://59.8.86.94:8080/media/api/v1/hls/vurix/192871/100001/0/0').split('\n')[2], '/api/cctv-relay/jeju/media/api/v1/ts/84f5f51c_0', '제주 조각 주소를 중계로 바꾼다');
         assert.strictEqual(T.allowed('jeju', 'http://59.8.86.94:8080/other/x'), null, '제주 서버의 /media/api/v1/ 밖은 거절');
-        assert.strictEqual(T.entryPathsFromProviders().size, P.ongjin.items.length + P.jeju.items.length + P.jeju_etc.items.length);
+        assert.strictEqual(T.entryPathsFromProviders().size, P.ongjin.items.length + P.jeju.items.length + P.jeju_etc.items.length + P.busan.items.length);
         const ids = P.ongjin.items.map((i) => i.cctvId);
         assert.strictEqual(new Set(ids).size, 88, 'cctvId 겹침 없음');
     });
@@ -286,6 +291,17 @@ const res = (status, body, headers = {}) => ({ status, headers: { get: (k) => he
             await open('seafog', P.sf.find((i) => i.khoaCode === 'SF_0007'));
             await page.waitForTimeout(500);
             await page.evaluate(() => window.closeCctvPopup());
+            // 부산 카메라 2대 — 영상 둘이 위아래로 쌓인다(2026-12-09) · 한 대(2대 아님)는 영상 하나
+            await page.evaluate(() => window.closeCctvPopup());
+            const b2 = await page.evaluate(() => window.CCTV_PROVIDERS.busan.items.find((i) => i.cctvId.includes(',')));
+            await open('busan', b2);
+            const lay = await page.evaluate(() => { const v = ['cctv-modal-video', 'cctv-modal-video-2'].map((id) => document.getElementById(id)); return v.map((e) => e && e.getBoundingClientRect().top); });
+            assert.ok(lay[0] !== null && lay[1] !== null && lay[1] > lay[0], '둘째 영상이 첫째 아래: ' + lay);
+            await page.evaluate(() => window.closeCctvPopup());
+            const b1 = await page.evaluate(() => window.CCTV_PROVIDERS.busan.items.find((i) => !i.cctvId.includes(',')));
+            await open('busan', b1);
+            assert.ok(await page.evaluate(() => !!document.getElementById('cctv-modal-video') && !document.getElementById('cctv-modal-video-2')), '한 대 지점은 영상 하나');
+            await page.evaluate(() => window.closeCctvPopup());
             const gj = await page.evaluate(() => window.CCTV_PROVIDERS.geoje.items[0]);
             await open('geoje', gj);
             await page.waitForTimeout(3500);
@@ -293,6 +309,42 @@ const res = (status, body, headers = {}) => ({ status, headers: { get: (k) => he
             assert.ok(!after.seafog && after.video && after.text.includes(gj.name), JSON.stringify(after));
             assert.strictEqual(errs.length, 0, errs.join(' / '));
         } finally { await browser.close(); srv.close(); }
+    });
+
+    await check('⑫ 부산 재생 허가증(2026-12-09) — 부산시 주소로 허가증을 받아 쿠키로 달고 · 한 번만 받고 · 403 이면 새로 받아 한 번 더 · 목록 밖 번호는 404', async () => {
+        const P = new Function('window', fs.readFileSync(path.join(root, 'client/js/ocean-map/cctv/cctv1.js'), 'utf8') + '\n;return CCTV_PROVIDERS;')({});
+        assert.strictEqual(P.busan.type, 'hls');
+        assert.strictEqual(P.busan.streamUrl('00-800-0143,00-800-0144'), '/api/cctv-relay/busan/play/hls/00-800-0143/index.m3u8', '두 대 지점은 첫 번째');
+        const calls = []; let permits = 0, stale403 = true;
+        const fetchFn = async (url, o) => {
+            calls.push({ url, o });
+            if (/session\.do$/.test(url)) {
+                permits++;
+                const exp = Math.floor(Date.now() / 1000) + 600;
+                const h = new Headers(); h.append('set-cookie', 'hls_md5=m' + permits + '; Path=/play/hls/'); h.append('set-cookie', 'hls_expires=' + exp + '; Path=/play/hls/');
+                return new Response('{}', { status: 200, headers: h });
+            }
+            if (o.headers.Cookie && o.headers.Cookie.startsWith('hls_md5=m1') && stale403) { stale403 = false; return new Response('', { status: 403 }); }
+            return new Response('#EXTM3U\n#EXTINF:2,\nseg_1.ts\n', { status: 200, headers: { 'content-type': 'application/vnd.apple.mpegurl' } });
+        };
+        const relay = T.createRelay({ fetchFn });
+        const cam = P.busan.items[0].cctvId.split(',')[0];
+        const u = T.upstreamOf('busan', '/play/hls/' + cam + '/index.m3u8', '');
+        assert.ok(u && relay.permitted('busan', u));
+        const r = await relay.handle('busan', u);
+        assert.strictEqual(r.status, 200);
+        assert.ok(r.body.toString().includes('/api/cctv-relay/busan/play/hls/' + cam + '/seg_1.ts'), '조각 주소도 중계로');
+        assert.strictEqual(permits, 2, '403 을 받으면 허가증을 새로 받는다');
+        const sess = calls.find((c) => /session\.do$/.test(c.url));
+        assert.strictEqual(sess.o.method, 'POST'); assert.strictEqual(sess.o.headers.Origin, 'https://safecity.busan.go.kr');
+        const last = calls[calls.length - 1];
+        assert.ok(/^hls_md5=m2; hls_expires=\d+$/.test(last.o.headers.Cookie), last.o.headers.Cookie);
+        await relay.handle('busan', T.upstreamOf('busan', '/play/hls/' + cam + '/index.m3u8', ''));
+        assert.strictEqual(permits, 2, '허가증은 만료 전까지 다시 받지 않는다');
+        assert.ok(!relay.permitted('busan', T.upstreamOf('busan', '/play/hls/00-800-9999/index.m3u8', '')), '목록 밖 번호');
+        assert.strictEqual(T.allowed('busan', 'https://safecity.busan.go.kr/api/hls/session.do'), null, '30443 밖(허가증 주소)은 중계하지 않는다');
+        const jeju = T.createRelay({ fetchFn: async (url, o) => { assert.ok(!o.headers.Cookie, '다른 기관에는 쿠키를 달지 않는다'); return new Response('x', { status: 200 }); } });
+        await jeju.handle('jeju', new URL(J + 'a.ts'));
     });
 
     console.log(`\n${pass} PASS / ${fail} FAIL`);
