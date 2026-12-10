@@ -51,6 +51,23 @@
     }
 
     /**
+     * 어디서 보내는지 — 관리자 화면 이름표(앱 · 모바일 웹 · PC 웹)용(사용자 확정 2026-12-10).
+     * 앱 = 우리 안드로이드 앱 안(Capacitor 가 「진짜 앱」이라고 알려 준다 — 브라우저 정보만으로는 앱 안 화면과 카카오톡 같은 다른 앱 안 브라우저를 못 가른다).
+     * 모바일 = 휴대폰·태블릿 브라우저(브라우저 정보에 Android·iPhone·iPad·Mobile, 또는 손가락 화면인 Mac 꼴 = 아이패드). 그 밖은 PC.
+     * 예: chatSource() → 'app' | 'mobile' | 'pc'
+     * @returns {'app'|'mobile'|'pc'}
+     * [연계] → sendMessage(FormData source) → 서버 routes/admin_chat.js SOURCES · 관리자 화면 admin/admin_chat.js _sourceTag
+     */
+    function chatSource() {
+        const cap = window.Capacitor;
+        if (cap && typeof cap.isNativePlatform === 'function' && cap.isNativePlatform()) return 'app';
+        const ua = navigator.userAgent || '';
+        if (/Android|iPhone|iPad|iPod|Mobile/i.test(ua)) return 'mobile';
+        if (/Macintosh/i.test(ua) && (navigator.maxTouchPoints || 0) > 1) return 'mobile';   // 아이패드는 Mac 처럼 자기를 밝힌다
+        return 'pc';
+    }
+
+    /**
      * 이 기기의 대화방 비밀 열쇠 — 처음 한 번 무작위로 만들어 이 기기 브라우저에만 둔다(사용자 확정 2026-12-08).
      * 기기 번호만으로는 남의 대화방이 열렸다. 서버는 이 열쇠의 해시만 저장하고, 방에 처음 들어온 기기의 열쇠를 그 방 열쇠로 삼는다.
      * 예: getChatSecret() → 'k3J…'(43자, 늘 같은 값)
@@ -796,6 +813,7 @@
             fd.append('nickname', typeof getOrCreateNickname === 'function' ? getOrCreateNickname() : '');
             fd.append('text', text);
             fd.append('topic', chat.topic || '');
+            fd.append('source', chatSource());   // 관리자 화면 이름표(앱·모바일 웹·PC 웹)
             chat.photos.forEach(function (p, i) { fd.append('images', p.blob, 'photo' + (i + 1) + '.jpg'); });
 
             const res = await fetch(CONFIG.API_BASE + '/api/admin-chat/messages', { method: 'POST', body: fd, headers: chatHeaders() });

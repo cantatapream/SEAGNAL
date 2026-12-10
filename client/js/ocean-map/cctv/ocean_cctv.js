@@ -267,7 +267,7 @@
     //  feature.get('features') 같은 cluster 래핑 없음.
     function _buildSingleStyle(feature) {
         var name = (feature.get('isFav') ? '★ ' : '') + (feature.get('name') || '');
-        if (feature.get('cctvGroup')) return _buildGroupStyle(name);
+        if (feature.get('cctvGroup')) return _buildGroupStyle(feature.get('gMain') || '', feature.get('gSub') || '');
         if (_cctvDown[feature.get('providerKey') + ':' + feature.get('cctvId')]) return _buildDownStyle(name);
         return [
             // [모바일 히트 영역 확장]
@@ -298,24 +298,68 @@
         ];
     }
 
+    var _grpImg = {}, _grpStyle = {};
     /**
-     * 묶음 말풍선 — 「○○ 등 N개소」 (조석 묶음 말풍선과 같은 느낌). 누르면 그 묶음이 보이게 확대한다(_handleCctvClick).
-     * @param {string} text @returns {ol.style.Style[]}
+     * 묶음 말풍선 그림 — 남색 알약 + 아래 꼬리 + 카메라 그림 + 「교암 외 11」. 같은 글은 한 번만 그린다.
+     * 조석 말풍선(흰 바탕·파란 테두리, tide_points_layer.js _bubble)과 헷갈리지 않게 어두운 바탕에 카메라 그림을 붙였다.
+     * [사용자 확정 2026-12-10] 「디자인 할 때 시안을 먼저 보여주고, 또한 기존 조석과 겹치지 않도록」 → 시안 5종 중 「a형이 좋겠어」
+     *   (시안: https://claude.ai/artifact/JFH113NPuoUyxiu1US8E3U)
+     * 예: _grpBubble('교암', ' 외 11') → {img: <canvas>, scale: 0.5, ax: 104, ay: 64}
+     * @param {string} main - 대표 CCTV 이름(굵게) @param {string} sub - ' 외 N'(가늘게)
+     * @returns {{img:HTMLCanvasElement, scale:number, ax:number, ay:number}} ax·ay = 꼬리 끝의 그림 안 자리(그림 화소)
+     * [연계] ← _buildGroupStyle
      */
-    function _buildGroupStyle(text) {
-        return [
+    function _grpBubble(main, sub) {
+        var key = main + '|' + sub;
+        if (_grpImg[key]) return _grpImg[key];
+        var dpr = Math.min(3, Math.max(1, Math.round(window.devicePixelRatio || 1)));
+        var fam = '"Noto Sans KR","Apple SD Gothic Neo","Malgun Gothic",sans-serif', fMain = 'bold 12px ' + fam, fSub = '11px ' + fam;
+        var cv = document.createElement('canvas'), c = cv.getContext('2d');
+        c.font = fMain; var wm = c.measureText(main).width;
+        c.font = fSub; var ws = sub ? c.measureText(sub).width : 0;
+        var h = 24, r = 12, tail = 6, icon = 14, padL = 7, gap = 4, padR = 9, o = 2;   // o = 그림자 여백
+        // 말풍선 폭이 묶는 가로 간격을 넘으면 이웃 말풍선과 덮인다 → 이름 뒤를 「…」로 줄인다
+        var maxW = CCTV_GROUP_PX[0] - 2, fixedW = padL + icon + gap + ws + padR;
+        c.font = fMain;
+        while (main.length > 1 && fixedW + wm > maxW) { main = main.slice(0, -1); wm = c.measureText(main + '…').width; }
+        if (wm !== c.measureText(main).width) main += '…';
+        var w = Math.ceil(fixedW + wm), mx = w / 2;
+        cv.width = (w + o * 2) * dpr; cv.height = (h + tail + o * 2) * dpr;
+        c.scale(dpr, dpr); c.translate(o, o);
+        c.beginPath();
+        c.moveTo(r, 0); c.lineTo(w - r, 0); c.arc(w - r, r, r, -Math.PI / 2, Math.PI / 2);
+        c.lineTo(mx + 6, h); c.lineTo(mx, h + tail); c.lineTo(mx - 6, h);
+        c.lineTo(r, h); c.arc(r, r, r, Math.PI / 2, Math.PI * 1.5); c.closePath();
+        c.shadowColor = 'rgba(0,0,0,0.35)'; c.shadowBlur = 3; c.shadowOffsetY = 1;
+        c.fillStyle = '#1e293b'; c.fill();
+        c.shadowColor = 'transparent';
+        // 카메라 그림(24칸 기준 선 그림을 14로 줄여 그린다)
+        c.save(); c.translate(padL, (h - icon) / 2); c.scale(icon / 24, icon / 24);
+        c.strokeStyle = '#7dd3fc'; c.lineWidth = 2.4; c.lineCap = 'round'; c.lineJoin = 'round';
+        c.beginPath(); c.moveTo(3, 7); c.lineTo(17, 11); c.lineTo(15.4, 16.5); c.lineTo(2, 12.6); c.closePath(); c.stroke();
+        c.beginPath(); c.moveTo(17, 11); c.lineTo(21, 10); c.lineTo(21, 15); c.lineTo(16.4, 14); c.stroke();
+        c.beginPath(); c.moveTo(7, 15); c.lineTo(7, 19); c.lineTo(3, 19); c.stroke();
+        c.restore();
+        c.textBaseline = 'middle';
+        c.fillStyle = '#ffffff'; c.font = fMain; c.fillText(main, padL + icon + gap, h / 2 + 0.5);
+        if (sub) { c.fillStyle = '#cbd5e1'; c.font = fSub; c.fillText(sub, padL + icon + gap + wm, h / 2 + 0.5); }
+        return (_grpImg[key] = { img: cv, scale: 1 / dpr, ax: (o + mx) * dpr, ay: (o + h + tail) * dpr });
+    }
+
+    /**
+     * 묶음 말풍선 스타일 — 꼬리 끝이 묶음 자리를 가리킨다. 누르면 그 묶음이 보이게 확대한다(_handleCctvClick).
+     * 예: _buildGroupStyle('교암', ' 외 11') → [누름 영역, 말풍선]
+     * @param {string} main @param {string} sub @returns {ol.style.Style[]}
+     * [연계] ← _buildSingleStyle(피처의 gMain·gSub — _cctvRefresh 가 적는다) / → _grpBubble
+     */
+    function _buildGroupStyle(main, sub) {
+        var key = main + '|' + sub;
+        if (_grpStyle[key]) return _grpStyle[key];
+        var b = _grpBubble(main, sub);
+        return (_grpStyle[key] = [
             new ol.style.Style({ image: new ol.style.Circle({ radius: 30, fill: new ol.style.Fill({ color: 'rgba(0,0,0,0.02)' }) }) }),
-            new ol.style.Style({
-                text: new ol.style.Text({
-                    text: text,
-                    font: '600 12px "Noto Sans KR", sans-serif',
-                    fill: new ol.style.Fill({ color: '#ffffff' }),
-                    backgroundFill: new ol.style.Fill({ color: 'rgba(15,23,42,0.88)' }),
-                    backgroundStroke: new ol.style.Stroke({ color: '#38bdf8', width: 1.5 }),
-                    padding: [4, 8, 4, 8]
-                })
-            })
-        ];
+            new ol.style.Style({ image: new ol.style.Icon({ img: b.img, scale: b.scale, anchor: [b.ax, b.ay], anchorXUnits: 'pixels', anchorYUnits: 'pixels' }) })
+        ]);
     }
 
     /**
@@ -454,7 +498,8 @@
     // 묶음 말풍선 (조석과 같은 방식 — 사용자 2026-12-10)
     //  원문: 「즐겨찾기를 하였을 때 아래 쌓이는것이 아니라 조석처럼 클러스터 방식으로 표현하되 즐겨찾기가 되어있는 cctv는 조석과 마찬가지로 상시 떠있도록」
     // ──────────────────────────────────────────────────────────────
-    var CCTV_GROUP_PX = [92, 34];   // 한 묶음이 차지하는 화면 크기(가로·세로 화면점) — 조석 GROUP_PX 와 같다
+    var CCTV_GROUP_PX = [120, 40];  // 한 묶음이 차지하는 화면 크기(가로·세로 화면점). 말풍선(높이 30·폭 최대 118, _grpBubble)이 이 안에 들어가야 안 겹친다.
+                                    // 2026-12-10 실측(지도 화면 48장 = 확대 7~14 × 연안 6곳, 390점 폭): 조석과 같은 [92,34]·평균 자리 → 묶음 275개 중 47쌍 겹침 / [120,40]·첫 지점 자리·긴 이름 줄임 → 229개 중 0쌍
     var CCTV_NOGROUP_ZOOM = 14.99;  // 지도 최대 확대(15)에서는 묶지 않는다(같은 자리 CCTV 가 갈라질 길이 없으므로)
     var _cctvLastRes = null;
 
@@ -469,7 +514,7 @@
 
     /**
      * 화면에서 가까운 CCTV 끼리 묶는다(★ 는 빼고). 조석 groupPoints 와 같은 규칙 — 먼저 생긴 묶음의 첫 지점에서 가로·세로 화면점 안이면 한 묶음.
-     * 예: _cctvGroup([{x:0,y:0,f:a},{x:50,y:0,f:b}], 1) → [{items:[a,b], x:25, y:0, rep:a}]
+     * 예: _cctvGroup([{x:0,y:0,f:a},{x:50,y:0,f:b}], 1) → [{items:[a,b], x:0, y:0, rep:(이름이 더 짧은 쪽)}]  (말풍선 자리 = 첫 지점 a)
      * @param {Array<{x:number,y:number,f:ol.Feature}>} pts @param {number} res - 화면점 하나의 지도 길이 @returns {Array}
      */
     function _cctvGroup(pts, res) {
@@ -484,11 +529,12 @@
             g = { sx: p.x, sy: p.y, items: [p] }; out.push(g);
             (cells[cx + ':' + cy] = cells[cx + ':' + cy] || []).push(g);
         });
+        // 말풍선은 묶음의 첫 지점(sx·sy)에 둔다 — 평균 자리에 두면 이웃 묶음 쪽으로 밀려 서로 덮였다(실측: 묶음 275개 중 47쌍).
+        // 첫 지점끼리는 가로 gx 또는 세로 gy 이상 떨어져 있으므로, 말풍선이 그 크기 안이면 겹치지 않는다.
+        // 대표 이름은 묶음 안에서 가장 짧은 것 — 말풍선 폭이 넉넉해 이름이 「…」로 잘리는 일이 드물다(CCTV 이름 436개 중 4분의 1이 7글자 넘음).
         out.forEach(function (g) {
-            var x = 0, y = 0, bd = Infinity;
-            g.items.forEach(function (p) { x += p.x; y += p.y; });
-            g.x = x / g.items.length; g.y = y / g.items.length;
-            g.items.forEach(function (p) { var d = Math.abs(p.x - g.x) + Math.abs(p.y - g.y); if (d < bd) { bd = d; g.rep = p; } });
+            g.x = g.sx; g.y = g.sy; g.rep = g.items[0];
+            g.items.forEach(function (p) { if (String(p.f.get('name') || '').length < String(g.rep.f.get('name') || '').length) g.rep = p; });
         });
         return out;
     }
@@ -515,10 +561,11 @@
         if (z >= CCTV_NOGROUP_ZOOM) rest.forEach(function (p) { out.push(p.f); });
         else _cctvGroup(rest, res).forEach(function (g) {
             if (g.items.length === 1) { out.push(g.rep.f); return; }
+            var rep = g.rep.f.get('name') || '', more = ' 외 ' + (g.items.length - 1);
             out.push(new ol.Feature({
                 geometry: new ol.geom.Point([g.x, g.y]),
                 cctvGroup: g.items.map(function (p) { return p.f; }),
-                name: g.rep.f.get('name') + ' 등 ' + g.items.length + '개소'
+                name: rep + more, gMain: rep, gSub: more   // 「교암 외 11」 — gMain 굵게, gSub 가늘게(_grpBubble)
             }));
         });
         _cctvDisplaySource.clear();
@@ -552,7 +599,7 @@
         });
         map.addLayer(_cctvLayer);
 
-        // [2026-12-10] 격자 샘플러에서 빠졌다 — 조석처럼 가까운 지점을 「○○ 등 N개소」로 묶고, ★ 한 곳은 묶지 않고 언제나 보인다(_cctvRefresh).
+        // [2026-12-10] 격자 샘플러에서 빠졌다 — 조석처럼 가까운 지점을 「○○ 외 N」 말풍선으로 묶고, ★ 한 곳은 묶지 않고 언제나 보인다(_cctvRefresh).
         map.on('moveend', function () { if (_cctvActive) _cctvRefresh(false); });
 
         return _cctvLayer;
@@ -1042,8 +1089,8 @@
      * 하단 #ocean-fav-bar 에 현재 상태에 맞는 칩들을 렌더한다.
      *
      * [렌더 대상 결정]
-     *  - CCTV 토글 ON  → CCTV 즐겨찾기 (최대 3개, 한 줄)
-     *  - CCTV 토글 OFF → 위치 즐겨찾기 (최대 6개, 3개씩 두 줄)
+     *  - 위치 즐겨찾기 (최대 6개, 3개씩 두 줄) — CCTV 켬·끔과 무관(2026-12-11).
+     *    CCTV 즐겨찾기는 칩이 아니라 지도의 ★ 말풍선으로 보인다(2026-12-10).
      *
      * [행 단위 렌더]
      *  3개씩 .fav-row div 로 묶어 한 줄에 정확히 3개를 강제. flex-wrap 으로
@@ -1066,11 +1113,11 @@
         var bar = document.getElementById('ocean-fav-bar');
         if (!bar) return;
         bar.innerHTML = '';
-        // [2026-12-10] CCTV 즐겨찾기는 아래 칩 줄 대신 지도에 ★ 말풍선으로 언제나 보인다 — CCTV 가 켜져 있으면 칩 줄은 비운다
-        if (_cctvActive) { bar.classList.add('empty'); return; }
-
-        var isCctv = _cctvActive;
-        var items  = isCctv ? _favCctv.items : _favLocation.items;
+        // [2026-12-10] CCTV 즐겨찾기는 아래 칩 줄 대신 지도에 ★ 말풍선으로 언제나 보인다 — 칩 줄은 위치 즐겨찾기만 쓴다.
+        // [2026-12-11 사용자 「조석, cctv와는 별개로 별도 칩이 하단에 생성되어야 함」] CCTV 를 켜도 위치 즐겨찾기 칩은 그대로 보인다
+        //   (종전: CCTV 가 켜져 있으면 칩 줄을 비웠고, 켬 상태가 기억돼 한 번 켠 사람은 칩을 계속 못 봤다).
+        var isCctv = false;
+        var items  = _favLocation.items;
 
         if (!items || items.length === 0) {
             bar.classList.add('empty');

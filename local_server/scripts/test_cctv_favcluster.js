@@ -2,7 +2,7 @@
  * ============================================================================
  * 파일명: local_server/scripts/test_cctv_favcluster.js
  * 역할  : CCTV 「묶음 말풍선 + ★ 상시 표시 + 즐겨찾기만 보기」를 실제 브라우저로 확인한다.
- *         (초보자용: CCTV 를 켜면 가까운 CCTV 는 「○○ 등 N개소」로 묶이고, ★ 한 CCTV 는 묶이지 않고 늘 보이며,
+ *         (초보자용: CCTV 를 켜면 가까운 CCTV 는 「○○ 외 N」 남색 말풍선으로 묶이고(서로 안 겹침), ★ 한 CCTV 는 묶이지 않고 늘 보이며,
  *          즐겨찾기가 3곳을 넘어도 되고, 「즐겨찾기만 보기」를 켜면 ★ 만 남는지 본다.)
  * [사용자 확정 2026-12-10] 「즐겨찾기는 최대 3곳이 아니라 선택하는대로 … 조석처럼 클러스터 … 즐겨찾기 cctv는 상시 떠있도록」
  * [연계] → client/js/ocean-map/cctv/ocean_cctv.js(_cctvRefresh·window.CctvFavOnly·window.oceanFav) · ocean_menu.js(_cctvFavRowHTML)
@@ -50,7 +50,7 @@ async function check(name, fn) { try { await fn(); console.log('✅', name); pas
     await page.waitForTimeout(800);
     await setView(7); await page.waitForTimeout(800);
 
-    await check('① 멀리서 보면 가까운 CCTV 는 「○○ 등 N개소」 묶음으로 보인다', async () => {
+    await check('① 멀리서 보면 가까운 CCTV 는 「○○ 외 N」 묶음으로 보인다', async () => {
       const s = await shown(); assert.ok(s.some(x => x.g >= 2), '묶음이 없다 ' + s.length);
     });
     let target;
@@ -77,9 +77,45 @@ async function check(name, fn) { try { await fn(); console.log('✅', name); pas
       assert.equal(await page.evaluate(() => window.CctvFavOnly.isFavOnly()), false);
       assert.ok((await shown()).length > 0, '지도가 비었다');
     });
+    // [2026-12-10 A안] 묶음 말풍선 = 남색 알약 그림(「교암 외 11」) · 화면에서 서로 덮이지 않는다
+    const groupBoxes = () => page.evaluate(() => {
+      const m = window.getOceanMap(), sz = m.getSize(), out = [];
+      m.getLayers().forEach(l => { if (!l.getVisible() || !l.getSource || !l.getSource() || !l.getSource().getFeatures) return; l.getSource().getFeatures().forEach(f => {
+        if (!f.get('cctvGroup')) return;
+        const p = m.getPixelFromCoordinate(f.getGeometry().getCoordinates()); if (p[0] < 0 || p[1] < 0 || p[0] > sz[0] || p[1] > sz[1]) return;
+        const st = l.getStyleFunction()(f, m.getView().getResolution()), ic = st[st.length - 1].getImage(), img = ic.getImage(1), sc = ic.getScale(), an = ic.getAnchor();
+        out.push({ name: f.get('name'), main: f.get('gMain'), sub: f.get('gSub'), n: f.get('cctvGroup').length, canvas: img instanceof HTMLCanvasElement, box: [p[0] - an[0] * sc, p[1] - an[1] * sc, img.width * sc, img.height * sc] });
+      }); });
+      return out;
+    });
+    await check('⑥ 묶음 말풍선은 그림(캔버스)이고 글은 「대표 외 N」 — N 은 묶음 대수 − 1', async () => {
+      await setView(8); await page.waitForTimeout(600);
+      const g = await groupBoxes(); assert.ok(g.length > 0, '묶음 없음');
+      g.forEach(x => { assert.ok(x.canvas, '그림 아님 ' + x.name); assert.equal(x.sub, ' 외 ' + (x.n - 1)); assert.equal(x.name, x.main + x.sub); assert.ok(!/개소/.test(x.name), x.name); });
+    });
+    await check('⑦ 묶음 말풍선끼리 화면에서 겹치지 않는다(확대 7~12, 연안 4곳)', async () => {
+      const bad = [];
+      for (const z of [7, 8, 9, 10, 11, 12]) for (const c of [[126.5, 36.5], [129.3, 35.5], [126.6, 34.8], [128.9, 37.9]]) {
+        await page.evaluate(([c, z]) => { const v = window.getOceanMap().getView(); v.setCenter(ol.proj.fromLonLat(c)); v.setZoom(z); }, [c, z]); await page.waitForTimeout(200);
+        const b = (await groupBoxes()).map(x => x.box);
+        for (let i = 0; i < b.length; i++) for (let j = i + 1; j < b.length; j++) { const p = b[i], q = b[j]; if (p[0] < q[0] + q[2] - 2 && q[0] < p[0] + p[2] - 2 && p[1] < q[1] + q[3] - 2 && q[1] < p[1] + p[3] - 2) bad.push(z + '@' + c); }
+      }
+      assert.deepEqual(bad, []);
+    });
     await check('⑤ 지도 최대 확대(15)에서는 묶지 않고 하나씩 보인다', async () => {
       await setView(15); await page.waitForTimeout(600);
       assert.ok((await shown()).every(x => !x.g));
+    });
+    await check('⑧ CCTV 를 켠 채로도 위치 즐겨찾기 칩은 아래 줄에 보인다(2026-12-11 사용자 「조석, cctv와는 별개로 별도 칩이 하단에」) — CCTV 칩은 없다 · 끄면 그대로 · 지우면 줄이 사라진다', async () => {
+      const bar = () => page.evaluate(() => { const b = document.getElementById('ocean-fav-bar'); return { on: document.body.classList.contains('ocean-cctv-on'), empty: b.classList.contains('empty'), display: getComputedStyle(b).display, chips: [...b.querySelectorAll('.ocean-fav-chip')].map(c => c.dataset.kind + ':' + c.querySelector('.chip-name').textContent) }; });
+      const r = await page.evaluate(() => window.oceanFav.locationAdd({ id: 'loc-t1', name: '시험지점', lat: 32.5, lon: 126.0 }));
+      assert.ok(r && r.ok, JSON.stringify(r));
+      assert.deepEqual(await bar(), { on: true, empty: false, display: 'flex', chips: ['location:시험지점'] }, 'CCTV 켬');
+      await page.evaluate(() => document.querySelector('#om-sidebar [data-om="sw"][data-id="cctv"]').click()); await page.waitForTimeout(500);
+      assert.deepEqual(await bar(), { on: false, empty: false, display: 'flex', chips: ['location:시험지점'] }, 'CCTV 끔');
+      await page.evaluate(() => document.querySelector('#om-sidebar [data-om="sw"][data-id="cctv"]').click()); await page.waitForTimeout(500);
+      await page.evaluate(() => window.oceanFav.locationRemoveById('loc-t1'));
+      assert.deepEqual(await bar(), { on: true, empty: true, display: 'none', chips: [] }, '지운 뒤');
     });
     await check('화면 오류 없음', async () => { assert.deepEqual(errors, []); });
   } catch (e) { console.error('❌ 시험 준비 실패', e.message); fail++; }
