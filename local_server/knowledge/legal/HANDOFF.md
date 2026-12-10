@@ -1546,6 +1546,10 @@ reach_eval 20→**18** · xref 0. **기준선은 하나도 건드리지 않았�
 ## 작업 로그 (append-only · 최신이 위)
 > 형식: `### [YYYY-MM-DD HH:MM KST] 🟢착수 / ✅완료 — 제목` + 무엇을·어떻게·진행률·다음.
 
+### [2026-12-11 01:12 KST] ✅완료 — 사용자 결정 3건 반영 끝 — 견주기 그대로 · 시간대 3시간 여덟 칸 · 2024년 원문 보관 (PR #1708)
+사용자 원문: 「1, 2 권장대로. 3은 보관」·「위험 1부분도 같이 처리하는거지?」(→ 같은 PR 로 한 번에). ①견주기(sameWhen) 그대로 — 코드 변경 없음 ②bulletin_admin_decide.js BANDS = 통보문 해제 예고와 같은 3시간 여덟 칸(이름=글자 그대로, 값=끝 시). band.name 은 이름 전체, 옛 이름(「밤」「오전」)은 거절. 화면 admin_bulletin_decide.js 도 같은 여덟 이름을 네 칸씩 두 줄(360px 로 그려 확인). 종전 틈(name='constructor' 통과) 함께 막음 ③2024년 원문 96파일·3,222편을 analysis/bulletin_survey/raw_2024/ 에 보관(raw/ 에 섞지 않음 — test_bulletin_escalation H 절의 22개월 고정. 읽는 법은 그 폴더 README 「파일」 절). 앞 착수 기록의 「raw/2024-MM 으로 옮겨」는 raw_2024 로 바뀌었다. 확인: test_bulletin_admin_decide 150 · test_bulletin_decide_ui 75 · test_bulletin_status 135 · test_bulletin_escalation 107 · test_bulletin_ai_live 101 · test_no_nariya_name 13 통과, gen_rulebook --check 최신. 독립 검토(별도 에이전트) 결함 0 — 여덟 글자를 timeKey·whenOf 가 읽는 것은 내가 다시 돌려 확인. 검토자가 곁에서 본 「푸시 글의 달 어림이 실제 시계를 쓰는 듯」은 내가 확인하지 않았다(이번 변경과 무관하다고 보고됨 — design.md §11.8 에 적어 둠). 커밋: 9da95ebd5(원문) · a0a55bfc0(코드). 전체 verify_all 은 PR 자동 검사로 본다(아직 결과 확인 전). 다음: 자동 검사 통과를 확인하고 사용자에게 머지 승인을 받는다 — 승인 전에는 머지하지 않는다. 진행률: 위험 2 검토 3/3.
+
+
 ### [2026-12-11 01:04 KST] 🟢착수 — 사용자 결정 3건 반영 — 견주기 그대로 · 관리자 시간대 고르기 3시간 8개 · 2024년 원문 보관
 사용자 원문(2026-12-11 새벽): 「1, 2 권장대로. 3은 보관」. ①견주기(sameWhen)는 조이지 않는다 — 코드 변경 없음, 결정만 기록 ②bulletin_admin_decide.js 의 BANDS(6시간 4개)를 통보문 해제 예고 방식(3시간 8개)으로 바꾼다 — 쓰이는 곳(서버·관리자 화면·검사)을 먼저 전부 찾아 읽고 고친다. 푸시 경로에 닿는지 확인하고 닿으면 독립 검토를 붙인다 ③임시 폴더의 2024년 원문 96파일(3,222편)을 analysis/bulletin_survey/raw/2024-MM 으로 옮겨 커밋한다 — raw 전체를 읽는 곳(test_bulletin_escalation.js H 절의 5,768편 고정 등)을 먼저 찾아 깨지지 않게 손본다. 전부 PR #1708 가지에 올린다(사용자: 함께 머지). 머지는 승인 뒤에만.
 
