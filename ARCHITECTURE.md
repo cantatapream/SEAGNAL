@@ -2,7 +2,7 @@
 
 > 이 문서 하나로 앱의 전체 구조·중점 원칙·각 파일의 특징을 파악할 수 있습니다.
 > 자동 생성: `node scripts/refactor/gen_architecture.js > ARCHITECTURE.md` (구조 변경 시 재생성)
-> 마지막 생성 기준: 프론트 JS 142개 · 코드 추가·수정 규칙은 `DEVELOPMENT_GUIDE.md` 참고.
+> 마지막 생성 기준: 프론트 JS 140개 · 코드 추가·수정 규칙은 `DEVELOPMENT_GUIDE.md` 참고.
 
 ---
 
@@ -30,6 +30,7 @@ client/js/
 │   ├── admin_bulletin_ai.js
 │   ├── admin_bulletin_decide.js
 │   ├── admin_bulletin_watch.js
+│   ├── admin_chat.js
 │   ├── admin_collect.js
 │   ├── admin_data_status.js
 │   ├── admin_location_status.js
@@ -46,11 +47,7 @@ client/js/
 ├── ai-chat/  ← ⚡ AI 챗봇(해양법령)
 │   └── ai_chat.js
 ├── assistant/  ← ⚡ AI 비서
-│   ├── memory/
-│   │   ├── user_memory_bridge.js
-│   │   └── user_memory_web.js
-│   ├── assistant_deeplink.js
-│   └── assistant.js
+│   └── assistant_deeplink.js
 ├── core/  ← 앱 구동(부트스트랩·설정·네이티브 브리지)
 │   ├── app_init.js
 │   ├── backbutton.js
@@ -230,11 +227,12 @@ client/js/
 | `admin_bulletin_ai.js` | 통합관리자 → AI 탭 → 하위 탭 「AI 모델 설정」(2026-11-16 이름 바꿈 — 종전 「AI 특보 분석」). |
 | `admin_bulletin_decide.js` | 관리자 → 특보 관리 → 「통보문 관찰」 탭 맨 위의 「⚠ 관리자 확인 필요」 카드 목록과 건 화면(아래에서 올라오는 창). |
 | `admin_bulletin_watch.js` | 관리자 → 특보 관리 → 「통보문 관찰」 탭. 방재기상플랫폼 통보문 관련 기능을 한곳에 모은다. |
+| `admin_chat.js` | 관리자 센터 → 제보·신고 → 「관리자와 대화」 탭. 사용자와 1:1 대화 목록과 대화방(읽기·답장·사진·종료·차단). |
 | `admin_collect.js` | 특보 수집 테스트, 결과 팝업, 방문자 통계 차트 |
 | `admin_data_status.js` | 관리자 → 점검 → 「데이터 수집현황」 화면(수집 목록·현재 원천 상태·오류·복구 이력) |
 | `admin_location_status.js` | 관리자 센터 "위치 기반" 탭 — ①설정 화면 「위치 기반 기상 정보 제공」을 누구에게 보일지 고르는 버튼 3개 |
 | `admin_news_hub.js` | 통합관리자 → 게시판 관리 → 「어황정보」·「오늘의 뉴스」 칸(2026-11-21 시안 8-2·8-3). |
-| `admin_report.js` | 관리자 제보 관리 + 차단 관리 UI |
+| `admin_report.js` | 관리자 제보·신고 탭(하위탭 [관리자와 대화]·[댓글 신고]) + 사용자 차단 창 + 차단 관리 탭 |
 | `admin_station_briefing.js` | 통합관리자 → AI 탭 → 하위 탭 「AI 브리핑」(설계서 §11.6 결정 16·17 · 화면 정리 §11.10.50) — 연 |
 | `admin_survey.js` | 통합 관리자 센터 - 설문조사 탭 UI (생성/현황/결과분석/이력관리) |
 | `admin_tide_year.js` | 관리자 센터 「조석」 탭 — 다음 해 조석 1년치 수집 진행 게이지(앱을 껐다 켜도 서버가 기억한 진행 그대로)와 |
@@ -253,15 +251,7 @@ client/js/
 
 | 파일 | 역할 |
 |------|------|
-| `assistant.js` | SEAGNAL AI 비서 프론트엔드 (글자 입력 질문 + 답변 표시 + TTS 읽어 주기) |
-| `assistant_deeplink.js` | AI 비서 답변의 "바로가기" 버튼 → 해양종합정보 페이지의 해당 레이어를 |
-
-### `client/js/assistant/memory/`
-
-| 파일 | 역할 |
-|------|------|
-| `user_memory_bridge.js` | 사용자 기억 v2 — E3 통합 다리. 채팅(WebView) ↔ 자바 Plugin/IndexedDB 의 |
-| `user_memory_web.js` | SEAGNAL 사용자 기억 v2 — 웹(브라우저) 측 IndexedDB 어댑터 (E2 트랙) |
+| `assistant_deeplink.js` | 알림을 눌러 들어온 주소(?assistant=ocean&layer=…)를 읽어 해양종합정보 화면의 |
 
 ### `client/js/core/`
 
@@ -277,7 +267,7 @@ client/js/
 
 | 파일 | 역할 |
 |------|------|
-| `report_user.js` | 사용자 제보 기능 (제보 작성, 답변 팝업, 차단 상태 확인) |
+| `report_user.js` | 「관리자와 대화」 사용자 화면 — 관리자와 1:1 로 글·사진을 주고받는 대화방(옛 「제보」를 대신, 2026-12-08). |
 | `survey_user.js` | 사용자 설문조사 팝업 (앱 접속 시 자동 표시, 완료 시 재표시 방지) |
 
 ### `client/js/forecast/alerts/`
@@ -572,8 +562,8 @@ client/js/
 
 ## 5. 서버 구조 (요약)
 
-- `local_server/routes/` (43) — Express API 라우트
-- `local_server/services/` (143) — 서버 서비스(캐시·푸시·수집 등)
+- `local_server/routes/` (44) — Express API 라우트
+- `local_server/services/` (140) — 서버 서비스(캐시·푸시·수집 등)
 - `local_server/scheduler.js` — 크롤러·수집 스케줄러
 - `local_server/data/` — 런타임 데이터 (Fly 볼륨 /app/local_server/data — 경로 변경 금지)
 - 예외: `services/typhoon_radius.js`·`typhoon_message.js` 는 서버·클라 공용 —

@@ -1,20 +1,23 @@
 /**
  * ============================================================================
- * 파일명: js/admin_report.js
- * 역할: 관리자 제보 관리 + 차단 관리 UI
+ * 파일명: js/admin/admin_report.js
+ * 역할: 관리자 제보·신고 탭(하위탭 [관리자와 대화]·[댓글 신고]) + 사용자 차단 창 + 차단 관리 탭
+ *       (옛 「기능 제보」 목록·상세·답변은 2026-12-08 「관리자와 대화」로 바뀌어 지웠다 — 대화 화면은 admin_chat.js)
  * ----------------------------------------------------------------------------
  * [연계]
- *  - 사용하는 파일 : notice/comments/promo_comment1.js(_NICKNAME_ADJECTIVES/_NICKNAME_NOUNS 전역 재사용), admin/pagination_helper.js
- *  - 서버 API      : /api/reports(/*·/bulk-delete), /api/comment-reports(/*), /api/blocks(/*), /api/comments/*
- *  - 마크업        : index2.html #report-list(-pagination), #block-list, #block-user-modal, #comment-report-list, #image-viewer-modal 등
+ *  - 사용하는 파일 : notice/comments/promo_comment1.js(_NICKNAME_ADJECTIVES/_NICKNAME_NOUNS 전역 재사용), admin/pagination_helper.js,
+ *                    admin/admin_chat.js(renderAdminChatList — 관리자와 대화 패널)
+ *  - 서버 API      : /api/admin-chat/pending-count, /api/comment-reports(/*), /api/blocks(/*), /api/comments/*, /api/admin/comment-author/:id
+ *  - 마크업        : 이 파일이 그리는 #report-panel-chat(안은 admin_chat.js), #comment-report-list, #block-list, #block-user-modal 등
  *  - 나를 쓰는 곳  : admin.js ('제보 관리'/'차단 관리' 탭 → renderUnifiedReportContent/renderUnifiedBlockContent)
+ *                    admin_chat.js (_reportDisplayName · _blockReportUser · _setAdminChatBadge/_refreshAdminChatBadge)
  * ============================================================================
  *
  * [설명]
- * - renderUnifiedReportContent(body): 제보 관리 탭 렌더링
+ * - renderUnifiedReportContent(body): 제보·신고 탭 렌더링
  * - renderUnifiedBlockContent(body): 차단 관리 탭 렌더링
  *
- * [로딩 순서] admin_survey.js 이후
+ * [로딩 순서] admin_survey.js 이후 · admin_chat.js 보다 먼저
  * ============================================================================
  */
 
@@ -26,6 +29,7 @@ function escapeHTML(str) {
 
 // 제보 작성자 표시명: 저장된 닉네임 우선, 없으면(구 제보) deviceId 로부터
 // 결정론적 해양 닉네임 생성 (댓글과 동일한 단어 목록 — promo_comment1.js 전역 재사용)
+// [연계] ← admin_chat.js _name (관리자와 대화 목록·대화방의 이름)
 function _reportDisplayName(report) {
     if (report && report.nickname) return report.nickname;
     var adjs = (typeof _NICKNAME_ADJECTIVES !== 'undefined') ? _NICKNAME_ADJECTIVES
@@ -41,77 +45,14 @@ function _reportDisplayName(report) {
     return adj + noun + num;
 }
 
-// ============================================================================
-// 1. 제보 관리 탭 렌더링 (하위탭: [기능 제보] / [댓글 신고])
-// ============================================================================
-
-let _currentReportSubTab = 'feature'; // 'feature' | 'comment'
-// [D-2] 직전 서브탭 기억 — 메인 제보 관리 탭에서 다른 메뉴로 갔다가 돌아왔을 때
-// 마지막으로 보던 서브탭을 그대로 복원한다. 첫 진입(null)이면 기본 'feature'.
-// (페이지는 이전 PR 정책대로 1로 리셋되지만, 어느 서브탭을 보고 있었는지는 보존)
-let _lastReportSubTab = null;
-
-window.renderUnifiedReportContent = async function (body) {
-    // [D-2] 진입 시 복원 대상 결정 — 직전 기억이 있으면 그 탭, 없으면 'feature'.
-    const initialTab = (_lastReportSubTab === 'feature' || _lastReportSubTab === 'comment')
-        ? _lastReportSubTab
-        : 'feature';
-    const isFeature = initialTab === 'feature';
-    body.innerHTML = `
-        <div style="padding:15px;">
-            <!-- 하위탭 선택 -->
-            <div style="display:flex;gap:6px;margin-bottom:14px;">
-                <button id="report-subtab-feature" class="report-subtab-btn${isFeature ? ' active' : ''}"
-                        onclick="window._switchReportSubTab('feature')">
-                    <i class="fa-solid fa-envelope"></i> 기능 제보
-                    <span id="feature-report-badge" style="display:none;background:#ef4444;color:#fff;font-size:0.6rem;padding:1px 5px;border-radius:8px;margin-left:3px;"></span>
-                </button>
-                <button id="report-subtab-comment" class="report-subtab-btn${isFeature ? '' : ' active'}"
-                        onclick="window._switchReportSubTab('comment')">
-                    <i class="fa-solid fa-flag"></i> 댓글 신고
-                    <span id="comment-report-badge" style="display:none;background:#ef4444;color:#fff;font-size:0.6rem;padding:1px 5px;border-radius:8px;margin-left:3px;"></span>
-                </button>
-            </div>
-
-            <!-- 기능 제보 패널 -->
-            <div id="report-panel-feature" style="display:${isFeature ? 'block' : 'none'};">
-                <!-- 필터 탭 -->
-                <div id="report-filter-tabs" style="display:flex;gap:6px;margin-bottom:15px;flex-wrap:wrap;">
-                    <button class="report-filter-btn active" data-filter="all" onclick="window._filterReports('all')">전체</button>
-                    <button class="report-filter-btn" data-filter="접수" onclick="window._filterReports('접수')">접수 <span id="report-pending-badge" style="background:#ef4444;color:#fff;font-size:0.6rem;padding:1px 5px;border-radius:8px;margin-left:3px;"></span></button>
-                    <button class="report-filter-btn" data-filter="답변완료" onclick="window._filterReports('답변완료')">답변완료</button>
-                </div>
-                <!-- 일괄 작업 바 -->
-                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
-                    <label style="display:flex;align-items:center;gap:6px;color:#94a3b8;font-size:0.75rem;cursor:pointer;">
-                        <input type="checkbox" id="report-select-all" onchange="window._toggleSelectAllReports(this.checked)"> 전체 선택
-                    </label>
-                    <button onclick="window._bulkDeleteReports()" style="background:rgba(239,68,68,0.15);border:1px solid rgba(239,68,68,0.3);color:#f87171;padding:5px 12px;border-radius:6px;font-size:0.75rem;cursor:pointer;">
-                        <i class="fa-solid fa-trash"></i> 일괄 삭제
-                    </button>
-                </div>
-                <!-- 제보 목록 + 페이지네이션 (wrapper 로 함께 묶음 → 부모 트리 재렌더 영향 격리) -->
-                <div id="report-list-wrapper">
-                    <div id="report-list" style="display:flex;flex-direction:column;gap:8px;">
-                        <div style="text-align:center;padding:40px;color:#64748b;"><i class="fa-solid fa-circle-notch fa-spin"></i> 로딩 중...</div>
-                    </div>
-                    <div id="report-list-pagination" class="pagination"></div>
-                </div>
-            </div>
-
-            <!-- 댓글 신고 패널 -->
-            <div id="report-panel-comment" style="display:${isFeature ? 'none' : 'block'};">
-                <div id="comment-report-list-wrapper">
-                    <div id="comment-report-list" style="display:flex;flex-direction:column;gap:8px;">
-                        <div style="text-align:center;padding:40px;color:#64748b;"><i class="fa-solid fa-circle-notch fa-spin"></i> 로딩 중...</div>
-                    </div>
-                    <div id="comment-report-pagination" class="pagination"></div>
-                </div>
-            </div>
-        </div>
-    `;
-
-    // 스타일 추가
+/**
+ * 제보 관리·차단 관리 탭이 같이 쓰는 단추·카드 모양을 한 번만 붙인다.
+ * 예: _ensureReportAdminStyles() → <style id="report-admin-styles"> 가 없으면 head 에 붙인다.
+ * @returns {void}
+ * [연계] ← renderUnifiedReportContent · renderUnifiedBlockContent.
+ *   종전에는 제보 관리 탭만 붙여서, 차단 관리 탭을 먼저 열면 필터 단추가 브라우저 기본 회색 단추로 보였다(2026-12-08 사용자 지적).
+ */
+function _ensureReportAdminStyles() {
     if (!document.getElementById('report-admin-styles')) {
         const style = document.createElement('style');
         style.id = 'report-admin-styles';
@@ -125,27 +66,93 @@ window.renderUnifiedReportContent = async function (body) {
         `;
         document.head.appendChild(style);
     }
+}
 
-    // [D-2] 진입 시 서브탭 상태를 복원한 값으로 동기화. (직전 기억 → 그 탭, 없으면 feature)
+// ============================================================================
+// 1. 제보·신고 탭 렌더링 (하위탭: [관리자와 대화] / [댓글 신고])
+// ============================================================================
+
+let _currentReportSubTab = 'chat'; // 'chat' | 'comment'
+// [D-2] 직전 서브탭 기억 — 메인 제보 관리 탭에서 다른 메뉴로 갔다가 돌아왔을 때
+// 마지막으로 보던 서브탭을 그대로 복원한다. 첫 진입(null)이면 기본 'chat'.
+// (페이지는 이전 PR 정책대로 1로 리셋되지만, 어느 서브탭을 보고 있었는지는 보존)
+let _lastReportSubTab = null;
+
+/**
+ * 제보·신고 탭을 그린다 — 하위탭 [관리자와 대화](admin_chat.js 가 그린다) / [댓글 신고].
+ * 예: renderUnifiedReportContent(document.getElementById('unified-admin-body'))
+ * @param {Element} body 관리자 창 본문
+ * @returns {Promise<void>}
+ * [연계] ← admin.js switchUnifiedAdminTab('report') / → window.renderAdminChatList(admin_chat.js) · _loadCommentReportList · _refreshAdminChatBadge
+ */
+window.renderUnifiedReportContent = async function (body) {
+    // [D-2] 진입 시 복원 대상 결정 — 직전 기억이 있으면 그 탭, 없으면 'chat'.
+    const initialTab = (_lastReportSubTab === 'chat' || _lastReportSubTab === 'comment')
+        ? _lastReportSubTab
+        : 'chat';
+    const isChat = initialTab === 'chat';
+    body.innerHTML = `
+        <div style="padding:15px;">
+            <!-- 하위탭 선택 -->
+            <div style="display:flex;gap:6px;margin-bottom:14px;">
+                <button id="report-subtab-chat" class="report-subtab-btn${isChat ? ' active' : ''}"
+                        onclick="window._switchReportSubTab('chat')">
+                    <i class="fa-solid fa-comments"></i> 관리자와 대화
+                    <span id="admin-chat-badge" style="display:none;background:#ef4444;color:#fff;font-size:0.6rem;padding:1px 5px;border-radius:8px;margin-left:3px;"></span>
+                </button>
+                <button id="report-subtab-comment" class="report-subtab-btn${isChat ? '' : ' active'}"
+                        onclick="window._switchReportSubTab('comment')">
+                    <i class="fa-solid fa-flag"></i> 댓글 신고
+                    <span id="comment-report-badge" style="display:none;background:#ef4444;color:#fff;font-size:0.6rem;padding:1px 5px;border-radius:8px;margin-left:3px;"></span>
+                </button>
+            </div>
+
+            <!-- 관리자와 대화 패널 (admin_chat.js 가 목록·대화방을 그린다) -->
+            <div id="report-panel-chat" style="display:${isChat ? 'block' : 'none'};"></div>
+
+            <!-- 댓글 신고 패널 -->
+            <div id="report-panel-comment" style="display:${isChat ? 'none' : 'block'};">
+                <div id="comment-report-list-wrapper">
+                    <div id="comment-report-list" style="display:flex;flex-direction:column;gap:8px;">
+                        <div style="text-align:center;padding:40px;color:#64748b;"><i class="fa-solid fa-circle-notch fa-spin"></i> 로딩 중...</div>
+                    </div>
+                    <div id="comment-report-pagination" class="pagination"></div>
+                </div>
+            </div>
+        </div>
+    `;
+
+    _ensureReportAdminStyles();
+
+    // [D-2] 진입 시 서브탭 상태를 복원한 값으로 동기화. (직전 기억 → 그 탭, 없으면 chat)
     _currentReportSubTab = initialTab;
     _lastReportSubTab = initialTab;
-    // [탭 재진입 리셋] 메인 제보 관리 탭 첫 진입 시 두 서브탭 모두 1페이지로 리셋.
-    // (같은 탭 내 페이지 클릭/필터는 보존, 탭을 떠났다 돌아오면 1페이지.)
-    _reportPage = 1;
+    // [탭 재진입 리셋] 메인 제보 관리 탭 첫 진입 시 댓글 신고는 1페이지로 리셋.
     _commentReportPage = 1;
-    await loadReportList();
+    // 대화 목록은 보이는 패널에만 그린다 — 그린 칸이 있는 동안 5초마다 새로 받기 때문(admin_chat.js).
+    if (isChat && typeof window.renderAdminChatList === 'function') {
+        window.renderAdminChatList(document.getElementById('report-panel-chat'));
+    }
+    window._refreshAdminChatBadge();
     await _loadCommentReportList();
 };
 
+/**
+ * 하위탭을 바꾼다. 대화 탭을 떠나면 그 패널을 비워 대화 목록·대화방의 5초 확인을 멈춘다.
+ * 예: _switchReportSubTab('comment')
+ * @param {'chat'|'comment'} tab
+ * [연계] ← 하위탭 단추(onclick) / → window.renderAdminChatList(admin_chat.js) · _loadCommentReportList
+ */
 window._switchReportSubTab = function(tab) {
-    // [탭 재진입 리셋] 서브탭 전환 시 해당 탭 페이지를 1로 리셋.
-    // 사용자 정신 모델: 다른 탭에 갔다가 오면 처음부터.
-    if (tab === 'feature') {
-        _reportPage = 1;
+    const chatPanel = document.getElementById('report-panel-chat');
+    if (tab === 'chat') {
+        if (chatPanel && typeof window.renderAdminChatList === 'function') window.renderAdminChatList(chatPanel);
     } else if (tab === 'comment') {
+        // 대화 패널을 비운다 — admin_chat.js 의 5초 확인은 자기가 그린 칸이 사라지면 멈춘다.
+        if (chatPanel) chatPanel.innerHTML = '';
+        // [탭 재진입 리셋] 서브탭 전환 시 해당 탭 페이지를 1로 리셋.
         _commentReportPage = 1;
         // 댓글 신고는 페이지가 바뀌면 재 fetch 가 필요하므로 명시적으로 호출.
-        // (기능 제보는 클라이언트 슬라이스라 renderReportList 만 다시 그리면 됨)
         if (typeof _loadCommentReportList === 'function') {
             _loadCommentReportList();
         }
@@ -153,37 +160,58 @@ window._switchReportSubTab = function(tab) {
     _currentReportSubTab = tab;
     // [D-2] 사용자가 명시적으로 선택한 서브탭을 기억 → 다음 탭 재진입 시 복원에 사용.
     _lastReportSubTab = tab;
-    document.getElementById('report-panel-feature').style.display = tab === 'feature' ? 'block' : 'none';
+    document.getElementById('report-panel-chat').style.display = tab === 'chat' ? 'block' : 'none';
     document.getElementById('report-panel-comment').style.display = tab === 'comment' ? 'block' : 'none';
-    document.getElementById('report-subtab-feature').classList.toggle('active', tab === 'feature');
+    document.getElementById('report-subtab-chat').classList.toggle('active', tab === 'chat');
     document.getElementById('report-subtab-comment').classList.toggle('active', tab === 'comment');
-    if (tab === 'feature' && typeof renderReportList === 'function') {
-        renderReportList();
+};
+
+/**
+ * 「관리자와 대화」 하위탭 숫자를 그린다 — 안 읽은 사용자 메시지가 있는 대화방 수.
+ * 예: _setAdminChatBadge(3) → 하위탭에 빨간 3 · _setAdminChatBadge(0) → 숨김
+ * @param {number} count
+ * [연계] ← _refreshAdminChatBadge · admin_chat.js(목록을 받을 때마다)
+ */
+window._setAdminChatBadge = function (count) {
+    const badge = document.getElementById('admin-chat-badge');
+    if (!badge) return;
+    badge.textContent = count > 0 ? String(count) : '';
+    badge.style.display = count > 0 ? 'inline' : 'none';
+};
+
+/**
+ * 「관리자와 대화」 하위탭 숫자를 서버에서 받아 맞춘다.
+ * 예: await _refreshAdminChatBadge()  // GET /api/admin-chat/pending-count → { count: 3 }
+ * @returns {Promise<void>}
+ * [연계] ← renderUnifiedReportContent · admin_chat.js(대화방을 열어 읽음 처리한 뒤) / → routes/admin_chat.js pending-count
+ */
+window._refreshAdminChatBadge = async function () {
+    try {
+        const res = await fetch(CONFIG.API_BASE + '/api/admin-chat/pending-count');
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const data = await res.json();
+        window._setAdminChatBadge(data.count || 0);
+    } catch (e) {
+        // ★조용히 넘어가지 않는다 (3-44). 숫자를 못 받으면 0 처럼 보인다 — 목록 화면은 따로 못 받았다고 띄운다.
+        console.warn('[관리자] 관리자와 대화 숫자 조회 실패:', e && e.message);
     }
 };
 
-let _allReports = [];
-let _currentFilter = 'all';
-// 페이지네이션 상태 (1-based) — 필터 변경 시 1 로 리셋
-let _reportPage = 1;
-const _REPORT_LIMIT = 20;
 // fetch race 가드: 동시 다발 fetch 시 가장 마지막 요청 응답만 적용.
 // (페이지 빠른 연타 / 처리 직후 reload 등 인터리브 보호)
-let _reportSeq = 0;
 let _commentReportSeq = 0;
 
 // 목록을 못 받았는가(오류 글) — 못 받은 것을 「없음」으로 그리지 않는다(2026-12-07 관리자 화면 검토).
 //   전에는 서버 오류·관리자 로그인 만료 때도 「제보가 없습니다」가 떠서, 급한 제보를 못 보고 지나칠 수 있었다.
-let _reportLoadErr = '';
 let _commentReportLoadErr = '';
 let _blockLoadErr = '';
 
 /**
  * 「불러오지 못했습니다 [다시 불러오기]」 칸.
- * 예: _loadFailHTML('제보 목록', 'HTTP 500', 'loadReportList()') → 빨간 안내 + 버튼 HTML
+ * 예: _loadFailHTML('차단 목록', 'HTTP 500', 'loadBlockList()') → 빨간 안내 + 버튼 HTML
  * @param {string} what 무엇을 못 받았나  @param {string} why 오류 글  @param {string} retry 다시 부를 식(onclick)
  * @returns {string} HTML
- * [연계] ← renderReportList · _renderCommentReportList · renderBlockList(이 파일)
+ * [연계] ← _renderCommentReportList · renderBlockList(이 파일)
  */
 function _loadFailHTML(what, why, retry) {
     return `<div style="text-align:center;padding:40px 16px;color:#f87171;">
@@ -195,185 +223,12 @@ function _loadFailHTML(what, why, retry) {
         </div>`;
 }
 
-/**
- * 게시글 신고 목록을 서버에서 조회 → renderReportList 로 화면 갱신.
- * 관리자 화면 진입 시 + 신고 처리 후 다시 호출되어 목록을 최신 상태로 유지.
- *
- * [연계]
- *  - /api/reports 응답을 _allReports 전역에 저장.
- *  - 필터 (status/category) 적용은 서버에서 가능하지만, 뱃지(접수 미읽음 카운트)
- *    계산을 위해 전체 목록이 필요하므로 클라이언트에서 필터링/페이지네이션을 수행.
- *  - 서버 페이지네이션은 다른 호출자가 큰 데이터를 줄일 수 있도록 라우트에 추가되어 있음.
- */
-async function loadReportList() {
-    const myReq = ++_reportSeq;
-    try {
-        const res = await fetch(CONFIG.API_BASE + '/api/reports');
-        if (myReq !== _reportSeq) return; // race: 더 최신 요청이 떴으므로 폐기
-        if (!res.ok) throw new Error('HTTP ' + res.status);
-        const raw = await res.json();
-        // 공용 normalize 로 future-proof: 라우트가 { data, pagination } 으로
-        // 바뀌어도 클라이언트 변경 없이 안전 동작.
-        const norm = (window.PaginationHelper && typeof window.PaginationHelper.normalize === 'function')
-            ? window.PaginationHelper.normalize(raw)
-            : { items: Array.isArray(raw) ? raw : [], pagination: null };
-        if (myReq !== _reportSeq) return;
-        _allReports = norm.items;
-        _reportLoadErr = '';
-    } catch (e) {
-        if (myReq !== _reportSeq) return;
-        // ★조용히 넘어가지 않는다 (3-44). 「제보가 없다」와 「못 받았다」를 화면에서 가른다(_loadFailHTML).
-        console.warn('[관리자] 제보 목록 조회 실패:', e && e.message);
-        _allReports = [];
-        _reportLoadErr = (e && e.message) || '알 수 없는 오류';
-    }
-    if (myReq !== _reportSeq) return;
-    // [빈 결과 가드] 데이터가 0건이면 다음 진입 시 1페이지부터.
-    // 사용자가 깊은 페이지에 있다가 모든 항목이 삭제된 경우 안전.
-    if (_allReports.length === 0) {
-        _reportPage = 1;
-    }
-    renderReportList();
-}
-
-/**
- * _reports 배열을 카드 형태로 #report-list 에 렌더.
- * 각 카드는 신고자/사유/대상 게시글 미리보기 + "처리/무시" 버튼 포함.
- *
- * [호출 시점] loadReportList 직후 + 처리 결과 반영 후.
- */
-function renderReportList() {
-    const container = document.getElementById('report-list');
-    if (!container) return;
-    if (_reportLoadErr) {
-        container.innerHTML = _loadFailHTML('제보 목록', _reportLoadErr, 'loadReportList()');
-        const pg = document.getElementById('report-list-pagination');
-        if (pg) pg.innerHTML = '';
-        return;
-    }
-
-    let filtered = _allReports;
-    if (_currentFilter !== 'all') {
-        filtered = _allReports.filter(r => r.status === _currentFilter);
-    }
-
-    // 기능 제보 뱃지 업데이트
-    const pendingBadge = document.getElementById('report-pending-badge');
-    if (pendingBadge) {
-        const pendingCount = _allReports.filter(r => r.status === '접수' && !r.isRead).length;
-        pendingBadge.textContent = pendingCount > 0 ? pendingCount : '';
-    }
-    const featureBadge = document.getElementById('feature-report-badge');
-    if (featureBadge) {
-        const pendingCount = _allReports.filter(r => r.status === '접수' && !r.isRead).length;
-        featureBadge.textContent = pendingCount > 0 ? String(pendingCount) : '';
-        featureBadge.style.display = pendingCount > 0 ? 'inline' : 'none';
-    }
-
-    // [I-4] 페이지네이션 컨테이너 조회 — 정적 wrapper(#report-list-wrapper) 의 자식으로
-    // renderUnifiedReportContent 마크업에서 항상 함께 생성되며, renderReportList 는
-    // container.innerHTML 만 갱신하므로 형제 페이지네이션 엘리먼트는 보존된다.
-    // (이전에 있던 동적 생성 fallback 분기는 정적 wrapper 도입 후 도달 불가 dead path 라 제거)
-    const ensurePaginationEl = () => document.getElementById('report-list-pagination');
-
-    if (filtered.length === 0) {
-        container.innerHTML = `
-            <div style="text-align:center;padding:50px;color:#64748b;">
-                <i class="fa-solid fa-inbox" style="font-size:2rem;margin-bottom:10px;display:block;"></i>
-                <div>제보가 없습니다.</div>
-            </div>`;
-        // 빈 목록일 때도 페이지네이션 컨테이너는 비워서 잔존 버튼 제거
-        const pagEl = ensurePaginationEl();
-        pagEl.innerHTML = '';
-        return;
-    }
-
-    // 페이지네이션: 현재 페이지가 totalPages 를 넘으면 마지막 가능한 페이지로 클램프
-    // (1 페이지로 리셋이 아니라 사용자 위치 보존 — 마지막 페이지 1건 삭제 케이스 등)
-    const totalPages = Math.max(1, Math.ceil(filtered.length / _REPORT_LIMIT));
-    if (_reportPage > totalPages) _reportPage = Math.max(1, totalPages);
-    const startIdx = (_reportPage - 1) * _REPORT_LIMIT;
-    const pageItems = filtered.slice(startIdx, startIdx + _REPORT_LIMIT);
-
-    container.innerHTML = pageItems.map(r => {
-        const date = new Date(r.createdAt).toLocaleDateString('ko-KR', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
-        const statusIcon = r.status === '접수' ? '🔴' : '✅';
-        const hasAttach = r.attachments && r.attachments.length > 0 ? `<span style="color:#64748b;font-size:0.65rem;"><i class="fa-solid fa-paperclip"></i> ${r.attachments.length}장</span>` : '';
-
-        return `
-            <div class="report-item" style="display:flex;align-items:flex-start;gap:10px;">
-                <input type="checkbox" class="report-checkbox" value="${r.id}" style="margin-top:4px;flex-shrink:0;" onclick="event.stopPropagation();">
-                <div style="flex:1;min-width:0;" onclick="window._showReportDetail('${r.id}')">
-                    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
-                        <span style="font-size:0.7rem;color:#64748b;background:rgba(255,255,255,0.05);padding:2px 6px;border-radius:4px;">${r.category}</span>
-                        <span style="font-size:0.65rem;color:#64748b;">${date} ${statusIcon}</span>
-                    </div>
-                    <div style="color:#e2e8f0;font-size:0.85rem;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${r.title}</div>
-                    <div style="display:flex;gap:8px;margin-top:4px;align-items:center;">
-                        ${hasAttach}
-                        <span style="color:#475569;font-size:0.6rem;">${escapeHTML(_reportDisplayName(r))}</span>
-                    </div>
-                </div>
-            </div>
-        `;
-    }).join('');
-
-    // 페이지네이션 UI 렌더 (공용 helper)
-    const pagEl = ensurePaginationEl();
-    if (typeof window.renderStandardPagination === 'function') {
-        window.renderStandardPagination(pagEl, _reportPage, totalPages, (page) => {
-            _reportPage = page;
-            renderReportList();
-            // 페이지 전환 시 목록 상단으로 스크롤 (큰 페이지 이동 시 UX 개선).
-            // container 가 스크롤러 자체일 수 있어 scrollIntoView 는 no-op 가능 →
-            // 자체 scrollTop 을 0 으로 (alert_push 와 동일 패턴).
-            if (typeof container.scroll === 'function') {
-                container.scroll({ top: 0, behavior: 'smooth' });
-            } else {
-                container.scrollTop = 0;
-            }
-        });
-    }
-}
-
-window._filterReports = function (filter) {
-    _currentFilter = filter;
-    // 필터 전환 시 첫 페이지로 리셋
-    _reportPage = 1;
-    document.querySelectorAll('.report-filter-btn').forEach(btn => {
-        btn.classList.toggle('active', btn.dataset.filter === filter);
-    });
-    renderReportList();
-};
-
-window._toggleSelectAllReports = function (checked) {
-    document.querySelectorAll('.report-checkbox').forEach(cb => { cb.checked = checked; });
-};
-
-window._bulkDeleteReports = async function () {
-    const ids = Array.from(document.querySelectorAll('.report-checkbox:checked')).map(cb => cb.value);
-    if (ids.length === 0) { alert('삭제할 제보를 선택해주세요.'); return; }
-    if (!confirm(`${ids.length}건의 제보를 삭제하시겠습니까?`)) return;
-
-    try {
-        const res = await fetch(CONFIG.API_BASE + '/api/reports/bulk-delete', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ ids })
-        });
-        if (res.ok) {
-            alert(`${ids.length}건 삭제되었습니다.`);
-            await loadReportList();
-        }
-    } catch (e) { alert('삭제 실패: ' + e.message); }
-};
-
 // ============================================================================
 // 댓글 신고 목록 로드 및 렌더링
 // ============================================================================
 
 let _allCommentReports = [];
-// 댓글 신고 페이지네이션 상태 (1-based). 기능 제보 탭과 동일한 패턴.
+// 댓글 신고 페이지네이션 상태 (1-based).
 // 페이지 전환 시 fetch 를 다시 호출(서버 페이지네이션) — 클라이언트 슬라이스 X.
 let _commentReportPage = 1;
 const _COMMENT_REPORT_LIMIT = 20;
@@ -382,7 +237,6 @@ let _commentReportPagination = { page: 1, limit: _COMMENT_REPORT_LIMIT, total: 0
 
 /**
  * 댓글 신고 목록을 서버에서 조회 → _renderCommentReportList 로 화면 갱신.
- * loadReportList 의 댓글 버전 — 같은 패턴, 다른 엔드포인트.
  *
  * [페이지네이션] ?page=&limit= 를 항상 전달하여 서버 새 포맷
  * { data, pagination } 응답을 사용한다. 라우트는 ?page= 미전달 시
@@ -463,7 +317,7 @@ async function _loadCommentReportList(depth = 0) {
 
 /**
  * _commentReports 배열을 카드로 #comment-report-list 에 렌더.
- * renderReportList 의 댓글 버전 — 신고된 댓글 본문/작성자/처리 버튼.
+ * 신고된 댓글 본문/작성자/처리 버튼.
  *
  * [페이지네이션] 현재 페이지의 항목만 _allCommentReports 에 들어있으므로
  * 슬라이스 없이 그대로 렌더하고, 페이지 버튼은 공용 helper 로 그려준다.
@@ -506,7 +360,7 @@ function _renderCommentReportList(pendingTotalFromServer) {
         return;
     }
 
-    const statusLabel = { pending: '🔴 대기중', deleted: '🗑️ 삭제됨', blocked: '🚫 차단', ignored: '⬜ 무시', done: '✅ 처리완료' };
+    const statusLabel = { pending: '<i class="fa-solid fa-circle" aria-hidden="true"></i> 대기중', deleted: '<i class="fa-solid fa-trash" aria-hidden="true"></i> 삭제됨', blocked: '<i class="fa-solid fa-ban" aria-hidden="true"></i> 차단', ignored: '<i class="fa-regular fa-circle" aria-hidden="true"></i> 무시', done: '<i class="fa-solid fa-circle-check" aria-hidden="true"></i> 처리완료' };
     const statusColor = { pending: '#f87171', deleted: '#94a3b8', blocked: '#fb923c', ignored: '#64748b', done: '#4ade80' };
 
     container.innerHTML = _allCommentReports.map(r => {
@@ -555,7 +409,7 @@ function _renderCommentReportList(pendingTotalFromServer) {
         window.renderStandardPagination(pagEl, curPage, totalPages, (page) => {
             _commentReportPage = page;
             _loadCommentReportList().then(() => {
-                // 페이지 전환 시 목록 상단으로 스크롤 (기능 제보와 동일한 UX).
+                // 페이지 전환 시 목록 상단으로 스크롤.
                 // container 가 스크롤러 자체일 수 있어 scrollIntoView 는 no-op 가능 →
                 // 자체 scrollTop 을 0 으로 (alert_push 와 동일 패턴).
                 if (typeof container.scroll === 'function') {
@@ -642,634 +496,25 @@ window._processCommentReport = async function(id, status, _blockDone, _commentId
 };
 
 // ============================================================================
-// 2. 제보 상세 보기
-// ============================================================================
-window._showReportDetail = async function (id) {
-    const report = _allReports.find(r => r.id === id);
-    if (!report) return;
-
-    // 관리자가 제보를 열람했으므로 읽음 처리합니다.
-    // - 서버에 isRead: true 저장 → 뱃지 카운트에서 제외
-    // - 로컬 배열도 즉시 업데이트 → 목록 돌아왔을 때 뱃지 즉시 반영
-    if (!report.isRead) {
-        try {
-            await fetch(CONFIG.API_BASE + '/api/reports/' + id + '/read', { method: 'PATCH' });
-            report.isRead = true; // 로컬 상태 즉시 반영
-            // 헤더 봉투 뱃지도 즉시 갱신
-            if (typeof window.updateReportBadge === 'function') window.updateReportBadge();
-        } catch (e) {
-            // ★조용히 넘어가지 않는다 (3-44). 상세보기는 뜨지만 **읽음 처리가 서버에 안 남아**
-            //   봉투 뱃지가 다음에 또 뜬다.
-            console.warn('[관리자] 읽음 처리 실패 — 뱃지가 다시 뜬다:', e && e.message);
-        }
-    }
-
-    const body = document.getElementById('unified-admin-body');
-    if (!body) return;
-
-    const date = new Date(report.createdAt).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' });
-    const answeredDate = report.answeredAt ? new Date(report.answeredAt).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' }) : '';
-
-    const attachHTML = (report.attachments && report.attachments.length > 0)
-        ? report.attachments.map((f, idx) => `
-            <div style="display:inline-block;position:relative;width:80px;height:80px;border-radius:6px;overflow:hidden;border:1px solid #334155;">
-                <div onclick="window._openImageViewer('${report.id}', ${idx})" style="width:100%;height:100%;cursor:pointer;">
-                    <img src="/uploads/reports/${f}" style="width:100%;height:100%;object-fit:cover;">
-                </div>
-                <a href="${CONFIG.API_BASE}/api/reports/${report.id}/download/${encodeURIComponent(f)}" download
-                   onclick="event.stopPropagation();"
-                   style="position:absolute;bottom:2px;right:2px;background:rgba(0,0,0,0.7);color:#fff;width:22px;height:22px;border-radius:4px;display:flex;align-items:center;justify-content:center;font-size:0.6rem;text-decoration:none;"
-                   title="다운로드">
-                    <i class="fa-solid fa-download"></i>
-                </a>
-            </div>
-        `).join('')
-        : '<span style="color:#64748b;font-size:0.8rem;">첨부파일 없음</span>';
-
-    body.innerHTML = `
-        <div style="padding:15px;">
-            <button onclick="window.renderUnifiedReportContent(document.getElementById('unified-admin-body'))"
-                    style="background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.1);color:#94a3b8;padding:6px 12px;border-radius:6px;font-size:0.75rem;cursor:pointer;margin-bottom:15px;">
-                <i class="fa-solid fa-arrow-left"></i> 목록으로
-            </button>
-
-            <div style="background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.06);border-radius:8px;padding:15px;margin-bottom:15px;">
-                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
-                    <span style="background:rgba(59,130,246,0.15);color:#60a5fa;padding:3px 8px;border-radius:4px;font-size:0.7rem;">${report.category}</span>
-                    <span style="color:#64748b;font-size:0.7rem;">${report.status === '접수' ? '🔴 접수' : '✅ 답변완료'}</span>
-                </div>
-                <h4 style="color:#e2e8f0;margin:0 0 8px;font-size:1rem;">${escapeHTML(report.title)}</h4>
-                <div style="display:flex;gap:15px;color:#64748b;font-size:0.7rem;margin-bottom:12px;">
-                    <span><i class="fa-solid fa-clock"></i> ${date}</span>
-                    <span><i class="fa-solid fa-user"></i> ${escapeHTML(_reportDisplayName(report))}</span>
-                </div>
-                <div style="color:#cbd5e1;font-size:0.85rem;line-height:1.6;white-space:pre-wrap;background:rgba(0,0,0,0.2);padding:12px;border-radius:6px;">${escapeHTML(report.content)}</div>
-            </div>
-
-            <!-- 첨부파일 -->
-            <div style="margin-bottom:15px;">
-                <div style="color:#94a3b8;font-size:0.75rem;margin-bottom:6px;"><i class="fa-solid fa-paperclip"></i> 첨부사진</div>
-                <div style="display:flex;gap:6px;flex-wrap:wrap;">${attachHTML}</div>
-            </div>
-
-            <!-- ── 대화 스레드: 관리자 답변 → 사용자 추가 의견 → 관리자 추가 답변 ── -->
-
-            ${report.answer ? `
-                <!-- 관리자 최초 답변 (읽기 전용) -->
-                <div style="background:rgba(34,197,94,0.05);border:1px solid rgba(34,197,94,0.15);border-radius:8px;padding:12px;margin-bottom:15px;">
-                    <div style="color:#4ade80;font-size:0.75rem;margin-bottom:6px;"><i class="fa-solid fa-reply"></i> 관리자 답변 (${answeredDate})</div>
-                    <div style="color:#e2e8f0;font-size:0.85rem;white-space:pre-wrap;">${escapeHTML(report.answer)}</div>
-                    ${(report.answerAttachments && report.answerAttachments.length > 0) ? `
-                        <div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:8px;">
-                            ${report.answerAttachments.map(f => `<img src="/uploads/reports/${f}" style="width:60px;height:60px;object-fit:cover;border-radius:4px;border:1px solid #334155;">`).join('')}
-                        </div>
-                    ` : ''}
-                </div>
-            ` : ''}
-
-            ${report.userComment ? `
-                <!-- 사용자 추가 의견 (읽기 전용) -->
-                <div style="background:rgba(59,130,246,0.05);border:1px solid rgba(59,130,246,0.15);border-radius:8px;padding:12px;margin-bottom:15px;">
-                    <div style="color:#60a5fa;font-size:0.75rem;margin-bottom:6px;">
-                        <i class="fa-solid fa-comment"></i> 사용자 추가 의견
-                        (${report.userCommentAt ? new Date(report.userCommentAt).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' }) : ''})
-                    </div>
-                    <div style="color:#e2e8f0;font-size:0.85rem;white-space:pre-wrap;">${escapeHTML(report.userComment)}</div>
-                </div>
-            ` : ''}
-
-            ${report.additionalAnswer ? `
-                <!-- 관리자 추가 답변 (읽기 전용) -->
-                <div style="background:rgba(34,197,94,0.05);border:1px solid rgba(34,197,94,0.15);border-radius:8px;padding:12px;margin-bottom:15px;">
-                    <div style="color:#4ade80;font-size:0.75rem;margin-bottom:6px;">
-                        <i class="fa-solid fa-reply-all"></i> 관리자 추가 답변
-                        (${report.additionalAnsweredAt ? new Date(report.additionalAnsweredAt).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' }) : ''})
-                    </div>
-                    <div style="color:#e2e8f0;font-size:0.85rem;white-space:pre-wrap;">${escapeHTML(report.additionalAnswer)}</div>
-                </div>
-            ` : ''}
-
-            <!-- 답변/추가 답변 작성 영역 -->
-            ${report.userComment && !report.additionalAnswer ? `
-                <!-- 사용자 추가 의견이 있고, 아직 추가 답변을 안 한 경우 → 추가 답변 작성 -->
-                <div style="margin-bottom:15px;">
-                    <div style="color:#94a3b8;font-size:0.75rem;margin-bottom:6px;"><i class="fa-solid fa-pen"></i> 관리자 추가 답변 작성</div>
-                    <textarea id="admin-additional-answer-text" rows="4" placeholder="추가 답변을 입력하세요..."
-                              style="width:100%;padding:10px;background:#0f172a;border:1px solid #334155;border-radius:6px;color:#e2e8f0;font-size:0.85rem;resize:vertical;box-sizing:border-box;"></textarea>
-                </div>
-                <div style="display:flex;gap:6px;flex-wrap:wrap;">
-                    <button onclick="window._blockReportUser('${report.deviceId}')"
-                            style="background:rgba(239,68,68,0.15);border:1px solid rgba(239,68,68,0.3);color:#f87171;padding:8px 12px;border-radius:6px;font-size:0.75rem;cursor:pointer;">
-                        <i class="fa-solid fa-ban"></i> 사용자 차단
-                    </button>
-                    <button onclick="window._deleteReport('${report.id}')"
-                            style="background:rgba(239,68,68,0.15);border:1px solid rgba(239,68,68,0.3);color:#f87171;padding:8px 12px;border-radius:6px;font-size:0.75rem;cursor:pointer;">
-                        <i class="fa-solid fa-trash"></i> 삭제
-                    </button>
-                    <button onclick="window._sendAdditionalAnswer('${report.id}', false)"
-                            style="background:rgba(59,130,246,0.15);border:1px solid rgba(59,130,246,0.3);color:#60a5fa;padding:8px 12px;border-radius:6px;font-size:0.75rem;cursor:pointer;">
-                        <i class="fa-solid fa-paper-plane"></i> 추가 답변 발송
-                    </button>
-                    <button onclick="window._sendAdditionalAnswer('${report.id}', true)"
-                            style="background:linear-gradient(135deg,#3b82f6,#2563eb);border:none;color:#fff;padding:8px 12px;border-radius:6px;font-size:0.75rem;cursor:pointer;font-weight:600;">
-                        <i class="fa-solid fa-bell"></i> 추가 답변 + 푸시
-                    </button>
-                </div>
-            ` : !report.answer ? `
-                <!-- 최초 답변 미작성 → 답변 작성 영역 -->
-                <div style="margin-bottom:15px;">
-                    <div style="color:#94a3b8;font-size:0.75rem;margin-bottom:6px;"><i class="fa-solid fa-pen"></i> 관리자 답변 작성</div>
-                    <textarea id="admin-answer-text" rows="4" placeholder="답변을 입력하세요..."
-                              style="width:100%;padding:10px;background:#0f172a;border:1px solid #334155;border-radius:6px;color:#e2e8f0;font-size:0.85rem;resize:vertical;box-sizing:border-box;"></textarea>
-                </div>
-                <div style="margin-bottom:15px;">
-                    <div style="color:#94a3b8;font-size:0.75rem;margin-bottom:6px;"><i class="fa-solid fa-paperclip"></i> 답변 이미지 첨부 <span style="color:#64748b;font-size:0.65rem;">(최대 3장, 5MB)</span></div>
-                    <div id="admin-answer-attach-area" style="display:flex;gap:8px;flex-wrap:wrap;">
-                        <label style="width:70px;height:70px;border:2px dashed #334155;border-radius:6px;display:flex;align-items:center;justify-content:center;cursor:pointer;color:#64748b;font-size:1.5rem;" id="admin-answer-add-btn">
-                            <input type="file" accept="image/*" style="display:none;" onchange="window._addAnswerAttachment(this)">
-                            <i class="fa-solid fa-plus"></i>
-                        </label>
-                    </div>
-                    <div id="admin-answer-previews" style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;"></div>
-                </div>
-                <div style="display:flex;gap:6px;flex-wrap:wrap;">
-                    <button onclick="window._blockReportUser('${report.deviceId}')"
-                            style="background:rgba(239,68,68,0.15);border:1px solid rgba(239,68,68,0.3);color:#f87171;padding:8px 12px;border-radius:6px;font-size:0.75rem;cursor:pointer;">
-                        <i class="fa-solid fa-ban"></i> 사용자 차단
-                    </button>
-                    <button onclick="window._deleteReport('${report.id}')"
-                            style="background:rgba(239,68,68,0.15);border:1px solid rgba(239,68,68,0.3);color:#f87171;padding:8px 12px;border-radius:6px;font-size:0.75rem;cursor:pointer;">
-                        <i class="fa-solid fa-trash"></i> 삭제
-                    </button>
-                    <button onclick="window._sendAnswer('${report.id}', false)"
-                            style="background:rgba(59,130,246,0.15);border:1px solid rgba(59,130,246,0.3);color:#60a5fa;padding:8px 12px;border-radius:6px;font-size:0.75rem;cursor:pointer;">
-                        <i class="fa-solid fa-paper-plane"></i> 답변 발송
-                    </button>
-                    <button onclick="window._sendAnswer('${report.id}', true)"
-                            style="background:linear-gradient(135deg,#3b82f6,#2563eb);border:none;color:#fff;padding:8px 12px;border-radius:6px;font-size:0.75rem;cursor:pointer;font-weight:600;">
-                        <i class="fa-solid fa-bell"></i> 답변 발송 + 푸시
-                    </button>
-                </div>
-            ` : `
-                <!-- 답변 완료 + 추가 의견 없거나 추가 답변도 완료된 경우 → 답변 수정 영역 -->
-                <div style="margin-bottom:15px;">
-                    <div style="color:#94a3b8;font-size:0.75rem;margin-bottom:6px;"><i class="fa-solid fa-pen"></i> 관리자 답변 수정</div>
-                    <textarea id="admin-answer-text" rows="4" placeholder="답변을 수정하세요..."
-                              style="width:100%;padding:10px;background:#0f172a;border:1px solid #334155;border-radius:6px;color:#e2e8f0;font-size:0.85rem;resize:vertical;box-sizing:border-box;">${report.answer || ''}</textarea>
-                </div>
-                <div style="margin-bottom:15px;">
-                    <div style="color:#94a3b8;font-size:0.75rem;margin-bottom:6px;"><i class="fa-solid fa-paperclip"></i> 답변 이미지 첨부 <span style="color:#64748b;font-size:0.65rem;">(최대 3장, 5MB)</span></div>
-                    <div id="admin-answer-attach-area" style="display:flex;gap:8px;flex-wrap:wrap;">
-                        ${(report.answerAttachments || []).map(f => `
-                            <div class="admin-answer-existing-img" data-filename="${f}" style="position:relative;width:70px;height:70px;border-radius:6px;overflow:hidden;border:1px solid #334155;">
-                                <img src="/uploads/reports/${f}" style="width:100%;height:100%;object-fit:cover;">
-                                <button onclick="this.parentElement.remove();" style="position:absolute;top:2px;right:2px;background:rgba(0,0,0,0.7);border:none;color:#fff;width:18px;height:18px;border-radius:50%;font-size:0.6rem;cursor:pointer;display:flex;align-items:center;justify-content:center;"><i class="fa-solid fa-xmark"></i></button>
-                            </div>
-                        `).join('')}
-                        <label style="width:70px;height:70px;border:2px dashed #334155;border-radius:6px;display:flex;align-items:center;justify-content:center;cursor:pointer;color:#64748b;font-size:1.5rem;" id="admin-answer-add-btn">
-                            <input type="file" accept="image/*" style="display:none;" onchange="window._addAnswerAttachment(this)">
-                            <i class="fa-solid fa-plus"></i>
-                        </label>
-                    </div>
-                    <div id="admin-answer-previews" style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;"></div>
-                </div>
-                <div style="display:flex;gap:6px;flex-wrap:wrap;">
-                    <button onclick="window._blockReportUser('${report.deviceId}')"
-                            style="background:rgba(239,68,68,0.15);border:1px solid rgba(239,68,68,0.3);color:#f87171;padding:8px 12px;border-radius:6px;font-size:0.75rem;cursor:pointer;">
-                        <i class="fa-solid fa-ban"></i> 사용자 차단
-                    </button>
-                    <button onclick="window._deleteReport('${report.id}')"
-                            style="background:rgba(239,68,68,0.15);border:1px solid rgba(239,68,68,0.3);color:#f87171;padding:8px 12px;border-radius:6px;font-size:0.75rem;cursor:pointer;">
-                        <i class="fa-solid fa-trash"></i> 삭제
-                    </button>
-                    <button onclick="window._sendAnswer('${report.id}', false)"
-                            style="background:rgba(59,130,246,0.15);border:1px solid rgba(59,130,246,0.3);color:#60a5fa;padding:8px 12px;border-radius:6px;font-size:0.75rem;cursor:pointer;">
-                        <i class="fa-solid fa-paper-plane"></i> 답변 발송
-                    </button>
-                    <button onclick="window._sendAnswer('${report.id}', true)"
-                            style="background:linear-gradient(135deg,#3b82f6,#2563eb);border:none;color:#fff;padding:8px 12px;border-radius:6px;font-size:0.75rem;cursor:pointer;font-weight:600;">
-                        <i class="fa-solid fa-bell"></i> 답변 발송 + 푸시
-                    </button>
-                </div>
-            `}
-        </div>
-    `;
-};
-
-// ============================================================================
-// 2-1. 이미지 뷰어 팝업 (스와이프 넘기기, 핀치 확대 지원)
-// ============================================================================
-window._openImageViewer = function (reportId, startIndex) {
-    const existing = document.getElementById('image-viewer-modal');
-    if (existing) existing.remove();
-
-    const report = _allReports.find(r => r.id === reportId);
-    if (!report || !report.attachments || report.attachments.length === 0) return;
-
-    const attachments = report.attachments;
-    let currentIndex = startIndex || 0;
-    let scale = 1;
-    let translateX = 0;
-    let translateY = 0;
-    let isDragging = false;
-    let startX, startY, lastTranslateX, lastTranslateY;
-    // 스와이프 감지용
-    let swipeStartX = 0;
-    let swipeStartY = 0;
-    let swiping = false;
-
-    const modal = document.createElement('div');
-    modal.id = 'image-viewer-modal';
-    modal.style.cssText = 'position:fixed;inset:0;z-index:10002;background:rgba(0,0,0,0.92);display:flex;flex-direction:column;';
-
-    /**
-     * 첨부파일명을 받아 서버 다운로드 URL 생성. 외부 링크 a[download] href 에 사용.
-     */
-    function getDownloadUrl(filename) {
-        return CONFIG.API_BASE + '/api/reports/' + reportId + '/download/' + encodeURIComponent(filename);
-    }
-
-    /**
-     * 모달 본문(이미지 + 좌우 네비/다운로드 버튼) 을 다시 그림.
-     * currentIndex 변경 후 호출되어 이미지 src 와 인디케이터(1/N) 를 갱신.
-     * 줌 상태(scale, translateX/Y) 는 매 render 시 1배·중앙 으로 초기화.
-     */
-    function render() {
-        const filename = attachments[currentIndex];
-        const src = '/uploads/reports/' + filename;
-        const indicator = attachments.length > 1 ? `<span style="color:rgba(255,255,255,0.5);font-size:0.75rem;">${currentIndex + 1} / ${attachments.length}</span>` : '';
-
-        modal.innerHTML = `
-            <div style="position:relative;top:0;left:0;right:0;display:flex;justify-content:space-between;align-items:center;padding:48px 16px 12px 16px;z-index:10003;background:linear-gradient(to bottom,rgba(0,0,0,0.7),transparent);flex-shrink:0;">
-                <div style="display:flex;gap:10px;align-items:center;">
-                    <a id="iv-download" href="${getDownloadUrl(filename)}" download
-                       style="background:rgba(59,130,246,0.4);border:none;color:#fff;width:40px;height:40px;border-radius:10px;font-size:1.1rem;cursor:pointer;display:flex;align-items:center;justify-content:center;text-decoration:none;" title="다운로드">
-                        <i class="fa-solid fa-download"></i>
-                    </a>
-                    ${indicator}
-                </div>
-                <button id="iv-close" style="background:rgba(255,255,255,0.15);border:none;color:#fff;width:40px;height:40px;border-radius:10px;font-size:1.3rem;cursor:pointer;display:flex;align-items:center;justify-content:center;" title="닫기">
-                    <i class="fa-solid fa-xmark"></i>
-                </button>
-            </div>
-            <div id="iv-container" style="flex:1;width:100%;overflow:hidden;display:flex;align-items:center;justify-content:center;position:relative;touch-action:none;">
-                ${attachments.length > 1 && currentIndex > 0 ? `
-                <button id="iv-prev" style="position:absolute;left:8px;top:50%;transform:translateY(-50%);z-index:10004;background:rgba(255,255,255,0.15);border:none;color:#fff;width:36px;height:36px;border-radius:50%;font-size:1rem;cursor:pointer;display:flex;align-items:center;justify-content:center;">
-                    <i class="fa-solid fa-chevron-left"></i>
-                </button>` : ''}
-                <img id="iv-image" src="${src}" style="max-width:100%;max-height:100%;object-fit:contain;transition:transform 0.15s ease;user-select:none;-webkit-user-drag:none;" draggable="false">
-                ${attachments.length > 1 && currentIndex < attachments.length - 1 ? `
-                <button id="iv-next" style="position:absolute;right:8px;top:50%;transform:translateY(-50%);z-index:10004;background:rgba(255,255,255,0.15);border:none;color:#fff;width:36px;height:36px;border-radius:50%;font-size:1rem;cursor:pointer;display:flex;align-items:center;justify-content:center;">
-                    <i class="fa-solid fa-chevron-right"></i>
-                </button>` : ''}
-            </div>
-        `;
-
-        // 줌 초기화
-        scale = 1;
-        translateX = 0;
-        translateY = 0;
-
-        bindEvents();
-    }
-
-    /**
-     * 인덱스 idx 의 첨부파일로 이동(범위 밖이면 무시) + render 재호출.
-     * 스와이프/이전·다음 버튼/스와이프 제스처가 호출.
-     */
-    function goTo(idx) {
-        if (idx < 0 || idx >= attachments.length) return;
-        currentIndex = idx;
-        render();
-    }
-
-    /**
-     * 모달의 모든 인터랙션(닫기/네비/줌/스와이프/드래그) 이벤트를 한 번에 등록.
-     * render 가 innerHTML 을 다시 쓸 때마다 새 DOM 에 다시 바인딩.
-     */
-    function bindEvents() {
-        const img = document.getElementById('iv-image');
-        const container = document.getElementById('iv-container');
-
-        // 닫기 버튼
-        document.getElementById('iv-close').onclick = () => { cleanup(); modal.remove(); };
-
-        // 이전/다음 버튼
-        const prevBtn = document.getElementById('iv-prev');
-        const nextBtn = document.getElementById('iv-next');
-        if (prevBtn) prevBtn.onclick = (e) => { e.stopPropagation(); goTo(currentIndex - 1); };
-        if (nextBtn) nextBtn.onclick = (e) => { e.stopPropagation(); goTo(currentIndex + 1); };
-
-        /**
-         * 현재 scale + translate 값으로 img 의 CSS transform 갱신.
-         * scale, translateX/Y 가 closure 변수로 공유되어 모든 핸들러가 사용.
-         */
-        function updateTransform() {
-            img.style.transform = `translate(${translateX}px, ${translateY}px) scale(${scale})`;
-        }
-
-        /**
-         * 새 줌 배율 적용 — 1.0~10.0 범위로 클램프.
-         * scale=1 이 되면 평행이동 누적값(translateX/Y) 도 0 으로 리셋.
-         */
-        function zoomTo(newScale) {
-            scale = Math.max(1, Math.min(10, newScale));
-            if (scale === 1) { translateX = 0; translateY = 0; }
-            updateTransform();
-        }
-
-        // 마우스 휠 확대 (축소는 1 이하로 안 됨)
-        container.addEventListener('wheel', (e) => {
-            e.preventDefault();
-            const delta = e.deltaY > 0 ? 0.9 : 1.1;
-            zoomTo(scale * delta);
-        }, { passive: false });
-
-        // 마우스 드래그 (확대 시 이동)
-        container.addEventListener('mousedown', (e) => {
-            if (e.target.closest('button') || e.target.closest('a')) return;
-            if (scale > 1) {
-                isDragging = true;
-                startX = e.clientX;
-                startY = e.clientY;
-                lastTranslateX = translateX;
-                lastTranslateY = translateY;
-                container.style.cursor = 'grabbing';
-                e.preventDefault();
-            }
-        });
-        const onMouseMove = (e) => {
-            if (!isDragging) return;
-            translateX = lastTranslateX + (e.clientX - startX);
-            translateY = lastTranslateY + (e.clientY - startY);
-            img.style.transition = 'none';
-            updateTransform();
-        };
-        const onMouseUp = () => {
-            isDragging = false;
-            if (container) container.style.cursor = '';
-            if (img) img.style.transition = 'transform 0.15s ease';
-        };
-        document.addEventListener('mousemove', onMouseMove);
-        document.addEventListener('mouseup', onMouseUp);
-
-        // 터치: 핀치 줌 + 스와이프 넘기기 + 드래그 이동
-        let lastTouchDist = 0;
-        container.addEventListener('touchstart', (e) => {
-            if (e.touches.length === 2) {
-                // 핀치 줌 시작
-                const dx = e.touches[0].clientX - e.touches[1].clientX;
-                const dy = e.touches[0].clientY - e.touches[1].clientY;
-                lastTouchDist = Math.sqrt(dx * dx + dy * dy);
-            } else if (e.touches.length === 1) {
-                swipeStartX = e.touches[0].clientX;
-                swipeStartY = e.touches[0].clientY;
-                if (scale > 1) {
-                    // 확대 상태: 드래그 이동
-                    isDragging = true;
-                    startX = e.touches[0].clientX;
-                    startY = e.touches[0].clientY;
-                    lastTranslateX = translateX;
-                    lastTranslateY = translateY;
-                } else {
-                    // 원본 크기: 스와이프 모드
-                    swiping = true;
-                }
-            }
-        }, { passive: true });
-
-        container.addEventListener('touchmove', (e) => {
-            if (e.touches.length === 2) {
-                e.preventDefault();
-                const dx = e.touches[0].clientX - e.touches[1].clientX;
-                const dy = e.touches[0].clientY - e.touches[1].clientY;
-                const dist = Math.sqrt(dx * dx + dy * dy);
-                if (lastTouchDist > 0) {
-                    zoomTo(scale * (dist / lastTouchDist));
-                }
-                lastTouchDist = dist;
-            } else if (e.touches.length === 1 && isDragging && scale > 1) {
-                e.preventDefault();
-                translateX = lastTranslateX + (e.touches[0].clientX - startX);
-                translateY = lastTranslateY + (e.touches[0].clientY - startY);
-                img.style.transition = 'none';
-                updateTransform();
-            }
-            // 스와이프는 touchend에서 판정
-        }, { passive: false });
-
-        container.addEventListener('touchend', (e) => {
-            if (swiping && scale === 1 && e.changedTouches.length > 0) {
-                const endX = e.changedTouches[0].clientX;
-                const endY = e.changedTouches[0].clientY;
-                const diffX = endX - swipeStartX;
-                const diffY = Math.abs(endY - swipeStartY);
-                // 수평 스와이프 감지 (50px 이상, 수직 이동보다 수평이 클 때)
-                if (Math.abs(diffX) > 50 && Math.abs(diffX) > diffY) {
-                    if (diffX < 0 && currentIndex < attachments.length - 1) {
-                        goTo(currentIndex + 1); return;
-                    } else if (diffX > 0 && currentIndex > 0) {
-                        goTo(currentIndex - 1); return;
-                    }
-                }
-            }
-            isDragging = false;
-            swiping = false;
-            lastTouchDist = 0;
-            if (img) img.style.transition = 'transform 0.15s ease';
-        });
-
-        // 배경 클릭 시 닫기
-        container.addEventListener('click', (e) => {
-            if (e.target === container) { cleanup(); modal.remove(); }
-        });
-
-        // 리스너 정리 함수 저장
-        modal._cleanup = () => {
-            document.removeEventListener('mousemove', onMouseMove);
-            document.removeEventListener('mouseup', onMouseUp);
-            document.removeEventListener('keydown', onKey);
-        };
-    }
-
-    /**
-     * 모달 닫기 직전 호출 — bindEvents 에서 등록한 document 단위 listener
-     * (mousemove/mouseup 등) 를 해제하기 위한 hook.
-     * modal._cleanup 은 bindEvents 안에서 closure 로 만들어진 해제 함수.
-     */
-    function cleanup() {
-        if (modal._cleanup) modal._cleanup();
-    }
-
-    document.body.appendChild(modal);
-    render();
-
-    // ESC / 좌우 화살표 키
-    const onKey = (e) => {
-        if (e.key === 'Escape') { cleanup(); modal.remove(); }
-        else if (e.key === 'ArrowLeft') goTo(currentIndex - 1);
-        else if (e.key === 'ArrowRight') goTo(currentIndex + 1);
-    };
-    document.addEventListener('keydown', onKey);
-    // 첫 render에서 onKey가 아직 없으므로 여기서 저장
-    modal._cleanup = () => {
-        document.removeEventListener('keydown', onKey);
-    };
-};
-
-// 답변 이미지 첨부 관리
-const _answerFiles = []; // { file, dataUrl }
-
-window._addAnswerAttachment = function (input) {
-    if (!input.files || !input.files[0]) return;
-    const existingCount = document.querySelectorAll('.admin-answer-existing-img').length;
-    if (_answerFiles.length + existingCount >= 3) {
-        alert('이미지는 최대 3장까지 첨부할 수 있습니다.');
-        input.value = '';
-        return;
-    }
-    const file = input.files[0];
-    if (file.size > 5 * 1024 * 1024) {
-        alert('파일 크기는 5MB 이하만 가능합니다.');
-        input.value = '';
-        return;
-    }
-    const reader = new FileReader();
-    reader.onload = function (e) {
-        _answerFiles.push({ file, dataUrl: e.target.result });
-        _renderAnswerPreviews();
-        input.value = '';
-    };
-    reader.readAsDataURL(file);
-};
-
-/**
- * 신고 답변 임시저장 미리보기를 #admin-answer-previews 에 렌더.
- * 작성 중인 답변(localStorage 등에 임시 저장된 것) 을 카드로 보여 줘 다시
- * 신고 처리할 때 작성을 이어갈 수 있게 도와줌.
- */
-function _renderAnswerPreviews() {
-    const container = document.getElementById('admin-answer-previews');
-    if (!container) return;
-    container.innerHTML = _answerFiles.map((item, i) => `
-        <div style="position:relative;width:70px;height:70px;border-radius:6px;overflow:hidden;border:1px solid #334155;">
-            <img src="${item.dataUrl}" style="width:100%;height:100%;object-fit:cover;">
-            <button onclick="window._removeAnswerAttachment(${i})" style="position:absolute;top:2px;right:2px;background:rgba(0,0,0,0.7);border:none;color:#fff;width:18px;height:18px;border-radius:50%;font-size:0.6rem;cursor:pointer;display:flex;align-items:center;justify-content:center;"><i class="fa-solid fa-xmark"></i></button>
-        </div>
-    `).join('');
-
-    // 3장 이상이면 추가 버튼 숨김
-    const addBtn = document.getElementById('admin-answer-add-btn');
-    const existingCount = document.querySelectorAll('.admin-answer-existing-img').length;
-    if (addBtn) addBtn.style.display = (_answerFiles.length + existingCount >= 3) ? 'none' : 'flex';
-}
-
-window._removeAnswerAttachment = function (index) {
-    _answerFiles.splice(index, 1);
-    _renderAnswerPreviews();
-};
-
-window._sendAnswer = async function (reportId, sendPush) {
-    const answer = document.getElementById('admin-answer-text').value.trim();
-    if (!answer) { alert('답변 내용을 입력해주세요.'); return; }
-
-    try {
-        const formData = new FormData();
-        formData.append('answer', answer);
-        formData.append('sendPush', sendPush ? 'true' : 'false');
-
-        // 기존 이미지 유지 (삭제되지 않은 것)
-        const existingImgs = document.querySelectorAll('.admin-answer-existing-img');
-        existingImgs.forEach(el => {
-            formData.append('existingAttachments', el.dataset.filename);
-        });
-
-        // 새 이미지 추가
-        _answerFiles.forEach(item => {
-            formData.append('answerAttachments', item.file);
-        });
-
-        const res = await fetch(CONFIG.API_BASE + '/api/reports/' + reportId + '/answer', {
-            method: 'POST',
-            body: formData
-        });
-        if (res.ok) {
-            _answerFiles.length = 0; // 초기화
-            alert(sendPush ? '답변이 발송되었습니다. (푸시 포함)' : '답변이 저장되었습니다.');
-            const body = document.getElementById('unified-admin-body');
-            if (body) await renderUnifiedReportContent(body);
-        } else {
-            const data = await res.json();
-            alert(data.error || '답변 발송 실패');
-        }
-    } catch (e) { alert('서버 오류: ' + e.message); }
-};
-
-/**
- * 관리자 추가 답변 발송 함수
- * 사용자가 추가 의견을 보낸 제보에 대해 관리자가 추가 답변을 작성하여 전송
- *
- * [동작]
- * 1. 추가 답변 텍스트를 서버에 전송 (POST /api/reports/:id/additional-answer)
- * 2. 성공 시 제보 목록으로 돌아감
- * 3. 푸시 옵션이 있으면 사용자에게 알림 발송
- *
- * [연계] _showReportDetail() → 추가 답변 발송 버튼의 onclick에서 호출
- * [연계] routes/report.js → POST /api/reports/:id/additional-answer
- *
- * @param {string} reportId - 제보 ID
- * @param {boolean} sendPush - 사용자에게 푸시 알림 발송 여부
- */
-window._sendAdditionalAnswer = async function (reportId, sendPush) {
-    var answerEl = document.getElementById('admin-additional-answer-text');
-    if (!answerEl) return;
-    var answer = answerEl.value.trim();
-    if (!answer) { alert('추가 답변 내용을 입력해주세요.'); return; }
-
-    try {
-        var res = await fetch(CONFIG.API_BASE + '/api/reports/' + reportId + '/additional-answer', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ answer: answer, sendPush: sendPush ? 'true' : 'false' })
-        });
-        if (res.ok) {
-            alert(sendPush ? '추가 답변이 발송되었습니다. (푸시 포함)' : '추가 답변이 저장되었습니다.');
-            var body = document.getElementById('unified-admin-body');
-            if (body) await renderUnifiedReportContent(body);
-        } else {
-            var data = await res.json();
-            alert(data.error || '추가 답변 발송 실패');
-        }
-    } catch (e) { alert('서버 오류: ' + e.message); }
-};
-
-window._deleteReport = async function (reportId) {
-    if (!confirm('이 제보를 삭제하시겠습니까?')) return;
-    try {
-        const res = await fetch(CONFIG.API_BASE + '/api/reports/' + reportId, { method: 'DELETE' });
-        if (res.ok) {
-            alert('삭제되었습니다.');
-            const body = document.getElementById('unified-admin-body');
-            if (body) await renderUnifiedReportContent(body);
-        }
-    } catch (e) { alert('삭제 실패: ' + e.message); }
-};
-
-// ============================================================================
 // 3. 사용자 차단 모달
 // ============================================================================
 /**
  * 사용자 차단 창을 띄운다.
- * 예: _blockReportUser('abc123') → 제보 상세에서(기본 「제보 차단」)
+ * 예: _blockReportUser('abc123', { onDone: fn }) → 관리자와 대화 대화방에서(기본 「제보 차단」 — 이것이 대화 입력을 막는다 · 등록되면 fn)
  *     _blockReportUser('abc123', { fromComment: true, onDone: fn }) → 댓글 신고에서(기본 「앱 차단」 · 차단이 등록되면 fn 을 부른다)
  * @param {string} deviceId 차단할 기기  @param {{fromComment?:boolean, onDone?:Function}} [opt]
- * [연계] ← 제보 상세 [사용자 차단] · _processCommentReport('…','blocked') / → _confirmBlockUser → POST /api/blocks
+ * [연계] ← admin_chat.js 대화방 [차단] · _processCommentReport('…','blocked') / → _confirmBlockUser → POST /api/blocks
  */
 window._blockReportUser = function (deviceId, opt) {
     const existing = document.getElementById('block-user-modal');
     if (existing) existing.remove();
     const fromComment = !!(opt && opt.fromComment);
     window._blockAfterOk = (opt && typeof opt.onDone === 'function') ? opt.onDone : null;
+    // ★2026-12-08 기기 ID 는 사용자가 보내는 아무 글이나 될 수 있다(서버가 모양을 보지 않는다 — routes/admin_chat.js).
+    //   종전에는 그 글을 화면 글과 [차단] 단추의 onclick 안에 그대로 끼워 넣어, 따옴표가 든 기기 ID 로 방을 만들면
+    //   관리자가 [차단]을 누를 때 관리자 화면에서 그 글이 코드로 실행될 수 있었다. → 화면 글은 이스케이프하고,
+    //   단추는 기기 ID 를 글로 끼우지 않고 여기 담아 둔 값을 읽는다.
+    window._blockTargetId = deviceId;
 
     const modal = document.createElement('div');
     modal.id = 'block-user-modal';
@@ -1280,15 +525,15 @@ window._blockReportUser = function (deviceId, opt) {
             <h3 style="color:#fff;margin:0 0 15px;font-size:1rem;display:flex;align-items:center;gap:8px;">
                 <i class="fa-solid fa-ban" style="color:#ef4444;"></i> 사용자 차단
             </h3>
-            <div style="color:#64748b;font-size:0.7rem;margin-bottom:12px;">기기 ID: ${deviceId.substring(0, 20)}...</div>
+            <div style="color:#64748b;font-size:0.7rem;margin-bottom:12px;">기기 ID: ${escapeHTML(String(deviceId).substring(0, 20))}...</div>
 
             <div style="margin-bottom:12px;">
                 <label style="display:block;font-size:0.75rem;color:#94a3b8;margin-bottom:4px;">차단 유형</label>
                 <select id="block-type" style="width:100%;padding:8px;background:#0f172a;border:1px solid #334155;border-radius:6px;color:#e2e8f0;font-size:0.85rem;box-sizing:border-box;">
-                    <option value="report">제보 차단</option>
+                    <option value="report">대화 차단</option>
                     <option value="app" ${fromComment ? 'selected' : ''}>앱 차단</option>
                 </select>
-                ${fromComment ? '<div style="font-size:0.7rem;color:#f0b35a;margin-top:4px;">댓글 쓰기까지 막는 것은 「앱 차단」뿐입니다(그 기기는 다음에 앱을 열 때부터 앱 전체를 못 씁니다). 「제보 차단」은 제보만 막습니다. 차단이 등록되면 신고된 댓글도 지웁니다.</div>' : ''}
+                ${fromComment ? '<div style="font-size:0.7rem;color:#f0b35a;margin-top:4px;">댓글 쓰기까지 막는 것은 「앱 차단」뿐입니다(그 기기는 다음에 앱을 열 때부터 앱 전체를 못 씁니다). 「대화 차단」은 관리자와 대화만 막습니다. 차단이 등록되면 신고된 댓글도 지웁니다.</div>' : ''}
             </div>
 
             <div style="margin-bottom:12px;">
@@ -1312,7 +557,7 @@ window._blockReportUser = function (deviceId, opt) {
             <div style="display:flex;gap:10px;">
                 <button onclick="window._blockAfterOk = null; if (window.PopupStack) window.PopupStack.remove('block-user-modal'); document.getElementById('block-user-modal').remove();"
                         style="flex:1;padding:10px;background:rgba(255,255,255,0.05);border:none;border-radius:6px;color:#aaa;cursor:pointer;">취소</button>
-                <button onclick="window._confirmBlockUser('${deviceId}')"
+                <button onclick="window._confirmBlockUser(window._blockTargetId)"
                         style="flex:1;padding:10px;background:#ef4444;border:none;border-radius:6px;color:#fff;font-weight:600;cursor:pointer;">차단</button>
             </div>
         </div>
@@ -1356,12 +601,12 @@ window._confirmBlockUser = async function (deviceId) {
 // 4. 차단 관리 탭 렌더링
 // ============================================================================
 window.renderUnifiedBlockContent = async function (body) {
+    _ensureReportAdminStyles();
     body.innerHTML = `
         <div style="padding:15px;">
             <div id="block-filter-tabs" style="display:flex;gap:6px;margin-bottom:15px;flex-wrap:wrap;">
                 <button class="report-filter-btn active" data-bfilter="all" onclick="window._filterBlocks('all')">전체</button>
-                <button class="report-filter-btn" data-bfilter="report" onclick="window._filterBlocks('report')">제보 차단</button>
-                <button class="report-filter-btn" data-bfilter="tide" onclick="window._filterBlocks('tide')">조석 조회 차단</button>
+                <button class="report-filter-btn" data-bfilter="report" onclick="window._filterBlocks('report')">대화 차단</button>
                 <button class="report-filter-btn" data-bfilter="app" onclick="window._filterBlocks('app')">앱 차단</button>
             </div>
 
@@ -1374,7 +619,7 @@ window.renderUnifiedBlockContent = async function (body) {
     await loadBlockList();
 };
 
-let _allBlocks = { reportBlocks: [], tideBlocks: [], appBlocks: [] };
+let _allBlocks = { reportBlocks: [], appBlocks: [] };
 let _currentBlockFilter = 'all';
 
 /**
@@ -1390,7 +635,7 @@ async function loadBlockList() {
     } catch (e) {
         // ★조용히 넘어가지 않는다 (3-44). 「차단된 것이 없다」와 「못 받았다」를 화면에서 가른다(_loadFailHTML).
         console.warn('[관리자] 차단 목록 조회 실패:', e && e.message);
-        _allBlocks = { reportBlocks: [], tideBlocks: [], appBlocks: [] };
+        _allBlocks = { reportBlocks: [], appBlocks: [] };
         _blockLoadErr = (e && e.message) || '알 수 없는 오류';
     }
     renderBlockList();
@@ -1408,10 +653,7 @@ function renderBlockList() {
     // 모든 차단을 통합 리스트로 변환
     let items = [];
     if (_currentBlockFilter === 'all' || _currentBlockFilter === 'report') {
-        items = items.concat((_allBlocks.reportBlocks || []).map(b => ({ ...b, type: '제보 차단', typeKey: 'report' })));
-    }
-    if (_currentBlockFilter === 'all' || _currentBlockFilter === 'tide') {
-        items = items.concat((_allBlocks.tideBlocks || []).map(b => ({ ...b, type: '조석 조회 차단', typeKey: 'tide' })));
+        items = items.concat((_allBlocks.reportBlocks || []).map(b => ({ ...b, type: '대화 차단', typeKey: 'report' })));
     }
     if (_currentBlockFilter === 'all' || _currentBlockFilter === 'app') {
         items = items.concat((_allBlocks.appBlocks || []).map(b => ({ ...b, type: '앱 차단', typeKey: 'app' })));
@@ -1446,7 +688,7 @@ function renderBlockList() {
             }
         }
 
-        const typeColor = b.typeKey === 'app' ? '#ef4444' : (b.typeKey === 'report' ? '#f59e0b' : '#3b82f6');
+        const typeColor = b.typeKey === 'app' ? '#ef4444' : '#f59e0b';
 
         return `
             <div class="report-item" style="display:flex;align-items:center;gap:10px;">
@@ -1455,10 +697,10 @@ function renderBlockList() {
                         <span style="background:${typeColor}22;color:${typeColor};padding:2px 6px;border-radius:4px;font-size:0.65rem;font-weight:600;">${b.type}</span>
                         ${remainText}
                     </div>
-                    <div style="color:#e2e8f0;font-size:0.8rem;margin-bottom:2px;">${b.deviceId.substring(0, 25)}...</div>
+                    <div style="color:#e2e8f0;font-size:0.8rem;margin-bottom:2px;">${escapeHTML(String(b.deviceId).substring(0, 25))}...</div>
                     <div style="color:#64748b;font-size:0.7rem;">사유: ${b.reason || '-'}</div>
                 </div>
-                <button onclick="window._unblockUser('${b.deviceId}', '${b.typeKey}')"
+                <button data-dev="${escapeHTML(b.deviceId)}" onclick="window._unblockUser(this.dataset.dev, '${b.typeKey}')"
                         style="background:rgba(34,197,94,0.15);border:1px solid rgba(34,197,94,0.3);color:#4ade80;padding:6px 10px;border-radius:6px;font-size:0.7rem;cursor:pointer;flex-shrink:0;">
                     해제
                 </button>
@@ -1484,6 +726,8 @@ window._unblockUser = async function (deviceId, type) {
         if (res.ok) {
             alert('차단이 해제되었습니다.');
             await loadBlockList();
+        } else {
+            alert('차단을 해제하지 못했습니다 (서버 응답 ' + res.status + '). 차단은 그대로입니다.');
         }
     } catch (e) { alert('해제 실패: ' + e.message); }
 };

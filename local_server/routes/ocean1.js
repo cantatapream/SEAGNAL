@@ -293,7 +293,11 @@ router.get('/api/ocean/khoa-wms', async (req, res) => {
         //   (단건 3/3 · 동시 10건 2회차 모두 200, 2026-09-22 실측). 넘겨짚지 않으려면
         //   **실패한 자리가 까닭을 말해야 한다**(G-40 과 같은 마디).
         //   `e.cause.code` 가 진짜 이름이다(UND_ERR_SOCKET·ECONNRESET·ETIMEDOUT …).
-        const cause = e && e.cause ? (e.cause.code || e.cause.message || '') : '';
+        //   ⚠`AbortSignal.timeout` 이 던지는 TimeoutError 는 `cause` 가 없다 — 그때는 **오류 이름**을 까닭으로 적는다(2026-12-08).
+        //     종전 본문은 `proxy error: The operation was aborted due to timeout` 뿐이라 V4 게이트(simulate.classify5xx)가
+        //     바깥길 끊김인지 가르지 못하고 「진짜 5xx」로 세었다(PR #1686 머리 — 같은 코드가 본선에서는 통과).
+        //     우리 코드의 터짐도 이름(TypeError 등)이 실리지만 게이트는 바깥길 이름만 봐준다(검사 test_gate_5xx_class ⑥).
+        const cause = e && e.cause ? (e.cause.code || e.cause.message || '') : (e && e.name && e.name !== 'Error' ? e.name : '');
         const why = String(e && e.message || e) + (cause ? ' (' + cause + ')' : '');
         console.error('[KHOA-WMS proxy] error:', why, '· layer=' + String(req.query.layer || ''));
         // 본문은 브라우저의 <img> 가 받아 화면에 안 보인다 — 진단용으로만 쓰인다.
@@ -386,6 +390,10 @@ router.get('/api/ocean/coastal-cctv-image/:beach/:cam', async (req, res) => {
         }
 
         res.set('Content-Type', ct);
+        // 카메라가 사진 파일을 마지막으로 바꾼 시각을 앱에 넘긴다 — 창이 「○분 전 (00:49)」를 띄운다(2026-12-10 사용자 「최종 찍힌 시각도 표출」).
+        //   사진 안에는 시각 정보가 없고(EXIF 없음), 카메라가 주는 Last-Modified 가 유일한 근거다. 서버 점검(cctv_status.js checkCoastal)도 같은 값을 본다.
+        const lm = Date.parse(r.headers.get('last-modified') || '');
+        if (Number.isFinite(lm)) res.set('X-Photo-Time', new Date(lm).toISOString());
         // 이미지는 3초마다 갱신되므로 짧게만 캐시 (과캐시 방지)
         res.set('Cache-Control', 'public, max-age=2');
         res.send(buf);

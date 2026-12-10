@@ -1,0 +1,14 @@
+{
+ "script": "recollect_tier",
+ "stamp": "20261201-065203-277",
+ "files": [
+  "local_server/knowledge/legal/_legacy/수산업협동조합법/20260324/시행령.txt",
+  "local_server/knowledge/legal/_legacy/수산업협동조합법/20260324/별표/시행령_별표.txt",
+  "local_server/knowledge/legal/raw/05_수산어업/수산업협동조합법/시행령.txt",
+  "local_server/knowledge/legal/raw/05_수산어업/수산업협동조합법/별표/시행령_별표.txt",
+  "local_server/knowledge/legal/raw/05_수산어업/수산업협동조합법/별표/_links.json",
+  "local_server/knowledge/legal/raw/05_수산어업/수산업협동조합법/별표/시행령_별표1.txt",
+  "local_server/knowledge/legal/raw/05_수산어업/수산업협동조합법/별표/시행령_별표2.txt",
+  "local_server/knowledge/legal/raw/05_수산어업/수산업협동조합법/_meta.json"
+ ]
+}

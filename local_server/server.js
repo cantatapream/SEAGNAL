@@ -285,6 +285,7 @@ app.use(require('./routes/bulletin_watch'));  // 통보문 관찰기 기록 내�
 app.use(require('./routes/admin'));
 app.use(require('./routes/survey'));
 app.use(require('./routes/report'));
+app.use(require('./routes/admin_chat'));  // 관리자와 대화(1:1 채팅) — 옛 제보 자리. report.js 다음(차단 확인 함수를 쓴다)
 app.use(require('./routes/version'));
 app.use(require('./routes/fishing'));  // 바다낚시 지수 API
 app.use(require('./routes/typhoon'));  // 태풍 통보문/예보 API (방재기상플랫폼 기반)
@@ -297,6 +298,7 @@ app.use(require('./routes/comment_report')); // 댓글 신고 API
 // router 모듈에 attach 된 kickoffInitialFetch 를 listen 콜백에서 호출하기 위해 참조 유지.
 const cctvSeafogRouter = require('./routes/cctv_seafog');
 app.use(cctvSeafogRouter);
+app.use(require('./routes/cctv_relay'));   // http CCTV 영상 중계(제주 — 2026-12-09)
 app.use(require('./routes/ocean1'));        // 해양종합정보 API (수심/ROMS/기상/파고/저질)
 app.use(require('./routes/ocean2'));        // ROMS 격자/저질 API
 app.use(require('./routes/risk_forecast'));  // 위험예측 시간축·점수·산출근거 PDF API
@@ -308,7 +310,6 @@ app.use(require('./routes/swell_smallzone'));// 소해구별 너울 위험등급
 app.use(require('./routes/tide_field'));    // 서해·남해 물빠짐(갯벌 노출) 예측 API (Phase 2)
 app.use(require('./routes/hazard_rocks'));  // 간출암 잠김경고 API (3시간 이내 잠기는 암초)
 app.use(require('./routes/navigational_warning'));  // 항행경보 현황 API (국립해양조사원)
-app.use(require('./routes/assistant'));     // AI 음성/텍스트 비서 (자연어 질문 → 실데이터 답변)
 app.use(require('./routes/legal'));          // 해양법령 챗봇 — 관리자 리뷰 검증 API + 현 DB 답변
 app.use(require('./routes/fishcond'));      // 뉴스·공지·어황 탭 — 국립수산과학원 어황정보 목록·PDF·쪽 그림 (services/fishcond_collector 가 받아 둠)
 app.use(require('./routes/news'));          // 뉴스·공지·어황 탭 — 오늘의 뉴스 카드·보관 날짜·펼친 횟수 (services/news_collector 가 매시 모음)
@@ -329,8 +330,7 @@ app.use(require('./routes/news'));          // 뉴스·공지·어황 탭 — �
 //   실제로 어긋난 것(코드를 읽어 확인한 범위):
 //     · 구독자 스냅샷 — "하루가 끝나기 직전의 수"를 남기려던 것인데 오후 2시 55분 값을 남겼다.
 //     · 클라우드 백업 — 자정 직후가 아니라 오후 3시 5분에 돌았다.
-//   반대로 **어긋나지 않은 것**도 있다. 조석 일일 카운트 정리는 `getTodayKST()` 로 날짜를 보고
-//   지난 날짜만 지우므로, 도는 시각이 달라도 사용자의 하루 할당량은 KST 자정에 바뀐다.
+//   반대로 **어긋나지 않은 것**도 있다. (조석 일일 카운트 정리도 그랬다 — 하루 한도와 함께 2026-12-08 삭제)
 //   제보·차단 만료 정리도 만료시각 기준이라 도는 시각이 결과를 바꾸지 않는다.
 //   그래도 넷 다 바로잡는다 — 주석이 말하는 시각과 실제가 다르면 다음 사람이 또 틀린다.
 //   이제 **식을 KST 로 적고 시간대도 명시**한다 — 어느 쪽으로 읽히든 같은 시각이 되게.
@@ -370,18 +370,18 @@ cron.schedule('5 0 * * *', () => {
     cloudBackup.performBackup();
 }, { timezone: 'Asia/Seoul' });
 
-// 매일 KST 00:01 에 제보 데이터 정리 + 조석 일일 카운트 리셋 + 만료 차단 해제
+// 매일 KST 00:01 에 관리자와 대화 30일 지난 사진 정리(글은 보관) + 조석 일일 카운트 리셋 + 만료 차단 해제
 cron.schedule('1 0 * * *', () => {
-    console.log('⏰ [Daily Schedule] 제보/차단/조석 일일 정리 작업을 시작합니다.');
+    console.log('⏰ [Daily Schedule] 대화/차단/조석 일일 정리 작업을 시작합니다.');
     try {
         const reportRouter = require('./routes/report');
-        if (reportRouter.cleanupExpiredReports) reportRouter.cleanupExpiredReports();
         if (reportRouter.cleanupExpiredBlocks) reportRouter.cleanupExpiredBlocks();
-    } catch (e) { console.error('제보 정리 오류:', e.message); }
+    } catch (e) { console.error('차단 정리 오류:', e.message); }
     try {
-        const tideRouter = require('./routes/tide');
-        if (tideRouter.resetDailyTideUsage) tideRouter.resetDailyTideUsage();
-    } catch (e) { console.error('조석 카운트 리셋 오류:', e.message); }
+        // 관리자와 대화 — 30일 지난 사진만 지운다, 글은 보관(사용자 확정 2026-12-08 — 옛 「1년 보관」은 대화에 쓰지 않는다)
+        //   차단 정리가 실패해도 사진 정리는 돌게 따로 감싼다(독립 검토).
+        require('./routes/admin_chat').cleanupOldChatPhotos();
+    } catch (e) { console.error('대화 사진 정리 오류:', e.message); }
 }, { timezone: 'Asia/Seoul' });
 
 // ── AI 챗봇(해양법령) 새벽 점검 — 매일 03:00 KST, **하루 하나씩 돌려 가며** (2026-11-16 사용자 확정) ──
@@ -403,6 +403,14 @@ cron.schedule('1 0 * * *', () => {
 // [무엇도 멈추지 않는다] 점검이 실패해도 각자 실패 푸시·상태 파일이 있다. 위키·raw 는 서버가 직접 고치지 않는다.
 // [연계] services/legal_amendment_scanner.js · services/mok_audit_scanner.js · services/admrul_fresh_scanner.js
 //        · services/nariya_autorun.js(nightlyScanFor·setHold·sweep·collectOutstanding) · routes/legal.js GET /api/legal/amendments·freshness·mok-audit
+/**
+ * 켜질 때 도는 「배포 뒤 다시 점검」 묶음(원문신선도 → 원문결손)의 약속. 새벽 점검이 이것부터 기다린다(2026-12-08).
+ * [왜] 각 점검기의 waitIdle() 은 「점검이 도는 동안」만 본다 — 원문신선도 쪽이 끝나 푸시를 보내는 몇 초 사이에는
+ *   원문결손 쪽이 아직 시작 전이라 둘 다 「한가함」으로 보이고, 그 틈에 03:00 이 오면 새벽 점검과 원문결손 점검이 겹친다.
+ *   묶음 전체를 기다리면 그 틈이 없다. 약속은 실패해도 거절하지 않는다(아래에서 .catch 로 받는다).
+ */
+let deployRescan = Promise.resolve();
+
 async function runNariyaNightly() {
     const ar = require('./services/nariya_autorun');
     const which = ar.nightlyScanFor(Date.now());
@@ -410,7 +418,10 @@ async function runNariyaNightly() {
     let scan = null, scanError = null, approved = 0, sweep = null, sweepError = null;
     // 배포 뒤 다시 점검(원문신선도)이 도는 중이면 끝나기를 먼저 기다린다 — law.go.kr 점검 둘이 겹치지 않고,
     //   원문신선도 차례가 「이미 진행 중」을 실패로 받지 않게. setHold 보다 **먼저** 기다린다(켬/끔 하나라 서로 풀지 않게 · 2026-11-20 검토 M1).
+    await deployRescan;   // 켜질 때 돈 배포 뒤 다시 점검 묶음 전체(원문신선도 → 원문결손)가 끝나기를 먼저 — 위 deployRescan 머리말
     try { await require('./services/admrul_fresh_scanner').waitIdle(); } catch (e) { console.error('AI 챗봇 새벽 점검 — 앞선 점검 기다리기 실패(점검은 계속):', e.message); }
+    //   원문결손 배포 뒤 다시 점검도 같은 까닭으로 기다린다(2026-12-08) — 원문신선도 쪽이 끝난 뒤 잇달아 돌기 때문에 그 다음에 본다.
+    try { await require('./services/mok_audit_scanner').waitIdle(); } catch (e) { console.error('AI 챗봇 새벽 점검 — 앞선 원문결손 점검 기다리기 실패(점검은 계속):', e.message); }
     try { ar.setHold(true); } catch (e) { console.error('AI 챗봇 새벽 점검 — 세션 깨우기 보류 실패(점검은 계속):', e.message); }
     try {
         if (which === 'amend') {
@@ -534,11 +545,15 @@ app.listen(PORT, '0.0.0.0', () => {
         }
         // 원문신선도 — 배포로 고친 원문이 올라왔으면 점검을 스스로 한 번 돌려 카드를 닫는다(services/admrul_fresh_scanner.js · 2026-11-20)
         //   사장님 「지금점검도 자동으로 하는 로직을 만들면 좋겠는데?」. 운영 서버에서만 돈다. 실패해도 서버는 그대로.
+        //   원문결손도 같은 일을 한다(services/mok_audit_scanner.js · 2026-12-08 사장님 「진행」) — 둘 다 law.go.kr 을 두드리므로
+        //   원문신선도 쪽이 끝난 **뒤에** 잇달아 부른다(겹치지 않게). 앞쪽이 실패해도 원문결손 쪽은 돈다.
         try {
-            require('./services/admrul_fresh_scanner').rescanIfFixesDeployed()
-                .catch((e) => console.error('[startup] 원문신선도 배포 뒤 점검 오류:', e && e.message));
+            deployRescan = require('./services/admrul_fresh_scanner').rescanIfFixesDeployed()
+                .catch((e) => console.error('[startup] 원문신선도 배포 뒤 점검 오류:', e && e.message))
+                .then(() => require('./services/mok_audit_scanner').rescanIfFixesDeployed())
+                .catch((e) => console.error('[startup] 원문결손 배포 뒤 점검 오류:', e && e.message));
         } catch (e) {
-            console.error('[startup] 원문신선도 배포 뒤 점검 시작 실패:', e && e.message);
+            console.error('[startup] 원문신선도·원문결손 배포 뒤 점검 시작 실패:', e && e.message);
         }
         // VM 대신 이 서버 안에서 Codex(ChatGPT) 작업자 띄우기 — 시크릿 CODEX_AUTH_JSON 이 있을 때만 (services/codex_inproc.js)
         try {

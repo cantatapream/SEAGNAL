@@ -584,7 +584,7 @@ function openZoneWindy() {
             </div>
             <div class="zone-windy-footer">
                 <a href="${windyUrl}" target="_blank" class="zone-windy-link">
-                    🔗 새 탭에서 열기
+                    <i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i> 새 탭에서 열기
                 </a>
             </div>
         </div>

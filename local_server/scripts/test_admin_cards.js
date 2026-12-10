@@ -195,10 +195,10 @@ for (const name of GEN) {
 {
   const fb = String(C.feedbackCardHTML(SPEC.feedbackCardHTML.make('pending')) || '');
   ok('⑩ 피드백 카드 라벨 (❓ 질문 · 💬 답변 요지 · 📝 사유)',
-    fb.indexOf('❓ 질문') >= 0 && fb.indexOf('💬 답변 요지') >= 0 && fb.indexOf('📝 사유') >= 0);
+    fb.indexOf('fa-circle-question" aria-hidden="true"></i> 질문') >= 0 && fb.indexOf('fa-comments" aria-hidden="true"></i> 답변 요지') >= 0 && fb.indexOf('fa-pen-to-square" aria-hidden="true"></i> 사유') >= 0   /* 2026-12-09 이모지 → 아이콘 */);
   const cd = String(C.candidateCardHTML(SPEC.candidateCardHTML.make('pending')) || '');
   ok('⑩ 지식후보 카드 라벨 (❓ 질문 · ⚖️ 관련 법)',
-    cd.indexOf('❓ 질문') >= 0 && cd.indexOf('⚖️ 관련 법') >= 0);
+    cd.indexOf('fa-circle-question" aria-hidden="true"></i> 질문') >= 0 && cd.indexOf('fa-scale-balanced" aria-hidden="true"></i> 관련 법') >= 0);
 }
 
 // ── ⑪ 자동 반영 PR 에 실린 카드 = 「PR 머지 대기」(2026-12-05 사용자 「이것은 왜 자동으로 처리되지 않은거지 ?」) ──

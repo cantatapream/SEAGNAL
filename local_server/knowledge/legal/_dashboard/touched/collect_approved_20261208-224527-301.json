@@ -1,0 +1,9 @@
+{
+ "script": "collect_approved",
+ "stamp": "20261208-224527-301",
+ "files": [
+  "local_server/knowledge/legal/raw/05_수산어업/수산업법/_대기/20270701/시행령.txt",
+  "local_server/knowledge/legal/raw/05_수산어업/수산업법/_대기/20270701/_meta.json",
+  "local_server/knowledge/legal/_dashboard/pending_index.json"
+ ]
+}

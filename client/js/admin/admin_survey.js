@@ -168,7 +168,7 @@ async function renderSurveyCreateTab(container) {
             <button onclick="saveSurvey('draft')" style="flex:1; padding:12px; background:rgba(255,255,255,0.08); border:1px solid rgba(255,255,255,0.1); border-radius:8px; color:#cbd5e1; cursor:pointer; font-weight:600; font-size:0.9rem;">
                 <i class="fa-solid fa-save"></i> 초안 저장
             </button>
-            <button onclick="saveSurvey('active')" style="flex:2; padding:12px; background:linear-gradient(135deg,#10b981,#059669); border:none; border-radius:8px; color:#fff; cursor:pointer; font-weight:700; font-size:0.9rem;">
+            <button onclick="saveSurvey('active')" style="flex:2; padding:12px; background:linear-gradient(135deg,#059669,#047857); border:none; border-radius:8px; color:#fff; cursor:pointer; font-weight:700; font-size:0.9rem;">
                 <i class="fa-solid fa-paper-plane"></i> 설문 시작(발행)
             </button>
         </div>
@@ -391,7 +391,7 @@ async function _loadSurveyStatusPage(container) {
         if (!surveys || surveys.length === 0) {
             container.innerHTML = `
                 <div style="text-align:center; padding:60px 20px; color:#64748b;">
-                    <i class="fa-solid fa-inbox" style="font-size:2.5rem; color:#334155; margin-bottom:15px; display:block;"></i>
+                    <i class="fa-solid fa-inbox" style="font-size:2.5rem; color:#64748b; margin-bottom:15px; display:block;"></i>
                     <div style="font-size:1rem; font-weight:700; color:#cbd5e1; margin-bottom:6px;">등록된 설문이 없습니다</div>
                     <div style="font-size:0.85rem;">설문 생성 탭에서 새 설문을 만들어보세요.</div>
                 </div>
@@ -631,6 +631,8 @@ window.loadSurveyResult = async function () {
             fetch(CONFIG.API_BASE + '/api/surveys'),
             fetch(CONFIG.API_BASE + `/api/surveys/${surveyId}/responses`)
         ]);
+        // ★2026-12-08 응답 조회는 관리자 열쇠가 필요하다 — 거절(401 등)을 「응답 없음」·빈 차트로 보이지 않게 먼저 걸러 알린다.
+        if (!rRes.ok) throw new Error('응답을 불러오지 못했습니다 (서버 응답 ' + rRes.status + ')');
         const surveys = await sRes.json();
         const responses = await rRes.json();
         const survey = surveys.find(s => s.id === surveyId);
@@ -788,14 +790,36 @@ function createVBarChart(id, labels, values, color) {
     _surveyCharts.push(c);
 }
 
-// CSV 다운로드
-window.downloadSurveyCsv = function (surveyId) {
-    const a = document.createElement('a');
-    a.href = CONFIG.API_BASE + `/api/surveys/${surveyId}/csv`;
-    a.download = '';
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
+/**
+ * CSV 다운로드 — 서버에서 CSV 를 받아 파일로 내려받게 한다.
+ * ★2026-12-08 CSV 주소가 관리자 열쇠(X-Admin-Token)를 받게 됐다(routes/survey.js). 링크(<a href>)로는 머리글을
+ *   보낼 수 없어 401 이 나므로, fetch(admin.js 래퍼가 열쇠를 붙임)로 받아 Blob → 임시 주소 → 내려받기로 바꿨다.
+ * 예: downloadSurveyCsv(1733650000000) → 「설문제목_2026-12-08.csv」 내려받기 · 거절되면 알림창에 서버 응답 번호
+ * @param {number} surveyId - 설문 id
+ * @returns {Promise<void>}
+ * [연계] 결과/분석 탭·이력 관리 탭의 [CSV] 버튼(onclick) → GET /api/surveys/:id/csv (Content-Disposition 의 파일 이름을 그대로 쓴다)
+ */
+window.downloadSurveyCsv = async function (surveyId) {
+    try {
+        const res = await fetch(CONFIG.API_BASE + `/api/surveys/${surveyId}/csv`);
+        if (!res.ok) { alert('CSV 를 받지 못했습니다 (서버 응답 ' + res.status + ')'); return; }
+        const blob = await res.blob();
+        // 서버가 붙인 파일 이름(filename="…" — encodeURIComponent 된 제목)을 되살린다. 없으면 설문 번호로.
+        const m = /filename="([^"]+)"/.exec(res.headers.get('Content-Disposition') || '');
+        let name = 'survey_' + surveyId + '.csv';
+        if (m) { try { name = decodeURIComponent(m[1]); } catch (_) { name = m[1]; } }
+        const objUrl = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = objUrl;
+        a.download = name;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        // 내려받기가 시작된 뒤 임시 주소를 푼다(바로 풀면 일부 브라우저에서 내려받기가 끊긴다).
+        setTimeout(() => URL.revokeObjectURL(objUrl), 1000);
+    } catch (e) {
+        alert('CSV 를 받지 못했습니다 (' + e.message + ')');
+    }
 };
 
 // ============================================================================
@@ -888,6 +912,8 @@ async function _loadSurveyResponsePage() {
         const url = CONFIG.API_BASE + `/api/surveys/${surveyId}/responses?page=`
             + _surveyResponsePage + '&limit=' + _SURVEY_RESPONSE_LIMIT;
         const res = await fetch(url);
+        // ★2026-12-08 거절(401 등)이면 아래 「아직 응답이 없습니다」로 잘못 보이지 않게 오류로 보낸다(catch 가 「로드 실패」로 그린다).
+        if (!res.ok) throw new Error('응답을 불러오지 못했습니다 (서버 응답 ' + res.status + ')');
         const result = await res.json();
         // 이후 더 새 요청이 들어왔다면 이 응답은 무시
         if (myReq !== _surveyResponseSeq) return;
@@ -1017,7 +1043,9 @@ async function renderSurveyHistoryTab(container) {
 window.duplicateSurvey = async function (id) {
     if (!confirm('이 설문을 복제하시겠습니까?')) return;
     try {
-        await fetch(CONFIG.API_BASE + `/api/surveys/${id}/duplicate`, { method: 'POST' });
+        // ★2026-12-08 거절(401 등)인데 「복제되었습니다」라고 하지 않게 응답을 본다(마감·발행·삭제와 같은 방식).
+        const res = await fetch(CONFIG.API_BASE + `/api/surveys/${id}/duplicate`, { method: 'POST' });
+        if (!res.ok) throw new Error('서버가 거절했습니다 (HTTP ' + res.status + ')');
         alert('설문이 복제되었습니다.');
         // [D-1] 마감/발행/삭제와 동일한 패턴: 진행 현황 탭에서 호출됐다면 보던 페이지 유지.
         //  - status 탭이 활성: 같은 탭의 데이터만 갱신(_reloadSurveyStatusKeepPage)

@@ -755,7 +755,7 @@ window.atmShowForecastResult = async function (encodedReportId) {
         // AI 분석 결과: 최종 카테고리 데이터 (AI 결과 우선, 없으면 코드 추출)
         let aiHtml = '';
         const displayCats = data.categories || (data.aiResult && data.aiResult.categories ? data.aiResult.categories : {});
-        const EMOJI_MAP = { '강풍': '💨', '해상': '🌊', '너울': '🌊', '바다안개': '🌫️', '바다 안개': '🌫️', '안개': '🌫️' };
+        const EMOJI_MAP = { '강풍': '<i class="fa-solid fa-wind" aria-hidden="true"></i>', '해상': '<i class="fa-solid fa-sailboat" aria-hidden="true"></i>', '너울': '<i class="fa-solid fa-house-tsunami" aria-hidden="true"></i>', '바다안개': '<i class="fa-solid fa-smog" aria-hidden="true"></i>', '바다 안개': '<i class="fa-solid fa-smog" aria-hidden="true"></i>', '안개': '<i class="fa-solid fa-smog" aria-hidden="true"></i>' };   // 사용자 화면(marine_forecast.js)과 같은 그림
         const displayKeys = Object.keys(displayCats);
         if (displayKeys.length > 0) {
             aiHtml = displayKeys.map(key => {
@@ -768,7 +768,7 @@ window.atmShowForecastResult = async function (encodedReportId) {
                 } else {
                     mainText = String(val || '');
                 }
-                const emoji = EMOJI_MAP[key] || '📋';
+                const emoji = EMOJI_MAP[key] || '<i class="fa-solid fa-clipboard-list" aria-hidden="true"></i>';
                 return `<div style="background:rgba(0,0,0,0.2);border-radius:8px;padding:12px;margin-bottom:8px;border-left:3px solid #6366f1;">
                     <div style="font-weight:700;color:#fff;font-size:0.85rem;margin-bottom:6px;">${emoji} ${escHtml(key)}</div>
                     <div style="color:#e2e8f0;font-size:0.8rem;line-height:1.6;">${renderMarkup(mainText)}</div>
@@ -1510,8 +1510,8 @@ async function renderUnifiedApiContent(container) {
                                             </button>
                                         </div>
                                         <div style="font-size:0.7rem; color:#64748b; padding:6px 0; border-top:1px solid rgba(255,255,255,0.03); display:flex; gap:10px;">
-                                            <span>📅 만료: <b style="color:#94a3b8;">${k.expiry}</b></span>
-                                            <span>👤 소유: <b style="color:#94a3b8;">${k.owner}</b></span>
+                                            <span><i class="fa-solid fa-calendar-day" aria-hidden="true"></i> 만료: <b style="color:#94a3b8;">${k.expiry}</b></span>
+                                            <span><i class="fa-solid fa-user" aria-hidden="true"></i> 소유: <b style="color:#94a3b8;">${k.owner}</b></span>
                                         </div>
                                     </div>
                                 </div>
@@ -1596,7 +1596,7 @@ async function renderUnifiedApiContent(container) {
                                     <div>
                                         <div style="font-size:0.8rem; font-weight:700; color:#fff;">${idx.name}</div>
                                         <div style="font-size:0.7rem; color:#64748b;">
-                                            📅 만료: <b style="color:${statusColor};">${idx.expiry}</b>
+                                            <i class="fa-solid fa-calendar-day" aria-hidden="true"></i> 만료: <b style="color:${statusColor};">${idx.expiry}</b>
                                             <span style="margin-left:6px; padding:2px 6px; background:${statusColor}22; color:${statusColor}; border-radius:4px; font-size:0.6rem; font-weight:800; border:1px solid ${statusColor}44;">${statusText}</span>
                                         </div>
                                     </div>
@@ -2208,12 +2208,12 @@ async function renderUnifiedPromoContent(container) {
                         <div class="admin-card" style="margin-bottom:0; padding:12px; display:flex; align-items:center; gap:12px;" data-board-id="${board.id}">
                             <div style="display:flex; flex-direction:column; gap:4px; flex-shrink:0;">
                                 <button class="board-sort-btn" onclick="moveBoardOrder('${board.id}', -1)"
-                                    style="background:none; border:none; color:${isFirst ? '#334155' : '#64748b'}; cursor:${isFirst ? 'default' : 'pointer'}; font-size:0.7rem; padding:2px; opacity:${isFirst ? '0.3' : '1'};"
+                                    style="background:none; border:none; color:${isFirst ? '#64748b' : '#cbd5e1'}; cursor:${isFirst ? 'default' : 'pointer'}; font-size:0.7rem; padding:2px; opacity:${isFirst ? '0.6' : '1'};"
                                     ${isFirst ? 'disabled' : ''}>
                                     <i class="fa-solid fa-chevron-up"></i>
                                 </button>
                                 <button class="board-sort-btn" onclick="moveBoardOrder('${board.id}', 1)"
-                                    style="background:none; border:none; color:${isLast ? '#334155' : '#64748b'}; cursor:${isLast ? 'default' : 'pointer'}; font-size:0.7rem; padding:2px; opacity:${isLast ? '0.3' : '1'};"
+                                    style="background:none; border:none; color:${isLast ? '#64748b' : '#cbd5e1'}; cursor:${isLast ? 'default' : 'pointer'}; font-size:0.7rem; padding:2px; opacity:${isLast ? '0.6' : '1'};"
                                     ${isLast ? 'disabled' : ''}>
                                     <i class="fa-solid fa-chevron-down"></i>
                                 </button>
@@ -5633,7 +5633,7 @@ function _renderGcsPromoLine(gData) {
     else if (whole > slim) warn = `게시물을 글·사진으로 나눠 저장하지 못해 통째로 저장했습니다(통째 저장 ${whole} · 마지막 나눠 저장 ${slim})`;
     else if (gData.latestBackup && gData.latestBackup !== '-' && gData.latestBackup > slim) warn = `최근 백업(${gData.latestBackup})에 게시물 사본이 없습니다 — 마지막 저장 ${slim}`;
     else if (gData.promoSlimAgeDays >= 2) warn = `게시물 사본이 ${gData.promoSlimAgeDays}일째 저장되지 않았습니다(매일 00:05 백업이 돌지 않은 것 같습니다) — 마지막 저장 ${slim}`;
-    const text = warn ? '⚠ ' + warn : `게시물 사본 — 글은 매일 · 사진 ${gData.promoImages}장은 한 번만 저장 · 마지막 저장 ${slim} · 지우지 않고 전부 보관`;
+    const text = warn ? '<i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> ' + warn : `게시물 사본 — 글은 매일 · 사진 ${gData.promoImages}장은 한 번만 저장 · 마지막 저장 ${slim} · 지우지 않고 전부 보관`;
     return `<div data-gcs-promo="${warn ? 'warn' : 'ok'}" style="margin-top:8px; font-size:0.72rem; line-height:1.5; color:${warn ? '#fbbf24' : '#94a3b8'};">${text}</div>`;
 }
 

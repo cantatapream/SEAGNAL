@@ -579,6 +579,27 @@
      "status": "갱신"
     }
    ]
+  },
+  {
+   "ran_at": "2026-12-06 03:14 KST",
+   "results": [
+    {
+     "slug": "출입국관리법",
+     "tier": "시행령",
+     "old_mst": "290501",
+     "new_mst": "292177",
+     "old_eff": "20261002",
+     "new_eff": "20261203",
+     "old_chars": 105365,
+     "new_chars": 105656,
+     "old_has_budchik": true,
+     "new_has_budchik": true,
+     "old_byl": 4,
+     "legacy": "_legacy/출입국관리법/20261002",
+     "new_byl": 4,
+     "status": "갱신"
+    }
+   ]
   }
  ]
 }

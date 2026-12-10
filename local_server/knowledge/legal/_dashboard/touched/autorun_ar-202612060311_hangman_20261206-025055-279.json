@@ -1,0 +1,8 @@
+{
+ "script": "autorun_ar-202612060311_hangman",
+ "stamp": "20261206-025055-279",
+ "files": [
+  "local_server/knowledge/legal/raw/10_항만물류/항만운송사업법/행정규칙/항만운송업무처리지침.txt",
+  "local_server/knowledge/legal/raw/10_항만물류/항만운송사업법/행정규칙/_admrul.json"
+ ]
+}

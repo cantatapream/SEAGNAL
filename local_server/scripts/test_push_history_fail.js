@@ -8,6 +8,8 @@
  * [A] 실제 라우트를 돌린다 — 정상 / 기록 파일 깨짐 / 저장 막힘  [B] 깨진 기록 파일을 덮어쓰지 않는다
  * [A4] 만료 구독 정리(removeDead)가 실패해도 같다 — 여기도 「보낸 뒤」다(독립 검토 2026-12-06)
  * [C] 보내기 **전** 고장(구독자 파일 깨짐)은 여전히 500 — 그때는 다시 보내는 것이 맞다
+ * [F] 발송 기록의 글 = 「딸린 구역 알림」을 켠 사용자(기본값)가 받은 글 — 딸린 구역 전용 묶음의 제목·본문이 비지 않고, 「(…만 해제)」 괄호가 남는다(2026-12-08, 사용자 "빈제목 고쳐")
+ * [G] 발송 기록의 「○○명」 = 받은 기기 수 — 긴 글을 (1/2)(2/2) 로 나눠 보내도 한 기기는 1로 센다(2026-12-10, 사용자 "왜 1300명에게 다나간거야? 구독자가 맞아?")
  * [연계] routes/push.js(/api/push-custom) · push_sender.sendToApi(response.ok 로 성공을 본다)
  * 실제 FCM·네트워크·data 폴더를 쓰지 않는다(fs 의 두 파일 경로와 FCM 을 가짜로 바꾼다).
  */
@@ -41,7 +43,8 @@ fs.writeFileSync = (p, data, ...a) => {
 // ── 가짜 FCM · 카운터(data 폴더에 쓰지 않게) ────────────────────────────────
 const fcmLog = [];
 require('../services/firebase_admin_lazy').getAdmin = () => ({ apps: [1], messaging: () => ({ send: async (m) => { if (/^DEAD_/.test(m.token)) { const e = new Error('gone'); e.code = 'messaging/registration-token-not-registered'; throw e; } fcmLog.push(m); return 'mid-' + fcmLog.length; } }) });
-require('../services/push_counter').incrementSend = () => { };
+const counted = [];                   // 누적 카운터에 더한 값들([G] 가 본다)
+require('../services/push_counter').incrementSend = (n) => { counted.push(n); };
 const audit = require('../services/subscriber_audit');
 let deadCalls = 0;
 audit.removeDead = () => { deadCalls++; throw new Error('ENOSPC: no space left on device'); };   // 실제 것은 구독자 파일을 고쳐 쓴다 — 검사에서는 늘 「저장이 막힘」
@@ -123,6 +126,67 @@ const quiet = async (fn) => { const e = console.error, l = console.log; const er
     console.log('\n[E] 관리자 화면 — 기록을 못 남긴 것을 알린다(조용히 넘어가지 않게)');
     const ui = fs.readFileSync(path.join(__dirname, '..', '..', 'client', 'js', 'push', 'alert_push.js'), 'utf8');
     check('직접 발송·카드 발송 알림이 historySaved === false 를 읽어 「다시 보내지 마세요」를 띄운다', (ui.match(/historySaved === false/g) || []).length === 2 && (ui.match(/다시 보내지 마세요/g) || []).length === 2);
+
+    console.log('\n[F] 발송 기록의 글 = 「딸린 구역 알림」을 켠 사용자(기본값)가 받은 글');
+    //   운영 기록(2026-12-05~12-07)에서 제목·본문이 빈 실제 푸시 4건이 나왔다 — 휴대폰에는 정상 글이 갔고 기록만 비었다.
+    //   기록용 글을 만들 때 「딸린 구역 알림 켬」 표시(showChildZones)가 없어 딸린 구역 전용 틀이 빈 글을 돌려준 것.
+    //   같은 까닭으로 일부 해제·추가 발효·추가 발표의 기록에서는 「(…만 해제)」 괄호가 빠졌고, 섞인 연장 묶음에서는 딸린 구역만 연장된 해역이 통째로 빠졌다(독립 검토).
+    //   childState 꼴은 실제 발송 경로(bulletin_push.diffToGroups)가 만드는 것과 같다 — { all, active } + added | released | extended | (parentTimeUnchanged + timeChanged)
+    const CHILD_SUB = [{ type: 'fcm', token: 'TOK_C_' + 'x'.repeat(30), zones: ['제주도동부앞바다', '울산앞바다'], options: {}, zoneSchema: 2 }];
+    const OFF_SUB = [{ type: 'fcm', token: 'TOK_D_' + 'x'.repeat(30), zones: ['제주도동부앞바다'], options: { childZones: false }, zoneSchema: 2 }];
+    const lastHist = () => JSON.parse(mem[HIST])[0];
+    const send = async (subs, payload) => { fcmLog.length = 0; mem[HIST] = '[]'; mem[SUBS] = JSON.stringify(subs); return (await quiet(() => call({ isManualGroupSend: true, payload, type: 'auto' })))[0]; };
+    const JEJU = '제주도동부앞바다', SE = JEJU + '중남동연안바다', NE = JEJU + '중북동연안바다', KIDS = [SE, NE];
+    const jeju = (cs, more) => Object.assign({ zones: [JEJU], tmFc: '202612071600', childState: Object.assign({ all: KIDS, active: [NE] }, cs) }, more);
+    const pl = (templateId, items, level) => ({ templateId, typeName: '풍랑', level: level === undefined ? '주의보' : level, items });
+    /** 켠 사용자 한 명에게 보내고, 기록 맨 윗줄이 그 사람이 받은 글과 같은지 본다. 예: await same(payload) → { ok, h, sent } */
+    const same = async (payload) => { const res = await send(CHILD_SUB, payload); const h = lastHist(), sent = (fcmLog[0] || {}).notification || {}; return { ok: res.status === 200 && fcmLog.length === 1 && !!sent.title && !!sent.body && h.title === sent.title && h.content === sent.body, h, sent }; };
+
+    const cancel = pl('child_prelim_cancel', [jeju({ active: [], released: [SE] })], '');
+    let v = await same(cancel);
+    check('★예비 취소(딸린 구역만): 기록 = 받은 글 「✅ 풍랑 예비특보 취소 / ㅇ제주도동부앞바다(남동연안바다만 취소)」', v.ok && v.h.title === '✅ 풍랑 예비특보 취소' && v.h.content === 'ㅇ제주도동부앞바다(남동연안바다만 취소)', v);
+    check('기록의 대상·탭·발송 수·기준 시각은 종전 그대로', v.h.target === JEJU && v.h.tab === 'child_prelim_cancel' && v.h.count === 1 && v.h.tmRef === '202612071600' && v.h.type === 'auto', v.h);
+    for (const [tpl, key, label] of [['child_time_ef_change', 'tmEf', '발효시각 변경'], ['child_time_yn_change', 'tmYn', '해제시각 변경']]) {
+        v = await same(pl(tpl, [jeju({ active: KIDS, parentTimeUnchanged: true, timeChanged: [SE] }, { [key]: '202612071800' })]));
+        check(`★${tpl}: 기록 = 받은 글(「🕐 ${label}」 · 「(남동연안바다만 시각 변경)」) · 탭 change-time`, v.ok && v.h.title === `🕐 ${label}` && v.h.content.startsWith('ㅇ제주도동부앞바다(남동연안바다만 시각 변경)') && v.h.tab === 'change-time', v);
+    }
+    const extKid = jeju({ extended: [SE] }, { oldTime: '202612071800', newTime: '202612072100' });
+    v = await same(pl('yn_extend', [extKid]));
+    check('★딸린 구역만 연장된 묶음: 기록 = 받은 글(비지 않는다)', v.ok && /연장/.test(v.h.title) && v.h.content.includes(JEJU), v);
+    v = await same(pl('yn_extend', [{ zones: ['울산앞바다'], tmFc: '202612071600', oldTime: '202612071800', newTime: '202612072100' }, extKid]));
+    check('★섞인 연장 묶음: 딸린 구역만 연장된 해역도 기록에 남는다(종전: 대상 칸에만 있고 글에서 빠짐)', v.ok && v.h.content.includes('울산앞바다') && v.h.content.includes(JEJU) && v.h.target === '울산앞바다, ' + JEJU, v);
+    for (const [tpl, cs, more, mark] of [['partial_release', { released: [SE] }, {}, '(남동연안바다만 해제)'], ['additional_active', { active: [SE, NE], added: [SE] }, { tmYn: '202612080600' }, '(남동연안바다 추가 발효)'], ['child_prelim', { active: [SE, NE], added: [SE] }, { tmEf: '202612071800' }, '(남동연안바다 추가 발표)']]) {
+        v = await same(pl(tpl, [jeju(cs, more)]));
+        check(`★${tpl}: 기록에 「${mark}」가 남는다(종전: 괄호 없이 큰 해역 이름만)`, v.ok && v.h.content.includes(JEJU + mark), v);
+    }
+    v = await same(pl('active', [{ zones: ['울산앞바다'], tmFc: '202612060400', tmEf: '202612060600' }]));
+    check('딸린 구역 자료가 없는 묶음의 기록은 종전 글 그대로', v.ok && v.h.title === '🚨 풍랑 주의보 발효' && v.h.content === 'ㅇ울산앞바다\n   - 해제예정 : 미정', v);
+    r = await send(OFF_SUB, cancel);
+    check('딸린 구역 알림을 끈 사용자에게는 여전히 안 나간다(발송은 건드리지 않았다)', r.status === 200 && fcmLog.length === 0 && r.body.successCount === 0, { r, n: fcmLog.length });
+    r = await send(OFF_SUB, pl('partial_release', [jeju({ released: [SE] })]));
+    check('끈 사용자에게 딸린 구역만의 일부 해제도 여전히 안 나간다', r.status === 200 && fcmLog.length === 0 && r.body.successCount === 0, { r, n: fcmLog.length });
+    mem[SUBS] = JSON.stringify(SUB);
+
+    console.log('\n[G] 발송 기록의 「○○명」 = 받은 기기 수(나눠 보낸 조각 수가 아니다)');
+    //   운영 2026-12-10 16:05 KST 「🕐 풍랑 주의보 해제 예정시각 연장」: 해역이 많아 글이 (1/2)(2/2) 두 조각으로 나갔고, 기록에 1284 로 적혔다(조각 수).
+    //   화면은 그 숫자 뒤에 「명」을 붙인다 — 그래서 받은 기기 수여야 한다.
+    const LONG = ['동해남부북쪽안쪽먼바다', '동해남부북쪽바깥먼바다', '동해중부안쪽먼바다', '동해중부바깥먼바다', '경북북부앞바다', '강원남부앞바다', '강원중부앞바다', '강원북부앞바다'];
+    const longPl = pl('yn_extend', LONG.map((z, i) => ({ zones: [z], tmFc: '202612101600', oldTime: '202612110000', newTime: '2026121' + (1 + (i >> 2)) + String(i % 4 * 3 + 9).padStart(2, '0') + '00' })));   // 해역마다 시각이 달라 줄이 안 합쳐진다
+    const ALL2 = [{ type: 'fcm', token: 'TOK_G1_' + 'x'.repeat(30), zones: [], options: { target: 'all' }, zoneSchema: 2 }, { type: 'fcm', token: 'TOK_G2_' + 'x'.repeat(30), zones: [], options: { target: 'all' }, zoneSchema: 2 }];
+    counted.length = 0;
+    r = await send(ALL2, longPl);
+    const perUser = fcmLog.filter((m) => m.token === ALL2[0].token).length;
+    check('앞 조건: 글이 길어 한 기기에 두 조각 이상 나갔다', r.status === 200 && perUser >= 2 && fcmLog.length === perUser * 2 && /\(1\/\d\)/.test(fcmLog[0].notification.title), { perUser, n: fcmLog.length, t: (fcmLog[0] || {}).notification });
+    check('★기록의 발송 수 = 받은 기기 2(조각 수가 아니다)', lastHist().count === 2, lastHist().count);
+    check('★누적 카운터에도 기기 수 2를 더한다', counted.length === 1 && counted[0] === 2, counted);
+    check('응답: sentUsers 2 · successCount 는 종전 뜻(조각 수) 그대로', r.body.sentUsers === 2 && r.body.successCount === fcmLog.length, r.body);
+    counted.length = 0;
+    r = await send(ALL2.concat([{ type: 'fcm', token: 'DEAD_' + 'y'.repeat(30), zones: [], options: { target: 'all' }, zoneSchema: 2 }]), longPl);
+    check('한 조각도 못 받은 기기는 세지 않는다(만료 토큰)', lastHist().count === 2 && r.body.sentUsers === 2 && counted[0] === 2, { c: lastHist().count, b: r.body, counted });
+    counted.length = 0;
+    r = await send(ALL2, pl('active', [{ zones: ['울산앞바다'], tmFc: '202612060400', tmEf: '202612060600' }]));
+    check('짧은 글(한 조각)은 종전과 같은 수: 기록 2 · successCount 2', lastHist().count === 2 && r.body.successCount === 2 && r.body.sentUsers === 2 && fcmLog.length === 2, { c: lastHist().count, b: r.body });
+    mem[SUBS] = JSON.stringify(SUB);
 
     console.log(`\n결과: ${pass} PASS / ${fail} FAIL`);
     process.exit(fail ? 1 : 0);

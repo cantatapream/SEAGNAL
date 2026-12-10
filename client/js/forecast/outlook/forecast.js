@@ -594,7 +594,7 @@ async function showSeaForecastTable(zoneName) {
             // 앞바다: PDF 데이터 없으면 기존 단기예보 API로 폴백
             const regId = getZoneCodeByName(zoneName);
             if (!regId) {
-                contentArea.innerHTML = `<div style="text-align:center;padding:30px;color:#ff9800;">⚠️ 해당 구역의 예보 코드를 찾을 수 없습니다.<br><small style="color:#666;">(${zoneName})</small></div>`;
+                contentArea.innerHTML = `<div style="text-align:center;padding:30px;color:#ff9800;"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> 해당 구역의 예보 코드를 찾을 수 없습니다.<br><small style="color:#666;">(${zoneName})</small></div>`;
                 return;
             }
             const response = await fetch('/api/forecasts');
@@ -605,13 +605,13 @@ async function showSeaForecastTable(zoneName) {
                 const tmFc = json.tmFc || (items[0] && items[0].tmFc);
                 renderSeaForecastTableInModal(contentArea, items, displayName, tmFc, midTermData, midTermTmFc, midTermGroupName);
             } else {
-                contentArea.innerHTML = `<div style="text-align:center;padding:30px;color:#ff9800;">⚠️ 해당 구역(${zoneName})의 예보 데이터가 없습니다.<br><small style="color:#666;">스케줄러가 데이터를 수집할 때까지 기다려주세요.</small></div>`;
+                contentArea.innerHTML = `<div style="text-align:center;padding:30px;color:#ff9800;"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> 해당 구역(${zoneName})의 예보 데이터가 없습니다.<br><small style="color:#666;">스케줄러가 데이터를 수집할 때까지 기다려주세요.</small></div>`;
             }
         } else {
-            contentArea.innerHTML = `<div style="text-align:center;padding:30px;color:#ff9800;">⚠️ 해당 구역(${zoneName})의 예보 데이터가 없습니다.<br><small style="color:#666;">스케줄러가 데이터를 수집할 때까지 기다려주세요.</small></div>`;
+            contentArea.innerHTML = `<div style="text-align:center;padding:30px;color:#ff9800;"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> 해당 구역(${zoneName})의 예보 데이터가 없습니다.<br><small style="color:#666;">스케줄러가 데이터를 수집할 때까지 기다려주세요.</small></div>`;
         }
     } catch (error) {
-        contentArea.innerHTML = `<div style="text-align:center;padding:30px;color:#ef5350;">❌ 데이터 조회 중 오류가 발생했습니다.<br><small>${error.message}</small></div>`;
+        contentArea.innerHTML = `<div style="text-align:center;padding:30px;color:#ef5350;"><i class="fa-solid fa-circle-xmark" aria-hidden="true"></i> 데이터 조회 중 오류가 발생했습니다.<br><small>${error.message}</small></div>`;
     }
 }
 
@@ -1038,7 +1038,7 @@ function renderFarSeaForecastTable(container, zoneData, zoneName, baseTmUtf, mid
     const selectedDates = sortedDates.slice(startIdx, startIdx + 4);
 
     if (selectedDates.length === 0) {
-        container.innerHTML = `<div style="text-align:center;padding:30px;color:#ff9800;">⚠️ 표시할 수 있는 예보 데이터가 없습니다.</div>`;
+        container.innerHTML = `<div style="text-align:center;padding:30px;color:#ff9800;"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> 표시할 수 있는 예보 데이터가 없습니다.</div>`;
         return;
     }
 

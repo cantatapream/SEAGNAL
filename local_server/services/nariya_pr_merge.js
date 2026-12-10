@@ -21,6 +21,14 @@
  *
  * [저장] data/nariya_pr_state.json(볼륨) — {v:1, prs:[…]} 최근 30개.
  *   status: waiting(자동 — 검사 기다림) · needs_human(앱 버튼 또는 GitHub 몫 — how 가 가른다) · failed_checks · merged · closed
+ *     · superseded(다음 자동 반영 PR 이 이 PR 의 커밋을 다 담아 이어받음 — 서버가 닫음, supersededBy · §9.14)
+ *
+ * [이어받기·되돌림 — 2026-12-08 사용자 「누적되어있으면 통합해서 한꺼번에 다시 검사하도록」 → 「모두 진행」, 설계안 §9.14]
+ *   (가) base(): 세션은 가장 최근의 열린 자동 반영 PR 이 이어받을 수 있는 PR(stackable)이면 그 가지 위에서 일한다 → done 의 base_pr → track 이 새 PR 을
+ *        사람 몫으로 잡아 두고(humanFor 'supersede') supersede(): 새 PR 이 옛 PR 을 다 품었으면 옛 PR 을 닫고 안 풀린 결정 필요를 옮긴 뒤 잡아 둠을 푼다(release).
+ *        대체가 실패하면 새 PR 은 사람 몫 그대로(옛 PR 의 결정 필요 없이 자동 머지되지 않게), refresh 때 다시 해 본다.
+ *   (나) backToAuto(): 결정 필요가 다 풀리면(답 + 세션 처리) 그 까닭으로만 사람 몫이던 PR 을 자동 머지로 되돌린다. 자동 머지 직전에도 안 풀린 결정 필요를 다시 본다.
+ *   (다)(사람 몫 PR 을 버튼 없이 최신 main 에 얹기)는 적대검증으로 뺐다 — §9.14.
  *   how: 'button'(앱 머지 버튼으로 풀림) · 'github'(버튼으로 못 풂 — GitHub 에서 처리) · 'secrets'(서버 열쇠 확인)
  *
  * [연계]
@@ -60,6 +68,11 @@ const AUTO_ALLOW_FILES = new Set([
     // 같은 날 같은 까닭으로 더함 — 수집 보고서(collect_approved)와 위키 목록(lint_index 가 다시 만드는 파일). 지시문대로 돌면 늘 바뀌는 파일이다.
     'local_server/knowledge/legal/_dashboard/collect_approved_report.json',
     'local_server/knowledge/legal/_dashboard/index.json',
+    // 2026-12-08 더함 — 지시문대로 돌면 늘 바뀌는 생성 보고서 셋(lint_index·recollect_tier·sync_notice_index --apply 가 다시 쓴다). PR #1680 이 lint_report.json 하나로 사람 몫이 됐다.
+    //   이어받기(§9.14)로 여러 run 이 한 PR 에 쌓이면 한 run 이라도 이 파일을 건드리면 PR 전체가 사람 몫이 된다. 게이트 기준값이 아니다(V5-0 색인 최신·고시 지도 검사가 원문과 대조한다).
+    'local_server/knowledge/legal/_dashboard/lint_report.json',
+    'local_server/knowledge/legal/_dashboard/recollect_tier_report.json',
+    'local_server/knowledge/legal/_dashboard/notice_index.json',
 ]);
 const CODE_EXT_RE = /\.(js|mjs|cjs|py|sh|ya?ml|ts|html|css)$/i;
 // 브리핑 오류 자동 처리(2026-11-20 설계서 §11.10.59 — 사용자 「조건부 머지하되, 조건이 안맞으면 관리자에게 푸시로 앱 내부에서 머지하라고」)가 고칠 수 있는 파일 — 이것뿐.
@@ -89,6 +102,29 @@ const BAD_CONCLUSIONS = new Set(['failure', 'cancelled', 'timed_out', 'action_re
 /** ms → KST ISO. @param {number} ms @returns {string|null} */
 function iso(ms) { return Number.isFinite(ms) ? new Date(ms + 9 * 3600000).toISOString().slice(0, 19) + '+09:00' : null; }
 const isPlain = (o) => !!o && typeof o === 'object' && !Array.isArray(o);
+// 아직 머지·닫힘·대체가 안 된(지켜보거나 사람을 기다리는) 상태 — 이어받기 바탕(base)·대체(supersede)가 고르는 PR.
+const OPEN_ST = ['waiting', 'needs_human', 'failed_checks', 'conflict_fixing'];
+/**
+ * 결정 필요 중 아직 안 풀린 것의 수 — 답이 없거나, 답은 있지만 세션이 아직 처리하지 않은(또는 보류한) 것.
+ * 예: openNeeds({needs:['a','b'], answers:[{handledAt:1}, null]}) → 1
+ * @param {object} p @returns {number}
+ */
+function openNeeds(p) { return (p.needs || []).filter((_, i) => { const a = (p.answers || [])[i]; return !(a && a.handledAt); }).length; }
+/** 사람 몫이 된 까닭이 결정 필요뿐인가 — 종전 상태 파일에는 humanFor 가 없어 까닭 글로 가린다. @param {object} p @returns {boolean} */
+function humanForNeeds(p) { return p.humanFor ? p.humanFor === 'needs' : /^(결정 필요|다른 세션이 결정 필요를 더했습니다)/.test(String(p.why || '')); }
+/**
+ * 이어받을 수 있는 PR 인가 — 자동 머지 대기 중이거나, 잠금 주인 run 의 PR 이 결정 필요 때문에만 사람 몫인 것(버튼 몫).
+ *   검사 실패·충돌 처리 중·「GitHub 에서 확인」 몫·범위 밖 파일·주인 아님·대체 확인 중인 PR 은 아니다(적대검증 중1·중5 — 그 위에 쌓으면
+ *   주인 확인을 건너뛰어 남의 PR 이 자동 머지되거나, 내용 탓에 실패하는 PR 하나 뒤에 자동 반영 전체가 멈췄다).
+ * 예: stackable({mode:'auto', status:'waiting'}) → true · stackable({mode:'human', how:'button', humanFor:'owner', status:'needs_human'}) → false
+ * @param {object} p @returns {boolean}
+ */
+function stackable(p) {
+    if (!p) return false;
+    if (p.mode === 'auto') return p.status === 'waiting';
+    return p.mode === 'human' && p.how === 'button' && !!p.owner && humanForNeeds(p) && (p.status === 'waiting' || p.status === 'needs_human');
+}
+const UPDATE_MERGE_RE = /^Merge (branch 'main'|remote-tracking branch 'origin\/main') into /;
 
 /**
  * 바뀐 파일 중 자동 머지 허용 경로 밖의 것을 돌려준다. 예: outsideAuto(['local_server/routes/legal.js', 'local_server/knowledge/legal/wiki/a.md']) → ['local_server/routes/legal.js']
@@ -402,12 +438,12 @@ function createMerger({
                 // 자동 조건(주인·표식·범위)에서 떨어지면 사람 몫으로 내리고 **검사는 계속 본다** — 초록이 되면 그때 「머지 버튼」 푸시(2026-11-18).
                 //   종전에는 검사가 아직 도는데도 곧바로 「머지 버튼을 눌러 주세요」를 보내 가 보면 잠겨 있었다.
                 if (auto && (r.state === 'foreign' || r.state === 'scope')) {
-                    p.mode = 'human'; p.how = 'button'; p.why = r.why; save(); auto = false;
+                    p.mode = 'human'; p.how = 'button'; p.why = r.why; p.humanFor = r.state; save(); auto = false;
                     r = await evaluate(n, {});
                 }
             }
             catch (e) { console.error('[nariya_pr_merge] PR #' + n + ' 확인 실패(다시 봄):', e && e.message); r = { ok: false, state: 'error', why: '연결 실패: ' + String((e && e.message) || e).slice(0, 80) }; }
-            p.check = { state: r.state, why: r.why || null, at: now() }; save();
+            p.check = { state: r.state, why: r.why || null, at: now() }; noteHead(p, r); save();
             if (r.state === 'conflict') { await handleConflict(p, r); return; }
             // 충돌이 풀렸다(세션이 main 을 합쳐 올림) — 맡기기 전 상태로 돌아가 하던 대로 본다(검사 초록이면 자동 머지·「머지 버튼」 푸시).
             //   같은 head 인데 GitHub 가 머지 가능 여부를 아직 계산 중(null)이거나 일시 오류면 풀린 것이 아니다 — 그대로 기다린다(적대검증 중1 — 다시 충돌로 보고 세션을 또 깨웠다).
@@ -425,6 +461,8 @@ function createMerger({
             }
             // 확인을 기다리는 사이 track 이 사람 몫으로 내렸으면(결정 필요가 더해짐) 머지하지 않는다(적대검증 하5 — p 는 상태 객체 그 자체라 지금 값을 본다).
             if (r.ok && auto && p.mode !== 'auto') auto = false;
+            // 자동 머지 직전에 안 풀린 결정 필요를 한 번 더 본다(적대검증 중2 — (나)로 되돌린 뒤 사장님이 답을 고쳐 쓰면 「처리됨」이 지워진 채 자동 머지됐다).
+            if (r.ok && auto && openNeeds(p) > 0) { p.mode = 'human'; p.how = 'button'; p.humanFor = 'needs'; p.why = '결정 필요 ' + openNeeds(p) + '건'; save(); auto = false; }
             if (r.ok && auto) {
                 let m;
                 try { m = await doMerge(n, r.sha); } catch (e) { console.error('[nariya_pr_merge] PR #' + n + ' 자동 머지 요청 실패:', e && e.message); m = { ok: false, why: '연결 실패: ' + String((e && e.message) || e).slice(0, 80) }; }
@@ -494,7 +532,9 @@ function createMerger({
         const needs = Array.isArray(d.needs_decision) ? d.needs_decision.filter((x) => typeof x === 'string').slice(0, 20) : [];
         // 결정 필요마다 세션이 준 추천안(needs_options — 첫 칸이 추천, 2026-11-18 사용자 「추천안을 버튼으로」). needs 와 같은 순서.
         const opts = Array.isArray(d.needs_options) ? d.needs_options.slice(0, needs.length).map((a) => (Array.isArray(a) ? a.filter((x) => typeof x === 'string' && x.trim()).map((x) => x.slice(0, 80)).slice(0, 4) : [])) : [];
-        const old = find(n);
+        let old = find(n);
+        // 이미 다음 PR 로 대체된 PR 에 다시 done 이 오면 결정 필요를 이어받은 열린 PR 에 단다(적대검증 하2 — 닫힌 카드에 달면 아무도 답할 수 없다).
+        if (old && old.status === 'superseded') { const l = latestOf(n), t = l && find(l.number); if (t && OPEN_ST.includes(t.status)) old = t; }
         if (old) {
             if (needs.length) {
                 const before = old.needs || [], add = needs.map((x, i) => [x, opts[i] || []]).filter(([x]) => !before.includes(x));
@@ -502,7 +542,7 @@ function createMerger({
                 old.needOptions = (old.needOptions || before.map(() => [])).concat(add.map((a) => a[1])).slice(0, old.needs.length);
                 // 상태와 무관하게 auto 면 내린다(재검토 중-B — failed_checks 인 auto PR 이 재실행 뒤 결정 필요를 안고 자동 머지되던 길).
                 //   2026-11-18: 상태(waiting·failed_checks)와 확인은 그대로 둔다 — 검사가 초록이 되면 그때 「머지 버튼」 푸시.
-                if (old.mode === 'auto' && ['waiting', 'failed_checks', 'conflict_fixing'].includes(old.status)) { old.mode = 'human'; old.how = 'button'; old.why = '다른 세션이 결정 필요를 더했습니다'; }
+                if (old.mode === 'auto' && ['waiting', 'failed_checks', 'conflict_fixing'].includes(old.status)) { old.mode = 'human'; old.how = 'button'; old.why = '다른 세션이 결정 필요를 더했습니다'; old.humanFor = 'needs'; }
                 save();
             }
             // 다른 run 이 같은 PR 로 다시 done 했다 = 새 커밋이 올라왔을 수 있다 → 사람 몫(버튼) PR 은 다시 지켜본다(적대검증 중1 —
@@ -523,12 +563,22 @@ function createMerger({
         const watch = auto || how === 'button';
         const p = { number: n, pr_url: m[0], run_id: typeof d.run_id === 'string' ? d.run_id.slice(0, 64) : null, needs, summary: typeof d.summary === 'string' ? d.summary.slice(0, 500) : '',
             at: now(), runSince: Number.isFinite(opt.runSince) ? opt.runSince : null, owner: !!opt.owner,
-            mode: auto ? 'auto' : 'human', status: watch ? 'waiting' : 'needs_human', why, how, needOptions: needs.map((_, i) => opts[i] || []) };
+            mode: auto ? 'auto' : 'human', status: watch ? 'waiting' : 'needs_human', why, how, needOptions: needs.map((_, i) => opts[i] || []),
+            humanFor: needs.length ? 'needs' : !opt.owner ? 'owner' : !token() ? 'secrets' : null };
+        // 이어받기(§9.14): 이 run 이 열린 자동 반영 PR(base)의 가지 위에서 일했다 → 그 PR 을 이 PR 로 대체한다(새 PR 이 옛 PR 을 다 품었는지 GitHub 로 확인한 뒤에만 닫는다).
+        //   잠금 주인 run 일 때만 — 아무 run_id 로 남의 PR 을 닫게 하지 않는다.
+        if (opt.owner && Number.isInteger(opt.base) && opt.base !== n && find(opt.base)) {
+            p.supersedes = opt.base;
+            // 대체가 끝날 때까지 사람 몫으로 잡아 둔다(적대검증 상1 — 대체가 실패하면 새 PR 이 옛 PR 의 커밋을 품은 채, 옛 PR 의 안 풀린 결정 필요 없이 자동 머지됐다).
+            //   대체되면 자동 조건대로 되돌리고(autoAfter — release), 실패하면 사람 몫 그대로 두고 방을 열 때(refresh) 다시 해 본다.
+            p.autoAfter = auto; p.mode = 'human'; p.how = 'button'; p.humanFor = 'supersede'; p.why = '이어받은 PR #' + opt.base + ' 을 대체하는 중';
+        }
         const st = load();
         st.prs = st.prs.concat([p]).slice(-KEEP);
         save();
         if (watch) arm(n, POLL_MS);
-        return { tracked: true, mode: p.mode, why: why || undefined, how: how || undefined, status: p.status };
+        if (p.supersedes) supersede(p).catch((e) => console.error('[nariya_pr_merge] PR #' + p.supersedes + ' 대체 실패:', e && e.message));
+        return { tracked: true, mode: p.mode, why: p.why || undefined, how: p.how || undefined, status: p.status };
     }
 
     /**
@@ -584,7 +634,9 @@ function createMerger({
             busy.add(p.number);
             try {
                 const r = await evaluate(p.number, { withFiles: true });
-                p.check = { state: r.state, why: r.why || null, at: now() };
+                p.check = { state: r.state, why: r.why || null, at: now() }; noteHead(p, r);
+                // (사람 몫 PR 을 버튼 없이 최신 main 에 얹던 (다)는 적대검증 중6·상1 로 뺐다 — main 이 움직일 때마다 검사를 돌리고, 이어받는 세션 몰래 옛 PR 가지에 커밋을 더해 대체를 깨뜨렸다.
+                //   결정 필요가 풀리면 (나)로 자동 몫이 되고, 그때 tick 이 stale 을 얹는다 — 설계 §9.14.)
                 // stale 도 버튼을 연다 — 누르면 서버가 최신 main 을 얹고 「약 20분 뒤 다시」(재검토 상-신규: 안 열면 main 이 한 번만 바뀌어도 버튼이 사라졌다).
                 p.canMerge = r.ok || r.state === 'stale';
                 if (r.outside) { p.outside = r.outside; p.outsideCount = r.outsideCount; }
@@ -597,6 +649,10 @@ function createMerger({
             finally { busy.delete(p.number); }
         }));
         save();
+        // 대체에 실패해 잡아 둔 PR 은 다시 해 본다(적대검증 상1(c) — 옛 PR 을 확인·머지하던 순간과 겹친 일시 실패가 영영 사람 몫으로 남지 않게). 읽기가 끝난 뒤 하나씩.
+        for (const p of load().prs.filter((q) => q.humanFor === 'supersede' && q.supersedes && OPEN_ST.includes(q.status))) {
+            try { await supersede(p); } catch (e) { console.error('[nariya_pr_merge] PR #' + p.supersedes + ' 대체 다시 실패:', e && e.message); }
+        }
     }
 
     /**
@@ -604,7 +660,7 @@ function createMerger({
      * @returns {{prs:object[], counts:{needs_human:number, waiting:number}, tokenConfigured:boolean}}
      */
     function list() {
-        const order = { needs_human: 0, failed_checks: 1, conflict_fixing: 2, waiting: 2, merged: 4, closed: 5 };
+        const order = { needs_human: 0, failed_checks: 1, conflict_fixing: 2, waiting: 2, merged: 4, superseded: 5, closed: 5 };
         // [확인]을 누른 머지·닫힌 PR 은 목록에서 뺀다(2026-11-18 사용자 「확인 버튼을 눌러서 … 더이상 표출할 필요없게」). 기록(상태 파일)은 남는다.
         const prs = load().prs.slice().reverse().filter((p) => !p.dismissedAt).map((p) => ({
             number: p.number, pr_url: p.pr_url, run_id: p.run_id, needs: p.needs || [], summary: p.summary || '', at: iso(p.at),
@@ -614,6 +670,7 @@ function createMerger({
             needOptions: (p.needs || []).map((_, i) => ((p.needOptions || [])[i] || [])),
             answers: (p.answers || []).map((x) => (x ? { text: x.text, at: iso(x.at), handled: !!x.handledAt, deferred: !!x.deferredAt } : null)),
             mergedAt: iso(p.mergedAt), mergedBy: p.mergedBy || null,
+            supersededBy: p.supersededBy || null, supersedes: p.supersedes || null, supersedeWhy: p.supersedeWhy || null,
         })).sort((a, b) => (order[a.status] ?? 9) - (order[b.status] ?? 9));
         return { prs, counts: { needs_human: prs.filter((p) => p.status === 'needs_human').length, waiting: prs.filter((p) => p.status === 'waiting').length }, tokenConfigured: !!token() };
     }
@@ -641,6 +698,7 @@ function createMerger({
         const p = find(n);
         if (!p) return { ok: false, status: 404, why: '자동 반영이 맡은 PR 이 아님' };
         if (p.status === 'merged' || p.status === 'closed') return { ok: false, status: 409, why: '이미 머지되었거나 닫힌 PR 입니다' };
+        if (p.status === 'superseded') return { ok: false, status: 409, why: '이 결정 필요는 PR #' + p.supersededBy + ' 로 옮겨졌습니다 — 그 카드에서 답해 주세요' };
         if (!Number.isInteger(index) || index < 0 || index >= (p.needs || []).length) return { ok: false, status: 400, why: '결정 필요 번호가 틀림' };
         const t = String(text || '').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g, '').trim().slice(0, 500);
         if (!t) return { ok: false, status: 400, why: '답이 비었음' };
@@ -655,13 +713,155 @@ function createMerger({
     /** 세션이 처리할 답 목록(GET /api/legal/autorun/answers) — 아직 처리·보류되지 않은 것. @returns {object[]} */
     function answers() {
         const out = [];
-        for (const p of load().prs) (p.answers || []).forEach((a, i) => { if (a && !a.handledAt && !a.deferredAt) out.push({ id: p.number + '-' + i + '-' + a.at, number: p.number, pr_url: p.pr_url, pr_status: p.status, branch: p.branch || null, question: (p.needs || [])[i] || '', answer: a.text, at: iso(a.at) }); });
+        for (const p of load().prs) if (p.status !== 'superseded') (p.answers || []).forEach((a, i) => { if (a && !a.handledAt && !a.deferredAt) out.push({ id: p.number + '-' + i + '-' + a.at, number: p.number, pr_url: p.pr_url, pr_status: p.status, branch: p.branch || null, question: (p.needs || [])[i] || '', answer: a.text, at: iso(a.at) }); });
         return out;
     }
     /** 세션의 답 처리 결과(done 의 answer_ids · deferred_answer_ids — 「번호-줄」). [연계] ← nariya_autorun.done */
     function answersResult(handled, deferred) {
         const mark = (ids, key) => { for (const id of ids || []) { const m = /^(\d+)-(\d+)-(\d+)$/.exec(String(id)); const p = m && find(Number(m[1])); const a = p && p.answers && p.answers[Number(m[2])]; if (a && String(a.at) === m[3]) a[key] = now(); } };   // 그 판(시각)의 답일 때만
-        mark(handled, 'handledAt'); mark(deferred, 'deferredAt'); save();
+        mark(handled, 'handledAt'); mark(deferred, 'deferredAt');
+        // 옮겨 간 결정 필요(§9.14 대체 — needsFrom '옛번호-줄')에도 같은 판의 답이면 같은 표시를 한다 — 옛 번호로 꺼내 간 세션의 보고가 새 카드에서도 「처리됨」이 되게.
+        for (const q of load().prs) (q.needsFrom || []).forEach((src, j) => {
+            const m = /^(\d+)-(\d+)$/.exec(String(src || '')), o = m && find(Number(m[1])), a0 = o && o.answers && o.answers[Number(m[2])], a1 = q.answers && q.answers[j];
+            if (a0 && a1 && a0.at === a1.at) { if (a0.handledAt && !a1.handledAt) a1.handledAt = a0.handledAt; if (a0.deferredAt && !a1.deferredAt) a1.deferredAt = a0.deferredAt; }
+        });
+        save();
+        for (const q of load().prs) backToAuto(q);
+    }
+    /**
+     * (나) 결정 필요가 다 풀린(답이 있고 세션이 처리한) PR 을 자동 머지로 되돌린다 — 2026-12-08 사용자 「모두 진행」(제안: 결정 답이 처리된 PR 은 자동 머지로 복귀).
+     *   사람 몫이 된 까닭이 결정 필요뿐이고(범위 밖 파일·주인 아님·열쇠 없음이면 그대로) 잠금 주인·시작 시각·run 표식이 있을 때만. 자동 조건은 tick 이 다시 본다(범위 밖이면 다시 사람 몫).
+     *   없으면: 답을 다른 PR 에서 처리한 뒤에도 그 PR 은 끝까지 「머지 버튼」을 기다렸다(#1625·#1682 — 12-08 화면).
+     * @param {object} p @returns {boolean} 되돌렸나
+     */
+    function backToAuto(p) {
+        if (!p || p.mode !== 'human' || p.how !== 'button' || !OPEN_ST.includes(p.status) || p.status === 'conflict_fixing' || !humanForNeeds(p) || !(p.needs || []).length || openNeeds(p)) return false;
+        if (!p.owner || !Number.isFinite(p.runSince) || !p.run_id || !token()) return false;
+        toAuto(p);
+        return true;
+    }
+    /** 자동 몫으로 돌리고 다시 지켜본다(backToAuto · 대체 뒤 release 가 쓴다). @param {object} p */
+    function toAuto(p) {
+        p.mode = 'auto'; p.how = null; p.why = null; p.humanFor = null;
+        if (p.status === 'needs_human') { p.status = 'waiting'; p.watchFrom = now(); }
+        else if (p.status === 'failed_checks' && !timers.has(p.number)) p.failedAt = now();
+        save();
+        if (!timers.has(p.number)) arm(p.number, POLL_MS);
+    }
+    /**
+     * 대체가 끝난(또는 옛 PR 이 이미 머지돼 대체할 것이 없는) 새 PR 의 잡아 둠을 푼다 — 안 풀린 결정 필요가 있으면 결정 필요 몫, 없고 처음에 자동 조건이었으면 자동.
+     * @param {object} p 새 PR 항목 @param {number} carried 옮겨 온 결정 필요 수 @param {number} oldNo 옛 PR 번호
+     */
+    function release(p, carried, oldNo) {
+        p.supersedeWhy = null;
+        if (p.humanFor !== 'supersede') { save(); return; }
+        if (openNeeds(p)) { p.humanFor = 'needs'; p.why = '결정 필요 ' + openNeeds(p) + '건' + (carried ? '(PR #' + oldNo + ' 에서 옮겨 온 ' + carried + '건 포함)' : ''); save(); return; }
+        if (p.autoAfter && OPEN_ST.includes(p.status) && p.status !== 'conflict_fixing' && token()) { toAuto(p); return; }
+        // 처음부터 자동 조건이 아니었다(자기 결정 필요가 있었는데 그새 다 풀림 등) — 결정 필요 몫으로 두고 (나)에 맡긴다.
+        p.humanFor = (p.needs || []).length ? 'needs' : null; p.why = (p.needs || []).length ? '결정 필요 0건(다 처리됨)' : '사람 확인이 필요한 PR'; save();
+        backToAuto(p);
+    }
+    /** GitHub 에서 읽은 가지 이름·head 커밋을 적어 둔다(이어받기 바탕이 쓴다). @param {object} p @param {object} r evaluate 결과 */
+    function noteHead(p, r) { if (r && typeof r.ref === 'string') p.branch = r.ref; if (r && typeof r.sha === 'string' && /^[0-9a-f]{40}$/.test(r.sha)) p.headSha = r.sha; }
+    /**
+     * (가) 이어받기 바탕 — 가장 최근의 열린 자동 반영 PR(GET /api/legal/autorun/base). 세션은 main 이 아니라 이 PR 가지 위에서 일하고(그 PR 이 한 일을 다시 하지 않는다),
+     *   done 에 base_pr 을 실으면 서버가 옛 PR 을 새 PR 로 대체한다(supersede). 2026-12-08 사용자 「누적되어있으면 통합해서 한꺼번에」.
+     *   운영이면 GitHub 에서 지금 가지·head 를 다시 읽는다(이미 머지·닫혔으면 그다음 PR). 가지 이름이 안전하지 않거나 모르면 null(세션은 main 에서 — 종전대로).
+     * @returns {Promise<{number:number, branch:string, pr_url:string, head_sha:string|null}|null>} [연계] ← routes/legal.js GET /api/legal/autorun/base
+     */
+    async function base() {
+        const open = load().prs.filter((p) => OPEN_ST.includes(p.status)).sort((a, b) => b.number - a.number);
+        for (const p of open) {
+            if (isProd() && token() && !busy.has(p.number)) {
+                try {
+                    const r = await evaluate(p.number, {});
+                    noteHead(p, r);
+                    if (r.state === 'merged' || r.state === 'closed') { p.status = r.state; if (r.state === 'merged' && !p.mergedAt) { p.mergedAt = now(); p.mergedBy = p.mergedBy || 'GitHub'; } disarm(p.number); save(); continue; }
+                    save();
+                } catch (e) { console.warn('[nariya_pr_merge] 이어받기 바탕 PR #' + p.number + ' 다시 읽기 실패(적어 둔 값으로):', e && e.message); }
+            }
+            // 가장 최근의 열린 PR 만 본다 — 그 PR 을 이어받을 수 없으면(검사 실패·주인 아님·범위 밖 등) 더 옛 PR 로 내려가지 않고 null(세션은 main 에서 — 종전대로).
+            //   옛 PR 로 내려가면 열린 PR 사슬이 둘로 갈라져, 한쪽이 다른 쪽 커밋을 결정 필요 없이 품게 된다(적대검증 중1·중5).
+            if (!stackable(p)) return null;
+            const branch = p.branch && SAFE_BRANCH.test(p.branch) && !/\.\.|\/\//.test(p.branch) ? p.branch : null;
+            return branch ? { number: p.number, branch, pr_url: p.pr_url, head_sha: p.headSha || null } : null;
+        }
+        return null;
+    }
+    /**
+     * (가) 대체 — 새 PR(p)이 이어받은 옛 PR(p.supersedes)을 다 품었으면(GitHub compare 옛 head...새 head 의 behind_by 0) 옛 PR 의 안 풀린 결정 필요·답을 새 PR 로 옮기고,
+     *   옛 PR 에 안내 글을 달아 닫는다(status superseded). 확인이 안 되면 닫지 않는다 — 옛 PR 은 하던 대로 간다(옛 PR 이 한 일을 잃지 않게).
+     *   운영 아님·열쇠 없음이면 아무것도 안 한다. 옛 PR 을 확인하는 동안 busy 로 잡아 그 사이 자동 머지와 겹치지 않게 한다.
+     * @param {object} p 새 PR 항목 @returns {Promise<{ok:boolean, why?:string}>} [연계] ← track
+     */
+    async function supersede(p) {
+        const old = find(p.supersedes);
+        // 실패하면 옛 PR 은 닫지 않고, 새 PR 은 사람 몫(track 이 잡아 둠) 그대로 — 까닭을 카드에 적는다(적대검증 상1).
+        const fail = (why) => { p.supersedeWhy = why; if (p.humanFor === 'supersede') p.why = '이어받은 PR #' + p.supersedes + ' 을 대체하지 못함 — ' + why; save(); return { ok: false, why }; };
+        if (old && old.status === 'merged') { release(p, 0, old.number); return { ok: true, why: '옛 PR 이 이미 머지됨' }; }   // 사람이 옛 PR 을 머지했다 — 닫을 것도 옮길 결정 필요도 없다
+        if (!old || !OPEN_ST.includes(old.status)) return fail('이어받은 PR #' + p.supersedes + ' 이 열려 있지 않음');
+        if (!stackable(old)) return fail('PR #' + old.number + ' 은 이어받을 수 있는 상태가 아님(검사 실패·주인 아님·범위 밖 등)');
+        if (!isProd() || !token()) return fail('운영 아님·열쇠 없음 — 옛 PR 을 닫지 않음');
+        if (busy.has(old.number)) return fail('옛 PR 을 지금 확인·머지하는 중');
+        busy.add(old.number);
+        try {
+            const a = await gh('GET', API + '/pulls/' + old.number), b = await gh('GET', API + '/pulls/' + p.number);
+            if (!a.ok || !b.ok) return fail('PR 조회 실패(HTTP ' + (a.ok ? b.status : a.status) + ')');
+            if (a.json && (a.json.merged || a.json.state !== 'open')) {
+                old.status = a.json.merged ? 'merged' : 'closed'; if (a.json.merged && !old.mergedAt) { old.mergedAt = now(); old.mergedBy = old.mergedBy || 'GitHub'; } disarm(old.number); save();
+                if (a.json.merged) { release(p, 0, old.number); return { ok: true, why: '옛 PR 이 이미 머지됨' }; }
+                return fail('옛 PR 이 머지 없이 닫힘');
+            }
+            // 새 PR 이 main 으로 가는 이 저장소의 열린 claude/ PR 이어야 옛 PR 을 닫는다(적대검증 중4 — base 가 옛 PR 가지이거나 이미 닫힌 새 PR 이면 옛 PR 의 일이 main 에 못 간다).
+            const bj = b.json || {};
+            if (bj.state !== 'open' || bj.merged || !bj.base || bj.base.ref !== 'main' || !bj.head || !SAFE_BRANCH.test(String(bj.head.ref || '')) || !bj.head.repo || bj.head.repo.full_name !== REPO) return fail('새 PR #' + p.number + ' 이 main 으로 가는 열린 claude/ PR 이 아님');
+            const os = a.json && a.json.head && a.json.head.sha, ns = bj.head.sha;
+            if (!/^[0-9a-f]{40}$/.test(String(os)) || !/^[0-9a-f]{40}$/.test(String(ns))) return fail('head 커밋을 못 읽음');
+            const c = await gh('GET', API + '/compare/' + os + '...' + ns);
+            let contained = !!(c.ok && c.json && c.json.behind_by === 0);
+            // 옛 PR 에만 있는 커밋이 전부 「main 을 합친 커밋」(GitHub update-branch·세션의 main 합치기 — 둘째 부모가 main 안)이면 품은 것으로 본다
+            //   (적대검증 상1(b) — 세션이 일하는 사이 옛 PR 에 main 이 얹히면 behind_by 1 로 대체가 깨졌다. 그 커밋의 내용은 main 에 이미 있다).
+            if (!contained && c.ok && c.json && c.json.behind_by > 0 && c.json.behind_by <= 20) {
+                const d = await gh('GET', API + '/compare/' + ns + '...' + os);
+                const cs = d.ok && d.json && Array.isArray(d.json.commits) ? d.json.commits : [];
+                contained = cs.length === c.json.behind_by && cs.every((x) => x && Array.isArray(x.parents) && x.parents.length === 2 && UPDATE_MERGE_RE.test(String((x.commit && x.commit.message) || '')));
+                for (const x of contained ? cs : []) {
+                    const s2 = x.parents[1] && x.parents[1].sha;
+                    const e = /^[0-9a-f]{40}$/.test(String(s2)) ? await gh('GET', API + '/compare/main...' + s2) : null;
+                    if (!e || !e.ok || !e.json || e.json.ahead_by !== 0) { contained = false; break; }
+                }
+            }
+            if (!contained) return fail('새 PR 이 옛 PR #' + old.number + ' 의 커밋을 다 담지 않음 — 옛 PR 을 닫지 않음');
+            // 안 풀린 결정 필요(답 없음·처리 대기·보류)와 그 답을 새 PR 로 — 답 시각(at)을 그대로 두어 옛 번호로 꺼내 간 세션의 보고와 이어지게(answersResult).
+            const carry = (old.needs || []).map((x, i) => ({ x, i, o: (old.needOptions || [])[i] || [], a: (old.answers || [])[i] || null })).filter((e) => !(e.a && e.a.handledAt) && !(p.needs || []).includes(e.x));
+            // 20건 상한을 넘으면 조용히 버리지 않고 대체를 하지 않는다(적대검증 중3).
+            if ((p.needs || []).length + carry.length > 20) return fail('결정 필요가 20건을 넘어 옮길 수 없음');
+            // 옛 PR 을 먼저 닫고, 닫힌 뒤에만 옮긴다(적대검증 하5 — 닫기가 실패하면 같은 결정 필요가 두 카드에 겹쳤다).
+            const cl = await gh('PATCH', API + '/pulls/' + old.number, { state: 'closed' });
+            if (!cl.ok) return fail('옛 PR #' + old.number + ' 닫기 실패(HTTP ' + cl.status + ')');
+            if (carry.length) {
+                const base0 = (p.needs || []).length;
+                p.needs = (p.needs || []).concat(carry.map((e) => e.x)).slice(0, 20);
+                p.needOptions = (p.needOptions || []).slice(0, base0).concat(carry.map((e) => e.o)).slice(0, p.needs.length);
+                p.answers = (p.answers || []).slice(0, base0); while (p.answers.length < base0) p.answers.push(null);
+                p.answers = p.answers.concat(carry.map((e) => (e.a ? Object.assign({}, e.a) : null))).slice(0, p.needs.length);
+                p.needsFrom = (p.needsFrom || []).slice(0, base0); while (p.needsFrom.length < base0) p.needsFrom.push(null);
+                p.needsFrom = p.needsFrom.concat(carry.map((e) => old.number + '-' + e.i)).slice(0, p.needs.length);
+                // 잡아 두지 않은 PR(종전 상태)인데 auto 면 결정 필요 몫으로 내린다 — 잡아 둔 PR 은 아래 release 가 정한다.
+                if (p.mode === 'auto') { p.mode = 'human'; p.how = 'button'; p.why = '결정 필요 ' + openNeeds(p) + '건(PR #' + old.number + ' 에서 옮겨 옴)'; p.humanFor = 'needs'; }
+            }
+            old.status = 'superseded'; old.supersededBy = p.number; old.supersededAt = now(); disarm(old.number);
+            release(p, carry.length, old.number);
+            try { await gh('POST', API + '/issues/' + old.number + '/comments', { body: '자동 반영 PR #' + p.number + ' 이 이 PR 의 커밋을 모두 담아 이어받았습니다(서버가 확인). 이 PR 은 닫았고, PR #' + p.number + ' 이 머지되면 함께 반영됩니다.' }); }
+            catch (e) { console.warn('[nariya_pr_merge] 옛 PR #' + old.number + ' 안내 글 실패(닫기는 끝남):', e && e.message); }
+            return { ok: true };
+        } finally { busy.delete(old.number); }
+    }
+    /** 대체를 따라간 지금 PR(카드 「PR 머지 대기」가 닫힌 옛 PR 을 가리키지 않게). 예: latestOf(1618) → {number:1690, pr_url:'…/1690', status:'waiting'} @param {number} n @returns {object|null} */
+    function latestOf(n) {
+        let p = find(n); const seen = new Set();
+        while (p && p.status === 'superseded' && p.supersededBy && !seen.has(p.number)) { seen.add(p.number); p = find(p.supersededBy) || p; if (seen.has(p.number)) break; }
+        return p ? { number: p.number, pr_url: p.pr_url, status: p.status } : null;
     }
     /**
      * 머지·닫힌 PR 카드를 목록에서 치운다(앱 [확인] — 관리자만). 아직 열린 PR 은 치우지 않는다(사람이 할 일이 남았을 수 있다).
@@ -670,7 +870,7 @@ function createMerger({
     function dismiss(n) {
         const p = find(n);
         if (!p) return { ok: false, status: 404, why: '자동 반영이 맡은 PR 이 아님' };
-        if (p.status !== 'merged' && p.status !== 'closed') return { ok: false, status: 409, why: '아직 머지되지 않은 PR 은 치울 수 없습니다' };
+        if (p.status !== 'merged' && p.status !== 'closed' && p.status !== 'superseded') return { ok: false, status: 409, why: '아직 머지되지 않은 PR 은 치울 수 없습니다' };
         p.dismissedAt = now(); save();
         return { ok: true };
     }
@@ -680,7 +880,7 @@ function createMerger({
     function setConflictHook(fn) { conflictHook = typeof fn === 'function' ? fn : null; }
     /** 그 PR 의 지금 상태(waiting·needs_human·merged·closed …) — 없으면 null. [연계] ← routes/legal.js 카드 「PR 머지 대기」 표시 */
     const statusOf = (n) => { const p = find(n); return p ? p.status : null; };
-    return { track, evaluate, mergeNow, refresh, list, start, tick, statusOf, conflicts, conflictResult, setConflictHook, answer, answers, answersResult, setAnswerHook, dismiss, _state: () => load() };
+    return { track, evaluate, mergeNow, refresh, list, start, tick, statusOf, latestOf, base, conflicts, conflictResult, setConflictHook, answer, answers, answersResult, setAnswerHook, dismiss, _state: () => load() };
 }
 
 let def = null, defBriefing = null;
@@ -707,4 +907,6 @@ module.exports = {
     dismiss: (n) => forDefault().dismiss(n),
     start: () => forDefault().start(),
     statusOf: (n) => forDefault().statusOf(n),
+    latestOf: (n) => forDefault().latestOf(n),
+    base: () => forDefault().base(),
 };

@@ -1,8 +1,10 @@
 /**
  * ============================================================================
  * 파일명: js/assistant_deeplink.js
- * 역할: AI 비서 답변의 "바로가기" 버튼 → 해양종합정보 페이지의 해당 레이어를
- *       켜진 상태로 열어주는 딥링크 핸들러.
+ * 역할: 알림을 눌러 들어온 주소(?assistant=ocean&layer=…)를 읽어 해양종합정보 화면의
+ *       해당 레이어(태풍 등)를 켜진 상태로 열어 준다.
+ *       ※ AI 비서 기능은 2026-12-07 삭제됐다. 이 파일은 태풍 푸시·위치 기반 태풍 알림이 쓰므로 남긴다.
+ *         주소의 assistant 라는 이름은 이미 깔린 앱이 만들어 보내므로 바꾸지 않는다.
  * ----------------------------------------------------------------------------
  * [연계]
  *  - 사용하는 파일 : js/forecast/alerts/marine.js (switchMainTab),
@@ -13,10 +15,12 @@
  *  - 마크업        : index2.html #ocean-map-section, .ocean-overlay-btn[data-layer],
  *                    #ocean-buoy-toggle-btn, #ocean-typhoon-toggle-btn, #ocean-cctv-toggle-btn
  *  - 나를 쓰는 곳  : 없음 (index2 로드 시 URL 파라미터 감지해 자가 실행)
+ *                    이 주소를 만드는 곳 — 서버 services/typhoon_message.js · routes/push.js(/api/push-typhoon) ·
+ *                    안드로이드 locationalert/TyphoonRadiusDecider.java
  * ============================================================================
  *
  * [동작]
- *   비서 페이지(assistant.html)에서 바로가기를 누르면 메인 앱으로 이동:
+ *   태풍 알림을 누르면(예전에는 AI 비서 페이지의 바로가기도) 메인 앱이 이 주소로 열린다:
  *     /?assistant=ocean&layer=<current|wind|wave|buoy|typhoon|cctv>[&buoy=<id>]
  *   이 스크립트가 index2 로드 시 그 파라미터를 읽어, 해양종합정보 탭을 열고
  *   해당 레이어 버튼을 활성화한다. 처리 후 URL 파라미터는 깨끗이 제거.
