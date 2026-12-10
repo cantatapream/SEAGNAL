@@ -260,3 +260,13 @@ index.html 의 script 태그 순서를 따름 — 변경 금지 (번들러 없�
 - 넣은 날 상태(작업 컴퓨터에서 실제 점검): 진도·묵호·모슬포 정상, **해운대 「File Not Found」 → 금지 표시**(사용자 「해운대도 넣고」 — 살아나면 보통 마커). 사진이 없는 곳이라 영상이 안 되면 창은 안내만 띄운다.
 - 검사: `test_cctv_status.js` N(지점 이름만 바꿔 묻기 · File Not Found=안 나옴 · 열쇠 못 받으면 모름 · 다른 꼴 주소로는 안 만듦) · E(17곳) — 42 PASS ·
   `test_cctv_relay.js` ⑪(진도 창 = 지점 이름만 바꾼 주소로 재생) — 11 PASS.
+
+## 즐겨찾기만 보기 (2026-12-10)
+- 전체 메뉴에서 CCTV 를 켜면 그 아래 「★ 즐겨찾기만 보기」 줄이 생긴다(조석과 같은 모양). 켜면 ★ 한 CCTV 만 지도에 나온다.
+- 즐겨찾기가 0곳이면 켜지지 않고 안내창만 뜬다. 켠 채 마지막 ★ 을 지우면 자동으로 전체 보기로 돌아간다.
+- 코드: `ocean_cctv.js` 의 `window.CctvFavOnly`(isFavOnly·setFavOnly·favCount), 저장 열쇠 `seagnal_cctv_favonly_v1`, 알림 `cctv:favonly` / 메뉴 줄은 `ocean_menu.js` 의 `_cctvFavRowHTML`.
+
+## 묶음 말풍선 + ★ 상시 표시 (2026-12-10, 사용자 요청)
+- CCTV 즐겨찾기 **개수 제한(3곳) 없음**. CCTV 를 켜면 아래 칩 줄은 비우고(위치 즐겨찾기 칩은 CCTV 를 끌 때만), ★ 한 CCTV 는 지도에 「★ 이름」으로 **언제나 하나씩** 보인다(묶이지 않음 · 조석 ★ 과 같다).
+- ★ 아닌 CCTV 는 화면에서 가까우면(가로 92·세로 34 화면점) 「○○ 등 N개소」 묶음 말풍선. 누르면 그 묶음이 다 보이게 확대. 지도 최대 확대(15)에서는 묶지 않는다.
+- 격자 샘플러(OceanGridSampler)에는 더 이상 등록하지 않는다. 코드: `ocean_cctv.js` `_cctvRefresh` · `_cctvGroup`. 시험: `local_server/scripts/test_cctv_favcluster.js`.
