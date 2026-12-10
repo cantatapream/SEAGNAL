@@ -710,6 +710,11 @@ window.settingsModalHasUnsaved = settingsModalHasUnsaved;
  *   5) 필요 시 loadRegionalForecast 다시 호출 (관심해역 변경 반영)
  */
 function saveSettingsAndClose() {
+    // [2026-12-10 사용자 요청] 관심해역을 바꿔 저장했는데 알림 대상이 「모든 해역」이면 저장 뒤에 「관심 해역만 받을까요?」를 묻는다.
+    //   이번에 알림 대상을 직접 「모든 해역」으로 바꾼 경우는 묻지 않는다(방금 고른 것을 되묻지 않는다).
+    const zonesChanged = !!UserSettings._snapshot && JSON.stringify(UserSettings.settings) !== JSON.stringify(UserSettings._snapshot);
+    const targetBefore = (NotificationSettings._snapshot || {}).target;
+
     // 스냅샷 제거 (저장 확정이므로 closeSettingsModal에서 복원하지 않도록)
     UserSettings._snapshot = null;
     NotificationSettings._snapshot = null;
@@ -734,6 +739,9 @@ function saveSettingsAndClose() {
     if (typeof loadRegionalForecast === 'function') {
         loadRegionalForecast();
     }
+
+    // 관심해역을 바꿨고 알림 대상은 손대지 않았는데 「모든 해역」이면 묻는다(물음 화면은 zone_setup.js — 대상이 「모든 해역」일 때만 뜬다).
+    if (zonesChanged && targetBefore === 'all' && typeof window.askInterestPush === 'function') window.askInterestPush();
 }
 
 /**
