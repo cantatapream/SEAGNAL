@@ -221,16 +221,45 @@ def pill(slide, x, y, w, h, text, size, fill, color='FFFFFF', name=None, bold=Tr
 
 
 def tw(text, size):
-    """글 폭 어림(px) — 맑은 고딕 기준으로 넉넉히. 한글 1.0em · 영문/숫자 0.6em · 빈칸 0.35em"""
-    t = text.replace('**', '')
+    """글 폭 어림(px) — 한글 0.92em · 대문자 0.67 · 소문자 0.54 · 숫자 0.61 · 빈칸 0.25.
+    원본 체험판(HTML)을 이 작업 환경의 브라우저로 열어 잰 글자 폭에 맞춘 값이다(그 줄 수가 원본 화면과 같게 나오는지 4개 단계로 대조했다).
+    [연계] 알약 꼴 글자 칸 · 말풍선 폭과 lines() 가 쓴다. ⚠맑은 고딕의 실제 폭은 이 환경에 글꼴이 없어 재지 못했다 — PC 에서 줄 수가 달라질 수 있다."""
     n = 0.0
-    for ch in t:
-        n += 0.35 if ch == ' ' else (1.0 if ord(ch) > 0x2E7F else 0.6)
+    for ch in text.replace('**', ''):
+        if ch == ' ':
+            n += 0.25
+        elif ch in '·.,':
+            n += 0.28
+        elif ch in '「」':
+            n += 0.6
+        elif ch in '()/:\'':
+            n += 0.38
+        elif ch in '—→←↺':
+            n += 0.95
+        elif ch.isdigit():
+            n += 0.61
+        elif 'a' <= ch <= 'z':
+            n += 0.54
+        elif 'A' <= ch <= 'Z':
+            n += 0.67
+        elif ord(ch) > 0x2E7F:
+            n += 0.92
+        else:
+            n += 1.0
     return n * size
 
 
-def lines(text, size, width, f=1.06):
-    return max(1, math.ceil(tw(text, size) * f / width))
+def lines(text, size, width):
+    """글이 width 폭에서 몇 줄이 되는지 센다. 낱말(빈칸) 단위로만 줄을 바꾼다 — 원본의 word-break: keep-all 과 같은 규칙.
+    예) lines('가나 다라', 10, 20) → 2"""
+    n, cur = 1, 0.0
+    for wd in text.replace('**', '').split(' '):
+        w = tw(wd, size)
+        if cur and cur + size * 0.25 + w > width:
+            n, cur = n + 1, w
+        else:
+            cur = cur + (size * 0.25 if cur else 0) + w
+    return n
 
 
 # ───────────── 내용: 기능 · 단계 · 장면 ─────────────
@@ -240,27 +269,27 @@ CHIP = dict(new=('새 기능', '7b3fc4'), result=('결과', '2f9e44'), tr=('눌�
 FEATS = [
     dict(icon='▶', name='시작 화면', grp='들어가며', title='PPT 시험판을 시작해요'),
     dict(icon='⚓', name='위험지형 · 금지구역 · 항행경보', name2='위험지형 · 금지구역\n· 항행경보', menu='관제구역 확대', grp='Ⅲ. 해양종합정보 탭',
-         title='해양안전정보 ② — 바위 · 금지구역 · 경보구역 · 항로 · 갯벌', head2='⚓ 위험지형 · 금지구역 · 항행경보 — 해양안전정보 ②\n— 바위 · 금지구역 · 경보구역 · 항로 · 갯벌'),
+         title='해양안전정보 ② — 바위 · 금지구역 · 경보구역 · 항로 · 갯벌'),
     dict(icon='🛟', name='위험예측 · 사고 이력·분석', name2='위험예측 · 사고\n이력·분석', menu='사고분석 그래프 탭', grp='Ⅲ. 해양종합정보 탭',
-         title='해양안전정보 ① — 어디가 위험한지, 어디서 사고가 났는지', head2='🛟 위험예측 · 사고 이력·분석 — 해양안전정보 ①\n— 어디가 위험한지, 어디서 사고가 났는지'),
+         title='해양안전정보 ① — 어디가 위험한지, 어디서 사고가 났는지'),
     dict(icon='📍', name='내 위치(GPS) 다시 켬', menu='내 위치(GPS) 다시 켬', grp='Ⅴ. 다시 켠 기능',
-         title='지도에서 내 위치를 다시 볼 수 있어요 (11. 18.)', head2='📍 내 위치(GPS) 다시 켬 — 지도에서 내 위치를\n다시 볼 수 있어요 (11. 18.)'),
+         title='지도에서 내 위치를 다시 볼 수 있어요 (11. 18.)'),
     dict(icon='🏁', name='마무리', grp='마치며', title='시험판은 여기까지예요'),
 ]
 
-VTS = dict(feat=1, pill='11/13 · 관제구역 · 항로', chip=('new', '11/13'), h='VTS 관제구역과 관제 채널', body=[
+VTS = dict(feat=1, dots=(13, 10), pill='11/13 · 관제구역 · 항로', chip=('new', '11/13'), h='VTS 관제구역과 관제 채널', body=[
     ('p', '해양경찰청 **VTS 관제구역과 관제 채널 · 연락처**, 통항분리대 · 지정항로, 한중 · 한일 해양경계를 보여 줘요(8. 3.).'),
     ('p', '확대하면 구역마다 이름과 채널이 적혀 있어요(예: 부산항 VTS Ch.12 · 부산신항 VTS Ch.10).')])
-STAT = dict(feat=2, pill='9/17 · 그래프 5가지', chip=('result', '9/17'), h='연도별 · 월별 · 시간대별 ·\n요일별 · 관할서별', body=[
+STAT = dict(feat=2, dots=(17, 8), pill='9/17 · 그래프 5가지', chip=('result', '9/17'), h='연도별 · 월별 · 시간대별 · 요일별 · 관할서별', body=[
     ('p', '탭을 누를 때마다 같은 칸의 사고를 다른 기준으로 나눈 그래프가 나와요.'),
     ('li', '**연도별** — 해마다 몇 건(해를 누르면 그해 월별)'), ('li', '**월별 · 요일별** — 어느 달 · 어느 요일에 많은지'),
     ('li', '**시간대별** — 몇 시에 많은지(발생 시각이 있는 선박사고만)'), ('li', '**관할서별** — 어느 해양경찰서 관할에서 났는지'),
     ('p', '아래에는 **특보 중 사고 발생 현황**이 이어져요.')])
-GPS1 = dict(feat=3, pill='1/2 · 내 위치 버튼', chip=('tr', '1/2'), h='왼쪽 위 「기본맵」 바로 아래\n「내 위치」', body=[
+GPS1 = dict(feat=3, dots=(2, 0), pill='1/2 · 내 위치 버튼', chip=('tr', '1/2'), h='왼쪽 위 「기본맵」 바로 아래 「내 위치」', body=[
     ('p', '9월에 화면에서 뺐던 **「내 위치」(GPS) 버튼**을 **11월 18일**에 다시 넣었어요.'),
     ('li', '자리는 지도 왼쪽 위 **「기본맵」 바로 아래**예요.'), ('li', '해양종합정보 · 해양안전정보 · 해양생활 지도 어디서든 같은 자리에 있어요.'),
     ('p', '두 화면에서 함께 눌러 볼게요. 어느 휴대폰을 눌러도 돼요.')])
-GPS2 = dict(feat=3, pill='2/2 · 위치 확인 → 확대', chip=('result', '2/2'), h='토스트가 뜨고, 지도가 내 위치로\n확대돼요', body=[
+GPS2 = dict(feat=3, dots=(2, 1), pill='2/2 · 위치 확인 → 확대', chip=('result', '2/2'), h='토스트가 뜨고, 지도가 내 위치로 확대돼요', body=[
     ('li', '누르면 아래에 **「위치정보를 확인하고 있어요」**가 떠요.'),
     ('li', '위치를 찾으면 **초록 체크 「위치정보를 확인했어요」**로 바뀌고, 지도가 **내 위치로 확대**되며 그 자리에 **파란 점**이 찍혀요.'),
     ('li', '특보구역 현황 · 관제구역처럼 켜 둔 정보는 그대로 보여요.'),
@@ -302,7 +331,7 @@ STAGE_CX = 930          # 가운데(왼쪽 목록 260 을 뺀 무대의 가운�
 GROUP_CX = 720          # 휴대폰 묶음의 가운데 — 이 왼쪽 빈 곳은 「이전」, 오른쪽은 「다음」
 
 
-def chrome(slide, fi, pill_text, n_steps, si, busy, last=False, first=False):
+def chrome(slide, fi, icon_y=101):
     """위 띠 · 왼쪽 목록 · 왼쪽 위 제목 · 아래 안내 줄과 ◀ ▶ — 모든 슬라이드 공통. 눌러서 갈 곳은 link 에 적어 두고 나중에 잇는다."""
     f = FEATS[fi]
     links = {}
@@ -332,41 +361,52 @@ def chrome(slide, fi, pill_text, n_steps, si, busy, last=False, first=False):
         y += 52
     # 제목
     label(slide, 282, 76, 400, 20, f['grp'], 13, '6b7a90', True, name='!!tg')
-    ic = box(slide, 282, 101, 40, 40, fill='0b4fa3', radius=10, name='!!tic')
+    ic = box(slide, 282, icon_y, 40, 40, fill='0b4fa3', radius=10, name='!!tic')
     tfi = tf_setup(ic); pi = tfi.paragraphs[0]; pi.alignment = PP_ALIGN.CENTER
     add_runs(pi, f['icon'], 19, 'FFFFFF')
     return links
 
 
+def title_lines(fi, single):
+    """왼쪽 위 기능 이름이 몇 줄인지 — 휴대폰 한 대 화면에서는 이름이 휴대폰에 닿지 않게 두 줄로 접힌다(원본과 같다)"""
+    f = FEATS[fi]
+    return (f.get('name2', f['name']) if single else f['name']).count('\n') + 1
+
+
 def title_block(slide, fi, pill_text, single):
+    """왼쪽 위 기능 이름과 「몇 번째 · 무엇」 알약. 자리 = 원본 1600×900 에서 잰 값(이름 x332 · 한 줄 y105 · 두 줄 y101, 알약 y151 / y173)"""
     f = FEATS[fi]
     nm = f.get('name2', f['name']) if single else f['name']
-    nl = nm.count('\n') + 1
-    label(slide, 332, 101 if nl == 1 else 97, 560 if nl == 1 else 236, 40 if nl == 1 else 66, nm, 24, '0b2a5b', True, name='!!tn', anchor=MSO_ANCHOR.MIDDLE if nl == 1 else MSO_ANCHOR.TOP, spacing=1.05)
-    y = 152 if nl == 1 else 174
-    pill(slide, 282, y, tw(pill_text, 15) + 30, 30, pill_text, 15, 'e3edfb', '0b4fa3', name='!!ts')
+    nl = title_lines(fi, single)
+    if nl == 1:
+        label(slide, 332, 101, 560, 40, nm, 24, '0b2a5b', True, name='!!tn')
+    else:
+        label(slide, 332, 101, 215, 63, nm, 24, '0b2a5b', True, name='!!tn', anchor=MSO_ANCHOR.TOP, wrap=False, spacing=Pt(31.2 * .6))
+    pill(slide, 282, 151 if nl == 1 else 173, tw(pill_text, 15) + 24, 31, pill_text, 15, 'e3edfb', '0b4fa3', name='!!ts')
 
 
-def nav(slide, n_steps, si, busy, first, last):
-    """아래: 안내 줄 · ◀ 이전 · 점 · 다음 ▶"""
+def nav(slide, dots, busy, first, last, next_feat=False):
+    """아래: 안내 줄 · ◀ 이전 · 점 · 다음 ▶ — 자리·크기는 원본에서 잰 값(안내 줄 y811 높이 34 · 단추 82×39 y853 · 점 11px 간격 6px).
+    dots = (점 개수, 지금 몇 번째) · next_feat = 그 기능의 마지막 단계라 단추 글이 「다음 기능 ▶」 인지"""
+    n_steps, si = dots
     links = {}
     if last:
         t, fill, col, w = '끝까지 보셨어요 · 기능 이름을 누르면 다시 볼 수 있어요', '0b4fa3', 'FFFFFF', 350
     elif busy:
-        t, fill, col, w = '⏳ 화면이 넘어가는 중이에요 · 끝나면 눌러 주세요', 'FFFFFF', '5a6a80', 330
+        t, fill, col, w = '⏳ 화면이 넘어가는 중이에요 · 끝나면 눌러 주세요', 'FFFFFF', '5a6a80', 322
     else:
-        t, fill, col, w = '👆 화면을 누르면 다음으로', '0b4fa3', 'FFFFFF', 196
-    h = pill(slide, STAGE_CX - w / 2, 812, w, 32, t, 14, fill, col, name='!!hint')
+        t, fill, col, w = '👆 화면을 누르면 다음으로', '0b4fa3', 'FFFFFF', 188
+    h = pill(slide, STAGE_CX - w / 2, 811, w, 34, t, 14, fill, col, name='!!hint')
     shadow(h, 12, 4, 18)
-    dots_w = n_steps * 11 + (n_steps - 1) * 6
-    bw = 88
-    x0 = STAGE_CX - (bw * 2 + 24 + dots_w) / 2
-    b1 = pill(slide, x0, 853, bw, 40, '◀ 이전', 15.5, 'b8c3d3' if first else '0b4fa3', name='!!bprev')
+    gap = n_steps * 17 + 14
+    bw, bw2 = 82, 113 if next_feat else 82
+    x0 = STAGE_CX - (bw + gap + bw2) / 2
+    b1 = pill(slide, x0, 853, bw, 39, '◀ 이전', 15, 'b8c3d3' if first else '0b4fa3', name='!!bprev')
     for i in range(n_steps):
         on = i == si
-        d = slide.shapes.add_shape(MSO_SHAPE.OVAL, px(x0 + bw + 12 + i * 17 - (1.5 if on else 0)), px(867.5 - (1.5 if on else 0)), px(14 if on else 11), px(14 if on else 11))
+        d = slide.shapes.add_shape(MSO_SHAPE.OVAL, px(x0 + bw + 10 + i * 17 - (1.4 if on else 0)), px(867 - (1.4 if on else 0)), px(13.8 if on else 11), px(13.8 if on else 11))
         d.fill.solid(); d.fill.fore_color.rgb = rgb('0b4fa3' if on else 'c3cddb'); d.line.fill.background(); no_effect(d); d.name = '!!dot%d' % i
-    b2 = pill(slide, x0 + bw + 24 + dots_w, 853, bw, 40, '다음 ▶', 15.5, 'b8c3d3' if last else '0b4fa3', name='!!bnext')
+    b2 = pill(slide, x0 + bw + gap, 853, bw2, 39, '다음 기능 ▶' if next_feat else '다음 ▶', 15, 'b8c3d3' if last else '0b4fa3', name='!!bnext')
     if not first:
         links[('prev',)] = [b1]
     if not last:
@@ -374,42 +414,57 @@ def nav(slide, n_steps, si, busy, first, last):
     return links
 
 
-def aside(slide, x, y, w, step, max_bottom=800):
-    """오른쪽 설명 카드. 표 한 칸짜리 줄들을 쌓는다 — 글이 길어지면 줄이 스스로 늘어나 겹치지 않는다(글꼴이 달라도 안전)."""
+def cell_left_bar(cell, color, w_px=4):
+    """표 칸 왼쪽에 색 줄을 긋는다(원본의 초록·노란 안내 칸 왼쪽 띠)"""
+    tcPr = cell._tc.get_or_add_tcPr()
+    ln = etree.Element(qn('a:lnL')); ln.set('w', str(int(w_px * 7620))); ln.set('cap', 'flat'); ln.set('cmpd', 'sng'); ln.set('algn', 'ctr')
+    sf = etree.SubElement(ln, qn('a:solidFill')); c = etree.SubElement(sf, qn('a:srgbClr')); c.set('val', color)
+    etree.SubElement(ln, qn('a:prstDash')).set('val', 'solid')
+    tcPr.insert(0, ln)
+    for n_, tag in enumerate(('a:lnR', 'a:lnT', 'a:lnB')):      # 나머지 세 변은 줄 없음이라고 적어 둔다(안 적으면 미리보기 프로그램이 오른쪽에도 줄을 그렸다)
+        e = etree.Element(qn(tag)); etree.SubElement(e, qn('a:noFill')); tcPr.insert(1 + n_, e)
+
+
+STAGE_TOP, STAGE_BOTTOM = 74, 803      # 원본에서 설명 칸이 움직일 수 있는 위·아래 끝
+
+
+def aside(slide, x, y, w, step):
+    """오른쪽 설명 카드. 글자 크기·줄 간격·칸 사이 띄움은 원본 CSS 값 그대로다(맨 윗줄 13px · 제목 22px 줄 29.7 · 본문 15.5px 줄 27.125 · 아랫글 11.5px 줄 17.25).
+    카드 높이는 원본처럼 글 길이에 딱 맞춘다 — 줄 수는 lines() 로 센다.
+    글은 표(왼쪽 여백 · 글 · 오른쪽 여백 3칸, 전부 흰 바탕)의 줄로 쌓는다 — 맑은 고딕에서 줄이 더 생기면 표가 스스로 늘어나 글끼리 겹치지 않고,
+    늘어난 만큼은 흰 카드가 아래로 길어진 것처럼 보인다(아래 모서리만 각지게 된다).
+    [연계] 자리 y 는 원본 placeAside() 규칙 — 휴대폰(또는 가운데 카드) 윗선에 맞추되 아래 끝(803)을 넘으면 위로 올린다."""
     f = FEATS[step['feat']]
     pad = 24
     iw = w - pad * 2
-    rows = []      # (종류, 글, 어림 높이)
-    head = f.get('head2') or '%s %s — %s' % (f['icon'], f['name'], f['title'])
-    rows.append(('head', head, 20 * (head.count('\n') + 1) + 6))
-    rows.append(('chip', '', 36))
-    hl = step['h'].count('\n') + 1
-    rows.append(('h', step['h'], 34 * hl + 12))
+    rows = []      # (종류, 글, 높이)
+    head = '%s %s — %s' % (f['icon'], f['name'], f['title'])
+    rows.append(('head', head, 19 * lines(head, 13, iw) + 6))
+    rows.append(('chip', '', 35))
+    rows.append(('h', step['h'], 29.7 * lines(step['h'], 22, iw) + 12))
     cur = []
 
     def flush():
         if cur:
-            hh = sum(lines(t, 16, iw - (20 if k == 'li' else 0)) * 27.5 + 9 for k, t in cur)
-            lo = sum(lines(t, 16, iw - (20 if k == 'li' else 0), .86) * 25.5 + 8 for k, t in cur)
-            rows.append(('body', list(cur), hh, lo)); cur.clear()
+            hh = 0
+            for n_, (k, t) in enumerate(cur):
+                hh += lines(t, 15.5, iw - (20 if k == 'li' else 0)) * 27.125 + (5 if k == 'li' and n_ + 1 < len(cur) and cur[n_ + 1][0] == 'li' else 10)
+            rows.append(('body', list(cur), hh)); cur.clear()
     for k, t in step['body']:
         if k in ('p', 'li'):
             cur.append((k, t))
         else:
             flush()
-            rows.append((k, t, lines(t, 15, iw - 28) * 25 + 22, lines(t, 15, iw - 28, .86) * 23 + 22))
+            rows.append((k, t, lines(t, 15.5 if k == 'good' else 13.5, iw - 28) * (27.125 if k == 'good' else 23.625) + 16))
             rows.append(('gap', '', 10))
     flush()
-    rows.append(('gap', '', 8))
-    rows.append(('foot', FOOT, lines(FOOT, 11.5, iw) * 18 + 4, lines(FOOT, 11.5, iw, .86) * 17))
-    rows = [r if len(r) == 4 else r + (r[2],) for r in rows]
-    # 카드 바탕 높이: 빠듯한 어림과 넉넉한 어림의 가운데(글꼴에 따라 글이 더 길어져도 표 칸이 흰색이라 글 뒤는 늘 흰 바탕이다)
-    lo_sum, hi_sum = sum(r[3] for r in rows), sum(r[2] for r in rows)
-    total = lo_sum + (hi_sum - lo_sum) * .5 + pad * 2
-    y = max(70, min(y, max_bottom - total))
+    rows.append(('gap', '', 16))
+    rows.append(('foot', FOOT, lines(FOOT, 11.5, iw) * 17.25))
+    total = sum(r[2] for r in rows) + pad + 12
+    y = max(STAGE_TOP, min(y, STAGE_BOTTOM - total))
     card = box(slide, x, y, w, total, fill='FFFFFF', line='d7dee8', lw=1, radius=18, name='!!aside')
     shadow(card, 26, 10, 12)
-    gf = slide.shapes.add_table(len(rows), 1, px(x + pad), px(y + pad), px(iw), px(sum(r[3] for r in rows)))
+    gf = slide.shapes.add_table(len(rows), 3, px(x + 1), px(y + pad), px(w - 2), px(sum(r[2] for r in rows)))
     gf.name = '!!desc'
     tbl = gf.table
     tblPr = tbl._tbl.tblPr
@@ -419,59 +474,64 @@ def aside(slide, x, y, w, step, max_bottom=800):
     if sid is None:
         sid = etree.SubElement(tblPr, qn('a:tableStyleId'))
     sid.text = '{2D5ABB26-0587-4C30-8999-92F81FD0307C}'          # 스타일 없음 · 눈금 없음
-    tbl.columns[0].width = px(iw)
+    tbl.columns[0].width = tbl.columns[2].width = px(pad - 1)
+    tbl.columns[1].width = px(iw)
     cy = y + pad
     chip_y = None
-    for i, (k, t, _hh, hh) in enumerate(rows):
+    LH = lambda v: Pt(v * .6)      # 줄 간격을 px 로 받아 「고정」 값으로 — 글꼴이 달라도 줄 높이는 원본과 같다
+    for i, (k, t, hh) in enumerate(rows):
         tbl.rows[i].height = px(hh)
-        c = tbl.cell(i, 0)
+        for side in (0, 2):                 # 양옆 여백 칸 — 흰 바탕만
+            sc_ = tbl.cell(i, side)
+            sc_.margin_left = sc_.margin_right = sc_.margin_top = sc_.margin_bottom = 0
+            sc_.fill.solid(); sc_.fill.fore_color.rgb = rgb('FFFFFF')
+            add_runs(sc_.text_frame.paragraphs[0], ' ', 2)
+        c = tbl.cell(i, 1)
         c.margin_left = c.margin_right = c.margin_top = c.margin_bottom = 0
         c.vertical_anchor = MSO_ANCHOR.TOP
         c.fill.solid(); c.fill.fore_color.rgb = rgb('FFFFFF')
         tf = c.text_frame; tf.word_wrap = True
         p0 = tf.paragraphs[0]
         if k == 'head':
-            for j, ln in enumerate(t.split('\n')):
-                p = p0 if j == 0 else tf.add_paragraph()
-                keep_words(p); add_runs(p, ln, 13, '5a6a80', True)
+            keep_words(p0); p0.line_spacing = LH(19); add_runs(p0, t, 13, '6b7a90', True)
         elif k == 'chip':
             chip_y = cy
             add_runs(p0, ' ', 4)
         elif k == 'h':
-            for j, ln in enumerate(t.split('\n')):
-                p = p0 if j == 0 else tf.add_paragraph()
-                keep_words(p); p.line_spacing = 1.08; add_runs(p, ln, 24, '10233f', True)
+            keep_words(p0); p0.line_spacing = LH(29.7); add_runs(p0, t, 22, '1b2430', True)
         elif k == 'body':
             for j, (kk, tt) in enumerate(t):
                 p = p0 if j == 0 else tf.add_paragraph()
-                keep_words(p); p.line_spacing = 1.22; p.space_after = Pt(5)
+                keep_words(p); p.line_spacing = LH(27.125)
+                p.space_after = Pt((5 if kk == 'li' and j + 1 < len(t) and t[j + 1][0] == 'li' else 10) * .6)
                 if kk == 'li':
                     pPr = p._p.get_or_add_pPr(); pPr.set('marL', str(int(20 * 7620))); pPr.set('indent', str(int(-14 * 7620)))
                     bu = etree.SubElement(pPr, qn('a:buChar')); bu.set('char', '•')
-                add_runs(p, tt, 16, '1b2430', bold_color='0b4fa3')
+                add_runs(p, tt, 15.5, '1b2430', bold_color='0b4fa3')
         elif k in ('good', 'note'):
-            c.fill.solid(); c.fill.fore_color.rgb = rgb('eefaf1' if k == 'good' else 'fff8e1')
-            c.margin_left = c.margin_right = px(14); c.margin_top = px(10); c.margin_bottom = px(10)
-            keep_words(p0); p0.line_spacing = 1.2
-            add_runs(p0, t, 15, '1b2430' if k == 'good' else '5c4a00', bold_color='0b4fa3')
+            c.fill.solid(); c.fill.fore_color.rgb = rgb('ecf8ef' if k == 'good' else 'fff8e1')
+            c.margin_left = px(16); c.margin_right = px(12); c.margin_top = px(8); c.margin_bottom = px(8)
+            cell_left_bar(c, '2f9e44' if k == 'good' else 'e8a30c')
+            keep_words(p0); p0.line_spacing = LH(27.125 if k == 'good' else 23.625)
+            add_runs(p0, t, 15.5 if k == 'good' else 13.5, '1b2430' if k == 'good' else '5b4a17', bold_color='0b4fa3')
         elif k == 'foot':
-            keep_words(p0); p0.line_spacing = 1.15
+            keep_words(p0); p0.line_spacing = LH(17.25)
             add_runs(p0, t, 11.5, '8692a3')
         else:
             add_runs(p0, ' ', 2)
         cy += hh
     kind, num = step['chip']
     ct = '%s · %s' % (num, CHIP[kind][0])
-    pill(slide, x + pad, chip_y + 3, tw(ct, 13) + 24, 25, ct, 13, CHIP[kind][1], name='!!chip')
+    pill(slide, x + pad, chip_y, tw(ct, 13) + 22, 25, ct, 13, CHIP[kind][1], name='!!chip')
     return card
 
 
 def phone_geom(n):
-    """휴대폰 n 대의 자리: [(x, y, 배율)] — HTML 1600×900 화면에서 잰 값"""
+    """휴대폰 n 대의 자리: [(x, y, 배율)], 설명 카드 x, 설명 카드 y — 원본 1600×900 화면에서 잰 값"""
     if n == 1:
-        return [(577, 75, 345 / 414)], 947, 76
+        return [(547, 75, 345 / 414)], 917, 74
     k = 265 / 414
-    return [(427, 243, k), (748, 243, k)], 1037, 140
+    return [(427, 243, k), (748, 243, k)], 1037, 194
 
 
 def draw_scene(prs, sc, idx):
@@ -537,15 +597,15 @@ def draw_scene(prs, sc, idx):
             add_runs(p, text, fs, '10233f', True)
     if sc['caps']:
         for (x0, y0, k), cap in zip(geo, sc['caps']):
-            w = tw(cap, 16) + 34
-            pill(slide, x0 + 207 * k - w / 2, y0 - 47, w, 34, cap, 16, '0b6fd6', name='!!cap%d' % geo.index((x0, y0, k)))
+            w = tw(cap, 16) + 32
+            pill(slide, x0 + 207 * k - w / 2, y0 - 48, w, 36, cap, 16, '0b6fd6', name='!!cap%d' % geo.index((x0, y0, k)))
     steps_of_feat = [s for s in STEPS if s['feat'] == fi]
     si = steps_of_feat.index(step)
-    for kk, v in chrome(slide, fi, step['pill'], len(steps_of_feat), si, busy).items():
+    for kk, v in chrome(slide, fi, 112 if title_lines(fi, n == 1) == 2 else 101).items():
         links.setdefault(kk, []).extend(v)
     title_block(slide, fi, step['pill'], n == 1)
-    aside(slide, ax, ay if n == 1 else (196 if step is GPS1 else 140), 394, step)
-    for kk, v in nav(slide, len(steps_of_feat), si, busy, first=False, last=False).items():
+    aside(slide, ax, ay, 394, step)
+    for kk, v in nav(slide, step['dots'], busy, first=False, last=False, next_feat=step['dots'][1] == step['dots'][0] - 1).items():
         links.setdefault(kk, []).extend(v)
     return slide, links
 
@@ -569,7 +629,7 @@ def draw_card_slide(prs, which, kiosk):
     links[('prev',)] = [] if start else [box(slide, 260, 60, GROUP_CX - 260, 840, fill='eef2f7', alpha=0, name='!!hotL')]
     if start:
         links[('next',)] = [box(slide, 260, 60, 1340, 840, fill='eef2f7', alpha=0, name='!!hotR')]
-    cx, cy, cw, ch = 300, 200, 840, 460
+    cx, cy, cw, ch = 280, 200, 880, 460
     card = box(slide, cx, cy, cw, ch, fill='FFFFFF', radius=20, name='!!dg')
     shadow(card, 28, 10, 14)
     if start:
@@ -591,12 +651,11 @@ def draw_card_slide(prs, which, kiosk):
     else:
         b = pill(slide, cx + cw / 2 - 110, cy + 376, 220, 46, '↺ 처음부터 다시 보기', 17, '0b4fa3', name='!!again')
         links.setdefault(('feat', 0), []).append(b)
-    for kk, v in chrome(slide, fi, step['pill'], 1, 0, False).items():
+    for kk, v in chrome(slide, fi).items():
         links.setdefault(kk, []).extend(v)
-    label(slide, 332, 101, 560, 40, FEATS[fi]['name'], 24, '0b2a5b', True, name='!!tn')
-    pill(slide, 282, 152, tw(step['pill'], 15) + 30, 30, step['pill'], 15, 'e3edfb', '0b4fa3', name='!!ts')
-    aside(slide, 1166, 200, 394, step)
-    for kk, v in nav(slide, 1, 0, False, first=start, last=not start).items():
+    title_block(slide, fi, step['pill'], False)
+    aside(slide, 1185, 198, 394, step)
+    for kk, v in nav(slide, (1, 0), False, first=start, last=not start, next_feat=start).items():
         links.setdefault(kk, []).extend(v)
     return slide, links
 
@@ -613,7 +672,7 @@ def transition(slide, dur, adv):
     slide._element.append(etree.fromstring(xml))
 
 
-START = dict(feat=0, pill='1/1 · 시작', chip=('how', '1/1'), h='슬라이드 쇼로 보면서\n눌러 보세요', body=[])
+START = dict(feat=0, pill='1/1 · 시작', chip=('how', '1/1'), h='슬라이드 쇼로 보면서 눌러 보세요', body=[])
 END = dict(feat=len(FEATS) - 1, pill='1/1 · 마무리', chip=('end', '1/1'), h='확인해 주실 것 4가지', body=[
     ('li', '**모핑** — 화면이 뚝뚝 끊기지 않고 부드럽게 이어졌는지'),
     ('li', '**빠르기** — 스스로 넘어가는 장면(그래프 탭 · 지도 확대)이 너무 빠르거나 느리지 않았는지'),
