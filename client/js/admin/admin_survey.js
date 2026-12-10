@@ -168,7 +168,7 @@ async function renderSurveyCreateTab(container) {
             <button onclick="saveSurvey('draft')" style="flex:1; padding:12px; background:rgba(255,255,255,0.08); border:1px solid rgba(255,255,255,0.1); border-radius:8px; color:#cbd5e1; cursor:pointer; font-weight:600; font-size:0.9rem;">
                 <i class="fa-solid fa-save"></i> 초안 저장
             </button>
-            <button onclick="saveSurvey('active')" style="flex:2; padding:12px; background:linear-gradient(135deg,#10b981,#059669); border:none; border-radius:8px; color:#fff; cursor:pointer; font-weight:700; font-size:0.9rem;">
+            <button onclick="saveSurvey('active')" style="flex:2; padding:12px; background:linear-gradient(135deg,#059669,#047857); border:none; border-radius:8px; color:#fff; cursor:pointer; font-weight:700; font-size:0.9rem;">
                 <i class="fa-solid fa-paper-plane"></i> 설문 시작(발행)
             </button>
         </div>
@@ -391,7 +391,7 @@ async function _loadSurveyStatusPage(container) {
         if (!surveys || surveys.length === 0) {
             container.innerHTML = `
                 <div style="text-align:center; padding:60px 20px; color:#64748b;">
-                    <i class="fa-solid fa-inbox" style="font-size:2.5rem; color:#334155; margin-bottom:15px; display:block;"></i>
+                    <i class="fa-solid fa-inbox" style="font-size:2.5rem; color:#64748b; margin-bottom:15px; display:block;"></i>
                     <div style="font-size:1rem; font-weight:700; color:#cbd5e1; margin-bottom:6px;">등록된 설문이 없습니다</div>
                     <div style="font-size:0.85rem;">설문 생성 탭에서 새 설문을 만들어보세요.</div>
                 </div>

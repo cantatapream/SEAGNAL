@@ -75,7 +75,7 @@
         var STAGE_NAME = {}; (s.stages || []).forEach(function (st) { STAGE_NAME[st.id] = st.name; });
         var STOP = { done: '다 받음', quota: '한도 소진', until: '06:50 멈춤', breaker: '연속 실패(장애)', killed: '중단됨', noresult: '결과 줄 없음', other: '그 밖' };
         var runs = (s.lastRuns || []).slice(0, 3).map(function (x) { return '<div>' + esc(kst(x.end)) + ' · ' + esc(STAGE_NAME[x.stage] || x.stage) + ' — ' + esc(STOP[x.stop] || x.stop) + (x.calls != null ? ' · 호출 ' + x.calls : '') + ' · 진행 +' + esc(x.gained) + '</div>'; }).join('') || '<div>아직 없음</div>';
-        var alerts = (s.badge || []).map(function (t) { return '<div style="padding:8px 12px;border-radius:10px;background:#3b0d0d;color:#fecaca;font-size:12px">⚠ ' + esc(t) + '</div>'; }).join('');
+        var alerts = (s.badge || []).map(function (t) { return '<div style="padding:8px 12px;border-radius:10px;background:#3b0d0d;color:#fecaca;font-size:12px"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> ' + esc(t) + '</div>'; }).join('');
         var cfg = s.review && s.review.configured;
         box.innerHTML =
             alerts +
@@ -85,7 +85,7 @@
             '<div><div style="display:flex;justify-content:space-between;align-items:baseline"><span style="font-size:13px;color:#cbd5e1">전체 진행' + (s.year ? ' — ' + s.year + '년' : '') + '</span><b style="font-size:22px;color:' + C.cyan + '">' + (s.overall || 0) + '%</b></div>' + bar(s.overall || 0, C.cyan, 12) + '</div>' +
             '<div style="display:flex;flex-direction:column;gap:10px">' + stages + '</div>' +
             '<div style="padding:10px 12px;border-radius:10px;background:#0f1a2c;font-size:12px;color:' + C.mute + ';line-height:18px">' +
-            (s.wait ? '<div style="color:#fde68a">⏳ ' + esc(s.wait) + '</div>' : '') +
+            (s.wait ? '<div style="color:#fde68a"><i class="fa-solid fa-hourglass-half" aria-hidden="true"></i> ' + esc(s.wait) + '</div>' : '') +
             '<div>진행 셈 ' + esc(kst(s.progressAt)) + ' · 서버 틱 ' + esc(kst(s.lastTickAt)) + ' · 진행은 서버가 파일로 기억해 앱을 껐다 켜도 이어서 보입니다.</div>' +
             '<div style="margin-top:4px">마지막 실행:</div>' + runs + '</div></div>' +
             '<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px">' +

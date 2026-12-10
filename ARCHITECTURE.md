@@ -2,7 +2,7 @@
 
 > 이 문서 하나로 앱의 전체 구조·중점 원칙·각 파일의 특징을 파악할 수 있습니다.
 > 자동 생성: `node scripts/refactor/gen_architecture.js > ARCHITECTURE.md` (구조 변경 시 재생성)
-> 마지막 생성 기준: 프론트 JS 143개 · 코드 추가·수정 규칙은 `DEVELOPMENT_GUIDE.md` 참고.
+> 마지막 생성 기준: 프론트 JS 140개 · 코드 추가·수정 규칙은 `DEVELOPMENT_GUIDE.md` 참고.
 
 ---
 
@@ -47,11 +47,7 @@ client/js/
 ├── ai-chat/  ← ⚡ AI 챗봇(해양법령)
 │   └── ai_chat.js
 ├── assistant/  ← ⚡ AI 비서
-│   ├── memory/
-│   │   ├── user_memory_bridge.js
-│   │   └── user_memory_web.js
-│   ├── assistant_deeplink.js
-│   └── assistant.js
+│   └── assistant_deeplink.js
 ├── core/  ← 앱 구동(부트스트랩·설정·네이티브 브리지)
 │   ├── app_init.js
 │   ├── backbutton.js
@@ -255,15 +251,7 @@ client/js/
 
 | 파일 | 역할 |
 |------|------|
-| `assistant.js` | SEAGNAL AI 비서 프론트엔드 (글자 입력 질문 + 답변 표시 + TTS 읽어 주기) |
-| `assistant_deeplink.js` | AI 비서 답변의 "바로가기" 버튼 → 해양종합정보 페이지의 해당 레이어를 |
-
-### `client/js/assistant/memory/`
-
-| 파일 | 역할 |
-|------|------|
-| `user_memory_bridge.js` | 사용자 기억 v2 — E3 통합 다리. 채팅(WebView) ↔ 자바 Plugin/IndexedDB 의 |
-| `user_memory_web.js` | SEAGNAL 사용자 기억 v2 — 웹(브라우저) 측 IndexedDB 어댑터 (E2 트랙) |
+| `assistant_deeplink.js` | 알림을 눌러 들어온 주소(?assistant=ocean&layer=…)를 읽어 해양종합정보 화면의 |
 
 ### `client/js/core/`
 
@@ -575,7 +563,7 @@ client/js/
 ## 5. 서버 구조 (요약)
 
 - `local_server/routes/` (44) — Express API 라우트
-- `local_server/services/` (143) — 서버 서비스(캐시·푸시·수집 등)
+- `local_server/services/` (140) — 서버 서비스(캐시·푸시·수집 등)
 - `local_server/scheduler.js` — 크롤러·수집 스케줄러
 - `local_server/data/` — 런타임 데이터 (Fly 볼륨 /app/local_server/data — 경로 변경 금지)
 - 예외: `services/typhoon_radius.js`·`typhoon_message.js` 는 서버·클라 공용 —

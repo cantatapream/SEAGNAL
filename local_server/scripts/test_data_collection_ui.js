@@ -70,7 +70,7 @@ app.use(
 );
 const admin = fs.readFileSync(path.join(ROOT, 'client/js/admin/admin.js'), 'utf8'),
     start = admin.indexOf('function renderAiForecastSubtab('),
-    end = admin.indexOf('// AI 비서 하위탭 —', start);
+    end = admin.indexOf('// AI 사용량 하위탭 —', start);
 app.get('/slice.js', (req, res) => res.type('js').send(admin.slice(start, end)));
 app.get('/data_status.js', (req, res) => res.sendFile(path.join(ROOT, 'client/js/admin/admin_data_status.js')));
 app.get('/style.css', (req, res) => res.sendFile(path.join(ROOT, 'client/style.css')));

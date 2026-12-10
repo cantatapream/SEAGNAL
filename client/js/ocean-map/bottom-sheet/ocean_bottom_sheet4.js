@@ -148,23 +148,24 @@
      * ============================================================ */
 
     // 달 위상 phase(0~1) → 8단계 이모지 + 한국어 명칭
+    //   이름은 조석 화면(client/tide.js)과 같게 쓴다 — 달이 안 보이는 날은 「삭(신월)」, 그 직전은 「그믐달」(2026-12-09 사용자 확정)
     var MOON_PHASES = [
-        { max: 0.0625, icon: '🌑', name: '그믐' },
+        { max: 0.0625, icon: '🌑', name: '삭(신월)' },
         { max: 0.1875, icon: '🌒', name: '초승달' },
         { max: 0.3125, icon: '🌓', name: '상현달' },
         { max: 0.4375, icon: '🌔', name: '상현 지나' },
         { max: 0.5625, icon: '🌕', name: '보름달' },
         { max: 0.6875, icon: '🌖', name: '하현 직전' },
         { max: 0.8125, icon: '🌗', name: '하현달' },
-        { max: 0.9375, icon: '🌘', name: '그믐 직전' },
-        { max: 1.0001, icon: '🌑', name: '그믐' }
+        { max: 0.9375, icon: '🌘', name: '그믐달' },
+        { max: 1.0001, icon: '🌑', name: '삭(신월)' }
     ];
 
     /**
      * SunCalc 가 제공하는 달 위상 phase(0~1) 값을 8단계 객체로 매핑.
      * MOON_PHASES 배열의 max 임계값을 순차 비교하여 첫 번째 일치 항목 반환.
      *
-     * @param {number} phase - 0~1 (0=그믐, 0.5=보름)
+     * @param {number} phase - 0~1 (0=삭(신월), 0.5=보름)
      * @returns {{max: number, icon: string, name: string}}
      */
     function pickMoonPhase(phase) {

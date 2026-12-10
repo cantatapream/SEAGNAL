@@ -51,6 +51,7 @@
  *
  * [연계]
  *  - server.js → runNariyaNightly(새벽 03:00 KST · 3일에 한 번 결손 차례) `runMokAuditScan()`(2026-11-16 · 종전 매주 수요일 03:00)
+ *  - server.js → 켜질 때(= 배포 직후) `rescanIfFixesDeployed()` — 고친 원문이 올라온 카드가 있으면 스스로 한 번 다시 점검(2026-12-08 · 설계 nariya_autorun.design.md §8.12)
  *  - services/legal_admin_queues.js → 큐 읽기·쓰기(원문신선도와 같은 JSONL 형식)
  *  - services/admin_push.js → sendAdminPush()
  *  - knowledge/legal/_dashboard/loop/mok_audit.py          → 조문 목 누락 대조
@@ -88,6 +89,8 @@ let _scanning = false; // 중복 실행 락(cron·수동스캔 동시 발동 시
  *   그래서 도는 중임을 화면에 알린다.
  */
 let _scanState = null;
+/** 지금 도는 점검의 약속(없으면 null) — waitIdle() 이 기다린다. */
+let _running = null;
 
 /**
  * 점검 스크립트를 자식 프로세스로 1회 실행한다. 비동기(spawn).
@@ -309,11 +312,32 @@ function readStatus() {
 /**
  * 주간 점검 1회. 점검 → 누락만 큐에 적재 → **새로 발견된 것이 있을 때만** 관리자 푸시.
  * 예: await runMokAuditScan() → {ok:true, checked:573, missing:5, added:1}
+ * @param {{quietResolved?:boolean}} [o] quietResolved: 「해소된 카드 N건 자동 정리」 푸시를 보내지 않는다
+ *   (배포 뒤 다시 점검이 닫힌 수를 자기 푸시에 적으므로 같은 소식이 두 통 가지 않게 · 2026-12-08)
  * @returns {Promise<object>} 상태 객체(STATUS_FILE 에 쓰는 것과 같다)
- * [연계] server.js runNariyaNightly(03:00 · 3일에 한 번 · 2026-11-16 종전 매주 수요일)
+ * [연계] server.js runNariyaNightly(03:00 · 3일에 한 번 · 2026-11-16 종전 매주 수요일) · rescanIfFixesDeployed · startMokAuditScan
  */
-async function runMokAuditScan() {
-  if (_scanning) return { ok: false, checked: 0, missing: 0, added: 0, error: '점검이 이미 진행 중입니다.' };
+function runMokAuditScan(o) {
+  if (_scanning) return Promise.resolve({ ok: false, busy: true, checked: 0, missing: 0, added: 0, error: '점검이 이미 진행 중입니다.' });
+  _running = scanOnce(o || {}).finally(() => { _running = null; });
+  return _running;
+}
+
+/**
+ * 지금 도는 원문결손 점검이 있으면 그것이 끝날 때까지 기다린다(없으면 곧바로 끝난다). 결과는 돌려주지 않는다.
+ * 예: await waitIdle()
+ * @returns {Promise<void>}
+ * [왜 있나 — 2026-12-08] 배포 뒤 다시 점검(rescanIfFixesDeployed)이 도는 중에 새벽 03:00 점검이 시작하면
+ *   원문결손 차례는 「이미 진행 중」을 실패로 받고, 다른 차례는 law.go.kr 점검 둘이 겹친다 — 원문신선도 waitIdle 과 같은 까닭.
+ * [연계] ← server.js runNariyaNightly(세션 보류 setHold 를 걸기 **전에** 기다린다)
+ */
+function waitIdle() {
+  return _running ? _running.then(() => {}, () => {}) : Promise.resolve();
+}
+
+/** runMokAuditScan 의 몸통(점검 1회). 바깥에서는 runMokAuditScan 을 부른다 — waitIdle 이 기다릴 약속을 거기서 잡는다. */
+async function scanOnce(o) {
+  if (_scanning) return { ok: false, busy: true, checked: 0, missing: 0, added: 0, error: '점검이 이미 진행 중입니다.' };
   _scanning = true;
   const startedAt = new Date().toISOString();
   _scanState = { startedAt, phase: '조문 목' };
@@ -402,7 +426,7 @@ async function runMokAuditScan() {
     writeStatus(st);
     if (errors.length) console.error('[MokAudit] 일부 점검 실패:', st.partialError);
 
-    if (resolved.length && !fresh.length && !reopened.length) {
+    if (resolved.length && !fresh.length && !reopened.length && !o.quietResolved) {
       try {
         await require('./admin_push').sendAdminPush(`AI 챗봇 원문 결손 — 해소된 카드 ${resolved.length}건 자동 정리`,
           `이번 점검에서 더는 누락으로 나오지 않은 대기 카드 ${resolved.length}건을 자동으로 닫았습니다.`, { type: 'mok_audit_resolved', count: String(resolved.length) });
@@ -442,6 +466,103 @@ function scanState() {
   return _scanState ? Object.assign({}, _scanState) : null;
 }
 
+/** mok_audit.py 의 MOK_LINE 과 같은 규칙 — 앞이 4칸 이상 비고 한글 한 자 + 점(「    가.」). 두 곳이 달라지면 판정이 어긋난다. */
+const MOK_LINE = /^\s{4,}[가-힣]\s*\./;
+
+/**
+ * 대기 중인 「조문 목 누락」 카드 가운데 **고친 원문이 이미 디스크에 있는 것**의 id 를 고른다(네트워크 없음).
+ * 카드의 raw 파일에서 목 줄을 세어(mok_audit.py 와 같은 규칙) 카드가 적어 둔 원본 목 수(api_count) 이상이면 고른다.
+ * 예: fixedOnDisk(QUEUE_FILE) → ['mok_9a1b2c3d']   (수협법 시행령 raw 를 다시 받아 목이 원본 수만큼 들어온 뒤)
+ * @param {string} [queueFile] 큐 파일(기본 QUEUE_FILE)  @param {string} [root] 지식 폴더(기본 knowledge/legal — 카드 files 는 이 기준 상대경로)
+ * @returns {string[]} 카드 id(중복 없음)
+ * [안 보는 것] 고시 별표 카드 — 별표 수는 본문 블록·별표 폴더·이름 규칙(admrul_annex_survey.py)을 함께 봐야 해 여기서 똑같이 세기 어렵다.
+ *   그 카드만 고쳐진 배포라면 이 점검이 안 돌고 정기 점검이 닫는다. 목 카드 하나라도 걸리면 전수 점검이 돌아 별표 카드도 함께 본다.
+ * [연계] ← rescanIfFixesDeployed
+ */
+function fixedOnDisk(queueFile = QUEUE_FILE, root = LEGAL) {
+  const out = [];
+  for (const e of adminQueues.readJsonl(queueFile)) {
+    if (!e || !e.id || (e.status || 'pending') !== 'pending' || e.kind !== '조문 목 누락' || out.includes(e.id)) continue;
+    const want = Number(e.api_count);
+    const f = (e.files || [])[0];
+    if (!f || !Number.isFinite(want) || want <= 0) continue;
+    let text;
+    try { text = fs.readFileSync(path.join(root, f), 'utf8'); } catch (_) { continue; }
+    const have = text.split('\n').filter((ln) => MOK_LINE.test(ln)).length;
+    if (have >= want) out.push(e.id);
+  }
+  return out;
+}
+
+/** 배포 뒤 다시 점검을 이미 돌린 카드 id 기록(카드마다 한 번만 — 볼륨에 둬 재배포해도 남는다). */
+const RESCAN_FILE = path.join(DATA, 'mok_audit_rescan.json');
+
+/**
+ * 서버가 켜질 때(= 배포 직후) 부른다 — 고친 원문이 올라온 대기 카드가 있으면 **원문결손 점검을 스스로 한 번 돌리고**
+ * 결과(닫힌 수·남은 수)를 관리자 푸시로 알린다. 사람이 「지금 점검」을 누르는 것과 같은 점검이다.
+ * 원문신선도의 같은 이름 함수(admrul_fresh_scanner.rescanIfFixesDeployed)와 일부러 똑같이 맞췄다.
+ * 예: await rescanIfFixesDeployed() → {started:false, why:'고친 원문 없음'} 또는 {started:true, ok:true, ids:[…], closed:1, left:0}
+ * @param {object} [o] 시험용으로 바꿔 끼우는 것들(평소엔 비워 둔다)
+ * @param {string} [o.queueFile] @param {string} [o.root] @param {string} [o.stateFile]
+ * @param {boolean} [o.prod] 운영 서버인가(기본: FLY_APP_NAME === 'seagnal-server')
+ * @param {Function} [o.scan] 점검 함수(기본 runMokAuditScan({quietResolved:true})) @param {Function} [o.push] 푸시 함수(기본 admin_push.sendAdminPush)
+ * @param {{setHold:Function}} [o.autorun] 세션 깨우기 보류(기본 nariya_autorun)
+ * @returns {Promise<object>}
+ * [왜 있나 — 2026-12-08 사장님 「진행」] 자동 반영이 고친 수협법 시행령 카드가 PR 머지·배포 뒤에도
+ *   「배포된 뒤 다음 정기 점검에서 저절로 닫힙니다」로 3일 차례를 기다렸다. 원문신선도는 2026-11-20 부터 배포 뒤 스스로 다시 본다.
+ * [언제 기록하나] 점검이 **돌아오면**(성공이든 실패든) 그 카드 id 를 적는다 — law.go.kr 이 막힌 날 배포할 때마다
+ *   전수 점검(20~70분)과 실패 푸시가 되풀이되지 않게. 점검 도중 서버가 꺼지면 적지 않아 다음에 켜질 때 다시 돈다.
+ * [세션 깨우기 보류] 점검 동안 nariya_autorun.setHold(true) — 세션의 law.go.kr 수집과 겹치지 않게.
+ *   server.js 는 원문신선도 배포 뒤 점검이 끝난 **뒤에** 이것을 부르고(겹치지 않게), 새벽 점검은 waitIdle() 로 기다린다.
+ * [운영에서만] 스테이징·개발 서버는 law.go.kr 을 두드리지도, 푸시를 보내지도 않는다.
+ * [연계] ← server.js app.listen 뒤(원문신선도 rescanIfFixesDeployed 다음) · → fixedOnDisk · runMokAuditScan · admin_push.sendAdminPush
+ */
+async function rescanIfFixesDeployed(o = {}) {
+  const queueFile = o.queueFile || QUEUE_FILE;
+  const stateFile = o.stateFile || RESCAN_FILE;
+  const prod = o.prod !== undefined ? o.prod : process.env.FLY_APP_NAME === 'seagnal-server';
+  if (!prod) return { started: false, why: '운영 아님' };
+  // 「지금 점검」 이 먼저 돌고 있으면 끝나기를 기다린 뒤 고른다 — 그 점검이 이미 닫은 카드로 전수 점검을 또 돌리지 않게(독립 검토 하-1)
+  await waitIdle();
+  let done = {};
+  try { done = JSON.parse(fs.readFileSync(stateFile, 'utf8')).ids || {}; } catch (_) { done = {}; }
+  const fixed = fixedOnDisk(queueFile, o.root || LEGAL);
+  const ids = fixed.filter((id) => !done[id]);
+  // 고를 것이 없을 때도 한 줄 남긴다 — 「안 돈 것」과 「고칠 게 없던 것」이 로그에서 갈리게(L-291 · 검토 하-3)
+  console.log(`[MokAudit] 배포 뒤 확인 — 대기 목 카드 ${adminQueues.readJsonl(queueFile).filter((e) => e && (e.status || 'pending') === 'pending' && e.kind === '조문 목 누락').length}줄 중 고친 원문이 올라온 것 ${fixed.length}건(이미 다시 점검한 것 ${fixed.length - ids.length}건)`);
+  if (!ids.length) return { started: false, why: '고친 원문 없음' };
+  console.log(`[MokAudit] 고친 원문이 올라온 카드 ${ids.length}건 — 원문결손 점검을 스스로 한 번 돌립니다.`);
+  const ar = o.autorun || require('./nariya_autorun');
+  try { ar.setHold(true); } catch (e) { console.error('[MokAudit] 세션 깨우기 보류 실패(점검은 계속):', e && e.message); }
+  let st;
+  try { st = await (o.scan || (() => runMokAuditScan({ quietResolved: true })))(); }
+  finally { try { ar.setHold(false); } catch (e) { console.error('[MokAudit] 세션 깨우기 보류 풀기 실패(6시간 뒤 저절로 풀림):', e && e.message); } }
+  // 기다린 뒤에도 다른 점검이 먼저 잡았으면(아주 짧은 틈) **기록하지 않는다** — 그 점검이 끝나지 못하면 다음 켜질 때 다시 돈다(검토 하-1)
+  if (st && st.busy) return { started: true, ok: false, ids, error: st.error };
+  const at = new Date().toISOString();
+  for (const id of ids) done[id] = at;
+  try {
+    fs.mkdirSync(path.dirname(stateFile), { recursive: true });
+    fs.writeFileSync(stateFile, JSON.stringify({ ids: done }, null, 1));
+  } catch (e) { console.error('[MokAudit] 배포 뒤 점검 기록 실패:', e && e.message); }
+  if (!st || !st.ok) return { started: true, ok: false, ids, error: (st && st.error) || '점검 결과 없음' };
+  const q = adminQueues.readJsonl(queueFile);
+  const isPending = (id) => q.some((e) => e && e.id === id && (e.status || 'pending') === 'pending');
+  const left = ids.filter(isPending).length;
+  const closed = ids.length - left;
+  const allPending = adminQueues.countPending(queueFile);
+  const body = `고친 원문 ${ids.length}건이 서버에 올라와 다시 대조했습니다 — 닫힘 ${closed}건`
+    + (left ? ` · 아직 대기 ${left}건(다음 원문결손 점검에서 다시 봅니다)` : '')
+    + (st.resolved > closed ? ` · 그 밖에 해소돼 닫힌 카드 ${st.resolved - closed}건` : '')
+    + ` · 지금 원문결손 대기 ${allPending}건.`
+    + (st.partialError ? ` ⚠일부 점검은 확인하지 못했습니다: ${String(st.partialError).slice(0, 120)}` : '');
+  try {
+    await (o.push || require('./admin_push').sendAdminPush)('AI 챗봇 원문결손 — 배포 뒤 다시 점검 끝', body,
+      { type: 'mok_audit_rescan', closed: String(closed), left: String(left) });
+  } catch (e) { console.error('[MokAudit] 관리자 푸시 실패:', e && e.message); }
+  return { started: true, ok: true, ids, closed, left };
+}
+
 /**
  * 관리자 "지금 점검" 버튼용 — 백그라운드로 시작하고 즉시 반환한다(실측 20~40분이라
  * HTTP 응답을 붙들 수 없다).
@@ -455,6 +576,7 @@ function startMokAuditScan() {
 
 module.exports = {
   runMokAuditScan, startMokAuditScan, readStatus, scanState,
+  waitIdle, fixedOnDisk, rescanIfFixesDeployed,
   QUEUE_FILE, MOK_REPORT_FILE, ANNEX_REPORT_FILE,
   reopenStillMissing, autoResolveCleared, toMokEntry, toAnnexEntry,
 };

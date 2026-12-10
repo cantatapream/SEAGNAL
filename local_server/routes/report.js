@@ -55,9 +55,16 @@ function writeJSON(filePath, data) {
     }
 }
 
-/** 차단 목록(reportBlocks/tideBlocks/appBlocks 3그룹) 을 FILES.BLOCKS 에서 읽기. */
+/**
+ * 차단 목록(reportBlocks/appBlocks 2그룹) 을 FILES.BLOCKS 에서 읽기.
+ * 「조석 조회 차단」(tideBlocks)은 2026-12-08 삭제 — 옛 파일에 남은 그 묶음은 읽을 때 버리고, 다음 저장 때 파일에서도 사라진다.
+ */
 function getBlocks() {
-    return readJSON(FILES.BLOCKS, { reportBlocks: [], tideBlocks: [], appBlocks: [] });
+    const blocks = readJSON(FILES.BLOCKS, { reportBlocks: [], appBlocks: [] });
+    delete blocks.tideBlocks;
+    if (!Array.isArray(blocks.reportBlocks)) blocks.reportBlocks = [];
+    if (!Array.isArray(blocks.appBlocks)) blocks.appBlocks = [];
+    return blocks;
 }
 
 /** 차단 목록을 FILES.BLOCKS 파일에 덮어쓰기. */
@@ -83,7 +90,7 @@ router.post('/api/blocks', requireAdminToken, (req, res) => {
         return res.status(400).json({ error: '필수 항목이 누락되었습니다.' });
     }
 
-    const validTypes = ['report', 'app', 'tide'];
+    const validTypes = ['report', 'app'];
     if (!validTypes.includes(type)) {
         return res.status(400).json({ error: '유효하지 않은 차단 유형입니다.' });
     }
@@ -103,7 +110,7 @@ router.post('/api/blocks', requireAdminToken, (req, res) => {
     }
 
     const blocks = getBlocks();
-    const blockKey = type === 'report' ? 'reportBlocks' : (type === 'app' ? 'appBlocks' : 'tideBlocks');
+    const blockKey = type === 'report' ? 'reportBlocks' : 'appBlocks';
 
     // 이미 차단되어 있으면 업데이트
     const existingIdx = blocks[blockKey].findIndex(b => b.deviceId === deviceId);
@@ -135,8 +142,8 @@ router.get('/api/blocks', requireAdminToken, (req, res) => {
     const { type } = req.query;
 
     if (type) {
-        const blockKey = type === 'report' ? 'reportBlocks' : (type === 'app' ? 'appBlocks' : 'tideBlocks');
-        return res.json(blocks[blockKey] || []);
+        const blockKey = type === 'report' ? 'reportBlocks' : (type === 'app' ? 'appBlocks' : null);
+        return res.json((blockKey && blocks[blockKey]) || []);
     }
 
     res.json(blocks);
@@ -147,13 +154,13 @@ router.get('/api/blocks', requireAdminToken, (req, res) => {
 // ============================================================================
 router.delete('/api/blocks/:deviceId/:type', requireAdminToken, (req, res) => {
     const { deviceId, type } = req.params;
-    const validTypes = ['report', 'app', 'tide'];
+    const validTypes = ['report', 'app'];
     if (!validTypes.includes(type)) {
         return res.status(400).json({ error: '유효하지 않은 차단 유형입니다.' });
     }
 
     const blocks = getBlocks();
-    const blockKey = type === 'report' ? 'reportBlocks' : (type === 'app' ? 'appBlocks' : 'tideBlocks');
+    const blockKey = type === 'report' ? 'reportBlocks' : 'appBlocks';
     const before = blocks[blockKey].length;
     blocks[blockKey] = blocks[blockKey].filter(b => b.deviceId !== deviceId);
 
@@ -179,14 +186,12 @@ router.get('/api/blocks/check/:deviceId', (req, res) => {
 
     const reportBlock = blocks.reportBlocks.find(b => b.deviceId === deviceId && isActive(b));
     const appBlock = blocks.appBlocks.find(b => b.deviceId === deviceId && isActive(b));
-    const tideBlock = blocks.tideBlocks.find(b => b.deviceId === deviceId && isActive(b));
 
     res.json({
         reportBlocked: !!reportBlock,
         appBlocked: !!appBlock,
         appBlockReason: appBlock ? appBlock.reason : null,
-        appBlockUntil: appBlock ? appBlock.until : null,
-        tideBlocked: !!tideBlock
+        appBlockUntil: appBlock ? appBlock.until : null
     });
 });
 
@@ -209,7 +214,7 @@ function cleanupExpiredBlocks() {
     const now = new Date();
     let cleaned = 0;
 
-    ['reportBlocks', 'tideBlocks', 'appBlocks'].forEach(key => {
+    ['reportBlocks', 'appBlocks'].forEach(key => {
         const before = blocks[key].length;
         blocks[key] = blocks[key].filter(b =>
             b.until === 'permanent' || new Date(b.until) > now

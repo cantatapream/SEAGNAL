@@ -81,7 +81,7 @@ function showZoneSetupDoneToast() {
     toast.id = 'zone-setup-done-toast';
     toast.className = 'zone-setup-done-toast';
     toast.setAttribute('role', 'status');
-    toast.textContent = '관심해역은 언제든 메인 화면 설정 ⚙ → 관심해역 탭에서 바꿀 수 있습니다.';
+    toast.innerHTML = '관심해역은 언제든 메인 화면 설정 <i class="fa-solid fa-gear" aria-hidden="true"></i> → 관심해역 탭에서 바꿀 수 있습니다.';
     document.body.appendChild(toast);
     requestAnimationFrame(function () { requestAnimationFrame(function () { toast.classList.add('show'); }); });
     setTimeout(function () {
@@ -687,7 +687,7 @@ function createAlertElement(items) {
         const historyBtn = document.createElement('button');
         historyBtn.className = 'alert-history-btn';
         historyBtn.title = '통보문 보기';
-        historyBtn.textContent = '📋';
+        historyBtn.innerHTML = '<i class="fa-solid fa-file-lines" aria-hidden="true"></i>';
         historyBtn.style.cssText = `
             background: rgba(129, 212, 250, 0.15);
             border: 1px solid rgba(129, 212, 250, 0.3);
@@ -699,6 +699,7 @@ function createAlertElement(items) {
             align-items: center;
             justify-content: center;
             font-size: 0.82rem;
+            color: #81d4fa;
             transition: all 0.2s;
             flex-shrink: 0;
             margin-left: 4px;
