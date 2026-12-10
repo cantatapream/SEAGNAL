@@ -4,6 +4,10 @@
  * 역할: 앱을 처음 켠 사람이 **관심 해역을 고르는 화면**입니다.
  *       ①"설정해보세요" 안내 → ②어느 바다인지 고르기(동해·서해·남해·제주)
  *       → ③고른 바다마다 지도에서 구역을 눌러 고르기 → ④설정에 저장.
+ *       → ⑤「관심해역을 설정했습니다」 안내 + 푸시 알림 대상이 「모든 해역」이면 「관심 해역만 받을까요?」 묻기(2026-12-10).
+ *       ③에는 그 바다의 특보구역을 한 번에 다 고르는 「모든 특보구역 선택」 단추가 있다(2026-12-10).
+ *       그리고 앱을 열 때 기기마다 한 번, 관심해역을 정해 둔 기기의 알림 대상이 「모든 해역」이면
+ *       「관심 해역」으로 바꾸고 안내 창을 띄운다(_migratePushTargetOnce, 2026-12-10).
  *
  * [연계]
  *  - 사용파일 : js/core/config.js (SEA_REGIONS · SUB_REGION_ZONES — 바다/구역 목록)
@@ -282,16 +286,33 @@
             + 'background:#0d1830;';
         c.appendChild(box);
 
+        // [모두 선택] 그 바다의 특보구역을 한 번에 다 고른다 / 다 골라져 있으면 한 번에 다 푼다 (2026-12-10 사용자 요청 —
+        //   「지금은 하나하나 모두 눌러 줘야 되잖아」). 글자는 _updateCount 가 고른 상태에 맞춰 바꾼다.
+        var allBtn = _btn('', false, function () {
+            var zs = _zonesOf(macro);
+            var every = zs.length && zs.every(function (z) { return _picked[z]; });
+            zs.forEach(function (z) { if (every) delete _picked[z]; else _picked[z] = true; });
+            if (_layer) _layer.changed();
+            _updateCount(count, macro);
+        });
+        allBtn.id = 'zone-setup-all';
+        allBtn.style.color = C_TEXT;
+        allBtn.style.borderColor = C_BORDER;
+        allBtn.style.marginBottom = '10px';
+        c.appendChild(allBtn);
+
         var count = document.createElement('div');
         count.id = 'zone-setup-count';
         count.style.cssText = 'color:' + C_SUB + ';font-size:0.76rem;margin:0 0 10px;';
         c.appendChild(count);
+        _updateCount(count, macro);   // 지도 자료가 오기 전에도 「모두 선택」 단추 글자와 고른 구역 글이 보이게
 
         var ok = _btn(_queueIdx + 1 < _macroSel.length ? '확인 (다음 해역)' : '확인 (설정 마치기)', true, function () {
             _queueIdx += 1;
             _destroyMap();
             if (_queueIdx < _macroSel.length) _stepZone();
-            else { _save(); _close(false); }
+            else if (_save()) _stepDone(Object.keys(_picked).length);   // 저장했으면 「설정했습니다」+ 알림 대상 묻기
+            else _close(false);
         });
         // 뒤로가기 → 앞 바다의 지도(2번째 이후) / 첫 바다면 ② 바다 고르기. 이미 고른 구역은 그대로 기억한다.
         var back = _btn('뒤로가기', false, function () {
@@ -416,6 +437,10 @@
         el.textContent = got.length
             ? ('고른 구역 ' + got.length + '개 — ' + got.map(function (z) { return (window.ZoneSplit && window.ZoneSplit.displayName ? window.ZoneSplit.displayName(z) : z); }).join(', '))
             : '아직 고른 구역이 없습니다. 지도를 눌러 고르세요.';
+        // 「모두 선택」 단추 글자 — 다 골라져 있으면 「모두 해제」로 바꾼다
+        var allBtn = document.getElementById('zone-setup-all');
+        var zs = _zonesOf(macro);
+        if (allBtn) allBtn.textContent = (zs.length && got.length === zs.length) ? macro + ' 특보구역 모두 해제' : macro + ' 모든 특보구역 선택';
     }
 
     /** 지도를 치운다(다음 바다로 넘어가거나 닫을 때). */
@@ -439,9 +464,9 @@
      * [연계] settings.js 의 UserSettings(weatherAppSettings_v1)
      */
     function _save() {
-        if (typeof UserSettings === 'undefined') return;
+        if (typeof UserSettings === 'undefined') return false;
         var picked = Object.keys(_picked);
-        if (!picked.length) return;
+        if (!picked.length) return false;
 
         Object.keys(SEA_REGIONS).forEach(function (macro) {
             var subs = (SEA_REGIONS[macro].subRegions) || [];
@@ -469,6 +494,87 @@
             if (typeof window.renderMarineWeatherStatus === 'function') window.renderMarineWeatherStatus();
             if (typeof window.loadRegionalForecast === 'function') window.loadRegionalForecast();
         } catch (e) { /* 다시 그리기 실패는 설정 저장과 무관 — 저장은 이미 끝났다 */ }
+        return true;
+    }
+
+    // ========================================================================
+    // [마지막] 「설정했습니다」 + 푸시 알림 대상 묻기 (2026-12-10 사용자 요청)
+    // ========================================================================
+
+    /**
+     * 지금 저장된 푸시 「알림 대상」을 읽는다. 예: 'all'(모든 해역) / 'interest'(관심 해역)
+     * @returns {string} 못 읽으면 기본값 'interest'
+     * [연계] settings.js NotificationSettings(notificationSettings_v1) — 설정 ⚙ → 푸시 알림 탭의 「알림 대상」
+     */
+    function _pushTarget() {
+        try { return JSON.parse(localStorage.getItem('notificationSettings_v1') || '{}').target || 'interest'; }
+        catch (e) { return 'interest'; }
+    }
+
+    /**
+     * 푸시 「알림 대상」을 「관심 해역」으로 바꿔 저장하고 서버 구독도 다시 보낸다.
+     * [연계] settings.js NotificationSettings · capacitor-plugins.js subscribeUser(저장값을 읽어 /api/subscribe 로 보낸다)
+     */
+    function _setPushInterest() {
+        try {
+            if (typeof NotificationSettings !== 'undefined') {
+                NotificationSettings.init();                       // 저장소의 최신 값부터(메모리가 낡았을 수 있다)
+                NotificationSettings.settings.target = 'interest';
+                NotificationSettings.save();
+            }
+            if (typeof window.subscribeUser === 'function') window.subscribeUser();
+        } catch (e) { /* 저장 실패 — 설정 ⚙ → 푸시 알림에서 직접 바꿀 수 있다 */ }
+    }
+
+    /**
+     * 「관심해역을 설정했습니다」 안내. 푸시 알림 대상이 「모든 해역」이면 「관심 해역만 받을까요?」를 묻는다.
+     * 예: 3곳을 고르고 [확인 (설정 마치기)] → 이 화면 → [관심 해역만 받기] 또는 [모든 해역 그대로 받기]
+     *     알림 대상이 이미 「관심 해역」이면 묻지 않고 [확인] 하나만 보인다.
+     * @param {number} [count] - 고른 구역 수(없으면 숫자를 빼고 말한다)
+     * [연계] ← _stepZone 의 마지막 [확인] · askInterestPush(설정 창에서 관심해역을 바꿔 저장했을 때)
+     * [왜] 사용자 원문(2026-12-10): 「관심해역을 설정하면 관심해역을 설정했다고 나오고, 관심해역만 푸시알림을 받을거냐
+     *      물어보는 과정이 있어야겠어」 — 관심해역을 정해도 알림 대상이 「모든 해역」으로 남아 전 해역 알림이 계속 왔다.
+     */
+    function _stepDone(count) {
+        var c = _card();
+        c.style.textAlign = 'center';
+        var all = _pushTarget() === 'all';
+        c.innerHTML = '<div style="width:60px;height:60px;margin:0 auto 16px;'
+            + 'background:linear-gradient(135deg,#22c55e,#15803d);border-radius:16px;color:#fff;'
+            + 'display:flex;align-items:center;justify-content:center;font-size:1.6rem;">'
+            + '<i class="fa-solid fa-check" aria-hidden="true"></i></div>'
+            + '<h3 style="color:#fff;font-size:1.15rem;margin:0 0 8px;font-weight:700;line-height:1.4;">'
+            + '관심해역을 설정했습니다</h3>'
+            + '<p style="color:' + C_SUB + ';font-size:0.85rem;margin:0 0 20px;line-height:1.6;">'
+            + (count ? '관심해역 ' + count + '곳을 저장했습니다.<br>' : '')
+            + (all
+                ? '지금은 <b style="color:' + C_TEXT + ';">모든 해역</b>의 특보 푸시 알림을 받도록 되어 있습니다.<br>'
+                  + '<b style="color:#fff;">관심 해역의 알림만</b> 받을까요?'
+                : '특보 푸시 알림도 관심 해역만 받습니다.')
+            + '</p>';
+        if (all) {
+            var yes = _btn('관심 해역만 받기', true, function () { _setPushInterest(); _close(false); });
+            yes.style.marginBottom = '10px';
+            c.appendChild(yes);
+            var no = _btn('모든 해역 그대로 받기', false, function () { _close(false); });
+            no.style.color = C_TEXT;
+            c.appendChild(no);
+        } else {
+            c.appendChild(_btn('확인', true, function () { _close(false); }));
+        }
+    }
+
+    /**
+     * 설정 창에서 관심해역을 바꿔 저장한 뒤, 알림 대상이 「모든 해역」이면 같은 물음을 띄운다.
+     * 예: 설정 ⚙ → 관심해역 탭에서 구역을 바꾸고 [저장 및 닫기] → 「관심 해역의 알림만 받을까요?」
+     * [연계] ← settings.js saveSettingsAndClose (window.askInterestPush)
+     */
+    function askInterestPush() {
+        if (_root || _pushTarget() !== 'all') return;
+        _onDone = null;
+        _root = _build();
+        document.body.appendChild(_root);
+        _stepDone(0);
     }
 
     // ========================================================================
@@ -509,5 +615,73 @@
         if (done) done(skipped);
     }
 
+    // ========================================================================
+    // [한 번만] 이미 관심해역을 정해 둔 기기 — 알림 대상을 「관심 해역」으로 맞추고 알린다 (2026-12-10 사용자 요청)
+    // ========================================================================
+
+    var LS_MIGRATED = 'push_interest_migrated_v1';   // 이 맞춤을 이미 했다는 표시(기기마다 한 번)
+
+    /**
+     * 관심해역을 정해 둔 기기인가 — 특보구역 가운데 끈 것이 하나라도 있고 켠 것도 하나라도 있으면 true.
+     * 예: 제주 7곳만 켜 둠 → true / 아무것도 안 건드림(전부 켜짐) → false
+     * @returns {boolean}
+     * [연계] settings.js UserSettings(weatherAppSettings_v1 — 끈 구역만 false 로 적힌다) · config.js SUB_REGION_ZONES
+     */
+    function _hasInterestZones() {
+        var saved;
+        try { saved = JSON.parse(localStorage.getItem('weatherAppSettings_v1') || '{}'); } catch (e) { return false; }
+        var on = 0, off = 0;
+        Object.keys(SUB_REGION_ZONES).forEach(function (sub) {
+            (SUB_REGION_ZONES[sub] || []).forEach(function (z) { if (saved[z] === false) off += 1; else on += 1; });
+        });
+        return off > 0 && on > 0;
+    }
+
+    /**
+     * 「관심 해역만 알림을 받도록 바뀌었습니다」 안내 창(확인 단추 하나).
+     * [연계] ← _migratePushTargetOnce
+     */
+    function _noticeMigrated() {
+        if (_root) return;
+        _onDone = null;
+        _root = _build();
+        document.body.appendChild(_root);
+        var c = _card();
+        c.style.textAlign = 'center';
+        c.innerHTML = '<div style="width:60px;height:60px;margin:0 auto 16px;'
+            + 'background:linear-gradient(135deg,#448aff,#2f6fe0);border-radius:16px;color:#fff;'
+            + 'display:flex;align-items:center;justify-content:center;font-size:1.6rem;">'
+            + '<i class="fa-solid fa-bell" aria-hidden="true"></i></div>'
+            + '<h3 style="color:#fff;font-size:1.1rem;margin:0 0 8px;font-weight:700;line-height:1.4;">'
+            + '관심 해역의 특보 알림만 받도록<br>바뀌었습니다</h3>'
+            + '<p style="color:' + C_SUB + ';font-size:0.85rem;margin:0 0 20px;line-height:1.6;">'
+            + '설정해 두신 관심해역에 맞춰 푸시 알림 대상을 <b style="color:#fff;">관심 해역</b>으로 바꿨습니다.<br>'
+            + '관심 해역 밖의 알림도 받으려면<br>설정 <i class="fa-solid fa-gear" aria-hidden="true"></i> → 푸시 알림 → 알림 대상을<br>'
+            + '<b style="color:' + C_TEXT + ';">모든 해역</b>으로 바꿔 주세요.</p>';
+        c.appendChild(_btn('확인', true, function () { _close(false); }));
+    }
+
+    /**
+     * 기기마다 한 번: 관심해역을 정해 뒀는데 알림 대상이 「모든 해역」이면 「관심 해역」으로 바꾸고 안내 창을 띄운다.
+     * 예: 제주만 켜 두고 알림 대상은 「모든 해역」인 기기 → 앱을 열면 「관심 해역」으로 바뀌고 안내 창이 한 번 뜬다.
+     *     관심해역을 안 정했거나 이미 「관심 해역」인 기기 → 아무 일도 없다(표시만 남긴다).
+     * [연계] ← 이 파일이 실행될 때(앱을 열 때) / → _setPushInterest · _noticeMigrated
+     * [왜] 사용자 원문(2026-12-10): 「기존에 관심 해역 설정해 놓은 사람들도 그 관심 해역대로 알림을 받도록 자동으로 세팅이
+     *      되어야 될 것 같아 … 관심 해역 이외의 해역도 알림을 받고 싶으면 설정에 들어가서 모든 해역으로 변경해 줘야 된다.
+     *      그 팝업이 나왔으면 좋겠어.」 — 이 뒤에 관심해역을 새로 정하는 사람은 _stepDone 이 그 자리에서 묻는다.
+     */
+    function _migratePushTargetOnce() {
+        try {
+            if (localStorage.getItem(LS_MIGRATED)) return;
+            localStorage.setItem(LS_MIGRATED, '1');          // 먼저 남긴다 — 아래가 실패해도 창이 매번 뜨지는 않게
+            if (_pushTarget() !== 'all' || !_hasInterestZones()) return;
+            _setPushInterest();
+            _noticeMigrated();
+        } catch (e) { /* 저장소를 못 쓰는 기기 — 건드리지 않는다 */ }
+    }
+    // 화면이 다 뜬 뒤에(첫 화면의 다른 안내와 겹치지 않게 조금 늦춰) 한 번 본다.
+    setTimeout(_migratePushTargetOnce, 2500);
+
     window.openZoneSetup = open;
+    window.askInterestPush = askInterestPush;
 })();
