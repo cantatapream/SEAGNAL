@@ -26,8 +26,10 @@ from lxml import etree
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 IMG = os.path.join(HERE, '..', 'img')
-FONT = '맑은 고딕'
+FONT = '맑은 고딕'          # 내용 글
+FONT_T = 'HY헤드라인M'      # 제목류(왼쪽 위 기능 이름 · 설명 칸 제목 · 시작/마무리 큰 제목) — 글꼴 자체가 굵어 「굵게」는 켜지 않는다
 EMOJI = 'Segoe UI Emoji'
+EMO_DIR = os.path.join(HERE, 'emoji')      # 이모지 그림(PNG). 글자로 넣으면 PC·프로그램에 따라 흑백이 되거나 네모로 깨져서 그림으로 넣는다
 BG = (238, 242, 247)
 
 px = lambda v: Emu(int(round(v * 7620)))
@@ -108,7 +110,7 @@ def set_font(run, size_px, bold=False, color='1b2430', face=FONT):
 EMO = re.compile('[\U0001F000-\U0001FAFF☀-➿⬀-⯿⏩-⏿⚓️]+')
 
 
-def add_runs(par, text, size_px, color='1b2430', bold=False, bold_color=None):
+def add_runs(par, text, size_px, color='1b2430', bold=False, bold_color=None, face=FONT):
     """'보통 **굵게** 보통' 꼴의 글을 문단에 넣는다. 그림문자는 그림문자 글꼴로."""
     for i, seg in enumerate(text.split('**')):
         if not seg:
@@ -117,11 +119,11 @@ def add_runs(par, text, size_px, color='1b2430', bold=False, bold_color=None):
         pos = 0
         for m in EMO.finditer(seg):
             if m.start() > pos:
-                set_font(_run(par, seg[pos:m.start()]), size_px, b, bold_color if (i % 2 and bold_color) else color)
+                set_font(_run(par, seg[pos:m.start()]), size_px, b, bold_color if (i % 2 and bold_color) else color, face)
             set_font(_run(par, m.group()), size_px, False, color, EMOJI)
             pos = m.end()
         if pos < len(seg):
-            set_font(_run(par, seg[pos:]), size_px, b, bold_color if (i % 2 and bold_color) else color)
+            set_font(_run(par, seg[pos:]), size_px, b, bold_color if (i % 2 and bold_color) else color, face)
 
 
 def _run(par, t):
@@ -196,7 +198,7 @@ def box(slide, x, y, w, h, fill=None, line=None, lw=1, radius=None, name=None, k
     return sh
 
 
-def label(slide, x, y, w, h, text, size, color='1b2430', bold=False, align=PP_ALIGN.LEFT, anchor=MSO_ANCHOR.MIDDLE, name=None, wrap=True, bold_color=None, spacing=None):
+def label(slide, x, y, w, h, text, size, color='1b2430', bold=False, align=PP_ALIGN.LEFT, anchor=MSO_ANCHOR.MIDDLE, name=None, wrap=True, bold_color=None, spacing=None, face=FONT):
     """글상자. text 에 줄바꿈(\\n)을 쓰면 그 자리에서 줄을 바꾼다."""
     tb = slide.shapes.add_textbox(px(x), px(y), px(w), px(h))
     tf = tf_setup(tb, anchor, wrap)
@@ -206,7 +208,7 @@ def label(slide, x, y, w, h, text, size, color='1b2430', bold=False, align=PP_AL
         if spacing:
             p.line_spacing = spacing
         keep_words(p)
-        add_runs(p, ln, size, color, bold, bold_color)
+        add_runs(p, ln, size, color, bold, bold_color, face)
     if name:
         tb.name = name
     return tb
@@ -220,12 +222,36 @@ def pill(slide, x, y, w, h, text, size, fill, color='FFFFFF', name=None, bold=Tr
     return sh
 
 
-def tw(text, size):
+def emoji(slide, ch, x, y, size, name=None):
+    """이모지 한 개를 그림으로 넣는다. 예) emoji(slide, '📍', 10, 10, 16)
+    [연계] 그림 파일은 emoji/<유니코드 16진수>.png — Noto Color Emoji 로 뽑아 둔 것(README 참고). 없는 이모지를 쓰면 여기서 멈춘다."""
+    fn = os.path.join(EMO_DIR, '-'.join('%x' % ord(c) for c in ch if ord(c) != 0xFE0F) + '.png')
+    pic = slide.shapes.add_picture(fn, px(x), px(y), px(size), px(size))
+    if name:
+        pic.name = name
+    return pic
+
+
+def icon_pill(slide, x, y, w, h, icon, text, size, fill, color='FFFFFF', name=None):
+    """앞에 이모지 그림이 붙은 알약 단추. 그림 + 글 묶음을 가운데에 놓는다. 돌려주는 값 = (알약, 그림)"""
+    isz, gap = round(size * 1.2), size * .4
+    xs = x + (w - (isz + gap + tw(text, size))) / 2
+    sh = box(slide, x, y, w, h, fill=fill, radius=h / 2, name=name)
+    tf = tf_setup(sh, m=(xs - x + isz + gap, 0, 0, 0))
+    p = tf.paragraphs[0]; p.alignment = PP_ALIGN.LEFT
+    add_runs(p, text, size, color, True)
+    return sh, emoji(slide, icon, xs, y + (h - isz) / 2, isz, name + 'e' if name else None)
+
+
+def tw(text, size, wide=False):
     """글 폭 어림(px) — 한글 0.92em · 대문자 0.67 · 소문자 0.54 · 숫자 0.61 · 빈칸 0.25.
     원본 체험판(HTML)을 이 작업 환경의 브라우저로 열어 잰 글자 폭에 맞춘 값이다(그 줄 수가 원본 화면과 같게 나오는지 4개 단계로 대조했다).
     [연계] 알약 꼴 글자 칸 · 말풍선 폭과 lines() 가 쓴다. ⚠맑은 고딕의 실제 폭은 이 환경에 글꼴이 없어 재지 못했다 — PC 에서 줄 수가 달라질 수 있다."""
     n = 0.0
     for ch in text.replace('**', ''):
+        if wide:            # 제목 글꼴(HY헤드라인M)은 한글이 1em 꽉 찬 폭이다 — 넉넉히 어림(이 환경에 글꼴이 없어 재지 못했다)
+            n += 0.4 if ch == ' ' else 0.7 if ch in '·.,' else 1.0 if ord(ch) > 0x2E7F else 0.65
+            continue
         if ch == ' ':
             n += 0.25
         elif ch in '·.,':
@@ -249,16 +275,17 @@ def tw(text, size):
     return n * size
 
 
-def lines(text, size, width):
+def lines(text, size, width, wide=False):
     """글이 width 폭에서 몇 줄이 되는지 센다. 낱말(빈칸) 단위로만 줄을 바꾼다 — 원본의 word-break: keep-all 과 같은 규칙.
     예) lines('가나 다라', 10, 20) → 2"""
     n, cur = 1, 0.0
     for wd in text.replace('**', '').split(' '):
-        w = tw(wd, size)
-        if cur and cur + size * 0.25 + w > width:
+        w = tw(wd, size, wide)
+        sp = size * (0.4 if wide else 0.25)
+        if cur and cur + sp + w > width:
             n, cur = n + 1, w
         else:
-            cur = cur + (size * 0.25 if cur else 0) + w
+            cur = cur + (sp if cur else 0) + w
     return n
 
 
@@ -267,8 +294,8 @@ FOOT = '2026. 12. 8. 실제 앱에서 찍은 화면과, 실제 앱이 그린 화
 CHIP = dict(new=('새 기능', '7b3fc4'), result=('결과', '2f9e44'), tr=('눌러 보기', 'e8890c'), how=('시작', '0b2a5b'), end=('마무리', '2f9e44'))
 
 FEATS = [
-    dict(icon='▶', name='시작 화면', grp='들어가며', title='PPT 시험판을 시작해요'),
-    dict(icon='⚓', name='위험지형 · 금지구역 · 항행경보', name2='위험지형 · 금지구역\n· 항행경보', menu='관제구역 확대', grp='Ⅲ. 해양종합정보 탭',
+    dict(icon='▶️', name='시작 화면', grp='들어가며', title='PPT 시험판을 시작해요'),
+    dict(icon='⚓', name='위험지형 · 금지구역 · 항행경보', name2='위험지형 ·\n금지구역 ·\n항행경보', menu='관제구역 확대', grp='Ⅲ. 해양종합정보 탭',
          title='해양안전정보 ② — 바위 · 금지구역 · 경보구역 · 항로 · 갯벌'),
     dict(icon='🛟', name='위험예측 · 사고 이력·분석', name2='위험예측 · 사고\n이력·분석', menu='사고분석 그래프 탭', grp='Ⅲ. 해양종합정보 탭',
          title='해양안전정보 ① — 어디가 위험한지, 어디서 사고가 났는지'),
@@ -353,17 +380,15 @@ def chrome(slide, fi, icon_y=101):
         on = i == fi
         it = box(slide, 10, y, 239, 48, fill='e3edfb' if on else 'FFFFFF', radius=10, name='!!mi%d' % i)
         tile = box(slide, 20, y + 9, 30, 30, fill='0b4fa3' if on else 'eef2f7', radius=8, name='!!mic%d' % i)
-        tfm = tf_setup(tile); pp = tfm.paragraphs[0]; pp.alignment = PP_ALIGN.CENTER
-        add_runs(pp, g['icon'], 14, 'FFFFFF' if on else '1b2430')
+        em = emoji(slide, g['icon'], 27, y + 16, 16, '!!mie%d' % i)
         lb = label(slide, 60, y, 186, 48, g.get('menu', g['name']), 15, '0b4fa3' if on else '1b2430', on, name='!!mil%d' % i)
-        for sh in (it, tile, lb):
+        for sh in (it, tile, em, lb):
             links.setdefault(('feat', i), []).append(sh)
         y += 52
     # 제목
     label(slide, 282, 76, 400, 20, f['grp'], 13, '6b7a90', True, name='!!tg')
     ic = box(slide, 282, icon_y, 40, 40, fill='0b4fa3', radius=10, name='!!tic')
-    tfi = tf_setup(ic); pi = tfi.paragraphs[0]; pi.alignment = PP_ALIGN.CENTER
-    add_runs(pi, f['icon'], 19, 'FFFFFF')
+    emoji(slide, f['icon'], 282 + 9, icon_y + 9, 22, '!!tie')
     return links
 
 
@@ -373,16 +398,23 @@ def title_lines(fi, single):
     return (f.get('name2', f['name']) if single else f['name']).count('\n') + 1
 
 
+def title_icon_y(nl):
+    """왼쪽 위 아이콘의 y — 이름이 여러 줄이면 그 줄들의 가운데에 맞춘다(원본: 한 줄 101 · 두 줄 112)"""
+    return 101 if nl == 1 else 101 + (nl * 31.2 - 40) / 2
+
+
 def title_block(slide, fi, pill_text, single):
-    """왼쪽 위 기능 이름과 「몇 번째 · 무엇」 알약. 자리 = 원본 1600×900 에서 잰 값(이름 x332 · 한 줄 y105 · 두 줄 y101, 알약 y151 / y173)"""
+    """왼쪽 위 기능 이름과 「몇 번째 · 무엇」 알약. 자리 = 원본 1600×900 에서 잰 값(이름 x332 · 한 줄 y105 · 여러 줄 y101, 알약은 이름 아래 10px).
+    휴대폰 한 대 화면에서는 이름이 휴대폰(x547)에 닿지 않게 name2 의 줄바꿈대로 접는다 — 가장 긴 줄도 제목 글꼴의 가장 넓은 어림으로 x524 를 넘지 않게 끊어 뒀다."""
     f = FEATS[fi]
     nm = f.get('name2', f['name']) if single else f['name']
     nl = title_lines(fi, single)
     if nl == 1:
-        label(slide, 332, 101, 560, 40, nm, 24, '0b2a5b', True, name='!!tn')
+        label(slide, 332, 101, 560, 40, nm, 24, '0b2a5b', name='!!tn', face=FONT_T)
     else:
-        label(slide, 332, 101, 215, 63, nm, 24, '0b2a5b', True, name='!!tn', anchor=MSO_ANCHOR.TOP, wrap=False, spacing=Pt(31.2 * .6))
-    pill(slide, 282, 151 if nl == 1 else 173, tw(pill_text, 15) + 24, 31, pill_text, 15, 'e3edfb', '0b4fa3', name='!!ts')
+        assert max(tw(ln, 24, True) for ln in nm.split('\n')) <= 195, '기능 이름 한 줄이 너무 길다 — name2 를 더 끊을 것'
+        label(slide, 332, 101, 215, nl * 31.2 + 2, nm, 24, '0b2a5b', name='!!tn', anchor=MSO_ANCHOR.TOP, spacing=Pt(31.2 * .6), face=FONT_T)
+    pill(slide, 282, 151 if nl == 1 else 101 + nl * 31.2 + 10, tw(pill_text, 15) + 24, 31, pill_text, 15, 'e3edfb', '0b4fa3', name='!!ts')
 
 
 def nav(slide, dots, busy, first, last, next_feat=False):
@@ -396,7 +428,10 @@ def nav(slide, dots, busy, first, last, next_feat=False):
         t, fill, col, w = '⏳ 화면이 넘어가는 중이에요 · 끝나면 눌러 주세요', 'FFFFFF', '5a6a80', 322
     else:
         t, fill, col, w = '👆 화면을 누르면 다음으로', '0b4fa3', 'FFFFFF', 188
-    h = pill(slide, STAGE_CX - w / 2, 811, w, 34, t, 14, fill, col, name='!!hint')
+    if last:
+        h = pill(slide, STAGE_CX - w / 2, 811, w, 34, t, 14, fill, col, name='!!hint')
+    else:
+        h, _ = icon_pill(slide, STAGE_CX - w / 2, 811, w, 34, t[0], t[2:], 14, fill, col, name='!!hint')
     shadow(h, 12, 4, 18)
     gap = n_steps * 17 + 14
     bw, bw2 = 82, 113 if next_feat else 82
@@ -438,10 +473,10 @@ def aside(slide, x, y, w, step):
     pad = 24
     iw = w - pad * 2
     rows = []      # (종류, 글, 높이)
-    head = '%s %s — %s' % (f['icon'], f['name'], f['title'])
-    rows.append(('head', head, 19 * lines(head, 13, iw) + 6))
+    head = '%s — %s' % (f['name'], f['title'])
+    rows.append(('head', head, 19 * lines('가 ' + head, 13, iw) + 6))      # 앞의 '가 ' = 이모지 그림 자리
     rows.append(('chip', '', 35))
-    rows.append(('h', step['h'], 29.7 * lines(step['h'], 22, iw) + 12))
+    rows.append(('h', step['h'], 29.7 * lines(step['h'], 22, iw, True) + 12))
     cur = []
 
     def flush():
@@ -494,11 +529,13 @@ def aside(slide, x, y, w, step):
         p0 = tf.paragraphs[0]
         if k == 'head':
             keep_words(p0); p0.line_spacing = LH(19); add_runs(p0, t, 13, '6b7a90', True)
+            p0._p.get_or_add_pPr().set('indent', str(int(19 * 7620)))      # 첫 줄은 이모지 그림만큼 들여 쓴다
+            emoji(slide, f['icon'], x + pad, cy + 2, 14, '!!heade')
         elif k == 'chip':
             chip_y = cy
             add_runs(p0, ' ', 4)
         elif k == 'h':
-            keep_words(p0); p0.line_spacing = LH(29.7); add_runs(p0, t, 22, '1b2430', True)
+            keep_words(p0); p0.line_spacing = LH(29.7); add_runs(p0, t, 22, '1b2430', face=FONT_T)
         elif k == 'body':
             for j, (kk, tt) in enumerate(t):
                 p = p0 if j == 0 else tf.add_paragraph()
@@ -601,7 +638,7 @@ def draw_scene(prs, sc, idx):
             pill(slide, x0 + 207 * k - w / 2, y0 - 48, w, 36, cap, 16, '0b6fd6', name='!!cap%d' % geo.index((x0, y0, k)))
     steps_of_feat = [s for s in STEPS if s['feat'] == fi]
     si = steps_of_feat.index(step)
-    for kk, v in chrome(slide, fi, 112 if title_lines(fi, n == 1) == 2 else 101).items():
+    for kk, v in chrome(slide, fi, title_icon_y(title_lines(fi, n == 1))).items():
         links.setdefault(kk, []).extend(v)
     title_block(slide, fi, step['pill'], n == 1)
     aside(slide, ax, ay, 394, step)
@@ -634,7 +671,7 @@ def draw_card_slide(prs, which, kiosk):
     shadow(card, 28, 10, 14)
     if start:
         links[('next',)].append(card)
-    label(slide, cx, cy + 34, cw, 44, 'SEA:GNAL 새 기능 둘러보기 — PPT 시험판' if start else '시험판은 여기까지예요', 30, '0b2a5b', True, align=PP_ALIGN.CENTER, name='!!dgh')
+    label(slide, cx, cy + 34, cw, 44, 'SEA:GNAL 새 기능 둘러보기 — PPT 시험판' if start else '시험판은 여기까지예요', 30, '0b2a5b', align=PP_ALIGN.CENTER, name='!!dgh', face=FONT_T)
     label(slide, cx, cy + 86, cw, 28, '체험판(HTML)의 화면 **3가지 · 4단계**를 파워포인트로 옮겨 봤어요' if start else '다시 보고 싶은 화면을 눌러 보세요', 17, '5a6a80',
           align=PP_ALIGN.CENTER, name='!!dgl', bold_color='0b4fa3')
     tiles = [('관제구역 확대', '화면 바뀜', '전국 → 남해 동부 → 부산 앞바다로 화면이 부드럽게 바뀌는지'),
@@ -647,10 +684,12 @@ def draw_card_slide(prs, which, kiosk):
         if not start:
             links.setdefault(('feat', i + 1), []).append(t)
     if start:
-        label(slide, cx, cy + 384, cw, 30, '👆 화면을 누르면 시작해요', 16, '2b8a3e', True, align=PP_ALIGN.CENTER, name='!!dgn')
+        t_ = '화면을 누르면 시작해요'
+        xs = cx + (cw - (19 + 6 + tw(t_, 16))) / 2
+        links[('next',)] += [label(slide, xs + 25, cy + 384, 400, 30, t_, 16, '2b8a3e', True, name='!!dgn'), emoji(slide, '👆', xs, cy + 384 + 5.5, 19, '!!dgne')]
     else:
-        b = pill(slide, cx + cw / 2 - 110, cy + 376, 220, 46, '↺ 처음부터 다시 보기', 17, '0b4fa3', name='!!again')
-        links.setdefault(('feat', 0), []).append(b)
+        b, be = icon_pill(slide, cx + cw / 2 - 110, cy + 376, 220, 46, '↺', '처음부터 다시 보기', 17, '0b4fa3', name='!!again')
+        links.setdefault(('feat', 0), []).extend([b, be])
     for kk, v in chrome(slide, fi).items():
         links.setdefault(kk, []).extend(v)
     title_block(slide, fi, step['pill'], False)
