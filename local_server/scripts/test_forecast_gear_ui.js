@@ -371,6 +371,11 @@ async function check(name, fn) { try { await fn(); console.log('✅', name); pas
             await p.mouse.click(pt[0], pt[1]);
             await p.waitForFunction(() => document.getElementById('zone-setup-count').textContent.includes('고른 구역 1개'), null, { timeout: 4000 });
             await btn('설정 마치기');
+            /* 2026-12-10 마침 화면이 생겼다 — 「관심해역을 설정했습니다」. 알림 대상이 이미 「관심 해역」(기본값)이면 묻지 않고 [확인] 하나만 */
+            assert.ok((await p.textContent('#zone-setup-card')).includes('관심해역을 설정했습니다'));
+            assert.ok((await p.textContent('#zone-setup-card')).includes('관심해역 1곳을 저장했습니다'));
+            assert.equal(await p.locator('#zone-setup-card button').count(), 1, '알림 대상이 관심 해역이면 단추는 [확인] 하나');
+            await btn('확인');
             assert.equal(await p.locator('#zone-setup-overlay').count(), 0);
             await p.waitForSelector('#zone-setup-done-toast');
             assert.equal(await p.textContent('#zone-setup-done-toast'), '관심해역은 언제든 메인 화면 설정  → 관심해역 탭에서 바꿀 수 있습니다.');   /* 2026-12-09 ⚙ 는 아이콘(글자 없음) */
@@ -379,6 +384,90 @@ async function check(name, fn) { try { await fn(); console.log('✅', name); pas
             assert.equal(await p.evaluate(() => document.getElementById('alert-zone-settings-btn').classList.contains('is-fading')), true, '바로 사라지지 않고 흐려져야 한다');
             await p.waitForFunction(() => document.getElementById('alert-zone-settings-btn').hidden, null, { timeout: 2000 });
             assert.ok((await p.textContent('#main-accordion-header .section-title')).includes('관심해역별 특보현황'));
+        });
+        /* ── 2026-12-10 관심해역 ↔ 푸시 알림 대상 (사용자 요청 세 가지) ── */
+        const NOTI_ALL = JSON.stringify({ master: true, target: 'all', announce: true, active: true, release: true, night: true });
+        const zsBtn = (page, label) => page.evaluate((l) => { const b = [...document.querySelectorAll('#zone-setup-overlay button')].find((x) => x.textContent.includes(l)); if (!b) throw new Error('단추 없음: ' + l); b.click(); }, label);
+        const target = async (page) => JSON.parse(await stored(page, 'notificationSettings_v1') || '{}').target;
+        await check('「모든 특보구역 선택」 한 번으로 그 바다 구역을 다 고르고, 다시 누르면 다 푼다 · 마침 화면이 알림 대상을 묻는다(모든 해역일 때)', async () => {
+            const q = await device({ store: { push_token: 'tok-test', notificationSettings_v1: NOTI_ALL } });
+            await q.evaluate(() => window.openZoneSetup()); await zsBtn(q, '관심 해역 설정하기');
+            await q.evaluate(() => document.querySelector('#zone-setup-overlay button[data-macro="제주"]').click()); await zsBtn(q, '확인');
+            await q.waitForSelector('#zone-setup-all');
+            assert.equal(await q.textContent('#zone-setup-all'), '제주 모든 특보구역 선택');
+            const n = await q.evaluate(() => SEA_REGIONS['제주'].subRegions.reduce((a, sub) => a + (SUB_REGION_ZONES[sub] || []).length, 0));
+            await zsBtn(q, '모든 특보구역 선택');
+            assert.ok((await q.textContent('#zone-setup-count')).includes('고른 구역 ' + n + '개'));
+            assert.equal(await q.textContent('#zone-setup-all'), '제주 특보구역 모두 해제');
+            await zsBtn(q, '모두 해제');
+            assert.ok((await q.textContent('#zone-setup-count')).includes('아직 고른 구역이 없습니다'));
+            await zsBtn(q, '모든 특보구역 선택'); await zsBtn(q, '설정 마치기');
+            const card = await q.textContent('#zone-setup-card');
+            assert.ok(card.includes('관심해역을 설정했습니다') && card.includes('관심 해역의 알림만 받을까요?'), card);
+            assert.equal(await target(q), 'all', '묻기 전에는 바꾸지 않는다');
+            await zsBtn(q, '관심 해역만 받기');
+            assert.equal(await target(q), 'interest'); assert.equal(await q.locator('#zone-setup-overlay').count(), 0);
+            await q.context().close();
+        });
+        await check('마침 화면에서 [모든 해역 그대로 받기]를 고르면 알림 대상은 그대로다', async () => {
+            /* 한 번 맞춤은 이미 끝난 기기로 둔다(표시) — 여기서는 물음만 본다 */
+            const q = await device({ store: { push_token: 'tok-test', push_interest_migrated_v1: '1', notificationSettings_v1: NOTI_ALL, weatherAppSettings_v1: JSON.stringify({ '부산앞바다': false }) } });
+            await q.evaluate(() => window.askInterestPush()); await zsBtn(q, '모든 해역 그대로 받기');
+            assert.equal(await target(q), 'all'); assert.equal(await q.locator('#zone-setup-overlay').count(), 0);
+            await q.context().close();
+        });
+        await check('설정 창에서 관심해역을 바꿔 저장하면 묻는다 — 이번에 알림 대상을 직접 「모든 해역」으로 바꾼 경우는 묻지 않는다', async () => {
+            const q = await device({ store: { push_token: 'tok-test', notificationSettings_v1: NOTI_ALL } });
+            await q.evaluate(() => { openSettingsModal(); UserSettings.set('부산앞바다', false); saveSettingsAndClose(); });
+            assert.ok((await q.textContent('#zone-setup-card')).includes('관심 해역의 알림만 받을까요?'));
+            await zsBtn(q, '관심 해역만 받기'); assert.equal(await target(q), 'interest');
+            await q.evaluate(() => { openSettingsModal(); document.querySelector('input[name="push-target"][value="all"]').checked = true; UserSettings.set('울산앞바다', false); saveSettingsAndClose(); });
+            assert.equal(await q.locator('#zone-setup-overlay').count(), 0, '방금 고른 것을 되묻지 않는다'); assert.equal(await target(q), 'all');
+            await q.context().close();
+        });
+        await check('기기마다 한 번: 관심해역을 정해 둔 기기의 알림 대상이 「모든 해역」이면 「관심 해역」으로 바꾸고 안내 창을 띄운다 · 다시 열면 안 뜬다', async () => {
+            const q = await device({ store: { push_token: 'tok-test', notificationSettings_v1: NOTI_ALL, weatherAppSettings_v1: JSON.stringify({ '부산앞바다': false, '울산앞바다': false }) } });
+            await q.waitForSelector('#zone-setup-overlay', { timeout: 8000 });
+            const card = await q.textContent('#zone-setup-card');
+            assert.ok(card.includes('관심 해역의 특보 알림만 받도록') && card.includes('모든 해역으로 바꿔 주세요'), card);
+            assert.equal(await target(q), 'interest'); assert.equal(await stored(q, 'push_interest_migrated_v1'), '1');
+            await zsBtn(q, '확인');
+            await q.evaluate(() => { const s = JSON.parse(localStorage.getItem('notificationSettings_v1')); s.target = 'all'; localStorage.setItem('notificationSettings_v1', JSON.stringify(s)); });
+            await q.reload({ waitUntil: 'domcontentloaded' }); await q.waitForTimeout(4500);
+            assert.equal(await q.locator('#zone-setup-overlay').count(), 0, '두 번째에는 안 뜬다'); assert.equal(await target(q), 'all', '사용자가 다시 고른 「모든 해역」을 또 바꾸지 않는다');
+            await q.context().close();
+        });
+        await check('푸시를 안 쓰는 기기(토큰 없음)에는 알림 대상을 묻지 않고, 한 번 맞춤도 표시를 남기지 않고 넘어간다(독립 검토)', async () => {
+            const q = await device({ store: { notificationSettings_v1: NOTI_ALL, weatherAppSettings_v1: JSON.stringify({ '부산앞바다': false }) } });
+            await q.waitForTimeout(4000);
+            assert.equal(await q.locator('#zone-setup-overlay').count(), 0); assert.equal(await target(q), 'all'); assert.equal(await stored(q, 'push_interest_migrated_v1'), null);
+            await q.evaluate(() => window.askInterestPush()); assert.equal(await q.locator('#zone-setup-overlay').count(), 0, '물음도 안 뜬다');
+            await q.context().close();
+        });
+        await check('알림을 꺼 둔 기기는 한 번 맞춤으로 대상만 바뀌고 안내 창은 안 뜬다 · 구역을 전부 켠 저장은 묻지 않는다(독립 검토)', async () => {
+            const off = JSON.stringify(Object.assign(JSON.parse(NOTI_ALL), { master: false }));
+            const q = await device({ store: { push_token: 'tok-test', notificationSettings_v1: off, weatherAppSettings_v1: JSON.stringify({ '부산앞바다': false }) } });
+            await q.waitForFunction(() => localStorage.getItem('push_interest_migrated_v1') === '1', null, { timeout: 8000 });
+            assert.equal(await target(q), 'interest'); assert.equal(await q.locator('#zone-setup-overlay').count(), 0);
+            await q.evaluate((v) => { localStorage.setItem('notificationSettings_v1', v); NotificationSettings.init(); openSettingsModal(); UserSettings.set('부산앞바다', true); saveSettingsAndClose(); }, NOTI_ALL);
+            assert.equal(await q.locator('#zone-setup-overlay').count(), 0, '관심해역이 없어졌으면 묻지 않는다');
+            await q.context().close();
+        });
+        await check('설정 창이 열려 있으면 한 번 맞춤을 미룬다 · 안내 창은 휴대폰 뒤로가기(PopupStack)로 닫힌다(독립 검토)', async () => {
+            const q = await device({ store: { push_token: 'tok-test', notificationSettings_v1: NOTI_ALL, weatherAppSettings_v1: JSON.stringify({ '부산앞바다': false }) }, initScript: () => { window.addEventListener('DOMContentLoaded', () => setTimeout(() => { try { openSettingsModal(); } catch (e) { /* 아직 없음 */ } }, 1500)); } });
+            await q.waitForTimeout(4500);
+            assert.equal(await stored(q, 'push_interest_migrated_v1'), null, '설정 창이 열려 있는 동안은 하지 않는다'); assert.equal(await target(q), 'all');
+            await q.evaluate(() => closeSettingsModal());
+            await q.waitForSelector('#zone-setup-overlay', { timeout: 9000 }); assert.equal(await target(q), 'interest');
+            assert.equal(await q.evaluate(() => window.PopupStack.popLast()), true);
+            assert.equal(await q.locator('#zone-setup-overlay').count(), 0);
+            await q.context().close();
+        });
+        await check('관심해역을 안 정한 기기(전부 켜짐)는 알림 대상이 「모든 해역」이어도 건드리지 않는다', async () => {
+            const q = await device({ store: { push_token: 'tok-test', notificationSettings_v1: NOTI_ALL } });
+            await q.waitForFunction(() => localStorage.getItem('push_interest_migrated_v1') === '1', null, { timeout: 8000 });
+            assert.equal(await q.locator('#zone-setup-overlay').count(), 0); assert.equal(await target(q), 'all');
+            await q.context().close();
         });
         await check('움직임 줄이기 설정이면 ⚙ 는 흐려지는 단계 없이 바로 사라진다', async () => {
             const q = await device({ reducedMotion: 'reduce' });
