@@ -301,7 +301,7 @@
     function drawCompare(host) {
         var card = el('div', 'margin-top:16px;padding:12px;border-radius:12px;background:#111827;border:1px solid #334155');
         card.setAttribute('data-bai-compare', '1');
-        card.appendChild(el('div', 'font-weight:800;color:#e2e8f0;margin-bottom:4px', '🧪 AI 비교 시험 — ② 참고사항 해석 · ⑥ 해상 기상 요약'));
+        var cmpTitle = el('div', 'font-weight:800;color:#e2e8f0;margin-bottom:4px'); cmpTitle.innerHTML = '<i class="fa-solid fa-flask" aria-hidden="true"></i> AI 비교 시험 — ② 참고사항 해석 · ⑥ 해상 기상 요약'; card.appendChild(cmpTitle);
         card.appendChild(el('div', 'color:#94a3b8;font-size:0.78rem;margin-bottom:8px', '같은 글(실수했던 글 전체 + 유형별 표본)을 클로드 키1(하이쿠·소넷 × low·medium)과 업스테이지(mini·pro × low·medium·high) 10가지 설정으로 한 번씩 부르고, 운영과 같은 검사로 채점합니다. 설정·화면에는 반영하지 않습니다. 운영 키로 나가는 호출입니다.'));
         var bar = el('div', 'display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px');
         var out = el('div', 'font-size:0.78rem;color:#cbd5e1');

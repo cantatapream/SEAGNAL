@@ -35,7 +35,7 @@ async function test(name, fn) {
                 'utf8'
             ),
             start = admin.indexOf('function renderAiForecastSubtab('),
-            end = admin.indexOf('// AI 비서 하위탭 —', start);
+            end = admin.indexOf('// AI 사용량 하위탭 —', start);
         await page.setContent('<div id="host"></div><div id="sheet"></div>');
         await page.evaluate(() => {
             window.requests = [];

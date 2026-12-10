@@ -320,27 +320,27 @@
 
   var ROOMS = {
     원문: {
-      ic: '📁', tag: 'raw/ · 원문 보관실',
+      ic: '<i class="fa-solid fa-folder" aria-hidden="true"></i>', tag: 'raw/ · 원문 보관실',
       desc: '국가법령정보센터 <b>원문 아카이브(불변)</b>입니다. 위키의 재료가 되는 1층. 법률·시행령·시행규칙 전문 + 별표·서식 + 고시(행정규칙)를 법령별로 보관합니다. 누르면 법령별 아코디언 → 계층별 실제 시행일·별표·고시.'
     },
     위키개념: {
-      ic: '📗', tag: 'wiki/concepts/ · 답변 근거실',
+      ic: '<i class="fa-solid fa-book" aria-hidden="true"></i>', tag: 'wiki/concepts/ · 답변 근거실',
       desc: '원문을 엮은 <b>개념 페이지</b>. 챗봇이 실제 답변에 사용하는 핵심 근거(2층). 정의우선·처벌 3축·타법연결을 담습니다. status(승인상태)에 따라 챗봇 인용 여부가 결정됩니다.'
     },
     법령: {
-      ic: '📘', tag: 'wiki/statutes/ · 법령 허브',
+      ic: '<i class="fa-solid fa-book" aria-hidden="true"></i>', tag: 'wiki/statutes/ · 법령 허브',
       desc: '각 법의 <b>허브 페이지</b>(2층). 목차·타법연결 표·처벌 요약을 한 곳에 모아, 그 법의 전체 그림과 다른 법과의 연결을 봅니다. 개념 페이지들의 착지점.'
     },
     비교허브: {
-      ic: '🔀', tag: 'wiki/comparisons/ · 테마 비교실',
+      ic: '<i class="fa-solid fa-shuffle" aria-hidden="true"></i>', tag: 'wiki/comparisons/ · 테마 비교실',
       desc: '여러 법을 <b>하나의 축으로 비교</b>하는 방(신경망 허브). "음주운항 처벌은 법마다 어떻게 다른가" 같은 교차 질문에 답합니다. 톤수·조업형태·지역 조건 컬럼으로 프로필 필터와 연결.'
     },
     '별표·서식': {
-      ic: '📊', tag: 'wiki/annexes/ · 별표·서식실',
+      ic: '<i class="fa-solid fa-table" aria-hidden="true"></i>', tag: 'wiki/annexes/ · 별표·서식실',
       desc: '별표(표·기준)와 별지 서식의 <b>정리본</b>. 원문 이미지/HWP를 표로 정리하고, 서식은 원버튼 다운로드를 제공합니다. 이미지 판독 수치는 ⚠REVIEW로 사람 검증 대기.'
     },
     지식그래프: {
-      ic: '🕸️', tag: 'wiki/graph.json · 신경망',
+      ic: '<i class="fa-solid fa-diagram-project" aria-hidden="true"></i>', tag: 'wiki/graph.json · 신경망',
       desc: '법·개념을 <b>노드</b>, 인용·[[링크]]를 <b>엣지</b>로 본 신경망(그래프층). 챗봇 멀티홉 검색이 이 인접구조를 타고 근거를 확장합니다. 아래 목록은 연결이 많은 법부터 — 관리자는 고립노드·허브결손을 여기서 봅니다.'
     }
   };
@@ -408,11 +408,11 @@
   // ============================================================================
   var ADMIN = {
     초안승인: { n: '…', desc: '사서(AI)가 만든 <b>미승인 초안(draft)</b> 대기실. 순수 정의·절차는 재검증 파이프라인이 자동 승격, 처벌·안전값 포함분은 ⚠수치검증 방에서 사람이 승인해야 canonical이 됩니다.', render: null /* 서버 연동: renderDraftCards */ },
-    피드백: { n: '…', desc: '답변 <b>👍/👎 익명 로그</b>를 모아 원인 분류(triage) 후 관리자에게 올리는 방. 👎가 쌓인 주제 → 위키 보강으로 연결.', render: null /* 서버 연동: renderFeedbackCards */ },
+    피드백: { n: '…', desc: '답변 <b><i class="fa-solid fa-thumbs-up" aria-hidden="true"></i>/<i class="fa-solid fa-thumbs-down" aria-hidden="true"></i> 익명 로그</b>를 모아 원인 분류(triage) 후 관리자에게 올리는 방. <i class="fa-solid fa-thumbs-down" aria-hidden="true"></i>가 쌓인 주제 → 위키 보강으로 연결.', render: null /* 서버 연동: renderFeedbackCards */ },
     새지식후보: { n: '…', desc: '대화 중 <b>새로 알게 된 지식 후보</b>. 공식 출처와 대조 후 관리자가 승인하면 위키에 편입됩니다(환각 방지 게이트).', render: null /* 서버 연동: renderCandidateCards */ },
-    개정검토: { n: '…', desc: '★<b>2026-11-16부터 감지 즉시 자동 승인</b>됩니다 — 새벽 점검이 끝나면 <b>자동 반영 세션</b>이 원문을 받고 위키를 고쳐 <b>PR</b> 을 올리고, 사장님은 그 PR 을 <b>머지</b>합니다(새벽 03:00, 3일에 한 번 개정감지 차례). 아래 설명(승인 버튼·지시문)은 그 이전 방식이며, 이제 승인 버튼은 기각했던 건이나 그 전부터 대기 중이던 건을 승인할 때 씁니다.<br>법률 <b>개정·조문 변경이 감지</b>됐을 때 모아두는 방. 바뀐 조문마다 <b>개정 전 → 개정 후 본문</b>을 펼쳐 볼 수 있고, 우리 원문에 없는 조는 <b>신설</b>로 표시됩니다.<br><b>승인을 누르면</b> ①미리 받아 둔 새 원문이 있는 건은 <b>시행일부터 챗봇 답변이 새 내용으로 바뀝니다</b>(시행일이 이미 지났으면 즉시) ②재수집 대상으로 표시됩니다. <b>서버는 원문 재수집·위키 수정을 직접 하지 않습니다</b> — 저장소에 글을 쓸 수 없어, 자동 반영 세션이 받아서 반영합니다.<br><b>[✓ 전체 승인]</b> 은 대기 중인 건을 한 번에 승인합니다. <b>두 번 눌러야</b> 실행되며, 첫 번째 클릭에서 <b>몇 건이 승인 즉시(또는 시행일부터) 답변이 바뀌는지</b>를 먼저 알려 줍니다. 승인이 끝나면 <b>방금 승인한 전 건을 한 덩어리로 묶은 위키 반영 지시문</b>이 바로 펼쳐집니다.<br><b>[📋 승인분 전체 지시문]</b> 은 그 글을 나중에 다시 뽑을 때 씁니다(개별 카드의 지시문과 별개).', render: null /* 서버 연동: renderAmendCards */ },
+    개정검토: { n: '…', desc: '★<b>2026-11-16부터 감지 즉시 자동 승인</b>됩니다 — 새벽 점검이 끝나면 <b>자동 반영 세션</b>이 원문을 받고 위키를 고쳐 <b>PR</b> 을 올리고, 사장님은 그 PR 을 <b>머지</b>합니다(새벽 03:00, 3일에 한 번 개정감지 차례). 아래 설명(승인 버튼·지시문)은 그 이전 방식이며, 이제 승인 버튼은 기각했던 건이나 그 전부터 대기 중이던 건을 승인할 때 씁니다.<br>법률 <b>개정·조문 변경이 감지</b>됐을 때 모아두는 방. 바뀐 조문마다 <b>개정 전 → 개정 후 본문</b>을 펼쳐 볼 수 있고, 우리 원문에 없는 조는 <b>신설</b>로 표시됩니다.<br><b>승인을 누르면</b> ①미리 받아 둔 새 원문이 있는 건은 <b>시행일부터 챗봇 답변이 새 내용으로 바뀝니다</b>(시행일이 이미 지났으면 즉시) ②재수집 대상으로 표시됩니다. <b>서버는 원문 재수집·위키 수정을 직접 하지 않습니다</b> — 저장소에 글을 쓸 수 없어, 자동 반영 세션이 받아서 반영합니다.<br><b>[✓ 전체 승인]</b> 은 대기 중인 건을 한 번에 승인합니다. <b>두 번 눌러야</b> 실행되며, 첫 번째 클릭에서 <b>몇 건이 승인 즉시(또는 시행일부터) 답변이 바뀌는지</b>를 먼저 알려 줍니다. 승인이 끝나면 <b>방금 승인한 전 건을 한 덩어리로 묶은 위키 반영 지시문</b>이 바로 펼쳐집니다.<br><b>[<i class="fa-solid fa-clipboard-list" aria-hidden="true"></i> 승인분 전체 지시문]</b> 은 그 글을 나중에 다시 뽑을 때 씁니다(개별 카드의 지시문과 별개).', render: null /* 서버 연동: renderAmendCards */ },
     원문신선도: { n: '…', desc: '우리가 받아 둔 <b>법령·고시 원문이 낡았는지</b> <b>새벽 03:00, 3일에 한 번</b>(개정감지 → 원문결손 → 원문신선도 순서로 하루 하나씩) 자동 대조해 모아두는 방(새로 낡은 것이 나오면 자동 반영 세션이 받는다). ★2026-11-20부터 <b>고친 원문이 배포되면 서버가 스스로 한 번 다시 점검</b>해 카드를 닫고 결과를 알림으로 보낸다 — 「지금 점검」을 따로 누르지 않아도 된다. 대상은 <b>행정규칙(고시·훈령) 653건 + 법률·시행령·시행규칙 222건</b>. 원문 머리글의 수집 일련번호와 law.go.kr 현행 일련번호를 기계로 비교한다(2026-08-23에 「위험물 선박운송 기준」이 2016년판으로 남아 있어 <b>이미 삭제된 조문을 현행처럼</b> 설명하던 사고가 있었다). 카드마다 <b>어느 위키를 고쳐야 하는지·무엇을 해야 하는지</b>가 함께 적힌다.', render: null /* 서버 연동: renderFreshCards */ },
-    원문결손: { n: '…', desc: '받아 둔 원문이 <b>낡았는지</b>가 아니라 <b>안이 비었는지</b>를 보는 방. 옆의 「원문신선도」가 판번호를 맞춘다면 이쪽은 <b>내용이 다 딸려왔는지</b>를 센다 — ①조문 <b>목(가·나·다) 누락</b> ②고시 <b>별표·별지 누락</b>. <b>새벽 03:00, 3일에 한 번</b> 자동으로 돈다(개정감지 → 결손 → 신선도 순서로 하루 하나씩 — 셋 다 law.go.kr 을 두드려서 한 밤에 하나만 돌린다). ⚠<b>발췌본은 모자란 것이 정상</b>이라, 카드의 첫 할 일이 "정말 빠진 것인지 먼저 확인한다"이다. ★2026-11-16부터 새로 뜬 카드는 <b>자동 반영 세션</b>이 받아 먼저 확인하고, 정말 빠졌으면 다시 받아 <b>PR</b> 로 올린다(사장님은 머지). 서버가 raw·위키를 직접 고치지는 않는다.', render: null /* 서버 연동: renderMokCards */ },
+    원문결손: { n: '…', desc: '받아 둔 원문이 <b>낡았는지</b>가 아니라 <b>안이 비었는지</b>를 보는 방. 옆의 「원문신선도」가 판번호를 맞춘다면 이쪽은 <b>내용이 다 딸려왔는지</b>를 센다 — ①조문 <b>목(가·나·다) 누락</b> ②고시 <b>별표·별지 누락</b>. <b>새벽 03:00, 3일에 한 번</b> 자동으로 돈다(개정감지 → 결손 → 신선도 순서로 하루 하나씩 — 셋 다 law.go.kr 을 두드려서 한 밤에 하나만 돌린다). <i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i><b>발췌본은 모자란 것이 정상</b>이라, 카드의 첫 할 일이 "정말 빠진 것인지 먼저 확인한다"이다. ★2026-11-16부터 새로 뜬 카드는 <b>자동 반영 세션</b>이 받아 먼저 확인하고, 정말 빠졌으면 다시 받아 <b>PR</b> 로 올린다(사장님은 머지). 서버가 raw·위키를 직접 고치지는 않는다.', render: null /* 서버 연동: renderMokCards */ },
     // 「자동반영」(2026-11-16 사용자 「C로 하자 … 관련 머지 버튼도 앱 내에 반영하여야 해」) — 자동 반영 세션이 올린 PR 과 머지 버튼.
     자동반영: { n: '…', desc: '자동 반영 세션이 위키를 고쳐 올린 <b>PR</b> 을 모아 보는 방입니다. <b>결정 필요가 0건이고 GitHub 검사가 통과하면 서버가 자동으로 머지·배포</b>하고(누를 것 없음), <b>결정 필요가 있거나 자동 머지가 막히면</b> 여기서 내용을 보고 <b>[머지] 버튼</b>을 눌러 주세요(두 번 눌러야 실행). 머지하면 곧바로 배포됩니다. 검사가 실패한 PR 은 버튼이 잠깁니다. 「결정 필요」로 남은 건은 머지해도 손대지 않은 채 남고, 사장님 판단을 기다립니다.' },
     '⚠수치검증': { n: '…', desc: '별표 <b>이미지 판독값(OCR)·조번호 재편</b> 및 처벌·안전수치를 사람이 검증하는 방(가장 급함). 서버 review_queue.md 의 검증 대기 항목을 불러와 승인/반려한다.', render: null /* 서버 연동: renderReviewCards */ }
@@ -442,10 +442,10 @@
           '<div class="nrya-header">' +
             '<div class="nrya-h-row"><div class="nrya-h-mark">AI</div><div><div class="nrya-h-title">AI 챗봇</div><div class="nrya-h-sub">해양법령 지식베이스 관리</div></div></div>' +
             '<div class="nrya-vswitch" id="nryaVswitch">' +
-              '<button class="nrya-active" data-view="rooms">💬 지식 방</button>' +
-              '<button data-view="admin">🛠 관리자 검토 <span class="nrya-vb-badge" id="nryaVbBadge">…</span></button>' +
+              '<button class="nrya-active" data-view="rooms"><i class="fa-solid fa-comments" aria-hidden="true"></i> 지식 방</button>' +
+              '<button data-view="admin"><i class="fa-solid fa-screwdriver-wrench" aria-hidden="true"></i> 관리자 검토 <span class="nrya-vb-badge" id="nryaVbBadge">…</span></button>' +
               // [AI 모델 탭 · 2026-11-02 사용자 요청] 「AI 모델 선택 인터페이스는 지식 방·관리자 검토와 별개로 AI 모델 탭에서」.
-              '<button data-view="models">🤖 AI 모델</button>' +
+              '<button data-view="models"><i class="fa-solid fa-robot" aria-hidden="true"></i> AI 모델</button>' +
             '</div>' +
           '</div>' +
           '<div id="nryaViewRooms">' +
@@ -652,7 +652,7 @@
     });
     if (help) help.innerHTML = (configLoaded ? '' : '<span style="color:#94a3b8">(서버 조회 전 · 기본값 표시) </span>') + (HELP[serverExposure] || HELP.off);
     var auto = document.getElementById('nryaSegAuto');
-    if (auto) auto.innerHTML = exposureNowText() + (serverExposureSched.auto ? ' — 위 버튼으로 바꾸면 다음 전환 시각까지만 유지됩니다(자동 설정은 「🤖 AI 모델」 탭).' : '');
+    if (auto) auto.innerHTML = exposureNowText() + (serverExposureSched.auto ? ' — 위 버튼으로 바꾸면 다음 전환 시각까지만 유지됩니다(자동 설정은 「<i class="fa-solid fa-robot" aria-hidden="true"></i> AI 모델」 탭).' : '');
     paintSchedule();
   }
 
@@ -1089,7 +1089,7 @@
     roomPage[k] = page;
     var seq = ++roomSeq;
     var body = document.getElementById('nryaRoomBody'); if (!body) return;
-    body.innerHTML = '<div class="nrya-list"><div class="nrya-notice-box"><span class="nrya-em">⏳</span>목록을 불러오는 중…</div></div>';
+    body.innerHTML = '<div class="nrya-list"><div class="nrya-notice-box"><span class="nrya-em"><i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i></span>목록을 불러오는 중…</div></div>';
     legalGet('/api/legal/rooms/list?room=' + ROOM_KEY[k] + '&page=' + page).then(function (res) {
       if (res.status === 401 || res.status === 403) return { _denied: true };
       return res.json().catch(function () { return null; });
@@ -1109,7 +1109,7 @@
 
   /** 목록을 못 불러왔을 때의 안내(숫자를 지어내지 않고 사실만 적는다). @param {string} msg @returns {string} */
   function roomErrHTML(msg) {
-    return '<div class="nrya-list"><div class="nrya-notice-box"><span class="nrya-em">⚠</span>' + esc(msg) + '</div></div>';
+    return '<div class="nrya-list"><div class="nrya-notice-box"><span class="nrya-em"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i></span>' + esc(msg) + '</div></div>';
   }
 
   /**
@@ -1121,7 +1121,7 @@
    */
   function paintRoomList(host, k, d) {
     var rows = (d.items || []).map(k === '원문' ? rawRowHTML : function (it) { return listRowHTML(k, it); });
-    host.innerHTML = items(rows.length ? rows : ['<div class="nrya-notice-box"><span class="nrya-em">🔎</span>이 방에 항목이 없습니다.</div>']) +
+    host.innerHTML = items(rows.length ? rows : ['<div class="nrya-notice-box"><span class="nrya-em"><i class="fa-solid fa-inbox" aria-hidden="true"></i></span>이 방에 항목이 없습니다.</div>']) +
       roomPagerHTML(d);
     bindRoomPager(host, k);
     if (k === '원문') bindLawAcc(host);
@@ -1225,7 +1225,7 @@
     var a = ADMIN[k]; var host = document.getElementById('nryaAdminContent'); if (!host) return;
     stopScanGauge();   // 다른 방으로 옮기면 진행률 폴링을 멈춘다(스캔 자체는 서버에서 계속 돈다)
     stopFreshGauge();  // 원문신선도 게이지도 마찬가지(점검 자체는 서버에서 계속 돈다)
-    var intro = '<div class="nrya-intro"><div class="nrya-intro-h"><div class="nrya-intro-ic">🛠</div><div><div class="nrya-intro-name">' + esc(k) + '</div><div class="nrya-intro-tag">관리자 검토 방 · 승인→자동반영</div></div></div><div class="nrya-intro-desc">' + a.desc + '</div></div>';
+    var intro = '<div class="nrya-intro"><div class="nrya-intro-h"><div class="nrya-intro-ic"><i class="fa-solid fa-screwdriver-wrench" aria-hidden="true"></i></div><div><div class="nrya-intro-name">' + esc(k) + '</div><div class="nrya-intro-tag">관리자 검토 방 · 승인→자동반영</div></div></div><div class="nrya-intro-desc">' + a.desc + '</div></div>';
     if (k === '⚠수치검증') {
       host.innerHTML = intro + '<div class="nrya-panel" id="nryaReviewHost" style="padding:6px 0 4px"></div>';
       renderReviewCards(document.getElementById('nryaReviewHost'));
@@ -1310,10 +1310,10 @@
 
     var byls = (d.byls || []).map(function (b) {
       var dl = [];
-      if (b.src) dl.push('<a href="' + esc(b.src) + '" target="_blank" rel="noopener">📄 본문(텍스트)</a>');
-      if (b.hwp) dl.push('<a href="' + esc(b.hwp) + '" data-dl="1">⬇ HWP 원본</a>');
-      if (b.pdf) dl.push('<a href="' + esc(b.pdf) + '" data-dl="1">⬇ PDF</a>');
-      if (b.img) dl.push('<a href="' + esc(b.img) + '" data-dl="1" class="nrya-img">🖼 이미지</a>');
+      if (b.src) dl.push('<a href="' + esc(b.src) + '" target="_blank" rel="noopener"><i class="fa-solid fa-file-lines" aria-hidden="true"></i> 본문(텍스트)</a>');
+      if (b.hwp) dl.push('<a href="' + esc(b.hwp) + '" data-dl="1"><i class="fa-solid fa-download" aria-hidden="true"></i> HWP 원본</a>');
+      if (b.pdf) dl.push('<a href="' + esc(b.pdf) + '" data-dl="1"><i class="fa-solid fa-download" aria-hidden="true"></i> PDF</a>');
+      if (b.img) dl.push('<a href="' + esc(b.img) + '" data-dl="1" class="nrya-img"><i class="fa-solid fa-image" aria-hidden="true"></i> 이미지</a>');
       return '<div class="nrya-byl"><span class="nrya-byl-no">' + esc(b.badge) + '</span><div style="flex:1">' +
         '<div class="nrya-byl-nm">' + esc(b.title || '(제목 확인 안 됨)') + '</div>' +
         (dl.length ? '<div class="nrya-dl">' + dl.join('') + '</div>' : '') + '</div></div>';
@@ -1324,7 +1324,7 @@
       return '<div class="nrya-byl"><span class="nrya-byl-no">고시</span><div style="flex:1">' +
         '<div class="nrya-byl-nm">' + esc(a.title) +
         (a.eff ? '<span class="nrya-file-amd">· 시행 ' + effLabel(a.eff) + '</span>' : '') + '</div>' +
-        '<div class="nrya-dl"><a href="' + esc(a.src) + '" target="_blank" rel="noopener">📄 본문(텍스트)</a></div>' +
+        '<div class="nrya-dl"><a href="' + esc(a.src) + '" target="_blank" rel="noopener"><i class="fa-solid fa-file-lines" aria-hidden="true"></i> 본문(텍스트)</a></div>' +
         '</div></div>';
     }).join('');
 
@@ -1355,7 +1355,7 @@
    * @returns {string}
    */
   function adminLockHTML() {
-    return '<div class="nrya-notice-box"><span class="nrya-em">🔒</span>관리자 로그인 필요' +
+    return '<div class="nrya-notice-box"><span class="nrya-em"><i class="fa-solid fa-lock" aria-hidden="true"></i></span>관리자 로그인 필요' +
       '<br><span style="font-size:11.5px;color:var(--nrya-text-sub)">관리자 모드가 켜져 있어도 인증 토큰이 없거나 만료되면 다시 로그인해야 합니다.</span>' +
       '<div style="margin-top:10px"><button class="nrya-btn-ok" style="padding:8px 18px;border-radius:8px;border:none;font-weight:700;cursor:pointer" ' +
       'onclick="showUnifiedLoginModal(\'ai\',\'AI 챗봇 관리자 로그인\',\'fa-robot\')">다시 로그인</button></div></div>';
@@ -1386,7 +1386,7 @@
   function renderDraftCards(host, page) {
     if (!host) return;
     draftPage = page || draftPage || 1;
-    host.innerHTML = DRAFT_NOTE + '<div class="nrya-notice-box"><span class="nrya-em">⏳</span>초안 목록을 불러오는 중…</div>';
+    host.innerHTML = DRAFT_NOTE + '<div class="nrya-notice-box"><span class="nrya-em"><i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i></span>초안 목록을 불러오는 중…</div>';
     legalGet('/api/legal/drafts?page=' + draftPage + '&per=20').then(function (res) {
       if (res.status === 401 || res.status === 403) {
         host.innerHTML = DRAFT_NOTE + adminLockHTML();
@@ -1396,12 +1396,12 @@
     }).then(function (data) {
       if (data === null) return;
       if (!data || !data.ok) {
-        host.innerHTML = DRAFT_NOTE + '<div class="nrya-notice-box nrya-err"><span class="nrya-em">⚠️</span>' + esc((data && data.error) || '목록을 불러오지 못했습니다.') + '</div>';
+        host.innerHTML = DRAFT_NOTE + '<div class="nrya-notice-box nrya-err"><span class="nrya-em"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i></span>' + esc((data && data.error) || '목록을 불러오지 못했습니다.') + '</div>';
         return;
       }
       var list = data.drafts || [];
       if (!list.length) {
-        host.innerHTML = DRAFT_NOTE + '<div class="nrya-notice-box"><span class="nrya-em">✅</span>대기 중인 초안이 없습니다.</div>';
+        host.innerHTML = DRAFT_NOTE + '<div class="nrya-notice-box"><span class="nrya-em"><i class="fa-solid fa-circle-check" aria-hidden="true"></i></span>대기 중인 초안이 없습니다.</div>';
         return;
       }
       host.innerHTML = DRAFT_NOTE +
@@ -1418,7 +1418,7 @@
         });
       });
     }).catch(function (e) {
-      host.innerHTML = DRAFT_NOTE + '<div class="nrya-notice-box nrya-err"><span class="nrya-em">⚠️</span>네트워크 오류: ' + esc(String(e && e.message || e)) + '</div>';
+      host.innerHTML = DRAFT_NOTE + '<div class="nrya-notice-box nrya-err"><span class="nrya-em"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i></span>네트워크 오류: ' + esc(String(e && e.message || e)) + '</div>';
     });
   }
 
@@ -1446,7 +1446,7 @@
    */
   function cardShell(o) {
     var head = o.headHTML != null ? o.headHTML
-      : (o.badge != null ? '<span class="nrya-rv-id">' + esc(o.badge) + '</span>' : '') +
+      : (o.badgeHtml ? '<span class="nrya-rv-id">' + o.badgeHtml + '</span>' : o.badge != null ? '<span class="nrya-rv-id">' + esc(o.badge) + '</span>' : '') +
         '<div class="nrya-rv-t">' + esc(o.title == null ? '' : o.title) +
           '<small>' + (o.subHTML || '') + '</small></div>' + (o.statusHTML || '');
     return '<div class="nrya-rv' + (o.cls ? ' ' + o.cls : '') + '" ' +
@@ -1471,7 +1471,7 @@
       title: d.topic || d.file,
       subHTML: esc(d.law || '') + (d.penalty ? ' · 처벌·수치 포함' : ''),
       statusHTML: st,
-      bodyHTML: '<button class="nrya-btn-brief nrya-btn-draft" type="button">📄 초안 보기</button>' +
+      bodyHTML: '<button class="nrya-btn-brief nrya-btn-draft" type="button"><i class="fa-solid fa-file-lines" aria-hidden="true"></i> 초안 보기</button>' +
         '<div class="nrya-draft-body nrya-hidden"></div>' +
         '<div class="nrya-inline-err nrya-hidden" style="display:none"></div>',
     });
@@ -1487,31 +1487,31 @@
   function bindDraftCard(card) {
     var btn = card.querySelector('.nrya-btn-draft'); if (!btn) return;
     var box = card.querySelector('.nrya-draft-body');
-    var LABEL = '📄 초안 보기';
+    var LABEL = '<i class="fa-solid fa-file-lines" aria-hidden="true"></i> 초안 보기';
     btn.onclick = function () {
       if (box.dataset.loaded === '1' && !box.classList.contains('nrya-hidden')) {
-        box.classList.add('nrya-hidden'); btn.textContent = LABEL; return;
+        box.classList.add('nrya-hidden'); btn.innerHTML = LABEL; return;
       }
-      if (box.dataset.loaded === '1') { box.classList.remove('nrya-hidden'); btn.textContent = '📄 접기'; return; }
+      if (box.dataset.loaded === '1') { box.classList.remove('nrya-hidden'); btn.innerHTML = '<i class="fa-solid fa-file-lines" aria-hidden="true"></i> 접기'; return; }
       btn.disabled = true; btn.textContent = '여는 중…';
       legalGet('/api/legal/drafts/detail?file=' + encodeURIComponent(card.dataset.file)).then(function (res) {
         return res.json().catch(function () { return { ok: false, error: '응답 파싱 실패' }; });
       }).then(function (d) {
         btn.disabled = false;
-        if (!d || !d.ok) { btn.textContent = LABEL; showCardErr(card, (d && d.error) || '초안을 열지 못했습니다.'); return; }
-        btn.textContent = '📄 접기';
+        if (!d || !d.ok) { btn.innerHTML = LABEL; showCardErr(card, (d && d.error) || '초안을 열지 못했습니다.'); return; }
+        btn.innerHTML = '<i class="fa-solid fa-file-lines" aria-hidden="true"></i> 접기';
         box.dataset.loaded = '1';
         box.classList.remove('nrya-hidden');
         var un = d.unverified || [];
         box.innerHTML =
           (un.length
-            ? '<div class="nrya-draft-sec nrya-draft-un"><div class="nrya-draft-lab">⚠ 사람 검토가 안 끝난 줄 ' + nfmt(un.length) + '줄 — <b>이것이 승인 대상입니다</b></div>' +
+            ? '<div class="nrya-draft-sec nrya-draft-un"><div class="nrya-draft-lab"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> 사람 검토가 안 끝난 줄 ' + nfmt(un.length) + '줄 — <b>이것이 승인 대상입니다</b></div>' +
                 un.map(function (l) { return '<div class="nrya-draft-line">' + esc(l) + '</div>'; }).join('') + '</div>'
-            : '<div class="nrya-draft-sec nrya-draft-ok"><div class="nrya-draft-lab">✅ 사람 검토가 안 끝난 줄이 <b>없습니다</b> — 승격 후보입니다.</div></div>') +
-          '<div class="nrya-draft-sec"><div class="nrya-draft-lab">📖 지금도 그대로 근거로 쓰이는 본문</div>' +
+            : '<div class="nrya-draft-sec nrya-draft-ok"><div class="nrya-draft-lab"><i class="fa-solid fa-circle-check" aria-hidden="true"></i> 사람 검토가 안 끝난 줄이 <b>없습니다</b> — 승격 후보입니다.</div></div>') +
+          '<div class="nrya-draft-sec"><div class="nrya-draft-lab"><i class="fa-solid fa-book-open" aria-hidden="true"></i> 지금도 그대로 근거로 쓰이는 본문</div>' +
             '<pre class="nrya-draft-pre">' + esc(d.kept || '') + '</pre></div>';
       }).catch(function (e) {
-        btn.disabled = false; btn.textContent = LABEL;
+        btn.disabled = false; btn.innerHTML = LABEL;
         showCardErr(card, '네트워크 오류: ' + String(e && e.message || e));
       });
     };
@@ -1520,7 +1520,7 @@
   // ============================================================================
   // ⚠수치검증 — 서버 연동(목록/승인/반려)
   // ============================================================================
-  var DUAL_NOTE = '<div class="nrya-dual-note">⚠ <b>승인 이원화</b>: 처벌·과태료·안전수치·⚠REVIEW 포함 페이지는 <b>사람 승인 필수</b>. 순수 정의/절차 페이지만 AI 자동 승격.</div>';
+  var DUAL_NOTE = '<div class="nrya-dual-note"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> <b>승인 이원화</b>: 처벌·과태료·안전수치·⚠REVIEW 포함 페이지는 <b>사람 승인 필수</b>. 순수 정의/절차 페이지만 AI 자동 승격.</div>';
 
   // 목록 상태(검색·법 필터·페이지). 새로고침해도 사용자가 보던 조건을 잃지 않게 남겨 둔다.
   var reviewState = { list: [], page: 0, law: '', q: '', status: 'pending' };
@@ -1586,7 +1586,7 @@
     var slice = shown.slice(reviewState.page * REVIEW_PAGE_SIZE, (reviewState.page + 1) * REVIEW_PAGE_SIZE);
     host.innerHTML = DUAL_NOTE + reviewToolbarHTML(shown) +
       (slice.length ? slice.map(function (rv, i) { return reviewCardHTML(rv, i === 0); }).join('')
-                    : '<div class="nrya-notice-box"><span class="nrya-em">🔎</span>조건에 맞는 항목이 없습니다.</div>');
+                    : '<div class="nrya-notice-box"><span class="nrya-em"><i class="fa-solid fa-inbox" aria-hidden="true"></i></span>조건에 맞는 항목이 없습니다.</div>');
     host.querySelectorAll('.nrya-rv').forEach(function (card) { bindReviewCard(card); });
 
     var refresh = host.querySelector('.nrya-rv-refresh');
@@ -1638,7 +1638,7 @@
    */
   function renderReviewCards(host) {
     if (!host) return;
-    host.innerHTML = DUAL_NOTE + '<div class="nrya-notice-box"><span class="nrya-em">⏳</span>검증 대기 목록을 불러오는 중…</div>';
+    host.innerHTML = DUAL_NOTE + '<div class="nrya-notice-box"><span class="nrya-em"><i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i></span>검증 대기 목록을 불러오는 중…</div>';
     legalGet('/api/legal/reviews?status=' + encodeURIComponent(reviewState.status)).then(function (res) {
       if (res.status === 401 || res.status === 403) {
         host.innerHTML = DUAL_NOTE + adminLockHTML();
@@ -1648,17 +1648,17 @@
     }).then(function (data) {
       if (data === null) return;
       if (!data || !data.ok) {
-        host.innerHTML = DUAL_NOTE + '<div class="nrya-notice-box nrya-err"><span class="nrya-em">⚠️</span>' + esc((data && data.error) || '목록을 불러오지 못했습니다.') + '</div>';
+        host.innerHTML = DUAL_NOTE + '<div class="nrya-notice-box nrya-err"><span class="nrya-em"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i></span>' + esc((data && data.error) || '목록을 불러오지 못했습니다.') + '</div>';
         return;
       }
       reviewState.list = data.reviews || [];
       if (!reviewState.list.length) {
-        host.innerHTML = DUAL_NOTE + '<div class="nrya-notice-box"><span class="nrya-em">✅</span>검증 대기 항목이 없습니다.</div>';
+        host.innerHTML = DUAL_NOTE + '<div class="nrya-notice-box"><span class="nrya-em"><i class="fa-solid fa-circle-check" aria-hidden="true"></i></span>검증 대기 항목이 없습니다.</div>';
         return;
       }
       paintReviews(host);
     }).catch(function (e) {
-      host.innerHTML = DUAL_NOTE + '<div class="nrya-notice-box nrya-err"><span class="nrya-em">⚠️</span>네트워크 오류: ' + esc(String(e && e.message || e)) + '</div>';
+      host.innerHTML = DUAL_NOTE + '<div class="nrya-notice-box nrya-err"><span class="nrya-em"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i></span>네트워크 오류: ' + esc(String(e && e.message || e)) + '</div>';
     });
   }
 
@@ -1719,19 +1719,19 @@
       : '<span class="nrya-rv-st nrya-wait">대기</span>';
     var triage = fb.triage;
     var triageField = triage
-      ? '<div class="nrya-rv-field"><div class="nrya-rv-flab">🧠 AI 재검토</div><div class="nrya-rv-fval">' + (triage.genuineIssue ? '⚠ 실제 문제 가능성' : '✅ 오해·톤 문제로 판단') + ' · ' + esc(triage.category || '') + '<br>' + esc(triage.note || '') + '</div></div>'
+      ? '<div class="nrya-rv-field"><div class="nrya-rv-flab"><i class="fa-solid fa-brain" aria-hidden="true"></i> AI 재검토</div><div class="nrya-rv-fval">' + (triage.genuineIssue ? '<i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> 실제 문제 가능성' : '<i class="fa-solid fa-circle-check" aria-hidden="true"></i> 오해·톤 문제로 판단') + ' · ' + esc(triage.category || '') + '<br>' + esc(triage.note || '') + '</div></div>'
       : (fb.thumb === 'down' ? '<div class="nrya-rv-field"><div class="nrya-rv-fval">AI 재검토 대기 중…</div></div>' : '');
     var body =
       '<div class="nrya-rv-body">' +
-        '<div class="nrya-rv-field"><div class="nrya-rv-flab">❓ 질문</div><div class="nrya-rv-fval">' + esc(fb.question || '(없음)') + '</div></div>' +
-        '<div class="nrya-rv-field"><div class="nrya-rv-flab">💬 답변 요지</div><div class="nrya-rv-fval">' + esc(fb.answerGist || '(없음)') + '</div></div>' +
-        (fb.reason ? '<div class="nrya-rv-field"><div class="nrya-rv-flab">📝 사유</div><div class="nrya-rv-fval">' + esc(fb.reason) + '</div></div>' : '') +
+        '<div class="nrya-rv-field"><div class="nrya-rv-flab"><i class="fa-solid fa-circle-question" aria-hidden="true"></i> 질문</div><div class="nrya-rv-fval">' + esc(fb.question || '(없음)') + '</div></div>' +
+        '<div class="nrya-rv-field"><div class="nrya-rv-flab"><i class="fa-solid fa-comments" aria-hidden="true"></i> 답변 요지</div><div class="nrya-rv-fval">' + esc(fb.answerGist || '(없음)') + '</div></div>' +
+        (fb.reason ? '<div class="nrya-rv-field"><div class="nrya-rv-flab"><i class="fa-solid fa-pen-to-square" aria-hidden="true"></i> 사유</div><div class="nrya-rv-fval">' + esc(fb.reason) + '</div></div>' : '') +
         triageField +
         (fb.status === 'pending' ? '<div class="nrya-rv-actions"><button class="nrya-btn-ok">✓ 처리완료</button><button class="nrya-btn-no">✗ 무시</button></div>' : '') +
         '<div class="nrya-inline-err nrya-hidden" style="display:none"></div>' +
       '</div>';
     return cardShell({                                  // 겉껍데기는 한 곳에서 찍는다(4-3)
-      id: fb.id, badge: (fb.thumb === 'down' ? '👎' : '👍'),
+      id: fb.id, badgeHtml: (fb.thumb === 'down' ? '<i class="fa-solid fa-thumbs-down" aria-hidden="true"></i>' : '<i class="fa-solid fa-thumbs-up" aria-hidden="true"></i>'),
       title: (fb.question || '').slice(0, 60) || fb.id,
       subHTML: esc(shortTs(fb.ts)), statusHTML: st, bodyHTML: body,
     });
@@ -1744,18 +1744,18 @@
    */
   function renderFeedbackCards(host) {
     if (!host) return;
-    host.innerHTML = '<div class="nrya-notice-box"><span class="nrya-em">⏳</span>피드백 목록을 불러오는 중…</div>';
+    host.innerHTML = '<div class="nrya-notice-box"><span class="nrya-em"><i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i></span>피드백 목록을 불러오는 중…</div>';
     legalGet('/api/legal/feedback?status=pending').then(function (res) {
       if (res.status === 401 || res.status === 403) { host.innerHTML = adminLockHTML(); return null; }
       return res.json().catch(function () { return { ok: false, error: '응답 파싱 실패' }; });
     }).then(function (data) {
       if (data === null) return;
-      if (!data || !data.ok) { host.innerHTML = '<div class="nrya-notice-box nrya-err"><span class="nrya-em">⚠️</span>' + esc((data && data.error) || '목록을 불러오지 못했습니다.') + '</div>'; return; }
+      if (!data || !data.ok) { host.innerHTML = '<div class="nrya-notice-box nrya-err"><span class="nrya-em"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i></span>' + esc((data && data.error) || '목록을 불러오지 못했습니다.') + '</div>'; return; }
       var list = data.feedback || [];
-      if (!list.length) { host.innerHTML = '<div class="nrya-notice-box"><span class="nrya-em">✅</span>대기 중인 피드백이 없습니다.</div>'; return; }
+      if (!list.length) { host.innerHTML = '<div class="nrya-notice-box"><span class="nrya-em"><i class="fa-solid fa-circle-check" aria-hidden="true"></i></span>대기 중인 피드백이 없습니다.</div>'; return; }
       host.innerHTML = '<div style="font-size:11.5px;color:var(--nrya-text-sub);margin:2px 0 8px">총 ' + list.length + '건</div>' + list.map(feedbackCardHTML).join('');
       host.querySelectorAll('.nrya-rv').forEach(function (card) { bindDecideCard(card, '/api/legal/feedback', 'reviewed', 'dismissed', '처리완료', '무시'); });
-    }).catch(function (e) { host.innerHTML = '<div class="nrya-notice-box nrya-err"><span class="nrya-em">⚠️</span>네트워크 오류: ' + esc(String(e && e.message || e)) + '</div>'; });
+    }).catch(function (e) { host.innerHTML = '<div class="nrya-notice-box nrya-err"><span class="nrya-em"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i></span>네트워크 오류: ' + esc(String(e && e.message || e)) + '</div>'; });
   }
 
   /** 새 지식 후보 카드 1건. @param {object} cd - {id,ts,query,laws,files,answerGist,status} @returns {string} */
@@ -1767,15 +1767,15 @@
     var files = (cd.files || []).map(esc).join(', ');
     var body =
       '<div class="nrya-rv-body">' +
-        '<div class="nrya-rv-field"><div class="nrya-rv-flab">❓ 질문</div><div class="nrya-rv-fval">' + esc(cd.query || '(없음)') + '</div></div>' +
-        (laws ? '<div class="nrya-rv-field"><div class="nrya-rv-flab">⚖️ 관련 법</div><div class="nrya-rv-fval">' + laws + '</div></div>' : '') +
-        '<div class="nrya-rv-field"><div class="nrya-rv-flab">💬 답변 요지</div><div class="nrya-rv-fval">' + esc(cd.answerGist || '(없음)') + '</div></div>' +
-        (files ? '<div class="nrya-src-line">📍 원문 파일: ' + files + '</div>' : '') +
+        '<div class="nrya-rv-field"><div class="nrya-rv-flab"><i class="fa-solid fa-circle-question" aria-hidden="true"></i> 질문</div><div class="nrya-rv-fval">' + esc(cd.query || '(없음)') + '</div></div>' +
+        (laws ? '<div class="nrya-rv-field"><div class="nrya-rv-flab"><i class="fa-solid fa-scale-balanced" aria-hidden="true"></i> 관련 법</div><div class="nrya-rv-fval">' + laws + '</div></div>' : '') +
+        '<div class="nrya-rv-field"><div class="nrya-rv-flab"><i class="fa-solid fa-comments" aria-hidden="true"></i> 답변 요지</div><div class="nrya-rv-fval">' + esc(cd.answerGist || '(없음)') + '</div></div>' +
+        (files ? '<div class="nrya-src-line"><i class="fa-solid fa-location-dot" aria-hidden="true"></i> 원문 파일: ' + files + '</div>' : '') +
         (cd.status === 'pending' ? '<div class="nrya-rv-actions"><button class="nrya-btn-ok">✓ 승인(위키 편입 필요)</button><button class="nrya-btn-no">✗ 무시</button></div>' : '') +
         '<div class="nrya-inline-err nrya-hidden" style="display:none"></div>' +
       '</div>';
     return cardShell({                                  // 겉껍데기는 한 곳에서 찍는다(4-3)
-      id: cd.id, badge: '💡',
+      id: cd.id, badgeHtml: '<i class="fa-solid fa-lightbulb" aria-hidden="true"></i>',
       title: (cd.query || '').slice(0, 60) || cd.id,
       subHTML: esc(shortTs(cd.ts)), statusHTML: st, bodyHTML: body,
     });
@@ -1789,18 +1789,18 @@
    */
   function renderCandidateCards(host) {
     if (!host) return;
-    host.innerHTML = '<div class="nrya-notice-box"><span class="nrya-em">⏳</span>새 지식 후보를 불러오는 중…</div>';
+    host.innerHTML = '<div class="nrya-notice-box"><span class="nrya-em"><i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i></span>새 지식 후보를 불러오는 중…</div>';
     legalGet('/api/legal/candidates?status=pending').then(function (res) {
       if (res.status === 401 || res.status === 403) { host.innerHTML = adminLockHTML(); return null; }
       return res.json().catch(function () { return { ok: false, error: '응답 파싱 실패' }; });
     }).then(function (data) {
       if (data === null) return;
-      if (!data || !data.ok) { host.innerHTML = '<div class="nrya-notice-box nrya-err"><span class="nrya-em">⚠️</span>' + esc((data && data.error) || '목록을 불러오지 못했습니다.') + '</div>'; return; }
+      if (!data || !data.ok) { host.innerHTML = '<div class="nrya-notice-box nrya-err"><span class="nrya-em"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i></span>' + esc((data && data.error) || '목록을 불러오지 못했습니다.') + '</div>'; return; }
       var list = data.candidates || [];
-      if (!list.length) { host.innerHTML = '<div class="nrya-notice-box"><span class="nrya-em">✅</span>새 지식 후보가 없습니다.</div>'; return; }
+      if (!list.length) { host.innerHTML = '<div class="nrya-notice-box"><span class="nrya-em"><i class="fa-solid fa-circle-check" aria-hidden="true"></i></span>새 지식 후보가 없습니다.</div>'; return; }
       host.innerHTML = '<div style="font-size:11.5px;color:var(--nrya-text-sub);margin:2px 0 8px">총 ' + list.length + '건</div>' + list.map(candidateCardHTML).join('');
       host.querySelectorAll('.nrya-rv').forEach(function (card) { bindDecideCard(card, '/api/legal/candidates', 'approved', 'dismissed', '승인(편입대기)', '무시'); });
-    }).catch(function (e) { host.innerHTML = '<div class="nrya-notice-box nrya-err"><span class="nrya-em">⚠️</span>네트워크 오류: ' + esc(String(e && e.message || e)) + '</div>'; });
+    }).catch(function (e) { host.innerHTML = '<div class="nrya-notice-box nrya-err"><span class="nrya-em"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i></span>네트워크 오류: ' + esc(String(e && e.message || e)) + '</div>'; });
   }
 
   /**
@@ -1863,7 +1863,7 @@
       return '<div class="nrya-art-side ' + cls + '"><div class="nrya-art-lab">' + esc(lab) + '</div>' +
         '<div class="nrya-art-txt">' + esc(txt) + '</div></div>';
     }
-    var artsHTML = arts.length ? '<div class="nrya-rv-field"><div class="nrya-rv-flab">📝 바뀐 조문 (' + arts.length +
+    var artsHTML = arts.length ? '<div class="nrya-rv-field"><div class="nrya-rv-flab"><i class="fa-solid fa-pen-to-square" aria-hidden="true"></i> 바뀐 조문 (' + arts.length +
       (newCnt ? ' · 신설 ' + newCnt : '') + ')</div><div class="nrya-rv-fval">' +
       arts.map(function (a) {
         var no = '제' + esc(a.조문번호 || '') + '조' + (a.조문가지번호 && a.조문가지번호 !== '0' ? '의' + esc(a.조문가지번호) : '');
@@ -1881,35 +1881,35 @@
       }).join('') + '</div></div>' : '';
     // ★승인 게이트(2026-09-10): 이 항목의 예고본을 이미 받아 뒀으면, 승인이 곧 "답변 전환"이라는 것을 알린다.
     var stg = am.stage || null;
-    var stageHTML = stg ? '<div class="nrya-rv-field"><div class="nrya-rv-flab">📅 미리 받아 둔 새 원문</div><div class="nrya-rv-fval">' +
+    var stageHTML = stg ? '<div class="nrya-rv-field"><div class="nrya-rv-flab"><i class="fa-solid fa-calendar-day" aria-hidden="true"></i> 미리 받아 둔 새 원문</div><div class="nrya-rv-fval">' +
       esc(ymd(stg.date)) + ' 시행 · ' + esc(stg.file || '') +
       (stg.due
         ? ' — <b>시행일이 지났지만 승인 전이라 챗봇은 아직 옛 내용을 답합니다.</b> 승인하면 바로 새 내용으로 바뀝니다.'
         : ' — 승인해 두면 시행일부터 자동으로 새 내용을 답합니다.') +
       '</div></div>' : '';
     var rel = am.related_laws || [];
-    var relHTML = isAdm && rel.length ? '<div class="nrya-rv-field"><div class="nrya-rv-flab">📚 관련 법(본문 인용)</div><div class="nrya-rv-fval">' + rel.map(function (r) { return esc(r.name || r.slug || ''); }).join(' · ') + '</div></div>' : '';
+    var relHTML = isAdm && rel.length ? '<div class="nrya-rv-field"><div class="nrya-rv-flab"><i class="fa-solid fa-book-open" aria-hidden="true"></i> 관련 법(본문 인용)</div><div class="nrya-rv-fval">' + rel.map(function (r) { return esc(r.name || r.slug || ''); }).join(' · ') + '</div></div>' : '';
     var ident = isAdm ? (cur.ID ? 'ID ' + esc(cur.ID) : (am.mst ? 'ID ' + esc(am.mst) : '')) : (cur.MST || am.mst ? 'MST ' + esc(cur.MST || am.mst) : '');
     var link = isAdm
       ? 'https://www.law.go.kr/admRulSc.do?menuId=5&subMenuId=41&query=' + encodeURIComponent(lawName)
       : 'https://www.law.go.kr/lsInfoP.do?lsiSeq=' + encodeURIComponent(cur.MST || am.mst || '') + (cur.시행일자 ? '&efYd=' + encodeURIComponent(cur.시행일자) : '');
     var body =
       '<div class="nrya-rv-body">' +
-        '<div class="nrya-rv-field"><div class="nrya-rv-flab">📌 종류</div><div class="nrya-rv-fval">' + esc(am.kind || '') + (ident ? ' · ' + ident : '') + '</div></div>' +
-        (lines.length ? '<div class="nrya-rv-field"><div class="nrya-rv-flab">🔄 변경</div><div class="nrya-rv-fval">' + lines.join('<br>') + '</div></div>' : '') +
+        '<div class="nrya-rv-field"><div class="nrya-rv-flab"><i class="fa-solid fa-thumbtack" aria-hidden="true"></i> 종류</div><div class="nrya-rv-fval">' + esc(am.kind || '') + (ident ? ' · ' + ident : '') + '</div></div>' +
+        (lines.length ? '<div class="nrya-rv-field"><div class="nrya-rv-flab"><i class="fa-solid fa-rotate" aria-hidden="true"></i> 변경</div><div class="nrya-rv-fval">' + lines.join('<br>') + '</div></div>' : '') +
         stageHTML + artsHTML + relHTML +
-        '<a class="nrya-rv-link" href="' + esc(link) + '" target="_blank" rel="noopener noreferrer">🔗 law.go.kr에서 확인</a>' +
+        '<a class="nrya-rv-link" href="' + esc(link) + '" target="_blank" rel="noopener noreferrer"><i class="fa-solid fa-link" aria-hidden="true"></i> law.go.kr에서 확인</a>' +
         (am.status === 'pending' ? '<div class="nrya-rv-actions"><button class="nrya-btn-ok">✓ 승인(재수집 필요)</button><button class="nrya-btn-no">✗ 무시</button></div>' : '') +
         // ★승인 뒤 위키를 사람이 고쳐야 한다 — 무엇을 어디서 고칠지 적힌 글을 뽑아 준다.
         //   그 글만 복사해 AI 에게 붙여 넣으면 된다(사용자 확정 2026-09-10). 무시한 건은 뽑지 않는다.
         (am.status !== 'dismissed'
-          ? '<button class="nrya-btn-brief" type="button">📋 위키 반영 지시문 만들기</button>' +
+          ? '<button class="nrya-btn-brief" type="button"><i class="fa-solid fa-clipboard-list" aria-hidden="true"></i> 위키 반영 지시문 만들기</button>' +
             '<div class="nrya-brief nrya-hidden"></div>'
           : '') +
         '<div class="nrya-inline-err nrya-hidden" style="display:none"></div>' +
       '</div>';
     return cardShell({                                  // 겉껍데기는 한 곳에서 찍는다(4-3)
-      id: am.id, badge: '📌', title: lawName || am.id,
+      id: am.id, badgeHtml: '<i class="fa-solid fa-thumbtack" aria-hidden="true"></i>', title: lawName || am.id,
       subHTML: esc(shortTs(am.ts)), statusHTML: st, bodyHTML: body,
     });
   }
@@ -1926,23 +1926,23 @@
     var btn = card.querySelector('.nrya-btn-brief'); if (!btn) return;
     var box = card.querySelector('.nrya-brief');
     var id = card.dataset.id;
-    var LABEL = '📋 위키 반영 지시문 만들기';
+    var LABEL = '<i class="fa-solid fa-clipboard-list" aria-hidden="true"></i> 위키 반영 지시문 만들기';
     btn.onclick = function () {
       if (box && !box.classList.contains('nrya-hidden') && box.dataset.loaded === '1') {
-        box.classList.add('nrya-hidden'); btn.textContent = LABEL; return;   // 다시 누르면 접는다
+        box.classList.add('nrya-hidden'); btn.innerHTML = LABEL; return;   // 다시 누르면 접는다
       }
       btn.disabled = true; btn.textContent = '만드는 중…';
       legalGet('/api/legal/amendments/' + encodeURIComponent(id) + '/wiki-brief').then(function (res) {
         return res.json().catch(function () { return { ok: false, error: '응답 파싱 실패' }; });
       }).then(function (d) {
         btn.disabled = false;
-        if (!d || !d.ok) { btn.textContent = LABEL; showCardErr(card, (d && d.error) || '지시문을 만들지 못했습니다.'); return; }
-        btn.textContent = '📋 지시문 접기';
+        if (!d || !d.ok) { btn.innerHTML = LABEL; showCardErr(card, (d && d.error) || '지시문을 만들지 못했습니다.'); return; }
+        btn.innerHTML = '<i class="fa-solid fa-clipboard-list" aria-hidden="true"></i> 지시문 접기';
         renderBriefBox(box, d.text,
           '아래 글을 <b>통째로 복사해 AI에게 붙여 넣으면</b> 위키 반영 작업을 이어서 할 수 있습니다. ' +
           '고칠 위키 후보 <b>' + nfmt((d.pages || []).length) + '쪽</b>이 함께 적혀 있습니다.', '개정검토_지시문');
       }).catch(function (e) {
-        btn.disabled = false; btn.textContent = LABEL;
+        btn.disabled = false; btn.innerHTML = LABEL;
         showCardErr(card, '네트워크 오류: ' + String(e && e.message || e));
       });
     };
@@ -2005,15 +2005,15 @@
     box.dataset.loaded = '1';
     box.classList.remove('nrya-hidden');
     box.innerHTML = '<div class="nrya-brief-help">' + helpHTML + '</div>' +
-      '<div class="nrya-brief-acts"><button type="button" class="nrya-btn-copy">📄 복사</button>' +
+      '<div class="nrya-brief-acts"><button type="button" class="nrya-btn-copy"><i class="fa-solid fa-file-lines" aria-hidden="true"></i> 복사</button>' +
       '<button type="button" class="nrya-btn-selall">전체 선택</button>' +
-      '<button type="button" class="nrya-btn-md">⬇ .md 파일</button></div>' +
+      '<button type="button" class="nrya-btn-md"><i class="fa-solid fa-download" aria-hidden="true"></i> .md 파일</button></div>' +
       '<textarea class="nrya-brief-txt" readonly rows="14"></textarea>';
     var ta = box.querySelector('.nrya-brief-txt');
     ta.value = text || '';
     box.querySelector('.nrya-btn-copy').onclick = function () {
       var b = this;
-      var done = function (ok) { b.textContent = ok ? '✅ 복사됨' : '⚠ 복사 실패 — 전체 선택 후 직접 복사하세요'; setTimeout(function () { b.textContent = '📄 복사'; }, 2500); };
+      var done = function (ok) { b.innerHTML = ok ? '<i class="fa-solid fa-circle-check" aria-hidden="true"></i> 복사됨' : '<i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> 복사 실패 — 전체 선택 후 직접 복사하세요'; setTimeout(function () { b.innerHTML = '<i class="fa-solid fa-file-lines" aria-hidden="true"></i> 복사'; }, 2500); };
       try {
         if (navigator.clipboard && navigator.clipboard.writeText) {
           navigator.clipboard.writeText(ta.value).then(function () { done(true); }, function () { done(false); });
@@ -2029,8 +2029,8 @@
       b.disabled = true; b.textContent = '파일 만드는 중…';
       downloadBriefMd(ta.value, fileName).then(function (r) {
         b.disabled = false;
-        b.textContent = r.ok ? '✅ 받기 시작' : ('⚠ ' + (r.error || '실패'));
-        setTimeout(function () { b.textContent = '⬇ .md 파일'; }, 3000);
+        b.innerHTML = r.ok ? '<i class="fa-solid fa-circle-check" aria-hidden="true"></i> 받기 시작' : ('<i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> ' + esc(r.error || '실패'));
+        setTimeout(function () { b.innerHTML = '<i class="fa-solid fa-download" aria-hidden="true"></i> .md 파일'; }, 3000);
       });
     };
   }
@@ -2054,7 +2054,7 @@
     var box = document.getElementById('nryaAmendAllBrief');
     var err = document.getElementById('nryaAmendScanErr');
     var ALL_LABEL = '✓ 전체 승인';
-    var BRIEF_LABEL = '📋 승인분 전체 지시문';
+    var BRIEF_LABEL = '<i class="fa-solid fa-clipboard-list" aria-hidden="true"></i> 승인분 전체 지시문';
     var armed = null;   // 확인 대기 중인 건수·id (두 번째 클릭에서 쓴다)
 
     function fail(msg) { if (err) { err.classList.remove('nrya-hidden'); err.style.display = 'block'; err.textContent = msg; } }
@@ -2070,7 +2070,7 @@
     function loadBulkBrief(qs, headline) {
       briefBtn.disabled = true; briefBtn.textContent = '만드는 중…';
       return legalGet('/api/legal/amendments/wiki-brief-all' + qs).then(asJson).then(function (d) {
-        briefBtn.disabled = false; briefBtn.textContent = BRIEF_LABEL;
+        briefBtn.disabled = false; briefBtn.innerHTML = BRIEF_LABEL;
         if (d && d._denied) { fail('관리자 로그인 필요'); return; }
         if (!d || !d.ok) { fail((d && d.error) || '지시문을 만들지 못했습니다.'); return; }
         renderBriefBox(box, d.text,
@@ -2081,7 +2081,7 @@
           '고칠 위키 후보는 모두 <b>' + nfmt(d.pages) + '쪽</b>입니다. ' +
           '아래 글을 <b>통째로 복사해 AI에게 붙여 넣으면</b> 위키 반영 작업을 이어서 할 수 있습니다.', '개정검토_승인분_전체지시문');
       }).catch(function (e) {
-        briefBtn.disabled = false; briefBtn.textContent = BRIEF_LABEL;
+        briefBtn.disabled = false; briefBtn.innerHTML = BRIEF_LABEL;
         fail('네트워크 오류: ' + String(e && e.message || e));
       });
     }
@@ -2151,9 +2151,9 @@
    */
   function renderAmendCards(host) {
     if (!host) return;
-    var SCAN_LABEL = '🔍 지금 스캔 (백그라운드 · 완료까지 3~4분)';
+    var SCAN_LABEL = '<i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i> 지금 스캔 (백그라운드 · 완료까지 3~4분)';
     // ⏪따라잡기(3-84): 스캔이 여러 날 실패한 뒤, 그 사이 공포분은 「최근 N일」 창 밖이라 안 보인다 — 60일을 한 번에 본다.
-    var CATCHUP_LABEL = '⏪ 60일 따라잡기';
+    var CATCHUP_LABEL = '<i class="fa-solid fa-backward" aria-hidden="true"></i> 60일 따라잡기';
     //   ⚠`.nrya-btn-brief` 는 width:100% 라 긴 「지금 스캔」 옆에 두면 상자 밖으로 밀려 잘린다(2026-10-07 사장님 「버튼이 안 보인다」 —
     //   폰 폭 390px 실측: 버튼이 342px 에서 시작해 670px 까지, 글자가 통째로 화면 밖). 폭을 풀고 줄이 좁으면 다음 줄로 내린다.
     host.innerHTML = '<div class="nrya-rv-actions" style="margin-bottom:8px;flex-wrap:wrap"><button class="nrya-btn-ok" id="nryaAmendScanBtn" style="flex:1 1 auto;padding:8px 16px">' + SCAN_LABEL + '</button>' +
@@ -2161,7 +2161,7 @@
       // ★일괄 처리 줄(2026-09-10 사용자 요청). 전체 승인은 **누르기 전에 무엇이 벌어지는지 먼저 보여준다**.
       '<div class="nrya-rv-actions" style="margin-bottom:10px">' +
         '<button class="nrya-btn-ok" id="nryaAmendAllBtn" style="flex:1 1 auto;padding:8px 16px;white-space:nowrap">✓ 전체 승인</button>' +
-        '<button class="nrya-btn-brief" id="nryaAmendAllBriefBtn" type="button" style="flex:1 1 auto;margin:0;padding:8px 16px;white-space:nowrap">📋 승인분 전체 지시문</button>' +
+        '<button class="nrya-btn-brief" id="nryaAmendAllBriefBtn" type="button" style="flex:1 1 auto;margin:0;padding:8px 16px;white-space:nowrap"><i class="fa-solid fa-clipboard-list" aria-hidden="true"></i> 승인분 전체 지시문</button>' +
       '</div>' +
       '<div class="nrya-inline-err nrya-hidden" id="nryaAmendScanErr" style="display:none"></div>' +
       '<div class="nrya-gauge nrya-hidden" id="nryaScanGauge"></div>' +
@@ -2184,12 +2184,12 @@
         if (res.status === 401 || res.status === 403) return { _denied: true };
         return res.json().catch(function () { return { ok: false, error: '응답 파싱 실패' }; });
       }).then(function (data) {
-        scanBtn.disabled = false; scanBtn.textContent = SCAN_LABEL;
+        scanBtn.disabled = false; scanBtn.innerHTML = SCAN_LABEL;
         if (data && data._denied) { if (scanErr) { scanErr.style.display = 'block'; scanErr.textContent = '관리자 로그인 필요'; } return; }
         if (!data || !data.ok) { if (scanErr) { scanErr.style.display = 'block'; scanErr.textContent = (data && data.error) || '스캔 실패'; } return; }
         // started:true — 백그라운드에서 계속 진행 중. 게이지 바를 띄우고 2초마다 진행률을 물어본다.
         startScanGauge();
-      }).catch(function (e) { scanBtn.disabled = false; scanBtn.textContent = SCAN_LABEL; if (scanErr) { scanErr.style.display = 'block'; scanErr.textContent = '네트워크 오류: ' + String(e && e.message || e); } });
+      }).catch(function (e) { scanBtn.disabled = false; scanBtn.innerHTML = SCAN_LABEL; if (scanErr) { scanErr.style.display = 'block'; scanErr.textContent = '네트워크 오류: ' + String(e && e.message || e); } });
     }
     loadAmendList();
   }
@@ -2246,18 +2246,18 @@
   function paintGauge(d) {
     var box = document.getElementById('nryaScanGauge'); if (!box) return;
     if (d && d.err) {
-      box.innerHTML = '<div class="nrya-gauge-head"><b>⚠ 스캔 진행률</b></div><div class="nrya-gauge-sub">' + esc(d.err) + '</div>';
+      box.innerHTML = '<div class="nrya-gauge-head"><b><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> 스캔 진행률</b></div><div class="nrya-gauge-sub">' + esc(d.err) + '</div>';
       return;
     }
     var pct = Math.max(0, Math.min(100, Number(d.percent) || 0));
     var finished = d.running === false && d.finishedAt;
     var r = d.result || null;
     var headTxt = finished
-      ? (r ? '✅ 스캔 완료 — 새로 올린 개정 ' + nfmt(r.changed) + '건'
+      ? (r ? '<i class="fa-solid fa-circle-check" aria-hidden="true"></i> 스캔 완료 — 새로 올린 개정 ' + nfmt(r.changed) + '건'
              + (r.filtered ? ' · 우리 법과 무관해 거른 신규 고시 ' + nfmt(r.filtered) + '건' : '')
-             + (r.errors ? ' · ⚠ 탐지 스크립트 오류 있음(서버 로그 확인)' : '')
-           : '✅ 스캔 완료')
-      : '🔄 스캔 중 — ' + pct + '%';
+             + (r.errors ? ' · <i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> 탐지 스크립트 오류 있음(서버 로그 확인)' : '')
+           : '<i class="fa-solid fa-circle-check" aria-hidden="true"></i> 스캔 완료')
+      : '<i class="fa-solid fa-rotate" aria-hidden="true"></i> 스캔 중 — ' + pct + '%';
     var sub = finished
       ? '아래 목록을 방금 새로 그렸습니다.'
       : (d.phase === '법령' ? '1단계: 법령 개정 광역질의'
@@ -2284,7 +2284,7 @@
       return '<div class="nrya-notice-box"><span class="nrya-em">ℹ️</span>아직 이 서버에서 스캔 기록이 없습니다. 새벽 3시(KST)에 3일에 한 번(개정감지 → 원문결손 → 원문신선도 하루 하나씩) 자동으로 돌고, 위 버튼으로 지금 돌릴 수도 있습니다.</div>';
     }
     if (!last.ok) {
-      return '<div class="nrya-notice-box nrya-err"><span class="nrya-em">⚠️</span><b>마지막 스캔이 실패했습니다</b> (' + esc(shortTs(last.finishedAt)) + ')<br>' +
+      return '<div class="nrya-notice-box nrya-err"><span class="nrya-em"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i></span><b>마지막 스캔이 실패했습니다</b> (' + esc(shortTs(last.finishedAt)) + ')<br>' +
         '<span style="font-size:11.5px">사유: ' + esc(last.error || '알 수 없음') + '</span><br>' +
         '<span style="font-size:11.5px;color:var(--nrya-text-sub)">아래 목록이 비어 있어도 <b>"개정이 없다는 뜻이 아닙니다"</b> — 확인을 못 한 것입니다. 위 「지금 스캔」을 다시 눌러 보세요.</span></div>';
     }
@@ -2302,22 +2302,22 @@
   /** renderAmendCards 의 목록 부분만 새로고침(스캔 버튼은 그대로 둔다). */
   function loadAmendList() {
     var listHost = document.getElementById('nryaAmendListHost'); if (!listHost) return;
-    listHost.innerHTML = '<div class="nrya-notice-box"><span class="nrya-em">⏳</span>개정 목록을 불러오는 중…</div>';
+    listHost.innerHTML = '<div class="nrya-notice-box"><span class="nrya-em"><i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i></span>개정 목록을 불러오는 중…</div>';
     legalGet('/api/legal/amendments?status=pending').then(function (res) {
       if (res.status === 401 || res.status === 403) { listHost.innerHTML = adminLockHTML(); return null; }
       return res.json().catch(function () { return { ok: false, error: '응답 파싱 실패' }; });
     }).then(function (data) {
       if (data === null) return;
-      if (!data || !data.ok) { listHost.innerHTML = '<div class="nrya-notice-box nrya-err"><span class="nrya-em">⚠️</span>' + esc((data && data.error) || '목록을 불러오지 못했습니다.') + '</div>'; return; }
+      if (!data || !data.ok) { listHost.innerHTML = '<div class="nrya-notice-box nrya-err"><span class="nrya-em"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i></span>' + esc((data && data.error) || '목록을 불러오지 못했습니다.') + '</div>'; return; }
       var list = data.amendments || [];
       var scanLine = amendLastHTML(data.lastScan || null);
-      if (!list.length) { listHost.innerHTML = scanLine + '<div class="nrya-notice-box"><span class="nrya-em">✅</span>감지된 개정이 없습니다.</div>'; return; }
+      if (!list.length) { listHost.innerHTML = scanLine + '<div class="nrya-notice-box"><span class="nrya-em"><i class="fa-solid fa-circle-check" aria-hidden="true"></i></span>감지된 개정이 없습니다.</div>'; return; }
       listHost.innerHTML = scanLine + '<div style="font-size:11.5px;color:var(--nrya-text-sub);margin:2px 0 8px">총 ' + list.length + '건</div>' + list.map(amendmentCardHTML).join('');
       listHost.querySelectorAll('.nrya-rv').forEach(function (card) {
         bindDecideCard(card, '/api/legal/amendments', 'approved', 'dismissed', '승인(재수집 필요)', '무시');
         bindBriefButton(card);
       });
-    }).catch(function (e) { listHost.innerHTML = '<div class="nrya-notice-box nrya-err"><span class="nrya-em">⚠️</span>네트워크 오류: ' + esc(String(e && e.message || e)) + '</div>'; });
+    }).catch(function (e) { listHost.innerHTML = '<div class="nrya-notice-box nrya-err"><span class="nrya-em"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i></span>네트워크 오류: ' + esc(String(e && e.message || e)) + '</div>'; });
   }
 
   // ============================================================================
@@ -2353,13 +2353,13 @@
       return '<div class="nrya-notice-box"><span class="nrya-em">ℹ️</span>아직 한 번도 점검하지 않았습니다. 새벽 03:00(KST)에 3일에 한 번(하루 하나씩 돌려 가며) 자동으로 돌고, 아래 버튼으로 지금 돌릴 수도 있습니다.</div>';
     }
     if (!last.ok) {
-      return run + '<div class="nrya-notice-box nrya-err"><span class="nrya-em">⚠️</span><b>마지막 점검이 실패했습니다</b> (' + esc(shortTs(last.finishedAt)) + ')<br>' +
+      return run + '<div class="nrya-notice-box nrya-err"><span class="nrya-em"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i></span><b>마지막 점검이 실패했습니다</b> (' + esc(shortTs(last.finishedAt)) + ')<br>' +
         '<span style="font-size:11.5px">사유: ' + esc(last.error || '알 수 없음') + '</span><br>' +
         '<span style="font-size:11.5px;color:var(--nrya-text-sub)">아래 목록이 비어 있어도 <b>"낡은 원문이 없다"는 뜻이 아닙니다</b> — 확인을 못 한 것입니다.</span></div>';
     }
     // 한쪽(행정규칙/법령)만 실패했으면 숫자만 보여주고 넘기면 안 된다 — 무엇을 못 봤는지 밝힌다.
     var partial = last.partialError
-      ? '<div class="nrya-notice-box nrya-err" style="margin-bottom:8px"><span class="nrya-em">⚠️</span><b>일부 점검이 실패했습니다</b><br><span style="font-size:11.5px">' + esc(last.partialError) + '<br>그 부분은 <b>확인하지 못한 것</b>이지 "이상 없음"이 아닙니다.</span></div>'
+      ? '<div class="nrya-notice-box nrya-err" style="margin-bottom:8px"><span class="nrya-em"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i></span><b>일부 점검이 실패했습니다</b><br><span style="font-size:11.5px">' + esc(last.partialError) + '<br>그 부분은 <b>확인하지 못한 것</b>이지 "이상 없음"이 아닙니다.</span></div>'
       : '';
     return partial + '<div style="font-size:11.5px;color:var(--nrya-text-sub);margin:2px 0 8px">' +
       '마지막 점검 ' + esc(shortTs(last.finishedAt)) + ' · ' + (last.checked || 0) + '건 대조 · 낡은 원문 ' + (last.stale || 0) + '건' +
@@ -2376,7 +2376,7 @@
           '<b>이름불일치</b>: 우리 파일 제목과 국가법령정보센터 공식 이름이 달라 찾지 못한 것입니다. 2026-08-27부터는 이런 경우 <b>이름이 비슷한 현행을 후보로 찾아 아래 목록에 함께 띄웁니다</b>(그 행은 "이름 바뀜 의심"으로 표시됩니다). 비슷하다고 기계가 임의로 이어 붙이지는 않습니다 — 다른 기관·다른 단지 고시가 검색 상위로 나오는 일이 있어 잘못 짝지을 위험이 큽니다. 후보가 하나도 없을 때만 여기 "확인하지 못한 것"으로 남습니다.<br>' +
           '<b>응답없음</b>: 조회가 실패한 것이니 다음 점검 때 다시 확인됩니다.</span></div>' +
           (last.repealed
-            ? '<div class="nrya-notice-box nrya-err" style="margin:0 0 8px"><span class="nrya-em">🚨</span>' +
+            ? '<div class="nrya-notice-box nrya-err" style="margin:0 0 8px"><span class="nrya-em"><i class="fa-solid fa-circle-exclamation" aria-hidden="true"></i></span>' +
               '<b>폐지 가능 ' + last.repealed + '건</b> — 본문은 열리는데 <b>현행 목록에는 없습니다.</b><br>' +
               '<span style="font-size:11.5px;color:var(--nrya-text-sub)">구버전과는 다른 문제입니다. 구버전은 새 판으로 갈면 되지만, 폐지된 것을 현행처럼 들고 있으면 <b>없어진 규정을 살아 있는 것처럼 안내</b>하게 됩니다. 사람이 확인해야 합니다.</span></div>'
             : '')
@@ -2399,7 +2399,7 @@
     var m = u.match(/^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/(\d+)$/);
     if (!m || (it.status || 'pending') !== 'pending') return '';
     var merged = it.inPrState === 'merged';   // 머지 없이 닫힌 PR 은 서버가 아예 안 붙인다(routes/legal.js withInPr)
-    return '<div class="nrya-notice-box" style="margin:0 0 8px"><span class="nrya-em">' + (merged ? '✅' : '⏳') + '</span>' +
+    return '<div class="nrya-notice-box" style="margin:0 0 8px"><span class="nrya-em">' + (merged ? '<i class="fa-solid fa-circle-check" aria-hidden="true"></i>' : '<i class="fa-solid fa-hourglass-half" aria-hidden="true"></i>') + '</span>' +
       '<b>자동 반영이 이미 처리했습니다 — PR #' + m[1] + (merged ? ' 머지됨' : ' 머지 대기') + '</b><br>' +
       '<span style="font-size:11.5px">' + (merged ? '배포된 뒤 다음 정기 점검에서 이 카드가 저절로 닫힙니다. ' : 'PR 이 머지·배포된 뒤 다음 정기 점검에서 이 카드가 저절로 닫힙니다. ') +
       '<a href="' + esc(u) + '" target="_blank" rel="noopener">PR 보기</a></span></div>';
@@ -2419,7 +2419,7 @@
       : 'https://www.law.go.kr/admRulSc.do?menuId=5&query=' + encodeURIComponent(it.title || '');
     // 시행예정 판이 있으면 알려 준다 — **결함이 아니라 "곧 이렇게 바뀐다"는 예고다.**
     var pend = (it.pending || []).length
-      ? '<div class="nrya-rv-field"><div class="nrya-rv-flab">📅 시행예정</div><div class="nrya-rv-fval">' +
+      ? '<div class="nrya-rv-field"><div class="nrya-rv-flab"><i class="fa-solid fa-calendar-day" aria-hidden="true"></i> 시행예정</div><div class="nrya-rv-fval">' +
           it.pending.map(function (x) { return esc(x.issued) + ' 시행 (공포 ' + esc(x.no || '?') + ')'; }).join('<br>') +
           '<br><span style="font-size:11.5px;color:var(--nrya-text-sub)">아직 시행 전이라 지금 고칠 것은 아닙니다. 시행일에 맞춰 다시 받으면 됩니다.</span></div></div>'
       : '';
@@ -2427,7 +2427,7 @@
     //   같은 이름의 현행이 없어 현행 일련번호를 못 짚는 경우다. 후보는 **판정이 아니다.**
     var cands = it.rename_candidates || [];
     var candHTML = cands.length
-      ? '<div class="nrya-rv-field"><div class="nrya-rv-flab">🔎 이름이 바뀐 것 같은 현행 후보</div><div class="nrya-rv-fval">' +
+      ? '<div class="nrya-rv-field"><div class="nrya-rv-flab"><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i> 이름이 바뀐 것 같은 현행 후보</div><div class="nrya-rv-fval">' +
           '<ul style="margin:4px 0 0;padding-left:18px">' + cands.map(function (c) {
             return '<li style="margin:2px 0">「' + esc(c.name) + '」<br>' +
               '<span style="font-size:11.5px;color:var(--nrya-text-sub)">일련 ' + esc(c.serial) +
@@ -2448,15 +2448,15 @@
     //   관리자는 "아까 처리했는데 왜 또?"로 읽고 같은 판단을 반복하게 된다.
     //   (닫힌 카드에는 띄우지 않는다 — 점검이 자동으로 닫은 카드도 옛 재등장 횟수를 기록으로 갖고 있다, 2026-11-03)
     var reopen = (it.reopen_count || 0) > 0 && (it.status || 'pending') === 'pending'
-      ? '<div class="nrya-notice-box nrya-err" style="margin:0 0 8px"><span class="nrya-em">🔁</span>' +
+      ? '<div class="nrya-notice-box nrya-err" style="margin:0 0 8px"><span class="nrya-em"><i class="fa-solid fa-rotate" aria-hidden="true"></i></span>' +
           '<b>다시 뜬 카드입니다(' + it.reopen_count + '번째)</b><br>' +
           '<span style="font-size:11.5px">' + esc(it.reopen_reason || '이번 점검에서도 구버전으로 나왔습니다.') +
           '<br>원문을 실제로 다시 받으면 다음 점검에서 사라집니다.</span></div>'
       : '';
     var body =
       '<div class="nrya-rv-body">' + inPrHTML(it) + reopen +
-        '<div class="nrya-rv-field"><div class="nrya-rv-flab">📚 계열</div><div class="nrya-rv-fval">' + esc(tier) + '</div></div>' +
-        '<div class="nrya-rv-field"><div class="nrya-rv-flab">🔢 어떻게 낡았나</div><div class="nrya-rv-fval">' +
+        '<div class="nrya-rv-field"><div class="nrya-rv-flab"><i class="fa-solid fa-book-open" aria-hidden="true"></i> 계열</div><div class="nrya-rv-fval">' + esc(tier) + '</div></div>' +
+        '<div class="nrya-rv-field"><div class="nrya-rv-flab"><i class="fa-solid fa-hashtag" aria-hidden="true"></i> 어떻게 낡았나</div><div class="nrya-rv-fval">' +
           (cands.length
             ? (isOrdin ? '우리 파일 시행일 <b>' + esc(it.file_eff || '?') + '</b>' : '우리가 가진 일련번호 <b>' + esc(held || '?') + '</b>') +
               '. 이 이름으로는 <b>현행 목록에서 못 찾았습니다</b> — 이름이 바뀌었을 수 있습니다(아래 후보 참고).'
@@ -2467,16 +2467,16 @@
               (cur.issued ? '<br>현행 발령일자 ' + esc(cur.issued) + (cur.no ? ' · 발령번호 ' + esc(cur.no) : '') : '')) +
         '</div></div>' +
         candHTML +
-        '<div class="nrya-rv-field"><div class="nrya-rv-flab">🛠 해야 할 일</div><div class="nrya-rv-fval">' + actions + '</div></div>' +
-        '<div class="nrya-rv-field"><div class="nrya-rv-flab">📄 고쳐야 할 위키 (' + ((it.wiki_pages || []).length) + ')</div><div class="nrya-rv-fval">' + wiki + '</div></div>' +
+        '<div class="nrya-rv-field"><div class="nrya-rv-flab"><i class="fa-solid fa-screwdriver-wrench" aria-hidden="true"></i> 해야 할 일</div><div class="nrya-rv-fval">' + actions + '</div></div>' +
+        '<div class="nrya-rv-field"><div class="nrya-rv-flab"><i class="fa-solid fa-file-lines" aria-hidden="true"></i> 고쳐야 할 위키 (' + ((it.wiki_pages || []).length) + ')</div><div class="nrya-rv-fval">' + wiki + '</div></div>' +
         pend +
-        '<div class="nrya-rv-field"><div class="nrya-rv-flab">📁 낡은 원문 파일</div><div class="nrya-rv-fval"><code style="font-size:11px">' + esc((it.files || []).join(' · ') || '(없음)') + '</code></div></div>' +
-        '<a class="nrya-rv-link" href="' + esc(link) + '" target="_blank" rel="noopener noreferrer">🔗 law.go.kr에서 현행본 확인</a>' +
+        '<div class="nrya-rv-field"><div class="nrya-rv-flab"><i class="fa-solid fa-folder" aria-hidden="true"></i> 낡은 원문 파일</div><div class="nrya-rv-fval"><code style="font-size:11px">' + esc((it.files || []).join(' · ') || '(없음)') + '</code></div></div>' +
+        '<a class="nrya-rv-link" href="' + esc(link) + '" target="_blank" rel="noopener noreferrer"><i class="fa-solid fa-link" aria-hidden="true"></i> law.go.kr에서 현행본 확인</a>' +
         (((it.status || 'pending') === 'pending') ? '<div class="nrya-rv-actions"><button class="nrya-btn-ok">✓ 처리완료</button><button class="nrya-btn-no">✗ 해당없음</button></div>' : '') +
         '<div class="nrya-inline-err nrya-hidden" style="display:none"></div>' +
       '</div>';
     return cardShell({                                  // 겉껍데기는 한 곳에서 찍는다(4-3)
-      id: it.id, badge: '🕰', title: it.title || it.id,
+      id: it.id, badgeHtml: '<i class="fa-solid fa-clock" aria-hidden="true"></i>', title: it.title || it.id,
       subHTML: esc(shortTs(it.ts)), statusHTML: st, bodyHTML: body,
     });
   }
@@ -2488,7 +2488,7 @@
    */
   function renderFreshCards(host) {
     if (!host) return;
-    var SCAN_LABEL = '🔍 지금 점검 (백그라운드 · 완료까지 30~40분)';
+    var SCAN_LABEL = '<i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i> 지금 점검 (백그라운드 · 완료까지 30~40분)';
     host.innerHTML = '<div class="nrya-rv-actions" style="margin-bottom:10px"><button class="nrya-btn-ok" id="nryaFreshScanBtn" style="flex:0 0 auto;padding:8px 16px">' + SCAN_LABEL + '</button></div>' +
       '<div class="nrya-inline-err nrya-hidden" id="nryaFreshScanErr" style="display:none"></div>' +
       '<div class="nrya-gauge nrya-hidden" id="nryaFreshGauge"></div>' +
@@ -2506,7 +2506,7 @@
         if (res.status === 401 || res.status === 403) return { _denied: true };
         return res.json().catch(function () { return { ok: false, error: '응답 파싱 실패' }; });
       }).then(function (data) {
-        scanBtn.disabled = false; scanBtn.textContent = SCAN_LABEL;
+        scanBtn.disabled = false; scanBtn.innerHTML = SCAN_LABEL;
         if (data && data._denied) { if (scanErr) { scanErr.style.display = 'block'; scanErr.textContent = '관리자 로그인 필요'; } return; }
         if (!data || !data.ok) {
           if (scanErr) { scanErr.style.display = 'block'; scanErr.textContent = (data && data.error) || '점검 시작 실패'; }
@@ -2515,7 +2515,7 @@
         }
         // started:true — 백그라운드에서 계속 진행 중. 게이지를 띄우고 2초마다 진행률을 물어본다(2026-11-03 사장님 요청).
         startFreshGauge();
-      }).catch(function (e) { scanBtn.disabled = false; scanBtn.textContent = SCAN_LABEL; if (scanErr) { scanErr.style.display = 'block'; scanErr.textContent = '네트워크 오류: ' + String(e && e.message || e); } });
+      }).catch(function (e) { scanBtn.disabled = false; scanBtn.innerHTML = SCAN_LABEL; if (scanErr) { scanErr.style.display = 'block'; scanErr.textContent = '네트워크 오류: ' + String(e && e.message || e); } });
     };
     loadFreshList();
   }
@@ -2567,25 +2567,25 @@
     var box = document.getElementById('nryaFreshGauge'); if (!box) return;
     var btn = document.getElementById('nryaFreshScanBtn');
     if (d && d.err) {
-      box.innerHTML = '<div class="nrya-gauge-head"><b>⚠ 점검 진행률</b></div><div class="nrya-gauge-sub">' + esc(d.err) + '</div>';
+      box.innerHTML = '<div class="nrya-gauge-head"><b><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> 점검 진행률</b></div><div class="nrya-gauge-sub">' + esc(d.err) + '</div>';
       return;
     }
     var finished = d.running === false && d.finishedAt;
-    if (btn) { btn.disabled = !finished; if (!finished) btn.textContent = '점검 진행 중…'; else btn.textContent = '🔍 지금 점검 (백그라운드 · 완료까지 30~40분)'; }
+    if (btn) { btn.disabled = !finished; if (!finished) btn.textContent = '점검 진행 중…'; else btn.innerHTML = '<i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i> 지금 점검 (백그라운드 · 완료까지 30~40분)'; }
     var pct = Math.max(0, Math.min(100, Number(d.percent) || 0));
     var r = d.result || null;
     var headTxt = finished
       ? (r && r.ok
-          ? '✅ 점검 완료 — 낡은 원문 ' + nfmt(r.stale || 0) + '건' +
+          ? '<i class="fa-solid fa-circle-check" aria-hidden="true"></i> 점검 완료 — 낡은 원문 ' + nfmt(r.stale || 0) + '건' +
             ' · 새 카드 ' + nfmt(r.added || 0) + '건' +
             (r.reopened ? ' · 다시 뜬 카드 ' + nfmt(r.reopened) + '건' : '') +
             (r.autoClosed ? ' · 현행 확인돼 자동으로 닫은 카드 ' + nfmt(r.autoClosed) + '건' : '') +
-            (r.partialError ? ' · ⚠ 일부 실패(아래 「마지막 점검」 참고)' : '')
-          : '⚠ 점검 실패 — 아래 「마지막 점검」에 사유가 있습니다')
-      : '🔄 점검 중 — ' + pct + '%';
+            (r.partialError ? ' · <i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> 일부 실패(아래 「마지막 점검」 참고)' : '')
+          : '<i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> 점검 실패 — 아래 「마지막 점검」에 사유가 있습니다')
+      : '<i class="fa-solid fa-rotate" aria-hidden="true"></i> 점검 중 — ' + pct + '%';
     var steps = d.steps || [];
     var n = 0; steps.forEach(function (s, i) { if (s.name === d.step) n = i + 1; });
-    var mark = { '대기': '·', '진행': '⏳', '끝': '✓', '실패': '✗', '건너뜀': '–' };
+    var mark = { '대기': '·', '진행': '<i class="fa-solid fa-hourglass-half" aria-hidden="true"></i>', '끝': '✓', '실패': '✗', '건너뜀': '–' };
     var stepLine = steps.map(function (s, i) {
       var cnt = s.total ? ' ' + (s.state === '진행' ? nfmt(s.done) + '/' : '') + nfmt(s.total) + '건' : '';
       var txt = (mark[s.state] || '') + ' ' + (i + 1) + '. ' + esc(s.name) + cnt;
@@ -2604,25 +2604,25 @@
   /** renderFreshCards 의 목록 부분만 새로고침(점검 버튼은 그대로 둔다). */
   function loadFreshList() {
     var listHost = document.getElementById('nryaFreshListHost'); if (!listHost) return;
-    listHost.innerHTML = '<div class="nrya-notice-box"><span class="nrya-em">⏳</span>목록을 불러오는 중…</div>';
+    listHost.innerHTML = '<div class="nrya-notice-box"><span class="nrya-em"><i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i></span>목록을 불러오는 중…</div>';
     legalGet('/api/legal/freshness?status=pending').then(function (res) {
       if (res.status === 401 || res.status === 403) { listHost.innerHTML = adminLockHTML(); return null; }
       return res.json().catch(function () { return { ok: false, error: '응답 파싱 실패' }; });
     }).then(function (data) {
       if (data === null) return;
-      if (!data || !data.ok) { listHost.innerHTML = '<div class="nrya-notice-box nrya-err"><span class="nrya-em">⚠️</span>' + esc((data && data.error) || '목록을 불러오지 못했습니다.') + '</div>'; return; }
+      if (!data || !data.ok) { listHost.innerHTML = '<div class="nrya-notice-box nrya-err"><span class="nrya-em"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i></span>' + esc((data && data.error) || '목록을 불러오지 못했습니다.') + '</div>'; return; }
       var head = freshLastHTML(data.last);
       var list = data.items || [];
       if (!list.length) {
         // 점검이 실패했으면 "이상 없음"이라고 쓰지 않는다 — freshLastHTML 이 그 사정을 위에 적어 준다.
         var okMsg = (data.last && data.last.ok && !freshNothingVerified(data.last))
-          ? '<div class="nrya-notice-box"><span class="nrya-em">✅</span>낡은 원문이 없습니다.</div>'
+          ? '<div class="nrya-notice-box"><span class="nrya-em"><i class="fa-solid fa-circle-check" aria-hidden="true"></i></span>낡은 원문이 없습니다.</div>'
           : '';
         listHost.innerHTML = head + okMsg; return;
       }
       listHost.innerHTML = head + '<div style="font-size:11.5px;color:var(--nrya-text-sub);margin:2px 0 8px">처리 대기 ' + list.length + '건</div>' + list.map(freshnessCardHTML).join('');
       listHost.querySelectorAll('.nrya-rv').forEach(function (card) { bindDecideCard(card, '/api/legal/freshness', 'done', 'dismissed', '처리완료', '해당없음'); });
-    }).catch(function (e) { listHost.innerHTML = '<div class="nrya-notice-box nrya-err"><span class="nrya-em">⚠️</span>네트워크 오류: ' + esc(String(e && e.message || e)) + '</div>'; });
+    }).catch(function (e) { listHost.innerHTML = '<div class="nrya-notice-box nrya-err"><span class="nrya-em"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i></span>네트워크 오류: ' + esc(String(e && e.message || e)) + '</div>'; });
   }
 
   // ── 원문결손 — 서버 연동. 새벽 03:00 하루 하나씩 돌려 가는 점검 결과(조문 목 누락 · 고시 별표 누락)를 보여주고,
@@ -2640,7 +2640,7 @@
    */
   function mokRunningHTML(running) {
     if (!running) return '';
-    return '<div class="nrya-notice-box" style="margin-bottom:8px"><span class="nrya-em">⏳</span>' +
+    return '<div class="nrya-notice-box" style="margin-bottom:8px"><span class="nrya-em"><i class="fa-solid fa-hourglass-half" aria-hidden="true"></i></span>' +
       '<b>지금 점검이 돌고 있습니다</b> — ' + esc(shortTs(running.startedAt)) + ' 시작 · 지금 <b>' + esc(running.phase || '') + '</b> 단계' +
       '<br><span style="font-size:11.5px">조문 목(20~40분) → 고시 별표(약 30분) 순서라 다 끝나려면 보통 <b>40~70분</b> 걸립니다. ' +
       '<b>아래는 지난 점검 결과</b>이고, 끝나면 새 결과로 바뀝니다.</span></div>';
@@ -2654,13 +2654,13 @@
       return '<div class="nrya-notice-box"><span class="nrya-em">ℹ️</span>아직 한 번도 점검하지 않았습니다. <b>새벽 03:00</b>(KST)에 3일에 한 번(하루 하나씩 돌려 가며) 자동으로 돌고, 아래 버튼으로 지금 돌릴 수도 있습니다.</div>';
     }
     if (!last.ok) {
-      return '<div class="nrya-notice-box nrya-err"><span class="nrya-em">⚠️</span><b>마지막 점검이 실패했습니다</b> (' + esc(shortTs(last.finishedAt)) + ')<br>' +
+      return '<div class="nrya-notice-box nrya-err"><span class="nrya-em"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i></span><b>마지막 점검이 실패했습니다</b> (' + esc(shortTs(last.finishedAt)) + ')<br>' +
         '<span style="font-size:11.5px">사유: ' + esc(last.error || '알 수 없음') + '</span><br>' +
         '<span style="font-size:11.5px;color:var(--nrya-text-sub)">아래 목록이 비어 있어도 <b>"빠진 것이 없다는 뜻이 아닙니다"</b> — 확인을 못 한 것입니다.</span></div>';
     }
     // ★실패 문구에 **언제 점검의 것인지**를 붙인다(3-90) — 날짜 없이 traceback 만 있으면 지금 일로 읽힌다.
     var partial = last.partialError
-      ? '<div class="nrya-notice-box nrya-err" style="margin-bottom:8px"><span class="nrya-em">⚠️</span><b>' +
+      ? '<div class="nrya-notice-box nrya-err" style="margin-bottom:8px"><span class="nrya-em"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i></span><b>' +
           (running ? '지난 점검' : '마지막 점검') + '(' + esc(shortTs(last.finishedAt)) + ')에서 일부가 실패했습니다</b><br><span style="font-size:11.5px">' + esc(last.partialError) + '<br>그 부분은 <b>확인하지 못한 것</b>이지 "이상 없음"이 아닙니다.</span></div>'
       : '';
     var unk = (last.no_answer || 0);
@@ -2689,22 +2689,22 @@
       : it.status === 'dismissed' ? '<span class="nrya-rv-st nrya-rej">✗ 해당없음</span>'
       : '<span class="nrya-rv-st nrya-warn">' + esc(it.kind || '누락') + '</span>';
     var cnt = (it.api_count !== '' && it.api_count != null)
-      ? '<div class="nrya-rv-field"><div class="nrya-rv-flab">🔢 원본 / 우리</div><div class="nrya-rv-fval">' +
+      ? '<div class="nrya-rv-field"><div class="nrya-rv-flab"><i class="fa-solid fa-hashtag" aria-hidden="true"></i> 원본 / 우리</div><div class="nrya-rv-fval">' +
           esc(String(it.api_count)) + '개 / ' + esc(String(it.raw_count)) + '개' +
           (it.missing ? ' <b>(' + esc(String(it.missing)) + '개 모자람)</b>' : '') + '</div></div>'
       : '';
-    var mst = it.mst ? '<div class="nrya-rv-field"><div class="nrya-rv-flab">🆔 MST</div><div class="nrya-rv-fval">' + esc(it.mst) + '</div></div>' : '';
+    var mst = it.mst ? '<div class="nrya-rv-field"><div class="nrya-rv-flab"><i class="fa-solid fa-id-card" aria-hidden="true"></i> MST</div><div class="nrya-rv-fval">' + esc(it.mst) + '</div></div>' : '';
     var spots = (it.spots || []).length
-      ? '<div class="nrya-rv-field"><div class="nrya-rv-flab">📍 어디가 빈가</div><div class="nrya-rv-fval"><ul style="margin:4px 0 0;padding-left:18px">' +
+      ? '<div class="nrya-rv-field"><div class="nrya-rv-flab"><i class="fa-solid fa-location-dot" aria-hidden="true"></i> 어디가 빈가</div><div class="nrya-rv-fval"><ul style="margin:4px 0 0;padding-left:18px">' +
           it.spots.slice(0, 10).map(function (x) { return '<li style="margin:2px 0">' + esc(x) + '</li>'; }).join('') +
           '</ul>' + (it.spots.length > 10 ? '<span style="font-size:11.5px;color:var(--nrya-text-sub)">… 외 ' + (it.spots.length - 10) + '곳</span>' : '') + '</div></div>'
       : '';
     var files = (it.files || []).length
-      ? '<div class="nrya-rv-field"><div class="nrya-rv-flab">📄 우리 원문</div><div class="nrya-rv-fval"><code style="font-size:11px">' +
+      ? '<div class="nrya-rv-field"><div class="nrya-rv-flab"><i class="fa-solid fa-file-lines" aria-hidden="true"></i> 우리 원문</div><div class="nrya-rv-fval"><code style="font-size:11px">' +
           it.files.map(esc).join('</code><br><code style="font-size:11px">') + '</code></div></div>'
       : '';
     var acts = (it.actions || []).length
-      ? '<div class="nrya-rv-field"><div class="nrya-rv-flab">🛠 할 일</div><div class="nrya-rv-fval"><ol style="margin:4px 0 0;padding-left:18px">' +
+      ? '<div class="nrya-rv-field"><div class="nrya-rv-flab"><i class="fa-solid fa-screwdriver-wrench" aria-hidden="true"></i> 할 일</div><div class="nrya-rv-fval"><ol style="margin:4px 0 0;padding-left:18px">' +
           it.actions.map(function (a) { return '<li style="margin:3px 0">' + a + '</li>'; }).join('') + '</ol></div></div>'
       : '';
     var re = it.reopen_reason
@@ -2729,12 +2729,13 @@
   //   이 저장소 claude/ 가지·확인한 커밋만) — 이 화면은 결과를 보여 주고 버튼만 건넨다.
   //   [연계] → GET /api/legal/autorun/prs · POST /api/legal/autorun/prs/:n/merge(관리자 토큰) · services/nariya_pr_merge.js
   var AUTORUN_ST = {
-    needs_human: ['nrya-warn', '🖐 머지 버튼 필요'], waiting: ['', '⏳ 검사 기다림 → 통과하면 자동 머지'],
-    failed_checks: ['nrya-rej', '❌ 검사 실패(머지 잠김)'], merged: ['nrya-done', '✅ 머지됨'], closed: ['nrya-rej', '닫힘'],
-    conflict_fixing: ['nrya-warn', '🔧 충돌 — 자동 반영 세션이 푸는 중'],   // 2026-11-18 사용자 「자동으로 세션이 해결」 — 풀리면 검사 뒤 알림
+    needs_human: ['nrya-warn', '<i class="fa-solid fa-hand" aria-hidden="true"></i> 머지 버튼 필요'], waiting: ['', '<i class="fa-solid fa-hourglass-half" aria-hidden="true"></i> 검사 기다림 → 통과하면 자동 머지'],
+    failed_checks: ['nrya-rej', '<i class="fa-solid fa-circle-xmark" aria-hidden="true"></i> 검사 실패(머지 잠김)'], merged: ['nrya-done', '<i class="fa-solid fa-circle-check" aria-hidden="true"></i> 머지됨'], closed: ['nrya-rej', '닫힘'],
+    conflict_fixing: ['nrya-warn', '<i class="fa-solid fa-wrench" aria-hidden="true"></i> 충돌 — 자동 반영 세션이 푸는 중'],   // 2026-11-18 사용자 「자동으로 세션이 해결」 — 풀리면 검사 뒤 알림
+    superseded: ['nrya-done', '<i class="fa-solid fa-box" aria-hidden="true"></i> 다음 PR 에 담김'],   // 2026-12-08 이어받기(설계안 §9.14) — 다음 자동 반영 PR 이 이 PR 의 커밋을 다 담아 서버가 닫음
   };
   // 사람 몫 PR 도 검사를 지켜본다(서버 nariya_pr_merge — 2026-11-18): 초록이 되면 「머지 버튼」 푸시가 온다.
-  var AUTORUN_ST_HUMAN_WAIT = ['', '⏳ 검사 중 → 끝나면 머지 버튼 알림'];
+  var AUTORUN_ST_HUMAN_WAIT = ['', '<i class="fa-solid fa-hourglass-half" aria-hidden="true"></i> 검사 중 → 끝나면 머지 버튼 알림'];
   // 마지막 확인의 상태 이름(서버 judge 의 state)을 쉬운 말로 — 영문(pending 등)을 그대로 보이지 않는다(2026-11-18 사용자).
   var AUTORUN_CHK = {
     green: '검사 통과', pending: '검사 진행 중', missing: '검사가 아직 시작 안 됨', failed: '검사 실패', skipped: '검사가 돌지 않음',
@@ -2746,15 +2747,15 @@
    * @param {object} p - GET /api/legal/autorun/prs 의 prs[] 한 항목 @returns {string}
    */
   function autorunCardHTML(p) {
-    var st = p.status === 'waiting' && p.mode === 'human' ? AUTORUN_ST_HUMAN_WAIT : (AUTORUN_ST[p.status] || ['', String(p.status || '')]);
+    var st = p.status === 'waiting' && p.mode === 'human' ? AUTORUN_ST_HUMAN_WAIT : (AUTORUN_ST[p.status] || ['', esc(String(p.status || ''))]);
     var field = function (lab, html) { return '<div class="nrya-rv-field"><div class="nrya-rv-flab">' + lab + '</div><div class="nrya-rv-fval">' + html + '</div></div>'; };
     // 결정 필요 — 항목마다 접고 펴는 칸(아코디언). 펴면 세션이 준 추천안 버튼(첫 칸 = 추천) · 「기타」 직접 쓰기 · [보내기].
     //   2026-11-18 사용자 「각각 결정 필요사항을 아코디언으로 리스트업 하고, 그 아코디언을 누르면 추천안을 버튼으로 제공 … 기타로 직접 적을 수 있도록 하고 보내기 버튼도」.
     //   보낸 답은 다음 자동 반영 세션이 그 답대로 처리한다(서버 nariya_pr_merge.answer). 세션이 추천안을 주지 않은 옛 PR 은 일반 보기 둘을 보인다.
-    var canAnswer = p.status !== 'merged' && p.status !== 'closed';
+    var canAnswer = p.status !== 'merged' && p.status !== 'closed' && p.status !== 'superseded';
     var FALLBACK_OPTS = ['알아서 알맞게 처리해 주세요', '그대로 두세요(할 것 없음)'];
     var needs = (p.needs || []).length
-      ? field('🧭 결정 필요 ' + p.needs.length + '건', p.needs.map(function (x, i) {
+      ? field('<i class="fa-solid fa-signs-post" aria-hidden="true"></i> 결정 필요 ' + p.needs.length + '건', p.needs.map(function (x, i) {
           var a = (p.answers || [])[i], key = esc(String(p.number)) + '-' + i;
           var opts = ((p.needOptions || [])[i] || []).length ? p.needOptions[i] : FALLBACK_OPTS;
           var stateChip = a ? '<span class="nrya-dec-st ' + (a.handled ? 'nrya-done' : a.deferred ? 'nrya-rej' : '') + '">' + (a.handled ? '처리됨' : a.deferred ? '보류' : '답함 · 처리 대기') + '</span>' : '<span class="nrya-dec-st nrya-warn">답 필요</span>';
@@ -2768,7 +2769,7 @@
     var fixing = p.status === 'conflict_fixing';
     // 사람 몫 PR 이 검사 중(waiting·human)이면 상태 칩(「검사 중 → 끝나면 머지 버튼 알림」)과 결정 필요 칸이 이미 말한다 — 「[머지] 버튼을 눌러 주세요」 상자는 띄우지 않는다(2026-11-18 사용자 화면).
     var humanWait = p.status === 'waiting' && p.mode === 'human';
-    var why = fixing ? '<div class="nrya-card-note"><span class="nrya-em">🔧</span>작업 기록 파일 충돌을 자동 반영 세션이 풀고 있습니다. <b>하실 일은 없습니다</b> — 다 풀리고 검사가 초록이면 「머지 버튼을 눌러 주세요」 알림이 옵니다.</div>'
+    var why = fixing ? '<div class="nrya-card-note"><span class="nrya-em"><i class="fa-solid fa-wrench" aria-hidden="true"></i></span>작업 기록 파일 충돌을 자동 반영 세션이 풀고 있습니다. <b>하실 일은 없습니다</b> — 다 풀리고 검사가 초록이면 「머지 버튼을 눌러 주세요」 알림이 옵니다.</div>'
       : p.why && !humanWait ? '<div class="nrya-card-note nrya-err"><span class="nrya-em">ℹ️</span>' + esc(p.why) + (p.howText ? '<br><b>' + esc(p.howText) + '</b>' : '') + '</div>' : '';
     // 위키·원문 밖에서 바뀐 파일 — 한 줄로 무엇이 바뀌었는지만(2026-11-18 사용자 「그냥 뭘 고쳤는지에 대해서만 간단히 명시하면 될 것 같은데」).
     //   코드 파일(.js·.py 등)이 섞였을 때만 눈에 띄게(자동 머지 대상이 아니다 — 적대검증 C#상-1). 경로는 펼치면 보인다.
@@ -2785,26 +2786,28 @@
     var chkName = p.check ? (AUTORUN_CHK[p.check.state] || String(p.check.state || '')) : '';
     // 까닭 글이 이름표를 이미 말하면(충돌 등) 까닭만 — 「충돌 — 충돌 — …」처럼 겹치지 않게
     var chkText = p.check ? (p.check.why ? (p.check.why.indexOf(chkName.split('(')[0]) === 0 ? p.check.why : chkName + ' — ' + p.check.why) : chkName) : '';
-    var chk = p.check ? field('🔎 마지막 확인', esc(chkText) + (p.check.at ? ' <span style="font-size:11.5px;color:var(--nrya-text-sub)">(' + esc(p.check.at.slice(5, 16).replace('T', ' ')) + ')</span>' : '')) : '';
-    var merged = p.status === 'merged' ? field('✅ 머지', esc((p.mergedBy === 'auto' ? '자동' : (p.mergedBy || '')) + (p.mergedAt ? ' · ' + p.mergedAt.slice(5, 16).replace('T', ' ') : ''))) : '';
+    var chk = p.check ? field('<i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i> 마지막 확인', esc(chkText) + (p.check.at ? ' <span style="font-size:11.5px;color:var(--nrya-text-sub)">(' + esc(p.check.at.slice(5, 16).replace('T', ' ')) + ')</span>' : '')) : '';
+    var merged = p.status === 'merged' ? field('<i class="fa-solid fa-circle-check" aria-hidden="true"></i> 머지', esc((p.mergedBy === 'auto' ? '자동' : (p.mergedBy || '')) + (p.mergedAt ? ' · ' + p.mergedAt.slice(5, 16).replace('T', ' ') : ''))) : '';
     // 버튼은 서버가 방을 열 때 GitHub 에서 다시 읽어 「지금 머지할 수 있다」(canMerge)고 판정한 PR 에만 그린다 —
     //   눌러도 실패할 버튼을 보여 주지 않는다(적대검증 C#중-3). 그 밖에는 왜 안 되는지 한 줄.
     var open = p.status === 'needs_human' || p.status === 'waiting' || p.status === 'failed_checks' || p.status === 'conflict_fixing';
     var stale = p.check && p.check.state === 'stale';   // main 이 바뀜 — 누르면 서버가 최신 main 을 얹고 다시 검사(약 20분 뒤 다시 눌러야 머지)
-    var btn = open && p.canMerge ? (stale ? '<div class="nrya-card-note"><span class="nrya-em">🔄</span>검사 뒤 main 이 바뀌었습니다 — 버튼을 누르면 최신 main 으로 다시 검사하고, 약 20분 뒤 다시 누르면 머지됩니다.</div>' : '') +
-        '<div class="nrya-rv-actions"><button class="nrya-btn-ok" data-merge="' + esc(String(p.number)) + '">' + (stale ? '🔄 최신 main 으로 다시 검사' : '🔀 머지') + '</button></div>'
-      : open && p.check && !fixing ? '<div class="nrya-card-note"><span class="nrya-em">⏸</span>지금은 머지 버튼이 잠겨 있습니다 — ' + esc(p.check.why || chkName) + (p.check.state === 'pending' || p.check.state === 'missing' ? (p.status === 'waiting' || p.status === 'failed_checks' || p.status === 'conflict_fixing' ? ' (검사는 보통 20분쯤 걸립니다. 끝나 초록이면 알림이 옵니다)' : ' (검사는 보통 20분쯤 걸립니다. 끝난 뒤 이 방을 다시 열어 주세요)') : '') + '</div>' : '';
+    var btn = open && p.canMerge ? (stale ? '<div class="nrya-card-note"><span class="nrya-em"><i class="fa-solid fa-rotate" aria-hidden="true"></i></span>검사 뒤 main 이 바뀌었습니다 — 버튼을 누르면 최신 main 으로 다시 검사하고, 약 20분 뒤 다시 누르면 머지됩니다.</div>' : '') +
+        '<div class="nrya-rv-actions"><button class="nrya-btn-ok" data-merge="' + esc(String(p.number)) + '">' + (stale ? '<i class="fa-solid fa-rotate" aria-hidden="true"></i> 최신 main 으로 다시 검사' : '<i class="fa-solid fa-code-merge" aria-hidden="true"></i> 머지') + '</button></div>'
+      : open && p.check && !fixing ? '<div class="nrya-card-note"><span class="nrya-em"><i class="fa-solid fa-pause" aria-hidden="true"></i></span>지금은 머지 버튼이 잠겨 있습니다 — ' + esc(p.check.why || chkName) + (p.check.state === 'pending' || p.check.state === 'missing' ? (p.status === 'waiting' || p.status === 'failed_checks' || p.status === 'conflict_fixing' ? ' (검사는 보통 20분쯤 걸립니다. 끝나 초록이면 알림이 옵니다)' : ' (검사는 보통 20분쯤 걸립니다. 끝난 뒤 이 방을 다시 열어 주세요)') : '') + '</div>' : '';
     // 머지·닫힌 PR 은 한 줄 + [확인] — 누르면 목록에서 사라진다(2026-11-18 사용자 「처리하여 머지된 내역을 남길 필요가 있니 ? 확인 버튼을 눌러서 … 더이상 표출할 필요없게」 ·
     //   「마지막확인 머지됨 - 이미 머지됨 그리고 그 아래 머지 부분이 필요한 이유는 ?」 — 안내 상자·결정 필요·마지막 확인·머지 칸을 겹쳐 보이지 않는다).
-    var done = p.status === 'merged' || p.status === 'closed';
+    var done = p.status === 'merged' || p.status === 'closed' || p.status === 'superseded';
     var doneHTML = done ? '<div class="nrya-card-note">' + (p.status === 'merged'
-        ? '<span class="nrya-em">✅</span>머지됐습니다' + (p.mergedAt ? ' · ' + esc(p.mergedAt.slice(5, 16).replace('T', ' ')) : '') + (p.mergedBy ? ' (' + esc(p.mergedBy === 'auto' ? '자동' : p.mergedBy) + ')' : '')
-        : '<span class="nrya-em">🚫</span>닫혔습니다(머지 안 됨)') + ((p.needs || []).length ? ' · 결정 필요 ' + p.needs.length + '건 중 처리됨 ' + (p.answers || []).filter(function (a) { return a && a.handled; }).length + '건' : '') + '</div>' +
+        ? '<span class="nrya-em"><i class="fa-solid fa-circle-check" aria-hidden="true"></i></span>머지됐습니다' + (p.mergedAt ? ' · ' + esc(p.mergedAt.slice(5, 16).replace('T', ' ')) : '') + (p.mergedBy ? ' (' + esc(p.mergedBy === 'auto' ? '자동' : p.mergedBy) + ')' : '')
+        : p.status === 'superseded'
+        ? '<span class="nrya-em"><i class="fa-solid fa-box" aria-hidden="true"></i></span>다음 자동 반영 PR #' + esc(String(p.supersededBy || '?')) + ' 이 이 PR 의 내용을 모두 담아 이어받았습니다 — 그 PR 이 머지되면 함께 반영됩니다(남은 결정 필요도 그 카드로 옮겨졌습니다)'
+        : '<span class="nrya-em"><i class="fa-solid fa-ban" aria-hidden="true"></i></span>닫혔습니다(머지 안 됨)') + ((p.needs || []).length ? ' · 결정 필요 ' + p.needs.length + '건 중 처리됨 ' + (p.answers || []).filter(function (a) { return a && a.handled; }).length + '건' : '') + '</div>' +
         '<div class="nrya-dec-etc" style="padding:0"><button type="button" class="nrya-dec-send" data-dismiss="' + esc(String(p.number)) + '">확인 — 목록에서 치우기</button></div>' : '';
     return cardShell({
       id: String(p.number), badge: 'PR #' + p.number, title: (p.summary || '(요약 없음)').slice(0, 160),
       subHTML: esc((p.at || '').slice(5, 16).replace('T', ' ')) + ' · <a href="' + esc(p.pr_url) + '" target="_blank" rel="noopener">GitHub 에서 보기</a>',
-      statusHTML: '<span class="nrya-rv-st ' + st[0] + '">' + esc(st[1]) + '</span>',
+      statusHTML: '<span class="nrya-rv-st ' + st[0] + '">' + st[1] + '</span>',   // 이름표는 고정 글(아이콘 포함) — 모르는 상태 이름만 위에서 esc
       bodyHTML: done ? doneHTML : why + needs + outside + chk + merged + btn,
     });
   }
@@ -2819,25 +2822,25 @@
     var listEl = document.getElementById('nryaAutorunList');
     function showErr(m) { if (errEl) { errEl.classList.remove('nrya-hidden'); errEl.style.display = 'block'; errEl.textContent = m; } }
     function load() {
-      listEl.innerHTML = '<div class="nrya-notice-box"><span class="nrya-em">⏳</span>목록을 불러오는 중…</div>';
+      listEl.innerHTML = '<div class="nrya-notice-box"><span class="nrya-em"><i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i></span>목록을 불러오는 중…</div>';
       legalGet('/api/legal/autorun/prs').then(function (res) {
         if (res.status === 401 || res.status === 403) return { _denied: true };
         return res.json().catch(function () { return { ok: false, error: '응답 파싱 실패' }; });
       }).then(function (d) {
-        if (d && d._denied) { listEl.innerHTML = '<div class="nrya-notice-box nrya-err"><span class="nrya-em">🔒</span>관리자 로그인 필요</div>'; return; }
-        if (!d || !d.ok) { listEl.innerHTML = '<div class="nrya-notice-box nrya-err"><span class="nrya-em">⚠️</span>' + esc((d && d.error) || '목록을 불러오지 못했습니다.') + '</div>'; return; }
+        if (d && d._denied) { listEl.innerHTML = '<div class="nrya-notice-box nrya-err"><span class="nrya-em"><i class="fa-solid fa-lock" aria-hidden="true"></i></span>관리자 로그인 필요</div>'; return; }
+        if (!d || !d.ok) { listEl.innerHTML = '<div class="nrya-notice-box nrya-err"><span class="nrya-em"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i></span>' + esc((d && d.error) || '목록을 불러오지 못했습니다.') + '</div>'; return; }
         var a = d.autorun || {}, now = [];
-        if (a.lock) now.push('🔄 자동 반영 세션이 일하는 중(' + esc(a.lock.run_id) + ')');
-        else if (a.hold) now.push('🌙 새벽 점검 중 — 끝나면 세션을 깨웁니다');
-        else if (a.pending) now.push('⏳ 대기: ' + esc(a.pending.text || '') + (a.pending.fireAt ? ' · ' + esc(a.pending.fireAt.slice(11, 16)) + ' 에 세션 시작' : ''));
-        else now.push('💤 지금 맡은 일 없음');
+        if (a.lock) now.push('<i class="fa-solid fa-rotate" aria-hidden="true"></i> 자동 반영 세션이 일하는 중(' + esc(a.lock.run_id) + ')');
+        else if (a.hold) now.push('<i class="fa-solid fa-moon" aria-hidden="true"></i> 새벽 점검 중 — 끝나면 세션을 깨웁니다');
+        else if (a.pending) now.push('<i class="fa-solid fa-hourglass-half" aria-hidden="true"></i> 대기: ' + esc(a.pending.text || '') + (a.pending.fireAt ? ' · ' + esc(a.pending.fireAt.slice(11, 16)) + ' 에 세션 시작' : ''));
+        else now.push('<i class="fa-solid fa-bed" aria-hidden="true"></i> 지금 맡은 일 없음');
         if (a.lastSweep && a.lastSweep.at) now.push('마지막 새벽 점검 ' + esc(a.lastSweep.at.slice(5, 16).replace('T', ' ')));
-        var head = '<div class="nrya-notice-box"><span class="nrya-em">📡</span>' + now.join(' · ') + '</div>' +
-          (d.tokenConfigured ? '' : '<div class="nrya-notice-box nrya-err"><span class="nrya-em">🔑</span>서버에 머지 열쇠(GITHUB_MERGE_TOKEN)가 없어 자동 머지·머지 버튼이 동작하지 않습니다. Fly secrets 를 확인해 주세요.</div>');
+        var head = '<div class="nrya-notice-box"><span class="nrya-em"><i class="fa-solid fa-satellite-dish" aria-hidden="true"></i></span>' + now.join(' · ') + '</div>' +
+          (d.tokenConfigured ? '' : '<div class="nrya-notice-box nrya-err"><span class="nrya-em"><i class="fa-solid fa-key" aria-hidden="true"></i></span>서버에 머지 열쇠(GITHUB_MERGE_TOKEN)가 없어 자동 머지·머지 버튼이 동작하지 않습니다. Fly secrets 를 확인해 주세요.</div>');
         var prs = d.prs || [];
         listEl.innerHTML = head + (prs.length ? prs.map(autorunCardHTML).join('')
-          : '<div class="nrya-notice-box"><span class="nrya-em">✅</span>자동 반영이 올린 PR 이 아직 없습니다.</div>');
-      }).catch(function (e) { listEl.innerHTML = '<div class="nrya-notice-box nrya-err"><span class="nrya-em">⚠️</span>네트워크 오류: ' + esc(String(e && e.message || e)) + '</div>'; });
+          : '<div class="nrya-notice-box"><span class="nrya-em"><i class="fa-solid fa-circle-check" aria-hidden="true"></i></span>자동 반영이 올린 PR 이 아직 없습니다.</div>');
+      }).catch(function (e) { listEl.innerHTML = '<div class="nrya-notice-box nrya-err"><span class="nrya-em"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i></span>네트워크 오류: ' + esc(String(e && e.message || e)) + '</div>'; });
     }
     // 「기타」 칸에 적기 시작하면 고른 추천안을 푼다(둘 중 하나만 보낸다).
     listEl.addEventListener('input', function (ev) {
@@ -2895,9 +2898,9 @@
       if (armed !== n) {
         // 다른 카드를 눌러 둔 상태였으면 그 버튼 글자를 먼저 되돌린다(눌러 둔 채 남지 않게).
         var prev = armed ? listEl.querySelector('button[data-merge="' + armed + '"]') : null;
-        if (prev) { prev.classList.remove('nrya-btn-danger'); prev.textContent = '🔀 머지'; }
-        armed = n; b.classList.add('nrya-btn-danger'); b.textContent = '⚠ PR #' + n + ' 머지·배포 — 한 번 더 누르면 실행';
-        setTimeout(function () { if (armed === n) { armed = null; b.classList.remove('nrya-btn-danger'); b.textContent = '🔀 머지'; } }, 8000);
+        if (prev) { prev.classList.remove('nrya-btn-danger'); prev.innerHTML = '<i class="fa-solid fa-code-merge" aria-hidden="true"></i> 머지'; }
+        armed = n; b.classList.add('nrya-btn-danger'); b.innerHTML = '<i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> PR #' + esc(n) + ' 머지·배포 — 한 번 더 누르면 실행';
+        setTimeout(function () { if (armed === n) { armed = null; b.classList.remove('nrya-btn-danger'); b.innerHTML = '<i class="fa-solid fa-code-merge" aria-hidden="true"></i> 머지'; } }, 8000);
         return;
       }
       armed = null; b.disabled = true; b.textContent = '머지하는 중…';
@@ -2905,10 +2908,10 @@
         if (res.status === 401 || res.status === 403) return { _denied: true };
         return res.json().catch(function () { return { ok: false, why: '응답 파싱 실패' }; });
       }).then(function (d) {
-        if (d && d._denied) { showErr('관리자 로그인 필요'); b.disabled = false; b.textContent = '🔀 머지'; return; }
-        if (!d || !d.ok) { showErr('머지하지 못했습니다 — ' + ((d && (d.why || d.error)) || '알 수 없는 오류')); b.disabled = false; b.textContent = '🔀 머지'; b.classList.remove('nrya-btn-danger'); return; }
+        if (d && d._denied) { showErr('관리자 로그인 필요'); b.disabled = false; b.innerHTML = '<i class="fa-solid fa-code-merge" aria-hidden="true"></i> 머지'; return; }
+        if (!d || !d.ok) { showErr('머지하지 못했습니다 — ' + ((d && (d.why || d.error)) || '알 수 없는 오류')); b.disabled = false; b.innerHTML = '<i class="fa-solid fa-code-merge" aria-hidden="true"></i> 머지'; b.classList.remove('nrya-btn-danger'); return; }
         load(); refreshAdminStats();
-      }).catch(function (e) { showErr('네트워크 오류: ' + String(e && e.message || e)); b.disabled = false; b.textContent = '🔀 머지'; });
+      }).catch(function (e) { showErr('네트워크 오류: ' + String(e && e.message || e)); b.disabled = false; b.innerHTML = '<i class="fa-solid fa-code-merge" aria-hidden="true"></i> 머지'; });
     });
     load();
   }
@@ -2919,8 +2922,8 @@
    */
   function renderMokCards(host) {
     if (!host) return;
-    var SCAN_LABEL = '🔍 지금 점검 (백그라운드 · 완료까지 20~40분)';
-    var BRIEF_LABEL = '📋 대기 전체 지시문';
+    var SCAN_LABEL = '<i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i> 지금 점검 (백그라운드 · 완료까지 20~40분)';
+    var BRIEF_LABEL = '<i class="fa-solid fa-clipboard-list" aria-hidden="true"></i> 대기 전체 지시문';
     var ALL_LABEL = '✓ 전체 처리';
     // ⚠둘 다 flex:0 0 auto 이던 때는 긴 「지금 점검」 옆에서 「대기 전체 지시문」 이 화면 밖으로 잘렸다
     //   (2026-10-08 사장님 캡처 — 3-87 따라잡기 버튼과 같은 병). 줄을 접고 버튼이 줄을 나눠 쓴다.
@@ -2970,7 +2973,7 @@
         if (!n) { allDisarm(); allFail('대기 중인 카드가 없습니다.'); return; }
         allArmed = n;
         allBtn.classList.add('nrya-btn-danger');
-        allBtn.textContent = '⚠ ' + nfmt(n) + '건 처리완료로 닫기 — 한 번 더 누르면 실행';
+        allBtn.innerHTML = '<i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> ' + esc(nfmt(n)) + '건 처리완료로 닫기 — 한 번 더 누르면 실행';
         setTimeout(function () { if (allArmed === n) allDisarm(); }, 8000);   // 8초 안에 다시 안 누르면 풀린다
       }).catch(function (e) { allBtn.disabled = false; allDisarm(); allFail('네트워크 오류: ' + String(e && e.message || e)); });
     };
@@ -2984,7 +2987,7 @@
         if (res.status === 401 || res.status === 403) return { _denied: true };
         return res.json().catch(function () { return { ok: false, error: '응답 파싱 실패' }; });
       }).then(function (d) {
-        briefBtn.disabled = false; briefBtn.textContent = BRIEF_LABEL;
+        briefBtn.disabled = false; briefBtn.innerHTML = BRIEF_LABEL;
         var fail = function (m) { if (scanErr) { scanErr.classList.remove('nrya-hidden'); scanErr.style.display = 'block'; scanErr.textContent = m; } };
         if (d && d._denied) { fail('관리자 로그인 필요'); return; }
         if (!d || !d.ok) { fail((d && d.error) || '지시문을 만들지 못했습니다.'); return; }
@@ -2995,7 +2998,7 @@
           (d.excerpt ? '그중 <b>' + nfmt(d.excerpt) + '건</b>은 발췌본일 수 있어 「정말 빠졌나」부터 보라고 적었습니다. ' : '') +
           '아래 글을 <b>통째로 복사해 AI에게 붙여 넣으면</b> 확인·재수집을 이어서 하고, 끝에 건마다 <b>처리완료/해당없음 판정표</b>를 돌려줍니다 — 그 표대로 카드 버튼을 누르시거나 위 <b>「✓ 전체 처리」</b> 로 한 번에 닫으면 됩니다(닫아도 아직 빠져 있으면 다음 점검에서 다시 뜨고, 해소된 카드는 점검이 끝날 때 저절로 닫힙니다).', '원문결손_대기_전체지시문');
       }).catch(function (e) {
-        briefBtn.disabled = false; briefBtn.textContent = BRIEF_LABEL;
+        briefBtn.disabled = false; briefBtn.innerHTML = BRIEF_LABEL;
         if (scanErr) { scanErr.classList.remove('nrya-hidden'); scanErr.style.display = 'block'; scanErr.textContent = '네트워크 오류: ' + String(e && e.message || e); }
       });
     };
@@ -3006,12 +3009,12 @@
         if (res.status === 401 || res.status === 403) return { _denied: true };
         return res.json().catch(function () { return { ok: false, error: '응답 파싱 실패' }; });
       }).then(function (data) {
-        scanBtn.disabled = false; scanBtn.textContent = SCAN_LABEL;
+        scanBtn.disabled = false; scanBtn.innerHTML = SCAN_LABEL;
         if (data && data._denied) { if (scanErr) { scanErr.style.display = 'block'; scanErr.textContent = '관리자 로그인 필요'; } return; }
         if (!data || !data.ok) { if (scanErr) { scanErr.style.display = 'block'; scanErr.textContent = (data && data.error) || '점검 시작 실패'; } return; }
         // 목록을 다시 불러 「⏳ 지금 점검이 돌고 있습니다」(서버 running) 를 바로 띄운다(3-90).
         loadMokList();
-      }).catch(function (e) { scanBtn.disabled = false; scanBtn.textContent = SCAN_LABEL; if (scanErr) { scanErr.style.display = 'block'; scanErr.textContent = '네트워크 오류: ' + String(e && e.message || e); } });
+      }).catch(function (e) { scanBtn.disabled = false; scanBtn.innerHTML = SCAN_LABEL; if (scanErr) { scanErr.style.display = 'block'; scanErr.textContent = '네트워크 오류: ' + String(e && e.message || e); } });
     };
     loadMokList();
   }
@@ -3019,25 +3022,25 @@
   /** renderMokCards 의 목록 부분만 새로고침(점검 버튼은 그대로 둔다). */
   function loadMokList() {
     var listHost = document.getElementById('nryaMokListHost'); if (!listHost) return;
-    listHost.innerHTML = '<div class="nrya-notice-box"><span class="nrya-em">⏳</span>목록을 불러오는 중…</div>';
+    listHost.innerHTML = '<div class="nrya-notice-box"><span class="nrya-em"><i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i></span>목록을 불러오는 중…</div>';
     legalGet('/api/legal/mok-audit?status=pending').then(function (res) {
       if (res.status === 401 || res.status === 403) { listHost.innerHTML = adminLockHTML(); return null; }
       return res.json().catch(function () { return { ok: false, error: '응답 파싱 실패' }; });
     }).then(function (data) {
       if (data === null) return;
-      if (!data || !data.ok) { listHost.innerHTML = '<div class="nrya-notice-box nrya-err"><span class="nrya-em">⚠️</span>' + esc((data && data.error) || '목록을 불러오지 못했습니다.') + '</div>'; return; }
+      if (!data || !data.ok) { listHost.innerHTML = '<div class="nrya-notice-box nrya-err"><span class="nrya-em"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i></span>' + esc((data && data.error) || '목록을 불러오지 못했습니다.') + '</div>'; return; }
       var head = mokLastHTML(data.last, data.running);
       var list = data.items || [];
       if (!list.length) {
         // 점검이 실패했으면 "이상 없음"이라고 쓰지 않는다 — mokLastHTML 이 그 사정을 위에 적는다.
         var okMsg = (data.last && data.last.ok)
-          ? '<div class="nrya-notice-box"><span class="nrya-em">✅</span>빠진 조문·별표가 없습니다.</div>'
+          ? '<div class="nrya-notice-box"><span class="nrya-em"><i class="fa-solid fa-circle-check" aria-hidden="true"></i></span>빠진 조문·별표가 없습니다.</div>'
           : '';
         listHost.innerHTML = head + okMsg; return;
       }
       listHost.innerHTML = head + '<div style="font-size:11.5px;color:var(--nrya-text-sub);margin:2px 0 8px">처리 대기 ' + list.length + '건</div>' + list.map(mokCardHTML).join('');
       listHost.querySelectorAll('.nrya-rv').forEach(function (card) { bindDecideCard(card, '/api/legal/mok-audit', 'done', 'dismissed', '처리완료', '해당없음'); });
-    }).catch(function (e) { listHost.innerHTML = '<div class="nrya-notice-box nrya-err"><span class="nrya-em">⚠️</span>네트워크 오류: ' + esc(String(e && e.message || e)) + '</div>'; });
+    }).catch(function (e) { listHost.innerHTML = '<div class="nrya-notice-box nrya-err"><span class="nrya-em"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i></span>네트워크 오류: ' + esc(String(e && e.message || e)) + '</div>'; });
   }
 
   // 리뷰 카드에서 우선 노출할 구조화 필드(라벨·아이콘). 존재하는 것만 순서대로 렌더.
@@ -3046,16 +3049,16 @@
   // 🧠 행에 추가해 해소. '볼 법(N)'·'확인 체크리스트'는 §6-D 표준 필드라 여기 목록이 아니라
   // reviewFieldsHTML()에서 별도 전용 렌더링을 한다(law.go.kr 링크·번호목록 등 구조가 다름).
   var FIELD_VIEW = [
-    { keys: ['AI 제안값', 'AI 제안', '제안값'], icon: '💡', label: 'AI 제안값' },
-    { keys: ['AI 연결 내용', 'AI 연결·판단 내용', 'AI 판단', 'AI 유추', 'AI 연결', '정의 사슬 추적', 'AI 법리추론 내용', 'AI 법리추론 내용(사람 확인 필요)'], icon: '🧠', label: 'AI 분석 내용' },
-    { keys: ['왜 의문인가'], icon: '❓', label: '왜 의문인가' },
-    { keys: ['AI 잠정결론'], icon: '🧭', label: 'AI 잠정결론' },
-    { keys: ['문제'], icon: '❗', label: '문제' },
-    { keys: ['확인 필요', '확인'], icon: '🔍', label: '확인 필요' },
-    { keys: ['근거'], icon: '📎', label: '근거' },
-    { keys: ['원문 조문', '원문'], icon: '📜', label: '원문 조문' },
-    { keys: ['필요 조치', '필요조치'], icon: '🛠', label: '필요 조치' },
-    { keys: ['still_missing', '미확보', '미수집'], icon: '🚧', label: '미수집/미확보' }
+    { keys: ['AI 제안값', 'AI 제안', '제안값'], icon: '<i class="fa-solid fa-lightbulb" aria-hidden="true"></i>', label: 'AI 제안값' },
+    { keys: ['AI 연결 내용', 'AI 연결·판단 내용', 'AI 판단', 'AI 유추', 'AI 연결', '정의 사슬 추적', 'AI 법리추론 내용', 'AI 법리추론 내용(사람 확인 필요)'], icon: '<i class="fa-solid fa-brain" aria-hidden="true"></i>', label: 'AI 분석 내용' },
+    { keys: ['왜 의문인가'], icon: '<i class="fa-solid fa-circle-question" aria-hidden="true"></i>', label: '왜 의문인가' },
+    { keys: ['AI 잠정결론'], icon: '<i class="fa-solid fa-signs-post" aria-hidden="true"></i>', label: 'AI 잠정결론' },
+    { keys: ['문제'], icon: '<i class="fa-solid fa-circle-exclamation" aria-hidden="true"></i>', label: '문제' },
+    { keys: ['확인 필요', '확인'], icon: '<i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>', label: '확인 필요' },
+    { keys: ['근거'], icon: '<i class="fa-solid fa-paperclip" aria-hidden="true"></i>', label: '근거' },
+    { keys: ['원문 조문', '원문'], icon: '<i class="fa-solid fa-scroll" aria-hidden="true"></i>', label: '원문 조문' },
+    { keys: ['필요 조치', '필요조치'], icon: '<i class="fa-solid fa-screwdriver-wrench" aria-hidden="true"></i>', label: '필요 조치' },
+    { keys: ['still_missing', '미확보', '미수집'], icon: '<i class="fa-solid fa-road-barrier" aria-hidden="true"></i>', label: '미수집/미확보' }
   ];
 
   /** URL 이 원본 이미지(별표 스캔·flDownload)인지 판정. @param {string} u @returns {boolean} */
@@ -3076,7 +3079,7 @@
     return '<div class="nrya-rv-lawblock">' +
       '<div class="nrya-rv-lawhead">' + esc(head) + '</div>' +
       (gist ? '<div class="nrya-rv-lawgist">' + esc(gist) + '</div>' : '') +
-      (link ? '<a class="nrya-rv-link" href="' + esc(link) + '" target="_blank" rel="noopener noreferrer">🔗 law.go.kr에서 검색</a>' : '') +
+      (link ? '<a class="nrya-rv-link" href="' + esc(link) + '" target="_blank" rel="noopener noreferrer"><i class="fa-solid fa-link" aria-hidden="true"></i> law.go.kr에서 검색</a>' : '') +
       '</div>';
   }
 
@@ -3108,13 +3111,13 @@
         var nb = parseInt((b.match(/\((\d+)\)/) || [])[1] || '0', 10);
         return na - nb;
       });
-      rows += '<div class="nrya-rv-field"><div class="nrya-rv-flab">⚖️ 볼 법 (' + lawKeys.length + ')</div>' +
+      rows += '<div class="nrya-rv-field"><div class="nrya-rv-flab"><i class="fa-solid fa-scale-balanced" aria-hidden="true"></i> 볼 법 (' + lawKeys.length + ')</div>' +
         lawKeys.map(function (k) { used[k] = 1; return lawBlockHTML(fields[k]); }).join('') + '</div>';
     }
 
     if (fields['확인 체크리스트']) {
       used['확인 체크리스트'] = 1;
-      rows += '<div class="nrya-rv-field"><div class="nrya-rv-flab">🔍 확인 체크리스트 — 이 순서대로 확인해주세요</div>' + checklistHTML(fields['확인 체크리스트']) + '</div>';
+      rows += '<div class="nrya-rv-field"><div class="nrya-rv-flab"><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i> 확인 체크리스트 — 이 순서대로 확인해주세요</div>' + checklistHTML(fields['확인 체크리스트']) + '</div>';
     }
 
     FIELD_VIEW.forEach(function (fv) {
@@ -3137,15 +3140,15 @@
       var hasLead = (rv.easy && rv.easy.length) || rv.aiDone;
       rows = (hasLead ? '' : '<div class="nrya-rv-field"><div class="nrya-rv-fval nrya-rv-fval-pre">' + esc(b || '(본문 없음)') + '</div></div>') +
         (full && (hasLead || full.length > 480)
-          ? '<details class="nrya-rv-full"><summary>📄 카드 전체 기록 펼치기</summary><div class="nrya-rv-fval nrya-rv-fval-pre">' + esc(full) + '</div></details>'
+          ? '<details class="nrya-rv-full"><summary><i class="fa-solid fa-file-lines" aria-hidden="true"></i> 카드 전체 기록 펼치기</summary><div class="nrya-rv-fval nrya-rv-fval-pre">' + esc(full) + '</div></details>'
           : '');
     }
     var urls = rv.urls || [];
     if (urls.length) {
-      rows += '<div class="nrya-rv-links"><div class="nrya-rv-flab">🔗 원문/이미지 링크 (검증)</div>' +
+      rows += '<div class="nrya-rv-links"><div class="nrya-rv-flab"><i class="fa-solid fa-link" aria-hidden="true"></i> 원문/이미지 링크 (검증)</div>' +
         urls.map(function (u) {
           var img = isImageUrl(u);
-          return '<a class="nrya-rv-link' + (img ? ' nrya-img' : '') + '" href="' + esc(u) + '" target="_blank" rel="noopener noreferrer">' + (img ? '🖼 원본 이미지 열기' : '🔗 원문 링크 열기') + '</a>';
+          return '<a class="nrya-rv-link' + (img ? ' nrya-img' : '') + '" href="' + esc(u) + '" target="_blank" rel="noopener noreferrer">' + (img ? '<i class="fa-solid fa-image" aria-hidden="true"></i> 원본 이미지 열기' : '<i class="fa-solid fa-link" aria-hidden="true"></i> 원문 링크 열기') + '</a>';
         }).join('') + '</div>';
     }
     return rows;
@@ -3166,7 +3169,7 @@
   function easyHTML(rv) {
     var e = rv.easy || [];
     if (!e.length) return '';
-    return '<div class="nrya-rv-easy"><div class="nrya-rv-easyhead">🧭 한눈에 보기</div>' +
+    return '<div class="nrya-rv-easy"><div class="nrya-rv-easyhead"><i class="fa-solid fa-signs-post" aria-hidden="true"></i> 한눈에 보기</div>' +
       e.map(function (x) {
         var rec = /^추천/.test(x.k);
         return '<div class="nrya-rv-easyrow' + (rec ? ' nrya-rec' : '') + '"><span class="nrya-rv-easyk">' + esc(x.k) + '</span><span class="nrya-rv-easyv">' + rvInline(x.v) + '</span></div>';
@@ -3180,7 +3183,7 @@
   function aiDoneHTML(rv) {
     var d = rv.aiDone;
     if (!d) return '';
-    return '<div class="nrya-rv-aidone"><div class="nrya-rv-aidonehead">🔎 AI 조사 결론 — 사람 승인만 남았습니다</div>' +
+    return '<div class="nrya-rv-aidone"><div class="nrya-rv-aidonehead"><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i> AI 조사 결론 — 사람 승인만 남았습니다</div>' +
       '<div class="nrya-rv-aidonemain">' + rvInline(String(d.head || '').replace(/^\s*/, '')) + '</div>' +
       (d.detail ? '<details class="nrya-rv-full"><summary>조사 내용 자세히</summary><div class="nrya-rv-fval nrya-rv-fval-pre">' + esc(d.detail) + '</div></details>' : '') +
       '</div>';
@@ -3205,9 +3208,9 @@
         statusHTML: '<span class="nrya-rv-st nrya-done">✓ 승인·canonical</span>',
         bodyHTML:
         '<div class="nrya-rv-body">' + reviewFieldsHTML(rv) +
-          (pagesA ? '<div class="nrya-src-line">📍 대상 페이지: ' + pagesA + '</div>' : '') +
+          (pagesA ? '<div class="nrya-src-line"><i class="fa-solid fa-location-dot" aria-hidden="true"></i> 대상 페이지: ' + pagesA + '</div>' : '') +
           // 원문 보기(2026-11-02) — 눌러야 서버에 묻는다(toggleReviewSources). 승인된 카드도 다시 볼 수 있게 둔다.
-          '<div class="nrya-rv-src"><button type="button" class="nrya-btn-src">📜 원문 보기 (법령 원문·법령정보센터)</button><div class="nrya-rv-srcbox" style="display:none"></div></div>' +
+          '<div class="nrya-rv-src"><button type="button" class="nrya-btn-src"><i class="fa-solid fa-scroll" aria-hidden="true"></i> 원문 보기 (법령 원문·법령정보센터)</button><div class="nrya-rv-srcbox" style="display:none"></div></div>' +
           '<div class="nrya-rv-actions"><button class="nrya-btn-no nrya-btn-undo">↩ 승인 되돌리기 (대기로)</button></div>' +
           '<div class="nrya-inline-err nrya-hidden" style="display:none"></div><div class="nrya-chain"></div>' +
         '</div>',
@@ -3227,18 +3230,18 @@
     if (hasChecklist) {
       correctBlock =
         '<div class="nrya-findings">' +
-          '<div class="nrya-findings-q">✍️ <b>확인한 내용을 적어주세요</b> — 위 체크리스트대로 직접 확인한 뒤 무엇을 확인했는지 적으면, AI가 원문·논리와 다시 대조합니다.</div>' +
+          '<div class="nrya-findings-q"><i class="fa-solid fa-pen-nib" aria-hidden="true"></i> <b>확인한 내용을 적어주세요</b> — 위 체크리스트대로 직접 확인한 뒤 무엇을 확인했는지 적으면, AI가 원문·논리와 다시 대조합니다.</div>' +
           '<textarea class="nrya-findings-in" placeholder="예: law.go.kr에서 원문 확인함 — 위키 서술과 문구 일치"></textarea>' +
         '</div><div class="nrya-ai-verdict nrya-hidden"></div>';
-      actionsHTML = '<div class="nrya-rv-actions"><button class="nrya-btn-ok nrya-btn-findings">✍️ 확인 내용 제출 → AI 재검토</button><button class="nrya-btn-no">✗ 반려</button></div>';
+      actionsHTML = '<div class="nrya-rv-actions"><button class="nrya-btn-ok nrya-btn-findings"><i class="fa-solid fa-pen-nib" aria-hidden="true"></i> 확인 내용 제출 → AI 재검토</button><button class="nrya-btn-no">✗ 반려</button></div>';
     } else {
       correctBlock = isValue
         ? '<div class="nrya-correct">' +
-            '<div class="nrya-correct-q">💡 <b>값 확정</b>: 원본 이미지·조문을 확인하고, AI 제안값이 맞으면 비워두고 승인, 틀리면 올바른 값으로 고쳐 승인하세요.</div>' +
+            '<div class="nrya-correct-q"><i class="fa-solid fa-lightbulb" aria-hidden="true"></i> <b>값 확정</b>: 원본 이미지·조문을 확인하고, AI 제안값이 맞으면 비워두고 승인, 틀리면 올바른 값으로 고쳐 승인하세요.</div>' +
             '<div class="nrya-correct-row"><label>확정 값</label><input class="nrya-correct-in" value="" placeholder="예: 300만원 (맞으면 비워두고 승인)"></div>' +
           '</div>'
         : '<div class="nrya-correct">' +
-            '<div class="nrya-correct-q">🧠 <b>판단</b>: 위 AI 분석이 타당하면 승인, 아니면 기각. 필요하면 메모를 남기세요(수치 입력 아님).</div>' +
+            '<div class="nrya-correct-q"><i class="fa-solid fa-brain" aria-hidden="true"></i> <b>판단</b>: 위 AI 분석이 타당하면 승인, 아니면 기각. 필요하면 메모를 남기세요(수치 입력 아님).</div>' +
             '<div class="nrya-correct-row"><label>메모(선택)</label><input class="nrya-correct-in" value="" placeholder="예: 사전통지 비적용 해석 맞음"></div>' +
           '</div>';
       actionsHTML = '<div class="nrya-rv-actions"><button class="nrya-btn-ok">' + (isValue ? '✓ 승인 (값 확정)' : '✓ 승인 (판단 인정)') + '</button><button class="nrya-btn-no">✗ ' + (isValue ? '반려' : '기각') + '</button></div>';
@@ -3247,9 +3250,9 @@
       '<div class="nrya-rv-body">' +
         easyHTML(rv) + aiDoneHTML(rv) +
         reviewFieldsHTML(rv) +
-        (pages ? '<div class="nrya-src-line">📍 대상 페이지: ' + pages + '</div>' : '') +
+        (pages ? '<div class="nrya-src-line"><i class="fa-solid fa-location-dot" aria-hidden="true"></i> 대상 페이지: ' + pages + '</div>' : '') +
         // 원문 보기(2026-11-02 사용자 요청) — 판단 전에 실제 법령 원문을 이 화면에서 펼쳐 본다(toggleReviewSources).
-        '<div class="nrya-rv-src"><button type="button" class="nrya-btn-src">📜 원문 보기 (법령 원문·법령정보센터)</button><div class="nrya-rv-srcbox" style="display:none"></div></div>' +
+        '<div class="nrya-rv-src"><button type="button" class="nrya-btn-src"><i class="fa-solid fa-scroll" aria-hidden="true"></i> 원문 보기 (법령 원문·법령정보센터)</button><div class="nrya-rv-srcbox" style="display:none"></div></div>' +
         correctBlock +
         actionsHTML +
         '<div class="nrya-inline-err nrya-hidden" style="display:none"></div>' +
@@ -3296,13 +3299,13 @@
    */
   function reviewSourcesHTML(d) {
     var pages = (d && d.pages) || [];
-    function miss(t) { return '<div class="nrya-rv-srcmiss">⚠ ' + esc(t) + '</div>'; }
+    function miss(t) { return '<div class="nrya-rv-srcmiss"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> ' + esc(t) + '</div>'; }
     function search(ls) {
       if (!ls || !ls.url) return '';
-      return '<a class="nrya-rv-lawgo" href="' + esc(ls.url) + '" target="_blank" rel="noopener noreferrer">🔗 국가법령정보센터에서 이 법 찾기</a>';
+      return '<a class="nrya-rv-lawgo" href="' + esc(ls.url) + '" target="_blank" rel="noopener noreferrer"><i class="fa-solid fa-link" aria-hidden="true"></i> 국가법령정보센터에서 이 법 찾기</a>';
     }
-    var html = '<div class="nrya-rv-srchelp">대상 페이지의 「근거 조문」 표입니다. <b>📖 원문 펼치기</b>를 누르면 이 화면에서 조문·별표 원문이 열리고' +
-      '(원본 파일이 있으면 내려받기 단추도 함께), <b>🔗 법령정보센터</b>는 국가법령정보센터 누리집으로 갑니다.</div>';
+    var html = '<div class="nrya-rv-srchelp">대상 페이지의 「근거 조문」 표입니다. <b><i class="fa-solid fa-book-open" aria-hidden="true"></i> 원문 펼치기</b>를 누르면 이 화면에서 조문·별표 원문이 열리고' +
+      '(원본 파일이 있으면 내려받기 단추도 함께), <b><i class="fa-solid fa-link" aria-hidden="true"></i> 법령정보센터</b>는 국가법령정보센터 누리집으로 갑니다.</div>';
     // 경로는 적혔는데 위키 쪽으로 읽지 못한 칸(`draft/concept_X.md → wiki/concepts/` 등) — 「안 적혔다」와 다르게 알린다.
     var unread = (d && d.unread) || [];
     var unreadMsg = unread.length
@@ -3319,7 +3322,7 @@
       html += '<div class="nrya-rv-srchelp">이 카드 글에 나온 조·별표 번호와 맞는 줄을 찾지 못했어요 — 카드 본문의 조·별표를 보고 골라 주세요.</div>';
     }
     pages.forEach(function (p) {
-      html += '<div class="nrya-rv-srcpage"><div class="nrya-rv-flab">📄 ' + esc(p.rel) + '</div>';
+      html += '<div class="nrya-rv-srcpage"><div class="nrya-rv-flab"><i class="fa-solid fa-file-lines" aria-hidden="true"></i> ' + esc(p.rel) + '</div>';
       if (p.problem === 'no_file') html += miss('이 대상 페이지 파일을 찾지 못했어요 — 이름이 바뀌었거나 지워졌을 수 있어요.');
       else if (p.problem === 'no_table' || !(p.rows || []).length) html += miss('이 페이지에는 「근거 조문」 표가 없어 원문을 자동으로 찾지 못했어요.');
       else (p.rows || []).forEach(function (row) {
@@ -3332,15 +3335,15 @@
           ? '<button type="button" class="nrya-rv-open" data-law="' + esc(row.law || '') + '" data-lawshow="' + esc(lawShow) +
             '" data-article="' + esc(row.article || '') + '" data-tier="' + esc(row.tier || 'law') + '" data-base="' + esc(row.baseLaw || '') +
             '" data-gist="' + esc(row.gist || '') + '" data-min="' + esc(c.소관부처명 || '') + '" data-dept="' + esc(c.부서명 || '') +
-            '" data-tel="' + esc(c.전화번호 || '') + '" data-files="1">📖 원문 펼치기</button>' +
+            '" data-tel="' + esc(c.전화번호 || '') + '" data-files="1"><i class="fa-solid fa-book-open" aria-hidden="true"></i> 원문 펼치기</button>' +
             // 줄이 많아 서버가 미리 열어 보지 않은 줄 — 열릴지 모른다는 것을 숨기지 않는다(누르면 조문 창이 결과를 알린다).
             (open.ok ? '' : '<span class="nrya-rv-srcnote">미리 확인하지 않은 줄</span>')
-          : '<span class="nrya-rv-srcmiss">⚠ 우리 원문에서 못 열어요 — ' + esc(REVIEW_OPEN_WHY[open.reason] || open.reason || '이유 모름') + '</span>';
+          : '<span class="nrya-rv-srcmiss"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> 우리 원문에서 못 열어요 — ' + esc(REVIEW_OPEN_WHY[open.reason] || open.reason || '이유 모름') + '</span>';
         var go = row.link && row.link.url
-          ? '<a class="nrya-rv-lawgo" href="' + esc(row.link.url) + '" target="_blank" rel="noopener noreferrer">🔗 법령정보센터에서 ' + (row.link.direct ? '열기' : '찾기') + '</a>'
+          ? '<a class="nrya-rv-lawgo" href="' + esc(row.link.url) + '" target="_blank" rel="noopener noreferrer"><i class="fa-solid fa-link" aria-hidden="true"></i> 법령정보센터에서 ' + (row.link.direct ? '열기' : '찾기') + '</a>'
           : '';
         html += '<div class="nrya-rv-srow' + (row.pointed ? ' nrya-pointed' : '') + '">' +
-          (row.pointed ? '<div class="nrya-rv-spoint">📌 이 카드가 가리킨 곳 — 카드 글에 같은 법·번호가 나와요</div>' : '') +
+          (row.pointed ? '<div class="nrya-rv-spoint"><i class="fa-solid fa-thumbtack" aria-hidden="true"></i> 이 카드가 가리킨 곳 — 카드 글에 같은 법·번호가 나와요</div>' : '') +
           '<div class="nrya-rv-srow-h"><span class="nrya-rv-stier">' + esc(tierLabel(row)) + '</span> <b>' + esc(lawShow) + (row.article ? ' ' + esc(row.article) : '') + '</b></div>' +
           (note ? '<div class="nrya-rv-srow-n">' + esc(note) + '</div>' : '') +
           '<div class="nrya-rv-srow-a">' + btn + go + '</div>' +
@@ -3378,8 +3381,8 @@
       })
       .then(function (d) {
         btn.disabled = false;
-        if (d._denied) { box.innerHTML = '<div class="nrya-rv-srcmiss">⚠ 관리자 로그인이 필요합니다 — 통합관리자 센터에서 로그인한 뒤 다시 눌러 주세요.</div>'; return; }
-        if (!d || !d.ok) { box.innerHTML = '<div class="nrya-rv-srcmiss">⚠ 원문 목록을 불러오지 못했습니다: ' + esc((d && d.error) || '알 수 없는 오류') + '</div>'; return; }
+        if (d._denied) { box.innerHTML = '<div class="nrya-rv-srcmiss"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> 관리자 로그인이 필요합니다 — 통합관리자 센터에서 로그인한 뒤 다시 눌러 주세요.</div>'; return; }
+        if (!d || !d.ok) { box.innerHTML = '<div class="nrya-rv-srcmiss"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> 원문 목록을 불러오지 못했습니다: ' + esc((d && d.error) || '알 수 없는 오류') + '</div>'; return; }
         box.setAttribute('data-loaded', '1');
         btn.classList.add('nrya-on');
         box.innerHTML = reviewSourcesHTML(d);
@@ -3393,7 +3396,7 @@
       })
       .catch(function (e) {
         btn.disabled = false;
-        box.innerHTML = '<div class="nrya-rv-srcmiss">⚠ 네트워크 오류: ' + esc(String(e && e.message || e)) + '</div>';
+        box.innerHTML = '<div class="nrya-rv-srcmiss"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> 네트워크 오류: ' + esc(String(e && e.message || e)) + '</div>';
       });
   }
 
@@ -3479,7 +3482,7 @@
       var box = card.querySelector('.nrya-ai-verdict');
       if (!box) return;
       box.className = 'nrya-ai-verdict' + (verdict === 'mismatch' ? ' nrya-verdict-mismatch' : ' nrya-verdict-uncertain');
-      var icon = verdict === 'mismatch' ? '⚠️' : '❔';
+      var icon = verdict === 'mismatch' ? '<i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i>' : '<i class="fa-solid fa-circle-question" aria-hidden="true"></i>';
       box.innerHTML = '<div class="nrya-verdict-lab">' + icon + ' AI 재검토 결과</div><div class="nrya-verdict-msg">' + esc(message) + '</div>';
     }
 
@@ -3495,20 +3498,20 @@
           return res.json().catch(function () { return { ok: false, error: '응답 파싱 실패' }; });
         })
         .then(function (data) {
-          if (data._denied) { showErr('관리자 로그인 필요 — 통합관리자 센터에서 로그인 후 다시 시도하세요.'); setBusy(false); if (okBtn) okBtn.textContent = '✍️ 확인 내용 제출 → AI 재검토'; return; }
-          if (!data || !data.ok) { showErr((data && data.error) || '처리에 실패했습니다.'); setBusy(false); if (okBtn) okBtn.textContent = '✍️ 확인 내용 제출 → AI 재검토'; return; }
+          if (data._denied) { showErr('관리자 로그인 필요 — 통합관리자 센터에서 로그인 후 다시 시도하세요.'); setBusy(false); if (okBtn) okBtn.innerHTML = '<i class="fa-solid fa-pen-nib" aria-hidden="true"></i> 확인 내용 제출 → AI 재검토'; return; }
+          if (!data || !data.ok) { showErr((data && data.error) || '처리에 실패했습니다.'); setBusy(false); if (okBtn) okBtn.innerHTML = '<i class="fa-solid fa-pen-nib" aria-hidden="true"></i> 확인 내용 제출 → AI 재검토'; return; }
           if (data.autoApplied) {
             markApproved(card, '', data);
             syncReviewState(id, 'approve');
             addInlineUndo();
           } else {
             setBusy(false);
-            if (okBtn) okBtn.textContent = '✍️ 확인 내용 다시 제출';
+            if (okBtn) okBtn.innerHTML = '<i class="fa-solid fa-pen-nib" aria-hidden="true"></i> 확인 내용 다시 제출';
             showVerdict(data.verdict, data.message);
           }
           refreshStats();
         })
-        .catch(function (e) { showErr('네트워크 오류: ' + String(e && e.message || e)); setBusy(false); if (okBtn) okBtn.textContent = '✍️ 확인 내용 제출 → AI 재검토'; });
+        .catch(function (e) { showErr('네트워크 오류: ' + String(e && e.message || e)); setBusy(false); if (okBtn) okBtn.innerHTML = '<i class="fa-solid fa-pen-nib" aria-hidden="true"></i> 확인 내용 제출 → AI 재검토'; });
     }
 
     if (undoBtn) {
@@ -3544,7 +3547,7 @@
 
     if (promoted === 0) {
       // 경고: 승인은 기록됐지만 canonical 승격이 일어나지 않음
-      if (st) { st.className = 'nrya-rv-st nrya-warn'; st.textContent = '⚠ 승인(승격 0건)'; }
+      if (st) { st.className = 'nrya-rv-st nrya-warn'; st.innerHTML = '<i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> 승인(승격 0건)'; }
       if (chain) {
         chain.classList.add('nrya-warn-chain');
         chain.innerHTML =
@@ -5028,7 +5031,7 @@
    * [연계] ← openBylPop.
    */
   function appendBylDownloads(host, ref) {
-    var have = [['pdf', '📄 PDF로 열기', 'nrya-pdf'], ['hwp', '⬇ HWPX 다운로드', 'nrya-hwp']]
+    var have = [['pdf', '<i class="fa-solid fa-file-lines" aria-hidden="true"></i> PDF로 열기', 'nrya-pdf'], ['hwp', '<i class="fa-solid fa-download" aria-hidden="true"></i> HWPX 다운로드', 'nrya-hwp']]
       .filter(function (b) { return /^https?:\/\//.test(String((ref || {})[b[0]] || '')); });
     if (!have.length) return 0;
     var row = document.createElement('div');
@@ -5036,7 +5039,7 @@
     have.forEach(function (b) {
       var a = document.createElement('a');
       a.className = have.length > 1 ? ('nrya-byl-big-btn ' + b[2]) : 'nrya-byl-dl-link';
-      a.textContent = b[1];
+      a.innerHTML = b[1];   // 고정 글(아이콘 포함)
       a.href = ref[b[0]]; a.target = '_blank'; a.rel = 'noopener noreferrer';
       a.addEventListener('click', function (e) { e.preventDefault(); openDownloadUrl(a.href); });
       row.appendChild(a);
@@ -5068,7 +5071,7 @@
     if (!list.length) return '';
     // HWP를 먼저 쓴다 — 국가법령정보센터가 서식 원본으로 주는 형식이 HWP뿐이라(PDF는 아직 수집
     // 전, _LESSONS.md L-55) 실제로는 거의 항상 HWP다. PDF가 채워지면 그때 자동으로 쓰인다.
-    var h = '<div class="nrya-forms"><div class="nrya-forms-h">📄 서식 내려받기</div>';
+    var h = '<div class="nrya-forms"><div class="nrya-forms-h"><i class="fa-solid fa-file-lines" aria-hidden="true"></i> 서식 내려받기</div>';
     list.forEach(function (f) {
       var url = /^https?:\/\//.test(String(f.hwp || '')) ? f.hwp : f.pdf;
       // 제목이 비면(수집 원문에 제목이 없는 드문 경우) 지어내지 않고 서식 열쇠를 그대로 쓴다.
@@ -5076,7 +5079,7 @@
       h += '<a class="nrya-form-dl" href="' + esc(url) + '" target="_blank" rel="noopener noreferrer">' +
         '<span class="nrya-form-nm">「' + esc(name) + '」</span>' +
         '<span class="nrya-form-law">' + esc(String(f.law || '')) + '</span>' +
-        '<span class="nrya-form-btn">⬇ 받기</span></a>';
+        '<span class="nrya-form-btn"><i class="fa-solid fa-download" aria-hidden="true"></i> 받기</span></a>';
     });
     return h + '</div>';
   }
@@ -5377,7 +5380,7 @@
       body.appendChild(msg);
       var a = document.createElement('a');
       a.className = 'nrya-byl-big-btn nrya-pdf';
-      a.textContent = '🔗 국가법령정보센터에서 보기';
+      a.innerHTML = '<i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i> 국가법령정보센터에서 보기';
       a.href = (d.tier === 'notice' ? 'https://www.law.go.kr/admRulSc.do?query=' : 'https://www.law.go.kr/lsSc.do?query=') +
         encodeURIComponent(d.law || '');
       a.target = '_blank'; a.rel = 'noopener noreferrer';
@@ -6185,7 +6188,7 @@
     var raw = String(c.전화번호).split(',')[0].trim();
     var dial = raw.replace(/[^0-9+]/g, '');
     var who = esc(c.소관부처명 || '') + (c.부서명 ? ' (' + esc(c.부서명) + ')' : '');
-    return '<span class="nrya-meta-tel">☎ ' + who +
+    return '<span class="nrya-meta-tel"><i class="fa-solid fa-phone" aria-hidden="true"></i> ' + who +
       ' <a href="tel:' + esc(dial) + '">' + esc(raw) + '</a></span>';
   }
 
@@ -6278,11 +6281,11 @@
         : '<span class="nrya-tel-part">' + esc(raw) + '</span>';
       // [2026-08-17 실기기 피드백] 부서와 번호를 한 줄기로 쌓으니 네 줄이 되어 카드가 길어졌다.
       //   사용자 요구는 **왼쪽에 부서(2줄) · 오른쪽에 번호(2줄)** 로 나란히 두는 것이다.
-      tel = '<div class="nrya-chain-tel"><span class="nrya-chain-tel-ic">☎</span>' +
+      tel = '<div class="nrya-chain-tel"><span class="nrya-chain-tel-ic"><i class="fa-solid fa-phone" aria-hidden="true"></i></span>' +
         '<span class="nrya-chain-tel-b">' + who + '</span>' +
         '<a class="nrya-chain-tel-n" href="tel:' + esc(dial) + '">' + num + '</a></div>';
     } else {
-      tel = '<div class="nrya-chain-tel nrya-unknown">☎ 확인되지 않음</div>';
+      tel = '<div class="nrya-chain-tel nrya-unknown"><i class="fa-solid fa-phone" aria-hidden="true"></i> 확인되지 않음</div>';
     }
     // 클릭 영역이 서버에 그대로 넘길 값들(조문 원문 조회 키). data-pen 은 강조색만 벌칙색으로 바꾸는 표시.
     // data-gist 는 범위·전체 인용 팝업에서 "이 인용의 요지" 캡션으로 그대로 다시 쓴다
@@ -6365,7 +6368,7 @@
       (s.gapNotices || []).forEach(function (g) {
         if (!g || !g.title || seen[g.title]) return;
         seen[g.title] = 1;
-        out += '<div class="nrya-gap"><div class="nrya-gap-t">⚠ 원문 미수집 — 별도 확인 필요 · ' + esc(g.title) + '</div>' +
+        out += '<div class="nrya-gap"><div class="nrya-gap-t"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> 원문 미수집 — 별도 확인 필요 · ' + esc(g.title) + '</div>' +
           '<div class="nrya-gap-b">' + esc(g.note || '') + '</div></div>';
       });
     });
@@ -6411,7 +6414,7 @@
     //   ⚠ 이 버튼에는 `nrya-clarify-btn` 을 붙이지 않는다 — 그 클래스를 붙이면 위임 클릭이
     //     곧바로 선택지 전송으로 보내버려 입력란이 열리지 않는다.
     var etc = '<div class="nrya-clarify-etc">' +
-      '<button type="button" class="nrya-consent-btn nrya-clarify-etcopen">✏️ 기타 — 직접 적을게요</button>' +
+      '<button type="button" class="nrya-consent-btn nrya-clarify-etcopen"><i class="fa-solid fa-pen" aria-hidden="true"></i> 기타 — 직접 적을게요</button>' +
       '<div class="nrya-clarify-etcbox">' +
         '<input type="text" class="nrya-clarify-etcin" maxlength="60" placeholder="해당하는 내용을 적어주세요">' +
         '<button type="button" class="nrya-consent-btn nrya-clarify-etcgo">확인</button>' +
@@ -6590,8 +6593,8 @@
     var gist = String(answer).replace(/<[^>]+>/g, '').slice(0, 400);
     return '<div class="nrya-fb" data-q="' + esc(q) + '" data-gist="' + esc(gist) + '">' +
       '<span class="nrya-fb-lab">이 답변이 도움이 됐나요?</span>' +
-      '<button type="button" class="nrya-fb-btn" data-thumb="up">👍</button>' +
-      '<button type="button" class="nrya-fb-btn" data-thumb="down">👎</button>' +
+      '<button type="button" class="nrya-fb-btn" data-thumb="up"><i class="fa-solid fa-thumbs-up" aria-hidden="true"></i></button>' +
+      '<button type="button" class="nrya-fb-btn" data-thumb="down"><i class="fa-solid fa-thumbs-down" aria-hidden="true"></i></button>' +
       '<div class="nrya-fb-reason nrya-hidden">' +
         '<textarea class="nrya-fb-reason-in" placeholder="어떤 점이 아쉬웠나요? (선택)"></textarea>' +
         '<button type="button" class="nrya-fb-send">전송</button>' +
@@ -6613,9 +6616,9 @@
   function continuityHTML(q, data) {
     var ctxAttr = data.ctxNext ? ' data-ctx="' + esc(JSON.stringify(data.ctxNext)) + '"' : '';
     return '<div class="nrya-cont" data-q="' + esc(q) + '">' +
-      '<button type="button" class="nrya-cont-btn" data-cont="more"' + ctxAttr + '>🔁 관련해서 더 궁금해요</button>' +
-      '<button type="button" class="nrya-cont-btn" data-cont="new">🆕 다른 종류의 질문이에요</button>' +
-      '<button type="button" class="nrya-cont-btn" data-cont="done">✅ 궁금증 해소됐어요</button>' +
+      '<button type="button" class="nrya-cont-btn" data-cont="more"' + ctxAttr + '><i class="fa-solid fa-rotate" aria-hidden="true"></i> 관련해서 더 궁금해요</button>' +
+      '<button type="button" class="nrya-cont-btn" data-cont="new"><i class="fa-solid fa-plus" aria-hidden="true"></i> 다른 종류의 질문이에요</button>' +
+      '<button type="button" class="nrya-cont-btn" data-cont="done"><i class="fa-solid fa-check" aria-hidden="true"></i> 궁금증 해소됐어요</button>' +
     '</div>';
   }
 

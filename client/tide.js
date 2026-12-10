@@ -2508,12 +2508,12 @@ function getAstronomyInfoHTML(astro) {
                 <i class="fa-solid fa-sun"></i> 태양 / <i class="fa-solid fa-moon"></i> 달 정보
             </div>
             <div class="astronomy-row">
-                <div class="astronomy-item"><span class="astro-label">🌅 일출</span><span class="astro-value">${astro.sunrise}</span></div>
-                <div class="astronomy-item"><span class="astro-label">🌇 일몰</span><span class="astro-value">${astro.sunset}</span></div>
+                <div class="astronomy-item"><span class="astro-label"><i class="fa-solid fa-sun" aria-hidden="true"></i><i class="fa-solid fa-arrow-up" aria-hidden="true" style="font-size:.6em;margin-left:1px"></i> 일출</span><span class="astro-value">${astro.sunrise}</span></div>
+                <div class="astronomy-item"><span class="astro-label"><i class="fa-solid fa-sun" aria-hidden="true"></i><i class="fa-solid fa-arrow-down" aria-hidden="true" style="font-size:.6em;margin-left:1px"></i> 일몰</span><span class="astro-value">${astro.sunset}</span></div>
             </div>
             <div class="astronomy-row">
-                <div class="astronomy-item"><span class="astro-label">🌙 월출</span><span class="astro-value">${astro.moonrise}</span></div>
-                <div class="astronomy-item"><span class="astro-label">🌑 월몰</span><span class="astro-value">${astro.moonset}</span></div>
+                <div class="astronomy-item"><span class="astro-label"><i class="fa-solid fa-moon" aria-hidden="true"></i><i class="fa-solid fa-arrow-up" aria-hidden="true" style="font-size:.6em;margin-left:1px"></i> 월출</span><span class="astro-value">${astro.moonrise}</span></div>
+                <div class="astronomy-item"><span class="astro-label"><i class="fa-solid fa-moon" aria-hidden="true"></i><i class="fa-solid fa-arrow-down" aria-hidden="true" style="font-size:.6em;margin-left:1px"></i> 월몰</span><span class="astro-value">${astro.moonset}</span></div>
             </div>
             <div class="astronomy-row moon-phase-row">
                 <div class="astronomy-item moon-phase"><span class="moon-phase-icon">${astro.moonPhaseIcon}</span></div>

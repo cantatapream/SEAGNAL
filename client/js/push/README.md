@@ -24,4 +24,9 @@ index2.html 의 script 태그 순서를 따름 — 변경 금지 (번들러 없�
 - 「시각변경」 — `time_ef_change` · `time_yn_change` 등 다섯 가지를 한 칸에 모은다.
 - 전용 칸이 없는 분류(일부 해제 · 추가 발효 · 예비특보 등)는 「전체」에서만 보인다.
 - 이력의 제목·본문은 **「딸린 구역 알림」을 켠 사용자(기본값)가 받은 글**이다(2026-12-08). 종전에는 끈 사용자 기준이라 딸린 구역 전용 알림(`child_prelim_cancel` · `child_time_*`)과 딸린 구역만 연장된 알림은 제목·본문이 빈 채 적혔고, 일부 해제 · 추가 발효 · 추가 발표는 「(…만 해제)」 괄호가 빠졌다. 휴대폰에 간 글은 그때도 정상이었다. 검사: `local_server/scripts/test_push_history_fail.js` [F]
+- 이력의 **「○○명」(`count`) = 받은 기기 수**다(2026-12-10). 긴 글은 (1/2)(2/2) 로 나눠 보내는데, 종전에는 나눠 보낸 조각 수를 적어 한 기기가 둘·셋으로 세어졌다(2026-12-10 16:05 「해제 예정시각 연장」 1284 — 두 조각). 지난 이력은 고쳐 쓰지 않았다 — **2026-12-10 이전 줄의 숫자는 조각 수**다.
+  발송 창구 응답의 `successCount` 는 종전 뜻(보낸 조각 수) 그대로이고 `sentUsers` 가 받은 기기 수다. 검사: `local_server/scripts/test_push_history_fail.js` [G]
 - 검사: `local_server/scripts/test_push_history_tabs_ui.js`
+- 통보문 기준 푸시의 **해역 줄 괄호**(2026-12-09): 「ㅇ부모해역(괄호)」 — 「…포함」(부모와 함께 바뀜) · 「…만」(부모는 그대로, 그 구역만 바뀜) · 「…제외」(부모는 바뀌는데 그 구역은 이번에 안 바뀜) · 「…미발효」(부모는 특보, 그 구역은 없음).
+  딸린 구역(평수구역·연안바다)만 격상·격하될 때도 부모용 제목 그대로 발표·발효 두 통이 나간다(종전: 안 나감). 이 「…만」 줄은 「딸린 구역 알림」을 끈 사람에게는 안 간다.
+  괄호 글은 `local_server/services/bulletin_push.js` 가 줄마다 짓는다(MMIS 기준 글은 종전 그대로). 규칙 표·바뀐 것: `local_server/services/bulletin_live.design.md` §5.1 · 검사: `local_server/scripts/test_bulletin_push_child.js`

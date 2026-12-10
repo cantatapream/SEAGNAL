@@ -96,8 +96,8 @@
         var coordEl = document.getElementById('ocean-sheet-coord');
         if (coordEl) {
             if (OS.state.coordVisible && OS.state.lat != null) {
-                coordEl.textContent =
-                    '📍 ' + OS.state.lat.toFixed(3) + ', ' + OS.state.lon.toFixed(3);
+                coordEl.innerHTML =
+                    '<i class="fa-solid fa-location-dot" aria-hidden="true"></i> ' + OS.state.lat.toFixed(3) + ', ' + OS.state.lon.toFixed(3);
                 coordEl.style.display = '';
             } else {
                 coordEl.style.display = 'none';

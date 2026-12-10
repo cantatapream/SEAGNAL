@@ -311,8 +311,8 @@ window.renderAlertAdminContent = async function (tabId, targetContainer) {
         var displayLevel = group.level || '';
         if ((displayLevel === '예비' || group.isPreliminary) && (tabId === 'active' || tabId === 'release' || tabId === 'level' || tabId === 'publish' || tabId === 'change-time')) displayLevel = '주의보';
 
-        var tabSymbol = '🔔'; var tabLabel = '발표';
-        if (tabId === 'active') { tabSymbol = '⚠️'; tabLabel = '발효'; }
+        var tabSymbol = '📢'; var tabLabel = '발표';
+        if (tabId === 'active') { tabSymbol = '🚨'; tabLabel = '발효'; }
         else if (tabId === 'change-time') { tabSymbol = '🕐'; tabLabel = '시각변경'; }
         else if (tabId === 'release') { tabSymbol = '✅'; tabLabel = '해제'; }
         else if (tabId === 'level') {
@@ -651,7 +651,7 @@ window.renderHistoryTab = async function (container) {
             var contentHtml = (h.content || '').replace(/\n/g, '<br>');
             // 수신자 수 배지 (0명이거나 값이 없으면 미표시)
             var countBadge = (h.count && h.count > 0)
-                ? '<span style="padding:2px 8px;border-radius:4px;font-size:0.7rem;font-weight:700;background:rgba(99,102,241,0.1);color:#818cf8;">📨 ' + h.count + '명</span>'
+                ? '<span style="padding:2px 8px;border-radius:4px;font-size:0.7rem;font-weight:700;background:rgba(99,102,241,0.1);color:#818cf8;"><i class="fa-solid fa-envelope-open-text" aria-hidden="true"></i> ' + h.count + '명</span>'
                 : '';
 
             return '<div style="background:rgba(255,255,255,0.03);border-radius:12px;padding:14px;margin-bottom:12px;border:1px solid rgba(255,255,255,0.05);position:relative;">'
@@ -668,7 +668,7 @@ window.renderHistoryTab = async function (container) {
                 + '<span style="padding:2px 8px;border-radius:4px;font-size:0.7rem;font-weight:700;background:'
                 + (h.type === 'manual' ? 'rgba(59,130,246,0.1)' : 'rgba(34,197,94,0.1)')
                 + ';color:' + (h.type === 'manual' ? '#3b82f6' : '#22c55e') + ';">'
-                + (h.type === 'manual' ? '👤 수동' : '🤖 자동') + '</span>'
+                + (h.type === 'manual' ? '<i class="fa-solid fa-user" aria-hidden="true"></i> 수동' : '<i class="fa-solid fa-robot" aria-hidden="true"></i> 자동') + '</span>'
                 + '<button onclick="window.deleteSingleHistory(' + h.id + ')" style="background:none;border:none;color:#64748b;cursor:pointer;font-size:0.8rem;">'
                 + '<i class="fa-solid fa-trash-can"></i></button>'
                 + '</div></div>'

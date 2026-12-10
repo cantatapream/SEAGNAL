@@ -1,0 +1,16 @@
+{
+ "script": "collect_approved",
+ "stamp": "20261207-095917-278",
+ "files": [
+  "local_server/knowledge/legal/raw/05_수산어업/수산자원관리법/행정규칙/자유무역협정에따른수산물저율관세율할당물량의협정관세추천및수입관리요령.txt",
+  "local_server/knowledge/legal/raw/05_수산어업/수산자원관리법/별표/자유무역협정에따른수산물저율관세율할당물량의협정관세추천및수입관리요령_별표1.txt",
+  "local_server/knowledge/legal/raw/05_수산어업/수산자원관리법/별표/자유무역협정에따른수산물저율관세율할당물량의협정관세추천및수입관리요령_별표1의2.txt",
+  "local_server/knowledge/legal/raw/05_수산어업/수산자원관리법/별표/자유무역협정에따른수산물저율관세율할당물량의협정관세추천및수입관리요령_별표2.txt",
+  "local_server/knowledge/legal/raw/05_수산어업/수산자원관리법/별표/자유무역협정에따른수산물저율관세율할당물량의협정관세추천및수입관리요령_별지1.txt",
+  "local_server/knowledge/legal/raw/05_수산어업/수산자원관리법/별표/자유무역협정에따른수산물저율관세율할당물량의협정관세추천및수입관리요령_별지2.txt",
+  "local_server/knowledge/legal/raw/05_수산어업/수산자원관리법/별표/자유무역협정에따른수산물저율관세율할당물량의협정관세추천및수입관리요령_별지3.txt",
+  "local_server/knowledge/legal/raw/05_수산어업/수산자원관리법/별표/자유무역협정에따른수산물저율관세율할당물량의협정관세추천및수입관리요령_별지4.txt",
+  "local_server/knowledge/legal/raw/05_수산어업/수산자원관리법/별표/자유무역협정에따른수산물저율관세율할당물량의협정관세추천및수입관리요령_별지5.txt",
+  "local_server/knowledge/legal/raw/05_수산어업/수산자원관리법/별표/자유무역협정에따른수산물저율관세율할당물량의협정관세추천및수입관리요령_별지6.txt"
+ ]
+}

@@ -430,10 +430,7 @@ const info = (lv) => ({ wrnTp: 'V', wrnTpNm: '풍랑', wrnLvlNm: lv, tmFc: '2026
         const H2 = require('../services/push_helpers');
         const sp = H2.buildSplitPushes('publish', [{ parent: '전남북부서해앞바다', childState: null, time: null }]);
         ok('관리자 알림 글도 「전남광주…」', JSON.stringify(sp).includes('전남광주북부서해앞바다') && !/전남북부서해/.test(JSON.stringify(sp)), JSON.stringify(sp).slice(0, 200));
-        // AI 비서 — 새 이름·전남광주 이름을 알아듣고, 옛 이름은 나뉜 구역들로 답한다
-        const as = fs.readFileSync(path.join(__dirname, '..', 'routes', 'assistant.js'), 'utf8');
-        ok('AI 비서 구역표: 서해중부 새 4 · 남해동부중간 · 제주 새 2', ['서해중부북쪽안쪽먼바다', '서해중부북쪽바깥먼바다', '서해중부남쪽안쪽먼바다', '서해중부남쪽바깥먼바다', '남해동부중간먼바다', '제주도남서쪽바깥먼바다', '제주도남동쪽바깥먼바다'].every((n) => as.includes(`'${n}':`)));
-        ok('AI 비서: 「전남광주…」 → 내부 이름 · 옛 이름 특보는 나뉜 구역 모두 · 중기는 제주 JEJU', /DISPLAY_RENAME/.test(as) && /replace\(\/전남광주\/g, '전남'\)/.test(as) && /ZS\.isOldName\(z\)/.test(as) && /'JEJU'/.test(as));
+        // (AI 비서 구역표 검사 2줄은 2026-12-07 AI 비서 기능 삭제와 함께 뺐다 — routes/assistant.js 가 없어졌다)
     }
 
     console.log('J. 지도 이름표 두 줄(사용자 2026-11-28 「제주도/북부앞바다 · 제주도남서쪽/바깥먼바다 · 서해중부/북쪽바깥먼바다」)');

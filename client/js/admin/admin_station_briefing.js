@@ -882,6 +882,17 @@
         return said + ' — 다음 새벽 05:48 세션이 반영합니다';
     }
     /**
+     * 끝난 결정 한 줄 요약(2026-12-10 — 끝난 결정을 접어 한 줄로). 예: {answer:{choice:'allow'}, handledAt:'2026-12-09T06:46:00+09:00', handledPr:'…/pull/1697'} → '맞다 — 허용 · 반영(PR #1697) · 12-09 06:46'
+     *     {answer:{choice:'block'}, result:'block', handledAt} → '아니다 — 막기 · 그 오류를 닫음 · 12-08 22:50'
+     * @param {Object} d @returns {string} [연계] ← drawDecisions(끝난 결정 줄) · 시험
+     */
+    function decisionShort(d) {
+        var a = d && d.answer ? (DEC_CHOICE[d.answer.choice] || d.answer.choice) : '답 없음';
+        var m = /\/pull\/(\d+)$/.exec(String((d && d.handledPr) || ''));
+        var how = d && d.result === 'block' ? '그 오류를 닫음' : m ? '반영(PR #' + m[1] + ')' : '끝남';
+        return a + ' · ' + how + ' · ' + at(d && d.handledAt);
+    }
+    /**
      * 「정하실 것」 — 자동 처리 세션이 사장님 판단을 물은 것(설계서 §11.10.62). 2026-11-22 사용자 *"배경과 내용을 충분히 설명할 수 있도록 해야하고, 또한 그 내용이 ai 브리핑 탭에 반영되어야 해.
      * 그리고, 그 브리핑 탭에서 맞다, 아니다, 기타 의견을 기록하여 전송할 수 있어야 하고, 그에 따라 다음 절차가 자동으로 진행 될 수 있도록 하여야만 해."*
      * 결정마다: 제목 · 배경 · 실제 문장 · 맞다(허용)면 · 아니다(막기)면 · 추천과 까닭 → [맞다 — 허용] [아니다 — 막기] [기타 의견](글 칸) → [보내기].
@@ -895,18 +906,28 @@
         var waiting = open.filter(function (d) { return !d.answer || d.deferredAt; }).length;   // 보류된 답도 다시 정해야 한다(독립 검토 중6)
         var hd = el('div', 'font-weight:700;color:#fcd34d;margin-bottom:4px;', waiting ? '정하실 것 ' + waiting + '건 — 아래에서 골라 [보내기]를 눌러 주세요' : '정하실 것 — 답을 모두 보냈습니다');
         sec.appendChild(hd);
-        sec.appendChild(elc('div', 'sba-muted', '「아니다」는 곧바로 반영(그 오류를 닫음)되고, 「맞다」·「기타 의견」은 다음 새벽 05:48 세션이 그 답대로 검사기를 고쳐 올립니다.'));
-        open.concat(done).forEach(function (d, i) {
-            var card = el('div', 'border:1px solid rgba(252,211,77,.35);border-radius:10px;padding:10px;margin-top:8px;' + (d.handledAt ? 'opacity:.7;' : '')); card.setAttribute('data-sb-decision', d.id);
-            card.appendChild(el('div', 'font-weight:700;margin-bottom:6px;', (d.handledAt ? '끝난 결정 · ' : '정하실 것 ' + (i + 1) + ' · ') + d.title));
-            var row = function (label, text, style) { if (!text) return; var r = el('div', 'font-size:.8rem;line-height:1.55;margin:3px 0;' + (style || '')); r.appendChild(el('b', '', label + ' ')); r.appendChild(document.createTextNode(text)); card.appendChild(r); };
-            row('배경', d.background);
+        if (open.length) sec.appendChild(elc('div', 'sba-muted', '「아니다」는 곧바로 반영(그 오류를 닫음)되고, 「맞다」·「기타 의견」은 다음 새벽 05:48 세션이 그 답대로 검사기를 고쳐 올립니다.'));
+        // 2026-12-10 사용자 *"이렇게 길게 왜 남아있는거야 ? … 핵심이 뭔지 내용이 뭔지 문제가 뭔지가 요약되어 표현되어야"* — 위에는 무엇을 정하나·실제 문장·추천만, 배경·맞다면·아니다면은 「자세히」 안에.
+        var rows = function (card) {   // 줄 하나(이름표 + 글)를 card 에 붙이는 함수 — 글이 없으면 붙이지 않는다
+            return function (label, text, style) { if (!text) return; var r = el('div', 'font-size:.8rem;line-height:1.55;margin:3px 0;' + (style || '')); r.appendChild(el('b', '', label + ' ')); r.appendChild(document.createTextNode(text)); card.appendChild(r); };
+        };
+        var more = function (card, d) {
+            if (!d.background && !d.allow && !d.block) return;
+            var det = el('details', 'margin:4px 0;'); det.setAttribute('data-sb-decision-more', '');
+            det.appendChild(el('summary', 'cursor:pointer;font-size:.78rem;color:#94a3b8;', '자세히 — 왜 물었나 · 고르면 무엇이 달라지나'));
+            var row = rows(det);
+            row('배경', d.background); row('맞다(허용)면', d.allow); row('아니다(막기)면', d.block);
+            card.appendChild(det);
+        };
+        open.forEach(function (d, i) {
+            var card = el('div', 'border:1px solid rgba(252,211,77,.35);border-radius:10px;padding:10px;margin-top:8px;'); card.setAttribute('data-sb-decision', d.id);
+            card.appendChild(el('div', 'font-weight:700;margin-bottom:6px;', '정하실 것 ' + (i + 1) + ' · ' + d.title));
+            var row = rows(card);
             row('실제 문장', d.example ? '「' + d.example + '」' : '', 'color:#cbd5e1;');
-            row('맞다(허용)면', d.allow);
-            row('아니다(막기)면', d.block);
             if (d.recommend) row('추천', (d.recommend === 'allow' ? '맞다 — 허용' : '아니다 — 막기') + (d.why ? ' · ' + d.why : ''), 'color:#6ee7b7;');
+            more(card, d);
             var st = decisionState(d);
-            if (st) { var sl = el('div', 'font-size:.78rem;margin-top:6px;color:' + (d.deferredAt && !d.handledAt ? '#fca5a5' : '#94a3b8') + ';', st); sl.setAttribute('data-sb-decision-state', ''); card.appendChild(sl); }
+            if (st) { var sl = el('div', 'font-size:.78rem;margin-top:6px;color:' + (d.deferredAt ? '#fca5a5' : '#94a3b8') + ';', st); sl.setAttribute('data-sb-decision-state', ''); card.appendChild(sl); }
             if (!d.handledAt) {
                 var pick = d.answer ? d.answer.choice : null;
                 var acts = el('div', 'display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;');
@@ -937,7 +958,49 @@
             }
             sec.appendChild(card);
         });
+        // 끝난 결정 — 접힌 상자 하나, 결정마다 한 줄(누르면 그 결정의 전문)
+        if (done.length) {
+            var dbox = el('details', 'margin-top:8px;'); dbox.setAttribute('data-sb-decisions-done', '');
+            dbox.appendChild(el('summary', 'cursor:pointer;font-size:.8rem;color:#94a3b8;', '끝난 결정 ' + done.length + '건 — 눌러서 보기'));
+            done.forEach(function (d) {
+                var it = el('details', 'margin:4px 0 0 8px;opacity:.85;'); it.setAttribute('data-sb-decision', d.id);
+                var sm = el('summary', 'cursor:pointer;font-size:.78rem;line-height:1.5;'); sm.setAttribute('data-sb-decision-short', '');
+                sm.appendChild(el('b', '', d.title)); sm.appendChild(document.createTextNode(' → ' + decisionShort(d))); it.appendChild(sm);
+                var row = rows(it);
+                row('배경', d.background);
+                row('실제 문장', d.example ? '「' + d.example + '」' : '', 'color:#cbd5e1;');
+                row('맞다(허용)면', d.allow); row('아니다(막기)면', d.block);
+                var st = decisionState(d);
+                if (st) { var sl = el('div', 'font-size:.78rem;margin-top:4px;color:#94a3b8;', st); sl.setAttribute('data-sb-decision-state', ''); it.appendChild(sl); }
+                dbox.appendChild(it);
+            });
+            sec.appendChild(dbox);
+        }
         box.appendChild(sec);
+    }
+    /**
+     * 다음 자동 점검(매일 05:48 KST 세션 — 예약 작업 「연안 브리핑 오류 자동 처리」) 글. 예: 12-10 03:00 KST → '오늘 05:48' · 12-10 19:14 KST → '내일 05:48'
+     * @param {number} nowMs @returns {string} [연계] ← drawOpenErrors(머리줄) · 시험
+     */
+    function nextAutofixText(nowMs) {
+        var k = new Date(nowMs + 9 * 3600000), mins = k.getUTCHours() * 60 + k.getUTCMinutes();
+        return (mins < 5 * 60 + 48 ? '오늘' : '내일') + ' 05:48';
+    }
+    /**
+     * 사장님이 지금 할 일(「다음 자동 점검」 줄 — §11.10.76). 상태 응답 autofixBrief 로 센다: 답할 결정(waiting — 답 없음·보류) · 머지 버튼을 눌러야 하는 PR · 검사 실패·충돌·상태를 모르는 고침 PR.
+     * 꼬리표(familyTags)만 세면 보류된 답·유형에 안 걸린 결정·머지 버튼 몫을 놓친다(독립 검토 중1) — 그래서 따로 센다. 모르면 「없음」이라 말하지 않는다.
+     * 예: ownerTodo({waiting:1, pendingFix:[{pr:9, status:'needs_human'}]}) → ['「정하실 것」 1건에 답', 'PR #9 머지 버튼'] · ownerTodo({waiting:0, pendingFix:[]}) → [] · ownerTodo(null) → null
+     * @param {Object|null} brief - status.autofixBrief @returns {string[]|null} [연계] ← drawOpenErrors · 시험
+     */
+    function ownerTodo(brief) {
+        if (!brief || typeof brief.waiting !== 'number') return null;   // 못 읽었거나 옛 서버 — 할 일이 없다고 말하지 않는다
+        var out = [];
+        if (brief.waiting > 0) out.push('「정하실 것」 ' + brief.waiting + '건에 답');
+        (brief.pendingFix || []).forEach(function (p) {
+            var t = p.status === 'needs_human' ? '머지 버튼' : p.status === 'failed_checks' ? '검사 실패 확인' : p.status === 'conflict_fixing' ? '충돌 확인' : !p.status ? 'GitHub 에서 상태 확인' : null;
+            if (t) out.push('PR #' + p.pr + ' ' + t);
+        });
+        return out;
     }
     /** 처리 완료 기록 글(누가·어떻게). 예: {by:'auto', note:'세션 판정: …'} → '세션 판정: …' · {by:'merge', note:'v25'} → '검사기 고침(머지) — v25' · {by:'manual'} → '관리자 버튼' · {by:'decision', note} → note. @param {Object} r @returns {string} [연계] ← drawOpenErrors·processedRows */
     function resolvedHow(r) {
@@ -1142,7 +1205,7 @@
         var head = elc('div', 'sba-sub'); head.setAttribute('data-sb-open-count', ''); head.style.marginBottom = '2px'; box.appendChild(head);
         var list = el('div'); box.appendChild(list);
         var acts = elc('div', 'sba-acts');
-        var save = elc('button', 'sba-btn', '⬇ md로 저장'); save.type = 'button'; save.setAttribute('data-sb-open-md', '');
+        var save = elc('button', 'sba-btn'); save.innerHTML = '<i class="fa-solid fa-download" aria-hidden="true"></i> md로 저장'; save.type = 'button'; save.setAttribute('data-sb-open-md', '');
         var copy = elc('button', 'sba-btn', '⧉ 복사'); copy.type = 'button'; copy.setAttribute('data-sb-open-copy', '');
         acts.appendChild(save); acts.appendChild(copy); acts.appendChild(elc('span', 'sba-muted', '받은 md 로 고쳐 머지하면 고친 유형이 자동으로 처리 완료(md 안 「처리 완료 기록 방법」)')); box.appendChild(acts);
         var msg = el('div', 'font-size:0.76rem;min-height:1.1em;margin-top:4px;line-height:1.5;'); msg.setAttribute('data-sb-open-msg', ''); msg.setAttribute('aria-live', 'polite'); box.appendChild(msg);
@@ -1165,6 +1228,11 @@
                 d.appendChild(left); d.appendChild(elc('span', 'sba-cnt', f.count + '건'));
                 list.appendChild(d);
             });
+            // 2026-12-10 사용자 *"자동으로 점검 수정이 되어야 하는거 아니니 ? 그런데 왜 이렇게 남아있는거지 ?"* — 자동 점검은 하루 한 번(05:48)이라 낮에 생긴 오류는 다음 새벽까지 남는다는 것과 사장님 할 일이 있는지를 머리에 한 줄로.
+            var todo = ownerTodo(s.autofixBrief || null);
+            var nx = elc('div', 'sba-muted', '다음 자동 점검 ' + nextAutofixText(Date.now()) + ' — ' + (todo === null ? '사장님 할 일이 있는지 읽지 못했습니다(위 「오류 자동 처리」 칸을 보세요).' : todo.length ? '사장님 할 일: ' + todo.join(' · ') + '(위 「오류 자동 처리」 칸).' : '지금 사장님이 하실 일은 없습니다.') + ' 검사에 떨어진 글은 화면에 나가지 않고, AI 가 다시 쓰거나 규칙 문장으로 대신 나갑니다.');
+            if (todo === null || todo.length) nx.style.color = '#fcd34d';
+            nx.setAttribute('data-sb-open-next', ''); box.insertBefore(nx, list);
         }
         var exportNow = async function (mode) {
             save.disabled = copy.disabled = true; say(null, '처리 안 된 오류를 모으는 중…');
@@ -1310,6 +1378,9 @@
     renderStationBriefingAdmin.mmss = mmss;   // §11.10.21 정시 판 소요 표
     renderStationBriefingAdmin.providersText = providersText;   // §11.10.50 「쓴 AI」
     renderStationBriefingAdmin.decisionState = decisionState;   // §11.10.62 결정 답 상태 글
+    renderStationBriefingAdmin.decisionShort = decisionShort;   // 끝난 결정 한 줄
+    renderStationBriefingAdmin.nextAutofixText = nextAutofixText;   // 다음 자동 점검 시각 글
+    renderStationBriefingAdmin.ownerTodo = ownerTodo;   // 사장님 할 일
     renderStationBriefingAdmin.resolvedHow = resolvedHow;
     renderStationBriefingAdmin.processedRows = processedRows;
     renderStationBriefingAdmin.familyTags = familyTags;

@@ -141,8 +141,8 @@
             btn.type = 'button';
             btn.className = 'zone-escalation-doc';
             btn.title = '이 안내가 적힌 원문 보기';
-            btn.style.cssText = 'margin-left:auto;background:rgba(129,212,250,0.15);border:1px solid rgba(129,212,250,0.3);width:26px;height:26px;border-radius:6px;display:flex;align-items:center;justify-content:center;font-size:0.78rem;flex-shrink:0;cursor:pointer;padding:0;';
-            btn.textContent = '📋';
+            btn.style.cssText = 'margin-left:auto;background:rgba(129,212,250,0.15);border:1px solid rgba(129,212,250,0.3);width:26px;height:26px;border-radius:6px;display:flex;align-items:center;justify-content:center;font-size:0.78rem;color:#81d4fa;flex-shrink:0;cursor:pointer;padding:0;';
+            var docIc = document.createElement('i'); docIc.className = 'fa-solid fa-file-lines'; docIc.setAttribute('aria-hidden', 'true'); btn.appendChild(docIc);   // 아이콘도 태그 글이 아니라 요소로 만든다(이 파일은 태그 글을 쓰지 않는다)
             // 통보문이면 팝업 머리줄에 「PDF」 받기 버튼도(우리 서버에 받아 둔 원문 — ui_modal.js). 주소는 우리 서버 원문 경로일 때만 넘긴다.
             var dl = /^\/api\/bulletin-doc\/[A-Za-z0-9_]+\/pdf$/.test(doc.downloadUrl || '') ? { download: { url: doc.downloadUrl, name: safeTitle.replace(/[\\/:*?|]/g, ' ') + '.pdf' } } : undefined;
             btn.addEventListener('click', function (e) { e.stopPropagation(); w.openKmaIframeModal(url, safeTitle, dl); });   // 카드 접힘·펼침으로 번지지 않게

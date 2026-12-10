@@ -91,6 +91,18 @@
    "queue_id": {
     "법률.txt": "chg_20261007_dcf08b"
    }
+  },
+  {
+   "date": "20270701",
+   "files": [
+    "시행령.txt"
+   ],
+   "mst": {
+    "시행령.txt": "292219"
+   },
+   "queue_id": {
+    "시행령.txt": "chg_20261209_d2841b"
+   }
   }
  ],
  "local_server/knowledge/legal/raw/05_수산어업/수산업협동조합법": [
@@ -262,20 +274,6 @@
    },
    "queue_id": {
     "법률.txt": "chg_20261007_da65d5"
-   }
-  }
- ],
- "local_server/knowledge/legal/raw/08_섬영토/섬발전촉진법": [
-  {
-   "date": "20261203",
-   "files": [
-    "법률.txt"
-   ],
-   "mst": {
-    "법률.txt": "286351"
-   },
-   "queue_id": {
-    "법률.txt": "chg_20260810_ab2051"
    }
   }
  ],

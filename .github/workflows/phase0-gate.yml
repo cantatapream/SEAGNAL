@@ -27,9 +27,9 @@
 name: Phase 0 Gate (sentinel v2)
 
 on:
-  schedule:
-    # KST 02:00 = UTC 17:00 (전날). 야간 배치 — 사용자 영향 최소.
-    - cron: "0 17 * * *"
+  # [야간 실행 끔 2026-12-07] 이 점검은 AI 비서(/api/assistant/ask)를 불러 답을 채점한다.
+  #   AI 비서 기능을 지웠으므로(사용자 지시) 매일 밤 돌려도 전부 실패만 한다 — 예약을 뺐다.
+  #   (종전: schedule cron "0 17 * * *" = 매일 KST 02:00)
   workflow_dispatch:
     inputs:
       reason:

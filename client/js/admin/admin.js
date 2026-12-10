@@ -5,7 +5,8 @@
  * ----------------------------------------------------------------------------
  * [연계]
  *  - 사용하는 파일 : admin_collect.js·admin_survey.js·admin_report.js·admin_bulletin_watch.js(특보 관리 → 통보문 관찰)·admin_location_status.js·admin_data_status.js·admin_station_briefing.js(AI → AI 브리핑) (각 탭 렌더러), push/alert_push.js(특보 알림 모달), admin/pagination_helper.js
- *  - 서버 API      : /api/admin/login·maintenance*·work-mode·device-status 등 /api/admin/* 다수, /api/assistant/ask, /api/stats/*, /api/push-*
+ *  - 서버 API      : /api/admin/login·maintenance*·work-mode·device-status 등 /api/admin/* 다수, /api/stats/*, /api/push-*
+ *                    (fetch 래퍼가 X-Admin-Token 을 붙이는 주소 — /api/admin/* · 푸시 · 게시글 쓰기 · 신고·차단·관리자와 대화 · 댓글 /api/comments… · 설문 /api/surveys… (2026-12-08))
  *  - 마크업        : index2.html 관리자 센터 모달 (#admin-modal, #alert-admin-inner-content, #ait-* 등)
  *  - 나를 쓰는 곳  : admin_trigger.js·notice/board/promo.js(showUnifiedLoginModal 트리거), core/backbutton.js
  * ============================================================================
@@ -162,8 +163,22 @@ window.fetch = function adminAwareFetch(input, init) {
     const isContentWriteApi = (method === 'POST' || method === 'DELETE') && sameOrigin && /(?:^|\/)api\/(?:promo|notices?|boards|upload|upload-file)(?:\/[^\/]+)?$/.test(url.split(/[?#]/)[0]);
     // ★2026-12-07 제보·댓글 신고·차단 주소 중 관리자만 쓰는 것이 관리자 확인을 받게 됐다(routes/report.js · comment_report.js).
     //   사용자가 쓰는 길(제보 접수·내 제보·차단 여부 확인·건수)에도 붙지만, 그 길은 열쇠를 보지 않아 해가 없다.
-    const isReportAdminApi = sameOrigin && /(?:^|\/)api\/(?:reports|comment-reports|blocks)(?:\/|$)/.test(url.split(/[?#]/)[0]);
-    const isAdminApi = url.indexOf('/api/admin/') !== -1 || url.indexOf('/api/surveys/backup/') !== -1 || isPushAdminApi || isContentWriteApi || isReportAdminApi;
+    // ★2026-12-08 「관리자와 대화」(/api/admin-chat/…) 도 같은 줄에 넣었다 — 대화 목록·대화방·답장·종료·건수는 관리자 열쇠가 있어야 한다(routes/admin_chat.js).
+    const isReportAdminApi = sameOrigin && /(?:^|\/)api\/(?:reports|comment-reports|blocks|admin-chat)(?:\/|$)/.test(url.split(/[?#]/)[0]);
+    // ★2026-12-08 댓글(/api/comments · /api/comments/…)도 관리자 열쇠로 관리자를 가린다(routes/comment.js isAdminRequest) —
+    //   지운 댓글 원문 보기(?admin=true)·남의 댓글 고치기·지우기·영구 삭제·「관리자」 배지 글쓰기는 열쇠가 맞을 때만 된다.
+    //   열쇠는 관리자 기기에만 저장돼 있으므로 모든 댓글 요청에 붙여도 사용자에게는 해가 없다(서버는 열쇠가 없으면 일반 사용자로 처리).
+    //   경로가 정확히 /api/comments 이거나 그 아래일 때만(예: /api/comments-x · /api/other?next=/api/comments · 남의 서버에는 안 붙음).
+    //   [연계] notice/comments/promo_comment3.js(등록·수정·삭제·영구 삭제) · promo_comment4.js(답글·원문 보기) · promo_comment5.js(목록) · admin_report.js(신고 처리 댓글 삭제)
+    const isCommentApi = sameOrigin && /(?:^|\/)api\/comments(?:\/|$)/.test(url.split(/[?#]/)[0]);
+    // ★2026-12-08 설문 관리 주소(만들기·고치기·지우기·마감·복제·응답 보기·CSV — routes/survey.js)도 관리자 열쇠를 받게 됐다 —
+    //   응답 보기에 응답자마다의 기기 번호가 들어 있어 누구나 모을 수 있었기 때문이다(기기 번호는 「관리자와 대화」 방을 여는 데 쓰인다).
+    //   사용자가 쓰는 길(GET /api/surveys/active · POST /api/surveys/<id>/respond · 목록)에도 붙지만, 열쇠는 관리자 기기에만 있고
+    //   그 길은 열쇠를 보지 않아 401 을 돌려주지 않는다 — 그래서 아래 「401 이면 로그아웃」이 사용자 설문 때문에 일어나지 않는다.
+    //   경로가 정확히 /api/surveys 이거나 그 아래일 때만(예: /api/surveysx · /api/other?next=/api/surveys · 남의 서버에는 안 붙음).
+    //   [연계] admin/admin_survey.js(설문 관리 탭 전부 · CSV 받기) · engagement/survey_user.js(사용자 팝업)
+    const isSurveyApi = sameOrigin && /(?:^|\/)api\/surveys(?:\/|$)/.test(url.split(/[?#]/)[0]);
+    const isAdminApi = url.indexOf('/api/admin/') !== -1 || url.indexOf('/api/surveys/backup/') !== -1 || isPushAdminApi || isContentWriteApi || isReportAdminApi || isCommentApi || isSurveyApi;
     const isExempt = isAdminApi && (
         url.indexOf('/api/admin/login') !== -1 ||
         url.indexOf('/api/admin/maintenance-bypass-verify') !== -1
@@ -570,7 +585,7 @@ window.showUnifiedAdminModal = function (initialTab = 'alert') {
         { id: 'notice', name: '공지 팝업', icon: 'fa-bell' },
         { id: 'promo', name: '게시판 관리', icon: 'fa-bullhorn' },
         { id: 'survey', name: '설문조사', icon: 'fa-clipboard-list' },
-        { id: 'report', name: '제보 관리', icon: 'fa-envelope' },
+        { id: 'report', name: '대화·신고', icon: 'fa-envelope' },
         { id: 'block', name: '차단 관리', icon: 'fa-ban' },
         { id: 'maintenance', name: '점검', icon: 'fa-wrench' },
         { id: 'version', name: '버전 관리', icon: 'fa-code-branch' },
@@ -667,7 +682,11 @@ window.switchUnifiedAdminTab = function (tabId) {
     if (tabId === 'users') tabId = 'stats';
     // 탭 버튼 스타일 업데이트
     document.querySelectorAll('.admin-main-tab').forEach(btn => {
-        if (btn.dataset.tab === tabId) btn.classList.add('active');
+        if (btn.dataset.tab === tabId) {
+            btn.classList.add('active');
+            // 휴대폰에서는 메뉴가 한 줄이라 옆으로 밀린다 — 고른 메뉴가 화면 밖에 있으면 보이는 곳으로 당겨 온다.
+            try { btn.scrollIntoView({ block: 'nearest', inline: 'center' }); } catch (e) { /* 옛 브라우저는 그냥 둔다 — 손으로 밀면 된다 */ }
+        }
         else btn.classList.remove('active');
     });
 
@@ -738,13 +757,14 @@ window.switchUnifiedAdminTab = function (tabId) {
 //  보안: 이 탭은 관리자만 진입 가능. AI 도구는 공개/사용자 데이터 한정이며
 //        관리자 기능에는 접근하지 않는다(서버 측 도구 카탈로그에서 제외됨).
 // ============================================================================
-// AI 탭 호스트 — [AI 비서] / [AI 챗봇] / [AI 브리핑] 하위탭(「테스트」는 2026-11-03 삭제). 시연 탭과 동일한 하위탭 패턴.
+// AI 탭 호스트 — [AI 사용량] / [AI 챗봇] / [AI 브리핑] / [AI 모델 설정] 하위탭(「테스트」는 2026-11-03 삭제). 시연 탭과 동일한 하위탭 패턴.
+//   「AI 비서」 하위탭은 2026-12-07 삭제(사용자 「AI 비서 안씀 없애도됌」) — 그 안에 있던 Gemini 호출량·위치 권한 상자만 「AI 사용량」으로 남겼다.
 //   「AI 브리핑」(2026-10-16, 설계서 §11.6 결정 16 — U61 「사고 분석·예측」 이름 대체)은 admin_station_briefing.js 가 그린다.
 //   「AI 사고예측(오류현황)」은 2026-10-15 사용자 결정으로 점검 → 데이터 수집현황 아래로 옮겼다
 //   (원문 「빠져서 점검 탭 아래로 가는게 맞음」) — renderDataCollectionTab(admin_data_status.js).
 async function renderUnifiedAiTab(container) {
-    var saved = 'assistant';
-    try { saved = localStorage.getItem('seagnal_ai_subtab') || 'assistant'; } catch (e) { /* noop */ }
+    var saved = 'usage';
+    try { saved = localStorage.getItem('seagnal_ai_subtab') || 'usage'; } catch (e) { /* noop */ }
     var mkTabBtn = function (id, label) {
         return '<button data-aisub="' + id + '" onclick="switchAiSubTab(\'' + id + '\')" '
             + 'style="padding:8px 16px;border:none;border-radius:8px;background:transparent;color:#94a3b8;'
@@ -753,11 +773,11 @@ async function renderUnifiedAiTab(container) {
     container.innerHTML =
         '<div id="ai-subtab-bar" style="display:flex;gap:6px;margin-bottom:14px;'
         + 'border-bottom:1px solid rgba(255,255,255,0.08);padding-bottom:8px;">'
-        + mkTabBtn('assistant', 'AI 비서') + mkTabBtn('chatbot', 'AI 챗봇') + mkTabBtn('briefing', 'AI 브리핑') + mkTabBtn('bulletinAi', 'AI 모델 설정')
+        + mkTabBtn('usage', 'AI 사용량') + mkTabBtn('chatbot', 'AI 챗봇') + mkTabBtn('briefing', 'AI 브리핑') + mkTabBtn('bulletinAi', 'AI 모델 설정')
         + '</div>'
         + '<div id="ai-subtab-body"></div>';
-    // 「테스트」 하위탭은 2026-11-03 삭제(사용자 「테스트 하위 탭은 이제 더이상 쓰지 않아 삭제 필요」) — 저장값이 'test' 면 AI 비서로.
-    switchAiSubTab(['chatbot', 'briefing', 'bulletinAi'].includes(saved) ? saved : 'assistant');
+    // 「테스트」 하위탭은 2026-11-03 삭제(사용자 「테스트 하위 탭은 이제 더이상 쓰지 않아 삭제 필요」) — 저장값이 'test'·'assistant'(옛 AI 비서) 면 AI 사용량으로.
+    switchAiSubTab(['chatbot', 'briefing', 'bulletinAi'].includes(saved) ? saved : 'usage');
 }
 
 window.switchAiSubTab = function (which) {
@@ -791,7 +811,7 @@ window.switchAiSubTab = function (which) {
         if (window.NariyaChat && window.NariyaChat.renderAdminInto) window.NariyaChat.renderAdminInto(sub);
         else sub.innerHTML = '<div style="padding:20px;color:#fca5a5;">AI 챗봇 모듈(js/ai-chat/ai_chat.js)이 로드되지 않았습니다.</div>';
     }
-    else renderAiAssistantSubtab(sub);
+    else renderAiUsageSubtab(sub);
 };
 
 /** 위험예측 자료 원천의 현재 상태와 유한 오류 이력을 조회한다(오류현황).
@@ -911,11 +931,12 @@ function renderAiForecastSubtab(container, opts) {
     load();
 }
 
-// AI 비서 하위탭 — Gemini 호출량 + 권한 + 음성 토글(+현재 엔진) + 테스트 호출 + 대화 내역.
-async function renderAiAssistantSubtab(container) {
+// AI 사용량 하위탭 — Gemini 호출량 + 위치 권한.
+//   (종전 「AI 비서」 하위탭. 테스트 호출·대화 내역은 AI 비서 기능과 함께 2026-12-07 삭제)
+async function renderAiUsageSubtab(container) {
     container.innerHTML = `
         <div class="admin-section-title">
-            <span><i class="fa-solid fa-robot" style="color:#22d3ee;"></i> AI 비서</span>
+            <span><i class="fa-solid fa-robot" style="color:#22d3ee;"></i> AI 사용량</span>
         </div>
 
         <div id="ai-usage-box" style="background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08);border-radius:12px;padding:14px;margin-bottom:14px;">
@@ -936,26 +957,6 @@ async function renderAiAssistantSubtab(container) {
             <div style="font-size:0.72rem;color:#64748b;margin-top:6px;">거부했어도 "권한 요청"을 다시 누르거나, 막혔으면 "설정 열기"로 직접 허용할 수 있습니다.</div>
         </div>
 
-        <div style="background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08);border-radius:12px;padding:14px;">
-            <div style="font-size:0.85rem;color:#94a3b8;margin-bottom:8px;"><i class="fa-solid fa-flask"></i> 테스트 호출</div>
-            <div style="display:flex;gap:8px;">
-                <input id="ai-test-input" type="text" placeholder="예: 325 해구 60시간 후 조업 가능할까?" style="flex:1;padding:10px 12px;border-radius:8px;border:1px solid rgba(255,255,255,.15);background:rgba(0,0,0,.3);color:#e2e8f0;font-size:0.9rem;outline:none;">
-                <button id="ai-test-send" style="padding:0 16px;background:#3b82f6;color:#fff;border:none;border-radius:8px;font-weight:700;cursor:pointer;">전송</button>
-            </div>
-            <div id="ai-test-result" style="margin-top:12px;color:#e2e8f0;font-size:0.9rem;line-height:1.6;white-space:pre-wrap;"></div>
-        </div>
-
-        <div style="background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08);border-radius:12px;padding:14px;margin-top:14px;">
-            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
-                <span style="font-size:0.85rem;color:#94a3b8;"><i class="fa-solid fa-comments"></i> 대화 내역 (테스트)</span>
-                <span>
-                    <button id="ai-log-refresh" style="padding:5px 10px;background:#3b82f6;color:#fff;border:none;border-radius:6px;font-size:0.75rem;cursor:pointer;">새로고침</button>
-                    <button id="ai-log-clear" style="padding:5px 10px;background:#64748b;color:#fff;border:none;border-radius:6px;font-size:0.75rem;cursor:pointer;">비우기</button>
-                </span>
-            </div>
-            <div id="ai-log-list" style="max-height:300px;overflow-y:auto;font-size:0.82rem;color:#cbd5e1;line-height:1.5;">불러오는 중…</div>
-            <div style="font-size:0.7rem;color:#64748b;margin-top:6px;">서버 메모리에만 임시 보관(재시작 시 소멸).</div>
-        </div>
     `;
 
     // 1) 호출량 + 키 상태
@@ -1006,54 +1007,6 @@ async function renderAiAssistantSubtab(container) {
             setEl.addEventListener('click', openSettings);
         }
         wire(Geo, 'location', { st: 'ai-perm-gps', req: 'ai-perm-gps-req', set: 'ai-perm-gps-set' });
-    })();
-
-    // 3) 테스트 호출 (기존 /api/assistant/ask 사용)
-    (function () {
-        const input = document.getElementById('ai-test-input');
-        const send = document.getElementById('ai-test-send');
-        const out = document.getElementById('ai-test-result');
-        const ask = () => {
-            const q = input.value.trim(); if (!q) return;
-            out.textContent = '생각 중…'; send.disabled = true;
-            fetch('/api/assistant/ask', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ query: q }) })
-                .then(r => r.json())
-                .then(d => {
-                    if (!d || !d.ok) throw new Error((d && d.error) || '응답 오류');
-                    const tools = (d.data && d.data.toolsUsed) ? `\n[도구: ${d.data.toolsUsed.join(', ')}]` : '';
-                    out.textContent = (d.answer || '(빈 응답)') + `\n\n— 해역:${d.zone || '-'} · 방식:${d.aiUsed ? 'AI두뇌' : '폴백'} · intent:${d.intent}` + tools;
-                })
-                .catch(e => { out.textContent = '오류: ' + e.message; })
-                .then(() => { send.disabled = false; });
-        };
-        send.addEventListener('click', ask);
-        input.addEventListener('keydown', e => { if (e.key === 'Enter') ask(); });
-    })();
-
-    // 4) 대화 내역 로그
-    (function () {
-        const listEl = document.getElementById('ai-log-list');
-        const esc = (s) => String(s || '').replace(/[<>&]/g, c => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;' }[c]));
-        const load = () => {
-            listEl.textContent = '불러오는 중…';
-            fetch('/api/admin/assistant-log?n=100').then(r => r.json()).then(d => {
-                const es = (d && d.entries) || [];
-                if (!es.length) { listEl.textContent = '아직 대화 내역이 없습니다.'; return; }
-                listEl.innerHTML = es.map(e => {
-                    const t = new Date(e.ts).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' });
-                    const tools = e.tools && e.tools.length ? ` · 도구:${esc(e.tools.join(','))}` : '';
-                    return `<div style="padding:8px 0;border-bottom:1px solid rgba(255,255,255,.06);">
-                        <div style="color:#22d3ee;">Q. ${esc(e.query)}</div>
-                        <div style="color:#e2e8f0;margin-top:3px;">A. ${esc(e.answer)}</div>
-                        <div style="color:#64748b;font-size:0.72rem;margin-top:3px;">${t} · ${e.aiUsed ? 'AI두뇌' : '폴백'} · ${esc(e.zone || '-')} · ${esc(e.intent || '-')}${tools}</div>
-                    </div>`;
-                }).join('');
-            }).catch(e => { listEl.textContent = '불러오기 실패: ' + e.message; });
-        };
-        const rb = document.getElementById('ai-log-refresh'), cb = document.getElementById('ai-log-clear');
-        if (rb) rb.addEventListener('click', load);
-        if (cb) cb.addEventListener('click', () => { fetch('/api/admin/assistant-log', { method: 'DELETE' }).then(load); });
-        load();
     })();
 }
 window.renderUnifiedAiTab = renderUnifiedAiTab;
@@ -1122,6 +1075,10 @@ function formatElapsed(ms) {
 async function renderErrorListTab(container, depth = 0) {
     // 재귀 가드: 서버에서 totalPages 가 NaN/0 으로 잘못 와도 무한 재귀 차단
     if (depth > 1) return;
+    // 「수집 오류」 탭이 열려 있을 때만 그린다 — 단추(확인·삭제)를 누른 뒤 응답이 오기 전에 다른 탭으로 옮기면,
+    //   늦게 끝난 처리가 이 함수를 다시 불러 그 탭 화면을 덮고 자동 새로고침까지 걸었다(2026-12-07 독립 검토).
+    const _activeTop = document.querySelector('.alert-top-tab.active');
+    if (!_activeTop || _activeTop.dataset.tab !== 'error-list') return;
 
     // 진입 시 자동 갱신 타이머 정리(중복 방지)
     clearErrorListAutoRefresh();
@@ -1653,7 +1610,7 @@ function _renderReviewHeaderHtml(total) {
             <div style="color:#fcd34d;font-size:0.9rem;font-weight:600;">
                 <i class="fa-solid fa-magnifying-glass"></i> 검토 필요 ${total}건
             </div>
-            <button onclick="acknowledgeAllReviews()" style="padding:5px 12px;background:linear-gradient(135deg,#f59e0b,#d97706);color:#fff;border:none;border-radius:8px;cursor:pointer;font-size:0.78rem;font-weight:600;">
+            <button onclick="acknowledgeAllReviews()" style="padding:5px 12px;background:linear-gradient(135deg,#d97706,#b45309);color:#fff;border:none;border-radius:8px;cursor:pointer;font-size:0.78rem;font-weight:600;">
                 <i class="fa-solid fa-check-double"></i> 전체 확인완료
             </button>
         </div>`;
@@ -1717,8 +1674,8 @@ function _renderPendingRetriesListInnerHtml(items) {
     }
     const rows = items.map(p => {
         const reasonLabel = p.reason === 'API_RATE_LIMIT'
-            ? '<span style="color:#fca5a5;background:rgba(239,68,68,0.1);padding:2px 8px;border-radius:4px;font-size:0.7rem;font-weight:600;">⚠️ AI 할당량 초과</span>'
-            : '<span style="color:#fcd34d;background:rgba(245,158,11,0.1);padding:2px 8px;border-radius:4px;font-size:0.7rem;font-weight:600;">📝 빈 양식 판정</span>';
+            ? '<span style="color:#fca5a5;background:rgba(239,68,68,0.1);padding:2px 8px;border-radius:4px;font-size:0.7rem;font-weight:600;"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> AI 할당량 초과</span>'
+            : '<span style="color:#fcd34d;background:rgba(245,158,11,0.1);padding:2px 8px;border-radius:4px;font-size:0.7rem;font-weight:600;"><i class="fa-solid fa-pen-to-square" aria-hidden="true"></i> 빈 양식 판정</span>';
         const firstSeenStr = p.firstSeen ? new Date(p.firstSeen).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' }) : '-';
         const elapsedStr = formatElapsed(p.elapsedMs);
         const safeId = String(p.reportId).replace(/"/g, '&quot;');
@@ -1770,7 +1727,7 @@ function _renderFailureHeaderHtml(total) {
             <div style="color:#fca5a5;font-size:0.9rem;font-weight:600;">
                 <i class="fa-solid fa-triangle-exclamation"></i> 수집 실패 ${total}건
             </div>
-            <button onclick="clearAllCollectFailuresAndRefresh()" style="padding:5px 12px;background:linear-gradient(135deg,#22c55e,#16a34a);color:#fff;border:none;border-radius:8px;cursor:pointer;font-size:0.78rem;font-weight:600;">
+            <button onclick="clearAllCollectFailuresAndRefresh()" style="padding:5px 12px;background:linear-gradient(135deg,#16a34a,#15803d);color:#fff;border:none;border-radius:8px;cursor:pointer;font-size:0.78rem;font-weight:600;">
                 <i class="fa-solid fa-check"></i> 전체 삭제
             </button>
         </div>`;
@@ -1869,7 +1826,7 @@ function renderDmdwErrorsSectionHtml(items) {
                         <span style="font-size:0.88rem;font-weight:700;color:#e2e8f0;">${escapeHtml(e.title)}</span>
                         ${ackBadge}${ackTime}
                     </div>
-                    <div style="font-size:0.78rem;color:#94a3b8;margin-bottom:4px;">📅 ${time}</div>
+                    <div style="font-size:0.78rem;color:#94a3b8;margin-bottom:4px;"><i class="fa-solid fa-calendar-day" aria-hidden="true"></i> ${time}</div>
                     <div style="font-size:0.8rem;color:#cbd5e1;line-height:1.5;">${escapeHtml(e.body)}</div>
                     ${detailLine}
                 </div>
@@ -2992,7 +2949,9 @@ async function renderUnifiedAlertContent(container) {
         { id: 'alert-manage', name: '실시간 특보 알림 관리', icon: 'fa-tower-broadcast' },
         // 방재기상플랫폼 통보문 관찰기록(admin_bulletin_watch.js, 2026-11-15)
         { id: 'bulletin-watch', name: '통보문 관찰',          icon: 'fa-file-lines' },
-        { id: 'error-log',    name: '오류 로그',              icon: 'fa-triangle-exclamation' }
+        { id: 'error-log',    name: '오류 로그',              icon: 'fa-triangle-exclamation' },
+        // [다시 붙임 2026-12-07] 수집 오류 목록(검토 필요·재시도 중·수집 실패·dmdw 오류) — 2026-11-15 뒤로 들어가는 길이 없었다.
+        { id: 'error-list',   name: '수집 오류',              icon: 'fa-list-check' }
     ];
 
     container.innerHTML = `
@@ -3011,6 +2970,8 @@ async function renderUnifiedAlertContent(container) {
         if (topTabId !== 'error-log' && typeof clearErrorListAutoRefresh === 'function') {
             clearErrorListAutoRefresh();
         }
+        // 수집 오류 목록을 읽는 중에 다른 탭으로 옮기면, 늦게 온 응답이 새 탭 화면을 덮어쓰지 않게 한다.
+        if (topTabId !== 'error-list') _errorListSeq++;
         document.querySelectorAll('.alert-top-tab').forEach(btn => {
             if (btn.dataset.tab === topTabId) btn.classList.add('active');
             else btn.classList.remove('active');
@@ -3025,6 +2986,8 @@ async function renderUnifiedAlertContent(container) {
             else topContent.innerHTML = '<div style="padding:16px;color:#888">통보문 관찰 모듈 로드 실패(admin_bulletin_watch.js).</div>';
         } else if (topTabId === 'error-log') {
             renderErrorLogTab(topContent);
+        } else if (topTabId === 'error-list') {
+            renderErrorListTab(topContent);
         }
     };
 
@@ -3416,13 +3379,13 @@ async function renderUnifiedMaintenanceContent(container) {
             <button id="maint-subtab-full" onclick="switchMaintenanceSubTab('full')" style="flex:1;padding:12px;background:rgba(255,255,255,0.1);color:#fff;border:none;cursor:pointer;font-weight:700;font-size:0.85rem;">
                 <i class="fa-solid fa-ban"></i> 점검 모드
             </button>
-            <button id="maint-subtab-work" onclick="switchMaintenanceSubTab('work')" style="flex:1;padding:12px;background:rgba(255,255,255,0.03);color:#64748b;border:none;cursor:pointer;font-weight:700;font-size:0.85rem;">
+            <button id="maint-subtab-work" onclick="switchMaintenanceSubTab('work')" style="flex:1;padding:12px;background:rgba(255,255,255,0.03);color:#94a3b8;border:none;cursor:pointer;font-weight:700;font-size:0.85rem;">
                 <i class="fa-solid fa-helmet-safety"></i> 운영 병행 모드
             </button>
-            <button id="maint-subtab-log" onclick="switchMaintenanceSubTab('log')" style="flex:1;padding:12px;background:rgba(255,255,255,0.03);color:#64748b;border:none;cursor:pointer;font-weight:700;font-size:0.85rem;">
+            <button id="maint-subtab-log" onclick="switchMaintenanceSubTab('log')" style="flex:1;padding:12px;background:rgba(255,255,255,0.03);color:#94a3b8;border:none;cursor:pointer;font-weight:700;font-size:0.85rem;">
                 <i class="fa-solid fa-file-lines"></i> 서버로그
             </button>
-            <button id="maint-subtab-data" onclick="switchMaintenanceSubTab('data')" style="flex:1;padding:12px;background:rgba(255,255,255,0.03);color:#64748b;border:none;cursor:pointer;font-weight:700;font-size:0.85rem;">
+            <button id="maint-subtab-data" onclick="switchMaintenanceSubTab('data')" style="flex:1;padding:12px;background:rgba(255,255,255,0.03);color:#94a3b8;border:none;cursor:pointer;font-weight:700;font-size:0.85rem;">
                 <i class="fa-solid fa-database"></i> 데이터 수집현황
             </button>
         </div>
@@ -3441,7 +3404,7 @@ window.switchMaintenanceSubTab = function (tab) {
     if (!body) return;
 
     const activeStyle = 'flex:1;padding:12px;background:rgba(255,255,255,0.1);color:#fff;border:none;cursor:pointer;font-weight:700;font-size:0.85rem;';
-    const inactiveStyle = 'flex:1;padding:12px;background:rgba(255,255,255,0.03);color:#64748b;border:none;cursor:pointer;font-weight:700;font-size:0.85rem;';
+    const inactiveStyle = 'flex:1;padding:12px;background:rgba(255,255,255,0.03);color:#94a3b8;border:none;cursor:pointer;font-weight:700;font-size:0.85rem;';
 
     if (fullBtn) fullBtn.style.cssText = inactiveStyle;
     if (workBtn) workBtn.style.cssText = inactiveStyle;
@@ -3656,7 +3619,7 @@ async function renderMaintenanceFullTab(container) {
     const featureTree = [
         { id: 'main-weather', label: '특보정보', children: [
             { id: 'weather-alert-tab', label: '특보 및 전망', children: [
-                { id: 'report-btn', label: '오류 제보 버튼' },
+                { id: 'report-btn', label: '관리자와 대화 버튼' },
                 { id: 'marine-forecast', label: '기상청 해상 기상 전망' },
                 { id: 'station-briefing', label: '연안 안전 브리핑' },
                 { id: 'weather-alert', label: '해역별 특보현황', linked: ['ov-warn-zone'] },
@@ -4024,7 +3987,7 @@ async function renderMaintenanceWorkTab(container) {
     const statusText = config.active ? '작업 중' : '미활성';
     const statusIcon = config.active ? 'fa-helmet-safety' : 'fa-check-circle';
     const btnLabel = config.active ? '작업 종료' : '작업 시작';
-    const btnColor = config.active ? 'linear-gradient(135deg,#22c55e,#16a34a)' : 'linear-gradient(135deg,#f59e0b,#d97706)';
+    const btnColor = config.active ? 'linear-gradient(135deg,#16a34a,#15803d)' : 'linear-gradient(135deg,#d97706,#b45309)';
     const btnIcon = config.active ? 'fa-stop' : 'fa-play';
 
     const defaultContent = `현재 관리자가 SEA:GNAL의 쾌적한 사용 및 운영을 위하여 기능 개선작업을 진행 중입니다.\n작업 중에는 표출 오류, 서버 멈춤 등 기타 문제가 일시적으로 발생할 수 있습니다.\n하지만 작업 소요시간은 오래 걸리지 않으니 사용 중 문제가 발생하지 않도록 신속하게 마무리하겠습니다.\n이용해주셔서 감사합니다.`;
