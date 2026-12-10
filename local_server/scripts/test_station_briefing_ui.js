@@ -1829,7 +1829,7 @@ function makeBriefings() {
             await page.evaluate(() => window.StationBriefingRender.render(document.getElementById('station-briefing-content'), JSON.parse(JSON.stringify(window.StationBriefing._state.resp)), { showSea: true, showLand: true, onLink: () => {} }));
             await page.setViewportSize({ width: 412, height: 915 });
         });
-        await check('[2026-12-10 더 보기] 해상·연안 분석 카드 — 처음 2장 · [더 보기] 누를 때마다 3장씩(2→5→8→10) · 다 보이면 [더 보기] 꺼짐 · [모두 접기] 는 언제든 처음 2장으로(처음에는 꺼짐) · 두 단추 좌우 나란히 · 단계 단추마다 따로 셈 · 2장 이하면 단추 없음 · 단추를 눌러도 칸이 접히지 않음 · 360px 넘침 없음', async () => {
+        await check('[2026-12-10 더 보기] 해상·연안 분석 카드 — 처음 2장 · [더 보기] 누를 때마다 3장씩(2→5→8→10) · 다 보이면 [더 보기] 꺼짐 · [모두 접기] 는 그 분석 칸을 접고 처음 2장으로(늘 켜짐 — 2026-12-11) · 두 단추 좌우 나란히 · 단계 단추마다 따로 셈 · 2장 이하면 단추 없음 · [더 보기]를 눌러도 칸이 접히지 않음 · 360px 넘침 없음', async () => {
             await page.setViewportSize({ width: 360, height: 780 });
             const r = await page.evaluate(async ({ base, now }) => {
                 const R = window.StationBriefingRender, box = document.getElementById('station-briefing-content'), out = {};
@@ -1846,7 +1846,11 @@ function makeBriefings() {
                 out.open = L.classList.contains('open');
                 const mb = lm.getBoundingClientRect(), fb = lf.getBoundingClientRect(), last = [...L.querySelectorAll('.sb-card')].pop().getBoundingClientRect();
                 out.row = { rows: L.querySelectorAll('[data-sb-more-row]').length, side: Math.abs(mb.top - fb.top) < 1 && mb.right <= fb.left, same: Math.abs(mb.width - fb.width) < 1, below: mb.top >= last.bottom - 1, fold: lf.textContent, page: document.documentElement.scrollWidth };
-                lf.click(); out.folded = st(L); lm.click(); lf.click(); out.folded2 = st(L);
+                const hd = (k) => sec(k).querySelector('.marine-forecast-sub-header'), shut = (k) => [sec(k).classList.contains('open'), hd(k).getAttribute('aria-expanded')];
+                lf.click(); out.folded = st(L); out.shut = shut('land');   // [모두 접기] → 칸 자체가 접힌다(2026-12-11)
+                hd('land').click(); out.reopen = shut('land'); lm.click(); lf.click(); out.folded2 = st(L); out.shut2 = shut('land');
+                box.querySelectorAll('.sb-sec').forEach((x) => { x.classList.add('open'); x.querySelector('.marine-forecast-sub-header').setAttribute('aria-expanded', 'true'); });   // 아래 해상 검사용 — 시험 화면처럼 다시 모두 펼침
+                sec('sea').querySelector('[data-sb-fold]').click(); out.seaShut = shut('sea'); hd('sea').click();
                 // 해상 — 단계 단추마다 따로
                 const S = sec('sea'), panels = [...S.querySelectorAll('[role="tabpanel"]')];
                 out.sea = { rows: panels.map((p) => p.querySelectorAll('[data-sb-more-row]').length), p0: st(panels[0]) };
@@ -1856,11 +1860,12 @@ function makeBriefings() {
                 return out;
             }, { base: JSON.parse(JSON.stringify(B.h)), now: clock.now });
             const n = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => '곳' + (a + i)).join();
-            assert.deepEqual(r.land, [[n(1, 2), '더 보기 (2/10)', false, true], [n(1, 5), '더 보기 (5/10)', false, false], [n(1, 8), '더 보기 (8/10)', false, false], [n(1, 10), '더 보기 (10/10)', true, false]], '2 → 5 → 8 → 10 · 다 보이면 [더 보기] 꺼짐 · 처음에는 [모두 접기] 꺼짐');
-            assert.deepEqual(r.landExtra, [n(1, 10), '더 보기 (10/10)', true, false], '꺼진 [더 보기]는 눌러도 그대로'); assert.deepEqual([r.open0, r.open], [true, true], '단추를 눌러도 칸이 접히지 않음(시험 화면은 칸이 처음부터 펼쳐져 있다)');
+            assert.deepEqual(r.land, [[n(1, 2), '더 보기 (2/10)', false, false], [n(1, 5), '더 보기 (5/10)', false, false], [n(1, 8), '더 보기 (8/10)', false, false], [n(1, 10), '더 보기 (10/10)', true, false]], '2 → 5 → 8 → 10 · 다 보이면 [더 보기] 꺼짐 · [모두 접기] 는 늘 켜짐(칸을 접는 단추 — 2026-12-11)');
+            assert.deepEqual(r.landExtra, [n(1, 10), '더 보기 (10/10)', true, false], '꺼진 [더 보기]는 눌러도 그대로'); assert.deepEqual([r.open0, r.open], [true, true], '[더 보기]를 눌러도 칸이 접히지 않음(시험 화면은 칸이 처음부터 펼쳐져 있다)');
             assert.deepEqual(r.row, { rows: 1, side: true, same: true, below: true, fold: '모두 접기', page: 360 }, '[더 보기] 왼쪽·[모두 접기] 오른쪽 · 같은 너비 · 마지막 카드 아래 · 360px');
-            assert.deepEqual([r.folded, r.folded2], [[n(1, 2), '더 보기 (2/10)', false, true], [n(1, 2), '더 보기 (2/10)', false, true]], '[모두 접기] → 처음 2장(끝에서도, 중간에서도)');
-            assert.deepEqual(r.sea, { rows: [1, 0], p0: ['주의1,주의2', '더 보기 (2/6)', false, true], p0b: ['주의1,주의2,주의3,주의4,주의5', '더 보기 (5/6)', false, false], p1: 2, back: '더 보기 (5/6)' }, '해상 — 단계마다 따로 셈 · 2장 이하 단계는 단추 없음 · 단계를 오가도 펼친 만큼 그대로');
+            assert.deepEqual([r.folded, r.folded2], [[n(1, 2), '더 보기 (2/10)', false, false], [n(1, 2), '더 보기 (2/10)', false, false]], '[모두 접기] → 카드는 처음 2장으로(끝에서도, 중간에서도)');
+            assert.deepEqual([r.shut, r.reopen, r.shut2, r.seaShut], [[false, 'false'], [true, 'true'], [false, 'false'], [false, 'false']], '[모두 접기] → 그 분석 칸(아코디언)이 접힌다(사용자 2026-12-11 「아예 그 연안 분석 아코디언 자체가 접히도록」) · 머리를 누르면 다시 펼쳐짐 · 해상도 같음');
+            assert.deepEqual(r.sea, { rows: [1, 0], p0: ['주의1,주의2', '더 보기 (2/6)', false, false], p0b: ['주의1,주의2,주의3,주의4,주의5', '더 보기 (5/6)', false, false], p1: 2, back: '더 보기 (5/6)' }, '해상 — 단계마다 따로 셈 · 2장 이하 단계는 단추 없음 · 단계를 오가도 펼친 만큼 그대로');
             await page.evaluate(() => window.StationBriefingRender.render(document.getElementById('station-briefing-content'), JSON.parse(JSON.stringify(window.StationBriefing._state.resp)), { showSea: true, showLand: true, onLink: () => {} }));
             await page.setViewportSize({ width: 412, height: 915 });
         });
