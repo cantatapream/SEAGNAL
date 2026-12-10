@@ -659,3 +659,9 @@ CSS 는 `<head>` 의 `risk_forecast.css` 다음.
   [기준 상세](`station_briefing_basis.js`) 「최대 12곳」 → 「분석 칸에 목록으로 보이지 않고 … 총평 연안 근거에 … 앞 3곳 이름만」. 관리자 「AI 브리핑」 탭에는 같은 목록이 없다(확인).
 - `index2.html` `station_briefing_render.js`·`station_briefing_basis.js`·`station_briefing.css` `?v=20261019beachui`.
 - 시험: `test_station_briefing_ui.js` `[§18·§18.11]`·`[§11.10.42]`·본문 사례·`[기준 상세]` · 서버 줄 꼴 `test_beach_weather.js`.
+
+## 관리자 「AI 브리핑」 탭 — 끝난 결정 접기 · 정하실 것 요약 · 오류 머리줄 (2026-12-10 — 설계서 §11.10.76, 관리자 화면만)
+
+- 끝난 결정은 「끝난 결정 N건 — 눌러서 보기」 접힌 상자 안에 한 줄씩(「제목 → 답 · 결과 · 시각」, 누르면 전문). 열린 결정은 제목·실제 문장·추천만 보이고 배경·맞다면·아니다면은 「자세히」 안.
+- 「처리 안 된 오류」 머리줄 아래 「다음 자동 점검 오늘|내일 05:48 — …」 한 줄 — 자동 처리가 하루 한 번이라 낮에 생긴 오류는 다음 새벽까지 남는다는 것과 사장님 할 일이 있는지.
+- 시험: `test_station_briefing.js`(`decisionShort`·`nextAutofixText`) · `test_station_briefing_ui.js` 「[§11.10.62] 정하실 것」·누적 칸.
