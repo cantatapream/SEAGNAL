@@ -1072,8 +1072,8 @@
      * 하단 #ocean-fav-bar 에 현재 상태에 맞는 칩들을 렌더한다.
      *
      * [렌더 대상 결정]
-     *  - CCTV 토글 ON  → CCTV 즐겨찾기 (최대 3개, 한 줄)
-     *  - CCTV 토글 OFF → 위치 즐겨찾기 (최대 6개, 3개씩 두 줄)
+     *  - 위치 즐겨찾기 (최대 6개, 3개씩 두 줄) — CCTV 켬·끔과 무관(2026-12-11).
+     *    CCTV 즐겨찾기는 칩이 아니라 지도의 ★ 말풍선으로 보인다(2026-12-10).
      *
      * [행 단위 렌더]
      *  3개씩 .fav-row div 로 묶어 한 줄에 정확히 3개를 강제. flex-wrap 으로
@@ -1096,11 +1096,11 @@
         var bar = document.getElementById('ocean-fav-bar');
         if (!bar) return;
         bar.innerHTML = '';
-        // [2026-12-10] CCTV 즐겨찾기는 아래 칩 줄 대신 지도에 ★ 말풍선으로 언제나 보인다 — CCTV 가 켜져 있으면 칩 줄은 비운다
-        if (_cctvActive) { bar.classList.add('empty'); return; }
-
-        var isCctv = _cctvActive;
-        var items  = isCctv ? _favCctv.items : _favLocation.items;
+        // [2026-12-10] CCTV 즐겨찾기는 아래 칩 줄 대신 지도에 ★ 말풍선으로 언제나 보인다 — 칩 줄은 위치 즐겨찾기만 쓴다.
+        // [2026-12-11 사용자 「조석, cctv와는 별개로 별도 칩이 하단에 생성되어야 함」] CCTV 를 켜도 위치 즐겨찾기 칩은 그대로 보인다
+        //   (종전: CCTV 가 켜져 있으면 칩 줄을 비웠고, 켬 상태가 기억돼 한 번 켠 사람은 칩을 계속 못 봤다).
+        var isCctv = false;
+        var items  = _favLocation.items;
 
         if (!items || items.length === 0) {
             bar.classList.add('empty');
