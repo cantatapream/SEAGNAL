@@ -253,17 +253,18 @@ function showCctvPopup(data) {
         const camCount = parseInt(data.cameraCount, 10) || 1;
         let imgsHtml = '';
         for (let i = 0; i < camCount; i++) {
-            const src = provider.imageBaseUrl(data.cctvId, i) + '?' + Date.now();
             const label = camCount > 1 ? ` 카메라 ${i + 1}` : '';
             imgsHtml += `<div class="cctv-coast-img-wrap">` +
                 `<img id="cctv-coast-img-${i}" class="cctv-coast-img" referrerpolicy="no-referrer"` +
-                ` src="${src}" alt="${data.name}${label}"` +
+                ` alt="${data.name}${label}"` +
                 ` onerror="this.style.display='none';` +
                     `var _e=document.getElementById('cctv-coast-err-${i}');if(_e)_e.style.display='flex';">` +
                 `<div id="cctv-coast-err-${i}" class="cctv-coast-err" style="display:none;">` +
                     `<i class="fa-solid fa-triangle-exclamation"></i>` +
                     `<span>이미지를 불러올 수 없습니다</span>` +
                 `</div>` +
+                // 사진 시각(오른쪽 위) — 초록 점 = 10분 안 · 주황 점 = 10분 넘음(시안 E안, 2026-12-10). _coastTick 이 채운다
+                `<div id="cctv-coast-time-${i}" class="cctv-coast-time" style="display:none;"><span class="cctv-coast-dot"></span><span class="cctv-coast-time-txt"></span></div>` +
                 `</div>`;
         }
         mediaHtml = `<div class="cctv-coast-wrap">${imgsHtml}</div>`;
@@ -670,7 +671,8 @@ function _kmaPhotoTime(file) {
 /**
  * 기상청 해상·교량 CCTV 창 — 기상청 주소에서 가장 최근 사진 한 장을 받아 보여 준다.
  * 해상: /kma/obs/vs/cctv/img?eng_cd=&stn_id= → data.img_file · 교량: /kma/svc/bridge-cctv/list 에서 eng_nm = cctvId.
- * 사진이 없으면(기상청 「존재하지 않는 자료」 — 밤에 많다) 안내만 띄운다. 지도 금지 표시는 서버 점검이 따로 정한다.
+ * 사진이 없으면(기상청 「존재하지 않는 자료」 — 밤에 많다) 안내를 띄우고 그 마커를 곧바로 금지 표시로 바꾼다(window.cctvMarkDown —
+ * 서버 점검은 30분마다라 그 사이엔 지도가 낡는다. 사용자 2026-12-10 「기상청 야간 중 사진이 없는 경우에는 금지 표시」). 사진이 있으면 되돌린다.
  * 예: _initKmaPhoto(CCTV_PROVIDERS.kma_sea, {providerKey:'kma_sea', cctvId:'6020146', …}) → 울릉도 사진 + 「12월 9일 01:40 사진」
  * @param {object} provider @param {object} data - showCctvPopup 의 data @returns {Promise<void>}
  * [연계] ← showCctvPopup / → 기상청 marine.kma.go.kr(우리 앱 주소의 직접 호출 허용 — 2026-12-09 확인) · cctv1.js kma_sea·kma_bridge
@@ -682,6 +684,7 @@ async function _initKmaPhoto(provider, data) {
         if (seq !== _kmaPhotoSeq) return;
         const img = document.getElementById('cctv-kma-img'), msg = document.getElementById('cctv-kma-msg'), tm = document.getElementById('cctv-kma-time');
         if (!img || !msg) return;
+        if (typeof window.cctvMarkDown === 'function') window.cctvMarkDown(data.providerKey, data.cctvId, file ? null : '기상청: 지금 사진 없음');
         if (!file) {
             msg.innerHTML = '<i class="fa-solid fa-triangle-exclamation"></i><span>지금은 기상청 사진이 없습니다<br>(밤에는 사진이 없는 곳이 많습니다)</span>';
             return;
@@ -717,25 +720,67 @@ async function _initKmaPhoto(provider, data) {
 // 연안침식 이미지 자동 갱신
 // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
+/** 사진 시각이 이만큼 지났으면 주황 점(오래된 사진). 사용자 2026-12-10 「10분으로」 */
+const COAST_OLD_MS = 10 * 60000;
+
 /**
- * 3초마다 연안침식 이미지 src를 갱신합니다.
- * 타임스탬프를 URL 끝에 붙여 브라우저 캐시를 우회합니다.
+ * 사진 시각 글 — 「3분 전 (00:49)」 · 1분 안이면 「방금 (00:49)」 · 1시간 넘으면 「5시간 전 (12월 10일 19:47)」.
+ * 예: _coastAgoText(Date.now() - 25*60000) → '25분 전 (00:27)'
+ * @param {number} t - 사진 시각(ms) @param {number} [now] @returns {string} [연계] ← _coastTick
+ */
+function _coastAgoText(t, now) {
+    const d = new Date(t), p2 = function (n) { return String(n).padStart(2, '0'); };
+    const hm = p2(d.getHours()) + ':' + p2(d.getMinutes()), min = Math.floor(((now || Date.now()) - t) / 60000);
+    if (min < 1) return '방금 (' + hm + ')';
+    if (min < 60) return min + '분 전 (' + hm + ')';
+    return Math.floor(min / 60) + '시간 전 (' + (d.getMonth() + 1) + '월 ' + d.getDate() + '일 ' + hm + ')';
+}
+
+/**
+ * 연안침식 사진 한 장을 받아 바꾸고, 서버가 넘긴 사진 시각(X-Photo-Time)으로 오른쪽 위 시각을 고친다.
+ * <img src> 로는 응답 머리말을 못 읽으므로 fetch 로 받아 그림 주소(blob)로 넣는다.
+ * 예: _coastTick(provider, data, 0) → 강문 사진 + 「3분 전 (00:49)」 초록 점
+ * @param {object} provider @param {object} data @param {number} i - 카메라 번호
+ * [연계] ← _startCoastImageRefresh(처음 한 번 + 3초마다) / → 서버 GET /api/ocean/coastal-cctv-image (routes/ocean1.js)
+ */
+function _coastTick(provider, data, i) {
+    const url = provider.imageBaseUrl(data.cctvId, i) + '?' + Date.now();
+    fetch(url, { cache: 'no-store' }).then(function (r) {
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        const t = Date.parse(r.headers.get('X-Photo-Time') || '');
+        return r.blob().then(function (b) { return { b: b, t: t }; });
+    }).then(function (x) {
+        const img = document.getElementById('cctv-coast-img-' + i);
+        if (!img) return;   // 그새 창이 닫혔다
+        const errEl = document.getElementById('cctv-coast-err-' + i);
+        if (errEl) errEl.style.display = 'none';
+        const prev = img.dataset.blob;
+        img.dataset.blob = URL.createObjectURL(x.b);
+        img.src = img.dataset.blob; img.style.display = '';
+        if (prev) URL.revokeObjectURL(prev);
+        const tm = document.getElementById('cctv-coast-time-' + i);
+        if (!tm) return;
+        if (!Number.isFinite(x.t)) { tm.style.display = 'none'; return; }   // 카메라가 시각을 안 줬으면 모르는 시각을 지어내지 않는다
+        tm.style.display = '';
+        tm.classList.toggle('old', Date.now() - x.t > COAST_OLD_MS);
+        tm.querySelector('.cctv-coast-time-txt').textContent = _coastAgoText(x.t);
+    }).catch(function () {
+        const img = document.getElementById('cctv-coast-img-' + i), errEl = document.getElementById('cctv-coast-err-' + i);
+        if (!img || img.dataset.blob) return;   // 한 번이라도 받았으면 마지막 사진을 그대로 둔다(잠깐의 끊김)
+        img.style.display = 'none'; if (errEl) errEl.style.display = 'flex';
+    });
+}
+
+/**
+ * 연안침식 사진을 처음 한 번 받고, 3초마다 다시 받는다(사진 시각도 함께 고친다 — _coastTick).
+ * [연계] ← showCctvPopup(image 타입) / 멈춤 → _stopCoastImageRefresh
  */
 function _startCoastImageRefresh(provider, data) {
     _stopCoastImageRefresh();
     const camCount = parseInt(data.cameraCount, 10) || 1;
-    _cctvImageRefreshTimer = setInterval(function () {
-        for (var i = 0; i < camCount; i++) {
-            var img = document.getElementById('cctv-coast-img-' + i);
-            if (img) {
-                // 갱신 전 에러 패널 숨기고 이미지 복원
-                var errEl = document.getElementById('cctv-coast-err-' + i);
-                if (errEl) errEl.style.display = 'none';
-                img.style.display = '';
-                img.src = provider.imageBaseUrl(data.cctvId, i) + '?' + Date.now();
-            }
-        }
-    }, 3000);
+    const tick = function () { for (let i = 0; i < camCount; i++) _coastTick(provider, data, i); };
+    tick();
+    _cctvImageRefreshTimer = setInterval(tick, 3000);
 }
 
 /**

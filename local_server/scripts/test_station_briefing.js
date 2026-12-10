@@ -4400,6 +4400,7 @@ const WIN = R.editionWindow('morning', T0);
         let st = a.status(); assert.equal(st.openDecisions, 1); assert.equal(st.decisions[0].title, dec.title); assert.equal(st.decisions[0].recommend, 'block');
         assert.deepStrictEqual(a.brief().decisions, [{ export_id: 'E20261123-054812', group: 'G04', answered: false }]);
         assert.deepStrictEqual(a.brief().pendingFix, [{ export_id: 'E20261123-054812', codes: ['G01'], pr: 21, status: 'waiting' }]);
+        assert.equal(a.brief().waiting, 1, '사장님이 답할 결정 수(§11.10.76)');
         // 답 — 잘못된 것
         assert.equal(a.answer('d9', 'allow', '', 'x').status, 404); assert.equal(a.answer('d1', 'maybe', '', 'x').status, 400); assert.equal(a.answer('d1', 'other', '  ', 'x').status, 400, '기타는 글 필요');
         // 맞다 → 세션 몫(answers 에 나옴) · 바꿀 수 있음
@@ -4496,6 +4497,19 @@ const WIN = R.editionWindow('morning', T0);
         assert.ok(/처리 완료로 닫았습니다/.test(A.decisionState({ answer: { choice: 'block', at: '2026-11-22T10:00:00+09:00' }, result: 'block', handledAt: 'x' })));
         assert.ok(/PR #22/.test(A.decisionState({ answer: { choice: 'other', text: '조건부', at: '2026-11-22T10:00:00+09:00' }, handledAt: '2026-11-23T06:20:00+09:00', handledPr: 'https://github.com/cantatapream/SEAGNAL/pull/22' })));
         assert.ok(/반영하지 못했습니다/.test(A.decisionState({ answer: { choice: 'allow', at: 'a' }, deferredAt: '2026-11-23T06:20:00+09:00' })));
+        // 2026-12-10 끝난 결정 한 줄 · 다음 자동 점검 글
+        assert.equal(A.decisionShort({ answer: { choice: 'allow', at: 'a' }, handledAt: '2026-12-09T06:46:00+09:00', handledPr: 'https://github.com/cantatapream/SEAGNAL/pull/1697' }), '맞다 — 허용 · 반영(PR #1697) · 12-09 06:46');
+        assert.equal(A.decisionShort({ answer: { choice: 'block', at: 'a' }, result: 'block', handledAt: '2026-12-08T22:50:00+09:00' }), '아니다 — 막기 · 그 오류를 닫음 · 12-08 22:50');
+        assert.equal(A.decisionShort({ answer: { choice: 'other', text: 'x', at: 'a' }, handledAt: '2026-12-08T22:50:00+09:00' }), '기타 의견 · 끝남 · 12-08 22:50');
+        assert.equal(A.nextAutofixText(Date.parse('2026-12-10T05:47:00+09:00')), '오늘 05:48');
+        assert.equal(A.nextAutofixText(Date.parse('2026-12-10T05:48:00+09:00')), '내일 05:48');
+        assert.equal(A.nextAutofixText(Date.parse('2026-12-10T19:14:00+09:00')), '내일 05:48');
+        assert.equal(A.nextAutofixText(Date.parse('2026-12-10T23:59:00+09:00')), '내일 05:48');
+        assert.equal(A.nextAutofixText(Date.parse('2026-12-11T00:10:00+09:00')), '오늘 05:48');
+        // 사장님 할 일(§11.10.76 독립 검토 중1) — 보류·유형 없는 결정은 waiting 에 들어 있다 · 머지 버튼·검사 실패·충돌·상태 모름 PR · 못 읽으면 null(「없음」이라 말하지 않음)
+        assert.equal(JSON.stringify(A.ownerTodo({ waiting: 0, pendingFix: [{ pr: 7, status: 'waiting' }, { pr: 8, status: 'merged' }] })), '[]');   // vm 안 배열 — 글로 견준다
+        assert.equal(A.ownerTodo({ waiting: 2, pendingFix: [{ pr: 9, status: 'needs_human' }, { pr: 10, status: 'failed_checks' }, { pr: 11, status: 'conflict_fixing' }, { pr: 12, status: null }] }).join('|'), '「정하실 것」 2건에 답|PR #9 머지 버튼|PR #10 검사 실패 확인|PR #11 충돌 확인|PR #12 GitHub 에서 상태 확인');
+        assert.equal(A.ownerTodo(null), null); assert.equal(A.ownerTodo({ pendingFix: [] }), null, '옛 서버(waiting 없음)');
         assert.equal(A.resolvedHow({ by: 'auto', note: '세션 판정: AI 가 실제로 규칙을 어김 — 고칠 코드 없음' }), '세션 판정: AI 가 실제로 규칙을 어김 — 고칠 코드 없음');
         assert.equal(A.resolvedHow({ by: 'merge', note: 'v25' }), '검사기 고침(머지) — v25'); assert.equal(A.resolvedHow({ by: 'manual' }), '관리자 버튼');
         const L = { exports: [{ id: 'E2', groups: [{ code: 'G01', family: 'number', count: 11, resolved: { at: '2026-11-23T06:00:00+09:00', by: 'auto', note: '세션 판정: AI' } }, { code: 'G04', family: 'place', count: 5, resolved: null }] },

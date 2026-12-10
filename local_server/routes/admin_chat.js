@@ -4,7 +4,7 @@
  * 역할  : 「관리자와 대화」(사용자 ↔ 관리자 1:1 채팅) 서버. 옛 「제보」를 대신한다(2026-12-08 사용자 확정).
  *         사용자(기기)마다 대화방 하나 · 글과 사진(한 번에 3장, 장당 100KB 이하) · 읽음/안 읽음 ·
  *         종료(관리자 정리용 — 사용자가 다시 쓰면 다시 열림) · 새 메시지 푸시(관리자 쪽은 읽은 뒤 첫 메시지만) · 30일 지난 사진 자동 정리(글은 보관) ·
- *         기기 비밀 열쇠(X-Chat-Secret) · 대화방 삭제.
+ *         기기 비밀 열쇠(X-Chat-Secret) · 대화방 삭제 · 보낸 곳 이름표(앱·모바일 웹·PC 웹 — SOURCES).
  * ----------------------------------------------------------------------------
  * [연계]
  *  - 사용하는 파일 : config/server_config.js(DATA_DIR·UPLOAD_DIR·FILES) · services/atomic_write.js(파일 안전 저장)
@@ -55,6 +55,11 @@ const MAX_TEXT = 1000;                 // 메시지 한 개 글자 수 (옛 제�
 const MAX_IMAGES = 3;                  // 한 번에 보낼 사진 (사용자 확정 — 전체 장수 제한은 없다)
 const MAX_IMAGE_BYTES = 100 * 1024;    // 사진 한 장 (사용자 확정 100KB — 화면이 먼저 줄이고 서버가 한 번 더 막는다)
 const TOPICS = ['오류 제보', '기능 건의', '기타 문의'];
+// 어디서 보냈나(사용자 확정 2026-12-10 「pc에서 1:1 문의준것과 휴대폰 웹 브라우져에서 문의준것 그리고 앱을 통해 문의준것에 대한 구분이
+// 되었으면 좋겠는데 관리자 페이지에서」). 화면(report_user.js chatSource)이 정해 보낸다 — 앱 = 우리 안드로이드 앱 안, mobile = 휴대폰·태블릿 브라우저,
+// pc = 컴퓨터 브라우저. 사용자가 보내는 값이라 꾸밀 수 있다 — 관리자가 알아보는 이름표일 뿐 어떤 판단에도 쓰지 않는다.
+// 이 기능 전 화면·옛 제보에서 옮긴 글은 값이 없다(모름 — 이름표를 안 붙인다).
+const SOURCES = ['app', 'mobile', 'pc'];
 // 보관(사용자 확정 2026-12-08 — 옛 「1년 보관」(2026-09-09)을 대화에는 쓰지 않는다):
 //   「1년 지우는 규칙을 적용하지 말자. 단 우리 대화 내용을 서버에 저장하는데 서버에 용량 고려하여 텍스트만 계속 유지
 //    저장하고 텍스트 이외의 사진파일은 30일간 보관 후 사진파일은 서버에서 날리자」
@@ -170,7 +175,7 @@ function nowKST() { return new Date(Date.now() + 9 * 3600 * 1000).toISOString().
 
 /**
  * 관리자 목록에 보일 한 줄 요약을 만든다.
- * 예: summarize(k, room) → { key, deviceId, nickname, preview:'통영이요!', unreadForAdmin:1, needsReply:true, … }
+ * 예: summarize(k, room) → { key, deviceId, nickname, preview:'통영이요!', unreadForAdmin:1, needsReply:true, source:'app', … }
  * @param {string} key @param {object} room @returns {object}
  * [연계] ← saveRoom · loadSummaries / → GET /api/admin-chat/rooms · pending-count
  *   「답장 필요」= 진행 중이고 마지막 말이 사용자 것. 「안 읽음」= 관리자가 아직 안 본 사용자 메시지 수.
@@ -178,9 +183,10 @@ function nowKST() { return new Date(Date.now() + 9 * 3600 * 1000).toISOString().
 function summarize(key, room) {
     const msgs = room.messages || [];
     const last = msgs[msgs.length - 1] || null;
-    let topic = null, images = 0;
+    let topic = null, images = 0, source = null;
     for (const m of msgs) {
         if (m.topic) topic = m.topic;
+        if (m.from === 'user' && m.source) source = m.source;   // 마지막으로 알려진 보낸 곳(목록 이름표)
         images += (m.images || []).length;
     }
     const unread = unreadForAdmin(room);
@@ -189,7 +195,7 @@ function summarize(key, room) {
         lastSeq: room.seq || 0, lastAt: last ? last.at : room.updatedAt, lastFrom: last ? last.from : null,
         preview: last ? previewOf(last) : '', firstAt: msgs[0] ? msgs[0].at : room.createdAt,
         unreadForAdmin: unread, needsReply: (room.status || 'open') === 'open' && !!last && last.from === 'user',
-        topic, messageCount: msgs.length, imageCount: images
+        topic, source, messageCount: msgs.length, imageCount: images
     };
 }
 
@@ -302,14 +308,15 @@ function deleteImages(names) {
 /**
  * 메시지 하나를 대화방에 붙인다. 종료된 방이면 다시 연다(사용자 확정: 다시 쓰면 다시 열림).
  * 보낸 쪽이 자기 메시지는 본 것이므로 보낸 쪽의 읽음 번호도 올린다.
- * @param {object} room @param {'user'|'admin'} from @param {string} text @param {string[]} images @param {string|null} topic
+ * @param {object} room @param {'user'|'admin'} from @param {string} text @param {string[]} images @param {string|null} topic @param {'app'|'mobile'|'pc'|null} [source] 보낸 곳(사용자 메시지만)
  * @returns {object} 붙인 메시지
  * [연계] ← POST 메시지 두 곳 · migrateReportsOnce(이관은 직접 붙인다)
  */
-function appendMessage(room, from, text, images, topic) {
+function appendMessage(room, from, text, images, topic, source) {
     room.seq = (room.seq || 0) + 1;
     const msg = { seq: room.seq, from, text: text || '', images: images || [], at: nowKST() };
     if (topic) msg.topic = topic;
+    if (source) msg.source = source;
     room.messages.push(msg);
     if (from === 'user') room.userReadSeq = room.seq; else room.adminReadSeq = room.seq;
     if (room.status === 'closed') { room.status = 'open'; room.closedAt = null; }
@@ -382,6 +389,7 @@ router.post('/api/admin-chat/messages', receive, (req, res) => {
     const { deviceId, nickname } = req.body || {};
     const text = typeof req.body.text === 'string' ? req.body.text.trim() : '';
     const topic = TOPICS.includes(req.body.topic) ? req.body.topic : null;
+    const source = SOURCES.includes(req.body.source) ? req.body.source : null;   // 모르는 값은 버린다(모름으로 둔다)
     if (typeof deviceId !== 'string' || !deviceId) return res.status(400).json({ error: '필수 항목이 누락되었습니다.' });
     const key = roomKey(deviceId);
     const room = loadRoom(key) || newRoom(deviceId);
@@ -393,7 +401,7 @@ router.post('/api/admin-chat/messages', receive, (req, res) => {
     if (tooFast(deviceId)) return res.status(429).json({ error: '너무 빨리 보내고 있어요. 잠시 뒤에 다시 보내 주세요.' });
 
     if (typeof nickname === 'string' && nickname.trim()) room.nickname = nickname.trim().slice(0, 40);
-    const msg = appendMessage(room, 'user', text, storeImages(key, req.files), topic);
+    const msg = appendMessage(room, 'user', text, storeImages(key, req.files), topic, source);
     saveRoom(key, room);
 
     // 관리자 푸시 도배 막기(사용자 확정 2026-12-08 「추천대로」 — ⓑ 그 방에 관리자가 아직 안 읽은 메시지가 있으면 건너뛴다).

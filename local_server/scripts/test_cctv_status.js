@@ -402,6 +402,28 @@ function fakeFetch(rules) {
         await c.runOnce();
         assert.strictEqual(f.calls.filter((u) => /bridge-cctv\/list/.test(u)).length, 2, '다음 바퀴엔 새로 받는다');
     });
+    await check('K2 기상청만 10분마다(runKma) — 전체 바퀴 전엔 안 함 · 기상청 결과만 바꾸고 다른 기관 금지 표시는 그대로 (2026-12-10)', async () => {
+        let night = false;
+        const f = fakeFetch([
+            [/vs\/cctv\/img\?eng_cd=&stn_id=44095$/, () => { return res(200, night ? KMA_NONE : kmaImg('/r/X_20261206005000001.jpg')); }],
+            [/vs\/cctv\/img\?eng_cd=&stn_id=44007$/, () => res(200, kmaImg('/r/Y_20261206005000001.jpg'))],   // 늘 사진 있는 곳(한 곳도 정상이 없으면 「모름」이 되므로)
+            [/oj9\.stream/, () => res(404, '')]
+        ]);
+        const c = S.createChecker({ fetchFn: f, now: () => NOW, reportsFile: null, log: () => {}, retryMs: 0, providers: {
+            ongjin: { type: 'hls', streamUrl: (id) => '/api/cctv-relay/ongjin/live/' + String(id).replace('oj', '') + '.stream/playlist.m3u8', items: [{ cctvId: 'oj9' }] },
+            kma_sea: { type: 'kma', items: [{ cctvId: '44095', engCd: '' }, { cctvId: '44007', engCd: '' }] } } });
+        assert.strictEqual(await c.runKma(), null, '전체 바퀴 전엔 하지 않는다');
+        const s1 = await c.runOnce();
+        assert.ok(!s1.down['kma_sea:44095'], '낮엔 정상');
+        night = true;
+        const s2 = await c.runKma();
+        assert.ok(s2.down['kma_sea:44095'], '밤이 되자 10분 점검에서 금지 표시');
+        assert.strictEqual(s2.down['ongjin:oj9'], s1.down['ongjin:oj9'], '다른 기관 결과는 그대로');
+        assert.ok(s2.kmaCheckedAt && s2.checkedAt === s1.checkedAt);
+        assert.ok(c.snapshot().down['kma_sea:44095'], '앱에 주는 목록에도 반영');
+        night = false;
+        assert.ok(!(await c.runKma()).down['kma_sea:44095'], '사진이 돌아오면 풀린다');
+    });
 
     // ── E. 실제 목록 · 응답 주소 · 운영에서만 ──
     await check('E 실제 목록(cctv1.js) — 아홉 기관(제주 2026-12-08 · 기상청 해상·교량 2026-12-09) · 점검기가 기대는 모양(해무 obsName · 거제 streamUrl · 부산 cctvId 문자열)', async () => {
@@ -473,29 +495,29 @@ function fakeFetch(rules) {
                     const probe = (id) => new ol.Feature({ geometry: new ol.geom.Point([0, 0]), providerKey: 'coastal', cctvId: id, name: '시험' });
                     let fn = null;
                     window.getOceanMap().getLayers().forEach((l) => {
-                        const sf = l.getStyleFunction && l.getStyleFunction(); if (!sf || fn) return;
-                        let st; try { st = sf(probe(60), 100); } catch (e) { return; }
-                        if (Array.isArray(st) && st.some((s) => s.getImage && s.getImage() && s.getImage().getSrc && /cctv_image/.test(s.getImage().getSrc() || ''))) fn = sf;
+                        // CCTV 레이어 = CCTV 피처(cctvId·providerKey)를 담은 층 — 2026-12-10 부터 보통 마커가 말풍선 그림이라 카메라 그림 파일로는 못 찾는다
+                        const sf = l.getStyleFunction && l.getStyleFunction(), src = l.getSource && l.getSource(); if (!sf || fn || !src || !src.getFeatures) return;
+                        if (src.getFeatures().some((f) => f.get('cctvGroup') || (f.get('providerKey') && f.get('cctvId') != null))) fn = sf;
                     });
                     if (!fn) return null;
                     const read = (id) => fn(probe(id), 100).map((s) => {
                         const im = s.getImage(); if (!im) return null;
                         const stroke = im.getStroke && im.getStroke(), fill = im.getFill && im.getFill();
-                        return { kind: im.getSrc ? 'icon' : (im.getPoints && im.getPoints() === 2 ? 'line' : 'circle'), stroke: stroke ? stroke.getColor() : null, fill: fill ? fill.getColor() : null, radius: im.getRadius ? im.getRadius() : null };
+                        // 말풍선 그림이면 빨간(#ef4444 근처) 화소 수를 센다 — 안 나옴(D안)은 빨간 테두리·사선이 있다
+                        let red = 0; const cv = im.getSrc && im.getImage && im.getImage(1);
+                        if (cv && cv.getContext) { const px = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data; for (let i = 0; i < px.length; i += 4) if (px[i] > 200 && px[i + 1] < 110 && px[i + 2] < 110 && px[i + 3] > 200) red++; }
+                        return { kind: im.getSrc ? 'icon' : (im.getPoints && im.getPoints() === 2 ? 'line' : 'circle'), stroke: stroke ? stroke.getColor() : null, fill: fill ? fill.getColor() : null, radius: im.getRadius ? im.getRadius() : null, red };
                     }).filter(Boolean);
                     return { down: read(55), normal: read(60) };
                 });
                 await ctx.close(); return shapes;
             };
-            await check('F 목록에 있는 CCTV — 채우지 않은 빨간 원 + 대각선 + CCTV 그림 · 목록에 없는 CCTV 는 종전 마커 그대로', async () => {
+            await check('F 목록에 있는 CCTV — 빨간 테두리 말풍선(시안 D안 2026-12-10) · 목록에 없는 CCTV 는 보통 남색 말풍선(빨간 화소 없음)', async () => {
                 const s = await open(); assert.ok(s, 'CCTV 레이어를 못 찾음');
-                const ring = s.down.find((x) => x.kind === 'circle' && x.stroke);
-                assert.ok(ring, '빨간 원 없음: ' + JSON.stringify(s.down));
-                assert.deepStrictEqual([ring.stroke, ring.fill], ['#ef4444', null]);   // 채우지 않는다
-                assert.ok(s.down.some((x) => x.kind === 'line' && x.stroke === '#ef4444'), '대각선 없음');
-                assert.ok(s.down.some((x) => x.kind === 'icon'), 'CCTV 그림 없음');
-                assert.ok(!s.normal.some((x) => x.stroke), '보통 마커에 빨간 선: ' + JSON.stringify(s.normal));
-                assert.deepStrictEqual(s.normal.map((x) => x.kind), ['circle', 'icon']);
+                assert.deepStrictEqual(s.down.map((x) => x.kind), ['circle', 'icon'], JSON.stringify(s.down));   // 누름 영역 + 말풍선 그림
+                assert.deepStrictEqual(s.normal.map((x) => x.kind), ['circle', 'icon'], JSON.stringify(s.normal));
+                assert.ok(s.down[1].red > 50, '안 나옴 말풍선에 빨간 테두리·사선이 없다: ' + s.down[1].red);
+                assert.strictEqual(s.normal[1].red, 0, '보통 말풍선에 빨간색');
             });
             /** 앱을 열고 CCTV 를 켠 뒤 창 하나를 연다. after(page) 로 창에서 더 할 일. @returns {Promise<any>} */
             const withPopup = async (data, after) => {
@@ -546,7 +568,7 @@ function fakeFetch(rules) {
             await check('F 목록을 못 받으면(503) — 전부 보통 마커(모르는 것을 안 나온다고 그리지 않는다)', async () => {
                 fail503 = true;
                 const s = await open(); assert.ok(s, 'CCTV 레이어를 못 찾음');
-                assert.ok(!s.down.some((x) => x.stroke), JSON.stringify(s.down));
+                assert.ok(!s.down.some((x) => x.stroke || x.red), JSON.stringify(s.down));   // 빨간 테두리 말풍선이 아니다
             });
         } catch (e) {
             console.error('❌ 화면 시험 준비 실패', e && e.message); fail++;
