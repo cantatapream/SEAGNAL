@@ -270,33 +270,7 @@
         if (feature.get('cctvGroup')) return _buildGroupStyle(feature.get('gMain') || '', feature.get('gSub') || '');
         if (_cctvDown[feature.get('providerKey') + ':' + feature.get('cctvId')]) return _buildDownStyle(name);
         if (feature.get('isFav')) return _buildFavStyle(name);   // 즐겨찾기 — 남색 알약 + 노란 카메라·이름(시안 E안에서 ★ 뺌, 2026-12-10)
-        return [
-            // [모바일 히트 영역 확장]
-            // CCTV 아이콘(scale 0.07)이 작고 투명 픽셀이 많아 손가락 탭 hit 실패 방지용
-            // 거의 보이지 않는(alpha 0.02) 원을 깔아둠.
-            new ol.style.Style({
-                image: new ol.style.Circle({
-                    radius: 38,
-                    fill: new ol.style.Fill({ color: 'rgba(0,0,0,0.02)' })
-                })
-            }),
-            new ol.style.Style({
-                image: new ol.style.Icon({
-                    src: '/images/cctv_image.png',
-                    anchor: [0.5, 1.0],
-                    anchorXUnits: 'fraction',
-                    anchorYUnits: 'fraction',
-                    scale: 0.07
-                }),
-                text: new ol.style.Text({
-                    text: name,
-                    font: '600 11px "Noto Sans KR", sans-serif',
-                    fill: new ol.style.Fill({ color: '#ffffff' }),
-                    stroke: new ol.style.Stroke({ color: 'rgba(0,0,0,0.85)', width: 3 }),
-                    offsetY: -24
-                })
-            })
-        ];
+        return _buildOneStyle(name);   // 하나짜리 CCTV — 묶음과 같은 남색 말풍선(「외 N」 없음). 사용자 2026-12-10 「가장 확대됐을 때 보이는 카메라 아이콘이 말풍선처럼 통일성」
     }
 
     var _grpImg = {}, _grpStyle = {};
@@ -307,12 +281,13 @@
      *   (시안: https://claude.ai/artifact/JFH113NPuoUyxiu1US8E3U)
      * 예: _grpBubble('교암', ' 외 11') → {img: <canvas>, scale: 0.5, ax: 104, ay: 64}
      * @param {string} main - 대표 CCTV 이름(굵게) @param {string} sub - ' 외 N'(가늘게)
-     * @param {boolean} [fav] - 즐겨찾기 말풍선(노란 카메라·노란 이름 · 이름을 줄이지 않는다 — _buildFavStyle)
+     * @param {string} [kind] - 'grp'(묶음 · 기본) | 'one'(하나짜리 — 이름을 줄이지 않는다) | 'fav'(즐겨찾기 — 노란 카메라·노란 이름, 줄이지 않는다)
      * @returns {{img:HTMLCanvasElement, scale:number, ax:number, ay:number}} ax·ay = 꼬리 끝의 그림 안 자리(그림 화소)
      * [연계] ← _buildGroupStyle
      */
-    function _grpBubble(main, sub, fav) {
-        var key = main + '|' + sub + (fav ? '|fav' : '');
+    function _grpBubble(main, sub, kind) {
+        var fav = kind === 'fav', full = kind === 'fav' || kind === 'one';   // 즐겨찾기·하나짜리는 이름을 줄이지 않는다
+        var key = main + '|' + sub + '|' + (kind || 'grp');
         if (_grpImg[key]) return _grpImg[key];
         var dpr = Math.min(3, Math.max(1, Math.round(window.devicePixelRatio || 1)));
         var fam = '"Noto Sans KR","Apple SD Gothic Neo","Malgun Gothic",sans-serif', fMain = 'bold 12px ' + fam, fSub = '11px ' + fam;
@@ -323,7 +298,7 @@
         // 말풍선 폭이 묶는 가로 간격을 넘으면 이웃 말풍선과 덮인다 → 이름 뒤를 「…」로 줄인다
         var maxW = CCTV_GROUP_PX[0] - 2, fixedW = padL + icon + gap + ws + padR;
         c.font = fMain;
-        while (!fav && main.length > 1 && fixedW + wm > maxW) { main = main.slice(0, -1); wm = c.measureText(main + '…').width; }
+        while (!full && main.length > 1 && fixedW + wm > maxW) { main = main.slice(0, -1); wm = c.measureText(main + '…').width; }
         if (wm !== c.measureText(main).width) main += '…';
         var w = Math.ceil(fixedW + wm), mx = w / 2;
         cv.width = (w + o * 2) * dpr; cv.height = (h + tail + o * 2) * dpr;
@@ -353,10 +328,14 @@
      * 예: _buildFavStyle('작도') → [누름 영역, 말풍선] — 꼬리 끝이 그 CCTV 자리
      * @param {string} name @returns {ol.style.Style[]} [연계] ← _buildSingleStyle(isFav) / → _grpBubble(fav)
      */
-    function _buildFavStyle(name) {
-        var key = name + '|fav';
+    function _buildFavStyle(name) { return _bubbleStyle(name, '', 'fav'); }
+    /** 하나짜리 CCTV 말풍선 — 묶음과 같은 남색 알약·하늘색 카메라·흰 이름, 「외 N」 없음, 이름은 줄이지 않는다. 예: _buildOneStyle('강문') */
+    function _buildOneStyle(name) { return _bubbleStyle(name, '', 'one'); }
+    /** 말풍선 스타일을 만들어 기억한다. @param {string} main @param {string} sub @param {string} kind - 'grp'|'one'|'fav' [연계] → _grpBubble */
+    function _bubbleStyle(main, sub, kind) {
+        var key = main + '|' + sub + '|' + kind;
         if (_grpStyle[key]) return _grpStyle[key];
-        var b = _grpBubble(name, '', true);
+        var b = _grpBubble(main, sub, kind);
         return (_grpStyle[key] = [
             new ol.style.Style({ image: new ol.style.Circle({ radius: 30, fill: new ol.style.Fill({ color: 'rgba(0,0,0,0.02)' }) }) }),
             new ol.style.Style({ image: new ol.style.Icon({ img: b.img, scale: b.scale, anchor: [b.ax, b.ay], anchorXUnits: 'pixels', anchorYUnits: 'pixels' }) })
@@ -369,15 +348,7 @@
      * @param {string} main @param {string} sub @returns {ol.style.Style[]}
      * [연계] ← _buildSingleStyle(피처의 gMain·gSub — _cctvRefresh 가 적는다) / → _grpBubble
      */
-    function _buildGroupStyle(main, sub) {
-        var key = main + '|' + sub;
-        if (_grpStyle[key]) return _grpStyle[key];
-        var b = _grpBubble(main, sub);
-        return (_grpStyle[key] = [
-            new ol.style.Style({ image: new ol.style.Circle({ radius: 30, fill: new ol.style.Fill({ color: 'rgba(0,0,0,0.02)' }) }) }),
-            new ol.style.Style({ image: new ol.style.Icon({ img: b.img, scale: b.scale, anchor: [b.ax, b.ay], anchorXUnits: 'pixels', anchorYUnits: 'pixels' }) })
-        ]);
-    }
+    function _buildGroupStyle(main, sub) { return _bubbleStyle(main, sub, 'grp'); }
 
     /**
      * 안 나오는 CCTV 의 마커 — 금지 표시(채우지 않은 빨간 원 + 대각선) 안에 CCTV 그림.

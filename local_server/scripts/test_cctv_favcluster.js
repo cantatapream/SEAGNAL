@@ -25,6 +25,9 @@ async function check(name, fn) { try { await fn(); console.log('✅', name); pas
     const app = express();
     app.get('/', (req, res) => res.sendFile(path.join(root, 'client/index2.html')));
     app.use(express.static(path.join(root, 'client')));
+    // 연안침식 사진 — 강문(51)은 25분 전, 경포(52)는 3분 전 사진이라고 알려 준다(사진 시각 표시 시험)
+    const JPG = Buffer.from('/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////wgALCAABAAEBAREA/8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQABPxA=', 'base64');
+    app.get('/api/ocean/coastal-cctv-image/:b/:c', (req, res) => { const ago = req.params.b === '51' ? 25 : 3; res.set('Content-Type', 'image/jpeg'); res.set('X-Photo-Time', new Date(Date.now() - ago * 60000).toISOString()); res.send(JPG); });
     app.use('/api', (req, res) => res.status(404).json({ ok: false }));
     server = app.listen(0, '127.0.0.1'); await new Promise(r => server.once('listening', r));
     const base = 'http://127.0.0.1:' + server.address().port;
@@ -116,6 +119,20 @@ async function check(name, fn) { try { await fn(); console.log('✅', name); pas
       await page.evaluate(() => document.querySelector('#om-sidebar [data-om="sw"][data-id="cctv"]').click()); await page.waitForTimeout(500);
       await page.evaluate(() => window.oceanFav.locationRemoveById('loc-t1'));
       assert.deepEqual(await bar(), { on: true, empty: true, display: 'none', chips: [] }, '지운 뒤');
+    });
+    await check('⑧ 연안침식 창 — 사진 오른쪽 위 시각: 25분 전이면 주황 점(10분 넘음) · 3분 전이면 초록 점 · 창 아래 모서리는 각짐 (2026-12-10)', async () => {
+      const look = async (id, name) => {
+        await page.evaluate(([id, name]) => { if (window.closeCctvPopup) window.closeCctvPopup(); window.showCctvPopup({ cctvId: id, name, subtitle: '강원 강릉', providerKey: 'coastal', providerName: '연안침식 모니터링', cnt: '1', cameraCount: 1 }); }, [id, name]);
+        await page.waitForFunction(() => { const t = document.getElementById('cctv-coast-time-0'); return t && t.style.display !== 'none'; }, null, { timeout: 8000 });
+        return page.evaluate(() => { const t = document.getElementById('cctv-coast-time-0'), c = document.querySelector('.cctv-modal-card');
+          return { txt: t.textContent, old: t.classList.contains('old'), r: getComputedStyle(c).borderBottomLeftRadius, img: document.getElementById('cctv-coast-img-0').style.display }; });
+      };
+      const a = await look(51, '강문');
+      assert.ok(/^25분 전 \(\d\d:\d\d\)$/.test(a.txt) && a.old, JSON.stringify(a));
+      assert.equal(a.r, '0px', '아래 모서리 각짐'); assert.notEqual(a.img, 'none', '사진이 보인다');
+      const b = await look(52, '경포');
+      assert.ok(/^3분 전 \(\d\d:\d\d\)$/.test(b.txt) && !b.old, JSON.stringify(b));
+      await page.evaluate(() => window.closeCctvPopup && window.closeCctvPopup());
     });
     await check('화면 오류 없음', async () => { assert.deepEqual(errors, []); });
   } catch (e) { console.error('❌ 시험 준비 실패', e.message); fail++; }

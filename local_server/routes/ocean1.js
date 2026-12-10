@@ -390,6 +390,10 @@ router.get('/api/ocean/coastal-cctv-image/:beach/:cam', async (req, res) => {
         }
 
         res.set('Content-Type', ct);
+        // 카메라가 사진 파일을 마지막으로 바꾼 시각을 앱에 넘긴다 — 창이 「○분 전 (00:49)」를 띄운다(2026-12-10 사용자 「최종 찍힌 시각도 표출」).
+        //   사진 안에는 시각 정보가 없고(EXIF 없음), 카메라가 주는 Last-Modified 가 유일한 근거다. 서버 점검(cctv_status.js checkCoastal)도 같은 값을 본다.
+        const lm = Date.parse(r.headers.get('last-modified') || '');
+        if (Number.isFinite(lm)) res.set('X-Photo-Time', new Date(lm).toISOString());
         // 이미지는 3초마다 갱신되므로 짧게만 캐시 (과캐시 방지)
         res.set('Cache-Control', 'public, max-age=2');
         res.send(buf);
