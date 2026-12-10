@@ -135,6 +135,8 @@ const WAIT_NEW = "const wait = ms => new Promise((res, rej) => { if (!alive()) r
       const frames = []; let last = t0, idle = 0, sig = null;
       // 장면 하나 찍기: 움직임을 끝 상태로 → (시간이 되면) 두 화면 넘겨 말풍선 자리를 다시 재게 → 그림 · 좌표
       const capture = async (room, rest) => {
+        // 멈춰 기다리는 장면에서는 길 안내 줄을 지운다 — 원본에서도 2.6초 뒤 사라지는 줄인데, 남겨 두면 그 밑의 강조한 칸을 계속 가린다
+        if (rest) await page.evaluate(() => document.querySelectorAll('.crumb').forEach(c => c.remove()));
         await page.evaluate(() => __settle());
         if (room >= 40) await page.clock.runFor(34);
         await page.evaluate(() => __ready()); await page.waitForTimeout(25);
