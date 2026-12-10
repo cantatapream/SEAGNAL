@@ -281,12 +281,12 @@
      *   (시안: https://claude.ai/artifact/JFH113NPuoUyxiu1US8E3U)
      * 예: _grpBubble('교암', ' 외 11') → {img: <canvas>, scale: 0.5, ax: 104, ay: 64}
      * @param {string} main - 대표 CCTV 이름(굵게) @param {string} sub - ' 외 N'(가늘게)
-     * @param {string} [kind] - 'grp'(묶음 · 기본) | 'one'(하나짜리 — 이름을 줄이지 않는다) | 'fav'(즐겨찾기 — 노란 카메라·노란 이름, 줄이지 않는다)
+     * @param {string} [kind] - 'grp'(묶음 · 기본) | 'one'(하나짜리 — 이름을 줄이지 않는다) | 'fav'(즐겨찾기 — 노란 카메라·노란 이름) | 'down'(안 나옴 — 빨간 테두리·회색 카메라에 빨간 사선·분홍 이름, 시안 D안)
      * @returns {{img:HTMLCanvasElement, scale:number, ax:number, ay:number}} ax·ay = 꼬리 끝의 그림 안 자리(그림 화소)
      * [연계] ← _buildGroupStyle
      */
     function _grpBubble(main, sub, kind) {
-        var fav = kind === 'fav', full = kind === 'fav' || kind === 'one';   // 즐겨찾기·하나짜리는 이름을 줄이지 않는다
+        var fav = kind === 'fav', dn = kind === 'down', full = kind !== 'grp' && !!kind;   // 묶음만 이름을 줄인다
         var key = main + '|' + sub + '|' + (kind || 'grp');
         if (_grpImg[key]) return _grpImg[key];
         var dpr = Math.min(3, Math.max(1, Math.round(window.devicePixelRatio || 1)));
@@ -310,15 +310,17 @@
         c.shadowColor = 'rgba(0,0,0,0.35)'; c.shadowBlur = 3; c.shadowOffsetY = 1;
         c.fillStyle = '#1e293b'; c.fill();
         c.shadowColor = 'transparent';
+        if (dn) { c.strokeStyle = '#ef4444'; c.lineWidth = 1.5; c.stroke(); }   // 안 나옴 — 빨간 테두리(시안 D안)
         // 카메라 그림(24칸 기준 선 그림을 14로 줄여 그린다)
         c.save(); c.translate(padL, (h - icon) / 2); c.scale(icon / 24, icon / 24);
-        c.strokeStyle = fav ? '#fbbf24' : '#7dd3fc'; c.lineWidth = 2.4; c.lineCap = 'round'; c.lineJoin = 'round';
+        c.strokeStyle = fav ? '#fbbf24' : dn ? '#64748b' : '#7dd3fc'; c.lineWidth = 2.4; c.lineCap = 'round'; c.lineJoin = 'round';
         c.beginPath(); c.moveTo(3, 7); c.lineTo(17, 11); c.lineTo(15.4, 16.5); c.lineTo(2, 12.6); c.closePath(); c.stroke();
         c.beginPath(); c.moveTo(17, 11); c.lineTo(21, 10); c.lineTo(21, 15); c.lineTo(16.4, 14); c.stroke();
         c.beginPath(); c.moveTo(7, 15); c.lineTo(7, 19); c.lineTo(3, 19); c.stroke();
+        if (dn) { c.strokeStyle = '#ef4444'; c.lineWidth = 2.6; c.beginPath(); c.moveTo(1, 2); c.lineTo(23, 22); c.stroke(); }   // 카메라에 빨간 사선
         c.restore();
         c.textBaseline = 'middle';
-        c.fillStyle = fav ? '#fde68a' : '#ffffff'; c.font = fMain; c.fillText(main, padL + icon + gap, h / 2 + 0.5);
+        c.fillStyle = fav ? '#fde68a' : dn ? '#fca5a5' : '#ffffff'; c.font = fMain; c.fillText(main, padL + icon + gap, h / 2 + 0.5);
         if (sub) { c.fillStyle = '#cbd5e1'; c.font = fSub; c.fillText(sub, padL + icon + gap + wm, h / 2 + 0.5); }
         return (_grpImg[key] = { img: cv, scale: 1 / dpr, ax: (o + mx) * dpr, ay: (o + h + tail) * dpr });
     }
@@ -351,36 +353,13 @@
     function _buildGroupStyle(main, sub) { return _bubbleStyle(main, sub, 'grp'); }
 
     /**
-     * 안 나오는 CCTV 의 마커 — 금지 표시(채우지 않은 빨간 원 + 대각선) 안에 CCTV 그림.
-     * 사용자 「안나오는 CCTV는 빨간 동그라미 안에 CCTV가 들어가있고 대각선 선이 그려진 그런 느낌으로 … 동그라미에 색 채우기는 되어있지 않도록
-     * 하고, 금지 표시처럼 말이야.」(2026-12-06)
-     * 예: _buildDownStyle('영진') → [누름 영역, CCTV 그림, 빨간 원, 대각선+이름] 네 겹
-     * 보통 마커는 그림의 아래 끝이 지점이지만, 여기는 원의 가운데가 지점이다(원·대각선·그림을 한 점에 겹치려고).
+     * 안 나오는 CCTV 의 마커 — 남색 말풍선 + 빨간 테두리 + 회색 카메라에 빨간 사선 + 분홍 이름(시안 D안, 사용자 2026-12-10 「D안으로하자」).
+     * 종전(2026-12-06)은 빨간 원 + 대각선 안에 CCTV 그림이었다 — 하나짜리 CCTV 를 말풍선으로 바꾸며 함께 맞췄다.
+     * 예: _buildDownStyle('영진') → [누름 영역, 말풍선] — 꼬리 끝이 그 CCTV 자리
      * @param {string} name - 지점 이름(마커 위 글자) @returns {ol.style.Style[]}
      * [연계] ← _buildSingleStyle (_cctvDown 에 있는 CCTV 일 때) · 목록은 _loadCctvStatus
      */
-    function _buildDownStyle(name) {
-        var red = new ol.style.Stroke({ color: '#ef4444', width: 2.5 });
-        return [
-            // 누름 영역 — 보통 마커와 같다
-            new ol.style.Style({ image: new ol.style.Circle({ radius: 38, fill: new ol.style.Fill({ color: 'rgba(0,0,0,0.02)' }) }) }),
-            // CCTV 그림 — 원(반지름 15) 안에 들어가게 조금 작게, 가운데 맞춤
-            new ol.style.Style({ image: new ol.style.Icon({ src: '/images/cctv_image.png', anchor: [0.5, 0.5], anchorXUnits: 'fraction', anchorYUnits: 'fraction', scale: 0.052 }) }),
-            // 빨간 원 — 채우지 않는다
-            new ol.style.Style({ image: new ol.style.Circle({ radius: 15, stroke: red }) }),
-            // 대각선(왼쪽 위 → 오른쪽 아래) + 이름
-            new ol.style.Style({
-                image: new ol.style.RegularShape({ points: 2, radius: 15, angle: -Math.PI / 4, stroke: red }),
-                text: new ol.style.Text({
-                    text: name,
-                    font: '600 11px "Noto Sans KR", sans-serif',
-                    fill: new ol.style.Fill({ color: '#ffffff' }),
-                    stroke: new ol.style.Stroke({ color: 'rgba(0,0,0,0.85)', width: 3 }),
-                    offsetY: -26
-                })
-            })
-        ];
-    }
+    function _buildDownStyle(name) { return _bubbleStyle(name, '', 'down'); }
 
     /**
      * 안 나오는 CCTV 목록을 서버에서 받아 마커를 다시 그린다. CCTV 를 켤 때마다 부른다(서버 응답은 5분 캐시).
