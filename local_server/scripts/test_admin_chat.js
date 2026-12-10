@@ -6,7 +6,7 @@
  *         ⑤ 종료 뒤 다시 열림 ⑥ 관리자 주소 열쇠 ⑦ 사진 주소 ⑧ 사진 30일 정리(글은 보관) ⑨ 화면 연결(관리자 래퍼·푸시 주소·팝업 제거)
  *         ⑩ 댓글 목록 기기 번호 없음 ⑪ 기기 비밀 열쇠(X-Chat-Secret — 없으면 400 · 다른 열쇠 403 · 옮겨 온 방은 처음 연 기기가 주인)
  *         ⑫ 관리자 푸시 도배 막기(읽은 뒤 첫 메시지만) ⑬ 대화방 삭제(글·사진·열쇠 · 관리자만 · 사용자 화면이 비운다)
- *         ⑭ 화면 모양(사용자 창 키보드 맞춤 · 관리자 머리줄 줄바꿈)
+ *         ⑭ 화면 모양(사용자 창 키보드 맞춤 · 관리자 머리줄 줄바꿈) ⑮ 보낸 곳(앱·모바일 웹·PC 웹)
  * ----------------------------------------------------------------------------
  * [연계]
  *  - 보는 파일 : local_server/routes/admin_chat.js · routes/report.js(getActiveReportBlock) · services/admin_auth.js(vm 으로 따로 돌림)
@@ -376,6 +376,38 @@ async function check(name, fn) { try { await fn(); console.log('✅', name); pas
             assert.ok(/\.ac-head \{[^}]*flex-wrap:wrap/.test(admin) && /\.ac-head-name \{ flex:1 1 140px; min-width:0;/.test(admin), '머리줄은 줄바꿈 · 이름 칸 최소 140px');
             const head = /function _drawHead\(\) \{[\s\S]*?\n    \}/.exec(admin)[0];
             for (const act of ['reset-secret', 'delete', 'block', 'close']) assert.ok(new RegExp('<div class="ac-head-acts">[\\s\\S]*data-ac-act="' + act + '"[\\s\\S]*</div>`;').test(head), '단추 묶음 안: ' + act);
+        });
+        await check('⑮ 보낸 곳(사용자 확정 2026-12-10 — 앱·모바일 웹·PC 웹): 메시지마다 남고 · 모르는 값은 버리고 · 목록엔 마지막으로 알려진 곳 · 화면 판정', async () => {
+            const keyS = chat.roomKey('dev-S');
+            assert.equal((await post('/api/admin-chat/messages', { deviceId: 'dev-S', text: '앱에서요', source: 'app' })).body.message.source, 'app');
+            const odd = (await post('/api/admin-chat/messages', { deviceId: 'dev-S', text: '이상한 값', source: '<b>x</b>' })).body.message;
+            assert.ok(!('source' in odd), '모르는 값은 남기지 않는다');
+            assert.equal((await get('/api/admin-chat/rooms', H)).body.rooms.find((x) => x.key === keyS).source, 'app', '값 없는 글은 건너뛰고 마지막으로 알려진 곳');
+            await post('/api/admin-chat/messages', { deviceId: 'dev-S', text: 'PC 로 바꿈', source: 'pc' });
+            const v = (await get('/api/admin-chat/rooms/' + keyS + '?after=0', H)).body;
+            assert.equal(v.summary.source, 'pc'); assert.deepStrictEqual(v.messages.map((m) => m.source || null), ['app', null, 'pc']);
+            await post('/api/admin-chat/rooms/' + keyS + '/messages', { text: '네', sendPush: 'false', source: 'app' }, [], H);
+            const last = readRoom('dev-S').messages.pop();
+            assert.ok(!('source' in last), '관리자 답장에는 붙이지 않는다');
+            assert.equal(readRoom('dev-A').messages.some((m) => m.source), false, '옛 제보에서 옮긴 글은 모름');
+            // 화면 판정 함수를 떼어 실제로 돌린다
+            const user = fs.readFileSync(path.join(root, 'client/js/engagement/report_user.js'), 'utf8');
+            const fn = /function chatSource\(\) \{[\s\S]*?\n    \}/.exec(user); assert.ok(fn, 'chatSource 함수');
+            const run = (win, nav) => new Function('window', 'navigator', fn[0] + '; return chatSource();')(win, nav);
+            const native = { Capacitor: { isNativePlatform: () => true } }, web = { Capacitor: { isNativePlatform: () => false } };
+            const AND = 'Mozilla/5.0 (Linux; Android 14; SM-S918N; wv) AppleWebKit/537.36 Version/4.0 Chrome/131 Mobile Safari/537.36';
+            assert.equal(run(native, { userAgent: AND }), 'app', '우리 앱');
+            assert.equal(run(web, { userAgent: AND }), 'mobile', '앱이 아닌 안드로이드 화면(카카오톡 안 브라우저 등)은 모바일 웹');
+            assert.equal(run({}, { userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) Safari/604.1' }), 'mobile');
+            assert.equal(run({}, { userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Safari/605.1.15', maxTouchPoints: 5 }), 'mobile', '아이패드');
+            assert.equal(run({}, { userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Safari/605.1.15', maxTouchPoints: 0 }), 'pc', '맥');
+            assert.equal(run({}, { userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/131 Safari/537.36' }), 'pc', '윈도');
+            assert.ok(/fd\.append\('source', chatSource\(\)\);/.test(user), '보낼 때 함께 보낸다');
+            const admin = fs.readFileSync(path.join(root, 'client/js/admin/admin_chat.js'), 'utf8');
+            const tagFn = /function _sourceTag\(src, small\) \{[\s\S]*?\n    \}/.exec(admin)[0];
+            const tag = new Function(tagFn + '; return _sourceTag;')();
+            assert.ok(tag('app').includes('앱') && tag('mobile').includes('모바일 웹') && tag('pc').includes('PC 웹') && tag(null) === '' && tag('<x>') === '', '이름표 셋 · 모르면 빈 글(꾸민 값도 안 그린다)');
+            assert.ok(/const src = _sourceTag\(r\.source\);/.test(admin) && /\$\{_sourceTag\(s\.source\)\}/.test(admin) && /_sourceTag\(m\.source, true\)/.test(admin), '목록·정보 줄·말풍선에 붙는다');
         });
     } finally { if (server) server.close(); fs.rmSync(tmp, { recursive: true, force: true }); }
     console.log(`\n${pass} PASS / ${fail} FAIL`);

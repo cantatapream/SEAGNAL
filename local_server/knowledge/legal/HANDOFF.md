@@ -1546,6 +1546,10 @@ reach_eval 20→**18** · xref 0. **기준선은 하나도 건드리지 않았�
 ## 작업 로그 (append-only · 최신이 위)
 > 형식: `### [YYYY-MM-DD HH:MM KST] 🟢착수 / ✅완료 — 제목` + 무엇을·어떻게·진행률·다음.
 
+### [2026-12-10 22:03 KST] 🟢착수 — 관리자와 대화 — 문의 경로 구분(앱·모바일 웹·PC 웹)
+사용자 2026-12-10 「pc에서 1:1 문의준것과 휴대폰 웹 브라우져에서 문의준것 그리고 앱을 통해 문의준것에 대한 구분이 되었으면 좋겠는데 관리자 페이지에서」. 화면이 보낼 때 source(app|mobile|pc)를 함께 보냄(앱=Capacitor.isNativePlatform, 모바일=UA·터치 아이패드), 서버는 메시지·요약에 저장, 관리자 목록·대화방·말풍선에 꼬리표.
+
+
 ### [2026-12-08 17:26 KST] ✅완료 — 관리자와 대화 화면 고침 — PR #1694 머지·운영 배포
 사용자 사진 2장 → ①사용자 대화창 키보드 때 상태표시줄 침범: visualViewport 맞춤(fitChatToViewport, 창 높이 calc(100% - 24px) 최대 85vh) ②관리자 머리줄 넘침·이름 안 보임(390px 에서 이름 칸 18px 재현): flex-wrap + 이름 칸 최소 140px + 단추 묶음 둘째 줄. 시험 test_admin_chat 19/0, 로컬 verify_all 전체 통과, 사용자 「좋아」로 머지(cb1a73da). 운영 확인: Deploy 성공, 운영 report_user.js 에 fitChatToViewport · admin_chat.js 에 ac-head-acts 가 실려 내려옴. 실제 휴대폰 키보드에서의 모양은 사용자 확인 대기.
 
