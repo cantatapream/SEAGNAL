@@ -670,7 +670,8 @@ function _kmaPhotoTime(file) {
 /**
  * 기상청 해상·교량 CCTV 창 — 기상청 주소에서 가장 최근 사진 한 장을 받아 보여 준다.
  * 해상: /kma/obs/vs/cctv/img?eng_cd=&stn_id= → data.img_file · 교량: /kma/svc/bridge-cctv/list 에서 eng_nm = cctvId.
- * 사진이 없으면(기상청 「존재하지 않는 자료」 — 밤에 많다) 안내만 띄운다. 지도 금지 표시는 서버 점검이 따로 정한다.
+ * 사진이 없으면(기상청 「존재하지 않는 자료」 — 밤에 많다) 안내를 띄우고 그 마커를 곧바로 금지 표시로 바꾼다(window.cctvMarkDown —
+ * 서버 점검은 30분마다라 그 사이엔 지도가 낡는다. 사용자 2026-12-10 「기상청 야간 중 사진이 없는 경우에는 금지 표시」). 사진이 있으면 되돌린다.
  * 예: _initKmaPhoto(CCTV_PROVIDERS.kma_sea, {providerKey:'kma_sea', cctvId:'6020146', …}) → 울릉도 사진 + 「12월 9일 01:40 사진」
  * @param {object} provider @param {object} data - showCctvPopup 의 data @returns {Promise<void>}
  * [연계] ← showCctvPopup / → 기상청 marine.kma.go.kr(우리 앱 주소의 직접 호출 허용 — 2026-12-09 확인) · cctv1.js kma_sea·kma_bridge
@@ -682,6 +683,7 @@ async function _initKmaPhoto(provider, data) {
         if (seq !== _kmaPhotoSeq) return;
         const img = document.getElementById('cctv-kma-img'), msg = document.getElementById('cctv-kma-msg'), tm = document.getElementById('cctv-kma-time');
         if (!img || !msg) return;
+        if (typeof window.cctvMarkDown === 'function') window.cctvMarkDown(data.providerKey, data.cctvId, file ? null : '기상청: 지금 사진 없음');
         if (!file) {
             msg.innerHTML = '<i class="fa-solid fa-triangle-exclamation"></i><span>지금은 기상청 사진이 없습니다<br>(밤에는 사진이 없는 곳이 많습니다)</span>';
             return;

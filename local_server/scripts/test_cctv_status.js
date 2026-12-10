@@ -402,6 +402,28 @@ function fakeFetch(rules) {
         await c.runOnce();
         assert.strictEqual(f.calls.filter((u) => /bridge-cctv\/list/.test(u)).length, 2, '다음 바퀴엔 새로 받는다');
     });
+    await check('K2 기상청만 10분마다(runKma) — 전체 바퀴 전엔 안 함 · 기상청 결과만 바꾸고 다른 기관 금지 표시는 그대로 (2026-12-10)', async () => {
+        let night = false;
+        const f = fakeFetch([
+            [/vs\/cctv\/img\?eng_cd=&stn_id=44095$/, () => { return res(200, night ? KMA_NONE : kmaImg('/r/X_20261206005000001.jpg')); }],
+            [/vs\/cctv\/img\?eng_cd=&stn_id=44007$/, () => res(200, kmaImg('/r/Y_20261206005000001.jpg'))],   // 늘 사진 있는 곳(한 곳도 정상이 없으면 「모름」이 되므로)
+            [/oj9\.stream/, () => res(404, '')]
+        ]);
+        const c = S.createChecker({ fetchFn: f, now: () => NOW, reportsFile: null, log: () => {}, retryMs: 0, providers: {
+            ongjin: { type: 'hls', streamUrl: (id) => '/api/cctv-relay/ongjin/live/' + String(id).replace('oj', '') + '.stream/playlist.m3u8', items: [{ cctvId: 'oj9' }] },
+            kma_sea: { type: 'kma', items: [{ cctvId: '44095', engCd: '' }, { cctvId: '44007', engCd: '' }] } } });
+        assert.strictEqual(await c.runKma(), null, '전체 바퀴 전엔 하지 않는다');
+        const s1 = await c.runOnce();
+        assert.ok(!s1.down['kma_sea:44095'], '낮엔 정상');
+        night = true;
+        const s2 = await c.runKma();
+        assert.ok(s2.down['kma_sea:44095'], '밤이 되자 10분 점검에서 금지 표시');
+        assert.strictEqual(s2.down['ongjin:oj9'], s1.down['ongjin:oj9'], '다른 기관 결과는 그대로');
+        assert.ok(s2.kmaCheckedAt && s2.checkedAt === s1.checkedAt);
+        assert.ok(c.snapshot().down['kma_sea:44095'], '앱에 주는 목록에도 반영');
+        night = false;
+        assert.ok(!(await c.runKma()).down['kma_sea:44095'], '사진이 돌아오면 풀린다');
+    });
 
     // ── E. 실제 목록 · 응답 주소 · 운영에서만 ──
     await check('E 실제 목록(cctv1.js) — 아홉 기관(제주 2026-12-08 · 기상청 해상·교량 2026-12-09) · 점검기가 기대는 모양(해무 obsName · 거제 streamUrl · 부산 cctvId 문자열)', async () => {

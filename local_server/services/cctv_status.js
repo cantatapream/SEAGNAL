@@ -51,6 +51,9 @@ const { writeFileAtomic } = require('./atomic_write');
 const CCTV1_PATH = path.join(__dirname, '..', '..', 'client', 'js', 'ocean-map', 'cctv', 'cctv1.js');
 // 30분마다: 카메라 고장은 며칠 단위라 더 잦을 까닭이 없고, 남의 서버(KBS 화면 30곳 등)를 덜 두드린다.
 const CHECK_MS = 30 * 60000, FIRST_MS = 2 * 60000;
+// 기상청(해상·교량)만 10분마다 따로 다시 본다 — 밤이 되면 사진이 사라지는 곳이 많아 30분이면 지도가 낡는다
+// (사용자 2026-12-10 「주기적으로 체크하는거야 10분 간격처럼」). 해상 125곳은 작은 JSON 한 번씩, 교량 52곳은 목록 한 번 → 10분에 약 126번 요청.
+const KMA_MS = 10 * 60000, KMA_KEYS = ['kma_sea', 'kma_bridge'];
 // 사진이 이보다 오래 그대로면 멈춘 것으로 본다. 정상은 5분(연안침식)·10분(해무) 안쪽이라 잠깐의 끊김은 넘기고, 멈춘 곳(조사 때 2.5일·14.7일)은 잡는다.
 const STALE_MS = 60 * 60000;
 // 우리 해무 수집이 이보다 오래 멈췄으면 해무는 unknown — 카메라가 아니라 우리 수집이 죽은 것이다.
@@ -245,7 +248,7 @@ function createChecker(opt = {}) {
     const retryMs = opt.retryMs === undefined ? 3000 : opt.retryMs;   // 재생목록이 500대일 때 다시 묻기까지(시험은 0)
     const log = opt.log || console.log;
     let providers = opt.providers || null, seafogSource = opt.seafogSource || null;
-    let state = { checkedAt: null, providers: {}, down: {}, stale: {} }, timer = null, first = null, running = null;
+    let state = { checkedAt: null, providers: {}, down: {}, stale: {} }, timer = null, first = null, running = null, kmaTimer = null;
     let bridgeList = null;   // 이번 바퀴의 기상청 교량 목록 요청(Promise) — runOnce 가 바퀴마다 비운다
     let khoaKey = null;      // 이번 바퀴의 해양조사원 영상 주소 하나(Promise<?string>) — 공식 목록 밖 지점(khoaPath)이 지점 이름만 바꿔 쓴다
     // 카메라별 서버 판정('기관키:cctvId' → ok/down/unknown) — 휴대폰 신고는 unknown(또는 아직 점검 전)인 곳에만 쓴다
@@ -455,6 +458,48 @@ function createChecker(opt = {}) {
     }
 
     /**
+     * 한 기관을 점검해 결과를 next(down·stale·providers)와 states 에 넣는다. runOnce·runKma 가 같이 쓴다.
+     * @param {string} key @param {object} next @param {object} states @returns {Promise<void>}
+     */
+    async function checkInto(key, next, states) {
+        let results;
+        try { results = await checkProvider(key, providers[key]); }
+        catch (e) { console.error('[cctv_status] ' + key + ' 점검 오류:', e && e.message); results = {}; next.providers[key] = { total: (providers[key].items || []).length, ok: 0, down: 0, unknown: 0, note: '점검 오류: ' + (e && e.message) }; return; }
+        const sum = { total: 0, ok: 0, down: 0, unknown: 0, note: '' };
+        for (const id of Object.keys(results)) {
+            const r = results[id]; sum.total++; sum[r.state]++; states[key + ':' + id] = r.state;
+            if (r.state === 'down') next.down[key + ':' + id] = r.why;
+            if (r.state === 'down' && r.since) next.stale[key + ':' + id] = r.since;
+            else if (r.why && !sum.note) sum.note = r.why;
+        }
+        next.providers[key] = sum;
+    }
+
+    /**
+     * 기상청(해상·교량)만 다시 보고 마지막 결과의 그 부분만 바꾼다. 전체 바퀴가 돌고 있으면 건너뛴다(그 바퀴가 기상청도 본다).
+     * 한 번도 전체 바퀴가 안 돌았으면 하지 않는다(다른 기관이 빈 채로 「확인했다」처럼 보이지 않게).
+     * @returns {Promise<?object>} 바꾼 뒤의 상태(건너뛰면 null) [연계] ← start 의 10분 타이머 · 시험
+     */
+    async function runKma() {
+        if (running || !state.checkedAt) return null;
+        if (!providers) providers = loadProviders();
+        const next = { providers: {}, down: {}, stale: {} }, states = {};
+        bridgeList = null;
+        for (const key of KMA_KEYS) if (providers[key] && !SKIP[key]) await checkInto(key, next, states);
+        if (running) return null;   // 그새 전체 바퀴가 시작됐다 — 그 결과가 이긴다
+        for (const k of Object.keys(next.providers)) if (/^점검 오류/.test(next.providers[k].note)) delete next.providers[k];   // 점검이 실패한 기관은 종전 결과를 둔다
+        const mine = (k) => KMA_KEYS.indexOf(k.split(':')[0]) >= 0 && next.providers[k.split(':')[0]];
+        const down = {}, stale = {};
+        for (const k of Object.keys(state.down)) if (!mine(k)) down[k] = state.down[k];
+        for (const k of Object.keys(state.stale || {})) if (!mine(k)) stale[k] = state.stale[k];
+        Object.assign(down, next.down); Object.assign(stale, next.stale);
+        for (const k of Object.keys(serverStates)) if (mine(k)) delete serverStates[k];
+        Object.assign(serverStates, states);
+        state = { ...state, providers: { ...state.providers, ...next.providers }, down, stale, kmaCheckedAt: new Date(now()).toISOString() };
+        return state;
+    }
+
+    /**
      * 전체 한 바퀴. 겹쳐 돌지 않는다(앞 바퀴가 돌고 있으면 그 결과를 같이 기다린다).
      * @returns {Promise<object>} snapshot() 과 같은 모양 [연계] ← start 타이머 · 시험
      */
@@ -467,17 +512,7 @@ function createChecker(opt = {}) {
             khoaKey = null;
             for (const key of Object.keys(providers)) {
                 if (SKIP[key]) continue;
-                let results;
-                try { results = await checkProvider(key, providers[key]); }
-                catch (e) { console.error('[cctv_status] ' + key + ' 점검 오류:', e && e.message); results = {}; next.providers[key] = { total: (providers[key].items || []).length, ok: 0, down: 0, unknown: 0, note: '점검 오류: ' + (e && e.message) }; continue; }
-                const sum = { total: 0, ok: 0, down: 0, unknown: 0, note: '' };
-                for (const id of Object.keys(results)) {
-                    const r = results[id]; sum.total++; sum[r.state]++; states[key + ':' + id] = r.state;
-                    if (r.state === 'down') next.down[key + ':' + id] = r.why;
-                    if (r.state === 'down' && r.since) next.stale[key + ':' + id] = r.since;
-                    else if (r.why && !sum.note) sum.note = r.why;
-                }
-                next.providers[key] = sum;
+                await checkInto(key, next, states);
             }
             next.checkedAt = new Date(now()).toISOString();
             state = next; serverStates = states;
@@ -489,6 +524,7 @@ function createChecker(opt = {}) {
 
     return {
         runOnce,
+        runKma,
         /**
          * 마지막 점검 결과 + 휴대폰 신고(서버 판정이 모름인 카메라에만). 한 번도 안 돌았으면 checkedAt null·빈 목록.
          * 신고를 쓴 기관은 집계에 phone(신고로 정한 곳 수)이 붙는다.
@@ -531,13 +567,15 @@ function createChecker(opt = {}) {
         },
         /** 해무 수집 목록을 주는 함수를 받는다. @param {function():{lastUpdated:?string, stations:object}} fn [연계] ← routes/cctv_seafog.js */
         setSeafogSource(fn) { seafogSource = fn; },
-        /** 운영(Fly)에서만 켠다 — 첫 점검은 2분 뒤(해무 첫 수집이 끝난 뒤), 그다음 30분마다. @returns {boolean} [연계] ← server.js */
+        /** 운영(Fly)에서만 켠다 — 첫 점검은 2분 뒤(해무 첫 수집이 끝난 뒤), 그다음 30분마다. 기상청만은 10분마다(runKma). @returns {boolean} [연계] ← server.js */
         start() {
             if (!process.env.FLY_ALLOC_ID || timer) return false;
             const run = () => { runOnce().catch((e) => console.error('[cctv_status] 점검 실패:', e && e.message)); };
-            first = setTimeout(run, FIRST_MS); first.unref(); timer = setInterval(run, CHECK_MS); timer.unref(); return true;
+            first = setTimeout(run, FIRST_MS); first.unref(); timer = setInterval(run, CHECK_MS); timer.unref();
+            kmaTimer = setInterval(() => { runKma().catch((e) => console.error('[cctv_status] 기상청 점검 실패:', e && e.message)); }, KMA_MS); kmaTimer.unref();
+            return true;
         },
-        stop() { if (first) clearTimeout(first); if (timer) clearInterval(timer); timer = first = null; }
+        stop() { if (first) clearTimeout(first); if (timer) clearInterval(timer); if (kmaTimer) clearInterval(kmaTimer); timer = first = kmaTimer = null; }
     };
 }
 
