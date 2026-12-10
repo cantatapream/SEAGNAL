@@ -88,9 +88,12 @@ function load(fetchImpl) {
         const t2 = b({ action: '해제예고', mode: 'list', pick: { text: '30일 밤(21시~24시)' } }).body;
         ok('해제예고 · 목록에 ms 없으면 글자 그대로 timeText', t2.timeText === '30일 밤(21시~24시)' && !('timeMs' in t2), t2);
         ok('해제예고 · 직접(정확한 시각) → timeMs', b({ action: '해제예고', mode: 'custom', customKind: 'exact', customDt: '2026-11-30T21:00' }).body.timeMs === Date.parse('2026-11-30T12:00:00Z'));
-        const t3 = b({ action: '해제예고', mode: 'custom', customKind: 'band', bandDate: '2026-12-01', bandName: '밤' }).body;
-        ok('해제예고 · 직접(시간대) → band{date,name}, timeMs 없음', JSON.stringify(t3.band) === JSON.stringify({ date: '2026-12-01', name: '밤' }) && !('timeMs' in t3), t3);
-        ok('해제예고 · 시간대인데 날짜나 이름이 빠지면 오류', !!b({ action: '해제예고', mode: 'custom', customKind: 'band', bandDate: '2026-12-01' }).error && !!b({ action: '해제예고', mode: 'custom', customKind: 'band', bandName: '밤' }).error);
+        const t3 = b({ action: '해제예고', mode: 'custom', customKind: 'band', bandDate: '2026-12-01', bandName: '밤(21시~24시)' }).body;
+        ok('해제예고 · 직접(시간대) → band{date,name}, timeMs 없음', JSON.stringify(t3.band) === JSON.stringify({ date: '2026-12-01', name: '밤(21시~24시)' }) && !('timeMs' in t3), t3);
+        ok('해제예고 · 시간대인데 날짜나 이름이 빠지면 오류 · 옛 이름(「밤」)도 오류', !!b({ action: '해제예고', mode: 'custom', customKind: 'band', bandDate: '2026-12-01' }).error && !!b({ action: '해제예고', mode: 'custom', customKind: 'band', bandName: '밤(21시~24시)' }).error && !!b({ action: '해제예고', mode: 'custom', customKind: 'band', bandDate: '2026-12-01', bandName: '밤' }).error);
+        //   사용자 2026-12-11 「1, 2 권장대로」 — 시간대 여덟 칸(3시간). 화면과 서버의 이름이 어긋나면 서버가 전부 거절하므로 여기서 묶어 둔다.
+        ok('화면의 시간대 여덟 칸 = 서버 BANDS 의 이름(차례까지 같다)', JSON.stringify(Array.from(P.BANDS)) === JSON.stringify(Object.keys(require(path.join(root, 'local_server/services/bulletin_admin_decide.js')).BANDS)) && P.BANDS.length === 8, Array.from(P.BANDS));
+        ok('그림 글: 시간대 칸은 네 칸씩 두 줄(bd-seg4)로 그리고, 버튼 값(data-v)은 이름 전체', (() => { const src = fs.readFileSync(path.join(root, 'client/js/admin/admin_bulletin_decide.js'), 'utf8'); return /\.bd-seg4\{display:grid;grid-template-columns:repeat\(4,1fr\)\}/.test(src) && /class="bd-seg bd-seg4">' \+ BANDS\.map/.test(src) && /data-bd="band" data-v="' \+ b \+ '"/.test(src); })());
         ok('해제예고 · 아무것도 안 고르면 오류', !!b({ action: '해제예고' }).error);
         ok('해역 없음 · 조치 없음은 오류', !!b({ units: [], action: '해제' }).error && !!b({ action: '' }).error);
         ok('고른 구역 배열을 복사해 보냄(원본 안 바뀜)', (() => { const u = ['A']; const r = P.buildBody({ key: 'k', units: u, action: '예비취소' }).body; r.units.push('Z'); return u.length === 1; })());

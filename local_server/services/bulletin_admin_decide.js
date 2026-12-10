@@ -31,10 +31,12 @@ const LC = require('../analysis/bulletin_survey/lifecycle_check');
 const FILE = path.join(__dirname, '..', 'data', 'bulletin_admin_decisions.json');
 const AUTO = ['예비취소', '해제예고변경', '해제예고연장', '정확해제시각'];   // 결정 대상 = 자동 반영 종류(사용자 2026-11-30 「이 것은 네 권장대로」) — 그 밖(안내 등)은 「참고」로 접어 둔다
 const ACTIONS = ['예비취소', '해제', '해제예고', '발효시각', '발표취소'];
-const BANDS = { 새벽: '새벽(00시~06시)', 오전: '오전(06시~12시)', 오후: '오후(12시~18시)', 밤: '밤(18시~24시)' };
+// 「해제예고」를 시간대로 고를 때의 여덟 칸 — 이름 = 통보문 [내용] 칸의 「해제 예고:」 글자 그대로, 값 = 그 시간대가 끝나는 시.
+//   사용자 2026-12-11 「1, 2 권장대로」: 통보문 3년 치(2024~2026) 해제 예고 5,197줄이 전부 이 3시간 여덟 가지였다(design.md §11.8).
+//   종전에는 6시간 네 칸(「밤(18시~24시)」)이라 통보문이 쓰는 꼴(「밤(21시~24시)」)을 고를 수 없었다. 화면(admin_bulletin_decide.js BANDS)과 이름이 같아야 한다 — test_bulletin_decide_ui 가 지킨다.
+const BANDS = { '새벽(00시~03시)': 3, '새벽(03시~06시)': 6, '아침(06시~09시)': 9, '오전(09시~12시)': 12, '낮(12시~15시)': 15, '늦은 오후(15시~18시)': 18, '저녁(18시~21시)': 21, '밤(21시~24시)': 24 };
 const FAR_MS = 10 * 86400e3;       // 고른 일시가 이보다 멀면 거절 — 없으면: 날짜를 잘못 골라 열흘 넘게 뒤의 「해제」가 전원에게 나간다(달 없는 「D일」 글자도 가까운 앞날로만 읽힌다)
 const NOTIFY_TRIES = 3;            // 관리자 푸시를 못 보냈을 때 다시 해 보는 횟수(1분 간격) — 없으면: 기기 등록이 잠깐 비었을 때 생긴 건은 영영 알림이 없다
-const BAND_END = { 새벽: 6, 오전: 12, 오후: 18, 밤: 24 };   // 시간대가 끝나는 시
 const PAST_MS = 60e3;              // 「지금」으로 고른 값이 화면에서 서버까지 오는 틈 — 이보다 더 지난 일시는 거절
 const norm = (s) => String(s == null ? '' : s).replace(/\s+/g, '');
 const KST = (s) => Date.parse(String(s).slice(0, 19).replace(' ', 'T') + '+09:00');
@@ -339,16 +341,16 @@ function createDecide({ file = FILE, watch = require('./bulletin_watch'), ai = r
         else if (p.action === '발효시각') { if (tm == null) return { error: '발효 시각을 고르세요.' }; d.timeMs = tm; }
         else if (p.action === '해제예고') {
             if (tm != null) d.timeText = status.msKor(tm);
-            else if (p.band) {   // 시간대로 고름 — 날짜(YYYY-MM-DD) + 새벽·오전·오후·밤
-                const m = String(p.band.date || '').match(/^(\d{4})-(\d{2})-(\d{2})$/), band = BANDS[p.band.name];
-                if (!m || !band) return { error: '날짜와 시간대를 고르세요.' };
+            else if (p.band) {   // 시간대로 고름 — 날짜(YYYY-MM-DD) + BANDS 의 여덟 이름 가운데 하나(그 밖 이름 — 옛 「밤」·「constructor」 — 은 거절)
+                const m = String(p.band.date || '').match(/^(\d{4})-(\d{2})-(\d{2})$/), name = String(p.band.name || ''), endH = Object.prototype.hasOwnProperty.call(BANDS, name) ? BANDS[name] : 0;
+                if (!m || !endH) return { error: '날짜와 시간대를 고르세요.' };
                 const day = Date.parse(`${m[1]}-${m[2]}-${m[3]}T00:00:00+09:00`);
                 //   없는 날짜(12-32 · 02-31)는 거절 — 날짜를 다시 글자로 바꿔 같아야 한다(없으면: 「32일 밤」이 푸시로 나간다 — 독립 검토 재현)
                 if (!Number.isFinite(day) || new Date(day + 9 * 3600e3).toISOString().slice(0, 10) !== `${m[1]}-${m[2]}-${m[3]}`) return { error: '없는 날짜입니다.' };
-                const end = day + BAND_END[p.band.name] * 3600e3;
+                const end = day + endH * 3600e3;
                 if (end <= ms) return { error: '그 시간대는 이미 지났습니다.' };
                 if (end > ms + FAR_MS) return { error: '날짜가 열흘보다 멉니다.' };
-                d.timeText = `${+m[3]}일 ${band}`;
+                d.timeText = `${+m[3]}일 ${name}`;
             } else if (p.timeText && String(p.timeText).trim()) {
                 //   글자는 그 통보문에서 읽어 목록으로 보인 것만 받는다(임의 글자는 안 받는다 — 없으면: 오타 한 번이 「해제예정 : 내일 폭풍 예정」으로 전원에게 나간다)
                 const b = bulletinOf(it), okText = b ? timesOf(b, it).filter((x) => !x.ms).map((x) => norm(x.text)) : [];
