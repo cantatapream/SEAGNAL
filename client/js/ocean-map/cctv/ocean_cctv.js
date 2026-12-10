@@ -266,9 +266,10 @@
     //  Feature 는 ocean_buoy.js 의 OceanGridSampler 가 직접 전달하므로
     //  feature.get('features') 같은 cluster 래핑 없음.
     function _buildSingleStyle(feature) {
-        var name = (feature.get('isFav') ? '★ ' : '') + (feature.get('name') || '');
+        var name = feature.get('name') || '';
         if (feature.get('cctvGroup')) return _buildGroupStyle(feature.get('gMain') || '', feature.get('gSub') || '');
         if (_cctvDown[feature.get('providerKey') + ':' + feature.get('cctvId')]) return _buildDownStyle(name);
+        if (feature.get('isFav')) return _buildFavStyle(name);   // 즐겨찾기 — 남색 알약 + 노란 카메라·이름(시안 E안에서 ★ 뺌, 2026-12-10)
         return [
             // [모바일 히트 영역 확장]
             // CCTV 아이콘(scale 0.07)이 작고 투명 픽셀이 많아 손가락 탭 hit 실패 방지용
@@ -306,11 +307,12 @@
      *   (시안: https://claude.ai/artifact/JFH113NPuoUyxiu1US8E3U)
      * 예: _grpBubble('교암', ' 외 11') → {img: <canvas>, scale: 0.5, ax: 104, ay: 64}
      * @param {string} main - 대표 CCTV 이름(굵게) @param {string} sub - ' 외 N'(가늘게)
+     * @param {boolean} [fav] - 즐겨찾기 말풍선(노란 카메라·노란 이름 · 이름을 줄이지 않는다 — _buildFavStyle)
      * @returns {{img:HTMLCanvasElement, scale:number, ax:number, ay:number}} ax·ay = 꼬리 끝의 그림 안 자리(그림 화소)
      * [연계] ← _buildGroupStyle
      */
-    function _grpBubble(main, sub) {
-        var key = main + '|' + sub;
+    function _grpBubble(main, sub, fav) {
+        var key = main + '|' + sub + (fav ? '|fav' : '');
         if (_grpImg[key]) return _grpImg[key];
         var dpr = Math.min(3, Math.max(1, Math.round(window.devicePixelRatio || 1)));
         var fam = '"Noto Sans KR","Apple SD Gothic Neo","Malgun Gothic",sans-serif', fMain = 'bold 12px ' + fam, fSub = '11px ' + fam;
@@ -321,7 +323,7 @@
         // 말풍선 폭이 묶는 가로 간격을 넘으면 이웃 말풍선과 덮인다 → 이름 뒤를 「…」로 줄인다
         var maxW = CCTV_GROUP_PX[0] - 2, fixedW = padL + icon + gap + ws + padR;
         c.font = fMain;
-        while (main.length > 1 && fixedW + wm > maxW) { main = main.slice(0, -1); wm = c.measureText(main + '…').width; }
+        while (!fav && main.length > 1 && fixedW + wm > maxW) { main = main.slice(0, -1); wm = c.measureText(main + '…').width; }
         if (wm !== c.measureText(main).width) main += '…';
         var w = Math.ceil(fixedW + wm), mx = w / 2;
         cv.width = (w + o * 2) * dpr; cv.height = (h + tail + o * 2) * dpr;
@@ -335,15 +337,30 @@
         c.shadowColor = 'transparent';
         // 카메라 그림(24칸 기준 선 그림을 14로 줄여 그린다)
         c.save(); c.translate(padL, (h - icon) / 2); c.scale(icon / 24, icon / 24);
-        c.strokeStyle = '#7dd3fc'; c.lineWidth = 2.4; c.lineCap = 'round'; c.lineJoin = 'round';
+        c.strokeStyle = fav ? '#fbbf24' : '#7dd3fc'; c.lineWidth = 2.4; c.lineCap = 'round'; c.lineJoin = 'round';
         c.beginPath(); c.moveTo(3, 7); c.lineTo(17, 11); c.lineTo(15.4, 16.5); c.lineTo(2, 12.6); c.closePath(); c.stroke();
         c.beginPath(); c.moveTo(17, 11); c.lineTo(21, 10); c.lineTo(21, 15); c.lineTo(16.4, 14); c.stroke();
         c.beginPath(); c.moveTo(7, 15); c.lineTo(7, 19); c.lineTo(3, 19); c.stroke();
         c.restore();
         c.textBaseline = 'middle';
-        c.fillStyle = '#ffffff'; c.font = fMain; c.fillText(main, padL + icon + gap, h / 2 + 0.5);
+        c.fillStyle = fav ? '#fde68a' : '#ffffff'; c.font = fMain; c.fillText(main, padL + icon + gap, h / 2 + 0.5);
         if (sub) { c.fillStyle = '#cbd5e1'; c.font = fSub; c.fillText(sub, padL + icon + gap + wm, h / 2 + 0.5); }
         return (_grpImg[key] = { img: cv, scale: 1 / dpr, ax: (o + mx) * dpr, ay: (o + h + tail) * dpr });
+    }
+
+    /**
+     * 즐겨찾기 CCTV 말풍선 — 묶음과 같은 남색 알약에 노란 카메라·노란 이름(「외 N」 없음). 사용자 2026-12-10 시안 「E안에서 별표만 빼줘」.
+     * 예: _buildFavStyle('작도') → [누름 영역, 말풍선] — 꼬리 끝이 그 CCTV 자리
+     * @param {string} name @returns {ol.style.Style[]} [연계] ← _buildSingleStyle(isFav) / → _grpBubble(fav)
+     */
+    function _buildFavStyle(name) {
+        var key = name + '|fav';
+        if (_grpStyle[key]) return _grpStyle[key];
+        var b = _grpBubble(name, '', true);
+        return (_grpStyle[key] = [
+            new ol.style.Style({ image: new ol.style.Circle({ radius: 30, fill: new ol.style.Fill({ color: 'rgba(0,0,0,0.02)' }) }) }),
+            new ol.style.Style({ image: new ol.style.Icon({ img: b.img, scale: b.scale, anchor: [b.ax, b.ay], anchorXUnits: 'pixels', anchorYUnits: 'pixels' }) })
+        ]);
     }
 
     /**
@@ -410,13 +427,6 @@
     }
 
     /**
-     * 이 CCTV 의 사진이 멈춘 시각(ISO). 멈춘 곳이 아니거나 목록을 못 받았으면 null.
-     * 예: window.cctvStaleSince('coastal', 55) → '2026-11-20T23:38:13.000Z'
-     * 사용자 결정 ③(2026-12-07) 「금지 표시는 유지하고, 눌렀을 때 창에 ○월 ○일에 멈춘 사진입니다 안내」
-     * @param {string} providerKey @param {number|string} cctvId @returns {?string}
-     * [연계] ← cctv4.js showCctvPopup(멈춘 사진 안내 줄) · 값은 _loadCctvStatus 가 /api/cctv-status 의 stale 로 채운다
-     */
-    /**
      * 창에서 사진이 있는지 직접 본 결과를 지도 마커에 바로 반영한다(서버 점검은 30분마다라 그 사이엔 낡을 수 있다).
      * 예: window.cctvMarkDown('kma_sea', '44095', '기상청: 지금 사진 없음') → 향기도 마커가 금지 표시로 / why 가 null 이면 보통 마커로
      * 사용자 2026-12-10 「기상청 야간 중 사진이 없는 경우에는 금지 표시 해줘」
@@ -429,6 +439,13 @@
         if (_cctvLayer) _cctvLayer.changed();
     };
 
+    /**
+     * 이 CCTV 의 사진이 멈춘 시각(ISO). 멈춘 곳이 아니거나 목록을 못 받았으면 null.
+     * 예: window.cctvStaleSince('coastal', 55) → '2026-11-20T23:38:13.000Z'
+     * 사용자 결정 ③(2026-12-07) 「금지 표시는 유지하고, 눌렀을 때 창에 ○월 ○일에 멈춘 사진입니다 안내」
+     * @param {string} providerKey @param {number|string} cctvId @returns {?string}
+     * [연계] ← cctv4.js showCctvPopup(멈춘 사진 안내 줄) · 값은 _loadCctvStatus 가 /api/cctv-status 의 stale 로 채운다
+     */
     window.cctvStaleSince = function (providerKey, cctvId) {
         return _cctvStale[providerKey + ':' + cctvId] || null;
     };
