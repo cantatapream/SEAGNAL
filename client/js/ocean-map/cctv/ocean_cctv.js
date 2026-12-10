@@ -63,6 +63,8 @@
     var _cctvDown = {};
     /** 멈춘 사진의 멈춘 시각 — { '기관키:cctvId': ISO }. 창(cctv4.js)이 「○월 ○일 ○○:○○에 멈춘 사진입니다」를 띄운다 [2026-12-07] */
     var _cctvStale = {};
+    /** 켜 둔 동안 안 나오는 곳 목록을 다시 받는 타이머(한 번만 만든다) */
+    var _cctvStatusTimer = null;
 
     // ──────────────────────────────────────────────────────────────
     // 안내사항 팝업(ⓘ) — 탭별 본문 정의
@@ -414,6 +416,19 @@
      * @param {string} providerKey @param {number|string} cctvId @returns {?string}
      * [연계] ← cctv4.js showCctvPopup(멈춘 사진 안내 줄) · 값은 _loadCctvStatus 가 /api/cctv-status 의 stale 로 채운다
      */
+    /**
+     * 창에서 사진이 있는지 직접 본 결과를 지도 마커에 바로 반영한다(서버 점검은 30분마다라 그 사이엔 낡을 수 있다).
+     * 예: window.cctvMarkDown('kma_sea', '44095', '기상청: 지금 사진 없음') → 향기도 마커가 금지 표시로 / why 가 null 이면 보통 마커로
+     * 사용자 2026-12-10 「기상청 야간 중 사진이 없는 경우에는 금지 표시 해줘」
+     * @param {string} providerKey @param {number|string} cctvId @param {?string} why
+     * [연계] ← cctv4.js _initKmaPhoto(사진 없음/있음) / → _cctvDown · _buildSingleStyle
+     */
+    window.cctvMarkDown = function (providerKey, cctvId, why) {
+        var k = providerKey + ':' + cctvId;
+        if (why) _cctvDown[k] = why; else delete _cctvDown[k];
+        if (_cctvLayer) _cctvLayer.changed();
+    };
+
     window.cctvStaleSince = function (providerKey, cctvId) {
         return _cctvStale[providerKey + ':' + cctvId] || null;
     };
@@ -808,6 +823,8 @@
             _cctvActive = true;
             document.body.classList.add('ocean-cctv-on');
             _loadCctvStatus();   // 안 나오는 곳 목록(금지 표시 마커) — 켤 때마다 새로 받는다
+            // 켜 둔 동안에도 10분마다 다시 받는다 — 밤이 되어 기상청 사진이 사라진 곳이 켤 때 목록 그대로 보통 마커로 남지 않게(2026-12-10)
+            if (!_cctvStatusTimer) _cctvStatusTimer = setInterval(function () { if (_cctvActive) _loadCctvStatus(); }, 10 * 60 * 1000);
             _cctvRefresh(true);   // 묶음·★ 를 지금 축척으로 다시 정한다
             // [제거됨] 종전 CCTV ON 시만 표출되던 #ocean-cctv-notice-btn 은
             //          상시 노출 #ocean-info-btn (탭형 팝업) 으로 대체됨.
