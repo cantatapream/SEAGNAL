@@ -1546,6 +1546,14 @@ reach_eval 20→**18** · xref 0. **기준선은 하나도 건드리지 않았�
 ## 작업 로그 (append-only · 최신이 위)
 > 형식: `### [YYYY-MM-DD HH:MM KST] 🟢착수 / ✅완료 — 제목` + 무엇을·어떻게·진행률·다음.
 
+### [2026-12-10 23:15 KST] 🟢착수 — CCTV 묶음 말풍선 A안 적용
+사용자가 시안 5종 중 A(남색 알약+꼬리+카메라 그림, 「교암 외 11」)를 고름. ocean_cctv.js _buildGroupStyle 을 캔버스 그림으로 바꾸고, 겹침 줄이려 묶는 간격(CCTV_GROUP_PX) 조정을 실측으로 정한다. 시안: https://claude.ai/artifact/JFH113NPuoUyxiu1US8E3U
+
+
+### [2026-12-10 22:44 KST] ✅완료 — 관리자와 대화 — 보낸 곳 구분(앱·모바일 웹·PC 웹) · PR #1713 머지
+사용자 「시안 좋은 것 같아. 점검 통과하면 머지하자」. 로컬 verify_all 실패 1건 = V3-b 설계도면 — 원인은 이 컨테이너에만 남은 무시 폴더 client/js/assistant/memory/(main 이 지운 user_memory_*.js 의 .br/.gz 압축본). 지운 뒤 V3-b 재확인 통과, 나머지는 그 실행에서 통과 → PR #1713 머지(a776bf63). 머지 직후 V5-47 규칙집 낡음 발견 — main 3ec39e4b(#1712 CCTV)가 test_cctv_favcluster 를 SUITES 에 넣고 _RULES.md 를 안 갱신한 것(main 작업 트리에서 재현). 브랜치에 _RULES.md 재생성 커밋(스위트 220) — main 반영은 사용자 확인 대기.
+
+
 ### [2026-12-10 22:03 KST] 🟢착수 — 관리자와 대화 — 문의 경로 구분(앱·모바일 웹·PC 웹)
 사용자 2026-12-10 「pc에서 1:1 문의준것과 휴대폰 웹 브라우져에서 문의준것 그리고 앱을 통해 문의준것에 대한 구분이 되었으면 좋겠는데 관리자 페이지에서」. 화면이 보낼 때 source(app|mobile|pc)를 함께 보냄(앱=Capacitor.isNativePlatform, 모바일=UA·터치 아이패드), 서버는 메시지·요약에 저장, 관리자 목록·대화방·말풍선에 꼬리표.
 
