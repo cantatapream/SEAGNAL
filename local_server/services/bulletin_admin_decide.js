@@ -200,7 +200,10 @@ function createDecide({ file = FILE, watch = require('./bulletin_watch'), ai = r
      * 같은 통보문의 다른 사건(형제)이 「이 구역은 내가 견준다」고 맡은 구역 — 그 사건이 **스스로 건이 되어 실제로 견주는** 구역만이다(자기 구역 ∩ 자기 관련 구역).
      *   사용자 2026-12-10: 「통보문 하나 안에 참고사항으로 3개가 들어가 있거든. … 지금 각각 연장하겠다고 나왔거든」 — 대구청 제12-31호 한 문장에 해역 셋·시각 셋.
      *   AI 는 해역마다 사건을 따로 냈는데(셋 다 검사 통과), 건마다 「문장에 나온 해역 전부」를 자기 시각 하나와 견줘 셋 다 「다름」 → 「⚠ 통보문 확인 필요」가 잘못 나갔다(앱은 이미 통보문대로였다).
-     *   맡지 않는 사건: 자동 반영 종류가 아니다(참고 — 건이 되어도 기계가 견주지 않는다) · 판정이 후보·확인필요가 아니다 · 구역을 풀지 못했다([]).
+     *   맡는 사건 = 자동 반영 종류이고 판정이 **「후보」(검사 통과)** 인 것만. 맡는 구역 = 검사를 통과한 구역(AI 구역 판독이 「통과」면 그 구역, 아니면 규칙이 푼 해역 + 딸린 구역).
+     *   「확인필요」 사건은 맡지 않는다 — 그 사건의 구역(특히 검사에서 떨어진 AI 구역 판독)은 믿을 수 없다. 없으면: AI 가 한 사건을 빠뜨리고 다른 사건에 그 구역을 잘못 붙였는데
+     *   앱의 옛 시각이 우연히 그 사건의 시각과 같으면 아무 건도 「결정 대기」가 되지 않는다(독립 검토 2026-12-10 재현). 확인필요 사건이 있으면 어차피 관리자에게 알림이 간다.
+     *   자동 반영 종류가 아닌 사건(참고)도 맡지 않는다 — 건이 되어도 기계가 견주지 않는다.
      *   이미 덧씌워져 건이 되지 않는 사건(items 의 applied)은 **실제로 덧씌워진 구역만** 맡는다 — 덧씌워지지 않은 나머지 구역은 아무 건도 견주지 않게 되므로 넘기지 않는다.
      *   그래서: 관련 구역마다 「어느 건이 자기 시각과 견준다」 또는 「그 사건의 시각으로 이미 덧씌워졌다」 둘 중 하나가 늘 남는다.
      * 예: claimOf({ office:'대구청', ho:'제12-31호' }, { 종류:'해제예고연장', 판정:'후보', zones:['경북북부앞바다'], 근거문장:'…', 해역표현:'경북북부앞바다' }, st) → ['경북북부앞바다', '경북북부앞바다중연안바다']
@@ -208,10 +211,10 @@ function createDecide({ file = FILE, watch = require('./bulletin_watch'), ai = r
      * [연계] ← items(it.others)
      */
     function claimOf(d, e, st) {
-        if (!AUTO.includes(e.종류) || (e.판정 !== '후보' && e.판정 !== '확인필요')) return [];
-        const own = ownUnits(e); if (!own.length) return [];
+        if (!AUTO.includes(e.종류) || e.판정 !== '후보') return [];
+        const own = ownUnits((e.구역판독 || {}).결과 === '통과' ? e : { zones: e.zones }); if (!own.length) return [];
         const rel = relatedUnits({ office: d.office, 근거문장: e.근거문장, 해역표현: e.해역표현 }).units, mine = own.filter((u) => rel.includes(u));
-        const hit = e.판정 === '후보' ? (st.aiApplied || []).filter((x) => x.office === d.office && x.ho === d.ho && x.종류 === e.종류 && (e.zones || []).some((u) => u === x.unit || parentOf(x.unit) === u)) : [];
+        const hit = (st.aiApplied || []).filter((x) => x.office === d.office && x.ho === d.ho && x.종류 === e.종류 && (e.zones || []).some((u) => u === x.unit || parentOf(x.unit) === u));
         return hit.length ? mine.filter((u) => hit.some((x) => x.unit === u)) : mine;
     }
 

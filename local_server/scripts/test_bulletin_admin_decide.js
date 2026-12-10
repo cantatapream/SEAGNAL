@@ -397,6 +397,15 @@ const extend = W('제11-3호', '2026-11-14 17:00', { t1: '풍랑주의보 해제
         events = [ev(A, TA), ev('', TB, { 해역표현: '먼바다', 판정: '확인필요', 까닭: '해역 표현을 규칙이 펼치지 못했다' })];
         ok('다른 사건이 구역을 못 풀었으면 넘기지 않는다 — 이 건이 종전대로 그 구역도 견준다(「결정 대기」)', by(A).state === '결정 대기' && by(A).others.length === 0, [by(A).state, by(A).others]);
         ok('자기 구역을 못 푼 건은 종전대로 문장의 해역 전부를 견준다(「결정 대기」 · others 없음)', by('먼바다').state === '결정 대기' && by('먼바다').others.length === 0 && by('먼바다').suggest.length === 0, [by('먼바다').state, by('먼바다').others]);
+        // 독립 검토 2026-12-10 재현: AI 가 B 사건을 빠뜨리고 TA 사건에 B 를 잘못 붙였는데(검사에서 떨어진 구역 판독) 앱의 B 가 우연히 TA → 종전 판(확인필요도 구역을 맡음)에서는 두 건 모두 「이미 반영됨」·알림 0
+        events = [ev(A, TA, { 판정: '확인필요', 까닭: '구역은 정했으나 다른 검사에 걸림', 구역판독: { 결과: '구역은 정했으나 다른 검사에 걸림', units: [A, AK, B] } }), ev(C, TC)];
+        put(alter(B, TA));
+        ok('★「확인필요」 사건은 구역을 맡지 않는다 — 검사에서 떨어진 구역 판독이 다른 건의 견주기를 끄지 못한다(그 구역은 다른 건이 종전대로 견줘 「결정 대기」)', by(C).state === '결정 대기' && eq(by(C).others, []) && eq(by(A).others, [C]), dz.items().map((x) => [x.해역표현, x.others, x.state]));
+        events = [ev(A, TA, { 판정: '확인필요', 까닭: '바뀐 해제 시각이 시각 꼴이 아니다' }), ev(C, TC)];
+        ok('규칙이 구역을 푼 「확인필요」 사건도 맡지 않는다', eq(by(C).others, []) && by(C).state === '결정 대기', [by(C).others, by(C).state]);
+        events = [ev(A, TA, { 구역판독: { 결과: 'AI 가 모르겠다고 함', units: [A, AK, B] } }), ev(C, TC)];
+        ok('「후보」라도 통과하지 못한 구역 판독의 구역은 맡지 않는다 — 규칙이 푼 구역만', eq(by(C).others, [A, AK]) && by(C).state === '결정 대기', [by(C).others, by(C).state]);
+        put(base.zones);
         events = [ev(A, TA), ev(B, null, { 종류: '안내', 판정: '참고', 까닭: '자동으로 덧씌우지 않는 종류(기록만)' }), ev(C, TC)];
         ok('자동 반영 종류가 아닌 사건(참고)은 구역을 맡지 않는다 — 이 건이 그 구역도 견준다', eq(by(A).others, [C]) && by(A).state === '결정 대기', [by(A).others, by(A).state]);
         events = [ev(A, TA), ev(B, null, { 종류: '예비취소', 시간_전: null }), ev(C, TC)];
