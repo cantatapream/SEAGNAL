@@ -2054,7 +2054,7 @@
      * 카드 목록을 그린다 — 단계가 둘 이상이면 위에 단계 단추(role=tablist · 하나만 고름 · 처음 = 가장 높은 단계)를 두고 고른 단계의 카드만 보인다. 단계가 하나면 단추 없이 카드만.
      * 카드는 모두 만들어 두고 단계 묶음(tabpanel)만 숨긴다. 다시 그리면(판이 바뀌면) 늘 가장 높은 단계로 돌아온다(고른 것을 기억하지 않음 — 사용자 결정).
      * 단추: 고른 것 = 그 단계 색으로 채움(chip 과 같은 글자색), 나머지 = 그 단계 색 테두리 · 좌우 화살표·Home·End 로 옮김 · 좁으면 가로 스크롤.
-     * 예: levelTabs(s3.body, groups, function (c) { return seaCard(c, opts); }, 'sea') → [주의 5][관심 1](§11.10.16 — 단위 없음) + 주의 카드 5장(관심 카드 1장은 숨김)
+     * 예: levelTabs(s3.body, groups, function (c) { return seaCard(c, opts); }, 'sea') → [주의 5][관심 1](§11.10.16 — 단위 없음) + 주의 카드 5장 가운데 처음 2장 + [더 보기 (2/5)][모두 접기](관심 카드 1장은 숨김)
      * @param {HTMLElement} body @param {Object[]} groups - levelGroups 결과 @param {function(Object):HTMLElement} make - 카드 하나 그리기(seaCard·landCard)
      * @param {string} key - 'sea'|'land'(data-sb-tabs — 시험이 찾는 이름) @returns {void}
      * [연계] ← renderRest / → chip(단계 색) / 모양: station_briefing.css .sb-lvl-tabs·.sb-lvl-tab
