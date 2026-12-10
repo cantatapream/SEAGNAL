@@ -1498,6 +1498,8 @@ function makeBriefings() {
             assert.equal(r.last, '마지막 실행09:36특보 변경 판 · 9곳 · 76초');
             assert.deepEqual(r.chips, ['AI 9', '재사용 0', '규칙 분석 0', '오류 0', '· 쓴 AI: 클로드 키2 7 · Gemini 2', '· 관광지 자료 이상 없음'], '칩 한 줄 — 쓴 AI(많은 순) · 관광지 자료 문제 없으면 한 마디');
             assert.equal(r.skipped, '건너뜀: 클로드 키1(키 없음), 업스테이지(크레딧 소진)');
+            const nx = await page.textContent('[data-sb-open-next]');   // 2026-12-10 — 하루 한 번 점검이라 남는다는 것·사장님 할 일 여부(시험 시계 10-17 10:05 → 내일)
+            assert.ok(/^다음 자동 점검 내일 05:48 — 지금 사장님이 하실 일은 없습니다\./.test(nx) && /화면에 나가지 않고/.test(nx), nx);
             assert.ok(r.count.startsWith('처리 안 된 오류 3건 · 유형 2개 · 10-15 08:01부터'), r.count);
             assert.deepEqual(r.fam, [['실행 실패 — k 실행 실패(#번째): ENOSPC', '관할 없음 · 10-16 22:20 ~ 22:30', '2건'], ['AI 응답에 이 관할이 빠짐', '대천 · 10-17 06:52', '1건']], '관할 없는 유형은 「관할 없음」(종전 「0곳 —」)');
             assert.deepEqual([r.acts, r.btns], [false, [' md로 저장', '⧉ 복사']]   /* 2026-12-09 ⬇ 는 아이콘(글자 없음)으로 바뀜 */);
@@ -1601,6 +1603,12 @@ function makeBriefings() {
             await page.waitForFunction(() => /처리 완료로 닫았습니다/.test((document.querySelector('[data-sb-decision="d1"]') || {}).textContent || ''));
             assert.ok(/바로 끝나고/.test(dlg), dlg); assert.equal(await page.$('[data-sb-decision="d1"] [data-sb-decision-send]'), null, '끝난 결정은 버튼 없음');
             assert.ok(/정하실 것 — 답을 모두 보냈습니다/.test(await page.textContent('[data-sb-decisions]')));
+            // 2026-12-10 — 끝난 결정은 접힌 상자 안 한 줄, 열린 결정의 배경·맞다면·아니다면은 「자세히」(닫힘)
+            const fold = await page.evaluate(() => { const box = document.querySelector('[data-sb-decisions-done]'), d1 = document.querySelector('[data-sb-decision="d1"]'), more = document.querySelector('[data-sb-decision="d2"] [data-sb-decision-more]');
+                return { boxOpen: box && box.open, inBox: !!(box && box.contains(d1)), d1Tag: d1.tagName, short: d1.querySelector('[data-sb-decision-short]').textContent, head: box.querySelector('summary').textContent, moreOpen: more && more.open, d2Vis: document.querySelector('[data-sb-decision="d2"]').innerText }; });
+            assert.equal(fold.boxOpen, false, '끝난 결정 상자는 닫힌 채'); assert.ok(fold.inBox && fold.d1Tag === 'DETAILS', '끝난 결정은 상자 안'); assert.equal(fold.head, '끝난 결정 1건 — 눌러서 보기');
+            assert.ok(/^띄어 쓰지 않은 「몽돌해변」을 통과시킬지 → 아니다 — 막기 · 그 오류를 닫음 · \d{2}-\d{2} \d{2}:\d{2}$/.test(fold.short), fold.short);
+            assert.equal(fold.moreOpen, false, '「자세히」는 닫힌 채'); assert.ok(/실제 문장/.test(fold.d2Vis) && /추천/.test(fold.d2Vis) && !/배경 성산/.test(fold.d2Vis), '보이는 글은 실제 문장·추천만 — 배경은 「자세히」 안 ' + fold.d2Vis);
             await page.setViewportSize({ width: 360, height: 800 });
             const w = await page.evaluate(() => { const c = document.querySelector('[data-sb-autofix]'); return [c.scrollWidth, c.clientWidth]; }); assert.ok(w[0] <= w[1] + 1, '360px 넘침 없음 ' + w);
             await page.setViewportSize({ width: 1280, height: 900 });

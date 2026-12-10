@@ -4496,6 +4496,15 @@ const WIN = R.editionWindow('morning', T0);
         assert.ok(/처리 완료로 닫았습니다/.test(A.decisionState({ answer: { choice: 'block', at: '2026-11-22T10:00:00+09:00' }, result: 'block', handledAt: 'x' })));
         assert.ok(/PR #22/.test(A.decisionState({ answer: { choice: 'other', text: '조건부', at: '2026-11-22T10:00:00+09:00' }, handledAt: '2026-11-23T06:20:00+09:00', handledPr: 'https://github.com/cantatapream/SEAGNAL/pull/22' })));
         assert.ok(/반영하지 못했습니다/.test(A.decisionState({ answer: { choice: 'allow', at: 'a' }, deferredAt: '2026-11-23T06:20:00+09:00' })));
+        // 2026-12-10 끝난 결정 한 줄 · 다음 자동 점검 글
+        assert.equal(A.decisionShort({ answer: { choice: 'allow', at: 'a' }, handledAt: '2026-12-09T06:46:00+09:00', handledPr: 'https://github.com/cantatapream/SEAGNAL/pull/1697' }), '맞다 — 허용 · 반영(PR #1697) · 12-09 06:46');
+        assert.equal(A.decisionShort({ answer: { choice: 'block', at: 'a' }, result: 'block', handledAt: '2026-12-08T22:50:00+09:00' }), '아니다 — 막기 · 그 오류를 닫음 · 12-08 22:50');
+        assert.equal(A.decisionShort({ answer: { choice: 'other', text: 'x', at: 'a' }, handledAt: '2026-12-08T22:50:00+09:00' }), '기타 의견 · 끝남 · 12-08 22:50');
+        assert.equal(A.nextAutofixText(Date.parse('2026-12-10T05:47:00+09:00')), '오늘 05:48');
+        assert.equal(A.nextAutofixText(Date.parse('2026-12-10T05:48:00+09:00')), '내일 05:48');
+        assert.equal(A.nextAutofixText(Date.parse('2026-12-10T19:14:00+09:00')), '내일 05:48');
+        assert.equal(A.nextAutofixText(Date.parse('2026-12-10T23:59:00+09:00')), '내일 05:48');
+        assert.equal(A.nextAutofixText(Date.parse('2026-12-11T00:10:00+09:00')), '오늘 05:48');
         assert.equal(A.resolvedHow({ by: 'auto', note: '세션 판정: AI 가 실제로 규칙을 어김 — 고칠 코드 없음' }), '세션 판정: AI 가 실제로 규칙을 어김 — 고칠 코드 없음');
         assert.equal(A.resolvedHow({ by: 'merge', note: 'v25' }), '검사기 고침(머지) — v25'); assert.equal(A.resolvedHow({ by: 'manual' }), '관리자 버튼');
         const L = { exports: [{ id: 'E2', groups: [{ code: 'G01', family: 'number', count: 11, resolved: { at: '2026-11-23T06:00:00+09:00', by: 'auto', note: '세션 판정: AI' } }, { code: 'G04', family: 'place', count: 5, resolved: null }] },
