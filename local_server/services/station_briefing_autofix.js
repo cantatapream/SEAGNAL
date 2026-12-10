@@ -278,7 +278,7 @@ function createAutofix({
     }
     /**
      * 「처리 안 된 오류」 목록에 붙일 꼬리표 재료(상태 응답에 싣는다 — 가볍게): 고침 PR 이 머지를 기다리는 유형 · 결정을 기다리는 유형 · 마지막 세션 검사.
-     * 예: brief() → {lastRun:{at, export_id, outcome}, pendingFix:[{export_id:'E…', codes:['G04'], pr:1559, status:'waiting'}], decisions:[{export_id, group, answered:false}]}
+     * 예: brief() → {lastRun:{at, export_id, outcome}, pendingFix:[{export_id:'E…', codes:['G04'], pr:1559, status:'waiting'}], decisions:[{export_id, group, answered:false}], waiting:1}
      * @returns {object} [연계] ← routes GET /api/admin/station-briefing/status → 화면 drawOpenErrors
      */
     function brief() {
@@ -289,7 +289,9 @@ function createAutofix({
             .filter((x) => x.status !== 'closed');
         const last = st.runs.length ? st.runs[st.runs.length - 1] : null;
         return { lastRun: last ? { at: iso(last.at), export_id: last.export_id, outcome: last.outcome } : null, pendingFix,
-            decisions: st.decisions.filter((x) => !x.handledAt && x.export_id && x.group).map((x) => ({ export_id: x.export_id, group: x.group, answered: !!x.answer })) };
+            decisions: st.decisions.filter((x) => !x.handledAt && x.export_id && x.group).map((x) => ({ export_id: x.export_id, group: x.group, answered: !!x.answer })),
+            // 사장님이 답해야 할 결정 수(답 없음 + 보류된 답 — 유형에 안 걸린 결정도) — status().openDecisions 와 같은 셈. 화면 「다음 자동 점검」 줄이 「할 일 없음」을 잘못 말하지 않게(§11.10.76 독립 검토 중1)
+            waiting: st.decisions.filter((x) => !x.handledAt && (!x.answer || x.deferredAt)).length };
     }
     return {
         started, done, status, answer, answers, known, closeIssue, addDecisions, brief,
