@@ -4253,6 +4253,10 @@ const WIN = R.editionWindow('morning', T0);
         assert.equal(pol.sea, IW.slice(0, -1) + '.'); assert.equal(pol.land, '가입니다.나입니다. 따라서 관심이 요구됩니다.');
         assert.ok(!AI.validateOverview(pol, si49({ land: {} })).errors.some((e) => /no-conclusion|sentences/.test(e)), '보정 뒤 결론·문장 수 통과');
         assert.equal(AI.polishOverview({ land: null, sea: '파고 2.4m입니다. 따라서 관심이 요구됩니다.' }).sea, '파고 2.4m입니다. 따라서 관심이 요구됩니다.', '보통 마침표 글은 그대로');
+        // 독립 검토 반영 — 숫자 사이 「。」는 소수점으로 읽힌다: 허용 숫자에 없는 수는 보정 뒤에도 막힌다 · 이름다운 낱말 + 때 낱말 + 시간은 그대로 막는다
+        const numE = (allowed) => errs49(AI.polishOverview({ land: null, sea: '파고는 2。4m로 예상됩니다.' }), si49({ allowed_number_keys: allowed }), /^number:/);
+        assert.deepStrictEqual(numE([]), ['number:2.4m']); assert.deepStrictEqual(numE(['2|', '4|m']), ['number:2.4m']); assert.deepStrictEqual(numE(['2.4|m']), []);
+        for (const [t, want] of [['영도 저녁 시간 부두 가장자리는 살펴야 합니다.', 'place:저녁시간부두'], ['영도 밤시간 부두 가장자리는 살펴야 합니다.', 'place:영도밤시간부두'], ['겨울철 마주한 갯바위와 방파제는 살펴야 합니다.', 'place:겨울철마주한갯바위']]) assert.deepStrictEqual(lp(t).slice(0, 1), [want], t);
         // 같은 내보내기의 AI 어김 — 그대로 실패
         assert.deepStrictEqual(errs49({ land: '도두항은 관심 수준입니다. 북쪽 앞바다 물결이 다소 높을 것으로 예상되어 해안 절벽과 방파제 주변 연안 활동에 유의해야 합니다. 따라서 도두항 인근 연안에서는 관심이 요구됩니다.', sea: '해상은 평소 수준입니다.' }, si49({ land: {}, allowed_places: ['도두항'], kma_zones: ['제주도북부앞바다', '제주도동부앞바다'] }), /^place:/), ['place:북쪽앞바다'], '제주 e665 — 「북부앞바다」를 「북쪽 앞바다」로(결정에 없는 꼴)');
         assert.deepStrictEqual(lp('해제 예고가 있지만 주상절리 갯바위로 높은 물결이 밀려올 수 있어 연안 활동에 유의해야 합니다.', ['경주 양남 주상절리 전망대', '양남 주상절리군 (경북 동해안 국가지질공원)', '관성솔밭해변']), ['place:주상절리갯바위'], '감포 e662 — 허용 이름 속 낱말 + 갯바위로 만든 이름');
