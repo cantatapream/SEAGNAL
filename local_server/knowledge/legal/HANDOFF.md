@@ -1548,6 +1548,18 @@ reach_eval 20→**18** · xref 0. **기준선은 하나도 건드리지 않았�
 ## 작업 로그 (append-only · 최신이 위)
 > 형식: `### [YYYY-MM-DD HH:MM KST] 🟢착수 / ✅완료 — 제목` + 무엇을·어떻게·진행률·다음.
 
+### [2026-12-12 03:54 KST] ✅완료 — 튜토리얼 알림 허용 흐름 — 독립 검토 반영·병합 준비
+독립 검토(sonnet) 결론: 스위치 꺼진 지금 새 설치 첫 실행 길 불변, 유실·갇힘 길 못 찾음. 반영 2건: SeagnalPushPerm.request 거절 시 subscribeUser(토큰 보유 기기), index2.html 다섯 파일 ?v= Tutorial_20261213(test_inapp_update_flow 266행에 새 번호 허용). 안 고친 것은 tutorial.design.md §15.8 표. [건너뛰기]=조석 묶음만 넘김. 확인: test_tutorial 77/0, test_inapp_update_flow 통과, check_order 통과. 전체 verify_all 은 로컬 미실행(CI 에 맡김). 사용자 지시 「머지해」로 PR·병합 진행.
+
+
+### [2026-12-12 03:48 KST] ✅완료 — 튜토리얼 — 알림 허용 화면 + 관심해역 저장 화면 알림 대상 상자(중간 저장)
+tutorial_zone.js 에 push-why·push-on·push-denied·push-skip 단계, 알림 대상 상자(관심해역 저장 시 「관심 해역」으로 맞춤 + 붉은 상자 [모든 해역 알림 받기] · ZoneSetupApi.setPushAll 신설), zone-done 단추([다음]만 파랑 · 아래 [건너뛰기]·[이전]). tutorial_core.js stop(finished, force) 에 beforeClose 훅. capacitor-plugins.js 에 window.SeagnalPushPerm 손잡이 + 첫 실행 창 미루기(holdPushAsk). 첫 실행 스위치 FIRST_RUN_ON 은 꺼 둠(사용자 「아직 트리거는 놔두고」) — 새 설치의 첫 실행은 이전 그대로. 설계 tutorial.design.md §15. 확인: test_tutorial 77/0, test_no_nariya_name 13/0, test_silent_catch 22/0, 가짜 손잡이 화면 시험(허용·거절·설정 복귀·이미 허용·브라우저·첫 실행 닫기 붙잡기) 진행분 통과. 미완: 화면 시험 나머지(8~11번 장면), 독립 적대검증 결과 반영, 전체 verify_all 미실행, 실기 전부 미확인. 다음: 검증 지적 반영 → 사용자 보고. PR·병합은 사용자 지시 대기.
+
+
+### [2026-12-12 03:33 KST] ✅완료 — PR #1741 병합(사용자 지시 「바로 머지해줘 … 다른 세션 머지 완료 후」)
+병합 커밋 f4276fc3 (2026-12-12 03:33 KST 무렵). 다른 세션 #1740 의 main 배포 성공(03:32 KST) 확인 뒤 병합. 내용: and-ask(안드로이드 웹 앱 권유, 스위치 없음) · ios-other(아이폰 다른 브라우저 → 사파리로 열라, 주소 눌러 복사; A2HS_ON 꺼짐) · 설계 §12~§14. ⚠#1738 의 main verify_all 은 #1740 병합으로 취소됨(결과 없음) — #1740·#1741 의 main 검사 결과를 봐야 한다. 진행 중(코드 미착수, 시안만): 알림 허용을 튜토리얼 안으로 옮기기 — 시안 ⑥ P1~P5(아티팩트). 전제=튜토리얼 자동 첫 실행. 푸시 허용 경로(client/capacitor-plugins.js initPushNotifications)를 건드리므로 설계안 + 독립 검토 후 착수, 웹 푸시 세션과 파일 겹침 확인 필요.
+
+
 ### [2026-12-12 03:09 KST] ✅완료 — 튜토리얼 — 안드로이드 웹·아이폰 다른 브라우저 첫 화면 추가(미병합)
 ①and-ask: 안드로이드 웹 접속이면 welcome 대신 「안드로이드 웹으로 접속하셨나요? SEA:GNAL 앱을 사용해 보세요」 + [앱 다운로드 하기](구글 플레이 com.seagnal.app 새 창) + [그냥 보기]. 스위치 없음(켜져 있음). ②ios-other: 아이폰인데 사파리가 아닌 곳(크롬·네이버·다음·카카오톡 등)이면 「아이폰에서는 사파리로 열어 주세요」 + 주소 + [그냥 보기]. A2HS_ON(꺼짐)과 같이 켜진다. 둘 다 [그냥 보기] 뒤엔 평소대로, 웹은 pushOn 거짓이라 푸시 글 없음. 확인: test_tutorial 58/0, test_ocean_menu_ui 30/0, 안드로이드·아이폰 크롬 가장 시험, 평소 전 과정 오류 0. 미확인: 구글 플레이 주소 실제 열림(작업 환경에서 접속 막힘), 실기 전부, 각 앱의 실제 접속 정보 글자. 설계 tutorial.design.md §12·§13. 작업 가지에만 올림 — PR·병합은 사용자 지시 대기.
 

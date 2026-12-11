@@ -532,19 +532,24 @@
     }
 
     /**
-     * 푸시 「알림 대상」을 「관심 해역」으로 바꿔 저장하고 서버 구독도 다시 보낸다.
+     * 푸시 「알림 대상」을 바꿔 저장하고 서버 구독도 다시 보낸다. 예: _setPushTarget('all') → 모든 해역
+     * @param {string} target - 'interest'(관심 해역) / 'all'(모든 해역)
      * [연계] settings.js NotificationSettings · capacitor-plugins.js subscribeUser(저장값을 읽어 /api/subscribe 로 보낸다)
+     *        ← _setPushInterest · tutorial_zone.js(관심해역 저장 화면의 [모든 해역 알림 받기] — ZoneSetupApi.setPushAll)
      */
-    function _setPushInterest() {
+    function _setPushTarget(target) {
         try {
             if (typeof NotificationSettings !== 'undefined') {
                 NotificationSettings.init();                       // 저장소의 최신 값부터(메모리가 낡았을 수 있다)
-                NotificationSettings.settings.target = 'interest';
+                NotificationSettings.settings.target = target;
                 NotificationSettings.save();
             }
             if (typeof window.subscribeUser === 'function') window.subscribeUser();
         } catch (e) { /* 저장 실패 — 설정 ⚙ → 푸시 알림에서 직접 바꿀 수 있다 */ }
     }
+
+    /** 푸시 「알림 대상」을 「관심 해역」으로 바꾼다. [연계] → _setPushTarget / ← _stepDone · _migratePushTargetOnce · tutorial_zone.js */
+    function _setPushInterest() { _setPushTarget('interest'); }
 
     /**
      * 「관심해역을 설정했습니다」 안내. 푸시 알림 대상이 「모든 해역」이면 「관심 해역만 받을까요?」를 묻는다.
@@ -754,6 +759,7 @@
         },
         pushOn: _pushOn,
         pushTarget: _pushTarget,
-        setPushInterest: _setPushInterest
+        setPushInterest: _setPushInterest,
+        setPushAll: function () { _setPushTarget('all'); }
     };
 })();

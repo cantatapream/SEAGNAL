@@ -367,6 +367,7 @@
             _data = {};
             // only:'zone' = 설정 창의 [지도에서 고르기] — 관심해역 묶음만 하고 닫는다(진행 기록은 건드리지 않는다)
             _data.only = (opts && opts.only) || null;
+            _data.firstRun = !!(opts && opts.firstRun);      // 앱 첫 실행 때 저절로 열린 것인가(알림 허용을 튜토리얼이 대신 묻는다 — tutorial_zone.js)
             _ctx = {
                 next: api.next, prev: api.prev, goto: api.goto, stop: api.stop, data: _data, resumeText: api.resumeText,
                 onLeave: function (f) { _cleanup.push(f); },
@@ -390,10 +391,23 @@
         /**
          * 튜토리얼을 닫는다(어디까지 했는지는 남는다 — 다음에 이어서).
          * @param {boolean} [finished] - 끝까지 마쳤으면 true(다음에 이어서 묻지 않는다)
+         * @param {boolean} [force] - true 면 「닫기 전에 보여 줄 화면」(api.beforeClose)을 거치지 않고 바로 닫는다
          * [연계] ← 마지막 단계 · 뒤로가기 · [나중에 할게요]
          */
-        stop: function (finished) {
+        stop: function (finished, force) {
             if (!_root) return;
+            // 닫기 전에 꼭 보여 줄 화면이 있으면 그리로 먼저 간다(예: 알림 허용을 아직 묻지 않았다). 그 화면이 끝나면 force 로 닫는다.
+            if (!force && typeof api.beforeClose === 'function') {
+                var bid = null;
+                try { bid = api.beforeClose(_ctx, !!finished); } catch (e) { console.warn('[튜토리얼] 닫기 전 확인 실패', e); bid = null; }
+                var bn = bid ? api.indexOf(bid) : -1;
+                if (bn >= 0 && bn !== _idx) {
+                    _data.closeFinished = !!finished;
+                    // 뒤로가기로 왔으면 닫기 등록이 이미 빠졌다 — 다시 걸어 둔다(단추로 왔으면 빼고 다시 거는 셈)
+                    try { if (window.PopupStack && window.PopupStack.remove && window.PopupStack.push) { window.PopupStack.remove('sgt-root'); window.PopupStack.push('sgt-root', function () { api.stop(); }); } } catch (e) { /* 뒤로가기 등록 실패 — 화면의 단추로 닫을 수 있다 */ }
+                    _go(bn); return;
+                }
+            }
             var cur = _steps[_idx];
             _cleanup.splice(0).forEach(function (f) { try { f(); } catch (e) { /* 닫는 중 — 무시 */ } });
             if (cur && typeof cur.leave === 'function') { try { cur.leave(_ctx); } catch (e) { /* 닫는 중 — 무시 */ } }
