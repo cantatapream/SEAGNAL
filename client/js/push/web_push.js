@@ -455,6 +455,7 @@
         }
         var canLocal = s.sw && s.notif;   // 「바로 알림 띄워 보기」는 푸시 기능이 없어도 된다
         if (canLocal) h += '<button type="button" data-wpt="local" style="' + BTN + 'rgba(148,163,184,0.5);background:rgba(148,163,184,0.12);color:#e2e8f0;">바로 알림 띄워 보기</button>';
+        if (root.SeagnalBackLog) h += '<button type="button" data-wpt="backlog" style="' + BTN + 'rgba(148,163,184,0.5);background:rgba(148,163,184,0.12);color:#e2e8f0;">뒤로가기 기록 보기</button>';
         h += '</div>';
         if (canLocal) h += '<div style="font-size:0.74rem;color:#94a3b8;margin-top:8px;line-height:1.5;">「바로 알림 띄워 보기」는 서버를 거치지 않고 이 브라우저가 알림을 직접 띄워 보는 시험입니다(구독하지 않아도 됩니다). 알림 권한이 실제로 통하는지를 가릅니다.</div>';
         if (sub && mine) h += '<div style="font-size:0.74rem;color:#94a3b8;margin-top:8px;line-height:1.5;">「○초 뒤」를 누른 다음 이 페이지나 브라우저를 닫으면 꺼진 상태의 수신을 시험할 수 있습니다. 결과는 이 카드를 다시 열거나 관리자 센터 「직접 발송」의 시험 기기 목록에서 봅니다.</div>';
@@ -467,6 +468,7 @@
                 else if (kind === 'unsubscribe') exclusive(box, unsubscribe);
                 else if (kind === 'send') exclusive(box, function () { return sendTest(Number(b.getAttribute('data-delay')) || 0); });
                 else if (kind === 'local') exclusive(box, localNotify);
+                else if (kind === 'backlog') { var m = box.querySelector('[data-wpt="msg"]'); if (m) m.textContent = '뒤로가기 기록(최근, 시각은 UTC · h=기록 길이 · T=함정 있음)\n' + root.SeagnalBackLog.text(); }
             });
         });
     }

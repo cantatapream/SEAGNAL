@@ -74,6 +74,21 @@ async function check(name, fn) { try { await fn(); console.log('✅', name); pas
             const b = await trap();
             assert.ok(!b.trap, JSON.stringify(b));
         });
+        await check('팝업이 열릴 때 함정이 없으면 쌓는다 + 기록이 남고 읽힌다 + 뒤로가기가 팝업을 닫는다', async () => {
+            await pg.goto(base + '/without'); await pg.waitForTimeout(200);
+            await pg.evaluate(() => { localStorage.removeItem('seagnal_back_log'); history.replaceState(null, ''); });
+            await pg.evaluate(() => { window.__c = 0; window.PopupStack.push('t1', () => { window.__c++; }); });
+            assert.ok((await trap()).trap, '팝업 열림 때 함정 안 쌓임');
+            await pg.evaluate(() => history.back()); await pg.waitForTimeout(300);
+            const r = await pg.evaluate(() => ({ c: window.__c, t: window.SeagnalBackLog.text() }));
+            assert.strictEqual(r.c, 1, '팝업이 안 닫힘');
+            assert.ok(/popup-open/.test(r.t) && /popstate/.test(r.t) && /close-popup/.test(r.t), r.t);
+            assert.ok((await trap()).trap, '닫은 뒤 함정 재설치 안 됨');
+        });
+        await check('기록은 최근 60줄만 남는다', async () => {
+            const n = await pg.evaluate(() => { for (let i = 0; i < 80; i++) window.PopupStack.push('x' + i, () => {}); window.PopupStack.list().forEach((id) => window.PopupStack.remove(id)); return JSON.parse(localStorage.getItem('seagnal_back_log')).length; });
+            assert.ok(n <= 60, String(n));
+        });
     } catch (e) { console.error('❌ 시험 중 예외', e); fail++; }
     finally { if (browser) await browser.close(); if (server) server.close(); }
     console.log(`\n${pass} PASS / ${fail} FAIL`);
