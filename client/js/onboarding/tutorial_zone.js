@@ -319,7 +319,7 @@
         return !!m && (parseInt(m[1], 10) > 16 || (parseInt(m[1], 10) === 16 && parseInt(m[2], 10) >= 4));
     }
 
-    /** 지금 이 화면에서 안내를 낼까 — 켜져 있고(A2HS_ON) 대상일 때만.  [연계] ← zone-done 의 [다음] · zone-a2hs 의 enter */
+    /** 지금 이 화면에서 안내를 낼까 — 켜져 있고(A2HS_ON) 대상일 때만.  [연계] ← welcome 의 enter · ios-ask·ios-a2hs·ios-go 의 enter */
     function a2hsWanted() {
         if (!A2HS_ON) return false;
         var standalone = false;
@@ -332,6 +332,8 @@
         // ── 환영 ────────────────────────────────────────────────────────
         {
             id: 'welcome', full: true, title: '환영',
+            // 아이폰 사파리로 들어온 사람은 먼저 「홈 화면에 추가」를 권하는 화면부터(한 번 [그냥 보기]를 고르면 다시 묻지 않는다)
+            enter: function (ctx) { if (a2hsWanted() && !ctx.data.iosAsked) { ctx.goto('ios-ask'); return Promise.reject(new Error('아이폰 사파리 — 먼저 묻는 화면으로')); } },
             render: function (root, ctx) {
                 var back = isReturning();
                 var items = [
@@ -506,7 +508,7 @@
                     if (a === 'push') {
                         A.setPushInterest();
                         e.target.disabled = true; e.target.textContent = '관심해역 알림만 받도록 바꿨어요';
-                    } else if (a === 'go') { if (only) ctx.stop(); else ctx.goto(a2hsWanted() ? 'zone-a2hs' : 'tide-tab'); }
+                    } else if (a === 'go') { if (only) ctx.stop(); else ctx.goto('tide-tab'); }
                     else if (a === 'prev') ctx.goto(ctx.data.place ? 'zone-all' : 'zone-find');
                 };
                 // 한 줄에 안 들어가면(글자 「크게」·좁은 화면) 들어갈 때까지 글자를 조금씩 줄인다
@@ -514,11 +516,29 @@
                 while (one && one.scrollWidth > one.clientWidth + 1 && fs > 0.6) { fs -= 0.025; one.style.fontSize = fs + 'rem'; }
             }
         },
+        // ───────── 아이폰 사파리(홈 화면 아이콘 아님) 전용 세 화면 — A2HS_ON 이 꺼져 있으면 아무에게도 안 나온다 ─────────
+        // 흐름(사용자 확정 2026-12-12): 먼저 묻기 → [제대로 사용하는 방법 알아보기] → 홈 화면 추가 방법 → 「이제 홈 화면에 추가된 SEA:GNAL 로 접속하세요」(여기서 끝)
+        //                              → [그냥 보기] → 평소 튜토리얼(환영부터). 푸시 글은 브라우저 접속자에게 원래 안 나온다(ZoneSetupApi.pushOn).
+        // 셋 다 차례 밖 화면이다 — 단추로만 오가고(goto), [이전]으로 지나칠 때는 건너뛰며(skipOnPrev), 진행 기록에 적지 않는다(noSave).
         {
-            // 아이폰 사파리(홈 화면 아이콘 아님)에게만 — 「홈 화면에 추가」 안내. A2HS_ON 이 꺼져 있으면 아무에게도 안 나온다.
-            // [이전]으로 돌아올 때는 건너뛰고(skipOnPrev), 진행 기록에도 적지 않는다(noSave — 이어서 할 때는 관심해역 묶음부터).
-            id: 'zone-a2hs', full: true, title: '홈 화면에 추가', skipOnPrev: true, noSave: true,
-            enter: function (ctx) { if (!a2hsWanted()) { ctx.goto('tide-tab'); return Promise.reject(new Error('홈 화면 안내 대상이 아님')); } },
+            id: 'ios-ask', full: true, title: '아이폰 사파리', skipOnPrev: true, noSave: true,
+            enter: function (ctx) { if (!a2hsWanted()) { ctx.goto('tide-tab'); return Promise.reject(new Error('아이폰 사파리 안내 대상이 아님')); } },
+            render: function (root, ctx) {
+                root.innerHTML = '<div class="sgt-card"><span style="font-size:.8rem;font-weight:700;color:#93c5fd">아이폰 사용자 안내</span>' +
+                    '<h1>아이폰 사파리로<br>접속하셨나요?</h1>' +
+                    '<p>사파리로 바로 접속하면 <b style="color:#fde68a">특보 알림을 받아 볼 수 없어요.</b> 홈 화면에 SEA:GNAL 아이콘을 만들어 그 아이콘으로 열어야 알림까지 제대로 쓸 수 있습니다.</p>' +
+                    '<button class="sgt-big" data-a="how">제대로 사용하는 방법 알아보기</button>' +
+                    '<button class="sgt-big ghost" data-a="just">그냥 보기</button></div>';
+                root.onclick = function (e) {
+                    var a = e.target && e.target.getAttribute && e.target.getAttribute('data-a');
+                    if (a === 'how') ctx.goto('ios-a2hs');
+                    else if (a === 'just') { ctx.data.iosAsked = true; ctx.goto('welcome'); }
+                };
+            }
+        },
+        {
+            id: 'ios-a2hs', full: true, title: '홈 화면에 추가', skipOnPrev: true, noSave: true,
+            enter: function (ctx) { if (!a2hsWanted()) { ctx.goto('tide-tab'); return Promise.reject(new Error('아이폰 사파리 안내 대상이 아님')); } },
             render: function (root, ctx) {
                 var row = function (n, icon, t, d) {
                     return '<div style="display:flex;gap:12px;align-items:flex-start;padding:10px 0;border-top:1px solid rgba(255,255,255,.08)">' +
@@ -526,17 +546,30 @@
                         '<div><div style="font-weight:700;color:#fff"><i class="fa-solid ' + icon + '" aria-hidden="true" style="color:#93c5fd;margin-right:6px"></i>' + t + '</div>' +
                         '<div style="font-size:.8rem;color:#94a3b8;line-height:1.5;margin-top:2px">' + d + '</div></div></div>';
                 };
-                root.innerHTML = '<div class="sgt-card"><span style="font-size:.8rem;font-weight:700;color:#93c5fd">아이폰에서 특보 알림 받기</span>' +
+                root.innerHTML = '<div class="sgt-card"><span style="font-size:.8rem;font-weight:700;color:#93c5fd">아이폰에서 제대로 쓰는 방법</span>' +
                     '<h1>홈 화면에 추가해 주세요</h1>' +
-                    '<p>아이폰은 사파리 화면 그대로는 알림을 받을 수 없어요. 홈 화면에 아이콘을 만들어 그 아이콘으로 열면, 방금 고른 관심해역의 특보 알림을 받을 수 있습니다.</p>' +
                     row(1, 'fa-arrow-up-from-bracket', '사파리의 공유 단추', '화면 아래(또는 위) 가운데의 네모에서 화살표가 올라가는 단추를 누릅니다.') +
                     row(2, 'fa-square-plus', '「홈 화면에 추가」', '목록을 아래로 내려 「홈 화면에 추가」를 고르고 [추가]를 누릅니다.') +
-                    row(3, 'fa-mobile-screen-button', '새 아이콘으로 열기', '홈 화면에 생긴 SEA:GNAL 아이콘으로 다시 열어 주세요. 관심해역은 그때 한 번 더 골라야 할 수 있어요.') +
-                    '<button class="sgt-big" data-a="next">다음: 조석 지점 즐겨찾기</button>' +
+                    '<button class="sgt-big" data-a="next">추가했어요</button>' +
                     '<button class="sgt-big ghost" data-a="prev" style="border:0;padding:8px 0;font-size:.85rem">이전</button></div>';
                 root.onclick = function (e) {
                     var a = e.target && e.target.getAttribute && e.target.getAttribute('data-a');
-                    if (a === 'next') ctx.goto('tide-tab'); else if (a === 'prev') ctx.goto('zone-done');
+                    if (a === 'next') ctx.goto('ios-go'); else if (a === 'prev') ctx.goto('ios-ask');
+                };
+            }
+        },
+        {
+            id: 'ios-go', full: true, title: '홈 화면 아이콘으로 접속', skipOnPrev: true, noSave: true,
+            enter: function (ctx) { if (!a2hsWanted()) { ctx.goto('tide-tab'); return Promise.reject(new Error('아이폰 사파리 안내 대상이 아님')); } },
+            render: function (root, ctx) {
+                root.innerHTML = '<div class="sgt-card"><span style="font-size:.8rem;font-weight:700;color:#93c5fd">아이폰에서 제대로 쓰는 방법</span>' +
+                    '<h1>이제 홈 화면에 추가된<br>SEA:GNAL 로 접속하세요</h1>' +
+                    '<p>이 사파리 화면은 닫고, 홈 화면에 새로 생긴 <b style="color:#fff">SEA:GNAL 아이콘</b>으로 열어 주세요. 관심해역 정하기부터 나머지 안내는 거기서 이어서 진행합니다.</p>' +
+                    '<button class="sgt-big" data-a="close">닫기</button>' +
+                    '<button class="sgt-big ghost" data-a="prev" style="border:0;padding:8px 0;font-size:.85rem">이전</button></div>';
+                root.onclick = function (e) {
+                    var a = e.target && e.target.getAttribute && e.target.getAttribute('data-a');
+                    if (a === 'close') ctx.stop(); else if (a === 'prev') ctx.goto('ios-a2hs');
                 };
             }
         }

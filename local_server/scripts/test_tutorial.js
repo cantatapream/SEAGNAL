@@ -161,6 +161,9 @@ const settle = () => new Promise(r => setImmediate(r));
             H.should(IP('17_4') + 'Mobile/15E148 KAKAOTALK 10.8', false, false) === false);
         check('홈 화면 안내 제외: iOS 16.3(웹 푸시 안 됨) · 포함: 16.4', H.should(IP('16_3') + 'Version/16.3 Mobile/15E148 Safari/604.1', false, false) === false &&
             H.should(IP('16_4') + 'Version/16.4 Mobile/15E148 Safari/604.1', false, false) === true);
+        check('아이폰 사파리 갈림 세 화면(묻기 → 추가 방법 → 홈 화면 아이콘으로 열라)이 관심해역 뒤·조석 앞에 있다',
+            T.indexOf('zone-done') < T.indexOf('ios-ask') && T.indexOf('ios-ask') < T.indexOf('ios-a2hs') &&
+            T.indexOf('ios-a2hs') < T.indexOf('ios-go') && T.indexOf('ios-go') < T.indexOf('tide-tab'));
         const missing = ids.filter(id => T.indexOf(id) < 0);
         check('적힌 단계가 모두 등록된다(' + ids.length + '개)', ids.length >= 40 && missing.length === 0, missing);
         const gotos = [...new Set((src.match(/goto\('([a-z0-9-]+)'\)/g) || []).map(s => s.slice(6, -2)))];
