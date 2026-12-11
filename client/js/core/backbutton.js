@@ -807,6 +807,20 @@
             }).observe(splash.parentNode, { childList: true });
         }
 
+        // 사용자가 화면을 처음 누르는 순간에도 한 번 더 확인해 쌓는다(이미 있으면 아무것도 안 함).
+        // [왜] 사용자 2026-12-11 「스와이프했을 때 … 바텀시트가 다시 내려간다던가 … 그게 안되고 인덱스페이지로 가지네」.
+        //  브라우저는 '사용자가 누르지 않았는데 코드가 쌓은 기록'을 뒤로가기에서 건너뛰는 경우가 있다(크롬 확인된 동작·
+        //  아이폰 사파리는 미확인). 건너뛰면 함정이 없는 것과 같아 팝업을 못 닫고 쪽을 나간다. 누른 뒤에 쌓은 기록은 건너뛰지 않는다.
+        function pushOnTap() {
+            window.removeEventListener('pointerup', pushOnTap, true);
+            window.removeEventListener('click', pushOnTap, true);
+            var splashNow = document.getElementById('splash-screen');
+            if (splashNow && splashNow.parentNode) return; // 첫 화면이 아직 떠 있으면 쌓지 않는다(위 이유)
+            pushHistoryTrap();
+        }
+        window.addEventListener('pointerup', pushOnTap, true);
+        window.addEventListener('click', pushOnTap, true);
+
         window.addEventListener('popstate', function (e) {
             // 트랩 상태가 pop 되었으면 → 뒤로가기 발생
             // 즉시 트랩을 다시 설치하여 다음 뒤로가기도 잡을 수 있도록

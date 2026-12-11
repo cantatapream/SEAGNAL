@@ -62,6 +62,18 @@ async function check(name, fn) { try { await fn(); console.log('✅', name); pas
             const a = await trap();
             assert.ok(a.trap, JSON.stringify(a));
         });
+        await check('사용자가 화면을 누르면 함정이 없을 때 다시 쌓는다(코드가 쌓은 기록을 브라우저가 건너뛴 경우 대비) — 첫 화면이 떠 있으면 쌓지 않는다', async () => {
+            await pg.goto(base + '/without'); await pg.waitForTimeout(200);
+            await pg.evaluate(() => history.replaceState(null, '')); // 함정이 사라진 상태를 흉내
+            assert.ok(!(await trap()).trap);
+            await pg.mouse.click(5, 5); await pg.waitForTimeout(100);
+            const a = await trap();
+            assert.ok(a.trap, JSON.stringify(a));
+            await pg.goto(base + '/with'); await pg.waitForTimeout(200);
+            await pg.mouse.click(5, 5); await pg.waitForTimeout(100);
+            const b = await trap();
+            assert.ok(!b.trap, JSON.stringify(b));
+        });
     } catch (e) { console.error('❌ 시험 중 예외', e); fail++; }
     finally { if (browser) await browser.close(); if (server) server.close(); }
     console.log(`\n${pass} PASS / ${fail} FAIL`);
