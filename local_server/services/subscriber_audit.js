@@ -199,10 +199,16 @@ function removeDead(deadIds, opts) {
 function checkSubscribeBody(body) {
     const b = body || {};
     const hasToken = !!b.token;
-    const hasSub = !!b.subscription;
+    // 「웹 구독이 함께 왔다」는 주소(endpoint)가 실제로 들어 있을 때만이다 — 옛 앱이 token 옆에 빈 subscription({})을 붙여 보냈을 수 있어
+    //   그것까지 거절하면 멀쩡한 앱 구독이 끊긴다(종전에도 endpoint 가 없으면 앱 구독으로 받았다 · 독립 검토 2026-12-12).
+    const hasSub = !!(b.subscription && b.subscription.endpoint);
     if (hasToken && hasSub) return { ok: false, error: '유효하지 않은 구독 정보 (token 과 subscription 을 함께 보낼 수 없습니다)' };
-    if (hasToken) return { ok: true, type: 'fcm' };
-    if (!hasSub) return { ok: false, error: '유효하지 않은 구독 정보 (WebPush or FCM required)' };
+    if (hasToken) {
+        // 글자가 아닌 토큰(객체·배열·숫자)은 보낼 수도 없고, 죽은 등록표 정리(removeDead 의 Set 비교)에도 안 걸려 영영 남는다.
+        if (typeof b.token !== 'string') return { ok: false, error: '유효하지 않은 구독 정보 (token 은 글자여야 합니다)' };
+        return { ok: true, type: 'fcm' };
+    }
+    if (!b.subscription) return { ok: false, error: '유효하지 않은 구독 정보 (WebPush or FCM required)' };
     const v = require('./web_push_test').validateSubscription(b.subscription);
     if (!v.ok) return { ok: false, error: v.error };
     return { ok: true, type: 'web', subscription: v.subscription };
@@ -214,13 +220,14 @@ function checkSubscribeBody(body) {
  * @param {string} endpoint - 지울 웹 구독 주소
  * @returns {{removed:number}} 지운 줄 수
  * [연계] ← routes/push.js POST /api/unsubscribe
- *   왜: 웹 줄(type:'web')만 본다 — 앱 줄에는 subscription 이 없고, 이 창구로 앱 토큰을 지울 수 있어서도 안 된다.
+ *   왜: 앱 줄(type:'fcm')은 건드리지 않는다 — 앱 줄에는 subscription 이 없고, 이 창구로 앱 토큰을 지울 수 있어서도 안 된다.
  *       해지 사건은 removeDead 와 같은 기준(「실제 수신자 수」가 줄어든 만큼)으로 센다 — 이미 끈 줄·같은 기기의 다른 줄이 남은 경우는 0건.
  */
 function removeWebSub(endpoint) {
     if (!endpoint || typeof endpoint !== 'string') return { removed: 0 };
     const all = readSubs();
-    const kept = all.filter(function (s) { return !(s.type === 'web' && subId(s) === endpoint); });
+    // 앱 줄만 빼고 본다(subId·countSubscribers 와 같은 기준 — type 이 안 적힌 옛 웹 줄도 지워져야 한다).
+    const kept = all.filter(function (s) { return !(s.type !== 'fcm' && subId(s) === endpoint); });
     const removed = all.length - kept.length;
     if (removed === 0) return { removed: 0 };
     writeFileAtomic(FILES.SUBSCRIPTIONS, JSON.stringify(kept, null, 2));
