@@ -1548,6 +1548,10 @@ reach_eval 20→**18** · xref 0. **기준선은 하나도 건드리지 않았�
 ## 작업 로그 (append-only · 최신이 위)
 > 형식: `### [YYYY-MM-DD HH:MM KST] 🟢착수 / ✅완료 — 제목` + 무엇을·어떻게·진행률·다음.
 
+### [2026-12-12 03:54 KST] ✅완료 — 튜토리얼 알림 허용 흐름 — 독립 검토 반영·병합 준비
+독립 검토(sonnet) 결론: 스위치 꺼진 지금 새 설치 첫 실행 길 불변, 유실·갇힘 길 못 찾음. 반영 2건: SeagnalPushPerm.request 거절 시 subscribeUser(토큰 보유 기기), index2.html 다섯 파일 ?v= Tutorial_20261213(test_inapp_update_flow 266행에 새 번호 허용). 안 고친 것은 tutorial.design.md §15.8 표. [건너뛰기]=조석 묶음만 넘김. 확인: test_tutorial 77/0, test_inapp_update_flow 통과, check_order 통과. 전체 verify_all 은 로컬 미실행(CI 에 맡김). 사용자 지시 「머지해」로 PR·병합 진행.
+
+
 ### [2026-12-12 03:48 KST] ✅완료 — 튜토리얼 — 알림 허용 화면 + 관심해역 저장 화면 알림 대상 상자(중간 저장)
 tutorial_zone.js 에 push-why·push-on·push-denied·push-skip 단계, 알림 대상 상자(관심해역 저장 시 「관심 해역」으로 맞춤 + 붉은 상자 [모든 해역 알림 받기] · ZoneSetupApi.setPushAll 신설), zone-done 단추([다음]만 파랑 · 아래 [건너뛰기]·[이전]). tutorial_core.js stop(finished, force) 에 beforeClose 훅. capacitor-plugins.js 에 window.SeagnalPushPerm 손잡이 + 첫 실행 창 미루기(holdPushAsk). 첫 실행 스위치 FIRST_RUN_ON 은 꺼 둠(사용자 「아직 트리거는 놔두고」) — 새 설치의 첫 실행은 이전 그대로. 설계 tutorial.design.md §15. 확인: test_tutorial 77/0, test_no_nariya_name 13/0, test_silent_catch 22/0, 가짜 손잡이 화면 시험(허용·거절·설정 복귀·이미 허용·브라우저·첫 실행 닫기 붙잡기) 진행분 통과. 미완: 화면 시험 나머지(8~11번 장면), 독립 적대검증 결과 반영, 전체 verify_all 미실행, 실기 전부 미확인. 다음: 검증 지적 반영 → 사용자 보고. PR·병합은 사용자 지시 대기.
 

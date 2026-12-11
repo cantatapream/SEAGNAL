@@ -264,6 +264,8 @@ const initPushNotifications = async () => {
             if (st.receive === 'granted') {
                 await PushNotifications.register();
                 autoEnableMasterOnGrant();
+            } else if (localStorage.getItem('push_token')) {
+                window.subscribeUser();          // 아래 본문과 같다 — 예전에 등록된 기기면 「지금 권한이 꺼져 있다」를 서버에 알린다
             }
             return st.receive;
         },
