@@ -496,8 +496,20 @@ const extend = W('제11-3호', '2026-11-14 17:00', { t1: '풍랑주의보 해제
         ok('자기 구역을 못 푼 사건도 종전대로 관서 전부(outside 없음 · 「결정 대기」)', one().outside.length === 0 && one().state === '결정 대기', [one().outside, one().state]);
         events = [ev({ 구역판독: { 결과: 'AI 가 모르겠다고 함', units: [F[0]] } })];
         ok('통과하지 못한 구역 판독은 쓰지 않는다 — 규칙이 푼 구역(앞바다 셋)으로 견준다', eq(one().outside, kids(FAR)) && one().state === '이미 반영됨', [one().outside, one().state]);
+        events = [ev({ 구역판독: { 결과: '통과', units: kids(F) } })];
+        ok('통과한 구역 판독이 있으면 그 구역으로 견준다', eq(one().outside, kids(FAR)) && one().state === '이미 반영됨', [one().outside, one().state]);
         events = [ev({ 구역판독: { 결과: '통과', units: [F[0]] } })];
-        ok('통과한 구역 판독이 있으면 그 구역만(판독이 고른 단위 그대로) — 나머지는 전부 outside', eq(one().outside, one().units.filter((u) => u !== F[0])) && one().outside.length === one().units.length - 1 && one().state === '이미 반영됨', [one().outside, one().state]);
+        ok('통과한 구역 판독이 문장에 적힌 해역(앞바다 셋)보다 좁으면 빼지 않는다 — 종전대로 관서 전부', one().outside.length === 0 && one().state === '결정 대기', [one().outside, one().state]);
+        // 독립 검토 2026-12-11 재현: 문장은 묶음 둘(앞바다·먼바다)을 말하는데 AI 가 앞바다만 사건으로 냈다 — 먼바다(앱은 12일 밤)가 조용히 빠지면 안 된다
+        const BOTH = '동해중부앞바다와 동해중부먼바다의 풍랑특보는 오늘(11일) 13시에 해제되겠으나, 당분간 물결이 높게 일겠으니 유의하기 바랍니다.';
+        events = [ev({ 근거문장: BOTH })];
+        ok('★문장이 자기 구역 밖의 바다(묶음 이름)도 말하면 빼지 않는다 — 먼바다가 달라 「결정 대기」', one().outside.length === 0 && one().state === '결정 대기' && dz.detail(one().key).compare.verdict === 'diff', [one().outside, one().state]);
+        events = [ev({ 근거문장: BOTH, 해역표현: '동해중부앞바다와 동해중부먼바다', zones: [...F, ...FAR] })];
+        ok('그 문장을 사건이 전부 맡았으면 자기 구역(앞바다·먼바다)을 견준다 — 먼바다가 달라 「결정 대기」', one().state === '결정 대기' && !one().outside.some((u) => FAR.includes(u)), [one().outside, one().state]);
+        events = [ev({ 근거문장: '동해중부앞바다와 동해남쪽해상의 풍랑특보는 오늘(11일) 13시에 해제되겠으나, 유의하기 바랍니다.' })];
+        ok('★문장에 풀지 못하는 바다 낱말(「동해남쪽해상」)이 있으면 빼지 않는다', one().outside.length === 0 && one().state === '결정 대기', [one().outside, one().state]);
+        events = [ev({ 근거문장: '동해중부앞바다의 풍랑특보는 오늘(11일) 13시에 해제되겠으나, 먼바다와 해상에서는 물결이 높게 일겠으니 해상 안전에 유의하기 바랍니다.' })];
+        ok('이름이 아닌 바다 낱말(「먼바다와 해상에서는」「해상 안전」)은 막지 않는다 — 자기 구역만 견줘 「이미 반영됨」', eq(one().outside, kids(FAR)) && one().state === '이미 반영됨', [one().outside, one().state]);
         events = [ev({ 종류: '안내', 판정: '확인필요', 까닭: '자동으로 덧씌우지 않는 종류', 시간_후: null })];
         ok('자동 반영 종류가 아닌 건(참고)은 outside 없음', one().outside.length === 0 && one().state === '참고', [one().outside, one().state]);
         // 이름을 찾은 문장은 종전과 같다(outside 없음)

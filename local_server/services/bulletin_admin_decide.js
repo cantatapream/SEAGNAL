@@ -168,6 +168,26 @@ function createDecide({ file = FILE, watch = require('./bulletin_watch'), ai = r
         const guess = ps.length > 0;
         return { guess, units: (guess ? ps : own).flatMap((p) => [p, ...LC.childrenOf(p)]) };
     }
+    /**
+     * 글에 적힌 바다 이름을 낱말마다 풀어 본다 — 큰 해역 이름 그대로뿐 아니라 묶음 이름·줄인 이름(「동해중부앞바다」「동해중부먼바다」)도.
+     * 바다 낱말(앞바다·먼바다·해상·평수구역·연안바다)로 끝나는 낱말을 규칙 풀이(resolveZones)에 넣는다. 앞에 붙은 다른 글자는 한 글자씩 떼며 본다(bulletin_ai_live 의 구역 판독 검사와 같은 방법).
+     * 예: seaNames('동해중부앞바다와 동해중부먼바다의 풍랑특보는 오늘(11일) 13시에 해제', '강원청')
+     *     → { parents:['강원북부앞바다','강원중부앞바다','강원남부앞바다','동해중부안쪽먼바다','동해중부바깥먼바다'], unknown:[] }
+     *     seaNames('동해남부남쪽해상의 풍랑특보는 …', '부산청') → { parents:[], unknown:['동해남부남쪽해상'] }   ← 바다 이름 같은데 풀지 못한 낱말
+     * 「해상」「먼바다」처럼 바다 낱말만 있는 낱말(「해상 안전에 유의」)은 이름이 아니라 세지 않는다.
+     * @param {string} text  @param {string} office  @returns {{parents:string[], unknown:string[]}}
+     * [연계] ← items(it.outside — 문장이 자기 구역 밖의 바다도 말하는지)
+     */
+    function seaNames(text, office) {
+        const parents = new Set(), unknown = [];
+        for (const m of String(text || '').matchAll(/([가-힣·.]*)(앞바다|먼바다|전해상|해상|평수구역|연안바다)/g)) {
+            if (!m[1]) continue;
+            const tk = norm(m[0]); let z = null;
+            for (let i = 0; i + 3 < tk.length && !(z && z.length); i++) { try { z = trial.resolveZones(tk.slice(i), { office }); } catch (e) { z = null; } }
+            if (z && z.length) for (const x of z) parents.add(parentOf(x) || x); else unknown.push(tk);
+        }
+        return { parents: [...parents], unknown };
+    }
     /** 단위의 지금 상태를 한 줄로. 예: '풍랑주의보 발효 중 · 해제 예정 30일 밤(21시~24시)' */
     function describe(z, ms) {
         if (!z) return '특보 없음';
@@ -284,8 +304,11 @@ function createDecide({ file = FILE, watch = require('./bulletin_watch'), ai = r
                 //   사용자 2026-12-11(강원청 제12-30호): 「동해중부앞바다의 풍랑특보는 오늘(11일) 13시에 해제」 — 묶음 이름이라 namedParents 가 못 찾아 먼바다 다섯 곳(해제 예정 12일 밤)까지 「다름」으로 나왔다.
                 //   검사를 통과한 사건(판정 「후보」)만이다 — 「확인필요」 사건의 구역은 믿지 않는다(claimOf 머리말과 같은 까닭). 구역도 claimOf 와 같이 고른다(AI 구역 판독은 「통과」일 때만).
                 //   units 는 줄이지 않는다(관리자는 계속 고를 수 있고, 화면 비교 칸에 「견주지 않음」으로 보인다) — 판정에서만 뺀다.
-                //   ⚠없어지는 것: 한 문장에 해역 두 묶음인데 AI 가 하나만 사건으로 낸 경우를 종전에는 「관서 전부 견주기」가 우연히 「다름」으로 잡았다. 이름을 찾은 문장(rel.guess)은 원래도 그렇게 잡지 않는다.
-                const trusted = !rel.guess && it.auto && e.판정 === '후보' ? ownUnits((e.구역판독 || {}).결과 === '통과' ? e : { zones: e.zones }).filter((u) => it.units.includes(u)) : [];
+                //   문장이 자기 구역 밖의 바다도 말하면 빼지 않는다(종전대로 관서 전부) — 문장·해역 표현에 적힌 바다 이름(seaNames — 묶음 이름 포함)이 전부 자기 구역 안이고, 풀지 못한 바다 낱말이 없을 때만 뺀다.
+                //   없으면: 「동해중부앞바다와 동해중부먼바다의 풍랑특보는 13시에 해제」에서 AI 가 앞바다만 사건으로 내면 먼바다(앱은 12일 밤)가 조용히 「이미 반영됨」이 된다(독립 검토 2026-12-11 재현).
+                //   그래도 남는 것: 바다 이름 없이 다른 해역을 가리키는 글(「그 밖의 해역」)은 알아보지 못한다.
+                let trusted = !rel.guess && it.auto && e.판정 === '후보' ? ownUnits((e.구역판독 || {}).결과 === '통과' ? e : { zones: e.zones }).filter((u) => it.units.includes(u)) : [];
+                if (trusted.length) { const sea = seaNames(String(it.근거문장 || '') + '\n' + String(it.해역표현 || ''), it.office); if (sea.unknown.length || sea.parents.some((p) => it.units.includes(p) && !trusted.includes(p))) trusted = []; }
                 it.outside = trusted.length ? it.units.filter((u) => !trusted.includes(u)) : [];
                 const mine = recs.filter((r) => r.key === it.key);
                 const dec = mine.filter((r) => r.type === 'decide' && !undone.has(r.id)).pop();
