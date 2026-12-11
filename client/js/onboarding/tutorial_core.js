@@ -198,6 +198,13 @@
             else if (H - (r.y + r.h) > bh + 24) top = r.y + r.h + 12;
             else if (r.y > bh + 24) top = r.y - bh - 12;
             else top = H - bh - 12 - _safeBottom();
+            // 자리를 정해 줬어도(dock) 말풍선이 강조 대상을 덮으면 반대쪽으로 — 글자 「크게」에서 말풍선이 길어져
+            // ☆ 단추 윗부분을 가렸다(2026-12-12 실측 46×14). 반대쪽도 덮이면(화면을 다 차지한 창) 그대로 둔다.
+            if (r && step.dock) {
+                var hit = function (t) { return t < r.y + r.h && t + bh > r.y; };
+                var other = step.dock === 'top' ? H - bh - 12 - _safeBottom() : 12 + _safeTop();
+                if (hit(top) && !hit(other)) top = other;
+            }
             _els.bubble.style.top = Math.max(8, top) + 'px';
         }
         _raf = requestAnimationFrame(_track);
