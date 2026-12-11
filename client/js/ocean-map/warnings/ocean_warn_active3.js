@@ -393,21 +393,21 @@
      */
     // [2026-12-11 연안바다·평수구역 이름 — 시안 「묶음 1」 + 사용자 「연안바다와 평수구역은 충분히 확대된 상태에서 명칭이 나오도록」]
     //   ① 모양: 흰 글자+검은 테두리 → 작은 회색 글자+흰 테두리. 특보구역명(진한 남색 굵게)보다 뒤로 물러나게.
-    //   ② 멀리서는 이름을 안 그린다. 줌이 SUB_LABEL_MIN_ZOOM 보다 클 때만 그린다(경계선·색칠은 그대로 보인다).
+    //   ② 멀리서는 이름을 안 그린다. 줌이 SUB_LABEL_MIN_ZOOM(8) 이상일 때만 그린다 — 사용자 2026-12-11 「확대 8단계가 좋겠어.」(경계선·색칠은 그대로 보인다).
     //   [연계] ocean_warn_zone.js buildSubZoneTextStyle(opts.font·fillColor·strokeColor·strokeWidth) · 지도는 window.getOceanMap()
     var SUB_LABEL_LOOK = { font: '500 9px "Pretendard", sans-serif', fillColor: '#475569', strokeColor: 'rgba(255,255,255,0.9)', strokeWidth: 2.5 };
     var SUB_LABEL_MIN_ZOOM = 8;
 
     /**
      * 연안바다·평수구역 이름을 지금 그려도 되나 — 지도가 충분히 확대됐을 때만 true.
-     * 예: 줌 7 → false(이름 숨김) · 줌 9 → true. 지도를 못 찾으면 true(이름을 잃지 않게).
+     * 예: 줌 7.9 → false(이름 숨김) · 줌 8 → true. 지도를 못 찾으면 true(이름을 잃지 않게).
      * @returns {boolean}
      * [연계] _subLabelOnlyStyle · ns._styler(둘 다 이 파일) — 줌이 바뀌면 OL 이 스타일 함수를 다시 불러 저절로 반영된다.
      */
     function _subLabelShown() {
         var map = typeof window.getOceanMap === 'function' ? window.getOceanMap() : null;
         var z = map && map.getView() ? map.getView().getZoom() : null;
-        return typeof z !== 'number' || z > SUB_LABEL_MIN_ZOOM;
+        return typeof z !== 'number' || z >= SUB_LABEL_MIN_ZOOM;
     }
 
     function _subLabelOnlyStyle(feature) {
