@@ -187,7 +187,8 @@
         return '<div style="font-size:.8rem;line-height:1.55;border-radius:10px;padding:9px 11px;margin-bottom:10px;' +
             (custom ? 'background:rgba(251,191,36,.14);color:#fde68a;border:1px solid rgba(251,191,36,.4)' : 'background:rgba(255,255,255,.06);color:#cbd5e1') + '">' +
             (custom ? '<b>지금 켜 둔 관심해역 ' + cur + '곳이 이 ' + n + '곳으로 바뀝니다.</b> 전에 골라 둔 구역은 꺼집니다. ' : '저장하면 첫 화면에서 이 ' + n + '곳만 봅니다. ') +
-            '특보 알림을 「관심 해역」만 받도록 해 두었다면 알림도 이 구역 기준이 됩니다.</div>';
+            // 푸시 한 줄은 푸시를 실제로 받는 기기(앱 · 알림 켬 · 대상 「관심 해역」)에만 — 모바일 웹·PC 웹에는 푸시가 없다(사용자 2026-12-12)
+            (A.pushOn && A.pushOn() && A.pushTarget() === 'interest' ? '특보 알림도 이 구역 기준으로 바뀝니다(알림 대상이 「관심 해역」으로 되어 있어요).' : '') + '</div>';
     }
 
     /** 고른 구역을 칩으로. 예: [경남서부남해앞바다][남해동부안쪽먼바다]  [연계] ← 지도 단계 · 저장 화면 */
