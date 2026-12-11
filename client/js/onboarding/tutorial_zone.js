@@ -319,6 +319,48 @@
         return !!m && (parseInt(m[1], 10) > 16 || (parseInt(m[1], 10) === 16 && parseInt(m[2], 10) >= 4));
     }
 
+    /**
+     * 아이폰인데 사파리가 아닌 곳(크롬·네이버·다음·카카오톡 안 브라우저 등)으로 들어온 사람인가 — 「사파리로 열어 주세요」를 먼저 알린다.
+     * 예: iosOtherShould('…iPhone OS 17_4… CriOS/125.0 Mobile/15E148 Safari/604.1', false, false) → true / 사파리 → false / 홈 화면 아이콘·앱 → false
+     * @param {string} ua @param {boolean} standalone @param {boolean} native @returns {boolean}
+     * [연계] ← iosOtherWanted · test_tutorial.js / 사용자 2026-12-12 「아이폰의 크롬·카카오톡 안 브라우저에는 사파리로 열라는 문구와 그냥 보기」 · 「네이버, 다음도 포함해줘」
+     * [왜 16.4 를 안 따지나] 여기서는 홈 화면 추가를 시키지 않고 사파리로 보내기만 한다 — 판은 사파리에 가서 a2hsShould 가 따진다.
+     */
+    function iosOtherShould(ua, standalone, native) {
+        var u = String(ua || '');
+        return !native && !standalone && /iPhone|iPad|iPod/i.test(u) && !a2hsShould(u, false, false) &&
+            (!/Safari\//i.test(u) || /CriOS|FxiOS|EdgiOS|NAVER\(inapp|DaumApps|KAKAOTALK|Whale\//i.test(u));
+    }
+    /**
+     * 글자를 복사한다 — 새 방식(navigator.clipboard)이 없거나 막히면 옛 방식(임시 입력 칸 + execCommand)으로 한 번 더.
+     * 예: copyText('https://seagnal-server.fly.dev').then(성공, 실패)
+     * @param {string} text @returns {Promise<void>} 둘 다 안 되면 reject
+     * [연계] ← ios-other 의 주소 상자 / [왜 두 번] 카카오톡 같은 앱 안 브라우저는 새 방식이 막혀 있을 수 있다(기기로 확인하지 못함)
+     */
+    function copyText(text) {
+        var old = function () {
+            return new Promise(function (resolve, reject) {
+                var t = document.createElement('textarea');
+                t.value = text; t.setAttribute('readonly', ''); t.style.cssText = 'position:fixed;left:-9999px;top:0;font-size:16px';
+                document.body.appendChild(t); t.select(); t.setSelectionRange(0, text.length);
+                var ok = false, err = null;
+                try { ok = document.execCommand('copy'); } catch (e) { err = e; }
+                document.body.removeChild(t);
+                if (ok) resolve(); else reject(err || new Error('execCommand copy 가 false'));
+            });
+        };
+        if (navigator.clipboard && navigator.clipboard.writeText) return navigator.clipboard.writeText(text).catch(old);
+        return old();
+    }
+
+    function iosOtherWanted() {
+        if (!A2HS_ON) return false;
+        var standalone = false;
+        try { standalone = !!((window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true); } catch (e) { standalone = false; }
+        var cap = window.Capacitor;
+        return iosOtherShould(navigator.userAgent, standalone, !!(cap && cap.isNativePlatform && cap.isNativePlatform()));
+    }
+
     /** 지금 이 화면에서 안내를 낼까 — 켜져 있고(A2HS_ON) 대상일 때만.  [연계] ← welcome 의 enter · ios-ask·ios-a2hs·ios-go 의 enter */
     function a2hsWanted() {
         if (!A2HS_ON) return false;
@@ -328,12 +370,31 @@
         return a2hsShould(navigator.userAgent, standalone, !!(cap && cap.isNativePlatform && cap.isNativePlatform()));
     }
 
+    /** 구글 플레이의 SEA:GNAL 앱 주소 — 안드로이드 웹 접속자에게 권한다.  [연계] → and-ask 의 [앱 다운로드 하기] */
+    var ANDROID_APP_URL = 'https://play.google.com/store/apps/details?id=com.seagnal.app';
+
+    /**
+     * 안드로이드에서 앱이 아니라 웹 브라우저로 들어온 사람인가 — 「앱을 써 보세요」를 먼저 권한다.
+     * 예: andShould('… Android 14 … Chrome/125 Mobile Safari/537.36', false) → true / 앱 안(native) → false / 아이폰·PC → false
+     * @param {string} ua - navigator.userAgent @param {boolean} native - 앱(Capacitor) 안인가 @returns {boolean}
+     * [연계] ← andWanted() · test_tutorial.js / 사용자 결정 2026-12-11 「(안드로이드는) 반드시 앱을 통해서」 · 2026-12-12 「SEA:GNAL 앱을 사용해보세요」
+     */
+    function andShould(ua, native) { return !native && /Android/i.test(String(ua || '')); }
+    function andWanted() {
+        var cap = window.Capacitor;
+        return andShould(navigator.userAgent, !!(cap && cap.isNativePlatform && cap.isNativePlatform()));
+    }
+
     T.add([
         // ── 환영 ────────────────────────────────────────────────────────
         {
             id: 'welcome', full: true, title: '환영',
             // 아이폰 사파리로 들어온 사람은 먼저 「홈 화면에 추가」를 권하는 화면부터(한 번 [그냥 보기]를 고르면 다시 묻지 않는다)
-            enter: function (ctx) { if (a2hsWanted() && !ctx.data.iosAsked) { ctx.goto('ios-ask'); return Promise.reject(new Error('아이폰 사파리 — 먼저 묻는 화면으로')); } },
+            enter: function (ctx) { if (a2hsWanted() && !ctx.data.iosAsked) { ctx.goto('ios-ask'); return Promise.reject(new Error('아이폰 사파리 — 먼저 묻는 화면으로')); }
+                // 아이폰인데 사파리가 아니면(크롬·카카오톡 안 브라우저 등) 「사파리로 열어 주세요」부터
+                if (iosOtherWanted() && !ctx.data.iosAsked) { ctx.goto('ios-other'); return Promise.reject(new Error('아이폰 다른 브라우저 — 먼저 알리는 화면으로')); }
+                // 안드로이드 웹으로 들어온 사람은 먼저 앱을 권하는 화면부터(한 번 [그냥 보기]를 고르면 다시 묻지 않는다)
+                if (andWanted() && !ctx.data.andAsked) { ctx.goto('and-ask'); return Promise.reject(new Error('안드로이드 웹 — 먼저 묻는 화면으로')); } },
             render: function (root, ctx) {
                 var back = isReturning();
                 var items = [
@@ -572,10 +633,60 @@
                     if (a === 'close') ctx.stop(); else if (a === 'prev') ctx.goto('ios-a2hs');
                 };
             }
+        },
+        // ── 아이폰인데 사파리가 아닌 곳(크롬·카카오톡 안 브라우저 등) — 사파리로 열라고 알리고, [그냥 보기]면 평소대로 ──
+        {
+            id: 'ios-other', full: true, title: '아이폰 다른 브라우저', skipOnPrev: true, noSave: true,
+            enter: function (ctx) { if (!iosOtherWanted()) { ctx.goto('tide-tab'); return Promise.reject(new Error('아이폰 다른 브라우저 안내 대상이 아님')); } },
+            render: function (root, ctx) {
+                root.innerHTML = '<div class="sgt-card"><span style="font-size:.8rem;font-weight:700;color:#93c5fd">아이폰 사용자 안내</span>' +
+                    '<h1>아이폰에서는<br>사파리로 열어 주세요</h1>' +
+                    '<p>지금 여신 곳(크롬·네이버·다음·카카오톡 등)에서는 <b style="color:#fde68a">특보 알림을 받아 볼 수 없어요.</b> <b style="color:#fff">사파리</b>에서 아래 주소로 접속하면 알림까지 쓰는 방법을 안내해 드립니다.</p>' +
+                    // 주소 상자 — 누르면 복사된다(사용자 2026-12-12 「저 주소를 누르면 바로 복사되는거야 ?」 → 「시안대로 만들자.」)
+                    '<button id="sgt-addr" data-a="copy" style="display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;box-sizing:border-box;font:inherit;text-align:left;padding:13px 14px;border-radius:12px;background:#0f1729;border:1px solid rgba(147,197,253,.45);color:#fff">' +
+                    '<span style="font-weight:700;word-break:break-all;pointer-events:none;user-select:all;-webkit-user-select:all">' + location.host + '</span>' +
+                    '<span id="sgt-addr-st" style="flex:0 0 auto;font-size:.8rem;font-weight:700;color:#93c5fd;pointer-events:none"><i class="fa-regular fa-copy" aria-hidden="true" style="margin-right:5px"></i>눌러서 복사</span></button>' +
+                    '<span id="sgt-addr-msg" style="display:none;font-size:.8rem;line-height:1.5;text-align:center"></span>' +
+                    '<button class="sgt-big ghost" data-a="just">그냥 보기</button></div>';
+                var copied = function (ok) {
+                    var box = root.querySelector('#sgt-addr'), st = root.querySelector('#sgt-addr-st'), msg = root.querySelector('#sgt-addr-msg');
+                    if (!box || !st || !msg) return;                       // 그 사이 다른 화면으로 넘어갔다
+                    var c = ok ? '#86efac' : '#fde68a';
+                    box.style.borderColor = c; st.style.color = c; msg.style.color = c; msg.style.display = 'block';
+                    st.innerHTML = ok ? '<i class="fa-solid fa-check" aria-hidden="true" style="margin-right:5px"></i>복사됨' : '복사 안 됨';
+                    msg.innerHTML = ok ? '주소를 복사했어요.<br>사파리를 열어 주소 칸에 붙여 넣어 주세요.' : '복사가 되지 않았어요.<br>주소를 직접 적어 사파리에서 열어 주세요.';
+                };
+                root.onclick = function (e) {
+                    var a = e.target && e.target.getAttribute && e.target.getAttribute('data-a');
+                    if (a === 'just') { ctx.data.iosAsked = true; ctx.goto('welcome'); }
+                    else if (a === 'copy') copyText(location.origin).then(function () { copied(true); }, function (err) { console.warn('[튜토리얼] 주소 복사 실패', err); copied(false); });
+                };
+            }
+        },
+        // ── 안드로이드 웹 접속자 (사용자 지시 2026-12-12 「안드로이드 웹으로 접속했을 때 화면도 별도로 만들어보자 … SEA:GNAL 앱을 사용해보세요.
+        //    특보 실시간 알림 등 더 많은 기능을 제공한다고 써주고 앱 다운로드 하기 버튼(구글 플레이스토어 연결)과 그냥 보기로 하고,
+        //    그냥 보기 한 경우 특보 푸시 알림 설정 그 부분은 빠져야 할 거야」) ──
+        // welcome 대신 먼저 나온다. [그냥 보기] → 평소 튜토리얼. 푸시 글은 브라우저 접속자에게 원래 안 나온다(ZoneSetupApi.pushOn).
+        {
+            id: 'and-ask', full: true, title: '안드로이드 웹', skipOnPrev: true, noSave: true,
+            enter: function (ctx) { if (!andWanted()) { ctx.goto('tide-tab'); return Promise.reject(new Error('안드로이드 웹 안내 대상이 아님')); } },
+            render: function (root, ctx) {
+                root.innerHTML = '<div class="sgt-card"><span style="font-size:.8rem;font-weight:700;color:#93c5fd">안드로이드 사용자 안내</span>' +
+                    '<h1>안드로이드 웹으로<br>접속하셨나요?</h1>' +
+                    '<p><b style="color:#fff">SEA:GNAL 앱을 사용해 보세요.</b> <b style="color:#fde68a">특보 실시간 알림</b> 등 더 많은 기능을 제공합니다.</p>' +
+                    '<a class="sgt-big" data-a="store" href="' + ANDROID_APP_URL + '" target="_blank" rel="noopener" style="display:block;text-align:center;text-decoration:none;box-sizing:border-box">' +
+                    '<i class="fa-brands fa-google-play" aria-hidden="true" style="margin-right:8px"></i>앱 다운로드 하기</a>' +
+                    '<button class="sgt-big ghost" data-a="just">그냥 보기</button></div>';
+                root.onclick = function (e) {
+                    var a = e.target && e.target.getAttribute && e.target.getAttribute('data-a');
+                    if (a === 'just') { ctx.data.andAsked = true; ctx.goto('welcome'); }
+                };
+            }
         }
     ]);
 
     // 시험·점검용 손잡이
-    T._a2hs = { on: A2HS_ON, should: a2hsShould };
+    T._a2hs = { on: A2HS_ON, should: a2hsShould, other: iosOtherShould };
+    T._andApp = { should: andShould, url: ANDROID_APP_URL };
     T._zone = { picked: function () { return pickedNames(); }, pick: function (n, stage) { _picked[n] = stage || 0; }, searchPlace: searchPlace };
 })();

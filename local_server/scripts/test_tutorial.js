@@ -164,6 +164,20 @@ const settle = () => new Promise(r => setImmediate(r));
         check('아이폰 사파리 갈림 세 화면(묻기 → 추가 방법 → 홈 화면 아이콘으로 열라)이 관심해역 뒤·조석 앞에 있다',
             T.indexOf('zone-done') < T.indexOf('ios-ask') && T.indexOf('ios-ask') < T.indexOf('ios-a2hs') &&
             T.indexOf('ios-a2hs') < T.indexOf('ios-go') && T.indexOf('ios-go') < T.indexOf('tide-tab'));
+        check('「사파리로 열어 주세요」 대상: 아이폰 크롬 · 카카오톡 안 / 제외: 사파리 · 홈 화면 아이콘 · 앱 · 안드로이드',
+            H.other(IP('17_4') + 'CriOS/125.0 Mobile/15E148 Safari/604.1', false, false) === true && H.other(IP('17_4') + 'Mobile/15E148 KAKAOTALK 10.8', false, false) === true &&
+            H.other(SAF, false, false) === false && H.other(IP('17_4') + 'CriOS/125.0 Mobile/15E148 Safari/604.1', true, false) === false &&
+            H.other(IP('17_4') + 'Mobile/15E148 KAKAOTALK 10.8', false, true) === false &&
+            H.other('Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/125 Mobile Safari/537.36', false, false) === false && T.indexOf('ios-other') > 0);
+        check('「사파리로 열어 주세요」 대상: 아이폰 네이버 앱 · 다음 앱',
+            H.other(IP('17_4') + 'Mobile/15E148 Safari/604.1 NAVER(inapp; search; 2000; 12.5.3; 15PRO)', false, false) === true &&
+            H.other(IP('17_4') + 'Mobile/15E148 DaumApps/9.5.0 DaumDevice/mobile', false, false) === true);
+        // 안드로이드 웹 접속자에게 앱을 권하는 화면
+        const AND = 'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/125 Mobile Safari/537.36';
+        check('앱 권유 대상: 안드로이드 웹 · 제외: 앱 안 · 아이폰 · PC', T._andApp.should(AND, false) === true && T._andApp.should(AND, true) === false &&
+            T._andApp.should(SAF, false) === false && T._andApp.should('Mozilla/5.0 (Windows NT 10.0) AppleWebKit/537.36 Chrome/125 Safari/537.36', false) === false);
+        check('앱 권유 화면이 있고 구글 플레이의 우리 앱을 가리킨다', T.indexOf('and-ask') > T.indexOf('zone-done') && T.indexOf('and-ask') < T.indexOf('tide-tab') &&
+            T._andApp.url === 'https://play.google.com/store/apps/details?id=com.seagnal.app');
         const missing = ids.filter(id => T.indexOf(id) < 0);
         check('적힌 단계가 모두 등록된다(' + ids.length + '개)', ids.length >= 40 && missing.length === 0, missing);
         const gotos = [...new Set((src.match(/goto\('([a-z0-9-]+)'\)/g) || []).map(s => s.slice(6, -2)))];
