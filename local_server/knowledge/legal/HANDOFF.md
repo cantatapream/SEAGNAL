@@ -1548,6 +1548,10 @@ reach_eval 20→**18** · xref 0. **기준선은 하나도 건드리지 않았�
 ## 작업 로그 (append-only · 최신이 위)
 > 형식: `### [YYYY-MM-DD HH:MM KST] 🟢착수 / ✅완료 — 제목` + 무엇을·어떻게·진행률·다음.
 
+### [2026-12-12 04:06 KST] ✅완료 — PC 화면(왼쪽 막대+탭 11개) 운영 저장소 반영 — 사용자 묶음 _서버반영_묶음_20261212
+브랜치 claude/sweet-fermi-ieqgzg, 커밋까지(배포·main 합치기는 사용자). 순서: e5adfbd8 본선 743건 합침+옛 11월 PC 화면 걷어냄 → 8c2b63ef A-1 PC 화면(pc-layout 26파일·index2 줄·고리 11개; patch 9개 그대로, marine_forecast.js·ocean_warn_active3.js 는 손으로; #pctyphoon 미리보기 뺌) → cf7fd4c7 A-2 조석 켜도 배경 그대로·갯벌 전국 보기+누르면 확대 → edc5e1a5 B-1 갯벌 확대 잠금 없앰(표출 줌 아래에서는 받지도 그리지도 않음) → 8a77174e B-2 GET /api/buoy-history(72시간) → 시험 손질 커밋. 새 시험 test_pc_layout_ui 8/0 · test_tide_field_floor 8/0 · test_buoy_history 8/0. 휴대폰 0 영향: origin/main 과 나란히 띄워 요소 자리·화소 차이 0. verify_all exit 1 — 실패는 V4 시뮬레이션·서버 스모크(서버 미기동)와, A-2 때문에 준비 단계가 낡은 test_life_safety_tab_keep 12번(고쳐서 25/0). 고치지 않고 사용자에게 알린 것: B-3 CCTV 중계(같은 조각은 한 번 받아 나눔·캐시 64MB·동시 32·사람별 상한 없음; 부산 둘째 카메라는 중계 허용 목록에 첫째만 들어가 늘 404; PC 상황실은 cctv-report 를 안 보냄) · B-4 옛 history 칸(관리자 processed-reports 와 report_alert_processor 가 아직 읽음, 화면은 안 씀) · B-7 흠(로고 오류는 재현 안 됨, 갯벌 지점 창은 390 폭에서 69px 삐져나옴 재현 등). 확인 못 한 것: 실제 기기·앱, fly 기계의 실제 CPU·메모리·전송량(도구 없음), KBS 화면, 예비특보만/연안만 특보 해역(지금 없음), 태풍 둘(지금 없음), 즐겨찾기 노란 말풍선, 임의 해점 물때. 다음: 사용자 답(상한 숫자·부산 둘째·history·B-7) 대기. 묶음 폴더는 저장소 맨 위에 남아 있으나 .git/info/exclude 로 커밋에서 뺐다.
+
+
 ### [2026-12-12 02:58 KST] 🟢착수 — PC 화면(왼쪽 막대+탭 11개) 운영 저장소 반영 — 사용자 묶음 _서버반영_묶음_20261212
 사용자가 체험판에서 만든 PC 화면을 운영 코드에 넣는다. A-1 pc-layout 복사+index2 줄+앱 파일 고리 13개(patch, marine_forecast.js 는 손으로) / A-2 조석 켜도 바탕 그대로·갯벌 전국 보기+누르면 확대 / B-1 갯벌 확대 잠금 풀기 / B-2 기상부이 72시간 이력 API / B-3~B-7 확인·보고만. 묶음마다 따로 커밋, 묶음 폴더 자체는 커밋하지 않음. 배포·main 합치기는 사용자가 함. 먼저 가지를 origin/main(743건)에 맞추고 옛 11월 PC 화면은 걷어 냄(e5adfbd8).
 
