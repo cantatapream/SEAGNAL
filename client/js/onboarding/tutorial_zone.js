@@ -542,12 +542,33 @@
         return 'push-skip';
     };
 
-    // 첫 실행이면 첫 화면(스플래시)이 사라진 뒤 저절로 연다. 0.5초마다 보다가 30초가 지나도 안 사라지면 그만둔다
-    // (없으면: 첫 화면이 안 걷히는 오류 상태에서 끝없이 돈다 — 그때는 알림 허용을 다음 실행의 원래 창이 묻는다).
-    if (_firstRun) {
-        var _frTries = 0, _frTimer = setInterval(function () {
-            if (!document.getElementById('splash-screen')) { clearInterval(_frTimer); if (!T.isActive()) T.start({ fresh: true, firstRun: true }); }
-            else if (++_frTries >= 60) clearInterval(_frTimer);
+    /**
+     * 「기기마다 한 번, 튜토리얼을 저절로 연다」 — 새로 설치한 사람뿐 아니라 쓰던 사람·브라우저 접속자에게도(2026-12-13).
+     * 대상: 첫 실행(_firstRun)이거나, 튜토리얼을 연 적도(진행 기록) 저절로 뜬 적도(AUTO_KEY) 없는 기기.
+     * 언제: 첫 화면(스플래시)이 걷히고 다른 안내 창(업데이트·점검·설문 등 PopupStack 에 오른 것)이 없는 채로 5초가 이어졌을 때
+     *       (설문·공지 창은 첫 화면이 걷히고 3초쯤 뒤에 뜬다 — engagement/survey_user.js initSurveyCheck. 그보다 먼저 열면 그 창이 튜토리얼 위에 겹친다).
+     *       60초 안에 그런 때가 안 오면 이번 실행에서는 열지 않는다 — 표시를 안 남기므로 다음 실행에서 다시 본다
+     *       (없으면: 다른 창을 한참 보다 닫는 순간 느닷없이 튜토리얼이 덮는다).
+     * 한 번 열면 표시(AUTO_KEY)를 남겨 다시는 저절로 열지 않는다 — 다시 보려면 설정 창의 [튜토리얼 다시하기].
+     * 쓰던 사람은 firstRun 이 아니므로 닫을 때 붙잡지 않는다(push-skip 은 새 설치만).
+     * [연계] → T.start / ← 이 파일이 읽힐 때 · PopupStack(js/core/backbutton.js) · #splash-screen(index2.html)
+     * [왜] 사용자 원문(2026-12-13): 「기존사용자에게도 저절로 뜨게 해야하지 않을까 ?」 ·
+     *      「아이폰은 아직 공지하지 않아서 그 방법을 사람들이 모를거고, 브라우져로 오는 사람들에게까지 반영하고자해. 트리거를 제거해보자 이제」
+     */
+    var AUTO_KEY = 'seagnal_tutorial_auto_v1';
+    var _autoRun = _firstRun || (function () {
+        try { var sv = T.saved(); return !sv.step && !sv.done && !localStorage.getItem(AUTO_KEY); } catch (e) { return false; }
+    })();
+    if (_autoRun) {
+        var _auTries = 0, _auCalm = 0, _auTimer = setInterval(function () {
+            if (T.isActive()) { clearInterval(_auTimer); return; }            // 그 사이 사용자가 직접 열었다
+            var busy = !!document.getElementById('splash-screen') || !!(window.PopupStack && !window.PopupStack.isEmpty());
+            _auCalm = busy ? 0 : _auCalm + 1;
+            if (_auCalm >= 10) {
+                clearInterval(_auTimer);
+                try { localStorage.setItem(AUTO_KEY, '1'); } catch (e) { /* 저장소가 막힌 기기 — 실행마다 다시 뜰 수 있다 */ }
+                T.start({ fresh: true, firstRun: _firstRun });
+            } else if (++_auTries >= 120) clearInterval(_auTimer);
         }, 500);
     }
 
@@ -961,6 +982,6 @@
     // 시험·점검용 손잡이
     T._a2hs = { on: A2HS_ON, should: a2hsShould, other: iosOtherShould };
     T._andApp = { should: andShould, url: ANDROID_APP_URL };
-    T._push.on = FIRST_RUN_ON; T._push.firstRun = _firstRun; T._push.norm = pushNorm;
+    T._push.on = FIRST_RUN_ON; T._push.firstRun = _firstRun; T._push.autoRun = _autoRun; T._push.norm = pushNorm;
     T._zone = { picked: function () { return pickedNames(); }, pick: function (n, stage) { _picked[n] = stage || 0; }, searchPlace: searchPlace };
 })();
