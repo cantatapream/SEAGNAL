@@ -133,6 +133,10 @@ function load(fetchImpl) {
         const ho = P.cmpHtml({ compare: { says: '해제 예정 → 11일 오전(09시~12시)', verdict: 'same', rows: [{ unit: 'A', now: '풍랑주의보 발효 중 · 해제 예정 11일 오전(09시~12시)', same: true }, { unit: 'B', now: '풍랑주의보 발효 중 · 해제 예정 12일 밤(21시~24시)', same: null, other: true }, { unit: 'C', now: '특보 없음', same: null }] }, units: [] });
         ok('다른 건이 맡은 구역은 「다른 건」으로 적는다(「다름」이 아니다) · 견줄 것이 없는 구역의 「—」와 따로 묶인다', />다른 건<\/span>/.test(ho) && !/>다름</.test(ho) && (ho.match(/class="mk n"/g) || []).length === 2 && />—<\/span>/.test(ho), ho);
         ok('서버가 other 를 안 주는 종전 자료는 종전대로 「—」', !/다른 건/.test(P.cmpHtml({ compare: cmp('none', null), units })));
+        // 통보문 문장이 말하지 않은 구역(rows[].outside) — 사용자 2026-12-11(강원청 제12-30호 「이거 제대로 반영된건가?」): 묶음 이름 「동해중부앞바다」 문장에서 먼바다까지 「다름」으로 나왔다
+        const hx = P.cmpHtml({ compare: { says: '해제 예정 → 오늘(11일) 13시', verdict: 'same', rows: [{ unit: 'A', now: '풍랑주의보 발효 중 · 해제 예정 2026년 12월 11일 13시 00분', same: true }, { unit: 'B', now: '풍랑주의보 발효 중 · 해제 예정 12일 밤(21시~24시)', same: null, outside: true }, { unit: 'C', now: '풍랑주의보 발효 중 · 해제 예정 12일 밤(21시~24시)', same: null, other: true }, { unit: 'D', now: '특보 없음', same: null }] }, units: [] });
+        ok('문장이 말하지 않은 구역은 「견주지 않음」으로 적고 지금 상태를 그대로 보인다(「다름」이 아니다) · 「다른 건」「—」와 따로 묶인다', />견주지 않음<\/span><span[^>]*><b>풍랑주의보 발효 중 · 해제 예정 12일 밤\(21시~24시\)<\/b><small>B</.test(hx) && />다른 건<\/span>/.test(hx) && />—<\/span>/.test(hx) && !/>다름</.test(hx) && (hx.match(/class="mk n"/g) || []).length === 3, hx);
+        ok('서버가 outside 를 안 주는 종전 자료에는 「견주지 않음」이 없다', !/견주지 않음/.test(ho) && !/견주지 않음/.test(P.cmpHtml({ compare: cmp('none', null), units })));
         ok('서버가 비교 값을 안 주면 칸을 그리지 않는다 · HTML 이스케이프', P.cmpHtml({ units }) === '' && !/<script/.test(P.cmpHtml({ compare: { says: '<script>', verdict: 'diff', rows: [{ unit: '<script>', now: '<script>', same: false }] }, units: [] })));
         const item = { key: 'k', office: '부산청', ho: '제12-20호', inMs: 0, 종류: '해제예고변경', 해역표현: '남해동부앞바다', 근거문장: '문장', 까닭: 'c', state: '결정 대기', units: [], suggest: [] };
         const dh = P.detailHtml({ item, sections: [], units, compare: cmp('same', true) }, {});

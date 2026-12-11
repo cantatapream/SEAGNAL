@@ -53,9 +53,14 @@ const PERIOD_WORDS = ['늦은오후', '새벽', '아침', '오전', '낮', '오�
  *     whenOf('8일 새벽(03~06시)')   → { day:8, hours:'3-6', word:'새벽' }      ← 참고사항이 흔히 쓰는 짧은 꼴
  *     whenOf('내일 밤(21~24시)', 12월 7일 16시) → { day:8, hours:'21-24', word:'밤' }   ← 날짜 없이 적은 꼴은 통보문 입력 날로 센다
  *     whenOf('내일(29일) 새벽', …)   → { day:29, hours:null, word:'새벽' }      ← 숫자 날짜가 있으면 그것을 쓴다
+ *     whenOf('11월 30일 늦은 오후', 2024-11-29 16시) → { day:30, hours:null, word:'늦은오후' } · whenOf('7일(목) 오전(09~12시)', 2024-11-05 16시) → { day:7, hours:'9-12', word:'오전' }
+ *       ← 날에 붙은 달·요일은 **그 통보문 무렵의 실제 달력과 맞을 때만** 뗀다(사용자 2026-12-11 「추천대로 하자」 — design §11.11).
+ *         통보문 입력 날부터 처음 오는 「D일」의 달·요일과 견준다(12월 20일 통보문의 「1월 8일」은 맞고, 12월 7일 통보문의 「1월 8일」은 안 맞는다 — 처음 오는 8일은 12월 8일).
+ *         안 맞거나, 함께 적힌 오늘·내일·모레가 그 날이 아니거나, 입력 시각을 모르면 종전대로 null.
+ *         없으면: 3년 치 참고사항의 해제 예고 문장 83개 재현에서 앱과 같은 시각인데 이 꼴이라 「결정 대기」 + 관리자 푸시가 된 것이 8건이었다.
  * null 이 되는 것(독립 검토 2026-12-08 이 재현 — 전부 「같다」로 잘못 접히던 꼴):
  *   · 날이 둘(「8일 밤에서 9일」「내일부터 모레까지」) · 시간대 낱말이 둘(「새벽에서 오전」) · 시 범위가 둘
- *   · 남는 글자 — 정확한 시각(「오후(15시)」「15:00」) · 꼬리말(「새벽 이후」「새벽부터」「새벽까지」) · 달(「1월 8일」)
+ *   · 남는 글자 — 정확한 시각(「오후(15시)」「15:00」) · 꼬리말(「새벽 이후」「새벽부터」「새벽까지」) · 달력과 안 맞는 달·요일(12월 초의 「1월 8일」 · 목요일이 아닌 「7일(목)」)
  *   · 날짜 없는 「오늘·내일」인데 통보문 입력이 23:50~00:59 — 없으면: 자정에 발표되는 통보문은 「오늘」을 전날 기준으로도 당일 기준으로도 적어
  *     (22개월 통보문의 「오늘·내일(N일)」 59회 가운데 입력 날 기준 34 · 아님 25 — 그 밖 시간은 646회 가운데 643회가 입력 날 기준)
  *     한쪽으로 세면 실제로 바뀐 해제 예고가 「이미 반영됨」으로 접혀 관리자 알림이 안 간다.
@@ -76,7 +81,17 @@ function whenOf(text, baseMs) {
     }
     const ranges = [...s.matchAll(RANGE)];
     if (ranges.length > 1) return null;
-    let left = s.replace(RANGE, '').replace(/\(\d{1,2}일\)|\d{1,2}일/g, '').replace(REL, ''); const words = [];
+    let left = s.replace(RANGE, '');
+    // 날에 붙은 달(「11월30일」)·요일(「7일(목)」) — 실제 달력과 맞을 때만 뗀다. 안 맞으면 그 글자가 남아 아래에서 null 이 된다.
+    //   달력 날짜 = 통보문 입력 날부터 처음 오는 「D일」(해제 예고는 앞날이다 — 어제부터 찾으면 12월 2일 통보문의 「12월 1일」이 맞는 것으로 읽힌다).
+    //   「모레(12월 1일)」처럼 오늘·내일·모레가 함께 있으면 그 날도 같아야 한다(독립 검토 2026-12-11: 달·요일만 맞으면 「모레(11월 30일(일))」(모레는 5일)이 같다고 접혔다).
+    const mons = [...new Set([...s.matchAll(/(?<!\d)(\d{1,2})월\d{1,2}일/g)].map((m) => +m[1]))], wds = [...new Set([...s.matchAll(/\d{1,2}일\(([월화수목금토일])\)/g)].map((m) => m[1]))];
+    if ((mons.length || wds.length) && days.length && baseMs > 0 && mons.length <= 1 && wds.length <= 1) {
+        const at = (k) => new Date(baseMs + 9 * 3600e3 + k * 86400e3); let d = null; for (let k = 0; k <= 31 && !d; k++) if (at(k).getUTCDate() === day) d = at(k);
+        const relOk = !rels.length || at(DAY_WORDS[rels[0]]).toISOString().slice(0, 10) === (d && d.toISOString().slice(0, 10));
+        if (d && relOk && (!mons.length || d.getUTCMonth() + 1 === mons[0]) && (!wds.length || '일월화수목금토'[d.getUTCDay()] === wds[0])) left = left.replace(/(?<!\d)\d{1,2}월(?=\d{1,2}일)/g, '').replace(/(\d{1,2}일)\([월화수목금토일]\)/g, '$1');
+    }
+    left = left.replace(/\(\d{1,2}일\)|\d{1,2}일/g, '').replace(REL, ''); const words = [];
     for (const p of PERIOD_WORDS) if (left.includes(p)) { words.push(p); left = left.split(p).join(''); }
     if (words.length > 1 || left) return null;
     return { day, hours: ranges.length ? `${+ranges[0][1]}-${+ranges[0][2] === 0 ? 24 : +ranges[0][2]}` : null, word: words[0] || null };
@@ -98,6 +113,33 @@ function sameWhen(clr, text, baseMs) {
     if (!a || !b || a.day !== b.day) return false;
     if (b.hours) return a.hours === b.hours;
     return !!b.word && a.word === b.word;
+}
+
+/**
+ * 「오늘(11일) 13시」「13시 10분」「29일 06시 40분」처럼 **정확한 시각만** 적은 글자를 실제 시각(ms)으로 바꾼다. 그 밖의 글자가 하나라도 있으면 null.
+ * 사용자 2026-12-11 「이거 제대로 반영된건가?」(강원청 제12-30호): 참고사항 「오늘(11일) 13시에 해제」와 앱의 「2026년 12월 11일 13시 00분」이 같은 시각인데
+ *   글자가 달라 「다름」으로 알렸다(push.timeKey 는 두 글자를 서로 다른 열쇠로 만들고, whenOf 는 정확한 시각을 읽지 않는다).
+ * 예: exactMs('오늘(11일) 13시', 12월 11일 11:02) → 12월 11일 13:00 · exactMs('13시 10분', 12월 11일 11:02) → 12월 11일 13:10
+ *     exactMs('29일 06시 40분', 10월 29일 06:44) → 10월 29일 06:40(입력 몇 분 앞) · exactMs('11일 밤', …) → null · exactMs('13시경', …) → null
+ * 읽는 법(통보문 3년 치 2024~2026 의 「N시를 기해 해제」 93구절이 전부 이 세 꼴 — design.md §11.9):
+ *   · 숫자 날짜(「11일」「오늘(11일)」「12월 11일」)가 있으면 입력 날의 하루 앞 ~ 열흘 뒤 가운데 그 날짜인 날(한 달은 28일 이상이라 하나뿐이다).
+ *   · 「오늘·내일·모레」만 있으면 입력 날에서 센다 — 입력이 23:50~00:59 면 null(whenOf 와 같은 까닭: 자정 무렵의 「오늘」은 어느 날인지 정할 수 없다).
+ *   · 날짜가 없으면(「13시」) 입력 1시간 앞 ~ 23시간 뒤 가운데 그 시·분인 때. 없으면: 날짜 없는 「13시」가 다른 날 13시와도 같다고 읽힌다
+ *     (3년 치 해제 항목 3,137개의 해제 시각은 전부 입력 11분 앞 ~ 4시간 1분 뒤였다 — 통보문이 해제 시각 몇 분 뒤에 입력되는 일이 119번).
+ * @param {string} text  @param {number} baseMs 그 통보문의 입력 시각  @returns {number|null}
+ * [연계] ← sameClr(이 파일) · test_bulletin_admin_decide
+ */
+function exactMs(text, baseMs) {
+    const m = /^(?:(오늘|내일|모레)(?:\((\d{1,2})일\))?|(?:(\d{1,2})월)?(\d{1,2})일(?:\([월화수목금토일]\))?)?(\d{1,2})시(?:(\d{1,2})분)?$/.exec(norm(text));
+    if (!m || !(baseMs > 0)) return null;
+    const h = +m[5], mi = +(m[6] || 0), D = m[2] || m[4]; if (h > 24 || mi > 59) return null;
+    const kst = (ms) => new Date(ms + 9 * 3600e3), at = (d) => Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), h - 9, mi);
+    if (D) {
+        for (let k = -1; k <= 10; k++) { const d = kst(baseMs + k * 86400e3); if (d.getUTCDate() === +D && (!m[3] || d.getUTCMonth() + 1 === +m[3])) return at(d); }
+        return null;
+    }
+    if (m[1]) { const t = kst(baseMs), min = t.getUTCHours() * 60 + t.getUTCMinutes(); return min < 60 || min >= 23 * 60 + 50 ? null : at(kst(baseMs + DAY_WORDS[m[1]] * 86400e3)); }
+    const t = at(kst(baseMs)); return t < baseMs - 3600e3 ? t + 86400e3 : t;
 }
 
 let _oz = null;
@@ -141,6 +183,26 @@ function createDecide({ file = FILE, watch = require('./bulletin_watch'), ai = r
         const guess = ps.length > 0;
         return { guess, units: (guess ? ps : own).flatMap((p) => [p, ...LC.childrenOf(p)]) };
     }
+    /**
+     * 글에 적힌 바다 이름을 낱말마다 풀어 본다 — 큰 해역 이름 그대로뿐 아니라 묶음 이름·줄인 이름(「동해중부앞바다」「동해중부먼바다」)도.
+     * 바다 낱말(앞바다·먼바다·해상·평수구역·연안바다)로 끝나는 낱말을 규칙 풀이(resolveZones)에 넣는다. 앞에 붙은 다른 글자는 한 글자씩 떼며 본다(bulletin_ai_live 의 구역 판독 검사와 같은 방법).
+     * 예: seaNames('동해중부앞바다와 동해중부먼바다의 풍랑특보는 오늘(11일) 13시에 해제', '강원청')
+     *     → { parents:['강원북부앞바다','강원중부앞바다','강원남부앞바다','동해중부안쪽먼바다','동해중부바깥먼바다'], unknown:[] }
+     *     seaNames('동해남부남쪽해상의 풍랑특보는 …', '부산청') → { parents:[], unknown:['동해남부남쪽해상'] }   ← 바다 이름 같은데 풀지 못한 낱말
+     * 「해상」「먼바다」처럼 바다 낱말만 있는 낱말(「해상 안전에 유의」)은 이름이 아니라 세지 않는다.
+     * @param {string} text  @param {string} office  @returns {{parents:string[], unknown:string[]}}
+     * [연계] ← items(it.outside — 문장이 자기 구역 밖의 바다도 말하는지)
+     */
+    function seaNames(text, office) {
+        const parents = new Set(), unknown = [];
+        for (const m of String(text || '').matchAll(/([가-힣·.]*)(앞바다|먼바다|전해상|해상|평수구역|연안바다)/g)) {
+            if (!m[1]) continue;
+            const tk = norm(m[0]); let z = null;
+            for (let i = 0; i + 3 < tk.length && !(z && z.length); i++) { try { z = trial.resolveZones(tk.slice(i), { office }); } catch (e) { z = null; } }
+            if (z && z.length) for (const x of z) parents.add(parentOf(x) || x); else unknown.push(tk);
+        }
+        return { parents: [...parents], unknown };
+    }
     /** 단위의 지금 상태를 한 줄로. 예: '풍랑주의보 발효 중 · 해제 예정 30일 밤(21시~24시)' */
     function describe(z, ms) {
         if (!z) return '특보 없음';
@@ -158,10 +220,12 @@ function createDecide({ file = FILE, watch = require('./bulletin_watch'), ai = r
     /**
      * 그 구역의 지금 해제 예정이 통보문이 말한 시각(시간_후)과 같은가 — 같으면 앱은 이미 통보문대로다.
      * AI 가 「16일 밤」처럼 괄호 없이 적어도(통보문은 「16일 밤(18시~24시)」) · 글자 꼴만 다른 같은 시간대(「(03~06시)」「내일 밤(21~24시)」 — sameWhen, 2026-12-08)도 같다고 본다.
+     * 앱이 정확한 해제 시각(z.relMs)을 쥐고 있고 AI 글자도 정확한 시각이면 실제 시각으로 견준다(「오늘(11일) 13시」 = 「2026년 12월 11일 13시 00분」 — exactMs, 2026-12-11).
      * 예비취소와 시각이 없는 건은 견줄 것이 없어 false.
      * [연계] ← items(「이미 반영됨」) · compareOf
      */
-    const sameClr = (it, z) => it.종류 !== '예비취소' && !!it.시간_후 && (push.timeKey(z.clr) === push.timeKey(it.시간_후) || (norm(it.시간_후).length >= 3 && norm(z.clr).startsWith(norm(it.시간_후))) || sameWhen(z.clr, it.시간_후, it.inMs));
+    const sameClr = (it, z) => it.종류 !== '예비취소' && !!it.시간_후 && (push.timeKey(z.clr) === push.timeKey(it.시간_후) || (norm(it.시간_후).length >= 3 && norm(z.clr).startsWith(norm(it.시간_후))) || sameWhen(z.clr, it.시간_후, it.inMs)
+        || (z.relMs > 0 && exactMs(it.시간_후, it.inMs) === z.relMs));
     /**
      * 화면 맨 위 비교 칸의 자료 — 통보문이 말하는 것 · 구역별 지금 앱 상태 · 같은지.
      * 사용자 2026-12-08: 「지금 앱이 통보문 기준으로 어떻게 반영되어 있는데 지금 어떤 부분이 문제가 있다라고 나에게 이야기하는구나 라고 판단할 수 있잖아」
@@ -169,14 +233,15 @@ function createDecide({ file = FILE, watch = require('./bulletin_watch'), ai = r
      *     → { says:'해제 예정 → 8일 새벽(03~06시)', was:null(바뀌기 전 시각 — AI 가 읽었을 때만), rows:[{ unit:'남해동부앞바다', now:'풍랑주의보 발효 중 · 해제 예정 8일 새벽(03시~06시)', same:true }], verdict:'same' }
      * rows[].same: true 같다 · false 다르다 · null 견줄 것이 없다(그 구역에 이 통보문으로 손댈 특보가 없다 — 건 상태 판정에서도 빠지는 구역).
      * rows[].other: true = 같은 통보문의 다른 건이 맡은 구역(it.others — claimOf) · 이 건은 견주지 않는다(same:null). 화면은 「다른 건」으로 적는다.
+     * rows[].outside: true = 문장이 말하지 않은 구역(it.outside — items) · 견주지 않는다(same:null). 화면은 「견주지 않음」으로 적는다.
      * verdict: 'same' 견줄 구역이 있고 전부 같다(= 건 상태 「이미 반영됨」과 같은 조건) · 'diff' 다른 구역이 있다 · 'none' 견줄 구역이 없다 · 'unknown' 자동 반영 종류가 아니라 기계가 견주지 않는다.
      * @param {object} it 건  @param {object} zones 지금 구역 상태  @param {number} ms 지금  @returns {{says:string, was:string|null, rows:Array, verdict:string}}
      * [연계] ← detail → 화면 admin_bulletin_decide.js cmpHtml · renderFoot(같으면 「조치 필요 없음」을 앞세운다)
      */
     function compareOf(it, zones, ms) {
         const says = it.종류 === '예비취소' ? '예비특보를 없앤다(취소)' : it.시간_후 ? `해제 예정 → ${it.시간_후}` : String(it.종류 || '');
-        const oth = new Set(it.others || []);
-        const rows = it.units.map((u) => { const z = zones[u], lv = it.auto && !oth.has(u) && isLive(it, z); const row = { unit: u, now: describe(z, ms), same: lv ? sameClr(it, z) : null }; if (oth.has(u)) row.other = true; return row; });
+        const oth = new Set(it.others || []), out = new Set(it.outside || []);
+        const rows = it.units.map((u) => { const z = zones[u], lv = it.auto && !oth.has(u) && !out.has(u) && isLive(it, z); const row = { unit: u, now: describe(z, ms), same: lv ? sameClr(it, z) : null }; if (oth.has(u)) row.other = true; else if (out.has(u)) row.outside = true; return row; });
         const cmp = rows.filter((r) => r.same !== null);
         return { says, was: it.종류 !== '예비취소' && it.시간_후 && it.시간_전 ? it.시간_전 : null, rows, verdict: !it.auto ? 'unknown' : !cmp.length ? 'none' : cmp.every((r) => r.same) ? 'same' : 'diff' };
     }
@@ -250,6 +315,16 @@ function createDecide({ file = FILE, watch = require('./bulletin_watch'), ai = r
                     const taken = new Set(claims.filter((c, j) => j !== ei && c.fam === famOf(e.종류)).flatMap((c) => c.units));
                     it.others = it.units.filter((u) => taken.has(u) && !it.suggest.includes(u));
                 } else it.others = [];
+                //   outside = 문장이 말하지 않은 구역 — 근거 문장에서 큰 해역 이름을 못 찾아 units 가 관서 전부로 넓어졌는데(rel.guess 가 false) 이 사건은 자기 구역을 풀었을 때, 그 밖의 구역.
+                //   사용자 2026-12-11(강원청 제12-30호): 「동해중부앞바다의 풍랑특보는 오늘(11일) 13시에 해제」 — 묶음 이름이라 namedParents 가 못 찾아 먼바다 다섯 곳(해제 예정 12일 밤)까지 「다름」으로 나왔다.
+                //   검사를 통과한 사건(판정 「후보」)만이다 — 「확인필요」 사건의 구역은 믿지 않는다(claimOf 머리말과 같은 까닭). 구역도 claimOf 와 같이 고른다(AI 구역 판독은 「통과」일 때만).
+                //   units 는 줄이지 않는다(관리자는 계속 고를 수 있고, 화면 비교 칸에 「견주지 않음」으로 보인다) — 판정에서만 뺀다.
+                //   문장이 자기 구역 밖의 바다도 말하면 빼지 않는다(종전대로 관서 전부) — 문장·해역 표현에 적힌 바다 이름(seaNames — 묶음 이름 포함)이 전부 자기 구역 안이고, 풀지 못한 바다 낱말이 없을 때만 뺀다.
+                //   없으면: 「동해중부앞바다와 동해중부먼바다의 풍랑특보는 13시에 해제」에서 AI 가 앞바다만 사건으로 내면 먼바다(앱은 12일 밤)가 조용히 「이미 반영됨」이 된다(독립 검토 2026-12-11 재현).
+                //   그래도 남는 것: 바다 이름 없이 다른 해역을 가리키는 글(「그 밖의 해역」)은 알아보지 못한다.
+                let trusted = !rel.guess && it.auto && e.판정 === '후보' ? ownUnits((e.구역판독 || {}).결과 === '통과' ? e : { zones: e.zones }).filter((u) => it.units.includes(u)) : [];
+                if (trusted.length) { const sea = seaNames(String(it.근거문장 || '') + '\n' + String(it.해역표현 || ''), it.office); if (sea.unknown.length || sea.parents.some((p) => it.units.includes(p) && !trusted.includes(p))) trusted = []; }
+                it.outside = trusted.length ? it.units.filter((u) => !trusted.includes(u)) : [];
                 const mine = recs.filter((r) => r.key === it.key);
                 const dec = mine.filter((r) => r.type === 'decide' && !undone.has(r.id)).pop();
                 if (dec) { it.state = '결정함'; it.decision = { id: dec.id, at: dec.at, action: dec.action, units: dec.units, timeMs: dec.timeMs || null, timeText: dec.timeText || null, applied: (st.adminApplied || []).filter((x) => x.id === dec.id) }; }
@@ -257,7 +332,7 @@ function createDecide({ file = FILE, watch = require('./bulletin_watch'), ai = r
                 else if (!it.auto) it.state = '참고';
                 else {
                     // 이 건이 아직 손댈 수 있는 상태가 남아 있나 — 예비취소는 예비(다가오는 예비 포함), 그 밖은 정식 특보. 그 상태의 근거가 이 통보문보다 새것이면 새 통보문이 정리한 것이다.
-                    const live = it.units.filter((u) => !it.others.includes(u)).map((u) => st.zones[u]).filter((z) => isLive(it, z));
+                    const live = it.units.filter((u) => !it.others.includes(u) && !it.outside.includes(u)).map((u) => st.zones[u]).filter((z) => isLive(it, z));
                     if (!live.length) it.state = '지나감';
                     else if (live.every((z) => sameClr(it, z))) it.state = '이미 반영됨';
                     else it.state = '결정 대기';
@@ -460,7 +535,7 @@ function createDecide({ file = FILE, watch = require('./bulletin_watch'), ai = r
 let real = null;
 const get = () => (real = real || createDecide());
 module.exports = {
-    FILE, AUTO, ACTIONS, BANDS, createDecide, whenOf, sameWhen,
+    FILE, AUTO, ACTIONS, BANDS, createDecide, whenOf, sameWhen, exactMs,
     active: (ms) => get().active(ms), items: () => get().items(), head: () => get().head(), detail: (k) => get().detail(k), preview: (p) => get().preview(p), apply: (p) => get().apply(p),
     dismiss: (k) => get().dismiss(k), undo: (id) => get().undo(id), notifyNew: () => get().notifyNew(),
 };

@@ -258,7 +258,8 @@ function showCctvPopup(data) {
                 `<img id="cctv-coast-img-${i}" class="cctv-coast-img" referrerpolicy="no-referrer"` +
                 ` alt="${data.name}${label}"` +
                 ` onerror="this.style.display='none';` +
-                    `var _e=document.getElementById('cctv-coast-err-${i}');if(_e)_e.style.display='flex';">` +
+                    `var _e=document.getElementById('cctv-coast-err-${i}');if(_e)_e.style.display='flex';` +
+                    `var _t=document.getElementById('cctv-coast-time-${i}');if(_t)_t.style.display='none';">` +
                 `<div id="cctv-coast-err-${i}" class="cctv-coast-err" style="display:none;">` +
                     `<i class="fa-solid fa-triangle-exclamation"></i>` +
                     `<span>이미지를 불러올 수 없습니다</span>` +
@@ -608,8 +609,11 @@ async function _initKhoaLive(provider, data, item) {
     // 지금 떠 있는 창이 이 지점일 때만 손댄다 — 창을 닫고 다른 기관(제주 등) 창을 열었는데 늦게 온 답이
     // 그 창의 영상 자리(같은 id="cctv-modal-video")를 바꾸던 문제(2026-12-09 독립 검토 재현).
     const mine = function () { return seq === _khoaLiveSeq && _currentCctvData === data; };
+    // 지도 아이콘도 따라 바꾼다 — 사진이면 액자, 영상이면 카메라(사용자 2026-12-11)
+    const mark = function (isPhoto) { if (typeof window.cctvMarkPhoto === 'function') window.cctvMarkPhoto(data.providerKey || 'seafog', data.cctvId, isPhoto); };
     const toPhoto = function () {
         if (!mine()) return;
+        mark(true);
         const video = document.getElementById('cctv-modal-video');
         const wrap = video && video.closest('.cctv-modal-video-wrap');
         if (!wrap) return;
@@ -627,6 +631,7 @@ async function _initKhoaLive(provider, data, item) {
     } else url = await _khoaLiveUrl(provider, item.khoaCode);
     if (!mine()) return;
     if (!url) { toPhoto(); return; }
+    mark(false);
     _initCctvHlsPlayer(url, null, toPhoto);
 }
 
@@ -690,7 +695,7 @@ async function _initKmaPhoto(provider, data) {
             return;
         }
         img.onload = function () { img.style.display = ''; msg.style.display = 'none'; };
-        img.onerror = function () { msg.innerHTML = '<i class="fa-solid fa-triangle-exclamation"></i><span>이미지를 불러올 수 없습니다</span>'; };
+        img.onerror = function () { msg.innerHTML = '<i class="fa-solid fa-triangle-exclamation"></i><span>이미지를 불러올 수 없습니다</span>'; _setPhotoTime(tm, NaN); };   // 사진이 없으면 시각 배지도 숨긴다(2026-12-11)
         img.src = _KMA_BASE + file;
         _setPhotoTime(tm, Date.parse(iso || ''));   // 사진 오른쪽 위 「3분 전 (00:49)」 — 연안침식과 같은 모양(2026-12-11)
     };
@@ -785,6 +790,7 @@ function _coastTick(provider, data, i) {
         const img = document.getElementById('cctv-coast-img-' + i), errEl = document.getElementById('cctv-coast-err-' + i);
         if (!img || img.dataset.blob) return;   // 한 번이라도 받았으면 마지막 사진을 그대로 둔다(잠깐의 끊김)
         img.style.display = 'none'; if (errEl) errEl.style.display = 'flex';
+        _setPhotoTime(document.getElementById('cctv-coast-time-' + i), NaN);   // 사진이 없으면 시각 배지도 숨긴다(2026-12-11)
     });
 }
 
@@ -1026,6 +1032,7 @@ function _seafogImgError(imgEl) {
     imgEl.style.display = 'none';
     const errEl = imgEl.parentElement && imgEl.parentElement.querySelector('.cctv-seafog-error');
     if (errEl) errEl.style.display = 'flex';
+    _setPhotoTime(document.getElementById('cctv-seafog-time'), NaN);   // 사진이 없으면 시각 배지도 숨긴다(2026-12-11)
 }
 
 /** 이전 이미지 (◀ 버튼) */

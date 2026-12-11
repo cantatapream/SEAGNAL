@@ -27,10 +27,11 @@ async function check(name, fn) { try { await fn(); console.log('✅', name); pas
     app.use(express.static(path.join(root, 'client')));
     // 연안침식 사진 — 강문(51)은 25분 전, 경포(52)는 3분 전 사진이라고 알려 준다(사진 시각 표시 시험)
     const JPG = Buffer.from('/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////wgALCAABAAEBAREA/8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQABPxA=', 'base64');
-    app.get('/api/ocean/coastal-cctv-image/:b/:c', (req, res) => { const ago = req.params.b === '51' ? 25 : 3; res.set('Content-Type', 'image/jpeg'); res.set('X-Photo-Time', new Date(Date.now() - ago * 60000).toISOString()); res.send(JPG); });
+    app.get('/x.jpg', (req, res) => res.type('image/jpeg').send(JPG));   // 해무 사진(잘 나오는 것). /bad.jpg 는 없음(404)
+    app.get('/api/ocean/coastal-cctv-image/:b/:c', (req, res) => { if (req.params.b === '53') return res.status(500).end(); const ago = req.params.b === '51' ? 25 : 3; res.set('Content-Type', 'image/jpeg'); res.set('X-Photo-Time', new Date(Date.now() - ago * 60000).toISOString()); res.send(JPG); });
     // 해양조사원 해무 사진 — 23·3·13분 전 세 장(한국 시각 「YYYY-MM-DD HH:MM」). 앱은 가장 최근(3분 전) 한 장만 보여야 한다
     const kst = (ago) => new Date(Date.now() + 9 * 3600000 - ago * 60000).toISOString();
-    app.get('/api/seafog-cctv', (req, res) => res.json({ ok: true, stations: { [req.query.obs]: [23, 3, 13].map(ago => ({ imgDt: kst(ago).slice(0, 16).replace('T', ' '), uri: '/x.jpg' })) } }));
+    app.get('/api/seafog-cctv', (req, res) => res.json({ ok: true, stations: { [req.query.obs]: [23, 3, 13].map(ago => ({ imgDt: kst(ago).slice(0, 16).replace('T', ' '), uri: req.query.obs === '인천항' ? '/bad.jpg' : '/x.jpg' })) } }));
     app.use('/api', (req, res) => res.status(404).json({ ok: false }));
     server = app.listen(0, '127.0.0.1'); await new Promise(r => server.once('listening', r));
     const base = 'http://127.0.0.1:' + server.address().port;
@@ -160,6 +161,76 @@ async function check(name, fn) { try { await fn(); console.log('✅', name); pas
       assert.ok(/^3분 전 \(\d\d:\d\d\)$/.test(f.txt) && !f.old, JSON.stringify(f));
       assert.equal(await page.evaluate(() => document.querySelectorAll('.cctv-seafog-nav-btn, .cctv-seafog-fs-btn').length), 0, '넘김 버튼 없음(가장 최근 한 장만, 2026-12-11)');
       await page.evaluate(() => window.closeCctvPopup());
+    });
+    await check('⑩ 사진을 못 불러오면 시각 배지를 숨긴다 — 연안침식·기상청·해양조사원 (2026-12-11 사용자 「사진 못 불러오면 시각 배지 숨겨줘」)', async () => {
+      const hidden = (errSel, id) => page.waitForFunction(([e, id]) => { const x = document.querySelector(e), t = document.getElementById(id); return x && getComputedStyle(x).display !== 'none' && /불러올 수 없습니다/.test(x.textContent) && t && t.style.display === 'none'; }, [errSel, id], { timeout: 8000 });
+      await page.evaluate(() => window.showCctvPopup({ cctvId: 53, name: '안목', subtitle: '', providerKey: 'coastal', providerName: '연안침식 모니터링', cnt: '1', cameraCount: 1 }));
+      await hidden('#cctv-coast-err-0', 'cctv-coast-time-0').catch(e => { throw new Error('연안 ' + e.message); });
+      // 같은 사진 주소면 ⑨에서 받은 것이 브라우저에 남아 있으니, 다른 이름(없는 사진)을 알려 준다
+      await page.route('https://marine.kma.go.kr/**', r => /\.jpg/.test(r.request().url()) ? r.fulfill({ status: 404, body: '' })
+        : r.fulfill({ contentType: 'application/json', body: JSON.stringify({ data: { img_file: '/x/NONE_IMG_' + kst(5).slice(0, 16).replace(/[-T:]/g, '') + '_1.jpg' } }) }));
+      await page.evaluate(() => { window.closeCctvPopup(); const it = CCTV_PROVIDERS.kma_sea.items[0]; window.showCctvPopup({ cctvId: it.cctvId, name: it.name, subtitle: '', providerKey: 'kma_sea', providerName: '기상청' }); });
+      await hidden('#cctv-kma-msg', 'cctv-kma-time').catch(e => { throw new Error('기상청 ' + e.message); });
+      await page.evaluate(() => { window.closeCctvPopup(); const it = CCTV_PROVIDERS.seafog.items.find(x => x.obsName === '인천항'); window.showCctvPopup({ cctvId: it.cctvId, name: it.name, subtitle: '', providerKey: 'seafog', providerName: '해양조사원', obsName: it.obsName }); });
+      await hidden('.cctv-seafog-error', 'cctv-seafog-time').catch(e => { throw new Error('해무 ' + e.message); });
+      await page.evaluate(() => window.closeCctvPopup());
+    });
+    await check('⑪ 사진 CCTV 는 액자 그림 — 기상청은 액자 · KBS 는 카메라 · 해양조사원은 영상이면 카메라, 사진으로 바뀌면 액자 · 섞인 묶음 대표는 영상 (2026-12-11 사용자 「A안」)', async () => {
+      // 말풍선 그림에서 아이콘 칸(왼쪽 7~21 화소)만 떼어 비교한다
+      const iconOf = (pk, id) => page.evaluate(([pk, id]) => {
+        let out = null;
+        window.getOceanMap().getLayers().forEach(l => {
+          if (out || !l.getSource || !l.getSource() || !l.getSource().getFeatures || !l.getVisible()) return;
+          const f = l.getSource().getFeatures().find(x => x.get('providerKey') === pk && (id == null || String(x.get('cctvId')) === String(id)) && !x.get('cctvGroup'));
+          if (!f) return;
+          const st = [].concat(l.getStyleFunction()(f, 1)), img = st[st.length - 1].getImage().getImage(1);
+          const dpr = img.width && st[st.length - 1].getImage().getScale ? Math.round(1 / st[st.length - 1].getImage().getScale()) : 1;
+          const d = img.getContext('2d').getImageData(9 * dpr, 2 * dpr, 14 * dpr, 24 * dpr).data;
+          let h = 0; for (let i = 0; i < d.length; i += 4) h = (h * 31 + d[i] + d[i + 1] * 3 + d[i + 2] * 7) % 1000000007;
+          out = { id: f.get('cctvId'), h };
+        });
+        return out;
+      }, [pk, id]);
+      await page.evaluate(() => { const v = window.getOceanMap().getView(); v.setCenter(ol.proj.fromLonLat([127.76, 34.75])); v.setZoom(15); }); await page.waitForTimeout(1200);
+      const kma = await iconOf('kma_sea', '44016'), kbs = await iconOf('kbs', '9994'), sf = await iconOf('seafog', '9005');
+      assert.ok(kma && kbs && sf, JSON.stringify({ kma, kbs, sf }));
+      assert.notEqual(kma.h, kbs.h, '기상청(사진)과 KBS(영상) 아이콘이 달라야 한다');
+      assert.equal(sf.h, kbs.h, '해양조사원 영상이면 카메라');
+      await page.evaluate(() => window.cctvMarkPhoto('seafog', 9005, true)); await page.waitForTimeout(300);
+      assert.equal((await iconOf('seafog', '9005')).h, kma.h, '사진으로 바뀌면 액자');
+      await page.evaluate(() => window.cctvMarkPhoto('seafog', 9005, false)); await page.waitForTimeout(300);
+      assert.equal((await iconOf('seafog', '9005')).h, kbs.h, '영상으로 돌아오면 카메라');
+      // 멀리서: 영상이 하나라도 섞인 묶음은 대표 이름이 영상 CCTV
+      await setView(7); await page.waitForTimeout(800);
+      const bad = await page.evaluate(() => {
+        const P = window.CCTV_PROVIDERS, photo = f => ['image', 'kma'].includes((P[f.get('providerKey')] || {}).type), bad = []; let mixed = 0;
+        window.getOceanMap().getLayers().forEach(l => { if (l.getSource && l.getSource() && l.getSource().getFeatures && l.getVisible()) l.getSource().getFeatures().forEach(g => {
+          const it = g.get('cctvGroup'); if (!it || it.every(photo) || it.every(f => !photo(f))) return; mixed++;
+          const rep = it.find(f => f.get('name') === g.get('gMain')); if (!rep || photo(rep)) bad.push(g.get('name'));
+        }); });
+        return { mixed, bad };
+      });
+      assert.ok(bad.mixed > 0 && bad.bad.length === 0, JSON.stringify(bad));
+    });
+    await check('⑫ 묶음 전체가 안 나오면 묶음 말풍선도 빨간 테두리 · 하나라도 나오면 보통 묶음 (2026-12-11 사용자)', async () => {
+      await setView(7); await page.waitForTimeout(800);
+      const red = (which) => page.evaluate((which) => {
+        let out = null;
+        window.getOceanMap().getLayers().forEach(l => { if (out || !l.getSource || !l.getSource() || !l.getSource().getFeatures || !l.getVisible()) return;
+          const gs = l.getSource().getFeatures().filter(x => x.get('cctvGroup') && x.get('cctvGroup').length >= 2); if (!gs.length) return;
+          const g = gs[0], it = g.get('cctvGroup');
+          if (which === 'all') it.forEach(f => window.cctvMarkDown(f.get('providerKey'), f.get('cctvId'), '시험'));
+          if (which === 'one') window.cctvMarkDown(it[0].get('providerKey'), it[0].get('cctvId'), null);
+          const st = [].concat(l.getStyleFunction()(g, 1)), img = st[st.length - 1].getImage().getImage(1), d = img.getContext('2d').getImageData(0, 0, img.width, img.height).data;
+          let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i] > 200 && d[i + 1] < 100 && d[i + 2] < 100 && d[i + 3] > 200) n++;
+          out = { name: g.get('name'), red: n };
+        });
+        return out;
+      }, which);
+      const before = await red('none'), all = await red('all'), one = await red('one');
+      assert.ok(before && before.red === 0, JSON.stringify(before));
+      assert.ok(all.red > 50, '전체 안 나옴 → 빨강 ' + JSON.stringify(all));
+      assert.ok(one.red === 0, '하나라도 나오면 보통 ' + JSON.stringify(one));
     });
     await check('화면 오류 없음', async () => { assert.deepEqual(errors, []); });
   } catch (e) { console.error('❌ 시험 준비 실패', e.message); fail++; }
