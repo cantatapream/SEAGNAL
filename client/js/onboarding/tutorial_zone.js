@@ -390,12 +390,13 @@
     // ========================================================================
 
     /**
-     * 「앱을 처음 켠 사람에게 튜토리얼을 저절로 띄우고, 알림 허용도 튜토리얼이 대신 묻는다」 스위치 — **지금은 꺼 둔다.**
+     * 「앱을 처음 켠 사람에게 튜토리얼을 저절로 띄우고, 알림 허용도 튜토리얼이 대신 묻는다」 스위치 — **켰다(2026-12-13).**
      * 켜면: ①새로 설치한 앱의 첫 실행에서 튜토리얼이 저절로 열리고 ②앱을 켜자마자 뜨던 알림 허용 창을 미뤄 관심해역 저장 다음에 묻는다.
      * 꺼져 있으면 ①②는 없고, 손으로 연 튜토리얼에서 「아직 허용하지 않은 기기」에만 알림 화면이 나온다.
-     * [왜 꺼 두나] 사용자 2026-12-12 「아직 트리거는 놔두고」 — 튜토리얼을 여는 길은 숨은 진입·설정 단추 그대로 둔다. 켜기 전에 실기 확인이 필요하다(§15).
+     * [왜 켰나] 사용자 2026-12-13(실기 사진과 함께): 「아직 앱 시작할때 이렇게 나오는데 반영이 안된거야? … 중간에 허용하는절차 가지는건 반영하자고햇잖아」
+     *   — 2026-12-12 「아직 트리거는 놔두고」로 꺼 두었던 것을 이 말로 켠다. 대상은 새로 설치한 앱의 첫 실행뿐이다(쓰던 사람·브라우저는 그대로).
      */
-    var FIRST_RUN_ON = false;
+    var FIRST_RUN_ON = true;
     T._push = { adapter: null };        // 시험·점검용 손잡이(adapter 를 꽂으면 그 기기인 것처럼 돈다)
 
     /**
@@ -498,11 +499,12 @@
                 '<div style="display:flex;border-top:1px solid #c6c6c8"><span style="flex:1;text-align:center;color:#007aff;padding:11px 0;border-right:1px solid #c6c6c8">허용 안 함</span>' +
                 '<span style="flex:1;text-align:center;color:#007aff;font-weight:700;padding:11px 0;box-shadow:inset 0 0 0 3px #ffd54a">허용</span></div></div></div>';
         }
-        return '<div>' + cap + '<div style="background:#fff;border-radius:18px;padding:14px 14px 12px;text-align:center">' +
-            '<i class="fa-regular fa-bell" aria-hidden="true" style="color:#5f6368;font-size:1.2rem"></i>' +
-            '<div style="font-size:.85rem;line-height:1.5;color:#1f1f1f;margin:8px 0 10px"><b>SEA:GNAL</b>에서 알림을 보내도록 허용하시겠습니까?</div>' +
-            '<div style="font-size:.85rem;font-weight:700;color:#0b57d0;padding:10px 0;border-radius:10px;background:#e8f0fe;outline:3px solid #ffd54a;outline-offset:2px">허용</div>' +
-            '<div style="font-size:.85rem;font-weight:700;color:#0b57d0;padding:10px 0;border-radius:10px;background:#e8f0fe;margin-top:8px;opacity:.5">허용 안함</div></div></div>';
+        // 안드로이드: 화면 아래에서 올라오는 어두운 창(사용자 실기 사진 2026-12-13 · 앱 표시 이름 「바다:그 날」)
+        return '<div>' + cap + '<div style="background:#3a3644;border-radius:18px;padding:14px 14px 10px;text-align:center">' +
+            '<i class="fa-regular fa-bell" aria-hidden="true" style="color:#3b6cff;font-size:1.2rem"></i>' +
+            '<div style="font-size:.85rem;font-weight:700;line-height:1.5;color:#fff;margin:8px 0 8px">바다:그 날에서 알림을 보내도록 허용하시겠습니까?</div>' +
+            '<div style="font-size:.9rem;font-weight:700;color:#fff;padding:9px 0;border-radius:10px;outline:3px solid #ffd54a;outline-offset:-2px;margin:0 22%">허용</div>' +
+            '<div style="font-size:.9rem;font-weight:700;color:#fff;padding:9px 0;opacity:.55">허용 안함</div></div></div>';
     }
 
     /**

@@ -1548,6 +1548,10 @@ reach_eval 20→**18** · xref 0. **기준선은 하나도 건드리지 않았�
 ## 작업 로그 (append-only · 최신이 위)
 > 형식: `### [YYYY-MM-DD HH:MM KST] 🟢착수 / ✅완료 — 제목` + 무엇을·어떻게·진행률·다음.
 
+### [2026-12-12 04:09 KST] ✅완료 — 튜토리얼 — 첫 실행 스위치 FIRST_RUN_ON 켬
+사용자가 새로 설치한 실기에서 앱 시작 직후 원래 알림 안내 창이 그대로 뜨는 사진을 보내며 「중간에 허용하는절차 가지는건 반영하자고햇잖아」 → tutorial_zone.js FIRST_RUN_ON=true. 이제 안드로이드 설치 앱의 첫 실행: 원래 창 안 뜸 → 튜토리얼 자동 → 관심해역 저장 다음 알림 허용. 쓰던 사람·브라우저·아이폰 그대로. 안드로이드 예시 그림을 실기 사진에 맞춤. 확인: 설치 앱 흉내로 첫 실행 자동 열림/쓰던 기기 안 열림, test_tutorial 77/0. 미확인: capacitor-plugins.js 쪽 실행(흉내 환경에서 안 돎) — 실기 첫 실행 확인 필요. 설계 §15.9. 테스트 알림(R1~R4 시안)은 사용자 「나중에」 — 미구현.
+
+
 ### [2026-12-12 03:54 KST] ✅완료 — 튜토리얼 알림 허용 흐름 — 독립 검토 반영·병합 준비
 독립 검토(sonnet) 결론: 스위치 꺼진 지금 새 설치 첫 실행 길 불변, 유실·갇힘 길 못 찾음. 반영 2건: SeagnalPushPerm.request 거절 시 subscribeUser(토큰 보유 기기), index2.html 다섯 파일 ?v= Tutorial_20261213(test_inapp_update_flow 266행에 새 번호 허용). 안 고친 것은 tutorial.design.md §15.8 표. [건너뛰기]=조석 묶음만 넘김. 확인: test_tutorial 77/0, test_inapp_update_flow 통과, check_order 통과. 전체 verify_all 은 로컬 미실행(CI 에 맡김). 사용자 지시 「머지해」로 PR·병합 진행.
 
