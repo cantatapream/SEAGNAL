@@ -100,6 +100,16 @@
     }
 
     /**
+     * 특보 현황(발효 중 특보 색칠)만 켜거나 끈다 — 특보구역 경계선은 그대로 둔다.
+     * 예: 켬 ↔ 끔 비교 단계에서 단추를 누를 때마다 한 번 부른다.
+     * [연계] → #ocean-warn-active-toggle-btn (ocean_warn_active4.js 가 그리는 「현황」 단추) / ← wx-zone-compare
+     */
+    function warnActiveFlip() {
+        var b = document.getElementById('ocean-warn-active-toggle-btn');
+        if (b) b.click();
+    }
+
+    /**
      * 단계가 시작될 때 화면을 그 단계에 맞는 모양으로 맞춘다 — [이전]·[이어서]로 어느 단계에 들어와도 같게.
      * 예: prep({ menu:true }) → 해양종합정보 탭 + 전체 메뉴 열림 + 정보 창 닫힘
      * @param {{menu:boolean, keepSheet:boolean}} want
@@ -621,8 +631,10 @@
         {
             id: 'wx-zone-compare', group: 'wx', compact: true, noDim: true, dock: 'top', tag: '예시 특보 · 켰을 때와 껐을 때', hint: '실제 특보가 아닙니다',
             title: function () { return (window.OceanWarnActive && window.OceanWarnActive.isActive()) ? '특보 현황을 켠 지도 (켬)' : '특보 현황을 끈 지도 (끔)'; },
-            body: '아래 단추로 켰을 때와 껐을 때를 번갈아 보세요. 평소에는 전체 메뉴의 「특보구역·현황」 스위치로 켜고 끕니다.',
-            actions: [{ label: '켬 ↔ 끔', fn: function (ctx) { if (window.OceanMenu) { window.OceanMenu.toggle('zone'); setTimeout(ctx.redraw, 400); } } }],
+            body: '아래 단추로 켰을 때와 껐을 때를 번갈아 보세요. 끄면 특보 색칠만 사라지고 <b>특보구역 경계선</b>은 남습니다. 평소에는 전체 메뉴의 「특보구역·현황」 스위치로 켜고 끕니다.',
+            // 현황(색칠)만 켜고 끈다 — 스위치째 끄면 구역 경계선(격자)까지 사라져 비교가 안 된다(사용자 지적 2026-12-12)
+            actions: [{ label: '켬 ↔ 끔', fn: function (ctx) { warnActiveFlip(); setTimeout(ctx.redraw, 400); } }],
+            leave: function () { if (window.OceanWarnActive && !window.OceanWarnActive.isActive()) warnActiveFlip(); },
             enter: function (ctx) {
                 demoAlertsOn(ctx);
                 return prep({ menu: false, alerts: true }).then(function () { if (_demoLonLat) flyTo(_demoLonLat, ZONE_ZOOM - 0.6); });
