@@ -331,10 +331,11 @@
      * @returns {ol.style.Style}
      */
     function _dimmedOutlineStyle(kind, feature) {
+        // [2026-12-11 사용자 「특보구역 선이 희미해서 눈에 잘 안들어오는데 눈에 잘 들어도록」 — 시안 「묶음 1」]
+        //   옅은 회색 점선 → 진한 회색 실선. 해안도 바탕(밝은 회색·하늘색)과 색이 겹치지 않는다.
         var stroke = new ol.style.Stroke({
-            color: 'rgba(140, 140, 140, 0.55)',
-            width: 1.0,
-            lineDash: [5, 4]
+            color: 'rgba(51, 65, 85, 0.85)',
+            width: 1.4
         });
         var fill = new ol.style.Fill({
             color: 'rgba(140, 140, 140, 0.03)'
@@ -348,10 +349,11 @@
             var lbl2 = (window.ZoneSplit && window.ZoneSplit.mapLabel) ? window.ZoneSplit.mapLabel(name) : name;
             style.setText(new ol.style.Text({
                 text: lbl2,   // 이름표: 보이는 이름을 두 줄로(core/zone_split.js mapLabel — 사용자 2026-11-28)
-                font: '600 10px "Pretendard", sans-serif',
-                fill: new ol.style.Fill({ color: '#cbd5e1' }),
-                stroke: new ol.style.Stroke({ color: 'rgba(0,0,0,0.6)', width: 2 }),
-                overflow: /먼바다/.test(name) && !!(window.OceanWarnZone && window.OceanWarnZone.farLabelFits && window.OceanWarnZone.farLabelFits(feature, lbl2, 10)),   // 먼바다: 가장 넓은 곳에 들어가면 그린다(2026-11-28)
+                // [2026-12-11 사용자 「특보구역명이 눈에 더 잘띄게」 — 시안 「묶음 1」] 옅은 회색 10 → 진한 남색 굵게 11 + 흰 테두리.
+                font: 'bold 11px "Pretendard", sans-serif',
+                fill: new ol.style.Fill({ color: '#0b2545' }),
+                stroke: new ol.style.Stroke({ color: 'rgba(255,255,255,0.95)', width: 3 }),
+                overflow: /먼바다/.test(name) && !!(window.OceanWarnZone && window.OceanWarnZone.farLabelFits && window.OceanWarnZone.farLabelFits(feature, lbl2, 11)),   // 먼바다: 가장 넓은 곳에 들어가면 그린다(2026-11-28)
                 placement: 'point'
             }));
         }
@@ -389,6 +391,25 @@
      * @param {ol.Feature} feature
      * @returns {ol.style.Style}
      */
+    // [2026-12-11 연안바다·평수구역 이름 — 시안 「묶음 1」 + 사용자 「연안바다와 평수구역은 충분히 확대된 상태에서 명칭이 나오도록」]
+    //   ① 모양: 흰 글자+검은 테두리 → 작은 회색 글자+흰 테두리. 특보구역명(진한 남색 굵게)보다 뒤로 물러나게.
+    //   ② 멀리서는 이름을 안 그린다. 줌이 SUB_LABEL_MIN_ZOOM 보다 클 때만 그린다(경계선·색칠은 그대로 보인다).
+    //   [연계] ocean_warn_zone.js buildSubZoneTextStyle(opts.font·fillColor·strokeColor·strokeWidth) · 지도는 window.getOceanMap()
+    var SUB_LABEL_LOOK = { font: '500 9px "Pretendard", sans-serif', fillColor: '#475569', strokeColor: 'rgba(255,255,255,0.9)', strokeWidth: 2.5 };
+    var SUB_LABEL_MIN_ZOOM = 8;
+
+    /**
+     * 연안바다·평수구역 이름을 지금 그려도 되나 — 지도가 충분히 확대됐을 때만 true.
+     * 예: 줌 7 → false(이름 숨김) · 줌 9 → true. 지도를 못 찾으면 true(이름을 잃지 않게).
+     * @returns {boolean}
+     * [연계] _subLabelOnlyStyle · ns._styler(둘 다 이 파일) — 줌이 바뀌면 OL 이 스타일 함수를 다시 불러 저절로 반영된다.
+     */
+    function _subLabelShown() {
+        var map = typeof window.getOceanMap === 'function' ? window.getOceanMap() : null;
+        var z = map && map.getView() ? map.getView().getZoom() : null;
+        return typeof z !== 'number' || z > SUB_LABEL_MIN_ZOOM;
+    }
+
     function _subLabelOnlyStyle(feature) {
         var style = new ol.style.Style({
             stroke: new ol.style.Stroke({
@@ -399,11 +420,7 @@
         });
         if (feature && window.OceanWarnZone
             && window.OceanWarnZone.buildSubZoneTextStyle) {
-            var subText = window.OceanWarnZone.buildSubZoneTextStyle(feature, {
-                fillColor: '#ffffff',
-                strokeColor: 'rgba(0,0,0,0.95)',
-                strokeWidth: 3.5
-            });
+            var subText = _subLabelShown() ? window.OceanWarnZone.buildSubZoneTextStyle(feature, SUB_LABEL_LOOK) : null;
             if (subText) style.setText(subText);
         }
         return style;
@@ -456,12 +473,8 @@
                         && subFullName === ns._state.selectedSubName;
                     var coloredStyle = _coloredStyle(subInfo, kind, feature, isSubSelected);
                     if (coloredStyle) {
-                        var subText = window.OceanWarnZone && typeof window.OceanWarnZone.buildSubZoneTextStyle === 'function'
-                            ? window.OceanWarnZone.buildSubZoneTextStyle(feature, {
-                                fillColor: '#ffffff',
-                                strokeColor: 'rgba(0,0,0,0.95)',
-                                strokeWidth: 3.5
-                            })
+                        var subText = _subLabelShown() && window.OceanWarnZone && typeof window.OceanWarnZone.buildSubZoneTextStyle === 'function'
+                            ? window.OceanWarnZone.buildSubZoneTextStyle(feature, SUB_LABEL_LOOK)
                             : null;
                         if (subText) coloredStyle.setText(subText);
                         return coloredStyle;
