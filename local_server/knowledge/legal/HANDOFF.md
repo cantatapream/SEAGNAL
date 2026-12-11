@@ -1546,6 +1546,10 @@ reach_eval 20→**18** · xref 0. **기준선은 하나도 건드리지 않았�
 ## 작업 로그 (append-only · 최신이 위)
 > 형식: `### [YYYY-MM-DD HH:MM KST] 🟢착수 / ✅완료 — 제목` + 무엇을·어떻게·진행률·다음.
 
+### [2026-12-12 00:53 KST] ✅완료 — PR 1735 병합(지도 글자·특보 지도·조석 지점 이름·1:1 대화 머리줄) + 병합 뒤 검사 2건 정리
+①cantatapream/seagnal#1735 를 2026-12-12 00:15 KST 에 main 에 병합(사용자 「지금 바로 머지하자」). 병합 전 main 새 커밋 15건과 충돌 3곳(ocean_cctv.js·verify_all.sh·HANDOFF.md)을 양쪽이 살도록 풂. 배포 00:21 KST 성공, 운영 서버가 새 파일을 내주는 것 확인. ②로컬 verify_all 은 병합하느라 중단했고, 병합 뒤 GitHub 의 verify_all 이 2건 실패 — 둘 다 내 변경이 원인(앱 동작 무관): test_app_version_store(app_init.js 캐시 번호 허용 목록에 MapFont_20261211 없음) · V5-47(test_map_font 등록 뒤 gen_rulebook.py 안 돌림). 고침: 허용 목록 추가(32 PASS/0 FAIL) · 규칙집 다시 찍음(스위트 222, --check 통과). ③교훈: 스위트를 SUITES 에 넣으면 같은 커밋에서 python3 scripts/refactor/gen_rulebook.py 를 돌린다 · index2.html 의 app_init.js ?v= 를 바꾸면 test_app_version_store 의 허용 목록도 같이 바꾼다 · 로컬 서버는 시작 때 만든 압축본(.br)을 내주므로 코드를 고친 뒤에는 다시 띄운다. 확인 못 한 것: 실제 휴대폰 화면 · 특보 팝업 모양 · 태풍 표시 · 관리자 1:1 대화 실제 화면. 고친 뒤 verify_all 전체는 다시 돌리지 않았다(GitHub 가 병합 때 돈다).
+
+
 ### [2026-12-11 23:44 KST] ✅완료 — 조석 지점 칸 — 뱃지 「SEA:GNAL 산출」 + 지점 이름 한 줄 맞춤
 ①tide_points_layer.js 뱃지 글자·읽기 이름 「SEA:GNAL 자체 산출」→「SEA:GNAL 산출」. ②ocean_bottom_sheet3.js fitPointTitle() 신설 — 지점 이름이 넘치면 자간 -0.04em→-0.08em→글자 크기 축소(최소 9px, 그래도 넘치면 「…」). 칸 그린 뒤·resize·fontsizechange 때 다시 맞춤. CSS(tide_points_layer.css): 이름 nowrap, 아이콘·물때·뱃지는 안 줄어듦. ③실측 99가지(폭 320/360/390 × 글자 3단계 × 이름 11개): 전 49가지 2~4줄 → 후 96가지 한 줄, 남은 3가지는 폭 320 + 11자 이름이 9px 에 닿아 말줄임. ④test_tide_points_layer 19 PASS/0 FAIL(③-4 신설). index2.html ?v=TitleFit_20261211 3곳. 문서: bottom-sheet/README.md 새 절, layers/README.md. ⚠로컬 서버는 시작할 때 만든 압축본(.br)을 내주므로 코드를 고친 뒤에는 서버를 다시 띄워야 새 파일이 나간다(이번에 두 번 헛재었다). 남은 일: verify_all 전체 재실행 → 사용자 지시가 있을 때 병합(브랜치에 특보 지도·지도 글자 크기·1:1 대화 머리줄·이번 건이 쌓여 있음, PR 아직 없음).
 
