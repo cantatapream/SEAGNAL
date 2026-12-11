@@ -331,6 +331,28 @@
         return !native && !standalone && /iPhone|iPad|iPod/i.test(u) && !a2hsShould(u, false, false) &&
             (!/Safari\//i.test(u) || /CriOS|FxiOS|EdgiOS|NAVER\(inapp|DaumApps|KAKAOTALK|Whale\//i.test(u));
     }
+    /**
+     * 글자를 복사한다 — 새 방식(navigator.clipboard)이 없거나 막히면 옛 방식(임시 입력 칸 + execCommand)으로 한 번 더.
+     * 예: copyText('https://seagnal-server.fly.dev').then(성공, 실패)
+     * @param {string} text @returns {Promise<void>} 둘 다 안 되면 reject
+     * [연계] ← ios-other 의 주소 상자 / [왜 두 번] 카카오톡 같은 앱 안 브라우저는 새 방식이 막혀 있을 수 있다(기기로 확인하지 못함)
+     */
+    function copyText(text) {
+        var old = function () {
+            return new Promise(function (resolve, reject) {
+                var t = document.createElement('textarea');
+                t.value = text; t.setAttribute('readonly', ''); t.style.cssText = 'position:fixed;left:-9999px;top:0;font-size:16px';
+                document.body.appendChild(t); t.select(); t.setSelectionRange(0, text.length);
+                var ok = false, err = null;
+                try { ok = document.execCommand('copy'); } catch (e) { err = e; }
+                document.body.removeChild(t);
+                if (ok) resolve(); else reject(err || new Error('execCommand copy 가 false'));
+            });
+        };
+        if (navigator.clipboard && navigator.clipboard.writeText) return navigator.clipboard.writeText(text).catch(old);
+        return old();
+    }
+
     function iosOtherWanted() {
         if (!A2HS_ON) return false;
         var standalone = false;
@@ -620,11 +642,24 @@
                 root.innerHTML = '<div class="sgt-card"><span style="font-size:.8rem;font-weight:700;color:#93c5fd">아이폰 사용자 안내</span>' +
                     '<h1>아이폰에서는<br>사파리로 열어 주세요</h1>' +
                     '<p>지금 여신 곳(크롬·네이버·다음·카카오톡 등)에서는 <b style="color:#fde68a">특보 알림을 받아 볼 수 없어요.</b> <b style="color:#fff">사파리</b>에서 아래 주소로 접속하면 알림까지 쓰는 방법을 안내해 드립니다.</p>' +
-                    '<div style="padding:12px 14px;border-radius:12px;background:#0f1729;color:#fff;font-weight:700;text-align:center;word-break:break-all;user-select:all;-webkit-user-select:all">' + location.host + '</div>' +
+                    // 주소 상자 — 누르면 복사된다(사용자 2026-12-12 「저 주소를 누르면 바로 복사되는거야 ?」 → 「시안대로 만들자.」)
+                    '<button id="sgt-addr" data-a="copy" style="display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;box-sizing:border-box;font:inherit;text-align:left;padding:13px 14px;border-radius:12px;background:#0f1729;border:1px solid rgba(147,197,253,.45);color:#fff">' +
+                    '<span style="font-weight:700;word-break:break-all;pointer-events:none;user-select:all;-webkit-user-select:all">' + location.host + '</span>' +
+                    '<span id="sgt-addr-st" style="flex:0 0 auto;font-size:.8rem;font-weight:700;color:#93c5fd;pointer-events:none"><i class="fa-regular fa-copy" aria-hidden="true" style="margin-right:5px"></i>눌러서 복사</span></button>' +
+                    '<span id="sgt-addr-msg" style="display:none;font-size:.8rem;line-height:1.5;text-align:center"></span>' +
                     '<button class="sgt-big ghost" data-a="just">그냥 보기</button></div>';
+                var copied = function (ok) {
+                    var box = root.querySelector('#sgt-addr'), st = root.querySelector('#sgt-addr-st'), msg = root.querySelector('#sgt-addr-msg');
+                    if (!box || !st || !msg) return;                       // 그 사이 다른 화면으로 넘어갔다
+                    var c = ok ? '#86efac' : '#fde68a';
+                    box.style.borderColor = c; st.style.color = c; msg.style.color = c; msg.style.display = 'block';
+                    st.innerHTML = ok ? '<i class="fa-solid fa-check" aria-hidden="true" style="margin-right:5px"></i>복사됨' : '복사 안 됨';
+                    msg.innerHTML = ok ? '주소를 복사했어요.<br>사파리를 열어 주소 칸에 붙여 넣어 주세요.' : '복사가 되지 않았어요.<br>주소를 직접 적어 사파리에서 열어 주세요.';
+                };
                 root.onclick = function (e) {
                     var a = e.target && e.target.getAttribute && e.target.getAttribute('data-a');
                     if (a === 'just') { ctx.data.iosAsked = true; ctx.goto('welcome'); }
+                    else if (a === 'copy') copyText(location.origin).then(function () { copied(true); }, function (err) { console.warn('[튜토리얼] 주소 복사 실패', err); copied(false); });
                 };
             }
         },
