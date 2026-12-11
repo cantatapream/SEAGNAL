@@ -602,7 +602,7 @@
             }),
             text: new ol.style.Text({
                 text: label || '',
-                font: 'bold 11px "Pretendard", sans-serif',
+                font: window.MapFont ? window.MapFont.font('bold 11px "Pretendard", sans-serif') : 'bold 11px "Pretendard", sans-serif',   // 설정 「글자 크기」(js/shared/ui/map_font.js)
                 fill: new ol.style.Fill({ color: '#ffffff' }),
                 stroke: new ol.style.Stroke({ color: 'rgba(0,0,0,0.85)', width: 3 }),
                 overflow: false,
