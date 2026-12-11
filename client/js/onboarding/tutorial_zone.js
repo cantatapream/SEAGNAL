@@ -527,7 +527,7 @@
 
     /** 알림 화면을 떠난다 — 닫는 길이었으면 닫고, 아니면 조석 묶음으로.  [연계] ← 알림 화면의 단추들 */
     function pushLeave(ctx) {
-        if (ctx.data.pushClosing) ctx.stop(ctx.data.closeFinished, true); else ctx.goto('tide-tab');
+        if (ctx.data.pushClosing) ctx.stop(ctx.data.closeFinished, true); else ctx.goto(ctx.data.afterPush || 'tide-tab');
     }
 
     /**
@@ -733,8 +733,8 @@
                 root.onclick = function (e) {
                     var a = e.target && e.target.getAttribute && e.target.getAttribute('data-a');
                     if (a === 'tgt') targetFlip(ctx, root);
-                    else if (a === 'skip') T.skip();           // 말풍선의 [건너뛰기]와 같다 — 남은 단계를 넘기고 「준비가 끝났어요」로
-                    else if (a === 'go') { if (only) ctx.stop(); else ctx.goto('push-why'); }     // 알림 허용을 물을 기기면 그 화면, 아니면 그 화면이 스스로 조석으로 넘긴다
+                    else if (a === 'skip') { ctx.data.afterPush = 'wx-menu'; ctx.goto('push-why'); }   // 조석 묶음만 넘긴다(사용자 「해당 부분만 넘기기로 해줘」) — 알림 허용은 그대로 묻고 해양기상정보로
+                    else if (a === 'go') { if (only) ctx.stop(); else { ctx.data.afterPush = 'tide-tab'; ctx.goto('push-why'); } }     // 알림 허용을 물을 기기면 그 화면, 아니면 그 화면이 스스로 조석으로 넘긴다
                     else if (a === 'prev') ctx.goto(ctx.data.place ? 'zone-all' : 'zone-find');
                 };
                 // 한 줄에 안 들어가면(글자 「크게」·좁은 화면) 들어갈 때까지 글자를 조금씩 줄인다
@@ -859,7 +859,7 @@
                     if (!T.isActive() || T.current() !== 'push-why') return Promise.reject(new Error('그 사이 다른 화면으로 갔다'));
                     if (st === 'prompt') return;
                     if (st === 'denied') { ctx.data.pushResult = 'denied'; ctx.goto('push-denied'); }
-                    else ctx.goto('tide-tab');                        // 이미 허용했거나(관심해역 저장 화면이 이미 물었다) 알림이 없는 접속
+                    else ctx.goto(ctx.data.afterPush || 'tide-tab');  // 이미 허용했거나(관심해역 저장 화면이 이미 물었다) 알림이 없는 접속
                     return Promise.reject(new Error('알림 허용을 물을 기기가 아님(' + st + ')'));
                 });
             },
