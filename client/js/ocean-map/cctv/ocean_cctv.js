@@ -270,7 +270,12 @@
     function _buildSingleStyle(feature) {
         var name = feature.get('name') || '';
         // 사진 CCTV 는 카메라 대신 액자 그림(시안 A안, 사용자 2026-12-11). 묶음은 전부 사진일 때만 액자. 안 나옴은 그대로 카메라.
-        if (feature.get('cctvGroup')) return _bubbleStyle(feature.get('gMain') || '', feature.get('gSub') || '', 'grp', feature.get('cctvGroup').every(_cctvIsPhoto));
+        if (feature.get('cctvGroup')) {
+            var gi = feature.get('cctvGroup');
+            // 묶음 전체가 안 나오면 묶음도 빨간 테두리(사용자 2026-12-11 「해당 묶음 전체가 사용불가 상태라면 묶음상태에서도 빨간색으로」)
+            if (gi.every(function (f) { return _cctvDown[f.get('providerKey') + ':' + f.get('cctvId')]; })) return _bubbleStyle(feature.get('gMain') || '', feature.get('gSub') || '', 'down');
+            return _bubbleStyle(feature.get('gMain') || '', feature.get('gSub') || '', 'grp', gi.every(_cctvIsPhoto));
+        }
         if (_cctvDown[feature.get('providerKey') + ':' + feature.get('cctvId')]) return _buildDownStyle(name);
         if (feature.get('isFav')) return _bubbleStyle(name, '', 'fav', _cctvIsPhoto(feature));   // 즐겨찾기 — 남색 알약 + 노란 카메라(사진이면 노란 액자)·이름(시안 E안에서 ★ 뺌, 2026-12-10)
         return _bubbleStyle(name, '', 'one', _cctvIsPhoto(feature));   // 하나짜리 CCTV — 묶음과 같은 남색 말풍선(「외 N」 없음). 사용자 2026-12-10 「가장 확대됐을 때 보이는 카메라 아이콘이 말풍선처럼 통일성」
@@ -300,7 +305,7 @@
      * [연계] ← _buildGroupStyle
      */
     function _grpBubble(main, sub, kind, photo) {
-        var fav = kind === 'fav', dn = kind === 'down', full = kind !== 'grp' && !!kind;   // 묶음만 이름을 줄인다
+        var fav = kind === 'fav', dn = kind === 'down', full = !sub;   // 묶음(「외 N」 있음)만 이름을 줄인다 — 안 나오는 묶음도
         var key = main + '|' + sub + '|' + (kind || 'grp') + (photo ? '|p' : '');
         if (_grpImg[key]) return _grpImg[key];
         var dpr = Math.min(3, Math.max(1, Math.round(window.devicePixelRatio || 1)));
