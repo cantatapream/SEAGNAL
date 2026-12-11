@@ -5778,14 +5778,14 @@
     <!-- 해양종합정보 (히든 탭) -->
     <script src="js/ocean-map/map/ocean_map.js?v=MapFont_20261211"></script>
     <script src="js/ocean-map/map/ocean_markers.js?v=MapFont_20261211"></script>
-    <script src="js/ocean-map/bottom-sheet/ocean_bottom_sheet1.js?v=Hold_20261124b"></script>
+    <script src="js/ocean-map/bottom-sheet/ocean_bottom_sheet1.js?v=Tutorial_20261211"></script>
     <!-- 시트 슬라이더 모듈 — bottom_sheet2.js 가 STL.onRelease 를 wire 하므로 그 전에 로드되어
          OS.SheetTL 이 정의된 상태여야 함. (sheet1.js 가 OS 생성 → 여기서 OS.SheetTL 생성) -->
     <script src="js/ocean-map/bottom-sheet/ocean_sheet_timeline.js"></script>
     <script src="js/ocean-map/bottom-sheet/ocean_bottom_sheet2.js"></script>
     <script src="js/ocean-map/bottom-sheet/ocean_bottom_sheet3.js?v=TitleFit_20261211"></script>
     <script src="js/ocean-map/bottom-sheet/ocean_bottom_sheet4.js"></script>
-    <script src="js/ocean-map/bottom-sheet/ocean_bottom_sheet5.js?v=Hold_20261124b"></script>
+    <script src="js/ocean-map/bottom-sheet/ocean_bottom_sheet5.js?v=Tutorial_20261211"></script>
     <!-- 천기 카드 (해점 클릭 시 KMA 단기예보 6 카테고리 종합 표시) — sheet1~5 의존 -->
     <script src="js/ocean-map/bottom-sheet/ocean_bottom_sheet_weather.js?v=Hold_20261124b"></script>
     <!-- 시정 카드 (수심 오른쪽) — vsby_forecast_layer 의 점 샘플러 재사용 -->
@@ -5976,7 +5976,12 @@
     <!-- 관심해역 설정 화면 — 「해역별 특보현황」 ⚙ (forecast/alerts/render.js openAlertZoneSetup)가 누를 때 연다.
          상세: js/onboarding/README.md
          (2026-11-15 온보딩 튜토리얼 js/tutorial/tutorial.js 삭제 — 이 화면은 ⚙ 가 쓰므로 남김) -->
-    <script src="js/onboarding/zone_setup.js?v=ZoneAsk_20261210b"></script>
+    <script src="js/onboarding/zone_setup.js?v=Tutorial_20261211"></script>
+    <!-- 첫 실행 튜토리얼(2026-12-11 신설 — 설계 js/onboarding/tutorial.design.md). 지금은 시험 기간이라 자동으로 뜨지 않고,
+         하단 「해양종합정보」 탭을 5초 안에 10번 누를 때만 열린다. 순서 = 엔진 → 관심해역 단계 → 조석·기상 단계(단계 순서가 곧 로드 순서). -->
+    <script src="js/onboarding/tutorial_core.js?v=Tutorial_20261211"></script>
+    <script src="js/onboarding/tutorial_zone.js?v=Tutorial_20261211"></script>
+    <script src="js/onboarding/tutorial_steps.js?v=Tutorial_20261211"></script>
 
     <!-- 선택적 차단 표시용 스타일 (버튼 자물쇠 배지 / 해상일기도·바텀시트 점검중) -->
     <style>

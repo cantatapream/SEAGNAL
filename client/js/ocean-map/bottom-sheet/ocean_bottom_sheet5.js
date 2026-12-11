@@ -135,6 +135,8 @@
 
     OS.loadAllForDate = function (opts) {
         opts = opts || {};
+        // [첫 실행 튜토리얼] 예시 값 보기 중이면 서버에 묻지 않고 예시 값만 그린다(로딩 표시 없음 — 아래 OS.renderDemo).
+        if (OS.demo && typeof OS.renderDemo === 'function') { OS.renderDemo(OS.demo); return; }
         var skipHeavy = !!opts.skipHeavy;
         OS.holdSheetHeight();      // 같은 날 시간 막대를 놓을 때(skipHeavy)도 칸들이 다시 채워지므로 붙잡는다
         // [사용량] 바텀시트를 통해 데이터를 얻으면(열기/날짜 변경 = full load) '바텀시트' 1건으로 통합 집계.
@@ -586,5 +588,37 @@
             clearTimeout(_syncLayerDebounceTimer);
             _syncLayerDebounceTimer = null;
         }
+    };
+
+    /**
+     * 「예시 값」으로 정보 창을 한 번에 채운다 — 서버에 묻지 않으므로 로딩 표시가 없다.
+     * 첫 실행 튜토리얼이 「이 창에 무엇이 나오는지」를 보여 줄 때만 쓴다(OS.demo 가 있을 때 loadAllForDate 가 이리로 보낸다).
+     * 예: OS.demo = { wave: 1.5, windSpeed: 8, windDir: 315, ... }  →  바다를 누르면 파고 칸에 '1.5 m' 가 바로 뜬다.
+     * 사용자 확정(2026-12-11) 원문: 「꼭 실시간 정보가 아니어도 되니 로딩이 없도록 해줘 조석부분이나 기타 등등부분 말이야.」
+     * @param {Object} v - 예시 값 { depth, temp, curSpeed(cm/s), curDir, windSpeed(m/s), windDir, wave, vsby, pressure, sky, rain, sno, tmp, tide }
+     * [연계] ← OS.loadAllForDate(같은 파일 — 시트를 열 때·시간 막대를 놓을 때) / 값을 넣는 쪽: onboarding/tutorial_steps.js
+     *        → OS.showCard·setCardValue(1.js), OS.renderTideData(3.js), OS.renderAstroCard·renderMoonCard(4.js — 해·달은 계산이라 실제 값)
+     */
+    OS.renderDemo = function (v) {
+        var lat = OS.state.lat, lon = OS.state.lon, d = OS.state.date;
+        ['tide', 'astro', 'moon', 'depth', 'temp', 'current', 'wind', 'wave', 'vsby', 'pressure', 'weather'].forEach(function (k) {
+            OS.showCard('ocean-card-' + k);
+        });
+        OS.setCardValue('ocean-val-depth', v.depth.toFixed(1) + ' m');
+        OS.setCardValue('ocean-val-temp', v.temp.toFixed(1) + '\u00B0C');
+        OS.setCardValue('ocean-val-wave', v.wave.toFixed(1) + ' m');
+        OS.setCardValue('ocean-val-vsby', v.vsby + 'km');
+        OS.setCardValue('ocean-val-pressure', v.pressure + ' hPa');
+        OS.state.rawCrsp = v.curSpeed; OS.state.rawCrdir = v.curDir;
+        OS.state.rawWindSpeed = v.windSpeed; OS.state.rawWindDir = v.windDir;
+        OS.renderCurrentWindValues();
+        ['sky', 'rain', 'sno', 'tmp'].forEach(function (k) {
+            var el = document.getElementById('ocean-val-wx-' + k);
+            if (el) el.textContent = v[k];
+        });
+        if (OS.renderAstroCard) OS.renderAstroCard(lat, lon, d);
+        if (OS.renderMoonCard) OS.renderMoonCard(lat, lon, d);
+        // 어제·내일도 같은 예시를 넘긴다 — 밤늦게는 「다음 물때」가 내일 것이라, 없으면 물때 막대가 「불러오는 중」으로 남는다
+        if (OS.renderTideData && v.tide) OS.renderTideData(v.tide, false, d, { lat: lat, lon: lon, yesterday: v.tide, tomorrow: v.tide });
     };
 })();
