@@ -1548,6 +1548,10 @@ reach_eval 20→**18** · xref 0. **기준선은 하나도 건드리지 않았�
 ## 작업 로그 (append-only · 최신이 위)
 > 형식: `### [YYYY-MM-DD HH:MM KST] 🟢착수 / ✅완료 — 제목` + 무엇을·어떻게·진행률·다음.
 
+### [2026-12-12 05:59 KST] ✅완료 — main 전체 검사 실패(cb2c926f) 원인 수정 — 튜토리얼 저절로 열기가 화면 시험을 덮음
+main cb2c926f 의 verify_all 실패 4건을 로그로 읽고 로컬 재현. ①test_overlay_solo(실행 실패) ②test_station_briefing_ui(3 FAIL) ③test_forecast_gear_ui(1 FAIL): #1746 의 '기기마다 한 번 저절로 열기'가 시험 브라우저에서도 5초 뒤 열려 sgt-full 이 누르기를 가로챔(①의 로그로 확인). tutorial_zone.js 에 _auBot(navigator.webdriver 이고 seagnal_tutorial_auto_test 표시가 없으면 저절로 안 엶) 추가, index2.html 버전 Tutorial_20261213e. 고친 뒤 ①11/0 ②105/0 ③51/0, test_tutorial 81/0, test_inapp_update_flow 103/0. 시험 표시를 넣으면 종전처럼 welcome 이 열림(화면 확인). ④ARCHITECTURE.md 낡음: 94b4af21(#1749)이 실제로 없는 client/js/assistant/memory/ 줄을 넣은 채 다시 만듦 → 다시 생성(1줄 삭제). 로컬 verify_all 전체는 돌리지 않음 — CI 결과로 확인할 것. 병합은 사용자 지시 대기.
+
+
 ### [2026-12-12 04:03 KST] 🟢착수 — 웹 푸시 2단계 ② — 서버 나눠 세기(ANDROID·iOS) + 관리자 「구독 현황」 화면
 사용자 「계속 진행.」 — 내 해석: 화면을 앞으로 당겨 서버 집계와 함께 만든다 · [합계] 그래프는 눈금 두 개. 서버: subscriber_audit.platformOf·countSubscribers.byPlatform, /api/subscribe platform·label 저장, 통계 platforms, 일별 기록 android·ios. 화면: admin.js renderSubscriberTab 을 시안 2차 구성으로, 계산은 새 파일 admin_subscriber_view.js. 검사 test_subscriber_platform.js(SUITES 등록).
 

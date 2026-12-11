@@ -586,7 +586,13 @@
     var _autoRun = _firstRun || (function () {
         try { var sv = T.saved(); return !sv.step && !sv.done && !localStorage.getItem(AUTO_KEY); } catch (e) { return false; }
     })();
-    if (_autoRun) {
+    /* 자동 시험 브라우저(navigator.webdriver)에서는 저절로 열지 않는다 — 다른 화면 시험 49종이 앱을 새 기기처럼 띄우는데,
+     * 5초 뒤 튜토리얼이 화면을 덮어 그 시험들의 누르기를 막았다(2026-12-13 전체 검사 실패 3종: test_overlay_solo ·
+     * test_station_briefing_ui · test_forecast_gear_ui). 사람이 쓰는 브라우저·설치 앱은 이 값이 false 라 영향이 없다.
+     * 저절로 열기 자체를 시험할 때는 localStorage 'seagnal_tutorial_auto_test' 를 넣고 띄운다. */
+    var _auBot = false;
+    try { _auBot = !!navigator.webdriver && !localStorage.getItem('seagnal_tutorial_auto_test'); } catch (e) { /* 저장소가 막힌 기기 — 사람 기기로 본다 */ }
+    if (_autoRun && !_auBot) {
         var _auTries = 0, _auCalm = 0, _auTimer = setInterval(function () {
             if (T.isActive()) { clearInterval(_auTimer); return; }            // 그 사이 사용자가 직접 열었다
             var busy = !!document.getElementById('splash-screen') || !!(window.PopupStack && !window.PopupStack.isEmpty());
