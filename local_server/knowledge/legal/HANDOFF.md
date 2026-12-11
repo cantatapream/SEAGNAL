@@ -1584,6 +1584,14 @@ main 을 ccr-4efd2255-xo7hmd 로 merge(충돌 예상: ARCHITECTURE.md·index2.ht
 
 ### [2026-12-11 21:19 KST] 🟢착수 — 첫 실행 튜토리얼 — 요구사항 표·1차 디자인 시안
 사용자 지시(2026-12-11): 앱을 처음 켠 사람에게 ①관심해역 설정 ②조석 지점 즐겨찾기 ③해양기상정보 켜고 끄기를 실제로 눌러 보며 배우는 튜토리얼. 「기존에 있던 튜토리얼은 아예 무시함. 새로 시작하는것임」. 이번 단계: 요구사항 표 + 운영 앱 화면 캡처를 배경으로 한 디자인 캔버스 1차 시안(코드 미착수). 미정 항목(대상·활동해역 찾기 방식·실제화면/그림)은 시안에 A/B안으로.
+### [2026-12-12 02:33 KST] ✅완료 — 웹 아이콘(브라우저 탭·홈 화면 추가·웹 푸시 그림)을 새 앱 아이콘으로 교체
+①client/assets/android-launchericon-48·72·96·144·192 = mipmap-*/ic_launcher.png(11/19 받은 크기별 원본) 복사. ②512 3벌(icon_wave_pulse_square.png·icon.png·android-launchericon-512-512.png) = 이번에 받은 512 그대로. ③icon_maskable_512.png 신설 — 동그랗게 잘리는 설치 아이콘용. 원본은 물결이 중심에서 219.5px(안전 204.8px 초과) → 86% 로 줄이고 둘레는 바탕을 흐리게 펴 채움(188.1px). ④index2.html 아이콘 3줄·manifest.json 2곳에 ?v=20261212(서버가 /assets 7일 캐시). ⑤test_web_push_test 의 「아이콘 파일이 실제로 있다」가 ?v= 붙은 주소를 못 읽어 ?… 를 떼고 보게 고침. ⑥sw.js·web_push.js(푸시 경로)는 안 건드림 — 같은 주소라 길게 7일 뒤 바뀜. 확인: test_web_push_test 139/0 · test_app_version_store 32/0 · check_order 통과 · 규칙집 최신 · 설계도면 변화 없음 · 미리보기 그림 눈으로 확인. 못 본 것: 실제 브라우저 탭·휴대폰 홈 화면에서 바뀐 모습, verify_all 전체(로컬 미실행 — GitHub 가 병합 때 돈다). 문서: 00_docs/operations/app-release-headsup-inapp-update.md §3-2.
+
+
+### [2026-12-12 02:32 KST] 🟢착수 — 웹 아이콘(브라우저 탭·홈 화면 추가·웹 푸시 그림)을 새 앱 아이콘으로 교체
+사용자 2026-12-12 「우리 앱의 아이콘이 예전 아이콘인데 최근 업데이트된 아이콘으로 변경」 + 512 원본 제공 + 「정리되면 바로 머지해줘」. 배경: 2026-11-19 커밋 419f922d2 는 사용자 지시(앱 아이콘만)대로 안드로이드 아이콘만 바꿔 웹 쪽 client/assets/android-launchericon-*.png · icon_wave_pulse_square.png 가 옛 그림. 할 일: ①48·72·96·144·192 는 mipmap ic_launcher.png(받은 크기별 원본) 복사 ②512 는 이번에 받은 그림 ③동그랗게 잘리는 설치 아이콘용(maskable)은 물결이 안전 범위(반지름 40%)를 넘어(실측 219.5 > 204.8) 여백 있는 판을 따로 ④index2.html·manifest.json 주소에 ?v= (서버가 /assets 를 7일 캐시) ⑤sw.js(푸시 경로)는 건드리지 않음 — 같은 주소라 7일 안에 저절로 바뀜.
+
+
 ### [2026-12-12 00:53 KST] ✅완료 — PR 1735 병합(지도 글자·특보 지도·조석 지점 이름·1:1 대화 머리줄) + 병합 뒤 검사 2건 정리
 ①cantatapream/seagnal#1735 를 2026-12-12 00:15 KST 에 main 에 병합(사용자 「지금 바로 머지하자」). 병합 전 main 새 커밋 15건과 충돌 3곳(ocean_cctv.js·verify_all.sh·HANDOFF.md)을 양쪽이 살도록 풂. 배포 00:21 KST 성공, 운영 서버가 새 파일을 내주는 것 확인. ②로컬 verify_all 은 병합하느라 중단했고, 병합 뒤 GitHub 의 verify_all 이 2건 실패 — 둘 다 내 변경이 원인(앱 동작 무관): test_app_version_store(app_init.js 캐시 번호 허용 목록에 MapFont_20261211 없음) · V5-47(test_map_font 등록 뒤 gen_rulebook.py 안 돌림). 고침: 허용 목록 추가(32 PASS/0 FAIL) · 규칙집 다시 찍음(스위트 222, --check 통과). ③교훈: 스위트를 SUITES 에 넣으면 같은 커밋에서 python3 scripts/refactor/gen_rulebook.py 를 돌린다 · index2.html 의 app_init.js ?v= 를 바꾸면 test_app_version_store 의 허용 목록도 같이 바꾼다 · 로컬 서버는 시작 때 만든 압축본(.br)을 내주므로 코드를 고친 뒤에는 다시 띄운다. 확인 못 한 것: 실제 휴대폰 화면 · 특보 팝업 모양 · 태풍 표시 · 관리자 1:1 대화 실제 화면. 고친 뒤 verify_all 전체는 다시 돌리지 않았다(GitHub 가 병합 때 돈다).
 
