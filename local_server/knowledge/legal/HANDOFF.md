@@ -1546,6 +1546,10 @@ reach_eval 20→**18** · xref 0. **기준선은 하나도 건드리지 않았�
 ## 작업 로그 (append-only · 최신이 위)
 > 형식: `### [YYYY-MM-DD HH:MM KST] 🟢착수 / ✅완료 — 제목` + 무엇을·어떻게·진행률·다음.
 
+### [2026-12-12 00:19 KST] 🟢착수 — 튜토리얼 가지에 main(#1735 지도 글자 크기 등) 합치기 + 재시험
+main 을 ccr-4efd2255-xo7hmd 로 merge(충돌 예상: ARCHITECTURE.md·index2.html·HANDOFF.md). #1735 의 map_font.js·조석 즐겨찾기 묶음·특보 지도·관리자 대화 머리줄이 튜토리얼 단계와 어긋나는지 실제 화면으로 다시 본다. 「관리자와 대화」→「1:1 문의」, 신규 사용자 판정도 이어서.
+
+
 ### [2026-12-12 00:00 KST] ✅완료 — 첫 실행 튜토리얼 구현(시험용 숨은 진입)
 커밋 fcdbf6bc, 브랜치 ccr-4efd2255-xo7hmd, PR 없음. client/js/onboarding/tutorial_{core,zone,steps}.js 43단계 — 「해양종합정보」 탭 5초 안 10번으로만 열림(자동 표시 꺼 둠). 설계·검토 기록 = client/js/onboarding/tutorial.design.md(§5 관심해역 저장 꼬임 점검, §9 독립 검토 10건과 고친 것). 확인: test_tutorial 46 PASS, 운영 화면 끼워넣기 전 과정 42화면 통과, test_ocean_menu_ui 30 PASS(② 문항을 숨은 진입에 맞춤). verify_all.sh 전체(NODE_PATH=/opt/node-tools/node_modules) — 실패를 세운 검사는 V4 시뮬레이션 하나(서버 미기동 ERR_CONNECTION_REFUSED) + 서버 스모크, 문항 0개 스위트 test_overlay_solo(서버 없음). 서버를 띄워 V4 만 따로 돌리니 「통과 — 기준선 대비 회귀 없음」. 서버 스모크·test_overlay_solo 는 서버 띄운 상태로 다시 돌리지 않았다. 실제 휴대폰 앱에서는 보지 않았다. 다음: 사용자 시험 뒤 지시 대기 — 자동 첫 실행, 앱 설정 › 관심해역 탭 지도, 신규/기존 판정 기준, 숨은 진입 제거(그때 test_ocean_menu_ui ② 줄도 같이).
 
