@@ -548,8 +548,8 @@
                 };
                 root.innerHTML = '<div class="sgt-card"><span style="font-size:.8rem;font-weight:700;color:#93c5fd">아이폰에서 제대로 쓰는 방법</span>' +
                     '<h1>홈 화면에 추가해 주세요</h1>' +
-                    row(1, 'fa-arrow-up-from-bracket', '사파리의 공유 단추', '화면 아래(또는 위) 가운데의 네모에서 화살표가 올라가는 단추를 누릅니다.') +
-                    row(2, 'fa-square-plus', '「홈 화면에 추가」', '목록을 아래로 내려 「홈 화면에 추가」를 고르고 [추가]를 누릅니다.') +
+                    row(1, 'fa-arrow-up-from-bracket', '사파리의 공유 단추', '네모에서 화살표가 올라가는 단추를 누릅니다. <b>안 보이면</b> 주소 칸 오른쪽의 <b>「⋯」(점 세 개)</b>를 먼저 누르면 「공유」가 나옵니다.') +
+                    row(2, 'fa-square-plus', '「홈 화면에 추가」', '목록에서 「홈 화면에 추가」를 고르고 [추가]를 누릅니다. <b>목록에 없으면</b> 아래로 내려 <b>「더 보기」</b>를 누르면 나옵니다.') +
                     '<button class="sgt-big" data-a="next">추가했어요</button>' +
                     '<button class="sgt-big ghost" data-a="prev" style="border:0;padding:8px 0;font-size:.85rem">이전</button></div>';
                 root.onclick = function (e) {
