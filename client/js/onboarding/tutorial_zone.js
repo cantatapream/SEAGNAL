@@ -521,10 +521,37 @@
         Promise.resolve().then(function () { return p.request(); }).then(pushNorm, function (e) { console.warn('[튜토리얼] 알림 허용 요청 실패', e); return null; })
             .then(function (st) {
                 if (!T.isActive() || T.current() !== from) return;      // 창이 떠 있는 사이 튜토리얼이 닫혔거나 다른 화면으로 갔다
-                if (st === 'granted') { ctx.data.pushResult = 'granted'; ctx.goto('push-on'); }
-                else if (st === 'denied') { ctx.data.pushResult = 'denied'; ctx.goto('push-denied'); }
-                else pushLeave(ctx);
+                if (st === 'granted') { ctx.data.pushResult = 'granted'; ctx.goto('push-on'); return; }
+                if (!st) { pushLeave(ctx); return; }                    // 요청이 실패했거나 값을 못 읽음 — 붙잡지 않는다
+                // 허용이 아니면 모두 「알림이 꺼져 있어요」로. 안드로이드는 처음 한 번 거절하면 'denied' 가 아니라
+                //   'prompt-with-rationale'(한 번 더 물을 수 있음)을 준다 — 그때는 [다시 허용 창 열기]를 보여 준다(pushReask).
+                //   (실기 2026-12-13: [허용 안함]을 눌렀는데 안내 없이 다음 단계로 넘어갔다 — 이 값을 「창만 닫음」으로 다뤘던 탓)
+                ctx.data.pushResult = 'denied'; ctx.data.pushReask = (st === 'prompt');
+                if (from === 'push-denied') { if (ctx.data.pushDeniedRoot) pushDeniedDraw(ctx.data.pushDeniedRoot, ctx); }
+                else ctx.goto('push-denied');
             });
+    }
+
+    /**
+     * 「알림이 꺼져 있어요」 화면을 그린다. 한 번 더 물을 수 있는 상태(ctx.data.pushReask)면 [다시 허용 창 열기]가 맨 위에 온다.
+     * @param {HTMLElement} root - 화면 뿌리   @param {Object} ctx - 단계 문맥
+     * [연계] ← push-denied 의 render · pushAsk(이 화면에서 다시 물은 뒤) / → pushAsk · pushLeave · SeagnalPushPerm.openSettings
+     */
+    function pushDeniedDraw(root, ctx) {
+        var p = pushPerm(), ios = !!(p && p.platform === 'ios'), re = !!ctx.data.pushReask;
+        root.innerHTML = '<div class="sgt-card"><span style="font-size:.8rem;font-weight:700;color:#fca5a5">알림이 꺼져 있어요</span>' +
+            '<h1>지금은 특보 알림을<br>받을 수 없어요</h1>' +
+            '<p>이 기기에서 SEA:GNAL 알림이 허용되어 있지 않습니다. ' + (re ? '<b style="color:#fff">지금 다시 허용할 수 있어요.</b> 아래 단추를 누르고, 뜨는 창에서 [허용]을 눌러 주세요.'
+                : '<b style="color:#fff">' + (ios ? '아이폰 설정 › 알림 › SEA:GNAL › 알림 허용' : '휴대폰 설정 › 앱 › SEA:GNAL › 알림') + '</b>에서 켤 수 있어요.') + '</p>' +
+            (re ? '<button class="sgt-big" data-a="ask">다시 허용 창 열기</button>' : '') +
+            (p && typeof p.openSettings === 'function' ? '<button class="sgt-big' + (re ? ' ghost' : '') + '" data-a="set">휴대폰 설정 열기</button>' : '') +
+            '<button class="sgt-big ghost" data-a="go">' + (ctx.data.pushClosing ? '닫기' : '알림 없이 계속하기') + '</button></div>';
+        root.onclick = function (e) {
+            var a = e.target && e.target.getAttribute && e.target.getAttribute('data-a');
+            if (a === 'ask') pushAsk(ctx, e.target);
+            else if (a === 'set') { try { p.openSettings(); } catch (err) { console.warn('[튜토리얼] 휴대폰 설정 열기 실패', err); } }
+            else if (a === 'go') pushLeave(ctx);
+        };
     }
 
     /** 알림 화면을 떠난다 — 닫는 길이었으면 닫고, 아니면 조석 묶음으로.  [연계] ← 알림 화면의 단추들 */
@@ -924,18 +951,8 @@
             id: 'push-denied', full: true, title: '알림이 꺼져 있어요', skipOnPrev: true, noSave: true,
             enter: function (ctx) { if (ctx.data.pushResult !== 'denied') { ctx.goto('tide-tab'); return Promise.reject(new Error('허용 안 함 상태가 아님')); } },
             render: function (root, ctx) {
-                var p = pushPerm(), ios = !!(p && p.platform === 'ios');
-                root.innerHTML = '<div class="sgt-card"><span style="font-size:.8rem;font-weight:700;color:#fca5a5">알림이 꺼져 있어요</span>' +
-                    '<h1>지금은 특보 알림을<br>받을 수 없어요</h1>' +
-                    '<p>이 기기에서 SEA:GNAL 알림이 허용되어 있지 않습니다. <b style="color:#fff">' +
-                    (ios ? '아이폰 설정 › 알림 › SEA:GNAL › 알림 허용' : '휴대폰 설정 › 앱 › SEA:GNAL › 알림') + '</b>에서 켤 수 있어요.</p>' +
-                    (p && typeof p.openSettings === 'function' ? '<button class="sgt-big" data-a="set">휴대폰 설정 열기</button>' : '') +
-                    '<button class="sgt-big ghost" data-a="go">' + (ctx.data.pushClosing ? '닫기' : '알림 없이 계속하기') + '</button></div>';
-                root.onclick = function (e) {
-                    var a = e.target && e.target.getAttribute && e.target.getAttribute('data-a');
-                    if (a === 'set') { try { p.openSettings(); } catch (err) { console.warn('[튜토리얼] 휴대폰 설정 열기 실패', err); } }
-                    else if (a === 'go') pushLeave(ctx);
-                };
+                ctx.data.pushDeniedRoot = root;
+                pushDeniedDraw(root, ctx);
                 // 설정에서 켜고 돌아오면 — 다시 읽어 허용이면 등록까지 하고 「켜졌어요」로
                 var back = function () {
                     if (document.visibilityState !== 'visible') return;
