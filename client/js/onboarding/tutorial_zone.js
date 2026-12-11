@@ -219,6 +219,8 @@
             leave: killMap,
             render: function (root, ctx) {
                 var p = ctx.data.place, mapH = Math.max(240, Math.round(window.innerHeight * 0.54));
+                // 고른 구역이 많아도 아래 단추가 밀리지 않게: 화면 높이는 고정, 지도가 먼저 줄고(180px 까지) 고른 구역 상자는 안에서 스크롤(사용자 2026-12-12)
+                root.style.overflow = 'hidden';
                 root.innerHTML =
                     '<div style="display:flex;gap:6px;margin-bottom:10px">' + STAGES.map(function (s, i) {
                         return '<span style="flex:1;text-align:center;font-size:.72rem;font-weight:700;padding:6px 2px;border-radius:8px;' +
@@ -226,15 +228,16 @@
                     }).join('') + '</div>' +
                     '<h1 style="margin:0 0 4px;font-size:1.15rem;line-height:1.35;font-weight:800;color:#fff">' + esc(p.name) + ' ' + S.title + '</h1>' +
                     '<p style="margin:0 0 8px;font-size:.8rem;color:#94a3b8;line-height:1.5">누르면 파랗게 칠해져요. 다시 누르면 빠져요.' + (k ? ' 회색 ✓는 앞에서 고른 구역이에요.' : '') + ' 없으면 그냥 넘어가세요.</p>' +
-                    '<div id="sgt-zone-map" style="flex:0 0 auto;height:' + mapH + 'px;border-radius:14px;overflow:hidden;background:#dbeafe"></div>' +
-                    '<div id="sgt-zone-chips" style="display:flex;flex-wrap:wrap;gap:6px;margin:10px 0"></div>' +
-                    '<div id="sgt-zone-ask" style="display:none;background:#1c2338;border:1px solid rgba(255,255,255,.14);border-radius:14px;padding:12px;margin-bottom:10px">' +
+                    '<div id="sgt-zone-map" style="flex:1 1 ' + mapH + 'px;min-height:180px;max-height:' + mapH + 'px;border-radius:14px;overflow:hidden;background:#dbeafe"></div>' +
+                    '<div id="sgt-zone-chips" style="flex:0 1 auto;min-height:2.4rem;max-height:5.4rem;overflow-y:auto;display:flex;flex-wrap:wrap;align-content:flex-start;gap:6px;margin:10px 0"></div>' +
+                    '<div id="sgt-zone-ask" style="display:none;flex:0 0 auto;background:#1c2338;border:1px solid rgba(255,255,255,.14);border-radius:14px;padding:12px;margin-bottom:10px">' +
                     '<div style="font-size:.95rem;font-weight:800;color:#fff;margin-bottom:8px">이보다 더 멀리도 나가세요?</div>' +
                     '<div style="display:flex;gap:8px"><button class="sgt-big ghost" data-a="no" style="flex:1">아니요, 여기까지</button><button class="sgt-big" data-a="far" style="flex:1">네, 더 멀리</button></div></div>' +
-                    '<div id="sgt-zone-btns" style="display:flex;gap:8px;margin-top:auto"><button class="sgt-big ghost" data-a="prev" style="flex:0 0 30%">이전</button>' +
+                    '<div id="sgt-zone-btns" style="display:flex;flex:0 0 auto;gap:8px;margin-top:auto"><button class="sgt-big ghost" data-a="prev" style="flex:0 0 30%">이전</button>' +
                     '<button class="sgt-big" data-a="next" style="flex:1">' + (k === 3 ? '다음: 고른 해역 확인' : '다음') + '</button></div>';
                 var chips = root.querySelector('#sgt-zone-chips');
-                var paint = function () { chips.innerHTML = '<span style="font-size:.8rem;color:#94a3b8;align-self:center">고른 구역</span>' + chipsHtml(); };
+                var fitMap = function () { var zm = window.__sgtZoneMap; if (zm && zm.updateSize) setTimeout(function () { zm.updateSize(); }, 0); };   // 상자 높이가 바뀌면 지도도 다시 맞춘다
+                var paint = function () { chips.innerHTML = '<span style="font-size:.8rem;color:#94a3b8;align-self:center">고른 구역</span>' + chipsHtml(); fitMap(); };
                 paint();
                 makeMap(root.querySelector('#sgt-zone-map'), { stage: k, place: [p.lon, p.lat], center: seaCenter([p.lon, p.lat], S.zoom), zoom: S.zoom, onChange: paint });
                 root.onclick = function (e) {
@@ -244,6 +247,7 @@
                         if (k === 2) {       // 3단계 — 더 멀리 나가는지 묻는다
                             root.querySelector('#sgt-zone-ask').style.display = '';
                             root.querySelector('#sgt-zone-btns').style.display = 'none';
+                            fitMap();
                         } else if (k === 3) ctx.goto('zone-all');
                         else ctx.next();
                     } else if (a === 'far') ctx.goto('zone-4');
@@ -402,8 +406,7 @@
                 root.onclick = function (e) {
                     var b = e.target && e.target.closest ? e.target.closest('[data-a]') : null, a = b && b.getAttribute('data-a');
                     if (a === 'find') run();
-                    else if (a === 'skip') ctx.goto('tide-tab');
-                    else if (a === 'back') ctx.goto('font');
+                    else if (a === 'skip' || a === 'back') { if (ctx.data.only) ctx.stop(); else ctx.goto(a === 'skip' ? 'tide-tab' : 'font'); }
                     else if (a === 'loc') {
                         res.innerHTML = '<span style="font-size:.8rem;color:#94a3b8">위치 확인 중…</span>';
                         var get = window.getCurrentPositionViaCapacitor ? window.getCurrentPositionViaCapacitor() :
@@ -426,11 +429,12 @@
             leave: killMap,
             render: function (root, ctx) {
                 var n = pickedNames().length, p = ctx.data.place, mapH = Math.max(240, Math.round(window.innerHeight * 0.5));
+                root.style.overflow = 'hidden';       // 지도 단계와 같게 — 단추는 늘 아래에, 고른 구역은 상자 안 스크롤
                 root.innerHTML = '<h1 style="margin:0 0 4px;font-size:1.15rem;font-weight:800;color:#fff">' + (n ? '고른 해역을 한 지도에서 확인하세요' : '고른 해역이 없어요') + '</h1>' +
                     '<p style="margin:0 0 8px;font-size:.8rem;color:#94a3b8;line-height:1.5">' + (n ? '파랗게 칠한 곳이 관심해역이 돼요. 고치려면 [이전]으로 돌아가요.' : '저장하지 않고 넘어가요. 지금 설정은 그대로 있어요.') + '</p>' +
-                    '<div id="sgt-zone-map" style="flex:0 0 auto;height:' + mapH + 'px;border-radius:14px;overflow:hidden;background:#dbeafe"></div>' +
-                    '<div style="display:flex;flex-wrap:wrap;gap:6px;margin:10px 0">' + chipsHtml() + '</div>' + changeNote(n) +
-                    '<div style="display:flex;gap:8px;margin-top:auto"><button class="sgt-big ghost" data-a="prev" style="flex:0 0 30%">이전</button><button class="sgt-big" data-a="save" style="flex:1">' + (n ? '이대로 저장' : '저장 없이 다음') + '</button></div>';
+                    '<div id="sgt-zone-map" style="flex:1 1 ' + mapH + 'px;min-height:180px;max-height:' + mapH + 'px;border-radius:14px;overflow:hidden;background:#dbeafe"></div>' +
+                    '<div style="flex:0 1 auto;min-height:2.4rem;max-height:5.4rem;overflow-y:auto;display:flex;flex-wrap:wrap;align-content:flex-start;gap:6px;margin:10px 0">' + chipsHtml() + '</div>' + changeNote(n) +
+                    '<div style="display:flex;flex:0 0 auto;gap:8px;margin-top:auto"><button class="sgt-big ghost" data-a="prev" style="flex:0 0 30%">이전</button><button class="sgt-big" data-a="save" style="flex:1">' + (n ? '이대로 저장' : '저장 없이 다음') + '</button></div>';
                 makeMap(root.querySelector('#sgt-zone-map'), { stage: -1, center: [p.lon, p.lat], zoom: 7 });
                 root.onclick = function (e) {
                     var a = e.target && e.target.getAttribute && e.target.getAttribute('data-a');
@@ -451,24 +455,29 @@
             id: 'zone-done', group: 'zone', full: true, title: '관심해역 저장',
             render: function (root, ctx) {
                 var names = ctx.data.savedZones || [], A = window.ZoneSetupApi;
-                var ask = names.length && A && A.pushOn() && A.pushTarget() === 'all';     // 푸시를 쓰고, 대상이 「모든 해역」일 때만 묻는다(zone_setup.js 와 같은 조건)
+                var ask = names.length && A && A.pushOn() && A.pushTarget() === 'all';
+                var only = ctx.data.only === 'zone';      // 설정 창의 [지도에서 고르기]로 들어왔다 — 여기서 끝낸다
+                root.style.overflow = '';     // 푸시를 쓰고, 대상이 「모든 해역」일 때만 묻는다(zone_setup.js 와 같은 조건)
                 root.innerHTML = '<div class="sgt-card"><span style="font-size:.8rem;font-weight:700;color:#93c5fd">관심해역</span>' +
                     '<h1>' + (names.length ? '관심해역 ' + names.length + '곳을 저장했어요' : '관심해역은 그대로 두었어요') + '</h1>' +
-                    '<div style="display:flex;flex-wrap:wrap;gap:8px">' + (names.length ? chipsHtml('color:#fbbf24;background:rgba(251,191,36,.12)') : '') + '</div>' +
-                    '<p>' + (names.length ? '첫 화면 「해역별 특보현황」이 이 구역 위주로 보여요.' : '나중에 앱 설정 › 관심해역에서 정할 수 있어요.') + '</p>' +
+                    '<div style="display:flex;flex-wrap:wrap;align-content:flex-start;gap:8px;max-height:8.2rem;overflow-y:auto">' + (names.length ? chipsHtml('color:#fbbf24;background:rgba(251,191,36,.12)') : '') + '</div>' +
+                    '<p id="sgt-one-line" style="white-space:nowrap;letter-spacing:-.045em">' + (names.length ? '첫 화면 「해역별 특보현황」이 이 구역 위주로 보여요.' : '나중에 앱 설정 › 관심해역에서 정할 수 있어요.') + '</p>' +
                     (ask ? '<div style="background:#0f1729;border-radius:12px;padding:12px"><div style="font-weight:700;color:#fff">지금은 모든 해역의 특보 알림을 받고 있어요</div>' +
                         '<div style="font-size:.8rem;color:#94a3b8;margin:4px 0 8px">관심해역 알림만 받도록 바꿀까요?</div><button class="sgt-big" data-a="push" style="padding:10px 0;font-size:.9rem">관심해역 알림만 받기</button></div>' : '') +
                     '<span style="font-size:.75rem;color:#94a3b8">나중에 바꾸려면 앱 설정 › 관심해역</span>' +
-                    '<button class="sgt-big' + (ask ? ' ghost' : '') + '" data-a="go">다음: 조석 지점 즐겨찾기</button>' +
+                    '<button class="sgt-big' + (ask ? ' ghost' : '') + '" data-a="go">' + (only ? '완료' : '다음: 조석 지점 즐겨찾기') + '</button>' +
                     '<button class="sgt-big ghost" data-a="prev" style="border:0;padding:8px 0;font-size:.85rem">이전</button></div>';
                 root.onclick = function (e) {
                     var a = e.target && e.target.getAttribute && e.target.getAttribute('data-a');
                     if (a === 'push') {
                         A.setPushInterest();
                         e.target.disabled = true; e.target.textContent = '관심해역 알림만 받도록 바꿨어요';
-                    } else if (a === 'go') ctx.next();
+                    } else if (a === 'go') { if (only) ctx.stop(); else ctx.next(); }
                     else if (a === 'prev') ctx.goto(ctx.data.place ? 'zone-all' : 'zone-find');
                 };
+                // 한 줄에 안 들어가면(글자 「크게」·좁은 화면) 들어갈 때까지 글자를 조금씩 줄인다
+                var one = root.querySelector('#sgt-one-line'), fs = 0.875;
+                while (one && one.scrollWidth > one.clientWidth + 1 && fs > 0.6) { fs -= 0.025; one.style.fontSize = fs + 'rem'; }
             }
         }
     ]);

@@ -204,7 +204,11 @@ const settle = () => new Promise(r => setImmediate(r));
             html.indexOf('js/ocean-map/menu/ocean_menu.js') < at('tutorial_core') && at('zone_setup') < at('tutorial_core') &&
             at('tutorial_core') < at('tutorial_zone') && at('tutorial_zone') < at('tutorial_steps') && at('tutorial_core') > 0);
         const core = read('client/js/onboarding/tutorial_core.js');
-        check('자동으로 뜨지 않는다 — 여는 곳은 숨은 진입 하나', (core.match(/api\.start\(/g) || []).length === 1);
+        // 2026-12-12: 설정 창의 [튜토리얼 다시하기]·[지도에서 고르기] 두 단추가 더해졌다 — 셋 다 사용자가 눌러야 열린다(클릭 처리기 안)
+        const bind = core.slice(core.indexOf('function _bindSecretTap'));
+        check('자동으로 뜨지 않는다 — 여는 곳은 숨은 진입 + 설정 창 단추, 모두 클릭 처리기 안',
+            (core.match(/api\.start\(/g) || []).length === 2 && (bind.match(/api\.start\(/g) || []).length === 2 && bind.indexOf("addEventListener('click'") > 0);
+        check('설정 창에 두 단추가 있다', /id="settings-tutorial-btn"/.test(html) && /id="settings-zone-map-btn"/.test(html));
     }
 
     console.log(`\n${pass} PASS / ${fail} FAIL`);

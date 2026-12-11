@@ -172,6 +172,36 @@
         return { x: r.left + px[0] - half, y: r.top + px[1] - half, w: half * 2, h: half * 2 };
     }
 
+    /**
+     * 지도에 그려진 ★ 이름표(말풍선 그림)의 화면 사각형. 예: favLabelRect(1070) → {x,y,w,h}
+     * 이름표는 지점 「위」에 그려지고 이름 길이·글자 크기 설정에 따라 크기가 달라, 지점 둘레 사각형으로는 어긋난다
+     * (사용자 2026-12-12 「사각 영역이 선택한 부분과 일치하지 않음」) — 그려진 그림의 크기·기준점을 그대로 읽는다.
+     * @param {number} id - 조석 지점 번호
+     * @returns {{x:number,y:number,w:number,h:number}|null} 못 찾으면 null(묶여 있거나 아직 안 그려짐)
+     * [연계] ← tide-onmap / → layers/tide_points_layer.js 의 즐겨찾기 층(bKind 'fav' · tidePoint)
+     */
+    function favLabelRect(id) {
+        var m = map(), out = null;
+        if (!m) return null;
+        m.getLayers().forEach(function (l) {
+            var src = l.getSource && l.getSource();
+            if (out || !src || !src.getFeatures || !l.getVisible() || !l.getStyleFunction) return;
+            src.getFeatures().forEach(function (f) {
+                var tp = f.get('tidePoint');
+                if (out || f.get('bKind') !== 'fav' || !tp || tp.id !== id) return;
+                var st = l.getStyleFunction()(f, m.getView().getResolution());
+                var img = (Array.isArray(st) ? st[0] : st) && (Array.isArray(st) ? st[0] : st).getImage();
+                var size = img && img.getSize(), an = img && img.getAnchor(), sc = img && img.getScale();
+                var px = m.getPixelFromCoordinate(f.getGeometry().getCoordinates());
+                if (!size || !an || !px) return;
+                sc = Array.isArray(sc) ? sc[0] : (sc || 1);
+                var r = m.getTargetElement().getBoundingClientRect();
+                out = { x: r.left + px[0] - an[0] * sc - 4, y: r.top + px[1] - an[1] * sc - 4, w: size[0] * sc + 8, h: size[1] * sc + 8 };
+            });
+        });
+        return out;
+    }
+
     /** 스위치 줄 단계 하나를 만든다(메뉴를 열고 그 스위치가 꺼진 상태에서 사용자가 켜게 한다).
      *  예: switchStep({ id:'wx-buoy', sw:'buoy', group:'wx', title:'…', body:'…' })  [연계] ← 아래 단계 표 */
     function switchStep(o) {
@@ -480,7 +510,7 @@
                     flyTo([p.lon, p.lat], Math.max(TIDE_ZOOM, map().getView().getZoom()));
                 });
             },
-            target: function (ctx) { var p = ctx.data.tidePt; return p ? aroundPoint([p.lon, p.lat], 46) : null; }
+            target: function (ctx) { var p = ctx.data.tidePt; return p ? (favLabelRect(p.id) || aroundPoint([p.lon, p.lat], 46)) : null; }
         },
         {
             id: 'tide-multi', group: 'tide', compact: true, noDim: true, dock: 'top', tag: '여러 곳 고르기', nextLabel: '다 골랐어요',
