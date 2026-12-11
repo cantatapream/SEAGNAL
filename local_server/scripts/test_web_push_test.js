@@ -329,7 +329,7 @@ const SUB = (n) => ({ endpoint: `https://push.example.test/send/${n}`, keys: { p
     const manifest = JSON.parse(fs.readFileSync(path.join(__dirname, '../../client/manifest.json'), 'utf8'));
     check('첫 화면이 홈 화면 추가용 설정 파일을 연결한다(아이폰 홈 화면 아이콘 경로에 필요)', /<link rel="manifest" href="\/manifest\.json">/.test(html) && manifest.display === 'standalone');
     check('브라우저의 「앱 설치」 권유는 띄우지 않는다', /addEventListener\('beforeinstallprompt', function \(e\) \{ e\.preventDefault\(\); \}\)/.test(html));
-    check('설정 파일의 아이콘 파일이 실제로 있다', manifest.icons.every((i) => fs.existsSync(path.join(__dirname, '../../client', i.src))));
+    check('설정 파일의 아이콘 파일이 실제로 있다', manifest.icons.every((i) => fs.existsSync(path.join(__dirname, '../../client', i.src.split('?')[0]))));   // 주소 뒤 ?v=(캐시 번호)는 떼고 본다
     check('카드 칸은 처음부터 숨김(hidden)으로 들어 있다', /<div id="web-push-test-card" hidden><\/div>/.test(html));
     const iAdmin = html.indexOf('js/admin/admin.js'), iWeb = html.indexOf('js/push/web_push.js'), iAlert = html.indexOf('js/push/alert_push.js');
     check('불러오는 순서 — admin.js → web_push.js → alert_push.js', iAdmin !== -1 && iAdmin < iWeb && iWeb < iAlert, [iAdmin, iWeb, iAlert]);
