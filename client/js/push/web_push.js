@@ -692,7 +692,7 @@
                 else if (kind === 'remove') exclusive(el, function () { return adminRemove(el, id); });
                 else if (kind === 'gate') {
                     var open = b.getAttribute('data-open') === '1';
-                    if (!root.confirm(open ? '일반 사용자에게 웹 구독을 엽니다. 계속할까요?' : '일반 사용자 웹 구독을 닫습니다(이미 구독한 사람의 설정 변경도 서버가 받지 않습니다). 계속할까요?')) return;
+                    if (!root.confirm(open ? '일반 사용자에게 웹 구독을 엽니다. 계속할까요?' : '일반 사용자 웹 구독을 닫습니다(새 구독만 막습니다 — 이미 구독한 사람은 계속 받고, 끄기·해역 변경도 됩니다). 계속할까요?')) return;
                     exclusive(el, async function () { var ok = await gateSet(open); return renderAdminPanel(el, ok ? (open ? '웹 구독 받기를 켰습니다.' : '웹 구독 받기를 껐습니다.') : '바꾸지 못했습니다.'); });
                 }
             });

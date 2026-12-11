@@ -76,9 +76,7 @@
                 if (popupStack[i].id === id) return;
             }
             popupStack.push({ id: id, close: closeFn });
-            // 팝업이 열리는 순간(보통 사용자가 누른 직후)에 함정 기록이 있는지 확인해 없으면 쌓는다 — 웹 모드에서만.
-            // [왜] 코드가 누름 없이 쌓은 기록은 브라우저가 뒤로가기에서 건너뛸 수 있다(사용자 2026-12-11 「바텀시트가 내려가야 하는데 인덱스페이지로 가지네」).
-            if (historyTrapMode) { blog('popup-open', id); pushHistoryTrap(); }
+            if (historyTrapMode) blog('popup-open', id);   // 함정 보강은 누름(pushOnTap)이 맡는다 — 팝업은 대개 누른 직후 열린다
         },
 
         remove: function (id) {
@@ -813,11 +811,19 @@
     // ========================================================================
     var HISTORY_TRAP_STATE = { seagnalTrap: true };
 
-    function pushHistoryTrap() {
+    // 지금 맨 위 함정이 '사용자가 누른 뒤에' 쌓인 것인가 — 아니면 다음 누름 때 그 위에 한 번 더 쌓는다(pushOnTap).
+    var trapByGesture = false;
+
+    /**
+     * 함정 기록을 쌓는다. 예: pushHistoryTrap() → 이미 함정 위면 아무것도 안 함 · pushHistoryTrap(true) → 함정 위에 한 번 더
+     * @param {boolean} [force] - 지금 상태가 함정이어도 쌓는다(누름 직후 전용)
+     * [연계] ← initHistoryTrapBackButton(첫 화면 뒤 · popstate 뒤) / pushOnTap(force)
+     */
+    function pushHistoryTrap(force) {
         // 현재 상태가 이미 트랩이면 중복 push 방지
-        if (history.state && history.state.seagnalTrap) return;
+        if (!force && history.state && history.state.seagnalTrap) return;
         history.pushState(HISTORY_TRAP_STATE, '');
-        blog('trap-push');
+        blog(force ? 'trap-push-tap' : 'trap-push');
     }
 
     /**
@@ -845,16 +851,18 @@
             }).observe(splash.parentNode, { childList: true });
         }
 
-        // 사용자가 화면을 처음 누르는 순간에도 한 번 더 확인해 쌓는다(이미 있으면 아무것도 안 함).
+        // 사용자가 화면을 누를 때, 맨 위 함정이 '누른 뒤에 쌓은 것'이 아니면 그 위에 한 번 더 쌓는다(누름마다가 아니라 필요할 때 한 번).
         // [왜] 사용자 2026-12-11 「스와이프했을 때 … 바텀시트가 다시 내려간다던가 … 그게 안되고 인덱스페이지로 가지네」.
-        //  브라우저는 '사용자가 누르지 않았는데 코드가 쌓은 기록'을 뒤로가기에서 건너뛰는 경우가 있다(크롬 확인된 동작·
-        //  아이폰 사파리는 미확인). 건너뛰면 함정이 없는 것과 같아 팝업을 못 닫고 쪽을 나간다. 누른 뒤에 쌓은 기록은 건너뛰지 않는다.
+        //  브라우저는 '사용자가 누르지 않았는데 코드가 쌓은 기록'을 뒤로가기에서 건너뛰는 경우가 있다(크롬의 알려진 동작 · 아이폰 사파리는 미확인).
+        //  건너뛰면 함정이 없는 것과 같아 팝업을 못 닫고 쪽을 나간다. 첫 화면 뒤·뒤로가기 뒤에 쌓는 함정은 전부 '누름 없이' 쌓인 것이라,
+        //  상태만 보고 「이미 있다」고 넘기면 아무 효과가 없었다(독립 검토 2026-12-12 — 그래서 force 로 한 번 더 쌓는다).
+        //  기록이 끝없이 늘지 않는다: 뒤로 한 번에 하나가 빠지고, 다음 누름에 하나가 다시 쌓인다.
         function pushOnTap() {
-            window.removeEventListener('pointerup', pushOnTap, true);
-            window.removeEventListener('click', pushOnTap, true);
+            if (trapByGesture) return;
             var splashNow = document.getElementById('splash-screen');
             if (splashNow && splashNow.parentNode) return; // 첫 화면이 아직 떠 있으면 쌓지 않는다(위 이유)
-            pushHistoryTrap();
+            trapByGesture = true;
+            pushHistoryTrap(true);
         }
         window.addEventListener('pointerup', pushOnTap, true);
         window.addEventListener('click', pushOnTap, true);
@@ -863,6 +871,7 @@
             // 트랩 상태가 pop 되었으면 → 뒤로가기 발생
             // 즉시 트랩을 다시 설치하여 다음 뒤로가기도 잡을 수 있도록
             blog('popstate', 'stack=[' + PopupStack.list().join(',') + ']');
+            trapByGesture = false;   // 여기서 다시 쌓는 함정은 '누름 없이' 쌓인다 — 다음 누름 때 보강한다
             pushHistoryTrap();
 
             handleBackPress(function () {

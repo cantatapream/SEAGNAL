@@ -574,14 +574,15 @@ router.post('/api/admin-chat/rooms/:key/close', requireAdminToken, (req, res) =>
  */
 async function sendUserPush(deviceId) {
     // [웹 푸시 4단계 2026-12-12] 아이폰·아이패드 홈 화면 앱으로 구독한 줄에도 보낸다(사용자 「둘다 보내는게 맞아.」).
-    //   앱(FCM) 쪽 준비 여부와 상관없이 먼저 보낸다 — 실패해도 0 을 돌려줄 뿐 아래 앱 발송을 막지 않는다.
-    const webSent = await webPushPersonal.sendToDevice(deviceId, { title: '관리자와 대화', body: '관리자에게서 새 메시지가 왔어요.', url: USER_PUSH_URL });
+    //   앱(FCM) 쪽 준비 여부와 상관없이 먼저 **시작**하고, 앱 발송과 나란히 돈다(웹 쪽이 느려도 앱 발송을 늦추지 않는다 — 독립 검토 2026-12-12).
+    //   sendToDevice 는 던지지 않는다(실패 = 0). 보낸 수는 끝에서 더한다.
+    const webPending = webPushPersonal.sendToDevice(deviceId, { title: '관리자와 대화', body: '관리자에게서 새 메시지가 왔어요.', url: USER_PUSH_URL });
     const admin = getAdmin();
-    if (!admin || admin.apps.length === 0) { console.warn('[AdminChat] Firebase 미초기화 — 사용자 푸시를 못 보냄'); return webSent; }
+    if (!admin || admin.apps.length === 0) { console.warn('[AdminChat] Firebase 미초기화 — 사용자 푸시를 못 보냄'); return await webPending; }
     const subsFile = FILES.SUBSCRIPTIONS || path.join(DATA_DIR, 'subscriptions.json');
     let subs = [];
-    try { if (fs.existsSync(subsFile)) subs = JSON.parse(fs.readFileSync(subsFile, 'utf8')); } catch (e) { console.error('[AdminChat] 구독 목록 읽기 실패', e.message); return webSent; }
-    let sent = webSent;
+    try { if (fs.existsSync(subsFile)) subs = JSON.parse(fs.readFileSync(subsFile, 'utf8')); } catch (e) { console.error('[AdminChat] 구독 목록 읽기 실패', e.message); return await webPending; }
+    let sent = 0;
     for (const s of subs) {
         if (s.deviceId !== deviceId || s.type !== 'fcm' || !s.token) continue;
         try {
@@ -595,7 +596,7 @@ async function sendUserPush(deviceId) {
             sent++;
         } catch (e) { console.error('[AdminChat] 사용자 푸시 실패:', e.message); }
     }
-    return sent;
+    return sent + await webPending;
 }
 
 // ============================================================================

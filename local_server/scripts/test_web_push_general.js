@@ -185,6 +185,10 @@ const master = (store) => { try { return JSON.parse(store[NS] || '{}').master; }
     t = make({ store: on() });
     res = await t.api.resend();
     check('행9 브라우저 구독이 사라짐(아이콘 삭제 등) → 표시를 지우고 켬을 내린다 · 서버에 안 보냄 · 「직접 껐음」은 안 남김', res === 'gone' && !t.store[MARK] && master(t.store) === false && t.posts.length === 0 && !('push_master_user_off' in t.store), t.store);
+    t = make({ store: on() });
+    t.W.navigator.serviceWorker.getRegistration = async () => { throw new Error('잠깐 오류'); };
+    res = await t.api.resend();
+    check('구독을 읽다 오류가 나면 「사라짐」으로 치지 않는다 — 표시·켬 그대로(fail)', res === 'fail' && t.store[MARK] === '1' && master(t.store) === true && t.posts.length === 0, t.store);
     t = make({ sub: 'https://web.push.apple.com/OLD', store: on({ [NS]: JSON.stringify({ master: false, target: 'all' }) }) });
     res = await t.api.resend();
     check('끄고 [저장] → 끔(master=false)으로 서버에 보낸다(명단에는 남고 발송에서 빠진다)', res === 'sent' && t.posts[0].body.options.master === false && t.api.subscribed() === false, t.posts[0]);
@@ -207,7 +211,7 @@ const master = (store) => { try { return JSON.parse(store[NS] || '{}').master; }
     const clickStart = set.indexOf('master.onclick = async');
     check('★스위치를 누른 뒤 enable() 까지 기다림(await)이 없다', iWeb > clickStart && iAwait > iWeb && !/await /.test(set.slice(clickStart, iWeb)), set.slice(clickStart, iWeb).length);
     check('설정 저장 때 웹 구독 기기는 다시 보낸다(NotificationSettings.set)', /else if \(window\.SeagnalWebPush\) \{[\s\S]{0,300}window\.SeagnalWebPush\.resend\(\)/.test(set));
-    check('푸시 탭은 앱 또는 웹 구독 대상에게만 · 위치 카드는 웹에서 숨김', /const showPush = isNative \|\| webPush;/.test(set) && /locCard && !isNative\) locCard\.style\.display = 'none'/.test(set));
+    check('푸시 탭은 앱 또는 웹 구독 대상에게만 · 위치 카드는 웹에서 숨김', /const showPush = isNative \|\| webPush;/.test(set) && /if \(locReady && typeof locReady\.then === 'function'\) locReady\.then\(hideLoc, hideLoc\);/.test(set));
     check('관심해역 화면의 「푸시를 받는 기기인가」가 웹 구독도 본다', /window\.SeagnalWebPush\.subscribed\(\)\) return true;/.test(rd('client/js/onboarding/zone_setup.js')));
     check('AI 챗봇의 답변완료 알림 요청이 웹 구독도 본다', /isNativeApp\(\) \|\| !!\(window\.SeagnalWebPush && window\.SeagnalWebPush\.subscribed\(\)\)/.test(rd('client/js/ai-chat/ai_chat.js')));
     check('시험 카드 「구독 해지」가 일반 구독 중이면 브라우저 구독을 없애지 않는다', /if \(!general\) await sub\.unsubscribe\(\);/.test(rd('client/js/push/web_push.js')));

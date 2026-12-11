@@ -658,9 +658,6 @@ function openSettingsModal() {
     const showPush = isNative || webPush;
     if (pushTabBtn) pushTabBtn.style.display = showPush ? '' : 'none';
     if (pushTabContent) pushTabContent.style.display = showPush ? '' : 'none';
-    // 「위치 기반 기상 정보」는 앱 전용이다 — 웹에서는 숨긴다.
-    const locCard = document.getElementById('location-alert-card');
-    if (locCard && !isNative) locCard.style.display = 'none';
     // 사파리 탭으로 연 아이폰·아이패드에는 「홈 화면에 추가」 안내 카드(공개 스위치가 켜져 있을 때만).
     if (window.SeagnalWebPush) window.SeagnalWebPush.renderGuide(document.getElementById('web-push-guide-card'));
 
@@ -672,7 +669,16 @@ function openSettingsModal() {
 
     renderSettingsList();
     initNotificationUI(); // [New] UI 초기화 (localStorage에서 최신 값 다시 읽음)
-    if (typeof initLocationAlertUI === 'function') initLocationAlertUI(); // [위치기반 특보] 토글/관리자 게이트 초기화
+    if (typeof initLocationAlertUI === 'function') {
+        const locReady = initLocationAlertUI(); // [위치기반 특보] 토글/관리자 게이트 초기화
+        // 「위치 기반 기상 정보」는 앱 전용이다 — 웹(아이폰 홈 화면 앱 포함)에서는 서버 노출 판정이 온 **뒤에도** 숨긴다.
+        //   판정 응답이 카드를 다시 드러내므로(location_alert_ui.js applyExposure) 그 뒤에 숨겨야 한다 — 독립 검토 2026-12-12 재현.
+        if (!isNative) {
+            const hideLoc = () => { const c = document.getElementById('location-alert-card'); if (c) c.style.display = 'none'; };
+            hideLoc();
+            if (locReady && typeof locReady.then === 'function') locReady.then(hideLoc, hideLoc);
+        }
+    }
     // [활동지점 안전 브리핑] 관심해역 탭의 표시/숨김·관할 설정 칸(§11.2) — 노출 판정이 display:true 일 때만 보인다.
     //   관리자 모드를 막 켰을 수 있으므로 판정을 다시 받는다(받으면 applyVisibility 가 이 칸을 다시 그린다). 이 칸은 누르는 즉시 적용 — 아래 스냅샷과 무관.
     //   [연계] js/forecast/station-briefing/station_briefing.js renderSettings·refresh

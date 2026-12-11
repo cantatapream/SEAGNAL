@@ -58,7 +58,7 @@ const rows = () => JSON.parse(fs.readFileSync(FILES.SUBSCRIPTIONS, 'utf8'));
     const L = console.log, E = console.error; console.log = console.error = () => { };
     const token = 'GOOD';
     const web = (n, extra) => Object.assign({ subscription: { endpoint: 'https://p.example.com/' + n, keys: KEYS }, platform: 'ios-pwa', deviceId: 'D' + n }, extra || {});
-    let r1, r2, r3, r4, r5, r6, r7, r8, st1, st2, put1, put2, put3, put4;
+    let r9, r10, r11, r1, r2, r3, r4, r5, r6, r7, r8, st1, st2, put1, put2, put3, put4;
     try {
         fs.writeFileSync(FILES.SUBSCRIPTIONS, '[]');
         r1 = await call('POST', '/api/subscribe', web(1));                                  // 꺼짐 · 열쇠 없음
@@ -75,6 +75,10 @@ const rows = () => JSON.parse(fs.readFileSync(FILES.SUBSCRIPTIONS, 'utf8'));
         r8 = await call('POST', '/api/subscribe', web(2));                                  // 켜짐 · 같은 주소 다시(덮어쓰기)
         put3 = await call('PUT', '/api/admin/web-subscribe', { open: 'yes' }, { 'X-Admin-Token': token });
         put4 = await call('PUT', '/api/admin/web-subscribe', { open: false }, { 'X-Admin-Token': token });
+        // 스위치를 다시 끈 뒤 — 이미 명단에 있는 주소의 갱신(끄기·해역 변경)은 받고, 새 주소는 막는다(독립 검토 2026-12-12)
+        r9 = await call('POST', '/api/subscribe', web(4, { options: { master: false }, zones: ['울산앞바다'] }));
+        r10 = await call('POST', '/api/subscribe', web(9));
+        r11 = await call('POST', '/api/subscribe', { subscription: { endpoint: 'https://p.example.com/tokA', keys: KEYS }, platform: 'ios-pwa' });   // 앱 줄의 토큰 글자와 겹쳐도 웹 줄이 아니면 새 구독
     } finally { console.log = L; console.error = E; }
     srv.close();
     const saved = rows();
@@ -92,6 +96,8 @@ const rows = () => JSON.parse(fs.readFileSync(FILES.SUBSCRIPTIONS, 'utf8'));
     ok('같은 주소를 다시 보내면 200(덮어쓰기)', r8.status === 200, r8);
     ok('스위치 값이 불리언이 아니면 400', put3.status === 400, put3);
     ok('스위치 끄기', put4.status === 200 && put4.body.open === false && gate.isOpen() === false, put4);
+    ok('★다시 꺼짐 + 이미 있는 주소 → 200, 끔·해역이 저장된다(끄기가 서버에 닿는다)', r9.status === 200 && saved.some(s => s.subscription && s.subscription.endpoint === 'https://p.example.com/4' && s.options && s.options.master === false && JSON.stringify(s.zones) === '["울산앞바다"]'), [r9, saved]);
+    ok('다시 꺼짐 + 새 주소 → 403', r10.status === 403 && r10.body.code === 'web_subscribe_closed' && r11.status === 403, [r10, r11]);
     ok('저장된 줄: 앱 1 + 웹 2(주소 2·4) — 거절된 것은 저장 안 되고, 같은 주소 2 는 한 줄', saved.length === 3 && saved.filter(s => s.type === 'fcm').length === 1 && saved.filter(s => s.type === 'web').length === 2, saved.map(s => s.type + ':' + (s.token || s.subscription.endpoint)));
     ok('웹 줄에 platform 이 적힌다', saved.filter(s => s.type === 'web').every(s => s.platform === 'ios-pwa'), saved);
 

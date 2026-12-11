@@ -185,7 +185,8 @@
         return reg || null;
     }
     async function currentSub() {
-        try { var reg = await registration(); return reg ? await reg.pushManager.getSubscription() : null; } catch (_) { return null; }
+        // 읽다가 오류가 나면 undefined — '구독이 없다(null)'와 구별한다(잠깐의 오류로 켜 둔 알림을 내리지 않게 — 독립 검토 2026-12-12).
+        try { var reg = await registration(); return reg ? await reg.pushManager.getSubscription() : null; } catch (_) { return undefined; }
     }
     function urlBase64ToUint8Array(base64) {
         var b = String(base64).replace(/-/g, '+').replace(/_/g, '/');
@@ -267,6 +268,7 @@
     async function resend() {
         if (!active() || !marked() || !supported()) return 'skip';
         var sub = await currentSub();
+        if (sub === undefined) return 'fail';
         if (!sub) {
             // 홈 화면 아이콘을 지웠다 다시 만든 경우 등 — 구독이 없는데 켜진 것처럼 보이지 않게 내린다(직접 끈 것은 아니므로 '직접 껐음' 표시는 안 남긴다).
             lsDel(MARK_KEY);
