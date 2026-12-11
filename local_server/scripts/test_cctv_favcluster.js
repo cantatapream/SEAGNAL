@@ -205,6 +205,26 @@ async function check(name, fn) { try { await fn(); console.log('✅', name); pas
       });
       assert.ok(bad.mixed > 0 && bad.bad.length === 0, JSON.stringify(bad));
     });
+    await check('⑫ 묶음 전체가 안 나오면 묶음 말풍선도 빨간 테두리 · 하나라도 나오면 보통 묶음 (2026-12-11 사용자)', async () => {
+      await setView(7); await page.waitForTimeout(800);
+      const red = (which) => page.evaluate((which) => {
+        let out = null;
+        window.getOceanMap().getLayers().forEach(l => { if (out || !l.getSource || !l.getSource() || !l.getSource().getFeatures || !l.getVisible()) return;
+          const gs = l.getSource().getFeatures().filter(x => x.get('cctvGroup') && x.get('cctvGroup').length >= 2); if (!gs.length) return;
+          const g = gs[0], it = g.get('cctvGroup');
+          if (which === 'all') it.forEach(f => window.cctvMarkDown(f.get('providerKey'), f.get('cctvId'), '시험'));
+          if (which === 'one') window.cctvMarkDown(it[0].get('providerKey'), it[0].get('cctvId'), null);
+          const st = [].concat(l.getStyleFunction()(g, 1)), img = st[st.length - 1].getImage().getImage(1), d = img.getContext('2d').getImageData(0, 0, img.width, img.height).data;
+          let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i] > 200 && d[i + 1] < 100 && d[i + 2] < 100 && d[i + 3] > 200) n++;
+          out = { name: g.get('name'), red: n };
+        });
+        return out;
+      }, which);
+      const before = await red('none'), all = await red('all'), one = await red('one');
+      assert.ok(before && before.red === 0, JSON.stringify(before));
+      assert.ok(all.red > 50, '전체 안 나옴 → 빨강 ' + JSON.stringify(all));
+      assert.ok(one.red === 0, '하나라도 나오면 보통 ' + JSON.stringify(one));
+    });
     await check('화면 오류 없음', async () => { assert.deepEqual(errors, []); });
   } catch (e) { console.error('❌ 시험 준비 실패', e.message); fail++; }
   finally { if (browser) await browser.close(); if (server) server.close(); }
