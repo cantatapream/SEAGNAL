@@ -252,6 +252,24 @@ const initPushNotifications = async () => {
         }
     } catch (e) { console.error('localNotificationActionPerformed 리스너 등록 실패(무시):', e); }
 
+    // [튜토리얼용 손잡이 2026-12-12] 첫 실행 튜토리얼이 알림 허용을 직접 물을 때 쓴다(js/onboarding/tutorial_zone.js pushPerm).
+    //   state — 지금 상태만 읽는다(창을 띄우지 않는다) / request — 시스템 허용 창을 띄우고, 허용되면 아래 본문과 똑같이 등록 + 「푸시 알림 받기」 켬.
+    //   request 는 「한 번 물었다」 표시(push_permission_asked)도 남긴다 — 다음 실행에서 안내 창이 또 뜨지 않게.
+    window.SeagnalPushPerm = {
+        platform: (window.Capacitor.getPlatform && window.Capacitor.getPlatform()) === 'ios' ? 'ios' : 'android',
+        state: async () => (await PushNotifications.checkPermissions()).receive,
+        request: async () => {
+            localStorage.setItem('push_permission_asked', 'true');
+            const st = await PushNotifications.requestPermissions();
+            if (st.receive === 'granted') {
+                await PushNotifications.register();
+                autoEnableMasterOnGrant();
+            }
+            return st.receive;
+        },
+        openSettings: () => window.openAppSettings()
+    };
+
     // 2. 권한 확인 및 요청
     let permStatus = await PushNotifications.checkPermissions();
 
@@ -260,6 +278,15 @@ const initPushNotifications = async () => {
         const hasAskedBefore = localStorage.getItem('push_permission_asked');
 
         if (!hasAskedBefore) {
+            // [튜토리얼이 대신 묻는다 2026-12-12] 첫 실행 튜토리얼이 저절로 열리는 실행이면 여기서는 묻지 않는다 —
+            //   관심해역을 정한 다음 화면에서 「반드시 허용」 안내와 함께 묻는다(SeagnalPushPerm.request).
+            //   튜토리얼이 묻지 못하고 끝나면(앱이 꺼짐 등) 표시가 안 남으므로 다음 실행에서 아래 원래 창이 묻는다.
+            //   지금은 그 스위치(tutorial_zone.js FIRST_RUN_ON)가 꺼져 있어 holdPushAsk 는 늘 false 다.
+            if (window.SeagnalTutorial && typeof window.SeagnalTutorial.holdPushAsk === 'function' && window.SeagnalTutorial.holdPushAsk()) {
+                console.log('[Push] 알림 허용은 첫 실행 튜토리얼이 묻는다 — 이번 실행에서는 여기서 묻지 않음');
+                return;
+            }
+
             // DOM 준비 대기
             await new Promise((resolve) => {
                 if (document.readyState === 'complete' || document.readyState === 'interactive') {
