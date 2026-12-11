@@ -1544,6 +1544,13 @@ reach_eval 20→**18** · xref 0. **기준선은 하나도 건드리지 않았�
 ## 작업 로그 (append-only · 최신이 위)
 > 형식: `### [YYYY-MM-DD HH:MM KST] 🟢착수 / ✅완료 — 제목` + 무엇을·어떻게·진행률·다음.
 
+### [2026-12-12 01:54 KST] ✅완료 — 아이폰 홈 화면 앱 — 위쪽 겹침·왼쪽 밀기 때 첫 화면 보임 원인 조사(코드 수정 없음)
+사용자 질문(2026-12-11): 「아이폰에서 노치 떄문인가 ? 상단에 내용이 겹치는 문제가 있네 ?」 「휴대폰을 왼쪽에서 오른쪽으로 쓸면 동영상처럼 처음화면으로 갔다가 뒤로가진 모습이 나오는데 원인이 뭘까 ?」
+①왼쪽 밀기 → 첫 화면(구명조끼)이 약 3초 보임: 코드와 사파리 엔진 원본으로 확인(기기에서 고쳐 보고 재확인한 것은 아님). client/js/core/backbutton.js initHistoryTrapBackButton 이 페이지를 열자마자(DOMContentLoaded — 첫 화면이 떠 있을 때) history.pushState 로 '함정' 기록을 하나 쌓는다. 아이폰은 왼쪽 밀기를 '기록 한 칸 뒤로'로 처리하면서 그 앞 기록의 '화면 사진'을 먼저 보여 주는데, 그 기록이 화면에 있던 때가 첫 화면이었다. WebKit ViewGestureControllerIOS.mm(willEndSwipeGesture — 대상 기록의 snapshot 을 깔고 RenderTreeSizeThreshold·RepaintAfterNavigation·MainFrameLoad·SubresourceLoads·ScrollPositionRestoration 을 기다림) · ViewGestureController.cpp(swipeSnapshotRemovalWatchdogDuration = 3_s — 못 받으면 3초 뒤 치움). 동영상의 약 3초와 맞는다. 밀기 뒤 열려 있던 시트가 닫힌 것은 popstate → handleBackPress → PopupStack.popLast 가 정상 동작한 것. 페이지가 다시 불려온 것은 아니다(코드상 reload 없음).
+②「뉴스·공지·어황」 위쪽 겹침: 노치 때문이 아니다. 사진은 목록을 조금 내린 상태 — 제목+탭 줄(.nhub-head, position:sticky)은 위에 붙어 있는데 그 배경이 안 깔려, 밑으로 지나가는 검색 칸이 비쳐 보인 것. 배경은 notice_hub.js 가 스크롤 때 .stuck 을 붙여야만 깔린다(style.css .nhub-head.stuck · 조건 scrollY>0 && 머리 top<=0.5). ⚠왜 아이폰에서 .stuck 이 안 붙는지는 확인 못 함 — 크롬(아이폰 14 크기 흉내, 시험 서버)에서는 scrollY 40 에서 stuck=true·배경 정상이라 재현 안 됨. 이 환경에는 사파리 엔진이 없다.
+고치는 안(사용자 답 대기): ①은 함정을 첫 화면이 사라진 뒤에 쌓거나 아이폰 홈 화면 앱에서는 함정을 안 쌓기 ②는 배경을 스크립트 판정에 기대지 않는 방식으로 바꾸기. 아직 열린 질문: 안드로이드 웹 푸시 제외 변경(c0a5c355) PR·병합 여부.
+
+
 ### [2026-12-12 01:41 KST] ✅완료 — 웹 푸시 — 안드로이드 브라우저 구독 제외: 검사·독립 검토 완료
 변경(c0a5c355): client/js/push/web_push.js — isAndroid 신설, renderCard 가 안드로이드면 「안드로이드에서는 웹 푸시 구독을 제공하지 않습니다. 알림은 「바다:그 날」 앱으로 받습니다.」 안내만(남은 구독이 있으면 「구독 해지」만), detectPath 에서 안드로이드 전용 판별(SamsungBrowser · wv) 삭제. index2.html 버전 WebPushNoAndroid_20261211. 시험 [11] 추가. 확인한 것: ①test_web_push_test 145 PASS / 0 FAIL(직접 실행) ②verify_all.sh 전체 exit 0 · 마지막 줄 「전체 검증 통과」 — 끝의 실패·악화 총정리 블록은 비어 있지 않으나(법률 위키 쪽 기존 집계 줄들) 변경 전 실행(verify_all8)의 블록과 diff 로 한 줄도 다르지 않음을 확인 ③독립 검토(sonnet): 아이폰·PC 동작 변화 없음, 안드로이드에서 구독이 생기는 다른 코드 경로 못 찾음. 지적 1건 — 안드로이드 크롬 「데스크톱 사이트」 보기에서는 UA 에 Android 가 없어 구독 버튼이 다시 보일 수 있음(코드 읽기 기반, 실기기 미확인) → 관리자 전용이라 그대로 두고 guide 에 빈틈으로 기록. 그 밖의 지적 2건(관리자 열쇠 만료 시 해지 버튼 없음 · 안드로이드에서도 진단 읽기를 부름)은 변경 전부터 같은 동작이라 손대지 않음. 서버 /register 는 안드로이드를 따로 막지 않는다(2단계 때 결정). 시험 서버 종료, 서버가 쓴 data 파일 3개는 경로 지정으로 되돌림. 다음: 운영 반영(PR·합치기)은 사용자 지시 대기. 2단계 착수 금지 그대로.
 
