@@ -271,10 +271,21 @@
             }).catch(function () { return []; });
     }
 
-    /** 이 기기를 전부터 쓰던 사람인가 — 저장해 둔 설정이 하나라도 있으면 그렇다고 본다(임시 기준, tutorial.design.md §7).  [연계] ← welcome */
+    /**
+     * 이 기기를 전부터 쓰던 사람인가 — 환영 화면 글을 가른다(처음: 「처음 오셨나요?」 / 쓰던 사람: 「제대로 사용 중이신가요?」).
+     * 기준(사용자 확정 2026-12-11 「신규사용자는 처음 앱을 켠 사람이 되어야 할 것 같은데?」·「네가 추천한 방식으로 하자」):
+     *   ① 사용자가 직접 남긴 것(관심해역 설정·조석 즐겨찾기·위치 즐겨찾기)이 하나라도 있으면 쓰던 사람
+     *   ② 없더라도 이 기기에서 앱을 켠 것이 두 번째 이상이면 쓰던 사람
+     *   둘 다 아니면 처음 켠 사람. 예: 새로 깐 앱 첫 실행 → false / 관심해역을 골라 둔 사람 → true
+     * 앱이 켜질 때 스스로 적는 값(zone_guide_first_seen·기기 번호 등)은 보지 않는다 — 처음 켠 사람에게도 이미 있다(새 브라우저에서 실측).
+     * 한계: 앱을 지웠다 다시 깔거나 휴대폰을 바꾼 사람은 처음 켠 사람으로 보인다(서버에 회원 정보가 없어 가릴 길이 없다).
+     * @returns {boolean}
+     * [연계] ← welcome / → localStorage 'seagnal_launch_count'(engagement/survey_user.js 가 실행마다 센다)
+     */
     function isReturning() {
         try {
-            return ['weatherAppSettings_v1', 'seagnal_tide_fav_v1', 'ocean_location_favorites_v1', 'zone_guide_first_seen'].some(function (k) { return localStorage.getItem(k) != null; });
+            if (['weatherAppSettings_v1', 'seagnal_tide_fav_v1', 'ocean_location_favorites_v1'].some(function (k) { return localStorage.getItem(k) != null; })) return true;
+            return (parseInt(localStorage.getItem('seagnal_launch_count'), 10) || 0) >= 2;
         } catch (e) { return false; }
     }
 

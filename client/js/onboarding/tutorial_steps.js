@@ -729,7 +729,7 @@
         {
             id: 'ask-btn', tag: '도움이 필요할 때', hint: '직접 눌러 보세요', advance: 'click', round: true, pad: 6, noSkip: true, delay: 500,
             title: '쓰다가 막히면 여기 ✉ 를 눌러 주세요',
-            body: '운영자에게 1:1로 묻는 곳입니다. 한번 눌러 볼까요?',
+            body: '「관리자와 대화」입니다. 관리자에게 직접 묻고 답을 받는 곳이에요. 한번 눌러 볼까요?',
             enter: function () { if (typeof window.switchMainTab === 'function') window.switchMainTab('weather-group'); },
             target: function () { return document.getElementById('header-report-btn'); },
             // ✉ 단추가 안 보이는 화면이면(숨겨진 경우) 눌러서 넘어갈 수 없으니 [다음]을 둔다
@@ -739,7 +739,7 @@
         {
             id: 'ask-modal', tag: '관리자와 대화', dock: 'bottom', noSkip: true, lock: true, nextLabel: '튜토리얼 마치기',
             title: '고쳤으면 하는 점, 필요한 기능, 궁금한 것',
-            body: '무엇이든 적어 보내 주시면 운영자가 직접 답하고 도와 드립니다. 「오류 제보 · 기능 건의 · 기타 문의」 가운데 골라 쓰시면 됩니다.',
+            body: '무엇이든 적어 보내 주시면 관리자가 직접 답하고 도와 드립니다. 「오류 제보 · 기능 건의 · 기타 문의」 가운데 골라 쓰시면 됩니다.',
             enter: function () { return waitFor(function () { return !!reportModal(); }, 1500); },
             target: function () { var m = reportModal(); return m ? (m.firstElementChild || m) : null; },
             onNext: function (ctx) { closeReport(); ctx.stop(true); },
