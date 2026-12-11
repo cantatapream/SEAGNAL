@@ -80,7 +80,7 @@ const { getAdmin } = require('../services/firebase_admin_lazy');
 const { DATA_DIR, FILES } = require('../config/server_config');
 const { expandToMinorZones, getMatchedZones, generateMessage, paginateByZoneBlocks } = require('../services/push_helpers');
 
-const SUBS_FILE = path.join(DATA_DIR, 'subscriptions.json');
+const SUBS_FILE = FILES.SUBSCRIPTIONS;   // = DATA_DIR/subscriptions.json (services/subscriber_audit 와 같은 열쇠 — 검사가 임시 폴더로 바꿔 끼울 수 있게)
 const HISTORY_FILE = path.join(DATA_DIR, 'custom_push_history.json');
 // [push_counter] 누적 카운터 — push_history 500 한도 우회.
 const pushCounter = require('../services/push_counter');
@@ -155,6 +155,11 @@ async function _sendFcmPart(admin, msg, ctx) {
     return { ok: false, dead: false, code: lastErr && lastErr.code };
 }
 
+// [웹 발송 시간 제한 2026-12-12] 상대 서버가 이 시간 동안 아무 응답도 안 하면 그 한 건을 실패로 끝낸다.
+//   없으면 뭐가 잘못되나: 응답 없는 구독 주소 한 줄이 Promise.all 묶음을 끝없이 붙잡아 그 뒤 특보 발송 전체가 멈춘다(종전에는 제한이 없었다).
+//   시간 초과는 「죽은 구독」으로 지우지 않는다 — 잠깐 느린 것일 수 있다(아래 재시도 뒤 실패로만 남는다).
+const WEB_PUSH_TIMEOUT_MS = 10000;
+
 /**
  * web-push 조각 1건 발송 (5xx/네트워크 재시도 + 결과 로깅).
  * @returns {Promise<{ok:boolean, dead:boolean, code?:number}>}
@@ -163,7 +168,7 @@ async function _sendWebPushPart(webpush, subscription, pushPayload, ctx) {
     let lastErr = null;
     for (let attempt = 0; attempt <= _SEND_MAX_RETRY; attempt++) {
         try {
-            await webpush.sendNotification(subscription, pushPayload, { TTL: 86400, urgency: 'high' });
+            await webpush.sendNotification(subscription, pushPayload, { TTL: 86400, urgency: 'high', timeout: WEB_PUSH_TIMEOUT_MS });
             console.log(`[Push/web] OK ep=${ctx.tok} tid=${ctx.tid} part=${ctx.part}${attempt ? ` (retry ${attempt})` : ''}`);
             return { ok: true, dead: false };
         } catch (err) {
@@ -213,14 +218,14 @@ router.get('/api/vapid-public-key', (req, res) => {
 
 // 구독 추가/갱신 (Web Push & FCM)
 router.post('/api/subscribe', (req, res) => {
-    const { subscription, token, zones, options, deviceId, osPermission, zoneSchema } = req.body;
+    const { token, zones, options, deviceId, osPermission, zoneSchema } = req.body || {};
 
-    const isWebPush = subscription && subscription.endpoint;
-    const isFcm = !!token;
-
-    if (!isWebPush && !isFcm) {
-        return res.status(400).json({ error: '유효하지 않은 구독 정보 (WebPush or FCM required)' });
-    }
+    // [받기 전 검사 2026-12-12] 웹 구독은 https 주소 + 열쇠 둘이 있을 때만, 토큰과 함께 온 것은 거절(services/subscriber_audit.checkSubscribeBody).
+    const intake = subscriberAudit.checkSubscribeBody(req.body);
+    if (!intake.ok) return res.status(400).json({ error: intake.error });
+    const isFcm = intake.type === 'fcm';
+    const isWebPush = !isFcm;
+    const subscription = intake.subscription;
 
     let subs = [];
     try {
@@ -270,18 +275,9 @@ router.post('/api/unsubscribe', (req, res) => {
     if (!endpoint) return res.status(400).json({ error: 'Endpoint 누락' });
 
     try {
-        if (fs.existsSync(SUBS_FILE)) {
-            let subs = JSON.parse(fs.readFileSync(SUBS_FILE, 'utf8'));
-            const initialLen = subs.length;
-            subs = subs.filter(s => s.subscription.endpoint !== endpoint);
-
-            // 실제로 삭제된 구독자가 있으면 파일 저장 + 해지 이벤트 기록
-            var removedCount = initialLen - subs.length;
-            if (removedCount > 0) {
-                writeFileAtomic(SUBS_FILE, JSON.stringify(subs, null, 2));
-                recordSubscriberEvent('unsubscribe', removedCount);
-            }
-        }
+        // [2026-12-12] 종전에는 앱 구독 줄(subscription 없음)을 만나면 예외로 500 이었고, 지운 줄 수를 그대로 해지로 셌다.
+        //   → 웹 줄만 보고, 해지는 「실제 수신자」가 줄어든 만큼만 센다(services/subscriber_audit.removeWebSub).
+        subscriberAudit.removeWebSub(endpoint);
         res.json({ success: true });
     } catch (e) {
         res.status(500).json({ error: '취소 실패' });
@@ -1165,3 +1161,4 @@ module.exports = router;
 module.exports._sendFcmPart = _sendFcmPart;
 module.exports._sendWebPushPart = _sendWebPushPart;
 module.exports._maskTok = _maskTok;
+module.exports.WEB_PUSH_TIMEOUT_MS = WEB_PUSH_TIMEOUT_MS;

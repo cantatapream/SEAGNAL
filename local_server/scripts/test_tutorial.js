@@ -8,6 +8,7 @@
  *  [3] 단계 표 — 단계 이름이 겹치지 않고, 갈림길(goto)이 가리키는 단계가 실제로 있다
  *  [4] 관심해역 저장 손잡이 — 앱이 모르는 구역 이름만 넘어오면 아무것도 바꾸지 않는다(모든 구역이 꺼지는 사고 방지)
  *  [5] 정보 창 예시 값 — 예시 중에는 서버에 묻는 줄보다 앞에서 돌아간다 · 페이지 로드 순서
+ *  [6] 알림 허용 흐름 — 닫기 전 붙잡기 · 첫 실행 스위치 꺼짐 · 관심해역 저장 뒤 알림 대상
  * 시각에 기대지 않는다 — 시계는 시험이 직접 돌린다(clock).
  * 실제 화면에서의 통과 여부(지도·메뉴·정보 창)는 이 시험이 보지 않는다 — 설계 문서 §7 의 화면 시험 기록을 본다.
  */
@@ -164,6 +165,20 @@ const settle = () => new Promise(r => setImmediate(r));
         check('아이폰 사파리 갈림 세 화면(묻기 → 추가 방법 → 홈 화면 아이콘으로 열라)이 관심해역 뒤·조석 앞에 있다',
             T.indexOf('zone-done') < T.indexOf('ios-ask') && T.indexOf('ios-ask') < T.indexOf('ios-a2hs') &&
             T.indexOf('ios-a2hs') < T.indexOf('ios-go') && T.indexOf('ios-go') < T.indexOf('tide-tab'));
+        check('「사파리로 열어 주세요」 대상: 아이폰 크롬 · 카카오톡 안 / 제외: 사파리 · 홈 화면 아이콘 · 앱 · 안드로이드',
+            H.other(IP('17_4') + 'CriOS/125.0 Mobile/15E148 Safari/604.1', false, false) === true && H.other(IP('17_4') + 'Mobile/15E148 KAKAOTALK 10.8', false, false) === true &&
+            H.other(SAF, false, false) === false && H.other(IP('17_4') + 'CriOS/125.0 Mobile/15E148 Safari/604.1', true, false) === false &&
+            H.other(IP('17_4') + 'Mobile/15E148 KAKAOTALK 10.8', false, true) === false &&
+            H.other('Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/125 Mobile Safari/537.36', false, false) === false && T.indexOf('ios-other') > 0);
+        check('「사파리로 열어 주세요」 대상: 아이폰 네이버 앱 · 다음 앱',
+            H.other(IP('17_4') + 'Mobile/15E148 Safari/604.1 NAVER(inapp; search; 2000; 12.5.3; 15PRO)', false, false) === true &&
+            H.other(IP('17_4') + 'Mobile/15E148 DaumApps/9.5.0 DaumDevice/mobile', false, false) === true);
+        // 안드로이드 웹 접속자에게 앱을 권하는 화면
+        const AND = 'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/125 Mobile Safari/537.36';
+        check('앱 권유 대상: 안드로이드 웹 · 제외: 앱 안 · 아이폰 · PC', T._andApp.should(AND, false) === true && T._andApp.should(AND, true) === false &&
+            T._andApp.should(SAF, false) === false && T._andApp.should('Mozilla/5.0 (Windows NT 10.0) AppleWebKit/537.36 Chrome/125 Safari/537.36', false) === false);
+        check('앱 권유 화면이 있고 구글 플레이의 우리 앱을 가리킨다', T.indexOf('and-ask') > T.indexOf('zone-done') && T.indexOf('and-ask') < T.indexOf('tide-tab') &&
+            T._andApp.url === 'https://play.google.com/store/apps/details?id=com.seagnal.app');
         const missing = ids.filter(id => T.indexOf(id) < 0);
         check('적힌 단계가 모두 등록된다(' + ids.length + '개)', ids.length >= 40 && missing.length === 0, missing);
         const gotos = [...new Set((src.match(/goto\('([a-z0-9-]+)'\)/g) || []).map(s => s.slice(6, -2)))];
@@ -221,9 +236,53 @@ const settle = () => new Promise(r => setImmediate(r));
         const core = read('client/js/onboarding/tutorial_core.js');
         // 2026-12-12: 설정 창의 [튜토리얼 다시하기]·[지도에서 고르기] 두 단추가 더해졌다 — 셋 다 사용자가 눌러야 열린다(클릭 처리기 안)
         const bind = core.slice(core.indexOf('function _bindSecretTap'));
-        check('자동으로 뜨지 않는다 — 여는 곳은 숨은 진입 + 설정 창 단추, 모두 클릭 처리기 안',
+        check('엔진은 스스로 열지 않는다 — 엔진 안에서 여는 곳은 숨은 진입 + 설정 창 단추, 모두 클릭 처리기 안(저절로 열기는 tutorial_zone.js 한 곳)',
             (core.match(/api\.start\(/g) || []).length === 2 && (bind.match(/api\.start\(/g) || []).length === 2 && bind.indexOf("addEventListener('click'") > 0);
         check('설정 창에 두 단추가 있다', /id="settings-tutorial-btn"/.test(html) && /id="settings-zone-map-btn"/.test(html));
+    }
+
+    console.log('[6] 알림 허용 흐름(설계 §15)');
+    {
+        // 닫기 전 붙잡기 — 엔진
+        const w = makeWorld('index2'); w.load('client/js/onboarding/tutorial_core.js');
+        const T = w.window.SeagnalTutorial;
+        const mk = (id, extra) => Object.assign({ id, full: true, render() {} }, extra || {});
+        T.add([mk('welcome'), mk('hold', { skipOnPrev: true, noSave: true }), mk('done')]);
+        let want = 'hold', seen = [];
+        T.beforeClose = (ctx, fin) => { seen.push(fin); return want; };
+        T.start({ fresh: true, firstRun: true }); await settle();
+        T.stop(); await settle();
+        check('닫으려 하면 붙잡는 화면으로 간다(닫히지 않는다)', T.isActive() && T.current() === 'hold', T.current());
+        check('붙잡은 뒤에도 뒤로가기 목록에 남는다', w.window.PopupStack.ids.indexOf('sgt-root') >= 0);
+        T.stop(false, true); await settle();
+        check('강제 닫기는 붙잡지 않는다', !T.isActive() && seen.length === 1, seen);
+        want = null; T.start({ fresh: true }); await settle(); T.stop(); await settle();
+        check('붙잡을 것이 없으면 그대로 닫힌다', !T.isActive());
+        want = 'hold'; T.start({ fresh: true }); await settle(); T.stop(true); await settle();
+        check('마침으로 닫을 때도 묻고, 마쳤는지를 넘긴다', T.current() === 'hold' && seen[seen.length - 1] === true, seen);
+        T.stop(true, true);
+
+        const zone = read('client/js/onboarding/tutorial_zone.js'), cap = read('client/capacitor-plugins.js'), zs = read('client/js/onboarding/zone_setup.js');
+        check('첫 실행 스위치는 켜져 있다(사용자 2026-12-13) — 저절로 여는 곳은 첫 실행 판정 안 한 곳뿐', /var FIRST_RUN_ON = true;/.test(zone) && (zone.match(/T\.start\(/g) || []).length === 1 && /if \(_autoRun\) \{\s+var _auTries/.test(zone));
+        check('저절로 열기는 기기마다 한 번 — 진행 기록·마침·표시가 없을 때만, 열 때 표시를 남긴다',
+            /return !sv\.step && !sv\.done && !localStorage\.getItem\(AUTO_KEY\);/.test(zone) && zone.indexOf("localStorage.setItem(AUTO_KEY, '1')") < zone.indexOf('T.start({ fresh: true, firstRun: _firstRun })'));
+        check('다른 안내 창·첫 화면이 떠 있으면 기다린다', /getElementById\('splash-screen'\) \|\| !!\(window\.PopupStack && !window\.PopupStack\.isEmpty\(\)\)/.test(zone));
+        check('첫 실행 판정은 스위치·설치 앱·처음 온 사람·진행 기록 없음을 모두 본다',
+            /return FIRST_RUN_ON && !!\(cap && cap\.isNativePlatform && cap\.isNativePlatform\(\)\) && !isReturning\(\) && !T\.saved\(\)\.step;/.test(zone));
+        const hold = cap.indexOf('holdPushAsk()'), popup = cap.indexOf('showCustomPopup', cap.indexOf('if (!hasAskedBefore) {'));
+        check('앱 첫 실행 안내 창보다 앞에서 미룰지 본다', hold > cap.indexOf('if (!hasAskedBefore) {') && hold < popup, { hold, popup });
+        const perm = cap.slice(cap.indexOf('window.SeagnalPushPerm = {'), cap.indexOf('window.SeagnalPushPerm = {') + 1500);
+        check('권한 손잡이는 허용되면 등록까지 한다', /push_permission_asked/.test(perm) && /register\(\)/.test(perm) && /autoEnableMasterOnGrant/.test(perm));
+        const ask = zone.slice(zone.indexOf('function pushAsk('), zone.indexOf('function pushLeave('));
+        check('시스템 창은 단추를 누른 자리에서만 부른다', (zone.match(/if \(a === 'ask'\) pushAsk\(ctx, e\.target\)/g) || []).length === 2 && (zone.match(/pushAsk\(ctx/g) || []).length === 3 && /\.request\(\)/.test(ask));
+        check('닫기 전 붙잡기는 첫 실행 + 아직 안 물음일 때만', /if \(!ctx\.data\.firstRun \|\| ctx\.data\.pushAsked \|\| !pushPerm\(\)\) return null;/.test(zone));
+        for (const id of ['push-why', 'push-on', 'push-denied', 'push-skip'])
+            check(id + ' 는 차례 밖 화면이다', new RegExp("id: '" + id + "', full: true, title: '[^']+', skipOnPrev: true, noSave: true").test(zone));
+        check('관심해역을 저장하면 알림 대상을 「관심 해역」으로 맞춘다(직접 [모든 해역]을 고른 뒤는 빼고)',
+            /A\.pushTarget\(\) === 'all' && !ctx\.data\.pushAllChosen\) A\.setPushInterest\(\)/.test(zone));
+        check('「모든 해역」은 추천하지 않는다고 말한다', /모든 해역 알림 받기/.test(zone) && /추천하지 않아요/.test(zone));
+        check('알림 대상 손잡이 둘', /setPushInterest: _setPushInterest/.test(zs) && /setPushAll: function \(\) \{ _setPushTarget\('all'\); \}/.test(zs));
+        check('브라우저 접속자에게는 알림 대상을 말하지 않는다', /var ask = !!\(names\.length && A && A\.pushOn\(\)\);/.test(zone));
     }
 
     console.log(`\n${pass} PASS / ${fail} FAIL`);
