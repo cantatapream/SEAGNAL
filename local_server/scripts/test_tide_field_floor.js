@@ -1,20 +1,18 @@
 /**
  * ============================================================================
  * 파일명: local_server/scripts/test_tide_field_floor.js
- * 역할  : 갯벌 수위 예측(client/js/ocean-map/layers/tide_field.js)의 「전국에서 고르고 → 확대」를
- *         껐다 켜지 않고 되풀이할 수 있는지 실제 브라우저로 눌러 본다.
+ * 역할  : 갯벌 수위 예측(client/js/ocean-map/layers/tide_field.js)의 「전국에서 고르고 → 확대 → 잠금」을 실제 브라우저로 눌러 본다.
  *         (초보자용: 켜면 대한민국 전체가 보이고 「보고 싶은 곳을 누르세요」 안내가 뜬다. 누르면 그곳으로 확대되고,
- *          다시 멀리 나가면 안내가 다시 뜨고, 다른 곳을 누르면 그곳으로 확대된다. 멀리서는 자료를 받지 않는다.)
+ *          확대된 뒤에는 멀리 못 나가게 잠긴다(갯벌이 계속 보이게). 갯벌이 없는 곳을 누르면 알림만 뜬다.)
  * ----------------------------------------------------------------------------
  * [무엇을 보나 — 사용자 확정 2026-12-12]
  *  ① 확대해 보다가 켜도 대한민국 전체 보기로 옮기고 새 안내 글이 뜬다 · 이때 격자 자료(/api/tide-field?)를 받지 않는다
  *     「대한민국 전체가 나오되, 팝업에는 정보를 보고자하는 곳을 클릭하라는 내용을 수정하고, 클릭하면 해당 구역으로 자동 이동되며 확대」
- *  ② 지도를 누르면 그곳이 가운데로 오며 표출 줌(11.5) 이상으로 확대 · 안내가 사라지고 자료를 받는다
- *  ③ ★확대된 뒤에도 최소 확대가 잠기지 않는다(전에는 11.5 로 잠겨 전국 보기로 못 나갔다 — 「갯벌잠금 … 함께 수정」)
- *  ④ 다시 전국 보기로 나가면 안내가 다시 뜨고, 그 뒤로는 격자 자료를 한 건도 받지 않는다(잠금을 둔 까닭 = 광역 과부하 통제를 지킨다)
- *  ⑤ 다른 곳을 누르면 그곳으로 확대된다(껐다 켜지 않고 되풀이)
- *  ⑥ 갯벌 자료가 없는 곳(동해안 · 제주 — 서버가 알려 주는 범위 네모 안이어도)을 누르면 옮기지 않고 알림만(확대 전에 그 자리에 칸이 있는지 먼저 묻는다)
- *  ⑦ 끄면 안내가 사라지고 최소 확대는 켜기 전 그대로
+ *  ② 갯벌 자료가 없는 곳(동해안 · 제주 — 서버가 알려 주는 범위 네모 안이어도)을 누르면 옮기지 않고 알림만 「동해안도 그렇게 반영하자」
+ *  ③ 갯벌이 있는 곳을 누르면 그곳이 가운데로 오며 표출 줌(11.5) 이상으로 확대 · 안내가 사라지고 자료를 받는다
+ *  ④ ★확대된 뒤에는 최소 확대가 11.5 로 잠겨 멀리 못 나간다 「확대된 상태에서는 다시 넓은 범위로 조작할 수 없도록 하자」 · 「확대 잠금 되살려」
+ *     (같은 날 먼저 잠금을 없앴다가 되살린 것이다 — tide_field.js 「확대 잠금」 주석)
+ *  ⑤ 잠긴 채로도 끌어서 옆으로는 갈 수 있다 ⑥ 끄면 잠금이 풀린다 ⑦ 다시 켜면 다시 전국 보기 + 안내
  * [방법] 저장소의 client/ 를 그대로 올린 작은 서버 + 진짜 크로뮴. /api/tide-field/meta 와 /api/tide-field 만 가짜 자료,
  *        나머지 /api 는 404, 127.0.0.1 밖 요청은 모두 끊는다. 시각에 기대지 않는다(가짜 자료의 시간 범위는 실행 시각 기준으로 만든다).
  * [연계] → client/js/ocean-map/layers/tide_field.js(goWide · zoomToClicked · _belowFloor) · ocean-map/menu/ocean_menu.js([보기] mud)
@@ -79,49 +77,51 @@ async function check(name, fn) { try { await fn(); console.log('✅', name); pas
       assert.ok(/보고 싶은 곳을 누르세요/.test(s.text) && /확대되어/.test(s.text), s.text);
       assert.equal(cellReqs.length, 0, '전국 보기에서 격자를 받았다');   // 누르기 전에는 0 — 누르면 「그 자리에 갯벌이 있는지」를 좁은 범위로 묻는다(_hasCellsNear)
     });
-    await check('② 누르면 그곳이 가운데 · 표출 줌 이상 · 안내 사라짐 · 자료를 받는다', async () => {
+    await check('② 갯벌 자료가 없는 곳(동해안 — 서버 범위 네모 안이지만 칸이 0)을 누르면 옮기지 않고 알림만', async () => {
+      await wide(128.6, 37.0); await W(600);
+      await tapAt(129.3, 37.3); await W(1500);
+      const s = await st();
+      assert.ok(s.zoom < 9, '갯벌이 없는 곳인데 확대됐다: ' + s.zoom);
+      const toast = await page.evaluate(() => { const t = document.getElementById('ocean-ui-toast'); return t ? t.textContent : ''; });
+      assert.ok(/갯벌 예측 자료가 없습니다/.test(toast) && /서해·남해/.test(toast), '알림: ' + toast);
+      assert.equal(s.minZoom, min0, '확대하지 않았는데 잠겼다');
+      await wide(127.3, 36.0); await W(600);
+    });
+    await check('③ 갯벌이 있는 곳을 누르면 그곳이 가운데 · 표출 줌 이상 · 안내 사라짐 · 자료를 받는다', async () => {
       await tapAt(126.45, 37.45); await W(1800);
       const s = await st();
       assert.ok(s.zoom >= 11.5, '확대가 안 됐다: ' + s.zoom);
       assert.ok(Math.abs(s.lon - 126.45) < 0.05 && Math.abs(s.lat - 37.45) < 0.05, JSON.stringify(s));
       assert.equal(s.hint, false);
       await W(1200);
-      assert.ok(cellReqs.length > 0, '확대했는데 자료를 안 받았다');
+      assert.ok(cellReqs.some((u) => /agg=0\.00[0-4]/.test(u) || !/agg=0\.00500/.test(u)), '확대했는데 자료를 안 받았다');
     });
-    await check('③ ★확대된 뒤에도 최소 확대가 잠기지 않는다(켜기 전 값 그대로)', async () => {
-      assert.equal((await st()).minZoom, min0);
+    await check('④ ★확대된 뒤에는 최소 확대가 표출 줌(11.5)으로 잠긴다 — 멀리 나가려 해도 못 나가고 갯벌이 계속 보인다(안내 안 뜸)', async () => {
+      assert.equal((await st()).minZoom, 11.5);
+      await page.evaluate(() => window.getOceanMap().getView().setZoom(7)); await W(900);
+      const s = await st();
+      assert.ok(s.zoom >= 11.5, '전국 보기로 나가졌다: ' + s.zoom);
+      assert.equal(s.hint, false, '잠긴 뒤에 안내가 떴다');
     });
-    let nAfterOut = 0;
-    await check('④ 다시 전국 보기로 나가면 안내가 다시 뜨고, 그 뒤 격자 자료 요청 0', async () => {
-      await wide(127.3, 36.0); await W(600);
+    await check('⑤ 잠긴 채로도 끌어서 옆으로는 갈 수 있다 — 옮긴 자리의 자료를 받는다', async () => {
       const n0 = cellReqs.length;
+      await page.evaluate(() => { const v = window.getOceanMap().getView(); v.setCenter(ol.proj.fromLonLat([126.6, 37.0])); }); await W(1800);
       const s = await st();
-      assert.ok(s.zoom < 9, '전국 보기로 못 나갔다: ' + s.zoom); assert.equal(s.hint, true, '안내가 안 떴다');
-      await W(2500);                                             // 미리 받기(1.2초 뒤 시작 · 150ms 간격)가 돌았다면 이 사이에 요청이 생긴다
-      nAfterOut = cellReqs.length;
-      assert.equal(cellReqs.length - n0, 0, '멀리서 격자를 받았다: ' + cellReqs.slice(n0, n0 + 2).join(' | '));
+      assert.ok(Math.abs(s.lon - 126.6) < 0.05 && s.zoom >= 11.5, JSON.stringify(s));
+      assert.ok(cellReqs.length > n0, '옮긴 자리의 자료를 안 받았다');
     });
-    await check('⑤ 다른 곳을 누르면 그곳으로 확대(껐다 켜지 않고 되풀이)', async () => {
-      await tapAt(126.35, 34.75); await W(1800);
-      const s = await st();
-      assert.ok(s.zoom >= 11.5, '확대가 안 됐다: ' + s.zoom);
-      assert.ok(Math.abs(s.lon - 126.35) < 0.05 && Math.abs(s.lat - 34.75) < 0.05, JSON.stringify(s));
-      assert.equal(s.hint, false);
-      await W(1200);
-      assert.ok(cellReqs.length > nAfterOut, '새 자리의 자료를 안 받았다');
-    });
-    await check('⑥ 갯벌 자료가 없는 곳(동해안 — 서버 범위 네모 안이지만 칸이 0)을 누르면 옮기지 않고 알림만', async () => {
-      await wide(128.6, 37.0); await W(600);
-      await tapAt(129.3, 37.3); await W(1500);
-      const s = await st();
-      assert.ok(s.zoom < 9, '범위 밖인데 확대됐다: ' + s.zoom);
-      const toast = await page.evaluate(() => { const t = document.getElementById('ocean-ui-toast'); return t ? t.textContent : ''; });
-      assert.ok(/갯벌 예측 자료가 없습니다/.test(toast) && /서해·남해/.test(toast), '알림: ' + toast);
-    });
-    await check('⑦ 끄면 안내가 사라지고 최소 확대는 켜기 전 그대로', async () => {
+    await check('⑥ 끄면 안내가 사라지고 최소 확대는 켜기 전 그대로(잠금 풀림)', async () => {
       await page.evaluate(() => window.OceanMenu.closeView && window.OceanMenu.closeView()); await W(900);
       const s = await st();
       assert.equal(s.hint, false); assert.equal(s.minZoom, min0);
+    });
+    await check('⑦ 다시 켜면 다시 전국 보기 + 안내(다른 지역은 끄고 다시 켜서 고른다)', async () => {
+      await page.evaluate(() => window.OceanMenu.open && window.OceanMenu.open()); await W(400);
+      await page.evaluate(() => document.querySelector('#om-sidebar [data-om="view"][data-id="mud"]').click());
+      await page.waitForFunction(() => { const h = document.getElementById('mudflat-zoom-hint'); return h && h.classList.contains('show'); }, null, { timeout: 15000 });
+      const s = await st();
+      assert.ok(s.zoom < 9, '전국 보기가 아니다: ' + s.zoom);
+      await page.evaluate(() => window.OceanMenu.closeView && window.OceanMenu.closeView()); await W(600);
     });
     assert.deepEqual(errors, []);
     console.log('✅ 화면 오류 없음(pageerror 0)'); pass++;
