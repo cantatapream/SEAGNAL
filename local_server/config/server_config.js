@@ -138,6 +138,8 @@ const FILES = {
     USAGE_STATS: path.join(DATA_DIR, 'usage_stats.json'),
     COLLECT_FAILURES: path.join(DATA_DIR, 'collect_failures.json'),
     SUBSCRIPTIONS: path.join(DATA_DIR, 'subscriptions.json'),
+    // 웹 푸시 일반 공개 스위치 {open:boolean} — services/web_subscribe_gate.js (기본 꺼짐)
+    WEB_SUBSCRIBE_CONFIG: path.join(DATA_DIR, 'web_subscribe_config.json'),
     PUSH_HISTORY: path.join(DATA_DIR, 'custom_push_history.json'),
     TIDEBED_CONFIG: path.join(DATA_DIR, 'tidebed_config.json'),
     SURVEYS: path.join(DATA_DIR, 'surveys.json'),

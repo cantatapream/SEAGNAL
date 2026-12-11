@@ -1548,6 +1548,10 @@ reach_eval 20→**18** · xref 0. **기준선은 하나도 건드리지 않았�
 ## 작업 로그 (append-only · 최신이 위)
 > 형식: `### [YYYY-MM-DD HH:MM KST] 🟢착수 / ✅완료 — 제목` + 무엇을·어떻게·진행률·다음.
 
+### [2026-12-12 05:15 KST] 🟢착수 — 웹 푸시 2단계 ③ — 서버 스위치 + 아이폰·아이패드 홈 화면 앱 구독 화면
+사용자 「3단계 진행」. 순서: ①서버 「웹 구독 받기」 스위치(기본 꺼짐) + POST /api/subscribe 문지기(platform:'ios-pwa' 필수, 꺼짐이면 관리자 열쇠만) + GET /api/web-subscribe-status + PUT /api/admin/web-subscribe — 완료(test_web_subscribe_gate 21/0). ②화면: web_push 쪽 구독·재전송·해지, 설정 푸시 탭(웹용 마스터 스위치), 위치 카드·미지원 스위치 숨김, 홈 화면 추가 안내 카드, 관리자 스위치 — 진행 예정.
+
+
 ### [2026-12-12 04:03 KST] 🟢착수 — 웹 푸시 2단계 ② — 서버 나눠 세기(ANDROID·iOS) + 관리자 「구독 현황」 화면
 사용자 「계속 진행.」 — 내 해석: 화면을 앞으로 당겨 서버 집계와 함께 만든다 · [합계] 그래프는 눈금 두 개. 서버: subscriber_audit.platformOf·countSubscribers.byPlatform, /api/subscribe platform·label 저장, 통계 platforms, 일별 기록 android·ios. 화면: admin.js renderSubscriberTab 을 시안 2차 구성으로, 계산은 새 파일 admin_subscriber_view.js. 검사 test_subscriber_platform.js(SUITES 등록).
 

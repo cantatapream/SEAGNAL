@@ -19,6 +19,8 @@ const { FILES } = require('../config/server_config');
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'subintake-'));
 FILES.SUBSCRIPTIONS = path.join(tmp, 'subscriptions.json');
 FILES.SUBSCRIBER_EVENTS = path.join(tmp, 'subscriber_events.json');
+FILES.WEB_SUBSCRIBE_CONFIG = path.join(tmp, 'web_subscribe_config.json');
+require('../services/web_subscribe_gate').setOpen(true);   // 이 검사는 받기 전 검사가 목적 — 웹 구독 문지기(test_web_subscribe_gate.js)는 열어 둔다
 const A = require('../services/subscriber_audit');
 
 let pass = 0, fail = 0;
@@ -116,7 +118,7 @@ const fcm = (token, deviceId, opt) => ({ type: 'fcm', token, deviceId, options: 
         writeSubs([]); resetEvents();
         st = [
             await post('/api/subscribe', { token: 'tokR', zones: ['a'], options: { alert: true }, deviceId: 'd1', osPermission: 'granted', zoneSchema: 2 }),
-            await post('/api/subscribe', { subscription: { endpoint: 'https://p.example.com/r', keys: KEYS, junk: 1 }, deviceId: 'd2' }),
+            await post('/api/subscribe', { subscription: { endpoint: 'https://p.example.com/r', keys: KEYS, junk: 1 }, platform: 'ios-pwa', deviceId: 'd2' }),
             await post('/api/subscribe', { token: 'tokR', subscription: { endpoint: 'https://p.example.com/r', keys: KEYS } }),
             await post('/api/subscribe', { subscription: { endpoint: 'http://127.0.0.1/a', keys: KEYS } }),
             await post('/api/subscribe', {}),

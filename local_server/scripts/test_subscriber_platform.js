@@ -21,6 +21,8 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'subplat-'));
 FILES.SUBSCRIPTIONS = path.join(tmp, 'subscriptions.json');
 FILES.SUBSCRIBER_EVENTS = path.join(tmp, 'subscriber_events.json');
 FILES.SUBSCRIBER_STATS = path.join(tmp, 'subscriber_stats.json');
+FILES.WEB_SUBSCRIBE_CONFIG = path.join(tmp, 'web_subscribe_config.json');
+require('../services/web_subscribe_gate').setOpen(true);   // 웹 구독 문지기는 test_web_subscribe_gate.js 가 본다 — 여기서는 열어 둔다
 const A = require('../services/subscriber_audit');
 const V = require('../../client/js/admin/admin_subscriber_view.js');
 
@@ -75,7 +77,7 @@ const ios = (n, dev, o) => Object.assign({ type: 'web', platform: 'ios-pwa', sub
         fs.writeFileSync(FILES.SUBSCRIPTIONS, '[]');
         codes = [
             await post('/api/subscribe', { subscription: { endpoint: 'https://p.example.com/i1', keys: KEYS }, platform: 'ios-pwa', label: 'iPad', deviceId: 'I1' }),
-            await post('/api/subscribe', { subscription: { endpoint: 'https://p.example.com/w1', keys: KEYS }, platform: 'whatever', label: { a: 1 }, deviceId: 'W1' }),
+            await post('/api/subscribe', { subscription: { endpoint: 'https://p.example.com/w1', keys: KEYS }, platform: 'whatever', label: { a: 1 }, deviceId: 'W1' }),   // 문지기가 거절(400) — 저장 안 됨
             await post('/api/subscribe', { token: 'tok1', platform: 'ios-pwa', label: 'iPhone', deviceId: 'A1' }),
             await post('/api/subscribe', { subscription: { endpoint: 'https://p.example.com/i2', keys: KEYS }, platform: 'ios-pwa', label: 'x'.repeat(500), deviceId: 'I2' }),
         ];
@@ -83,12 +85,13 @@ const ios = (n, dev, o) => Object.assign({ type: 'web', platform: 'ios-pwa', sub
     } finally { console.log = L; console.error = E; }
     srv.close();
     const rows = JSON.parse(fs.readFileSync(FILES.SUBSCRIPTIONS, 'utf8'));
-    ok('네 요청 모두 200', JSON.stringify(codes) === '[200,200,200,200]', codes);
+    ok('웹(ios-pwa) 200 · 모르는 platform 웹 400(문지기) · 앱 200 · 긴 이름표 웹 200', JSON.stringify(codes) === '[200,400,200,200]', codes);
     ok('홈 화면 앱 줄에 platform·이름표가 남는다', rows[0].platform === 'ios-pwa' && rows[0].label === 'iPad', rows[0]);
-    ok('모르는 platform·글자가 아닌 이름표는 버린다', rows[1].platform === undefined && rows[1].label === undefined, rows[1]);
-    ok('앱 줄에는 platform·이름표를 붙이지 않는다(앱은 type 으로 안다)', rows[2].type === 'fcm' && rows[2].platform === undefined && rows[2].label === undefined, rows[2]);
-    ok('이름표는 40자까지만', rows[3].label.length === 40, rows[3].label.length);
-    ok('통계 창구: 종전 칸 그대로', stats.totalSubscribers === 4 && stats.fcmCount === 1 && stats.webCount === 3 && stats.activeSubscribers === 4, stats);
+    ok('거절된 모르는 platform 웹 구독은 저장되지 않는다(문지기)', rows.length === 3 && !rows.some(r => r.subscription && r.subscription.endpoint.endsWith('/w1')), rows.map(r => r.token || r.subscription.endpoint));
+    ok('글자가 아닌 이름표는 버린다(앱 줄 쪽 요청에 붙은 label 도)', rows[1].type === 'fcm' && rows[1].label === undefined, rows[1]);
+    ok('앱 줄에는 platform·이름표를 붙이지 않는다(앱은 type 으로 안다)', rows[1].platform === undefined && rows[1].label === undefined, rows[1]);
+    ok('이름표는 40자까지만', rows[2].label.length === 40, rows[2].label && rows[2].label.length);
+    ok('통계 창구: 종전 칸 그대로', stats.totalSubscribers === 3 && stats.fcmCount === 1 && stats.webCount === 2 && stats.activeSubscribers === 3, stats);
     ok('통계 창구: platforms.android / ios', stats.platforms && stats.platforms.android.active === 1 && stats.platforms.ios.active === 2 && stats.platforms.ios.total === 2, stats.platforms);
 
     console.log('\n[4] 화면 계산(AdminSubView)');

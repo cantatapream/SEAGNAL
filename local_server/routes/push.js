@@ -227,6 +227,18 @@ router.post('/api/subscribe', (req, res) => {
     const isWebPush = !isFcm;
     const subscription = intake.subscription;
 
+    // [웹 구독 문지기 2026-12-12] 웹 구독은 아이폰·아이패드 홈 화면 앱(platform:'ios-pwa')에서 온 것만, 그리고 스위치가 켜져 있거나 관리자 열쇠가 있을 때만 받는다.
+    //   안드로이드 브라우저·PC 가 화면을 거치지 않고 직접 보내는 길을 닫기 위해서다(설계 §4.3). 앱(토큰) 구독은 이 문지기와 무관하다.
+    //   없으면 뭐가 잘못되나: 공개 전에 누구나 웹 구독을 만들 수 있고, 시험 때 관리자 기기만 받는다는 약속이 지켜지지 않는다.
+    if (isWebPush) {
+        if (req.body.platform !== 'ios-pwa') {
+            return res.status(400).json({ error: '이 브라우저에서는 구독할 수 없습니다.', code: 'platform_required' });
+        }
+        if (!webSubscribeGate.isOpen() && !require('../services/admin_auth').verifyToken(req.get('X-Admin-Token') || '')) {
+            return res.status(403).json({ error: '웹 알림 구독은 아직 열리지 않았습니다.', code: 'web_subscribe_closed' });
+        }
+    }
+
     let subs = [];
     try {
         if (fs.existsSync(SUBS_FILE)) {
@@ -271,6 +283,20 @@ router.post('/api/subscribe', (req, res) => {
         console.error('구독 저장 실패:', e);
         res.status(500).json({ error: '서버 오류' });
     }
+});
+
+// 웹 구독 받기 스위치 — 화면이 이 값을 보고 아이폰·아이패드 홈 화면 앱에 푸시 알림 탭을 보인다(로그인 없이 읽는다 — 값이 비밀이 아니다).
+const webSubscribeGate = require('../services/web_subscribe_gate');
+router.get('/api/web-subscribe-status', (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({ open: webSubscribeGate.isOpen() });
+});
+router.put('/api/admin/web-subscribe', (req, res, next) => require('../services/admin_auth').requireAdminToken(req, res, next), (req, res) => {
+    const open = req.body && req.body.open;
+    if (typeof open !== 'boolean') return res.status(400).json({ error: 'open 은 true/false 여야 합니다.' });
+    webSubscribeGate.setOpen(open);
+    console.log('[Push/web] 웹 구독 받기 스위치 →', open ? '켬' : '끔');
+    res.json({ ok: true, open: webSubscribeGate.isOpen() });
 });
 
 // 구독 취소 (삭제)
