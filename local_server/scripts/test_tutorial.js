@@ -236,7 +236,7 @@ const settle = () => new Promise(r => setImmediate(r));
         const core = read('client/js/onboarding/tutorial_core.js');
         // 2026-12-12: 설정 창의 [튜토리얼 다시하기]·[지도에서 고르기] 두 단추가 더해졌다 — 셋 다 사용자가 눌러야 열린다(클릭 처리기 안)
         const bind = core.slice(core.indexOf('function _bindSecretTap'));
-        check('자동으로 뜨지 않는다 — 여는 곳은 숨은 진입 + 설정 창 단추, 모두 클릭 처리기 안',
+        check('엔진은 스스로 열지 않는다 — 엔진 안에서 여는 곳은 숨은 진입 + 설정 창 단추, 모두 클릭 처리기 안(저절로 열기는 tutorial_zone.js 한 곳)',
             (core.match(/api\.start\(/g) || []).length === 2 && (bind.match(/api\.start\(/g) || []).length === 2 && bind.indexOf("addEventListener('click'") > 0);
         check('설정 창에 두 단추가 있다', /id="settings-tutorial-btn"/.test(html) && /id="settings-zone-map-btn"/.test(html));
     }
@@ -263,7 +263,10 @@ const settle = () => new Promise(r => setImmediate(r));
         T.stop(true, true);
 
         const zone = read('client/js/onboarding/tutorial_zone.js'), cap = read('client/capacitor-plugins.js'), zs = read('client/js/onboarding/zone_setup.js');
-        check('첫 실행 스위치는 켜져 있다(사용자 2026-12-13) — 저절로 여는 곳은 첫 실행 판정 안 한 곳뿐', /var FIRST_RUN_ON = true;/.test(zone) && (zone.match(/T\.start\(/g) || []).length === 1 && /if \(_firstRun\) \{\s+var _frTries/.test(zone));
+        check('첫 실행 스위치는 켜져 있다(사용자 2026-12-13) — 저절로 여는 곳은 첫 실행 판정 안 한 곳뿐', /var FIRST_RUN_ON = true;/.test(zone) && (zone.match(/T\.start\(/g) || []).length === 1 && /if \(_autoRun\) \{\s+var _auTries/.test(zone));
+        check('저절로 열기는 기기마다 한 번 — 진행 기록·마침·표시가 없을 때만, 열 때 표시를 남긴다',
+            /return !sv\.step && !sv\.done && !localStorage\.getItem\(AUTO_KEY\);/.test(zone) && zone.indexOf("localStorage.setItem(AUTO_KEY, '1')") < zone.indexOf('T.start({ fresh: true, firstRun: _firstRun })'));
+        check('다른 안내 창·첫 화면이 떠 있으면 기다린다', /getElementById\('splash-screen'\) \|\| !!\(window\.PopupStack && !window\.PopupStack\.isEmpty\(\)\)/.test(zone));
         check('첫 실행 판정은 스위치·설치 앱·처음 온 사람·진행 기록 없음을 모두 본다',
             /return FIRST_RUN_ON && !!\(cap && cap\.isNativePlatform && cap\.isNativePlatform\(\)\) && !isReturning\(\) && !T\.saved\(\)\.step;/.test(zone));
         const hold = cap.indexOf('holdPushAsk()'), popup = cap.indexOf('showCustomPopup', cap.indexOf('if (!hasAskedBefore) {'));
