@@ -28,9 +28,9 @@ async function check(name, fn) { try { await fn(); console.log('✅', name); pas
     // 연안침식 사진 — 강문(51)은 25분 전, 경포(52)는 3분 전 사진이라고 알려 준다(사진 시각 표시 시험)
     const JPG = Buffer.from('/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////wgALCAABAAEBAREA/8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQABPxA=', 'base64');
     app.get('/api/ocean/coastal-cctv-image/:b/:c', (req, res) => { const ago = req.params.b === '51' ? 25 : 3; res.set('Content-Type', 'image/jpeg'); res.set('X-Photo-Time', new Date(Date.now() - ago * 60000).toISOString()); res.send(JPG); });
-    // 해양조사원 해무 사진 — 대산항 사진이 3분 전(한국 시각 「YYYY-MM-DD HH:MM」)이라고 알려 준다
+    // 해양조사원 해무 사진 — 23·3·13분 전 세 장(한국 시각 「YYYY-MM-DD HH:MM」). 앱은 가장 최근(3분 전) 한 장만 보여야 한다
     const kst = (ago) => new Date(Date.now() + 9 * 3600000 - ago * 60000).toISOString();
-    app.get('/api/seafog-cctv', (req, res) => res.json({ ok: true, stations: { [req.query.obs]: [{ imgDt: kst(3).slice(0, 16).replace('T', ' '), uri: '/x.jpg' }] } }));
+    app.get('/api/seafog-cctv', (req, res) => res.json({ ok: true, stations: { [req.query.obs]: [23, 3, 13].map(ago => ({ imgDt: kst(ago).slice(0, 16).replace('T', ' '), uri: '/x.jpg' })) } }));
     app.use('/api', (req, res) => res.status(404).json({ ok: false }));
     server = app.listen(0, '127.0.0.1'); await new Promise(r => server.once('listening', r));
     const base = 'http://127.0.0.1:' + server.address().port;
@@ -151,6 +151,7 @@ async function check(name, fn) { try { await fn(); console.log('✅', name); pas
       await page.evaluate(() => { window.closeCctvPopup(); const it = CCTV_PROVIDERS.seafog.items.find(x => x.obsName); window.showCctvPopup({ cctvId: it.cctvId, name: it.name, subtitle: '', providerKey: 'seafog', providerName: '해양조사원', obsName: it.obsName }); });
       const f = await badge('cctv-seafog-time');
       assert.ok(/^3분 전 \(\d\d:\d\d\)$/.test(f.txt) && !f.old, JSON.stringify(f));
+      assert.equal(await page.evaluate(() => document.querySelectorAll('.cctv-seafog-nav-btn, .cctv-seafog-fs-btn').length), 0, '넘김 버튼 없음(가장 최근 한 장만, 2026-12-11)');
       await page.evaluate(() => window.closeCctvPopup());
     });
     await check('화면 오류 없음', async () => { assert.deepEqual(errors, []); });
