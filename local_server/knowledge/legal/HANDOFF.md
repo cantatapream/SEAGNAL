@@ -1548,6 +1548,10 @@ reach_eval 20→**18** · xref 0. **기준선은 하나도 건드리지 않았�
 ## 작업 로그 (append-only · 최신이 위)
 > 형식: `### [YYYY-MM-DD HH:MM KST] 🟢착수 / ✅완료 — 제목` + 무엇을·어떻게·진행률·다음.
 
+### [2026-12-12 05:14 KST] ✅완료 — PC 특보현황 지도 「겹쳐 보기」(파고·바람·유속) + 갯벌 잠금 되살림 + CCTV 중계 한계 시험
+①갯벌 확대 잠금 되살림(832bf718, 사용자 「확대 잠금 되살려」). ②특보현황 지도 왼쪽 위 알약 단추 셋 + 오른쪽 위 범례(시간 넘기기 없음) + 색칠 + 흰 입자 — 새 파일 client/js/pc-layout/pc_warn_overlay.js(앱 ocean_overlay.js 는 안 고침, 같은 GET 자료 /api/ocean/zone-forecasts · khoa-stream-vector · land-mask). 구현은 에이전트(Opus), 내가 그림 2장·시험 직접 확인: test_pc_layout_ui 10/0 · test_silent_catch 22/0 · test_no_nariya_name 13/0 · check_order 통과(178). ③CCTV 중계 한계를 가짜 기관 서버로 56조건 시험(scratchpad/relay_sim/sim.js — 운영에 요청 0): 한 사람 16칸은 503 없음(동시 최대 16/32), 제주는 카메라 12대라 동시 12에서 멈춤, 503 은 기관이 느리고 서로 다른 카메라 60~80대일 때만. 앞서 권한 「6줄·제주 4줄」 상한은 근거가 약해 철회 — 부담은 내보내는 데이터량(부산 16칸 초당 2.2MB)이라 배포 뒤 /api/cctv-relay-stats 와 fly 대시보드로 보고 정하기로 보고. 확인 못 한 것: verify_all 전체 재실행 · 실제 기기 · 고배율 화면. main 머지는 사용자가 아직 하지 말라고 함.
+
+
 ### [2026-12-12 04:35 KST] ✅완료 — PC 화면 후속 — 사용자 답 반영(부산 둘째 카메라·갯벌 창·갯벌 없는 곳·통계 알림)
 커밋 3e81f9aa(부산 둘째 카메라를 중계 허용 목록에) · ba8fbf94(갯벌 지점 창 가운데 맞춤+autoPan / 확대 전 그 자리에 갯벌 칸이 있는지 먼저 묻기 / PC 통계 한쪽 자료만 받음 알림). 시험 test_cctv_relay 12/0 · test_tide_field_floor 8/0 · test_life_safety_tab_keep 25/0 · test_pc_layout_ui 9/0. 사용자 결정: 체험판용 허락 머리글 안 넣음 · 옛 history 칸 그대로 둠 · main 머지 아직 안 함. 사용자 확인 대기 2건: ①CCTV 중계 상한(설명만 함, 결정 없음) ②갯벌 「확대된 뒤 넓은 범위로 못 나가게」 — 같은 날 B-1(잠금 없앰, edc5e1a5)과 반대라 되묻는 중. 확인된 사실: PC 내 바다 임의 해점의 「물때 정보 없음」은 체험판이 POST(/api/save_tide_input)를 막기 때문(앱의 미리 받기가 POST 로 서버에 계산을 시킨다) — 운영 주소에서는 될 것으로 보나 POST 는 보내 보지 않았다. 시안: 특보현황 지도 왼쪽 위 「지도에 겹쳐 보기」(파고·파향/풍향·풍속/유향·유속) 그림 5장을 사용자에게 보냄(코드 없음, scratchpad/mock_warn).
 

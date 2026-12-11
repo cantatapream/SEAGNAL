@@ -159,6 +159,7 @@
     "pc_shell.js",
     "pc_place.js",
     "pc_safe.js",
+    "pc_warn_overlay.js",
     "pc_warn.js",
     "pc_map.js",
     "pc_life.js",

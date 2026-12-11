@@ -12,6 +12,8 @@
  *  ③ 막대 11칸(내 바다·특보현황·일기도·해양지도·안전·생활·통계·CCTV·공지사항·뉴스·어황정보)을 차례로 눌러
  *     그 칸에 불이 들어오고 화면 오류(pageerror)가 없다 — /api 가 없는(404) 상태에서도
  *  ③-b 통계: 사고 자료 두 파일 가운데 하나만 못 받으면 알림 줄이 뜨고 [다시 시도]로 다시 받는다
+ *  ③-c 특보현황 지도의 「겹쳐 보기」(pc_warn_overlay.js): 단추 셋 · 한 번에 하나만 켜짐 · 켠 것을 다시 누르면 꺼짐 ·
+ *       자료를 못 받으면(/api 404) 「자료를 받지 못했습니다」 안내 뒤 꺼짐 · 애니메이션이 돌지 않음 · 화면 오류 0
  *  ④ [모바일 화면으로] → pc-mode 가 떨어진다(PC 화면에서는 아래 탭 줄이 숨어 10번 누름으로는 못 나간다) · 브라우저 저장소에 pc-mode 흔적이 없다
  *  ⑤ 정적: pc-layout CSS 의 규칙은 body.pc-mode 아래이거나, PC 전용 요소를 숨기는 display:none 뿐이다
  *  ⑥ 정적: index2.html 에서 PC script 가 ocean_menu.js 바로 뒤이고 pc_home_data → pc_home_typhoon → pc_home 순서다
@@ -152,6 +154,32 @@ const RAIL = ['home', 'warn', 'chart', 'map', 'safe', 'life', 'stats', 'cctv', '
       await o.page.click('#pcx-acc .pca-miss [data-retry]');
       await o.page.waitForFunction(() => !document.querySelector('#pcx-acc .pca-miss') && !document.querySelector('#pcx-acc .pca-wait'), null, { timeout: 30000 });
       await o.ctx.close();
+    });
+    await check('③-c 특보현황 「겹쳐 보기」 — 단추 셋 · 하나만 켜짐 · 다시 누르면 꺼짐 · 자료를 못 받으면 안내 뒤 꺼짐(/api 404) · 오류 0(2026-12-12)', async () => {
+      const n0 = errors.length;
+      // 응답을 0.8초 늦춘다 — 404 가 오기 전에 「켜짐」 상태를 본다(늦춘 뒤에는 그대로 이 시험 서버의 404 를 받는다)
+      const slow = async (r) => { await new Promise((res) => setTimeout(res, 800)); await r.continue(); };
+      await page.route('**/api/ocean/**', slow);
+      await page.click('#pcx-rail .pcx-rail-btn[data-rail="warn"]');
+      await page.waitForSelector('#pcx-warn .pcx-ovl-btns [data-ovl]', { timeout: 20000 });
+      const pressed = () => page.$$eval('#pcx-warn [data-ovl]', (bs) => bs.map((b) => b.dataset.ovl + ':' + b.getAttribute('aria-pressed')).join(' '));
+      assert.deepEqual(await page.$$eval('#pcx-warn [data-ovl]', (bs) => bs.map((b) => b.dataset.ovl + ':' + b.textContent.trim())), ['wave:파고 · 파향', 'wind:풍향 · 풍속', 'current:유향 · 유속']);
+      assert.equal(await pressed(), 'wave:false wind:false current:false', '처음엔 모두 꺼짐');
+      await page.click('#pcx-warn [data-ovl="wave"]');
+      assert.equal(await pressed(), 'wave:true wind:false current:false');
+      await page.click('#pcx-warn [data-ovl="wind"]');
+      assert.equal(await pressed(), 'wave:false wind:true current:false', '한 번에 하나만');
+      await page.click('#pcx-warn [data-ovl="wind"]');
+      assert.equal(await pressed(), 'wave:false wind:false current:false', '켠 것을 다시 누르면 꺼짐');
+      await page.click('#pcx-warn [data-ovl="current"]');
+      assert.equal(await pressed(), 'wave:false wind:false current:true');
+      await page.waitForFunction(() => { const m = document.querySelector('#pcx-warn [data-ovl-msg]'); return m && !m.hidden; }, null, { timeout: 20000 });
+      assert.equal(await page.$eval('#pcx-warn [data-ovl-msg]', (m) => m.textContent), '자료를 받지 못했습니다');
+      assert.equal(await pressed(), 'wave:false wind:false current:false', '못 받으면 꺼진 상태로');
+      const st = await page.evaluate(() => ({ dbg: window.PcWarnOverlay._debug(), lg: document.querySelector('#pcx-warn [data-ovl-lg]').hidden }));
+      assert.equal(st.dbg.kind, ''); assert.equal(st.dbg.running, false); assert.equal(st.lg, true, '범례가 남았다');
+      await page.unroute('**/api/ocean/**', slow);
+      assert.deepEqual(errors.slice(n0), []);
     });
     await check('④ [모바일 화면으로] → pc-mode 떨어짐 · 저장소 열쇠는 켜기 전과 같거나 허락된 PC 열쇠만 더해짐', async () => {
       await page.click('#pc-exit'); await page.waitForTimeout(1200);

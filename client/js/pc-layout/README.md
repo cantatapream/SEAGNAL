@@ -21,6 +21,7 @@
 | `pc_shell.js` · `pc_shell.css` | 공통 뼈대 — 왼쪽 막대(`#pcx-rail`) · 위 막대 · 화면 고르기(`window.PcShell`) |
 | `pc_home.js` · `pc_home_data.js` · `pc_home_typhoon.js` · `pc_home.css` | 「내 바다」 — 관심 해역 · 관심 지점 카드 · 지도 · 태풍 띠 |
 | `pc_warn.js` · `pc_warn.css` · `pc_alert_map.js` | 「특보현황」 — 해역 표 · 3일 막대 · 통보 이력 · AI 해상 기상 요약 · 기상부이 |
+| `pc_warn_overlay.js` | 「특보현황」 지도의 **겹쳐 보기** — 왼쪽 위 알약 단추(파고 · 파향 / 풍향 · 풍속 / 유향 · 유속)로 지금 값의 색칠 + 흰 입자, 오른쪽 위 범례(`window.PcWarnOverlay`. 모양은 `pc_warn.css` 8) |
 | `pc_map.js` · `pc_map.css` · `pc_spot_list.js` · `pc_place.js` | 「해양지도」 — 지점 정보 칸 · 칸 폭 끌기 · [보기] 화면의 전체 목록 · 지점↔해역 도우미 |
 | `pc_safe.js` · `pc_safe.css` | 「안전」 — 왼쪽 메뉴에 안전 정보만 남긴 화면 |
 | `pc_life.js` · `pc_life.css` | 「생활」 — 해양생활지수 표 |
@@ -31,6 +32,7 @@
 
 **로드 순서**(`client/index2.html`): CSS 는 `<head>` 의 다른 css 뒤(`pc_warn.css` 는 `pc_shell.css` 뒤).
 script 는 `ocean_menu.js` **바로 다음**, 적힌 순서 그대로 — `pc_home_data.js` → `pc_home_typhoon.js` → `pc_home.js` 순서가 바뀌면 「내 바다」가 안 열린다.
+`pc_warn_overlay.js` 는 `pc_warn.js` **바로 앞**(지도를 만들 때 `window.PcWarnOverlay` 가 있어야 겹쳐 보기 단추가 붙는다).
 시험: `node local_server/scripts/test_pc_layout_ui.js`(verify_all SUITES 등록).
 
 ## 앱 파일에 넣은 「고리」 (PC 화면이 기대는 줄 — 휴대폰 동작은 바뀌지 않는다)
@@ -57,6 +59,14 @@ script 는 `ocean_menu.js` **바로 다음**, 적힌 순서 그대로 — `pc_ho
 - **공지 · 어황 글은 열 때마다 조회수가 오른다.** PC 는 공지사항 탭에 들어올 때 맨 위 글을 저절로 열고(새로 고치기 전까지 한 번),
   어황정보 · 뉴스는 눌러야 연다 — 사용자가 이대로 두기로 했다. 확인할 때 운영의 글을 여러 번 열지 않는다.
 - 체험판에만 있던 「지난 태풍 미리 보기」(주소 끝 `#pctyphoon=…` · `PcHomeTy.demo`)는 뺐다(사용자 2026-12-12). 실제 태풍 표시는 그대로.
+
+## 특보현황 「겹쳐 보기」 (2026-12-12)
+- 사용자 원문: 「지도 좌측 상단에 체크박스로 파고파향, 유향유속, 풍향풍속 화면을 선택해서 지도에 표출되게 하는게 있으면 좋겠는데」 ·
+  (알약 단추 시안을 보고) 「이게 제일 나은것같은데 범례를 우측 상단에 배치해줘. 범례에서 시간 움직이는 부분은 없애줘」 · 「흰 입자는 나와줘야하는데」
+- 한 번에 하나만 켜지고, 켠 것을 다시 누르면 꺼진다. 켠 상태는 저장하지 않는다. 시각은 「지금」만(시간 넘기기 없음). 등치선 · 숫자 라벨은 없다.
+- 자료는 앱 해양지도와 같은 GET 주소(`/api/ocean/zone-forecasts` · `/api/ocean/khoa-stream-vector` · `/api/ocean/land-mask`)를 읽고 5분 안에는 다시 받지 않는다. 색 눈금 · 격자 · 입자 계산은 `ocean-map/map/ocean_overlay.js` 를 베꼈다(그 파일은 고치지 않는다).
+- 켠 동안 해역 면 채움만 흐리게(불투명도 0.3) 하고 테두리 · 선택 표시는 위에 그대로 둔다. 범례가 뜨면 출처(© 국립해양조사원)는 범례 아래로 내려간다.
+- 탭을 떠나거나 PC 화면을 끄면 입자 애니메이션을 멈추고, 돌아오면 켜 둔 것을 다시 그린다. 자료를 못 받으면 「자료를 받지 못했습니다」를 4초 띄우고 끈다(시험 ③-c).
 
 ## 알려진 한계 · 확인하지 못한 것
 - 터치 화면이 달린 노트북에서는 켜지지 않는다(휴대폰과 구별하려는 판정).

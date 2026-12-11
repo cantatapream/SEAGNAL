@@ -2,7 +2,7 @@
 
 > 이 문서 하나로 앱의 전체 구조·중점 원칙·각 파일의 특징을 파악할 수 있습니다.
 > 자동 생성: `node scripts/refactor/gen_architecture.js > ARCHITECTURE.md` (구조 변경 시 재생성)
-> 마지막 생성 기준: 프론트 JS 160개 · 코드 추가·수정 규칙은 `DEVELOPMENT_GUIDE.md` 참고.
+> 마지막 생성 기준: 프론트 JS 161개 · 코드 추가·수정 규칙은 `DEVELOPMENT_GUIDE.md` 참고.
 
 ---
 
@@ -212,6 +212,7 @@ client/js/
 │   ├── pc_search.js
 │   ├── pc_shell.js
 │   ├── pc_spot_list.js
+│   ├── pc_warn_overlay.js
 │   └── pc_warn.js
 ├── push/  ← ⚡ 푸시 알림
 │   ├── alert_push.js
@@ -564,6 +565,7 @@ client/js/
 | `pc_shell.js` | PC 화면 2차 — 공통 뼈대. 위쪽 탭 대신 왼쪽 아이콘 막대(64px)로 화면을 고른다. |
 | `pc_spot_list.js` | PC 화면 — 왼쪽 메뉴의 [보기]로 지도 화면을 볼 때, 오른쪽 빈 칸에 그 화면의 「전체 목록」을 보여 준다. |
 | `pc_warn.js` | PC 화면 2차 — 「특보정보」를 PC 전용으로 새로 그린다(휴대폰 아코디언 카드를 옮겨 놓지 않는다). |
+| `pc_warn_overlay.js` | PC 화면 「특보현황」 지도의 「겹쳐 보기」 — 지도 왼쪽 위 알약 단추 셋(파고 · 파향 / 풍향 · 풍속 / 유향 · 유속 |
 
 ### `client/js/push/`
 

@@ -29,8 +29,9 @@
  *   「격상 가능성」 칸의 [통보문]은 그 안내가 적힌 원문을 바로 연다 — window.openKmaIframeModal(shared/ui/ui_modal.js, 앱의 📋 와 같은 창. 기록 73).
  * [연계] js/pc-layout/pc_shell.js(PcShell.setWarnCount) · js/pc-layout/pc_layout.js(_afterTab — 이 화면이 있으면 1차 특보 지도를 만들지 않는다) ·
  *        다른 화면이 읽어 쓰는 것(window.PcWarn — 읽기 전용): liftOf · when(생활지수 배지 · pc_place.js) · dl · upFormalAt · escDocOpen(해양지도 지점 창의 특보 말풍선 — pc_map.js. 특보 기록 81) ·
- *        모양은 pc_shell.css §5(처음 것) + pc_warn.css(2026-12-09 시안 반영분 — pc_shell.css 뒤에 읽혀 덮어쓴다)
- * [로드 순서] js/pc-layout/pc_shell.js 다음
+ *        모양은 pc_shell.css §5(처음 것) + pc_warn.css(2026-12-09 시안 반영분 — pc_shell.css 뒤에 읽혀 덮어쓴다) ·
+ *        지도의 「겹쳐 보기」(파고 · 바람 · 유속 색칠 + 흰 입자)는 js/pc-layout/pc_warn_overlay.js(window.PcWarnOverlay.attach · shown)
+ * [로드 순서] js/pc-layout/pc_shell.js 다음 · js/pc-layout/pc_warn_overlay.js 바로 다음
  * ============================================================================
  */
 (function () {
@@ -1329,6 +1330,7 @@
         _view = new ol.View({ center: ol.proj.fromLonLat([127.8, 35.9]), zoom: 6.4, minZoom: 5, maxZoom: 11 });
         _map = new ol.Map({ target: 'pcx-warn-map', layers: layers.concat([_fillL, _subL, _lineL]), view: _view,
             controls: ol.control.defaults.defaults({ zoom: false, rotate: false, attribution: false }).extend([new ol.control.Attribution({ collapsible: false })]) });
+        if (window.PcWarnOverlay) window.PcWarnOverlay.attach(_map, _fillL);          // 「겹쳐 보기」(파고 · 바람 · 유속) — pc_warn_overlay.js
         _map.on('pointermove', function (e) {
             if (e.dragging) return;
             var sub = _subAt(e.pixel);          // 연안바다 · 평수구역이 먼저(해역 위에 얹혀 있다)
@@ -1396,6 +1398,7 @@
         if (want === _visible) { if (want) _ensureMap(); return; }
         _visible = want;
         document.body.classList.toggle('pcx-warn-on', want);
+        if (window.PcWarnOverlay) window.PcWarnOverlay.shown(want);          // 안 보이면 겹쳐 보기 애니메이션을 멈춘다
         if (want) { _render(); setTimeout(_ensureMap, 0); }
     }
 
