@@ -63,10 +63,14 @@
     var _popupCell = null;      // 현재 열린 팝업의 셀 — 슬라이더 시점 추종용
     var _popupPoints = null;    // 그 셀의 깊이 시계열 [{t,dm}] (1회 fetch 후 캐시)
 
-    // [줌 바닥선] 갯벌이 표출되는 최소 줌. 이보다 더 줌아웃하면 표출하지 않고 "확대
-    //   하세요" 안내만 띄운다. 활성 중 이 줌에 도달하면 minZoom 으로 잠가 더 못 줌아웃
-    //   하게 한다(단독 표출·광역 과부하 통제). 값은 "경기만 광역(한 만 전체가 보이는)"
-    //   프레이밍 기준 — 기기에서 미세조정 가능.
+    // [줌 바닥선] 갯벌이 표출되는 최소 줌. 이보다 더 줌아웃하면 표출하지 않고 "보고 싶은
+    //   곳을 누르세요" 안내만 띄운다(광역 과부하 통제 — 멀리서는 받지도 그리지도 않는다).
+    //   값은 "경기만 광역(한 만 전체가 보이는)" 프레이밍 기준 — 기기에서 미세조정 가능.
+    //   [2026-12-12 잠금 없앰] 전에는 이 줌에 닿으면 minZoom 으로 잠가 더 못 줌아웃하게 했다. 그러면 다른 곳을
+    //   보려고 전국 보기로 나갈 수 없어 껐다 켜야 했다(사용자 「갯벌잠금 이 부분은 … 함께 수정하도록」).
+    //   이제 잠그지 않는다 — 나가면 다시 안내가 뜨고, 다른 곳을 누르면 그곳으로 확대된다.
+    //   잠금을 둔 까닭(광역에서 격자를 받아 그리면 느리다)은 _belowFloor() 검사들이 지킨다:
+    //   moveend(지우고 · 미리 받기 멈춤) · renderFrame · paintCells · 재생 step · prefetchAll.
     var MIN_DISPLAY_ZOOM = 11.5;
     // [누른 곳으로 확대] 표출 줌 미만(전국 보기 등)에서 지도를 누르면 그곳을 가운데로 이 줌까지 확대한다.
     //   바닥선보다 조금만 높게 — 멀리서 누르면 자리가 정확하지 않으니 되도록 넓게 보여 준다.
@@ -77,8 +81,6 @@
     var WIDE_BBOX = [124.55, 33.05, 129.65, 38.65];
     // 범위 둘레에 비워 둘 자리(px) [위, 오른쪽, 아래, 왼쪽] — 아래는 시간 슬라이더 · 범례(휴대폰은 하단 탭 막대까지)가 지도를 덮는 만큼.
     var WIDE_PAD = [24, 16, 110, 16];
-    var _floorLocked = false;     // minZoom 잠금 적용 여부
-    var _prevMinZoom = undefined; // 잠금 전 원래 minZoom(해제 시 복원용)
     var _moving = false;          // 지도 이동(줌/팬) 진행 중 — 재생 룩어헤드 억제용
 
     function $(id) { return document.getElementById(id); }
@@ -117,17 +119,22 @@
             _moving = false;
             if (!_active) return;
             // [줌 바닥선] 표출 줌 미만이면 갯벌을 그리지 않고 안내 카드만 띄운다.
-            //   (minZoom 잠금 전 단계 — 사용자가 직접 확대하거나, 보고 싶은 곳을 누르면 그곳으로 확대된다 — zoomToClicked.)
+            //   켠 직후의 전국 보기이든, 확대해 보다가 다시 멀리 나온 것이든 같다(2026-12-12 — 잠그지 않는다).
+            //   사용자가 직접 확대하거나, 보고 싶은 곳을 누르면 그곳으로 확대된다 — zoomToClicked.
             if (_belowFloor()) {
+                // 멀리서는 받지도 그리지도 않는다 — 걸려 있던 다시 그리기 · 미리 받기를 모두 멈춘다(광역 과부하 통제).
+                if (_moveTimer) { clearTimeout(_moveTimer); _moveTimer = null; }
+                if (_prefetchSettleTimer) { clearTimeout(_prefetchSettleTimer); _prefetchSettleTimer = null; }
+                stopPrefetch();
+                hidePopup();          // 확대해 보던 지점 창은 닫는다(전국 보기에서는 가리킬 셀이 없다)
                 showZoomHint();
                 _drawCells = [];
                 if (_imgSource) _imgSource.changed();
                 hideLoading();
                 return;
             }
-            // 표출 줌 도달 — 안내 숨기고, 그 줌을 바닥선으로 잠근 뒤 렌더.
+            // 표출 줌 도달 — 안내 숨기고 렌더.
             hideZoomHint();
-            applyFloorLock();
             // 이동 중엔 현재 프레임만 다시 그린다(가벼움). 전체 프리페치는 매 이동마다
             //   돌리면 줌 한 번에 수십 요청이 쏟아져 버벅임 → 이동을 멈춘 뒤(1.2s) 1회만.
             if (_moveTimer) clearTimeout(_moveTimer);
@@ -389,14 +396,13 @@
             //   한다(한 줄이 길면 _showOceanToast 가 폰트를 11px까지 축소하므로).
             toast('예측 자료입니다. 참고용으로만 사용하고\n실제 현장·기상 상황을 꼭 확인하세요.');
             // [줌 바닥선] 켤 때 전국 보기로 옮겼으므로(goWide) 보통은 여기서 안내 카드만 띄운다(강제로 당기지 않는다 — 점프 X).
-            //   사용자가 직접 확대하거나 보고 싶은 곳을 눌러(zoomToClicked) 표출 줌에 도달하면(moveend) 그때 잠그고 렌더한다.
+            //   사용자가 직접 확대하거나 보고 싶은 곳을 눌러(zoomToClicked) 표출 줌에 도달하면(moveend) 그때 렌더한다.
             //   (아래 else 는 전국 보기로 옮기지 못했을 때만 — 옮기는 함수가 없거나, 자료를 받는 사이 사용자가 벌써 확대했을 때)
             if (_belowFloor()) {
                 hideLoading();
                 showZoomHint();
             } else {
                 hideZoomHint();
-                applyFloorLock();
                 renderFrame(_frameIdx, true);
                 prefetchAll();   // 첫 프레임 그린 뒤, 나머지 시각을 백그라운드로 미리 받아 슬라이더 즉시화
             }
@@ -412,7 +418,6 @@
         _moving = false;
         stopPlay();
         stopPrefetch();
-        releaseFloorLock();   // 줌아웃 잠금 해제 — 끈 뒤엔 자유롭게 줌아웃 가능
         hideZoomHint();
         if (_moveTimer) { clearTimeout(_moveTimer); _moveTimer = null; }
         var btn = $('ocean-mudflat-toggle-btn');
@@ -546,6 +551,8 @@
     }
 
     function fetchCells(iso) {
+        // [줌 바닥선] 표출 줌 미만이면 어떤 경로로 불려도 서버에 묻지 않는다 — 전국 범위의 격자를 받게 된다(2026-12-12 잠금을 없애며 넣은 마지막 방어).
+        if (_active && _belowFloor()) return Promise.resolve({ cells: [], cellDeg: (_meta && _meta.cell_deg) || 0.001 });
         var vp = currentViewParams();
         var key = iso + '@' + vp.key;
         if (_cellCache[key]) return Promise.resolve(_cellCache[key]);
@@ -613,7 +620,7 @@
 
     // ── 줌 바닥선 게이트 + 안내 카드 ─────────────────────────────────────
     //   표출 줌 미만에선 갯벌을 그리지 않고 중앙 안내 카드만 띄운다(켤 때 확대 쪽으로는 당기지 않는다 — 누른 곳으로만 확대).
-    //   표출 줌에 도달하면 그 줌을 minZoom 으로 잠가 더 못 줌아웃하게 한다.
+    //   표출 줌에 닿아도 잠그지 않는다(2026-12-12) — 다시 멀리 나가면 안내가 다시 뜨고, 다른 곳을 눌러 그곳으로 확대할 수 있다.
     function _belowFloor() {
         try { return _map.getView().getZoom() < MIN_DISPLAY_ZOOM; } catch (e) { return false; }
     }
@@ -635,21 +642,6 @@
             var ext = ol.proj.transformExtent(WIDE_BBOX, 'EPSG:4326', 'EPSG:3857');
             _map.getView().fit(ext, { size: _map.getSize(), padding: WIDE_PAD });   // duration 없음 — 곧바로
         } catch (e) { /* 지도 크기를 아직 모르면 던진다 — 그때는 보던 자리 그대로 켜진다(예전 동작) */ }
-    }
-    function applyFloorLock() {
-        if (_floorLocked || !_map) return;
-        try {
-            var v = _map.getView();
-            _prevMinZoom = v.getMinZoom();
-            v.setMinZoom(MIN_DISPLAY_ZOOM);
-            _floorLocked = true;
-        } catch (e) { /* 지도 뷰가 아직 없거나 교체 중이면 던진다 — 바닥 잠금은 부가 기능이라
-                         못 걸면 `_floorLocked` 가 false 로 남고 다음에 다시 시도한다 */ }
-    }
-    function releaseFloorLock() {
-        if (!_floorLocked || !_map) return;
-        try { _map.getView().setMinZoom(_prevMinZoom || 0); } catch (e) { /* 뷰가 이미 바뀐 뒤면 던진다 — 바닥 잠금 해제는 부가 기능이라 실패해도 그만이다 */ }
-        _floorLocked = false; _prevMinZoom = undefined;
     }
     function ensureZoomHintEl() {
         var el = document.getElementById('mudflat-zoom-hint');
@@ -765,7 +757,7 @@
         stopPrefetch();
         var i = 0;
         function next() {
-            if (!_active || _playing || i >= _frames.length) { _prefetchTimer = null; return; }
+            if (!_active || _playing || _belowFloor() || i >= _frames.length) { _prefetchTimer = null; return; }   // 표출 줌 미만이면 미리 받지 않는다(전국 범위를 받게 된다)
             fetchCells(_frames[i]);  // 캐시되면 다음부터 즉시
             i++;
             _prefetchTimer = setTimeout(next, 150);
