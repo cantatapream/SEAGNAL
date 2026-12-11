@@ -8,7 +8,7 @@
 | 파일 | 역할 | 주요 함수 | 상세 |
 |------|------|-----------|------|
 | `alert_push.js` | 해양특보 알림 관리 모달 (발표/발효/해제/격상/직접발송/이력) | `generateMockAlertHistory`, `_invalidateHistoryCache`, `showAlertManagementModal`, `switchAlertAdminTab`, `renderAlertAdminContent`, `sendManualPushFromGroup` | 파일 머리말 |
-| `web_push.js` | 웹 푸시 관리자 시험 — 앱이 아닌 브라우저로 들어온 **관리자에게만** 설정 창에 구독 카드를 보이고, 「직접 발송」 탭에 시험 기기 목록(보냄·받음)를 그린다. 카드에 진단(권한 세 가지 읽기·바로 알림 띄워 보기·사라진 구독)이 있다 | `initSettingsCard`, `renderAdminPanel`, `detectPath`, `describeLastSend`, `describeDiag` | [`web_push.guide.md`](web_push.guide.md) |
+| `web_push.js` | 웹 푸시 관리자 시험 — 앱이 아닌 브라우저로 들어온 **관리자에게만** 설정 창에 구독 카드를 보이고, 「직접 발송」 탭에 시험 기기 목록(보냄·받음)를 그린다. 카드에 진단(권한 세 가지 읽기·바로 알림 띄워 보기·사라진 구독)이 있다. **안드로이드 브라우저에서는 구독을 내지 않고 앱 안내만 보인다**(2026-12-11) | `initSettingsCard`, `renderAdminPanel`, `detectPath`, `describeLastSend`, `describeDiag` | [`web_push.guide.md`](web_push.guide.md) |
 
 ## 로드 순서
 

@@ -242,7 +242,7 @@ const SUB = (n) => ({ endpoint: `https://push.example.test/send/${n}`, keys: { p
     global.localStorage = store(); global.sessionStorage = store();
     const box = { hidden: true, innerHTML: '', querySelectorAll: () => [] };
     global.document = { getElementById: (id) => (id === 'web-push-test-card' ? box : null), querySelector: () => null };
-    Object.defineProperty(global, 'navigator', { value: { userAgent: 'Mozilla/5.0 (Linux; Android 14) Chrome/125.0 Mobile Safari/537.36' }, configurable: true, writable: true });
+    Object.defineProperty(global, 'navigator', { value: { userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36' }, configurable: true, writable: true });
     const fetched = [];
     let devicesStatus = 200;
     global.fetch = async (url, init) => {
@@ -260,9 +260,11 @@ const SUB = (n) => ({ endpoint: `https://push.example.test/send/${n}`, keys: { p
         iphone: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4 Mobile/15E148 Safari/604.1',
         iphoneChrome: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/131.0.0.0 Mobile/15E148 Safari/604.1',
     };
-    check('이름표 — 삼성 인터넷·크롬·네이버 앱·다음 앱(UA 에 Chrome 이 함께 있어도 좁은 이름이 이긴다)', UI.detectPath(UA.samsung, false) === '삼성 인터넷(안드로이드)' && UI.detectPath(UA.chrome, false) === '크롬(안드로이드)'
+    check('이름표 — 크롬·네이버 앱·다음 앱(UA 에 Chrome 이 함께 있어도 좁은 이름이 이긴다)', UI.detectPath(UA.chrome, false) === '크롬(안드로이드)'
         && UI.detectPath(UA.naver, false) === '네이버 앱(안드로이드)' && UI.detectPath(UA.daum, false) === '다음 앱(안드로이드)',
-        [UA.samsung, UA.chrome, UA.naver, UA.daum].map((u) => UI.detectPath(u, false)));
+        [UA.chrome, UA.naver, UA.daum].map((u) => UI.detectPath(u, false)));
+    check('안드로이드 판별 — 크롬·삼성·앱 안 화면은 안드로이드, 아이폰·PC·빈 값은 아니다', UI.isAndroid(UA.chrome) && UI.isAndroid(UA.samsung) && UI.isAndroid(UA.naver)
+        && !UI.isAndroid(UA.iphone) && !UI.isAndroid(UA.iphoneChrome) && !UI.isAndroid(global.navigator.userAgent) && !UI.isAndroid('') && !UI.isAndroid(undefined));
     check('이름표 — 아이폰 사파리·홈 화면 아이콘·아이폰 크롬', UI.detectPath(UA.iphone, false) === '사파리(아이폰)' && UI.detectPath(UA.iphone, true) === '사파리(아이폰) · 홈 화면 아이콘' && UI.detectPath(UA.iphoneChrome, false) === '크롬(아이폰)');
     check('이름표 — 모르는 UA·빈 값도 죽지 않는다', UI.detectPath('', false) === '알 수 없는 브라우저(PC)' && UI.detectPath(undefined, false) === '알 수 없는 브라우저(PC)');
     check('서버 공개 열쇠 → 바이트 묶음', Array.from(UI.urlBase64ToUint8Array('AQID')).join() === '1,2,3' && UI.urlBase64ToUint8Array('_-8').length === 2);
@@ -424,10 +426,8 @@ const SUB = (n) => ({ endpoint: `https://push.example.test/send/${n}`, keys: { p
     check('결과가 적히기 전에 「받음」이 먼저 와도 받음을 말한다', /12:50:04 기기가 받음/.test(UI.describeLastSend({ requestedAt: T, scheduled: false, ok: null, ackAt: T + 1000 }, T + 2000)), UI.describeLastSend({ requestedAt: T, scheduled: false, ok: null, ackAt: T + 1000 }, T + 2000));
     // 화면 — 이름표
     const UA_IOS_HOME = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148';
-    const UA_ANDROID_WV = 'Mozilla/5.0 (Linux; Android 14; SM-S918N; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/131.0.0.0 Mobile Safari/537.36';
     check('이름표 — 아이폰 홈 화면 아이콘(UA 에 Safari 가 없는 꼴)도 사파리로 알아본다', UI.detectPath(UA_IOS_HOME, true) === '사파리(아이폰) · 홈 화면 아이콘', UI.detectPath(UA_IOS_HOME, true));
-    check('이름표 — 이름을 밝히지 않은 앱 안 브라우저는 크롬·사파리라고 하지 않는다', UI.detectPath(UA_ANDROID_WV, false) === '앱 안 브라우저(안드로이드)' && UI.detectPath(UA_IOS_HOME, false) === '앱 안 브라우저(아이폰)',
-        [UI.detectPath(UA_ANDROID_WV, false), UI.detectPath(UA_IOS_HOME, false)]);
+    check('이름표 — 아이폰에서 이름을 밝히지 않은 앱 안 브라우저는 사파리라고 하지 않는다', UI.detectPath(UA_IOS_HOME, false) === '앱 안 브라우저(아이폰)', UI.detectPath(UA_IOS_HOME, false));
     check('이름표 — 네이버·다음 앱은 앱 안 브라우저 표시(wv)가 있어도 제 이름으로', UI.detectPath(UA.naver.replace('SM-S918N)', 'SM-S918N; wv)'), false) === '네이버 앱(안드로이드)');
     // 화면 — 카드가 떠 있는 동안 관리자 열쇠가 만료됐다
     global.localStorage.setItem('seagnal_admin_token', 'GOOD'); devicesStatus = 200;
@@ -630,6 +630,28 @@ const SUB = (n) => ({ endpoint: `https://push.example.test/send/${n}`, keys: { p
     await UI.initSettingsCard();
     check('★열쇠가 만료된 브라우저 — 카드는 숨기고 이 브라우저에 구독 주소를 적어 두지도 않는다', box.hidden === true && global.localStorage.getItem('wpt_seen_endpoint') === null);
     global.fetch = fetch10;
+
+    console.log('\n[11] 안드로이드 — 웹 푸시 구독을 내지 않는다 (사용자 결정 2026-12-11: 「반드시 앱을 통해서 하도록」)');
+    const uaPc = global.navigator.userAgent;
+    global.navigator.userAgent = UA.samsung;
+    liveSub = null; registered10 = false;
+    await UI.initSettingsCard();
+    check('★안드로이드(삼성 브라우저) — 앱 안내만 보이고 구독·발송·바로 알림 버튼이 없다', box.hidden === false && /안드로이드에서는 웹 푸시 구독을 제공하지 않습니다/.test(box.innerHTML) && /「바다:그 날」 앱/.test(box.innerHTML)
+        && !cardBtn('subscribe') && !cardBtn('send') && !cardBtn('local') && !cardBtn('unsubscribe') && !/권한 자세히/.test(box.innerHTML), box.innerHTML);
+    global.navigator.userAgent = UA.chrome;
+    liveSub = sub10; registered10 = true;
+    await UI.initSettingsCard();
+    check('★안드로이드(크롬)에 전에 만든 구독이 남아 있으면 — 「구독 해지」만 낸다', /전에 만든 시험 구독이 남아 있습니다/.test(box.innerHTML) && !!cardBtn('unsubscribe') && !cardBtn('subscribe') && !cardBtn('send') && !cardBtn('local'), box.innerHTML);
+    cardBtn('unsubscribe').click();
+    await tick();
+    check('해지하면 구독이 지워지고 안내만 남는다', liveSub === null && registered10 === false && /제공하지 않습니다/.test(box.innerHTML) && !cardBtn('unsubscribe') && !cardBtn('subscribe'), box.innerHTML);
+    global.navigator.userAgent = UA.naver;
+    await UI.initSettingsCard();
+    check('안드로이드의 앱 안 브라우저(네이버 앱)도 같다', /제공하지 않습니다/.test(box.innerHTML) && !cardBtn('subscribe'));
+    global.navigator.userAgent = UA.iphone;
+    await UI.initSettingsCard();
+    check('아이폰은 그대로 — 구독 버튼과 홈 화면 안내가 보인다', !!cardBtn('subscribe') && /홈 화면에 추가/.test(box.innerHTML) && !/제공하지 않습니다/.test(box.innerHTML), box.innerHTML.slice(0, 400));
+    global.navigator.userAgent = uaPc;
     delete global.navigator.permissions;
     global.fetch = realFetch9; global.setTimeout = realTimeout;
     global.localStorage.removeItem('seagnal_admin_token');

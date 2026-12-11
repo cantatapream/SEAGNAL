@@ -19,6 +19,9 @@
  * [진단 — 2026-12-07 추가] 사용자 지시 원문: 「진단기능 추가해」. 첫 실기기 시험(삼성 브라우저)에서 「허용」을 눌러 구독이 됐는데
  *   알림 권한이 「아직 묻지 않음」으로 읽히고, 시험 푸시가 간 직후 구독이 사라졌다. 휴대폰 안에서 벌어지는 일을 화면만으로 가려내도록
  *   ①권한을 세 방법으로 읽어 나란히 ②서비스워커 상태 ③「바로 알림 띄워 보기」(서버 없이 알림 표시만) ④사라진 구독 표시를 카드에 둔다.
+ * [안드로이드 제외 — 사용자 결정 2026-12-11] 사용자 원문: 「안드로이드 폰의 경우 웹 푸시 구독 기능을 넣지 않는것으로 결정. 반드시 앱을 통해서
+ *   하도록하고. - 관련 코드 삭제 요망」. 안드로이드 브라우저에서는 카드에 「앱으로 받습니다」 안내만 보이고 구독·발송·진단을 내지 않는다
+ *   (전에 만든 구독이 남아 있으면 「구독 해지」만). 까닭·실기기 결과는 web_push.guide.md 「안드로이드는 왜 뺐나」.
  * [관리자 확인] 저장된 관리자 열쇠가 없으면 서버에 묻지도 않는다. 있으면 서버가 유효하다고 답할 때만 카드를 보인다(만료된 열쇠 = 숨김).
  *   서버 창구도 전부 관리자 열쇠를 요구하므로, 화면을 고쳐 버튼을 드러내도 등록·발송은 되지 않는다.
  */
@@ -53,29 +56,34 @@
      * @param {string} ua @returns {boolean} [연계] ← detectPath / renderCard(홈 화면 안내를 보일지) */
     function isIos(ua) { return /iPhone|iPad|iPod/i.test(String(ua || '')); }
 
+    /** 안드로이드 휴대폰·태블릿의 브라우저인가. 예: isAndroid('Mozilla/5.0 (Linux; Android 14; …) Chrome/131 …') → true
+     * @param {string} ua @returns {boolean} [연계] ← renderCard(구독을 내지 않고 앱 안내만 보인다) / detectPath
+     *   사용자 결정 원문(2026-12-11): 「안드로이드 폰의 경우 웹 푸시 구독 기능을 넣지 않는것으로 결정. 반드시 앱을 통해서 하도록하고.」 */
+    function isAndroid(ua) { return /Android/i.test(String(ua || '')); }
+
     /**
      * 접속 경로 이름을 추정한다 — 시험 기기 목록에서 어느 브라우저인지 알아보기 위한 이름표(판정에는 쓰지 않는다).
-     * 예: detectPath('… SamsungBrowser/27.0 Chrome/125 Mobile Safari/537.36', false) → '삼성 인터넷(안드로이드)'
-     *     detectPath('… iPhone … Version/17.4 Mobile/15E148 Safari/604.1', true) → '사파리(아이폰) · 홈 화면 아이콘'
+     * 예: detectPath('… iPhone … Version/17.4 Mobile/15E148 Safari/604.1', true) → '사파리(아이폰) · 홈 화면 아이콘'
+     *     detectPath('… Windows NT 10.0 … Chrome/131 Safari/537.36', false) → '크롬(PC)'
      * @param {string} ua - navigator.userAgent  @param {boolean} standalone - 홈 화면 아이콘으로 열었나
      * @returns {string}
      * [연계] ← subscribe(서버에 이름표로 보낸다) / renderCard
-     *   순서가 중요하다 — 앱 안 브라우저·삼성 인터넷·엣지도 UA 에 Chrome·Safari 를 함께 적는다. 좁은 이름부터 본다.
+     *   순서가 중요하다 — 앱 안 브라우저·엣지도 UA 에 Chrome·Safari 를 함께 적는다. 좁은 이름부터 본다.
+     *   안드로이드 전용 판별(삼성 인터넷 · 이름 없는 앱 안 화면)은 2026-12-11 에 지웠다 — 안드로이드는 구독을 받지 않는다(isAndroid).
      *   UA 글자만으로 추정한 이름이다(틀릴 수 있다) — 목록에는 UA 원문도 함께 보인다.
      */
     function detectPath(ua, standalone) {
         var u = String(ua || '');
         var rules = [
             [/NAVER\(inapp/i, '네이버 앱'], [/DaumApps/i, '다음 앱'], [/KAKAOTALK/i, '카카오톡'],
-            [/Whale\//i, '네이버 웨일'], [/SamsungBrowser/i, '삼성 인터넷'], [/EdgA|EdgiOS|Edg\//i, '엣지'],
-            [/;\s*wv\)/i, '앱 안 브라우저'],   // 안드로이드 앱이 제 이름을 밝히지 않고 띄운 화면(WebView) — Chrome·Safari 글자가 있어도 크롬이 아니다
+            [/Whale\//i, '네이버 웨일'], [/EdgA|EdgiOS|Edg\//i, '엣지'],
             [/CriOS/i, '크롬'], [/FxiOS|Firefox/i, '파이어폭스'], [/Chrome\//i, '크롬'], [/Safari\//i, '사파리']
         ];
         var name = '알 수 없는 브라우저';
         for (var i = 0; i < rules.length; i++) { if (rules[i][0].test(u)) { name = rules[i][1]; break; } }
         // 아이폰에서 UA 에 Safari 글자가 없는 꼴 — 홈 화면 아이콘으로 연 화면이면 사파리, 아니면 다른 앱이 띄운 화면이다.
         if (name === '알 수 없는 브라우저' && isIos(u) && /AppleWebKit/i.test(u)) name = standalone ? '사파리' : '앱 안 브라우저';
-        var os = isIos(u) ? '아이폰' : (/Android/i.test(u) ? '안드로이드' : 'PC');
+        var os = isIos(u) ? '아이폰' : (isAndroid(u) ? '안드로이드' : 'PC');
         return name + '(' + os + ')' + (standalone ? ' · 홈 화면 아이콘' : '');
     }
 
@@ -398,9 +406,20 @@
      * @param {object} [diag] - readDiag 의 결과(권한 세 값·서비스워커)  @param {?string} [lost] - 조금 전까지 있었는데 지금은 보이지 않는 구독 주소(readSub)
      * [연계] ← initSettingsCard / refresh
      *   lost 가 있으면 st.devices 의 isThis 는 「사라진 구독」의 줄이다 — 그 마지막 발송 결과는 보이되, 발송 버튼은 내지 않는다(보낼 구독이 없다).
+     *   ★안드로이드는 구독·발송·진단을 내지 않고 앱 안내만 보인다(isAndroid). 전에 만든 구독이 남아 있으면 「구독 해지」만 낸다 — 안 내면 지울 길이 없다.
      */
     function renderCard(box, sub, st, msg, diag, lost) {
         var ua = root.navigator.userAgent || '';
+        if (isAndroid(ua)) {
+            box.innerHTML = '<div style="margin:15px;padding:14px;background:rgba(59,130,246,0.08);border:1px dashed rgba(59,130,246,0.45);border-radius:12px;">' +
+                '<div style="font-size:0.95rem;color:#93c5fd;font-weight:700;margin-bottom:4px;"><i class="fa-solid fa-flask"></i> 웹 푸시 구독 (관리자 시험)</div>' +
+                '<div style="font-size:0.8rem;color:#e2e8f0;line-height:1.6;">안드로이드에서는 웹 푸시 구독을 제공하지 않습니다. 알림은 「바다:그 날」 앱으로 받습니다.' +
+                (sub ? ' 이 브라우저에는 전에 만든 시험 구독이 남아 있습니다 — 아래 버튼으로 해지해 주세요.' : '') + '</div>' +
+                (sub ? '<div style="margin-top:12px;"><button type="button" data-wpt="unsubscribe" style="' + BTN + 'rgba(239,68,68,0.5);background:rgba(239,68,68,0.12);color:#fca5a5;">구독 해지</button></div>' : '') +
+                '<div data-wpt="msg" style="font-size:0.8rem;color:#fde68a;margin-top:8px;line-height:1.5;white-space:pre-line;">' + esc(msg) + '</div></div>';
+            box.querySelectorAll('button[data-wpt]').forEach(function (b) { b.addEventListener('click', function () { exclusive(box, unsubscribe); }); });
+            return;
+        }
         var standalone = isStandalone();
         var s = support();
         var perm = s.notif ? root.Notification.permission : null;
@@ -679,7 +698,7 @@
 
     var exported = {
         initSettingsCard: initSettingsCard, renderAdminPanel: renderAdminPanel, refresh: refresh,
-        detectPath: detectPath, isIos: isIos, urlBase64ToUint8Array: urlBase64ToUint8Array, describeLastSend: describeLastSend, describeDiag: describeDiag, esc: esc
+        detectPath: detectPath, isIos: isIos, isAndroid: isAndroid, urlBase64ToUint8Array: urlBase64ToUint8Array, describeLastSend: describeLastSend, describeDiag: describeDiag, esc: esc
     };
     root.WebPushTest = exported;
     if (typeof module !== 'undefined' && module.exports) module.exports = exported;
