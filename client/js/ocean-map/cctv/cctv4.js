@@ -833,9 +833,9 @@ function _seafogSliderHtml() {
     // [팝업 구조]
     //   ┌──────────────────────────────────────────────────┐
     //   │  [이미지 영역] — 클릭 시 전체화면         │
-    //   │  (전체화면 중 hover → 하단에 ◀ 1/4 ▶ 오버레이)   │
+    //   │  (가장 최근 사진 한 장 — 넘김 버튼 없음, 2026-12-11) │
     //   ├──────────────────────────────────────────────────┤
-    //   │  ◀  1/4  ▶  │  04월 05일 09:30 기준         │
+    //   │  04월 05일 09:30 기준                     │
     //   │          │  CCTV는 스틸컷으로 제공합니다.     │
     //   └──────────────────────────────────────────────────┘
     return `
@@ -854,32 +854,11 @@ function _seafogSliderHtml() {
                     <!-- 사진 시각(오른쪽 위) — 연안침식·기상청과 같은 모양(2026-12-11). _renderSeafogSlide 가 채운다 -->
                     ${_photoTimeHtml('cctv-seafog-time')}
 
-                    <!-- 전체화면 전용 네비게이션 오버레이
-                         평소: display:none / 전체화면+hover: 하단에 표시 -->
-                    <div class="cctv-seafog-fs-nav" id="cctv-seafog-fs-nav"
-                         onclick="event.stopPropagation()">
-                        <button class="cctv-seafog-fs-btn" onclick="seafogPrev()" title="이전">
-                            <i class="fa-solid fa-chevron-left"></i>
-                        </button>
-                        <span class="cctv-seafog-fs-page" id="cctv-seafog-fs-page">—</span>
-                        <button class="cctv-seafog-fs-btn" onclick="seafogNext()" title="다음">
-                            <i class="fa-solid fa-chevron-right"></i>
-                        </button>
-                    </div>
+                    <!-- 넘김 버튼(◀ 1/3 ▶)은 없앴다 — 가장 최근 사진 한 장만 보여 준다(사용자 2026-12-11 「가장 최근것만 나오도록 해줘 다른거 필요없고」) -->
                 </div>
 
-                <!-- 네비게이션 바: ◀ 1/4 ▶ | 기준 시각 + 안내 문구 -->
+                <!-- 아래 줄: 기준 시각 + 안내 문구 -->
                 <div class="cctv-seafog-nav">
-                    <div class="cctv-seafog-nav-controls">
-                        <button class="cctv-seafog-nav-btn" onclick="seafogPrev()" title="이전 이미지">
-                            <i class="fa-solid fa-chevron-left"></i>
-                        </button>
-                        <!-- 페이지 인디케이터: "1/4" -->
-                        <span class="cctv-seafog-page-indicator" id="cctv-seafog-page-indicator">—</span>
-                        <button class="cctv-seafog-nav-btn" onclick="seafogNext()" title="다음 이미지">
-                            <i class="fa-solid fa-chevron-right"></i>
-                        </button>
-                    </div>
                     <!-- 기준 시각 + 안내 문구 (세로 배치) -->
                     <div class="cctv-seafog-timestamp-wrap">
                         <div class="cctv-seafog-timestamp" id="cctv-seafog-timestamp">—</div>
@@ -925,14 +904,15 @@ async function _initSeafogSlider(data) {
         const slides = json.stations[data.obsName] || [];
         if (slides.length === 0) throw new Error('이미지 데이터 없음');
 
-        _seafogSlides = slides;
+        // 가장 최근 사진 한 장만(imgDt 「YYYY-MM-DD HH:MM」 은 글자 순서 = 시각 순서). 사용자 2026-12-11 「가장 최근것만 나오도록 해줘」
+        _seafogSlides = [slides.reduce(function (a, b) { return String(b.imgDt) > String(a.imgDt) ? b : a; })];
 
         // 로딩 스피너 제거 후, 영속 img + 영속 error div 삽입
         // (슬라이드 전환 시 src만 교체 → imgArea가 DOM에 유지 → 전체화면 해제 안됨)
         const loadingEl = document.getElementById('cctv-seafog-loading');
         if (loadingEl) loadingEl.remove();
 
-        // imgArea 안에 img / error div 추가 (fs-nav는 HTML에 이미 있음)
+        // imgArea 안에 img / error div 추가
         const img = document.createElement('img');
         img.className = 'cctv-seafog-img';
         img.alt       = '해무 CCTV';
@@ -944,10 +924,9 @@ async function _initSeafogSlider(data) {
         errDiv.innerHTML   = '<i class="fa-solid fa-triangle-exclamation"></i>' +
                              '<span>이미지를 불러올 수 없습니다</span>';
 
-        // fs-nav 앞에 삽입 (순서: img → errDiv → fs-nav)
-        const fsNav = document.getElementById('cctv-seafog-fs-nav');
-        imgArea.insertBefore(errDiv, fsNav);
-        imgArea.insertBefore(img, errDiv);
+        // 끝에 붙인다 (순서: 시각 배지 → img → errDiv)
+        imgArea.appendChild(img);
+        imgArea.appendChild(errDiv);
 
         // 첫 번째 슬라이드 표시
         _renderSeafogSlide(tsEl, 0);
