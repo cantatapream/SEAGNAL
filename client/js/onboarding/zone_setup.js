@@ -46,6 +46,7 @@
     var _macroSel = [];    // 고른 바다 이름들 ('동해' …)
     var _queueIdx = 0;     // 지금 몇 번째 바다를 고르는 중인가
     var _picked = {};      // { 구역명: true } — 고른 구역
+    var _keep = null;      // [PC 화면 고리 — 2026-12-08] 「이미 고른 해역은 그대로 두고 더하기」로 열었을 때 그 해역들 { 구역명: true }. 보통은 null
     var _geo = null;       // /api/warn-zones 응답(한 번만 받아 둔다)
     var _map = null;       // 지도
     var _layer = null;     // 구역 폴리곤 레이어
@@ -208,7 +209,7 @@
         c.innerHTML = '<h3 style="color:#fff;font-size:1.1rem;margin:0 0 6px;font-weight:700;">'
             + '관심해역을 클릭해보세요</h3>'
             + '<p style="color:' + C_SUB + ';font-size:0.82rem;margin:0 0 20px;line-height:1.55;">'
-            + '화면에서 관심해역 위주로 표시됩니다.</p>';
+            + (_keep ? '더하거나 바꿀 바다를 고르세요.<br>이미 고른 해역은 그대로 남습니다.' : '화면에서 관심해역 위주로 표시됩니다.') + '</p>';
 
         var grid = document.createElement('div');
         grid.style.cssText = 'display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:22px;';
@@ -235,14 +236,14 @@
             // [뒤로가기로 돌아와 바다를 뺀 경우] 뺀 바다에서 이미 고른 구역은 지운다 — 안 그러면 저장된다.
             var keep = {};
             _macroSel.forEach(function (m) { _zonesOf(m).forEach(function (z) { keep[z] = true; }); });
-            Object.keys(_picked).forEach(function (z) { if (!keep[z]) delete _picked[z]; });
+            Object.keys(_picked).forEach(function (z) { if (!keep[z] && !(_keep && _keep[z])) delete _picked[z]; });   // [PC 화면 고리] 전부터 골라 둔 해역은 그 바다를 안 눌러도 남긴다
             _queueIdx = 0;
             _stepZone();
         });
         ok.disabled = _macroSel.length === 0;
         ok.style.opacity = ok.disabled ? '0.45' : '1';
         // 뒤로가기 → ① 안내 화면(고른 바다는 그대로 기억)
-        c.appendChild(_btnRow(_btn('뒤로가기', false, _stepGate), ok));
+        c.appendChild(_btnRow(_keep ? _btn('닫기', false, function () { _close(true); }) : _btn('뒤로가기', false, _stepGate), ok));
     }
 
     /**
@@ -606,18 +607,30 @@
      * 관심해역 설정 화면을 연다.
      *
      * @param {Function} [onDone] - 다 고르거나 건너뛰면 부를 함수. 인자 skipped(건너뛰기면 true)
+     * @param {{keepCurrent?: boolean}} [opts] - [PC 화면 고리 — 2026-12-08] keepCurrent = 이미 고른 관심 해역을 고른 채로 시작한다
+     *        (PC 「내 바다」의 [관심 해역 추가] — pc-layout/pc_home.js _zoneSetup). 안 주면 예전과 같다(휴대폰 화면은 안 준다)
      * [연계] forecast/alerts/render.js openAlertZoneSetup()(「해역별 특보현황」 ⚙, 2026-10-17).
      *        콘솔에서 window.openZoneSetup() 로도 열린다.
      */
-    function open(onDone) {
+    function open(onDone, opts) {
         if (_root) return;
         _onDone = (typeof onDone === 'function') ? onDone : null;
         _macroSel = [];
         _queueIdx = 0;
         _picked = {};
+        _keep = null;
+        // [PC 화면 고리 — 2026-12-08] 이미 관심 해역이 있는 사람이 「더하려고」 열면, 지금 켜져 있는 해역을 고른 채로 시작한다.
+        //   이 창은 처음 설정용이라 _save 가 「고른 것만 켜고 나머지는 끈다」 — 그대로 열면 전에 고른 해역이 꺼졌다.
+        if (opts && opts.keepCurrent && typeof UserSettings !== 'undefined' && typeof SEA_REGIONS !== 'undefined'
+            && typeof UserSettings.hasInterestZones === 'function' && UserSettings.hasInterestZones()) {
+            _keep = {};
+            Object.keys(SEA_REGIONS).forEach(function (m) {
+                _zonesOf(m).forEach(function (z) { if (UserSettings.isVisible(z)) { _picked[z] = true; _keep[z] = true; } });
+            });
+        }
         _root = _build();
         document.body.appendChild(_root);
-        _stepGate();
+        if (_keep) _stepMacro(); else _stepGate();                                              // 더하려고 연 것이면 「설정해보세요」 안내는 건너뛴다
     }
 
     /**

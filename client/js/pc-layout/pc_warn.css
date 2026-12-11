@@ -1,0 +1,264 @@
+/**
+ * ============================================================================
+ * 파일명: client/js/pc-layout/pc_warn.css
+ * 역할  : PC 화면 「특보현황」(js/pc-layout/pc_warn.js)의 모양 가운데 2026-12-09 「특보」 캔버스 시안을 옮긴 부분.
+ *         처음 모양은 pc_shell.css §5 · §11 · §17 에 있고, 이 파일은 그 뒤에 읽혀 덮어쓰거나 더한다.
+ *         (pc_shell.css 는 모든 탭이 함께 쓰는 파일이라 「특보」만의 것은 여기에 둔다.)
+ * 근거  : PC화면_시안_설계기록_특보.md — 괄호 안의 「기록 n」이 그 문서의 번호다.
+ * [지키는 것] 모든 규칙은 body.pc-mode 아래 · #pcx-warn 안에서만 듣는다(휴대폰 화면 · 다른 탭에 닿지 않는다).
+ * [로드 순서] pc_shell.css 다음(index.html)
+ * ============================================================================
+ */
+
+/* ── 1. 세 칸의 너비 — 끌어서 바꿀 수 있게 변수로(기록 41 · 56). 바꾼 값은 pc_warn.js 가 #pcx-warn 의 style 에 넣는다 ── */
+body.pc-mode #pcx-warn { --pcx-c1: minmax(420px, 33%); --pcx-c3: 380px; --pcx-typecols: 84px; --pcx-liftw: 78px;
+    /* 해역 표의 네 칸(특보구역 · 특보등급 · 발효/해제 · 3일 막대)은 비율(기록 71) — 표 너비가 바뀌면 함께 늘고 준다. 숫자는 처음 너비일 때의 px 와 같다.
+       칸마다 더는 줄지 않는 너비가 있다(pc_warn.js COL_MIN 과 같은 값). 머리줄에서 끌어 바꾸면 pc_warn.js 가 #pcx-warn 의 style 에 --pcx-cols 를 넣는다.
+       --pcx-nowpad = 막대 칸의 왼쪽 띄움 — 머리줄의 「지금」 글자가 「발효/해제」 칸으로 넘어가지 않게 그 글자가 들어갈 자리 */
+    --pcx-cols: minmax(90px, 136fr) minmax(66px, 80fr) minmax(76px, 76fr) minmax(60px, 156fr); --pcx-nowpad: 24px; }   /* 136 = 가장 긴 해역 이름(「동해남부남쪽안쪽먼바다」 132px)이 잘리지 않는 너비 · 156 = 막대 132 + 띄움 24 */
+body.pc-mode.pcx-warn-on #pcx-warn { grid-template-columns: var(--pcx-c1) minmax(0, 1fr) var(--pcx-c3); }
+body.pc-mode.pcx-warn-on.pcx-insp-off #pcx-warn { grid-template-columns: var(--pcx-c1) minmax(0, 1fr) 0; }
+@media (max-width: 1439px) {
+    /* 좁은 창의 처음 비율 91 : 84 : 76 : 90. 「지금」 글자를 감추므로(pc_shell.css) 막대 칸을 띄우지 않는다 */
+    body.pc-mode #pcx-warn { --pcx-cols: minmax(90px, 91fr) minmax(66px, 84fr) minmax(76px, 76fr) minmax(60px, 90fr); --pcx-nowpad: 0px; }
+    body.pc-mode #pcx-warn { --pcx-c1: 400px; --pcx-c3: 330px; --pcx-liftw: 76px; --pcx-tlw: 90px; }   /* 「10일 오전부터」가 잘리지 않게 발효/해제 칸 70 → 76, 3일 막대 96 → 90 */
+    body.pc-mode.pcx-warn-on #pcx-warn { grid-template-columns: var(--pcx-c1) minmax(0, 1fr) var(--pcx-c3); }
+    body.pc-mode.pcx-warn-on.pcx-insp-off #pcx-warn { grid-template-columns: var(--pcx-c1) minmax(0, 1fr) 0; }
+}
+
+/* ── 2. 둘째 줄 — 「풍랑 [6 경보] [16 주의보] [10 예비특보] │ 태풍 …」 숫자 단추(기록 40) ── */
+body.pc-mode #pcx-warn .pcx-kgrps { display: flex; align-items: center; gap: 14px; min-width: 0; overflow: hidden; }
+body.pc-mode #pcx-warn .pcx-kgrp { display: flex; align-items: center; gap: 6px; white-space: nowrap; flex: none; }
+body.pc-mode #pcx-warn .pcx-kgrp-l { margin-right: 2px; color: var(--x-t2); font-size: 12px; font-weight: 600; }
+body.pc-mode #pcx-warn .pcx-kbtn { display: inline-flex; align-items: baseline; gap: 6px; height: 34px; padding: 5px 12px 0; box-sizing: border-box; border: 1px solid var(--x-line2); border-radius: 6px; background: transparent; font: inherit; white-space: nowrap; cursor: pointer; }
+body.pc-mode #pcx-warn .pcx-kbtn b { font-size: 20px; font-weight: 700; line-height: 1; color: var(--x-t1); }
+body.pc-mode #pcx-warn .pcx-kbtn.warn b { color: var(--x-warn); }
+body.pc-mode #pcx-warn .pcx-kbtn.adv b { color: var(--x-adv); }
+body.pc-mode #pcx-warn .pcx-kbtn span { color: var(--x-t2); font-size: 12px; }
+body.pc-mode #pcx-warn .pcx-kbtn:hover { border-color: var(--x-t3); }
+body.pc-mode #pcx-warn .pcx-kbtn.on { border-color: var(--x-accent); background: var(--x-accent-soft); }
+body.pc-mode #pcx-warn .pcx-kbtn.on span { color: var(--x-t1); }
+body.pc-mode #pcx-warn .pcx-knone { color: var(--x-t3); font-size: 12px; white-space: nowrap; }
+
+/* ── 3. 해역 표 ── */
+body.pc-mode #pcx-warn .pcx-list { position: relative; }                       /* 막대 말풍선(.pcx-btip)의 기준 */
+body.pc-mode #pcx-warn .pcx-tools .pcx-toggle { margin-left: auto; }           /* 해역 단추는 왼쪽, 「특보 해역만」은 오른쪽 끝(기록 8) */
+body.pc-mode #pcx-warn .pcx-thead, body.pc-mode #pcx-warn .pcx-row { grid-template-columns: var(--pcx-cols); }
+body.pc-mode #pcx-warn .pcx-days, body.pc-mode #pcx-warn .pcx-row > .pcx-tl { margin-left: var(--pcx-nowpad); }
+
+/* 묶음 줄(「남해 동부  특보 5 / 7개 해역」) — 건수를 이름 바로 옆에 둔다(기록 71, 전에는 오른쪽 끝). 칸 나눔은 아래 줄과 같게 해서 막대 칸 자리를 비운다 */
+body.pc-mode #pcx-warn .pcx-grp { display: grid; grid-template-columns: var(--pcx-cols); column-gap: 4px; padding-right: 20px; }
+body.pc-mode #pcx-warn .pcx-grp-t { grid-column: 1 / 4; display: flex; align-items: center; gap: 8px; min-width: 0; overflow: hidden; white-space: nowrap; }
+body.pc-mode #pcx-warn .pcx-grp em { margin-left: 4px; }
+
+/* 날짜가 바뀌는 자리의 세로선을 목록 아래까지 잇는다(기록 71) — 머리줄 날짜 눈금의 선이 묶음 줄 · 모든 줄을 지나 내려간다. 색은 머리 눈금(--x-line2)보다 옅게(--pcx-dayln, 기록 72).
+   줄 · 묶음 줄의 ::after 를 막대 칸(넷째 칸)에 놓고 1px 선을 배경으로 그린다. 자리는 pc_warn.js 가 목록에 넣는 --pcx-d1 … d4(없으면 화면 밖).
+   막대(.pcx-tl)는 선 위에 온다 — 막대 안에서는 막대의 어두운 구분선이 그 자리다.
+   grid-column 은 끝 줄까지 적는다(4 / 5) — 끝을 비우면 넷째 칸이 아니라 줄의 오른쪽 여백 끝까지가 기준이 되어 선이 어긋난다 */
+body.pc-mode #pcx-warn .pcx-row::after, body.pc-mode #pcx-warn .pcx-grp::after { content: ""; position: absolute; grid-column: 4 / 5; top: 0; bottom: -1px; left: var(--pcx-nowpad); right: 0; pointer-events: none; --pcx-dayln: rgba(48, 80, 127, .42);   /* 옅은 실선(기록 72 — 여섯 안 가운데 사용자가 고름. 처음의 진한 실선 var(--x-line2) 는 표가 빽빽해 보였다) */
+    background: linear-gradient(var(--pcx-dayln), var(--pcx-dayln)) var(--pcx-d1, -9px) 0 / 1px 100% no-repeat, linear-gradient(var(--pcx-dayln), var(--pcx-dayln)) var(--pcx-d2, -9px) 0 / 1px 100% no-repeat,
+        linear-gradient(var(--pcx-dayln), var(--pcx-dayln)) var(--pcx-d3, -9px) 0 / 1px 100% no-repeat, linear-gradient(var(--pcx-dayln), var(--pcx-dayln)) var(--pcx-d4, -9px) 0 / 1px 100% no-repeat; }
+body.pc-mode #pcx-warn .pcx-row > .pcx-tl { z-index: 1; }
+
+/* 뱃지 — 종류와 급을 함께 적는다(풍랑경보 · 태풍주의보, 기록 35). 안에 달던 ▲ · ▼(기록 59 · 60)는 기록 68에서 뺐다 — 바뀔 것은 아래 줄의 뱃지가 알린다 */
+
+/* 「발효/해제」 칸 — 줄인 말 아래에 발표된 시간대를 작은 글자로(기록 6). 칸 폭 · 줄 높이는 그대로 */
+body.pc-mode #pcx-warn .pcx-lift { display: flex; flex-direction: column; justify-content: center; line-height: 13px; padding-left: 4px; }
+body.pc-mode #pcx-warn .pcx-lifth { padding-left: 4px; }
+body.pc-mode #pcx-warn .pcx-lift-m { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; letter-spacing: -.4px; }   /* 「10일 늦은 오후」까지 한 줄에 들어가게. 더 길면 … */
+body.pc-mode #pcx-warn .pcx-lift-t { font-size: 11px; line-height: 12px; font-weight: 400; opacity: .86; }
+
+/* 바뀔 예정인 해역의 줄은 두 줄(기록 62) — 첫 줄은 그대로, 그 아래 점선 칸에 다가오는 특보의 뱃지 + 발효 예상 시각.
+   다가오는 것이 둘 이상이면 pc_warn.js 가 --pcx-nx 에 그 수를 넣는다(한 칸에 32px 씩 더 높아진다) */
+body.pc-mode #pcx-warn .pcx-row.pcx-row2 { grid-template-rows: 30px; grid-auto-rows: 32px; height: calc(30px + 32px * var(--pcx-nx, 1)); }
+body.pc-mode #pcx-warn .pcx-next { grid-column: 2 / 4; grid-row: 2; align-self: start; display: grid; grid-template-columns: subgrid; column-gap: 4px; align-items: center;
+    height: 28px; margin: 0 -10px 0 -2px; padding: 0 9px 0 1px; box-sizing: border-box; border: 1px dashed rgba(110, 193, 245, .6); border-radius: 5px; }   /* 칸은 위 줄의 「특보등급」 · 「발효/해제」 칸을 그대로 쓴다(subgrid) — 바깥 여백 -2px 와 테두리 1px · 안 여백 1px 이 서로 지워져 칸이 어긋나지 않는다 */
+
+/* 「격상 가능성」 줄(기록 67 · 71) — 점선 칸을 두르지 않는다(자리 · 높이는 그대로 두려고 테두리 색만 뺀다).
+   뱃지(「풍랑경보 가능성」 · 태풍은 알약 「태풍 특보 격상 가능성」)는 「특보등급」 칸에, 시각은 「발효/해제」 칸에 — 위 줄과 세로로 맞는다.
+   뱃지가 칸에 들어가면 가운데, 칸보다 길면 칸의 오른쪽 끝에 맞추고 왼쪽(특보구역 칸의 빈 아래쪽)으로 넘친다: 오른쪽에서 왼쪽으로 놓는 상자 + 자동 여백 */
+body.pc-mode #pcx-warn .pcx-next.esc { border-color: transparent; }
+body.pc-mode #pcx-warn .pcx-escw { display: flex; direction: rtl; min-width: 0; }
+body.pc-mode #pcx-warn .pcx-escw > * { flex: none; margin: 0 auto; direction: ltr; }
+body.pc-mode #pcx-warn .pcx-next .pcx-lift, body.pc-mode #pcx-warn .pcx-next .pcx-lift-m { overflow: visible; }          /* 「시간대 정보 없음」 · 「10일 21시부터」처럼 칸보다 긴 글은 자르지 않는다 — 점선 칸은 오른쪽으로 8px 더 넓다(둘째 줄의 빈 막대 칸 쪽. 여백 -10 + 테두리 1 + 안쪽 9 = 0 이라 칸 자리는 그대로, 기록 73) */
+body.pc-mode #pcx-warn .pcx-escpill { display: inline-flex; align-items: center; height: 20px; padding: 0 7px; box-sizing: border-box; border: 1px solid rgba(229, 72, 77, .55); border-radius: 4px; background: rgba(229, 72, 77, .1); color: #ff9c9f; font-size: 12px; font-weight: 600; white-space: nowrap; }
+
+/* 머리줄의 칸 경계 손잡이(기록 69 · 71) — 특보구역│특보등급│발효/해제│3일 막대. 잡고 끌면 양쪽 칸의 너비가 바뀐다(pc_warn.js _colInit).
+   칸이 비율이라 자리(left)는 pc_warn.js _colGrips 가 재서 넣는다. 받는 자리 10px, 보이는 금은 가는 1px 선(기록 71 — 처음의 3px 는 너무 굵었다) */
+body.pc-mode #pcx-warn .pcx-thead { position: relative; }
+body.pc-mode #pcx-warn .pcx-colrz { position: absolute; top: 0; bottom: 0; left: -99px; width: 10px; z-index: 2; cursor: col-resize; touch-action: none; }
+body.pc-mode #pcx-warn .pcx-colrz i { position: absolute; left: 4.5px; top: 7px; bottom: 7px; width: 1px; background: var(--x-line2); }
+body.pc-mode #pcx-warn .pcx-colrz:hover i, body.pc-mode #pcx-warn .pcx-colrz.on i { top: 3px; bottom: 3px; background: var(--x-accent-2, #6ec1f5); }
+body.pc-mode #pcx-warn .pcx-thead .pcx-lifth { overflow: hidden; white-space: nowrap; }   /* 칸을 좁혔을 때 「발효/해제」 글자가 옆 칸으로 넘어가지 않게 */
+
+/* 3일 막대 — 마우스를 올리기 쉽게 위아래로 8px 씩 받는 자리를 넓힌다(보이는 모양은 그대로) */
+body.pc-mode #pcx-warn .pcx-tl::before { content: ""; position: absolute; left: 0; right: 0; top: -8px; bottom: -8px; }
+/* 격상 가능성 — 예상 구간이 시작하는 시각에 붉은 금(기록 50 · 59) */
+body.pc-mode #pcx-warn .pcx-tl .pcx-escmk { width: 3px; margin-left: -1px; background: var(--x-warn); z-index: 3; }
+/* 마우스 자리의 하늘색 세로 금 + 막대 위 말풍선(기록 7 — 「내 바다」 해역 카드의 막대와 같다) */
+body.pc-mode #pcx-warn .pcx-tl .pcx-hv { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: #6ec1f5; z-index: 4; pointer-events: none; }
+body.pc-mode #pcx-warn .pcx-tl .pcx-hv[hidden] { display: none; }
+body.pc-mode #pcx-warn .pcx-btip { z-index: 30; transform: translate(-50%, -100%); margin-top: -8px; text-align: center; }
+body.pc-mode #pcx-warn .pcx-btip b { font-weight: 600; }
+body.pc-mode #pcx-warn .pcx-tip[hidden] { display: none; }
+
+/* ── 4. 지도 칸 ── */
+/* 지도 말풍선 — 셋째 줄에 그 해역의 평균 파고 · 풍속(기록 10) */
+body.pc-mode #pcx-warn .pcx-tip-avg b { color: var(--x-t1); font-weight: 600; }
+/* 칸 너비를 끌어서 바꾸는 금(기록 41) — 왼쪽 = 표와 지도 사이, 오른쪽 = 지도와 오른쪽 칸 사이(접는 손잡이 바로 아래) */
+body.pc-mode #pcx-warn .pcx-resize { position: absolute; top: 0; bottom: 0; width: 8px; z-index: 5; cursor: col-resize; touch-action: none; }
+body.pc-mode #pcx-warn .pcx-resize.left { left: -4px; }
+body.pc-mode #pcx-warn .pcx-resize.right { right: -4px; }
+body.pc-mode #pcx-warn .pcx-resize i { position: absolute; left: 2px; top: 50%; width: 4px; height: 32px; margin-top: -16px; border-radius: 2px; background: #486ca0; }
+body.pc-mode #pcx-warn .pcx-resize.right i { top: calc(50% + 62px); }
+body.pc-mode #pcx-warn .pcx-resize:hover i, body.pc-mode #pcx-warn.pcx-rzing .pcx-resize i { background: var(--x-accent-2, #6ec1f5); }
+body.pc-mode.pcx-insp-off #pcx-warn .pcx-resize.right { display: none; }       /* 오른쪽 칸이 접혀 있으면 왼쪽 금만 */
+body.pc-mode #pcx-warn.pcx-rzing { cursor: col-resize; user-select: none; }
+body.pc-mode #pcx-warn.pcx-rzing #pcx-warn-map { pointer-events: none; }       /* 끄는 동안 지도가 마우스를 받아 해역이 깜빡이지 않게 */
+/* 오른쪽 칸을 접고 펴는 손잡이(기록 28 · 48) — 지도 오른쪽 끝 가운데. 단축키 ] 도 그대로 */
+body.pc-mode #pcx-warn .pcx-insp-handle { position: absolute; right: 0; top: 50%; transform: translateY(-50%); z-index: 6; width: 18px; height: 72px; padding: 0; display: grid; place-items: center;
+    border: 1px solid var(--x-line2); border-right: 0; border-radius: 8px 0 0 8px; background: var(--x-s1); color: var(--x-t2); cursor: pointer; box-shadow: -2px 0 8px rgba(0, 0, 0, .35); }
+body.pc-mode #pcx-warn .pcx-insp-handle:hover { color: var(--x-t1); background: var(--x-s3); }
+body.pc-mode #pcx-warn .pcx-insp-handle i { font-size: 11px; }
+body.pc-mode.pcx-insp-off #pcx-warn .pcx-insp-handle i { transform: rotate(180deg); }
+
+/* ── 5. 오른쪽 칸 — 전국 특보 현황 ── */
+/* 제목과 [초단기] [단기]를 한 줄에(기록 18). 묶음이 하나뿐이라 아래 금은 없앤다 */
+body.pc-mode #pcx-warn .pcx-sec-ov { border-bottom: 0; }
+body.pc-mode #pcx-warn .pcx-sechead { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 0 10px; }
+body.pc-mode #pcx-warn .pcx-sechead h3, body.pc-mode #pcx-warn .pcx-sechead .pcx-tabs { margin: 0; }
+/* AI 해상 기상 요약 상자(기록 26 · 47) — 지방청 단추는 .pcx-fc 밖에 둔다(pc_shell.css 가 .pcx-fc 안의 단추를 감춘다) */
+body.pc-mode #pcx-warn .pcx-ai { margin: 0 0 12px; padding: 10px 12px 11px; border: 1px solid var(--x-line2); border-radius: 8px; background: rgba(56, 163, 230, .07); }
+body.pc-mode #pcx-warn .pcx-ai-ttl { display: block; font-size: 13px; font-weight: 700; color: var(--x-t1); }
+body.pc-mode #pcx-warn .pcx-ai-offices { display: flex; flex-wrap: wrap; gap: 4px; margin: 8px 0 6px; }
+body.pc-mode #pcx-warn .pcx-ai-off { height: 24px; padding: 0 8px; border: 1px solid var(--x-line2); border-radius: 12px; background: transparent; color: var(--x-t2); font: inherit; font-size: 12px; font-weight: 400; cursor: pointer; }
+body.pc-mode #pcx-warn .pcx-ai-off:hover { color: var(--x-t1); }
+body.pc-mode #pcx-warn .pcx-ai-off.on { background: var(--x-s3); color: var(--x-t1); font-weight: 600; }
+body.pc-mode #pcx-warn .pcx-ai-by { display: block; font-size: 12px; color: var(--x-t3); }
+body.pc-mode #pcx-warn .pcx-ai-zone { padding: 6px 0 0; }
+body.pc-mode #pcx-warn .pcx-ai-zone > b { display: block; font-size: 13px; font-weight: 600; color: var(--x-t1); }
+body.pc-mode #pcx-warn .pcx-ai-zv { display: flex; flex-wrap: wrap; gap: 2px 12px; font-size: 12.5px; color: var(--x-t2); }
+body.pc-mode #pcx-warn .pcx-ai-zv .per { color: var(--x-t3); }
+body.pc-mode #pcx-warn .pcx-ai-zv b { color: var(--x-t1); font-weight: 600; }
+body.pc-mode #pcx-warn .pcx-ai-notes { margin-top: 9px; border-top: 1px solid rgba(148, 163, 184, .14); }
+body.pc-mode #pcx-warn .pcx-ai-notes.first { margin-top: 0; border-top: 0; }
+body.pc-mode #pcx-warn .pcx-ai-note { display: flex; align-items: flex-start; gap: 8px; margin-top: 8px; font-size: 12.5px; line-height: 1.55; color: var(--x-t2); }
+body.pc-mode #pcx-warn .pcx-ai-note > span:last-child { word-break: keep-all; min-width: 0; }
+body.pc-mode #pcx-warn .pcx-ai-chip { flex: none; margin-top: 1px; padding: 0 7px; border-radius: 10px; font-size: 11.5px; font-weight: 600; line-height: 18px; white-space: nowrap; background: rgba(148, 163, 184, .16); color: #cbd5e1; }
+body.pc-mode #pcx-warn .pcx-ai-chip.red { background: rgba(229, 72, 77, .18); color: #ff9c9f; }        /* 특보 가능성 · 이안류 · 해일 */
+body.pc-mode #pcx-warn .pcx-ai-chip.green { background: rgba(52, 211, 153, .15); color: #7fd3a8; }     /* 해제 예고 · 조고 */
+body.pc-mode #pcx-warn .pcx-ai-chip.yellow { background: rgba(240, 164, 58, .18); color: #f6c071; }    /* 바람·물결 · 천둥·번개 */
+body.pc-mode #pcx-warn .pcx-ai-chip.purple { background: rgba(155, 138, 251, .18); color: #c4b5fd; }   /* 너울 */
+body.pc-mode #pcx-warn .pcx-ai-none { padding: 8px 0 0; font-size: 12.5px; color: var(--x-t3); }
+body.pc-mode #pcx-warn .pcx-ai .pcx-skbox { padding-top: 8px; }
+body.pc-mode #pcx-warn .pcx-fc-bodyttl { margin: 0 0 6px; font-size: 12px; font-weight: 600; color: var(--x-t3); }
+/* 「지난 전망」 — 전망이 다루는 기간이 이미 끝났을 때 「전망 본문」 옆의 작은 표시(기록 85 — 특보-13 (다)). 글은 기상청 것 그대로 */
+body.pc-mode #pcx-warn .pcx-fc-old { display: inline-block; margin-left: 7px; padding: 0 7px; border: 1px solid #f2a93b; border-radius: 999px; color: #f2a93b; font-size: 11px; font-weight: 700; line-height: 16px; vertical-align: 1px; white-space: nowrap; cursor: default; }
+body.pc-mode #pcx-warn .pcx-fc-bodyttl.solo .pcx-fc-old { margin-left: 0; }
+/* 전망 본문 — 줄 간격을 넓히고 항목 사이를 띄운다(기록 33) */
+body.pc-mode #pcx-warn .pcx-fc .marine-forecast-period { padding-bottom: 8px; border-bottom: 1px solid rgba(148, 163, 184, .1); }
+body.pc-mode #pcx-warn .pcx-fc .marine-forecast-category { margin-bottom: 14px; }
+body.pc-mode #pcx-warn .pcx-fc .marine-forecast-category-text { line-height: 1.75; }
+
+/* ── 6. 지도 — 태풍 점무늬 · 연안바다/평수구역(기록 32 · 29) ── */
+/* 3일 막대의 태풍 기간 = 급의 색 위에 흰 점무늬(지도 · 「내 바다」 막대와 같은 무늬) */
+body.pc-mode #pcx-warn .pcx-tl i.ty { background-image: radial-gradient(rgba(255, 255, 255, .85) 1px, transparent 1.6px); background-size: 5px 5px; }
+body.pc-mode #pcx-warn .pcx-tl i.pre.ty { background-image: radial-gradient(rgba(255, 255, 255, .85) 1px, transparent 1.6px), repeating-linear-gradient(135deg, rgba(240, 164, 58, .75) 0 3px, rgba(240, 164, 58, .15) 3px 6px); background-size: 5px 5px, auto; }
+/* 범례(기록 77 — 「내 바다」 지도와 같은 기준) — 지도 맨 아래 왼쪽, 상자는 내용만큼만. 풍랑 / 태풍으로 묶고 지도에 칠해진 것만(pc_warn.js _lgDraw). 칸이 좁으면 줄을 바꾼다 */
+body.pc-mode #pcx-warn .pcx-maplegend { left: 12px; right: auto; bottom: 12px; flex-wrap: wrap; row-gap: 5px; max-width: calc(100% - 24px); box-sizing: border-box; }
+body.pc-mode #pcx-warn .pcx-maplegend[hidden], body.pc-mode #pcx-warn .pcx-maplegend [hidden] { display: none; }
+body.pc-mode #pcx-warn .pcx-maplegend .g { gap: 9px; }
+body.pc-mode #pcx-warn .pcx-maplegend .g + .g { padding-left: 12px; border-left: 1px solid var(--x-line2); }
+body.pc-mode #pcx-warn .pcx-maplegend .k { display: inline-flex; align-items: center; gap: 5px; color: var(--x-t1); font-weight: 600; }
+body.pc-mode #pcx-warn .pcx-maplegend .k i { font-size: 11px; }
+body.pc-mode #pcx-warn .pcx-maplegend .wave .k i { color: #6ec1f5; }
+body.pc-mode #pcx-warn .pcx-maplegend .ty .k i { color: #ff8a8a; }
+/* 출처(© 국립해양조사원)는 지도 오른쪽 위(기록 77 — 맨 아래는 범례 자리). !important — pc_shell.css 의 「왼쪽 아래」 규칙이 !important 라서(이쪽이 #pcx-warn 만큼 더 세다) */
+body.pc-mode #pcx-warn #pcx-warn-map .ol-attribution { position: absolute !important; left: auto !important; right: 8px !important; top: 8px !important; bottom: auto !important; }
+body.pc-mode #pcx-warn .pcx-ln { flex: none; width: 18px; height: 0; border-top: 2px dotted #2dd4bf; }
+body.pc-mode #pcx-warn .pcx-ln.coast { border-top: 2px dashed #c4b5fd; }
+
+/* ── 7. 해역 상세(오른쪽 칸 — 기록 19~23 · 25 · 27 · 36~39 · 43~46 · 51 · 52 · 60) ── */
+body.pc-mode #pcx-warn .pcx-sechead .pcx-btn { height: 26px; padding: 0 10px; }
+body.pc-mode #pcx-warn .pcx-sechead.base { align-items: baseline; }
+body.pc-mode #pcx-warn .pcx-sechead > small { color: var(--x-t3); font-size: 12px; }
+body.pc-mode #pcx-warn .pcx-btn.pcx-btn-s { height: 24px; padding: 0 8px; gap: 5px; background: transparent; color: var(--x-t2); font-size: 12px; }
+/* 다가오는 특보 — 이름표(발표된 것의 카드에만. 「격상 가능성」 칸에는 붙이지 않는다 — 기록 73)와 「격상 가능성」 붉은 칸 */
+body.pc-mode #pcx-warn .pcx-esc-k { font-size: 11.5px; font-weight: 600; color: var(--x-t2); }
+body.pc-mode #pcx-warn .pcx-wcard > .pcx-esc-k { display: block; margin-bottom: 3px; }
+body.pc-mode #pcx-warn .pcx-esc { padding: 8px 12px 10px; border-radius: 6px; background: rgba(229, 72, 77, .1); border-left: 3px solid var(--x-warn); margin-bottom: 8px; }
+body.pc-mode #pcx-warn .pcx-esc-h { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+body.pc-mode #pcx-warn .pcx-esc-h > b { min-width: 0; font-size: 13.5px; font-weight: 700; color: #ff8a8d; }
+body.pc-mode #pcx-warn .pcx-esc-w { margin-top: 3px; font-size: 13px; color: var(--x-t1); }
+body.pc-mode #pcx-warn .pcx-esc > small { display: block; margin-top: 2px; font-size: 12px; color: var(--x-t3); }
+/* 평수구역 · 연안바다 줄 — 누르면 그 자리에서 펼쳐진다(pc_shell.css 의 .pcx-subz div 규칙은 여기서 푼다) */
+body.pc-mode #pcx-warn .pcx-subz { display: grid; gap: 4px; margin-bottom: 2px; }
+body.pc-mode #pcx-warn .pcx-subz div { display: block; padding: 0; border-radius: 0; background: none; font-size: inherit; }
+body.pc-mode #pcx-warn .pcx-subrow { display: flex; align-items: center; gap: 8px; width: 100%; margin: 0; padding: 6px 10px; border: 0; border-radius: 6px; background: var(--x-s2); color: inherit; font: inherit; font-size: 12.5px; text-align: left; cursor: pointer; }
+body.pc-mode #pcx-warn .pcx-subrow:hover { background: var(--x-s3); }
+body.pc-mode #pcx-warn .pcx-subb { margin-left: auto; display: inline-flex; }
+body.pc-mode #pcx-warn .pcx-subrow > i, body.pc-mode #pcx-warn .pcx-acc > i { color: var(--x-t3); font-size: 11px; }
+body.pc-mode #pcx-warn .pcx-subnone { color: var(--x-t3); font-size: 12px; }
+body.pc-mode #pcx-warn .pcx-subz .pcx-subbox { border: 1px solid var(--x-accent-2); border-radius: 6px; background: var(--x-s3); }
+body.pc-mode #pcx-warn .pcx-subbox .pcx-subrow { background: transparent; }
+body.pc-mode #pcx-warn .pcx-subbox .pcx-subn { font-weight: 600; }
+body.pc-mode #pcx-warn .pcx-subbox .pcx-dl2 { margin: 0; padding: 1px 10px 9px; }
+body.pc-mode #pcx-warn .pcx-subt { display: block; padding: 2px 10px 3px; font-size: 12.5px; font-weight: 600; }
+body.pc-mode #pcx-warn .pcx-subnote { margin: 0; padding: 0 10px 9px; color: var(--x-t3); font-size: 12px; }
+/* 특보정보 통보 이력 — 제목 줄 전체가 접는 단추 */
+body.pc-mode #pcx-warn .pcx-acc-sec { padding: 12px 0; }
+body.pc-mode #pcx-warn .pcx-acc { display: flex; align-items: center; gap: 8px; width: 100%; padding: 0; margin: 0; border: 0; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+body.pc-mode #pcx-warn .pcx-acc h3 { margin: 0; }
+body.pc-mode #pcx-warn .pcx-acc-n { color: var(--x-t3); font-size: 12px; }
+body.pc-mode #pcx-warn .pcx-acc > i { margin-left: auto; }
+body.pc-mode #pcx-warn .pcx-acc + .pcx-hist { margin-top: 12px; }
+body.pc-mode #pcx-warn .pcx-acc + .pcx-note { margin-top: 10px; }
+body.pc-mode #pcx-warn .pcx-hist + .pcx-note { margin-top: 2px; line-height: 1.5; }          /* 이력 목록 아래 「앞부분 통보문은 보관 기간이 지나 …」 한 줄(기록 86) */
+/* 예보 그래프 — 격상 가능 표시 · 말풍선 */
+body.pc-mode #pcx-warn .pcx-fc-note.esc { background: rgba(229, 72, 77, .1); }
+body.pc-mode #pcx-warn .pcx-fc-note.esc > b:first-child { color: #ff8a8d; }
+body.pc-mode #pcx-warn .pcx-fc-mark.esc { fill: #ff8a8d; }
+body.pc-mode #pcx-warn .pcx-fctip { position: fixed; z-index: 80; transform: translate(-50%, -100%); margin-top: -10px; text-align: center; }
+body.pc-mode #pcx-warn .pcx-fctip b { font-weight: 600; }
+body.pc-mode #pcx-warn .pcx-fctip small { display: flex; align-items: center; justify-content: center; color: var(--x-t1); font-variant-numeric: tabular-nums; }
+body.pc-mode #pcx-warn .pcx-fctip small i { flex: none; width: 7px; height: 7px; margin-right: 4px; border-radius: 50%; }
+body.pc-mode #pcx-warn .pcx-fctip small i:not(:first-child) { margin-left: 9px; }
+/* 기상부이 관측 — 줄(접는 단추) + 바로 아래 관측 상자 */
+body.pc-mode #pcx-warn .pcx-buoysec { border-bottom: 0; }
+body.pc-mode #pcx-warn .pcx-buoys { display: grid; gap: 4px; }
+body.pc-mode #pcx-warn .pcx-buoy { display: grid; grid-template-columns: minmax(0, 1fr) 64px 82px 34px 12px; align-items: center; gap: 6px; width: 100%; padding: 7px 10px; border: 1px solid transparent; border-radius: 6px; background: var(--x-s2); color: var(--x-t2); font: inherit; font-size: 12.5px; text-align: left; cursor: pointer; }
+body.pc-mode #pcx-warn .pcx-buoy:hover { background: var(--x-s3); }
+body.pc-mode #pcx-warn .pcx-buoy.on { border-color: var(--x-accent-2); border-radius: 6px 6px 0 0; background: var(--x-s3); }
+body.pc-mode #pcx-warn .pcx-buoy b { color: var(--x-t1); font-weight: 600; font-variant-numeric: tabular-nums; }
+body.pc-mode #pcx-warn .pcx-buoy-n { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+body.pc-mode #pcx-warn .pcx-buoy-n small { margin-left: 5px; font-size: 11.5px; color: var(--x-t3); }
+body.pc-mode #pcx-warn .pcx-buoy time { text-align: right; font-size: 12px; color: var(--x-t3); font-variant-numeric: tabular-nums; }
+body.pc-mode #pcx-warn .pcx-buoy > i { font-size: 10px; color: var(--x-t3); }
+body.pc-mode #pcx-warn .pcx-buoy-obs { margin: -5px 0 4px; padding: 10px; border: 1px solid var(--x-accent-2); border-top: 0; border-radius: 0 0 6px 6px; background: var(--x-bg); }
+body.pc-mode #pcx-warn .pcx-buoy-cells { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+body.pc-mode #pcx-warn .pcx-buoy-cells .pcx-num { padding: 7px 9px; }
+body.pc-mode #pcx-warn .pcx-buoy-cells .pcx-num span { font-size: 11.5px; }
+body.pc-mode #pcx-warn .pcx-buoy-cells .pcx-num b { font-size: 14px; }
+body.pc-mode #pcx-warn .pcx-buoy-cells .pcx-num b small { font-size: 11.5px; }
+body.pc-mode #pcx-warn .pcx-buoy-cells .pcx-num > small { margin-left: 5px; font-size: 11.5px; color: var(--x-t2); }
+body.pc-mode #pcx-warn .pcx-buoy-cells + .pcx-bh { margin-top: 10px; padding-top: 9px; border-top: 1px solid var(--x-line); }
+body.pc-mode #pcx-warn .pcx-bh-h { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+body.pc-mode #pcx-warn .pcx-bh-h b { font-size: 12.5px; font-weight: 600; color: var(--x-t1); }
+body.pc-mode #pcx-warn .pcx-bh-lg { display: inline-flex; gap: 10px; font-size: 11.5px; color: var(--x-t2); }
+body.pc-mode #pcx-warn .pcx-bh-lg span { display: inline-flex; align-items: center; gap: 4px; }
+body.pc-mode #pcx-warn .pcx-bh-lg span.n { color: var(--x-t3); }
+body.pc-mode #pcx-warn .pcx-bh-lg i { width: 10px; height: 2px; }
+body.pc-mode #pcx-warn .pcx-bh svg { display: block; width: 100%; overflow: visible; }
+body.pc-mode #pcx-warn .pcx-bh text { font: 10.5px var(--x-font); font-variant-numeric: tabular-nums; }
+body.pc-mode #pcx-warn .pcx-bh text.wh { fill: #6fbdf0; }
+body.pc-mode #pcx-warn .pcx-bh text.ws { fill: #b5a8fc; }
+body.pc-mode #pcx-warn .pcx-bh text.u, body.pc-mode #pcx-warn .pcx-bh text.v { font-weight: 600; }
+body.pc-mode #pcx-warn .pcx-bh text.v { paint-order: stroke; stroke: var(--x-bg); stroke-width: 3px; }
+body.pc-mode #pcx-warn .pcx-bh text.day { fill: var(--x-t3); }
+body.pc-mode #pcx-warn .pcx-bh text.now { fill: var(--x-t1); font-weight: 600; }
+body.pc-mode #pcx-warn .pcx-bh .pcx-note { margin: 4px 0 0; }
+/* 좁은 창(오른쪽 칸 330px) — 부이 줄: 종류 글은 숨기고(마우스를 올리면 나온다) 값 칸을 조금 좁힌다 */
+@media (max-width: 1439px) {
+    body.pc-mode #pcx-warn .pcx-buoy { grid-template-columns: minmax(0, 1fr) 58px 76px 35px 10px; gap: 5px; padding: 7px 8px; }
+    body.pc-mode #pcx-warn .pcx-buoy-n small { display: none; }
+}

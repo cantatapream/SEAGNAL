@@ -1,0 +1,203 @@
+/* ============================================================================
+ * 파일명: client/js/pc-layout/pc_acc.css
+ * 역할  : PC 화면 2차 — 「사고분석」 통계 화면(#pcx-acc, pc_acc.js) 모양. 모든 선택자가 body.pc-mode 아래.
+ * [연계] js/pc-layout/pc_acc.js · js/pc-layout/pc_shell.css(디자인 기준 --x-* · 공용 .pcx-bar/.pcx-seg/.pcx-chip/.pcx-btn)
+ * ============================================================================ */
+
+#pcx-acc { display: none; }
+
+body.pc-mode.pcx-acc-on #pcx-acc { display: grid; position: fixed; top: var(--pc-top); left: var(--pc-rail); right: 0; bottom: 0; z-index: 72;
+    grid-template-columns: minmax(0, 1fr) 420px; grid-template-rows: 52px minmax(0, 1fr);
+    background: var(--x-bgimg) var(--x-bg); color: var(--x-t1); font-family: var(--x-font); font-size: 13px; line-height: 1.45; font-variant-numeric: tabular-nums; }
+body.pc-mode.pcx-acc-on #nrya-overlays .nrya-fab { display: none !important; }
+
+/* 필터 줄 */
+body.pc-mode .pca-bar { gap: 12px; }
+body.pc-mode .pca-f { display: inline-flex; align-items: center; gap: 6px; color: var(--x-t3); font-size: 12px; white-space: nowrap; }
+body.pc-mode .pca-f select { height: 28px; max-width: 190px; padding: 0 6px; border: 1px solid var(--x-line2); border-radius: 6px; background: var(--x-bg); color: var(--x-t1); font: inherit; font-size: 12.5px; }
+body.pc-mode .pca-f select:focus { outline: 2px solid var(--x-accent); outline-offset: 0; }
+body.pc-mode .pca-reset { height: 28px; }
+
+/* 가운데 */
+body.pc-mode .pca-main { min-width: 0; min-height: 0; overflow-y: auto; padding: 12px 18px 28px; scrollbar-width: thin; scrollbar-color: var(--x-line2) transparent; }
+body.pc-mode .pca-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-height: 28px; margin-bottom: 10px; }
+body.pc-mode .pca-chiplbl { color: var(--x-t3); font-size: 12px; margin-right: 4px; }
+body.pc-mode .pca-chips .pcx-chip i { font-size: 12px; margin-left: 2px; }
+body.pc-mode .pca-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-bottom: 14px; }
+body.pc-mode .pca-kpi { padding: 12px 14px; border: 1px solid var(--x-line); border-radius: 8px; background: var(--x-s1); min-width: 0; }
+body.pc-mode .pca-kpi span { display: block; color: var(--x-t3); font-size: 12px; }
+body.pc-mode .pca-kpi b { display: block; margin: 2px 0; font-size: 26px; font-weight: 700; line-height: 1.2; color: var(--x-t1); }
+body.pc-mode .pca-kpi b small { margin-left: 3px; font-size: 13px; font-weight: 500; color: var(--x-t2); }
+body.pc-mode .pca-kpi em { display: block; font-style: normal; color: var(--x-t2); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* 조건에 맞는 사고가 0건일 때의 안내 글 한 줄(사용자 2026-12-12 · 8장 1번) — 평소에는 hidden 이라 자리를 차지하지 않는다 */
+body.pc-mode .pca-none { margin: 0 0 14px; padding: 12px 14px; border: 1px solid var(--x-line2); border-radius: 8px; background: var(--x-s2); color: var(--x-t1); font-size: 13px; }
+body.pc-mode .pca-none[hidden] { display: none; }
+body.pc-mode .pca-none span { color: var(--x-t2); }
+body.pc-mode .pca-charts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-bottom: 14px; }
+body.pc-mode .pca-card { display: flex; flex-direction: column; padding: 12px 14px 10px; border: 1px solid var(--x-line); border-radius: 8px; background: var(--x-s1); min-width: 0; }
+body.pc-mode .pca-card.wide { grid-column: 1 / -1; }
+body.pc-mode .pca-card header { display: flex; align-items: baseline; gap: 8px; margin-bottom: 8px; }
+body.pc-mode .pca-card h3 { margin: 0; font-size: 15px; font-weight: 700; color: var(--x-t1); }   /* 묶음 제목(기록 58) */
+body.pc-mode .pca-card header span { color: var(--x-t3); font-size: 12px; }
+/* 세로 막대 */
+body.pc-mode .pca-vb { display: flex; align-items: stretch; gap: 3px; height: 128px; }
+body.pc-mode .pca-card.wide .pca-vb { height: 120px; }
+body.pc-mode .pca-card:not(.wide) .pca-vb { flex: 1 1 auto; min-height: 128px; }      /* 옆 카드가 더 높으면 막대 칸이 남는 높이를 채운다 */
+/* 막대 자리(1fr)와 글자 자리(14px)를 나눈다 — 막대 높이(%)가 '막대 자리'만을 기준으로 잡혀 값에 정비례한다.
+   (2026-12-08 이전: 글자 줄까지 포함한 칸 전체를 기준으로 잡힌 뒤 눌려서, 큰 막대일수록 실제보다 낮게 그려졌다) */
+body.pc-mode .pca-vbar { flex: 1; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) 14px; gap: 4px; justify-items: stretch; padding: 0; border: 0; background: transparent; cursor: pointer; }
+body.pc-mode .pca-vbar i { display: block; align-self: end; justify-self: stretch; width: 100%; min-height: 1px; border-radius: 2px 2px 0 0; background: #5c7aa9; transition: background .12s; }   /* 평소 막대는 차분한 중간색(s1 위 대비 3.6:1) */
+body.pc-mode .pca-vbar span { height: 14px; color: var(--x-t3); font-size: 12px; text-align: center; white-space: nowrap; overflow: hidden; }
+body.pc-mode .pca-vbar:hover i { background: #819dc8; }
+/* 강조색은 한 곳에만(2026-12-08) — 가장 큰 값 하나. pc_acc.js 가 높이를 "최대 = 100.0%" 로 적는 것을 그대로 읽는다 */
+body.pc-mode .pca-vbar:not(.off) i[style*="height:100.0%"] { background: var(--x-accent); }
+body.pc-mode .pca-vbar:not(.off):hover i[style*="height:100.0%"] { background: var(--x-accent-2); }
+body.pc-mode .pca-vbar.off i { background: #20325a; }
+body.pc-mode .pca-vbar.off:hover i { background: #2d4372; }
+/* 막대를 눌러 거르는 중(고르지 않은 막대가 .off)에는 고른 막대가 강조색 */
+body.pc-mode .pca-vb:has(.pca-vbar.off) .pca-vbar:not(.off) i { background: var(--x-accent); }
+body.pc-mode .pca-vb:has(.pca-vbar.off) .pca-vbar:not(.off):hover i { background: var(--x-accent-2); }
+/* 가로 막대 */
+body.pc-mode .pca-hb { display: grid; gap: 3px; }
+body.pc-mode .pca-hbar { display: grid; grid-template-columns: minmax(70px, 34%) minmax(0, 1fr) 92px; align-items: center; gap: 8px; height: 24px; padding: 0 4px; border: 0; border-radius: 4px; background: transparent; color: var(--x-t1); font: inherit; font-size: 12px; text-align: left; cursor: pointer; }
+body.pc-mode .pca-hbar:hover { background: var(--x-s2); }
+body.pc-mode .pca-hbar.sel { background: var(--x-accent-soft); }
+body.pc-mode .pca-hl { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+body.pc-mode .pca-ht { height: 8px; border-radius: 2px; background: #16284d; overflow: hidden; }
+body.pc-mode .pca-ht i { display: block; height: 100%; background: #5c7aa9; border-radius: 2px; }
+body.pc-mode .pca-hbar:not(.off) .pca-ht i[style*="width:100.0%"] { background: var(--x-accent); }      /* 1위만 강조색 */
+body.pc-mode .pca-hbar.off .pca-ht i { background: #20325a; }
+body.pc-mode .pca-hb:has(.pca-hbar.off) .pca-hbar:not(.off) .pca-ht i, body.pc-mode .pca-hbar.sel .pca-ht i { background: var(--x-accent); }
+body.pc-mode .pca-hbar.off .pca-hl { color: var(--x-t3); }
+body.pc-mode .pca-hv { text-align: right; color: var(--x-t1); white-space: nowrap; }
+body.pc-mode .pca-hv small { color: var(--x-t3); font-size: 12px; }
+/* 표 */
+body.pc-mode .pca-table { border: 1px solid var(--x-line); border-radius: 8px; background: var(--x-s1); overflow: hidden; }
+body.pc-mode .pca-thead { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-bottom: 1px solid var(--x-line); }
+body.pc-mode .pca-thead h3 { margin: 0; font-size: 15px; font-weight: 700; color: var(--x-t1); }
+body.pc-mode .pca-thead span { color: var(--x-t3); font-size: 12px; }
+body.pc-mode .pca-thead .pcx-btn { height: 28px; }
+body.pc-mode .pca-tbl { width: 100%; border-collapse: collapse; font-size: 12.5px; table-layout: fixed; }
+body.pc-mode .pca-tbl th { position: sticky; top: 0; padding: 7px 10px; background: var(--x-s2); color: var(--x-t3); font-weight: 500; font-size: 12px; text-align: left; }
+body.pc-mode .pca-tbl th:nth-child(1) { width: 128px; } body.pc-mode .pca-tbl th:nth-child(2) { width: 52px; } body.pc-mode .pca-tbl th:nth-child(3) { width: 110px; }
+/* 「특보」 칸 54 → 60px: 꼬리표 「발효」(34px) + 양옆 빈틈 20px 이 54px 에 0.1px 모자라 「발…」으로 잘렸다(사용자 2026-12-12 · 8장 2번). 그만큼 「위치」 칸이 줄어든다 */
+body.pc-mode .pca-tbl th:nth-child(5) { width: 70px; } body.pc-mode .pca-tbl th:nth-child(6) { width: 76px; } body.pc-mode .pca-tbl th:nth-child(7) { width: 60px; }
+body.pc-mode .pca-tbl td { padding: 6px 10px; border-top: 1px solid var(--x-line); color: var(--x-t1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+body.pc-mode .pca-tbl td small { color: var(--x-t3); }
+body.pc-mode .pca-tbl td.loc { color: var(--x-t2); }
+body.pc-mode .pca-tbl td b { color: #ff8a8d; }
+body.pc-mode .pca-tbl tbody tr { cursor: pointer; }
+body.pc-mode .pca-tbl tbody tr:hover td { background: var(--x-s2); }
+body.pc-mode .pca-w { padding: 1px 6px; border-radius: 4px; background: rgba(240, 164, 58, .18); color: #f6c071; font-size: 12px; }
+
+/* 오른쪽 지도 */
+body.pc-mode .pca-side { display: flex; flex-direction: column; min-height: 0; border-left: 1px solid var(--x-line); background: var(--x-s1); }
+body.pc-mode .pca-mapwrap { position: relative; flex: 1; min-height: 0; background: #091530; }
+body.pc-mode #pca-map { position: absolute; inset: 0; }
+body.pc-mode #pca-map .pcx-base { filter: grayscale(.55) brightness(.38) contrast(1.15); }
+body.pc-mode #pca-map .ol-attribution { left: 6px; right: auto; bottom: 4px; background: rgba(9, 21, 48, .7); }
+body.pc-mode #pca-map .ol-attribution, body.pc-mode #pca-map .ol-attribution a { color: var(--x-t3); font-size: 12px; }
+body.pc-mode .pca-bbox { position: absolute; right: 10px; top: 10px; z-index: 2; display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; border: 1px solid var(--x-line2); border-radius: 6px; background: rgba(13, 28, 60, .94); color: var(--x-t1); font-size: 12px; cursor: pointer; }
+body.pc-mode .pca-maplbl { position: absolute; left: 10px; top: 10px; z-index: 2; padding: 5px 10px; border: 1px solid var(--x-line2); border-radius: 6px; background: rgba(13, 28, 60, .94); color: var(--x-t2); font-size: 12px; }
+body.pc-mode .pca-note { padding: 10px 14px; border-top: 1px solid var(--x-line); color: var(--x-t3); font-size: 12px; line-height: 1.5; }
+
+@media (max-width: 1439px) {
+    body.pc-mode.pcx-acc-on #pcx-acc { grid-template-columns: minmax(0, 1fr) 320px; }
+    body.pc-mode .pca-f select { max-width: 130px; }
+    body.pc-mode .pca-kpi b { font-size: 22px; }
+}
+
+/* ── 1단계 개선(2026-12-06) — 세로 막대 차트에 눈금(최대 · 절반) ─────────────────── */
+body.pc-mode .pca-vb { position: relative; }
+body.pc-mode .pca-grid { position: absolute; left: 0; right: 0; top: 0; bottom: 18px; pointer-events: none; border-bottom: 1px solid var(--x-line2);
+    background: linear-gradient(var(--x-line), var(--x-line)) 0 0 / 100% 1px no-repeat, linear-gradient(var(--x-line), var(--x-line)) 0 50% / 100% 1px no-repeat; }
+body.pc-mode .pca-grid span { position: absolute; left: 0; padding: 0 4px 0 0; background: var(--x-s1); color: var(--x-t3); font-size: 11px; line-height: 14px; z-index: 2; }
+body.pc-mode .pca-grid span:first-child { top: -7px; }
+body.pc-mode .pca-grid span:last-child { top: calc(50% - 7px); }
+body.pc-mode .pca-vbar { position: relative; z-index: 1; }
+body.pc-mode .pca-vb { padding-left: 44px; }
+body.pc-mode .pca-grid { left: 0; }
+
+/* ── 지도 범례 · 꼬리표 자리 — 범례는 지도 안 오른쪽 아래, 확대/축소 단추는 없다(사용자 2026-12-09 캔버스 댓글 · 설계기록_통계 6장 2 · 3번).
+ *    전(2026-12-06 2단계 개선)에는 왼쪽 아래 범례 · 오른쪽 아래 확대/축소(32px)였다. 단추는 pc_acc.js _ensureMap() 에서 만들지 않는다. ── */
+body.pc-mode .pca-heatlg { position: absolute; right: 12px; bottom: 12px; z-index: 2; display: flex; align-items: center; gap: 8px; padding: 6px 10px; border: 1px solid var(--x-line2); border-radius: 6px; background: rgba(13, 28, 60, .92); color: var(--x-t2); font-size: 12px; }
+body.pc-mode .pca-heatlg i { width: 96px; height: 8px; border-radius: 4px; background: linear-gradient(to right, #1d4f7a, #2b7cf0, #3fb37f, #f0a43a, #e5484d, #ffe0e0); }
+body.pc-mode .pca-bbox { right: 12px; top: 12px; }
+body.pc-mode .pca-maplbl { left: 12px; top: 12px; }
+/* 꼬리표 — 글이 없는 동안(받는 중 · 받지 못함)에는 빈 상자를 숨긴다(8장 7번). 「지도 범위로 거르기」를 켜면 「범위 안 n건 / 전체 n건」(.two — 8장 5번) */
+body.pc-mode .pca-maplbl:empty { display: none; }
+body.pc-mode .pca-maplbl i { font-style: normal; color: var(--x-t3); }
+/* 좁은 창(지도 칸 320px)에서만: 범례의 색 띠를 짧게 — 왼쪽 아래 지도 출처 글과 맞붙지 않게(사용자 2026-12-12 · 8장 13번 (다)).
+   길어진 꼬리표는 두 줄로 — 오른쪽 위 체크 칸과 겹치지 않게 */
+@media (max-width: 1439px) {
+    body.pc-mode .pca-heatlg i { width: 60px; }
+    body.pc-mode .pca-maplbl.two { display: grid; line-height: 1.4; }
+    body.pc-mode .pca-maplbl.two i { display: none; }
+}
+
+/* ── 자료의 성격에 맞춘 차트(2026-12-08 · DESIGN.md 7장) ─────────────────────────────
+ * 값과 그림은 정비례 · 한 차트는 한 가지를 말한다 · 색은 뜻이 있을 때만 · 누르면 거르는 방식은 그대로.
+ * ① 연도 = 시간 흐름 + 구성 → 쌓은 막대   ② 월 = 한 해 주기 → 막대 + 평균선
+ * ③ 요일 × 시간대 = 두 주기가 겹침 → 색칸 표   ④ 유형 · 원인 · 관할 · 선종 = 순위 + 긴 꼬리 → 가로 막대 + '그 밖' 한 줄 */
+/* ── 평균 점선(연 · 월 · 요일) — 무채색 계열의 흐린 선. 주황은 '특보 기준'에만 쓰므로 쓰지 않는다 ── */
+body.pc-mode .pca-avg { position: absolute; left: 0; right: 0; height: 0; border-top: 1px dashed var(--x-t2); opacity: .7; pointer-events: none; z-index: 1; }
+
+/* ── ① 연도별: 선박(아래) + 인명(위)로 쌓는다 ── */
+body.pc-mode .pca-vbar i u { display: block; width: 100%; background: #a9c4ea; border-radius: 2px 2px 0 0; text-decoration: none; }
+body.pc-mode .pca-vb.stack .pca-vbar i { overflow: hidden; }
+body.pc-mode .pca-vb.stack .pca-vbar:not(.off) i[style*="height:100.0%"] { background: #5c7aa9; }       /* 두 색이 이미 뜻을 가지므로 '최대 강조'는 끈다(최대는 제목 줄에 글로) */
+body.pc-mode .pca-vb.stack .pca-vbar:not(.off):hover i { background: #819dc8; }
+body.pc-mode .pca-vbar:hover i u { background: #c9dbf4; }
+body.pc-mode .pca-vbar.off i u { background: #2d4372; }
+body.pc-mode .pca-vb.stack:has(.pca-vbar.off) .pca-vbar:not(.off) i { background: var(--x-accent); }
+body.pc-mode .pca-vb.stack:has(.pca-vbar.off) .pca-vbar:not(.off) i u { background: #9fd6fa; }
+body.pc-mode .pca-card header .pca-lg { margin-left: auto; display: inline-flex; align-items: center; gap: 4px; color: var(--x-t2); }
+body.pc-mode .pca-lg i { display: inline-block; width: 9px; height: 9px; border-radius: 2px; }
+body.pc-mode .pca-lg i.a { background: #5c7aa9; }
+body.pc-mode .pca-lg i.b { margin-left: 6px; background: #a9c4ea; }
+body.pc-mode .pca-fn { margin: 6px 0 0; color: var(--x-t3); font-size: 12px; line-height: 1.5; }
+
+/* ── ③ 요일 × 시간대 색칸 표: 한 가지 색의 밝기로만 많고 적음을 나타낸다(밝을수록 많다) ── */
+body.pc-mode .pca-wh { display: grid; gap: 2px; }
+body.pc-mode .pca-whr { display: grid; grid-template-columns: 22px minmax(0, 1fr) 46px; align-items: center; gap: 6px; }
+body.pc-mode .pca-whc { display: grid; grid-template-columns: repeat(24, minmax(0, 1fr)); gap: 2px; }
+body.pc-mode .pca-whx { height: 14px; padding: 0; border: 0; border-radius: 2px; cursor: pointer; }
+body.pc-mode .pca-card .l0 { background: #14284f; }
+body.pc-mode .pca-card .l1 { background: #1c3d72; }
+body.pc-mode .pca-card .l2 { background: #255696; }
+body.pc-mode .pca-card .l3 { background: #2f74bd; }
+body.pc-mode .pca-card .l4 { background: #4a9fe0; }
+body.pc-mode .pca-card .l5 { background: #9fd6fa; }
+body.pc-mode .pca-whx:hover { outline: 1px solid var(--x-t1); }
+body.pc-mode .pca-whx:focus-visible { outline: 2px solid var(--x-accent-2); outline-offset: 1px; }
+body.pc-mode .pca-whx.off { opacity: .22; }
+body.pc-mode .pca-whd, body.pc-mode .pca-whh { height: 14px; padding: 0; border: 0; border-radius: 3px; background: transparent; color: var(--x-t3); font: inherit; font-size: 12px; line-height: 14px; text-align: center; cursor: pointer; }
+body.pc-mode .pca-whh { font-size: 11px; }
+body.pc-mode .pca-whd:hover, body.pc-mode .pca-whh:hover { background: var(--x-s2); color: var(--x-t1); }
+body.pc-mode .pca-whd.sel, body.pc-mode .pca-whh.sel { background: var(--x-accent); color: #04142a; font-weight: 700; }
+body.pc-mode .pca-whs { text-align: right; color: var(--x-t2); font-size: 12px; font-variant-numeric: tabular-nums; }
+body.pc-mode .pca-whr.ax { margin-top: 2px; }
+body.pc-mode .pca-whr.ax > span { color: var(--x-t3); font-size: 11px; text-align: right; }
+body.pc-mode .pca-whl i { display: inline-block; width: 12px; height: 9px; margin: 0 1px; border-radius: 2px; vertical-align: -1px; }
+
+/* ── ④ 순위 막대: 나머지를 한 줄로 합쳐 100% 가 맞게(막대는 그리지 않는다 — 1위보다 커서 같은 자로 잴 수 없다) ── */
+body.pc-mode .pca-hrest { display: flex; align-items: center; justify-content: space-between; height: 24px; margin-top: 3px; padding: 0 4px; border-top: 1px dashed var(--x-line2); color: var(--x-t2); font-size: 12px; }
+body.pc-mode .pca-hrest small { color: var(--x-t3); font-size: 12px; }
+body.pc-mode .pca-hbar.unk { color: var(--x-t2); }
+body.pc-mode .pca-hbar.unk .pca-ht { background: transparent; }
+body.pc-mode .pca-hbar.unk .pca-hl small { margin-left: 4px; color: var(--x-t3); font-size: 11px; }
+body.pc-mode .pca-hbar.unk .pca-hv { color: var(--x-t2); }
+
+/* ── 자료가 없는 동안(받는 중 · 받지 못함 — #pcx-acc.pca-nodata, pc_acc.js _begin) · 사용자 2026-12-12 · 8장 7번 (라) · 8번 (나) ──
+ *    고르기 칸 네 개: 내용이 없어 찌그러지던 것을 자료가 있을 때의 넓이로 잡고 흐리게(누를 수 없음). 받는 중 글은 「걸린 조건」 줄 자리에. */
+body.pc-mode #pcx-acc.pca-nodata .pca-f select { opacity: .5; cursor: default; }
+body.pc-mode #pcx-acc.pca-nodata #pca-y0, body.pc-mode #pcx-acc.pca-nodata #pca-y1 { width: 67px; }
+body.pc-mode #pcx-acc.pca-nodata #pca-type { width: 141px; }
+body.pc-mode #pcx-acc.pca-nodata #pca-org { width: 175px; }
+body.pc-mode .pca-wait { color: var(--x-t2); font-size: 13px; }
+body.pc-mode .pca-retry { height: 28px; margin-left: 12px; vertical-align: middle; }
+
+/* ── 도표 말풍선(.pca-tip, pc_acc.js _tipShow) · 사용자 2026-12-12 · 8장 9번 (다) ──
+ *    「해양지도 · 앞으로 3일」 그래프의 말풍선(pc_map.js _fcMove)과 같은 색 — 바탕 #16305c · 테두리 #5a7fb5. #pcx-acc 를 기준으로 자리를 잡는다. */
+body.pc-mode .pca-tip { position: absolute; z-index: 5; padding: 3px 9px; border: 1px solid #5a7fb5; border-radius: 5px; background: #16305c; color: #e8eef8; font-size: 12px; font-weight: 600; line-height: 1.45; white-space: nowrap; pointer-events: none; }
+body.pc-mode .pca-tip[hidden] { display: none; }

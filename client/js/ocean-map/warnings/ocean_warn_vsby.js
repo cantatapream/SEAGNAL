@@ -959,7 +959,9 @@
     // 외부 연동 API — zone_avg 가 makeBadge 호출, 디버깅용 clear.
     window.OceanWarnVsby = {
         makeBadge: makeBadge,
-        clear: function () { _closePopup(); }
+        clear: function () { _closePopup(); },
+        // [읽기 전용 — PC 화면 「내 바다」(js/pc-layout/pc_home_data.js)가 같은 계산을 빌려 쓴다. 2026-12-11 사용자 허락(내-19)] 위의 함수 · 상수를 그대로 내어 줄 뿐, 이 파일의 동작은 바뀌지 않는다.
+        calc: { STOPS: VSBY_STOPS, CLAMP_MAX: VSBY_CLAMP_MAX, FILL_MAX: VSBY_FILL_MAX, normName: _normName, bucketIndex: _bucketIndex, fmtKm: _fmtKm, clamp: _clamp, parseTm: _parseTm, loadGridMap: _loadGridMap, loadParentBoxes: _loadParentBoxes, pickNearestTimeIndex: _pickNearestTimeIndex, valueAt: _valueAt, splitCellKey: _splitCellKey, subRing: _subRing }
     };
 
     if (document.readyState === 'loading') {

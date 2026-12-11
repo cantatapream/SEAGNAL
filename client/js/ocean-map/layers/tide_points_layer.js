@@ -898,6 +898,8 @@
         sheetRowsHtml: sheetRowsHtml, srcBadgeHtml: srcBadgeHtml, srcInfoHtml: srcInfoHtml,
         tryHandleMapClick: tryHandleMapClick,
         isFav: isFav, toggleFav: toggleFav, isFavOnly: isFavOnly, setFavOnly: setFavOnly, favCount: favCount,
+        // [PC 화면 고리 — 2026-12-08] PC 「내 바다」의 「조석 지점 추가하기」가 이 지도와 똑같이 묶고 그리도록 내어 준다(js/pc-layout/pc_home.js _tideBubbles). 읽기만 한다
+        pc: { groupPoints: groupPoints, bubble: _bubble, bubbleStyle: _bubbleStyle, REPS: REPS, REGION_MAX_ZOOM: REGION_MAX_ZOOM, SPLIT_ZOOM: SPLIT_ZOOM },
         // 시험용(local_server/scripts/test_tide_points_layer.js)
         _t: { regionOf: regionOf, toSheetDay: toSheetDay, events: _events, shift: _shift, groupPoints: groupPoints, REPS: REPS, curBoxHtml: curBoxHtml, flowBoxHtml: flowBoxHtml,
               addMonth: _addMonth, FAR_KM: FAR_KM, MONTH_FIRST: MONTH_FIRST, MONTH_LAST: MONTH_LAST }

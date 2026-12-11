@@ -1,0 +1,114 @@
+/* ============================================================================
+ * 파일명: client/js/pc-layout/pc_safe.css
+ * 역할  : PC 화면 — 왼쪽 막대 「안전」 탭(body.pcx-safe)만의 모양. (설계: PC화면_시안_설계기록_안전.md 6-1 · 6-2 · 10-2)
+ *         ① 지도 위 띠(「○○ 화면 표출 중 … [끄기]」)를 보이지 않게 — 지도가 윗줄 바로 아래부터 시작한다
+ *         ② 왼쪽 메뉴 맨 위 해역 단추(전체 · 동해 · 서해 · 남해 · 제주) 자리
+ *         ③ 메뉴 줄의 [보기] · [보는 중] 단추를 감춤 — 고른 줄은 지금 있는 표시(옅은 파랑 바탕 · 왼쪽 파란 막대)로 안다
+ *         ④ 지도의 확대 · 축소(＋ −) 단추를 감춤 — 휠 · 끌기로 움직인다(해양지도 탭과 같은 방식)
+ *         ⑤ 고른 줄을 더 뚜렷하게(진한 파랑 바탕 · 파란 이름)  ⑥ 위험예측 상세 창 — 「← 목록으로」 · 손잡이 없음
+ *         ⑦ 상세 정보를 오른쪽 칸에(#pcx-safe-detail — 항행경보 · 위험지형 · 사고이력 · 갯벌) · 누른 마커 테두리(.pcx-safe-ring)
+ *         ⑧ 목록의 「이름 검색」 안내 글자 밝기(이 한 줄만 안전 탭 밖 — 생활 지도의 목록도 같은 칸을 쓴다)
+ *         ⑨ 왼쪽 메뉴의 CCTV 줄(스위치)을 감춤 — 「즐겨찾기」 묶음에 올라 있는 것도(PC 화면 전체 — CCTV 는 왼쪽 막대 「CCTV」 탭에서 본다)
+ *         모든 선택자가 body.pc-mode 아래, 그리고 ⑧ · ⑨ 를 빼면 「안전」 탭(.pcx-safe)에만 걸린다 — 휴대폰 화면은 그대로다.
+ * [연계] js/pc-layout/pc_safe.js(해역 단추를 만들고 움직인다 · 고른 줄을 한 번 더 누르면 끄기) ·
+ *        js/pc-layout/pc_shell.js(body.pcx-safe 를 켜고 끈다) · pc_shell.css(§3 .pcx-seg 단추 모양 · §14 안전 메뉴) ·
+ *        js/pc-layout/pc_map.css(§1 고른 줄 표시 — .om-row:has(.om-view-btn.on)) ·
+ *        js/pc-layout/pc_layout.css(지도 · 목록의 위치가 --om-banner-h 를 쓴다 · #pc-zoom 의 기본 모양) · js/pc-layout/pc_layout.js(#pc-zoom 을 만든다) ·
+ *        js/ocean-map/menu/ocean_menu.js(#om-banner · #om-sidebar 마크업, --om-banner-h 를 body 에 적는다)
+ * [로드 순서] pc_shell.css · pc_map.css 다음
+ * ============================================================================ */
+
+/* ── 1. 지도 위 띠 없음 (사용자 2026-12-09 "이 영역은 pc에서 필요없음") ─────────────────────────────
+ *   앱은 띠의 높이를 재서 body 의 --om-banner-h 에 적고, 지도 · 목록이 그만큼 내려간다.
+ *   띠를 display:none 으로 없애면 그 값이 0 으로 적힌 채 생활 [보기] 지도로 넘어갔을 때 띠가 지도를 덮을 수 있다.
+ *   그래서 띠는 자리를 지킨 채 보이지 않게만 하고(앱이 재는 값은 그대로), 「안전」 탭에서 쓰는 값만 0 으로 덮는다.
+ *   끄는 길: 고른 줄을 한 번 더 누르기(pc_safe.js) · 왼쪽 막대의 「안전」.                                        */
+body.pc-mode.pcx-safe { --om-banner-h: 0px !important; }
+body.pc-mode.pcx-safe #om-banner { visibility: hidden !important; pointer-events: none !important; }
+
+/* ── 2. 해역 단추 (사용자 2026-12-09 "이것 이 있어야 하겠는데 ? 항행경보 현황 위쪽에 배치해줘") ─────────
+ *   .pcx-safe-rg 는 pc_safe.js 가 #om-sidebar .om-body 안, 묶음(.om-folders) 앞에 넣는다. 「안전」 탭이 아니면 hidden.
+ *   단추 모양은 생활 화면의 권역 단추와 같은 .pcx-seg(pc_shell.css §3).                                          */
+body.pc-mode #om-sidebar .pcx-safe-rg { flex: none; padding: 10px 10px 2px 10px; }
+body.pc-mode #om-sidebar .pcx-safe-rg[hidden] { display: none; }
+body.pc-mode #om-sidebar .pcx-safe-rg .pcx-seg.wait { opacity: .45; pointer-events: none; }      /* 해역 경계 자료를 받는 중 */
+body.pc-mode #om-sidebar .pcx-safe-rg .pcx-seg button:focus-visible { outline: 2px solid #6ec1f5; outline-offset: -2px; }
+
+/* ── 3. [보기] · [보는 중] 단추 없음 (사용자 2026-12-09 "보는 중, 보기 라는 버튼은 빼고, 그 영역을 눌렀을 대 그냥 선택되었다는 느낌이 나도록 해줘") ──
+ *   줄(.om-main) 안의 글자 단추만 감춘다. 사고이력의 [선박] [인명]은 줄 밖의 진짜 단추라 남는다.
+ *   감춰도 DOM 에는 남으므로 pc_map.css 의 .om-row:has(.om-view-btn.on) 이 고른 줄을 그대로 표시해 준다.            */
+body.pc-mode.pcx-safe #om-sidebar .om-main .om-view-btn { display: none !important; }
+
+/* ── 4. 지도의 ＋ − 단추 없음 (사용자 2026-12-11 공통-4 (나) — 키보드 확대도 넣지 않음. 휠 · 끌기는 그대로) ─────────
+ *   단추(#pc-zoom)는 pc_layout.js 가 만들어 지도 칸에 넣는다. 해양지도 탭은 pc_map.css §6-3 이 :not(.pcx-safe) 로 감추고,
+ *   여기서는 「안전」 탭 몫만 같은 방식으로 감춘다. 단추가 DOM 에 남아도 보이지 않으니 키보드(Tab)로도 닿지 않는다.            */
+body.pc-mode.pcx-safe #pc-zoom { display: none !important; }
+
+/* ── 5. 고른 줄을 더 뚜렷하게 (사용자 2026-12-12 「11-7 나」) ─────────────────────────────────────────
+ *   pc_map.css §1 의 표시(옅은 파랑 바탕 · 왼쪽 파란 막대 · 파란 아이콘)에 더해, 바탕을 진한 파랑으로 · 이름을 파랗게.
+ *   사고이력의 [선박] [인명]은 줄이 아니라 단추에 불이 들어오는 것이라 그대로 둔다.                                   */
+body.pc-mode.pcx-safe #om-sidebar .om-row:has(.om-main .om-view-btn.on) { background: rgba(56, 163, 230, .34); }
+body.pc-mode.pcx-safe #om-sidebar .om-row:has(.om-main .om-view-btn.on) .om-main { color: #7cc8ff; font-weight: 700; }
+
+/* ── 6. 위험예측 상세 창 (사용자 2026-12-12 「11-12 다로하고, x 버튼 지워주고 바텀시트 손잡이 부분이 없어야」) ─────────
+ *   닫는 단추(.rf-close — 앱의 진짜 단추)를 오른쪽 위 ✕ 대신 머리 맨 위의 「← 목록으로」로 보이게 한다. 누르면 전과 같이 닫힌다.
+ *   손잡이(.rf-sheet-handle)는 휴대폰에서 창을 끌어내리는 막대라 PC 에서는 감춘다.                                   */
+body.pc-mode.pcx-safe .rf-sheet .rf-sheet-handle { display: none; }
+body.pc-mode.pcx-safe .rf-sheet .rf-sheet-head { padding-top: 14px; }
+body.pc-mode.pcx-safe .rf-sheet .rf-close { position: static; display: inline-flex; align-items: center; gap: 6px; width: auto; height: 30px; min-height: 30px; margin: 0 0 12px; padding: 0 14px 0 12px;
+    border: 0; border-radius: 6px; background: var(--x-accent); color: #06121f; font: 700 0/1 var(--x-font); cursor: pointer; box-shadow: none; }
+body.pc-mode.pcx-safe .rf-sheet .rf-close::before { content: "\f060"; font: 900 12px "Font Awesome 6 Free"; }
+body.pc-mode.pcx-safe .rf-sheet .rf-close::after { content: "목록으로"; font: 700 13px/1 var(--x-font); }
+body.pc-mode.pcx-safe .rf-sheet .rf-close:hover { background: var(--x-accent-2); color: #06121f; }
+
+/* ── 7. 상세 정보를 오른쪽 칸에 (사용자 2026-12-12 「11-11 다 … 클릭한 마커가 어떤것인지 마커 테두리에 표시」 · 「11-13 다 … 오른쪽 영역」) ──
+ *   #pcx-safe-detail 은 pc_safe.js 가 body 에 한 번 넣는다. 오른쪽 칸(#pc-side-hint)의 칸 머리(48px) 아래를 덮는다 — 위험예측 창(.rf-sheet)과 같은 자리.
+ *   ① 항행경보의 가운데 창 · 위험지형의 글 말풍선 · 사고이력의 말풍선은 감추고, 그 내용을 pc_safe.js 가 이 칸에 옮겨 적는다.
+ *   ② 위험지형의 조석 곡선 창 · 갯벌의 지점 창은 단추가 있어, 창 자체를 이 칸 안으로 옮겨 온다(닫으면 제자리로).           */
+body.pc-mode #pcx-safe-detail { display: none; }
+body.pc-mode.pcx-safe.om-here #pcx-safe-detail:not([hidden]) { display: flex; flex-direction: column; position: fixed; top: calc(var(--pc-top) + 48px); right: 0; bottom: 0; width: var(--pc-side); z-index: 40;
+    box-sizing: border-box; border-left: 1px solid var(--x-line); background: var(--x-bg); color: var(--x-t1); font-family: var(--x-font); }
+body.pc-mode #pcx-safe-detail .pcx-sd-head { flex: none; display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 10px 14px 10px 20px; box-sizing: border-box; border-bottom: 1px solid var(--x-line); }
+body.pc-mode #pcx-safe-detail .pcx-sd-kind { flex: none; padding: 3px 8px; border-radius: 4px; background: var(--x-accent-soft); color: var(--x-accent-2); font-size: 12px; font-weight: 700; }
+body.pc-mode #pcx-safe-detail .pcx-sd-title { flex: 1; min-width: 0; color: var(--x-t1); font-size: 15px; font-weight: 700; line-height: 1.4; }
+body.pc-mode #pcx-safe-detail .pcx-sd-x { flex: none; height: 30px; padding: 0 12px; border: 1px solid var(--x-line2); border-radius: 6px; background: transparent; color: var(--x-t2); font: 600 13px/1 var(--x-font); cursor: pointer; }
+body.pc-mode #pcx-safe-detail .pcx-sd-x:hover { border-color: var(--x-accent); color: var(--x-t1); }
+body.pc-mode #pcx-safe-detail .pcx-sd-x:focus-visible { outline: 2px solid #6ec1f5; outline-offset: 1px; }
+body.pc-mode #pcx-safe-detail .pcx-sd-body { flex: 1; min-height: 0; overflow-y: auto; padding: 18px 20px 24px; font-size: 14px; line-height: 1.65; }
+body.pc-mode #pcx-safe-detail.moved .pcx-sd-head { display: none; }                       /* 옮겨 온 창은 제 머리(제목 · 닫기 단추)를 그대로 쓴다 */
+/* 옮겨 적은 내용 — 사고이력의 「이름 · 값」 줄, 위험지형의 글 */
+body.pc-mode #pcx-safe-detail .pcx-sd-body > .row { display: flex; justify-content: space-between; gap: 16px; padding: 9px 0; border-bottom: 1px solid var(--x-line); }
+body.pc-mode #pcx-safe-detail .pcx-sd-body > .row span:first-child { flex: none; color: var(--x-t3); }
+body.pc-mode #pcx-safe-detail .pcx-sd-body > .row span:last-child { text-align: right; color: var(--x-t1); }
+body.pc-mode #pcx-safe-detail .pcx-sd-body > .pcx-sd-line { padding: 9px 0; border-bottom: 1px solid var(--x-line); }
+body.pc-mode #pcx-safe-detail .pcx-sd-body .ac-detail-grid { margin: 8px 0 12px; }
+/* 옮겨 온 창 — 말풍선 모양(테두리 · 그림자 · 좁은 폭)을 걷고 칸에 맞춘다 */
+body.pc-mode #pcx-safe-detail .hazard-rock-popup.rock-tide-popup,
+body.pc-mode #pcx-safe-detail .mudflat-popup { position: static; display: block; width: auto; min-width: 0; max-width: none; max-height: none; overflow: visible; margin: 0; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none;
+    font-family: var(--x-font); font-size: 14px; white-space: normal; pointer-events: auto; }
+body.pc-mode #pcx-safe-detail .rock-tide-popup .rtp-header { margin-bottom: 12px; }
+body.pc-mode #pcx-safe-detail .rock-tide-popup .rtp-title { font-size: 15px; }
+body.pc-mode #pcx-safe-detail .rock-tide-popup .rtp-close { width: 30px; height: 30px; }
+body.pc-mode #pcx-safe-detail .mudflat-popup { position: relative; }
+body.pc-mode #pcx-safe-detail .mudflat-popup-title { margin: 0 40px 12px 0; font-size: 15px; white-space: normal; }
+body.pc-mode #pcx-safe-detail .mudflat-popup-row { padding: 9px 0; border-bottom: 1px solid var(--x-line); line-height: 1.5; white-space: normal; }
+body.pc-mode #pcx-safe-detail .mudflat-popup-close { top: -4px; right: 0; width: 30px; height: 30px; display: flex; align-items: center; justify-content: center; border-radius: 50%; background: rgba(255, 255, 255, .1); font-size: 18px; }
+/* 감추는 것 — 안전 탭에서만. 내용은 위 칸에 나온다 */
+body.pc-mode.pcx-safe #seagnal-custom-modal:has(.navwarn-detail-scroll) { display: none !important; }
+body.pc-mode.pcx-safe .ol-overlay-container > .hazard-rock-popup:not(.rock-tide-popup),
+body.pc-mode.pcx-safe .ol-overlay-container > .accident-popup { visibility: hidden !important; pointer-events: none !important; }
+/* 누른 마커의 테두리 — 다른 것을 누르거나 닫으면 풀린다(pc_safe.js) */
+body.pc-mode .pcx-safe-ring { width: 46px; height: 46px; box-sizing: border-box; border: 3px solid #fff; border-radius: 50%; background: rgba(56, 163, 230, .18); box-shadow: 0 0 0 3px #38a3e6, 0 0 16px 3px rgba(110, 193, 245, .75); pointer-events: none; }
+
+/* ── 8. 목록의 「이름 검색」 안내 글자 (사용자 2026-12-12 「11-15 나」) ───────────────────────────────────
+ *   지도의 「위치 검색」(pc_shell.css — var(--x-t3))과 같은 밝기. 오른쪽 목록은 생활 지도(바다낚시 등)도 같은 칸을 써서 거기도 함께 밝아진다. */
+body.pc-mode .pc-spot-search::placeholder { color: var(--x-t3); opacity: 1; }
+
+/* ── 9. 왼쪽 메뉴의 CCTV 줄 감춤 (사용자 2026-12-10 「스위치 빼기」 · 2026-12-11 공통-8 · 공통-9 가) ─────────────────────
+ *   왼쪽 막대에 「CCTV」 단추를 두었으므로 메뉴의 CCTV 스위치 줄은 PC 화면에서 뺀다. 같은 줄이 ☆ 로 「즐겨찾기」 묶음에 올라 있으면 그것도 감춘다.
+ *   줄은 앱(ocean_menu.js _rowHTML)이 그대로 그리고 여기서 보이지만 않게 한다 — 휴대폰 화면에서는 전과 같다. 지도의 CCTV 층은 pc_safe.js ⑥ 이 끈다.
+ *   둘째 줄은 CCTV 가 켜져 있을 때만 그 아래에 붙는 「★ 즐겨찾기만 보기」(_cctvFavRowHTML) — 꺼지기 전 잠깐이라도 보이지 않게.
+ *   「즐겨찾기」 묶음은 지금 PC 화면 어디에서도 보이지 않는다(해양지도 탭은 pc_map.css §6-1 이, 안전 탭은 pc_shell.css §14 가 감춘다) —
+ *   그 묶음이 다시 보이게 되어도 CCTV 줄은 나오지 않게 여기서 함께 막아 둔다. */
+body.pc-mode #om-sidebar .om-row:has(> .om-main[data-om="sw"][data-id="cctv"]),
+body.pc-mode #om-sidebar .om-row:has(> .om-main[data-om="cctvfav"]) { display: none !important; }

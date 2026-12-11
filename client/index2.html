@@ -2786,6 +2786,17 @@
     <!-- 해양종합정보 「새 모드」(탭 10회 누르면 켜지는 통합 메뉴) — 전부 body.om-mode 아래라 평소 화면엔 영향 없음 -->
     <link rel="stylesheet" href="js/ocean-map/menu/ocean_menu.css?v=20261123q">
     <link rel="stylesheet" href="js/ocean-map/layers/tide_points_layer.css?v=TitleFit_20261211">
+    <!-- PC 화면(왼쪽 막대 + 탭 11개) — 전부 body.pc-mode 아래라 휴대폰 화면엔 영향 없음. 순서 그대로(pc_warn.css 는 pc_shell.css 뒤) -->
+    <link rel="stylesheet" href="js/pc-layout/pc_layout.css?v=Pc_20261212a">
+    <link rel="stylesheet" href="js/pc-layout/pc_shell.css?v=Pc_20261212a">
+    <link rel="stylesheet" href="js/pc-layout/pc_map.css?v=Pc_20261212a">
+    <link rel="stylesheet" href="js/pc-layout/pc_safe.css?v=Pc_20261212a">
+    <link rel="stylesheet" href="js/pc-layout/pc_life.css?v=Pc_20261212a">
+    <link rel="stylesheet" href="js/pc-layout/pc_acc.css?v=Pc_20261212a">
+    <link rel="stylesheet" href="js/pc-layout/pc_news.css?v=Pc_20261212a">
+    <link rel="stylesheet" href="js/pc-layout/pc_home.css?v=Pc_20261212a">
+    <link rel="stylesheet" href="js/pc-layout/pc_warn.css?v=Pc_20261212a">
+    <link rel="stylesheet" href="js/pc-layout/pc_cctv.css?v=Pc_20261212a">
 </head>
 
 <body class="loading">
@@ -5730,7 +5741,7 @@
     <!-- 격상 가능성(풍랑경보·태풍특보 변경 가능성) — 카드 🔺 뱃지·빨강 상자 (data.js 다음·render.js 앞, 2026-11-19) -->
     <script src="js/forecast/alerts/escalation.js?v=IconColor_20261209"></script>
     <script src="js/forecast/alerts/zone_avg.js?v=ZoneMajor_20261205"></script>
-    <script src="js/forecast/alerts/render.js?v=OneSub_20261211"></script>
+    <script src="js/forecast/alerts/render.js?v=PcHook_20261212"></script>
     <script src="js/forecast/alerts/alert_history.js?v=Icon_20261209"></script>
     <script src="js/forecast/alerts/render_coastal.js"></script>
     <script src="js/forecast/alerts/marine.js?v=Icon_20261209"></script>
@@ -5751,7 +5762,7 @@
     <script src="js/shared/ui/text_fit.js?v=OneLine_20261123"></script>
     <!-- 지도 위 글자 배율(설정 「글자 크기」) — 지도 스크립트보다 먼저. [연계] core/app_init.js FontSizeManager.apply -->
     <script src="js/shared/ui/map_font.js?v=MapFont_20261211"></script>
-    <script src="js/forecast/outlook/marine_forecast.js?v=Icon_20261209"></script>
+    <script src="js/forecast/outlook/marine_forecast.js?v=PcHook_20261212"></script>
     <!-- 특보정보 탭 큰 아코디언 4개 — 한 번에 하나만 펼침(2026-11-19). 몸통 class 변화만 지켜보므로 순서에 민감하지 않다. -->
     <script src="js/forecast/main-accordion/main_accordion_solo.js?v=20261119solo"></script>
     <!-- 해상일기도 (KMA 날씨누리 GIF 차트) — 5개 파일 분할
@@ -5776,9 +5787,9 @@
     <script src="js/marine-life/swimming/swimming.js"></script>
 
     <!-- 해양종합정보 (히든 탭) -->
-    <script src="js/ocean-map/map/ocean_map.js?v=MapFont_20261211"></script>
+    <script src="js/ocean-map/map/ocean_map.js?v=PcHook_20261212"></script>
     <script src="js/ocean-map/map/ocean_markers.js?v=MapFont_20261211"></script>
-    <script src="js/ocean-map/bottom-sheet/ocean_bottom_sheet1.js?v=Tutorial_20261211"></script>
+    <script src="js/ocean-map/bottom-sheet/ocean_bottom_sheet1.js?v=PcHook_20261212"></script>
     <!-- 시트 슬라이더 모듈 — bottom_sheet2.js 가 STL.onRelease 를 wire 하므로 그 전에 로드되어
          OS.SheetTL 이 정의된 상태여야 함. (sheet1.js 가 OS 생성 → 여기서 OS.SheetTL 생성) -->
     <script src="js/ocean-map/bottom-sheet/ocean_sheet_timeline.js"></script>
@@ -5797,17 +5808,17 @@
     <script src="js/ocean-map/map/ocean_northup.js"></script>
     <script src="js/ocean-map/observation/ocean_buoy.js?v=MapFont_20261211"></script>
     <!-- 조석 지점(바다타임 지점 구역·핀 · 지점 조석 · 월별 물때) — [전체 메뉴] 「조석」 스위치 -->
-    <script src="js/ocean-map/layers/tide_points_layer.js?v=TitleFit_20261211"></script>
-    <script src="js/ocean-map/warnings/ocean_warn_zone.js?v=MapFont_20261211"></script>
+    <script src="js/ocean-map/layers/tide_points_layer.js?v=PcHook_20261212"></script>
+    <script src="js/ocean-map/warnings/ocean_warn_zone.js?v=PcHook_20261212"></script>
     <!-- 태풍 진로/예보 오버레이 + 재생 애니메이션 (의존: ocean_map.js + /api/typhoon) -->
     <script src="js/typhoon/ocean_typhoon.js?v=MapFont_20261211"></script>
     <!-- 활성 특보 색칠 모듈 (5개 파일 분할, 의존: ocean_warn_zone.js + data.js + ocean_map.js) -->
     <script src="js/ocean-map/warnings/ocean_warn_active1.js"></script>
     <script src="js/ocean-map/warnings/ocean_warn_active2.js"></script>
-    <script src="js/ocean-map/warnings/ocean_warn_active3.js?v=MapFont_20261211"></script>
+    <script src="js/ocean-map/warnings/ocean_warn_active3.js?v=PcHook_20261212"></script>
     <script src="js/ocean-map/warnings/ocean_warn_active4.js"></script>
     <script src="js/ocean-map/warnings/ocean_warn_active5.js?v=ZoneSplit2_20261128"></script>
-    <script src="js/ocean-map/warnings/ocean_warn_vsby.js?v=MapFont_20261211"></script>
+    <script src="js/ocean-map/warnings/ocean_warn_vsby.js?v=PcHook_20261212"></script>
     <script src="js/ocean-map/timeline/ocean_timeline.js"></script>
     <!-- 천기 (KMA 단기예보 PNG 오버레이): 토글 버튼 + 5개 서브버튼 + 슬라이더/재생 + 범례 + 클릭 팝업 -->
     <script src="js/ocean-map/layers/shrt_forecast_layer.js?v=Usage_20261123"></script>
@@ -5830,7 +5841,7 @@
          news.js·fishcond.js 는 notice_hub 가 탭을 열 때 부른다(window.NewsTab·window.FishcondTab). -->
     <!-- 당겨서 새로고침(2026-11-22) — notice_hub 가 시작할 때 window.PullRefresh 로 세 칸에 붙인다(그보다 먼저) -->
     <script src="js/shared/ui/pull_refresh.js?v=NHub_20261122b"></script>
-    <script src="js/notice/news/news.js?v=NHub_20261122"></script>
+    <script src="js/notice/news/news.js?v=PcHook_20261212"></script>
     <script src="js/notice/fishcond/fishcond.js?v=NHub_20261122"></script>
     <script src="js/notice/hub/notice_hub.js?v=PromoLite_20261128"></script>
     <!-- 공용 페이지네이션 helper (window.renderStandardPagination 노출)
@@ -5901,7 +5912,7 @@
          ================================================================ -->
     <script src="js/ocean-map/cctv/cctv1.js?v=Bt_20261209c"></script>
     <script src="js/ocean-map/cctv/cctv4.js?v=Bt_20261209c"></script>
-    <script src="js/ocean-map/cctv/ocean_cctv.js?v=MapFontPhoto_20261211"></script>
+    <script src="js/ocean-map/cctv/ocean_cctv.js?v=PcHook_20261212"></script>
 
     <!-- AI 챗봇: 관리자 검토센터+법령 챗봇 · ai-chat-section 렌더 (index2_patch 앞) -->
     <script src="js/ai-chat/ai_chat.js"></script>
@@ -5964,6 +5975,23 @@
     <script src="js/marine-life/safety/life_safety.js?v=KeepOn_20261124"></script>
     <!-- 해양종합정보 「새 모드」 통합 메뉴 — life_safety.js 가 감싼 탭 전환 위에 한 겹 더 얹으므로 반드시 그 뒤 -->
     <script src="js/ocean-map/menu/ocean_menu.js?v=TideFavOnly_20261205"></script>
+    <!-- PC 화면 — ocean_menu.js 바로 다음, 순서 그대로(pc_home_data → pc_home_typhoon → pc_home 순서가 바뀌면 「내 바다」가 안 열린다) -->
+    <script src="js/pc-layout/pc_alert_map.js?v=Pc_20261212a"></script>
+    <script src="js/pc-layout/pc_layout.js?v=Pc_20261212a"></script>
+    <script src="js/pc-layout/pc_spot_list.js?v=Pc_20261212a"></script>
+    <script src="js/pc-layout/pc_shell.js?v=Pc_20261212a"></script>
+    <script src="js/pc-layout/pc_place.js?v=Pc_20261212a"></script>
+    <script src="js/pc-layout/pc_safe.js?v=Pc_20261212a"></script>
+    <script src="js/pc-layout/pc_warn.js?v=Pc_20261212a"></script>
+    <script src="js/pc-layout/pc_map.js?v=Pc_20261212a"></script>
+    <script src="js/pc-layout/pc_life.js?v=Pc_20261212a"></script>
+    <script src="js/pc-layout/pc_acc.js?v=Pc_20261212a"></script>
+    <script src="js/pc-layout/pc_cctv.js?v=Pc_20261212a"></script>
+    <script src="js/pc-layout/pc_news.js?v=Pc_20261212a"></script>
+    <script src="js/pc-layout/pc_home_data.js?v=Pc_20261212a"></script>
+    <script src="js/pc-layout/pc_home_typhoon.js?v=Pc_20261212a"></script>
+    <script src="js/pc-layout/pc_home.js?v=Pc_20261212a"></script>
+    <script src="js/pc-layout/pc_search.js?v=Pc_20261212a"></script>
     <!-- 활동지점 안전 브리핑(해양예보 탭 아코디언, 설계서 §11) — 바로가기가 위험예측(risk_forecast.js)·탭 전환(life_safety.js)을,
          [기준 상세] 문안이 risk_basis_content.js 의 RiskBasisContent 를 쓰므로 그 뒤. 렌더 → 기준 문안 → 관할 고르기 탭(picker) → 본체 순서. -->
     <!-- 위험예측 배경 지도·바텀시트 부품(설계서 §11.10.24) — risk_*.js(RiskMapLayer·RiskSheet·RiskMarine) 뒤, 렌더 앞 -->
@@ -5976,7 +6004,7 @@
     <!-- 관심해역 설정 화면 — 「해역별 특보현황」 ⚙ (forecast/alerts/render.js openAlertZoneSetup)가 누를 때 연다.
          상세: js/onboarding/README.md
          (2026-11-15 온보딩 튜토리얼 js/tutorial/tutorial.js 삭제 — 이 화면은 ⚙ 가 쓰므로 남김) -->
-    <script src="js/onboarding/zone_setup.js?v=Tutorial_20261211"></script>
+    <script src="js/onboarding/zone_setup.js?v=PcHook_20261212"></script>
     <!-- 첫 실행 튜토리얼(2026-12-11 신설 — 설계 js/onboarding/tutorial.design.md). 지금은 시험 기간이라 자동으로 뜨지 않고,
          하단 「해양종합정보」 탭을 5초 안에 10번 누를 때만 열린다. 순서 = 엔진 → 관심해역 단계 → 조석·기상 단계(단계 순서가 곧 로드 순서). -->
     <script src="js/onboarding/tutorial_core.js?v=Tutorial_20261211"></script>

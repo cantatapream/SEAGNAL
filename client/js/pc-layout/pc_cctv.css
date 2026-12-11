@@ -1,0 +1,260 @@
+/**
+ * 파일 : js/pc-layout/pc_cctv.css
+ * 역할 : PC 화면 2차 — 「CCTV 상황실」 화면(#pcx-cctv, pc_cctv.js) 모양. 모든 선택자가 body.pc-mode 아래.
+ *        설계: PC화면_시안_설계기록_CCTV.md 5장 · 11장(가-1 ~ 가-16) · 14장 ~ 16장(운영 서버 2026-12-11 목록 · 사용자 답 2026-12-12).
+ * 규칙 : 움직임은 색 · 테두리만(크기 · 자리는 바뀌지 않는다). 「움직임 줄이기」 면 빛도 끈다.
+ *        화면을 가리는 일(왼쪽 메뉴 · 띠 등)은 pc_shell.css 의 body.pcx-cctv-on 규칙이 한다.
+ */
+
+#pcx-cctv { display: none; }
+
+/* ── 1. 틀: 도구 막대(48) / 벽 + 지도 칸(440) ───────────────────────────── */
+body.pc-mode.pcx-cctv-on #pcx-cctv { display: grid; position: fixed; top: var(--pc-top); left: var(--pc-rail); right: 0; bottom: 0; z-index: 72;
+    grid-template-columns: minmax(0, 1fr) 440px; grid-template-rows: 48px minmax(0, 1fr);
+    background: var(--x-bgimg) var(--x-bg); color: var(--x-t1); font-family: var(--x-font); font-size: 13px; line-height: 1.45; font-variant-numeric: tabular-nums; }
+body.pc-mode.pcx-cctv-on #pcx-cctv.fold { grid-template-columns: minmax(0, 1fr) 22px; }
+body.pc-mode.pcx-cctv-on #nrya-overlays .nrya-fab { display: none !important; }
+
+/* ── 2. 도구 막대 ───────────────────────────────────────────────────── */
+body.pc-mode #pcx-cctv .pcc-bar { gap: 10px; padding: 0 12px 0 16px; white-space: nowrap; }
+body.pc-mode #pcx-cctv .pcc-title { font-size: 15px; font-weight: 700; flex: none; }
+body.pc-mode #pcx-cctv .pcc-lb { color: var(--x-t3); font-size: 12px; flex: none; margin-right: -4px; }
+body.pc-mode #pcx-cctv .pcc-bar .pcx-seg button { padding: 0 9px; }
+body.pc-mode #pcx-cctv .pcc-bar .pcx-seg button small { margin-left: 4px; color: var(--x-t3); font-size: 11px; }
+body.pc-mode #pcx-cctv .pcc-bar .pcx-btn { height: 28px; flex: none; }
+body.pc-mode #pcx-cctv .pcc-bar .pcx-seg button svg { display: inline-block; vertical-align: -1px; margin-right: 5px; opacity: .85; }
+/* 배치를 줄여 숨겨 둔 곳(확-10 가) — 아래 줄은 한 문장만 쓰기로 해서(나-11) 「배치」 단추 앞에 둔다 */
+body.pc-mode #pcx-cctv .pcc-hid { flex: none; height: 22px; padding: 0 8px; border: 1px solid rgba(240, 164, 58, .55); border-radius: 11px; background: rgba(240, 164, 58, .14); color: #f7cb8e; font-size: 11.5px; line-height: 20px; cursor: help; }
+body.pc-mode #pcx-cctv .pcc-hid[hidden] { display: none; }
+body.pc-mode #pcx-cctv .pcc-save { display: inline-flex; align-items: center; gap: 6px; }
+body.pc-mode #pcx-cctv .pcc-save:disabled { opacity: .45; cursor: default; }
+body.pc-mode #pcx-cctv .pcc-save.ok { border-color: #4ade80; color: #bbf7d0; }
+body.pc-mode #pcx-cctv .pcc-gap { flex: 1 1 auto; min-width: 0; }
+
+/* ── 3. 벽과 칸 ─────────────────────────────────────────────────────── */
+body.pc-mode #pcx-cctv .pcc-main { grid-column: 1; grid-row: 2; display: grid; grid-template-rows: minmax(0, 1fr) 28px; grid-template-columns: minmax(0, 1fr); min-width: 0; min-height: 0; }
+body.pc-mode #pcx-cctv .pcc-wall { display: grid; gap: 8px; padding: 8px; min-width: 0; min-height: 0; }
+body.pc-mode #pcx-cctv .pcc-wall.l1 { grid-template: minmax(0, 1fr) / minmax(0, 1fr); }
+body.pc-mode #pcx-cctv .pcc-wall.l4 { grid-template: repeat(2, minmax(0, 1fr)) / repeat(2, minmax(0, 1fr)); }
+body.pc-mode #pcx-cctv .pcc-wall.l6 { grid-template: repeat(2, minmax(0, 1fr)) / repeat(3, minmax(0, 1fr)); }
+body.pc-mode #pcx-cctv .pcc-wall.l9, body.pc-mode #pcx-cctv .pcc-wall.l15 { grid-template: repeat(3, minmax(0, 1fr)) / repeat(3, minmax(0, 1fr)); }
+body.pc-mode #pcx-cctv .pcc-wall.l16 { grid-template: repeat(4, minmax(0, 1fr)) / repeat(4, minmax(0, 1fr)); gap: 6px; padding: 6px; }
+body.pc-mode #pcx-cctv .pcc-wall.l15 .pcc-cell:first-child { grid-column: span 2; grid-row: span 2; }
+body.pc-mode #pcx-cctv.solo .pcc-wall, body.pc-mode #pcx-cctv.start .pcc-wall { display: none; }
+
+/* 처음 열었을 때 — 가운데에서 「몇 칸으로 볼까요?」(사용자 2026-12-12 나-1). 저장해 둔 배치가 있으면 나오지 않는다 */
+body.pc-mode #pcx-cctv .pcc-start { display: none; }
+body.pc-mode #pcx-cctv.start .pcc-start { display: flex; flex-direction: column; align-items: center; justify-content: safe center; gap: 26px; min-width: 0; min-height: 0; padding: 24px; overflow: auto; }
+body.pc-mode #pcx-cctv .pcc-start-h { display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; }
+body.pc-mode #pcx-cctv .pcc-start-h h2 { margin: 0; font-size: 26px; font-weight: 700; letter-spacing: -.2px; color: var(--x-t1); }
+body.pc-mode #pcx-cctv .pcc-start-h p { margin: 0; font-size: 14px; color: var(--x-t2); }
+body.pc-mode #pcx-cctv .pcc-start-f { margin: 0; font-size: 12.5px; color: var(--x-t3); }
+body.pc-mode #pcx-cctv .pcc-cards { display: grid; grid-template-columns: repeat(3, 236px); gap: 18px; flex: none; }
+body.pc-mode #pcx-cctv .pcc-card { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; width: 236px; height: 204px; margin: 0; padding: 0;
+    border: 1px solid var(--x-line2); border-radius: 10px; background: #0b1730; color: var(--x-accent-2); font: inherit; cursor: pointer; }
+body.pc-mode #pcx-cctv .pcc-card:hover, body.pc-mode #pcx-cctv .pcc-card:focus-visible { border-color: var(--x-accent); background: var(--x-s2); box-shadow: 0 0 0 1px var(--x-accent); outline: none; }
+body.pc-mode #pcx-cctv .pcc-card svg { display: block; flex: none; opacity: .9; }
+body.pc-mode #pcx-cctv .pcc-card span { display: flex; flex-direction: column; align-items: center; gap: 3px; }
+body.pc-mode #pcx-cctv .pcc-card b { font-size: 20px; font-weight: 700; color: var(--x-t1); }
+body.pc-mode #pcx-cctv .pcc-card small { font-size: 12.5px; color: var(--x-t3); }
+@media (max-height: 800px), (max-width: 1399px) {
+    body.pc-mode #pcx-cctv.start .pcc-start { gap: 16px; padding: 14px; }
+    body.pc-mode #pcx-cctv .pcc-cards { grid-template-columns: repeat(3, 200px); gap: 12px; }
+    body.pc-mode #pcx-cctv .pcc-card { width: 200px; height: 160px; gap: 10px; }
+    body.pc-mode #pcx-cctv .pcc-card svg { width: 96px; height: 67px; }
+    body.pc-mode #pcx-cctv .pcc-card b { font-size: 17px; }
+    body.pc-mode #pcx-cctv .pcc-start-h h2 { font-size: 22px; }
+}
+
+body.pc-mode #pcx-cctv .pcc-cell { position: relative; display: grid; grid-template-rows: 28px minmax(0, 1fr) 22px; min-width: 0; min-height: 0; overflow: hidden;
+    border: 1px solid var(--x-line); border-radius: 6px; background: #000; }
+body.pc-mode #pcx-cctv .pcc-cell[hidden] { display: none; }
+body.pc-mode #pcx-cctv .pcc-cell.pick, body.pc-mode #pcx-cctv .pcc-cell.hit { border-color: var(--x-accent); box-shadow: 0 0 0 1px var(--x-accent); }
+/* 작은 칸(9칸 · 16칸 · 「큰 1 + 작은 5」 의 작은 칸 · 빈 칸): 아랫줄 없이 화면 구석 딱지로 */
+body.pc-mode #pcx-cctv .pcc-wall.l9 .pcc-cell, body.pc-mode #pcx-cctv .pcc-wall.l16 .pcc-cell, body.pc-mode #pcx-cctv .pcc-wall.l15 .pcc-cell:not(:first-child), body.pc-mode #pcx-cctv .pcc-cell.empty { grid-template-rows: 28px minmax(0, 1fr); }
+body.pc-mode #pcx-cctv .pcc-wall.l9 .pcc-cf, body.pc-mode #pcx-cctv .pcc-wall.l16 .pcc-cf, body.pc-mode #pcx-cctv .pcc-wall.l15 .pcc-cell:not(:first-child) .pcc-cf, body.pc-mode #pcx-cctv .pcc-cell.empty .pcc-cf { display: none; }
+body.pc-mode #pcx-cctv .pcc-chip { display: none; }
+/* 16칸 — 칸이 9칸일 때의 절반쯤이라 머리 줄을 낮추고 지역 글 · 긴 안내를 줄인다 */
+body.pc-mode #pcx-cctv .pcc-wall.l16 .pcc-cell { grid-template-rows: 24px minmax(0, 1fr); }
+body.pc-mode #pcx-cctv .pcc-wall.l16 .pcc-ch { gap: 5px; padding: 0 5px; }
+body.pc-mode #pcx-cctv .pcc-wall.l16 .pcc-rg { display: none; }
+body.pc-mode #pcx-cctv .pcc-wall.l16 .pcc-cell.empty .pcc-rg { display: block; }
+body.pc-mode #pcx-cctv .pcc-wall.l16 .pcc-nm { font-size: 12.5px; }
+body.pc-mode #pcx-cctv .pcc-wall.l16 .pcc-cb { top: 0; }
+body.pc-mode #pcx-cctv .pcc-wall.l16 .pcc-msg { gap: 4px; padding: 6px 8px; font-size: 12px; }
+body.pc-mode #pcx-cctv .pcc-wall.l16 .pcc-msg i.big { font-size: 15px; }
+body.pc-mode #pcx-cctv .pcc-wall.l16 .pcc-msg small { display: none; }
+body.pc-mode #pcx-cctv .pcc-wall.l16 .pcc-msg .pcx-btn { height: 23px; padding: 0 7px; font-size: 11.5px; }
+body.pc-mode #pcx-cctv .pcc-wall.l9 .pcc-chip, body.pc-mode #pcx-cctv .pcc-wall.l16 .pcc-chip, body.pc-mode #pcx-cctv .pcc-wall.l15 .pcc-cell:not(:first-child) .pcc-chip { display: block; }
+
+/* 머리 줄 */
+body.pc-mode #pcx-cctv .pcc-ch { position: relative; display: flex; align-items: center; gap: 6px; min-width: 0; padding: 0 6px; background: var(--x-s1); border-bottom: 1px solid var(--x-line); }
+body.pc-mode #pcx-cctv .pcc-no { display: grid; place-items: center; width: 18px; height: 18px; border-radius: 4px; background: var(--x-s3); color: var(--x-t1); font-size: 11px; font-weight: 700; flex: none; }
+body.pc-mode #pcx-cctv .pcc-nm { font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+body.pc-mode #pcx-cctv .pcc-rg { color: var(--x-t3); font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; flex: 0 1 auto; }
+body.pc-mode #pcx-cctv .pcc-tag { flex: none; height: 17px; padding: 0 6px; border-radius: 4px; font-size: 11px; line-height: 17px; white-space: nowrap; }
+body.pc-mode #pcx-cctv .pcc-tag.live { background: rgba(56, 163, 230, .22); color: #a9d8f8; }
+body.pc-mode #pcx-cctv .pcc-tag.photo { background: rgba(240, 164, 58, .22); color: #f7cb8e; }
+body.pc-mode #pcx-cctv .pcc-tag.down { background: rgba(229, 72, 77, .22); color: #f6b3b5; }
+/* 카메라가 2대인 곳(부산시)의 [1][2] — 머리 줄 꼬리표 옆 */
+body.pc-mode #pcx-cctv .pcc-cams { display: inline-flex; gap: 2px; flex: none; }
+body.pc-mode #pcx-cctv .pcc-cams:empty { display: none; }
+body.pc-mode #pcx-cctv .pcc-cams button { width: 18px; height: 17px; padding: 0; border: 1px solid var(--x-line2); border-radius: 4px; background: transparent; color: var(--x-t2); font: inherit; font-size: 11px; line-height: 15px; cursor: pointer; }
+body.pc-mode #pcx-cctv .pcc-cams button:hover { border-color: var(--x-accent); color: var(--x-t1); }
+body.pc-mode #pcx-cctv .pcc-cams button.on { border-color: var(--x-accent); background: var(--x-accent-soft); color: var(--x-t1); }
+/* 칸 머리 단추 — 마우스를 올리거나 글쇠로 들어왔을 때만 */
+body.pc-mode #pcx-cctv .pcc-cb { position: absolute; right: 3px; top: 2px; display: flex; gap: 2px; padding-left: 8px; background: var(--x-s1); opacity: 0; pointer-events: none; }
+body.pc-mode #pcx-cctv .pcc-cell:hover .pcc-cb, body.pc-mode #pcx-cctv .pcc-cell:focus-within .pcc-cb { opacity: 1; pointer-events: auto; }
+body.pc-mode #pcx-cctv .pcc-cb button, body.pc-mode #pcx-cctv .pcc-nav button { display: grid; place-items: center; width: 22px; height: 22px; padding: 0; border: 1px solid var(--x-line2); border-radius: 5px; background: var(--x-s2); color: var(--x-t2); font-size: 11px; cursor: pointer; }
+body.pc-mode #pcx-cctv .pcc-cb button:hover, body.pc-mode #pcx-cctv .pcc-nav button:hover:not(:disabled) { border-color: var(--x-accent); color: var(--x-t1); }
+body.pc-mode #pcx-cctv .pcc-nav button:disabled { opacity: .4; cursor: default; }
+
+/* 화면 */
+body.pc-mode #pcx-cctv .pcc-scr { position: relative; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); place-items: center; min-width: 0; min-height: 0; overflow: hidden; background: #000; }   /* 줄 · 칸을 minmax(0, 1fr) 로 — 없으면 영상 · 사진이 제 비율대로 커져 위아래가 잘린다 */
+/* 끼워 넣은 기관 화면 — 크기(폭 480 × 기관별 높이)와 배율은 pc_cctv.js 가 준다. 가운데에 놓고 통째로 키우거나 줄인다(자리 · 크기가 움직이는 효과는 아님) */
+body.pc-mode #pcx-cctv .pcc-box { position: absolute; left: 50%; top: 50%; overflow: hidden; background: #000; line-height: 0; transform-origin: center center; }
+body.pc-mode #pcx-cctv .pcc-box iframe { position: absolute; border: 0; }   /* 자리 · 크기는 pc_cctv.js 가 기관마다 정한다(영상 그림만 남기고 자름) */
+body.pc-mode #pcx-cctv .pcc-scr > video, body.pc-mode #pcx-cctv .pcc-scr > img { grid-area: 1 / 1; width: 100%; height: 100%; object-fit: contain; background: #000; }   /* 같은 자리에 겹친다 — 해양조사원이 사진 ↔ 영상으로 바뀌는 동안 칸이 비지 않게 */
+/* 영상 · 사진을 늘여 빈 곳 없이 꽉 채운다(사용자 2026-12-12 확-16 — 가장자리를 자르지 않고 비율이 조금 달라지는 쪽). 한 곳만 크게 볼 때도 같다(사용자 「크게 볼 때도 늘이기」) */
+body.pc-mode #pcx-cctv .pcc-scr > video, body.pc-mode #pcx-cctv .pcc-scr > img { object-fit: fill; }
+body.pc-mode #pcx-cctv .pcc-scr > img[hidden], body.pc-mode #pcx-cctv .pcc-scr > video[hidden], body.pc-mode #pcx-cctv .pcc-msg[hidden] { display: none; }
+/* 화면 위 구석: 넘김(‹ 카메라 1/2 › · ‹ 4/4 ›) · 딱지(기관 / 시각) */
+body.pc-mode #pcx-cctv .pcc-nav { position: absolute; z-index: 2; top: 6px; right: 6px; display: flex; align-items: center; gap: 4px; padding: 2px; border-radius: 6px; background: rgba(8, 18, 40, .86); color: var(--x-t1); font-size: 11.5px; }
+body.pc-mode #pcx-cctv .pcc-nav span { padding: 0 2px; white-space: nowrap; }
+body.pc-mode #pcx-cctv .pcc-chip { position: absolute; z-index: 2; bottom: 6px; max-width: 46%; height: 18px; padding: 0 6px; border-radius: 4px; background: rgba(8, 18, 40, .86); color: var(--x-t2); font-size: 11px; line-height: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
+body.pc-mode #pcx-cctv .pcc-chip.org { left: 6px; }
+body.pc-mode #pcx-cctv .pcc-chip.tm { right: 6px; }
+body.pc-mode #pcx-cctv .pcc-chip:empty { display: none !important; }
+/* 사진이 찍힌 시각(「3분 전 (00:49)」) — 화면 오른쪽 위. 점: 초록 = 10분 안 · 주황(.old) = 10분 넘음(앱 창의 .cctv-coast-time 과 같은 뜻) */
+body.pc-mode #pcx-cctv .pcc-pt { position: absolute; z-index: 2; top: 6px; right: 6px; display: inline-flex; align-items: center; gap: 5px; height: 20px; padding: 0 7px; border-radius: 5px; background: rgba(0, 0, 0, .6); color: #fff; font-size: 11.5px; font-weight: 600; white-space: nowrap; pointer-events: none; }
+body.pc-mode #pcx-cctv .pcc-pt[hidden] { display: none; }
+body.pc-mode #pcx-cctv .pcc-pt i { width: 8px; height: 8px; border-radius: 50%; background: #22c55e; flex: none; }
+body.pc-mode #pcx-cctv .pcc-pt.old i { background: #f59e0b; }
+body.pc-mode #pcx-cctv .pcc-nav ~ .pcc-pt, body.pc-mode #pcx-cctv .pcc-pt:has(~ .pcc-nav) { top: 34px; }   /* 카메라 넘김 단추가 있으면 그 아래로 */
+/* 멈춘 사진 안내 줄 — 화면 맨 위(앱 창의 .cctv-stale-notice 와 같은 글 · 같은 빛깔) */
+body.pc-mode #pcx-cctv .pcc-stale { position: absolute; z-index: 2; top: 0; left: 0; right: 0; display: flex; align-items: center; justify-content: center; gap: 6px; height: 22px; padding: 0 8px; background: rgba(69, 20, 24, .88); border-bottom: 1px solid rgba(239, 68, 68, .45); color: #fca5a5; font-size: 11.5px; font-weight: 600; white-space: nowrap; overflow: hidden; pointer-events: none; }
+body.pc-mode #pcx-cctv .pcc-stale i { color: #ef4444; }
+body.pc-mode #pcx-cctv .pcc-stale ~ .pcc-pt { top: 28px; }
+/* 칸 안의 안내(빈 칸 · 고르는 중 · 안 나옴 · 오지 않을 때 · 불러오는 중 · 멈춤) */
+body.pc-mode #pcx-cctv .pcc-msg { position: absolute; inset: 0; z-index: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 10px 14px; background: #050d1f; color: var(--x-t2); font-size: 12.5px; line-height: 1.5; text-align: center; }
+body.pc-mode #pcx-cctv .pcc-msg i.big { font-size: 20px; color: var(--x-t3); }
+body.pc-mode #pcx-cctv .pcc-msg b { color: var(--x-t1); font-size: 13px; font-weight: 600; }
+body.pc-mode #pcx-cctv .pcc-msg small { color: var(--x-t3); font-size: 12px; }
+body.pc-mode #pcx-cctv .pcc-msg .row { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; margin-top: 2px; }
+body.pc-mode #pcx-cctv .pcc-msg .pcx-btn { display: inline-flex; align-items: center; height: 26px; padding: 0 9px; font-size: 12px; text-decoration: none; }
+body.pc-mode #pcx-cctv .pcc-msg.down i.big { color: #f08a8d; }
+body.pc-mode #pcx-cctv button.pcc-msg { width: 100%; height: 100%; position: static; border: 1px dashed var(--x-line2); border-radius: 0 0 5px 5px; font: inherit; font-size: 12.5px; cursor: pointer; }
+body.pc-mode #pcx-cctv button.pcc-msg:hover { border-color: var(--x-accent); color: var(--x-t1); }
+body.pc-mode #pcx-cctv .pcc-cell.pick button.pcc-msg { border-style: solid; border-color: transparent; background: rgba(56, 163, 230, .1); color: var(--x-t1); }
+
+/* 아랫줄 */
+body.pc-mode #pcx-cctv .pcc-cf { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 0 8px; background: var(--x-s1); border-top: 1px solid var(--x-line); color: var(--x-t3); font-size: 11.5px; white-space: nowrap; }
+body.pc-mode #pcx-cctv .pcc-cf .org { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+body.pc-mode #pcx-cctv .pcc-cf a, body.pc-mode #pcx-cctv .pcc-sh a { color: var(--x-accent-2); text-decoration: none; flex: none; }
+body.pc-mode #pcx-cctv .pcc-cf a:hover, body.pc-mode #pcx-cctv .pcc-sh a:hover { text-decoration: underline; }
+body.pc-mode #pcx-cctv .pcc-cf .tm { margin-left: auto; padding: 0 5px; border-radius: 4px; color: var(--x-t2); flex: none; }
+
+/* 새 사진이 왔을 때 — 「받음」 시각만 2.3초 빛난다(색만) */
+@keyframes pcc-chip { 0%, 30% { background-color: rgba(110, 193, 245, .45); color: #fff; box-shadow: 0 0 0 2px rgba(110, 193, 245, .35), 0 0 10px rgba(110, 193, 245, .6); } }
+body.pc-mode #pcx-cctv .pcc-flash { animation: pcc-chip 2.3s ease-out; }
+@media (prefers-reduced-motion: reduce) { body.pc-mode #pcx-cctv .pcc-flash { animation: none; } }
+
+/* 아래 줄 — 한 문장만(사용자 2026-12-12 나-11) */
+body.pc-mode #pcx-cctv .pcc-stat { display: flex; align-items: center; min-width: 0; padding: 0 12px; border-top: 1px solid var(--x-line); background: var(--x-s1); color: var(--x-t3); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* ── 4. 한 곳만 크게 ─────────────────────────────────────────────────── */
+body.pc-mode #pcx-cctv .pcc-solo { display: none; }
+body.pc-mode #pcx-cctv.solo .pcc-solo { display: grid; grid-template-rows: 40px minmax(0, 1fr) 106px; min-width: 0; min-height: 0; }
+body.pc-mode #pcx-cctv .pcc-sh { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 0 10px; background: var(--x-s1); border-bottom: 1px solid var(--x-line); white-space: nowrap; }
+body.pc-mode #pcx-cctv .pcc-sh .pcc-nm { font-size: 15px; }
+body.pc-mode #pcx-cctv .pcc-sh .org { color: var(--x-t3); font-size: 12px; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+body.pc-mode #pcx-cctv .pcc-sh .tm { padding: 0 5px; border-radius: 4px; color: var(--x-t2); font-size: 12px; }
+body.pc-mode #pcx-cctv .pcc-sh .pcx-btn { height: 28px; flex: none; }
+body.pc-mode #pcx-cctv .pcc-sh .pcx-btn kbd { margin-left: 2px; padding: 0 4px; border: 1px solid var(--x-line2); border-radius: 3px; color: var(--x-t3); font: inherit; font-size: 11px; }
+body.pc-mode #pcx-cctv .pcc-thumbs { display: flex; gap: 8px; padding: 8px; overflow-x: auto; border-top: 1px solid var(--x-line); background: var(--x-s1); }
+body.pc-mode #pcx-cctv .pcc-thumb { position: relative; flex: none; width: 160px; height: 90px; padding: 6px 8px; border: 1px solid var(--x-line); border-radius: 6px; background: #050d1f; color: var(--x-t2); font: inherit; font-size: 12px; text-align: left; cursor: pointer; overflow: hidden; }
+body.pc-mode #pcx-cctv .pcc-thumb:hover { border-color: var(--x-accent); }
+body.pc-mode #pcx-cctv .pcc-thumb.on { border-color: var(--x-accent); box-shadow: 0 0 0 1px var(--x-accent); cursor: default; }
+body.pc-mode #pcx-cctv .pcc-thumb b { display: block; color: var(--x-t1); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+body.pc-mode #pcx-cctv .pcc-thumb small { display: block; color: var(--x-t3); font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+body.pc-mode #pcx-cctv .pcc-thumb .st { position: absolute; left: 8px; bottom: 6px; color: var(--x-t3); font-size: 11.5px; }
+body.pc-mode #pcx-cctv .pcc-thumb .pcc-no { position: absolute; right: 6px; bottom: 6px; }
+
+/* ── 5. 지도 칸 ─────────────────────────────────────────────────────── */
+body.pc-mode #pcx-cctv .pcc-side { position: relative; grid-column: 2; grid-row: 2; display: grid; grid-template-rows: 40px minmax(0, 1fr) auto; min-width: 0; min-height: 0; background: var(--x-s1); border-left: 1px solid var(--x-line); }
+body.pc-mode #pcx-cctv .pcc-mh { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 0 10px 0 14px; border-bottom: 1px solid var(--x-line); white-space: nowrap; }
+body.pc-mode #pcx-cctv .pcc-mh b { font-size: 13px; font-weight: 600; }
+body.pc-mode #pcx-cctv .pcc-mh small { color: var(--x-t3); font-size: 12px; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+body.pc-mode #pcx-cctv .pcc-mh .pcx-btn { margin-left: auto; height: 26px; padding: 0 9px; font-size: 12px; flex: none; }
+body.pc-mode #pcx-cctv .pcc-mh .pcx-btn:disabled { opacity: .45; cursor: default; border-color: var(--x-line2); }
+body.pc-mode #pcx-cctv .pcc-mapbox { position: relative; min-width: 0; min-height: 0; }
+body.pc-mode #pcc-map { position: absolute; inset: 0; background: #dbe7f1; }
+body.pc-mode #pcc-map .ol-zoom { top: auto; left: auto; right: 10px; bottom: 10px; background: none; }
+body.pc-mode #pcc-map .ol-zoom button { width: 28px; height: 28px; margin: 0 0 2px; border: 1px solid var(--x-line2); border-radius: 6px; background: rgba(13, 28, 60, .92); color: var(--x-t1); }
+body.pc-mode #pcc-map .ol-zoom button:hover { background: var(--x-s3); }
+body.pc-mode.pcx-cctv-on #pcc-map .ol-attribution { visibility: visible !important; }
+body.pc-mode #pcc-map .ol-attribution { position: absolute !important; left: 6px !important; right: auto !important; top: auto !important; bottom: 4px !important; background: rgba(9, 21, 48, .7); }
+body.pc-mode #pcc-map .ol-attribution, body.pc-mode #pcc-map .ol-attribution a { color: var(--x-t3); font-size: 12px; }
+/* 지도 위 띠 — 고르는 중 안내 · 잠깐 뜨는 알림 */
+body.pc-mode #pcx-cctv .pcc-strip { position: absolute; z-index: 6; top: 8px; left: 8px; right: 8px; display: flex; align-items: center; gap: 8px; min-height: 34px; padding: 4px 6px 4px 10px; border: 1px solid var(--x-accent); border-radius: 6px; background: rgba(13, 28, 60, .96); color: var(--x-t1); font-size: 12.5px; box-shadow: 0 4px 14px rgba(0, 0, 0, .4); }
+body.pc-mode #pcx-cctv .pcc-strip[hidden] { display: none; }
+body.pc-mode #pcx-cctv .pcc-strip.note { border-color: var(--x-line2); }
+body.pc-mode #pcx-cctv .pcc-strip span { min-width: 0; }
+body.pc-mode #pcx-cctv .pcc-strip .pcx-btn { margin-left: auto; height: 24px; padding: 0 8px; font-size: 12px; flex: none; }
+body.pc-mode #pcx-cctv .pcc-strip .pcx-btn[hidden] { display: none; }
+body.pc-mode #pcx-cctv .pcc-tipbox { z-index: 7; transform: none; white-space: normal; max-width: 230px; }
+body.pc-mode #pcx-cctv .pcc-tipbox[hidden] { display: none; }
+body.pc-mode #pcx-cctv .pcc-tipbox em { display: block; margin-top: 3px; color: var(--x-accent-2); font-style: normal; font-size: 12px; }
+/* 범례 · 도움말 */
+body.pc-mode #pcx-cctv .pcc-lg { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding: 8px 10px 9px; border-top: 1px solid var(--x-line); color: var(--x-t3); font-size: 12px; }
+body.pc-mode #pcx-cctv .pcc-lg span { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; font-size: 11.5px; }
+body.pc-mode #pcx-cctv .pcc-lg i.b { position: relative; display: inline-flex; align-items: center; gap: 3px; height: 18px; padding: 0 6px 0 5px; border-radius: 9px; background: #1e293b; color: #fff; font-style: normal; font-size: 11px; font-weight: 700; box-shadow: 0 0 0 1px rgba(255, 255, 255, .18); }
+body.pc-mode #pcx-cctv .pcc-lg i.b svg { width: 12px; height: 12px; flex: none; fill: none; stroke: #7dd3fc; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+body.pc-mode #pcx-cctv .pcc-lg i.b svg .f { fill: #7dd3fc; stroke: none; }
+body.pc-mode #pcx-cctv .pcc-lg i.b em { font-style: normal; font-weight: 400; color: #cbd5e1; }
+body.pc-mode #pcx-cctv .pcc-lg i.b u { min-width: 13px; height: 13px; padding: 0 3px; border-radius: 7px; background: #7dd3fc; color: #0f172a; font-size: 10px; line-height: 13px; text-align: center; text-decoration: none; }
+body.pc-mode #pcx-cctv .pcc-lg i.b.on { box-shadow: 0 0 0 1.5px #7dd3fc; }
+body.pc-mode #pcx-cctv .pcc-lg i.b.down { box-shadow: 0 0 0 1.5px #ef4444; }
+body.pc-mode #pcx-cctv .pcc-lg i.b.down svg { stroke: #64748b; }
+body.pc-mode #pcx-cctv .pcc-lg i.b.down svg .sl { stroke: #ef4444; stroke-width: 2.6; }
+body.pc-mode #pcx-cctv .pcc-lg p { flex: 1 0 100%; margin: 2px 0 0; color: var(--x-t3); line-height: 1.45; }
+/* 접기 손잡이 · 접힌 띠 */
+body.pc-mode #pcx-cctv .pcc-fold { position: absolute; left: 0; top: 50%; z-index: 9; display: grid; place-items: center; width: 17px; height: 58px; margin-top: -29px; padding: 0;
+    border: 1px solid var(--x-line2); border-left: 0; border-radius: 0 8px 8px 0; background: rgba(13, 28, 60, .94); color: var(--x-t2); font: inherit; font-size: 10px; cursor: pointer; }
+body.pc-mode #pcx-cctv .pcc-fold:hover, body.pc-mode #pcx-cctv .pcc-fold:focus-visible, body.pc-mode #pcx-cctv .pcc-unfold:hover { border-color: #6ec1f5; background: var(--x-s3); color: #6ec1f5; }
+body.pc-mode #pcx-cctv .pcc-unfold { display: none; }
+body.pc-mode #pcx-cctv.fold .pcc-side { display: block; }
+body.pc-mode #pcx-cctv.fold .pcc-side > :not(.pcc-unfold) { display: none; }
+body.pc-mode #pcx-cctv.fold .pcc-unfold { display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; height: 100%; padding: 0; border: 0; border-left: 1px solid transparent; background: var(--x-s1); color: var(--x-t2); font: inherit; font-size: 12px; writing-mode: vertical-rl; cursor: pointer; }
+
+/* 지도 말풍선 — 앱의 CCTV 말풍선(ocean_cctv.js _grpBubble)과 같은 남색 알약 · 같은 그림 · 같은 빛깔.
+   묶음(이름을 줄인다) · 한 곳(.one — 이름을 줄이지 않는다) · 즐겨찾기(.fav — 노란 카메라 · 노란 이름) · 안 나옴(.down — 빨간 테두리 · 회색 카메라에 빨간 사선 · 분홍 이름).
+   상황실이 덧붙이는 것은 칸 번호(.on — 하늘색 테두리 + 번호) 하나 */
+body.pc-mode #pcc-map .ol-overlay-container:hover, body.pc-mode #pcc-map .ol-overlay-container:focus-within { z-index: 3; }
+body.pc-mode #pcc-map .pcc-bub { position: relative; display: inline-flex; align-items: center; gap: 4px; height: 24px; max-width: 118px; padding: 0 9px 0 7px; border: 0; border-radius: 12px;
+    background: #1e293b; color: #fff; font: 700 12px/24px "Noto Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif; white-space: nowrap; text-decoration: none; cursor: pointer; box-shadow: 0 1px 3px rgba(0, 0, 0, .35); }
+body.pc-mode #pcc-map .pcc-bub::after { content: ""; position: absolute; left: 50%; top: 100%; margin-left: -6px; border: 6px solid transparent; border-bottom: 0; border-top-color: #1e293b; }
+body.pc-mode #pcc-map .pcc-bub svg { width: 14px; height: 14px; flex: none; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; color: #7dd3fc; }
+body.pc-mode #pcc-map .pcc-bub svg .f { fill: currentColor; stroke: none; }
+body.pc-mode #pcc-map .pcc-bub svg .fr { stroke-width: 2.2; }
+body.pc-mode #pcc-map .pcc-bub svg .sl { stroke: #ef4444; stroke-width: 2.6; }
+body.pc-mode #pcc-map .pcc-bub b { font-weight: 700; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+body.pc-mode #pcc-map .pcc-bub em { font-style: normal; font-weight: 400; font-size: 11px; color: #cbd5e1; flex: none; }
+body.pc-mode #pcc-map .pcc-bub.one { max-width: none; }
+body.pc-mode #pcc-map .pcc-bub.fav svg { color: #fbbf24; }
+body.pc-mode #pcc-map .pcc-bub.fav b { color: #fde68a; }
+body.pc-mode #pcc-map .pcc-bub.down { box-shadow: 0 0 0 1.5px #ef4444, 0 1px 3px rgba(0, 0, 0, .35); }
+body.pc-mode #pcc-map .pcc-bub.down svg { color: #64748b; }
+body.pc-mode #pcc-map .pcc-bub.down b { color: #fca5a5; }
+body.pc-mode #pcc-map .pcc-bub .n { flex: none; min-width: 16px; height: 16px; margin-left: -3px; padding: 0 4px; border-radius: 8px; background: #7dd3fc; color: #0f172a; font-size: 10px; line-height: 16px; text-align: center; }
+body.pc-mode #pcc-map .pcc-bub.on { max-width: 178px; box-shadow: 0 0 0 1.5px #7dd3fc, 0 1px 3px rgba(0, 0, 0, .35); }   /* 칸 번호가 붙는 만큼 넓힌다 — 이름이 가려지지 않게 */
+body.pc-mode #pcc-map .pcc-bub.one.on { max-width: none; }
+body.pc-mode #pcc-map .pcc-bub:hover, body.pc-mode #pcc-map .pcc-bub:focus-visible, body.pc-mode #pcc-map .pcc-bub.hi { box-shadow: 0 0 0 1.5px #7dd3fc, 0 0 0 5px rgba(125, 211, 252, .38), 0 1px 3px rgba(0, 0, 0, .35); }
+
+/* ── 6. 좁은 창(1200 ~ 1399) — 지도 칸을 줄이고 막대 글자를 아낀다 ───────── */
+@media (max-width: 1399px) {
+    body.pc-mode.pcx-cctv-on #pcx-cctv { grid-template-columns: minmax(0, 1fr) 360px; }
+    body.pc-mode #pcx-cctv .pcc-bar { gap: 7px; padding: 0 8px 0 12px; }
+    body.pc-mode #pcx-cctv .pcc-bar .pcx-seg button { padding: 0 6px; }
+    body.pc-mode #pcx-cctv .pcc-lb { display: none; }
+}
