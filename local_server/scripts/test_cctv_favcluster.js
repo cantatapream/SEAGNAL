@@ -168,6 +168,43 @@ async function check(name, fn) { try { await fn(); console.log('✅', name); pas
       await hidden('.cctv-seafog-error', 'cctv-seafog-time').catch(e => { throw new Error('해무 ' + e.message); });
       await page.evaluate(() => window.closeCctvPopup());
     });
+    await check('⑪ 사진 CCTV 는 액자 그림 — 기상청은 액자 · KBS 는 카메라 · 해양조사원은 영상이면 카메라, 사진으로 바뀌면 액자 · 섞인 묶음 대표는 영상 (2026-12-11 사용자 「A안」)', async () => {
+      // 말풍선 그림에서 아이콘 칸(왼쪽 7~21 화소)만 떼어 비교한다
+      const iconOf = (pk, id) => page.evaluate(([pk, id]) => {
+        let out = null;
+        window.getOceanMap().getLayers().forEach(l => {
+          if (out || !l.getSource || !l.getSource() || !l.getSource().getFeatures || !l.getVisible()) return;
+          const f = l.getSource().getFeatures().find(x => x.get('providerKey') === pk && (id == null || String(x.get('cctvId')) === String(id)) && !x.get('cctvGroup'));
+          if (!f) return;
+          const st = [].concat(l.getStyleFunction()(f, 1)), img = st[st.length - 1].getImage().getImage(1);
+          const dpr = img.width && st[st.length - 1].getImage().getScale ? Math.round(1 / st[st.length - 1].getImage().getScale()) : 1;
+          const d = img.getContext('2d').getImageData(9 * dpr, 2 * dpr, 14 * dpr, 24 * dpr).data;
+          let h = 0; for (let i = 0; i < d.length; i += 4) h = (h * 31 + d[i] + d[i + 1] * 3 + d[i + 2] * 7) % 1000000007;
+          out = { id: f.get('cctvId'), h };
+        });
+        return out;
+      }, [pk, id]);
+      await page.evaluate(() => { const v = window.getOceanMap().getView(); v.setCenter(ol.proj.fromLonLat([127.76, 34.75])); v.setZoom(15); }); await page.waitForTimeout(1200);
+      const kma = await iconOf('kma_sea', '44016'), kbs = await iconOf('kbs', '9994'), sf = await iconOf('seafog', '9005');
+      assert.ok(kma && kbs && sf, JSON.stringify({ kma, kbs, sf }));
+      assert.notEqual(kma.h, kbs.h, '기상청(사진)과 KBS(영상) 아이콘이 달라야 한다');
+      assert.equal(sf.h, kbs.h, '해양조사원 영상이면 카메라');
+      await page.evaluate(() => window.cctvMarkPhoto('seafog', 9005, true)); await page.waitForTimeout(300);
+      assert.equal((await iconOf('seafog', '9005')).h, kma.h, '사진으로 바뀌면 액자');
+      await page.evaluate(() => window.cctvMarkPhoto('seafog', 9005, false)); await page.waitForTimeout(300);
+      assert.equal((await iconOf('seafog', '9005')).h, kbs.h, '영상으로 돌아오면 카메라');
+      // 멀리서: 영상이 하나라도 섞인 묶음은 대표 이름이 영상 CCTV
+      await setView(7); await page.waitForTimeout(800);
+      const bad = await page.evaluate(() => {
+        const P = window.CCTV_PROVIDERS, photo = f => ['image', 'kma'].includes((P[f.get('providerKey')] || {}).type), bad = []; let mixed = 0;
+        window.getOceanMap().getLayers().forEach(l => { if (l.getSource && l.getSource() && l.getSource().getFeatures && l.getVisible()) l.getSource().getFeatures().forEach(g => {
+          const it = g.get('cctvGroup'); if (!it || it.every(photo) || it.every(f => !photo(f))) return; mixed++;
+          const rep = it.find(f => f.get('name') === g.get('gMain')); if (!rep || photo(rep)) bad.push(g.get('name'));
+        }); });
+        return { mixed, bad };
+      });
+      assert.ok(bad.mixed > 0 && bad.bad.length === 0, JSON.stringify(bad));
+    });
     await check('화면 오류 없음', async () => { assert.deepEqual(errors, []); });
   } catch (e) { console.error('❌ 시험 준비 실패', e.message); fail++; }
   finally { if (browser) await browser.close(); if (server) server.close(); }

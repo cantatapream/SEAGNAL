@@ -328,6 +328,8 @@ function fakeFetch(rules) {
         const c = S.createChecker({ fetchFn: f, now: () => NOW, providers: { seafog: prov }, seafogSource, log() {} });
         const snap = await c.runOnce();
         assert.deepStrictEqual(Object.keys(snap.down).sort(), ['seafog:9010'], JSON.stringify(snap.down));
+        // 영상이 안 돼 사진으로 보이는 대산항만 「사진」(지도 액자 그림, 2026-12-11)
+        assert.deepStrictEqual(snap.photo, { 'seafog:9001': true }, JSON.stringify(snap.photo));
     });
     await check('L 해양조사원 — 이번 바퀴에 영상 정상 0곳이면 204 도 모름(우리 쪽 문제일 수 있다) · 영상 답 없음+사진 멈춤=모름(안 나옴 아님, 멈춘 시각도 안 냄)', async () => {
         const API = 'https://khoa.example/api?obsPostId=';
@@ -345,6 +347,7 @@ function fakeFetch(rules) {
         const snap = await c.runOnce();
         assert.deepStrictEqual(snap.down, {}, JSON.stringify(snap.down));
         assert.deepStrictEqual(snap.stale || {}, {}, JSON.stringify(snap.stale));
+        assert.deepStrictEqual(snap.photo, {}, '영상 정상 0곳이면 우리 쪽 문제일 수 있어 「사진」이라 하지 않는다');
     });
     await check('N 해양조사원 공식 목록 밖(khoaPath) — 공식 지점 주소의 지점 이름만 바꿔 묻는다 · File Not Found=안 나옴 · 열쇠를 못 받으면 모름', async () => {
         const API = 'https://khoa.example/api?obsPostId=';

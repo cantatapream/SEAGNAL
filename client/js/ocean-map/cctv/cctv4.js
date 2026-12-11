@@ -609,8 +609,11 @@ async function _initKhoaLive(provider, data, item) {
     // 지금 떠 있는 창이 이 지점일 때만 손댄다 — 창을 닫고 다른 기관(제주 등) 창을 열었는데 늦게 온 답이
     // 그 창의 영상 자리(같은 id="cctv-modal-video")를 바꾸던 문제(2026-12-09 독립 검토 재현).
     const mine = function () { return seq === _khoaLiveSeq && _currentCctvData === data; };
+    // 지도 아이콘도 따라 바꾼다 — 사진이면 액자, 영상이면 카메라(사용자 2026-12-11)
+    const mark = function (isPhoto) { if (typeof window.cctvMarkPhoto === 'function') window.cctvMarkPhoto(data.providerKey || 'seafog', data.cctvId, isPhoto); };
     const toPhoto = function () {
         if (!mine()) return;
+        mark(true);
         const video = document.getElementById('cctv-modal-video');
         const wrap = video && video.closest('.cctv-modal-video-wrap');
         if (!wrap) return;
@@ -628,6 +631,7 @@ async function _initKhoaLive(provider, data, item) {
     } else url = await _khoaLiveUrl(provider, item.khoaCode);
     if (!mine()) return;
     if (!url) { toPhoto(); return; }
+    mark(false);
     _initCctvHlsPlayer(url, null, toPhoto);
 }
 

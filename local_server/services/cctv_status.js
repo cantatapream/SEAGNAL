@@ -445,6 +445,8 @@ function createChecker(opt = {}) {
                 const r = results[id];
                 if (!('khoaVideo' in r)) continue;
                 results[id] = (!videoOk && r.state === 'down') ? unknown('영상이 이번에 한 곳도 안 나와 우리 쪽 문제일 수 있음 — ' + r.why) : { state: r.state, why: r.why };
+                // 영상이 다른 곳에선 나오는데 여기는 안 되고 사진으로 보이면 — 지도에 액자 그림(snapshot().photo, 2026-12-11)
+                if (videoOk && r.state === 'ok' && r.khoaVideo !== 'ok') results[id].photo = true;
             }
         }
         // KBS 영상 단계: ok 가 한 곳이라도 있을 때만 믿는다(그때 영상이 안 되는 곳은 down). 한 곳도 없으면 화면 단계 결과만 쓴다.
@@ -469,6 +471,7 @@ function createChecker(opt = {}) {
         for (const id of Object.keys(results)) {
             const r = results[id]; sum.total++; sum[r.state]++; states[key + ':' + id] = r.state;
             if (r.state === 'down') next.down[key + ':' + id] = r.why;
+            if (r.photo) (next.photo = next.photo || {})[key + ':' + id] = true;
             if (r.state === 'down' && r.since) next.stale[key + ':' + id] = r.since;
             else if (r.why && !sum.note) sum.note = r.why;
         }
@@ -507,7 +510,7 @@ function createChecker(opt = {}) {
         if (running) return running;
         running = (async () => {
             if (!providers) providers = loadProviders();
-            const next = { checkedAt: null, providers: {}, down: {}, stale: {} }, states = {};
+            const next = { checkedAt: null, providers: {}, down: {}, stale: {}, photo: {} }, states = {};
             bridgeList = null;   // 교량 목록은 한 바퀴에 한 번만 받는다(52곳이 한 목록)
             khoaKey = null;
             for (const key of Object.keys(providers)) {
@@ -528,7 +531,7 @@ function createChecker(opt = {}) {
         /**
          * 마지막 점검 결과 + 휴대폰 신고(서버 판정이 모름인 카메라에만). 한 번도 안 돌았으면 checkedAt null·빈 목록.
          * 신고를 쓴 기관은 집계에 phone(신고로 정한 곳 수)이 붙는다.
-         * @returns {{checkedAt:?string, providers:object, down:Object<string,string>, stale:Object<string,string>}} stale = 멈춘 사진의 멈춘 시각(ISO)
+         * @returns {{checkedAt:?string, providers:object, down:Object<string,string>, stale:Object<string,string>, photo:Object<string,boolean>}} stale = 멈춘 사진의 멈춘 시각(ISO) · photo = 해양조사원 중 영상이 안 돼 사진으로 보이는 곳(2026-12-11)
          * [연계] ← routes GET /api/cctv-status
          */
         snapshot() {
