@@ -1,0 +1,212 @@
+/**
+ * test_tutorial.js — 첫 실행 튜토리얼(client/js/onboarding/tutorial_*.js)의 뼈대를 고정한다.
+ * 실행: node local_server/scripts/test_tutorial.js
+ *
+ * 무엇을 보나(설계: client/js/onboarding/tutorial.design.md):
+ *  [1] 숨은 진입 — 「해양종합정보」 탭을 5초 안에 10번 눌러야만 열린다(9번·느린 10번은 안 열린다 · index2 가 아니면 아예 없다)
+ *  [2] 진행 — 다음·이전·건너뛰기·닫기·이어서(그 묶음의 첫 단계부터)·끝까지 마치면 다시 묻지 않음 · 닫을 때 모든 단계의 되돌리기
+ *  [3] 단계 표 — 단계 이름이 겹치지 않고, 갈림길(goto)이 가리키는 단계가 실제로 있다
+ *  [4] 관심해역 저장 손잡이 — 앱이 모르는 구역 이름만 넘어오면 아무것도 바꾸지 않는다(모든 구역이 꺼지는 사고 방지)
+ *  [5] 정보 창 예시 값 — 예시 중에는 서버에 묻는 줄보다 앞에서 돌아간다 · 페이지 로드 순서
+ * 시각에 기대지 않는다 — 시계는 시험이 직접 돌린다(clock).
+ * 실제 화면에서의 통과 여부(지도·메뉴·정보 창)는 이 시험이 보지 않는다 — 설계 문서 §7 의 화면 시험 기록을 본다.
+ */
+'use strict';
+const fs = require('fs');
+const path = require('path');
+const vm = require('vm');
+
+const ROOT = path.join(__dirname, '..', '..');
+const read = f => fs.readFileSync(path.join(ROOT, f), 'utf8');
+let pass = 0, fail = 0;
+function check(name, cond, extra) {
+    if (cond) { pass++; console.log(`  ✅ ${name}`); }
+    else { fail++; console.log(`  ❌ ${name} ${extra === undefined ? '' : JSON.stringify(extra)}`); }
+}
+
+/** 아주 작은 가짜 화면 — 엔진이 쓰는 것만 흉내 낸다. */
+function makeWorld(page) {
+    let clock = 1000000;
+    const store = {};
+    const listeners = [];
+    const mkEl = tag => {
+        const el = {
+            tagName: tag, style: {}, children: [], className: '', innerHTML: '', id: '', offsetHeight: 100, isConnected: true,
+            appendChild(c) { this.children.push(c); c.parentNode = this; return c; },
+            remove() { this.removed = true; },
+            setAttribute() {}, getAttribute() { return null; }, addEventListener() {}, removeEventListener() {},
+            querySelector() { return null; }, querySelectorAll() { return []; },
+            getBoundingClientRect() { return { left: 0, top: 0, width: 0, height: 0, right: 0, bottom: 0 }; }
+        };
+        return el;
+    };
+    const document = {
+        head: mkEl('head'), body: mkEl('body'), documentElement: mkEl('html'),
+        createElement: mkEl, getElementById() { return null; }, querySelector() { return null; }, querySelectorAll() { return []; },
+        addEventListener(type, fn) { listeners.push({ type, fn }); }, removeEventListener() {}
+    };
+    const window = {
+        __SEAGNAL_PAGE: page, innerWidth: 390, innerHeight: 844,
+        PopupStack: { ids: [], push(id) { this.ids.push(id); }, remove(id) { this.ids = this.ids.filter(x => x !== id); } },
+        addEventListener() {}, dispatchEvent() {}
+    };
+    const ctx = {
+        window, document, console: { warn() {}, log() {} },
+        localStorage: { getItem: k => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); }, removeItem: k => { delete store[k]; } },
+        requestAnimationFrame() { return 0; }, cancelAnimationFrame() {}, getComputedStyle() { return { paddingTop: '0', paddingBottom: '0' }; },
+        setTimeout() { return 0; }, clearTimeout() {}, setInterval() { return 0; }, clearInterval() {},
+        Promise, JSON, Math, Object, Array, String, Number, Error, isFinite, parseFloat, encodeURIComponent,
+        Date: { now: () => clock }
+    };
+    window.localStorage = ctx.localStorage;
+    vm.createContext(ctx);
+    return {
+        ctx, window, store,
+        load: f => vm.runInContext(read(f), ctx, { filename: f }),
+        tick: ms => { clock += ms; },
+        tapTab: () => listeners.filter(l => l.type === 'click').forEach(l => l.fn({ target: { closest: s => (s.indexOf('ocean-map-section') >= 0 ? {} : null) } })),
+        tapElse: () => listeners.filter(l => l.type === 'click').forEach(l => l.fn({ target: { closest: () => null } }))
+    };
+}
+/** 엔진의 단계 넘기기는 Promise 뒤에 그려진다 — 그만큼 기다린다. */
+const settle = () => new Promise(r => setImmediate(r));
+
+(async () => {
+    console.log('[1] 숨은 진입 — 5초 안 10번');
+    {
+        const w = makeWorld('index2'); w.load('client/js/onboarding/tutorial_core.js');
+        const T = w.window.SeagnalTutorial;
+        T.add([{ id: 'a', full: true, render() {} }]);
+        for (let i = 0; i < 9; i++) { w.tapTab(); w.tick(100); }
+        check('9번으로는 안 열린다', !T.isActive());
+        w.tapTab();
+        check('10번째에 열린다', T.isActive());
+        T.stop();
+        const w2 = makeWorld('index2'); w2.load('client/js/onboarding/tutorial_core.js');
+        const T2 = w2.window.SeagnalTutorial; T2.add([{ id: 'a', full: true, render() {} }]);
+        for (let i = 0; i < 10; i++) { w2.tapTab(); w2.tick(600); }      // 10번에 5.4초
+        check('5초를 넘겨 10번 — 안 열린다', !T2.isActive());
+        for (let i = 0; i < 20; i++) { w2.tapElse(); }
+        check('다른 탭은 세지 않는다', !T2.isActive());
+        const w3 = makeWorld('index1'); w3.load('client/js/onboarding/tutorial_core.js');
+        check('index2 가 아니면 튜토리얼 자체가 없다', w3.window.SeagnalTutorial === undefined);
+    }
+
+    console.log('[2] 진행 — 다음·이전·건너뛰기·이어서·되돌리기');
+    {
+        const w = makeWorld('index2'); w.load('client/js/onboarding/tutorial_core.js');
+        const T = w.window.SeagnalTutorial;
+        const restored = [];
+        const mk = (id, extra) => Object.assign({ id, full: true, render() {}, restore() { restored.push(id); } }, extra || {});
+        T.add([mk('welcome'), mk('resume', { skipOnPrev: true, noSave: true }), mk('z1', { group: 'zone' }), mk('z2', { group: 'zone' }),
+            mk('t0', { group: 'tide' }), mk('t1', { group: 'tide', noResume: true }), mk('t2', { group: 'tide' }), mk('done'), mk('ask')]);
+        T.start({ fresh: true }); await settle();
+        check('처음부터 — 첫 단계', T.current() === 'welcome');
+        T.goto('z1'); await settle(); T.next(); await settle();
+        check('다음', T.current() === 'z2');
+        T.prev(); await settle();
+        check('이전', T.current() === 'z1');
+        T.prev(); await settle();
+        check('이전 — 「이어서」 안내는 건너뛴다', T.current() === 'welcome');
+        T.goto('t2'); await settle();
+        check('어디까지 했는지 저장한다', T.saved().step === 't2' && T.saved().done === false, T.saved());
+        T.stop();
+        check('닫으면 모든 단계의 되돌리기를 부른다', restored.length === 9, restored.length);
+        check('닫아도 어디까지 했는지는 남는다', T.saved().step === 't2' && !T.saved().done);
+        check('뒤로가기 목록에서 빠진다', w.window.PopupStack.ids.indexOf('sgt-root') < 0);
+        T.start(); await settle();
+        check('다시 열면 「이어서」부터', T.current() === 'resume');
+        T.stop();
+        check('「이어서」 화면에서 닫아도 진행 기록은 그대로(noSave)', T.saved().step === 't2', T.saved());
+        let threw = null; try { T.next(); T.prev(); T.goto('done'); } catch (e) { threw = e.message; }
+        await settle();
+        check('닫힌 뒤 다음·이전·이동을 불러도 아무 일 없다', threw === null && !T.isActive() && T.saved().step === 't2', threw);
+        // resumeTo 는 단계에 넘기는 도구 상자(ctx.data)에 담긴다 — render 로 받아 본다
+        const w2 = makeWorld('index2'); w2.load('client/js/onboarding/tutorial_core.js');
+        const U = w2.window.SeagnalTutorial; let got = null;
+        U.add([{ id: 'welcome', full: true, render() {} }, { id: 'resume', full: true, render(root, c) { got = { to: c.data.resumeTo, text: c.resumeText() }; } },
+            { id: 't0', group: 'tide', title: '탭 누르기', full: true, render() {} }, { id: 't1', group: 'tide', noResume: true, full: true, render() {} },
+            { id: 't2', group: 'tide', title: '스위치 켜기', full: true, render() {} }, { id: 'done', full: true, render() {} }]);
+        w2.store.seagnal_tutorial_v1 = JSON.stringify({ step: 't2', done: false });
+        U.start(); await settle();
+        check('이어서 갈 곳 = 묶음의 첫 단계(t0)', got && got.to === 't0', got);
+        check('「지난번엔 여기까지」 글에 묶음·순번·제목', got && got.text === '조석 즐겨찾기 3/3 — 스위치 켜기', got);
+        U.skip(); await settle();
+        check('건너뛰기 → 마침 화면', U.current() === 'done');
+        U.next(); await settle();
+        check('마지막에서 다음 → 닫히고 「끝까지 함」으로 남는다', !U.isActive() && U.saved().done === true);
+        U.start(); await settle();
+        check('끝까지 마친 뒤에는 이어서 묻지 않는다', U.current() === 'welcome');
+        U.stop();
+    }
+
+    console.log('[3] 단계 표 — 이름·갈림길');
+    {
+        const w = makeWorld('index2');
+        ['tutorial_core', 'tutorial_zone', 'tutorial_steps'].forEach(n => w.load('client/js/onboarding/' + n + '.js'));
+        const T = w.window.SeagnalTutorial;
+        const src = read('client/js/onboarding/tutorial_zone.js') + read('client/js/onboarding/tutorial_steps.js');
+        const ids = (src.match(/\bid: '([a-z0-9-]+)'/g) || []).map(s => s.slice(5, -1));
+        const dup = ids.filter((x, i) => ids.indexOf(x) !== i);
+        check('단계 이름이 겹치지 않는다', dup.length === 0, dup);
+        const missing = ids.filter(id => T.indexOf(id) < 0);
+        check('적힌 단계가 모두 등록된다(' + ids.length + '개)', ids.length >= 40 && missing.length === 0, missing);
+        const gotos = [...new Set((src.match(/goto\('([a-z0-9-]+)'\)/g) || []).map(s => s.slice(6, -2)))];
+        const bad = gotos.filter(id => T.indexOf(id) < 0);
+        check('갈림길이 가리키는 단계가 모두 있다(' + gotos.length + '곳)', gotos.length > 0 && bad.length === 0, bad);
+        ['welcome', 'resume', 'done'].forEach(id => check('엔진이 찾는 단계 「' + id + '」가 있다', T.indexOf(id) >= 0));
+        check('순서: 환영 → 관심해역 → 조석 → 해양기상 → 마침 → 관리자와 대화',
+            T.indexOf('welcome') < T.indexOf('zone-find') && T.indexOf('zone-done') < T.indexOf('tide-tab') &&
+            T.indexOf('tide-compare') < T.indexOf('wx-menu') && T.indexOf('wx-fav-good') < T.indexOf('done') && T.indexOf('done') < T.indexOf('ask-modal'));
+        const steps = read('client/js/onboarding/tutorial_steps.js');
+        check('조석·기상 단계는 서버를 직접 부르지 않는다', !/\bfetch\(/.test(steps));
+        check('예시 특보를 켠 곳에는 끄는 곳이 있다(되돌리기 포함)', /restore: demoAlertsOff/.test(steps) && /demoAlertsOff\(\); multiOff\(\)/.test(steps));
+        check('예시 특보 화면은 「실제 특보가 아닙니다」라고 적는다', (steps.match(/실제 특보가 아닙니다/g) || []).length >= 2);
+    }
+
+    console.log('[4] 관심해역 저장 손잡이 — 모르는 이름');
+    {
+        const w = makeWorld('index2');
+        const set = {};
+        Object.assign(w.ctx, {
+            SEA_REGIONS: { 동해: { subRegions: ['동해남부해상'] }, 제주: { subRegions: ['제주도해상'] } },
+            SUB_REGION_ZONES: { 동해남부해상: ['울산앞바다', '경북남부앞바다'], 제주도해상: ['제주도남쪽바깥먼바다'] },
+            UserSettings: { set: (k, v) => { set[k] = v; }, save() { set._saved = (set._saved || 0) + 1; }, isVisible: k => set[k] !== false }
+        });
+        w.load('client/js/onboarding/zone_setup.js');
+        const A = w.window.ZoneSetupApi;
+        check('손잡이가 있다', !!(A && A.saveZones && A.allZones && A.currentZones));
+        check('모르는 이름만 → 저장하지 않는다', A.saveZones(['제주도남서쪽바깥먼바다']) === false && Object.keys(set).length === 0, set);
+        check('빈 목록 → 저장하지 않는다', A.saveZones([]) === false && Object.keys(set).length === 0);
+        check('처음에는 전부 켜져 있다', A.currentZones().length === 3);
+        check('섞여 있으면 아는 이름만 저장', A.saveZones(['제주도남동쪽바깥먼바다', '울산앞바다']) === true && set['울산앞바다'] === true && set['경북남부앞바다'] === false, set);
+        check('고른 구역의 부모는 켜고, 고른 것이 없는 바다는 끈다', set['동해'] === true && set['동해남부해상'] === true && set['제주'] === false, set);
+        check('저장은 한 번', set._saved === 1);
+        const zone = read('client/js/onboarding/tutorial_zone.js');
+        check('튜토리얼 지도는 앱이 아는 구역만 그린다', /allZones\(\)/.test(zone) && /\.filter\(function \(f\) \{ return known\[appName/.test(zone));
+        check('저장은 손잡이로만 한다(직접 설정을 쓰지 않는다)', !/UserSettings/.test(zone) && /ZoneSetupApi\.saveZones\(names\)/.test(zone));
+        check('실제로 저장된 것만 「저장했어요」', /savedZones = ok \? names : \[\]/.test(zone));
+    }
+
+    console.log('[5] 정보 창 예시 값 · 로드 순서');
+    {
+        const s5 = read('client/js/ocean-map/bottom-sheet/ocean_bottom_sheet5.js'), s1 = read('client/js/ocean-map/bottom-sheet/ocean_bottom_sheet1.js');
+        const body = s5.slice(s5.indexOf('OS.loadAllForDate = function'));
+        const g = body.indexOf('if (OS.demo && typeof OS.renderDemo'), use = body.indexOf("trackUsage('sheet.bottom_sheet')"), fd = body.indexOf('fetchDepth(lat');
+        check('예시 중에는 사용량 집계·서버 요청보다 앞에서 돌아간다', g > 0 && g < use && g < fd, { g, use, fd });
+        const demo = s5.slice(s5.indexOf('OS.renderDemo = function'));
+        check('예시 그리기는 서버를 부르지 않는다', demo.length > 100 && !/fetch|loadWeatherCard|loadVsbyCard|fetchTideForSheet/.test(demo));
+        const z = s1.indexOf('if (OS.demo) return;'), zf = s1.indexOf("fetch('/api/ocean/zone-forecasts'");
+        check('예시 중에는 예보 범위도 묻지 않는다', z > 0 && z < zf, { z, zf });
+        const html = read('client/index2.html');
+        const at = n => html.indexOf('js/onboarding/' + n + '.js');
+        check('로드 순서: 메뉴·관심해역 설정 → 엔진 → 관심해역 단계 → 조석·기상 단계',
+            html.indexOf('js/ocean-map/menu/ocean_menu.js') < at('tutorial_core') && at('zone_setup') < at('tutorial_core') &&
+            at('tutorial_core') < at('tutorial_zone') && at('tutorial_zone') < at('tutorial_steps') && at('tutorial_core') > 0);
+        const core = read('client/js/onboarding/tutorial_core.js');
+        check('자동으로 뜨지 않는다 — 여는 곳은 숨은 진입 하나', (core.match(/api\.start\(/g) || []).length === 1);
+    }
+
+    console.log(`\n${pass} PASS / ${fail} FAIL`);
+    process.exit(fail ? 1 : 0);
+})();

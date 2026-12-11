@@ -12,9 +12,8 @@
  * - GET /api/admin/reports → 특정 날짜 통보문 목록 조회
  * - POST /api/admin/report-collect → 단일 통보문 AI 분석 + 장부 반영
  * - CRUD /api/admin/collect-failures → 수집 실패 정보 관리
- * - POST /api/admin/manual-alert → 수동 특보 등록 (zone tree 직접 주입)
- * - POST /api/admin/manual-alert-release → 수동 특보 해제
  * - POST /api/admin/reports-collect-all → 전체 통보문 일괄 수집
+ * - GET /api/admin/comment-author/:commentId → 댓글 작성자 기기 번호(댓글 신고 「작성자 차단」용)
  * - GET /api/admin/disk-usage → 서버 디스크(Fly 볼륨) 사용량·종류별 크기(?only=summary — 「저장소」 탭 80% 뱃지)
  * - GET /api/admin/storage-usage → Cloudinary·Google Cloud Storage 사용량
  *
@@ -120,6 +119,27 @@ const TEST_ALERTS_FILE = path.join(DATA_DIR, 'weather_alerts_test.json');
 const ADMIN_DEVICES_FILE = path.join(DATA_DIR, 'admin_devices.json');
 // [검토 필요 통보문] "내용 없음" 통보문 등 자동 처리 불가 통보문 저장
 const REVIEW_NEEDED_FILE = path.join(DATA_DIR, 'review_needed.json');
+
+/**
+ * 댓글을 쓴 기기 찾기 — 관리자 「제보 관리 → 댓글 신고 → 작성자 차단」이 실제로 차단하려면 작성자 기기 번호가 있어야 한다.
+ *   (2026-12-07: 그 버튼이 댓글만 지우고 차단은 하지 않았다. 신고 기록에는 작성자 기기 번호가 없고 댓글 파일에만 있다.)
+ * 예: GET /api/admin/comment-author/c_1733_1234 → { deviceId: 'abc…' } · 댓글이 없으면 404
+ * @returns {{deviceId:string}}
+ * [연계] ← client/js/admin/admin_report.js _processCommentReport('…','blocked') / 자료: data/comments.json(routes/comment.js 가 쓴다)
+ *        인증: 위 router.use('/api/admin', requireAdminToken) — 기기 번호는 관리자에게만 준다.
+ */
+router.get('/api/admin/comment-author/:commentId', (req, res) => {
+    try {
+        const file = path.join(DATA_DIR, 'comments.json');
+        const list = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8') || '[]') : [];
+        const c = list.find((x) => String(x.id) === String(req.params.commentId));
+        if (!c || !c.deviceId) return res.status(404).json({ error: '그 댓글(또는 작성자 기기)을 찾지 못했습니다.' });
+        res.json({ deviceId: String(c.deviceId) });
+    } catch (e) {
+        console.error('[Admin] comment-author 조회 실패:', e && e.message);
+        res.status(500).json({ error: '조회 실패: ' + (e && e.message) });
+    }
+});
 
 /** 관리자 테스트 모드 시 사용할 장부 파일 경로 반환 */
 function getOutputFile(testMode) {
@@ -846,18 +866,6 @@ router.delete('/api/admin/dmdw-errors', (req, res) => {
 // Gemini API 키 상태 조회 (공용 클라이언트)
 // ============================================================================
 
-// AI 비서 대화 내역(테스트용) — 관리자 AI 탭에서 조회/초기화
-router.get('/api/admin/assistant-log', (req, res) => {
-    try {
-        const log = require('../services/assistant_log');
-        res.json({ ok: true, entries: log.getRecent(Number(req.query.n) || 100) });
-    } catch (e) { res.status(500).json({ ok: false, error: e.message }); }
-});
-router.delete('/api/admin/assistant-log', (req, res) => {
-    try { require('../services/assistant_log').clear(); res.json({ ok: true }); }
-    catch (e) { res.status(500).json({ ok: false, error: e.message }); }
-});
-
 // ============================================================================
 // 서버 로그 조회 (점검 > "서버로그" 탭) — fly.io 로그 대체. 2일 보관, 기간/레벨/검색 필터.
 //   쿼리: from, to ('YYYY-MM-DD HH:mm' KST), level(ALL/ERROR/WARN/INFO), q(검색어), limit
@@ -993,160 +1001,9 @@ router.delete('/api/admin/pending-retries/:reportId', (req, res) => {
     }
 });
 
-// ============================================================================
-// 수동 특보 등록/해제
-// ============================================================================
-
-// 수동 특보 등록 (zone tree 직접 주입)
-router.post('/api/admin/manual-alert', (req, res) => {
-    try {
-        const { zoneName, warnType, level, command, tmFc, tmEf, tmCc, skipPush, testMode, adminToken } = req.body;
-
-        if (!zoneName || !warnType || !level || !command) {
-            return res.status(400).json({ error: '필수 항목 누락: zoneName, warnType, level, command' });
-        }
-
-        // 1. weather_alerts.json 로드 (테스트 모드 시 별도 파일)
-        const outputFile = getOutputFile(testMode);
-        if (testMode && !fs.existsSync(outputFile)) {
-            const prodFile = weatherAlertsCrawler.CONFIG.OUTPUT_FILE;
-            if (fs.existsSync(prodFile)) fs.copyFileSync(prodFile, outputFile);
-        }
-        let fullForm;
-        if (fs.existsSync(outputFile)) {
-            const existing = JSON.parse(fs.readFileSync(outputFile, 'utf8'));
-            fullForm = {
-                updatedAt: null,
-                lastReportId: existing.lastReportId || null,
-                processedReportIds: existing.processedReportIds || [],
-                previous: JSON.parse(JSON.stringify(existing.current || {})),
-                current: existing.current || {}
-            };
-        } else {
-            fullForm = weatherAlertsCrawler.createFullForm();
-        }
-
-        // 2. 이벤트 구성
-        const isYebi = level === '예비';
-        const typeStr = isYebi ? `${warnType}예비특보` : `${warnType}${level}`;
-        const manualReportId = `manual:${Date.now()}`;
-
-        // 범위형 tmEf에서 parseKmaTime 호환용 시작시각 추출
-        let timeForParsing = tmEf || '';
-        if (tmEf) {
-            const rangeMatch = tmEf.match(/(\d{4})년\s*(\d{2})월\s*(\d{2})일\s*(?:새벽|아침|오전|낮|오후|늦은 오후|저녁|밤)\((\d{2})시/);
-            if (rangeMatch) {
-                timeForParsing = `${rangeMatch[1]}년 ${rangeMatch[2]}월 ${rangeMatch[3]}일 ${rangeMatch[4]}시 00분`;
-            }
-        }
-
-        const event = {
-            type: typeStr,
-            command: command,
-            reportId: manualReportId,
-            tmFc: tmFc || new Date().toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' }),
-            tmEf: tmEf || '',
-            time: timeForParsing,
-            tmCc: tmCc || '',
-            zones: [zoneName]
-        };
-
-        // 3. 상태 전환 선행 실행 (upcoming → current)
-        weatherAlertsCrawler.resolvePendingStatuses(fullForm.current);
-
-        // 4. zone tree에 이벤트 적용
-        let applied = false;
-        if (reportProcessor.updateZoneStatus(fullForm.current, zoneName, event)) {
-            applied = true;
-        }
-
-        // 5. 이벤트 적용 후 재실행
-        weatherAlertsCrawler.resolvePendingStatuses(fullForm.current);
-
-        // 6. 변경 감지 및 푸시
-        let pushResult = null;
-        const changes = weatherAlertsCrawler.detectChanges(fullForm.previous, fullForm.current);
-        if (changes.length > 0) {
-            applied = true;
-            if (skipPush) {
-                pushResult = { sent: false, skipped: true, changeCount: changes.length };
-                console.log(`[Admin] 수동 특보 → 변경 ${changes.length}건 감지, 푸시 생략`);
-            } else {
-                try {
-                    const pushOptions = (testMode && adminToken) ? { adminToken } : {};
-                    pushSender.processChanges(changes, pushOptions);
-                    pushResult = { sent: true, changeCount: changes.length, testMode: !!testMode };
-                    console.log(`[Admin] 수동 특보 → 변경 ${changes.length}건 감지, 푸시 발송${testMode ? ' (테스트→관리자만)' : ''}`);
-                } catch (pushErr) {
-                    pushResult = { sent: false, error: pushErr.message };
-                }
-            }
-        }
-
-        // 7. 저장
-        fullForm.updatedAt = new Date().toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' });
-        fs.writeFileSync(outputFile, JSON.stringify(fullForm, null, 2), 'utf8');
-        console.log(`[Admin] 수동 특보 저장: ${zoneName} ${typeStr} ${command}`);
-
-        res.json({ success: true, applied, zoneName, type: typeStr, command, pushResult, reportId: manualReportId });
-    } catch (e) {
-        console.error('[Admin] 수동 특보 등록 오류:', e.message);
-        res.status(500).json({ error: e.message });
-    }
-});
-
-// 수동 특보 해제
-router.post('/api/admin/manual-alert-release', (req, res) => {
-    try {
-        const { zoneName, skipPush, testMode, adminToken } = req.body;
-        if (!zoneName) return res.status(400).json({ error: 'zoneName 필수' });
-
-        const outputFile = getOutputFile(testMode);
-        if (!fs.existsSync(outputFile)) return res.status(404).json({ error: '장부 파일 없음' });
-
-        const existing = JSON.parse(fs.readFileSync(outputFile, 'utf8'));
-        const fullForm = {
-            updatedAt: null,
-            lastReportId: existing.lastReportId || null,
-            processedReportIds: existing.processedReportIds || [],
-            previous: JSON.parse(JSON.stringify(existing.current || {})),
-            current: existing.current || {}
-        };
-
-        // zone tree에서 해당 해역 찾아서 직접 해제
-        function findAndRelease(obj, target) {
-            if (!obj || typeof obj !== 'object') return false;
-            for (const [key, value] of Object.entries(obj)) {
-                if (key === target && value && 'current' in value) {
-                    value.current = null;
-                    value.upcoming = null;
-                    value.history = [];
-                    return true;
-                }
-                if (key === 'children' || key === 'history' || key === 'missingCount') continue;
-                if (findAndRelease(value, target)) return true;
-            }
-            return false;
-        }
-
-        const released = findAndRelease(fullForm.current, zoneName);
-
-        if (released) {
-            const changes = weatherAlertsCrawler.detectChanges(fullForm.previous, fullForm.current);
-            if (changes.length > 0 && !skipPush) {
-                const pushOptions = (testMode && adminToken) ? { adminToken } : {};
-                pushSender.processChanges(changes, pushOptions).catch(err => console.error(`[Push] 오류: ${err.message}`));
-            }
-            fullForm.updatedAt = new Date().toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' });
-            fs.writeFileSync(outputFile, JSON.stringify(fullForm, null, 2), 'utf8');
-            console.log(`[Admin] 수동 해제: ${zoneName}`);
-        }
-
-        res.json({ success: true, released, zoneName });
-    } catch (e) {
-        res.status(500).json({ error: e.message });
-    }
-});
+// [삭제 2026-12-07] POST /api/admin/manual-alert · /api/admin/manual-alert-release(관리자 「특보 수정」 탭 전용 — 수동 특보 등록/해제)
+//   — 사용자 「특보수정 … 기능은 삭제」. 부르던 곳은 그 탭뿐이었다(client·local_server·android grep). 특보 상태를 사람이 바꾸는 일은
+//   「통보문 관찰 → ⚠ 관리자 확인 필요」(services/bulletin_admin_decide.js)가 맡는다.
 
 // ============================================================================
 // 전체 통보문 일괄 수집
@@ -1865,23 +1722,7 @@ router.post('/api/admin/marine/suspicious/decide', (req, res) => {
     }
 });
 
-// ============================================================================
-// [장부 view] weather_alerts.json 원본 조회 — 관리자 장부 탭에서 사용.
-// ============================================================================
-const _WEATHER_ALERTS_JSON_FILE = path.join(DATA_DIR, 'weather_alerts.json');
-router.get('/api/admin/weather-alerts-json', (req, res) => {
-    try {
-        if (!fs.existsSync(_WEATHER_ALERTS_JSON_FILE)) {
-            return res.json({});
-        }
-        const raw = fs.readFileSync(_WEATHER_ALERTS_JSON_FILE, 'utf8');
-        const data = JSON.parse(raw);
-        res.json(data);
-    } catch (e) {
-        console.error('[Admin] weather-alerts-json 조회 실패:', e && e.message);
-        res.status(500).json({ error: '조회 실패: ' + (e && e.message) });
-    }
-});
+// [삭제 2026-12-07] GET /api/admin/weather-alerts-json(관리자 「장부」 탭 전용) — 사용자 「장부 … 기능은 삭제」. 부르던 곳은 그 탭뿐이었다.
 
 // ============================================================================
 // 출입통제구역 폴리곤 편집기 저장 (admin_zone_editor.js)

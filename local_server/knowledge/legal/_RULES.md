@@ -268,10 +268,11 @@ bash scripts/refactor/verify_all.sh      # 게이트 + 스위트 전부
 | — | 서버 스모크 (대표 엔드포인트) | (`verify_all.sh` 안에서 바로) |
 | `V6` | API 자식 오염 가드 | (`verify_all.sh` 안에서 바로) |
 
-### ⓑ 테스트 스위트 207 개 — 같은 게이트가 이어서 돈다
+### ⓑ 테스트 스위트 224 개 — 같은 게이트가 이어서 돈다
 
 | 검사 이름 | 무엇을 못박나 |
 |---|---|
+| `test_tutorial` | 첫 실행 튜토리얼(client/js/onboarding/tutorial_*.js)의 뼈대를 고정한다. |
 | `test_child_relevance` | 자식 정합 필터(§7.7.26) 검증 |
 | `test_child_unknown_gate` | 자식 정보 '미상' 게이트 검증 |
 | `test_child_confirm` | 자식 확정 관찰창 회귀 테스트 |
@@ -314,6 +315,7 @@ bash scripts/refactor/verify_all.sh      # 게이트 + 스위트 전부
 | `test_review_marker_registered` | 위키 본문에 `⚠REVIEW-<식별자>` 마커를 달아 놓고 **승인 대기열 |
 | `test_stale_reopen` | 관리자가 닫아 둔 「원문신선도」 카드라도 **원문이 아직 낡아 있으면 다시 대기로 |
 | `test_fresh_rescan_on_deploy` | 고친 원문이 배포되면 서버가 **원문신선도 점검을 스스로 한 번** 돌리는지 확인한다. |
+| `test_mok_rescan_on_deploy` | 고친 원문이 배포되면 서버가 **원문결손 점검을 스스로 한 번** 돌리는지 확인한다. |
 | `test_review_card_view` | 관리자 「⚠수치검증」 카드를 사람이 **보고 판단할 수 있게** 만든 것들이 살아 있는지 확인한다. |
 | `test_mok_audit_scanner` | 「원문결손」 스캐너(조문 목 누락 · 고시 별표 누락)의 배선이 **살아 있는지** 확인한다. |
 | `test_add_other_law_refresh` | `add_other_law_article.js --refresh` 가 **raw 원문을 안전하게 갈아 끼우는지** |
@@ -355,6 +357,16 @@ bash scripts/refactor/verify_all.sh      # 게이트 + 스위트 전부
 | `test_promo_lite` | 공지 목록이 본문(사진 base64) 없이 가볍게 오고, 같은 목록을 두 번씩 받지 않는지 본다(2026-11-28). |
 | `test_survey_launch` | 설문 팝업은 이 기기에서 앱을 3번째 이상 켰을 때만 뜬다(2026-12-05)를 실제 Chromium 으로 index2.html 을 띄워 본다. |
 | `test_cctv_status` | CCTV 작동현황 점검(services/cctv_status.js)과 「안 나오는 CCTV = 금지 표시 마커」(ocean_cctv.js)를 고정한다(2026-12-06). |
+| `test_cctv_relay` | http CCTV 영상 중계(routes/cctv_relay.js)와 앱 쪽 되돌림(cctv4.js _showRelayNotice)을 본다(2026-12-09). |
+| `test_cctv_favcluster` | CCTV 「묶음 말풍선 + ★ 상시 표시 + 즐겨찾기만 보기」를 실제 브라우저로 확인한다. |
+| `test_map_font` | 설정 「글자 크기」(작게·보통·크게)가 해양종합정보 **지도 위 글자**에도 먹는지 실제 브라우저로 확인한다. |
+| `test_admin_tidy` | 통합 관리자 센터 정리(2026-12-07) 검사 — ①지운 화면 셋(장부·특보 수정·통보문 관찰의 AI 시험)이 다시 생기지 않았나 |
+| `test_report_admin_guard` | 제보·댓글 신고·차단 주소 가운데 **관리자만 쓰는 것**은 관리자 열쇠(X-Admin-Token) 없이는 안 되고, |
+| `test_admin_chat` | 「관리자와 대화」(routes/admin_chat.js) 서버가 정한 대로 도는지 본다 (2026-12-08 신설). |
+| `test_comment_admin_guard` | 댓글 주소(/api/comments…)에서 「관리자」는 관리자 열쇠(X-Admin-Token)가 맞을 때만인지 본다 (2026-12-08 — |
+| `test_survey_admin_guard` | 설문 관리자 주소 7개(만들기·고치기·지우기·마감·복제·응답 보기·CSV)가 관리자 열쇠(X-Admin-Token) 없이는 안 되는지 본다 |
+| `test_warn_zone_retry` | 특보구역 자료(/api/warn-zones · /api/warn-zones-sub) 받기가 실패해도, 스위치를 다시 누르지 않아도 |
+| `test_cctv_status_admin` | 관리자 → 점검 → 데이터 수집현황 → 「CCTV 작동현황」 하위 탭이 서버 점검 결과를 바르게 그리는지 본다(2026-12-07). |
 | `test_promo_images` | 공지 게시글 사진 따로 받기 검사 — 글은 사진을 「주소 + 가로·세로」로 바꿔 글자만 먼저 · 사진은 따로 · 고치기용 원본. |
 | `test_codex_bridge` | Codex 개발자 모드(services/codex_bridge.js)의 삼중 잠금·중계를 고정한다. |
 | `test_bulletin_ai` | 「AI 모델 설정」(종전 「AI 특보 분석」) 기능별 AI 순서(services/bulletin_ai.js — ① 특보 읽기·② 참고사항 해석·④ 연안 안전 브리핑)와 그 API·일감별 실행 위치를… |
@@ -367,6 +379,7 @@ bash scripts/refactor/verify_all.sh      # 게이트 + 스위트 전부
 | `test_ordin_fresh` | ★조례(자치법규)도 주간 원문 신선도 점검에 들어가 있는지를 고정한다. (3-78) |
 | `test_scan_fail_honest` | ★점검이 **하나도 확인하지 못했을 때** 「이상 없음」 으로 보이지 않는지를 고정한다. (3-80) |
 | `test_fresh_progress` | 관리자 「원문신선도」 방의 **「지금 점검」 진행 게이지**가 살아 있는지 확인한다. |
+| `test_admrul_fresh_plain_no` | 원문신선도 카드의 「발령번호」가 검색 응답의 강조 조각 덩어리로 찍히지 않게 고정한다. |
 | `test_collect_approved` | ★관리자가 승인한 개정은 **법령이든 행정규칙이든** 한 명령으로 받는다. (3-82) |
 | `test_mok_brief` | ★원문결손 방의 「📋 대기 전체 지시문」 (3-83) |
 | `test_mok_excerpt` | ★원문결손 점검이 **스스로 발췌라고 밝힌 파일**을 결함으로 세지 않는다. (3-85) |
@@ -451,6 +464,7 @@ bash scripts/refactor/verify_all.sh      # 게이트 + 스위트 전부
 | `test_regional_sea_summary` | 지방청 단기 전망 「해상 기상 요약」 검사 — 바다 항목 뽑기(규칙) · AI 답의 원문 대조(check) · 요약 흐름(없음/요약됨/원문 그대로) · |
 | `test_ai_compare_trial` | 「AI 비교 시험」(services/ai_compare_trial) · 관리자 창구(routes/bulletin_watch) · 화면 카드(client/js/admin/admin_bulletin_a… |
 | `test_bulletin_push` | 통보문 기준 푸시 묶기(services/bulletin_push) 검사 — 통보문 상태의 바뀜이 실제 앱 푸시와 같은 꼴(부모 해역 + 괄호 설명)로 묶이는가. |
+| `test_bulletin_push_child` | 통보문 기준 푸시 — 딸린 구역(평수구역·연안바다)만 바뀔 때의 발송과 해역 줄 괄호 검사(2026-12-09). |
 | `test_bulletin_live` | 통보문 기준 실행기(services/bulletin_live) · 기준 스위치(services/warning_source) · 그림자 MMIS(marine_warning_crawler) · 잠금 ·… |
 | `test_crawler_shadow` | MMIS 크롤러의 「그림자」 모드를 실제로 돌려 본다 — 통보문 기준일 때 MMIS 쪽이 사용자 푸시·위치기반 신호를 내지 않고, |
 | `test_regional_sea_ui` | 「지방기상청 단기 전망」 칸(2026-11-19 종전 「종합 예보」 칸 + 지방청 카드를 한 단계로)의 모양을 실제 Chromium 으로 index2.html 전체를 띄워 본다(2026-11-19 … |
@@ -469,6 +483,7 @@ bash scripts/refactor/verify_all.sh      # 게이트 + 스위트 전부
 | `test_news_admin` | 「뉴스·공지·어황」 관리자(2026-11-21 시안 8-1 A·8-2·8-3) 검사 — |
 | `test_news_hub_ui` | 「뉴스·공지·어황」 탭(2026-11-21)을 실제 Chromium 으로 index2.html 전체를 띄워 본다 — |
 | `test_news_admin` | 「뉴스·공지·어황」 관리자(2026-11-21 시안 8-1 A·8-2·8-3) 검사 — |
+| `test_back_trap_after_splash` | 웹(앱이 아닌 브라우저·홈 화면 앱)에서 뒤로가기를 가로채는 '함정 기록'을 첫 화면(#splash-screen)이 사라진 뒤에 쌓는지 |
 | `test_location_alert_exposure` | 위치기반 「노출 범위」(일반 공개/관리자만/모두 비노출) 검증 |
 | `test_inapp_update_flow` | 앱 안 업데이트(유연형) 화면 흐름 검증 |
 | `test_push_device_test` | 「직접 발송」의 "이 휴대폰에만 보내기(시험)" 검증 |
@@ -478,7 +493,9 @@ bash scripts/refactor/verify_all.sh      # 게이트 + 스위트 전부
 | `test_push_auto_path_check` | [임시] 「자동 푸시 경로 점검」이 실제 사용자에게 절대 가지 않는지 검증 |
 | `test_tidebed_time_fix` | TideBED 지점 시각(slctdDt) 날짜 바로잡기(services/tidebed_time_fix.js)와 표준항 원자료 섞임 거르기 |
 | `test_tide_ref_curves` | C 방식(services/tide_ref_curves.js — 기준항 1년치 곡선 × 재료로 앵커 곡선 만들기)을 고정한다. |
+| `test_synth_ref_curve` | 끼운 기준항 곡선(scripts/build_synth_ref_curve.js — TideBED 가 주지 않는 해의 대용 곡선)과 |
 | `test_tide_year_job` | 관리자 「조석」 탭 서버 장치(services/tide_year_job.js)를 고정한다 — 설계안 tide_year_job.design.md §5·§9 표의 행마다. |
+| `test_admin_menu_errlist` | 관리자 센터 4차 정리(2026-12-07)가 그대로 있는지 본다. |
 
 > 위 두 표는 **기계가 찍은 것**이다 — `verify_all.sh` 의 절 머리줄과 `SUITES` 배열,
 > 그리고 각 스위트 파일 머리 주석에서 그대로 뽑았다. 손으로 고치면 다음 실행에 사라진다.

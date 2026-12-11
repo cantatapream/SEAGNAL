@@ -219,14 +219,19 @@ const extend = W('제11-3호', '2026-11-14 17:00', { t1: '풍랑주의보 해제
         ok('고를 수 없는 조치·남의 관서 해역·지난 일시·열흘 넘는 일시는 거절', !dz.preview({ key: it.key, units: [KID], action: '지우기' }).ok && !dz.preview({ key: it.key, units: ['울산앞바다'], action: '예비취소' }).ok
             && !dz.preview({ key: it.key, units: [KID], action: '해제', timeMs: clock - 3600e3 }).ok && !dz.preview({ key: it.key, units: [KID], action: '해제', timeMs: clock + 11 * 86400e3 }).ok && !dz.preview({ key: it.key, units: [], action: '예비취소' }).ok);
         ok('걸리는 구역이 없는 결정은 반영할 수 없다(특보 없는 구역에 해제)', (() => { const p = dz.preview({ key: it.key, units: ['제주도동부앞바다'], action: '해제' }); return p.ok && !p.canApply && !dz.apply({ key: it.key, units: ['제주도동부앞바다'], action: '해제', sig: p.sig }).ok; })());
-        const band = dz.preview({ key: it.key, units: [KID], action: '해제예고', band: { date: '2026-11-16', name: '밤' } });
-        ok('시간대로 고르면 통보문과 같은 꼴 글자가 된다(「16일 밤(18시~24시)」) · 정확한 시각은 연·월·일·시·분', band.ok && band.decision.timeText === '16일 밤(18시~24시)' && dz.preview({ key: it.key, units: [KID], action: '해제예고', timeMs: K('2026-11-16 21:00') }).decision.timeText === '2026년 11월 16일 21시 00분', band.decision);
+        const band = dz.preview({ key: it.key, units: [KID], action: '해제예고', band: { date: '2026-11-16', name: '밤(21시~24시)' } });
+        ok('시간대로 고르면 통보문과 같은 꼴 글자가 된다(「16일 밤(21시~24시)」) · 정확한 시각은 연·월·일·시·분', band.ok && band.decision.timeText === '16일 밤(21시~24시)' && dz.preview({ key: it.key, units: [KID], action: '해제예고', timeMs: K('2026-11-16 21:00') }).decision.timeText === '2026년 11월 16일 21시 00분', band.decision);
 
         // 독립 검토(2026-12-01) 뒤 보강 — 일시 검사 · sig
         const eve = K('2026-11-15 22:00'), keep = clock; clock = eve;
         const bad = (band) => dz.preview({ key: it.key, units: [KID], action: '해제예고', band });
-        ok('이미 지난 시간대(밤 10시에 「오늘 새벽」「오늘 오후」)는 거절 · 없는 날짜(11-31 · 12-32)도 거절', !bad({ date: '2026-11-15', name: '새벽' }).ok && !bad({ date: '2026-11-15', name: '오후' }).ok && !bad({ date: '2026-11-31', name: '밤' }).ok && !bad({ date: '2026-12-32', name: '밤' }).ok, [bad({ date: '2026-11-15', name: '새벽' }).error, bad({ date: '2026-12-32', name: '밤' }).error]);
-        ok('아직 안 끝난 시간대(「오늘 밤」)는 일시 검사를 지난다(예비 구역이라 걸리지는 않는다)', (() => { const r = bad({ date: '2026-11-15', name: '밤' }); return r.ok && r.decision.timeText === '15일 밤(18시~24시)' && r.canApply === false; })());
+        ok('이미 지난 시간대(밤 10시에 「오늘 새벽」「오늘 늦은 오후」「오늘 저녁」)는 거절 · 없는 날짜(11-31 · 12-32)도 거절', !bad({ date: '2026-11-15', name: '새벽(03시~06시)' }).ok && !bad({ date: '2026-11-15', name: '늦은 오후(15시~18시)' }).ok && !bad({ date: '2026-11-15', name: '저녁(18시~21시)' }).ok && !bad({ date: '2026-11-31', name: '밤(21시~24시)' }).ok && !bad({ date: '2026-12-32', name: '밤(21시~24시)' }).ok, [bad({ date: '2026-11-15', name: '저녁(18시~21시)' }).error, bad({ date: '2026-12-32', name: '밤(21시~24시)' }).error]);
+        ok('아직 안 끝난 시간대(「오늘 밤」)는 일시 검사를 지난다(예비 구역이라 걸리지는 않는다)', (() => { const r = bad({ date: '2026-11-15', name: '밤(21시~24시)' }); return r.ok && r.decision.timeText === '15일 밤(21시~24시)' && r.canApply === false; })());
+        //   사용자 2026-12-11 「1, 2 권장대로」 — 시간대는 통보문 해제 예고와 같은 3시간 여덟 칸(종전 6시간 네 칸)
+        ok('시간대 여덟 칸 = 통보문 해제 예고 꼴 그대로(3시간) · 끝 시가 03·06·…·24', JSON.stringify(Object.entries(D.BANDS)) === JSON.stringify([['새벽(00시~03시)', 3], ['새벽(03시~06시)', 6], ['아침(06시~09시)', 9], ['오전(09시~12시)', 12], ['낮(12시~15시)', 15], ['늦은 오후(15시~18시)', 18], ['저녁(18시~21시)', 21], ['밤(21시~24시)', 24]]), D.BANDS);
+        ok('여덟 칸 모두 「D일 이름」 글자가 되고, 그 글자를 whenOf 가 날·시 범위·낱말로 읽는다', Object.keys(D.BANDS).every((name) => { const r = bad({ date: '2026-11-17', name }), w = r.ok && D.whenOf(r.decision.timeText); return r.ok && r.decision.timeText === '17일 ' + name && w && w.day === 17 && w.hours === (D.BANDS[name] - 3) + '-' + D.BANDS[name] && !!w.word; }), Object.keys(D.BANDS).map((name) => bad({ date: '2026-11-17', name }).decision));
+        ok('옛 이름(「밤」「오전」)·옛 6시간 꼴·목록 밖 이름(constructor · 빈 값)은 거절', ['밤', '오전', '새벽', '오후', '밤(18시~24시)', 'constructor', '__proto__', 'toString', '', null, undefined].every((name) => { const r = bad({ date: '2026-11-17', name }); return !r.ok && r.error === '날짜와 시간대를 고르세요.'; }), ['밤', 'constructor'].map((name) => bad({ date: '2026-11-17', name })));
+        ok('시간대가 끝난 바로 그 시각에는 거절 · 1분 전에는 받는다(21시에 「오늘 저녁(18시~21시)」)', (() => { const c0 = clock; clock = K('2026-11-15 21:00'); const at = bad({ date: '2026-11-15', name: '저녁(18시~21시)' }).ok; clock = K('2026-11-15 20:59'); const before = bad({ date: '2026-11-15', name: '저녁(18시~21시)' }).ok; clock = c0; return !at && before; })());
         clock = keep;
         const free = (t) => dz.preview({ key: it.key, units: [KID], action: '해제예고', timeText: t });
         ok('임의 글자(「내일 폭풍 예정」 · 줄바꿈 · 「99일 밤(18시~24시)」)는 거절 — 통보문 목록의 글자만 받는다', !free('내일 폭풍 예정').ok && !free('16일 밤\n\n[긴급] 전원 대피').ok && !free('99일 밤(18시~24시)').ok && free(dz.detail(it.key).times.find((x) => !x.ms).text).ok, free('내일 폭풍 예정'));
@@ -274,6 +279,85 @@ const extend = W('제11-3호', '2026-11-14 17:00', { t1: '풍랑주의보 해제
         bulletins = [issue]; clock = K('2026-11-14 14:30'); tick(dz);
         entries = [{ ok: true, code: issue.code, office: '제주청', rpt: '6', ho: '제11-1호', tmIn: issue.result.tmIn, inMs: K('2026-11-14 10:00') + 30e3, at: 'x', events: [ev({ 종류: '해제예고변경', 해역표현: U, 시간_후: '15일 오전(06시~12시)', 근거문장: `${U}의 풍랑주의보 해제 예고는 15일 오전(06시~12시)입니다 변경` })] }];
         ok('#21 규칙이 이미 반영한 건은 「이미 반영됨」(결정 대기·알림 대상이 아니다)', dz.items()[0].state === '이미 반영됨', dz.items()[0].state);
+        // 글자 꼴만 다른 같은 시간대 — 사용자 2026-12-08(부산청 제12-20호 화면): 「이미 앱 상에는 제대로 반영되어있는것 같은데 왜 내게 물아본거지?? 푸시알림으로 말이야.」 → 「수정해. 날짜 없이 적은 경우도 같이」
+        //   [내용] 칸은 「8일 새벽(03시~06시)」, 참고사항은 「8일 새벽(03~06시)」 — 종전에는 글자가 달라 「결정 대기」가 되고 관리자 푸시가 나갔다(고치기 전 코드로는 「종전:」 문항이 실패한다).
+        {
+            const save = entries;
+            const stateOf = (after, inAt) => { entries = [{ ok: true, code: issue.code, office: '제주청', rpt: '6', ho: '제11-1호', tmIn: issue.result.tmIn, inMs: K(inAt || '2026-11-14 10:00') + 30e3, at: 'x', events: [ev({ 종류: '해제예고연장', 해역표현: U, 시간_후: after, 근거문장: `당초 14일 밤으로 예고되었던 ${U}의 풍랑주의보 해제 예고를 ${after}으로 연장합니다.` })] }]; return dz.items()[0].state; };
+            ok('화면이 「15일 오전(06시~12시)」일 때 AI 가 「15일 오전(06~12시)」로 읽은 건은 「이미 반영됨」(종전: 결정 대기)', stateOf('15일 오전(06~12시)') === '이미 반영됨', stateOf('15일 오전(06~12시)'));
+            ok('날짜 없이 「내일 오전(06~12시)」(통보문 입력 14일) = 15일 → 「이미 반영됨」(종전: 결정 대기)', stateOf('내일 오전(06~12시)') === '이미 반영됨', stateOf('내일 오전(06~12시)'));
+            ok('「내일(15일) 오전」처럼 괄호 안에 날짜를 적고 시는 없는 꼴 → 「이미 반영됨」(종전: 결정 대기)', stateOf('내일(15일) 오전') === '이미 반영됨', stateOf('내일(15일) 오전'));
+            ok('시가 다르면 그대로 「결정 대기」 — 「15일 오전(09~12시)」', stateOf('15일 오전(09~12시)') === '결정 대기');
+            ok('날이 다르면 그대로 「결정 대기」 — 「모레 오전(06~12시)」 · 「16일 오전(06~12시)」', stateOf('모레 오전(06~12시)') === '결정 대기' && stateOf('16일 오전(06~12시)') === '결정 대기');
+            ok('정확한 시각(「15일 오전(11시)」)은 시간대와 같다고 보지 않는다 — 「결정 대기」', stateOf('15일 오전(11시)') === '결정 대기');
+            ok('검토: 입력 23:57(발표 00:00) 통보문이 날짜 없이 적은 「내일 오전(06~12시)」은 접지 않는다 — 「결정 대기」', stateOf('내일 오전(06~12시)', '2026-11-14 23:57') === '결정 대기', stateOf('내일 오전(06~12시)', '2026-11-14 23:57'));
+            ok('종전에 맞던 꼴은 그대로 — 「15일 오전(06시~12시)」 · 「15일 오전」', stateOf('15일 오전(06시~12시)') === '이미 반영됨' && stateOf('15일 오전') === '이미 반영됨');
+            // 관리자 푸시 — 「이미 반영됨」 건으로는 나가지 않는다
+            const f3 = path.join(dir, 'same.json'); fs.writeFileSync(f3, JSON.stringify({ records: [] })); const sentAdmin = [];
+            const mk3 = () => D.createDecide({ file: f3, now: () => clock, watch: { bulletins: () => bulletins }, ai: { entries: () => entries, candidates: () => [] }, status: Object.assign({}, S, { read: () => JSON.parse(fs.readFileSync(stFile, 'utf8')) }), adminPush: async (t, b2) => { sentAdmin.push(t + ' ' + b2); return { sent: 1, failed: 0 }; } });
+            const d3 = mk3(); await d3.notifyNew();   // 첫 회차는 기준선(있던 건은 알리지 않는다)
+            stateOf('15일 오전(06~12시)'); entries[0].ho = '제11-9호'; const nA = await d3.notifyNew();
+            ok('그런 건으로는 관리자 푸시가 나가지 않는다(종전: 「확인 필요」 푸시 1통)', nA.sent === 0 && sentAdmin.length === 0, [nA, sentAdmin]);
+            stateOf('15일 오전(09~12시)'); entries[0].ho = '제11-10호'; const nB = await d3.notifyNew();
+            ok('시가 다른 건은 종전대로 관리자 푸시가 나간다', nB.sent === 1 && sentAdmin.length === 1 && /제11-10호/.test(sentAdmin[0]), [nB, sentAdmin]);
+            // 화면 맨 위 비교 칸의 자료(detail().compare) — 사용자 2026-12-08: 「지금 앱상에는 어떻게 반영되어 있는지가 보여야 … 어떤 부분이 문제가 있다라고 나에게 이야기하는구나 라고 판단할 수 있잖아」
+            const cmpOf = (after) => { stateOf(after); const it2 = dz.items()[0]; return { st: it2.state, c: dz.detail(it2.key).compare }; };
+            const cS = cmpOf('15일 오전(06~12시)'), rowU = (c) => c.rows.find((r) => r.unit === U);
+            ok('비교: 통보문이 말하는 것 = 「해제 예정 → 15일 오전(06~12시)」 · 그 구역의 지금 앱 상태 글 · 같음', cS.c && cS.c.says === '해제 예정 → 15일 오전(06~12시)' && /해제 예정 15일 오전\(06시~12시\)/.test(rowU(cS.c).now) && rowU(cS.c).same === true, cS.c);
+            ok('비교: 같은 건은 판정 same — 건 상태 「이미 반영됨」과 늘 같이 간다', cS.c.verdict === 'same' && cS.st === '이미 반영됨', [cS.c.verdict, cS.st]);
+            const cD = cmpOf('15일 오전(09~12시)');
+            ok('비교: 시가 다른 건은 그 구역 다름 · 판정 diff — 건 상태 「결정 대기」', rowU(cD.c).same === false && cD.c.verdict === 'diff' && cD.st === '결정 대기', [cD.c, cD.st]);
+            { const save1 = entries; entries = [Object.assign({}, entries[0], { events: [ev({ 종류: '해제예고연장', 해역표현: '제주도동부앞바다', 시간_후: '15일 오전(06~12시)', 근거문장: '제주도동부앞바다의 풍랑주의보 해제 예고를 15일 오전(06~12시)으로 연장합니다' })] })]; const it1 = dz.items()[0], c1 = dz.detail(it1.key).compare;
+              ok('비교: 견줄 특보가 없는 구역(지금 특보 없음)은 same 이 null · 판정 none — 건 상태 「지나감」', it1.state === '지나감' && c1.verdict === 'none' && c1.rows.length === it1.units.length && c1.rows.length > 0 && c1.rows.every((r) => r.same === null && r.now === '특보 없음'), [it1.state, c1]); entries = save1; }
+            { const save2 = entries; entries = [Object.assign({}, entries[0], { events: [ev({ 종류: '해제예고연장', 해역표현: U, 시간_전: '14일 밤', 시간_후: '15일 오전(06~12시)', 근거문장: 'x' })] })]; const it3 = dz.items()[0];
+              ok('비교: 바뀌기 전 시각이 있으면 따로 싣는다(was) · 없으면 null', dz.detail(it3.key).compare.says === '해제 예정 → 15일 오전(06~12시)' && dz.detail(it3.key).compare.was === '14일 밤' && cS.c.was === null, dz.detail(it3.key).compare); entries = save2; }
+            { entries = [Object.assign({}, entries[0], { events: [ev({ 종류: '안내', 판정: '확인필요', 해역표현: U, 근거문장: 'y' })] })]; const it4 = dz.items()[0], c4 = dz.detail(it4.key).compare;
+              ok('비교: 자동 반영 종류가 아닌 건(참고)은 기계가 견주지 않는다 — unknown · 구역 전부 null', it4.state === '참고' && c4.verdict === 'unknown' && c4.rows.every((r) => r.same === null), [it4.state, c4]); }
+            entries = save;
+        }
+        // sameWhen — 날·시로 견준다
+        {
+            const W2 = D.sameWhen;
+            ok('실제 글자: 「8일 새벽(03시~06시)」 = 「8일 새벽(03~06시)」', W2('8일 새벽(03시~06시)', '8일 새벽(03~06시)', K('2026-12-08 00:01')) === true);
+            ok('실제 22개월 문장의 꼴: 「오늘 밤(21~24시)」 · 「내일(7일) 아침(06~09시)」 · 「11일 늦은 오후(15~18시)」', W2('31일 밤(21시~24시)', '오늘 밤(21~24시)', K('2026-03-31 16:00')) && W2('7일 아침(06시~09시)', '내일(7일) 아침(06~09시)', K('2026-03-06 22:00')) && W2('11일 늦은 오후(15시~18시)', '11일 늦은 오후(15~18시)', K('2026-03-10 22:00')));
+            ok('달이 넘어가는 「내일」 — 11월 30일 통보문의 「내일 새벽(03~06시)」 = 1일', W2('1일 새벽(03시~06시)', '내일 새벽(03~06시)', K('2026-11-30 16:00')) === true && W2('30일 새벽(03시~06시)', '내일 새벽(03~06시)', K('2026-11-30 16:00')) === false);
+            // 독립 검토(2026-12-08)가 재현한 것 — 고치기 전 코드로는 아래 「검토:」 문항이 실패한다
+            //   자정에 발표되는 통보문(입력 23:50~00:59)은 「오늘·내일」을 전날 기준으로도 당일 기준으로도 적는다(22개월 59회 가운데 입력 날 기준 34 · 아님 25) — 한쪽으로 세면 실제로 바뀐 것이 접힌다
+            ok('검토: 입력 23:57(발표 00:00) 통보문의 날짜 없는 「내일 새벽」은 어느 날과도 같다고 보지 않는다', W2('8일 새벽(03시~06시)', '내일 새벽(03~06시)', K('2026-12-07 23:57')) === false && W2('9일 새벽(03시~06시)', '내일 새벽(03~06시)', K('2026-12-07 23:57')) === false);
+            ok('검토: 입력 00:01 · 00:30 통보문의 날짜 없는 「내일 새벽」도 같다고 보지 않는다', [W2('29일 새벽(03시~06시)', '내일 새벽(03~06시)', K('2025-11-29 00:01')), W2('30일 새벽(03시~06시)', '내일 새벽(03~06시)', K('2025-11-29 00:01')), W2('29일 새벽(03시~06시)', '내일 새벽(03~06시)', K('2025-11-29 00:30')), W2('30일 새벽(03시~06시)', '내일 새벽(03~06시)', K('2025-11-29 00:59'))].every((x) => x === false));
+            ok('그 시간대여도 숫자 날짜가 적혀 있으면 그대로 견준다 — 「내일(29일) 새벽(03~06시)」', W2('29일 새벽(03시~06시)', '내일(29일) 새벽(03~06시)', K('2025-11-29 00:01')) === true && W2('29일 새벽(03시~06시)', '내일(30일) 새벽(03~06시)', K('2025-11-29 00:01')) === false && W2('8일 새벽(03시~06시)', '8일 새벽(03~06시)', K('2026-12-07 23:57')) === true);
+            ok('그 밖 시간(23:49 · 01:00)의 「오늘·내일」은 입력 날로 센다', W2('8일 새벽(03시~06시)', '내일 새벽(03~06시)', K('2026-12-07 23:49')) === true && W2('8일 새벽(03시~06시)', '오늘 새벽(03~06시)', K('2026-12-08 01:00')) === true && W2('29일 새벽(03시~06시)', '내일 새벽(03~06시)', K('2025-11-29 04:00')) === false && W2('30일 새벽(03시~06시)', '내일 새벽(03~06시)', K('2025-11-29 04:00')) === true);
+            ok('검토: 뜻을 바꾸는 꼬리말(이후 · 이전 · 부터 · 까지 · 늦게 · 경)이 붙으면 같다고 보지 않는다', ['8일 새벽 이후', '8일 새벽 이전', '8일 새벽(03~06시) 이후', '8일 새벽부터', '8일 새벽까지', '8일 새벽 늦게', '8일 새벽(03~06시)경'].map((t) => W2('8일 새벽(03시~06시)', t, K('2026-12-07 16:00'))).every((x) => x === false));
+            ok('검토: 날이 둘인 글 — 「8일 밤(21~24시)에서 9일」 · 「내일부터 모레까지 …」 · 「오늘 밤(21~24시)부터 내일(8일)」', [W2('8일 밤(21시~24시)', '8일 밤(21~24시)에서 9일', K('2026-12-07 16:00')), W2('8일 새벽(03시~06시)', '내일부터 모레까지 새벽(03~06시)', K('2026-12-07 16:00')), W2('8일 밤(21시~24시)', '오늘 밤(21~24시)부터 내일(8일)', K('2026-12-07 16:00')), W2('8일 밤(21시~24시)', '8일 9일 밤(21~24시)', K('2026-12-07 16:00'))].every((x) => x === false));
+            ok('시간대 낱말이 둘 · 시 범위가 둘인 글 — 「8일 새벽에서 오전」 · 「8일 새벽(03~06시)(06~09시)」', W2('8일 새벽(03시~06시)', '8일 새벽에서 오전', K('2026-12-07 16:00')) === false && W2('8일 새벽(03시~06시)', '8일 새벽오전', K('2026-12-07 16:00')) === false && W2('8일 새벽(03시~06시)', '8일 새벽(03~06시)(06~09시)', K('2026-12-07 16:00')) === false && W2('8일 새벽(03시~06시)', '8일 (03~06시)(03~06시)', K('2026-12-07 16:00')) === false);
+            ok('검토: 달이 적힌 글 · 시:분 꼴 · 끝에 「시」가 없는 범위는 같다고 보지 않는다', [W2('8일 새벽(03시~06시)', '1월 8일 새벽(03~06시)', K('2026-12-07 16:00')), W2('8일 오후(12시~18시)', '8일 오후 15:00', K('2026-12-07 16:00')), W2('8일 새벽(03시~06시)', '8일 새벽(03~06)', K('2026-12-07 16:00'))].every((x) => x === false));
+            // 날에 달·요일이 붙은 글(사용자 2026-12-11 「추천대로 하자」 — design §11.11): 그 통보문 무렵의 실제 달력과 맞을 때만 읽는다. 고치기 전 코드로는 아래 「달·요일:」 첫 세 문항이 실패한다
+            ok('달·요일: 3년 치에서 헛알림이 된 실제 글자 여섯 꼴 — 앱과 같은 시각이면 같다', [
+                W2('30일 늦은 오후(15시~18시)', '11월 30일 늦은 오후', K('2024-11-28 22:06')), W2('30일 늦은 오후(15시~18시)', '11월 30일 늦은 오후', K('2024-11-30 00:03')), W2('11일 밤(21시~24시)', '1월 11일 밤', K('2026-01-11 04:03')),
+                W2('7일 오전(09시~12시)', '7일(목) 오전(09~12시)', K('2024-11-05 16:01')), W2('7일 오전(09시~12시)', '7일(목) 오전', K('2024-11-05 16:01')),
+                W2('1일 오전(09시~12시)', '그글피(8월 1일) 오전', K('2025-07-28 16:01')), W2('1일 밤(21시~24시)', '모레(12월 1일) 밤', K('2026-11-29 21:58')),
+            ].every((x) => x === true));
+            ok('달·요일: 달과 요일이 함께 붙어도 둘 다 맞으면 읽는다 — 「11월 30일(토) 밤(21~24시)」 · 해가 넘어가는 「1월 1일 새벽」', W2('30일 밤(21시~24시)', '11월 30일(토) 밤(21~24시)', K('2024-11-29 16:00')) === true && W2('1일 새벽(03시~06시)', '1월 1일 새벽(03~06시)', K('2026-12-31 16:00')) === true);
+            ok('달·요일: whenOf 가 읽은 값 — 날·시 범위·낱말만 남는다', JSON.stringify(D.whenOf('7일(목) 오전(09~12시)', K('2024-11-05 16:01'))) === JSON.stringify({ day: 7, hours: '9-12', word: '오전' }) && JSON.stringify(D.whenOf('11월 30일 늦은 오후', K('2024-11-28 22:06'))) === JSON.stringify({ day: 30, hours: null, word: '늦은오후' }));
+            ok('달·요일: 달이 달력과 안 맞으면 같다고 보지 않는다 — 11월 말의 「10월 30일」 · 12월 7일의 「1월 8일」 · 12월 20일의 「11월 8일」', [W2('30일 늦은 오후(15시~18시)', '10월 30일 늦은 오후', K('2024-11-28 22:06')), W2('8일 새벽(03시~06시)', '1월 8일 새벽(03~06시)', K('2026-12-07 16:00')), W2('8일 새벽(03시~06시)', '11월 8일 새벽(03~06시)', K('2026-12-20 10:00'))].every((x) => x === false));
+            ok('달·요일: 요일이 달력과 안 맞으면 같다고 보지 않는다 — 2024-11-07 은 목요일', W2('7일 오전(09시~12시)', '7일(금) 오전(09~12시)', K('2024-11-05 16:01')) === false && W2('30일 밤(21시~24시)', '11월 30일(일) 밤(21~24시)', K('2024-11-29 16:00')) === false);
+            ok('달·요일: 통보문 입력 시각을 모르면 확인할 수 없으니 같다고 보지 않는다 · 화면 쪽 글자에 달·요일이 있으면(입력 시각 없이 읽는다) 같다고 보지 않는다', W2('30일 늦은 오후(15시~18시)', '11월 30일 늦은 오후', 0) === false && W2('7일(목) 오전(09시~12시)', '7일 오전(09~12시)', K('2024-11-05 16:01')) === false && D.whenOf('7일(목) 오전') === null);
+            ok('달·요일: 달이 붙어도 시·낱말이 다르면 다르다 — 「오후」 ≠ 「늦은 오후」는 그대로(사용자 결정: 고치지 않는다)', W2('30일 늦은 오후(15시~18시)', '11월 30일 오후', K('2024-11-28 22:06')) === false && W2('30일 늦은 오후(15시~18시)', '11월 30일 늦은 오후(12~18시)', K('2024-11-28 22:06')) === false && W2('15일 늦은 오후(15시~18시)', '15일 오후', K('2026-07-11 09:38')) === false);
+            ok('달·요일: 그 밖의 글자는 여전히 남는다 — 날에 안 붙은 달 · 달이 둘 · 정확한 시각 · 꼬리말', [W2('30일 밤(21시~24시)', '11월 밤(21~24시) 30일', K('2024-11-29 16:00')), W2('30일 밤(21시~24시)', '11월 30일 밤에서 12월 30일', K('2024-11-29 16:00')), W2('30일 밤(21시~24시)', '30일(11월) 밤', K('2024-11-29 16:00')), W2('5일 오후(12시~18시)', '12월 5일(토) 오후(15시)', K('2026-12-05 10:00')), W2('7일 오전(09시~12시)', '7일(목) 오전 이후', K('2024-11-05 16:01'))].every((x) => x === false));
+            // 독립 검토(2026-12-11)가 재현한 것 — 검토 전 코드로는 아래 「검토(달·요일):」 세 문항이 실패한다
+            ok('검토(달·요일): 오늘·내일·모레가 그 날짜와 어긋나면 같다고 보지 않는다 — 「내일 11월 9일(토)」(내일은 10월 17일) · 「모레(11월 30일(일))」(모레는 5일) · 「모레(2일(월))」(모레는 23일)', [W2('9일 새벽(03시~06시)', '내일 11월 9일(토) 새벽', K('2024-10-16 03:57')), W2('30일 밤(21시~24시)', '모레(11월 30일(일)) 밤(21~24시)', K('2025-11-03 01:26')), W2('2일 새벽(03시~06시)', '모레(2일(월)) 새벽(03시~06시)', K('2023-09-21 04:30'))].every((x) => x === false));
+            ok('검토(달·요일): 달 앞에 숫자가 더 붙은 글은 건드리지 않는다 — 「012월9일」「112월9일」', [W2('9일 새벽(03시~06시)', '012월9일새벽', K('2026-12-08 12:00')), W2('9일 새벽(03시~06시)', '0 12월 9일새벽', K('2026-12-08 12:00')), W2('9일 새벽(03시~06시)', '112월9일새벽', K('2026-12-08 12:00'))].every((x) => x === false));
+            ok('검토(달·요일): 이미 지난 날짜는 맞는 달력 날로 치지 않는다 — 12월 2일 통보문의 「12월 1일 새벽」 · 같은 날은 읽는다(00:03 통보문의 「11월 30일」)', W2('1일 새벽(03시~06시)', '12월 1일 새벽', K('2026-12-02 10:00')) === false && W2('30일 늦은 오후(15시~18시)', '11월 30일 늦은 오후', K('2024-11-30 00:03')) === true);
+            ok('달·요일: 없는 날짜 · 윤년 — 「4월 31일」은 읽지 않는다 · 「2월 29일」은 윤년(2028)에만 읽는다', W2('31일 밤(21시~24시)', '4월 31일 밤', K('2026-04-25 10:00')) === false && W2('29일 밤(21시~24시)', '2월 29일 밤', K('2027-02-20 10:00')) === false && W2('29일 밤(21시~24시)', '2월 29일 밤', K('2028-02-20 10:00')) === true);
+            ok('달·요일: 자정 무렵 통보문 — 숫자 날짜에 붙은 달은 읽는다 · 발표 날 기준으로 적은 「내일(12월 1일)」(입력 11월 29일 23:57)은 같다고 보지 않는다', W2('30일 밤(21시~24시)', '11월 30일 밤', K('2026-11-29 23:57')) === true && W2('1일 밤(21시~24시)', '내일(12월 1일) 밤', K('2026-11-29 23:57')) === false && W2('1일 밤(21시~24시)', '내일(12월 1일) 밤', K('2026-11-30 16:00')) === true);
+            ok('날만 적은 글(시도 시간대 낱말도 없음)은 같다고 보지 않는다 — 「내일(20일)」', W2('20일 밤(18시~24시)', '내일(20일)', K('2026-12-19 16:00')) === false && W2('20일', '20일', K('2026-12-19 16:00')) === false);
+            ok('시간대 낱말만 적은 꼴 — 「오늘 밤」 = 14일 밤 · 「15일 늦은 오후」 ≠ 「15일 오후(12시~18시)」', W2('14일 밤(18시~24시)', '오늘 밤', K('2026-11-14 10:00')) === true && W2('15일 오후(12시~18시)', '15일 늦은 오후', K('2026-11-14 10:00')) === false && W2('15일 늦은 오후(15시~18시)', '15일 늦은 오후', K('2026-11-14 10:00')) === true);
+            ok('「(21~00시)」의 0시는 24시로 본다', W2('8일 밤(21시~24시)', '8일 밤(21~00시)', K('2026-12-07 16:00')) === true);
+            ok('같다고 보지 않는 것: 날이 둘 · 정확한 시각 · 화면 쪽에 시 범위가 없음 · 빈 글자 · 날을 모름', [
+                W2('27일 오전(09시~12시)', '27일 오전과 28일 오후', K('2025-12-26 22:00')), W2('5일 오후(12시~18시)', '오늘(12월 5일) 오후(15시)', K('2026-12-05 10:00')), W2('8일 03시', '8일 새벽(03~06시)', K('2026-12-07 22:00')),
+                W2('2026년 12월 8일 03시 00분', '8일 새벽(03~06시)', K('2026-12-07 22:00')), W2('8일 새벽(03시~06시)', '', K('2026-12-07 22:00')), W2('', '8일 새벽(03~06시)', K('2026-12-07 22:00')), W2('8일 새벽(03시~06시)', '새벽(03~06시)', K('2026-12-07 22:00')), W2('8일 새벽(03시~06시)', '내일 새벽(03~06시)', 0),
+            ].every((x) => x === false));
+        }
         ok('목록 머리: 마지막 해석 시각 · 읽은 수 · 실패 목록 · 통보문 수신이 멈췄는지', (() => { const h = dz.head(); return h.aiRead === 1 && Array.isArray(h.aiFailed) && h.stale === false; })(), dz.head());
         // #20 결정 파일이 깨지면 「결정 없음」으로 넘어가지 않는다
         fs.writeFileSync(file, '{깨진');
@@ -281,6 +365,175 @@ const extend = W('제11-3호', '2026-11-14 17:00', { t1: '풍랑주의보 해제
         ok('#20 결정 파일을 못 읽으면 던진다(결정 없음으로 계산하지 않는다)', threw);
         fs.writeFileSync(file, '{"records":"x"}'); threw = false; try { dz.active(clock); } catch (e) { threw = true; }
         ok('#20 꼴이 깨진 결정 파일도 던진다', threw);
+    }
+
+    console.log('E2. 한 문장에 해역마다 다른 시각 — 건마다 자기 구역만 자기 시각과 견준다(2026-12-10 대구청 제12-31호)');
+    //   사용자 2026-12-10: 「통보문 하나 안에 참고사항으로 3개가 들어가 있거든. … 지금 각각 연장하겠다고 나왔거든」
+    //   통보문 [내용] 칸에는 (1)(2)(3) 항목별 해제 예고가 있어 앱은 세 해역 모두 통보문대로였다. AI 도 사건 셋으로 제대로 나눴다(셋 다 검사 통과).
+    //   그런데 건마다 「문장에 나온 해역 전부」를 자기 시각 하나와 견줘 셋 다 「결정 대기」 → 「⚠ 통보문 확인 필요」가 나갔다(고치기 전 코드로는 ★ 문항이 실패한다).
+    {
+        const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bad2-')), file = path.join(dir, 'd.json'), stFile = path.join(dir, 'st.json');
+        const A = '경북북부앞바다', B = '동해남부북쪽안쪽먼바다', C = '동해남부북쪽바깥먼바다', AK = A + '중연안바다';
+        const TA = '11일 오전(09시~12시)', TB = '12일 늦은 오후(15시~18시)', TC = '12일 밤(21시~24시)';
+        const DG = (ho, tmIn, o) => Object.assign(W(ho, tmIn, o), { code: 'DG' + ho, office: '대구청' });
+        const first = DG('제12-28호', '2026-12-09 10:00', { t1: '풍랑주의보 발표', t2: `(1) 풍랑주의보 발표 : 동해남부앞바다(${A}), ${B}, ${C}`, t3: '(1) 풍랑주의보 발표 : 2026년 12월 09일 12시 00분', t4: '(1) 풍랑주의보 발표\n  o 해제 예고: 10일 밤(21시~24시)' });
+        const SENT = `o 오늘(10일) 밤으로 예고되었던 ${A}의 풍랑주의보 해제 예고를 ${TA}, ${B}의 풍랑주의보 해제 예고를 ${TB}, ${C}의 풍랑주의보 해제 예고를 ${TC}으로 연장합니다.`;
+        const ext = DG('제12-31호', '2026-12-10 16:00', { t1: '풍랑주의보 해제예고연장', t2: `(1) 풍랑주의보 연장 : 동해남부앞바다(${A})\n(2) 풍랑주의보 연장 : ${B}\n(3) 풍랑주의보 연장 : ${C}`,
+            t3: '(1) 풍랑주의보 연장 : 2026년 12월 10일 16시 00분\n(2) 풍랑주의보 연장 : 2026년 12월 10일 16시 00분\n(3) 풍랑주의보 연장 : 2026년 12월 10일 16시 00분',
+            t4: `(1) 풍랑주의보 연장\n  o 해제 예고: ${TA}\n(2) 풍랑주의보 연장\n  o 해제 예고: ${TB}\n(3) 풍랑주의보 연장\n  o 해제 예고: ${TC}`, other: SENT });
+        const bulletins = [first, ext], clock = K('2026-12-10 16:10'), inMs = K('2026-12-10 16:00') + 30e3;
+        const ev = (zone, after, o) => Object.assign({ 종류: '해제예고연장', 해역표현: zone, zones: zone ? [zone] : [], 시간_전: '오늘(10일) 밤', 시간_후: after, 근거문장: SENT.slice(2), 판정: '후보', 까닭: '검사 통과' }, o);
+        const three = () => [ev(A, TA), ev(B, TB), ev(C, TC)];
+        let events = three(), ho = '제12-31호';
+        const pushed = [];
+        const dz = D.createDecide({ file, now: () => clock, watch: { bulletins: () => bulletins }, ai: { entries: () => [{ ok: true, code: ext.code, office: '대구청', rpt: '6', ho, tmIn: ext.result.tmIn, inMs, at: 'x', events }], candidates: () => [] },
+            status: Object.assign({}, S, { read: () => JSON.parse(fs.readFileSync(stFile, 'utf8')) }), adminPush: async (t, b) => { pushed.push(t + ' ' + b); return { sent: 1, failed: 0 }; } });
+        const base = S.compute(bulletins, clock);
+        const put = (zones, more) => fs.writeFileSync(stFile, JSON.stringify(Object.assign({ zones, trails: base.trails, adminApplied: [], listsOkMs: clock, updatedAt: new Date(clock).toISOString() }, more)));
+        const alter = (u, clr) => { const z = JSON.parse(JSON.stringify(base.zones)); z[u].clr = clr; return z; };
+        put(base.zones);
+        ok('바탕: 앱(통보문 기준 상태)은 세 해역 모두 통보문대로 — 해역마다 해제 예정이 다르다', base.zones[A].clr === TA && base.zones[AK].clr === TA && base.zones[B].clr === TB && base.zones[C].clr === TC, [A, AK, B, C].map((u) => base.zones[u] && base.zones[u].clr));
+        const by = (zone) => dz.items().find((x) => x.해역표현 === zone);
+        const eq = (got, want) => JSON.stringify(got.slice().sort()) === JSON.stringify(want.slice().sort());   // 순서는 보지 않는다(관서 해역 목록 순서를 따른다)
+        let its = dz.items();
+        ok('★세 건 모두 「이미 반영됨」(종전: 셋 다 「결정 대기」)', its.length === 3 && its.every((x) => x.state === '이미 반영됨'), its.map((x) => x.해역표현 + '=' + x.state));
+        ok('건마다 다른 건이 맡은 구역을 others 로 뺀다 — 자기 구역(딸린 구역 포함)은 남는다', eq(by(A).others, [B, C]) && eq(by(B).others, [A, AK, C]) && eq(by(A).suggest, [A, AK]), [by(A).others, by(B).others, by(A).suggest]);
+        ok('관리자가 고를 수 있는 구역(units)은 줄이지 않는다 — 문장에 나온 해역 전부', [A, AK, B, C].every((u) => by(A).units.includes(u)) && by(A).units.length === 4, by(A).units);
+        await dz.notifyNew();   // 첫 회차 = 기준선
+        ho = '제12-32호'; const n1 = await dz.notifyNew();
+        ok('★그런 통보문으로는 관리자 푸시가 나가지 않는다(종전: 「확인 필요」 3통)', n1.sent === 0 && pushed.length === 0, [n1, pushed]);
+        ho = '제12-31호';
+        const cmp = dz.detail(by(A).key).compare, row = (u) => cmp.rows.find((r) => r.unit === u);
+        ok('화면 비교 칸: 자기 구역은 같음 · 다른 건의 구역은 견주지 않고 other 표시 · 판정 same', cmp.verdict === 'same' && row(A).same === true && row(AK).same === true && row(B).same === null && row(B).other === true && row(C).other === true && !('other' in row(A)), cmp);
+
+        // 맡은 구역이 실제로 다르면 — 그 건만 알린다
+        put(alter(B, '10일 밤(21시~24시)'));
+        its = dz.items();
+        ok('맡은 구역의 앱 시각이 통보문과 실제로 다르면 그 건만 「결정 대기」(나머지 둘은 「이미 반영됨」)', by(B).state === '결정 대기' && by(A).state === '이미 반영됨' && by(C).state === '이미 반영됨', its.map((x) => x.해역표현 + '=' + x.state));
+        ho = '제12-33호'; pushed.length = 0; const n2 = await dz.notifyNew(); ho = '제12-31호';
+        ok('그때 관리자 푸시는 그 건 하나(종전: 3통)', n2.sent === 1 && pushed.length === 1, [n2, pushed]);
+        ok('비교 칸 판정도 그 건은 diff', dz.detail(by(B).key).compare.verdict === 'diff' && dz.detail(by(A).key).compare.verdict === 'same');
+        put(alter(AK, '10일 밤(21시~24시)'));
+        ok('자기 큰 해역에 딸린 구역만 달라도 그 건은 「결정 대기」', by(A).state === '결정 대기' && by(B).state === '이미 반영됨', dz.items().map((x) => x.해역표현 + '=' + x.state));
+        put(base.zones);
+
+        // 넘기지 않는 경우 — 종전대로 전부 견준다(조용히 사라지지 않게)
+        events = [ev(A, TA), ev('', TB, { 해역표현: '먼바다', 판정: '확인필요', 까닭: '해역 표현을 규칙이 펼치지 못했다' })];
+        ok('다른 사건이 구역을 못 풀었으면 넘기지 않는다 — 이 건이 종전대로 그 구역도 견준다(「결정 대기」)', by(A).state === '결정 대기' && by(A).others.length === 0, [by(A).state, by(A).others]);
+        ok('자기 구역을 못 푼 건은 종전대로 문장의 해역 전부를 견준다(「결정 대기」 · others 없음)', by('먼바다').state === '결정 대기' && by('먼바다').others.length === 0 && by('먼바다').suggest.length === 0, [by('먼바다').state, by('먼바다').others]);
+        // 독립 검토 2026-12-10 재현: AI 가 B 사건을 빠뜨리고 TA 사건에 B 를 잘못 붙였는데(검사에서 떨어진 구역 판독) 앱의 B 가 우연히 TA → 종전 판(확인필요도 구역을 맡음)에서는 두 건 모두 「이미 반영됨」·알림 0
+        events = [ev(A, TA, { 판정: '확인필요', 까닭: '구역은 정했으나 다른 검사에 걸림', 구역판독: { 결과: '구역은 정했으나 다른 검사에 걸림', units: [A, AK, B] } }), ev(C, TC)];
+        put(alter(B, TA));
+        ok('★「확인필요」 사건은 구역을 맡지 않는다 — 검사에서 떨어진 구역 판독이 다른 건의 견주기를 끄지 못한다(그 구역은 다른 건이 종전대로 견줘 「결정 대기」)', by(C).state === '결정 대기' && eq(by(C).others, []) && eq(by(A).others, [C]), dz.items().map((x) => [x.해역표현, x.others, x.state]));
+        events = [ev(A, TA, { 판정: '확인필요', 까닭: '바뀐 해제 시각이 시각 꼴이 아니다' }), ev(C, TC)];
+        ok('규칙이 구역을 푼 「확인필요」 사건도 맡지 않는다', eq(by(C).others, []) && by(C).state === '결정 대기', [by(C).others, by(C).state]);
+        events = [ev(A, TA, { 구역판독: { 결과: 'AI 가 모르겠다고 함', units: [A, AK, B] } }), ev(C, TC)];
+        ok('「후보」라도 통과하지 못한 구역 판독의 구역은 맡지 않는다 — 규칙이 푼 구역만', eq(by(C).others, [A, AK]) && by(C).state === '결정 대기', [by(C).others, by(C).state]);
+        put(base.zones);
+        events = [ev(A, TA), ev(B, null, { 종류: '안내', 판정: '참고', 까닭: '자동으로 덧씌우지 않는 종류(기록만)' }), ev(C, TC)];
+        ok('자동 반영 종류가 아닌 사건(참고)은 구역을 맡지 않는다 — 이 건이 그 구역도 견준다', eq(by(A).others, [C]) && by(A).state === '결정 대기', [by(A).others, by(A).state]);
+        events = [ev(A, TA), ev(B, null, { 종류: '예비취소', 시간_전: null }), ev(C, TC)];
+        ok('견주는 것이 다른 종류(예비취소)는 해제 예정을 견주는 건의 구역을 가져가지 않는다', eq(by(A).others, [C]) && by(A).state === '결정 대기', [by(A).others, by(A).state]);
+        events = [ev(A, TA, { zones: [A, B] }), ev(B, TB), ev(C, TC)];
+        ok('두 건이 함께 맡은 구역은 둘 다 견준다 — 이 건 시각과 다르면 「결정 대기」', eq(by(A).others, [C]) && by(A).state === '결정 대기' && by(B).state === '이미 반영됨', [by(A).others, by(A).state, by(B).state]);
+
+        // 이미 덧씌워져 건이 되지 않는 사건 — 실제로 덧씌워진 구역만 넘긴다
+        events = [ev(A, TA), ev(B, TB, { zones: [B, C], 해역표현: `${B}, ${C}` })];
+        put(alter(C, TB), { aiApplied: [{ office: '대구청', ho: '제12-31호', unit: B, 종류: '해제예고연장', what: '해제 예고 → ' + TB }] });
+        its = dz.items();
+        ok('덧씌워진 사건은 건이 아니다 · 덧씌워진 구역만 넘기고, 덧씌워지지 않은 구역은 이 건이 종전대로 견준다', its.length === 1 && eq(its[0].others, [B]) && its[0].state === '결정 대기', its.map((x) => [x.해역표현, x.others, x.state]));
+        put(alter(C, TB), { aiApplied: [B, C].map((u) => ({ office: '대구청', ho: '제12-31호', unit: u, 종류: '해제예고연장', what: '해제 예고 → ' + TB })) });
+        its = dz.items();
+        ok('둘 다 덧씌워졌으면 둘 다 넘긴다 — 이 건은 자기 구역만 보고 「이미 반영됨」', its.length === 1 && eq(its[0].others, [B, C]) && its[0].state === '이미 반영됨', its.map((x) => [x.해역표현, x.others, x.state]));
+        put(base.zones);
+
+        // 사건이 하나뿐인 통보문은 종전과 같다
+        events = [ev(A, TA)];
+        ok('사건이 하나뿐이면 종전대로 문장의 해역 전부를 견준다(others 없음 → 「결정 대기」)', by(A).others.length === 0 && by(A).state === '결정 대기', [by(A).others, by(A).state]);
+    }
+
+    console.log('E3. 정확한 시각끼리 견주기 · 묶음 이름 문장은 자기 구역만 (사용자 2026-12-11 강원청 제12-30호 「이거 제대로 반영된건가?」)');
+    {
+        const at = K('2026-12-11 11:02') + 30e3, T = (s) => K(s);
+        ok('exactMs: 「오늘(11일) 13시」 = 12월 11일 13:00', D.exactMs('오늘(11일) 13시', at) === T('2026-12-11 13:00'), D.exactMs('오늘(11일) 13시', at));
+        ok('exactMs: 날짜 없는 「13시」「13시 10분」은 입력 뒤 가장 가까운 그 시각', D.exactMs('13시', at) === T('2026-12-11 13:00') && D.exactMs('13시 10분', at) === T('2026-12-11 13:10'), [D.exactMs('13시', at), D.exactMs('13시 10분', at)]);
+        ok('exactMs: 입력 몇 분 앞의 시각(「11시」 — 11:02 입력)은 그날 11:00 · 1시간보다 더 앞(「10시」)이면 다음 날', D.exactMs('11시', at) === T('2026-12-11 11:00') && D.exactMs('10시', at) === T('2026-12-12 10:00'), [D.exactMs('11시', at), D.exactMs('10시', at)]);
+        ok('exactMs: 「11일 13시」「12월 11일(금) 13시 00분」「내일 03시」「내일(12일) 03시 30분」', D.exactMs('11일 13시', at) === T('2026-12-11 13:00') && D.exactMs('12월 11일(금) 13시 00분', at) === T('2026-12-11 13:00') && D.exactMs('내일 03시', at) === T('2026-12-12 03:00') && D.exactMs('내일(12일) 03시 30분', at) === T('2026-12-12 03:30'));
+        ok('exactMs: 숫자 날짜는 입력 하루 앞 ~ 열흘 뒤에서만 찾는다(「10일 23시 50분」 — 00:05 입력 → 어제 · 달이 넘어가는 「1일 06시」 · 범위 밖 「25일 06시」는 null · 달이 안 맞으면 null)',
+            D.exactMs('10일 23시 50분', K('2026-12-11 00:05')) === T('2026-12-10 23:50') && D.exactMs('1일 06시', K('2026-12-31 20:00')) === T('2027-01-01 06:00') && D.exactMs('25일 06시', at) === null && D.exactMs('11월 11일 13시', at) === null);
+        ok('exactMs: 자정 무렵(23:50~00:59) 입력의 날짜 없는 「오늘·내일」은 null — 숫자 날짜가 있으면 읽는다', D.exactMs('오늘 01시', K('2026-12-11 00:10')) === null && D.exactMs('내일 01시', K('2026-12-11 23:55')) === null && D.exactMs('오늘(11일) 01시', K('2026-12-11 00:10')) === T('2026-12-11 01:00'));
+        ok('exactMs: 정확한 시각만 있는 글자가 아니면 null(시간대 · 꼬리말 · 범위 · 틀린 수 · 빈 것 · 입력 시각 없음)', ['11일 밤', '오늘(11일) 밤(21시~24시)', '13시경', '13시부터', '13~15시', '13:00', '25시', '13시 70분', '', null, '오늘(11일)'].every((x) => D.exactMs(x, at) === null) && D.exactMs('13시', 0) === null,
+            ['11일 밤', '13시경', '13시부터', '13~15시', '13:00', '25시', '13시 70분'].map((x) => D.exactMs(x, at)));
+
+        const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bad3-')), file = path.join(dir, 'd.json'), stFile = path.join(dir, 'st.json');
+        const F = ['강원북부앞바다', '강원중부앞바다', '강원남부앞바다'], FAR = ['동해중부안쪽먼바다', '동해중부바깥먼바다'];
+        const GW = (ho, tmIn, o) => Object.assign(W(ho, tmIn, o), { code: 'GW' + ho, office: '강원청' });
+        const first = GW('제12-28호', '2026-12-10 10:00', { t1: '풍랑주의보 발표', t2: `(1) 풍랑주의보 발표 : 동해중부앞바다(${F.join(', ')}), ${FAR.join(', ')}`, t3: '(1) 풍랑주의보 발표 : 2026년 12월 10일 12시 00분', t4: '(1) 풍랑주의보 발표\n  o 해제 예고: 12일 밤(21시~24시)' });
+        const SENT = 'o 동해중부앞바다의 풍랑특보는 오늘(11일) 13시에 해제되겠으나, 당분간 물결이 높게 일겠으니 유의하기 바랍니다.';
+        const rel = GW('제12-30호', '2026-12-11 11:02', { t1: '풍랑주의보 해제', t2: `(1) 풍랑주의보 해제 : 동해중부앞바다(${F.join(', ')})`, t3: '(1) 풍랑주의보 해제 : 2026년 12월 11일 13시 00분', t4: '(1) 풍랑주의보 해제', other: SENT });
+        const bulletins = [first, rel], clock = K('2026-12-11 11:10'), inMs = K('2026-12-11 11:02') + 30e3;
+        const ev = (o) => Object.assign({ 종류: '정확해제시각', 해역표현: '동해중부앞바다', zones: F.slice(), 시간_전: null, 시간_후: '오늘(11일) 13시', 근거문장: SENT.slice(2), 판정: '후보', 까닭: '검사 통과' }, o);
+        let events = [ev()], ho = '제12-30호';
+        const pushed = [];
+        const dz = D.createDecide({ file, now: () => clock, watch: { bulletins: () => bulletins }, ai: { entries: () => [{ ok: true, code: rel.code, office: '강원청', rpt: '6', ho, tmIn: rel.result.tmIn, inMs, at: 'x', events }], candidates: () => [] },
+            status: Object.assign({}, S, { read: () => JSON.parse(fs.readFileSync(stFile, 'utf8')) }), adminPush: async (t, b) => { pushed.push(t + ' ' + b); return { sent: 1, failed: 0 }; } });
+        const base = S.compute(bulletins, clock);
+        const put = (zones) => fs.writeFileSync(stFile, JSON.stringify({ zones, trails: base.trails, adminApplied: [], listsOkMs: clock, updatedAt: new Date(clock).toISOString() }));
+        const alter = (fn) => { const z = JSON.parse(JSON.stringify(base.zones)); fn(z); return z; };
+        const eq = (got, want) => JSON.stringify(got.slice().sort()) === JSON.stringify(want.slice().sort());
+        const kids = (ps) => ps.flatMap((p) => [p, ...require('../analysis/bulletin_survey/lifecycle_check').childrenOf(p)]), one = () => dz.items()[0];
+        put(base.zones);
+        ok('바탕: 앱은 통보문대로 — 앞바다 셋은 해제 시각 12월 11일 13:00(정확한 시각) · 먼바다 둘은 해제 예정 12일 밤', F.every((u) => base.zones[u].relMs === T('2026-12-11 13:00')) && FAR.every((u) => base.zones[u].clr === '12일 밤(21시~24시)' && !base.zones[u].relMs), [...F, ...FAR].map((u) => [base.zones[u].clr, base.zones[u].relMs]));
+        ok('바탕: 묶음 이름 「동해중부앞바다」는 이름 찾기가 못 찾아 고를 수 있는 구역이 강원청 바다 전부다(guess 아님)', one().guess === false && eq(one().units, kids([...F, ...FAR])), [one().guess, one().units]);
+        ok('★앱이 통보문대로면 「이미 반영됨」(종전: 글자가 달라 · 먼바다까지 견줘 「결정 대기」)', one().state === '이미 반영됨', one().state);
+        ok('문장이 말하지 않은 구역(먼바다)은 outside — 고를 수 있는 구역(units)에서는 빼지 않는다', eq(one().outside, kids(FAR)) && FAR.every((u) => one().units.includes(u)), one().outside);
+        await dz.notifyNew(); ho = '제12-31호'; const n1 = await dz.notifyNew(); ho = '제12-30호';
+        ok('★그런 통보문으로는 관리자 푸시가 나가지 않는다', n1.sent === 0 && pushed.length === 0, [n1, pushed]);
+        const cmp = dz.detail(one().key).compare, row = (u) => cmp.rows.find((r) => r.unit === u);
+        ok('화면 비교 칸: 앞바다는 같음 · 먼바다는 견주지 않고 outside 표시(지금 상태 글은 그대로) · 판정 same', cmp.verdict === 'same' && F.every((u) => row(u).same === true && !('outside' in row(u))) && FAR.every((u) => row(u).same === null && row(u).outside === true && /12일 밤/.test(row(u).now)), cmp);
+
+        // 실제로 다르면 종전대로 알린다
+        events = [ev({ 시간_후: '오늘(11일) 14시' })];
+        ok('통보문 시각이 앱과 실제로 다르면(14시 ≠ 13시) 「결정 대기」 · 비교 칸 diff', one().state === '결정 대기' && dz.detail(one().key).compare.verdict === 'diff', one().state);
+        events = [ev({ 시간_후: '내일(12일) 13시' })];
+        ok('날이 다르면(내일 13시 ≠ 오늘 13시) 「결정 대기」', one().state === '결정 대기', one().state);
+        events = [ev({ 시간_후: '13시경' })];
+        ok('읽지 못하는 글자(「13시경」)는 종전대로 「결정 대기」', one().state === '결정 대기', one().state);
+        events = [ev()];
+        put(alter((z) => { z[F[1]].relMs = T('2026-12-11 15:00'); z[F[1]].clr = '2026년 12월 11일 15시 00분'; }));
+        ok('자기 구역 하나의 앱 시각이 다르면 「결정 대기」', one().state === '결정 대기', one().state);
+        put(alter((z) => { for (const u of F) { delete z[u].relMs; z[u].clr = '11일 낮(12시~15시)'; } }));
+        ok('앱이 시간대(「11일 낮」)만 쥐고 있으면 정확한 시각과 같다고 보지 않는다 — 「결정 대기」', one().state === '결정 대기', one().state);
+        ho = '제12-32호'; pushed.length = 0; const n2 = await dz.notifyNew(); ho = '제12-30호';
+        ok('그때는 관리자 푸시가 나간다', n2.sent === 1 && pushed.length === 1, [n2, pushed]);
+        put(base.zones);
+
+        // 자기 구역만 견주기를 하지 않는 경우 — 종전대로 관서 전부
+        events = [ev({ 판정: '확인필요', 까닭: '다른 검사에 걸림' })];
+        ok('★「확인필요」 사건은 종전대로 관서 전부를 견준다(outside 없음 — 먼바다가 달라 「결정 대기」)', one().outside.length === 0 && one().state === '결정 대기', [one().outside, one().state]);
+        events = [ev({ zones: [] })];
+        ok('자기 구역을 못 푼 사건도 종전대로 관서 전부(outside 없음 · 「결정 대기」)', one().outside.length === 0 && one().state === '결정 대기', [one().outside, one().state]);
+        events = [ev({ 구역판독: { 결과: 'AI 가 모르겠다고 함', units: [F[0]] } })];
+        ok('통과하지 못한 구역 판독은 쓰지 않는다 — 규칙이 푼 구역(앞바다 셋)으로 견준다', eq(one().outside, kids(FAR)) && one().state === '이미 반영됨', [one().outside, one().state]);
+        events = [ev({ 구역판독: { 결과: '통과', units: kids(F) } })];
+        ok('통과한 구역 판독이 있으면 그 구역으로 견준다', eq(one().outside, kids(FAR)) && one().state === '이미 반영됨', [one().outside, one().state]);
+        events = [ev({ 구역판독: { 결과: '통과', units: [F[0]] } })];
+        ok('통과한 구역 판독이 문장에 적힌 해역(앞바다 셋)보다 좁으면 빼지 않는다 — 종전대로 관서 전부', one().outside.length === 0 && one().state === '결정 대기', [one().outside, one().state]);
+        // 독립 검토 2026-12-11 재현: 문장은 묶음 둘(앞바다·먼바다)을 말하는데 AI 가 앞바다만 사건으로 냈다 — 먼바다(앱은 12일 밤)가 조용히 빠지면 안 된다
+        const BOTH = '동해중부앞바다와 동해중부먼바다의 풍랑특보는 오늘(11일) 13시에 해제되겠으나, 당분간 물결이 높게 일겠으니 유의하기 바랍니다.';
+        events = [ev({ 근거문장: BOTH })];
+        ok('★문장이 자기 구역 밖의 바다(묶음 이름)도 말하면 빼지 않는다 — 먼바다가 달라 「결정 대기」', one().outside.length === 0 && one().state === '결정 대기' && dz.detail(one().key).compare.verdict === 'diff', [one().outside, one().state]);
+        events = [ev({ 근거문장: BOTH, 해역표현: '동해중부앞바다와 동해중부먼바다', zones: [...F, ...FAR] })];
+        ok('그 문장을 사건이 전부 맡았으면 자기 구역(앞바다·먼바다)을 견준다 — 먼바다가 달라 「결정 대기」', one().state === '결정 대기' && !one().outside.some((u) => FAR.includes(u)), [one().outside, one().state]);
+        events = [ev({ 근거문장: '동해중부앞바다와 동해남쪽해상의 풍랑특보는 오늘(11일) 13시에 해제되겠으나, 유의하기 바랍니다.' })];
+        ok('★문장에 풀지 못하는 바다 낱말(「동해남쪽해상」)이 있으면 빼지 않는다', one().outside.length === 0 && one().state === '결정 대기', [one().outside, one().state]);
+        events = [ev({ 근거문장: '동해중부앞바다의 풍랑특보는 오늘(11일) 13시에 해제되겠으나, 먼바다와 해상에서는 물결이 높게 일겠으니 해상 안전에 유의하기 바랍니다.' })];
+        ok('이름이 아닌 바다 낱말(「먼바다와 해상에서는」「해상 안전」)은 막지 않는다 — 자기 구역만 견줘 「이미 반영됨」', eq(one().outside, kids(FAR)) && one().state === '이미 반영됨', [one().outside, one().state]);
+        events = [ev({ 종류: '안내', 판정: '확인필요', 까닭: '자동으로 덧씌우지 않는 종류', 시간_후: null })];
+        ok('자동 반영 종류가 아닌 건(참고)은 outside 없음', one().outside.length === 0 && one().state === '참고', [one().outside, one().state]);
+        // 이름을 찾은 문장은 종전과 같다(outside 없음)
+        events = [ev({ 해역표현: F[0], zones: [F[0]], 근거문장: `${F[0]}의 풍랑특보는 오늘(11일) 13시에 해제되겠으나, 유의하기 바랍니다.` })];
+        ok('큰 해역 이름이 문장에 있으면 종전대로 그 해역만(guess · outside 없음) — 「이미 반영됨」', one().guess === true && one().outside.length === 0 && eq(one().units, kids([F[0]])) && one().state === '이미 반영됨', [one().guess, one().outside, one().units, one().state]);
     }
 
     console.log('F. 창구·연결');

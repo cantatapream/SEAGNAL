@@ -61,7 +61,12 @@
     var REGION_MAX_ZOOM = 9.5;   // 이보다 멀면 구역 말풍선, 가까우면 지점·묶음 말풍선
     var LS_FAV = 'seagnal_tide_fav_v1';
     var LS_FAVONLY = 'seagnal_tide_favonly_v1';   // 「즐겨찾기만 보기」 켬('1')/끔   // 즐겨찾기한 지점 id 목록(기기 저장소) — 해양종합정보 위치 즐겨찾기(하단 줄)와 따로 둔다
-    var GROUP_PX = [92, 34];     // 말풍선 하나가 차지하는 화면 크기(가로·세로 화면점) — 이 안에 드는 지점은 한 묶음. 없으면 말풍선이 서로 덮어 못 누른다
+    // [2026-12-11 글자 크기 설정] 이 값은 「작게」(배율 1) 기준이다 — 실제로는 _groupPx() 가 MapFont 배율을 곱해 쓴다.
+    //   말풍선 좌우 여백을 절반(9 → 4.5)으로 줄이면서 가로를 92 → 88 로 좁혔다(사용자 「여백을 반으로 줄이면 좀 여유가 있지 않을까 ?」).
+    //   2026-12-11 실측(지도 화면 30장 = 확대 10~13.5 × 연안 6곳, 440점 폭, 화면 안 말풍선끼리 겹치는 쌍 / 말풍선 수 · 작게/보통/크게):
+    //     종전(92·여백 9, 글자 고정) 37쌍/416개 → 83: 40/441 · 40/397 · 31/347 → **88: 34/433 · 35/384 · 24/337** → 92: 30/416 · 28/376 · 24/331
+    //     88 이 종전보다 덜 겹치면서 따로 보이는 말풍선은 더 많다. (묶음 말풍선은 평균 자리에 서고 이름 길이가 제각각이라 0쌍은 아니다 — 종전부터 그랬다)
+    var GROUP_PX = [88, 34];     // 말풍선 하나가 차지하는 화면 크기(가로·세로 화면점) — 이 안에 드는 지점은 한 묶음. 없으면 말풍선이 서로 덮어 못 누른다
     var SPLIT_ZOOM = 14.5;       // 이보다 가까우면 거리로 묶지 않는다 — 없으면 같은 좌표 지점 묶음은 눌러도 끝없이 확대만 된다(여기부터는 눌러서 펼친다)
     var FAV_TAP_ZOOM = 12;       // 멀리서 즐겨찾기를 눌렀을 때 맞추는 축척 — 주변 지점 말풍선이 보이기 시작하는 정도(지도 최대는 15)
     var FAV_TAP_MS = 1400;       // 그 확대에 걸리는 시간 — 0.5초는 너무 빨랐다(사용자 2026-12-05 「확대되는 속도를 늦춰줘 너무 빨라.」)
@@ -280,7 +285,7 @@
      * @param {object} fav - {id:true} @returns {Array<{pts:Array, x:number, y:number, rep:object}>} rep = 묶음 가운데에서 가장 가까운 지점(묶음 이름)
      */
     function groupPoints(pts, res, fav) {
-        var gx = GROUP_PX[0] * res, gy = GROUP_PX[1] * res, out = [], cells = {};
+        var G = _groupPx(), gx = G[0] * res, gy = G[1] * res, out = [], cells = {};
         pts.forEach(function (p) {
             if (fav[p.id]) return;
             var cx = Math.floor(p.mx / gx), cy = Math.floor(p.my / gy), g = null, i, j, k, arr;
@@ -301,6 +306,10 @@
         return out;
     }
 
+    /** 지도 글자 배율(설정 「글자 크기」). 예: 「크게」 → 1.25. [연계] js/shared/ui/map_font.js */
+    function _fs() { return window.MapFont ? window.MapFont.scale() : 1; }
+    /** 지금 글자 크기에서 말풍선 하나가 차지하는 화면 크기. 예: 「크게」 → [110, 42.5]. 글자가 커지면 말풍선도 커지므로 묶는 간격도 같이 넓힌다. */
+    function _groupPx() { var k = _fs(); return [GROUP_PX[0] * k, GROUP_PX[1] * k]; }
     var _imgCache = {};
     /**
      * 말풍선 그림(둥근 네모 + 아래 꼬리). 같은 글·같은 종류는 한 번만 그린다.
@@ -311,14 +320,14 @@
      */
     function _bubble(main, sub, kind, dx) {
         dx = dx || 0;
-        var key = kind + '|' + main + '|' + sub + '|' + dx;
+        var K = _fs(), key = kind + '|' + main + '|' + sub + '|' + dx + '|' + K;   // 글자 크기가 바뀌면 새로 그린다
         if (_imgCache[key]) return _imgCache[key];
         var dpr = Math.min(3, Math.max(1, Math.round(window.devicePixelRatio || 1))), sk = SKIN[kind];
-        var fam = '"Noto Sans KR","Apple SD Gothic Neo","Malgun Gothic",sans-serif', fMain = 'bold 12px ' + fam, fSub = '11px ' + fam;
+        var fam = '"Noto Sans KR","Apple SD Gothic Neo","Malgun Gothic",sans-serif', fMain = 'bold ' + 12 * K + 'px ' + fam, fSub = 11 * K + 'px ' + fam;
         var cv = document.createElement('canvas'), c = cv.getContext('2d');
         c.font = fMain; var wm = c.measureText(main).width;
         c.font = fSub; var ws = sub ? c.measureText(sub).width : 0;
-        var padX = 9, h = 24, tail = 7 + (dx ? SPREAD_LIFT : 0), w = Math.ceil(wm + ws + padX * 2), r = 8, o = 1;   // o = 테두리 두께만큼의 여백
+        var padX = 4.5 * K, h = Math.round(24 * K), tail = 7 + (dx ? SPREAD_LIFT : 0), w = Math.ceil(wm + ws + padX * 2), r = 8, o = 1;   // o = 테두리 두께만큼의 여백
         var tip = w / 2 - dx, left = Math.min(0, tip - 1), right = Math.max(w, tip + 1);   // tip = 꼬리 끝(지점 자리) — 말풍선 밖으로 나갈 수 있다
         cv.width = Math.ceil(right - left + o * 2) * dpr; cv.height = (h + tail + o * 2) * dpr;
         c.scale(dpr, dpr); c.translate(o - left, o);
@@ -339,7 +348,7 @@
     var _styleCache = {};
     /** 말풍선 스타일 — 꼬리 끝이 지점 자리. dx = 펼친 묶음에서 옆으로 옮기는 화면점 */
     function _bubbleStyle(main, sub, kind, dx) {
-        var key = kind + '|' + main + '|' + sub + '|' + (dx || 0);
+        var key = kind + '|' + main + '|' + sub + '|' + (dx || 0) + '|' + _fs();
         if (_styleCache[key]) return _styleCache[key];
         var b = _bubble(main, sub, kind, dx);
         return (_styleCache[key] = new ol.style.Style({ image: new ol.style.Icon({ img: b.img, scale: b.scale, anchor: [b.ax, 1], anchorXUnits: 'pixels', anchorYUnits: 'fraction' }) }));
@@ -375,6 +384,8 @@
         _favLayer = new ol.layer.Vector({ source: new ol.source.Vector(), style: _featStyle, zIndex: 127, visible: false });
         _map.addLayer(_regionLayer); _map.addLayer(_bubbleLayer); _map.addLayer(_favLayer);
         _map.on('moveend', function () { if (_on) _refreshBubbles(false); });
+        // 설정 「글자 크기」가 바뀌면 말풍선을 새 크기로 다시 그리고 다시 묶는다. [연계] js/shared/ui/map_font.js 'fontsizechange'
+        window.addEventListener('fontsizechange', function () { if (_regionLayer) _regionLayer.changed(); _refreshBubbles(true); });
     }
     function _setVisible(v) {
         var all = v && !isFavOnly();   // 「즐겨찾기만 보기」면 구역·지점·묶음은 숨긴다
@@ -405,7 +416,13 @@
             (f.get('tideGroup') || (p0 ? [p0] : [])).forEach(function (q) { was[q.id] = c; });
         });
         _favLayer.getSource().clear();
-        _favLayer.getSource().addFeatures(_points.filter(function (p) { return fav[p.id]; }).map(function (p) { return _feat([p.mx, p.my], '★ ' + p.name, '', 'fav', { tidePoint: p }); }));
+        // 즐겨찾기 — 하나씩 언제나 보이되, 말풍선끼리 겹칠 만큼 가까우면 「★ ○○ 등 N개소」로 묶는다(사용자 2026-12-11 「묶어」).
+        //   누르면 지점·묶음과 똑같이 풀릴 만큼 확대된다(tryHandleMapClick 의 tideGroup). 「묶지 않는 축척」(SPLIT_ZOOM)부터는 하나씩.
+        var favPts = _points.filter(function (p) { return fav[p.id]; });
+        _favLayer.getSource().addFeatures((z >= SPLIT_ZOOM ? favPts.map(function (p) { return { pts: [p], rep: p }; }) : groupPoints(favPts, res, {})).map(function (g) {
+            return g.pts.length === 1 ? _feat([g.rep.mx, g.rep.my], '★ ' + g.rep.name, '', 'fav', { tidePoint: g.rep })
+                : _feat([g.x, g.y], '★ ' + g.rep.name, ' 등 ' + g.pts.length + '개소', 'fav', { tideGroup: g.pts });
+        }));
         _bubbleLayer.getSource().clear();
         if (z < SPLIT_ZOOM) _spread = null;   // 멀어지면 펼친 것을 접는다
         if (z <= REGION_MAX_ZOOM) return;   // 구역 화면 — 지점 말풍선은 그리지 않는다
@@ -559,12 +576,12 @@
     /** 지점 자료의 출처 — 표준항(조석예보 그대로)·실측(TideBED 직접)은 해양조사원, 나머지는 우리 계산(사용자 확정 2026-12-05) */
     function _isKhoa(pt) { return pt && (pt.method === '표준항' || pt.method === 'tidebed실측'); }
     function _srcBadge(pt) {
-        // 자체 산출 뱃지는 누르면 산출 방법 설명이 뜬다(_srcInfo). 해양조사원 뱃지는 설명 없음(사용자 2026-12-05 「국립해양조사원 제공은 불필요.」)
+        // 「SEA:GNAL 산출」 뱃지(2026-12-11 사용자 「seagnal 자체산출은 seagnal 산출로 바꿔줘. 뱃지를.」 — 전에는 「SEA:GNAL 자체 산출」)는 누르면 산출 방법 설명이 뜬다(_srcInfo). 해양조사원 뱃지는 설명 없음(사용자 2026-12-05 「국립해양조사원 제공은 불필요.」)
         return _isKhoa(pt) ? '<span class="tp-badge khoa">국립해양조사원 제공</span>'
-            : '<button type="button" class="tp-badge own" data-src-pt="' + pt.id + '" aria-label="SEA:GNAL 자체 산출 — 산출 방법 보기">SEA:GNAL 자체 산출</button>';
+            : '<button type="button" class="tp-badge own" data-src-pt="' + pt.id + '" aria-label="SEA:GNAL 산출 — 산출 방법 보기">SEA:GNAL 산출</button>';
     }
 
-    // ── 「SEA:GNAL 자체 산출」 설명 (사용자 확정 2026-12-05 — 시안 1-A) ─────────────────────────────
+    // ── 「SEA:GNAL 산출」 뱃지 설명 (사용자 확정 2026-12-05 — 시안 1-A · 뱃지 글자는 2026-12-11 「자체 산출」→「산출」) ─────────────────────────────
     //  원문: 「SEA:GNAL 자체 산출 뱃지를 눌렀을 때 어떤 방식으로 산출된 데이터인지 설명하는것이 좋겠어.」 ·
     //   「계산할 때 산출 로직 있잖아 ? … 조고비? 조고시? 그런 걸 반영하는거잖아? 그게 얼마인지도 들어가있으면 좋겠어.」 ·
     //   (값 표·계산식은) 「가장 아래에 알아둘 점에 들어가는게 좋겠어」 · (예시 줄은) 「이 부분은 빼도 좋겠는데 ?」
@@ -618,7 +635,7 @@
     }
     /**
      * 바텀시트 조석 칸 제목 줄 오른쪽 끝에 붙일 출처 뱃지 — 지점 id 로 찾는다(목록에 없으면 '').
-     * 예: srcBadgeHtml({ pointId: 511 }) → '<span class="tp-badge own">SEA:GNAL 자체 산출</span>'
+     * 예: srcBadgeHtml({ pointId: 511 }) → '<button type="button" class="tp-badge own" data-src-pt="511" …>SEA:GNAL 산출</button>'
      * [연계] ← ocean_bottom_sheet3.js renderTideData(제목 줄 .ocean-tide-title-row — 양 끝 정렬이라 오른쪽에 붙는다)
      * @param {object} data - dayData 의 today(pointId) @returns {string}
      */
@@ -870,7 +887,7 @@
         if (b) { e.stopPropagation(); openMonth(+b.getAttribute('data-id')); return; }
         var i = e.target && e.target.closest && e.target.closest('.tp-i-btn');   // 조차·조류 i — 설명 팝업
         if (i) { e.stopPropagation(); _info(i.getAttribute('data-info')); return; }
-        var sb = e.target && e.target.closest && e.target.closest('.tp-badge.own[data-src-pt]');   // 자체 산출 뱃지 — 산출 방법 설명
+        var sb = e.target && e.target.closest && e.target.closest('.tp-badge.own[data-src-pt]');   // 「SEA:GNAL 산출」 뱃지 — 산출 방법 설명
         if (sb) { e.stopPropagation(); _srcInfo(+sb.getAttribute('data-src-pt')); }
     });
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', _bind); else _bind();

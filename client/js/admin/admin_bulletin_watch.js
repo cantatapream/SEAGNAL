@@ -6,19 +6,19 @@
  *         ② MMIS ↔ 통보문 특보 비교 보고서 내려받기(services/bulletin_compare)
  *         ②-1 참고사항 AI 실시간 해석 기록 내려받기(services/bulletin_ai_live — 2026-11-16)
  *         ⓪ 특보 기준 스위치 — 앱 특보현황·푸시를 MMIS / 통보문 중 어느 자료로 낼지(2026-11-30, 사용자 「통보문 방식으로 전환」)
- *         ③ 참고사항 AI 시험 — 3차(2025년)·2차(2026년)·1차(ChatGPT·200건) 칸마다 [시험 시작] [멈춤] [결과 내려받기]
+ *         [삭제 2026-12-07] ③ 참고사항 AI 시험 칸 4개([시험 시작] [멈춤] [결과 내려받기]) — 사용자 「통보문 관찰 ai 시험 기능은 삭제」.
+ *           화면만 뺐다. 서버 services/bulletin_ai_trial 은 실시간 해석(bulletin_ai_live)·관리자 결정(bulletin_admin_decide)이 함께 써서 그대로다.
  *         (사용자 확정 2026-11-15: 「카톡 중계 탭에 넣지말고 통보문 관찰이라는 탭을 하나 더 두고」 「보내는 시각은 ㄱ(누르면 바로)」)
  * ----------------------------------------------------------------------------
  * [연계]
  *  - 사용하는 파일 : admin/admin.js (window.fetch 관리자 토큰 래퍼 — /api/admin/* 에 X-Admin-Token 자동 첨부 · 탭 등록 switchAlertTopTab)
- *  - 서버 API      : POST /api/admin/station-briefing/download(앱 안 내려받기 — 글을 잠깐 맡기고 시스템 브라우저로 받음) · GET /api/admin/bulletin-watch/report.md · GET /api/admin/bulletin-ai-trial?trial=1|2|3|4(4 = 「AI 특보 분석」 설정 순서) ·
- *                    POST /api/admin/bulletin-ai-trial/start · POST /api/admin/bulletin-ai-trial/stop · GET /api/admin/bulletin-ai-trial/report.md ·
+ *  - 서버 API      : POST /api/admin/station-briefing/download(앱 안 내려받기 — 글을 잠깐 맡기고 시스템 브라우저로 받음) · GET /api/admin/bulletin-watch/report.md ·
  *                    GET /api/admin/bulletin-compare/report.md · GET /api/admin/bulletin-ai-live/report.md
  *                    GET·POST /api/admin/warning-source(특보 기준 스위치 — MMIS / 통보문, 2026-11-30)
  *                    (routes/bulletin_watch.js)
  *  - 마크업        : 없음(admin.js 의 #alert-top-content 안에 그린다)
  *  - 맨 위 상자      : 「⚠ 관리자 확인 필요」 칸(#bw-decide-box)은 admin/admin_bulletin_decide.js 가 그린다(window.__bdMount)
- *  - 나를 쓰는 곳  : admin/admin.js renderUnifiedAlertContent → 「통보문 관찰」 탭 · 검사 test_bulletin_ai_trial(UI 부분)
+ *  - 나를 쓰는 곳  : admin/admin.js renderUnifiedAlertContent → 「통보문 관찰」 탭 · 검사 test_bulletin_ai_trial(UI 부분 — 시험 칸이 없는지도 본다)
  * [로드 순서] index2.html 에서 admin/admin.js 뒤.
  * ============================================================================
  */
@@ -36,36 +36,7 @@
         return '<div style="background:#161b22;border:1px solid #2a3340;border-radius:10px;padding:10px 12px;margin:10px 0">'
             + '<div style="font-weight:700;color:#cdd6e0;font-size:0.9rem;margin-bottom:4px">' + title + '</div>' + inner + '</div>';
     }
-    var STATUS_WORD = { idle: '대기 중', running: '진행 중', stopped: '멈춤', done: '다 끝남' };
     var KST = function (iso) { if (!iso) return '—'; var d = new Date(new Date(iso).getTime() + 9 * 3600e3); return d.toISOString().slice(5, 16).replace('T', ' ') + ' KST'; };
-
-    /**
-     * 시험 상태 글을 만든다.
-     * 예: trialText({status:'running', done:37, total:200, failed:1, lastAt:'…'}) → '상태: 진행 중 · 37/200 끝남 · 실패 1 …'
-     * @param {object} s GET /api/admin/bulletin-ai-trial 응답
-     * @returns {string} HTML
-     * [연계] ← refreshTrial(이 파일)
-     */
-    function trialText(s) {
-        return '<div style="font-size:0.82rem;color:#cdd6e0">상태: <b>' + esc(STATUS_WORD[s.status] || s.status) + '</b> · ' + esc(s.done) + '/' + esc(s.total) + ' 끝남 · 실패 ' + esc(s.failed) + '</div>'
-            + '<div style="font-size:0.76rem;color:#9aa7b4;margin-top:2px">마지막 응답: ' + esc(KST(s.lastAt)) + (s.stopReason ? ' · ' + esc(s.stopReason) : '') + (s.lastError ? ' · 마지막 오류: ' + esc(s.lastError) : '') + '</div>';
-    }
-
-    /** 시험 상태를 다시 받아 그린다. 진행 중이면 10초 뒤 또(탭을 떠나 칸이 없어지면 멈춘다). @param {'1'|'2'} id [연계] → GET /api/admin/bulletin-ai-trial?trial= */
-    async function refreshTrial(id) {
-        var el = document.getElementById('bw-trial-status-' + id);
-        if (!el) return;
-        try {
-            var r = await fetch('/api/admin/bulletin-ai-trial?trial=' + id, { cache: 'no-store' });
-            if (!r.ok) throw new Error('HTTP ' + r.status);
-            var s = await r.json();
-            el.innerHTML = trialText(s);
-            if (s.status === 'running') setTimeout(function () { refreshTrial(id); }, 10000);
-        } catch (e) {
-            console.warn('[통보문 관찰] AI 시험 상태 불러오기 실패:', e && e.message);
-            el.innerHTML = '<span style="color:#f87171">상태를 불러오지 못했습니다 — ' + esc(e.message) + '</span>';
-        }
-    }
 
     /** 앱 안(Capacitor 네이티브)인가. 예: 안드로이드 앱 → true · PC 브라우저 → false. [연계] ← download */
     function isNativeApp() { return !!(window.Capacitor && typeof window.Capacitor.isNativePlatform === 'function' && window.Capacitor.isNativePlatform()); }
@@ -103,39 +74,6 @@
         }
     }
 
-    var START_ASK = {
-        '1': '1차 참고사항 AI 시험(ChatGPT, 200건)을 지금 시작할까요?\n\nChatGPT 줄을 AI 챗봇·브리핑 AI 와 함께 써서, 진행 중엔 AI 챗봇 답이 늦어질 수 있습니다.\n끝난 건은 건너뛰고 이어서 합니다.',
-        '3': '3차 참고사항 AI 시험(클로드 키2, 2025년 224건)을 지금 시작할까요?\n\n관리자 센터 「클로드 키2」 크레딧을 씁니다(AI 챗봇 답변 순서의 같은 키). 크레딧이 다 떨어지면 바로 멈춥니다.\n끝난 건은 건너뛰고 이어서 합니다.',
-        '2': '2차 참고사항 AI 시험(클로드 키2, 161건)을 지금 시작할까요?\n\n관리자 센터 「클로드 키2」 크레딧을 씁니다(AI 챗봇 답변 순서 1번 칸과 같은 키). 크레딧이 다 떨어지면 바로 멈춥니다.\n끝난 건은 건너뛰고 이어서 합니다.'
-    };
-    /** [시험 시작]·[멈춤] — 시작은 한 번 더 묻는다. @param {'start'|'stop'} kind @param {'1'|'2'} id [연계] → POST /api/admin/bulletin-ai-trial/start|stop?trial= */
-    async function trialAction(kind, id) {
-        if (kind === 'start' && !window.confirm(START_ASK[id])) return;
-        try {
-            var r = await fetch('/api/admin/bulletin-ai-trial/' + kind + '?trial=' + id, { method: 'POST', cache: 'no-store' });
-            if (!r.ok) throw new Error('HTTP ' + r.status);
-        } catch (e) {
-            console.warn('[통보문 관찰] AI 시험 ' + kind + ' 실패:', e && e.message);
-            window.alert((kind === 'start' ? '시작' : '멈춤') + '하지 못했습니다 — ' + e.message);
-        }
-        refreshTrial(id);
-    }
-
-    /**
-     * 시험 한 칸(상태·버튼).
-     * @param {'1'|'2'} id  @param {string} title  @param {string} desc  @param {string} warn
-     * @returns {string} HTML
-     * [연계] ← renderBulletinWatchAdminTab(이 파일)
-     */
-    function trialBox(id, title, desc, warn) {
-        return box(title,
-            '<div style="font-size:0.8rem;color:#9aa7b4;margin-bottom:6px">' + desc + '</div>'
-            + '<div id="bw-trial-status-' + id + '" style="font-size:0.8rem;color:#9aa7b4">불러오는 중…</div>'
-            + '<div>' + btn('시험 시작', "window.__bwTrial('start','" + id + "')", '96,165,250') + btn('멈춤', "window.__bwTrial('stop','" + id + "')", '248,113,113')
-            + btn('결과 내려받기', "window.__bwDownload('/api/admin/bulletin-ai-trial/report.md?trial=" + id + "','bulletin_ai_trial_" + id + ".md')", '167,139,250') + '</div>'
-            + '<div style="font-size:0.74rem;color:#f0b35a;margin-top:6px">' + warn + '</div>');
-    }
-
     /**
      * 「통보문 관찰」 탭을 그린다.
      * @param {HTMLElement} container #alert-top-content
@@ -144,40 +82,24 @@
     function renderBulletinWatchAdminTab(container) {
         container.innerHTML = '<div style="padding:4px 2px">'
             + '<div id="bw-decide-box"></div>'   // 「⚠ 관리자 확인 필요」 상자 — admin_bulletin_decide.js 가 채운다
-            + box('🔀 특보 기준 — MMIS / 통보문',
+            + box('<i class="fa-solid fa-shuffle" aria-hidden="true"></i> 특보 기준 — MMIS / 통보문',
                 '<div style="font-size:0.8rem;color:#9aa7b4">앱의 특보현황 화면과 특보 푸시를 어느 자료로 낼지 정합니다. 「통보문」은 방재기상플랫폼 통보문, 「MMIS」는 종전 해양기상정보포털 자료입니다. '
                 + '바꾸는 순간에는 푸시가 나가지 않고, 그다음 바뀜부터 새 기준으로 나갑니다. 통보문 기준일 때 통보문을 10분 넘게 못 받으면 특보 화면이 자동으로 잠깁니다.</div>'
                 + '<div id="bw-source-status" style="font-size:0.82rem;color:#cdd6e0;margin-top:6px">불러오는 중…</div>'
                 + '<div>' + btn('통보문 기준으로 바꾸기', "window.__bwSource('bulletin')", '52,211,153') + btn('MMIS 기준으로 되돌리기', "window.__bwSource('mmis')", '248,113,113') + '</div>'
                 + '<div id="bw-source-log" style="font-size:0.74rem;color:#9aa7b4;margin-top:6px;max-height:180px;overflow:auto"></div>')
-            + box('📡 통보문 관찰기록',
+            + box('<i class="fa-solid fa-satellite-dish" aria-hidden="true"></i> 통보문 관찰기록',
                 '<div style="font-size:0.8rem;color:#9aa7b4">방재기상플랫폼 특보·예비특보 통보문을 1분마다 보며 처음 보인 모습과 바뀐 모습(빈 통보문이 채워짐·내용 바뀜·번호 바뀜)을 남긴 기록입니다. 관찰만 하고 앱 특보현황·푸시는 바꾸지 않습니다.</div>'
                 + btn('기록 내려받기', "window.__bwDownload('/api/admin/bulletin-watch/report.md?day=all','bulletin_watch_all.md')", '52,211,153'))
-            + box('📊 MMIS ↔ 통보문 특보 비교',
+            + box('<i class="fa-solid fa-chart-column" aria-hidden="true"></i> MMIS ↔ 통보문 특보 비교',
                 '<div style="font-size:0.8rem;color:#9aa7b4">MMIS 기준(실제 앱)과 통보문 기준(관찰·계산만)의 해역별 특보 상태와 푸시를 매분 맞대어 남긴 기록입니다. MMIS 실제 푸시가 몇 분 몇 초에 무엇으로 나갔는지, 통보문 기준이었다면 언제 무엇으로 나갔을지(보내지 않은 가상 푸시)를 나란히 봅니다. 메인 화면 「기상정보」 옆 [통보문] 버튼으로 통보문 기준 목록도 볼 수 있습니다.</div>'
                 + btn('비교 보고서 내려받기', "window.__bwDownload('/api/admin/bulletin-compare/report.md?day=all','bulletin_compare_all.md')", '251,191,36'))
-            + box('🧠 참고사항 AI 실시간 해석',
+            + box('<i class="fa-solid fa-brain" aria-hidden="true"></i> 참고사항 AI 실시간 해석',
                 '<div style="font-size:0.8rem;color:#9aa7b4">받은 통보문의 참고사항을 「AI 모델 설정 → ② 참고사항 해석」 순서 AI 가 한 번씩 읽습니다(같은 관서 최근 3일 흐름을 함께 줌). 검사를 통과한 것 중 예비특보 취소·해제 예고 변경만, 그 해역의 규칙 근거보다 새 통보문일 때 통보문 기준 특보현황에 덧씌웁니다. 검사에 떨어진 것은 「관리자 확인 필요」로 남습니다. 앱·푸시는 바꾸지 않습니다.</div>'
                 + btn('해석 기록 내려받기', "window.__bwDownload('/api/admin/bulletin-ai-live/report.md','bulletin_ai_live.md')", '244,114,182'))
-            + trialBox('4', '🤖 참고사항 AI 시험 — 설정한 순서 · 표본 200건',
-                '관리자 센터 AI 탭 「AI 특보 분석」의 「② 참고사항 해석」 순서대로(1순위가 실패하면 다음 순위) 1차와 같은 표본 200건을 한 건씩 읽혀 규칙 결과와 맞춰 봅니다. 결과에 몇 순위 AI 가 답했는지 남습니다. 실제 특보현황·푸시에는 반영하지 않습니다.',
-                '※ 순서에 든 AI 의 크레딧·정액제 한도를 씁니다. 순서를 바꾸면 그다음 건부터 새 순서로 갑니다. 멈추면 지금 건만 마치고 서고, 다시 시작하면 이어서 합니다.')
-            + trialBox('3', '🤖 참고사항 AI 시험 3차 — 클로드 키2 · 2025년 새 표현 224건',
-                '2025년 통보문 중 1·2차 표본에 없던 문장 모양(경보→주의보 변경 발표·예비특보 추가 발표·「길게 이어지지 않아」·머리줄만 있는 글 등)이 든 224건을 「클로드 키2」에 한 건씩 읽혀 규칙 결과와 맞춰 봅니다. 실제 특보현황·푸시에는 반영하지 않습니다.',
-                '※ 「클로드 키2」 크레딧을 씁니다. 크레딧이 다 떨어지면 바로 멈춥니다. 멈추면 지금 건만 마치고 서고, 다시 시작하면 이어서 합니다.')
-            + trialBox('2', '🤖 참고사항 AI 시험 2차 — 클로드 키2 · 2026년 새 표현 161건',
-                '1차 표본에 없던 2026년 문장 모양(해제예고 앞당김·정확한 해제 시각·바다와 육상이 섞인 문장 등)과 규칙이 못 읽던 해역 표현이 든 통보문 161건을, 관리자 센터 「클로드 키2」(claude-sonnet-5-5 · medium)에 한 건씩 읽혀 규칙 결과와 맞춰 봅니다. 실제 특보현황·푸시에는 반영하지 않습니다.',
-                '※ 「클로드 키2」 크레딧을 씁니다(AI 챗봇 답변 순서의 같은 키). 크레딧이 다 떨어지면 바로 멈춥니다. 멈추면 지금 건만 마치고 서고, 다시 시작하면 이어서 합니다.')
-            + trialBox('1', '🤖 참고사항 AI 시험 1차 — ChatGPT · 표본 200건',
-                '지난 통보문 참고사항 200건을 서버의 ChatGPT 에 읽혀 정해진 칸으로 옮기게 하고, 규칙 결과와 나란히 맞춰 봅니다. 한 건씩 차례로 보내며, 실제 특보현황·푸시에는 반영하지 않습니다.',
-                '※ ChatGPT 줄을 AI 챗봇·브리핑 AI 와 함께 씁니다. 진행 중엔 AI 챗봇 답이 늦어질 수 있습니다. 멈추면 지금 건만 마치고 서고, 다시 시작하면 이어서 합니다.')
             + '</div>';
         if (typeof window.__bdMount === 'function') window.__bdMount();
         refreshSource();
-        refreshTrial('4');
-        refreshTrial('3');
-        refreshTrial('2');
-        refreshTrial('1');
     }
 
     /**
@@ -205,7 +127,7 @@
             + (j.source && j.source.at ? ' (' + esc(KST(j.source.at)) + ' 에 바꿈)' : '')
             + (src === '통보문' ? ' · 마지막 계산 ' + esc(j.lastOkMs ? KST(new Date(j.lastOkMs).toISOString()) : '아직 없음') : '')
             + '<br>' + diffText(j.diff)
-            + (j.lock && j.lock.locked ? '<br><b style="color:#f87171">🔒 특보 화면 잠김 — ' + esc(j.lock.why || '') + '</b>' : '')
+            + (j.lock && j.lock.locked ? '<br><b style="color:#f87171"><i class="fa-solid fa-lock" aria-hidden="true"></i> 특보 화면 잠김 — ' + esc(j.lock.why || '') + '</b>' : '')
             + (j.watchEnabled === false ? '<br><span style="color:#f0b35a">통보문 관찰기가 꺼져 있습니다(방재기상플랫폼 계정 없음) — 통보문 기준으로 바꿀 수 없습니다.</span>' : '');
         var log = (j.log || []).slice().reverse().map(function (e) {
             var t = esc(KST(new Date(e.atMs).toISOString()));
@@ -246,7 +168,5 @@
     window.__bwSource = sourceAction;
     window.__bwSourceText = sourceText;   // 검사용
     window.__bwRefreshSource = refreshSource;   // 검사용
-    window.__bwTrial = trialAction;
     window.__bwDownload = download;
-    window.__bwTrialText = trialText;   // 검사용
 })();

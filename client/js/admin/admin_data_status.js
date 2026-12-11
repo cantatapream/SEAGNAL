@@ -9,7 +9,7 @@
  * [연계]
  *  - 사용하는 파일 : admin/admin.js (renderAiForecastSubtab — 현재 원천 상태·오류·복구 이력,
  *                    window.fetch 관리자 토큰 래퍼 adminAwareFetch)
- *  - 서버 API      : GET /api/admin/data-collection (routes/data_collection.js) ·
+ *  - 서버 API      : GET /api/admin/data-collection (routes/data_collection.js) · GET /api/cctv-status (CCTV 작동현황 하위 탭) ·
  *                    GET /api/admin/risk-forecast/errors (renderAiForecastSubtab 이 부름)
  *  - 마크업        : 관리자 센터 모달 #maint-subtab-body (admin.js renderUnifiedMaintenanceContent 가 만듦)
  *  - 나를 쓰는 곳  : admin.js switchMaintenanceSubTab('data') → window.renderDataCollectionTab
@@ -49,7 +49,7 @@
     function renderDataCollectionTab(container) {
         var saved = 'list';
         try { saved = localStorage.getItem(SUBTAB_KEY) || 'list'; } catch (e) { /* 사생활 모드 — 기본 탭 */ }
-        var tabs = [['list', '수집 목록', 'fa-list-check'], ['current', '현재 원천 상태', 'fa-signal'], ['history', '오류·복구 이력', 'fa-clock-rotate-left']];
+        var tabs = [['list', '수집 목록', 'fa-list-check'], ['current', '현재 원천 상태', 'fa-signal'], ['history', '오류·복구 이력', 'fa-clock-rotate-left'], ['cctv', 'CCTV 작동현황', 'fa-video']];
         container.innerHTML =
             '<div data-ds-tabs style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px;border-bottom:1px solid rgba(255,255,255,0.08);padding-bottom:8px;">'
             + tabs.map(function (t) {
@@ -69,13 +69,14 @@
             body.innerHTML = '<div></div>';
             var host = body.firstElementChild;
             if (which === 'list') renderDataCollectionList(host);
+            else if (which === 'cctv') renderCctvStatus(host);
             else if (typeof window.renderAiForecastSubtab === 'function') window.renderAiForecastSubtab(host, { view: which });
             else host.innerHTML = '<div style="padding:12px;color:#fca5a5;">오류현황 모듈(admin.js)이 로드되지 않았습니다.</div>';
         }
         bar.querySelectorAll('[data-ds-tab]').forEach(function (b) {
             b.onclick = function () { open(b.getAttribute('data-ds-tab')); };
         });
-        open(['list', 'current', 'history'].indexOf(saved) >= 0 ? saved : 'list');
+        open(['list', 'current', 'history', 'cctv'].indexOf(saved) >= 0 ? saved : 'list');
     }
 
     /** 상태 배지. 예: stale → 노란 「자료 오래됨」. data-ds-badge 는 검사가 색을 읽는 자리. */
@@ -196,6 +197,84 @@
         load();
     }
 
+    // 서버 점검은 30분마다 돈다(services/cctv_status.js CHECK_MS). 두 번을 넘겨도 새 결과가 없으면 점검이 멈춘 것으로 본다.
+    var CCTV_LATE_MS = 70 * 60000;
+    var CCTV_ORDER = ['kbs', 'geoje', 'busan', 'coastal', 'seafog'];
+
+    /**
+     * CCTV 작동현황 — 서버가 30분마다 확인한 「기관별 나옴·안 나옴·모름」과 안 나오는 카메라 목록을 그린다(2026-12-07).
+     * 종전에는 이 결과가 지도 마커의 금지 표시로만 보여, 관리자가 한눈에 볼 화면이 없었다(관리자 센터 검토 「빠짐」).
+     * 예: KBS 30곳 — 나옴 17 · 안 나옴 13 / 「마지막 점검 12/7 14:47 KST」 / 점검이 70분 넘게 없으면 빨간 줄로 알린다.
+     * @param {HTMLElement} container - 하위 탭 상자 @returns {void}
+     * [연계] ← renderDataCollectionTab('cctv') / → 서버 GET /api/cctv-status (routes/cctv_seafog.js ← services/cctv_status.js snapshot)
+     *        · 카메라 이름은 window.CCTV_PROVIDERS(ocean-map/cctv/cctv1.js) · 시험 local_server/scripts/test_cctv_status_admin.js
+     */
+    function renderCctvStatus(container) {
+        container.innerHTML =
+            '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px;">'
+            + '<div style="color:#e2e8f0;font-weight:700;font-size:0.9rem;"><i class="fa-solid fa-video" style="color:#22d3ee;"></i> CCTV 작동현황</div>'
+            + '<button type="button" data-cs-refresh style="padding:6px 12px;border:1px solid rgba(34,211,238,0.4);border-radius:8px;background:rgba(34,211,238,0.12);color:#67e8f9;font-weight:700;cursor:pointer;font-size:0.78rem;"><i class="fa-solid fa-rotate"></i> 새로고침</button></div>'
+            + '<div style="color:#94a3b8;font-size:0.76rem;line-height:1.6;margin-bottom:10px;">서버가 30분마다 CCTV 를 하나씩 확인한 결과입니다. 「안 나옴」은 지도에서 금지 표시로 보이는 곳입니다. 「모름」은 서버에서 확인할 길이 없는 곳입니다(사용자 휴대폰에서 재생된 결과가 들어오면 그것으로 정합니다).</div>'
+            + '<div data-cs-body></div>';
+        var body = container.querySelector('[data-cs-body]');
+        var names = window.CCTV_PROVIDERS || {};
+        function camName(key) {
+            var i = key.indexOf(':'), prov = names[key.slice(0, i)], id = key.slice(i + 1), hit = null;
+            ((prov && prov.items) || []).forEach(function (it) { if (String(it.cctvId) === id) hit = it; });
+            return hit ? hit.name : id;
+        }
+        function chip(text, tone) {
+            return '<span style="padding:2px 8px;border-radius:999px;background:rgba(' + tone + ',0.16);border:1px solid rgba(' + tone + ',0.4);color:rgb(' + tone + ');font-size:0.74rem;font-weight:700;white-space:nowrap;">' + esc(text) + '</span>';
+        }
+        function box(tone, html) {
+            return '<div style="padding:10px 12px;border-radius:8px;background:rgba(' + tone + ',0.12);border:1px solid rgba(' + tone + ',0.3);color:rgb(' + tone + ');font-size:0.82rem;line-height:1.6;margin-bottom:10px;">' + html + '</div>';
+        }
+        function draw(r) {
+            var html = '', at = r.checkedAt ? Date.parse(r.checkedAt) : NaN;
+            // 「조용한 것」이 「이상 없는 것」처럼 보이지 않게 — 점검이 한 번도 안 돌았거나 멈췄으면 그것부터 알린다.
+            if (!Number.isFinite(at)) {
+                body.innerHTML = box(TONE.missing, '<i class="fa-solid fa-circle-question"></i> 아직 점검 기록이 없습니다. 서버가 켜진 지 2분이 안 됐거나, 점검이 돌지 않는 서버(개발용)입니다. <b>「전부 정상」이라는 뜻이 아닙니다.</b>');
+                return;
+            }
+            var age = Date.now() - at;
+            if (age > CCTV_LATE_MS) html += box(TONE.error, '<i class="fa-solid fa-triangle-exclamation"></i> 마지막 점검이 <b>' + Math.round(age / 60000) + '분 전</b>입니다. 30분마다 돌아야 하는 점검이 멈춘 것으로 보입니다 — 아래 숫자는 그때 것입니다.');
+            html += '<div style="color:#cbd5e1;font-size:0.8rem;margin-bottom:10px;">마지막 점검 <b>' + esc(kst(r.checkedAt)) + '</b></div>';
+            var provs = r.providers || {}, down = r.down || {};
+            var keys = CCTV_ORDER.filter(function (k) { return provs[k]; }).concat(Object.keys(provs).filter(function (k) { return CCTV_ORDER.indexOf(k) < 0; }));
+            keys.forEach(function (k) {
+                var p = provs[k], list = Object.keys(down).filter(function (key) { return key.indexOf(k + ':') === 0; });
+                var tone = p.down ? TONE.partial : (p.unknown ? TONE.missing : TONE.ok);
+                html += '<div style="padding:12px;border-radius:10px;background:rgba(0,0,0,0.22);border:1px solid rgba(255,255,255,0.08);border-left:3px solid rgb(' + tone + ');margin-bottom:10px;">'
+                    + '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">'
+                    + '<div style="color:#e2e8f0;font-weight:700;font-size:0.86rem;">' + esc((names[k] && names[k].name) || k) + ' <span style="color:#64748b;font-weight:400;">' + esc(p.total) + '곳</span></div>'
+                    + '<div style="display:flex;gap:6px;flex-wrap:wrap;">' + chip('나옴 ' + p.ok, TONE.ok) + (p.down ? chip('안 나옴 ' + p.down, TONE.error) : '') + (p.unknown ? chip('모름 ' + p.unknown, TONE.missing) : '') + '</div></div>'
+                    + (p.phone ? '<div style="color:#94a3b8;font-size:0.74rem;margin-top:6px;">이 가운데 ' + esc(p.phone) + '곳은 사용자 휴대폰 재생 결과로 정했습니다.</div>' : '')
+                    + (p.note ? '<div style="color:#94a3b8;font-size:0.74rem;margin-top:6px;">' + esc(p.note) + '</div>' : '')
+                    + (list.length ? '<div style="margin-top:8px;border-top:1px solid rgba(255,255,255,0.06);padding-top:8px;">' + list.map(function (key) {
+                        return '<div style="display:flex;justify-content:space-between;gap:10px;font-size:0.78rem;padding:3px 0;"><span style="color:#e2e8f0;">' + esc(camName(key)) + '</span><span style="color:#fca5a5;text-align:right;">' + esc(down[key]) + '</span></div>';
+                    }).join('') + '</div>' : '')
+                    + '</div>';
+            });
+            body.innerHTML = html;
+        }
+        function load() {
+            body.innerHTML = '<div style="color:#64748b;font-size:0.8rem;padding:6px 0;">CCTV 작동현황을 불러오는 중입니다.</div>';
+            fetch('/api/cctv-status').then(function (r) {
+                if (!r.ok) throw new Error('서버 응답 ' + r.status);
+                return r.json();
+            }).then(function (r) {
+                if (!container.isConnected) return;
+                draw(r);
+            }).catch(function (e) {
+                if (!container.isConnected) return;
+                body.innerHTML = box(TONE.error, 'CCTV 작동현황을 읽지 못했습니다 (' + esc(e && e.message) + '). <b>「안 나오는 곳 없음」이라는 뜻이 아닙니다.</b> 새로고침을 눌러 주세요.');
+            });
+        }
+        container.querySelector('[data-cs-refresh]').onclick = load;
+        load();
+    }
+
     window.renderDataCollectionTab = renderDataCollectionTab;
+    window.renderCctvStatus = renderCctvStatus;
     window.renderDataCollectionList = renderDataCollectionList;
 })();

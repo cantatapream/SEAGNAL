@@ -1,0 +1,8 @@
+{
+ "_note": "임의항(points_<연도>/tidebed_verify)이 쓰지 않아 기준항 목록에서 빠지지만 새벽 앵커가 쓰는 기준항 — collect_tide_ref_curves.js 가 함께 받는다. 좌표는 그 기준항을 쓰는 앵커의 수집 좌표(운영 /api/tide-field/anchors 2026-12-07 — refCurve:false 8곳). 2026-12-07 사용자 「진행」.",
+ "refs": [
+  { "code": "DT_0037", "name": "어청도", "from": { "id": "A0022", "lat": 36.114, "lon": 125.9925 } },
+  { "code": "DT_0066", "name": "향화도항", "from": { "id": "A0107", "lat": 35.16, "lon": 126.3165 } },
+  { "code": "DT_0003", "name": "영광", "from": { "id": "A0136", "lat": 35.427, "lon": 126.417 } }
+ ]
+}

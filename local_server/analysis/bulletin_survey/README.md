@@ -18,6 +18,11 @@ MMIS 방식은 자식 해역과 예비특보 취소에서 계속 틀렸다(사�
 - `collect.js` — 목록·본문 수집. 원본을 고치지 않고 `raw/<YYYY-MM>/<관서>.json`에 보관하며, 가져온 시각도 남긴다. 다시 돌리면 없는 것만 받는다.
   - 자격증명은 환경변수 `KMA_DMDW_USER_ID` / `KMA_DMDW_USER_PWD`로만 받는다. **파일·저장소에 넣지 않는다.**
   - 요청 간격은 2.5초다.
+- `raw_2024/<YYYY-MM>/<관서>.json` — **2024-01 ~ 2024-12 원문 3,222편**(특보 2,197 · 예비특보 1,025 · 8개 관서 × 12달 = 파일 96개). 2026-12-10~11 에 `collect.js` 로 받았다(형식은 `raw/` 와 같다).
+  - 사용자 2026-12-11 「3은 보관」 — 해제 예고의 시간대 낱말 정의와 「한 문장에 해역마다 다른 해제 시각」 통보문을 2024년까지 넓혀 세면서 받았다(결과: `services/bulletin_admin_decide.design.md` §11.8 「2024년 전수」).
+  - **`raw/` 가 아니라 따로 둔 까닭**: `raw/`(2025-01 ~ 2026-11, 5,768편)는 `scripts/test_bulletin_escalation.js` H 절이 편수·판독 수·지문을 고정해 둔 기준 자료이고, 이 폴더의 분석 도구(`lifecycle_check`·`replay_status`·`trail_check` …)와 아래 「전수 검토 결과」의 숫자도 전부 그 22개월 기준이다. 2024년을 `raw/` 에 섞으면 그 기준이 통째로 바뀐다.
+  - 그래서 **지금 이 폴더를 읽는 코드는 없다.** 2024년을 보려면 `raw_2024` 를 `raw` 와 같은 방법으로 읽으면 된다(`for ym of readdirSync('raw_2024')` … `Object.values(d.items)` — 본문은 `it.result`).
+  - 다시 받으려면: `collect.js` 는 `raw/` 에 쓰므로 사본을 다른 폴더에 두고 `--from=2024-01 --to=2024-12` 로 돌린다(약 3시간 · 실행 한도에 걸리면 같은 명령으로 이어 받는다).
 
 ## 2026-11-12 접속 확인(구조)
 - 목록: `POST /rsw/rest/mfp/wrn/retRswWrnRptList.json`, 값 `{startDate, endDate(YYYYMMDD), stnId, rpt, wrnKindNm}`

@@ -3,8 +3,11 @@
  * 파일명: client/js/admin/admin_bulletin_decide.js
  * 역할  : 관리자 → 특보 관리 → 「통보문 관찰」 탭 맨 위의 「⚠ 관리자 확인 필요」 카드 목록과 건 화면(아래에서 올라오는 창).
  *         참고사항 AI 가 「관리자 확인 필요」로 넘긴 통보문을 건마다 카드 한 장으로 보이고, 건 화면에서는
- *         ①무슨 건인가 ②구역별 지금 상태 ③결정하기(1 해역 → 2 조치 → 3 일시 → 4 미리보기) 차례로 보여 준 뒤
- *         아래 고정 줄의 [미리보기] → [반영] 으로 마친다. 반영은 저장만 하며 앱 화면·알림은 다음 분에 나간다.
+ *         ⓪통보문과 지금 앱 견주기(통보문이 말하는 것 / 지금 앱에 보이는 것 / 같다·다르다) ①무슨 건인가 ②구역별 지금 상태
+ *         ③결정하기(1 해역 → 2 조치 → 3 일시 → 4 미리보기) 차례로 보여 준 뒤
+ *         아래 고정 줄의 [미리보기] → [반영] 또는 [조치 필요 없음](손대지 않고 목록에서 내림)으로 마친다. 반영은 저장만 하며 앱 화면·알림은 다음 분에 나간다.
+ *         (⓪과 [조치 필요 없음] 버튼 — 사용자 2026-12-08 「지금 앱상에는 어떻게 반영되어 있는지가 보여야」 「이거 조치할 필요 없다 … 하는 기능이 없는 것 같아」.
+ *          종전에는 지금 상태가 접힌 줄의 작은 회색 글씨였고, 내리는 길은 밑줄 글씨 「반영 안 함」뿐이었다.)
  *         (사용자 확정 2026-11-30 「관리자가 판단하여 결정한 경우 그 결정을 반영할 수 있는 기능」 · 설계 local_server/services/bulletin_admin_decide.design.md)
  *         모양(2026-11-30 사용자 「앱 스타일에 맞게 개선」): 어두운 반투명 카드·알약(둥근 칩)·주황 그라데이션 주 버튼 등 앱 본 화면
  *         (forecast/alerts/render.js 의 카드·칩·버튼, index2.html 의 모달) 색과 모서리를 가져왔다. 서버 규격·요청 본문은 그대로.
@@ -25,8 +28,9 @@
     var ACT_LABEL = { '예비취소': '예비특보 취소', '해제': '해제', '해제예고': '해제 예정 시각 바꾸기', '발효시각': '발효 시각 바꾸기', '발표취소': '발표 취소' };
     var ACT_DESC = { '예비취소': '아직 발효 전인 예비특보를 없앱니다', '해제': '이 구역의 특보를 끝냅니다', '해제예고': '해제 예정 글자만 바꿉니다', '발효시각': '특보가 시작되는 시각만 바꿉니다', '발표취소': '아직 발효 전인 특보를 없앱니다' };
     var ACT_ORDER = ['예비취소', '해제', '해제예고', '발효시각', '발표취소'];
-    var BANDS = ['새벽', '오전', '오후', '밤'];
-    var BAND_HOURS = { '새벽': '00~06시', '오전': '06~12시', '오후': '12~18시', '밤': '18~24시' };
+    //   해제 예정 시각을 시간대로 고를 때의 여덟 칸 — 통보문 [내용] 칸의 「해제 예고:」 글자 그대로(3시간 단위). 서버 bulletin_admin_decide.js BANDS 의 이름과 같아야 한다(다르면 서버가 거절).
+    //   사용자 2026-12-11 「1, 2 권장대로」 — 종전 6시간 네 칸(새벽·오전·오후·밤)으로는 통보문이 쓰는 「밤(21시~24시)」를 고를 수 없었다.
+    var BANDS = ['새벽(00시~03시)', '새벽(03시~06시)', '아침(06시~09시)', '오전(09시~12시)', '낮(12시~15시)', '늦은 오후(15시~18시)', '저녁(18시~21시)', '밤(21시~24시)'];
     var SAVED_TEXT = '저장했습니다 — 1분 안에 앱 화면과 알림에 반영됩니다';
 
     function esc(v) { return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
@@ -75,7 +79,7 @@
      */
     function headNotes(h) {
         var out = [];
-        if (h.stale) out.push({ tone: 'bad', text: '⚠ 통보문 목록을 10분 넘게 못 받고 있습니다' });
+        if (h.stale) out.push({ tone: 'bad', text: '통보문 목록을 10분 넘게 못 받고 있습니다', warnIcon: true });
         if (h.aiOff) out.push({ tone: 'warn', text: 'AI 해석이 꺼져 있습니다' });
         if ((h.aiFailed || []).length) out.push({ tone: 'bad', text: 'AI 가 읽지 못한 통보문 ' + h.aiFailed.length + '건 — 직접 읽어 보세요' });
         if (h.notifyFailed > 0) out.push({ tone: 'bad', text: '관리자 알림을 못 보낸 건 ' + h.notifyFailed + '건 — 이 화면에서 직접 확인하세요' });
@@ -119,7 +123,7 @@
         if (a === '해제예고') {
             if (s.mode === 'list' && s.pick) { if (s.pick.ms != null) body.timeMs = s.pick.ms; else body.timeText = s.pick.text; return { body: body }; }
             if (s.mode === 'custom' && s.customKind === 'band') {
-                if (!s.bandDate || BANDS.indexOf(s.bandName) < 0) return { error: '날짜와 시간대(새벽·오전·오후·밤)를 고르세요.' };
+                if (!s.bandDate || BANDS.indexOf(s.bandName) < 0) return { error: '날짜와 시간대를 고르세요.' };
                 body.band = { date: s.bandDate, name: s.bandName }; return { body: body };
             }
             if (s.mode === 'custom') { ms = kstMs(s.customDt); if (ms == null) return { error: '정확한 시각을 고르세요.' }; body.timeMs = ms; return { body: body }; }
@@ -214,6 +218,8 @@
         + '.bd-opt.big b{font-size:1rem}'
         + '.bd-seg{display:flex;gap:6px;margin:6px 0}'
         + '.bd-seg .bd-pill{flex:1}'
+        + '.bd-seg4{display:grid;grid-template-columns:repeat(4,1fr)}'
+        + '.bd-seg4 .bd-pill{word-break:keep-all}'
         + '.bd-pill{min-height:40px;padding:6px 8px;border-radius:20px;border:1.5px solid rgba(255,255,255,0.18);background:rgba(255,255,255,0.06);color:var(--c-ink);font-size:0.82rem;font-weight:600;cursor:pointer;text-align:center}'
         + '.bd-pill small{display:block;font-size:0.64rem;color:var(--c-dim);font-weight:400}'
         + '.bd-pill.on{border-color:#60a5fa;background:rgba(96,165,250,0.2);color:#bcd8ff}'
@@ -241,7 +247,22 @@
         + '.bd-go{flex:1.5;border:none;background:linear-gradient(135deg,#ffd54f,#ff9800,#f57c00);color:#1a1e2e;box-shadow:0 2px 8px rgba(255,152,0,0.3);font-weight:800}'
         + '.bd-go[disabled]{background:rgba(255,255,255,0.1);color:#8b949e;box-shadow:none;opacity:1}'
         + '.bd-prev{flex:1}'
-        + '.bd-ghost{display:block;margin:8px auto 0;padding:6px 12px;background:none;border:none;color:var(--c-dim);font-size:0.76rem;text-decoration:underline;cursor:pointer}'
+        + '.bd-none{display:flex;width:100%;min-height:46px;border-radius:23px;font-size:0.9rem;font-weight:700;border:1px solid rgba(255,255,255,0.35);background:rgba(255,255,255,0.08);color:var(--c-ink)}'
+        + '.bd-none.same{border:none;background:linear-gradient(135deg,#69f0ae,#2ecc71);color:#10231a;font-weight:800;box-shadow:0 2px 8px rgba(46,204,113,0.3)}'
+        + '.bd-vs{border-radius:12px;border:1px solid var(--c-line);background:var(--c-card);padding:11px 12px;margin:8px 0}'
+        + '.bd-vs.same{border-color:rgba(105,240,174,0.6)}.bd-vs.diff{border-color:rgba(255,152,0,0.7)}'
+        + '.bd-vs h5{margin:0 0 3px;font-size:0.7rem;font-weight:700;color:var(--c-dim)}'
+        + '.bd-vs .say{font-size:0.95rem;font-weight:800;line-height:1.45;margin-bottom:10px;word-break:break-word}'
+        + '.bd-vs .say small{display:block;font-size:0.74rem;font-weight:500;color:var(--c-dim)}'
+        + '.bd-vs .row{display:flex;gap:8px;align-items:flex-start;padding:7px 9px;margin:4px 0;border-radius:10px;background:rgba(255,255,255,0.05);font-size:0.86rem;line-height:1.45}'
+        + '.bd-vs .row b{display:block;font-weight:800;word-break:break-word}'
+        + '.bd-vs .row small{display:block;font-size:0.72rem;color:var(--c-dim)}'
+        + '.bd-vs .mk{flex:none;min-width:44px;text-align:center;font-size:0.72rem;font-weight:800;padding:2px 6px;border-radius:9px;margin-top:1px}'
+        + '.bd-vs .mk.s{background:rgba(105,240,174,0.18);color:#69f0ae}.bd-vs .mk.d{background:rgba(255,152,0,0.2);color:#ffb74d}.bd-vs .mk.n{background:rgba(255,255,255,0.08);color:var(--c-dim)}'
+        + '.bd-vs .row.n{opacity:0.65}'
+        + '.bd-verdict{margin-top:10px;padding:9px 11px;border-radius:10px;font-size:0.9rem;font-weight:800;line-height:1.45;background:rgba(255,255,255,0.06)}'
+        + '.bd-verdict small{display:block;font-weight:500;font-size:0.76rem;margin-top:2px;color:#c3cad2}'
+        + '.bd-verdict.same{background:rgba(105,240,174,0.14);color:#69f0ae}.bd-verdict.diff{background:rgba(255,152,0,0.16);color:#ffb74d}'
         + '</style>';
 
     // ───────────────────────── 그리기(문자열만 만든다) ─────────────────────────
@@ -285,7 +306,7 @@
     function listHtml(j) {
         var h = j.head || {}, g = groupItems(j.items);
         var out = '<div class="bd-dim">참고사항 AI 마지막 해석 ' + esc(hm(h.aiLastAt)) + ' · 통보문 목록 마지막 수신 ' + esc(hm(h.listsOkMs || null)) + '</div>';
-        headNotes(h).forEach(function (n) { out += '<div class="bd-note ' + (n.tone === 'bad' ? 'bad' : 'warn') + '" style="margin-top:6px"><b>' + esc(n.text) + '</b></div>'; });
+        headNotes(h).forEach(function (n) { out += '<div class="bd-note ' + (n.tone === 'bad' ? 'bad' : 'warn') + '" style="margin-top:6px"><b>' + (n.warnIcon ? '<i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> ' : '') + esc(n.text) + '</b></div>'; });
         (h.aiFailed || []).forEach(function (f) { out += '<div class="bd-sub bad" style="margin-left:8px">· ' + esc(f.office) + ' ' + esc(f.ho) + ' (입력 ' + esc(String(f.tmIn || '').slice(5, 16)) + ')</div>'; });
         out += '<div class="bd-sec" style="color:#ffb74d"><i style="background:#ffb74d"></i>결정 대기 ' + g.wait.length + '건</div>';
         out += g.wait.length ? g.wait.map(itemHtml).join('') : '<div class="bd-card bd-dim" style="text-align:center">결정을 기다리는 건이 없습니다.</div>';
@@ -294,7 +315,7 @@
         return out;
     }
     function boxHtml(inner) {
-        return BD_CSS + '<div class="bd-root bd-box"><div class="bd-title"><span>⚠ 관리자 확인 필요</span><button type="button" class="bd-btn" data-bd="refresh">새로 고침</button></div>' + inner + '</div>';
+        return BD_CSS + '<div class="bd-root bd-box"><div class="bd-title"><span><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> 관리자 확인 필요</span><button type="button" class="bd-btn" data-bd="refresh">새로 고침</button></div>' + inner + '</div>';
     }
 
     /** 글에서 근거 문장을 강조. 못 찾으면 그냥 글. [연계] ← detailHtml */
@@ -324,7 +345,7 @@
                 + (u.applied ? '<b style="color:#69f0ae">' + esc(u.after) + '</b>' : '걸리지 않음(' + esc(u.what || '') + ')') + '</div></div></div>';
         }).join('');
         out += '<div class="bd-dim" style="margin-top:10px">나갈 알림</div>';
-        out += (pv.pushes || []).length ? pv.pushes.map(function (p) { return '<div class="bd-push"><span class="ic">🔔</span><div><b>' + esc(p.title) + '</b><p>' + esc(p.body).replace(/\n/g, '<br>') + '</p>' + (p.childOnly ? '<span class="tag">딸린 구역 알림을 켠 사용자만 받습니다</span>' : '') + '</div></div>'; }).join('') : '<div class="bd-card bd-dim" style="margin:6px 0">나가는 알림 없음</div>';
+        out += (pv.pushes || []).length ? pv.pushes.map(function (p) { return '<div class="bd-push"><span class="ic"><i class="fa-solid fa-bell" aria-hidden="true"></i></span><div><b>' + esc(p.title) + '</b><p>' + esc(p.body).replace(/\n/g, '<br>') + '</p>' + (p.childOnly ? '<span class="tag">딸린 구역 알림을 켠 사용자만 받습니다</span>' : '') + '</div></div>'; }).join('') : '<div class="bd-card bd-dim" style="margin:6px 0">나가는 알림 없음</div>';
         if ((pv.notes || []).length) out += '<div class="bd-note warn"><b>알아두세요</b>' + pv.notes.map(function (n) { return '<div style="margin-top:3px">· ' + esc(n) + '</div>'; }).join('') + '</div>';
         return out;
     }
@@ -397,7 +418,7 @@
     }
     /** 창 틀 — 위(제목·닫기) · 가운데(스크롤) · 아래 고정 줄. [연계] ← openItem */
     function shell(inner, foot) {
-        return BD_CSS + '<div class="bd-root bd-sheet"><div class="bd-shead"><b style="font-size:0.95rem">⚠ 관리자 확인 필요</b><button type="button" class="bd-btn" data-bd="close">닫기</button></div>'
+        return BD_CSS + '<div class="bd-root bd-sheet"><div class="bd-shead"><b style="font-size:0.95rem"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> 관리자 확인 필요</b><button type="button" class="bd-btn" data-bd="close">닫기</button></div>'
             + '<div class="bd-sbody" id="bd-body">' + inner + '</div>' + (foot ? '<div class="bd-sfoot" id="bd-foot">' + foot + '</div>' : '') + '</div>';
     }
     /** 건 화면을 연다. [연계] ← 목록 카드 누름 / → GET /api/admin/bulletin-decide/item */
@@ -415,10 +436,49 @@
             renderForm();
         });
     }
-    /** ①무슨 건인가 · ②구역별 지금 상태. 문제의 구역(처음 체크된 구역)만 펼쳐 둔다. [연계] ← openItem */
+    var VERDICT = {
+        same: ['✔ 같습니다 — 앱이 이미 통보문대로 보이고 있습니다', '더 할 것이 없으면 맨 아래 [조치 필요 없음]을 누르세요.'],
+        diff: ['✖ 다릅니다 — 앱이 아직 통보문대로가 아닙니다', '아래 「결정하기」에서 고쳐 [반영]하거나, 고칠 것이 없으면 [조치 필요 없음]을 누르세요.'],
+        none: ['견줄 특보가 지금 없습니다', '이 구역들에는 이 통보문으로 손댈 특보가 없습니다(이미 끝났거나 더 새 통보문이 정리했습니다).'],
+        unknown: ['기계가 견주지 않는 종류입니다', '아래 통보문 글과 지금 앱 상태를 직접 견줘 보세요.']
+    };
+    /**
+     * ⓪통보문과 지금 앱 견주기 — 통보문이 말하는 것 / 지금 앱에 보이는 것(구역별 · 같음·다름 표) / 한 줄 판정.
+     * 지금 상태와 같음 여부가 같은 구역은 한 줄로 묶고(이름 셋까지 · 넘으면 「외 N곳」), 견줄 구역을 먼저 보인다.
+     * 같은 통보문의 다른 건이 맡은 구역(rows[].other)은 「다른 건」으로 적는다 — 이 건이 견주지 않는 구역이다.
+     * 통보문 문장이 말하지 않은 구역(rows[].outside)은 「견주지 않음」으로 적는다 — 지우지 않고 지금 상태를 그대로 보인다.
+     * 예: cmpHtml({ compare:{ says:'해제 예정 → 8일 새벽(03~06시)', verdict:'same', rows:[{unit:'남해동부앞바다', now:'풍랑주의보 발효 중 · 해제 예정 8일 새벽(03시~06시)', same:true}] }, units:[…] })
+     *     → 「통보문이 말하는 것 …」「지금 앱에 보이는 것 … 같음」「✔ 같습니다 …」이 든 상자 글. 서버가 compare 를 안 주면 ''.
+     * @param {object} d GET …/item 응답  @returns {string} HTML
+     * [연계] ← detailHtml / 자료 = services/bulletin_admin_decide.js compareOf · 검사 test_bulletin_decide_ui
+     */
+    function cmpHtml(d) {
+        var c = d && d.compare; if (!c) return '';
+        var byUnit = {}; (d.units || []).forEach(function (u) { byUnit[u.unit] = u; });
+        var groups = [], idx = {};
+        (c.rows || []).forEach(function (r) {
+            var k = String(r.same) + '|' + (r.other ? 'o' : r.outside ? 'x' : '') + '|' + r.now;
+            if (!(k in idx)) { idx[k] = groups.length; groups.push({ same: r.same, other: !!r.other, outside: !!r.outside, now: r.now, names: [] }); }
+            groups[idx[k]].names.push(shortUnit(byUnit[r.unit] || { unit: r.unit, isParent: true }));
+        });
+        groups.sort(function (a, b) { return (a.same === null ? 1 : 0) - (b.same === null ? 1 : 0); });
+        var v = VERDICT[c.verdict] || VERDICT.unknown, cls = c.verdict === 'same' || c.verdict === 'diff' ? ' ' + c.verdict : '';
+        return '<div class="bd-sec" style="margin-top:4px"><i style="background:#69f0ae"></i>통보문과 지금 앱 견주기</div>'
+            + '<div class="bd-vs' + cls + '"><h5>통보문이 말하는 것</h5><div class="say">' + esc(c.says) + (c.was ? '<small>바뀌기 전 ' + esc(c.was) + '</small>' : '') + '</div>'
+            + '<h5>지금 앱에 보이는 것</h5>'
+            + (groups.length ? groups.map(function (g) {
+                //   「다른 건」 = 같은 통보문의 다른 건이 맡아 견주는 구역(서버 compareOf rows[].other) — 이 건의 시각과는 견주지 않는다(한 문장에 해역마다 다른 시각, 2026-12-10)
+                //   「견주지 않음」 = 통보문 문장이 말하지 않은 구역(서버 compareOf rows[].outside) — 묶음 이름(「동해중부앞바다」)으로 적힌 문장에서 그 밖의 관서 구역(2026-12-11)
+                var m = g.same === true ? ['s', '같음'] : g.same === false ? ['d', '다름'] : g.other ? ['n', '다른 건'] : g.outside ? ['n', '견주지 않음'] : ['n', '—'];
+                var names = g.names.length > 3 ? g.names.slice(0, 2).join(', ') + ' 외 ' + (g.names.length - 2) + '곳' : g.names.join(', ');
+                return '<div class="row ' + m[0] + '"><span class="mk ' + m[0] + '">' + m[1] + '</span><span style="min-width:0"><b>' + esc(g.now) + '</b><small>' + esc(names) + '</small></span></div>';
+            }).join('') : '<div class="bd-dim">구역이 없습니다.</div>')
+            + '<div class="bd-verdict' + cls + '">' + esc(v[0]) + '<small>' + esc(v[1]) + '</small></div></div>';
+    }
+    /** ⓪통보문과 지금 앱 견주기 · ①무슨 건인가 · ②구역별 지금 상태. 문제의 구역(처음 체크된 구역)만 펼쳐 둔다. [연계] ← openItem */
     function detailHtml(d, checked) {
         var it = d.item, any = Object.keys(checked || {}).length > 0;
-        var out = '<div class="bd-sec"><i style="background:#ffb74d"></i>무슨 건인가</div>'
+        var out = cmpHtml(d) + '<div class="bd-sec"><i style="background:#ffb74d"></i>무슨 건인가</div>'
             + '<div class="bd-card wait"><div class="bd-top">' + badge(it.state) + '<span class="bd-who">' + esc(it.office) + ' ' + esc(it.ho) + '</span><span class="bd-dim">· 입력 ' + esc(hm(it.inMs)) + '</span></div>'
             + '<div class="bd-quote"><mark class="bd-hl" style="background:#fbbf24;color:#111;padding:0 2px">' + esc(it['근거문장']) + '</mark></div>'
             + '<div class="bd-sub" style="margin-top:2px">AI 가 읽은 값</div><div class="bd-chips" style="margin-top:3px"><span class="bd-chip kind">' + esc(it['종류']) + '</span><span class="bd-chip">' + esc(it['해역표현'] || '해역 표현 없음') + '</span>'
@@ -488,13 +548,24 @@
         renderFoot();
     }
     function setFoot(h) { var el = document.getElementById('bd-footin'); if (el) el.innerHTML = h; }
-    /** 아래 고정 줄 — [미리보기] → [반영] (미리보기를 본 뒤에만 눌림) · 덜 눈에 띄는 [반영 안 함]. [연계] ← renderForm · 글자 입력 */
+    /**
+     * 아래 고정 줄의 글 — [미리보기] → [반영](미리보기를 본 뒤에만 눌림) 한 줄과, 같은 높이의 진짜 버튼 [조치 필요 없음](손대지 않고 목록에서 내림 — 종전 밑줄 글씨 「반영 안 함」).
+     * 앱이 이미 통보문대로면(same) [조치 필요 없음]을 초록으로 칠해 맨 위에 둔다 — 그때 관리자가 할 일은 그것뿐이다.
+     * 예: footHtml({ hasAction:false, pvOk:false, same:true }) → 안내 「앱이 이미 통보문대로입니다 …」 + 초록 [조치 필요 없음] + [미리보기][반영]
+     * @param {{hasAction:boolean, pvOk:boolean, same:boolean}} o  @returns {string} HTML
+     * [연계] ← renderFoot · 검사 test_bulletin_decide_ui / 누름은 onModalClick 의 data-bd="dismiss" → doDismiss
+     */
+    function footHtml(o) {
+        var none = '<button type="button" class="bd-btn bd-none' + (o.same ? ' same' : '') + '" data-bd="dismiss">조치 필요 없음 (목록에서 내리기)</button>';
+        var row = '<div class="bd-foot-row"><button type="button" class="bd-btn bd-prev" data-bd="preview"' + (o.hasAction ? '' : ' disabled') + '>미리보기</button><button type="button" class="bd-btn bd-go" data-bd="apply"' + (o.pvOk ? '' : ' disabled') + '>반영</button></div>';
+        var hint = '<div class="bd-dim" style="text-align:center;margin-bottom:6px">' + (o.pvOk ? '내용을 확인했으면 [반영]을 누르세요.' : o.same ? '앱이 이미 통보문대로입니다 — [조치 필요 없음]을 누르면 목록에서 내려갑니다.' : '고치려면 [미리보기] → [반영], 고칠 것이 없으면 [조치 필요 없음].') + '</div>';
+        var gap = '<div style="height:8px"></div>';
+        return hint + (o.same ? none + gap + row : row + gap + none);
+    }
+    /** 아래 고정 줄을 다시 그린다. [연계] ← renderForm · 글자 입력 */
     function renderFoot() {
         if (!S || S.done) return;
-        var pvOk = !!(S.pv && S.pv.ok && S.pv.canApply);
-        setFoot('<div class="bd-dim" style="text-align:center;margin-bottom:6px">' + (pvOk ? '내용을 확인했으면 [반영]을 누르세요.' : '[미리보기]를 본 뒤에 [반영]이 눌립니다.') + '</div>'
-            + '<div class="bd-foot-row"><button type="button" class="bd-btn bd-prev" data-bd="preview"' + (S.action ? '' : ' disabled') + '>미리보기</button><button type="button" class="bd-btn bd-go" data-bd="apply"' + (pvOk ? '' : ' disabled') + '>반영</button></div>'
-            + '<button type="button" class="bd-ghost" data-bd="dismiss">반영 안 함(목록에서 내리기)</button>');
+        setFoot(footHtml({ hasAction: !!S.action, pvOk: !!(S.pv && S.pv.ok && S.pv.canApply), same: !!(S.d.compare && S.d.compare.verdict === 'same') }));
     }
     function optBtn(on, attrs, title, sub, cls) {
         return '<button type="button" class="bd-opt ' + (cls || '') + (on ? ' on' : '') + '" ' + attrs + '><span class="bd-tick">✓</span><span class="bd-ot"><b>' + title + '</b>' + (sub ? '<small>' + sub + '</small>' : '') + '</span></button>';
@@ -515,7 +586,7 @@
             if (a === '해제예고') out += '<div class="bd-seg"><button type="button" class="bd-pill' + (S.customKind === 'exact' ? ' on' : '') + '" data-bd="ckind" data-v="exact">정확한 시각</button><button type="button" class="bd-pill' + (S.customKind === 'band' ? ' on' : '') + '" data-bd="ckind" data-v="band">날짜 + 시간대</button></div>';
             if (a === '해제예고' && S.customKind === 'band') {
                 out += '<div class="bd-dim">날짜</div><input class="bd-in" type="date" data-bd-in="bandDate" value="' + esc(S.bandDate) + '">'
-                    + '<div class="bd-dim">시간대(통보문처럼 새벽·오전·오후·밤)</div><div class="bd-seg">' + BANDS.map(function (b) { return '<button type="button" class="bd-pill' + (S.bandName === b ? ' on' : '') + '" data-bd="band" data-v="' + b + '">' + b + '<small>' + BAND_HOURS[b] + '</small></button>'; }).join('') + '</div>';
+                    + '<div class="bd-dim">시간대(통보문처럼 3시간 단위)</div><div class="bd-seg bd-seg4">' + BANDS.map(function (b) { var i = b.indexOf('('); return '<button type="button" class="bd-pill' + (S.bandName === b ? ' on' : '') + '" data-bd="band" data-v="' + b + '">' + b.slice(0, i) + '<small>' + b.slice(i + 1, -1).replace(/시~/, '~') + '</small></button>'; }).join('') + '</div>';
             } else out += '<div class="bd-dim">정확한 시각(한국 시각)</div><input class="bd-in" type="datetime-local" data-bd-in="customDt" value="' + esc(S.customDt) + '">';
             out += '</div>';
         }
@@ -569,7 +640,7 @@
         });
     }
     function doDismiss() {
-        if (!window.confirm('이 건을 손대지 않고 목록에서 내립니다. 계속할까요?')) return;
+        if (!window.confirm('조치 필요 없음 — 이 건을 손대지 않고 목록에서 내립니다(앱 화면·알림은 바뀌지 않습니다). 계속할까요?')) return;
         api('POST', BASE + 'dismiss', { key: S.key }).then(function (j) { if (!S) return; if (j.ok) { closeModal(); mount(); } else { S.msg = '내리지 못했습니다(' + j.error + ')'; S.msgTone = 'bad'; renderForm(); } });
     }
     function onModalClick(e) {
@@ -589,5 +660,5 @@
     }
 
     window.__bdMount = mount;
-    window.__bdPure = { toMs: toMs, hm: hm, kstMs: kstMs, commonActions: commonActions, groupItems: groupItems, headNotes: headNotes, failText: failText, friendlyReason: friendlyReason, buildBody: buildBody, listHtml: listHtml, pvHtml: pvHtml, decisionText: decisionText, lifeHtml: lifeHtml, markText: markText, api: api, SAVED_TEXT: SAVED_TEXT };   // 검사용
+    window.__bdPure = { BANDS: BANDS, toMs: toMs, hm: hm, kstMs: kstMs, commonActions: commonActions, groupItems: groupItems, headNotes: headNotes, failText: failText, friendlyReason: friendlyReason, buildBody: buildBody, listHtml: listHtml, pvHtml: pvHtml, decisionText: decisionText, lifeHtml: lifeHtml, markText: markText, cmpHtml: cmpHtml, footHtml: footHtml, detailHtml: detailHtml, api: api, SAVED_TEXT: SAVED_TEXT };   // 검사용
 })();

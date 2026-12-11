@@ -17,6 +17,9 @@ import json, os, re, sys, time
 import urllib.request
 from urllib.parse import quote
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from admrul_fresh import plain_text   # noqa: E402  검색 응답의 강조 조각을 잇는 곳(2026-12-11 발령번호 표시 버그)
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.abspath(os.path.join(HERE, '..', '..'))
 REPORT = os.path.join(ROOT, '_dashboard', 'admrul_fresh_report.json')
@@ -268,7 +271,7 @@ def main():
                 found = live[0] if live else None
                 pend = [{'serial': str(x.get('행정규칙일련번호') or ''),
                          'issued': str(x.get('발령일자') or ''),
-                         'no': str(x.get('발령번호') or '')} for x in hits if x is not found][:5]
+                         'no': plain_text(x.get('발령번호'))} for x in hits if x is not found][:5]
                 if found:
                     break
                 # 이름은 맞는데 '현행'이 하나도 없다 — 폐지됐을 수 있다. 임의로 고르지 않는다.
@@ -277,7 +280,7 @@ def main():
         if found:
             cur = {'serial': str(found.get('행정규칙일련번호') or ''),
                    'issued': str(found.get('발령일자') or ''),
-                   'no': str(found.get('발령번호') or ''),
+                   'no': plain_text(found.get('발령번호')),
                    'state': str(found.get('현행연혁구분') or '')}
             r['current'] = cur
             r['official_name'] = off

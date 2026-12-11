@@ -40,6 +40,7 @@
     "forecast.js",
     "windy.js",
     "text_fit.js",
+    "map_font.js",
     "marine_forecast.js",
     "main_accordion_solo.js",
     "marine_chart1.js",
@@ -110,6 +111,7 @@
     "admin_collect.js",
     "admin_survey.js",
     "admin_report.js",
+    "admin_chat.js",
     "admin_bulletin_watch.js",
     "admin_bulletin_decide.js",
     "admin_location_status.js",
@@ -156,6 +158,9 @@
     "station_briefing_basis.js",
     "station_briefing_picker.js",
     "station_briefing.js",
-    "zone_setup.js"
+    "zone_setup.js",
+    "tutorial_core.js",
+    "tutorial_zone.js",
+    "tutorial_steps.js"
   ]
 }

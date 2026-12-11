@@ -425,14 +425,12 @@ const info = (lv) => ({ wrnTp: 'V', wrnTpNm: '풍랑', wrnLvlNm: lv, tmFc: '2026
         ok('risk_store: 특보 찾기 3곳이 지금 구역 이름으로(warnZoneOf)', (rs.match(/warningsFor\(warnZoneOf\((p|c)\)/g) || []).length === 3 && !/warningsFor\((p|c)\.warnZone/.test(rs));
         // 관리자 화면 — 보이는 이름만 「전남광주」, 누르는 값은 내부 이름
         const aj = fs.readFileSync(path.join(__dirname, '..', '..', 'client', 'js', 'admin', 'admin.js'), 'utf8');
-        ok('관리자 화면: 구역 이름 글자 9곳이 _zoneLabel · onclick 값은 내부 이름 그대로', (aj.match(/_zoneLabel\(/g) || []).length >= 10 && /onclick="openAddAlertModal\('\$\{zoneName\}'\)"/.test(aj));
+        // 2026-12-07 「특보 수정」 탭 삭제(사용자 지시)로 _zoneLabel 쓰는 곳이 9 → 2곳(구독 점검 줄·의심 사례 표)으로 줄었다. onclick 검사는 그 탭의 것이라 함께 뺐다.
+        ok('관리자 화면: 남은 구역 이름 글자 2곳이 _zoneLabel', (aj.match(/[^n] _zoneLabel\(|\(_zoneLabel\(/g) || []).length >= 2 && /'<span style="color:#94a3b8;">○' \+ _zoneLabel\(z\)/.test(aj) && /_escapeHtml\(_zoneLabel\(z\.name\)\)/.test(aj));
         const H2 = require('../services/push_helpers');
         const sp = H2.buildSplitPushes('publish', [{ parent: '전남북부서해앞바다', childState: null, time: null }]);
         ok('관리자 알림 글도 「전남광주…」', JSON.stringify(sp).includes('전남광주북부서해앞바다') && !/전남북부서해/.test(JSON.stringify(sp)), JSON.stringify(sp).slice(0, 200));
-        // AI 비서 — 새 이름·전남광주 이름을 알아듣고, 옛 이름은 나뉜 구역들로 답한다
-        const as = fs.readFileSync(path.join(__dirname, '..', 'routes', 'assistant.js'), 'utf8');
-        ok('AI 비서 구역표: 서해중부 새 4 · 남해동부중간 · 제주 새 2', ['서해중부북쪽안쪽먼바다', '서해중부북쪽바깥먼바다', '서해중부남쪽안쪽먼바다', '서해중부남쪽바깥먼바다', '남해동부중간먼바다', '제주도남서쪽바깥먼바다', '제주도남동쪽바깥먼바다'].every((n) => as.includes(`'${n}':`)));
-        ok('AI 비서: 「전남광주…」 → 내부 이름 · 옛 이름 특보는 나뉜 구역 모두 · 중기는 제주 JEJU', /DISPLAY_RENAME/.test(as) && /replace\(\/전남광주\/g, '전남'\)/.test(as) && /ZS\.isOldName\(z\)/.test(as) && /'JEJU'/.test(as));
+        // (AI 비서 구역표 검사 2줄은 2026-12-07 AI 비서 기능 삭제와 함께 뺐다 — routes/assistant.js 가 없어졌다)
     }
 
     console.log('J. 지도 이름표 두 줄(사용자 2026-11-28 「제주도/북부앞바다 · 제주도남서쪽/바깥먼바다 · 서해중부/북쪽바깥먼바다」)');
@@ -456,7 +454,13 @@ const info = (lv) => ({ wrnTp: 'V', wrnTpNm: '풍랑', wrnLvlNm: lv, tmFc: '2026
         const a3 = fs.readFileSync(path.join(CLJ, 'ocean-map', 'warnings', 'ocean_warn_active3.js'), 'utf8');
         ok('같은 규칙을 쓰는 곳: 관심해역 지도 · 해양종합정보 특보구역 지도(기본 1곳 · 특보 색칠 2곳)', /ZoneSplit\.mapLabel\(nm\)/.test(zsrc) && (oz.match(/ZoneSplit\.mapLabel\(name\)/g) || []).length === 1 && (a3.match(/ZoneSplit\.mapLabel\(name\)/g) || []).length === 2);
         ok('관심해역 지도: 먼바다 이름표가 겹칠 때 앞바다보다 먼저 남는다(zIndex 2 > 1) · 한 치수 작은 글자', /zIndex: far \? 2 : 1/.test(zsrc) && /far \? '10px' : '11px'/.test(zsrc));
-        ok('해양종합정보 지도: 먼바다 이름표는 가장 넓은 곳에 들어가면 그린다(farLabelFits → overflow) — 기본·특보 색칠 3곳', /function farLabelFits\(f, text, fontPx\)/.test(oz) && /overflow: far && farLabelFits\(feature, label, 10\)/.test(oz) && (a3.match(/OceanWarnZone\.farLabelFits\(feature, lbl2?, 10\)/g) || []).length === 2);
+        ok('해양종합정보 지도: 먼바다 이름표는 가장 넓은 곳에 들어가면 그린다(farLabelFits → overflow) — 기본·특보 색칠 3곳', /function farLabelFits\(f, text, fontPx\)/.test(oz) && /overflow: far && farLabelFits\(feature, label, 10\)/.test(oz) && /OceanWarnZone\.farLabelFits\(feature, lbl, 10\)/.test(a3) && /OceanWarnZone\.farLabelFits\(feature, lbl2, 11\)/.test(a3));   // 특보 안 걸린 구역 이름은 2026-12-11 부터 11(굵게) — 재는 크기도 11
+        // [2026-12-11 사용자 「묶음 1」 + 「확대 8단계가 좋겠어.」] 특보 ON 지도 — 특보구역명·경계선은 또렷하게, 연안바다·평수구역 이름은 뒤로 + 확대 8단계부터
+        ok('특보 ON 지도: 특보 안 걸린 구역 이름 = 진한 남색 굵게 11 + 흰 테두리 · 경계선 = 진한 회색 실선(옛 옅은 회색 글자는 없다)',
+            /font: _mf\('bold 11px "Pretendard", sans-serif'\),\s*fill: new ol\.style\.Fill\(\{ color: '#0b2545' \}\)/.test(a3) && /color: 'rgba\(51, 65, 85, 0\.85\)',\s*width: 1\.4\s*\}\)/.test(a3) && !/#cbd5e1/.test(a3));
+        ok('특보 ON 지도: 연안바다·평수구역 이름 = 작은 회색 글자, 확대 8단계 이상에서만(두 곳 모두 같은 조건) — 옛 흰 글자+검은 테두리는 없다',
+            /var SUB_LABEL_MIN_ZOOM = 8;/.test(a3) && /z >= SUB_LABEL_MIN_ZOOM/.test(a3) && (a3.match(/_subLabelShown\(\) [?&]/g) || []).length === 2
+            && (a3.match(/buildSubZoneTextStyle\(feature, SUB_LABEL_LOOK\)/g) || []).length === 2 && !/strokeColor: 'rgba\(0,0,0,0\.95\)'/.test(a3));
     }
 
     console.log('K. 새 구역 버튼·평균 자료 — 지금 특보구역 48곳이 네 표에 다 있고, 지도 이동 중심이 자기 경계 안이다(2026-12-05 회색 해제)');

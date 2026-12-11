@@ -783,7 +783,7 @@
             var b = el('span', 'sb-slot'); b.setAttribute('role', 'img');
             b.style.background = colorOf(s.rank, s.word);
             var past = Number.isFinite(nowMs) && Date.parse(s.at) + 3 * 3600000 <= nowMs; if (past) { b.classList.add('sb-slot-past'); b.setAttribute('data-past', 'true'); }
-            if (Array.isArray(s.events) && s.events.length) { var f = el('span', 'sb-slot-flag', '⚑'); f.style.left = ((i + 0.5) * 100 / n) + '%'; flags.appendChild(f); b.setAttribute('data-event', 'true'); }
+            if (Array.isArray(s.events) && s.events.length) { var f = el('span', 'sb-slot-flag'); f.innerHTML = '<i class="fa-solid fa-flag" aria-hidden="true"></i>'; f.style.left = ((i + 0.5) * 100 / n) + '%'; flags.appendChild(f); b.setAttribute('data-event', 'true'); }
             b.setAttribute('aria-label', (s.label || '') + ' ' + (s.word || WORDS[s.rank] || '') + (s.events && s.events.length ? ' — 특보 사건 있음' : '') + (past ? ' — 지난 시간' : ''));
             b.setAttribute('data-rank', String(s.rank));
             bar.appendChild(b);
@@ -793,7 +793,7 @@
         wrap.appendChild(bar); wrap.appendChild(ticks);
         var legend = el('div', 'sb-legend');
         WORDS.forEach(function (word, r) { var k = el('span', 'sb-legend-k'); var sw = el('i'); sw.style.background = colorOf(r); k.appendChild(sw); k.appendChild(document.createTextNode(word)); legend.appendChild(k); });
-        legend.appendChild(el('span', 'sb-legend-k', '⚑ 특보 사건'));
+        var lgEv = el('span', 'sb-legend-k'); lgEv.innerHTML = '<i class="fa-solid fa-flag" aria-hidden="true"></i> 특보 사건'; legend.appendChild(lgEv);
         if (slots.some(function (s) { return Number.isFinite(nowMs) && Date.parse(s.at) + 3 * 3600000 <= nowMs; })) legend.appendChild(el('span', 'sb-legend-k', '흐린 칸 = 이미 지난 시간'));
         wrap.appendChild(legend);
         return wrap;
@@ -2022,17 +2022,48 @@
         groups.forEach(function (g) { wrap.appendChild(chip(g.rank, g.word + ' ' + g.cards.length)); });
         head.insertBefore(wrap, head.querySelector('.marine-forecast-sub-icon'));
     }
+    var PAGE_FIRST = 2, PAGE_STEP = 3;   // 카드 목록: 처음 보이는 장수 · [더 보기] 한 번에 늘어나는 장수
+    /**
+     * 카드 여러 장을 「처음 2장 + [더 보기]·[모두 접기]」로 붙인다. [더 보기]를 누를 때마다 3장씩 더 보이고, 다 보이면 [더 보기]가 꺼진다(disabled).
+     * [모두 접기]는 그 분석 칸(연안 분석·해상 분석 아코디언) 자체를 접고 카드는 처음 2장으로 되돌린다(늘 켜져 있다 — 2026-12-11 사용자
+     *   「모두 접기를 누르면 아예 그 연안 분석 아코디언 자체가 접히도록 해줘」 · 종전: 처음 2장으로만 되돌림). 카드가 2장 이하면 단추 없이 카드만 붙인다. 카드는 모두 만들어 두고 숨기기만 한다.
+     * 예: pagedCards(panel, 카드 10장, make) → 2장 보임 + [더 보기 (2/10)] [모두 접기] → 누르면 5장 → 8장 → 10장([더 보기] 꺼짐)
+     * @param {HTMLElement} host - 카드를 붙일 곳(칸 본문 또는 단계 묶음) @param {Object[]} cards @param {function(Object):HTMLElement} make - 카드 하나 그리기 @returns {void}
+     * [연계] ← levelTabs(해상·연안 분석 — 단계 묶음마다 따로 센다) / 모양: station_briefing.css .sb-more-row·.sb-more-btn
+     * [왜] 사용자 원문(2026-12-10): 「개소가 많으면 상세보기를 눌렀을 때 엄청많이 나오는데 한 2개만 놔두고 더 보기 버튼을 두어서 그것을 누르면 누를 때마다 3개씩 추가되고
+     *      더 보는 버튼과 모두 접기 버튼을 좌우로 두어서 언제든 접을 수 있도록 했음 좋겠고, 더이상 더 볼게 없으면 더 보기 버튼을 비활성화 … 해상도 마찬가지로.」
+     */
+    function pagedCards(host, cards, make) {
+        var nodes = (cards || []).map(function (c) { var n = make(c); host.appendChild(n); return n; });
+        if (nodes.length <= PAGE_FIRST) return;
+        var shown = PAGE_FIRST, row = el('div', 'sb-more-row'), more = el('button', 'sb-more-btn'), fold = el('button', 'sb-more-btn sb-more-fold', '모두 접기');
+        more.type = 'button'; fold.type = 'button'; more.setAttribute('data-sb-more', ''); fold.setAttribute('data-sb-fold', ''); row.setAttribute('data-sb-more-row', '');
+        var paint = function () {
+            nodes.forEach(function (n, i) { n.hidden = i >= shown; });
+            more.textContent = '더 보기 (' + shown + '/' + nodes.length + ')';
+            more.disabled = shown >= nodes.length;
+        };
+        more.addEventListener('click', function (e) { e.stopPropagation(); shown = Math.min(nodes.length, shown + PAGE_STEP); paint(); });
+        fold.addEventListener('click', function (e) {
+            e.stopPropagation(); shown = PAGE_FIRST; paint();
+            var sec = host.closest ? host.closest('.sb-sec') : null, head = sec && sec.querySelector('.marine-forecast-sub-header');
+            if (sec && head && sec.classList.contains('open')) head.click();   // 칸 머리를 누른 것과 같게 접는다(section.flip — aria-expanded 도 함께)
+            var to = head || nodes[0]; if (to.scrollIntoView) to.scrollIntoView({ block: 'nearest' });   // 길게 펼친 뒤 접으면 화면이 목록 밖으로 밀리지 않게 — 접힌 칸 머리가 보이게
+        });
+        row.appendChild(more); row.appendChild(fold); host.appendChild(row);
+        paint();
+    }
     /**
      * 카드 목록을 그린다 — 단계가 둘 이상이면 위에 단계 단추(role=tablist · 하나만 고름 · 처음 = 가장 높은 단계)를 두고 고른 단계의 카드만 보인다. 단계가 하나면 단추 없이 카드만.
      * 카드는 모두 만들어 두고 단계 묶음(tabpanel)만 숨긴다. 다시 그리면(판이 바뀌면) 늘 가장 높은 단계로 돌아온다(고른 것을 기억하지 않음 — 사용자 결정).
      * 단추: 고른 것 = 그 단계 색으로 채움(chip 과 같은 글자색), 나머지 = 그 단계 색 테두리 · 좌우 화살표·Home·End 로 옮김 · 좁으면 가로 스크롤.
-     * 예: levelTabs(s3.body, groups, function (c) { return seaCard(c, opts); }, 'sea') → [주의 5][관심 1](§11.10.16 — 단위 없음) + 주의 카드 5장(관심 카드 1장은 숨김)
+     * 예: levelTabs(s3.body, groups, function (c) { return seaCard(c, opts); }, 'sea') → [주의 5][관심 1](§11.10.16 — 단위 없음) + 주의 카드 5장 가운데 처음 2장 + [더 보기 (2/5)][모두 접기](관심 카드 1장은 숨김)
      * @param {HTMLElement} body @param {Object[]} groups - levelGroups 결과 @param {function(Object):HTMLElement} make - 카드 하나 그리기(seaCard·landCard)
      * @param {string} key - 'sea'|'land'(data-sb-tabs — 시험이 찾는 이름) @returns {void}
      * [연계] ← renderRest / → chip(단계 색) / 모양: station_briefing.css .sb-lvl-tabs·.sb-lvl-tab
      */
     function levelTabs(body, groups, make, key) {
-        if (groups.length < 2) { groups.forEach(function (g) { g.cards.forEach(function (c) { body.appendChild(make(c)); }); }); return; }
+        if (groups.length < 2) { groups.forEach(function (g) { pagedCards(body, g.cards, make); }); return; }
         var id = 'sb-lv-' + key + '-' + (++tabSeq), bar = el('div', 'sb-lvl-tabs'), tabs = [], panels = [], paint = [];
         bar.setAttribute('role', 'tablist'); bar.setAttribute('aria-label', (key === 'sea' ? '해상' : '연안') + ' 분석 단계'); bar.setAttribute('data-sb-tabs', key);
         var pick = function (i, focus) {
@@ -2049,7 +2080,7 @@
                 if (j < 0) return; e.preventDefault(); pick(j, true);
             });
             p.id = id + '-p' + i; p.setAttribute('role', 'tabpanel'); p.setAttribute('aria-labelledby', t.id); p.setAttribute('data-rank', String(g.rank));
-            g.cards.forEach(function (c) { p.appendChild(make(c)); });
+            pagedCards(p, g.cards, make);   // 처음 2장 + [더 보기]·[모두 접기](2026-12-10)
             tabs.push(t); panels.push(p); bar.appendChild(t);
         });
         body.appendChild(bar); panels.forEach(function (p) { body.appendChild(p); });

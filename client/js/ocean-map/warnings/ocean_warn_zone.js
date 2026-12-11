@@ -209,12 +209,16 @@
      * @param {ol.Feature} f @param {string} text 이름표 글(두 줄이면 \n) @param {number} fontPx
      * @returns {boolean} [연계] ← _zoneStyle(이 파일) · ocean_warn_active3.js(특보 색칠 이름표) — Text 의 overflow 로 쓴다
      */
+    /** 지도 글자 배율(설정 「글자 크기」). 예: 「크게」 → 1.25. [연계] js/shared/ui/map_font.js */
+    function _fs() { return window.MapFont ? window.MapFont.scale() : 1; }
+    /** 글꼴 문자열의 px 에 그 배율을 곱한다. 예: 「크게」 _mf('bold 12px x') → 'bold 15px x' */
+    function _mf(str) { return window.MapFont ? window.MapFont.font(str) : str; }
     function farLabelFits(f, text, fontPx) {
         var map = (typeof window.getOceanMap === 'function') ? window.getOceanMap() : null;
         var res = map && map.getView().getResolution();
         if (!res || !f) return false;
         var longest = String(text || '').split('\n').reduce(function (n, l) { return Math.max(n, l.length); }, 0);
-        return _widestOf(f) / res >= longest * fontPx + 6;
+        return _widestOf(f) / res >= longest * fontPx * _fs() + 6;   // 설정 「글자 크기」만큼 글자가 커진다(2026-12-11) — 부르는 쪽은 「작게」 기준 숫자를 그대로 넘긴다
     }
 
     /** 메인 특보구역 폴리곤 스타일 (44개) */
@@ -236,7 +240,7 @@
             }),
             text: new ol.style.Text({
                 text: label,   // 이름표: 보이는 이름(「전남광주…」)을 두 줄로(「서해중부 / 북쪽바깥먼바다」 — core/zone_split.js mapLabel, 사용자 2026-11-28). 맞추기는 내부 이름
-                font: (far ? 'bold 10px' : 'bold 11px') + ' "Pretendard", sans-serif',   // 먼바다는 한 치수 작게(2026-11-28)
+                font: _mf((far ? 'bold 10px' : 'bold 11px') + ' "Pretendard", sans-serif'),   // 먼바다는 한 치수 작게(2026-11-28)
                 fill: new ol.style.Fill({ color: '#ffd166' }),
                 stroke: new ol.style.Stroke({ color: 'rgba(0,0,0,0.85)', width: 3 }),
                 overflow: far && farLabelFits(feature, label, 10),   // 먼바다: 가장 넓은 곳에 들어가면 그린다(위 farLabelFits)
@@ -296,7 +300,7 @@
         opts = opts || {};
         var textOpts = {
             text: label,
-            font: opts.font || '600 10px "Pretendard", sans-serif',
+            font: _mf(opts.font || '600 10px "Pretendard", sans-serif'),   // opts.font 도 「작게」 기준으로 받는다
             fill: new ol.style.Fill({ color: opts.fillColor || '#a5dfff' }),
             stroke: new ol.style.Stroke({
                 color: opts.strokeColor || 'rgba(0,0,0,0.85)',
@@ -309,8 +313,8 @@
         };
         var off = SUBZONE_LABEL_OFFSET[code];
         if (off) {
-            textOpts.offsetX = off[0];
-            textOpts.offsetY = off[1];
+            textOpts.offsetX = off[0] * _fs();
+            textOpts.offsetY = off[1] * _fs();   // 비켜 놓는 거리도 글자와 같이
         }
         return new ol.style.Text(textOpts);
     }
@@ -532,8 +536,39 @@
             map.addLayer(_subLayer);
         }
     }
+    // 설정 「글자 크기」가 바뀌면 구역 이름표를 새 크기로 다시 그린다. [연계] js/shared/ui/map_font.js 'fontsizechange'
+    window.addEventListener('fontsizechange', function () { if (_layer) _layer.changed(); if (_subLayer) _subLayer.changed(); });
 
     /** 메인 특보구역 GeoJSON lazy fetch */
+    // ── 받기에 실패하면 다시 받는다 (2026-12-07) ─────────────────────────────
+    //   종전: 구역 자료 받기가 한 번 실패하면(서버가 다시 켜지는 순간·통신 끊김) 콘솔에만 적고 끝이라,
+    //   스위치는 켜져 있는데 구역선·색칠이 안 나왔고 스위치를 껐다 켜기 전에는 돌아오지 않았다.
+    //   사용자 2026-12-07 「특보해역 현황을 켰는데도 왜 구역선이 안나오지」 — 두 주소를 막고 열어 같은 화면을 재현함.
+    //   간격은 2초에서 두 배씩 늘려 30초까지(서버가 오래 내려가 있을 때 계속 두드리지 않게). 꺼져 있으면 받지 않는다.
+    var _retryTimer = null;
+    var _retryDelay = 2000;
+    /**
+     * 잠시 뒤 구역 자료를 다시 받는다(이미 예약돼 있거나 특보구역이 꺼져 있으면 아무것도 안 한다).
+     * 예: 받기 실패 → 2초 뒤 → 또 실패 → 4초 뒤 → … → 30초마다.
+     * [연계] ← _loadMain·_loadSub 의 실패 / → _loadMain·_loadSub(이미 받은 쪽은 스스로 건너뛴다) · 시험 scripts/test_warn_zone_retry.js
+     */
+    function _retryLoadSoon() {
+        if (_retryTimer || !_visible) return;
+        _retryTimer = setTimeout(function () {
+            _retryTimer = null;
+            if (!_visible) return;
+            _retryDelay = Math.min(_retryDelay * 2, 30000);
+            _loadMain(); _loadSub();
+        }, _retryDelay);
+    }
+    // 통신이 돌아오면 기다리지 않고 바로 다시 받는다
+    window.addEventListener('online', function () {
+        if (!_visible || (_loaded && _subLoaded)) return;
+        if (_retryTimer) { clearTimeout(_retryTimer); _retryTimer = null; }
+        _retryDelay = 2000;
+        _loadMain(); _loadSub();
+    });
+
     function _loadMain() {
         if (_loaded || _loading) return;
         _loading = true;
@@ -560,6 +595,7 @@
             .catch(function (err) {
                 _loading = false;
                 console.warn('[OceanWarnZone] 메인 GeoJSON 로드 실패:', err.message);
+                _retryLoadSoon();
             });
     }
 
@@ -591,6 +627,7 @@
             .catch(function (err) {
                 _subLoading = false;
                 console.warn('[OceanWarnZone] 자식 GeoJSON 로드 실패:', err.message);
+                _retryLoadSoon();
             });
     }
 

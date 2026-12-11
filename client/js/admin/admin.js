@@ -5,7 +5,8 @@
  * ----------------------------------------------------------------------------
  * [연계]
  *  - 사용하는 파일 : admin_collect.js·admin_survey.js·admin_report.js·admin_bulletin_watch.js(특보 관리 → 통보문 관찰)·admin_location_status.js·admin_data_status.js·admin_station_briefing.js(AI → AI 브리핑) (각 탭 렌더러), push/alert_push.js(특보 알림 모달), admin/pagination_helper.js
- *  - 서버 API      : /api/admin/login·manual-alert(-release)·maintenance*·work-mode·device-status·weather-alerts-json 등 /api/admin/* 다수, /api/assistant/ask, /api/stats/*, /api/push-*
+ *  - 서버 API      : /api/admin/login·maintenance*·work-mode·device-status 등 /api/admin/* 다수, /api/stats/*, /api/push-*
+ *                    (fetch 래퍼가 X-Admin-Token 을 붙이는 주소 — /api/admin/* · 푸시 · 게시글 쓰기 · 신고·차단·관리자와 대화 · 댓글 /api/comments… · 설문 /api/surveys… (2026-12-08))
  *  - 마크업        : index2.html 관리자 센터 모달 (#admin-modal, #alert-admin-inner-content, #ait-* 등)
  *  - 나를 쓰는 곳  : admin_trigger.js·notice/board/promo.js(showUnifiedLoginModal 트리거), core/backbutton.js
  * ============================================================================
@@ -14,8 +15,6 @@
  * - adminAuthenticated: 관리자 인증 상태
  * - showUnifiedLoginModal(): 관리자 로그인 모달
  * - showAlertManagementModal(): 특보 관리 모달
- * - buildZoneAccordion(): 해역 선택 아코디언
- * - 수동 특보 등록/삭제 API 호출
  *
  * [로딩 순서] 13번째 (promo.js 이후)
  * ============================================================================
@@ -162,7 +161,24 @@ window.fetch = function adminAwareFetch(input, init) {
     //   주소의 경로만 보고 고른다(예: 남의 서버 https://x/api/upload · /api/other?next=/api/upload 에는 안 붙음) — 독립 검토 지적.
     const sameOrigin = !/^(?:[a-z][a-z0-9+.-]*:)?\/\//i.test(url) || url.indexOf(window.location.origin + '/') === 0;
     const isContentWriteApi = (method === 'POST' || method === 'DELETE') && sameOrigin && /(?:^|\/)api\/(?:promo|notices?|boards|upload|upload-file)(?:\/[^\/]+)?$/.test(url.split(/[?#]/)[0]);
-    const isAdminApi = url.indexOf('/api/admin/') !== -1 || url.indexOf('/api/surveys/backup/') !== -1 || isPushAdminApi || isContentWriteApi;
+    // ★2026-12-07 제보·댓글 신고·차단 주소 중 관리자만 쓰는 것이 관리자 확인을 받게 됐다(routes/report.js · comment_report.js).
+    //   사용자가 쓰는 길(제보 접수·내 제보·차단 여부 확인·건수)에도 붙지만, 그 길은 열쇠를 보지 않아 해가 없다.
+    // ★2026-12-08 「관리자와 대화」(/api/admin-chat/…) 도 같은 줄에 넣었다 — 대화 목록·대화방·답장·종료·건수는 관리자 열쇠가 있어야 한다(routes/admin_chat.js).
+    const isReportAdminApi = sameOrigin && /(?:^|\/)api\/(?:reports|comment-reports|blocks|admin-chat)(?:\/|$)/.test(url.split(/[?#]/)[0]);
+    // ★2026-12-08 댓글(/api/comments · /api/comments/…)도 관리자 열쇠로 관리자를 가린다(routes/comment.js isAdminRequest) —
+    //   지운 댓글 원문 보기(?admin=true)·남의 댓글 고치기·지우기·영구 삭제·「관리자」 배지 글쓰기는 열쇠가 맞을 때만 된다.
+    //   열쇠는 관리자 기기에만 저장돼 있으므로 모든 댓글 요청에 붙여도 사용자에게는 해가 없다(서버는 열쇠가 없으면 일반 사용자로 처리).
+    //   경로가 정확히 /api/comments 이거나 그 아래일 때만(예: /api/comments-x · /api/other?next=/api/comments · 남의 서버에는 안 붙음).
+    //   [연계] notice/comments/promo_comment3.js(등록·수정·삭제·영구 삭제) · promo_comment4.js(답글·원문 보기) · promo_comment5.js(목록) · admin_report.js(신고 처리 댓글 삭제)
+    const isCommentApi = sameOrigin && /(?:^|\/)api\/comments(?:\/|$)/.test(url.split(/[?#]/)[0]);
+    // ★2026-12-08 설문 관리 주소(만들기·고치기·지우기·마감·복제·응답 보기·CSV — routes/survey.js)도 관리자 열쇠를 받게 됐다 —
+    //   응답 보기에 응답자마다의 기기 번호가 들어 있어 누구나 모을 수 있었기 때문이다(기기 번호는 「관리자와 대화」 방을 여는 데 쓰인다).
+    //   사용자가 쓰는 길(GET /api/surveys/active · POST /api/surveys/<id>/respond · 목록)에도 붙지만, 열쇠는 관리자 기기에만 있고
+    //   그 길은 열쇠를 보지 않아 401 을 돌려주지 않는다 — 그래서 아래 「401 이면 로그아웃」이 사용자 설문 때문에 일어나지 않는다.
+    //   경로가 정확히 /api/surveys 이거나 그 아래일 때만(예: /api/surveysx · /api/other?next=/api/surveys · 남의 서버에는 안 붙음).
+    //   [연계] admin/admin_survey.js(설문 관리 탭 전부 · CSV 받기) · engagement/survey_user.js(사용자 팝업)
+    const isSurveyApi = sameOrigin && /(?:^|\/)api\/surveys(?:\/|$)/.test(url.split(/[?#]/)[0]);
+    const isAdminApi = url.indexOf('/api/admin/') !== -1 || url.indexOf('/api/surveys/backup/') !== -1 || isPushAdminApi || isContentWriteApi || isReportAdminApi || isCommentApi || isSurveyApi;
     const isExempt = isAdminApi && (
         url.indexOf('/api/admin/login') !== -1 ||
         url.indexOf('/api/admin/maintenance-bypass-verify') !== -1
@@ -569,7 +585,7 @@ window.showUnifiedAdminModal = function (initialTab = 'alert') {
         { id: 'notice', name: '공지 팝업', icon: 'fa-bell' },
         { id: 'promo', name: '게시판 관리', icon: 'fa-bullhorn' },
         { id: 'survey', name: '설문조사', icon: 'fa-clipboard-list' },
-        { id: 'report', name: '제보 관리', icon: 'fa-envelope' },
+        { id: 'report', name: '대화·신고', icon: 'fa-envelope' },
         { id: 'block', name: '차단 관리', icon: 'fa-ban' },
         { id: 'maintenance', name: '점검', icon: 'fa-wrench' },
         { id: 'version', name: '버전 관리', icon: 'fa-code-branch' },
@@ -666,7 +682,11 @@ window.switchUnifiedAdminTab = function (tabId) {
     if (tabId === 'users') tabId = 'stats';
     // 탭 버튼 스타일 업데이트
     document.querySelectorAll('.admin-main-tab').forEach(btn => {
-        if (btn.dataset.tab === tabId) btn.classList.add('active');
+        if (btn.dataset.tab === tabId) {
+            btn.classList.add('active');
+            // 휴대폰에서는 메뉴가 한 줄이라 옆으로 밀린다 — 고른 메뉴가 화면 밖에 있으면 보이는 곳으로 당겨 온다.
+            try { btn.scrollIntoView({ block: 'nearest', inline: 'center' }); } catch (e) { /* 옛 브라우저는 그냥 둔다 — 손으로 밀면 된다 */ }
+        }
         else btn.classList.remove('active');
     });
 
@@ -737,13 +757,14 @@ window.switchUnifiedAdminTab = function (tabId) {
 //  보안: 이 탭은 관리자만 진입 가능. AI 도구는 공개/사용자 데이터 한정이며
 //        관리자 기능에는 접근하지 않는다(서버 측 도구 카탈로그에서 제외됨).
 // ============================================================================
-// AI 탭 호스트 — [AI 비서] / [AI 챗봇] / [AI 브리핑] 하위탭(「테스트」는 2026-11-03 삭제). 시연 탭과 동일한 하위탭 패턴.
+// AI 탭 호스트 — [AI 사용량] / [AI 챗봇] / [AI 브리핑] / [AI 모델 설정] 하위탭(「테스트」는 2026-11-03 삭제). 시연 탭과 동일한 하위탭 패턴.
+//   「AI 비서」 하위탭은 2026-12-07 삭제(사용자 「AI 비서 안씀 없애도됌」) — 그 안에 있던 Gemini 호출량·위치 권한 상자만 「AI 사용량」으로 남겼다.
 //   「AI 브리핑」(2026-10-16, 설계서 §11.6 결정 16 — U61 「사고 분석·예측」 이름 대체)은 admin_station_briefing.js 가 그린다.
 //   「AI 사고예측(오류현황)」은 2026-10-15 사용자 결정으로 점검 → 데이터 수집현황 아래로 옮겼다
 //   (원문 「빠져서 점검 탭 아래로 가는게 맞음」) — renderDataCollectionTab(admin_data_status.js).
 async function renderUnifiedAiTab(container) {
-    var saved = 'assistant';
-    try { saved = localStorage.getItem('seagnal_ai_subtab') || 'assistant'; } catch (e) { /* noop */ }
+    var saved = 'usage';
+    try { saved = localStorage.getItem('seagnal_ai_subtab') || 'usage'; } catch (e) { /* noop */ }
     var mkTabBtn = function (id, label) {
         return '<button data-aisub="' + id + '" onclick="switchAiSubTab(\'' + id + '\')" '
             + 'style="padding:8px 16px;border:none;border-radius:8px;background:transparent;color:#94a3b8;'
@@ -752,11 +773,11 @@ async function renderUnifiedAiTab(container) {
     container.innerHTML =
         '<div id="ai-subtab-bar" style="display:flex;gap:6px;margin-bottom:14px;'
         + 'border-bottom:1px solid rgba(255,255,255,0.08);padding-bottom:8px;">'
-        + mkTabBtn('assistant', 'AI 비서') + mkTabBtn('chatbot', 'AI 챗봇') + mkTabBtn('briefing', 'AI 브리핑') + mkTabBtn('bulletinAi', 'AI 모델 설정')
+        + mkTabBtn('usage', 'AI 사용량') + mkTabBtn('chatbot', 'AI 챗봇') + mkTabBtn('briefing', 'AI 브리핑') + mkTabBtn('bulletinAi', 'AI 모델 설정')
         + '</div>'
         + '<div id="ai-subtab-body"></div>';
-    // 「테스트」 하위탭은 2026-11-03 삭제(사용자 「테스트 하위 탭은 이제 더이상 쓰지 않아 삭제 필요」) — 저장값이 'test' 면 AI 비서로.
-    switchAiSubTab(['chatbot', 'briefing', 'bulletinAi'].includes(saved) ? saved : 'assistant');
+    // 「테스트」 하위탭은 2026-11-03 삭제(사용자 「테스트 하위 탭은 이제 더이상 쓰지 않아 삭제 필요」) — 저장값이 'test'·'assistant'(옛 AI 비서) 면 AI 사용량으로.
+    switchAiSubTab(['chatbot', 'briefing', 'bulletinAi'].includes(saved) ? saved : 'usage');
 }
 
 window.switchAiSubTab = function (which) {
@@ -790,7 +811,7 @@ window.switchAiSubTab = function (which) {
         if (window.NariyaChat && window.NariyaChat.renderAdminInto) window.NariyaChat.renderAdminInto(sub);
         else sub.innerHTML = '<div style="padding:20px;color:#fca5a5;">AI 챗봇 모듈(js/ai-chat/ai_chat.js)이 로드되지 않았습니다.</div>';
     }
-    else renderAiAssistantSubtab(sub);
+    else renderAiUsageSubtab(sub);
 };
 
 /** 위험예측 자료 원천의 현재 상태와 유한 오류 이력을 조회한다(오류현황).
@@ -910,11 +931,12 @@ function renderAiForecastSubtab(container, opts) {
     load();
 }
 
-// AI 비서 하위탭 — Gemini 호출량 + 권한 + 음성 토글(+현재 엔진) + 테스트 호출 + 대화 내역.
-async function renderAiAssistantSubtab(container) {
+// AI 사용량 하위탭 — Gemini 호출량 + 위치 권한.
+//   (종전 「AI 비서」 하위탭. 테스트 호출·대화 내역은 AI 비서 기능과 함께 2026-12-07 삭제)
+async function renderAiUsageSubtab(container) {
     container.innerHTML = `
         <div class="admin-section-title">
-            <span><i class="fa-solid fa-robot" style="color:#22d3ee;"></i> AI 비서</span>
+            <span><i class="fa-solid fa-robot" style="color:#22d3ee;"></i> AI 사용량</span>
         </div>
 
         <div id="ai-usage-box" style="background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08);border-radius:12px;padding:14px;margin-bottom:14px;">
@@ -935,26 +957,6 @@ async function renderAiAssistantSubtab(container) {
             <div style="font-size:0.72rem;color:#64748b;margin-top:6px;">거부했어도 "권한 요청"을 다시 누르거나, 막혔으면 "설정 열기"로 직접 허용할 수 있습니다.</div>
         </div>
 
-        <div style="background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08);border-radius:12px;padding:14px;">
-            <div style="font-size:0.85rem;color:#94a3b8;margin-bottom:8px;"><i class="fa-solid fa-flask"></i> 테스트 호출</div>
-            <div style="display:flex;gap:8px;">
-                <input id="ai-test-input" type="text" placeholder="예: 325 해구 60시간 후 조업 가능할까?" style="flex:1;padding:10px 12px;border-radius:8px;border:1px solid rgba(255,255,255,.15);background:rgba(0,0,0,.3);color:#e2e8f0;font-size:0.9rem;outline:none;">
-                <button id="ai-test-send" style="padding:0 16px;background:#3b82f6;color:#fff;border:none;border-radius:8px;font-weight:700;cursor:pointer;">전송</button>
-            </div>
-            <div id="ai-test-result" style="margin-top:12px;color:#e2e8f0;font-size:0.9rem;line-height:1.6;white-space:pre-wrap;"></div>
-        </div>
-
-        <div style="background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08);border-radius:12px;padding:14px;margin-top:14px;">
-            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
-                <span style="font-size:0.85rem;color:#94a3b8;"><i class="fa-solid fa-comments"></i> 대화 내역 (테스트)</span>
-                <span>
-                    <button id="ai-log-refresh" style="padding:5px 10px;background:#3b82f6;color:#fff;border:none;border-radius:6px;font-size:0.75rem;cursor:pointer;">새로고침</button>
-                    <button id="ai-log-clear" style="padding:5px 10px;background:#64748b;color:#fff;border:none;border-radius:6px;font-size:0.75rem;cursor:pointer;">비우기</button>
-                </span>
-            </div>
-            <div id="ai-log-list" style="max-height:300px;overflow-y:auto;font-size:0.82rem;color:#cbd5e1;line-height:1.5;">불러오는 중…</div>
-            <div style="font-size:0.7rem;color:#64748b;margin-top:6px;">서버 메모리에만 임시 보관(재시작 시 소멸).</div>
-        </div>
     `;
 
     // 1) 호출량 + 키 상태
@@ -1005,54 +1007,6 @@ async function renderAiAssistantSubtab(container) {
             setEl.addEventListener('click', openSettings);
         }
         wire(Geo, 'location', { st: 'ai-perm-gps', req: 'ai-perm-gps-req', set: 'ai-perm-gps-set' });
-    })();
-
-    // 3) 테스트 호출 (기존 /api/assistant/ask 사용)
-    (function () {
-        const input = document.getElementById('ai-test-input');
-        const send = document.getElementById('ai-test-send');
-        const out = document.getElementById('ai-test-result');
-        const ask = () => {
-            const q = input.value.trim(); if (!q) return;
-            out.textContent = '생각 중…'; send.disabled = true;
-            fetch('/api/assistant/ask', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ query: q }) })
-                .then(r => r.json())
-                .then(d => {
-                    if (!d || !d.ok) throw new Error((d && d.error) || '응답 오류');
-                    const tools = (d.data && d.data.toolsUsed) ? `\n[도구: ${d.data.toolsUsed.join(', ')}]` : '';
-                    out.textContent = (d.answer || '(빈 응답)') + `\n\n— 해역:${d.zone || '-'} · 방식:${d.aiUsed ? 'AI두뇌' : '폴백'} · intent:${d.intent}` + tools;
-                })
-                .catch(e => { out.textContent = '오류: ' + e.message; })
-                .then(() => { send.disabled = false; });
-        };
-        send.addEventListener('click', ask);
-        input.addEventListener('keydown', e => { if (e.key === 'Enter') ask(); });
-    })();
-
-    // 4) 대화 내역 로그
-    (function () {
-        const listEl = document.getElementById('ai-log-list');
-        const esc = (s) => String(s || '').replace(/[<>&]/g, c => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;' }[c]));
-        const load = () => {
-            listEl.textContent = '불러오는 중…';
-            fetch('/api/admin/assistant-log?n=100').then(r => r.json()).then(d => {
-                const es = (d && d.entries) || [];
-                if (!es.length) { listEl.textContent = '아직 대화 내역이 없습니다.'; return; }
-                listEl.innerHTML = es.map(e => {
-                    const t = new Date(e.ts).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' });
-                    const tools = e.tools && e.tools.length ? ` · 도구:${esc(e.tools.join(','))}` : '';
-                    return `<div style="padding:8px 0;border-bottom:1px solid rgba(255,255,255,.06);">
-                        <div style="color:#22d3ee;">Q. ${esc(e.query)}</div>
-                        <div style="color:#e2e8f0;margin-top:3px;">A. ${esc(e.answer)}</div>
-                        <div style="color:#64748b;font-size:0.72rem;margin-top:3px;">${t} · ${e.aiUsed ? 'AI두뇌' : '폴백'} · ${esc(e.zone || '-')} · ${esc(e.intent || '-')}${tools}</div>
-                    </div>`;
-                }).join('');
-            }).catch(e => { listEl.textContent = '불러오기 실패: ' + e.message; });
-        };
-        const rb = document.getElementById('ai-log-refresh'), cb = document.getElementById('ai-log-clear');
-        if (rb) rb.addEventListener('click', load);
-        if (cb) cb.addEventListener('click', () => { fetch('/api/admin/assistant-log', { method: 'DELETE' }).then(load); });
-        load();
     })();
 }
 window.renderUnifiedAiTab = renderUnifiedAiTab;
@@ -1121,6 +1075,10 @@ function formatElapsed(ms) {
 async function renderErrorListTab(container, depth = 0) {
     // 재귀 가드: 서버에서 totalPages 가 NaN/0 으로 잘못 와도 무한 재귀 차단
     if (depth > 1) return;
+    // 「수집 오류」 탭이 열려 있을 때만 그린다 — 단추(확인·삭제)를 누른 뒤 응답이 오기 전에 다른 탭으로 옮기면,
+    //   늦게 끝난 처리가 이 함수를 다시 불러 그 탭 화면을 덮고 자동 새로고침까지 걸었다(2026-12-07 독립 검토).
+    const _activeTop = document.querySelector('.alert-top-tab.active');
+    if (!_activeTop || _activeTop.dataset.tab !== 'error-list') return;
 
     // 진입 시 자동 갱신 타이머 정리(중복 방지)
     clearErrorListAutoRefresh();
@@ -1652,7 +1610,7 @@ function _renderReviewHeaderHtml(total) {
             <div style="color:#fcd34d;font-size:0.9rem;font-weight:600;">
                 <i class="fa-solid fa-magnifying-glass"></i> 검토 필요 ${total}건
             </div>
-            <button onclick="acknowledgeAllReviews()" style="padding:5px 12px;background:linear-gradient(135deg,#f59e0b,#d97706);color:#fff;border:none;border-radius:8px;cursor:pointer;font-size:0.78rem;font-weight:600;">
+            <button onclick="acknowledgeAllReviews()" style="padding:5px 12px;background:linear-gradient(135deg,#d97706,#b45309);color:#fff;border:none;border-radius:8px;cursor:pointer;font-size:0.78rem;font-weight:600;">
                 <i class="fa-solid fa-check-double"></i> 전체 확인완료
             </button>
         </div>`;
@@ -1716,8 +1674,8 @@ function _renderPendingRetriesListInnerHtml(items) {
     }
     const rows = items.map(p => {
         const reasonLabel = p.reason === 'API_RATE_LIMIT'
-            ? '<span style="color:#fca5a5;background:rgba(239,68,68,0.1);padding:2px 8px;border-radius:4px;font-size:0.7rem;font-weight:600;">⚠️ AI 할당량 초과</span>'
-            : '<span style="color:#fcd34d;background:rgba(245,158,11,0.1);padding:2px 8px;border-radius:4px;font-size:0.7rem;font-weight:600;">📝 빈 양식 판정</span>';
+            ? '<span style="color:#fca5a5;background:rgba(239,68,68,0.1);padding:2px 8px;border-radius:4px;font-size:0.7rem;font-weight:600;"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> AI 할당량 초과</span>'
+            : '<span style="color:#fcd34d;background:rgba(245,158,11,0.1);padding:2px 8px;border-radius:4px;font-size:0.7rem;font-weight:600;"><i class="fa-solid fa-pen-to-square" aria-hidden="true"></i> 빈 양식 판정</span>';
         const firstSeenStr = p.firstSeen ? new Date(p.firstSeen).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' }) : '-';
         const elapsedStr = formatElapsed(p.elapsedMs);
         const safeId = String(p.reportId).replace(/"/g, '&quot;');
@@ -1769,7 +1727,7 @@ function _renderFailureHeaderHtml(total) {
             <div style="color:#fca5a5;font-size:0.9rem;font-weight:600;">
                 <i class="fa-solid fa-triangle-exclamation"></i> 수집 실패 ${total}건
             </div>
-            <button onclick="clearAllCollectFailuresAndRefresh()" style="padding:5px 12px;background:linear-gradient(135deg,#22c55e,#16a34a);color:#fff;border:none;border-radius:8px;cursor:pointer;font-size:0.78rem;font-weight:600;">
+            <button onclick="clearAllCollectFailuresAndRefresh()" style="padding:5px 12px;background:linear-gradient(135deg,#16a34a,#15803d);color:#fff;border:none;border-radius:8px;cursor:pointer;font-size:0.78rem;font-weight:600;">
                 <i class="fa-solid fa-check"></i> 전체 삭제
             </button>
         </div>`;
@@ -1868,7 +1826,7 @@ function renderDmdwErrorsSectionHtml(items) {
                         <span style="font-size:0.88rem;font-weight:700;color:#e2e8f0;">${escapeHtml(e.title)}</span>
                         ${ackBadge}${ackTime}
                     </div>
-                    <div style="font-size:0.78rem;color:#94a3b8;margin-bottom:4px;">📅 ${time}</div>
+                    <div style="font-size:0.78rem;color:#94a3b8;margin-bottom:4px;"><i class="fa-solid fa-calendar-day" aria-hidden="true"></i> ${time}</div>
                     <div style="font-size:0.8rem;color:#cbd5e1;line-height:1.5;">${escapeHtml(e.body)}</div>
                     ${detailLine}
                 </div>
@@ -1980,7 +1938,7 @@ window.removePendingRetry = async function (reportId, title) {
         `· AI 자동 재시도가 중단됩니다\n` +
         `· 관리자 지속 알림이 더 이상 발송되지 않습니다\n` +
         `· 이 통보문은 다시 자동 수집 대상이 되지 않습니다\n\n` +
-        `이미 '특보 수정' 탭에서 수동 반영하신 경우 선택하세요.`;
+        `이미 다른 방법으로 반영하신 경우 선택하세요.`;
     if (!confirm(confirmMsg)) return;
     try {
         const res = await fetch(`/api/admin/pending-retries/${encodeURIComponent(reportId)}`, { method: 'DELETE' });
@@ -2062,801 +2020,6 @@ window.clearAllCollectFailuresAndRefresh = async function () {
         // ★조용히 넘어가지 않는다 (3-44). **목록만 다시 그려지고 처리는 안 됐다** —
         //   운영자는 처리된 줄 알지만 다음에 그대로 다시 뜬다.
         console.warn('[관리자] 처리 요청 실패 — 목록만 다시 그렸다(실제로는 안 지워졌다):', e && e.message);
-    }
-};
-
-// --- 서브탭 2: 수동 입력 (아코디언 + CRUD + 푸시알림) ---
-async function renderManualInputTab(container) {
-    container.innerHTML = '<div style="text-align:center;padding:40px;color:#64748b;"><i class="fa-solid fa-circle-notch fa-spin"></i> 로딩 중...</div>';
-
-    // 현재 발효 중 특보 가져오기 (연안/평수구역 제외)
-    const allAlerts = (appState.alerts || []).filter(a => !a.isCoastal && !a.zoneName.includes('연안바다') && !a.zoneName.includes('평수구역'));
-
-    // 해역별 특보 매핑
-    const alertsByZone = {};
-    allAlerts.forEach(a => {
-        if (!alertsByZone[a.zoneName]) alertsByZone[a.zoneName] = [];
-        alertsByZone[a.zoneName].push(a);
-    });
-
-    const mainRegions = ['동해', '서해', '남해', '제주'];
-    let html = '<div style="margin-bottom:10px;color:#94a3b8;font-size:0.8rem;"><i class="fa-solid fa-info-circle"></i> 해역을 펼쳐 특보를 확인하고, 추가/수정/삭제할 수 있습니다.</div>';
-
-    mainRegions.forEach(mainRegion => {
-        const regionData = SEA_REGIONS[mainRegion];
-        if (!regionData) return;
-        const mainId = `ef-main-${mainRegion}`;
-
-        // 대분류 내 전체 특보 수 계산
-        let totalAlertCount = 0;
-        regionData.subRegions.forEach(sub => {
-            (SUB_REGION_ZONES[sub] || []).forEach(z => {
-                totalAlertCount += (alertsByZone[z] || []).length;
-            });
-        });
-        const alertBadge = totalAlertCount > 0
-            ? `<span style="margin-left:8px;background:rgba(239,68,68,0.2);color:#fca5a5;padding:2px 8px;border-radius:10px;font-size:0.75rem;font-weight:600;">${totalAlertCount}건</span>`
-            : `<span style="margin-left:8px;color:#64748b;font-size:0.75rem;">특보 없음</span>`;
-
-        html += `<div style="margin-bottom:8px;border:1px solid rgba(255,255,255,0.06);border-radius:10px;overflow:hidden;background:rgba(255,255,255,0.02);">`;
-        // 대분류 헤더
-        html += `
-            <div onclick="toggleEfAccordion('${mainId}')" style="padding:12px 14px;background:rgba(255,255,255,0.05);display:flex;align-items:center;cursor:pointer;user-select:none;">
-                <i class="fa-solid fa-chevron-right ef-arrow" id="arrow-${mainId}" style="font-size:0.75rem;width:18px;transition:transform 0.2s;color:#94a3b8;"></i>
-                <span style="font-weight:700;color:#fff;font-size:0.95rem;">${regionData.icon || ''} ${regionData.displayName || mainRegion}</span>
-                ${alertBadge}
-            </div>
-            <div id="${mainId}" style="display:none;padding:4px 8px 8px 8px;background:rgba(0,0,0,0.15);">`;
-
-        if (mainRegion === '제주') {
-            // 제주: 중분류 생략, 바로 소분류
-            const zones = SUB_REGION_ZONES['제주해역'] || [];
-            zones.forEach(zone => {
-                html += buildZoneAccordion(zone, alertsByZone[zone] || []);
-            });
-        } else {
-            regionData.subRegions.forEach(subRegion => {
-                const subId = `ef-sub-${subRegion}`;
-                const subZones = SUB_REGION_ZONES[subRegion] || [];
-                let subAlertCount = 0;
-                subZones.forEach(z => { subAlertCount += (alertsByZone[z] || []).length; });
-                const subBadge = subAlertCount > 0
-                    ? `<span style="margin-left:6px;background:rgba(239,68,68,0.15);color:#fca5a5;padding:1px 6px;border-radius:8px;font-size:0.7rem;">${subAlertCount}건</span>`
-                    : '';
-
-                html += `
-                    <div style="margin-bottom:6px;border:1px solid rgba(255,255,255,0.04);border-radius:8px;overflow:hidden;">
-                        <div onclick="toggleEfAccordion('${subId}')" style="padding:10px 12px;background:rgba(255,255,255,0.03);display:flex;align-items:center;cursor:pointer;user-select:none;">
-                            <i class="fa-solid fa-chevron-right ef-arrow" id="arrow-${subId}" style="font-size:0.65rem;width:15px;transition:transform 0.2s;color:#64748b;"></i>
-                            <span style="font-weight:600;color:#3b82f6;font-size:0.88rem;">${subRegion}</span>
-                            ${subBadge}
-                        </div>
-                        <div id="${subId}" style="display:none;padding:4px 6px 6px 14px;border-left:2px dashed rgba(255,255,255,0.08);">`;
-
-                subZones.forEach(zone => {
-                    html += buildZoneAccordion(zone, alertsByZone[zone] || []);
-                });
-
-                html += `</div></div>`;
-            });
-        }
-
-        html += `</div></div>`;
-    });
-
-    container.innerHTML = html;
-}
-
-// 소분류 해역 아코디언 (클릭 시 특보 테이블 + CRUD)
-function buildZoneAccordion(zoneName, alerts) {
-    const zoneId = `ef-zone-${zoneName.replace(/[·\s]/g, '_')}`;
-    const hasAlerts = alerts.length > 0;
-    const indicatorColor = hasAlerts ? '#ef4444' : '#334155';
-    const countText = hasAlerts ? `<span style="color:#fca5a5;font-size:0.72rem;margin-left:6px;">${alerts.length}건</span>` : '';
-
-    let tableRows = '';
-    if (hasAlerts) {
-        alerts.forEach((a, idx) => {
-            const statusText = a.isPreliminary ? '발표 예정' : '발효 중';
-            const statusColor = a.isPreliminary ? '#f59e0b' : '#22c55e';
-            tableRows += `
-                <tr style="border-bottom:1px solid rgba(255,255,255,0.05);">
-                    <td style="padding:8px 6px;color:#fff;font-size:0.8rem;font-weight:600;">${a.warnType || '-'}</td>
-                    <td style="padding:8px 6px;font-size:0.8rem;"><span style="color:${a.level === '경보' ? '#ef4444' : '#f59e0b'};font-weight:600;">${a.level || '-'}</span></td>
-                    <td style="padding:8px 6px;color:#cbd5e1;font-size:0.75rem;">${formatEfAlertTime(a.tmEf)}</td>
-                    <td style="padding:8px 6px;color:#cbd5e1;font-size:0.75rem;">${formatEfAlertTime(a.tmEd)}</td>
-                    <td style="padding:8px 4px;font-size:0.75rem;"><span style="color:${statusColor};">${statusText}</span></td>
-                    <td style="padding:8px 4px;text-align:right;white-space:nowrap;">
-                        <button onclick="openEditAlertModal('${zoneName}', ${idx})" style="background:rgba(59,130,246,0.15);border:1px solid rgba(59,130,246,0.3);color:#60a5fa;padding:4px 8px;border-radius:5px;cursor:pointer;font-size:0.7rem;margin-right:4px;" title="수정"><i class="fa-solid fa-pen"></i></button>
-                        <button onclick="deleteManualAlert('${zoneName}')" style="background:rgba(239,68,68,0.12);border:1px solid rgba(239,68,68,0.3);color:#f87171;padding:4px 8px;border-radius:5px;cursor:pointer;font-size:0.7rem;" title="삭제"><i class="fa-solid fa-trash"></i></button>
-                    </td>
-                </tr>`;
-        });
-    }
-
-    return `
-        <div style="margin-bottom:4px;border:1px solid rgba(255,255,255,0.03);border-radius:6px;overflow:hidden;">
-            <div onclick="toggleEfAccordion('${zoneId}')" style="padding:8px 10px;display:flex;align-items:center;cursor:pointer;user-select:none;background:rgba(255,255,255,0.02);">
-                <span style="width:6px;height:6px;border-radius:50%;background:${indicatorColor};margin-right:8px;flex-shrink:0;"></span>
-                <i class="fa-solid fa-chevron-right ef-arrow" id="arrow-${zoneId}" style="font-size:0.6rem;width:13px;transition:transform 0.2s;color:#64748b;"></i>
-                <span style="color:#ddd;font-size:0.85rem;">${_zoneLabel(zoneName)}</span>
-                ${countText}
-            </div>
-            <div id="${zoneId}" style="display:none;padding:8px;background:rgba(0,0,0,0.2);">
-                ${hasAlerts ? `
-                    <table style="width:100%;border-collapse:collapse;">
-                        <thead>
-                            <tr style="border-bottom:1px solid rgba(255,255,255,0.1);">
-                                <th style="padding:6px;text-align:left;color:#94a3b8;font-size:0.72rem;font-weight:600;">종류</th>
-                                <th style="padding:6px;text-align:left;color:#94a3b8;font-size:0.72rem;font-weight:600;">등급</th>
-                                <th style="padding:6px;text-align:left;color:#94a3b8;font-size:0.72rem;font-weight:600;">발효</th>
-                                <th style="padding:6px;text-align:left;color:#94a3b8;font-size:0.72rem;font-weight:600;">해제예정</th>
-                                <th style="padding:6px;text-align:left;color:#94a3b8;font-size:0.72rem;font-weight:600;">상태</th>
-                                <th style="padding:6px;text-align:right;color:#94a3b8;font-size:0.72rem;font-weight:600;">액션</th>
-                            </tr>
-                        </thead>
-                        <tbody>${tableRows}</tbody>
-                    </table>
-                ` : `
-                    <div style="text-align:center;padding:12px;color:#64748b;font-size:0.82rem;">
-                        <i class="fa-solid fa-circle-info"></i> 현재 발효 중인 특보가 없습니다.
-                    </div>
-                `}
-                <div style="margin-top:8px;text-align:center;">
-                    <button onclick="openAddAlertModal('${zoneName}')" style="padding:6px 14px;background:linear-gradient(135deg,#3b82f6,#2563eb);color:#fff;border:none;border-radius:6px;cursor:pointer;font-size:0.78rem;font-weight:600;">
-                        <i class="fa-solid fa-plus"></i> 특보 추가
-                    </button>
-                    <button onclick="openManualPushModal('${zoneName}')" style="padding:6px 14px;background:linear-gradient(135deg,#8b5cf6,#7c3aed);color:#fff;border:none;border-radius:6px;cursor:pointer;font-size:0.78rem;font-weight:600;margin-left:6px;">
-                        <i class="fa-solid fa-bell"></i> 푸시 발송
-                    </button>
-                </div>
-            </div>
-        </div>`;
-}
-
-// 시각 변환 헬퍼 (12자리 숫자 → datetime-local 형식)
-function toLocalDatetime(s) {
-    if (!s) return '';
-    const n = String(s).replace(/[^0-9]/g, '');
-    if (n.length >= 12) return `${n.slice(0,4)}-${n.slice(4,6)}-${n.slice(6,8)}T${n.slice(8,10)}:${n.slice(10,12)}`;
-    return '';
-}
-
-// 시각 포맷 헬퍼 (오류확인/수동입력 전용)
-function formatEfAlertTime(timeStr) {
-    if (!timeStr || timeStr === '정보 없음' || timeStr === '미정') return timeStr || '-';
-    // utils.js의 formatWarningTime이 있으면 위임 (범위형 시간 올바르게 처리)
-    if (typeof formatWarningTime === 'function') {
-        const result = formatWarningTime(timeStr, false);
-        return result;
-    }
-    // 12자리 숫자 시각인 경우
-    const numeric = String(timeStr).replace(/[^0-9]/g, '');
-    if (numeric.length >= 10) {
-        const m = numeric.substring(4, 6);
-        const d = numeric.substring(6, 8);
-        const h = numeric.substring(8, 10);
-        const mi = numeric.length >= 12 ? numeric.substring(10, 12) : '00';
-        return `${m}/${d} ${h}:${mi}`;
-    }
-    return timeStr;
-}
-
-// 아코디언 토글
-window.toggleEfAccordion = function (id) {
-    const body = document.getElementById(id);
-    const arrow = document.getElementById('arrow-' + id);
-    if (!body) return;
-    const isOpen = body.style.display !== 'none';
-    body.style.display = isOpen ? 'none' : 'block';
-    if (arrow) arrow.style.transform = isOpen ? 'rotate(0deg)' : 'rotate(90deg)';
-};
-
-/**
- * 시간대명 드롭다운 선택 시 기본 시작/종료 시간을 자동 세팅하는 함수
- * 예: "새벽" 선택 → 시작 00시, 종료 06시 자동 세팅
- *
- * [동작 원리]
- * 드롭다운의 각 option에 data-start, data-end 속성으로 기본 시간이 정의되어 있음
- * 선택된 option의 data 속성을 읽어 시작/종료 셀렉트박스에 반영
- *
- * [연계] buildTimeFieldHTML() → 시간대 드롭다운의 onchange에서 호출
- * [연계] updateRangePreview() → 시간 세팅 후 미리보기 갱신
- *
- * @param {string} prefix - 입력 필드 ID 접두사 (예: "ma-tmEf")
- */
-window.applyPeriodDefaults = function (prefix) {
-    var periodSelect = document.getElementById(prefix + '-range-period-name');
-    var startSelect = document.getElementById(prefix + '-range-start');
-    var endSelect = document.getElementById(prefix + '-range-end');
-    if (!periodSelect || !startSelect || !endSelect) return;
-
-    var selected = periodSelect.options[periodSelect.selectedIndex];
-    var startVal = selected.getAttribute('data-start');
-    var endVal = selected.getAttribute('data-end');
-
-    if (startVal) startSelect.value = startVal;
-    if (endVal) endSelect.value = endVal;
-
-    updateRangePreview(prefix);
-};
-
-/**
- * 범위형 시간 미리보기 갱신 함수
- * 시간대명 + 시작/종료 시간을 조합하여 최종 결과를 미리보기에 표시
- * 예: 시간대명 "새벽" + 시작 00시 + 종료 06시 → "새벽(00시~06시)"
- *
- * [연계] 시작/종료 시간 셀렉트박스의 onchange에서 호출
- * [연계] applyPeriodDefaults() → 시간대명 변경 후 자동 호출
- *
- * @param {string} prefix - 입력 필드 ID 접두사 (예: "ma-tmEf")
- */
-window.updateRangePreview = function (prefix) {
-    var periodSelect = document.getElementById(prefix + '-range-period-name');
-    var startSelect = document.getElementById(prefix + '-range-start');
-    var endSelect = document.getElementById(prefix + '-range-end');
-    var preview = document.getElementById(prefix + '-range-preview');
-    if (!periodSelect || !startSelect || !endSelect || !preview) return;
-
-    var name = periodSelect.value;
-    var startH = startSelect.value;
-    var endH = endSelect.value;
-    preview.textContent = '→ ' + name + '(' + startH + '시~' + endH + '시)';
-};
-
-// --- 시각 입력 타입 토글 (정확한 시각 ↔ 범위형) ---
-window.toggleManualTimeType = function (prefix, type) {
-    const exactWrap = document.getElementById(`${prefix}-exact-wrap`);
-    const rangeWrap = document.getElementById(`${prefix}-range-wrap`);
-    const btnExact = document.getElementById(`${prefix}-btn-exact`);
-    const btnRange = document.getElementById(`${prefix}-btn-range`);
-    if (!exactWrap || !rangeWrap) return;
-
-    const activeStyle = 'flex:1;padding:6px 10px;border-radius:6px;border:1px solid rgba(59,130,246,0.4);background:rgba(59,130,246,0.2);color:#93c5fd;font-size:0.75rem;font-weight:600;cursor:pointer;transition:all 0.2s;';
-    const inactiveStyle = 'flex:1;padding:6px 10px;border-radius:6px;border:1px solid rgba(255,255,255,0.08);background:transparent;color:#64748b;font-size:0.75rem;font-weight:600;cursor:pointer;transition:all 0.2s;';
-
-    if (type === 'exact') {
-        exactWrap.style.display = '';
-        rangeWrap.style.display = 'none';
-        btnExact.style.cssText = activeStyle;
-        btnRange.style.cssText = inactiveStyle;
-    } else {
-        exactWrap.style.display = 'none';
-        rangeWrap.style.display = '';
-        btnRange.style.cssText = activeStyle;
-        btnExact.style.cssText = inactiveStyle;
-    }
-    exactWrap.dataset.active = (type === 'exact') ? '1' : '0';
-};
-
-/**
- * 시각 필드 HTML 생성 헬퍼
- * "정확한 시각"(datetime-local)과 "범위형"(시간대명 + 시작/종료 시간) 두 모드를 지원
- *
- * [범위형 구성]
- * - 날짜 선택 (date input)
- * - 시간대명 드롭다운 (새벽, 아침, 오전 등) → 선택 시 기본 시작/종료 시간 자동 세팅
- * - 시작/종료 시간 직접 선택 (0~24시 셀렉트박스)
- * - 미리보기 (예: "새벽(00시~06시)")
- *
- * [연계] toggleManualTimeType() → 정확한 시각 ↔ 범위형 전환
- * [연계] updateRangePreview() → 시간대명/시작/종료 변경 시 미리보기 갱신
- * [연계] applyPeriodDefaults() → 시간대명 선택 시 기본 시간 자동 세팅
- *
- * @param {string} id - 입력 필드 ID 접두사 (예: "ma-tmEf")
- * @param {string} label - 라벨 텍스트 (예: "발효 시각")
- * @param {boolean} isOptional - 선택 입력 여부
- */
-function buildTimeFieldHTML(id, label, isOptional) {
-    const inputStyle = 'width:100%;padding:10px;background:rgba(0,0,0,0.3);border:1px solid rgba(255,255,255,0.1);border-radius:8px;color:#fff;font-size:0.9rem;box-sizing:border-box;color-scheme:dark;';
-    const rangeInputStyle = 'flex:1;padding:10px;background:rgba(0,0,0,0.3);border:1px solid rgba(255,255,255,0.1);border-radius:8px;color:#fff;font-size:0.85rem;box-sizing:border-box;color-scheme:dark;';
-    const smallSelectStyle = 'width:70px;padding:8px 4px;background:rgba(0,0,0,0.3);border:1px solid rgba(255,255,255,0.1);border-radius:8px;color:#fff;font-size:0.85rem;box-sizing:border-box;text-align:center;';
-    const mb = isOptional ? '16px' : '12px';
-
-    // 0~24시 옵션 생성
-    let hourOptions = '';
-    for (let h = 0; h <= 24; h++) {
-        const hStr = String(h).padStart(2, '0');
-        hourOptions += `<option value="${hStr}">${hStr}</option>`;
-    }
-
-    return `
-        <div style="margin-bottom:${mb};">
-            <label style="display:block;color:#94a3b8;font-size:0.8rem;margin-bottom:6px;">${label}${isOptional ? ' (선택)' : ''}</label>
-            <div style="display:flex;gap:4px;margin-bottom:8px;">
-                <button type="button" id="${id}-btn-exact" onclick="toggleManualTimeType('${id}','exact')"
-                    style="flex:1;padding:6px 10px;border-radius:6px;border:1px solid rgba(59,130,246,0.4);background:rgba(59,130,246,0.2);color:#93c5fd;font-size:0.75rem;font-weight:600;cursor:pointer;transition:all 0.2s;">
-                    <i class="fa-solid fa-clock"></i> 정확한 시각
-                </button>
-                <button type="button" id="${id}-btn-range" onclick="toggleManualTimeType('${id}','range')"
-                    style="flex:1;padding:6px 10px;border-radius:6px;border:1px solid rgba(255,255,255,0.08);background:transparent;color:#64748b;font-size:0.75rem;font-weight:600;cursor:pointer;transition:all 0.2s;">
-                    <i class="fa-solid fa-arrows-left-right"></i> 범위형
-                </button>
-            </div>
-            <div id="${id}-exact-wrap" data-active="1">
-                <input type="datetime-local" id="${id}" style="${inputStyle}">
-            </div>
-            <div id="${id}-range-wrap" style="display:none;">
-                <div style="margin-bottom:8px;">
-                    <input type="date" id="${id}-range-date" style="${inputStyle}">
-                </div>
-                <div style="margin-bottom:8px;">
-                    <label style="display:block;color:#64748b;font-size:0.75rem;margin-bottom:4px;">시간대</label>
-                    <select id="${id}-range-period-name" onchange="applyPeriodDefaults('${id}')" style="${inputStyle}">
-                        <option value="새벽" data-start="00" data-end="06">새벽</option>
-                        <option value="이른 새벽" data-start="00" data-end="03">이른 새벽</option>
-                        <option value="아침" data-start="06" data-end="09">아침</option>
-                        <option value="오전" data-start="06" data-end="12">오전</option>
-                        <option value="낮" data-start="12" data-end="15">낮</option>
-                        <option value="오후" data-start="12" data-end="18">오후</option>
-                        <option value="늦은 오후" data-start="15" data-end="18">늦은 오후</option>
-                        <option value="저녁" data-start="18" data-end="21">저녁</option>
-                        <option value="밤" data-start="18" data-end="24">밤</option>
-                    </select>
-                </div>
-                <div style="display:flex;align-items:center;gap:6px;margin-bottom:6px;">
-                    <label style="color:#64748b;font-size:0.75rem;white-space:nowrap;">시작</label>
-                    <select id="${id}-range-start" onchange="updateRangePreview('${id}')" style="${smallSelectStyle}">
-                        ${hourOptions}
-                    </select>
-                    <span style="color:#64748b;font-size:0.85rem;">시</span>
-                    <span style="color:#64748b;font-size:0.85rem;margin:0 2px;">~</span>
-                    <label style="color:#64748b;font-size:0.75rem;white-space:nowrap;">종료</label>
-                    <select id="${id}-range-end" onchange="updateRangePreview('${id}')" style="${smallSelectStyle}">
-                        ${hourOptions}
-                    </select>
-                    <span style="color:#64748b;font-size:0.85rem;">시</span>
-                </div>
-                <div id="${id}-range-preview" style="color:#93c5fd;font-size:0.78rem;padding:4px 0;">
-                    → 새벽(00시~06시)
-                </div>
-            </div>
-        </div>`;
-}
-
-// --- 특보 추가 모달 ---
-window.openAddAlertModal = function (zoneName) {
-    const old = document.getElementById('manual-alert-modal');
-    if (old) old.remove();
-
-    const modal = document.createElement('div');
-    modal.id = 'manual-alert-modal';
-    modal.style.cssText = 'position:fixed;inset:0;z-index:10010;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,0.7);animation:fadeIn 0.2s;';
-    modal.onclick = (e) => { if (e.target === modal) modal.remove(); };
-
-    modal.innerHTML = `
-        <div style="background:#1e293b;border-radius:14px;width:90%;max-width:400px;overflow:hidden;border:1px solid rgba(255,255,255,0.1);">
-            <div style="padding:16px;background:linear-gradient(135deg,#3b82f6,#2563eb);display:flex;align-items:center;justify-content:space-between;">
-                <h4 style="margin:0;color:#fff;font-size:0.95rem;"><i class="fa-solid fa-plus"></i> 특보 수동 추가</h4>
-                <button onclick="document.getElementById('manual-alert-modal').remove()" style="background:rgba(255,255,255,0.2);border:none;color:#fff;width:28px;height:28px;border-radius:50%;cursor:pointer;font-size:1rem;display:flex;align-items:center;justify-content:center;">&times;</button>
-            </div>
-            <div style="padding:18px;">
-                <div style="color:#94a3b8;font-size:0.82rem;margin-bottom:12px;"><i class="fa-solid fa-location-dot"></i> ${_zoneLabel(zoneName)}</div>
-                <div style="margin-bottom:12px;">
-                    <label style="display:block;color:#94a3b8;font-size:0.8rem;margin-bottom:4px;">특보 종류</label>
-                    <select id="ma-warnType" style="width:100%;padding:10px;background:rgba(0,0,0,0.3);border:1px solid rgba(255,255,255,0.1);border-radius:8px;color:#fff;font-size:0.9rem;">
-                        <option value="풍랑">풍랑</option>
-                        <option value="강풍">강풍</option>
-                        <option value="호우">호우</option>
-                        <option value="대설">대설</option>
-                        <option value="태풍">태풍</option>
-                        <option value="해일">해일</option>
-                    </select>
-                </div>
-                <div style="margin-bottom:12px;">
-                    <label style="display:block;color:#94a3b8;font-size:0.8rem;margin-bottom:4px;">특보 등급</label>
-                    <select id="ma-level" style="width:100%;padding:10px;background:rgba(0,0,0,0.3);border:1px solid rgba(255,255,255,0.1);border-radius:8px;color:#fff;font-size:0.9rem;">
-                        <option value="주의보">주의보</option>
-                        <option value="경보">경보</option>
-                    </select>
-                </div>
-                <div style="margin-bottom:12px;">
-                    <label style="display:block;color:#94a3b8;font-size:0.8rem;margin-bottom:4px;">발표 시각</label>
-                    <input type="datetime-local" id="ma-tmFc" style="width:100%;padding:10px;background:rgba(0,0,0,0.3);border:1px solid rgba(255,255,255,0.1);border-radius:8px;color:#fff;font-size:0.9rem;box-sizing:border-box;color-scheme:dark;">
-                </div>
-                ${buildTimeFieldHTML('ma-tmEf', '발효 시각', false)}
-                ${buildTimeFieldHTML('ma-tmEd', '해제 예정 시각', true)}
-                <button onclick="submitManualAlert('${zoneName}', 'add')" style="width:100%;padding:12px;background:linear-gradient(135deg,#22c55e,#16a34a);color:#fff;border:none;border-radius:8px;cursor:pointer;font-weight:700;font-size:0.9rem;">
-                    <i class="fa-solid fa-check"></i> 추가
-                </button>
-            </div>
-        </div>`;
-    document.body.appendChild(modal);
-
-    // 기본값: 현재 시각(KST)
-    const now = new Date(Date.now() + 9 * 60 * 60 * 1000);
-    const nowStr = now.toISOString().slice(0, 16);
-    document.getElementById('ma-tmFc').value = nowStr;
-    document.getElementById('ma-tmEf').value = nowStr;
-    // 범위형 날짜 기본값
-    const todayStr = now.toISOString().slice(0, 10);
-    const efDateEl = document.getElementById('ma-tmEf-range-date');
-    const edDateEl = document.getElementById('ma-tmEd-range-date');
-    if (efDateEl) efDateEl.value = todayStr;
-    if (edDateEl) edDateEl.value = todayStr;
-};
-
-// --- 특보 수정 모달 ---
-window.openEditAlertModal = function (zoneName, alertIdx) {
-    const zoneAlerts = (appState.alerts || []).filter(a => a.zoneName === zoneName && !a.isCoastal);
-    const alert = zoneAlerts[alertIdx];
-    if (!alert) return;
-
-    const old = document.getElementById('manual-alert-modal');
-    if (old) old.remove();
-
-    const modal = document.createElement('div');
-    modal.id = 'manual-alert-modal';
-    modal.style.cssText = 'position:fixed;inset:0;z-index:10010;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,0.7);animation:fadeIn 0.2s;';
-    modal.onclick = (e) => { if (e.target === modal) modal.remove(); };
-
-    // 시각 변환: 모듈 스코프 toLocalDatetime 사용
-
-    modal.innerHTML = `
-        <div style="background:#1e293b;border-radius:14px;width:90%;max-width:400px;overflow:hidden;border:1px solid rgba(255,255,255,0.1);">
-            <div style="padding:16px;background:linear-gradient(135deg,#f59e0b,#d97706);display:flex;align-items:center;justify-content:space-between;">
-                <h4 style="margin:0;color:#fff;font-size:0.95rem;"><i class="fa-solid fa-pen"></i> 특보 수정</h4>
-                <button onclick="document.getElementById('manual-alert-modal').remove()" style="background:rgba(255,255,255,0.2);border:none;color:#fff;width:28px;height:28px;border-radius:50%;cursor:pointer;font-size:1rem;display:flex;align-items:center;justify-content:center;">&times;</button>
-            </div>
-            <div style="padding:18px;">
-                <div style="color:#94a3b8;font-size:0.82rem;margin-bottom:12px;"><i class="fa-solid fa-location-dot"></i> ${_zoneLabel(zoneName)}</div>
-                <div style="margin-bottom:12px;">
-                    <label style="display:block;color:#94a3b8;font-size:0.8rem;margin-bottom:4px;">특보 종류</label>
-                    <select id="ma-warnType" style="width:100%;padding:10px;background:rgba(0,0,0,0.3);border:1px solid rgba(255,255,255,0.1);border-radius:8px;color:#fff;font-size:0.9rem;">
-                        ${['풍랑','강풍','호우','대설','태풍','해일'].map(t => `<option value="${t}" ${alert.warnType === t ? 'selected' : ''}>${t}</option>`).join('')}
-                    </select>
-                </div>
-                <div style="margin-bottom:12px;">
-                    <label style="display:block;color:#94a3b8;font-size:0.8rem;margin-bottom:4px;">특보 등급</label>
-                    <select id="ma-level" style="width:100%;padding:10px;background:rgba(0,0,0,0.3);border:1px solid rgba(255,255,255,0.1);border-radius:8px;color:#fff;font-size:0.9rem;">
-                        <option value="주의보" ${alert.level === '주의보' ? 'selected' : ''}>주의보</option>
-                        <option value="경보" ${alert.level === '경보' ? 'selected' : ''}>경보</option>
-                    </select>
-                </div>
-                <div style="margin-bottom:12px;">
-                    <label style="display:block;color:#94a3b8;font-size:0.8rem;margin-bottom:4px;">발표 시각</label>
-                    <input type="datetime-local" id="ma-tmFc" style="width:100%;padding:10px;background:rgba(0,0,0,0.3);border:1px solid rgba(255,255,255,0.1);border-radius:8px;color:#fff;font-size:0.9rem;box-sizing:border-box;color-scheme:dark;">
-                </div>
-                ${buildTimeFieldHTML('ma-tmEf', '발효 시각', false)}
-                ${buildTimeFieldHTML('ma-tmEd', '해제 예정 시각', true)}
-                <button onclick="submitManualAlert('${zoneName}', 'edit')" style="width:100%;padding:12px;background:linear-gradient(135deg,#f59e0b,#d97706);color:#fff;border:none;border-radius:8px;cursor:pointer;font-weight:700;font-size:0.9rem;">
-                    <i class="fa-solid fa-check"></i> 수정 완료
-                </button>
-            </div>
-        </div>`;
-    document.body.appendChild(modal);
-
-    // 기존 값 프리필: 범위형 여부 판별
-    const isRangeVal = (v) => v && /[새벽아침오전낮오후저녁밤]\(/.test(v);
-    const parseRangeVal = (v) => {
-        if (!v) return null;
-        const m = v.match(/(\d{4})년\s*(\d{2})월\s*(\d{2})일\s*(.*)/);
-        if (!m) return null;
-        return { date: `${m[1]}-${m[2]}-${m[3]}`, period: m[4].trim() };
-    };
-    /**
-     * 범위형 기존값 프리필 헬퍼 (수정 모드에서 기존 특보값을 UI에 복원)
-     * 예: "새벽(00시~06시)" → 시간대명 드롭다운: "새벽", 시작: "00", 종료: "06"
-     *
-     * [동작 원리]
-     * 1. periodStr에서 시간대명과 시작/종료 시간을 파싱
-     * 2. 시간대명 드롭다운에서 매칭되는 옵션 선택
-     * 3. 시작/종료 셀렉트박스에 시간 세팅
-     * 4. 미리보기 갱신
-     *
-     * @param {string} prefix - 입력 필드 ID 접두사 (예: "ma-tmEf")
-     * @param {string} periodStr - 범위형 문자열 (예: "새벽(00시~06시)")
-     */
-    const restoreRangeValues = (prefix, periodStr) => {
-        var nameSelect = document.getElementById(prefix + '-range-period-name');
-        var startSelect = document.getElementById(prefix + '-range-start');
-        var endSelect = document.getElementById(prefix + '-range-end');
-        if (!nameSelect || !startSelect || !endSelect) return;
-
-        // 시간대명 추출 (괄호 앞부분)
-        var periodName = periodStr.split('(')[0].trim();
-
-        // 시작/종료 시간 추출
-        var timeMatch = periodStr.match(/(\d{2})시~(\d{2})시/);
-
-        // 시간대명 드롭다운 매칭
-        var matched = false;
-        for (var i = 0; i < nameSelect.options.length; i++) {
-            if (nameSelect.options[i].value === periodName) {
-                nameSelect.selectedIndex = i;
-                matched = true;
-                break;
-            }
-        }
-        // 매칭 실패 시 키워드 부분 매칭 시도
-        if (!matched) {
-            for (var j = 0; j < nameSelect.options.length; j++) {
-                if (periodName.includes(nameSelect.options[j].value)) {
-                    nameSelect.selectedIndex = j;
-                    break;
-                }
-            }
-        }
-
-        // 시작/종료 시간 세팅
-        if (timeMatch) {
-            startSelect.value = timeMatch[1];
-            endSelect.value = timeMatch[2];
-        }
-
-        // 미리보기 갱신
-        updateRangePreview(prefix);
-    };
-
-    // 발표 시각
-    const tmFcVal = toLocalDatetime(alert.tmFc);
-    if (tmFcVal) document.getElementById('ma-tmFc').value = tmFcVal;
-    else {
-        const kstNowTmp = new Date(Date.now() + 9 * 60 * 60 * 1000);
-        document.getElementById('ma-tmFc').value = kstNowTmp.toISOString().slice(0, 16);
-    }
-
-    // 발효 시각
-    if (isRangeVal(alert.tmEfDisplay || alert.tmEf)) {
-        const parsed = parseRangeVal(alert.tmEfDisplay || alert.tmEf);
-        if (parsed) {
-            toggleManualTimeType('ma-tmEf', 'range');
-            document.getElementById('ma-tmEf-range-date').value = parsed.date;
-            restoreRangeValues('ma-tmEf', parsed.period);
-        }
-    } else {
-        const v = toLocalDatetime(alert.tmEf);
-        if (v) document.getElementById('ma-tmEf').value = v;
-    }
-
-    // 해제 예정 시각
-    if (isRangeVal(alert.tmEdDisplay || alert.tmEd)) {
-        const parsed = parseRangeVal(alert.tmEdDisplay || alert.tmEd);
-        if (parsed) {
-            toggleManualTimeType('ma-tmEd', 'range');
-            document.getElementById('ma-tmEd-range-date').value = parsed.date;
-            restoreRangeValues('ma-tmEd', parsed.period);
-        }
-    } else {
-        const v = toLocalDatetime(alert.tmEd);
-        if (v) document.getElementById('ma-tmEd').value = v;
-    }
-
-    // 범위형 날짜 기본값 (빈 경우)
-    const kstNow = new Date(Date.now() + 9 * 60 * 60 * 1000);
-    const todayStr = kstNow.toISOString().slice(0, 10);
-    ['ma-tmEf-range-date', 'ma-tmEd-range-date'].forEach(id => {
-        const el = document.getElementById(id);
-        if (el && !el.value) el.value = todayStr;
-    });
-};
-
-// --- 특보 추가/수정 처리 ---
-window.submitManualAlert = async function (zoneName, mode, alertIdx) {
-    const warnType = document.getElementById('ma-warnType').value;
-    const level = document.getElementById('ma-level').value;
-
-    // datetime-local → 기상청 형식 (예: "2026년 02월 19일 14시 30분")
-    const toKmaFormat = (s) => {
-        if (!s) return '';
-        const [datePart, timePart] = s.split('T');
-        const [y, m, d] = datePart.split('-');
-        const [h, mi] = timePart.split(':');
-        return `${y}년 ${m}월 ${d}일 ${h}시 ${mi}분`;
-    };
-
-    // date + period → 기상청 범위 형식 (예: "2026년 02월 19일 오전(06시~12시)")
-    const toKmaRangeFormat = (dateVal, periodVal) => {
-        if (!dateVal || !periodVal) return '';
-        const [y, m, d] = dateVal.split('-');
-        return `${y}년 ${m}월 ${d}일 ${periodVal}`;
-    };
-
-    /**
-     * 범위형 시간 값 조합 헬퍼
-     * 시간대명 드롭다운 + 시작/종료 셀렉트박스에서 값을 읽어
-     * "시간대명(XX시~YY시)" 형태의 문자열을 생성
-     *
-     * @param {string} prefix - 입력 필드 ID 접두사 (예: "ma-tmEf")
-     * @returns {string} 조합된 범위형 문자열 (예: "새벽(00시~06시)")
-     */
-    const getRangePeriodValue = (prefix) => {
-        const nameEl = document.getElementById(prefix + '-range-period-name');
-        const startEl = document.getElementById(prefix + '-range-start');
-        const endEl = document.getElementById(prefix + '-range-end');
-        if (!nameEl || !startEl || !endEl) return '';
-        return nameEl.value + '(' + startEl.value + '시~' + endEl.value + '시)';
-    };
-
-    // 발효 시각 읽기 (정확한 시각 or 범위형)
-    const tmEfExactWrap = document.getElementById('ma-tmEf-exact-wrap');
-    const tmEfIsRange = tmEfExactWrap && tmEfExactWrap.dataset.active === '0';
-    let tmEf, tmEfRaw;
-    if (tmEfIsRange) {
-        const dateVal = document.getElementById('ma-tmEf-range-date').value;
-        const periodVal = getRangePeriodValue('ma-tmEf');
-        if (!dateVal) { alert('발효 날짜를 선택해주세요.'); return; }
-        tmEf = toKmaRangeFormat(dateVal, periodVal);
-        tmEfRaw = null;
-    } else {
-        tmEfRaw = document.getElementById('ma-tmEf').value;
-        tmEf = toKmaFormat(tmEfRaw);
-    }
-
-    // 해제 예정 시각 읽기 (정확한 시각 or 범위형)
-    const tmEdExactWrap = document.getElementById('ma-tmEd-exact-wrap');
-    const tmEdIsRange = tmEdExactWrap && tmEdExactWrap.dataset.active === '0';
-    let tmCc;
-    if (tmEdIsRange) {
-        const dateVal = document.getElementById('ma-tmEd-range-date').value;
-        const periodVal = getRangePeriodValue('ma-tmEd');
-        tmCc = dateVal ? toKmaRangeFormat(dateVal, periodVal) : '';
-    } else {
-        const tmEdRaw = document.getElementById('ma-tmEd').value;
-        tmCc = tmEdRaw ? toKmaFormat(tmEdRaw) : '';
-    }
-
-    if (!warnType || !level || !tmEf) {
-        alert('특보 종류, 등급, 발효 시각은 필수 입력입니다.');
-        return;
-    }
-
-    // 발표 시각 읽기
-    const tmFcRaw = document.getElementById('ma-tmFc').value;
-    const tmFc = tmFcRaw ? toKmaFormat(tmFcRaw) : toKmaFormat(new Date(Date.now() + 9 * 60 * 60 * 1000).toISOString().slice(0, 16));
-
-    // 현재 시각과 비교하여 command 결정 (발표=아직 미발효, 발효=이미 발효)
-    const now = new Date();
-    // 범위형이면 정확한 비교 불가 → 발표로 처리
-    const command = (mode === 'edit') ? '변경' : (tmEfIsRange ? '발표' : (new Date(tmEfRaw) > now ? '발표' : '발효'));
-
-    try {
-        // 수정 모드일 때 기존 특보를 먼저 해제
-        if (mode === 'edit') {
-            await fetch('/api/admin/manual-alert-release', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ zoneName, skipPush: true })
-            });
-        }
-
-        // zone tree에 직접 주입
-        const resp = await fetch('/api/admin/manual-alert', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ zoneName, warnType, level, command, tmFc, tmEf, tmCc, skipPush: true })
-        });
-        const result = await resp.json();
-        if (!resp.ok) throw new Error(result.error || '등록 실패');
-
-        const modal = document.getElementById('manual-alert-modal');
-        if (modal) modal.remove();
-
-        // 서버에서 최신 데이터 다시 불러오기
-        await refreshAlertData();
-
-        // UI 새로고침
-        const inner = document.getElementById('alert-top-content');
-        if (inner) renderManualInputTab(inner);
-        if (typeof renderAlertSection === 'function') renderAlertSection();
-
-        alert(`${_zoneLabel(zoneName)} ${warnType}${level} 등록 완료 (${result.applied ? '장부 반영됨' : '변경 없음'})`);
-    } catch (e) {
-        alert(`등록 실패: ${e.message}`);
-    }
-};
-
-// --- 특보 삭제 (서버 zone tree에서 해제) ---
-window.deleteManualAlert = async function (zoneName) {
-    if (!confirm(`${_zoneLabel(zoneName)}의 해당 특보를 해제(삭제)하시겠습니까?`)) return;
-
-    try {
-        const resp = await fetch('/api/admin/manual-alert-release', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ zoneName, skipPush: true })
-        });
-        const result = await resp.json();
-        if (!resp.ok) throw new Error(result.error || '해제 실패');
-
-        // 서버에서 최신 데이터 다시 불러오기
-        await refreshAlertData();
-
-        const inner = document.getElementById('alert-top-content');
-        if (inner) renderManualInputTab(inner);
-        if (typeof renderAlertSection === 'function') renderAlertSection();
-
-        alert(`${_zoneLabel(zoneName)} 특보 해제 완료`);
-    } catch (e) {
-        alert(`해제 실패: ${e.message}`);
-    }
-};
-
-// --- 수동 푸시 발송 모달 ---
-window.openManualPushModal = function (zoneName) {
-    const old = document.getElementById('manual-push-modal');
-    if (old) old.remove();
-
-    // 해당 해역의 현재 특보 정보 수집
-    const zoneAlerts = (appState.alerts || []).filter(a => a.zoneName === zoneName && !a.isCoastal);
-    let defaultTitle = `[${_zoneLabel(zoneName)}] 해양특보 안내`;   // 받는 사람에게 보이는 제목 — 보이는 이름(2026-11-28)
-    let defaultContent = '';
-    if (zoneAlerts.length > 0) {
-        defaultContent = zoneAlerts.map(a => `${a.warnType} ${a.level} (${a.isPreliminary ? '발표예정' : '발효중'})`).join('\n');
-    } else {
-        defaultContent = '현재 발효 중인 특보가 없습니다.';
-    }
-
-    const modal = document.createElement('div');
-    modal.id = 'manual-push-modal';
-    modal.style.cssText = 'position:fixed;inset:0;z-index:10010;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,0.7);animation:fadeIn 0.2s;';
-    modal.onclick = (e) => { if (e.target === modal) modal.remove(); };
-
-    modal.innerHTML = `
-        <div style="background:#1e293b;border-radius:14px;width:90%;max-width:420px;overflow:hidden;border:1px solid rgba(139,92,246,0.3);">
-            <div style="padding:16px;background:linear-gradient(135deg,#8b5cf6,#7c3aed);display:flex;align-items:center;justify-content:space-between;">
-                <h4 style="margin:0;color:#fff;font-size:0.95rem;"><i class="fa-solid fa-bell"></i> 수동 푸시 발송</h4>
-                <button onclick="document.getElementById('manual-push-modal').remove()" style="background:rgba(255,255,255,0.2);border:none;color:#fff;width:28px;height:28px;border-radius:50%;cursor:pointer;font-size:1rem;display:flex;align-items:center;justify-content:center;">&times;</button>
-            </div>
-            <div style="padding:18px;">
-                <div style="color:#a78bfa;font-size:0.82rem;margin-bottom:12px;"><i class="fa-solid fa-location-dot"></i> 대상 해역: <strong>${_zoneLabel(zoneName)}</strong></div>
-                <div style="margin-bottom:12px;">
-                    <label style="display:block;color:#94a3b8;font-size:0.8rem;margin-bottom:4px;">알림 제목</label>
-                    <input type="text" id="mp-title" value="${defaultTitle}" style="width:100%;padding:10px;background:rgba(0,0,0,0.3);border:1px solid rgba(255,255,255,0.1);border-radius:8px;color:#fff;font-size:0.9rem;box-sizing:border-box;">
-                </div>
-                <div style="margin-bottom:16px;">
-                    <label style="display:block;color:#94a3b8;font-size:0.8rem;margin-bottom:4px;">알림 내용</label>
-                    <textarea id="mp-content" style="width:100%;height:100px;padding:10px;background:rgba(0,0,0,0.3);border:1px solid rgba(255,255,255,0.1);border-radius:8px;color:#fff;resize:none;font-size:0.9rem;box-sizing:border-box;line-height:1.4;">${defaultContent}</textarea>
-                </div>
-                <button id="mp-send-btn" onclick="sendManualPush('${zoneName}')" style="width:100%;padding:12px;background:linear-gradient(135deg,#8b5cf6,#7c3aed);color:#fff;border:none;border-radius:8px;cursor:pointer;font-weight:700;font-size:0.9rem;">
-                    <i class="fa-solid fa-paper-plane"></i> 푸시 알림 발송
-                </button>
-            </div>
-        </div>`;
-    document.body.appendChild(modal);
-};
-
-// --- 수동 푸시 발송 처리 ---
-window.sendManualPush = async function (zoneName) {
-    const title = document.getElementById('mp-title').value.trim();
-    const content = document.getElementById('mp-content').value.trim();
-    const btn = document.getElementById('mp-send-btn');
-
-    if (!title || !content) {
-        alert('제목과 내용을 입력해주세요.');
-        return;
-    }
-
-    btn.disabled = true;
-    btn.innerHTML = '<i class="fa-solid fa-circle-notch fa-spin"></i> 발송 중...';
-
-    try {
-        const res = await fetch('/api/push-custom', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ title, content, targetZones: [zoneName] })
-        });
-        const result = await res.json();
-
-        if (result.success || result.sent > 0) {
-            btn.innerHTML = '<i class="fa-solid fa-check"></i> 발송 완료!';
-            btn.style.background = 'linear-gradient(135deg,#22c55e,#16a34a)';
-            setTimeout(() => {
-                const modal = document.getElementById('manual-push-modal');
-                if (modal) modal.remove();
-            }, 1500);
-        } else {
-            btn.innerHTML = '<i class="fa-solid fa-xmark"></i> 발송 실패';
-            btn.style.background = 'rgba(239,68,68,0.3)';
-            btn.disabled = false;
-            setTimeout(() => {
-                btn.innerHTML = '<i class="fa-solid fa-paper-plane"></i> 푸시 알림 발송';
-                btn.style.background = 'linear-gradient(135deg,#8b5cf6,#7c3aed)';
-            }, 2000);
-        }
-    } catch (e) {
-        btn.innerHTML = '<i class="fa-solid fa-xmark"></i> 오류 발생';
-        btn.disabled = false;
     }
 };
 
@@ -3775,19 +2938,20 @@ async function renderSubscriberTab(container) {
 //
 // [사양] v7 최종 — 4 sub-tab 유지 (이름 변경):
 //   1. 실시간 특보 알림 관리 (기존 유지 + 카운터 fix)
-//   2. 장부 (JSON 표출) — 이전 "특보 수집 테스트" 의 JSON 표출만 유지
-//   3. 오류 로그 — 이전 "특보 수집 오류" → 의심 사례 결정 UI 로 완전 교체
-//   4. 특보 수정 — 기존 유지 (관리자 수동 입력/수정)
+//   2. 오류 로그 — 이전 "특보 수집 오류" → 의심 사례 결정 UI 로 완전 교체
+//   [삭제 2026-12-07] 「장부」(weather_alerts.json 원문 표출)·「특보 수정」(수동 입력/수정·수동 푸시) 탭 — 사용자 「장부, 특보수정 … 기능은 삭제」.
+//     서버 GET /api/admin/weather-alerts-json · POST /api/admin/manual-alert · /manual-alert-release 도 함께 삭제(routes/admin.js).
+//     특보 상태를 사람이 바꾸는 일은 「통보문 관찰 → ⚠ 관리자 확인 필요」(admin_bulletin_decide.js), 푸시는 「직접 발송」이 맡는다.
 async function renderUnifiedAlertContent(container) {
     if (!adminAuthenticated.alert) return;
 
     const topTabs = [
         { id: 'alert-manage', name: '실시간 특보 알림 관리', icon: 'fa-tower-broadcast' },
-        // 방재기상플랫폼 통보문 관찰기록·참고사항 AI 시험(admin_bulletin_watch.js, 2026-11-15)
+        // 방재기상플랫폼 통보문 관찰기록(admin_bulletin_watch.js, 2026-11-15)
         { id: 'bulletin-watch', name: '통보문 관찰',          icon: 'fa-file-lines' },
-        { id: 'ledger-view',  name: '장부',                   icon: 'fa-book' },
         { id: 'error-log',    name: '오류 로그',              icon: 'fa-triangle-exclamation' },
-        { id: 'manual-edit',  name: '특보 수정',              icon: 'fa-pen-to-square' }
+        // [다시 붙임 2026-12-07] 수집 오류 목록(검토 필요·재시도 중·수집 실패·dmdw 오류) — 2026-11-15 뒤로 들어가는 길이 없었다.
+        { id: 'error-list',   name: '수집 오류',              icon: 'fa-list-check' }
     ];
 
     container.innerHTML = `
@@ -3806,11 +2970,8 @@ async function renderUnifiedAlertContent(container) {
         if (topTabId !== 'error-log' && typeof clearErrorListAutoRefresh === 'function') {
             clearErrorListAutoRefresh();
         }
-        // 장부 탭 자동 refresh 타이머도 정리
-        if (topTabId !== 'ledger-view' && window._ledgerAutoRefresh) {
-            clearInterval(window._ledgerAutoRefresh);
-            window._ledgerAutoRefresh = null;
-        }
+        // 수집 오류 목록을 읽는 중에 다른 탭으로 옮기면, 늦게 온 응답이 새 탭 화면을 덮어쓰지 않게 한다.
+        if (topTabId !== 'error-list') _errorListSeq++;
         document.querySelectorAll('.alert-top-tab').forEach(btn => {
             if (btn.dataset.tab === topTabId) btn.classList.add('active');
             else btn.classList.remove('active');
@@ -3823,12 +2984,10 @@ async function renderUnifiedAlertContent(container) {
         } else if (topTabId === 'bulletin-watch') {
             if (typeof window.renderBulletinWatchAdminTab === 'function') window.renderBulletinWatchAdminTab(topContent);
             else topContent.innerHTML = '<div style="padding:16px;color:#888">통보문 관찰 모듈 로드 실패(admin_bulletin_watch.js).</div>';
-        } else if (topTabId === 'ledger-view') {
-            renderLedgerViewTab(topContent);
         } else if (topTabId === 'error-log') {
             renderErrorLogTab(topContent);
-        } else if (topTabId === 'manual-edit') {
-            renderManualInputTab(topContent);
+        } else if (topTabId === 'error-list') {
+            renderErrorListTab(topContent);
         }
     };
 
@@ -3907,55 +3066,6 @@ function renderAlertManageSubTab(container) {
 
     switchAlertAdminTabInternal('publish');
 }
-
-// ============================================================================
-// (A-2) [장부] weather_alerts.json 원본 JSON 표출 — 이전 "특보 수집 테스트" 의 JSON 부분만 유지
-// ============================================================================
-function renderLedgerViewTab(container) {
-    container.innerHTML = `
-        <div class="admin-section-title" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
-            <div><i class="fa-solid fa-book" style="color:#22d3ee;"></i> 장부 (weather_alerts.json)</div>
-            <div style="display:flex;gap:8px;align-items:center;">
-                <span style="font-size:0.75rem;color:#64748b;" id="ledger-updated-at">-</span>
-            </div>
-        </div>
-        <div style="margin-bottom:8px;color:#94a3b8;font-size:0.78rem;">
-            <i class="fa-solid fa-info-circle"></i> 현재 weather_alerts.json 내용 (30초 자동 갱신).
-        </div>
-        <pre id="ledger-content" style="max-height:60vh;overflow:auto;padding:14px;background:rgba(0,0,0,0.4);border:1px solid rgba(255,255,255,0.08);border-radius:8px;color:#e2e8f0;font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;font-size:0.78rem;line-height:1.5;white-space:pre-wrap;word-break:break-all;">로딩 중...</pre>
-    `;
-    refreshLedger();
-    if (window._ledgerAutoRefresh) clearInterval(window._ledgerAutoRefresh);
-    window._ledgerAutoRefresh = setInterval(() => {
-        const el = document.getElementById('ledger-content');
-        if (!el || !document.body.contains(el)) {
-            clearInterval(window._ledgerAutoRefresh);
-            window._ledgerAutoRefresh = null;
-            return;
-        }
-        refreshLedger();
-    }, 30000);
-}
-
-// [삭제 2026-11-03] 「장부 초기화(테스트 푸시)」·「전체 사용자 재발송」 버튼 — 사용자 「오래 사용 안 함, 더이상 필요 없음」.
-//   서버 POST /api/admin/marine/reset 도 함께 삭제(routes/admin.js).
-window.refreshLedger = async function () {
-    const el = document.getElementById('ledger-content');
-    const tsEl = document.getElementById('ledger-updated-at');
-    if (!el) return;
-    try {
-        const r = await fetch('/api/admin/weather-alerts-json');
-        if (!r.ok) throw new Error('HTTP ' + r.status);
-        const data = await r.json();
-        el.textContent = JSON.stringify(data, null, 2);
-        if (tsEl) {
-            const now = new Date();
-            tsEl.textContent = '갱신: ' + now.toLocaleTimeString('ko-KR', { hour12: false });
-        }
-    } catch (e) {
-        el.textContent = '로드 실패: ' + (e && e.message);
-    }
-};
 
 // ============================================================================
 // (A-3) [오류 로그] 의심 사례 결정 UI — 이전 "특보 수집 오류" 의 자리.
@@ -4269,13 +3379,13 @@ async function renderUnifiedMaintenanceContent(container) {
             <button id="maint-subtab-full" onclick="switchMaintenanceSubTab('full')" style="flex:1;padding:12px;background:rgba(255,255,255,0.1);color:#fff;border:none;cursor:pointer;font-weight:700;font-size:0.85rem;">
                 <i class="fa-solid fa-ban"></i> 점검 모드
             </button>
-            <button id="maint-subtab-work" onclick="switchMaintenanceSubTab('work')" style="flex:1;padding:12px;background:rgba(255,255,255,0.03);color:#64748b;border:none;cursor:pointer;font-weight:700;font-size:0.85rem;">
+            <button id="maint-subtab-work" onclick="switchMaintenanceSubTab('work')" style="flex:1;padding:12px;background:rgba(255,255,255,0.03);color:#94a3b8;border:none;cursor:pointer;font-weight:700;font-size:0.85rem;">
                 <i class="fa-solid fa-helmet-safety"></i> 운영 병행 모드
             </button>
-            <button id="maint-subtab-log" onclick="switchMaintenanceSubTab('log')" style="flex:1;padding:12px;background:rgba(255,255,255,0.03);color:#64748b;border:none;cursor:pointer;font-weight:700;font-size:0.85rem;">
+            <button id="maint-subtab-log" onclick="switchMaintenanceSubTab('log')" style="flex:1;padding:12px;background:rgba(255,255,255,0.03);color:#94a3b8;border:none;cursor:pointer;font-weight:700;font-size:0.85rem;">
                 <i class="fa-solid fa-file-lines"></i> 서버로그
             </button>
-            <button id="maint-subtab-data" onclick="switchMaintenanceSubTab('data')" style="flex:1;padding:12px;background:rgba(255,255,255,0.03);color:#64748b;border:none;cursor:pointer;font-weight:700;font-size:0.85rem;">
+            <button id="maint-subtab-data" onclick="switchMaintenanceSubTab('data')" style="flex:1;padding:12px;background:rgba(255,255,255,0.03);color:#94a3b8;border:none;cursor:pointer;font-weight:700;font-size:0.85rem;">
                 <i class="fa-solid fa-database"></i> 데이터 수집현황
             </button>
         </div>
@@ -4294,7 +3404,7 @@ window.switchMaintenanceSubTab = function (tab) {
     if (!body) return;
 
     const activeStyle = 'flex:1;padding:12px;background:rgba(255,255,255,0.1);color:#fff;border:none;cursor:pointer;font-weight:700;font-size:0.85rem;';
-    const inactiveStyle = 'flex:1;padding:12px;background:rgba(255,255,255,0.03);color:#64748b;border:none;cursor:pointer;font-weight:700;font-size:0.85rem;';
+    const inactiveStyle = 'flex:1;padding:12px;background:rgba(255,255,255,0.03);color:#94a3b8;border:none;cursor:pointer;font-weight:700;font-size:0.85rem;';
 
     if (fullBtn) fullBtn.style.cssText = inactiveStyle;
     if (workBtn) workBtn.style.cssText = inactiveStyle;
@@ -4477,11 +3587,20 @@ async function renderMaintenanceFullTab(container) {
     let config = { active: false, title: '', content: '', startedAt: null, blockedFeatures: [], blockPush: true };
     try {
         const res = await fetch('/api/admin/maintenance');
-        if (res.ok) config = await res.json();
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        config = await res.json();
     } catch (e) {
-        // ★조용히 넘어가지 않는다 (3-44). 지금 상태를 못 읽었는데 **기본값(꺼짐)으로 그린다** —
-        //   실제로 켜져 있어도 화면엔 꺼진 것처럼 보이고, 그 상태로 누르면 **엉뚱한 쪽으로 바뀐다.**
-        console.warn('[관리자] 점검 모드 상태 조회 실패 — 기본값(꺼짐)으로 그린다. 누르기 전에 새로고침할 것:', e && e.message);
+        // ★지금 상태를 못 읽었으면 「꺼짐」으로 그리지 않는다(2026-12-07 관리자 화면 검토) — 실제로 켜져 있어도
+        //   꺼진 것처럼 보이고, 그 상태로 누르면 엉뚱한 쪽으로 바뀐다. 단추를 그리지 않고 다시 읽게 한다.
+        console.warn('[관리자] 점검 모드 상태 조회 실패:', e && e.message);
+        container.innerHTML = `<div style="text-align:center;padding:40px 16px;color:#f87171;">
+                <i class="fa-solid fa-triangle-exclamation" style="font-size:2rem;margin-bottom:10px;display:block;"></i>
+                <div style="font-weight:700;">점검 모드 상태를 읽지 못했습니다.</div>
+                <div style="font-size:0.75rem;color:#94a3b8;margin-top:6px;">지금 켜져 있는지 꺼져 있는지 알 수 없어 단추를 감췄습니다 (${String((e && e.message) || '').replace(/[<>&]/g, '')})</div>
+                <button onclick="renderMaintenanceFullTab(document.getElementById('maint-subtab-body'))" style="margin-top:14px;padding:10px 18px;background:rgba(248,113,113,0.12);border:1px solid rgba(248,113,113,0.5);border-radius:8px;color:#f87171;font-weight:600;cursor:pointer;">
+                    <i class="fa-solid fa-rotate-right"></i> 다시 읽기</button>
+            </div>`;
+        return;
     }
 
     const statusColor = config.active ? '#ef4444' : '#22c55e';
@@ -4500,7 +3619,7 @@ async function renderMaintenanceFullTab(container) {
     const featureTree = [
         { id: 'main-weather', label: '특보정보', children: [
             { id: 'weather-alert-tab', label: '특보 및 전망', children: [
-                { id: 'report-btn', label: '오류 제보 버튼' },
+                { id: 'report-btn', label: '관리자와 대화 버튼' },
                 { id: 'marine-forecast', label: '기상청 해상 기상 전망' },
                 { id: 'station-briefing', label: '연안 안전 브리핑' },
                 { id: 'weather-alert', label: '해역별 특보현황', linked: ['ov-warn-zone'] },
@@ -4818,6 +3937,11 @@ window.saveBlockedFeatures = async function () {
     let blockedFeatures = [];
     if (blockType === 'selective') {
         document.querySelectorAll('.maint-feature-cb:checked').forEach(cb => blockedFeatures.push(cb.value));
+        // 빈 목록은 「전체 차단」으로 읽힌다 — 점검 중에 저장하면 앱 전체가 막힌다(2026-12-07).
+        if (blockedFeatures.length === 0) {
+            alert('「선택적 차단」인데 고른 기능이 없습니다.\n막을 기능을 고르거나, 앱 전체를 막으려면 「전체 차단」을 고르세요.');
+            return;
+        }
     }
     try {
         const res = await fetch('/api/admin/maintenance-features', {
@@ -4841,20 +3965,29 @@ async function renderMaintenanceWorkTab(container) {
     container.innerHTML = '<div style="text-align:center;padding:40px;color:#64748b;"><i class="fa-solid fa-circle-notch fa-spin"></i> 로딩 중...</div>';
 
     let config = { active: false, content: '', estimatedEnd: '', startedAt: null };
+    // ★2026-12-07 상태를 못 읽으면 「미활성」으로 그리지 않는다 — 실제로 켜져 있어도 꺼진 것처럼 보이고,
+    //   그 상태로 누르면 엉뚱한 쪽으로 바뀐다. 점검 모드 탭(renderMaintenanceFullTab)과 같은 처리.
+    let readFail = '';
     try {
         const res = await fetch('/api/admin/work-mode');
         if (res.ok) config = await res.json();
+        else readFail = '서버 응답 ' + res.status;
     } catch (e) {
-        // ★조용히 넘어가지 않는다 (3-44). 지금 상태를 못 읽었는데 **기본값(꺼짐)으로 그린다** —
-        //   실제로 켜져 있어도 화면엔 꺼진 것처럼 보이고, 그 상태로 누르면 **엉뚱한 쪽으로 바뀐다.**
-        console.warn('[관리자] 작업 모드 상태 조회 실패 — 기본값(꺼짐)으로 그린다. 누르기 전에 새로고침할 것:', e && e.message);
+        readFail = (e && e.message) || '연결 실패';
+    }
+    if (readFail) {
+        container.innerHTML = '<div style="padding:24px;text-align:center;color:#fca5a5;line-height:1.7;">'
+            + '<i class="fa-solid fa-triangle-exclamation"></i> 운영 병행 모드 상태를 읽지 못했습니다 (' + readFail + ').<br>'
+            + '<span style="color:#94a3b8;font-size:0.85rem;">지금 켜져 있는지 꺼져 있는지 알 수 없습니다.</span><br>'
+            + '<button onclick="renderMaintenanceWorkTab(document.getElementById(\'maint-subtab-body\'))" style="margin-top:12px;padding:10px 18px;background:#3b82f6;color:#fff;border:none;border-radius:8px;cursor:pointer;font-weight:700;">다시 읽기</button></div>';
+        return;
     }
 
     const statusColor = config.active ? '#f59e0b' : '#22c55e';
     const statusText = config.active ? '작업 중' : '미활성';
     const statusIcon = config.active ? 'fa-helmet-safety' : 'fa-check-circle';
     const btnLabel = config.active ? '작업 종료' : '작업 시작';
-    const btnColor = config.active ? 'linear-gradient(135deg,#22c55e,#16a34a)' : 'linear-gradient(135deg,#f59e0b,#d97706)';
+    const btnColor = config.active ? 'linear-gradient(135deg,#16a34a,#15803d)' : 'linear-gradient(135deg,#d97706,#b45309)';
     const btnIcon = config.active ? 'fa-stop' : 'fa-play';
 
     const defaultContent = `현재 관리자가 SEA:GNAL의 쾌적한 사용 및 운영을 위하여 기능 개선작업을 진행 중입니다.\n작업 중에는 표출 오류, 서버 멈춤 등 기타 문제가 일시적으로 발생할 수 있습니다.\n하지만 작업 소요시간은 오래 걸리지 않으니 사용 중 문제가 발생하지 않도록 신속하게 마무리하겠습니다.\n이용해주셔서 감사합니다.`;
@@ -4931,15 +4064,13 @@ window.saveWorkModeContent = async function () {
 };
 
 window.toggleWorkMode = async function () {
-    let config = { active: false };
+    let config = null;
     try {
         const res = await fetch('/api/admin/work-mode');
         if (res.ok) config = await res.json();
-    } catch (e) {
-        // ★조용히 넘어가지 않는다 (3-44). 지금 상태를 못 읽었는데 **기본값(꺼짐)으로 그린다** —
-        //   실제로 켜져 있어도 화면엔 꺼진 것처럼 보이고, 그 상태로 누르면 **엉뚱한 쪽으로 바뀐다.**
-        console.warn('[관리자] 작업 모드 상태 조회 실패 — 기본값(꺼짐)으로 그린다. 누르기 전에 새로고침할 것:', e && e.message);
-    }
+    } catch (e) { /* 아래에서 알린다 */ }
+    // ★2026-12-07 지금 상태를 모르면 켜고 끄지 않는다(모르는 채로 누르면 반대로 바뀔 수 있다).
+    if (!config) { alert('운영 병행 모드 상태를 읽지 못해 바꾸지 않았습니다. 잠시 뒤 다시 눌러 주세요.'); return; }
 
     const newActive = !config.active;
     const content = document.getElementById('work-mode-content').value.trim();
@@ -5148,11 +4279,13 @@ window.toggleMaintenanceMode = async function () {
     let config = { active: false };
     try {
         const res = await fetch('/api/admin/maintenance');
-        if (res.ok) config = await res.json();
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        config = await res.json();
     } catch (e) {
-        // ★조용히 넘어가지 않는다 (3-44). 지금 상태를 못 읽었는데 **기본값(꺼짐)으로 그린다** —
-        //   실제로 켜져 있어도 화면엔 꺼진 것처럼 보이고, 그 상태로 누르면 **엉뚱한 쪽으로 바뀐다.**
-        console.warn('[관리자] 점검 모드 상태 조회 실패 — 기본값(꺼짐)으로 그린다. 누르기 전에 새로고침할 것:', e && e.message);
+        // ★지금 상태를 못 읽었으면 바꾸지 않는다(2026-12-07) — 「꺼짐」으로 넘겨짚고 누르면 엉뚱한 쪽으로 바뀐다.
+        console.warn('[관리자] 점검 모드 상태 조회 실패 — 바꾸지 않는다:', e && e.message);
+        alert('점검 모드의 지금 상태를 읽지 못해 바꾸지 않았습니다.\n잠시 뒤 다시 눌러 주세요. (' + ((e && e.message) || '') + ')');
+        return;
     }
 
     const newActive = !config.active;
@@ -5168,6 +4301,13 @@ window.toggleMaintenanceMode = async function () {
     const isSelective = blockType && blockType.value === 'selective';
     const blockPushCb = document.getElementById('maint-block-push');
     const blockPush = blockPushCb ? blockPushCb.checked : true;
+
+    // 「선택적 차단」인데 고른 기능이 0개면 시작하지 않는다(2026-12-07). 빈 목록은 서버·앱에서 「전체 차단」으로 읽혀,
+    //   확인 창은 「선택한 기능만 차단」이라고 말하는데 실제로는 앱 전체가 막혔다.
+    if (newActive && isSelective && document.querySelectorAll('.maint-feature-cb:checked').length === 0) {
+        alert('「선택적 차단」인데 고른 기능이 없습니다.\n막을 기능을 고르거나, 앱 전체를 막으려면 「전체 차단」을 고르세요.');
+        return;
+    }
 
     let confirmMsg;
     if (!newActive) {
