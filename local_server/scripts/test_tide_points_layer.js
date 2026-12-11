@@ -9,6 +9,7 @@
  *  ① 사이드바 「조석」 → 원래 버튼 켜짐 · 배경 해안도 · 구역 21개(지점 수 합 = 목록 수) · 끄면 레이어 숨김
  *  ② 구역을 누르면 지점이 보이는 축척(> 9.5)으로 확대
  *  ③ 지점을 누르면 바텀시트 · 조석 칸 = 지점 파일의 고조·저조(시각 「HH:MM」 · 0시 0분도 살아 있다) · 지점 이름(「조석」 자리) · 제목 줄 오른쪽 끝 출처 뱃지 · 「월별 물때」 버튼
+ *  ③-4 지점 이름은 한 줄(2026-12-11) — 폭 360 에서 가장 긴 이름(11자)은 자간 → 글자 크기 순으로 줄어 한 줄 · 짧은 이름은 그대로 · 폭이 넓어지면 원래 크기
  *  ③-3 조차 영역(지점 파일 flow·range) · 조류 영역(ㆍ정조/ㆍ최강 유속, 예측 기반 뱃지, 15km 넘거나 실패면 없음) · i 안내 팝업
  *       (/api/ocean/khoa-stream-day 는 고정 응답으로 바꿔 끼움)
  *  ④ 해를 넘기는 날짜(12-31 → 01-01)도 두 해 파일을 이어 붙인다 · 파일 기간 밖 날짜는 null(시트는 평소 길) · 실측 지점 12월도 있다(2026-12-05 수집)
@@ -139,8 +140,38 @@ const hhmm = t => { const s = String(t).padStart(4, '0'); return s.slice(0, 2) +
       assert.ok(!card.title.includes('조석'), '지점이면 제목에 「조석」 글자가 없다: ' + card.title);   // 사용자 「"조석"이라는 텍스트는 빼고」
       assert.equal(card.nameColor, 'rgb(159, 211, 255)');
       // 출처 뱃지 — 제목 줄 오른쪽 끝(사용자 「오른쪽 정렬해서 붙여줘」)
-      assert.deepEqual(card.src, { text: 'SEA:GNAL 자체 산출', last: true, rightGap: 0 });
+      assert.deepEqual(card.src, { text: 'SEA:GNAL 산출', last: true, rightGap: 0 });   // 2026-12-11 「자체 산출」→「산출」(사용자 「seagnal 자체산출은 seagnal 산출로 바꿔줘. 뱃지를.」)
       for (const k of ['highTide1', 'highTide2', 'lowTide1', 'lowTide2']) if (row[k + 'Time'] != null) assert.ok(card.html.includes(hhmm(row[k + 'Time'])), k + ' ' + hhmm(row[k + 'Time']));
+    });
+
+    await check('③-4 지점 이름은 한 줄 — 자리가 모자라면 자간 → 글자 크기 순으로 줄인다 · 짧은 이름은 그대로 · 폭이 돌아오면 원래 크기', async () => {
+      // 사용자 2026-12-11 「지역명이 다음줄로 넘어가는 경우가 생기는데 자간을 줄려서 한줄로」 · 「너무 길어지면 폰트를 줄여서 보기 좋게 한줄로 자동으로」
+      const long = index.find(x => x.name === '삼천포화력발전소방파제'), short = index.find(x => x.id === 511);
+      assert.ok(long, '가장 긴 이름(11자) 지점이 목록에 있다');
+      const measure = (p) => page.evaluate(async (p) => {
+        window.OceanSheet.fetchTideForSheet(p.lat, p.lon, new Date(2027, 0, 15));
+        await new Promise(r => setTimeout(r, 800));
+        const c = document.getElementById('ocean-card-tide'), el = c.querySelector('.ocean-tide-point-title'), row = c.querySelector('.ocean-tide-title-row');
+        const rg = document.createRange(); rg.selectNodeContents(el);
+        const kids = [...row.querySelectorAll('.ocean-tide-title > *, :scope > .tp-badge')].map(k => k.getBoundingClientRect());
+        let overlap = 0; for (let i = 0; i < kids.length; i++) for (let j = i + 1; j < kids.length; j++) if (kids[i].right > kids[j].left + 0.5 && kids[j].right > kids[i].left + 0.5) overlap++;
+        const cs = getComputedStyle(el), R = row.getBoundingClientRect(), B = row.querySelector(':scope > .tp-badge').getBoundingClientRect();
+        return { name: el.textContent, lines: new Set([...rg.getClientRects()].map(r => Math.round(r.top))).size, fs: parseFloat(cs.fontSize), ls: cs.letterSpacing,
+          base: parseFloat(getComputedStyle(c.querySelector('.ocean-tide-title')).fontSize), clip: el.scrollWidth > el.clientWidth, overlap, rightGap: Math.round(R.right - B.right) };
+      }, p);
+      await page.setViewportSize({ width: 360, height: 844 }); await wait(400);
+      const L = await measure(long), S = await measure(short);
+      assert.equal(L.name, '삼천포화력발전소방파제'); assert.equal(L.lines, 1, JSON.stringify(L)); assert.ok(!L.clip && !L.overlap && L.rightGap === 0, JSON.stringify(L));
+      assert.notEqual(L.ls, 'normal', '긴 이름은 자간을 줄였다: ' + JSON.stringify(L)); assert.ok(L.fs < L.base && L.fs >= 9, '그래도 넘쳐 글자 크기를 줄였다: ' + JSON.stringify(L));
+      assert.equal(S.lines, 1); assert.equal(S.ls, 'normal', '짧은 이름은 건드리지 않는다: ' + JSON.stringify(S)); assert.equal(S.fs, S.base);
+      // 폭이 넓어지면(폰 회전) 다시 맞춘다 — 줄였던 글자 크기가 그대로 남지 않는다
+      await measure(long);
+      await page.setViewportSize({ width: 700, height: 844 }); await wait(500);
+      const W = await page.evaluate(() => { const c = document.getElementById('ocean-card-tide'), el = c.querySelector('.ocean-tide-point-title');
+        return { fs: parseFloat(getComputedStyle(el).fontSize), ls: getComputedStyle(el).letterSpacing, base: parseFloat(getComputedStyle(c.querySelector('.ocean-tide-title')).fontSize) }; });
+      assert.equal(W.ls, 'normal', JSON.stringify(W)); assert.equal(W.fs, W.base, JSON.stringify(W));
+      await page.setViewportSize({ width: 390, height: 844 }); await wait(400);
+      await measure(short);   // 다음 검사가 쓰는 지점(511)으로 되돌린다
     });
 
     await check('③-3 조차 영역(flow·range 게이지) · 조류 영역(ㆍ정조 / ㆍ최강 유속 · 머리 오른쪽 예측 기반 뱃지) · i → 안내 팝업(줄 정렬) · 그날 칸 없음 문구 · 실패·15km 넘음은 영역 없음', async () => {
@@ -463,7 +494,7 @@ const hhmm = t => { const s = String(t).padStart(4, '0'); return s.slice(0, 2) +
       assert.ok(r.path[0] > last && last < 0.5, '끝나면 정확히 제자리: ' + r.path.map(d => d.toFixed(0)).join(','));
     });
 
-    await check('⑥-3 「SEA:GNAL 자체 산출」 뱃지 — 누르면 산출 방법(기준 항구·조시차·조고비·계산식)이 뜬다 · 해양조사원 뱃지는 누르는 것이 아니다', async () => {
+    await check('⑥-3 「SEA:GNAL 산출」 뱃지 — 누르면 산출 방법(기준 항구·조시차·조고비·계산식)이 뜬다 · 해양조사원 뱃지는 누르는 것이 아니다', async () => {
       const r = await page.evaluate(async () => {
         const T = window.TidePoints, all = await T.loadIndex();
         const by = n => all.find(p => p.name === n), det = await (await fetch('tide_data/points_2027/verify_detail.json')).json();

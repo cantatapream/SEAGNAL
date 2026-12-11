@@ -1546,6 +1546,14 @@ reach_eval 20→**18** · xref 0. **기준선은 하나도 건드리지 않았�
 ## 작업 로그 (append-only · 최신이 위)
 > 형식: `### [YYYY-MM-DD HH:MM KST] 🟢착수 / ✅완료 — 제목` + 무엇을·어떻게·진행률·다음.
 
+### [2026-12-11 23:44 KST] ✅완료 — 조석 지점 칸 — 뱃지 「SEA:GNAL 산출」 + 지점 이름 한 줄 맞춤
+①tide_points_layer.js 뱃지 글자·읽기 이름 「SEA:GNAL 자체 산출」→「SEA:GNAL 산출」. ②ocean_bottom_sheet3.js fitPointTitle() 신설 — 지점 이름이 넘치면 자간 -0.04em→-0.08em→글자 크기 축소(최소 9px, 그래도 넘치면 「…」). 칸 그린 뒤·resize·fontsizechange 때 다시 맞춤. CSS(tide_points_layer.css): 이름 nowrap, 아이콘·물때·뱃지는 안 줄어듦. ③실측 99가지(폭 320/360/390 × 글자 3단계 × 이름 11개): 전 49가지 2~4줄 → 후 96가지 한 줄, 남은 3가지는 폭 320 + 11자 이름이 9px 에 닿아 말줄임. ④test_tide_points_layer 19 PASS/0 FAIL(③-4 신설). index2.html ?v=TitleFit_20261211 3곳. 문서: bottom-sheet/README.md 새 절, layers/README.md. ⚠로컬 서버는 시작할 때 만든 압축본(.br)을 내주므로 코드를 고친 뒤에는 서버를 다시 띄워야 새 파일이 나간다(이번에 두 번 헛재었다). 남은 일: verify_all 전체 재실행 → 사용자 지시가 있을 때 병합(브랜치에 특보 지도·지도 글자 크기·1:1 대화 머리줄·이번 건이 쌓여 있음, PR 아직 없음).
+
+
+### [2026-12-11 23:31 KST] 🟢착수 — 조석 지점 칸 — 뱃지 「SEA:GNAL 산출」 + 지점 이름 한 줄 맞춤
+사용자 2026-12-11 「seagnal 자체산출은 seagnal 산출로 바꿔줘. 뱃지를. 그리고 지역명이 다음줄로 넘어가는 경우가 생기는데 자간을 줄려서 한줄로」 + 「지역명이 길어서 너무 길어지면 폰트를 줄여서 보기 좋게 한줄로 자동으로 맞출 수 있도록」. 할 일: ①tide_points_layer.js 뱃지 글자·읽기 이름 변경 ②ocean_bottom_sheet3.js 제목 줄 — 이름 줄바꿈 금지, 넘치면 자간→글자 크기 순으로 줄임 ③테스트·README·?v= 갱신 ④verify_all 재실행(앞선 실행은 코드가 또 바뀌어 중단함).
+
+
 ### [2026-12-11 23:24 KST] ✅완료 — 해양종합정보 지도 글자 — 설정 「글자 크기」 연동 (+ 관리자 1:1 대화 머리줄 붙임)
 사용자 확정(2안·해양종합정보 먼저·즐겨찾기 말풍선 묶기·말풍선 좌우 여백 절반) 반영. 상세는 client/js/shared/ui/README.md 「map_font.js」 절. ①js/shared/ui/map_font.js 신설(MapFont: 배율·CSS 변수 --map-font-scale·fontsizechange 신호), core/app_init.js FontSizeManager.apply 가 MapFont.set 호출. ②배율을 곱한 곳: 조석 말풍선(tide_points_layer.js — 높이·여백 4.5·묶는 간격 88×34), CCTV 말풍선(ocean_cctv.js — 높이·카메라·묶는 간격 120×40), 위치 즐겨찾기 ★, 부이·관측소 이름과 솎아내는 칸(ocean_buoy.js), 특보구역·연안바다/평수구역 이름·세모(ocean_warn_zone.js·ocean_warn_active3.js), 가시거리 숫자, 해구 번호, 검색 위치 라벨, 「내 위치」, 풍속·파고·유향유속 숫자(ocean_overlay_labels.js), 특보 팝업·태풍 말풍선·조석 시트/월별 물때(CSS calc), 태풍 경로 점 숫자. ③조석 ★·CCTV ★ 끼리 가까우면 ★ 묶음. ④조석 묶는 간격 88 은 실측으로 정함(30화면 겹침 쌍: 종전 37 → 88 에서 34/35/24). ⑤일부러 고정: .tp-badge·.tp-gauge-sub(좁은 자리 — 폭 360 「크게」에서 줄바꿈 확인), 태풍 패널, 지도 버튼. ⑥안 한 것: 해양생활·안전 지도 이름표(다음 차례). 확인: test_map_font 7/0(신설·SUITES 등록), test_tide_points_layer 18/0, test_cctv_favcluster 11/0, test_zone_split 172/0, test_ocean_overlay_labels 30/0, test_ocean_marker_glide 6/0, test_ocean_menu_ui 30/0, test_warn_zone_retry 12/0. 「크게」 화면을 찍어 조석·CCTV·특보구역·조석 시트·월별 물때(폭 360 가로 넘침 없음) 확인. 특보 팝업은 화면에 띄우지 못해 눈으로는 못 봄(크기 값만 시험). 실제 휴대폰 미확인. 별건: 관리자 1:1 대화방 머리줄(.ac-head)을 스크롤 칸 위 여백만큼 올려 탭 줄에 붙임(admin_chat.js, test_admin_chat 20/0 — 실제 관리자 화면 미확인). 다음: verify_all 전체검사 → 사용자 지시 시 머지.
 

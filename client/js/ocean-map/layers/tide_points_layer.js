@@ -576,12 +576,12 @@
     /** 지점 자료의 출처 — 표준항(조석예보 그대로)·실측(TideBED 직접)은 해양조사원, 나머지는 우리 계산(사용자 확정 2026-12-05) */
     function _isKhoa(pt) { return pt && (pt.method === '표준항' || pt.method === 'tidebed실측'); }
     function _srcBadge(pt) {
-        // 자체 산출 뱃지는 누르면 산출 방법 설명이 뜬다(_srcInfo). 해양조사원 뱃지는 설명 없음(사용자 2026-12-05 「국립해양조사원 제공은 불필요.」)
+        // 「SEA:GNAL 산출」 뱃지(2026-12-11 사용자 「seagnal 자체산출은 seagnal 산출로 바꿔줘. 뱃지를.」 — 전에는 「SEA:GNAL 자체 산출」)는 누르면 산출 방법 설명이 뜬다(_srcInfo). 해양조사원 뱃지는 설명 없음(사용자 2026-12-05 「국립해양조사원 제공은 불필요.」)
         return _isKhoa(pt) ? '<span class="tp-badge khoa">국립해양조사원 제공</span>'
-            : '<button type="button" class="tp-badge own" data-src-pt="' + pt.id + '" aria-label="SEA:GNAL 자체 산출 — 산출 방법 보기">SEA:GNAL 자체 산출</button>';
+            : '<button type="button" class="tp-badge own" data-src-pt="' + pt.id + '" aria-label="SEA:GNAL 산출 — 산출 방법 보기">SEA:GNAL 산출</button>';
     }
 
-    // ── 「SEA:GNAL 자체 산출」 설명 (사용자 확정 2026-12-05 — 시안 1-A) ─────────────────────────────
+    // ── 「SEA:GNAL 산출」 뱃지 설명 (사용자 확정 2026-12-05 — 시안 1-A · 뱃지 글자는 2026-12-11 「자체 산출」→「산출」) ─────────────────────────────
     //  원문: 「SEA:GNAL 자체 산출 뱃지를 눌렀을 때 어떤 방식으로 산출된 데이터인지 설명하는것이 좋겠어.」 ·
     //   「계산할 때 산출 로직 있잖아 ? … 조고비? 조고시? 그런 걸 반영하는거잖아? 그게 얼마인지도 들어가있으면 좋겠어.」 ·
     //   (값 표·계산식은) 「가장 아래에 알아둘 점에 들어가는게 좋겠어」 · (예시 줄은) 「이 부분은 빼도 좋겠는데 ?」
@@ -635,7 +635,7 @@
     }
     /**
      * 바텀시트 조석 칸 제목 줄 오른쪽 끝에 붙일 출처 뱃지 — 지점 id 로 찾는다(목록에 없으면 '').
-     * 예: srcBadgeHtml({ pointId: 511 }) → '<span class="tp-badge own">SEA:GNAL 자체 산출</span>'
+     * 예: srcBadgeHtml({ pointId: 511 }) → '<button type="button" class="tp-badge own" data-src-pt="511" …>SEA:GNAL 산출</button>'
      * [연계] ← ocean_bottom_sheet3.js renderTideData(제목 줄 .ocean-tide-title-row — 양 끝 정렬이라 오른쪽에 붙는다)
      * @param {object} data - dayData 의 today(pointId) @returns {string}
      */
@@ -887,7 +887,7 @@
         if (b) { e.stopPropagation(); openMonth(+b.getAttribute('data-id')); return; }
         var i = e.target && e.target.closest && e.target.closest('.tp-i-btn');   // 조차·조류 i — 설명 팝업
         if (i) { e.stopPropagation(); _info(i.getAttribute('data-info')); return; }
-        var sb = e.target && e.target.closest && e.target.closest('.tp-badge.own[data-src-pt]');   // 자체 산출 뱃지 — 산출 방법 설명
+        var sb = e.target && e.target.closest && e.target.closest('.tp-badge.own[data-src-pt]');   // 「SEA:GNAL 산출」 뱃지 — 산출 방법 설명
         if (sb) { e.stopPropagation(); _srcInfo(+sb.getAttribute('data-src-pt')); }
     });
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', _bind); else _bind();

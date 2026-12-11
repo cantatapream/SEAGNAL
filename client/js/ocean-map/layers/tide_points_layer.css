@@ -33,7 +33,11 @@
 .tp30-note { margin-top: 8px; font-size:calc(11px * var(--map-font-scale, 1)); color: #8ea3cc; text-align: center; }
 
 /* 조석 칸 제목 — 지점이면 「조석」 대신 지명(제목 크기 그대로, 지명 색) · 사용자 2026-12-05 */
-.ocean-tide-point-title { color: #9fd3ff; }
+.ocean-tide-point-title { color: #9fd3ff; flex: 0 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* 지점 이름은 한 줄 — 자리가 모자라면 ocean_bottom_sheet3.js fitPointTitle 이 자간 → 글자 크기 순으로 줄인다(사용자 2026-12-11).
+   이름만 줄고 아이콘·물때(「(7물)」)·오른쪽 출처 뱃지는 제 크기 그대로 */
+.ocean-tide-title.is-point { flex: 1 1 auto; min-width: 0; }
+.ocean-tide-title.is-point > i, .ocean-tide-title.is-point .ocean-tide-mulddae-badge, .ocean-tide-title-row > .tp-badge { flex-shrink: 0; }
 
 /* 「조차」·「조류」 영역 — 조석 칸과 월별 창 펼침 줄이 함께 쓴다(tide_points_layer.js flowBoxHtml·curBoxHtml).
    줄 정렬: 저장소 NOTICE.md 「줄 정렬」 — 어절 단위 줄바꿈 · 줄간격 1.4 · 둘째 줄은 첫 줄 글자 시작점(격자 칸) */
@@ -62,10 +66,10 @@
 .tp-peaks div { white-space: nowrap; }
 .tp-cur-none { margin-top: 6px; font-size:calc(12px * var(--map-font-scale, 1)); color: #8ea3cc; }
 
-/* 출처 뱃지 — 월별 창 머리(국립해양조사원 제공 / SEA:GNAL 자체 산출) · 조류 영역 머리(예측 기반) */
+/* 출처 뱃지 — 월별 창 머리(국립해양조사원 제공 / SEA:GNAL 산출) · 조류 영역 머리(예측 기반) */
 .tp-badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; white-space: nowrap; }
 .tp-badge.own { background: rgba(255, 183, 77, 0.16); color: #ffcc80; border: 1px solid rgba(255, 183, 77, 0.45); }
-button.tp-badge { font-family: inherit; line-height: inherit; cursor: pointer; }   /* 자체 산출 뱃지 — 누르면 산출 방법 설명 */
+button.tp-badge { font-family: inherit; line-height: inherit; cursor: pointer; }   /* 「SEA:GNAL 산출」 뱃지 — 누르면 산출 방법 설명 */
 /* 산출 방법 설명 팝업의 값 표·계산식 */
 .tp-src-kv { display: grid; grid-template-columns: auto 1fr; gap: 4px 14px; background: rgba(0, 0, 0, 0.2); border-radius: 10px; padding: 10px 12px; margin: 0 0 8px; font-variant-numeric: tabular-nums; }
 .tp-src-kv span:nth-child(odd) { color: #9fb3d9; }
