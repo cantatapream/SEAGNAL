@@ -457,7 +457,7 @@ const info = (lv) => ({ wrnTp: 'V', wrnTpNm: '풍랑', wrnLvlNm: lv, tmFc: '2026
         ok('해양종합정보 지도: 먼바다 이름표는 가장 넓은 곳에 들어가면 그린다(farLabelFits → overflow) — 기본·특보 색칠 3곳', /function farLabelFits\(f, text, fontPx\)/.test(oz) && /overflow: far && farLabelFits\(feature, label, 10\)/.test(oz) && /OceanWarnZone\.farLabelFits\(feature, lbl, 10\)/.test(a3) && /OceanWarnZone\.farLabelFits\(feature, lbl2, 11\)/.test(a3));   // 특보 안 걸린 구역 이름은 2026-12-11 부터 11(굵게) — 재는 크기도 11
         // [2026-12-11 사용자 「묶음 1」 + 「확대 8단계가 좋겠어.」] 특보 ON 지도 — 특보구역명·경계선은 또렷하게, 연안바다·평수구역 이름은 뒤로 + 확대 8단계부터
         ok('특보 ON 지도: 특보 안 걸린 구역 이름 = 진한 남색 굵게 11 + 흰 테두리 · 경계선 = 진한 회색 실선(옛 옅은 회색 글자는 없다)',
-            /font: 'bold 11px "Pretendard", sans-serif',\s*fill: new ol\.style\.Fill\(\{ color: '#0b2545' \}\)/.test(a3) && /color: 'rgba\(51, 65, 85, 0\.85\)',\s*width: 1\.4\s*\}\)/.test(a3) && !/#cbd5e1/.test(a3));
+            /font: _mf\('bold 11px "Pretendard", sans-serif'\),\s*fill: new ol\.style\.Fill\(\{ color: '#0b2545' \}\)/.test(a3) && /color: 'rgba\(51, 65, 85, 0\.85\)',\s*width: 1\.4\s*\}\)/.test(a3) && !/#cbd5e1/.test(a3));
         ok('특보 ON 지도: 연안바다·평수구역 이름 = 작은 회색 글자, 확대 8단계 이상에서만(두 곳 모두 같은 조건) — 옛 흰 글자+검은 테두리는 없다',
             /var SUB_LABEL_MIN_ZOOM = 8;/.test(a3) && /z >= SUB_LABEL_MIN_ZOOM/.test(a3) && (a3.match(/_subLabelShown\(\) [?&]/g) || []).length === 2
             && (a3.match(/buildSubZoneTextStyle\(feature, SUB_LABEL_LOOK\)/g) || []).length === 2 && !/strokeColor: 'rgba\(0,0,0,0\.95\)'/.test(a3));

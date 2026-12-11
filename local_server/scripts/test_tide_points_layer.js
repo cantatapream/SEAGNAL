@@ -368,7 +368,7 @@ const hhmm = t => { const s = String(t).padStart(4, '0'); return s.slice(0, 2) +
       assert.ok(r.nearSameOnly, JSON.stringify(r)); assert.equal(r.nearTotal, index.length);
     });
 
-    await check('⑥-2 즐겨찾기 — 조석 지점 시트의 ☆ 로 켜고 끈다 · 묶이지 않고 따로(붙어 있어도 각각) · 전국 화면에서도 보인다 · 하단 즐겨찾기 줄에는 안 들어간다', async () => {
+    await check('⑥-2 즐겨찾기 — 조석 지점 시트의 ☆ 로 켜고 끈다 · 붙어 있으면 「★ ○○ 등 N개소」로 묶이고 가장 가까이에서는 각각 · 전국 화면에서도 보인다 · 하단 즐겨찾기 줄에는 안 들어간다', async () => {
       const r = await page.evaluate(async () => {
         const T = window.TidePoints, all = await T.loadIndex(), map = window.getOceanMap(), v = map.getView();
         const lay = z => map.getLayers().getArray().find(l => l.getZIndex() === z), tick = async (ms) => { await new Promise(r => setTimeout(r, ms || 400)); map.renderSync(); };
@@ -387,17 +387,27 @@ const hhmm = t => { const s = String(t).padStart(4, '0'); return s.slice(0, 2) +
         }
         out.fav = [T.isFav(a.id), T.isFav(b.id)]; out.stored = JSON.parse(localStorage.getItem('seagnal_tide_fav_v1'));
         out.ids = [a.id, b.id];
-        // 묶이는 축척에서도 즐겨찾기 둘은 각각 · 묶음에는 들지 않는다
+        // 가장 가까이(15)에서는 즐겨찾기 둘이 각각
+        out.favNear = lay(127).getSource().getFeatures().map(f => !!f.get('tidePoint'));
+        // 묶이는 축척에서는 붙어 있는 즐겨찾기 둘이 「★ ○○ 등 2개소」 하나로(사용자 2026-12-11 「묶어」) · 일반 묶음에는 들지 않는다
         v.setZoom(10.5); map.renderSync(); await tick();
         const favF = lay(127).getSource().getFeatures(), bub = lay(126).getSource().getFeatures();
         out.favN = favF.length; out.favLabels = favF.map(f => f.get('bMain')); out.favKinds = favF.map(f => f.get('bKind'));
+        out.favSub = favF.map(f => f.get('bSub')); out.favGrpIds = favF.map(f => (f.get('tideGroup') || []).map(q => q.id).sort((x, y) => x - y));
         out.inGroups = bub.some(f => (f.get('tideGroup') || []).some(q => q.id === a.id || q.id === b.id) || (f.get('tidePoint') && (f.get('tidePoint').id === a.id || f.get('tidePoint').id === b.id)));
-        out.total = bub.reduce((n, f) => n + (f.get('tideGroup') ? f.get('tideGroup').length : 1), 0) + favF.length;
+        out.total = bub.concat(favF).reduce((n, f) => n + (f.get('tideGroup') ? f.get('tideGroup').length : 1), 0);
         // 전국 화면
         v.setZoom(7); map.renderSync(); await tick();
         out.farVisible = lay(127).getVisible() && lay(127).getSource().getFeatures().length; out.farBub = lay(126).getSource().getFeatures().length;
         out.chips1 = document.querySelectorAll('#ocean-fav-bar .ocean-fav-chip').length;
-        // 즐겨찾기 말풍선을 눌러 시트를 열고 ☆ 로 끈다
+        // 묶인 즐겨찾기를 누르면 시트가 아니라 풀리는 쪽으로 확대된다
+        const gpx = map.getPixelFromCoordinate(lay(127).getSource().getFeatures()[0].getGeometry().getCoordinates());
+        document.getElementById('ocean-bottom-sheet').classList.remove('open');
+        out.grpHit = T.tryHandleMapClick(map, { pixel: [gpx[0], gpx[1] - 12] }); await tick(900);
+        out.grpZoom = v.getZoom(); out.grpSheet = document.getElementById('ocean-bottom-sheet').classList.contains('open');
+        // 하나만 남기고(둘째는 끈다) 전국 화면에서 즐겨찾기 말풍선을 눌러 시트를 열고 ☆ 로 끈다
+        T.toggleFav(b.id); v.setZoom(7); map.renderSync(); await tick();
+        out.farOne = lay(127).getSource().getFeatures().map(f => !!f.get('tidePoint'));
         const fpx = map.getPixelFromCoordinate(ol.proj.fromLonLat([a.lon, a.lat]));
         out.favHit = T.tryHandleMapClick(map, { pixel: [fpx[0], fpx[1] - 12] }); await tick(600);
         // 전국 화면(7)에서 누르면 적당히(12) 확대되고 — 과도하지 않게 — 이미 가까우면(15) 축척은 그대로다
@@ -407,15 +417,19 @@ const hhmm = t => { const s = String(t).padStart(4, '0'); return s.slice(0, 2) +
         const fpx2 = map.getPixelFromCoordinate(ol.proj.fromLonLat([a.lon, a.lat]));
         T.tryHandleMapClick(map, { pixel: [fpx2[0], fpx2[1] - 12] }); await tick(700); out.favZoomNear = v.getZoom();
         out.openActive = btn.classList.contains('active'); out.picked = T.pointAt(a.lat, a.lon) && [a.id, b.id].includes(T.pointAt(a.lat, a.lon).id);
-        T.toggleFav(a.id); T.toggleFav(b.id); await tick(200);
+        T.toggleFav(a.id); await tick(200);
         out.cleared = lay(127).getSource().getFeatures().length; out.stored2 = localStorage.getItem('seagnal_tide_fav_v1');
         return out;
       });
       assert.equal(r.before, false); assert.equal(r.after, true, JSON.stringify(r)); assert.equal(r.modal, false, '이름을 묻지 않는다');
       assert.deepEqual(r.fav, [true, true]); assert.deepEqual(r.stored.sort(), r.ids.slice().sort());
-      assert.equal(r.favN, 2, JSON.stringify(r)); assert.ok(r.favLabels.every(l => l.startsWith('★ ')) && r.favKinds.every(k => k === 'fav'));
+      assert.deepEqual(r.favNear, [true, true], '가장 가까이에서는 둘이 각각: ' + JSON.stringify(r));
+      assert.equal(r.favN, 1, JSON.stringify(r)); assert.ok(r.favLabels.every(l => l.startsWith('★ ')) && r.favKinds.every(k => k === 'fav'));
+      assert.deepEqual(r.favSub, [' 등 2개소']); assert.deepEqual(r.favGrpIds, [r.ids.slice().sort((x, y) => x - y)], '묶음 안에 그 둘');
       assert.equal(r.inGroups, false); assert.equal(r.total, index.length);
-      assert.equal(r.farVisible, 2); assert.equal(r.farBub, 0);
+      assert.equal(r.farVisible, 1, '전국 화면에서도 보인다(붙은 둘은 한 묶음)'); assert.equal(r.farBub, 0);
+      assert.ok(r.grpHit && r.grpZoom > 7.9 && !r.grpSheet, '묶인 즐겨찾기를 누르면 확대만: ' + r.grpZoom + ' ' + r.grpSheet);
+      assert.deepEqual(r.farOne, [true], '하나만 남으면 다시 하나짜리 말풍선');
       assert.ok(Math.abs(r.favZoom - 12) < 0.01 && r.favSheet, '멀리서 즐겨찾기를 누르면 12 로 확대 + 시트: ' + r.favZoom + ' ' + r.favSheet); assert.equal(r.favZoomNear, 15, '가까이서는 축척 그대로');
       assert.equal(r.chips1, r.chips0, '하단 즐겨찾기 줄은 그대로');
       assert.ok(r.favHit && r.openActive && r.picked, JSON.stringify(r));

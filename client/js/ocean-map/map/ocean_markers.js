@@ -84,7 +84,7 @@
                     styles.push(new ol.style.Style({
                         text: new ol.style.Text({
                             text: name,
-                            font: `bold ${fontSize} "Pretendard", sans-serif`,
+                            font: window.MapFont ? window.MapFont.font(`bold ${fontSize} "Pretendard", sans-serif`) : `bold ${fontSize} "Pretendard", sans-serif`,   // 설정 「글자 크기」(js/shared/ui/map_font.js)
                             fill: new ol.style.Fill({ color: '#1a237e' }),
                             stroke: new ol.style.Stroke({ color: '#fff', width: 3 }),
                             offsetY: -16,

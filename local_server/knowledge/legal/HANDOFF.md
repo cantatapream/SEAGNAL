@@ -1546,6 +1546,14 @@ reach_eval 20→**18** · xref 0. **기준선은 하나도 건드리지 않았�
 ## 작업 로그 (append-only · 최신이 위)
 > 형식: `### [YYYY-MM-DD HH:MM KST] 🟢착수 / ✅완료 — 제목` + 무엇을·어떻게·진행률·다음.
 
+### [2026-12-11 23:24 KST] ✅완료 — 해양종합정보 지도 글자 — 설정 「글자 크기」 연동 (+ 관리자 1:1 대화 머리줄 붙임)
+사용자 확정(2안·해양종합정보 먼저·즐겨찾기 말풍선 묶기·말풍선 좌우 여백 절반) 반영. 상세는 client/js/shared/ui/README.md 「map_font.js」 절. ①js/shared/ui/map_font.js 신설(MapFont: 배율·CSS 변수 --map-font-scale·fontsizechange 신호), core/app_init.js FontSizeManager.apply 가 MapFont.set 호출. ②배율을 곱한 곳: 조석 말풍선(tide_points_layer.js — 높이·여백 4.5·묶는 간격 88×34), CCTV 말풍선(ocean_cctv.js — 높이·카메라·묶는 간격 120×40), 위치 즐겨찾기 ★, 부이·관측소 이름과 솎아내는 칸(ocean_buoy.js), 특보구역·연안바다/평수구역 이름·세모(ocean_warn_zone.js·ocean_warn_active3.js), 가시거리 숫자, 해구 번호, 검색 위치 라벨, 「내 위치」, 풍속·파고·유향유속 숫자(ocean_overlay_labels.js), 특보 팝업·태풍 말풍선·조석 시트/월별 물때(CSS calc), 태풍 경로 점 숫자. ③조석 ★·CCTV ★ 끼리 가까우면 ★ 묶음. ④조석 묶는 간격 88 은 실측으로 정함(30화면 겹침 쌍: 종전 37 → 88 에서 34/35/24). ⑤일부러 고정: .tp-badge·.tp-gauge-sub(좁은 자리 — 폭 360 「크게」에서 줄바꿈 확인), 태풍 패널, 지도 버튼. ⑥안 한 것: 해양생활·안전 지도 이름표(다음 차례). 확인: test_map_font 7/0(신설·SUITES 등록), test_tide_points_layer 18/0, test_cctv_favcluster 11/0, test_zone_split 172/0, test_ocean_overlay_labels 30/0, test_ocean_marker_glide 6/0, test_ocean_menu_ui 30/0, test_warn_zone_retry 12/0. 「크게」 화면을 찍어 조석·CCTV·특보구역·조석 시트·월별 물때(폭 360 가로 넘침 없음) 확인. 특보 팝업은 화면에 띄우지 못해 눈으로는 못 봄(크기 값만 시험). 실제 휴대폰 미확인. 별건: 관리자 1:1 대화방 머리줄(.ac-head)을 스크롤 칸 위 여백만큼 올려 탭 줄에 붙임(admin_chat.js, test_admin_chat 20/0 — 실제 관리자 화면 미확인). 다음: verify_all 전체검사 → 사용자 지시 시 머지.
+
+
+### [2026-12-11 23:00 KST] 🟢착수 — 해양종합정보 지도 글자 — 설정 「글자 크기」 연동
+사용자 확정: ①기준 2안(지금 지도 글자 크기 = 「작게」, 「보통」·「크게」는 화면 글자와 같은 비율로 키움 ≈ +12%·+25%) ②해양종합정보 지도 먼저(해양생활·안전 지도는 다음) ③즐겨찾기 말풍선도 겹치면 묶기 ④조석 말풍선 좌우 여백 절반. 방법: core/app_init.js FontSizeManager 에 지도용 배율(MapFont)과 변경 신호(fontsizechange)·CSS 변수(--map-font-scale)를 두고, ocean-map 폴더의 고정 px 글자·말풍선 크기·묶음 간격·솎아내기 칸을 그 배율로 곱한다. 설정을 바꾸면 지도가 바로 다시 그려지게 한다. 시험 추가 후 verify_all.
+
+
 ### [2026-12-11 22:56 KST] ✅완료 — 해양종합정보 특보 ON 지도 — 특보구역명·경계선 또렷하게, 연안바다·평수구역 이름은 확대 8단계부터
 사용자 선택 「묶음 1」+「확대 8단계가 좋겠어.」 반영. client/js/ocean-map/warnings/ocean_warn_active3.js: 특보 안 걸린 구역 이름 = 진한 남색 굵게 11+흰 테두리, 그 경계선 = 진한 회색 실선 1.4, 연안바다·평수구역 이름 = 회색 9+흰 테두리이고 줌 8 이상에서만 그림(경계선·색칠은 멀리서도 그대로). index2.html ?v=ZoneLook_20261211. 확인: test_zone_split 172 PASS / 0 FAIL(새 검사 2개 포함), 운영 지도에 새 파일을 입혀 줌 7.9(이름 없음)·8(이름 있음) 화면 확인, 오류 0. 전체검사(verify_all)는 아직 안 돌림. 머지 안 함(사용자 지시 대기). 진행 중인 별건: 지도 글자 크기 설정 연동 — 조사 완료, 사용자 결정 = 해양종합정보 먼저·즐겨찾기 말풍선 겹치면 묶기, 기준(1안/2안)은 시안 보내고 답 대기. 구현 미착수.
 

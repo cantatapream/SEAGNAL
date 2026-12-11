@@ -162,11 +162,15 @@
 
     /** 이름표 글자 폭(px) — 세모를 이름 바로 오른쪽에 놓기 위해 잰다. 같은 이름은 한 번만 잰다. [연계] ← _coloredStyle */
     var _lwCache = {}, _lwCtx = null;
+    /** 글꼴 문자열의 px 에 지도 글자 배율(설정 「글자 크기」)을 곱한다. 예: 「크게」 _mf('bold 12px x') → 'bold 15px x' [연계] js/shared/ui/map_font.js */
+    function _mf(str) { return window.MapFont ? window.MapFont.font(str) : str; }
+    // 글자 크기가 바뀌면 재 둔 이름표 폭은 틀린 값이 된다 — 비운다(다시 그리기는 ocean_warn_zone.js 가 층을 changed() 한다)
+    window.addEventListener('fontsizechange', function () { _lwCache = {}; });
     function _labelWidth(name) {
         if (_lwCache[name]) return _lwCache[name];
         try {
             if (!_lwCtx) { _lwCtx = document.createElement('canvas').getContext('2d'); }
-            _lwCtx.font = 'bold 11px "Pretendard", sans-serif';
+            _lwCtx.font = _mf('bold 11px "Pretendard", sans-serif');   // 이름표와 같은 크기로 재야 세모가 제자리에 선다
             // 두 줄 이름표(「서해중부\n북쪽바깥먼바다」 — core/zone_split.js mapLabel)는 긴 줄의 폭(2026-11-28)
             return (_lwCache[name] = String(name).split('\n').reduce(function (w, l) { return Math.max(w, _lwCtx.measureText(l).width); }, 0));
         } catch (e) { return String(name).split('\n').reduce(function (n, l) { return Math.max(n, l.length); }, 0) * 11; }   // 캔버스를 못 쓰는 환경 — 글자 수로 어림
@@ -278,7 +282,7 @@
             var shown = lbl;   // 세모 자리 계산(_labelWidth)도 보이는 이름표 그대로 — 두 줄이면 긴 줄 폭(2026-11-28)
             styles[styles.length - 1].setText(new ol.style.Text({
                 text: lbl,   // 이름표: 보이는 이름을 두 줄로(core/zone_split.js mapLabel — 사용자 2026-11-28)
-                font: (far ? 'bold 10px' : 'bold 11px') + ' "Pretendard", sans-serif',   // 먼바다는 한 치수 작게(2026-11-28)
+                font: _mf((far ? 'bold 10px' : 'bold 11px') + ' "Pretendard", sans-serif'),   // 먼바다는 한 치수 작게(2026-11-28)
                 fill: new ol.style.Fill({ color: '#ffffff' }),
                 stroke: new ol.style.Stroke({ color: 'rgba(0,0,0,0.85)', width: 3 }),
                 overflow: far && !!(window.OceanWarnZone && window.OceanWarnZone.farLabelFits && window.OceanWarnZone.farLabelFits(feature, lbl, 10)),   // 먼바다: 가장 넓은 곳에 들어가면 그린다(ocean_warn_zone.js farLabelFits)
@@ -293,10 +297,10 @@
                     text: trend === 'down' ? '▼' : '▲',
                     // 크기 — 사용자 2026-11-23 「세모가 너무 작은것 같은데 글씨크기의 3/4정도는 되어야」. 세모 글자는 제 글자 크기의 약 6할 높이로 그려져,
                     //   이름표(11px) 높이의 3/4(약 8px)이 되려면 14px 로 적는다.
-                    font: 'bold 14px Arial, sans-serif',
+                    font: _mf('bold 14px Arial, sans-serif'),
                     fill: new ol.style.Fill({ color: trend === 'down' ? '#10b981' : '#ff3b3b' }),
                     stroke: new ol.style.Stroke({ color: 'rgba(255,255,255,0.95)', width: 2.5 }),
-                    offsetX: Math.round(_labelWidth(shown) / 2) + 10,
+                    offsetX: Math.round(_labelWidth(shown) / 2 + 10 * (window.MapFont ? window.MapFont.scale() : 1)),   // 세모도 커지므로 이름과의 간격도 같이
                     overflow: true,          // 세모는 작다 — 이름표가 보이는 한 같이 보이게(이름표가 가려질 만큼 좁은 구역에서는 세모만 남는다)
                     placement: 'point'
                 }) });
@@ -350,7 +354,7 @@
             style.setText(new ol.style.Text({
                 text: lbl2,   // 이름표: 보이는 이름을 두 줄로(core/zone_split.js mapLabel — 사용자 2026-11-28)
                 // [2026-12-11 사용자 「특보구역명이 눈에 더 잘띄게」 — 시안 「묶음 1」] 옅은 회색 10 → 진한 남색 굵게 11 + 흰 테두리.
-                font: 'bold 11px "Pretendard", sans-serif',
+                font: _mf('bold 11px "Pretendard", sans-serif'),
                 fill: new ol.style.Fill({ color: '#0b2545' }),
                 stroke: new ol.style.Stroke({ color: 'rgba(255,255,255,0.95)', width: 3 }),
                 overflow: /먼바다/.test(name) && !!(window.OceanWarnZone && window.OceanWarnZone.farLabelFits && window.OceanWarnZone.farLabelFits(feature, lbl2, 11)),   // 먼바다: 가장 넓은 곳에 들어가면 그린다(2026-11-28)
