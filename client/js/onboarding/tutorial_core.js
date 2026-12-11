@@ -101,8 +101,8 @@
             '.sgt-b.pri{background:#2563eb;color:#fff;font-weight:700;padding:10px 18px}',
             '.sgt-b.txt{background:none;color:#64748b;font-size:.8rem;padding:10px 4px}',
             '.sgt-b:disabled{opacity:.45}',
-            '.sgt-full{position:fixed;inset:0;background:#0b1426;color:#e2e8f0;pointer-events:auto;display:flex;flex-direction:column;overflow:auto;',
-            ' padding:calc(env(safe-area-inset-top,0px) + 14px) 14px calc(env(safe-area-inset-bottom,0px) + 14px)}',
+            '.sgt-full{position:fixed;left:0;right:0;bottom:0;top:env(safe-area-inset-top,0px);background:#0b1426;color:#e2e8f0;pointer-events:auto;display:flex;flex-direction:column;overflow:auto;',
+            ' padding:14px 14px calc(env(safe-area-inset-bottom,0px) + 14px)}',   // 위쪽 상태표시줄 자리는 덮지 않는다(top 을 그만큼 내렸다)
             '.sgt-card{background:#1c2338;border:1px solid rgba(255,255,255,.12);border-radius:18px;padding:20px 18px;display:flex;flex-direction:column;gap:12px;',
             ' margin:auto 0;color:#e2e8f0}',
             '.sgt-card h1{margin:0;font-size:1.4rem;line-height:1.35;font-weight:800;color:#fff}',
@@ -174,13 +174,14 @@
         var W = window.innerWidth, H = window.innerHeight;
         var r = step.full ? null : _rectOf(step);
         var dim = _els.dim, show = !step.full && !step.noDim;
+        var st = _safeTop();      // 휴대폰 상태표시줄 자리 — 어두운 판이 거기까지 올라가지 않게(사용자 2026-12-12 「상단 상태표시줄까지 침범」)
         if (r && show) {
-            _place(dim[0], 0, 0, W, Math.max(0, r.y));
+            _place(dim[0], 0, st, W, Math.max(0, r.y - st));
             _place(dim[1], 0, r.y + r.h, W, Math.max(0, H - r.y - r.h));
             _place(dim[2], 0, r.y, Math.max(0, r.x), r.h);
             _place(dim[3], r.x + r.w, r.y, Math.max(0, W - r.x - r.w), r.h);
         } else {
-            _place(dim[0], 0, 0, W, show ? H : 0);
+            _place(dim[0], 0, st, W, show ? H - st : 0);
             _place(dim[1], 0, 0, 0, 0); _place(dim[2], 0, 0, 0, 0); _place(dim[3], 0, 0, 0, 0);
         }
         if (r && !step.noRing) {
@@ -310,7 +311,7 @@
         cancelAnimationFrame(_raf);
         _idx = n;
         var step = _steps[n];
-        if (!step.noSave) _save({ step: step.id, done: false });      // 「이어서 할까요」 화면 자체는 진행으로 적지 않는다(적으면 다음에 그 화면만 되풀이된다)
+        if (!step.noSave && !_data.only) _save({ step: step.id, done: false });      // 「이어서 할까요」 화면 자체는 진행으로 적지 않는다(적으면 다음에 그 화면만 되풀이된다)
         _els.bubble.style.display = 'none'; _els.full.style.display = 'none'; _els.full.innerHTML = '';
         var token = n;
         Promise.resolve().then(function () { return typeof step.enter === 'function' ? step.enter(_ctx) : null; })
@@ -364,6 +365,8 @@
             if (_root || !_steps.length) return;
             _build();
             _data = {};
+            // only:'zone' = 설정 창의 [지도에서 고르기] — 관심해역 묶음만 하고 닫는다(진행 기록은 건드리지 않는다)
+            _data.only = (opts && opts.only) || null;
             _ctx = {
                 next: api.next, prev: api.prev, goto: api.goto, stop: api.stop, data: _data, resumeText: api.resumeText,
                 onLeave: function (f) { _cleanup.push(f); },
@@ -381,7 +384,7 @@
                 if (g) for (var i = 0; i < _steps.length; i++) { if (_steps[i].group === g && !_steps[i].noResume) { first = i; break; } }
                 _data.resumeTo = _steps[first].id;
             }
-            _go(at > 0 ? api.indexOf('resume') : 0);
+            _go(_data.only === 'zone' ? api.indexOf('zone-find') : (at > 0 ? api.indexOf('resume') : 0));
         },
 
         /**
@@ -448,6 +451,13 @@
         var taps = [];
         document.addEventListener('click', function (e) {
             if (_root) return;
+            // 설정 창의 두 단추(index2.html #settings-tutorial-btn · #settings-zone-map-btn) — 설정 창을 닫고 연다
+            var sb = e.target && e.target.closest ? e.target.closest('#settings-tutorial-btn, #settings-zone-map-btn') : null;
+            if (sb) {
+                if (typeof window.closeSettingsModal === 'function') window.closeSettingsModal();
+                api.start(sb.id === 'settings-zone-map-btn' ? { fresh: true, only: 'zone' } : { fresh: true });
+                return;
+            }
             var btn = e.target && e.target.closest ? e.target.closest('.tab-btn[data-target="ocean-map-section"]') : null;
             if (!btn) return;
             var now = Date.now();

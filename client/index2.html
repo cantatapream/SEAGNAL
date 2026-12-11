@@ -5979,9 +5979,9 @@
     <script src="js/onboarding/zone_setup.js?v=Tutorial_20261211"></script>
     <!-- 첫 실행 튜토리얼(2026-12-11 신설 — 설계 js/onboarding/tutorial.design.md). 지금은 시험 기간이라 자동으로 뜨지 않고,
          하단 「해양종합정보」 탭을 5초 안에 10번 누를 때만 열린다. 순서 = 엔진 → 관심해역 단계 → 조석·기상 단계(단계 순서가 곧 로드 순서). -->
-    <script src="js/onboarding/tutorial_core.js?v=Tutorial_20261211"></script>
-    <script src="js/onboarding/tutorial_zone.js?v=Tutorial_20261211"></script>
-    <script src="js/onboarding/tutorial_steps.js?v=Tutorial_20261211"></script>
+    <script src="js/onboarding/tutorial_core.js?v=Tutorial_20261212"></script>
+    <script src="js/onboarding/tutorial_zone.js?v=Tutorial_20261212"></script>
+    <script src="js/onboarding/tutorial_steps.js?v=Tutorial_20261212"></script>
 
     <!-- 선택적 차단 표시용 스타일 (버튼 자물쇠 배지 / 해상일기도·바텀시트 점검중) -->
     <style>
@@ -6606,6 +6606,10 @@
             style="height: 75vh; min-height: 550px; display: flex; flex-direction: column; overflow: hidden;">
             <div class="modal-header">
                 <h3><i class="fa-solid fa-gear"></i> 설정</h3>
+                <!-- [튜토리얼 다시하기] — 누르면 설정 창을 닫고 첫 실행 튜토리얼을 처음부터 연다(js/onboarding/tutorial_core.js 가 듣는다) -->
+                <button type="button" id="settings-tutorial-btn"
+                    style="margin-left: 10px; margin-right: auto; font: inherit; font-size: 0.78rem; color: #93c5fd; background: rgba(68, 138, 255, 0.14); border: 1px solid rgba(68, 138, 255, 0.4); border-radius: 999px; padding: 5px 11px; cursor: pointer;"><i
+                        class="fa-solid fa-rotate-right" aria-hidden="true"></i> 튜토리얼 다시하기</button>
                 <button class="modal-close" onclick="closeSettingsModal()">&times;</button>
             </div>
 
@@ -6641,6 +6645,10 @@
                                 <span style="color: #facc15; font-weight: 600; opacity: 0.9;">선택한 해역은 메인화면 표출과 푸시 알림 대상이
                                     됩니다.</span>
                             </div>
+                            <!-- [지도에서 고르기] — 설정 창을 닫고 튜토리얼의 관심해역 지도(찾기 → 4단계 → 확인 → 저장)만 연다(js/onboarding/tutorial_core.js) -->
+                            <button type="button" id="settings-zone-map-btn"
+                                style="margin-top: 10px; width: 100%; font: inherit; font-size: 0.88rem; font-weight: 700; color: #fff; background: #448aff; border: 0; border-radius: 10px; padding: 10px 0; cursor: pointer;"><i
+                                    class="fa-solid fa-map-location-dot" aria-hidden="true"></i> 지도에서 고르기</button>
                         </div>
                         <div id="settings-list-container" style="padding: 10px 15px 15px 15px;">
                             <!-- 설정 목록이 여기에 생성됨 -->
