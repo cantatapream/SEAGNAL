@@ -11,6 +11,7 @@
  *  ② PC(1440×900, 마우스)에서 10번 → body.pc-mode · 왼쪽 막대 11칸
  *  ③ 막대 11칸(내 바다·특보현황·일기도·해양지도·안전·생활·통계·CCTV·공지사항·뉴스·어황정보)을 차례로 눌러
  *     그 칸에 불이 들어오고 화면 오류(pageerror)가 없다 — /api 가 없는(404) 상태에서도
+ *  ③-b 통계: 사고 자료 두 파일 가운데 하나만 못 받으면 알림 줄이 뜨고 [다시 시도]로 다시 받는다
  *  ④ [모바일 화면으로] → pc-mode 가 떨어진다(PC 화면에서는 아래 탭 줄이 숨어 10번 누름으로는 못 나간다) · 브라우저 저장소에 pc-mode 흔적이 없다
  *  ⑤ 정적: pc-layout CSS 의 규칙은 body.pc-mode 아래이거나, PC 전용 요소를 숨기는 display:none 뿐이다
  *  ⑥ 정적: index2.html 에서 PC script 가 ocean_menu.js 바로 뒤이고 pc_home_data → pc_home_typhoon → pc_home 순서다
@@ -90,11 +91,12 @@ const RAIL = ['home', 'warn', 'chart', 'map', 'safe', 'life', 'stats', 'cctv', '
     const exe = process.env.PW_CHROME || process.env.SIM_CHROMIUM || process.env.CHROMIUM_EXECUTABLE;
     browser = await chromium.launch({ ...(exe ? { executablePath: exe } : {}), headless: true, args: ['--no-sandbox'] });
     /** 새 창을 열고 앱이 뜰 때까지 기다린다. @param {object} vp 창 크기 @param {object} ctxOpt 터치 등 @returns {Promise<{ctx, page}>} */
-    const open = async (vp, ctxOpt = {}) => {
+    const open = async (vp, ctxOpt = {}, pre) => {
       const ctx = await browser.newContext({ viewport: vp, deviceScaleFactor: 1, ...ctxOpt });
       const page = await ctx.newPage();
       page.on('pageerror', (e) => errors.push(vp.width + ': ' + e.message));
       await page.route('**/*', (r) => r.request().url().startsWith(base) ? r.continue() : r.abort());
+      if (pre) await pre(page);   // 앱이 뜨기 전에 걸어야 하는 가로채기(뜬 뒤에 걸면 브라우저가 이미 받아 둔 것을 그대로 쓴다)
       await page.goto(base + '/');
       await page.waitForFunction(() => typeof window.switchMainTab === 'function' && window.OceanMenu && window.PcLayout);
       await page.waitForTimeout(800);
@@ -135,6 +137,21 @@ const RAIL = ['home', 'warn', 'chart', 'map', 'safe', 'life', 'stats', 'cctv', '
       }
       assert.deepEqual(wrong, []);
       assert.deepEqual(errors.slice(n0), []);
+    });
+    await check('③-b 통계 — 사고 자료 두 파일 가운데 하나만 못 받으면 알림 줄 + [다시 시도]로 둘 다 다시 받는다(2026-12-12)', async () => {
+      let block = true;
+      // serviceWorkers:'block' — 앱의 서비스워커(sw.js)가 받아 주면 아래 가로채기를 거치지 않는다(실측: 응답이 「sw」로 왔다)
+      const o = await open({ width: 1440, height: 900 }, { serviceWorkers: 'block' }, (pg) => pg.route('**/accident_persons.json*', (r) => block ? r.fulfill({ status: 500, body: 'x' }) : r.continue()));
+      const got = []; o.page.on('response', (r) => { if (/accident_(persons|ships)/.test(r.url())) got.push(r.status() + (r.fromServiceWorker() ? ' sw ' : ' ') + r.url().split('/').pop()); });
+      await tap10(o.page);
+      await o.page.click('#pcx-rail .pcx-rail-btn[data-rail="stats"]');
+      await o.page.waitForSelector('#pcx-acc .pca-miss', { timeout: 20000 }).catch(async () => { throw new Error('알림 없음: ' + JSON.stringify(got) + JSON.stringify(await o.page.evaluate(() => ({ pc: document.body.className, acc: (document.getElementById('pcx-acc') || {}).textContent.slice(0, 150) })))); });
+      const t = await o.page.evaluate(() => document.querySelector('#pcx-acc .pca-miss').textContent);
+      assert.ok(/인명사고 자료를 받지 못했습니다/.test(t) && /선박사고만/.test(t), t);
+      block = false;
+      await o.page.click('#pcx-acc .pca-miss [data-retry]');
+      await o.page.waitForFunction(() => !document.querySelector('#pcx-acc .pca-miss') && !document.querySelector('#pcx-acc .pca-wait'), null, { timeout: 30000 });
+      await o.ctx.close();
     });
     await check('④ [모바일 화면으로] → pc-mode 떨어짐 · 저장소 열쇠는 켜기 전과 같거나 허락된 PC 열쇠만 더해짐', async () => {
       await page.click('#pc-exit'); await page.waitForTimeout(1200);

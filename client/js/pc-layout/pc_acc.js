@@ -59,6 +59,7 @@
     var F = JSON.parse(JSON.stringify(F0));
     var PY = null;      // 인명사고 자료가 있는 해 [처음, 끝]
     var R = null, YEARS = [0, 0], _loading = null;
+    var _miss = [];          // 받지 못한 자료의 이름 — ['선박사고'] · ['인명사고'] · 둘 다 받았으면 [] (2026-12-12 사용자 「사고자료 알림 … 고치자」)
     var _root = null, _built = false, _on = false, _tabAtShow = '';
     var _map = null, _heat = null, _src = null, _tableSort = 'desc', _w = 0.05, _n = 0;
 
@@ -80,6 +81,8 @@
             var inK = function (a, b) { return a >= BOUNDS.latMin && a <= BOUNDS.latMax && b >= BOUNDS.lonMin && b <= BOUNDS.lonMax; };
             var base = function (r, ymd) { var s = String(ymd || ''); var y = +s.slice(0, 4), m = +s.slice(4, 6), d = +s.slice(6, 8); return { y: y, m: m, ymd: s, wd: y ? new Date(y, m - 1, d).getDay() : -1 }; };
             var hkRows = (res[0] && res[0].rows) || [], pnRows = (res[1] && res[1].rows) || [];
+            // 두 파일 가운데 하나만 못 받으면 건수가 말없이 줄어 보였다 — 어느 쪽을 못 받았는지 적어 두고 화면 위에 알린다(_missHtml)
+            _miss = []; if (!res[0] || !Array.isArray(res[0].rows)) _miss.push('선박사고'); if (!res[1] || !Array.isArray(res[1].rows)) _miss.push('인명사고');
             var badHk = _badRows('hk', hkRows), badPn = _badRows('person', pnRows);
             hkRows.forEach(function (r) {
                 if (excl[r[5]] || !inK(r[0], r[1]) || badHk.has(r)) return;
@@ -190,7 +193,7 @@
 
     function _onClick(e) {
         var b;
-        if (e.target.closest('[data-retry]')) { _begin(); return; }      // 받지 못했을 때의 [다시 시도]
+        if (e.target.closest('[data-retry]')) { if (_miss.length) R = null; _begin(); return; }      // 받지 못했을 때의 [다시 시도] — 한쪽만 못 받았던 것이면 받아 둔 것을 버리고 둘 다 새로 받는다
         if ((b = e.target.closest('[data-src]'))) {
             F.src = b.getAttribute('data-src'); F.cause = F.src === 'person' ? '' : F.cause; F.kind = F.src === 'person' ? '' : F.kind;
             if (F.src === 'person') F.hour = -1;
@@ -525,7 +528,24 @@
             }
             lock(false);
             _ensureMap(); _render();
+            _missShow();
         });
+    }
+    /**
+     * 두 자료 가운데 하나를 받지 못했으면 숫자 칸 위에 알림 줄을 보인다(둘 다 받았으면 없앤다).
+     * 예: 인명사고 파일만 실패 → 「인명사고 자료를 받지 못했습니다. 아래 숫자에는 선박사고만 들어 있습니다. [다시 시도]」
+     * [연계] ← _begin 의 _load().then / [다시 시도]는 _root 의 click(data-retry) → R 을 비우고 _begin
+     */
+    function _missShow() {
+        var old = _root.querySelector('.pca-miss'); if (old) old.parentNode.removeChild(old);
+        if (_miss.length !== 1) return;                                                         // 둘 다 못 받은 것은 「사고 자료를 받지 못했습니다」가 따로 알린다
+        var kp = _root.querySelector('[data-kpis]'); if (!kp) return;
+        var div = document.createElement('div');
+        div.className = 'pca-miss'; div.setAttribute('role', 'status');
+        div.innerHTML = '<i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i><span><b>' + _esc(_miss[0]) + ' 자료를 받지 못했습니다.</b> 아래 숫자 · 그래프에는 ' +
+            (_miss[0] === '선박사고' ? '인명사고' : '선박사고') + '만 들어 있어 실제보다 적습니다.</span>' +
+            '<button type="button" class="pcx-btn pca-retry" data-retry><i class="fa-solid fa-rotate-right"></i>다시 시도</button>';
+        kp.parentNode.insertBefore(div, kp);
     }
     function hide() {
         if (!_on) return;

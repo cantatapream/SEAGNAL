@@ -1873,7 +1873,9 @@
         }
         /* 클릭 팝업 — 컴팩트·가로형(한 줄). 내용 길이에 맞춰 가로로 늘어남(nowrap). */
         .mudflat-popup {
-            position: absolute;
+            /* relative — absolute 였을 때는 지도 말풍선 틀(ol.Overlay)의 폭이 0 이 되어 「가운데 맞춤」이 안 먹고
+               창이 누른 곳의 오른쪽으로만 뻗어 휴대폰 폭에서 화면 밖으로 나갔다(390 폭에서 69px — 2026-12-12 재현 · 사용자 「수정」) */
+            position: relative;
             min-width: 16.5rem;
             max-width: calc(100vw - 1.5rem);
             background: rgba(15, 25, 50, 0.95);
@@ -2792,7 +2794,7 @@
     <link rel="stylesheet" href="js/pc-layout/pc_map.css?v=Pc_20261212a">
     <link rel="stylesheet" href="js/pc-layout/pc_safe.css?v=Pc_20261212a">
     <link rel="stylesheet" href="js/pc-layout/pc_life.css?v=Pc_20261212a">
-    <link rel="stylesheet" href="js/pc-layout/pc_acc.css?v=Pc_20261212a">
+    <link rel="stylesheet" href="js/pc-layout/pc_acc.css?v=Pc_20261212b">
     <link rel="stylesheet" href="js/pc-layout/pc_news.css?v=Pc_20261212a">
     <link rel="stylesheet" href="js/pc-layout/pc_home.css?v=Pc_20261212a">
     <link rel="stylesheet" href="js/pc-layout/pc_warn.css?v=Pc_20261212a">
@@ -5824,7 +5826,7 @@
     <script src="js/ocean-map/layers/shrt_forecast_layer.js?v=Usage_20261123"></script>
     <!-- 물빠짐 (서해·남해 갯벌 노출 예측): 토글 버튼 + 시간 슬라이더/재생 + 2색 벡터 레이어 + 클릭 팝업
          (의존: ocean_map.js 의 window.__getOceanMap, /api/tide-field) -->
-    <script src="js/ocean-map/layers/tide_field.js?v=MudNoLock_20261212"></script>
+    <script src="js/ocean-map/layers/tide_field.js?v=MudAsk_20261212"></script>
     <!-- 시정예측 (KMA RDPS 시정/안개 PNG 오버레이): 토글 버튼 + 슬라이더/재생 + 범례 + 클릭 팝업 (천기 메커니즘 복제) -->
     <script src="js/ocean-map/layers/vsby_forecast_layer.js"></script>
 
@@ -5985,7 +5987,7 @@
     <script src="js/pc-layout/pc_warn.js?v=Pc_20261212a"></script>
     <script src="js/pc-layout/pc_map.js?v=Pc_20261212a"></script>
     <script src="js/pc-layout/pc_life.js?v=Pc_20261212a"></script>
-    <script src="js/pc-layout/pc_acc.js?v=Pc_20261212a"></script>
+    <script src="js/pc-layout/pc_acc.js?v=Pc_20261212b"></script>
     <script src="js/pc-layout/pc_cctv.js?v=Pc_20261212a"></script>
     <script src="js/pc-layout/pc_news.js?v=Pc_20261212a"></script>
     <script src="js/pc-layout/pc_home_data.js?v=Pc_20261212a"></script>

@@ -196,6 +196,10 @@ body.pc-mode #pcx-acc.pca-nodata #pca-type { width: 141px; }
 body.pc-mode #pcx-acc.pca-nodata #pca-org { width: 175px; }
 body.pc-mode .pca-wait { color: var(--x-t2); font-size: 13px; }
 body.pc-mode .pca-retry { height: 28px; margin-left: 12px; vertical-align: middle; }
+/* 두 자료 가운데 하나를 받지 못했을 때의 알림 줄(pc_acc.js _missShow — 2026-12-12) */
+body.pc-mode .pca-miss { display: flex; align-items: center; gap: 10px; margin: 0 0 12px; padding: 10px 14px; border: 1px solid rgba(255, 179, 71, .55); border-radius: 10px; background: rgba(255, 179, 71, .12); color: #ffd9a0; font-size: 13px; line-height: 1.5; }
+body.pc-mode .pca-miss > span { flex: 1; min-width: 0; }
+body.pc-mode .pca-miss b { color: #fff; }
 
 /* ── 도표 말풍선(.pca-tip, pc_acc.js _tipShow) · 사용자 2026-12-12 · 8장 9번 (다) ──
  *    「해양지도 · 앞으로 3일」 그래프의 말풍선(pc_map.js _fcMove)과 같은 색 — 바탕 #16305c · 테두리 #5a7fb5. #pcx-acc 를 기준으로 자리를 잡는다. */

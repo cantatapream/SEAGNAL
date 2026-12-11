@@ -883,7 +883,45 @@
             toast('갯벌 예측은 서해·남해 연안에서만 볼 수 있습니다.');
             return;
         }
-        try { _map.getView().animate({ center: coordinate, zoom: CLICK_ZOOM, duration: 600 }); } catch (e) { /* 뷰가 교체 중이면 던진다 — 안내 카드가 그대로 남아 다시 누를 수 있다 */ }
+        // [갯벌이 없는 곳] 서버가 알려 주는 범위(region_bbox)는 동해안 · 제주까지 들어가는 큰 네모라 위 검사만으로는 못 거른다
+        //   (2026-12-12 확인: 삼척 · 포항 · 제주 북부는 자료 0칸 → 알림 없이 확대되고 빈 바다만 나왔다. 사용자 「동해안도 그렇게 반영하자」).
+        //   확대하기 전에 「확대했을 때 보일 범위」에 갯벌 칸이 있는지 먼저 묻고, 없으면 옮기지 않고 알린다.
+        var my = ++_zoomAsk;
+        _hasCellsNear(coordinate).then(function (has) {
+            if (my !== _zoomAsk || !_active || !_belowFloor()) return;   // 그 사이 다른 곳을 눌렀거나 · 껐거나 · 스스로 확대했다
+            if (!has) { toast('이곳에는 갯벌 예측 자료가 없습니다.\n서해·남해 연안을 눌러 보세요.'); return; }
+            try { _map.getView().animate({ center: coordinate, zoom: CLICK_ZOOM, duration: 600 }); } catch (e) { /* 뷰가 교체 중이면 던진다 — 안내 카드가 그대로 남아 다시 누를 수 있다 */ }
+        });
+    }
+    var _zoomAsk = 0;   // 누를 때마다 1씩 — 늦게 온 앞 물음의 답을 버린다
+    /**
+     * 그 자리를 CLICK_ZOOM 으로 확대했을 때 화면에 보일 범위에 갯벌 칸이 하나라도 있는가.
+     * 물때에 따라 한 시각에는 칸이 없을 수 있어 지금 · 4시간 뒤 · 8시간 뒤 세 시각을 묻는다(좁은 범위라 가볍다 — 확대한 뒤 받는 것과 같은 크기).
+     * 서버에 묻지 못하면 true(있다고 보고 확대한다 — 예전 동작).
+     * 예: 인천 앞바다 → true · 삼척 앞바다 → false
+     * @param {Array<number>} coordinate - 지도 좌표(EPSG:3857) @returns {Promise<boolean>}
+     * [연계] ← zoomToClicked / → GET /api/tide-field?time=&agg=&bbox= (routes/tide_field.js)
+     */
+    function _hasCellsNear(coordinate) {
+        try {
+            var view = _map.getView(), size = _map.getSize(), res = view.getResolutionForZoom(CLICK_ZOOM);
+            var hw = res * size[0] / 2, hh = res * size[1] / 2;
+            var ll = ol.proj.toLonLat([coordinate[0] - hw, coordinate[1] - hh]), ur = ol.proj.toLonLat([coordinate[0] + hw, coordinate[1] + hh]);
+            var bbox = [ll[0], ll[1], ur[0], ur[1]].map(function (n) { return n.toFixed(3); }).join(',');
+            var step = (_meta && _meta.step_minutes) || 60, per4h = Math.max(1, Math.round(240 / step));
+            var picks = [_frameIdx, _frameIdx + per4h, _frameIdx + per4h * 2].map(function (i) { return _frames[Math.min(_frames.length - 1, Math.max(0, i))]; })
+                .filter(function (f, i, a) { return f && a.indexOf(f) === i; });
+            if (!picks.length) return Promise.resolve(true);
+            return Promise.all(picks.map(function (iso) {
+                return fetch('/api/tide-field?time=' + encodeURIComponent(iso) + '&agg=0.00500&bbox=' + bbox)
+                    .then(function (r) { return r.ok ? r.json() : null; })
+                    .then(function (j) { return !j || !j.success ? null : (j.cells || []).length; })
+                    .catch(function () { return null; });
+            })).then(function (ns) {
+                if (ns.every(function (n) { return n === null; })) return true;   // 못 물었다 — 막지 않는다
+                return ns.some(function (n) { return n > 0; });
+            });
+        } catch (e) { return Promise.resolve(true); }
     }
 
     // 클릭 좌표에서 허용 반경 내 가장 가까운 셀(갯벌/얕은물) 반환, 없으면 null.
@@ -1049,6 +1087,8 @@
             element: el,
             positioning: 'bottom-center',
             offset: [0, -8],
+            // 화면 가장자리 가까이를 누르면 창이 잘리지 않게 지도를 조금 옮긴다(2026-12-12 — 창이 화면 밖으로 나가던 것과 함께 고침)
+            autoPan: { margin: 12, animation: { duration: 250 } },
             stopEvent: true
         });
         _map.addOverlay(_popupOverlay);

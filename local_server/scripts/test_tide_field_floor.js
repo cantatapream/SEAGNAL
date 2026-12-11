@@ -13,7 +13,7 @@
  *  ③ ★확대된 뒤에도 최소 확대가 잠기지 않는다(전에는 11.5 로 잠겨 전국 보기로 못 나갔다 — 「갯벌잠금 … 함께 수정」)
  *  ④ 다시 전국 보기로 나가면 안내가 다시 뜨고, 그 뒤로는 격자 자료를 한 건도 받지 않는다(잠금을 둔 까닭 = 광역 과부하 통제를 지킨다)
  *  ⑤ 다른 곳을 누르면 그곳으로 확대된다(껐다 켜지 않고 되풀이)
- *  ⑥ 자료 범위 밖을 누르면 옮기지 않고 알림만
+ *  ⑥ 갯벌 자료가 없는 곳(동해안 · 제주 — 서버가 알려 주는 범위 네모 안이어도)을 누르면 옮기지 않고 알림만(확대 전에 그 자리에 칸이 있는지 먼저 묻는다)
  *  ⑦ 끄면 안내가 사라지고 최소 확대는 켜기 전 그대로
  * [방법] 저장소의 client/ 를 그대로 올린 작은 서버 + 진짜 크로뮴. /api/tide-field/meta 와 /api/tide-field 만 가짜 자료,
  *        나머지 /api 는 404, 127.0.0.1 밖 요청은 모두 끊는다. 시각에 기대지 않는다(가짜 자료의 시간 범위는 실행 시각 기준으로 만든다).
@@ -39,9 +39,11 @@ async function check(name, fn) { try { await fn(); console.log('✅', name); pas
     const app = express();
     app.get('/api/tide-field/meta', (req, res) => {
       const t0 = new Date(); t0.setUTCMinutes(0, 0, 0);
-      res.json({ success: true, ready: true, region_bbox: { lonMin: 124, lonMax: 127.9, latMin: 33.8, latMax: 38.7 }, time_start: t0.toISOString(), time_end: new Date(t0.getTime() + 6 * 3600e3).toISOString(), step_minutes: 60, window_days: 1, cell_deg: 0.0015 });
+      res.json({ success: true, ready: true, region_bbox: { lonMin: 124, lonMax: 129.6, latMin: 33.8, latMax: 38.7 }, time_start: t0.toISOString(), time_end: new Date(t0.getTime() + 6 * 3600e3).toISOString(), step_minutes: 60, window_days: 1, cell_deg: 0.0015 });
     });
-    app.get('/api/tide-field', (req, res) => { cellReqs.push(req.originalUrl); res.json({ success: true, cells: [], cell_deg: 0.0015 }); });
+    // 가짜 자료: 운영처럼 범위(region_bbox)는 동해안까지 들어가는 큰 네모지만, 갯벌 칸은 서쪽(경도 128 미만)에만 있다
+    app.get('/api/tide-field', (req, res) => { cellReqs.push(req.originalUrl); const b = String(req.query.bbox || '').split(',').map(Number); const west = b.length === 4 && (b[0] + b[2]) / 2 < 128;
+      res.json({ success: true, cells: west ? [{ lon: (b[0] + b[2]) / 2, lat: (b[1] + b[3]) / 2, state: 1, depth_m: -0.1, s: 0.0015 }] : [], cell_deg: 0.0015 }); });
     app.get('/', (req, res) => res.sendFile(path.join(root, 'client/index2.html')));
     app.use(express.static(path.join(root, 'client')));
     app.use('/api', (req, res) => res.status(404).json({ ok: false }));
@@ -75,7 +77,7 @@ async function check(name, fn) { try { await fn(); console.log('✅', name); pas
       const s = await st();
       assert.ok(s.zoom < 9, '전국 보기가 아니다: ' + s.zoom);
       assert.ok(/보고 싶은 곳을 누르세요/.test(s.text) && /확대되어/.test(s.text), s.text);
-      assert.equal(cellReqs.length, 0, '전국 보기에서 격자를 받았다');
+      assert.equal(cellReqs.length, 0, '전국 보기에서 격자를 받았다');   // 누르기 전에는 0 — 누르면 「그 자리에 갯벌이 있는지」를 좁은 범위로 묻는다(_hasCellsNear)
     });
     await check('② 누르면 그곳이 가운데 · 표출 줌 이상 · 안내 사라짐 · 자료를 받는다', async () => {
       await tapAt(126.45, 37.45); await W(1800);
@@ -108,13 +110,13 @@ async function check(name, fn) { try { await fn(); console.log('✅', name); pas
       await W(1200);
       assert.ok(cellReqs.length > nAfterOut, '새 자리의 자료를 안 받았다');
     });
-    await check('⑥ 자료 범위 밖(동해)을 누르면 옮기지 않고 알림만', async () => {
+    await check('⑥ 갯벌 자료가 없는 곳(동해안 — 서버 범위 네모 안이지만 칸이 0)을 누르면 옮기지 않고 알림만', async () => {
       await wide(128.6, 37.0); await W(600);
       await tapAt(129.3, 37.3); await W(1500);
       const s = await st();
       assert.ok(s.zoom < 9, '범위 밖인데 확대됐다: ' + s.zoom);
       const toast = await page.evaluate(() => { const t = document.getElementById('ocean-ui-toast'); return t ? t.textContent : ''; });
-      assert.ok(/서해·남해/.test(toast), '알림: ' + toast);
+      assert.ok(/갯벌 예측 자료가 없습니다/.test(toast) && /서해·남해/.test(toast), '알림: ' + toast);
     });
     await check('⑦ 끄면 안내가 사라지고 최소 확대는 켜기 전 그대로', async () => {
       await page.evaluate(() => window.OceanMenu.closeView && window.OceanMenu.closeView()); await W(900);
