@@ -8,7 +8,7 @@
 | 파일 | 역할 | 주요 함수 |
 |------|------|-----------|
 | `image_compress.js` | 관리자 게시글 에디터(Quill) 의 이미지 자동 압축 유틸리티 | `_redraw`, `_tryEncode`, `compressImageToJpeg`, `blobToDataURL` |
-| `markdown_import.js` | 관리자 글쓰기 [마크다운 파일 불러오기] — .md 글·사진(파일 안 data URI)을 본문 HTML 로 바꿔 편집기에 채운다(저장은 관리자가 확인 뒤 [저장]). 규칙: 저장소 `NOTICE.md`. 목록 단계(ql-indent-1·2)·`==중요==` 노랑·`!!주의!!` 주황. 불러온 글은 `format:'md'` 로 저장되고 보기·편집기에 `.promo-md`(style.css — 단계별 글자 크기·간격)가 걸린다 | `toHtml` |
+| `markdown_import.js` | 관리자 글쓰기 [마크다운 파일 불러오기] — .md 글·사진(파일 안 data URI)을 본문 HTML 로 바꿔 편집기에 채운다(저장은 관리자가 확인 뒤 [저장]). 규칙: 저장소 `NOTICE.md`. 목록 단계(ql-indent-1·2)·`==중요==` 노랑·`!!주의!!` 주황. 불러온 글은 `format:'md'` 로 저장되고 보기·편집기에 `.promo-md`(style.css — 단계별 글자 크기·간격)가 걸린다. 본문 첫 칸이 `##` 이면 그 소제목+바로 아래 목록을 「📋 한눈에 보기」 요약 상자로 그린다(같은 CSS, 2026-12-05) | `toHtml` |
 | `promo.js` | ※ 마크다운 글 보기 칸의 줄 맞춤은 공용 `shared/ui/text_fit.js`(`textFit`)를 부른다(2026-11-18 — 처음엔 이 폴더 md_fit.js 였으나 해상 기상 전망·안내 팝업도 쓰게 되어 옮김). |  |
 | `promo.js` | 홍보 게시판 (렌더링, 검색, 파일첨부, 관리자 편집). 상세 팝업(2026-11-19 사용자 확정 시안 — artifact 6qqYwX14Hotmb3zz7JAi3i)은 머리(제목·날짜, 고정) · 몸통(`#promo-detail-scroll` — 본문·반응 줄·댓글 목록, 이 칸만 스크롤, 좌우 여백 최소) · 발(`#comment-input-area` — 댓글 입력, 고정) 세 칸이고, ❤️👍😮 반응 버튼은 제목 아래에서 본문 끝 「댓글 N개」 자리로 옮겼다(그 줄 오른쪽 끝 「작성 가이드라인」). 시험 `test_promo_detail_ui` | `renderAttachmentList`, `getFileIcon`, `formatFileSize`, `handleFileUpload`, `loadPromoPosts`, `renderPromoTabs` |
 
@@ -25,6 +25,7 @@ index.html 의 script 태그 순서를 따름 — 변경 금지 (번들러 없�
   - 중복 정리: 공지 탭을 누를 때 받는 일은 `switchMainTab`(forecast/alerts/marine.js) 한 곳만 — 이 파일의 탭 버튼 리스너는 지웠다. 앱이 켜질 때 공지 새 글은 `initPromoBadges` 한 번만 — `refreshBadges` 는 첫 회에 공지를 건너뛰고 30분마다만 받는다. 글을 열 때는 목록을 다시 받지 않고 그 줄 조회수만 받은 값으로 고친다.
   - 검색은 **제목만**(목록에 본문이 없다).
 - 시험: `local_server/scripts/test_promo_lite.js`(verify_all 등록 — 옛 코드로 돌리면 3건 실패함을 확인).
+- **쓰기는 관리자만(2026-12-06)**: 서버 `routes/content.js` 의 쓰기 주소 10곳 — 게시글 `POST /api/promo`·`DELETE /api/promo/:id`, 팝업 공지 `POST /api/notice`·`/api/notices`·`DELETE /api/notice/:id`, 게시판 종류 `POST /api/boards`·`/api/boards/reorder`·`DELETE /api/boards/:id`, 파일 올리기 `POST /api/upload`·`/api/upload-file` — 가 `X-Admin-Token` 을 확인한다(`requireContentAdmin`. 종전에는 확인이 없어 주소만 알면 누구나 쓰고 고치고 지우고 올릴 수 있었다). 읽기(GET)는 그대로 누구나. 화면은 `admin/admin.js` 의 fetch 래퍼가 그 주소들의 POST·DELETE 에만 열쇠를 붙인다(읽기에는 안 붙임 · 공지 옛 주소 `CONFIG.NOTICE_API_URL='api/notice'` 처럼 앞 빗금이 없어도 붙는다). 게시글 저장이 401 이면 「관리자 확인이 되지 않았다 · 앱을 닫았다 다시 열기」를 알리고 편집기를 닫지 않는다. ⚠파일 올리기는 확인을 multer **앞에** 둔다(뒤에 두면 거절 전에 파일이 저장된다). ⚠**배포 전부터 켜져 있던 앱**은 메모리의 옛 `admin.js` 가 열쇠를 안 붙여 쓰기가 401 이 된다(새로 켠 앱은 괜찮다 — `index2.html` 은 서비스워커가 건드리지 않아(`client/sw.js` `BLACKLIST_EXACT`) 늘 새 `?v=` 번호의 새 파일을 싣는다. 처음에 「배포 뒤 첫 실행에 옛 화면」이라 적었던 것은 틀려서 바로잡음) — 그래서 열쇠가 아예 없는 요청에는 서버가 「앱을 완전히 닫았다 다시 연 뒤 …」 글귀로 답한다(서버 글귀를 그대로 띄우는 화면에서만 보인다 — 공지 저장·삭제 등은 「저장 실패」로만 뜬다). 다시 열면 풀린다. 시험 `local_server/scripts/test_promo_admin_guard.js`(9건, verify_all 등록 — 확인을 빼거나·multer 뒤로 옮기거나·래퍼를 게시글만 보게 바꾸면 실패함을 확인).
 - 조회수는 따로(2026-11-28 같은 날, 사용자 「조회수만 작은 파일에 따로 … 반영해줘」): 종전에는 글을 열 때마다 서버가 promo.json 전체(9.5MB)를 읽고 조회수 1 을 올려 전체를 다시 썼다(동기식 — 그동안 다른 요청을 못 받음, 약 87ms·조사 에이전트 측정).
   이제 조회수는 `local_server/data/promo_views.json`(`{count:{id:n}, adminDay:{id:'YYYY-MM-DD'}}`, 수 KB)에만 쓰고, 글은 메모리 캐시에서 꺼낸다. 목록(`/api/promo`, lite·page 모두)은 이 파일의 값을 입혀 보낸다.
   이 파일에 없는 글은 promo.json 의 옛 `views`·`adminViewDate` 를 이어받는다(따로 옮기는 작업 없음). 매일 클라우드 백업 목록(`cloud_backup.js`)에 넣었다. 시험 `test_promo_lite` ④.
@@ -56,3 +57,18 @@ index.html 의 script 태그 순서를 따름 — 변경 금지 (번들러 없�
 - 폰(600px 이하)에서 글쓰기·수정 창(`.promo-editor-modal-content`)은 화면을 꽉 채운다(`height:100%`·`margin:0`). 위 여백이 없어 머리(「글 수정」·댓글 허용·닫기)가 휴대폰 상태표시줄 밑으로 들어갔다(사용자 지적).
 - `style.css` 에서 그 창의 위를 `env(safe-area-inset-top)` 만큼 띄운다 — 앱 머리말 `.main-header` 가 쓰는 것과 같은 값.
 - 시험: `local_server/scripts/test_promo_detail_ui.js` ⑧(글자 확인 — 시험용 브라우저는 상태표시줄 높이가 0 이라 화면으로는 못 잰다).
+
+## 게시글 열기 — 가운데 스피너 · 글자 먼저 · 사진은 그 크기만큼 스켈레톤 (2026-11-29)
+
+- 사용자: 「게시글을 눌렀을 때 게시글 창이 켜질때까지 가운데 로딩스피너가 돌다가 게시글이 로딩되면 켜지도록」 · 「사진 그 크기만큼의 영역은 스켈레톤으로 표시되다 로딩되면 바로 표출 … 텍스트는 먼저 나오고」 · 목록은 「제목, 날짜 정도만 있어도 되는데」.
+- 원인(운영 실측 2026-11-28): 사진 있는 글 21개 중 19개가 사진을 본문 안에 base64 로 담고 있어 글 하나가 최대 1.3MB, 목록(`GET /api/promo`)은 모든 글 본문을 실어 9.5MB·2.7초였다.
+- 서버(`local_server/routes/content.js` · `services/promo_images.js`):
+  - 목록 가볍게 받기는 다른 세션이 2026-11-28 main 에 먼저 넣었다(`GET /api/promo?lite=1` — 위 절). 이 작업도 처음엔 목록에서 본문을 늘 빼려 했으나 합칠 때 그 설계(기본은 본문째 — 관리자 화면용)를 따랐다.
+  - `GET /api/promo/:id?lite=1` — 본문 속 사진을 `<img src="/api/promo/:id/img/:n?v=지문" width height>` 로 바꿔 글자만 보낸다(가로·세로는 그림 파일 머리에서 읽는다 — 운영 사진 99장 모두 읽힘, 「APK 업데이트 안내」 1.29MB → 4.5KB).
+  - `GET /api/promo/:id/img/:n` — 그 사진 파일(하루 저장 허용 · 사진이 바뀌면 `v` 가 바뀐다).
+  - `GET /api/promo/:id/full` — [수정]용 원본 본문(조회 수 안 올림). 종전 [수정]은 목록의 본문을 썼다.
+- 앱(`promo.js`): `openPromoDetail` 이 받는 동안 `promoOpenSpinner`(가운데, 화면을 투명하게 덮어 다른 곳 눌림 막음) → 받으면 창. `promoImageSkeletons` 가 사진에 `.pimg-wait`(반짝이는 회색) — 자리는 서버가 적어 준 비율 그대로, 크기를 모르는 바깥 주소 사진은 16:9. 받는 사이 다른 글을 누르면 나중 글만 연다.
+- 검색은 제목만(2026-11-28 다른 세션 변경과 같다).
+- 시험: `local_server/scripts/test_promo_images.js`(서버) · `test_promo_detail_ui.js` ⑩⑪(스피너·스켈레톤 — 받는 속도를 시험이 붙잡아 확인).
+- 별도 에이전트 적대검증(2026-11-29) 반영: ①받는 중 뒤로가기(창 닫기)면 가운데 표시를 지우고 차례를 넘겨 늦게 온 글이 저절로 열리지 않게 ②15초 안에 안 오면 그만두고 알림(표시가 화면을 덮으므로 망이 멈추면 앱 전체가 막혔다) ③alt 안 「>」에서 태그가 끊기지 않게 따옴표 값을 건너는 정규식 ④주소의 v 가 지금 사진과 다르면 저장 금지 ⑤svg 는 서버 주소로 내보내지 않음(본문에 그대로). 못 고친 것: 글 화면에서 사진을 복사해 다른 글에 붙이면 남의 글 사진 주소가 저장될 수 있다(드문 경우 — 기록만). 시험 test_promo_images · test_promo_detail_ui ⑫.
+

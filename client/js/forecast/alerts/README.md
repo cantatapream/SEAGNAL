@@ -10,7 +10,6 @@
 | `escalation.js` | 「격상 가능성」 표시(2026-11-19) — 기상청이 「풍랑경보로 변경될 가능성」「태풍특보로 변경될 가능성」을 알린 특보구역 카드에 뱃지 「풍랑 주의보 🔺」와, 펼친 카드 안 빨강 상자(출처 뱃지 통보문·단기전망·초단기전망 + 가능성 종류 + 📋 원문 / 시점 / 단서)를 그린다. 해역·시점은 서버가 통보문 참고사항·날씨해설에서 읽어 둔 것(`GET /api/zone-escalations` — `services/bulletin_escalation.js`)을 그대로 쓴다. 풍랑 가능성은 카드가 이미 경보·태풍이면, 태풍 가능성은 이미 태풍이면 안 그린다. 「일부 해역만」·특보 없는 카드에는 안 그린다 | `loadZoneEscalations`, `zoneEscalations`, `renderZoneEscalation` **뱃지 오르내림 화살표(2026-11-20, `zoneTrend`)**: 글에 적힌 「가능성」과 따로, **다가오는 특보가 지금 발효 중인 특보보다 높으면 빨간 ▲(그 특보가 발효될 때까지), 낮으면 초록 ▼**(`.badge-trend` — 두 화살표는 같은 크기·같은 글자꼴, 색과 방향만 다르다. 사용자 *"화살표 세모가 동일한 스타일로 구성될 수 있도록 통일"* — 글의 「가능성」으로 다는 화살표도 같은 빨간 ▲, 종전 그림 글자 🔺 는 쓰지 않는다). 높낮이 = 종류 먼저(태풍 > 풍랑), 같으면 등급(경보 > 주의보). 예비특보·해제예정만 있는 경우는 표시 없음. 빨강 상자는 종전대로 글에 「가능성」이 있을 때만. 사용자: *"뱃지에는 올라가는 표시가 경보가 될때까지 남아있었으면"* · *"다가오는 특보가 기존 등급에서 내려가는 것이라면 초록색 하단으로 표시되는 삼각형"* · *"올라감임 태풍이 풍랑보다 높은 단계"* · *"다가오는 예비특보는 해당 없음"*. ⚠지금은 앱의 다가오는 특보(MMIS) 기준 — 특보현황을 통보문 기준으로 바꿀 때 통보문 자료로 바꾼다. 앱 자료의 `isPreliminary` 는 「아직 발효 전」이지 예비특보가 아니다(예비는 등급 「예비」). 시험 = `local_server/scripts/test_zone_trend_ui.js`(실제 Chromium). |
 | `alert_history.js` | 특보 히스토리 팝업 모달 (해역별 통보문 이력 조회). 📋 버튼 팝업(`showZoneBulletins`)은 2026-11-18 부터 **그 해역 「지금 특보」의 통보문**(예비 → 발표 → 변경·연장 → 해제, 자식 해역 포함)을 방재기상플랫폼 통보문 기준으로 보인다 — 서버 `services/bulletin_status.zoneBulletins`. 누르면 **우리 서버에 받아 둔 통보문 그림**(`viewUrl` — 서버 `services/bulletin_docs` 가 발자취에 든 동안만 보관, 여러 장이면 팝업 안에서 아래로 스크롤)이 팝업에 뜬다(2026-11-18 — 구글 문서 뷰어를 거치지 않는다). 팝업 머리줄 ✕ 왼쪽의 「⬇ PDF」 버튼으로 원문 PDF 를 받는다(2026-11-19 — `downloadUrl`, 앱에서는 시스템 브라우저로 넘겨 받는다 · `shared/ui/ui_modal.js`). 목록 제목은 통보문 이름만(예비특보의 시간창은 안 붙인다). 그림이 아직 없는 줄만 종전처럼 원문 PDF 모달 — 주소는 서버가 통보문 자료만으로 만든다(MMIS 코드와 엮지 않음). PC 브라우저는 PDF 를 팝업에 바로 띄우고(`canShowPdfInline` — 구글 문서 뷰어가 PC 에서 처음 여는 문서를 비운 채 「다운로드 할 수 없음」을 내는 일이 있었다), 휴대폰·앱은 구글 문서 뷰어로 감싼다. PDF 주소가 없는 줄은 그 자리에서 본문 글이 펼쳐진다. 서버가 못 주면(통보문 수집이 10분 넘게 끊김·발자취 없음) 종전 MMIS 목록 + 원문 PDF | `createZoneBulletinItem`, `formatBulletinTime`, `createHistoryItem`, `loadBulletinContent`, `renderBulletinContent`, `renderFallbackContent` |
 | `data.js` | 데이터 수집(fetchAllData), 부이 데이터, API 상태 관리 | `fetchAllData`, `loadBackgroundData`, `refreshAlertData`, `flattenAlertsData`, `recursiveFind`, `_isExactSingleTime` |
-| `alert_source_toggle.js` | 메인 「기상정보」 옆 [MMIS][통보문] 버튼(관리자만) — 메인 해역별 특보현황 목록만 MMIS ↔ 방재기상플랫폼 통보문 기준으로 바꿔 그림(data.js `window.__alertSourceUrl`). [통보문]일 때 머리 아래 「HH:MM 기준 MMIS와 상이 N개소」(N = 다른 부모 해역 수, 0이면 「상이 없음」·통보문 0건이면 경고) → 「N개소」 누르면 부모 해역별 아코디언 팝업(구분 \| MMIS \| 통보문 표 + 「왜?」 — 글자·다름 표시·문장은 서버 `bulletin_compare.diffSnapshot` 그대로). 자동 새로고침 때 data.js 가 `window.__alertSourceOnData` 로 줄을 갱신 | `setSource`(window.setAlertSource), `init`, `paint`, `isAdmin`, `renderDiffLine`, `openDiffPopup` |
 | `marine.js` | 해구별 기상정보 모달, 해양 차트 렌더링 · 소해구(「233-5」)는 소해구 예보 값으로 바꿔 그림 | `parseMarineZoneData`, `_tmKst`, `formatMarineTime`, `trimPastMarineRows`, `_mmisFctTmToUtcKey`, `_kstTmToMs`, `applySmallZoneForecast` |
 | `render.js` | 메인 UI 렌더링 (renderApp, createAlertElement) · 「해역별 특보현황」 관심해역 ⚙ · [통보문] 기준에서 부모 자신은 특보가 없고 연안바다·평수구역만 특보인 카드(data.js `kidsOnly` ← 서버 `bulletin_status.fillParents`)는 부모 이름 옆에 「일부 해역만」 배지만 달고, 펼치면 「이 해역 전체가 아니라 아래 ○○에만」 안내 + 그 자식 줄 시각을 펼쳐 보임(MMIS 자료엔 이 값이 없어 일반 화면은 그대로)  · 「해역별 특보현황」/「해역별 기상현황」 자동 펼침은 **앱을 처음 켤 때만**(서버 자료를 처음 받은 뒤 한 번 — 2026-11-19 사용자, 큰 아코디언 하나만 펼침과 함께 `../main-accordion/`) · 펼쳐 둔 중분류는 다시 그려도 펼친 채로(`_openAlertSubRegion`) | `renderApp`, `createAlertElement`, `syncAlertZoneGear`, `openAlertZoneSetup` |
 | `render_coastal.js` | 연안 구역 렌더링, 부이 데이터 표시, 로딩/시간 업데이트 | `displayBuoyInfo`, `createDataBox`, `formatBuoyTime`, `createCoastalElement`, `updateLoading`, `toggleSection` |
@@ -67,6 +66,7 @@
 
 | 스위트 (`local_server/scripts/`) | 지키는 것 |
 |---|---|
+| `test_bulletin_escalation_push.js` · `test_escalation_push_click_ui.js` | 「격상 가능성」 푸시(2026-12-05) — 🔺 가 붙는 해역 구독자에게 새 안내·시점 변경만 · 누르면 받은 해역 중 가장 위 카드가 열린다(`client/fix_popup_logic.js` `openTopZoneCard`). 규칙·검토 기록은 `local_server/analysis/bulletin_survey/README.md` 「격상 가능성 푸시 — 만든 것」 |
 | `test_child_relevance.js` | 자식 정합 필터 — "이번 특보에 해당하는 자식"만 집계 |
 | `test_child_confirm.js` | 자식 확정 관찰창 — 대기·재관찰·만료·폐기·복원 |
 | `test_parent_release_debounce.js` | 부모 해제 디바운스 — 발효중 해역이 사라졌을 때 1분 30초 관찰 |
@@ -74,8 +74,21 @@
 | `test_ef_exact_refine.js` | 범위형 → 정확시각 정밀화 통지 |
 | `test_cancel_verdict_room.js` | 예비취소 판정 보류실 |
 | `test_push_pagination.js` | 푸시 본문 분할 |
+| `test_push_history_fail.js` | 푸시는 나갔는데 발송 기록 저장만 실패했을 때 — 500 이 아니라 200 으로 답해 같은 푸시를 다시 보내지 않는다(종전: pending 에 들어가 24시간 동안 매 주기 재발송). 만료 구독 정리 실패도 같다. 이 길은 깨진 기록 파일을 덮어쓰지 않는다. 보내기 전 고장은 여전히 500. 관리자가 직접 보낸 때는 화면 알림에 「기록을 저장하지 못했습니다 — 다시 보내지 마세요」 (2026-12-06). [F] 발송 기록의 글 = 「딸린 구역 알림」을 켠 사용자(기본값)가 받은 글 — 딸린 구역 전용 묶음·딸린 구역만 연장된 묶음의 제목·본문이 비지 않고, 일부 해제·추가 발효·추가 발표의 「(…만 해제)」 괄호와 섞인 연장 묶음의 해역이 빠지지 않는다. 발송(대상·글·끈 사용자 미발송)은 그대로 (2026-12-08) |
 | `test_bulletin_cancel_scanner.js` | 통보문 취소 스캐너 |
+| `test_bulletin_push_child.js` | 통보문 기준 푸시 — 딸린 구역(평수구역·연안바다)만 바뀔 때: 격상·격하 발표·발효가 나가는가 · 해역 줄 괄호(「…만」「…포함」「…제외」「…미발효」, 사용자 표 A~S) · 실제 통보문 10편 재생(2026-12-05~09 대구청·광주청) · MMIS 기준 글은 그대로인가 |
 
 ## 로드 순서
 
 index.html 의 script 태그 순서를 따름 — 변경 금지 (번들러 없음).
+
+## 관심해역 보기 — 보이는 중분류가 하나뿐이면 중분류 줄을 뺀다 (2026-12-11 사용자 결정)
+
+> 사용자 원문: *"중부만 예를 들어서 … 즐겨찾기를 한다 라고 했을 때는 굳이 특보카드에서 중분류 관심해역별 거기서 중분류가 표현되지 않고 바로 구독한 해역만 표현되면 되는 거 아니니? 굳이 중분류가 있을 필요가 있을까?"*
+> · 등록은 양쪽인데 특보가 한쪽에만 걸린 경우 — *"빼는게 맞지 특보 걸린 해역이 남부에만 걸렸는데"* · 전체 해역 보기는 그대로 — *"맞아"* · 기상현황 카드 — *"동일하게 적용"*
+
+- **관심해역을 골라 둔 상태**(제목이 「관심해역별 …」)에서, 대분류(동해·서해·남해) 안에 **화면에 보이는 중분류가 하나뿐이면** 중분류 줄(「동해남부해상」 등) 없이 해역을 대분류 바로 아래에 보여 준다(제주와 같은 모양).
+- 기준은 **등록이 아니라 화면에 보이는 것**이다. 그래서 중부·남부를 모두 관심 등록했어도 특보가 남부에만 걸려 있으면 특보 카드는 중분류 없이 나온다(같은 때 기상현황 카드는 양쪽 해역이 다 보이므로 중분류가 그대로다).
+- 중분류가 둘 이상 보이면 그대로. **전체 해역 보기**(관심해역을 안 고른 상태)는 하나만 보여도 그대로.
+- 코드: `render.js` `flattenSingleSubRegion`(← `renderApp`) · 기상현황은 `outlook/windy.js` `renderMarineWeatherStatus` 가 같은 함수를 부른다.
+- 검사: `local_server/scripts/test_forecast_gear_ui.js` 「관심해역 보기에서 보이는 중분류가 하나뿐이면 …」.

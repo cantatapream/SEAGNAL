@@ -73,7 +73,7 @@ const headers = () => ({ 'X-Seagnal-Internal': 'k'.repeat(64) });
     check('라우트가 주소를 먼저 확인하고(400), 자동 발송과 같은 내부 열쇠를 넘긴다', /check\.validate\(req\.body && req\.body\.token\)/.test(push) && /headers: require\('\.\.\/services\/internal_push_auth'\)\.internalHeaders/.test(push));
     const ap = fs.readFileSync(path.join(root, 'client', 'js', 'push', 'alert_push.js'), 'utf8');
     check('버튼이 있고, 이 휴대폰 주소가 없으면 서버에 요청하지 않는다', /onclick="window\.runAutoPushPathCheck\(this\)"/.test(ap) && /var token = thisDevicePushToken\(\);\s*if \(!token\) \{ alert\(/.test(ap));
-    check('index2.html 이 바뀐 alert_push.js 를 새로 받는다', /alert_push\.js\?v=AutoPathCheck_20261120/.test(fs.readFileSync(path.join(root, 'client', 'index2.html'), 'utf8')));
+    check('index2.html 이 바뀐 alert_push.js 를 새로 받는다', /alert_push\.js\?v=((HistSave|WebPushTest)_20261206|Icon_20261209)/ /* 2026-12-06 웹 푸시 관리자 시험(직접 발송 탭에 시험 기기 목록)으로 번호가 다시 올랐다 */.test(fs.readFileSync(path.join(root, 'client', 'index2.html'), 'utf8')));
 
     console.log(`\n결과: ${pass} PASS / ${fail} FAIL`);
     process.exit(fail ? 1 : 0);

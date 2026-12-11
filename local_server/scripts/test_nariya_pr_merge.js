@@ -12,6 +12,7 @@
  *  M  앱 머지 버튼 — 사람이 누르면 범위·결정 필요와 무관 · 공통 조건만 · stale 이면 main 얹고 다시
  *  R  refresh — 방 열 때 canMerge·범위 밖 파일
  *  P  운영 아님이면 GitHub 안 부름 · 시작 때 되살림 · check-runs 여러 쪽 · 파일에 남음
+ *  N·V·G·W (2026-12-08 §9.14) 결정 필요가 풀리면 자동 복귀 · 독립 검토 결함(대체 실패면 잡아 둠 등) · 이어받기(base·supersede) · 생성 보고서 허용
  * [연계] services/nariya_pr_merge.js · scripts/refactor/verify_all.sh SUITES
  * ============================================================================
  */
@@ -57,12 +58,15 @@ function fakeGh() {
     const g = async (url, init) => {
         g.calls.push({ url, method: init.method, body: init.body ? JSON.parse(init.body) : null, auth: init.headers.Authorization });
         if (g.fail && g.fail(url, init)) return { ok: false, status: g.failStatus || 500, json: async () => ({ message: 'nope' }) };
-        if (init.method === 'GET' && /\/pulls\/\d+$/.test(url)) return { ok: true, status: 200, json: async () => g.pr };
+        if (init.method === 'GET' && /\/pulls\/\d+$/.test(url)) { const k = Number(/\/pulls\/(\d+)$/.exec(url)[1]); return { ok: true, status: 200, json: async () => (g.prBy[k] || g.pr) }; }
+        if (init.method === 'GET' && /\/compare\/[0-9a-f]{40}\.\.\.[0-9a-f]{40}$/.test(url)) { const k = /\/compare\/(.+)$/.exec(url)[1]; return { ok: true, status: 200, json: async () => (g.compareBy[k] || { behind_by: g.containBehind }) }; }
+        if (init.method === 'PATCH' && /\/pulls\/\d+$/.test(url)) { const c = g.close(JSON.parse(init.body)); return { ok: c.ok, status: c.status, json: async () => ({}) }; }
+        if (init.method === 'POST' && /\/issues\/\d+\/comments$/.test(url)) return { ok: true, status: 201, json: async () => ({}) };
         if (init.method === 'GET' && /\/check-runs/.test(url)) {
             const page = Number((/[?&]page=(\d+)/.exec(url) || [])[1] || 1);
             return { ok: true, status: 200, json: async () => ({ total_count: g.runs.length, check_runs: g.runs.slice((page - 1) * 100, page * 100) }) };
         }
-        if (init.method === 'GET' && /\/compare\/main\.\.\./.test(url)) return { ok: true, status: 200, json: async () => ({ behind_by: g.behind }) };
+        if (init.method === 'GET' && /\/compare\/main\.\.\./.test(url)) return { ok: true, status: 200, json: async () => ({ behind_by: g.behind, ahead_by: g.mainAhead }) };
         if (init.method === 'GET' && /\/files\?/.test(url)) {
             const page = Number((/[?&]page=(\d+)/.exec(url) || [])[1] || 1);
             return { ok: true, status: 200, json: async () => g.files.slice((page - 1) * 100, page * 100).map((f) => (typeof f === 'string' ? { filename: f } : f)) };
@@ -71,7 +75,8 @@ function fakeGh() {
         if (init.method === 'PUT' && /\/merge$/.test(url)) { const m = g.merge(JSON.parse(init.body)); if (m.ok) { g.pr = Object.assign({}, g.pr, { merged: true, state: 'closed' }); } return { ok: m.ok, status: m.status, json: async () => m.json }; }
         return { ok: false, status: 404, json: async () => ({}) };
     };
-    g.calls = []; g.pr = prJson(); g.runs = [run(null, 'in_progress')]; g.files = WIKI.slice(); g.behind = 0;
+    g.calls = []; g.pr = prJson(); g.prBy = {}; g.compareBy = {}; g.mainAhead = 0; g.containBehind = 0; g.runs = [run(null, 'in_progress')]; g.files = WIKI.slice(); g.behind = 0;
+    g.close = () => ({ ok: true, status: 200 });
     g.merge = () => ({ ok: true, status: 200, json: { merged: true } });
     g.update = () => ({ ok: true, status: 202 });
     return g;
@@ -489,6 +494,141 @@ const TR = (n, needs, extra) => Object.assign({ pr_url: URL(n), run_id: RUN, nee
         const last = d2.push.sent[d2.push.sent.length - 1];
         assert.equal(last.t, 'AI 브리핑 오류 자동 처리 — 앱에서 머지 버튼을 눌러 주세요'); assert.ok(/「AI 브리핑」 탭 「오류 자동 처리」 칸/.test(last.b), last.b); assert.equal(last.d.type, 'briefing_pr_needs_human');
         assert.ok(/「AI 브리핑」 탭/.test(mb2.list().prs[0].howText), '카드 안내 글도 브리핑 탭');
+    });
+
+    await check('S 30분 다시 읽기(2026-12-05 사용자 「진행」) — 사람 몫 PR 이 나중에 충돌이 나면 방을 열지 않아도 30분 안에 자동 반영 세션에 풀기를 맡긴다 · 되풀이된다', async () => {
+        const hook = () => { const f = (n) => { f.calls.push(n); return f.reply || { queued: true, locked: false }; }; f.calls = []; return f; };
+        const h = hook(), g = make({ onConflict: h }); g.gh.runs = [run('success')];
+        g.m.track(TR(21, ['x']), OWN); await quiet(() => g.time.advance(5 * MIN)); assert.equal(g.m.list().prs[0].status, 'needs_human');
+        g.m.start();
+        g.gh.pr = prJson({ mergeable: false, mergeable_state: 'dirty' });   // 그 뒤 main 이 움직여 충돌
+        await quiet(() => g.time.advance(1 * MIN)); assert.deepEqual(h.calls, [], '켠 직후엔 아직');
+        await quiet(() => g.time.advance(2 * MIN)); assert.deepEqual(h.calls, [21], '켠 뒤 2분에 첫 번 — 배포로 자주 다시 켜져도 돈다(독립 검토 B)');
+        assert.equal(g.m.statusOf(21), 'conflict_fixing'); assert.equal(g.m.statusOf(999), null);
+        const reads = () => g.gh.calls.filter((x) => /\/pulls\/21$/.test(x.url) && x.method === 'GET').length, r0 = reads();
+        await quiet(() => g.time.advance(31 * MIN)); assert.ok(reads() > r0, '다음 30분에도 다시 읽는다');
+        g.m.start(); const before = g.time.pending(); g.m.start(); assert.equal(g.time.pending(), before, 'start 를 여러 번 불러도 타이머는 하나');
+        const k = make({ env: { FLY_APP_NAME: 'seagnal-server' } }); k.m.start(); await quiet(() => k.time.advance(31 * MIN)); assert.equal(k.gh.calls.length, 0, '열쇠가 없으면 GitHub 를 부르지 않는다');
+        g.gh.pr = prJson({ mergeable: true }); const r1 = reads(); await quiet(() => g.time.advance(30 * MIN)); assert.ok(reads() > r1, '그 뒤에는 30분마다');
+    });
+
+    await check('N (나) 결정 필요가 다 풀리면(답 + 세션 처리) 자동 머지로 되돌림 · 보류·답 하나 남음이면 그대로 · 범위 밖 파일이 섞이면 다시 사람 몫(머지 안 함) — 2026-12-08 사용자 「모두 진행」', async () => {
+        const g = make(); g.gh.runs = [run('success')];
+        g.m.track(TR(30, ['폴더를 정해 주세요', '같은 문서인가요']), OWN); await quiet(() => g.time.advance(5 * MIN));
+        assert.equal(g.m.list().prs[0].status, 'needs_human'); assert.equal(merges(g.gh).length, 0);
+        assert.ok(g.m.answer(30, 0, '군산청 폴더').ok); assert.ok(g.m.answer(30, 1, '같은 문서').ok);
+        const ids = g.m.answers().map((a) => a.id);
+        g.m.answersResult([ids[0]], [ids[1]]);
+        assert.equal(g.m.list().prs[0].mode, 'human', '하나가 보류면 그대로 사람 몫');
+        assert.ok(g.m.answer(30, 1, '같은 문서로 이어 주세요').ok);
+        g.m.answersResult([g.m.answers()[0].id], []);
+        const c = g.m.list().prs[0]; assert.equal(c.mode, 'auto'); assert.equal(c.status, 'waiting'); assert.equal(c.why, null);
+        await quiet(() => g.time.advance(5 * MIN)); assert.equal(merges(g.gh).length, 1, '되돌린 뒤 초록이면 자동 머지'); assert.equal(merges(g.gh)[0].body.sha, SHA);
+        const h = make(); h.gh.runs = [run('success')]; h.gh.files = WIKI.concat(['local_server/routes/legal.js']);
+        h.m.track(TR(31, ['x']), OWN); await quiet(() => h.time.advance(5 * MIN));
+        h.m.answer(31, 0, '네'); h.m.answersResult([h.m.answers()[0].id], []);
+        assert.equal(h.m.list().prs[0].mode, 'auto', '까닭이 결정 필요뿐이었으니 일단 되돌림');
+        await quiet(() => h.time.advance(5 * MIN)); assert.equal(merges(h.gh).length, 0, '자동 조건(범위)을 tick 이 다시 봐 머지하지 않음'); assert.equal(h.m.list().prs[0].mode, 'human');
+        const k = make(); k.gh.runs = [run('success')];
+        k.m.track(TR(32, ['x']), {}); await quiet(() => k.time.advance(5 * MIN));   // 주인 아님
+        k.m.answer(32, 0, '네'); k.m.answersResult([k.m.answers()[0].id], []); assert.equal(k.m.list().prs[0].mode, 'human', '잠금 주인 아님이면 되돌리지 않음');
+    });
+
+    await check('V 적대검증(2026-12-08) — 대체 실패면 새 PR 은 사람 몫(자동 머지 안 함)·방을 열면 다시 해 봄 · main 합치기 커밋만 다르면 품은 것 · base 는 가장 최근 PR 이 이어받을 수 있을 때만 · 답을 고쳐 쓰면 자동 머지 안 함 · 20건 넘으면 대체 안 함 · 새 PR 이 닫혔으면 대체 안 함 · 대체된 PR 에 온 결정 필요는 새 PR 로', async () => {
+        const B = (n, sha, o) => prJson(Object.assign({ number: n, head: { ref: 'claude/autorun-' + n, sha, repo: { full_name: 'cantatapream/SEAGNAL' } } }, o || {}));
+        const st = (g, n) => g.m._state().prs.find((p) => p.number === n);
+        const mergedOf = (g, n) => merges(g.gh).filter((c) => c.url.endsWith('/pulls/' + n + '/merge')).length;
+        // 상1 — 옛 PR 에 결정 필요, 대체 실패 → 새 PR 은 잡아 둔 채 초록이어도 머지 안 함 → 방을 열 때 다시 해서 성공하면 결정 필요가 옮겨 옴
+        const g = make(); g.gh.runs = [run('success')];
+        g.m.track(TR(40, ['폴더?']), OWN); await quiet(() => g.time.advance(5 * MIN)); assert.equal(st(g, 40).status, 'needs_human');
+        g.gh.prBy[40] = B(40, SHA); g.gh.prBy[41] = B(41, SHA2); g.gh.containBehind = 1;
+        await quiet(async () => { g.m.track(Object.assign(TR(41, []), { run_id: 'ar-run-2' }), Object.assign({ base: 40 }, OWN)); await flush(); });
+        assert.equal(st(g, 41).mode, 'human'); assert.equal(st(g, 41).humanFor, 'supersede'); assert.ok(/다 담지 않음/.test(st(g, 41).supersedeWhy)); assert.notEqual(g.m.statusOf(40), 'superseded');
+        await quiet(() => g.time.advance(15 * MIN)); assert.equal(mergedOf(g, 41), 0, '대체 실패한 새 PR 은 자동 머지 안 함');
+        g.gh.containBehind = 0; await quiet(() => g.m.refresh());
+        assert.equal(g.m.statusOf(40), 'superseded', '방을 열 때 다시 해 봄'); assert.deepEqual(st(g, 41).needs, ['폴더?']); assert.equal(st(g, 41).humanFor, 'needs');
+        // 하2 — 대체된 PR 로 다시 done 이 오면 결정 필요는 새 PR 로
+        g.m.track(Object.assign(TR(40, ['새 결정?']), { run_id: 'ar-run-3' }), OWN);
+        assert.deepEqual(st(g, 41).needs, ['폴더?', '새 결정?']); assert.equal(st(g, 40).needs.length, 1);
+        // 상1 — 결정 필요 없는 옛 PR: 실패 → 사람 몫 → 다시 해서 성공하면 자동으로 → 초록이면 자동 머지
+        const h = make(); h.gh.runs = [run(null, 'in_progress')];
+        const R2 = { body: '자동 반영\n\nnariya-run: ar-run-2' };
+        h.m.track(TR(50, []), OWN); h.gh.prBy[50] = B(50, SHA); h.gh.prBy[51] = B(51, SHA2, R2); h.gh.containBehind = 1;
+        await quiet(async () => { h.m.track(Object.assign(TR(51, []), { run_id: 'ar-run-2' }), Object.assign({ base: 50 }, OWN)); await flush(); });
+        assert.equal(st(h, 51).mode, 'human');
+        h.gh.containBehind = 0; await quiet(() => h.m.refresh()); assert.equal(st(h, 51).mode, 'auto'); assert.equal(h.m.statusOf(50), 'superseded');
+        h.gh.runs = [run('success')]; h.gh.pr = B(51, SHA2, R2); await quiet(() => h.time.advance(10 * MIN)); assert.equal(mergedOf(h, 51), 1); assert.equal(mergedOf(h, 50), 0);
+        // 상1(b) — 옛 PR 에만 main 합치기 커밋(둘째 부모가 main 안)이 있으면 품은 것으로 본다 · 다른 커밋이거나 둘째 부모가 main 밖이면 아니다
+        const mk = (msg, ahead) => { const k = make(); k.gh.runs = [run(null, 'in_progress')]; k.m.track(TR(60, []), OWN); k.gh.prBy[60] = B(60, SHA); k.gh.prBy[61] = B(61, SHA2);
+            k.gh.compareBy[SHA + '...' + SHA2] = { behind_by: 1 }; k.gh.compareBy[SHA2 + '...' + SHA] = { commits: [{ parents: [{ sha: 'a'.repeat(40) }, { sha: 'b'.repeat(40) }], commit: { message: msg } }] }; k.gh.mainAhead = ahead; return k; };
+        for (const [msg, ahead, want] of [["Merge branch 'main' into claude/autorun-60", 0, true], ["Merge remote-tracking branch 'origin/main' into claude/autorun-60", 0, true], ['위키 고침', 0, false], ["Merge branch 'main' into claude/autorun-60", 2, false]]) {
+            const k = mk(msg, ahead); await quiet(async () => { k.m.track(Object.assign(TR(61, []), { run_id: 'ar-run-2' }), Object.assign({ base: 60 }, OWN)); await flush(); });
+            assert.equal(k.m.statusOf(60) === 'superseded', want, msg + ' / main 밖 ' + ahead);
+        }
+        // 중1·중5 — base 는 가장 최근 PR 이 이어받을 수 있을 때만(주인 아님이면 null, 더 옛 PR 로 내려가지 않음)
+        const b = make(); b.gh.runs = [run(null, 'in_progress')];
+        b.m.track(TR(70, []), OWN); assert.equal((await b.m.base()).number, 70);
+        b.m.track(Object.assign(TR(71, []), { run_id: 'x' }), {}); assert.equal(await b.m.base(), null, '가장 최근 PR 이 주인 아님 → null');
+        // 중2 — (나)로 되돌린 뒤 답을 고쳐 쓰면 자동 머지 안 함
+        const q = make(); q.gh.runs = [run(null, 'in_progress')];
+        q.m.track(TR(80, ['x']), OWN); q.m.answer(80, 0, '네'); q.m.answersResult([q.m.answers()[0].id], []); assert.equal(st(q, 80).mode, 'auto');
+        q.m.answer(80, 0, '아니요 — 다르게'); q.gh.runs = [run('success')];
+        await quiet(() => q.time.advance(5 * MIN)); assert.equal(mergedOf(q, 80), 0, '처리 안 된 답이 있으면 자동 머지 안 함'); assert.equal(st(q, 80).mode, 'human');
+        // 중3 — 옮기면 20건을 넘으면 대체 안 함
+        const o = make(); o.gh.runs = [run(null, 'in_progress')];
+        o.m.track(TR(90, ['a', 'b', 'c']), OWN); o.gh.prBy[90] = B(90, SHA); o.gh.prBy[91] = B(91, SHA2);
+        await quiet(async () => { o.m.track(Object.assign(TR(91, Array.from({ length: 19 }, (_, i) => 'n' + i)), { run_id: 'ar-run-2' }), Object.assign({ base: 90 }, OWN)); await flush(); });
+        assert.notEqual(o.m.statusOf(90), 'superseded'); assert.ok(/20건/.test(st(o, 91).supersedeWhy)); assert.equal(o.gh.calls.filter((c) => c.method === 'PATCH').length, 0);
+        // 중4 — 새 PR 이 닫혔거나 main 으로 가지 않으면 대체 안 함
+        for (const bad of [{ state: 'closed' }, { base: { ref: 'claude/autorun-92' } }]) {
+            const c = make(); c.gh.runs = [run(null, 'in_progress')]; c.m.track(TR(92, []), OWN); c.gh.prBy[92] = B(92, SHA); c.gh.prBy[93] = B(93, SHA2, bad);
+            await quiet(async () => { c.m.track(Object.assign(TR(93, []), { run_id: 'ar-run-2' }), Object.assign({ base: 92 }, OWN)); await flush(); });
+            assert.notEqual(c.m.statusOf(92), 'superseded', JSON.stringify(bad)); assert.equal(st(c, 93).mode, 'human');
+        }
+    });
+
+    await check('G (가) 이어받기 — base() 는 가장 최근의 열린 PR 가지 · 새 PR 이 옛 PR 을 다 품으면 옛 PR 을 닫고(superseded) 안 풀린 결정 필요·답을 옮김 · 옛 번호 보고도 새 카드에 반영 · 다 품지 않으면 안 닫음 · 주인 아님이면 대체 안 함', async () => {
+        const g = make(); g.gh.runs = [run(null, 'in_progress')];
+        assert.equal(await g.m.base(), null, '열린 PR 없으면 null');
+        g.m.track(TR(40, ['폴더?', '같은 문서?']), OWN);
+        await quiet(() => g.time.advance(5 * MIN));
+        const b = await g.m.base(); assert.equal(b.number, 40); assert.equal(b.branch, 'claude/youthful-gates-x'); assert.equal(b.head_sha, SHA);
+        g.m.answer(40, 0, '군산청');   // 답했지만 아직 처리 전
+        g.gh.prBy[40] = prJson({ number: 40 }); g.gh.prBy[41] = prJson({ number: 41, head: { ref: 'claude/autorun-2', sha: SHA2, repo: { full_name: 'cantatapream/SEAGNAL' } } });
+        g.m.track(Object.assign(TR(41, []), { run_id: 'ar-run-2' }), Object.assign({ base: 40 }, OWN));
+        await quiet(() => flush());
+        const closes = g.gh.calls.filter((c) => c.method === 'PATCH');
+        assert.equal(closes.length, 1); assert.ok(/\/pulls\/40$/.test(closes[0].url)); assert.deepEqual(closes[0].body, { state: 'closed' });
+        assert.ok(g.gh.calls.some((c) => c.method === 'GET' && c.url.endsWith('/compare/' + SHA + '...' + SHA2)), '옛 head...새 head 로 다 품었는지 봄');
+        assert.equal(g.m.statusOf(40), 'superseded'); assert.deepEqual(g.m.latestOf(40), { number: 41, pr_url: URL(41), status: 'waiting' });
+        const n41 = g.m.list().prs.find((p) => p.number === 41);
+        assert.deepEqual(n41.needs, ['폴더?', '같은 문서?'], '안 풀린 결정 필요를 옮김'); assert.equal(n41.answers[0].text, '군산청'); assert.equal(n41.mode, 'human', '옮겨 온 결정 필요가 있으면 사람 몫');
+        assert.equal(g.m.list().prs.find((p) => p.number === 40).supersededBy, 41);
+        assert.equal(g.m.answer(40, 1, 'x').status, 409, '닫힌 옛 카드에는 답하지 않음');
+        const listed = g.m.answers(); assert.equal(listed.length, 1); assert.equal(listed[0].number, 41, '세션은 새 번호로 꺼내 간다');
+        const oldId = '40-0-' + g.m._state().prs.find((p) => p.number === 40).answers[0].at;
+        g.m.answersResult([oldId], []);   // 대체 전에 옛 번호로 꺼내 간 세션의 보고
+        assert.equal(g.m.list().prs.find((p) => p.number === 41).answers[0].handled, true, '옛 번호 보고가 새 카드에도');
+        g.m.answer(41, 1, '같은 문서'); g.m.answersResult([g.m.answers()[0].id], []);
+        assert.equal(g.m.list().prs.find((p) => p.number === 41).mode, 'auto', '다 풀리면 새 PR 도 자동으로');
+        assert.ok(g.m.dismiss(40).ok, '대체된 카드는 치울 수 있음');
+        // 다 품지 않음 → 안 닫음
+        const h = make(); h.gh.runs = [run(null, 'in_progress')];
+        h.m.track(TR(50, []), OWN); h.gh.prBy[50] = prJson({ number: 50 }); h.gh.prBy[51] = prJson({ number: 51, head: { ref: 'claude/b', sha: SHA2, repo: { full_name: 'cantatapream/SEAGNAL' } } }); h.gh.containBehind = 2;
+        await quiet(async () => { h.m.track(Object.assign(TR(51, []), { run_id: 'ar-run-2' }), Object.assign({ base: 50 }, OWN)); await flush(); });
+        assert.equal(h.gh.calls.filter((c) => c.method === 'PATCH').length, 0); assert.equal(h.m.statusOf(50), 'waiting');
+        assert.ok(/다 담지 않음/.test(h.m.list().prs.find((p) => p.number === 51).supersedeWhy));
+        // 주인 아님 → 대체 시도도 안 함
+        const k = make(); k.m.track(TR(60, []), OWN); k.m.track(Object.assign(TR(61, []), { run_id: 'x' }), { base: 60 }); await flush();
+        assert.equal(k.gh.calls.filter((c) => c.method === 'PATCH').length, 0); assert.equal(k.m.statusOf(60), 'waiting');
+        // 운영 아님 → GitHub 를 부르지 않음
+        const q = make({ env: {} }); q.m.track(TR(70, []), OWN); q.m.track(Object.assign(TR(71, []), { run_id: 'y' }), Object.assign({ base: 70 }, OWN)); await flush();
+        assert.equal(q.gh.calls.length, 0); assert.notEqual(q.m.statusOf(70), 'superseded');
+    });
+
+    await check('W 생성 보고서 셋(lint_report·recollect_tier_report·notice_index)은 자동 머지 허용 · 코드·기준값은 그대로 막음', () => {
+        assert.deepEqual(M.outsideAuto(['local_server/knowledge/legal/_dashboard/lint_report.json', 'local_server/knowledge/legal/_dashboard/recollect_tier_report.json', 'local_server/knowledge/legal/_dashboard/notice_index.json']), []);
+        assert.equal(M.outsideAuto(['local_server/scripts/test_admrul_review.js', 'local_server/knowledge/legal/_dashboard/loop/baseline/silent_catch.json']).length, 2);
     });
 
     fs.rmSync(tmp, { recursive: true, force: true });

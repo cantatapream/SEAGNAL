@@ -5,6 +5,7 @@
  * [연계]
  *  - 사용하는 파일 : tide.js(computeMulddae 등), ocean_bottom_sheet4.js(OS.tryEastSeaIdw),
  *                    ocean_cctv.js(window.oceanFav.locationFindNear·locationGetAll), ocean_bottom_sheet1.js(OS 공용 유틸)
+ *                    ocean-map/layers/tide_points_layer.js(window.TidePoints — 조석 지점이면 지점 파일로 채움 · 「월별 물때」 버튼)
  *  - 서버 API      : POST /api/save_tide_input, GET /data/{filename}
  *  - 마크업        : index2.html #ocean-card-tide
  *  - 나를 쓰는 곳  : OS.fetchTideForSheet(ocean_bottom_sheet5.js loadAllForDate),
@@ -490,8 +491,21 @@
     /** 받는 중인 조석 요청을 모두 버린다 — 시트를 닫을 때. [연계] ← ocean_bottom_sheet1.js OS.closeSheet */
     OS.cancelTideRequests = function () { _tideReq++; };
 
-    OS.fetchTideForSheet = function (lat, lon, dateObj) {
+    OS.fetchTideForSheet = function (lat, lon, dateObj, skipPoint) {
         var myReq = ++_tideReq;      // 이 요청의 번호 — 더 새 요청이 시작되면 이 요청의 응답은 버린다
+        // [조석 지점 2026-12-05] 「조석」 스위치의 지점을 눌러 연 시트면 미리 만든 지점 파일로 바로 채운다(TideBED 호출 없음).
+        //   그 날 줄이 없으면(파일 기간 밖·실측 대기 지점) skipPoint=true 로 평소 길을 다시 탄다.
+        //   [연계] → window.TidePoints.pointAt·dayData (ocean-map/layers/tide_points_layer.js)
+        var tp = (!skipPoint && window.TidePoints && typeof window.TidePoints.pointAt === 'function') ? window.TidePoints.pointAt(lat, lon) : null;
+        if (tp) {
+            OS.renderTideLoading();
+            window.TidePoints.dayData(tp, dateObj).then(function (d) {
+                if (isStaleTideRequest(myReq)) return;
+                if (d) OS.renderTideData(d.today, false, dateObj, { yesterday: d.yesterday, tomorrow: d.tomorrow, lat: lat, lon: lon });
+                else OS.fetchTideForSheet(lat, lon, dateObj, true);
+            });
+            return;
+        }
         // 캐시 hit — API 호출 없이 즉시 렌더
         var key = dayKeyOf(dateObj);
         var cached = getCachedDay(lat, lon, key);
@@ -942,6 +956,32 @@
         card.style.display = 'none';
     };
 
+    var FIT_MIN_PX = 9;   // 지점 이름을 이보다 작게는 줄이지 않는다(읽을 수 없다) — 그래도 넘치면 끝이 「…」
+    /**
+     * 조석 지점 이름(제목 줄 왼쪽)이 한 줄에 안 들어가면 자간을 줄이고, 그래도 넘치면 글자 크기를 줄여 한 줄에 맞춘다.
+     * 예: 폭 360px + 글자 크게 → 「삼천포화력발전소방파제」 자간 -0.08em + 글자 크기 축소 · 「가사도」 는 그대로
+     * 사용자 2026-12-11: 「지역명이 다음줄로 넘어가는 경우가 생기는데 자간을 줄려서 한줄로」 ·
+     *   「지역명이 길어서 너무 길어지면 폰트를 줄여서 보기 좋게 한줄로 자동으로 맞출 수 있도록」
+     * [연계] ← OS.renderTideData(칸을 그린 뒤) · 창 크기 변화 · 설정 「글자 크기」 변화(fontsizechange — core/app_init.js)
+     *        CSS: layers/tide_points_layer.css .ocean-tide-title.is-point · .ocean-tide-point-title(줄바꿈 금지 · 넘침 숨김)
+     */
+    function fitPointTitle() {
+        var card = document.getElementById('ocean-card-tide');
+        var el = card && card.querySelector('.ocean-tide-point-title');
+        if (!el) return;
+        el.style.letterSpacing = ''; el.style.fontSize = '';
+        if (el.clientWidth <= 0) return;                       // 아직 안 보임 — 다음에 그릴 때 맞춘다
+        var steps = ['-0.04em', '-0.08em'];
+        for (var k = 0; k < steps.length && el.scrollWidth > el.clientWidth; k++) el.style.letterSpacing = steps[k];
+        if (el.scrollWidth > el.clientWidth) {
+            var size = parseFloat(getComputedStyle(el).fontSize) || 14;
+            // 글자 크기를 줄이면 폭도 같은 비율로 준다. 0.5px 는 반올림 여유
+            el.style.fontSize = Math.max(FIT_MIN_PX, Math.floor((size * el.clientWidth / el.scrollWidth - 0.5) * 10) / 10) + 'px';
+        }
+    }
+    window.addEventListener('resize', fitPointTitle);
+    window.addEventListener('fontsizechange', fitPointTitle);
+
     /* --------------------------------------------------------------
      * 렌더링 3) 상세 (4피크 + 현재 조위 + 헤더 진행바)
      *
@@ -1003,22 +1043,40 @@
         }
 
         card.style.display = '';
+        // 조석 지점(tide_points_layer.js dayData)이면 제목 「조석」 자리에 지점 이름(같은 크기·지명 색) + 「월별 물때」 버튼
+        //   — 사용자 2026-12-05 「"조석"이라는 텍스트는 빼고 가사도를 차라리 조석과 같은 텍스트 크기, 색상은 지금 가사도에 반영되어있는대로」
+        //   버튼은 tide_points_layer.js 가 누름을 받아 창을 연다
+        var isPoint = data.pointId != null;
+        var titleText = isPoint
+            ? '<span class="ocean-tide-point-title">' + String(data.pointName || '').replace(/[&<>"']/g, '') + '</span>' : ' 조석';
+        var pointBtn = isPoint
+            ? '<button type="button" class="tp-30d-btn" data-id="' + (+data.pointId) + '">월별 물때</button>' : '';
+        // 조석 지점이면 「조차」·「조류」 영역도(tide_points_layer.js sheetRowsHtml — i 를 누르면 설명 팝업) — 2026-12-05
+        var pointRows = (isPoint && window.TidePoints && typeof window.TidePoints.sheetRowsHtml === 'function')
+            ? window.TidePoints.sheetRowsHtml(data) : '';
+        // 조석 지점이면 출처 뱃지(국립해양조사원 제공 / SEA:GNAL 산출)를 제목 줄 오른쪽 끝에 — 사용자 2026-12-05
+        //   「이것을 이미지 2의 오른쪽에 딱 뱃지를 오른쪽 정렬해서 붙여줘」(전에는 월별 물때 창 둘째 줄에 있었다)
+        var pointSrc = (isPoint && window.TidePoints && typeof window.TidePoints.srcBadgeHtml === 'function')
+            ? window.TidePoints.srcBadgeHtml(data) : '';
         var tideHtml =
             '<div class="ocean-tide-wrap">' +
               '<div class="ocean-tide-title-row">' +
-                '<div class="ocean-tide-title"><i class="fa-solid fa-water"></i> 조석' +
+                '<div class="ocean-tide-title' + (isPoint ? ' is-point' : '') + '"><i class="fa-solid fa-water"></i>' + (isPoint ? ' ' : '') + titleText +
                   mulddaeBadgeHtml +
                 '</div>' +
-                idwBadge +
+                idwBadge + pointSrc +
               '</div>' +
               headHtml +
               peaksHtml +
+              pointRows +
+              pointBtn +
             '</div>';
         // 내용이 같으면 칸을 갈아 끼우지 않는다 — 같은 그림을 다시 끼우는 것만으로도 깜빡인다(2026-11-24)
         if (card.__tideHtml !== tideHtml || !card.firstChild) {
             card.innerHTML = tideHtml;
             card.__tideHtml = tideHtml;
         }
+        fitPointTitle();
 
         // [멀티 데이 캐시 저장 — 2026-05]
         // 같은 해점에서 방문한 모든 날짜를 누적 보관.

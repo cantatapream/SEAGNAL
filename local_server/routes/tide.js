@@ -29,93 +29,13 @@
 
 const express = require('express');
 const router = express.Router();
-const fs = require('fs');
 const path = require('path');
 const fetch = require('node-fetch'); // 서버→서버 HTTP 요청용 (Kakao REST API 호출에 사용)
 // IS_FLY_IO 는 디스크 캐시 분기에 사용되었으나 디스크 캐시 제거로 미사용 → import 에서 제외.
-const { DATA_DIR, FILES } = require('../config/server_config');
 const { tideCache } = require('../services/cache_manager');
 const tideCollector = require('../services/tide_collector');
 
-// ============================================================================
-// 조석 조회 횟수 제한 (동일 사용자 15회/일)
-// ============================================================================
-const TIDE_DAILY_LIMIT = 15;
-
-function getTideUsage() {
-    try {
-        if (fs.existsSync(FILES.TIDE_USAGE)) {
-            return JSON.parse(fs.readFileSync(FILES.TIDE_USAGE, 'utf8'));
-        }
-    } catch (e) { /* 무시 */ }
-    return {};
-}
-
-/** 조석 검색 사용량(deviceId 별 일일 카운트) 을 FILES.TIDE_USAGE 에 동기 저장. */
-function saveTideUsage(usage) {
-    fs.writeFileSync(FILES.TIDE_USAGE, JSON.stringify(usage, null, 2), 'utf8');
-}
-
-/** 현재 KST 일자 'YYYY-MM-DD' 반환. checkTideRateLimit 의 일일 키. */
-function getTodayKST() {
-    const now = new Date(Date.now() + 9 * 60 * 60 * 1000);
-    return now.toISOString().slice(0, 10);
-}
-
-/**
- * 조석 검색 일일 호출 한도(TIDE_DAILY_LIMIT) 검사 — 디바이스 단위 rate limit.
- *
- * [동작]
- *   - usage[YYYY-MM-DD][deviceId] 카운터 사용
- *   - 한도 초과 시 자동으로 FILES.BLOCKS 에 tideBlocks 항목 추가 (자동 차단)
- *   - 미초과면 카운터 +1 후 { allowed: true }
- *
- * @param {string} deviceId - 클라이언트 디바이스 식별자 (없으면 free pass)
- * @returns {{allowed: boolean, reason?: string}}
- */
-function checkTideRateLimit(deviceId) {
-    if (!deviceId) return { allowed: true };
-
-    const today = getTodayKST();
-    const usage = getTideUsage();
-
-    if (!usage[today]) usage[today] = {};
-    const count = usage[today][deviceId] || 0;
-
-    if (count >= TIDE_DAILY_LIMIT) {
-        // 차단 관리에 자동 등록
-        try {
-            const blocksPath = FILES.BLOCKS;
-            let blocks = { reportBlocks: [], tideBlocks: [], appBlocks: [] };
-            if (fs.existsSync(blocksPath)) {
-                blocks = JSON.parse(fs.readFileSync(blocksPath, 'utf8'));
-            }
-            const existing = blocks.tideBlocks.find(b => b.deviceId === deviceId);
-            if (!existing) {
-                const endOfDay = new Date(Date.now() + 9 * 60 * 60 * 1000);
-                endOfDay.setHours(23, 59, 59, 999);
-                blocks.tideBlocks.push({
-                    deviceId,
-                    reason: '과도 조회 (자동)',
-                    duration: '1d',
-                    blockedAt: new Date(Date.now() + 9 * 60 * 60 * 1000).toISOString(),
-                    until: endOfDay.toISOString(),
-                    dailyCount: count + 1
-                });
-                fs.writeFileSync(blocksPath, JSON.stringify(blocks, null, 2), 'utf8');
-                console.log(`🚫 [Tide] 조석 조회 제한 초과: ${deviceId} (${count + 1}회)`);
-            }
-        } catch (e) {
-            console.error('[Tide] 차단 등록 오류:', e.message);
-        }
-        return { allowed: false, count };
-    }
-
-    // 카운트 증가
-    usage[today][deviceId] = count + 1;
-    saveTideUsage(usage);
-    return { allowed: true, count: count + 1 };
-}
+// (조석 하루 조회 한도 15회·횟수 세기·차단 목록 자동 등록은 2026-12-08 삭제 — 사용자 「조석 하루 한도 없애자.」)
 
 // ============================================================================
 // 조석 캐시 데이터 조회 (메모리 → 파일 폴백)
@@ -139,22 +59,10 @@ router.post('/api/save_tide_input', async (req, res) => {
     // [사용자 우선] 야간 앵커 수집과 TideBED 키 충돌 회피 — 사용자 요청이 들어온
     //   순간을 표시해, 수집기(tide_field_collector)가 잠깐 키를 양보하도록 한다.
     tideCollector.noteUserRequest();
-    const { date, time, lat, lon, deviceId } = req.body;
+    const { date, time, lat, lon } = req.body;   // deviceId 도 오지만 쓰지 않는다(하루 한도 삭제 2026-12-08)
     // ❹ 클라이언트 격자ID 캐시 — body 에 동봉되어 오면 KHOA 사전 조회 1회 절감.
     // 잘못된 값을 보내도 후속 KHOA 호출이 그 격자에서 실패할 뿐 다른 사용자에 영향 없음.
     const clientGridHash = req.body && req.body.gridHash ? String(req.body.gridHash) : null;
-
-    // 조석 조회 횟수 제한 체크
-    if (deviceId) {
-        const rateCheck = checkTideRateLimit(deviceId);
-        if (!rateCheck.allowed) {
-            return res.status(429).json({
-                success: false,
-                error: '일일 조석 조회 횟수(15회)를 초과했습니다. 자정에 초기화됩니다.',
-                dailyCount: rateCheck.count
-            });
-        }
-    }
 
     console.log(`📡 Tide Input Received: Date=${date}, Time=${time}, Lat=${lat}, Lon=${lon}`);
 
@@ -517,17 +425,4 @@ router.get('/api/search-place', async (req, res) => {
     }
 });
 
-// 일일 조석 조회 카운트 리셋 (자정에 호출)
-function resetDailyTideUsage() {
-    const today = getTodayKST();
-    const usage = getTideUsage();
-    // 오늘 이전 날짜 데이터 삭제
-    Object.keys(usage).forEach(date => {
-        if (date < today) delete usage[date];
-    });
-    saveTideUsage(usage);
-    console.log('🔄 [Tide] 일일 조석 조회 카운트 정리 완료');
-}
-
 module.exports = router;
-module.exports.resetDailyTideUsage = resetDailyTideUsage;

@@ -766,12 +766,12 @@
             var pt = new ol.Feature(pointAt(f.lon, f.lat));
             pt.setStyle(new ol.style.Style({
                 image: new ol.style.Circle({
-                    radius: f.isCurrent ? 11 : 9,
+                    radius: (f.isCurrent ? 11 : 9) * (window.MapFont ? window.MapFont.scale() : 1),   // 안의 숫자가 설정 「글자 크기」만큼 커지므로 원도 같이(그릴 때의 크기)
                     fill: new ol.style.Fill({ color: rgba(c, 0.95) }),
                     stroke: new ol.style.Stroke({ color: f.isCurrent ? '#d00' : '#fff', width: f.isCurrent ? 3 : 1.5 })
                 }),
                 // 강도(1~5)를 원 안에 숫자로. 열대저압부(0)는 표기 안 함.
-                text: g >= 1 ? new ol.style.Text({ text: String(g), font: 'bold 11px sans-serif', fill: new ol.style.Fill({ color: '#fff' }) }) : undefined
+                text: g >= 1 ? new ol.style.Text({ text: String(g), font: window.MapFont ? window.MapFont.font('bold 11px sans-serif') : 'bold 11px sans-serif', fill: new ol.style.Fill({ color: '#fff' }) }) : undefined
             }));
             _pointSrc.addFeature(pt); // 포인트는 전용 최상단 레이어에
         });
@@ -1019,7 +1019,7 @@
         var head = new ol.Feature(pointAt(f.lon, f.lat));
         head.setStyle(new ol.style.Style({
             image: new ol.style.Circle({ radius: 9, fill: new ol.style.Fill({ color: rgba(c, 1) }), stroke: new ol.style.Stroke({ color: '#fff', width: 2.5 }) }),
-            text: new ol.style.Text({ text: '🌀', font: '15px sans-serif', offsetY: 1 })
+            text: new ol.style.Text({ text: '\uf751', font: '900 14px "Font Awesome 6 Free"', fill: new ol.style.Fill({ color: '#fff' }), offsetY: 1 })   // \uf751 = fa-hurricane
         }));
         _headSrc.addFeature(head);
 

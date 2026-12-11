@@ -276,7 +276,32 @@ function _plausibleZoneToken(t) {
  * 참고사항 텍스트에서 취소 문구 추출.
  * @returns [{ wrnTp:'풍랑'|'태풍', phrase, parenChildren:[], sentence }]
  */
-const RE_KEEP = /([^.\n]{1,60}?)(?:는|은)\s*(풍랑|태풍)\s*예비\s*특보를?\s*유지/g;
+// 유지 선언 두 꼴: 「X는 풍랑 예비특보를 유지」 · 「X의 풍랑 예비특보는 (계속) 유지」(2026-12-06 — 둘째 꼴을 못 읽으면 「…해제하며 X의 예비특보는 유지됩니다」의 X 에
+//   예비취소가 확정된다). 종류는 [2] 또는 [3].
+//   둘째 꼴에서 뺄 것은 하나 — 「X의 풍랑 예비특보는 유지되고 있으나 발표 가능성이 낮아져 해제합니다」: 같은 X 를 곧바로 해제하는 취소 절 자신이다
+//   (없으면: 그 문장의 X 를 유지로 읽어 취소를 놓친다 — 독립 검토 2026-12-06 재현). 「곧바로」 = 「유지」 뒤 80자 안에, 다른 해역 이름(바다·해상·구역)을 지나지 않고,
+//   취소 문구의 맺음말(해제합니다·해제함·해제하나·해제하였으나·해제하며)이 오는 것. 다른 해역을 지나면(「X의 … 유지하며 Y의 … 해제합니다」) X 는 유지 선언이고,
+//   앞날 이야기(「유지되나, 추후 해제될 수 있습니다」)도 유지 선언이다 — 「뒤에 해제가 있으면」으로 넓게 빼면 유지라고 적힌 해역에 취소가 확정된다(2차 검토 재현).
+//   80자 상한: 마침표 없는 긴 글에서 후보마다 줄 끝까지 훑어 느려지지 않게(27KB 에 0.3초 · 135KB 에 8초 — 같은 검토). 공백 묶음(\s*)은 서로 붙여 두지 않는다(같은 까닭).
+const RE_KEEP = /([^.\n]{1,60}?)(?:(?:는|은)\s*(풍랑|태풍)\s*예비\s*특보를?\s*유지|의\s*(풍랑|태풍)\s*예비\s*특보(?:는|은)(?:\s*계속)?\s*유지(?!(?:(?!바다|해상|구역)[^.\n]){0,80}?해제\s*(?:합니다|함|하나|하였으나|하며)))/g;
+/** 해역 이름으로 끝나는 토막인가(유지 절의 쉼표 나열 판별용) — 이름 뒤 괄호(「A(풍랑주의보 발효 중)」 · 쉼표에 잘려 안 닫힌 괄호)는 있어도 된다. [연계] ← _keepSubject(이 파일) */
+const RE_ZONE_TAIL = /(?:바다|해상|구역)(?:\([^)]*\)?)?$/;
+
+/**
+ * 유지 선언의 주어(어느 해역이 유지인가)만 남긴다 — 앞 절(취소 주어)은 버린다.
+ * 예: _keepSubject('…해제하나 A먼바다, B먼바다') → ' A먼바다, B먼바다' · _keepSubject('…해제하며, X에는 주의보가 발효 중이고, B먼바다') → ' B먼바다'
+ * @param {string} captured - RE_KEEP 의 첫 묶음(유지 앞 최대 60자)
+ * @returns {string} 유지 주어 절
+ * [연계] ← parseCancelPhrases(이 파일) / 결과는 _keepDeclared 가 읽는다
+ *   쉼표는 원래 절 경계였다(「…해제하며, C에는 …」). 다만 「A, B는 … 유지」처럼 해역 이름을 쉼표로 나열한 것까지 끊으면 마지막 이름만 유지로 남아
+ *   A 에 예비취소가 확정된다(2026-12-06) — 쉼표 앞 토막이 해역 이름으로 끝나는 동안은 이어 붙인다.
+ */
+function _keepSubject(captured) {
+    const toks = String(captured || '').split(/해제|하나|하며|하였으나/).pop().split(',');
+    let i = toks.length - 1;
+    while (i > 0 && RE_ZONE_TAIL.test(toks[i - 1].trim())) i--;
+    return toks.slice(i).join(',');
+}
 
 function parseCancelPhrases(refText) {
     const out = [];
@@ -295,9 +320,8 @@ function parseCancelPhrases(refText) {
     let km;
     while ((km = RE_KEEP.exec(norm)) !== null) {
         // 캡처가 앞 절(취소 주어)까지 삼키지 않도록 마지막 절 경계 이후만 유지 주어로 인정
-        //   ("…해제하나 B는 …유지" → B 만). 경계: 해제/하나/하며/하였으나/쉼표.
-        const clause = km[1].split(/해제|하나|하며|하였으나|,/).pop();
-        keeps.push({ tp: km[2], clause });
+        //   ("…해제하나 B는 …유지" → B 만). 경계: 해제/하나/하며/하였으나/쉼표(해역 이름 나열은 예외 — _keepSubject).
+        keeps.push({ tp: km[2] || km[3], clause: _keepSubject(km[1]) });
     }
     const sentences = norm.split(/[\.\n\r]+/).map(s => s.trim()).filter(Boolean);
     for (const sentence of sentences) {
@@ -316,7 +340,15 @@ function parseCancelPhrases(refText) {
             //   해역 매칭은 이 절 안에서만 수행 — "…해제하나 B는 유지합니다"의 대조 절이나
             //   "…해제하며, C에는 주의보 발효 중" 같은 부가 절의 해역·묶음명이 취소 대상으로
             //   오인되던(유지라고 적힌 해역에 취소 푸시) 오발사를 원천 차단.
-            const clause = sentence.slice(m.index, RE_RELEASE.lastIndex);
+            let clause = sentence.slice(m.index, RE_RELEASE.lastIndex);
+            // 주어 절에 다른 특보가 함께 적혀 있으면(「A의 풍랑 주의보 및 B의 풍랑 예비특보는 … 해제」) 그 「주의보·경보」 뒤부터만 예비 취소 절이다.
+            //   없으면: A 의 예비취소까지 확정된다(2026-12-06). 주어 절([1])은 매치 맨 앞이라 그 안의 자리가 곧 clause 안의 자리다.
+            //   자르는 것은 그 뒤에 해역 이름이 또 나올 때만(= 다른 해역의 특보를 함께 적은 것) · 괄호 안의 「주의보」는 자리가 아니다.
+            //   없으면: 「A와 B의 풍랑주의보와 풍랑 예비특보는 …」 「A(풍랑주의보 발효 중)의 …」에서 취소 대상인 해역 이름까지 잘려 취소를 놓친다(독립 검토 2026-12-06 재현).
+            //   괄호 밖에 있는 것 가운데 맨 뒤 것에서 자른다 — 뒤 해역에 괄호 설명이 붙은 「A의 풍랑주의보 및 B(풍랑주의보 발효 중)의 …」도 A 뒤에서 자른다(2차 검토).
+            { const subj = m[1] || ''; let cut = -1;
+              for (const w of subj.matchAll(/주의보|경보/g)) { const head = subj.slice(0, w.index); if (head.split('(').length === head.split(')').length) cut = w.index + w[0].length; }
+              if (cut !== -1 && /바다|해상|구역/.test(subj.slice(cut))) clause = clause.slice(cut); }
             // [5차 전수열거 발견2] 재발효 회고 차단 — "…해제하였으나 다시 발표되었습니다"는
             //   과거 취소의 회고(현재는 살아있음). 과거형("되었/됐/하였/했")만 차단하고,
             //   실물 정당 문구 "…해제하나 …발표될 가능성이 있으니"(미래 안내)는 통과.
@@ -345,7 +377,7 @@ function _mentions(hay, name, keepMode) {
     let idx = hay.indexOf(n);
     while (idx !== -1) {
         const after = hay.slice(idx + n.length, idx + n.length + 6);
-        const childPrefix = after.charAt(0) === '중';
+        const childPrefix = _partOfAfter(after);
         const excluded = /^(?:를|을|은|는|만)?제외/.test(after);
         // ③ [2026-07-14 대구 실물형] 지정 괄호 — "경북남부앞바다(평수구역)의 …해제"는
         //   괄호 안 자식"만"의 취소이지 부모 전체 언급이 아니다(부모 오확정 차단).
@@ -358,6 +390,14 @@ function _mentions(hay, name, keepMode) {
         idx = hay.indexOf(n, idx + 1);
     }
     return false;
+}
+
+/** 이름 바로 뒤가 「중」·「가운데」인가 — 그러면 그 이름 전체가 아니라 그 안의 일부를 가리킨 것이다(「A앞바다 중 평수구역」「묶음 가운데 X」).
+ *  「가운데」는 2026-12-06 에 더했다 — 없으면 「제주도남쪽먼바다 가운데 제주도남동쪽안쪽먼바다의 … 해제」가 네 곳 전부의 취소로 읽힌다.
+ *  @param {string} after - 이름 바로 뒤 글(공백 없는 6자)  @returns {boolean}
+ *  [연계] ← _mentions · _mentionsAsGroup(이 파일) */
+function _partOfAfter(after) {
+    return after.charAt(0) === '중' || after.indexOf('가운데') === 0;
 }
 
 /** hay[at] 이 "순수 지정 괄호"(전원 해역 토큰, 제외/포함 없음)의 시작이면 그 토큰 배열을,
@@ -381,6 +421,11 @@ function _explicitlyExcluded(hay, name) {
     while (idx !== -1) {
         const after = hay.slice(idx + n.length, idx + n.length + 6);
         if (/^(?:를|을|은|는|만)?제외/.test(after)) return true;
+        // 「묶음(X, Y 제외)」 — 괄호 안에 이름을 나열하고 「제외」를 끝에 한 번만 쓴 꼴은 나열한 이름 전부가 빠진 것이다(2026-12-06).
+        //   없으면: 「제외」 바로 앞 이름(Y)만 빠지고 X 에는 예비취소가 확정된다. 사이에 「포함」이 있으면(「X 포함, Y 제외」) X 는 빠진 것이 아니다.
+        const open = hay.lastIndexOf('(', idx), close = hay.indexOf(')', idx);
+        if (open !== -1 && close !== -1 && hay.lastIndexOf(')', idx) < open && /제외$/.test(hay.slice(open + 1, close))
+            && hay.slice(idx + n.length, close).indexOf('포함') === -1) return true;
         idx = hay.indexOf(n, idx + 1);
     }
     return false;
@@ -398,7 +443,7 @@ function _mentionsAsGroup(hay, key) {
     let idx = hay.indexOf(n);
     while (idx !== -1) {
         const after = hay.slice(idx + n.length, idx + n.length + 6);
-        const childPrefix = after.charAt(0) === '중';
+        const childPrefix = _partOfAfter(after);
         const excluded = /^(?:를|을|은|는|만)?제외/.test(after);
         let authoritativeParen = false;
         if (after.charAt(0) === '(') {
@@ -429,19 +474,27 @@ function _mentionsAsGroup(hay, key) {
 function _mentionsChildViaGroup(hay, prefixName, shortC) {
     const p = _norm(prefixName);
     if (!p) return false;
-    let idx = hay.indexOf(p + '중');
-    while (idx !== -1) {
-        const tail = hay.slice(idx + p.length + 1, idx + p.length + 1 + 24);
-        const tm = tail.match(/^[가-힣·]{1,18}?(?:구역|바다)/);   // 최단 매치 — "평수구역과…" → "평수구역"
-        if (tm) {
-            const token = tm[0];
-            const after = tail.slice(token.length, token.length + 6);
-            const excluded = /^(?:를|을|은|는|만)?제외/.test(after);
-            const named = token === shortC ||
-                (token.length >= 2 && _plausibleZoneToken(token) && shortC.indexOf(token) !== -1);
-            if (!excluded && named) return true;
+    // 「중」과 같은 뜻인 「가운데」도 같은 꼴이다(2026-12-06 — 「가운데」를 부모 언급에서 뺀 만큼 자식 쪽에서 받아야 그 자식의 취소가 빠지지 않는다).
+    for (const sep of ['중', '가운데']) {
+        let idx = hay.indexOf(p + sep);
+        while (idx !== -1) {
+            // 「중」 뒤에 자식을 여럿 나열할 수 있다(「A앞바다 가운데 북동연안바다, 남동연안바다의 …」) — 쉼표·와·과·및으로 이어진 이름을 차례로 본다.
+            //   없으면: 첫 이름만 보여 둘째 자식의 취소를 놓친다. 나열 끝이 「…를 제외」이면 나열한 이름 전부가 빠진 것이라 이 자리에서는 아무것도 맞추지 않는다(독립 검토 2026-12-06).
+            let rest = hay.slice(idx + p.length + sep.length, idx + p.length + sep.length + 120), named = false, excluded = false;
+            for (;;) {
+                const tm = rest.match(/^[가-힣·]{1,18}?(?:구역|바다)/);   // 최단 매치 — "평수구역과…" → "평수구역"
+                if (!tm) break;
+                const token = tm[0];
+                rest = rest.slice(token.length);
+                if (token === shortC || (token.length >= 2 && _plausibleZoneToken(token) && shortC.indexOf(token) !== -1)) named = true;
+                if (/^(?:를|을|은|는|만)?제외/.test(rest)) { excluded = true; break; }
+                const more = rest.match(/^(?:,|와|과|및)/);
+                if (!more) break;
+                rest = rest.slice(more[0].length);
+            }
+            if (named && !excluded) return true;
+            idx = hay.indexOf(p + sep, idx + 1);
         }
-        idx = hay.indexOf(p + '중', idx + 1);
     }
     return false;
 }
@@ -459,7 +512,27 @@ function _keepDeclared(release, zone) {
     if (!release || !Array.isArray(release.keeps)) return false;
     // [적대검증(c3) 결함1] keepMode=true — 유지 절의 "Z(자식)" 지정 괄호도 Z 의 유지 선언으로
     //   인정(넓은 유지 = 취소 차단 방향 = 안전).
-    return release.keeps.some(k => k.tp === release.wrnTp && _mentions(_norm(k.clause), zone, true));
+    // 줄여 쓴 묶음 이름으로 유지를 선언해도 그 안의 해역은 유지다(「제주도먼바다의 … 해제하나 제주도안쪽먼바다는 … 유지」 → 안쪽 2곳은 취소가 아니다).
+    //   없으면: 줄임 이름을 읽게 된 뒤로 「제주도남쪽먼바다 … 해제하나 제주도안쪽먼바다는 유지」가 4곳 전부의 취소로 읽혀 유지 중인 해역에 예비취소 푸시가 나간다(독립 검토 2026-12-06 재현).
+    const shortKeys = _shortKeysOf(zone);
+    return release.keeps.some(k => {
+        if (k.tp !== release.wrnTp) return false;
+        const c = _norm(k.clause);
+        return _mentions(c, zone, true) || shortKeys.some((s) => _mentionsAsGroup(c, s));
+    });
+}
+
+/**
+ * 줄여 쓴 묶음 이름(「제주도안쪽먼바다」 …) 가운데 이 해역이 들어 있는 것들.
+ * 예: _shortKeysOf('제주도남동쪽안쪽먼바다') → ['제주도남쪽먼바다', '제주도남쪽안쪽먼바다', '제주도안쪽먼바다']
+ * @param {string} zone - 부모 해역 정식 이름
+ * @returns {string[]}
+ * [연계] ← _keepDeclared · _matchesZoneRaw · matchesChild(이 파일) / → analysis/bulletin_survey/lifecycle_check.shortGroupNames·shortGroup(뜻은 통보문 쪽과 한 규칙) · config/zone_split.splitNames
+ *        lifecycle_check 가 marine_warning_crawler 를 읽으므로(서로 물림) 부를 때 읽는다.
+ */
+function _shortKeysOf(zone) {
+    const LC = require('../analysis/bulletin_survey/lifecycle_check'), ZS = require('../config/zone_split');
+    return LC.shortGroupNames().filter((k) => ZS.splitNames(LC.shortGroup(k)).indexOf(zone) !== -1);
 }
 
 function matchesZone(release, zone) {
@@ -476,10 +549,16 @@ function _matchesZoneRaw(release, zone) {
     if (_keepDeclared(release, zone)) return false;     // [5차] 유지 선언 — 직접·묶음 모든 경로 차단
     if (_explicitlyExcluded(hay, zone)) return false;   // 명시 제외 — 묶음 확장보다 우선
     if (_mentions(hay, zone)) return true;
+    // 줄임 묶음 이름으로 뺀 해역(「제주도안쪽먼바다를 제외한 제주도남쪽먼바다의 … 해제」)은 묶음으로도 안 맞춘다 — 위 명시 제외와 같은 뜻(독립 검토 2026-12-06).
+    const shortKeys = _shortKeysOf(zone);
+    if (shortKeys.some((k) => _explicitlyExcluded(hay, k))) return false;
     for (const key of Object.keys(ZONE_GROUP_MAP)) {
         if (ZONE_GROUP_MAP[key].indexOf(zone) !== -1 && _mentionsAsGroup(hay, key)) return true;
     }
-    return false;
+    // 줄여 쓴 묶음 이름(「제주도바깥먼바다」「제주도안쪽먼바다」「제주도남쪽먼바다」 …) — 묶음표에는 없지만 기상청이 쓰는 꼴. 뜻은 통보문 쪽과 한 규칙
+    //   (lifecycle_check.shortGroup)을 같이 쓴다(사용자 확정 2026-12-06 「3번에 나」). 없으면: 「제주도바깥먼바다의 풍랑 예비특보는 … 해제」를 어느 구역의
+    //   취소로도 못 알아봐 예비취소가 확정되지 않는다.
+    return shortKeys.some((key) => _mentionsAsGroup(hay, key));
 }
 
 /**
@@ -509,7 +588,8 @@ function matchesChild(release, zone, child) {
     const fullC = _norm(child);
     if (_mentions(hay, fullC)) return true;   // 0순위 — 정식명 직접
     // 0.5순위 — 묶음명/부모명 + 중 + 단축명 (취소 절 안에서만: hay 가 이미 clause 한정)
-    const prefixes = [zone].concat(Object.keys(ZONE_GROUP_MAP).filter(k => ZONE_GROUP_MAP[k].indexOf(zone) !== -1));
+    const prefixes = [zone].concat(Object.keys(ZONE_GROUP_MAP).filter(k => ZONE_GROUP_MAP[k].indexOf(zone) !== -1))
+        .concat(_shortKeysOf(zone));   // 줄임 묶음 이름 + 중 + 자식(「서해남부안쪽먼바다 중 조도부근평수구역」)도 같은 꼴이다
     if (prefixes.some(p => _mentionsChildViaGroup(hay, p, shortC))) return true;
     // 0.7순위 — [2026-07-14 대구 실물형] 부모명에 직접 붙은 지정 괄호("경북남부앞바다(평수구역)의
     //   …해제")는 취소 범위의 권위: 나열된 자식만 확정, 빠진 자식은 부모 대표 금지.

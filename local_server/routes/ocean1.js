@@ -293,7 +293,11 @@ router.get('/api/ocean/khoa-wms', async (req, res) => {
         //   (단건 3/3 · 동시 10건 2회차 모두 200, 2026-09-22 실측). 넘겨짚지 않으려면
         //   **실패한 자리가 까닭을 말해야 한다**(G-40 과 같은 마디).
         //   `e.cause.code` 가 진짜 이름이다(UND_ERR_SOCKET·ECONNRESET·ETIMEDOUT …).
-        const cause = e && e.cause ? (e.cause.code || e.cause.message || '') : '';
+        //   ⚠`AbortSignal.timeout` 이 던지는 TimeoutError 는 `cause` 가 없다 — 그때는 **오류 이름**을 까닭으로 적는다(2026-12-08).
+        //     종전 본문은 `proxy error: The operation was aborted due to timeout` 뿐이라 V4 게이트(simulate.classify5xx)가
+        //     바깥길 끊김인지 가르지 못하고 「진짜 5xx」로 세었다(PR #1686 머리 — 같은 코드가 본선에서는 통과).
+        //     우리 코드의 터짐도 이름(TypeError 등)이 실리지만 게이트는 바깥길 이름만 봐준다(검사 test_gate_5xx_class ⑥).
+        const cause = e && e.cause ? (e.cause.code || e.cause.message || '') : (e && e.name && e.name !== 'Error' ? e.name : '');
         const why = String(e && e.message || e) + (cause ? ' (' + cause + ')' : '');
         console.error('[KHOA-WMS proxy] error:', why, '· layer=' + String(req.query.layer || ''));
         // 본문은 브라우저의 <img> 가 받아 화면에 안 보인다 — 진단용으로만 쓰인다.
@@ -386,6 +390,10 @@ router.get('/api/ocean/coastal-cctv-image/:beach/:cam', async (req, res) => {
         }
 
         res.set('Content-Type', ct);
+        // 카메라가 사진 파일을 마지막으로 바꾼 시각을 앱에 넘긴다 — 창이 「○분 전 (00:49)」를 띄운다(2026-12-10 사용자 「최종 찍힌 시각도 표출」).
+        //   사진 안에는 시각 정보가 없고(EXIF 없음), 카메라가 주는 Last-Modified 가 유일한 근거다. 서버 점검(cctv_status.js checkCoastal)도 같은 값을 본다.
+        const lm = Date.parse(r.headers.get('last-modified') || '');
+        if (Number.isFinite(lm)) res.set('X-Photo-Time', new Date(lm).toISOString());
         // 이미지는 3초마다 갱신되므로 짧게만 캐시 (과캐시 방지)
         res.set('Cache-Control', 'public, max-age=2');
         res.send(buf);
@@ -412,6 +420,8 @@ router.get('/api/ocean/coastal-cctv-image/:beach/:cam', async (req, res) => {
 //   → 가공된 격자 JSON (오버레이용)
 // GET /api/ocean/khoa-stream-nearest?lat=&lon=&date=&hour=
 //   → 주어진 좌표에 가장 가까운 점 1개 (단일 좌표 조회용)
+// GET /api/ocean/khoa-stream-day?lat=&lon=&date=
+//   → 그 자리의 하루 조류(1시간 간격) + 정조·가장 센 때 (받아 둔 칸만 — 조석 칸 「조류」 줄)
 //
 // [2026-05 리팩토링]
 //   메모리 캐시·외부 fetch·5×5 평활화·양자화·결측점 필터·in-flight 중복제거·
@@ -426,6 +436,7 @@ router.get('/api/ocean/coastal-cctv-image/:beach/:cam', async (req, res) => {
 //   4) gzip 디스크 백업 → 컨테이너 재시작 시 cold-start 회피.
 
 const khoaCache = require('../services/khoa_stream_cache');
+const tidalDay = require('../services/tidal_current_day');   // 조류 하루치 정조·가장 셈(khoa-stream-day)
 
 // 현재 시각 → KHOA 가 받아들이는 (YYYYMMDD, HH) 로 변환
 function _defaultDateHour(qDate, qHour) {
@@ -529,6 +540,43 @@ router.get('/api/ocean/khoa-stream-nearest', async (req, res) => {
         console.warn('[KHOA-Nearest] upstream 실패 (외부 KHOA 문제):', e.message);
         res.status(200).json({ success: false, error: e.message, upstreamFailed: true });
     }
+});
+
+/**
+ * [GET /api/ocean/khoa-stream-day?lat=&lon=&date=YYYYMMDD]
+ * 한 자리의 그날 조류(1시간 간격)와 정조·가장 센 때 — 조석 칸 「조류」 줄(tide_points_layer.js)이 부른다.
+ * **받아 둔 칸만 쓴다(외부 호출 0)** — 칸이 지금~+72시간이라 오늘은 지금 이후만, 3일 뒤는 hours 가 빈다.
+ * 응답: { success, date, km(가장 가까운 예측 칸까지 — 그날 칸이 없어도 받아 둔 다른 칸으로 잰다), hours:[{h, s(m/s), d(흘러가는 쪽 °)}], slack:[…], peak:[…] }
+ * 계산: services/tidal_current_day.js(currentEvents) — 사용자 확정 2026-12-05 「조류시각 넣는게 좋겠어 안 처럼」
+ */
+router.get('/api/ocean/khoa-stream-day', (req, res) => {
+    const lat = parseFloat(req.query.lat), lon = parseFloat(req.query.lon), date = String(req.query.date || '');
+    if (!Number.isFinite(lat) || !Number.isFinite(lon) || !/^\d{8}$/.test(date)) return res.status(400).json({ success: false, error: 'lat/lon/date 필수' });
+    const hours = [];
+    let at = null;
+    for (let h = 0; h < 24; h++) {
+        const e = khoaCache.peekStream(date, h);
+        const p = e && tidalDay.nearest(e.points, lat, lon);
+        if (!p) continue;
+        if (!at) at = p;
+        hours.push({ h: h, s: p.s, d: p.d });
+    }
+    // 그날 칸이 하나도 없어도(3일 밖) 거리는 알려 준다 — 화면이 「15km 넘으면 조류 칸을 아예 그리지 않는다」를 날짜와 무관하게 지키도록
+    //   (사용자 2026-12-05 「15KM 보다 먼지점 보다 그냥 아예 표시하지 말고」). 받아 둔 칸 중 지금부터 가장 이른 것의 격자를 쓴다.
+    if (!at) {
+        // 서버 현지 시각으로 연다 — 캐시를 채우는 refreshCycle(_toDateHour)이 서버 현지 시각(운영 TZ=Asia/Seoul)으로 열쇠를 만든다.
+        //   (없으면: TZ 가 한국이 아닌 서버에서 UTC+9 로 열면 채운 열쇠와 어긋나 km 이 null → 조류 칸이 숨는다. 2026-12-05 독립 검토 지적)
+        for (let off = 0; off <= 72 && !at; off++) {
+            const t = new Date(Date.now() + off * 3600000);
+            const d = t.getFullYear() + String(t.getMonth() + 1).padStart(2, '0') + String(t.getDate()).padStart(2, '0');
+            const e = khoaCache.peekStream(d, t.getHours());
+            at = e && tidalDay.nearest(e.points, lat, lon);
+        }
+    }
+    const ev = tidalDay.currentEvents(hours);
+    res.set('Cache-Control', 'public, max-age=600');
+    res.json({ success: true, date: date, km: at ? Math.round(tidalDay.km(lat, lon, at.lat, at.lon) * 10) / 10 : null,
+        hours: hours, slack: ev.slack, peak: ev.peak });
 });
 
 // ============================================================================

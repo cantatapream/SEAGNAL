@@ -31,15 +31,17 @@ const DIR = path.join(__dirname, '..', 'data', 'bulletin_watch');
 const KEEP_DAYS = 30;
 // 목록은 3일 전부터 받는다 — 이미 발표·발효된 특보부터 따라가려고(사용자 확정 2026-11-15 「통보문은 3일 전꺼부터 수집해서 관찰하도록 해 이미 발효/발표된 특보들이 있거든」)
 const LOOKBACK_DAYS = 3;
-// 본 통보문은 처음 본 뒤 10일까지 들고 있다(목록에서 빠진 뒤에도) — 통보문 기준 특보현황(bulletin_status)은 들고 있는 통보문만으로 계산하므로,
+// 본 통보문은 처음 본 뒤 SEEN_KEEP_DAYS(15일)까지 들고 있다(목록에서 빠진 뒤에도) — 통보문 기준 특보현황(bulletin_status)은 들고 있는 통보문만으로 계산하므로,
 //   어느 관서에서 특보 통보문이 이 기간 넘게 한 건도 안 나오면 그 관서의 발효 중 특보가 계산에서 빠진다.
 //   사용자 결정 2026-11-18 「10일로 하자」(종전 5일). 실자료(2025-01~2026-11) 최장 공백 3.84일(강원 2026 1-93 → 1-97호) — 5일이면 여유 1.2일뿐이었다.
 //   늘린 값의 비용(실자료 664일 재 봄): 들고 있는 통보문 평균 42 → 84건(최대 224), 계산 평균 0.7 → 0.9ms, 본문 평균 36 → 72KB.
-const SEEN_KEEP_DAYS = 10;
+//   2026-11-23 사용자 「일단 15일 보관토록 수정해줄래 ?」 → 15일 — 약 10일 뒤 점검(README ㉓) 때 참고사항 AI 해석 기록(bulletin_ai_live — 이 기간 지난 통보문 기록을 지운다)이
+//   고친 시점부터 넉넉히 남게. 통보문을 들고 있는 양은 10일 값의 약 1.5배(위 비용으로 어림 — 다시 재지는 않았다). 보충 범위(CATCH_UP_MAX_DAYS 10)는 그대로.
+const SEEN_KEEP_DAYS = 15;
 // [끊긴 동안 보충] 로그인 장애 등으로 목록을 한동안 못 받았으면, 다시 될 때 「마지막으로 목록을 다 받은 날의 하루 전」부터 받는다(최대 CATCH_UP_MAX_DAYS).
 //   사용자 2026-11-18: 로그인이 안 된 동안 빠진 통보문을 다시 되면 모두 받아 생애주기가 저절로 맞게.
 //   없으면: 3일 넘게 끊겼다 돌아오면 그 사이(3일 전보다 앞)에 나온 발표·변경·해제 통보문을 영영 못 본다 — 통보문 기준 특보현황·📋 발자취에서 그 특보가 빠지거나 해제가 안 된 채 남는다.
-//   10일 = 통보문을 기억하는 기간(SEEN_KEEP_DAYS)과 같다 — 그보다 앞의 것은 받아도 곧 지운다. 목록 API 가 10일 범위를 받는 것은 2026-11-18 실제 호출로 확인.
+//   10일 = 종전 통보문을 기억하는 기간(SEEN_KEEP_DAYS — 2026-11-23 부터 15일)과 같게 정했다. 목록 API 가 10일 범위를 받는 것은 2026-11-18 실제 호출로 확인(15일 범위는 시험하지 않아 그대로 둔다).
 const CATCH_UP_MAX_DAYS = 10;
 // 보충은 시작한 지 하루가 지나면 다 못 받았어도 그만둔다(빈 통보문을 그만 보는 EMPTY_GIVE_UP_MIN 과 같은 하루).
 //   없으면: 목록 16개 가운데 하나나 본문 하나가 계속 안 받아지는 동안 매분 10일 치 범위를 끝없이 묻는다(검토에서 12일을 돌려 확인 — 평소의 3배쯤 되는 응답을 계속 받는다).
@@ -75,7 +77,7 @@ const hashOf = (r) => crypto.createHash('sha256').update(JSON.stringify(r || nul
  */
 function createWatch({ post, login, now = () => Date.now(), dir = DIR, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), gapMs = 700, onLogin = () => {} }) {
     const stateFile = path.join(dir, 'state.json');
-    let state = null, loggedIn = false, loginBlockedUntil = 0, running = false;
+    let state = null, loggedIn = false, loginBlockedUntil = 0, running = false, loginsThisRun = 0;
     const load = () => { if (state) return; try { state = JSON.parse(fs.readFileSync(stateFile, 'utf8')); } catch (_) { state = { seen: {} }; } };
     const save = () => { fs.mkdirSync(dir, { recursive: true }); const tmp = stateFile + '.tmp'; fs.writeFileSync(tmp, JSON.stringify(state)); fs.renameSync(tmp, stateFile); };
     const log = (ev) => { fs.mkdirSync(dir, { recursive: true }); fs.appendFileSync(path.join(dir, dayOf(ev.atMs) + '.jsonl'), JSON.stringify(Object.assign({ at: KST(ev.atMs) }, ev)) + '\n'); };
@@ -85,6 +87,10 @@ function createWatch({ post, login, now = () => Date.now(), dir = DIR, sleep = (
         for (let i = 0; i < 2; i++) {
             if (!loggedIn) {
                 if (now() < loginBlockedUntil) throw new Error('로그인 쉬는 중');
+                //   한 회차에 로그인은 두 번까지 — 로그인은 되는데 응답이 계속 「세션 끊김」 꼴(JSON 아님)이면 목록 16개마다 두 번씩, 분당 32번 로그인하게 된다
+                //   (전체 재검토 2026-11-30 재현). 같은 계정을 쓰는 다른 수집이 잠길 수 있다. 넘으면 이번 회차의 남은 호출은 실패로 두고 다음 분에 다시 본다.
+                if (loginsThisRun >= 2) throw new Error('이번 회차에 이미 두 번 로그인함(응답이 계속 세션 끊김 꼴)');
+                loginsThisRun++;
                 // 로그인을 시도할 때마다 결과를 알린다(onLogin) — 안 되면 관리자 푸시(사용자 2026-11-18 「방재기상플랫폼 로그인이 갑자기 안되면 관리자에게 푸시」).
                 //   쉬는 30분 동안은 시도하지 않으므로 알리지도 않는다(실패 상태는 알림 쪽이 들고 있다). 알림이 던져도 수집은 그대로 간다.
                 try { await login(); loggedIn = true; try { onLogin({ ok: true }); } catch (_) { /* 알림 실패가 수집을 막지 않게 */ } }
@@ -109,7 +115,7 @@ function createWatch({ post, login, now = () => Date.now(), dir = DIR, sleep = (
      */
     async function run() {
         if (running) return { skipped: true };
-        running = true;
+        running = true; loginsThisRun = 0;
         const stat = { lists: 0, details: 0, events: 0 };
         const emit = (ev) => { log(ev); stat.events++; };
         try {
@@ -137,8 +143,11 @@ function createWatch({ post, login, now = () => Date.now(), dir = DIR, sleep = (
                     let list;
                     try { list = await call('/rsw/rest/mfp/wrn/retRswWrnRptList.json', Object.assign({ startDate: sd, endDate: ed, stnId: stn, rpt }, rpt === '6' ? { wrnKindNm: '' } : {})); }
                     catch (e) { console.warn('[bulletin_watch] 목록 실패', stn, rpt, e && e.message); emit({ atMs: now(), kind: 'error', stn, rpt, message: String(e.message || e).slice(0, 200), 설명: `${OFFICES[stn]} ${rpt === '7' ? '예비특보' : '특보'} 목록을 못 받음` }); continue; }
+                    //   목록 응답이 배열이 아니면(점검 쪽지 JSON · null · 꼴이 바뀜) 받은 것으로 치지 않는다 — 치면 새 통보문이 하나도 안 들어오는데 「정상」이라
+                    //   멈춤·잠금 없이 낡은 통보문만으로 해제 시각이 지나 거짓 「해제」가 차례로 나간다(전체 재검토 2026-11-30 — 가짜 응답으로 재현).
+                    if (!Array.isArray(list)) { console.warn('[bulletin_watch] 목록 꼴이 아님', stn, rpt); emit({ atMs: now(), kind: 'error', stn, rpt, message: '목록 응답이 배열이 아님: ' + JSON.stringify(list === undefined ? null : list).slice(0, 120), 설명: `${OFFICES[stn]} ${rpt === '7' ? '예비특보' : '특보'} 목록 응답이 목록 꼴이 아님` }); continue; }
                     stat.lists++;
-                    for (const e of Array.isArray(list) ? list : []) {
+                    for (const e of list) {
                         listed.add(e.code);
                         const s = state.seen[e.code];
                         const at = now();
@@ -196,17 +205,22 @@ function createWatch({ post, login, now = () => Date.now(), dir = DIR, sleep = (
                 emit({ atMs: t2, kind: 'gone', stn: s.stn, office: OFFICES[s.stn], rpt: s.rpt, code, listValue: s.listValue, wasEmpty: s.empty,
                     설명: `${OFFICES[s.stn]} 「${String(s.listValue).trim()}」가 목록에서 사라짐${s.empty ? '(빈 채로 있던 것 — 번호가 바뀌어 다시 올라왔는지 확인)' : ''}` });
             }
-            // 본 기록 정리: 목록에 더는 없고 처음 본 지 SEEN_KEEP_DAYS(10일) 넘은 것만(목록 기간이 날짜 단위라 최대 4일 가까이 남는다 — 그 안에 지우면 「새 통보문」으로 다시 잡힌다)
+            // 본 기록 정리: 목록에 더는 없고 처음 본 지 SEEN_KEEP_DAYS(15일) 넘은 것만(목록 기간이 날짜 단위라 최대 4일 가까이 남는다 — 그 안에 지우면 「새 통보문」으로 다시 잡힌다)
             for (const [code, s] of Object.entries(state.seen)) if (!listed.has(code) && t2 - s.firstMs > SEEN_KEEP_DAYS * 86400e3) delete state.seen[code];
             // 보충 끝: 넓힌 범위의 목록 16개를 다 받고 새 본문도 하나도 안 놓친 회차 — 다음 분부터 평소 기간(3일)으로 돌아간다
             if (catchUp && stat.lists === Object.keys(OFFICES).length * 2 && missed === 0) {
                 emit({ atMs: t2, kind: 'catch_up_done', fromDay: sdDay, 설명: `끊긴 동안의 통보문 보충을 마침(${sdDay} 부터 받음) — 다음부터 평소대로 3일 전부터` });
                 delete state.catchUpFromMs; delete state.catchUpStartedMs; delete state.catchUpPausedUntilMs;
+                state.catchUpEndMs = t2;   // 보충이 끝난 시각 — 통보문 기준 실행기(bulletin_live)가 「보충으로 들어온 통보문으로는 푸시를 내지 않는다」를 지킬 때 본다(보충은 한 회차 안에서 시작해 끝나기도 한다)
             } else if (catchUp && t2 - (state.catchUpStartedMs || t2) >= CATCH_UP_GIVE_UP_MS) {
                 emit({ atMs: t2, kind: 'catch_up_gave_up', fromDay: sdDay, lists: stat.lists, missed, 설명: `끊긴 동안의 통보문 보충을 하루 동안 마치지 못해 그만둠(목록 ${stat.lists}/16 · 못 받은 본문 ${missed}건) — 하루 쉬고 다시 해 본다(그동안은 평소대로 3일 전부터). 빠진 통보문이 있을 수 있다` });
                 delete state.catchUpFromMs; delete state.catchUpStartedMs; state.catchUpPausedUntilMs = t2 + CATCH_UP_GIVE_UP_MS;
+                state.catchUpEndMs = t2;   // 그만둔 것도 「보충이 있었다」로 친다(위와 같은 까닭)
             }
-            if (stat.lists === Object.keys(OFFICES).length * 2) { state.started = true; state.listsOkMs = t2; }   // 목록을 다 받은 회차가 있어야 기준이 선다 · listsOkMs = 마지막으로 다 받은 시각(📋 팝업이 통보문이 최신인지 볼 때 — bulletin_status.zoneBulletins)
+            //   본문을 하나라도 못 받은(받다 실패한) 회차는 「다 받은 때」를 올리지 않는다 — 목록만 받고 본문은 계속 503 인 채 「정상」이면 연장·변경 통보문을 못 본 채
+            //   해제 시각이 지나 거짓 「해제」가 나간다(전체 재검토 2026-11-30 — 목록 정상·본문만 120분 실패로 재현: 종전엔 「0분 전에 다 받음」). 한두 분 실패는 다음 분에 올라가고,
+            //   10분 넘게 이어지면 통보문 기준 실행기가 멈추고 화면이 잠긴다(bulletin_status.STALE_MS). 기상청이 본문을 비워 둔 것(받기는 성공)은 여기 해당하지 않는다.
+            if (stat.lists === Object.keys(OFFICES).length * 2) { state.started = true; if (missed === 0) state.listsOkMs = t2; }   // 목록을 다 받은 회차가 있어야 기준이 선다 · listsOkMs = 마지막으로 다 받은 시각(📋 팝업이 통보문이 최신인지 볼 때 — bulletin_status.zoneBulletins)
             save();
             prune();
             return stat;
@@ -231,7 +245,11 @@ function createWatch({ post, login, now = () => Date.now(), dir = DIR, sleep = (
     }
     /** 목록 16개를 마지막으로 다 받은 시각(ms, 없으면 0). [연계] → services/bulletin_status.run */
     const listsOkMs = () => { load(); return state.listsOkMs || 0; };
-    return { run, readDay, days, bulletins, listsOkMs };
+    /** 끊긴 동안 보충(catch-up) 중인가 — 통보문 기준 푸시는 보충이 끝날 때까지 멈춘다(services/bulletin_live — README 한곳 모음 ①②). 예: catchingUp() → false */
+    const catchingUp = () => { load(); return !!state.catchUpFromMs; };
+    /** 보충이 마지막으로 끝난(또는 그만둔) 시각(없으면 0). 보충은 한 회차 안에서 시작해 끝날 수 있어 catchingUp 만으로는 못 본다(독립 검토 2026-11-30). 예: catchUpEndMs() → 0 */
+    const catchUpEndMs = () => { load(); return state.catchUpEndMs || 0; };
+    return { run, readDay, days, bulletins, listsOkMs, catchingUp, catchUpEndMs };
 }
 
 // ── 실제 dmdw 연결(collect.js 와 같은 요청) ────────────────────────────────────────────
@@ -304,6 +322,8 @@ module.exports = {
     readDay: (d) => getReal().readDay(d),
     bulletins: () => getReal().bulletins(),
     listsOkMs: () => getReal().listsOkMs(),
+    catchingUp: () => getReal().catchingUp(),
+    catchUpEndMs: () => getReal().catchUpEndMs(),
     createWatch, isEmpty, OFFICES, dayOf, hmOf, loginReason, reportLogin,
     _real: { post: realPost, login: realLogin },   // 실제 연결 한 번 시험용(저장 위치를 바꿔 끼울 때)
 };

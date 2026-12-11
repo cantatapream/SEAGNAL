@@ -46,6 +46,7 @@ const CFG = C.TIDE_FIELD_CONFIG;
 const { findTidePeaks } = require('../peak_finder');
 const prevPeaks = require('./hazard_rocks_prev_peaks');
 const Edges = require('./tide_curve_edges');
+const RefCurves = require('./tide_ref_curves');   // C 방식 — 격자 조회 생략 판단(재료·격자 없음 기억)
 
 // tide_collector 는 server_config(→dotenv/express) 체인을 끌어온다. 실제 수집
 // 시점에만 필요하므로 lazy-require 로 둔다. 덕분에 helper(날짜/경로/완전성)만
@@ -316,9 +317,11 @@ async function collectOne(anchor, yyyymmdd, opts = {}) {
     // [새벽 빈칸 메우기 — 2026-10-18] 옆날 파일의 spill 을 먼저 쓰고, 모자라면 옆날 한 페이지만 받는다
     //   (services/tide_curve_edges.js). 옆날 페이지도 하루치와 같은 좌표(보정됐으면 보정 좌표)로 받는다.
     const edgeIo = (lat, lon) => ({
-        readNeighbor: (ymd) => Edges.readJson(curvePath(anchor.id, ymd)),
+        // 지점 시각 날짜를 바로잡기 전(timeFix 없음)에 쓴 옆날 파일의 spill 은 쓰지 않는다 — 벽파진 기준 앵커는 날짜가 하루 밀려 저장됐다
+        //   (2026-11-29 독립 검토 2 · services/tidebed_time_fix.js). 그때는 옆날 한 페이지를 새로 받는다(전환기 며칠만).
+        readNeighbor: (ymd) => { const j = Edges.readJson(curvePath(anchor.id, ymd)); return j && j.timeFix ? j : null; },
         // 못 받았으면 null(빈 배열과 구분 — fillEdges 가 장애로 센다)
-        fetchPage: (reqYmd, page) => collectTideBedPages(lat, lon, String(reqYmd), [page]).then(r => (r && r.loadedPages && r.loadedPages.length) ? r.items : null)
+        fetchPage: (reqYmd, page) => collectTideBedPages(lat, lon, String(reqYmd), [page], { synthetic: true }).then(r => (r && r.loadedPages && r.loadedPages.length) ? r.items : null)
     });
     // 하루치는 이미 받았고 가장자리만 빈 파일이면(예: 이 수정 전에 받은 파일) 하루치를 다시 받지 않는다.
     const reuse = opts.force ? null : Edges.reusableOwnDay(Edges.readJson(curvePath(anchor.id, yyyymmdd)));
@@ -337,8 +340,19 @@ async function collectOne(anchor, yyyymmdd, opts = {}) {
         //   (연속 실패 차단기가 센다). 예전엔 둘이 같아서 곡선이 있던 파일(4·3페이지 부분 파일 포함)을
         //   no_grid 빈 파일로 덮고, 인근 격자 탐색 시도 횟수까지 올렸다.
         let g = { hash: null, error: true };
-        try { g = await lookupGridHash(qLat, qLon, yyyymmdd); }
-        catch (e) { console.warn('[조석] 격자 검증 조회 실패 — 파일을 그대로 두고 다음에 다시:', e && e.message); }
+        // [C 방식] 재료를 배운 좌표는 격자가 있다 · 30일 안에 격자 밖이라는 답을 받은 좌표는 다시 묻지 않는다(services/tide_ref_curves.js) —
+        //   이 조회도 앵커·날짜마다 TideBED 1번이었다.
+        if (RefCurves.hasParams(qLat, qLon)) g = { hash: 'params', error: false };
+        else if (RefCurves.isNoGrid(qLat, qLon)) g = { hash: null, error: false };
+        else {
+            try { g = await lookupGridHash(qLat, qLon, yyyymmdd); }
+            catch (e) { console.warn('[조석] 격자 검증 조회 실패 — 파일을 그대로 두고 다음에 다시:', e && e.message); }
+            if (!g.error && !g.hash) RefCurves.markNoGrid(qLat, qLon, g.code);   // 코드 10(격자 밖)일 때만 기억한다
+            // 진단(읽기 전용 기록): 코드 10 이 아닌 빈 답·조회 실패는 기억되지 않아 밤마다 다시 묻는다 — 어떤 답이었는지 남긴다(RefCurves.noteWhy)
+            if (g.error) RefCurves.noteWhy(qLat, qLon, { why: 'grid_error', code: g.code || null });
+            else if (!g.hash && String(g.code) !== '10') RefCurves.noteWhy(qLat, qLon, { why: 'grid_code', code: g.code || null });
+            else RefCurves.noteWhy(qLat, qLon, null);
+        }
         if (g.error) return { anchorId: anchor.id, date: yyyymmdd, status: 'failed', reason: 'grid_lookup_failed' };
         if (!g.hash) {
             // 앵커 자체는 격자 미제공 → 인근 격자 셀로 보정 시도(캐시·자가복구).
@@ -361,7 +375,7 @@ async function collectOne(anchor, yyyymmdd, opts = {}) {
         }
     }
 
-    const { items, loadedPages, failedPages } = await collectTideBedPages(cLat, cLon, String(yyyymmdd));
+    const { items, loadedPages, failedPages, synthetic } = await collectTideBedPages(cLat, cLon, String(yyyymmdd), null, { synthetic: true });
 
     // [하드 실패] 한 페이지도 못 받음(게이트웨이 HTML/무응답 추정) → 파일을
     //   쓰지 않고 'failed' 반환. 빈 파일 littering 방지 + 다음 사이클 깨끗한 재시도.
@@ -381,6 +395,7 @@ async function collectOne(anchor, yyyymmdd, opts = {}) {
     const complete = Edges.isFullDay({ loadedPages, failedPages, curve });
     const rec = {
         status: complete ? 'complete' : 'partial',
+        src: synthetic ? 'ref' : 'tidebed',   // C 방식으로 만든 곡선인가(감사용 — 2026-11-29 독립 검토 3)
         loadedPages, failedPages,
         count: curve.length,
         // 곡선(1분) + 피크 요약 동시 저장. 라우트는 곡선으로 보간, 피크는 클릭 표시용.
@@ -405,7 +420,8 @@ function writeCurve(anchor, yyyymmdd, rec) {
         stationCode: anchor.stationCode || null,
         date: yyyymmdd,
         collected_at: new Date().toISOString(),
-        ...rec
+        ...rec,
+        timeFix: 1   // 지점 시각 날짜 바로잡기 뒤에 쓴 파일 표시 — 옆날이 spill 을 믿고 써도 되는지(readNeighbor)
     };
     // 원자적 쓰기 (tmp → rename) — 부분 쓰기 중 라우트가 읽는 race 방지.
     const p = curvePath(anchor.id, yyyymmdd);
@@ -704,7 +720,10 @@ function getStatus() {
         total,
         collected: Math.min(collected, total),
         remaining: Math.max(0, total - collected),
-        percent: total > 0 ? Math.round((Math.min(collected, total) / total) * 1000) / 10 : 0
+        percent: total > 0 ? Math.round((Math.min(collected, total) / total) * 1000) / 10 : 0,
+        // C 방식 상태 — 만든 곡선 수·배운 재료·곡선 파일이 없는 기준항(있으면 그 앵커는 계속 TideBED 를 부른다).
+        //   조용히 API 로 내려가는 것이 「잘 되고 있음」처럼 보이지 않게(CLAUDE.md L-291).
+        refCurve: RefCurves.getStats()
     };
 }
 
@@ -739,21 +758,47 @@ function getAnchorReport() {
     const overrides = loadProbeOverrides();
     let secured = 0, nudgedCount = 0;
     const out = [];
+    // [C 방식 진단 — 2026-12-06 사용자 「진행」] 앵커마다 재료를 배웠는지 가린다(읽기만 — 수집 동작은 그대로).
+    //   learn: 'learned'(수집 좌표의 재료가 있고 기한 안) | 'stale'(재료는 있는데 기한이 지남) | 'none'(재료 없음 — 밤마다 TideBED 를 부른다) | 'no_grid'(곡선이 없는 앵커)
+    //   origMemo: 제자리 좌표에 자료가 없는 앵커(보정 이동·no_grid)만 — 'fresh'(격자 밖이라고 기억 중) | 'old'(기억이 7일 지남) | 'none'(기억 없음 — 밤마다 격자를 다시 묻는다)
+    const keys = RefCurves.listKeys(), hasKey = new Set(keys.params), ngKey = new Set(keys.noGrid), used = new Set();
+    const learn = { learned: 0, stale: 0, none: 0, no_grid: 0 }, origMemo = { fresh: 0, old: 0, none: 0 }, noRefCurve = {};
     for (const a of anchors) {
         const status = anchorBestStatus(a.id, dates);
         const ov = overrides[a.id];
         const nudged = !!(ov && ov.lon != null);
         if (status === 'complete' || status === 'partial') secured++;
         if (nudged) nudgedCount++;
-        out.push({
+        const cLat = nudged ? ov.lat : a.lat, cLon = nudged ? ov.lon : a.lon, ck = RefCurves.keyOf(cLat, cLon);
+        // [2026-12-07 바로잡음] collectOne 과 같은 순서로 본다 — 제자리 좌표에 재료가 있으면 격자 조회·보정 이동을 건너뛰고 제자리 좌표로 만든다.
+        //   종전엔 보정 좌표만 봐서, 제자리에 격자가 생겨 제자리로 배운 앵커 65곳이 「none」으로 찍혔다(운영 12-06·12-07 실측 — 못 배운 까닭 기록이 하나도 없었다).
+        const pOrig = nudged ? RefCurves.getParams(a.lat, a.lon) : null, pUse = pOrig || RefCurves.getParams(cLat, cLon);
+        const lv = status === 'no_grid' ? 'no_grid' : pUse ? 'learned' : (hasKey.has(ck) || hasKey.has(RefCurves.keyOf(a.lat, a.lon))) ? 'stale' : 'none';
+        learn[lv]++; used.add(ck); if (pOrig) used.add(RefCurves.keyOf(a.lat, a.lon));
+        const row = {
             id: a.id,
-            lon: nudged ? ov.lon : a.lon,   // 실제 수집 좌표(보정 반영)
-            lat: nudged ? ov.lat : a.lat,
+            lon: cLon,   // 실제 수집 좌표(보정 반영)
+            lat: cLat,
             origLon: a.lon, origLat: a.lat, // 논리 위치(보간 기준)
-            nudged, status
-        });
+            nudged, status, learn: lv
+        };
+        const w1 = lv === 'learned' ? null : RefCurves.whyOf(cLat, cLon), w0 = (nudged || status === 'no_grid') ? RefCurves.whyOf(a.lat, a.lon) : null;
+        if (lv === 'learned') {
+            row.learnAt = pOrig ? 'orig' : 'collect';   // 재료가 어느 좌표에 있나(orig = 보정 이동 기록이 있지만 제자리 좌표로 만든다)
+            row.ref = pUse.ref;                         // 기준항 이름
+            if (!RefCurves.hasRefCurve(pUse.ref, +String(dates[0]).slice(0, 4))) { row.refCurve = false; noRefCurve[pUse.ref] = (noRefCurve[pUse.ref] || 0) + 1; }   // 1년치 곡선이 없어 밤마다 TideBED 로 되돌아간다
+        }
+        if (w1) row.learnWhy = w1;   // 수집 좌표에서 못 배운 마지막 까닭
+        if (w0) row.origWhy = w0;    // 제자리 좌표의 격자 조회가 어떤 답이었나
+        if (nudged || status === 'no_grid') {
+            row.origMemo = RefCurves.isNoGrid(a.lat, a.lon) ? 'fresh' : ngKey.has(RefCurves.keyOf(a.lat, a.lon)) ? 'old' : 'none';
+            origMemo[row.origMemo]++;
+        }
+        out.push(row);
     }
-    return { count: anchors.length, secured, nudged: nudgedCount, anchors: out };
+    // 어느 앵커의 수집 좌표도 아닌 재료(예전 보정 좌표 등)
+    const strayParams = keys.params.filter(k => !used.has(k)).length;
+    return { count: anchors.length, secured, nudged: nudgedCount, learn, origMemo, noRefCurve, paramKeys: keys.params.length, strayParams, anchors: out };
 }
 
 /**

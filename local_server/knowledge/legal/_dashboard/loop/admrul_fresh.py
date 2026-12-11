@@ -80,6 +80,38 @@ def norm(s):
     return re.sub(r'\s+', '', str(s or ''))
 
 
+def plain_text(v):
+    """검색 응답 칸 하나를 글자로 돌려준다(관리자 원문신선도 카드의 「발령번호」 표시).
+
+    [왜 — 2026-12-11 실측] 목록 검색(lawSearch admrul)은 **검색어와 겹친 글자를 `<strong>`
+    으로 감싸** 보내고, 그것이 JSON 에서 조각으로 쪼개진다. 「포항항 1종 항만배후단지관리규정」의
+    발령번호(제2026-169호)가 `{'content': ['2026-', '69'], 'strong': {'content': '1', …}}` 로 왔고,
+    종전 코드는 이를 `str()` 해 카드에 그 덩어리가 그대로 찍혔다.
+    쪼갠 순서는 JSON 에 남지 않는다 — 그래서 **강조가 조각 사이에만 있을 수 있는 꼴**
+    (조각 수 = 강조 수 + 1)일 때만 번갈아 잇는다(위 예 → '2026-169', 상세 조회의 번호와 같다).
+    강조가 맨 앞·맨 끝에 있을 수 있는 꼴은 순서를 지어내지 않고 '' 를 돌려준다(카드는 번호 없이 보인다).
+    예: '2026-169' → '2026-169' · None → ''
+        {'content': ['2026-', '69'], 'strong': {'content': '1'}} → '2026-169'
+        {'content': '69', 'strong': {'content': '1'}} → ''  (16 인지 61 인지 모른다)
+    [연계] ← api_current · admrul_fresh_pass2(같은 검색 응답)
+    """
+    if v is None:
+        return ''
+    if not isinstance(v, dict):
+        return str(v)
+    parts = v.get('content')
+    parts = parts if isinstance(parts, list) else ([parts] if parts is not None else [])
+    marks = v.get('strong')
+    marks = marks if isinstance(marks, list) else ([marks] if marks is not None else [])
+    marks = [m.get('content') if isinstance(m, dict) else m for m in marks]
+    if len(parts) != len(marks) + 1 or not all(isinstance(x, str) for x in parts + marks):
+        return ''
+    out = parts[0]
+    for m, x in zip(marks, parts[1:]):
+        out += m + x
+    return out
+
+
 # ★우리가 제목 뒤에 붙여 둔 메모(" — 제2026-144호 구판 전사본(보존)" 같은 것).
 #   검색어에 그대로 들어가면 law.go.kr 이 아무것도 못 찾는다(2026-08-24 실측으로 확인).
 MEMO_RE = re.compile(r'\s*[—\-–]\s*제?\d{4}-\d+호.*$|\s*\(보존\)\s*$|\s*구판\s*전사본.*$')
@@ -263,14 +295,14 @@ def api_current(title):
         # 시행예정 판은 결함이 아니라 "곧 이렇게 바뀐다"는 예고다. 따로 담아 보여만 준다.
         pend = [{'serial': str(x.get('행정규칙일련번호') or ''),
                  'issued': str(x.get('발령일자') or ''),
-                 'no': str(x.get('발령번호') or '')} for x in hits if x is not pick][:5]
+                 'no': plain_text(x.get('발령번호'))} for x in hits if x is not pick][:5]
         if pick is None:
             # 이름은 맞는데 어느 것도 '현행'이 아니다 — 폐지됐거나 표기가 특이한 경우다.
             # 임의로 하나 고르지 않는다.
             return None, '현행표시없음', [str(x.get('행정규칙명') or '') for x in hits[:5]]
         return ({'serial': str(pick.get('행정규칙일련번호') or ''),
                  'issued': str(pick.get('발령일자') or ''),
-                 'no': str(pick.get('발령번호') or ''),
+                 'no': plain_text(pick.get('발령번호')),
                  'state': str(pick.get('현행연혁구분') or ''),
                  'pending': pend,
                  # 우리가 가진 번호가 이 목록에서 어떤 상태로 표시되는지도 함께 돌려준다.

@@ -9,7 +9,6 @@
  *  - 서버 API      : 없음
  *  - 마크업        : 없음 (폴리곤 OL Style 만 반환)
  *  - 나를 쓰는 곳  : ns._styler — ocean_warn_active4.js _activate 가 OceanWarnZone.setActiveStyler(ns._styler)로 등록
- *                    ns._styleAlways(켜짐 여부와 무관) — js/pc-layout/pc_alert_map.js(PC 화면 특보 전용 지도)
  * ============================================================================
  *
  * [등록 흐름]
@@ -163,11 +162,15 @@
 
     /** 이름표 글자 폭(px) — 세모를 이름 바로 오른쪽에 놓기 위해 잰다. 같은 이름은 한 번만 잰다. [연계] ← _coloredStyle */
     var _lwCache = {}, _lwCtx = null;
+    /** 글꼴 문자열의 px 에 지도 글자 배율(설정 「글자 크기」)을 곱한다. 예: 「크게」 _mf('bold 12px x') → 'bold 15px x' [연계] js/shared/ui/map_font.js */
+    function _mf(str) { return window.MapFont ? window.MapFont.font(str) : str; }
+    // 글자 크기가 바뀌면 재 둔 이름표 폭은 틀린 값이 된다 — 비운다(다시 그리기는 ocean_warn_zone.js 가 층을 changed() 한다)
+    window.addEventListener('fontsizechange', function () { _lwCache = {}; });
     function _labelWidth(name) {
         if (_lwCache[name]) return _lwCache[name];
         try {
             if (!_lwCtx) { _lwCtx = document.createElement('canvas').getContext('2d'); }
-            _lwCtx.font = 'bold 11px "Pretendard", sans-serif';
+            _lwCtx.font = _mf('bold 11px "Pretendard", sans-serif');   // 이름표와 같은 크기로 재야 세모가 제자리에 선다
             // 두 줄 이름표(「서해중부\n북쪽바깥먼바다」 — core/zone_split.js mapLabel)는 긴 줄의 폭(2026-11-28)
             return (_lwCache[name] = String(name).split('\n').reduce(function (w, l) { return Math.max(w, _lwCtx.measureText(l).width); }, 0));
         } catch (e) { return String(name).split('\n').reduce(function (n, l) { return Math.max(n, l.length); }, 0) * 11; }   // 캔버스를 못 쓰는 환경 — 글자 수로 어림
@@ -279,7 +282,7 @@
             var shown = lbl;   // 세모 자리 계산(_labelWidth)도 보이는 이름표 그대로 — 두 줄이면 긴 줄 폭(2026-11-28)
             styles[styles.length - 1].setText(new ol.style.Text({
                 text: lbl,   // 이름표: 보이는 이름을 두 줄로(core/zone_split.js mapLabel — 사용자 2026-11-28)
-                font: (far ? 'bold 10px' : 'bold 11px') + ' "Pretendard", sans-serif',   // 먼바다는 한 치수 작게(2026-11-28)
+                font: _mf((far ? 'bold 10px' : 'bold 11px') + ' "Pretendard", sans-serif'),   // 먼바다는 한 치수 작게(2026-11-28)
                 fill: new ol.style.Fill({ color: '#ffffff' }),
                 stroke: new ol.style.Stroke({ color: 'rgba(0,0,0,0.85)', width: 3 }),
                 overflow: far && !!(window.OceanWarnZone && window.OceanWarnZone.farLabelFits && window.OceanWarnZone.farLabelFits(feature, lbl, 10)),   // 먼바다: 가장 넓은 곳에 들어가면 그린다(ocean_warn_zone.js farLabelFits)
@@ -294,10 +297,10 @@
                     text: trend === 'down' ? '▼' : '▲',
                     // 크기 — 사용자 2026-11-23 「세모가 너무 작은것 같은데 글씨크기의 3/4정도는 되어야」. 세모 글자는 제 글자 크기의 약 6할 높이로 그려져,
                     //   이름표(11px) 높이의 3/4(약 8px)이 되려면 14px 로 적는다.
-                    font: 'bold 14px Arial, sans-serif',
+                    font: _mf('bold 14px Arial, sans-serif'),
                     fill: new ol.style.Fill({ color: trend === 'down' ? '#10b981' : '#ff3b3b' }),
                     stroke: new ol.style.Stroke({ color: 'rgba(255,255,255,0.95)', width: 2.5 }),
-                    offsetX: Math.round(_labelWidth(shown) / 2) + 10,
+                    offsetX: Math.round(_labelWidth(shown) / 2 + 10 * (window.MapFont ? window.MapFont.scale() : 1)),   // 세모도 커지므로 이름과의 간격도 같이
                     overflow: true,          // 세모는 작다 — 이름표가 보이는 한 같이 보이게(이름표가 가려질 만큼 좁은 구역에서는 세모만 남는다)
                     placement: 'point'
                 }) });
@@ -332,10 +335,11 @@
      * @returns {ol.style.Style}
      */
     function _dimmedOutlineStyle(kind, feature) {
+        // [2026-12-11 사용자 「특보구역 선이 희미해서 눈에 잘 안들어오는데 눈에 잘 들어도록」 — 시안 「묶음 1」]
+        //   옅은 회색 점선 → 진한 회색 실선. 해안도 바탕(밝은 회색·하늘색)과 색이 겹치지 않는다.
         var stroke = new ol.style.Stroke({
-            color: 'rgba(140, 140, 140, 0.55)',
-            width: 1.0,
-            lineDash: [5, 4]
+            color: 'rgba(51, 65, 85, 0.85)',
+            width: 1.4
         });
         var fill = new ol.style.Fill({
             color: 'rgba(140, 140, 140, 0.03)'
@@ -349,10 +353,11 @@
             var lbl2 = (window.ZoneSplit && window.ZoneSplit.mapLabel) ? window.ZoneSplit.mapLabel(name) : name;
             style.setText(new ol.style.Text({
                 text: lbl2,   // 이름표: 보이는 이름을 두 줄로(core/zone_split.js mapLabel — 사용자 2026-11-28)
-                font: '600 10px "Pretendard", sans-serif',
-                fill: new ol.style.Fill({ color: '#cbd5e1' }),
-                stroke: new ol.style.Stroke({ color: 'rgba(0,0,0,0.6)', width: 2 }),
-                overflow: /먼바다/.test(name) && !!(window.OceanWarnZone && window.OceanWarnZone.farLabelFits && window.OceanWarnZone.farLabelFits(feature, lbl2, 10)),   // 먼바다: 가장 넓은 곳에 들어가면 그린다(2026-11-28)
+                // [2026-12-11 사용자 「특보구역명이 눈에 더 잘띄게」 — 시안 「묶음 1」] 옅은 회색 10 → 진한 남색 굵게 11 + 흰 테두리.
+                font: _mf('bold 11px "Pretendard", sans-serif'),
+                fill: new ol.style.Fill({ color: '#0b2545' }),
+                stroke: new ol.style.Stroke({ color: 'rgba(255,255,255,0.95)', width: 3 }),
+                overflow: /먼바다/.test(name) && !!(window.OceanWarnZone && window.OceanWarnZone.farLabelFits && window.OceanWarnZone.farLabelFits(feature, lbl2, 11)),   // 먼바다: 가장 넓은 곳에 들어가면 그린다(2026-11-28)
                 placement: 'point'
             }));
         }
@@ -390,6 +395,25 @@
      * @param {ol.Feature} feature
      * @returns {ol.style.Style}
      */
+    // [2026-12-11 연안바다·평수구역 이름 — 시안 「묶음 1」 + 사용자 「연안바다와 평수구역은 충분히 확대된 상태에서 명칭이 나오도록」]
+    //   ① 모양: 흰 글자+검은 테두리 → 작은 회색 글자+흰 테두리. 특보구역명(진한 남색 굵게)보다 뒤로 물러나게.
+    //   ② 멀리서는 이름을 안 그린다. 줌이 SUB_LABEL_MIN_ZOOM(8) 이상일 때만 그린다 — 사용자 2026-12-11 「확대 8단계가 좋겠어.」(경계선·색칠은 그대로 보인다).
+    //   [연계] ocean_warn_zone.js buildSubZoneTextStyle(opts.font·fillColor·strokeColor·strokeWidth) · 지도는 window.getOceanMap()
+    var SUB_LABEL_LOOK = { font: '500 9px "Pretendard", sans-serif', fillColor: '#475569', strokeColor: 'rgba(255,255,255,0.9)', strokeWidth: 2.5 };
+    var SUB_LABEL_MIN_ZOOM = 8;
+
+    /**
+     * 연안바다·평수구역 이름을 지금 그려도 되나 — 지도가 충분히 확대됐을 때만 true.
+     * 예: 줌 7.9 → false(이름 숨김) · 줌 8 → true. 지도를 못 찾으면 true(이름을 잃지 않게).
+     * @returns {boolean}
+     * [연계] _subLabelOnlyStyle · ns._styler(둘 다 이 파일) — 줌이 바뀌면 OL 이 스타일 함수를 다시 불러 저절로 반영된다.
+     */
+    function _subLabelShown() {
+        var map = typeof window.getOceanMap === 'function' ? window.getOceanMap() : null;
+        var z = map && map.getView() ? map.getView().getZoom() : null;
+        return typeof z !== 'number' || z >= SUB_LABEL_MIN_ZOOM;
+    }
+
     function _subLabelOnlyStyle(feature) {
         var style = new ol.style.Style({
             stroke: new ol.style.Stroke({
@@ -400,11 +424,7 @@
         });
         if (feature && window.OceanWarnZone
             && window.OceanWarnZone.buildSubZoneTextStyle) {
-            var subText = window.OceanWarnZone.buildSubZoneTextStyle(feature, {
-                fillColor: '#ffffff',
-                strokeColor: 'rgba(0,0,0,0.95)',
-                strokeWidth: 3.5
-            });
+            var subText = _subLabelShown() ? window.OceanWarnZone.buildSubZoneTextStyle(feature, SUB_LABEL_LOOK) : null;
             if (subText) style.setText(subText);
         }
         return style;
@@ -418,10 +438,12 @@
      * @returns {ol.style.Style|ol.style.Style[]|null}
      *          truthy 반환 시 ocean_warn_zone.js 가 그 스타일 사용,
      *          null 반환 시 ocean_warn_zone.js 의 기본 outline 사용.
-     * [켜짐 여부와 무관하게 계산] 색칠 모드(_state.active)를 보지 않는다 — PC 화면의 특보 전용 지도
-     *          (js/pc-layout/pc_alert_map.js)가 쓴다. 해양종합정보 지도는 아래 _styler(켜졌을 때만)를 쓴다.
      */
-    ns._styleAlways = function (feature, kind) {
+    ns._styler = function (feature, kind) {
+        // 토글 OFF 상태에선 절대 색칠 안 함 (안전망 — 보통 setActiveStyler(null) 로
+        // 이미 해제되어 있지만 race condition 대비)
+        if (!ns._state.active) return null;
+
         // [자식(sub) feature 정책 — main S9-D 자체 색칠 + 우리 자식 라벨 결합]
         //
         // 두 개의 머지된 정책을 함께 적용:
@@ -455,12 +477,8 @@
                         && subFullName === ns._state.selectedSubName;
                     var coloredStyle = _coloredStyle(subInfo, kind, feature, isSubSelected);
                     if (coloredStyle) {
-                        var subText = window.OceanWarnZone && typeof window.OceanWarnZone.buildSubZoneTextStyle === 'function'
-                            ? window.OceanWarnZone.buildSubZoneTextStyle(feature, {
-                                fillColor: '#ffffff',
-                                strokeColor: 'rgba(0,0,0,0.95)',
-                                strokeWidth: 3.5
-                            })
+                        var subText = _subLabelShown() && window.OceanWarnZone && typeof window.OceanWarnZone.buildSubZoneTextStyle === 'function'
+                            ? window.OceanWarnZone.buildSubZoneTextStyle(feature, SUB_LABEL_LOOK)
                             : null;
                         if (subText) coloredStyle.setText(subText);
                         return coloredStyle;
@@ -487,11 +505,5 @@
         // 활성 zone 아님 (해제됐거나 처음부터 색칠 가능 특보 없음)
         // 메인은 옅은 회색 점선 + 라벨 → 활성 zone 을 시각적으로 부각
         return _dimmedOutlineStyle(kind, feature);
-    };
-
-    /** 색칠 모드가 켜져 있을 때만 색칠 스타일을 준다(해양종합정보 지도용 — 동작은 종전과 같다). [연계] ← ocean_warn_zone.js / → _styleAlways */
-    ns._styler = function (feature, kind) {
-        if (!ns._state.active) return null;
-        return ns._styleAlways(feature, kind);
     };
 })();

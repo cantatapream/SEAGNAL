@@ -62,10 +62,19 @@ local_server/data/review_approvals.json
 local_server/data/review_approvals.json.prev
 local_server/data/review_approvals.json.broken-*
 
+# 관리자와 대화(routes/admin_chat.js) — 사용자 대화 기록·사진·이관 표시. 런타임 상태(볼륨)이고 개인 대화라 git 에 담지 않는다.
+local_server/data/admin_chat/
+local_server/data/uploads/admin_chat/
+
 # 관리자 토큰 파일 (Fly.io Volume에 저장, 절대 git 추적 금지)
 # 토큰 자체가 인증 자격증명이므로 노출 시 임의 사용자가 admin 접근 가능
 local_server/data/admin_tokens.json
 local_server/data/admin_tokens.json.tmp
+
+# 웹 푸시 관리자 시험 기기 명단 (services/web_push_test.js — 런타임 생성)
+# 브라우저 구독 주소·열쇠가 들어 있다 — 노출되면 그 브라우저로 푸시를 보낼 수 있으므로 git 추적 금지
+local_server/data/web_push_test_devices.json
+local_server/data/web_push_test_devices.json.tmp
 
 # AI 챗봇 답변완료 푸시용 1회용 임시 보관함 (최대 3시간, 조회 즉시 삭제 — 런타임 생성)
 # 사용자 질문/답변이 잠깐 들어 있으므로 절대 git 추적 금지
@@ -260,8 +269,20 @@ local_server/data/bulletin_docs/
 # 격상 가능성 계산 결과·AI 답(런타임 — services/bulletin_escalation.js)
 local_server/data/bulletin_escalation.json
 local_server/data/bulletin_escalation.json.tmp
+local_server/data/bulletin_escalation_push.json
+local_server/data/bulletin_escalation_push.json.tmp
 local_server/data/bulletin_escalation_ai.json
 local_server/data/bulletin_escalation_ai.json.tmp
 
 # 앱 최신 버전 정보 — 관리자 센터 [적용]이 서버 볼륨에 쓴다(services/app_version_store.js). 처음 값은 client/app_version.json
 local_server/data/app_version.json
+# 통보문 기준 전환(2026-11-30) — 런타임 상태(Fly.io 볼륨): 특보 기준 스위치 · 통보문 기준 실행기 상태 · MMIS 그림자 특보현황
+local_server/data/warning_source.json
+local_server/data/warning_source.json.tmp
+local_server/data/bulletin_live_state.json
+local_server/data/bulletin_live_state.json.tmp
+local_server/data/weather_alerts_mmis.json
+local_server/data/weather_alerts_mmis.json.tmp
+
+# 서비스워커 해시 목록 — 빌드(Dockerfile)가 만든다(local_server/scripts/build_sw_manifest.js). 커밋하지 않는다.
+client/sw_manifest.json

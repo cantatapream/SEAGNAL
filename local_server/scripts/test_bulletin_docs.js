@@ -140,7 +140,7 @@ const url = (b) => D.docOf(b.result).url;
         const modal = read('client/js/shared/ui/ui_modal.js');
         ok('목록 줄에 받을 원문 주소(downloadUrl)를 붙이고, PDF 는 첨부로 내려준다(시스템 브라우저가 받게) · 보기 페이지 아래의 옛 버튼은 없다',
             /it\.downloadUrl = '\/api\/bulletin-doc\/' \+ it\.docKey \+ '\/pdf'/.test(route) && /Content-Disposition', 'attachment; filename="' \+ path\.basename\(f\) \+ '"'/.test(route) && !/원문 PDF 받기<\/a>/.test(route) && !/class="bar"/.test(route));
-        ok('팝업 머리줄 ✕ 왼쪽에 「PDF」 버튼(받을 원문이 있을 때만) — 글은 textContent 로', /btn\.className = 'kma-iframe-download'/.test(modal) && /btn\.textContent = '⬇ PDF'/.test(modal) && /closeBtn\.parentNode\.insertBefore\(btn, closeBtn\)/.test(modal) && /if \(dl && dl\.url\)/.test(modal)
+        ok('팝업 머리줄 ✕ 왼쪽에 「PDF」 버튼(받을 원문이 있을 때만) — 글은 textContent 로', /btn\.className = 'kma-iframe-download'/.test(modal) && /dlIc\.className = 'fa-solid fa-download'/.test(modal) && /createTextNode\(' PDF'\)/.test(modal) && /closeBtn\.parentNode\.insertBefore\(btn, closeBtn\)/.test(modal) && /if \(dl && dl\.url\)/.test(modal)
             && /\.kma-iframe-download \{/.test(read('client/style.css')));
         ok('휴대폰 앱에서는 시스템 브라우저로 넘겨 받는다(앱 웹뷰는 <a download> 를 처리하지 않는다) · 그 밖에는 내려받기', /cap\.isNativePlatform\(\)/.test(modal) && /Browser\.open\(\{ url: abs \}\)/.test(modal) && /a\.download = name \|\| ''/.test(modal));
         ok('📋 해역별 통보문: 받아 둔 원문(없으면 기상청 원문 주소)을 버튼에 넘긴다 · 뒤로가기 감싸기가 셋째 인자를 그대로 넘긴다', /var dlUrl = b\.downloadUrl \|\| b\.pdfUrl;/.test(client) && /openKmaIframeModal\(url, modalTitle, dlUrl \? \{ download:/.test(client)

@@ -17,8 +17,6 @@
  * - ocean_overlay.js → 캔버스 오버레이
  * - ocean_timeline.js → 타임라인 슬라이더
  * - js/settings.js → 히든 탭 진입 메커니즘
- * - 나를 쓰는 곳: js/pc-layout/pc_layout.js(window.getOceanMap — ＋−) · js/pc-layout/pc_alert_map.js(window.oceanCreateKhoaLayer — 배경지도)
- *   지도 클릭의 「시트 열림 가드」는 body.pc-mode(PC 화면)일 때 건너뛴다
  * ============================================================================
  */
 
@@ -462,7 +460,7 @@
                 return new ol.style.Style({
                     text: new ol.style.Text({
                         text: feature.get('label'),
-                        font: '11px sans-serif',
+                        font: window.MapFont ? window.MapFont.font('11px sans-serif') : '11px sans-serif',   // 설정 「글자 크기」(js/shared/ui/map_font.js)
                         fill: new ol.style.Fill({ color: 'rgba(255,255,255,0.55)' }),
                         // 검은 외곽선을 두텁게 깔아서 어떤 베이스맵 위에서도 가독성 확보
                         stroke: new ol.style.Stroke({ color: 'rgba(0,0,0,0.55)', width: 2 })
@@ -1155,6 +1153,14 @@
             if (hit) return;
         }
 
+        // 조석 지점·구역 클릭 (「조석」 스위치가 켜졌을 때만 — 꺼져 있으면 항상 false)
+        // 기상부이 다음 — 구역 면이 넓어 부이를 가리지 않게(독립 검토 2026-12-05)
+        // 지점 → 그 지점 바텀시트 / 구역 → 그 구역으로 확대. [연계] js/ocean-map/layers/tide_points_layer.js
+        if (window.TidePoints && typeof window.TidePoints.tryHandleMapClick === 'function') {
+            const hit = window.TidePoints.tryHandleMapClick(oceanMap, evt);
+            if (hit) return;
+        }
+
         // 마커 클릭 확인
         if (window.handleOceanMarkerClick) {
             const hit = window.handleOceanMarkerClick(oceanMap, evt);
@@ -1267,8 +1273,7 @@
         // showOceanBottomSheet 진입에도 동일 가드 있음 — 여기서는 빠른 early-return.
         const _sheetEl = document.getElementById('ocean-bottom-sheet');
         if (_sheetEl && _sheetEl.style.display !== 'none' &&
-            _sheetEl.classList.contains('open') &&
-            !document.body.classList.contains('pc-mode')) {      // [PC 화면] 지도가 가려지지 않으므로 다른 지점을 누르면 바뀐다(js/pc-layout/pc_layout.js)
+            _sheetEl.classList.contains('open')) {
             return;
         }
 
@@ -1478,8 +1483,8 @@
                             }),
                             text: new ol.style.Text({
                                 text: label,
-                                offsetY: -22,
-                                font: 'bold 12px sans-serif',
+                                offsetY: -22 * (window.MapFont ? window.MapFont.scale() : 1),
+                                font: window.MapFont ? window.MapFont.font('bold 12px sans-serif') : 'bold 12px sans-serif',   // 설정 「글자 크기」 — 마커를 만들 때의 크기
                                 fill: new ol.style.Fill({ color: '#ffffff' }),
                                 backgroundFill: new ol.style.Fill({ color: 'rgba(255,68,68,0.85)' }),
                                 padding: [2, 6, 2, 6],
@@ -1552,9 +1557,10 @@
             + '<div style="position:absolute; top:30%; left:30%; width:40%; height:40%;'
             +   ' background:#007bff; border-radius:50%;"></div>'
             // 6) "내 위치" 라벨 (상단에 말풍선처럼)
-            + '<div style="position:absolute; top:-26px; left:50%;'
+            //    글자·높이는 설정 「글자 크기」를 따른다(--map-font-scale — js/shared/ui/map_font.js)
+            + '<div style="position:absolute; top:calc(-26px * var(--map-font-scale, 1)); left:50%;'
             +   ' transform:translateX(-50%); background:rgba(10,25,41,0.85);'
-            +   ' color:#fff; padding:3px 8px; border-radius:5px; font-size:11px;'
+            +   ' color:#fff; padding:3px 8px; border-radius:5px; font-size:calc(11px * var(--map-font-scale, 1));'
             +   ' white-space:nowrap; font-weight:600;'
             +   ' border:1px solid rgba(255,255,255,0.2);'
             +   ' box-shadow:0 2px 8px rgba(0,0,0,0.4);">내 위치</div>';

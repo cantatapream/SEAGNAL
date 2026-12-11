@@ -28,11 +28,11 @@
 
 // 카테고리별 이모지 매핑
 const MARINE_FORECAST_EMOJI = {
-    '강풍': '💨',
-    '해상': '🌅',
-    '너울': '🌊',
-    '바다안개': '🌫️',
-    '바다 안개': '🌫️'
+    '강풍': '<i class="fa-solid fa-wind" aria-hidden="true"></i>',
+    '해상': '<i class="fa-solid fa-sailboat" aria-hidden="true"></i>',
+    '너울': '<i class="fa-solid fa-house-tsunami" aria-hidden="true"></i>',
+    '바다안개': '<i class="fa-solid fa-smog" aria-hidden="true"></i>',
+    '바다 안개': '<i class="fa-solid fa-smog" aria-hidden="true"></i>'
 };
 
 // 카테고리 표시 순서
@@ -87,7 +87,7 @@ function openOnlyMarineForecastSub(section) {
 function renderCategoryHtml(categoryKey, text) {
     if (!text) return '';
 
-    const emoji = MARINE_FORECAST_EMOJI[categoryKey] || '📋';
+    const emoji = MARINE_FORECAST_EMOJI[categoryKey] || '<i class="fa-solid fa-clipboard-list" aria-hidden="true"></i>';
     const displayName = categoryKey === '바다 안개' ? '바다안개' : categoryKey;
 
     let mainText = '';
@@ -620,7 +620,7 @@ function openOfficeSettingsPanel() {
     var title = document.createElement('span');
     title.id = 'office-settings-title';
     title.className = 'office-settings-title';
-    title.textContent = '📋 지방청 표시 설정';
+    title.innerHTML = '<i class="fa-solid fa-gear" aria-hidden="true"></i> 지방청 표시 설정';
     var x = document.createElement('button');
     x.type = 'button';
     x.className = 'office-settings-x';
@@ -838,7 +838,7 @@ function setRegionalHeader(item) {
     btn.type = 'button';
     btn.className = 'regional-forecast-doc';
     btn.title = '기상청 원문 보기(그림 포함)';
-    btn.textContent = '📋';
+    btn.innerHTML = '<i class="fa-solid fa-file-lines" aria-hidden="true"></i>';
     // 칸 접힘·펼침(머리 onclick)으로 번지지 않게 막는다
     btn.addEventListener('click', (e) => {
         e.stopPropagation();
@@ -908,7 +908,7 @@ function renderRegionalForecast(data) {
     //   둘 다 있을 때만 가운데 분리선(|) 출력.
     if (hasTemp) {
         html += `<div class="regional-forecast-temp">`;
-        html += `<span class="regional-forecast-temp-icon">🌡️</span>`;
+        html += `<span class="regional-forecast-temp-icon"><i class="fa-solid fa-temperature-half" aria-hidden="true"></i></span>`;
         html += `<span class="regional-forecast-temp-label">기온</span>`;
         html += `<div class="regional-forecast-temp-grid">`;
         if (lowText) {
@@ -946,7 +946,7 @@ function renderRegionalForecast(data) {
     const fullOpen = fold && foldState === 'full';
     if (fold) {
         html += `<button type="button" class="regional-forecast-full-btn${fullOpen ? ' open' : ''}" data-full-office="${escapeHtml(item.officeCode || '')}" aria-expanded="${fullOpen ? 'true' : 'false'}">`;
-        html += `<span>📄 ${escapeHtml(item.officeName || '')} 단기 전망 전문 <span class="rf-full-verb">${fullOpen ? '접기' : '보기'}</span></span><i class="fa-solid fa-chevron-down"></i></button>`;
+        html += `<span><i class="fa-solid fa-file-lines" aria-hidden="true"></i> ${escapeHtml(item.officeName || '')} 단기 전망 전문 <span class="rf-full-verb">${fullOpen ? '접기' : '보기'}</span></span><i class="fa-solid fa-chevron-down"></i></button>`;
     }
 
     // [종합 전망 본문]
@@ -1059,7 +1059,7 @@ function seaSummaryHtml(s, open) {
     if (!s || !s.state) return '';
     // 머리 = 아코디언(2026-11-19 사용자 「"AI 해상 기상 요약" 부분 헤더는 아코디언으로」) — 누르면 아래 .rf-sea-body 를 접고 편다(bindRegionalFold)
     const isOpen = open !== false;
-    const head = (title, note) => `<div class="rf-sea-ttl" role="button" tabindex="0" aria-expanded="${isOpen ? 'true' : 'false'}"><span>🌊 ${title}</span>${note ? `<span class="rf-sea-by">${note}</span>` : ''}<i class="fa-solid fa-chevron-down rf-sea-icon" aria-hidden="true"></i></div>`;
+    const head = (title, note) => `<div class="rf-sea-ttl" role="button" tabindex="0" aria-expanded="${isOpen ? 'true' : 'false'}"><span><i class="fa-solid fa-water" aria-hidden="true"></i> ${title}</span>${note ? `<span class="rf-sea-by">${note}</span>` : ''}<i class="fa-solid fa-chevron-down rf-sea-icon" aria-hidden="true"></i></div>`;
     const box = (cls, inner) => `<div class="regional-forecast-sea${cls}${isOpen ? '' : ' rf-sea-closed'}">${head('AI 해상 기상 요약')}<div class="rf-sea-body">${inner}</div></div>`;
     if (s.state === 'none') return box(' off', '<div class="rf-sea-none">해상 기상 내용이 포함되어 있지 않습니다.</div>');
     // 요약을 만들지 못한 때(raw)는 상자를 그리지 않는다 — 사용자 2026-11-19 오후: 「요약을 만들지 못한 경우는 아예 상자를 표시하지 말자.」
@@ -1082,29 +1082,54 @@ function seaSummaryHtml(s, open) {
     return html ? box('', html) : '';
 }
 
+let _regionalLastText = null;   // 마지막으로 그린 응답 글 — 자동 새로 받기에서 바뀐 것이 없으면 다시 그리지 않는다(펼침·스크롤이 흔들리지 않게)
+let _regionalLastAt = 0;        // 마지막으로 받으러 간 시각(ms)
+
 /**
- * 종합 예보 데이터 로드
+ * 「지방기상청 단기 전망」 자료를 받아 그린다.
+ * 예: loadRegionalForecast() — 처음·지방청을 바꿀 때(늘 다시 그림) · loadRegionalForecast({ quiet:true }) — 자동 새로 받기(바뀐 것이 없으면 그대로, 실패해도 지금 화면을 지우지 않음)
+ * @param {{quiet?:boolean}} [opts]
+ * [연계] ← DOMContentLoaded · 지방청 고르기([완료]) · settings.js · onboarding/zone_setup.js · refreshRegionalIfStale(이 파일) / → GET /api/regional-forecast · renderRegionalForecast
  */
-async function loadRegionalForecast() {
+async function loadRegionalForecast(opts) {
+    const quiet = !!(opts && opts.quiet);
     // 관심 기상청이 없으면 받을 것도 없다 — 안내 칸만 바로 그린다
     if (getRelevantOfficeCodes().length === 0) {
         renderRegionalForecast(null);
         return;
     }
+    _regionalLastAt = Date.now();
     try {
         // [캐시] 서버 Cache-Control: max-age=600 (10분) — 하루 3회 수집 데이터라 10분 캐시 안전.
         const response = await fetch('/api/regional-forecast');
         if (!response.ok) {
-            renderRegionalForecast(null);
+            if (!quiet) renderRegionalForecast(null);
             return;
         }
-        const data = await response.json();
+        const text = await response.text();
+        if (quiet && text === _regionalLastText) return;
+        const data = JSON.parse(text);
+        _regionalLastText = text;
         renderRegionalForecast(data);
     } catch (e) {
         console.error('[RegionalForecast] 로드 오류:', e);
-        renderRegionalForecast(null);
+        if (!quiet) renderRegionalForecast(null);
     }
 }
+
+// [자동 새로 받기 — 2026-12-04 사용자 「새로 고침을 자동으로 하면되는거아니야?」]
+//   앱을 다시 화면에 띄울 때와 열어 둔 동안 10분마다 단기 전망을 다시 받는다.
+//   없으면: 처음 열 때만 받아, 앱을 켜 둔 채 새 날씨해설이 나오면 화면은 앞 날씨해설(글·📋)을 들고 있고, 서버는 새 것이 나오는 순간 앞 원문을 지워
+//   📋·「PDF」가 「원문이 없습니다」·「페이지를 찾을 수 없음」이 된다(실제 12-04 제주 제12-7호 — 16:30 제12-8호가 나온 뒤).
+const REGIONAL_REFRESH_MS = 10 * 60e3;
+/** 화면이 보이고 마지막으로 받은 지 1분이 지났으면 조용히 다시 받는다. [연계] ← visibilitychange · setInterval(이 파일) */
+function refreshRegionalIfStale() {
+    if (document.visibilityState !== 'visible') return;
+    if (Date.now() - _regionalLastAt < 60e3) return;
+    loadRegionalForecast({ quiet: true });
+}
+document.addEventListener('visibilitychange', refreshRegionalIfStale);
+setInterval(refreshRegionalIfStale, REGIONAL_REFRESH_MS);
 
 // DOM 로드 후 데이터 불러오기
 document.addEventListener('DOMContentLoaded', function () {

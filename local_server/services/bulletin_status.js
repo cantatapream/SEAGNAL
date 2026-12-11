@@ -53,6 +53,8 @@ const pad = (n) => String(n).padStart(2, '0');
 /** '2026-11-15 16:00:00.0' → '2026년 11월 15일 16시 00분' (MMIS 나무의 tmFc 꼴) */
 const korTime = (s) => { const m = String(s || '').match(/^(\d{4})-(\d{2})-(\d{2})\s+(\d{2}):(\d{2})/); return m ? `${m[1]}년 ${m[2]}월 ${m[3]}일 ${m[4]}시 ${m[5]}분` : ''; };
 const parentOf = (x) => (PARENTS.has(x) ? x : [...PARENTS].find((p) => childrenOf(p).includes(x)));
+/** 시각(ms) → '2026년 11월 15일 16시 00분'(KST — 통보문 발효·해제 시각과 같은 꼴). 예: msKor(Date.parse('2026-11-15T16:00:00+09:00')) → '2026년 11월 15일 16시 00분' [연계] ← computeFormal(관리자 결정) · services/bulletin_admin_decide */
+const msKor = (ms) => korTime(new Date(ms + 9 * 3600e3).toISOString().replace('T', ' '));
 
 /** 같은 호는 마지막 판만(호 번호는 해마다 다시 시작 — 연도를 붙인다), 입력시각 순. */
 function latest(list) {
@@ -99,23 +101,87 @@ function yebiReleaseUnits(r) {
  * @returns {{state: Map<string, {type, level, tmFc, tmEf, efMs, clr, ho, inMs}>, yebiRelease: Array<{ms, units:Set}>, ended: Map<string, number>, dropped: Map<string, {ms:number, type:string}>}}  inMs = 그 상태를 만든 통보문 입력시각(AI 덧씌움의 「새 것이 이긴다」 기준)
  * [연계] ← compute(이 파일)
  */
-function computeFormal(list, nowMs = Infinity) {
+function computeFormal(list, nowMs = Infinity, decs = [], office = '') {
     const state = new Map(), yebiRelease = [];
     // ended: 단위 → 해제로 끝난 마지막 정식 특보를 낸 통보문 시각. 그 특보보다 먼저 나온 예비 목록은 그 특보로 넘어간 「옛 예비」라, 특보가 해제된 뒤 다시 예비로 보이면 안 된다.
     //   전수조사 2026-11-18: 실자료에서 부모 3번(창 끝 시각에 해제 → 10분 대기 동안. 제주 2026-11-02 서부앞바다 18:01~18:09) ·
     //   자식 22번(부모 발표로 함께 발효됐다가 자식만 먼저 해제 — 최장 제주 2026-03-25 남부 연안바다 10:31~12:09) 되살아났다.
-    //   한 번도 발효하지 않고 빠진 것(「x 제외」 · 발효 전 해제)은 여기 넣지 않는다 — 그 예비는 특보로 넘어간 적이 없어 그대로 남는다(대구 2026 6-3호가 나중에 따로 취소).
+    //   한 번도 발효하지 않고 빠진 것(「x 제외」 · 발효 전 해제)은 여기 넣지 않는다 — 「x 제외」의 예비는 특보로 넘어간 적이 없어 그대로 남는다(대구 2026 6-3호가 나중에 따로 취소). 발효 전 해제는 아래 dropped 가 다룬다.
     const ended = new Map(), end = (u, z) => ended.set(u, z.issueMs || z.inMs || 0);
     // dropped: 단위 → 발효 전에 해제(취소)된 정식 특보를 낸 통보문 시각과 종류(풍랑·태풍 — 다른 종류의 예비는 건드리지 않는다, 검토). 그 특보보다 먼저 나온 같은 종류의 예비는 그 특보가 한 번 마무리한 것이라,
-    //   **시간창이 끝난 뒤에는** 10분 대기(YEBI_WAIT_MS) 없이 바로 뺀다. 시간창이 남아 있는 동안은 종전대로 예비로 둔다(위 「한 번도 발효하지 않고 빠진 것」).
+    //   되살리지 않는다 — 시간창이 남아 있어도(2026-12-06 바꿈. 그 전에는 「시간창이 끝난 뒤에만」 뺐고 남은 동안은 예비로 뒀다).
+    //   2026-12-06 운영: 대구 제12-2호(예비 「5일 밤(18시~24시)」 경북남부앞바다) → 제12-14호(21:00 풍랑주의보 발표, 23시 발효) → 제12-16호(21:10 「풍랑주의보 해제 : 경북남부앞바다( 평수구역 )」).
+    //   평수구역이 21:12 에 예비로 되살아났다가 자정에 시간창이 끝나며 「풍랑 예비특보 취소 (평수구역만 취소)」 푸시(618명)가 나갔다 — 기상청은 21:10 뒤 아무것도 내지 않았다.
+    //   사용자: 「평수구역만 취소는 어느 근거로 발송된거니?」 「여기에는 21시 10분에 해제된다고 나왔는데 ?」 → 「진행」.
+    //   22개월 실자료에서 이렇게 되살아난 단위 24번: 21번은 통보문 없이 시간창만 끝났고(그때마다 근거 없는 「예비특보 취소」가 나갈 자리), 3번은 그 뒤 정식 특보가 따로 발표됐다(예비가 없어도 그 발표로 알린다).
+    //   기상청이 그 예비를 따로 취소한 것은 0번. 「x 제외」로 처음부터 발표에 안 들어간 자식의 예비는 이 규칙과 무관하다(발효 전 특보가 없었으니 dropped 에 안 들어간다 — 종전 그대로 남는다).
     //   2026-11-19 운영 기록: 제주 제11-49호(12:00 「제주도동부앞바다 발표, 13시」) 1분 뒤 제11-50호(「남동연안바다 해제」) —
     //   이미 끝난 예비(18일 오전 06~12시)가 12:10 까지 되살아나고 가상 푸시 「주의보→주의보 격하 발효」「예비특보 취소」가 나갔다.
     //   사용자: 「10분간 본다는 개념은 … 그 어중간한 해역을 마무리지어주는 통보문 나올때까지 대기하는개념인데, 갑자기 전 통보문을 가져온거야 ?」
     const dropped = new Map();
+    // ── 관리자 결정(services/bulletin_admin_decide) = 「결정한 시각에 들어온 통보문」처럼 차례에 끼워 넣는다 ──
+    //   사용자 2026-11-30 「관리자가 판단하여 결정한 경우 그 결정을 반영할 수 있는 기능」「해역을 선택하고 해제, 발효 등 선택할 수 있도록」 · 2026-12-01 조치는 처음부터 전부(「4-2」).
+    //   왜 여기서: 해제 시각(relMs)·다음 특보(next)·끝난 특보(ended)·발효 전 취소(dropped)는 이 함수 안에서만 다뤄진다. 계산 끝에서 칸만 바꾸면
+    //   해제가 일어나지 않거나(relMs 는 여기서만 읽는다) 이어받을 다음 특보·다가오는 예비가 함께 사라진다(설계 §10.1 — 독립 검토 2026-11-30).
+    //   「새 통보문이 이긴다」는 따로 견주지 않는다 — 결정 뒤에 들어온 통보문은 차례상 뒤에 적용되어 저절로 이긴다(규칙이 통보문끼리 하는 것과 같다).
+    const adminLog = [], D = (decs || []).filter((d) => d && d.at <= nowMs).sort((x, y) => x.at - y.at);
+    let di = 0;
+    const applyDecision = (d) => {
+        const note = (u, ok, what) => adminLog.push({ id: d.id, unit: u, action: d.action, ok, what });
+        if (d.action === '예비취소') { yebiRelease.push({ ms: d.at, units: new Set(d.units), admin: d.id }); return; }
+        if (d.action === '발효시각' || d.action === '발표취소') return;   // 이 둘은 그 특보를 낸 통보문 항목을 고쳐 읽는다(아래 patchItems) — 차례에 끼워 넣지 않는다   // 예비 해제 통보문과 같은 길(compute 의 yebiRelease) — 그보다 새 예비 목록이 다시 적으면 되살아난다
+        for (const u of d.units) {
+            { const z0 = state.get(u); if (z0 && z0.relMs && z0.relMs <= d.at) { if (z0.next) state.set(u, z0.next); else { end(u, z0); state.delete(u); } } }   // 결정 때 이미 해제 시각이 지난 상태는 끝난 것(통보문 항목과 같은 걸음)
+            const z = state.get(u);
+            if (!z) { note(u, false, '그 구역에 특보가 없다'); continue; }
+            const mk = (label) => ({ rpt: '6', office, ho: '관리자 결정', inMs: d.at, act: `${z.type}${z.level} ${label}` });
+            if (d.action === '해제') {
+                const t = d.timeMs || d.at;   // 시각을 안 고르면 「지금」
+                if (z.next && z.next.efMs >= t) delete z.next;
+                if (!(z.efMs && z.efMs >= t)) { Object.assign(z, { clr: msKor(t), relMs: t, inMs: d.at, admin: d.id }); (z.trail = z.trail || []).push(mk('해제')); note(u, true, '해제 시각 ' + msKor(t)); }
+                else { dropped.set(u, { ms: z.issueMs || z.inMs || 0, type: z.type }); state.delete(u); note(u, true, '발효 전에 취소'); }
+            } else if (d.action === '해제예고') {
+                if (!d.timeText) { note(u, false, '바꿀 해제 예정 시각이 없다'); continue; }
+                Object.assign(z, { clr: d.timeText, inMs: d.at, admin: d.id }); delete z.relMs; (z.trail = z.trail || []).push(mk('해제예고 변경')); note(u, true, '해제 예정 → ' + d.timeText);
+            } else note(u, false, '모르는 조치');
+        }
+    };
+    // 발효 시각 바꾸기 · 발표 취소 = 그 특보를 낸 통보문의 항목을 고쳐 읽는다(그 통보문이 처음부터 그렇게 적은 것처럼).
+    //   결정에는 구역마다 「그 특보를 낸 통보문」(srcs[구역] = { ho, inMs } — 결정할 때 화면이 보던 발효 전 특보의 것)이 적혀 있다.
+    //   발표취소 → 그 항목에서 그 구역을 뺀다 · 발효시각 → 그 구역만 떼어 발효 시각을 바꾼 항목으로 읽는다.
+    //   왜 이렇게: 규칙은 「지금」을 기준으로 지금 특보와 다음 특보를 가른다 — 결과 칸을 나중에 고치는 방식은 통보문이 겹치거나 결정이 둘이면 앞 특보를 되살리지 못해
+    //   없는 「해제」「발표」 푸시가 나갔다(독립 검토 2026-12-01 재현 — 겹침 있는 합성 장면에서 발효시각 245건 중 70건 · 발표취소 224건 중 77건이 어긋남).
+    //   항목을 고쳐 읽으면 그 뒤는 전부 규칙이 통보문을 읽는 길 그대로다. 그 시각 전의 계산에는 결정이 넘어오지 않는다(active(ms)).
+    const P = D.filter((d) => d.action === '발효시각' || d.action === '발표취소'), patched = new Set();
+    const patchItems = (items, ho, inMs) => {
+        let its = items;
+        for (const d of P) {
+            const hit = (d.units || []).filter((u) => d.srcs && d.srcs[u] && d.srcs[u].ho === ho && d.srcs[u].inMs === inMs);
+            if (!hit.length || (d.action === '발효시각' && !d.timeMs)) continue;
+            its = its.flatMap((it) => {
+                if (it.action !== '발표' && it.action !== '변경') return [it];
+                const chosen = hit.filter((u) => it.units.has(u));
+                if (!chosen.length) return [it];
+                const rest = new Set([...it.units].filter((u) => !chosen.includes(u)));
+                const out = rest.size ? [Object.assign({}, it, { units: rest })] : [];
+                if (d.action === '발효시각') out.push(Object.assign({}, it, { units: new Set(chosen), efOver: { ms: d.timeMs, text: msKor(d.timeMs) }, adminId: d.id }));
+                //   발표 취소한 특보보다 먼저 나온 같은 종류의 예비는 되살리지 않는다 — 발효 전 해제와 같은 규칙(위 dropped). 사용자 2026-12-06 「3번 수정」
+                //   (설명한 장면: 예비 → 12시 주의보 발표(15시 발효) → 12:30 관리자 발표 취소 → 예비가 되살아나 저녁에 「예비특보 취소」 푸시가 한 번 더).
+                //   없으면: 그 근거 없는 「예비특보 취소」 푸시가 나간다. 그 발표보다 나중에 온 예비 목록이 다시 적은 예비는 그대로 보인다.
+                if (d.action === '발표취소') for (const u of chosen) dropped.set(u, { ms: inMs, type: it.type });
+                for (const u of chosen) { patched.add(d.id + '|' + u); adminLog.push({ id: d.id, unit: u, action: d.action, ok: true, what: d.action === '발효시각' ? '발효 시각 → ' + msKor(d.timeMs) : '발표 취소' }); }
+                return out;
+            });
+        }
+        return its;
+    };
     let seeded = false;
     for (const b of latest(list)) {
         const r = b.result, items = parseItems(r.t2, []), { ef, clr } = itemTimes(r);
         const base = { tmFc: korTime(r.tmFc), ho: r.t1Title, inMs: KST(r.tmIn) };
+        //   이 통보문보다 먼저 한 결정 — 같은 시각이면 통보문 먼저(관리자는 그 통보문을 보고 결정했다).
+        //   견주는 시각 = 통보문 입력 시각과 우리가 처음 본 시각(seenMs) 중 늦은 쪽: 입력은 결정보다 앞인데 결정 뒤에야 도착한 통보문은 관리자가 못 본 것이므로 결정 뒤에 읽는다(통보문이 이긴다 — 독립 검토 2026-12-01).
+        while (di < D.length && D[di].at < Math.max(base.inMs, b.seenMs || 0)) applyDecision(D[di++]);
         // 발자취(trail) — 그 단위의 지금 특보(생애주기)에 관여한 통보문을 차례로 적어 둔다(📋 해역별 통보문 팝업, 사용자 2026-11-18 「해당 특보의 시작(발표)부터 종료까지」).
         //   발표 = 새 발자취(앞 특보가 해제 통보문을 받은 뒤의 발표도 새 특보) · 발효 중 특보 위의 발표·변경 = 같은 발자취에 잇는다 · 해제·연장 = 덧붙인다.
         //   첫 통보문의 발효 중 칸으로 시작한 특보는 앞부분(발표)을 모른다(cut).
@@ -136,8 +202,8 @@ function computeFormal(list, nowMs = Infinity) {
             }
             seeded = true;
         }
-        for (const it of items) {
-            const t = ef[it.n] || {}, c = clr[it.n];
+        for (const it of patchItems(items, r.t1Title, base.inMs)) {
+            const t = it.efOver || ef[it.n] || {}, c = clr[it.n];
             for (const u of it.units) {
                 // 이 통보문이 들어올 때 이미 해제 시각이 지난 상태는 끝난 것 — 다음 특보(next)가 기다리면 그것이 이어받고, 없으면 지운다.
                 //   2026-11-18 실자료: 대전 2025 12-12 01:00 에 해제된 당진평수구역이 12-14 00:04 부모 재발표(12-23호) 때 「지금 발효 중」으로 잡혀,
@@ -162,7 +228,7 @@ function computeFormal(list, nowMs = Infinity) {
                     else { if (z && !t.ms) end(u, z); else if (z) dropped.set(u, { ms: z.issueMs || z.inMs || 0, type: z.type }); state.delete(u); }   // 해제 시각을 못 읽은 해제 = 바로 끝(발효 전 해제는 ended 에 넣지 않는다 — dropped 에 적어 둔다)
                 }
                 else if (it.action === '발표' || it.action === '변경') {
-                    const nx = Object.assign({ type: it.type, level: it.level, tmEf: t.text || '', efMs: t.ms || 0, clr: c || '', issueMs: base.inMs }, base), cur = state.get(u);   // issueMs = 이 특보를 낸 통보문(해제예고만 바뀌어도 그대로) — 다가오는 예비가 이 특보보다 새것인지 볼 때
+                    const nx = Object.assign({ type: it.type, level: it.level, tmEf: t.text || '', efMs: t.ms || 0, clr: c || '', issueMs: base.inMs }, base, it.adminId ? { admin: it.adminId } : {}), cur = state.get(u);   // issueMs = 이 특보를 낸 통보문(해제예고만 바뀌어도 그대로) — 다가오는 예비가 이 특보보다 새것인지 볼 때
                     // 지금 발효 중인 특보가 있는데 새 특보의 발효 시각이 아직이면 지금 것을 두고 다음 것(next)으로 — 앱(MMIS)이 current·upcoming 을 함께 드는 것과 같다.
                     //   적대검증 2026-11-16: 주의보→경보 「변경」(발효 10:00)을 09:02 부터 「발표(발효 전)」으로만 들어 지금 주의보가 사라지고 「📢 경보 발표」로 나갔다 — 앱은 「격상 발표」(실제 954 단위).
                     // 발자취: 해제 통보문을 받은 특보 뒤의 발표 = 새 특보(새 발자취), 그 밖에는 지금 특보에 잇는다(같은 배열 — 다음(next)으로 기다리는 동안에도 지금 특보 쪽에서 보인다)
@@ -182,8 +248,10 @@ function computeFormal(list, nowMs = Infinity) {
         if (yr.size) yebiRelease.push({ ms: KST(r.tmIn), units: yr });
     }
     // 해제 시각이 된 것만 지운다 — 그 사이 같은 단위에 새 특보가 발표돼 다음(next)으로 기다리고 있었으면 그것이 이어받는다(해제 뒤 재발표)
+    while (di < D.length) applyDecision(D[di++]);   // 마지막 통보문 뒤에 한 결정
+    for (const d of P) for (const u of d.units || []) if (!patched.has(d.id + '|' + u)) adminLog.push({ id: d.id, unit: u, action: d.action, ok: false, what: d.srcs && d.srcs[u] ? '그 특보를 낸 통보문을 찾지 못했다(보관 기간이 지났거나 통보문이 바뀜)' : '발효 전인 특보가 없다' });
     for (const [u, z] of state) if (z.relMs && z.relMs <= nowMs) { if (z.next) state.set(u, z.next); else { end(u, z); state.delete(u); } }
-    return { state, yebiRelease, ended, dropped };
+    return { state, yebiRelease, ended, dropped, adminLog };
 }
 
 /**
@@ -193,7 +261,7 @@ function computeFormal(list, nowMs = Infinity) {
 function parseYebiList(text, tmFc) {
     const out = []; let kind = null;
     const y0 = +String(tmFc).slice(0, 4), m0 = +String(tmFc).slice(5, 7);
-    for (const l of lines(text)) {
+    for (const l of lines(require('../config/zone_split').innerText(text))) {   // 예비 목록도 새 이름 「전남광주…」를 내부 이름으로 읽는다
         const h = l.match(/^\(\d+\)\s*(\S+)\s*예비특보/); if (h) { kind = h[1]; continue; }
         const m = l.match(/^[oOㅇ]\s*(\d+)월\s*(\d+)일\s*([^(]*)\((\d+)시~(\d+)시\)\s*:\s*(.+)$/);
         if (!m || !(kind === '풍랑' || kind === '태풍')) continue;
@@ -215,12 +283,13 @@ function parseYebiList(text, tmFc) {
  *   zones: 단위(부모·자식) → 상태(정식이 예비보다 앞선다 — 정식 중인 해역의 예비는 그 정식의 upYebi(다가오는 특보)) · waiting: 시간창이 끝나 10분 기다리는 예비 단위 · aiApplied: 실제로 덧씌운 AI 후보
  * [연계] ← run(이 파일) · bulletin_compare · test_bulletin_status
  */
-function compute(bulletins, nowMs, cands = []) {
+function compute(bulletins, nowMs, cands = [], decisions = []) {
     const byOffice = {};
     for (const b of bulletins) if (b && b.result) (byOffice[b.office] = byOffice[b.office] || { w: [], y: [] })[b.rpt === '7' ? 'y' : 'w'].push(b);
-    const zones = {}, waiting = [], ys = [], endedAll = new Map();
+    const zones = {}, waiting = [], ys = [], endedAll = new Map(), adminApplied = [];
     for (const [office, { w, y }] of Object.entries(byOffice)) {
-        const { state, yebiRelease, ended, dropped } = computeFormal(w, nowMs);
+        const { state, yebiRelease, ended, dropped, adminLog } = computeFormal(w, nowMs, (decisions || []).filter((d) => d && d.office === office), office);
+        adminApplied.push(...adminLog);
         for (const [u, s] of state) zones[u] = Object.assign({ parent: parentOf(u), kind: 'formal' }, s);
         // 발자취용: 이 관서의 예비 목록 전부(두 줄기 각각 같은 호는 마지막 판) · 끝난 특보 시각
         for (const kid of [false, true]) for (const b of latest(y.filter((x) => (x.result.wrnFc === '02') === kid))) ys.push({ kid, ref: { rpt: '7', office, ho: b.result.t1Title, inMs: KST(b.result.tmIn) }, list: parseYebiList(b.result.t4, b.result.tmFc) });
@@ -239,15 +308,19 @@ function compute(bulletins, nowMs, cands = []) {
             : listR.concat(listK.filter((e) => { const p = zones[parentOf(e.unit)]; return p && p.kind === 'formal' && !listR.some((x) => x.unit === e.unit); }));
         const wins = {}; for (const e of ylist) wins[e.unit] = (wins[e.unit] || 0) + 1;   // 단위별 남은 시간창 수 — AI 예비취소가 다른 시간창까지 지우지 않게
         for (const e of ylist) {
-            if (yebiRelease.some((x) => x.ms >= e.tY && x.units.has(e.unit))) continue;   // 예비 해제 통보문(그 목록보다 나중)
+            { const rel = yebiRelease.find((x) => x.ms >= e.tY && x.units.has(e.unit));   // 예비 해제 통보문(그 목록보다 나중) · 관리자의 예비특보 취소도 같은 길(admin = 결정 id)
+              if (rel) { if (rel.admin && !adminApplied.some((x) => x.id === rel.admin && x.unit === e.unit)) adminApplied.push({ id: rel.admin, unit: e.unit, action: '예비취소', ok: true, what: '예비 뺌' }); continue; } }
             const z0 = zones[e.unit], tY = e.tY;
             if (!z0 && ended.has(e.unit) && tY <= ended.get(e.unit)) continue;   // 이미 끝난 정식 특보로 넘어갔던 옛 예비 — 되살리지 않는다(위 ended)
-            if (!z0 && dropped.has(e.unit) && dropped.get(e.unit).type === e.type && tY <= dropped.get(e.unit).ms && e.end <= nowMs) continue;   // 발효 전에 취소된 특보가 한 번 마무리한 옛 예비 — 시간창이 끝났으면 10분 대기 없이 뺀다(위 dropped)
+            if (!z0 && dropped.has(e.unit) && dropped.get(e.unit).type === e.type && tY <= dropped.get(e.unit).ms) continue;   // 발효 전에 해제(취소)된 특보가 한 번 마무리한 옛 예비 — 시간창이 남아 있어도 되살리지 않는다(위 dropped · 2026-12-06)
             if (z0) {
                 // 정식 특보가 발효 중인 해역의 예비 = 「다가오는 특보」(upYebi — 앱 MMIS 의 current·upcoming 공존과 같다). 정식이 해제되면 이 예비가 이어받는다(정식이 지워진 계산에선 아래 일반 예비로).
                 //   사용자 확정 2026-11-17 「풍랑주의보 발효 중인경우 같은 해역에 예비 특보가 나오는 경우 다가오는 특보로」 — 종전엔 버렸다(실측 155건 전부).
                 //   다음 정식 특보(next)가 이미 기다리면 그쪽이 다가오는 칸을 쓴다. 시간창이 여럿이면 가장 이른 것.
                 //   단, 그 예비 목록이 이 정식 특보보다 나중에 나왔을 때만 — 먼저 나온 목록의 예비는 이 정식 특보로 넘어간 것(실측: 종전 규칙대로면 1,441건이 더 있음)
+                //   발표 취소(관리자)로 다음 특보만 빠지고 앞 특보가 남은 구역: 취소한 특보보다 먼저 나온 예비는 그 특보가 한 번 마무리한 것 — 다가오는 칸으로도 되살리지 않는다(2026-12-06).
+                //   (dropped 와 정식 특보가 함께 있는 것은 이 경우뿐이다 — 발효 전 해제는 그 구역의 상태를 지우고, 그 뒤 새로 발표된 특보는 dropped 시각보다 늦어 아래 tY 조건이 먼저 거른다.)
+                if (dropped.has(e.unit) && dropped.get(e.unit).type === e.type && tY <= dropped.get(e.unit).ms) continue;
                 if (z0.kind === 'formal' && !z0.next && !z0.upYebi && tY > (z0.issueMs || z0.inMs || 0)) z0.upYebi = { type: e.type, level: '예비', tmFc: korTime(e.src.tmFc), tmEf: e.tmEf, ho: e.src.t1Title, inMs: tY, endMs: e.end, yebiWins: wins[e.unit] };
                 continue;
             }
@@ -260,7 +333,9 @@ function compute(bulletins, nowMs, cands = []) {
     //   (적대검증 2026-11-18: 처음엔 AI 가 해제 예고를 바꾼 통보문을 「참고사항 — …」 줄로 넣었다 — AI 가 지어낸 제목이 모든 사용자에게 나가는 길이었다).
     const aiApplied = applyAi(zones, cands);
     fillParents(zones);
-    return { zones, tree: toTree(zones), waiting: waiting.filter((u) => zones[u]), aiApplied, trails };
+    //   예비취소 결정인데 뺄 예비가 없던 구역(이미 끝났거나 더 새 목록이 다시 적음)도 적어 둔다 — 관리자 화면이 「걸리지 않음」을 보인다
+    for (const d of decisions || []) if (d && d.action === '예비취소' && d.at <= nowMs) for (const u of d.units || []) if (!adminApplied.some((x) => x.id === d.id && x.unit === u)) adminApplied.push({ id: d.id, unit: u, action: '예비취소', ok: false, what: '뺄 예비특보가 없다(끝났거나 더 새 예비 목록이 다시 적음)' });
+    return { zones, tree: toTree(zones, nowMs), waiting: waiting.filter((u) => zones[u]), aiApplied, adminApplied, trails };
 }
 
 /**
@@ -365,12 +440,21 @@ function applyAi(zones, cands) {
  * 단위별 상태 → /api/weather-alerts 와 같은 나무(marine_warning_crawler._buildZoneTreeFromSnapshot 재사용), 출처 표시만 'BULLETIN'.
  * [연계] ← compute(이 파일) / → marine_warning_crawler._buildZoneTreeFromSnapshot
  */
-function toTree(zones) {
+function toTree(zones, nowMs) {
     const info = (z) => ({ wrnTp: z.type, wrnTpNm: z.type, wrnLvlNm: z.level, tmFc: z.tmFc, tmEf: z.tmEf, tmYn: '', clrNtcTm: z.clr || '' });
+    // 발표됐지만 아직 발효 전(정식 특보인데 발효 시각이 아직) = MMIS 나무와 같게 「등급 예비 + 정확한 발효 시각」으로, 부모는 다가오는 칸(upcoming)에 둔다(2026-11-30 통보문 기준 전환).
+    //   없으면: 발효 전 특보가 「지금 발효 중」 칸(current)에 주의보로 들어가, 발효 중만 세는 곳(services/sea_warning_history.extract · 위치기반 경보 'active')이 아직 발효하지 않은 특보를 발효 중으로 읽는다.
+    //   nowMs 를 안 주면 종전대로(가르지 않는다).
+    const pend = (z) => nowMs != null && z.kind === 'formal' && z.efMs > nowMs;
+    const blk = (z) => (pend(z) ? Object.assign(info(z), { wrnLvlNm: '예비' }) : info(z));
     const parents = new Map(), upcomings = new Map(), children = new Map();
     for (const [u, z] of Object.entries(zones)) {
-        if (PARENTS.has(u)) { (z.kind === 'yebi' ? upcomings : parents).set(u, info(z)); const up = z.next || z.upYebi; if (up) upcomings.set(u, info(up)); }   // 발효 중 + 다가오는 특보(다음 정식 또는 예비) = MMIS current·upcoming
-        else if (z.parent) { if (!children.has(z.parent)) children.set(z.parent, new Map()); children.get(z.parent).set(u, info(z)); }
+        if (PARENTS.has(u)) {
+            const isUp = z.kind === 'yebi' || pend(z);
+            (isUp ? upcomings : parents).set(u, blk(z));
+            const up = z.next || z.upYebi; if (up && !isUp) upcomings.set(u, info(up));   // 발효 중 + 다가오는 특보(다음 정식 또는 예비) = MMIS current·upcoming
+        }
+        else if (z.parent) { if (!children.has(z.parent)) children.set(z.parent, new Map()); children.get(z.parent).set(u, blk(z)); }
     }
     const tree = require('../marine_warning_crawler')._buildZoneTreeFromSnapshot({ parents, upcomings, children });
     (function mark(o) { if (!o || typeof o !== 'object') return; if (o.source === 'MARINE_MMIS') o.source = 'BULLETIN'; for (const v of Object.values(o)) mark(v); })(tree);
@@ -386,13 +470,15 @@ function toTree(zones) {
  * @returns {{updatedAt:string, zones:object, current:object, waiting:string[], bulletins:number, aiApplied:Array}}
  * [연계] ← scheduler.js / → data/bulletin_status.json
  */
-function run({ watch = require('./bulletin_watch'), ai = require('./bulletin_ai_live'), now = () => Date.now(), file = FILE } = {}) {
+function run({ watch = require('./bulletin_watch'), ai = require('./bulletin_ai_live'), decide = require('./bulletin_admin_decide'), now = () => Date.now(), file = FILE } = {}) {
     const list = watch.bulletins();
     let cands = [];
     try { cands = ai.enabled === false ? [] : ai.candidates(); } catch (e) { console.warn('[통보문 기준] AI 후보를 못 읽어 규칙만:', e && e.message); }
-    const r = compute(list, now(), cands);
+    //   관리자 결정 — 못 읽으면 던진다(「결정 없음」으로 계산하지 않는다: 모든 결정이 한꺼번에 풀리며 반대 푸시가 쏟아진다 — 설계 §10.3). 던지면 이 회차 계산이 없고 10분 뒤 화면이 잠긴다.
+    const t = now();   // 한 번만 읽는다 — 계산·결정 거르기·저장 시각이 같은 순간이어야 켠 첫 회차의 「다시 읽어 맞추기」가 결정을 맞게 가른다(독립 검토 2026-12-01)
+    const r = compute(list, t, cands, decide.active(t));
     // listsOkMs = 관찰기가 목록 16개(8개 관서 × 특보·예비)를 마지막으로 다 받은 시각 — 📋 팝업이 「통보문이 최신인가」를 볼 때 쓴다(zoneBulletins)
-    const out = { updatedAt: new Date(now()).toISOString(), bulletins: list.length, zones: r.zones, waiting: r.waiting, current: r.tree, aiApplied: r.aiApplied, trails: r.trails, listsOkMs: watch.listsOkMs ? watch.listsOkMs() : 0 };
+    const out = { updatedAt: new Date(t).toISOString(), bulletins: list.length, zones: r.zones, waiting: r.waiting, current: r.tree, aiApplied: r.aiApplied, adminApplied: r.adminApplied, trails: r.trails, listsOkMs: watch.listsOkMs ? watch.listsOkMs() : 0 };
     fs.mkdirSync(path.dirname(file), { recursive: true });
     fs.writeFileSync(file + '.tmp', JSON.stringify(out)); fs.renameSync(file + '.tmp', file);
     return out;
@@ -472,4 +558,17 @@ async function keepLivePdf(items, exists) {
     return items;
 }
 
-module.exports = { compute, applyAi, fillParents, run, read, toTree, zoneBulletins, keepLivePdf, parseYebiList, itemTimes, yebiReleaseUnits, korTime, YEBI_WAIT_MS, STALE_MS };
+/**
+ * 통보문 자료가 지금 믿을 만한가 — 목록을 마지막으로 다 받은 지 STALE_MS(10분) 안이고, 끊긴 동안을 보충하는 중이 아니다.
+ * 예: listsFresh() → true  ·  (로그인이 12분째 안 됨) → false
+ * @param {number} [nowMs]  @param {{file?: string, watch?: object}} [o] 검사용 바꿔 끼우기
+ * @returns {boolean}
+ * [연계] ← routes/weather.js GET /api/zone-escalations(격상 가능성 카드 — 낡으면 숨김)
+ */
+function listsFresh(nowMs = Date.now(), { file = FILE, watch = require('./bulletin_watch') } = {}) {
+    const st = read(file);
+    if (!st || !(nowMs - (st.listsOkMs || 0) < STALE_MS)) return false;
+    try { return !(watch.catchingUp && watch.catchingUp()); } catch (_) { return false; }
+}
+
+module.exports = { msKor, compute, applyAi, fillParents, run, read, toTree, zoneBulletins, keepLivePdf, parseYebiList, itemTimes, yebiReleaseUnits, korTime, listsFresh, YEBI_WAIT_MS, STALE_MS };

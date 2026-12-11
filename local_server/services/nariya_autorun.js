@@ -197,7 +197,10 @@ function validateDone(body) {
     // needs_options(2026-11-18 사용자 「추천안을 버튼으로」) — 결정 필요마다 세션이 고른 답 보기 2~4개(첫 칸이 추천). needs_decision 과 같은 순서, 없으면 빈 칸.
     const needs_options = needs_decision.map((_, i) => (Array.isArray(body.needs_options) && Array.isArray(body.needs_options[i])
         ? body.needs_options[i].filter((x) => typeof x === 'string').map((x) => cleanText(x, 80)).filter((x) => x.trim()).slice(0, 4) : []));
-    return { ok: true, value: { run_id: body.run_id, outcome: body.outcome, pr_url, summary, needs_decision, needs_options, amend_ids: ids.amend_ids, fresh_ids: ids.fresh_ids, mok_ids: ids.mok_ids, deferred_amend_ids: ids.deferred_amend_ids, deferred_fresh_ids: ids.deferred_fresh_ids, deferred_mok_ids: ids.deferred_mok_ids, conflict_ids: ids.conflict_ids, deferred_conflict_ids: ids.deferred_conflict_ids, answer_ids: ids.answer_ids, deferred_answer_ids: ids.deferred_answer_ids } };
+    // base_pr(2026-12-08 §9.14 이어받기) — 이 run 이 그 위에서 일한 열린 자동 반영 PR 번호. 서버가 새 PR 이 그 PR 을 다 품었는지 GitHub 로 확인한 뒤 옛 PR 을 닫는다. 꼴이 틀리면 없는 것으로.
+    const bp = typeof body.base_pr === 'number' ? body.base_pr : typeof body.base_pr === 'string' && /^#?\d{1,7}$/.test(body.base_pr.trim()) ? Number(body.base_pr.trim().replace('#', '')) : NaN;
+    const base_pr = Number.isInteger(bp) && bp > 0 ? bp : null;
+    return { ok: true, value: { run_id: body.run_id, outcome: body.outcome, pr_url, summary, base_pr, needs_decision, needs_options, amend_ids: ids.amend_ids, fresh_ids: ids.fresh_ids, mok_ids: ids.mok_ids, deferred_amend_ids: ids.deferred_amend_ids, deferred_fresh_ids: ids.deferred_fresh_ids, deferred_mok_ids: ids.deferred_mok_ids, conflict_ids: ids.conflict_ids, deferred_conflict_ids: ids.deferred_conflict_ids, answer_ids: ids.answer_ids, deferred_answer_ids: ids.deferred_answer_ids } };
 }
 
 /**
@@ -700,13 +703,19 @@ function createAutorun({
         save();
         if (!lockValid() && s.pending && !debounce) armDebounce();
 
+        // (§9.14 — PR 을 맡기기 전에 먼저: 이 run 이 처리한 답이 「처리됨」이어야 이어받은 옛 PR 의 결정 필요를 새 PR 로 옮길 때 다시 옮기지 않는다.)
+        // 결정 필요 답 처리 결과(answer_ids — 끝낸 답, deferred_answer_ids — 답대로 할 수 없어 남긴 답)도 머지 담당에게(앱 카드에 「처리됨·보류」).
+        if (d.answer_ids.length || d.deferred_answer_ids.length) {
+            try { const mg = prMerger || require('./nariya_pr_merge').forDefault(); if (typeof mg.answersResult === 'function') mg.answersResult(d.answer_ids, d.deferred_answer_ids); }
+            catch (e) { console.error('[nariya_autorun] 답 처리 결과 넘기기 실패(완료 처리는 정상):', e && e.message); }
+        }
         // C(사용자 「C로 하자」): PR 을 냈으면 머지 담당에게 넘긴다 — 결정 필요 0건이면 검사 통과 뒤 서버가 자동 머지, 아니면 앱 머지 버튼 몫.
         //   잠금 주인(released)이었거나 3시간 만료 뒤 같은 run 의 늦은 완료일 때만 자동 머지 후보다(적대검증 C#상-2 — 아무 run_id 로 남의 PR 을 맡기지 못하게).
         let prMode = null, prWhy = null, prHow = null, prStatus = null;
         if (d.outcome === 'pr' && d.pr_url) {
             try {
                 const t = (prMerger || require('./nariya_pr_merge').forDefault()).track({ pr_url: d.pr_url, run_id: d.run_id, needs_decision: d.needs_decision, needs_options: d.needs_options, summary: d.summary },
-                    { owner: servedOf !== null && Number.isFinite(runSince), runSince });
+                    Object.assign({ owner: servedOf !== null && Number.isFinite(runSince), runSince }, d.base_pr ? { base: d.base_pr } : {}));
                 prMode = t.tracked ? t.mode : null; prWhy = t.why || null; prHow = t.how || null; prStatus = t.status || null;
                 if (!t.tracked) prWhy = t.why || 'PR 을 맡지 못함';
             } catch (e) { console.error('[nariya_autorun] PR 머지 담당에게 넘기기 실패(완료 처리는 정상):', e && e.message); prWhy = '서버가 PR 을 맡지 못함'; }
@@ -720,11 +729,6 @@ function createAutorun({
         if (cf.length || cfd.length) {
             try { const mg = prMerger || require('./nariya_pr_merge').forDefault(); if (typeof mg.conflictResult === 'function') Promise.resolve(mg.conflictResult(cf, cfd)).catch((e) => console.error('[nariya_autorun] 충돌 결과 넘기기 실패:', e && e.message)); }
             catch (e) { console.error('[nariya_autorun] 충돌 결과 넘기기 실패(완료 처리는 정상):', e && e.message); }
-        }
-        // 결정 필요 답 처리 결과(answer_ids — 끝낸 답, deferred_answer_ids — 답대로 할 수 없어 남긴 답)도 머지 담당에게(앱 카드에 「처리됨·보류」).
-        if (d.answer_ids.length || d.deferred_answer_ids.length) {
-            try { const mg = prMerger || require('./nariya_pr_merge').forDefault(); if (typeof mg.answersResult === 'function') mg.answersResult(d.answer_ids, d.deferred_answer_ids); }
-            catch (e) { console.error('[nariya_autorun] 답 처리 결과 넘기기 실패(완료 처리는 정상):', e && e.message); }
         }
         const quietNothing = released && source === 'claim' && d.outcome === 'nothing' && !workNotified && !d.needs_decision.length && !cf.length && !cfd.length && !d.answer_ids.length && !d.deferred_answer_ids.length;
         if (!quietNothing) {
@@ -786,6 +790,24 @@ function createAutorun({
      * @param {{applied?:Map<string,*>, freshCards?:Map<string,{status?:string, auto_closed?:boolean}>, mokCards?:Map<string,{status?:string, auto_resolved?:boolean}>}} [ctx] @returns {{amend:Set<string>, fresh:Set<string>, mok:Set<string>}}
      * [연계] ← routes/legal.js wiki-brief-all(applied) · GET freshness(freshCards) — 자동화 열쇠로 부를 때만
      */
+    /**
+     * 카드 id → 그 일을 실은 자동 반영 PR(아직 머지·반영 안 됨) — 관리자 화면이 카드에 「PR 머지 대기」를 붙이게(2026-12-05).
+     *   상태를 바꾸지 않는다(hiddenIds 와 달리 정리하지 않음) · 14일 지난 것은 뺀다.
+     *   없으면: 세션이 이미 처리해 PR 에 실은 카드가 머지·다음 점검 전까지 그냥 「구버전」으로 남아, 관리자는 「왜 자동으로 안 됐나」로 읽는다(12-05 사용자 질문).
+     * 예: prOf() → { fresh: Map{'adf_a' => 'https://github.com/…/pull/1618'}, mok: Map{…}, amend: Map{…} }
+     * @returns {{fresh:Map<string,string>, mok:Map<string,string>, amend:Map<string,string>}}
+     * [연계] ← routes/legal.js GET freshness · GET mok-audit(관리자 토큰으로 부를 때)
+     */
+    function prOf() {
+        const t = now(), out = { fresh: new Map(), mok: new Map(), amend: new Map() };
+        for (const f of load().inFlight) {
+            if (!(t - f.since < INFLIGHT_TTL_MS) || !f.pr_url) continue;
+            (f.fresh_ids || []).forEach((id) => out.fresh.set(id, f.pr_url));
+            (f.mok_ids || []).forEach((id) => out.mok.set(id, f.pr_url));
+            (f.amend_ids || []).forEach((id) => out.amend.set(id, f.pr_url));
+        }
+        return out;
+    }
     function hiddenIds(ctx) {
         const s = load(), t = now(), c = ctx || {};
         const before = JSON.stringify(s.inFlight);
@@ -855,7 +877,7 @@ function createAutorun({
         return adminCheck(req, res, next);
     }
 
-    return { requestRun, fire, claim, done, status, start, hiddenIds, noteServed, sweep, setHold, requireAutomation, requireAdminOrAutomation, _state: () => load() };
+    return { requestRun, fire, claim, done, status, start, hiddenIds, prOf, noteServed, sweep, setHold, requireAutomation, requireAdminOrAutomation, _state: () => load() };
 }
 
 /**
@@ -967,6 +989,7 @@ module.exports = {
     status: () => forDefault().status(),
     start: () => forDefault().start(),
     hiddenIds: (c) => forDefault().hiddenIds(c),
+    prOf: () => forDefault().prOf(),
     noteServed: (k, ids) => forDefault().noteServed(k, ids),
     sweep: (o) => forDefault().sweep(o),
     setHold: (on) => forDefault().setHold(on),

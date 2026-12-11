@@ -228,7 +228,16 @@ function getMatchedZones(userZones, targetItems, opts = {}) {
  * @returns {{ title: string, body: string }}
  */
 function generateMessage(filteredPayload) {
-    const { templateId, typeName, level, items, prevLevel, prevTypeName, showChildZones } = filteredPayload;
+    const { templateId, typeName, level, prevLevel, prevTypeName, showChildZones } = filteredPayload;
+    // [통보문 기준 2026-12-09] 딸린 구역만 바뀐 줄(childState.childOnly — services/bulletin_push 가 만든 묶음에만 있다)은
+    //   「딸린 구역 알림」을 끈 사람에게 보내지 않는다. 그런 줄만 있던 묶음이면 빈 글 → 라우트가 미발송.
+    //   없으면: 부모는 그대로인데 「ㅇ경북남부앞바다」만 적힌 「경보→주의보 격하」가 끈 사람에게 나가 부모 전체가 바뀐 것으로 읽힌다.
+    //   MMIS 기준 묶음에는 childOnly 가 없어 아래 걸러 내기가 아무 일도 하지 않는다.
+    let items = filteredPayload.items;
+    if (!showChildZones && Array.isArray(items) && items.some(it => it && it.childState && it.childState.childOnly === true)) {
+        items = items.filter(it => !(it && it.childState && it.childState.childOnly === true));
+        if (items.length === 0) return { title: '', body: '' };
+    }
 
     let genTitle = '';
     let genBody = '';
@@ -245,8 +254,22 @@ function generateMessage(filteredPayload) {
     });
     // [구역 개편2 2026-11-28] 푸시 글에 보이는 이름만 「전남…」 → 「전남광주…」(코드·구독 열쇠는 그대로 — config/zone_split.displayName)
     const shown = (zone) => ZONE_SPLIT.displayName(zone);
-    const decorateZone = (zone) => {
+    // [통보문 기준 2026-12-09] 줄마다 미리 지어 온 괄호(childState.note — services/bulletin_push.zoneNote·soloNote).
+    //   해역 이름만으로 찾으면(위 childStateByZone) 같은 부모가 한 묶음에 두 줄로 들어올 때 뒤 줄의 괄호가 앞 줄을 덮는다
+    //   (07시 「(평수구역만)」 + 09시 「(연안바다 포함·평수구역 제외)」 — 같은 「격하 발표」 묶음). 그래서 「그 줄의 시각 + 해역」으로 찾는다.
+    //   MMIS 기준 묶음에는 note 가 없어 종전대로 buildChildQualifier 가 괄호를 짓는다.
+    const slotOf = (it) => (templateId === 'ef_extend' || templateId === 'yn_extend') ? (it.oldTime || '') + '||' + (it.newTime || '')
+        : TIME_KEY_BY_EVENT[templateId] ? (it[TIME_KEY_BY_EVENT[templateId]] || '미정') : '';
+    const noteByLine = {};
+    (items || []).forEach(it => {
+        if (it && it.childState && typeof it.childState.note === 'string' && Array.isArray(it.zones)) {
+            it.zones.forEach(z => { noteByLine[slotOf(it) + '\n' + z] = it.childState.note; });
+        }
+    });
+    const decorateZone = (zone, slot) => {
         if (!showChildZones) return shown(zone);
+        const note = noteByLine[slot + '\n' + zone];
+        if (note !== undefined) return shown(zone) + note;
         const cs = childStateByZone[zone];
         if (!cs) return shown(zone);
         const qual = buildChildQualifier(zone, cs, templateId);   // 함수 선언 호이스팅
@@ -282,7 +305,7 @@ function generateMessage(filteredPayload) {
     // 그룹핑된 데이터를 메시지로 변환
     const formatGroupedMessage = (groups, timeLabel) => {
         return Object.entries(groups).map(([time, zones]) => {
-            const zStr = zones.map(decorateZone).join(', ');
+            const zStr = zones.map(z => decorateZone(z, time)).join(', ');
             const formattedTime = fmt(time);
             return `ㅇ${zStr}\n   - ${timeLabel} : ${formattedTime}`;
         }).join('\n');
@@ -313,7 +336,7 @@ function generateMessage(filteredPayload) {
         genTitle = `✅ ${fullTitle} 해제`;
         const allZones = [];
         items.forEach(i => i.zones.forEach(z => { if (!allZones.includes(z)) allZones.push(z); }));
-        genBody = `ㅇ${allZones.map(decorateZone).join(', ')}`;
+        genBody = `ㅇ${allZones.map(z => decorateZone(z, '')).join(', ')}`;
     }
     // 4. 격상 발표
     else if (templateId === 'level_upgrade_publish') {
@@ -418,7 +441,7 @@ function generateMessage(filteredPayload) {
         genTitle = `✅ ${fullTitle} 일부 해제`;
         const allZones = [];
         items.forEach(i => i.zones.forEach(z => { if (!allZones.includes(z)) allZones.push(z); }));
-        genBody = `ㅇ${allZones.map(decorateZone).join(', ')}`;
+        genBody = `ㅇ${allZones.map(z => decorateZone(z, '')).join(', ')}`;
     }
     // 12. 발효 예정시각 연장 / 13. 해제 예정시각 연장 (기존 → 변경 후 병기)
     //   같은 (기존,변경후) 쌍의 해역끼리 한 ㅇ 블록으로 묶고, 쌍이 다르면 블록을 나눔.
@@ -441,8 +464,8 @@ function generateMessage(filteredPayload) {
             if (!groups[key]) groups[key] = { oldTime: it.oldTime, newTime: it.newTime, zones: [] };
             (it.zones || []).forEach(z => { if (!groups[key].zones.includes(z)) groups[key].zones.push(z); });
         });
-        genBody = Object.values(groups).map(g => {
-            const zStr = g.zones.map(decorateZone).join(', ');
+        genBody = Object.entries(groups).map(([key, g]) => {
+            const zStr = g.zones.map(z => decorateZone(z, key)).join(', ');
             return `ㅇ${zStr}\n   - 기존 : ${fmt(g.oldTime)}\n   - 변경 후 : ${fmt(g.newTime)}`;
         }).join('\n');
     }
@@ -454,7 +477,7 @@ function generateMessage(filteredPayload) {
         genTitle = `✅ ${typeName || '특보'} 예비특보 취소`;   // typeName 누락 방어(관리자 buildAdminTitle 과 동일 폴백)
         const allZones = [];
         items.forEach(i => i.zones.forEach(z => { if (!allZones.includes(z)) allZones.push(z); }));
-        genBody = `ㅇ${allZones.map(decorateZone).join(', ')}`;
+        genBody = `ㅇ${allZones.map(z => decorateZone(z, '')).join(', ')}`;
     }
     // 14-b. 자식 단독 예비 취소 (§7.7.19) — 부모(발효중/예비 생존) 유지 + 자식 예비만 취소.
     //   제목은 부모 prelim_cancel 과 동일 문구(사용자 학습 유지), 본문 한정사 "(…만 취소)" 는
@@ -466,7 +489,21 @@ function generateMessage(filteredPayload) {
         genTitle = `✅ ${typeName || '특보'} 예비특보 취소`;
         const allZones = [];
         items.forEach(i => i.zones.forEach(z => { if (!allZones.includes(z)) allZones.push(z); }));
-        genBody = `ㅇ${allZones.map(decorateZone).join(', ')}`;
+        genBody = `ㅇ${allZones.map(z => decorateZone(z, '')).join(', ')}`;
+    }
+    // [격상 가능성 2026-12-05] 「풍랑경보·태풍특보로 변경될 가능성」 안내 — services/bulletin_escalation_push 가 만든 묶음.
+    //   사용자 확정 문구: 제목 「🔺 풍랑 경보 격상 가능성」(내용이 바뀐 안내는 뒤에 「(시점 변경)」) · 「   - 예상시점 : …」(없으면 「정보 없음」) ·
+    //   끝줄 「※ 기상청 통보문 기준 · 발효 여부와 시점은 바뀔 수 있음」(날씨해설이면 「기상청 단기 해상 전망 기준」, 태풍은 「태풍 진로에 따라 매우 유동적」).
+    //   items = [{ zones, escWhen:'12월 8일 새벽(00시~06시)'|'', escSource:'통보문'|'단기전망'|'초단기전망' }] — 한 묶음의 출처는 하나다.
+    else if (templateId === 'escalation' || templateId === 'escalation_change') {
+        const typhoon = typeName === '태풍';
+        genTitle = `🔺 ${typhoon ? '태풍 특보' : '풍랑 경보'} 격상 가능성` + (templateId === 'escalation_change' ? ' (시점 변경)' : '');
+        const byWhen = new Map();
+        (items || []).forEach((it) => { const w = String(it.escWhen || '').trim() || '정보 없음'; if (!byWhen.has(w)) byWhen.set(w, []); (it.zones || []).forEach((z) => { if (!byWhen.get(w).includes(z)) byWhen.get(w).push(z); }); });
+        const src = ((items || [])[0] || {}).escSource;
+        const from = src === '초단기전망' ? '기상청 초단기 해상 전망 기준' : src === '단기전망' ? '기상청 단기 해상 전망 기준' : '기상청 통보문 기준';
+        genBody = [...byWhen].map(([w, zs]) => `ㅇ${zs.map(shown).join(', ')}\n   - 예상시점 : ${w}`).join('\n')
+            + `\n※ ${from} · ${typhoon ? '태풍 진로에 따라 매우 유동적' : '발효 여부와 시점은 바뀔 수 있음'}`;
     }
     // Fallback
     else {

@@ -54,17 +54,25 @@ const FAR_SEA_ZONE_ID_MAP = {
     '동해중부바깥먼바다': 60,
     '서해중부안쪽먼바다': 162,
     '서해중부바깥먼바다': 149,
+    // [구역 개편2·분할 2026-12-05] 새 구역 — 새 경계(/api/warn-zones) 무게중심이 든 대해구. 옛 이름 줄은 옛 자료 호환으로 둔다.
+    '서해중부북쪽안쪽먼바다': 151,
+    '서해중부북쪽바깥먼바다': 149,
+    '서해중부남쪽안쪽먼바다': 172,
+    '서해중부남쪽바깥먼바다': 169,
     '서해남부북쪽안쪽먼바다': 192,
     '서해남부북쪽바깥먼바다': 189,
     '서해남부남쪽안쪽먼바다': 209,
     '서해남부남쪽바깥먼바다': 216,
-    '남해동부안쪽먼바다': 112,
+    '남해동부안쪽먼바다': 98,    // 2026-12-05: 112 → 98 (안쪽이 좁아져 112 는 새 경계로 중간먼바다 안)
+    '남해동부중간먼바다': 112,
     '남해동부바깥먼바다': 381,
     '남해서부서쪽먼바다': 222,
     '남해서부동쪽먼바다': 224,
     '제주도남서쪽안쪽먼바다': 230,
     '제주도남동쪽안쪽먼바다': 244,
-    '제주도남쪽바깥먼바다': 463
+    '제주도남쪽바깥먼바다': 463,
+    '제주도남서쪽바깥먼바다': 462,
+    '제주도남동쪽바깥먼바다': 467
 };
 
 // 풍향 각도(degree) → 한글 16방위 변환 (먼바다 해구 기상용)
@@ -290,7 +298,19 @@ const MID_TERM_WEATHER_EMOJI = {
  */
 function midTermWeatherToEmoji(text) {
     if (!text || text === '-') return '-';
-    return MID_TERM_WEATHER_EMOJI[text] || '❓';
+    if (MID_TERM_WEATHER_EMOJI[text]) return MID_TERM_WEATHER_EMOJI[text];
+    // 「흐리고 한때 비」「구름많고 가끔 눈」 — 한때·가끔을 빼고 같은 그림으로(2026-11-29 운영: 중기 API 가 「흐리고 한때 비」를 줘 ❓ 가 떴다)
+    const base = String(text).replace(/\s*(한때|가끔)\s*/g, ' ').replace(/\s+/g, ' ').trim();
+    if (MID_TERM_WEATHER_EMOJI[base]) return MID_TERM_WEATHER_EMOJI[base];
+    // 그래도 표에 없으면 낱말로 고른다 — 눈/비 섞임 → 🌧️ · 소나기 → 🌦️ · 눈 → 🌨️ · 비 → 🌧️ · 흐림 → ☁️ · 구름 → ⛅ · 맑음 → ☀️
+    if (/비\/눈|눈\/비/.test(base)) return '🌧️';
+    if (/소나기/.test(base)) return '🌦️';
+    if (/눈/.test(base)) return '🌨️';
+    if (/비/.test(base)) return '🌧️';
+    if (/흐/.test(base)) return '☁️';
+    if (/구름/.test(base)) return '⛅';
+    if (/맑/.test(base)) return '☀️';
+    return '❓';
 }
 
 // 중기해상예보 파고 범위 포맷 (A=최소, B=최대)
@@ -343,6 +363,16 @@ function parseMidTermSeaData(item, baseDate) {
         });
     }
     return days;
+}
+
+/**
+ * 중기 하루에 보여 줄 자료가 있나 — 오전·오후 중 하나라도 날씨나 파고가 있으면 true.
+ * 예: 앞 발표분으로 채운 제주도해상의 마지막 날(파고·날씨 모두 '-') → false — 표에서 그 날을 뺀다(사용자 2026-11-29 「정보 있을때만 표현」)
+ * @param {{am:{wh,wf}, pm:{wh,wf}}} mid parseMidTermSeaData 의 하루 @returns {boolean} [연계] ← 해상예보 표 셋(중기 날짜 거르기)
+ */
+function midDayHasData(mid) {
+    const has = (d) => !!(d && ((d.wf && d.wf !== '-') || (d.wh && d.wh !== '-')));
+    return !!mid && (has(mid.am) || has(mid.pm));
 }
 
 // 구역명으로 API 코드 찾기 (개선된 버전)
@@ -564,7 +594,7 @@ async function showSeaForecastTable(zoneName) {
             // 앞바다: PDF 데이터 없으면 기존 단기예보 API로 폴백
             const regId = getZoneCodeByName(zoneName);
             if (!regId) {
-                contentArea.innerHTML = `<div style="text-align:center;padding:30px;color:#ff9800;">⚠️ 해당 구역의 예보 코드를 찾을 수 없습니다.<br><small style="color:#666;">(${zoneName})</small></div>`;
+                contentArea.innerHTML = `<div style="text-align:center;padding:30px;color:#ff9800;"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> 해당 구역의 예보 코드를 찾을 수 없습니다.<br><small style="color:#666;">(${zoneName})</small></div>`;
                 return;
             }
             const response = await fetch('/api/forecasts');
@@ -575,13 +605,13 @@ async function showSeaForecastTable(zoneName) {
                 const tmFc = json.tmFc || (items[0] && items[0].tmFc);
                 renderSeaForecastTableInModal(contentArea, items, displayName, tmFc, midTermData, midTermTmFc, midTermGroupName);
             } else {
-                contentArea.innerHTML = `<div style="text-align:center;padding:30px;color:#ff9800;">⚠️ 해당 구역(${zoneName})의 예보 데이터가 없습니다.<br><small style="color:#666;">스케줄러가 데이터를 수집할 때까지 기다려주세요.</small></div>`;
+                contentArea.innerHTML = `<div style="text-align:center;padding:30px;color:#ff9800;"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> 해당 구역(${zoneName})의 예보 데이터가 없습니다.<br><small style="color:#666;">스케줄러가 데이터를 수집할 때까지 기다려주세요.</small></div>`;
             }
         } else {
-            contentArea.innerHTML = `<div style="text-align:center;padding:30px;color:#ff9800;">⚠️ 해당 구역(${zoneName})의 예보 데이터가 없습니다.<br><small style="color:#666;">스케줄러가 데이터를 수집할 때까지 기다려주세요.</small></div>`;
+            contentArea.innerHTML = `<div style="text-align:center;padding:30px;color:#ff9800;"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> 해당 구역(${zoneName})의 예보 데이터가 없습니다.<br><small style="color:#666;">스케줄러가 데이터를 수집할 때까지 기다려주세요.</small></div>`;
         }
     } catch (error) {
-        contentArea.innerHTML = `<div style="text-align:center;padding:30px;color:#ef5350;">❌ 데이터 조회 중 오류가 발생했습니다.<br><small>${error.message}</small></div>`;
+        contentArea.innerHTML = `<div style="text-align:center;padding:30px;color:#ef5350;"><i class="fa-solid fa-circle-xmark" aria-hidden="true"></i> 데이터 조회 중 오류가 발생했습니다.<br><small>${error.message}</small></div>`;
     }
 }
 
@@ -698,7 +728,7 @@ function renderSeaForecastTableInModal(container, items, zoneName, tmFc = null, 
             const d = mid.date;
             const key = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`;
             return !shortTermDateKeys.has(key);
-        });
+        }).filter(midDayHasData);   // 오전·오후 둘 다 자료가 없는 날은 표에서 뺀다(「정보 없음」만 있는 날 — 사용자 2026-11-29)
     }
 
     // 테이블 스타일 (컬럼 수에 따른 min-width 동적 계산)
@@ -1008,7 +1038,7 @@ function renderFarSeaForecastTable(container, zoneData, zoneName, baseTmUtf, mid
     const selectedDates = sortedDates.slice(startIdx, startIdx + 4);
 
     if (selectedDates.length === 0) {
-        container.innerHTML = `<div style="text-align:center;padding:30px;color:#ff9800;">⚠️ 표시할 수 있는 예보 데이터가 없습니다.</div>`;
+        container.innerHTML = `<div style="text-align:center;padding:30px;color:#ff9800;"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> 표시할 수 있는 예보 데이터가 없습니다.</div>`;
         return;
     }
 
@@ -1062,7 +1092,7 @@ function renderFarSeaForecastTable(container, zoneData, zoneName, baseTmUtf, mid
             const d = mid.date;
             const key = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`;
             return !shortTermDateKeys.has(key);
-        });
+        }).filter(midDayHasData);   // 오전·오후 둘 다 자료가 없는 날은 표에서 뺀다(「정보 없음」만 있는 날 — 사용자 2026-11-29)
     }
 
     // 테이블 렌더링 (앞바다와 동일한 스타일, 컬럼 수에 따른 min-width 동적 계산)
@@ -1529,7 +1559,7 @@ function renderRegionalMarineForecastTable(container, zoneData, zoneName, midTer
             const d = mid.date;
             const key = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`;
             return !shortTermDateKeys.has(key);
-        });
+        }).filter(midDayHasData);   // 오전·오후 둘 다 자료가 없는 날은 표에서 뺀다(「정보 없음」만 있는 날 — 사용자 2026-11-29)
     }
 
     // 날씨 텍스트 → 이모지
@@ -1546,11 +1576,20 @@ function renderRegionalMarineForecastTable(container, zoneData, zoneName, midTer
         return '❓';
     }
 
+    // [2026-11-29 사용자] 「오전이 이렇게 비는데 … 오전란은 없애고 보여주는게 좋겠다 … 있을때만 표현」·「정보없음 … 아예 표에서 빼고 정보 있을때만 표현」
+    //   — 자료가 있는 때(오전·오후)만 칸을 만든다. 날짜의 두 칸이 다 비면 그 날짜도 뺀다(11시·17시 발표는 오늘 오전 칸이 없다).
+    const hasShort = (p) => !!(p && ((p.weather && p.weather !== '-') || (p.waveHeight && p.waveHeight !== '-') || (p.wind && p.wind !== '-')));
+    const hasMid = (mid, period) => { const d = mid && mid[period]; return !!(d && ((d.wf && d.wf !== '-') || (d.wh && d.wh !== '-'))); };
+    const shortCols = sortedDateKeys.map((dateKey, idx) => ({ dateKey, idx, periods: ['am', 'pm'].filter((pd) => hasShort(dateGroups[dateKey][pd])) })).filter((c) => c.periods.length);
+    const midCols = midTermDays.map((mid) => ({ mid, periods: ['am', 'pm'].filter((pd) => hasMid(mid, pd)) })).filter((c) => c.periods.length);
+    const shortColSpan = shortCols.reduce((n, c) => n + c.periods.length, 0);
+    const midColSpan = midCols.reduce((n, c) => n + c.periods.length, 0);
+    const PERIOD_LABEL = { am: '오전', pm: '오후' };
+
     // 테이블 스타일
-    const totalDayCols = sortedDateKeys.length + midTermDays.length;
     const colWidth = 70;
     const labelColWidth = 60;
-    const tableMinWidth = labelColWidth + totalDayCols * colWidth * 2;
+    const tableMinWidth = labelColWidth + (shortColSpan + midColSpan) * colWidth;
 
     const tableStyle = `width:100%;border-collapse:collapse;table-layout:fixed;font-size:0.85rem;min-width:${tableMinWidth}px;`;
     const thStyle = `padding:10px 8px;text-align:center;background:#2a3347;color:#fff;font-weight:600;border-bottom:2px solid #4fc3f7;border-right:1px solid #3a4459;`;
@@ -1561,150 +1600,109 @@ function renderRegionalMarineForecastTable(container, zoneData, zoneName, midTer
 
     let html = `<table style="${tableStyle}">`;
     html += `<colgroup><col style="width:${labelColWidth}px;">`;
-    for (let i = 0; i < totalDayCols * 2; i++) html += `<col style="width:${colWidth}px;">`;
+    for (let i = 0; i < shortColSpan + midColSpan; i++) html += `<col style="width:${colWidth}px;">`;
     html += `</colgroup>`;
 
     // 구분 라벨 행
-    const shortColSpan = sortedDateKeys.length * 2;
-    const midColSpan = midTermDays.length * 2;
     const midTermLabel = midTermGroupName ? `기상청 중기예보(${midTermGroupName})` : '기상청 중기예보';
-    if (midTermDays.length > 0) {
+    if (midColSpan > 0) {
         html += `<tr>
             <th style="${thStyle};${labelStyle}"></th>
-            <th colspan="${shortColSpan}" style="${thStyle};font-size:0.8rem;border-bottom:2px solid #4fc3f7;">지방기상청 단기 해상예보</th>
+            ${shortColSpan ? `<th colspan="${shortColSpan}" style="${thStyle};font-size:0.8rem;border-bottom:2px solid #4fc3f7;">지방기상청 단기 해상예보</th>` : ''}
             <th colspan="${midColSpan}" style="${midThStyle};font-size:0.8rem;border-bottom:2px solid #7c4dff;">${midTermLabel}</th>
         </tr>`;
     }
 
-    // 날짜 헤더
+    // 날짜 헤더 — 오늘·내일… 이름은 원래 순번(idx) 그대로(앞 날짜가 빠져도 「내일」이 「오늘」이 되지 않게)
     const dayLabels = ['오늘', '내일', '모레', '글피', '그글피'];
     html += `<tr><th style="${thStyle};${labelStyle}">날짜</th>`;
-    sortedDateKeys.forEach((dateKey, idx) => {
+    shortCols.forEach(({ dateKey, idx, periods }) => {
         const y = parseInt(dateKey.substring(0, 4));
         const m = parseInt(dateKey.substring(4, 6)) - 1;
         const d = parseInt(dateKey.substring(6, 8));
         const date = new Date(y, m, d);
         const dateStr = `${d}.(${dayNames[date.getDay()]})`;
         const label = dayLabels[idx] || '';
-        html += `<th colspan="2" style="${thStyle}">${dateStr}<br><small style="opacity:0.7">${label}</small></th>`;
+        html += `<th colspan="${periods.length}" style="${thStyle}">${dateStr}<br><small style="opacity:0.7">${label}</small></th>`;
     });
-    midTermDays.forEach(mid => {
+    midCols.forEach(({ mid, periods }) => {
         const d = mid.date;
         const dateStr = `${d.getDate()}.(${dayNames[d.getDay()]})`;
-        html += `<th colspan="2" style="${midThStyle}">${dateStr}</th>`;
+        html += `<th colspan="${periods.length}" style="${midThStyle}">${dateStr}</th>`;
     });
     html += `</tr>`;
 
     // 시각 헤더
     html += `<tr><th style="${thStyle};${labelStyle}">시각</th>`;
-    sortedDateKeys.forEach(() => {
-        html += `<th style="${thStyle};font-size:0.8rem;">오전</th><th style="${thStyle};font-size:0.8rem;">오후</th>`;
-    });
-    midTermDays.forEach(() => {
-        html += `<th style="${midThStyle};font-size:0.8rem;">오전</th><th style="${midThStyle};font-size:0.8rem;">오후</th>`;
-    });
+    shortCols.forEach(({ periods }) => periods.forEach((pd) => { html += `<th style="${thStyle};font-size:0.8rem;">${PERIOD_LABEL[pd]}</th>`; }));
+    midCols.forEach(({ periods }) => periods.forEach((pd) => { html += `<th style="${midThStyle};font-size:0.8rem;">${PERIOD_LABEL[pd]}</th>`; }));
     html += `</tr>`;
+
+    const dash = `<td style="${tdStyle};color:#8899aa;font-size:0.7rem;">-</td>`;   // 칸은 있는데 그 항목만 빈 때(예: 날씨는 있고 풍향이 없음)
 
     // 날씨 행
     html += `<tr><th style="${tdStyle};${labelStyle}">날씨</th>`;
-    sortedDateKeys.forEach(dateKey => {
-        const group = dateGroups[dateKey];
-        ['am', 'pm'].forEach(period => {
-            const p = group[period];
-            if (p && p.weather && p.weather !== '-') {
-                const emoji = weatherToEmoji(p.weather);
-                html += `<td style="${tdStyle}" title="${p.weather}"><span style="font-size:1.3rem">${emoji}</span></td>`;
-            } else {
-                html += `<td style="${tdStyle};color:#8899aa;font-size:0.7rem;">-</td>`;
-            }
-        });
-    });
-    midTermDays.forEach(mid => {
-        ['am', 'pm'].forEach(period => {
-            html += renderMidTermCell(mid, period, 'wf_icon', midTdStyle);
-        });
-    });
+    shortCols.forEach(({ dateKey, periods }) => periods.forEach((period) => {
+        const p = dateGroups[dateKey][period];
+        if (p && p.weather && p.weather !== '-') {
+            const emoji = weatherToEmoji(p.weather);
+            html += `<td style="${tdStyle}" title="${p.weather}"><span style="font-size:1.3rem">${emoji}</span></td>`;
+        } else html += dash;
+    }));
+    midCols.forEach(({ mid, periods }) => periods.forEach((period) => { html += renderMidTermCell(mid, period, 'wf_icon', midTdStyle); }));
     html += `</tr>`;
 
     // 파고 행
     html += `<tr><th style="${tdStyle};${labelStyle}">파고<small style="display:block;font-size:0.7rem;color:#8899aa">(m)</small></th>`;
-    sortedDateKeys.forEach(dateKey => {
-        const group = dateGroups[dateKey];
-        ['am', 'pm'].forEach(period => {
-            const p = group[period];
-            if (p && p.waveHeight && p.waveHeight !== '-') {
-                html += `<td style="${tdStyle};color:#4db6ac;font-weight:600;font-size:0.78rem;padding:8px 2px;">${p.waveHeight}m</td>`;
-            } else {
-                html += `<td style="${tdStyle};color:#8899aa;font-size:0.7rem;">-</td>`;
-            }
-        });
-    });
-    midTermDays.forEach(mid => {
-        ['am', 'pm'].forEach(period => {
-            html += renderMidTermCell(mid, period, 'wh', midTdStyle);
-        });
-    });
+    shortCols.forEach(({ dateKey, periods }) => periods.forEach((period) => {
+        const p = dateGroups[dateKey][period];
+        if (p && p.waveHeight && p.waveHeight !== '-') {
+            html += `<td style="${tdStyle};color:#4db6ac;font-weight:600;font-size:0.78rem;padding:8px 2px;">${p.waveHeight}m</td>`;
+        } else html += dash;
+    }));
+    midCols.forEach(({ mid, periods }) => periods.forEach((period) => { html += renderMidTermCell(mid, period, 'wh', midTdStyle); }));
     html += `</tr>`;
 
     // 풍속 행
     html += `<tr><th style="${tdStyle};${labelStyle}">풍속<small style="display:block;font-size:0.7rem;color:#8899aa">(m/s)</small></th>`;
-    sortedDateKeys.forEach(dateKey => {
-        const group = dateGroups[dateKey];
-        ['am', 'pm'].forEach(period => {
-            const p = group[period];
-            if (p && p.wind && p.wind !== '-') {
-                const parts = p.wind.split('/').map(s => s.trim());
-                const speed = parts[1] || '-';
-                html += `<td style="${tdStyle};color:#ff9800;font-weight:600;font-size:0.78rem;padding:8px 2px;">${speed}m/s</td>`;
-            } else {
-                html += `<td style="${tdStyle};color:#8899aa;font-size:0.7rem;">-</td>`;
-            }
-        });
-    });
-    if (midTermDays.length > 0) {
+    shortCols.forEach(({ dateKey, periods }) => periods.forEach((period) => {
+        const p = dateGroups[dateKey][period];
+        if (p && p.wind && p.wind !== '-') {
+            const parts = p.wind.split('/').map(s => s.trim());
+            const speed = parts[1] || '-';
+            html += `<td style="${tdStyle};color:#ff9800;font-weight:600;font-size:0.78rem;padding:8px 2px;">${speed}m/s</td>`;
+        } else html += dash;
+    }));
+    if (midColSpan > 0) {
         html += `<td colspan="${midColSpan}" rowspan="2" style="${midTdStyle};font-size:0.75rem;color:#8899aa;vertical-align:middle;">중기예보는 풍속 및 풍향 정보를 제공하지 않습니다.</td>`;
     }
     html += `</tr>`;
 
     // 풍향 행
     html += `<tr><th style="${tdStyle};${labelStyle}">풍향</th>`;
-    sortedDateKeys.forEach(dateKey => {
-        const group = dateGroups[dateKey];
-        ['am', 'pm'].forEach(period => {
-            const p = group[period];
-            if (p && p.wind && p.wind !== '-') {
-                const parts = p.wind.split('/').map(s => s.trim());
-                const dir = parts[0] || '-';
-                // "북동~동" → "북동→동"
-                const dirFormatted = dir.replace(/~/g, '\n→');
-                const dirHtml = dirFormatted.replace(/\n/g, '<br>');
-                html += `<td style="${tdStyle};white-space:normal;line-height:1.3;">${dirHtml}</td>`;
-            } else {
-                html += `<td style="${tdStyle};color:#8899aa;font-size:0.7rem;">-</td>`;
-            }
-        });
-    });
+    shortCols.forEach(({ dateKey, periods }) => periods.forEach((period) => {
+        const p = dateGroups[dateKey][period];
+        if (p && p.wind && p.wind !== '-') {
+            const parts = p.wind.split('/').map(s => s.trim());
+            const dir = parts[0] || '-';
+            // "북동~동" → "북동→동"
+            const dirFormatted = dir.replace(/~/g, '\n→');
+            const dirHtml = dirFormatted.replace(/\n/g, '<br>');
+            html += `<td style="${tdStyle};white-space:normal;line-height:1.3;">${dirHtml}</td>`;
+        } else html += dash;
+    }));
     // 중기 풍향 셀은 위에서 rowspan으로 이미 병합됨
     html += `</tr>`;
 
     // 예보 행 (날씨 전문)
     html += `<tr><th style="${tdStyle};${labelStyle}">예보</th>`;
-    sortedDateKeys.forEach(dateKey => {
-        const group = dateGroups[dateKey];
-        ['am', 'pm'].forEach(period => {
-            const p = group[period];
-            if (p && p.weather && p.weather !== '-') {
-                html += `<td style="${tdStyle};font-size:0.75rem;color:#8899aa;white-space:normal;max-width:80px;line-height:1.3;">${p.weather}</td>`;
-            } else {
-                html += `<td style="${tdStyle};color:#8899aa;font-size:0.7rem;">-</td>`;
-            }
-        });
-    });
-    midTermDays.forEach(mid => {
-        ['am', 'pm'].forEach(period => {
-            html += renderMidTermCell(mid, period, 'wf_text', midTdStyle);
-        });
-    });
+    shortCols.forEach(({ dateKey, periods }) => periods.forEach((period) => {
+        const p = dateGroups[dateKey][period];
+        if (p && p.weather && p.weather !== '-') {
+            html += `<td style="${tdStyle};font-size:0.75rem;color:#8899aa;white-space:normal;max-width:80px;line-height:1.3;">${p.weather}</td>`;
+        } else html += dash;
+    }));
+    midCols.forEach(({ mid, periods }) => periods.forEach((period) => { html += renderMidTermCell(mid, period, 'wf_text', midTdStyle); }));
     html += `</tr></table>`;
 
     // 발표시각

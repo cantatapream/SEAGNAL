@@ -146,7 +146,8 @@
     function _loadGridMap() {
         if (state.gridMap) return Promise.resolve(state.gridMap);
         if (state.gridMapPromise) return state.gridMapPromise;
-        state.gridMapPromise = fetch('/assets/zone_grid_map.json')
+        // ?v= — 서비스워커가 옛 매핑을 내주지 않게(매핑을 바꾸면 이 값과 index2.html 의 이 파일 ?v= 를 함께 올린다. 2026-12-05 새 구역 8곳)
+        state.gridMapPromise = fetch('/assets/zone_grid_map.json?v=20261205b')
             .then(function (r) { if (!r.ok) throw new Error('grid_map ' + r.status); return r.json(); })
             .then(function (j) {
                 state.gridMap = j || {};
@@ -601,7 +602,7 @@
             }),
             text: new ol.style.Text({
                 text: label || '',
-                font: 'bold 11px "Pretendard", sans-serif',
+                font: window.MapFont ? window.MapFont.font('bold 11px "Pretendard", sans-serif') : 'bold 11px "Pretendard", sans-serif',   // 설정 「글자 크기」(js/shared/ui/map_font.js)
                 fill: new ol.style.Fill({ color: '#ffffff' }),
                 stroke: new ol.style.Stroke({ color: 'rgba(0,0,0,0.85)', width: 3 }),
                 overflow: false,

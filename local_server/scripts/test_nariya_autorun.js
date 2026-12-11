@@ -627,7 +627,7 @@ const titles = (push, re) => push.sent.filter((p) => re.test(p.title));
         const v = V({ run_id: 'ar-1', outcome: 'pr', summary: 'a‮b\u0007c‏d⁦e\nf' + '가'.repeat(5000), needs_decision: [...Array(30)].map(() => '‪' + '나'.repeat(500)).concat([5, null, '\u0001\u0002']) }).value;
         assert.ok(v.summary.startsWith('abcde\nf'), JSON.stringify(v.summary.slice(0, 10))); assert.equal(v.summary.length, 2000);
         assert.equal(v.needs_decision.length, 20); assert.ok(v.needs_decision.every((x) => x.length === 300 && !x.includes('‪')));
-        assert.deepEqual(V({ run_id: 'ar-1', outcome: 'failed', needs_decision: 'x', summary: 7 }).value, { run_id: 'ar-1', outcome: 'failed', pr_url: null, summary: '', needs_decision: [], needs_options: [], amend_ids: [], fresh_ids: [], mok_ids: [], deferred_amend_ids: [], deferred_fresh_ids: [], deferred_mok_ids: [], conflict_ids: [], deferred_conflict_ids: [], answer_ids: [], deferred_answer_ids: [] });
+        assert.deepEqual(V({ run_id: 'ar-1', outcome: 'failed', needs_decision: 'x', summary: 7 }).value, { run_id: 'ar-1', outcome: 'failed', pr_url: null, summary: '', base_pr: null, needs_decision: [], needs_options: [], amend_ids: [], fresh_ids: [], mok_ids: [], deferred_amend_ids: [], deferred_fresh_ids: [], deferred_mok_ids: [], conflict_ids: [], deferred_conflict_ids: [], answer_ids: [], deferred_answer_ids: [] });
         const { ar, push } = make();
         ar.claim({ run_id: 'c1' });
         const r = ar.done({ run_id: 'c1', outcome: 'nope' });
@@ -990,6 +990,31 @@ const titles = (push, re) => push.sent.filter((p) => re.test(p.title));
         const iS = nightly.indexOf('sweep = ar.sweep('), iP = nightly.indexOf('ar.nightlySummary(');
         assert.ok(iS > 0 && iP > iS && /\} finally \{/.test(nightly.slice(0, iS)), 'finally 안에서 남은 일 점검 뒤에 요약');
         assert.ok(/sendAdminPush\(m\.title, m\.body, \{ type: 'nariya_nightly_done'/.test(nightly), '조건 없이 매일 보낸다');
+    });
+
+    await check('[2026-12-05] prOf — 카드 id → 그 일을 실은 PR 주소(관리자 화면 「PR 머지 대기」) · 상태를 바꾸지 않음 · 14일 지나면 빠짐', async () => {
+        const ctx = make(), { ar, time } = ctx;
+        const runId = await fired(ctx);
+        await quiet(async () => { ar.done({ run_id: runId, outcome: 'pr', pr_url: PR(7), fresh_ids: ['adf_a'], mok_ids: ['mok_b'], amend_ids: ['chg_c'] }); await flush(); });
+        const before = JSON.stringify(ar._state().inFlight);
+        const m = ar.prOf();
+        assert.equal(m.fresh.get('adf_a'), PR(7)); assert.equal(m.mok.get('mok_b'), PR(7)); assert.equal(m.amend.get('chg_c'), PR(7)); assert.equal(m.fresh.has('mok_b'), false);
+        assert.equal(JSON.stringify(ar._state().inFlight), before, '상태를 바꾸지 않는다');
+        await time.advance(14 * DAY + MIN);
+        assert.equal(ar.prOf().fresh.size, 0, '14일 지나면 빠진다');
+    });
+
+    await check('[§9.14 이어받기] done 의 base_pr 을 잠금 주인 PR 맡기기에 넘긴다(꼴이 틀리면 없음) · 답 처리 결과를 PR 맡기기보다 먼저 넘긴다', async () => {
+        const { ar, merger } = make();
+        const order = []; const t0 = merger.track, a0 = merger.answersResult;
+        merger.track = (d, o) => { order.push('track'); return t0(d, o); }; merger.answersResult = (h, d) => { order.push('answers'); return a0(h, d); };
+        ar.claim({ run_id: 'stack-1' });
+        await capture(async () => { ar.done({ run_id: 'stack-1', outcome: 'pr', pr_url: 'https://github.com/cantatapream/SEAGNAL/pull/41', base_pr: '#40', answer_ids: ['40-0-1'] }); });
+        assert.equal(merger.opts[0].base, 40); assert.equal(merger.opts[0].owner, true);
+        assert.deepEqual(order, ['answers', 'track'], '답 처리 표시가 먼저 — 옮길 결정 필요를 고를 때 이미 처리됨이어야');
+        ar.claim({ run_id: 'stack-2' });
+        await capture(async () => { ar.done({ run_id: 'stack-2', outcome: 'pr', pr_url: 'https://github.com/cantatapream/SEAGNAL/pull/42', base_pr: '40; rm -rf' }); });
+        assert.equal('base' in merger.opts[1], false, '꼴이 틀리면 base 를 넘기지 않음');
     });
 
     fs.rmSync(tmp, { recursive: true, force: true });

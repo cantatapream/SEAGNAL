@@ -1,0 +1,12 @@
+{
+ "script": "collect_approved",
+ "stamp": "20261130-042719-277",
+ "files": [
+  "local_server/knowledge/legal/raw/02_해양경비구조/수상에서의수색ㆍ구조등에관한법률/행정규칙/해양경찰구급업무에관한지침.txt",
+  "local_server/knowledge/legal/raw/02_해양경비구조/수상에서의수색ㆍ구조등에관한법률/별표/해양경찰구급업무에관한지침_별표1.txt",
+  "local_server/knowledge/legal/raw/02_해양경비구조/수상에서의수색ㆍ구조등에관한법률/별표/해양경찰구급업무에관한지침_별표2.txt",
+  "local_server/knowledge/legal/raw/02_해양경비구조/수상에서의수색ㆍ구조등에관한법률/별표/해양경찰구급업무에관한지침_별지1.txt",
+  "local_server/knowledge/legal/raw/02_해양경비구조/수상에서의수색ㆍ구조등에관한법률/별표/해양경찰구급업무에관한지침_별지2.txt",
+  "local_server/knowledge/legal/raw/02_해양경비구조/수상에서의수색ㆍ구조등에관한법률/별표/해양경찰구급업무에관한지침_별지3.txt"
+ ]
+}

@@ -3656,6 +3656,11 @@ line-height: 1.1;
 .ql-editor.promo-md ul > li.ql-indent-2:not(.ql-direction-rtl)::before { content: '·'; }
 .ql-editor.promo-md img { margin: 2px 0; }
 .ql-editor.promo-md blockquote { font-size: 13px; line-height: 1.4; color: #94a3b8; border-left: 3px solid #334155; padding-left: 10px; }
+/* 맨 위 요약 상자(2026-12-05 사용자 「b안이 좋겠어」 — NOTICE.md 「맨 위 요약」): 본문 맨 처음이 ## 소제목이면 그 소제목과 바로 아래 목록 하나를
+   연한 파란 상자 하나로 그린다. 편집기(Quill)는 상자·class 를 글에 담지 못해 「첫 칸」 자리로 건다 — 마크다운 글(format:'md')만이고,
+   2026-12-05 운영 마크다운 글 중 첫 칸이 ## 인 글은 없었다(이미 올린 글 모양은 그대로). */
+.ql-editor.promo-md > h2:first-child { font-size: 15px; color: #7dd3fc; background: rgba(56, 189, 248, .08); border: 1px solid rgba(125, 211, 252, .35); border-bottom: 0; border-radius: 12px 12px 0 0; padding: 12px 14px 8px 12px; }
+.ql-editor.promo-md > h2:first-child + ul, .ql-editor.promo-md > h2:first-child + ol { margin-top: 0; background: rgba(56, 189, 248, .08); border: 1px solid rgba(125, 211, 252, .35); border-top: 0; border-radius: 0 0 12px 12px; padding: 0 14px 12px 12px; }
 /* promo-md:end */
 
 /* 관리자 - 게시글 에디터 모달 */
@@ -4668,6 +4673,29 @@ line-height: 1.1;
     font-size: 1.25rem;
 }
 
+/* [휴대폰 한 줄 메뉴 2026-12-07] 좁은 화면에서는 메뉴 15개를 여러 줄로 쌓지 않고 한 줄로 두고 옆으로 민다
+   (쌓으면 메뉴가 화면의 절반 넘게 차지해 내용이 안 보였다). 넓은 화면은 종전대로 줄바꿈. */
+@media (max-width: 768px) {
+    .unified-admin-main-tabs {
+        flex-wrap: nowrap;
+        padding: 0.4rem 0.5rem;
+        gap: 4px;
+    }
+
+    .admin-main-tab {
+        flex: 0 0 auto;
+        min-width: 64px;
+        padding: 7px 8px;
+        font-size: 0.72rem;
+        gap: 3px;
+        white-space: nowrap;
+    }
+
+    .admin-main-tab i {
+        font-size: 1rem;
+    }
+}
+
 .admin-main-tab:hover {
     background: rgba(255, 255, 255, 0.05);
     color: #cbd5e1;
@@ -5520,6 +5548,7 @@ line-height: 1.1;
     flex-shrink: 0; width: 26px; height: 26px; padding: 0; border-radius: 6px; cursor: pointer;
     background: rgba(129, 212, 250, 0.15); border: 1px solid rgba(129, 212, 250, 0.3);
     display: flex; align-items: center; justify-content: center; font-size: 0.78rem;
+    color: #81d4fa;   /* 단추는 글자색을 물려받지 않는다 — 안 적으면 아이콘이 검게 나온다(2026-12-09) */
 }
 /* 「해상 기상 요약」 상자(2026-11-19) — 기온 박스 아래. 해역별 줄 + 종류별 한 줄(딱지 줄은 들여쓰기 없이 흐른다) */
 .regional-forecast-sea { padding: 10px 12px; margin: 8px 0; border-radius: 8px; background: rgba(56, 189, 248, 0.07); border: 1px solid rgba(56, 189, 248, 0.28); }
@@ -7197,7 +7226,7 @@ line-height: 1.1;
 .sp-favorite-btn {
     background: none;
     border: none;
-    color: #555;
+    color: #8b949e;
     font-size: 1.1rem;
     cursor: pointer;
     padding: 4px 6px;
@@ -8061,7 +8090,7 @@ line-height: 1.1;
     position: relative;
     z-index: 1;
     width: min(92vw, 480px);
-    border-radius: 14px;
+    border-radius: 14px 14px 0 0;   /* 아래 모서리는 각지게 — 둥글면 사진·영상 아래 귀퉁이가 잘린다(사용자 2026-12-10) */
     overflow: hidden;
     background: var(--card-bg, #1e293b);
     border: 1px solid var(--border-color, rgba(255,255,255,0.12));
@@ -8269,6 +8298,10 @@ line-height: 1.1;
     justify-content: center;
 }
 
+/* 카메라 여럿(부산 2대) — 위아래로 쌓는다. 한 칸은 절반 높이 */
+.cctv-modal-video-stack { display: flex; flex-direction: column; gap: 4px; background: rgba(0,0,0,0.4); }
+.cctv-modal-video-wrap--half { height: min(240px, calc((88vh - 120px) / 2)); }
+
 /* 비디오 엘리먼트: 레터박스 방식으로 비율 유지 */
 .cctv-modal-video-wrap video {
     display: block;
@@ -8375,6 +8408,18 @@ line-height: 1.1;
     background: #0f172a;
 }
 
+/* 연안침식 사진 시각 — 사진 오른쪽 위(시안 E안, 2026-12-10). 초록 점 = 10분 안 · .old(주황 점) = 10분 넘음. cctv4.js _coastTick 이 채운다 */
+.cctv-coast-time {
+    position: absolute; right: 8px; top: 8px; z-index: 2;
+    display: flex; align-items: center; gap: 6px;
+    padding: 4px 9px; border-radius: 6px;
+    font-size: 12px; font-weight: 700; color: #fff;
+    background: rgba(0, 0, 0, 0.6);
+    pointer-events: none;
+}
+.cctv-coast-dot { width: 9px; height: 9px; border-radius: 50%; background: #22c55e; }
+.cctv-coast-time.old .cctv-coast-dot { background: #f59e0b; }
+
 /* 개별 이미지 (단일 또는 멀티카메라 스택) */
 .cctv-coast-img {
     width: 100%;
@@ -8383,6 +8428,23 @@ line-height: 1.1;
     max-height: 380px;
     background: #0f172a;
 }
+
+/* 멈춘 사진 안내 줄 (2026-12-07) — 사진이 오래돼 금지 표시된 CCTV 를 열었을 때 영상 영역 바로 위에.
+   [연계] js/ocean-map/cctv/cctv4.js showCctvPopup staleHtml */
+.cctv-stale-notice {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 9px 12px;
+    background: rgba(239, 68, 68, 0.12);
+    border-top: 1px solid rgba(239, 68, 68, 0.35);
+    border-bottom: 1px solid rgba(239, 68, 68, 0.35);
+    color: #fca5a5;
+    font-size: 0.85rem;
+    font-weight: 700;
+}
+.cctv-stale-notice i { color: #ef4444; }
 
 /* 이미지 로딩 실패 시 표시되는 에러 패널 */
 .cctv-coast-err {
@@ -12751,3 +12813,16 @@ body[data-active-tab="promo-section"] .content-area { overflow: visible !importa
 .nhub-head .news-dateline { display: none; margin: 10px 0 0; padding-bottom: 8px; }
 .nhub-head.on-news .news-dateline { display: grid; }
 .nhub-head.on-news + .ptr { margin-top: 6px; }
+
+/* ── 공지 게시글 열기(2026-11-29 사용자 「게시글 창이 켜질때까지 가운데 로딩스피너가 돌다가 게시글이 로딩되면 켜지도록」) — promo.js promoOpenSpinner
+      화면 전체를 덮어 받는 사이 다른 곳이 눌리지 않게(투명), 가운데 작은 상자에 도는 표시. 모달(1000)·하단 탭 위 */
+.promo-open-spinner { position: fixed; inset: 0; z-index: 3000; display: flex; align-items: center; justify-content: center; background: transparent; }
+.promo-open-spinner .box { width: 64px; height: 64px; border-radius: 16px; background: rgba(15, 23, 42, 0.85); display: flex; align-items: center; justify-content: center; box-shadow: 0 6px 24px rgba(0,0,0,0.4); }
+.promo-open-spinner i { font-size: 1.8rem; color: #38bdf8; }
+
+/* ── 본문 사진 스켈레톤(2026-11-29 사용자 「사진 그 크기만큼의 영역은 스켈레톤으로 표시되다 로딩되면 바로 표출 … 텍스트는 먼저」) — promo.js promoImageSkeletons
+      서버가 사진에 width·height 를 적어 보내므로(max-width:100% · height:auto) 받기 전에도 자리가 실제 사진 비율 그대로다. 크기를 모르는 바깥 주소 사진만 16:9. */
+.promo-content-view img.pimg-wait { background: linear-gradient(90deg, rgba(255,255,255,0.05) 25%, rgba(255,255,255,0.12) 50%, rgba(255,255,255,0.05) 75%); background-size: 200% 100%; animation: pimg-shimmer 1.2s linear infinite; color: transparent; }
+.promo-content-view img.pimg-wait.pimg-nosize { width: 100%; aspect-ratio: 16 / 9; }
+.promo-content-view img.pimg-fail { min-height: 60px; width: 100%; background: rgba(239, 83, 80, 0.08); outline: 1px dashed rgba(239, 83, 80, 0.4); }
+@keyframes pimg-shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }

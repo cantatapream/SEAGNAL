@@ -755,7 +755,7 @@ window.atmShowForecastResult = async function (encodedReportId) {
         // AI 분석 결과: 최종 카테고리 데이터 (AI 결과 우선, 없으면 코드 추출)
         let aiHtml = '';
         const displayCats = data.categories || (data.aiResult && data.aiResult.categories ? data.aiResult.categories : {});
-        const EMOJI_MAP = { '강풍': '💨', '해상': '🌊', '너울': '🌊', '바다안개': '🌫️', '바다 안개': '🌫️', '안개': '🌫️' };
+        const EMOJI_MAP = { '강풍': '<i class="fa-solid fa-wind" aria-hidden="true"></i>', '해상': '<i class="fa-solid fa-sailboat" aria-hidden="true"></i>', '너울': '<i class="fa-solid fa-house-tsunami" aria-hidden="true"></i>', '바다안개': '<i class="fa-solid fa-smog" aria-hidden="true"></i>', '바다 안개': '<i class="fa-solid fa-smog" aria-hidden="true"></i>', '안개': '<i class="fa-solid fa-smog" aria-hidden="true"></i>' };   // 사용자 화면(marine_forecast.js)과 같은 그림
         const displayKeys = Object.keys(displayCats);
         if (displayKeys.length > 0) {
             aiHtml = displayKeys.map(key => {
@@ -768,7 +768,7 @@ window.atmShowForecastResult = async function (encodedReportId) {
                 } else {
                     mainText = String(val || '');
                 }
-                const emoji = EMOJI_MAP[key] || '📋';
+                const emoji = EMOJI_MAP[key] || '<i class="fa-solid fa-clipboard-list" aria-hidden="true"></i>';
                 return `<div style="background:rgba(0,0,0,0.2);border-radius:8px;padding:12px;margin-bottom:8px;border-left:3px solid #6366f1;">
                     <div style="font-weight:700;color:#fff;font-size:0.85rem;margin-bottom:6px;">${emoji} ${escHtml(key)}</div>
                     <div style="color:#e2e8f0;font-size:0.8rem;line-height:1.6;">${renderMarkup(mainText)}</div>
@@ -1510,8 +1510,8 @@ async function renderUnifiedApiContent(container) {
                                             </button>
                                         </div>
                                         <div style="font-size:0.7rem; color:#64748b; padding:6px 0; border-top:1px solid rgba(255,255,255,0.03); display:flex; gap:10px;">
-                                            <span>📅 만료: <b style="color:#94a3b8;">${k.expiry}</b></span>
-                                            <span>👤 소유: <b style="color:#94a3b8;">${k.owner}</b></span>
+                                            <span><i class="fa-solid fa-calendar-day" aria-hidden="true"></i> 만료: <b style="color:#94a3b8;">${k.expiry}</b></span>
+                                            <span><i class="fa-solid fa-user" aria-hidden="true"></i> 소유: <b style="color:#94a3b8;">${k.owner}</b></span>
                                         </div>
                                     </div>
                                 </div>
@@ -1596,7 +1596,7 @@ async function renderUnifiedApiContent(container) {
                                     <div>
                                         <div style="font-size:0.8rem; font-weight:700; color:#fff;">${idx.name}</div>
                                         <div style="font-size:0.7rem; color:#64748b;">
-                                            📅 만료: <b style="color:${statusColor};">${idx.expiry}</b>
+                                            <i class="fa-solid fa-calendar-day" aria-hidden="true"></i> 만료: <b style="color:${statusColor};">${idx.expiry}</b>
                                             <span style="margin-left:6px; padding:2px 6px; background:${statusColor}22; color:${statusColor}; border-radius:4px; font-size:0.6rem; font-weight:800; border:1px solid ${statusColor}44;">${statusText}</span>
                                         </div>
                                     </div>
@@ -1955,8 +1955,22 @@ async function renderUnifiedNoticeContent(container) {
             isActive: true
         };
         if (!payload.title || !payload.content) return alert('내용을 입력하세요.');
-        const res = await fetch(CONFIG.API_BASE + '/api/notices', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
-        if (res.ok) { alert('저장되었습니다.'); refreshUnifiedNoticeList(); }
+        // 2026-12-07 관리자 화면 검토 — ①모든 사용자에게 바로 뜨는 조작이라 한 번 묻는다 ②연달아 눌러 공지가 둘 생기지 않게 잠근다
+        //   (새 공지 id 가 Date.now() 라 두 번 누르면 두 건이 됐다) ③망 오류를 조용히 넘기지 않는다.
+        if (window._noticeSaving) return;
+        if (!confirm('이 공지를 저장할까요?\n\n저장하면 모든 사용자에게 앱 시작 팝업으로 바로 뜹니다.\n제목: ' + payload.title)) return;
+        window._noticeSaving = true;
+        try {
+            const res = await fetch(CONFIG.API_BASE + '/api/notices', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+            if (res.ok) { alert('저장되었습니다.'); refreshUnifiedNoticeList(); }
+            // 2026-12-06 공지 저장이 관리자만(routes/content.js requireContentAdmin)이 됐다 — 종전에는 실패해도 아무 표시가 없었다.
+            else alert(res.status === 401 ? '관리자 확인이 되지 않아 저장하지 못했습니다.\n앱을 닫았다 다시 열고 관리자 로그인을 한 다음 다시 해 주세요.' : '저장 실패');
+        } catch (e) {
+            console.warn('[admin_collect] 공지 저장 요청 실패:', e && e.message);
+            alert('서버에 닿지 못해 저장하지 못했습니다. 잠시 뒤 다시 눌러 주세요.\n(' + ((e && e.message) || '') + ')');
+        } finally {
+            window._noticeSaving = false;
+        }
     };
 
     // 게시글 목록 로드 (공지 연결용) - 전체 로드 + 검색 필터
@@ -2194,12 +2208,12 @@ async function renderUnifiedPromoContent(container) {
                         <div class="admin-card" style="margin-bottom:0; padding:12px; display:flex; align-items:center; gap:12px;" data-board-id="${board.id}">
                             <div style="display:flex; flex-direction:column; gap:4px; flex-shrink:0;">
                                 <button class="board-sort-btn" onclick="moveBoardOrder('${board.id}', -1)"
-                                    style="background:none; border:none; color:${isFirst ? '#334155' : '#64748b'}; cursor:${isFirst ? 'default' : 'pointer'}; font-size:0.7rem; padding:2px; opacity:${isFirst ? '0.3' : '1'};"
+                                    style="background:none; border:none; color:${isFirst ? '#64748b' : '#cbd5e1'}; cursor:${isFirst ? 'default' : 'pointer'}; font-size:0.7rem; padding:2px; opacity:${isFirst ? '0.6' : '1'};"
                                     ${isFirst ? 'disabled' : ''}>
                                     <i class="fa-solid fa-chevron-up"></i>
                                 </button>
                                 <button class="board-sort-btn" onclick="moveBoardOrder('${board.id}', 1)"
-                                    style="background:none; border:none; color:${isLast ? '#334155' : '#64748b'}; cursor:${isLast ? 'default' : 'pointer'}; font-size:0.7rem; padding:2px; opacity:${isLast ? '0.3' : '1'};"
+                                    style="background:none; border:none; color:${isLast ? '#64748b' : '#cbd5e1'}; cursor:${isLast ? 'default' : 'pointer'}; font-size:0.7rem; padding:2px; opacity:${isLast ? '0.6' : '1'};"
                                     ${isLast ? 'disabled' : ''}>
                                     <i class="fa-solid fa-chevron-down"></i>
                                 </button>
@@ -2262,11 +2276,13 @@ async function renderUnifiedPromoContent(container) {
             order[idx].sortOrder = order[targetIdx].sortOrder;
             order[targetIdx].sortOrder = temp;
 
-            await fetch(CONFIG.API_BASE + '/api/boards/reorder', {
+            const res2 = await fetch(CONFIG.API_BASE + '/api/boards/reorder', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ order })
             });
+            // 2026-12-06 순서 바꾸기가 관리자만이 됐다 — 종전에는 거절돼도 아무 표시 없이 목록만 다시 그렸다.
+            if (!res2.ok) alert(res2.status === 401 ? '관리자 확인이 되지 않아 순서를 바꾸지 못했습니다.\n앱을 닫았다 다시 열고 관리자 로그인을 한 다음 다시 해 주세요.' : '순서 변경 실패');
             loadBoardList();
         } catch (e) {
             alert('순서 변경 실패');
@@ -2938,7 +2954,7 @@ function processStatsAndRender(data, type) {
      * @returns {string} 한글 라벨
      */
     function getAlertLabel(tab) {
-        var map = { publish: '발표', active: '발효', release: '해제', level: '격상/격하' };
+        var map = { publish: '발표', active: '발효', release: '해제', level: '격상/격하', escalation: '격상 가능성', escalation_change: '격상 가능성(시점 변경)' };
         return map[tab] || tab;
     }
 
@@ -5597,6 +5613,31 @@ function _renderCloudinaryCard(cData) {
 }
 
 /**
+ * 게시물 사본 줄 — 서버가 게시물 파일만 「글은 매일 · 사진은 한 번만」 나눠 올린다(2026-12-06, 아무것도 지우지 않는다).
+ * 사용자 「혹시 지우지 않고 고밀도로 압축해서 보관하는 방법은 있니?」 → 「2로」.
+ * 나눠 올리기가 안 되고 있으면 주황 경고로 바꾼다 — 조용한 것이 「이상 없음」처럼 보이지 않게:
+ *   아직 한 번도 안 됨 · 통째 사본이 더 최근(나누기에 실패해 통째로 올린 날) · 최근 백업에 게시물 사본이 없음
+ *   · 마지막 저장이 이틀 넘게 전(promoSlimAgeDays ≥ 2 — 백업이 아예 멈춘 것. 00:05 전에는 어제 것이 마지막이라 1 까지는 정상).
+ * 예: { promoSlimLatest: '2026-12-07', promoWholeLatest: '2026-12-06', promoImages: 99, latestBackup: '2026-12-07' }
+ *   → 「게시물 사본 — 글은 매일 · 사진 99장은 한 번만 저장 · 마지막 저장 2026-12-07 · 지우지 않고 전부 보관」
+ * 옛 서버(값 없음)면 빈 문자열.
+ * @param {Object} gData /api/admin/storage-usage 응답의 gcs 객체
+ * @returns {string} HTML 문자열
+ * [연계] ← _renderGcsCard / 서버 routes/admin.js storage-usage(promoSlimLatest·promoWholeLatest·promoImages·promoSlimAgeDays) · cloud_backup.js backupPromoSplit
+ */
+function _renderGcsPromoLine(gData) {
+    if (!gData || typeof gData.promoSlimLatest !== 'string') return '';
+    const slim = gData.promoSlimLatest, whole = gData.promoWholeLatest || '';
+    let warn = '';
+    if (!slim) warn = `게시물 사본이 아직 새 방식(글은 매일 · 사진은 한 번만)으로 저장된 적이 없습니다 — 매일 00:05 백업 때 저장됩니다(통째 사본 마지막 날짜 ${whole || '없음'})`;
+    else if (whole > slim) warn = `게시물을 글·사진으로 나눠 저장하지 못해 통째로 저장했습니다(통째 저장 ${whole} · 마지막 나눠 저장 ${slim})`;
+    else if (gData.latestBackup && gData.latestBackup !== '-' && gData.latestBackup > slim) warn = `최근 백업(${gData.latestBackup})에 게시물 사본이 없습니다 — 마지막 저장 ${slim}`;
+    else if (gData.promoSlimAgeDays >= 2) warn = `게시물 사본이 ${gData.promoSlimAgeDays}일째 저장되지 않았습니다(매일 00:05 백업이 돌지 않은 것 같습니다) — 마지막 저장 ${slim}`;
+    const text = warn ? '<i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> ' + warn : `게시물 사본 — 글은 매일 · 사진 ${gData.promoImages}장은 한 번만 저장 · 마지막 저장 ${slim} · 지우지 않고 전부 보관`;
+    return `<div data-gcs-promo="${warn ? 'warn' : 'ok'}" style="margin-top:8px; font-size:0.72rem; line-height:1.5; color:${warn ? '#fbbf24' : '#94a3b8'};">${text}</div>`;
+}
+
+/**
  * Google Cloud Storage 현황 카드를 렌더링합니다.
  * - 사용 중이면: 저장 공간 게이지, 파일 수, 최근 백업 날짜 표시
  * - 미설정이면: "GCS가 설정되지 않았습니다" 안내
@@ -5637,6 +5678,7 @@ function _renderGcsCard(gData) {
                     <div style="font-size:1.1rem; font-weight:800; color:#fff;">${gData.latestBackup || '-'}</div>
                 </div>
             </div>
+            ${_renderGcsPromoLine(gData)}
         `;
     }
 

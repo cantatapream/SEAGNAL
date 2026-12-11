@@ -5,7 +5,7 @@
  * ----------------------------------------------------------------------------
  * [연계]
  *  - 사용하는 파일 : image_compress.js(compressImageToJpeg/blobToDataURL), markdown_import.js(noticeMarkdown.toHtml — 마크다운 불러오기), promo_comment5.js(loadPromoComments), admin.js(showUnifiedLoginModal·adminAuthenticated), admin/pagination_helper.js
- *  - 서버 API      : /api/promo(/*), /api/boards, /api/comments/counts, /api/reactions(/counts), /api/upload, /api/upload-file
+ *  - 서버 API      : /api/promo(/*) — 글은 ?lite=1(사진은 /api/promo/:id/img/:n 따로) · 고치기는 /api/promo/:id/full (2026-11-29), /api/boards, /api/comments/counts, /api/reactions(/counts), /api/upload, /api/upload-file
  *  - 마크업        : index2.html #promo-list(-pagination), #promo-detail-modal, #promo-editor-modal, #promo-attachment-list 등 (#promo-tabs-container 알약 필터는 2026-11-21 없앰 — renderPromoTabs 는 그 칸이 없으면 아무것도 안 한다)
  *  - 뉴스·공지·어황(2026-11-21): updateNewBadges 가 공지 24시간 새 글 여부를 notice/hub/notice_hub.js(window.NoticeHub.setNoticeNew)로 넘긴다 — 하단 탭 N 은 그쪽이 단다
  *  - 나를 쓰는 곳  : 자체 초기화 및 탭/검색 시 renderPromoPosts 호출; admin_trigger.js·댓글 파일들이 promo 전역·상세보기 참조
@@ -606,9 +606,50 @@ window.searchPromo = function () {
 }
 
 // 3. 게시글 상세 보기 열기
+/**
+ * 게시글을 받는 동안 화면 가운데에 도는 표시를 띄우고(창은 글이 오면 연다), 그 사이 다른 곳을 눌리지 않게 막는다.
+ * 예: promoOpenSpinner(true) → 가운데 스피너 · promoOpenSpinner(false) → 지움
+ * @param {boolean} on [연계] ← openPromoDetail · style.css .promo-open-spinner
+ * [왜] 2026-11-29 사용자 「게시글을 눌렀을 때 게시글 창이 켜질때까지 가운데 로딩스피너가 돌다가 게시글이 로딩되면 켜지도록」 — 종전엔 받는 동안 아무 표시가 없었다.
+ */
+function promoOpenSpinner(on) {
+    let el = document.getElementById('promo-open-spinner');
+    if (!on) { if (el) el.remove(); return; }
+    if (el) return;
+    el = document.createElement('div');
+    el.id = 'promo-open-spinner'; el.className = 'promo-open-spinner'; el.setAttribute('role', 'status'); el.setAttribute('aria-label', '게시글을 불러오는 중');
+    el.innerHTML = '<div class="box"><i class="fa-solid fa-circle-notch fa-spin" aria-hidden="true"></i></div>';
+    document.body.appendChild(el);
+}
+
+/**
+ * 본문 사진 자리를 사진이 올 때까지 그 크기만큼 회색 자리(스켈레톤)로 보인다 — 오면 바로 사진.
+ * 서버가 사진에 가로·세로(width·height)를 적어 보내므로(?lite=1) 자리가 실제 사진 크기와 같다. 크기를 모르는 바깥 주소 사진은 16:9 자리.
+ * 예: <img data-pimg="0" width="720" height="378"> → 자리 720:378 비율로 회색이 반짝이다가 사진
+ * @param {HTMLElement} contentEl [연계] ← openPromoDetail · style.css .pimg-wait
+ * [왜] 2026-11-29 사용자 「사진 그 크기만큼의 영역은 스켈레톤으로 표시되다 로딩되면 바로 표출 … 텍스트는 먼저 나오고」(종전: 크기와 상관없는 150px 상자 + 「이미지를 불러오는 중입니다...」)
+ */
+function promoImageSkeletons(contentEl) {
+    contentEl.querySelectorAll('img').forEach((img) => {
+        if (img.complete && img.naturalWidth) return;   // 이미 받아 둔 사진
+        img.classList.add('pimg-wait');
+        if (!img.getAttribute('width') || !img.getAttribute('height')) img.classList.add('pimg-nosize');
+        const done = () => img.classList.remove('pimg-wait', 'pimg-nosize');
+        img.addEventListener('load', done, { once: true });
+        img.addEventListener('error', () => {
+            img.classList.remove('pimg-wait'); img.classList.add('pimg-fail');
+            console.warn('[게시판] 본문 사진을 못 받음:', img.getAttribute('src'));
+        }, { once: true });
+    });
+}
+
+let promoOpening = 0;   // 지금 받는 중인 차례 — 받는 사이 다른 글을 누르면 나중에 누른 글만 연다(창을 닫아도 차례를 넘겨 늦게 온 글이 열리지 않게)
+const PROMO_OPEN_TIMEOUT_MS = 15000;   // 이만큼 지나도 글이 안 오면 그만두고 알린다 — 가운데 표시가 화면을 덮고 있으니 망이 멈추면 앱 전체가 막힌다(검토 지적 2026-11-29)
 window.openPromoDetail = async function (postId) {
     const modal = document.getElementById('promo-detail-modal');
     if (!modal) return;
+    const my = ++promoOpening;
+    promoOpenSpinner(true);
     // 뉴스·공지·어황 탭(2026-11-21): 공지 팝업의 「게시글로 이동」·딥링크로 글을 열면 아래 칸도 공지사항으로(닫았을 때 뉴스가 보이지 않게 — 검토 지적)
     if (window.NoticeHub && typeof window.NoticeHub.pick === 'function') window.NoticeHub.pick('notice');
 
@@ -616,13 +657,22 @@ window.openPromoDetail = async function (postId) {
         // 상세 조회 API 호출 (조회수 자동 증가)
         // 관리자 기기이면 ?admin=true를 붙여서 하루 1회만 조회수 증가하도록 함
         const isAdmin = localStorage.getItem('seagnal_admin_mode') === 'true';
-        const promoUrl = CONFIG.API_BASE + '/api/promo/' + postId + (isAdmin ? '?admin=true' : '');
-        const res = await fetch(promoUrl);
+        // lite=1: 본문 속 사진(base64)을 「사진 주소 + 크기」로 바꿔 글자만 먼저 받는다(서버 services/promo_images.js — 글 하나 최대 1.3MB → 수 KB)
+        const promoUrl = CONFIG.API_BASE + '/api/promo/' + postId + '?lite=1' + (isAdmin ? '&admin=true' : '');
+        const ctl = typeof AbortController === 'function' ? new AbortController() : null;
+        const timer = ctl ? setTimeout(() => ctl.abort(), PROMO_OPEN_TIMEOUT_MS) : null;
+        let res;
+        try { res = await fetch(promoUrl, ctl ? { signal: ctl.signal } : undefined); } finally { if (timer) clearTimeout(timer); }
+        if (my !== promoOpening) return;   // 받는 사이 다른 글을 눌렀거나 창을 닫았다(뒤로가기)
         if (!res.ok) {
+            promoOpenSpinner(false);
             alert('게시글을 불러올 수 없습니다.');
             return;
         }
         const post = await res.json();
+        if (my !== promoOpening) return;
+        // 사진 주소는 서버 기준(/api/promo/…)으로 온다 — 앱이 다른 주소에서 열려도 서버로 가게 붙인다
+        if (CONFIG.API_BASE) post.content = String(post.content || '').replace(/src="\/api\/promo\//g, 'src="' + CONFIG.API_BASE + '/api/promo/');
 
         // 목록의 조회수는 받은 글의 값으로 그 줄만 고친다(2026-11-28 — 종전에는 글을 열 때마다 목록 전체를 다시 받았다)
         const listed = allPromoPosts.find(p => String(p.id) === String(post.id));
@@ -672,61 +722,9 @@ window.openPromoDetail = async function (postId) {
         }
 
 
-        const images = contentEl.querySelectorAll('img');
-        images.forEach(img => {
-            // 이미 캐시되어 완료된 경우 패스
-            if (img.complete) return;
+        promoImageSkeletons(contentEl);   // 사진 자리는 그 크기만큼 스켈레톤 → 오면 바로 사진(글자는 먼저)
 
-            // 1. 이미지 숨김 및 투명도 설정 (페이드인 준비)
-            const originalDisplay = img.style.display || 'block'; // Quill 이미지는 보통 block
-            img.style.display = 'none';
-            img.style.opacity = '0';
-            img.style.transition = 'opacity 0.6s ease-out';
-            img.style.maxWidth = '100%'; // 모바일 화면 넘침 방지
-
-            // 2. 로딩 UI 생성
-            const loader = document.createElement('div');
-            loader.className = 'img-loader';
-            loader.style.cssText = `
-                display: flex; 
-                flex-direction: column; 
-                align-items: center; 
-                justify-content: center; 
-                padding: 40px; 
-                background: rgba(255, 255, 255, 0.03); 
-                border-radius: 8px; 
-                margin: 10px 0;
-                border: 1px dashed rgba(255, 255, 255, 0.1);
-                min-height: 150px;
-            `;
-            loader.innerHTML = `
-                <i class="fa-solid fa-circle-notch fa-spin" style="font-size: 2rem; color: #4fc3f7; margin-bottom: 15px;"></i>
-                <div style="font-size: 0.9rem; color: #a0aec0; font-weight: 500;">이미지를 불러오는 중입니다...</div>
-            `;
-
-            // 이미지 앞에 삽입
-            img.parentNode.insertBefore(loader, img);
-
-            // 3. 로드 완료 핸들러
-            img.onload = () => {
-                loader.remove();
-                img.style.display = originalDisplay;
-                // 리플로우 후 페이드인
-                requestAnimationFrame(() => {
-                    img.style.opacity = '1';
-                });
-            };
-
-            // 4. 에러 핸들러
-            img.onerror = () => {
-                loader.innerHTML = `
-                    <i class="fa-solid fa-triangle-exclamation" style="font-size: 2rem; color: #ef5350; margin-bottom: 10px;"></i>
-                    <div style="color: #ef5350;">이미지를 불러올 수 없습니다.</div>
-                `;
-                // 에러난 이미지는 숨긴 상태 유지
-            };
-        });
-
+        promoOpenSpinner(false);
         modal.classList.remove('hidden');
         bindPromoDetailKeyboardFit();   // 댓글 입력 때 키보드가 떠도 창이 보이는 화면 안에 들어오게(2026-11-19)
         // 몸통(본문·댓글)만 스크롤된다 — 다른 글을 열면 맨 위부터(2026-11-19, 제목 머리·댓글 입력칸은 고정)
@@ -742,8 +740,8 @@ window.openPromoDetail = async function (postId) {
             loadPromoComments(post.id, post.allowComments || false);
         }
     } catch (e) {
-        // console.error('상세 보기 오류:', e);
-        alert('게시글을 불러올 수 없습니다.');
+        console.warn('[게시판] 게시글 열기 실패:', e && e.message);
+        if (my === promoOpening) { promoOpenSpinner(false); alert('게시글을 불러올 수 없습니다.'); }
     }
 };
 
@@ -799,6 +797,8 @@ function unbindPromoDetailKeyboardFit() {
 window.closePromoDetail = function () {
     const modal = document.getElementById('promo-detail-modal');
     unbindPromoDetailKeyboardFit();
+    // 받는 중에 닫으면(뒤로가기 — core/backbutton.js 가 열기 직후 PopupStack 에 넣는다) 가운데 표시를 지우고 차례를 넘겨, 늦게 온 글이 저절로 열리지 않게(검토 지적 2026-11-29)
+    promoOpening++; promoOpenSpinner(false);
     if (modal) {
         // YouTube iframe 정지 (src 초기화로 영상 중단)
         const iframes = modal.querySelectorAll('iframe');
@@ -1238,6 +1238,10 @@ window.savePromoPost = async function () {
                 }
                 loadUnifiedPromoList();
             }
+        } else if (res.status === 401) {
+            // 관리자 로그인(서버 열쇠)이 없거나 만료 — 저장은 관리자만(routes/content.js, 2026-12-06). 편집기는 닫지 않는다(쓰던 글 그대로).
+            //   배포 전부터 켜 둔 앱(메모리의 옛 admin.js 는 열쇠를 안 붙인다)에서도 날 수 있다 → 「앱을 닫았다 다시 열기」도 함께 알린다.
+            alert('관리자 확인이 되지 않아 저장하지 못했습니다(로그인 만료 또는 앱이 방금 업데이트됨).\n쓰던 글은 그대로 있습니다. 본문을 복사해 둔 뒤, 앱을 닫았다 다시 열고 관리자 로그인을 한 다음 저장해 주세요.');
         } else {
             alert('저장 실패: ' + (result.error || '알 수 없는 오류'));
         }
@@ -1250,10 +1254,10 @@ window.savePromoPost = async function () {
 // 10. 게시글 수정 (에디터 열기)
 window.editPromoPost = async function (postId) {
     try {
-        const res = await fetch(CONFIG.API_BASE + '/api/promo');
-        const posts = await res.json();
-        const post = posts.find(p => String(p.id) === String(postId));
-        if (post) {
+        // 원본 본문(사진 포함) 한 글만 받는다 — 종전엔 목록 전체(본문째 9.5MB)를 받아 찾았다(2026-11-29). 조회수는 안 올린다.
+        const res = await fetch(CONFIG.API_BASE + '/api/promo/' + encodeURIComponent(postId) + '/full');
+        const post = res.ok ? await res.json() : null;
+        if (post && post.content != null) {
             openPromoEditor(post);
         } else {
             alert('게시글을 찾을 수 없습니다.');

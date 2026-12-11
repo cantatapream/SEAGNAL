@@ -187,6 +187,12 @@ const initPushNotifications = async () => {
                 }
             }
         } catch (e) { console.error('location_alert_wake 처리 실패:', e); }
+        // [관리자와 대화] 앱을 보는 중에 관리자 답장 푸시가 오면 위쪽 편지 단추 숫자를 다시 센다(2026-12-08).
+        //   [연계] client/js/engagement/report_user.js window.refreshAdminChatBadge · 서버 routes/admin_chat.js sendUserPush(data.type)
+        try {
+            const d = (notification && notification.data) || {};
+            if (d.type === 'admin_chat' && typeof window.refreshAdminChatBadge === 'function') window.refreshAdminChatBadge();
+        } catch (e) { console.warn('[관리자와 대화] 숫자 다시 세기 실패:', e && e.message); }
     });
 
     // 알림 클릭 시
@@ -198,7 +204,13 @@ const initPushNotifications = async () => {
                 const targetUrl = new URL(data.url, window.location.origin);
                 const isSamePage = targetUrl.pathname.endsWith('index.html') || targetUrl.pathname === '/';
 
-                if (isSamePage && targetUrl.searchParams.get('popup') === 'true') {
+                // 격상 가능성 푸시(status=escalation…, 2026-12-05)도 같은 화면에서 처리한다 — 새로 고치지 않고 그 해역 카드를 연다(fix_popup_logic.js)
+                // [관리자와 대화] 답장 푸시(?popup=admin_chat, 2026-12-08)도 앱이 이미 떠 있으면 새로 고치지 않고 대화방만 연다
+                //   (종전처럼 주소를 바꾸면 시작 화면부터 다시 뜬다 — 독립 검토). 대화 화면이 아직 없으면 아래 else 로 주소를 연다.
+                //   [연계] client/js/engagement/report_user.js window.openReportModal · 서버 routes/admin_chat.js USER_PUSH_URL
+                if (isSamePage && targetUrl.searchParams.get('popup') === 'admin_chat' && typeof window.openReportModal === 'function') {
+                    window.openReportModal();
+                } else if (isSamePage && (targetUrl.searchParams.get('popup') === 'true' || /^escalation/.test(targetUrl.searchParams.get('status') || ''))) {
                     // URL 파라미터만 업데이트하고 팝업 함수 직접 호출
                     window.history.replaceState(null, '', data.url);
                     if (typeof window.checkForPushPopup === 'function') {

@@ -35,6 +35,7 @@
  *                    typhoon/ocean_typhoon.js(window.OceanTyphoon.hasActive·isVisible),
  *                    ocean-map/layers/shrt_forecast_layer.js(window._shrtForecastHasFrames),
  *                    ocean-map/layers/vsby_forecast_layer.js(window.VsbyRaster.frames),
+ *                    ocean-map/layers/tide_points_layer.js(「조석」 스위치 — #ocean-tide-points-toggle-btn 를 대신 누른다),
  *                    shared/ui/locate_toast.js(window.showLocateStyleNotice — 자료 없음 알림),
  *                    shared/utils/utils.js(window.withUsageSuppressed — 대신 누를 때 사용량 이중 집계 방지)
  *  - 서버 API      : GET /api/swimming-index (routes/fishing.js) — 개장 해수욕장 유무
@@ -43,7 +44,6 @@
  *                    이 파일이 body 끝에 만드는 #om-menu-btn · #om-subs · #om-banner · #om-backdrop · #om-sidebar
  *  - 스타일        : js/ocean-map/menu/ocean_menu.css (전부 body.om-mode 아래)
  *  - 나를 쓰는 곳  : 없음 — 앱이 뜰 때 스스로 켠다. 시험: local_server/scripts/test_ocean_menu_ui.js
- *                    js/pc-layout/pc_layout.js — PC 화면을 켤 때 window.OceanMenu.close() 만 부른다
  * [로드 순서] js/marine-life/safety/life_safety.js 다음(그 파일이 감싼 switchMainTab/switchSubTab 위에 한 겹 더 얹는다)
  *             · 순서 변경 금지
  * ============================================================================
@@ -70,6 +70,8 @@
         cur:   { label: '유향·유속', sel: '.ocean-overlay-btn[data-layer="current"]' },
         buoy:  { label: '기상부이', sel: '#ocean-buoy-toggle-btn' },
         grid:  { label: '해구기상', sel: '#ocean-marine-zone-toggle-btn' },
+        // 2026-12-05 사용자 「전체매뉴 … 조석 탭을 만들어서 넣고 해양기상정보 부분에」 — 바다타임 지점 구역·핀(tide_points_layer.js)
+        tide:  { label: '조석', sel: '#ocean-tide-points-toggle-btn' },
         wx:    { label: '천기', sel: null },
         cctv:  { label: 'CCTV', sel: '#ocean-cctv-toggle-btn' }
     };
@@ -99,7 +101,7 @@
     var FOLDERS = [
         { id: 'wx', title: '해양기상정보', rows: [
             { kind: 'sw', id: 'zone' }, { kind: 'sw', id: 'typh' }, { kind: 'sw', id: 'wav' }, { kind: 'sw', id: 'wind' },
-            { kind: 'sw', id: 'cur' }, { kind: 'sw', id: 'buoy' }, { kind: 'sw', id: 'grid' }, { kind: 'sw', id: 'wx' }
+            { kind: 'sw', id: 'cur' }, { kind: 'sw', id: 'buoy' }, { kind: 'sw', id: 'grid' }, { kind: 'sw', id: 'tide' }, { kind: 'sw', id: 'wx' }
         ] },
         { id: 'safe', title: '해양안전정보', rows: [
             { kind: 'view', id: 'navw' }, { kind: 'view', id: 'risk' },
@@ -172,7 +174,7 @@
     // 둘째 이름은 2026-11-23 에 한 줄로 합치기 전의 옛 id — 서버에 저장돼 있던 옛 차단 값도 그대로 통하게 한다.
     var BLOCK_IDS = {
         zone: ['ov-warn-zone', 'ov-warn-active'], typh: ['ov-typhoon'], wav: ['ov-wave'], wind: ['ov-wind'], cur: ['ov-current'],
-        buoy: ['ov-buoy'], grid: ['ov-marine-zone'], wx: ['ov-other-wx', 'ov-vsby'], cctv: ['ov-cctv'],
+        buoy: ['ov-buoy'], grid: ['ov-marine-zone'], tide: ['ov-tide-points'], wx: ['ov-other-wx', 'ov-vsby'], cctv: ['ov-cctv'],
         navw: ['sf-navwarn'], risk: ['sf-risk'], accShip: ['sf-accident'], accPerson: ['sf-accident'], accStat: ['sf-accident'],
         terr: ['sf-terrain'], mud: ['ov-mudflat'], ban: ['sf-banzone'], vts: ['sf-vts', 'sf-seaway'],
         fish: ['fishing'], surf: ['surfing'], scuba: ['scuba'], swim: ['swimming'], flat: ['mudflat'], part: ['sea-parting'], swell: ['swell']
@@ -267,7 +269,7 @@
     //   ALWAYS: 원래 버튼이 스스로 세지 않는 것 — 여기서 센다(특보구역·현황은 우리가 「현황」 버튼을 조용히 대신 눌러 원래 집계가 빠진다).
     //   DEFERRED: 원래 버튼이 스스로 세는 것 — 바로 켤 때는 그 버튼이 세고, [보기] 중이라 미뤄 둘 때만 여기서 센다
     //             (나중에 지도에 반영할 때는 조용히 대신 누르므로 그때는 안 세어진다).
-    var USAGE_SW_ALWAYS = { zone: 'ocean.warn_zone', buoy: 'ocean.buoy', grid: 'ocean.marine_zone', cctv: 'ocean.cctv' };
+    var USAGE_SW_ALWAYS = { zone: 'ocean.warn_zone', buoy: 'ocean.buoy', grid: 'ocean.marine_zone', tide: 'ocean.tide_points', cctv: 'ocean.cctv' };
     var USAGE_SW_DEFERRED = { wav: 'ocean.wave', wind: 'ocean.wind', cur: 'ocean.current', typh: 'ocean.typhoon' };
     var USAGE_VIEW = { accShip: 'safety.accident.ship', accPerson: 'safety.accident.person', accStat: 'safety.accident.stats' };
     function _track(key) { if (key && typeof window.trackUsage === 'function') window.trackUsage(key); }
@@ -328,7 +330,8 @@
     function _wantBase() {
         if (window.OceanTyphoon && window.OceanTyphoon.isVisible && window.OceanTyphoon.isVisible()) return 'osm';
         if (_liveOn('grid')) return 'rltm';
-        if (_liveOn('zone') || _liveOn('wav') || _liveOn('wind') || _liveOn('cur')) return 'coast';
+        // 조석 지점도 해안도 위에 그린다(2026-12-05 사용자 「해안도를 사용」)
+        if (_liveOn('zone') || _liveOn('wav') || _liveOn('wind') || _liveOn('cur') || _liveOn('tide')) return 'coast';
         return null;
     }
     /**
@@ -757,6 +760,9 @@
         });
 
         wrap.addEventListener('click', _onClick);
+        // 마지막 조석 즐겨찾기를 지워 「즐겨찾기만 보기」가 저절로 꺼졌을 때 줄을 다시 그린다(tide_points_layer.js setFavOnly 가 알린다)
+        window.addEventListener('tidepoints:favonly', function () { _renderRows(); });
+        window.addEventListener('cctv:favonly', function () { _renderRows(); });
         document.addEventListener('keydown', function (e) { if (_mode && _open && e.key === 'Escape') _setOpen(false); });
         _buildFilterHead();
         // 원래 버튼들의 켜짐 표시가 바뀌면(다른 코드가 켜고 끌 때 포함) 사이드바를 다시 그린다
@@ -874,7 +880,30 @@
         var on = _shownOn(r.id), off = r.id === 'typh' && _typhDisabled(), sb = !off && _blocked(r.id);
         return '<div class="' + cls + (off ? ' om-dead' : '') + (sb ? ' om-dead om-blocked' : '') + '"><button type="button" class="om-main" data-om="sw" data-id="' + r.id + '" role="switch" aria-checked="' + on + '">' +
             '<span class="om-name">' + _esc(SWITCHES[r.id].label) + (off ? '<small>활성 태풍 없음</small>' : '') + (sb ? BLOCK_NOTE : '') + '</span>' +
-            '<span class="om-sw' + (on ? ' on' : '') + '" aria-hidden="true"></span></button>' + star + '</div>';
+            '<span class="om-sw' + (on ? ' on' : '') + '" aria-hidden="true"></span></button>' + star + '</div>' +
+            (r.id === 'tide' && on ? _tideFavRowHTML() : '') + (r.id === 'cctv' && on ? _cctvFavRowHTML() : '');
+    }
+    /**
+     * 「조석」이 켜져 있을 때만 그 아래에 붙는 줄 — 「★ 즐겨찾기만 보기」(사용자 확정 2026-12-05 시안 2-B).
+     * 즐겨찾기가 0곳이면 켜지지 않고 안내만 한다. [연계] → window.TidePoints.isFavOnly·setFavOnly·favCount (tide_points_layer.js)
+     */
+    function _tideFavRowHTML() {
+        var T = window.TidePoints;
+        if (!T || typeof T.isFavOnly !== 'function') return '';
+        var on = T.isFavOnly();
+        return '<div class="om-row om-row-sub"><button type="button" class="om-main" data-om="tidefav" role="switch" aria-checked="' + on + '">' +
+            '<span class="om-name">★ 즐겨찾기만 보기</span><span class="om-sw' + (on ? ' on' : '') + '" aria-hidden="true"></span></button>' +
+            '<span class="om-star" aria-hidden="true" style="visibility:hidden"><i class="fa-regular fa-star"></i></span></div>';   // 별 자리만큼 비워 스위치를 윗줄과 맞춘다
+    }
+
+    /** 「CCTV」가 켜져 있을 때만 그 아래에 붙는 줄 — 「★ 즐겨찾기만 보기」(조석과 같은 모양). [연계] → window.CctvFavOnly (ocean_cctv.js) */
+    function _cctvFavRowHTML() {
+        var C = window.CctvFavOnly;
+        if (!C) return '';
+        var on = C.isFavOnly();
+        return '<div class="om-row om-row-sub"><button type="button" class="om-main" data-om="cctvfav" role="switch" aria-checked="' + on + '">' +
+            '<span class="om-name">★ 즐겨찾기만 보기</span><span class="om-sw' + (on ? ' on' : '') + '" aria-hidden="true"></span></button>' +
+            '<span class="om-star" aria-hidden="true" style="visibility:hidden"><i class="fa-regular fa-star"></i></span></div>';
     }
 
     /** 폴더 안 줄들을 지금 상태로 다시 그린다(폴더 틀은 그대로 — 접고 펴는 움직임이 끊기지 않게). */
@@ -1073,6 +1102,18 @@
             _save(LS_FAV, _fav); _renderRows();
         }
         else if (act === 'sw') _toggle(id);
+        else if (act === 'tidefav') {
+            var TP = window.TidePoints;
+            if (TP && !TP.isFavOnly() && !TP.favCount()) {
+                if (typeof window.showSeagnalModal === 'function') window.showSeagnalModal('즐겨찾기한 지점이 없어요', '<p>조석 지점을 눌러 열리는 창에서 ☆ 를 켜 주세요. 켠 지점만 지도에 볼 수 있어요.</p>', 'info');
+            } else if (TP) { TP.setFavOnly(!TP.isFavOnly()); _renderRows(); }
+        }
+        else if (act === 'cctvfav') {
+            var CF = window.CctvFavOnly;
+            if (CF && !CF.isFavOnly() && !CF.favCount()) {
+                if (typeof window.showSeagnalModal === 'function') window.showSeagnalModal('즐겨찾기한 CCTV가 없어요', '<p>CCTV 지점을 눌러 열리는 창에서 ☆ 를 켜 주세요. 켠 CCTV만 지도에 볼 수 있어요.</p>', 'info');
+            } else if (CF) { CF.setFavOnly(!CF.isFavOnly()); _renderRows(); }
+        }
         else if (act === 'view') _openView(id);
         else if (act === 'wx') _pickWx(id);
         else if (act === 'gubun') {
@@ -1143,7 +1184,7 @@
         if (!window.__SEAGNAL_OLD_OCEAN_SCREEN) _setMode(true, true);
     });
 
-    /** 시험·점검용 창구. 화면 코드로는 PC 화면(js/pc-layout/pc_layout.js)이 켤 때 close() 한 가지만 부른다. */
+    /** 시험·점검용 창구 — 화면 코드는 쓰지 않는다. */
     window.OceanMenu = {
         isOn: function () { return _mode; },
         setMode: _setMode,

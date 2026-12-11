@@ -38,6 +38,11 @@
     var CURRENT_MIN_PX = 84;
     var CURRENT_STEPS = [0.25, 0.5, 1, 1.5, 2, 3];   // 고를 수 있는 격자 간격(도)
     var FONT = '"Pretendard", "Noto Sans KR", sans-serif';
+    /**
+     * 지도 글자 배율(설정 「글자 크기」) — 이 파일의 글자 크기·알약 높이·라벨 간격은 「작게」(1) 기준 숫자이고, 그릴 때 이 값을 곱한다.
+     * 예: 「크게」 → 1.25 · MapFont 가 없으면(시험 환경) 1   [연계] js/shared/ui/map_font.js
+     */
+    function _fs() { return (typeof window !== 'undefined' && window.MapFont) ? window.MapFont.scale() : 1; }
 
     /**
      * m/s 를 kts 로 바꾼다 (해양 표준 1.94384).
@@ -202,9 +207,9 @@
      *          같은 선 위 170px·다른 라벨과 70px 떨어뜨려 겹치지 않게 한다.
      */
     function drawContourLabels(ctx, segs, o) {
-        var placed = [];   // [x, y, th]
+        var placed = [], K = _fs();   // [x, y, th]
         ctx.save();
-        ctx.font = '700 11.5px ' + FONT;
+        ctx.font = '700 ' + 11.5 * K + 'px ' + FONT;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         for (var i = 0; i < segs.length; i++) {
@@ -217,7 +222,7 @@
             var clash = false;
             for (var k = 0; k < placed.length; k++) {
                 var dist = Math.hypot(placed[k][0] - x, placed[k][1] - y);
-                if (dist < CONTOUR_ANY_GAP || (placed[k][2] === s.th && dist < CONTOUR_SAME_GAP)) { clash = true; break; }
+                if (dist < CONTOUR_ANY_GAP * K || (placed[k][2] === s.th && dist < CONTOUR_SAME_GAP * K)) { clash = true; break; }   // 글자가 커지면 간격도 같이
             }
             if (clash) continue;
             var ang = Math.atan2(s.y1 - s.y0, s.x1 - s.x0);
@@ -227,7 +232,7 @@
             ctx.translate(x, y);
             ctx.rotate(ang);
             ctx.fillStyle = 'rgba(9,18,40,0.8)';
-            _rr(ctx, -tw / 2 - 5, -9, tw + 10, 18, 9);
+            _rr(ctx, -tw / 2 - 5, -9 * K, tw + 10, 18 * K, 9 * K);   // 알약 높이도 글자와 같이
             ctx.fill();
             ctx.fillStyle = '#fff';
             ctx.fillText(text, 0, 0.5);
@@ -277,12 +282,12 @@
      * [연계] ← ocean_overlay.js _renderLabels — 격자는 0.25° 배수(소해구 중심과 같은 줄)에 맞춘다.
      */
     function drawCurrentLabels(ctx, o) {
-        var step = pickGridStep(o.pxPerDeg, CURRENT_MIN_PX);
+        var K = _fs(), step = pickGridStep(o.pxPerDeg, CURRENT_MIN_PX * K);   // 글자가 커지면 라벨 사이도 같이 벌린다
         var n0 = Math.ceil((o.lonRange[0] - 0.25) / step), n1 = Math.floor((o.lonRange[1] - 0.25) / step);
         var m0 = Math.ceil((o.latRange[0] - 0.25) / step), m1 = Math.floor((o.latRange[1] - 0.25) / step);
         var count = 0;
         ctx.save();
-        ctx.font = '700 12.5px ' + FONT;
+        ctx.font = '700 ' + 12.5 * K + 'px ' + FONT;
         ctx.textAlign = 'left';
         ctx.textBaseline = 'middle';
         ctx.lineJoin = 'round';
@@ -297,14 +302,14 @@
                 // 라벨 모양: [화살표(중심 px-18)] [값 글자(px-4 부터)]
                 var text = currentLabelText(s.crsp, o.useKts);
                 var tw = ctx.measureText(text).width;
-                if (!_okSpot(px[0], px[1], [px[0] - 30, px[1] - 12, px[0] - 2 + tw, px[1] + 12], o)) continue;
-                var ax = px[0] - 18, ay = px[1];
-                _arrow(ctx, ax, ay + 1, o.screenAngle(lon, lat, s.crdir || 0), 8.5);
+                if (!_okSpot(px[0], px[1], [px[0] - 30 * K, px[1] - 12 * K, px[0] - 18 * K + 16 * K + tw, px[1] + 12 * K], o)) continue;
+                var ax = px[0] - 18 * K, ay = px[1];
+                _arrow(ctx, ax, ay + 1, o.screenAngle(lon, lat, s.crdir || 0), 8.5 * K);   // 화살표도 글자와 같이 커진다
                 ctx.lineWidth = 3.2;
                 ctx.strokeStyle = 'rgba(8,18,40,0.78)';
-                ctx.strokeText(text, ax + 14, ay + 0.5);
+                ctx.strokeText(text, ax + 14 * K, ay + 0.5);
                 ctx.fillStyle = '#fff';
-                ctx.fillText(text, ax + 14, ay + 0.5);
+                ctx.fillText(text, ax + 14 * K, ay + 0.5);
                 count++;
             }
         }

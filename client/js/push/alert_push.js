@@ -6,6 +6,7 @@
  * [연계]
  *  - 사용하는 파일 : admin.js(관리자 인증/토큰·showUnifiedAdminModal), admin/pagination_helper.js
  *  - 서버 API      : /api/push-custom, /api/admin/push-test-device(이 휴대폰에만 시험 발송), /api/push-history(/*), /api/push-subscriber-stats
+ *                    (직접 발송 탭의 「웹 푸시 시험 기기」 표는 js/push/web_push.js 가 그린다 — /api/admin/web-push-test/*)
  *  - 마크업        : index2.html #alert-management-modal, #alert-admin-inner-content, #custom-push-confirm-overlay, #zone-selection-area 등
  *  - 나를 쓰는 곳  : admin.js·admin_collect.js (관리자 센터 '특보 관리' 진입 시 window.showAlertManagementModal 호출)
  * ============================================================================
@@ -310,8 +311,8 @@ window.renderAlertAdminContent = async function (tabId, targetContainer) {
         var displayLevel = group.level || '';
         if ((displayLevel === '예비' || group.isPreliminary) && (tabId === 'active' || tabId === 'release' || tabId === 'level' || tabId === 'publish' || tabId === 'change-time')) displayLevel = '주의보';
 
-        var tabSymbol = '🔔'; var tabLabel = '발표';
-        if (tabId === 'active') { tabSymbol = '⚠️'; tabLabel = '발효'; }
+        var tabSymbol = '📢'; var tabLabel = '발표';
+        if (tabId === 'active') { tabSymbol = '🚨'; tabLabel = '발효'; }
         else if (tabId === 'change-time') { tabSymbol = '🕐'; tabLabel = '시각변경'; }
         else if (tabId === 'release') { tabSymbol = '✅'; tabLabel = '해제'; }
         else if (tabId === 'level') {
@@ -407,7 +408,12 @@ window.sendManualPushFromGroup = async function (groupKey, tabId) {
             // 새 이력이 추가되었으므로 캐시 무효화 — 이력 탭 재진입 시 최신 fetch
             // (executeCustomPush 와 동일 패턴)
             _invalidateHistoryCache();
-            alert('성공적으로 발송 요청되었습니다.');
+            var sentInfo = null;
+            try { sentInfo = await res.json(); } catch (parseErr) { console.warn('[alert_push] 발송 응답을 읽지 못함:', parseErr && parseErr.message); }
+            //   기록 저장만 실패한 때 — 이력에 안 남아 이 카드가 「발송 대기」로 보인다. 다시 누르면 같은 푸시가 또 나간다.
+            alert(sentInfo && sentInfo.historySaved === false
+                ? '발송되었습니다.\n\n⚠ 푸시는 나갔지만 발송 기록을 저장하지 못했습니다. 이 카드가 「발송 대기」로 보여도 다시 보내지 마세요.'
+                : '성공적으로 발송 요청되었습니다.');
             window.switchAlertAdminTab(tabId);
         }
         else { var err = await res.text(); alert('발송 실패: ' + err); if (btn) btn.innerText = originalText; }
@@ -506,7 +512,10 @@ window.renderCustomPushTab = async function (container) {
         '<div style="margin-bottom:15px;padding:12px;background:rgba(59,130,246,0.08);border:1px solid rgba(59,130,246,0.3);border-radius:10px;"><div style="display:flex;align-items:center;gap:10px;"><input type="checkbox" id="check-send-this-device" onchange="window.toggleSendThisDevice(this.checked)" style="width:18px;height:18px;cursor:pointer;accent-color:#3b82f6;"><label for="check-send-this-device" style="cursor:pointer;font-size:0.95rem;color:#93c5fd;font-weight:700;"><i class="fa-solid fa-mobile-screen" style="margin-right:6px;"></i>이 휴대폰에만 보내기 (시험)</label></div><div id="this-device-options" style="display:none;margin-top:10px;padding-left:28px;"><div style="display:flex;align-items:center;gap:8px;"><input type="checkbox" id="check-this-device-delay" checked style="width:16px;height:16px;cursor:pointer;"><label for="check-this-device-delay" style="cursor:pointer;font-size:0.85rem;color:#cbd5e1;">10초 뒤에 보내기 — 그 사이 앱을 끄면 꺼진 상태를 시험할 수 있어요</label></div><div style="font-size:0.75rem;color:#94a3b8;margin-top:6px;line-height:1.5;">지금 이 화면을 연 휴대폰 한 대에만 갑니다. 다른 구독자에게는 가지 않고, 발송 이력에도 남지 않습니다.</div></div></div>' +
         // [임시] 자동 푸시 경로 점검(2026-11-20) — 자동 특보·태풍 푸시가 쓰는 서버 내부 길을 이 휴대폰 한 대로 확인한다. 확인이 끝나면 지워도 된다.
         '<div style="margin-bottom:15px;padding:12px;background:rgba(16,185,129,0.07);border:1px dashed rgba(16,185,129,0.4);border-radius:10px;"><button type="button" id="btn-auto-push-path-check" onclick="window.runAutoPushPathCheck(this)" style="padding:9px 14px;background:rgba(16,185,129,0.15);color:#6ee7b7;border:1px solid rgba(16,185,129,0.45);border-radius:8px;cursor:pointer;font-size:0.88rem;font-weight:700;"><i class="fa-solid fa-route" style="margin-right:6px;"></i>자동 푸시 경로 점검 (임시)</button><div style="font-size:0.75rem;color:#94a3b8;margin-top:6px;line-height:1.5;">자동 특보·태풍 푸시가 쓰는 길이 열려 있는지 봅니다. 특보 길은 <b>이 휴대폰 한 대에만</b> 점검 알림을 보내고, 태풍 길은 보내지 않고 통과 여부만 확인합니다.</div></div>' +
+        // [웹 푸시 관리자 시험 2026-12-06] 관리자가 브라우저로 구독한 시험 기기 목록 — js/push/web_push.js renderAdminPanel 이 채운다(실제 구독자 명단과 다른 명단).
+        '<div id="web-push-test-admin-panel" style="margin-bottom:15px;"></div>' +
         '<div id="zone-selection-area" style="margin-bottom:15px;"><label style="display:block;color:#94a3b8;font-size:0.85rem;margin-bottom:10px;">발송 대상 해역 선택 (Hierarchy)</label><div style="background:rgba(0,0,0,0.3);padding:15px;border-radius:12px;max-height:350px;overflow-y:auto;border:1px solid rgba(255,255,255,0.05);"><div style="margin-bottom:12px;padding-bottom:12px;border-bottom:1px solid rgba(255,255,255,0.1);display:flex;align-items:center;gap:10px;"><input type="checkbox" id="check-all-zones" onchange="window.toggleAllZones(this.checked)" style="width:18px;height:18px;cursor:pointer;"><label for="check-all-zones" style="cursor:pointer;font-size:0.9rem;color:#fff;font-weight:700;">전체 해역 선택</label></div>' + accordionHtml + '</div></div><div style="margin-bottom:15px;"><label style="display:block;color:#94a3b8;font-size:0.85rem;margin-bottom:6px;">알림 제목</label><input type="text" id="custom-push-title" placeholder="예: 🌊 긴급 해양 안전 안내" oninput="window.updateCustomPushPreview()" style="width:100%;padding:12px;background:rgba(0,0,0,0.3);border:1px solid rgba(255,255,255,0.1);border-radius:8px;color:#fff;box-sizing:border-box;outline:none;"></div><div style="margin-bottom:15px;"><label style="display:block;color:#94a3b8;font-size:0.85rem;margin-bottom:6px;">알림 내용</label><textarea id="custom-push-content" placeholder="직접 작성하실 알림 내용을 입력해주세요." oninput="window.updateCustomPushPreview()" style="width:100%;height:100px;padding:12px;background:rgba(0,0,0,0.3);border:1px solid rgba(255,255,255,0.1);border-radius:8px;color:#fff;resize:none;box-sizing:border-box;outline:none;line-height:1.4;"></textarea><div style="text-align:right;font-size:0.75rem;color:#64748b;margin-top:4px;" id="custom-push-char-count">0 / 500자</div></div><div style="background:rgba(0,0,0,0.3);padding:20px;border-radius:16px;margin-bottom:20px;border:1px solid rgba(255,255,255,0.05);"><div style="font-size:0.8rem;color:#94a3b8;margin-bottom:12px;text-transform:uppercase;letter-spacing:1px;font-weight:700;">Smartphone Preview</div><div style="background:#fff;border-radius:20px;padding:16px;box-shadow:0 10px 25px rgba(0,0,0,0.3);position:relative;"><div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;"><div style="width:28px;height:28px;background:#1e293b;border-radius:8px;display:flex;align-items:center;justify-content:center;color:#fff;font-size:0.75rem;">🌊</div><div style="font-weight:800;color:#1e293b;font-size:0.95rem;flex:1;">SEA:GNAL</div><div style="font-size:0.75rem;color:#94a3b8;">지금</div></div><div id="preview-title" style="font-weight:800;margin-bottom:4px;color:#000;font-size:1.05rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">(제목 미리보기)</div><div id="preview-content" style="color:#475569;font-size:1rem;line-height:1.4;white-space:pre-line;display:-webkit-box;-webkit-line-clamp:10;-webkit-box-orient:vertical;overflow:hidden;">(내용 미리보기)</div></div></div><div style="display:flex;justify-content:space-between;align-items:center;"><div style="font-size:0.95rem;color:#cbd5e1;">발송 대상: <span style="font-weight:800;color:#3b82f6;" id="target-zone-count">0</span>개 구역 <span id="target-recipient-count" style="color:#818cf8;font-size:0.85rem;"></span></div><div style="display:flex;gap:12px;"><button onclick="window.switchAlertAdminTab(\'custom\')" style="padding:12px 20px;background:rgba(255,255,255,0.08);border:none;border-radius:10px;color:#cbd5e1;cursor:pointer;font-weight:600;">초기화</button><button onclick="window.confirmCustomPush()" style="padding:12px 28px;background:linear-gradient(135deg,#ef4444,#b91c1c);border:none;border-radius:10px;color:#fff;font-weight:700;cursor:pointer;box-shadow:0 10px 20px rgba(239,68,68,0.3);">푸시 발송하기</button></div></div><div id="custom-push-confirm-overlay" style="display:none;position:absolute;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,0.85);z-index:100;border-radius:16px;backdrop-filter:blur(8px);align-items:center;justify-content:center;padding:20px;"><div style="background:#1e293b;border:1px solid rgba(255,255,255,0.1);border-radius:20px;padding:30px;width:100%;max-width:320px;text-align:center;box-shadow:0 25px 50px -12px rgba(0,0,0,0.5);"><div style="font-size:3rem;margin-bottom:20px;">📢</div><div style="color:#fff;font-size:1.2rem;font-weight:700;margin-bottom:12px;">푸시 발송 최종 확인</div><div style="color:#94a3b8;font-size:0.9rem;line-height:1.6;margin-bottom:25px;">정말 <span id="confirm-target-text" style="color:#3b82f6;font-weight:700;"></span>으로<br>알림을 발송하시겠습니까?</div><div style="display:flex;gap:10px;"><button onclick="document.getElementById(\'custom-push-confirm-overlay\').style.display=\'none\'" style="flex:1;padding:12px;background:rgba(255,255,255,0.05);border:none;border-radius:10px;color:#cbd5e1;cursor:pointer;font-weight:600;">취소</button><button id="final-send-btn" onclick="window.executeCustomPush()" style="flex:1;padding:12px;background:#ef4444;border:none;border-radius:10px;color:#fff;cursor:pointer;font-weight:700;">지금 발송</button></div></div></div></div>';
+    if (window.WebPushTest) window.WebPushTest.renderAdminPanel(document.getElementById('web-push-test-admin-panel'));
 };
 
 // ============================================================================
@@ -594,6 +603,8 @@ window.renderHistoryTab = async function (container) {
         var normalizeTab = function(t) {
             if (t === 'time_ef_change' || t === 'time_yn_change' || t === 'time_yn_confirm' ||
                 t === 'child_time_ef_change' || t === 'child_time_yn_change') return 'change-time';
+            // 격상 가능성 안내(새 안내 escalation · 시점 변경 escalation_change)는 「격상 가능성」 칸 하나로 모은다(2026-12-06 — 종전에는 칸이 없어 「전체」에서만 보였다).
+            if (t === 'escalation_change') return 'escalation';
             return t;
         };
         var filtered = history.filter(function(h) {
@@ -616,7 +627,9 @@ window.renderHistoryTab = async function (container) {
             { id: 'all', name: '전체' }, { id: 'publish', name: '발표' },
             { id: 'active', name: '발효' }, { id: 'change-time', name: '시각변경' },
             { id: 'release', name: '해제' },
-            { id: 'level', name: '격상/격하' }, { id: 'custom', name: '직접 발송' },
+            { id: 'level', name: '격상/격하' },
+            { id: 'escalation', name: '격상 가능성' },   // 「경보로 바뀔 가능성」 안내 푸시(tab:'escalation'·'escalation_change' — 보낸 쪽: services/bulletin_escalation_push)
+            { id: 'custom', name: '직접 발송' },
             { id: 'typhoon', name: '태풍 발생/소멸' },  // 태풍 알림(tab:'typhoon')만 필터링
             { id: 'location', name: '위치기반' }        // 위치기반 알림(tab:'location')만 필터링
         ];
@@ -638,7 +651,7 @@ window.renderHistoryTab = async function (container) {
             var contentHtml = (h.content || '').replace(/\n/g, '<br>');
             // 수신자 수 배지 (0명이거나 값이 없으면 미표시)
             var countBadge = (h.count && h.count > 0)
-                ? '<span style="padding:2px 8px;border-radius:4px;font-size:0.7rem;font-weight:700;background:rgba(99,102,241,0.1);color:#818cf8;">📨 ' + h.count + '명</span>'
+                ? '<span style="padding:2px 8px;border-radius:4px;font-size:0.7rem;font-weight:700;background:rgba(99,102,241,0.1);color:#818cf8;"><i class="fa-solid fa-envelope-open-text" aria-hidden="true"></i> ' + h.count + '명</span>'
                 : '';
 
             return '<div style="background:rgba(255,255,255,0.03);border-radius:12px;padding:14px;margin-bottom:12px;border:1px solid rgba(255,255,255,0.05);position:relative;">'
@@ -655,7 +668,7 @@ window.renderHistoryTab = async function (container) {
                 + '<span style="padding:2px 8px;border-radius:4px;font-size:0.7rem;font-weight:700;background:'
                 + (h.type === 'manual' ? 'rgba(59,130,246,0.1)' : 'rgba(34,197,94,0.1)')
                 + ';color:' + (h.type === 'manual' ? '#3b82f6' : '#22c55e') + ';">'
-                + (h.type === 'manual' ? '👤 수동' : '🤖 자동') + '</span>'
+                + (h.type === 'manual' ? '<i class="fa-solid fa-user" aria-hidden="true"></i> 수동' : '<i class="fa-solid fa-robot" aria-hidden="true"></i> 자동') + '</span>'
                 + '<button onclick="window.deleteSingleHistory(' + h.id + ')" style="background:none;border:none;color:#64748b;cursor:pointer;font-size:0.8rem;">'
                 + '<i class="fa-solid fa-trash-can"></i></button>'
                 + '</div></div>'
@@ -1045,7 +1058,8 @@ window.executeCustomPush = async function () {
         if (result.success) {
             // 새 이력이 추가되었으므로 캐시 무효화 — 이력 탭 재진입 시 최신 fetch
             _invalidateHistoryCache();
-            alert('✅ 푸시 발송 완료\n성공: ' + result.successCount + '건 / 실패: ' + result.failCount + '건');
+            alert('✅ 푸시 발송 완료\n성공: ' + result.successCount + '건 / 실패: ' + result.failCount + '건'
+                + (result.historySaved === false ? '\n\n⚠ 푸시는 나갔지만 발송 기록을 저장하지 못했습니다(이력에 안 보입니다). 다시 보내지 마세요.' : ''));   // 서버가 기록 저장만 실패한 때(routes/push.js /api/push-custom)
             window.switchAlertAdminTab('custom');
         }
         else { alert('❌ 발송 실패: ' + (result.error || '알 수 없는 오류')); document.getElementById('custom-push-confirm-overlay').style.display = 'none'; }

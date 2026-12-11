@@ -255,7 +255,7 @@ const info = (lv) => ({ wrnTp: 'V', wrnTpNm: '풍랑', wrnLvlNm: lv, tmFc: '2026
         const z1 = load({ active: true }, s1), after = JSON.parse(s1.weatherAppSettings_v1);
         ok('전환 후: 옛 구역 끔 → 새 두 구역 끔, 옛 키 삭제', after[W] === false && after[E] === false && !(OLD in after) && after['울산앞바다'] === true, after);
         ok('전환 후: 목록의 옛 이름 → 새 두 이름', z1.splitNames(['제주도남동쪽안쪽먼바다', OLD]).join() === ['제주도남동쪽안쪽먼바다', W, E].join());
-        ok('전환 후: 새 두 구역만 「수정 진행 중」', z1.isPending(W) && z1.isPending(E) && !z1.isPending('제주도남동쪽안쪽먼바다') && !z1.isPending(OLD));
+        ok('전환 후: 새 두 구역도 「수정 진행 중」 아님(2026-12-05 해제 — 매핑·윈디·중심 좌표 채움)', !z1.isPending(W) && !z1.isPending(E) && !z1.isPending('제주도남동쪽안쪽먼바다') && !z1.isPending(OLD));
         ok('한 번 전환을 본 기기는 기억한다(실어 준 값이 없는 길에서도 전환된 화면)', load(undefined, s1).isActive() === true);
         ok('버튼 안내 문구(사용자 지정)', z1.MSG_BUTTON.replace(/\n/g, ' ') === '기상청 특보구역 변경에 따른 수정 진행 중입니다.');
         const s2 = { weatherAppSettings_v1: JSON.stringify({ '울산앞바다': false }) };
@@ -387,7 +387,7 @@ const info = (lv) => ({ wrnTp: 'V', wrnTpNm: '풍랑', wrnLvlNm: lv, tmFc: '2026
         const a2 = JSON.parse(st.weatherAppSettings_v1); delete a2[MID]; st.weatherAppSettings_v1 = JSON.stringify(a2);
         loadC({ active: false }, st);
         ok('화면 저장값: 한 번 한 기기는 다시 안 한다(뒤에 중간만 켠 사람을 다시 끄지 않는다)', !(MID in JSON.parse(st.weatherAppSettings_v1)));
-        ok('화면 「수정 진행 중」: 서해중부 새 4 · 남해동부 안쪽·중간 (바깥·다른 구역 아님)', [NI, NO, SI, SO, IN, MID].every((x) => zc.isPending(x)) && !zc.isPending(OUT) && !zc.isPending('부산앞바다'));
+        ok('화면 「수정 진행 중」: 2026-12-05 해제 — 서해중부 새 4 · 남해동부 안쪽·중간 모두 아님 · 서버도 같다', [NI, NO, SI, SO, IN, MID].every((x) => !zc.isPending(x) && !ZS.isPendingZone(x)) && zc.SPLIT2_PENDING.length === 0);
         ok('화면·서버 「수정 진행 중」 목록이 같다', zc.SPLIT2_PENDING.join() === ZS.SPLIT2_PENDING.join() && JSON.stringify(zc.DISPLAY_RENAME) === JSON.stringify(ZS.DISPLAY_RENAME) && JSON.stringify(zc.SPLIT2) === JSON.stringify(Object.fromEntries(Object.entries(ZS.SPLIT2).filter(([k]) => k !== ZS.OLD_INNER_SE))));
         ok('화면 보이는 이름: 전남북부서해앞바다 → 전남광주북부서해앞바다 · 문장 속도', zc.displayName('전남북부서해앞바다') === '전남광주북부서해앞바다' && zc.displayText('전남동부남해앞바다중서부평수구역') === '전남광주동부남해앞바다중서부평수구역' && zc.displayText('전남광주북부서해앞바다') === '전남광주북부서해앞바다');
         const cfg = fs.readFileSync(path.join(CL, 'js', 'core', 'config.js'), 'utf8');
@@ -425,14 +425,12 @@ const info = (lv) => ({ wrnTp: 'V', wrnTpNm: '풍랑', wrnLvlNm: lv, tmFc: '2026
         ok('risk_store: 특보 찾기 3곳이 지금 구역 이름으로(warnZoneOf)', (rs.match(/warningsFor\(warnZoneOf\((p|c)\)/g) || []).length === 3 && !/warningsFor\((p|c)\.warnZone/.test(rs));
         // 관리자 화면 — 보이는 이름만 「전남광주」, 누르는 값은 내부 이름
         const aj = fs.readFileSync(path.join(__dirname, '..', '..', 'client', 'js', 'admin', 'admin.js'), 'utf8');
-        ok('관리자 화면: 구역 이름 글자 9곳이 _zoneLabel · onclick 값은 내부 이름 그대로', (aj.match(/_zoneLabel\(/g) || []).length >= 10 && /onclick="openAddAlertModal\('\$\{zoneName\}'\)"/.test(aj));
+        // 2026-12-07 「특보 수정」 탭 삭제(사용자 지시)로 _zoneLabel 쓰는 곳이 9 → 2곳(구독 점검 줄·의심 사례 표)으로 줄었다. onclick 검사는 그 탭의 것이라 함께 뺐다.
+        ok('관리자 화면: 남은 구역 이름 글자 2곳이 _zoneLabel', (aj.match(/[^n] _zoneLabel\(|\(_zoneLabel\(/g) || []).length >= 2 && /'<span style="color:#94a3b8;">○' \+ _zoneLabel\(z\)/.test(aj) && /_escapeHtml\(_zoneLabel\(z\.name\)\)/.test(aj));
         const H2 = require('../services/push_helpers');
         const sp = H2.buildSplitPushes('publish', [{ parent: '전남북부서해앞바다', childState: null, time: null }]);
         ok('관리자 알림 글도 「전남광주…」', JSON.stringify(sp).includes('전남광주북부서해앞바다') && !/전남북부서해/.test(JSON.stringify(sp)), JSON.stringify(sp).slice(0, 200));
-        // AI 비서 — 새 이름·전남광주 이름을 알아듣고, 옛 이름은 나뉜 구역들로 답한다
-        const as = fs.readFileSync(path.join(__dirname, '..', 'routes', 'assistant.js'), 'utf8');
-        ok('AI 비서 구역표: 서해중부 새 4 · 남해동부중간 · 제주 새 2', ['서해중부북쪽안쪽먼바다', '서해중부북쪽바깥먼바다', '서해중부남쪽안쪽먼바다', '서해중부남쪽바깥먼바다', '남해동부중간먼바다', '제주도남서쪽바깥먼바다', '제주도남동쪽바깥먼바다'].every((n) => as.includes(`'${n}':`)));
-        ok('AI 비서: 「전남광주…」 → 내부 이름 · 옛 이름 특보는 나뉜 구역 모두 · 중기는 제주 JEJU', /DISPLAY_RENAME/.test(as) && /replace\(\/전남광주\/g, '전남'\)/.test(as) && /ZS\.isOldName\(z\)/.test(as) && /'JEJU'/.test(as));
+        // (AI 비서 구역표 검사 2줄은 2026-12-07 AI 비서 기능 삭제와 함께 뺐다 — routes/assistant.js 가 없어졌다)
     }
 
     console.log('J. 지도 이름표 두 줄(사용자 2026-11-28 「제주도/북부앞바다 · 제주도남서쪽/바깥먼바다 · 서해중부/북쪽바깥먼바다」)');
@@ -456,7 +454,62 @@ const info = (lv) => ({ wrnTp: 'V', wrnTpNm: '풍랑', wrnLvlNm: lv, tmFc: '2026
         const a3 = fs.readFileSync(path.join(CLJ, 'ocean-map', 'warnings', 'ocean_warn_active3.js'), 'utf8');
         ok('같은 규칙을 쓰는 곳: 관심해역 지도 · 해양종합정보 특보구역 지도(기본 1곳 · 특보 색칠 2곳)', /ZoneSplit\.mapLabel\(nm\)/.test(zsrc) && (oz.match(/ZoneSplit\.mapLabel\(name\)/g) || []).length === 1 && (a3.match(/ZoneSplit\.mapLabel\(name\)/g) || []).length === 2);
         ok('관심해역 지도: 먼바다 이름표가 겹칠 때 앞바다보다 먼저 남는다(zIndex 2 > 1) · 한 치수 작은 글자', /zIndex: far \? 2 : 1/.test(zsrc) && /far \? '10px' : '11px'/.test(zsrc));
-        ok('해양종합정보 지도: 먼바다 이름표는 가장 넓은 곳에 들어가면 그린다(farLabelFits → overflow) — 기본·특보 색칠 3곳', /function farLabelFits\(f, text, fontPx\)/.test(oz) && /overflow: far && farLabelFits\(feature, label, 10\)/.test(oz) && (a3.match(/OceanWarnZone\.farLabelFits\(feature, lbl2?, 10\)/g) || []).length === 2);
+        ok('해양종합정보 지도: 먼바다 이름표는 가장 넓은 곳에 들어가면 그린다(farLabelFits → overflow) — 기본·특보 색칠 3곳', /function farLabelFits\(f, text, fontPx\)/.test(oz) && /overflow: far && farLabelFits\(feature, label, 10\)/.test(oz) && /OceanWarnZone\.farLabelFits\(feature, lbl, 10\)/.test(a3) && /OceanWarnZone\.farLabelFits\(feature, lbl2, 11\)/.test(a3));   // 특보 안 걸린 구역 이름은 2026-12-11 부터 11(굵게) — 재는 크기도 11
+        // [2026-12-11 사용자 「묶음 1」 + 「확대 8단계가 좋겠어.」] 특보 ON 지도 — 특보구역명·경계선은 또렷하게, 연안바다·평수구역 이름은 뒤로 + 확대 8단계부터
+        ok('특보 ON 지도: 특보 안 걸린 구역 이름 = 진한 남색 굵게 11 + 흰 테두리 · 경계선 = 진한 회색 실선(옛 옅은 회색 글자는 없다)',
+            /font: _mf\('bold 11px "Pretendard", sans-serif'\),\s*fill: new ol\.style\.Fill\(\{ color: '#0b2545' \}\)/.test(a3) && /color: 'rgba\(51, 65, 85, 0\.85\)',\s*width: 1\.4\s*\}\)/.test(a3) && !/#cbd5e1/.test(a3));
+        ok('특보 ON 지도: 연안바다·평수구역 이름 = 작은 회색 글자, 확대 8단계 이상에서만(두 곳 모두 같은 조건) — 옛 흰 글자+검은 테두리는 없다',
+            /var SUB_LABEL_MIN_ZOOM = 8;/.test(a3) && /z >= SUB_LABEL_MIN_ZOOM/.test(a3) && (a3.match(/_subLabelShown\(\) [?&]/g) || []).length === 2
+            && (a3.match(/buildSubZoneTextStyle\(feature, SUB_LABEL_LOOK\)/g) || []).length === 2 && !/strokeColor: 'rgba\(0,0,0,0\.95\)'/.test(a3));
+    }
+
+    console.log('K. 새 구역 버튼·평균 자료 — 지금 특보구역 48곳이 네 표에 다 있고, 지도 이동 중심이 자기 경계 안이다(2026-12-05 회색 해제)');
+    {
+        const vm = require('vm');
+        const CL = path.join(__dirname, '..', '..', 'client');
+        const fc = JSON.parse(WS.body());
+        const nm = (f) => f.properties.name.replace(/\s+/g, '').replace(/\./g, '·');
+        const names = fc.features.map(nm);
+        const ctx = {}; vm.createContext(ctx);
+        vm.runInContext(fs.readFileSync(path.join(CL, 'zoneOverlayConfig.js'), 'utf8').replace('const ZONE_OVERLAY_CONFIG', 'var ZONE_OVERLAY_CONFIG'), ctx);
+        vm.runInContext(fs.readFileSync(path.join(CL, 'gridCalibrationData.js'), 'utf8').replace(/^const /gm, 'var '), ctx);
+        vm.runInContext(fs.readFileSync(path.join(CL, 'js', 'forecast', 'alerts', 'marine.js'), 'utf8').match(/function pixelToGps\(x, y\) \{[\s\S]*?\n\}/)[0], ctx);
+        const cfgSrc = fs.readFileSync(path.join(CL, 'js', 'core', 'config.js'), 'utf8');
+        const windy = cfgSrc.slice(cfgSrc.indexOf('const WINDY_URL_MAPPING'), cfgSrc.indexOf('};', cfgSrc.indexOf('const WINDY_URL_MAPPING')));
+        const windyNames = [...windy.matchAll(/'([^']+)':\s*'https:\/\/www\.windy\.com\/\?([\d.]+),([\d.]+),\d+'/g)].map((m) => ({ n: m[1], lat: +m[2], lon: +m[3] }));
+        const fsrc = fs.readFileSync(path.join(CL, 'js', 'forecast', 'outlook', 'forecast.js'), 'utf8');
+        const far = fsrc.slice(fsrc.indexOf('const FAR_SEA_ZONE_ID_MAP'), fsrc.indexOf('};', fsrc.indexOf('const FAR_SEA_ZONE_ID_MAP')));
+        const farNames = [...far.matchAll(/'([^']+)':\s*\d+/g)].map((m) => m[1]);
+        const grid = JSON.parse(fs.readFileSync(path.join(CL, 'assets', 'zone_grid_map.json'), 'utf8'));
+        const ovl = ctx.ZONE_OVERLAY_CONFIG;
+        const miss = (have) => names.filter((n) => !have.includes(n));
+        ok('윈디 좌표: 48곳 모두 · 폐지된 옛 이름 없음(위치로 예보 찾기가 옛 구역을 고르지 않게)', miss(windyNames.map((w) => w.n)).length === 0 && windyNames.length === 48, miss(windyNames.map((w) => w.n)));
+        ok('지도 이동 중심(ZONE_OVERLAY_CONFIG): 48곳 모두 · 옛 이름 없음', miss(Object.keys(ovl)).length === 0 && Object.keys(ovl).length === 48, miss(Object.keys(ovl)));
+        ok('대표 해구(FAR_SEA_ZONE_ID_MAP): 먼바다 전부', miss(farNames).filter((n) => n.endsWith('먼바다')).length === 0, miss(farNames).filter((n) => n.endsWith('먼바다')));
+        ok('시정·평균 매핑(zone_grid_map.json): 지도 코드 48개와 같다', Object.keys(grid).sort().join() === fc.features.map((f) => f.properties.WarnCode).sort().join(), Object.keys(grid).filter((k) => !fc.features.some((f) => f.properties.WarnCode === k)));
+        ok('시정·평균 매핑: 코드별 이름이 지도 이름과 같다', fc.features.every((f) => grid[f.properties.WarnCode] && grid[f.properties.WarnCode].name === nm(f)), fc.features.filter((f) => !grid[f.properties.WarnCode] || grid[f.properties.WarnCode].name !== nm(f)).map(nm));
+        const inRing = (pt, ring) => { let ins = false; for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) { const [xi, yi] = ring[i], [xj, yj] = ring[j]; if (((yi > pt[1]) !== (yj > pt[1])) && (pt[0] < (xj - xi) * (pt[1] - yi) / (yj - yi) + xi)) ins = !ins; } return ins; };
+        const inF = (pt, f) => { const g = f.geometry; const polys = g.type === 'Polygon' ? [g.coordinates] : g.coordinates; return polys.some((p) => inRing(pt, p[0])); };
+        const NEW8 = ['서해중부북쪽안쪽먼바다', '서해중부북쪽바깥먼바다', '서해중부남쪽안쪽먼바다', '서해중부남쪽바깥먼바다', '남해동부안쪽먼바다', '남해동부중간먼바다', '제주도남서쪽바깥먼바다', '제주도남동쪽바깥먼바다'];
+        const offC = NEW8.filter((n) => { const c = ovl[n].center; const g = ctx.pixelToGps(c.x, c.y); return !inF([g.lon, g.lat], fc.features.find((f) => nm(f) === n)); });
+        ok('새 8곳: 지도 이동 중심을 위경도로 되돌리면 자기 경계 안(깜빡임이 이웃 구역에 가지 않는다 — 옛 남해동부안쪽 중심은 중간 안이었다)', offC.length === 0, offC);
+        const offW = NEW8.filter((n) => { const w = windyNames.find((x) => x.n === n); return !inF([w.lon, w.lat], fc.features.find((f) => nm(f) === n)); });
+        ok('새 8곳: 윈디 좌표가 자기 경계 안', offW.length === 0, offW);
+        // 2026-12-05 사용자 확정: 시정(소해구)은 육지·섬이 있는 구역만, 파고·풍속(대해구)은 8곳 모두 따로 지정
+        const byName = (n) => Object.values(grid).find((z) => z.name === n);
+        const LAND4 = ['서해중부북쪽안쪽먼바다', '서해중부남쪽안쪽먼바다', '남해동부안쪽먼바다', '남해동부중간먼바다'];
+        const badSm = NEW8.filter((n) => (byName(n).smallZones.length > 0) !== LAND4.includes(n));
+        ok('새 8곳: 시정 칸(소해구)은 육지·섬 있는 4곳에만 있고 바깥 4곳은 비었다', badSm.length === 0, badSm);
+        const noMaj = NEW8.filter((n) => !(byName(n).majorZones.length > 0));
+        ok('새 8곳: 파고·풍속 칸(대해구)을 따로 지정했다(시정 칸을 따라가지 않게)', noMaj.length === 0, noMaj);
+        // 2026-12-05 기존 40곳: 바다 부분 2/3 이상이 구역 안인 대해구 자동 선별(local_server/tools/zone_major_cells.js) — 2/3 규칙이면 한 칸이 두 구역에 들 수 없다
+        const geoNos = new Set(JSON.parse(fs.readFileSync(path.join(CL, 'marine_zone_area.json'), 'utf8')).features.map((f) => String(f.properties.marine_zone_no)));
+        const badNo = Object.values(grid).flatMap((z) => (z.majorZones || []).filter((n) => !geoNos.has(String(n))).map((n) => z.name + ':' + n));
+        ok('대해구 칸 번호가 모두 실제 격자에 있다', badNo.length === 0, badNo);
+        const owner = {}; Object.values(grid).forEach((z) => (z.majorZones || []).forEach((n) => { (owner[n] = owner[n] || []).push(z.name); }));
+        const SHARED_OK = ['100', '105', '106'];   // 사용자가 남해동부안쪽·중간 둘 다에 고른 칸(2026-12-05)
+        const dup = Object.entries(owner).filter(([n, zs]) => zs.length > 1 && !SHARED_OK.includes(String(n))).map(([n, zs]) => n + ':' + zs.join('/'));
+        ok('대해구 한 칸이 두 구역에 겹치지 않는다(사용자 지정 100·105·106 제외)', dup.length === 0, dup);
     }
 
     ZS._forceForTest(null);

@@ -14,7 +14,6 @@
  *  - 서버 API      : GET /api/news?date=YYYY-MM-DD · POST /api/news/:date/:id/open · GET /api/news/img?u=(http 사진) — local_server/routes/news.js
  *  - 마크업        : index2.html #nhub-news(#news-updated · #news-list) · #news-dateline(고정 머리 .nhub-head 안 — 2026-11-22 「날짜 부분도 고정」)
  *  - 나를 쓰는 곳  : notice/hub/notice_hub.js(window.NewsTab.open · refresh(당겨서 새로고침) · hasNew · markSeen · prefetch)
- *                    js/pc-layout/pc_layout.js(PC 화면 — 펼친 카드 .open 과 data-news-link 를 읽어 오른쪽 읽기 칸에 보인다)
  * [로드 순서] notice/board/promo.js·comments 다음 · notice/hub/notice_hub.js 이전 — 순서 변경 금지
  * ============================================================================
  */
@@ -73,7 +72,6 @@
      */
     function card(c) {
         var box = el('div', 'news-card'); box.setAttribute('role', 'button'); box.tabIndex = 0; box.setAttribute('data-news-id', c.id); box.setAttribute('aria-expanded', 'false');
-        if (c.link) box.setAttribute('data-news-link', c.link);   // PC 화면 읽기 칸의 [기사 원문 보기]가 쓴다(js/pc-layout/pc_layout.js _showNews)
         var thumb = el('div', 'news-thumb ' + (c.cat || ''));
         if (c.image) {
             var img = document.createElement('img'); img.alt = ''; img.loading = 'lazy'; img.referrerPolicy = 'no-referrer'; img.src = imgSrc(c.image);

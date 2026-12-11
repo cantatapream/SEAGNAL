@@ -47,6 +47,9 @@
  "(동해지방해양수산청)공유수면점용·사용허가면제대상시설고시.txt": [
   "local_server/knowledge/legal/raw/07_해양환경생태/공유수면관리및매립에관한법률"
  ],
+ "(동해지방해양수산청)해기품질관리규칙.txt": [
+  "local_server/knowledge/legal/raw/04_선박해운/선박직원법"
+ ],
  "(동해해양경찰서)수상레저활동금지구역지정.txt": [
   "local_server/knowledge/legal/raw/09_레저관광/수상레저안전법"
  ],
@@ -525,6 +528,9 @@
  "국가유산청공무원행동강령.txt": [
   "local_server/knowledge/legal/raw/12_수산물유통/농수산물품질관리법"
  ],
+ "국가유산청특별사법경찰관리직무규정.txt": [
+  "local_server/knowledge/legal/raw/15_관련타부처/자연유산의보존및활용에관한법률"
+ ],
  "국가지정문화재천연기념물명승공개제한기한연장_고시2021-62.txt": [
   "local_server/knowledge/legal/raw/08_섬영토/독도의지속가능한이용에관한법률"
  ],
@@ -566,6 +572,9 @@
  ],
  "국립환경과학원배출영향분석검토및처리등에관한규정.txt": [
   "local_server/knowledge/legal/raw/15_관련타부처/물환경보전법"
+ ],
+ "국립환경과학원생명윤리위원회규정.txt": [
+  "local_server/knowledge/legal/raw/15_관련타부처/폐기물관리법"
  ],
  "국외반출승인대상해양수산생명자원지정고시.txt": [
   "local_server/knowledge/legal/raw/07_해양환경생태/해양수산생명자원의확보ㆍ관리및이용등에관한법률"
@@ -1505,6 +1514,9 @@
  "수질배출부과금신용카드납부대행기관및납부대행수수료.txt": [
   "local_server/knowledge/legal/raw/15_관련타부처/물환경보전법"
  ],
+ "수질오염감시경보를위한측정소별측정항목과항목별경보기준.txt": [
+  "local_server/knowledge/legal/raw/15_관련타부처/물환경보전법"
+ ],
  "수질오염물질배출허용기준중별도배출허용기준(나주시혁신산업단지).txt": [
   "local_server/knowledge/legal/raw/15_관련타부처/물환경보전법"
  ],
@@ -2052,6 +2064,9 @@
  "자연유산_현상변경등허가절차에관한규정.txt": [
   "local_server/knowledge/legal/raw/15_관련타부처/자연유산의보존및활용에관한법률"
  ],
+ "자유무역협정에따른수산물저율관세율할당물량의협정관세추천및수입관리요령.txt": [
+  "local_server/knowledge/legal/raw/05_수산어업/수산자원관리법"
+ ],
  "잠수선기준.txt": [
   "local_server/knowledge/legal/raw/04_선박해운/선박안전법"
  ],
@@ -2154,6 +2169,9 @@
  ],
  "지리적표시품사후관리요령.txt": [
   "local_server/knowledge/legal/raw/12_수산물유통/농수산물품질관리법"
+ ],
+ "지방공무원인사제도운영지침.txt": [
+  "local_server/knowledge/legal/raw/15_관련타부처/출입국관리법"
  ],
  "지상파항법시스템장비예비품관리지침.txt": [
   "local_server/knowledge/legal/raw/04_선박해운/항로표지법"
@@ -2570,6 +2588,9 @@
  ],
  "해수욕장평가위원회운영규정.txt": [
   "local_server/knowledge/legal/raw/09_레저관광/해수욕장의이용및관리에관한법률"
+ ],
+ "해양경찰구급업무에관한지침.txt": [
+  "local_server/knowledge/legal/raw/02_해양경비구조/수상에서의수색ㆍ구조등에관한법률"
  ],
  "해양경찰구조·구급장비도입위원회운영규칙.txt": [
   "local_server/knowledge/legal/raw/02_해양경비구조/수상에서의수색ㆍ구조등에관한법률"

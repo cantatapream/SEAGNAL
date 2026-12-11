@@ -53,7 +53,7 @@ function showWindyPopup(zoneName) {
         <div class="windy-modal-overlay" onclick="closeWindyPopup()"></div>
         <div class="windy-modal-content">
             <div class="windy-modal-header">
-                <h3>🌀 ${(window.ZoneSplit && window.ZoneSplit.displayName) ? window.ZoneSplit.displayName(zoneName) : zoneName} - Windy</h3>
+                <h3><i class="fa-solid fa-wind" aria-hidden="true"></i> ${(window.ZoneSplit && window.ZoneSplit.displayName) ? window.ZoneSplit.displayName(zoneName) : zoneName} - Windy</h3>
                 <button class="windy-close-btn" onclick="closeWindyPopup()">✕</button>
             </div>
             <div class="windy-iframe-container">
@@ -61,7 +61,7 @@ function showWindyPopup(zoneName) {
             </div>
             <div class="windy-modal-footer">
                 <a href="${windyUrl}" target="_blank" class="windy-external-link">
-                    🔗 새 탭에서 열기
+                    <i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i> 새 탭에서 열기
                 </a>
             </div>
         </div>
@@ -543,6 +543,8 @@ async function renderMarineWeatherStatus() {
                     container.appendChild(subSection);
                 }
             });
+            // 관심해역 보기 · 보이는 중분류가 하나뿐이면 중분류 줄을 뺀다 — 특보현황과 같은 규칙(2026-12-11 사용자 「동일하게 적용」, alerts/render.js)
+            if (typeof flattenSingleSubRegion === 'function') flattenSingleSubRegion(container);
         }
     }
 
