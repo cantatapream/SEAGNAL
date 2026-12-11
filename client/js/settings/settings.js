@@ -387,6 +387,9 @@ const NotificationSettings = {
                 // 토큰은 내부적으로 다시 가져오거나 저장된 것을 사용 (이미 브릿지에 구현됨)
                 window.subscribeUser();
             }
+        } else if (window.SeagnalWebPush) {
+            // 아이폰·아이패드 홈 화면 앱으로 웹 구독한 기기 — 바뀐 설정을 서버에 다시 보낸다(구독 안 한 기기·PC 는 그 안에서 아무것도 안 한다).
+            window.SeagnalWebPush.resend();
         }
     }
 };
@@ -423,6 +426,35 @@ function initNotificationUI() {
     master.onclick = async (e) => {
         console.log('Push toggle clicked. Master checked:', e.target.checked);
         const willBeEnabled = e.target.checked;
+
+        // [웹 푸시 3단계 2026-12-12] 아이폰·아이패드 홈 화면 앱 — 켜는 순간 권한을 묻고 구독까지 만든다(js/push/web_push_general.js enable).
+        //   ★enable() 을 기다림(await) 없이 맨 먼저 부른다 — 아이폰은 사용자가 누른 동작 안에서만 권한 창을 띄운다.
+        //   실패하면 스위치를 도로 끄고 까닭을 알린다(서버에 아무것도 남지 않는다). 끄는 것은 [저장] 때 서버로 간다(앱과 같다).
+        if (window.SeagnalWebPush && window.SeagnalWebPush.active()) {
+            if (willBeEnabled) {
+                const pending = window.SeagnalWebPush.enable();
+                master.disabled = true;
+                const r = await pending;
+                master.disabled = false;
+                if (!r.ok) {
+                    master.checked = false;
+                    updateMasterState(false);
+                    if (typeof window.showCustomPopup === 'function') {
+                        window.showCustomPopup({
+                            icon: '<svg viewBox="0 0 24 24" stroke="#ff9800"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>',
+                            iconBg: 'rgba(255, 152, 0, 0.12)',
+                            title: '알림을 켜지 못했습니다', message: String(r.message || '').replace(/\n/g, '<br>'), confirmText: '확인'
+                        });
+                    } else alert(r.message);
+                    return;
+                }
+                // 켜진 것은 그 자리에서 저장됐다 — [취소]로 닫아도 되돌리지 않게 되돌리기용 사본도 맞춘다.
+                NotificationSettings.init();
+                if (NotificationSettings._snapshot) NotificationSettings._snapshot.master = true;
+            }
+            updateMasterState(master.checked);
+            return;
+        }
 
         if (willBeEnabled) {
             // [Debug] 함수 존재 확인
@@ -621,8 +653,16 @@ function openSettingsModal() {
     const isNative = window.Capacitor && window.Capacitor.isNativePlatform();
     const pushTabBtn = document.getElementById('btn-tab-push');
     const pushTabContent = document.getElementById('tab-push');
-    if (pushTabBtn) pushTabBtn.style.display = isNative ? '' : 'none';
-    if (pushTabContent) pushTabContent.style.display = isNative ? '' : 'none';
+    // [웹 푸시 3단계 2026-12-12] 아이폰·아이패드 홈 화면 앱(공개 스위치 켜짐·관리자·이미 구독한 기기)에도 보인다 — js/push/web_push_general.js visible.
+    const webPush = !isNative && !!(window.SeagnalWebPush && window.SeagnalWebPush.visible());
+    const showPush = isNative || webPush;
+    if (pushTabBtn) pushTabBtn.style.display = showPush ? '' : 'none';
+    if (pushTabContent) pushTabContent.style.display = showPush ? '' : 'none';
+    // 「위치 기반 기상 정보」는 앱 전용이다 — 웹에서는 숨긴다.
+    const locCard = document.getElementById('location-alert-card');
+    if (locCard && !isNative) locCard.style.display = 'none';
+    // 사파리 탭으로 연 아이폰·아이패드에는 「홈 화면에 추가」 안내 카드(공개 스위치가 켜져 있을 때만).
+    if (window.SeagnalWebPush) window.SeagnalWebPush.renderGuide(document.getElementById('web-push-guide-card'));
 
     // UI 보이기
     modal.classList.remove('hidden');

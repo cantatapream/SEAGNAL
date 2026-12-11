@@ -337,7 +337,8 @@ const SUB = (n) => ({ endpoint: `https://push.example.test/send/${n}`, keys: { p
     check('불러오는 순서 — admin.js → web_push.js → alert_push.js', iAdmin !== -1 && iAdmin < iWeb && iWeb < iAlert, [iAdmin, iWeb, iAlert]);
     const settingsSrc = fs.readFileSync(path.join(__dirname, '../../client/js/settings/settings.js'), 'utf8');
     check('설정 창을 열 때 카드를 다시 판정한다', /if \(window\.WebPushTest\) window\.WebPushTest\.initSettingsCard\(\);/.test(settingsSrc));
-    check('★일반 사용자용 「푸시 알림」 탭은 그대로 앱에서만 보인다(이번에 열지 않았다)', /pushTabBtn\.style\.display = isNative \? '' : 'none';/.test(settingsSrc) && /pushTabContent\.style\.display = isNative \? '' : 'none';/.test(settingsSrc));
+    // [3단계 2026-12-12] 사용자 「3단계 진행」 — 탭은 앱 또는 「아이폰·아이패드 홈 화면 앱(공개 스위치·관리자·이미 구독)」에만 보인다. 그 판정은 test_web_push_general.js 가 본다.
+    check('★일반 사용자용 「푸시 알림」 탭은 앱 또는 웹 구독 대상(SeagnalWebPush.visible)에게만 보인다', /const webPush = !isNative && !!\(window\.SeagnalWebPush && window\.SeagnalWebPush\.visible\(\)\);/.test(settingsSrc) && /pushTabBtn\.style\.display = showPush \? '' : 'none';/.test(settingsSrc) && /pushTabContent\.style\.display = showPush \? '' : 'none';/.test(settingsSrc));
     const alertSrc = fs.readFileSync(path.join(__dirname, '../../client/js/push/alert_push.js'), 'utf8');
     check('직접 발송 탭이 시험 기기 목록 칸을 만들고 그리게 한다', /id="web-push-test-admin-panel"/.test(alertSrc) && /window\.WebPushTest\.renderAdminPanel\(document\.getElementById\('web-push-test-admin-panel'\)\)/.test(alertSrc));
     const uiSrc = fs.readFileSync(path.join(__dirname, '../../client/js/push/web_push.js'), 'utf8').replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '');

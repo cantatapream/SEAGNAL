@@ -95,7 +95,8 @@ console.log('\n[낡은 메모리] 실제 NotificationSettings 로 — 저장소�
 
 console.log('\n[폰 권한 보고] subscribeUser 가 서버로 보내는 값 (실제 소스 실행)');
 (async () => {
-    const subSrc = capSrc.match(/^window\.subscribeUser = async[\s\S]*?^};/m)[0];
+    // [2026-12-12] 해역 목록 계산이 selectedPushZones 로 떼어졌다(웹 구독과 같이 쓴다) — 그 함수도 함께 읽어 실행한다.
+    const subSrc = capSrc.match(/^function selectedPushZones[\s\S]*?^}/m)[0] + '\n' + capSrc.match(/^window\.subscribeUser = async[\s\S]*?^};/m)[0];
     const run = async (perm, opts) => {
         const store = Object.assign({ push_token: 'tok1', notificationSettings_v1: JSON.stringify({ master: true }) }, (opts && opts.store) || {});
         const sent = [];

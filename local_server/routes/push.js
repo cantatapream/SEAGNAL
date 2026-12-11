@@ -1192,5 +1192,6 @@ module.exports = router;
 // [테스트용] 발송 신뢰성 헬퍼 노출 (라우터에는 영향 없음).
 module.exports._sendFcmPart = _sendFcmPart;
 module.exports._sendWebPushPart = _sendWebPushPart;
+module.exports.getWebPush = getWebPush;   // services/web_push_personal.js 가 같은 도구·같은 열쇠 설정을 쓰게
 module.exports._maskTok = _maskTok;
 module.exports.WEB_PUSH_TIMEOUT_MS = WEB_PUSH_TIMEOUT_MS;

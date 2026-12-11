@@ -1716,6 +1716,9 @@ const inFlightAsks = new Map();   // askId → { deviceId, wantsPush }
  *          (routes/report.js sendReportPush 와 동일한 발송 규약)
  */
 async function sendAiAnswerPush(deviceId, requestId) {
+  // [웹 푸시 4단계 2026-12-12] 아이폰·아이패드 홈 화면 앱으로 구독한 줄에도 보낸다(사용자 「둘다 보내는게 맞아.」).
+  //   앱(FCM) 준비 여부와 상관없이 먼저 보낸다 — 실패는 그 안에서 기록만 하고 지나간다.
+  await require('../services/web_push_personal').sendToDevice(deviceId, { title: 'SEAGNAL', body: AI_ANSWER_PUSH_BODY, url: AI_ANSWER_PUSH_URL + requestId });
   const firebaseAdmin = getAdmin();
   if (!firebaseAdmin || firebaseAdmin.apps.length === 0) {
     console.warn('[Legal] Firebase 미초기화, 답변완료 푸시 발송 불가');

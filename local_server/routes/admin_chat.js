@@ -66,6 +66,7 @@ const SOURCES = ['app', 'mobile', 'pc'];
 //   → 글은 지우지 않는다. 사진만 메시지 시각에서 30일이 지나면 파일을 지우고, 메시지에는 지운 장수(imagesExpired)만 남긴다.
 const PHOTO_KEEP_DAYS = 30;
 const RATE_WINDOW_MS = 60 * 1000, RATE_MAX = 10;   // 도배 막기 — 1분에 10개까지
+const webPushPersonal = require('../services/web_push_personal');
 const USER_PUSH_URL = 'https://seagnal-server.fly.dev/?popup=admin_chat';
 
 // ============================================================================
@@ -572,12 +573,15 @@ router.post('/api/admin-chat/rooms/:key/close', requireAdminToken, (req, res) =>
  * [연계] ← POST 관리자 답장 / → subscriptions.json(기기 번호로 FCM 토큰 찾기 — 옛 제보 답변 푸시와 같은 방식)
  */
 async function sendUserPush(deviceId) {
+    // [웹 푸시 4단계 2026-12-12] 아이폰·아이패드 홈 화면 앱으로 구독한 줄에도 보낸다(사용자 「둘다 보내는게 맞아.」).
+    //   앱(FCM) 쪽 준비 여부와 상관없이 먼저 보낸다 — 실패해도 0 을 돌려줄 뿐 아래 앱 발송을 막지 않는다.
+    const webSent = await webPushPersonal.sendToDevice(deviceId, { title: '관리자와 대화', body: '관리자에게서 새 메시지가 왔어요.', url: USER_PUSH_URL });
     const admin = getAdmin();
-    if (!admin || admin.apps.length === 0) { console.warn('[AdminChat] Firebase 미초기화 — 사용자 푸시를 못 보냄'); return 0; }
+    if (!admin || admin.apps.length === 0) { console.warn('[AdminChat] Firebase 미초기화 — 사용자 푸시를 못 보냄'); return webSent; }
     const subsFile = FILES.SUBSCRIPTIONS || path.join(DATA_DIR, 'subscriptions.json');
     let subs = [];
-    try { if (fs.existsSync(subsFile)) subs = JSON.parse(fs.readFileSync(subsFile, 'utf8')); } catch (e) { console.error('[AdminChat] 구독 목록 읽기 실패', e.message); return 0; }
-    let sent = 0;
+    try { if (fs.existsSync(subsFile)) subs = JSON.parse(fs.readFileSync(subsFile, 'utf8')); } catch (e) { console.error('[AdminChat] 구독 목록 읽기 실패', e.message); return webSent; }
+    let sent = webSent;
     for (const s of subs) {
         if (s.deviceId !== deviceId || s.type !== 'fcm' || !s.token) continue;
         try {
