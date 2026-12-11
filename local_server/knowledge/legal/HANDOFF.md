@@ -1546,6 +1546,10 @@ reach_eval 20→**18** · xref 0. **기준선은 하나도 건드리지 않았�
 ## 작업 로그 (append-only · 최신이 위)
 > 형식: `### [YYYY-MM-DD HH:MM KST] 🟢착수 / ✅완료 — 제목` + 무엇을·어떻게·진행률·다음.
 
+### [2026-12-12 00:00 KST] ✅완료 — 첫 실행 튜토리얼 구현(시험용 숨은 진입)
+커밋 fcdbf6bc, 브랜치 ccr-4efd2255-xo7hmd, PR 없음. client/js/onboarding/tutorial_{core,zone,steps}.js 43단계 — 「해양종합정보」 탭 5초 안 10번으로만 열림(자동 표시 꺼 둠). 설계·검토 기록 = client/js/onboarding/tutorial.design.md(§5 관심해역 저장 꼬임 점검, §9 독립 검토 10건과 고친 것). 확인: test_tutorial 46 PASS, 운영 화면 끼워넣기 전 과정 42화면 통과, test_ocean_menu_ui 30 PASS(② 문항을 숨은 진입에 맞춤). verify_all.sh 전체(NODE_PATH=/opt/node-tools/node_modules) — 실패를 세운 검사는 V4 시뮬레이션 하나(서버 미기동 ERR_CONNECTION_REFUSED) + 서버 스모크, 문항 0개 스위트 test_overlay_solo(서버 없음). 서버를 띄워 V4 만 따로 돌리니 「통과 — 기준선 대비 회귀 없음」. 서버 스모크·test_overlay_solo 는 서버 띄운 상태로 다시 돌리지 않았다. 실제 휴대폰 앱에서는 보지 않았다. 다음: 사용자 시험 뒤 지시 대기 — 자동 첫 실행, 앱 설정 › 관심해역 탭 지도, 신규/기존 판정 기준, 숨은 진입 제거(그때 test_ocean_menu_ui ② 줄도 같이).
+
+
 ### [2026-12-11 22:32 KST] 🟢착수 — 첫 실행 튜토리얼 — 설계 문서 + 구현(시험용 진입: 해양종합정보 탭 5초 안 10회)
 사용자 확정(원문): '이대로 확정, 설계문서 작성 및 구현하되 일단 제대로 작동하는지 보기 위해 해양종합정보 탭을 10회 5초이내 눌러야 인덱스페이지에서 작동하도록 해줘.' 시안=아티팩트 699eac0b…(버전 1796995875-3aa7). 계획: client/js/onboarding/ 에 설계 문서(tutorial.design.md, 원문 인용 병기)와 튜토리얼 코드(실제 화면 위 강조·안내)를 만들고, 자동 첫 실행은 켜지 않고 숨은 진입(탭 10회/5초)만 단다. 테스트는 verify_all SUITES 등록.
 
