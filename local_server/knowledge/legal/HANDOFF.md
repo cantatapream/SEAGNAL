@@ -1546,6 +1546,10 @@ reach_eval 20→**18** · xref 0. **기준선은 하나도 건드리지 않았�
 ## 작업 로그 (append-only · 최신이 위)
 > 형식: `### [YYYY-MM-DD HH:MM KST] 🟢착수 / ✅완료 — 제목` + 무엇을·어떻게·진행률·다음.
 
+### [2026-12-11 09:17 KST] 🟢착수 — 포항항 1종 항만배후단지관리규정 새 판 반영(사장님 결정 ①)
+PR #1722 결정 필요 ① 적용: raw 를 제2026-169호(ID 2100000289368)로 교체(refresh_file, touched pohang_pbd_manual), 제33조 산정표 옛 판독 보존+미확인 주석, 새 그림 172438701.png 받음. 위키 항만개발사업허가및배후단지입주 BB2·BB6·근거표 정정. 다른 눈 다시 읽기·verify 뒤 PR(발령번호 표시 버그 수정 82a061421 포함).
+
+
 ### [2026-12-11 01:12 KST] ✅완료 — 사용자 결정 3건 반영 끝 — 견주기 그대로 · 시간대 3시간 여덟 칸 · 2024년 원문 보관 (PR #1708)
 사용자 원문: 「1, 2 권장대로. 3은 보관」·「위험 1부분도 같이 처리하는거지?」(→ 같은 PR 로 한 번에). ①견주기(sameWhen) 그대로 — 코드 변경 없음 ②bulletin_admin_decide.js BANDS = 통보문 해제 예고와 같은 3시간 여덟 칸(이름=글자 그대로, 값=끝 시). band.name 은 이름 전체, 옛 이름(「밤」「오전」)은 거절. 화면 admin_bulletin_decide.js 도 같은 여덟 이름을 네 칸씩 두 줄(360px 로 그려 확인). 종전 틈(name='constructor' 통과) 함께 막음 ③2024년 원문 96파일·3,222편을 analysis/bulletin_survey/raw_2024/ 에 보관(raw/ 에 섞지 않음 — test_bulletin_escalation H 절의 22개월 고정. 읽는 법은 그 폴더 README 「파일」 절). 앞 착수 기록의 「raw/2024-MM 으로 옮겨」는 raw_2024 로 바뀌었다. 확인: test_bulletin_admin_decide 150 · test_bulletin_decide_ui 75 · test_bulletin_status 135 · test_bulletin_escalation 107 · test_bulletin_ai_live 101 · test_no_nariya_name 13 통과, gen_rulebook --check 최신. 독립 검토(별도 에이전트) 결함 0 — 여덟 글자를 timeKey·whenOf 가 읽는 것은 내가 다시 돌려 확인. 검토자가 곁에서 본 「푸시 글의 달 어림이 실제 시계를 쓰는 듯」은 내가 확인하지 않았다(이번 변경과 무관하다고 보고됨 — design.md §11.8 에 적어 둠). 커밋: 9da95ebd5(원문) · a0a55bfc0(코드). 전체 verify_all 은 PR 자동 검사로 본다(아직 결과 확인 전). 다음: 자동 검사 통과를 확인하고 사용자에게 머지 승인을 받는다 — 승인 전에는 머지하지 않는다. 진행률: 위험 2 검토 3/3.
 
