@@ -989,15 +989,20 @@
     /**
      * 사장님이 지금 할 일(「다음 자동 점검」 줄 — §11.10.76). 상태 응답 autofixBrief 로 센다: 답할 결정(waiting — 답 없음·보류) · 머지 버튼을 눌러야 하는 PR · 검사 실패·충돌·상태를 모르는 고침 PR.
      * 꼬리표(familyTags)만 세면 보류된 답·유형에 안 걸린 결정·머지 버튼 몫을 놓친다(독립 검토 중1) — 그래서 따로 센다. 모르면 「없음」이라 말하지 않는다.
+     * 상태를 모르는 고침 PR(status 없음)은 **그 PR 이 고친 유형이 아직 「처리 안 된 오류」에 남아 있을 때만** 할 일로 센다(2026-12-11 사용자 화면 — 11-21~12-08 에 이미 머지된 PR 13개가
+     * 「GitHub 에서 상태 확인」으로 떴다. PR 저장소는 최근 30개만 남겨 옛 PR 은 status 가 비어 오고, brief().pendingFix 는 지난 세션 기록을 다 싣기 때문). 열쇠는 familyTags 와 같다(내보내기 번호|유형 번호).
      * 예: ownerTodo({waiting:1, pendingFix:[{pr:9, status:'needs_human'}]}) → ['「정하실 것」 1건에 답', 'PR #9 머지 버튼'] · ownerTodo({waiting:0, pendingFix:[]}) → [] · ownerTodo(null) → null
-     * @param {Object|null} brief - status.autofixBrief @returns {string[]|null} [연계] ← drawOpenErrors · 시험
+     *     ownerTodo({waiting:0, pendingFix:[{export_id:'E1', codes:['G01'], pr:12, status:null}]}, {exports:[{id:'E1', groups:[{code:'G01', resolved:{at:'…'}}]}]}) → [](이미 처리된 유형)
+     * @param {Object|null} brief - status.autofixBrief @param {Object} [L] - status.errorLog @returns {string[]|null} [연계] ← drawOpenErrors · 시험
      */
-    function ownerTodo(brief) {
+    function ownerTodo(brief, L) {
         if (!brief || typeof brief.waiting !== 'number') return null;   // 못 읽었거나 옛 서버 — 할 일이 없다고 말하지 않는다
-        var out = [];
+        var out = [], open = {};
+        ((L && L.exports) || []).forEach(function (x) { (x.groups || []).forEach(function (g) { if (!g.resolved && g.open !== 0) open[x.id + '|' + g.code] = 1; }); });
         if (brief.waiting > 0) out.push('「정하실 것」 ' + brief.waiting + '건에 답');
         (brief.pendingFix || []).forEach(function (p) {
-            var t = p.status === 'needs_human' ? '머지 버튼' : p.status === 'failed_checks' ? '검사 실패 확인' : p.status === 'conflict_fixing' ? '충돌 확인' : !p.status ? 'GitHub 에서 상태 확인' : null;
+            var stillOpen = (p.codes || []).some(function (c) { return open[p.export_id + '|' + c]; });
+            var t = p.status === 'needs_human' ? '머지 버튼' : p.status === 'failed_checks' ? '검사 실패 확인' : p.status === 'conflict_fixing' ? '충돌 확인' : !p.status && stillOpen ? 'GitHub 에서 상태 확인' : null;
             if (t) out.push('PR #' + p.pr + ' ' + t);
         });
         return out;
@@ -1229,7 +1234,7 @@
                 list.appendChild(d);
             });
             // 2026-12-10 사용자 *"자동으로 점검 수정이 되어야 하는거 아니니 ? 그런데 왜 이렇게 남아있는거지 ?"* — 자동 점검은 하루 한 번(05:48)이라 낮에 생긴 오류는 다음 새벽까지 남는다는 것과 사장님 할 일이 있는지를 머리에 한 줄로.
-            var todo = ownerTodo(s.autofixBrief || null);
+            var todo = ownerTodo(s.autofixBrief || null, L);
             var nx = elc('div', 'sba-muted', '다음 자동 점검 ' + nextAutofixText(Date.now()) + ' — ' + (todo === null ? '사장님 할 일이 있는지 읽지 못했습니다(위 「오류 자동 처리」 칸을 보세요).' : todo.length ? '사장님 할 일: ' + todo.join(' · ') + '(위 「오류 자동 처리」 칸).' : '지금 사장님이 하실 일은 없습니다.') + ' 검사에 떨어진 글은 화면에 나가지 않고, AI 가 다시 쓰거나 규칙 문장으로 대신 나갑니다.');
             if (todo === null || todo.length) nx.style.color = '#fcd34d';
             nx.setAttribute('data-sb-open-next', ''); box.insertBefore(nx, list);

@@ -4529,7 +4529,11 @@ const WIN = R.editionWindow('morning', T0);
         assert.equal(A.nextAutofixText(Date.parse('2026-12-11T00:10:00+09:00')), '오늘 05:48');
         // 사장님 할 일(§11.10.76 독립 검토 중1) — 보류·유형 없는 결정은 waiting 에 들어 있다 · 머지 버튼·검사 실패·충돌·상태 모름 PR · 못 읽으면 null(「없음」이라 말하지 않음)
         assert.equal(JSON.stringify(A.ownerTodo({ waiting: 0, pendingFix: [{ pr: 7, status: 'waiting' }, { pr: 8, status: 'merged' }] })), '[]');   // vm 안 배열 — 글로 견준다
-        assert.equal(A.ownerTodo({ waiting: 2, pendingFix: [{ pr: 9, status: 'needs_human' }, { pr: 10, status: 'failed_checks' }, { pr: 11, status: 'conflict_fixing' }, { pr: 12, status: null }] }).join('|'), '「정하실 것」 2건에 답|PR #9 머지 버튼|PR #10 검사 실패 확인|PR #11 충돌 확인|PR #12 GitHub 에서 상태 확인');
+        const LL = { exports: [{ id: 'E1', groups: [{ code: 'G01', open: 2 }, { code: 'G02', resolved: { at: '2026-12-01T00:00:00Z', by: 'merge' } }] }] };
+        assert.equal(A.ownerTodo({ waiting: 2, pendingFix: [{ pr: 9, status: 'needs_human' }, { pr: 10, status: 'failed_checks' }, { pr: 11, status: 'conflict_fixing' }, { export_id: 'E1', codes: ['G01'], pr: 12, status: null }] }, LL).join('|'), '「정하실 것」 2건에 답|PR #9 머지 버튼|PR #10 검사 실패 확인|PR #11 충돌 확인|PR #12 GitHub 에서 상태 확인');
+        // 2026-12-11 사용자 화면 — 이미 머지돼 PR 저장소(최근 30개)에서 빠진 옛 고침 PR 13개가 「상태 확인」으로 떴다: 그 PR 이 고친 유형이 처리 완료(G02)거나 기록에 없으면(E0) 할 일이 아니다
+        assert.equal(JSON.stringify(A.ownerTodo({ waiting: 0, pendingFix: [{ export_id: 'E1', codes: ['G02'], pr: 1559, status: null }, { export_id: 'E0', codes: ['G01'], pr: 1569, status: null }] }, LL)), '[]', '이미 처리된·사라진 유형의 옛 PR 은 할 일 아님');
+        assert.equal(JSON.stringify(A.ownerTodo({ waiting: 0, pendingFix: [{ export_id: 'E1', codes: ['G01'], pr: 12, status: null }] })), '[]', '오류 기록을 못 받으면 상태 모르는 PR 을 할 일로 세지 않는다 — 머지 버튼·결정은 그대로 센다');
         assert.equal(A.ownerTodo(null), null); assert.equal(A.ownerTodo({ pendingFix: [] }), null, '옛 서버(waiting 없음)');
         assert.equal(A.resolvedHow({ by: 'auto', note: '세션 판정: AI 가 실제로 규칙을 어김 — 고칠 코드 없음' }), '세션 판정: AI 가 실제로 규칙을 어김 — 고칠 코드 없음');
         assert.equal(A.resolvedHow({ by: 'merge', note: 'v25' }), '검사기 고침(머지) — v25'); assert.equal(A.resolvedHow({ by: 'manual' }), '관리자 버튼');
