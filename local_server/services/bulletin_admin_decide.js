@@ -53,9 +53,14 @@ const PERIOD_WORDS = ['늦은오후', '새벽', '아침', '오전', '낮', '오�
  *     whenOf('8일 새벽(03~06시)')   → { day:8, hours:'3-6', word:'새벽' }      ← 참고사항이 흔히 쓰는 짧은 꼴
  *     whenOf('내일 밤(21~24시)', 12월 7일 16시) → { day:8, hours:'21-24', word:'밤' }   ← 날짜 없이 적은 꼴은 통보문 입력 날로 센다
  *     whenOf('내일(29일) 새벽', …)   → { day:29, hours:null, word:'새벽' }      ← 숫자 날짜가 있으면 그것을 쓴다
+ *     whenOf('11월 30일 늦은 오후', 2024-11-29 16시) → { day:30, hours:null, word:'늦은오후' } · whenOf('7일(목) 오전(09~12시)', 2024-11-05 16시) → { day:7, hours:'9-12', word:'오전' }
+ *       ← 날에 붙은 달·요일은 **그 통보문 무렵의 실제 달력과 맞을 때만** 뗀다(사용자 2026-12-11 「추천대로 하자」 — design §11.11).
+ *         통보문 입력 날부터 처음 오는 「D일」의 달·요일과 견준다(12월 20일 통보문의 「1월 8일」은 맞고, 12월 7일 통보문의 「1월 8일」은 안 맞는다 — 처음 오는 8일은 12월 8일).
+ *         안 맞거나, 함께 적힌 오늘·내일·모레가 그 날이 아니거나, 입력 시각을 모르면 종전대로 null.
+ *         없으면: 3년 치 참고사항의 해제 예고 문장 83개 재현에서 앱과 같은 시각인데 이 꼴이라 「결정 대기」 + 관리자 푸시가 된 것이 8건이었다.
  * null 이 되는 것(독립 검토 2026-12-08 이 재현 — 전부 「같다」로 잘못 접히던 꼴):
  *   · 날이 둘(「8일 밤에서 9일」「내일부터 모레까지」) · 시간대 낱말이 둘(「새벽에서 오전」) · 시 범위가 둘
- *   · 남는 글자 — 정확한 시각(「오후(15시)」「15:00」) · 꼬리말(「새벽 이후」「새벽부터」「새벽까지」) · 달(「1월 8일」)
+ *   · 남는 글자 — 정확한 시각(「오후(15시)」「15:00」) · 꼬리말(「새벽 이후」「새벽부터」「새벽까지」) · 달력과 안 맞는 달·요일(12월 초의 「1월 8일」 · 목요일이 아닌 「7일(목)」)
  *   · 날짜 없는 「오늘·내일」인데 통보문 입력이 23:50~00:59 — 없으면: 자정에 발표되는 통보문은 「오늘」을 전날 기준으로도 당일 기준으로도 적어
  *     (22개월 통보문의 「오늘·내일(N일)」 59회 가운데 입력 날 기준 34 · 아님 25 — 그 밖 시간은 646회 가운데 643회가 입력 날 기준)
  *     한쪽으로 세면 실제로 바뀐 해제 예고가 「이미 반영됨」으로 접혀 관리자 알림이 안 간다.
@@ -76,7 +81,17 @@ function whenOf(text, baseMs) {
     }
     const ranges = [...s.matchAll(RANGE)];
     if (ranges.length > 1) return null;
-    let left = s.replace(RANGE, '').replace(/\(\d{1,2}일\)|\d{1,2}일/g, '').replace(REL, ''); const words = [];
+    let left = s.replace(RANGE, '');
+    // 날에 붙은 달(「11월30일」)·요일(「7일(목)」) — 실제 달력과 맞을 때만 뗀다. 안 맞으면 그 글자가 남아 아래에서 null 이 된다.
+    //   달력 날짜 = 통보문 입력 날부터 처음 오는 「D일」(해제 예고는 앞날이다 — 어제부터 찾으면 12월 2일 통보문의 「12월 1일」이 맞는 것으로 읽힌다).
+    //   「모레(12월 1일)」처럼 오늘·내일·모레가 함께 있으면 그 날도 같아야 한다(독립 검토 2026-12-11: 달·요일만 맞으면 「모레(11월 30일(일))」(모레는 5일)이 같다고 접혔다).
+    const mons = [...new Set([...s.matchAll(/(?<!\d)(\d{1,2})월\d{1,2}일/g)].map((m) => +m[1]))], wds = [...new Set([...s.matchAll(/\d{1,2}일\(([월화수목금토일])\)/g)].map((m) => m[1]))];
+    if ((mons.length || wds.length) && days.length && baseMs > 0 && mons.length <= 1 && wds.length <= 1) {
+        const at = (k) => new Date(baseMs + 9 * 3600e3 + k * 86400e3); let d = null; for (let k = 0; k <= 31 && !d; k++) if (at(k).getUTCDate() === day) d = at(k);
+        const relOk = !rels.length || at(DAY_WORDS[rels[0]]).toISOString().slice(0, 10) === (d && d.toISOString().slice(0, 10));
+        if (d && relOk && (!mons.length || d.getUTCMonth() + 1 === mons[0]) && (!wds.length || '일월화수목금토'[d.getUTCDay()] === wds[0])) left = left.replace(/(?<!\d)\d{1,2}월(?=\d{1,2}일)/g, '').replace(/(\d{1,2}일)\([월화수목금토일]\)/g, '$1');
+    }
+    left = left.replace(/\(\d{1,2}일\)|\d{1,2}일/g, '').replace(REL, ''); const words = [];
     for (const p of PERIOD_WORDS) if (left.includes(p)) { words.push(p); left = left.split(p).join(''); }
     if (words.length > 1 || left) return null;
     return { day, hours: ranges.length ? `${+ranges[0][1]}-${+ranges[0][2] === 0 ? 24 : +ranges[0][2]}` : null, word: words[0] || null };
