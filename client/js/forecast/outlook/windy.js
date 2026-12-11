@@ -543,6 +543,8 @@ async function renderMarineWeatherStatus() {
                     container.appendChild(subSection);
                 }
             });
+            // 관심해역 보기 · 보이는 중분류가 하나뿐이면 중분류 줄을 뺀다 — 특보현황과 같은 규칙(2026-12-11 사용자 「동일하게 적용」, alerts/render.js)
+            if (typeof flattenSingleSubRegion === 'function') flattenSingleSubRegion(container);
         }
     }
 

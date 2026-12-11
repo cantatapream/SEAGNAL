@@ -480,6 +480,33 @@ async function check(name, fn) { try { await fn(); console.log('✅', name); pas
             const r = await p.evaluate(() => { UserSettings.settings = {}; UserSettings.save(); window.renderApp(); return document.getElementById('alert-zone-settings-btn').hidden; });
             assert.equal(r, false);
         });
+        // 2026-12-11 사용자: 「중부만 … 즐겨찾기를 한다 라고 했을 때는 굳이 … 중분류가 표현되지 않고 바로 구독한 해역만 표현되면 되는 거 아니니?」
+        //   · 「빼는게 맞지 특보 걸린 해역이 남부에만 걸렸는데」(보이는 것 기준) · 전체 해역 보기는 그대로 · 기상현황 「동일하게 적용」
+        await check('관심해역 보기에서 보이는 중분류가 하나뿐이면 중분류 줄 없이 해역이 바로 나온다(특보현황·기상현황) — 둘이면 중분류 그대로 · 전체 해역 보기는 하나여도 그대로', async () => {
+            const r = await p.evaluate(async () => {
+                const keep = { s: UserSettings.settings, a: appState.alerts, c: appState.coastalAlerts };
+                const S = SUB_REGION_ZONES['동해남부해상'], M = SUB_REGION_ZONES['동해중부해상'];
+                const al = (zs) => zs.map((z) => ({ zoneName: z, warnType: '풍랑', level: '주의보', tmFc: '202612110400', tmEf: '202612120000' }));
+                const off = (zs) => { const o = {}; zs.forEach((z) => { o[z] = false; }); return o; };
+                const one = (id) => { const c = document.getElementById(id); return [c.querySelectorAll(':scope > .sub-region-section').length, c.querySelectorAll(':scope > :not(.sub-region-section)').length, c.querySelectorAll('.sub-region-list').length]; };
+                const draw = async (settings, alerts) => { UserSettings.settings = settings; appState.coastalAlerts = {}; appState.alerts = alerts; window.renderApp(); await renderMarineWeatherStatus();
+                    return { title: document.querySelector('#main-accordion-header .section-title').textContent.trim(), alert: one('east-sea-list'), status: one('status-east-sea-list'), cnt: document.getElementById('east-count').textContent.trim() }; };
+                const out = {
+                    allOne: await draw({}, al([S[0], S[1]])),                                   // 전체 해역 보기 · 특보는 남부에만 → 중분류 그대로
+                    oneReg: await draw(off(M), al([S[0], S[1], M[0]])),                         // 관심 = 남부만(중부 끔)
+                    bothRegOneShown: await draw(off([S[2]]), al([S[0], S[1]])),                 // 관심 = 양쪽(남부 한 곳만 끔) · 특보는 남부에만
+                    bothShown: await draw(off([S[2]]), al([S[0], M[0]])),                       // 관심 양쪽 · 특보도 양쪽
+                    n: [S.length, M.length],
+                };
+                UserSettings.settings = keep.s; appState.alerts = keep.a; appState.coastalAlerts = keep.c; window.renderApp(); await renderMarineWeatherStatus();
+                return out;
+            });
+            const [nS, nM] = r.n;
+            assert.deepEqual([r.allOne.title, r.allOne.alert, r.allOne.status[0]], ['해역별 특보현황', [1, 0, 1], 2], '전체 해역 보기 — 그대로 ' + JSON.stringify(r.allOne));
+            assert.deepEqual([r.oneReg.title, r.oneReg.alert, r.oneReg.status, r.oneReg.cnt], ['관심해역별 특보현황', [0, 2, 0], [0, nS, 0], '2개 해역'], '관심 = 남부만 → 특보·기상 모두 중분류 없음 ' + JSON.stringify(r.oneReg));
+            assert.deepEqual([r.bothRegOneShown.alert, r.bothRegOneShown.status], [[0, 2, 0], [2, 0, 2]], '관심은 양쪽 · 특보는 남부만 → 특보 카드는 중분류 없음(기상현황은 양쪽이 보이므로 그대로) ' + JSON.stringify(r.bothRegOneShown));
+            assert.deepEqual([r.bothShown.alert, r.bothShown.status], [[2, 0, 2], [2, 0, 2]], '양쪽이 보이면 중분류 그대로 ' + JSON.stringify(r.bothShown));
+        });
         // 2026-11-19 사용자: 글자 크기 「크게」 + 좁은 폭에서 해역명이 길면 📋 만 윗줄에 남고 뱃지만 아랫줄로 갈라졌다
         //   → 「통보문 버튼과 뱃지 둘다 다음줄로」(render.js createAlertElement 의 .alert-header-actions 묶음).
         await check('⑤ 큰 글자·412px: 긴 해역명은 📋+뱃지가 함께 다음 줄(📋 는 뱃지 바로 왼쪽) · 짧은 해역명은 한 줄 그대로(📋 는 해역명 뒤) · 둘이 갈라지지 않는다', async () => {
