@@ -8090,7 +8090,7 @@ line-height: 1.1;
     position: relative;
     z-index: 1;
     width: min(92vw, 480px);
-    border-radius: 14px;
+    border-radius: 14px 14px 0 0;   /* 아래 모서리는 각지게 — 둥글면 사진·영상 아래 귀퉁이가 잘린다(사용자 2026-12-10) */
     overflow: hidden;
     background: var(--card-bg, #1e293b);
     border: 1px solid var(--border-color, rgba(255,255,255,0.12));
@@ -8407,6 +8407,18 @@ line-height: 1.1;
     width: 100%;
     background: #0f172a;
 }
+
+/* 연안침식 사진 시각 — 사진 오른쪽 위(시안 E안, 2026-12-10). 초록 점 = 10분 안 · .old(주황 점) = 10분 넘음. cctv4.js _coastTick 이 채운다 */
+.cctv-coast-time {
+    position: absolute; right: 8px; top: 8px; z-index: 2;
+    display: flex; align-items: center; gap: 6px;
+    padding: 4px 9px; border-radius: 6px;
+    font-size: 12px; font-weight: 700; color: #fff;
+    background: rgba(0, 0, 0, 0.6);
+    pointer-events: none;
+}
+.cctv-coast-dot { width: 9px; height: 9px; border-radius: 50%; background: #22c55e; }
+.cctv-coast-time.old .cctv-coast-dot { background: #f59e0b; }
 
 /* 개별 이미지 (단일 또는 멀티카메라 스택) */
 .cctv-coast-img {

@@ -25,6 +25,12 @@ async function check(name, fn) { try { await fn(); console.log('✅', name); pas
     const app = express();
     app.get('/', (req, res) => res.sendFile(path.join(root, 'client/index2.html')));
     app.use(express.static(path.join(root, 'client')));
+    // 연안침식 사진 — 강문(51)은 25분 전, 경포(52)는 3분 전 사진이라고 알려 준다(사진 시각 표시 시험)
+    const JPG = Buffer.from('/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////wgALCAABAAEBAREA/8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQABPxA=', 'base64');
+    app.get('/api/ocean/coastal-cctv-image/:b/:c', (req, res) => { const ago = req.params.b === '51' ? 25 : 3; res.set('Content-Type', 'image/jpeg'); res.set('X-Photo-Time', new Date(Date.now() - ago * 60000).toISOString()); res.send(JPG); });
+    // 해양조사원 해무 사진 — 23·3·13분 전 세 장(한국 시각 「YYYY-MM-DD HH:MM」). 앱은 가장 최근(3분 전) 한 장만 보여야 한다
+    const kst = (ago) => new Date(Date.now() + 9 * 3600000 - ago * 60000).toISOString();
+    app.get('/api/seafog-cctv', (req, res) => res.json({ ok: true, stations: { [req.query.obs]: [23, 3, 13].map(ago => ({ imgDt: kst(ago).slice(0, 16).replace('T', ' '), uri: '/x.jpg' })) } }));
     app.use('/api', (req, res) => res.status(404).json({ ok: false }));
     server = app.listen(0, '127.0.0.1'); await new Promise(r => server.once('listening', r));
     const base = 'http://127.0.0.1:' + server.address().port;
@@ -116,6 +122,37 @@ async function check(name, fn) { try { await fn(); console.log('✅', name); pas
       await page.evaluate(() => document.querySelector('#om-sidebar [data-om="sw"][data-id="cctv"]').click()); await page.waitForTimeout(500);
       await page.evaluate(() => window.oceanFav.locationRemoveById('loc-t1'));
       assert.deepEqual(await bar(), { on: true, empty: true, display: 'none', chips: [] }, '지운 뒤');
+    });
+    await check('⑧ 연안침식 창 — 사진 오른쪽 위 시각: 25분 전이면 주황 점(10분 넘음) · 3분 전이면 초록 점 · 창 아래 모서리는 각짐 (2026-12-10)', async () => {
+      const look = async (id, name) => {
+        await page.evaluate(([id, name]) => { if (window.closeCctvPopup) window.closeCctvPopup(); window.showCctvPopup({ cctvId: id, name, subtitle: '강원 강릉', providerKey: 'coastal', providerName: '연안침식 모니터링', cnt: '1', cameraCount: 1 }); }, [id, name]);
+        await page.waitForFunction(() => { const t = document.getElementById('cctv-coast-time-0'); return t && t.style.display !== 'none'; }, null, { timeout: 8000 });
+        return page.evaluate(() => { const t = document.getElementById('cctv-coast-time-0'), c = document.querySelector('.cctv-modal-card');
+          return { txt: t.textContent, old: t.classList.contains('old'), r: getComputedStyle(c).borderBottomLeftRadius, img: document.getElementById('cctv-coast-img-0').style.display }; });
+      };
+      const a = await look(51, '강문');
+      assert.ok(/^25분 전 \(\d\d:\d\d\)$/.test(a.txt) && a.old, JSON.stringify(a));
+      assert.equal(a.r, '0px', '아래 모서리 각짐'); assert.notEqual(a.img, 'none', '사진이 보인다');
+      const b = await look(52, '경포');
+      assert.ok(/^3분 전 \(\d\d:\d\d\)$/.test(b.txt) && !b.old, JSON.stringify(b));
+      await page.evaluate(() => window.closeCctvPopup && window.closeCctvPopup());
+    });
+    await check('⑨ 기상청·해양조사원 사진도 같은 시각 배지 — 기상청 25분 전 주황 · 해양조사원 3분 전 초록 (2026-12-11 「다른 그림으로 나오는 부분도 통일성있게」)', async () => {
+      await page.route('https://marine.kma.go.kr/**', r => {
+        if (/\.jpg/.test(r.request().url())) return r.fulfill({ contentType: 'image/jpeg', body: JPG });
+        const t = kst(25).slice(0, 16).replace(/[-T:]/g, '');
+        r.fulfill({ contentType: 'application/json', body: JSON.stringify({ data: { img_file: '/x/SEAVIS_IMG_' + t + '_44007.jpg' } }) });
+      });
+      const badge = async (id) => { await page.waitForFunction((id) => { const t = document.getElementById(id); return t && t.style.display !== 'none'; }, id, { timeout: 8000 });
+        return page.evaluate((id) => { const t = document.getElementById(id); return { txt: t.textContent, old: t.classList.contains('old') }; }, id); };
+      await page.evaluate(() => { const it = CCTV_PROVIDERS.kma_sea.items[0]; window.showCctvPopup({ cctvId: it.cctvId, name: it.name, subtitle: '', providerKey: 'kma_sea', providerName: '기상청' }); });
+      const k = await badge('cctv-kma-time');
+      assert.ok(/^25분 전 \(\d\d:\d\d\)$/.test(k.txt) && k.old, JSON.stringify(k));
+      await page.evaluate(() => { window.closeCctvPopup(); const it = CCTV_PROVIDERS.seafog.items.find(x => x.obsName); window.showCctvPopup({ cctvId: it.cctvId, name: it.name, subtitle: '', providerKey: 'seafog', providerName: '해양조사원', obsName: it.obsName }); });
+      const f = await badge('cctv-seafog-time');
+      assert.ok(/^3분 전 \(\d\d:\d\d\)$/.test(f.txt) && !f.old, JSON.stringify(f));
+      assert.equal(await page.evaluate(() => document.querySelectorAll('.cctv-seafog-nav-btn, .cctv-seafog-fs-btn').length), 0, '넘김 버튼 없음(가장 최근 한 장만, 2026-12-11)');
+      await page.evaluate(() => window.closeCctvPopup());
     });
     await check('화면 오류 없음', async () => { assert.deepEqual(errors, []); });
   } catch (e) { console.error('❌ 시험 준비 실패', e.message); fail++; }

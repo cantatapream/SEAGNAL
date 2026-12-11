@@ -253,17 +253,18 @@ function showCctvPopup(data) {
         const camCount = parseInt(data.cameraCount, 10) || 1;
         let imgsHtml = '';
         for (let i = 0; i < camCount; i++) {
-            const src = provider.imageBaseUrl(data.cctvId, i) + '?' + Date.now();
             const label = camCount > 1 ? ` 카메라 ${i + 1}` : '';
             imgsHtml += `<div class="cctv-coast-img-wrap">` +
                 `<img id="cctv-coast-img-${i}" class="cctv-coast-img" referrerpolicy="no-referrer"` +
-                ` src="${src}" alt="${data.name}${label}"` +
+                ` alt="${data.name}${label}"` +
                 ` onerror="this.style.display='none';` +
                     `var _e=document.getElementById('cctv-coast-err-${i}');if(_e)_e.style.display='flex';">` +
                 `<div id="cctv-coast-err-${i}" class="cctv-coast-err" style="display:none;">` +
                     `<i class="fa-solid fa-triangle-exclamation"></i>` +
                     `<span>이미지를 불러올 수 없습니다</span>` +
                 `</div>` +
+                // 사진 시각(오른쪽 위) — 초록 점 = 10분 안 · 주황 점 = 10분 넘음(시안 E안, 2026-12-10). _coastTick 이 채운다
+                _photoTimeHtml('cctv-coast-time-' + i) +
                 `</div>`;
         }
         mediaHtml = `<div class="cctv-coast-wrap">${imgsHtml}</div>`;
@@ -275,8 +276,8 @@ function showCctvPopup(data) {
                    <div id="cctv-kma-msg" class="cctv-coast-err" style="display:flex;">
                        <i class="fa-solid fa-spinner fa-spin"></i><span>사진 불러오는 중...</span>
                    </div>
+                   ${_photoTimeHtml('cctv-kma-time')}
                </div>
-               <div id="cctv-kma-time" style="text-align:center;font-size:0.78rem;color:#94a3b8;padding:6px 0 2px;"></div>
            </div>`;
     } else if (data.streamUrl && provider && typeof provider.streamUrls === 'function' && provider.streamUrls(data.cctvId).length > 1) {
         // 카메라가 여럿인 영상 지점(부산 2대) — 위아래로 쌓는다(2026-12-09). 첫 영상만 id="cctv-modal-video"(닫기·안내가 이 id 를 본다), 나머지는 -2, -3
@@ -670,8 +671,9 @@ function _kmaPhotoTime(file) {
 /**
  * 기상청 해상·교량 CCTV 창 — 기상청 주소에서 가장 최근 사진 한 장을 받아 보여 준다.
  * 해상: /kma/obs/vs/cctv/img?eng_cd=&stn_id= → data.img_file · 교량: /kma/svc/bridge-cctv/list 에서 eng_nm = cctvId.
- * 사진이 없으면(기상청 「존재하지 않는 자료」 — 밤에 많다) 안내만 띄운다. 지도 금지 표시는 서버 점검이 따로 정한다.
- * 예: _initKmaPhoto(CCTV_PROVIDERS.kma_sea, {providerKey:'kma_sea', cctvId:'6020146', …}) → 울릉도 사진 + 「12월 9일 01:40 사진」
+ * 사진이 없으면(기상청 「존재하지 않는 자료」 — 밤에 많다) 안내를 띄우고 그 마커를 곧바로 금지 표시로 바꾼다(window.cctvMarkDown —
+ * 서버 점검은 30분마다라 그 사이엔 지도가 낡는다. 사용자 2026-12-10 「기상청 야간 중 사진이 없는 경우에는 금지 표시」). 사진이 있으면 되돌린다.
+ * 예: _initKmaPhoto(CCTV_PROVIDERS.kma_sea, {providerKey:'kma_sea', cctvId:'6020146', …}) → 울릉도 사진 + 오른쪽 위 「12분 전 (01:40)」
  * @param {object} provider @param {object} data - showCctvPopup 의 data @returns {Promise<void>}
  * [연계] ← showCctvPopup / → 기상청 marine.kma.go.kr(우리 앱 주소의 직접 호출 허용 — 2026-12-09 확인) · cctv1.js kma_sea·kma_bridge
  */
@@ -682,6 +684,7 @@ async function _initKmaPhoto(provider, data) {
         if (seq !== _kmaPhotoSeq) return;
         const img = document.getElementById('cctv-kma-img'), msg = document.getElementById('cctv-kma-msg'), tm = document.getElementById('cctv-kma-time');
         if (!img || !msg) return;
+        if (typeof window.cctvMarkDown === 'function') window.cctvMarkDown(data.providerKey, data.cctvId, file ? null : '기상청: 지금 사진 없음');
         if (!file) {
             msg.innerHTML = '<i class="fa-solid fa-triangle-exclamation"></i><span>지금은 기상청 사진이 없습니다<br>(밤에는 사진이 없는 곳이 많습니다)</span>';
             return;
@@ -689,7 +692,7 @@ async function _initKmaPhoto(provider, data) {
         img.onload = function () { img.style.display = ''; msg.style.display = 'none'; };
         img.onerror = function () { msg.innerHTML = '<i class="fa-solid fa-triangle-exclamation"></i><span>이미지를 불러올 수 없습니다</span>'; };
         img.src = _KMA_BASE + file;
-        if (tm) tm.textContent = iso ? _fmtCctvStaleTime(iso) + ' 사진 · 기상청' : '기상청 사진';
+        _setPhotoTime(tm, Date.parse(iso || ''));   // 사진 오른쪽 위 「3분 전 (00:49)」 — 연안침식과 같은 모양(2026-12-11)
     };
     try {
         if (data.providerKey === 'kma_bridge') {
@@ -717,25 +720,84 @@ async function _initKmaPhoto(provider, data) {
 // 연안침식 이미지 자동 갱신
 // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
+/** 사진 시각이 이만큼 지났으면 주황 점(오래된 사진). 사용자 2026-12-10 「10분으로」 */
+const COAST_OLD_MS = 10 * 60000;
+
 /**
- * 3초마다 연안침식 이미지 src를 갱신합니다.
- * 타임스탬프를 URL 끝에 붙여 브라우저 캐시를 우회합니다.
+ * 사진 시각 글 — 「3분 전 (00:49)」 · 1분 안이면 「방금 (00:49)」 · 1시간 넘으면 「5시간 전 (12월 10일 19:47)」.
+ * 예: _coastAgoText(Date.now() - 25*60000) → '25분 전 (00:27)'
+ * @param {number} t - 사진 시각(ms) @param {number} [now] @returns {string} [연계] ← _coastTick
+ */
+function _coastAgoText(t, now) {
+    const d = new Date(t), p2 = function (n) { return String(n).padStart(2, '0'); };
+    const hm = p2(d.getHours()) + ':' + p2(d.getMinutes()), min = Math.floor(((now || Date.now()) - t) / 60000);
+    if (min < 1) return '방금 (' + hm + ')';
+    if (min < 60) return min + '분 전 (' + hm + ')';
+    return Math.floor(min / 60) + '시간 전 (' + (d.getMonth() + 1) + '월 ' + d.getDate() + '일 ' + hm + ')';
+}
+
+/**
+ * 사진 오른쪽 위 시각 배지 자리(처음엔 숨김). 그림으로 나오는 CCTV 셋(연안침식·기상청·해양조사원 사진)이 같이 쓴다(2026-12-11 통일).
+ * 예: _photoTimeHtml('cctv-kma-time') → '<div id="cctv-kma-time" class="cctv-coast-time" …>'
+ * @param {string} id @returns {string} [연계] → _setPhotoTime 이 채운다 · style.css .cctv-coast-time
+ */
+function _photoTimeHtml(id) {
+    return `<div id="${id}" class="cctv-coast-time" style="display:none;"><span class="cctv-coast-dot"></span><span class="cctv-coast-time-txt"></span></div>`;
+}
+
+/**
+ * 시각 배지를 채운다 — 「3분 전 (00:49)」 + 초록 점(10분 안) / 주황 점(10분 넘음). 시각을 모르면 숨긴다(지어내지 않는다).
+ * 예: _setPhotoTime(el, Date.now() - 25*60000) → 「25분 전 (00:27)」 주황 점
+ * @param {?HTMLElement} el @param {number} t - 사진 시각(ms, NaN 이면 숨김) [연계] ← _coastTick · _initKmaPhoto · _renderSeafogSlide
+ */
+function _setPhotoTime(el, t) {
+    if (!el) return;
+    if (!Number.isFinite(t)) { el.style.display = 'none'; return; }
+    el.style.display = '';
+    el.classList.toggle('old', Date.now() - t > COAST_OLD_MS);
+    el.querySelector('.cctv-coast-time-txt').textContent = _coastAgoText(t);
+}
+
+/**
+ * 연안침식 사진 한 장을 받아 바꾸고, 서버가 넘긴 사진 시각(X-Photo-Time)으로 오른쪽 위 시각을 고친다.
+ * <img src> 로는 응답 머리말을 못 읽으므로 fetch 로 받아 그림 주소(blob)로 넣는다.
+ * 예: _coastTick(provider, data, 0) → 강문 사진 + 「3분 전 (00:49)」 초록 점
+ * @param {object} provider @param {object} data @param {number} i - 카메라 번호
+ * [연계] ← _startCoastImageRefresh(처음 한 번 + 3초마다) / → 서버 GET /api/ocean/coastal-cctv-image (routes/ocean1.js)
+ */
+function _coastTick(provider, data, i) {
+    const url = provider.imageBaseUrl(data.cctvId, i) + '?' + Date.now();
+    fetch(url, { cache: 'no-store' }).then(function (r) {
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        const t = Date.parse(r.headers.get('X-Photo-Time') || '');
+        return r.blob().then(function (b) { return { b: b, t: t }; });
+    }).then(function (x) {
+        const img = document.getElementById('cctv-coast-img-' + i);
+        if (!img) return;   // 그새 창이 닫혔다
+        const errEl = document.getElementById('cctv-coast-err-' + i);
+        if (errEl) errEl.style.display = 'none';
+        const prev = img.dataset.blob;
+        img.dataset.blob = URL.createObjectURL(x.b);
+        img.src = img.dataset.blob; img.style.display = '';
+        if (prev) URL.revokeObjectURL(prev);
+        _setPhotoTime(document.getElementById('cctv-coast-time-' + i), x.t);
+    }).catch(function () {
+        const img = document.getElementById('cctv-coast-img-' + i), errEl = document.getElementById('cctv-coast-err-' + i);
+        if (!img || img.dataset.blob) return;   // 한 번이라도 받았으면 마지막 사진을 그대로 둔다(잠깐의 끊김)
+        img.style.display = 'none'; if (errEl) errEl.style.display = 'flex';
+    });
+}
+
+/**
+ * 연안침식 사진을 처음 한 번 받고, 3초마다 다시 받는다(사진 시각도 함께 고친다 — _coastTick).
+ * [연계] ← showCctvPopup(image 타입) / 멈춤 → _stopCoastImageRefresh
  */
 function _startCoastImageRefresh(provider, data) {
     _stopCoastImageRefresh();
     const camCount = parseInt(data.cameraCount, 10) || 1;
-    _cctvImageRefreshTimer = setInterval(function () {
-        for (var i = 0; i < camCount; i++) {
-            var img = document.getElementById('cctv-coast-img-' + i);
-            if (img) {
-                // 갱신 전 에러 패널 숨기고 이미지 복원
-                var errEl = document.getElementById('cctv-coast-err-' + i);
-                if (errEl) errEl.style.display = 'none';
-                img.style.display = '';
-                img.src = provider.imageBaseUrl(data.cctvId, i) + '?' + Date.now();
-            }
-        }
-    }, 3000);
+    const tick = function () { for (let i = 0; i < camCount; i++) _coastTick(provider, data, i); };
+    tick();
+    _cctvImageRefreshTimer = setInterval(tick, 3000);
 }
 
 /**
@@ -771,9 +833,9 @@ function _seafogSliderHtml() {
     // [팝업 구조]
     //   ┌──────────────────────────────────────────────────┐
     //   │  [이미지 영역] — 클릭 시 전체화면         │
-    //   │  (전체화면 중 hover → 하단에 ◀ 1/4 ▶ 오버레이)   │
+    //   │  (가장 최근 사진 한 장 — 넘김 버튼 없음, 2026-12-11) │
     //   ├──────────────────────────────────────────────────┤
-    //   │  ◀  1/4  ▶  │  04월 05일 09:30 기준         │
+    //   │  04월 05일 09:30 기준                     │
     //   │          │  CCTV는 스틸컷으로 제공합니다.     │
     //   └──────────────────────────────────────────────────┘
     return `
@@ -789,32 +851,14 @@ function _seafogSliderHtml() {
                         <span>이미지 불러오는 중...</span>
                     </div>
 
-                    <!-- 전체화면 전용 네비게이션 오버레이
-                         평소: display:none / 전체화면+hover: 하단에 표시 -->
-                    <div class="cctv-seafog-fs-nav" id="cctv-seafog-fs-nav"
-                         onclick="event.stopPropagation()">
-                        <button class="cctv-seafog-fs-btn" onclick="seafogPrev()" title="이전">
-                            <i class="fa-solid fa-chevron-left"></i>
-                        </button>
-                        <span class="cctv-seafog-fs-page" id="cctv-seafog-fs-page">—</span>
-                        <button class="cctv-seafog-fs-btn" onclick="seafogNext()" title="다음">
-                            <i class="fa-solid fa-chevron-right"></i>
-                        </button>
-                    </div>
+                    <!-- 사진 시각(오른쪽 위) — 연안침식·기상청과 같은 모양(2026-12-11). _renderSeafogSlide 가 채운다 -->
+                    ${_photoTimeHtml('cctv-seafog-time')}
+
+                    <!-- 넘김 버튼(◀ 1/3 ▶)은 없앴다 — 가장 최근 사진 한 장만 보여 준다(사용자 2026-12-11 「가장 최근것만 나오도록 해줘 다른거 필요없고」) -->
                 </div>
 
-                <!-- 네비게이션 바: ◀ 1/4 ▶ | 기준 시각 + 안내 문구 -->
+                <!-- 아래 줄: 기준 시각 + 안내 문구 -->
                 <div class="cctv-seafog-nav">
-                    <div class="cctv-seafog-nav-controls">
-                        <button class="cctv-seafog-nav-btn" onclick="seafogPrev()" title="이전 이미지">
-                            <i class="fa-solid fa-chevron-left"></i>
-                        </button>
-                        <!-- 페이지 인디케이터: "1/4" -->
-                        <span class="cctv-seafog-page-indicator" id="cctv-seafog-page-indicator">—</span>
-                        <button class="cctv-seafog-nav-btn" onclick="seafogNext()" title="다음 이미지">
-                            <i class="fa-solid fa-chevron-right"></i>
-                        </button>
-                    </div>
                     <!-- 기준 시각 + 안내 문구 (세로 배치) -->
                     <div class="cctv-seafog-timestamp-wrap">
                         <div class="cctv-seafog-timestamp" id="cctv-seafog-timestamp">—</div>
@@ -860,14 +904,15 @@ async function _initSeafogSlider(data) {
         const slides = json.stations[data.obsName] || [];
         if (slides.length === 0) throw new Error('이미지 데이터 없음');
 
-        _seafogSlides = slides;
+        // 가장 최근 사진 한 장만(imgDt 「YYYY-MM-DD HH:MM」 은 글자 순서 = 시각 순서). 사용자 2026-12-11 「가장 최근것만 나오도록 해줘」
+        _seafogSlides = [slides.reduce(function (a, b) { return String(b.imgDt) > String(a.imgDt) ? b : a; })];
 
         // 로딩 스피너 제거 후, 영속 img + 영속 error div 삽입
         // (슬라이드 전환 시 src만 교체 → imgArea가 DOM에 유지 → 전체화면 해제 안됨)
         const loadingEl = document.getElementById('cctv-seafog-loading');
         if (loadingEl) loadingEl.remove();
 
-        // imgArea 안에 img / error div 추가 (fs-nav는 HTML에 이미 있음)
+        // imgArea 안에 img / error div 추가
         const img = document.createElement('img');
         img.className = 'cctv-seafog-img';
         img.alt       = '해무 CCTV';
@@ -879,10 +924,9 @@ async function _initSeafogSlider(data) {
         errDiv.innerHTML   = '<i class="fa-solid fa-triangle-exclamation"></i>' +
                              '<span>이미지를 불러올 수 없습니다</span>';
 
-        // fs-nav 앞에 삽입 (순서: img → errDiv → fs-nav)
-        const fsNav = document.getElementById('cctv-seafog-fs-nav');
-        imgArea.insertBefore(errDiv, fsNav);
-        imgArea.insertBefore(img, errDiv);
+        // 끝에 붙인다 (순서: 시각 배지 → img → errDiv)
+        imgArea.appendChild(img);
+        imgArea.appendChild(errDiv);
 
         // 첫 번째 슬라이드 표시
         _renderSeafogSlide(tsEl, 0);
@@ -922,6 +966,8 @@ function _renderSeafogSlide(tsEl, idx) {
 
     // 타임스탬프 갱신
     if (tsEl) tsEl.textContent = tsText;
+    // 오른쪽 위 「N분 전 (HH:MM)」 — imgDt 는 한국 시각 「YYYY-MM-DD HH:MM」
+    _setPhotoTime(document.getElementById('cctv-seafog-time'), Date.parse(String(slide.imgDt || '').replace(' ', 'T') + ':00+09:00'));
 
     // 페이지 인디케이터 갱신 (일반 nav + 전체화면 nav)
     const pageText = `${idx + 1}/${_seafogSlides.length}`;
