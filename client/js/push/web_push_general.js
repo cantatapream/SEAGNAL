@@ -124,7 +124,7 @@
             var res = await root.fetch('/api/web-subscribe-status', { cache: 'no-store' });
             var j = await res.json();
             _open = !!(res.ok && j && j.open === true);
-        } catch (e) { _open = false; }
+        } catch (e) { console.warn('[웹 푸시] 공개 스위치를 읽지 못했다:', e && e.message); _open = false; }
         return _open;
     }
 
@@ -173,9 +173,10 @@
             if (t) headers['X-Admin-Token'] = t;
             var res = await root.fetch('/api/subscribe', { method: 'POST', headers: headers, body: JSON.stringify(body) });
             var j = null;
-            try { j = await res.json(); } catch (_) { /* 본문 없음 */ }
+            try { j = await res.json(); } catch (e) { console.warn('[웹 푸시] 서버 답의 본문을 읽지 못했다:', e && e.message); }
             return { ok: !!res.ok, status: res.status, code: (j && j.code) || null };
         } catch (e) {
+            console.warn('[웹 푸시] 서버에 보내지 못했다:', e && e.message);
             return { ok: false, status: 0, code: null };
         }
     }
@@ -186,7 +187,7 @@
     }
     async function currentSub() {
         // 읽다가 오류가 나면 undefined — '구독이 없다(null)'와 구별한다(잠깐의 오류로 켜 둔 알림을 내리지 않게 — 독립 검토 2026-12-12).
-        try { var reg = await registration(); return reg ? await reg.pushManager.getSubscription() : null; } catch (_) { return undefined; }
+        try { var reg = await registration(); return reg ? await reg.pushManager.getSubscription() : null; } catch (e) { console.warn('[웹 푸시] 구독 상태를 읽지 못했다:', e && e.message); return undefined; }
     }
     function urlBase64ToUint8Array(base64) {
         var b = String(base64).replace(/-/g, '+').replace(/_/g, '/');
@@ -201,7 +202,7 @@
             var res = await root.fetch('/api/vapid-public-key', { cache: 'no-store' });
             var j = await res.json();
             if (res.ok && j && j.publicKey) _vapidKey = j.publicKey;
-        } catch (_) { /* 아래에서 실패로 알린다 */ }
+        } catch (e) { console.warn('[웹 푸시] 서버 공개 열쇠를 받지 못했다:', e && e.message); }
         return _vapidKey;
     }
     /** 저장된 「푸시 알림 받기」 값을 바꾼다(다른 값은 그대로). [연계] ← enable(켬) / resend(구독이 사라졌을 때 끔) — settings.js 는 화면을 열 때 저장소를 다시 읽는다 */
@@ -241,6 +242,7 @@
                     sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlBase64ToUint8Array(key) });
                 }
             } catch (e) {
+                console.warn('[웹 푸시] 브라우저 구독을 만들지 못했다:', e);
                 return { ok: false, reason: 'subscribe_failed', message: '알림 구독을 만들지 못했습니다: ' + (e && e.name ? e.name + ' — ' : '') + (e && e.message) };
             }
             var body = buildBody(sub, { master: true });

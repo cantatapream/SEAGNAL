@@ -1548,6 +1548,10 @@ reach_eval 20→**18** · xref 0. **기준선은 하나도 건드리지 않았�
 ## 작업 로그 (append-only · 최신이 위)
 > 형식: `### [YYYY-MM-DD HH:MM KST] 🟢착수 / ✅완료 — 제목` + 무엇을·어떻게·진행률·다음.
 
+### [2026-12-12 06:38 KST] ✅완료 — 웹 푸시 3~5단계 — 독립 검토 반영·전체 검증
+독립 검토(sonnet) 지적 5건 반영(스위치 꺼짐에도 기존 구독 갱신 허용·위치 카드 숨김·누름 뒤 함정 보강·웹 발송이 앱 발송 안 늦춤·구독 읽기 오류≠사라짐), 설계서 §15-6. verify_all 전체 1회 실행 exit=1: 실패 스위트 5개 — ①test_ask_context(내 변경: isApp 넓힘 → 시험 기준 갱신, 372/0) ②test_silent_catch(내 변경: 조용한 catch 늘어남 → 기록 남기게 고침, 22/0) ③test_forecast_gear_ui 1건 ④test_station_briefing_ui 3건 = origin/main(cb2c926f) 워크트리에서도 똑같이 실패(내 변경 아님) ⑤test_overlay_solo = 튜토리얼 화면(#sgt-root .sgt-full)이 클릭을 가로챔(3001 서버를 쓰는 시험이라 main 단독 확인은 못 함). ③④⑤는 튜토리얼 FIRST_RUN_ON 켜진 뒤 생긴 것으로 추정 — 튜토리얼 세션에 전달 필요. ①② 고친 뒤 전체 재실행은 안 함(개별 재실행만). 총정리 블록의 나머지 줄은 법률 위키 현황 줄(search 13·칸을 못 읽음 79·아무 데도 없다 30·인용이 없어 못 잰다 416·그 별표가 없다 32와 1·번호어긋남 1·선언못읽음 28·행정규칙이 비어 있다 2·파일 3개/자리 3곳과 6곳)으로 이번 변경 파일과 무관. 남은 것: PR·머지(사용자 지시 때), 실기 시험, 튜토리얼 인계.
+
+
 ### [2026-12-12 05:40 KST] ✅완료 — 웹 푸시 3~5단계 만들기(검토·전체 검증 전)
 만든 것: client/js/push/web_push_general.js(아이폰·아이패드 홈 화면 앱 일반 구독·안내 카드·아이패드 판별), settings.js 연결(푸시 탭·스위치 웹 경로·위치 카드 숨김), capacitor-plugins.js 해역 계산 한 곳(selectedPushZones)+앱 주소 없을 때 웹으로 넘김, web_push.js(공개 스위치 버튼·시험 해지가 일반 구독 안 끊게·기기 판별 줄·뒤로가기 기록 보기), zone_setup.js _pushOn·ai_chat.js 웹 구독 인식, services/web_push_personal.js(관리자와 대화 답변·AI 답변 완료를 웹 구독 줄에도), core/backbutton.js(첫 터치·팝업 열 때 함정 보장+기록). 시험: test_web_push_general 59/0, test_web_push_personal 17/0 (SUITES 등록). 설계서 §15. 남은 것: 독립 검토 반영, verify_all 전체, PR·머지는 사용자 지시 때, 실기 시험(아이폰·아이패드, 서버 스위치 끈 채 관리자로), 튜토리얼 세션 인계(A2HS_ON·isIosDevice 공용), 일반 공개 전 구독 주소 허용 목록.
 

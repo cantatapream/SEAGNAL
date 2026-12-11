@@ -627,14 +627,14 @@
             var res = await root.fetch('/api/web-subscribe-status', { cache: 'no-store' });
             var j = await res.json();
             return res.ok && j ? j.open === true : null;
-        } catch (e) { return null; }
+        } catch (e) { console.warn('[웹 푸시 시험] 공개 스위치를 읽지 못했다:', e && e.message); return null; }
     }
     /** 서버 「웹 구독 받기」 스위치를 바꾼다(관리자 열쇠). @param {boolean} open @returns {Promise<boolean>} 성공 여부 [연계] ← renderAdminPanel / → PUT /api/admin/web-subscribe */
     async function gateSet(open) {
         try {
             var res = await root.fetch('/api/admin/web-subscribe', { method: 'PUT', headers: { 'Content-Type': 'application/json', 'X-Admin-Token': getAdminToken() || '' }, body: JSON.stringify({ open: !!open }) });
             return res.ok;
-        } catch (e) { return false; }
+        } catch (e) { console.warn('[웹 푸시 시험] 공개 스위치를 바꾸지 못했다:', e && e.message); return false; }
     }
 
     async function renderAdminPanel(el, msg) {
