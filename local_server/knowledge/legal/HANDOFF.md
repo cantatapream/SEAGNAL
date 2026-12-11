@@ -1548,6 +1548,10 @@ reach_eval 20→**18** · xref 0. **기준선은 하나도 건드리지 않았�
 ## 작업 로그 (append-only · 최신이 위)
 > 형식: `### [YYYY-MM-DD HH:MM KST] 🟢착수 / ✅완료 — 제목` + 무엇을·어떻게·진행률·다음.
 
+### [2026-12-12 04:35 KST] ✅완료 — PC 화면 후속 — 사용자 답 반영(부산 둘째 카메라·갯벌 창·갯벌 없는 곳·통계 알림)
+커밋 3e81f9aa(부산 둘째 카메라를 중계 허용 목록에) · ba8fbf94(갯벌 지점 창 가운데 맞춤+autoPan / 확대 전 그 자리에 갯벌 칸이 있는지 먼저 묻기 / PC 통계 한쪽 자료만 받음 알림). 시험 test_cctv_relay 12/0 · test_tide_field_floor 8/0 · test_life_safety_tab_keep 25/0 · test_pc_layout_ui 9/0. 사용자 결정: 체험판용 허락 머리글 안 넣음 · 옛 history 칸 그대로 둠 · main 머지 아직 안 함. 사용자 확인 대기 2건: ①CCTV 중계 상한(설명만 함, 결정 없음) ②갯벌 「확대된 뒤 넓은 범위로 못 나가게」 — 같은 날 B-1(잠금 없앰, edc5e1a5)과 반대라 되묻는 중. 확인된 사실: PC 내 바다 임의 해점의 「물때 정보 없음」은 체험판이 POST(/api/save_tide_input)를 막기 때문(앱의 미리 받기가 POST 로 서버에 계산을 시킨다) — 운영 주소에서는 될 것으로 보나 POST 는 보내 보지 않았다. 시안: 특보현황 지도 왼쪽 위 「지도에 겹쳐 보기」(파고·파향/풍향·풍속/유향·유속) 그림 5장을 사용자에게 보냄(코드 없음, scratchpad/mock_warn).
+
+
 ### [2026-12-12 04:06 KST] ✅완료 — PC 화면(왼쪽 막대+탭 11개) 운영 저장소 반영 — 사용자 묶음 _서버반영_묶음_20261212
 브랜치 claude/sweet-fermi-ieqgzg, 커밋까지(배포·main 합치기는 사용자). 순서: e5adfbd8 본선 743건 합침+옛 11월 PC 화면 걷어냄 → 8c2b63ef A-1 PC 화면(pc-layout 26파일·index2 줄·고리 11개; patch 9개 그대로, marine_forecast.js·ocean_warn_active3.js 는 손으로; #pctyphoon 미리보기 뺌) → cf7fd4c7 A-2 조석 켜도 배경 그대로·갯벌 전국 보기+누르면 확대 → edc5e1a5 B-1 갯벌 확대 잠금 없앰(표출 줌 아래에서는 받지도 그리지도 않음) → 8a77174e B-2 GET /api/buoy-history(72시간) → 시험 손질 커밋. 새 시험 test_pc_layout_ui 8/0 · test_tide_field_floor 8/0 · test_buoy_history 8/0. 휴대폰 0 영향: origin/main 과 나란히 띄워 요소 자리·화소 차이 0. verify_all exit 1 — 실패는 V4 시뮬레이션·서버 스모크(서버 미기동)와, A-2 때문에 준비 단계가 낡은 test_life_safety_tab_keep 12번(고쳐서 25/0). 고치지 않고 사용자에게 알린 것: B-3 CCTV 중계(같은 조각은 한 번 받아 나눔·캐시 64MB·동시 32·사람별 상한 없음; 부산 둘째 카메라는 중계 허용 목록에 첫째만 들어가 늘 404; PC 상황실은 cctv-report 를 안 보냄) · B-4 옛 history 칸(관리자 processed-reports 와 report_alert_processor 가 아직 읽음, 화면은 안 씀) · B-7 흠(로고 오류는 재현 안 됨, 갯벌 지점 창은 390 폭에서 69px 삐져나옴 재현 등). 확인 못 한 것: 실제 기기·앱, fly 기계의 실제 CPU·메모리·전송량(도구 없음), KBS 화면, 예비특보만/연안만 특보 해역(지금 없음), 태풍 둘(지금 없음), 즐겨찾기 노란 말풍선, 임의 해점 물때. 다음: 사용자 답(상한 숫자·부산 둘째·history·B-7) 대기. 묶음 폴더는 저장소 맨 위에 남아 있으나 .git/info/exclude 로 커밋에서 뺐다.
 
