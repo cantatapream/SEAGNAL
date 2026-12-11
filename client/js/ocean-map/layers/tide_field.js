@@ -12,6 +12,8 @@
  *     - 하단 시간 슬라이더(앞으로 3일, 30분 간격) → 시각 변경 시
  *       /api/tide-field?time= 호출(프리페치 캐시)로 다시 칠함. 재생 버튼.
  *     - 셀 클릭 시 그 지점 "현재 물깊이 / 간조시각·최저조위" 보조 팝업.
+ *     - 켜면 보던 자리와 상관없이 대한민국 전체가 보이는 보기로 옮긴다(goWide) → 「보고 싶은 곳을 누르세요」
+ *       안내 카드 — 누르면 그곳으로 옮겨 가며 확대(zoomToClicked).
  *   서해·남해만(서버가 동해·제주 셀을 애초에 안 보냄).
  *
  * [API 계약 — routes/tide_field.js 가 단일 소스]
@@ -66,6 +68,15 @@
     //   하게 한다(단독 표출·광역 과부하 통제). 값은 "경기만 광역(한 만 전체가 보이는)"
     //   프레이밍 기준 — 기기에서 미세조정 가능.
     var MIN_DISPLAY_ZOOM = 11.5;
+    // [누른 곳으로 확대] 표출 줌 미만(전국 보기 등)에서 지도를 누르면 그곳을 가운데로 이 줌까지 확대한다.
+    //   바닥선보다 조금만 높게 — 멀리서 누르면 자리가 정확하지 않으니 되도록 넓게 보여 준다.
+    //   (사용자 2026-12-12 「대한민국 전체가 나오되 … 클릭하면 해당 구역으로 자동 이동되며 확대되도록」)
+    var CLICK_ZOOM = MIN_DISPLAY_ZOOM + 0.3;
+    // [전국 보기] 켤 때 지도 칸에 맞춰 보여 줄 범위(goWide) — 본토 · 제주(마라도) · 서해 5도(백령도). [서, 남, 동, 북] 경위도.
+    //   울릉도 · 독도는 넣지 않았다 — 넣으면 휴대폰 폭에서 본토가 너무 작아져 누를 곳을 고르기 어렵다(갯벌 자료도 서해·남해뿐).
+    var WIDE_BBOX = [124.55, 33.05, 129.65, 38.65];
+    // 범위 둘레에 비워 둘 자리(px) [위, 오른쪽, 아래, 왼쪽] — 아래는 시간 슬라이더 · 범례(휴대폰은 하단 탭 막대까지)가 지도를 덮는 만큼.
+    var WIDE_PAD = [24, 16, 110, 16];
     var _floorLocked = false;     // minZoom 잠금 적용 여부
     var _prevMinZoom = undefined; // 잠금 전 원래 minZoom(해제 시 복원용)
     var _moving = false;          // 지도 이동(줌/팬) 진행 중 — 재생 룩어헤드 억제용
@@ -106,7 +117,7 @@
             _moving = false;
             if (!_active) return;
             // [줌 바닥선] 표출 줌 미만이면 갯벌을 그리지 않고 안내 카드만 띄운다.
-            //   (minZoom 잠금 전 단계 — 사용자가 직접 확대하도록 둠. 강제 줌 점프 없음.)
+            //   (minZoom 잠금 전 단계 — 사용자가 직접 확대하거나, 보고 싶은 곳을 누르면 그곳으로 확대된다 — zoomToClicked.)
             if (_belowFloor()) {
                 showZoomHint();
                 _drawCells = [];
@@ -354,6 +365,7 @@
 
         _active = true;
         if (btn) btn.classList.add('active');
+        goWide();        // 켤 때는 늘 대한민국 전체 보기에서 시작한다(확대해 둔 채 켜도)
         _layer.setVisible(true);
         showLoading();   // 슬라이더·범례·첫 화면 준비될 때까지 중앙 로딩 표시
 
@@ -376,8 +388,9 @@
             // [안내] 예측 자료 면책 — 두 줄(\n)로 나눠 각 줄이 정상 폰트로 들어가게
             //   한다(한 줄이 길면 _showOceanToast 가 폰트를 11px까지 축소하므로).
             toast('예측 자료입니다. 참고용으로만 사용하고\n실제 현장·기상 상황을 꼭 확인하세요.');
-            // [줌 바닥선] 표출 줌 미만이면 강제로 당기지 않고(점프 X) 안내 카드만 띄운다.
-            //   사용자가 직접 확대해 표출 줌에 도달하면(moveend) 그때 잠그고 렌더한다.
+            // [줌 바닥선] 켤 때 전국 보기로 옮겼으므로(goWide) 보통은 여기서 안내 카드만 띄운다(강제로 당기지 않는다 — 점프 X).
+            //   사용자가 직접 확대하거나 보고 싶은 곳을 눌러(zoomToClicked) 표출 줌에 도달하면(moveend) 그때 잠그고 렌더한다.
+            //   (아래 else 는 전국 보기로 옮기지 못했을 때만 — 옮기는 함수가 없거나, 자료를 받는 사이 사용자가 벌써 확대했을 때)
             if (_belowFloor()) {
                 hideLoading();
                 showZoomHint();
@@ -599,10 +612,29 @@
     }
 
     // ── 줌 바닥선 게이트 + 안내 카드 ─────────────────────────────────────
-    //   표출 줌 미만에선 갯벌을 그리지 않고 중앙 안내 카드만 띄운다(강제 줌 점프 없음).
+    //   표출 줌 미만에선 갯벌을 그리지 않고 중앙 안내 카드만 띄운다(켤 때 확대 쪽으로는 당기지 않는다 — 누른 곳으로만 확대).
     //   표출 줌에 도달하면 그 줌을 minZoom 으로 잠가 더 못 줌아웃하게 한다.
     function _belowFloor() {
         try { return _map.getView().getZoom() < MIN_DISPLAY_ZOOM; } catch (e) { return false; }
+    }
+    /**
+     * [전국 보기에서 시작] 갯벌을 켤 때 지도를 대한민국 전체(WIDE_BBOX)가 지도 칸 안에 다 들어오는 보기로 옮긴다.
+     *   지도 칸의 크기에 맞춰 확대가 정해진다 — 휴대폰(폭 400)은 줌 6.7 쯤, 넓은 화면은 7.2 쯤.
+     *   (해양종합정보의 기본 보기(줌 7 고정)는 휴대폰 폭에서 백령도 · 포항 쪽이 잘려 쓰지 않았다.)
+     *   전국 보기는 표출 줌 미만이므로 「보고 싶은 곳을 누르세요」 안내 카드가 뜬다(moveend · activate 의 자료 도착 뒤).
+     * 예: 인천 앞바다를 줌 13 으로 보다가 켬 → 곧바로 전국 보기 → 안내 카드
+     *     끈 뒤 다시 켬 → 다시 전국 보기 → 안내 카드
+     * [천천히 옮기지 않는 이유] 켠 직후 메뉴(ocean_menu.js)가 배경을 위성지도로 바꾸며 view.setMaxZoom 을 부르는데,
+     *   OpenLayers 는 그때 진행 중인 이동(animate)을 취소한다 — 천천히 옮기면 제자리에 멈춰 전국이 나오지 않는다(2026-12-12 확인).
+     * (사용자 2026-12-12 「대한민국 전체가 나오되 … 클릭하면 해당 구역으로 자동 이동되며 확대되도록」)
+     * [연계] ← activate() / → ol.View.fit
+     */
+    function goWide() {
+        if (!_map) return;
+        try {
+            var ext = ol.proj.transformExtent(WIDE_BBOX, 'EPSG:4326', 'EPSG:3857');
+            _map.getView().fit(ext, { size: _map.getSize(), padding: WIDE_PAD });   // duration 없음 — 곧바로
+        } catch (e) { /* 지도 크기를 아직 모르면 던진다 — 그때는 보던 자리 그대로 켜진다(예전 동작) */ }
     }
     function applyFloorLock() {
         if (_floorLocked || !_map) return;
@@ -625,8 +657,8 @@
             el = document.createElement('div');
             el.id = 'mudflat-zoom-hint';
             el.innerHTML = '<div class="mudflat-zoom-hint-box">' +
-                '<div class="mudflat-zoom-hint-icon"><i class="fa-solid fa-magnifying-glass-plus"></i></div>' +
-                '<div class="mudflat-zoom-hint-title">지도를 확대하면<br>갯벌이 표시됩니다.</div></div>';
+                '<div class="mudflat-zoom-hint-icon"><i class="fa-solid fa-hand-pointer"></i></div>' +
+                '<div class="mudflat-zoom-hint-title">보고 싶은 곳을 누르세요.<br>그곳으로 확대되어<br>갯벌이 표시됩니다.</div></div>';
             document.body.appendChild(el);
         }
         return el;
@@ -836,12 +868,30 @@
         //   true 반환 → 클릭 소비(바텀시트 안 열림), 물빠짐 팝업만. 비활성이면 false(통과).
         window._tideFieldTryHandleClick = function (map, evt) {
             if (!_active) return false;
+            // [전국 보기에서 누름] 표출 줌 미만이면 갯벌이 그려지지 않아 고를 셀이 없다 → 누른 곳으로 옮겨 가며 확대한다.
+            if (_belowFloor()) { zoomToClicked(evt.coordinate); return true; }
             var ll = ol.proj.toLonLat(evt.coordinate);
             var best = nearestCell(ll[0], ll[1]);
             if (best) showCellPopup(evt.coordinate, best);
             else hidePopup();
             return true;   // 활성 중엔 항상 소비 → 바텀시트 억제
         };
+    }
+
+    /**
+     * 표출 줌 미만에서 누른 곳을 가운데로 옮기며 표출 줌(CLICK_ZOOM)까지 확대한다. 도착하면 moveend 가 안내 카드를 걷고 갯벌을 그린다.
+     * 예: 전국 보기(줌 7)에서 인천 앞바다를 누름 → 인천 앞바다가 가운데 · 줌 11.8 → 갯벌 표시
+     *     자료 범위(meta.region_bbox — 서해·남해) 밖을 누름 → 옮기지 않고 알림만
+     * @param {Array<number>} coordinate - 누른 곳(지도 좌표 EPSG:3857)
+     * [연계] ← window._tideFieldTryHandleClick / → 지도 moveend(위 initTideFieldLayer) · toast()
+     */
+    function zoomToClicked(coordinate) {
+        var ll = ol.proj.toLonLat(coordinate), b = _meta && _meta.region_bbox;
+        if (b && (ll[0] < b.lonMin || ll[0] > b.lonMax || ll[1] < b.latMin || ll[1] > b.latMax)) {
+            toast('갯벌 예측은 서해·남해 연안에서만 볼 수 있습니다.');
+            return;
+        }
+        try { _map.getView().animate({ center: coordinate, zoom: CLICK_ZOOM, duration: 600 }); } catch (e) { /* 뷰가 교체 중이면 던진다 — 안내 카드가 그대로 남아 다시 누를 수 있다 */ }
     }
 
     // 클릭 좌표에서 허용 반경 내 가장 가까운 셀(갯벌/얕은물) 반환, 없으면 null.
