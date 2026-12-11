@@ -274,7 +274,9 @@ const settle = () => new Promise(r => setImmediate(r));
         const perm = cap.slice(cap.indexOf('window.SeagnalPushPerm = {'), cap.indexOf('window.SeagnalPushPerm = {') + 1500);
         check('권한 손잡이는 허용되면 등록까지 한다', /push_permission_asked/.test(perm) && /register\(\)/.test(perm) && /autoEnableMasterOnGrant/.test(perm));
         const ask = zone.slice(zone.indexOf('function pushAsk('), zone.indexOf('function pushLeave('));
-        check('시스템 창은 단추를 누른 자리에서만 부른다', (zone.match(/if \(a === 'ask'\) pushAsk\(ctx, e\.target\)/g) || []).length === 2 && (zone.match(/pushAsk\(ctx/g) || []).length === 3 && /\.request\(\)/.test(ask));
+        check('시스템 창은 단추를 누른 자리에서만 부른다', (zone.match(/if \(a === 'ask'\) pushAsk\(ctx, e\.target\)/g) || []).length === 3 && (zone.match(/pushAsk\(ctx/g) || []).length === 4 && /\.request\(\)/.test(ask));
+        check('허용이 아니면 모두 「알림이 꺼져 있어요」로 — 처음 거절(다시 물을 수 있음)도 안내 없이 넘기지 않는다',
+            /ctx\.data\.pushResult = 'denied'; ctx\.data\.pushReask = \(st === 'prompt'\);/.test(ask) && !/else pushLeave\(ctx\);/.test(ask) && /data-a="ask">다시 허용 창 열기/.test(zone));
         check('닫기 전 붙잡기는 첫 실행 + 아직 안 물음일 때만', /if \(!ctx\.data\.firstRun \|\| ctx\.data\.pushAsked \|\| !pushPerm\(\)\) return null;/.test(zone));
         for (const id of ['push-why', 'push-on', 'push-denied', 'push-skip'])
             check(id + ' 는 차례 밖 화면이다', new RegExp("id: '" + id + "', full: true, title: '[^']+', skipOnPrev: true, noSave: true").test(zone));
