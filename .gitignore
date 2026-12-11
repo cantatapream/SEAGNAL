@@ -103,6 +103,8 @@ local_server/data/typhoon.json
 local_server/data/typhoon.json.tmp
 
 # KMA/KHOA 런타임 캐시 (Fly.io Volume에 저장, 스케줄러가 부팅 시 재생성)
+local_server/data/buoy_history.json
+local_server/data/buoy_history.json.tmp
 local_server/data/marine_buoys.json
 local_server/data/marine_forecast.json
 local_server/data/marine_lh_buoys.json

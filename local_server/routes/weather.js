@@ -357,6 +357,21 @@ router.get('/api/buoys', (req, res) => {
     res.json(dataCache.buoys);
 });
 
+// 2-0. 부이 관측 이력 — 지난 72시간(services/buoy_history.js 가 수집 때마다 쌓는다, 2026-12-09)
+//    GET /api/buoy-history?stn=22518,22483  →  { hours: 72, items: { "22518": [{ tm: "202612090110", wh: 3.6, ws: 12.7 }, …], "22483": [...] } }
+//    tm = 관측 시각(한국 시각 12자리) · wh = 유의파고(m) · ws = 풍속(m/s) · 재지 않는 값은 null · 쌓인 것이 없는 부이는 빈 배열.
+//    PC 화면 「특보」 → 해역 상세 → 기상부이 관측 → 「지난 3일 관측」 그래프가 쓴다. 한 번에 20곳까지.
+router.get('/api/buoy-history', (req, res) => {
+    const ids = String(req.query.stn || '').split(',').map(s => s.trim()).filter(s => /^[0-9A-Za-z]{3,8}$/.test(s)).slice(0, 20);
+    if (!ids.length) return res.status(400).json({ error: 'stn 이 필요합니다 (예: ?stn=22518,22483)' });
+    try {
+        res.set('Cache-Control', 'public, max-age=300');
+        res.json({ hours: 72, items: require('../services/buoy_history').query(ids) });
+    } catch (e) {
+        res.status(500).json({ error: '부이 관측 이력을 읽지 못했습니다' });
+    }
+});
+
 // 2-1. 부이 상세 파고 정보 (kma_buoy.php)
 //
 // [DEPRECATED 2026-04-25]
