@@ -1544,6 +1544,10 @@ reach_eval 20→**18** · xref 0. **기준선은 하나도 건드리지 않았�
 ## 작업 로그 (append-only · 최신이 위)
 > 형식: `### [YYYY-MM-DD HH:MM KST] 🟢착수 / ✅완료 — 제목` + 무엇을·어떻게·진행률·다음.
 
+### [2026-12-12 02:00 KST] 🟢착수 — 아이폰 홈 화면 앱 — 위쪽 겹침·밀기 때 첫 화면 보임 고치기 + 안드로이드 웹 푸시 제외와 함께 병합
+사용자 2026-12-11 「고치고 머지해줘」. ①backbutton.js: 함정 기록을 첫 화면이 사라진 뒤에 쌓는다 ②ocean_menu.css: 고정 머리 배경을 .stuck 과 상관없이 늘 깐다 ③새 검사 test_back_trap_after_splash(verify_all SUITES 등록)·test_news_hub_ui 갱신. verify_all 통과 뒤 PR → 병합.
+
+
 ### [2026-12-12 01:54 KST] ✅완료 — 아이폰 홈 화면 앱 — 위쪽 겹침·왼쪽 밀기 때 첫 화면 보임 원인 조사(코드 수정 없음)
 사용자 질문(2026-12-11): 「아이폰에서 노치 떄문인가 ? 상단에 내용이 겹치는 문제가 있네 ?」 「휴대폰을 왼쪽에서 오른쪽으로 쓸면 동영상처럼 처음화면으로 갔다가 뒤로가진 모습이 나오는데 원인이 뭘까 ?」
 ①왼쪽 밀기 → 첫 화면(구명조끼)이 약 3초 보임: 코드와 사파리 엔진 원본으로 확인(기기에서 고쳐 보고 재확인한 것은 아님). client/js/core/backbutton.js initHistoryTrapBackButton 이 페이지를 열자마자(DOMContentLoaded — 첫 화면이 떠 있을 때) history.pushState 로 '함정' 기록을 하나 쌓는다. 아이폰은 왼쪽 밀기를 '기록 한 칸 뒤로'로 처리하면서 그 앞 기록의 '화면 사진'을 먼저 보여 주는데, 그 기록이 화면에 있던 때가 첫 화면이었다. WebKit ViewGestureControllerIOS.mm(willEndSwipeGesture — 대상 기록의 snapshot 을 깔고 RenderTreeSizeThreshold·RepaintAfterNavigation·MainFrameLoad·SubresourceLoads·ScrollPositionRestoration 을 기다림) · ViewGestureController.cpp(swipeSnapshotRemovalWatchdogDuration = 3_s — 못 받으면 3초 뒤 치움). 동영상의 약 3초와 맞는다. 밀기 뒤 열려 있던 시트가 닫힌 것은 popstate → handleBackPress → PopupStack.popLast 가 정상 동작한 것. 페이지가 다시 불려온 것은 아니다(코드상 reload 없음).

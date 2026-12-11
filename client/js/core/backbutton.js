@@ -790,8 +790,22 @@
      * 이벤트로 가로채는 방식. Capacitor 가 없을 때만 사용.
      */
     function initHistoryTrapBackButton() {
-        // 히스토리 트랩 설치
-        pushHistoryTrap();
+        // 히스토리 트랩 설치 — 첫 화면(#splash-screen)이 사라진 뒤에 쌓는다.
+        // [왜] 아이폰 홈 화면 앱은 왼쪽 가장자리 밀기를 '기록 한 칸 뒤로'로 처리하면서, 돌아갈 기록이 화면에 있던 때의
+        //  '화면 사진'을 먼저(길면 3초) 보여 준다. 첫 화면이 떠 있을 때 트랩을 쌓으면 그 사진이 첫 화면이 돼,
+        //  밀 때마다 첫 화면이 보였다(사용자 2026-12-11 「휴대폰을 왼쪽에서 오른쪽으로 쓸면 동영상처럼 처음화면으로 갔다가 뒤로가진 모습이 나오는데」).
+        // [연계] 첫 화면은 notice/board/promo.js hideSplash 가 DOM 에서 떼어 낸다(splash.remove()).
+        //  점검 화면처럼 첫 화면을 떼지 않는 경우에는 트랩을 쌓지 않는다 — 그때 뒤로가기는 그냥 페이지를 나간다(닫을 팝업이 없는 화면).
+        var splash = document.getElementById('splash-screen');
+        if (!splash || !splash.parentNode || !window.MutationObserver) {
+            pushHistoryTrap();
+        } else {
+            new MutationObserver(function (list, obs) {
+                if (document.getElementById('splash-screen')) return;
+                obs.disconnect();
+                pushHistoryTrap();
+            }).observe(splash.parentNode, { childList: true });
+        }
 
         window.addEventListener('popstate', function (e) {
             // 트랩 상태가 pop 되었으면 → 뒤로가기 발생
