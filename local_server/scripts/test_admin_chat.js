@@ -374,6 +374,8 @@ async function check(name, fn) { try { await fn(); console.log('✅', name); pas
             assert.ok(user.includes('height:calc(100% - 24px);max-height:85vh;') && !/max-width:420px;height:85vh;/.test(user), '창 높이는 바깥 틀(보이는 화면)을 따라 줄어든다 — 85vh 고정이면 키보드 때 위로 넘친다');
             const admin = fs.readFileSync(path.join(root, 'client/js/admin/admin_chat.js'), 'utf8');
             assert.ok(/\.ac-head \{[^}]*flex-wrap:wrap/.test(admin) && /\.ac-head-name \{ flex:1 1 140px; min-width:0;/.test(admin), '머리줄은 줄바꿈 · 이름 칸 최소 140px');
+            // [2026-12-11] 머리줄이 탭 줄 아래에 틈 없이 붙는다 — 스크롤 칸의 위 여백만큼 위로 올린다(여백 24 인 작은 화면으로 실측: top:0 → 24 뜸 · 올리면 0)
+            assert.ok(/querySelector\('\.ac-head'\)\.style\.top = \(-parseFloat\(getComputedStyle\(_scroller\(root\)\)\.paddingTop\) \|\| 0\) \+ 'px'/.test(admin), '머리줄을 스크롤 칸 위 여백만큼 올린다');
             const head = /function _drawHead\(\) \{[\s\S]*?\n    \}/.exec(admin)[0];
             for (const act of ['reset-secret', 'delete', 'block', 'close']) assert.ok(new RegExp('<div class="ac-head-acts">[\\s\\S]*data-ac-act="' + act + '"[\\s\\S]*</div>`;').test(head), '단추 묶음 안: ' + act);
         });
