@@ -185,6 +185,49 @@ function removeDead(deadIds, opts) {
     return out;
 }
 
+/**
+ * 구독 요청(POST /api/subscribe 의 몸통)을 받기 전에 확인한다.
+ * 예: checkSubscribeBody({token:'abc'}) → {ok:true, type:'fcm'}
+ *     checkSubscribeBody({subscription:{endpoint:'https://…', keys:{p256dh:'…', auth:'…'}}}) → {ok:true, type:'web', subscription:{endpoint, keys}}
+ *     checkSubscribeBody({token:'abc', subscription:{…}}) → {ok:false, error:'…'}
+ * @param {object} body - 요청 몸통
+ * @returns {{ok:boolean, error?:string, type?:'fcm'|'web', subscription?:{endpoint:string, keys:{p256dh:string, auth:string}}}}
+ * [연계] ← routes/push.js POST /api/subscribe · 웹 구독 검사는 web_push_test.validateSubscription 을 그대로 쓴다(시험 명단과 같은 기준).
+ *   왜: 이 창구는 로그인 없이 열려 있고, 서버는 저장된 주소로 요청을 보낸다. 검사 없이 받으면 ①서버가 엉뚱한 주소로 요청을 보내게 되고
+ *       ②열쇠 없는 줄은 보낼 수도 지울 수도 없이 영영 남고 ③토큰과 구독이 함께 오면 한 줄에 둘이 섞여 중복 확인이 어긋난다.
+ */
+function checkSubscribeBody(body) {
+    const b = body || {};
+    const hasToken = !!b.token;
+    const hasSub = !!b.subscription;
+    if (hasToken && hasSub) return { ok: false, error: '유효하지 않은 구독 정보 (token 과 subscription 을 함께 보낼 수 없습니다)' };
+    if (hasToken) return { ok: true, type: 'fcm' };
+    if (!hasSub) return { ok: false, error: '유효하지 않은 구독 정보 (WebPush or FCM required)' };
+    const v = require('./web_push_test').validateSubscription(b.subscription);
+    if (!v.ok) return { ok: false, error: v.error };
+    return { ok: true, type: 'web', subscription: v.subscription };
+}
+
+/**
+ * 웹 구독 한 줄을 명단에서 지운다(브라우저 쪽 [구독 해지]).
+ * 예: removeWebSub('https://web.push.apple.com/abc') → {removed:1}   · 없는 주소·앱 토큰 → {removed:0}
+ * @param {string} endpoint - 지울 웹 구독 주소
+ * @returns {{removed:number}} 지운 줄 수
+ * [연계] ← routes/push.js POST /api/unsubscribe
+ *   왜: 웹 줄(type:'web')만 본다 — 앱 줄에는 subscription 이 없고, 이 창구로 앱 토큰을 지울 수 있어서도 안 된다.
+ *       해지 사건은 removeDead 와 같은 기준(「실제 수신자 수」가 줄어든 만큼)으로 센다 — 이미 끈 줄·같은 기기의 다른 줄이 남은 경우는 0건.
+ */
+function removeWebSub(endpoint) {
+    if (!endpoint || typeof endpoint !== 'string') return { removed: 0 };
+    const all = readSubs();
+    const kept = all.filter(function (s) { return !(s.type === 'web' && subId(s) === endpoint); });
+    const removed = all.length - kept.length;
+    if (removed === 0) return { removed: 0 };
+    writeFileAtomic(FILES.SUBSCRIPTIONS, JSON.stringify(kept, null, 2));
+    recordSubscriberEvent('unsubscribe', countSubscribers(all).active - countSubscribers(kept).active);
+    return { removed: removed };
+}
+
 /** 마지막 점검 기록을 읽는다.
  * @returns {{lastRun:object|null, lastApplied:object|null, running:boolean}} lastRun=가장 최근 점검(검사만 포함) · lastApplied=가장 최근 "정리까지 한" 점검
  * [연계] ← routes/admin.js(GET /api/admin/subscriber-audit) — 화면이 "언제·어떻게 끝났나"를 띄우기 위해 */
@@ -267,4 +310,4 @@ async function runAudit(opts) {
     return result;
 }
 
-module.exports = { subId, isOn, isOsBlocked, isReceiving, readSubs, countSubscribers, subscribeEventType, recordSubscriberEvent, removeDead, getStatus, runAudit, DEAD_CODES };
+module.exports = { subId, isOn, isOsBlocked, isReceiving, readSubs, countSubscribers, subscribeEventType, recordSubscriberEvent, removeDead, checkSubscribeBody, removeWebSub, getStatus, runAudit, DEAD_CODES };

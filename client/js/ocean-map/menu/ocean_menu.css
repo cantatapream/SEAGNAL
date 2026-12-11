@@ -486,11 +486,18 @@ body.om-mode::before {
         radial-gradient(ellipse at 50% 50%, transparent 35%, rgba(6, 10, 22, 0.6) 100%),
         linear-gradient(135deg, #0a101f 0%, #0c1730 32%, #11244d 55%, #0d1936 76%, #0a101f 100%);
 }
-body.om-mode .nhub-head.stuck {
+/* 고정 머리 배경은 붙었는지(.stuck — notice_hub.js 가 스크롤 때 붙인다)와 상관없이 늘 깐다.
+ * [왜] 아이폰 홈 화면 앱에서 머리는 위에 붙었는데 .stuck 이 안 붙어 배경이 없었고, 밑으로 지나가는 검색 칸이 탭 줄에 비쳐 겹쳐 보였다
+ *  (사용자 2026-12-11 사진 「상단에 내용이 겹치는 문제가 있네 ?」). 아이폰에서 .stuck 이 안 붙는 까닭은 확인하지 못했다(크롬에서는 붙는다)
+ *  — 그래서 스크립트 판정에 기대지 않게 했다. 이 모드의 배경은 사선 없는 완만한 빛이라, 안 붙었을 때(머리가 18px 아래) 깔아도 이음매가 보이지 않는다. */
+body.om-mode .nhub-head {
     background-color: #0a101f;
     background-image:
         radial-gradient(ellipse at 50% 50%, transparent 35%, rgba(6, 10, 22, 0.6) 100%),
         linear-gradient(135deg, #0a101f 0%, #0c1730 32%, #11244d 55%, #0d1936 76%, #0a101f 100%);
+    background-size: 100vw 100vh;
+    background-repeat: no-repeat;
+    background-position: calc(-1 * max(0px, (100vw - 600px) / 2)) 0;
 }
 
 /* ── 8. 지도 위 패널의 바탕색을 왼쪽 위 버튼(안내 버튼)과 같게 ───────────────────────────────
