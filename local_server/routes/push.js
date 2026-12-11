@@ -244,6 +244,10 @@ router.post('/api/subscribe', (req, res) => {
             type: isFcm ? 'fcm' : 'web',
             token: isFcm ? token : undefined,
             subscription: isWebPush ? subscription : undefined,
+            // [2026-12-12] 아이폰·아이패드 홈 화면 앱에서 온 웹 구독 표시(관리자 「구독 현황」이 iOS 로 따로 센다 — subscriber_audit.platformOf).
+            //   세는 데만 쓴다(발송·권한 판단에 쓰지 않는다 — 보내는 쪽이 적는 값이라 믿을 근거가 못 된다). label = 'iPhone'·'iPad' 같은 이름표.
+            platform: (isWebPush && req.body.platform === 'ios-pwa') ? 'ios-pwa' : undefined,
+            label: (isWebPush && typeof req.body.label === 'string' && req.body.label.trim()) ? req.body.label.trim().slice(0, 40) : undefined,
             zones: Array.isArray(zones) ? zones : [],
             options: options || { alert: true, release: true },
             deviceId: deviceId || undefined,
@@ -1007,6 +1011,7 @@ router.get('/api/push-counter', (req, res) => {
  *   totalSubscribers: 501,       // 전체 구독자 수
  *   fcmCount: 312,               // FCM(앱) 구독자 수
  *   webCount: 189,               // Web Push(브라우저) 구독자 수
+ *   platforms: { android: {total, active, masterOff, osBlocked, recent30}, ios: {…} },  // 설치 앱 / 아이폰·아이패드 홈 화면 앱 따로
  *   typhoonOptIn: 87,            // 태풍 생성/소멸 알림 수신자 수 (master ON + options.typhoon === true)
  *   zoneCounts: {                // 소분류 해역별 구독자 수 (35개)
  *     "강원북부앞바다": 480,
@@ -1085,6 +1090,7 @@ router.get('/api/push-subscriber-stats', (req, res) => {
             masterOffCount: counts.masterOff,   // 앱에서 알림을 끈 기기
             osBlockedCount: counts.osBlocked,   // 앱에서는 켰지만 폰 권한이 꺼졌다고 알려 온 기기
             recent30Count: counts.recent30,     // 실제 수신자 중 최근 30일 안에 앱을 연 사람
+            platforms: counts.byPlatform,       // { android:{total,active,masterOff,osBlocked,recent30}, ios:{…} } — 관리자 「구독 현황」 ANDROID·iOS 카드
             fcmCount,
             webCount,
             typhoonOptIn,

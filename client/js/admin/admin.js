@@ -2329,10 +2329,12 @@ async function renderSubscriberTab(container) {
 
         // [2026-11-18] 화면의 기준 숫자 = 「실제 수신자」(알림 켬·같은 기기 1명).
         //   옛 서버 응답·옛 일별 기록에는 이 값이 없어 등록 기기 수(total)로 대신한다.
-        var hasActive = (typeof stats.activeSubscribers === 'number');
-        function snapVal(d) { return (history[d].active != null) ? history[d].active : history[d].total; }
+        var SV = window.AdminSubView;   // 계산(합계·ANDROID·iOS 나눠 읽기·증감)은 admin_subscriber_view.js
+        var nowBy = SV.now(stats);       // { all, android, ios } — 옛 서버면 android·ios = null
         // 일별 기록에 active 가 처음 생긴 날 = 기준이 바뀐 날
         var basisDate = Object.keys(history).sort().filter(function(d) { return history[d].active != null; })[0] || null;
+        // 일별 기록에 iOS 칸이 처음 생긴 날 = 나눠 세기 시작한 날
+        var iosSince = Object.keys(history).sort().filter(function(d) { return history[d].ios; })[0] || null;
 
         // ── 2. 전일/전월/전년 대비 증감 계산 ──
         // KST 기준 오늘/어제/한달전/1년전 날짜 문자열 생성
@@ -2354,67 +2356,78 @@ async function renderSubscriberTab(container) {
         lastYearDate.setFullYear(lastYearDate.getFullYear() - 1);
         var lastYearStr = lastYearDate.toISOString().split('T')[0];
 
-        var currentTotal = hasActive ? stats.activeSubscribers : stats.totalSubscribers;
+        var currentTotal = nowBy.all.active;
 
-        // 증감 계산 함수: 과거 데이터가 없으면 null 반환
-        function calcDiff(pastDateStr) {
-            if (history[pastDateStr]) {
-                // 비교할 날이 기준 변경 전(등록 기기 수)이면 빼지 않는다 — 서로 다른 것을 뺀 숫자가 증감처럼 보인다.
-                if (hasActive && history[pastDateStr].active == null) return 'basis';
-                return currentTotal - snapVal(pastDateStr);
-            }
-            return null; // 데이터 없음
+        var PLATS = ['all', 'android', 'ios'];
+        var PLAT_NAME = { all: '합계', android: 'ANDROID', ios: 'iOS' };
+        var PLAT_COLOR = { all: '#818cf8', android: '#34d399', ios: '#e2e8f0' };
+        var CARD = 'background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.08);border-radius:14px;';
+        function fmtN(n) { return (typeof n === 'number') ? n.toLocaleString() : '–'; }
+
+        // 증감 한 칸: 양수 초록 ▲ · 음수 빨강 ▼ · 0 회색 · 기록 없음 N/A · 기준이 다른 날 「기준 변경 전」
+        function diffCell(diff) {
+            if (diff === null || diff === 'basis') return '<span style="color:#64748b;">' + (diff === 'basis' ? '기준 변경 전' : 'N/A') + '</span>';
+            if (diff === 0) return '<span style="color:#64748b;">0 ─</span>';
+            return diff > 0 ? '<span style="color:#34d399;font-weight:700;">+' + diff.toLocaleString() + ' ▲</span>'
+                : '<span style="color:#f87171;font-weight:700;">' + diff.toLocaleString() + ' ▼</span>';
+        }
+        function diffRow(label, pastStr) {
+            return '<tr><td style="padding:8px 6px;border-bottom:1px solid rgba(255,255,255,0.05);color:#94a3b8;">' + label + '</td>'
+                + PLATS.map(function(p) {
+                    var cur = nowBy[p] ? nowBy[p].active : null;
+                    return '<td style="padding:8px 6px;border-bottom:1px solid rgba(255,255,255,0.05);text-align:right;">' + diffCell(cur == null ? null : SV.diff(history, cur, pastStr, p)) + '</td>';
+                }).join('') + '</tr>';
+        }
+        // ANDROID · iOS 카드 한 장
+        function platCard(p, badgeStyle) {
+            var n = nowBy[p];
+            return '<div data-sub-card="' + p + '" style="flex:1;min-width:0;' + CARD + 'padding:14px;">'
+                + '<span style="display:inline-block;font-size:0.75rem;font-weight:700;padding:3px 9px;border-radius:999px;' + badgeStyle + '">' + PLAT_NAME[p] + '</span>'
+                + (n ? '<div style="font-size:1.75rem;font-weight:800;line-height:1.15;margin-top:8px;color:' + PLAT_COLOR[p] + ';">' + fmtN(n.active) + '<span style="font-size:0.85rem;font-weight:400;color:#64748b;margin-left:2px;">명</span></div>'
+                    + '<div style="font-size:0.72rem;color:#64748b;line-height:1.6;margin-top:6px;">등록 ' + fmtN(n.total) + '<br>알림 끔 ' + fmtN(n.masterOff) + ' · 권한 꺼짐 ' + fmtN(n.osBlocked) + '<br>최근 30일 ' + fmtN(n.recent30) + '</div>'
+                    : '<div style="font-size:0.78rem;color:#f59e0b;line-height:1.6;margin-top:10px;">나눠 센 값을 받지 못했습니다.</div>')
+                + '</div>';
         }
 
-        var diffDay = calcDiff(yesterdayStr);
-        var diffMonth = calcDiff(lastMonthStr);
-        var diffYear = calcDiff(lastYearStr);
-
-        // 증감 표시용 HTML 생성 함수
-        // 양수면 초록색 ▲, 음수면 빨간색 ▼, 0이면 회색 ─, 데이터 없으면 N/A
-        function diffBadge(diff, label) {
-            if (diff === null || diff === 'basis') {
-                return '<div style="display:flex;justify-content:space-between;align-items:center;padding:6px 0;border-bottom:1px solid rgba(255,255,255,0.03);">'
-                    + '<span style="color:#94a3b8;font-size:0.78rem;">' + label + '</span>'
-                    + '<span style="color:#475569;font-size:0.8rem;font-weight:600;">' + (diff === 'basis' ? '기준 변경 전' : 'N/A') + '</span></div>';
-            }
-            var color = diff > 0 ? '#22c55e' : (diff < 0 ? '#ef4444' : '#64748b');
-            var arrow = diff > 0 ? '▲' : (diff < 0 ? '▼' : '─');
-            var sign = diff > 0 ? '+' : '';
-            return '<div style="display:flex;justify-content:space-between;align-items:center;padding:6px 0;border-bottom:1px solid rgba(255,255,255,0.03);">'
-                + '<span style="color:#94a3b8;font-size:0.78rem;">' + label + '</span>'
-                + '<span style="color:' + color + ';font-size:0.85rem;font-weight:700;">' + sign + diff + '명 ' + arrow + '</span></div>';
-        }
-
-        // ── 3. HTML 조립: 상단 2단 레이아웃 (요약카드 + 추이차트) ──
-        var topHtml = '<div style="display:grid;grid-template-columns:1fr 1.5fr;gap:16px;margin-bottom:20px;">'
-            // 왼쪽: 요약 카드 + 증감 카드
-            + '<div>'
-            // 현재 구독자 수 카드
-            + '<div style="background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.08);border-radius:14px;padding:20px;text-align:center;margin-bottom:12px;">'
-            + '<div style="font-size:0.82rem;color:#94a3b8;margin-bottom:8px;"><i class="fa-solid fa-bell" style="margin-right:4px;"></i> 푸시 알림 구독자</div>'
-            + '<div style="font-size:2.2rem;font-weight:800;color:#3b82f6;">' + currentTotal + '<span style="font-size:0.9rem;font-weight:400;color:#64748b;">명</span></div>'
-            + (hasActive
-                ? '<div style="font-size:0.75rem;color:#94a3b8;margin-top:4px;">실제 수신자 (알림 켬·폰 권한 허용)</div>'
-                  + '<div style="font-size:0.72rem;color:#475569;margin-top:4px;line-height:1.6;">등록 기기 ' + stats.totalSubscribers + ' · 알림 끔 ' + stats.masterOffCount
-                  + (typeof stats.osBlockedCount === 'number' ? ' · 폰 권한 꺼짐 ' + stats.osBlockedCount : '')
-                  + '<br>최근 30일 접속 ' + stats.recent30Count + '명</div>'
-                : '<div style="font-size:0.75rem;color:#475569;margin-top:4px;">FCM(앱) ' + stats.fcmCount + '명'
-                  + (stats.webCount > 0 ? ' · Web ' + stats.webCount + '명' : '') + '</div>')
+        // ── 3. HTML 조립: 총계 → ANDROID·iOS(가로 2개) → 증감 현황 → 추이·상세 (전부 세로로 쌓는다 — 휴대폰에서 좌우 2단은 카드가 눌린다) ──
+        var topHtml = '<div data-sub-card="all" style="' + CARD + 'padding:18px 14px;text-align:center;">'
+            + '<div style="font-size:0.82rem;color:#94a3b8;font-weight:600;"><i class="fa-solid fa-bell" style="margin-right:4px;"></i> 푸시 알림 구독자 · 총계</div>'
+            + '<div style="font-size:2.4rem;font-weight:800;color:#3b82f6;line-height:1.1;margin-top:6px;">' + fmtN(nowBy.all.active) + '<span style="font-size:0.9rem;font-weight:400;color:#64748b;margin-left:2px;">명</span></div>'
+            + '<div style="font-size:0.72rem;color:#64748b;line-height:1.6;margin-top:6px;">실제 수신자 (알림 켬 · 폰 권한 허용)<br>등록 기기 ' + fmtN(nowBy.all.total) + ' · 알림 끔 ' + fmtN(nowBy.all.masterOff)
+            + ' · 권한 꺼짐 ' + fmtN(nowBy.all.osBlocked) + ' · 최근 30일 접속 ' + fmtN(nowBy.all.recent30) + '</div>'
             + '</div>'
-            // 전일/전월/전년 대비 증감 카드
-            + '<div style="background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.08);border-radius:14px;padding:14px 16px;">'
-            + '<div style="font-size:0.78rem;color:#94a3b8;margin-bottom:8px;font-weight:600;">증감 현황</div>'
-            + diffBadge(diffDay, '전일 대비')
-            + diffBadge(diffMonth, '전월 대비')
-            + diffBadge(diffYear, '전년 대비')
-            + (basisDate ? '<div style="font-size:0.68rem;color:#64748b;margin-top:8px;line-height:1.5;">※ ' + basisDate + ' 부터 실제 수신자 기준. 그 전 숫자는 등록 기기 수라 서로 빼지 않습니다(그래프·표는 그 날 한 번 내려갑니다).</div>' : '')
+            + '<div style="display:flex;gap:10px;margin-top:10px;">'
+            + platCard('android', 'background:rgba(16,185,129,0.14);color:#6ee7b7;border:1px solid rgba(16,185,129,0.4);')
+            + platCard('ios', 'background:rgba(148,163,184,0.14);color:#e2e8f0;border:1px solid rgba(148,163,184,0.45);')
             + '</div>'
+            // 증감 현황 — 표 하나(칸 = 합계·ANDROID·iOS)
+            + '<div style="font-size:0.82rem;color:#94a3b8;font-weight:700;margin:18px 2px 8px;">증감 현황</div>'
+            + '<div style="' + CARD + 'padding:6px 10px 8px;">'
+            + '<table id="sub-diff-table" style="width:100%;border-collapse:collapse;font-size:0.8rem;">'
+            + '<tr><th></th>' + PLATS.map(function(p) { return '<th style="color:#64748b;font-weight:600;font-size:0.72rem;padding:7px 6px;border-bottom:1px solid rgba(255,255,255,0.08);text-align:right;">' + PLAT_NAME[p] + '</th>'; }).join('') + '</tr>'
+            + diffRow('전일 대비', yesterdayStr) + diffRow('전월 대비', lastMonthStr) + diffRow('전년 대비', lastYearStr)
+            + '</table>'
+            + '<div style="font-size:0.68rem;color:#64748b;margin-top:8px;line-height:1.5;">'
+            + (basisDate ? '※ ' + basisDate + ' 부터 실제 수신자 기준. 그 전 숫자는 등록 기기 수라 서로 빼지 않습니다.<br>' : '')
+            + '※ iOS = 아이폰·아이패드에서 홈 화면에 추가해 구독한 사람. ' + (iosSince ? iosSince + ' 부터 따로 기록합니다.' : '아직 따로 기록한 날이 없습니다(내일부터 쌓입니다).')
+            + '</div></div>'
+            // 추이 그래프 + 상세 표 — 필터 [합계·ANDROID·iOS] 가 둘을 함께 바꾼다
+            + '<div style="font-size:0.82rem;color:#94a3b8;font-weight:700;margin:18px 2px 8px;">구독자 추이 · 상세 내역</div>'
+            + '<div style="' + CARD + 'padding:14px;margin-bottom:20px;">'
+            + '<div style="display:flex;background:rgba(255,255,255,0.05);border-radius:9px;padding:3px;gap:3px;">'
+            + PLATS.map(function(p) { return '<button onclick="window.switchSubPlat(\'' + p + '\')" id="btn-sub-plat-' + p + '" style="flex:1;padding:7px 0;border:none;border-radius:7px;background:transparent;color:#94a3b8;font-size:0.8rem;font-weight:700;cursor:pointer;">' + PLAT_NAME[p] + '</button>'; }).join('')
             + '</div>'
-            // 오른쪽: 구독자 추이 차트
-            + '<div style="background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.08);border-radius:14px;padding:16px;position:relative;">'
-            + '<div style="font-size:0.82rem;color:#94a3b8;margin-bottom:10px;font-weight:600;"><i class="fa-solid fa-chart-line" style="margin-right:4px;color:#8b5cf6;"></i> 구독자 추이</div>'
-            + '<div style="height:180px;"><canvas id="subscriber-trend-chart"></canvas></div>'
+            + '<div id="sub-chart-legend" style="display:flex;gap:14px;font-size:0.72rem;margin-top:12px;align-items:center;flex-wrap:wrap;"></div>'
+            + '<div style="height:180px;margin-top:6px;"><canvas id="subscriber-trend-chart"></canvas></div>'
+            + '<div id="sub-chart-note" style="font-size:0.66rem;color:#475569;margin-top:6px;line-height:1.5;"></div>'
+            + '<div style="display:flex;background:rgba(255,255,255,0.05);border-radius:9px;padding:3px;gap:3px;margin-top:12px;">'
+            + [['daily', '일별'], ['weekly', '주간'], ['monthly', '월별']].map(function(t) { return '<button onclick="window.switchSubHistoryType(\'' + t[0] + '\')" id="btn-sub-' + t[0] + '" style="flex:1;padding:5px 0;border:none;border-radius:7px;background:transparent;color:#94a3b8;font-size:0.72rem;font-weight:700;cursor:pointer;">' + t[1] + '</button>'; }).join('')
+            + '</div>'
+            + '<div style="max-height:280px;overflow-y:auto;margin-top:6px;">'
+            + '<table style="width:100%;border-collapse:collapse;font-size:0.8rem;">'
+            + '<thead id="sub-history-table-head" style="position:sticky;top:0;background:#1e293b;color:#64748b;"></thead>'
+            + '<tbody id="sub-history-table-body" style="color:#cbd5e1;"></tbody>'
+            + '</table>'
             + '</div>'
             + '</div>';
 
@@ -2594,32 +2607,6 @@ async function renderSubscriberTab(container) {
             }
         };
 
-        // ── 4. 조회 필터 바 (일별/주간/월별) + 상세 증감 내역 테이블 ──
-        var filterHtml = '<div style="background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.08);border-radius:14px;padding:16px;margin-bottom:20px;">'
-            // 필터 버튼 바
-            + '<div style="display:flex;gap:6px;margin-bottom:14px;">'
-            + '<div style="display:flex;background:rgba(0,0,0,0.2);padding:3px;border-radius:8px;">'
-            + '<button onclick="window.switchSubHistoryType(\'daily\')" id="btn-sub-daily" style="padding:6px 14px;border:none;border-radius:6px;background:#3b82f6;color:#fff;font-size:0.8rem;font-weight:600;cursor:pointer;transition:0.2s;">일별</button>'
-            + '<button onclick="window.switchSubHistoryType(\'weekly\')" id="btn-sub-weekly" style="padding:6px 14px;border:none;border-radius:6px;background:transparent;color:#94a3b8;font-size:0.8rem;font-weight:600;cursor:pointer;transition:0.2s;">주간</button>'
-            + '<button onclick="window.switchSubHistoryType(\'monthly\')" id="btn-sub-monthly" style="padding:6px 14px;border:none;border-radius:6px;background:transparent;color:#94a3b8;font-size:0.8rem;font-weight:600;cursor:pointer;transition:0.2s;">월별</button>'
-            + '</div>'
-            + '</div>'
-            // 상세 증감 내역 테이블
-            + '<div style="font-size:0.85rem;font-weight:700;color:#94a3b8;margin-bottom:10px;">상세 증감 내역</div>'
-            + '<div style="max-height:280px;overflow-y:auto;">'
-            + '<table style="width:100%;border-collapse:collapse;font-size:0.82rem;">'
-            + '<thead style="position:sticky;top:0;background:#1e293b;color:#64748b;text-align:left;">'
-            + '<tr>'
-            + '<th style="padding:8px 12px;border-bottom:1px solid rgba(255,255,255,0.05);">기간</th>'
-            + '<th style="padding:8px 12px;border-bottom:1px solid rgba(255,255,255,0.05);text-align:right;">구독자 수</th>'
-            + '<th style="padding:8px 12px;border-bottom:1px solid rgba(255,255,255,0.05);text-align:right;">증감</th>'
-            + '</tr>'
-            + '</thead>'
-            + '<tbody id="sub-history-table-body" style="color:#cbd5e1;"></tbody>'
-            + '</table>'
-            + '</div>'
-            + '</div>';
-
         // ── 4.5. 태풍 생성·소멸 알림 구독자 카드 ──
         // 태풍 알림은 해역 단위가 아니라 전국 단위 브로드캐스트(옵트인)라서
         // 해역별 분포 트리에 넣지 않고 독립 요약 카드로 표출한다.
@@ -2695,223 +2682,115 @@ async function renderSubscriberTab(container) {
         }
 
         // ── 6. 전체 HTML 조립 후 렌더링 ──
-        container.innerHTML = topHtml + retentionHtml + auditHtml + filterHtml + typhoonHtml + zoneHtml;
+        container.innerHTML = topHtml + retentionHtml + auditHtml + typhoonHtml + zoneHtml;
 
         // ── 7. 차트 및 테이블 렌더링 ──
         // 이력 데이터를 날짜순으로 정렬
         var sortedDates = Object.keys(history).sort();
+        var curType = 'daily';   // 일별·주간·월별
+        var curPlat = 'all';     // 합계·ANDROID·iOS
 
         /**
-         * 구독자 추이 차트를 그리는 함수
-         * Chart.js 라인 차트로 일별 구독자 수 추이를 시각화합니다.
-         *
-         * @param {string[]} labels - X축 라벨 (날짜 문자열)
-         * @param {number[]} values - Y축 값 (구독자 수)
-         *
-         * [연계] Chart.js 라이브러리 사용 (방문자 차트와 동일한 라이브러리)
+         * 구독자 추이 그래프를 그린다(Chart.js 선 그래프).
+         * 예: renderSubChart(rows, 'all') → ANDROID·iOS 두 선(왼쪽·오른쪽 눈금 따로) / (rows, 'ios') → iOS 한 선
+         * @param {object[]} list - AdminSubView.rows() 결과(오래된 것 → 새 것)
+         * @param {'all'|'android'|'ios'} plat
+         * [연계] ← redrawSubHistory.  사용자 지시: 「총계 그래프는 모두를 의미하는 것으로 2개의 수치가 각각 한 그래프 안에서 표출되도록」
+         *   눈금을 좌우로 따로 쓰는 까닭: 두 수의 크기가 크게 달라(천 명대와 0명대) 한 눈금이면 iOS 선이 바닥에 붙어 안 보인다.
+         *   기록이 없는 날은 null 이라 선이 그 구간에서 끊긴다(0 으로 내려가지 않는다).
          */
-        function renderSubChart(labels, values) {
+        function renderSubChart(list, plat) {
             var canvas = document.getElementById('subscriber-trend-chart');
             if (!canvas) return;
             var ctx = canvas.getContext('2d');
-
             if (subscriberChart) subscriberChart.destroy();
 
-            var gradient = ctx.createLinearGradient(0, 0, 0, 180);
-            gradient.addColorStop(0, 'rgba(99, 102, 241, 0.4)');
-            gradient.addColorStop(1, 'rgba(99, 102, 241, 0)');
+            function line(p, axis) {
+                return {
+                    label: PLAT_NAME[p], data: list.map(function(r) { return r[p]; }), yAxisID: axis,
+                    borderColor: PLAT_COLOR[p], borderWidth: 2.5, backgroundColor: 'transparent', fill: false, tension: 0.4, spanGaps: false,
+                    pointBackgroundColor: PLAT_COLOR[p], pointBorderColor: PLAT_COLOR[p], pointRadius: 2.5, pointHoverRadius: 5
+                };
+            }
+            var two = (plat === 'all');
+            var tick = function(p) { return { color: two ? PLAT_COLOR[p] : '#64748b', font: { size: 10 }, precision: 0 }; };
+            var scales = {
+                x: { grid: { display: false }, ticks: { color: '#64748b', font: { size: 9 }, maxRotation: 45 } },
+                y: { position: 'left', beginAtZero: false, grid: { color: 'rgba(255,255,255,0.05)' }, ticks: tick(two ? 'android' : plat) }
+            };
+            if (two) scales.y1 = { position: 'right', beginAtZero: true, grid: { drawOnChartArea: false }, ticks: tick('ios') };
 
             subscriberChart = new Chart(ctx, {
                 type: 'line',
-                data: {
-                    labels: labels,
-                    datasets: [{
-                        label: '구독자 수',
-                        data: values,
-                        borderColor: '#818cf8',
-                        borderWidth: 2.5,
-                        backgroundColor: gradient,
-                        fill: true,
-                        tension: 0.4,
-                        pointBackgroundColor: '#fff',
-                        pointBorderColor: '#818cf8',
-                        pointRadius: 3,
-                        pointHoverRadius: 5
-                    }]
-                },
-                plugins: [{
-                    // 차트 선에 은은한 글로우(빛번짐) 효과를 추가하는 플러그인
-                    id: 'subGlow',
-                    beforeDatasetDraw: function(chart) {
-                        chart.ctx.save();
-                        chart.ctx.shadowBlur = 12;
-                        chart.ctx.shadowColor = '#818cf8';
-                    },
-                    afterDatasetDraw: function(chart) {
-                        chart.ctx.restore();
-                    }
-                }],
+                data: { labels: list.map(function(r) { return r.short; }), datasets: two ? [line('android', 'y'), line('ios', 'y1')] : [line(plat, 'y')] },
                 options: {
                     responsive: true,
                     maintainAspectRatio: false,
+                    interaction: { mode: 'index', intersect: false },
                     plugins: { legend: { display: false },
-                        tooltip: {
-                            backgroundColor: '#1e293b',
-                            titleColor: '#fff',
-                            bodyColor: '#cbd5e1',
-                            padding: 10,
-                            cornerRadius: 8,
-                            displayColors: false
-                        }
+                        tooltip: { backgroundColor: '#1e293b', titleColor: '#fff', bodyColor: '#cbd5e1', padding: 10, cornerRadius: 8 }
                     },
-                    scales: {
-                        y: {
-                            beginAtZero: false,
-                            grid: { color: 'rgba(255,255,255,0.05)' },
-                            ticks: { color: '#64748b', font: { size: 10 } }
-                        },
-                        x: {
-                            grid: { display: false },
-                            ticks: { color: '#64748b', font: { size: 9 }, maxRotation: 45 }
-                        }
-                    }
+                    scales: scales
                 }
             });
+
+            var legend = document.getElementById('sub-chart-legend');
+            if (legend) legend.innerHTML = two
+                ? '<span style="color:' + PLAT_COLOR.android + ';font-weight:700;">━ ANDROID <span style="color:#64748b;font-weight:400;">(왼쪽 눈금)</span></span>'
+                  + '<span style="color:' + PLAT_COLOR.ios + ';font-weight:700;">━ iOS <span style="color:#64748b;font-weight:400;">(오른쪽 눈금)</span></span>'
+                : '<span style="color:' + PLAT_COLOR[plat] + ';font-weight:700;">━ ' + PLAT_NAME[plat] + '</span>';
+            var note = document.getElementById('sub-chart-note');
+            if (note) note.textContent = two ? '두 수의 크기가 많이 달라 눈금을 따로 씁니다. iOS 선은 따로 기록하기 시작한 날부터 그려집니다.'
+                : (plat === 'ios' && !list.some(function(r) { return r.ios != null; }) ? 'iOS 를 따로 기록한 날이 아직 없습니다.' : '');
         }
 
         /**
-         * 상세 증감 내역 테이블을 업데이트하는 함수
-         * 각 행에 기간, 구독자 수, 전 기간 대비 증감(+/- 색상 구분)을 표시합니다.
-         *
-         * @param {Array} tableData - [{ label, value, diff }] 형태의 배열
-         *   label: 표시할 날짜/주간/월 문자열
-         *   value: 해당 시점의 구독자 수
-         *   diff: 이전 시점 대비 증감 (null이면 첫 데이터)
+         * 상세 내역 표를 그린다(최근 것이 위).
+         * 예: renderSubTable(rows, 'all') → 칸 = 기간·합계·ANDROID·iOS·증감(합계)  /  (rows, 'ios') → 기간·구독자 수·증감
+         * @param {object[]} list - AdminSubView.rows() 결과  @param {'all'|'android'|'ios'} plat
+         * [연계] ← redrawSubHistory.  기록이 없는 칸은 0 이 아니라 「–」.
          */
-        function renderSubTable(tableData) {
+        function renderSubTable(list, plat) {
+            var thead = document.getElementById('sub-history-table-head');
             var tbody = document.getElementById('sub-history-table-body');
-            if (!tbody) return;
-
-            tbody.innerHTML = tableData.map(function(item) {
-                var diffHtml = '';
-                if (item.diff === null || item.diff === undefined) {
-                    diffHtml = '<span style="color:#475569;">─</span>';
-                } else if (item.diff > 0) {
-                    diffHtml = '<span style="color:#22c55e;font-weight:700;">+' + item.diff + ' ▲</span>';
-                } else if (item.diff < 0) {
-                    diffHtml = '<span style="color:#ef4444;font-weight:700;">' + item.diff + ' ▼</span>';
-                } else {
-                    diffHtml = '<span style="color:#64748b;">0 ─</span>';
-                }
-
-                return '<tr>'
-                    + '<td style="padding:8px 12px;border-bottom:1px solid rgba(255,255,255,0.03);">' + item.label + '</td>'
-                    + '<td style="padding:8px 12px;border-bottom:1px solid rgba(255,255,255,0.03);text-align:right;font-weight:700;">' + item.value.toLocaleString() + '명</td>'
-                    + '<td style="padding:8px 12px;border-bottom:1px solid rgba(255,255,255,0.03);text-align:right;">' + diffHtml + '</td>'
-                    + '</tr>';
+            if (!thead || !tbody) return;
+            var th = function(t, left) { return '<th style="padding:7px 6px;border-bottom:1px solid rgba(255,255,255,0.08);font-weight:600;font-size:0.72rem;text-align:' + (left ? 'left' : 'right') + ';">' + t + '</th>'; };
+            var td = function(t, left, style) { return '<td style="padding:8px 6px;border-bottom:1px solid rgba(255,255,255,0.05);text-align:' + (left ? 'left' : 'right') + ';' + (style || '') + '">' + t + '</td>'; };
+            var two = (plat === 'all');
+            thead.innerHTML = '<tr>' + th('기간', true) + (two ? th('합계') + th('ANDROID') + th('iOS') : th('구독자 수')) + th('증감') + '</tr>';
+            var data = SV.withDiff(list, plat).reverse();
+            if (!data.length) { tbody.innerHTML = '<tr><td colspan="' + (two ? 5 : 3) + '" style="padding:20px;text-align:center;color:#475569;">아직 이력 데이터가 없습니다.</td></tr>'; return; }
+            tbody.innerHTML = data.map(function(r) {
+                var diffHtml = (r.diff === null) ? '<span style="color:#475569;">─</span>' : diffCell(r.diff);
+                return '<tr>' + td(r.label, true)
+                    + (two ? td(fmtN(r.all), false, 'font-weight:700;') + td(fmtN(r.android), false, 'color:#6ee7b7;') + td(fmtN(r.ios))
+                        : td(r.value == null ? '–' : fmtN(r.value) + '명', false, 'font-weight:700;'))
+                    + td(diffHtml) + '</tr>';
             }).join('');
         }
 
-        /**
-         * 조회 모드(일별/주간/월별) 전환 함수
-         * 버튼 클릭 시 해당 모드로 차트와 테이블을 다시 그립니다.
-         *
-         * @param {string} type - 'daily' | 'weekly' | 'monthly'
-         *
-         * [동작 방식]
-         * - daily: 최근 30일의 일별 구독자 수를 표시
-         * - weekly: 주 단위로 마지막 날의 구독자 수를 표시 (최대 12주)
-         * - monthly: 월 단위로 마지막 날의 구독자 수를 표시 (최대 12개월)
-         */
-        window.switchSubHistoryType = function(type) {
-            // 버튼 활성화 상태 전환
-            ['daily', 'weekly', 'monthly'].forEach(function(t) {
-                var btn = document.getElementById('btn-sub-' + t);
-                if (btn) {
-                    if (t === type) {
-                        btn.style.background = '#3b82f6';
-                        btn.style.color = '#fff';
-                    } else {
-                        btn.style.background = 'transparent';
-                        btn.style.color = '#94a3b8';
-                    }
-                }
-            });
-
-            var labels = [];
-            var values = [];
-            var tableData = [];
-
-            if (type === 'daily') {
-                // 일별: 최근 30일
-                var recent = sortedDates.slice(-30);
-                for (var i = 0; i < recent.length; i++) {
-                    var d = recent[i];
-                    var val = snapVal(d);
-                    labels.push(d.substring(5)); // "MM-DD" 형태
-                    values.push(val);
-                    // 전일 대비 증감 계산
-                    var prevVal = (i > 0) ? snapVal(recent[i - 1]) : null;
-                    tableData.push({
-                        label: d,
-                        value: val,
-                        diff: prevVal !== null ? val - prevVal : null
-                    });
-                }
-                tableData.reverse(); // 최근 날짜가 위로
-            } else if (type === 'weekly') {
-                // 주간: 주의 마지막 날 기준 (최대 12주)
-                // 날짜를 7일 단위로 묶어서 각 주의 마지막 기록을 사용
-                var weekBuckets = {};
-                sortedDates.forEach(function(d) {
-                    var dateObj = new Date(d + 'T00:00:00Z');
-                    // ISO 주차 계산: 해당 날짜가 속한 주의 시작일(월요일) 기준
-                    var dayOfWeek = dateObj.getUTCDay() || 7; // 일요일=7
-                    var monday = new Date(dateObj);
-                    monday.setUTCDate(monday.getUTCDate() - dayOfWeek + 1);
-                    var weekKey = monday.toISOString().split('T')[0]; // 주 시작일을 키로 사용
-                    weekBuckets[weekKey] = { date: d, total: snapVal(d) };
+        // 지금 고른 [합계·ANDROID·iOS] × [일별·주간·월별] 로 그래프와 표를 함께 다시 그린다.
+        function redrawSubHistory() {
+            var mark = function(prefix, ids, on, onBg) {
+                ids.forEach(function(k) {
+                    var btn = document.getElementById(prefix + k);
+                    if (btn) { btn.style.background = (k === on) ? onBg : 'transparent'; btn.style.color = (k === on) ? '#fff' : '#94a3b8'; }
                 });
-                var weekKeys = Object.keys(weekBuckets).sort().slice(-12);
-                for (var w = 0; w < weekKeys.length; w++) {
-                    var wk = weekKeys[w];
-                    var wVal = weekBuckets[wk].total;
-                    labels.push(wk.substring(5) + '~');
-                    values.push(wVal);
-                    var prevWVal = (w > 0) ? weekBuckets[weekKeys[w - 1]].total : null;
-                    tableData.push({
-                        label: wk + ' 주',
-                        value: wVal,
-                        diff: prevWVal !== null ? wVal - prevWVal : null
-                    });
-                }
-                tableData.reverse();
-            } else if (type === 'monthly') {
-                // 월별: 각 월의 마지막 기록 (최대 12개월)
-                var monthBuckets = {};
-                sortedDates.forEach(function(d) {
-                    var ym = d.substring(0, 7); // "YYYY-MM"
-                    monthBuckets[ym] = { date: d, total: snapVal(d) };
-                });
-                var monthKeys = Object.keys(monthBuckets).sort().slice(-12);
-                for (var m = 0; m < monthKeys.length; m++) {
-                    var mk = monthKeys[m];
-                    var mVal = monthBuckets[mk].total;
-                    labels.push(mk);
-                    values.push(mVal);
-                    var prevMVal = (m > 0) ? monthBuckets[monthKeys[m - 1]].total : null;
-                    tableData.push({
-                        label: mk,
-                        value: mVal,
-                        diff: prevMVal !== null ? mVal - prevMVal : null
-                    });
-                }
-                tableData.reverse();
-            }
+            };
+            mark('btn-sub-plat-', PLATS, curPlat, '#3b82f6');
+            mark('btn-sub-', ['daily', 'weekly', 'monthly'], curType, 'rgba(255,255,255,0.14)');
+            var list = SV.rows(history, curType);
+            renderSubChart(list, curPlat);
+            renderSubTable(list, curPlat);
+        }
 
-            renderSubChart(labels, values);
-            renderSubTable(tableData);
-        };
+        /** 조회 단위를 바꾼다. 예: switchSubHistoryType('weekly') → 주간(최근 12주)
+         * @param {'daily'|'weekly'|'monthly'} type  [연계] ← 일별·주간·월별 단추 */
+        window.switchSubHistoryType = function(type) { curType = type; redrawSubHistory(); };
+
+        /** 보는 대상을 바꾼다. 예: switchSubPlat('ios') → iOS 한 선과 iOS 표
+         * @param {'all'|'android'|'ios'} plat  [연계] ← 합계·ANDROID·iOS 단추(그래프와 표를 함께 바꾼다) */
+        window.switchSubPlat = function(plat) { curPlat = plat; redrawSubHistory(); };
 
         // ── 8. 초기 렌더링: 일별 모드로 차트와 테이블 표시 ──
         // 이력 데이터가 있으면 차트를 그리고, 없으면 안내 메시지 표시
@@ -2923,10 +2802,7 @@ async function renderSubscriberTab(container) {
             if (chartArea) {
                 chartArea.parentElement.innerHTML = '<div style="display:flex;align-items:center;justify-content:center;height:100%;color:#475569;font-size:0.82rem;">데이터 수집 중입니다. 내일부터 추이가 표시됩니다.</div>';
             }
-            var tableBody = document.getElementById('sub-history-table-body');
-            if (tableBody) {
-                tableBody.innerHTML = '<tr><td colspan="3" style="padding:20px;text-align:center;color:#475569;">아직 이력 데이터가 없습니다.</td></tr>';
-            }
+            redrawSubHistory();   // 단추 표시·빈 표 안내(그래프 자리는 위 안내 글로 바뀌어 그리지 않는다)
         }
 
     } catch (e) {

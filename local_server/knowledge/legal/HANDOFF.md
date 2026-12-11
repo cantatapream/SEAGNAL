@@ -1548,6 +1548,10 @@ reach_eval 20→**18** · xref 0. **기준선은 하나도 건드리지 않았�
 ## 작업 로그 (append-only · 최신이 위)
 > 형식: `### [YYYY-MM-DD HH:MM KST] 🟢착수 / ✅완료 — 제목` + 무엇을·어떻게·진행률·다음.
 
+### [2026-12-12 04:03 KST] 🟢착수 — 웹 푸시 2단계 ② — 서버 나눠 세기(ANDROID·iOS) + 관리자 「구독 현황」 화면
+사용자 「계속 진행.」 — 내 해석: 화면을 앞으로 당겨 서버 집계와 함께 만든다 · [합계] 그래프는 눈금 두 개. 서버: subscriber_audit.platformOf·countSubscribers.byPlatform, /api/subscribe platform·label 저장, 통계 platforms, 일별 기록 android·ios. 화면: admin.js renderSubscriberTab 을 시안 2차 구성으로, 계산은 새 파일 admin_subscriber_view.js. 검사 test_subscriber_platform.js(SUITES 등록).
+
+
 ### [2026-12-12 04:48 KST] ✅완료 — 튜토리얼 — 특보 켬↔끔: 끄면 격자도 안 보이게 되돌림
 사용자 「켬-끔을 누르면 아예 특보구역 격자가 나오면 안되는거 아니니? … 껐을때말하는거야」. wx-zone-compare 의 [켬 ↔ 끔]을 다시 「특보구역·현황」 스위치째(OceanMenu.toggle('zone')) 켜고 끄게 — 끄면 경계선·색칠 모두 없음. 12-12 에 넣었던 warnActiveFlip 삭제. 들어올 때 꺼져 있으면 켜고, 끈 채 넘어가면 leave 가 다시 켠다. 확인: 화면(앞 단계 거쳐 들어옴) 켬→끔(격자·색칠 없음 캡처)→다음→이전(켬), 오류 없음, test_tutorial 80/0. #1747 병합됨(배포 확인 예약). 이 커밋은 작업 가지에만.
 

@@ -102,6 +102,7 @@
     "notice_hub.js",
     "pagination_helper.js",
     "usage_keys.js",
+    "admin_subscriber_view.js",
     "admin.js",
     "admin_data_status.js",
     "admin_station_briefing.js",

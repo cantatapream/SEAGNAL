@@ -90,7 +90,10 @@ function takeSnapshot() {
             web: webCount,
             active: counts.active,
             masterOff: counts.masterOff,
-            osBlocked: counts.osBlocked
+            osBlocked: counts.osBlocked,
+            // [2026-12-12] ANDROID(설치 앱) / iOS(아이폰·아이패드 홈 화면 앱) 따로 — 이 칸이 있는 날부터 화면이 둘을 나눠 그린다.
+            android: counts.byPlatform.android,
+            ios: counts.byPlatform.ios
         };
 
         // 6. 파일에 저장

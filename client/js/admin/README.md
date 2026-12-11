@@ -19,6 +19,7 @@
 | `admin_location_status.js` | (역할 헤더 없음 — STEP 6 에서 작성 필요) | `readPrefFirst`, `readPos`, `fmtAgo`, `fmtAbs`, `esc`, `seaLandOf` |
 | `admin_report.js` | 관리자 → 제보·신고 탭 틀(하위 탭 「관리자와 대화」·「댓글 신고」) + 댓글 신고 + 차단 관리 + 차단 창(`_blockReportUser` — 대화방·댓글 신고가 함께 씀). 2026-12-08 옛 「기능 제보」 목록·상세·답변·삭제를 지우고 그 자리를 `admin_chat.js` 에 넘겼다 | `escapeHTML`, `_reportDisplayName`, `renderUnifiedReportContent`, `_refreshAdminChatBadge`, `_loadCommentReportList`, `_blockReportUser`, `renderUnifiedBlockContent` |
 | `admin_chat.js` | 관리자 → 제보·신고 → 「관리자와 대화」(2026-12-08) — 사용자별 대화방 목록(전체·안 읽음·답장 필요·종료됨 · 검색 · 5초마다 새로 받기)과 대화방(안 읽은 줄 · 내 답장 읽음/안 읽음 · 사진 3장씩 100KB 축소 · 「푸시도 보내기」 기본 켬 · [차단] · [종료]). 서버 `local_server/routes/admin_chat.js` | `renderAdminChatList` |
+| `admin_subscriber_view.js` | 구독 현황 화면의 계산만(구독자 수를 합계·ANDROID·iOS 로 나눠 읽기·증감) — 화면은 `admin.js renderSubscriberTab` | `AdminSubView.val`, `diff`, `rows`, `withDiff`, `now` |
 | `admin_survey.js` | 통합 관리자 센터 - 설문조사 탭 UI (생성/현황/결과분석/이력관리) | `renderUnifiedSurveyContent`, `escSvAttr`, `renderSurveyCreateTab`, `renderQuestionsList`, `renderSurveyStatusTab`, `_reloadSurveyStatusKeepPage` |
 | `admin_trigger.js` | 관리자 트리거(15회 클릭), 공지/점검/오류 팝업 | `initAdminTrigger`, `checkNoticeStatus`, `showAdminNoticeModal`, `loadPromoListForNoticeLegacy`, `requestNoticeUpdate`, `showNoticePopup` |
 | `cctv7.js` | (역할 헤더 없음 — STEP 6 에서 작성 필요) | `toggleCctvEditMode`, `handleCctvEditClick`, `_selectEditFeature`, `_moveSelectedFeature`, `_clearEditSelection`, `_updateEditPanel` |
@@ -378,3 +379,11 @@ index.html 의 script 태그 순서를 따름 — 변경 금지 (번들러 없�
 | 오류 제보 버튼 | 관리자와 대화 버튼 | 점검 방 「기능 끄기」 목록 (`admin.js`) |
 
 - 그대로 둔 것: 대화 주제 「오류 제보」(이미 저장된 대화 기록에 들어 있다), 영문 내부 이름(`report`·`report-btn`·`reportBlocks` — 저장된 차단 목록·기능 끄기 설정이 이 이름을 쓴다), 이 문서 위쪽과 코드 설명 글의 옛 기록.
+
+## 구독 현황 — 합계 · ANDROID · iOS 나눠 보기 (2026-12-12)
+
+- `admin_subscriber_view.js` — **계산만** 한다(`window.AdminSubView`: `val`·`diff`·`rows`·`withDiff`·`now`). `admin.js` 보다 먼저 로드한다.
+- `admin.js renderSubscriberTab` — 그 값을 받아 총계 카드 → ANDROID·iOS 카드 → 증감 현황 표 → [합계·ANDROID·iOS] 필터 + 그래프 + [일별·주간·월별] + 표를 그린다.
+- ANDROID = 설치 앱 구독(`type:'fcm'`) · iOS = 아이폰·아이패드에서 홈 화면에 추가해 구독한 줄(`platform:'ios-pwa'`). 서버 기준은 `local_server/services/subscriber_audit.js platformOf`.
+- 기록이 없는 날은 0 이 아니라 빈칸으로 보인다(세지 않았던 날을 「0명」으로 읽지 않게).
+- 설계·사용자 원문: `client/js/push/web_push_stage2.design.md` §12-1 · §14. 검사: `local_server/scripts/test_subscriber_platform.js`.
