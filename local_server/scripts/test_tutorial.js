@@ -149,6 +149,18 @@ const settle = () => new Promise(r => setImmediate(r));
         const ids = (src.match(/\bid: '([a-z0-9-]+)'/g) || []).map(s => s.slice(5, -1));
         const dup = ids.filter((x, i) => ids.indexOf(x) !== i);
         check('단계 이름이 겹치지 않는다', dup.length === 0, dup);
+        // 「홈 화면에 추가」 안내(아이폰 사파리) — 일반 웹 푸시 구독이 열리기 전에는 꺼져 있어야 한다
+        const H = T._a2hs, IP = v => 'Mozilla/5.0 (iPhone; CPU iPhone OS ' + v + ' like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) ';
+        const SAF = IP('17_4') + 'Version/17.4 Mobile/15E148 Safari/604.1';
+        check('홈 화면 안내 — 지금은 꺼져 있다(웹 푸시 일반 구독과 같은 배포에서 켠다)', H && H.on === false);
+        check('홈 화면 안내 대상: 아이폰 사파리(홈 화면 아이콘 아님)', H.should(SAF, false, false) === true);
+        check('홈 화면 안내 제외: 이미 홈 화면 아이콘 · 앱 안', H.should(SAF, true, false) === false && H.should(SAF, false, true) === false);
+        check('홈 화면 안내 제외: 안드로이드 · PC', H.should('Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/125 Mobile Safari/537.36', false, false) === false &&
+            H.should('Mozilla/5.0 (Windows NT 10.0) AppleWebKit/537.36 Chrome/125 Safari/537.36', false, false) === false);
+        check('홈 화면 안내 제외: 아이폰 크롬 · 카카오톡 안 브라우저', H.should(IP('17_4') + 'CriOS/125.0 Mobile/15E148 Safari/604.1', false, false) === false &&
+            H.should(IP('17_4') + 'Mobile/15E148 KAKAOTALK 10.8', false, false) === false);
+        check('홈 화면 안내 제외: iOS 16.3(웹 푸시 안 됨) · 포함: 16.4', H.should(IP('16_3') + 'Version/16.3 Mobile/15E148 Safari/604.1', false, false) === false &&
+            H.should(IP('16_4') + 'Version/16.4 Mobile/15E148 Safari/604.1', false, false) === true);
         const missing = ids.filter(id => T.indexOf(id) < 0);
         check('적힌 단계가 모두 등록된다(' + ids.length + '개)', ids.length >= 40 && missing.length === 0, missing);
         const gotos = [...new Set((src.match(/goto\('([a-z0-9-]+)'\)/g) || []).map(s => s.slice(6, -2)))];

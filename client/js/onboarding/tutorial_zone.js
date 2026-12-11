@@ -294,6 +294,40 @@
         } catch (e) { return false; }
     }
 
+    /**
+     * 「홈 화면에 추가」 안내를 켤지 — **지금은 꺼 둔다.**
+     * 일반 사용자용 웹 푸시 구독이 아직 안 열렸다(관리자 시험만). 지금 켜면 사용자가 홈 화면에 추가해도 구독할 곳이 없다.
+     * 웹 푸시 2단계(일반 구독 열기)와 **같은 배포에서** true 로 바꾼다(인계 2026-12-12, tutorial.design.md §11).
+     */
+    var A2HS_ON = false;
+
+    /**
+     * 이 접속자에게 「홈 화면에 추가」 안내를 낼 사람인가(켜짐 여부와 무관한 순수 판정).
+     * 예: a2hsShould('…iPhone OS 17_4… Version/17.4 Mobile/15E148 Safari/604.1', false, false) → true
+     *     같은 글자 + 홈 화면 아이콘(standalone=true) → false / 안드로이드 → false / 아이폰 크롬(CriOS) → false / iOS 16.3 → false
+     * @param {string} ua - navigator.userAgent @param {boolean} standalone - 홈 화면 아이콘으로 열었나 @param {boolean} native - 앱(Capacitor) 안인가
+     * @returns {boolean}
+     * [연계] ← a2hsWanted · 시험(test_tutorial.js)  / 판별식은 push/web_push.js isIos·isStandalone·isNative 와 같다(그쪽은 isStandalone 을 밖에 내놓지 않는다)
+     * [왜 이 범위] 사용자 「아이폰 사파리 웹으로 접속한 사람이면(홈화면 x)」. 안드로이드 웹은 앱으로 받게 한다(사용자 결정 2026-12-11).
+     *   아이폰의 다른 브라우저·앱 안 브라우저는 홈 화면 추가가 되는지 확인하지 못해 뺐다. iOS 16.4 미만은 추가해도 웹 푸시가 안 된다(애플 공개 조건).
+     */
+    function a2hsShould(ua, standalone, native) {
+        var u = String(ua || '');
+        if (native || standalone || !/iPhone|iPad|iPod/i.test(u)) return false;
+        if (!/Safari\//i.test(u) || /CriOS|FxiOS|EdgiOS|NAVER\(inapp|DaumApps|KAKAOTALK|Whale\//i.test(u)) return false;
+        var m = u.match(/OS (\d+)_(\d+)/);
+        return !!m && (parseInt(m[1], 10) > 16 || (parseInt(m[1], 10) === 16 && parseInt(m[2], 10) >= 4));
+    }
+
+    /** 지금 이 화면에서 안내를 낼까 — 켜져 있고(A2HS_ON) 대상일 때만.  [연계] ← zone-done 의 [다음] · zone-a2hs 의 enter */
+    function a2hsWanted() {
+        if (!A2HS_ON) return false;
+        var standalone = false;
+        try { standalone = !!((window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true); } catch (e) { standalone = false; }
+        var cap = window.Capacitor;
+        return a2hsShould(navigator.userAgent, standalone, !!(cap && cap.isNativePlatform && cap.isNativePlatform()));
+    }
+
     T.add([
         // ── 환영 ────────────────────────────────────────────────────────
         {
@@ -472,16 +506,43 @@
                     if (a === 'push') {
                         A.setPushInterest();
                         e.target.disabled = true; e.target.textContent = '관심해역 알림만 받도록 바꿨어요';
-                    } else if (a === 'go') { if (only) ctx.stop(); else ctx.next(); }
+                    } else if (a === 'go') { if (only) ctx.stop(); else ctx.goto(a2hsWanted() ? 'zone-a2hs' : 'tide-tab'); }
                     else if (a === 'prev') ctx.goto(ctx.data.place ? 'zone-all' : 'zone-find');
                 };
                 // 한 줄에 안 들어가면(글자 「크게」·좁은 화면) 들어갈 때까지 글자를 조금씩 줄인다
                 var one = root.querySelector('#sgt-one-line'), fs = 0.875;
                 while (one && one.scrollWidth > one.clientWidth + 1 && fs > 0.6) { fs -= 0.025; one.style.fontSize = fs + 'rem'; }
             }
+        },
+        {
+            // 아이폰 사파리(홈 화면 아이콘 아님)에게만 — 「홈 화면에 추가」 안내. A2HS_ON 이 꺼져 있으면 아무에게도 안 나온다.
+            // [이전]으로 돌아올 때는 건너뛰고(skipOnPrev), 진행 기록에도 적지 않는다(noSave — 이어서 할 때는 관심해역 묶음부터).
+            id: 'zone-a2hs', full: true, title: '홈 화면에 추가', skipOnPrev: true, noSave: true,
+            enter: function (ctx) { if (!a2hsWanted()) { ctx.goto('tide-tab'); return Promise.reject(new Error('홈 화면 안내 대상이 아님')); } },
+            render: function (root, ctx) {
+                var row = function (n, icon, t, d) {
+                    return '<div style="display:flex;gap:12px;align-items:flex-start;padding:10px 0;border-top:1px solid rgba(255,255,255,.08)">' +
+                        '<span style="flex:0 0 1.9rem;height:1.9rem;border-radius:999px;background:#448aff;color:#fff;font-weight:800;display:flex;align-items:center;justify-content:center">' + n + '</span>' +
+                        '<div><div style="font-weight:700;color:#fff"><i class="fa-solid ' + icon + '" aria-hidden="true" style="color:#93c5fd;margin-right:6px"></i>' + t + '</div>' +
+                        '<div style="font-size:.8rem;color:#94a3b8;line-height:1.5;margin-top:2px">' + d + '</div></div></div>';
+                };
+                root.innerHTML = '<div class="sgt-card"><span style="font-size:.8rem;font-weight:700;color:#93c5fd">아이폰에서 특보 알림 받기</span>' +
+                    '<h1>홈 화면에 추가해 주세요</h1>' +
+                    '<p>아이폰은 사파리 화면 그대로는 알림을 받을 수 없어요. 홈 화면에 아이콘을 만들어 그 아이콘으로 열면, 방금 고른 관심해역의 특보 알림을 받을 수 있습니다.</p>' +
+                    row(1, 'fa-arrow-up-from-bracket', '사파리의 공유 단추', '화면 아래(또는 위) 가운데의 네모에서 화살표가 올라가는 단추를 누릅니다.') +
+                    row(2, 'fa-square-plus', '「홈 화면에 추가」', '목록을 아래로 내려 「홈 화면에 추가」를 고르고 [추가]를 누릅니다.') +
+                    row(3, 'fa-mobile-screen-button', '새 아이콘으로 열기', '홈 화면에 생긴 SEA:GNAL 아이콘으로 다시 열어 주세요. 관심해역은 그때 한 번 더 골라야 할 수 있어요.') +
+                    '<button class="sgt-big" data-a="next">다음: 조석 지점 즐겨찾기</button>' +
+                    '<button class="sgt-big ghost" data-a="prev" style="border:0;padding:8px 0;font-size:.85rem">이전</button></div>';
+                root.onclick = function (e) {
+                    var a = e.target && e.target.getAttribute && e.target.getAttribute('data-a');
+                    if (a === 'next') ctx.goto('tide-tab'); else if (a === 'prev') ctx.goto('zone-done');
+                };
+            }
         }
     ]);
 
     // 시험·점검용 손잡이
+    T._a2hs = { on: A2HS_ON, should: a2hsShould };
     T._zone = { picked: function () { return pickedNames(); }, pick: function (n, stage) { _picked[n] = stage || 0; }, searchPlace: searchPlace };
 })();
