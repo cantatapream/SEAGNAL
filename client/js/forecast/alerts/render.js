@@ -115,6 +115,25 @@ document.addEventListener('DOMContentLoaded', syncAlertZoneGear);
 
 // 앱을 켠 뒤 특보현황/기상현황 자동 펼침을 이미 했는가(renderApp — 처음 한 번만). [연계] ← renderApp
 let _alertAccordionAutoDone = false;
+/**
+ * 관심해역 보기에서 대분류(동해·서해·남해) 안에 보이는 중분류가 하나뿐이면, 중분류 줄을 빼고 그 해역들을 대분류 바로 아래에 붙인다.
+ * 중분류가 둘 이상 보이거나, 관심해역을 안 골랐으면(전체 해역 보기) 아무것도 안 한다.
+ * 예: 관심해역 보기 · 동해에 「동해남부해상」 하나만 보임 → 「동해 해역」 아래에 바로 「동해남부남쪽안쪽먼바다」(제주와 같은 모양)
+ * @param {HTMLElement} container - 대분류 목록 칸(east-sea-list · status-east-sea-list 등) @returns {void}
+ * [연계] ← renderApp(특보현황) · outlook/windy.js(기상현황 — 같은 규칙) / → settings/settings.js UserSettings.hasInterestZones(제목 「관심해역별」과 같은 판정)
+ * [왜] 사용자(2026-12-11): 「중부만 … 즐겨찾기를 한다 라고 했을 때는 굳이 특보카드에서 … 중분류가 표현되지 않고 바로 구독한 해역만 표현되면 되는 거 아니니?」
+ *      · 등록은 양쪽에 했어도 화면에 한쪽만 보이면 뺀다(「빼는게 맞지 특보 걸린 해역이 남부에만 걸렸는데」) · 전체 해역 보기는 그대로 · 기상현황도 「동일하게 적용」.
+ */
+function flattenSingleSubRegion(container) {
+    if (!container || typeof UserSettings === 'undefined' || !UserSettings.hasInterestZones()) return;
+    const subs = container.querySelectorAll(':scope > .sub-region-section');
+    if (subs.length !== 1) return;
+    const list = subs[0].querySelector('.sub-region-list');
+    if (!list) return;
+    while (list.firstChild) container.insertBefore(list.firstChild, subs[0]);
+    subs[0].remove();
+}
+
 // 대분류(동해·서해·남해)마다 펼쳐 둔 중분류 이름 — renderApp 이 목록을 새로 만들어도 그 칸을 펼친 채로 그리려고. [연계] ← renderApp
 const _openAlertSubRegion = {};
 
@@ -330,6 +349,7 @@ function renderApp() {
                 subSection.appendChild(listContainer);
                 container.appendChild(subSection);
             });
+            flattenSingleSubRegion(container);   // 관심해역 보기 · 보이는 중분류가 하나뿐이면 중분류 줄을 뺀다(2026-12-11)
         }
     }
 
