@@ -274,7 +274,8 @@
             var gi = feature.get('cctvGroup');
             // 묶음 전체가 안 나오면 묶음도 빨간 테두리(사용자 2026-12-11 「해당 묶음 전체가 사용불가 상태라면 묶음상태에서도 빨간색으로」)
             if (gi.every(function (f) { return _cctvDown[f.get('providerKey') + ':' + f.get('cctvId')]; })) return _bubbleStyle(feature.get('gMain') || '', feature.get('gSub') || '', 'down');
-            return _bubbleStyle(feature.get('gMain') || '', feature.get('gSub') || '', 'grp', gi.every(_cctvIsPhoto));
+            // gFav = 즐겨찾기끼리 묶인 것(노란 카메라·노란 이름, 2026-12-11)
+            return _bubbleStyle(feature.get('gMain') || '', feature.get('gSub') || '', feature.get('gFav') ? 'favgrp' : 'grp', gi.every(_cctvIsPhoto));
         }
         if (_cctvDown[feature.get('providerKey') + ':' + feature.get('cctvId')]) return _buildDownStyle(name);
         if (feature.get('isFav')) return _bubbleStyle(name, '', 'fav', _cctvIsPhoto(feature));   // 즐겨찾기 — 남색 알약 + 노란 카메라(사진이면 노란 액자)·이름(시안 E안에서 ★ 뺌, 2026-12-10)
@@ -292,6 +293,8 @@
         return !!_cctvPhoto[pk + ':' + f.get('cctvId')];
     }
 
+    /** 지도 글자 배율(설정 「글자 크기」). 예: 「크게」 → 1.25. [연계] js/shared/ui/map_font.js */
+    function _fs() { return window.MapFont ? window.MapFont.scale() : 1; }
     var _grpImg = {}, _grpStyle = {};
     /**
      * 묶음 말풍선 그림 — 남색 알약 + 아래 꼬리 + 카메라 그림 + 「교암 외 11」. 같은 글은 한 번만 그린다.
@@ -300,22 +303,22 @@
      *   (시안: https://claude.ai/artifact/JFH113NPuoUyxiu1US8E3U)
      * 예: _grpBubble('교암', ' 외 11') → {img: <canvas>, scale: 0.5, ax: 104, ay: 64}
      * @param {string} main - 대표 CCTV 이름(굵게) @param {string} sub - ' 외 N'(가늘게)
-     * @param {string} [kind] - 'grp'(묶음 · 기본) | 'one'(하나짜리 — 이름을 줄이지 않는다) | 'fav'(즐겨찾기 — 노란 카메라·노란 이름) | 'down'(안 나옴 — 빨간 테두리·회색 카메라에 빨간 사선·분홍 이름, 시안 D안)
+     * @param {string} [kind] - 'grp'(묶음 · 기본) | 'favgrp'(즐겨찾기끼리 묶음 — 노란 카메라·노란 이름, 이름은 묶음처럼 줄인다) | 'one'(하나짜리 — 이름을 줄이지 않는다) | 'fav'(즐겨찾기 — 노란 카메라·노란 이름) | 'down'(안 나옴 — 빨간 테두리·회색 카메라에 빨간 사선·분홍 이름, 시안 D안)
      * @returns {{img:HTMLCanvasElement, scale:number, ax:number, ay:number}} ax·ay = 꼬리 끝의 그림 안 자리(그림 화소)
      * [연계] ← _buildGroupStyle
      */
     function _grpBubble(main, sub, kind, photo) {
-        var fav = kind === 'fav', dn = kind === 'down', full = !sub;   // 묶음(「외 N」 있음)만 이름을 줄인다 — 안 나오는 묶음도
-        var key = main + '|' + sub + '|' + (kind || 'grp') + (photo ? '|p' : '');
+        var fav = kind === 'fav' || kind === 'favgrp', dn = kind === 'down', full = !sub;   // 묶음(「외 N」 있음)만 이름을 줄인다 — 안 나오는 묶음·즐겨찾기 묶음도
+        var K = _fs(), key = main + '|' + sub + '|' + (kind || 'grp') + '|' + K + (photo ? '|p' : '');   // 글자 크기가 바뀌면 새로 그린다
         if (_grpImg[key]) return _grpImg[key];
         var dpr = Math.min(3, Math.max(1, Math.round(window.devicePixelRatio || 1)));
-        var fam = '"Noto Sans KR","Apple SD Gothic Neo","Malgun Gothic",sans-serif', fMain = 'bold 12px ' + fam, fSub = '11px ' + fam;
+        var fam = '"Noto Sans KR","Apple SD Gothic Neo","Malgun Gothic",sans-serif', fMain = 'bold ' + 12 * K + 'px ' + fam, fSub = 11 * K + 'px ' + fam;
         var cv = document.createElement('canvas'), c = cv.getContext('2d');
         c.font = fMain; var wm = c.measureText(main).width;
         c.font = fSub; var ws = sub ? c.measureText(sub).width : 0;
-        var h = 24, r = 12, tail = 6, icon = 14, padL = 7, gap = 4, padR = 9, o = 2;   // o = 그림자 여백
+        var h = Math.round(24 * K), r = h / 2, tail = 6, icon = Math.round(14 * K), padL = 7, gap = 4, padR = 9, o = 2;   // o = 그림자 여백 · 높이·카메라는 글자와 같이 커진다
         // 말풍선 폭이 묶는 가로 간격을 넘으면 이웃 말풍선과 덮인다 → 이름 뒤를 「…」로 줄인다
-        var maxW = CCTV_GROUP_PX[0] - 2, fixedW = padL + icon + gap + ws + padR;
+        var maxW = _cctvGroupPx()[0] - 2, fixedW = padL + icon + gap + ws + padR;
         c.font = fMain;
         while (!full && main.length > 1 && fixedW + wm > maxW) { main = main.slice(0, -1); wm = c.measureText(main + '…').width; }
         if (wm !== c.measureText(main).width) main += '…';
@@ -330,7 +333,7 @@
         c.fillStyle = '#1e293b'; c.fill();
         c.shadowColor = 'transparent';
         if (dn) { c.strokeStyle = '#ef4444'; c.lineWidth = 1.5; c.stroke(); }   // 안 나옴 — 빨간 테두리(시안 D안)
-        // 카메라 그림(24칸 기준 선 그림을 14로 줄여 그린다)
+        // 카메라 그림(24칸 기준 선 그림을 icon(「작게」 14)으로 줄여 그린다)
         c.save(); c.translate(padL, (h - icon) / 2); c.scale(icon / 24, icon / 24);
         c.strokeStyle = fav ? '#fbbf24' : dn ? '#64748b' : '#7dd3fc'; c.lineWidth = 2.4; c.lineCap = 'round'; c.lineJoin = 'round';
         if (photo && !dn) {
@@ -361,9 +364,9 @@
     function _buildFavStyle(name) { return _bubbleStyle(name, '', 'fav'); }
     /** 하나짜리 CCTV 말풍선 — 묶음과 같은 남색 알약·하늘색 카메라·흰 이름, 「외 N」 없음, 이름은 줄이지 않는다. 예: _buildOneStyle('강문') */
     function _buildOneStyle(name) { return _bubbleStyle(name, '', 'one'); }
-    /** 말풍선 스타일을 만들어 기억한다. @param {string} main @param {string} sub @param {string} kind - 'grp'|'one'|'fav'|'down' @param {boolean} [photo] - 액자 그림 [연계] → _grpBubble */
+    /** 말풍선 스타일을 만들어 기억한다. @param {string} main @param {string} sub @param {string} kind - 'grp'|'favgrp'|'one'|'fav'|'down' @param {boolean} [photo] - 액자 그림 [연계] → _grpBubble */
     function _bubbleStyle(main, sub, kind, photo) {
-        var key = main + '|' + sub + '|' + kind + (photo ? '|p' : '');
+        var key = main + '|' + sub + '|' + kind + '|' + _fs() + (photo ? '|p' : '');
         if (_grpStyle[key]) return _grpStyle[key];
         var b = _grpBubble(main, sub, kind, photo);
         return (_grpStyle[key] = [
@@ -378,7 +381,7 @@
      * @param {string} main @param {string} sub @returns {ol.style.Style[]}
      * [연계] ← _buildSingleStyle(피처의 gMain·gSub — _cctvRefresh 가 적는다) / → _grpBubble
      */
-    function _buildGroupStyle(main, sub) { return _bubbleStyle(main, sub, 'grp'); }
+    function _buildGroupStyle(main, sub, fav) { return _bubbleStyle(main, sub, fav ? 'favgrp' : 'grp'); }   // fav = 즐겨찾기끼리 묶인 것(2026-12-11)
 
     /**
      * 안 나오는 CCTV 의 마커 — 남색 말풍선 + 빨간 테두리 + 회색 카메라에 빨간 사선 + 분홍 이름(시안 D안, 사용자 2026-12-10 「D안으로하자」).
@@ -521,6 +524,8 @@
                                     // 2026-12-10 실측(지도 화면 48장 = 확대 7~14 × 연안 6곳, 390점 폭): 조석과 같은 [92,34]·평균 자리 → 묶음 275개 중 47쌍 겹침 / [120,40]·첫 지점 자리·긴 이름 줄임 → 229개 중 0쌍
     var CCTV_NOGROUP_ZOOM = 14.99;  // 지도 최대 확대(15)에서는 묶지 않는다(같은 자리 CCTV 가 갈라질 길이 없으므로)
     var _cctvLastRes = null;
+    /** 지금 글자 크기에서 묶음 하나가 차지하는 화면 크기 — CCTV_GROUP_PX(「작게」 기준)에 글자 배율을 곱한다. 예: 「크게」 → [150, 50] */
+    function _cctvGroupPx() { var k = _fs(); return [CCTV_GROUP_PX[0] * k, CCTV_GROUP_PX[1] * k]; }
 
     /** 이 CCTV 피처가 즐겨찾기인가(기관키까지 같아야 한다). 예: _cctvIsFavFeature(f) → true */
     function _cctvIsFavFeature(f, favs) {
@@ -537,7 +542,7 @@
      * @param {Array<{x:number,y:number,f:ol.Feature}>} pts @param {number} res - 화면점 하나의 지도 길이 @returns {Array}
      */
     function _cctvGroup(pts, res) {
-        var gx = CCTV_GROUP_PX[0] * res, gy = CCTV_GROUP_PX[1] * res, out = [], cells = {};
+        var G = _cctvGroupPx(), gx = G[0] * res, gy = G[1] * res, out = [], cells = {};
         pts.forEach(function (p) {
             var cx = Math.floor(p.x / gx), cy = Math.floor(p.y / gy), g = null, i, j, k, arr;
             for (i = -1; i <= 1 && !g; i++) for (j = -1; j <= 1 && !g; j++) {
@@ -576,21 +581,25 @@
         (_cctvAllFeatures || []).forEach(function (f) {
             var isFav = _cctvIsFavFeature(f, favs);
             f.set('isFav', isFav, true);
-            if (isFav) favF.push(f); else if (!favOnly) { var c = f.getGeometry().getCoordinates(); rest.push({ x: c[0], y: c[1], f: f }); }
+            if (isFav) favF.push({ x: f.getGeometry().getCoordinates()[0], y: f.getGeometry().getCoordinates()[1], f: f }); else if (!favOnly) { var c = f.getGeometry().getCoordinates(); rest.push({ x: c[0], y: c[1], f: f }); }
         });
-        var out = [];
-        if (z >= CCTV_NOGROUP_ZOOM) rest.forEach(function (p) { out.push(p.f); });
-        else _cctvGroup(rest, res).forEach(function (g) {
-            if (g.items.length === 1) { out.push(g.rep.f); return; }
-            var rep = g.rep.f.get('name') || '', more = ' 외 ' + (g.items.length - 1);
-            out.push(new ol.Feature({
-                geometry: new ol.geom.Point([g.x, g.y]),
-                cctvGroup: g.items.map(function (p) { return p.f; }),
-                name: rep + more, gMain: rep, gSub: more   // 「교암 외 11」 — gMain 굵게, gSub 가늘게(_grpBubble)
-            }));
-        });
+        // ★ 도 말풍선끼리 겹칠 만큼 가까우면 「○○ 외 N」(노란 글자)으로 묶는다 — 사용자 2026-12-11 「묶어」. 누르면 묶음처럼 확대된다.
+        var out = [], addAll = function (pts, isFavGrp) {
+            if (z >= CCTV_NOGROUP_ZOOM) { pts.forEach(function (p) { out.push(p.f); }); return; }
+            _cctvGroup(pts, res).forEach(function (g) {
+                if (g.items.length === 1) { out.push(g.rep.f); return; }
+                var rep = g.rep.f.get('name') || '', more = ' 외 ' + (g.items.length - 1);
+                out.push(new ol.Feature({
+                    geometry: new ol.geom.Point([g.x, g.y]),
+                    cctvGroup: g.items.map(function (p) { return p.f; }), gFav: isFavGrp,
+                    name: rep + more, gMain: rep, gSub: more   // 「교암 외 11」 — gMain 굵게, gSub 가늘게(_grpBubble)
+                }));
+            });
+        };
+        addAll(rest, false);
+        addAll(favF, true);   // ★ 를 마지막에 그려 묶음 위에 둔다
         _cctvDisplaySource.clear();
-        _cctvDisplaySource.addFeatures(out.concat(favF));   // ★ 를 마지막에 그려 묶음 위에 둔다
+        _cctvDisplaySource.addFeatures(out);
     }
 
     // ──────────────────────────────────────────────────────────────
@@ -622,6 +631,8 @@
 
         // [2026-12-10] 격자 샘플러에서 빠졌다 — 조석처럼 가까운 지점을 「○○ 외 N」 말풍선으로 묶고, ★ 한 곳은 묶지 않고 언제나 보인다(_cctvRefresh).
         map.on('moveend', function () { if (_cctvActive) _cctvRefresh(false); });
+        // 설정 「글자 크기」가 바뀌면 말풍선을 새 크기로 다시 그리고 다시 묶는다. [연계] js/shared/ui/map_font.js 'fontsizechange'
+        window.addEventListener('fontsizechange', function () { if (_cctvActive) _cctvRefresh(true); if (_favLocLayer) _favLocLayer.changed(); });
 
         return _cctvLayer;
     }
@@ -641,6 +652,8 @@
      *  - 하단: ★ 금색 텍스트 (검은 아웃라인으로 가독성)
      *  - 상단: 이름 라벨 (부이 라벨과 동일 톤: 금색 폰트 + 검은 테두리)
      */
+    /** 글꼴 문자열의 px 에 지도 글자 배율을 곱한다. 예: 「크게」 _mf('bold 12px x') → 'bold 15px x' [연계] js/shared/ui/map_font.js */
+    function _mf(str) { return window.MapFont ? window.MapFont.font(str) : str; }
     function _favLocStyle(feature) {
         var name = feature.get('name') || '';
         return [
@@ -648,7 +661,7 @@
             new ol.style.Style({
                 text: new ol.style.Text({
                     text: '★',
-                    font: 'bold 22px "Pretendard", sans-serif',
+                    font: _mf('bold 22px "Pretendard", sans-serif'),
                     fill: new ol.style.Fill({ color: '#fcd34d' }),
                     stroke: new ol.style.Stroke({ color: '#000', width: 3 }),
                     offsetY: 2,
@@ -659,10 +672,10 @@
             new ol.style.Style({
                 text: new ol.style.Text({
                     text: name,
-                    font: 'bold 12px "Pretendard", sans-serif',
+                    font: _mf('bold 12px "Pretendard", sans-serif'),
                     fill: new ol.style.Fill({ color: '#FDD835' }),
                     stroke: new ol.style.Stroke({ color: '#000', width: 3 }),
-                    offsetY: -18,
+                    offsetY: -18 * _fs(),   // 별이 커지는 만큼 이름도 위로
                     textAlign: 'center'
                 })
             })

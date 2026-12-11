@@ -454,7 +454,13 @@ const info = (lv) => ({ wrnTp: 'V', wrnTpNm: '풍랑', wrnLvlNm: lv, tmFc: '2026
         const a3 = fs.readFileSync(path.join(CLJ, 'ocean-map', 'warnings', 'ocean_warn_active3.js'), 'utf8');
         ok('같은 규칙을 쓰는 곳: 관심해역 지도 · 해양종합정보 특보구역 지도(기본 1곳 · 특보 색칠 2곳)', /ZoneSplit\.mapLabel\(nm\)/.test(zsrc) && (oz.match(/ZoneSplit\.mapLabel\(name\)/g) || []).length === 1 && (a3.match(/ZoneSplit\.mapLabel\(name\)/g) || []).length === 2);
         ok('관심해역 지도: 먼바다 이름표가 겹칠 때 앞바다보다 먼저 남는다(zIndex 2 > 1) · 한 치수 작은 글자', /zIndex: far \? 2 : 1/.test(zsrc) && /far \? '10px' : '11px'/.test(zsrc));
-        ok('해양종합정보 지도: 먼바다 이름표는 가장 넓은 곳에 들어가면 그린다(farLabelFits → overflow) — 기본·특보 색칠 3곳', /function farLabelFits\(f, text, fontPx\)/.test(oz) && /overflow: far && farLabelFits\(feature, label, 10\)/.test(oz) && (a3.match(/OceanWarnZone\.farLabelFits\(feature, lbl2?, 10\)/g) || []).length === 2);
+        ok('해양종합정보 지도: 먼바다 이름표는 가장 넓은 곳에 들어가면 그린다(farLabelFits → overflow) — 기본·특보 색칠 3곳', /function farLabelFits\(f, text, fontPx\)/.test(oz) && /overflow: far && farLabelFits\(feature, label, 10\)/.test(oz) && /OceanWarnZone\.farLabelFits\(feature, lbl, 10\)/.test(a3) && /OceanWarnZone\.farLabelFits\(feature, lbl2, 11\)/.test(a3));   // 특보 안 걸린 구역 이름은 2026-12-11 부터 11(굵게) — 재는 크기도 11
+        // [2026-12-11 사용자 「묶음 1」 + 「확대 8단계가 좋겠어.」] 특보 ON 지도 — 특보구역명·경계선은 또렷하게, 연안바다·평수구역 이름은 뒤로 + 확대 8단계부터
+        ok('특보 ON 지도: 특보 안 걸린 구역 이름 = 진한 남색 굵게 11 + 흰 테두리 · 경계선 = 진한 회색 실선(옛 옅은 회색 글자는 없다)',
+            /font: _mf\('bold 11px "Pretendard", sans-serif'\),\s*fill: new ol\.style\.Fill\(\{ color: '#0b2545' \}\)/.test(a3) && /color: 'rgba\(51, 65, 85, 0\.85\)',\s*width: 1\.4\s*\}\)/.test(a3) && !/#cbd5e1/.test(a3));
+        ok('특보 ON 지도: 연안바다·평수구역 이름 = 작은 회색 글자, 확대 8단계 이상에서만(두 곳 모두 같은 조건) — 옛 흰 글자+검은 테두리는 없다',
+            /var SUB_LABEL_MIN_ZOOM = 8;/.test(a3) && /z >= SUB_LABEL_MIN_ZOOM/.test(a3) && (a3.match(/_subLabelShown\(\) [?&]/g) || []).length === 2
+            && (a3.match(/buildSubZoneTextStyle\(feature, SUB_LABEL_LOOK\)/g) || []).length === 2 && !/strokeColor: 'rgba\(0,0,0,0\.95\)'/.test(a3));
     }
 
     console.log('K. 새 구역 버튼·평균 자료 — 지금 특보구역 48곳이 네 표에 다 있고, 지도 이동 중심이 자기 경계 안이다(2026-12-05 회색 해제)');

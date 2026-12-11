@@ -77,6 +77,11 @@ const FontSizeManager = {
         // data 속성 추가 (디버깅용)
         document.documentElement.setAttribute('data-font-size', size);
 
+        // [2026-12-11] 지도 위에 직접 그리는 글자(말풍선·구역 이름 등)는 px 가 박혀 있어 위 font-size 를 따라오지 못한다.
+        //   「작게」를 1로 본 배율을 지도 쪽에 넘긴다(사용자 「2안이 좋겠어.」 — 지금 지도 글자 = 「작게」).
+        //   [연계] js/shared/ui/map_font.js MapFont.set → 'fontsizechange' 신호 → ocean-map 모듈이 다시 그린다
+        if (window.MapFont) window.MapFont.set(finalFontSize / baseFontSize);
+
         console.log(`[FontSize] 적용: ${size} (base: ${baseFontSize}px + offset: ${offset}px = ${finalFontSize}px)`);
     },
 

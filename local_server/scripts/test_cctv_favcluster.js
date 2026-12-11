@@ -49,7 +49,7 @@ async function check(name, fn) { try { await fn(); console.log('✅', name); pas
     // 지도에 올라간 CCTV 피처(묶음 포함)를 읽는다
     const shown = () => page.evaluate(() => {
       const out = [];
-      window.getOceanMap().getLayers().forEach(l => { if (l.getSource && l.getSource() && l.getSource().getFeatures && l.getVisible()) l.getSource().getFeatures().forEach(f => { if (f.get('cctvGroup') || (f.get('cctvId') != null && f.get('providerKey'))) out.push({ g: f.get('cctvGroup') ? f.get('cctvGroup').length : 0, fav: !!f.get('isFav'), id: f.get('cctvId'), pk: f.get('providerKey') }); }); });
+      window.getOceanMap().getLayers().forEach(l => { if (l.getSource && l.getSource() && l.getSource().getFeatures && l.getVisible()) l.getSource().getFeatures().forEach(f => { if (f.get('cctvGroup') || (f.get('cctvId') != null && f.get('providerKey'))) out.push({ g: f.get('cctvGroup') ? f.get('cctvGroup').length : 0, gFav: !!f.get('gFav'), gHasFav: (f.get('cctvGroup') || []).some(x => x.get('isFav')), fav: !!f.get('isFav'), id: f.get('cctvId'), pk: f.get('providerKey') }); }); });
       return out;
     });
     const setView = (zoom) => page.evaluate((z) => { const m = window.getOceanMap(), v = m.getView(); v.setCenter(ol.proj.fromLonLat([126.5, 36.5])); v.setZoom(z); }, zoom);
@@ -61,20 +61,27 @@ async function check(name, fn) { try { await fn(); console.log('✅', name); pas
       const s = await shown(); assert.ok(s.some(x => x.g >= 2), '묶음이 없다 ' + s.length);
     });
     let target;
-    await check('② ★ 한 CCTV 는 3곳을 넘어도 되고, 멀리서도 묶이지 않고 하나씩 보인다', async () => {
+    // [2026-12-11 사용자 「묶어」] ★ 는 일반 묶음에는 들지 않고 언제나 보이되, ★ 끼리 말풍선이 겹칠 만큼 가까우면 ★ 묶음(노란 글자)으로 묶인다
+    await check('② ★ 한 CCTV 는 3곳을 넘어도 되고, 멀리서도 일반 묶음에 들지 않고 보인다 — 가까운 ★ 끼리는 ★ 묶음, 최대 확대에서는 하나씩', async () => {
       const ids = await page.evaluate(() => { const P = window.CCTV_PROVIDERS, out = []; Object.keys(P).forEach(k => P[k].items.slice(0, 2).forEach(it => out.length < 5 && out.push({ k, it }))); return out.map(o => ({ cctvId: o.it.cctvId, name: o.it.name, providerKey: o.k })); });
       for (const o of ids) {
         const ok = await page.evaluate((o) => window.oceanFav.cctvAdd({ id: o.cctvId, cctvId: o.cctvId, name: o.name, providerKey: o.providerKey }).ok, o);
         assert.ok(ok, '추가 실패 ' + o.cctvId);
       }
       target = ids; await page.waitForTimeout(500);
-      const s = await shown(), favs = s.filter(x => x.fav && !x.g);
-      assert.equal(favs.length, ids.length, '★ ' + ids.length + '곳이 하나씩 보여야 한다: ' + JSON.stringify(favs));
+      const s = await shown(), favN = s.reduce((n, x) => n + (x.gFav ? x.g : (x.fav && !x.g ? 1 : 0)), 0);
+      assert.equal(favN, ids.length, '★ ' + ids.length + '곳이 다 보여야 한다(하나짜리 + ★ 묶음 안): ' + JSON.stringify(s.filter(x => x.fav || x.gFav)));
+      assert.ok(s.some(x => x.gFav && x.g >= 2), '같은 기관의 가까운 ★ 둘은 ★ 묶음이어야 한다(확대 7)');
+      assert.ok(!s.some(x => x.g && !x.gFav && x.gHasFav), '일반 묶음 안에 ★ 가 들어 있다');
+      await setView(15); await page.waitForTimeout(600);
+      const near = await shown();
+      assert.ok(!near.some(x => x.gFav) && near.filter(x => x.fav && !x.g).length === ids.length, '최대 확대에서는 ★ 가 하나씩: ' + JSON.stringify(near.filter(x => x.fav || x.gFav)));
+      await setView(7); await page.waitForTimeout(600);
     });
     await check('③ 「즐겨찾기만 보기」를 켜면 ★ 만 남고 묶음은 없다', async () => {
       const r = await page.evaluate(() => window.CctvFavOnly.setFavOnly(true)); assert.equal(r, true);
       await page.waitForTimeout(300); const s = await shown();
-      assert.equal(s.length, target.length); assert.ok(s.every(x => x.fav && !x.g), JSON.stringify(s));
+      assert.equal(s.reduce((n, x) => n + (x.g || 1), 0), target.length); assert.ok(s.every(x => x.g ? x.gFav : x.fav), JSON.stringify(s));
       await page.evaluate(() => window.CctvFavOnly.setFavOnly(false)); await page.waitForTimeout(300);
     });
     await check('④ 마지막 ★ 을 지우면 「즐겨찾기만 보기」는 저절로 꺼지고 전체가 다시 보인다', async () => {

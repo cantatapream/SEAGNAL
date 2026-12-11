@@ -460,7 +460,7 @@
                 return new ol.style.Style({
                     text: new ol.style.Text({
                         text: feature.get('label'),
-                        font: '11px sans-serif',
+                        font: window.MapFont ? window.MapFont.font('11px sans-serif') : '11px sans-serif',   // 설정 「글자 크기」(js/shared/ui/map_font.js)
                         fill: new ol.style.Fill({ color: 'rgba(255,255,255,0.55)' }),
                         // 검은 외곽선을 두텁게 깔아서 어떤 베이스맵 위에서도 가독성 확보
                         stroke: new ol.style.Stroke({ color: 'rgba(0,0,0,0.55)', width: 2 })
@@ -1483,8 +1483,8 @@
                             }),
                             text: new ol.style.Text({
                                 text: label,
-                                offsetY: -22,
-                                font: 'bold 12px sans-serif',
+                                offsetY: -22 * (window.MapFont ? window.MapFont.scale() : 1),
+                                font: window.MapFont ? window.MapFont.font('bold 12px sans-serif') : 'bold 12px sans-serif',   // 설정 「글자 크기」 — 마커를 만들 때의 크기
                                 fill: new ol.style.Fill({ color: '#ffffff' }),
                                 backgroundFill: new ol.style.Fill({ color: 'rgba(255,68,68,0.85)' }),
                                 padding: [2, 6, 2, 6],
@@ -1557,9 +1557,10 @@
             + '<div style="position:absolute; top:30%; left:30%; width:40%; height:40%;'
             +   ' background:#007bff; border-radius:50%;"></div>'
             // 6) "내 위치" 라벨 (상단에 말풍선처럼)
-            + '<div style="position:absolute; top:-26px; left:50%;'
+            //    글자·높이는 설정 「글자 크기」를 따른다(--map-font-scale — js/shared/ui/map_font.js)
+            + '<div style="position:absolute; top:calc(-26px * var(--map-font-scale, 1)); left:50%;'
             +   ' transform:translateX(-50%); background:rgba(10,25,41,0.85);'
-            +   ' color:#fff; padding:3px 8px; border-radius:5px; font-size:11px;'
+            +   ' color:#fff; padding:3px 8px; border-radius:5px; font-size:calc(11px * var(--map-font-scale, 1));'
             +   ' white-space:nowrap; font-weight:600;'
             +   ' border:1px solid rgba(255,255,255,0.2);'
             +   ' box-shadow:0 2px 8px rgba(0,0,0,0.4);">내 위치</div>';

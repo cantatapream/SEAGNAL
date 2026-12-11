@@ -525,6 +525,11 @@
         };
         _bindRoomEvents(st);
 
+        // 머리줄을 관리자 탭 줄 바로 아래에 붙인다(사용자 2026-12-11 「위에 탭들 사이에 공간이 뜨는데 빈공간이 생기지 않도록 붙여줘.」).
+        //   머리줄은 sticky top:0 인데, 스크롤 칸(.unified-admin-body)에 위 여백(1~1.5rem)이 있어 그 여백만큼 떠서 멈췄고
+        //   그 틈으로 지나가는 말풍선이 보였다. 여백 크기는 화면 모드마다 다르므로 그때 값을 재서 그만큼 위로 올린다.
+        try { root.querySelector('.ac-head').style.top = (-parseFloat(getComputedStyle(_scroller(root)).paddingTop) || 0) + 'px'; } catch (e) { /* 못 재면 종전처럼 top:0 */ }
+
         // 휴대폰 뒤로가기 → 목록으로. 대화방이 이미 사라졌으면(관리자 창을 닫는 등) 이 뒤로가기를 다음 창에 넘긴다.
         if (window.PopupStack) {
             window.PopupStack.remove(ROOM_BACK_ID);

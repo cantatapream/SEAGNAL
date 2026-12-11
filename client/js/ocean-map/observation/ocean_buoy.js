@@ -197,6 +197,11 @@ if (window.__SEAGNAL_PAGE === 'index2') {
     // 스타일 함수 (단일 피처용 — 클러스터 스타일 제거됨)
     // ========================================================================
 
+    /** 지도 글자 배율(설정 「글자 크기」). 예: 「크게」 → 1.25. [연계] js/shared/ui/map_font.js */
+    function _fs() { return window.MapFont ? window.MapFont.scale() : 1; }
+    /** 글꼴 문자열의 px 에 그 배율을 곱한다. 예: 「크게」 _mf('bold 12px x') → 'bold 15px x' */
+    function _mf(str) { return window.MapFont ? window.MapFont.font(str) : str; }
+
     function getBuoyStyle(feature, zoom) {
         var scale = zoom >= 10 ? 0.525 : zoom >= 8 ? 0.45 : 0.375;
         var name = feature.get('buoyName');
@@ -221,10 +226,10 @@ if (window.__SEAGNAL_PAGE === 'index2') {
             styles.push(new ol.style.Style({
                 text: new ol.style.Text({
                     text: name,
-                    font: 'bold ' + fontSize + ' "Pretendard", sans-serif',
+                    font: _mf('bold ' + fontSize + ' "Pretendard", sans-serif'),
                     fill: new ol.style.Fill({ color: '#FDD835' }),
                     stroke: new ol.style.Stroke({ color: '#000', width: 3 }),
-                    offsetY: -36,
+                    offsetY: -36 - 6.5 * (_fs() - 1),   // 글자가 커진 만큼(절반 높이) 위로 — 아이콘을 덮지 않게
                     textAlign: 'center'
                 })
             }));
@@ -255,10 +260,10 @@ if (window.__SEAGNAL_PAGE === 'index2') {
             styles.push(new ol.style.Style({
                 text: new ol.style.Text({
                     text: name,
-                    font: 'bold ' + fontSize + ' "Pretendard", sans-serif',
+                    font: _mf('bold ' + fontSize + ' "Pretendard", sans-serif'),
                     fill: new ol.style.Fill({ color: '#1a237e' }),
                     stroke: new ol.style.Stroke({ color: '#fff', width: 3 }),
-                    offsetY: -16,
+                    offsetY: -16 - 5.5 * (_fs() - 1),   // 글자가 커진 만큼(절반 높이) 위로 — 점을 덮지 않게
                     textAlign: 'center'
                 })
             }));
@@ -432,7 +437,7 @@ if (window.__SEAGNAL_PAGE === 'index2') {
             //    같은 줌에서 팬해도 각 마커가 항상 같은 칸에 속한다. → 선택
             //    결과가 안정적이라 마커가 들락날락하지 않는다.
             var buckets = {};   // key "ix:iy" → [{feature, type}, ...]
-            var cellMeters = params.cellPx * resolution;
+            var cellMeters = params.cellPx * resolution * _fs();   // 이름 글자가 커지면 칸도 같이 넓혀 이름끼리 겹치지 않게(2026-12-11 글자 크기 설정)
             for (var j = 0; j < pool.length; j++) {
                 var item = pool[j];
                 var ix = Math.floor(item.coord[0] / cellMeters);
@@ -571,6 +576,8 @@ if (window.__SEAGNAL_PAGE === 'index2') {
         },
         refresh: _scheduleSample
     };
+    // 설정 「글자 크기」가 바뀌면 이름을 새 크기로 다시 그리고 다시 솎아낸다. [연계] js/shared/ui/map_font.js 'fontsizechange'
+    window.addEventListener('fontsizechange', function () { if (_layer) _layer.changed(); _scheduleSample(); });
 
     // ========================================================================
     // 초기화 (ocean_map.js의 buildMap에서 호출)
