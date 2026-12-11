@@ -19,6 +19,7 @@
  *  - 마크업   : 없음 — 이 파일이 덮개를 통째로 만들어 body 에 붙인다
  *  - 호출처   : js/forecast/alerts/render.js 의 「해역별 특보현황」 ⚙(관심해역 안 골랐을 때만 보임 —
  *               window.openZoneSetup(끝났을때호출할함수), 2026-10-17)
+ *               js/onboarding/tutorial_zone.js 의 첫 실행 튜토리얼(window.ZoneSetupApi — 저장 규칙·구역 목록·푸시 대상만 빌려 쓴다, 2026-12-11)
  *
  * [로드 순서] index2.html 맨 끝(누를 때만 열리므로 앞 스크립트가 모두 올라온 뒤면 된다)
  *
@@ -713,4 +714,46 @@
 
     window.openZoneSetup = open;
     window.askInterestPush = askInterestPush;
+
+    /** 앱이 아는 모든 구역 이름(네 바다를 합친 것). 예: ['울산앞바다', '경북남부앞바다', …]  @returns {Array<string>}  [연계] → _zonesOf · config.js SEA_REGIONS */
+    function _allZones() {
+        if (typeof SEA_REGIONS === 'undefined') return [];
+        var out = [];
+        Object.keys(SEA_REGIONS).forEach(function (m) { _zonesOf(m).forEach(function (z) { out.push(z); }); });
+        return out;
+    }
+
+    /**
+     * 첫 실행 튜토리얼이 자기 지도에서 고른 구역을 **이 파일의 저장 규칙 그대로** 저장하도록 내주는 손잡이.
+     * 예: window.ZoneSetupApi.saveZones(['경남서부남해앞바다','남해동부안쪽먼바다']) → true(저장함) / 빈 배열이면 false(아무것도 안 바꿈)
+     * [연계] ← onboarding/tutorial_zone.js (관심해역 단계의 [이대로 저장] · 「알림도 관심해역만 받기」)
+     *        → _save(고른 구역만 켜고 부모도 켠 뒤 화면 다시 그리기) · _pushOn · _pushTarget · _setPushInterest
+     * [왜] 저장·푸시 대상 바꾸기를 튜토리얼에 다시 쓰지 않고 검토를 거친 이 코드 한 곳만 쓰게 하려고(2026-12-11).
+     */
+    window.ZoneSetupApi = {
+        saveZones: function (names) {
+            // 앱의 구역 목록에 있는 이름만 받는다. 모르는 이름만 들어오면 저장하지 않는다 —
+            //   _save 는 「고른 것만 켜고 나머지는 끈다」라서, 목록에 없는 이름 하나만 넘어오면 모든 구역이 꺼진다
+            //   (지도 자료에는 아직 앱에 없는 새 구역 「제주도남서쪽·남동쪽바깥먼바다」가 이미 들어 있다 — 2026-12-11 실측).
+            var known = {};
+            _allZones().forEach(function (z) { known[z] = true; });
+            var good = (names || []).filter(function (n) { return known[n]; });
+            if (!good.length) return false;
+            _picked = {};
+            good.forEach(function (n) { _picked[n] = true; });
+            var ok = _save();
+            _picked = {};
+            return ok;
+        },
+        /** 앱이 아는 모든 구역 이름(47곳 — config.js). 예: ['울산앞바다', …]  [연계] ← tutorial_zone.js(지도에 이 구역만 그린다) */
+        allZones: _allZones,
+        /** 지금 켜져 있는 관심해역 이름들. 예: 처음 쓰는 사람 → 전부(47곳)  [연계] ← tutorial_zone.js(저장하면 무엇이 바뀌는지 알려 준다) */
+        currentZones: function () {
+            if (typeof UserSettings === 'undefined') return [];
+            return _allZones().filter(function (z) { try { return UserSettings.isVisible(z); } catch (e) { return false; } });
+        },
+        pushOn: _pushOn,
+        pushTarget: _pushTarget,
+        setPushInterest: _setPushInterest
+    };
 })();

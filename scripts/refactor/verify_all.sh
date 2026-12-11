@@ -116,7 +116,7 @@ node scripts/refactor/gen_architecture.js --check || fail "V3-b 설계도면(ARC
 #   ★「게이트와 raw 쓰기를 겹치지 않는다」와 같은 병이다 — 겹치지 말아야 하는 것은 raw 만이 아니라
 #     **게이트가 읽는 모든 파일**이다(→ `_LESSONS.md` L-382 갈래⑧).
 echo; echo "── V5 테스트 스위트 ──"
-SUITES=(test_child_relevance test_child_unknown_gate test_child_confirm test_ef_exact_refine
+SUITES=(test_tutorial test_child_relevance test_child_unknown_gate test_child_confirm test_ef_exact_refine
   test_unverified_leak test_split_law_ask test_section_name_kinds test_ref_tier_route
         test_cancel_verdict_room test_push_pagination test_push_history_fail test_bulletin_cancel_scanner
         test_parent_release_debounce test_zone_split test_regional_marine_parse test_week_sea_parse
