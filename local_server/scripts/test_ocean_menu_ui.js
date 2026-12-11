@@ -102,6 +102,10 @@ async function check(name, fn) { try { await fn(); console.log('✅', name); pas
     await check('② 「해양종합정보」 탭을 10번 눌러도 꺼지지 않는다(예전의 켜고 끄는 누름 장치는 없앴다)', async () => {
       await tapOcean(10); await wait(500); const s = await S();
       assert.equal(s.mode, true); assert.equal(s.menuBtn, true);
+      // 2026-12-11: 5초 안 10번은 이제 「첫 실행 튜토리얼」 시험용 숨은 진입이다(onboarding/tutorial_core.js).
+      // 메뉴 화면은 그대로이고 그 위에 튜토리얼만 뜬다 — 뒤 문항을 가리지 않게 여기서 닫는다.
+      const tut = await page.evaluate(() => { const T = window.SeagnalTutorial; const on = !!(T && T.isActive()); if (on) T.stop(); return on; });
+      assert.equal(tut, true, '10번 누르면 튜토리얼이 열린다(시험용 숨은 진입)');
     });
     await check('[2026-11-23] 위쪽 버튼 한 줄(기본맵→내 위치→안내 · 「진북 정렬」 버튼은 없고 늘 진북 고정) · 넓은 [전체 메뉴](글자 크게 설정에도 같은 크기) · 사이드바 폭 60% · 이름 한 줄', async () => {
       const m = () => page.evaluate(() => {

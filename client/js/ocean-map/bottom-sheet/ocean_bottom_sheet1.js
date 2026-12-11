@@ -489,6 +489,7 @@
 
         // [zone-forecasts 정확한 max 비동기 조회 — 캐시 X, 매 시트 오픈마다 호출]
         // AbortController 로 닫힐 때 취소 → 닫힌 시트의 setMaxHours 자동 onRelease 폭주 방지.
+        if (OS.demo) return;   // [첫 실행 튜토리얼] 예시 값 보기 중에는 서버에 묻지 않는다(5.js OS.renderDemo)
         var ac = (typeof AbortController === 'function') ? new AbortController() : null;
         OS.state._zoneFetchAbort = ac;
         var fetchOpts = ac ? { signal: ac.signal } : {};

@@ -1,0 +1,466 @@
+/**
+ * ============================================================================
+ * 파일명: client/js/onboarding/tutorial_zone.js
+ * 역할  : 첫 실행 튜토리얼의 앞부분 — 환영 · 이어서 하기 · 글자 크기 고르기 · 「관심해역」을 지도에서
+ *         가까운 바다부터 먼바다까지 4단계로 골라 저장하는 화면. 지도는 단계마다 축척이 고정돼 있고
+ *         (확대·축소 없음), 앞 단계에서 고른 구역은 「✓」로 잠겨 다시 고를 수 없다.
+ * ----------------------------------------------------------------------------
+ * [사용자 확정 2026-12-11 — 원문] (전체는 tutorial.design.md §1.2·§1.3·§1.6)
+ *  「통영을 검색하거나 내 위치로 찾았을 때 내 위치 주변으로 지도가 이동하고 … 확대한 지도에서 한번 활동구역 선택 … 확대 축소 없이.
+ *    그리고 지도 는 충분히 크게 … 좀 더 지도를 축소해서 멀리보이게(이미 선택한 해역에 대해서는 또 선택되지 않도록 미리 선택한 표시 필요)」
+ *  「3단계 먼바다에서 혹시 더 멀리나가냐고 물어보고 … 4단계까지 말이야.」
+ *  「관심해역 3곳을 저장했어요 이 전에 최종 선택한 해역이 모두 표현된 지도가 나와야 할 것 같아.」
+ *  「기존사용자에게는 처음오셧나요보다 제대로 사용 중이신가요 ? 처럼」「이어서할 때 이전까지 어디까지 진행했었다라고」
+ *  「처음 화면 시작할 때 처음 오셨나요 할 때 글짜크기 설정부터 해주는게 좋을 것 같아.」「이전으로 돌아가도록 하자.」
+ * ----------------------------------------------------------------------------
+ * [연계]
+ *  - 사용하는 파일 : onboarding/tutorial_core.js(window.SeagnalTutorial.add), onboarding/zone_setup.js(window.ZoneSetupApi — 저장 규칙·푸시 대상),
+ *                    core/app_init.js(FontSizeManager), core/zone_split.js(ZoneSplit.mapLabel — 지도 이름표),
+ *                    ocean-map/warnings/ocean_warn_zone.js(OceanWarnZone.normalizeZoneName), ocean-map/map/ocean_map.js(oceanCreateKhoaLayer — 배경 지도),
+ *                    core/capacitor-plugins.js(getCurrentPositionViaCapacitor — 내 위치)
+ *  - 서버 API      : GET /api/search-place?q=(이름 → 좌표, routes/tide.js) · GET /api/warn-zones(구역 경계, routes/weather.js)
+ *  - 마크업        : 없음(튜토리얼 덮개 안에 직접 그린다)
+ *  - 나를 쓰는 곳  : tutorial_core.js 가 등록된 단계를 순서대로 보여 준다
+ * [로드 순서] onboarding/tutorial_core.js 다음 · onboarding/tutorial_steps.js 이전 — 순서 변경 금지(단계 순서가 곧 로드 순서)
+ * ============================================================================
+ */
+(function () {
+    'use strict';
+    var T = window.SeagnalTutorial;
+    if (!T) return;
+
+    // 단계별 지도 — 축척(zoom)과 이름. 고른 곳을 기준으로 바다 쪽으로 조금 밀어서 보여 준다.
+    var STAGES = [
+        { id: 'zone-1', tab: '1 가까이', zoom: 9.3, title: '주변, 주로 나가는 구역을 누르세요' },
+        { id: 'zone-2', tab: '2 조금 멀리', zoom: 8.2, title: '조금 더 멀리, 나가는 구역이 있나요?' },
+        { id: 'zone-3', tab: '3 먼바다', zoom: 7.2, title: '먼바다까지 나가시면 눌러 주세요' },
+        { id: 'zone-4', tab: '4 더 먼바다', zoom: 6.3, title: '더 먼 바다, 나가는 구역을 누르세요' }
+    ];
+
+    var _geo = null;          // /api/warn-zones 응답(한 번만 받는다)
+    var _map = null;          // 지금 떠 있는 지도
+    var _picked = {};         // { 구역 이름: 고른 단계 번호(0~3) }
+
+    /** HTML 에 넣을 글을 안전하게 바꾼다. 예: esc('<b>') → '&lt;b&gt;'  [연계] ← 이 파일의 그리기 함수들 */
+    function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]; }); }
+
+    /** 지도 자료의 구역 이름을 앱 이름으로 맞춘다. 예: '동해남부 남쪽 안쪽먼바다' → '동해남부남쪽안쪽먼바다'  [연계] → OceanWarnZone.normalizeZoneName */
+    function appName(name) {
+        if (window.OceanWarnZone && typeof window.OceanWarnZone.normalizeZoneName === 'function') return window.OceanWarnZone.normalizeZoneName(name);
+        return String(name || '').replace(/\s+/g, '').replace(/\./g, '·');
+    }
+
+    /** 화면에 보일 구역 이름. 예: '전남광주…' 표기 규칙을 따른다  [연계] → core/zone_split.js displayName */
+    function showName(n) { return (window.ZoneSplit && window.ZoneSplit.displayName) ? window.ZoneSplit.displayName(n) : n; }
+
+    /**
+     * 특보구역 경계를 한 번만 받아 둔다.
+     * @returns {Promise<Object|null>} GeoJSON(못 받으면 null)
+     * [연계] → GET /api/warn-zones (해양종합정보 지도와 같은 자료)
+     */
+    function loadZones() {
+        if (_geo) return Promise.resolve(_geo);
+        return fetch('/api/warn-zones').then(function (r) { return r.ok ? r.json() : null; })
+            .then(function (j) { _geo = j; return j; }).catch(function () { return null; });
+    }
+
+    /** 고른 구역 이름들(고른 순서 = 가까운 단계부터).  [연계] ← 칩 · 저장 */
+    function pickedNames() {
+        return Object.keys(_picked).sort(function (a, b) { return _picked[a] - _picked[b]; });
+    }
+
+    /** 떠 있는 지도를 치운다.  [연계] ← 각 단계의 leave */
+    function killMap() { if (_map) { try { _map.setTarget(null); } catch (e) { /* 이미 떼어졌다 */ } _map = null; } }
+
+    /**
+     * 구역 지도를 만든다. 손가락으로 밀거나 확대할 수 없고(고정), 구역을 누르면 onTap 으로 알려 준다.
+     * 예: makeMap(box, { stage:1, center:[128.43,34.83], zoom:8.2 }) → 2단계 지도(1단계에서 고른 곳은 ✓ 잠금)
+     * @param {HTMLElement} box - 지도를 넣을 칸(높이는 px 로 못박혀 있어야 한다 — flex 로 늘리면 터치가 안 먹는다, onboarding/README.md §5)
+     * @param {Object} o - { stage:단계 번호(-1 이면 「전부 보기」— 누를 수 없음), center:[경도,위도], zoom, onChange:함수 }
+     * @returns {Promise<void>}
+     * [연계] ← zone-1~4 · zone-all 단계 / → loadZones · window.oceanCreateKhoaLayer
+     */
+    function makeMap(box, o) {
+        return loadZones().then(function (geo) {
+            if (!geo || typeof ol === 'undefined') {
+                box.innerHTML = '<div style="padding:24px;text-align:center;color:#94a3b8;font-size:.85rem;line-height:1.6">지도를 불러오지 못했습니다.<br>앱 설정 › 관심해역에서 고를 수 있습니다.</div>';
+                return;
+            }
+            // 앱의 구역 목록에 있는 구역만 그린다(zone_setup.js 의 지도와 같은 규칙) — 지도 자료에만 있는 구역을 고르면 저장할 자리가 없다
+            var known = {};
+            ((window.ZoneSetupApi && window.ZoneSetupApi.allZones()) || []).forEach(function (z) { known[z] = true; });
+            var feats = new ol.format.GeoJSON().readFeatures(geo, { dataProjection: 'EPSG:4326', featureProjection: 'EPSG:3857' })
+                .filter(function (f) { return known[appName(f.get('name'))]; });
+            var src = new ol.source.Vector({ features: feats });
+            var layer = new ol.layer.Vector({
+                source: src, declutter: true,
+                style: function (f) {
+                    var nm = appName(f.get('name')), st = _picked[nm];
+                    var mine = st === o.stage, locked = st != null && !mine, all = o.stage < 0 && st != null;
+                    var on = mine || all;
+                    var label = (window.ZoneSplit && window.ZoneSplit.mapLabel) ? window.ZoneSplit.mapLabel(nm) : nm;
+                    return new ol.style.Style({
+                        fill: new ol.style.Fill({ color: on ? 'rgba(68,138,255,.45)' : (locked ? 'rgba(100,116,139,.45)' : 'rgba(13,24,48,.08)') }),
+                        stroke: new ol.style.Stroke({ color: on ? '#2563eb' : 'rgba(13,24,48,.55)', width: on ? 2.5 : 1.2 }),
+                        text: new ol.style.Text({
+                            text: (on || locked ? '✓ ' : '') + label, overflow: true,
+                            font: '700 11px "Noto Sans KR",sans-serif',
+                            fill: new ol.style.Fill({ color: on ? '#fff' : (locked ? '#f1f5f9' : '#0f172a') }),
+                            stroke: new ol.style.Stroke({ color: on || locked ? 'rgba(6,11,24,.85)' : 'rgba(255,255,255,.9)', width: 3 })
+                        }),
+                        zIndex: on ? 3 : (/먼바다/.test(nm) ? 2 : 1)
+                    });
+                }
+            });
+            var base = (typeof window.oceanCreateKhoaLayer === 'function') ? window.oceanCreateKhoaLayer('BASEMAP_RLTM3857') : new ol.layer.Tile({ source: new ol.source.OSM() });
+            base.setVisible(true);
+            killMap();
+            _map = new ol.Map({
+                target: box, layers: [base, layer], interactions: [],     // 밀기·확대 없음(사용자: 「확대 축소 없이」)
+                controls: ol.control.defaults.defaults({ attribution: false, zoom: false, rotate: false }),
+                view: new ol.View({ center: ol.proj.fromLonLat(o.center), zoom: o.zoom || 8 })
+            });
+            _map.updateSize();
+            window.__sgtZoneMap = _map;      // 시험용 손잡이
+            if (o.stage < 0) {
+                var ext = ol.extent.createEmpty();
+                feats.forEach(function (f) { if (_picked[appName(f.get('name'))] != null) ol.extent.extend(ext, f.getGeometry().getExtent()); });
+                if (!ol.extent.isEmpty(ext)) _map.getView().fit(ext, { size: _map.getSize(), padding: [28, 28, 28, 28] });
+                return;
+            }
+            // 고른 곳에 점 하나(여기가 내가 찾은 곳)
+            var pin = new ol.Feature(new ol.geom.Point(ol.proj.fromLonLat(o.place)));
+            _map.addLayer(new ol.layer.Vector({
+                source: new ol.source.Vector({ features: [pin] }), zIndex: 10,
+                style: new ol.style.Style({ image: new ol.style.Circle({ radius: 6, fill: new ol.style.Fill({ color: '#fbbf24' }), stroke: new ol.style.Stroke({ color: '#0f172a', width: 2 }) }) })
+            }));
+            _map.on('singleclick', function (evt) {
+                var hit = null;
+                _map.forEachFeatureAtPixel(evt.pixel, function (f) { hit = f; return true; }, { layerFilter: function (l) { return l === layer; } });
+                if (!hit) return;
+                var nm = appName(hit.get('name'));
+                if (_picked[nm] != null && _picked[nm] !== o.stage) return;      // 앞 단계에서 고른 곳 — 잠금([이전]으로 돌아가 뺀다)
+                if (_picked[nm] === o.stage) delete _picked[nm]; else _picked[nm] = o.stage;
+                layer.changed();
+                if (o.onChange) o.onChange();
+            });
+        });
+    }
+
+    /**
+     * 고른 곳에서 바다 쪽으로 조금 민 지도 중심을 구한다(항구는 화면 위쪽, 바다가 넓게 보이도록).
+     * 예: 통영(128.43,34.83) 3단계 → 남쪽으로 조금 내려간 좌표
+     * @param {Array<number>} place - [경도, 위도]
+     * @param {number} zoom - 그 단계의 축척
+     * @returns {Array<number>} [경도, 위도]
+     * [연계] ← zone-1~4 단계
+     */
+    function seaCenter(place, zoom) {
+        if (!_geo || !_geo.features) return place;
+        var sx = 0, sy = 0, n = 0, reach = 360 / Math.pow(2, zoom) * 1.6;      // 그 축척에서 화면에 들어오는 대략의 범위(도)
+        _geo.features.forEach(function (f) {
+            var g = f.geometry; if (!g) return;
+            var polys = g.type === 'MultiPolygon' ? g.coordinates : [g.coordinates];
+            polys.forEach(function (p) {
+                (p[0] || []).forEach(function (c) {
+                    if (Math.abs(c[0] - place[0]) < reach && Math.abs(c[1] - place[1]) < reach) { sx += c[0]; sy += c[1]; n++; }
+                });
+            });
+        });
+        if (!n) return place;
+        var k = 0.35;       // 바다 쪽으로 35% 만 민다 — 고른 곳이 화면 밖으로 나가지 않게
+        return [place[0] + (sx / n - place[0]) * k, place[1] + (sy / n - place[1]) * k];
+    }
+
+    /**
+     * 저장하면 지금 설정이 어떻게 바뀌는지 한 줄로 알려 준다 — 관심해역을 이미 골라 둔 사람이 연습 삼아 한 곳만 눌렀다가
+     * 전에 골라 둔 것이 사라지는 일을 막으려고. 처음 쓰는 사람(전부 켜진 상태)에게는 「이 구역만 봅니다」라고만 한다.
+     * 예: 5곳을 켜 둔 사람이 2곳을 고름 → '지금 켜 둔 관심해역 5곳이 이 2곳으로 바뀝니다 …'
+     * @param {number} n - 이번에 고른 구역 수 @returns {string} HTML(고른 것이 없으면 '')
+     * [연계] ← zone-all / → zone_setup.js ZoneSetupApi.currentZones·allZones
+     */
+    function changeNote(n) {
+        var A = window.ZoneSetupApi;
+        if (!n || !A || !A.currentZones) return '';
+        var cur = A.currentZones().length, all = A.allZones().length;
+        var custom = cur > 0 && cur < all;
+        return '<div style="font-size:.8rem;line-height:1.55;border-radius:10px;padding:9px 11px;margin-bottom:10px;' +
+            (custom ? 'background:rgba(251,191,36,.14);color:#fde68a;border:1px solid rgba(251,191,36,.4)' : 'background:rgba(255,255,255,.06);color:#cbd5e1') + '">' +
+            (custom ? '<b>지금 켜 둔 관심해역 ' + cur + '곳이 이 ' + n + '곳으로 바뀝니다.</b> 전에 골라 둔 구역은 꺼집니다. ' : '저장하면 첫 화면에서 이 ' + n + '곳만 봅니다. ') +
+            '특보 알림을 「관심 해역」만 받도록 해 두었다면 알림도 이 구역 기준이 됩니다.</div>';
+    }
+
+    /** 고른 구역을 칩으로. 예: [경남서부남해앞바다][남해동부안쪽먼바다]  [연계] ← 지도 단계 · 저장 화면 */
+    function chipsHtml(color) {
+        var names = pickedNames();
+        if (!names.length) return '<span style="font-size:.8rem;color:#94a3b8">아직 고른 구역이 없어요</span>';
+        return names.map(function (n) {
+            return '<span style="font-size:.8rem;font-weight:700;padding:5px 9px;border-radius:8px;' + (color || 'color:#bfdbfe;background:rgba(68,138,255,.18)') + '">' + esc(showName(n)) + '</span>';
+        }).join('');
+    }
+
+    /**
+     * 지도 단계 하나를 그린다(머리 탭 · 제목 · 지도 · 고른 구역 · [이전][다음]).
+     * @param {number} k - 단계 번호 0~3
+     * @returns {Object} 튜토리얼 단계
+     * [연계] → makeMap · seaCenter / ← T.add
+     */
+    function stageStep(k) {
+        var S = STAGES[k];
+        return {
+            id: S.id, group: 'zone', full: true, title: S.title,
+            enter: function (ctx) {
+                var p = ctx.data.place || ctx.recall('place');
+                if (!p) { ctx.goto('zone-find'); return Promise.reject(new Error('고른 곳이 없어 찾기 화면으로')); }
+                ctx.data.place = p;
+                return loadZones();
+            },
+            leave: killMap,
+            render: function (root, ctx) {
+                var p = ctx.data.place, mapH = Math.max(240, Math.round(window.innerHeight * 0.54));
+                root.innerHTML =
+                    '<div style="display:flex;gap:6px;margin-bottom:10px">' + STAGES.map(function (s, i) {
+                        return '<span style="flex:1;text-align:center;font-size:.72rem;font-weight:700;padding:6px 2px;border-radius:8px;' +
+                            (i === k ? 'background:#fbbf24;color:#0f172a' : 'background:rgba(255,255,255,.08);color:#94a3b8') + '">' + s.tab + '</span>';
+                    }).join('') + '</div>' +
+                    '<h1 style="margin:0 0 4px;font-size:1.15rem;line-height:1.35;font-weight:800;color:#fff">' + esc(p.name) + ' ' + S.title + '</h1>' +
+                    '<p style="margin:0 0 8px;font-size:.8rem;color:#94a3b8;line-height:1.5">누르면 파랗게 칠해져요. 다시 누르면 빠져요.' + (k ? ' 회색 ✓는 앞에서 고른 구역이에요.' : '') + ' 없으면 그냥 넘어가세요.</p>' +
+                    '<div id="sgt-zone-map" style="flex:0 0 auto;height:' + mapH + 'px;border-radius:14px;overflow:hidden;background:#dbeafe"></div>' +
+                    '<div id="sgt-zone-chips" style="display:flex;flex-wrap:wrap;gap:6px;margin:10px 0"></div>' +
+                    '<div id="sgt-zone-ask" style="display:none;background:#1c2338;border:1px solid rgba(255,255,255,.14);border-radius:14px;padding:12px;margin-bottom:10px">' +
+                    '<div style="font-size:.95rem;font-weight:800;color:#fff;margin-bottom:8px">이보다 더 멀리도 나가세요?</div>' +
+                    '<div style="display:flex;gap:8px"><button class="sgt-big ghost" data-a="no" style="flex:1">아니요, 여기까지</button><button class="sgt-big" data-a="far" style="flex:1">네, 더 멀리</button></div></div>' +
+                    '<div id="sgt-zone-btns" style="display:flex;gap:8px;margin-top:auto"><button class="sgt-big ghost" data-a="prev" style="flex:0 0 30%">이전</button>' +
+                    '<button class="sgt-big" data-a="next" style="flex:1">' + (k === 3 ? '다음: 고른 해역 확인' : '다음') + '</button></div>';
+                var chips = root.querySelector('#sgt-zone-chips');
+                var paint = function () { chips.innerHTML = '<span style="font-size:.8rem;color:#94a3b8;align-self:center">고른 구역</span>' + chipsHtml(); };
+                paint();
+                makeMap(root.querySelector('#sgt-zone-map'), { stage: k, place: [p.lon, p.lat], center: seaCenter([p.lon, p.lat], S.zoom), zoom: S.zoom, onChange: paint });
+                root.onclick = function (e) {
+                    var a = e.target && e.target.getAttribute && e.target.getAttribute('data-a');
+                    if (a === 'prev') ctx.prev();
+                    else if (a === 'next') {
+                        if (k === 2) {       // 3단계 — 더 멀리 나가는지 묻는다
+                            root.querySelector('#sgt-zone-ask').style.display = '';
+                            root.querySelector('#sgt-zone-btns').style.display = 'none';
+                        } else if (k === 3) ctx.goto('zone-all');
+                        else ctx.next();
+                    } else if (a === 'far') ctx.goto('zone-4');
+                    else if (a === 'no') {
+                        // 「여기까지」 — 4단계에서 골랐다가 돌아온 구역은 뺀다(말한 것과 저장되는 것이 같게)
+                        Object.keys(_picked).forEach(function (z) { if (_picked[z] === 3) delete _picked[z]; });
+                        ctx.goto('zone-all');
+                    }
+                };
+            }
+        };
+    }
+
+    /**
+     * 이름으로 곳을 찾는다. 예: searchPlace('통영') → [{ name:'통영항', address:'경남 통영시…', lat:34.83, lon:128.43 }, …]
+     * @param {string} q - 두 글자 이상
+     * @returns {Promise<Array<Object>>} 못 찾거나 실패하면 빈 배열
+     * [연계] → GET /api/search-place (해양종합정보 「위치 검색」과 같은 서버 길 — ocean_map.js searchLocation)
+     */
+    function searchPlace(q) {
+        return fetch('/api/search-place?q=' + encodeURIComponent(q)).then(function (r) { return r.ok ? r.json() : null; })
+            .then(function (j) {
+                return ((j && j.documents) || []).slice(0, 5).map(function (d) {
+                    return { name: d.place_name, address: d.address_name, lat: parseFloat(d.y), lon: parseFloat(d.x) };
+                }).filter(function (d) { return isFinite(d.lat) && isFinite(d.lon); });
+            }).catch(function () { return []; });
+    }
+
+    /** 이 기기를 전부터 쓰던 사람인가 — 저장해 둔 설정이 하나라도 있으면 그렇다고 본다(임시 기준, tutorial.design.md §7).  [연계] ← welcome */
+    function isReturning() {
+        try {
+            return ['weatherAppSettings_v1', 'seagnal_tide_fav_v1', 'ocean_location_favorites_v1', 'zone_guide_first_seen'].some(function (k) { return localStorage.getItem(k) != null; });
+        } catch (e) { return false; }
+    }
+
+    T.add([
+        // ── 환영 ────────────────────────────────────────────────────────
+        {
+            id: 'welcome', full: true, title: '환영',
+            render: function (root, ctx) {
+                var back = isReturning();
+                var items = [
+                    ['관심해역 정하기', '내가 나가는 곳을 찾아, 지도에서 가까운 바다부터 먼바다까지 골라요'],
+                    ['조석 지점 즐겨찾기', '자주 가는 곳의 물때를 지도에 ★로 남겨요'],
+                    ['해양기상정보 켜고 끄기', '특보구역·파고·기상부이를 지도에 켜 보고, 바다를 눌러 날씨를 본 뒤 즐겨찾기해요']
+                ];
+                root.innerHTML = '<div class="sgt-card"><span style="font-size:.8rem;font-weight:700;color:#93c5fd">' + (back ? '제대로 사용 중이신가요?' : '처음 오셨나요?') + '</span>' +
+                    '<h1>' + (back ? '놓치고 있는 기능이 없는지<br>세 가지만 같이 봐요' : '내 바다에 맞게<br>세 가지만 같이 해 볼게요') + '</h1>' +
+                    items.map(function (it, i) {
+                        return '<div style="display:flex;gap:12px"><span style="flex:none;width:28px;height:28px;border-radius:14px;background:rgba(68,138,255,.18);color:#93c5fd;font-weight:800;display:flex;align-items:center;justify-content:center">' + (i + 1) +
+                            '</span><div><div style="font-size:.95rem;font-weight:700;color:#f1f5f9">' + it[0] + '</div><div style="font-size:.8rem;color:#94a3b8;line-height:1.5">' + it[1] + '</div></div></div>';
+                    }).join('') +
+                    (back ? '<p style="font-size:.8rem">이미 해 둔 설정은 그대로 두고, 바꾸고 싶은 것만 바꾸면 돼요.</p>' : '') +
+                    '<button class="sgt-big" data-a="go">시작하기</button><button class="sgt-big ghost" data-a="later">나중에 할게요</button></div>';
+                root.onclick = function (e) {
+                    var a = e.target && e.target.getAttribute && e.target.getAttribute('data-a');
+                    if (a === 'go') ctx.goto('font'); else if (a === 'later') ctx.stop();
+                };
+            }
+        },
+        // ── 이어서 하기(하던 것이 있을 때만 start 가 이리로 보낸다) ──────────
+        {
+            id: 'resume', full: true, skipOnPrev: true, noSave: true, title: '이어서 하기',
+            render: function (root, ctx) {
+                var at = ctx.data.resumeAt, name = ctx.resumeText();
+                root.innerHTML = '<div class="sgt-card"><span style="font-size:.8rem;font-weight:700;color:#93c5fd">이어서 할까요?</span>' +
+                    '<h1>지난번엔 여기까지 하셨어요</h1>' +
+                    '<p style="background:#0f1729;border-radius:12px;padding:12px;color:#fff;font-weight:700">' + esc(name) + '</p>' +
+                    '<p>그 묶음의 처음부터 이어서 할게요. 앞에서 저장한 것은 그대로 있어요.</p>' +
+                    '<button class="sgt-big" data-a="go">이어서 하기</button><button class="sgt-big ghost" data-a="first">처음부터 다시</button>' +
+                    '<button class="sgt-big ghost" data-a="later">나중에 할게요</button></div>';
+                root.onclick = function (e) {
+                    var a = e.target && e.target.getAttribute && e.target.getAttribute('data-a');
+                    if (a === 'go') ctx.goto(ctx.data.resumeTo || 'welcome');
+                    else if (a === 'first') ctx.goto('welcome');
+                    else if (a === 'later') ctx.stop();
+                };
+                void at;
+            }
+        },
+        // ── 글자 크기(뒤의 실제 화면 글자가 바로 바뀐다) ────────────────────
+        {
+            id: 'font', full: true, clear: true, title: '글자 크기 고르기',
+            render: function (root, ctx) {
+                var F = window.FontSizeManager;
+                var draw = function () {
+                    var cur = F ? F.get() : 'medium';
+                    var opt = function (v, label, fs) {
+                        var on = v === cur;
+                        return '<button data-size="' + v + '" style="flex:1;font:inherit;display:flex;flex-direction:column;align-items:center;gap:4px;padding:12px 0;border-radius:12px;' +
+                            (on ? 'background:#448aff;color:#fff;border:1px solid #448aff' : 'background:#0f1729;color:#cbd5e1;border:1px solid rgba(255,255,255,.16)') +
+                            '"><span style="font-size:' + fs + 'px;font-weight:800;line-height:1.2;pointer-events:none">가</span><span style="font-size:.8rem;font-weight:700;pointer-events:none">' + label + '</span></button>';
+                    };
+                    root.innerHTML = '<div class="sgt-card" style="margin:auto 0 0;pointer-events:auto;box-shadow:0 -8px 40px rgba(0,0,0,.6)">' +
+                        '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><span style="font-size:.8rem;font-weight:700;color:#93c5fd">시작하기 전에</span>' +
+                        '<span style="font-size:.75rem;font-weight:800;color:#082f49;background:#7dd3fc;padding:4px 9px;border-radius:8px">뒤 화면 글자가 바로 바뀌어요</span></div>' +
+                        '<h1>글자 크기부터 골라 주세요</h1><p>눌러 보면서 보기 편한 크기를 고르세요. 안내 글자도 같은 크기로 나와요.</p>' +
+                        '<div style="display:flex;gap:8px">' + opt('small', '작게', 16) + opt('medium', '보통', 20) + opt('large', '크게', 24) + '</div>' +
+                        '<button class="sgt-big" data-a="ok">이 크기로 할게요</button>' +
+                        '<button class="sgt-big ghost" data-a="prev" style="padding:10px 0;font-size:.9rem">이전</button>' +
+                        '<span style="font-size:.75rem;color:#94a3b8;text-align:center">나중에 앱 설정에서 바꿀 수 있어요</span></div>';
+                };
+                draw();
+                root.onclick = function (e) {
+                    var b = e.target && e.target.closest ? e.target.closest('[data-size],[data-a]') : null;
+                    if (!b) return;
+                    if (b.getAttribute('data-size')) { if (F) F.set(b.getAttribute('data-size')); draw(); }
+                    else if (b.getAttribute('data-a') === 'prev') ctx.goto('welcome');
+                    else ctx.next();
+                };
+            }
+        },
+        // ── 관심해역 1/7 — 내 바다 찾기 ────────────────────────────────────
+        {
+            id: 'zone-find', group: 'zone', full: true, title: '내가 주로 나가는 곳 찾기',
+            render: function (root, ctx) {
+                root.innerHTML = '<div class="sgt-card" style="margin:0"><span style="font-size:.8rem;font-weight:700;color:#93c5fd">관심해역</span>' +
+                    '<h1>어디서 주로 나가세요?</h1><p>항구나 지역 이름을 찾거나, 지금 있는 곳으로 찾을 수 있어요. 지도가 그곳으로 옮겨 가요.</p>' +
+                    '<div style="display:flex;gap:8px"><input id="sgt-q" type="search" placeholder="예: 통영, 속초항" enterkeyhint="search" style="flex:1;min-width:0;font:inherit;font-size:1rem;padding:12px;border-radius:10px;border:1px solid rgba(255,255,255,.2);background:#0f1729;color:#fff">' +
+                    '<button class="sgt-big" data-a="find" style="width:auto;padding:0 18px">찾기</button></div>' +
+                    '<div id="sgt-res" style="display:flex;flex-direction:column;gap:6px"></div>' +
+                    '<button class="sgt-big ghost" data-a="loc"><i class="fa-solid fa-location-crosshairs" aria-hidden="true"></i> 내 위치로 찾기</button>' +
+                    '<div style="display:flex;gap:8px"><button class="sgt-big ghost" data-a="back" style="flex:1;font-size:.85rem">이전</button>' +
+                    '<button class="sgt-big ghost" data-a="skip" style="flex:1;font-size:.85rem">건너뛰기</button></div></div>';
+                var res = root.querySelector('#sgt-res'), q = root.querySelector('#sgt-q');
+                var choose = function (p) { _picked = {}; ctx.data.place = p; ctx.remember('place', p); ctx.next(); };
+                var run = function () {
+                    var v = q.value.trim();
+                    if (v.length < 2) { res.innerHTML = '<span style="font-size:.8rem;color:#fca5a5">두 글자 이상 적어 주세요</span>'; return; }
+                    res.innerHTML = '<span style="font-size:.8rem;color:#94a3b8">찾는 중…</span>';
+                    searchPlace(v).then(function (list) {
+                        if (!root.isConnected) return;
+                        if (!list.length) { res.innerHTML = '<span style="font-size:.8rem;color:#fca5a5">찾지 못했어요. 다른 이름으로 찾거나 「내 위치로 찾기」를 눌러 보세요.</span>'; return; }
+                        res.innerHTML = '';
+                        list.forEach(function (p) {
+                            var b = document.createElement('button');
+                            b.style.cssText = 'font:inherit;text-align:left;padding:10px 12px;border-radius:10px;border:1px solid rgba(255,255,255,.14);background:#0f1729;color:#fff';
+                            b.innerHTML = '<div style="font-weight:700;pointer-events:none">' + esc(p.name) + '</div><div style="font-size:.75rem;color:#94a3b8;pointer-events:none">' + esc(p.address) + '</div>';
+                            b.onclick = function (e) { e.stopPropagation(); choose(p); };
+                            res.appendChild(b);
+                        });
+                    });
+                };
+                q.addEventListener('keydown', function (e) { if (e.key === 'Enter') run(); });
+                root.onclick = function (e) {
+                    var b = e.target && e.target.closest ? e.target.closest('[data-a]') : null, a = b && b.getAttribute('data-a');
+                    if (a === 'find') run();
+                    else if (a === 'skip') ctx.goto('tide-tab');
+                    else if (a === 'back') ctx.goto('font');
+                    else if (a === 'loc') {
+                        res.innerHTML = '<span style="font-size:.8rem;color:#94a3b8">위치 확인 중…</span>';
+                        var get = window.getCurrentPositionViaCapacitor ? window.getCurrentPositionViaCapacitor() :
+                            new Promise(function (ok, no) { navigator.geolocation ? navigator.geolocation.getCurrentPosition(ok, no, { timeout: 10000 }) : no(new Error('위치 기능 없음')); });
+                        Promise.resolve(get).then(function (pos) {
+                            if (!root.isConnected) return;
+                            choose({ name: '내 위치', address: '', lat: pos.coords.latitude, lon: pos.coords.longitude });
+                        }).catch(function () {
+                            if (root.isConnected) res.innerHTML = '<span style="font-size:.8rem;color:#fca5a5">위치를 확인하지 못했어요. 이름으로 찾아 주세요.</span>';
+                        });
+                    }
+                };
+            }
+        },
+        stageStep(0), stageStep(1), stageStep(2), stageStep(3),
+        // ── 관심해역 6/7 — 고른 해역을 한 지도에서 ──────────────────────────
+        {
+            id: 'zone-all', group: 'zone', full: true, title: '고른 해역을 한 지도에서 확인',
+            enter: function (ctx) { if (!ctx.data.place) { ctx.goto('zone-find'); return Promise.reject(new Error('고른 곳 없음')); } return loadZones(); },
+            leave: killMap,
+            render: function (root, ctx) {
+                var n = pickedNames().length, p = ctx.data.place, mapH = Math.max(240, Math.round(window.innerHeight * 0.5));
+                root.innerHTML = '<h1 style="margin:0 0 4px;font-size:1.15rem;font-weight:800;color:#fff">' + (n ? '고른 해역을 한 지도에서 확인하세요' : '고른 해역이 없어요') + '</h1>' +
+                    '<p style="margin:0 0 8px;font-size:.8rem;color:#94a3b8;line-height:1.5">' + (n ? '파랗게 칠한 곳이 관심해역이 돼요. 고치려면 [이전]으로 돌아가요.' : '저장하지 않고 넘어가요. 지금 설정은 그대로 있어요.') + '</p>' +
+                    '<div id="sgt-zone-map" style="flex:0 0 auto;height:' + mapH + 'px;border-radius:14px;overflow:hidden;background:#dbeafe"></div>' +
+                    '<div style="display:flex;flex-wrap:wrap;gap:6px;margin:10px 0">' + chipsHtml() + '</div>' + changeNote(n) +
+                    '<div style="display:flex;gap:8px;margin-top:auto"><button class="sgt-big ghost" data-a="prev" style="flex:0 0 30%">이전</button><button class="sgt-big" data-a="save" style="flex:1">' + (n ? '이대로 저장' : '저장 없이 다음') + '</button></div>';
+                makeMap(root.querySelector('#sgt-zone-map'), { stage: -1, center: [p.lon, p.lat], zoom: 7 });
+                root.onclick = function (e) {
+                    var a = e.target && e.target.getAttribute && e.target.getAttribute('data-a');
+                    if (a === 'prev') ctx.goto('zone-3');
+                    else if (a === 'save') {
+                        var names = pickedNames(), ok = !!(names.length && window.ZoneSetupApi && window.ZoneSetupApi.saveZones(names));
+                        ctx.data.savedZones = ok ? names : [];        // 실제로 저장된 것만 「저장했어요」라고 말한다
+                        if (ok) {
+                            try { localStorage.setItem('zone_guide_dismissed', 'true'); } catch (err) { /* 같은 안내를 두 번 안 띄우려는 표시 — 못 남겨도 저장은 끝났다 */ }
+                        }
+                        ctx.next();
+                    }
+                };
+            }
+        },
+        // ── 관심해역 7/7 — 저장했어요 ──────────────────────────────────────
+        {
+            id: 'zone-done', group: 'zone', full: true, title: '관심해역 저장',
+            render: function (root, ctx) {
+                var names = ctx.data.savedZones || [], A = window.ZoneSetupApi;
+                var ask = names.length && A && A.pushOn() && A.pushTarget() === 'all';     // 푸시를 쓰고, 대상이 「모든 해역」일 때만 묻는다(zone_setup.js 와 같은 조건)
+                root.innerHTML = '<div class="sgt-card"><span style="font-size:.8rem;font-weight:700;color:#93c5fd">관심해역</span>' +
+                    '<h1>' + (names.length ? '관심해역 ' + names.length + '곳을 저장했어요' : '관심해역은 그대로 두었어요') + '</h1>' +
+                    '<div style="display:flex;flex-wrap:wrap;gap:8px">' + (names.length ? chipsHtml('color:#fbbf24;background:rgba(251,191,36,.12)') : '') + '</div>' +
+                    '<p>' + (names.length ? '첫 화면 「해역별 특보현황」이 이 구역 위주로 보여요.' : '나중에 앱 설정 › 관심해역에서 정할 수 있어요.') + '</p>' +
+                    (ask ? '<div style="background:#0f1729;border-radius:12px;padding:12px"><div style="font-weight:700;color:#fff">지금은 모든 해역의 특보 알림을 받고 있어요</div>' +
+                        '<div style="font-size:.8rem;color:#94a3b8;margin:4px 0 8px">관심해역 알림만 받도록 바꿀까요?</div><button class="sgt-big" data-a="push" style="padding:10px 0;font-size:.9rem">관심해역 알림만 받기</button></div>' : '') +
+                    '<span style="font-size:.75rem;color:#94a3b8">나중에 바꾸려면 앱 설정 › 관심해역</span>' +
+                    '<button class="sgt-big' + (ask ? ' ghost' : '') + '" data-a="go">다음: 조석 지점 즐겨찾기</button>' +
+                    '<button class="sgt-big ghost" data-a="prev" style="border:0;padding:8px 0;font-size:.85rem">이전</button></div>';
+                root.onclick = function (e) {
+                    var a = e.target && e.target.getAttribute && e.target.getAttribute('data-a');
+                    if (a === 'push') {
+                        A.setPushInterest();
+                        e.target.disabled = true; e.target.textContent = '관심해역 알림만 받도록 바꿨어요';
+                    } else if (a === 'go') ctx.next();
+                    else if (a === 'prev') ctx.goto(ctx.data.place ? 'zone-all' : 'zone-find');
+                };
+            }
+        }
+    ]);
+
+    // 시험·점검용 손잡이
+    T._zone = { picked: function () { return pickedNames(); }, pick: function (n, stage) { _picked[n] = stage || 0; }, searchPlace: searchPlace };
+})();

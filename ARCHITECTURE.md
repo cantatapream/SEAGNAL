@@ -2,7 +2,7 @@
 
 > 이 문서 하나로 앱의 전체 구조·중점 원칙·각 파일의 특징을 파악할 수 있습니다.
 > 자동 생성: `node scripts/refactor/gen_architecture.js > ARCHITECTURE.md` (구조 변경 시 재생성)
-> 마지막 생성 기준: 프론트 JS 140개 · 코드 추가·수정 규칙은 `DEVELOPMENT_GUIDE.md` 참고.
+> 마지막 생성 기준: 프론트 JS 143개 · 코드 추가·수정 규칙은 `DEVELOPMENT_GUIDE.md` 참고.
 
 ---
 
@@ -191,6 +191,9 @@ client/js/
 │       ├── ocean_warn_vsby.js
 │       └── ocean_warn_zone.js
 ├── onboarding/
+│   ├── tutorial_core.js
+│   ├── tutorial_steps.js
+│   ├── tutorial_zone.js
 │   └── zone_setup.js
 ├── push/  ← ⚡ 푸시 알림
 │   ├── alert_push.js
@@ -517,6 +520,9 @@ client/js/
 
 | 파일 | 역할 |
 |------|------|
+| `tutorial_core.js` | 첫 실행 튜토리얼의 「엔진」. 실제 앱 화면 위에 어두운 덮개를 씌우고, 눌러야 할 곳만 |
+| `tutorial_steps.js` | 첫 실행 튜토리얼의 뒷부분 — 「조석 즐겨찾기」 · 「해양기상정보」(특보구역·파고·기상부이·바다 누르기· |
+| `tutorial_zone.js` | 첫 실행 튜토리얼의 앞부분 — 환영 · 이어서 하기 · 글자 크기 고르기 · 「관심해역」을 지도에서 |
 | `zone_setup.js` | 앱을 처음 켠 사람이 **관심 해역을 고르는 화면**입니다. |
 
 ### `client/js/push/`

@@ -157,6 +157,9 @@
     "station_briefing_basis.js",
     "station_briefing_picker.js",
     "station_briefing.js",
-    "zone_setup.js"
+    "zone_setup.js",
+    "tutorial_core.js",
+    "tutorial_zone.js",
+    "tutorial_steps.js"
   ]
 }
