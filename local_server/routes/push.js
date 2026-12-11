@@ -80,7 +80,7 @@ const { getAdmin } = require('../services/firebase_admin_lazy');
 const { DATA_DIR, FILES } = require('../config/server_config');
 const { expandToMinorZones, getMatchedZones, generateMessage, paginateByZoneBlocks } = require('../services/push_helpers');
 
-const SUBS_FILE = path.join(DATA_DIR, 'subscriptions.json');
+const SUBS_FILE = FILES.SUBSCRIPTIONS;   // = DATA_DIR/subscriptions.json (services/subscriber_audit 와 같은 열쇠 — 검사가 임시 폴더로 바꿔 끼울 수 있게)
 const HISTORY_FILE = path.join(DATA_DIR, 'custom_push_history.json');
 // [push_counter] 누적 카운터 — push_history 500 한도 우회.
 const pushCounter = require('../services/push_counter');
