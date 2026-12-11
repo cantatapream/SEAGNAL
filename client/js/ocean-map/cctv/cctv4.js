@@ -258,7 +258,8 @@ function showCctvPopup(data) {
                 `<img id="cctv-coast-img-${i}" class="cctv-coast-img" referrerpolicy="no-referrer"` +
                 ` alt="${data.name}${label}"` +
                 ` onerror="this.style.display='none';` +
-                    `var _e=document.getElementById('cctv-coast-err-${i}');if(_e)_e.style.display='flex';">` +
+                    `var _e=document.getElementById('cctv-coast-err-${i}');if(_e)_e.style.display='flex';` +
+                    `var _t=document.getElementById('cctv-coast-time-${i}');if(_t)_t.style.display='none';">` +
                 `<div id="cctv-coast-err-${i}" class="cctv-coast-err" style="display:none;">` +
                     `<i class="fa-solid fa-triangle-exclamation"></i>` +
                     `<span>이미지를 불러올 수 없습니다</span>` +
@@ -690,7 +691,7 @@ async function _initKmaPhoto(provider, data) {
             return;
         }
         img.onload = function () { img.style.display = ''; msg.style.display = 'none'; };
-        img.onerror = function () { msg.innerHTML = '<i class="fa-solid fa-triangle-exclamation"></i><span>이미지를 불러올 수 없습니다</span>'; };
+        img.onerror = function () { msg.innerHTML = '<i class="fa-solid fa-triangle-exclamation"></i><span>이미지를 불러올 수 없습니다</span>'; _setPhotoTime(tm, NaN); };   // 사진이 없으면 시각 배지도 숨긴다(2026-12-11)
         img.src = _KMA_BASE + file;
         _setPhotoTime(tm, Date.parse(iso || ''));   // 사진 오른쪽 위 「3분 전 (00:49)」 — 연안침식과 같은 모양(2026-12-11)
     };
@@ -785,6 +786,7 @@ function _coastTick(provider, data, i) {
         const img = document.getElementById('cctv-coast-img-' + i), errEl = document.getElementById('cctv-coast-err-' + i);
         if (!img || img.dataset.blob) return;   // 한 번이라도 받았으면 마지막 사진을 그대로 둔다(잠깐의 끊김)
         img.style.display = 'none'; if (errEl) errEl.style.display = 'flex';
+        _setPhotoTime(document.getElementById('cctv-coast-time-' + i), NaN);   // 사진이 없으면 시각 배지도 숨긴다(2026-12-11)
     });
 }
 
@@ -1026,6 +1028,7 @@ function _seafogImgError(imgEl) {
     imgEl.style.display = 'none';
     const errEl = imgEl.parentElement && imgEl.parentElement.querySelector('.cctv-seafog-error');
     if (errEl) errEl.style.display = 'flex';
+    _setPhotoTime(document.getElementById('cctv-seafog-time'), NaN);   // 사진이 없으면 시각 배지도 숨긴다(2026-12-11)
 }
 
 /** 이전 이미지 (◀ 버튼) */

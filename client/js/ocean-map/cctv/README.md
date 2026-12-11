@@ -315,3 +315,8 @@ index.html 의 script 태그 순서를 따름 — 변경 금지 (번들러 없�
 - 사용자: 「가장 최근것만 나오도록 해줘 다른거 필요없고」 (전에는 10분 간격 사진 여러 장을 ◀ 1/3 ▶ 로 넘겼고, 가장 오래된 장부터 나왔다)
 - `_initSeafogSlider` 가 imgDt 가 가장 늦은 한 장만 남기고, 넘김 버튼(아래 줄·전체화면 오버레이)은 HTML 에서 없앴다. seafogPrev/Next 함수는 남아 있으나 부르는 곳이 없다.
 - 시험: test_cctv_favcluster.js ⑨ (23·3·13분 전 세 장 → 「3분 전」 · 넘김 버튼 0개).
+
+## 사진을 못 불러오면 시각 배지 숨김 (2026-12-11, 사용자 요청)
+- 사용자: 「사진 못 불러오면 시각 배지 숨겨줘」 — 「이미지를 불러올 수 없습니다」 화면 위에 「N분 전」이 떠 있었다.
+- 연안침식(_coastTick 실패·img onerror)·기상청(img.onerror)·해양조사원(_seafogImgError)에서 `_setPhotoTime(el, NaN)` 으로 숨긴다.
+- 시험: test_cctv_favcluster.js ⑩ (고치기 전 코드로 돌리면 기상청 단계에서 실패하는 것 확인).
