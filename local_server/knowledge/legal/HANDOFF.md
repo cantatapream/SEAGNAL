@@ -1548,6 +1548,10 @@ reach_eval 20→**18** · xref 0. **기준선은 하나도 건드리지 않았�
 ## 작업 로그 (append-only · 최신이 위)
 > 형식: `### [YYYY-MM-DD HH:MM KST] 🟢착수 / ✅완료 — 제목` + 무엇을·어떻게·진행률·다음.
 
+### [2026-12-12 04:03 KST] 🟢착수 — 웹 푸시 2단계 ② — 서버 나눠 세기(ANDROID·iOS) + 관리자 「구독 현황」 화면
+사용자 「계속 진행.」 — 내 해석: 화면을 앞으로 당겨 서버 집계와 함께 만든다 · [합계] 그래프는 눈금 두 개. 서버: subscriber_audit.platformOf·countSubscribers.byPlatform, /api/subscribe platform·label 저장, 통계 platforms, 일별 기록 android·ios. 화면: admin.js renderSubscriberTab 을 시안 2차 구성으로, 계산은 새 파일 admin_subscriber_view.js. 검사 test_subscriber_platform.js(SUITES 등록).
+
+
 ### [2026-12-12 03:19 KST] 🟢착수 — 웹 푸시 2단계 ① — 이미 열려 있던 문제 4가지(구독 받기 검사·함께 보내기 거절·웹 해지 예외·웹 발송 시간 제한)
 사용자 「만들어줘」(2단계 설계 §12 답 이후) — 합의한 순서의 첫 단계. 검사 먼저(local_server/scripts/test_subscribe_intake.js) → routes/push.js · services/subscriber_audit.js(checkSubscribeBody·removeWebSub) 수정 → SUITES 등록 → 독립 검토. 주소 허용 목록(애플 발송 서버 이름)은 아직 확인 못 해 이번에는 넣지 않는다. PR #1740 은 GitHub 점검 대기 중이라 이 작업은 그 머지 뒤 별도 PR 로.
 

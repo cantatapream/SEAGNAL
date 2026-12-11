@@ -82,11 +82,24 @@ function readSubs() {
 }
 
 /**
+ * 이 줄은 어느 묶음인가.
+ * 예: platformOf({type:'fcm',…}) → 'android'   ·   platformOf({type:'web', platform:'ios-pwa',…}) → 'ios'   ·   그 밖의 웹 줄 → 'other'
+ * @param {object} s - 구독 한 줄  @returns {'android'|'ios'|'other'}
+ * [연계] ← countSubscribers.  설치 앱은 안드로이드뿐이라 type:'fcm' = ANDROID 다. iOS = 아이폰·아이패드에서 홈 화면에 추가한 아이콘으로 구독한 줄
+ *   (/api/subscribe 가 platform:'ios-pwa' 로 적는다). PC 브라우저 구독은 아직 받지 않는다(사용자: 「PC 브라우저 구독은 추후 계획」) — 표시 없는 웹 줄은 어느 쪽에도 안 넣는다.
+ */
+function platformOf(s) {
+    if (s.type === 'fcm') return 'android';
+    return s.platform === 'ios-pwa' ? 'ios' : 'other';
+}
+
+/**
  * 구독자 수를 센다.
  * 예: 줄 3개(같은 기기 2줄 모두 켬 + 다른 기기 1줄 끔) → { total:3, active:1, masterOff:1, recent30:1 }
  * @param {object[]} subs - 명단
  * @param {number} [now] - 기준 시각(ms)
- * @returns {{total:number,fcm:number,web:number,active:number,masterOff:number,osBlocked:number,recent30:number}}
+ * @returns {{total:number,fcm:number,web:number,active:number,masterOff:number,osBlocked:number,recent30:number,
+ *            byPlatform:{android:object, ios:object}}}  byPlatform.* = 그 묶음만의 {total,active,masterOff,osBlocked,recent30}(2026-12-12 — 관리자 「구독 현황」이 나눠 보인다)
  *   total=등록 기기(줄) 수 · active=실제 수신자(앱에서 켬 + 폰 권한 꺼짐 보고 없음, 같은 deviceId 는 1명) ·
  *   masterOff=앱에서 알림 끈 줄 수 · osBlocked=앱에서는 켰지만 폰 권한이 꺼졌다고 알려 온 줄 수 ·
  *   recent30=실제 수신자 중 최근 30일 안에 앱을 연 사람
@@ -94,19 +107,30 @@ function readSubs() {
  */
 function countSubscribers(subs, now) {
     const t = now || Date.now();
-    let fcm = 0, web = 0, masterOff = 0, osBlocked = 0;
-    const devices = new Map();   // 기기 → 최근 30일 안에 갱신된 줄이 있는가
+    let fcm = 0, web = 0;
+    // 한 묶음(전체·android·ios)을 세는 그릇. devices = 기기 → 최근 30일 안에 갱신된 줄이 있는가
+    const mk = function () { return { total: 0, masterOff: 0, osBlocked: 0, devices: new Map() }; };
+    const all = mk(), plat = { android: mk(), ios: mk() };
     subs.forEach(function (s) {
         if (s.type === 'fcm') fcm++; else web++;
-        if (!isOn(s)) { masterOff++; return; }
-        if (isOsBlocked(s)) { osBlocked++; return; }
         const key = s.deviceId ? 'd:' + s.deviceId : 'i:' + subId(s);
         const recent = !!s.updatedAt && (t - s.updatedAt) <= RECENT_MS;
-        devices.set(key, devices.get(key) || recent);
+        [all, plat[platformOf(s)]].forEach(function (b) {
+            if (!b) return;   // 'other'(표시 없는 웹 줄)는 전체에만 든다
+            b.total++;
+            if (!isOn(s)) { b.masterOff++; return; }
+            if (isOsBlocked(s)) { b.osBlocked++; return; }
+            b.devices.set(key, b.devices.get(key) || recent);
+        });
     });
-    let recent30 = 0;
-    devices.forEach(function (r) { if (r) recent30++; });
-    return { total: subs.length, fcm: fcm, web: web, active: devices.size, masterOff: masterOff, osBlocked: osBlocked, recent30: recent30 };
+    const fin = function (b) {
+        let recent30 = 0;
+        b.devices.forEach(function (r) { if (r) recent30++; });
+        return { total: b.total, active: b.devices.size, masterOff: b.masterOff, osBlocked: b.osBlocked, recent30: recent30 };
+    };
+    const a = fin(all);
+    return { total: subs.length, fcm: fcm, web: web, active: a.active, masterOff: a.masterOff, osBlocked: a.osBlocked, recent30: a.recent30,
+        byPlatform: { android: fin(plat.android), ios: fin(plat.ios) } };
 }
 
 /**
@@ -317,4 +341,4 @@ async function runAudit(opts) {
     return result;
 }
 
-module.exports = { subId, isOn, isOsBlocked, isReceiving, readSubs, countSubscribers, subscribeEventType, recordSubscriberEvent, removeDead, checkSubscribeBody, removeWebSub, getStatus, runAudit, DEAD_CODES };
+module.exports = { subId, platformOf, isOn, isOsBlocked, isReceiving, readSubs, countSubscribers, subscribeEventType, recordSubscriberEvent, removeDead, checkSubscribeBody, removeWebSub, getStatus, runAudit, DEAD_CODES };

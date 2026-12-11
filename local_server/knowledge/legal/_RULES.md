@@ -268,7 +268,7 @@ bash scripts/refactor/verify_all.sh      # 게이트 + 스위트 전부
 | — | 서버 스모크 (대표 엔드포인트) | (`verify_all.sh` 안에서 바로) |
 | `V6` | API 자식 오염 가드 | (`verify_all.sh` 안에서 바로) |
 
-### ⓑ 테스트 스위트 225 개 — 같은 게이트가 이어서 돈다
+### ⓑ 테스트 스위트 226 개 — 같은 게이트가 이어서 돈다
 
 | 검사 이름 | 무엇을 못박나 |
 |---|---|
@@ -485,6 +485,7 @@ bash scripts/refactor/verify_all.sh      # 게이트 + 스위트 전부
 | `test_news_admin` | 「뉴스·공지·어황」 관리자(2026-11-21 시안 8-1 A·8-2·8-3) 검사 — |
 | `test_back_trap_after_splash` | 웹(앱이 아닌 브라우저·홈 화면 앱)에서 뒤로가기를 가로채는 '함정 기록'을 첫 화면(#splash-screen)이 사라진 뒤에 쌓는지 |
 | `test_subscribe_intake` | 구독 받기·웹 구독 해지·웹 발송 시간 제한 — 웹 푸시 일반 공개(2단계) 전에 **지금 이미 열려 있던** 문제 넷을 고정한다. |
+| `test_subscriber_platform` | 구독자를 ANDROID(설치 앱) / iOS(아이폰·아이패드 홈 화면 앱)로 **나눠 세는 것**을 고정한다 — |
 | `test_location_alert_exposure` | 위치기반 「노출 범위」(일반 공개/관리자만/모두 비노출) 검증 |
 | `test_inapp_update_flow` | 앱 안 업데이트(유연형) 화면 흐름 검증 |
 | `test_push_device_test` | 「직접 발송」의 "이 휴대폰에만 보내기(시험)" 검증 |
