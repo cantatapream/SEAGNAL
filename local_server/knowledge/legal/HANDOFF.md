@@ -1548,6 +1548,14 @@ reach_eval 20→**18** · xref 0. **기준선은 하나도 건드리지 않았�
 ## 작업 로그 (append-only · 최신이 위)
 > 형식: `### [YYYY-MM-DD HH:MM KST] 🟢착수 / ✅완료 — 제목` + 무엇을·어떻게·진행률·다음.
 
+### [2026-12-13 08:28 KST] ✅완료 — 특보 카드 머리줄 떨림 수정
+render.js markAlertHeaderWrap: 판정을 늘 한 줄 배치로 되돌려 잰 뒤 적용(배치에 따라 판정이 뒤집히던 되먹임 제거). index2.html render.js ?v=HeadWrap_20261212. 검증: 운영 화면에 새 함수 주입 비교 — 서해남부북쪽안쪽먼바다 291~295px·경북북부 240~243·울산 214~217 폭에서 20장면 중 19회 흔들림 → 0회. 294px 카드 스크린샷 한 줄 정상. verify_all: 실패 28 스위트는 전부 playwright-core 경로 미지정(NODE_PATH) 탓 — NODE_PATH=/opt/node-tools/node_modules 로 개별 재실행 28개 전부 0 FAIL. 브라우저 회귀시험은 새로 만들지 않음. 다음: VTS 구역(동해광역·포항광역) 갱신은 사용자 결정 대기.
+
+
+### [2026-12-13 07:55 KST] 🟢착수 — 특보 카드 머리줄 떨림 수정
+사용자 제보(거센돌고래213): 관심해역별 특보현황 카드가 떨림. 운영 재현: markAlertHeaderWrap 가 현재 배치 상태에서 줄바꿈 여부를 재서, 특정 카드 폭(서해남부북쪽안쪽먼바다 291~295px, 360px 화면·보통 글자 카드폭 294px)에서 매 장면 판정이 뒤집힘. 수정: 판정은 항상 '한 줄 배치' 기준으로 잰 뒤 결과 배치를 적용(같은 콜백 안이라 화면엔 안 보임). render.js ?v 갱신.
+
+
 ### [2026-12-12 17:26 KST] ✅완료 — 아이폰 전용 닫기 단추·끌어내려 닫기 (①~⑨ B안) — 구현·검토 2회 완료, 운영 반영 전
 브랜치 ccr-485c01ac-1hn9j8 (a2f6ecfe 구현 · 01457169 1차 검토 반영 · 이번 커밋 2차 검토 반영). 새 파일 client/js/shared/ui/ios_ui.js · client/css/ios_ui.css · local_server/scripts/test_ios_ui.js(38 PASS) · 설계 client/js/shared/ui/ios_ui.design.md. verify_all 18회차 exit 0(스위트 230, 실패 스위트 0 — 1·2차 검토 반영 전에 시작, 반영 뒤 test_ios_ui·check_order·test_silent_catch 만 재실행). 2차 검토에서 나온 것: 태풍 행동요령 머리줄 sticky 를 relative 로 덮던 것 → 고침. 남은 사용자 결정: 설정 창을 끌어 닫기에서 뺄지(저장 안 한 변경이 확인 없이 되돌아감 — × 와 같은 동작). 미확인: 실제 아이폰·아이패드 사파리 동작 전부, env(safe-area-inset-top) 실제 값, 윈디·위험예측 시트 모양. 다음: 사용자 지시가 있으면 PR·병합 → 운영 읽기 확인 → 사용자가 실기기 확인. 튜토리얼 세션(ccr-4efd2255-xo7hmd)에 머리줄 단추 크기 변화·#om-menu-btn 숨김 알리기 미완.
 

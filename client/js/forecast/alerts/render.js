@@ -612,7 +612,10 @@ function renderApp() {
  * @param {HTMLElement} header - .alert-header
  * [연계] ← alertHeaderWrapObserver(크기가 바뀔 때마다 — 화면 폭·글자 크기·접힌 목록이 펼쳐질 때) / createAlertElement 가 등록.
  *        [2026-11-19 사용자] 「통보문 버튼이 오른쪽으로 정렬되어야 … 뱃지 바로 왼쪽에」 + 한 줄 카드는 종전처럼(「두 줄일 때만 뱃지 옆」).
- *        CSS 만으로는 「줄이 넘어갔는지」를 알 수 없어 위치를 재서 정한다. 묶음 안 배치만 바꾸므로 줄바꿈 여부는 흔들리지 않는다.
+ *        CSS 만으로는 「줄이 넘어갔는지」를 알 수 없어 위치를 재서 정한다.
+ *        [2026-12-12 떨림 수정] 종전엔 「지금 배치」에서 재서, 두 배치의 폭이 몇 px 달라 그 사이 폭(예: 360px 화면·보통 글자의
+ *        서해남부북쪽안쪽먼바다 카드 294px)에서 판정이 매 장면 뒤집혔다(제보: 「화면이 계속 떨리면서」). 이제는 늘 한 줄 배치로
+ *        되돌려 놓고 잰 뒤 결과를 적용한다 — 같은 폭이면 언제나 같은 답이 나오므로 뒤집히지 않는다(같은 함수 안이라 중간 모습은 그려지지 않는다).
  */
 function markAlertHeaderWrap(header) {
     const name = header.querySelector('.zone-name');
@@ -620,16 +623,19 @@ function markAlertHeaderWrap(header) {
     const btn = actions && actions.querySelector('.alert-history-btn');
     if (!name || !btn) return;
     const badges = actions.querySelector('.alert-badges');
+    const apply = (wrapped) => {
+        btn.style.marginLeft = wrapped ? 'auto' : '4px';
+        if (badges) {
+            badges.style.flex = wrapped ? '0 0 auto' : '';
+            // settings.js 가 .alert-badges 에 margin-left:auto !important 를 건다 — 그대로 두면 📋 와 나눠 가져 가운데로 뜬다
+            if (wrapped) badges.style.setProperty('margin-left', '0', 'important');
+            else badges.style.removeProperty('margin-left');
+        }
+    };
+    apply(false);   // 판정 기준 = 한 줄 배치
     const wrapped = actions.getBoundingClientRect().top >= name.getBoundingClientRect().bottom - 2;
-    if (wrapped === (actions.dataset.wrapped === '1')) return;
-    actions.dataset.wrapped = wrapped ? '1' : '';
-    btn.style.marginLeft = wrapped ? 'auto' : '4px';
-    if (badges) {
-        badges.style.flex = wrapped ? '0 0 auto' : '';
-        // settings.js 가 .alert-badges 에 margin-left:auto !important 를 건다 — 그대로 두면 📋 와 나눠 가져 가운데로 뜬다
-        if (wrapped) badges.style.setProperty('margin-left', '0', 'important');
-        else badges.style.removeProperty('margin-left');
-    }
+    apply(wrapped);
+    if (actions.dataset.wrapped !== (wrapped ? '1' : '')) actions.dataset.wrapped = wrapped ? '1' : '';
 }
 const alertHeaderWrapObserver = (typeof ResizeObserver === 'function')
     ? new ResizeObserver((entries) => entries.forEach((e) => markAlertHeaderWrap(e.target)))
