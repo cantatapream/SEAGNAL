@@ -526,6 +526,8 @@
      */
     function _pushOn() {
         try {
+            // 앱(push_token) 또는 아이폰·아이패드 홈 화면 앱의 웹 구독(js/push/web_push_general.js subscribed — master 까지 본다)
+            if (window.SeagnalWebPush && window.SeagnalWebPush.subscribed()) return true;
             return !!localStorage.getItem('push_token')
                 && !!JSON.parse(localStorage.getItem('notificationSettings_v1') || '{}').master;
         } catch (e) { return false; }
