@@ -1,13 +1,15 @@
 {
- "ran_at": "2026-12-09 03:13 KST",
- "source": "인계문 /tmp/claude-0/-home-user-SEAGNAL/69330ed8-2c8c-5158-be41-6e00a2c3d400/scratchpad/brief.md",
+ "ran_at": "2026-12-12 03:15 KST",
+ "source": "인계문 /tmp/claude-0/-home-user-SEAGNAL/65a28e37-0a15-5b32-8183-7e5ec0fb118a/scratchpad/brief.md",
  "summary": {
   "행정규칙": {
    "보류": 4,
+   "수집": 4,
    "이미 현행": 1
   },
   "법령": {
-   "수집": 1
+   "수집": 1,
+   "보류": 1
   }
  },
  "results": [
@@ -40,20 +42,60 @@
    "status": "보류(시행 전 20270101 — 그날 뒤에 다시 돌린다)"
   },
   {
-   "id": "chg_20261209_d2841b",
+   "id": "chg_20261212_29eac2",
    "kind": "law_pending",
-   "layer": "시행령",
-   "title": "수산업법",
+   "layer": "시행규칙",
+   "title": "해양생태계의 보전 및 관리에 관한 법률",
    "status": "수집",
-   "note": "✓ 수집 수산업법 시행령 시행 20270701 MST 292219 → local_server/knowledge/legal/raw/05_수산어업/수산업법/_대기/20270701/시행령.txt (57,906자)"
+   "note": "✓ 수집 해양생태계의보전및관리에관한법률 시행규칙 시행 20270101 MST 292711 → local_server/knowledge/legal/raw/07_해양환경생태/해양생태계의보전및관리에관한법률/_대기/20270101/시행규칙.txt (20,591자)"
   },
   {
-   "id": "chg_20261209_373051",
+   "id": "chg_20261212_200e6e",
+   "kind": "law_amended",
+   "layer": "시행규칙",
+   "title": "폐기물관리법",
+   "status": "보류(meta MST 291947 ≠ 보고서 289271)",
+   "note": "{\"status\": \"보류(meta MST 291947 ≠ 보고서 289271)\"}"
+  },
+  {
+   "id": "chg_20261212_785338",
    "kind": "admrul_amended",
    "layer": "행정규칙",
-   "title": "(평택해양경찰서) 수상레저활동 금지구역 지정 고시",
+   "title": "수입수산물 유통이력신고 및 이력조사에 관한 고시",
+   "status": "수집",
+   "note": "옛 판번호 2100000272236 로 찾은 1파일 — 갱신 local_server/knowledge/legal/raw/12_수산물유통/수산물유통의관리및지원에관한법률/행정규칙/수입수산물유통이력신고및이력조사에관한고시.txt · 별표: 다시썼다 5"
+  },
+  {
+   "id": "chg_20261212_81a0ed",
+   "kind": "admrul_amended",
+   "layer": "행정규칙",
+   "title": "포항항 1종 항만배후단지관리규정",
    "status": "이미 현행",
    "note": "1파일"
+  },
+  {
+   "id": "chg_20261212_3be950",
+   "kind": "admrul_unknown_new",
+   "layer": "행정규칙",
+   "title": "멸종위기 야생생물의 인공증식에 관한 규정",
+   "status": "수집",
+   "note": "local_server/knowledge/legal/raw/15_관련타부처/폐기물관리법/행정규칙/멸종위기야생생물의인공증식에관한규정.txt · 별표: 새로썼다 2"
+  },
+  {
+   "id": "chg_20261212_93dbee",
+   "kind": "admrul_amended",
+   "layer": "행정규칙",
+   "title": "한강수계 수변구역 변경",
+   "status": "수집",
+   "note": "옛 판번호 2100000254254 로 찾은 1파일 — 갱신 local_server/knowledge/legal/raw/15_관련타부처/물환경보전법/행정규칙/한강수계수변구역변경.txt · 별표: 별표없음 1"
+  },
+  {
+   "id": "chg_20261212_6b9f2e",
+   "kind": "admrul_unknown_new",
+   "layer": "행정규칙",
+   "title": "정부비축사업관리규정",
+   "status": "수집",
+   "note": "local_server/knowledge/legal/raw/12_수산물유통/농수산물품질관리법/행정규칙/정부비축사업관리규정.txt · 별표: 새로썼다 6"
   }
  ]
 }
