@@ -3732,14 +3732,17 @@
   function fitChat() {
     var chat = document.querySelector('#nryaChatWrap .nrya-chat'); if (!chat) return;
     var margin = 28;   // ⚠ ai_chat.css 의 .nrya-chat top(28px)·height(100vh-56px)와 같은 값
+    // [2026-12-12] 아이폰·아이패드: 위쪽은 카메라 자리(기기가 알려 주는 여백) 아래에서 시작한다. 그 밖의 기기는 safe=0 이라 종전과 같다.
+    var safe = (window.SeagnalIosUi && window.SeagnalIosUi.safeTop) ? window.SeagnalIosUi.safeTop() : 0;
+    var topM = Math.max(margin, safe + 8);
     var vv = window.visualViewport;
     if (vv) {
-      var h = Math.max(240, vv.height - margin * 2);
+      var h = Math.max(240, vv.height - topM - margin);
       chat.style.height = h + 'px';
-      chat.style.top = (vv.offsetTop + margin) + 'px';
+      chat.style.top = (vv.offsetTop + topM) + 'px';
     } else {
-      chat.style.height = Math.max(240, (window.innerHeight - margin * 2)) + 'px';
-      chat.style.top = margin + 'px';
+      chat.style.height = Math.max(240, (window.innerHeight - topM - margin)) + 'px';
+      chat.style.top = topM + 'px';
     }
   }
 

@@ -268,7 +268,7 @@ bash scripts/refactor/verify_all.sh      # 게이트 + 스위트 전부
 | — | 서버 스모크 (대표 엔드포인트) | (`verify_all.sh` 안에서 바로) |
 | `V6` | API 자식 오염 가드 | (`verify_all.sh` 안에서 바로) |
 
-### ⓑ 테스트 스위트 229 개 — 같은 게이트가 이어서 돈다
+### ⓑ 테스트 스위트 230 개 — 같은 게이트가 이어서 돈다
 
 | 검사 이름 | 무엇을 못박나 |
 |---|---|
@@ -488,6 +488,7 @@ bash scripts/refactor/verify_all.sh      # 게이트 + 스위트 전부
 | `test_subscriber_platform` | 구독자를 ANDROID(설치 앱) / iOS(아이폰·아이패드 홈 화면 앱)로 **나눠 세는 것**을 고정한다 — |
 | `test_web_subscribe_gate` | 「웹 구독 받기」 서버 스위치(기본 꺼짐)와 POST /api/subscribe 의 웹 구독 문지기를 고정한다. |
 | `test_web_push_general` | 아이폰·아이패드 홈 화면 앱의 일반 웹 푸시 구독(client/js/push/web_push_general.js)을 가짜 브라우저로 본다. |
+| `test_ios_ui` | 아이폰·아이패드 전용 화면 보정(client/js/shared/ui/ios_ui.js · client/css/ios_ui.css) 시험 |
 | `test_web_push_personal` | 한 사람에게만 가는 알림(관리자와 대화 답변 · AI 답변 완료)이 아이폰·아이패드 홈 화면 앱 구독 줄에도 가는지 본다. |
 | `test_location_alert_exposure` | 위치기반 「노출 범위」(일반 공개/관리자만/모두 비노출) 검증 |
 | `test_inapp_update_flow` | 앱 안 업데이트(유연형) 화면 흐름 검증 |

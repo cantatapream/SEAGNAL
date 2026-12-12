@@ -5705,6 +5705,7 @@
     <!-- 해구도 정보 모달은 app.js에서 동적으로 생성됨 -->
 
     <!-- 조석 데이터 및 로직 -->
+    <script src="js/shared/ui/ios_ui.js?v=IosUi_20261212"></script><!-- 아이폰·아이패드 전용 화면 보정(둥근 닫기 단추·끌어내려 닫기) — 맨 먼저 -->
     <script src="tide.js?v=Icon_20261209"></script>
     <script src="tide_calendar.js"></script>
     <script src="seaZonesData.js"></script>
@@ -5721,6 +5722,7 @@
     <script type="module" src="capacitor-plugins.js?v=WebSub_20261212"></script>
     <link rel="stylesheet" href="kma_widget.css">
     <link rel="stylesheet" href="css/ai_chat.css"><!-- AI 챗봇 탭 스타일 -->
+    <link rel="stylesheet" href="css/ios_ui.css?v=IosUi_20261212"><!-- 아이폰·아이패드로 접속했을 때만 걸리는 스타일(html.sg-ios) -->
     <!-- [리팩토링] app.js를 15개 모듈로 분할 -->
     <script src="js/core/config.js?v=ZoneOpen_20261205"></script>
     <script src="js/shared/utils/mappings.js?v=ZoneSplit2_20261128"></script>
@@ -5817,7 +5819,7 @@
     <!-- 시정예측 (KMA RDPS 시정/안개 PNG 오버레이): 토글 버튼 + 슬라이더/재생 + 범례 + 클릭 팝업 (천기 메커니즘 복제) -->
     <script src="js/ocean-map/layers/vsby_forecast_layer.js"></script>
 
-    <script src="js/admin/admin_trigger.js"></script>
+    <script src="js/admin/admin_trigger.js?v=IosUi_20261212"></script>
     <script src="js/notice/board/image_compress.js"></script>
     <script src="js/notice/board/markdown_import.js"></script>
     <script src="js/notice/board/promo.js?v=PromoGuard_20261206"></script>
@@ -5907,7 +5909,7 @@
     <script src="js/ocean-map/cctv/ocean_cctv.js?v=MapFontPhoto_20261211"></script>
 
     <!-- AI 챗봇: 관리자 검토센터+법령 챗봇 · ai-chat-section 렌더 (index2_patch 앞) -->
-    <script src="js/ai-chat/ai_chat.js"></script>
+    <script src="js/ai-chat/ai_chat.js?v=IosUi_20261212"></script>
 
     <!-- index2 전용 패치: 종합기상 탭 + 헤더 유지 -->
     <script src="js/core/index2_patch.js?v=TabKeep_20261016"></script>
