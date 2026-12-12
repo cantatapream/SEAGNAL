@@ -74,13 +74,15 @@
     /**
      * 보낸 곳 이름표 HTML — 앱 · 모바일 웹 · PC 웹(사용자 확정 2026-12-10 「pc에서 1:1 문의준것과 휴대폰 웹 브라우져에서 문의준것
      * 그리고 앱을 통해 문의준것에 대한 구분이 되었으면 좋겠는데 관리자 페이지에서」). 모르면(이 기능 전 글·옛 제보) 빈 글.
+     * 'ios' = 아이폰·아이패드(사용자 확정 2026-12-12 「모바일웹이 아닌 Ios로 표시되게」) — 그 전에 온 아이폰 글은 '모바일 웹'으로 남는다.
      * 사용자 화면이 정해 보낸 값이라(report_user.js chatSource) 알아보기용일 뿐이다.
      * 예: _sourceTag('app') → '<span …>📱 앱</span>' · _sourceTag(null) → ''
-     * @param {string|null} src 'app'|'mobile'|'pc' @param {boolean} [small] 말풍선 옆 작은 글씨 @returns {string}
+     * @param {string|null} src 'app'|'ios'|'mobile'|'pc' @param {boolean} [small] 말풍선 옆 작은 글씨 @returns {string}
      * [연계] ← _rowHTML(목록 꼬리표) · _drawHead(정보 줄) · _msgHTML(사용자 말풍선 시각 옆) / 서버 routes/admin_chat.js SOURCES
      */
     function _sourceTag(src, small) {
         const t = { app: ['fa-solid fa-mobile-screen-button', '앱', '#86efac', 'rgba(34,197,94,0.14)'],
+            ios: ['fa-brands fa-apple', 'iOS', '#e2e8f0', 'rgba(226,232,240,0.12)'],
             mobile: ['fa-solid fa-globe', '모바일 웹', '#7dd3fc', 'rgba(56,189,248,0.14)'],
             pc: ['fa-solid fa-desktop', 'PC 웹', '#c4b5fd', 'rgba(167,139,250,0.14)'] }[src];
         if (!t) return '';

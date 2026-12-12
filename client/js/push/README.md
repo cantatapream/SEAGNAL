@@ -9,7 +9,7 @@
 |------|------|-----------|------|
 | `alert_push.js` | 해양특보 알림 관리 모달 (발표/발효/해제/격상/직접발송/이력) | `generateMockAlertHistory`, `_invalidateHistoryCache`, `showAlertManagementModal`, `switchAlertAdminTab`, `renderAlertAdminContent`, `sendManualPushFromGroup` | 파일 머리말 |
 | `web_push.js` | 웹 푸시 관리자 시험 — 앱이 아닌 브라우저로 들어온 **관리자에게만** 설정 창에 구독 카드를 보이고, 「직접 발송」 탭에 시험 기기 목록(보냄·받음)를 그린다. 카드에 진단(권한 세 가지 읽기·바로 알림 띄워 보기·사라진 구독)이 있다. **안드로이드 브라우저에서는 구독을 내지 않고 앱 안내만 보인다**(2026-12-11) | `initSettingsCard`, `renderAdminPanel`, `detectPath`, `describeLastSend`, `describeDiag` | [`web_push.guide.md`](web_push.guide.md) |
-| `web_push_general.js` | 일반 사용자용 웹 푸시 구독 — **아이폰·아이패드 홈 화면 앱**에서만. 설정 창 「푸시 알림 받기」를 켜면 권한 → 브라우저 구독 → 서버 명단(`/api/subscribe`, `platform:'ios-pwa'`). 사파리 탭에는 「홈 화면에 추가」 안내 카드. 서버 「웹 구독 받기」 스위치가 꺼져 있으면 관리자 기기에만 보인다. 설계·결정은 `web_push_stage2.design.md` §15 |
+| `web_push_general.js` | 일반 사용자용 웹 푸시 구독 — **아이폰·아이패드 홈 화면 앱**에서만. 설정 창 「푸시 알림 받기」를 켜면 권한 → 브라우저 구독 → 서버 명단(`/api/subscribe`, `platform:'ios-pwa'` · 서버는 주소가 애플 푸시 서버 `*.push.apple.com` 일 때만 받는다). 사파리 탭에는 「홈 화면에 추가」 안내 카드. 서버 「웹 구독 받기」 스위치가 꺼져 있으면 관리자 기기에만 보인다. 설계·결정은 `web_push_stage2.design.md` §15 |
 
 ## 로드 순서
 

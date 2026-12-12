@@ -400,15 +400,18 @@ async function check(name, fn) { try { await fn(); console.log('✅', name); pas
             const AND = 'Mozilla/5.0 (Linux; Android 14; SM-S918N; wv) AppleWebKit/537.36 Version/4.0 Chrome/131 Mobile Safari/537.36';
             assert.equal(run(native, { userAgent: AND }), 'app', '우리 앱');
             assert.equal(run(web, { userAgent: AND }), 'mobile', '앱이 아닌 안드로이드 화면(카카오톡 안 브라우저 등)은 모바일 웹');
-            assert.equal(run({}, { userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) Safari/604.1' }), 'mobile');
-            assert.equal(run({}, { userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Safari/605.1.15', maxTouchPoints: 5 }), 'mobile', '아이패드');
+            // [2026-12-12] 아이폰·아이패드는 'ios' 로 따로(사용자 「모바일웹이 아닌 Ios로 표시되게」)
+            assert.equal(run({}, { userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) Safari/604.1' }), 'ios', '아이폰');
+            assert.equal(run({}, { userAgent: 'Mozilla/5.0 (iPad; CPU OS 16_4 like Mac OS X) Safari/604.1' }), 'ios', '옛 아이패드');
+            assert.equal(run({}, { userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Safari/605.1.15', maxTouchPoints: 5 }), 'ios', '아이패드');
+            assert.equal((await post('/api/admin-chat/messages', { deviceId: 'dev-S', text: '아이폰에서요', source: 'ios' })).body.message.source, 'ios', '서버가 ios 를 받는다');
             assert.equal(run({}, { userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Safari/605.1.15', maxTouchPoints: 0 }), 'pc', '맥');
             assert.equal(run({}, { userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/131 Safari/537.36' }), 'pc', '윈도');
             assert.ok(/fd\.append\('source', chatSource\(\)\);/.test(user), '보낼 때 함께 보낸다');
             const admin = fs.readFileSync(path.join(root, 'client/js/admin/admin_chat.js'), 'utf8');
             const tagFn = /function _sourceTag\(src, small\) \{[\s\S]*?\n    \}/.exec(admin)[0];
             const tag = new Function(tagFn + '; return _sourceTag;')();
-            assert.ok(tag('app').includes('앱') && tag('mobile').includes('모바일 웹') && tag('pc').includes('PC 웹') && tag(null) === '' && tag('<x>') === '', '이름표 셋 · 모르면 빈 글(꾸민 값도 안 그린다)');
+            assert.ok(tag('app').includes('앱') && tag('mobile').includes('모바일 웹') && tag('pc').includes('PC 웹') && tag('ios').includes('iOS') && !tag('ios').includes('모바일 웹') && tag(null) === '' && tag('<x>') === '', '이름표 셋 · 모르면 빈 글(꾸민 값도 안 그린다)');
             assert.ok(/const src = _sourceTag\(r\.source\);/.test(admin) && /\$\{_sourceTag\(s\.source\)\}/.test(admin) && /_sourceTag\(m\.source, true\)/.test(admin), '목록·정보 줄·말풍선에 붙는다');
         });
     } finally { if (server) server.close(); fs.rmSync(tmp, { recursive: true, force: true }); }

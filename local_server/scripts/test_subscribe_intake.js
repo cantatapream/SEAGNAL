@@ -59,13 +59,36 @@ const fcm = (token, deviceId, opt) => ({ type: 'fcm', token, deviceId, options: 
     r = A.checkSubscribeBody({ subscription: { endpoint: 12345, keys: KEYS } });
     ok('주소가 글자가 아니면 거절', !r.ok, r);
 
+    console.log('\n[1-2] isApplePushEndpoint — 애플 푸시 서버 주소만');
+    ok('web.push.apple.com → 참', A.isApplePushEndpoint('https://web.push.apple.com/abc') === true);
+    ok('push.apple.com 자체 → 참', A.isApplePushEndpoint('https://push.apple.com/abc') === true);
+    ok('대문자 호스트 → 참', A.isApplePushEndpoint('https://WEB.PUSH.APPLE.COM/abc') === true);
+    ok('http → 거짓', A.isApplePushEndpoint('http://web.push.apple.com/abc') === false);
+    ok('구글 주소 → 거짓', A.isApplePushEndpoint('https://fcm.googleapis.com/fcm/send/x') === false);
+    ok('뒤에 붙인 가짜 → 거짓', A.isApplePushEndpoint('https://web.push.apple.com.evil.example/x') === false);
+    ok('점 없이 붙인 가짜 → 거짓', A.isApplePushEndpoint('https://xpush.apple.com/x') === false);
+    ok('포트 → 거짓', A.isApplePushEndpoint('https://web.push.apple.com:444/x') === false);
+    ok('계정·비밀번호가 붙은 주소 → 거짓', A.isApplePushEndpoint('https://a:b@web.push.apple.com/x') === false);
+    ok('끝점(.) 붙은 호스트 → 거짓', A.isApplePushEndpoint('https://web.push.apple.com./x') === false);
+    // 발송 도구(web-push)는 url.parse 로 읽는다 — 그쪽이 다른 호스트를 뽑는 글자는 전부 거절(독립 검토 2026-12-12)
+    const tricky = ['https://evil.example"x.push.apple.com/x', "https://evil.example'x.push.apple.com/x", 'https://evil.example;x.push.apple.com/x',
+        'https://evil.example`x.push.apple.com/x', 'https://evil.example{x.push.apple.com/x', 'https://127.0.0.1"x.push.apple.com/x',
+        'h\tttps://web.push.apple.com/x', 'https:///web.push.apple.com/x', 'https://w"eb.push.apple.com/x', 'https://web.push.apple.com\\@evil.example/x',
+        'https://web.push.apple.com/a b', 'https://web.push.apple.com/a\nb', ' https://web.push.apple.com/x', 'https://web.push.apple.com',
+        'https://.push.apple.com/x', 'https://a..push.apple.com/x', 'https://web.push.apple\u3002com/x', 'https://evil.example#.push.apple.com/x', 'https://evil.example?.push.apple.com/x'];
+    ok('★두 해석기가 다르게 읽는 주소·이상한 글자 → 전부 거짓', tricky.every(v => A.isApplePushEndpoint(v) === false), tricky.filter(v => A.isApplePushEndpoint(v)));
+    const urlMod = require('url');
+    const good = ['https://web.push.apple.com/QGk-_x1?y=1', 'https://api.push.apple.com/3/device/ab', 'https://push.apple.com/x'];
+    ok('★받는 주소는 옛 해석기(url.parse)로 읽어도 애플 호스트다', good.every(v => A.isApplePushEndpoint(v) && /(^|\.)push\.apple\.com$/.test(urlMod.parse(v).hostname)), good.map(v => urlMod.parse(v).hostname));
+    ok('글자가 아닌 것·빈 것·깨진 것 → 거짓', [null, undefined, '', 5, {}, 'not a url'].every(v => A.isApplePushEndpoint(v) === false));
+
     console.log('\n[2] removeWebSub — 웹 구독 해지');
-    writeSubs([fcm('tokA', 'devA'), web('https://p.example.com/1', 'devW'), web('https://p.example.com/2', 'devX')]);
+    writeSubs([fcm('tokA', 'devA'), web('https://web.push.apple.com/1', 'devW'), web('https://web.push.apple.com/2', 'devX')]);
     resetEvents();
     let out;
-    try { out = A.removeWebSub('https://p.example.com/1'); } catch (e) { out = { threw: String(e) }; }
+    try { out = A.removeWebSub('https://web.push.apple.com/1'); } catch (e) { out = { threw: String(e) }; }
     ok('앱 구독 줄이 섞여 있어도 예외가 없다(종전 TypeError → 500)', out && !out.threw && out.removed === 1, out);
-    ok('그 웹 줄만 지워진다', readSubs().length === 2 && readSubs().every(s => A.subId(s) !== 'https://p.example.com/1'), readSubs().map(A.subId));
+    ok('그 웹 줄만 지워진다', readSubs().length === 2 && readSubs().every(s => A.subId(s) !== 'https://web.push.apple.com/1'), readSubs().map(A.subId));
     ok('실제 수신자가 1 줄었으니 해지 1건', events().unsubscribe === 1, events());
 
     resetEvents();
@@ -73,24 +96,24 @@ const fcm = (token, deviceId, opt) => ({ type: 'fcm', token, deviceId, options: 
     ok('앱 토큰을 주소 자리에 넣어도 앱 줄은 안 지워진다', out.removed === 0 && readSubs().some(s => s.token === 'tokA'), out);
     ok('지운 것이 없으면 사건도 없다', !events().unsubscribe, events());
 
-    writeSubs([fcm('tokA', 'devA'), web('https://p.example.com/3', 'devW', { master: false })]);
+    writeSubs([fcm('tokA', 'devA'), web('https://web.push.apple.com/3', 'devW', { master: false })]);
     resetEvents();
-    out = A.removeWebSub('https://p.example.com/3');
+    out = A.removeWebSub('https://web.push.apple.com/3');
     ok('이미 알림을 끈 줄을 지우면 해지로 다시 세지 않는다(그때 이미 셌다)', out.removed === 1 && !events().unsubscribe, { out, ev: events() });
 
-    writeSubs([web('https://p.example.com/4', 'devW'), web('https://p.example.com/5', 'devW')]);
+    writeSubs([web('https://web.push.apple.com/4', 'devW'), web('https://web.push.apple.com/5', 'devW')]);
     resetEvents();
-    out = A.removeWebSub('https://p.example.com/4');
+    out = A.removeWebSub('https://web.push.apple.com/4');
     ok('같은 기기의 다른 줄이 남으면 사람 수 그대로 — 해지 0건', out.removed === 1 && !events().unsubscribe, { out, ev: events() });
 
-    writeSubs([fcm('tokA', 'devA'), { subscription: { endpoint: 'https://p.example.com/6', keys: KEYS }, deviceId: 'devO', options: {} }]);
-    out = A.removeWebSub('https://p.example.com/6');
+    writeSubs([fcm('tokA', 'devA'), { subscription: { endpoint: 'https://web.push.apple.com/6', keys: KEYS }, deviceId: 'devO', options: {} }]);
+    out = A.removeWebSub('https://web.push.apple.com/6');
     ok('type 이 안 적힌 옛 웹 줄도 지워진다', out.removed === 1 && readSubs().length === 1 && readSubs()[0].token === 'tokA', out);
 
     out = A.removeWebSub('');
     ok('빈 주소는 아무것도 안 한다', out.removed === 0, out);
     fs.unlinkSync(FILES.SUBSCRIPTIONS);
-    out = A.removeWebSub('https://p.example.com/x');
+    out = A.removeWebSub('https://web.push.apple.com/x');
     ok('명단 파일이 없어도 예외가 없다', out.removed === 0, out);
 
     console.log('\n[3] _sendWebPushPart — 시간 제한');
@@ -99,12 +122,12 @@ const fcm = (token, deviceId, opt) => ({ type: 'fcm', token, deviceId, options: 
     const seen = [];
     const okPush = { sendNotification: async (sub, payload, opt) => { seen.push(opt); } };
     const quiet = (fn) => async (...a) => { const L = console.log, W = console.warn, E = console.error; console.log = console.warn = console.error = () => { }; try { return await fn(...a); } finally { console.log = L; console.warn = W; console.error = E; } };
-    let s = await quiet(P._sendWebPushPart)(okPush, { endpoint: 'https://p.example.com/1', keys: KEYS }, '{}', { tok: 'x', tid: 't', part: '1/1' });
+    let s = await quiet(P._sendWebPushPart)(okPush, { endpoint: 'https://web.push.apple.com/1', keys: KEYS }, '{}', { tok: 'x', tid: 't', part: '1/1' });
     ok('발송할 때 시간 제한을 넘긴다', s.ok && seen.length === 1 && seen[0].timeout === P.WEB_PUSH_TIMEOUT_MS, seen);
     ok('종전 옵션(TTL·urgency)은 그대로', seen[0].TTL === 86400 && seen[0].urgency === 'high', seen);
     let n = 0;
     const hang = { sendNotification: async () => { n++; throw new Error('Socket timeout'); } };   // web-push 가 시간 초과 때 던지는 꼴(statusCode 없음)
-    s = await quiet(P._sendWebPushPart)(hang, { endpoint: 'https://p.example.com/1', keys: KEYS }, '{}', { tok: 'x', tid: 't', part: '1/1' });
+    s = await quiet(P._sendWebPushPart)(hang, { endpoint: 'https://web.push.apple.com/1', keys: KEYS }, '{}', { tok: 'x', tid: 't', part: '1/1' });
     ok('시간 초과는 실패로 끝난다 — 죽은 구독으로 지우지 않는다(잠깐 느린 것일 수 있다)', !s.ok && !s.dead && n === 3, { s, n });
 
     console.log('\n[4] 실제 창구(라우터)를 거쳐서');
@@ -118,8 +141,8 @@ const fcm = (token, deviceId, opt) => ({ type: 'fcm', token, deviceId, options: 
         writeSubs([]); resetEvents();
         st = [
             await post('/api/subscribe', { token: 'tokR', zones: ['a'], options: { alert: true }, deviceId: 'd1', osPermission: 'granted', zoneSchema: 2 }),
-            await post('/api/subscribe', { subscription: { endpoint: 'https://p.example.com/r', keys: KEYS, junk: 1 }, platform: 'ios-pwa', deviceId: 'd2' }),
-            await post('/api/subscribe', { token: 'tokR', subscription: { endpoint: 'https://p.example.com/r', keys: KEYS } }),
+            await post('/api/subscribe', { subscription: { endpoint: 'https://web.push.apple.com/r', keys: KEYS, junk: 1 }, platform: 'ios-pwa', deviceId: 'd2' }),
+            await post('/api/subscribe', { token: 'tokR', subscription: { endpoint: 'https://web.push.apple.com/r', keys: KEYS } }),
             await post('/api/subscribe', { subscription: { endpoint: 'http://127.0.0.1/a', keys: KEYS } }),
             await post('/api/subscribe', {}),
         ];
@@ -130,7 +153,7 @@ const fcm = (token, deviceId, opt) => ({ type: 'fcm', token, deviceId, options: 
     ok('웹 줄에는 주소·열쇠만 저장된다', rows[1].type === 'web' && rows[1].token === undefined && JSON.stringify(Object.keys(rows[1].subscription)) === '["endpoint","keys"]', rows[1]);
     ok('구독 사건 2건', events().subscribe === 2, events());
     console.log = console.error = () => { };
-    try { st = [await post('/api/unsubscribe', { endpoint: 'tokR' }), await post('/api/unsubscribe', { endpoint: 'https://p.example.com/r' }), await post('/api/unsubscribe', {})]; } finally { console.log = L; console.error = E; }
+    try { st = [await post('/api/unsubscribe', { endpoint: 'tokR' }), await post('/api/unsubscribe', { endpoint: 'https://web.push.apple.com/r' }), await post('/api/unsubscribe', {})]; } finally { console.log = L; console.error = E; }
     rows = readSubs();
     ok('해지 창구: 앱 토큰 200(안 지움) · 웹 주소 200(지움) · 주소 없음 400', JSON.stringify(st) === '[200,200,400]' && rows.length === 1 && rows[0].token === 'tokR', { st, rows });
     ok('해지 사건 1건', events().unsubscribe === 1, events());
