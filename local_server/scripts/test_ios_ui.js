@@ -117,6 +117,10 @@ console.log('\n[2] 끌어내려 닫기 — 설계 표의 행마다');
     s = sheet('.modal-header', '.modal-content', '.modal-close', { onclick: 'closePromoEditor()' });
     dragOn(h, s, [[100, 130], [100, 220]]);
     ok('⑬ 글쓰기 편집기(닫으면 쓰던 글이 사라진다) → 끌어 닫기 대상이 아니다', s.btn.clicks === 0 && s.box.style.translate === undefined);
+    s = sheet('.modal-header', '.modal-content', '.modal-close', { onclick: 'closeSettingsModal()' });
+    dragOn(h, s, [[100, 130], [100, 220]]);
+    ok('⑭ 설정 창(닫으면 저장 안 한 변경이 되돌아간다) → 끌어 닫기 대상이 아니다', s.btn.clicks === 0 && s.box.style.translate === undefined);
+    ok('⑭ 설정 창에는 손잡이도 안 그린다', /:not\(\[onclick\*="closeSettingsModal"\]\)\)::before/.test(read('client/css/ios_ui.css')) && /<button class="modal-close" onclick="closeSettingsModal\(\)"/.test(read('client/index2.html')));
     const each = [['.promo-detail-head', '.modal-content', '.promo-detail-close'], ['.fishing-bs-header', '.fishing-bottomsheet', '.fishing-bs-close'], ['.surfing-popup-header', '.surfing-popup', '.surfing-popup-close'],
         ['.tphn-guide-head', '.tphn-guide-card', '.tphn-guide-close'], ['.nrya-chat-top', '.nrya-chat', '#nryaChatX'], ['.sea-zone-info-header', '.sea-zone-info-content', '.sea-zone-info-close'],
         ['.kma-iframe-header', '.kma-iframe-content', '.kma-iframe-close'], ['.windy-modal-header', '.windy-modal-content', '.windy-close-btn'], ['.zone-windy-header', '.zone-windy-content', '.zone-windy-close']];

@@ -96,7 +96,8 @@
             var box = head.closest(SHEETS[i].box);
             var btn = box && box.querySelector(SHEETS[i].close);
             // 글쓰기 편집기(관리자 전용)는 뺀다 — 닫으면 쓰던 글이 확인 없이 사라져, 실수로 끌려 닫히면 안 된다(독립 검토 2026-12-12).
-            if (btn && /closePromoEditor/.test(btn.getAttribute('onclick') || '')) return null;
+            // 설정 창도 뺀다 — 닫으면 저장 안 한 변경이 확인 없이 되돌아간다(closeSettingsModal). 사용자 확정 2026-12-12 「끌어닫기 빼고 머지하자」.
+            if (btn && /closePromoEditor|closeSettingsModal/.test(btn.getAttribute('onclick') || '')) return null;
             if (box && btn) return { box: box, btn: btn };
         }
         return null;
