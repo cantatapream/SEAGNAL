@@ -234,6 +234,11 @@ router.post('/api/subscribe', (req, res) => {
         if (req.body.platform !== 'ios-pwa') {
             return res.status(400).json({ error: '이 브라우저에서는 구독할 수 없습니다.', code: 'platform_required' });
         }
+        // [허용 목록 2026-12-12] 주소가 애플 푸시 서버(*.push.apple.com)일 때만 — platform 은 보내는 쪽이 적는 글자라 그것만으로는 못 믿는다.
+        //   관리자 열쇠가 있어도 같다(안드로이드·PC 시험은 별도 명단 /api/admin/web-push-test 가 맡는다). 까닭·근거는 subscriber_audit.isApplePushEndpoint.
+        if (!subscriberAudit.isApplePushEndpoint(subscription.endpoint)) {
+            return res.status(400).json({ error: '이 브라우저에서는 구독할 수 없습니다.', code: 'host_not_allowed' });
+        }
         if (!webSubscribeGate.isOpen() && !require('../services/admin_auth').verifyToken(req.get('X-Admin-Token') || '')) {
             // 이미 명단에 있는 주소의 **갱신**(끄기·해역 변경)은 스위치가 꺼져 있어도 받는다 — 새 구독만 막는다.
             //   없으면 뭐가 잘못되나: 스위치를 끈 뒤 구독자가 「푸시 알림 받기」를 꺼도 서버에 닿지 않아 알림이 계속 간다(독립 검토 2026-12-12 재현).
