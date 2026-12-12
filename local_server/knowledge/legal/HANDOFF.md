@@ -1548,6 +1548,10 @@ reach_eval 20→**18** · xref 0. **기준선은 하나도 건드리지 않았�
 ## 작업 로그 (append-only · 최신이 위)
 > 형식: `### [YYYY-MM-DD HH:MM KST] 🟢착수 / ✅완료 — 제목` + 무엇을·어떻게·진행률·다음.
 
+### [2026-12-12 18:10 KST] ✅완료 — 아이폰 전용 닫기 단추·끌어내려 닫기 — PR #1754 머지·운영 반영
+사용자 「끌어닫기 빼고 머지하자」(설정 창을 끌어 닫기에서 뺌, 8cadb919) · 「바로머지해줘」 → 머지 커밋 c805c29f. 머지는 마지막 커밋 기준 verify_all 이 끝나기 전에 했고(사용자 지시), 그 뒤 19회차가 exit 0 으로 끝남(스위트 230·실패 스위트 0·test_ios_ui 40 PASS·기준선 대비 나빠진 문항 0). 운영 읽기 확인(17:43 KST): index2.html 이 ios_ui.js·ios_ui.css 를 부르고 둘 다 200, 운영 ios_ui.js 에 closeSettingsModal 제외 코드 있음. 미확인: 실제 아이폰·아이패드 사파리 동작 전부 — 사용자 실기기 확인 대기. 튜토리얼 세션 전달문은 사용자에게 건넴(#om-menu-btn 숨김과 menuStep 충돌 여부는 저쪽 확인 대기). 넣지 않은 것: 해역 정보 창(#zone-modal)·지도 위 작은 상자 ×·관리자 화면. 웹 구독 공개 스위치는 아직 꺼짐 — 켤 때 튜토리얼 A2HS_ON·iosPush 인계 필요.
+
+
 ### [2026-12-12 17:26 KST] ✅완료 — 아이폰 전용 닫기 단추·끌어내려 닫기 (①~⑨ B안) — 구현·검토 2회 완료, 운영 반영 전
 브랜치 ccr-485c01ac-1hn9j8 (a2f6ecfe 구현 · 01457169 1차 검토 반영 · 이번 커밋 2차 검토 반영). 새 파일 client/js/shared/ui/ios_ui.js · client/css/ios_ui.css · local_server/scripts/test_ios_ui.js(38 PASS) · 설계 client/js/shared/ui/ios_ui.design.md. verify_all 18회차 exit 0(스위트 230, 실패 스위트 0 — 1·2차 검토 반영 전에 시작, 반영 뒤 test_ios_ui·check_order·test_silent_catch 만 재실행). 2차 검토에서 나온 것: 태풍 행동요령 머리줄 sticky 를 relative 로 덮던 것 → 고침. 남은 사용자 결정: 설정 창을 끌어 닫기에서 뺄지(저장 안 한 변경이 확인 없이 되돌아감 — × 와 같은 동작). 미확인: 실제 아이폰·아이패드 사파리 동작 전부, env(safe-area-inset-top) 실제 값, 윈디·위험예측 시트 모양. 다음: 사용자 지시가 있으면 PR·병합 → 운영 읽기 확인 → 사용자가 실기기 확인. 튜토리얼 세션(ccr-4efd2255-xo7hmd)에 머리줄 단추 크기 변화·#om-menu-btn 숨김 알리기 미완.
 
