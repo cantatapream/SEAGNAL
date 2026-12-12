@@ -48,7 +48,6 @@ client/js/
 ├── ai-chat/  ← ⚡ AI 챗봇(해양법령)
 │   └── ai_chat.js
 ├── assistant/  ← ⚡ AI 비서
-│   ├── memory/
 │   └── assistant_deeplink.js
 ├── core/  ← 앱 구동(부트스트랩·설정·네이티브 브리지)
 │   ├── app_init.js
