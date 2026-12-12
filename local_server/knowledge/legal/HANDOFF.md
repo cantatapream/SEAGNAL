@@ -1548,6 +1548,28 @@ reach_eval 20→**18** · xref 0. **기준선은 하나도 건드리지 않았�
 ## 작업 로그 (append-only · 최신이 위)
 > 형식: `### [YYYY-MM-DD HH:MM KST] 🟢착수 / ✅완료 — 제목` + 무엇을·어떻게·진행률·다음.
 
+### [2026-12-12 12:47 KST] ✅완료 — 웹 푸시 3~5단계 — main(#1751) 병합 뒤 전체 검증 통과
+origin/main(2c6596c6, 튜토리얼 #1751) 병합(HANDOFF 충돌 1곳 양쪽 살림). verify_all 전체 exit=0 「전체 검증 통과」, 실패를 세운 검사 0개(앞서 실패하던 test_forecast_gear_ui·test_station_briefing_ui·test_overlay_solo 는 #1751 의 「자동 시험 브라우저에서는 튜토리얼 저절로 안 열기」로 풀림). 총정리 블록에 남은 줄은 전부 법률 위키 현황 줄(search 13(4.7%)·나빠진 문항 0 / 칸을 못 읽음 79 / 아무 데도 없다 30 / 인용이 없어 못 잰다 416 / 그 별표가 없다 32·1 / 번호어긋남 1 / 선언못읽음 28 / 행정규칙이 비어 있다 2 / 파일 3개·자리 3곳, 파일 3개·자리 6곳). 검증 뒤 ARCHITECTURE.md 한 줄(없는 폴더 assistant/memory — 작업 폴더에 남은 압축 사본 탓) 제거 커밋 1b84183a — 이 커밋은 검증 뒤라 도면 최신 여부만 따로 확인(재생성 결과와 같음). 남은 것: PR·머지(사용자 지시 때) → 실기 시험 → 구독 주소 허용 목록 → 공개 스위치.
+
+
+### [2026-12-12 06:38 KST] ✅완료 — 웹 푸시 3~5단계 — 독립 검토 반영·전체 검증
+독립 검토(sonnet) 지적 5건 반영(스위치 꺼짐에도 기존 구독 갱신 허용·위치 카드 숨김·누름 뒤 함정 보강·웹 발송이 앱 발송 안 늦춤·구독 읽기 오류≠사라짐), 설계서 §15-6. verify_all 전체 1회 실행 exit=1: 실패 스위트 5개 — ①test_ask_context(내 변경: isApp 넓힘 → 시험 기준 갱신, 372/0) ②test_silent_catch(내 변경: 조용한 catch 늘어남 → 기록 남기게 고침, 22/0) ③test_forecast_gear_ui 1건 ④test_station_briefing_ui 3건 = origin/main(cb2c926f) 워크트리에서도 똑같이 실패(내 변경 아님) ⑤test_overlay_solo = 튜토리얼 화면(#sgt-root .sgt-full)이 클릭을 가로챔(3001 서버를 쓰는 시험이라 main 단독 확인은 못 함). ③④⑤는 튜토리얼 FIRST_RUN_ON 켜진 뒤 생긴 것으로 추정 — 튜토리얼 세션에 전달 필요. ①② 고친 뒤 전체 재실행은 안 함(개별 재실행만). 총정리 블록의 나머지 줄은 법률 위키 현황 줄(search 13·칸을 못 읽음 79·아무 데도 없다 30·인용이 없어 못 잰다 416·그 별표가 없다 32와 1·번호어긋남 1·선언못읽음 28·행정규칙이 비어 있다 2·파일 3개/자리 3곳과 6곳)으로 이번 변경 파일과 무관. 남은 것: PR·머지(사용자 지시 때), 실기 시험, 튜토리얼 인계.
+
+
+### [2026-12-12 05:40 KST] ✅완료 — 웹 푸시 3~5단계 만들기(검토·전체 검증 전)
+만든 것: client/js/push/web_push_general.js(아이폰·아이패드 홈 화면 앱 일반 구독·안내 카드·아이패드 판별), settings.js 연결(푸시 탭·스위치 웹 경로·위치 카드 숨김), capacitor-plugins.js 해역 계산 한 곳(selectedPushZones)+앱 주소 없을 때 웹으로 넘김, web_push.js(공개 스위치 버튼·시험 해지가 일반 구독 안 끊게·기기 판별 줄·뒤로가기 기록 보기), zone_setup.js _pushOn·ai_chat.js 웹 구독 인식, services/web_push_personal.js(관리자와 대화 답변·AI 답변 완료를 웹 구독 줄에도), core/backbutton.js(첫 터치·팝업 열 때 함정 보장+기록). 시험: test_web_push_general 59/0, test_web_push_personal 17/0 (SUITES 등록). 설계서 §15. 남은 것: 독립 검토 반영, verify_all 전체, PR·머지는 사용자 지시 때, 실기 시험(아이폰·아이패드, 서버 스위치 끈 채 관리자로), 튜토리얼 세션 인계(A2HS_ON·isIosDevice 공용), 일반 공개 전 구독 주소 허용 목록.
+
+
+### [2026-12-12 05:29 KST] 🟢착수 — 웹 푸시 3~5단계 (사용자 「둘다 보내는게 맞아. 계속 진행해. 5단계까지.」)
+3단계=아이폰·아이패드 홈 화면 앱 구독 화면(설정 푸시 탭)+관리자 스위치 버튼, 4단계=관리자와 대화 답변·AI 답변 완료 푸시를 웹 구독자에게도, 5단계=아이패드 판별+튜토리얼 A2HS 인계. 브랜치 ccr-485c01ac-1hn9j8, PR·머지는 사용자 지시 때만.
+
+
+### [2026-12-12 05:17 KST] ✅완료 — 아이폰 홈 화면 앱 뒤로 밀기 보강
+backbutton.js: 첫 터치 때 함정 기록 재확인(코드가 쌓은 기록을 브라우저가 건너뛰는 경우 대비). 실기기 확인 전(추정 기반). 3단계 클라이언트는 아직 미착수.
+
+
+### [2026-12-12 05:15 KST] 🟢착수 — 웹 푸시 2단계 ③ — 서버 스위치 + 아이폰·아이패드 홈 화면 앱 구독 화면
+사용자 「3단계 진행」. 순서: ①서버 「웹 구독 받기」 스위치(기본 꺼짐) + POST /api/subscribe 문지기(platform:'ios-pwa' 필수, 꺼짐이면 관리자 열쇠만) + GET /api/web-subscribe-status + PUT /api/admin/web-subscribe — 완료(test_web_subscribe_gate 21/0). ②화면: web_push 쪽 구독·재전송·해지, 설정 푸시 탭(웹용 마스터 스위치), 위치 카드·미지원 스위치 숨김, 홈 화면 추가 안내 카드, 관리자 스위치 — 진행 예정.
 ### [2026-12-12 12:06 KST] ✅완료 — 튜토리얼 — 아이패드 판별을 웹 푸시 쪽 함수와 맞춤 + 웹 푸시 가지 시험 병합 확인
 웹 푸시 세션 인계(3~5단계) 처리. ①tutorial_zone.js iosDevice(ua,touch) 신설 — window.SeagnalWebPush.isIosDevice 가 있으면 그것, 없으면 종전 글자 판정. a2hsShould·iosOtherShould 가 사용(4번째 인자 touch), 아이패드는 Version/x.y 로 판 확인. index2.html tutorial_zone 버전 Tutorial_20261213f. test_tutorial 83/0. ②푸시 받는 기기 판정: 튜토리얼은 ZoneSetupApi.pushOn() 만 써서 고칠 곳 없음. ③iosPush 연결은 일반 공개 전이라 안 함, A2HS_ON 그대로 false. ④시험 병합(임시 worktree, 작업 가지 f7f1ac13 + origin/ccr-485c01ac-1hn9j8 1059609d): 충돌은 HANDOFF.md 1개(양쪽이 로그 끝에 덧붙임)뿐, 병합본에서 test_tutorial 81/0·test_inapp_update_flow 103/0·test_silent_catch 22/0·test_no_nariya_name 13/0·check_order 통과·ARCHITECTURE 최신(①반영 전 기준). ⑤화면 시험 3종 실패 원인은 FIRST_RUN_ON 이 아니라 기기마다 한 번 저절로 열기(#1746) — f7f1ac13 에서 고침. 병합은 사용자 지시 대기.
 

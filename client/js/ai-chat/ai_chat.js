@@ -5851,7 +5851,8 @@
     //   ⚠ 앱(네이티브)에서만 — PC·모바일 브라우저는 푸시를 받을 길이 없어(웹 푸시 미구현, 설정창도
     //   웹이면 푸시 탭을 숨긴다 settings.js openSettingsModal) 배너를 띄우지도, 서버에 요청하지도 않는다.
     //   (2026-11-18 사용자: "PC인 경우는 이 문구가 나오면 안됨")
-    var isApp = isNativeApp();
+    // [웹 푸시 4단계 2026-12-12] 아이폰·아이패드 홈 화면 앱으로 웹 구독한 기기도 답변완료 알림을 받는다(js/push/web_push_general.js subscribed).
+    var isApp = isNativeApp() || !!(window.SeagnalWebPush && window.SeagnalWebPush.subscribed());
     var optedIn = isApp && aiAnswerOptedIn();
     var askId = 'ask_' + Date.now() + '_' + Math.random().toString(36).substring(2, 10);
     if (activeConsentTimer) { clearTimeout(activeConsentTimer); activeConsentTimer = null; } // 이전 질문분 정리

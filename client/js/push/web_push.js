@@ -434,6 +434,9 @@
             '<div style="font-size:0.95rem;color:#93c5fd;font-weight:700;margin-bottom:4px;"><i class="fa-solid fa-flask"></i> 웹 푸시 구독 (관리자 시험)</div>' +
             '<div style="font-size:0.74rem;color:#94a3b8;line-height:1.5;margin-bottom:10px;">관리자에게만 보입니다. 여기서 구독한 브라우저는 시험 명단에만 들어가고, 실제 특보 푸시는 받지 않습니다.</div>' +
             row('접속 경로', esc(detectPath(ua, standalone))) +
+            // [5단계 2026-12-12] 아이패드는 자기를 맥이라고 알린다 — 실제 기기에서 어떻게 읽히는지 그대로 보인다(js/push/web_push_general.js isIosDevice).
+            (root.SeagnalWebPush ? row('기기 판별', (root.SeagnalWebPush.isIosDevice(ua, root.navigator.maxTouchPoints) ? (root.SeagnalWebPush.isIpad(ua, root.navigator.maxTouchPoints) ? '아이패드로 봄' : '아이폰으로 봄') : '아이폰·아이패드 아님') +
+                ' · 터치 ' + esc(String(root.navigator.maxTouchPoints)) + '점 · 일반 구독 ' + (root.SeagnalWebPush.active() ? '대상' : '대상 아님')) : '') +
             row('알림 기능', supported ? '지원함' : '지원하지 않음 (서비스워커 ' + (s.sw ? '있음' : '없음') + ' · 푸시 ' + (s.push ? '있음' : '없음') + ' · 알림 ' + (s.notif ? '있음' : '없음') + ')', !supported) +
             row('알림 권한', permText, perm === 'denied') +
             row('권한 자세히', esc(dd.text), dd.bad) +
@@ -455,6 +458,7 @@
         }
         var canLocal = s.sw && s.notif;   // 「바로 알림 띄워 보기」는 푸시 기능이 없어도 된다
         if (canLocal) h += '<button type="button" data-wpt="local" style="' + BTN + 'rgba(148,163,184,0.5);background:rgba(148,163,184,0.12);color:#e2e8f0;">바로 알림 띄워 보기</button>';
+        if (root.SeagnalBackLog) h += '<button type="button" data-wpt="backlog" style="' + BTN + 'rgba(148,163,184,0.5);background:rgba(148,163,184,0.12);color:#e2e8f0;">뒤로가기 기록 보기</button>';
         h += '</div>';
         if (canLocal) h += '<div style="font-size:0.74rem;color:#94a3b8;margin-top:8px;line-height:1.5;">「바로 알림 띄워 보기」는 서버를 거치지 않고 이 브라우저가 알림을 직접 띄워 보는 시험입니다(구독하지 않아도 됩니다). 알림 권한이 실제로 통하는지를 가릅니다.</div>';
         if (sub && mine) h += '<div style="font-size:0.74rem;color:#94a3b8;margin-top:8px;line-height:1.5;">「○초 뒤」를 누른 다음 이 페이지나 브라우저를 닫으면 꺼진 상태의 수신을 시험할 수 있습니다. 결과는 이 카드를 다시 열거나 관리자 센터 「직접 발송」의 시험 기기 목록에서 봅니다.</div>';
@@ -467,6 +471,7 @@
                 else if (kind === 'unsubscribe') exclusive(box, unsubscribe);
                 else if (kind === 'send') exclusive(box, function () { return sendTest(Number(b.getAttribute('data-delay')) || 0); });
                 else if (kind === 'local') exclusive(box, localNotify);
+                else if (kind === 'backlog') { var m = box.querySelector('[data-wpt="msg"]'); if (m) m.textContent = '뒤로가기 기록(최근, 시각은 UTC · h=기록 길이 · T=함정 있음)\n' + root.SeagnalBackLog.text(); }
             });
         });
     }
@@ -530,7 +535,11 @@
             var sub = await currentSubscription();
             if (sub) {
                 var endpoint = sub.endpoint;
-                await sub.unsubscribe();
+                // [웹 푸시 3단계 2026-12-12] 이 브라우저 구독은 일반 구독(js/push/web_push_general.js)과 **같은 하나**다 — 일반 구독으로 쓰는 중이면
+                //   브라우저 구독은 그대로 두고 시험 명단에서만 뺀다(없애면 실제 특보 알림까지 끊긴다).
+                var general = false;
+                try { general = root.localStorage.getItem('web_push_subscribed_v1') === '1'; } catch (_) { /* 저장이 막힌 환경 */ }
+                if (!general) await sub.unsubscribe();
                 setSeen(null);   // 이 화면에서 해지한 것은 「사라진 구독」으로 치지 않는다
                 var r = await api('/unregister', { endpoint: endpoint });
                 if (!(r.status === 200 && r.body && r.body.ok)) {
@@ -538,7 +547,7 @@
                     return;
                 }
             }
-            await refresh('해지했습니다.');
+            await refresh(general ? '시험 명단에서 뺐습니다. 이 기기의 실제 알림 구독은 그대로입니다(끄려면 설정 → 푸시 알림).' : '해지했습니다.');
         } catch (e) {
             console.warn('[웹 푸시 시험] 해지 실패:', e);
             await refresh('해지 실패: ' + (e && e.name ? e.name + ' — ' : '') + (e && e.message));
@@ -612,6 +621,22 @@
      * @param {string} [msg] - 목록 아래 안내 문구
      * [연계] ← js/push/alert_push.js 직접 발송 탭을 그린 직후 / → 서버 /devices·/send·/unregister
      */
+    /** 서버 「웹 구독 받기」 스위치 값. @returns {Promise<boolean|null>} 못 읽으면 null [연계] ← renderAdminPanel / → GET /api/web-subscribe-status */
+    async function gateStatus() {
+        try {
+            var res = await root.fetch('/api/web-subscribe-status', { cache: 'no-store' });
+            var j = await res.json();
+            return res.ok && j ? j.open === true : null;
+        } catch (e) { console.warn('[웹 푸시 시험] 공개 스위치를 읽지 못했다:', e && e.message); return null; }
+    }
+    /** 서버 「웹 구독 받기」 스위치를 바꾼다(관리자 열쇠). @param {boolean} open @returns {Promise<boolean>} 성공 여부 [연계] ← renderAdminPanel / → PUT /api/admin/web-subscribe */
+    async function gateSet(open) {
+        try {
+            var res = await root.fetch('/api/admin/web-subscribe', { method: 'PUT', headers: { 'Content-Type': 'application/json', 'X-Admin-Token': getAdminToken() || '' }, body: JSON.stringify({ open: !!open }) });
+            return res.ok;
+        } catch (e) { console.warn('[웹 푸시 시험] 공개 스위치를 바꾸지 못했다:', e && e.message); return false; }
+    }
+
     async function renderAdminPanel(el, msg) {
         if (!el) return;
         var sub = await currentSubscription();
@@ -649,6 +674,12 @@
             });
         }
         h += '<div style="font-size:0.8rem;color:#fde68a;margin-top:8px;line-height:1.5;">' + esc(msg || '') + '</div></div>';
+        // [웹 푸시 3단계 2026-12-12] 일반 사용자 웹 구독(아이폰·아이패드 홈 화면 앱) 공개 스위치 — 서버 값 그대로 보이고, 누르면 확인 뒤 바꾼다.
+        var gate = await gateStatus();
+        h += '<div style="margin-top:10px;padding:12px;border:1px solid rgba(250,204,21,0.35);border-radius:10px;background:rgba(250,204,21,0.05);">' +
+            '<div style="font-size:0.9rem;color:#fde68a;font-weight:700;">일반 사용자 웹 구독 받기: ' + (gate === null ? '읽지 못함' : gate ? '<span style="color:#6ee7b7;">켜짐</span>' : '<span style="color:#fca5a5;">꺼짐</span>') + '</div>' +
+            '<div style="font-size:0.74rem;color:#94a3b8;line-height:1.5;margin:4px 0 8px;">켜면 아이폰·아이패드 홈 화면 앱의 설정에 「푸시 알림」 탭이 모두에게 보이고, 사파리 탭에는 「홈 화면에 추가」 안내가 나옵니다. 꺼져 있으면 관리자 기기에서만 됩니다.</div>' +
+            (gate === null ? '' : '<button type="button" data-wpt="gate" data-open="' + (gate ? '0' : '1') + '" style="' + small + 'rgba(250,204,21,0.5);background:rgba(250,204,21,0.12);color:#fde68a;">' + (gate ? '끄기' : '켜기') + '</button>') + '</div>';
         el.innerHTML = h;
         var delay = function () { var s = el.querySelector('select[data-wpt="delay"]'); return s ? Number(s.value) || 0 : 0; };
         el.querySelectorAll('button[data-wpt]').forEach(function (b) {
@@ -659,6 +690,11 @@
                 else if (kind === 'send-all') exclusive(el, function () { return adminSend(el, { all: true }, d); });
                 else if (kind === 'send-one') exclusive(el, function () { return adminSend(el, { id: id }, d); });
                 else if (kind === 'remove') exclusive(el, function () { return adminRemove(el, id); });
+                else if (kind === 'gate') {
+                    var open = b.getAttribute('data-open') === '1';
+                    if (!root.confirm(open ? '일반 사용자에게 웹 구독을 엽니다. 계속할까요?' : '일반 사용자 웹 구독을 닫습니다(새 구독만 막습니다 — 이미 구독한 사람은 계속 받고, 끄기·해역 변경도 됩니다). 계속할까요?')) return;
+                    exclusive(el, async function () { var ok = await gateSet(open); return renderAdminPanel(el, ok ? (open ? '웹 구독 받기를 켰습니다.' : '웹 구독 받기를 껐습니다.') : '바꾸지 못했습니다.'); });
+                }
             });
         });
     }

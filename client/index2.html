@@ -5718,7 +5718,7 @@
     <script src="buoyLocations.js"></script>
     <script src="seaZoneCoordinates.js"></script>
     <script src="seaZones.js?v=Icon_20261209"></script>
-    <script type="module" src="capacitor-plugins.js?v=Tutorial_20261213"></script>
+    <script type="module" src="capacitor-plugins.js?v=WebSub_20261212"></script>
     <link rel="stylesheet" href="kma_widget.css">
     <link rel="stylesheet" href="css/ai_chat.css"><!-- AI 챗봇 탭 스타일 -->
     <!-- [리팩토링] app.js를 15개 모듈로 분할 -->
@@ -5734,7 +5734,7 @@
     <script src="js/forecast/alerts/alert_history.js?v=Icon_20261209"></script>
     <script src="js/forecast/alerts/render_coastal.js"></script>
     <script src="js/forecast/alerts/marine.js?v=Icon_20261209"></script>
-    <script src="js/settings/settings.js?v=ZoneAsk_20261210"></script>
+    <script src="js/settings/settings.js?v=WebSub_20261212"></script>
     <script src="js/location-alert/location_alert_core.js"></script>
     <script src="js/location-alert/location_alert_background.js"></script>
     <script src="js/location-alert/location_alert_runtime.js"></script>
@@ -5870,7 +5870,8 @@
     <script src="js/engagement/survey_user.js?v=Launch3_20261205"></script>
     <script src="js/settings/zone_guide.js?v=Icon_20261209"></script>
     <!-- 웹 푸시 관리자 시험(설정 창 카드 + 직접 발송 탭의 시험 기기 목록) — admin.js 다음 · alert_push.js 이전 -->
-    <script src="js/push/web_push.js?v=WebPushNoAndroid_20261211"></script>
+    <script src="js/push/web_push.js?v=WebSub2_20261212"></script>
+    <script src="js/push/web_push_general.js?v=WebSub2_20261212"></script>
     <script src="js/push/alert_push.js?v=Icon_20261209"></script>
     <script src="js/shared/ui/ui_modal.js"></script>
     <!-- 내 위치(GPS) 버튼 진행 토스트 — 「위치정보를 확인하고 있어요」 스피너 → 초록 체크 → fade out (2026-11-18)
@@ -5880,7 +5881,7 @@
          문서 전체에서 누름을 가로채므로 날짜칸을 만드는 파일들보다 늦게 로드돼도 된다. -->
     <script src="js/shared/ui/wheel_date_picker.js?v=20261118wdp2"></script>
     <script src="js/core/app_init.js?v=MapFont_20261211"></script>
-    <script src="js/core/backbutton.js?v=TrapAfterSplash_20261211"></script>
+    <script src="js/core/backbutton.js?v=TapTrap_20261212"></script>
     <!-- 알림 바로가기 주소(?assistant=ocean&layer=...) → 해양종합정보 레이어 자동 활성화. 태풍 푸시·위치 알림을 누르면 이 주소로 온다
          (AI 비서 기능은 2026-12-07 삭제 — 주소 이름 assistant 는 이미 깔린 앱이 쓰므로 그대로 둔다) -->
     <script src="js/assistant/assistant_deeplink.js?v=Patch_20260706_01"></script>
@@ -5978,7 +5979,7 @@
     <!-- 관심해역 설정 화면 — 「해역별 특보현황」 ⚙ (forecast/alerts/render.js openAlertZoneSetup)가 누를 때 연다.
          상세: js/onboarding/README.md
          (2026-11-15 온보딩 튜토리얼 js/tutorial/tutorial.js 삭제 — 이 화면은 ⚙ 가 쓰므로 남김) -->
-    <script src="js/onboarding/zone_setup.js?v=Tutorial_20261213"></script>
+    <script src="js/onboarding/zone_setup.js?v=WebSub_20261212"></script>
     <!-- 첫 실행 튜토리얼(2026-12-11 신설 — 설계 js/onboarding/tutorial.design.md). 지금은 시험 기간이라 자동으로 뜨지 않고,
          하단 「해양종합정보」 탭을 5초 안에 10번 누를 때만 열린다. 순서 = 엔진 → 관심해역 단계 → 조석·기상 단계(단계 순서가 곧 로드 순서). -->
     <script src="js/onboarding/tutorial_core.js?v=Tutorial_20261213"></script>
@@ -6635,6 +6636,8 @@
                 <div id="tab-zones" class="settings-tab-content active">
                     <!-- 웹 푸시 구독 카드(관리자 시험) — 앱이 아닌 브라우저 + 관리자 열쇠가 유효할 때만 js/push/web_push.js initSettingsCard 가 채우고 보인다 -->
                     <div id="web-push-test-card" hidden></div>
+                    <!-- 「홈 화면에 추가」 안내(아이폰·아이패드 사파리 탭 · 서버 공개 스위치가 켜져 있을 때만) — js/push/web_push_general.js renderGuide 가 채운다 -->
+                    <div id="web-push-guide-card" hidden></div>
                     <div id="interest-area-card"
                         style="margin: 15px; background: rgba(30, 41, 59, 0.4); border-radius: 12px; border: 1px solid rgba(255, 255, 255, 0.08); overflow: hidden; backdrop-filter: blur(10px);">
                         <div style="padding: 18px 18px 12px 18px; border-bottom: 1px solid rgba(255, 255, 255, 0.05);">

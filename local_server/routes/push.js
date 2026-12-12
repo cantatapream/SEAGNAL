@@ -227,6 +227,26 @@ router.post('/api/subscribe', (req, res) => {
     const isWebPush = !isFcm;
     const subscription = intake.subscription;
 
+    // [웹 구독 문지기 2026-12-12] 웹 구독은 아이폰·아이패드 홈 화면 앱(platform:'ios-pwa')에서 온 것만, 그리고 스위치가 켜져 있거나 관리자 열쇠가 있을 때만 받는다.
+    //   안드로이드 브라우저·PC 가 화면을 거치지 않고 직접 보내는 길을 닫기 위해서다(설계 §4.3). 앱(토큰) 구독은 이 문지기와 무관하다.
+    //   없으면 뭐가 잘못되나: 공개 전에 누구나 웹 구독을 만들 수 있고, 시험 때 관리자 기기만 받는다는 약속이 지켜지지 않는다.
+    if (isWebPush) {
+        if (req.body.platform !== 'ios-pwa') {
+            return res.status(400).json({ error: '이 브라우저에서는 구독할 수 없습니다.', code: 'platform_required' });
+        }
+        if (!webSubscribeGate.isOpen() && !require('../services/admin_auth').verifyToken(req.get('X-Admin-Token') || '')) {
+            // 이미 명단에 있는 주소의 **갱신**(끄기·해역 변경)은 스위치가 꺼져 있어도 받는다 — 새 구독만 막는다.
+            //   없으면 뭐가 잘못되나: 스위치를 끈 뒤 구독자가 「푸시 알림 받기」를 꺼도 서버에 닿지 않아 알림이 계속 간다(독립 검토 2026-12-12 재현).
+            let known = false;
+            try {
+                if (fs.existsSync(SUBS_FILE)) {
+                    known = JSON.parse(fs.readFileSync(SUBS_FILE, 'utf8')).some(s => s && s.type !== 'fcm' && s.subscription && s.subscription.endpoint === subscription.endpoint);
+                }
+            } catch (e) { console.error('[Subscribe] 문지기 — 명단 읽기 실패:', e.message); }
+            if (!known) return res.status(403).json({ error: '웹 알림 구독은 아직 열리지 않았습니다.', code: 'web_subscribe_closed' });
+        }
+    }
+
     let subs = [];
     try {
         if (fs.existsSync(SUBS_FILE)) {
@@ -271,6 +291,20 @@ router.post('/api/subscribe', (req, res) => {
         console.error('구독 저장 실패:', e);
         res.status(500).json({ error: '서버 오류' });
     }
+});
+
+// 웹 구독 받기 스위치 — 화면이 이 값을 보고 아이폰·아이패드 홈 화면 앱에 푸시 알림 탭을 보인다(로그인 없이 읽는다 — 값이 비밀이 아니다).
+const webSubscribeGate = require('../services/web_subscribe_gate');
+router.get('/api/web-subscribe-status', (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({ open: webSubscribeGate.isOpen() });
+});
+router.put('/api/admin/web-subscribe', (req, res, next) => require('../services/admin_auth').requireAdminToken(req, res, next), (req, res) => {
+    const open = req.body && req.body.open;
+    if (typeof open !== 'boolean') return res.status(400).json({ error: 'open 은 true/false 여야 합니다.' });
+    webSubscribeGate.setOpen(open);
+    console.log('[Push/web] 웹 구독 받기 스위치 →', open ? '켬' : '끔');
+    res.json({ ok: true, open: webSubscribeGate.isOpen() });
 });
 
 // 구독 취소 (삭제)
@@ -1166,5 +1200,6 @@ module.exports = router;
 // [테스트용] 발송 신뢰성 헬퍼 노출 (라우터에는 영향 없음).
 module.exports._sendFcmPart = _sendFcmPart;
 module.exports._sendWebPushPart = _sendWebPushPart;
+module.exports.getWebPush = getWebPush;   // services/web_push_personal.js 가 같은 도구·같은 열쇠 설정을 쓰게
 module.exports._maskTok = _maskTok;
 module.exports.WEB_PUSH_TIMEOUT_MS = WEB_PUSH_TIMEOUT_MS;

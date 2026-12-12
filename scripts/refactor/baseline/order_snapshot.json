@@ -120,6 +120,7 @@
     "survey_user.js",
     "zone_guide.js",
     "web_push.js",
+    "web_push_general.js",
     "alert_push.js",
     "ui_modal.js",
     "locate_toast.js",

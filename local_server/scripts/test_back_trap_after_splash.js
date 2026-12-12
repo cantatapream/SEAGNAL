@@ -62,6 +62,43 @@ async function check(name, fn) { try { await fn(); console.log('✅', name); pas
             const a = await trap();
             assert.ok(a.trap, JSON.stringify(a));
         });
+        await check('★코드가 쌓은 함정 위에, 사용자가 누르면 한 번 더 쌓는다(누름 없이 쌓은 기록을 브라우저가 건너뛰는 경우 대비) — 누를 때마다는 아니다', async () => {
+            await pg.goto(base + '/without'); await pg.waitForTimeout(200);
+            const a = await trap();                              // 코드가 쌓은 함정(누름 없음)
+            await pg.mouse.click(5, 5); await pg.waitForTimeout(100);
+            const b = await trap();
+            await pg.mouse.click(5, 5); await pg.mouse.click(8, 8); await pg.waitForTimeout(100);
+            const c = await trap();
+            assert.ok(a.trap && b.trap && b.len === a.len + 1 && c.len === b.len, JSON.stringify({ a, b, c }));
+        });
+        await check('첫 화면이 떠 있는 동안에는 눌러도 쌓지 않는다', async () => {
+            await pg.goto(base + '/with'); await pg.waitForTimeout(200);
+            await pg.mouse.click(5, 5); await pg.waitForTimeout(100);
+            const b = await trap();
+            assert.ok(!b.trap, JSON.stringify(b));
+        });
+        await check('누른 뒤 팝업을 열고 뒤로 → 팝업이 닫히고 쪽에 남는다 → 다시 누르면 함정을 보강하되 기록은 늘지 않는다 → 다음 뒤로도 가로챈다', async () => {
+            await pg.goto(base + '/without'); await pg.waitForTimeout(200);
+            await pg.evaluate(() => localStorage.removeItem('seagnal_back_log'));
+            await pg.mouse.click(5, 5); await pg.waitForTimeout(100);
+            const top = (await trap()).len;
+            await pg.evaluate(() => { window.__c = 0; window.PopupStack.push('t1', () => { window.__c++; }); });
+            await pg.evaluate(() => history.back()); await pg.waitForTimeout(300);
+            let r = await pg.evaluate(() => ({ c: window.__c, t: window.SeagnalBackLog.text() }));
+            assert.strictEqual(r.c, 1, '팝업이 안 닫힘');
+            assert.ok(/trap-push-tap/.test(r.t) && /popup-open/.test(r.t) && /popstate/.test(r.t) && /close-popup/.test(r.t), r.t);
+            assert.ok((await trap()).trap && pg.url() === base + '/without', '쪽을 떠났거나 함정 없음');
+            await pg.mouse.click(5, 5); await pg.waitForTimeout(100);
+            assert.ok((await trap()).len <= top, '기록이 늘었다 ' + JSON.stringify(await trap()) + ' top=' + top);
+            await pg.evaluate(() => { window.PopupStack.push('t2', () => { window.__c++; }); });
+            await pg.evaluate(() => history.back()); await pg.waitForTimeout(300);
+            r = await pg.evaluate(() => window.__c);
+            assert.ok(r === 2 && pg.url() === base + '/without' && (await trap()).trap, 'c=' + r);
+        });
+        await check('기록은 최근 60줄만 남는다', async () => {
+            const n = await pg.evaluate(() => { for (let i = 0; i < 80; i++) window.PopupStack.push('x' + i, () => {}); window.PopupStack.list().forEach((id) => window.PopupStack.remove(id)); return JSON.parse(localStorage.getItem('seagnal_back_log')).length; });
+            assert.ok(n <= 60, String(n));
+        });
     } catch (e) { console.error('❌ 시험 중 예외', e); fail++; }
     finally { if (browser) await browser.close(); if (server) server.close(); }
     console.log(`\n${pass} PASS / ${fail} FAIL`);
