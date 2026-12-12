@@ -1,0 +1,177 @@
+/* ════════════════════════════════════════════════════════════════════
+   ios_ui.css — 아이폰·아이패드로 접속했을 때만 바뀌는 겉모습 (2026-12-12)
+
+   [역할] 아이폰에는 '뒤로가기' 단추가 없어 창마다 닫기 단추가 잘 눌려야 한다.
+          <html> 에 sg-ios 가 붙었을 때만(= 아이폰·아이패드 브라우저/홈 화면 앱) 닫기 ×를
+          둥근 단추(보이는 30 · 닿는 44)로 맞추고, 머리줄에 손잡이를 그린다.
+          안드로이드 앱·다른 브라우저에서는 이 파일의 규칙이 하나도 걸리지 않는다.
+   [사용자 결정] 「Ios로 접속한 경우에만 그렇게 뜨도록 수정하고자해」 · 시안 ①~⑨ 전부 B안
+          (「1-b … 9-b」) · 「한번에 진행하자. 이 후 검토를 제차하는거야.」
+          근거 조사·시안: client/js/shared/ui/ios_ui.design.md
+   [연계] sg-ios 표시·끌어내려 닫기·메뉴 가림 판정 = js/shared/ui/ios_ui.js
+          공지 팝업의 × = js/admin/admin_trigger.js(.sg-ios-only)
+          AI 챗봇 위 여백 = js/ai-chat/ai_chat.js fitChat(SeagnalIosUi.safeTop)
+   [왜 contain: layout] 닿는 영역은 단추의 ::after(44×44, 가운데)로 넓힌다. ::after 가 단추를
+          기준으로 놓이려면 단추가 기준 상자여야 하는데, position 을 바꾸면 이미 absolute 로
+          놓인 단추(해양지도 시트 ×)가 깨진다. contain: layout 은 자리를 안 바꾸고 기준 상자만 된다.
+          이것을 모르는 옛 사파리(15.4 미만)에서는 ::after 가 엉뚱한 곳에 놓일 수 있어
+          @supports 로 통째로 건너뛴다(그 기기는 지금 모양 그대로).
+   ════════════════════════════════════════════════════════════════════ */
+
+/* 아이폰에서만 보이는 요소(공지 팝업의 ×) — 그 밖에서는 없는 것과 같다 */
+.sg-ios-only { display: none !important; }
+
+@supports (contain: layout) {
+
+/* ── ①②③④⑥ 닫기 × — 둥근 단추로 통일 (관리자 화면은 뺀다) ── */
+html.sg-ios .modal-close:not(#unified-admin-modal .modal-close),
+html.sg-ios .tphn-close,
+html.sg-ios .tphn-guide-close,
+html.sg-ios .ocean-sheet-close,
+html.sg-ios .fishing-bs-close,
+html.sg-ios .surfing-popup-close,
+html.sg-ios .fishing-guide-popup-close,
+html.sg-ios .surfing-guide-popup-close,
+html.sg-ios .mc-fs-close,
+html.sg-ios #nryaChatX,
+html.sg-ios .nrya-artpop-x,
+html.sg-ios .nrya-bylpop-close,
+html.sg-ios .om-x,
+html.sg-ios #ac-close,
+html.sg-ios .sea-zone-info-close,
+html.sg-ios .cctv-modal-close-btn,
+html.sg-ios .kma-iframe-close,
+html.sg-ios .windy-close-btn,
+html.sg-ios .zone-windy-close,
+html.sg-ios .notice-x {
+    contain: layout;
+    box-sizing: border-box !important;
+    width: 30px !important;
+    height: 30px !important;
+    min-width: 30px !important;
+    padding: 0 !important;
+    border: 0 !important;
+    border-radius: 50% !important;
+    background: rgba(148, 163, 184, 0.26) !important;
+    font-size: 18px !important;
+    line-height: 30px !important;
+    text-align: center;
+    flex: none;
+    overflow: visible !important;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+}
+html.sg-ios .modal-close:not(#unified-admin-modal .modal-close) > i,
+html.sg-ios .tphn-close > i,
+html.sg-ios .ocean-sheet-close > i,
+html.sg-ios .fishing-bs-close > i,
+html.sg-ios .surfing-popup-close > i,
+html.sg-ios .fishing-guide-popup-close > i,
+html.sg-ios .surfing-guide-popup-close > i,
+html.sg-ios .mc-fs-close > i,
+html.sg-ios .om-x > i,
+html.sg-ios #ac-close > i,
+html.sg-ios .sea-zone-info-close > i,
+html.sg-ios .cctv-modal-close-btn > i { font-size: 14px !important; line-height: 30px !important; }
+
+/* 닿는 영역 44×44 — 보이지 않는다 */
+html.sg-ios .modal-close:not(#unified-admin-modal .modal-close)::after,
+html.sg-ios .tphn-close::after,
+html.sg-ios .tphn-guide-close::after,
+html.sg-ios .ocean-sheet-close::after,
+html.sg-ios .fishing-bs-close::after,
+html.sg-ios .surfing-popup-close::after,
+html.sg-ios .fishing-guide-popup-close::after,
+html.sg-ios .surfing-guide-popup-close::after,
+html.sg-ios .mc-fs-close::after,
+html.sg-ios #nryaChatX::after,
+html.sg-ios .nrya-artpop-x::after,
+html.sg-ios .nrya-bylpop-close::after,
+html.sg-ios .om-x::after,
+html.sg-ios #ac-close::after,
+html.sg-ios .sea-zone-info-close::after,
+html.sg-ios .cctv-modal-close-btn::after,
+html.sg-ios .kma-iframe-close::after,
+html.sg-ios .windy-close-btn::after,
+html.sg-ios .zone-windy-close::after,
+html.sg-ios .notice-x::after,
+html.sg-ios .header-report-btn::after,
+html.sg-ios .header-settings-btn::after {
+    content: '';
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 44px;
+    height: 44px;
+    margin: -22px 0 0 -22px;
+}
+
+/* ── ⑤ 공지 팝업 — × 를 오른쪽 위에 두고(「확인」과 같은 동작) 「확인」을 44 높이로 ── */
+html.sg-ios .notice-x.sg-ios-only {
+    display: block !important;
+    position: absolute;
+    top: 10px;
+    right: 10px;
+    z-index: 3;
+    color: #e2e8f0;
+}
+html.sg-ios .notice-close-btn { min-height: 44px; min-width: 96px; }
+
+/* ── ⑦ 머리줄 「관리자와 대화」·「설정」 — 둥근 36, 닿는 44, 서로 겹치지 않게 8 띄움 ── */
+html.sg-ios .header-buttons-row { gap: 8px !important; }
+html.sg-ios .header-report-btn,
+html.sg-ios .header-settings-btn {
+    contain: layout;
+    box-sizing: border-box !important;
+    width: 36px !important;
+    height: 36px !important;
+    max-width: 36px !important;   /* style.css 의 좁은 화면 규칙(max 32px !important)을 넘는다 */
+    max-height: 36px !important;
+    padding: 0 !important;
+    border-radius: 50% !important;
+    border: 1px solid rgba(148, 163, 184, 0.28) !important;
+    background: rgba(148, 163, 184, 0.14) !important;
+    overflow: visible !important;
+    -webkit-tap-highlight-color: transparent;
+}
+
+/* ── ⑧ 해양지도 시트 — 손잡이를 크게(보이는 40×5 · 닿는 높이 44), 시트가 「전체 메뉴」 밑으로
+      들어가면 메뉴 단추를 잠깐 감춘다(판정은 ios_ui.js — 겹칠 때만 body.sg-ios-menu-under) ── */
+html.sg-ios .ocean-sheet-handle { height: 5px; border-radius: 3px; background: rgba(255, 255, 255, 0.4); }
+html.sg-ios .ocean-sheet-handle::before { top: -20px; bottom: -19px; }
+html.sg-ios body.sg-ios-menu-under #om-menu-btn { visibility: hidden !important; }
+
+/* ── ⑨ 끌어내려 닫기 — 끌 수 있는 머리줄에 손잡이(36×5)를 그린다. 동작은 ios_ui.js ── */
+html.sg-ios .modal-header,
+html.sg-ios .promo-detail-head,
+html.sg-ios .fishing-bs-header,
+html.sg-ios .surfing-popup-header,
+html.sg-ios .tphn-guide-head,
+html.sg-ios .nrya-chat-top,
+html.sg-ios .sea-zone-info-header,
+html.sg-ios .kma-iframe-header,
+html.sg-ios .windy-modal-header,
+html.sg-ios .zone-windy-header { position: relative; }
+html.sg-ios .modal-header::before,
+html.sg-ios .promo-detail-head::before,
+html.sg-ios .fishing-bs-header::before,
+html.sg-ios .surfing-popup-header::before,
+html.sg-ios .tphn-guide-head::before,
+html.sg-ios .nrya-chat-top::before,
+html.sg-ios .sea-zone-info-header::before,
+html.sg-ios .kma-iframe-header::before,
+html.sg-ios .windy-modal-header::before,
+html.sg-ios .zone-windy-header::before {
+    content: '';
+    position: absolute;
+    top: 4px;
+    left: 50%;
+    width: 36px;
+    height: 5px;
+    margin-left: -18px;
+    border-radius: 3px;
+    background: rgba(255, 255, 255, 0.32);
+    pointer-events: none;
+}
+
+}

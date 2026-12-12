@@ -2,7 +2,7 @@
 
 > 이 문서 하나로 앱의 전체 구조·중점 원칙·각 파일의 특징을 파악할 수 있습니다.
 > 자동 생성: `node scripts/refactor/gen_architecture.js > ARCHITECTURE.md` (구조 변경 시 재생성)
-> 마지막 생성 기준: 프론트 JS 146개 · 코드 추가·수정 규칙은 `DEVELOPMENT_GUIDE.md` 참고.
+> 마지막 생성 기준: 프론트 JS 147개 · 코드 추가·수정 규칙은 `DEVELOPMENT_GUIDE.md` 참고.
 
 ---
 
@@ -205,6 +205,7 @@ client/js/
 │   └── zone_guide.js
 ├── shared/  ← 공용 재료(유틸·UI·데이터)
 │   ├── ui/
+│   │   ├── ios_ui.js
 │   │   ├── locate_toast.js
 │   │   ├── map_font.js
 │   │   ├── pull_refresh.js
@@ -548,6 +549,7 @@ client/js/
 
 | 파일 | 역할 |
 |------|------|
+| `ios_ui.js` | 아이폰에는 '뒤로가기' 단추가 없다. 그래서 아이폰·아이패드(사파리 탭·홈 화면 앱)일 때만 |
 | `locate_toast.js` | 「내 위치」(GPS) 버튼을 눌렀을 때 화면 하단에 진행 토스트를 띄우고 현재 위치를 가져온다. |
 | `map_font.js` | 설정의 「글자 크기」(작게·보통·크게)를 **지도 위에 직접 그리는 글자**에도 적용하기 위한 배율 하나를 들고 있다. |
 | `pull_refresh.js` | 「당겨서 새로고침」 — 화면 맨 위에서 손가락으로 아래로 당겼다 놓으면 파란 동그라미가 돌며 목록을 다시 받는다(당기는 만큼  |

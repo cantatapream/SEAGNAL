@@ -6,6 +6,7 @@
     "chartjs-plugin-datalabels.min.js",
     "ol.js",
     "suncalc.min.js",
+    "ios_ui.js",
     "tide.js",
     "tide_calendar.js",
     "seaZonesData.js",
