@@ -302,20 +302,36 @@
     var A2HS_ON = false;
 
     /**
+     * 아이폰·아이패드인가 — 웹 푸시 쪽과 **같은 판정 한 곳**을 쓴다(window.SeagnalWebPush.isIosDevice, js/push/web_push_general.js).
+     * 예: iosDevice('… iPhone …', 0) → true / iosDevice('… Macintosh …', 5) → 그 함수가 있으면 true(아이패드), 없으면 false
+     * @param {string} ua - navigator.userAgent @param {number} [touch] - navigator.maxTouchPoints(안 주면 지금 기기 값) @returns {boolean}
+     * [연계] ← a2hsShould · iosOtherShould / 웹 푸시 세션 인계 2026-12-12 「아이폰·아이패드 판별은 한 곳을 같이 씁니다 … 함수가 없으면 종전 글자 판정으로」
+     * [왜] 아이패드 사파리는 자기를 맥이라고 알린다 — 글자(iPhone|iPad|iPod)만 보면 아이패드가 PC 로 빠진다.
+     *   ⚠실제 아이패드에서 그렇게 읽히는지는 실기 확인 전(웹 푸시 세션 인계글 — 내가 확인한 것이 아니다).
+     */
+    function iosDevice(ua, touch) {
+        var W = window.SeagnalWebPush;
+        if (W && typeof W.isIosDevice === 'function') return !!W.isIosDevice(ua, touch === undefined ? navigator.maxTouchPoints : touch);
+        return /iPhone|iPad|iPod/i.test(String(ua || ''));
+    }
+
+    /**
      * 이 접속자에게 「홈 화면에 추가」 안내를 낼 사람인가(켜짐 여부와 무관한 순수 판정).
      * 예: a2hsShould('…iPhone OS 17_4… Version/17.4 Mobile/15E148 Safari/604.1', false, false) → true
      *     같은 글자 + 홈 화면 아이콘(standalone=true) → false / 안드로이드 → false / 아이폰 크롬(CriOS) → false / iOS 16.3 → false
      * @param {string} ua - navigator.userAgent @param {boolean} standalone - 홈 화면 아이콘으로 열었나 @param {boolean} native - 앱(Capacitor) 안인가
+     * @param {number} [touch] - navigator.maxTouchPoints(안 주면 지금 기기 값 — 아이패드 판별용, iosDevice)
      * @returns {boolean}
      * [연계] ← a2hsWanted · 시험(test_tutorial.js)  / 판별식은 push/web_push.js isIos·isStandalone·isNative 와 같다(그쪽은 isStandalone 을 밖에 내놓지 않는다)
      * [왜 이 범위] 사용자 「아이폰 사파리 웹으로 접속한 사람이면(홈화면 x)」. 안드로이드 웹은 앱으로 받게 한다(사용자 결정 2026-12-11).
      *   아이폰의 다른 브라우저·앱 안 브라우저는 홈 화면 추가가 되는지 확인하지 못해 뺐다. iOS 16.4 미만은 추가해도 웹 푸시가 안 된다(애플 공개 조건).
      */
-    function a2hsShould(ua, standalone, native) {
+    function a2hsShould(ua, standalone, native, touch) {
         var u = String(ua || '');
-        if (native || standalone || !/iPhone|iPad|iPod/i.test(u)) return false;
+        if (native || standalone || !iosDevice(u, touch)) return false;
         if (!/Safari\//i.test(u) || /CriOS|FxiOS|EdgiOS|NAVER\(inapp|DaumApps|KAKAOTALK|Whale\//i.test(u)) return false;
-        var m = u.match(/OS (\d+)_(\d+)/);
+        // 아이패드 사파리는 자기를 맥이라고 알려 「OS 17_4」 글자가 없다 — 그때는 사파리 판(Version/17.4)으로 본다
+        var m = u.match(/OS (\d+)_(\d+)/) || u.match(/Version\/(\d+)\.(\d+)/);
         return !!m && (parseInt(m[1], 10) > 16 || (parseInt(m[1], 10) === 16 && parseInt(m[2], 10) >= 4));
     }
 
@@ -326,9 +342,9 @@
      * [연계] ← iosOtherWanted · test_tutorial.js / 사용자 2026-12-12 「아이폰의 크롬·카카오톡 안 브라우저에는 사파리로 열라는 문구와 그냥 보기」 · 「네이버, 다음도 포함해줘」
      * [왜 16.4 를 안 따지나] 여기서는 홈 화면 추가를 시키지 않고 사파리로 보내기만 한다 — 판은 사파리에 가서 a2hsShould 가 따진다.
      */
-    function iosOtherShould(ua, standalone, native) {
+    function iosOtherShould(ua, standalone, native, touch) {
         var u = String(ua || '');
-        return !native && !standalone && /iPhone|iPad|iPod/i.test(u) && !a2hsShould(u, false, false) &&
+        return !native && !standalone && iosDevice(u, touch) && !a2hsShould(u, false, false, touch) &&
             (!/Safari\//i.test(u) || /CriOS|FxiOS|EdgiOS|NAVER\(inapp|DaumApps|KAKAOTALK|Whale\//i.test(u));
     }
     /**
