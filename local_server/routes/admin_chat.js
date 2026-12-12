@@ -59,13 +59,14 @@ const TOPICS = ['오류 제보', '기능 건의', '기타 문의'];
 // 되었으면 좋겠는데 관리자 페이지에서」). 화면(report_user.js chatSource)이 정해 보낸다 — 앱 = 우리 안드로이드 앱 안, mobile = 휴대폰·태블릿 브라우저,
 // pc = 컴퓨터 브라우저. 사용자가 보내는 값이라 꾸밀 수 있다 — 관리자가 알아보는 이름표일 뿐 어떤 판단에도 쓰지 않는다.
 // 이 기능 전 화면·옛 제보에서 옮긴 글은 값이 없다(모름 — 이름표를 안 붙인다).
-const SOURCES = ['app', 'mobile', 'pc'];
+const SOURCES = ['app', 'ios', 'mobile', 'pc'];   // ios = 아이폰·아이패드(사파리 탭·홈 화면 아이콘 — 사용자 확정 2026-12-12)
 // 보관(사용자 확정 2026-12-08 — 옛 「1년 보관」(2026-09-09)을 대화에는 쓰지 않는다):
 //   「1년 지우는 규칙을 적용하지 말자. 단 우리 대화 내용을 서버에 저장하는데 서버에 용량 고려하여 텍스트만 계속 유지
 //    저장하고 텍스트 이외의 사진파일은 30일간 보관 후 사진파일은 서버에서 날리자」
 //   → 글은 지우지 않는다. 사진만 메시지 시각에서 30일이 지나면 파일을 지우고, 메시지에는 지운 장수(imagesExpired)만 남긴다.
 const PHOTO_KEEP_DAYS = 30;
 const RATE_WINDOW_MS = 60 * 1000, RATE_MAX = 10;   // 도배 막기 — 1분에 10개까지
+const webPushPersonal = require('../services/web_push_personal');
 const USER_PUSH_URL = 'https://seagnal-server.fly.dev/?popup=admin_chat';
 
 // ============================================================================
@@ -572,11 +573,15 @@ router.post('/api/admin-chat/rooms/:key/close', requireAdminToken, (req, res) =>
  * [연계] ← POST 관리자 답장 / → subscriptions.json(기기 번호로 FCM 토큰 찾기 — 옛 제보 답변 푸시와 같은 방식)
  */
 async function sendUserPush(deviceId) {
+    // [웹 푸시 4단계 2026-12-12] 아이폰·아이패드 홈 화면 앱으로 구독한 줄에도 보낸다(사용자 「둘다 보내는게 맞아.」).
+    //   앱(FCM) 쪽 준비 여부와 상관없이 먼저 **시작**하고, 앱 발송과 나란히 돈다(웹 쪽이 느려도 앱 발송을 늦추지 않는다 — 독립 검토 2026-12-12).
+    //   sendToDevice 는 던지지 않는다(실패 = 0). 보낸 수는 끝에서 더한다.
+    const webPending = webPushPersonal.sendToDevice(deviceId, { title: '관리자와 대화', body: '관리자에게서 새 메시지가 왔어요.', url: USER_PUSH_URL });
     const admin = getAdmin();
-    if (!admin || admin.apps.length === 0) { console.warn('[AdminChat] Firebase 미초기화 — 사용자 푸시를 못 보냄'); return 0; }
+    if (!admin || admin.apps.length === 0) { console.warn('[AdminChat] Firebase 미초기화 — 사용자 푸시를 못 보냄'); return await webPending; }
     const subsFile = FILES.SUBSCRIPTIONS || path.join(DATA_DIR, 'subscriptions.json');
     let subs = [];
-    try { if (fs.existsSync(subsFile)) subs = JSON.parse(fs.readFileSync(subsFile, 'utf8')); } catch (e) { console.error('[AdminChat] 구독 목록 읽기 실패', e.message); return 0; }
+    try { if (fs.existsSync(subsFile)) subs = JSON.parse(fs.readFileSync(subsFile, 'utf8')); } catch (e) { console.error('[AdminChat] 구독 목록 읽기 실패', e.message); return await webPending; }
     let sent = 0;
     for (const s of subs) {
         if (s.deviceId !== deviceId || s.type !== 'fcm' || !s.token) continue;
@@ -591,7 +596,7 @@ async function sendUserPush(deviceId) {
             sent++;
         } catch (e) { console.error('[AdminChat] 사용자 푸시 실패:', e.message); }
     }
-    return sent;
+    return sent + await webPending;
 }
 
 // ============================================================================

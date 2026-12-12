@@ -1167,8 +1167,10 @@ console.log('\n[T25] 이해확인 재진술 품질 — 정보 이득이 없으�
       /if \(answer && slow\) \{/.test(ROUTES_SRC) &&
       /if \(\(notifyOnComplete \|\| askedMidway\) && deviceId\) \{/.test(ROUTES_SRC));
     // 2026-11-18 사용자: "PC인 경우는 이 문구가 나오면 안됨" — 푸시는 앱에만 온다(웹 푸시 없음).
-    ok('★PC·모바일 브라우저에는 "완료되면 알림 드릴까요?" 배너를 띄우지 않는다(앱에서만)',
-      /var isApp = isNativeApp\(\);\s*\n\s*var optedIn = isApp && aiAnswerOptedIn\(\);/.test(CLIENT_SRC) &&
+    // 2026-12-12 사용자 「둘다 보내는게 맞아.」 — 아이폰·아이패드 홈 화면 앱으로 웹 구독한 기기도 푸시를 받는다(SeagnalWebPush.subscribed).
+    //   그 밖의 PC·모바일 브라우저는 여전히 false 다(그 판정은 test_web_push_general.js 가 본다).
+    ok('★PC·모바일 브라우저에는 "완료되면 알림 드릴까요?" 배너를 띄우지 않는다(앱 + 웹 구독 기기에서만)',
+      /var isApp = isNativeApp\(\) \|\| !!\(window\.SeagnalWebPush && window\.SeagnalWebPush\.subscribed\(\)\);\s*\n\s*var optedIn = isApp && aiAnswerOptedIn\(\);/.test(CLIENT_SRC) &&
       /if \(isApp && !optedIn\) \{\s*\n\s*activeConsentTimer = setTimeout/.test(CLIENT_SRC));
     {
       var nf = /function isNativeApp\(\) \{[^\n]*\n[^\n]*\n\s*\}/.exec(CLIENT_SRC);

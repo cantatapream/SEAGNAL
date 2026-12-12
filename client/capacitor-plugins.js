@@ -15,19 +15,15 @@ if (SplashScreen && SplashScreen.hide) {
     SplashScreen.hide();
 }
 
-// [서버 구독 전송 함수] - 토큰과 사용자의 앱 내 설정(ON/OFF 등)을 서버로 전송
-window.subscribeUser = async (token = null) => {
-    if (!token) {
-        token = localStorage.getItem('push_token');
-    }
-    if (!token) return;
-
-    localStorage.setItem('push_token', token);
-
-    // app.js에 정의된 NotificationSettings 및 UserSettings에서 값 가져오기
-    const pushSettings = JSON.parse(localStorage.getItem('notificationSettings_v1') || '{}');
-    const userSettings = JSON.parse(localStorage.getItem('weatherAppSettings_v1') || '{}');
-
+/**
+ * 서버에 보낼 해역 목록을 만든다 — 앱 구독(subscribeUser)과 웹 구독(js/push/web_push_general.js)이 **같이 쓰는 한 곳**.
+ * 예: selectedPushZones({target:'all'}, {}) → 전체 소분류 · ({target:'interest'}, {'울산앞바다':false}) → 울산앞바다만 뺀 목록
+ * @param {object} pushSettings notificationSettings_v1  @param {object} userSettings weatherAppSettings_v1(해역 켬/끔)
+ * @returns {string[]}
+ * [연계] ← subscribeUser · window.SeagnalPushZones.selected(web_push_general.js buildBody) / → js/core/zone_split.js
+ * [왜 한 곳] 목록을 두 군데 두면 구역 개편 때 한쪽만 바뀐다(설계서 js/push/web_push_stage2.design.md §4.2).
+ */
+function selectedPushZones(pushSettings, userSettings) {
     // [푸시 구역 목록] 서버에 전송할 해역 목록 (소분류 = 실제 특보가 발령되는 개별 해역 단위)
     // 대분류(동해/서해/남해/제주)와 중분류(남해동부해상 등)는 포함하지 않음.
     // 이유: 서버의 expandToMinorZones가 대분류를 해당 대분류 아래 "모든" 소분류로 확장하기 때문에,
@@ -57,9 +53,31 @@ window.subscribeUser = async (token = null) => {
     // [구역 분할] 전환(서버가 정한다) 뒤 「제주도남쪽바깥먼바다」 대신 남서쪽·남동쪽바깥먼바다 둘로 구독한다(js/core/zone_split.js).
     //   저장값(옛 구역 켬/끔)은 zone_split.js 가 화면을 열 때 새 두 이름으로 이미 옮겨 두었다.
     const ZONES_NOW = (window.ZoneSplit && window.ZoneSplit.splitNames) ? window.ZoneSplit.splitNames(ALL_ZONES) : ALL_ZONES;
-    const selectedZones = (pushSettings.target === 'all')
+    return (pushSettings.target === 'all')
         ? ZONES_NOW
         : ZONES_NOW.filter(zone => userSettings[zone] !== false);
+}
+window.SeagnalPushZones = { selected: selectedPushZones };
+
+// [서버 구독 전송 함수] - 토큰과 사용자의 앱 내 설정(ON/OFF 등)을 서버로 전송
+window.subscribeUser = async (token = null) => {
+    if (!token) {
+        token = localStorage.getItem('push_token');
+    }
+    if (!token) {
+        // 앱 주소(FCM)가 없는 기기 — 아이폰·아이패드 홈 화면 앱으로 웹 구독한 기기면 그쪽 설정을 다시 보낸다(그 밖에는 아무것도 안 한다).
+        //   [연계] js/push/web_push_general.js resend — 관심해역·알림 설정을 바꾼 뒤 이 함수를 부르는 곳들(settings.js·zone_setup.js)이 웹에서도 그대로 통하게.
+        if (window.SeagnalWebPush) return window.SeagnalWebPush.resend();
+        return;
+    }
+
+    localStorage.setItem('push_token', token);
+
+    // app.js에 정의된 NotificationSettings 및 UserSettings에서 값 가져오기
+    const pushSettings = JSON.parse(localStorage.getItem('notificationSettings_v1') || '{}');
+    const userSettings = JSON.parse(localStorage.getItem('weatherAppSettings_v1') || '{}');
+
+    const selectedZones = selectedPushZones(pushSettings, userSettings);
 
     try {
         // deviceId: 제보 답변 푸시 등 기기 식별용

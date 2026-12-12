@@ -227,6 +227,31 @@ router.post('/api/subscribe', (req, res) => {
     const isWebPush = !isFcm;
     const subscription = intake.subscription;
 
+    // [웹 구독 문지기 2026-12-12] 웹 구독은 아이폰·아이패드 홈 화면 앱(platform:'ios-pwa')에서 온 것만, 그리고 스위치가 켜져 있거나 관리자 열쇠가 있을 때만 받는다.
+    //   안드로이드 브라우저·PC 가 화면을 거치지 않고 직접 보내는 길을 닫기 위해서다(설계 §4.3). 앱(토큰) 구독은 이 문지기와 무관하다.
+    //   없으면 뭐가 잘못되나: 공개 전에 누구나 웹 구독을 만들 수 있고, 시험 때 관리자 기기만 받는다는 약속이 지켜지지 않는다.
+    if (isWebPush) {
+        if (req.body.platform !== 'ios-pwa') {
+            return res.status(400).json({ error: '이 브라우저에서는 구독할 수 없습니다.', code: 'platform_required' });
+        }
+        // [허용 목록 2026-12-12] 주소가 애플 푸시 서버(*.push.apple.com)일 때만 — platform 은 보내는 쪽이 적는 글자라 그것만으로는 못 믿는다.
+        //   관리자 열쇠가 있어도 같다(안드로이드·PC 시험은 별도 명단 /api/admin/web-push-test 가 맡는다). 까닭·근거는 subscriber_audit.isApplePushEndpoint.
+        if (!subscriberAudit.isApplePushEndpoint(subscription.endpoint)) {
+            return res.status(400).json({ error: '이 브라우저에서는 구독할 수 없습니다.', code: 'host_not_allowed' });
+        }
+        if (!webSubscribeGate.isOpen() && !require('../services/admin_auth').verifyToken(req.get('X-Admin-Token') || '')) {
+            // 이미 명단에 있는 주소의 **갱신**(끄기·해역 변경)은 스위치가 꺼져 있어도 받는다 — 새 구독만 막는다.
+            //   없으면 뭐가 잘못되나: 스위치를 끈 뒤 구독자가 「푸시 알림 받기」를 꺼도 서버에 닿지 않아 알림이 계속 간다(독립 검토 2026-12-12 재현).
+            let known = false;
+            try {
+                if (fs.existsSync(SUBS_FILE)) {
+                    known = JSON.parse(fs.readFileSync(SUBS_FILE, 'utf8')).some(s => s && s.type !== 'fcm' && s.subscription && s.subscription.endpoint === subscription.endpoint);
+                }
+            } catch (e) { console.error('[Subscribe] 문지기 — 명단 읽기 실패:', e.message); }
+            if (!known) return res.status(403).json({ error: '웹 알림 구독은 아직 열리지 않았습니다.', code: 'web_subscribe_closed' });
+        }
+    }
+
     let subs = [];
     try {
         if (fs.existsSync(SUBS_FILE)) {
@@ -244,6 +269,10 @@ router.post('/api/subscribe', (req, res) => {
             type: isFcm ? 'fcm' : 'web',
             token: isFcm ? token : undefined,
             subscription: isWebPush ? subscription : undefined,
+            // [2026-12-12] 아이폰·아이패드 홈 화면 앱에서 온 웹 구독 표시(관리자 「구독 현황」이 iOS 로 따로 센다 — subscriber_audit.platformOf).
+            //   세는 데만 쓴다(발송·권한 판단에 쓰지 않는다 — 보내는 쪽이 적는 값이라 믿을 근거가 못 된다). label = 'iPhone'·'iPad' 같은 이름표.
+            platform: (isWebPush && req.body.platform === 'ios-pwa') ? 'ios-pwa' : undefined,
+            label: (isWebPush && typeof req.body.label === 'string' && req.body.label.trim()) ? req.body.label.trim().slice(0, 40) : undefined,
             zones: Array.isArray(zones) ? zones : [],
             options: options || { alert: true, release: true },
             deviceId: deviceId || undefined,
@@ -267,6 +296,20 @@ router.post('/api/subscribe', (req, res) => {
         console.error('구독 저장 실패:', e);
         res.status(500).json({ error: '서버 오류' });
     }
+});
+
+// 웹 구독 받기 스위치 — 화면이 이 값을 보고 아이폰·아이패드 홈 화면 앱에 푸시 알림 탭을 보인다(로그인 없이 읽는다 — 값이 비밀이 아니다).
+const webSubscribeGate = require('../services/web_subscribe_gate');
+router.get('/api/web-subscribe-status', (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({ open: webSubscribeGate.isOpen() });
+});
+router.put('/api/admin/web-subscribe', (req, res, next) => require('../services/admin_auth').requireAdminToken(req, res, next), (req, res) => {
+    const open = req.body && req.body.open;
+    if (typeof open !== 'boolean') return res.status(400).json({ error: 'open 은 true/false 여야 합니다.' });
+    webSubscribeGate.setOpen(open);
+    console.log('[Push/web] 웹 구독 받기 스위치 →', open ? '켬' : '끔');
+    res.json({ ok: true, open: webSubscribeGate.isOpen() });
 });
 
 // 구독 취소 (삭제)
@@ -1007,6 +1050,7 @@ router.get('/api/push-counter', (req, res) => {
  *   totalSubscribers: 501,       // 전체 구독자 수
  *   fcmCount: 312,               // FCM(앱) 구독자 수
  *   webCount: 189,               // Web Push(브라우저) 구독자 수
+ *   platforms: { android: {total, active, masterOff, osBlocked, recent30}, ios: {…} },  // 설치 앱 / 아이폰·아이패드 홈 화면 앱 따로
  *   typhoonOptIn: 87,            // 태풍 생성/소멸 알림 수신자 수 (master ON + options.typhoon === true)
  *   zoneCounts: {                // 소분류 해역별 구독자 수 (35개)
  *     "강원북부앞바다": 480,
@@ -1085,6 +1129,7 @@ router.get('/api/push-subscriber-stats', (req, res) => {
             masterOffCount: counts.masterOff,   // 앱에서 알림을 끈 기기
             osBlockedCount: counts.osBlocked,   // 앱에서는 켰지만 폰 권한이 꺼졌다고 알려 온 기기
             recent30Count: counts.recent30,     // 실제 수신자 중 최근 30일 안에 앱을 연 사람
+            platforms: counts.byPlatform,       // { android:{total,active,masterOff,osBlocked,recent30}, ios:{…} } — 관리자 「구독 현황」 ANDROID·iOS 카드
             fcmCount,
             webCount,
             typhoonOptIn,
@@ -1160,5 +1205,6 @@ module.exports = router;
 // [테스트용] 발송 신뢰성 헬퍼 노출 (라우터에는 영향 없음).
 module.exports._sendFcmPart = _sendFcmPart;
 module.exports._sendWebPushPart = _sendWebPushPart;
+module.exports.getWebPush = getWebPush;   // services/web_push_personal.js 가 같은 도구·같은 열쇠 설정을 쓰게
 module.exports._maskTok = _maskTok;
 module.exports.WEB_PUSH_TIMEOUT_MS = WEB_PUSH_TIMEOUT_MS;

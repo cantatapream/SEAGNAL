@@ -622,6 +622,8 @@ function showNoticePopup(noticeData) {
         <div class="notice-modal-overlay" id="main-notice-popup">
             <div class="notice-popup">
                 <div class="notice-header-area ${typeClass}">
+                    <!-- 아이폰·아이패드에서만 보이는 닫기 × — 「확인」과 같은 동작(css/ios_ui.css .sg-ios-only · 사용자 확정 2026-12-12) -->
+                    <button type="button" class="notice-x sg-ios-only" aria-label="닫기" onclick="closeNoticePopup(${noticeData.id})">&times;</button>
                     <div class="notice-icon-badge ${typeClass}">
                         ${iconEmoji}
                     </div>

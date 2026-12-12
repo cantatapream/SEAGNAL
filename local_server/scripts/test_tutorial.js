@@ -162,6 +162,16 @@ const settle = () => new Promise(r => setImmediate(r));
             H.should(IP('17_4') + 'Mobile/15E148 KAKAOTALK 10.8', false, false) === false);
         check('홈 화면 안내 제외: iOS 16.3(웹 푸시 안 됨) · 포함: 16.4', H.should(IP('16_3') + 'Version/16.3 Mobile/15E148 Safari/604.1', false, false) === false &&
             H.should(IP('16_4') + 'Version/16.4 Mobile/15E148 Safari/604.1', false, false) === true);
+        // 아이패드 사파리는 자기를 맥이라고 알린다 — 웹 푸시 쪽 판정(SeagnalWebPush.isIosDevice)이 있으면 그것을 쓰고, 없으면 종전 글자 판정
+        const PAD = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4 Safari/605.1.15';
+        const hadWp = w.window.SeagnalWebPush;
+        w.window.SeagnalWebPush = undefined;
+        check('아이패드 판별 — 같이 쓰는 함수가 없으면 종전 글자 판정(맥 글자는 대상 아님)', H.should(PAD, false, false, 5) === false && H.should(SAF, false, false, 0) === true);
+        w.window.SeagnalWebPush = { isIosDevice: (ua, t) => /iPhone|iPad|iPod/i.test(ua) || (/Macintosh/i.test(ua) && Number(t) > 1) };
+        check('아이패드 판별 — 같이 쓰는 함수가 있으면 맥 글자 + 터치 여러 점은 대상, 터치 없는 맥은 아님, 사파리 16.3 은 아님',
+            H.should(PAD, false, false, 5) === true && H.should(PAD, false, false, 0) === false && H.should(PAD.replace('17.4', '16.3'), false, false, 5) === false &&
+            H.other(PAD.replace('Version/17.4', 'CriOS/125.0'), false, false, 5) === true && H.other(PAD, false, false, 5) === false);
+        w.window.SeagnalWebPush = hadWp;
         check('아이폰 사파리 갈림 세 화면(묻기 → 추가 방법 → 홈 화면 아이콘으로 열라)이 관심해역 뒤·조석 앞에 있다',
             T.indexOf('zone-done') < T.indexOf('ios-ask') && T.indexOf('ios-ask') < T.indexOf('ios-a2hs') &&
             T.indexOf('ios-a2hs') < T.indexOf('ios-go') && T.indexOf('ios-go') < T.indexOf('tide-tab'));
@@ -263,7 +273,9 @@ const settle = () => new Promise(r => setImmediate(r));
         T.stop(true, true);
 
         const zone = read('client/js/onboarding/tutorial_zone.js'), cap = read('client/capacitor-plugins.js'), zs = read('client/js/onboarding/zone_setup.js');
-        check('첫 실행 스위치는 켜져 있다(사용자 2026-12-13) — 저절로 여는 곳은 첫 실행 판정 안 한 곳뿐', /var FIRST_RUN_ON = true;/.test(zone) && (zone.match(/T\.start\(/g) || []).length === 1 && /if \(_autoRun\) \{\s+var _auTries/.test(zone));
+        check('첫 실행 스위치는 켜져 있다(사용자 2026-12-13) — 저절로 여는 곳은 첫 실행 판정 안 한 곳뿐', /var FIRST_RUN_ON = true;/.test(zone) && (zone.match(/T\.start\(/g) || []).length === 1 && /if \(_autoRun && !_auBot\) \{\s+var _auTries/.test(zone));
+        check('자동 시험 브라우저에서는 저절로 열지 않는다(다른 화면 시험을 덮지 않게) — 시험용 표시가 있으면 연다',
+            /_auBot = !!navigator\.webdriver && !localStorage\.getItem\('seagnal_tutorial_auto_test'\);/.test(zone));
         check('저절로 열기는 기기마다 한 번 — 진행 기록·마침·표시가 없을 때만, 열 때 표시를 남긴다',
             /return !sv\.step && !sv\.done && !localStorage\.getItem\(AUTO_KEY\);/.test(zone) && zone.indexOf("localStorage.setItem(AUTO_KEY, '1')") < zone.indexOf('T.start({ fresh: true, firstRun: _firstRun })'));
         check('다른 안내 창·첫 화면이 떠 있으면 기다린다', /getElementById\('splash-screen'\) \|\| !!\(window\.PopupStack && !window\.PopupStack\.isEmpty\(\)\)/.test(zone));
@@ -274,7 +286,9 @@ const settle = () => new Promise(r => setImmediate(r));
         const perm = cap.slice(cap.indexOf('window.SeagnalPushPerm = {'), cap.indexOf('window.SeagnalPushPerm = {') + 1500);
         check('권한 손잡이는 허용되면 등록까지 한다', /push_permission_asked/.test(perm) && /register\(\)/.test(perm) && /autoEnableMasterOnGrant/.test(perm));
         const ask = zone.slice(zone.indexOf('function pushAsk('), zone.indexOf('function pushLeave('));
-        check('시스템 창은 단추를 누른 자리에서만 부른다', (zone.match(/if \(a === 'ask'\) pushAsk\(ctx, e\.target\)/g) || []).length === 2 && (zone.match(/pushAsk\(ctx/g) || []).length === 3 && /\.request\(\)/.test(ask));
+        check('시스템 창은 단추를 누른 자리에서만 부른다', (zone.match(/if \(a === 'ask'\) pushAsk\(ctx, e\.target\)/g) || []).length === 3 && (zone.match(/pushAsk\(ctx/g) || []).length === 4 && /\.request\(\)/.test(ask));
+        check('허용이 아니면 모두 「알림이 꺼져 있어요」로 — 처음 거절(다시 물을 수 있음)도 안내 없이 넘기지 않는다',
+            /ctx\.data\.pushResult = 'denied'; ctx\.data\.pushReask = \(st === 'prompt'\);/.test(ask) && !/else pushLeave\(ctx\);/.test(ask) && /data-a="ask">다시 허용 창 열기/.test(zone));
         check('닫기 전 붙잡기는 첫 실행 + 아직 안 물음일 때만', /if \(!ctx\.data\.firstRun \|\| ctx\.data\.pushAsked \|\| !pushPerm\(\)\) return null;/.test(zone));
         for (const id of ['push-why', 'push-on', 'push-denied', 'push-skip'])
             check(id + ' 는 차례 밖 화면이다', new RegExp("id: '" + id + "', full: true, title: '[^']+', skipOnPrev: true, noSave: true").test(zone));

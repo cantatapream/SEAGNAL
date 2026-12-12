@@ -3732,14 +3732,17 @@
   function fitChat() {
     var chat = document.querySelector('#nryaChatWrap .nrya-chat'); if (!chat) return;
     var margin = 28;   // ⚠ ai_chat.css 의 .nrya-chat top(28px)·height(100vh-56px)와 같은 값
+    // [2026-12-12] 아이폰·아이패드: 위쪽은 카메라 자리(기기가 알려 주는 여백) 아래에서 시작한다. 그 밖의 기기는 safe=0 이라 종전과 같다.
+    var safe = (window.SeagnalIosUi && window.SeagnalIosUi.safeTop) ? window.SeagnalIosUi.safeTop() : 0;
+    var topM = Math.max(margin, safe + 8);
     var vv = window.visualViewport;
     if (vv) {
-      var h = Math.max(240, vv.height - margin * 2);
+      var h = Math.max(240, vv.height - topM - margin);
       chat.style.height = h + 'px';
-      chat.style.top = (vv.offsetTop + margin) + 'px';
+      chat.style.top = (vv.offsetTop + topM) + 'px';
     } else {
-      chat.style.height = Math.max(240, (window.innerHeight - margin * 2)) + 'px';
-      chat.style.top = margin + 'px';
+      chat.style.height = Math.max(240, (window.innerHeight - topM - margin)) + 'px';
+      chat.style.top = topM + 'px';
     }
   }
 
@@ -5851,7 +5854,8 @@
     //   ⚠ 앱(네이티브)에서만 — PC·모바일 브라우저는 푸시를 받을 길이 없어(웹 푸시 미구현, 설정창도
     //   웹이면 푸시 탭을 숨긴다 settings.js openSettingsModal) 배너를 띄우지도, 서버에 요청하지도 않는다.
     //   (2026-11-18 사용자: "PC인 경우는 이 문구가 나오면 안됨")
-    var isApp = isNativeApp();
+    // [웹 푸시 4단계 2026-12-12] 아이폰·아이패드 홈 화면 앱으로 웹 구독한 기기도 답변완료 알림을 받는다(js/push/web_push_general.js subscribed).
+    var isApp = isNativeApp() || !!(window.SeagnalWebPush && window.SeagnalWebPush.subscribed());
     var optedIn = isApp && aiAnswerOptedIn();
     var askId = 'ask_' + Date.now() + '_' + Math.random().toString(36).substring(2, 10);
     if (activeConsentTimer) { clearTimeout(activeConsentTimer); activeConsentTimer = null; } // 이전 질문분 정리
