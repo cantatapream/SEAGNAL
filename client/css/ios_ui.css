@@ -141,12 +141,13 @@ html.sg-ios .ocean-sheet-handle { height: 5px; border-radius: 3px; background: r
 html.sg-ios .ocean-sheet-handle::before { top: -20px; bottom: -19px; }
 html.sg-ios body.sg-ios-menu-under #om-menu-btn { visibility: hidden !important; }
 
-/* ── ⑨ 끌어내려 닫기 — 끌 수 있는 머리줄에 손잡이(36×5)를 그린다. 동작은 ios_ui.js ── */
+/* ── ⑨ 끌어내려 닫기 — 끌 수 있는 머리줄에 손잡이(36×5)를 그린다. 동작은 ios_ui.js ──
+   .tphn-guide-head 는 아래 목록에 넣지 않는다 — 원래 position:sticky(스크롤해도 머리줄 고정)라
+   relative 로 덮으면 머리줄과 × 가 같이 흘러간다. sticky 도 손잡이(::before)의 기준이 된다. */
 html.sg-ios .modal-header,
 html.sg-ios .promo-detail-head,
 html.sg-ios .fishing-bs-header,
 html.sg-ios .surfing-popup-header,
-html.sg-ios .tphn-guide-head,
 html.sg-ios .nrya-chat-top,
 html.sg-ios .sea-zone-info-header,
 html.sg-ios .kma-iframe-header,

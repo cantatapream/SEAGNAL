@@ -155,6 +155,7 @@ console.log('\n[3] 전용 스타일은 아이폰 표시 아래에만');
     ok('아이폰 전용 요소는 기본이 안 보임', /\.sg-ios-only\s*\{\s*display:\s*none\s*!important/.test(css));
     ok('닿는 영역은 44×44', /width:\s*44px;\s*height:\s*44px;/.test(css));
     ok('옛 사파리는 통째로 건너뛴다(@supports contain: layout)', /@supports\s*\(contain:\s*layout\)/.test(css));
+    ok('원래 고정(sticky)인 머리줄의 position 을 덮지 않는다(.tphn-guide-head)', /\.tphn-guide-head\{[^}]*position:sticky/.test(read('client/index2.html')) && !/\.tphn-guide-head\s*(,[^{]*)?\{[^}]*position\s*:/.test(css));
     ok('닫기 단추에 display 를 강제하지 않는다(숨겨 둔 단추가 드러나면 안 된다)', !/html\.sg-ios[^{]*\{[^}]*display:\s*(flex|inline-flex|block)\s*!important[^}]*border-radius: 50%/.test(css));
 }
 
