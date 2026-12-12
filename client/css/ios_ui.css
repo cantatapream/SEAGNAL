@@ -152,7 +152,7 @@ html.sg-ios .sea-zone-info-header,
 html.sg-ios .kma-iframe-header,
 html.sg-ios .windy-modal-header,
 html.sg-ios .zone-windy-header { position: relative; }
-html.sg-ios .modal-header::before,
+html.sg-ios .modal-header:has(> .modal-close:not([onclick*="closePromoEditor"]))::before,   /* 끌어 닫을 수 있는 창에만 손잡이(글쓰기 편집기·닫기 없는 머리줄 제외) */
 html.sg-ios .promo-detail-head::before,
 html.sg-ios .fishing-bs-header::before,
 html.sg-ios .surfing-popup-header::before,

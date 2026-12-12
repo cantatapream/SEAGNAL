@@ -19,18 +19,19 @@ const ANDROID = 'Mozilla/5.0 (Linux; Android 14; SM-S918N) AppleWebKit/537.36 Ch
 const MAC = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Version/17.0 Safari/605.1.15';
 
 /** 가짜 화면을 만들어 ios_ui.js 를 돌린다. @returns {{win, handlers, htmlClass:Set, bodyClass:Set}} */
-function boot(ua, touch, native) {
+function boot(ua, touch, native, els) {
     const handlers = {}, htmlClass = new Set(), bodyClass = new Set();
     const cls = (set) => ({ add: (c) => set.add(c), contains: (c) => set.has(c), toggle: (c, on) => { if (on) set.add(c); else set.delete(c); } });
     const win = {
         navigator: { userAgent: ua, maxTouchPoints: touch },
         Capacitor: native ? { isNativePlatform: () => true } : undefined,
         setTimeout: (fn) => { fn(); return 0; },
-        addEventListener() { },
+        addEventListener(type, fn) { handlers['win:' + type] = fn; },
+        MutationObserver: function (fn) { handlers.mutation = fn; this.observe = () => { }; },
         console,
         document: {
             readyState: 'complete', documentElement: { classList: cls(htmlClass) }, body: { classList: cls(bodyClass) },
-            getElementById: () => null,
+            getElementById: (id) => (els && els[id]) || null,
             addEventListener: (type, fn) => { handlers[type] = fn; }
         }
     };
@@ -40,7 +41,7 @@ function boot(ua, touch, native) {
 
 /** 가짜 창: 머리줄(head) → 창(box) → 닫기 단추(btn). target.closest 가 주어진 표대로 답한다. */
 function sheet(headSel, boxSel, closeSel, extra) {
-    const btn = { clicks: 0, click() { this.clicks++; } };
+    const btn = { clicks: 0, click() { this.clicks++; }, getAttribute: (k) => (extra && extra.onclick) || null };
     const box = { style: {}, querySelector: (s) => (s === closeSel ? btn : null) };
     const head = { closest: (s) => (s === boxSel ? box : null) };
     const target = { closest: (s) => (extra && extra[s]) ? extra[s] : (s === headSel ? head : null) };
@@ -103,13 +104,45 @@ console.log('\n[2] 끌어내려 닫기 — 설계 표의 행마다');
     dragOn(h, s, [[100, 130], [100, 220]]);
     ok('⑩ 머리줄이 아닌 곳(창 안쪽 내용) → 끌기 아님', s.btn.clicks === 0);
     const two = { touches: [{ clientX: 1, clientY: 1 }, { clientX: 2, clientY: 2 }], target: sheet('.modal-header', '.modal-content', '.modal-close').target };
-    h.touchstart(two); h.touchend({ touches: [] });
-    ok('⑪ 두 손가락 → 시작하지 않는다(오류 없음)', true);
+    const s2 = sheet('.modal-header', '.modal-content', '.modal-close'); two.target = s2.target;
+    h.touchstart(two); const mv = T(100, 250); mv.target = s2.target; h.touchmove(mv); h.touchend({ touches: [] });
+    ok('⑪ 두 손가락으로 시작 → 끌기가 시작되지 않는다', s2.btn.clicks === 0 && s2.box.style.translate === undefined && mv.prevented === 0, s2.box.style);
+    s = sheet('.modal-header', '.modal-content', '.modal-close');
+    let st = T(100, 100); st.target = s.target; h.touchstart(st);
+    let m1 = T(100, 160); m1.target = s.target; h.touchmove(m1);
+    const moved = s.box.style.translate;
+    const st2 = { touches: [{ clientX: 100, clientY: 160 }, { clientX: 200, clientY: 200 }], target: s.target }; h.touchstart(st2);
+    let m2 = T(100, 260); m2.target = s.target; h.touchmove(m2); h.touchend({ touches: [] });
+    ok('⑫ 끄는 도중 손가락이 하나 더 닿음 → 창이 제자리로 돌아가고 안 닫힌다(내려간 채 굳지 않는다)', moved === '0 60px' && s.box.style.translate === '' && s.box.style.transition === '' && s.btn.clicks === 0, [moved, s.box.style]);
+    s = sheet('.modal-header', '.modal-content', '.modal-close', { onclick: 'closePromoEditor()' });
+    dragOn(h, s, [[100, 130], [100, 220]]);
+    ok('⑬ 글쓰기 편집기(닫으면 쓰던 글이 사라진다) → 끌어 닫기 대상이 아니다', s.btn.clicks === 0 && s.box.style.translate === undefined);
     const each = [['.promo-detail-head', '.modal-content', '.promo-detail-close'], ['.fishing-bs-header', '.fishing-bottomsheet', '.fishing-bs-close'], ['.surfing-popup-header', '.surfing-popup', '.surfing-popup-close'],
         ['.tphn-guide-head', '.tphn-guide-card', '.tphn-guide-close'], ['.nrya-chat-top', '.nrya-chat', '#nryaChatX'], ['.sea-zone-info-header', '.sea-zone-info-content', '.sea-zone-info-close'],
         ['.kma-iframe-header', '.kma-iframe-content', '.kma-iframe-close'], ['.windy-modal-header', '.windy-modal-content', '.windy-close-btn'], ['.zone-windy-header', '.zone-windy-content', '.zone-windy-close']];
     const bad = each.filter(([a, b, c]) => { const x = sheet(a, b, c); dragOn(h, x, [[100, 130], [100, 220]]); return x.btn.clicks !== 1; });
     ok('나머지 창 9종도 같은 방식으로 닫힌다', bad.length === 0, bad);
+}
+
+console.log('\n[2-2] 해양지도 시트 ↔ 「전체 메뉴」 — 겹칠 때만 감춘다');
+{
+    const rect = (l, t, w, h2) => ({ left: l, top: t, width: w, height: h2, right: l + w, bottom: t + h2 });
+    const open = new Set(['open']);
+    const sheetEl = { classList: { contains: (c) => open.has(c) }, r: rect(0, 100, 390, 500), getBoundingClientRect() { return this.r; } };
+    const menuEl = { r: rect(281, 107, 99, 42), getBoundingClientRect() { return this.r; } };
+    const b = boot(IPHONE, 5, false, { 'ocean-bottom-sheet': sheetEl, 'om-menu-btn': menuEl });
+    ok('시트가 메뉴 단추와 겹침 → 메뉴를 감춘다', b.bodyClass.has('sg-ios-menu-under'));
+    sheetEl.r = rect(0, 200, 390, 400); b.handlers.mutation();
+    ok('시트가 메뉴 아래로 내려감(안 겹침) → 메뉴가 다시 보인다', !b.bodyClass.has('sg-ios-menu-under'));
+    sheetEl.r = rect(0, 100, 390, 500); b.handlers['win:resize']();
+    ok('화면 크기가 바뀌어 다시 겹침 → 감춘다', b.bodyClass.has('sg-ios-menu-under'));
+    open.delete('open'); b.handlers.mutation();
+    ok('시트를 닫음 → 메뉴가 다시 보인다', !b.bodyClass.has('sg-ios-menu-under'));
+    // 다른 탭에 가 있는 동안(메뉴 너비 0) 화면 크기가 바뀌어 「안 겹침」으로 굳은 뒤, 돌아와서 한 번 누르면 다시 잰다
+    open.add('open'); menuEl.r = rect(0, 0, 0, 0); b.handlers['win:resize']();
+    const stale = b.bodyClass.has('sg-ios-menu-under');
+    menuEl.r = rect(281, 107, 99, 42); b.handlers.click();
+    ok('★다른 탭에서 굳은 판정 → 돌아와 누르면 다시 재서 감춘다', stale === false && b.bodyClass.has('sg-ios-menu-under'));
 }
 
 console.log('\n[3] 전용 스타일은 아이폰 표시 아래에만');

@@ -95,12 +95,16 @@
             if (!head) continue;
             var box = head.closest(SHEETS[i].box);
             var btn = box && box.querySelector(SHEETS[i].close);
+            // 글쓰기 편집기(관리자 전용)는 뺀다 — 닫으면 쓰던 글이 확인 없이 사라져, 실수로 끌려 닫히면 안 된다(독립 검토 2026-12-12).
+            if (btn && /closePromoEditor/.test(btn.getAttribute('onclick') || '')) return null;
             if (box && btn) return { box: box, btn: btn };
         }
         return null;
     }
     function onStart(e) {
-        drag = null;
+        // 끄는 도중 손가락이 하나 더 닿으면 여기로 온다 — 먼저 창을 제자리로 돌려놓는다.
+        //   없으면 뭐가 잘못되나: 창이 내려간 채 굳고, 닫았다 열어도 그대로다(독립 검토 2026-12-12 재현).
+        settle(false);
         if (!e.touches || e.touches.length !== 1) return;
         var s = findSheet(e.target);
         if (!s) return;
@@ -156,6 +160,9 @@
         var later = function () { checkMenu(); root.setTimeout(checkMenu, 450); };   // 450 = 시트가 다 올라온 뒤(등장 효과가 끝난 뒤) 한 번 더
         new root.MutationObserver(later).observe(sheet, { attributes: true, attributeFilter: ['class', 'style'] });
         root.addEventListener('resize', later);
+        // 탭을 옮기는 것은 시트가 안 바뀌어 위 둘에 안 잡힌다 — 누를 때마다 다시 잰다(사각형 두 개 읽기라 가볍다).
+        //   없으면 뭐가 잘못되나: 다른 탭에 있는 동안 화면 크기가 바뀌면 「안 겹침」으로 굳어, 돌아왔을 때 메뉴가 다시 × 를 덮는다(독립 검토 재현).
+        doc.addEventListener('click', later, true);
         later();
     }
     if (doc.readyState === 'loading') doc.addEventListener('DOMContentLoaded', watchSheet); else watchSheet();
