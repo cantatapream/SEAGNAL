@@ -1548,6 +1548,14 @@ reach_eval 20→**18** · xref 0. **기준선은 하나도 건드리지 않았�
 ## 작업 로그 (append-only · 최신이 위)
 > 형식: `### [YYYY-MM-DD HH:MM KST] 🟢착수 / ✅완료 — 제목` + 무엇을·어떻게·진행률·다음.
 
+### [2026-12-12 12:06 KST] ✅완료 — 튜토리얼 — 아이패드 판별을 웹 푸시 쪽 함수와 맞춤 + 웹 푸시 가지 시험 병합 확인
+웹 푸시 세션 인계(3~5단계) 처리. ①tutorial_zone.js iosDevice(ua,touch) 신설 — window.SeagnalWebPush.isIosDevice 가 있으면 그것, 없으면 종전 글자 판정. a2hsShould·iosOtherShould 가 사용(4번째 인자 touch), 아이패드는 Version/x.y 로 판 확인. index2.html tutorial_zone 버전 Tutorial_20261213f. test_tutorial 83/0. ②푸시 받는 기기 판정: 튜토리얼은 ZoneSetupApi.pushOn() 만 써서 고칠 곳 없음. ③iosPush 연결은 일반 공개 전이라 안 함, A2HS_ON 그대로 false. ④시험 병합(임시 worktree, 작업 가지 f7f1ac13 + origin/ccr-485c01ac-1hn9j8 1059609d): 충돌은 HANDOFF.md 1개(양쪽이 로그 끝에 덧붙임)뿐, 병합본에서 test_tutorial 81/0·test_inapp_update_flow 103/0·test_silent_catch 22/0·test_no_nariya_name 13/0·check_order 통과·ARCHITECTURE 최신(①반영 전 기준). ⑤화면 시험 3종 실패 원인은 FIRST_RUN_ON 이 아니라 기기마다 한 번 저절로 열기(#1746) — f7f1ac13 에서 고침. 병합은 사용자 지시 대기.
+
+
+### [2026-12-12 05:59 KST] ✅완료 — main 전체 검사 실패(cb2c926f) 원인 수정 — 튜토리얼 저절로 열기가 화면 시험을 덮음
+main cb2c926f 의 verify_all 실패 4건을 로그로 읽고 로컬 재현. ①test_overlay_solo(실행 실패) ②test_station_briefing_ui(3 FAIL) ③test_forecast_gear_ui(1 FAIL): #1746 의 '기기마다 한 번 저절로 열기'가 시험 브라우저에서도 5초 뒤 열려 sgt-full 이 누르기를 가로챔(①의 로그로 확인). tutorial_zone.js 에 _auBot(navigator.webdriver 이고 seagnal_tutorial_auto_test 표시가 없으면 저절로 안 엶) 추가, index2.html 버전 Tutorial_20261213e. 고친 뒤 ①11/0 ②105/0 ③51/0, test_tutorial 81/0, test_inapp_update_flow 103/0. 시험 표시를 넣으면 종전처럼 welcome 이 열림(화면 확인). ④ARCHITECTURE.md 낡음: 94b4af21(#1749)이 실제로 없는 client/js/assistant/memory/ 줄을 넣은 채 다시 만듦 → 다시 생성(1줄 삭제). 로컬 verify_all 전체는 돌리지 않음 — CI 결과로 확인할 것. 병합은 사용자 지시 대기.
+
+
 ### [2026-12-12 04:03 KST] 🟢착수 — 웹 푸시 2단계 ② — 서버 나눠 세기(ANDROID·iOS) + 관리자 「구독 현황」 화면
 사용자 「계속 진행.」 — 내 해석: 화면을 앞으로 당겨 서버 집계와 함께 만든다 · [합계] 그래프는 눈금 두 개. 서버: subscriber_audit.platformOf·countSubscribers.byPlatform, /api/subscribe platform·label 저장, 통계 platforms, 일별 기록 android·ios. 화면: admin.js renderSubscriberTab 을 시안 2차 구성으로, 계산은 새 파일 admin_subscriber_view.js. 검사 test_subscriber_platform.js(SUITES 등록).
 
