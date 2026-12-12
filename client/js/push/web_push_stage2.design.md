@@ -441,6 +441,7 @@
 사용자 원문: 「아이폰만 확인상태로 공개할거어」. §15-6 의 8번(「서버는 `platform:'ios-pwa'` 글자를 믿는다」)을 공개 전에 닫는다.
 
 - **무엇**: `POST /api/subscribe` 의 웹 구독은 주소가 **https 이고 호스트가 `push.apple.com` 또는 `*.push.apple.com`**(포트·계정 없음)일 때만 받는다.
+  주소 해석기에 맡기지 않고 **글자 모양 그대로** 본다(`https://` + 영문·숫자·하이픈 마디 + `push.apple.com/` + 빈칸 없는 보통 글자).
   아니면 400 `host_not_allowed`. 관리자 열쇠가 있어도 같다. (`services/subscriber_audit.js isApplePushEndpoint` · `routes/push.js` 웹 구독 문지기)
 - **근거 둘**: ① 애플 문서 「If your network infrastructure limits which URLs your server can access, allow access for `https://*.push.apple.com`.」
   ② 사용자가 보낸 관리자 화면(시험 기기 목록) — 아이폰 구독 두 줄의 주소가 둘 다 `web.push.apple.com`.
@@ -448,3 +449,8 @@
 - **그대로 둔 것**: 관리자 시험 명단(`/api/admin/web-push-test/*`)은 안드로이드·PC 주소도 받는다(시험용 · 관리자만). `deviceId` 는 여전히 화면이 정한다.
 - **화면 문구**: 따로 넣지 않았다 — 아이폰·아이패드의 진짜 구독은 이 검사에 걸리지 않고, 걸리는 것은 화면을 거치지 않은 요청뿐이다.
 - **아이패드**: 주소를 실제로 본 적이 없다(미시험). 애플 문서의 규칙이 아이패드에도 같다는 것은 문서 문장에 기기 구분이 없다는 것까지만 확인했다.
+- **독립 검토(2026-12-12) — 첫 판은 뚫렸다**: 처음에는 `new URL()` 로 호스트를 읽었다. 그런데 발송 도구(web-push)는 옛 해석기 `url.parse()` 로 다시 읽고,
+  둘이 같은 글자에서 **다른 호스트**를 뽑는 주소가 있었다(`https://evil.example"x.push.apple.com/x` → 검사는 애플, 발송은 `evil.example`).
+  검토자가 실제 접속까지 재현했고 내가 다시 돌려 확인했다 → 글자 모양 검사로 바꿈. 조합 121,968개를 넣어 「통과했는데 두 해석기 중 하나라도 애플이 아닌 것」 0건.
+  검토자가 함께 확인한 것: 명단에 줄을 쓰는 길은 `routes/push.js` 한 곳뿐(백업 복원 `cloud_backup.js` 는 열어 보지 않음) · 화면은 400 을 받아도 표식을 지우거나 되풀이해 보내지 않는다.
+- **알고 둔 것**: 명단에 애플이 아닌 웹 줄이 있다면 그 줄의 갱신·끄기도 400 이 된다. 운영 명단의 웹 줄은 1건(사용자 아이폰 · `webCount 1`, 2026-12-12 읽음)이라 해당 없다.

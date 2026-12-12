@@ -70,6 +70,16 @@ const fcm = (token, deviceId, opt) => ({ type: 'fcm', token, deviceId, options: 
     ok('포트 → 거짓', A.isApplePushEndpoint('https://web.push.apple.com:444/x') === false);
     ok('계정·비밀번호가 붙은 주소 → 거짓', A.isApplePushEndpoint('https://a:b@web.push.apple.com/x') === false);
     ok('끝점(.) 붙은 호스트 → 거짓', A.isApplePushEndpoint('https://web.push.apple.com./x') === false);
+    // 발송 도구(web-push)는 url.parse 로 읽는다 — 그쪽이 다른 호스트를 뽑는 글자는 전부 거절(독립 검토 2026-12-12)
+    const tricky = ['https://evil.example"x.push.apple.com/x', "https://evil.example'x.push.apple.com/x", 'https://evil.example;x.push.apple.com/x',
+        'https://evil.example`x.push.apple.com/x', 'https://evil.example{x.push.apple.com/x', 'https://127.0.0.1"x.push.apple.com/x',
+        'h\tttps://web.push.apple.com/x', 'https:///web.push.apple.com/x', 'https://w"eb.push.apple.com/x', 'https://web.push.apple.com\\@evil.example/x',
+        'https://web.push.apple.com/a b', 'https://web.push.apple.com/a\nb', ' https://web.push.apple.com/x', 'https://web.push.apple.com',
+        'https://.push.apple.com/x', 'https://a..push.apple.com/x', 'https://web.push.apple\u3002com/x', 'https://evil.example#.push.apple.com/x', 'https://evil.example?.push.apple.com/x'];
+    ok('★두 해석기가 다르게 읽는 주소·이상한 글자 → 전부 거짓', tricky.every(v => A.isApplePushEndpoint(v) === false), tricky.filter(v => A.isApplePushEndpoint(v)));
+    const urlMod = require('url');
+    const good = ['https://web.push.apple.com/QGk-_x1?y=1', 'https://api.push.apple.com/3/device/ab', 'https://push.apple.com/x'];
+    ok('★받는 주소는 옛 해석기(url.parse)로 읽어도 애플 호스트다', good.every(v => A.isApplePushEndpoint(v) && /(^|\.)push\.apple\.com$/.test(urlMod.parse(v).hostname)), good.map(v => urlMod.parse(v).hostname));
     ok('글자가 아닌 것·빈 것·깨진 것 → 거짓', [null, undefined, '', 5, {}, 'not a url'].every(v => A.isApplePushEndpoint(v) === false));
 
     console.log('\n[2] removeWebSub — 웹 구독 해지');

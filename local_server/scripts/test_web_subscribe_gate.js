@@ -58,7 +58,7 @@ const rows = () => JSON.parse(fs.readFileSync(FILES.SUBSCRIPTIONS, 'utf8'));
     const L = console.log, E = console.error; console.log = console.error = () => { };
     const token = 'GOOD';
     const web = (n, extra) => Object.assign({ subscription: { endpoint: 'https://web.push.apple.com/' + n, keys: KEYS }, platform: 'ios-pwa', deviceId: 'D' + n }, extra || {});
-    let h1, h2, h3, h4, h5, h6, h7, r9, r10, r11, r1, r2, r3, r4, r5, r6, r7, r8, st1, st2, put1, put2, put3, put4;
+    let h1, h2, h3, h4, h5, h6, h7, h8, r9, r10, r11, r1, r2, r3, r4, r5, r6, r7, r8, st1, st2, put1, put2, put3, put4;
     try {
         fs.writeFileSync(FILES.SUBSCRIPTIONS, '[]');
         r1 = await call('POST', '/api/subscribe', web(1));                                  // 꺼짐 · 열쇠 없음
@@ -81,7 +81,8 @@ const rows = () => JSON.parse(fs.readFileSync(FILES.SUBSCRIPTIONS, 'utf8'));
         h4 = await hostCase('https://api.push.apple.com/abc');
         h5 = await hostCase('https://web.push.apple.com:8443/abc');
         h6 = await hostCase('https://fcm.googleapis.com/fcm/send/adm', { 'X-Admin-Token': token });
-        h7 = await hostCase('https://user@web.push.apple.com@evil.example/abc');                                  // 켜짐 · 같은 주소 다시(덮어쓰기)
+        h7 = await hostCase('https://user@web.push.apple.com@evil.example/abc');
+        h8 = await hostCase('https://evil.example"x.push.apple.com/x');                                  // 켜짐 · 같은 주소 다시(덮어쓰기)
         put3 = await call('PUT', '/api/admin/web-subscribe', { open: 'yes' }, { 'X-Admin-Token': token });
         put4 = await call('PUT', '/api/admin/web-subscribe', { open: false }, { 'X-Admin-Token': token });
         // 스위치를 다시 끈 뒤 — 이미 명단에 있는 주소의 갱신(끄기·해역 변경)은 받고, 새 주소는 막는다(독립 검토 2026-12-12)
@@ -111,6 +112,7 @@ const rows = () => JSON.parse(fs.readFileSync(FILES.SUBSCRIPTIONS, 'utf8'));
     ok('★포트를 붙인 주소 → 400', notAllowed(h5), h5);
     ok('★관리자 열쇠가 있어도 애플이 아닌 주소는 400(실제 명단에는 애플 주소만)', notAllowed(h6), h6);
     ok('★@ 로 속인 주소 → 400', notAllowed(h7), h7);
+    ok('★발송 도구가 다른 호스트로 읽는 주소(따옴표 끼움) → 400', notAllowed(h8), h8);
     ok('거절된 주소는 명단에 한 줄도 없다', !saved.some(s => s.subscription && /googleapis|evil/.test(s.subscription.endpoint)), saved.map(s => s.subscription && s.subscription.endpoint));
     ok('스위치 값이 불리언이 아니면 400', put3.status === 400, put3);
     ok('스위치 끄기', put4.status === 200 && put4.body.open === false && gate.isOpen() === false, put4);
