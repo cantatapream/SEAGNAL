@@ -1548,6 +1548,10 @@ reach_eval 20→**18** · xref 0. **기준선은 하나도 건드리지 않았�
 ## 작업 로그 (append-only · 최신이 위)
 > 형식: `### [YYYY-MM-DD HH:MM KST] 🟢착수 / ✅완료 — 제목` + 무엇을·어떻게·진행률·다음.
 
+### [2026-12-12 15:31 KST] ✅완료 — 웹 푸시 — 애플 푸시 주소 허용 목록 + 관리자 대화 「iOS」 이름표
+①/api/subscribe 웹 구독은 주소가 https://(마디.)*push.apple.com/… 글자 모양일 때만(400 host_not_allowed, 관리자 열쇠도 같음). 첫 판(new URL)은 독립 검토가 뚫었다 — web-push 가 url.parse 로 다시 읽어 다른 호스트로 가는 주소가 있었음 → 정규식 글자 검사로 교체, 조합 121,968개 우회 0건. 사용자 화면으로 아이폰 구독 주소 web.push.apple.com 확인. ②관리자와 대화 보낸 곳에 ios 추가(아이폰·아이패드 → 「iOS」, 사용자 「모바일웹이 아닌 Ios로 표시되게」). 확인: verify_all 전체 exit 0 「전체 검증 통과」·스위트 실패 0(끝 총정리 줄은 전부 법률 위키 현황 줄, 나빠진 문항 0). 커밋 05da1234·bd43fade, 가지 ccr-485c01ac-1hn9j8. 진행률: 코드 완료·운영 미반영. 다음: 사용자 지시 시 PR·머지 → 배포 뒤 사용자 아이폰 줄 갱신 확인 → 사용자가 「웹 구독 받기」 켤 때 튜토리얼 세션에 A2HS_ON·iosPush 인계글. 미확인: iOS 이름표 실제 화면, 아이패드 주소.
+
+
 ### [2026-12-12 14:51 KST] 🟢착수 — 웹 푸시 — 애플 푸시 주소 허용 목록(일반 공개 전 서버 보강)
 사용자 결정 「아이폰만 확인상태로 공개할거어」. /api/subscribe 웹 구독은 주소 호스트가 push.apple.com 또는 *.push.apple.com(https)일 때만 받는다(코드 host_not_allowed). 근거: 애플 문서 「allow access for https://*.push.apple.com」 + 사용자 화면(관리자 시험 기기 목록)의 아이폰 두 줄 pushHost=web.push.apple.com. 관리자 시험 카드(별도 명단)는 그대로 둔다. 시험 먼저 → 구현 → 기존 시험의 가짜 주소 교체 → 독립 검토 → verify_all.
 
