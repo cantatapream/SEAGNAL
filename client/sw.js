@@ -8,7 +8,7 @@
  *
  * 1) 푸시 알림 수신 및 클릭 처리 (기존 기능 — 보존)
  *    - 서버에서 보낸 푸시 알림을 받아 표시
- *    - 알림 클릭 시 지정된 URL 로 앱 열기/포커스
+ *    - 알림 클릭 시: 열린 창이 있으면 그 창에 화면 열기를 맡기고(js/push/push_open.js, 다시 불러오지 않음), 없으면 그 주소로 새로 연다
  *
  * 2) 정적 자원 캐시 (신규 — 앱 시작 속도 개선)
  *    - 우리 서버의 정적 파일(JS/CSS/이미지/글꼴 등)을 휴대폰에 캐시
@@ -379,28 +379,49 @@ self.addEventListener('push', (event) => {
 });
 
 // ============================================================================
-// 알림 클릭 핸들러 (기존 기능 — 변경 없이 보존)
+// 알림 클릭 핸들러
 // ============================================================================
+// [2026-12-13 사용자 「앱이 켜져 있는 상태에서 그 푸시 알림을 눌렀을 때 앱이 재시작되는 게 아니라 그 화면으로 바로 넘어가지게」]
+//   종전: 열린 창이 있어도 client.navigate(주소) — 화면을 통째로 다시 불러와 "앱이 재시작"처럼 보였다.
+//   지금: 열린 창이 있으면 앞으로 가져온 뒤 「이 화면을 열어라」 메시지만 보낸다 → 그 창의 js/push/push_open.js 가
+//         지금 화면 위에서 그 화면을 연다. 창이 답을 안 하면(그 파일이 없는 옛 화면) 종전처럼 주소로 이동한다.
+//   열린 창이 없으면 종전처럼 새로 연다(앱이 꺼져 있던 경우 — 그 주소를 읽어 화면을 여는 것은 페이지 쪽 파일들).
+// 창이 답을 기다리는 시간. 없으면: 옛 화면(받는 코드가 없는 판)에서는 알림을 눌러도 아무 일도 안 일어난다.
+const PUSH_OPEN_REPLY_MS = 1500;
+
+/** 열린 창에 「이 주소의 화면을 열어라」를 보내고 답(true/false)을 기다린다. 답이 없으면 false.  [연계] → js/push/push_open.js 'seagnal-push-open' */
+function askPageToOpen(client, url) {
+    return new Promise((resolve) => {
+        let done = false;
+        const finish = (v) => { if (!done) { done = true; resolve(v); } };
+        try {
+            const ch = new MessageChannel();
+            ch.port1.onmessage = (ev) => finish(!!(ev.data && ev.data.ok));
+            client.postMessage({ type: 'seagnal-push-open', url }, [ch.port2]);
+        } catch (e) {
+            console.warn('[SW] 창에 화면 열기 요청 실패 — 주소로 이동한다:', e && e.message);
+            finish(false);
+        }
+        setTimeout(() => finish(false), PUSH_OPEN_REPLY_MS);
+    });
+}
+
 self.addEventListener('notificationclick', (event) => {
     event.notification.close();
 
-    const targetUrl = event.notification.data.url || '/';
+    const targetUrl = (event.notification.data && event.notification.data.url) || '/';
 
-    // 클릭 시 앱 열기 (또는 포커스)
     event.waitUntil(
         clients.matchAll({ type: 'window', includeUncontrolled: true }).then((windowClients) => {
-            // 이미 열린 창이 있으면 URL 이동 후 포커스
-            for (let i = 0; i < windowClients.length; i++) {
-                const client = windowClients[i];
-                if ('navigate' in client) {
-                    // URL을 변경하여 popup 파라미터 전달
-                    return client.navigate(targetUrl).then(client => client.focus());
-                }
-            }
-            // 없으면 새로 열기
-            if (clients.openWindow) {
-                return clients.openWindow(targetUrl);
-            }
+            // 앞에 보이는 창을 먼저 고른다(여럿이면).
+            const client = windowClients.find((c) => c.focused) || windowClients.find((c) => c.visibilityState === 'visible') || windowClients[0];
+            if (!client) return clients.openWindow ? clients.openWindow(targetUrl) : undefined;
+            const focused = client.focus ? client.focus().catch((e) => { console.warn('[SW] 창 앞으로 가져오기 실패:', e && e.message); return client; }) : Promise.resolve(client);
+            return focused.then((c) => askPageToOpen(c || client, targetUrl)).then((ok) => {
+                if (ok) return undefined;
+                if ('navigate' in client) return client.navigate(targetUrl).then((c) => c && c.focus && c.focus());
+                return clients.openWindow ? clients.openWindow(targetUrl) : undefined;
+            });
         })
     );
 });

@@ -283,7 +283,9 @@ async function check(name, fn) { try { await fn(); console.log('✅', name); pas
             for (const gone of ['report-answer-popup', 'pending-answer', 'dismiss-answer', 'showAnswerPopup']) assert.ok(!user.includes(gone), '옛 팝업 흔적: ' + gone);
             const cap = fs.readFileSync(path.join(root, 'client/capacitor-plugins.js'), 'utf8');
             assert.ok(/d\.type === 'admin_chat'[\s\S]{0,200}refreshAdminChatBadge/.test(cap), '앱을 보는 중 푸시가 오면 숫자를 다시 센다');
-            assert.ok(/get\('popup'\) === 'admin_chat' && typeof window\.openReportModal === 'function'\) \{\s*window\.openReportModal\(\);/.test(cap), '푸시를 누르면 새로 고치지 않고 대화방만 연다');
+            // 2026-12-13: 누름 처리는 js/push/push_open.js 한 곳으로 모였다(앱 화면 쪽은 그것을 부른다)
+            const po = fs.readFileSync(path.join(root, 'client/js/push/push_open.js'), 'utf8');
+            assert.ok(/SeagnalPushOpen\.open\(data\.url\)/.test(cap) && /popup === 'admin_chat'\)[\s\S]{0,120}fn\(\['openReportModal'\]\)[\s\S]{0,40}orm\(\)/.test(po), '푸시를 누르면 새로 고치지 않고 대화방만 연다');
         });
         await check('⑫ 관리자 푸시 도배 막기(사용자 확정 「추천대로」): 안 읽은 메시지가 이미 있으면 건너뛰고, 관리자가 읽거나 답하면 다시 알린다', async () => {
             const keyP = chat.roomKey('dev-P');

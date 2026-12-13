@@ -1,5 +1,6 @@
 package com.seagnal.app;
 
+import org.json.JSONObject;
 import android.graphics.Bitmap;
 import android.net.ConnectivityManager;
 import android.net.NetworkInfo;
@@ -144,7 +145,7 @@ public class MainActivity extends BridgeActivity {
 
             // [Phase 2b] 알림 탭 딥링크 — cold-start 시 런치 인텐트에 url 이 있으면 그 화면으로 이동.
             //   (위 WebView 설정/캐시버스트 로직과 독립. url 이 없으면 아무것도 하지 않아 기본 홈 로드 유지.)
-            handleNotificationDeepLink(getIntent());
+            handleNotificationDeepLink(getIntent(), false);
         }
     }
 
@@ -156,16 +157,26 @@ public class MainActivity extends BridgeActivity {
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         setIntent(intent); // getIntent() 가 최신 인텐트를 반환하도록 갱신
-        handleNotificationDeepLink(intent);
+        handleNotificationDeepLink(intent, true);
     }
 
     /**
-     * [Phase 2b] 알림 인텐트의 딥링크 URL(extra "url" 또는 data Uri)을 읽어 WebView 를 1회 이동.
+     * [Phase 2b] 알림 인텐트의 딥링크 URL(extra "url" 또는 data Uri)을 읽어 그 화면을 1회 연다.
      *   - 완전 방어적: url 없음/빈문자/WebView null/예외 → 아무 동작 없이 기본 앱 열기로 폴백(크래시 금지).
      *   - 처리 후 extra 를 제거해 onStart 재진입(화면 회전/복귀) 시 재이동을 막는다.
-     *   - 캐시버스트/오프라인 폴백 로직과 무관(같은 WebView.loadUrl 만 호출).
+     *   - 캐시버스트/오프라인 폴백 로직과 무관.
+     *
+     * [2026-12-13 사용자 「앱이 켜져 있는 상태에서 그 푸시 알림을 눌렀을 때 앱이 재시작되는 게 아니라 그 화면으로 바로 넘어가지게」]
+     *   종전: 앱이 켜져 있어도(onNewIntent) webView.loadUrl(url) — 화면을 통째로 다시 불러와 "재시작"처럼 보였다.
+     *   지금: 앱이 켜져 있으면(warm=true) 페이지의 js/push/push_open.js(window.SeagnalPushOpen.open)에 맡긴다 —
+     *         지금 화면 위에서 그 화면만 연다. 그 함수가 없는 화면(오프라인 안내 화면 등)이면 종전처럼 주소로 이동한다.
+     *         서버 푸시(FCM)는 앱 화면 쪽(capacitor-plugins.js pushNotificationActionPerformed)도 같은 주소로 부르지만,
+     *         push_open.js 가 3초 안에 같은 주소는 한 번만 연다.
+     *         앱이 꺼져 있었으면(warm=false) 종전처럼 loadUrl.
+     *   상대경로(예 "/?assistant=ocean&layer=typhoon" — 서버 태풍 푸시)는 종전에 무시돼 첫 화면만 열렸다 → 서버 주소를 붙여 연다.
+     *   [연계] client/js/push/push_open.js · client/capacitor-plugins.js · locationalert/LocationAlertNotifier.notify
      */
-    private void handleNotificationDeepLink(Intent intent) {
+    private void handleNotificationDeepLink(Intent intent, boolean warm) {
         if (intent == null) return;
         try {
             String url = intent.getStringExtra(EXTRA_NOTIFICATION_URL);
@@ -175,7 +186,12 @@ public class MainActivity extends BridgeActivity {
                 if (data != null) url = data.toString();
             }
             if (TextUtils.isEmpty(url)) return;             // 일반 실행 → 기본 홈 유지
-            if (!url.startsWith("http")) return;            // 절대 URL 만 로드(상대경로는 무시 → 기본 홈)
+            if (url.startsWith("/")) {
+                String base = getBridge() != null ? getBridge().getServerUrl() : null;
+                if (TextUtils.isEmpty(base)) return;
+                url = (base.endsWith("/") ? base.substring(0, base.length() - 1) : base) + url;
+            }
+            if (!url.startsWith("http")) return;            // 절대 URL 만 연다
 
             WebView webView = getBridge() != null ? getBridge().getWebView() : null;
             if (webView == null) return;
@@ -184,6 +200,18 @@ public class MainActivity extends BridgeActivity {
             // 한 번만 이동하도록 extra/ data 소비.
             intent.removeExtra(EXTRA_NOTIFICATION_URL);
             intent.setData(null);
+
+            if (warm) {
+                final String js = "(function(u){try{if(window.SeagnalPushOpen&&window.SeagnalPushOpen.open){window.SeagnalPushOpen.open(u);return;}}catch(e){}location.href=u;})("
+                        + JSONObject.quote(target) + ");";
+                webView.post(new Runnable() {
+                    @Override public void run() {
+                        try { webView.evaluateJavascript(js, null); }
+                        catch (Throwable t) { try { webView.loadUrl(target); } catch (Throwable ignore) { /* 기본 앱 열기로 폴백 */ } }
+                    }
+                });
+                return;
+            }
 
             webView.post(new Runnable() {
                 @Override public void run() {

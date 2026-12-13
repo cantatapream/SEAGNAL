@@ -6794,6 +6794,8 @@
     renderModelSettingsInto: renderModelSettingsInto,
     /** 채팅 팝업 열기(테스트/외부 트리거용). */
     open: openChat,
+    /** 지금 주소(?popup=ai_chat&rid=…)로 채팅을 열고 보관 답변을 복원 — 앱이 켜져 있을 때 답변 알림을 누르면 js/push/push_open.js 가 주소만 바꾼 뒤 부른다(2026-12-13). */
+    openFromUrl: checkAnswerDeepLink,
     /** ⚠수치검증 목록 새로고침(현재 열려 있을 때). */
     refreshReviews: function () { var h = document.getElementById('nryaReviewHost'); if (h) renderReviewCards(h); },
     /** 서버 노출설정 재조회 + FAB 재평가. */

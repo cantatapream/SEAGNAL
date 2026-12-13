@@ -217,27 +217,14 @@ const initPushNotifications = async () => {
     await PushNotifications.addListener('pushNotificationActionPerformed', (notification) => {
         const data = notification.notification.data;
         if (data && data.url) {
-            // [수정] 현재 페이지가 index.html이고 팝업 데이터가 포함된 경우 페이지 새로고침(스플래시 재노출) 방지
-            try {
-                const targetUrl = new URL(data.url, window.location.origin);
-                const isSamePage = targetUrl.pathname.endsWith('index.html') || targetUrl.pathname === '/';
-
-                // 격상 가능성 푸시(status=escalation…, 2026-12-05)도 같은 화면에서 처리한다 — 새로 고치지 않고 그 해역 카드를 연다(fix_popup_logic.js)
-                // [관리자와 대화] 답장 푸시(?popup=admin_chat, 2026-12-08)도 앱이 이미 떠 있으면 새로 고치지 않고 대화방만 연다
-                //   (종전처럼 주소를 바꾸면 시작 화면부터 다시 뜬다 — 독립 검토). 대화 화면이 아직 없으면 아래 else 로 주소를 연다.
-                //   [연계] client/js/engagement/report_user.js window.openReportModal · 서버 routes/admin_chat.js USER_PUSH_URL
-                if (isSamePage && targetUrl.searchParams.get('popup') === 'admin_chat' && typeof window.openReportModal === 'function') {
-                    window.openReportModal();
-                } else if (isSamePage && (targetUrl.searchParams.get('popup') === 'true' || /^escalation/.test(targetUrl.searchParams.get('status') || ''))) {
-                    // URL 파라미터만 업데이트하고 팝업 함수 직접 호출
-                    window.history.replaceState(null, '', data.url);
-                    if (typeof window.checkForPushPopup === 'function') {
-                        window.checkForPushPopup();
-                    }
-                } else {
-                    window.location.href = data.url;
-                }
-            } catch (e) {
+            // [2026-12-13] 화면 열기는 js/push/push_open.js 한 곳이 한다 — 다시 불러오지 않고 지금 화면 위에서
+            //   특보 팝업·격상 카드·관리자와 대화·AI 챗봇 답변·태풍 화면·특보 탭·관리자 센터를 연다(모르는 주소면 그 주소로 이동).
+            //   사용자 「앱이 켜져 있는 상태에서 그 푸시 알림을 눌렀을 때 앱이 재시작되는 게 아니라 그 화면으로 바로 넘어가지게」.
+            //   ⚠1.3.0 앱 본체(MainActivity.onNewIntent)는 이어서 같은 주소를 다시 불러온다 — 그 다음 판 앱부터 안 불러온다.
+            //   [연계] client/js/push/push_open.js · android MainActivity.handleNotificationDeepLink
+            if (window.SeagnalPushOpen && typeof window.SeagnalPushOpen.open === 'function') {
+                window.SeagnalPushOpen.open(data.url);
+            } else {
                 window.location.href = data.url;
             }
         }
