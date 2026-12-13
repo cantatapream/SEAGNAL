@@ -329,8 +329,9 @@ const settle = () => new Promise(r => setImmediate(r));
         const mkApp = (o) => {
             const w = makeWorld('index2');
             w.ctx.navigator = { userAgent: 'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/125 Mobile Safari/537.36', webdriver: false };
-            w.window.Capacitor = { isNativePlatform: () => true };
-            w.ctx.setTimeout = fn => { setImmediate(fn); return 0; };          // 다시 해 보기(2초)를 기다리지 않는다
+            w.window.Capacitor = { isNativePlatform: () => !o.web };
+            const timers = [];
+            w.ctx.setTimeout = fn => { if (o.holdTimers) timers.push(fn); else setImmediate(fn); return 0; };   // 다시 해 보기(2초)를 기다리지 않는다(holdTimers 면 시험이 직접 돌린다)
             const zs = { target: o.target || 'all', cur: o.cur || [], all: o.all || ['a', 'b', 'c', 'd', 'e'], sets: [] };
             w.window.ZoneSetupApi = {
                 pushTarget: () => zs.target, pushOn: () => true, currentZones: () => zs.cur.slice(), allZones: () => zs.all.slice(),
@@ -351,11 +352,15 @@ const settle = () => new Promise(r => setImmediate(r));
             w.load('client/js/onboarding/tutorial_zone.js');
             T.add([{ id: 'tide-tab', group: 'tide', full: true, render() {} }, { id: 'wx-menu', group: 'wx', full: true, render() {} }, { id: 'done', full: true, render() {} }]);
             const perm = { st: o.st || 'prompt', req: o.req || 'granted', asked: 0, targets: (o.targets || [{ token: 'tok-1' }]).slice() };
-            const ad = { platform: 'android', state: () => Promise.resolve(perm.st), request: () => { perm.asked++; perm.st = perm.req; return Promise.resolve(perm.req); }, openSettings() {} };
-            if (o.selfTest !== false) ad.selfTestTarget = () => Promise.resolve(perm.targets.length > 1 ? perm.targets.shift() : perm.targets[0]);
+            const ad = { platform: o.platform || 'android', state: () => Promise.resolve(perm.st), request: () => { perm.asked++; perm.st = perm.req; return Promise.resolve(perm.req); }, openSettings() {} };
+            const gate = { open: null };
+            if (o.selfTest !== false) ad.selfTestTarget = () => {
+                const v = perm.targets.length > 1 ? perm.targets.shift() : perm.targets[0];
+                return o.holdTarget ? new Promise(ok => { gate.open = () => ok(v); }) : Promise.resolve(v);
+            };
             T._push.adapter = ad;
             const click = a => seen.root.onclick({ target: { getAttribute: k => (k === 'data-a' ? a : null), closest: () => ({ getAttribute: () => a }) } });
-            return { w, T, zs, net, perm, seen, click, html: () => seen.root.innerHTML };
+            return { w, T, zs, net, perm, seen, click, timers, gate, html: () => seen.root.innerHTML };
         };
         const slots = h => (h.match(/<i><\/i>/g) || []).length;
 
@@ -502,6 +507,50 @@ const settle = () => new Promise(r => setImmediate(r));
         check('붙잡기에서 허용 → 켜졌어요 · 단추 「닫기」(테스트 없음) · 진행 막대 없음', a.T.current() === 'push-on' && /data-a="go">닫기</.test(a.html()) && !/sgt-prog/.test(a.html()), a.T.current());
         a.click('go'); await settleN();
         check('[닫기] → 닫힌다', !a.T.isActive());
+
+        // 검토 2026-12-13 뒤 고친 것
+        a = mkApp({ st: 'prompt', holdTarget: true });
+        a.T.start({ fresh: true }); await settleN();
+        a.T.goto('push-start'); await settleN(); a.click('go'); await settleN(); a.click('ask'); await settleN(); a.click('go'); await settleN();
+        a.click('send'); await settleN();
+        a.click('prev'); await settleN(); a.click('go'); await settleN();
+        check('(검토) 보내는 중에 [이전] → [다음]으로 같은 화면에 돌아옴', a.T.current() === 'push-test', a.T.current());
+        a.gate.open(); await settleN();
+        check('(검토) 앞선 요청의 결과는 새로 그린 화면을 옮기지 않는다', a.T.current() === 'push-test', a.T.current());
+        a.T.stop(false, true);
+        a = mkApp({ st: 'prompt', holdTimers: true, replies: [{ status: 404, body: { code: 'not_registered' } }] });
+        a.T.start({ fresh: true }); await settleN();
+        a.T.goto('push-start'); await settleN(); a.click('go'); await settleN(); a.click('ask'); await settleN(); a.click('go'); await settleN();
+        a.click('send'); await settleN();
+        check('(검토) 「아직 등록 안 됨」 → 2초 뒤 다시 해 보기를 걸어 둔다', a.net.calls.length === 1 && a.timers.length === 1, { n: a.net.calls.length, t: a.timers.length });
+        a.click('later'); await settleN();
+        a.timers.shift()(); await settleN();
+        check('(검토) [테스트는 나중에]로 떠나면 다시 해 보지 않는다(서버를 더 부르지 않음)', a.T.current() === 'tide-tab' && a.net.calls.length === 1, { n: a.net.calls.length, cur: a.T.current() });
+        a.T.stop(false, true);
+        a = mkApp({ st: 'prompt' });
+        a.T.start({ fresh: true }); await settleN();
+        a.T.goto('zone-done'); await settleN(); a.click('go'); await settleN(); a.click('go'); await settleN(); a.click('ask'); await settleN(); a.click('go'); await settleN(); a.click('later'); await settleN();
+        check('(검토) 허용을 마치고 조석으로 — 4칸', a.T.current() === 'tide-tab' && slots(a.T.progHtml('tide')) === 4, a.T.current());
+        a.T.goto('zone-done'); await settleN();
+        check('(검토) [이전]으로 관심해역 저장에 돌아가도 막대는 4칸 그대로 · 단추는 실제로 갈 곳(「다음: 조석 확인」)', slots(a.T.progHtml('tide')) === 4 && /다음: 조석 확인/.test(a.html()));
+        a.click('go'); await settleN();
+        check('(검토) 그 [다음]은 ② 를 다시 거치지 않고 조석으로', a.T.current() === 'tide-tab' && a.perm.asked === 1, a.T.current());
+        a.T.stop(false, true);
+        const failRow3 = async (o) => {
+            const b = mkApp(Object.assign({ st: 'prompt', replies: ['down'] }, o));
+            b.T.start({ fresh: true }); await settleN();
+            b.T.goto('push-start'); await settleN(); b.click('go'); await settleN(); b.click('ask'); await settleN(); b.click('go'); await settleN(); b.click('send'); await settleN();
+            const h = b.html(); b.T.stop(false, true); return h;
+        };
+        let h = await failRow3({ platform: 'ios' });
+        check('(검토) 아이폰 설치 앱: 「안 왔다면」 셋째는 인터넷(홈 화면 아이콘 안내 아님)', /인터넷에 연결되어 있나요/.test(h) && !/홈 화면 아이콘/.test(h));
+        h = await failRow3({ platform: 'ios', web: true });
+        check('(검토) 아이폰 홈 화면 앱: 셋째는 「홈 화면 아이콘으로 열었나요?」', /홈 화면 아이콘으로 열었나요/.test(h));
+        a = mkApp({ cur: ['b', 'd'] });
+        check('(검토) 전에 골라 둔 구역을 전부 빼면 「저장하지 않아요 · 2곳이 그대로 남아요」', /저장하지 않아요\. 전에 골라 둔 관심해역 2곳이 그대로 남아요/.test(a.T._zone.emptyNote()), a.T._zone.emptyNote());
+        a.zs.cur = ['a', 'b', 'c', 'd', 'e'];
+        check('(검토) 처음 쓰는 사람(전부 켜짐)은 종전 글', a.T._zone.emptyNote() === '저장하지 않고 넘어가요. 지금 설정은 그대로 있어요.');
+        check('(검토) 진행 막대 글은 한 줄(좁은 화면에서 줄지 않게 글자를 줄인다)', /\.sgt-prog>div\{[^}]*white-space:nowrap/.test(read('client/js/onboarding/tutorial_core.js')));
 
         // 서버 주소를 꽂는 손잡이(앱) — capacitor-plugins.js
         const cap = read('client/capacitor-plugins.js');

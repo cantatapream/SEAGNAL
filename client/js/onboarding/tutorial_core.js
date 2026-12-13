@@ -90,7 +90,7 @@
             '.sgt-bubble{position:fixed;left:12px;right:12px;max-width:520px;margin:0 auto;background:#fff;color:#0f172a;border-radius:16px;',
             ' padding:14px 16px 12px;box-shadow:0 12px 32px rgba(0,0,0,.35);pointer-events:auto;display:flex;flex-direction:column;gap:8px}',
             '.sgt-bubble.sgt-compact{padding:10px 12px;gap:6px}',
-            '.sgt-prog{display:flex;gap:8px}.sgt-prog>div{flex:1;display:flex;flex-direction:column;gap:4px;font-size:.68rem;color:#64748b}',
+            '.sgt-prog{display:flex;gap:8px}.sgt-prog>div{flex:1;display:flex;flex-direction:column;gap:4px;font-size:min(.68rem,2.8vw);white-space:nowrap;letter-spacing:-.02em;color:#64748b}',
             '.sgt-prog i{display:block;height:4px;border-radius:2px;background:#e2e8f0}',
             '.sgt-prog .on{color:#1d4ed8;font-weight:700}.sgt-prog .on i{background:#448aff}.sgt-prog .past i{background:rgba(68,138,255,.35)}',
             // 어두운 전체 화면(② 특보 알림 카드) 안의 진행 막대
@@ -251,9 +251,10 @@
      *   물을 필요 없는 기기(이미 허용·브라우저·알림 없음) → [['zone','1 관심해역'],['tide','2 조석 확인'],['wx','3 해양기상정보']]
      * @returns {Array<Array<string>>}
      * [연계] ← _renderBubble · api.progHtml / _data.pushNeed 는 tutorial_zone.js 의 zone-done·push-start 가 정한다(이번 실행에서만 — 다음에 이어 하면 그때 상태로 다시 정한다)
+     *   _data.pushShown — 이번 실행에서 ② 를 보였다(push-start). 허용을 마친 뒤 [이전]으로 돌아갔다 와도 4칸이 3칸으로 줄지 않게(검토 2026-12-13)
      */
     function _groupsNow() {
-        return _GROUPS.filter(function (g) { return g[0] !== 'push' || _data.pushNeed; })
+        return _GROUPS.filter(function (g) { return g[0] !== 'push' || _data.pushNeed || _data.pushShown; })
             .map(function (g, i) { return [g[0], (i + 1) + ' ' + g[1]]; });
     }
 
