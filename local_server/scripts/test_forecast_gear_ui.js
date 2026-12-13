@@ -469,6 +469,36 @@ async function check(name, fn) { try { await fn(); console.log('✅', name); pas
             assert.equal(await q.locator('#zone-setup-overlay').count(), 0); assert.equal(await target(q), 'all');
             await q.context().close();
         });
+        // 사용자 실기 2026-12-14(안드로이드, 데이터 삭제 뒤 첫 실행): 「내가 튜토리얼 상에서 모든 해역 받겠다고 선택했는데 관심해역으로 자동으로 바뀌는건 문제있는것 같은데」
+        await check('새로 깐 기기(관심해역 없음·토큰 없음)는 앱을 연 자리에서 한 번 맞춤 표시를 남긴다 → 뒤에 관심해역을 정하고 「모든 해역」을 골라도 다음 실행에서 되돌리지 않는다', async () => {
+            const q = await device({ store: {} });
+            await q.waitForFunction(() => localStorage.getItem('push_interest_migrated_v1') === '1', null, { timeout: 8000 });
+            await q.evaluate((v) => { localStorage.setItem('push_token', 'tok-test'); localStorage.setItem('notificationSettings_v1', v);
+                localStorage.setItem('weatherAppSettings_v1', JSON.stringify({ '부산앞바다': false })); }, NOTI_ALL);
+            await q.reload({ waitUntil: 'domcontentloaded' }); await q.waitForTimeout(4500);
+            assert.equal(await q.locator('#zone-setup-overlay').count(), 0, '「바뀌었습니다」 창이 뜨지 않는다'); assert.equal(await target(q), 'all', '고른 「모든 해역」 그대로');
+            await q.context().close();
+        });
+        await check('관심해역은 있는데 토큰이 없는 기기(다시 설치해 데이터가 되살아남)에서 튜토리얼처럼 「모든 해역」을 고르면(setPushAll) 표시를 남긴다 → 토큰이 생긴 다음 실행에서 되돌리지 않는다', async () => {
+            const q = await device({ store: { notificationSettings_v1: NOTI_ALL, weatherAppSettings_v1: JSON.stringify({ '부산앞바다': false }) } });
+            await q.waitForTimeout(3500);
+            assert.equal(await stored(q, 'push_interest_migrated_v1'), null, '토큰이 없으면 아직 맞추지 않는다(종전대로)');
+            await q.evaluate(() => window.ZoneSetupApi.setPushAll());
+            assert.equal(await stored(q, 'push_interest_migrated_v1'), '1');
+            await q.evaluate(() => localStorage.setItem('push_token', 'tok-test'));
+            await q.reload({ waitUntil: 'domcontentloaded' }); await q.waitForTimeout(4500);
+            assert.equal(await q.locator('#zone-setup-overlay').count(), 0); assert.equal(await target(q), 'all');
+            await q.context().close();
+        });
+        await check('「관심 해역의 알림만 받을까요?」에서 [모든 해역 그대로 받기]도 한 번 맞춤 표시를 남긴다', async () => {
+            const q = await device({ store: { push_token: 'tok-test', notificationSettings_v1: NOTI_ALL } });
+            await q.waitForFunction(() => localStorage.getItem('push_interest_migrated_v1') === '1', null, { timeout: 8000 });
+            await q.evaluate(() => { localStorage.removeItem('push_interest_migrated_v1'); localStorage.setItem('weatherAppSettings_v1', JSON.stringify({ '부산앞바다': false })); window.askInterestPush(); });
+            await q.waitForSelector('#zone-setup-overlay', { timeout: 5000 });
+            await zsBtn(q, '모든 해역 그대로 받기');
+            assert.equal(await stored(q, 'push_interest_migrated_v1'), '1'); assert.equal(await target(q), 'all');
+            await q.context().close();
+        });
         await check('움직임 줄이기 설정이면 ⚙ 는 흐려지는 단계 없이 바로 사라진다', async () => {
             const q = await device({ reducedMotion: 'reduce' });
             assert.equal(await q.evaluate(() => document.getElementById('alert-zone-settings-btn').hidden), false);
