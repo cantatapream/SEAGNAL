@@ -1156,7 +1156,9 @@
                 var A = window.ZoneSetupApi, names = ctx.data.savedZones || [];
                 var ask = !!(A && names.length);          // 관심해역을 방금 정했을 때만 알림 대상을 말한다(토큰은 아직 오는 중일 수 있어 보지 않는다)
                 if (ask) targetAuto(ctx);
-                var test = !ctx.data.pushClosing && selfTestOk();     // 닫는 길에서는 테스트까지 붙잡지 않는다
+                // 닫는 길(push-skip 에서 허용)에서도 테스트 알림으로 간다 — 테스트 화면들의 마지막 단추가 [닫기]다(pushNextLabel · pushLeave).
+                //   사용자 2026-12-13: 「a3- ① [알림 허용하러 가기] → [허용] … 단계에서 다음 테스트 알림 단계가 있었으면 좋겠어.」(종전: 닫는 길에서는 [닫기] 하나)
+                var test = selfTestOk();
                 root.innerHTML = '<div class="sgt-card">' + pushProg(ctx) + '<span style="font-size:.8rem;font-weight:700;color:#86efac">알림이 켜졌어요</span>' +
                     '<h1>이제 특보가 발표되면<br>바로 알려 드려요</h1>' +
                     (ask ? targetBoxHtml() : '<p>지금 알림 대상: <b style="color:#fff">' + (A && A.pushTarget() === 'all' ? '모든 해역' : '관심 해역') + '</b></p>') +

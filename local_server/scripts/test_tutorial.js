@@ -501,15 +501,32 @@ const settle = () => new Promise(r => setImmediate(r));
         check('테스트 화면으로 바로 가도 스스로 넘긴다', a.T.current() === 'tide-tab', a.T.current());
         a.T.stop(false, true);
 
-        // 닫는 길(첫 실행 — 닫기 전 붙잡기)에서 허용하면 테스트까지 붙잡지 않는다
+        // 닫는 길(첫 실행 — 닫기 전 붙잡기)에서 허용해도 테스트 알림으로 간다(사용자 2026-12-13 「…다음 테스트 알림 단계가 있었으면 좋겠어.」)
         a = mkApp({ st: 'prompt' });
         a.T.start({ fresh: true, firstRun: true }); await settleN();
         a.T.stop(); await settleN();
         check('첫 실행에서 닫으면 → 닫기 전 붙잡기', a.T.current() === 'push-skip', a.T.current());
         a.click('ask'); await settleN();
-        check('붙잡기에서 허용 → 켜졌어요 · 단추 「닫기」(테스트 없음) · 진행 막대 없음', a.T.current() === 'push-on' && /data-a="go">닫기</.test(a.html()) && !/sgt-prog/.test(a.html()), a.T.current());
+        check('(변경) 붙잡기에서 허용 → 켜졌어요 · 단추 「다음: 테스트 알림 받아 보기」 · 진행 막대 없음', a.T.current() === 'push-on' && /data-a="go">다음: 테스트 알림 받아 보기</.test(a.html()) && !/sgt-prog/.test(a.html()), a.T.current());
+        a.click('go'); await settleN();
+        check('(변경) → 테스트 알림 화면(막대 없음)', a.T.current() === 'push-test' && !/sgt-prog/.test(a.html()), a.T.current());
+        a.click('send'); await settleN();
+        check('(변경) 보냄 → 보냈어요 · 서버에 한 번', a.T.current() === 'push-test-sent' && a.net.calls.length === 1, a.T.current());
+        a.click('ok'); await settleN();
+        check('(변경) 확인 끝의 단추는 「닫기」', a.T.current() === 'push-test-ok' && /data-a="go">닫기</.test(a.html()) && !/sgt-prog/.test(a.html()), a.T.current());
         a.click('go'); await settleN();
         check('[닫기] → 닫힌다', !a.T.isActive());
+        a = mkApp({ st: 'prompt' });
+        a.T.start({ fresh: true, firstRun: true }); await settleN();
+        a.T.stop(); await settleN(); a.click('ask'); await settleN(); a.click('go'); await settleN();
+        a.click('later'); await settleN();
+        check('(변경) 닫는 길의 [테스트는 나중에] → 닫힌다(조석으로 가지 않는다)', !a.T.isActive() && a.net.calls.length === 0);
+        a = mkApp({ st: 'prompt', replies: [{ status: 502, body: { code: 'send_failed', error: '알림을 보내지 못했어요.' } }] });
+        a.T.start({ fresh: true, firstRun: true }); await settleN();
+        a.T.stop(); await settleN(); a.click('ask'); await settleN(); a.click('go'); await settleN(); a.click('send'); await settleN();
+        check('(변경) 닫는 길에서 실패 → 안 왔다면 화면', a.T.current() === 'push-test-fail', a.T.current());
+        a.click('later'); await settleN();
+        check('(변경) 닫는 길의 [나중에 할게요] → 닫힌다', !a.T.isActive());
         // 붙잡는 화면에서 휴대폰 뒤로가기로 닫으면 — [허용하지 않고 닫기]와 같게 다음 실행에 묻지 않는다(사용자 2026-12-13 「나로 진행하자」)
         a = mkApp({ st: 'prompt' });
         a.T.start({ fresh: true, firstRun: true }); await settleN();
