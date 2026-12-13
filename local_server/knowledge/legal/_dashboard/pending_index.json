@@ -277,6 +277,20 @@
    }
   }
  ],
+ "local_server/knowledge/legal/raw/07_해양환경생태/해양생태계의보전및관리에관한법률": [
+  {
+   "date": "20270101",
+   "files": [
+    "시행규칙.txt"
+   ],
+   "mst": {
+    "시행규칙.txt": "292711"
+   },
+   "queue_id": {
+    "시행규칙.txt": "chg_20261212_29eac2"
+   }
+  }
+ ],
  "local_server/knowledge/legal/raw/09_레저관광/낚시관리및육성법": [
   {
    "date": "20270323",

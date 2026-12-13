@@ -15,7 +15,8 @@
  *  - 사용하는 파일 : core/backbutton.js(window.PopupStack — 뒤로가기로 닫기), core/app_init.js(FontSizeManager — 글자 크기는
  *                    rem 으로 따라간다)
  *  - 서버 API      : 없음
- *  - 마크업        : index2.html 하단 탭 .tab-btn[data-target="ocean-map-section"](숨은 진입 — 5초 안 10번)
+ *  - 마크업        : index2.html 설정 창 #settings-tutorial-btn [튜토리얼 다시하기] · #settings-zone-map-btn [지도에서 고르기]
+ *                    (하단 탭 10번 숨은 진입은 2026-12-13 사용자 「숨은 진입(탭 10번)을 지울지 - 지우자.」로 지웠다)
  *  - 나를 쓰는 곳  : onboarding/tutorial_zone.js · tutorial_steps.js 가 window.SeagnalTutorial.add() 로 단계를 넣는다
  * [로드 순서] ocean-map/menu/ocean_menu.js · onboarding/zone_setup.js 다음 · tutorial_zone.js · tutorial_steps.js 이전 — 순서 변경 금지
  * ============================================================================
@@ -25,7 +26,10 @@
     if (window.__SEAGNAL_PAGE !== 'index2') return;
 
     var LS_KEY = 'seagnal_tutorial_v1';          // { step:'단계 id', done:true|false, at:시각 }
-    var TAP_NEED = 10, TAP_WINDOW_MS = 5000;     // 숨은 진입: 5초 안에 10번
+    // 묶음 순서 — 말풍선 위 진행 막대 · [건너뛰기](다음 묶음으로) · 「조석 확인 3/11」이 같이 쓴다. 번호는 보일 묶음만 세어 붙인다(_groupsNow).
+    // 'push'(② 특보 알림)는 알림 허용을 물어야 하는 기기에서만 보인다 — 나머지 기기는 3칸(사용자 2026-12-13 「1-추천대로」).
+    // 사용자 2026-12-13: 「현재 3단계에서 4단계로」 · 셋째 칸 이름 「조석 확인이 좋겠는데 ?」
+    var _GROUPS = [['zone', '관심해역'], ['push', '특보 알림'], ['tide', '조석 확인'], ['wx', '해양기상정보']];
     var Z = 2147483000;                           // 앱의 어떤 창보다 위
 
     var _steps = [];        // 전체 단계(순서대로)
@@ -37,6 +41,10 @@
     var _ctx = null;        // 단계에 넘기는 도구 상자
     var _data = {};         // 단계끼리 주고받는 값(고른 곳 좌표 등)
     var _untilHit = false;  // 이번 단계의 until 이 이미 참이 됐는가(다음으로 넘기는 것을 한 번만)
+    // 새 전체 화면이 뜬 직후 잠깐 누름을 무시할 시각. 없으면: 단추를 두 번 빨리 누를 때 둘째 누름이 다음 화면의
+    // 같은 자리 단추를 눌러 안내 화면을 건너뛰거나(「반드시 허용」 안내 없이 시스템 창) 결과 화면을 건너뛴다(검토 2026-12-13).
+    var _tapGuardUntil = 0;
+    var TAP_GUARD_MS = 450;
 
     // ------------------------------------------------------------------
     // [저장] 어디까지 했나
@@ -86,9 +94,11 @@
             '.sgt-bubble{position:fixed;left:12px;right:12px;max-width:520px;margin:0 auto;background:#fff;color:#0f172a;border-radius:16px;',
             ' padding:14px 16px 12px;box-shadow:0 12px 32px rgba(0,0,0,.35);pointer-events:auto;display:flex;flex-direction:column;gap:8px}',
             '.sgt-bubble.sgt-compact{padding:10px 12px;gap:6px}',
-            '.sgt-prog{display:flex;gap:8px}.sgt-prog>div{flex:1;display:flex;flex-direction:column;gap:4px;font-size:.68rem;color:#64748b}',
+            '.sgt-prog{display:flex;gap:8px}.sgt-prog>div{flex:1;display:flex;flex-direction:column;gap:4px;font-size:min(.68rem,2.8vw);white-space:nowrap;letter-spacing:-.02em;color:#64748b}',
             '.sgt-prog i{display:block;height:4px;border-radius:2px;background:#e2e8f0}',
             '.sgt-prog .on{color:#1d4ed8;font-weight:700}.sgt-prog .on i{background:#448aff}.sgt-prog .past i{background:rgba(68,138,255,.35)}',
+            // 어두운 전체 화면(② 특보 알림 카드) 안의 진행 막대
+            '.sgt-card .sgt-prog>div{color:#94a3b8}.sgt-card .sgt-prog i{background:rgba(255,255,255,.14)}.sgt-card .sgt-prog .on{color:#e2e8f0}',
             '.sgt-meta{display:flex;justify-content:space-between;gap:8px;font-size:.75rem;font-weight:700}',
             '.sgt-meta .c{color:#1d4ed8}.sgt-meta .h{color:#b45309}',
             '.sgt-h{margin:0;font-size:1.15rem;line-height:1.35;font-weight:800;color:#0f172a}',
@@ -134,6 +144,10 @@
         _els.ring = document.createElement('div'); _els.ring.className = 'sgt-ring'; _root.appendChild(_els.ring);
         _els.bubble = document.createElement('div'); _els.bubble.className = 'sgt-bubble'; _root.appendChild(_els.bubble);
         _els.full = document.createElement('div'); _els.full.className = 'sgt-full'; _root.appendChild(_els.full);
+        // 잡는 단계(capture)에서 막아야 화면 안 단추의 처리와 root.onclick 이 둘 다 안 돈다. pointer-events 로 막으면 뒤의 앱 화면이 눌린다.
+        _els.full.addEventListener('click', function (e) {
+            if (Date.now() < _tapGuardUntil) { e.stopPropagation(); e.preventDefault(); }
+        }, true);
         document.body.appendChild(_root);
     }
 
@@ -241,21 +255,40 @@
     }
 
     /**
-     * 말풍선 안을 그린다 — 진행 막대 · 「조석 즐겨찾기 3/11」 · 제목 · 설명 · [건너뛰기][이전][다음].
+     * 지금 보일 묶음과 번호. 예: 알림을 물은 기기 → [['zone','1 관심해역'],['push','2 특보 알림'],['tide','3 조석 확인'],['wx','4 해양기상정보']]
+     *   물을 필요 없는 기기(이미 허용·브라우저·알림 없음) → [['zone','1 관심해역'],['tide','2 조석 확인'],['wx','3 해양기상정보']]
+     * @returns {Array<Array<string>>}
+     * [연계] ← _renderBubble · api.progHtml / _data.pushNeed 는 tutorial_zone.js 의 zone-done·push-start 가 정한다(이번 실행에서만 — 조석·기상으로 바로 이어 하면 아무도 정하지 않아 3칸이다. ② 는 이미 지난 뒤라 묻지 않는다)
+     *   _data.pushShown — 이번 실행에서 ② 를 보였다(push-start). 허용을 마친 뒤 [이전]으로 돌아갔다 와도 4칸이 3칸으로 줄지 않게(검토 2026-12-13)
+     */
+    function _groupsNow() {
+        return _GROUPS.filter(function (g) { return g[0] !== 'push' || _data.pushNeed || _data.pushShown; })
+            .map(function (g, i) { return [g[0], (i + 1) + ' ' + g[1]]; });
+    }
+
+    /**
+     * 진행 막대 HTML. 예: _progHtml('tide') → '<div class="sgt-prog"><div class="past"><i></i>1 관심해역</div>…</div>'
+     * @param {string} group - 지금 묶음 id   @returns {string} 그 묶음이 보일 표에 없으면 ''
+     * [연계] ← _renderBubble(말풍선) · api.progHtml(② 특보 알림의 전체 화면 — tutorial_zone.js)
+     */
+    function _progHtml(group) {
+        var groups = _groupsNow(), gi = -1;
+        groups.forEach(function (g, i) { if (g[0] === group) gi = i; });
+        if (gi < 0) return '';
+        return '<div class="sgt-prog">' + groups.map(function (g, i) {
+            return '<div class="' + (i === gi ? 'on' : (i < gi ? 'past' : '')) + '"><i></i>' + g[1] + '</div>';
+        }).join('') + '</div>';
+    }
+
+    /**
+     * 말풍선 안을 그린다 — 진행 막대 · 「조석 확인 3/11」 · 제목 · 설명 · [건너뛰기][이전][다음].
      * @param {Object} step - 단계
      * [연계] ← _show
      */
     function _renderBubble(step) {
         var b = _els.bubble;
         b.className = 'sgt-bubble' + (step.compact ? ' sgt-compact' : '');
-        var groups = [['zone', '1 관심해역'], ['tide', '2 조석 즐겨찾기'], ['wx', '3 해양기상정보']];
-        var gi = -1; groups.forEach(function (g, i) { if (g[0] === step.group) gi = i; });
-        var html = '';
-        if (!step.compact && gi >= 0) {
-            html += '<div class="sgt-prog">' + groups.map(function (g, i) {
-                return '<div class="' + (i === gi ? 'on' : (i < gi ? 'past' : '')) + '"><i></i>' + g[1] + '</div>';
-            }).join('') + '</div>';
-        }
+        var html = step.compact ? '' : _progHtml(step.group);
         var pos = _posInGroup(step), adv = _adv(step), nextLabel = _txt(step.nextLabel);
         html += '<div class="sgt-meta"><span class="c">' + (pos ? pos : (step.tag || '')) + '</span><span class="h">' + _txt(step.hint) + '</span></div>';
         var body = _txt(step.body);
@@ -282,16 +315,16 @@
     function _txt(v) { try { return typeof v === 'function' ? v(_ctx) : (v || ''); } catch (e) { return ''; } }
 
     /**
-     * 「조석 즐겨찾기 3/11」처럼 같은 묶음 안에서 몇 번째인지 만든다.
+     * 「조석 확인 3/11」처럼 같은 묶음 안에서 몇 번째인지 만든다(묶음 이름은 _GROUPS 와 같다).
      * @param {Object} step
      * @returns {string} 묶음이 없으면 ''
      * [연계] ← _renderBubble · resumeText
      */
     function _posInGroup(step) {
-        var names = { zone: '관심해역', tide: '조석 즐겨찾기', wx: '해양기상정보' };
-        if (!names[step.group]) return '';
+        var name = ''; _GROUPS.forEach(function (g) { if (g[0] === step.group) name = g[1]; });
+        if (!name) return '';
         var same = _steps.filter(function (s) { return s.group === step.group; });
-        return names[step.group] + ' ' + (same.indexOf(step) + 1) + '/' + same.length;
+        return name + ' ' + (same.indexOf(step) + 1) + '/' + same.length;
     }
 
     // ------------------------------------------------------------------
@@ -332,6 +365,7 @@
             _els.full.style.background = step.clear ? 'transparent' : '';   // clear: 뒤의 실제 화면이 보이게(글자 크기 고르기)
             _els.full.style.pointerEvents = step.clear ? 'none' : '';
             step.render(_els.full, _ctx);
+            _tapGuardUntil = Date.now() + TAP_GUARD_MS;
         } else {
             _els.bubble.style.display = '';
             _renderBubble(step);
@@ -359,7 +393,7 @@
         /**
          * 튜토리얼을 연다. 하던 것이 있으면 「이어서 할까요」부터 보여 준다.
          * @param {Object} [opts] - { fresh:true } 면 묻지 않고 처음부터
-         * [연계] ← 숨은 진입(_bindSecretTap) · 콘솔 window.SeagnalTutorial.start()
+         * [연계] ← 설정 창 단추(_bindSettingsBtns) · tutorial_zone.js 저절로 열기 · 콘솔 window.SeagnalTutorial.start()
          */
         start: function (opts) {
             if (_root || !_steps.length) return;
@@ -428,8 +462,28 @@
         },
         /** id 로 단계를 찾아 간다. 예: goto('tide-tab')  [연계] ← 단계가 직접(갈림길) */
         goto: function (id) { var n = api.indexOf(id); if (n >= 0) _go(n); },
-        /** [건너뛰기] — 마침 화면으로 간다.  [연계] ← 말풍선 */
-        skip: function () { var n = api.indexOf('done'); if (n >= 0 && n !== _idx) _go(n); else api.stop(); },
+        /**
+         * [건너뛰기] — 지금 묶음만 넘기고 다음 묶음의 첫 단계로 간다(관심해역 → 특보 알림 → 조석 확인 → 해양기상정보 → 마침). 특보 알림 화면에는 [건너뛰기]가 없다(사용자 「2-추천대로하자」).
+         * 예: 조석 확인 3/11 에서 누르면 → 해양기상정보 첫 단계(wx-menu) · 해양기상정보에서 → 마침(done) · 묶음 밖(환영 등)에서 → 마침
+         * [연계] ← 말풍선 / 묶음 순서는 _GROUPS(말풍선 위 진행 막대와 같은 표)
+         * [왜] 사용자 2026-12-13 「말풍선 [건너뛰기]를 묶음 단위로 바꿀지 - 묶음단위로 하는게 좋겠어.」 — 전에는 어디서 눌러도 마침으로 갔다.
+         *   묶음만 하는 길(only)에서는 그 묶음이 전부라 닫는다.
+         */
+        skip: function () {
+            var g = _idx >= 0 ? _steps[_idx].group : null, gi = -1, n = -1;
+            if (g && _data.only) { api.stop(); return; }
+            _GROUPS.forEach(function (x, i) { if (x[0] === g) gi = i; });
+            if (gi >= 0) for (var k = gi + 1; k < _GROUPS.length && n < 0; k++) {
+                for (var i = 0; i < _steps.length; i++) { if (_steps[i].group === _GROUPS[k][0] && !_steps[i].noResume) { n = i; break; } }
+            }
+            if (n < 0) n = api.indexOf('done');
+            if (n >= 0 && n !== _idx) _go(n); else api.stop();
+        },
+        /**
+         * 진행 막대 HTML(전체 화면 카드에 넣는다). 예: progHtml('push') → 4칸 막대, 둘째 칸이 지금
+         * @param {string} group @returns {string}  [연계] ← tutorial_zone.js 의 ② 특보 알림 화면들 / → _progHtml
+         */
+        progHtml: function (group) { return _progHtml(group); },
         /** 단계 id → 번호. 없으면 -1  [연계] ← start · goto */
         indexOf: function (id) { for (var i = 0; i < _steps.length; i++) if (_steps[i].id === id) return i; return -1; },
         /** 지금 열려 있는가  [연계] ← 시험 · 다른 파일 */
@@ -437,7 +491,7 @@
         /** 지금 단계 id (안 돌면 null)  [연계] ← 시험 */
         current: function () { return _idx >= 0 ? _steps[_idx].id : null; },
         /**
-         * 「지난번엔 ○○까지 하셨어요」에 넣을 글. 예: '조석 즐겨찾기 3/11 — 「조석」 스위치 켜기'
+         * 「지난번엔 ○○까지 하셨어요」에 넣을 글. 예: '조석 확인 3/11 — 「조석」 스위치 켜기'
          * @returns {string}
          * [연계] ← tutorial_steps.js 의 resume 단계
          */
@@ -453,32 +507,24 @@
     window.SeagnalTutorial = api;
 
     // ------------------------------------------------------------------
-    // [숨은 진입] 하단 「해양종합정보」 탭을 5초 안에 10번 — 시험 기간에만 쓰는 문
+    // [설정 창 단추] [튜토리얼 다시하기] · [지도에서 고르기] — 사용자가 눌러야 열린다
     // ------------------------------------------------------------------
 
     /**
-     * 탭 버튼이 눌린 시각을 모아 두었다가, 최근 5초 안에 10번이 차면 튜토리얼을 연다.
-     * 문서(document)에 걸어 두므로 탭 버튼이 다시 그려져도 계속 듣는다.
-     * [연계] → api.start · index2.html .tab-btn[data-target="ocean-map-section"]
+     * 설정 창의 두 단추를 듣는다 — 설정 창을 닫고 튜토리얼을 연다(지도에서 고르기는 관심해역 묶음만).
+     * 문서(document)에 걸어 두므로 설정 창이 다시 그려져도 계속 듣는다.
+     * [연계] → api.start · index2.html #settings-tutorial-btn · #settings-zone-map-btn
+     * [지운 것] 하단 「해양종합정보」 탭 5초 안 10번 숨은 진입 — 시험 기간용 문이었다. 사용자 2026-12-13 「지우자.」
      */
-    function _bindSecretTap() {
-        var taps = [];
+    function _bindSettingsBtns() {
         document.addEventListener('click', function (e) {
             if (_root) return;
             // 설정 창의 두 단추(index2.html #settings-tutorial-btn · #settings-zone-map-btn) — 설정 창을 닫고 연다
             var sb = e.target && e.target.closest ? e.target.closest('#settings-tutorial-btn, #settings-zone-map-btn') : null;
-            if (sb) {
-                if (typeof window.closeSettingsModal === 'function') window.closeSettingsModal();
-                api.start(sb.id === 'settings-zone-map-btn' ? { fresh: true, only: 'zone' } : { fresh: true });
-                return;
-            }
-            var btn = e.target && e.target.closest ? e.target.closest('.tab-btn[data-target="ocean-map-section"]') : null;
-            if (!btn) return;
-            var now = Date.now();
-            taps.push(now);
-            while (taps.length && now - taps[0] > TAP_WINDOW_MS) taps.shift();
-            if (taps.length >= TAP_NEED) { taps = []; api.start(); }
+            if (!sb) return;
+            if (typeof window.closeSettingsModal === 'function') window.closeSettingsModal();
+            api.start(sb.id === 'settings-zone-map-btn' ? { fresh: true, only: 'zone' } : { fresh: true });
         }, true);
     }
-    _bindSecretTap();
+    _bindSettingsBtns();
 })();

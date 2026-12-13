@@ -9,6 +9,7 @@
  *  [4] 관심해역 저장 손잡이 — 앱이 모르는 구역 이름만 넘어오면 아무것도 바꾸지 않는다(모든 구역이 꺼지는 사고 방지)
  *  [5] 정보 창 예시 값 — 예시 중에는 서버에 묻는 줄보다 앞에서 돌아간다 · 페이지 로드 순서
  *  [6] 알림 허용 흐름 — 닫기 전 붙잡기 · 첫 실행 스위치 꺼짐 · 관심해역 저장 뒤 알림 대상
+ *  [7] ② 특보 알림 · 테스트 알림 · 전에 골라 둔 관심해역 — 가짜 앱(알림 손잡이·관심해역 설정·서버)을 꽂고 단추를 눌러 단계 이동·서버 요청·다시 해 보기를 본다(설계 §19)
  * 시각에 기대지 않는다 — 시계는 시험이 직접 돌린다(clock).
  * 실제 화면에서의 통과 여부(지도·메뉴·정보 창)는 이 시험이 보지 않는다 — 설계 문서 §7 의 화면 시험 기록을 본다.
  */
@@ -35,7 +36,7 @@ function makeWorld(page) {
             tagName: tag, style: {}, children: [], className: '', innerHTML: '', id: '', offsetHeight: 100, isConnected: true,
             appendChild(c) { this.children.push(c); c.parentNode = this; return c; },
             remove() { this.removed = true; },
-            setAttribute() {}, getAttribute() { return null; }, addEventListener() {}, removeEventListener() {},
+            setAttribute() {}, getAttribute() { return null; }, addEventListener(t, fn, cap) { (this.ls = this.ls || []).push({ t, fn, cap }); }, removeEventListener() {},
             querySelector() { return null; }, querySelectorAll() { return []; },
             getBoundingClientRect() { return { left: 0, top: 0, width: 0, height: 0, right: 0, bottom: 0 }; }
         };
@@ -73,22 +74,15 @@ function makeWorld(page) {
 const settle = () => new Promise(r => setImmediate(r));
 
 (async () => {
-    console.log('[1] 숨은 진입 — 5초 안 10번');
+    console.log('[1] 숨은 진입은 지웠다(사용자 2026-12-13 「지우자.」)');
     {
         const w = makeWorld('index2'); w.load('client/js/onboarding/tutorial_core.js');
         const T = w.window.SeagnalTutorial;
         T.add([{ id: 'a', full: true, render() {} }]);
-        for (let i = 0; i < 9; i++) { w.tapTab(); w.tick(100); }
-        check('9번으로는 안 열린다', !T.isActive());
-        w.tapTab();
-        check('10번째에 열린다', T.isActive());
-        T.stop();
-        const w2 = makeWorld('index2'); w2.load('client/js/onboarding/tutorial_core.js');
-        const T2 = w2.window.SeagnalTutorial; T2.add([{ id: 'a', full: true, render() {} }]);
-        for (let i = 0; i < 10; i++) { w2.tapTab(); w2.tick(600); }      // 10번에 5.4초
-        check('5초를 넘겨 10번 — 안 열린다', !T2.isActive());
-        for (let i = 0; i < 20; i++) { w2.tapElse(); }
-        check('다른 탭은 세지 않는다', !T2.isActive());
+        for (let i = 0; i < 12; i++) { w.tapTab(); w.tick(100); }
+        check('「해양종합정보」 탭을 5초 안에 12번 눌러도 안 열린다', !T.isActive());
+        for (let i = 0; i < 20; i++) { w.tapElse(); }
+        check('다른 곳을 눌러도 안 열린다', !T.isActive());
         const w3 = makeWorld('index1'); w3.load('client/js/onboarding/tutorial_core.js');
         check('index2 가 아니면 튜토리얼 자체가 없다', w3.window.SeagnalTutorial === undefined);
     }
@@ -131,13 +125,29 @@ const settle = () => new Promise(r => setImmediate(r));
         w2.store.seagnal_tutorial_v1 = JSON.stringify({ step: 't2', done: false });
         U.start(); await settle();
         check('이어서 갈 곳 = 묶음의 첫 단계(t0)', got && got.to === 't0', got);
-        check('「지난번엔 여기까지」 글에 묶음·순번·제목', got && got.text === '조석 즐겨찾기 3/3 — 스위치 켜기', got);
+        check('「지난번엔 여기까지」 글에 묶음·순번·제목', got && got.text === '조석 확인 3/3 — 스위치 켜기', got);
         U.skip(); await settle();
-        check('건너뛰기 → 마침 화면', U.current() === 'done');
+        check('묶음 밖(이어서 화면)에서 건너뛰기 → 마침 화면', U.current() === 'done');
         U.next(); await settle();
         check('마지막에서 다음 → 닫히고 「끝까지 함」으로 남는다', !U.isActive() && U.saved().done === true);
         U.start(); await settle();
         check('끝까지 마친 뒤에는 이어서 묻지 않는다', U.current() === 'welcome');
+        // [건너뛰기]는 묶음 단위(사용자 2026-12-13 「묶음단위로 하는게 좋겠어.」) — 다음 묶음의 첫 단계로
+        const w5 = makeWorld('index2'); w5.load('client/js/onboarding/tutorial_core.js');
+        const K = w5.window.SeagnalTutorial, f = (id, g, o) => Object.assign({ id, group: g, full: true, render() {} }, o || {});
+        K.add([f('welcome'), f('z0', 'zone'), f('z1', 'zone'), f('t0', 'tide'), f('t1', 'tide'), f('w0', 'wx', { noResume: true }), f('w1', 'wx'), f('w2', 'wx'), f('done'), f('ask')]);
+        K.start({ fresh: true }); await settle(); K.goto('z1'); await settle(); K.skip(); await settle();
+        check('관심해역에서 건너뛰기 → 조석 첫 단계', K.current() === 't0', K.current());
+        K.goto('t1'); await settle(); K.skip(); await settle();
+        check('조석에서 건너뛰기 → 해양기상정보 첫 단계(이어서 못 하는 단계는 넘김)', K.current() === 'w1', K.current());
+        K.skip(); await settle();
+        check('해양기상정보에서 건너뛰기 → 마침', K.current() === 'done', K.current());
+        K.goto('welcome'); await settle(); K.skip(); await settle();
+        check('묶음 밖(환영)에서 건너뛰기 → 마침', K.current() === 'done', K.current());
+        K.skip(); await settle();
+        check('마침에서 건너뛰기 → 닫힘', !K.isActive());
+        K.start({ fresh: true, only: 'zone' }); await settle(); K.goto('z0'); await settle(); K.skip(); await settle();
+        check('관심해역만 하는 길에서 건너뛰기 → 닫힘(다른 묶음으로 안 감)', !K.isActive());
         U.stop();
     }
 
@@ -245,9 +255,10 @@ const settle = () => new Promise(r => setImmediate(r));
             at('tutorial_core') < at('tutorial_zone') && at('tutorial_zone') < at('tutorial_steps') && at('tutorial_core') > 0);
         const core = read('client/js/onboarding/tutorial_core.js');
         // 2026-12-12: 설정 창의 [튜토리얼 다시하기]·[지도에서 고르기] 두 단추가 더해졌다 — 셋 다 사용자가 눌러야 열린다(클릭 처리기 안)
-        const bind = core.slice(core.indexOf('function _bindSecretTap'));
-        check('엔진은 스스로 열지 않는다 — 엔진 안에서 여는 곳은 숨은 진입 + 설정 창 단추, 모두 클릭 처리기 안(저절로 열기는 tutorial_zone.js 한 곳)',
-            (core.match(/api\.start\(/g) || []).length === 2 && (bind.match(/api\.start\(/g) || []).length === 2 && bind.indexOf("addEventListener('click'") > 0);
+        const bind = core.slice(core.indexOf('function _bindSettingsBtns'));
+        check('엔진은 스스로 열지 않는다 — 엔진 안에서 여는 곳은 설정 창 단추 하나, 클릭 처리기 안(저절로 열기는 tutorial_zone.js 한 곳) · 숨은 진입 코드 없음',
+            (core.match(/api\.start\(/g) || []).length === 1 && (bind.match(/api\.start\(/g) || []).length === 1 && bind.indexOf("addEventListener('click'") > 0 &&
+            !/TAP_NEED|ocean-map-section/.test(core.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '')));
         check('설정 창에 두 단추가 있다', /id="settings-tutorial-btn"/.test(html) && /id="settings-zone-map-btn"/.test(html));
     }
 
@@ -273,7 +284,10 @@ const settle = () => new Promise(r => setImmediate(r));
         T.stop(true, true);
 
         const zone = read('client/js/onboarding/tutorial_zone.js'), cap = read('client/capacitor-plugins.js'), zs = read('client/js/onboarding/zone_setup.js');
-        check('첫 실행 스위치는 켜져 있다(사용자 2026-12-13) — 저절로 여는 곳은 첫 실행 판정 안 한 곳뿐', /var FIRST_RUN_ON = true;/.test(zone) && (zone.match(/T\.start\(/g) || []).length === 1 && /if \(_autoRun && !_auBot\) \{\s+var _auTries/.test(zone));
+        check('첫 실행 스위치는 켜져 있다(사용자 2026-12-13) — 저절로 여는 곳은 첫 실행 판정 안 한 곳뿐', /var FIRST_RUN_ON = true;/.test(zone) && (zone.match(/T\.start\(/g) || []).length === 1 && /if \(_autoRun && !_auBot\) \{\s+_auPending = true;\s+var _auTries/.test(zone));
+        check('저절로 열기는 첫 화면·다른 창이 걷히고 조용한 1초 뒤(사용자 2026-12-13 「1초 후 바로」) · 기다리는 중인지 밖에 알린다(설문·공지가 뒤로 미룬다)',
+            /if \(_auCalm >= 2\) \{/.test(zone) && /T\.autoPending = function \(\) \{ return _auPending; \};/.test(zone) &&
+            /function tutorialBusy\(\)[\s\S]*?T\.autoPending\(\)[\s\S]*?T\.isActive\(\)/.test(read('client/js/engagement/survey_user.js')));
         check('자동 시험 브라우저에서는 저절로 열지 않는다(다른 화면 시험을 덮지 않게) — 시험용 표시가 있으면 연다',
             /_auBot = !!navigator\.webdriver && !localStorage\.getItem\('seagnal_tutorial_auto_test'\);/.test(zone));
         check('저절로 열기는 기기마다 한 번 — 진행 기록·마침·표시가 없을 때만, 열 때 표시를 남긴다',
@@ -281,6 +295,10 @@ const settle = () => new Promise(r => setImmediate(r));
         check('다른 안내 창·첫 화면이 떠 있으면 기다린다', /getElementById\('splash-screen'\) \|\| !!\(window\.PopupStack && !window\.PopupStack\.isEmpty\(\)\)/.test(zone));
         check('첫 실행 판정은 스위치·설치 앱·처음 온 사람·진행 기록 없음을 모두 본다',
             /return FIRST_RUN_ON && !!\(cap && cap\.isNativePlatform && cap\.isNativePlatform\(\)\) && !isReturning\(\) && !T\.saved\(\)\.step;/.test(zone));
+        check('「알림 없이」를 고르면 다시 묻지 않기 표시를 남긴다 — [허용하지 않고 닫기]·[알림 없이 계속하기] 두 곳',
+            /a === 'go'\) \{ pushNoAsk\(\); pushLeave\(ctx\); \}/.test(zone) && /a === 'no'\) \{ pushNoAsk\(\);/.test(zone) && /localStorage\.setItem\('seagnal_push_no_ask_v1', '1'\)/.test(zone));
+        check('앱은 그 표시가 있으면 안내 창도 시스템 허용 창도 띄우지 않는다(묻기 전 상태일 때)',
+            /if \(permStatus\.receive === 'prompt' && localStorage\.getItem\('seagnal_push_no_ask_v1'\)\) \{[^}]*console\.log[^}]*\} else if \(permStatus\.receive === 'prompt'\) \{/.test(cap));
         const hold = cap.indexOf('holdPushAsk()'), popup = cap.indexOf('showCustomPopup', cap.indexOf('if (!hasAskedBefore) {'));
         check('앱 첫 실행 안내 창보다 앞에서 미룰지 본다', hold > cap.indexOf('if (!hasAskedBefore) {') && hold < popup, { hold, popup });
         const perm = cap.slice(cap.indexOf('window.SeagnalPushPerm = {'), cap.indexOf('window.SeagnalPushPerm = {') + 1500);
@@ -290,13 +308,346 @@ const settle = () => new Promise(r => setImmediate(r));
         check('허용이 아니면 모두 「알림이 꺼져 있어요」로 — 처음 거절(다시 물을 수 있음)도 안내 없이 넘기지 않는다',
             /ctx\.data\.pushResult = 'denied'; ctx\.data\.pushReask = \(st === 'prompt'\);/.test(ask) && !/else pushLeave\(ctx\);/.test(ask) && /data-a="ask">다시 허용 창 열기/.test(zone));
         check('닫기 전 붙잡기는 첫 실행 + 아직 안 물음일 때만', /if \(!ctx\.data\.firstRun \|\| ctx\.data\.pushAsked \|\| !pushPerm\(\)\) return null;/.test(zone));
-        for (const id of ['push-why', 'push-on', 'push-denied', 'push-skip'])
-            check(id + ' 는 차례 밖 화면이다', new RegExp("id: '" + id + "', full: true, title: '[^']+', skipOnPrev: true, noSave: true").test(zone));
+        for (const id of ['push-start', 'push-why', 'push-on', 'push-denied', 'push-test', 'push-test-sent', 'push-test-fail', 'push-test-ok'])
+            check(id + ' 는 ② 특보 알림 묶음의 차례 밖 화면이다', new RegExp("id: '" + id + "', group: 'push', full: true, title: '[^']+', skipOnPrev: true, noSave: true").test(zone));
+        check('push-skip 은 묶음 밖 차례 밖 화면이다(닫기 전 붙잡기)', /id: 'push-skip', full: true, title: '[^']+', skipOnPrev: true, noSave: true/.test(zone));
         check('관심해역을 저장하면 알림 대상을 「관심 해역」으로 맞춘다(직접 [모든 해역]을 고른 뒤는 빼고)',
             /A\.pushTarget\(\) === 'all' && !ctx\.data\.pushAllChosen\) A\.setPushInterest\(\)/.test(zone));
         check('「모든 해역」은 추천하지 않는다고 말한다', /모든 해역 알림 받기/.test(zone) && /추천하지 않아요/.test(zone));
         check('알림 대상 손잡이 둘', /setPushInterest: _setPushInterest/.test(zs) && /setPushAll: function \(\) \{ _setPushTarget\('all'\); \}/.test(zs));
-        check('브라우저 접속자에게는 알림 대상을 말하지 않는다', /var ask = !!\(names\.length && A && A\.pushOn\(\)\);/.test(zone));
+        const zd = zone.slice(zone.indexOf("id: 'zone-done'"), zone.indexOf("id: 'ios-ask'"));
+        check('관심해역 저장 화면(T17)에는 알림 대상 상자가 없고 알림 대상도 바꾸지 않는다(사용자 2026-12-13 「안보여주는게 좋겠어.」)',
+            zd.length > 100 && !/targetBoxHtml|targetAuto|targetFlip|setPush/.test(zd));
+        check('알림 대상 상자는 ② 의 「알림이 켜졌어요」(P3)에만', (zone.match(/targetBoxHtml\(\)/g) || []).length === 3 &&
+            /if \(ask\) targetAuto\(ctx\);/.test(zone.slice(zone.indexOf("id: 'push-on'"), zone.indexOf("id: 'push-denied'"))));
+    }
+
+    console.log('[7] ② 특보 알림 · 테스트 알림 · 전에 골라 둔 관심해역(설계 §19 · 사용자 2026-12-13)');
+    {
+        const settleN = async (n) => { for (let i = 0; i < (n || 12); i++) await settle(); };
+        /** 앱 한 대를 흉내 낸 세상 — 알림 손잡이·관심해역 설정·서버(fetch)를 가짜로 꽂는다. */
+        const mkApp = (o) => {
+            const w = makeWorld('index2');
+            w.ctx.navigator = { userAgent: 'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/125 Mobile Safari/537.36', webdriver: false };
+            w.window.Capacitor = { isNativePlatform: () => !o.web };
+            const timers = [];
+            w.ctx.setTimeout = fn => { if (o.holdTimers) timers.push(fn); else setImmediate(fn); return 0; };   // 다시 해 보기(2초)를 기다리지 않는다(holdTimers 면 시험이 직접 돌린다)
+            const zs = { target: o.target || 'all', cur: o.cur || [], all: o.all || ['a', 'b', 'c', 'd', 'e'], sets: [] };
+            w.window.ZoneSetupApi = {
+                pushTarget: () => zs.target, pushOn: () => true, currentZones: () => zs.cur.slice(), allZones: () => zs.all.slice(),
+                setPushInterest: () => { zs.target = 'interest'; zs.sets.push('interest'); }, setPushAll: () => { zs.target = 'all'; zs.sets.push('all'); },
+                saveZones: () => true
+            };
+            const net = { calls: [], replies: (o.replies || []).slice() };
+            w.ctx.fetch = (url, opt) => {
+                net.calls.push({ url, body: opt && opt.body });
+                const r = net.replies.length ? net.replies.shift() : { status: 200, body: { success: true } };
+                if (r === 'down') return Promise.reject(new Error('down'));
+                return Promise.resolve({ status: r.status, ok: r.status === 200, json: () => Promise.resolve(r.body) });
+            };
+            w.load('client/js/onboarding/tutorial_core.js');
+            const T = w.window.SeagnalTutorial;
+            const seen = { root: null }, add = T.add;
+            T.add = arr => { arr.forEach(st => { const r = st.render; st.render = function (root, c) { seen.root = root; seen.ctx = c; return r.apply(this, arguments); }; }); return add(arr); };
+            w.load('client/js/onboarding/tutorial_zone.js');
+            T.add([{ id: 'tide-tab', group: 'tide', full: true, render() {} }, { id: 'wx-menu', group: 'wx', full: true, render() {} }, { id: 'done', full: true, render() {} }]);
+            const perm = { st: o.st || 'prompt', req: o.req || 'granted', asked: 0, targets: (o.targets || [{ token: 'tok-1' }]).slice() };
+            const ad = { platform: o.platform || 'android', state: () => Promise.resolve(perm.st), request: () => { perm.asked++; perm.st = perm.req; return Promise.resolve(perm.req); }, openSettings() {} };
+            const gate = { open: null };
+            perm.again = [];
+            if (o.selfTest !== false) ad.selfTestTarget = (again) => {
+                perm.again.push(!!again);
+                const v = perm.targets.length > 1 ? perm.targets.shift() : perm.targets[0];
+                return o.holdTarget ? new Promise(ok => { gate.open = () => ok(v); }) : Promise.resolve(v);
+            };
+            T._push.adapter = ad;
+            const click = a => seen.root.onclick({ target: { getAttribute: k => (k === 'data-a' ? a : null), closest: () => ({ getAttribute: () => a }) } });
+            return { w, T, zs, net, perm, seen, click, timers, gate, html: () => seen.root.innerHTML };
+        };
+        const slots = h => (h.match(/<i><\/i>/g) || []).length;
+
+        // 이미 허용한 기기 — ② 를 보이지 않고 3칸
+        let a = mkApp({ st: 'granted' });
+        a.T.start({ fresh: true }); await settleN();
+        check('설치 앱을 흉내 낸 세상에서 튜토리얼이 열린다', a.T.current() === 'welcome', a.T.current());
+        a.T.goto('zone-done'); await settleN();
+        check('이미 허용한 기기: 관심해역 저장 화면 단추 「다음: 조석 확인」', /다음: 조석 확인/.test(a.html()) && !/특보 알림 받기/.test(a.html()));
+        check('이미 허용한 기기: 진행 막대 3칸(② 없음 — 「1-추천대로」)', slots(a.T.progHtml('tide')) === 3 && /2 조석 확인/.test(a.T.progHtml('tide')) && a.T.progHtml('push') === '');
+        check('이미 허용한 기기: 관심해역 저장 화면에 알림 대상 상자 없음 · 알림 대상도 그대로', !/sgt-tgt/.test(a.html()) && a.zs.sets.length === 0 && a.zs.target === 'all');
+        a.click('go'); await settleN();
+        check('이미 허용한 기기: [다음] → ② 시작이 스스로 넘겨 조석으로', a.T.current() === 'tide-tab' && a.perm.asked === 0, a.T.current());
+        a.T.goto('zone-done'); await settleN(); a.click('skip'); await settleN();
+        check('이미 허용한 기기: [건너뛰기] → 조석을 넘어 해양기상정보로', a.T.current() === 'wx-menu', a.T.current());
+        a.T.stop(false, true);
+
+        // 아직 안 물은 기기 — 4칸, 처음부터 끝까지
+        a = mkApp({ st: 'prompt', target: 'all' });
+        a.T.start({ fresh: true }); await settleN();
+        a.T.goto('zone-done'); await settleN();
+        check('물을 기기: 관심해역 저장 화면 단추 「다음: 특보 알림 받기」 · 4칸', /다음: 특보 알림 받기/.test(a.html()) && slots(a.T.progHtml('push')) === 4 && /2 특보 알림/.test(a.T.progHtml('push')) && /3 조석 확인/.test(a.T.progHtml('tide')));
+        a.click('go'); await settleN();
+        check('[다음] → ② 시작(P0) · 진행 막대 둘째 칸이 지금 · 할 일 셋(테스트 알림 포함)', a.T.current() === 'push-start' && /class="on"><i><\/i>2 특보 알림/.test(a.html()) && /알림 받기 시작/.test(a.html()) && /테스트 알림 받아 보기/.test(a.html()), a.T.current());
+        check('② 시작에는 [건너뛰기]가 없다(「2-추천대로하자」)', !/data-a="skip"/.test(a.html()));
+        a.click('prev'); await settleN();
+        check('② 시작 [이전] → 관심해역 저장 화면', a.T.current() === 'zone-done', a.T.current());
+        a.click('go'); await settleN(); a.click('go'); await settleN();
+        check('[알림 받기 시작] → 허용 안내(P1)', a.T.current() === 'push-why', a.T.current());
+        a.click('ask'); await settleN();
+        check('[알림 허용하러 가기] → 시스템 창 한 번 → 허용 → 켜졌어요(P3)', a.perm.asked === 1 && a.T.current() === 'push-on', a.T.current());
+        check('켜졌어요: 관심해역을 정하지 않았으면 알림 대상 상자 대신 한 줄 · 대상 그대로', !/sgt-tgt/.test(a.html()) && /지금 알림 대상/.test(a.html()) && a.zs.sets.length === 0);
+        check('켜졌어요: 단추 「다음: 테스트 알림 받아 보기」', /다음: 테스트 알림 받아 보기/.test(a.html()));
+        a.click('go'); await settleN();
+        check('→ 테스트 알림(R1) · [테스트는 나중에] 있음(「1- 두자」)', a.T.current() === 'push-test' && /테스트는 나중에/.test(a.html()), a.T.current());
+        a.click('send'); await settleN();
+        const c0 = a.net.calls[0] || {};
+        check('[테스트 알림 받아 보기] → 서버에 내 기기 주소만 보낸다', a.net.calls.length === 1 && c0.url === '/api/push/self-test' && c0.body === JSON.stringify({ token: 'tok-1' }), a.net.calls);
+        check('보냈으면 → 보냈어요(R2)', a.T.current() === 'push-test-sent', a.T.current());
+        a.click('again'); await settleN();
+        check('[한 번 더 보내기] → 그 화면 그대로 한 번 더', a.T.current() === 'push-test-sent' && a.net.calls.length === 2);
+        a.click('ok'); await settleN();
+        check('[네, 받았어요] → 확인 끝(R4) · 단추 「다음: 조석 확인」', a.T.current() === 'push-test-ok' && /다음: 조석 확인/.test(a.html()), a.T.current());
+        a.click('go'); await settleN();
+        check('확인 끝 → 조석(③)', a.T.current() === 'tide-tab', a.T.current());
+        a.T.stop(false, true);
+
+        // 관심해역을 방금 저장한 사람 — 켜졌어요 화면에서만 알림 대상을 「관심 해역」으로
+        a = mkApp({ st: 'prompt', target: 'all' });
+        a.T.start({ fresh: true }); await settleN();
+        a.T.goto('zone-done'); await settleN();
+        a.seen.ctx.data.savedZones = ['a', 'b'];          // zone-all 의 [이대로 저장]이 넣는 값 — 여기서는 직접 넣는다
+        a.T.goto('zone-done'); await settleN();
+        check('관심해역 2곳 저장: 저장 화면에는 상자 없음 · 알림 대상 그대로', /관심해역 2곳을 저장했어요/.test(a.html()) && !/sgt-tgt/.test(a.html()) && a.zs.sets.length === 0);
+        a.click('go'); await settleN();
+        check('② 시작 제목이 「방금 정한 바다」 · 할 일 2 「관심해역 특보만 (추천)」', /방금 정한 바다에 특보가 나면/.test(a.html()) && /관심해역 특보만 \(추천\)/.test(a.html()));
+        a.click('go'); await settleN(); a.click('ask'); await settleN();
+        check('허용 뒤 켜졌어요에서 알림 대상을 「관심 해역」으로 맞추고 상자를 보인다', a.T.current() === 'push-on' && a.zs.target === 'interest' && /sgt-tgt/.test(a.html()) && /관심해역 특보만 알림을 받도록/.test(a.html()), a.zs);
+        a.T.stop(false, true);
+
+        // 거절 → 꺼져 있어요 · 다시 묻기
+        a = mkApp({ st: 'prompt', req: 'denied' });
+        a.T.start({ fresh: true }); await settleN();
+        a.T.goto('push-start'); await settleN(); a.click('go'); await settleN(); a.click('ask'); await settleN();
+        check('[허용 안 함] → 꺼져 있어요(P4) · 진행 막대 있음', a.T.current() === 'push-denied' && /2 특보 알림/.test(a.html()), a.T.current());
+        a.click('go'); await settleN();
+        check('[알림 없이 계속하기] → 조석 · 다시 묻지 않기 표시', a.T.current() === 'tide-tab' && a.w.store.seagnal_push_no_ask_v1 === '1', a.T.current());
+        a.T.stop(false, true);
+        a = mkApp({ st: 'denied' });
+        a.T.start({ fresh: true }); await settleN(); a.T.goto('push-start'); await settleN();
+        check('이미 거절된 기기: ② 시작 → 바로 꺼져 있어요', a.T.current() === 'push-denied', a.T.current());
+        a.T.stop(false, true);
+
+        // 관심해역 찾기에서 [건너뛰기] → ② 를 거친다(찾기 화면은 검색칸·지도가 있어 가짜 화면으로 못 그린다 — 글로 본다)
+        const zf = read('client/js/onboarding/tutorial_zone.js');
+        check('관심해역 찾기 [건너뛰기] → ② 시작(조석으로 돌아올 자리 기억) · ② 시작 [이전]은 온 곳으로',
+            /ctx\.data\.afterPush = 'tide-tab'; ctx\.data\.pushFrom = 'zone-find'; ctx\.goto\('push-start'\)/.test(zf) &&
+            /ctx\.goto\(ctx\.data\.pushFrom === 'zone-find' \? 'zone-find' : 'zone-done'\)/.test(zf));
+
+        // 해양기상정보로 가는 길(T17 [건너뛰기]) — 마지막 단추 글
+        a = mkApp({ st: 'prompt' });
+        a.T.start({ fresh: true }); await settleN();
+        a.T.goto('zone-done'); await settleN(); a.click('skip'); await settleN();
+        check('물을 기기: T17 [건너뛰기] → ② 시작(②는 건너뛸 수 없다)', a.T.current() === 'push-start', a.T.current());
+        a.click('go'); await settleN(); a.click('ask'); await settleN(); a.click('go'); await settleN();
+        a.click('later'); await settleN();
+        check('[테스트는 나중에] → 해양기상정보(조석을 넘긴 길)', a.T.current() === 'wx-menu', a.T.current());
+        a.T.stop(false, true);
+
+        // 테스트 알림 실패들
+        a = mkApp({ st: 'prompt', replies: [{ status: 404, body: { code: 'not_registered' } }, { status: 404, body: { code: 'not_registered' } }, { status: 200, body: { success: true } }] });
+        a.T.start({ fresh: true }); await settleN();
+        a.T.goto('push-start'); await settleN(); a.click('go'); await settleN(); a.click('ask'); await settleN(); a.click('go'); await settleN();
+        a.click('send'); await settleN(30);
+        check('「아직 등록 안 됨」이면 두 번 더 해 본다 → 세 번째에 보냄', a.net.calls.length === 3 && a.T.current() === 'push-test-sent', { n: a.net.calls.length, cur: a.T.current() });
+        check('(2차 검토) 다시 해 볼 때는 손잡이에 「한 번 더 등록해 달라」를 알린다(첫 번째는 아님)', JSON.stringify(a.perm.again) === '[false,true,true]', a.perm.again);
+        a.T.stop(false, true);
+        a = mkApp({ st: 'prompt', replies: [{ status: 404, body: { code: 'not_registered', error: '이 기기는 아직 등록되지 않았어요.' } }, { status: 404, body: { code: 'not_registered' } }, { status: 404, body: { code: 'not_registered', error: '이 기기는 아직 <b>등록</b>되지 않았어요.' } }] });
+        a.T.start({ fresh: true }); await settleN();
+        a.T.goto('push-start'); await settleN(); a.click('go'); await settleN(); a.click('ask'); await settleN(); a.click('go'); await settleN();
+        a.click('send'); await settleN(30);
+        check('세 번 다 안 되면 → 안 왔다면(R3) · 서버가 준 까닭을 글자 그대로(태그는 막는다)', a.net.calls.length === 3 && a.T.current() === 'push-test-fail' && /&lt;b&gt;등록&lt;\/b&gt;/.test(a.html()), { n: a.net.calls.length, cur: a.T.current() });
+        check('안 왔다면: 확인할 세 가지 · [다시 보내 보기] · [나중에 할게요]', /이 세 가지를/.test(a.html()) && /다시 보내 보기/.test(a.html()) && /나중에 할게요/.test(a.html()));
+        a.click('later'); await settleN();
+        check('[나중에 할게요] → 조석', a.T.current() === 'tide-tab', a.T.current());
+        a.T.stop(false, true);
+        a = mkApp({ st: 'prompt', targets: [null, null, null] });
+        a.T.start({ fresh: true }); await settleN();
+        a.T.goto('push-start'); await settleN(); a.click('go'); await settleN(); a.click('ask'); await settleN(); a.click('go'); await settleN();
+        a.click('send'); await settleN(30);
+        check('기기 주소가 끝내 없으면 서버를 부르지 않고 → 안 왔다면', a.net.calls.length === 0 && a.T.current() === 'push-test-fail', { n: a.net.calls.length, cur: a.T.current() });
+        a.T.stop(false, true);
+        a = mkApp({ st: 'prompt', replies: [{ status: 429, body: { code: 'too_many', retryAfterSec: 300 } }] });
+        a.T.start({ fresh: true }); await settleN();
+        a.T.goto('push-start'); await settleN(); a.click('go'); await settleN(); a.click('ask'); await settleN(); a.click('go'); await settleN();
+        a.click('send'); await settleN();
+        check('「너무 자주」(10분에 5번 넘음) → 화면은 그대로(테스트 알림)', a.net.calls.length === 1 && a.T.current() === 'push-test', a.T.current());
+        a.T.stop(false, true);
+        a = mkApp({ st: 'prompt', replies: ['down'] });
+        a.T.start({ fresh: true }); await settleN();
+        a.T.goto('push-start'); await settleN(); a.click('go'); await settleN(); a.click('ask'); await settleN(); a.click('go'); await settleN();
+        a.click('send'); await settleN();
+        check('인터넷이 끊기면 → 안 왔다면 · 「인터넷 연결」', a.T.current() === 'push-test-fail' && /인터넷 연결을 확인/.test(a.html()), a.T.current());
+        a.T.stop(false, true);
+
+        // 테스트 알림 손잡이가 없는 기기(아이폰 홈 화면 앱 — 웹 푸시 쪽이 아직 안 꽂음)
+        a = mkApp({ st: 'prompt', selfTest: false });
+        a.T.start({ fresh: true }); await settleN();
+        a.T.goto('push-start'); await settleN();
+        check('테스트 손잡이가 없으면 ② 시작의 할 일은 둘', !/테스트 알림 받아 보기/.test(a.html()));
+        a.click('go'); await settleN(); a.click('ask'); await settleN();
+        check('테스트 손잡이가 없으면 켜졌어요 단추는 「다음: 조석 확인」', /다음: 조석 확인/.test(a.html()) && !/테스트/.test(a.html()));
+        a.click('go'); await settleN();
+        check('→ 바로 조석', a.T.current() === 'tide-tab', a.T.current());
+        a.T.goto('push-test'); await settleN();
+        check('테스트 화면으로 바로 가도 스스로 넘긴다', a.T.current() === 'tide-tab', a.T.current());
+        a.T.stop(false, true);
+
+        // 닫는 길(첫 실행 — 닫기 전 붙잡기)에서 허용해도 테스트 알림으로 간다(사용자 2026-12-13 「…다음 테스트 알림 단계가 있었으면 좋겠어.」)
+        a = mkApp({ st: 'prompt' });
+        a.T.start({ fresh: true, firstRun: true }); await settleN();
+        a.T.stop(); await settleN();
+        check('첫 실행에서 닫으면 → 닫기 전 붙잡기', a.T.current() === 'push-skip', a.T.current());
+        a.click('ask'); await settleN();
+        check('(변경) 붙잡기에서 허용 → 켜졌어요 · 단추 「다음: 테스트 알림 받아 보기」 · 진행 막대 없음', a.T.current() === 'push-on' && /data-a="go">다음: 테스트 알림 받아 보기</.test(a.html()) && !/sgt-prog/.test(a.html()), a.T.current());
+        a.click('go'); await settleN();
+        check('(변경) → 테스트 알림 화면(막대 없음)', a.T.current() === 'push-test' && !/sgt-prog/.test(a.html()), a.T.current());
+        a.click('send'); await settleN();
+        check('(변경) 보냄 → 보냈어요 · 서버에 한 번', a.T.current() === 'push-test-sent' && a.net.calls.length === 1, a.T.current());
+        a.click('ok'); await settleN();
+        check('(변경) 확인 끝의 단추는 「닫기」', a.T.current() === 'push-test-ok' && /data-a="go">닫기</.test(a.html()) && !/sgt-prog/.test(a.html()), a.T.current());
+        a.click('go'); await settleN();
+        check('[닫기] → 닫힌다', !a.T.isActive());
+        a = mkApp({ st: 'prompt' });
+        a.T.start({ fresh: true, firstRun: true }); await settleN();
+        a.T.stop(); await settleN(); a.click('ask'); await settleN(); a.click('go'); await settleN();
+        a.click('later'); await settleN();
+        check('(변경) 닫는 길의 [테스트는 나중에] → 닫힌다(조석으로 가지 않는다)', !a.T.isActive() && a.net.calls.length === 0);
+        a = mkApp({ st: 'prompt', replies: [{ status: 502, body: { code: 'send_failed', error: '알림을 보내지 못했어요.' } }] });
+        a.T.start({ fresh: true, firstRun: true }); await settleN();
+        a.T.stop(); await settleN(); a.click('ask'); await settleN(); a.click('go'); await settleN(); a.click('send'); await settleN();
+        check('(변경) 닫는 길에서 실패 → 안 왔다면 화면', a.T.current() === 'push-test-fail', a.T.current());
+        a.click('later'); await settleN();
+        check('(변경) 닫는 길의 [나중에 할게요] → 닫힌다', !a.T.isActive());
+        // 붙잡는 화면에서 휴대폰 뒤로가기로 닫으면 — [허용하지 않고 닫기]와 같게 다음 실행에 묻지 않는다(사용자 2026-12-13 「나로 진행하자」)
+        a = mkApp({ st: 'prompt' });
+        a.T.start({ fresh: true, firstRun: true }); await settleN();
+        a.T.stop(); await settleN();
+        const nb = a.w.store.seagnal_push_no_ask_v1, at = a.T.current();
+        a.T.stop(); await settleN();             // 뒤로가기 = PopupStack 에 건 api.stop() — force 없이
+        check('(결정) 붙잡는 화면에서 뒤로가기로 닫으면 닫히고 「다시 묻지 않기」 표시가 남는다', at === 'push-skip' && nb === undefined && !a.T.isActive() && a.w.store.seagnal_push_no_ask_v1 === '1' && a.perm.asked === 0,
+            { at, nb, act: a.T.isActive(), flag: a.w.store.seagnal_push_no_ask_v1, asked: a.perm.asked });
+        a = mkApp({ st: 'prompt' });
+        a.T.start({ fresh: true }); await settleN();
+        a.T.stop(); await settleN();
+        check('(결정) 첫 실행이 아니면 붙잡지도 않고 표시도 남기지 않는다(종전 그대로)', !a.T.isActive() && a.w.store.seagnal_push_no_ask_v1 === undefined, a.w.store.seagnal_push_no_ask_v1);
+
+        // 검토 2026-12-13 뒤 고친 것
+        a = mkApp({ st: 'prompt', holdTarget: true });
+        a.T.start({ fresh: true }); await settleN();
+        a.T.goto('push-start'); await settleN(); a.click('go'); await settleN(); a.click('ask'); await settleN(); a.click('go'); await settleN();
+        a.click('send'); await settleN();
+        a.click('prev'); await settleN(); a.click('go'); await settleN();
+        check('(검토) 보내는 중에 [이전] → [다음]으로 같은 화면에 돌아옴', a.T.current() === 'push-test', a.T.current());
+        a.gate.open(); await settleN();
+        check('(검토) 앞선 요청의 결과는 새로 그린 화면을 옮기지 않는다', a.T.current() === 'push-test', a.T.current());
+        a.T.stop(false, true);
+        a = mkApp({ st: 'prompt', holdTimers: true, replies: [{ status: 404, body: { code: 'not_registered' } }] });
+        a.T.start({ fresh: true }); await settleN();
+        a.T.goto('push-start'); await settleN(); a.click('go'); await settleN(); a.click('ask'); await settleN(); a.click('go'); await settleN();
+        a.click('send'); await settleN();
+        check('(검토) 「아직 등록 안 됨」 → 2초 뒤 다시 해 보기를 걸어 둔다', a.net.calls.length === 1 && a.timers.length === 1, { n: a.net.calls.length, t: a.timers.length });
+        a.click('later'); await settleN();
+        a.timers.shift()(); await settleN();
+        check('(검토) [테스트는 나중에]로 떠나면 다시 해 보지 않는다(서버를 더 부르지 않음)', a.T.current() === 'tide-tab' && a.net.calls.length === 1, { n: a.net.calls.length, cur: a.T.current() });
+        a.T.stop(false, true);
+        a = mkApp({ st: 'prompt' });
+        a.T.start({ fresh: true }); await settleN();
+        a.T.goto('zone-done'); await settleN(); a.click('go'); await settleN(); a.click('go'); await settleN(); a.click('ask'); await settleN(); a.click('go'); await settleN(); a.click('later'); await settleN();
+        check('(검토) 허용을 마치고 조석으로 — 4칸', a.T.current() === 'tide-tab' && slots(a.T.progHtml('tide')) === 4, a.T.current());
+        a.T.goto('zone-done'); await settleN();
+        check('(검토) [이전]으로 관심해역 저장에 돌아가도 막대는 4칸 그대로 · 단추는 실제로 갈 곳(「다음: 조석 확인」)', slots(a.T.progHtml('tide')) === 4 && /다음: 조석 확인/.test(a.html()));
+        a.click('go'); await settleN();
+        check('(검토) 그 [다음]은 ② 를 다시 거치지 않고 조석으로', a.T.current() === 'tide-tab' && a.perm.asked === 1, a.T.current());
+        a.T.stop(false, true);
+        const failRow3 = async (o) => {
+            const b = mkApp(Object.assign({ st: 'prompt', replies: ['down'] }, o));
+            b.T.start({ fresh: true }); await settleN();
+            b.T.goto('push-start'); await settleN(); b.click('go'); await settleN(); b.click('ask'); await settleN(); b.click('go'); await settleN(); b.click('send'); await settleN();
+            const h = b.html(); b.T.stop(false, true); return h;
+        };
+        let h = await failRow3({ platform: 'ios' });
+        check('(검토) 아이폰 설치 앱: 「안 왔다면」 셋째는 인터넷(홈 화면 아이콘 안내 아님)', /인터넷에 연결되어 있나요/.test(h) && !/홈 화면 아이콘/.test(h));
+        h = await failRow3({ platform: 'ios', web: true });
+        check('(검토) 아이폰 홈 화면 앱: 셋째는 「홈 화면 아이콘으로 열었나요?」', /홈 화면 아이콘으로 열었나요/.test(h));
+        a = mkApp({ cur: ['b', 'd'] });
+        check('(검토) 전에 골라 둔 구역을 전부 빼면 「저장하지 않아요 · 2곳이 그대로 남아요」', /저장하지 않아요\. 전에 골라 둔 관심해역 2곳이 그대로 남아요/.test(a.T._zone.emptyNote()), a.T._zone.emptyNote());
+        a.zs.cur = ['a', 'b', 'c', 'd', 'e'];
+        check('(검토) 처음 쓰는 사람(전부 켜짐)은 종전 글', a.T._zone.emptyNote() === '저장하지 않고 넘어가요. 지금 설정은 그대로 있어요.');
+        check('(검토) 진행 막대 글은 한 줄(좁은 화면에서 줄지 않게 글자를 줄인다)', /\.sgt-prog>div\{[^}]*white-space:nowrap/.test(read('client/js/onboarding/tutorial_core.js')));
+
+        // 2차 검토(화면 문구 사실) 뒤 고친 것
+        a = mkApp({ st: 'prompt', target: 'all' });
+        a.T.start({ fresh: true }); await settleN();
+        a.T.goto('push-start'); await settleN(); a.click('go'); await settleN();
+        check('(2차) 관심해역을 안 고르고 온 사람에게 허용 안내가 「고른 바다에」라고 하지 않는다', a.T.current() === 'push-why' && !/고른 바다에/.test(a.html()) && /특보가 발표되면 바로 알려 드립니다/.test(a.html()));
+        a.T.stop(false, true);
+        a = mkApp({ st: 'prompt', target: 'all' });
+        a.T.start({ fresh: true }); await settleN();
+        a.T.goto('zone-done'); await settleN(); a.seen.ctx.data.savedZones = ['a'];
+        a.T.goto('push-start'); await settleN(); a.click('go'); await settleN();
+        check('(2차) 관심해역을 고른 사람에게는 「고른 바다에」', /고른 바다에/.test(a.html()));
+        a.click('ask'); await settleN();
+        a.click('tgt'); await settleN();
+        check('(2차) 켜졌어요에서 [모든 해역 알림 받기]', a.zs.target === 'all', a.zs);
+        a.click('tgt'); await settleN();
+        check('(3차) 알림 대상 단추를 0.45초 안에 또 누르면 무시 — 바꿨다가 곧바로 되돌리지 않는다', a.zs.target === 'all' && a.zs.sets.length === 2, a.zs);
+        a.w.tick(500); a.click('tgt'); await settleN();
+        check('(3차) 0.45초가 지나면 다시 바꿀 수 있다', a.zs.target === 'interest' && a.zs.sets.length === 3, a.zs);
+        a.w.tick(500); a.click('tgt'); await settleN();
+        {
+            // 엔진: 새 전체 화면이 뜬 직후 0.45초 동안 누름을 잡는 단계(capture)에서 막는다
+            const full = a.w.ctx.document.body.children[0].children.find(c => c.className === 'sgt-full');
+            const cap = (full && full.ls || []).filter(l => l.t === 'click' && l.cap === true);
+            const hit = () => { const e = { stopped: 0, prevented: 0, stopPropagation() { this.stopped++; }, preventDefault() { this.prevented++; } }; cap.forEach(l => l.fn(e)); return e; };
+            a.click('go'); await settleN();
+            const e1 = hit();
+            a.w.tick(500);
+            const e2 = hit();
+            check('(3차) 새 화면이 뜬 직후의 누름은 막고(더블탭) 0.45초 뒤 누름은 통과', a.T.current() === 'push-test' && cap.length === 1 && e1.stopped === 1 && e1.prevented === 1 && e2.stopped === 0, { cur: a.T.current(), n: cap.length, e1, e2 });
+        }
+        a.click('send'); await settleN(); a.click('ok'); await settleN();
+        check('(2차) 모든 해역을 고른 사람에게 확인 끝 화면이 「관심해역에」라고 하지 않는다', a.T.current() === 'push-test-ok' && !/관심해역에/.test(a.html()) && /특보가 발표·해제되면/.test(a.html()), a.T.current());
+        a.T.stop(false, true);
+        h = await failRow3({});
+        check('(2차) 안드로이드 점검표는 휴대폰 설정에 보이는 앱 이름 「바다:그 날」 · ✉ 단추 위치를 말한다', /휴대폰 설정 › 앱 › 바다:그 날 › 알림/.test(h) && !/› SEA:GNAL ›/.test(h) && /화면 위쪽 ✉ 단추/.test(h));
+        check('(2차) 안드로이드 앱 이름은 strings.xml 의 app_name 과 같다', /<string name="app_name">바다:그 날<\/string>/.test(read('android/app/src/main/res/values/strings.xml')));
+
+        // 서버 주소를 꽂는 손잡이(앱) — capacitor-plugins.js
+        const cap = read('client/capacitor-plugins.js');
+        check('앱의 테스트 주소 손잡이 = 이 기기에 저장된 FCM 토큰(없으면 null) · again 이면 등록을 한 번 더 보내고 끝날 때까지 기다린다',
+            /selfTestTarget: async \(again\) => \{\s+const t = localStorage\.getItem\('push_token'\);\s+if \(!t\) return null;\s+if \(again\) await window\.subscribeUser\(t\);\s+return \{ token: t \};\s+\}/.test(cap));
+        check('(2차 검토) 튜토리얼에서 허용하면 「푸시 알림 받기」를 켠 값으로 등록을 한 번 더 보낸다(토큰이 있을 때)',
+            /autoEnableMasterOnGrant\(\);\n[^\n]*\n[^\n]*\n\s+if \(localStorage\.getItem\('push_token'\)\) window\.subscribeUser\(\);\n\s+\} else if/.test(cap));
+
+        // 전에 골라 둔 관심해역(사용자 2026-12-13 「기존 추가된 내역이 표현된 상태로 지도가 표출」 · 「터치로 선택된 것을 뺄 수도」 · 「앞단계에서 고른 구역은 잠그는게」)
+        a = mkApp({ cur: ['b', 'd'] });
+        const Z = a.T._zone, OLD = Z.OLD;
+        check('전에 골라 둔 구역 = 지금 켜진 관심해역(일부만 켰을 때)', JSON.stringify(Z.oldPicks()) === JSON.stringify({ b: OLD, d: OLD }), Z.oldPicks());
+        a.zs.cur = ['a', 'b', 'c', 'd', 'e'];
+        check('처음 그대로(전부 켜짐)면 빈 지도로 시작', Object.keys(Z.oldPicks()).length === 0);
+        a.zs.cur = [];
+        check('하나도 안 켰으면 빈 지도로 시작', Object.keys(Z.oldPicks()).length === 0);
+        a.zs.cur = ['b', 'd'];
+        Z.pick('b', OLD); Z.pick('d', OLD); Z.pick('a', 0);
+        check('고른 순서: 전에 골라 둔 구역이 맨 앞', JSON.stringify(Z.picked()) === JSON.stringify(['b', 'd', 'a']), Z.picked());
+        const note = Z.changeNote(3);
+        check('저장 화면 안내: 빠지는 곳이 없으면 「이 3곳이 됩니다」만', /저장하면 관심해역이 이 3곳이 됩니다/.test(note) && !/빠집니다/.test(note), note);
+        const zsrc = read('client/js/onboarding/tutorial_zone.js');
+        check('지도 누르기: 전에 골라 둔 구역은 어느 단계에서든 뺄 수 있다 · 이번에 앞 단계에서 고른 구역은 잠금',
+            /if \(_picked\[nm\] != null && _picked\[nm\] !== o\.stage && _picked\[nm\] !== OLD\) return;/.test(zsrc) &&
+            /if \(_picked\[nm\] === o\.stage \|\| _picked\[nm\] === OLD\) delete _picked\[nm\]; else _picked\[nm\] = o\.stage;/.test(zsrc));
+        check('지도 칠하기: 전에 골라 둔 구역은 지금 단계 것처럼(잠금 표시 없이)', /mine = st === o\.stage \|\| \(st === OLD && o\.stage >= 0\)/.test(zsrc));
+        check('찾기에서 고르면 전에 골라 둔 구역으로 새로 채운다 · 이어 하기로 지도에 바로 들어와도 한 번 채운다',
+            /var choose = function \(p\) \{ _picked = oldPicks\(\); _pickInit = true;/.test(zsrc) && /if \(!_pickInit\) \{ _picked = oldPicks\(\); _pickInit = true; \}/.test(zsrc));
     }
 
     console.log(`\n${pass} PASS / ${fail} FAIL`);

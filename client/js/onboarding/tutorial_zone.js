@@ -39,7 +39,14 @@
 
     var _geo = null;          // /api/warn-zones 응답(한 번만 받는다)
     var _map = null;          // 지금 떠 있는 지도
-    var _picked = {};         // { 구역 이름: 고른 단계 번호(0~3) }
+    var _picked = {};         // { 구역 이름: 고른 단계 번호(0~3) 또는 OLD(전에 골라 둔 구역) }
+    var _pickInit = false;    // 이번 실행에서 _picked 를 「전에 골라 둔 구역」으로 채웠나
+    // 전에 골라 둔 관심해역 표시 — 어느 단계에서든 칠해져 보이고, 눌러서 뺄 수 있다(앞 단계 잠금의 예외).
+    // 이번 튜토리얼의 앞 단계에서 고른 구역은 지금처럼 잠근다.
+    // 사용자 2026-12-13: 「기존에 관심해역을 설정해놓은 사람은 기존 추가된 내역이 표현된 상태로 지도가 표출되어야 할 것 같은데 ?」 ·
+    //   「이미 선택이 되어있지만 터치로 선택된 것을 뺄 수도 있어야 할 것 같아 각 지도 표출 영역에서」 ·
+    //   「앞단계에서 고른 구역은 잠그는게 나을것같은데 이미 거기서 확정하고 온것이라서 말이야.」
+    var OLD = -10;            // 숫자로 둔다 — pickedNames 가 번호 순으로 줄 세운다(전에 골라 둔 구역이 맨 앞)
 
     /** HTML 에 넣을 글을 안전하게 바꾼다. 예: esc('<b>') → '&lt;b&gt;'  [연계] ← 이 파일의 그리기 함수들 */
     function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]; }); }
@@ -64,7 +71,22 @@
             .then(function (j) { _geo = j; return j; }).catch(function () { return null; });
     }
 
-    /** 고른 구역 이름들(고른 순서 = 가까운 단계부터).  [연계] ← 칩 · 저장 */
+    /**
+     * 전에 골라 둔 관심해역으로 채운 고르기 표. 처음 설치 그대로(전부 켜짐)이거나 하나도 없으면 빈 표 — 빈 지도로 시작한다.
+     * 예: 5곳을 켜 둔 사람 → { '경남서부남해앞바다': OLD, … 5개 } · 처음 쓰는 사람 → {}
+     * @returns {Object} { 구역 이름: OLD }
+     * [연계] ← zone-find 의 고르기(choose) · 지도 단계 enter(이어 하기로 바로 들어온 경우) / → zone_setup.js ZoneSetupApi.currentZones·allZones
+     */
+    function oldPicks() {
+        var A = window.ZoneSetupApi, out = {};
+        if (!A || !A.currentZones || !A.allZones) return out;
+        var cur = A.currentZones(), all = A.allZones();
+        if (!cur.length || cur.length >= all.length) return out;
+        cur.forEach(function (z) { out[z] = OLD; });
+        return out;
+    }
+
+    /** 고른 구역 이름들(고른 순서 = 전에 골라 둔 구역, 그다음 가까운 단계부터).  [연계] ← 칩 · 저장 */
     function pickedNames() {
         return Object.keys(_picked).sort(function (a, b) { return _picked[a] - _picked[b]; });
     }
@@ -96,7 +118,7 @@
                 source: src, declutter: true,
                 style: function (f) {
                     var nm = appName(f.get('name')), st = _picked[nm];
-                    var mine = st === o.stage, locked = st != null && !mine, all = o.stage < 0 && st != null;
+                    var mine = st === o.stage || (st === OLD && o.stage >= 0), locked = st != null && !mine, all = o.stage < 0 && st != null;
                     var on = mine || all;
                     var label = (window.ZoneSplit && window.ZoneSplit.mapLabel) ? window.ZoneSplit.mapLabel(nm) : nm;
                     return new ol.style.Style({
@@ -139,8 +161,8 @@
                 _map.forEachFeatureAtPixel(evt.pixel, function (f) { hit = f; return true; }, { layerFilter: function (l) { return l === layer; } });
                 if (!hit) return;
                 var nm = appName(hit.get('name'));
-                if (_picked[nm] != null && _picked[nm] !== o.stage) return;      // 앞 단계에서 고른 곳 — 잠금([이전]으로 돌아가 뺀다)
-                if (_picked[nm] === o.stage) delete _picked[nm]; else _picked[nm] = o.stage;
+                if (_picked[nm] != null && _picked[nm] !== o.stage && _picked[nm] !== OLD) return;      // 앞 단계에서 고른 곳 — 잠금([이전]으로 돌아가 뺀다)
+                if (_picked[nm] === o.stage || _picked[nm] === OLD) delete _picked[nm]; else _picked[nm] = o.stage;   // 전에 골라 둔 곳은 어느 단계에서든 뺄 수 있다
                 layer.changed();
                 if (o.onChange) o.onChange();
             });
@@ -173,22 +195,39 @@
     }
 
     /**
-     * 저장하면 지금 설정이 어떻게 바뀌는지 한 줄로 알려 준다 — 관심해역을 이미 골라 둔 사람이 연습 삼아 한 곳만 눌렀다가
-     * 전에 골라 둔 것이 사라지는 일을 막으려고. 처음 쓰는 사람(전부 켜진 상태)에게는 「이 구역만 봅니다」라고만 한다.
-     * 예: 5곳을 켜 둔 사람이 2곳을 고름 → '지금 켜 둔 관심해역 5곳이 이 2곳으로 바뀝니다 …'
-     * @param {number} n - 이번에 고른 구역 수 @returns {string} HTML(고른 것이 없으면 '')
+     * 저장하면 지금 설정이 어떻게 바뀌는지 한 줄로 알려 준다. 전에 골라 둔 구역은 지도에 이미 칠해져 있으므로(oldPicks),
+     * 사용자가 직접 뺀 것만 「빠집니다」라고 짚는다. 처음 쓰는 사람(전부 켜진 상태)에게는 「이 구역만 봅니다」라고만 한다.
+     * 예: 5곳을 켜 둔 사람이 그중 1곳을 빼고 2곳을 더함 → '전에 골라 둔 구역 중 1곳은 빠집니다. 저장하면 관심해역이 이 6곳이 됩니다.'
+     * @param {number} n - 이번에 저장할 구역 수 @returns {string} HTML(고른 것이 없으면 '')
      * [연계] ← zone-all / → zone_setup.js ZoneSetupApi.currentZones·allZones
      */
     function changeNote(n) {
         var A = window.ZoneSetupApi;
         if (!n || !A || !A.currentZones) return '';
-        var cur = A.currentZones().length, all = A.allZones().length;
-        var custom = cur > 0 && cur < all;
+        var cur = A.currentZones(), all = A.allZones().length;
+        var custom = cur.length > 0 && cur.length < all, keep = {};
+        pickedNames().forEach(function (z) { keep[z] = true; });
+        var gone = custom ? cur.filter(function (z) { return !keep[z]; }).length : 0;
         return '<div style="font-size:.8rem;line-height:1.55;border-radius:10px;padding:9px 11px;margin-bottom:10px;' +
-            (custom ? 'background:rgba(251,191,36,.14);color:#fde68a;border:1px solid rgba(251,191,36,.4)' : 'background:rgba(255,255,255,.06);color:#cbd5e1') + '">' +
-            (custom ? '<b>지금 켜 둔 관심해역 ' + cur + '곳이 이 ' + n + '곳으로 바뀝니다.</b> 전에 골라 둔 구역은 꺼집니다. ' : '저장하면 첫 화면에서 이 ' + n + '곳만 봅니다. ') +
+            (gone ? 'background:rgba(251,191,36,.14);color:#fde68a;border:1px solid rgba(251,191,36,.4)' : 'background:rgba(255,255,255,.06);color:#cbd5e1') + '">' +
+            (gone ? '<b>전에 골라 둔 구역 중 ' + gone + '곳은 빠집니다.</b> ' : '') +
+            (custom ? '저장하면 관심해역이 이 ' + n + '곳이 됩니다. ' : '저장하면 첫 화면에서 이 ' + n + '곳만 봅니다. ') +
             // 푸시 한 줄은 푸시를 실제로 받는 기기(앱 · 알림 켬 · 대상 「관심 해역」)에만 — 모바일 웹·PC 웹에는 푸시가 없다(사용자 2026-12-12)
             (A.pushOn && A.pushOn() && A.pushTarget() === 'interest' ? '특보 알림도 이 구역 기준으로 바뀝니다(알림 대상이 「관심 해역」으로 되어 있어요).' : '') + '</div>';
+    }
+
+    /**
+     * 한 곳도 고르지 않았을 때 「한 지도에서 확인」 화면의 안내. 하나도 고르지 않으면 저장하지 않는다(모든 구역이 꺼지는 사고 방지 — 설계 §5).
+     * 예: 전에 3곳을 골라 둔 사람이 지도에서 셋 다 뺐다 → '…전에 골라 둔 관심해역 3곳이 그대로 남아요. 바꾸려면 [이전]으로 돌아가 한 곳 이상 고르세요.'
+     *     처음 쓰는 사람 → '저장하지 않고 넘어가요. 지금 설정은 그대로 있어요.'
+     * @returns {string} 글(HTML 아님)
+     * [연계] ← zone-all 의 render
+     * [왜] 검토 2026-12-13: 칠해진 구역을 전부 눌러 뺐는데 「그대로 있어요」만 보여, 뺀 것이 반영되지 않는다는 뜻으로 읽히지 않았다.
+     */
+    function emptyNote() {
+        var A = window.ZoneSetupApi, cur = (A && A.currentZones) ? A.currentZones().length : 0, all = (A && A.allZones) ? A.allZones().length : 0;
+        if (cur > 0 && cur < all) return '하나도 고르지 않으면 저장하지 않아요. 전에 골라 둔 관심해역 ' + cur + '곳이 그대로 남아요. 바꾸려면 [이전]으로 돌아가 한 곳 이상 고르세요.';
+        return '저장하지 않고 넘어가요. 지금 설정은 그대로 있어요.';
     }
 
     /** 고른 구역을 칩으로. 예: [경남서부남해앞바다][남해동부안쪽먼바다]  [연계] ← 지도 단계 · 저장 화면 */
@@ -214,11 +253,13 @@
                 var p = ctx.data.place || ctx.recall('place');
                 if (!p) { ctx.goto('zone-find'); return Promise.reject(new Error('고른 곳이 없어 찾기 화면으로')); }
                 ctx.data.place = p;
+                if (!_pickInit) { _picked = oldPicks(); _pickInit = true; }       // 이어 하기로 찾기 화면을 거치지 않고 들어왔다
                 return loadZones();
             },
             leave: killMap,
             render: function (root, ctx) {
                 var p = ctx.data.place, mapH = Math.max(240, Math.round(window.innerHeight * 0.54));
+                var hasOld = Object.keys(_picked).some(function (z) { return _picked[z] === OLD; });
                 // 고른 구역이 많아도 아래 단추가 밀리지 않게: 화면 높이는 고정, 지도가 먼저 줄고(180px 까지) 고른 구역 상자는 안에서 스크롤(사용자 2026-12-12)
                 root.style.overflow = 'hidden';
                 root.innerHTML =
@@ -227,7 +268,9 @@
                             (i === k ? 'background:#fbbf24;color:#0f172a' : 'background:rgba(255,255,255,.08);color:#94a3b8') + '">' + s.tab + '</span>';
                     }).join('') + '</div>' +
                     '<h1 style="margin:0 0 4px;font-size:1.15rem;line-height:1.35;font-weight:800;color:#fff">' + esc(p.name) + ' ' + S.title + '</h1>' +
-                    '<p style="margin:0 0 8px;font-size:.8rem;color:#94a3b8;line-height:1.5">누르면 파랗게 칠해져요. 다시 누르면 빠져요.' + (k ? ' 회색 ✓는 앞에서 고른 구역이에요.' : '') + ' 없으면 그냥 넘어가세요.</p>' +
+                    '<p style="margin:0 0 8px;font-size:.8rem;color:#94a3b8;line-height:1.5">' +
+                    (hasOld ? '<b style="color:#fde68a">전에 골라 둔 관심해역이 칠해져 있어요.</b> 그대로 두거나, 눌러서 빼거나 더하세요.' : '누르면 파랗게 칠해져요. 다시 누르면 빠져요.') +
+                    (k ? ' 회색 ✓는 앞에서 고른 구역이에요.' : '') + ' 없으면 그냥 넘어가세요.</p>' +
                     '<div id="sgt-zone-map" style="flex:1 1 ' + mapH + 'px;min-height:180px;max-height:' + mapH + 'px;border-radius:14px;overflow:hidden;background:#dbeafe"></div>' +
                     '<div id="sgt-zone-chips" style="flex:0 1 auto;min-height:2.4rem;max-height:5.4rem;overflow-y:auto;display:flex;flex-wrap:wrap;align-content:flex-start;gap:6px;margin:10px 0"></div>' +
                     '<div id="sgt-zone-ask" style="display:none;flex:0 0 auto;background:#1c2338;border:1px solid rgba(255,255,255,.14);border-radius:14px;padding:12px;margin-bottom:10px">' +
@@ -494,6 +537,10 @@
      * [연계] ← zone-done · push-on 의 단추(data-a="tgt") / → ZoneSetupApi.setPushAll · setPushInterest
      */
     function targetFlip(ctx, root) {
+        // 다시 그린 단추가 같은 자리에 생겨 두 번 빨리 누르면 바꿨다가 곧바로 되돌린다 — 0.45초 안의 둘째 누름은 무시(검토 2026-12-13).
+        var now = Date.now();
+        if (now - (ctx.data.tgtFlipAt || 0) < 450) return;
+        ctx.data.tgtFlipAt = now;
         var A = window.ZoneSetupApi, toAll = A.pushTarget() !== 'all';
         if (toAll) A.setPushAll(); else A.setPushInterest();
         ctx.data.pushAllChosen = toAll;
@@ -553,12 +600,14 @@
      * @param {HTMLElement} root - 화면 뿌리   @param {Object} ctx - 단계 문맥
      * [연계] ← push-denied 의 render · pushAsk(이 화면에서 다시 물은 뒤) / → pushAsk · pushLeave · SeagnalPushPerm.openSettings
      */
+    // 안드로이드 휴대폰 설정의 앱 목록에는 「바다:그 날」로 보인다(android/app/src/main/res/values/strings.xml app_name) — 「SEA:GNAL」로 쓰면 못 찾는다(검토 2026-12-13).
+    //   아이폰 홈 화면 앱 이름은 manifest.json short_name 「SEA:GNAL」.
     function pushDeniedDraw(root, ctx) {
         var p = pushPerm(), ios = !!(p && p.platform === 'ios'), re = !!ctx.data.pushReask;
-        root.innerHTML = '<div class="sgt-card"><span style="font-size:.8rem;font-weight:700;color:#fca5a5">알림이 꺼져 있어요</span>' +
+        root.innerHTML = '<div class="sgt-card">' + pushProg(ctx) + '<span style="font-size:.8rem;font-weight:700;color:#fca5a5">알림이 꺼져 있어요</span>' +
             '<h1>지금은 특보 알림을<br>받을 수 없어요</h1>' +
             '<p>이 기기에서 SEA:GNAL 알림이 허용되어 있지 않습니다. ' + (re ? '<b style="color:#fff">지금 다시 허용할 수 있어요.</b> 아래 단추를 누르고, 뜨는 창에서 [허용]을 눌러 주세요.'
-                : '<b style="color:#fff">' + (ios ? '아이폰 설정 › 알림 › SEA:GNAL › 알림 허용' : '휴대폰 설정 › 앱 › SEA:GNAL › 알림') + '</b>에서 켤 수 있어요.') + '</p>' +
+                : '<b style="color:#fff">' + (ios ? '아이폰 설정 › 알림 › SEA:GNAL › 알림 허용' : '휴대폰 설정 › 앱 › 바다:그 날 › 알림') + '</b>에서 켤 수 있어요.') + '</p>' +
             (re ? '<button class="sgt-big" data-a="ask">다시 허용 창 열기</button>' : '') +
             (p && typeof p.openSettings === 'function' ? '<button class="sgt-big' + (re ? ' ghost' : '') + '" data-a="set">휴대폰 설정 열기</button>' : '') +
             '<button class="sgt-big ghost" data-a="go">' + (ctx.data.pushClosing ? '닫기' : '알림 없이 계속하기') + '</button></div>';
@@ -566,13 +615,104 @@
             var a = e.target && e.target.getAttribute && e.target.getAttribute('data-a');
             if (a === 'ask') pushAsk(ctx, e.target);
             else if (a === 'set') { try { p.openSettings(); } catch (err) { console.warn('[튜토리얼] 휴대폰 설정 열기 실패', err); } }
-            else if (a === 'go') pushLeave(ctx);
+            else if (a === 'go') { pushNoAsk(); pushLeave(ctx); }
         };
+    }
+
+    /**
+     * 「알림 없이」를 고른 기기라고 적는다 — 다음 실행부터 앱이 알림 허용을 다시 묻지 않는다(capacitor-plugins.js 가 이 표시를 본다).
+     * 예: [허용하지 않고 닫기] · [알림 없이 계속하기]를 누르면 localStorage 'seagnal_push_no_ask_v1' = '1'
+     * [연계] ← push-skip 의 [허용하지 않고 닫기]·뒤로가기(T.beforeClose) · push-denied 의 [알림 없이 계속하기]/[닫기] / → capacitor-plugins.js initPushNotifications
+     * [왜] 사용자 2026-12-13 「알림을 허용하지 않고 닫은 사람에게 다음 실행 때 다시 물을지 - 아니 묻지 말자」.
+     *   표시가 없으면 다음 실행에 원래 안내 창 + 시스템 허용 창이 다시 뜬다(권한이 아직 「묻기 전」이라서).
+     *   알림은 설정 창의 「푸시 알림 받기」로 언제든 켤 수 있다.
+     */
+    function pushNoAsk() {
+        try { localStorage.setItem('seagnal_push_no_ask_v1', '1'); } catch (e) { console.warn('[튜토리얼] 다시 묻지 않기 표시를 못 남김', e); }
     }
 
     /** 알림 화면을 떠난다 — 닫는 길이었으면 닫고, 아니면 조석 묶음으로.  [연계] ← 알림 화면의 단추들 */
     function pushLeave(ctx) {
         if (ctx.data.pushClosing) ctx.stop(ctx.data.closeFinished, true); else ctx.goto(ctx.data.afterPush || 'tide-tab');
+    }
+
+    /** ② 특보 알림을 마치고 갈 곳의 단추 글. 예: 조석으로 → '다음: 조석 확인' · 관심해역 저장 화면에서 [건너뛰기]로 왔으면 → '다음: 해양기상정보'  [연계] ← push-on · push-test-ok */
+    function pushNextLabel(ctx) {
+        if (ctx.data.pushClosing) return '닫기';
+        return ctx.data.afterPush === 'wx-menu' ? '다음: 해양기상정보' : '다음: 조석 확인';
+    }
+
+    /** ② 특보 알림 화면 맨 위의 진행 막대(닫기 전에 붙잡는 길에서는 없다).  [연계] → tutorial_core.js api.progHtml */
+    function pushProg(ctx) { return (ctx.data.pushClosing || typeof T.progHtml !== 'function') ? '' : T.progHtml('push'); }
+
+    // ========================================================================
+    // [테스트 알림 받아 보기] (2026-12-13 · 시안 ⑥ R1~R4 · 서버 routes/push_self_test.js)
+    //   사용자 2026-12-13: 「알림 테스트과정과 연계해서 시안을 재구성해봐.」 · 「ㄴ까지 하자」(사용자용 테스트 알림까지 만든 뒤 함께 연다)
+    // ========================================================================
+
+    /**
+     * 이 기기가 테스트 알림을 받아 볼 수 있나 — 알림 손잡이가 「내 주소」(selfTestTarget)를 알려 줄 수 있어야 한다.
+     * 설치 앱: capacitor-plugins.js SeagnalPushPerm.selfTestTarget → {token}. 아이폰 홈 화면 앱: 웹 푸시 쪽이 꽂을 손잡이에 {endpoint} — 아직 없다.
+     * @returns {boolean}  없으면 R1~R4 를 건너뛰고 P3 에서 바로 조석으로 간다.
+     * [연계] ← push-on
+     */
+    function selfTestOk() { var p = pushPerm(); return !!(p && typeof p.selfTestTarget === 'function'); }
+
+    /**
+     * 서버에 「내 기기 한 대에만 테스트 알림」을 부탁한다.
+     * 허용 직후에는 이 기기 등록(/api/subscribe)이 아직 가는 중일 수 있다 — 주소가 없거나 서버가 「아직 등록 안 됨」이면 2초 간격으로 두 번 더 해 본다
+     *   (없으면: [허용]을 누르고 바로 테스트를 누른 사람 대부분이 「보내지 못했어요」를 본다).
+     *   다시 해 볼 때는 손잡이에 selfTestTarget(true) 로 알린다 — 앱이 이 기기 등록을 한 번 더 보낸다(등록 요청이 끊긴 경우).
+     * 예: selfTestSend().then(…) → 보냈으면 true / 실패면 Error(code: 'too_many'·'push_off'·'not_registered'·'send_failed'·'net'·'cancelled' …, retryAfterSec)
+     * @param {function():boolean} [alive] - 다시 해 보기 전에 묻는다 — false 면(화면을 떠났다) 멈춘다
+     * @returns {Promise<boolean>}
+     * [연계] ← push-test · push-test-sent · push-test-fail / → POST /api/push/self-test (routes/push_self_test.js)
+     */
+    function selfTestSend(alive) {
+        var p = pushPerm(), tries = 0;
+        if (!selfTestOk()) { var e0 = new Error('이 기기에서는 테스트 알림을 보낼 수 없어요.'); e0.code = 'no_target'; return Promise.reject(e0); }
+        function once() {
+            if (tries && alive && !alive()) { var ec = new Error('화면을 떠났다'); ec.code = 'cancelled'; return Promise.reject(ec); }   // 떠난 뒤에는 다시 해 보지 않는다(보내지도 않는다)
+            return Promise.resolve().then(function () { return p.selfTestTarget(tries > 0); }).then(function (target) {
+                if (!target) return { status: 404, body: { code: 'not_registered' } };
+                return fetch('/api/push/self-test', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(target) })
+                    .then(function (r) { return r.json().catch(function () { return {}; }).then(function (b) { return { status: r.status, body: b || {} }; }); },
+                        function () { return { status: 0, body: { code: 'net', error: '인터넷 연결을 확인해 주세요.' } }; });
+            }).then(function (res) {
+                if (res.status === 200 && res.body.success) return true;
+                if (res.body.code === 'not_registered' && ++tries < 3) return new Promise(function (ok) { setTimeout(ok, 2000); }).then(once);
+                var e = new Error(res.body.error || '알림을 보내지 못했어요.'); e.code = res.body.code || ('http_' + res.status); e.retryAfterSec = res.body.retryAfterSec;
+                throw e;
+            });
+        }
+        return once();
+    }
+
+    /**
+     * 테스트 알림 단추 하나를 눌렀을 때 — 보내는 동안 단추를 잠그고, 결과에 따라 화면을 옮긴다.
+     * 보냄 → push-test-sent(이미 그 화면이면 「다시 보냈어요」만) / 「잠시 뒤에」(10분에 5번 넘음) → 그 자리에 안내 / 그 밖의 실패 → push-test-fail(까닭을 맨 위에)
+     * @param {Object} ctx @param {HTMLElement} btn - 누른 단추 @param {HTMLElement} root - 화면 뿌리(안내 글 자리 #sgt-test-msg)
+     * [연계] ← push-test · push-test-sent · push-test-fail 의 단추 / → selfTestSend
+     */
+    function selfTestPress(ctx, btn, root) {
+        var from = T.current(), label = btn ? btn.textContent : '', view = ctx.data.testView;
+        // 이 화면을 그린 그 차례에서 누른 결과만 쓴다 — 떠났다 같은 화면으로 다시 오면 testView 가 바뀌어 앞선 결과는 버린다
+        //   (검토 2026-12-13: 보내는 중에 [이전] → [다음]으로 돌아오면 앞선 요청의 결과가 새 화면을 옮겼다)
+        var alive = function () { return T.isActive() && T.current() === from && ctx.data.testView === view; };
+        if (btn) { btn.disabled = true; btn.textContent = '보내는 중…'; }
+        var msg = function (html) { var m = root && root.querySelector('#sgt-test-msg'); if (m) { m.innerHTML = html; m.style.display = html ? '' : 'none'; } };
+        selfTestSend(alive).then(function () {
+            if (!alive()) return;
+            ctx.data.testSent = (ctx.data.testSent || 0) + 1; ctx.data.testErr = '';
+            if (from === 'push-test-sent') { if (btn) { btn.disabled = false; btn.textContent = label; } msg('다시 보냈어요. 몇 초 기다려 보세요.'); }
+            else ctx.goto('push-test-sent');
+        }, function (e) {
+            if (!alive()) return;
+            if (btn) { btn.disabled = false; btn.textContent = label; }
+            if (e && e.code === 'too_many') { msg('여러 번 보냈어요. <b>' + Math.max(1, Math.ceil((e.retryAfterSec || 60) / 60)) + '분쯤 뒤에</b> 다시 해 보세요.'); return; }
+            ctx.data.testErr = esc((e && e.message) || '알림을 보내지 못했어요.');
+            if (from === 'push-test-fail') msg(ctx.data.testErr); else ctx.goto('push-test-fail');
+        });
     }
 
     /**
@@ -581,6 +721,9 @@
      */
     T.beforeClose = function (ctx) {
         if (!ctx.data.firstRun || ctx.data.pushAsked || !pushPerm()) return null;
+        // 그 붙잡는 화면에서 다시 닫는다(휴대폰 뒤로가기 — 화면 단추는 모두 force 로 닫는다) → [허용하지 않고 닫기]와 같게 다음 실행에 묻지 않는다.
+        //   사용자 2026-12-13 「나로 진행하자」(설계 §19.6c — 전에는 뒤로가기로 닫으면 다음 실행에 원래 안내 창 + 시스템 허용 창이 다시 물었다)
+        if (T.current() === 'push-skip') { pushNoAsk(); ctx.data.pushAsked = true; return null; }
         ctx.data.pushClosing = true;
         return 'push-skip';
     };
@@ -588,8 +731,10 @@
     /**
      * 「기기마다 한 번, 튜토리얼을 저절로 연다」 — 새로 설치한 사람뿐 아니라 쓰던 사람·브라우저 접속자에게도(2026-12-13).
      * 대상: 첫 실행(_firstRun)이거나, 튜토리얼을 연 적도(진행 기록) 저절로 뜬 적도(AUTO_KEY) 없는 기기.
-     * 언제: 첫 화면(스플래시)이 걷히고 다른 안내 창(업데이트·점검·설문 등 PopupStack 에 오른 것)이 없는 채로 5초가 이어졌을 때
-     *       (설문·공지 창은 첫 화면이 걷히고 3초쯤 뒤에 뜬다 — engagement/survey_user.js initSurveyCheck. 그보다 먼저 열면 그 창이 튜토리얼 위에 겹친다).
+     * 언제: 첫 화면(스플래시)이 걷히고 다른 안내 창(업데이트·점검 등 PopupStack 에 오른 것)이 없는 채로 1초가 이어졌을 때.
+     *       설문·공지·해역 안내는 튜토리얼이 끝나고 3초 뒤로 미룬다 — engagement/survey_user.js initSurveyCheck 가 T.autoPending()·T.isActive() 를 본다
+     *       (사용자 2026-12-13 「설문, 공지는 튜토리얼보다 늦게 떠야하고, 처음 사용자는 튜토리얼이 화면 로딩되자마자 1초 후 바로 뜨도록 하고 싶어.
+     *        겹쳐뜨지 않도록 해줘. 만약 동시에 있는 날은 튜토리얼이 끝나면 3초 후 뜨게 만들어줘.」 — 전에는 설문을 먼저 띄우려고 5초를 기다렸다).
      *       60초 안에 그런 때가 안 오면 이번 실행에서는 열지 않는다 — 표시를 안 남기므로 다음 실행에서 다시 본다
      *       (없으면: 다른 창을 한참 보다 닫는 순간 느닷없이 튜토리얼이 덮는다).
      * 한 번 열면 표시(AUTO_KEY)를 남겨 다시는 저절로 열지 않는다 — 다시 보려면 설정 창의 [튜토리얼 다시하기].
@@ -608,18 +753,28 @@
      * 저절로 열기 자체를 시험할 때는 localStorage 'seagnal_tutorial_auto_test' 를 넣고 띄운다. */
     var _auBot = false;
     try { _auBot = !!navigator.webdriver && !localStorage.getItem('seagnal_tutorial_auto_test'); } catch (e) { /* 저장소가 막힌 기기 — 사람 기기로 본다 */ }
+    var _auPending = false;
     if (_autoRun && !_auBot) {
+        _auPending = true;
         var _auTries = 0, _auCalm = 0, _auTimer = setInterval(function () {
-            if (T.isActive()) { clearInterval(_auTimer); return; }            // 그 사이 사용자가 직접 열었다
+            if (T.isActive()) { clearInterval(_auTimer); _auPending = false; return; }            // 그 사이 사용자가 직접 열었다
             var busy = !!document.getElementById('splash-screen') || !!(window.PopupStack && !window.PopupStack.isEmpty());
             _auCalm = busy ? 0 : _auCalm + 1;
-            if (_auCalm >= 10) {
+            if (_auCalm >= 2) {                                                   // 0.5초 × 2 = 조용한 1초
                 clearInterval(_auTimer);
                 try { localStorage.setItem(AUTO_KEY, '1'); } catch (e) { /* 저장소가 막힌 기기 — 실행마다 다시 뜰 수 있다 */ }
                 T.start({ fresh: true, firstRun: _firstRun });
-            } else if (++_auTries >= 120) clearInterval(_auTimer);
+                _auPending = false;
+            } else if (++_auTries >= 120) { clearInterval(_auTimer); _auPending = false; }
         }, 500);
     }
+    /**
+     * 이번 실행에서 튜토리얼이 곧 저절로 열릴 참인가(기다리는 중).
+     * 예: 처음 온 기기의 첫 화면 동안 → true · 열린 뒤·60초 지나 포기한 뒤·대상이 아닌 기기 → false
+     * @returns {boolean}
+     * [연계] ← engagement/survey_user.js initSurveyCheck(설문·공지·해역 안내를 튜토리얼 뒤로 미룬다)
+     */
+    T.autoPending = function () { return _auPending; };
 
     T.add([
         // ── 환영 ────────────────────────────────────────────────────────
@@ -717,7 +872,7 @@
                     '<div style="display:flex;gap:8px"><button class="sgt-big ghost" data-a="back" style="flex:1;font-size:.85rem">이전</button>' +
                     '<button class="sgt-big ghost" data-a="skip" style="flex:1;font-size:.85rem">건너뛰기</button></div></div>';
                 var res = root.querySelector('#sgt-res'), q = root.querySelector('#sgt-q');
-                var choose = function (p) { _picked = {}; ctx.data.place = p; ctx.remember('place', p); ctx.next(); };
+                var choose = function (p) { _picked = oldPicks(); _pickInit = true; ctx.data.place = p; ctx.remember('place', p); ctx.next(); };
                 var run = function () {
                     var v = q.value.trim();
                     if (v.length < 2) { res.innerHTML = '<span style="font-size:.8rem;color:#fca5a5">두 글자 이상 적어 주세요</span>'; return; }
@@ -739,7 +894,11 @@
                 root.onclick = function (e) {
                     var b = e.target && e.target.closest ? e.target.closest('[data-a]') : null, a = b && b.getAttribute('data-a');
                     if (a === 'find') run();
-                    else if (a === 'skip' || a === 'back') { if (ctx.data.only) ctx.stop(); else ctx.goto(a === 'skip' ? 'tide-tab' : 'font'); }
+                    else if (a === 'skip' || a === 'back') {
+                        if (ctx.data.only) ctx.stop();
+                        else if (a === 'back') ctx.goto('font');
+                        else { ctx.data.afterPush = 'tide-tab'; ctx.data.pushFrom = 'zone-find'; ctx.goto('push-start'); }   // 관심해역만 넘긴다 — ② 특보 알림은 건너뛸 수 없다(사용자 「2-추천대로하자」)
+                    }
                     else if (a === 'loc') {
                         res.innerHTML = '<span style="font-size:.8rem;color:#94a3b8">위치 확인 중…</span>';
                         var get = window.getCurrentPositionViaCapacitor ? window.getCurrentPositionViaCapacitor() :
@@ -764,7 +923,7 @@
                 var n = pickedNames().length, p = ctx.data.place, mapH = Math.max(240, Math.round(window.innerHeight * 0.5));
                 root.style.overflow = 'hidden';       // 지도 단계와 같게 — 단추는 늘 아래에, 고른 구역은 상자 안 스크롤
                 root.innerHTML = '<h1 style="margin:0 0 4px;font-size:1.15rem;font-weight:800;color:#fff">' + (n ? '고른 해역을 한 지도에서 확인하세요' : '고른 해역이 없어요') + '</h1>' +
-                    '<p style="margin:0 0 8px;font-size:.8rem;color:#94a3b8;line-height:1.5">' + (n ? '파랗게 칠한 곳이 관심해역이 돼요. 고치려면 [이전]으로 돌아가요.' : '저장하지 않고 넘어가요. 지금 설정은 그대로 있어요.') + '</p>' +
+                    '<p style="margin:0 0 8px;font-size:.8rem;color:#94a3b8;line-height:1.5">' + (n ? '파랗게 칠한 곳이 관심해역이 돼요. 고치려면 [이전]으로 돌아가요.' : emptyNote()) + '</p>' +
                     '<div id="sgt-zone-map" style="flex:1 1 ' + mapH + 'px;min-height:180px;max-height:' + mapH + 'px;border-radius:14px;overflow:hidden;background:#dbeafe"></div>' +
                     '<div style="flex:0 1 auto;min-height:2.4rem;max-height:5.4rem;overflow-y:auto;display:flex;flex-wrap:wrap;align-content:flex-start;gap:6px;margin:10px 0">' + chipsHtml() + '</div>' + changeNote(n) +
                     '<div style="display:flex;flex:0 0 auto;gap:8px;margin-top:auto"><button class="sgt-big ghost" data-a="prev" style="flex:0 0 30%">이전</button><button class="sgt-big" data-a="save" style="flex:1">' + (n ? '이대로 저장' : '저장 없이 다음') + '</button></div>';
@@ -786,27 +945,29 @@
         // ── 관심해역 7/7 — 저장했어요 ──────────────────────────────────────
         {
             id: 'zone-done', group: 'zone', full: true, title: '관심해역 저장',
+            // 다음이 ② 특보 알림인지 정한다 — 진행 막대 칸 수와 [다음] 단추 글이 이 값을 따른다(tutorial_core.js _groupsNow)
+            enter: function (ctx) { return pushState().then(function (st) { ctx.data.pushNeed = !ctx.data.only && (st === 'prompt' || st === 'denied'); }); },
             render: function (root, ctx) {
-                var names = ctx.data.savedZones || [], A = window.ZoneSetupApi;
-                var ask = !!(names.length && A && A.pushOn());     // 푸시를 쓰는 기기가 관심해역을 정했을 때만 알림 대상을 말한다
+                var names = ctx.data.savedZones || [];
                 var only = ctx.data.only === 'zone';      // 설정 창의 [지도에서 고르기]로 들어왔다 — 여기서 끝낸다
-                if (ask) targetAuto(ctx);
+                // 알림 대상 상자는 여기서 보이지 않는다 — 알림을 물을 기기는 ② 의 P3(push-on)에서 보고, 이미 허용한 기기는 앱 설정 › 푸시 알림에서만 바꾼다.
+                //   이미 허용한 기기의 알림 대상(모든 해역/관심 해역)도 여기서 몰래 바꾸지 않는다.
+                //   사용자 2026-12-13: 「안보여주는게 좋겠어.」(이미 허용한 기기에 상자를 T17 에 보일지 물은 데 대한 답)
                 root.style.overflow = '';
                 root.innerHTML = '<div class="sgt-card"><span style="font-size:.8rem;font-weight:700;color:#93c5fd">관심해역</span>' +
                     '<h1>' + (names.length ? '관심해역 ' + names.length + '곳을 저장했어요' : '관심해역은 그대로 두었어요') + '</h1>' +
                     '<div style="display:flex;flex-wrap:wrap;align-content:flex-start;gap:8px;max-height:8.2rem;overflow-y:auto">' + (names.length ? chipsHtml('color:#fbbf24;background:rgba(251,191,36,.12)') : '') + '</div>' +
-                    '<p id="sgt-one-line" style="white-space:nowrap;letter-spacing:-.045em">' + (names.length ? '첫 화면 「해역별 특보현황」이 이 구역 위주로 보여요.' : '나중에 앱 설정 › 관심해역에서 정할 수 있어요.') + '</p>' +
-                    (ask ? targetBoxHtml() : '') +
-                    '<span style="font-size:.75rem;color:#94a3b8">나중에 바꾸려면 앱 설정 › ' + (ask ? '푸시 알림' : '관심해역') + '</span>' +
-                    '<button class="sgt-big" data-a="go">' + (only ? '완료' : '다음: 조석 지점 즐겨찾기') + '</button>' +
+                    '<p id="sgt-one-line" style="white-space:nowrap;letter-spacing:-.045em">' + (names.length ? '첫 화면 「관심해역별 특보현황」이 이 구역 위주로 보여요.' : '나중에 앱 설정 › 관심해역에서 정할 수 있어요.') + '</p>' +
+                    '<span style="font-size:.75rem;color:#94a3b8">나중에 바꾸려면 앱 설정 › 관심해역</span>' +
+                    '<button class="sgt-big" data-a="go">' + (only ? '완료' : (ctx.data.pushNeed ? '다음: 특보 알림 받기' : '다음: 조석 확인')) + '</button>' +
                     // [다음]만 파란 단추, 그 아래 한 줄에 [건너뛰기](왼쪽)·[이전] — 테두리만 있는 단추(사용자 2026-12-13). 설정 창에서 들어온 길(only)은 남은 단계가 없어 [이전]만.
                     '<div style="display:flex;gap:8px">' + (only ? '' : '<button class="sgt-big ghost" data-a="skip" style="flex:1;padding:10px 0;font-size:.85rem">건너뛰기</button>') +
                     '<button class="sgt-big ghost" data-a="prev" style="flex:1;padding:10px 0;font-size:.85rem">이전</button></div></div>';
                 root.onclick = function (e) {
                     var a = e.target && e.target.getAttribute && e.target.getAttribute('data-a');
-                    if (a === 'tgt') targetFlip(ctx, root);
-                    else if (a === 'skip') { ctx.data.afterPush = 'wx-menu'; ctx.goto('push-why'); }   // 조석 묶음만 넘긴다(사용자 「해당 부분만 넘기기로 해줘」) — 알림 허용은 그대로 묻고 해양기상정보로
-                    else if (a === 'go') { if (only) ctx.stop(); else { ctx.data.afterPush = 'tide-tab'; ctx.goto('push-why'); } }     // 알림 허용을 물을 기기면 그 화면, 아니면 그 화면이 스스로 조석으로 넘긴다
+                    // [건너뛰기]는 ③ 조석 확인만 넘긴다 — ② 특보 알림은 그대로 거친다(사용자 「2-추천대로하자」). 물을 기기가 아니면 push-start 가 스스로 넘긴다.
+                    if (a === 'skip') { ctx.data.afterPush = 'wx-menu'; ctx.data.pushFrom = 'zone-done'; ctx.goto('push-start'); }
+                    else if (a === 'go') { if (only) ctx.stop(); else { ctx.data.afterPush = 'tide-tab'; ctx.data.pushFrom = 'zone-done'; ctx.goto('push-start'); } }
                     else if (a === 'prev') ctx.goto(ctx.data.place ? 'zone-all' : 'zone-find');
                 };
                 // 한 줄에 안 들어가면(글자 「크게」·좁은 화면) 들어갈 때까지 글자를 조금씩 줄인다
@@ -862,7 +1023,7 @@
             render: function (root, ctx) {
                 root.innerHTML = '<div class="sgt-card"><span style="font-size:.8rem;font-weight:700;color:#93c5fd">아이폰에서 제대로 쓰는 방법</span>' +
                     '<h1>이제 홈 화면에 추가된<br>SEA:GNAL 로 접속하세요</h1>' +
-                    '<p>이 사파리 화면은 닫고, 홈 화면에 새로 생긴 <b style="color:#fff">SEA:GNAL 아이콘</b>으로 열어 주세요. 관심해역 정하기부터 나머지 안내는 거기서 이어서 진행합니다.</p>' +
+                    '<p>이 사파리 화면은 닫고, 홈 화면에 새로 생긴 <b style="color:#fff">SEA:GNAL 아이콘</b>으로 열어 주세요. 홈 화면 아이콘으로 열면 처음 안내부터 다시 나옵니다.</p>' +
                     '<button class="sgt-big" data-a="close">닫기</button>' +
                     '<button class="sgt-big ghost" data-a="prev" style="border:0;padding:8px 0;font-size:.85rem">이전</button></div>';
                 root.onclick = function (e) {
@@ -924,8 +1085,46 @@
         // 사용자: 「튜토리얼 진행하는 과정에서 T17 관심해역 받기 누른다음 다음화면에서 그 시스템 알림이 나오면 반드시 허용을 눌러라 안누르면 알림 못받는다 그 문구가 나오도록」
         // 넷 다 차례 밖 화면이다 — 단추로만 오가고, [이전]으로 지나칠 때는 건너뛰며(skipOnPrev), 진행 기록에 적지 않는다(noSave).
         // 순서로 닿으면(조석 앞) 스스로 가린다: 물을 기기가 아니면 조석으로 넘긴다.
+        // ── ② 특보 알림 0 — 시작(P0). 건너뛰기 없음 ──────────────────────────
+        // 사용자 2026-12-13: 「특보를 알림으로 받아보겠냐고 권한 허용하는 과정이 필요하다 그 절차를 진행하겠다는 화면이 나와야하는것 아니니 ? 단계가 하나 더 생기는거지」
+        //   · 「1-추천대로」(물을 필요 없는 기기는 ②를 안 보이고 3칸) · 「2-추천대로하자」(②는 건너뛸 수 없다)
         {
-            id: 'push-why', full: true, title: '알림 허용 안내', skipOnPrev: true, noSave: true,
+            id: 'push-start', group: 'push', full: true, title: '특보 알림 받기', skipOnPrev: true, noSave: true,
+            enter: function (ctx) {
+                return pushState().then(function (st) {
+                    if (!T.isActive() || T.current() !== 'push-start') return Promise.reject(new Error('그 사이 다른 화면으로 갔다'));
+                    ctx.data.pushNeed = (st === 'prompt' || st === 'denied');
+                    if (st === 'prompt') return;
+                    if (st === 'denied') { ctx.data.pushResult = 'denied'; ctx.goto('push-denied'); }
+                    else ctx.goto(ctx.data.afterPush || 'tide-tab');  // 이미 허용했거나 알림이 없는 접속 — ② 없이 다음 묶음으로
+                    return Promise.reject(new Error('알림 허용을 물을 기기가 아님(' + st + ')'));
+                });
+            },
+            render: function (root, ctx) {
+                var names = ctx.data.savedZones || [], test = selfTestOk();
+                var item = function (n, t, d) {
+                    return '<div style="display:flex;gap:12px;align-items:flex-start"><span style="flex:none;width:26px;height:26px;border-radius:13px;background:rgba(68,138,255,.18);color:#93c5fd;font-weight:800;font-size:.8rem;display:flex;align-items:center;justify-content:center">' + n + '</span>' +
+                        '<div><div style="font-weight:700;color:#f1f5f9">' + t + '</div><div style="font-size:.78rem;color:#94a3b8;line-height:1.5">' + d + '</div></div></div>';
+                };
+                ctx.data.pushShown = true;       // 이번 실행에서 ② 를 보였다 — 뒤로 갔다 와서 허용이 끝난 뒤에도 막대는 4칸 그대로(tutorial_core.js _groupsNow)
+                root.innerHTML = '<div class="sgt-card">' + pushProg(ctx) +
+                    '<span style="font-size:.8rem;font-weight:700;color:#93c5fd">특보 알림 받기</span>' +
+                    '<h1>' + (names.length ? '방금 정한 바다에 특보가 나면<br>휴대폰으로 알려 드릴게요' : '특보가 발표되면<br>휴대폰으로 알려 드릴게요') + '</h1>' +
+                    '<p>이 단계에서 <b style="color:#fff">함께 맞춥니다.</b></p>' +
+                    item(1, '알림 허용', '휴대폰이 묻는 창에서 [허용]') +
+                    item(2, '알림 받을 바다', names.length ? '관심해역 특보만 (추천)' : '지금 설정 확인') +
+                    (test ? item(3, '테스트 알림 받아 보기', '실제로 오는지 한 번 확인') : '') +
+                    '<button class="sgt-big" data-a="go">알림 받기 시작</button>' +
+                    '<button class="sgt-big ghost" data-a="prev" style="padding:10px 0;font-size:.85rem">이전</button></div>';
+                root.onclick = function (e) {
+                    var a = e.target && e.target.getAttribute && e.target.getAttribute('data-a');
+                    if (a === 'go') ctx.goto('push-why');
+                    else if (a === 'prev') ctx.goto(ctx.data.pushFrom === 'zone-find' ? 'zone-find' : 'zone-done');
+                };
+            }
+        },
+        {
+            id: 'push-why', group: 'push', full: true, title: '알림 허용 안내', skipOnPrev: true, noSave: true,
             enter: function (ctx) {
                 return pushState().then(function (st) {
                     if (!T.isActive() || T.current() !== 'push-why') return Promise.reject(new Error('그 사이 다른 화면으로 갔다'));
@@ -936,41 +1135,44 @@
                 });
             },
             render: function (root, ctx) {
-                var p = pushPerm();
-                root.innerHTML = '<div class="sgt-card"><span style="font-size:.8rem;font-weight:700;color:#93c5fd">관심해역 · 특보 알림</span>' +
+                var p = pushPerm(), picked = (ctx.data.savedZones || []).length > 0;
+                root.innerHTML = '<div class="sgt-card">' + pushProg(ctx) + '<span style="font-size:.8rem;font-weight:700;color:#93c5fd">특보 알림 · 허용</span>' +
                     '<h1>다음 창에서 반드시<br>[허용]을 눌러 주세요</h1>' +
-                    '<p>고른 바다에 <b style="color:#fff">특보가 발표되면 바로 알려 드립니다.</b> <b style="color:#fca5a5">[허용]을 누르지 않으면 특보 알림을 받을 수 없어요.</b></p>' +
+                    '<p>' + (picked ? '고른 바다에 ' : '') + '<b style="color:#fff">특보가 발표되면 바로 알려 드립니다.</b> <b style="color:#fca5a5">[허용]을 누르지 않으면 특보 알림을 받을 수 없어요.</b></p>' +
                     sysBoxHtml(p && p.platform) +
                     '<button class="sgt-big" data-a="ask">알림 허용하러 가기</button>' +
                     '<span style="font-size:.75rem;color:#94a3b8;text-align:center">알림은 앱 설정에서 언제든 끌 수 있어요</span>' +
                     '<button class="sgt-big ghost" data-a="prev" style="border:0;padding:8px 0;font-size:.85rem">이전</button></div>';
                 root.onclick = function (e) {
                     var a = e.target && e.target.getAttribute && e.target.getAttribute('data-a');
-                    if (a === 'ask') pushAsk(ctx, e.target); else if (a === 'prev') ctx.goto('zone-done');
+                    if (a === 'ask') pushAsk(ctx, e.target); else if (a === 'prev') ctx.goto('push-start');
                 };
             }
         },
         {
-            id: 'push-on', full: true, title: '알림이 켜졌어요', skipOnPrev: true, noSave: true,
+            id: 'push-on', group: 'push', full: true, title: '알림이 켜졌어요', skipOnPrev: true, noSave: true,
             enter: function (ctx) { if (ctx.data.pushResult !== 'granted') { ctx.goto('tide-tab'); return Promise.reject(new Error('방금 허용한 것이 아님')); } },
             render: function (root, ctx) {
                 var A = window.ZoneSetupApi, names = ctx.data.savedZones || [];
                 var ask = !!(A && names.length);          // 관심해역을 방금 정했을 때만 알림 대상을 말한다(토큰은 아직 오는 중일 수 있어 보지 않는다)
                 if (ask) targetAuto(ctx);
-                root.innerHTML = '<div class="sgt-card"><span style="font-size:.8rem;font-weight:700;color:#86efac">알림이 켜졌어요</span>' +
+                // 닫는 길(push-skip 에서 허용)에서도 테스트 알림으로 간다 — 테스트 화면들의 마지막 단추가 [닫기]다(pushNextLabel · pushLeave).
+                //   사용자 2026-12-13: 「a3- ① [알림 허용하러 가기] → [허용] … 단계에서 다음 테스트 알림 단계가 있었으면 좋겠어.」(종전: 닫는 길에서는 [닫기] 하나)
+                var test = selfTestOk();
+                root.innerHTML = '<div class="sgt-card">' + pushProg(ctx) + '<span style="font-size:.8rem;font-weight:700;color:#86efac">알림이 켜졌어요</span>' +
                     '<h1>이제 특보가 발표되면<br>바로 알려 드려요</h1>' +
                     (ask ? targetBoxHtml() : '<p>지금 알림 대상: <b style="color:#fff">' + (A && A.pushTarget() === 'all' ? '모든 해역' : '관심 해역') + '</b></p>') +
                     '<span style="font-size:.75rem;color:#94a3b8">나중에 바꾸려면 앱 설정 › 푸시 알림</span>' +
-                    '<button class="sgt-big" data-a="go">' + (ctx.data.pushClosing ? '닫기' : '다음: 조석 지점 즐겨찾기') + '</button></div>';
+                    '<button class="sgt-big" data-a="go">' + (test ? '다음: 테스트 알림 받아 보기' : pushNextLabel(ctx)) + '</button></div>';
                 root.onclick = function (e) {
                     var a = e.target && e.target.getAttribute && e.target.getAttribute('data-a');
                     if (a === 'tgt') targetFlip(ctx, root);
-                    else if (a === 'go') pushLeave(ctx);
+                    else if (a === 'go') { if (test) ctx.goto('push-test'); else pushLeave(ctx); }
                 };
             }
         },
         {
-            id: 'push-denied', full: true, title: '알림이 꺼져 있어요', skipOnPrev: true, noSave: true,
+            id: 'push-denied', group: 'push', full: true, title: '알림이 꺼져 있어요', skipOnPrev: true, noSave: true,
             enter: function (ctx) { if (ctx.data.pushResult !== 'denied') { ctx.goto('tide-tab'); return Promise.reject(new Error('허용 안 함 상태가 아님')); } },
             render: function (root, ctx) {
                 ctx.data.pushDeniedRoot = root;
@@ -987,6 +1189,94 @@
                 };
                 document.addEventListener('visibilitychange', back);
                 ctx.onLeave(function () { document.removeEventListener('visibilitychange', back); });
+            }
+        },
+        // ── ② 특보 알림 — 테스트 알림(시안 ⑥ R1·R2·R3·R4). 넷 다 차례 밖 화면 ─────────────
+        {
+            id: 'push-test', group: 'push', full: true, title: '테스트 알림 받아 보기', skipOnPrev: true, noSave: true,
+            enter: function (ctx) { if (!selfTestOk()) { pushLeave(ctx); return Promise.reject(new Error('테스트 알림을 보낼 수 없는 기기')); } },
+            render: function (root, ctx) {
+                ctx.data.testView = (ctx.data.testView || 0) + 1;      // 이 차례 표시(selfTestPress — 앞선 차례의 결과는 버린다)
+                root.innerHTML = '<div class="sgt-card">' + pushProg(ctx) + '<span style="font-size:.8rem;font-weight:700;color:#86efac">알림 확인</span>' +
+                    '<h1>알림이 실제로 오는지<br>한번 받아 볼까요?</h1>' +
+                    '<p>아래 단추를 누르면 <b style="color:#fff">이 휴대폰으로 테스트 알림을 한 번</b> 보냅니다. 특보가 발표됐을 때도 똑같은 모양으로 도착해요.</p>' +
+                    '<span style="font-size:.75rem;color:#94a3b8">실제 특보가 아닙니다 · 이 휴대폰에만 보냅니다</span>' +
+                    '<div id="sgt-test-msg" style="display:none;font-size:.8rem;line-height:1.5;color:#fde68a"></div>' +
+                    '<button class="sgt-big" data-a="send">테스트 알림 받아 보기</button>' +
+                    // [테스트는 나중에] — ② 자체는 건너뛸 수 없지만 테스트만은 미룰 수 있다(사용자 2026-12-13 「1- 두자」)
+                    '<div style="display:flex;gap:8px"><button class="sgt-big ghost" data-a="later" style="flex:1;padding:10px 0;font-size:.85rem">테스트는 나중에</button>' +
+                    '<button class="sgt-big ghost" data-a="prev" style="flex:1;padding:10px 0;font-size:.85rem">이전</button></div></div>';
+                root.onclick = function (e) {
+                    var a = e.target && e.target.getAttribute && e.target.getAttribute('data-a');
+                    if (a === 'send') selfTestPress(ctx, e.target, root);
+                    else if (a === 'later') pushLeave(ctx);
+                    else if (a === 'prev') ctx.goto('push-on');
+                };
+            }
+        },
+        {
+            id: 'push-test-sent', group: 'push', full: true, title: '테스트 알림을 보냈어요', skipOnPrev: true, noSave: true,
+            enter: function (ctx) { if (!ctx.data.testSent) { ctx.goto('push-test'); return Promise.reject(new Error('아직 보내지 않았다')); } },
+            render: function (root, ctx) {
+                ctx.data.testView = (ctx.data.testView || 0) + 1;      // 이 차례 표시(selfTestPress — 앞선 차례의 결과는 버린다)
+                root.innerHTML = '<div class="sgt-card">' + pushProg(ctx) + '<span style="font-size:.8rem;font-weight:700;color:#86efac">테스트 알림을 보냈어요</span>' +
+                    '<h1>화면 위쪽에<br>알림이 보이나요?</h1>' +
+                    '<p>보내고 도착하기까지 <b style="color:#fff">몇 초</b> 걸릴 수 있어요. 소리나 진동도 함께 오는지 봐 주세요.</p>' +
+                    '<div id="sgt-test-msg" style="display:none;font-size:.8rem;line-height:1.5;color:#fde68a"></div>' +
+                    '<button class="sgt-big" data-a="ok">네, 받았어요</button>' +
+                    '<div style="display:flex;gap:8px"><button class="sgt-big ghost" data-a="again" style="flex:1;padding:10px 0;font-size:.85rem">한 번 더 보내기</button>' +
+                    '<button class="sgt-big ghost" data-a="no" style="flex:1;padding:10px 0;font-size:.85rem">안 왔어요</button></div></div>';
+                root.onclick = function (e) {
+                    var a = e.target && e.target.getAttribute && e.target.getAttribute('data-a');
+                    if (a === 'ok') ctx.goto('push-test-ok');
+                    else if (a === 'again') selfTestPress(ctx, e.target, root);
+                    else if (a === 'no') { ctx.data.testErr = ''; ctx.goto('push-test-fail'); }
+                };
+            }
+        },
+        {
+            id: 'push-test-fail', group: 'push', full: true, title: '알림이 안 왔다면', skipOnPrev: true, noSave: true,
+            render: function (root, ctx) {
+                ctx.data.testView = (ctx.data.testView || 0) + 1;      // 이 차례 표시(selfTestPress — 앞선 차례의 결과는 버린다)
+                var p = pushPerm(), ios = !!(p && p.platform === 'ios'), cap = window.Capacitor;
+                // 「홈 화면 아이콘으로 열었나요?」는 아이폰 홈 화면 앱(웹 푸시)에만 — 설치 앱(Capacitor)에는 맞지 않는다(검토 2026-12-13)
+                var pwa = ios && !(cap && cap.isNativePlatform && cap.isNativePlatform());
+                var row = function (n, t, d) {
+                    return '<div style="display:flex;gap:12px;align-items:flex-start"><span style="flex:none;width:26px;height:26px;border-radius:13px;background:rgba(68,138,255,.18);color:#93c5fd;font-weight:800;font-size:.8rem;display:flex;align-items:center;justify-content:center">' + n + '</span>' +
+                        '<div><div style="font-weight:700;color:#f1f5f9">' + t + '</div><div style="font-size:.78rem;color:#94a3b8;line-height:1.5">' + d + '</div></div></div>';
+                };
+                var err = ctx.data.testErr || '';
+                root.innerHTML = '<div class="sgt-card">' + pushProg(ctx) + '<span style="font-size:.8rem;font-weight:700;color:#fca5a5">알림이 안 왔다면</span>' +
+                    '<h1>이 세 가지를<br>확인해 주세요</h1>' +
+                    '<div id="sgt-test-msg" style="' + (err ? '' : 'display:none;') + 'font-size:.8rem;line-height:1.5;color:#fde68a">' + err + '</div>' +
+                    row(1, '알림이 허용되어 있나요?', ios ? '아이폰 설정 › 알림 › SEA:GNAL › 알림 허용' : '휴대폰 설정 › 앱 › 바다:그 날 › 알림') +
+                    row(2, ios ? '집중 모드(방해 금지)가 켜져 있나요?' : '방해 금지 모드가 켜져 있나요?', ios ? '켜져 있으면 알림이 조용히 쌓이기만 해요' : '켜져 있으면 알림이 와도 소리·화면이 안 떠요') +
+                    row(3, pwa ? '홈 화면 아이콘으로 열었나요?' : '인터넷에 연결되어 있나요?', pwa ? '사파리로 바로 열면 알림을 받을 수 없어요' : '와이파이나 데이터가 끊기면 늦게 도착해요') +
+                    '<button class="sgt-big" data-a="send">다시 보내 보기</button>' +
+                    '<div style="display:flex;gap:8px">' + (p && typeof p.openSettings === 'function' ? '<button class="sgt-big ghost" data-a="set" style="flex:1;padding:10px 0;font-size:.85rem">휴대폰 설정 열기</button>' : '') +
+                    '<button class="sgt-big ghost" data-a="later" style="flex:1;padding:10px 0;font-size:.85rem">나중에 할게요</button></div>' +
+                    '<span style="font-size:.75rem;color:#94a3b8">그래도 안 오면 화면 위쪽 ✉ 단추(관리자와 대화)로 알려 주세요</span></div>';
+                root.onclick = function (e) {
+                    var a = e.target && e.target.getAttribute && e.target.getAttribute('data-a');
+                    if (a === 'send') selfTestPress(ctx, e.target, root);
+                    else if (a === 'set') { try { p.openSettings(); } catch (err2) { console.warn('[튜토리얼] 휴대폰 설정 열기 실패', err2); } }
+                    else if (a === 'later') pushLeave(ctx);
+                };
+            }
+        },
+        {
+            id: 'push-test-ok', group: 'push', full: true, title: '알림 확인 끝', skipOnPrev: true, noSave: true,
+            render: function (root, ctx) {
+                var A = window.ZoneSetupApi, names = ctx.data.savedZones || [];
+                var mine = names.length && !(A && A.pushTarget && A.pushTarget() === 'all');     // 알림 대상이 「모든 해역」이면 「관심해역에」라고 하지 않는다(검토 2026-12-13)
+                root.innerHTML = '<div class="sgt-card">' + pushProg(ctx) + '<span style="font-size:.8rem;font-weight:700;color:#86efac">확인 끝</span>' +
+                    '<h1>좋아요,<br>알림이 잘 도착합니다</h1>' +
+                    '<p>이제 <b style="color:#fff">' + (mine ? '관심해역에 ' : '') + '특보가 발표·해제되면</b> 방금처럼 알려 드려요.</p>' +
+                    '<button class="sgt-big" data-a="go">' + pushNextLabel(ctx) + '</button></div>';
+                root.onclick = function (e) {
+                    var a = e.target && e.target.getAttribute && e.target.getAttribute('data-a');
+                    if (a === 'go') pushLeave(ctx);
+                };
             }
         },
         {
@@ -1012,7 +1302,7 @@
                 root.onclick = function (e) {
                     var a = e.target && e.target.getAttribute && e.target.getAttribute('data-a');
                     if (a === 'ask') pushAsk(ctx, e.target);
-                    else if (a === 'no') { ctx.data.pushAsked = true; ctx.stop(ctx.data.closeFinished, true); }
+                    else if (a === 'no') { pushNoAsk(); ctx.data.pushAsked = true; ctx.stop(ctx.data.closeFinished, true); }
                 };
             }
         }
@@ -1022,5 +1312,6 @@
     T._a2hs = { on: A2HS_ON, should: a2hsShould, other: iosOtherShould };
     T._andApp = { should: andShould, url: ANDROID_APP_URL };
     T._push.on = FIRST_RUN_ON; T._push.firstRun = _firstRun; T._push.autoRun = _autoRun; T._push.norm = pushNorm;
-    T._zone = { picked: function () { return pickedNames(); }, pick: function (n, stage) { _picked[n] = stage || 0; }, searchPlace: searchPlace };
+    T._zone = { picked: function () { return pickedNames(); }, pick: function (n, stage) { _picked[n] = stage || 0; }, searchPlace: searchPlace,
+        OLD: OLD, state: function () { return JSON.parse(JSON.stringify(_picked)); }, oldPicks: oldPicks, changeNote: changeNote, emptyNote: emptyNote };
 })();
