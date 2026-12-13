@@ -690,18 +690,25 @@
 
     /**
      * 「알림이 꺼져 있어요」 화면을 그린다. 한 번 더 물을 수 있는 상태(ctx.data.pushReask)면 [다시 허용 창 열기]가 맨 위에 온다.
+     * 예: 안드로이드 처음 거절 → 「지금 다시 허용할 수 있어요」 + [다시 허용 창 열기] /
+     *     아이폰 홈 화면 앱이 설정에서 허용하고 돌아와 저절로 등록하는 중(ctx.data.pushAutoBusy) → 「알림을 켜는 중이에요…」(단추 없음) /
+     *     그 등록을 아이폰이 받아 주지 않음(pushReask + 권한은 허용) → 「아래 단추를 누르면 알림 켜기가 끝나요」 + [알림 켜기 마치기](창 없이 등록만)
      * @param {HTMLElement} root - 화면 뿌리   @param {Object} ctx - 단계 문맥
-     * [연계] ← push-denied 의 render · pushAsk(이 화면에서 다시 물은 뒤) / → pushAsk · pushLeave · SeagnalPushPerm.openSettings
+     * [연계] ← push-denied 의 render·돌아오기(back) · pushAsk(이 화면에서 다시 물은 뒤) / → pushAsk · pushLeave · SeagnalPushPerm.openSettings
      */
     // 안드로이드 휴대폰 설정의 앱 목록에는 「바다:그 날」로 보인다(android/app/src/main/res/values/strings.xml app_name) — 「SEA:GNAL」로 쓰면 못 찾는다(검토 2026-12-13).
     //   아이폰 홈 화면 앱 이름은 manifest.json short_name 「SEA:GNAL」.
     function pushDeniedDraw(root, ctx) {
-        var p = pushPerm(), ios = !!(p && p.platform === 'ios'), re = !!ctx.data.pushReask;
+        var p = pushPerm(), ios = !!(p && p.platform === 'ios'), busy = !!ctx.data.pushAutoBusy, re = !busy && !!ctx.data.pushReask;
+        // 아이폰에서 권한은 이미 허용(설정에서 켬) — 단추는 창을 띄우지 않고 등록만 한다(사용자 2026-12-14 「1번으로 해서 업데이트하고 시험해보자」)
+        var allowed = ios && !!(window.Notification && window.Notification.permission === 'granted');
         root.innerHTML = '<div class="sgt-card">' + pushProg(ctx) + '<span style="font-size:.8rem;font-weight:700;color:#fca5a5">알림이 꺼져 있어요</span>' +
             '<h1>지금은 특보 알림을<br>받을 수 없어요</h1>' +
-            '<p>이 기기에서 SEA:GNAL 알림이 허용되어 있지 않습니다. ' + (re ? '<b style="color:#fff">지금 다시 허용할 수 있어요.</b> 아래 단추를 누르고, 뜨는 창에서 [허용]을 눌러 주세요.'
-                : '<b style="color:#fff">' + (ios ? '아이폰 설정 › 알림 › SEA:GNAL › 알림 허용' : '휴대폰 설정 › 앱 › 바다:그 날 › 알림') + '</b>에서 켤 수 있어요.') + '</p>' +
-            (re ? '<button class="sgt-big" data-a="ask">다시 허용 창 열기</button>' : '') +
+            '<p>' + (busy ? '설정에서 알림을 허용하셨어요. <b style="color:#fff">알림을 켜는 중이에요…</b>'
+                : re && allowed ? '설정에서 알림을 허용하셨어요. <b style="color:#fff">아래 단추를 누르면 알림 켜기가 끝나요.</b>'
+                : '이 기기에서 SEA:GNAL 알림이 허용되어 있지 않습니다. ' + (re ? '<b style="color:#fff">지금 다시 허용할 수 있어요.</b> 아래 단추를 누르고, 뜨는 창에서 [허용]을 눌러 주세요.'
+                : '<b style="color:#fff">' + (ios ? '아이폰 설정 › 알림 › SEA:GNAL › 알림 허용' : '휴대폰 설정 › 앱 › 바다:그 날 › 알림') + '</b>에서 켤 수 있어요.')) + '</p>' +
+            (re ? '<button class="sgt-big" data-a="ask">' + (allowed ? '알림 켜기 마치기' : '다시 허용 창 열기') + '</button>' : '') +
             (p && typeof p.openSettings === 'function' ? '<button class="sgt-big' + (re ? ' ghost' : '') + '" data-a="set">휴대폰 설정 열기</button>' : '') +
             '<button class="sgt-big ghost" data-a="go">' + (ctx.data.pushClosing ? '닫기' : '알림 없이 계속하기') + '</button></div>';
         root.onclick = function (e) {
@@ -1281,9 +1288,32 @@
                     if (document.visibilityState !== 'visible') return;
                     pushState().then(function (st) {
                         if (!T.isActive() || T.current() !== 'push-denied') return;
-                        // 아이폰 홈 화면 앱은 설정에서 허용하고 돌아오면 'prompt'(권한은 있는데 서버 등록 전 — webPushPerm) — 저절로 등록하지 않고
-                        //   [다시 허용 창 열기]를 보인다. 누르면 창 없이 등록만 한다(누른 동작 안에서 불러야 확실하다 — pushAsk).
-                        if (st === 'prompt' && !ctx.data.pushReask) { ctx.data.pushReask = true; pushDeniedDraw(root, ctx); return; }
+                        // 아이폰 홈 화면 앱은 설정에서 허용하고 돌아오면 'prompt'(권한은 있는데 서버 등록 전 — webPushPerm)로 읽힌다.
+                        //   이때는 **먼저 저절로 한 번 등록해 본다** — 되면 곧바로 「알림이 켜졌어요」, 아이폰이 받아 주지 않으면 그때만
+                        //   [알림 켜기 마치기]를 보인다(누르면 창 없이 등록만 — pushAsk). 시도하는 동안은 「켜는 중」(pushAutoBusy).
+                        //   [왜] 사용자 2026-12-14 「설정에서 알림 허용을 하면 다시 허용 창 열기를 할 필요 없는거 아니야 ?」 →
+                        //        「추천대로 하는게 좋겠어. 1번으로 해서 업데이트하고 시험해보자」. 전에 단추부터 보였던 까닭
+                        //        (「누른 동작 안에서만 아이폰이 받아 준다」)은 실기로 시험한 적 없는 추정이었다 — 그래서 저절로 해 보고, 안 되면 단추로 물러선다.
+                        //   안드로이드·권한이 아직 허용이 아닌 아이폰은 종전대로 단추만 보인다(저절로 부르면 허용 창이 느닷없이 뜬다).
+                        if (st === 'prompt' && !ctx.data.pushReask) {
+                            var pp = pushPerm();
+                            if (!(pp && pp.platform === 'ios' && window.Notification && window.Notification.permission === 'granted')) {
+                                ctx.data.pushReask = true; pushDeniedDraw(root, ctx); return;
+                            }
+                            if (ctx.data.pushAutoBusy) return;                  // 이미 시도 중 — 돌아오기가 여러 번 와도 한 번만
+                            ctx.data.pushAutoBusy = true;
+                            pushDeniedDraw(root, ctx);
+                            var asked;
+                            try { asked = pp.request(); } catch (e0) { asked = Promise.reject(e0); }
+                            return Promise.resolve(asked).then(pushNorm, function (e) { console.warn('[튜토리얼] 돌아온 뒤 저절로 등록 실패', e); return null; })
+                                .then(function (r) {
+                                    ctx.data.pushAutoBusy = false;
+                                    if (!T.isActive() || T.current() !== 'push-denied') return;   // 그 사이 닫았거나 다른 화면으로 갔다
+                                    if (r === 'granted') { ctx.data.pushResult = 'granted'; ctx.goto('push-on'); return; }
+                                    if (r !== 'denied') ctx.data.pushReask = true;               // 거절(denied)이면 설정 길 안내 그대로
+                                    pushDeniedDraw(root, ctx);
+                                });
+                        }
                         if (st !== 'granted') return;
                         return Promise.resolve().then(function () { return pushPerm().request(); }).then(function () {
                             if (T.isActive() && T.current() === 'push-denied') { ctx.data.pushResult = 'granted'; ctx.goto('push-on'); }
