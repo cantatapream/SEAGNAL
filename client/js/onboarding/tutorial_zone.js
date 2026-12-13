@@ -622,7 +622,7 @@
     /**
      * 「알림 없이」를 고른 기기라고 적는다 — 다음 실행부터 앱이 알림 허용을 다시 묻지 않는다(capacitor-plugins.js 가 이 표시를 본다).
      * 예: [허용하지 않고 닫기] · [알림 없이 계속하기]를 누르면 localStorage 'seagnal_push_no_ask_v1' = '1'
-     * [연계] ← push-skip 의 [허용하지 않고 닫기] · push-denied 의 [알림 없이 계속하기]/[닫기] / → capacitor-plugins.js initPushNotifications
+     * [연계] ← push-skip 의 [허용하지 않고 닫기]·뒤로가기(T.beforeClose) · push-denied 의 [알림 없이 계속하기]/[닫기] / → capacitor-plugins.js initPushNotifications
      * [왜] 사용자 2026-12-13 「알림을 허용하지 않고 닫은 사람에게 다음 실행 때 다시 물을지 - 아니 묻지 말자」.
      *   표시가 없으면 다음 실행에 원래 안내 창 + 시스템 허용 창이 다시 뜬다(권한이 아직 「묻기 전」이라서).
      *   알림은 설정 창의 「푸시 알림 받기」로 언제든 켤 수 있다.
@@ -721,6 +721,9 @@
      */
     T.beforeClose = function (ctx) {
         if (!ctx.data.firstRun || ctx.data.pushAsked || !pushPerm()) return null;
+        // 그 붙잡는 화면에서 다시 닫는다(휴대폰 뒤로가기 — 화면 단추는 모두 force 로 닫는다) → [허용하지 않고 닫기]와 같게 다음 실행에 묻지 않는다.
+        //   사용자 2026-12-13 「나로 진행하자」(설계 §19.6c — 전에는 뒤로가기로 닫으면 다음 실행에 원래 안내 창 + 시스템 허용 창이 다시 물었다)
+        if (T.current() === 'push-skip') { pushNoAsk(); ctx.data.pushAsked = true; return null; }
         ctx.data.pushClosing = true;
         return 'push-skip';
     };

@@ -510,6 +510,18 @@ const settle = () => new Promise(r => setImmediate(r));
         check('붙잡기에서 허용 → 켜졌어요 · 단추 「닫기」(테스트 없음) · 진행 막대 없음', a.T.current() === 'push-on' && /data-a="go">닫기</.test(a.html()) && !/sgt-prog/.test(a.html()), a.T.current());
         a.click('go'); await settleN();
         check('[닫기] → 닫힌다', !a.T.isActive());
+        // 붙잡는 화면에서 휴대폰 뒤로가기로 닫으면 — [허용하지 않고 닫기]와 같게 다음 실행에 묻지 않는다(사용자 2026-12-13 「나로 진행하자」)
+        a = mkApp({ st: 'prompt' });
+        a.T.start({ fresh: true, firstRun: true }); await settleN();
+        a.T.stop(); await settleN();
+        const nb = a.w.store.seagnal_push_no_ask_v1, at = a.T.current();
+        a.T.stop(); await settleN();             // 뒤로가기 = PopupStack 에 건 api.stop() — force 없이
+        check('(결정) 붙잡는 화면에서 뒤로가기로 닫으면 닫히고 「다시 묻지 않기」 표시가 남는다', at === 'push-skip' && nb === undefined && !a.T.isActive() && a.w.store.seagnal_push_no_ask_v1 === '1' && a.perm.asked === 0,
+            { at, nb, act: a.T.isActive(), flag: a.w.store.seagnal_push_no_ask_v1, asked: a.perm.asked });
+        a = mkApp({ st: 'prompt' });
+        a.T.start({ fresh: true }); await settleN();
+        a.T.stop(); await settleN();
+        check('(결정) 첫 실행이 아니면 붙잡지도 않고 표시도 남기지 않는다(종전 그대로)', !a.T.isActive() && a.w.store.seagnal_push_no_ask_v1 === undefined, a.w.store.seagnal_push_no_ask_v1);
 
         // 검토 2026-12-13 뒤 고친 것
         a = mkApp({ st: 'prompt', holdTarget: true });
