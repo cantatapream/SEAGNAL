@@ -354,7 +354,9 @@ const settle = () => new Promise(r => setImmediate(r));
             const perm = { st: o.st || 'prompt', req: o.req || 'granted', asked: 0, targets: (o.targets || [{ token: 'tok-1' }]).slice() };
             const ad = { platform: o.platform || 'android', state: () => Promise.resolve(perm.st), request: () => { perm.asked++; perm.st = perm.req; return Promise.resolve(perm.req); }, openSettings() {} };
             const gate = { open: null };
-            if (o.selfTest !== false) ad.selfTestTarget = () => {
+            perm.again = [];
+            if (o.selfTest !== false) ad.selfTestTarget = (again) => {
+                perm.again.push(!!again);
                 const v = perm.targets.length > 1 ? perm.targets.shift() : perm.targets[0];
                 return o.holdTarget ? new Promise(ok => { gate.open = () => ok(v); }) : Promise.resolve(v);
             };
@@ -456,6 +458,7 @@ const settle = () => new Promise(r => setImmediate(r));
         a.T.goto('push-start'); await settleN(); a.click('go'); await settleN(); a.click('ask'); await settleN(); a.click('go'); await settleN();
         a.click('send'); await settleN(30);
         check('「아직 등록 안 됨」이면 두 번 더 해 본다 → 세 번째에 보냄', a.net.calls.length === 3 && a.T.current() === 'push-test-sent', { n: a.net.calls.length, cur: a.T.current() });
+        check('(2차 검토) 다시 해 볼 때는 손잡이에 「한 번 더 등록해 달라」를 알린다(첫 번째는 아님)', JSON.stringify(a.perm.again) === '[false,true,true]', a.perm.again);
         a.T.stop(false, true);
         a = mkApp({ st: 'prompt', replies: [{ status: 404, body: { code: 'not_registered', error: '이 기기는 아직 등록되지 않았어요.' } }, { status: 404, body: { code: 'not_registered' } }, { status: 404, body: { code: 'not_registered', error: '이 기기는 아직 <b>등록</b>되지 않았어요.' } }] });
         a.T.start({ fresh: true }); await settleN();
@@ -554,8 +557,10 @@ const settle = () => new Promise(r => setImmediate(r));
 
         // 서버 주소를 꽂는 손잡이(앱) — capacitor-plugins.js
         const cap = read('client/capacitor-plugins.js');
-        check('앱의 테스트 주소 손잡이 = 이 기기에 저장된 FCM 토큰(없으면 null)',
-            /selfTestTarget: async \(\) => \{ const t = localStorage\.getItem\('push_token'\); return t \? \{ token: t \} : null; \}/.test(cap));
+        check('앱의 테스트 주소 손잡이 = 이 기기에 저장된 FCM 토큰(없으면 null) · again 이면 등록을 한 번 더 보내고 끝날 때까지 기다린다',
+            /selfTestTarget: async \(again\) => \{\s+const t = localStorage\.getItem\('push_token'\);\s+if \(!t\) return null;\s+if \(again\) await window\.subscribeUser\(t\);\s+return \{ token: t \};\s+\}/.test(cap));
+        check('(2차 검토) 튜토리얼에서 허용하면 「푸시 알림 받기」를 켠 값으로 등록을 한 번 더 보낸다(토큰이 있을 때)',
+            /autoEnableMasterOnGrant\(\);\n[^\n]*\n[^\n]*\n\s+if \(localStorage\.getItem\('push_token'\)\) window\.subscribeUser\(\);\n\s+\} else if/.test(cap));
 
         // 전에 골라 둔 관심해역(사용자 2026-12-13 「기존 추가된 내역이 표현된 상태로 지도가 표출」 · 「터치로 선택된 것을 뺄 수도」 · 「앞단계에서 고른 구역은 잠그는게」)
         a = mkApp({ cur: ['b', 'd'] });

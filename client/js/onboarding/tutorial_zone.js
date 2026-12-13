@@ -656,6 +656,7 @@
      * 서버에 「내 기기 한 대에만 테스트 알림」을 부탁한다.
      * 허용 직후에는 이 기기 등록(/api/subscribe)이 아직 가는 중일 수 있다 — 주소가 없거나 서버가 「아직 등록 안 됨」이면 2초 간격으로 두 번 더 해 본다
      *   (없으면: [허용]을 누르고 바로 테스트를 누른 사람 대부분이 「보내지 못했어요」를 본다).
+     *   다시 해 볼 때는 손잡이에 selfTestTarget(true) 로 알린다 — 앱이 이 기기 등록을 한 번 더 보낸다(등록 요청이 끊긴 경우).
      * 예: selfTestSend().then(…) → 보냈으면 true / 실패면 Error(code: 'too_many'·'push_off'·'not_registered'·'send_failed'·'net'·'cancelled' …, retryAfterSec)
      * @param {function():boolean} [alive] - 다시 해 보기 전에 묻는다 — false 면(화면을 떠났다) 멈춘다
      * @returns {Promise<boolean>}
@@ -666,7 +667,7 @@
         if (!selfTestOk()) { var e0 = new Error('이 기기에서는 테스트 알림을 보낼 수 없어요.'); e0.code = 'no_target'; return Promise.reject(e0); }
         function once() {
             if (tries && alive && !alive()) { var ec = new Error('화면을 떠났다'); ec.code = 'cancelled'; return Promise.reject(ec); }   // 떠난 뒤에는 다시 해 보지 않는다(보내지도 않는다)
-            return Promise.resolve().then(function () { return p.selfTestTarget(); }).then(function (target) {
+            return Promise.resolve().then(function () { return p.selfTestTarget(tries > 0); }).then(function (target) {
                 if (!target) return { status: 404, body: { code: 'not_registered' } };
                 return fetch('/api/push/self-test', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(target) })
                     .then(function (r) { return r.json().catch(function () { return {}; }).then(function (b) { return { status: r.status, body: b || {} }; }); },
