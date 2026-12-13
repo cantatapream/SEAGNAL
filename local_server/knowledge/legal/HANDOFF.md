@@ -1550,6 +1550,10 @@ reach_eval 20→**18** · xref 0. **기준선은 하나도 건드리지 않았�
 ## 작업 로그 (append-only · 최신이 위)
 > 형식: `### [YYYY-MM-DD HH:MM KST] 🟢착수 / ✅완료 — 제목` + 무엇을·어떻게·진행률·다음.
 
+### [2026-12-13 22:36 KST] 🟢착수 — 아이폰 입력칸 누를 때 화면 자동 확대 막기
+사용자: 「2번 진행하자. 아이폰 한정하여. 이번 푸시작업에 함께 운영에 반영해보자.」 ios_ui.js 가 아이폰·아이패드일 때만 viewport meta 에 maximum-scale=1 을 붙인다(user-scalable=no 는 안 넣음 — 벌려 확대는 아이폰이 계속 허용). a88bdf5c(AI 답변→특보 탭)와 함께 verify_all 후 PR·머지.
+
+
 ### [2026-12-13 21:33 KST] ✅완료 — 푸시 알림 누름 → 다시 불러오기 없이 그 화면 바로 열기 — 구현·적대검증·APK 빌드, 병합 전
 사용자 「좋아 권장대로 하자. apk 빌드해줘」. 가지 ccr-485c01ac-1hn9j8 (326bd10d 구현 · c6113b9f main 합치기 · 0e0f7e22 시험·설계 · 36922981 검토 반영). 새 client/js/push/push_open.js(주소→특보 팝업·격상 카드·관리자와 대화·AI 답변 복원·태풍·특보 탭·관리자 센터), sw.js 열린 창에 메시지(답 3초 없으면 종전 navigate), capacitor-plugins.js(앱 판 18 미만은 종전 코드 legacyPushTap), MainActivity(켜져 있으면 evaluateJavascript, 상대 주소 처리), LocationAlertNotifier(특보 탭 주소), versionCode 18/1.3.1. 적대검증 D-1~D-5 중 D-1·D-2·D-3·D-5 수정, D-4(관리자 모드 기기 대화 알림 → 관리자 센터) 종전 동작이라 둠. 시험 test_push_open 48 PASS. verify_all 20회차 exit 0(스위트 232·실패 0·나빠진 문항 0). 아이폰 흉내로 같은 문서에서 특보 탭·태풍 화면 열림 확인. 디버그 APK: Actions run 49105852804 artifact seagnal-debug-apk(12-27 만료, 본체는 검토 반영 뒤에도 바뀌지 않음). 미확인: 실기기 전부(아이폰 메시지·focus, 안드로이드 1.3.1 재시작 없음, FCM 누름 인텐트 url). 다음: 사용자 지시 시 PR·병합·운영 반영 → 사용자 실기기 확인 → 플레이스토어용 AAB(build-release-aab.yml)는 사용자 지시 시.
 
