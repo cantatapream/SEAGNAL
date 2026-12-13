@@ -14,7 +14,7 @@
  *  「처음 화면 시작할 때 처음 오셨나요 할 때 글짜크기 설정부터 해주는게 좋을 것 같아.」「이전으로 돌아가도록 하자.」
  * ----------------------------------------------------------------------------
  * [연계]
- *  - 사용하는 파일 : onboarding/tutorial_core.js(window.SeagnalTutorial.add), onboarding/zone_setup.js(window.ZoneSetupApi — 저장 규칙·푸시 대상),
+ *  - 사용하는 파일 : onboarding/tutorial_core.js(window.SeagnalTutorial.add), onboarding/zone_setup.js(window.ZoneSetupApi — 저장 규칙·푸시 대상·태풍 알림 켜기),
  *                    core/app_init.js(FontSizeManager), core/zone_split.js(ZoneSplit.mapLabel — 지도 이름표),
  *                    ocean-map/warnings/ocean_warn_zone.js(OceanWarnZone.normalizeZoneName), ocean-map/map/ocean_map.js(oceanCreateKhoaLayer — 배경 지도),
  *                    core/capacitor-plugins.js(getCurrentPositionViaCapacitor — 내 위치)
@@ -785,6 +785,39 @@
     function pushProg(ctx) { return (ctx.data.pushClosing || typeof T.progHtml !== 'function') ? '' : T.progHtml('push'); }
 
     // ========================================================================
+    // [태풍 알림 권하기] (2026-12-14 · 설계 §23 · 시안 ⑧ Y1·Y2)
+    //   사용자: 「우리 앱에는 태풍 발생 시 푸시 알림 보내는 로직이 있는데 기본적으로는 꺼져있어. 그 부분도 알림 설정할 때 같이 물어봐서
+    //           받을 수 있는 단계를 두면 안돼 ? 이런기능도 있어요. 이러면서 받겠냐고 물어보는거지.」 · 「Y1가안으로 하자.」 · 「추천대로.」
+    // ========================================================================
+
+    /**
+     * 태풍 알림을 권할 기기인가 — 아직 안 켠 기기만(이미 켠 사람에게는 묻지 않는다). 손잡이가 없는 옛 zone_setup.js 면 묻지 않는다.
+     *   이번 튜토리얼에서 이미 [괜찮아요 …]를 누른 사람에게도 다시 묻지 않는다(ctx.data.typhoonNo — 한 번 도는 동안 물음은 한 번.
+     *   [이전]으로 돌아가 다시 지나가도 같은 물음·같은 테스트 화면이 또 나오지 않게. 「튜토리얼 다시하기」는 새로 시작이라 다시 묻는다).
+     * @param {Object} ctx @returns {boolean}
+     * [연계] ← zone-done·push-on(단추 글·갈 곳) · push-start(이미 알림을 받는 기기) · push-typhoon 의 enter / → ZoneSetupApi.typhoonOn(zone_setup.js)
+     */
+    function typhoonWanted(ctx) {
+        var A = window.ZoneSetupApi;
+        return !!(!ctx.data.typhoonNo && A && typeof A.typhoonOn === 'function' && typeof A.setTyphoonOn === 'function' && !A.typhoonOn());
+    }
+
+    /**
+     * 이번 튜토리얼에서 알림을 방금 허용했고 테스트 알림을 보낼 수 있는 기기인가 — 테스트 알림(R1~R4)은 이 길에만 있다.
+     *   이미 알림을 받던 기기는 ② 가 없어 테스트도 없다(설계 §19 「1-추천대로」).
+     * @param {Object} ctx @returns {boolean}
+     * [연계] ← typhoonLeave · push-typhoon-on
+     */
+    function testAfterAllow(ctx) { return ctx.data.pushResult === 'granted' && selfTestOk(); }
+
+    /**
+     * 태풍 물음을 떠난다([괜찮아요 …]·물을 것이 없을 때) — 방금 허용한 길이면 테스트 알림(R1)으로, 아니면 알림 화면을 떠난다(조석 또는 닫기).
+     * @param {Object} ctx
+     * [연계] ← push-typhoon · push-typhoon-on / → push-test · pushLeave
+     */
+    function typhoonLeave(ctx) { if (testAfterAllow(ctx)) ctx.goto('push-test'); else pushLeave(ctx); }
+
+    // ========================================================================
     // [테스트 알림 받아 보기] (2026-12-13 · 시안 ⑥ R1~R4 · 서버 routes/push_self_test.js)
     //   사용자 2026-12-13: 「알림 테스트과정과 연계해서 시안을 재구성해봐.」 · 「ㄴ까지 하자」(사용자용 테스트 알림까지 만든 뒤 함께 연다)
     // ========================================================================
@@ -1110,7 +1143,8 @@
                     '<p id="sgt-one-line" style="white-space:nowrap;letter-spacing:-.045em">' + (names.length ? '첫 화면 「관심해역별 특보현황」이 이 구역 위주로 보여요.' : '나중에 앱 설정 › 관심해역에서 정할 수 있어요.') + '</p>' +
                     (ask ? targetAskHtml() : '') +
                     '<span style="font-size:.75rem;color:#94a3b8">나중에 바꾸려면 앱 설정 › 관심해역' + (ask ? ' · 푸시 알림' : '') + '</span>' +
-                    '<button class="sgt-big" data-a="go">' + (only ? '완료' : (ctx.data.pushNeed ? '다음: 특보 알림 받기' : '다음: 조석 확인')) + '</button>' +
+                    // 이미 알림을 받는 기기가 태풍 알림을 아직 안 켰으면 다음 화면이 태풍 물음이라 「다음」(설계 §23 — 실제로 넘길지는 push-start 가 정한다)
+                    '<button class="sgt-big" data-a="go">' + (only ? '완료' : (ctx.data.pushNeed ? '다음: 특보 알림 받기' : (!ctx.data.pushBlocked && A && A.pushOn && A.pushOn() && typhoonWanted(ctx) ? '다음' : '다음: 조석 확인'))) + '</button>' +
                     // [다음]만 파란 단추, 그 아래 한 줄에 [건너뛰기](왼쪽)·[이전] — 테두리만 있는 단추(사용자 2026-12-13). 설정 창에서 들어온 길(only)은 남은 단계가 없어 [이전]만.
                     '<div style="display:flex;gap:8px">' + (only ? '' : '<button class="sgt-big ghost" data-a="skip" style="flex:1;padding:10px 0;font-size:.85rem">건너뛰기</button>') +
                     '<button class="sgt-big ghost" data-a="prev" style="flex:1;padding:10px 0;font-size:.85rem">이전</button></div></div>';
@@ -1248,6 +1282,8 @@
                     ctx.data.pushNeed = (st === 'prompt' || st === 'denied');
                     if (st === 'prompt') return;
                     if (st === 'denied') { ctx.data.pushResult = 'denied'; ctx.goto('push-denied'); }
+                    // 이미 알림을 받는 기기(② 가 없다)에게도 태풍 알림은 한 번 권한다 — 사용자 2026-12-14 「추천대로.」(설계 §23). 알림을 꺼 둔 기기·웹 접속은 묻지 않는다.
+                    else if (st === 'granted' && window.ZoneSetupApi && window.ZoneSetupApi.pushOn && window.ZoneSetupApi.pushOn() && typhoonWanted(ctx)) ctx.goto('push-typhoon');
                     else ctx.goto(ctx.data.afterPush || 'tide-tab');  // 이미 허용했거나 알림이 없는 접속 — ② 없이 다음 묶음으로
                     return Promise.reject(new Error('알림 허용을 물을 기기가 아님(' + st + ')'));
                 });
@@ -1311,15 +1347,73 @@
                 // 닫는 길(push-skip 에서 허용)에서도 테스트 알림으로 간다 — 테스트 화면들의 마지막 단추가 [닫기]다(pushNextLabel · pushLeave).
                 //   사용자 2026-12-13: 「a3- ① [알림 허용하러 가기] → [허용] … 단계에서 다음 테스트 알림 단계가 있었으면 좋겠어.」(종전: 닫는 길에서는 [닫기] 하나)
                 var test = selfTestOk();
+                // 태풍 알림을 아직 안 켠 기기는 다음 화면에서 권한다(설계 §23) — 그때 단추 글은 「다음」.
+                var ty = typhoonWanted(ctx);
                 root.innerHTML = '<div class="sgt-card">' + pushProg(ctx) + '<span style="font-size:.8rem;font-weight:700;color:#86efac">알림이 켜졌어요</span>' +
                     '<h1>이제 특보가 발표되면<br>바로 알려 드려요</h1>' +
                     (ask ? targetBoxHtml() : '<p>지금 알림 대상: <b style="color:#fff">' + (A && A.pushTarget() === 'all' ? '모든 해역' : '관심 해역') + '</b></p>') +
                     '<span style="font-size:.75rem;color:#94a3b8">나중에 바꾸려면 앱 설정 › 푸시 알림</span>' +
-                    '<button class="sgt-big" data-a="go">' + (test ? '다음: 테스트 알림 받아 보기' : pushNextLabel(ctx)) + '</button></div>';
+                    '<button class="sgt-big" data-a="go">' + (ty ? '다음' : (test ? '다음: 테스트 알림 받아 보기' : pushNextLabel(ctx))) + '</button></div>';
                 root.onclick = function (e) {
                     var a = e.target && e.target.getAttribute && e.target.getAttribute('data-a');
                     if (a === 'tgt') targetFlip(ctx, root);
-                    else if (a === 'go') { if (test) ctx.goto('push-test'); else pushLeave(ctx); }
+                    else if (a === 'go') { if (ty) ctx.goto('push-typhoon'); else if (test) ctx.goto('push-test'); else pushLeave(ctx); }
+                };
+            }
+        },
+        // ── 태풍 알림 권하기(시안 ⑧ Y1·Y2 · 설계 §23). 둘 다 차례 밖 화면 ─────────────────────
+        //   오는 길: 방금 허용한 기기 = push-on 의 [다음] / 이미 알림을 받는 기기 = push-start 가 넘긴다(관심해역 저장 다음).
+        {
+            id: 'push-typhoon', group: 'push', full: true, title: '태풍 알림 권하기', skipOnPrev: true, noSave: true,
+            enter: function (ctx) { if (!typhoonWanted(ctx)) { typhoonLeave(ctx); return Promise.reject(new Error('태풍 알림을 권할 기기가 아님')); } },
+            render: function (root, ctx) {
+                root.innerHTML = '<div class="sgt-card">' + pushProg(ctx) + '<span style="font-size:.8rem;font-weight:700;color:#93c5fd">이런 알림도 있어요</span>' +
+                    '<h1>태풍이 생기면<br>알려 드릴까요?</h1>' +
+                    // 예상 진로 안내는 「발생」 알림에만 붙는다(소멸 알림에는 없다 — 서버 services/typhoon_message.js buildDissipation). 그래서 문장을 나눴다.
+                    '<p><b style="color:#fff">태풍이 새로 발생하면</b> 알림을 보내 드려요. 알림을 누르면 예상 진로를 바로 볼 수 있어요. 그 태풍이 사라질(소멸) 때도 한 번 알려 드려요.</p>' +
+                    // 알림 예시 — 서버 services/typhoon_message.js buildOnset 이 만드는 모양(제목 「🌀 제N호 태풍 '이름' 발생」 · 본문 「○월 ○일 ○시 기준, 제주도 ○쪽 약 N해리 해상에서 …」)
+                    '<div style="background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);border-radius:12px;padding:10px 12px">' +
+                    '<div style="font-size:.7rem;font-weight:700;color:#94a3b8;margin-bottom:4px">이런 알림이 와요 (예시)</div>' +
+                    '<div style="font-weight:700;color:#fff">🌀 제○호 태풍 \'△△\' 발생</div>' +
+                    '<div style="font-size:.8rem;color:#cbd5e1;line-height:1.5">○월 ○일 ○시 기준, 제주도 남쪽 약 ○○○해리 해상에서 태풍이 발생했습니다. 앱에서 예상 진로를 확인하세요.</div></div>' +
+                    '<span style="font-size:.78rem;color:#94a3b8">지금은 꺼져 있어요. 우리나라에서 먼 바다에 생긴 태풍도 알려 드리고, 태풍이 없을 때는 알림이 오지 않아요.</span>' +
+                    '<div id="sgt-ty-msg" style="display:none;font-size:.8rem;line-height:1.5;color:#fde68a"></div>' +
+                    '<button class="sgt-big" data-a="on">태풍 알림도 받기</button>' +
+                    '<button class="sgt-big ghost" data-a="no" style="padding:10px 0;font-size:.85rem">괜찮아요, 특보 알림만 받을게요</button>' +
+                    '<span style="font-size:.75rem;color:#94a3b8">나중에 바꾸려면 앱 설정 › 푸시 알림 › 태풍 알림 받기</span></div>';
+                root.onclick = function (e) {
+                    var a = e.target && e.target.getAttribute && e.target.getAttribute('data-a');
+                    if (a === 'on') {
+                        // 저장소에서 다시 읽어 켜진 것을 확인한 뒤에만 「켰어요」로 간다 — 저장이 안 됐는데 켰다고 말하지 않는다.
+                        if (window.ZoneSetupApi.setTyphoonOn()) { ctx.data.typhoonJustOn = true; ctx.goto('push-typhoon-on'); }
+                        else { var m = root.querySelector('#sgt-ty-msg'); if (m) { m.innerHTML = '태풍 알림을 켜지 못했어요. <b>앱 설정 › 푸시 알림 › 태풍 알림 받기</b>에서 켜 주세요.'; m.style.display = ''; } }
+                    } else if (a === 'no') { ctx.data.typhoonNo = true; typhoonLeave(ctx); }      // 이번 튜토리얼에서는 다시 묻지 않는다
+                };
+            }
+        },
+        {
+            id: 'push-typhoon-on', group: 'push', full: true, title: '태풍 알림을 켰어요', skipOnPrev: true, noSave: true,
+            enter: function (ctx) { if (!ctx.data.typhoonJustOn) { typhoonLeave(ctx); return Promise.reject(new Error('방금 태풍 알림을 켠 것이 아님')); } },
+            render: function (root, ctx) {
+                // 방금 허용한 길이면 이 화면의 단추가 테스트 알림을 바로 보낸다(R1 을 거치지 않는다) —
+                //   사용자 2026-12-14: 「다음 테스트 알림 받아보기 여기서 왼쪾 화면에서 누르면 바로 받아지게 하면 되지 않아 ? R1화면이 꼭 필요한거야 ?」 · 「이대로 가자.」
+                var test = testAfterAllow(ctx);
+                ctx.data.testView = (ctx.data.testView || 0) + 1;      // 이 차례 표시(selfTestPress — 앞선 차례의 결과는 버린다)
+                root.innerHTML = '<div class="sgt-card">' + pushProg(ctx) + '<span style="font-size:.8rem;font-weight:700;color:#86efac">태풍 알림을 켰어요</span>' +
+                    '<h1>태풍이 생길 때·사라질 때<br>알려 드려요</h1>' +
+                    '<p>특보 알림과는 따로 옵니다. 관심해역과 상관없이 <b style="color:#fff">태풍 하나마다 생길 때 한 번, 사라질 때 한 번</b> 알려 드려요.</p>' +
+                    '<span style="font-size:.75rem;color:#94a3b8">끄려면 앱 설정 › 푸시 알림 › 태풍 알림 받기</span>' +
+                    (test ? '<div style="height:1px;background:rgba(255,255,255,.12)"></div>' +
+                        '<p>이제 알림이 실제로 오는지 받아 볼까요? 아래 단추를 누르면 <b style="color:#fff">이 휴대폰으로 테스트 알림을 한 번</b> 보냅니다.</p>' +
+                        '<span style="font-size:.75rem;color:#94a3b8">실제 특보가 아닙니다 · 이 휴대폰에만 보냅니다</span>' +
+                        '<div id="sgt-test-msg" style="display:none;font-size:.8rem;line-height:1.5;color:#fde68a"></div>' +
+                        '<button class="sgt-big" data-a="send">테스트 알림 받아 보기</button>' +
+                        '<button class="sgt-big ghost" data-a="later" style="padding:10px 0;font-size:.85rem">테스트는 나중에</button>'
+                        : '<button class="sgt-big" data-a="go">' + pushNextLabel(ctx) + '</button>') + '</div>';
+                root.onclick = function (e) {
+                    var a = e.target && e.target.getAttribute && e.target.getAttribute('data-a');
+                    if (a === 'send') selfTestPress(ctx, e.target, root);
+                    else if (a === 'later' || a === 'go') pushLeave(ctx);
                 };
             }
         },

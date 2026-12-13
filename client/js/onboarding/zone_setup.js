@@ -775,6 +775,28 @@
         pushOn: _pushOn,
         pushTarget: _pushTarget,
         setPushInterest: _setPushInterest,
-        setPushAll: function () { _setPushTarget('all'); }
+        setPushAll: function () { _setPushTarget('all'); },
+        /**
+         * 태풍 알림이 켜져 있나 — 설정 ⚙ → 푸시 알림의 「태풍 알림 받기」와 같은 값(기본 꺼짐). 예: 처음 쓰는 사람 → false
+         * @returns {boolean}
+         * [연계] settings.js NotificationSettings(notificationSettings_v1 의 typhoon) / ← tutorial_zone.js(태풍 알림 권하기 — 이미 켠 사람에게는 묻지 않는다)
+         */
+        typhoonOn: function () {
+            try { return JSON.parse(localStorage.getItem('notificationSettings_v1') || '{}').typhoon === true; }
+            catch (e) { return false; }
+        },
+        /**
+         * 태풍 알림을 켜고 서버 구독도 다시 보낸다. 예: ZoneSetupApi.setTyphoonOn() → true(켜졌다) / 저장하지 못했으면 false
+         * @returns {boolean} 켠 뒤 저장소에서 다시 읽은 값 — 화면이 「켰어요」라고 말해도 되는지
+         * [연계] settings.js NotificationSettings.set(저장 + 앱이면 subscribeUser · 아이폰 홈 화면 앱이면 SeagnalWebPush.resend)
+         *        ← tutorial_zone.js 의 [태풍 알림도 받기] / 서버 routes/push.js /api/push-typhoon(options.typhoon === true 인 기기에만 보낸다)
+         * [왜] 사용자 원문(2026-12-14): 「우리 앱에는 태풍 발생 시 푸시 알림 보내는 로직이 있는데 기본적으로는 꺼져있어. 그 부분도 알림 설정할 때
+         *      같이 물어봐서 받을 수 있는 단계를 두면 안돼 ? 이런기능도 있어요. 이러면서 받겠냐고 물어보는거지.」
+         */
+        setTyphoonOn: function () {
+            try { if (typeof NotificationSettings !== 'undefined') NotificationSettings.set({ typhoon: true }); }
+            catch (e) { console.warn('[관심해역] 태풍 알림을 켜지 못함', e); }
+            return window.ZoneSetupApi.typhoonOn();
+        }
     };
 })();
