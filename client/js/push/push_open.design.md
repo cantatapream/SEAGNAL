@@ -20,7 +20,7 @@
 | 알림 | 주소 표시 | 여는 것 | 시험 |
 |---|---|---|---|
 | 관리자와 대화 | `popup=admin_chat` | `openReportModal()` | ① |
-| AI 챗봇 답변 | `popup=ai_chat&rid=` | **특보 탭으로 옮긴 뒤**(챗봇 단추가 특보 탭에만 있다 — 사용자 2026-12-13 실기 시험 「특보정보 탭으로 이동된 화면에서 챗봇 화면이 켜져야 하는것 아니니」) 주소를 바꾸고 `NariyaChat.openFromUrl()`(보관 답변 복원) | ② |
+| AI 챗봇 답변 | `popup=ai_chat&rid=` | **특보 탭으로 옮긴 뒤**(챗봇 단추가 특보 탭에만 있다 — 사용자 2026-12-13 실기 시험 「특보정보 탭으로 이동된 화면에서 챗봇 화면이 켜져야 하는것 아니니」) 주소를 바꾸고 `NariyaChat.openFromUrl()` — 관리자 센터가 열려 있으면 먼저 닫는다(§8 ①)(보관 답변 복원) | ② |
 | 특보 | `popup=true&alertType=` | 주소를 바꾼 뒤 `checkForPushPopup()` — 시각 변경 등 팝업 생략도 그쪽이 가른다 | ③ |
 | 격상 가능성 | `status=escalation…` | 같은 함수(그 해역 중 맨 위 카드) | ④ |
 | 태풍(서버·위치 기반) | `assistant=ocean&layer=typhoon…` | 주소를 바꾼 뒤 `SeagnalAssistantDeeplink.run()` | ⑤ |
@@ -68,7 +68,7 @@
 
 | # | 경우 | 증상 | 근거 | 처리 |
 |---|---|---|---|---|
-| ① | 관리자 센터를 열어 둔 채 AI 답변 알림을 누름 | 챗봇이 관리자 센터 **뒤**에 열린다(닫으면 보인다) | `ai_chat.css` `.nrya-chat-wrap` z-index 1000 · `style.css` `#unified-admin-modal` 10000 · `switchMainTab` 은 모달을 닫지 않는다 | 관리자 한정 — 사용자 판단 대기 |
+| ① | 관리자 센터를 열어 둔 채 AI 답변 알림을 누름 | 챗봇이 관리자 센터 **뒤**에 열린다(닫으면 보인다) | `ai_chat.css` `.nrya-chat-wrap` z-index 1000 · `style.css` `#unified-admin-modal` 10000 · `switchMainTab` 은 모달을 닫지 않는다 | **고침**(사용자 「1번 수정 진행」) — AI 답변 알림이면 관리자 센터 × 를 대신 눌러 닫은 뒤 특보 탭 → 챗봇. 시험 [1] ②-1·②-2, 크롬 흉내(Pixel 7)로 관리자 센터 닫힘·챗봇 열림·같은 문서·오류 0 확인 |
 | ② | 이미 특보정보 그룹의 다른 하위탭(해구기상 등) | 하위탭이 「특보 및 전망」으로 바뀐다 | `marine.js` switchMainTab 섹션 경로(하위 단추를 targetId 로) | 사용자 말 「특보정보 탭으로 이동된 화면에서」에 맞아 유지 |
 | ③ | 특보 탭이 점검 차단 | 차단 팝업 + 지금 탭 위 챗봇(종전과 같음) | `index2_patch.js`·`marine.js` 차단 분기 | 유지 · 시험 없음 |
 | ④ | 챗봇이 이미 열려 있고 대기·안읽음이 없음 | 화면 대화가 처음 화면으로(대화이력은 남음) | `openChat` → `resetToHome` | 이 커밋 전부터 있던 동작 |
