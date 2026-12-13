@@ -250,7 +250,7 @@
      * 지금 보일 묶음과 번호. 예: 알림을 물은 기기 → [['zone','1 관심해역'],['push','2 특보 알림'],['tide','3 조석 확인'],['wx','4 해양기상정보']]
      *   물을 필요 없는 기기(이미 허용·브라우저·알림 없음) → [['zone','1 관심해역'],['tide','2 조석 확인'],['wx','3 해양기상정보']]
      * @returns {Array<Array<string>>}
-     * [연계] ← _renderBubble · api.progHtml / _data.pushNeed 는 tutorial_zone.js 의 zone-done·push-start 가 정한다(이번 실행에서만 — 다음에 이어 하면 그때 상태로 다시 정한다)
+     * [연계] ← _renderBubble · api.progHtml / _data.pushNeed 는 tutorial_zone.js 의 zone-done·push-start 가 정한다(이번 실행에서만 — 조석·기상으로 바로 이어 하면 아무도 정하지 않아 3칸이다. ② 는 이미 지난 뒤라 묻지 않는다)
      *   _data.pushShown — 이번 실행에서 ② 를 보였다(push-start). 허용을 마친 뒤 [이전]으로 돌아갔다 와도 4칸이 3칸으로 줄지 않게(검토 2026-12-13)
      */
     function _groupsNow() {

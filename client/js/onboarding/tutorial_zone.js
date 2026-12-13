@@ -596,12 +596,14 @@
      * @param {HTMLElement} root - 화면 뿌리   @param {Object} ctx - 단계 문맥
      * [연계] ← push-denied 의 render · pushAsk(이 화면에서 다시 물은 뒤) / → pushAsk · pushLeave · SeagnalPushPerm.openSettings
      */
+    // 안드로이드 휴대폰 설정의 앱 목록에는 「바다:그 날」로 보인다(android/app/src/main/res/values/strings.xml app_name) — 「SEA:GNAL」로 쓰면 못 찾는다(검토 2026-12-13).
+    //   아이폰 홈 화면 앱 이름은 manifest.json short_name 「SEA:GNAL」.
     function pushDeniedDraw(root, ctx) {
         var p = pushPerm(), ios = !!(p && p.platform === 'ios'), re = !!ctx.data.pushReask;
         root.innerHTML = '<div class="sgt-card">' + pushProg(ctx) + '<span style="font-size:.8rem;font-weight:700;color:#fca5a5">알림이 꺼져 있어요</span>' +
             '<h1>지금은 특보 알림을<br>받을 수 없어요</h1>' +
             '<p>이 기기에서 SEA:GNAL 알림이 허용되어 있지 않습니다. ' + (re ? '<b style="color:#fff">지금 다시 허용할 수 있어요.</b> 아래 단추를 누르고, 뜨는 창에서 [허용]을 눌러 주세요.'
-                : '<b style="color:#fff">' + (ios ? '아이폰 설정 › 알림 › SEA:GNAL › 알림 허용' : '휴대폰 설정 › 앱 › SEA:GNAL › 알림') + '</b>에서 켤 수 있어요.') + '</p>' +
+                : '<b style="color:#fff">' + (ios ? '아이폰 설정 › 알림 › SEA:GNAL › 알림 허용' : '휴대폰 설정 › 앱 › 바다:그 날 › 알림') + '</b>에서 켤 수 있어요.') + '</p>' +
             (re ? '<button class="sgt-big" data-a="ask">다시 허용 창 열기</button>' : '') +
             (p && typeof p.openSettings === 'function' ? '<button class="sgt-big' + (re ? ' ghost' : '') + '" data-a="set">휴대폰 설정 열기</button>' : '') +
             '<button class="sgt-big ghost" data-a="go">' + (ctx.data.pushClosing ? '닫기' : '알림 없이 계속하기') + '</button></div>';
@@ -948,7 +950,7 @@
                 root.innerHTML = '<div class="sgt-card"><span style="font-size:.8rem;font-weight:700;color:#93c5fd">관심해역</span>' +
                     '<h1>' + (names.length ? '관심해역 ' + names.length + '곳을 저장했어요' : '관심해역은 그대로 두었어요') + '</h1>' +
                     '<div style="display:flex;flex-wrap:wrap;align-content:flex-start;gap:8px;max-height:8.2rem;overflow-y:auto">' + (names.length ? chipsHtml('color:#fbbf24;background:rgba(251,191,36,.12)') : '') + '</div>' +
-                    '<p id="sgt-one-line" style="white-space:nowrap;letter-spacing:-.045em">' + (names.length ? '첫 화면 「해역별 특보현황」이 이 구역 위주로 보여요.' : '나중에 앱 설정 › 관심해역에서 정할 수 있어요.') + '</p>' +
+                    '<p id="sgt-one-line" style="white-space:nowrap;letter-spacing:-.045em">' + (names.length ? '첫 화면 「관심해역별 특보현황」이 이 구역 위주로 보여요.' : '나중에 앱 설정 › 관심해역에서 정할 수 있어요.') + '</p>' +
                     '<span style="font-size:.75rem;color:#94a3b8">나중에 바꾸려면 앱 설정 › 관심해역</span>' +
                     '<button class="sgt-big" data-a="go">' + (only ? '완료' : (ctx.data.pushNeed ? '다음: 특보 알림 받기' : '다음: 조석 확인')) + '</button>' +
                     // [다음]만 파란 단추, 그 아래 한 줄에 [건너뛰기](왼쪽)·[이전] — 테두리만 있는 단추(사용자 2026-12-13). 설정 창에서 들어온 길(only)은 남은 단계가 없어 [이전]만.
@@ -1126,10 +1128,10 @@
                 });
             },
             render: function (root, ctx) {
-                var p = pushPerm();
+                var p = pushPerm(), picked = (ctx.data.savedZones || []).length > 0;
                 root.innerHTML = '<div class="sgt-card">' + pushProg(ctx) + '<span style="font-size:.8rem;font-weight:700;color:#93c5fd">특보 알림 · 허용</span>' +
                     '<h1>다음 창에서 반드시<br>[허용]을 눌러 주세요</h1>' +
-                    '<p>고른 바다에 <b style="color:#fff">특보가 발표되면 바로 알려 드립니다.</b> <b style="color:#fca5a5">[허용]을 누르지 않으면 특보 알림을 받을 수 없어요.</b></p>' +
+                    '<p>' + (picked ? '고른 바다에 ' : '') + '<b style="color:#fff">특보가 발표되면 바로 알려 드립니다.</b> <b style="color:#fca5a5">[허용]을 누르지 않으면 특보 알림을 받을 수 없어요.</b></p>' +
                     sysBoxHtml(p && p.platform) +
                     '<button class="sgt-big" data-a="ask">알림 허용하러 가기</button>' +
                     '<span style="font-size:.75rem;color:#94a3b8;text-align:center">알림은 앱 설정에서 언제든 끌 수 있어요</span>' +
@@ -1238,13 +1240,13 @@
                 root.innerHTML = '<div class="sgt-card">' + pushProg(ctx) + '<span style="font-size:.8rem;font-weight:700;color:#fca5a5">알림이 안 왔다면</span>' +
                     '<h1>이 세 가지를<br>확인해 주세요</h1>' +
                     '<div id="sgt-test-msg" style="' + (err ? '' : 'display:none;') + 'font-size:.8rem;line-height:1.5;color:#fde68a">' + err + '</div>' +
-                    row(1, '알림이 허용되어 있나요?', ios ? '아이폰 설정 › 알림 › SEA:GNAL › 알림 허용' : '휴대폰 설정 › 앱 › SEA:GNAL › 알림') +
+                    row(1, '알림이 허용되어 있나요?', ios ? '아이폰 설정 › 알림 › SEA:GNAL › 알림 허용' : '휴대폰 설정 › 앱 › 바다:그 날 › 알림') +
                     row(2, ios ? '집중 모드(방해 금지)가 켜져 있나요?' : '방해 금지 모드가 켜져 있나요?', ios ? '켜져 있으면 알림이 조용히 쌓이기만 해요' : '켜져 있으면 알림이 와도 소리·화면이 안 떠요') +
                     row(3, pwa ? '홈 화면 아이콘으로 열었나요?' : '인터넷에 연결되어 있나요?', pwa ? '사파리로 바로 열면 알림을 받을 수 없어요' : '와이파이나 데이터가 끊기면 늦게 도착해요') +
                     '<button class="sgt-big" data-a="send">다시 보내 보기</button>' +
                     '<div style="display:flex;gap:8px">' + (p && typeof p.openSettings === 'function' ? '<button class="sgt-big ghost" data-a="set" style="flex:1;padding:10px 0;font-size:.85rem">휴대폰 설정 열기</button>' : '') +
                     '<button class="sgt-big ghost" data-a="later" style="flex:1;padding:10px 0;font-size:.85rem">나중에 할게요</button></div>' +
-                    '<span style="font-size:.75rem;color:#94a3b8">그래도 안 오면 ✉ 「관리자와 대화」로 알려 주세요</span></div>';
+                    '<span style="font-size:.75rem;color:#94a3b8">그래도 안 오면 화면 위쪽 ✉ 단추(관리자와 대화)로 알려 주세요</span></div>';
                 root.onclick = function (e) {
                     var a = e.target && e.target.getAttribute && e.target.getAttribute('data-a');
                     if (a === 'send') selfTestPress(ctx, e.target, root);
@@ -1256,10 +1258,11 @@
         {
             id: 'push-test-ok', group: 'push', full: true, title: '알림 확인 끝', skipOnPrev: true, noSave: true,
             render: function (root, ctx) {
-                var names = ctx.data.savedZones || [];
+                var A = window.ZoneSetupApi, names = ctx.data.savedZones || [];
+                var mine = names.length && !(A && A.pushTarget && A.pushTarget() === 'all');     // 알림 대상이 「모든 해역」이면 「관심해역에」라고 하지 않는다(검토 2026-12-13)
                 root.innerHTML = '<div class="sgt-card">' + pushProg(ctx) + '<span style="font-size:.8rem;font-weight:700;color:#86efac">확인 끝</span>' +
                     '<h1>좋아요,<br>알림이 잘 도착합니다</h1>' +
-                    '<p>이제 <b style="color:#fff">' + (names.length ? '관심해역에 ' : '') + '특보가 발표·해제되면</b> 방금처럼 알려 드려요.</p>' +
+                    '<p>이제 <b style="color:#fff">' + (mine ? '관심해역에 ' : '') + '특보가 발표·해제되면</b> 방금처럼 알려 드려요.</p>' +
                     '<button class="sgt-big" data-a="go">' + pushNextLabel(ctx) + '</button></div>';
                 root.onclick = function (e) {
                     var a = e.target && e.target.getAttribute && e.target.getAttribute('data-a');

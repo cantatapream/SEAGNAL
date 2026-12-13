@@ -555,6 +555,27 @@ const settle = () => new Promise(r => setImmediate(r));
         check('(검토) 처음 쓰는 사람(전부 켜짐)은 종전 글', a.T._zone.emptyNote() === '저장하지 않고 넘어가요. 지금 설정은 그대로 있어요.');
         check('(검토) 진행 막대 글은 한 줄(좁은 화면에서 줄지 않게 글자를 줄인다)', /\.sgt-prog>div\{[^}]*white-space:nowrap/.test(read('client/js/onboarding/tutorial_core.js')));
 
+        // 2차 검토(화면 문구 사실) 뒤 고친 것
+        a = mkApp({ st: 'prompt', target: 'all' });
+        a.T.start({ fresh: true }); await settleN();
+        a.T.goto('push-start'); await settleN(); a.click('go'); await settleN();
+        check('(2차) 관심해역을 안 고르고 온 사람에게 허용 안내가 「고른 바다에」라고 하지 않는다', a.T.current() === 'push-why' && !/고른 바다에/.test(a.html()) && /특보가 발표되면 바로 알려 드립니다/.test(a.html()));
+        a.T.stop(false, true);
+        a = mkApp({ st: 'prompt', target: 'all' });
+        a.T.start({ fresh: true }); await settleN();
+        a.T.goto('zone-done'); await settleN(); a.seen.ctx.data.savedZones = ['a'];
+        a.T.goto('push-start'); await settleN(); a.click('go'); await settleN();
+        check('(2차) 관심해역을 고른 사람에게는 「고른 바다에」', /고른 바다에/.test(a.html()));
+        a.click('ask'); await settleN();
+        a.click('tgt'); await settleN();
+        check('(2차) 켜졌어요에서 [모든 해역 알림 받기]', a.zs.target === 'all', a.zs);
+        a.click('go'); await settleN(); a.click('send'); await settleN(); a.click('ok'); await settleN();
+        check('(2차) 모든 해역을 고른 사람에게 확인 끝 화면이 「관심해역에」라고 하지 않는다', a.T.current() === 'push-test-ok' && !/관심해역에/.test(a.html()) && /특보가 발표·해제되면/.test(a.html()), a.T.current());
+        a.T.stop(false, true);
+        h = await failRow3({});
+        check('(2차) 안드로이드 점검표는 휴대폰 설정에 보이는 앱 이름 「바다:그 날」 · ✉ 단추 위치를 말한다', /휴대폰 설정 › 앱 › 바다:그 날 › 알림/.test(h) && !/› SEA:GNAL ›/.test(h) && /화면 위쪽 ✉ 단추/.test(h));
+        check('(2차) 안드로이드 앱 이름은 strings.xml 의 app_name 과 같다', /<string name="app_name">바다:그 날<\/string>/.test(read('android/app/src/main/res/values/strings.xml')));
+
         // 서버 주소를 꽂는 손잡이(앱) — capacitor-plugins.js
         const cap = read('client/capacitor-plugins.js');
         check('앱의 테스트 주소 손잡이 = 이 기기에 저장된 FCM 토큰(없으면 null) · again 이면 등록을 한 번 더 보내고 끝날 때까지 기다린다',
