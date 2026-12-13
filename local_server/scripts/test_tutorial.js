@@ -73,22 +73,15 @@ function makeWorld(page) {
 const settle = () => new Promise(r => setImmediate(r));
 
 (async () => {
-    console.log('[1] 숨은 진입 — 5초 안 10번');
+    console.log('[1] 숨은 진입은 지웠다(사용자 2026-12-13 「지우자.」)');
     {
         const w = makeWorld('index2'); w.load('client/js/onboarding/tutorial_core.js');
         const T = w.window.SeagnalTutorial;
         T.add([{ id: 'a', full: true, render() {} }]);
-        for (let i = 0; i < 9; i++) { w.tapTab(); w.tick(100); }
-        check('9번으로는 안 열린다', !T.isActive());
-        w.tapTab();
-        check('10번째에 열린다', T.isActive());
-        T.stop();
-        const w2 = makeWorld('index2'); w2.load('client/js/onboarding/tutorial_core.js');
-        const T2 = w2.window.SeagnalTutorial; T2.add([{ id: 'a', full: true, render() {} }]);
-        for (let i = 0; i < 10; i++) { w2.tapTab(); w2.tick(600); }      // 10번에 5.4초
-        check('5초를 넘겨 10번 — 안 열린다', !T2.isActive());
-        for (let i = 0; i < 20; i++) { w2.tapElse(); }
-        check('다른 탭은 세지 않는다', !T2.isActive());
+        for (let i = 0; i < 12; i++) { w.tapTab(); w.tick(100); }
+        check('「해양종합정보」 탭을 5초 안에 12번 눌러도 안 열린다', !T.isActive());
+        for (let i = 0; i < 20; i++) { w.tapElse(); }
+        check('다른 곳을 눌러도 안 열린다', !T.isActive());
         const w3 = makeWorld('index1'); w3.load('client/js/onboarding/tutorial_core.js');
         check('index2 가 아니면 튜토리얼 자체가 없다', w3.window.SeagnalTutorial === undefined);
     }
@@ -133,11 +126,27 @@ const settle = () => new Promise(r => setImmediate(r));
         check('이어서 갈 곳 = 묶음의 첫 단계(t0)', got && got.to === 't0', got);
         check('「지난번엔 여기까지」 글에 묶음·순번·제목', got && got.text === '조석 즐겨찾기 3/3 — 스위치 켜기', got);
         U.skip(); await settle();
-        check('건너뛰기 → 마침 화면', U.current() === 'done');
+        check('묶음 밖(이어서 화면)에서 건너뛰기 → 마침 화면', U.current() === 'done');
         U.next(); await settle();
         check('마지막에서 다음 → 닫히고 「끝까지 함」으로 남는다', !U.isActive() && U.saved().done === true);
         U.start(); await settle();
         check('끝까지 마친 뒤에는 이어서 묻지 않는다', U.current() === 'welcome');
+        // [건너뛰기]는 묶음 단위(사용자 2026-12-13 「묶음단위로 하는게 좋겠어.」) — 다음 묶음의 첫 단계로
+        const w5 = makeWorld('index2'); w5.load('client/js/onboarding/tutorial_core.js');
+        const K = w5.window.SeagnalTutorial, f = (id, g, o) => Object.assign({ id, group: g, full: true, render() {} }, o || {});
+        K.add([f('welcome'), f('z0', 'zone'), f('z1', 'zone'), f('t0', 'tide'), f('t1', 'tide'), f('w0', 'wx', { noResume: true }), f('w1', 'wx'), f('w2', 'wx'), f('done'), f('ask')]);
+        K.start({ fresh: true }); await settle(); K.goto('z1'); await settle(); K.skip(); await settle();
+        check('관심해역에서 건너뛰기 → 조석 첫 단계', K.current() === 't0', K.current());
+        K.goto('t1'); await settle(); K.skip(); await settle();
+        check('조석에서 건너뛰기 → 해양기상정보 첫 단계(이어서 못 하는 단계는 넘김)', K.current() === 'w1', K.current());
+        K.skip(); await settle();
+        check('해양기상정보에서 건너뛰기 → 마침', K.current() === 'done', K.current());
+        K.goto('welcome'); await settle(); K.skip(); await settle();
+        check('묶음 밖(환영)에서 건너뛰기 → 마침', K.current() === 'done', K.current());
+        K.skip(); await settle();
+        check('마침에서 건너뛰기 → 닫힘', !K.isActive());
+        K.start({ fresh: true, only: 'zone' }); await settle(); K.goto('z0'); await settle(); K.skip(); await settle();
+        check('관심해역만 하는 길에서 건너뛰기 → 닫힘(다른 묶음으로 안 감)', !K.isActive());
         U.stop();
     }
 
@@ -245,9 +254,10 @@ const settle = () => new Promise(r => setImmediate(r));
             at('tutorial_core') < at('tutorial_zone') && at('tutorial_zone') < at('tutorial_steps') && at('tutorial_core') > 0);
         const core = read('client/js/onboarding/tutorial_core.js');
         // 2026-12-12: 설정 창의 [튜토리얼 다시하기]·[지도에서 고르기] 두 단추가 더해졌다 — 셋 다 사용자가 눌러야 열린다(클릭 처리기 안)
-        const bind = core.slice(core.indexOf('function _bindSecretTap'));
-        check('엔진은 스스로 열지 않는다 — 엔진 안에서 여는 곳은 숨은 진입 + 설정 창 단추, 모두 클릭 처리기 안(저절로 열기는 tutorial_zone.js 한 곳)',
-            (core.match(/api\.start\(/g) || []).length === 2 && (bind.match(/api\.start\(/g) || []).length === 2 && bind.indexOf("addEventListener('click'") > 0);
+        const bind = core.slice(core.indexOf('function _bindSettingsBtns'));
+        check('엔진은 스스로 열지 않는다 — 엔진 안에서 여는 곳은 설정 창 단추 하나, 클릭 처리기 안(저절로 열기는 tutorial_zone.js 한 곳) · 숨은 진입 코드 없음',
+            (core.match(/api\.start\(/g) || []).length === 1 && (bind.match(/api\.start\(/g) || []).length === 1 && bind.indexOf("addEventListener('click'") > 0 &&
+            !/TAP_NEED|ocean-map-section/.test(core.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '')));
         check('설정 창에 두 단추가 있다', /id="settings-tutorial-btn"/.test(html) && /id="settings-zone-map-btn"/.test(html));
     }
 
@@ -281,6 +291,10 @@ const settle = () => new Promise(r => setImmediate(r));
         check('다른 안내 창·첫 화면이 떠 있으면 기다린다', /getElementById\('splash-screen'\) \|\| !!\(window\.PopupStack && !window\.PopupStack\.isEmpty\(\)\)/.test(zone));
         check('첫 실행 판정은 스위치·설치 앱·처음 온 사람·진행 기록 없음을 모두 본다',
             /return FIRST_RUN_ON && !!\(cap && cap\.isNativePlatform && cap\.isNativePlatform\(\)\) && !isReturning\(\) && !T\.saved\(\)\.step;/.test(zone));
+        check('「알림 없이」를 고르면 다시 묻지 않기 표시를 남긴다 — [허용하지 않고 닫기]·[알림 없이 계속하기] 두 곳',
+            /a === 'go'\) \{ pushNoAsk\(\); pushLeave\(ctx\); \}/.test(zone) && /a === 'no'\) \{ pushNoAsk\(\);/.test(zone) && /localStorage\.setItem\('seagnal_push_no_ask_v1', '1'\)/.test(zone));
+        check('앱은 그 표시가 있으면 안내 창도 시스템 허용 창도 띄우지 않는다(묻기 전 상태일 때)',
+            /if \(permStatus\.receive === 'prompt' && localStorage\.getItem\('seagnal_push_no_ask_v1'\)\) \{[^}]*console\.log[^}]*\} else if \(permStatus\.receive === 'prompt'\) \{/.test(cap));
         const hold = cap.indexOf('holdPushAsk()'), popup = cap.indexOf('showCustomPopup', cap.indexOf('if (!hasAskedBefore) {'));
         check('앱 첫 실행 안내 창보다 앞에서 미룰지 본다', hold > cap.indexOf('if (!hasAskedBefore) {') && hold < popup, { hold, popup });
         const perm = cap.slice(cap.indexOf('window.SeagnalPushPerm = {'), cap.indexOf('window.SeagnalPushPerm = {') + 1500);

@@ -15,7 +15,8 @@
  *  - 사용하는 파일 : core/backbutton.js(window.PopupStack — 뒤로가기로 닫기), core/app_init.js(FontSizeManager — 글자 크기는
  *                    rem 으로 따라간다)
  *  - 서버 API      : 없음
- *  - 마크업        : index2.html 하단 탭 .tab-btn[data-target="ocean-map-section"](숨은 진입 — 5초 안 10번)
+ *  - 마크업        : index2.html 설정 창 #settings-tutorial-btn [튜토리얼 다시하기] · #settings-zone-map-btn [지도에서 고르기]
+ *                    (하단 탭 10번 숨은 진입은 2026-12-13 사용자 「숨은 진입(탭 10번)을 지울지 - 지우자.」로 지웠다)
  *  - 나를 쓰는 곳  : onboarding/tutorial_zone.js · tutorial_steps.js 가 window.SeagnalTutorial.add() 로 단계를 넣는다
  * [로드 순서] ocean-map/menu/ocean_menu.js · onboarding/zone_setup.js 다음 · tutorial_zone.js · tutorial_steps.js 이전 — 순서 변경 금지
  * ============================================================================
@@ -25,7 +26,8 @@
     if (window.__SEAGNAL_PAGE !== 'index2') return;
 
     var LS_KEY = 'seagnal_tutorial_v1';          // { step:'단계 id', done:true|false, at:시각 }
-    var TAP_NEED = 10, TAP_WINDOW_MS = 5000;     // 숨은 진입: 5초 안에 10번
+    // 묶음 순서 — 말풍선 위 진행 막대와 [건너뛰기](다음 묶음으로)가 같이 쓴다
+    var _GROUPS = [['zone', '1 관심해역'], ['tide', '2 조석 즐겨찾기'], ['wx', '3 해양기상정보']];
     var Z = 2147483000;                           // 앱의 어떤 창보다 위
 
     var _steps = [];        // 전체 단계(순서대로)
@@ -248,7 +250,7 @@
     function _renderBubble(step) {
         var b = _els.bubble;
         b.className = 'sgt-bubble' + (step.compact ? ' sgt-compact' : '');
-        var groups = [['zone', '1 관심해역'], ['tide', '2 조석 즐겨찾기'], ['wx', '3 해양기상정보']];
+        var groups = _GROUPS;
         var gi = -1; groups.forEach(function (g, i) { if (g[0] === step.group) gi = i; });
         var html = '';
         if (!step.compact && gi >= 0) {
@@ -359,7 +361,7 @@
         /**
          * 튜토리얼을 연다. 하던 것이 있으면 「이어서 할까요」부터 보여 준다.
          * @param {Object} [opts] - { fresh:true } 면 묻지 않고 처음부터
-         * [연계] ← 숨은 진입(_bindSecretTap) · 콘솔 window.SeagnalTutorial.start()
+         * [연계] ← 설정 창 단추(_bindSettingsBtns) · tutorial_zone.js 저절로 열기 · 콘솔 window.SeagnalTutorial.start()
          */
         start: function (opts) {
             if (_root || !_steps.length) return;
@@ -428,8 +430,23 @@
         },
         /** id 로 단계를 찾아 간다. 예: goto('tide-tab')  [연계] ← 단계가 직접(갈림길) */
         goto: function (id) { var n = api.indexOf(id); if (n >= 0) _go(n); },
-        /** [건너뛰기] — 마침 화면으로 간다.  [연계] ← 말풍선 */
-        skip: function () { var n = api.indexOf('done'); if (n >= 0 && n !== _idx) _go(n); else api.stop(); },
+        /**
+         * [건너뛰기] — 지금 묶음만 넘기고 다음 묶음의 첫 단계로 간다(관심해역 → 조석 즐겨찾기 → 해양기상정보 → 마침).
+         * 예: 조석 즐겨찾기 3/11 에서 누르면 → 해양기상정보 첫 단계(wx-menu) · 해양기상정보에서 → 마침(done) · 묶음 밖(환영 등)에서 → 마침
+         * [연계] ← 말풍선 / 묶음 순서는 _GROUPS(말풍선 위 진행 막대와 같은 표)
+         * [왜] 사용자 2026-12-13 「말풍선 [건너뛰기]를 묶음 단위로 바꿀지 - 묶음단위로 하는게 좋겠어.」 — 전에는 어디서 눌러도 마침으로 갔다.
+         *   묶음만 하는 길(only)에서는 그 묶음이 전부라 닫는다.
+         */
+        skip: function () {
+            var g = _idx >= 0 ? _steps[_idx].group : null, gi = -1, n = -1;
+            if (g && _data.only) { api.stop(); return; }
+            _GROUPS.forEach(function (x, i) { if (x[0] === g) gi = i; });
+            if (gi >= 0) for (var k = gi + 1; k < _GROUPS.length && n < 0; k++) {
+                for (var i = 0; i < _steps.length; i++) { if (_steps[i].group === _GROUPS[k][0] && !_steps[i].noResume) { n = i; break; } }
+            }
+            if (n < 0) n = api.indexOf('done');
+            if (n >= 0 && n !== _idx) _go(n); else api.stop();
+        },
         /** 단계 id → 번호. 없으면 -1  [연계] ← start · goto */
         indexOf: function (id) { for (var i = 0; i < _steps.length; i++) if (_steps[i].id === id) return i; return -1; },
         /** 지금 열려 있는가  [연계] ← 시험 · 다른 파일 */
@@ -453,32 +470,24 @@
     window.SeagnalTutorial = api;
 
     // ------------------------------------------------------------------
-    // [숨은 진입] 하단 「해양종합정보」 탭을 5초 안에 10번 — 시험 기간에만 쓰는 문
+    // [설정 창 단추] [튜토리얼 다시하기] · [지도에서 고르기] — 사용자가 눌러야 열린다
     // ------------------------------------------------------------------
 
     /**
-     * 탭 버튼이 눌린 시각을 모아 두었다가, 최근 5초 안에 10번이 차면 튜토리얼을 연다.
-     * 문서(document)에 걸어 두므로 탭 버튼이 다시 그려져도 계속 듣는다.
-     * [연계] → api.start · index2.html .tab-btn[data-target="ocean-map-section"]
+     * 설정 창의 두 단추를 듣는다 — 설정 창을 닫고 튜토리얼을 연다(지도에서 고르기는 관심해역 묶음만).
+     * 문서(document)에 걸어 두므로 설정 창이 다시 그려져도 계속 듣는다.
+     * [연계] → api.start · index2.html #settings-tutorial-btn · #settings-zone-map-btn
+     * [지운 것] 하단 「해양종합정보」 탭 5초 안 10번 숨은 진입 — 시험 기간용 문이었다. 사용자 2026-12-13 「지우자.」
      */
-    function _bindSecretTap() {
-        var taps = [];
+    function _bindSettingsBtns() {
         document.addEventListener('click', function (e) {
             if (_root) return;
             // 설정 창의 두 단추(index2.html #settings-tutorial-btn · #settings-zone-map-btn) — 설정 창을 닫고 연다
             var sb = e.target && e.target.closest ? e.target.closest('#settings-tutorial-btn, #settings-zone-map-btn') : null;
-            if (sb) {
-                if (typeof window.closeSettingsModal === 'function') window.closeSettingsModal();
-                api.start(sb.id === 'settings-zone-map-btn' ? { fresh: true, only: 'zone' } : { fresh: true });
-                return;
-            }
-            var btn = e.target && e.target.closest ? e.target.closest('.tab-btn[data-target="ocean-map-section"]') : null;
-            if (!btn) return;
-            var now = Date.now();
-            taps.push(now);
-            while (taps.length && now - taps[0] > TAP_WINDOW_MS) taps.shift();
-            if (taps.length >= TAP_NEED) { taps = []; api.start(); }
+            if (!sb) return;
+            if (typeof window.closeSettingsModal === 'function') window.closeSettingsModal();
+            api.start(sb.id === 'settings-zone-map-btn' ? { fresh: true, only: 'zone' } : { fresh: true });
         }, true);
     }
-    _bindSecretTap();
+    _bindSettingsBtns();
 })();

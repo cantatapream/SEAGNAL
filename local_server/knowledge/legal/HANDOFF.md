@@ -1548,6 +1548,10 @@ reach_eval 20→**18** · xref 0. **기준선은 하나도 건드리지 않았�
 ## 작업 로그 (append-only · 최신이 위)
 > 형식: `### [YYYY-MM-DD HH:MM KST] 🟢착수 / ✅완료 — 제목` + 무엇을·어떻게·진행률·다음.
 
+### [2026-12-13 13:11 KST] ✅완료 — 튜토리얼 — 사용자 결정 넷 반영(다시 묻지 않기·숨은 진입 삭제·건너뛰기 묶음 단위·PC 권유 안 함)
+①[허용하지 않고 닫기]·[알림 없이 계속하기] → seagnal_push_no_ask_v1 표시, capacitor-plugins.js 가 표시 있으면 안내·시스템 창 안 띄움 ②tutorial_core.js 탭 10번 숨은 진입 삭제(_bindSettingsBtns) ③말풍선 [건너뛰기] → 다음 묶음 첫 단계(_GROUPS) ④PC 앱 권유: 이미 안드로이드만이라 변경 없음. 버전 capacitor-plugins·tutorial_core·tutorial_zone → Tutorial_20261214, test_inapp_update_flow 허용 목록 추가. 확인: test_tutorial 89/0, test_inapp_update_flow 103/0, test_silent_catch 22/0, test_no_nariya_name 13/0, test_back_trap_after_splash 9/0, check_order 통과, 화면 흉내(k1·q1·p1) 오류 0. 설치 앱 다음 실행 동작은 기기 확인 전. 로컬 verify_all 전체 안 돌림. 병합은 사용자 지시 대기. 설계 §17.
+
+
 ### [2026-12-12 17:26 KST] ✅완료 — 아이폰 전용 닫기 단추·끌어내려 닫기 (①~⑨ B안) — 구현·검토 2회 완료, 운영 반영 전
 브랜치 ccr-485c01ac-1hn9j8 (a2f6ecfe 구현 · 01457169 1차 검토 반영 · 이번 커밋 2차 검토 반영). 새 파일 client/js/shared/ui/ios_ui.js · client/css/ios_ui.css · local_server/scripts/test_ios_ui.js(38 PASS) · 설계 client/js/shared/ui/ios_ui.design.md. verify_all 18회차 exit 0(스위트 230, 실패 스위트 0 — 1·2차 검토 반영 전에 시작, 반영 뒤 test_ios_ui·check_order·test_silent_catch 만 재실행). 2차 검토에서 나온 것: 태풍 행동요령 머리줄 sticky 를 relative 로 덮던 것 → 고침. 남은 사용자 결정: 설정 창을 끌어 닫기에서 뺄지(저장 안 한 변경이 확인 없이 되돌아감 — × 와 같은 동작). 미확인: 실제 아이폰·아이패드 사파리 동작 전부, env(safe-area-inset-top) 실제 값, 윈디·위험예측 시트 모양. 다음: 사용자 지시가 있으면 PR·병합 → 운영 읽기 확인 → 사용자가 실기기 확인. 튜토리얼 세션(ccr-4efd2255-xo7hmd)에 머리줄 단추 크기 변화·#om-menu-btn 숨김 알리기 미완.
 
