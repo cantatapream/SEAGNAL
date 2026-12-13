@@ -5736,7 +5736,7 @@
     <script src="js/forecast/alerts/alert_history.js?v=Icon_20261209"></script>
     <script src="js/forecast/alerts/render_coastal.js"></script>
     <script src="js/forecast/alerts/marine.js?v=Icon_20261209"></script>
-    <script src="js/settings/settings.js?v=WebSub_20261212"></script>
+    <script src="js/settings/settings.js?v=NoCard_20261214"></script>
     <script src="js/location-alert/location_alert_core.js"></script>
     <script src="js/location-alert/location_alert_background.js"></script>
     <script src="js/location-alert/location_alert_runtime.js"></script>
@@ -5872,7 +5872,7 @@
     <script src="js/engagement/survey_user.js?v=Tutorial_20261214b"></script>
     <script src="js/settings/zone_guide.js?v=Icon_20261209"></script>
     <!-- 웹 푸시 관리자 시험(설정 창 카드 + 직접 발송 탭의 시험 기기 목록) — admin.js 다음 · alert_push.js 이전 -->
-    <script src="js/push/web_push.js?v=GateOnly_20261214b"></script>
+    <script src="js/push/web_push.js?v=NoCard_20261214"></script>
     <script src="js/push/web_push_general.js?v=WebSub2_20261213"></script>
     <script src="js/push/push_open.js?v=PushOpenRv_20261214"></script><!-- 푸시 알림을 누르면 그 화면을 다시 불러오기 없이 연다(아이폰 sw.js·안드로이드 앱 공용) -->
     <script src="js/push/alert_push.js?v=PushPlat_20261214b"></script>
@@ -6637,8 +6637,6 @@
 
                 <!-- 1. 관심 해역 설정 탭 -->
                 <div id="tab-zones" class="settings-tab-content active">
-                    <!-- 웹 푸시 구독 카드(관리자 시험) — 앱이 아닌 브라우저 + 관리자 열쇠가 유효할 때만 js/push/web_push.js initSettingsCard 가 채우고 보인다 -->
-                    <div id="web-push-test-card" hidden></div>
                     <!-- 「홈 화면에 추가」 안내(아이폰·아이패드 사파리 탭 · 서버 공개 스위치가 켜져 있을 때만) — js/push/web_push_general.js renderGuide 가 채운다 -->
                     <div id="web-push-guide-card" hidden></div>
                     <div id="interest-area-card"

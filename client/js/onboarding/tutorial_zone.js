@@ -365,7 +365,7 @@
      * @param {string} ua - navigator.userAgent @param {boolean} standalone - 홈 화면 아이콘으로 열었나 @param {boolean} native - 앱(Capacitor) 안인가
      * @param {number} [touch] - navigator.maxTouchPoints(안 주면 지금 기기 값 — 아이패드 판별용, iosDevice)
      * @returns {boolean}
-     * [연계] ← a2hsWanted · 시험(test_tutorial.js)  / 판별식은 push/web_push.js isIos·isStandalone·isNative 와 같다(그쪽은 isStandalone 을 밖에 내놓지 않는다)
+     * [연계] ← a2hsWanted · 시험(test_tutorial.js)  / 판별식은 2026-12-14 까지 push/web_push.js(관리자 시험 카드 — 뺐다)에 있던 isIos·isStandalone·isNative 와 같다
      * [왜 이 범위] 사용자 「아이폰 사파리 웹으로 접속한 사람이면(홈화면 x)」. 안드로이드 웹은 앱으로 받게 한다(사용자 결정 2026-12-11).
      *   아이폰의 다른 브라우저·앱 안 브라우저는 홈 화면 추가가 되는지 확인하지 못해 뺐다. iOS 16.4 미만은 추가해도 웹 푸시가 안 된다(애플 공개 조건).
      */

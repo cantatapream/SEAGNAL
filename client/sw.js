@@ -49,7 +49,6 @@
  *   - 해시 목록: local_server/scripts/build_sw_manifest.js (Dockerfile 이 bump_cache_version.js 다음에 돌린다)
  *   - 시험: local_server/scripts/test_sw_cache_keep.js (실제 브라우저)
  *   - 푸시 발송: routes/push.js + push_sender.js
- *   - 웹 푸시 관리자 시험(2026-12-06): 시험 푸시의 번호(ackId)를 POST /api/web-push-test/ack 로 알린다 — local_server/services/web_push_test.js · 화면 js/push/web_push.js
  *
  * [초보자를 위한 안내]
  * "서비스 워커(Service Worker)" 는 웹 페이지와 네트워크 사이에 위치하는
@@ -363,16 +362,8 @@ self.addEventListener('push', (event) => {
             renotify: true // tag가 같아도 다시 진동/알림
         };
 
-        // [웹 푸시 관리자 시험 2026-12-06] 시험 푸시에는 서버가 번호(ackId)를 실어 보낸다 — 알림을 띄우면서 그 번호를 서버에 알려
-        //   관리자 표에 「받음」이 찍히게 한다(local_server/services/web_push_test.js ack). 실제 특보 푸시에는 번호가 없어 아무것도 보내지 않는다.
-        //   알리는 데 실패해도 알림은 뜬다.
-        const acked = payload.ackId
-            ? fetch('/api/web-push-test/ack', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ackId: payload.ackId }) })
-                .catch((e) => console.warn('[SW] 시험 푸시 받음 알림 실패:', e && e.message))
-            : Promise.resolve();
-        event.waitUntil(
-            Promise.all([self.registration.showNotification(title, options), acked])
-        );
+        // [2026-12-14] 여기서 시험 푸시의 번호(ackId)를 서버에 알리던 것은 관리자 시험 카드와 함께 뺐다(받는 창구 /api/web-push-test/ack 도 없다).
+        event.waitUntil(self.registration.showNotification(title, options));
     } catch (e) {
         console.error('Push parse error:', e);
     }

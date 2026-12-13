@@ -39,6 +39,8 @@ const DEAD_CODES = new Set([
 ]);
 const RECENT_MS = 30 * 24 * 60 * 60 * 1000;   // "최근 30일 접속" 기준
 const BATCH_SIZE = 100;                        // 발송 경로와 같은 묶음 크기
+const MAX_ENDPOINT = 2048;                     // 웹 구독 주소 길이 한도 — 없으면: 로그인 없는 창구(/api/subscribe)로 끝없이 긴 글자를 명단 파일에 써넣을 수 있다
+const MAX_KEY = 512;                           // 웹 구독 열쇠 길이 한도 — 까닭은 위와 같다
 
 let _running = false;   // 점검이 겹쳐 돌지 않게 (관리자 버튼 + 자동 점검)
 
@@ -210,13 +212,38 @@ function removeDead(deadIds, opts) {
 }
 
 /**
+ * 브라우저가 준 구독 정보를 확인한다.
+ * 예: validateSubscription({endpoint:'https://fcm.googleapis.com/fcm/send/abc', keys:{p256dh:'B…', auth:'x…'}}) → {ok:true, subscription:{…}}
+ *     validateSubscription({endpoint:'http://내부주소'}) → {ok:false, error:'…'}
+ * @param {object} sub - PushSubscription.toJSON() 꼴
+ * @returns {{ok:boolean, error?:string, subscription?:{endpoint:string, keys:{p256dh:string, auth:string}}}}
+ * [연계] ← checkSubscribeBody — 서버가 이 주소로 요청을 보내게 되므로 https 주소와 열쇠 둘이 다 있을 때만 받는다
+ *   (2026-12-14 까지 services/web_push_test.js 에 있었다 — 관리자 시험 명단을 빼면서 쓰는 곳인 여기로 옮겼다. 내용은 그대로)
+ */
+function validateSubscription(sub) {
+    const s = sub || {};
+    const endpoint = typeof s.endpoint === 'string' ? s.endpoint.trim() : '';
+    if (!endpoint) return { ok: false, error: '구독 주소(endpoint)가 없습니다.' };
+    if (endpoint.length > MAX_ENDPOINT) return { ok: false, error: '구독 주소(endpoint)가 너무 깁니다.' };
+    let u;
+    try { u = new URL(endpoint); } catch (_) { return { ok: false, error: '구독 주소(endpoint)가 주소 꼴이 아닙니다.' }; }
+    if (u.protocol !== 'https:') return { ok: false, error: '구독 주소(endpoint)는 https 여야 합니다.' };
+    const k = s.keys || {};
+    const p256dh = typeof k.p256dh === 'string' ? k.p256dh : '';
+    const auth = typeof k.auth === 'string' ? k.auth : '';
+    if (!p256dh || !auth) return { ok: false, error: '구독 열쇠(keys.p256dh·keys.auth)가 없습니다.' };
+    if (p256dh.length > MAX_KEY || auth.length > MAX_KEY) return { ok: false, error: '구독 열쇠가 너무 깁니다.' };
+    return { ok: true, subscription: { endpoint, keys: { p256dh, auth } } };
+}
+
+/**
  * 구독 요청(POST /api/subscribe 의 몸통)을 받기 전에 확인한다.
  * 예: checkSubscribeBody({token:'abc'}) → {ok:true, type:'fcm'}
  *     checkSubscribeBody({subscription:{endpoint:'https://…', keys:{p256dh:'…', auth:'…'}}}) → {ok:true, type:'web', subscription:{endpoint, keys}}
  *     checkSubscribeBody({token:'abc', subscription:{…}}) → {ok:false, error:'…'}
  * @param {object} body - 요청 몸통
  * @returns {{ok:boolean, error?:string, type?:'fcm'|'web', subscription?:{endpoint:string, keys:{p256dh:string, auth:string}}}}
- * [연계] ← routes/push.js POST /api/subscribe · 웹 구독 검사는 web_push_test.validateSubscription 을 그대로 쓴다(시험 명단과 같은 기준).
+ * [연계] ← routes/push.js POST /api/subscribe · 웹 구독 검사는 바로 위 validateSubscription 이 한다.
  *   왜: 이 창구는 로그인 없이 열려 있고, 서버는 저장된 주소로 요청을 보낸다. 검사 없이 받으면 ①서버가 엉뚱한 주소로 요청을 보내게 되고
  *       ②열쇠 없는 줄은 보낼 수도 지울 수도 없이 영영 남고 ③토큰과 구독이 함께 오면 한 줄에 둘이 섞여 중복 확인이 어긋난다.
  */
@@ -233,7 +260,7 @@ function checkSubscribeBody(body) {
         return { ok: true, type: 'fcm' };
     }
     if (!b.subscription) return { ok: false, error: '유효하지 않은 구독 정보 (WebPush or FCM required)' };
-    const v = require('./web_push_test').validateSubscription(b.subscription);
+    const v = validateSubscription(b.subscription);
     if (!v.ok) return { ok: false, error: v.error };
     return { ok: true, type: 'web', subscription: v.subscription };
 }
@@ -361,4 +388,4 @@ async function runAudit(opts) {
     return result;
 }
 
-module.exports = { subId, platformOf, isOn, isOsBlocked, isReceiving, readSubs, countSubscribers, subscribeEventType, recordSubscriberEvent, removeDead, checkSubscribeBody, isApplePushEndpoint, removeWebSub, getStatus, runAudit, DEAD_CODES };
+module.exports = { subId, platformOf, isOn, isOsBlocked, isReceiving, readSubs, countSubscribers, subscribeEventType, recordSubscriberEvent, removeDead, validateSubscription, checkSubscribeBody, isApplePushEndpoint, removeWebSub, getStatus, runAudit, DEAD_CODES };
