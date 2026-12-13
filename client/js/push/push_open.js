@@ -116,6 +116,10 @@
             else if (popup === 'ai_chat') {
                 var oa = fn(['NariyaChat', 'openFromUrl']);
                 if (oa && setSearch(u)) {
+                    // 관리자 센터가 열려 있으면 먼저 닫는다 — 관리자 센터(z-index 10000)가 챗봇(1000)보다 위라 그대로 두면 챗봇이 그 뒤에 열려 안 보인다.
+                    //   닫기는 관리자 센터의 × 단추를 대신 누른다(admin.js 가 닫을 때 하는 정리를 그대로 탄다). 사용자 2026-12-13 「1번 수정 진행」.
+                    var d = root.document, ax = d && d.querySelector && d.querySelector('#unified-admin-modal .unified-admin-close');
+                    if (ax) { try { ax.click(); } catch (e) { log('관리자 센터 닫기 실패 — 채팅은 연다', e); } }
                     var swt = fn(['switchMainTab']);
                     if (swt) { try { swt('weather-alert-section'); } catch (e) { log('특보 탭으로 옮기기 실패 — 채팅은 연다', e); } }
                     oa(); return true;
