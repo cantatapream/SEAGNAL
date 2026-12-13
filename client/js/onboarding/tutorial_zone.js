@@ -338,11 +338,13 @@
     }
 
     /**
-     * 「홈 화면에 추가」 안내를 켤지 — **지금은 꺼 둔다.**
-     * 일반 사용자용 웹 푸시 구독이 아직 안 열렸다(관리자 시험만). 지금 켜면 사용자가 홈 화면에 추가해도 구독할 곳이 없다.
-     * 웹 푸시 2단계(일반 구독 열기)와 **같은 배포에서** true 로 바꾼다(인계 2026-12-12, tutorial.design.md §11).
+     * 「홈 화면에 추가」 안내를 켤지 — **켰다(2026-12-13).**
+     * 일반 사용자용 웹 푸시 구독을 여는 배포와 같은 배포에서 켠다(인계 2026-12-12, tutorial.design.md §11·§20).
+     *   사용자 2026-12-13 「아이폰도 이제 푸시알림 정상 작동하게 공개하자.」
+     * ⚠서버 「웹 구독 받기」 스위치(services/web_subscribe_gate.js)를 끄면 이 안내는 그대로 나오는데 홈 화면 앱에서 구독할 곳이 없어진다 —
+     *   그 스위치를 다시 끌 일이 생기면 이 값도 false 로 같이 내린다.
      */
-    var A2HS_ON = false;
+    var A2HS_ON = true;
 
     /**
      * 아이폰·아이패드인가 — 웹 푸시 쪽과 **같은 판정 한 곳**을 쓴다(window.SeagnalWebPush.isIosDevice, js/push/web_push_general.js).
@@ -478,14 +480,68 @@
      * 모양: { platform:'android'|'ios', state():Promise<글자>, request():Promise<글자>, openSettings?:함수 }
      *   state — 지금 허용 상태(시스템 창을 띄우지 않는다) / request — 시스템 허용 창을 띄우고, 허용되면 구독까지 건다
      * 설치 앱: capacitor-plugins.js 가 window.SeagnalPushPerm 으로 내놓는다.
-     * 아이폰 홈 화면 아이콘: 웹 푸시 쪽이 SeagnalTutorial.iosPush 에 같은 모양으로 꽂는다 — **아직 없다**(일반 웹 구독이 열릴 때 생긴다). 없으면 아이폰에는 안 나온다.
+     * 아이폰·아이패드 홈 화면 아이콘: webPushPerm() — 설정 창 「푸시 알림 받기」와 같은 함수(js/push/web_push_general.js)를 부른다.
+     *   (종전 계획은 웹 푸시 쪽이 SeagnalTutorial.iosPush 에 꽂는 것이었다 — 그쪽 파일을 건드리지 않으려고 이쪽에서 그 함수들을 불러 만든다. 2026-12-13)
      * [연계] ← push-why·push-on·push-denied·push-skip · T.beforeClose
      */
     function pushPerm() {
         if (T._push.adapter) return T._push.adapter;                 // 시험용
         var cap = window.Capacitor;
         if (cap && cap.isNativePlatform && cap.isNativePlatform()) return window.SeagnalPushPerm || null;
-        return T.iosPush || null;
+        return webPushPerm();
+    }
+
+    /**
+     * 아이폰·아이패드 홈 화면 앱의 알림 손잡이(pushPerm 과 같은 모양). 홈 화면 앱이 아니면(사파리 탭·안드로이드 웹·PC) null — 알림 화면이 안 나온다.
+     * 모두 window.SeagnalWebPush(js/push/web_push_general.js)의 공개 함수만 부른다 — 설정 창과 판정·구독이 갈리지 않게.
+     *   state — 서버가 구독을 받지 않으면(「웹 구독 받기」 꺼짐 · 관리자·이미 구독한 기기 아님 = 설정 창에 「푸시 알림」 탭이 없는 기기) null.
+     *           알림 권한이 'denied' → 'denied' / 권한 'granted' 이고 서버 명단에 넣은 표시(MARK_KEY)가 있으면 → 'granted' / 그 밖 → 'prompt'.
+     *           (권한만 있고 표시가 없으면 — 지난번 서버 등록이 끊긴 기기 — 'prompt': 물으면 창 없이 곧바로 등록까지 마친다)
+     *           (표시가 있는데 「푸시 알림 받기」를 꺼 둔 기기는 'granted' — 설치 앱처럼 그 선택을 튜토리얼이 되돌리지 않는다)
+     *   request — enable()(권한 묻기 → 구독 → 서버 명단). ★누른 그 자리에서 기다림 없이 불러야 한다 — pushAsk 가 그렇게 부른다.
+     *           허용·등록 끝 → 'granted' / 허용 안 함 → 'denied' / 답 없음 → 'prompt' / 허용했는데 등록 실패 → Error(userMessage: 까닭)
+     *   selfTestTarget — 이 기기 구독 주소 {endpoint}(서버 routes/push_self_test.js 가 명단과 대조). again 이면 설정을 서버에 한 번 더 보낸 뒤(resend).
+     *   openSettings 는 없다 — 웹에서 아이폰 설정 앱을 여는 길을 확인하지 못했다(「휴대폰 설정 열기」 단추가 안 나온다).
+     * 예: 홈 화면 앱 + 스위치 켜짐 + 처음 → state() → 'prompt' · request() → 아이폰 허용 창 → [허용] → 'granted'
+     * @returns {Object|null}
+     * [연계] ← pushPerm / → SeagnalWebPush.active·supported·fetchStatus·visible·enable·resend·MARK_KEY · navigator.serviceWorker(구독 주소)
+     * [왜] 사용자 2026-12-13 「아이폰도 이제 푸시알림 정상 작동하게 공개하자.」 — 사파리에서 홈 화면 추가를 권한 뒤(A2HS_ON),
+     *   홈 화면 앱의 튜토리얼이 ② 특보 알림을 묻지 않으면 알림을 켜는 길이 설정 창뿐이다.
+     */
+    function webPushPerm() {
+        var W = window.SeagnalWebPush;
+        if (!W || typeof W.active !== 'function' || !W.active()) return null;
+        return {
+            platform: 'ios',
+            state: function () {
+                if (!W.supported()) return Promise.resolve(null);                 // iOS 16.4 미만 등 — 웹 푸시 자체가 없다
+                // 화면을 열 때 읽어 둔 값(syncOnOpen)이 아직 없거나 닫힘이면 한 번 더 읽는다(튜토리얼이 그보다 먼저 이 화면에 올 수 있다)
+                return Promise.resolve(W.visible() || W.fetchStatus()).then(function () {
+                    if (!W.visible()) return null;
+                    var perm = window.Notification && window.Notification.permission;
+                    if (perm === 'denied') return 'denied';
+                    var mark = false;
+                    try { mark = localStorage.getItem(W.MARK_KEY) === '1'; } catch (e) { mark = false; }
+                    return (perm === 'granted' && mark) ? 'granted' : 'prompt';
+                });
+            },
+            request: function () {
+                return W.enable().then(function (r) {
+                    if (r && r.ok) return 'granted';
+                    if (r && r.reason === 'denied') return 'denied';
+                    if (r && r.reason === 'dismissed') return 'prompt';
+                    var e = new Error((r && r.message) || '알림을 켜지 못했어요.');
+                    e.userMessage = e.message; e.reason = r && r.reason;
+                    throw e;
+                });
+            },
+            selfTestTarget: function (again) {
+                return Promise.resolve(again ? W.resend() : null).then(function () {
+                    return navigator.serviceWorker.getRegistration();
+                }).then(function (reg) { return reg ? reg.pushManager.getSubscription() : null; })
+                    .then(function (sub) { return sub && sub.endpoint ? { endpoint: sub.endpoint } : null; });
+            }
+        };
     }
 
     /**
@@ -574,17 +630,25 @@
      * 알림 화면에서 [알림 허용하러 가기]를 눌렀을 때 — 시스템 허용 창을 띄우고, 답에 따라 다음 화면으로 간다.
      * 허용 → push-on / 허용 안 함 → push-denied / 창을 그냥 닫음·오류 → 하던 길(조석 또는 닫기)
      * @param {Object} ctx @param {HTMLElement} btn - 누른 단추(두 번 누르지 못하게 잠근다)
-     * [연계] ← push-why · push-skip / → pushPerm().request (앱: capacitor-plugins.js SeagnalPushPerm.request — 허용되면 등록까지 한다)
+     * [연계] ← push-why · push-skip · push-denied / → pushPerm().request (앱: capacitor-plugins.js SeagnalPushPerm.request — 허용되면 등록까지 한다 ·
+     *        아이폰 홈 화면 앱: webPushPerm().request → SeagnalWebPush.enable)
      */
     function pushAsk(ctx, btn) {
-        var p = pushPerm(), from = T.current();
+        var p = pushPerm(), from = T.current(), fail = null;
         if (!p) { pushLeave(ctx); return; }
         if (btn) btn.disabled = true;
         ctx.data.pushAsked = true;                       // 이번 튜토리얼에서 한 번 물었다 — 닫을 때 다시 붙잡지 않는다
-        Promise.resolve().then(function () { return p.request(); }).then(pushNorm, function (e) { console.warn('[튜토리얼] 알림 허용 요청 실패', e); return null; })
+        // ★request 는 누른 그 자리에서 기다림 없이 부른다 — 아이폰은 사용자가 누른 동작 안에서만 권한 창을 띄운다(2026-12-13 아이폰 공개).
+        //   종전에는 한 박자 뒤(Promise.then)에 불렀다 — 그래도 창이 뜨는지는 확인하지 못해 확실한 쪽으로 바꿨다. 던진 오류는 실패로 받는다.
+        var asked;
+        try { asked = p.request(); } catch (e0) { asked = Promise.reject(e0); }
+        Promise.resolve(asked).then(pushNorm, function (e) { console.warn('[튜토리얼] 알림 허용 요청 실패', e); fail = e; return null; })
             .then(function (st) {
                 if (!T.isActive() || T.current() !== from) return;      // 창이 떠 있는 사이 튜토리얼이 닫혔거나 다른 화면으로 갔다
                 if (st === 'granted') { ctx.data.pushResult = 'granted'; ctx.goto('push-on'); return; }
+                // 허용은 했는데 등록이 안 됐다(아이폰 홈 화면 앱 — 인터넷 끊김 등): 까닭을 단추 위에 보이고 그 자리에 남는다. 다시 누르면 창 없이 등록만 다시 한다.
+                //   없으면: [허용]을 눌렀는데 아무 말 없이 다음 단계로 넘어가, 알림이 켜진 줄 안다.
+                if (!st && fail && fail.userMessage && btn) { pushFailNote(btn, fail.userMessage); btn.disabled = false; return; }
                 if (!st) { pushLeave(ctx); return; }                    // 요청이 실패했거나 값을 못 읽음 — 붙잡지 않는다
                 // 허용이 아니면 모두 「알림이 꺼져 있어요」로. 안드로이드는 처음 한 번 거절하면 'denied' 가 아니라
                 //   'prompt-with-rationale'(한 번 더 물을 수 있음)을 준다 — 그때는 [다시 허용 창 열기]를 보여 준다(pushReask).
@@ -593,6 +657,23 @@
                 if (from === 'push-denied') { if (ctx.data.pushDeniedRoot) pushDeniedDraw(ctx.data.pushDeniedRoot, ctx); }
                 else ctx.goto('push-denied');
             });
+    }
+
+    /**
+     * 알림 단추 바로 위에 실패 까닭 한 줄을 보인다(이미 있으면 글만 바꾼다).
+     * 예: pushFailNote(단추, '서버에 등록하지 못했습니다. 다시 눌러 주세요.')
+     * @param {HTMLElement} btn - 누른 단추  @param {string} text - 보일 글(글자 그대로 넣는다 — HTML 아님)
+     * [연계] ← pushAsk(아이폰 홈 화면 앱에서 허용 뒤 등록 실패 — webPushPerm().request 의 userMessage)
+     */
+    function pushFailNote(btn, text) {
+        var prev = btn.previousElementSibling, el = (prev && prev.className === 'sgt-push-fail') ? prev : null;
+        if (!el) {
+            el = document.createElement('div');
+            el.className = 'sgt-push-fail';
+            el.style.cssText = 'font-size:.8rem;line-height:1.5;color:#fde68a;white-space:pre-line';
+            btn.parentNode.insertBefore(el, btn);
+        }
+        el.textContent = text;
     }
 
     /**
@@ -652,7 +733,7 @@
 
     /**
      * 이 기기가 테스트 알림을 받아 볼 수 있나 — 알림 손잡이가 「내 주소」(selfTestTarget)를 알려 줄 수 있어야 한다.
-     * 설치 앱: capacitor-plugins.js SeagnalPushPerm.selfTestTarget → {token}. 아이폰 홈 화면 앱: 웹 푸시 쪽이 꽂을 손잡이에 {endpoint} — 아직 없다.
+     * 설치 앱: capacitor-plugins.js SeagnalPushPerm.selfTestTarget → {token}. 아이폰 홈 화면 앱: webPushPerm().selfTestTarget → {endpoint}.
      * @returns {boolean}  없으면 R1~R4 를 건너뛰고 P3 에서 바로 조석으로 간다.
      * [연계] ← push-on
      */
@@ -1181,7 +1262,11 @@
                 var back = function () {
                     if (document.visibilityState !== 'visible') return;
                     pushState().then(function (st) {
-                        if (st !== 'granted' || !T.isActive() || T.current() !== 'push-denied') return;
+                        if (!T.isActive() || T.current() !== 'push-denied') return;
+                        // 아이폰 홈 화면 앱은 설정에서 허용하고 돌아오면 'prompt'(권한은 있는데 서버 등록 전 — webPushPerm) — 저절로 등록하지 않고
+                        //   [다시 허용 창 열기]를 보인다. 누르면 창 없이 등록만 한다(누른 동작 안에서 불러야 확실하다 — pushAsk).
+                        if (st === 'prompt' && !ctx.data.pushReask) { ctx.data.pushReask = true; pushDeniedDraw(root, ctx); return; }
+                        if (st !== 'granted') return;
                         return Promise.resolve().then(function () { return pushPerm().request(); }).then(function () {
                             if (T.isActive() && T.current() === 'push-denied') { ctx.data.pushResult = 'granted'; ctx.goto('push-on'); }
                         });

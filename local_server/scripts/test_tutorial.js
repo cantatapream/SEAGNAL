@@ -9,6 +9,7 @@
  *  [4] 관심해역 저장 손잡이 — 앱이 모르는 구역 이름만 넘어오면 아무것도 바꾸지 않는다(모든 구역이 꺼지는 사고 방지)
  *  [5] 정보 창 예시 값 — 예시 중에는 서버에 묻는 줄보다 앞에서 돌아간다 · 페이지 로드 순서
  *  [6] 알림 허용 흐름 — 닫기 전 붙잡기 · 첫 실행 스위치 꺼짐 · 관심해역 저장 뒤 알림 대상
+ *  [8] 아이폰·아이패드 홈 화면 앱 — 웹 푸시 손잡이(webPushPerm): 서버 스위치·권한·등록 표시에 따른 ② 유무, 누른 자리에서 묻기, 등록 실패 문구, 테스트 알림 주소
  *  [7] ② 특보 알림 · 테스트 알림 · 전에 골라 둔 관심해역 — 가짜 앱(알림 손잡이·관심해역 설정·서버)을 꽂고 단추를 눌러 단계 이동·서버 요청·다시 해 보기를 본다(설계 §19)
  * 시각에 기대지 않는다 — 시계는 시험이 직접 돌린다(clock).
  * 실제 화면에서의 통과 여부(지도·메뉴·정보 창)는 이 시험이 보지 않는다 — 설계 문서 §7 의 화면 시험 기록을 본다.
@@ -163,7 +164,7 @@ const settle = () => new Promise(r => setImmediate(r));
         // 「홈 화면에 추가」 안내(아이폰 사파리) — 일반 웹 푸시 구독이 열리기 전에는 꺼져 있어야 한다
         const H = T._a2hs, IP = v => 'Mozilla/5.0 (iPhone; CPU iPhone OS ' + v + ' like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) ';
         const SAF = IP('17_4') + 'Version/17.4 Mobile/15E148 Safari/604.1';
-        check('홈 화면 안내 — 지금은 꺼져 있다(웹 푸시 일반 구독과 같은 배포에서 켠다)', H && H.on === false);
+        check('홈 화면 안내 — 켜져 있다(아이폰 웹 푸시 공개, 사용자 2026-12-13 「아이폰도 이제 푸시알림 정상 작동하게 공개하자.」)', H && H.on === true);
         check('홈 화면 안내 대상: 아이폰 사파리(홈 화면 아이콘 아님)', H.should(SAF, false, false) === true);
         check('홈 화면 안내 제외: 이미 홈 화면 아이콘 · 앱 안', H.should(SAF, true, false) === false && H.should(SAF, false, true) === false);
         check('홈 화면 안내 제외: 안드로이드 · PC', H.should('Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/125 Mobile Safari/537.36', false, false) === false &&
@@ -648,6 +649,160 @@ const settle = () => new Promise(r => setImmediate(r));
         check('지도 칠하기: 전에 골라 둔 구역은 지금 단계 것처럼(잠금 표시 없이)', /mine = st === o\.stage \|\| \(st === OLD && o\.stage >= 0\)/.test(zsrc));
         check('찾기에서 고르면 전에 골라 둔 구역으로 새로 채운다 · 이어 하기로 지도에 바로 들어와도 한 번 채운다',
             /var choose = function \(p\) \{ _picked = oldPicks\(\); _pickInit = true;/.test(zsrc) && /if \(!_pickInit\) \{ _picked = oldPicks\(\); _pickInit = true; \}/.test(zsrc));
+    }
+
+    console.log('[8] 아이폰·아이패드 홈 화면 앱 — 웹 푸시 손잡이(설계 §20 · 사용자 2026-12-13 「아이폰도 이제 푸시알림 정상 작동하게 공개하자.」)');
+    {
+        const settleN = async (n) => { for (let i = 0; i < (n || 12); i++) await settle(); };
+        const EP = 'https://web.push.apple.com/EP1';
+        /** 아이폰 홈 화면 앱 한 대 — window.SeagnalWebPush(설정 창과 같은 함수)·알림 권한·서비스워커 구독을 가짜로 꽂는다. 시험용 손잡이(T._push.adapter)는 꽂지 않는다. */
+        const mkIos = (o) => {
+            const w = makeWorld('index2');
+            const wp = { open: o.open !== false, known: false, fetched: 0, enabled: 0, resent: 0, replies: (o.enable || [{ ok: true }]).slice() };
+            w.ctx.navigator = {
+                userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4 Mobile/15E148 Safari/604.1',
+                webdriver: false, standalone: true, maxTouchPoints: 5,
+                serviceWorker: { getRegistration: () => Promise.resolve({ pushManager: { getSubscription: () => Promise.resolve(o.noSub ? null : { endpoint: EP }) } }) }
+            };
+            w.window.Notification = { permission: o.perm || 'default' };
+            if (o.mark) w.store.web_push_subscribed_v1 = '1';
+            w.window.SeagnalWebPush = {
+                MARK_KEY: 'web_push_subscribed_v1', isIosDevice: () => true,
+                active: () => o.active !== false, supported: () => o.supported !== false,
+                visible: () => o.active !== false && ((wp.known && wp.open) || w.store.web_push_subscribed_v1 === '1'),   // 설정 창과 같은 판정의 흉내
+                fetchStatus: () => { wp.fetched++; wp.known = true; return Promise.resolve(wp.open); },
+                enable: () => {
+                    wp.enabled++;
+                    const r = wp.replies.length > 1 ? wp.replies.shift() : wp.replies[0];
+                    if (r.ok) { w.store.web_push_subscribed_v1 = '1'; w.window.Notification.permission = 'granted'; }
+                    if (r.reason === 'denied') w.window.Notification.permission = 'denied';
+                    return Promise.resolve(r);
+                },
+                resend: () => { wp.resent++; return Promise.resolve('sent'); }
+            };
+            const docL = {};
+            w.ctx.document.addEventListener = (t, fn) => { (docL[t] = docL[t] || []).push(fn); };
+            w.ctx.document.removeEventListener = (t, fn) => { docL[t] = (docL[t] || []).filter(f => f !== fn); };
+            w.ctx.document.visibilityState = 'visible';
+            w.ctx.setTimeout = fn => { setImmediate(fn); return 0; };
+            const zs = { target: 'interest', sets: [] };
+            w.window.ZoneSetupApi = {
+                pushTarget: () => zs.target, pushOn: () => true, currentZones: () => [], allZones: () => ['a', 'b'],
+                setPushInterest: () => { zs.target = 'interest'; zs.sets.push('interest'); }, setPushAll: () => { zs.target = 'all'; zs.sets.push('all'); }, saveZones: () => true
+            };
+            const net = { calls: [], replies: (o.replies || []).slice() };
+            w.ctx.fetch = (url, opt) => {
+                net.calls.push({ url, body: opt && opt.body });
+                const r = net.replies.length ? net.replies.shift() : { status: 200, body: { success: true } };
+                return Promise.resolve({ status: r.status, ok: r.status === 200, json: () => Promise.resolve(r.body) });
+            };
+            w.load('client/js/onboarding/tutorial_core.js');
+            const T = w.window.SeagnalTutorial;
+            const seen = { root: null }, add = T.add;
+            T.add = arr => { arr.forEach(st => { const r = st.render; st.render = function (root, c) { seen.root = root; seen.ctx = c; return r.apply(this, arguments); }; }); return add(arr); };
+            w.load('client/js/onboarding/tutorial_zone.js');
+            T.add([{ id: 'tide-tab', group: 'tide', full: true, render() {} }, { id: 'wx-menu', group: 'wx', full: true, render() {} }, { id: 'done', full: true, render() {} }]);
+            // 누른 단추 — 실패 문구를 단추 바로 위에 넣을 수 있게 부모를 단다
+            const btn = { disabled: false, previousElementSibling: null, notes: [] };
+            btn.parentNode = { insertBefore: (el, ref) => { btn.notes.push(el); btn.previousElementSibling = el; } };
+            const click = a => seen.root.onclick({ target: Object.assign(btn, { getAttribute: k => (k === 'data-a' ? a : null), closest: () => ({ getAttribute: () => a }) }) });
+            const visible = () => (docL.visibilitychange || []).forEach(f => f());
+            return { w, T, wp, zs, net, seen, btn, click, visible, html: () => seen.root.innerHTML };
+        };
+        const toPush = async (a) => { a.T.start({ fresh: true }); await settleN(); a.T.goto('zone-done'); await settleN(); };
+
+        let a = mkIos({ active: false });
+        await toPush(a);
+        check('홈 화면 앱이 아니면(사파리 탭 등) 알림 손잡이 없음 → ② 없이 「다음: 조석 확인」 · 서버도 안 묻는다', /다음: 조석 확인/.test(a.html()) && a.wp.fetched === 0, a.wp);
+        a.T.stop(false, true);
+
+        a = mkIos({ open: false });
+        await toPush(a);
+        check('서버 「웹 구독 받기」가 꺼져 있으면(관리자·이미 구독한 기기 아님) ② 없음 — 스위치를 한 번 읽어 보고', /다음: 조석 확인/.test(a.html()) && a.wp.fetched >= 1 && a.wp.enabled === 0, a.wp);
+        a.T.stop(false, true);
+
+        a = mkIos({ supported: false });
+        await toPush(a);
+        check('웹 푸시가 없는 판(iOS 16.4 미만 등)이면 ② 없음', /다음: 조석 확인/.test(a.html()));
+        a.T.stop(false, true);
+
+        a = mkIos({ perm: 'granted', mark: true });
+        await toPush(a);
+        check('이미 구독한 기기(권한 허용 + 등록 표시) → ② 없음 · 스위치를 다시 읽지 않는다', /다음: 조석 확인/.test(a.html()) && a.wp.fetched === 0, a.wp);
+        a.T.stop(false, true);
+
+        a = mkIos({ perm: 'granted' });
+        await toPush(a);
+        check('권한은 있는데 등록 표시가 없는 기기(지난번 등록이 끊김) → ② 를 보인다', /다음: 특보 알림 받기/.test(a.html()));
+        a.T.stop(false, true);
+
+        // 처음 — 끝까지
+        a = mkIos({});
+        await toPush(a);
+        check('처음 온 홈 화면 앱(스위치 켜짐) → 「다음: 특보 알림 받기」', /다음: 특보 알림 받기/.test(a.html()));
+        a.click('go'); await settleN();
+        check('② 시작에 「테스트 알림 받아 보기」가 있다(이 기기 주소를 알 수 있다)', a.T.current() === 'push-start' && /테스트 알림 받아 보기/.test(a.html()), a.T.current());
+        a.click('go'); await settleN();
+        check('허용 안내는 아이폰 허용 창 그림', a.T.current() === 'push-why' && /‘SEA:GNAL’에서 알림을 보내고자 합니다/.test(a.html()));
+        a.click('ask');
+        check('★[알림 허용하러 가기]를 누른 그 자리에서(기다림 없이) 구독 함수를 부른다 — 아이폰은 누른 동작 안에서만 창이 뜬다', a.wp.enabled === 1, a.wp);
+        await settleN();
+        check('허용·등록 끝 → 「알림이 켜졌어요」', a.T.current() === 'push-on', a.T.current());
+        a.click('go'); await settleN(); a.click('send'); await settleN();
+        const c0 = a.net.calls.find(c => c.url === '/api/push/self-test') || {};
+        check('테스트 알림은 이 기기 구독 주소(endpoint) 하나만 보낸다', c0.body === JSON.stringify({ endpoint: EP }) && a.T.current() === 'push-test-sent', a.net.calls);
+        a.T.stop(false, true);
+
+        // 테스트 알림 — 서버가 「아직 등록 안 됨」이면 설정을 한 번 더 보낸 뒤 다시
+        a = mkIos({ replies: [{ status: 404, body: { code: 'not_registered' } }] });
+        await toPush(a); a.click('go'); await settleN(); a.click('go'); await settleN(); a.click('ask'); await settleN(); a.click('go'); await settleN();
+        a.click('send'); await settleN(20);
+        check('테스트 알림 「아직 등록 안 됨」 → 설정을 서버에 한 번 더 보내고(resend) 다시 → 보냈어요', a.wp.resent === 1 && a.T.current() === 'push-test-sent' &&
+            a.net.calls.filter(c => c.url === '/api/push/self-test').length === 2, { resent: a.wp.resent, cur: a.T.current() });
+        a.T.stop(false, true);
+
+        // 허용했는데 서버 등록이 안 됨 — 까닭을 보이고 그 자리에 남는다 → 다시 누르면 된다
+        a = mkIos({ enable: [{ ok: false, reason: 'server', message: '서버에 등록하지 못했습니다. 다시 눌러 주세요.' }, { ok: true }] });
+        await toPush(a); a.click('go'); await settleN(); a.click('go'); await settleN();
+        a.click('ask'); await settleN();
+        check('허용 뒤 등록 실패 → 허용 안내 그대로 · 단추 위에 까닭 · 단추 다시 누를 수 있음', a.T.current() === 'push-why' && a.btn.notes.length === 1 &&
+            a.btn.notes[0].textContent === '서버에 등록하지 못했습니다. 다시 눌러 주세요.' && a.btn.disabled === false, { cur: a.T.current(), notes: a.btn.notes.length, dis: a.btn.disabled });
+        a.click('ask'); await settleN();
+        check('다시 누르면 → 등록 → 「알림이 켜졌어요」(까닭 줄은 하나 그대로 — 늘지 않는다)', a.T.current() === 'push-on' && a.wp.enabled === 2 && a.btn.notes.length === 1, a.T.current());
+        a.T.stop(false, true);
+
+        // 허용 안 함 → 꺼져 있어요(아이폰 길) → 설정에서 허용하고 돌아옴 → 단추를 보이고, 누르면 등록
+        a = mkIos({ enable: [{ ok: false, reason: 'denied', message: 'x' }, { ok: true }] });
+        await toPush(a); a.click('go'); await settleN(); a.click('go'); await settleN();
+        a.click('ask'); await settleN();
+        check('[허용 안 함] → 「알림이 꺼져 있어요」 · 아이폰 설정 길 · 「휴대폰 설정 열기」 단추 없음(웹에서 여는 길 확인 못 함)',
+            a.T.current() === 'push-denied' && /아이폰 설정 › 알림/.test(a.html()) && !/휴대폰 설정 열기/.test(a.html()) && !/다시 허용 창 열기/.test(a.html()), a.T.current());
+        a.visible(); await settleN();
+        check('설정을 안 바꾸고 돌아오면 그대로', a.T.current() === 'push-denied' && !/다시 허용 창 열기/.test(a.html()) && a.wp.enabled === 1);
+        a.w.window.Notification.permission = 'granted';
+        a.visible(); await settleN();
+        check('설정에서 허용하고 돌아오면 → 저절로 등록하지 않고 [다시 허용 창 열기]를 보인다', a.T.current() === 'push-denied' && /다시 허용 창 열기/.test(a.html()) && a.wp.enabled === 1, a.wp);
+        a.click('ask'); await settleN();
+        check('그 단추 → 등록 → 「알림이 켜졌어요」', a.T.current() === 'push-on' && a.wp.enabled === 2, a.T.current());
+        a.T.stop(false, true);
+
+        // 이미 거절해 둔 기기 / 창에 답하지 않음
+        a = mkIos({ perm: 'denied' });
+        await toPush(a);
+        check('이미 거절해 둔 기기 → 「다음: 특보 알림 받기」(꺼져 있어요로 안내)', /다음: 특보 알림 받기/.test(a.html()));
+        a.click('go'); await settleN();
+        check('→ ② 시작이 곧바로 「알림이 꺼져 있어요」로', a.T.current() === 'push-denied', a.T.current());
+        a.T.stop(false, true);
+        a = mkIos({ enable: [{ ok: false, reason: 'dismissed', message: 'x' }] });
+        await toPush(a); a.click('go'); await settleN(); a.click('go'); await settleN(); a.click('ask'); await settleN();
+        check('창에 답하지 않음 → 「알림이 꺼져 있어요」 + [다시 허용 창 열기]', a.T.current() === 'push-denied' && /다시 허용 창 열기/.test(a.html()), a.T.current());
+        a.T.stop(false, true);
+
+        // 설정 창과 같은 함수만 부른다(웹 푸시 파일을 고치지 않는다)
+        const zone = read('client/js/onboarding/tutorial_zone.js');
+        const wpp = zone.slice(zone.indexOf('function webPushPerm('), zone.indexOf('function pushState('));
+        check('아이폰 손잡이는 SeagnalWebPush 의 공개 함수만 쓴다', /W\.enable\(\)/.test(wpp) && /W\.resend\(\)/.test(wpp) && /W\.fetchStatus\(\)/.test(wpp) && /W\.visible\(\)/.test(wpp) && !/fetch\('/.test(wpp));
+        check('종전 계획의 SeagnalTutorial.iosPush 는 더 읽지 않는다', !/T\.iosPush/.test(zone));
     }
 
     console.log(`\n${pass} PASS / ${fail} FAIL`);
