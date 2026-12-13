@@ -317,8 +317,11 @@ const settle = () => new Promise(r => setImmediate(r));
         check('「모든 해역」은 추천하지 않는다고 말한다', /모든 해역 알림 받기/.test(zone) && /추천하지 않아요/.test(zone));
         check('알림 대상 손잡이 둘', /setPushInterest: _setPushInterest/.test(zs) && /setPushAll: function \(\) \{ _setPushTarget\('all'\); \}/.test(zs));
         const zd = zone.slice(zone.indexOf("id: 'zone-done'"), zone.indexOf("id: 'ios-ask'"));
-        check('관심해역 저장 화면(T17)에는 알림 대상 상자가 없고 알림 대상도 바꾸지 않는다(사용자 2026-12-13 「안보여주는게 좋겠어.」)',
-            zd.length > 100 && !/targetBoxHtml|targetAuto|targetFlip|setPush/.test(zd));
+        // 2026-12-14 바꿈: 종전 「안보여주는게 좋겠어.」(상자 없음) → 이미 알림을 받는 기기에는 「관심해역만 / 모든 해역」을 묻는다(설계 §22)
+        check('관심해역 저장 화면(T17)은 알림 대상을 몰래 바꾸지 않는다 — 묻기만 하고 바꾸는 것은 단추(targetPick)',
+            zd.length > 100 && !/targetBoxHtml|targetAuto|targetFlip|setPush/.test(zd) && /\(ask \? targetAskHtml\(\) : ''\)/.test(zd) &&
+            /var ask = !!\(names\.length && !ctx\.data\.pushNeed && A && A\.pushOn && A\.pushOn\(\)\);/.test(zd) &&
+            /else if \(a === 'tgt-int' \|\| a === 'tgt-all'\) targetPick\(root, a === 'tgt-all'\);/.test(zd));
         check('알림 대상 상자는 ② 의 「알림이 켜졌어요」(P3)에만', (zone.match(/targetBoxHtml\(\)/g) || []).length === 3 &&
             /if \(ask\) targetAuto\(ctx\);/.test(zone.slice(zone.indexOf("id: 'push-on'"), zone.indexOf("id: 'push-denied'"))));
     }
@@ -335,7 +338,7 @@ const settle = () => new Promise(r => setImmediate(r));
             w.ctx.setTimeout = fn => { if (o.holdTimers) timers.push(fn); else setImmediate(fn); return 0; };   // 다시 해 보기(2초)를 기다리지 않는다(holdTimers 면 시험이 직접 돌린다)
             const zs = { target: o.target || 'all', cur: o.cur || [], all: o.all || ['a', 'b', 'c', 'd', 'e'], sets: [] };
             w.window.ZoneSetupApi = {
-                pushTarget: () => zs.target, pushOn: () => true, currentZones: () => zs.cur.slice(), allZones: () => zs.all.slice(),
+                pushTarget: () => zs.target, pushOn: () => !o.pushOff, currentZones: () => zs.cur.slice(), allZones: () => zs.all.slice(),
                 setPushInterest: () => { zs.target = 'interest'; zs.sets.push('interest'); }, setPushAll: () => { zs.target = 'all'; zs.sets.push('all'); },
                 saveZones: () => true
             };
@@ -423,6 +426,46 @@ const settle = () => new Promise(r => setImmediate(r));
         a.click('go'); await settleN(); a.click('ask'); await settleN();
         check('허용 뒤 켜졌어요에서 알림 대상을 「관심 해역」으로 맞추고 상자를 보인다', a.T.current() === 'push-on' && a.zs.target === 'interest' && /sgt-tgt/.test(a.html()) && /관심해역 특보만 알림을 받도록/.test(a.html()), a.zs);
         a.T.stop(false, true);
+
+        // 이미 알림을 받는 기기가 관심해역을 다시 저장 — T17 에서 「관심해역만 / 모든 해역」을 묻는다(사용자 2026-12-14, 설계 §22)
+        {
+            // only = 설정 창 [지도에서 고르기]로 연 것(start({only:'zone'}) 가 넣는 값 — 그 길의 첫 화면은 이 가짜 화면에서 못 그려 값만 넣는다)
+            const toDone = async (o, zones, only) => {
+                const b = mkApp(o); b.T.start({ fresh: true }); await settleN();
+                b.T.goto('zone-done'); await settleN(); b.seen.ctx.data.savedZones = zones; if (only) b.seen.ctx.data.only = 'zone';
+                b.T.goto('zone-done'); await settleN(); return b;
+            };
+            a = await toDone({ st: 'granted', target: 'all' }, ['a']);
+            check('(§22) 이미 허용 · 모든 해역 · 1곳 저장 → 묻는 상자 · 지금 「모든 해역」에 ✓ · 몰래 안 바꿈',
+                /sgt-tgt-ask/.test(a.html()) && /지금은 <b[^>]*>모든 해역<\/b>/.test(a.html()) && /✓ 모든 해역/.test(a.html()) && !/✓ 관심해역만/.test(a.html()) && a.zs.sets.length === 0 && a.zs.target === 'all', a.zs);
+            check('(§22) 상자가 보일 때 [다음]은 조석 확인(② 없음) · 바꾸는 곳 안내에 「푸시 알림」', /다음: 조석 확인/.test(a.html()) && /앱 설정 › 관심해역 · 푸시 알림/.test(a.html()));
+            a.click('tgt-int'); await settleN();
+            // 상자 다시 그리기(✓ 옮김)는 이 가짜 화면이 querySelector 를 못 해 여기서 못 본다 — 실제 브라우저(Playwright)로 따로 봤다(설계 §22.2)
+            check('(§22) [관심해역만] → 관심 해역으로 저장 · 화면 그대로', a.zs.target === 'interest' && a.zs.sets.join() === 'interest' && a.T.current() === 'zone-done', a.zs);
+            a.click('tgt-all'); await settleN();
+            check('(§22) [모든 해역] → 모든 해역으로 다시', a.zs.target === 'all' && a.zs.sets.join() === 'interest,all', a.zs);
+            a.click('tgt-all'); await settleN();
+            check('(§22) 이미 그쪽이어도 저장한다(사용자가 정했다는 표시가 남게)', a.zs.target === 'all' && a.zs.sets.length === 3, a.zs);
+            a.click('go'); await settleN();
+            check('(§22) [다음] → 조석(③), 알림 대상은 고른 그대로', a.T.current() === 'tide-tab' && a.zs.target === 'all', a.T.current());
+            a.T.stop(false, true);
+            a = await toDone({ st: 'granted', target: 'interest' }, ['a', 'b']);
+            check('(§22) 이미 허용 · 관심 해역 → 묻는 상자 · 「관심해역만」에 ✓ · 안 바꿈', /sgt-tgt-ask/.test(a.html()) && /✓ 관심해역만/.test(a.html()) && a.zs.sets.length === 0);
+            a.T.stop(false, true);
+            a = await toDone({ st: 'granted', target: 'all' }, []);
+            check('(§22) 관심해역을 안 바꿨으면(그대로 두었어요) 묻지 않는다', /관심해역은 그대로 두었어요/.test(a.html()) && !/sgt-tgt-ask/.test(a.html()));
+            a.T.stop(false, true);
+            a = await toDone({ st: 'granted', target: 'all', pushOff: true }, ['a']);
+            check('(§22) 알림을 안 받는 기기(알림 끔 · 브라우저)에는 묻지 않는다', /관심해역 1곳을 저장했어요/.test(a.html()) && !/sgt-tgt-ask/.test(a.html()) && !/푸시 알림<\/span>/.test(a.html()));
+            a.T.stop(false, true);
+            a = await toDone({ st: 'denied', target: 'all' }, ['a']);
+            check('(§22) 알림을 물을 기기(거절 상태 — ② 로 간다)에는 여기서 묻지 않는다', !/sgt-tgt-ask/.test(a.html()) && /다음: 특보 알림 받기/.test(a.html()));
+            a.T.stop(false, true);
+            a = await toDone({ st: 'granted', target: 'all' }, ['a'], true);
+            check('(§22) 설정 창 [지도에서 고르기](only)로 와도 묻는다', /sgt-tgt-ask/.test(a.html()) && /data-a="go">완료/.test(a.html()));
+            a.click('tgt-int'); await settleN(); a.click('go'); await settleN();
+            check('(§22) only 길: [관심해역만] → [완료]로 닫힘', a.zs.target === 'interest' && !a.T.isActive(), a.zs);
+        }
 
         // 거절 → 꺼져 있어요 · 다시 묻기
         a = mkApp({ st: 'prompt', req: 'denied' });

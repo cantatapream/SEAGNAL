@@ -617,6 +617,42 @@
     }
 
     /**
+     * 관심해역 저장 화면(T17)의 알림 대상 물음 — 이미 알림을 받는 기기가 관심해역을 다시 정했을 때 「관심해역만 / 모든 해역」을 고르게 한다.
+     *   지금 고른 쪽에 ✓ 를 단다. 고르지 않고 넘어가면 알림 대상은 그대로다(몰래 바꾸지 않는다).
+     * 예: 모든 해역을 받던 사람이 [튜토리얼 다시하기]로 제주 1곳을 저장 → 「지금은 모든 해역의 특보 알림을 받고 있어요」 + [관심해역만 (추천)] [✓ 모든 해역]
+     * @returns {string} HTML
+     * [연계] ← zone-done 의 render · targetPick / 마크업: #sgt-tgt-ask, data-a="tgt-int" | "tgt-all"
+     * [왜] 사용자 원문(2026-12-14): 「아이폰에서 튜토리얼 다시하기로 일부해역에 대해서만 관심해역 지정했는데 설정들어가보니 이렇게 모든해역받기로
+     *      되어있는데 다시 관심해역을 설정하는경우 다시한번 관심해역만 받을건지 모든해역 받을건지 물어보는 절차가필요할것같은데? 확인해봐」 ·
+     *      「안드로이드도 마찬가지야」 — 종전(2026-12-13 「안보여주는게 좋겠어.」)에는 이미 허용한 기기에 아무것도 묻지 않았다(설계 §22).
+     */
+    function targetAskHtml() {
+        var all = window.ZoneSetupApi.pushTarget() === 'all';
+        var on = 'background:rgba(255,255,255,.14);border:1px solid #e2e8f0;color:#fff;font-weight:700';
+        var off = 'background:transparent;border:1px solid #475569;color:#94a3b8;font-weight:400';
+        return '<div id="sgt-tgt-ask" style="background:rgba(248,113,113,.1);border:1px solid rgba(248,113,113,.35);border-radius:12px;padding:12px">' +
+            '<div style="font-weight:700;color:#fff">특보 알림은 어느 바다 것을 받을까요?</div>' +
+            '<div style="font-size:.8rem;color:#cbd5e1;margin:4px 0 8px">지금은 <b style="color:#fff">' + (all ? '모든 해역' : '관심해역') + '</b>의 특보 알림을 받고 있어요. ' +
+            '<b style="color:#fca5a5">모든 해역은 특보 알림이 매우 많아져 추천하지 않아요.</b></div>' +
+            '<div style="display:flex;gap:8px">' +
+            '<button class="sgt-big" data-a="tgt-int" style="flex:1;padding:10px 0;font-size:.85rem;' + (all ? off : on) + '">' + (all ? '' : '✓ ') + '관심해역만 (추천)</button>' +
+            '<button class="sgt-big" data-a="tgt-all" style="flex:1;padding:10px 0;font-size:.85rem;' + (all ? on : off) + '">' + (all ? '✓ ' : '') + '모든 해역</button>' +
+            '</div></div>';
+    }
+
+    /**
+     * 알림 대상 물음의 단추 — 고른 쪽으로 저장하고 상자를 다시 그린다. 이미 그쪽이어도 저장한다(「사용자가 정했다」 표시가 남아 한 번 맞춤이 뒤에 되돌리지 않는다).
+     * @param {HTMLElement} root - 화면 뿌리   @param {boolean} toAll - true 면 모든 해역
+     * [연계] ← zone-done 의 단추(data-a="tgt-int" | "tgt-all") / → ZoneSetupApi.setPushAll · setPushInterest(zone_setup.js _setPushTarget — push_interest_migrated_v1 표시)
+     */
+    function targetPick(root, toAll) {
+        var A = window.ZoneSetupApi;
+        if (toAll) A.setPushAll(); else A.setPushInterest();
+        var box = root.querySelector('#sgt-tgt-ask');
+        if (box) box.outerHTML = targetAskHtml();
+    }
+
+    /**
      * 「곧 이런 창이 나옵니다」 그림 — 기기에 맞는 시스템 허용 창 모양([허용]에 노란 테두리). 진짜 창이 아니라 예시 그림이다.
      * @param {string} platform - 'ios' 면 아이폰 모양, 그 밖은 안드로이드 모양
      * [연계] ← push-why · push-skip / 시안 ⑥ P1 · ⑦ Q1
@@ -1058,15 +1094,19 @@
             render: function (root, ctx) {
                 var names = ctx.data.savedZones || [];
                 var only = ctx.data.only === 'zone';      // 설정 창의 [지도에서 고르기]로 들어왔다 — 여기서 끝낸다
-                // 알림 대상 상자는 여기서 보이지 않는다 — 알림을 물을 기기는 ② 의 P3(push-on)에서 보고, 이미 허용한 기기는 앱 설정 › 푸시 알림에서만 바꾼다.
-                //   이미 허용한 기기의 알림 대상(모든 해역/관심 해역)도 여기서 몰래 바꾸지 않는다.
-                //   사용자 2026-12-13: 「안보여주는게 좋겠어.」(이미 허용한 기기에 상자를 T17 에 보일지 물은 데 대한 답)
+                // 알림 대상 — 알림을 물을 기기(pushNeed)는 ② 의 P3(push-on)에서 본다. 이미 알림을 받는 기기가 관심해역을 방금 저장했으면
+                //   여기서 「관심해역만 / 모든 해역」을 묻는다(targetAskHtml). 고르지 않고 넘어가면 알림 대상은 그대로다(몰래 바꾸지 않는다).
+                //   종전 2026-12-13 「안보여주는게 좋겠어.」 → 2026-12-14 「다시 관심해역을 설정하는경우 다시한번 관심해역만 받을건지
+                //   모든해역 받을건지 물어보는 절차가필요할것같은데?」 · 「안드로이드도 마찬가지야」로 바꿨다(설계 §22).
+                var A = window.ZoneSetupApi;
+                var ask = !!(names.length && !ctx.data.pushNeed && A && A.pushOn && A.pushOn());
                 root.style.overflow = '';
                 root.innerHTML = '<div class="sgt-card"><span style="font-size:.8rem;font-weight:700;color:#93c5fd">관심해역</span>' +
                     '<h1>' + (names.length ? '관심해역 ' + names.length + '곳을 저장했어요' : '관심해역은 그대로 두었어요') + '</h1>' +
                     '<div style="display:flex;flex-wrap:wrap;align-content:flex-start;gap:8px;max-height:8.2rem;overflow-y:auto">' + (names.length ? chipsHtml('color:#fbbf24;background:rgba(251,191,36,.12)') : '') + '</div>' +
                     '<p id="sgt-one-line" style="white-space:nowrap;letter-spacing:-.045em">' + (names.length ? '첫 화면 「관심해역별 특보현황」이 이 구역 위주로 보여요.' : '나중에 앱 설정 › 관심해역에서 정할 수 있어요.') + '</p>' +
-                    '<span style="font-size:.75rem;color:#94a3b8">나중에 바꾸려면 앱 설정 › 관심해역</span>' +
+                    (ask ? targetAskHtml() : '') +
+                    '<span style="font-size:.75rem;color:#94a3b8">나중에 바꾸려면 앱 설정 › 관심해역' + (ask ? ' · 푸시 알림' : '') + '</span>' +
                     '<button class="sgt-big" data-a="go">' + (only ? '완료' : (ctx.data.pushNeed ? '다음: 특보 알림 받기' : '다음: 조석 확인')) + '</button>' +
                     // [다음]만 파란 단추, 그 아래 한 줄에 [건너뛰기](왼쪽)·[이전] — 테두리만 있는 단추(사용자 2026-12-13). 설정 창에서 들어온 길(only)은 남은 단계가 없어 [이전]만.
                     '<div style="display:flex;gap:8px">' + (only ? '' : '<button class="sgt-big ghost" data-a="skip" style="flex:1;padding:10px 0;font-size:.85rem">건너뛰기</button>') +
@@ -1077,6 +1117,7 @@
                     if (a === 'skip') { ctx.data.afterPush = 'wx-menu'; ctx.data.pushFrom = 'zone-done'; ctx.goto('push-start'); }
                     else if (a === 'go') { if (only) ctx.stop(); else { ctx.data.afterPush = 'tide-tab'; ctx.data.pushFrom = 'zone-done'; ctx.goto('push-start'); } }
                     else if (a === 'prev') ctx.goto(ctx.data.place ? 'zone-all' : 'zone-find');
+                    else if (a === 'tgt-int' || a === 'tgt-all') targetPick(root, a === 'tgt-all');
                 };
                 // 한 줄에 안 들어가면(글자 「크게」·좁은 화면) 들어갈 때까지 글자를 조금씩 줄인다
                 var one = root.querySelector('#sgt-one-line'), fs = 0.875;
