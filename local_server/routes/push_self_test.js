@@ -31,7 +31,9 @@ router.post('/api/push/self-test', async (req, res) => {
             limiter,
             getAdmin: () => require('../services/firebase_admin_lazy').getAdmin(),
             sendFcm: push._sendFcmPart,
-            getWebPush: push.getWebPush,
+            // 웹 푸시 열쇠(VAPID)가 없으면 「보낼 수 없음」(503) — push.getWebPush 는 열쇠가 없어도 모듈을 돌려줘,
+            //   그대로 두면 재시도까지 최대 약 30초 기다린 뒤 502 가 난다(검토 2026-12-13)
+            getWebPush: () => ((process.env.VAPID_PUBLIC_KEY && process.env.VAPID_PRIVATE_KEY) ? push.getWebPush() : null),
             sendWeb: push._sendWebPushPart,
             mask: push._maskTok,
         });

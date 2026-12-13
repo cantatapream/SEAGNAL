@@ -118,6 +118,24 @@ function fakes(r) {
     f = fakes(); const dBr = Object.assign(f.deps(), { subsFile: path.join(TMP, 'broken.json') }); o = await S.handle({ token: 'tokA' }, dBr);
     check('명단 파일이 깨져 있으면 500(보내지 않음)', o.status === 500 && f.calls.fcm.length === 0, o);
     check('★명단 파일을 고치지 않는다(읽기만)', fs.readFileSync(cfg.FILES.SUBSCRIPTIONS, 'utf8') === before);
+    // 검토 2026-12-13 뒤 더한 것 — 명단을 다시 읽지 않기 · 같은 기기 칸 · 동시에 여러 번
+    const sp = path.join(TMP, 'swap.json'), spTmp = path.join(TMP, 'swap.tmp');
+    fs.writeFileSync(sp, JSON.stringify(rows));
+    f = fakes(); const dSw = Object.assign(f.deps(), { subsFile: sp });
+    await S.handle({ token: 'tokA' }, dSw);
+    const rf = fs.readFileSync; let reads = 0; fs.readFileSync = function () { reads++; return rf.apply(fs, arguments); };
+    for (let i = 0; i < 3; i++) await S.handle({ token: 'tokZ' + i }, dSw);
+    fs.readFileSync = rf;
+    check('명단 파일이 그대로면 요청마다 다시 읽지 않는다', reads === 0, reads);
+    fs.writeFileSync(spTmp, JSON.stringify(rows.filter(r => r.token !== 'tokA'))); fs.renameSync(spTmp, sp);   // 앱 서버가 쓰는 방식(새 파일로 바꿔 끼우기)
+    o = await S.handle({ token: 'tokA' }, dSw);
+    check('명단 파일이 바뀌면 다시 읽는다(빠진 기기 → 404)', o.status === 404, o);
+    f = fakes(); const l6 = S.makeLimiter();
+    await S.handle({ token: 'tokA' }, f.deps(l6)); await S.handle({ token: '  tokA  ' }, f.deps(l6));
+    check('앞뒤 빈칸만 다른 token 은 같은 기기 칸을 쓴다', l6.size() === 1, l6.size());
+    f = fakes(); const l7 = S.makeLimiter();
+    const par = (await Promise.all([0, 1, 2, 3, 4, 5, 6].map(() => S.handle({ token: 'tokA' }, f.deps(l7))))).map(x => x.status).sort();
+    check('같은 기기에 동시에 일곱 번 → 다섯 통만 나감', JSON.stringify(par) === '[200,200,200,200,200,429,429]' && f.calls.fcm.length === 5, par);
 
     console.log('\n[6] 서버 라우트 — 실제 express 로 띄워 본다');
     const express = require('express');
@@ -137,6 +155,7 @@ function fakes(r) {
     check('횟수 다 참 → 429 · Retry-After 머리말', rr.status === 429 && rr.body.code === 'too_many' && Number(rr.ra) > 0, rr);
     srv.close();
     const serverSrc = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
+    check('웹 푸시 열쇠(VAPID)가 없으면 웹 발송을 시도하지 않는다(503)', /getWebPush: \(\) => \(\(process\.env\.VAPID_PUBLIC_KEY && process\.env\.VAPID_PRIVATE_KEY\) \? push\.getWebPush\(\) : null\)/.test(fs.readFileSync(path.join(__dirname, '..', 'routes', 'push_self_test.js'), 'utf8')));
     check('server.js 에 라우트가 등록돼 있다', /app\.use\(require\('\.\/routes\/push_self_test'\)\)/.test(serverSrc));
     const routeSrc = fs.readFileSync(path.join(__dirname, '..', 'routes', 'push_self_test.js'), 'utf8');
     check('라우트가 명단 파일에 쓰지 않는다(writeFile 없음)', !/writeFile/.test(routeSrc) && !/writeFile/.test(fs.readFileSync(path.join(__dirname, '..', 'services', 'push_self_test.js'), 'utf8')));

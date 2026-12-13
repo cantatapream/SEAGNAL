@@ -142,13 +142,34 @@ function buildWebPayload() {
  * @returns {Promise<{status:number, body:object}>}
  * [연계] ← routes/push_self_test.js
  */
+/**
+ * 구독자 명단을 읽는다 — 파일이 바뀌지 않았으면(수정 시각·크기·파일 번호가 같으면) 지난번에 읽은 것을 그대로 쓴다.
+ * 없으면: 인증 없는 요청마다 명단 전체를 읽고 해석해, 모르는 token 을 쏟아붓는 요청만으로 서버가 멈칫거린다
+ *   (검토 2026-12-13: 2만 줄 명단에서 요청당 약 0.1초 — 이 읽기는 횟수 제한보다 앞이라 제한이 막아 주지 못한다).
+ * 명단을 쓰는 쪽(routes/push.js)은 새 파일을 만들어 바꿔 끼우므로(원자적 쓰기) 바뀌면 파일 번호·시각이 달라진다.
+ * 예: readSubs('/data/subscriptions.json') → [{type:'fcm', token:…}, …] · 파일 없음 → []
+ * @param {string} file @returns {Array|*} 해석한 값(배열이 아닐 수도 있다 — findSubscriber 가 걸러 낸다)
+ * @throws 깨진 JSON — handle 이 500 으로 바꾼다
+ * [연계] ← handle
+ */
+let _subsCache = null;
+function readSubs(file) {
+    if (!fs.existsSync(file)) { _subsCache = null; return []; }
+    const st = fs.statSync(file);
+    const key = file + '|' + st.mtimeMs + '|' + st.size + '|' + st.ino;
+    if (_subsCache && _subsCache.key === key) return _subsCache.subs;
+    const subs = JSON.parse(fs.readFileSync(file, 'utf8'));
+    _subsCache = { key, subs };
+    return subs;
+}
+
 async function handle(body, deps) {
     const v = validate(body);
     if (!v.ok) return { status: 400, body: { success: false, code: v.code, error: v.error } };
 
     let subs = [];
     try {
-        if (fs.existsSync(deps.subsFile)) subs = JSON.parse(fs.readFileSync(deps.subsFile, 'utf8'));
+        subs = readSubs(deps.subsFile);
     } catch (e) {
         console.error('[Push/self-test] 구독자 명단 읽기 실패:', e.message);
         return { status: 500, body: { success: false, code: 'server_error', error: '잠시 뒤에 다시 해 보세요.' } };
@@ -181,4 +202,4 @@ async function handle(body, deps) {
     return { status: 502, body: { success: false, code: 'send_failed', error: '알림을 보내지 못했어요.' } };
 }
 
-module.exports = { validate, findSubscriber, makeLimiter, buildFcmMessage, buildWebPayload, handle, TITLE, BODY, WINDOW_MS, MAX_PER_WINDOW };
+module.exports = { validate, findSubscriber, makeLimiter, readSubs, buildFcmMessage, buildWebPayload, handle, TITLE, BODY, WINDOW_MS, MAX_PER_WINDOW };
