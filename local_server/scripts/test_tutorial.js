@@ -297,7 +297,7 @@ const settle = () => new Promise(r => setImmediate(r));
         check('첫 실행 판정은 스위치·설치 앱·처음 온 사람·진행 기록 없음을 모두 본다',
             /return FIRST_RUN_ON && !!\(cap && cap\.isNativePlatform && cap\.isNativePlatform\(\)\) && !isReturning\(\) && !T\.saved\(\)\.step;/.test(zone));
         check('「알림 없이」를 고르면 다시 묻지 않기 표시를 남긴다 — [허용하지 않고 닫기]·[알림 없이 계속하기] 두 곳',
-            /a === 'go'\) \{ pushNoAsk\(\); pushLeave\(ctx\); \}/.test(zone) && /a === 'no'\) \{ pushNoAsk\(\);/.test(zone) && /localStorage\.setItem\('seagnal_push_no_ask_v1', '1'\)/.test(zone));
+            /a === 'go'\) \{ if \(!ctx\.data\.pushAutoBusy\) pushNoAsk\(\); pushLeave\(ctx\); \}/.test(zone) && /a === 'no'\) \{ pushNoAsk\(\);/.test(zone) && /localStorage\.setItem\('seagnal_push_no_ask_v1', '1'\)/.test(zone));
         check('앱은 그 표시가 있으면 안내 창도 시스템 허용 창도 띄우지 않는다(묻기 전 상태일 때)',
             /if \(permStatus\.receive === 'prompt' && localStorage\.getItem\('seagnal_push_no_ask_v1'\)\) \{[^}]*console\.log[^}]*\} else if \(permStatus\.receive === 'prompt'\) \{/.test(cap));
         const hold = cap.indexOf('holdPushAsk()'), popup = cap.indexOf('showCustomPopup', cap.indexOf('if (!hasAskedBefore) {'));
@@ -846,8 +846,9 @@ const settle = () => new Promise(r => setImmediate(r));
         a.w.window.Notification.permission = 'granted';
         a.wp.hold = true;
         a.visible(); a.visible(); await settleN(); a.visible(); await settleN();
-        check('등록하는 동안 「알림을 켜는 중이에요…」 · 단추 없음 · 돌아오기 세 번에도 등록은 한 번',
-            a.T.current() === 'push-denied' && /알림을 켜는 중이에요/.test(a.html()) && !/data-a="ask"/.test(a.html()) && /알림 없이 계속하기/.test(a.html()) && a.wp.enabled === 2,
+        check('등록하는 동안 「알림을 켜는 중이에요…」 · 단추 없음 · [기다리지 않고 계속하기] · 돌아오기 세 번에도 등록은 한 번',
+            a.T.current() === 'push-denied' && /알림을 켜는 중이에요/.test(a.html()) && !/data-a="ask"/.test(a.html()) &&
+            /data-a="go">기다리지 않고 계속하기/.test(a.html()) && !/알림 없이 계속하기/.test(a.html()) && a.wp.enabled === 2,
             { cur: a.T.current(), wp: a.wp.enabled });
         a.wp.release(); await settleN();
         check('→ 등록 끝나면 「알림이 켜졌어요」', a.T.current() === 'push-on', a.T.current());
@@ -860,9 +861,24 @@ const settle = () => new Promise(r => setImmediate(r));
         a.wp.hold = true;
         a.visible(); await settleN();
         a.click('go'); await settleN();
-        check('등록하는 동안 [알림 없이 계속하기] → 조석으로', a.T.current() === 'tide-tab', a.T.current());
+        // 독립 검토 2026-12-14 중간 1: 켜는 중에 누른 것은 「알림 없이」가 아니다 — 등록은 끝까지 가므로(설정에서 직접 켰다) 「알림 없이」 표시를 남기지 않는다
+        check('등록하는 동안 [기다리지 않고 계속하기] → 조석으로 · 「알림 없이」 표시 안 남김', a.T.current() === 'tide-tab' && !a.w.store.seagnal_push_no_ask_v1,
+            { cur: a.T.current(), noAsk: a.w.store.seagnal_push_no_ask_v1 });
         a.wp.release(); await settleN();
-        check('→ 그 뒤 등록 답이 와도 조석 그대로(「켜졌어요」로 끌고 가지 않는다)', a.T.current() === 'tide-tab' && a.seen.ctx.data.pushAutoBusy === false, a.T.current());
+        check('→ 그 뒤 등록 답이 와도 조석 그대로(「켜졌어요」로 끌고 가지 않는다) · 등록은 끝까지 감(서버 명단 표시)', a.T.current() === 'tide-tab' &&
+            a.seen.ctx.data.pushAutoBusy === false && a.w.store.web_push_subscribed_v1 === '1', { cur: a.T.current(), mark: a.w.store.web_push_subscribed_v1 });
+        a.T.stop(false, true);
+
+        // 저절로 한 등록의 답이 「거절」이면(그 사이 설정에서 다시 끔) — 단추 없이 설정 길 안내 그대로, 다음 돌아오기에 다시 시도할 수 있다
+        a = mkIos({ enable: [{ ok: false, reason: 'denied', message: 'x' }, { ok: false, reason: 'denied', message: 'x' }, { ok: true }] });
+        await toPush(a); a.click('go'); await settleN(); a.click('go'); await settleN(); a.click('ask'); await settleN();
+        a.w.window.Notification.permission = 'granted';
+        a.visible(); await settleN();
+        check('저절로 등록의 답이 거절 → 「알림이 꺼져 있어요」 설정 길 안내 · 단추 없음', a.T.current() === 'push-denied' && /아이폰 설정 › 알림/.test(a.html()) &&
+            !/data-a="ask"/.test(a.html()) && a.wp.enabled === 2 && !a.seen.ctx.data.pushReask, { cur: a.T.current(), wp: a.wp.enabled });
+        a.w.window.Notification.permission = 'granted';
+        a.visible(); await settleN();
+        check('→ 설정에서 다시 켜고 돌아오면 다시 저절로 등록 → 「알림이 켜졌어요」', a.T.current() === 'push-on' && a.wp.enabled === 3, { cur: a.T.current(), wp: a.wp.enabled });
         a.T.stop(false, true);
 
         // 권한이 아직 허용이 아닌데 돌아오면(아이폰) — 저절로 부르지 않는다(부르면 허용 창이 느닷없이 뜬다) → 종전대로 [다시 허용 창 열기]

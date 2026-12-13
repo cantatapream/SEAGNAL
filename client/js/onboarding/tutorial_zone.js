@@ -710,12 +710,14 @@
                 : '<b style="color:#fff">' + (ios ? '아이폰 설정 › 알림 › SEA:GNAL › 알림 허용' : '휴대폰 설정 › 앱 › 바다:그 날 › 알림') + '</b>에서 켤 수 있어요.')) + '</p>' +
             (re ? '<button class="sgt-big" data-a="ask">' + (allowed ? '알림 켜기 마치기' : '다시 허용 창 열기') + '</button>' : '') +
             (p && typeof p.openSettings === 'function' ? '<button class="sgt-big' + (re ? ' ghost' : '') + '" data-a="set">휴대폰 설정 열기</button>' : '') +
-            '<button class="sgt-big ghost" data-a="go">' + (ctx.data.pushClosing ? '닫기' : '알림 없이 계속하기') + '</button></div>';
+            // 켜는 중(busy)에는 [알림 없이 계속하기]가 아니다 — 등록은 멈출 수 없어 끝까지 가므로(사용자가 설정에서 직접 켰다) 그 글은 거짓이 된다.
+            //   그래서 「기다리지 않고 계속하기」로 보이고, 「알림 없이」 표시(pushNoAsk)도 남기지 않는다(독립 검토 2026-12-14 중간 1).
+            '<button class="sgt-big ghost" data-a="go">' + (ctx.data.pushClosing ? '닫기' : busy ? '기다리지 않고 계속하기' : '알림 없이 계속하기') + '</button></div>';
         root.onclick = function (e) {
             var a = e.target && e.target.getAttribute && e.target.getAttribute('data-a');
             if (a === 'ask') pushAsk(ctx, e.target);
             else if (a === 'set') { try { p.openSettings(); } catch (err) { console.warn('[튜토리얼] 휴대폰 설정 열기 실패', err); } }
-            else if (a === 'go') { pushNoAsk(); pushLeave(ctx); }
+            else if (a === 'go') { if (!ctx.data.pushAutoBusy) pushNoAsk(); pushLeave(ctx); }
         };
     }
 
