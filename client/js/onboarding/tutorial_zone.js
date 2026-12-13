@@ -600,8 +600,10 @@
     /**
      * 「기기마다 한 번, 튜토리얼을 저절로 연다」 — 새로 설치한 사람뿐 아니라 쓰던 사람·브라우저 접속자에게도(2026-12-13).
      * 대상: 첫 실행(_firstRun)이거나, 튜토리얼을 연 적도(진행 기록) 저절로 뜬 적도(AUTO_KEY) 없는 기기.
-     * 언제: 첫 화면(스플래시)이 걷히고 다른 안내 창(업데이트·점검·설문 등 PopupStack 에 오른 것)이 없는 채로 5초가 이어졌을 때
-     *       (설문·공지 창은 첫 화면이 걷히고 3초쯤 뒤에 뜬다 — engagement/survey_user.js initSurveyCheck. 그보다 먼저 열면 그 창이 튜토리얼 위에 겹친다).
+     * 언제: 첫 화면(스플래시)이 걷히고 다른 안내 창(업데이트·점검 등 PopupStack 에 오른 것)이 없는 채로 1초가 이어졌을 때.
+     *       설문·공지·해역 안내는 튜토리얼이 끝나고 3초 뒤로 미룬다 — engagement/survey_user.js initSurveyCheck 가 T.autoPending()·T.isActive() 를 본다
+     *       (사용자 2026-12-13 「설문, 공지는 튜토리얼보다 늦게 떠야하고, 처음 사용자는 튜토리얼이 화면 로딩되자마자 1초 후 바로 뜨도록 하고 싶어.
+     *        겹쳐뜨지 않도록 해줘. 만약 동시에 있는 날은 튜토리얼이 끝나면 3초 후 뜨게 만들어줘.」 — 전에는 설문을 먼저 띄우려고 5초를 기다렸다).
      *       60초 안에 그런 때가 안 오면 이번 실행에서는 열지 않는다 — 표시를 안 남기므로 다음 실행에서 다시 본다
      *       (없으면: 다른 창을 한참 보다 닫는 순간 느닷없이 튜토리얼이 덮는다).
      * 한 번 열면 표시(AUTO_KEY)를 남겨 다시는 저절로 열지 않는다 — 다시 보려면 설정 창의 [튜토리얼 다시하기].
@@ -620,18 +622,28 @@
      * 저절로 열기 자체를 시험할 때는 localStorage 'seagnal_tutorial_auto_test' 를 넣고 띄운다. */
     var _auBot = false;
     try { _auBot = !!navigator.webdriver && !localStorage.getItem('seagnal_tutorial_auto_test'); } catch (e) { /* 저장소가 막힌 기기 — 사람 기기로 본다 */ }
+    var _auPending = false;
     if (_autoRun && !_auBot) {
+        _auPending = true;
         var _auTries = 0, _auCalm = 0, _auTimer = setInterval(function () {
-            if (T.isActive()) { clearInterval(_auTimer); return; }            // 그 사이 사용자가 직접 열었다
+            if (T.isActive()) { clearInterval(_auTimer); _auPending = false; return; }            // 그 사이 사용자가 직접 열었다
             var busy = !!document.getElementById('splash-screen') || !!(window.PopupStack && !window.PopupStack.isEmpty());
             _auCalm = busy ? 0 : _auCalm + 1;
-            if (_auCalm >= 10) {
+            if (_auCalm >= 2) {                                                   // 0.5초 × 2 = 조용한 1초
                 clearInterval(_auTimer);
                 try { localStorage.setItem(AUTO_KEY, '1'); } catch (e) { /* 저장소가 막힌 기기 — 실행마다 다시 뜰 수 있다 */ }
                 T.start({ fresh: true, firstRun: _firstRun });
-            } else if (++_auTries >= 120) clearInterval(_auTimer);
+                _auPending = false;
+            } else if (++_auTries >= 120) { clearInterval(_auTimer); _auPending = false; }
         }, 500);
     }
+    /**
+     * 이번 실행에서 튜토리얼이 곧 저절로 열릴 참인가(기다리는 중).
+     * 예: 처음 온 기기의 첫 화면 동안 → true · 열린 뒤·60초 지나 포기한 뒤·대상이 아닌 기기 → false
+     * @returns {boolean}
+     * [연계] ← engagement/survey_user.js initSurveyCheck(설문·공지·해역 안내를 튜토리얼 뒤로 미룬다)
+     */
+    T.autoPending = function () { return _auPending; };
 
     T.add([
         // ── 환영 ────────────────────────────────────────────────────────

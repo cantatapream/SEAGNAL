@@ -1548,6 +1548,10 @@ reach_eval 20→**18** · xref 0. **기준선은 하나도 건드리지 않았�
 ## 작업 로그 (append-only · 최신이 위)
 > 형식: `### [YYYY-MM-DD HH:MM KST] 🟢착수 / ✅완료 — 제목` + 무엇을·어떻게·진행률·다음.
 
+### [2026-12-13 13:37 KST] ✅완료 — 튜토리얼 먼저(조용한 1초 뒤) · 설문·공지·해역 안내는 튜토리얼 끝나고 3초 뒤
+사용자 2026-12-13 지시. tutorial_zone.js 저절로 열기 조용한 5초→1초(_auCalm>=2), T.autoPending 신설. survey_user.js initSurveyCheck → tutorialBusy 면 닫힐 때까지 기다렸다 3초 뒤 runSurveyCheck(설문→공지→해역 안내). zone_setup.js _migratePushTargetOnce 도 튜토리얼 중이면 5초 뒤 재시도. 버전 survey_user·tutorial_zone·zone_setup → Tutorial_20261214b. 확인: test_survey_launch 10/0(⑤ 새 4문항: 0.8초에 열림·6초 동안 설문 안 뜸·닫고 2초 안 뜸·3초 뒤 뜸), test_tutorial 90/0, test_forecast_gear_ui 51/0, test_inapp_update_flow 103/0, test_silent_catch 22/0, test_no_nariya_name 13/0, check_order 통과. 실기 미확인. 앞선 #1757 병합 완료(c1fb7cd4). 설계 §18.
+
+
 ### [2026-12-13 13:11 KST] ✅완료 — 튜토리얼 — 사용자 결정 넷 반영(다시 묻지 않기·숨은 진입 삭제·건너뛰기 묶음 단위·PC 권유 안 함)
 ①[허용하지 않고 닫기]·[알림 없이 계속하기] → seagnal_push_no_ask_v1 표시, capacitor-plugins.js 가 표시 있으면 안내·시스템 창 안 띄움 ②tutorial_core.js 탭 10번 숨은 진입 삭제(_bindSettingsBtns) ③말풍선 [건너뛰기] → 다음 묶음 첫 단계(_GROUPS) ④PC 앱 권유: 이미 안드로이드만이라 변경 없음. 버전 capacitor-plugins·tutorial_core·tutorial_zone → Tutorial_20261214, test_inapp_update_flow 허용 목록 추가. 확인: test_tutorial 89/0, test_inapp_update_flow 103/0, test_silent_catch 22/0, test_no_nariya_name 13/0, test_back_trap_after_splash 9/0, check_order 통과, 화면 흉내(k1·q1·p1) 오류 0. 설치 앱 다음 실행 동작은 기기 확인 전. 로컬 verify_all 전체 안 돌림. 병합은 사용자 지시 대기. 설계 §17.
 ### [2026-12-13 11:56 KST] ✅완료 — VTS: 양양 예정 구역 추가 + 진도연안 갱신 + 누리집 전수 대조
