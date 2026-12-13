@@ -4,6 +4,7 @@
  * [역할] 아이폰에는 '뒤로가기' 단추가 없다. 그래서 아이폰·아이패드(사파리 탭·홈 화면 앱)일 때만
  *   ① <html> 에 sg-ios 표시를 달아 전용 스타일(css/ios_ui.css — 둥근 닫기 단추·손잡이)이 걸리게 하고
  *   ② 창 머리줄을 아래로 끌면 닫히게 하고  ③ 해양지도 시트가 「전체 메뉴」 단추 밑으로 들어가면 그 단추를 잠깐 감춘다.
+ *   ④ 입력칸을 누를 때 화면이 저절로 확대되지 않게 화면 배율 설정에 「최대 1배」를 붙인다(2026-12-13 「2번 진행하자. 아이폰 한정하여.」).
  *   안드로이드 앱·다른 브라우저에서는 아무 일도 하지 않는다.
  * [사용자 결정] 「Ios로 접속한 경우에만 그렇게 뜨도록 수정하고자해」 · 시안 ①~⑨ 전부 B안 · 「한번에 진행하자.」
  *   설계·근거: 같은 폴더 ios_ui.design.md
@@ -38,6 +39,26 @@
     var ON = isIos(nav.userAgent, nav.maxTouchPoints, !!(cap && cap.isNativePlatform && cap.isNativePlatform()));
     if (ON && doc && doc.documentElement) doc.documentElement.classList.add('sg-ios');
 
+    /**
+     * 화면 배율 설정(viewport)에 「최대 1배」를 붙인 값을 돌려준다 — 이미 있으면 그대로.
+     * 예: noZoomViewport('width=device-width, initial-scale=1.0, viewport-fit=cover')
+     *     → 'width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=1'
+     * @param {string} content 지금 viewport meta 의 content @returns {string}
+     * [연계] ← 바로 아래(아이폰·아이패드일 때만 meta 를 고친다) · 시험 test_ios_ui.js
+     * [왜] 아이폰은 글자가 16px 보다 작은 입력칸을 누르면 화면을 자동으로 확대하고, 입력이 끝나도 그대로 둔다.
+     *   「최대 1배」가 있으면 그 자동 확대를 하지 않는다. 사용자 결정(2026-12-13): 「2번 진행하자. 아이폰 한정하여.」
+     *   user-scalable=no 는 넣지 않는다 — 아이폰은 iOS 10 부터 두 손가락 벌려 확대를 이 설정과 상관없이 허용한다.
+     *   안드로이드에서는 같은 설정이 벌려 확대까지 막으므로 아이폰·아이패드(ON)에만 건다.
+     */
+    function noZoomViewport(content) {
+        var c = String(content || '');
+        return /maximum-scale\s*=/i.test(c) ? c : (c ? c + ', ' : '') + 'maximum-scale=1';
+    }
+    if (ON && doc && doc.querySelector) {
+        var vp = doc.querySelector('meta[name="viewport"]');
+        if (vp) vp.setAttribute('content', noZoomViewport(vp.getAttribute('content')));
+    }
+
     var probe = null;
     /**
      * 화면 위쪽 「카메라 자리」 여백(px) — 기기가 스스로 알려 주는 값(env(safe-area-inset-top))을 읽는다.
@@ -58,7 +79,7 @@
         } catch (e) { console.warn('[ios_ui] 위 여백을 읽지 못했습니다:', e && e.message); return 0; }
     }
 
-    root.SeagnalIosUi = { isIos: isIos, on: ON, safeTop: safeTop };
+    root.SeagnalIosUi = { isIos: isIos, on: ON, safeTop: safeTop, noZoomViewport: noZoomViewport };
     if (!ON || !doc) return;
 
     // ── 끌어내려 닫기 ────────────────────────────────────────────────

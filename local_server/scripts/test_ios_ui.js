@@ -32,6 +32,7 @@ function boot(ua, touch, native, els) {
         document: {
             readyState: 'complete', documentElement: { classList: cls(htmlClass) }, body: { classList: cls(bodyClass) },
             getElementById: (id) => (els && els[id]) || null,
+            querySelector: (sel) => (sel === 'meta[name="viewport"]' && els && els.__viewport) || null,
             addEventListener: (type, fn) => { handlers[type] = fn; }
         }
     };
@@ -67,6 +68,20 @@ console.log('\n[1] 언제 켜지나');
     ok('안드로이드 앱 → 꺼짐', !f.htmlClass.has('sg-ios'));
     ok('내보내는 것: isIos · on · safeTop', typeof a.win.SeagnalIosUi.isIos === 'function' && a.win.SeagnalIosUi.on === true && b.win.SeagnalIosUi.on === false && typeof b.win.SeagnalIosUi.safeTop === 'function');
     ok('아이폰이 아니면 위 여백은 0(종전과 같다)', b.win.SeagnalIosUi.safeTop() === 0);
+
+    // 입력칸을 누를 때 자동 확대 막기(2026-12-13 「2번 진행하자. 아이폰 한정하여.」) — 아이폰·아이패드에만 maximum-scale=1
+    const VP = 'width=device-width, initial-scale=1.0, viewport-fit=cover';
+    const meta = () => { const m = { c: VP, getAttribute: () => m.c, setAttribute: (k, v) => { if (k === 'content') m.c = v; } }; return m; };
+    const mi = meta(), ma = meta(), mn = meta(), mm = meta();
+    boot(IPHONE, 5, false, { __viewport: mi }); boot(ANDROID, 5, false, { __viewport: ma });
+    boot(IPHONE, 5, true, { __viewport: mn }); boot(MAC, 5, false, { __viewport: mm });
+    ok('★아이폰 — 화면 배율에 「최대 1배」가 붙는다(나머지는 그대로)', mi.c === VP + ', maximum-scale=1', mi.c);
+    ok('아이패드(맥으로 알리는) — 같다', mm.c === VP + ', maximum-scale=1', mm.c);
+    ok('★안드로이드 브라우저·우리 앱 안은 그대로(벌려 확대를 막지 않는다)', ma.c === VP && mn.c === VP, [ma.c, mn.c]);
+    ok('user-scalable=no 는 넣지 않는다', !/user-scalable/.test(mi.c));
+    const nz = a.win.SeagnalIosUi.noZoomViewport;
+    ok('이미 maximum-scale 이 있으면 두 번 붙이지 않는다', nz(VP + ', maximum-scale=1') === VP + ', maximum-scale=1' && nz('') === 'maximum-scale=1');
+    ok('index2.html 의 viewport 원본은 그대로(아이폰에서만 실행 중에 바꾼다)', read('client/index2.html').includes('<meta name="viewport" content="' + VP + '">'));
 }
 
 console.log('\n[2] 끌어내려 닫기 — 설계 표의 행마다');
