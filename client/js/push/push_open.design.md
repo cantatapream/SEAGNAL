@@ -20,7 +20,7 @@
 | 알림 | 주소 표시 | 여는 것 | 시험 |
 |---|---|---|---|
 | 관리자와 대화 | `popup=admin_chat` | `openReportModal()` | ① |
-| AI 챗봇 답변 | `popup=ai_chat&rid=` | 주소를 바꾼 뒤 `NariyaChat.openFromUrl()`(보관 답변 복원) | ② |
+| AI 챗봇 답변 | `popup=ai_chat&rid=` | **특보 탭으로 옮긴 뒤**(챗봇 단추가 특보 탭에만 있다 — 사용자 2026-12-13 실기 시험 「특보정보 탭으로 이동된 화면에서 챗봇 화면이 켜져야 하는것 아니니」) 주소를 바꾸고 `NariyaChat.openFromUrl()`(보관 답변 복원) | ② |
 | 특보 | `popup=true&alertType=` | 주소를 바꾼 뒤 `checkForPushPopup()` — 시각 변경 등 팝업 생략도 그쪽이 가른다 | ③ |
 | 격상 가능성 | `status=escalation…` | 같은 함수(그 해역 중 맨 위 카드) | ④ |
 | 태풍(서버·위치 기반) | `assistant=ocean&layer=typhoon…` | 주소를 바꾼 뒤 `SeagnalAssistantDeeplink.run()` | ⑤ |

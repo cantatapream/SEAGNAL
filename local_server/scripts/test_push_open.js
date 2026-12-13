@@ -76,7 +76,7 @@ console.log('\n[1] 알림 주소 → 화면 (앱이 켜져 있을 때 — 다시
     ok('① 관리자와 대화 → 대화창만 연다', p.open(ORIGIN + '/?popup=admin_chat') === true && p.names().join() === 'startMessages,openReportModal' && p.href === null, p.calls);
     p = page('');
     p.open(ORIGIN + '/?popup=ai_chat&rid=r1');
-    ok('② AI 챗봇 답변 → 주소를 바꾼 뒤 챗봇이 그 답변을 복원', p.calls.some((c) => c[0] === 'openFromUrl' && c[1] === '?popup=ai_chat&rid=r1') && p.href === null, p.calls);
+    ok('② AI 챗봇 답변 → 특보 탭으로 옮긴 뒤(챗봇 단추가 있는 탭) 주소를 바꾸고 챗봇이 그 답변을 복원', p.names().join() === 'startMessages,replace,switchMainTab,openFromUrl' && p.calls[2][1] === 'weather-alert-section' && p.calls[3][1] === '?popup=ai_chat&rid=r1' && p.href === null, p.calls);
     p = page('');
     p.open(ORIGIN + '/?tab=weather-alert-section&popup=true&alertType=' + encodeURIComponent('풍랑주의보') + '&status=publish&zones=x');
     ok('③ 특보 → 특보 팝업 함수가 그 주소를 읽는다', p.calls.some((c) => c[0] === 'checkForPushPopup' && /alertType=/.test(c[1])) && p.href === null, p.calls);
