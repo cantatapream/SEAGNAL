@@ -110,10 +110,20 @@
                 var orm = fn(['openReportModal']);
                 if (orm) { orm(); return true; }
             }
-            // ② AI 챗봇 답변 — 보관된 답변까지 복원(ai_chat.js 가 주소에서 rid 를 읽는다)
+            // ② AI 챗봇 답변 — 특보 탭으로 옮긴 뒤 채팅을 열고 보관 답변까지 복원(ai_chat.js 가 주소에서 rid 를 읽는다).
+            //   특보 탭으로 옮기는 까닭: 챗봇 단추는 특보 탭에만 있다(ai_chat.js updateFabVisibility). 다른 탭 위에 열면 닫은 뒤 챗봇이 없는 화면에 남고,
+            //   앱이 꺼져 있다 열릴 때(특보 탭이 첫 화면)와 모양이 달라진다. 사용자 2026-12-13 「특보정보 탭으로 이동된 화면에서 챗봇 화면이 켜져야 하는것 아니니」.
             else if (popup === 'ai_chat') {
                 var oa = fn(['NariyaChat', 'openFromUrl']);
-                if (oa && setSearch(u)) { oa(); return true; }
+                if (oa && setSearch(u)) {
+                    // 관리자 센터가 열려 있으면 먼저 닫는다 — 관리자 센터(z-index 10000)가 챗봇(1000)보다 위라 그대로 두면 챗봇이 그 뒤에 열려 안 보인다.
+                    //   닫기는 관리자 센터의 × 단추를 대신 누른다(admin.js 가 닫을 때 하는 정리를 그대로 탄다). 사용자 2026-12-13 「1번 수정 진행」.
+                    var d = root.document, ax = d && d.querySelector && d.querySelector('#unified-admin-modal .unified-admin-close');
+                    if (ax) { try { ax.click(); } catch (e) { log('관리자 센터 닫기 실패 — 채팅은 연다', e); } }
+                    var swt = fn(['switchMainTab']);
+                    if (swt) { try { swt('weather-alert-section'); } catch (e) { log('특보 탭으로 옮기기 실패 — 채팅은 연다', e); } }
+                    oa(); return true;
+                }
             }
             // ③ 특보 팝업·격상 카드(fix_popup_logic.js 가 주소를 읽는다 — 시각 변경 등 팝업을 안 띄우는 경우도 그쪽이 가른다)
             else if ((popup === 'true' && p.get('alertType')) || /^escalation/.test(status)) {
