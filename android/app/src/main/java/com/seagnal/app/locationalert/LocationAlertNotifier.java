@@ -53,11 +53,18 @@ public final class LocationAlertNotifier {
         return flags;
     }
 
-    /** 경보 알림 표출. id 는 매번 달리하여 누적 표시(겹쳐 덮어쓰지 않음). 딥링크 없음(기본 앱 열기). */
+    /**
+     * 위치 기반 특보 경보 알림 표출. id 는 매번 달리하여 누적 표시(겹쳐 덮어쓰지 않음).
+     *   누르면 특보 탭이 열린다(2026-12-13 사용자 「좋아 권장대로 하자」 — 종전에는 딥링크가 없어 첫 화면만 열렸다).
+     *   [연계] client/js/push/push_open.js tabOnly('weather-alert-section') · MainActivity.handleNotificationDeepLink
+     */
     public static void notify(Context ctx, String title, String body) {
         int id = (int) (System.currentTimeMillis() % 2147483647L);
-        notify(ctx, title, body, id, null);
+        notify(ctx, title, body, id, ALERT_TAB_URL);
     }
+
+    /** 위치 기반 특보 알림을 누르면 여는 주소(상대경로 — 아래 notify 가 서버 주소를 붙인다). */
+    static final String ALERT_TAB_URL = "/?tab=weather-alert-section";
 
     /**
      * 경보 알림 표출(태풍 반경: 태풍별 고유 id + 딥링크). 기존 2-인자 notify 와 표현 동일.

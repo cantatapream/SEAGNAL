@@ -2,7 +2,7 @@
 
 > 이 문서 하나로 앱의 전체 구조·중점 원칙·각 파일의 특징을 파악할 수 있습니다.
 > 자동 생성: `node scripts/refactor/gen_architecture.js > ARCHITECTURE.md` (구조 변경 시 재생성)
-> 마지막 생성 기준: 프론트 JS 147개 · 코드 추가·수정 규칙은 `DEVELOPMENT_GUIDE.md` 참고.
+> 마지막 생성 기준: 프론트 JS 148개 · 코드 추가·수정 규칙은 `DEVELOPMENT_GUIDE.md` 참고.
 
 ---
 
@@ -198,6 +198,7 @@ client/js/
 │   └── zone_setup.js
 ├── push/  ← ⚡ 푸시 알림
 │   ├── alert_push.js
+│   ├── push_open.js
 │   ├── web_push_general.js
 │   └── web_push.js
 ├── settings/  ← ⚡ 설정
@@ -535,6 +536,7 @@ client/js/
 | 파일 | 역할 |
 |------|------|
 | `alert_push.js` | 해양특보 알림 관리 모달 (발표/발효/해제/격상/직접발송/이력) |
+| `push_open.js` | 푸시 알림을 눌렀을 때 **그 알림에 맞는 화면을 지금 화면 위에서 바로 연다**(페이지를 다시 불러오지 않는다). |
 | `web_push.js` | 「웹 푸시 관리자 시험」 화면 — 앱이 아닌 브라우저로 들어온 **관리자에게만** 설정 창에 웹 푸시 구독 카드를 보이고, |
 | `web_push_general.js` | 아이폰·아이패드에서 「홈 화면에 추가」한 아이콘으로 연 화면(홈 화면 앱)의 **일반 사용자용** 웹 푸시 구독. |
 

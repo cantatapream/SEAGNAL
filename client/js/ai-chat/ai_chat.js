@@ -6794,6 +6794,16 @@
     renderModelSettingsInto: renderModelSettingsInto,
     /** 채팅 팝업 열기(테스트/외부 트리거용). */
     open: openChat,
+    /** 지금 주소(?popup=ai_chat&rid=…)로 채팅을 열고 보관 답변을 복원 — 앱이 켜져 있을 때 답변 알림을 누르면 js/push/push_open.js 가 주소만 바꾼 뒤 부른다(2026-12-13). */
+    //   답을 기다리는 질문이 화면에 있으면(chatPending) 창만 연다 — 그 말풍선이 같은 답으로 채워지는데 보관 답변을 또 붙이면 두 번 보인다(적대검증 D-2).
+    openFromUrl: function () {
+      if (chatPending > 0) {
+        try { window.history.replaceState({}, document.title, window.location.pathname); } catch (_) { /* history 를 못 쓰면 던진다 — 주소만 안 지워진다 */ }
+        openChat();
+        return;
+      }
+      checkAnswerDeepLink();
+    },
     /** ⚠수치검증 목록 새로고침(현재 열려 있을 때). */
     refreshReviews: function () { var h = document.getElementById('nryaReviewHost'); if (h) renderReviewCards(h); },
     /** 서버 노출설정 재조회 + FAB 재평가. */
