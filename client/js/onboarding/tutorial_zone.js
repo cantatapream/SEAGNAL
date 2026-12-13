@@ -566,8 +566,20 @@
             var a = e.target && e.target.getAttribute && e.target.getAttribute('data-a');
             if (a === 'ask') pushAsk(ctx, e.target);
             else if (a === 'set') { try { p.openSettings(); } catch (err) { console.warn('[튜토리얼] 휴대폰 설정 열기 실패', err); } }
-            else if (a === 'go') pushLeave(ctx);
+            else if (a === 'go') { pushNoAsk(); pushLeave(ctx); }
         };
+    }
+
+    /**
+     * 「알림 없이」를 고른 기기라고 적는다 — 다음 실행부터 앱이 알림 허용을 다시 묻지 않는다(capacitor-plugins.js 가 이 표시를 본다).
+     * 예: [허용하지 않고 닫기] · [알림 없이 계속하기]를 누르면 localStorage 'seagnal_push_no_ask_v1' = '1'
+     * [연계] ← push-skip 의 [허용하지 않고 닫기] · push-denied 의 [알림 없이 계속하기]/[닫기] / → capacitor-plugins.js initPushNotifications
+     * [왜] 사용자 2026-12-13 「알림을 허용하지 않고 닫은 사람에게 다음 실행 때 다시 물을지 - 아니 묻지 말자」.
+     *   표시가 없으면 다음 실행에 원래 안내 창 + 시스템 허용 창이 다시 뜬다(권한이 아직 「묻기 전」이라서).
+     *   알림은 설정 창의 「푸시 알림 받기」로 언제든 켤 수 있다.
+     */
+    function pushNoAsk() {
+        try { localStorage.setItem('seagnal_push_no_ask_v1', '1'); } catch (e) { console.warn('[튜토리얼] 다시 묻지 않기 표시를 못 남김', e); }
     }
 
     /** 알림 화면을 떠난다 — 닫는 길이었으면 닫고, 아니면 조석 묶음으로.  [연계] ← 알림 화면의 단추들 */
@@ -1012,7 +1024,7 @@
                 root.onclick = function (e) {
                     var a = e.target && e.target.getAttribute && e.target.getAttribute('data-a');
                     if (a === 'ask') pushAsk(ctx, e.target);
-                    else if (a === 'no') { ctx.data.pushAsked = true; ctx.stop(ctx.data.closeFinished, true); }
+                    else if (a === 'no') { pushNoAsk(); ctx.data.pushAsked = true; ctx.stop(ctx.data.closeFinished, true); }
                 };
             }
         }

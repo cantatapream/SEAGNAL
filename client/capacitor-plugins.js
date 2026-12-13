@@ -293,7 +293,11 @@ const initPushNotifications = async () => {
     // 2. 권한 확인 및 요청
     let permStatus = await PushNotifications.checkPermissions();
 
-    if (permStatus.receive === 'prompt') {
+    if (permStatus.receive === 'prompt' && localStorage.getItem('seagnal_push_no_ask_v1')) {
+        // [다시 묻지 않기 2026-12-13] 튜토리얼에서 「알림 없이」를 고른 기기(tutorial_zone.js pushNoAsk) — 안내 창도 시스템 허용 창도 띄우지 않는다.
+        //   사용자 「알림을 허용하지 않고 닫은 사람에게 다음 실행 때 다시 물을지 - 아니 묻지 말자」. 알림은 설정 창 「푸시 알림 받기」로 켤 수 있다.
+        console.log('[Push] 튜토리얼에서 알림 없이 쓰기로 한 기기 — 이번 실행에서 묻지 않음');
+    } else if (permStatus.receive === 'prompt') {
         // 최초 실행: 커스텀 팝업으로 알림 허용 유도
         const hasAskedBefore = localStorage.getItem('push_permission_asked');
 

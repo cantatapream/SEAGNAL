@@ -1548,6 +1548,8 @@ reach_eval 20→**18** · xref 0. **기준선은 하나도 건드리지 않았�
 ## 작업 로그 (append-only · 최신이 위)
 > 형식: `### [YYYY-MM-DD HH:MM KST] 🟢착수 / ✅완료 — 제목` + 무엇을·어떻게·진행률·다음.
 
+### [2026-12-13 13:11 KST] ✅완료 — 튜토리얼 — 사용자 결정 넷 반영(다시 묻지 않기·숨은 진입 삭제·건너뛰기 묶음 단위·PC 권유 안 함)
+①[허용하지 않고 닫기]·[알림 없이 계속하기] → seagnal_push_no_ask_v1 표시, capacitor-plugins.js 가 표시 있으면 안내·시스템 창 안 띄움 ②tutorial_core.js 탭 10번 숨은 진입 삭제(_bindSettingsBtns) ③말풍선 [건너뛰기] → 다음 묶음 첫 단계(_GROUPS) ④PC 앱 권유: 이미 안드로이드만이라 변경 없음. 버전 capacitor-plugins·tutorial_core·tutorial_zone → Tutorial_20261214, test_inapp_update_flow 허용 목록 추가. 확인: test_tutorial 89/0, test_inapp_update_flow 103/0, test_silent_catch 22/0, test_no_nariya_name 13/0, test_back_trap_after_splash 9/0, check_order 통과, 화면 흉내(k1·q1·p1) 오류 0. 설치 앱 다음 실행 동작은 기기 확인 전. 로컬 verify_all 전체 안 돌림. 병합은 사용자 지시 대기. 설계 §17.
 ### [2026-12-13 11:56 KST] ✅완료 — VTS: 양양 예정 구역 추가 + 진도연안 갱신 + 누리집 전수 대조
 ①양양(동호해변~사천진, 7점) planned:true 「동해광역 VTS(2027년 2월 예정)」 추가, vts_zone.js 가 planned 는 점선(lineDash 8,6)으로 그림(?v=Planned_20261213). ②해경 누리집 전국VTS센터 19개 페이지(num 01~20, 16 없음)를 에이전트로 받아 compare.py 로 꼭짓점 대조: 공식 40구역(제외구역 4 포함) 중 진도연안(목포광역 도초도~어불도)만 앱이 옛 13점(3,933㎢) — 새 34점(4,796㎢, 남쪽 추자도 북방·해남 서쪽 연안 확장)으로 교체, 두 번 독립 수집해 동일 확인. 교체 후 40/40 일치, 앱에만 있는 구역 0. 채널도 표와 일치(부산항 09/12 구역별 배정은 표에 없어 대조 불가). 확인: 꼬임 0, 운영 화면에 새 자료·코드 끼워 36구역·점선·진도 렌더 확인, check_order·test_life_safety_tab_keep 25/0·test_app_version_store 32/0·V4 시뮬레이션 통과. 전체 verify_all 은 이번엔 안 돌림. 머지 사용자 확인 대기.
 
