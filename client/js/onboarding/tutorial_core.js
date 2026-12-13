@@ -41,6 +41,10 @@
     var _ctx = null;        // 단계에 넘기는 도구 상자
     var _data = {};         // 단계끼리 주고받는 값(고른 곳 좌표 등)
     var _untilHit = false;  // 이번 단계의 until 이 이미 참이 됐는가(다음으로 넘기는 것을 한 번만)
+    // 새 전체 화면이 뜬 직후 잠깐 누름을 무시할 시각. 없으면: 단추를 두 번 빨리 누를 때 둘째 누름이 다음 화면의
+    // 같은 자리 단추를 눌러 안내 화면을 건너뛰거나(「반드시 허용」 안내 없이 시스템 창) 결과 화면을 건너뛴다(검토 2026-12-13).
+    var _tapGuardUntil = 0;
+    var TAP_GUARD_MS = 450;
 
     // ------------------------------------------------------------------
     // [저장] 어디까지 했나
@@ -140,6 +144,10 @@
         _els.ring = document.createElement('div'); _els.ring.className = 'sgt-ring'; _root.appendChild(_els.ring);
         _els.bubble = document.createElement('div'); _els.bubble.className = 'sgt-bubble'; _root.appendChild(_els.bubble);
         _els.full = document.createElement('div'); _els.full.className = 'sgt-full'; _root.appendChild(_els.full);
+        // 잡는 단계(capture)에서 막아야 화면 안 단추의 처리와 root.onclick 이 둘 다 안 돈다. pointer-events 로 막으면 뒤의 앱 화면이 눌린다.
+        _els.full.addEventListener('click', function (e) {
+            if (Date.now() < _tapGuardUntil) { e.stopPropagation(); e.preventDefault(); }
+        }, true);
         document.body.appendChild(_root);
     }
 
@@ -357,6 +365,7 @@
             _els.full.style.background = step.clear ? 'transparent' : '';   // clear: 뒤의 실제 화면이 보이게(글자 크기 고르기)
             _els.full.style.pointerEvents = step.clear ? 'none' : '';
             step.render(_els.full, _ctx);
+            _tapGuardUntil = Date.now() + TAP_GUARD_MS;
         } else {
             _els.bubble.style.display = '';
             _renderBubble(step);

@@ -537,6 +537,10 @@
      * [연계] ← zone-done · push-on 의 단추(data-a="tgt") / → ZoneSetupApi.setPushAll · setPushInterest
      */
     function targetFlip(ctx, root) {
+        // 다시 그린 단추가 같은 자리에 생겨 두 번 빨리 누르면 바꿨다가 곧바로 되돌린다 — 0.45초 안의 둘째 누름은 무시(검토 2026-12-13).
+        var now = Date.now();
+        if (now - (ctx.data.tgtFlipAt || 0) < 450) return;
+        ctx.data.tgtFlipAt = now;
         var A = window.ZoneSetupApi, toAll = A.pushTarget() !== 'all';
         if (toAll) A.setPushAll(); else A.setPushInterest();
         ctx.data.pushAllChosen = toAll;

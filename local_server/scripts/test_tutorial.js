@@ -36,7 +36,7 @@ function makeWorld(page) {
             tagName: tag, style: {}, children: [], className: '', innerHTML: '', id: '', offsetHeight: 100, isConnected: true,
             appendChild(c) { this.children.push(c); c.parentNode = this; return c; },
             remove() { this.removed = true; },
-            setAttribute() {}, getAttribute() { return null; }, addEventListener() {}, removeEventListener() {},
+            setAttribute() {}, getAttribute() { return null; }, addEventListener(t, fn, cap) { (this.ls = this.ls || []).push({ t, fn, cap }); }, removeEventListener() {},
             querySelector() { return null; }, querySelectorAll() { return []; },
             getBoundingClientRect() { return { left: 0, top: 0, width: 0, height: 0, right: 0, bottom: 0 }; }
         };
@@ -569,7 +569,23 @@ const settle = () => new Promise(r => setImmediate(r));
         a.click('ask'); await settleN();
         a.click('tgt'); await settleN();
         check('(2차) 켜졌어요에서 [모든 해역 알림 받기]', a.zs.target === 'all', a.zs);
-        a.click('go'); await settleN(); a.click('send'); await settleN(); a.click('ok'); await settleN();
+        a.click('tgt'); await settleN();
+        check('(3차) 알림 대상 단추를 0.45초 안에 또 누르면 무시 — 바꿨다가 곧바로 되돌리지 않는다', a.zs.target === 'all' && a.zs.sets.length === 2, a.zs);
+        a.w.tick(500); a.click('tgt'); await settleN();
+        check('(3차) 0.45초가 지나면 다시 바꿀 수 있다', a.zs.target === 'interest' && a.zs.sets.length === 3, a.zs);
+        a.w.tick(500); a.click('tgt'); await settleN();
+        {
+            // 엔진: 새 전체 화면이 뜬 직후 0.45초 동안 누름을 잡는 단계(capture)에서 막는다
+            const full = a.w.ctx.document.body.children[0].children.find(c => c.className === 'sgt-full');
+            const cap = (full && full.ls || []).filter(l => l.t === 'click' && l.cap === true);
+            const hit = () => { const e = { stopped: 0, prevented: 0, stopPropagation() { this.stopped++; }, preventDefault() { this.prevented++; } }; cap.forEach(l => l.fn(e)); return e; };
+            a.click('go'); await settleN();
+            const e1 = hit();
+            a.w.tick(500);
+            const e2 = hit();
+            check('(3차) 새 화면이 뜬 직후의 누름은 막고(더블탭) 0.45초 뒤 누름은 통과', a.T.current() === 'push-test' && cap.length === 1 && e1.stopped === 1 && e1.prevented === 1 && e2.stopped === 0, { cur: a.T.current(), n: cap.length, e1, e2 });
+        }
+        a.click('send'); await settleN(); a.click('ok'); await settleN();
         check('(2차) 모든 해역을 고른 사람에게 확인 끝 화면이 「관심해역에」라고 하지 않는다', a.T.current() === 'push-test-ok' && !/관심해역에/.test(a.html()) && /특보가 발표·해제되면/.test(a.html()), a.T.current());
         a.T.stop(false, true);
         h = await failRow3({});
