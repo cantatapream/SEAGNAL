@@ -768,6 +768,12 @@ function saveSettingsAndClose() {
 
     UserSettings.save();
     saveNotificationUI(); // [New] 알림 설정 저장
+    // [2026-12-14] 알림 대상을 이번에 직접 바꿨으면 관심해역 「기기마다 한 번 맞춤」(zone_setup.js _migratePushTargetOnce)이
+    //   다음 실행에서 그 선택을 되돌리지 않게 「했음」 표시를 남긴다 — 튜토리얼 선택이 되돌려진 실기(사용자 「내가 튜토리얼 상에서
+    //   모든 해역 받겠다고 선택했는데 관심해역으로 자동으로 바뀌는건 문제있는것 같은데」)와 같은 구멍이 설정 창에도 있었다(독립 검토 2026-12-14).
+    if (targetBefore && NotificationSettings.settings.target !== targetBefore) {
+        try { localStorage.setItem('push_interest_migrated_v1', '1'); } catch (e) { /* 저장소를 못 쓰는 기기 — 맞춤이 한 번 더 물을 수 있다 */ }
+    }
     if (window.FontSizeManager) FontSizeManager.save(); // [New] 폰트 크기 저장
     closeSettingsModal();
 
