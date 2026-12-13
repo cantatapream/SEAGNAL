@@ -1,0 +1,12 @@
+{
+ "script": "fold_effective_manual",
+ "stamp": "20261214-025001-306",
+ "files": [
+  "local_server/knowledge/legal/_legacy/raw/15_관련타부처/폐기물관리법/시행규칙_시행20261112_MST291947.txt",
+  "local_server/knowledge/legal/raw/15_관련타부처/폐기물관리법/시행규칙.txt",
+  "local_server/knowledge/legal/raw/15_관련타부처/폐기물관리법/_대기/20261210/시행규칙.txt",
+  "local_server/knowledge/legal/raw/15_관련타부처/폐기물관리법/_meta.json",
+  "local_server/knowledge/legal/raw/15_관련타부처/폐기물관리법/_대기/20261210/_meta.json",
+  "local_server/knowledge/legal/_dashboard/pending_index.json"
+ ]
+}
