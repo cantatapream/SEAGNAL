@@ -547,6 +547,9 @@
                 NotificationSettings.save();
             }
             if (typeof window.subscribeUser === 'function') window.subscribeUser();
+            // 알림 대상을 사용자가 정했다(튜토리얼의 [모든 해역 알림 받기]·이 화면의 [관심 해역만 받기] 등) — 기기마다 한 번 맞춤(_migratePushTargetOnce)이
+            //   다음 실행에서 이 선택을 되돌리지 않게 「했음」 표시를 남긴다(사용자 실기 2026-12-14 — 그 맞춤이 튜토리얼에서 고른 「모든 해역」을 되돌렸다).
+            localStorage.setItem(LS_MIGRATED, '1');
         } catch (e) { /* 저장 실패 — 설정 ⚙ → 푸시 알림에서 직접 바꿀 수 있다 */ }
     }
 
@@ -584,7 +587,8 @@
             var yes = _btn('관심 해역만 받기', true, function () { _setPushInterest(); _close(false); });
             yes.style.marginBottom = '10px';
             c.appendChild(yes);
-            var no = _btn('모든 해역 그대로 받기', false, function () { _close(false); });
+            // 「모든 해역 그대로」도 사용자가 정한 것 — 한 번 맞춤이 뒤에 되돌리지 않게 표시를 남긴다(위 _setPushTarget 과 같은 까닭, 2026-12-14).
+            var no = _btn('모든 해역 그대로 받기', false, function () { try { localStorage.setItem(LS_MIGRATED, '1'); } catch (e) { /* 저장 실패는 무시 */ } _close(false); });
             no.style.color = C_TEXT;
             c.appendChild(no);
         } else {
@@ -703,6 +707,13 @@
     function _migratePushTargetOnce() {
         try {
             if (localStorage.getItem(LS_MIGRATED)) return;
+            // 앱을 연 이 시점에 관심해역이 정해져 있지 않은 기기(새로 깐 앱·아직 안 정한 사람)는 맞출 것이 없다 — 표시만 남기고 끝낸다.
+            //   이 뒤에 정하는 관심해역은 튜토리얼·관심해역 화면·설정 창이 알림 대상을 직접 다룬다.
+            //   없으면: 새로 깐 앱에서 튜토리얼로 관심해역을 정하고 [모든 해역 알림 받기]를 골라도, 알림 허용(토큰)이 생긴 뒤 앱을 다시 열 때
+            //   이 맞춤이 「관심 해역」으로 되돌리고 「바뀌었습니다」 창을 띄웠다(사용자 실기 2026-12-14 — 안드로이드, 데이터 삭제 뒤 첫 실행:
+            //   「내가 튜토리얼 상에서 모든 해역 받겠다고 선택했는데 관심해역으로 자동으로 바뀌는건 문제있는것 같은데」 ·
+            //   「예전에 기존 사용자들에 대해서 관심해역만 받도록 돌리는 작업을 했었는데 그 영향인것같은데」).
+            if (!_hasInterestZones()) { localStorage.setItem(LS_MIGRATED, '1'); return; }
             // 푸시 토큰이 아직 없는 기기(브라우저 · 알림 허용 전)는 표시를 남기지 않고 넘어간다 — 토큰이 생긴 뒤 앱을 열 때 본다.
             if (!localStorage.getItem('push_token')) return;
             // 다른 창이 떠 있으면(이 화면 · 설정 창) 조금 뒤에 다시 본다 — 설정 창이 열려 있으면 그 창의 「알림 대상」 단추가
