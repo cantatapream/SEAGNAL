@@ -5,6 +5,7 @@
  *         알림 주소(예: /?popup=ai_chat&rid=…)를 보고 특보 팝업·AI 챗봇 답변·관리자와 대화·태풍 화면·특보 탭·관리자 센터 중 하나를 연다.
  *         모르는 주소면 종전처럼 그 주소로 이동한다(아무것도 안 열리는 것보다 낫다).
  *         또 앱이 꺼져 있다가 알림으로 열렸을 때 아무도 읽지 않던 주소(?tab=admin · ?tab=weather-alert-section)를 여기서 읽는다.
+ *         관리자 알림은 주소의 &admin=<화면 열쇠>(예 ai.chatbot.mok)를 보고 관리자 센터 안의 그 화면·방까지 단추를 대신 눌러 연다(adminPlan).
  * ----------------------------------------------------------------------------
  * [연계]
  *  - 사용하는 파일 : fix_popup_logic.js(window.checkForPushPopup — 특보·격상)
@@ -13,6 +14,7 @@
  *                    · js/assistant/assistant_deeplink.js(window.SeagnalAssistantDeeplink.run — 태풍 등 해양지도 레이어)
  *                    · js/forecast/alerts/marine.js(window.switchMainTab — 특보 탭)
  *                    · js/admin/admin.js(window.showUnifiedAdminModal — 관리자 센터)
+ *                    · 관리자 센터 화면의 단추(admin.js 특보 관리·수집 오류·AI·점검 작은 탭 · admin_report.js 대화·신고 · ai_chat.js 관리자 검토 방) — adminPlan 선택자
  *  - 나를 쓰는 곳  : sw.js notificationclick(아이폰 홈 화면 앱 — 'seagnal-push-open' 메시지)
  *                    · capacitor-plugins.js pushNotificationActionPerformed(안드로이드 앱, 앱 화면 쪽)
  *                    · android MainActivity.onNewIntent(안드로이드 앱 본체 — 1.3.0 다음 판부터)
@@ -73,11 +75,85 @@
         return tab;
     }
 
-    /** 탭 주소를 연다. 관리자 센터는 관리자 모드인 기기에서만(일반 사용자에게 열리면 안 된다). */
-    function openTab(tab) {
+    // ── 관리자 센터 안의 화면까지 열기(2026-12-14 사용자 「나머지는 네가 제안한대로 수정하자」 · 방은 「방법 1 … 이대로 진행하자」)
+    //   관리자 알림 주소에 &admin=<화면 열쇠>가 실려 온다(서버 services/admin_push.js adminScreenFor). 예: 'ai.chatbot.mok' · 'alert.error-list.fail'
+    //   큰 탭은 showUnifiedAdminModal(큰 탭)으로 열고, 그 안의 작은 탭·방은 **화면의 단추를 대신 누른다** —
+    //   작은 탭 함수 일부(switchAlertTopTab 등)는 그 화면이 한 번 그려져야 생기고, AI 챗봇 방은 여는 함수가 아예 밖에 없다(ai_chat.js).
+    //   ⚠그래서 관리자 센터·AI 챗봇 화면의 단추 모양(아래 선택자)을 바꾸면 여기도 같이 고친다(test_push_open.js 가 선택자를 원본과 맞춰 본다).
+    var ADMIN_MAIN = { stats: 1, alert: 1, report: 1, maintenance: 1, storage: 1, ai: 1, tide: 1 };
+    var ADMIN_ROOMS = { amend: '개정검토', fresh: '원문신선도', mok: '원문결손', autorun: '자동반영' };
+    // 단추 하나가 나타나기를 기다리는 한도(0.2초 × 75 = 15초). 없으면: 화면이 끝내 안 그려질 때(관리자 인증 만료·서버 읽기 실패) 영영 기다리다가
+    //   한참 뒤 사람이 다른 화면을 보고 있을 때 갑자기 단추를 누른다. 수집 오류 작은 탭 단추는 서버 자료 5개를 받은 뒤에야 그려져 느린 망에선 몇 초 걸린다.
+    var STEP_MS = 200, STEP_TRIES = 75;
+
+    /**
+     * 화면 열쇠를 「큰 탭 + 차례로 누를 단추」로 바꾼다.
+     * 예: adminPlan('ai.chatbot.mok') → { main:'ai', steps:[AI 챗봇 단추, 관리자 검토 단추, 「원문결손」 방] }
+     *     adminPlan('storage') → { main:'storage', steps:[] } · adminPlan('없는탭') → null(관리자 센터 첫 화면)
+     * @param {string} screen 화면 열쇠
+     * @returns {{main:string, steps:Array<{sel:string, text?:string}>}|null}
+     */
+    function adminPlan(screen) {
+        var s = String(screen || '');
+        if (!/^[a-z]+(\.[A-Za-z-]+){0,2}$/.test(s)) return null;   // 선택자에 들어가므로 글자를 좁힌다
+        var k = s.split('.'), main = k[0], a = k[1], b = k[2], steps = [];
+        if (!ADMIN_MAIN[main]) return null;
+        if (main === 'alert' && a) {
+            steps.push({ sel: '.alert-top-tab[data-tab="' + a + '"]' });
+            if (a === 'error-list' && b) steps.push({ sel: 'button[onclick*="switchErrorSubTab(\'' + b + '\')"]' });
+        } else if (main === 'ai' && a) {
+            steps.push({ sel: '#ai-subtab-bar button[data-aisub="' + a + '"]' });
+            if (a === 'chatbot' && ADMIN_ROOMS[b]) {
+                steps.push({ sel: '#nryaVswitch button[data-view="admin"]' });
+                steps.push({ sel: '#nryaSubtabs .nrya-subtab', text: ADMIN_ROOMS[b] });
+            }
+        } else if (main === 'maintenance' && a) steps.push({ sel: '#maint-subtab-' + a });
+        else if (main === 'report' && a) steps.push({ sel: '#report-subtab-' + a });
+        return { main: main, steps: steps };
+    }
+
+    /** 관리자 센터 안에서 단계 단추를 찾는다(방은 이름으로 — 단추 글자가 「원문결손3」처럼 이름 뒤에 숫자가 붙는다). */
+    function findStep(modal, st) {
+        var list = modal.querySelectorAll(st.sel) || [];
+        for (var i = 0; i < list.length; i++) {
+            if (!st.text || String(list[i].textContent || '').trim().indexOf(st.text) === 0) return list[i];
+        }
+        return null;
+    }
+
+    /**
+     * 단추를 차례로 누른다. 단추가 그려질 때까지 기다린다(각 STEP_TRIES 번). 관리자 센터가 닫히거나 새로 열리면 그만둔다.
+     * @param {Element} modal 방금 연 관리자 센터(#unified-admin-modal)
+     * @param {Array} steps adminPlan 의 steps
+     */
+    function runAdminSteps(modal, steps) {
+        var d = root.document, i = 0, tries = 0;
+        (function next() {
+            if (i >= steps.length || !modal) return;
+            if (d.getElementById('unified-admin-modal') !== modal) return;   // 사람이 닫았거나 다른 알림이 새로 열었다
+            var el = findStep(modal, steps[i]);
+            if (el) {
+                try { el.click(); } catch (e) { log('관리자 화면 단추 누르기 실패 — 여기까지만 연다', e); return; }
+                i++; tries = 0; setTimeout(next, STEP_MS); return;
+            }
+            if (++tries < STEP_TRIES) setTimeout(next, STEP_MS);
+            else log('관리자 화면 단추를 못 찾음 — 여기까지만 연다: ' + steps[i].sel);
+        })();
+    }
+
+    /**
+     * 탭 주소를 연다. 관리자 센터는 관리자 모드인 기기에서만(일반 사용자에게 열리면 안 된다).
+     * @param {string} tab 'admin' | 'weather-alert-section'
+     * @param {string} [screen] 관리자 화면 열쇠(주소의 admin=) — 없거나 모르면 관리자 센터 첫 화면(종전과 같다)
+     */
+    function openTab(tab, screen) {
         if (tab === 'admin') {
             var adm = fn(['showUnifiedAdminModal']);
-            if (adm && isAdminMode()) adm();
+            if (adm && isAdminMode()) {
+                var plan = adminPlan(screen);
+                if (plan) adm(plan.main); else adm();
+                if (plan && plan.steps.length) runAdminSteps(root.document.getElementById('unified-admin-modal'), plan.steps);
+            }
             return true;
         }
         var sw = fn(['switchMainTab']);
@@ -136,7 +212,7 @@
                 if (ad && setSearch(u)) { ad(); return true; }
             }
             // ⑤ 특보 탭(관리자 직접 발송·위치 기반 특보) · 관리자 센터(관리자용 알림)
-            else if (tabOnly(p)) { cleanUrl(); return openTab(tabOnly(p)); }
+            else if (tabOnly(p)) { cleanUrl(); return openTab(tabOnly(p), p.get('admin')); }
             // ⑥ 주소에 아무 표시도 없음 — 앱을 앞으로 가져온 것으로 끝
             else if (!u.search && (u.pathname === '/' || /index2?\.html$/.test(u.pathname))) return true;
         } catch (e) { log('화면 열기 실패 — 주소로 이동한다', e); }
@@ -146,7 +222,7 @@
         return true;
     }
 
-    root.SeagnalPushOpen = { open: open, tabOnly: tabOnly };
+    root.SeagnalPushOpen = { open: open, tabOnly: tabOnly, adminPlan: adminPlan };
 
     // ── 아이폰 홈 화면 앱: 서비스 워커가 「이 화면을 열어라」고 보낸다(sw.js notificationclick). 받았다고 답해야 서비스 워커가 주소 이동을 안 한다.
     var swc = root.navigator && root.navigator.serviceWorker;
@@ -165,14 +241,14 @@
     }
 
     // ── 앱이 꺼져 있다가 탭 주소로 열렸을 때(다른 파일은 이 주소를 읽지 않는다): 화면이 준비되면 그 탭을 연다.
-    var initialTab = '';
-    try { initialTab = tabOnly(new URLSearchParams(INITIAL_SEARCH)); } catch (_) { initialTab = ''; }
+    var initialTab = '', initialAdmin = '';
+    try { var ip = new URLSearchParams(INITIAL_SEARCH); initialTab = tabOnly(ip); initialAdmin = ip.get('admin') || ''; } catch (_) { initialTab = ''; }
     if (initialTab && root.document) {
         var tries = 0;
         (function wait() {
             // 관리자 센터는 admin.js, 특보 탭은 marine.js 가 읽힌 뒤에 연다. 최대 약 10초 — 없으면 첫 화면 그대로(종전과 같다).
             var ready = initialTab === 'admin' ? fn(['showUnifiedAdminModal']) : fn(['switchMainTab']);
-            if (ready && root.document.readyState !== 'loading') { cleanUrl(); openTab(initialTab); return; }
+            if (ready && root.document.readyState !== 'loading') { cleanUrl(); openTab(initialTab, initialAdmin); return; }
             if (++tries < 50) setTimeout(wait, 200);
         })();
     }

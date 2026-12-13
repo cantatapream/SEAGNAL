@@ -428,7 +428,8 @@ async function applyNewReports(fullForm) {
                     const { sendAdminPush } = require('./services/admin_push');
                     sendAdminPush(
                         '⚠️ 통보문 수집 실패',
-                        `${report.title} - 6시간 재시도 실패 (사유: ${reasonLabel}, ${pending.retryCount}회). 수동 확인 필요`
+                        `${report.title} - 6시간 재시도 실패 (사유: ${reasonLabel}, ${pending.retryCount}회). 수동 확인 필요`,
+                        { adminScreen: 'alert.error-list' }
                     ).catch(err => console.error('[ReportProcessor] 관리자 푸시 오류:', err.message));
                     // processedReportIds에 등록하여 더 이상 재시도하지 않음
                     if (!fullForm.processedReportIds) fullForm.processedReportIds = [];
@@ -482,7 +483,8 @@ async function applyNewReports(fullForm) {
                     const { sendAdminPush } = require('./services/admin_push');
                     sendAdminPush(
                         '🔍 빈 통보문 감지',
-                        `${report.title} - ${stateLabel}, 1분 간격 재확인 시작 (최대 6시간)`
+                        `${report.title} - ${stateLabel}, 1분 간격 재확인 시작 (최대 6시간)`,
+                        { adminScreen: 'alert.error-list' }
                     ).catch(err => console.error('[ReportProcessor] 관리자 푸시 오류:', err.message));
                 } else {
                     // [재시도 실패] 여전히 본문이 비어있음 → 재시도 횟수 증가
@@ -501,7 +503,8 @@ async function applyNewReports(fullForm) {
                         const { sendAdminPush } = require('./services/admin_push');
                         sendAdminPush(
                             '⏳ 빈 통보문 지속',
-                            `${report.title} - ${minutesSinceFirst}분 경과, 아직 본문 미게시 (${pendingEntry.retryCount}회 확인)`
+                            `${report.title} - ${minutesSinceFirst}분 경과, 아직 본문 미게시 (${pendingEntry.retryCount}회 확인)`,
+                            { adminScreen: 'alert.error-list' }
                         ).catch(err => console.error('[ReportProcessor] 관리자 푸시 오류:', err.message));
                         pendingEntry.lastNoticeSent = nowIso;
                     }
@@ -536,7 +539,8 @@ async function applyNewReports(fullForm) {
                     const { sendAdminPush } = require('./services/admin_push');
                     sendAdminPush(
                         '✅ 빈 통보문 내용 확인',
-                        `${report.title} - 내용 채워짐, 해상 미해당 (${recovered.retryCount}회 확인, ${totalMinutes}분 경과)`
+                        `${report.title} - 내용 채워짐, 해상 미해당 (${recovered.retryCount}회 확인, ${totalMinutes}분 경과)`,
+                        { adminScreen: 'alert.error-list' }
                     ).catch(err => console.error('[ReportProcessor] 관리자 푸시 오류:', err.message));
                     delete fullForm.pendingRetries[report.id];
                 }
@@ -570,7 +574,8 @@ async function applyNewReports(fullForm) {
                                 const { sendAdminPush } = require('./services/admin_push');
                                 sendAdminPush(
                                     '🔍 참고사항 해상키워드 감지',
-                                    `${report.title} - 본문 "없음"이나 참고사항에 ${refKeywords.join(', ')} 포함`
+                                    `${report.title} - 본문 "없음"이나 참고사항에 ${refKeywords.join(', ')} 포함`,
+                                    { adminScreen: 'alert.error-list' }
                                 ).catch(err => console.error('[ReportProcessor] 관리자 푸시 오류:', err.message));
                             }
                         }
@@ -645,7 +650,8 @@ async function applyNewReports(fullForm) {
                     const { sendAdminPush } = require('./services/admin_push');
                     sendAdminPush(
                         '⚠️ AI 할당량 초과',
-                        `${report.title} - Gemini API 429 오류, 10분 간격 재시도 시작 (최대 6시간)`
+                        `${report.title} - Gemini API 429 오류, 10분 간격 재시도 시작 (최대 6시간)`,
+                        { adminScreen: 'alert.error-list' }
                     ).catch(err => console.error('[ReportProcessor] 관리자 푸시 오류:', err.message));
                 } else {
                     // [재시도 실패] 여전히 429 → 재시도 횟수 증가, reason 갱신
@@ -663,7 +669,8 @@ async function applyNewReports(fullForm) {
                         const { sendAdminPush } = require('./services/admin_push');
                         sendAdminPush(
                             '⏳ AI 할당량 초과 지속',
-                            `${report.title} - ${minutesSinceFirst}분 경과, AI 할당량 미회복 (${pendingEntry.retryCount}회 시도)`
+                            `${report.title} - ${minutesSinceFirst}분 경과, AI 할당량 미회복 (${pendingEntry.retryCount}회 시도)`,
+                            { adminScreen: 'alert.error-list' }
                         ).catch(err => console.error('[ReportProcessor] 관리자 푸시 오류:', err.message));
                         pendingEntry.lastNoticeSent = nowIso;
                     }
@@ -691,7 +698,8 @@ async function applyNewReports(fullForm) {
                     const { sendAdminPush } = require('./services/admin_push');
                     sendAdminPush(
                         '🔍 빈 통보문 감지',
-                        `${report.title} - AI가 빈 양식으로 판단, 1분 간격 재확인 시작 (최대 6시간)`
+                        `${report.title} - AI가 빈 양식으로 판단, 1분 간격 재확인 시작 (최대 6시간)`,
+                        { adminScreen: 'alert.error-list' }
                     ).catch(err => console.error('[ReportProcessor] 관리자 푸시 오류:', err.message));
                 } else {
                     const pendingEntry = fullForm.pendingRetries[report.id];
@@ -709,7 +717,8 @@ async function applyNewReports(fullForm) {
                         const { sendAdminPush } = require('./services/admin_push');
                         sendAdminPush(
                             '⏳ 빈 통보문 지속',
-                            `${report.title} - ${minutesSinceFirst}분 경과, 아직 미수집 (${pendingEntry.retryCount}회 확인)`
+                            `${report.title} - ${minutesSinceFirst}분 경과, 아직 미수집 (${pendingEntry.retryCount}회 확인)`,
+                            { adminScreen: 'alert.error-list' }
                         ).catch(err => console.error('[ReportProcessor] 관리자 푸시 오류:', err.message));
                         pendingEntry.lastNoticeSent = nowIso;
                     }
@@ -732,7 +741,8 @@ async function applyNewReports(fullForm) {
                 const { sendAdminPush } = require('./services/admin_push');
                 sendAdminPush(
                     '✅ 수집 완료',
-                    `${report.title} - ${reasonLabel}, 정상 수집 완료 (${recoveredEntry.retryCount}회 재시도, ${totalMinutes}분 소요)`
+                    `${report.title} - ${reasonLabel}, 정상 수집 완료 (${recoveredEntry.retryCount}회 재시도, ${totalMinutes}분 소요)`,
+                    { adminScreen: 'alert.error-list' }
                 ).catch(err => console.error('[ReportProcessor] 관리자 푸시 오류:', err.message));
                 delete fullForm.pendingRetries[report.id];
             }
@@ -848,7 +858,8 @@ async function applyNewReports(fullForm) {
                             const { sendAdminPush } = require('./services/admin_push');
                             sendAdminPush(
                                 '🔍 참고사항 해상키워드 감지',
-                                `${report.title} - 본문 "없음"이나 참고사항에 ${refKeywords.join(', ')} 포함`
+                                `${report.title} - 본문 "없음"이나 참고사항에 ${refKeywords.join(', ')} 포함`,
+                                { adminScreen: 'alert.error-list' }
                             ).catch(err => console.error('[ReportProcessor] 관리자 푸시 오류:', err.message));
                         }
                     }
@@ -930,7 +941,8 @@ async function applyNewReports(fullForm) {
                     const { sendAdminPush } = require('./services/admin_push');
                     sendAdminPush(
                         '⚠️ 통보문 수집 실패 (안전 정리)',
-                        `${info.title} - 24시간 경과, KMA 목록 미노출. 수동 확인 필요`
+                        `${info.title} - 24시간 경과, KMA 목록 미노출. 수동 확인 필요`,
+                        { adminScreen: 'alert.error-list' }
                     ).catch(err => console.error('[ReportProcessor] 관리자 푸시 오류:', err.message));
                     // processedReportIds에 등록하여 재수집 방지
                     if (!fullForm.processedReportIds) fullForm.processedReportIds = [];

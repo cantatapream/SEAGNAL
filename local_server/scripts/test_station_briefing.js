@@ -2185,7 +2185,7 @@ const WIN = R.editionWindow('morning', T0);
         const res = (date) => ({ date, stations: 9999, stats: big, errors: 99999, rule: names });
         const msgs = [SB.runPushText({ kind: 'warning', method: 'chatgpt', results: [res('2026-10-17'), res('2026-10-18')] }), SB.failPushText({ kind: 'warning', error: new Error('x'.repeat(5000)), count: 3 }), SB.failPushText({ kind: 'morning', error: new Error('빈 응답 또는 잘린 응답'), count: 1 })];
         for (const m of msgs) {
-            const fcm = { notification: { title: m.title, body: m.body }, data: { url: 'https://seagnal-server.fly.dev/?tab=admin', type: 'admin_alert', kind: 'station_briefing', run: 'warning', phase: 'result' } };
+            const fcm = { notification: { title: m.title, body: m.body }, data: { url: 'https://seagnal-server.fly.dev/?tab=admin&admin=ai.briefing', type: 'admin_alert', kind: 'station_briefing', run: 'warning', phase: 'result' } };
             assert.ok(Buffer.byteLength(m.body) < 1024, Buffer.byteLength(m.body) + 'B ' + m.body);
             assert.ok(Buffer.byteLength(JSON.stringify(fcm)) < 4096, String(Buffer.byteLength(JSON.stringify(fcm))));
         }

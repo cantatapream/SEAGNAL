@@ -3,6 +3,8 @@
  * admin_devices.json에 등록된 모든 FCM 기기에 푸시 알림을 발송합니다.
  * 순환 참조 방지를 위해 routes/admin.js와 report_alert_processor.js에서
  * 공통으로 사용하는 독립 모듈로 분리되었습니다.
+ * [화면 열기 2026-12-14] 알림을 누르면 그 알림이 말하는 관리자 센터 화면까지 열리도록 주소에 &admin=<화면 열쇠>를 싣는다(adminScreenFor).
+ *   [연계] client/js/push/push_open.js(열쇠를 읽어 화면을 연다) · scripts/test_admin_push_screen.js · 설계 client/js/push/push_open.design.md §9
  */
 
 const fs = require('fs');
@@ -15,6 +17,41 @@ const { DATA_DIR } = require('../config/server_config');
 const { getAdmin } = require('./firebase_admin_lazy');
 
 const ADMIN_DEVICES_FILE = path.join(DATA_DIR, 'admin_devices.json');
+
+/**
+ * 이 관리자 알림을 눌렀을 때 열 관리자 센터 화면(「화면 열쇠」)을 정한다.
+ * 화면 열쇠는 「큰 탭.작은 탭.방」 꼴이고, 알림 주소에 &admin=<열쇠> 로 실려 client/js/push/push_open.js 가 그 화면까지 연다.
+ * 예: adminScreenFor({ kind: 'station_briefing' }) → 'ai.briefing'(AI 탭 → AI 브리핑)
+ *     adminScreenFor({ type: 'mok_audit' }) → 'ai.chatbot.mok'(AI 탭 → AI 챗봇 → 관리자 검토 → 원문결손 방)
+ *     adminScreenFor({ adminScreen: 'alert.error-list' }) → 'alert.error-list'(종류 표시가 없는 알림은 보내는 곳이 직접 적는다)
+ *     adminScreenFor({ type: 'admin_chat' }) → ''(종전처럼 관리자 센터 첫 화면 — 사용자 확정 「관리자와 대화: 그대로」)
+ * [사용자 확정 2026-12-14] 「나머지는 네가 제안한대로 수정하자」 — 관리자 알림을 누르면 그 알림이 말하는 화면이 바로 열리게.
+ * @param {object} data sendAdminPush 의 data
+ * @returns {string} 화면 열쇠. 모르면 ''(관리자 센터 첫 화면)
+ * [연계] ← sendAdminPush · scripts/test_admin_push_screen.js / → client/js/push/push_open.js(ADMIN_SCREENS 가 같은 열쇠를 안다)
+ */
+function adminScreenFor(data) {
+    const d = data || {};
+    if (d.adminScreen) return String(d.adminScreen);
+    const t = String(d.type || ''), k = String(d.kind || '');
+    if (k === 'station_briefing' || /^briefing_(autofix|pr)_/.test(t)) return 'ai.briefing';
+    if (k === 'legal_amendment' || /^legal_amendment/.test(t) || t === 'amendment_scan_failed') return 'ai.chatbot.amend';
+    if (/^admrul_fresh/.test(t)) return 'ai.chatbot.fresh';
+    if (/^mok_audit/.test(t)) return 'ai.chatbot.mok';
+    if (t === 'nariya_nightly_done') return ({ amend: 'ai.chatbot.amend', fresh: 'ai.chatbot.fresh', mok: 'ai.chatbot.mok' })[d.which] || 'ai.chatbot';
+    if (/^nariya_(autorun|pr)_/.test(t)) return 'ai.chatbot.autorun';
+    if (k === 'disk_usage' || k === 'backup_incomplete' || t === 'tide_year_disk') return 'storage';
+    if (/^tide_year_/.test(t)) return 'tide';
+    if (t === 'subscriber_audit_failed') return 'stats';
+    if (k === 'collect_fail') return 'maintenance.data';
+    if (t === 'comment_report') return 'report.comment';
+    if (t === 'suspicious_alert') return 'alert.error-log';
+    if (k === 'bulletin-decide') return 'alert.bulletin-watch';
+    // 자식 해역 백필 안전망·시각 파싱 실패는 화면 목록에 남지 않고 서버 로그에만 남는다(본문도 「fly logs 에서 검색」) → 점검 → 서버로그
+    if (t === 'dmdw_backfill_safety_net' || t === 'dmdw_backfill_parse_fail') return 'maintenance.log';
+    if (/^dmdw_/.test(t)) return 'alert.error-list.dmdw';
+    return '';
+}
 
 /**
  * 등록된 모든 관리자 FCM 기기에 푸시 알림 발송.
@@ -51,9 +88,10 @@ async function sendAdminPush(title, body, data = {}) {
         let sent = 0, failed = 0;
         let deadTokenFound = false;
 
-        // 관리자 센터 URL (푸시 클릭 시 이동)
+        // 관리자 센터 URL (푸시 클릭 시 이동) — 열 화면이 정해져 있으면 &admin=<화면 열쇠>(adminScreenFor)
         const BASE_URL = 'https://seagnal-server.fly.dev';
-        const url = data.url || `${BASE_URL}/?tab=admin`;
+        const screen = data.url ? '' : adminScreenFor(data);
+        const url = data.url || `${BASE_URL}/?tab=admin${screen ? '&admin=' + encodeURIComponent(screen) : ''}`;
 
         for (const device of fcmDevices) {
             try {
@@ -93,4 +131,4 @@ async function sendAdminPush(title, body, data = {}) {
     }
 }
 
-module.exports = { sendAdminPush };
+module.exports = { sendAdminPush, adminScreenFor };

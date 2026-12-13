@@ -2486,7 +2486,8 @@ async function checkAndSendAdminReminder() {
 
         await sendAdminPush(
             '📋 미확인 항목 알림',
-            `${summary} - 관리자 확인이 필요합니다`
+            `${summary} - 관리자 확인이 필요합니다`,
+            { adminScreen: 'alert.error-list' }
         );
 
         log(`📋 관리자 반복 푸시 발송: ${summary}`);
