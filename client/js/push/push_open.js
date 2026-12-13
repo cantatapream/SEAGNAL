@@ -144,9 +144,12 @@
         swc.addEventListener('message', function (ev) {
             var d = ev && ev.data;
             if (!d || d.type !== 'seagnal-push-open') return;
-            var ok = false;
-            try { ok = open(d.url); } catch (e) { log('메시지 처리 실패', e); }
-            try { if (ev.ports && ev.ports[0]) ev.ports[0].postMessage({ ok: ok }); } catch (e) { log('답 보내기 실패', e); }
+            // 답을 **먼저** 한다 — 열기가 오래 걸려 서비스 워커가 기다리다 주소로 이동하면 두 번 처리된다(적대검증 D-3).
+            //   같은 사이트 주소면 「맡겠다」(true), 아니면 false(서비스 워커가 종전대로).
+            var mine = false;
+            try { mine = new URL(String(d.url || '/'), root.location.origin).origin === root.location.origin; } catch (_) { mine = false; }
+            try { if (ev.ports && ev.ports[0]) ev.ports[0].postMessage({ ok: mine }); } catch (e) { log('답 보내기 실패', e); }
+            if (mine) { try { open(d.url); } catch (e) { log('메시지 처리 실패', e); } }
         });
         try { if (swc.startMessages) swc.startMessages(); } catch (e) { log('메시지 받기 시작 실패', e); }
     }

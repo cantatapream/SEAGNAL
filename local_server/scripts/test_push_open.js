@@ -137,6 +137,12 @@ console.log('\n[3] 아이폰 — 서비스 워커가 보낸 「이 화면을 열
     p.listeners.message({ data: { type: 'seagnal-push-open', url: 'https://evil.example/' }, ports: [{ postMessage(v) { reply = v; } }] });
     ok('⑳ 다른 사이트 주소면 ok:false 로 답한다(서비스 워커가 종전대로 처리)', reply && reply.ok === false, reply);
     ok('메시지 받기를 바로 시작한다(startMessages)', p.names()[0] === 'startMessages');
+    const q = page('');
+    const order = [];
+    q.w.openReportModal = () => { order.push('open'); throw new Error('열다 실패'); };
+    let r2 = null;
+    q.listeners.message({ data: { type: 'seagnal-push-open', url: ORIGIN + '/?popup=admin_chat' }, ports: [{ postMessage(v) { order.push('reply'); r2 = v; } }] });
+    ok('㊲ 답을 먼저 보내고 연다 — 열기가 늦거나 실패해도 서비스 워커가 다시 불러오지 않는다(D-3)', order.join() === 'reply,open' && r2 && r2.ok === true, order);
 }
 
 console.log('\n[4] 앱이 꺼져 있다가 알림으로 열렸을 때 — 종전엔 아무도 안 읽던 탭 주소');
@@ -206,7 +212,7 @@ console.log('\n[5] 아이폰 서비스 워커(sw.js notificationclick)');
         const fg = client(true, l2); fg.focused = true;
         await click([bg, fg], ORIGIN + '/?popup=admin_chat');
         ok('㉜ 창이 여럿이면 앞에 보이는 창에 보낸다', l2.some((x) => x[0] === 'post') && !l1.some((x) => x[0] === 'post'), [l1, l2]);
-        ok('답 기다림은 1.5초 — 없으면 옛 화면에서 아무 일도 안 일어난다(설계 §3)', /const PUSH_OPEN_REPLY_MS = 1500;/.test(sw) && !/return client\.navigate\(targetUrl\)\.then\(client => client\.focus\(\)\);\s*\n\s*}\s*\n\s*}/.test(sw));
+        ok('답 기다림은 3초 — 없으면 옛 화면에서 아무 일도 안 일어난다(설계 §5)', /const PUSH_OPEN_REPLY_MS = 3000;/.test(sw) && !/return client\.navigate\(targetUrl\)\.then\(client => client\.focus\(\)\);\s*\n\s*}\s*\n\s*}/.test(sw));
 
         console.log('\n[6] 연결');
         const html = read('client/index2.html');
@@ -222,7 +228,11 @@ console.log('\n[5] 아이폰 서비스 워커(sw.js notificationclick)');
         const ln = read('android/app/src/main/java/com/seagnal/app/locationalert/LocationAlertNotifier.java');
         ok('위치 기반 특보 알림 → 특보 탭 주소를 싣는다', /notify\(ctx, title, body, id, ALERT_TAB_URL\)/.test(ln) && /ALERT_TAB_URL = "\/\?tab=weather-alert-section"/.test(ln));
         const ad = read('client/js/assistant/assistant_deeplink.js'), ac = read('client/js/ai-chat/ai_chat.js');
-        ok('태풍 주소 처리·AI 챗봇이 「주소를 다시 읽어 여는 함수」를 내보낸다', /window\.SeagnalAssistantDeeplink = \{ run: start \}/.test(ad) && /openFromUrl: checkAnswerDeepLink/.test(ac));
+        ok('태풍 주소 처리·AI 챗봇이 「주소를 다시 읽어 여는 함수」를 내보낸다', /window\.SeagnalAssistantDeeplink = \{ run: start \}/.test(ad) && /openFromUrl: function \(\) \{[\s\S]{0,300}checkAnswerDeepLink\(\);/.test(ac));
+        ok('㉝ AI 답변 — 답을 기다리는 질문이 있으면 창만 연다(보관 답변을 또 붙여 두 번 보이지 않게, D-2)', /openFromUrl: function \(\) \{\s*if \(chatPending > 0\) \{[\s\S]{0,200}openChat\(\);\s*return;/.test(ac));
+        ok('㉞ 안드로이드 1.3.0 이하 앱 → 종전 동작 그대로(본체가 다시 불러오므로 AI 답변 1회용 보관을 먼저 쓰면 안 된다, D-1)', /build >= 18 && window\.SeagnalPushOpen[\s\S]{0,120}SeagnalPushOpen\.open\(data\.url\);[\s\S]{0,40}else \{\s*legacyPushTap\(data\.url\);/.test(cap) && /const legacyPushTap = \(url\) => \{[\s\S]{0,900}popup'\) === 'admin_chat'[\s\S]{0,400}checkForPushPopup[\s\S]{0,200}window\.location\.href = url;/.test(cap));
+        ok('㉟ 앱 판 번호를 못 읽으면 옛 판으로 본다(0)', /parseInt\(i && i\.build, 10\) \|\| 0\)\.catch\([\s\S]{0,120}return 0;/.test(cap));
+        ok('㊱ JS 로컬 알림(위치 기반 태풍·옛 경로)도 push_open 으로(D-5)', /localNotificationActionPerformed[\s\S]{0,700}SeagnalPushOpen\.open\(url\); return;/.test(cap));
         ok('앱 버전 18 (1.3.1)', /versionCode 18\b/.test(read('android/app/build.gradle')));
 
         console.log(`\n결과: ${pass} PASS / ${fail} FAIL`);

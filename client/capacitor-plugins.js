@@ -213,6 +213,39 @@ const initPushNotifications = async () => {
         } catch (e) { console.warn('[관리자와 대화] 숫자 다시 세기 실패:', e && e.message); }
     });
 
+    /**
+     * 앱 본체의 판 번호(versionCode). 예: 1.3.1 → 18. 못 읽으면 0(= 옛 판으로 본다 — 종전 동작이 안전하다).
+     * [연계] ← 아래 알림 누름. 앱 본체 판 18 부터 MainActivity 가 켜져 있을 때 다시 불러오지 않는다.
+     */
+    let _nativeBuild = null;
+    const nativeBuild = () => {
+        if (_nativeBuild === null) {
+            _nativeBuild = App.getInfo().then((i) => parseInt(i && i.build, 10) || 0).catch((e) => { console.warn('[알림 누름] 앱 판 번호를 못 읽음 — 옛 판으로 본다:', e && e.message); return 0; });
+        }
+        return _nativeBuild;
+    };
+
+    /**
+     * 1.3.0 이하 앱의 알림 누름 — 2026-12-13 이전 코드 그대로(앱 본체가 이어서 같은 주소를 다시 불러온다).
+     * 예: legacyPushTap('https://…/?popup=admin_chat') → 대화창만 연다
+     */
+    const legacyPushTap = (url) => {
+        try {
+            const targetUrl = new URL(url, window.location.origin);
+            const isSamePage = targetUrl.pathname.endsWith('index.html') || targetUrl.pathname === '/';
+            if (isSamePage && targetUrl.searchParams.get('popup') === 'admin_chat' && typeof window.openReportModal === 'function') {
+                window.openReportModal();
+            } else if (isSamePage && (targetUrl.searchParams.get('popup') === 'true' || /^escalation/.test(targetUrl.searchParams.get('status') || ''))) {
+                window.history.replaceState(null, '', url);
+                if (typeof window.checkForPushPopup === 'function') window.checkForPushPopup();
+            } else {
+                window.location.href = url;
+            }
+        } catch (e) {
+            window.location.href = url;
+        }
+    };
+
     // 알림 클릭 시
     await PushNotifications.addListener('pushNotificationActionPerformed', (notification) => {
         const data = notification.notification.data;
@@ -222,11 +255,15 @@ const initPushNotifications = async () => {
             //   사용자 「앱이 켜져 있는 상태에서 그 푸시 알림을 눌렀을 때 앱이 재시작되는 게 아니라 그 화면으로 바로 넘어가지게」.
             //   ⚠1.3.0 앱 본체(MainActivity.onNewIntent)는 이어서 같은 주소를 다시 불러온다 — 그 다음 판 앱부터 안 불러온다.
             //   [연계] client/js/push/push_open.js · android MainActivity.handleNotificationDeepLink
-            if (window.SeagnalPushOpen && typeof window.SeagnalPushOpen.open === 'function') {
-                window.SeagnalPushOpen.open(data.url);
-            } else {
-                window.location.href = data.url;
-            }
+            //   ⚠1.3.0 이하 앱(versionCode 17 이하)은 본체가 이어서 다시 불러오므로 **종전 동작을 그대로** 한다(legacyPushTap) —
+            //     여기서 화면을 열면 AI 답변 보관함(1회용)을 먼저 써 버려, 다시 불러온 화면이 「답변을 찾을 수 없어요」가 된다(적대검증 D-1).
+            nativeBuild().then((build) => {
+                if (build >= 18 && window.SeagnalPushOpen && typeof window.SeagnalPushOpen.open === 'function') {
+                    window.SeagnalPushOpen.open(data.url);
+                } else {
+                    legacyPushTap(data.url);
+                }
+            });
         }
     });
 
@@ -241,7 +278,8 @@ const initPushNotifications = async () => {
                 try {
                     const url = ev && ev.notification && ev.notification.extra && ev.notification.extra.url;
                     if (!url) return;
-                    // 기존 push 핸들러와 동일한 same-page 처리 스타일 재사용.
+                    // [2026-12-13] 화면 열기는 push_open.js 한 곳에서(적대검증 D-5). 이 길은 앱 본체가 끼지 않는다(JS 로컬 알림).
+                    if (window.SeagnalPushOpen && typeof window.SeagnalPushOpen.open === 'function') { window.SeagnalPushOpen.open(url); return; }
                     const targetUrl = new URL(url, window.location.origin);
                     const isSamePage = targetUrl.pathname.endsWith('index.html') || targetUrl.pathname === '/';
                     if (isSamePage && targetUrl.searchParams.get('popup') === 'true') {
