@@ -510,6 +510,31 @@ async function check(name, fn) { try { await fn(); console.log('✅', name); pas
             assert.equal(await stored(q, 'push_interest_migrated_v1'), '1'); assert.equal(await target(q), 'all');
             await q.context().close();
         });
+        await check('튜토리얼 관심해역 저장 화면의 알림 대상 물음(설계 §22) — 실제 화면에서 단추가 ✓ 를 옮기고 저장하며 한 번 맞춤 표시를 남긴다', async () => {
+            // 튜토리얼 단계가 받는 ctx 를 붙잡는다(test_tutorial.js 의 가짜 화면은 querySelector 가 없어 상자 다시 그리기를 못 본다 — 독립 검토 2026-12-14)
+            const hook = () => { let T; Object.defineProperty(window, 'SeagnalTutorial', { configurable: true, get() { return T; }, set(v) { T = v; const add = v.add; v.add = function (arr) { arr.forEach((st) => { const r = st.render; if (r) st.render = function (root, c) { window.__sgtCtx = c; return r.apply(this, arguments); }; }); return add.call(this, arr); }; } }); };
+            const q = await device({ store: { push_token: 'tok-test', push_interest_migrated_v1: '1', seagnal_tutorial_auto_v1: '1', notificationSettings_v1: NOTI_ALL, weatherAppSettings_v1: JSON.stringify({ '부산앞바다': false }) }, initScript: hook });
+            await q.evaluate(async () => {
+                const T = window.SeagnalTutorial, wait = (ms) => new Promise((r) => setTimeout(r, ms));
+                T._push.adapter = { platform: 'android', state: () => Promise.resolve('granted'), request: () => Promise.resolve('granted'), openSettings() {} };
+                T.start({ fresh: true }); await wait(400); T.goto('zone-done'); await wait(400);
+                window.__sgtCtx.data.savedZones = ['울산앞바다']; T.goto('zone-done'); await wait(600);
+            });
+            const box = () => q.evaluate(() => { const b = document.querySelector('#sgt-tgt-ask'); return b ? b.innerText.replace(/\s+/g, ' ') : null; });
+            let t = await box();
+            assert.ok(t && /지금은 모든 해역의 특보 알림을 받고 있어요/.test(t) && /✓ 모든 해역/.test(t) && !/✓ 관심해역만/.test(t), '처음: ' + t);
+            assert.equal(await target(q), 'all', '보이기만 하고 바꾸지 않는다');
+            await q.evaluate(() => localStorage.removeItem('push_interest_migrated_v1'));
+            await q.click('#sgt-tgt-ask [data-a="tgt-int"]'); await q.waitForTimeout(300);
+            t = await box();
+            assert.ok(t && /지금은 관심해역의 특보 알림을 받고 있어요/.test(t) && /✓ 관심해역만/.test(t) && !/✓ 모든 해역/.test(t), '[관심해역만] 뒤: ' + t);
+            assert.equal(await target(q), 'interest'); assert.equal(await stored(q, 'push_interest_migrated_v1'), '1', '고르면 한 번 맞춤 표시가 남는다');
+            await q.click('#sgt-tgt-ask [data-a="tgt-all"]'); await q.waitForTimeout(300);
+            t = await box();
+            assert.ok(t && /✓ 모든 해역/.test(t), '[모든 해역] 뒤: ' + t); assert.equal(await target(q), 'all');
+            assert.equal(await q.evaluate(() => window.SeagnalTutorial.current()), 'zone-done', '화면은 그대로');
+            await q.context().close();
+        });
         await check('움직임 줄이기 설정이면 ⚙ 는 흐려지는 단계 없이 바로 사라진다', async () => {
             const q = await device({ reducedMotion: 'reduce' });
             assert.equal(await q.evaluate(() => document.getElementById('alert-zone-settings-btn').hidden), false);

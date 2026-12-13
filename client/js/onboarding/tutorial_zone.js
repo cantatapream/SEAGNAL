@@ -728,7 +728,7 @@
      * 「알림이 꺼져 있어요」 화면을 그린다. 한 번 더 물을 수 있는 상태(ctx.data.pushReask)면 [다시 허용 창 열기]가 맨 위에 온다.
      * 예: 안드로이드 처음 거절 → 「지금 다시 허용할 수 있어요」 + [다시 허용 창 열기] /
      *     아이폰 홈 화면 앱이 설정에서 허용하고 돌아와 저절로 등록하는 중(ctx.data.pushAutoBusy) → 「알림을 켜는 중이에요…」(단추 없음) /
-     *     그 등록을 아이폰이 받아 주지 않음(pushReask + 권한은 허용) → 「아래 단추를 누르면 알림 켜기가 끝나요」 + [알림 켜기 마치기](창 없이 등록만)
+     *     그 등록을 아이폰이 받아 주지 않음(pushReask + 권한은 허용) → 「이 기기의 알림은 허용되어 있어요. 아래 단추를 눌러 알림 켜기를 마쳐 주세요.」 + [알림 켜기 마치기](창 없이 등록만)
      * @param {HTMLElement} root - 화면 뿌리   @param {Object} ctx - 단계 문맥
      * [연계] ← push-denied 의 render·돌아오기(back) · pushAsk(이 화면에서 다시 물은 뒤) / → pushAsk · pushLeave · SeagnalPushPerm.openSettings
      */
@@ -741,7 +741,8 @@
         root.innerHTML = '<div class="sgt-card">' + pushProg(ctx) + '<span style="font-size:.8rem;font-weight:700;color:#fca5a5">알림이 꺼져 있어요</span>' +
             '<h1>지금은 특보 알림을<br>받을 수 없어요</h1>' +
             '<p>' + (busy ? '설정에서 알림을 허용하셨어요. <b style="color:#fff">알림을 켜는 중이에요…</b>'
-                : re && allowed ? '설정에서 알림을 허용하셨어요. <b style="color:#fff">아래 단추를 누르면 알림 켜기가 끝나요.</b>'
+                // 「설정에서 허용하셨어요」·「누르면 끝나요」라고 단정하지 않는다 — 시스템 창에서 허용한 채 등록만 안 된 사람도 여기 오고, 인터넷이 끊겼으면 눌러도 또 실패한다(독립 검토 2026-12-14)
+                : re && allowed ? '이 기기의 알림은 허용되어 있어요. <b style="color:#fff">아래 단추를 눌러 알림 켜기를 마쳐 주세요.</b>'
                 : '이 기기에서 SEA:GNAL 알림이 허용되어 있지 않습니다. ' + (re ? '<b style="color:#fff">지금 다시 허용할 수 있어요.</b> 아래 단추를 누르고, 뜨는 창에서 [허용]을 눌러 주세요.'
                 : '<b style="color:#fff">' + (ios ? '아이폰 설정 › 알림 › SEA:GNAL › 알림 허용' : '휴대폰 설정 › 앱 › 바다:그 날 › 알림') + '</b>에서 켤 수 있어요.')) + '</p>' +
             (re ? '<button class="sgt-big" data-a="ask">' + (allowed ? '알림 켜기 마치기' : '다시 허용 창 열기') + '</button>' : '') +
@@ -1090,7 +1091,8 @@
         {
             id: 'zone-done', group: 'zone', full: true, title: '관심해역 저장',
             // 다음이 ② 특보 알림인지 정한다 — 진행 막대 칸 수와 [다음] 단추 글이 이 값을 따른다(tutorial_core.js _groupsNow)
-            enter: function (ctx) { return pushState().then(function (st) { ctx.data.pushNeed = !ctx.data.only && (st === 'prompt' || st === 'denied'); }); },
+            //   pushBlocked = 휴대폰이 알림을 막고 있다(아직 안 물음·거절) — 설정 창에서 온 길(only)은 ② 로 가지 않지만 이 기기에는 「받고 있어요」라고 말하면 안 된다
+            enter: function (ctx) { return pushState().then(function (st) { ctx.data.pushBlocked = (st === 'prompt' || st === 'denied'); ctx.data.pushNeed = !ctx.data.only && ctx.data.pushBlocked; }); },
             render: function (root, ctx) {
                 var names = ctx.data.savedZones || [];
                 var only = ctx.data.only === 'zone';      // 설정 창의 [지도에서 고르기]로 들어왔다 — 여기서 끝낸다
@@ -1099,7 +1101,8 @@
                 //   종전 2026-12-13 「안보여주는게 좋겠어.」 → 2026-12-14 「다시 관심해역을 설정하는경우 다시한번 관심해역만 받을건지
                 //   모든해역 받을건지 물어보는 절차가필요할것같은데?」 · 「안드로이드도 마찬가지야」로 바꿨다(설계 §22).
                 var A = window.ZoneSetupApi;
-                var ask = !!(names.length && !ctx.data.pushNeed && A && A.pushOn && A.pushOn());
+                //   모든 구역을 다 고른 사람에게는 묻지 않는다 — 「관심해역만」이 곧 모든 해역이라 물음이 뜻이 없다(설정 창의 askInterestPush 와 같은 규칙).
+                var ask = !!(names.length && !ctx.data.pushBlocked && A && A.pushOn && A.pushOn() && names.length < A.allZones().length);
                 root.style.overflow = '';
                 root.innerHTML = '<div class="sgt-card"><span style="font-size:.8rem;font-weight:700;color:#93c5fd">관심해역</span>' +
                     '<h1>' + (names.length ? '관심해역 ' + names.length + '곳을 저장했어요' : '관심해역은 그대로 두었어요') + '</h1>' +

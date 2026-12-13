@@ -320,7 +320,7 @@ const settle = () => new Promise(r => setImmediate(r));
         // 2026-12-14 바꿈: 종전 「안보여주는게 좋겠어.」(상자 없음) → 이미 알림을 받는 기기에는 「관심해역만 / 모든 해역」을 묻는다(설계 §22)
         check('관심해역 저장 화면(T17)은 알림 대상을 몰래 바꾸지 않는다 — 묻기만 하고 바꾸는 것은 단추(targetPick)',
             zd.length > 100 && !/targetBoxHtml|targetAuto|targetFlip|setPush/.test(zd) && /\(ask \? targetAskHtml\(\) : ''\)/.test(zd) &&
-            /var ask = !!\(names\.length && !ctx\.data\.pushNeed && A && A\.pushOn && A\.pushOn\(\)\);/.test(zd) &&
+            /var ask = !!\(names\.length && !ctx\.data\.pushBlocked && A && A\.pushOn && A\.pushOn\(\) && names\.length < A\.allZones\(\)\.length\);/.test(zd) &&
             /else if \(a === 'tgt-int' \|\| a === 'tgt-all'\) targetPick\(root, a === 'tgt-all'\);/.test(zd));
         check('알림 대상 상자는 ② 의 「알림이 켜졌어요」(P3)에만', (zone.match(/targetBoxHtml\(\)/g) || []).length === 3 &&
             /if \(ask\) targetAuto\(ctx\);/.test(zone.slice(zone.indexOf("id: 'push-on'"), zone.indexOf("id: 'push-denied'"))));
@@ -460,6 +460,16 @@ const settle = () => new Promise(r => setImmediate(r));
             a.T.stop(false, true);
             a = await toDone({ st: 'denied', target: 'all' }, ['a']);
             check('(§22) 알림을 물을 기기(거절 상태 — ② 로 간다)에는 여기서 묻지 않는다', !/sgt-tgt-ask/.test(a.html()) && /다음: 특보 알림 받기/.test(a.html()));
+            a.T.stop(false, true);
+            // (독립 검토 2026-12-14) 휴대폰이 알림을 막은 기기 · 모든 구역을 다 고른 사람에게는 묻지 않는다
+            a = await toDone({ st: 'denied', target: 'all' }, ['a'], true);
+            check('(§22) only 길이라도 휴대폰이 알림을 막고 있으면(거절) 「받고 있어요」라고 묻지 않는다', /관심해역 1곳을 저장했어요/.test(a.html()) && !/sgt-tgt-ask/.test(a.html()) && /data-a="go">완료/.test(a.html()));
+            a.T.stop(false, true);
+            a = await toDone({ st: 'prompt', target: 'all' }, ['a'], true);
+            check('(§22) only 길 · 아직 안 물은 기기도 묻지 않는다', !/sgt-tgt-ask/.test(a.html()));
+            a.T.stop(false, true);
+            a = await toDone({ st: 'granted', target: 'all' }, ['a', 'b', 'c', 'd', 'e']);
+            check('(§22) 모든 구역을 다 고른 사람에게는 묻지 않는다(「관심해역만」이 곧 모든 해역)', /관심해역 5곳을 저장했어요/.test(a.html()) && !/sgt-tgt-ask/.test(a.html()));
             a.T.stop(false, true);
             a = await toDone({ st: 'granted', target: 'all' }, ['a'], true);
             check('(§22) 설정 창 [지도에서 고르기](only)로 와도 묻는다', /sgt-tgt-ask/.test(a.html()) && /data-a="go">완료/.test(a.html()));
@@ -876,8 +886,8 @@ const settle = () => new Promise(r => setImmediate(r));
         await toPush(a); a.click('go'); await settleN(); a.click('go'); await settleN(); a.click('ask'); await settleN();
         a.w.window.Notification.permission = 'granted';
         a.visible(); await settleN();
-        check('저절로 등록 실패 → 「알림이 꺼져 있어요」에 「아래 단추를 누르면 알림 켜기가 끝나요」 + [알림 켜기 마치기]',
-            a.T.current() === 'push-denied' && /아래 단추를 누르면 알림 켜기가 끝나요/.test(a.html()) && /data-a="ask">알림 켜기 마치기/.test(a.html()) &&
+        check('저절로 등록 실패 → 「알림이 꺼져 있어요」에 「아래 단추를 눌러 알림 켜기를 마쳐 주세요」 + [알림 켜기 마치기]',
+            a.T.current() === 'push-denied' && /이 기기의 알림은 허용되어 있어요[^<]*<b[^>]*>아래 단추를 눌러 알림 켜기를 마쳐 주세요/.test(a.html()) && /data-a="ask">알림 켜기 마치기/.test(a.html()) &&
             !/다시 허용 창 열기/.test(a.html()) && a.wp.enabled === 2, { cur: a.T.current(), wp: a.wp });
         a.click('ask'); await settleN();
         check('그 단추 → 등록 → 「알림이 켜졌어요」', a.T.current() === 'push-on' && a.wp.enabled === 3, a.T.current());
