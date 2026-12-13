@@ -562,9 +562,12 @@ async function check(name, fn) { try { await fn(); console.log('✅', name); pas
             await q.click('.sgt-card [data-a="on"]'); await q.waitForTimeout(300);
             assert.equal(await cur(q), 'push-typhoon');
             assert.ok(/태풍 알림을 켜지 못했어요/.test(await q.evaluate(() => { const m = document.querySelector('#sgt-ty-msg'); return m && getComputedStyle(m).display !== 'none' ? m.innerText : ''; })), '못 켰다는 안내');
-            await q.evaluate(() => { window.ZoneSetupApi.setTyphoonOn = window.__keepSet; });
+            await q.evaluate(() => { window.ZoneSetupApi.setTyphoonOn = window.__keepSet; window.__resend = 0; window.SeagnalWebPush.resend = function () { window.__resend++; return Promise.resolve('stub'); }; });
             await q.click('.sgt-card [data-a="on"]'); await q.waitForTimeout(500);
             assert.equal(await cur(q), 'push-typhoon-on');
+            // 켠 값이 서버로 가는 길 — 저장과 함께 「서버에 다시 보내기」를 한 번 부르고, 그때 보낼 내용의 options 에 typhoon:true 가 실린다(서버 /api/push-typhoon 이 보는 값)
+            assert.equal(await q.evaluate(() => window.__resend), 1, '켜는 순간 서버에 다시 보내기를 한 번 부른다');
+            assert.equal(await q.evaluate(() => { const b = window.SeagnalWebPush.buildBody({ endpoint: 'https://example.invalid/e', keys: {} }); return b && b.options && b.options.typhoon; }), true, '서버에 보낼 내용에 typhoon:true');
             const n1 = await noti(q);
             assert.equal(n1.typhoon, true, '태풍 알림이 켜진다'); assert.equal(n1.master, true); assert.equal(n1.target, 'all', '다른 알림 설정은 그대로');
             assert.equal(await q.evaluate(() => { initNotificationUI(); return document.getElementById('push-opt-typhoon').checked; }), true, '설정 창의 「태풍 알림 받기」도 켜진 것으로 보인다');

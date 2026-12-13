@@ -736,11 +736,16 @@ const settle = () => new Promise(r => setImmediate(r));
             a.click('go'); await settleN();
             check('(§23) [다음] → 태풍 물음(Y1) · 4칸 막대 둘째 칸 · 단추 둘 · 아직 켜지 않음',
                 a.T.current() === 'push-typhoon' && /class="on"><i><\/i>2 특보 알림/.test(a.html()) && /data-a="on">태풍 알림도 받기</.test(a.html()) && /data-a="no"[^>]*>괜찮아요, 특보 알림만 받을게요</.test(a.html()) && a.zs.tySets === 0 && a.zs.ty === false, a.T.current());
-            check('(§23) Y1 문구 — 발생·소멸 때 온다 · 지금은 꺼져 있다 · 바꾸는 곳', /태풍이 새로 발생하거나 소멸하면/.test(a.html()) && /지금은 꺼져 있어요/.test(a.html()) && /앱 설정 › 푸시 알림 › 태풍 알림 받기/.test(a.html()));
+            check('(§23) Y1 문구 — 발생 때 온다(진로 안내는 발생 알림에만) · 사라질 때도 한 번 · 지금은 꺼져 있다 · 먼 태풍도 · 바꾸는 곳',
+                /태풍이 새로 발생하면<\/b> 알림을 보내 드려요\. 알림을 누르면 예상 진로를 바로 볼 수 있어요\. 그 태풍이 사라질\(소멸\) 때도 한 번 알려 드려요/.test(a.html()) && !/발생하거나 소멸하면/.test(a.html()) &&
+                /지금은 꺼져 있어요/.test(a.html()) && /먼 바다에 생긴 태풍도/.test(a.html()) && /앱 설정 › 푸시 알림 › 태풍 알림 받기/.test(a.html()));
+            check('(§23) Y1 예시 — 서버가 실제로 만드는 모양(이름에 작은따옴표 · 「○월 ○일 ○시 기준, 제주도 …해리 해상에서」)',
+                /🌀 제○호 태풍 '△△' 발생/.test(a.html()) && /○월 ○일 ○시 기준, 제주도 남쪽 약 ○○○해리 해상에서 태풍이 발생했습니다\. 앱에서 예상 진로를 확인하세요\./.test(a.html()));
             a.click('on'); await settleN();
             check('(§23) [태풍 알림도 받기] → 한 번 켜고 → 켰어요(Y2) · 이 화면에 테스트 알림 단추와 [테스트는 나중에] · 아직 안 보냄',
                 a.zs.tySets === 1 && a.zs.ty === true && a.T.current() === 'push-typhoon-on' && /태풍 알림을 켰어요/.test(a.html()) && /data-a="send">테스트 알림 받아 보기</.test(a.html()) && /data-a="later"[^>]*>테스트는 나중에</.test(a.html()) && a.net.calls.length === 0, a.T.current());
-            check('(§23) Y2 — 실제 특보가 아니라는 말 · 끄는 곳', /실제 특보가 아닙니다 · 이 휴대폰에만 보냅니다/.test(a.html()) && /끄려면 앱 설정 › 푸시 알림 › 태풍 알림 받기/.test(a.html()));
+            check('(§23) Y2 — 실제 특보가 아니라는 말 · 끄는 곳 · 태풍 하나마다 두 번(「한 번씩」이라고 뭉뚱그리지 않는다)',
+                /실제 특보가 아닙니다 · 이 휴대폰에만 보냅니다/.test(a.html()) && /끄려면 앱 설정 › 푸시 알림 › 태풍 알림 받기/.test(a.html()) && /태풍 하나마다 생길 때 한 번, 사라질 때 한 번/.test(a.html()) && !/한 번씩/.test(a.html()));
             a.click('send'); await settleN();
             check('(§23) Y2 [테스트 알림 받아 보기] → R1 을 거치지 않고 바로 보낸다 → 보냈어요(R2)',
                 a.net.calls.length === 1 && a.net.calls[0].url === '/api/push/self-test' && a.net.calls[0].body === JSON.stringify({ token: 'tok-1' }) && a.T.current() === 'push-test-sent', a.T.current());
@@ -758,8 +763,19 @@ const settle = () => new Promise(r => setImmediate(r));
 
             a = await toOn({ typhoon: 'off' }); a.click('go'); await settleN(); a.click('no'); await settleN();
             check('(§23) Y1 [괜찮아요 …] → 켜지 않고 테스트 알림(R1)으로 — 거절 단추가 알림을 보내지 않는다', a.T.current() === 'push-test' && a.zs.tySets === 0 && a.zs.ty === false && a.net.calls.length === 0, a.T.current());
-            a.click('prev'); await settleN(); a.click('go'); await settleN();
-            check('(§23) R1 [이전] → 켜졌어요 → [다음] → 아직 안 켰으니 다시 태풍 물음', a.T.current() === 'push-typhoon', a.T.current());
+            a.click('prev'); await settleN();
+            check('(§23) 거절한 뒤 R1 [이전] → 켜졌어요 단추가 종전 글(「다음: 테스트 알림 받아 보기」) — 이번 튜토리얼에서는 다시 묻지 않는다', a.T.current() === 'push-on' && /다음: 테스트 알림 받아 보기/.test(a.html()), a.T.current());
+            a.click('go'); await settleN();
+            check('(§23) 거절한 뒤 켜졌어요 [다음] → 태풍 물음을 다시 띄우지 않고 테스트 알림(R1)', a.T.current() === 'push-test' && a.zs.tySets === 0, a.T.current());
+            a.click('later'); await settleN(); a.T.goto('zone-done'); await settleN();
+            check('(§23) 거절 → 조석까지 간 뒤 관심해역 저장 화면으로 돌아오면 단추는 「다음: 조석 확인」(태풍 물음 예고 「다음」이 아니다)', a.T.current() === 'zone-done' && /data-a="go">다음: 조석 확인<\/button>/.test(a.html()), a.html().slice(-200));
+            a.click('go'); await settleN();
+            check('(§23) 거절한 사람이 되돌아가 다시 지나가도 태풍 물음·테스트 화면이 또 나오지 않는다 → 바로 조석', a.T.current() === 'tide-tab' && a.zs.tySets === 0 && a.net.calls.length === 0, a.T.current());
+            a.T.goto('push-typhoon'); await settleN();
+            check('(§23) 거절한 사람이 태풍 물음에 닿아도 스스로 넘긴다(묻지 않는다)', a.T.current() !== 'push-typhoon', a.T.current());
+            a.T.stop(false, true);
+            a = await toOn({ typhoon: 'off' });
+            check('(§23) 튜토리얼을 새로 시작하면 거절 기억이 없다 — 다시 「다음」(묻는다)', /data-a="go">다음<\/button>/.test(a.html()));
             a.T.stop(false, true);
 
             a = await toOn({ typhoon: 'on' });
