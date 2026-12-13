@@ -1,0 +1,28 @@
+{
+ "script": "collect_approved",
+ "stamp": "20261212-025645-304",
+ "files": [
+  "local_server/knowledge/legal/raw/07_해양환경생태/해양생태계의보전및관리에관한법률/_대기/20270101/시행규칙.txt",
+  "local_server/knowledge/legal/raw/07_해양환경생태/해양생태계의보전및관리에관한법률/_대기/20270101/_meta.json",
+  "local_server/knowledge/legal/raw/12_수산물유통/수산물유통의관리및지원에관한법률/행정규칙/수입수산물유통이력신고및이력조사에관한고시.txt",
+  "local_server/knowledge/legal/raw/12_수산물유통/수산물유통의관리및지원에관한법률/행정규칙/_admrul.json",
+  "local_server/knowledge/legal/raw/12_수산물유통/수산물유통의관리및지원에관한법률/별표/수입수산물유통이력신고및이력조사에관한고시_별표1.txt",
+  "local_server/knowledge/legal/raw/12_수산물유통/수산물유통의관리및지원에관한법률/별표/수입수산물유통이력신고및이력조사에관한고시_별지1.txt",
+  "local_server/knowledge/legal/raw/12_수산물유통/수산물유통의관리및지원에관한법률/별표/수입수산물유통이력신고및이력조사에관한고시_별지2.txt",
+  "local_server/knowledge/legal/raw/12_수산물유통/수산물유통의관리및지원에관한법률/별표/수입수산물유통이력신고및이력조사에관한고시_별지3.txt",
+  "local_server/knowledge/legal/raw/12_수산물유통/수산물유통의관리및지원에관한법률/별표/수입수산물유통이력신고및이력조사에관한고시_별지4.txt",
+  "local_server/knowledge/legal/raw/15_관련타부처/폐기물관리법/행정규칙/멸종위기야생생물의인공증식에관한규정.txt",
+  "local_server/knowledge/legal/raw/15_관련타부처/폐기물관리법/별표/멸종위기야생생물의인공증식에관한규정_별표1.txt",
+  "local_server/knowledge/legal/raw/15_관련타부처/폐기물관리법/별표/멸종위기야생생물의인공증식에관한규정_별지1.txt",
+  "local_server/knowledge/legal/raw/15_관련타부처/물환경보전법/행정규칙/한강수계수변구역변경.txt",
+  "local_server/knowledge/legal/raw/15_관련타부처/물환경보전법/행정규칙/_admrul.json",
+  "local_server/knowledge/legal/raw/12_수산물유통/농수산물품질관리법/행정규칙/정부비축사업관리규정.txt",
+  "local_server/knowledge/legal/raw/12_수산물유통/농수산물품질관리법/별표/정부비축사업관리규정_별표1.txt",
+  "local_server/knowledge/legal/raw/12_수산물유통/농수산물품질관리법/별표/정부비축사업관리규정_별표2.txt",
+  "local_server/knowledge/legal/raw/12_수산물유통/농수산물품질관리법/별표/정부비축사업관리규정_별표3.txt",
+  "local_server/knowledge/legal/raw/12_수산물유통/농수산물품질관리법/별표/정부비축사업관리규정_별표4.txt",
+  "local_server/knowledge/legal/raw/12_수산물유통/농수산물품질관리법/별표/정부비축사업관리규정_별표5.txt",
+  "local_server/knowledge/legal/raw/12_수산물유통/농수산물품질관리법/별표/정부비축사업관리규정_별표6.txt",
+  "local_server/knowledge/legal/_dashboard/pending_index.json"
+ ]
+}
