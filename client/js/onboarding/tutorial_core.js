@@ -26,8 +26,10 @@
     if (window.__SEAGNAL_PAGE !== 'index2') return;
 
     var LS_KEY = 'seagnal_tutorial_v1';          // { step:'단계 id', done:true|false, at:시각 }
-    // 묶음 순서 — 말풍선 위 진행 막대와 [건너뛰기](다음 묶음으로)가 같이 쓴다
-    var _GROUPS = [['zone', '1 관심해역'], ['tide', '2 조석 즐겨찾기'], ['wx', '3 해양기상정보']];
+    // 묶음 순서 — 말풍선 위 진행 막대 · [건너뛰기](다음 묶음으로) · 「조석 확인 3/11」이 같이 쓴다. 번호는 보일 묶음만 세어 붙인다(_groupsNow).
+    // 'push'(② 특보 알림)는 알림 허용을 물어야 하는 기기에서만 보인다 — 나머지 기기는 3칸(사용자 2026-12-13 「1-추천대로」).
+    // 사용자 2026-12-13: 「현재 3단계에서 4단계로」 · 셋째 칸 이름 「조석 확인이 좋겠는데 ?」
+    var _GROUPS = [['zone', '관심해역'], ['push', '특보 알림'], ['tide', '조석 확인'], ['wx', '해양기상정보']];
     var Z = 2147483000;                           // 앱의 어떤 창보다 위
 
     var _steps = [];        // 전체 단계(순서대로)
@@ -91,6 +93,8 @@
             '.sgt-prog{display:flex;gap:8px}.sgt-prog>div{flex:1;display:flex;flex-direction:column;gap:4px;font-size:.68rem;color:#64748b}',
             '.sgt-prog i{display:block;height:4px;border-radius:2px;background:#e2e8f0}',
             '.sgt-prog .on{color:#1d4ed8;font-weight:700}.sgt-prog .on i{background:#448aff}.sgt-prog .past i{background:rgba(68,138,255,.35)}',
+            // 어두운 전체 화면(② 특보 알림 카드) 안의 진행 막대
+            '.sgt-card .sgt-prog>div{color:#94a3b8}.sgt-card .sgt-prog i{background:rgba(255,255,255,.14)}.sgt-card .sgt-prog .on{color:#e2e8f0}',
             '.sgt-meta{display:flex;justify-content:space-between;gap:8px;font-size:.75rem;font-weight:700}',
             '.sgt-meta .c{color:#1d4ed8}.sgt-meta .h{color:#b45309}',
             '.sgt-h{margin:0;font-size:1.15rem;line-height:1.35;font-weight:800;color:#0f172a}',
@@ -243,21 +247,39 @@
     }
 
     /**
-     * 말풍선 안을 그린다 — 진행 막대 · 「조석 즐겨찾기 3/11」 · 제목 · 설명 · [건너뛰기][이전][다음].
+     * 지금 보일 묶음과 번호. 예: 알림을 물은 기기 → [['zone','1 관심해역'],['push','2 특보 알림'],['tide','3 조석 확인'],['wx','4 해양기상정보']]
+     *   물을 필요 없는 기기(이미 허용·브라우저·알림 없음) → [['zone','1 관심해역'],['tide','2 조석 확인'],['wx','3 해양기상정보']]
+     * @returns {Array<Array<string>>}
+     * [연계] ← _renderBubble · api.progHtml / _data.pushNeed 는 tutorial_zone.js 의 zone-done·push-start 가 정한다(이번 실행에서만 — 다음에 이어 하면 그때 상태로 다시 정한다)
+     */
+    function _groupsNow() {
+        return _GROUPS.filter(function (g) { return g[0] !== 'push' || _data.pushNeed; })
+            .map(function (g, i) { return [g[0], (i + 1) + ' ' + g[1]]; });
+    }
+
+    /**
+     * 진행 막대 HTML. 예: _progHtml('tide') → '<div class="sgt-prog"><div class="past"><i></i>1 관심해역</div>…</div>'
+     * @param {string} group - 지금 묶음 id   @returns {string} 그 묶음이 보일 표에 없으면 ''
+     * [연계] ← _renderBubble(말풍선) · api.progHtml(② 특보 알림의 전체 화면 — tutorial_zone.js)
+     */
+    function _progHtml(group) {
+        var groups = _groupsNow(), gi = -1;
+        groups.forEach(function (g, i) { if (g[0] === group) gi = i; });
+        if (gi < 0) return '';
+        return '<div class="sgt-prog">' + groups.map(function (g, i) {
+            return '<div class="' + (i === gi ? 'on' : (i < gi ? 'past' : '')) + '"><i></i>' + g[1] + '</div>';
+        }).join('') + '</div>';
+    }
+
+    /**
+     * 말풍선 안을 그린다 — 진행 막대 · 「조석 확인 3/11」 · 제목 · 설명 · [건너뛰기][이전][다음].
      * @param {Object} step - 단계
      * [연계] ← _show
      */
     function _renderBubble(step) {
         var b = _els.bubble;
         b.className = 'sgt-bubble' + (step.compact ? ' sgt-compact' : '');
-        var groups = _GROUPS;
-        var gi = -1; groups.forEach(function (g, i) { if (g[0] === step.group) gi = i; });
-        var html = '';
-        if (!step.compact && gi >= 0) {
-            html += '<div class="sgt-prog">' + groups.map(function (g, i) {
-                return '<div class="' + (i === gi ? 'on' : (i < gi ? 'past' : '')) + '"><i></i>' + g[1] + '</div>';
-            }).join('') + '</div>';
-        }
+        var html = step.compact ? '' : _progHtml(step.group);
         var pos = _posInGroup(step), adv = _adv(step), nextLabel = _txt(step.nextLabel);
         html += '<div class="sgt-meta"><span class="c">' + (pos ? pos : (step.tag || '')) + '</span><span class="h">' + _txt(step.hint) + '</span></div>';
         var body = _txt(step.body);
@@ -284,16 +306,16 @@
     function _txt(v) { try { return typeof v === 'function' ? v(_ctx) : (v || ''); } catch (e) { return ''; } }
 
     /**
-     * 「조석 즐겨찾기 3/11」처럼 같은 묶음 안에서 몇 번째인지 만든다.
+     * 「조석 확인 3/11」처럼 같은 묶음 안에서 몇 번째인지 만든다(묶음 이름은 _GROUPS 와 같다).
      * @param {Object} step
      * @returns {string} 묶음이 없으면 ''
      * [연계] ← _renderBubble · resumeText
      */
     function _posInGroup(step) {
-        var names = { zone: '관심해역', tide: '조석 즐겨찾기', wx: '해양기상정보' };
-        if (!names[step.group]) return '';
+        var name = ''; _GROUPS.forEach(function (g) { if (g[0] === step.group) name = g[1]; });
+        if (!name) return '';
         var same = _steps.filter(function (s) { return s.group === step.group; });
-        return names[step.group] + ' ' + (same.indexOf(step) + 1) + '/' + same.length;
+        return name + ' ' + (same.indexOf(step) + 1) + '/' + same.length;
     }
 
     // ------------------------------------------------------------------
@@ -431,8 +453,8 @@
         /** id 로 단계를 찾아 간다. 예: goto('tide-tab')  [연계] ← 단계가 직접(갈림길) */
         goto: function (id) { var n = api.indexOf(id); if (n >= 0) _go(n); },
         /**
-         * [건너뛰기] — 지금 묶음만 넘기고 다음 묶음의 첫 단계로 간다(관심해역 → 조석 즐겨찾기 → 해양기상정보 → 마침).
-         * 예: 조석 즐겨찾기 3/11 에서 누르면 → 해양기상정보 첫 단계(wx-menu) · 해양기상정보에서 → 마침(done) · 묶음 밖(환영 등)에서 → 마침
+         * [건너뛰기] — 지금 묶음만 넘기고 다음 묶음의 첫 단계로 간다(관심해역 → 특보 알림 → 조석 확인 → 해양기상정보 → 마침). 특보 알림 화면에는 [건너뛰기]가 없다(사용자 「2-추천대로하자」).
+         * 예: 조석 확인 3/11 에서 누르면 → 해양기상정보 첫 단계(wx-menu) · 해양기상정보에서 → 마침(done) · 묶음 밖(환영 등)에서 → 마침
          * [연계] ← 말풍선 / 묶음 순서는 _GROUPS(말풍선 위 진행 막대와 같은 표)
          * [왜] 사용자 2026-12-13 「말풍선 [건너뛰기]를 묶음 단위로 바꿀지 - 묶음단위로 하는게 좋겠어.」 — 전에는 어디서 눌러도 마침으로 갔다.
          *   묶음만 하는 길(only)에서는 그 묶음이 전부라 닫는다.
@@ -447,6 +469,11 @@
             if (n < 0) n = api.indexOf('done');
             if (n >= 0 && n !== _idx) _go(n); else api.stop();
         },
+        /**
+         * 진행 막대 HTML(전체 화면 카드에 넣는다). 예: progHtml('push') → 4칸 막대, 둘째 칸이 지금
+         * @param {string} group @returns {string}  [연계] ← tutorial_zone.js 의 ② 특보 알림 화면들 / → _progHtml
+         */
+        progHtml: function (group) { return _progHtml(group); },
         /** 단계 id → 번호. 없으면 -1  [연계] ← start · goto */
         indexOf: function (id) { for (var i = 0; i < _steps.length; i++) if (_steps[i].id === id) return i; return -1; },
         /** 지금 열려 있는가  [연계] ← 시험 · 다른 파일 */
@@ -454,7 +481,7 @@
         /** 지금 단계 id (안 돌면 null)  [연계] ← 시험 */
         current: function () { return _idx >= 0 ? _steps[_idx].id : null; },
         /**
-         * 「지난번엔 ○○까지 하셨어요」에 넣을 글. 예: '조석 즐겨찾기 3/11 — 「조석」 스위치 켜기'
+         * 「지난번엔 ○○까지 하셨어요」에 넣을 글. 예: '조석 확인 3/11 — 「조석」 스위치 켜기'
          * @returns {string}
          * [연계] ← tutorial_steps.js 의 resume 단계
          */

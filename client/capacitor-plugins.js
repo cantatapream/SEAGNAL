@@ -273,6 +273,7 @@ const initPushNotifications = async () => {
     // [튜토리얼용 손잡이 2026-12-12] 첫 실행 튜토리얼이 알림 허용을 직접 물을 때 쓴다(js/onboarding/tutorial_zone.js pushPerm).
     //   state — 지금 상태만 읽는다(창을 띄우지 않는다) / request — 시스템 허용 창을 띄우고, 허용되면 아래 본문과 똑같이 등록 + 「푸시 알림 받기」 켬.
     //   request 는 「한 번 물었다」 표시(push_permission_asked)도 남긴다 — 다음 실행에서 안내 창이 또 뜨지 않게.
+    //   selfTestTarget — 테스트 알림을 받을 이 기기 주소({token}) / 없으면 null
     window.SeagnalPushPerm = {
         platform: (window.Capacitor.getPlatform && window.Capacitor.getPlatform()) === 'ios' ? 'ios' : 'android',
         state: async () => (await PushNotifications.checkPermissions()).receive,
@@ -287,7 +288,10 @@ const initPushNotifications = async () => {
             }
             return st.receive;
         },
-        openSettings: () => window.openAppSettings()
+        openSettings: () => window.openAppSettings(),
+        // [테스트 알림 2026-12-13] 튜토리얼 「테스트 알림 받아 보기」가 서버에 알릴 이 기기 주소(routes/push_self_test.js — 명단에 있는 기기에만 보낸다).
+        //   등록(registration → subscribeUser)이 끝나야 push_token 이 생긴다 — 없으면 null(튜토리얼이 2초 뒤 다시 묻는다).
+        selfTestTarget: async () => { const t = localStorage.getItem('push_token'); return t ? { token: t } : null; }
     };
 
     // 2. 권한 확인 및 요청
