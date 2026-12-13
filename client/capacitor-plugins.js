@@ -2,6 +2,7 @@
 // [이 파일의 업데이트 관련 부분 — 2026-11-20]
 //   · 업데이트 안내 창(시안 C): showUpdatePopup — 옛 앱(1.1.1 이하)에서 서버 latestVersion 이 더 높을 때. 「나중에」 24시간.
 //     바뀐 점 목록은 관리자 센터 버전 탭 「업데이트 메시지」(서버 local_server/data/app_version.json — services/app_version_store.js). 관리자 미리 보기 = window.SeagnalUpdatePopup.
+//   · 앱 안 업데이트 진단: noteInAppUpdate → window.SeagnalInAppUpdateDiag — 관리자 센터 버전 탭 「이 휴대폰의 앱 안 업데이트 진단」(admin.js)
 //   · 앱 안 업데이트(유연형): tryInAppUpdate — 1.3.0 이후 앱. 설계·검증: 00_docs/operations/app-release-headsup-inapp-update.md
 //   · 시험: local_server/scripts/test_inapp_update_flow.js
 // Capacitor 전역 객체 확보
@@ -862,6 +863,24 @@ const IN_APP_UPDATE_ASK_GAP_MS = 24 * 60 * 60 * 1000;
 //   이 한도 없이는 종전 방식(스토어 팝업)으로도 못 넘어가 업데이트 안내가 아예 안 뜬다(독립 검토 A·B 지적).
 const IN_APP_UPDATE_CHECK_TIMEOUT_MS = 10 * 1000;
 
+// [진단 2026-12-14] 앱을 켤 때 이 휴대폰에서 앱 안 업데이트가 어디서 끝났는지 한 줄 남긴다 — 관리자 센터 버전 탭이 읽어 보여 준다.
+//   사용자: 「내 주폰에서는 업데이트하라고 안나오네? 플레이스토어에는 업데이트하라고 써있는데」 · 「원인진단 한줄도 작업에 반영하자.」
+//   없으면: 창이 안 뜬 까닭(Play 가 "없음"이라 답함 / 24시간 안에 이미 물음 / 내려받는 중 …)을 그 휴대폰에서 알 길이 없다.
+const IN_APP_UPDATE_DIAG_KEY = 'seagnal_inapp_update_diag';
+
+/**
+ * 앱 안 업데이트가 이번 실행에서 어디서 끝났는지 적는다(마지막 한 줄만 남는다).
+ * 예: noteInAppUpdate('not-available', info) → 저장소에 { at: 지금, step: 'not-available', detail: '', info: {…Play 의 답} }
+ * @param {string} step - 끝난 자리 이름(관리자 화면 admin.js describeInAppUpdateStep 이 사람 말로 바꾼다)
+ * @param {object|null} [info] - Play 의 답(AppUpdatePlugin.check 결과)  @param {string} [detail] - 실패 까닭 등
+ * [연계] ← tryInAppUpdate 의 모든 갈림 / → window.SeagnalInAppUpdateDiag.last() → 관리자 센터 버전 탭
+ */
+function noteInAppUpdate(step, info, detail) {
+    try {
+        localStorage.setItem(IN_APP_UPDATE_DIAG_KEY, JSON.stringify({ at: Date.now(), step: step, detail: detail ? String(detail) : '', info: info || null }));
+    } catch (_) { /* 저장소를 못 쓰면 진단 줄만 없다 — 업데이트 흐름은 그대로다 */ }
+}
+
 /** 네이티브 앱 안 업데이트 플러그인(없으면 null — 옛 APK). */
 function getInAppUpdatePlugin() {
     const P = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.SeagnalAppUpdate;
@@ -931,7 +950,7 @@ function showUpdateReadyBar(AU) {
  */
 async function tryInAppUpdate() {
     const AU = getInAppUpdatePlugin();
-    if (!AU) return false; // 옛 APK — 플러그인 없음
+    if (!AU) { noteInAppUpdate('no-plugin'); return false; } // 옛 APK — 플러그인 없음
 
     // 쓰는 중에 내려받기가 끝나면 「다시 시작」 띠를 띄운다. 실패·취소면 다음 실행 때 다시 묻도록 기록을 지운다.
     //   ★check 보다 먼저 건다 — check 응답("내려받는 중")과 리스너 등록 사이에 완료 사건이 오면 놓친다(독립 검토 B).
@@ -958,35 +977,59 @@ async function tryInAppUpdate() {
     } catch (e) {
         // Play 에 물을 수 없다(스토어 밖 설치 등)·답이 없다 → 종전 방식.
         console.warn('[AppUpdate] 앱 안 업데이트 확인 불가 → 종전 방식:', e && e.message);
+        noteInAppUpdate('check-failed', null, e && e.message);
         return false;
     }
-    if (!info) return false;
-    if (info.known === false) return false;                         // Play 가 "모름"이라고 답함 → 종전 방식(독립 검토 B)
+    if (!info) { noteInAppUpdate('check-empty'); return false; }
+    if (info.known === false) { noteInAppUpdate('unknown', info); return false; }   // Play 가 "모름"이라고 답함 → 종전 방식(독립 검토 B)
 
-    if (info.downloaded) { showUpdateReadyBar(AU); return true; }   // 이미 받아 둠 → 설치만 남았다
-    if (info.inProgress) return true;                               // 내려받는 중 → 리스너가 이어받는다
+    if (info.downloaded) { noteInAppUpdate('downloaded', info); showUpdateReadyBar(AU); return true; }   // 이미 받아 둠 → 설치만 남았다
+    if (info.inProgress) { noteInAppUpdate('in-progress', info); return true; }     // 내려받는 중 → 리스너가 이어받는다
     if (!info.updateAvailable) {                                    // Play 기준 최신
         console.log('[AppUpdate] Play 기준 최신 버전입니다.');
+        noteInAppUpdate('not-available', info);
         return true;
     }
-    if (!info.flexibleAllowed) return false;                        // 새 버전은 있는데 유연형 불가 → 종전 방식(스토어)
+    if (!info.flexibleAllowed) { noteInAppUpdate('not-flexible', info); return false; }   // 새 버전은 있는데 유연형 불가 → 종전 방식(스토어)
 
     // 마지막으로 물은 지 하루가 안 됐으면 다시 묻지 않는다.
     let askedAt = 0;
     try { askedAt = Number(localStorage.getItem(IN_APP_UPDATE_ASKED_KEY)) || 0; } catch (_) { askedAt = 0; }
-    if (askedAt && Date.now() - askedAt < IN_APP_UPDATE_ASK_GAP_MS) return true;
+    if (askedAt && Date.now() - askedAt < IN_APP_UPDATE_ASK_GAP_MS) { noteInAppUpdate('gap', info); return true; }
     try { localStorage.setItem(IN_APP_UPDATE_ASKED_KEY, String(Date.now())); } catch (_) { /* 저장소를 못 쓰면 다음 실행 때 다시 묻게 될 뿐이다 */ }
 
+    noteInAppUpdate('asking', info);   // 창이 떠 있는 동안 앱이 꺼지면 이 줄이 남는다
     try {
         const r = await AU.start(); // Play 확인 창 — 사용자가 고를 때까지 기다린다
         console.log('[AppUpdate] 앱 안 업데이트 ' + (r && r.accepted ? '수락 — 뒤에서 내려받는다' : '보류(나중에)'));
+        noteInAppUpdate(r && r.accepted ? 'asked-accepted' : 'asked-later', info);
         return true;
     } catch (e) {
         // 창을 못 띄웠다 → 물은 기록을 지우고 종전 방식으로.
         console.warn('[AppUpdate] 앱 안 업데이트 시작 실패 → 종전 방식:', e && e.message);
+        noteInAppUpdate('start-failed', info, e && e.message);
         try { localStorage.removeItem(IN_APP_UPDATE_ASKED_KEY); } catch (_) { /* 위와 같다 */ }
         return false;
     }
+}
+
+// 관리자 센터 버전 탭의 「이 휴대폰의 앱 안 업데이트 진단」이 읽는다(이 파일은 module 이라 전역이 아니다).
+//   last()     = 앱을 켤 때 어디서 끝났나(noteInAppUpdate 가 적은 한 줄) · 없으면 null
+//   askedAt()  = Play 창을 마지막으로 띄운 시각(ms) · 없으면 0 — 이때부터 24시간은 다시 묻지 않는다
+//   checkNow() = 지금 Play 에 다시 물어본 답 { info } 또는 { error } — 창을 띄우거나 기록을 바꾸지 않는다(묻기만 한다)
+if (typeof window !== 'undefined') {
+    window.SeagnalInAppUpdateDiag = {
+        last: () => { try { return JSON.parse(localStorage.getItem(IN_APP_UPDATE_DIAG_KEY) || 'null'); } catch (_) { return null; } },
+        askedAt: () => { try { return Number(localStorage.getItem(IN_APP_UPDATE_ASKED_KEY)) || 0; } catch (_) { return 0; } },
+        checkNow: () => {
+            const AU = getInAppUpdatePlugin();
+            if (!AU) return Promise.resolve({ error: 'no-plugin' });
+            return Promise.race([
+                AU.check(),
+                new Promise((_, reject) => setTimeout(() => reject(new Error('check timeout')), IN_APP_UPDATE_CHECK_TIMEOUT_MS)),
+            ]).then((info) => ({ info: info || null }), (e) => ({ error: (e && e.message) || String(e) }));
+        },
+    };
 }
 
 /**
