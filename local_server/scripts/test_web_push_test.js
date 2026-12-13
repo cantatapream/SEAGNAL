@@ -197,7 +197,7 @@ const SUB = (n) => ({ endpoint: `https://push.example.test/send/${n}`, keys: { p
     const iAdmin = html.indexOf('js/admin/admin.js'), iWeb = html.indexOf('js/push/web_push.js'), iAlert = html.indexOf('js/push/alert_push.js');
     check('불러오는 순서 — admin.js → web_push.js → alert_push.js', iAdmin !== -1 && iAdmin < iWeb && iWeb < iAlert, [iAdmin, iWeb, iAlert]);
     check('★첫 화면이 줄어든 web_push.js·settings.js 를 새로 받는다(캐시 번호) — 옛 settings.js 가 남으면 없어진 initSettingsCard 를 불러 설정 창이 죽는다',
-        /js\/push\/web_push\.js\?v=NoCard_20261214/.test(html) && /js\/settings\/settings\.js\?v=NoCard_20261214/.test(html));
+        /js\/push\/web_push\.js\?v=NoCard_20261214/.test(html) && /js\/settings\/settings\.js\?v=NoCardZoneMig_20261214/.test(html));
     const clientDir = path.join(ROOT, 'client');
     const walk = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => e.isDirectory() ? (e.name === 'node_modules' ? [] : walk(path.join(d, e.name))) : (/\.(js|html)$/.test(e.name) ? [path.join(d, e.name)] : []));
     const callers = walk(clientDir).filter((f) => /initSettingsCard|WebPushTest\.refresh/.test(noComment(fs.readFileSync(f, 'utf8')))).map((f) => path.relative(ROOT, f));

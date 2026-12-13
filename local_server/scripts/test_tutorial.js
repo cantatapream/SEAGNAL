@@ -297,7 +297,7 @@ const settle = () => new Promise(r => setImmediate(r));
         check('첫 실행 판정은 스위치·설치 앱·처음 온 사람·진행 기록 없음을 모두 본다',
             /return FIRST_RUN_ON && !!\(cap && cap\.isNativePlatform && cap\.isNativePlatform\(\)\) && !isReturning\(\) && !T\.saved\(\)\.step;/.test(zone));
         check('「알림 없이」를 고르면 다시 묻지 않기 표시를 남긴다 — [허용하지 않고 닫기]·[알림 없이 계속하기] 두 곳',
-            /a === 'go'\) \{ pushNoAsk\(\); pushLeave\(ctx\); \}/.test(zone) && /a === 'no'\) \{ pushNoAsk\(\);/.test(zone) && /localStorage\.setItem\('seagnal_push_no_ask_v1', '1'\)/.test(zone));
+            /a === 'go'\) \{ if \(!ctx\.data\.pushAutoBusy\) pushNoAsk\(\); pushLeave\(ctx\); \}/.test(zone) && /a === 'no'\) \{ pushNoAsk\(\);/.test(zone) && /localStorage\.setItem\('seagnal_push_no_ask_v1', '1'\)/.test(zone));
         check('앱은 그 표시가 있으면 안내 창도 시스템 허용 창도 띄우지 않는다(묻기 전 상태일 때)',
             /if \(permStatus\.receive === 'prompt' && localStorage\.getItem\('seagnal_push_no_ask_v1'\)\) \{[^}]*console\.log[^}]*\} else if \(permStatus\.receive === 'prompt'\) \{/.test(cap));
         const hold = cap.indexOf('holdPushAsk()'), popup = cap.indexOf('showCustomPopup', cap.indexOf('if (!hasAskedBefore) {'));
@@ -307,7 +307,7 @@ const settle = () => new Promise(r => setImmediate(r));
         const ask = zone.slice(zone.indexOf('function pushAsk('), zone.indexOf('function pushLeave('));
         check('시스템 창은 단추를 누른 자리에서만 부른다', (zone.match(/if \(a === 'ask'\) pushAsk\(ctx, e\.target\)/g) || []).length === 3 && (zone.match(/pushAsk\(ctx/g) || []).length === 4 && /\.request\(\)/.test(ask));
         check('허용이 아니면 모두 「알림이 꺼져 있어요」로 — 처음 거절(다시 물을 수 있음)도 안내 없이 넘기지 않는다',
-            /ctx\.data\.pushResult = 'denied'; ctx\.data\.pushReask = \(st === 'prompt'\);/.test(ask) && !/else pushLeave\(ctx\);/.test(ask) && /data-a="ask">다시 허용 창 열기/.test(zone));
+            /ctx\.data\.pushResult = 'denied'; ctx\.data\.pushReask = \(st === 'prompt'\);/.test(ask) && !/else pushLeave\(ctx\);/.test(ask) && /data-a="ask">' \+ \(allowed \? '알림 켜기 마치기' : '다시 허용 창 열기'\)/.test(zone));
         check('닫기 전 붙잡기는 첫 실행 + 아직 안 물음일 때만', /if \(!ctx\.data\.firstRun \|\| ctx\.data\.pushAsked \|\| !pushPerm\(\)\) return null;/.test(zone));
         for (const id of ['push-start', 'push-why', 'push-on', 'push-denied', 'push-test', 'push-test-sent', 'push-test-fail', 'push-test-ok'])
             check(id + ' 는 ② 특보 알림 묶음의 차례 밖 화면이다', new RegExp("id: '" + id + "', group: 'push', full: true, title: '[^']+', skipOnPrev: true, noSave: true").test(zone));
@@ -317,8 +317,11 @@ const settle = () => new Promise(r => setImmediate(r));
         check('「모든 해역」은 추천하지 않는다고 말한다', /모든 해역 알림 받기/.test(zone) && /추천하지 않아요/.test(zone));
         check('알림 대상 손잡이 둘', /setPushInterest: _setPushInterest/.test(zs) && /setPushAll: function \(\) \{ _setPushTarget\('all'\); \}/.test(zs));
         const zd = zone.slice(zone.indexOf("id: 'zone-done'"), zone.indexOf("id: 'ios-ask'"));
-        check('관심해역 저장 화면(T17)에는 알림 대상 상자가 없고 알림 대상도 바꾸지 않는다(사용자 2026-12-13 「안보여주는게 좋겠어.」)',
-            zd.length > 100 && !/targetBoxHtml|targetAuto|targetFlip|setPush/.test(zd));
+        // 2026-12-14 바꿈: 종전 「안보여주는게 좋겠어.」(상자 없음) → 이미 알림을 받는 기기에는 「관심해역만 / 모든 해역」을 묻는다(설계 §22)
+        check('관심해역 저장 화면(T17)은 알림 대상을 몰래 바꾸지 않는다 — 묻기만 하고 바꾸는 것은 단추(targetPick)',
+            zd.length > 100 && !/targetBoxHtml|targetAuto|targetFlip|setPush/.test(zd) && /\(ask \? targetAskHtml\(\) : ''\)/.test(zd) &&
+            /var ask = !!\(names\.length && !ctx\.data\.pushBlocked && A && A\.pushOn && A\.pushOn\(\) && names\.length < A\.allZones\(\)\.length\);/.test(zd) &&
+            /else if \(a === 'tgt-int' \|\| a === 'tgt-all'\) targetPick\(root, a === 'tgt-all'\);/.test(zd));
         check('알림 대상 상자는 ② 의 「알림이 켜졌어요」(P3)에만', (zone.match(/targetBoxHtml\(\)/g) || []).length === 3 &&
             /if \(ask\) targetAuto\(ctx\);/.test(zone.slice(zone.indexOf("id: 'push-on'"), zone.indexOf("id: 'push-denied'"))));
     }
@@ -335,10 +338,16 @@ const settle = () => new Promise(r => setImmediate(r));
             w.ctx.setTimeout = fn => { if (o.holdTimers) timers.push(fn); else setImmediate(fn); return 0; };   // 다시 해 보기(2초)를 기다리지 않는다(holdTimers 면 시험이 직접 돌린다)
             const zs = { target: o.target || 'all', cur: o.cur || [], all: o.all || ['a', 'b', 'c', 'd', 'e'], sets: [] };
             w.window.ZoneSetupApi = {
-                pushTarget: () => zs.target, pushOn: () => true, currentZones: () => zs.cur.slice(), allZones: () => zs.all.slice(),
+                pushTarget: () => zs.target, pushOn: () => !o.pushOff, currentZones: () => zs.cur.slice(), allZones: () => zs.all.slice(),
                 setPushInterest: () => { zs.target = 'interest'; zs.sets.push('interest'); }, setPushAll: () => { zs.target = 'all'; zs.sets.push('all'); },
                 saveZones: () => true
             };
+            // 태풍 알림 손잡이(설계 §23) — o.typhoon 을 준 세상에만 꽂는다('off' 꺼짐 · 'on' 이미 켬 · 'fail' 켜기가 저장되지 않는다). 안 주면 옛 zone_setup.js 처럼 손잡이가 없다.
+            if (o.typhoon) {
+                zs.ty = o.typhoon === 'on'; zs.tySets = 0;
+                w.window.ZoneSetupApi.typhoonOn = () => zs.ty;
+                w.window.ZoneSetupApi.setTyphoonOn = () => { zs.tySets++; if (o.typhoon !== 'fail') zs.ty = true; return zs.ty; };
+            }
             const net = { calls: [], replies: (o.replies || []).slice() };
             w.ctx.fetch = (url, opt) => {
                 net.calls.push({ url, body: opt && opt.body });
@@ -424,6 +433,56 @@ const settle = () => new Promise(r => setImmediate(r));
         check('허용 뒤 켜졌어요에서 알림 대상을 「관심 해역」으로 맞추고 상자를 보인다', a.T.current() === 'push-on' && a.zs.target === 'interest' && /sgt-tgt/.test(a.html()) && /관심해역 특보만 알림을 받도록/.test(a.html()), a.zs);
         a.T.stop(false, true);
 
+        // 이미 알림을 받는 기기가 관심해역을 다시 저장 — T17 에서 「관심해역만 / 모든 해역」을 묻는다(사용자 2026-12-14, 설계 §22)
+        {
+            // only = 설정 창 [지도에서 고르기]로 연 것(start({only:'zone'}) 가 넣는 값 — 그 길의 첫 화면은 이 가짜 화면에서 못 그려 값만 넣는다)
+            const toDone = async (o, zones, only) => {
+                const b = mkApp(o); b.T.start({ fresh: true }); await settleN();
+                b.T.goto('zone-done'); await settleN(); b.seen.ctx.data.savedZones = zones; if (only) b.seen.ctx.data.only = 'zone';
+                b.T.goto('zone-done'); await settleN(); return b;
+            };
+            a = await toDone({ st: 'granted', target: 'all' }, ['a']);
+            check('(§22) 이미 허용 · 모든 해역 · 1곳 저장 → 묻는 상자 · 지금 「모든 해역」에 ✓ · 몰래 안 바꿈',
+                /sgt-tgt-ask/.test(a.html()) && /지금은 <b[^>]*>모든 해역<\/b>/.test(a.html()) && /✓ 모든 해역/.test(a.html()) && !/✓ 관심해역만/.test(a.html()) && a.zs.sets.length === 0 && a.zs.target === 'all', a.zs);
+            check('(§22) 상자가 보일 때 [다음]은 조석 확인(② 없음) · 바꾸는 곳 안내에 「푸시 알림」', /다음: 조석 확인/.test(a.html()) && /앱 설정 › 관심해역 · 푸시 알림/.test(a.html()));
+            a.click('tgt-int'); await settleN();
+            // 상자 다시 그리기(✓ 옮김)는 이 가짜 화면이 querySelector 를 못 해 여기서 못 본다 — 실제 브라우저(Playwright)로 따로 봤다(설계 §22.2)
+            check('(§22) [관심해역만] → 관심 해역으로 저장 · 화면 그대로', a.zs.target === 'interest' && a.zs.sets.join() === 'interest' && a.T.current() === 'zone-done', a.zs);
+            a.click('tgt-all'); await settleN();
+            check('(§22) [모든 해역] → 모든 해역으로 다시', a.zs.target === 'all' && a.zs.sets.join() === 'interest,all', a.zs);
+            a.click('tgt-all'); await settleN();
+            check('(§22) 이미 그쪽이어도 저장한다(사용자가 정했다는 표시가 남게)', a.zs.target === 'all' && a.zs.sets.length === 3, a.zs);
+            a.click('go'); await settleN();
+            check('(§22) [다음] → 조석(③), 알림 대상은 고른 그대로', a.T.current() === 'tide-tab' && a.zs.target === 'all', a.T.current());
+            a.T.stop(false, true);
+            a = await toDone({ st: 'granted', target: 'interest' }, ['a', 'b']);
+            check('(§22) 이미 허용 · 관심 해역 → 묻는 상자 · 「관심해역만」에 ✓ · 안 바꿈', /sgt-tgt-ask/.test(a.html()) && /✓ 관심해역만/.test(a.html()) && a.zs.sets.length === 0);
+            a.T.stop(false, true);
+            a = await toDone({ st: 'granted', target: 'all' }, []);
+            check('(§22) 관심해역을 안 바꿨으면(그대로 두었어요) 묻지 않는다', /관심해역은 그대로 두었어요/.test(a.html()) && !/sgt-tgt-ask/.test(a.html()));
+            a.T.stop(false, true);
+            a = await toDone({ st: 'granted', target: 'all', pushOff: true }, ['a']);
+            check('(§22) 알림을 안 받는 기기(알림 끔 · 브라우저)에는 묻지 않는다', /관심해역 1곳을 저장했어요/.test(a.html()) && !/sgt-tgt-ask/.test(a.html()) && !/푸시 알림<\/span>/.test(a.html()));
+            a.T.stop(false, true);
+            a = await toDone({ st: 'denied', target: 'all' }, ['a']);
+            check('(§22) 알림을 물을 기기(거절 상태 — ② 로 간다)에는 여기서 묻지 않는다', !/sgt-tgt-ask/.test(a.html()) && /다음: 특보 알림 받기/.test(a.html()));
+            a.T.stop(false, true);
+            // (독립 검토 2026-12-14) 휴대폰이 알림을 막은 기기 · 모든 구역을 다 고른 사람에게는 묻지 않는다
+            a = await toDone({ st: 'denied', target: 'all' }, ['a'], true);
+            check('(§22) only 길이라도 휴대폰이 알림을 막고 있으면(거절) 「받고 있어요」라고 묻지 않는다', /관심해역 1곳을 저장했어요/.test(a.html()) && !/sgt-tgt-ask/.test(a.html()) && /data-a="go">완료/.test(a.html()));
+            a.T.stop(false, true);
+            a = await toDone({ st: 'prompt', target: 'all' }, ['a'], true);
+            check('(§22) only 길 · 아직 안 물은 기기도 묻지 않는다', !/sgt-tgt-ask/.test(a.html()));
+            a.T.stop(false, true);
+            a = await toDone({ st: 'granted', target: 'all' }, ['a', 'b', 'c', 'd', 'e']);
+            check('(§22) 모든 구역을 다 고른 사람에게는 묻지 않는다(「관심해역만」이 곧 모든 해역)', /관심해역 5곳을 저장했어요/.test(a.html()) && !/sgt-tgt-ask/.test(a.html()));
+            a.T.stop(false, true);
+            a = await toDone({ st: 'granted', target: 'all' }, ['a'], true);
+            check('(§22) 설정 창 [지도에서 고르기](only)로 와도 묻는다', /sgt-tgt-ask/.test(a.html()) && /data-a="go">완료/.test(a.html()));
+            a.click('tgt-int'); await settleN(); a.click('go'); await settleN();
+            check('(§22) only 길: [관심해역만] → [완료]로 닫힘', a.zs.target === 'interest' && !a.T.isActive(), a.zs);
+        }
+
         // 거절 → 꺼져 있어요 · 다시 묻기
         a = mkApp({ st: 'prompt', req: 'denied' });
         a.T.start({ fresh: true }); await settleN();
@@ -431,6 +490,20 @@ const settle = () => new Promise(r => setImmediate(r));
         check('[허용 안 함] → 꺼져 있어요(P4) · 진행 막대 있음', a.T.current() === 'push-denied' && /2 특보 알림/.test(a.html()), a.T.current());
         a.click('go'); await settleN();
         check('[알림 없이 계속하기] → 조석 · 다시 묻지 않기 표시', a.T.current() === 'tide-tab' && a.w.store.seagnal_push_no_ask_v1 === '1', a.T.current());
+        a.T.stop(false, true);
+        // 설치 앱(안드로이드) — 설정에 갔다 돌아와 「다시 물을 수 있음」이면 저절로 묻지 않고 단추만(아이폰 「저절로 등록」은 아이폰 웹 푸시 손잡이에서만 — 2026-12-14)
+        a = mkApp({ st: 'prompt', req: 'denied' });
+        const docLa = {};
+        a.w.ctx.document.addEventListener = (t, fn) => { (docLa[t] = docLa[t] || []).push(fn); };
+        a.w.ctx.document.removeEventListener = (t, fn) => { docLa[t] = (docLa[t] || []).filter(f => f !== fn); };
+        a.w.ctx.document.visibilityState = 'visible';
+        a.w.window.Notification = { permission: 'granted' };       // 웹뷰 권한 값이 「허용」이어도 안드로이드 손잡이면 저절로 부르지 않는다
+        a.T.start({ fresh: true }); await settleN();
+        a.T.goto('push-start'); await settleN(); a.click('go'); await settleN(); a.click('ask'); await settleN();
+        a.perm.st = 'prompt';
+        (docLa.visibilitychange || []).forEach(f => f()); await settleN();
+        check('설치 앱: 설정에서 돌아와 「다시 물을 수 있음」 → 저절로 묻지 않고 [다시 허용 창 열기]', a.T.current() === 'push-denied' &&
+            /data-a="ask">다시 허용 창 열기/.test(a.html()) && a.perm.asked === 1, { cur: a.T.current(), asked: a.perm.asked });
         a.T.stop(false, true);
         a = mkApp({ st: 'denied' });
         a.T.start({ fresh: true }); await settleN(); a.T.goto('push-start'); await settleN();
@@ -649,6 +722,127 @@ const settle = () => new Promise(r => setImmediate(r));
         check('지도 칠하기: 전에 골라 둔 구역은 지금 단계 것처럼(잠금 표시 없이)', /mine = st === o\.stage \|\| \(st === OLD && o\.stage >= 0\)/.test(zsrc));
         check('찾기에서 고르면 전에 골라 둔 구역으로 새로 채운다 · 이어 하기로 지도에 바로 들어와도 한 번 채운다',
             /var choose = function \(p\) \{ _picked = oldPicks\(\); _pickInit = true;/.test(zsrc) && /if \(!_pickInit\) \{ _picked = oldPicks\(\); _pickInit = true; \}/.test(zsrc));
+
+        // ── 태풍 알림 권하기(설계 §23 · 시안 ⑧ Y1·Y2 · 사용자 2026-12-14 「Y1가안으로 하자.」 · 「추천대로.」 · 「이대로 가자.」) ──
+        {
+            /** 아직 안 물은 기기가 관심해역 저장 → ② 시작 → 허용 안내 → [허용] → 「알림이 켜졌어요」(P3)까지 간다. */
+            const toOn = async (o) => {
+                const b = mkApp(Object.assign({ st: 'prompt' }, o)); b.T.start({ fresh: true }); await settleN();
+                b.T.goto('zone-done'); await settleN(); b.click('go'); await settleN(); b.click('go'); await settleN(); b.click('ask'); await settleN();
+                return b;
+            };
+            a = await toOn({ typhoon: 'off' });
+            check('(§23) 방금 허용 · 태풍 꺼짐: 켜졌어요 단추는 「다음」(테스트 알림이라고 하지 않는다)', a.T.current() === 'push-on' && /data-a="go">다음<\/button>/.test(a.html()) && !/다음: 테스트 알림 받아 보기/.test(a.html()), a.T.current());
+            a.click('go'); await settleN();
+            check('(§23) [다음] → 태풍 물음(Y1) · 4칸 막대 둘째 칸 · 단추 둘 · 아직 켜지 않음',
+                a.T.current() === 'push-typhoon' && /class="on"><i><\/i>2 특보 알림/.test(a.html()) && /data-a="on">태풍 알림도 받기</.test(a.html()) && /data-a="no"[^>]*>괜찮아요, 특보 알림만 받을게요</.test(a.html()) && a.zs.tySets === 0 && a.zs.ty === false, a.T.current());
+            check('(§23) Y1 문구 — 발생 때 온다(진로 안내는 발생 알림에만) · 사라질 때도 한 번 · 지금은 꺼져 있다 · 먼 태풍도 · 바꾸는 곳',
+                /태풍이 새로 발생하면<\/b> 알림을 보내 드려요\. 알림을 누르면 예상 진로를 바로 볼 수 있어요\. 그 태풍이 사라질\(소멸\) 때도 한 번 알려 드려요/.test(a.html()) && !/발생하거나 소멸하면/.test(a.html()) &&
+                /지금은 꺼져 있어요/.test(a.html()) && /먼 바다에 생긴 태풍도/.test(a.html()) && /앱 설정 › 푸시 알림 › 태풍 알림 받기/.test(a.html()));
+            check('(§23) Y1 예시 — 서버가 실제로 만드는 모양(이름에 작은따옴표 · 「○월 ○일 ○시 기준, 제주도 …해리 해상에서」)',
+                /🌀 제○호 태풍 '△△' 발생/.test(a.html()) && /○월 ○일 ○시 기준, 제주도 남쪽 약 ○○○해리 해상에서 태풍이 발생했습니다\. 앱에서 예상 진로를 확인하세요\./.test(a.html()));
+            a.click('on'); await settleN();
+            check('(§23) [태풍 알림도 받기] → 한 번 켜고 → 켰어요(Y2) · 이 화면에 테스트 알림 단추와 [테스트는 나중에] · 아직 안 보냄',
+                a.zs.tySets === 1 && a.zs.ty === true && a.T.current() === 'push-typhoon-on' && /태풍 알림을 켰어요/.test(a.html()) && /data-a="send">테스트 알림 받아 보기</.test(a.html()) && /data-a="later"[^>]*>테스트는 나중에</.test(a.html()) && a.net.calls.length === 0, a.T.current());
+            check('(§23) Y2 — 실제 특보가 아니라는 말 · 끄는 곳 · 태풍 하나마다 두 번(「한 번씩」이라고 뭉뚱그리지 않는다)',
+                /실제 특보가 아닙니다 · 이 휴대폰에만 보냅니다/.test(a.html()) && /끄려면 앱 설정 › 푸시 알림 › 태풍 알림 받기/.test(a.html()) && /태풍 하나마다 생길 때 한 번, 사라질 때 한 번/.test(a.html()) && !/한 번씩/.test(a.html()));
+            a.click('send'); await settleN();
+            check('(§23) Y2 [테스트 알림 받아 보기] → R1 을 거치지 않고 바로 보낸다 → 보냈어요(R2)',
+                a.net.calls.length === 1 && a.net.calls[0].url === '/api/push/self-test' && a.net.calls[0].body === JSON.stringify({ token: 'tok-1' }) && a.T.current() === 'push-test-sent', a.T.current());
+            a.click('ok'); await settleN(); a.click('go'); await settleN();
+            check('(§23) 받았어요 → 확인 끝 → 조석(③)', a.T.current() === 'tide-tab', a.T.current());
+            a.T.stop(false, true);
+
+            a = await toOn({ typhoon: 'off' }); a.click('go'); await settleN(); a.click('on'); await settleN(); a.click('later'); await settleN();
+            check('(§23) Y2 [테스트는 나중에] → 보내지 않고 조석으로', a.T.current() === 'tide-tab' && a.net.calls.length === 0 && a.zs.ty === true, a.T.current());
+            a.T.stop(false, true);
+
+            a = await toOn({ typhoon: 'off', replies: [{ status: 500, body: { code: 'send_failed', error: '보내지 못했어요' } }] }); a.click('go'); await settleN(); a.click('on'); await settleN(); a.click('send'); await settleN();
+            check('(§23) Y2 에서 보내기가 실패 → 「알림이 안 왔다면」(R3)으로', a.T.current() === 'push-test-fail', a.T.current());
+            a.T.stop(false, true);
+
+            a = await toOn({ typhoon: 'off' }); a.click('go'); await settleN(); a.click('no'); await settleN();
+            check('(§23) Y1 [괜찮아요 …] → 켜지 않고 테스트 알림(R1)으로 — 거절 단추가 알림을 보내지 않는다', a.T.current() === 'push-test' && a.zs.tySets === 0 && a.zs.ty === false && a.net.calls.length === 0, a.T.current());
+            a.click('prev'); await settleN();
+            check('(§23) 거절한 뒤 R1 [이전] → 켜졌어요 단추가 종전 글(「다음: 테스트 알림 받아 보기」) — 이번 튜토리얼에서는 다시 묻지 않는다', a.T.current() === 'push-on' && /다음: 테스트 알림 받아 보기/.test(a.html()), a.T.current());
+            a.click('go'); await settleN();
+            check('(§23) 거절한 뒤 켜졌어요 [다음] → 태풍 물음을 다시 띄우지 않고 테스트 알림(R1)', a.T.current() === 'push-test' && a.zs.tySets === 0, a.T.current());
+            a.click('later'); await settleN(); a.T.goto('zone-done'); await settleN();
+            check('(§23) 거절 → 조석까지 간 뒤 관심해역 저장 화면으로 돌아오면 단추는 「다음: 조석 확인」(태풍 물음 예고 「다음」이 아니다)', a.T.current() === 'zone-done' && /data-a="go">다음: 조석 확인<\/button>/.test(a.html()), a.html().slice(-200));
+            a.click('go'); await settleN();
+            check('(§23) 거절한 사람이 되돌아가 다시 지나가도 태풍 물음·테스트 화면이 또 나오지 않는다 → 바로 조석', a.T.current() === 'tide-tab' && a.zs.tySets === 0 && a.net.calls.length === 0, a.T.current());
+            a.T.goto('push-typhoon'); await settleN();
+            check('(§23) 거절한 사람이 태풍 물음에 닿아도 스스로 넘긴다(묻지 않는다)', a.T.current() !== 'push-typhoon', a.T.current());
+            a.T.stop(false, true);
+            a = await toOn({ typhoon: 'off' });
+            check('(§23) 튜토리얼을 새로 시작하면 거절 기억이 없다 — 다시 「다음」(묻는다)', /data-a="go">다음<\/button>/.test(a.html()));
+            a.T.stop(false, true);
+
+            a = await toOn({ typhoon: 'on' });
+            check('(§23) 이미 태풍 알림을 켠 사람: 켜졌어요 단추는 종전대로 「다음: 테스트 알림 받아 보기」', /다음: 테스트 알림 받아 보기/.test(a.html()));
+            a.click('go'); await settleN();
+            check('(§23) 이미 켠 사람: 태풍 물음 없이 테스트 알림(R1)', a.T.current() === 'push-test' && a.zs.tySets === 0, a.T.current());
+            a.T.goto('push-typhoon'); await settleN();
+            check('(§23) 이미 켠 사람이 태풍 물음에 닿아도 스스로 넘긴다', a.T.current() === 'push-test', a.T.current());
+            a.T.stop(false, true);
+
+            a = await toOn({ typhoon: 'off', selfTest: false }); a.click('go'); await settleN(); a.click('on'); await settleN();
+            check('(§23) 테스트 알림을 못 보내는 기기: Y2 에 테스트 단추 없이 「다음: 조석 확인」', a.T.current() === 'push-typhoon-on' && !/data-a="send"/.test(a.html()) && /data-a="go">다음: 조석 확인</.test(a.html()), a.T.current());
+            a.click('go'); await settleN();
+            check('(§23) → 조석', a.T.current() === 'tide-tab', a.T.current());
+            a.T.stop(false, true);
+
+            a = await toOn({ typhoon: 'fail' }); a.click('go'); await settleN(); a.click('on'); await settleN();
+            check('(§23) 켜기가 저장되지 않으면 「켰어요」로 가지 않는다(그 화면 그대로)', a.T.current() === 'push-typhoon' && a.zs.tySets === 1 && a.zs.ty === false, a.T.current());
+            a.T.goto('push-typhoon-on'); await settleN();
+            check('(§23) 켜지 않았는데 「켰어요」에 닿으면 스스로 넘긴다', a.T.current() !== 'push-typhoon-on', a.T.current());
+            a.T.stop(false, true);
+
+            // 이미 알림을 받는 기기(② 가 없다) — 관심해역 저장 다음에 한 번 묻는다. 테스트 알림은 없다.
+            a = mkApp({ st: 'granted', typhoon: 'off' }); a.T.start({ fresh: true }); await settleN(); a.T.goto('zone-done'); await settleN();
+            check('(§23) 이미 받는 기기 · 태풍 꺼짐: 관심해역 저장 화면 단추는 「다음」', /data-a="go">다음<\/button>/.test(a.html()) && !/다음: 조석 확인/.test(a.html()));
+            a.click('go'); await settleN();
+            check('(§23) 이미 받는 기기: [다음] → 태풍 물음(Y1) · 진행 막대 없음(3칸 기기) · 허용 창은 안 뜬다', a.T.current() === 'push-typhoon' && !/sgt-prog/.test(a.html()) && a.perm.asked === 0, a.T.current());
+            a.click('on'); await settleN();
+            check('(§23) 이미 받는 기기: 켰어요(Y2)에 테스트 단추 없이 「다음: 조석 확인」', a.T.current() === 'push-typhoon-on' && a.zs.ty === true && !/data-a="send"/.test(a.html()) && /data-a="go">다음: 조석 확인</.test(a.html()), a.T.current());
+            a.click('go'); await settleN();
+            check('(§23) 이미 받는 기기: → 조석 · 서버에 테스트 알림을 부탁하지 않았다', a.T.current() === 'tide-tab' && a.net.calls.length === 0, a.T.current());
+            a.T.goto('zone-done'); await settleN();
+            check('(§23) 켠 뒤 다시 저장 화면에 오면 단추는 「다음: 조석 확인」(다시 묻지 않는다)', /다음: 조석 확인/.test(a.html()));
+            a.click('go'); await settleN();
+            check('(§23) 켠 뒤에는 태풍 물음 없이 조석으로', a.T.current() === 'tide-tab' && a.zs.tySets === 1, a.T.current());
+            a.T.stop(false, true);
+
+            a = mkApp({ st: 'granted', typhoon: 'off' }); a.T.start({ fresh: true }); await settleN(); a.T.goto('zone-done'); await settleN(); a.click('skip'); await settleN();
+            check('(§23) 이미 받는 기기 [건너뛰기] → 태풍 물음은 거친다', a.T.current() === 'push-typhoon', a.T.current());
+            a.click('no'); await settleN();
+            check('(§23) → [괜찮아요 …] → 켜지 않고 해양기상정보로(조석을 넘긴다) · 테스트 화면 없음', a.T.current() === 'wx-menu' && a.zs.ty === false, a.T.current());
+            a.T.stop(false, true);
+
+            a = mkApp({ st: 'granted', typhoon: 'on' }); a.T.start({ fresh: true }); await settleN(); a.T.goto('zone-done'); await settleN();
+            check('(§23) 이미 받는 기기 · 이미 켬: 저장 화면 단추 「다음: 조석 확인」', /다음: 조석 확인/.test(a.html()));
+            a.click('go'); await settleN();
+            check('(§23) 이미 받는 기기 · 이미 켬: 묻지 않고 조석으로', a.T.current() === 'tide-tab', a.T.current());
+            a.T.stop(false, true);
+
+            a = mkApp({ st: 'granted', typhoon: 'off', pushOff: true }); a.T.start({ fresh: true }); await settleN(); a.T.goto('zone-done'); await settleN();
+            check('(§23) 알림을 꺼 둔 기기(푸시 알림 받기 끔): 저장 화면 단추 「다음: 조석 확인」', /다음: 조석 확인/.test(a.html()));
+            a.click('go'); await settleN();
+            check('(§23) 알림을 꺼 둔 기기: 태풍을 묻지 않는다', a.T.current() === 'tide-tab' && a.zs.tySets === 0, a.T.current());
+            a.T.stop(false, true);
+
+            a = mkApp({ st: 'denied', typhoon: 'off' }); a.T.start({ fresh: true }); await settleN(); a.T.goto('zone-done'); await settleN(); a.click('go'); await settleN();
+            check('(§23) 휴대폰이 알림을 막은 기기: 태풍 물음이 아니라 「알림이 꺼져 있어요」', a.T.current() === 'push-denied', a.T.current());
+            a.click('go'); await settleN();
+            check('(§23) → [알림 없이 계속하기] → 태풍을 묻지 않고 조석으로', a.T.current() === 'tide-tab' && a.zs.tySets === 0, a.T.current());
+            a.T.stop(false, true);
+
+            a = mkApp({ st: 'granted', typhoon: 'off' }); a.T.start({ fresh: true }); await settleN();
+            a.T.goto('zone-done'); await settleN(); a.seen.ctx.data.savedZones = ['a']; a.seen.ctx.data.only = 'zone'; a.T.goto('zone-done'); await settleN();
+            check('(§23) 설정의 [지도에서 고르기] 길: 단추는 「완료」', /data-a="go">완료</.test(a.html()));
+            a.click('go'); await settleN();
+            check('(§23) 설정의 [지도에서 고르기] 길: [완료] 에서 끝난다(태풍을 묻지 않는다)', !a.T.isActive() && a.zs.tySets === 0);
+        }
     }
 
     console.log('[8] 아이폰·아이패드 홈 화면 앱 — 웹 푸시 손잡이(설계 §20 · 사용자 2026-12-13 「아이폰도 이제 푸시알림 정상 작동하게 공개하자.」)');
@@ -675,9 +869,14 @@ const settle = () => new Promise(r => setImmediate(r));
                 enable: () => {
                     wp.enabled++;
                     const r = wp.replies.length > 1 ? wp.replies.shift() : wp.replies[0];
-                    if (r.ok) { w.store.web_push_subscribed_v1 = '1'; w.window.Notification.permission = 'granted'; }
-                    if (r.reason === 'denied') w.window.Notification.permission = 'denied';
-                    return Promise.resolve(r);
+                    const done = () => {
+                        if (r.ok) { w.store.web_push_subscribed_v1 = '1'; w.window.Notification.permission = 'granted'; }
+                        if (r.reason === 'denied') w.window.Notification.permission = 'denied';
+                        return r;
+                    };
+                    // wp.hold 이면 답을 붙잡아 둔다 — 시험이 wp.release() 로 놓는다(등록하는 동안 일어나는 일을 보려고)
+                    if (wp.hold) return new Promise(ok => { wp.release = () => ok(done()); });
+                    return Promise.resolve(done());
                 },
                 resend: () => { wp.resent++; return Promise.resolve('sent'); }
             };
@@ -805,9 +1004,70 @@ const settle = () => new Promise(r => setImmediate(r));
         check('설정을 안 바꾸고 돌아오면 그대로', a.T.current() === 'push-denied' && !/다시 허용 창 열기/.test(a.html()) && a.wp.enabled === 1);
         a.w.window.Notification.permission = 'granted';
         a.visible(); await settleN();
-        check('설정에서 허용하고 돌아오면 → 저절로 등록하지 않고 [다시 허용 창 열기]를 보인다', a.T.current() === 'push-denied' && /다시 허용 창 열기/.test(a.html()) && a.wp.enabled === 1, a.wp);
+        // 사용자 2026-12-14 「설정에서 알림 허용을 하면 다시 허용 창 열기를 할 필요 없는거 아니야 ?」 → 「추천대로 하는게 좋겠어. 1번으로 해서 업데이트하고 시험해보자」
+        check('★설정에서 허용하고 돌아오면 → 누르지 않아도 저절로 등록 → 「알림이 켜졌어요」(등록 한 번)', a.T.current() === 'push-on' && a.wp.enabled === 2, { cur: a.T.current(), wp: a.wp });
+        a.T.stop(false, true);
+
+        // 저절로 한 등록을 아이폰이 받아 주지 않으면 → 그때만 단추 [알림 켜기 마치기](창 없이 등록만)
+        a = mkIos({ enable: [{ ok: false, reason: 'denied', message: 'x' }, { ok: false, reason: 'subscribe_failed', message: '알림 구독을 만들지 못했습니다: NotAllowedError' }, { ok: true }] });
+        await toPush(a); a.click('go'); await settleN(); a.click('go'); await settleN(); a.click('ask'); await settleN();
+        a.w.window.Notification.permission = 'granted';
+        a.visible(); await settleN();
+        check('저절로 등록 실패 → 「알림이 꺼져 있어요」에 「아래 단추를 눌러 알림 켜기를 마쳐 주세요」 + [알림 켜기 마치기]',
+            a.T.current() === 'push-denied' && /이 기기의 알림은 허용되어 있어요[^<]*<b[^>]*>아래 단추를 눌러 알림 켜기를 마쳐 주세요/.test(a.html()) && /data-a="ask">알림 켜기 마치기/.test(a.html()) &&
+            !/다시 허용 창 열기/.test(a.html()) && a.wp.enabled === 2, { cur: a.T.current(), wp: a.wp });
         a.click('ask'); await settleN();
-        check('그 단추 → 등록 → 「알림이 켜졌어요」', a.T.current() === 'push-on' && a.wp.enabled === 2, a.T.current());
+        check('그 단추 → 등록 → 「알림이 켜졌어요」', a.T.current() === 'push-on' && a.wp.enabled === 3, a.T.current());
+        a.T.stop(false, true);
+
+        // 등록하는 동안 — 「켜는 중」 · 돌아오기가 여러 번 와도 한 번만
+        a = mkIos({ enable: [{ ok: false, reason: 'denied', message: 'x' }, { ok: true }] });
+        await toPush(a); a.click('go'); await settleN(); a.click('go'); await settleN(); a.click('ask'); await settleN();
+        a.w.window.Notification.permission = 'granted';
+        a.wp.hold = true;
+        a.visible(); a.visible(); await settleN(); a.visible(); await settleN();
+        check('등록하는 동안 「알림을 켜는 중이에요…」 · 단추 없음 · [기다리지 않고 계속하기] · 돌아오기 세 번에도 등록은 한 번',
+            a.T.current() === 'push-denied' && /알림을 켜는 중이에요/.test(a.html()) && !/data-a="ask"/.test(a.html()) &&
+            /data-a="go">기다리지 않고 계속하기/.test(a.html()) && !/알림 없이 계속하기/.test(a.html()) && a.wp.enabled === 2,
+            { cur: a.T.current(), wp: a.wp.enabled });
+        a.wp.release(); await settleN();
+        check('→ 등록 끝나면 「알림이 켜졌어요」', a.T.current() === 'push-on', a.T.current());
+        a.T.stop(false, true);
+
+        // 등록하는 동안 다른 화면으로 가면 — 답이 와도 화면을 바꾸지 않는다
+        a = mkIos({ enable: [{ ok: false, reason: 'denied', message: 'x' }, { ok: true }] });
+        await toPush(a); a.click('go'); await settleN(); a.click('go'); await settleN(); a.click('ask'); await settleN();
+        a.w.window.Notification.permission = 'granted';
+        a.wp.hold = true;
+        a.visible(); await settleN();
+        a.click('go'); await settleN();
+        // 독립 검토 2026-12-14 중간 1: 켜는 중에 누른 것은 「알림 없이」가 아니다 — 등록은 끝까지 가므로(설정에서 직접 켰다) 「알림 없이」 표시를 남기지 않는다
+        check('등록하는 동안 [기다리지 않고 계속하기] → 조석으로 · 「알림 없이」 표시 안 남김', a.T.current() === 'tide-tab' && !a.w.store.seagnal_push_no_ask_v1,
+            { cur: a.T.current(), noAsk: a.w.store.seagnal_push_no_ask_v1 });
+        a.wp.release(); await settleN();
+        check('→ 그 뒤 등록 답이 와도 조석 그대로(「켜졌어요」로 끌고 가지 않는다) · 등록은 끝까지 감(서버 명단 표시)', a.T.current() === 'tide-tab' &&
+            a.seen.ctx.data.pushAutoBusy === false && a.w.store.web_push_subscribed_v1 === '1', { cur: a.T.current(), mark: a.w.store.web_push_subscribed_v1 });
+        a.T.stop(false, true);
+
+        // 저절로 한 등록의 답이 「거절」이면(그 사이 설정에서 다시 끔) — 단추 없이 설정 길 안내 그대로, 다음 돌아오기에 다시 시도할 수 있다
+        a = mkIos({ enable: [{ ok: false, reason: 'denied', message: 'x' }, { ok: false, reason: 'denied', message: 'x' }, { ok: true }] });
+        await toPush(a); a.click('go'); await settleN(); a.click('go'); await settleN(); a.click('ask'); await settleN();
+        a.w.window.Notification.permission = 'granted';
+        a.visible(); await settleN();
+        check('저절로 등록의 답이 거절 → 「알림이 꺼져 있어요」 설정 길 안내 · 단추 없음', a.T.current() === 'push-denied' && /아이폰 설정 › 알림/.test(a.html()) &&
+            !/data-a="ask"/.test(a.html()) && a.wp.enabled === 2 && !a.seen.ctx.data.pushReask, { cur: a.T.current(), wp: a.wp.enabled });
+        a.w.window.Notification.permission = 'granted';
+        a.visible(); await settleN();
+        check('→ 설정에서 다시 켜고 돌아오면 다시 저절로 등록 → 「알림이 켜졌어요」', a.T.current() === 'push-on' && a.wp.enabled === 3, { cur: a.T.current(), wp: a.wp.enabled });
+        a.T.stop(false, true);
+
+        // 권한이 아직 허용이 아닌데 돌아오면(아이폰) — 저절로 부르지 않는다(부르면 허용 창이 느닷없이 뜬다) → 종전대로 [다시 허용 창 열기]
+        a = mkIos({ enable: [{ ok: false, reason: 'denied', message: 'x' }, { ok: true }] });
+        await toPush(a); a.click('go'); await settleN(); a.click('go'); await settleN(); a.click('ask'); await settleN();
+        a.w.window.Notification.permission = 'default';
+        a.visible(); await settleN();
+        check('권한이 허용이 아닌 채(\'default\') 돌아오면 → 저절로 등록하지 않고 [다시 허용 창 열기]', a.T.current() === 'push-denied' &&
+            /data-a="ask">다시 허용 창 열기/.test(a.html()) && a.wp.enabled === 1, { cur: a.T.current(), wp: a.wp.enabled });
         a.T.stop(false, true);
 
         // 이미 거절해 둔 기기 / 창에 답하지 않음

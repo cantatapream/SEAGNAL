@@ -465,18 +465,6 @@
  ],
  "local_server/knowledge/legal/raw/15_관련타부처/폐기물관리법": [
   {
-   "date": "20261210",
-   "files": [
-    "시행규칙.txt"
-   ],
-   "mst": {
-    "시행규칙.txt": "291947"
-   },
-   "queue_id": {
-    "시행규칙.txt": "chg_20261113_d3ea9f"
-   }
-  },
-  {
    "date": "20270101",
    "files": [
     "시행규칙.txt"
