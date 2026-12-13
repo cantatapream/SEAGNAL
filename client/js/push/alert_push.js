@@ -966,7 +966,7 @@ async function executeThisDevicePush(title, content, btn) {
  * - 끌 때: 해역 선택 영역 활성화 + 카운터를 현재 체크된 해역 수로 복원
  * @param {boolean} checked
  * @param {'all'|'android'|'ios'} [which='all'] - 어느 칸인가
- * [연계] ← 세 체크칸의 onchange · toggleSendThisDevice / 받는 사람 수 = window._subscriberStats(/api/push-subscriber-stats 의 totalSubscribers · platforms.<묶음>.total)
+ * [연계] ← 세 체크칸의 onchange · toggleSendThisDevice / 받는 수 = window._subscriberStats(/api/push-subscriber-stats 의 activeSubscribers·totalSubscribers · platforms.<묶음>.active·total)
  */
 window.toggleSendAllSubscribers = function (checked, which) {
     which = which || 'all';
@@ -986,15 +986,17 @@ window.toggleSendAllSubscribers = function (checked, which) {
     if (countEl) {
         countEl.textContent = mode ? ({ all: '전원', android: '안드로이드 전원', ios: 'iOS 전원' })[mode] : document.querySelectorAll('.zone-checkbox:checked').length;
     }
-    // 받는 사람 수 — 전원은 총 구독자 수, 묶음은 그 묶음의 등록 기기 수(관리자 「구독 현황」 카드와 같은 숫자)
+    // 받는 수 — 관리자 「구독 현황」 카드와 같은 두 숫자를 함께 적는다: 실제 수신자(알림 켬 · 같은 기기 1명) · 등록 기기(줄) 수.
+    //   등록 수만 적으면 실제와 크게 다를 수 있다(독립 검토 M2 — 운영 2026-12-14: iOS 등록 4대 가운데 알림을 켠 사람은 1명).
+    //   서버는 알림을 끈 줄에는 보내지 않는다(routes/push.js — options.master===false 건너뜀).
     var recipientEl = document.getElementById('target-recipient-count');
     if (recipientEl) {
         var stats = window._subscriberStats;
-        if (mode && stats) {
-            var p = stats.platforms && stats.platforms[mode];
-            var n = mode === 'all' ? stats.totalSubscribers : (p ? p.total : null);
-            recipientEl.textContent = n == null ? '' : '(' + n + '명)';
-        } else if (!mode) {
+        if (mode) {
+            var p = !stats ? null : (mode === 'all' ? { total: stats.totalSubscribers, active: stats.activeSubscribers } : (stats.platforms && stats.platforms[mode]));
+            recipientEl.textContent = (!p || p.total == null) ? ''   // 숫자를 모르면 비운다(해역 기준으로 적어 둔 옛 숫자를 남기지 않는다)
+                : (p.active == null ? '(등록 ' + p.total + '대)' : '(실제 수신 약 ' + p.active + '명 · 등록 ' + p.total + '대)');
+        } else {
             window.updateTargetCount(); // 해제 시 선택된 해역 기반으로 재계산
         }
     }

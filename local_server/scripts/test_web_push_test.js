@@ -484,6 +484,17 @@ const SUB = (n) => ({ endpoint: `https://push.example.test/send/${n}`, keys: { p
     for (let i = 0; i < 30; i++) await new Promise((r) => setImmediate(r));
     unmute();
     check('★해지 — 서버 명단에서 못 지웠으면 「해지했습니다」라고 하지 않고 그 사실을 말한다', unsubscribed === 1 && /서버 시험 명단에서는 지우지 못했습니다\(HTTP 500\)/.test(box.innerHTML) && !/해지했습니다\./.test(box.innerHTML), box.innerHTML.slice(-400));
+    {   // 일반 구독으로 쓰는 중(실제 특보 알림과 같은 구독)이면 브라우저 구독은 없애지 않는다 — 그때 「없앴다」고 말하지 않는다(독립 검토 S1, 2026-12-14)
+        liveSub = fakeSub; global.localStorage.setItem('web_push_subscribed_v1', '1');
+        await UI.initSettingsCard();
+        const before = unsubscribed;
+        mute();
+        box.querySelectorAll().find((b) => b.getAttribute('data-wpt') === 'unsubscribe').click();
+        for (let i = 0; i < 30; i++) await new Promise((r) => setImmediate(r));
+        unmute();
+        check('★해지(일반 구독 중) + 서버 명단 삭제 실패 → 브라우저 구독은 그대로 두고, 「없앴다」가 아니라 「그대로 두었다 · 다시 눌러 주세요」', unsubscribed === before && /실제 알림 구독은 그대로 두었고, 서버 시험 명단에서는 지우지 못했습니다\(HTTP 500\)\. 「구독 해지」를 다시 눌러 주세요/.test(box.innerHTML) && !/구독은 없앴지만/.test(box.innerHTML), [unsubscribed - before, box.innerHTML.slice(-300)]);
+        global.localStorage.removeItem('web_push_subscribed_v1'); liveSub = null;
+    }
     // 직접 발송 탭 — 시험 기기 목록은 뺐고(2026-12-14 사용자 「웹 푸시 시험기기(17대) 이거 이제 없애도 될것같은데 ?」) 「일반 사용자 웹 구독 받기」 스위치만 그린다
     const panel = { isConnected: true, innerHTML: '', querySelector: () => ({ value: '0' }) };
     let pButtons = [];

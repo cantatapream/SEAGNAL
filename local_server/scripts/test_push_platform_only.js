@@ -167,20 +167,27 @@ const short = (a) => a.map((x) => x.replace(/_x+$/, '').replace('https://push.ex
     check('확인 한 번에 발송은 한 번 — 확인 없이 다시 불리면 보내지 않는다', u.calls.length === 0 && u.alerts.some((m) => /발송 대상을 다시 확인/.test(m)), u.alerts);
 
     console.log('\n[5] 화면 — 칸을 켜고 끌 때');
-    const STATS = { totalSubscribers: 500, platforms: { android: { total: 480, active: 400 }, ios: { total: 20, active: 18 } } };
+    const STATS = { totalSubscribers: 500, activeSubscribers: 418, platforms: { android: { total: 480, active: 400 }, ios: { total: 20, active: 18 } } };
     u = await runUi({ mode: 'all', stats: STATS, zonesChecked: 0 });
     u.els[BOX.ios].checked = true; u.ctx.window.toggleSendAllSubscribers(true, 'ios');
     check('iOS 칸을 켜면 다른 두 칸이 꺼진다(한 번에 하나)', u.els[BOX.all].checked === false && u.els[BOX.android].checked === false && u.els[BOX.ios].checked === true && u.ctx.window.__f.sendAllMode() === 'ios');
-    check('해역 선택이 잠기고, 대상 글·받는 수가 iOS 묶음 것으로 바뀐다', u.els['zone-selection-area'].style.pointerEvents === 'none' && u.els['target-zone-count'].textContent === 'iOS 전원' && u.els['target-recipient-count'].textContent === '(20명)', [u.els['target-zone-count'].textContent, u.els['target-recipient-count'].textContent]);
+    check('해역 선택이 잠기고, 대상 글·받는 수가 iOS 묶음 것으로 바뀐다', u.els['zone-selection-area'].style.pointerEvents === 'none' && u.els['target-zone-count'].textContent === 'iOS 전원' && u.els['target-recipient-count'].textContent === '(실제 수신 약 18명 · 등록 20대)', [u.els['target-zone-count'].textContent, u.els['target-recipient-count'].textContent]);
     u.els[BOX.android].checked = true; u.ctx.window.toggleSendAllSubscribers(true, 'android');
-    check('안드로이드 칸을 켜면 iOS 칸이 꺼지고 받는 수는 안드로이드 묶음', u.els[BOX.ios].checked === false && u.els['target-zone-count'].textContent === '안드로이드 전원' && u.els['target-recipient-count'].textContent === '(480명)', u.els['target-recipient-count'].textContent);
+    check('안드로이드 칸을 켜면 iOS 칸이 꺼지고 받는 수는 안드로이드 묶음', u.els[BOX.ios].checked === false && u.els['target-zone-count'].textContent === '안드로이드 전원' && u.els['target-recipient-count'].textContent === '(실제 수신 약 400명 · 등록 480대)', u.els['target-recipient-count'].textContent);
     u.els[BOX.all].checked = true; u.ctx.window.toggleSendAllSubscribers(true);
-    check('「구독자 전원」(둘째 인자 없이 — 종전 호출 꼴)도 그대로: 전원 · 총 구독자 수', u.els[BOX.android].checked === false && u.els['target-zone-count'].textContent === '전원' && u.els['target-recipient-count'].textContent === '(500명)', u.els['target-recipient-count'].textContent);
+    check('「구독자 전원」(둘째 인자 없이 — 종전 호출 꼴)도 그대로: 전원 · 총 구독자 수', u.els[BOX.android].checked === false && u.els['target-zone-count'].textContent === '전원' && u.els['target-recipient-count'].textContent === '(실제 수신 약 418명 · 등록 500대)', u.els['target-recipient-count'].textContent);
     u.els[BOX.all].checked = false; u.ctx.window.toggleSendAllSubscribers(false);
     check('끄면 해역 선택이 풀리고 받는 수는 해역 기준으로 되돌아간다', u.els['zone-selection-area'].style.pointerEvents === 'auto' && u.els['target-zone-count'].textContent === 0 && u.els['target-recipient-count'].textContent === '' && u.ctx.window.__f.sendAllMode() === '', [u.els['target-zone-count'].textContent, u.els['target-recipient-count'].textContent]);
     u = await runUi({ mode: '', stats: { totalSubscribers: 500 }, zonesChecked: 0 });
     u.els[BOX.ios].checked = true; u.ctx.window.toggleSendAllSubscribers(true, 'ios');
     check('묶음 숫자를 모르면(옛 서버 답) 받는 수를 비워 둔다 — 틀린 숫자를 적지 않는다', u.els['target-recipient-count'].textContent === '', u.els['target-recipient-count'].textContent);
+    u = await runUi({ mode: '', stats: null, zonesChecked: 0 });
+    u.els['target-recipient-count'].textContent = '(약 77명)';   // 해역을 고르던 때 적힌 숫자
+    u.els[BOX.ios].checked = true; u.ctx.window.toggleSendAllSubscribers(true, 'ios');
+    check('★통계를 못 받은 채 칸을 켜면 해역 기준의 옛 숫자를 남기지 않는다(독립 검토 M2)', u.els['target-recipient-count'].textContent === '', u.els['target-recipient-count'].textContent);
+    u = await runUi({ mode: '', stats: { totalSubscribers: 500 }, zonesChecked: 0 });
+    u.els[BOX.all].checked = true; u.ctx.window.toggleSendAllSubscribers(true);
+    check('실제 수신자 수를 안 주는 옛 서버 답이면 등록 수만 적는다', u.els['target-recipient-count'].textContent === '(등록 500대)', u.els['target-recipient-count'].textContent);
     u = await runUi({ mode: '', zonesChecked: 0 });
     u.els[BOX.ios].checked = true;
     u.ctx.window.toggleSendThisDevice(true);
@@ -189,7 +196,7 @@ const short = (a) => a.map((x) => x.replace(/_x+$/, '').replace('https://push.ex
     check('끄면 세 칸의 잠금이 풀린다', Object.keys(BOX).every((k) => u.els[BOX[k]].disabled === false));
     check('화면 마크업: 두 칸이 있고 각자 자기 이름으로 토글을 부른다', /id="check-send-android-only" onchange="window\.toggleSendAllSubscribers\(this\.checked, \\'android\\'\)"/.test(ui) && /id="check-send-ios-only" onchange="window\.toggleSendAllSubscribers\(this\.checked, \\'ios\\'\)"/.test(ui));
     check('화면이 싣는 값 = 서버가 받는 값(android·ios 두 가지뿐)', /platform: \(sendAll === 'android' \|\| sendAll === 'ios'\) \? sendAll : undefined/.test(ui) && /platform !== 'android' && platform !== 'ios'/.test(src));
-    check('index2.html 이 바뀐 alert_push.js 를 새로 받는다(캐시 번호)', /js\/push\/alert_push\.js\?v=PushPlat_20261214/.test(fs.readFileSync(path.join(__dirname, '..', '..', 'client', 'index2.html'), 'utf8')));
+    check('index2.html 이 바뀐 alert_push.js 를 새로 받는다(캐시 번호)', /js\/push\/alert_push\.js\?v=PushPlat_20261214b?/.test(fs.readFileSync(path.join(__dirname, '..', '..', 'client', 'index2.html'), 'utf8')));
 
     console.log(`\n결과: ${pass} PASS / ${fail} FAIL`);
     process.exit(fail ? 1 : 0);
