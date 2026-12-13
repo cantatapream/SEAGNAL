@@ -27,6 +27,7 @@
  * ├── routes/archive.js         → 아카이브(백업) API
  * ├── routes/push.js            → 푸시 구독/발송 API
  * ├── routes/push_test.js       → 푸시 테스트 시나리오
+ * ├── routes/push_self_test.js  → 사용자용 테스트 알림(자기 기기 한 대에만)
  * └── routes/admin.js           → 관리자 기능 API
  * ============================================================================
  */
@@ -274,6 +275,7 @@ app.use(require('./routes/usage'));         // 사용량 통계(Usage Analytics)
 app.use(require('./routes/archive'));
 app.use(require('./routes/push'));
 app.use(require('./routes/push_test'));
+app.use(require('./routes/push_self_test'));   // 사용자용 「테스트 알림 받아 보기」 — 자기 기기 한 대에만(튜토리얼 ② 특보 알림)
 app.use(require('./routes/location_alert'));  // 위치기반 특보 경보 동의 기록 API (④)
 app.use(require('./routes/risk_errors'));  // 기존 관리자 토큰으로 보호된 사고예측 오류현황
 app.use(require('./routes/tide_year'));   // 관리자 「조석」 탭 — 다음 해 조석 1년치 수집·검토 세션(services/tide_year_job.design.md)

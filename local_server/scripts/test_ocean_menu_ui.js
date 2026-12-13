@@ -99,13 +99,13 @@ async function check(name, fn) { try { await fn(); console.log('✅', name); pas
       assert.deepEqual(s.tabs, ['특보정보', '해양종합정보', '뉴스·공지·어황']);
       assert.equal(s.toast, '', '뜰 때는 안내 토스트 없음');
     });
-    await check('② 「해양종합정보」 탭을 10번 눌러도 꺼지지 않는다(예전의 켜고 끄는 누름 장치는 없앴다)', async () => {
+    await check('② 「해양종합정보」 탭을 10번 눌러도 꺼지지 않는다(예전의 켜고 끄는 누름 장치는 없앴다) · 튜토리얼도 열리지 않는다', async () => {
       await tapOcean(10); await wait(500); const s = await S();
       assert.equal(s.mode, true); assert.equal(s.menuBtn, true);
-      // 2026-12-11: 5초 안 10번은 이제 「첫 실행 튜토리얼」 시험용 숨은 진입이다(onboarding/tutorial_core.js).
-      // 메뉴 화면은 그대로이고 그 위에 튜토리얼만 뜬다 — 뒤 문항을 가리지 않게 여기서 닫는다.
+      // 2026-12-11 에 「5초 안 10번 = 튜토리얼 시험용 숨은 진입」을 넣었다가 2026-12-13 지웠다(사용자 「지우자.」 · tutorial.design.md §17).
+      //   그때 이 문항을 같이 고치지 않아 전체 검사에서 실패했다(검토 에이전트가 찾음) — 이제 10번 눌러도 튜토리얼이 열리지 않아야 한다.
       const tut = await page.evaluate(() => { const T = window.SeagnalTutorial; const on = !!(T && T.isActive()); if (on) T.stop(); return on; });
-      assert.equal(tut, true, '10번 누르면 튜토리얼이 열린다(시험용 숨은 진입)');
+      assert.equal(tut, false, '10번 눌러도 튜토리얼이 열리지 않는다(숨은 진입은 지웠다)');
     });
     await check('[2026-11-23] 위쪽 버튼 한 줄(기본맵→내 위치→안내 · 「진북 정렬」 버튼은 없고 늘 진북 고정) · 넓은 [전체 메뉴](글자 크게 설정에도 같은 크기) · 사이드바 폭 60% · 이름 한 줄', async () => {
       const m = () => page.evaluate(() => {
