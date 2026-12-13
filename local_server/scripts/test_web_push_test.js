@@ -35,7 +35,8 @@ stub('../config/server_config', Object.assign({}, realConfig, {
 
 const ROOT = path.join(__dirname, '..', '..');
 const rd = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
-const noComment = (src) => src.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '');
+// 주석을 뗀다. 「//」는 앞이 「:」가 아닐 때만 주석으로 본다 — 'https://…' 같은 글자 뒤쪽 줄을 통째로 지워 「없다」 검사가 거짓 통과하지 않게(독립 검토 2026-12-14).
+const noComment = (src) => src.replace(/\/\*[\s\S]*?\*\/|(^|[^:])\/\/.*$/gm, '$1');
 const SUB = (n) => ({ endpoint: `https://push.example.test/send/${n}`, keys: { p256dh: 'P' + n, auth: 'A' + n } });
 
 (async () => {
