@@ -707,8 +707,10 @@
             if (!localStorage.getItem('push_token')) return;
             // 다른 창이 떠 있으면(이 화면 · 설정 창) 조금 뒤에 다시 본다 — 설정 창이 열려 있으면 그 창의 「알림 대상」 단추가
             //   옛 값으로 남아 [저장]이 「모든 해역」으로 되덮고, 이 화면이 떠 있으면 안내 창을 못 띄운다(독립 검토 2026-12-10).
-            var sm = document.getElementById('settings-modal');
-            if (_root || (sm && !sm.classList.contains('hidden'))) { setTimeout(_migratePushTargetOnce, 5000); return; }
+            //   튜토리얼이 곧 저절로 뜨거나 열려 있어도 기다린다 — 안내 창이 튜토리얼 위에 겹치지 않게(사용자 2026-12-13 「겹쳐뜨지 않도록 해줘」).
+            var sm = document.getElementById('settings-modal'), T = window.SeagnalTutorial;
+            var tut = !!(T && ((T.autoPending && T.autoPending()) || (T.isActive && T.isActive())));
+            if (_root || tut || (sm && !sm.classList.contains('hidden'))) { setTimeout(_migratePushTargetOnce, 5000); return; }
             localStorage.setItem(LS_MIGRATED, '1');          // 먼저 남긴다 — 아래가 실패해도 창이 매번 뜨지는 않게
             if (_pushTarget() !== 'all' || !_hasInterestZones()) return;
             var tell = _pushOn();                            // 알림을 꺼 둔 기기는 대상만 맞추고 창은 띄우지 않는다
