@@ -1550,12 +1550,24 @@ reach_eval 20→**18** · xref 0. **기준선은 하나도 건드리지 않았�
 ## 작업 로그 (append-only · 최신이 위)
 > 형식: `### [YYYY-MM-DD HH:MM KST] 🟢착수 / ✅완료 — 제목` + 무엇을·어떻게·진행률·다음.
 
+### [2026-12-13 22:44 KST] ✅완료 — 아이폰 웹 푸시 공개 — 튜토리얼 쪽 연결 (가지 저장, 병합 전)
+사용자 「아이폰도 이제 푸시알림 정상 작동하게 공개하자.」 커밋 eb6f314f·8cd631ab·병합 bb1b2b36(main #1762 합침, HANDOFF 로그 겹침만 손으로). ①A2HS_ON=true — 단 welcome 의 enter 가 아이폰 사파리 탭·다른 브라우저일 때 webSubOpen()(SeagnalWebPush.fetchStatus)으로 서버 「웹 구독 받기」를 읽어 켜져 있을 때만 ios-ask·ios-other(독립 검토 [높음]: 고정값만 켜면 스위치가 꺼진 채 배포·운영 중 끔 때 안내대로 한 사람이 알림을 켤 길이 없다). ②webPushPerm() — 홈 화면 앱 알림 손잡이, web_push_general.js 공개 함수만(active·supported·fetchStatus·visible·enable·resend·MARK_KEY). state: supported 아님·visible 아님 → null(② 없음) / 권한 denied → denied / 권한 granted+MARK → granted / 그 밖 → prompt. request=enable(), 등록 실패는 userMessage. selfTestTarget → {endpoint}(again 이면 resend 먼저). ③pushAsk 가 request() 를 클릭 처리 안에서 동기로(크로미움 호출 순서 root.onclick→pushAsk→request→enable→requestPermission 확인). 등록 실패면 단추 위 까닭 한 줄(pushFailNote)·그 화면 유지. ④push-denied 돌아옴: 아이폰 prompt(권한만 있음) → [다시 허용 창 열기]. 확인: test_tutorial 207/0([8] 28건, 고친 곳 되돌리면 각각 실패), 크로미움 아이폰 흉내(실제 web_push_general.js) 처음부터 테스트 알림까지·등록 실패·스위치 켬/끔. verify_all(verify13): 실패 검사 V4·서버 스모크 / 두 개뿐 — 원인은 병합 중 git 이 index2.html 을 바꿔 끼운 순간 로컬 서버 fs.watch 캐시가 비고 다시 못 읽음(routes/health.js, 운영 무관). 서버 재기동 뒤 V4 단독 통과(회귀 0)·스모크 21/21. 나머지 총정리 줄은 verify10 과 같은 법률 위키 현황 줄. 진행률: 코드 완료·운영 미반영. 다음: 사용자 지시 시 PR·머지·배포 → 운영 스위치 켜기(관리자 「직접 발송」 [켜기] 또는 PUT /api/admin/web-subscribe) → 아이폰 실기(사파리 안내·홈 화면 앱 ②·테스트 알림). 미확인: 실제 웹킷 허용 창·아이패드·아이폰 설정 앱 이름(튜토리얼 SEA:GNAL vs web_push_general 바다:그 날)·홈 화면 앱 저장 공간 분리. 검토 잔여(설계 §20.4): 등록 실패 반복 때 빠져나갈 단추 없음(② 건너뛰기 금지 결정과 충돌 — 사용자 판단), 영어 오류 이름 문구(웹 푸시 세션 몫).
+
+
 ### [2026-12-13 22:36 KST] 🟢착수 — 아이폰 입력칸 누를 때 화면 자동 확대 막기
 사용자: 「2번 진행하자. 아이폰 한정하여. 이번 푸시작업에 함께 운영에 반영해보자.」 ios_ui.js 가 아이폰·아이패드일 때만 viewport meta 에 maximum-scale=1 을 붙인다(user-scalable=no 는 안 넣음 — 벌려 확대는 아이폰이 계속 허용). a88bdf5c(AI 답변→특보 탭)와 함께 verify_all 후 PR·머지.
 
 
+### [2026-12-13 21:41 KST] 🟢착수 — 아이폰 웹 푸시 공개 — 튜토리얼 쪽 연결
+사용자 「아이폰도 이제 푸시알림 정상 작동하게 공개하자.」 튜토리얼(tutorial_zone.js)에 아이폰 홈 화면 앱 알림 손잡이를 단다 — 설정 창과 같은 웹 푸시 함수(SeagnalWebPush.enable·resend·fetchStatus·visible)를 그대로 부르고, 테스트 알림은 이 기기 구독 주소({endpoint})로. A2HS_ON 을 켜 사파리 접속자에게 홈 화면 추가 안내. pushAsk 가 허용 요청을 누른 그 자리에서 바로 부르게(아이폰 사용자 동작 조건). web_push_general.js·web_push.js·routes/push.js 는 건드리지 않음(웹 푸시 세션 몫). 서버 「웹 구독 받기」 스위치는 운영 쓰기라 사용자 확인 후.
+
+
 ### [2026-12-13 21:33 KST] ✅완료 — 푸시 알림 누름 → 다시 불러오기 없이 그 화면 바로 열기 — 구현·적대검증·APK 빌드, 병합 전
 사용자 「좋아 권장대로 하자. apk 빌드해줘」. 가지 ccr-485c01ac-1hn9j8 (326bd10d 구현 · c6113b9f main 합치기 · 0e0f7e22 시험·설계 · 36922981 검토 반영). 새 client/js/push/push_open.js(주소→특보 팝업·격상 카드·관리자와 대화·AI 답변 복원·태풍·특보 탭·관리자 센터), sw.js 열린 창에 메시지(답 3초 없으면 종전 navigate), capacitor-plugins.js(앱 판 18 미만은 종전 코드 legacyPushTap), MainActivity(켜져 있으면 evaluateJavascript, 상대 주소 처리), LocationAlertNotifier(특보 탭 주소), versionCode 18/1.3.1. 적대검증 D-1~D-5 중 D-1·D-2·D-3·D-5 수정, D-4(관리자 모드 기기 대화 알림 → 관리자 센터) 종전 동작이라 둠. 시험 test_push_open 48 PASS. verify_all 20회차 exit 0(스위트 232·실패 0·나빠진 문항 0). 아이폰 흉내로 같은 문서에서 특보 탭·태풍 화면 열림 확인. 디버그 APK: Actions run 49105852804 artifact seagnal-debug-apk(12-27 만료, 본체는 검토 반영 뒤에도 바뀌지 않음). 미확인: 실기기 전부(아이폰 메시지·focus, 안드로이드 1.3.1 재시작 없음, FCM 누름 인텐트 url). 다음: 사용자 지시 시 PR·병합·운영 반영 → 사용자 실기기 확인 → 플레이스토어용 AAB(build-release-aab.yml)는 사용자 지시 시.
+
+
+### [2026-12-13 20:49 KST] ✅완료 — 튜토리얼: 닫기 전 화면에서 허용한 뒤에도 테스트 알림 단계 — main 병합·배포 (PR #1761)
+사용자 「a3- ① … 다음 테스트 알림 단계가 있었으면 좋겠어.」 → push-on 의 테스트 조건에서 닫는 길 제외를 뺐다(커밋 dd98b795). 닫는 길의 테스트 화면은 막대 없음, 마지막 단추는 모두 닫는다. tutorial_zone.js 캐시 Tutorial_20261214e. test_tutorial 179/0(고침 빼면 5건 실패 확인), 브라우저 흉내로 닫는 길 끝까지 확인. 사용자 「바로 머지해줘」 → PR #1761 병합(353081d3), 배포 20:49 KST 성공, 운영 index2 가 tutorial_zone.js?v=Tutorial_20261214e 를 부르고 받은 파일에 새 코드 있음, health 200. verify_all 은 병합 때 돌던 중(310번째까지 실패 0) — 끝나면 결과 확인. 사용자에게 A3 경우별 단추 순서를 드렸다. 다음: 사용자 실기 확인 결과 대기.
 
 
 ### [2026-12-13 20:10 KST] 🟢착수 — 튜토리얼: 닫기 전 화면에서 허용한 뒤에도 테스트 알림 단계
