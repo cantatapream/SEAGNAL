@@ -535,6 +535,71 @@ async function check(name, fn) { try { await fn(); console.log('✅', name); pas
             assert.equal(await q.evaluate(() => window.SeagnalTutorial.current()), 'zone-done', '화면은 그대로');
             await q.context().close();
         });
+        await check('튜토리얼 태풍 알림 권하기(설계 §23) — 실제 화면에서 켜면 설정의 「태풍 알림 받기」가 켜지고, 작은 화면에서도 단추가 한 화면에 들어온다', async () => {
+            const hook = () => { let T; Object.defineProperty(window, 'SeagnalTutorial', { configurable: true, get() { return T; }, set(v) { T = v; const add = v.add; v.add = function (arr) { arr.forEach((st) => { const r = st.render; if (r) st.render = function (root, c) { window.__sgtCtx = c; return r.apply(this, arguments); }; }); return add.call(this, arr); }; } }); };
+            const noti = (page) => page.evaluate(() => JSON.parse(localStorage.getItem('notificationSettings_v1') || '{}'));
+            const cur = (page) => page.evaluate(() => window.SeagnalTutorial.current());
+            /** 카드 안의 단추가 모두 화면 안에 있나(스크롤 없이) — 밖에 있는 단추의 글을 돌려준다. */
+            const outside = (page) => page.evaluate(() => Array.from(document.querySelectorAll('.sgt-card [data-a]')).filter((b) => { const r = b.getBoundingClientRect(); return r.top < 0 || r.bottom > window.innerHeight || r.width === 0; }).map((b) => b.textContent));
+
+            // ① 이미 알림을 받는 기기(② 가 없다) — 관심해역 저장 다음에 묻는다. 테스트 알림은 없다.
+            let q = await device({ store: { push_token: 'tok-test', push_interest_migrated_v1: '1', seagnal_tutorial_auto_v1: '1', notificationSettings_v1: NOTI_ALL, weatherAppSettings_v1: JSON.stringify({ '부산앞바다': false }) }, initScript: hook });
+            await q.evaluate(async () => {
+                const T = window.SeagnalTutorial, wait = (ms) => new Promise((r) => setTimeout(r, ms));
+                T._push.adapter = { platform: 'android', state: () => Promise.resolve('granted'), request: () => Promise.resolve('granted'), openSettings() {} };
+                T.start({ fresh: true }); await wait(400); T.goto('zone-done'); await wait(400);
+                window.__sgtCtx.data.savedZones = ['울산앞바다']; T.goto('zone-done'); await wait(600);
+            });
+            assert.equal((await q.evaluate(() => document.querySelector('.sgt-card [data-a="go"]').textContent)), '다음', '저장 화면 단추');
+            await q.click('.sgt-card [data-a="go"]'); await q.waitForTimeout(500);
+            assert.equal(await cur(q), 'push-typhoon');
+            assert.equal((await noti(q)).typhoon, undefined, '묻기만 하고 켜지 않는다');
+            assert.deepEqual(await outside(q), [], '412×915 에서 Y1 단추가 화면 밖');
+            await q.setViewportSize({ width: 360, height: 640 }); await q.waitForTimeout(200);
+            assert.deepEqual(await outside(q), [], '360×640 에서 Y1 단추가 화면 밖');
+            // 켜기가 저장되지 않으면 그 화면에 안내만 낸다
+            await q.evaluate(() => { window.__keepSet = window.ZoneSetupApi.setTyphoonOn; window.ZoneSetupApi.setTyphoonOn = () => false; });
+            await q.click('.sgt-card [data-a="on"]'); await q.waitForTimeout(300);
+            assert.equal(await cur(q), 'push-typhoon');
+            assert.ok(/태풍 알림을 켜지 못했어요/.test(await q.evaluate(() => { const m = document.querySelector('#sgt-ty-msg'); return m && getComputedStyle(m).display !== 'none' ? m.innerText : ''; })), '못 켰다는 안내');
+            await q.evaluate(() => { window.ZoneSetupApi.setTyphoonOn = window.__keepSet; });
+            await q.click('.sgt-card [data-a="on"]'); await q.waitForTimeout(500);
+            assert.equal(await cur(q), 'push-typhoon-on');
+            const n1 = await noti(q);
+            assert.equal(n1.typhoon, true, '태풍 알림이 켜진다'); assert.equal(n1.master, true); assert.equal(n1.target, 'all', '다른 알림 설정은 그대로');
+            assert.equal(await q.evaluate(() => { initNotificationUI(); return document.getElementById('push-opt-typhoon').checked; }), true, '설정 창의 「태풍 알림 받기」도 켜진 것으로 보인다');
+            assert.equal(await q.evaluate(() => !!document.querySelector('.sgt-card [data-a="send"]')), false, '이미 받는 기기의 Y2 에는 테스트 단추가 없다');
+            assert.equal(await q.evaluate(() => document.querySelector('.sgt-card [data-a="go"]').textContent), '다음: 조석 확인');
+            await q.context().close();
+
+            // ② 방금 허용한 기기 — 「알림이 켜졌어요」 → Y1 → Y2(테스트 알림 단추가 여기 있다) → 보냈어요
+            q = await device({ store: { push_token: 'tok-test', push_interest_migrated_v1: '1', seagnal_tutorial_auto_v1: '1', weatherAppSettings_v1: JSON.stringify({ '부산앞바다': false }) }, initScript: hook });
+            await q.evaluate(async () => {
+                const T = window.SeagnalTutorial, wait = (ms) => new Promise((r) => setTimeout(r, ms));
+                let st = 'prompt';
+                T._push.adapter = { platform: 'android', state: () => Promise.resolve(st), request: () => { st = 'granted'; return Promise.resolve('granted'); }, openSettings() {}, selfTestTarget: () => Promise.resolve({ token: 'tok-test' }) };
+                const realFetch = window.fetch; window.__selfTest = 0;
+                window.fetch = function (url) { if (String(url).indexOf('/api/push/self-test') >= 0) { window.__selfTest++; return Promise.resolve(new Response(JSON.stringify({ success: true }), { status: 200, headers: { 'Content-Type': 'application/json' } })); } return realFetch.apply(this, arguments); };
+                T.start({ fresh: true }); await wait(400); T.goto('zone-done'); await wait(400);
+                window.__sgtCtx.data.savedZones = ['울산앞바다']; T.goto('zone-done'); await wait(600);
+            });
+            for (const a of ['go', 'go', 'ask']) { await q.click('.sgt-card [data-a="' + a + '"]'); await q.waitForTimeout(500); }
+            assert.equal(await cur(q), 'push-on');
+            assert.equal(await q.evaluate(() => document.querySelector('.sgt-card [data-a="go"]').textContent), '다음', '켜졌어요 단추');
+            await q.click('.sgt-card [data-a="go"]'); await q.waitForTimeout(500);
+            assert.equal(await cur(q), 'push-typhoon');
+            assert.ok(await q.evaluate(() => !!document.querySelector('.sgt-card .sgt-prog')), '방금 허용한 기기는 진행 막대가 있다');
+            await q.setViewportSize({ width: 360, height: 640 }); await q.waitForTimeout(200);
+            assert.deepEqual(await outside(q), [], '360×640 에서 Y1(막대 있음) 단추가 화면 밖');
+            await q.click('.sgt-card [data-a="on"]'); await q.waitForTimeout(500);
+            assert.equal(await cur(q), 'push-typhoon-on');
+            assert.deepEqual(await outside(q), [], '360×640 에서 Y2(테스트 단추 있음) 단추가 화면 밖');
+            assert.equal(await q.evaluate(() => window.__selfTest), 0, '누르기 전에는 보내지 않는다');
+            await q.click('.sgt-card [data-a="send"]'); await q.waitForTimeout(600);
+            assert.equal(await q.evaluate(() => window.__selfTest), 1, '테스트 알림을 한 번 부탁한다');
+            assert.equal(await cur(q), 'push-test-sent');
+            await q.context().close();
+        });
         await check('움직임 줄이기 설정이면 ⚙ 는 흐려지는 단계 없이 바로 사라진다', async () => {
             const q = await device({ reducedMotion: 'reduce' });
             assert.equal(await q.evaluate(() => document.getElementById('alert-zone-settings-btn').hidden), false);
