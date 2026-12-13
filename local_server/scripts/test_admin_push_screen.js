@@ -101,7 +101,10 @@ console.log('\n[2] 실제 발송 주소');
     console.log('\n[3] 보내는 곳');
     const rap = read('report_alert_processor.js');
     const rapCalls = rap.split('sendAdminPush(').length - 1;
-    ok('통보문 처리 알림 12곳 모두 → 수집 오류(alert.error-list)', rapCalls === 12 && (rap.match(/\{ adminScreen: 'alert\.error-list' \}/g) || []).length === 12, rapCalls);
+    // 「검토 필요」 칸(review_needed.json)에 쌓는 4곳은 그 칸까지, 나머지 8곳은 수집 오류 첫 칸까지(독립 검토 A-5, 2026-12-14)
+    const rapPlain = (rap.match(/\{ adminScreen: 'alert\.error-list' \}/g) || []).length, rapReview = (rap.match(/\{ adminScreen: 'alert\.error-list\.review' \}/g) || []).length;
+    ok('통보문 처리 알림 12곳 모두 → 수집 오류(8곳) · 그중 검토 필요에 쌓는 4곳은 검토 필요 칸까지', rapCalls === 12 && rapPlain === 8 && rapReview === 4, [rapCalls, rapPlain, rapReview]);
+    ok('검토 필요로 가는 4곳 = 수집 실패 2 · 참고사항 해상키워드 2', ['⚠️ 통보문 수집 실패', '🔍 참고사항 해상키워드 감지'].every((t) => new RegExp("'" + t + "( \\(안전 정리\\))?',[\\s\\S]{0,400}?alert\\.error-list\\.review").test(rap)));
     ok('LLM 사슬(쉼·크레딧 소진) 2곳 → AI 모델 설정', (read('services/llm_chain.js').match(/\{ adminScreen: 'ai\.bulletinAi' \}/g) || []).length === 2);
     ok('Gemini 키 → 수집 오류(키 상태 배지)', /sendAdminPush\(title, body, \{ adminScreen: 'alert\.error-list' \}\)/.test(read('services/gemini_client.js')));
     ok('미확인 항목 알림 → 수집 오류', /관리자 확인이 필요합니다`,\s*\{ adminScreen: 'alert\.error-list' \}/.test(read('scheduler.js')));

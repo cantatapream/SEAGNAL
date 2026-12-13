@@ -178,6 +178,7 @@ console.log('\n[4-2] 관리자 알림 → 관리자 센터 안의 그 화면·�
     /** 가짜 관리자 센터. have: { 선택자: [{text}] } — 그 단추들이 화면에 있다. 누른 단추는 clicks 에 남는다. */
     const fakeModal = (have) => {
         const m = { have, clicks: [] };
+        m.on = {}; m.addEventListener = (t, f) => { m.on[t] = f; };   // 사람이 만짐(pointerdown·touchstart) 감시
         m.querySelectorAll = (sel) => (m.have[sel] || []).map((e) => ({ textContent: e.text || '', click() { m.clicks.push(sel + (e.text ? '|' + e.text : '')); } }));
         return m;
     };
@@ -245,6 +246,34 @@ console.log('\n[4-2] 관리자 알림 → 관리자 센터 안의 그 화면·�
     for (let i = 0; i < 3; i++) p.runTimers();
     ok('㊼ 앱이 꺼져 있다 알림으로 열려도 그 화면까지 연다(점검 → 데이터 수집현황)', p.calls.some((c) => c[0] === 'showUnifiedAdminModal' && c[1] === 'maintenance') && m.clicks.join() === '#maint-subtab-data', [p.calls, m.clicks]);
 
+    // ── 독립 검토 2026-12-14 반영 3건 ──
+    p = page('', { admin: true }); m = fakeModal({ [AIB]: [{}], [VS]: [{}], [ROOM]: rooms });
+    withModal(p, m);
+    p.w.getStoredAdminToken = () => null; p.w.showUnifiedLoginModal = (mode) => p.calls.push(['login', mode]);
+    p.open(ORIGIN + '/?tab=admin&admin=ai.chatbot.mok');
+    for (let i = 0; i < 5; i++) p.runTimers();
+    ok('(51) 관리자 모드인데 서버 열쇠(로그인)가 없으면 관리자 센터 대신 로그인 창을 띄운다', p.calls.some((c) => c[0] === 'login' && c[1] === 'alert') && !p.names().includes('showUnifiedAdminModal') && m.clicks.length === 0 && p.href === null, p.calls);
+    p = page('', { admin: true }); m = fakeModal({ '#maint-subtab-log': [{}] });
+    withModal(p, m);
+    p.w.getStoredAdminToken = () => 'T'; p.w.showUnifiedLoginModal = (mode) => p.calls.push(['login', mode]);
+    p.open(ORIGIN + '/?tab=admin&admin=maintenance.log');
+    for (let i = 0; i < 3; i++) p.runTimers();
+    ok('(52) 서버 열쇠가 있으면 종전대로 그 화면까지 연다(로그인 창 없음)', !p.names().includes('login') && m.clicks.join() === '#maint-subtab-log', p.calls);
+
+    p = page('', { admin: true }); m = fakeModal({});
+    withModal(p, m);
+    p.open(ORIGIN + '/?tab=admin&admin=maintenance.log');
+    p.runTimers();
+    m.on.pointerdown();   // 사람이 관리자 센터를 직접 눌렀다(다른 탭으로 감)
+    m.have['#maint-subtab-log'] = [{}];
+    for (let i = 0; i < 5; i++) p.runTimers();
+    ok('(53) 기다리는 사이 사람이 관리자 센터를 만지면 그 뒤로는 대신 누르지 않는다', typeof m.on.touchstart === 'function' && m.clicks.length === 0, m.clicks);
+
+    p = page('', { admin: true });
+    p.open(ORIGIN + '/?tab=admin&admin=constructor');
+    ok('(54) Object 에 원래 있는 이름(constructor)은 화면 열쇠가 아니다 → 첫 화면(인자 없이)', p.calls.filter((c) => c[0] === 'showUnifiedAdminModal').every((c) => c[1] === undefined) && p.w.SeagnalPushOpen.adminPlan('constructor') === null
+        && JSON.stringify(p.w.SeagnalPushOpen.adminPlan('ai.chatbot.constructor')) === JSON.stringify({ main: 'ai', steps: [{ sel: AIB }] }), p.calls);
+
     const P = p.w.SeagnalPushOpen.adminPlan;
     ok('㊽ 화면 열쇠 해석 — 대화·신고 → 댓글 신고 / 모르는 방은 AI 챗봇까지만', JSON.stringify(P('report.comment')) === JSON.stringify({ main: 'report', steps: [{ sel: '#report-subtab-comment' }] }) && P('ai.chatbot.xx').steps.length === 1 && P('') === null && P('zone-editor') === null);
 
@@ -252,7 +281,7 @@ console.log('\n[4-2] 관리자 알림 → 관리자 센터 안의 그 화면·�
     const adminJs = read('client/js/admin/admin.js'), reportJs = read('client/js/admin/admin_report.js'), aiJs = read('client/js/ai-chat/ai_chat.js');
     ok('㊾ 선택자 ↔ 관리자 센터 원본: 특보 관리 상위 탭·수집 오류 작은 탭·AI 작은 탭·점검 작은 탭·대화·신고 작은 탭',
         /class="alert-top-tab" data-tab="\$\{t\.id\}"/.test(adminJs) && ['bulletin-watch', 'error-log', 'error-list'].every((id) => adminJs.includes("id: '" + id + "'"))
-        && /onclick="switchErrorSubTab\('\$\{key\}'\)"/.test(adminJs) && ["tabBtn('fail'", "tabBtn('dmdw'"].every((x) => adminJs.includes(x))
+        && /onclick="switchErrorSubTab\('\$\{key\}'\)"/.test(adminJs) && ["tabBtn('review'", "tabBtn('fail'", "tabBtn('dmdw'"].every((x) => adminJs.includes(x))
         && adminJs.includes('<div id="ai-subtab-bar"') && adminJs.includes("'<button data-aisub=\"' + id + '\"")
         && ['maint-subtab-data', 'maint-subtab-log'].every((id) => adminJs.includes('id="' + id + '"'))
         && reportJs.includes('id="report-subtab-comment"'));

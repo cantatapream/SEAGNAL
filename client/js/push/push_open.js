@@ -85,6 +85,7 @@
     // 단추 하나가 나타나기를 기다리는 한도(0.2초 × 75 = 15초). 없으면: 화면이 끝내 안 그려질 때(관리자 인증 만료·서버 읽기 실패) 영영 기다리다가
     //   한참 뒤 사람이 다른 화면을 보고 있을 때 갑자기 단추를 누른다. 수집 오류 작은 탭 단추는 서버 자료 5개를 받은 뒤에야 그려져 느린 망에선 몇 초 걸린다.
     var STEP_MS = 200, STEP_TRIES = 75;
+    function own(o, k) { return Object.prototype.hasOwnProperty.call(o, k); }
 
     /**
      * 화면 열쇠를 「큰 탭 + 차례로 누를 단추」로 바꾼다.
@@ -97,13 +98,13 @@
         var s = String(screen || '');
         if (!/^[a-z]+(\.[A-Za-z-]+){0,2}$/.test(s)) return null;   // 선택자에 들어가므로 글자를 좁힌다
         var k = s.split('.'), main = k[0], a = k[1], b = k[2], steps = [];
-        if (!ADMIN_MAIN[main]) return null;
+        if (!own(ADMIN_MAIN, main)) return null;   // 표의 자기 칸만 — 'constructor' 같은 열쇠에 Object 것이 잡히면 탭 없는 빈 관리자 센터가 열린다(독립 검토 2026-12-14 재현)
         if (main === 'alert' && a) {
             steps.push({ sel: '.alert-top-tab[data-tab="' + a + '"]' });
             if (a === 'error-list' && b) steps.push({ sel: 'button[onclick*="switchErrorSubTab(\'' + b + '\')"]' });
         } else if (main === 'ai' && a) {
             steps.push({ sel: '#ai-subtab-bar button[data-aisub="' + a + '"]' });
-            if (a === 'chatbot' && ADMIN_ROOMS[b]) {
+            if (a === 'chatbot' && own(ADMIN_ROOMS, b)) {
                 steps.push({ sel: '#nryaVswitch button[data-view="admin"]' });
                 steps.push({ sel: '#nryaSubtabs .nrya-subtab', text: ADMIN_ROOMS[b] });
             }
@@ -123,13 +124,18 @@
 
     /**
      * 단추를 차례로 누른다. 단추가 그려질 때까지 기다린다(각 STEP_TRIES 번). 관리자 센터가 닫히거나 새로 열리면 그만둔다.
+     *   사람이 관리자 센터를 직접 만지면(누름·터치) 그 뒤로는 누르지 않는다 — 기다리는 사이 사람이 다른 탭으로 갔다 돌아오면
+     *   앱이 뒤늦게 단추를 눌러 사람이 고른 화면을 바꿔 놓았다(독립 검토 2026-12-14 재현: 점검 → 통계 → 점검으로 돌아오니 「서버로그」가 눌려 있었다).
+     *   앱이 대신 누르는 것(el.click)은 누름·터치 사건을 내지 않아 여기에 안 걸린다.
      * @param {Element} modal 방금 연 관리자 센터(#unified-admin-modal)
      * @param {Array} steps adminPlan 의 steps
      */
     function runAdminSteps(modal, steps) {
-        var d = root.document, i = 0, tries = 0;
+        var d = root.document, i = 0, tries = 0, touched = false;
+        try { ['pointerdown', 'touchstart'].forEach(function (t) { modal.addEventListener(t, function () { touched = true; }, true); }); }
+        catch (e) { log('관리자 센터 만짐 감시를 못 걸었다 — 대신 누르기는 그대로 한다', e); }
         (function next() {
-            if (i >= steps.length || !modal) return;
+            if (i >= steps.length || !modal || touched) return;
             if (d.getElementById('unified-admin-modal') !== modal) return;   // 사람이 닫았거나 다른 알림이 새로 열었다
             var el = findStep(modal, steps[i]);
             if (el) {
@@ -150,6 +156,11 @@
         if (tab === 'admin') {
             var adm = fn(['showUnifiedAdminModal']);
             if (adm && isAdminMode()) {
+                // 서버 열쇠(로그인 토큰)가 없으면 평소 들어가는 길(게시판 제목 누르기 — notice/board/promo.js)처럼 비밀번호부터 받는다.
+                //   그냥 열면 화면마다 「불러오는 중」에 멈추거나 「인증이 필요합니다」만 뜨고 로그인할 길이 안 보인다(독립 검토 2026-12-14 재현).
+                //   로그인하면 관리자 센터 첫 화면이 열린다(알림이 가리킨 화면까지는 안 간다 — 알림을 다시 누르면 간다).
+                var tok = fn(['getStoredAdminToken']), login = fn(['showUnifiedLoginModal']);
+                if (tok && login && !tok()) { login('alert', '통합 관리자 인증', 'fa-user-shield'); return true; }
                 var plan = adminPlan(screen);
                 if (plan) adm(plan.main); else adm();
                 if (plan && plan.steps.length) runAdminSteps(root.document.getElementById('unified-admin-modal'), plan.steps);

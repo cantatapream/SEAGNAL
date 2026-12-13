@@ -340,7 +340,7 @@ const SUB = (n) => ({ endpoint: `https://push.example.test/send/${n}`, keys: { p
     // [3단계 2026-12-12] 사용자 「3단계 진행」 — 탭은 앱 또는 「아이폰·아이패드 홈 화면 앱(공개 스위치·관리자·이미 구독)」에만 보인다. 그 판정은 test_web_push_general.js 가 본다.
     check('★일반 사용자용 「푸시 알림」 탭은 앱 또는 웹 구독 대상(SeagnalWebPush.visible)에게만 보인다', /const webPush = !isNative && !!\(window\.SeagnalWebPush && window\.SeagnalWebPush\.visible\(\)\);/.test(settingsSrc) && /pushTabBtn\.style\.display = showPush \? '' : 'none';/.test(settingsSrc) && /pushTabContent\.style\.display = showPush \? '' : 'none';/.test(settingsSrc));
     const alertSrc = fs.readFileSync(path.join(__dirname, '../../client/js/push/alert_push.js'), 'utf8');
-    check('직접 발송 탭이 시험 기기 목록 칸을 만들고 그리게 한다', /id="web-push-test-admin-panel"/.test(alertSrc) && /window\.WebPushTest\.renderAdminPanel\(document\.getElementById\('web-push-test-admin-panel'\)\)/.test(alertSrc));
+    check('직접 발송 탭이 웹 푸시 칸(지금은 「일반 사용자 웹 구독 받기」 스위치)을 만들고 그리게 한다', /id="web-push-test-admin-panel"/.test(alertSrc) && /window\.WebPushTest\.renderAdminPanel\(document\.getElementById\('web-push-test-admin-panel'\)\)/.test(alertSrc));
     const uiSrc = fs.readFileSync(path.join(__dirname, '../../client/js/push/web_push.js'), 'utf8').replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '');
     check('★화면 코드는 실제 구독 창구(/api/subscribe)·일반 발송(/api/push-custom)을 부르지 않는다', !/api\/subscribe|api\/push-custom|api\/push-typhoon/.test(uiSrc));
 
@@ -483,53 +483,57 @@ const SUB = (n) => ({ endpoint: `https://push.example.test/send/${n}`, keys: { p
     box.querySelectorAll().find((b) => b.getAttribute('data-wpt') === 'unsubscribe').click();
     for (let i = 0; i < 30; i++) await new Promise((r) => setImmediate(r));
     unmute();
-    check('★해지 — 서버 명단에서 못 지웠으면 「해지했습니다」라고 하지 않고 그 사실과 지우는 곳을 말한다', unsubscribed === 1 && /서버 시험 명단에서는 지우지 못했습니다\(HTTP 500\)/.test(box.innerHTML) && !/해지했습니다\./.test(box.innerHTML), box.innerHTML.slice(-400));
-    // 직접 발송 탭의 표 — 보낸 결과가 실패인데 「보냈습니다」라고 하지 않는다
+    check('★해지 — 서버 명단에서 못 지웠으면 「해지했습니다」라고 하지 않고 그 사실을 말한다', unsubscribed === 1 && /서버 시험 명단에서는 지우지 못했습니다\(HTTP 500\)/.test(box.innerHTML) && !/해지했습니다\./.test(box.innerHTML), box.innerHTML.slice(-400));
+    // 직접 발송 탭 — 시험 기기 목록은 뺐고(2026-12-14 사용자 「웹 푸시 시험기기(17대) 이거 이제 없애도 될것같은데 ?」) 「일반 사용자 웹 구독 받기」 스위치만 그린다
     const panel = { isConnected: true, innerHTML: '', querySelector: () => ({ value: '0' }) };
     let pButtons = [];
     panel.querySelectorAll = () => { if (!pButtons.length || pButtons[0].html !== panel.innerHTML) { pButtons = (panel.innerHTML.match(/<button type="button" data-wpt="[^>]*>/g) || []).map((tag) => ({ html: panel.innerHTML, disabled: / disabled/.test(tag), style: {}, getAttribute: (n) => { const m = tag.match(new RegExp(n + '="([^"]*)"')); return m ? m[1] : null; }, addEventListener(_, cb) { this.click = cb; } })); } return pButtons; };
     liveSub = null;
-    let panelDevices = [{ id: 'p1', label: '크롬(안드로이드)', ua: 'UA', pushHost: 'h', registeredAt: T, lastSend: null, isThis: false }];
-    let panelSendBody = { ok: true, scheduled: false, results: [{ ok: true }, { ok: false, code: 410, dead: true }] };
+    let gateOpen = true, gateReadFail = false, gatePutOk = true;
+    const gatePuts = [], panelCalls = [];
     const fetchCard = global.fetch;
     global.fetch = async (url, init) => {
-        if (String(url).includes('/send')) { calls.push(String(url)); return { status: 200, ok: true, json: async () => panelSendBody }; }
-        if (String(url).includes('/devices')) return { status: 200, ok: true, json: async () => ({ ok: true, vapidReady: true, serverNow: T, devices: panelDevices }) };
+        const u = String(url); panelCalls.push(u);
+        if (u.includes('/api/web-subscribe-status')) { if (gateReadFail) throw new Error('offline'); return { status: 200, ok: true, json: async () => ({ open: gateOpen }) }; }
+        if (u.includes('/api/admin/web-subscribe')) { gatePuts.push({ method: init.method, token: init.headers['X-Admin-Token'], body: JSON.parse(init.body) }); if (gatePutOk) gateOpen = JSON.parse(init.body).open; return { status: gatePutOk ? 200 : 500, ok: gatePutOk, json: async () => ({}) }; }
         return fetchCard(url, init);
     };
     global.localStorage.setItem('seagnal_admin_token', 'GOOD');
+    const gateBtn = () => panel.querySelectorAll().find((b) => b.getAttribute('data-wpt') === 'gate');
+    const settle = async () => { for (let i = 0; i < 30; i++) await new Promise((r) => setImmediate(r)); };
+    panelCalls.length = 0;
     await UI.renderAdminPanel(panel);
-    panel.querySelectorAll().find((b) => b.getAttribute('data-wpt') === 'send-all').click();
-    for (let i = 0; i < 30; i++) await new Promise((r) => setImmediate(r));
-    check('★목록에서 보낸 것 중 실패가 있으면 「보냈습니다」가 아니라 몇 대가 실패했는지 말한다', /2대 중 1대 실패/.test(panel.innerHTML) && !/>보냈습니다/.test(panel.innerHTML), panel.innerHTML.slice(-260));
-    panelSendBody = { ok: true, scheduled: false, results: [{ ok: true }, { ok: true }] };
-    panel.querySelectorAll().find((b) => b.getAttribute('data-wpt') === 'send-all').click();
-    for (let i = 0; i < 30; i++) await new Promise((r) => setImmediate(r));
-    check('전부 접수됐으면 「2대에 보냈습니다」', /2대에 보냈습니다/.test(panel.innerHTML), panel.innerHTML.slice(-260));
-    unregisterStatus = 200;
+    check('★직접 발송 탭: 「일반 사용자 웹 구독 받기: 켜짐」 + [끄기] 만 그린다', /일반 사용자 웹 구독 받기: <span[^>]*>켜짐/.test(panel.innerHTML) && gateBtn() && gateBtn().getAttribute('data-open') === '0' && />끄기<\/button>/.test(panel.innerHTML), panel.innerHTML.slice(0, 200));
+    check('★시험 기기 목록·[전체에 보내기]·[보내기]·[삭제]는 없다 — 단추는 스위치 하나', panel.querySelectorAll().length === 1 && !/시험 기기/.test(panel.innerHTML) && !/send-all|send-one|data-wpt="remove"|data-wpt="reload"/.test(panel.innerHTML), panel.querySelectorAll().map((b) => b.getAttribute('data-wpt')));
+    check('시험 명단(/devices)을 부르지 않는다', !panelCalls.some((u) => u.includes('/devices')), panelCalls);
     global.confirm = () => false;
-    const rm1 = panel.querySelectorAll().find((b) => b.getAttribute('data-wpt') === 'remove');
-    const all1 = panel.querySelectorAll().find((b) => b.getAttribute('data-wpt') === 'send-all');
-    rm1.click();
-    for (let i = 0; i < 10; i++) await new Promise((r) => setImmediate(r));
-    check('삭제를 묻는 창에서 「취소」 — 화면을 다시 그리지 않으므로 잠갔던 그 버튼들을 그대로 푼다', rm1.disabled === false && all1.disabled === false && panel.querySelectorAll().includes(rm1), [rm1.disabled, all1.disabled]);
+    gateBtn().click(); await settle();
+    check('확인 창에서 「취소」 → 서버 값을 바꾸지 않는다', gatePuts.length === 0 && gateOpen === true);
     global.confirm = () => true;
-    panelDevices = [];
-    rm1.click();
-    for (let i = 0; i < 30; i++) await new Promise((r) => setImmediate(r));
-    const all2 = panel.querySelectorAll().find((b) => b.getAttribute('data-wpt') === 'send-all');
-    check('★마지막 기기를 지운 뒤 — 꺼진 채 그려진 「전체에 보내기」를 잠금 해제가 다시 켜지 않는다', /지웠습니다/.test(panel.innerHTML) && all2 && all2 !== all1 && all2.disabled === true, all2 && all2.disabled);
+    gateBtn().click(); await settle();
+    check('★[끄기] → 관리자 열쇠로 PUT {open:false} 한 번 → 「꺼짐」 + [켜기] + 결과 문구', gatePuts.length === 1 && gatePuts[0].method === 'PUT' && gatePuts[0].token === 'GOOD' && gatePuts[0].body.open === false
+        && /꺼짐/.test(panel.innerHTML) && gateBtn().getAttribute('data-open') === '1' && /웹 구독 받기를 껐습니다\./.test(panel.innerHTML), [gatePuts, panel.innerHTML.slice(-160)]);
+    gateBtn().click(); await settle();
+    check('[켜기] → PUT {open:true} → 「켜짐」', gatePuts.length === 2 && gatePuts[1].body.open === true && /켜짐/.test(panel.innerHTML) && /웹 구독 받기를 켰습니다\./.test(panel.innerHTML));
+    gatePutOk = false;
+    gateBtn().click(); await settle();
+    check('★서버가 거절하면 「바꾸지 못했습니다」 — 바뀐 척하지 않는다(값은 서버 것 그대로 「켜짐」)', /바꾸지 못했습니다\./.test(panel.innerHTML) && /켜짐/.test(panel.innerHTML) && gateOpen === true, panel.innerHTML.slice(-160));
+    gatePutOk = true; gateReadFail = true;
+    mute(); await UI.renderAdminPanel(panel); unmute();
+    check('★스위치 값을 못 읽으면 「읽지 못함」 + 단추 없음(모르는 채로 바꾸지 않는다)', /읽지 못함/.test(panel.innerHTML) && panel.querySelectorAll().length === 0, panel.innerHTML.slice(0, 200));
+    gateReadFail = false;
     delete global.confirm;
-    // 카드에서 끝나지 않는 동작(권한 창이 닫히지 않는 경우)이 있어도 목록의 버튼은 따로 돈다
-    panelDevices = [{ id: 'p1', label: '크롬(안드로이드)', ua: 'UA', pushHost: 'h', registeredAt: T, lastSend: null, isThis: false }];
+    // 카드에서 끝나지 않는 동작(권한 창이 닫히지 않는 경우)이 있어도 스위치는 따로 돈다
     await UI.renderAdminPanel(panel);
     await UI.initSettingsCard();
     global.Notification.permission = 'default'; global.Notification.requestPermission = () => new Promise(() => { });
     box.querySelectorAll().find((b) => b.getAttribute('data-wpt') === 'subscribe').click();
-    const sendsBefore = calls.filter((u) => u.includes('/send')).length;
-    panel.querySelectorAll().find((b) => b.getAttribute('data-wpt') === 'send-all').click();
-    for (let i = 0; i < 30; i++) await new Promise((r) => setImmediate(r));
-    check('★카드의 동작이 끝나지 않고 있어도 목록의 「전체에 보내기」는 눌린다(잠금은 칸마다 따로)', calls.filter((u) => u.includes('/send')).length === sendsBefore + 1, [sendsBefore, calls.filter((u) => u.includes('/send')).length]);
+    const putsBefore = gatePuts.length;
+    global.confirm = () => true;
+    gateBtn().click(); await settle();
+    delete global.confirm;
+    check('★카드의 동작이 끝나지 않고 있어도 스위치는 눌린다(잠금은 칸마다 따로)', gatePuts.length === putsBefore + 1, [putsBefore, gatePuts.length]);
+    check('화면 코드에 목록용 함수가 남아 있지 않다(adminSend·adminRemove·kstDay)', !/function adminSend|function adminRemove|function kstDay/.test(fs.readFileSync(path.join(__dirname, '..', '..', 'client', 'js', 'push', 'web_push.js'), 'utf8')));
 
     console.log('\n[10] 진단 — 권한 세 가지 읽기 · 바로 알림 띄워 보기 · 사라진 구독 (2026-12-07 삼성 브라우저 실기기 시험에서 나온 것)');
     const dg = UI.describeDiag({ notif: 'default', query: 'granted', push: 'prompt' }, 'granted', true);

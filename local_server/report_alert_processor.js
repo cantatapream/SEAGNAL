@@ -429,7 +429,7 @@ async function applyNewReports(fullForm) {
                     sendAdminPush(
                         '⚠️ 통보문 수집 실패',
                         `${report.title} - 6시간 재시도 실패 (사유: ${reasonLabel}, ${pending.retryCount}회). 수동 확인 필요`,
-                        { adminScreen: 'alert.error-list' }
+                        { adminScreen: 'alert.error-list.review' }   // 「검토 필요」 칸에 쌓는 알림(review_needed.json)이라 그 칸까지 연다
                     ).catch(err => console.error('[ReportProcessor] 관리자 푸시 오류:', err.message));
                     // processedReportIds에 등록하여 더 이상 재시도하지 않음
                     if (!fullForm.processedReportIds) fullForm.processedReportIds = [];
@@ -575,7 +575,7 @@ async function applyNewReports(fullForm) {
                                 sendAdminPush(
                                     '🔍 참고사항 해상키워드 감지',
                                     `${report.title} - 본문 "없음"이나 참고사항에 ${refKeywords.join(', ')} 포함`,
-                                    { adminScreen: 'alert.error-list' }
+                                    { adminScreen: 'alert.error-list.review' }   // 「검토 필요」 칸에 쌓는 알림(review_needed.json)이라 그 칸까지 연다
                                 ).catch(err => console.error('[ReportProcessor] 관리자 푸시 오류:', err.message));
                             }
                         }
@@ -859,7 +859,7 @@ async function applyNewReports(fullForm) {
                             sendAdminPush(
                                 '🔍 참고사항 해상키워드 감지',
                                 `${report.title} - 본문 "없음"이나 참고사항에 ${refKeywords.join(', ')} 포함`,
-                                { adminScreen: 'alert.error-list' }
+                                { adminScreen: 'alert.error-list.review' }   // 「검토 필요」 칸에 쌓는 알림(review_needed.json)이라 그 칸까지 연다
                             ).catch(err => console.error('[ReportProcessor] 관리자 푸시 오류:', err.message));
                         }
                     }
@@ -942,7 +942,7 @@ async function applyNewReports(fullForm) {
                     sendAdminPush(
                         '⚠️ 통보문 수집 실패 (안전 정리)',
                         `${info.title} - 24시간 경과, KMA 목록 미노출. 수동 확인 필요`,
-                        { adminScreen: 'alert.error-list' }
+                        { adminScreen: 'alert.error-list.review' }   // 「검토 필요」 칸에 쌓는 알림(review_needed.json)이라 그 칸까지 연다
                     ).catch(err => console.error('[ReportProcessor] 관리자 푸시 오류:', err.message));
                     // processedReportIds에 등록하여 재수집 방지
                     if (!fullForm.processedReportIds) fullForm.processedReportIds = [];

@@ -10,6 +10,7 @@
  * - POST /api/subscribe → 알림 구독 추가/갱신 (Web Push + FCM 이중 지원)
  * - POST /api/unsubscribe → 알림 구독 취소
  * - POST /api/push-custom → 커스텀/개인화 푸시 발송 (Broadcast + Personalized) — 관리자 또는 서버 내부만(2026-11-20)
+ *     · platform:'android'|'ios' 가 오면 그 묶음의 구독 줄에만(직접 발송 「안드로이드/iOS 구독자에게만」 2026-12-14 — 시험 test_push_platform_only.js)
  * - POST /api/admin/push-test-device → [관리자] 이 휴대폰 한 대에만 시험 발송(services/push_device_test.js)
  * - /api/admin/web-push-test/* · POST /api/web-push-test/ack → [관리자] 웹 푸시 시험 기기 명단·시험 발송·「받음」 기록(services/web_push_test.js)
  * - GET /api/push-history → 발송 이력 조회
@@ -333,7 +334,7 @@ router.post('/api/unsubscribe', (req, res) => {
 // ★2026-11-20 관리자 또는 서버 자신(자동 특보·태풍 푸시)만 — services/internal_push_auth.js. 종전에는 누구나 부를 수 있었다.
 const { requireAdminOrInternal } = require('../services/internal_push_auth');
 router.post('/api/push-custom', requireAdminOrInternal, async (req, res) => {
-    const { title, content, targetZones, isManualGroupSend, payload, sendToAllSubscribers, adminToken } = req.body;
+    const { title, content, targetZones, isManualGroupSend, payload, sendToAllSubscribers, adminToken, platform } = req.body;
 
     // 수동 그룹 발송 모드 (개인화 필터링 적용)
     if (isManualGroupSend && payload) {
@@ -346,12 +347,23 @@ router.post('/api/push-custom', requireAdminOrInternal, async (req, res) => {
         }
     }
 
+    // [기기 종류 한정 2026-12-14] 관리자 「직접 발송」의 「안드로이드에게만」·「iOS에게만」 — platform 이 오면 그 묶음의 구독 줄에만 보낸다.
+    //   사용자 원문: 「직접발송에서 구독자 전원에게 발송 외 IOS에게만 그리고 안드로이드에게만 발송하는 기능이 각각 있어야 할 것 같아.」
+    //   모르는 값은 거절한다 — 조용히 무시하면 「iOS에게만」이라고 누른 글이 전원에게 나간다.
+    //   자동 특보(isManualGroupSend)에는 쓰지 않는다(보내는 쪽이 platform 을 싣지 않는다) — 실려 오면 거절한다.
+    if (platform !== undefined && (isManualGroupSend || (platform !== 'android' && platform !== 'ios'))) {
+        return res.status(400).json({ error: "platform 은 'android' 또는 'ios' 여야 하고, 직접 발송에서만 씁니다." });
+    }
+
     try {
         if (!fs.existsSync(SUBS_FILE)) {
             return res.status(404).json({ error: '구독자가 없습니다.' });
         }
 
         let subs = JSON.parse(fs.readFileSync(SUBS_FILE, 'utf8'));
+        // 묶음 가르기는 관리자 「구독 현황」의 ANDROID·iOS 카드와 같은 함수(subscriber_audit.platformOf)를 쓴다 — 화면 숫자와 받는 사람이 어긋나지 않게.
+        //   아래에서 subs 를 좁혀도 만료 구독 정리는 명단 파일을 다시 읽어 지우므로(subscriberAudit.removeDead) 다른 묶음의 구독 줄은 그대로 남는다.
+        if (platform) subs = subs.filter(s => s && subscriberAudit.platformOf(s) === platform);
 
         // 관리자 테스트 모드: adminToken이 있으면 해당 토큰의 구독자로만 한정
         if (adminToken) {

@@ -2,11 +2,12 @@
  * ============================================================================
  * 파일명: client/js/push/web_push.js
  * 역할  : 「웹 푸시 관리자 시험」 화면 — 앱이 아닌 브라우저로 들어온 **관리자에게만** 설정 창에 웹 푸시 구독 카드를 보이고,
- *         관리자 센터 「직접 발송」 탭에 시험 기기 목록(보냄·받음)를 그린다. 일반 사용자와 앱 화면에는 아무것도 보이지 않는다.
+ *         관리자 센터 「직접 발송」 탭에는 「일반 사용자 웹 구독 받기」 스위치를 그린다(시험 기기 목록은 2026-12-14 뺐다). 일반 사용자와 앱 화면에는 아무것도 보이지 않는다.
  * ----------------------------------------------------------------------------
  * [연계]
  *  - 사용하는 파일 : js/admin/admin.js(관리자 로그인 열쇠 저장 — 같은 저장 이름을 읽는다) · sw.js(푸시를 받아 알림을 띄우고 「받음」을 알린다)
  *  - 서버 API      : GET /api/vapid-public-key · /api/admin/web-push-test/devices|register|unregister|send (routes/push.js → services/web_push_test.js)
+ *                    GET /api/web-subscribe-status · PUT /api/admin/web-subscribe(「일반 사용자 웹 구독 받기」 스위치)
  *  - 마크업        : index2.html #web-push-test-card(설정 창 「관심해역」 탭 맨 위) · #web-push-test-admin-panel(직접 발송 탭 — alert_push.js 가 만든다)
  *  - 나를 쓰는 곳  : js/settings/settings.js openSettingsModal → initSettingsCard · js/push/alert_push.js 직접 발송 탭 → renderAdminPanel
  * [로드 순서] js/admin/admin.js 다음 · js/push/alert_push.js 이전 — 순서 변경 금지
@@ -105,10 +106,6 @@
     function kst(ms) {
         return ms ? new Date(ms + 9 * 60 * 60 * 1000).toISOString().slice(11, 19) : '';
     }
-    /** KST 월-일 시:분. 예: kstDay(0) → '01-01 09:00' [연계] ← 목록의 등록 시각 */
-    function kstDay(ms) {
-        return ms ? new Date(ms + 9 * 60 * 60 * 1000).toISOString().slice(5, 16).replace('T', ' ') : '';
-    }
 
     /**
      * 「마지막 발송」 한 건을 사람이 읽는 한 줄로 바꾼다.
@@ -118,7 +115,7 @@
      * @param {object|null} ls - 서버 services/web_push_test.js 의 lastSend
      * @param {number} [now] - 서버 시각(ms, /devices 응답의 serverNow). 주면 「예약 시각이 지났는데 결과가 없다」를 가려 말한다
      * @returns {string}
-     * [연계] ← renderCard / renderAdminPanel. 「보냄」 = 푸시 서비스가 접수했다는 뜻이고, 「받음」 = 그 기기의 sw.js 가 알림을 띄우며 알려 온 것이다.
+     * [연계] ← renderCard. 「보냄」 = 푸시 서비스가 접수했다는 뜻이고, 「받음」 = 그 기기의 sw.js 가 알림을 띄우며 알려 온 것이다.
      *   「받음」은 보냄 결과와 따로 온다 — 결과가 실패·미기록이어도 기기가 받았다고 알려 왔으면 그대로 말한다(재시도 중 응답만 잃은 경우 등).
      */
     function describeLastSend(ls, now) {
@@ -312,7 +309,7 @@
         try { j = await res.json(); } catch (e) { console.warn('[웹 푸시 시험] 응답 본문이 JSON 이 아니다 — 상태 코드로만 판단한다:', pathName, res.status); }
         return { status: res.status, body: j };
     }
-    /** 시험 기기 명단을 받는다. 관리자가 아니거나(401) 못 받으면 null. [연계] ← initSettingsCard / refresh / renderAdminPanel */
+    /** 시험 기기 명단을 받는다. 관리자가 아니거나(401) 못 받으면 null. [연계] ← initSettingsCard / refresh */
     async function fetchDevices(thisEndpoint) {
         try {
             var r = await api('/devices' + (thisEndpoint ? '?endpoint=' + encodeURIComponent(thisEndpoint) : ''));
@@ -543,7 +540,7 @@
                 setSeen(null);   // 이 화면에서 해지한 것은 「사라진 구독」으로 치지 않는다
                 var r = await api('/unregister', { endpoint: endpoint });
                 if (!(r.status === 200 && r.body && r.body.ok)) {
-                    await refresh('이 브라우저의 구독은 없앴지만 서버 시험 명단에서는 지우지 못했습니다(HTTP ' + r.status + '). 관리자 센터 「직접 발송」의 시험 기기 목록에서 [삭제]로 지워 주세요.');
+                    await refresh('이 브라우저의 구독은 없앴지만 서버 시험 명단에서는 지우지 못했습니다(HTTP ' + r.status + '). 명단에 이 주소 한 줄이 남지만, 이 화면은 지금 구독한 브라우저에만 보내므로 그 주소로는 더 보내지 않습니다.');
                     return;
                 }
             }
@@ -612,15 +609,11 @@
         }
     }
 
-    // ── 관리자 센터 「직접 발송」 탭의 시험 기기 목록 ────────────────────────────
+    // ── 관리자 센터 「직접 발송」 탭의 「일반 사용자 웹 구독 받기」 스위치 ─────────────
+    //   [2026-12-14] 여기 함께 있던 「웹 푸시 시험 기기 (N대)」 목록·[전체에 보내기]·[보내기]·[삭제]는 뺐다.
+    //   사용자 원문: 「웹 푸시 시험기기(17대) 이거 이제 없애도 될것같은데 ?」 — 아이폰 웹 푸시를 일반에 공개해(2026-12-13) 시험 명단으로 볼 일이 끝났다.
+    //   서버의 시험 명단·창구(services/web_push_test.js)는 그대로다 — 설정 창 카드(시험 구독·자기에게 보내기·진단)가 아직 쓴다.
 
-    /**
-     * 시험 기기 목록를 그린다 — 접속 경로 · 등록 시각 · 마지막 발송(보냄·받음) · [보내기] [삭제] + [전체에 보내기].
-     * 예: renderAdminPanel(document.getElementById('web-push-test-admin-panel'))
-     * @param {HTMLElement} el - 목록을 넣을 칸
-     * @param {string} [msg] - 목록 아래 안내 문구
-     * [연계] ← js/push/alert_push.js 직접 발송 탭을 그린 직후 / → 서버 /devices·/send·/unregister
-     */
     /** 서버 「웹 구독 받기」 스위치 값. @returns {Promise<boolean|null>} 못 읽으면 null [연계] ← renderAdminPanel / → GET /api/web-subscribe-status */
     async function gateStatus() {
         try {
@@ -637,99 +630,31 @@
         } catch (e) { console.warn('[웹 푸시 시험] 공개 스위치를 바꾸지 못했다:', e && e.message); return false; }
     }
 
+    /**
+     * 「일반 사용자 웹 구독 받기」 스위치를 그린다 — 서버 값 그대로 보이고, 누르면 확인 뒤 바꾼다.
+     * 예: renderAdminPanel(document.getElementById('web-push-test-admin-panel')) → 「일반 사용자 웹 구독 받기: 켜짐 [끄기]」
+     * @param {HTMLElement} el - 스위치를 넣을 칸
+     * @param {string} [msg] - 스위치 아래 안내 문구(방금 바꾼 결과)
+     * [연계] ← js/push/alert_push.js 직접 발송 탭을 그린 직후 / → gateStatus·gateSet (이 스위치를 바꾸는 화면은 여기 하나뿐이다)
+     */
     async function renderAdminPanel(el, msg) {
         if (!el) return;
-        var sub = await currentSubscription();
-        var st = await fetchDevices(sub && sub.endpoint);
-        if (!el.isConnected) return;
-        if (!st) {
-            el.innerHTML = '<div style="padding:12px;border:1px dashed rgba(59,130,246,0.4);border-radius:10px;font-size:0.8rem;color:#fde68a;line-height:1.6;white-space:pre-line;">' +
-                '<b style="color:#93c5fd;">웹 푸시 시험 기기</b>\n' + esc(msg ? msg + '\n' : '') + NO_LIST + '</div>';
-            return;
-        }
-        var devs = st.devices || [];
-        var small = 'padding:4px 8px;border-radius:6px;cursor:pointer;font-size:0.75rem;font-weight:700;border:1px solid ';
-        var h = '<div style="padding:12px;background:rgba(59,130,246,0.06);border:1px dashed rgba(59,130,246,0.4);border-radius:10px;">' +
-            '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;">' +
-            '<span style="font-size:0.95rem;color:#93c5fd;font-weight:700;"><i class="fa-solid fa-flask" style="margin-right:6px;"></i>웹 푸시 시험 기기 (' + devs.length + '대)</span>' +
-            '<select data-wpt="delay" style="margin-left:auto;padding:5px 6px;background:rgba(0,0,0,0.3);color:#e2e8f0;border:1px solid rgba(255,255,255,0.15);border-radius:6px;font-size:0.78rem;">' +
-            '<option value="0">바로</option><option value="10">10초 뒤</option><option value="30">30초 뒤</option><option value="60">60초 뒤</option></select>' +
-            '<button type="button" data-wpt="send-all"' + (devs.length ? '' : ' disabled') + ' style="' + small + 'rgba(16,185,129,0.5);background:rgba(16,185,129,0.14);color:#6ee7b7;">전체에 보내기</button>' +
-            '<button type="button" data-wpt="reload" style="' + small + 'rgba(255,255,255,0.2);background:rgba(255,255,255,0.06);color:#cbd5e1;">새로고침</button></div>' +
-            '<div style="font-size:0.74rem;color:#94a3b8;line-height:1.5;margin-bottom:8px;">관리자가 브라우저 설정 창에서 구독한 기기만 있습니다(실제 구독자 명단과 다른 명단). 「보냄」은 푸시 서비스가 접수했다는 뜻이고, 「받음」은 그 기기가 알림을 띄우며 알려 온 것입니다. 기기마다 마지막 발송 한 건만 보입니다.' +
-            (st.vapidReady ? '' : ' <b style="color:#fca5a5;">서버에 웹 푸시 열쇠가 설정돼 있지 않아 발송이 되지 않습니다.</b>') + '</div>';
-        if (!devs.length) {
-            h += '<div style="font-size:0.8rem;color:#cbd5e1;">아직 없습니다. 시험할 브라우저에서 관리자로 로그인한 뒤 설정(톱니바퀴) → 「웹 푸시 구독 (관리자 시험)」에서 구독하세요.</div>';
-        } else {
-            // 휴대폰 폭에서 보는 화면이다 — 가로 표로 그리면 칸이 한 글자 폭으로 눌린다(작업 컴퓨터의 390px 화면에서 확인). 기기마다 한 덩이로 쌓는다.
-            devs.forEach(function (d) {
-                var bad = !!(d.lastSend && d.lastSend.ok === false);
-                h += '<div style="padding:9px 0;border-top:1px solid rgba(255,255,255,0.08);font-size:0.8rem;line-height:1.55;">' +
-                    '<div style="color:#e2e8f0;"><b>' + esc(d.label) + '</b>' + (d.isThis ? ' <span style="color:#6ee7b7;">(이 브라우저)</span>' : '') +
-                    ' <span style="color:#94a3b8;font-size:0.72rem;">· 등록 ' + esc(kstDay(d.registeredAt)) + '</span></div>' +
-                    '<div style="color:#64748b;font-size:0.68rem;word-break:break-all;">' + esc(d.pushHost) + ' · ' + esc(d.ua) + '</div>' +
-                    '<div style="margin-top:3px;color:' + (bad ? '#fca5a5' : '#e2e8f0') + ';"><span style="color:#94a3b8;">마지막 발송</span> ' + esc(describeLastSend(d.lastSend, st.serverNow)) + '</div>' +
-                    '<div style="margin-top:6px;display:flex;gap:6px;"><button type="button" data-wpt="send-one" data-id="' + esc(d.id) + '" style="' + small + 'rgba(16,185,129,0.5);background:rgba(16,185,129,0.14);color:#6ee7b7;">보내기</button>' +
-                    '<button type="button" data-wpt="remove" data-id="' + esc(d.id) + '" style="' + small + 'rgba(239,68,68,0.5);background:rgba(239,68,68,0.12);color:#fca5a5;">삭제</button></div></div>';
-            });
-        }
-        h += '<div style="font-size:0.8rem;color:#fde68a;margin-top:8px;line-height:1.5;">' + esc(msg || '') + '</div></div>';
-        // [웹 푸시 3단계 2026-12-12] 일반 사용자 웹 구독(아이폰·아이패드 홈 화면 앱) 공개 스위치 — 서버 값 그대로 보이고, 누르면 확인 뒤 바꾼다.
+        // [웹 푸시 3단계 2026-12-12] 일반 사용자 웹 구독(아이폰·아이패드 홈 화면 앱) 공개 스위치
         var gate = await gateStatus();
-        h += '<div style="margin-top:10px;padding:12px;border:1px solid rgba(250,204,21,0.35);border-radius:10px;background:rgba(250,204,21,0.05);">' +
+        if (!el.isConnected) return;
+        var small = 'padding:4px 8px;border-radius:6px;cursor:pointer;font-size:0.75rem;font-weight:700;border:1px solid ';
+        el.innerHTML = '<div style="padding:12px;border:1px solid rgba(250,204,21,0.35);border-radius:10px;background:rgba(250,204,21,0.05);">' +
             '<div style="font-size:0.9rem;color:#fde68a;font-weight:700;">일반 사용자 웹 구독 받기: ' + (gate === null ? '읽지 못함' : gate ? '<span style="color:#6ee7b7;">켜짐</span>' : '<span style="color:#fca5a5;">꺼짐</span>') + '</div>' +
             '<div style="font-size:0.74rem;color:#94a3b8;line-height:1.5;margin:4px 0 8px;">켜면 아이폰·아이패드 홈 화면 앱의 설정에 「푸시 알림」 탭이 모두에게 보이고, 사파리 탭에는 「홈 화면에 추가」 안내가 나옵니다. 꺼져 있으면 관리자 기기에서만 됩니다.</div>' +
-            (gate === null ? '' : '<button type="button" data-wpt="gate" data-open="' + (gate ? '0' : '1') + '" style="' + small + 'rgba(250,204,21,0.5);background:rgba(250,204,21,0.12);color:#fde68a;">' + (gate ? '끄기' : '켜기') + '</button>') + '</div>';
-        el.innerHTML = h;
-        var delay = function () { var s = el.querySelector('select[data-wpt="delay"]'); return s ? Number(s.value) || 0 : 0; };
-        el.querySelectorAll('button[data-wpt]').forEach(function (b) {
+            (gate === null ? '' : '<button type="button" data-wpt="gate" data-open="' + (gate ? '0' : '1') + '" style="' + small + 'rgba(250,204,21,0.5);background:rgba(250,204,21,0.12);color:#fde68a;">' + (gate ? '끄기' : '켜기') + '</button>') +
+            (msg ? '<div style="font-size:0.8rem;color:#fde68a;margin-top:8px;line-height:1.5;">' + esc(msg) + '</div>' : '') + '</div>';
+        el.querySelectorAll('button[data-wpt="gate"]').forEach(function (b) {
             b.addEventListener('click', function () {
-                var kind = b.getAttribute('data-wpt'), id = b.getAttribute('data-id');
-                var d = delay();   // 목록을 다시 그리기 전에 고른 값을 읽어 둔다
-                if (kind === 'reload') exclusive(el, function () { return renderAdminPanel(el, ''); });
-                else if (kind === 'send-all') exclusive(el, function () { return adminSend(el, { all: true }, d); });
-                else if (kind === 'send-one') exclusive(el, function () { return adminSend(el, { id: id }, d); });
-                else if (kind === 'remove') exclusive(el, function () { return adminRemove(el, id); });
-                else if (kind === 'gate') {
-                    var open = b.getAttribute('data-open') === '1';
-                    if (!root.confirm(open ? '일반 사용자에게 웹 구독을 엽니다. 계속할까요?' : '일반 사용자 웹 구독을 닫습니다(새 구독만 막습니다 — 이미 구독한 사람은 계속 받고, 끄기·해역 변경도 됩니다). 계속할까요?')) return;
-                    exclusive(el, async function () { var ok = await gateSet(open); return renderAdminPanel(el, ok ? (open ? '웹 구독 받기를 켰습니다.' : '웹 구독 받기를 껐습니다.') : '바꾸지 못했습니다.'); });
-                }
+                var open = b.getAttribute('data-open') === '1';
+                if (!root.confirm(open ? '일반 사용자에게 웹 구독을 엽니다. 계속할까요?' : '일반 사용자 웹 구독을 닫습니다(새 구독만 막습니다 — 이미 구독한 사람은 계속 받고, 끄기·해역 변경도 됩니다). 계속할까요?')) return;
+                exclusive(el, async function () { var ok = await gateSet(open); return renderAdminPanel(el, ok ? (open ? '웹 구독 받기를 켰습니다.' : '웹 구독 받기를 껐습니다.') : '바꾸지 못했습니다.'); });
             });
         });
-    }
-
-    /** 목록에서 시험 푸시를 보낸다(한 대 또는 시험 명단 전체). [연계] ← renderAdminPanel 의 버튼 / → 서버 /send */
-    async function adminSend(el, target, delaySec) {
-        try {
-            var r = await api('/send', Object.assign({ delaySec: delaySec }, target));
-            var b = r.body || {};
-            if (!(r.status === 200 && b.ok)) { await renderAdminPanel(el, '발송 실패: ' + (b.error || ('HTTP ' + r.status))); return; }
-            var done;
-            if (b.scheduled) done = delaySec + '초 뒤에 ' + b.count + '대에 보냅니다. 결과는 「새로고침」으로 봅니다.';
-            else {
-                var rs = b.results || [], failed = rs.filter(function (x) { return !x.ok; }).length;
-                done = failed ? rs.length + '대 중 ' + failed + '대 실패 — 까닭은 위 「마지막 발송」 줄에 있습니다.'
-                    : rs.length + '대에 보냈습니다. 「받음」은 몇 초 뒤 「새로고침」으로 봅니다.';
-            }
-            await renderAdminPanel(el, done);
-            root.setTimeout(function () { if (el.isConnected && !el.__wptBusy) renderAdminPanel(el, ''); }, delaySec * 1000 + 5000);
-        } catch (e) {
-            console.warn('[웹 푸시 시험] 목록에서 발송 실패:', e);
-            await renderAdminPanel(el, '발송 실패: ' + (e && e.message));
-        }
-    }
-
-    /** 목록에서 시험 기기 한 줄을 지운다(그 브라우저의 구독 자체는 그 브라우저에서 「구독 해지」로 없앤다). [연계] ← renderAdminPanel 의 [삭제] / → 서버 /unregister */
-    async function adminRemove(el, id) {
-        try {
-            if (root.confirm && !root.confirm('이 시험 기기를 명단에서 지울까요?')) return;
-            var r = await api('/unregister', { id: id });
-            await renderAdminPanel(el, r.status === 200 && r.body && r.body.ok ? '지웠습니다.' : '지우지 못했습니다(HTTP ' + r.status + ').');
-        } catch (e) {
-            console.warn('[웹 푸시 시험] 목록에서 삭제 실패:', e);
-            await renderAdminPanel(el, '삭제 실패: ' + (e && e.message));
-        }
     }
 
     var exported = {
