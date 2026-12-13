@@ -338,11 +338,9 @@
     }
 
     /**
-     * 「홈 화면에 추가」 안내를 켤지 — **켰다(2026-12-13).**
-     * 일반 사용자용 웹 푸시 구독을 여는 배포와 같은 배포에서 켠다(인계 2026-12-12, tutorial.design.md §11·§20).
-     *   사용자 2026-12-13 「아이폰도 이제 푸시알림 정상 작동하게 공개하자.」
-     * ⚠서버 「웹 구독 받기」 스위치(services/web_subscribe_gate.js)를 끄면 이 안내는 그대로 나오는데 홈 화면 앱에서 구독할 곳이 없어진다 —
-     *   그 스위치를 다시 끌 일이 생기면 이 값도 false 로 같이 내린다.
+     * 「홈 화면에 추가」 안내를 켤지 — **켰다(2026-12-13).** 사용자 「아이폰도 이제 푸시알림 정상 작동하게 공개하자.」
+     * 켜 두어도 실제로 내는 것은 서버 「웹 구독 받기」 스위치가 켜져 있을 때만이다(welcome 의 enter → webSubOpen, tutorial.design.md §20).
+     *   스위치가 꺼져 있으면 홈 화면 앱에서 구독할 곳이 없다 — 그때 「홈 화면에 추가하세요」를 말하지 않는다(독립 검토 2026-12-13).
      */
     var A2HS_ON = true;
 
@@ -429,6 +427,20 @@
         try { standalone = !!((window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true); } catch (e) { standalone = false; }
         var cap = window.Capacitor;
         return a2hsShould(navigator.userAgent, standalone, !!(cap && cap.isNativePlatform && cap.isNativePlatform()));
+    }
+
+    /**
+     * 서버 「웹 구독 받기」 스위치가 켜져 있나 — 웹 푸시 쪽 함수(SeagnalWebPush.fetchStatus)로 그 자리에서 읽는다. 읽지 못하면 false.
+     * 예: 스위치 켜짐 → Promise<true> · 꺼짐·서버 응답 없음·웹 푸시 파일 없음 → Promise<false>
+     * @returns {Promise<boolean>}
+     * [연계] ← welcome 의 enter(아이폰 사파리·다른 브라우저 안내를 낼지) / → js/push/web_push_general.js fetchStatus → GET /api/web-subscribe-status
+     * [왜] 설정 창의 같은 안내 카드(SeagnalWebPush.guideKind)도 이 스위치가 켜져 있을 때만 나온다 — 꺼져 있으면 홈 화면 앱에서 구독할 곳이 없다.
+     *   없으면: 스위치를 켜기 전에 이 파일이 배포되거나, 운영 중 스위치를 끄면 「홈 화면에 추가해야 알림을 받는다」를 따라 한 사람이 알림을 켤 길이 없다(독립 검토 2026-12-13).
+     */
+    function webSubOpen() {
+        var W = window.SeagnalWebPush;
+        if (!W || typeof W.fetchStatus !== 'function') return Promise.resolve(false);
+        return Promise.resolve().then(function () { return W.fetchStatus(); }).then(function (v) { return v === true; }, function () { return false; });
     }
 
     /** 구글 플레이의 SEA:GNAL 앱 주소 — 안드로이드 웹 접속자에게 권한다.  [연계] → and-ask 의 [앱 다운로드 하기] */
@@ -862,9 +874,15 @@
         {
             id: 'welcome', full: true, title: '환영',
             // 아이폰 사파리로 들어온 사람은 먼저 「홈 화면에 추가」를 권하는 화면부터(한 번 [그냥 보기]를 고르면 다시 묻지 않는다)
-            enter: function (ctx) { if (a2hsWanted() && !ctx.data.iosAsked) { ctx.goto('ios-ask'); return Promise.reject(new Error('아이폰 사파리 — 먼저 묻는 화면으로')); }
-                // 아이폰인데 사파리가 아니면(크롬·카카오톡 안 브라우저 등) 「사파리로 열어 주세요」부터
-                if (iosOtherWanted() && !ctx.data.iosAsked) { ctx.goto('ios-other'); return Promise.reject(new Error('아이폰 다른 브라우저 — 먼저 알리는 화면으로')); }
+            // 아이폰인데 사파리가 아니면(크롬·카카오톡 안 브라우저 등) 「사파리로 열어 주세요」부터
+            //   둘 다 서버 「웹 구독 받기」가 켜져 있을 때만(webSubOpen) — 꺼져 있으면 평소대로 환영 화면
+            enter: function (ctx) {
+                var ios = ctx.data.iosAsked ? null : (a2hsWanted() ? 'ios-ask' : (iosOtherWanted() ? 'ios-other' : null));
+                if (ios) return webSubOpen().then(function (open) {
+                    if (!open || !T.isActive() || T.current() !== 'welcome') return;
+                    ctx.goto(ios);
+                    return Promise.reject(new Error(ios === 'ios-ask' ? '아이폰 사파리 — 먼저 묻는 화면으로' : '아이폰 다른 브라우저 — 먼저 알리는 화면으로'));
+                });
                 // 안드로이드 웹으로 들어온 사람은 먼저 앱을 권하는 화면부터(한 번 [그냥 보기]를 고르면 다시 묻지 않는다)
                 if (andWanted() && !ctx.data.andAsked) { ctx.goto('and-ask'); return Promise.reject(new Error('안드로이드 웹 — 먼저 묻는 화면으로')); } },
             render: function (root, ctx) {

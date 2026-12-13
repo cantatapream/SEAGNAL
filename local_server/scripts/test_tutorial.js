@@ -660,10 +660,11 @@ const settle = () => new Promise(r => setImmediate(r));
             const w = makeWorld('index2');
             const wp = { open: o.open !== false, known: false, fetched: 0, enabled: 0, resent: 0, replies: (o.enable || [{ ok: true }]).slice() };
             w.ctx.navigator = {
-                userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4 Mobile/15E148 Safari/604.1',
-                webdriver: false, standalone: true, maxTouchPoints: 5,
+                userAgent: o.ua || 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4 Mobile/15E148 Safari/604.1',
+                webdriver: false, standalone: o.standalone !== false, maxTouchPoints: 5,
                 serviceWorker: { getRegistration: () => Promise.resolve({ pushManager: { getSubscription: () => Promise.resolve(o.noSub ? null : { endpoint: EP }) } }) }
             };
+            w.ctx.location = { host: 'seagnal-server.fly.dev', origin: 'https://seagnal-server.fly.dev' };     // 「사파리로 열어 주세요」 화면이 주소를 보인다
             w.window.Notification = { permission: o.perm || 'default' };
             if (o.mark) w.store.web_push_subscribed_v1 = '1';
             w.window.SeagnalWebPush = {
@@ -711,7 +712,30 @@ const settle = () => new Promise(r => setImmediate(r));
         };
         const toPush = async (a) => { a.T.start({ fresh: true }); await settleN(); a.T.goto('zone-done'); await settleN(); };
 
-        let a = mkIos({ active: false });
+        // 사파리 탭·다른 브라우저 안내는 서버 「웹 구독 받기」가 켜져 있을 때만(독립 검토 2026-12-13 — 꺼진 채 안내하면 따라 한 사람이 알림을 켤 길이 없다)
+        const CRI = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/125.0 Mobile/15E148 Safari/604.1';
+        let a = mkIos({ active: false, standalone: false });
+        a.T.start({ fresh: true }); await settleN();
+        check('사파리 탭 + 스위치 켜짐 → 「홈 화면에 추가」 묻는 화면부터(스위치를 읽고)', a.T.current() === 'ios-ask' && a.wp.fetched === 1, { cur: a.T.current(), f: a.wp.fetched });
+        a.T.stop(false, true);
+        a = mkIos({ active: false, standalone: false, open: false });
+        a.T.start({ fresh: true }); await settleN();
+        check('사파리 탭 + 스위치 꺼짐 → 안내 없이 평소 환영 화면', a.T.current() === 'welcome' && /처음 오셨나요|제대로 사용 중이신가요/.test(a.html()), a.T.current());
+        a.T.stop(false, true);
+        a = mkIos({ active: false, standalone: false, ua: CRI });
+        a.T.start({ fresh: true }); await settleN();
+        check('아이폰 크롬 + 스위치 켜짐 → 「사파리로 열어 주세요」', a.T.current() === 'ios-other', a.T.current());
+        a.T.stop(false, true);
+        a = mkIos({ active: false, standalone: false, ua: CRI, open: false });
+        a.T.start({ fresh: true }); await settleN();
+        check('아이폰 크롬 + 스위치 꺼짐 → 평소 환영 화면', a.T.current() === 'welcome', a.T.current());
+        a.T.stop(false, true);
+        a = mkIos({});
+        a.T.start({ fresh: true }); await settleN();
+        check('홈 화면 앱은 안내 대상이 아니다 → 환영 화면 · 여기서는 스위치를 읽지 않는다', a.T.current() === 'welcome' && a.wp.fetched === 0, { cur: a.T.current(), f: a.wp.fetched });
+        a.T.stop(false, true);
+
+        a = mkIos({ active: false });
         await toPush(a);
         check('홈 화면 앱이 아니면(사파리 탭 등) 알림 손잡이 없음 → ② 없이 「다음: 조석 확인」 · 서버도 안 묻는다', /다음: 조석 확인/.test(a.html()) && a.wp.fetched === 0, a.wp);
         a.T.stop(false, true);
