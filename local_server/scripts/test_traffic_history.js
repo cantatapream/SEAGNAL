@@ -11,7 +11,6 @@
  * [로드 순서] 독립 Node 실행 — 네트워크·실제 키 없음, 임시 폴더만 쓴다. 시계는 전부 주입(현재 시각에 기대지 않는다).
  */
 'use strict';
-require('../config/zone_split')._forceForTest(false);   // 2026-11-26 구역 분할 전 기준으로 고정 — 이 검사는 옛 이름(제주도남쪽바깥먼바다)을 쓴다. 전환 뒤 동작은 test_zone_split 이 본다(시각 의존 금지)
 const assert = require('assert'), fs = require('fs'), os = require('os'), path = require('path'), zlib = require('zlib');
 const io = require('../services/risk_collector_io'), H = require('../services/sea_traffic_history');
 const W = require('../services/sea_warning_history'), Z = require('../services/warn_zone_cells');
@@ -171,10 +170,10 @@ const dayFile = (dir, d) => JSON.parse(zlib.gunzipSync(fs.readFileSync(path.join
     await check('예비특보는 발효가 아니라 기록하지 않는다(부모 upcoming·자식 예비) · 범위형 해제예고만 있으면 사라진 걸 본 시각이 끝', () => {
         const dir = tmp(), file = path.join(dir, 'weather_alerts.json');
         const r = W.createRecorder({ dir, alertsFile: file, clock: () => K('2026-10-15T00:00:00') });
-        writeAlerts(file, (t) => { const l = leaf(t, '부산앞바다'); l.upcoming = block('풍랑', '예비', '15일 밤(21시~24시)'); l.children['부산앞바다중연안바다'] = block('풍랑', '예비', ''); leaf(t, '제주도남쪽바깥먼바다').current = block('풍랑', '주의보', '15일 새벽(00시~06시)', '16일 낮(12시~15시)'); }, '2026-10-15T03:00:00');
+        writeAlerts(file, (t) => { const l = leaf(t, '부산앞바다'); l.upcoming = block('풍랑', '예비', '15일 밤(21시~24시)'); l.children['부산앞바다중연안바다'] = block('풍랑', '예비', ''); leaf(t, '제주도남서쪽바깥먼바다').current = block('풍랑', '주의보', '15일 새벽(00시~06시)', '16일 낮(12시~15시)'); }, '2026-10-15T03:00:00');
         r.observe();
         const all = r._state().intervals;
-        assert.deepEqual(all.map((x) => [x.zone, x.kind, x.start, x.startBy]), [['제주도남쪽바깥먼바다', '먼바다', '2026-10-15T03:00:00+09:00', 'observed']]);
+        assert.deepEqual(all.map((x) => [x.zone, x.kind, x.start, x.startBy]), [['제주도남서쪽바깥먼바다', '먼바다', '2026-10-15T03:00:00+09:00', 'observed']]);
         writeAlerts(file, () => {}, '2026-10-16T12:40:00');
         r.observe();
         assert.deepEqual([all[0].end, all[0].endBy], ['2026-10-16T12:40:00+09:00', 'observed']);
@@ -231,14 +230,14 @@ const dayFile = (dir, d) => JSON.parse(zlib.gunzipSync(fs.readFileSync(path.join
     });
 
     // ── 7. 칸 → 특보구역 ──────────────────────────────────────────────────────
-    await check('특보구역 표: 앞바다25·먼바다22 / 연안바다22·평수구역27 — 이름이 전부 크롤러 구역 트리와 맞는다', () => {
-        // [2026-11-28] 본구역은 앱이 받는 지금 그림(warn_zones_split.body — 이 검사는 제주 전환 전으로 고정이라 47개: 먼바다 19 + 개편2 3)
+    await check('특보구역 표: 앞바다25·먼바다23 / 연안바다22·평수구역27 — 이름이 전부 크롤러 구역 트리와 맞는다', () => {
+        // [2026-11-28] 본구역은 앱이 받는 지금 그림(warn_zones_split.body — 48개: 먼바다 19 + 제주 분할 1 + 개편2 3 · 2026-12-14 제주 분할이 늘 적용이 되어 22 → 23)
         const t = Z._load(), count = {};
         for (const z of [...t.main, ...t.sub]) count[z.kind] = (count[z.kind] || 0) + 1;
-        assert.deepEqual(count, { '앞바다': 25, '먼바다': 22, '연안바다': 22, '평수구역': 27 });
+        assert.deepEqual(count, { '앞바다': 25, '먼바다': 23, '연안바다': 22, '평수구역': 27 });
         const names = new Set(); (function w(n) { for (const [k, v] of Object.entries(n)) { if (v && 'children' in v) { names.add(Z.zoneKey(k)); Object.keys(v.children).forEach((c) => names.add(Z.zoneKey(c))); } else if (v && typeof v === 'object') w(v); } })(skeleton());
         assert.deepEqual([...t.main, ...t.sub].filter((z) => !names.has(z.key)).map((z) => z.name), []);   // 옛 이름이 하나도 없다(2026-11-28 지금 그림으로 바꾼 뒤)
-        assert.equal(names.size, 96);   // 93 + 개편2 3(서해중부 먼바다 2→4 · 남해동부 2→3)
+        assert.equal(names.size, 97);   // 93 + 제주 분할 1 + 개편2 3(서해중부 먼바다 2→4 · 남해동부 2→3)
     });
     await check('칸 중심 판정이 기존 risk_sea_cells.describe(warnZone·warnSubZone)와 같다 — 한반도 주변 칸 1,500개', () => {
         const D = require('../services/risk_sea_cells'), L = 'ABCDEFGHIJKLMNOP', Y = 'ABCDEFGHIJKLMNOPQRSTUVWXY';

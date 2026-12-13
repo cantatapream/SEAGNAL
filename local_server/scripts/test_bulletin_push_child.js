@@ -17,7 +17,6 @@
  * [연계] → services/bulletin_push(diffToGroups·kidsText·zoneNote) · services/push_helpers(generateMessage) · services/bulletin_status(compute)
  */
 'use strict';
-require('../config/zone_split')._forceForTest(true);
 const path = require('path');
 const P = require('../services/bulletin_push'), PH = require('../services/push_helpers'), S = require('../services/bulletin_status');
 const { PARENT_TO_CHILDREN } = require('../marine_warning_crawler');

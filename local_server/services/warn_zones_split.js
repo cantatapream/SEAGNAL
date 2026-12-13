@@ -4,7 +4,7 @@
  * 파일명: local_server/services/warn_zones_split.js
  * 역할  : 해상 특보구역 그림(client/assets/warn_zones.geojson, 44개)에서 「제주도 남쪽 바깥먼바다」 도형 하나를
  *         동경 126°17'40" 선으로 잘라 「제주도 남서쪽 바깥먼바다」·「제주도 남동쪽 바깥먼바다」 두 개로 바꾼 그림(45개)을 만든다.
- *         전환(config/zone_split.js) 뒤 /api/warn-zones 가 이 그림을 내보낸다(routes/weather.js). 원본 파일은 고치지 않는다.
+ *         /api/warn-zones 가 이 그림을 내보낸다(routes/weather.js — 2026-12-14 부터 제주 분할도 늘 적용). 원본 파일은 고치지 않는다.
  * 왜 파일을 따로 두지 않고 그때그때 만드나: 원본이 1.5MB 이고 구멍 도형(_holedGeometry) 등이 다시 만들어질 수 있다 —
  *         사본을 두면 둘이 어긋난다. 원본에서 도형 하나만 바꿔 만들면 늘 원본과 같다.
  * 경계(사용자 확정 2026-11-18·22 — 기상청 담당자 확인):
@@ -118,20 +118,18 @@ function splitFeatures2(fc) {
     return Object.assign({}, fc, { features });
 }
 
-let _cache = { mtimeMs: 0, jeju: null, text: null };
+let _cache = { mtimeMs: 0, text: null };
 /**
- * 지금 기준 구역 그림을 글자(JSON)로 돌려준다 — 2차 개편은 늘, 제주 분할은 전환 뒤에만. 원본 파일이 바뀌거나 제주 전환 여부가 바뀌면 다시 만든다.
- * 예: body() → '{"type":"FeatureCollection",…48개…}'(제주 전환 뒤) · 47개(전환 전)
+ * 지금 기준 구역 그림을 글자(JSON)로 돌려준다 — 제주 분할 + 2차 개편(늘). 원본 파일이 바뀌면 다시 만든다.
+ * 예: body() → '{"type":"FeatureCollection",…48개…}'
  * @returns {string}
  * [연계] ← routes/weather.js GET /api/warn-zones
  */
 function body() {
     const mtimeMs = fs.statSync(SRC).mtimeMs;
-    const jeju = ZONE_SPLIT.isActive();
-    if (_cache.text && _cache.mtimeMs === mtimeMs && _cache.jeju === jeju) return _cache.text;
-    let fc = JSON.parse(fs.readFileSync(SRC, 'utf8'));
-    if (jeju) fc = splitFeatures(fc);
-    _cache = { mtimeMs, jeju, text: JSON.stringify(splitFeatures2(fc)) };
+    if (_cache.text && _cache.mtimeMs === mtimeMs) return _cache.text;
+    const fc = splitFeatures(JSON.parse(fs.readFileSync(SRC, 'utf8')));
+    _cache = { mtimeMs, text: JSON.stringify(splitFeatures2(fc)) };
     return _cache.text;
 }
 

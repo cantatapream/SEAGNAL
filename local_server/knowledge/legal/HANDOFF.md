@@ -1550,6 +1550,22 @@ reach_eval 20→**18** · xref 0. **기준선은 하나도 건드리지 않았�
 ## 작업 로그 (append-only · 최신이 위)
 > 형식: `### [YYYY-MM-DD HH:MM KST] 🟢착수 / ✅완료 — 제목` + 무엇을·어떻게·진행률·다음.
 
+### [2026-12-14 01:08 KST] ✅완료 — 제주 「전환 대기 장치」 전체 제거 — 제주 분할을 늘 적용으로
+사용자 원문 「전체를 정리하자.」. 운영이 2026-11-25 에 전환을 마쳐(걷어내기 전 GET /api/zone-split = active:true·notified:true, 2026-12-13 운영 실측) 「전환 전」 갈래가 더 쓰이지 않는다. [없앤 것] 서버 config/zone_split.js 의 상태 파일 읽고 쓰기·isActive·activate·observe·status·markNotified·_forceForTest·환경변수 ZONE_SPLIT_FORCE/AT/STATE_FILE / marine_warning_crawler.js 의 전환 감지 셋(MMIS 새 코드·통보문 새 이름·특보 없음 10주기)·관리자 「전환됨」 알림·포털 구역 목록 조회 / GET /api/zone-split(routes/weather.js) / index2.html 에 window.__ZONE_SPLIT__ 끼워 넣기(routes/health.js) / 화면 core/zone_split.js 의 ZoneSplit.isActive·기기 기억 zoneSplitActive_v1·5분마다 묻고 새로 고치기. [그대로] 이름 해석(splitNames·isOldName·oldNamesOf·legacyExpand·displayName·innerText)·_foldOldSplitZone·_migrateSplitMemories·migrateSettings·warn_zones_split. [검사] 「전환 전」으로 고정하던 검사 15개에서 고정 줄을 뺐고, 옛 구역 1곳을 표본으로 쓰던 기대값을 새 기준으로 고쳤다(test_bulletin_escalation 기준 요약값 5caec93a6cc4 → 2d75685c5aa1 — 고치기 전 코드를 「전환 뒤」로 고정해 낸 135줄과 한 줄도 다르지 않음을 git worktree 로 대조). test_zone_split 은 전환 조건·전환 전 절을 지우고 135/0. 손댄 스위트 21개 전부 0 FAIL. [화면 확인] 로컬 서버(새 코드)에서 /api/zone-split 404 · HTML 에 __ZONE_SPLIT__ 없음 · /api/warn-zones 48구역 · 브라우저에서 옛 저장값(제주도남쪽바깥먼바다 끔) → 새 두 구역 끔으로 이어짐 · 페이지 오류 0. [알고 넘어가는 것] 운영 볼륨 data/zone_split_state.json·기기 zoneSplitActive_v1 은 남는다(아무도 안 읽음). 2026-11-25 전에 받은 화면을 그대로 가진 기기는 다시 열 때 그 한 번은 옛 화면이 뜰 수 있다(sw.js 가 저장본 먼저 주기 때문 — 코드로 읽은 것, 실기기 재현 안 함). tutorial.design.md 156행의 「서버가 구역 전환을 켜면」 문장은 다른 세션이 고치는 파일이라 손대지 않았다. [남은 일] verify_all 전체 · 관점별 독립 검토 · 다른 세션이 전달한 3건(직접 발송 iOS/안드로이드만 · 웹 푸시 시험 기기 칸 삭제 · 설정 관리자 시험 카드).
+
+
+### [2026-12-14 00:55 KST] 🟢착수 — 제주 바깥먼바다 「전환 대기 장치」 전체 정리 (사용자 「전체를 정리하자」)
+운영은 2026-11-25 전환 완료·알림 전달 완료(GET /api/zone-split active:true notified:true 확인). config/zone_split.js 의 상태 파일·observe·activate·ZONE_SPLIT_FORCE·status·markNotified, marine_warning_crawler 의 감지 함수(_newCodeInZoneList·_newNameInBulletins·_observeZoneSplitCode·조용한 관찰·_notifyZoneSplit), /api/zone-split, health.js 주입, 화면 쪽 기억(zoneSplitActive_v1)을 걷어 내고 제주 분할을 SPLIT2 처럼 「늘 적용」으로 고정한다. 이름 풀이 도우미(splitNames·isOldName·legacyExpand 등)는 그대로 둔다.
+
+
+### [2026-12-14 00:55 KST] ✅완료 — 관리자 알림 → 관리자 센터 그 화면·방까지 열기 (b7d52ddb)
+서버 admin_push.js adminScreenFor(알림 종류→화면 열쇠, 주소에 &admin=열쇠) + 화면 push_open.js adminPlan/runAdminSteps(큰 탭 열고 작은 탭·방 단추를 대신 누름, 단추당 15초 한도). 보내는 곳 수정: report_alert_processor 12곳·llm_chain 2곳·gemini_client·scheduler·routes/admin(adminScreen 추가), legal_amendment_scanner·bulletin_admin_decide·dmdw_push_sender(고정 주소 제거, 자식 해역 시범 발송 CLICK_URL → 특보 탭). 시험 test_push_open 63/0 · 새 test_admin_push_screen 19/0(SUITES 등록). 로컬 브라우저로 화면 11종+앱 꺼짐 확인. 남은 것: verify_all 전체·독립 검토(사용자 지시 — 제주 전환 대기 장치 정리 뒤 관점별 에이전트 여럿으로 한꺼번에)·PR/머지는 사용자 지시 대기. 설계 push_open.design.md §9.
+
+
+### [2026-12-14 00:43 KST] 🟢착수 — 관리자 알림 → 그 화면 바로 열기 · 제주 바깥먼바다 전환 알림 검토
+사용자: 「나머지는 네가 제안한대로 수정하자」(A 표대로, B 방법1=AI 챗봇 방까지 대신 눌러 열기, C 관리자와 대화 그대로·자식 해역 시범 발송→특보 탭·백필 안전망→점검 서버로그) · 「제주 바깥먼바다 특보구역 전환됨 … 과거 전환되기 전 준비단계에서 만든 것으로 현재는 모두 반영 되었으니 이제 코드 내부에서 삭제해도될것같은데 검토해보고」. 계획: sendAdminPush 에 adminScreen 을 받아 url ?tab=admin&admin=<화면> 을 만들고, push_open.js 가 관리자 센터 탭·하위 화면을 연다. 제주 전환 코드는 읽고 판단 근거를 사용자에게 먼저 보고.
+
+
 ### [2026-12-14 00:37 KST] ✅완료 — 1.3.1 내부 테스트 — 앱 안 업데이트 첫 실사용 확인
 사용자 실기기(2026-12-14 00:3x KST): 스토어판 1.3.0 → 앱 켬 → Play 「업데이트 가능」 창 → [업데이트] → 「새 버전을 내려받았습니다 [다시 시작]」 → 1.3.1. 사용자 「1.3.1로 변경되었어. 모두 의도대로 되었어.」 처음에 안 뜬 원인 = 앱 설치 계정이 테스터 목록에 없었음(테스터로는 다른 계정만) — 설치 계정 추가 + 그 계정으로 참여 링크 → 몇 분 안에 뜸. app-release-headsup-inapp-update.md §4 ⑤·§5-3 에 기록. 다음: 프로덕션 승격(단계적 권장) → 게시 후 관리자 버전 탭 1.3.1/18 [적용]. 참고: 「다시 시작」 띠가 AI 챗봇 단추를 살짝 가림(사용자 판단 대기).
 

@@ -48,9 +48,7 @@ const cache = new Map();
  * [연계] ← zonesOfCell / 메모리: 원본 1.6MB 중 _holedGeometry(화면용 구멍 도형)·기타 속성은 버린다
  */
 function load() {
-    const jeju = require('../config/zone_split').isActive();
-    if (tables && tables.jeju === jeju) return tables;
-    cache.clear();   // 그림이 바뀌면 칸별 결과도 버린다
+    if (tables) return tables;
     const fromFeatures = (features, sub) => features.map((f) => {
         const p = f.properties || {}, pts = f.geometry.coordinates.flat(Infinity);
         let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
@@ -58,9 +56,9 @@ function load() {
         return { name: String(p.name), code: p.WarnCode || null, kind: zoneKind(p.name, sub), key: zoneKey(p.name), box: [minX, minY, maxX, maxY], geometry: { type: f.geometry.type, coordinates: f.geometry.coordinates } };
     });
     const read = (file, sub) => fromFeatures(JSON.parse(fs.readFileSync(path.join(ASSETS, file), 'utf8')).features, sub);
-    // 본구역 = 지금 그림(개편 반영 48개 — 제주 전환 전이면 47개). 세부구역(연안바다·평수구역 49개)은 바뀐 것이 없어 원본 그대로.
+    // 본구역 = 지금 그림(개편 반영 48개). 세부구역(연안바다·평수구역 49개)은 바뀐 것이 없어 원본 그대로.
     const main = fromFeatures(JSON.parse(require('./warn_zones_split').body()).features, false);
-    tables = { jeju, main, sub: read('warn_zones_sub.geojson', true) };
+    tables = { main, sub: read('warn_zones_sub.geojson', true) };
     return tables;
 }
 
