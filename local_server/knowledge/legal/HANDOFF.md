@@ -1548,6 +1548,10 @@ reach_eval 20→**18** · xref 0. **기준선은 하나도 건드리지 않았�
 ## 작업 로그 (append-only · 최신이 위)
 > 형식: `### [YYYY-MM-DD HH:MM KST] 🟢착수 / ✅완료 — 제목` + 무엇을·어떻게·진행률·다음.
 
+### [2026-12-13 13:41 KST] ✅완료 — 아이폰 사파리 안내 마지막 화면(ios-go) 문구 확정
+사용자 2026-12-13 「홈 화면 아이콘으로 열면 처음 안내부터 다시 나옵니다. 이것으로 수정하는게 좋겠다.」 → tutorial_zone.js ios-go 글 교체(버전 Tutorial_20261214c), 시안 A3(T62_IosGo)·캔버스 메모 d_ios 같이 수정(아티팩트 1797136896-e556). 설계 §11 메모 추가. test_tutorial 90/0. A2HS_ON 은 그대로 false 라 지금은 화면에 안 나옴.
+
+
 ### [2026-12-13 13:37 KST] ✅완료 — 튜토리얼 먼저(조용한 1초 뒤) · 설문·공지·해역 안내는 튜토리얼 끝나고 3초 뒤
 사용자 2026-12-13 지시. tutorial_zone.js 저절로 열기 조용한 5초→1초(_auCalm>=2), T.autoPending 신설. survey_user.js initSurveyCheck → tutorialBusy 면 닫힐 때까지 기다렸다 3초 뒤 runSurveyCheck(설문→공지→해역 안내). zone_setup.js _migratePushTargetOnce 도 튜토리얼 중이면 5초 뒤 재시도. 버전 survey_user·tutorial_zone·zone_setup → Tutorial_20261214b. 확인: test_survey_launch 10/0(⑤ 새 4문항: 0.8초에 열림·6초 동안 설문 안 뜸·닫고 2초 안 뜸·3초 뒤 뜸), test_tutorial 90/0, test_forecast_gear_ui 51/0, test_inapp_update_flow 103/0, test_silent_catch 22/0, test_no_nariya_name 13/0, check_order 통과. 실기 미확인. 앞선 #1757 병합 완료(c1fb7cd4). 설계 §18.
 

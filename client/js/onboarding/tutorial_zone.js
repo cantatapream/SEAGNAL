@@ -886,7 +886,7 @@
             render: function (root, ctx) {
                 root.innerHTML = '<div class="sgt-card"><span style="font-size:.8rem;font-weight:700;color:#93c5fd">아이폰에서 제대로 쓰는 방법</span>' +
                     '<h1>이제 홈 화면에 추가된<br>SEA:GNAL 로 접속하세요</h1>' +
-                    '<p>이 사파리 화면은 닫고, 홈 화면에 새로 생긴 <b style="color:#fff">SEA:GNAL 아이콘</b>으로 열어 주세요. 관심해역 정하기부터 나머지 안내는 거기서 이어서 진행합니다.</p>' +
+                    '<p>이 사파리 화면은 닫고, 홈 화면에 새로 생긴 <b style="color:#fff">SEA:GNAL 아이콘</b>으로 열어 주세요. 홈 화면 아이콘으로 열면 처음 안내부터 다시 나옵니다.</p>' +
                     '<button class="sgt-big" data-a="close">닫기</button>' +
                     '<button class="sgt-big ghost" data-a="prev" style="border:0;padding:8px 0;font-size:.85rem">이전</button></div>';
                 root.onclick = function (e) {
