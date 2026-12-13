@@ -4081,12 +4081,120 @@ async function renderUnifiedVersionContent(container) {
             </button>
         </div>
 
+        <!-- 이 휴대폰의 앱 안 업데이트 진단 (2026-12-14) — 사용자: 「원인진단 한줄도 작업에 반영하자.」 renderInAppUpdateDiag 가 채운다 -->
+        <div style="margin-bottom:20px;padding:14px;background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.08);border-radius:10px;">
+            <div style="color:#e2e8f0;font-size:0.9rem;font-weight:700;margin-bottom:8px;"><i class="fa-solid fa-stethoscope" style="color:#8b5cf6;"></i> 이 휴대폰의 앱 안 업데이트 진단</div>
+            <div id="ver-inapp-diag" style="color:#cbd5e1;font-size:0.82rem;line-height:1.7;white-space:pre-line;"></div>
+            <button type="button" id="ver-inapp-diag-btn" onclick="checkInAppUpdateNow()" style="margin-top:10px;padding:9px 14px;background:rgba(139,92,246,0.15);color:#c4b5fd;border:1px solid rgba(139,92,246,0.4);border-radius:8px;cursor:pointer;font-size:0.85rem;font-weight:600;">
+                <i class="fa-solid fa-rotate"></i> 지금 Play 에 물어보기
+            </button>
+            <div id="ver-inapp-diag-now" style="color:#cbd5e1;font-size:0.82rem;line-height:1.7;margin-top:8px;white-space:pre-line;"></div>
+        </div>
+
         <!-- 적용 버튼 -->
         <button id="ver-apply-btn" onclick="applyVersionUpdate()" style="width:100%;padding:14px;background:linear-gradient(135deg,#8b5cf6,#7c3aed);color:#fff;border:none;border-radius:8px;cursor:pointer;font-weight:700;font-size:1rem;box-shadow:0 4px 12px rgba(139,92,246,0.3);">
             <i class="fa-solid fa-check"></i> 적용
         </button>
     `;
+    renderInAppUpdateDiag();
 }
+
+// [앱 안 업데이트 진단 2026-12-14]
+//   사용자: 「내 주폰에서는 업데이트하라고 안나오네? 플레이스토어에는 업데이트하라고 써있는데」 · 「원인진단 한줄도 작업에 반영하자.」
+//   앱은 켤 때 Play 에 "새 버전 있나"를 묻고, 그 답에 따라 창을 띄우거나 조용히 넘어간다(capacitor-plugins.js tryInAppUpdate).
+//   조용히 넘어간 까닭이 화면 어디에도 없어 휴대폰마다 왜 다른지 알 수 없었다 → 그 휴대폰에서 이 탭을 열면 보인다.
+
+/** 시각(ms)을 한국 시각 글로. 예: kstText(1765641600000) → '12. 14. 오전 01:00' */
+function kstText(ms) {
+    return new Date(ms).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+}
+
+/**
+ * 앱을 켤 때 남은 진단 한 줄을 사람 말로 바꾼다.
+ * 예: describeInAppUpdateStep({ step: 'not-available' }) → 'Play 가 "새 버전 없음"이라고 답했습니다 → 아무것도 띄우지 않았습니다. …'
+ * @param {{step:string, detail?:string}|null} rec - window.SeagnalInAppUpdateDiag.last()
+ * @returns {string}
+ * [연계] step 이름은 capacitor-plugins.js noteInAppUpdate 가 적는 것과 1:1 이다(시험 test_inapp_update_flow.js 가 양쪽을 대조한다)
+ */
+function describeInAppUpdateStep(rec) {
+    if (!rec || !rec.step) return '기록이 없습니다. 앱을 완전히 껐다 켠 뒤 다시 보세요(이 기록은 2026-12-14 이후 앱을 켤 때부터 남습니다).';
+    var why = rec.detail ? '(' + rec.detail + ')' : '';
+    var OLD_WAY = ' → 서버 버전(위 latestVersion)과 견주어 안내 창을 띄웁니다.';
+    var T = {
+        'no-plugin': '이 앱에는 앱 안 업데이트 기능이 없습니다(1.3.0 이전 앱).' + OLD_WAY,
+        'check-failed': 'Play 에 물을 수 없었습니다' + why + '.' + OLD_WAY,
+        'check-empty': 'Play 가 빈 답을 줬습니다.' + OLD_WAY,
+        'unknown': 'Play 가 "모름"이라고 답했습니다.' + OLD_WAY,
+        'downloaded': '새 버전을 이미 다 받아 뒀습니다 → 화면 아래 「다시 시작」 띠가 뜹니다.',
+        'in-progress': '새 버전을 뒤에서 내려받는 중입니다 → 다 받으면 「다시 시작」 띠가 뜹니다.',
+        'not-available': 'Play 가 "새 버전 없음"이라고 답했습니다 → 아무것도 띄우지 않았습니다. (플레이스토어 화면에 「업데이트」가 보여도 앱에는 이렇게 답할 수 있습니다.)',
+        'not-flexible': '새 버전은 있는데 Play 가 앱 안에서 받는 방식을 허용하지 않았습니다.' + OLD_WAY,
+        'gap': '새 버전이 있지만 24시간 안에 이미 한 번 물어서 이번에는 묻지 않았습니다.',
+        'asking': 'Play 의 「업데이트할까요?」 창을 띄웠습니다(답하기 전에 앱이 꺼졌거나 아직 창이 떠 있습니다).',
+        'asked-accepted': 'Play 의 「업데이트할까요?」 창에서 [업데이트]를 눌렀습니다 → 뒤에서 내려받습니다.',
+        'asked-later': 'Play 의 「업데이트할까요?」 창을 띄웠는데 받지 않았습니다(나중에·창 닫음) → 24시간 뒤에 다시 묻습니다.',
+        'start-failed': 'Play 창을 띄우지 못했습니다' + why + '.' + OLD_WAY,
+    };
+    return T[rec.step] || ('알 수 없는 기록입니다: ' + rec.step);
+}
+
+/**
+ * 지금 Play 에 물어본 답을 사람 말로 바꾼다.
+ * 예: describePlayAnswer({ info: { known: true, updateAvailable: true, flexibleAllowed: true, availableVersionCode: 18 } }) → '새 버전 있음(판 번호 18) · 앱 안에서 받을 수 있음'
+ * @param {{info?:object, error?:string}} r - window.SeagnalInAppUpdateDiag.checkNow() 결과  @returns {string}
+ */
+function describePlayAnswer(r) {
+    if (!r) return '답이 없습니다.';
+    if (r.error === 'no-plugin') return '이 앱에는 앱 안 업데이트 기능이 없습니다(1.3.0 이전 앱이거나 브라우저).';
+    if (r.error) return 'Play 에 물을 수 없습니다(' + r.error + ').';
+    var i = r.info;
+    if (!i) return 'Play 가 빈 답을 줬습니다.';
+    var code = i.availableVersionCode ? '(Play 가 가진 판 번호 ' + i.availableVersionCode + ')' : '';
+    if (i.known === false) return 'Play 가 "모름"이라고 답했습니다.';
+    if (i.downloaded) return '새 버전을 이미 다 받아 뒀습니다' + code + '.';
+    if (i.inProgress) return '새 버전을 내려받는 중입니다' + code + '.';
+    if (!i.updateAvailable) return '새 버전 없음' + code + ' — Play 가 이 휴대폰에는 업데이트가 없다고 답합니다.';
+    return '새 버전 있음' + code + ' · ' + (i.flexibleAllowed ? '앱 안에서 받을 수 있음' : '앱 안에서 받는 방식은 불가');
+}
+
+/**
+ * 버전 탭의 「이 휴대폰의 앱 안 업데이트 진단」 칸을 채운다(앱을 켤 때의 기록 + 마지막으로 물은 때).
+ * 예: 설치 앱에서 탭을 열면 → 「앱을 켤 때(12. 14. 오전 01:00): Play 가 "새 버전 없음"이라고 답했습니다 …」
+ * [연계] ← renderUnifiedVersionContent / → window.SeagnalInAppUpdateDiag(capacitor-plugins.js)
+ */
+function renderInAppUpdateDiag() {
+    var el = document.getElementById('ver-inapp-diag');
+    if (!el) return;
+    var D = window.SeagnalInAppUpdateDiag;
+    var native = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
+    if (!D || !native) {
+        el.textContent = '설치한 앱(안드로이드)에서 이 탭을 열어야 보입니다. 브라우저·아이폰에는 앱 안 업데이트가 없습니다.';
+        var btn = document.getElementById('ver-inapp-diag-btn');
+        if (btn) btn.style.display = 'none';
+        return;
+    }
+    var rec = D.last(), askedAt = D.askedAt();
+    var lines = ['· 앱을 켤 때' + (rec && rec.at ? '(' + kstText(rec.at) + ')' : '') + ': ' + describeInAppUpdateStep(rec)];
+    lines.push('· Play 창을 마지막으로 띄운 때: ' + (askedAt ? kstText(askedAt) + ' — 이때부터 24시간은 다시 묻지 않습니다.' : '없음'));
+    el.textContent = lines.join('\n');
+}
+
+/**
+ * [지금 Play 에 물어보기] — 지금 이 순간 Play 가 이 휴대폰에 뭐라고 답하는지 보여 준다(창을 띄우거나 기록을 바꾸지 않는다).
+ * 예: 버튼 누름 → 「지금 Play 의 답(12. 14. 오전 01:05): 새 버전 있음(Play 가 가진 판 번호 18) · 앱 안에서 받을 수 있음」
+ * [연계] ← 버전 탭 #ver-inapp-diag-btn / → window.SeagnalInAppUpdateDiag.checkNow
+ */
+window.checkInAppUpdateNow = async function () {
+    var out = document.getElementById('ver-inapp-diag-now'), btn = document.getElementById('ver-inapp-diag-btn');
+    var D = window.SeagnalInAppUpdateDiag;
+    if (!out || !D) return;
+    if (btn) btn.disabled = true;
+    out.textContent = 'Play 에 묻는 중…';
+    var r = await D.checkNow();
+    out.textContent = '· 지금 Play 의 답(' + kstText(Date.now()) + '): ' + describePlayAnswer(r);
+    if (btn) btn.disabled = false;
+};
+// [앱 안 업데이트 진단 끝]
 
 /**
  * 입력 중인 업데이트 메시지로 사용자 안내 창을 이 화면에서만 띄워 본다(저장·발송 없음).
