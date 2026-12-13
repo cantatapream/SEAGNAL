@@ -1550,6 +1550,10 @@ reach_eval 20→**18** · xref 0. **기준선은 하나도 건드리지 않았�
 ## 작업 로그 (append-only · 최신이 위)
 > 형식: `### [YYYY-MM-DD HH:MM KST] 🟢착수 / ✅완료 — 제목` + 무엇을·어떻게·진행률·다음.
 
+### [2026-12-13 20:10 KST] 🟢착수 — 튜토리얼: 닫기 전 화면에서 허용한 뒤에도 테스트 알림 단계
+사용자 2026-12-13 「a3- ① [알림 허용하러 가기] → [허용] … 단계에서 다음 테스트 알림 단계가 있었으면 좋겠어.」 — push-on 의 test 조건에서 pushClosing 제외를 뺀다. 테스트 화면들의 마지막 단추는 [닫기](pushNextLabel)로 닫힌다. test_tutorial 기대값 갱신, 설계 §19 갱신, 캐시 버전 올림.
+
+
 ### [2026-12-13 19:54 KST] ✅완료 — 튜토리얼 네 묶음 + 테스트 알림 — main 병합·운영 배포 (PR #1760)
 사용자 「자동점검 생략, 바로머지해줘」 → PR #1760 병합(1fc042de, 19:46 KST, GitHub 자동 점검 끝나기 전). 로컬 verify_all 은 앞서 「전체 검증 통과」. 운영 배포(Deploy to Fly.io) 19:54 KST 성공. 운영에서 확인: index2.html 이 tutorial_core.js?v=Tutorial_20261214b · tutorial_zone.js?v=Tutorial_20261214d · capacitor-plugins.js?v=Tutorial_20261214b 를 부르고, 받은 파일에 0.45초 누름 막기(_tapGuardUntil)·뒤로가기 다시 묻지 않기·selfTestTarget 이 들어 있음, /api/health 200. 테스트 알림 API 는 운영에 실제로 부르지 않았다(아무것도 보내지 않으려고). 사용자에게 휴대폰 확인 목록(A 새 설치·B 이미 허용·C 관심해역 지도·D 알림 꺼짐·E 실패 문구·F 더블탭)을 문구별로 드렸다. 다음: 사용자 실기 확인 결과 대기 — 특히 앱이 앞에 떠 있을 때 테스트 알림이 위쪽에 뜨는지.
 
