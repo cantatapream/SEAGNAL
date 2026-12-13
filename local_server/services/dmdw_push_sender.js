@@ -81,8 +81,9 @@ const BODY_MAX_LEN = 200;
 /** 제목 끝에 붙는 자식 식별용 접미사. 운영자가 부모/자식을 한눈에 구분하도록. */
 const CHILD_TITLE_SUFFIX = '[자식]';
 
-/** 푸시 클릭 시 이동할 경로 (앱 메인). admin_push 가 data.url 을 사용함. */
-const CLICK_URL = '/';
+/** 푸시 클릭 시 이동할 경로 — 특보 탭. admin_push 가 data.url 을 사용함.
+ *  [2026-12-14] '/'(앱만 앞으로) → 특보 탭. 사용자용 특보 알림과 같은 성격이라 관리자 센터가 아니라 특보 탭을 연다(사용자 확정 「자식 해역 시범 발송 → 특보 탭」). */
+const CLICK_URL = '/?tab=weather-alert-section';
 
 /** 격상/격하 판별을 위한 등급 점수 (push_sender.js 와 동일 체계). */
 const LVL_RANK = { '경보': 5, '주의보': 2, '예비': 2, '해제': 0, '': 0 };
@@ -1235,8 +1236,7 @@ async function enqueueSuspiciousAlert(currentCase) {
     const zoneLines = currentCase.zones.map(z => `ㅇ${z.name}`).join('\n');
     const body = `사전 예고 없이 다음 zone 갑자기 사라짐:\n${zoneLines}\n\n통합관리자센터 → 특보 알림 → 오류 로그\n에서 정상/비정상 결정해주세요.\n(다음 자동 재발사: 10분 후)`;
     const data = {
-        url: '/?tab=admin',
-        type: 'suspicious_alert',
+        type: 'suspicious_alert', // 주소는 admin_push 가 정한다 → 특보 관리 → 오류 로그(adminScreenFor)
         caseId: currentCase.id
     };
 

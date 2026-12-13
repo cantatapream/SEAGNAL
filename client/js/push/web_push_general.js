@@ -8,7 +8,7 @@
  * ----------------------------------------------------------------------------
  * [연계]
  *  - 사용하는 파일 : capacitor-plugins.js(window.SeagnalPushZones.selected — 보낼 해역 목록. 앱 구독과 **같은 한 곳**의 계산)
- *                    · sw.js(푸시를 받아 알림을 띄운다) · js/push/web_push.js(관리자 시험 카드 — 같은 브라우저 구독을 함께 쓴다)
+ *                    · sw.js(푸시를 받아 알림을 띄운다)
  *  - 서버 API      : GET /api/vapid-public-key · GET /api/web-subscribe-status · POST /api/subscribe (routes/push.js)
  *  - 저장소        : web_push_subscribed_v1(이 화면이 서버 명단에 넣었다는 표시) · notificationSettings_v1 · weatherAppSettings_v1 · seagnal_device_id · seagnal_admin_token
  *  - 마크업        : index2.html #web-push-guide-card(설정 창 「관심해역」 탭 맨 위) · #btn-tab-push / #tab-push

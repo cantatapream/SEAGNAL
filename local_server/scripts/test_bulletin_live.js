@@ -6,7 +6,6 @@
  * 보내기·파일 쓰기·시계는 모두 가짜로 끼운다(실제 푸시·저장소 data 파일을 건드리지 않는다). 시각은 고정값만.
  */
 'use strict';
-require('../config/zone_split')._forceForTest(true);
 const fs = require('fs'), os = require('os'), path = require('path'), vm = require('vm');
 const BS = require('../services/bulletin_status');
 const { createLive, withLock, LOCK_FEATURES } = require('../services/bulletin_live');

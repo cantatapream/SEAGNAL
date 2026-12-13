@@ -11,7 +11,6 @@ const fs = require('fs'), os = require('os'), path = require('path'), Module = r
 const ROOT = path.join(__dirname, '..'), DATA = path.join(ROOT, 'data'), TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'shadow_'));
 const realJoin = path.join;
 path.join = (...a) => { const r = realJoin(...a); return r === DATA || r.startsWith(DATA + path.sep) ? TMP + r.slice(DATA.length) : r; };
-process.env.ZONE_SPLIT_STATE_FILE = realJoin(TMP, 'zone_split_state.json');
 
 const env = { mode: 'mmis', rows: [], sent: [], dispatched: 0, childTicks: 0 };
 const stub = (rel, exp) => { const f = Module._resolveFilename(realJoin(ROOT, rel)); require.cache[f] = { id: f, filename: f, loaded: true, exports: exp, children: [], paths: [] }; };

@@ -6,7 +6,6 @@
  * 네트워크·실제 푸시 없음. 시각은 고정값만 쓴다.
  */
 'use strict';
-require('../config/zone_split')._forceForTest(false);
 const fs = require('fs'), os = require('os'), path = require('path');
 const S = require('../services/bulletin_status');
 const P = require('../services/bulletin_push');

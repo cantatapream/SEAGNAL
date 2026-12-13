@@ -268,7 +268,7 @@ bash scripts/refactor/verify_all.sh      # 게이트 + 스위트 전부
 | — | 서버 스모크 (대표 엔드포인트) | (`verify_all.sh` 안에서 바로) |
 | `V6` | API 자식 오염 가드 | (`verify_all.sh` 안에서 바로) |
 
-### ⓑ 테스트 스위트 232 개 — 같은 게이트가 이어서 돈다
+### ⓑ 테스트 스위트 234 개 — 같은 게이트가 이어서 돈다
 
 | 검사 이름 | 무엇을 못박나 |
 |---|---|
@@ -352,7 +352,7 @@ bash scripts/refactor/verify_all.sh      # 게이트 + 스위트 전부
 | `test_tidal_current_day` | 조석 칸 「조류」 줄 계산(정조·가장 센 때)과 그 창구(GET /api/ocean/khoa-stream-day)를 시험한다. |
 | `test_sw_cache_keep` | 배포 뒤 「바뀐 파일만 다시 받기」를 실제 브라우저의 서비스워커로 시험한다. |
 | `test_sw_push_tag` | 웹 알림 이름표(tag) 검사 — client/sw.js 의 push 수신이 알림마다 어떤 이름표를 붙이는가. |
-| `test_web_push_test` | 「웹 푸시 관리자 시험」 검증 |
+| `test_web_push_test` | 「웹 푸시 관리자 시험」을 뺀 뒤 남은 것 검증 |
 | `test_mulddae_lunar` | 물때(1물~14물·조금·무시)와 음력 날짜 계산을 검사한다. |
 | `test_promo_lite` | 공지 목록이 본문(사진 base64) 없이 가볍게 오고, 같은 목록을 두 번씩 받지 않는지 본다(2026-11-28). |
 | `test_survey_launch` | 설문 팝업은 이 기기에서 앱을 3번째 이상 켰을 때만 뜬다(2026-12-05)를 실제 Chromium 으로 index2.html 을 띄워 본다. |
@@ -490,10 +490,12 @@ bash scripts/refactor/verify_all.sh      # 게이트 + 스위트 전부
 | `test_web_push_general` | 아이폰·아이패드 홈 화면 앱의 일반 웹 푸시 구독(client/js/push/web_push_general.js)을 가짜 브라우저로 본다. |
 | `test_ios_ui` | 아이폰·아이패드 전용 화면 보정(client/js/shared/ui/ios_ui.js · client/css/ios_ui.css) 시험 |
 | `test_push_open` | 푸시 알림을 눌렀을 때 「다시 불러오기 없이 그 화면을 바로 연다」(client/js/push/push_open.js)와 |
+| `test_admin_push_screen` | 관리자 알림을 눌렀을 때 「그 알림이 말하는 관리자 센터 화면」이 열리도록 서버가 주소에 싣는 화면 열쇠(&admin=…)를 시험한다. |
 | `test_web_push_personal` | 한 사람에게만 가는 알림(관리자와 대화 답변 · AI 답변 완료)이 아이폰·아이패드 홈 화면 앱 구독 줄에도 가는지 본다. |
 | `test_location_alert_exposure` | 위치기반 「노출 범위」(일반 공개/관리자만/모두 비노출) 검증 |
 | `test_inapp_update_flow` | 앱 안 업데이트(유연형) 화면 흐름 검증 |
 | `test_push_device_test` | 「직접 발송」의 "이 휴대폰에만 보내기(시험)" 검증 |
+| `test_push_platform_only` | 관리자 「직접 발송」의 「안드로이드 구독자에게만」·「iOS 구독자에게만」 |
 | `test_push_self_test` | 사용자용 「테스트 알림 받아 보기」(POST /api/push/self-test)를 검사한다. |
 | `test_no_nariya_name` | 옛 챗봇 이름이 화면·푸시·AI 지시문·AI 가 인용하는 위키에 다시 들어오지 않게 고정한다. |
 | `test_app_version_store` | 앱 최신 버전 정보가 「관리자 [적용]만으로」 바뀌고, 배포 뒤에도 남는지 검증 |

@@ -459,3 +459,9 @@
 - 사용자 「아이폰은 from SEA:GNAL 이라고 명시됨」(아이폰에 온 알림의 앱 이름) → 「수정하자.」
 - `web_push_general.js` 두 곳: 거절 안내 「아이폰 설정 → 알림 → **SEA:GNAL**에서 허용해 주세요.」 · 사파리 안내 카드 「홈 화면에 생긴 **SEA:GNAL 아이콘**으로 열고」. 캐시 버전 `WebSub2_20261213`.
 - 튜토리얼 쪽 글(「아이폰 설정 › 알림 › SEA:GNAL」)과 맞춘 것이다(`client/js/onboarding/tutorial.design.md` §20.3). 설정 › 알림 목록의 이름은 따로 보지 않았다.
+
+## 17. 관리자 시험 카드·시험 명단 제거 (2026-12-14)
+- 사용자 원문: 「카드 자체를 없애자고 했었잖아 ? 제대로 로직이 짜져서 더이상 오류가 발생하지 않는다면 더이상 필요없는 카드 아니니 ?」
+- §8 의 6번(「1단계 관리자 시험 카드·시험 명단을 남길 것인가. 이 안: 남긴다」)은 **여기서 뒤집혔다** — 카드 · 시험 명단(`services/web_push_test.js`) · 창구(`/api/admin/web-push-test/*` · `/api/web-push-test/ack`)를 전부 뺐다.
+- 위 본문에 「관리자 시험 카드」「시험 명단」「`web_push.js` `isIos`·`isStandalone`」로 적힌 것은 그때 상태다. 지금 `web_push.js` 는 「일반 사용자 웹 구독 받기」 스위치만 그린다. 기기 판별은 `web_push_general.js`(`SeagnalWebPush.isIosDevice`)에 있다.
+- 구독 주소 확인(`validateSubscription`)은 `services/subscriber_audit.js` 로 옮겼다(내용 그대로). 상세: `web_push.guide.md` 「관리자 시험 카드 제거 (2026-12-14)」.

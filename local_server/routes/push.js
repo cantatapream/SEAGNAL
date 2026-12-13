@@ -10,8 +10,8 @@
  * - POST /api/subscribe → 알림 구독 추가/갱신 (Web Push + FCM 이중 지원)
  * - POST /api/unsubscribe → 알림 구독 취소
  * - POST /api/push-custom → 커스텀/개인화 푸시 발송 (Broadcast + Personalized) — 관리자 또는 서버 내부만(2026-11-20)
+ *     · platform:'android'|'ios' 가 오면 그 묶음의 구독 줄에만(직접 발송 「안드로이드/iOS 구독자에게만」 2026-12-14 — 시험 test_push_platform_only.js)
  * - POST /api/admin/push-test-device → [관리자] 이 휴대폰 한 대에만 시험 발송(services/push_device_test.js)
- * - /api/admin/web-push-test/* · POST /api/web-push-test/ack → [관리자] 웹 푸시 시험 기기 명단·시험 발송·「받음」 기록(services/web_push_test.js)
  * - GET /api/push-history → 발송 이력 조회
  * - DELETE /api/push-history/:id → 개별 이력 삭제 — 관리자만(2026-11-20)
  * - DELETE /api/push-history → 전체/선택 이력 삭제 — 관리자만(2026-11-20)
@@ -235,7 +235,7 @@ router.post('/api/subscribe', (req, res) => {
             return res.status(400).json({ error: '이 브라우저에서는 구독할 수 없습니다.', code: 'platform_required' });
         }
         // [허용 목록 2026-12-12] 주소가 애플 푸시 서버(*.push.apple.com)일 때만 — platform 은 보내는 쪽이 적는 글자라 그것만으로는 못 믿는다.
-        //   관리자 열쇠가 있어도 같다(안드로이드·PC 시험은 별도 명단 /api/admin/web-push-test 가 맡는다). 까닭·근거는 subscriber_audit.isApplePushEndpoint.
+        //   관리자 열쇠가 있어도 같다(안드로이드·PC 시험용 별도 명단은 2026-12-14 뺐다). 까닭·근거는 subscriber_audit.isApplePushEndpoint.
         if (!subscriberAudit.isApplePushEndpoint(subscription.endpoint)) {
             return res.status(400).json({ error: '이 브라우저에서는 구독할 수 없습니다.', code: 'host_not_allowed' });
         }
@@ -333,7 +333,7 @@ router.post('/api/unsubscribe', (req, res) => {
 // ★2026-11-20 관리자 또는 서버 자신(자동 특보·태풍 푸시)만 — services/internal_push_auth.js. 종전에는 누구나 부를 수 있었다.
 const { requireAdminOrInternal } = require('../services/internal_push_auth');
 router.post('/api/push-custom', requireAdminOrInternal, async (req, res) => {
-    const { title, content, targetZones, isManualGroupSend, payload, sendToAllSubscribers, adminToken } = req.body;
+    const { title, content, targetZones, isManualGroupSend, payload, sendToAllSubscribers, adminToken, platform } = req.body;
 
     // 수동 그룹 발송 모드 (개인화 필터링 적용)
     if (isManualGroupSend && payload) {
@@ -346,12 +346,23 @@ router.post('/api/push-custom', requireAdminOrInternal, async (req, res) => {
         }
     }
 
+    // [기기 종류 한정 2026-12-14] 관리자 「직접 발송」의 「안드로이드에게만」·「iOS에게만」 — platform 이 오면 그 묶음의 구독 줄에만 보낸다.
+    //   사용자 원문: 「직접발송에서 구독자 전원에게 발송 외 IOS에게만 그리고 안드로이드에게만 발송하는 기능이 각각 있어야 할 것 같아.」
+    //   모르는 값은 거절한다 — 조용히 무시하면 「iOS에게만」이라고 누른 글이 전원에게 나간다.
+    //   자동 특보(isManualGroupSend)에는 쓰지 않는다(보내는 쪽이 platform 을 싣지 않는다) — 실려 오면 거절한다.
+    if (platform !== undefined && (isManualGroupSend || (platform !== 'android' && platform !== 'ios'))) {
+        return res.status(400).json({ error: "platform 은 'android' 또는 'ios' 여야 하고, 직접 발송에서만 씁니다." });
+    }
+
     try {
         if (!fs.existsSync(SUBS_FILE)) {
             return res.status(404).json({ error: '구독자가 없습니다.' });
         }
 
         let subs = JSON.parse(fs.readFileSync(SUBS_FILE, 'utf8'));
+        // 묶음 가르기는 관리자 「구독 현황」의 ANDROID·iOS 카드와 같은 함수(subscriber_audit.platformOf)를 쓴다 — 화면 숫자와 받는 사람이 어긋나지 않게.
+        //   아래에서 subs 를 좁혀도 만료 구독 정리는 명단 파일을 다시 읽어 지우므로(subscriberAudit.removeDead) 다른 묶음의 구독 줄은 그대로 남는다.
+        if (platform) subs = subs.filter(s => s && subscriberAudit.platformOf(s) === platform);
 
         // 관리자 테스트 모드: adminToken이 있으면 해당 토큰의 구독자로만 한정
         if (adminToken) {
@@ -754,78 +765,10 @@ router.post('/api/admin/push-auto-path-check',
         }
     });
 
-// ============================================================================
-// 웹 푸시 관리자 시험 (2026-12-06, 사용자 「모바일 웹 관리자 권한으로 접속한 자에게만 … 테스트를 위해서」)
-// ============================================================================
-//   관리자가 브라우저로 구독한 **시험 기기 명단**(services/web_push_test.js — 실제 구독자 명단과 다른 파일)을 다룬다.
-//   - GET  /api/admin/web-push-test/devices     명단(+ 이 브라우저 줄 표시) — 화면은 이 응답이 200 일 때만 설정 카드를 보인다(관리자 확인)
-//   - POST /api/admin/web-push-test/register    이 브라우저의 구독을 명단에 넣는다
-//   - POST /api/admin/web-push-test/unregister  명단에서 지운다
-//   - POST /api/admin/web-push-test/send        한 대 또는 시험 명단 전체에 시험 푸시(delaySec 0~60)
-//   - POST /api/web-push-test/ack               브라우저(sw.js)가 「받았다」고 알린다 — 로그인 없이 받는다(추측할 수 없는 번호만 맞춰 본다)
-//   발송 함수는 실제 웹 발송과 같은 _sendWebPushPart 다. 발송 이력·누적 집계에는 남기지 않는다(시험).
-//   이 라우터는 routes/admin.js 보다 먼저 붙으므로 그쪽 일괄 인증을 지나지 않는다 → 여기서 직접 건다(위 push-test-device 와 같다).
-const _webTestAuth = (req, res, next) => require('../services/admin_auth').requireAdminToken(req, res, next);
-
-router.get('/api/admin/web-push-test/devices', _webTestAuth, (req, res) => {
-    res.setHeader('Cache-Control', 'no-store');
-    const thisEndpoint = typeof req.query.endpoint === 'string' ? req.query.endpoint : '';
-    res.json({
-        ok: true,
-        vapidReady: !!getWebPush() && _vapidConfigured,   // 발송 창구(아래 /send)와 같은 조건 — 열쇠가 있어도 꼴이 틀려 설정에 실패했으면 false
-        serverNow: Date.now(),                            // 화면이 「예약 시각이 지났는데 결과가 없다」를 휴대폰 시계가 아니라 서버 시계로 가린다
-        devices: require('../services/web_push_test').list({ thisEndpoint }),
-    });
-});
-
-router.post('/api/admin/web-push-test/register', _webTestAuth, (req, res) => {
-    res.setHeader('Cache-Control', 'no-store');
-    try {
-        const out = require('../services/web_push_test').register(req.body);
-        if (out.ok) console.log(`[WebPushTest] 시험 기기 ${out.already ? '갱신' : '등록'}: ${String(req.body && req.body.label || '').slice(0, 60)}`);
-        return res.status(out.ok ? 200 : 400).json(out);
-    } catch (e) {
-        console.error('[WebPushTest] 등록 오류:', e && e.message);
-        return res.status(500).json({ ok: false, error: e.message });
-    }
-});
-
-router.post('/api/admin/web-push-test/unregister', _webTestAuth, (req, res) => {
-    res.setHeader('Cache-Control', 'no-store');
-    try {
-        return res.json(require('../services/web_push_test').unregister(req.body));
-    } catch (e) {
-        console.error('[WebPushTest] 해지 오류:', e && e.message);
-        return res.status(500).json({ ok: false, error: e.message });
-    }
-});
-
-router.post('/api/admin/web-push-test/send', _webTestAuth, async (req, res) => {
-    res.setHeader('Cache-Control', 'no-store');
-    try {
-        const webTest = require('../services/web_push_test');
-        const b = req.body || {};
-        const delaySec = webTest.parseDelay(b.delaySec);
-        if (delaySec === null) return res.status(400).json({ ok: false, error: `지연(delaySec)은 0~${webTest.MAX_DELAY_SEC} 사이 정수여야 합니다.` });
-        const webpush = getWebPush();
-        if (!webpush || !_vapidConfigured) return res.status(503).json({ ok: false, error: '서버의 웹 푸시 열쇠(VAPID)가 준비되지 않았습니다.' });
-        const out = await webTest.send({ all: b.all === true, id: b.id, endpoint: b.endpoint }, delaySec, {
-            sendWeb: (subscription, payload, ctx) => _sendWebPushPart(webpush, subscription, payload,
-                { tok: _maskTok(subscription.endpoint), tid: ctx.tid, part: ctx.part }),
-        });
-        console.log(`[WebPushTest] 발송 요청 delay=${delaySec}s → ${out.ok ? (out.scheduled ? '예약 ' + out.count + '대' : '결과 ' + JSON.stringify(out.results.map(r => r.ok ? 'ok' : (r.code || 'fail')))) : out.error}`);
-        return res.status(out.ok ? 200 : 404).json(out);
-    } catch (e) {
-        console.error('[WebPushTest] 발송 오류:', e && e.message);
-        return res.status(500).json({ ok: false, error: e.message });
-    }
-});
-
-router.post('/api/web-push-test/ack', (req, res) => {
-    res.setHeader('Cache-Control', 'no-store');
-    try { require('../services/web_push_test').ack(req.body && req.body.ackId); } catch (e) { console.error('[WebPushTest] 받음 기록 오류:', e && e.message); }
-    res.json({ ok: true });   // 번호가 맞았는지는 알려 주지 않는다
-});
+// [2026-12-14] 여기 있던 「웹 푸시 관리자 시험」 창구 다섯(/api/admin/web-push-test/devices|register|unregister|send · /api/web-push-test/ack)과
+//   시험 기기 명단(services/web_push_test.js)은 뺐다 — 사용자 원문: 「카드 자체를 없애자고 했었잖아 ? 제대로 로직이 짜져서 더이상 오류가
+//   발생하지 않는다면 더이상 필요없는 카드 아니니 ?」. 아이폰·아이패드 웹 푸시는 위 /api/subscribe(실제 명단)로 받는다.
+//   운영 볼륨에 남은 data/web_push_test_devices.json 은 이제 아무도 읽지 않는다. 지나온 일: client/js/push/web_push.guide.md
 
 // ============================================================================
 // 태풍 발생/소멸 푸시 발송 API (전국 단위 브로드캐스트)

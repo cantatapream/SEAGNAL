@@ -1,7 +1,10 @@
 # 구역 분할 — 제주도남쪽바깥먼바다 → 남서쪽·남동쪽바깥먼바다
 
-> 화면 `client/js/core/zone_split.js` · 서버 `local_server/config/zone_split.js` 가 한 짝이다(같은 이름 — 전환은 서버가 정한다).
+> 화면 `client/js/core/zone_split.js` · 서버 `local_server/config/zone_split.js` 가 한 짝이다(같은 이름).
 > 검사: `local_server/scripts/test_zone_split.js` (verify_all 등록).
+>
+> ★**지금 규칙(2026-12-14)**: 제주 분할은 **늘 적용**이다. 「전환 대기 장치」(전환 전/후를 가르던 것 전부)는 걷어냈다 —
+> 맨 아래 「2026-12-14 전환 대기 장치 제거」. 아래 §3~§5 의 「전환 감지·전환 전·되돌리기」 설명은 **그때의 기록**이다(지우지 않고 남긴다).
 
 ## 1. 무엇이 바뀌나
 
@@ -38,7 +41,7 @@
 - → §2 의 「26일 00시 고정 시각」「두 구역만 통보문 기준 표출」「두 구역 푸시 차단」은 **걷어냈다.** 그대로 남은 것: 지도 분리·카드 2개·이름 해석(둘/4/8)·
   회색 버튼 4개·수치 「-」·부이 재매핑·저장값 이어받기.
 
-## 3. 어떻게 — 「서버가 전환을 감지 + 쓰는 곳이 그때그때 묻기」
+## 3. 어떻게 — 「서버가 전환을 감지 + 쓰는 곳이 그때그때 묻기」 (⚠전환 감지·`isActive()`·전환 알리기는 2026-12-14 걷어냄 — 이력)
 
 서버·화면 모두 미리 배포해 둔다. 쓰는 곳이 **읽을 때마다** `isActive()` 를 묻고, 전환은 서버가 정한다(한 번 넘어가면 되돌아가지 않는다 —
 운영 볼륨 `data/zone_split_state.json`).
@@ -297,3 +300,36 @@
 - 바뀐 뜻: 앞바다는 「시정 칸 부모 대해구 여럿의 평균」 → 「구역에 대부분 든 칸 1~2개」, 먼바다 중 대표 해구 한 칸(FAR)만 쓰던 곳은 구역에 든 칸 전부의 평균이 된다.
 - 매핑 fetch `?v=20261205b` · index2 두 파일 `?v=ZoneMajor_20261205`.
 - **운영 확인(2026-12-05, PR #1630 배포 뒤)**: 운영 화면에서 48곳 매핑이 저장소 파일과 같고(불일치 0), 카드 평균(`ZoneAvg.getAverages`)을 예보 원자료로 따로 계산한 값과 48곳 전부 같다(불일치 0). 남해동부바깥먼바다는 27칸 중 26칸 평균(7383 결측).
+
+## 2026-12-14 전환 대기 장치 제거 — 제주 분할도 「늘 적용」
+
+**사용자 확정(원문)**: (제안 「운영 서버는 이미 11월 25일에 전환됐고 그 알림도 이미 전달됐다고 확인했습니다. 「전환 대기 장치」 전체를 정리하는 ②안을 권하며 …」에 대해) 「전체를 정리하자.」
+
+**까닭**: 운영 서버가 2026-11-25 에 전환을 마쳤고(걷어내기 전 `GET /api/zone-split` 이 `active:true · notified:true` — 2026-12-13 운영 실측) 되돌리지 않는다.
+「전환 전」을 위한 갈래는 더 쓰이지 않는데, 검사 15개가 「전환 전」으로 고정해 돌고 있어 **운영이 실제로 쓰는 갈래(전환 뒤)가 그 검사들에서는 안 돌았다.**
+
+**없앤 것**
+| 자리 | 없앤 것 |
+|---|---|
+| 서버 `config/zone_split.js` | 상태 파일(`data/zone_split_state.json`) 읽고 쓰기 · `isActive`·`activate`·`observe`·`status`·`markNotified`·`_forceForTest` · 환경변수 `ZONE_SPLIT_FORCE`·`ZONE_SPLIT_AT`·`ZONE_SPLIT_STATE_FILE` |
+| 서버 `marine_warning_crawler.js` | 전환 감지 셋(MMIS 새 코드·통보문 새 이름·특보 없음 10주기) · 관리자 「전환됨」 알림 · 포털 구역 목록(WFS) 5분 조회 |
+| 서버 길 | `GET /api/zone-split`(routes/weather.js) · index2.html 에 `window.__ZONE_SPLIT__` 끼워 넣기(routes/health.js) |
+| 화면 `core/zone_split.js` | `ZoneSplit.isActive` · 기기 기억 `zoneSplitActive_v1` · 5분마다·화면 복귀 때 묻고 한 번 새로 고치기 |
+
+**그대로 둔 것**: 이름 해석(`splitNames`·`isOldName`·`oldNamesOf`·`legacyExpand`·`displayName`·`innerText`) · 옛 코드로 온 특보를 새 구역으로 접기(`_foldOldSplitZone`) ·
+옛 이름으로 든 기억 옮기기(`_migrateSplitMemories` — 옮길 것이 없으면 아무 일도 안 한다) · 기기 저장값 이어받기(`migrateSettings`) · 지도 그림 자르기(`warn_zones_split`).
+옛 이름 구독자(`제주도남쪽바깥먼바다`로 구독한 채 앱을 안 연 기기)는 종전처럼 새 두 구역 푸시를 받는다(`push_helpers.expandToMinorZones`).
+
+**같음을 어떻게 확인했나**: 고치기 전 코드를 「전환 뒤」로 고정해 낸 격상 문구 135줄과, 고친 코드가 낸 135줄이 한 줄도 다르지 않다(요약값 `2d75685c5aa1`).
+「전환 전」 고정 때(`5caec93a6cc4`)와 다른 28줄은 전부 옛 이름 1곳이 새 두 이름으로 적힌 것뿐이다. 검사 `test_bulletin_escalation.js` 의 기준값을 그렇게 바꿨다.
+
+**알고 넘어가는 것**
+- 운영 볼륨의 `data/zone_split_state.json` 과 기기의 `zoneSplitActive_v1` 값은 남는다 — 이제 아무도 읽지 않는다(지우는 코드를 따로 넣지 않았다).
+- ~~2026-11-25 전에 받은 화면을 그대로 갖고 있던 기기는 다시 열 때 그 한 번은 옛 화면이 뜰 수 있다~~ → **틀린 적기였다(같은 날 정정).** `client/sw.js` 는 화면 문서(`/`·`/index2.html`)를 저장하지 않는다
+  (`BLACKLIST_EXACT` — 늘 서버에서 받고, 서버는 `no-store` 로 준다). 그래서 다시 여는 기기는 늘 새 문서 → 새 `zone_split.js?v=ZoneAlways_20261214` 를 받는다. 처음 적을 때 sw.js 의 저장 규칙을 끝까지 읽지 않고 썼다(독립 검토가 바로잡음).
+- **실제로 있던 위험(독립 검토가 재현 → 고침)**: 이 정리가 `ocean_cctv.js` 의 내용을 바꾸고도(안내 글의 구역 수 식 `ZoneSplit.isActive() ? 48 : 47` → `48`) index2.html 의 `?v=` 를 안 올렸다.
+  스크립트는 「먼저 저장본, 뒤에서 새로 받기」라, 배포 뒤 첫 실행에 **저장돼 있던 옛 ocean_cctv.js + 새 zone_split.js** 가 만나 `ZoneSplit.isActive is not a function` 으로 그 파일 전체가 실리지 않는다
+  (CCTV·즐겨찾기·ⓘ 안내가 그 실행 동안 없다 — 검토자가 옛 파일을 끼워 넣어 재현). → `ocean_cctv.js?v=ZoneAlways_20261214` 로 올렸다(새 주소는 저장본에 없어 서버에서 받는다).
+  **교훈: 함수를 없앨 때는 그 함수를 부르던 파일의 `?v=` 도 같이 올린다** — 부르는 쪽을 고쳐도 주소가 같으면 옛 저장본이 먼저 나온다.
+- 이미 열려 있던 옛 화면(옛 JS)이 5분마다 묻던 `GET /api/zone-split` 은 이제 404 다 — 옛 JS 는 `r.ok ? r.json() : null` 이라 조용히 지나간다(전환 전으로 열린 화면에서만 묻고, 그런 화면은 2026-11-25 전환 때 이미 새로 고쳐졌다).
+

@@ -270,7 +270,7 @@ client/js/
 | `backbutton.js` | 하드웨어 뒤로가기 버튼 처리 + 팝업 스택 관리 |
 | `config.js` | 전역 설정(CONFIG), 해역 상수, 윈디 매핑, 해역 분류 체계 |
 | `index2_patch.js` | 1. 하단 탭 바 구조에 맞춰 탭 그룹 매핑 데이터를 오버라이드 |
-| `zone_split.js` | 기상청 해상 특보구역 개편을 화면이 「서버가 전환한 순간부터」 스스로 따르게 한다(전환은 서버가 MMIS 를 보고 정한다). |
+| `zone_split.js` | 기상청 해상 특보구역 개편을 화면에 반영한다(늘 적용). |
 
 ### `client/js/engagement/`
 
@@ -537,7 +537,7 @@ client/js/
 |------|------|
 | `alert_push.js` | 해양특보 알림 관리 모달 (발표/발효/해제/격상/직접발송/이력) |
 | `push_open.js` | 푸시 알림을 눌렀을 때 **그 알림에 맞는 화면을 지금 화면 위에서 바로 연다**(페이지를 다시 불러오지 않는다). |
-| `web_push.js` | 「웹 푸시 관리자 시험」 화면 — 앱이 아닌 브라우저로 들어온 **관리자에게만** 설정 창에 웹 푸시 구독 카드를 보이고, |
+| `web_push.js` | 관리자 센터 「직접 발송」 탭의 「일반 사용자 웹 구독 받기」 스위치를 그린다 — 서버 값을 그대로 보이고, 누르면 확인 뒤  |
 | `web_push_general.js` | 아이폰·아이패드에서 「홈 화면에 추가」한 아이콘으로 연 화면(홈 화면 앱)의 **일반 사용자용** 웹 푸시 구독. |
 
 ### `client/js/settings/`
@@ -579,7 +579,7 @@ client/js/
 ## 5. 서버 구조 (요약)
 
 - `local_server/routes/` (45) — Express API 라우트
-- `local_server/services/` (143) — 서버 서비스(캐시·푸시·수집 등)
+- `local_server/services/` (142) — 서버 서비스(캐시·푸시·수집 등)
 - `local_server/scheduler.js` — 크롤러·수집 스케줄러
 - `local_server/data/` — 런타임 데이터 (Fly 볼륨 /app/local_server/data — 경로 변경 금지)
 - 예외: `services/typhoon_radius.js`·`typhoon_message.js` 는 서버·클라 공용 —

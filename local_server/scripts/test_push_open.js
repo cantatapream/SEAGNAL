@@ -39,7 +39,8 @@ function page(search, opt) {
     const w = {
         location: loc,
         document: { title: 't', readyState: opt.loading ? 'loading' : 'complete',
-            querySelector: (sel) => (opt.adminOpen && sel === '#unified-admin-modal .unified-admin-close') ? { click() { calls.push(['closeAdmin']); } } : null },
+            querySelector: (sel) => (opt.adminOpen && sel === '#unified-admin-modal .unified-admin-close') ? { click() { calls.push(['closeAdmin']); } } : null,
+            getElementById: (id) => (id === 'unified-admin-modal' ? (w.__modal || null) : null) },
         history: { replaceState(s, t, u) { calls.push(['replace', u]); const q = u.indexOf('?'); loc.search = q >= 0 ? u.slice(q) : ''; } },
         localStorage: { getItem(k) { return k === 'seagnal_admin_mode' && opt.admin ? 'true' : null; } },
         navigator: { serviceWorker: { addEventListener(t, f) { listeners[t] = f; }, startMessages() { calls.push(['startMessages']); } } },
@@ -170,6 +171,123 @@ console.log('\n[4] 앱이 꺼져 있다가 알림으로 열렸을 때 — 종전
     for (let i = 0; i < 60; i++) p.runTimers();
     p.addFns(); p.runTimers();
     ok('㉗ 끝내 준비가 안 되면(약 10초) 포기 — 첫 화면 그대로(종전과 같다)', !p.names().includes('showUnifiedAdminModal'), p.calls);
+}
+
+console.log('\n[4-2] 관리자 알림 → 관리자 센터 안의 그 화면·방까지 (주소의 &admin=<화면 열쇠> · 2026-12-14)');
+{
+    /** 가짜 관리자 센터. have: { 선택자: [{text}] } — 그 단추들이 화면에 있다. 누른 단추는 clicks 에 남는다. */
+    const fakeModal = (have) => {
+        const m = { have, clicks: [] };
+        m.on = {}; m.addEventListener = (t, f) => { m.on[t] = f; };   // 사람이 만짐(pointerdown·touchstart) 감시
+        m.querySelectorAll = (sel) => (m.have[sel] || []).map((e) => ({ textContent: e.text || '', click() { m.clicks.push(sel + (e.text ? '|' + e.text : '')); } }));
+        return m;
+    };
+    /** 관리자 센터를 열면 그 가짜 모달이 화면에 붙도록 한다. */
+    const withModal = (p, m) => { p.w.showUnifiedAdminModal = (t) => { p.calls.push(['showUnifiedAdminModal', t]); p.w.__modal = m; }; };
+    const AIB = '#ai-subtab-bar button[data-aisub="chatbot"]', VS = '#nryaVswitch button[data-view="admin"]', ROOM = '#nryaSubtabs .nrya-subtab';
+    const rooms = [{ text: '⚠수치검증0' }, { text: '자동반영2' }, { text: '개정검토 1' }, { text: '원문신선도3' }, { text: '원문결손5' }];
+
+    let p = page('', { admin: true }), m = fakeModal({ [AIB]: [{}], [VS]: [{}], [ROOM]: rooms });
+    withModal(p, m);
+    p.open(ORIGIN + '/?tab=admin&admin=ai.chatbot.mok');
+    ok('㊳ 원문결손 알림 → AI 탭으로 관리자 센터를 연다', p.calls.some((c) => c[0] === 'showUnifiedAdminModal' && c[1] === 'ai') && p.href === null, p.calls);
+    for (let i = 0; i < 5; i++) p.runTimers();
+    ok('㊴ AI 챗봇 → 관리자 검토 → 「원문결손」 방 단추를 차례로 누른다(이름이 비슷한 원문신선도는 안 누른다)', m.clicks.join() === [AIB, VS, ROOM + '|원문결손5'].join(), m.clicks);
+
+    p = page('', { admin: true }); m = fakeModal({});
+    withModal(p, m);
+    p.open(ORIGIN + '/?tab=admin&admin=alert.error-list.fail');
+    p.runTimers(); p.runTimers();
+    ok('㊵ 단추가 아직 안 그려졌으면 기다린다(누르지 않는다)', m.clicks.length === 0 && p.calls.some((c) => c[0] === 'showUnifiedAdminModal' && c[1] === 'alert'), m.clicks);
+    m.have['.alert-top-tab[data-tab="error-list"]'] = [{}]; p.runTimers();
+    m.have["button[onclick*=\"switchErrorSubTab('fail')\"]"] = [{}];
+    for (let i = 0; i < 3; i++) p.runTimers();
+    ok('㊶ 그려지면 누른다 — 특보 관리 → 수집 오류 → 수집 실패', m.clicks.join() === ['.alert-top-tab[data-tab="error-list"]', "button[onclick*=\"switchErrorSubTab('fail')\"]"].join(), m.clicks);
+
+    p = page('', { admin: true }); m = fakeModal({});
+    withModal(p, m);
+    p.open(ORIGIN + '/?tab=admin&admin=maintenance.log');
+    for (let i = 0; i < 80; i++) p.runTimers();
+    m.have['#maint-subtab-log'] = [{}];
+    for (let i = 0; i < 5; i++) p.runTimers();
+    ok('㊷ 15초(0.2초 × 75) 안에 안 그려지면 그만둔다 — 한참 뒤 갑자기 누르지 않는다', m.clicks.length === 0, m.clicks);
+
+    p = page('', { admin: true }); m = fakeModal({ [AIB]: [{}] });
+    withModal(p, m);
+    p.open(ORIGIN + '/?tab=admin&admin=ai.chatbot.amend');
+    p.runTimers();
+    p.w.__modal = null;   // 사람이 관리자 센터를 닫았다
+    m.have[VS] = [{}]; m.have[ROOM] = rooms;
+    for (let i = 0; i < 5; i++) p.runTimers();
+    ok('㊸ 도중에 관리자 센터가 닫히면 그만둔다', m.clicks.join() === AIB, m.clicks);
+
+    p = page('', { admin: true }); m = fakeModal({ '#maint-subtab-log': [{}] });
+    withModal(p, m);
+    p.open(ORIGIN + '/?tab=admin&admin=storage');
+    for (let i = 0; i < 3; i++) p.runTimers();
+    ok('㊹ 작은 탭이 없는 화면(저장소) → 큰 탭만 연다', p.calls.some((c) => c[0] === 'showUnifiedAdminModal' && c[1] === 'storage') && m.clicks.length === 0, p.calls);
+
+    p = page('', { admin: true });
+    p.open(ORIGIN + '/?tab=admin&admin=nope');
+    p.tick(5000);
+    p.open(ORIGIN + '/?tab=admin&admin=ai.chat%22%5D%20x');
+    const adm = p.calls.filter((c) => c[0] === 'showUnifiedAdminModal');
+    ok('㊺ 모르는 열쇠·이상한 글자 → 종전처럼 관리자 센터 첫 화면(인자 없이)', adm.length === 2 && adm.every((c) => c[1] === undefined), adm);
+
+    p = page('', {}); m = fakeModal({ [AIB]: [{}] });
+    withModal(p, m);
+    p.open(ORIGIN + '/?tab=admin&admin=ai.chatbot.mok');
+    p.runTimers();
+    ok('㊻ 관리자 모드가 아니면 아무것도 열지 않는다', !p.names().includes('showUnifiedAdminModal') && m.clicks.length === 0, p.calls);
+
+    p = page('?tab=admin&admin=maintenance.data', { admin: true, lateFns: true }); m = fakeModal({ '#maint-subtab-data': [{}] });
+    p.runTimers();
+    p.addFns(); withModal(p, m);
+    for (let i = 0; i < 3; i++) p.runTimers();
+    ok('㊼ 앱이 꺼져 있다 알림으로 열려도 그 화면까지 연다(점검 → 데이터 수집현황)', p.calls.some((c) => c[0] === 'showUnifiedAdminModal' && c[1] === 'maintenance') && m.clicks.join() === '#maint-subtab-data', [p.calls, m.clicks]);
+
+    // ── 독립 검토 2026-12-14 반영 3건 ──
+    p = page('', { admin: true }); m = fakeModal({ [AIB]: [{}], [VS]: [{}], [ROOM]: rooms });
+    withModal(p, m);
+    p.w.getStoredAdminToken = () => null; p.w.showUnifiedLoginModal = (mode) => p.calls.push(['login', mode]);
+    p.open(ORIGIN + '/?tab=admin&admin=ai.chatbot.mok');
+    for (let i = 0; i < 5; i++) p.runTimers();
+    ok('(51) 관리자 모드인데 서버 열쇠(로그인)가 없으면 관리자 센터 대신 로그인 창을 띄운다', p.calls.some((c) => c[0] === 'login' && c[1] === 'alert') && !p.names().includes('showUnifiedAdminModal') && m.clicks.length === 0 && p.href === null, p.calls);
+    p = page('', { admin: true }); m = fakeModal({ '#maint-subtab-log': [{}] });
+    withModal(p, m);
+    p.w.getStoredAdminToken = () => 'T'; p.w.showUnifiedLoginModal = (mode) => p.calls.push(['login', mode]);
+    p.open(ORIGIN + '/?tab=admin&admin=maintenance.log');
+    for (let i = 0; i < 3; i++) p.runTimers();
+    ok('(52) 서버 열쇠가 있으면 종전대로 그 화면까지 연다(로그인 창 없음)', !p.names().includes('login') && m.clicks.join() === '#maint-subtab-log', p.calls);
+
+    p = page('', { admin: true }); m = fakeModal({});
+    withModal(p, m);
+    p.open(ORIGIN + '/?tab=admin&admin=maintenance.log');
+    p.runTimers();
+    m.on.pointerdown();   // 사람이 관리자 센터를 직접 눌렀다(다른 탭으로 감)
+    m.have['#maint-subtab-log'] = [{}];
+    for (let i = 0; i < 5; i++) p.runTimers();
+    ok('(53) 기다리는 사이 사람이 관리자 센터를 만지면 그 뒤로는 대신 누르지 않는다', typeof m.on.touchstart === 'function' && m.clicks.length === 0, m.clicks);
+
+    p = page('', { admin: true });
+    p.open(ORIGIN + '/?tab=admin&admin=constructor');
+    ok('(54) Object 에 원래 있는 이름(constructor)은 화면 열쇠가 아니다 → 첫 화면(인자 없이)', p.calls.filter((c) => c[0] === 'showUnifiedAdminModal').every((c) => c[1] === undefined) && p.w.SeagnalPushOpen.adminPlan('constructor') === null
+        && JSON.stringify(p.w.SeagnalPushOpen.adminPlan('ai.chatbot.constructor')) === JSON.stringify({ main: 'ai', steps: [{ sel: AIB }] }), p.calls);
+
+    const P = p.w.SeagnalPushOpen.adminPlan;
+    ok('㊽ 화면 열쇠 해석 — 대화·신고 → 댓글 신고 / 모르는 방은 AI 챗봇까지만', JSON.stringify(P('report.comment')) === JSON.stringify({ main: 'report', steps: [{ sel: '#report-subtab-comment' }] }) && P('ai.chatbot.xx').steps.length === 1 && P('') === null && P('zone-editor') === null);
+
+    // 선택자가 실제 화면 코드와 맞는가(화면 단추 모양을 바꾸면 여기서 걸린다)
+    const adminJs = read('client/js/admin/admin.js'), reportJs = read('client/js/admin/admin_report.js'), aiJs = read('client/js/ai-chat/ai_chat.js');
+    ok('㊾ 선택자 ↔ 관리자 센터 원본: 특보 관리 상위 탭·수집 오류 작은 탭·AI 작은 탭·점검 작은 탭·대화·신고 작은 탭',
+        /class="alert-top-tab" data-tab="\$\{t\.id\}"/.test(adminJs) && ['bulletin-watch', 'error-log', 'error-list'].every((id) => adminJs.includes("id: '" + id + "'"))
+        && /onclick="switchErrorSubTab\('\$\{key\}'\)"/.test(adminJs) && ["tabBtn('review'", "tabBtn('fail'", "tabBtn('dmdw'"].every((x) => adminJs.includes(x))
+        && adminJs.includes('<div id="ai-subtab-bar"') && adminJs.includes("'<button data-aisub=\"' + id + '\"")
+        && ['maint-subtab-data', 'maint-subtab-log'].every((id) => adminJs.includes('id="' + id + '"'))
+        && reportJs.includes('id="report-subtab-comment"'));
+    ok('㊿ 선택자 ↔ AI 챗봇 원본: 관리자 검토 단추·방 단추·방 이름 4개',
+        aiJs.includes('id="nryaVswitch"') && aiJs.includes('data-view="admin"') && aiJs.includes('id="nryaSubtabs"') && aiJs.includes("b.className = 'nrya-subtab'")
+        && ['자동반영', '개정검토', '원문신선도', '원문결손'].every((k) => new RegExp("ADMIN_ORDER = \\[[^\\]]*'" + k + "'").test(aiJs)));
 }
 
 console.log('\n[5] 아이폰 서비스 워커(sw.js notificationclick)');

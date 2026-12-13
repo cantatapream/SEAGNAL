@@ -46,7 +46,7 @@
      * 뒤로가기 동작 기록(최근 60줄)을 폰 저장소 seagnal_back_log 에 남긴다 — 실기기에서 무슨 일이 있었는지 나중에 읽으려는 것.
      * 예: blog('popstate', 'stack=ocean-bottom-sheet')
      * @param {string} kind 사건 종류  @param {string} [detail] 부가 내용
-     * [연계] → window.SeagnalBackLog.text() ← push/web_push.js 시험 카드 「뒤로가기 기록」 버튼(관리자)
+     * [연계] → window.SeagnalBackLog.text() — 화면에서 보는 단추는 지금 없다(관리자 시험 카드의 「뒤로가기 기록」 단추가 보던 것 — 카드는 2026-12-14 뺐다). 기록은 계속 남는다.
      * [왜] 개인정보 없음(시각·사건·팝업 이름·기록 길이만). 저장이 막혀도 앱 동작에는 영향 없다.
      */
     function blog(kind, detail) {

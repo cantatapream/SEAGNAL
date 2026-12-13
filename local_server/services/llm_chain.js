@@ -604,7 +604,7 @@ function countChatgpt(success) {
   console.error(`[LLM 사슬] ${NAMES.chatgpt} 연속 ${CHATGPT_FAIL_LIMIT}회 실패 → ${hhmm} KST 까지 쉼`);
   try {
     const { sendAdminPush } = require('./admin_push');
-    sendAdminPush(`⏸ ${NAMES.chatgpt} 연속 ${CHATGPT_FAIL_LIMIT}회 실패 — 쉼`, `${hhmm} KST 까지 다음 순서 AI 로 넘어가고, 그 뒤 자동으로 다시 시도합니다. 바로 다시 쓰려면 관리자 센터에서 「소진 해제」를 눌러 주세요.`)
+    sendAdminPush(`⏸ ${NAMES.chatgpt} 연속 ${CHATGPT_FAIL_LIMIT}회 실패 — 쉼`, `${hhmm} KST 까지 다음 순서 AI 로 넘어가고, 그 뒤 자동으로 다시 시도합니다. 바로 다시 쓰려면 관리자 센터에서 「소진 해제」를 눌러 주세요.`, { adminScreen: 'ai.bulletinAi' })
       .catch(e => console.error('[LLM 사슬] 관리자 푸시 오류:', e.message));
   } catch (_) { /* 푸시 모듈 없음 — 로그만 */ }
 }
@@ -616,7 +616,7 @@ function markExhausted(id, error) {
   saveState();
   try {
     const { sendAdminPush } = require('./admin_push');
-    sendAdminPush(`⛔ ${NAMES[id]} 크레딧 소진`, `AI 챗봇 답변이 다음 순서 AI 로 넘어갑니다. 충전 후 관리자 센터에서 「소진 해제」를 눌러 주세요.`)
+    sendAdminPush(`⛔ ${NAMES[id]} 크레딧 소진`, `AI 챗봇 답변이 다음 순서 AI 로 넘어갑니다. 충전 후 관리자 센터에서 「소진 해제」를 눌러 주세요.`, { adminScreen: 'ai.bulletinAi' })
       .catch(e => console.error('[LLM 사슬] 관리자 푸시 오류:', e.message));
   } catch (_) { /* 푸시 모듈 없음 — 로그만 */ }
 }
