@@ -197,10 +197,10 @@ const tot = {
 tot.bad = tot.coreMissing + tot.coreStub + tot.annexShort + tot.ruleStubs;
 
 console.log(`\n── ①수집 — 가져야 할 원문이 손에 있나 (기준법 ${tot.laws}개) ──`);
-console.log(`  ❌ 있어야 할 계층이 없다      ${String(tot.coreMissing).padStart(5)}   그 법에 존재하는 계층(_meta.json families)인데 파일이 없음`);
-console.log(`  ❌ 계층 파일이 비어 있다      ${String(tot.coreStub).padStart(5)}   파일은 있는데 본문 ${EMPTY_CHARS}자 미만`);
-console.log(`  ❌ 별표가 모자란다            ${String(tot.annexShort).padStart(5)}   _meta.json 이 말하는 수보다 파일이 적음`);
-console.log(`  ❌ 행정규칙이 비어 있다       ${String(tot.ruleStubs).padStart(5)}   본문이 안 딸려온 것(${EMPTY_CHARS}자 미만)`);
+console.log(`  ⚠ 있어야 할 계층이 없다      ${String(tot.coreMissing).padStart(5)}   그 법에 존재하는 계층(_meta.json families)인데 파일이 없음`);
+console.log(`  ⚠ 계층 파일이 비어 있다      ${String(tot.coreStub).padStart(5)}   파일은 있는데 본문 ${EMPTY_CHARS}자 미만`);
+console.log(`  ⚠ 별표가 모자란다            ${String(tot.annexShort).padStart(5)}   _meta.json 이 말하는 수보다 파일이 적음`);
+console.log(`  ⚠ 행정규칙이 비어 있다       ${String(tot.ruleStubs).padStart(5)}   본문이 안 딸려온 것(${EMPTY_CHARS}자 미만)`);
 console.log(`  ─────────────────────────────────────`);
 console.log(`  합계(수집가능한데 안 한 것)   ${String(tot.bad).padStart(5)}`);
 

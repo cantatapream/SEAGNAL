@@ -186,8 +186,8 @@ function main() {
         console.log(`    ·  첨부 주소만 있다      ${String(r.linkOnly).padStart(5)}`
                   + '  글은 없고 내려받기 주소만 — 사용자는 원문을 볼 수 있다');
     }
-    console.log(`    ❌ 그 별표 파일이 없다    ${String(r.no_file).padStart(5)}`);
-    console.log(`    ❌ 선언줄이 어긋난다      ${String(r.decl_mismatch).padStart(5)}  계층 없는 파일인데 임자·번호가 안 맞는다`);
+    console.log(`    ⚠ 그 별표 파일이 없다    ${String(r.no_file).padStart(5)}`);
+    console.log(`    ⚠ 선언줄이 어긋난다      ${String(r.decl_mismatch).padStart(5)}  계층 없는 파일인데 임자·번호가 안 맞는다`);
     console.log(`    ⚠ 원문 폴더를 못 찾음    ${String(r.no_base).padStart(5)}`);
     if (argv.includes('--list')) {
         for (const k of ['no_file', 'decl_mismatch', 'no_base']) {

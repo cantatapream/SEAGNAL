@@ -314,7 +314,7 @@ run().then(rows => {
   console.log(`골든 문항 ${n}개 — 기대 근거가 인용 후보까지 닿는가\n`);
   console.log(`  ✅ chain   ${String(c('chain')).padStart(4)} (${pct(c('chain'))}%)  기대 조문이 인용 후보에 들어옴`);
   console.log(`  ⚠ §6-E    ${String(c('6e')).padStart(4)} (${pct(c('6e'))}%)  위키 어느 근거 조문 표에도 그 행이 없음 → 위키`);
-  console.log(`  ❌ search  ${String(c('search')).padStart(4)} (${pct(c('search'))}%)  행은 위키에 있는데 그 페이지가 후보에 안 옴 → 검색`);
+  console.log(`  ⚠ search  ${String(c('search')).padStart(4)} (${pct(c('search'))}%)  행은 위키에 있는데 그 페이지가 후보에 안 옴 → 검색`);
   // ★그 실패를 **한 층 아래로** 가른다(3-32) — 까닭이 다르면 고칠 자리가 다르다.
   const srch = rows.filter(r => r.verdict === 'search');
   if (srch.length) {

@@ -62,9 +62,9 @@ if (argv.includes('--list')) {
 console.log(`  꼬리표 ${c.total}개 — ${c.label}`);
 console.log(`    ✅ 제자리(families 안)      ${String(c.famOnly).padStart(4)}`);
 console.log(`    ·  양쪽에                  ${String(c.both).padStart(4)}   (어긋날 수 있다)`);
-console.log(`    ❌ 옛 자리(최상위)에만      ${String(c.strayOnly).padStart(4)}   판번호가 families 밖에 있다`);
-console.log(`    ❌ 아무 데도 없다           ${String(c.none).padStart(4)}   그 판을 가리킬 수 없다 → 신선도 점검이 못 따라간다`);
-console.log(`    ❌ 어긋남                   ${String(c.conflictFiles).padStart(4)}   같은 계층을 두 자리가 다르게 말한다`);
+console.log(`    ⚠ 옛 자리(최상위)에만      ${String(c.strayOnly).padStart(4)}   판번호가 families 밖에 있다`);
+console.log(`    ⚠ 아무 데도 없다           ${String(c.none).padStart(4)}   그 판을 가리킬 수 없다 → 신선도 점검이 못 따라간다`);
+console.log(`    ⚠ 어긋남                   ${String(c.conflictFiles).padStart(4)}   같은 계층을 두 자리가 다르게 말한다`);
 if (c.unreadable) console.log(`    ⚠ 못 읽음                  ${String(c.unreadable).padStart(4)}   (0 이 아니라 「못 읽었다」다)`);
 for (const x of c.conflicts.slice(0, 5)) console.log(`       ↳ ${x.file} — ${x.why[0]}`);
 if (c.conflicts.length > 5) console.log(`       ↳ … 그 밖 ${c.conflicts.length - 5}건 (--list)`);
