@@ -6,7 +6,8 @@
  * [연계]
  *  - 사용하는 파일 : admin.js(관리자 인증/토큰·showUnifiedAdminModal), admin/pagination_helper.js
  *  - 서버 API      : /api/push-custom, /api/admin/push-test-device(이 휴대폰에만 시험 발송), /api/push-history(/*), /api/push-subscriber-stats
- *                    (직접 발송 탭의 「웹 푸시 시험 기기」 표는 js/push/web_push.js 가 그린다 — /api/admin/web-push-test/*)
+ *                    (직접 발송 탭의 「일반 사용자 웹 구독 받기」 스위치는 js/push/web_push.js 가 그린다 — /api/web-subscribe-status · /api/admin/web-subscribe)
+ *                    /api/push-custom 의 platform('android'|'ios') = 직접 발송 「안드로이드 구독자에게만」·「iOS 구독자에게만」(2026-12-14)
  *  - 마크업        : index2.html #alert-management-modal, #alert-admin-inner-content, #custom-push-confirm-overlay, #zone-selection-area 등
  *  - 나를 쓰는 곳  : admin.js·admin_collect.js (관리자 센터 '특보 관리' 진입 시 window.showAlertManagementModal 호출)
  * ============================================================================
@@ -507,12 +508,16 @@ window.renderCustomPushTab = async function (container) {
         mainIdx++;
     });
 
-    container.innerHTML = '<div style="background:rgba(255,255,255,0.03);border-radius:12px;padding:16px;margin-bottom:20px;border:1px solid rgba(255,255,255,0.08);"><div style="font-weight:600;color:#fff;margin-bottom:15px;font-size:1rem;display:flex;align-items:center;gap:8px;"><i class="fa-solid fa-envelope"></i> 커스텀 알림 발송</div><div style="margin-bottom:15px;padding:12px;background:rgba(239,68,68,0.08);border:1px solid rgba(239,68,68,0.25);border-radius:10px;"><div style="display:flex;align-items:center;gap:10px;"><input type="checkbox" id="check-send-all-subscribers" onchange="window.toggleSendAllSubscribers(this.checked)" style="width:18px;height:18px;cursor:pointer;accent-color:#ef4444;"><label for="check-send-all-subscribers" style="cursor:pointer;font-size:0.95rem;color:#fca5a5;font-weight:700;"><i class="fa-solid fa-users" style="margin-right:6px;"></i>구독자 전원에게 발송</label><span style="font-size:0.75rem;color:#94a3b8;margin-left:auto;">(푸시 알림 허용 사용자 전체)</span></div></div>' +
+    container.innerHTML = '<div style="background:rgba(255,255,255,0.03);border-radius:12px;padding:16px;margin-bottom:20px;border:1px solid rgba(255,255,255,0.08);"><div style="font-weight:600;color:#fff;margin-bottom:15px;font-size:1rem;display:flex;align-items:center;gap:8px;"><i class="fa-solid fa-envelope"></i> 커스텀 알림 발송</div><div style="margin-bottom:15px;padding:12px;background:rgba(239,68,68,0.08);border:1px solid rgba(239,68,68,0.25);border-radius:10px;"><div style="display:flex;align-items:center;gap:10px;"><input type="checkbox" id="check-send-all-subscribers" onchange="window.toggleSendAllSubscribers(this.checked)" style="width:18px;height:18px;cursor:pointer;accent-color:#ef4444;"><label for="check-send-all-subscribers" style="cursor:pointer;font-size:0.95rem;color:#fca5a5;font-weight:700;"><i class="fa-solid fa-users" style="margin-right:6px;"></i>구독자 전원에게 발송</label><span style="font-size:0.75rem;color:#94a3b8;margin-left:auto;">(푸시 알림 허용 사용자 전체)</span></div>' +
+        // [기기 종류 한정 2026-12-14] 사용자 원문: 「직접발송에서 구독자 전원에게 발송 외 IOS에게만 그리고 안드로이드에게만 발송하는 기능이 각각 있어야 할 것 같아.」
+        //   세 칸은 한 번에 하나만 켜진다(toggleSendAllSubscribers). 켜면 해역 선택은 잠기고 그 묶음의 구독자 모두에게 간다.
+        '<div style="display:flex;align-items:center;gap:10px;margin-top:10px;"><input type="checkbox" id="check-send-android-only" onchange="window.toggleSendAllSubscribers(this.checked, \'android\')" style="width:18px;height:18px;cursor:pointer;accent-color:#ef4444;"><label for="check-send-android-only" style="cursor:pointer;font-size:0.95rem;color:#fca5a5;font-weight:700;"><i class="fa-brands fa-android" style="margin-right:6px;"></i>안드로이드 구독자에게만 발송</label><span style="font-size:0.75rem;color:#94a3b8;margin-left:auto;">(설치 앱)</span></div>' +
+        '<div style="display:flex;align-items:center;gap:10px;margin-top:10px;"><input type="checkbox" id="check-send-ios-only" onchange="window.toggleSendAllSubscribers(this.checked, \'ios\')" style="width:18px;height:18px;cursor:pointer;accent-color:#ef4444;"><label for="check-send-ios-only" style="cursor:pointer;font-size:0.95rem;color:#fca5a5;font-weight:700;"><i class="fa-brands fa-apple" style="margin-right:6px;"></i>iOS 구독자에게만 발송</label><span style="font-size:0.75rem;color:#94a3b8;margin-left:auto;">(홈 화면에 추가한 아이폰·아이패드)</span></div></div>' +
         // [시험 발송 2026-11-20] 이 화면을 연 휴대폰 한 대에만 보낸다 — 새 앱의 헤드업 알림 확인용. 켜면 해역·전원 선택은 잠근다.
         '<div style="margin-bottom:15px;padding:12px;background:rgba(59,130,246,0.08);border:1px solid rgba(59,130,246,0.3);border-radius:10px;"><div style="display:flex;align-items:center;gap:10px;"><input type="checkbox" id="check-send-this-device" onchange="window.toggleSendThisDevice(this.checked)" style="width:18px;height:18px;cursor:pointer;accent-color:#3b82f6;"><label for="check-send-this-device" style="cursor:pointer;font-size:0.95rem;color:#93c5fd;font-weight:700;"><i class="fa-solid fa-mobile-screen" style="margin-right:6px;"></i>이 휴대폰에만 보내기 (시험)</label></div><div id="this-device-options" style="display:none;margin-top:10px;padding-left:28px;"><div style="display:flex;align-items:center;gap:8px;"><input type="checkbox" id="check-this-device-delay" checked style="width:16px;height:16px;cursor:pointer;"><label for="check-this-device-delay" style="cursor:pointer;font-size:0.85rem;color:#cbd5e1;">10초 뒤에 보내기 — 그 사이 앱을 끄면 꺼진 상태를 시험할 수 있어요</label></div><div style="font-size:0.75rem;color:#94a3b8;margin-top:6px;line-height:1.5;">지금 이 화면을 연 휴대폰 한 대에만 갑니다. 다른 구독자에게는 가지 않고, 발송 이력에도 남지 않습니다.</div></div></div>' +
         // [임시] 자동 푸시 경로 점검(2026-11-20) — 자동 특보·태풍 푸시가 쓰는 서버 내부 길을 이 휴대폰 한 대로 확인한다. 확인이 끝나면 지워도 된다.
         '<div style="margin-bottom:15px;padding:12px;background:rgba(16,185,129,0.07);border:1px dashed rgba(16,185,129,0.4);border-radius:10px;"><button type="button" id="btn-auto-push-path-check" onclick="window.runAutoPushPathCheck(this)" style="padding:9px 14px;background:rgba(16,185,129,0.15);color:#6ee7b7;border:1px solid rgba(16,185,129,0.45);border-radius:8px;cursor:pointer;font-size:0.88rem;font-weight:700;"><i class="fa-solid fa-route" style="margin-right:6px;"></i>자동 푸시 경로 점검 (임시)</button><div style="font-size:0.75rem;color:#94a3b8;margin-top:6px;line-height:1.5;">자동 특보·태풍 푸시가 쓰는 길이 열려 있는지 봅니다. 특보 길은 <b>이 휴대폰 한 대에만</b> 점검 알림을 보내고, 태풍 길은 보내지 않고 통과 여부만 확인합니다.</div></div>' +
-        // [웹 푸시 관리자 시험 2026-12-06] 관리자가 브라우저로 구독한 시험 기기 목록 — js/push/web_push.js renderAdminPanel 이 채운다(실제 구독자 명단과 다른 명단).
+        // [웹 푸시] 「일반 사용자 웹 구독 받기」 스위치 — js/push/web_push.js renderAdminPanel 이 채운다(여기 있던 시험 기기 목록은 2026-12-14 뺐다).
         '<div id="web-push-test-admin-panel" style="margin-bottom:15px;"></div>' +
         '<div id="zone-selection-area" style="margin-bottom:15px;"><label style="display:block;color:#94a3b8;font-size:0.85rem;margin-bottom:10px;">발송 대상 해역 선택 (Hierarchy)</label><div style="background:rgba(0,0,0,0.3);padding:15px;border-radius:12px;max-height:350px;overflow-y:auto;border:1px solid rgba(255,255,255,0.05);"><div style="margin-bottom:12px;padding-bottom:12px;border-bottom:1px solid rgba(255,255,255,0.1);display:flex;align-items:center;gap:10px;"><input type="checkbox" id="check-all-zones" onchange="window.toggleAllZones(this.checked)" style="width:18px;height:18px;cursor:pointer;"><label for="check-all-zones" style="cursor:pointer;font-size:0.9rem;color:#fff;font-weight:700;">전체 해역 선택</label></div>' + accordionHtml + '</div></div><div style="margin-bottom:15px;"><label style="display:block;color:#94a3b8;font-size:0.85rem;margin-bottom:6px;">알림 제목</label><input type="text" id="custom-push-title" placeholder="예: 🌊 긴급 해양 안전 안내" oninput="window.updateCustomPushPreview()" style="width:100%;padding:12px;background:rgba(0,0,0,0.3);border:1px solid rgba(255,255,255,0.1);border-radius:8px;color:#fff;box-sizing:border-box;outline:none;"></div><div style="margin-bottom:15px;"><label style="display:block;color:#94a3b8;font-size:0.85rem;margin-bottom:6px;">알림 내용</label><textarea id="custom-push-content" placeholder="직접 작성하실 알림 내용을 입력해주세요." oninput="window.updateCustomPushPreview()" style="width:100%;height:100px;padding:12px;background:rgba(0,0,0,0.3);border:1px solid rgba(255,255,255,0.1);border-radius:8px;color:#fff;resize:none;box-sizing:border-box;outline:none;line-height:1.4;"></textarea><div style="text-align:right;font-size:0.75rem;color:#64748b;margin-top:4px;" id="custom-push-char-count">0 / 500자</div></div><div style="background:rgba(0,0,0,0.3);padding:20px;border-radius:16px;margin-bottom:20px;border:1px solid rgba(255,255,255,0.05);"><div style="font-size:0.8rem;color:#94a3b8;margin-bottom:12px;text-transform:uppercase;letter-spacing:1px;font-weight:700;">Smartphone Preview</div><div style="background:#fff;border-radius:20px;padding:16px;box-shadow:0 10px 25px rgba(0,0,0,0.3);position:relative;"><div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;"><div style="width:28px;height:28px;background:#1e293b;border-radius:8px;display:flex;align-items:center;justify-content:center;color:#fff;font-size:0.75rem;">🌊</div><div style="font-weight:800;color:#1e293b;font-size:0.95rem;flex:1;">SEA:GNAL</div><div style="font-size:0.75rem;color:#94a3b8;">지금</div></div><div id="preview-title" style="font-weight:800;margin-bottom:4px;color:#000;font-size:1.05rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">(제목 미리보기)</div><div id="preview-content" style="color:#475569;font-size:1rem;line-height:1.4;white-space:pre-line;display:-webkit-box;-webkit-line-clamp:10;-webkit-box-orient:vertical;overflow:hidden;">(내용 미리보기)</div></div></div><div style="display:flex;justify-content:space-between;align-items:center;"><div style="font-size:0.95rem;color:#cbd5e1;">발송 대상: <span style="font-weight:800;color:#3b82f6;" id="target-zone-count">0</span>개 구역 <span id="target-recipient-count" style="color:#818cf8;font-size:0.85rem;"></span></div><div style="display:flex;gap:12px;"><button onclick="window.switchAlertAdminTab(\'custom\')" style="padding:12px 20px;background:rgba(255,255,255,0.08);border:none;border-radius:10px;color:#cbd5e1;cursor:pointer;font-weight:600;">초기화</button><button onclick="window.confirmCustomPush()" style="padding:12px 28px;background:linear-gradient(135deg,#ef4444,#b91c1c);border:none;border-radius:10px;color:#fff;font-weight:700;cursor:pointer;box-shadow:0 10px 20px rgba(239,68,68,0.3);">푸시 발송하기</button></div></div><div id="custom-push-confirm-overlay" style="display:none;position:absolute;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,0.85);z-index:100;border-radius:16px;backdrop-filter:blur(8px);align-items:center;justify-content:center;padding:20px;"><div style="background:#1e293b;border:1px solid rgba(255,255,255,0.1);border-radius:20px;padding:30px;width:100%;max-width:320px;text-align:center;box-shadow:0 25px 50px -12px rgba(0,0,0,0.5);"><div style="font-size:3rem;margin-bottom:20px;">📢</div><div style="color:#fff;font-size:1.2rem;font-weight:700;margin-bottom:12px;">푸시 발송 최종 확인</div><div style="color:#94a3b8;font-size:0.9rem;line-height:1.6;margin-bottom:25px;">정말 <span id="confirm-target-text" style="color:#3b82f6;font-weight:700;"></span>으로<br>알림을 발송하시겠습니까?</div><div style="display:flex;gap:10px;"><button onclick="document.getElementById(\'custom-push-confirm-overlay\').style.display=\'none\'" style="flex:1;padding:12px;background:rgba(255,255,255,0.05);border:none;border-radius:10px;color:#cbd5e1;cursor:pointer;font-weight:600;">취소</button><button id="final-send-btn" onclick="window.executeCustomPush()" style="flex:1;padding:12px;background:#ef4444;border:none;border-radius:10px;color:#fff;cursor:pointer;font-weight:700;">지금 발송</button></div></div></div></div>';
     if (window.WebPushTest) window.WebPushTest.renderAdminPanel(document.getElementById('web-push-test-admin-panel'));
@@ -866,11 +871,13 @@ window.toggleAdminAccordion = function (id) {
 window.toggleSendThisDevice = function (checked) {
     var opts = document.getElementById('this-device-options');
     if (opts) opts.style.display = checked ? 'block' : 'none';
-    var allSubs = document.getElementById('check-send-all-subscribers');
-    if (allSubs) {
-        if (checked && allSubs.checked) { allSubs.checked = false; window.toggleSendAllSubscribers(false); }
-        allSubs.disabled = !!checked;
-    }
+    // 「전원」 계열 세 칸(구독자 전원·안드로이드에게만·iOS에게만)을 모두 풀고 잠근다
+    Object.keys(SEND_ALL_BOXES).forEach(function (k) {
+        var box = document.getElementById(SEND_ALL_BOXES[k]);
+        if (!box) return;
+        if (checked && box.checked) { box.checked = false; window.toggleSendAllSubscribers(false, k); }
+        box.disabled = !!checked;
+    });
     var zoneArea = document.getElementById('zone-selection-area');
     if (zoneArea) {
         zoneArea.style.opacity = checked ? '0.3' : '1';
@@ -883,6 +890,29 @@ function isThisDeviceMode() {
     var cb = document.getElementById('check-send-this-device');
     return !!(cb && cb.checked);
 }
+
+// 「전원」 계열 세 칸 — 구독자 전원 · 안드로이드에게만 · iOS에게만(2026-12-14). 한 번에 하나만 켜진다.
+//   사용자 원문: 「직접발송에서 구독자 전원에게 발송 외 IOS에게만 그리고 안드로이드에게만 발송하는 기능이 각각 있어야 할 것 같아.」
+var SEND_ALL_BOXES = { all: 'check-send-all-subscribers', android: 'check-send-android-only', ios: 'check-send-ios-only' };
+var SEND_ALL_LABEL = { all: '구독자 전원', android: '안드로이드 구독자 전원', ios: 'iOS 구독자 전원' };
+
+/**
+ * 「전원」 계열 세 칸 가운데 지금 켜진 것.
+ * 예: 「iOS 구독자에게만 발송」 켬 → 'ios' · 셋 다 꺼짐 → ''(해역을 골라 보낸다)
+ * @returns {''|'all'|'android'|'ios'}
+ * [연계] ← confirmCustomPush·executeCustomPush / 'android'·'ios' 는 서버 /api/push-custom 의 platform 으로 실린다(routes/push.js — subscriber_audit.platformOf 로 가른다)
+ */
+function sendAllMode() {
+    for (var k in SEND_ALL_BOXES) {
+        var box = document.getElementById(SEND_ALL_BOXES[k]);
+        if (box && box.checked) return k;
+    }
+    return '';
+}
+
+// 확인 창에 적은 「전원」 계열 대상(''·'all'·'android'·'ios' · null = 확인 창을 거치지 않음).
+//   없으면: 확인 창에는 「iOS 구독자 전원」이라고 적혀 있는데 그 사이 칸이 바뀌어(키보드로는 닿는다) 구독자 전원에게 나갈 수 있다.
+var _customPushConfirmedSendAll = null;
 
 // 확인 창을 띄운 순간의 발송 모드('device' = 이 휴대폰 1대 · 'normal' = 해역/전원 · null = 확인 창을 거치지 않음).
 //   확인 창이 떠 있는 동안 체크칸이 바뀌면(키보드로는 닿는다) 창에는 「이 휴대폰 1대(시험)」이라고 적혀 있는데
@@ -928,31 +958,45 @@ async function executeThisDevicePush(title, content, btn) {
 }
 
 /**
- * "구독자 전원에게 발송" 체크박스 토글 처리
+ * 「구독자 전원」·「안드로이드에게만」·「iOS에게만」 체크칸을 켜고 끌 때.
+ * 예: toggleSendAllSubscribers(true, 'ios') → 다른 두 칸을 끄고, 해역 선택을 잠그고, 받는 사람 수를 iOS 등록 기기 수로 적는다
  *
  * [동작]
- * - 체크 시: 해역 선택 영역 비활성화 + 카운터에 "전원" 표시 + 총 구독자 수 표시
- * - 해제 시: 해역 선택 영역 활성화 + 카운터를 현재 체크된 해역 수로 복원
- *
- * [연계] "구독자 전원에게 발송" 체크박스의 onchange 이벤트로 호출됨
+ * - 켤 때: 세 칸 가운데 방금 켠 것만 남긴다 + 해역 선택 영역 비활성화 + 카운터에 묶음 이름·등록 기기 수 표시
+ * - 끌 때: 해역 선택 영역 활성화 + 카운터를 현재 체크된 해역 수로 복원
+ * @param {boolean} checked
+ * @param {'all'|'android'|'ios'} [which='all'] - 어느 칸인가
+ * [연계] ← 세 체크칸의 onchange · toggleSendThisDevice / 받는 수 = window._subscriberStats(/api/push-subscriber-stats 의 activeSubscribers·totalSubscribers · platforms.<묶음>.active·total)
  */
-window.toggleSendAllSubscribers = function (checked) {
+window.toggleSendAllSubscribers = function (checked, which) {
+    which = which || 'all';
+    if (checked) {
+        Object.keys(SEND_ALL_BOXES).forEach(function (k) {
+            var box = document.getElementById(SEND_ALL_BOXES[k]);
+            if (box && k !== which) box.checked = false;
+        });
+    }
+    var mode = checked ? which : '';
     var zoneArea = document.getElementById('zone-selection-area');
     if (zoneArea) {
-        zoneArea.style.opacity = checked ? '0.3' : '1';
-        zoneArea.style.pointerEvents = checked ? 'none' : 'auto';
+        zoneArea.style.opacity = mode ? '0.3' : '1';
+        zoneArea.style.pointerEvents = mode ? 'none' : 'auto';
     }
     var countEl = document.getElementById('target-zone-count');
     if (countEl) {
-        countEl.textContent = checked ? '전원' : document.querySelectorAll('.zone-checkbox:checked').length;
+        countEl.textContent = mode ? ({ all: '전원', android: '안드로이드 전원', ios: 'iOS 전원' })[mode] : document.querySelectorAll('.zone-checkbox:checked').length;
     }
-    // 구독자 전원 선택 시 총 구독자 수 표시
+    // 받는 수 — 관리자 「구독 현황」 카드와 같은 두 숫자를 함께 적는다: 실제 수신자(알림 켬 · 같은 기기 1명) · 등록 기기(줄) 수.
+    //   등록 수만 적으면 실제와 크게 다를 수 있다(독립 검토 M2 — 운영 2026-12-14: iOS 등록 4대 가운데 알림을 켠 사람은 1명).
+    //   서버는 알림을 끈 줄에는 보내지 않는다(routes/push.js — options.master===false 건너뜀).
     var recipientEl = document.getElementById('target-recipient-count');
     if (recipientEl) {
         var stats = window._subscriberStats;
-        if (checked && stats) {
-            recipientEl.textContent = '(' + stats.totalSubscribers + '명)';
-        } else if (!checked) {
+        if (mode) {
+            var p = !stats ? null : (mode === 'all' ? { total: stats.totalSubscribers, active: stats.activeSubscribers } : (stats.platforms && stats.platforms[mode]));
+            recipientEl.textContent = (!p || p.total == null) ? ''   // 숫자를 모르면 비운다(해역 기준으로 적어 둔 옛 숫자를 남기지 않는다)
+                : (p.active == null ? '(등록 ' + p.total + '대)' : '(실제 수신 약 ' + p.active + '명 · 등록 ' + p.total + '대)');
+        } else {
             window.updateTargetCount(); // 해제 시 선택된 해역 기반으로 재계산
         }
     }
@@ -1014,13 +1058,14 @@ window.confirmCustomPush = function () {
     var content = document.getElementById('custom-push-content').value.trim();
     var checked = document.querySelectorAll('.zone-checkbox:checked');
     var allChecked = document.getElementById('check-all-zones').checked;
-    var sendAllSubs = document.getElementById('check-send-all-subscribers').checked;
+    var sendAll = sendAllMode();           // '' · 'all' · 'android' · 'ios'
     var thisDevice = isThisDeviceMode();   // 시험: 이 휴대폰 한 대에만 — 해역 선택을 보지 않는다
-    if (!thisDevice && !sendAllSubs && checked.length === 0 && !allChecked) { alert('발송 대상 해역을 선택해주세요.'); return; }
+    if (!thisDevice && !sendAll && checked.length === 0 && !allChecked) { alert('발송 대상 해역을 선택해주세요.'); return; }
     if (!title || !content) { alert('제목과 내용을 입력해주세요.'); return; }
     if (thisDevice && !thisDevicePushToken()) { alert('이 기기에는 푸시 주소가 없습니다.\n앱(안드로이드)에서 알림을 허용한 뒤 다시 시도하세요.'); return; }
-    document.getElementById('confirm-target-text').textContent = thisDevice ? '이 휴대폰 1대(시험)' : (sendAllSubs ? '구독자 전원' : (allChecked ? '전체 해역' : (checked.length + '개 해역')));
+    document.getElementById('confirm-target-text').textContent = thisDevice ? '이 휴대폰 1대(시험)' : (sendAll ? SEND_ALL_LABEL[sendAll] : (allChecked ? '전체 해역' : (checked.length + '개 해역')));
     _customPushConfirmedMode = thisDevice ? 'device' : 'normal';   // 확인 창에 적은 대상을 붙잡아 둔다
+    _customPushConfirmedSendAll = sendAll;
     document.getElementById('custom-push-confirm-overlay').style.display = 'flex';
 };
 
@@ -1029,8 +1074,8 @@ window.executeCustomPush = async function () {
     var content = document.getElementById('custom-push-content').value.trim();
     var checked = document.querySelectorAll('.zone-checkbox:checked');
     var allChecked = document.getElementById('check-all-zones').checked;
-    var sendAllSubs = document.getElementById('check-send-all-subscribers').checked;
-    var targetZones = sendAllSubs ? '구독자 전원' : (allChecked ? '전체 해역' : Array.from(checked).map(function(cb) { return cb.value; }).join(', '));
+    var sendAll = sendAllMode();
+    var targetZones = sendAll ? SEND_ALL_LABEL[sendAll] : (allChecked ? '전체 해역' : Array.from(checked).map(function(cb) { return cb.value; }).join(', '));
 
     var btn = document.getElementById('final-send-btn');
     btn.disabled = true;
@@ -1039,10 +1084,11 @@ window.executeCustomPush = async function () {
     // [시험 발송] 이 휴대폰 한 대에만 — 여기서 끝낸다(아래 일반 발송으로 내려가지 않는다).
     //   확인 창에 「이 휴대폰 1대(시험)」이라고 적었거나, 지금 시험 체크칸이 켜져 있으면 시험이다.
     //   일반 발송은 둘 다 아닐 때만 — 확인 창을 거치지 않았거나(null) 그 사이 무엇이 바뀌었으면 보내지 않는다.
-    var confirmedMode = _customPushConfirmedMode;
-    _customPushConfirmedMode = null;
+    var confirmedMode = _customPushConfirmedMode, confirmedSendAll = _customPushConfirmedSendAll;
+    _customPushConfirmedMode = null; _customPushConfirmedSendAll = null;
     if (confirmedMode === 'device' || isThisDeviceMode()) { await executeThisDevicePush(title, content, btn); return; }
-    if (confirmedMode !== 'normal') {
+    // 「전원」 계열 칸이 확인 창에 적은 것과 달라졌어도 보내지 않는다(예: 「iOS 구독자 전원」으로 확인했는데 지금은 「구독자 전원」).
+    if (confirmedMode !== 'normal' || confirmedSendAll !== sendAll) {
         alert('발송 대상을 다시 확인해 주세요. (확인 창을 다시 열어 주세요)');
         btn.disabled = false; btn.innerHTML = '지금 발송';
         document.getElementById('custom-push-confirm-overlay').style.display = 'none';
@@ -1052,7 +1098,8 @@ window.executeCustomPush = async function () {
     try {
         var response = await fetch('/api/push-custom', {
             method: 'POST', headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ title: title, content: content, targetZones: targetZones, sendToAllSubscribers: sendAllSubs })
+            // platform 은 「안드로이드에게만」·「iOS에게만」일 때만 싣는다(undefined 는 JSON 에서 빠진다 — 전원·해역 발송 본문은 종전과 같다)
+            body: JSON.stringify({ title: title, content: content, targetZones: targetZones, sendToAllSubscribers: !!sendAll, platform: (sendAll === 'android' || sendAll === 'ios') ? sendAll : undefined })
         });
         var result = await response.json();
         if (result.success) {

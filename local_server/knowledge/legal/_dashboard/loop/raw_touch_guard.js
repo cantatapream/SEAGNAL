@@ -72,7 +72,7 @@ function main() {
     console.log(`  \`raw/\` 를 고쳤으면 **되돌릴 수 있나** (갈림점 ${r.base.slice(0, 9)} 이후)`);
     console.log(`    고쳐진 원문 파일          ${String(r.changed).padStart(5)}`);
     console.log(`    되돌리기 기록             ${String(r.recs).padStart(5)}건 · 적힌 파일 ${r.covered}`);
-    console.log(`    ❌ 어느 기록에도 없는 것  ${String(r.uncovered.length).padStart(5)}`);
+    console.log(`    ⚠ 어느 기록에도 없는 것  ${String(r.uncovered.length).padStart(5)}`);
     if (process.argv.includes('--list')) {
         r.uncovered.forEach((f) => console.log('     · ' + f.replace(RAW_PREFIX, '')));
     }

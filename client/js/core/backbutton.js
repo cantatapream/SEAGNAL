@@ -33,12 +33,45 @@
     // 팝업 스택 관리자
     // ========================================================================
     var popupStack = [];
+    // 팝업이 뒤로가기 말고 다른 길로 닫힌 마지막 시각(ms) — PopupStack.remove 가 적고 handleBackPress 가 읽는다.
+    var lastClosedElsewhereAt = 0;
+    var JUST_CLOSED_MS = 1500;
 
     /**
      * 팝업을 스택에 등록
      * @param {string} id - 팝업 고유 식별자
      * @param {Function} closeFn - 팝업을 닫는 함수
      */
+    // 웹 모드(History 함정 사용) 여부 — initHistoryTrapBackButton 이 켠다. 앱(Capacitor)에서는 꺼져 있어 아래 동작이 전부 무시된다.
+    var historyTrapMode = false;
+
+    /**
+     * 뒤로가기 동작 기록(최근 60줄)을 폰 저장소 seagnal_back_log 에 남긴다 — 실기기에서 무슨 일이 있었는지 나중에 읽으려는 것.
+     * 예: blog('popstate', 'stack=ocean-bottom-sheet')
+     * @param {string} kind 사건 종류  @param {string} [detail] 부가 내용
+     * [연계] → window.SeagnalBackLog.text() — 화면에서 보는 단추는 지금 없다(관리자 시험 카드의 「뒤로가기 기록」 단추가 보던 것 — 카드는 2026-12-14 뺐다). 기록은 계속 남는다.
+     * [왜] 개인정보 없음(시각·사건·팝업 이름·기록 길이만). 저장이 막혀도 앱 동작에는 영향 없다.
+     */
+    function blog(kind, detail) {
+        try {
+            var arr = JSON.parse(localStorage.getItem('seagnal_back_log') || '[]');
+            var st = history.state && history.state.seagnalTrap ? 'T' : '-';
+            arr.push([new Date().toISOString().slice(11, 23), kind, (detail || '') + ' h=' + history.length + ' ' + st]);
+            if (arr.length > 60) arr = arr.slice(arr.length - 60);
+            localStorage.setItem('seagnal_back_log', JSON.stringify(arr));
+        } catch (e) { /* 기록만 못 남길 뿐 */ }
+    }
+    window.SeagnalBackLog = {
+        /** @returns {string} 사람이 읽는 기록(한 줄에 한 사건, 시각은 UTC) */
+        text: function () {
+            try {
+                var a = JSON.parse(localStorage.getItem('seagnal_back_log') || '[]');
+                return a.length ? a.map(function (r) { return r.join('  '); }).join('\n') : '(기록 없음)';
+            } catch (e) { return '(읽지 못함)'; }
+        },
+        clear: function () { try { localStorage.removeItem('seagnal_back_log'); } catch (e) { /* 무시 */ } }
+    };
+
     window.PopupStack = {
         push: function (id, closeFn) {
             // 중복 등록 방지
@@ -46,12 +79,20 @@
                 if (popupStack[i].id === id) return;
             }
             popupStack.push({ id: id, close: closeFn });
+            // 팝업이 새로 열리면 「한번 더 누르면 종료」 대기를 푼다 — 토스트가 뜬 뒤 2.5초 안에 팝업을 열고 그 팝업이
+            // 뒤로가기 말고 다른 길로 닫혔을 때, 다음 뒤로가기 한 번에 앱이 꺼지지 않게(사용자 2026-12-14 「앱 자체가 꺼지는문제」)
+            lastBackPressTime = 0;
+            if (historyTrapMode) blog('popup-open', id);   // 함정 보강은 누름(pushOnTap)이 맡는다 — 팝업은 대개 누른 직후 열린다
         },
 
         remove: function (id) {
+            var before = popupStack.length;
             popupStack = popupStack.filter(function (item) {
                 return item.id !== id;
             });
+            // 뒤로가기가 아닌 길(바깥 누름·✕)로 닫힌 시각 — handleBackPress 가 「방금 닫힌 팝업」을 알아보는 데 쓴다.
+            // popLast 는 먼저 꺼낸 뒤 닫으므로 여기서 줄지 않는다(뒤로가기로 닫은 것은 세지 않는다).
+            if (popupStack.length < before) lastClosedElsewhereAt = Date.now();
         },
 
         /**
@@ -681,9 +722,21 @@
     function handleBackPress(exitAppFn) {
         // 1. 팝업 스택에 팝업이 있으면 마지막 팝업 닫기
         if (!PopupStack.isEmpty()) {
+            blog('close-popup', PopupStack.list().slice(-1)[0]);
             PopupStack.popLast();
             return;
         }
+        // 1-1. 방금(1.5초 안) 다른 길로 닫힌 팝업이 있으면, 이번 뒤로가기는 그 팝업을 닫으려던 것으로 보고 여기서 끝낸다.
+        // [왜] 사용자 2026-12-14 안드로이드 영상 「나가지는 문제가 있는데 ?」 — 뒤로가기를 화면 가장자리 밀기로 하면
+        //  손가락이 닿는 순간 「팝업 바깥을 누름」으로 먼저 처리돼 팝업이 닫히고(예: 특보 현황 팝업 ocean_warn_active5.js
+        //  _bindOutsideClose 의 pointerdown), 손을 뗄 때 오는 뒤로가기는 닫을 팝업이 없어 종료 안내·종료로 넘어갔다.
+        //  영상에서 뒤로 한 번에 팝업 닫힘과 「한번 더 누르면 종료됩니다」가 같이 나왔고, 다음 팝업에서 뒤로 한 번에 앱이 꺼졌다.
+        if (Date.now() - lastClosedElsewhereAt < JUST_CLOSED_MS) {
+            lastClosedElsewhereAt = 0;   // 한 번만 삼킨다 — 이어지는 뒤로가기는 평소대로
+            blog('just-closed');
+            return;
+        }
+        blog('no-popup');
 
         // 2. 팝업이 없으면 종료 로직
         var now = Date.now();
@@ -778,10 +831,29 @@
     // ========================================================================
     var HISTORY_TRAP_STATE = { seagnalTrap: true };
 
-    function pushHistoryTrap() {
+    // 지금 맨 위 함정이 '사용자가 누른 뒤에' 쌓인 것인가 — 아니면 다음 누름 때 그 위에 한 번 더 쌓는다(pushOnTap).
+    var trapByGesture = false;
+
+    /**
+     * 함정 기록을 쌓는다. 예: pushHistoryTrap() → 이미 함정 위면 아무것도 안 함 · pushHistoryTrap(true) → 함정 위에 한 번 더
+     * @param {boolean} [force] - 지금 상태가 함정이어도 쌓는다(누름 직후 전용)
+     * [연계] ← initHistoryTrapBackButton(첫 화면 뒤 · popstate 뒤) / pushOnTap(force)
+     */
+    function pushHistoryTrap(force) {
         // 현재 상태가 이미 트랩이면 중복 push 방지
-        if (history.state && history.state.seagnalTrap) return;
+        if (!force && history.state && history.state.seagnalTrap) return;
         history.pushState(HISTORY_TRAP_STATE, '');
+        blog(force ? 'trap-push-tap' : 'trap-push');
+    }
+
+    /**
+     * 아이폰·아이패드인가. 예: isAppleTouch() → 아이폰 true · 안드로이드 크롬 false · 맥 사파리 false
+     * @returns {boolean}
+     * [연계] ← initHistoryTrapBackButton 의 popstate — 종료 안내를 띄울지 정한다
+     */
+    function isAppleTouch() {
+        var u = navigator.userAgent || '';
+        return /iPhone|iPad|iPod/i.test(u) || (/Macintosh/i.test(u) && Number(navigator.maxTouchPoints) > 1);
     }
 
     /**
@@ -790,15 +862,55 @@
      * 이벤트로 가로채는 방식. Capacitor 가 없을 때만 사용.
      */
     function initHistoryTrapBackButton() {
-        // 히스토리 트랩 설치
-        pushHistoryTrap();
+        historyTrapMode = true;
+        blog('init', 'standalone=' + (window.navigator.standalone === true));
+        // 히스토리 트랩 설치 — 첫 화면(#splash-screen)이 사라진 뒤에 쌓는다.
+        // [왜] 아이폰 홈 화면 앱은 왼쪽 가장자리 밀기를 '기록 한 칸 뒤로'로 처리하면서, 돌아갈 기록이 화면에 있던 때의
+        //  '화면 사진'을 먼저(길면 3초) 보여 준다. 첫 화면이 떠 있을 때 트랩을 쌓으면 그 사진이 첫 화면이 돼,
+        //  밀 때마다 첫 화면이 보였다(사용자 2026-12-11 「휴대폰을 왼쪽에서 오른쪽으로 쓸면 동영상처럼 처음화면으로 갔다가 뒤로가진 모습이 나오는데」).
+        // [연계] 첫 화면은 notice/board/promo.js hideSplash 가 DOM 에서 떼어 낸다(splash.remove()).
+        //  점검 화면처럼 첫 화면을 떼지 않는 경우에는 트랩을 쌓지 않는다 — 그때 뒤로가기는 그냥 페이지를 나간다(닫을 팝업이 없는 화면).
+        var splash = document.getElementById('splash-screen');
+        if (!splash || !splash.parentNode || !window.MutationObserver) {
+            pushHistoryTrap();
+        } else {
+            new MutationObserver(function (list, obs) {
+                if (document.getElementById('splash-screen')) return;
+                obs.disconnect();
+                pushHistoryTrap();
+            }).observe(splash.parentNode, { childList: true });
+        }
+
+        // 사용자가 화면을 누를 때, 맨 위 함정이 '누른 뒤에 쌓은 것'이 아니면 그 위에 한 번 더 쌓는다(누름마다가 아니라 필요할 때 한 번).
+        // [왜] 사용자 2026-12-11 「스와이프했을 때 … 바텀시트가 다시 내려간다던가 … 그게 안되고 인덱스페이지로 가지네」.
+        //  브라우저는 '사용자가 누르지 않았는데 코드가 쌓은 기록'을 뒤로가기에서 건너뛰는 경우가 있다(크롬의 알려진 동작 · 아이폰 사파리는 미확인).
+        //  건너뛰면 함정이 없는 것과 같아 팝업을 못 닫고 쪽을 나간다. 첫 화면 뒤·뒤로가기 뒤에 쌓는 함정은 전부 '누름 없이' 쌓인 것이라,
+        //  상태만 보고 「이미 있다」고 넘기면 아무 효과가 없었다(독립 검토 2026-12-12 — 그래서 force 로 한 번 더 쌓는다).
+        //  기록이 끝없이 늘지 않는다: 뒤로 한 번에 하나가 빠지고, 다음 누름에 하나가 다시 쌓인다.
+        function pushOnTap() {
+            if (trapByGesture) return;
+            var splashNow = document.getElementById('splash-screen');
+            if (splashNow && splashNow.parentNode) return; // 첫 화면이 아직 떠 있으면 쌓지 않는다(위 이유)
+            trapByGesture = true;
+            pushHistoryTrap(true);
+        }
+        window.addEventListener('pointerup', pushOnTap, true);
+        window.addEventListener('click', pushOnTap, true);
 
         window.addEventListener('popstate', function (e) {
             // 트랩 상태가 pop 되었으면 → 뒤로가기 발생
             // 즉시 트랩을 다시 설치하여 다음 뒤로가기도 잡을 수 있도록
+            blog('popstate', 'stack=[' + PopupStack.list().join(',') + ']');
+            trapByGesture = false;   // 여기서 다시 쌓는 함정은 '누름 없이' 쌓인다 — 다음 누름 때 보강한다
             pushHistoryTrap();
 
+            // 아이폰·아이패드에서는 닫을 팝업이 없으면 아무것도 하지 않는다 — 「한번 더 누르면 종료됩니다」는 안드로이드 뒤로가기 단추용 안내다.
+            // [왜] 사용자 2026-12-14 「한번더 누르면 뒤로가기가 나오는건 안드로이드에서만 나와야 하는데」. 아이폰에는 뒤로가기 단추가 없고,
+            //  밀어서 뒤로는 팝업을 닫는 데만 쓴다. 홈 화면 앱은 뒤로 나갈 곳도 없다. (아이패드 사파리는 자기를 맥이라고 알린다 — 맥 글자 + 터치)
+            if (PopupStack.isEmpty() && isAppleTouch()) { blog('no-popup-ios'); return; }
+
             handleBackPress(function () {
+                blog('exit-back');
                 // TWA에서는 App.exitApp()이 없으므로
                 // 히스토리 트랩을 제거하고 실제 뒤로가기를 허용하여 앱 종료
                 history.back();
@@ -839,7 +951,18 @@
         // Capacitor 네이티브 환경이면 Capacitor 방식, 아니면 History API 트랩 방식
         var isCapacitor = initCapacitorBackButton();
         if (!isCapacitor) {
-            initHistoryTrapBackButton();
+            // 아이폰 홈 화면 앱(navigator.standalone)은 '뒤로 갈 기록'을 아예 만들지 않는다 — 팝업은 ✕·바깥 누름으로 닫는다.
+            // [왜] 아이폰은 뒤로 갈 기록이 있는 동안, 그리고 가장자리를 밀어 그 기록으로 돌아온 뒤에 지도가 버벅였다.
+            //  사용자 2026-12-14 「처음에는 크게 문제가 없는데 클릭한 이후부터 버벅인과 잔상 현상이 나타나고 있어」
+            //  「누른 이후에 버벗서리면서 느려지고 스와이프로 끈경우 느려지는데 x를 눌러서 끄면 정상이야. 그 다음 다른 해역 눌렀을때 버벅이기 시작해」
+            //  (받아쓰기 그대로). 같은 날 앞서 넣은 두 방식 — 늘 한 칸 깔기(함정) · 팝업이 열린 동안만 한 칸 — 모두 이 증상이 났다.
+            //  지도를 그리는 시간은 누르기 전·후가 같았다(운영 화면을 아이폰처럼 흉내 낸 크로미움, 한 장 9~12ms). 누르면 생기는 것은
+            //  빨간 핀·팝업·기록 한 칸인데, 핀은 ✕로 닫은 뒤에도 남고 팝업은 밀어서 닫아도 없어진다 — 사용자 관찰과 맞는 것은 기록뿐이다.
+            //  아이폰 안에서 기록이 왜 지도를 느리게 하는지는 확인하지 못했다(기기에서 잴 수단이 없다) — 기록을 쓰지 않는 것으로 피한다.
+            // [잃는 것] 아이폰 홈 화면 앱에서 가장자리를 밀어 팝업을 닫는 동작. 아이폰에는 뒤로 단추가 없어 종료 안내도 원래 띄우지 않는다.
+            // 사파리 탭·다른 브라우저는 종전 함정 방식 그대로(여기는 사용자가 겪은 화면이 아니라 손대지 않았다).
+            if (window.navigator.standalone === true) blog('init', 'standalone=true no-history');
+            else initHistoryTrapBackButton();
         }
 
         console.log('[BackButton] 팝업 스택 관리자 초기화 완료');

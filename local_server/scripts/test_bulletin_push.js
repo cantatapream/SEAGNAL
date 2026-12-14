@@ -6,7 +6,6 @@
  * 시각은 고정값만 쓴다(Date.now 를 고정 — 푸시 문구가 「29일」의 달을 오늘 날짜로 정하기 때문).
  */
 'use strict';
-require('../config/zone_split')._forceForTest(true);
 const P = require('../services/bulletin_push'), PH = require('../services/push_helpers'), BC = require('../services/bulletin_compare');
 
 let pass = 0, fail = 0;

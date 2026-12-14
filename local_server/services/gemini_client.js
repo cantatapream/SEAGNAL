@@ -161,7 +161,7 @@ function markRateLimited(index, errorMsg) {
 function notifyAdmin(title, body) {
     try {
         const { sendAdminPush } = require('./admin_push');
-        sendAdminPush(title, body).catch(err => console.error('[Gemini] 관리자 푸시 오류:', err.message));
+        sendAdminPush(title, body, { adminScreen: 'alert.error-list' }).catch(err => console.error('[Gemini] 관리자 푸시 오류:', err.message));
     } catch (e) { /* 무시 */ }
 }
 

@@ -39,6 +39,8 @@ const DEAD_CODES = new Set([
 ]);
 const RECENT_MS = 30 * 24 * 60 * 60 * 1000;   // "최근 30일 접속" 기준
 const BATCH_SIZE = 100;                        // 발송 경로와 같은 묶음 크기
+const MAX_ENDPOINT = 2048;                     // 웹 구독 주소 길이 한도 — 없으면: 로그인 없는 창구(/api/subscribe)로 끝없이 긴 글자를 명단 파일에 써넣을 수 있다
+const MAX_KEY = 512;                           // 웹 구독 열쇠 길이 한도 — 까닭은 위와 같다
 
 let _running = false;   // 점검이 겹쳐 돌지 않게 (관리자 버튼 + 자동 점검)
 
@@ -82,11 +84,24 @@ function readSubs() {
 }
 
 /**
+ * 이 줄은 어느 묶음인가.
+ * 예: platformOf({type:'fcm',…}) → 'android'   ·   platformOf({type:'web', platform:'ios-pwa',…}) → 'ios'   ·   그 밖의 웹 줄 → 'other'
+ * @param {object} s - 구독 한 줄  @returns {'android'|'ios'|'other'}
+ * [연계] ← countSubscribers.  설치 앱은 안드로이드뿐이라 type:'fcm' = ANDROID 다. iOS = 아이폰·아이패드에서 홈 화면에 추가한 아이콘으로 구독한 줄
+ *   (/api/subscribe 가 platform:'ios-pwa' 로 적는다). PC 브라우저 구독은 아직 받지 않는다(사용자: 「PC 브라우저 구독은 추후 계획」) — 표시 없는 웹 줄은 어느 쪽에도 안 넣는다.
+ */
+function platformOf(s) {
+    if (s.type === 'fcm') return 'android';
+    return s.platform === 'ios-pwa' ? 'ios' : 'other';
+}
+
+/**
  * 구독자 수를 센다.
  * 예: 줄 3개(같은 기기 2줄 모두 켬 + 다른 기기 1줄 끔) → { total:3, active:1, masterOff:1, recent30:1 }
  * @param {object[]} subs - 명단
  * @param {number} [now] - 기준 시각(ms)
- * @returns {{total:number,fcm:number,web:number,active:number,masterOff:number,osBlocked:number,recent30:number}}
+ * @returns {{total:number,fcm:number,web:number,active:number,masterOff:number,osBlocked:number,recent30:number,
+ *            byPlatform:{android:object, ios:object}}}  byPlatform.* = 그 묶음만의 {total,active,masterOff,osBlocked,recent30}(2026-12-12 — 관리자 「구독 현황」이 나눠 보인다)
  *   total=등록 기기(줄) 수 · active=실제 수신자(앱에서 켬 + 폰 권한 꺼짐 보고 없음, 같은 deviceId 는 1명) ·
  *   masterOff=앱에서 알림 끈 줄 수 · osBlocked=앱에서는 켰지만 폰 권한이 꺼졌다고 알려 온 줄 수 ·
  *   recent30=실제 수신자 중 최근 30일 안에 앱을 연 사람
@@ -94,19 +109,30 @@ function readSubs() {
  */
 function countSubscribers(subs, now) {
     const t = now || Date.now();
-    let fcm = 0, web = 0, masterOff = 0, osBlocked = 0;
-    const devices = new Map();   // 기기 → 최근 30일 안에 갱신된 줄이 있는가
+    let fcm = 0, web = 0;
+    // 한 묶음(전체·android·ios)을 세는 그릇. devices = 기기 → 최근 30일 안에 갱신된 줄이 있는가
+    const mk = function () { return { total: 0, masterOff: 0, osBlocked: 0, devices: new Map() }; };
+    const all = mk(), plat = { android: mk(), ios: mk() };
     subs.forEach(function (s) {
         if (s.type === 'fcm') fcm++; else web++;
-        if (!isOn(s)) { masterOff++; return; }
-        if (isOsBlocked(s)) { osBlocked++; return; }
         const key = s.deviceId ? 'd:' + s.deviceId : 'i:' + subId(s);
         const recent = !!s.updatedAt && (t - s.updatedAt) <= RECENT_MS;
-        devices.set(key, devices.get(key) || recent);
+        [all, plat[platformOf(s)]].forEach(function (b) {
+            if (!b) return;   // 'other'(표시 없는 웹 줄)는 전체에만 든다
+            b.total++;
+            if (!isOn(s)) { b.masterOff++; return; }
+            if (isOsBlocked(s)) { b.osBlocked++; return; }
+            b.devices.set(key, b.devices.get(key) || recent);
+        });
     });
-    let recent30 = 0;
-    devices.forEach(function (r) { if (r) recent30++; });
-    return { total: subs.length, fcm: fcm, web: web, active: devices.size, masterOff: masterOff, osBlocked: osBlocked, recent30: recent30 };
+    const fin = function (b) {
+        let recent30 = 0;
+        b.devices.forEach(function (r) { if (r) recent30++; });
+        return { total: b.total, active: b.devices.size, masterOff: b.masterOff, osBlocked: b.osBlocked, recent30: recent30 };
+    };
+    const a = fin(all);
+    return { total: subs.length, fcm: fcm, web: web, active: a.active, masterOff: a.masterOff, osBlocked: a.osBlocked, recent30: a.recent30,
+        byPlatform: { android: fin(plat.android), ios: fin(plat.ios) } };
 }
 
 /**
@@ -183,6 +209,101 @@ function removeDead(deadIds, opts) {
     writeFileAtomic(FILES.SUBSCRIPTIONS, JSON.stringify(kept, null, 2));
     recordSubscriberEvent(o.backlog ? 'backlog' : 'expired', out.expired);
     return out;
+}
+
+/**
+ * 브라우저가 준 구독 정보를 확인한다.
+ * 예: validateSubscription({endpoint:'https://fcm.googleapis.com/fcm/send/abc', keys:{p256dh:'B…', auth:'x…'}}) → {ok:true, subscription:{…}}
+ *     validateSubscription({endpoint:'http://내부주소'}) → {ok:false, error:'…'}
+ * @param {object} sub - PushSubscription.toJSON() 꼴
+ * @returns {{ok:boolean, error?:string, subscription?:{endpoint:string, keys:{p256dh:string, auth:string}}}}
+ * [연계] ← checkSubscribeBody — 서버가 이 주소로 요청을 보내게 되므로 https 주소와 열쇠 둘이 다 있을 때만 받는다
+ *   (2026-12-14 까지 services/web_push_test.js 에 있었다 — 관리자 시험 명단을 빼면서 쓰는 곳인 여기로 옮겼다. 내용은 그대로)
+ */
+function validateSubscription(sub) {
+    const s = sub || {};
+    const endpoint = typeof s.endpoint === 'string' ? s.endpoint.trim() : '';
+    if (!endpoint) return { ok: false, error: '구독 주소(endpoint)가 없습니다.' };
+    if (endpoint.length > MAX_ENDPOINT) return { ok: false, error: '구독 주소(endpoint)가 너무 깁니다.' };
+    let u;
+    try { u = new URL(endpoint); } catch (_) { return { ok: false, error: '구독 주소(endpoint)가 주소 꼴이 아닙니다.' }; }
+    if (u.protocol !== 'https:') return { ok: false, error: '구독 주소(endpoint)는 https 여야 합니다.' };
+    const k = s.keys || {};
+    const p256dh = typeof k.p256dh === 'string' ? k.p256dh : '';
+    const auth = typeof k.auth === 'string' ? k.auth : '';
+    if (!p256dh || !auth) return { ok: false, error: '구독 열쇠(keys.p256dh·keys.auth)가 없습니다.' };
+    if (p256dh.length > MAX_KEY || auth.length > MAX_KEY) return { ok: false, error: '구독 열쇠가 너무 깁니다.' };
+    return { ok: true, subscription: { endpoint, keys: { p256dh, auth } } };
+}
+
+/**
+ * 구독 요청(POST /api/subscribe 의 몸통)을 받기 전에 확인한다.
+ * 예: checkSubscribeBody({token:'abc'}) → {ok:true, type:'fcm'}
+ *     checkSubscribeBody({subscription:{endpoint:'https://…', keys:{p256dh:'…', auth:'…'}}}) → {ok:true, type:'web', subscription:{endpoint, keys}}
+ *     checkSubscribeBody({token:'abc', subscription:{…}}) → {ok:false, error:'…'}
+ * @param {object} body - 요청 몸통
+ * @returns {{ok:boolean, error?:string, type?:'fcm'|'web', subscription?:{endpoint:string, keys:{p256dh:string, auth:string}}}}
+ * [연계] ← routes/push.js POST /api/subscribe · 웹 구독 검사는 바로 위 validateSubscription 이 한다.
+ *   왜: 이 창구는 로그인 없이 열려 있고, 서버는 저장된 주소로 요청을 보낸다. 검사 없이 받으면 ①서버가 엉뚱한 주소로 요청을 보내게 되고
+ *       ②열쇠 없는 줄은 보낼 수도 지울 수도 없이 영영 남고 ③토큰과 구독이 함께 오면 한 줄에 둘이 섞여 중복 확인이 어긋난다.
+ */
+function checkSubscribeBody(body) {
+    const b = body || {};
+    const hasToken = !!b.token;
+    // 「웹 구독이 함께 왔다」는 주소(endpoint)가 실제로 들어 있을 때만이다 — 옛 앱이 token 옆에 빈 subscription({})을 붙여 보냈을 수 있어
+    //   그것까지 거절하면 멀쩡한 앱 구독이 끊긴다(종전에도 endpoint 가 없으면 앱 구독으로 받았다 · 독립 검토 2026-12-12).
+    const hasSub = !!(b.subscription && b.subscription.endpoint);
+    if (hasToken && hasSub) return { ok: false, error: '유효하지 않은 구독 정보 (token 과 subscription 을 함께 보낼 수 없습니다)' };
+    if (hasToken) {
+        // 글자가 아닌 토큰(객체·배열·숫자)은 보낼 수도 없고, 죽은 등록표 정리(removeDead 의 Set 비교)에도 안 걸려 영영 남는다.
+        if (typeof b.token !== 'string') return { ok: false, error: '유효하지 않은 구독 정보 (token 은 글자여야 합니다)' };
+        return { ok: true, type: 'fcm' };
+    }
+    if (!b.subscription) return { ok: false, error: '유효하지 않은 구독 정보 (WebPush or FCM required)' };
+    const v = validateSubscription(b.subscription);
+    if (!v.ok) return { ok: false, error: v.error };
+    return { ok: true, type: 'web', subscription: v.subscription };
+}
+
+/**
+ * 웹 구독 주소가 애플 푸시 서버의 것인지 본다.
+ * 예: isApplePushEndpoint('https://web.push.apple.com/abc') → true
+ *     isApplePushEndpoint('https://fcm.googleapis.com/fcm/send/abc') → false   · 'https://push.apple.com.evil.example/x' → false
+ * @param {string} endpoint - 브라우저가 준 웹 구독 주소
+ * @returns {boolean} 'https://' + (마디.)*push.apple.com + '/' 로 시작하고(포트·계정·이상한 글자 없음) 빈칸·제어문자가 없을 때만 true
+ * [연계] ← routes/push.js POST /api/subscribe 의 웹 구독 문지기(코드 host_not_allowed)
+ *   왜: 일반 웹 구독은 아이폰·아이패드 홈 화면 앱만 받기로 했는데(사용자 결정 2026-12-11), 요청에 적힌 platform:'ios-pwa' 는
+ *       보내는 쪽이 마음대로 적을 수 있다. 주소는 브라우저 회사의 푸시 서버가 정하므로 그것으로 한 번 더 가른다.
+ *       근거: 애플 문서 「allow access for https://*.push.apple.com」 + 실제 아이폰 구독 두 줄의 호스트가 web.push.apple.com(2026-12-12 관리자 화면).
+ *   없으면 뭐가 잘못되나: 누구나 platform 만 적어 아무 서버 주소나 실제 명단에 넣을 수 있고, 특보 때마다 우리 서버가 그 주소로 요청을 보내게 된다.
+ */
+function isApplePushEndpoint(endpoint) {
+    if (typeof endpoint !== 'string') return false;
+    // 주소 해석기(new URL)에 맡기지 않고 글자 모양 그대로 본다 — 발송 도구(web-push)는 옛 해석기(url.parse)로 다시 읽는데,
+    //   둘이 같은 글자에서 다른 호스트를 뽑는 경우가 있다(예: 'https://evil.example"x.push.apple.com/x' → 한쪽은 애플, 한쪽은 evil.example ·
+    //   독립 검토 2026-12-12 가 실제 접속까지 재현). 호스트는 영문·숫자·하이픈 마디만, 바로 뒤가 '/', 나머지는 빈칸 없는 보통 글자만.
+    return /^https:\/\/(?:[a-z0-9-]+\.)*push\.apple\.com\/[\x21-\x7e]*$/i.test(endpoint);
+}
+
+/**
+ * 웹 구독 한 줄을 명단에서 지운다(브라우저 쪽 [구독 해지]).
+ * 예: removeWebSub('https://web.push.apple.com/abc') → {removed:1}   · 없는 주소·앱 토큰 → {removed:0}
+ * @param {string} endpoint - 지울 웹 구독 주소
+ * @returns {{removed:number}} 지운 줄 수
+ * [연계] ← routes/push.js POST /api/unsubscribe
+ *   왜: 앱 줄(type:'fcm')은 건드리지 않는다 — 앱 줄에는 subscription 이 없고, 이 창구로 앱 토큰을 지울 수 있어서도 안 된다.
+ *       해지 사건은 removeDead 와 같은 기준(「실제 수신자 수」가 줄어든 만큼)으로 센다 — 이미 끈 줄·같은 기기의 다른 줄이 남은 경우는 0건.
+ */
+function removeWebSub(endpoint) {
+    if (!endpoint || typeof endpoint !== 'string') return { removed: 0 };
+    const all = readSubs();
+    // 앱 줄만 빼고 본다(subId·countSubscribers 와 같은 기준 — type 이 안 적힌 옛 웹 줄도 지워져야 한다).
+    const kept = all.filter(function (s) { return !(s.type !== 'fcm' && subId(s) === endpoint); });
+    const removed = all.length - kept.length;
+    if (removed === 0) return { removed: 0 };
+    writeFileAtomic(FILES.SUBSCRIPTIONS, JSON.stringify(kept, null, 2));
+    recordSubscriberEvent('unsubscribe', countSubscribers(all).active - countSubscribers(kept).active);
+    return { removed: removed };
 }
 
 /** 마지막 점검 기록을 읽는다.
@@ -267,4 +388,4 @@ async function runAudit(opts) {
     return result;
 }
 
-module.exports = { subId, isOn, isOsBlocked, isReceiving, readSubs, countSubscribers, subscribeEventType, recordSubscriberEvent, removeDead, getStatus, runAudit, DEAD_CODES };
+module.exports = { subId, platformOf, isOn, isOsBlocked, isReceiving, readSubs, countSubscribers, subscribeEventType, recordSubscriberEvent, removeDead, validateSubscription, checkSubscribeBody, isApplePushEndpoint, removeWebSub, getStatus, runAudit, DEAD_CODES };

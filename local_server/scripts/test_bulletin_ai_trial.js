@@ -7,7 +7,6 @@
  * 실제 ChatGPT 는 부르지 않는다(가짜 ai 를 끼운다). 시각 의존 없음.
  */
 'use strict';
-require('../config/zone_split')._forceForTest(false);   // 2026-11-26 구역 분할 전 기준으로 고정 — 이 검사는 옛 이름(제주도남쪽바깥먼바다)을 쓴다. 전환 뒤 동작은 test_zone_split 이 본다(시각 의존 금지)
 const fs = require('fs'), os = require('os'), path = require('path'), vm = require('vm');
 const T = require('../services/bulletin_ai_trial');
 
@@ -60,9 +59,7 @@ console.log('B. 해역 펼치기(규칙 — AI 는 안 펼친다)');
         JSON.stringify(z('서해남부안쪽먼바다', { office: '수도권청' }).sort()) === JSON.stringify(['서해남부남쪽안쪽먼바다', '서해남부북쪽안쪽먼바다'])
         && JSON.stringify(z('제주도안쪽먼바다', { office: '제주청' }).sort()) === JSON.stringify(['제주도남동쪽안쪽먼바다', '제주도남서쪽안쪽먼바다']), z('서해남부안쪽먼바다', { office: '수도권청' }));
     {   // 사용자 확정 2026-12-06 「1번에 가」 — 「제주도남쪽먼바다」는 세 곳(특보현황·격상 읽기·AI 판독)이 모두 제주 먼바다 전부로 읽는다. 종전에 이 길은 바깥 쪽만으로 읽었다.
-        const ZS = require('../config/zone_split'); ZS._forceForTest(true);
-        try { ok('「제주도남쪽먼바다」 = 제주 먼바다 네 곳(종전: 바깥 두 곳)', JSON.stringify(z('제주도남쪽먼바다', { office: '제주청' }).sort()) === JSON.stringify(['제주도남동쪽바깥먼바다', '제주도남동쪽안쪽먼바다', '제주도남서쪽바깥먼바다', '제주도남서쪽안쪽먼바다']), z('제주도남쪽먼바다', { office: '제주청' })); }
-        finally { ZS._forceForTest(false); }
+        ok('「제주도남쪽먼바다」 = 제주 먼바다 네 곳(종전: 바깥 두 곳)', JSON.stringify(z('제주도남쪽먼바다', { office: '제주청' }).sort()) === JSON.stringify(['제주도남동쪽바깥먼바다', '제주도남동쪽안쪽먼바다', '제주도남서쪽바깥먼바다', '제주도남서쪽안쪽먼바다']), z('제주도남쪽먼바다', { office: '제주청' }));
     }
     ok('별칭(사용자 확정): 제주도남쪽안쪽먼바다 = 남서쪽+남동쪽안쪽 · 서해남부중부앞바다 중 앞평수구역 = 전남중부서해앞바다', JSON.stringify(z('제주도남쪽안쪽먼바다', { office: '제주청' }).sort()) === JSON.stringify(['제주도남동쪽안쪽먼바다', '제주도남서쪽안쪽먼바다'])
         && JSON.stringify(z('서해남부중부앞바다 중 앞평수구역', { office: '광주청' })) === JSON.stringify(['전남중부서해앞바다']));
@@ -77,7 +74,7 @@ console.log('B. 해역 펼치기(규칙 — AI 는 안 펼친다)');
         && JSON.stringify(z('강원중.북부앞바다', { office: '강원청' })) === JSON.stringify(['강원중부앞바다', '강원북부앞바다']) && JSON.stringify(z('인천.경기앞바다', { office: '수도권청' }).sort()) === JSON.stringify(['인천·경기남부앞바다', '인천·경기북부앞바다']));
     ok('④ 부모 없이 자식 이름만 — 관할 안에서 하나일 때만(「남동연안바다」 제주 = 동부앞바다)', JSON.stringify(z('남동연안바다', { office: '제주청' })) === JSON.stringify(['제주도동부앞바다']) && z('연안바다', { office: '제주청' }) === null);
     ok('④ 둘 이상이면 본문 해역으로 좁히고, 그래도 둘이면 못 읽음(「동부평수구역」 부산)', z('동부평수구역', { office: '부산청' }) === null && JSON.stringify(z('동부평수구역', { office: '부산청', bodyZones: ['부산앞바다'] })) === JSON.stringify(['부산앞바다']));
-    ok('④ 별칭 「제주도바깥먼바다」 = 제주도남쪽바깥먼바다', JSON.stringify(z('제주도바깥먼바다', { office: '제주청' })) === JSON.stringify(['제주도남쪽바깥먼바다']));
+    ok('④ 별칭 「제주도바깥먼바다」 = 제주도남서쪽·남동쪽바깥먼바다 두 곳', JSON.stringify(z('제주도바깥먼바다', { office: '제주청' }).sort()) === JSON.stringify(['제주도남동쪽바깥먼바다', '제주도남서쪽바깥먼바다']), z('제주도바깥먼바다', { office: '제주청' }));
     ok('새 종류 「해제예고변경」(앞당김·바꿈)이 지시문에 있음', T.KINDS.includes('해제예고변경') && /해제예고변경=해제 예고 시각을 앞당기거나 바꿈/.test(T.buildPrompt(ITEM_CANCEL)));
     ok('① 묶음 이름은 그 관서 관할로 좁힘(수도권 「서해중부앞바다」 = 인천·경기만, 대전이면 충남만)', JSON.stringify(z('서해중부앞바다', { office: '수도권청' })) === JSON.stringify(['인천·경기북부앞바다', '인천·경기남부앞바다']) && JSON.stringify(z('서해중부앞바다', { office: '대전청' })) === JSON.stringify(['충남북부앞바다', '충남남부앞바다']));
     ok('③ 「위 구역」 = 이 통보문 본문 해역', JSON.stringify(z('위 구역', { bodyZones: ['제주도서부앞바다'] })) === JSON.stringify(['제주도서부앞바다']));

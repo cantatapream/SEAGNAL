@@ -45,7 +45,7 @@ function check() {
 function main() {
     const r = check();
     if (r.없음) { console.log('  ❌ index.md 가 없다'); return 1; }
-    console.log(`  목차 링크 ${r.링크}개 — 열린다 ${r.링크 - r.죽은링크.length} · ❌안 열린다 ${r.죽은링크.length}`);
+    console.log(`  목차 링크 ${r.링크}개 — 열린다 ${r.링크 - r.죽은링크.length} · ⚠안 열린다 ${r.죽은링크.length}`);
     if (!r.죽은링크.length) { console.log('  ✅ 전부 열린다'); return 0; }
     console.log('  ❌ 눌러서 안 열리는 링크가 있다 — 목차가 제 일을 못 한다(§13 "누가 언제 봐도"):');
     for (const d of r.죽은링크.slice(0, 10)) console.log('     · ' + d);

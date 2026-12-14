@@ -674,7 +674,8 @@ router.post('/api/admin/collect-failures', async (req, res) => {
             // [관리자 푸시] AI 수집 실패 발생 시 등록된 관리자 기기에 알림 발송
             sendAdminPush(
                 '⚠️ AI 수집 실패',
-                `${title || reportId} - ${retriesUsed}회 시도 후 실패`
+                `${title || reportId} - ${retriesUsed}회 시도 후 실패`,
+                { adminScreen: 'alert.error-list.fail' }
             ).catch(err => console.error('[Admin] 수집 실패 푸시 발송 오류:', err.message));
         }
         res.json({ success: true });

@@ -517,7 +517,7 @@ function createDecide({ file = FILE, watch = require('./bulletin_watch'), ai = r
             for (const it of todo) {
                 if (first) { append({ type: 'notified', key: it.key, at: now(), result: '기준선(알리지 않음)' }); continue; }
                 let ok = false, result = '';
-                try { const r = await adminPush('⚠ 통보문 확인 필요', `${it.office} ${it.ho} · ${it.종류} — ${String(it.근거문장 || '').replace(/\s+/g, ' ').slice(0, 80)}`, { url: '/', kind: 'bulletin-decide', key: it.key }); ok = !!(r && r.sent); result = ok ? `보냄 ${r.sent}대` + (r.failed ? ` · 실패 ${r.failed}대` : '') : '등록된 관리자 기기가 없거나 전송 실패'; }
+                try { const r = await adminPush('⚠ 통보문 확인 필요', `${it.office} ${it.ho} · ${it.종류} — ${String(it.근거문장 || '').replace(/\s+/g, ' ').slice(0, 80)}`, { kind: 'bulletin-decide', key: it.key }); ok = !!(r && r.sent); result = ok ? `보냄 ${r.sent}대` + (r.failed ? ` · 실패 ${r.failed}대` : '') : '등록된 관리자 기기가 없거나 전송 실패'; }
                 catch (e) { result = '전송 실패: ' + String((e && e.message) || e).slice(0, 80); console.warn('[관리자 결정] 관리자 푸시 실패:', e && e.message); }
                 //   못 보낸 건은 다음 분에 다시 — NOTIFY_TRIES 번까지. 다 못 보내면 「못 보냄」으로 적어 두고 목록 머리에 수를 보인다(조용히 묻히지 않게)
                 if (ok) { sent++; append({ type: 'notified', key: it.key, at: now(), result }); }

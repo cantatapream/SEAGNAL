@@ -14,7 +14,7 @@
  *  - 서버 API      : 없음 (URL 쿼리 파라미터만 소비)
  *  - 마크업        : index2.html #ocean-map-section, .ocean-overlay-btn[data-layer],
  *                    #ocean-buoy-toggle-btn, #ocean-typhoon-toggle-btn, #ocean-cctv-toggle-btn
- *  - 나를 쓰는 곳  : 없음 (index2 로드 시 URL 파라미터 감지해 자가 실행)
+ *  - 나를 쓰는 곳  : index2 로드 시 URL 파라미터 감지해 자가 실행 · js/push/push_open.js(앱이 켜져 있을 때 알림 누름 → window.SeagnalAssistantDeeplink.run)
  *                    이 주소를 만드는 곳 — 서버 services/typhoon_message.js · routes/push.js(/api/push-typhoon) ·
  *                    안드로이드 locationalert/TyphoonRadiusDecider.java
  * ============================================================================
@@ -45,6 +45,13 @@
   'use strict';
   if (window.__SEAGNAL_PAGE !== 'index2') return;
 
+  /**
+   * 지금 주소(?assistant=…)를 읽어 그 화면을 연다. 페이지가 열릴 때 한 번 돌고,
+   * 앱이 켜져 있을 때 알림을 누르면 js/push/push_open.js 가 주소만 바꾼 뒤 다시 부른다(2026-12-13 — 다시 불러오기 없이).
+   * 예: 주소가 /?assistant=ocean&layer=typhoon 이면 해양지도를 열고 태풍 버튼을 켠다. assistant 가 없으면 아무것도 안 한다.
+   * [연계] ← 아래 자가 실행 · window.SeagnalAssistantDeeplink.run(js/push/push_open.js)
+   */
+  function start() {
   var params;
   try { params = new URLSearchParams(window.location.search); } catch (e) { return; }
   var aMode = params.get('assistant');           // 'ocean' | 'tab' | 'tide'
@@ -178,9 +185,14 @@
       document.getElementById('ocean-map-section') !== null;
   }
 
+  waitFor(appReady, run);
+  }
+
+  window.SeagnalAssistantDeeplink = { run: start };
+
   if (document.readyState === 'complete' || document.readyState === 'interactive') {
-    waitFor(appReady, run);
+    start();
   } else {
-    window.addEventListener('DOMContentLoaded', function () { waitFor(appReady, run); });
+    window.addEventListener('DOMContentLoaded', start);
   }
 })();

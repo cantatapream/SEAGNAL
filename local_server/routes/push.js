@@ -10,8 +10,8 @@
  * - POST /api/subscribe → 알림 구독 추가/갱신 (Web Push + FCM 이중 지원)
  * - POST /api/unsubscribe → 알림 구독 취소
  * - POST /api/push-custom → 커스텀/개인화 푸시 발송 (Broadcast + Personalized) — 관리자 또는 서버 내부만(2026-11-20)
+ *     · platform:'android'|'ios' 가 오면 그 묶음의 구독 줄에만(직접 발송 「안드로이드/iOS 구독자에게만」 2026-12-14 — 시험 test_push_platform_only.js)
  * - POST /api/admin/push-test-device → [관리자] 이 휴대폰 한 대에만 시험 발송(services/push_device_test.js)
- * - /api/admin/web-push-test/* · POST /api/web-push-test/ack → [관리자] 웹 푸시 시험 기기 명단·시험 발송·「받음」 기록(services/web_push_test.js)
  * - GET /api/push-history → 발송 이력 조회
  * - DELETE /api/push-history/:id → 개별 이력 삭제 — 관리자만(2026-11-20)
  * - DELETE /api/push-history → 전체/선택 이력 삭제 — 관리자만(2026-11-20)
@@ -80,7 +80,7 @@ const { getAdmin } = require('../services/firebase_admin_lazy');
 const { DATA_DIR, FILES } = require('../config/server_config');
 const { expandToMinorZones, getMatchedZones, generateMessage, paginateByZoneBlocks } = require('../services/push_helpers');
 
-const SUBS_FILE = path.join(DATA_DIR, 'subscriptions.json');
+const SUBS_FILE = FILES.SUBSCRIPTIONS;   // = DATA_DIR/subscriptions.json (services/subscriber_audit 와 같은 열쇠 — 검사가 임시 폴더로 바꿔 끼울 수 있게)
 const HISTORY_FILE = path.join(DATA_DIR, 'custom_push_history.json');
 // [push_counter] 누적 카운터 — push_history 500 한도 우회.
 const pushCounter = require('../services/push_counter');
@@ -155,6 +155,11 @@ async function _sendFcmPart(admin, msg, ctx) {
     return { ok: false, dead: false, code: lastErr && lastErr.code };
 }
 
+// [웹 발송 시간 제한 2026-12-12] 상대 서버가 이 시간 동안 아무 응답도 안 하면 그 한 건을 실패로 끝낸다.
+//   없으면 뭐가 잘못되나: 응답 없는 구독 주소 한 줄이 Promise.all 묶음을 끝없이 붙잡아 그 뒤 특보 발송 전체가 멈춘다(종전에는 제한이 없었다).
+//   시간 초과는 「죽은 구독」으로 지우지 않는다 — 잠깐 느린 것일 수 있다(아래 재시도 뒤 실패로만 남는다).
+const WEB_PUSH_TIMEOUT_MS = 10000;
+
 /**
  * web-push 조각 1건 발송 (5xx/네트워크 재시도 + 결과 로깅).
  * @returns {Promise<{ok:boolean, dead:boolean, code?:number}>}
@@ -163,7 +168,7 @@ async function _sendWebPushPart(webpush, subscription, pushPayload, ctx) {
     let lastErr = null;
     for (let attempt = 0; attempt <= _SEND_MAX_RETRY; attempt++) {
         try {
-            await webpush.sendNotification(subscription, pushPayload, { TTL: 86400, urgency: 'high' });
+            await webpush.sendNotification(subscription, pushPayload, { TTL: 86400, urgency: 'high', timeout: WEB_PUSH_TIMEOUT_MS });
             console.log(`[Push/web] OK ep=${ctx.tok} tid=${ctx.tid} part=${ctx.part}${attempt ? ` (retry ${attempt})` : ''}`);
             return { ok: true, dead: false };
         } catch (err) {
@@ -213,13 +218,38 @@ router.get('/api/vapid-public-key', (req, res) => {
 
 // 구독 추가/갱신 (Web Push & FCM)
 router.post('/api/subscribe', (req, res) => {
-    const { subscription, token, zones, options, deviceId, osPermission, zoneSchema } = req.body;
+    const { token, zones, options, deviceId, osPermission, zoneSchema } = req.body || {};
 
-    const isWebPush = subscription && subscription.endpoint;
-    const isFcm = !!token;
+    // [받기 전 검사 2026-12-12] 웹 구독은 https 주소 + 열쇠 둘이 있을 때만, 토큰과 함께 온 것은 거절(services/subscriber_audit.checkSubscribeBody).
+    const intake = subscriberAudit.checkSubscribeBody(req.body);
+    if (!intake.ok) return res.status(400).json({ error: intake.error });
+    const isFcm = intake.type === 'fcm';
+    const isWebPush = !isFcm;
+    const subscription = intake.subscription;
 
-    if (!isWebPush && !isFcm) {
-        return res.status(400).json({ error: '유효하지 않은 구독 정보 (WebPush or FCM required)' });
+    // [웹 구독 문지기 2026-12-12] 웹 구독은 아이폰·아이패드 홈 화면 앱(platform:'ios-pwa')에서 온 것만, 그리고 스위치가 켜져 있거나 관리자 열쇠가 있을 때만 받는다.
+    //   안드로이드 브라우저·PC 가 화면을 거치지 않고 직접 보내는 길을 닫기 위해서다(설계 §4.3). 앱(토큰) 구독은 이 문지기와 무관하다.
+    //   없으면 뭐가 잘못되나: 공개 전에 누구나 웹 구독을 만들 수 있고, 시험 때 관리자 기기만 받는다는 약속이 지켜지지 않는다.
+    if (isWebPush) {
+        if (req.body.platform !== 'ios-pwa') {
+            return res.status(400).json({ error: '이 브라우저에서는 구독할 수 없습니다.', code: 'platform_required' });
+        }
+        // [허용 목록 2026-12-12] 주소가 애플 푸시 서버(*.push.apple.com)일 때만 — platform 은 보내는 쪽이 적는 글자라 그것만으로는 못 믿는다.
+        //   관리자 열쇠가 있어도 같다(안드로이드·PC 시험용 별도 명단은 2026-12-14 뺐다). 까닭·근거는 subscriber_audit.isApplePushEndpoint.
+        if (!subscriberAudit.isApplePushEndpoint(subscription.endpoint)) {
+            return res.status(400).json({ error: '이 브라우저에서는 구독할 수 없습니다.', code: 'host_not_allowed' });
+        }
+        if (!webSubscribeGate.isOpen() && !require('../services/admin_auth').verifyToken(req.get('X-Admin-Token') || '')) {
+            // 이미 명단에 있는 주소의 **갱신**(끄기·해역 변경)은 스위치가 꺼져 있어도 받는다 — 새 구독만 막는다.
+            //   없으면 뭐가 잘못되나: 스위치를 끈 뒤 구독자가 「푸시 알림 받기」를 꺼도 서버에 닿지 않아 알림이 계속 간다(독립 검토 2026-12-12 재현).
+            let known = false;
+            try {
+                if (fs.existsSync(SUBS_FILE)) {
+                    known = JSON.parse(fs.readFileSync(SUBS_FILE, 'utf8')).some(s => s && s.type !== 'fcm' && s.subscription && s.subscription.endpoint === subscription.endpoint);
+                }
+            } catch (e) { console.error('[Subscribe] 문지기 — 명단 읽기 실패:', e.message); }
+            if (!known) return res.status(403).json({ error: '웹 알림 구독은 아직 열리지 않았습니다.', code: 'web_subscribe_closed' });
+        }
     }
 
     let subs = [];
@@ -239,6 +269,10 @@ router.post('/api/subscribe', (req, res) => {
             type: isFcm ? 'fcm' : 'web',
             token: isFcm ? token : undefined,
             subscription: isWebPush ? subscription : undefined,
+            // [2026-12-12] 아이폰·아이패드 홈 화면 앱에서 온 웹 구독 표시(관리자 「구독 현황」이 iOS 로 따로 센다 — subscriber_audit.platformOf).
+            //   세는 데만 쓴다(발송·권한 판단에 쓰지 않는다 — 보내는 쪽이 적는 값이라 믿을 근거가 못 된다). label = 'iPhone'·'iPad' 같은 이름표.
+            platform: (isWebPush && req.body.platform === 'ios-pwa') ? 'ios-pwa' : undefined,
+            label: (isWebPush && typeof req.body.label === 'string' && req.body.label.trim()) ? req.body.label.trim().slice(0, 40) : undefined,
             zones: Array.isArray(zones) ? zones : [],
             options: options || { alert: true, release: true },
             deviceId: deviceId || undefined,
@@ -264,24 +298,29 @@ router.post('/api/subscribe', (req, res) => {
     }
 });
 
+// 웹 구독 받기 스위치 — 화면이 이 값을 보고 아이폰·아이패드 홈 화면 앱에 푸시 알림 탭을 보인다(로그인 없이 읽는다 — 값이 비밀이 아니다).
+const webSubscribeGate = require('../services/web_subscribe_gate');
+router.get('/api/web-subscribe-status', (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({ open: webSubscribeGate.isOpen() });
+});
+router.put('/api/admin/web-subscribe', (req, res, next) => require('../services/admin_auth').requireAdminToken(req, res, next), (req, res) => {
+    const open = req.body && req.body.open;
+    if (typeof open !== 'boolean') return res.status(400).json({ error: 'open 은 true/false 여야 합니다.' });
+    webSubscribeGate.setOpen(open);
+    console.log('[Push/web] 웹 구독 받기 스위치 →', open ? '켬' : '끔');
+    res.json({ ok: true, open: webSubscribeGate.isOpen() });
+});
+
 // 구독 취소 (삭제)
 router.post('/api/unsubscribe', (req, res) => {
     const { endpoint } = req.body;
     if (!endpoint) return res.status(400).json({ error: 'Endpoint 누락' });
 
     try {
-        if (fs.existsSync(SUBS_FILE)) {
-            let subs = JSON.parse(fs.readFileSync(SUBS_FILE, 'utf8'));
-            const initialLen = subs.length;
-            subs = subs.filter(s => s.subscription.endpoint !== endpoint);
-
-            // 실제로 삭제된 구독자가 있으면 파일 저장 + 해지 이벤트 기록
-            var removedCount = initialLen - subs.length;
-            if (removedCount > 0) {
-                writeFileAtomic(SUBS_FILE, JSON.stringify(subs, null, 2));
-                recordSubscriberEvent('unsubscribe', removedCount);
-            }
-        }
+        // [2026-12-12] 종전에는 앱 구독 줄(subscription 없음)을 만나면 예외로 500 이었고, 지운 줄 수를 그대로 해지로 셌다.
+        //   → 웹 줄만 보고, 해지는 「실제 수신자」가 줄어든 만큼만 센다(services/subscriber_audit.removeWebSub).
+        subscriberAudit.removeWebSub(endpoint);
         res.json({ success: true });
     } catch (e) {
         res.status(500).json({ error: '취소 실패' });
@@ -294,7 +333,7 @@ router.post('/api/unsubscribe', (req, res) => {
 // ★2026-11-20 관리자 또는 서버 자신(자동 특보·태풍 푸시)만 — services/internal_push_auth.js. 종전에는 누구나 부를 수 있었다.
 const { requireAdminOrInternal } = require('../services/internal_push_auth');
 router.post('/api/push-custom', requireAdminOrInternal, async (req, res) => {
-    const { title, content, targetZones, isManualGroupSend, payload, sendToAllSubscribers, adminToken } = req.body;
+    const { title, content, targetZones, isManualGroupSend, payload, sendToAllSubscribers, adminToken, platform } = req.body;
 
     // 수동 그룹 발송 모드 (개인화 필터링 적용)
     if (isManualGroupSend && payload) {
@@ -307,12 +346,23 @@ router.post('/api/push-custom', requireAdminOrInternal, async (req, res) => {
         }
     }
 
+    // [기기 종류 한정 2026-12-14] 관리자 「직접 발송」의 「안드로이드에게만」·「iOS에게만」 — platform 이 오면 그 묶음의 구독 줄에만 보낸다.
+    //   사용자 원문: 「직접발송에서 구독자 전원에게 발송 외 IOS에게만 그리고 안드로이드에게만 발송하는 기능이 각각 있어야 할 것 같아.」
+    //   모르는 값은 거절한다 — 조용히 무시하면 「iOS에게만」이라고 누른 글이 전원에게 나간다.
+    //   자동 특보(isManualGroupSend)에는 쓰지 않는다(보내는 쪽이 platform 을 싣지 않는다) — 실려 오면 거절한다.
+    if (platform !== undefined && (isManualGroupSend || (platform !== 'android' && platform !== 'ios'))) {
+        return res.status(400).json({ error: "platform 은 'android' 또는 'ios' 여야 하고, 직접 발송에서만 씁니다." });
+    }
+
     try {
         if (!fs.existsSync(SUBS_FILE)) {
             return res.status(404).json({ error: '구독자가 없습니다.' });
         }
 
         let subs = JSON.parse(fs.readFileSync(SUBS_FILE, 'utf8'));
+        // 묶음 가르기는 관리자 「구독 현황」의 ANDROID·iOS 카드와 같은 함수(subscriber_audit.platformOf)를 쓴다 — 화면 숫자와 받는 사람이 어긋나지 않게.
+        //   아래에서 subs 를 좁혀도 만료 구독 정리는 명단 파일을 다시 읽어 지우므로(subscriberAudit.removeDead) 다른 묶음의 구독 줄은 그대로 남는다.
+        if (platform) subs = subs.filter(s => s && subscriberAudit.platformOf(s) === platform);
 
         // 관리자 테스트 모드: adminToken이 있으면 해당 토큰의 구독자로만 한정
         if (adminToken) {
@@ -715,78 +765,10 @@ router.post('/api/admin/push-auto-path-check',
         }
     });
 
-// ============================================================================
-// 웹 푸시 관리자 시험 (2026-12-06, 사용자 「모바일 웹 관리자 권한으로 접속한 자에게만 … 테스트를 위해서」)
-// ============================================================================
-//   관리자가 브라우저로 구독한 **시험 기기 명단**(services/web_push_test.js — 실제 구독자 명단과 다른 파일)을 다룬다.
-//   - GET  /api/admin/web-push-test/devices     명단(+ 이 브라우저 줄 표시) — 화면은 이 응답이 200 일 때만 설정 카드를 보인다(관리자 확인)
-//   - POST /api/admin/web-push-test/register    이 브라우저의 구독을 명단에 넣는다
-//   - POST /api/admin/web-push-test/unregister  명단에서 지운다
-//   - POST /api/admin/web-push-test/send        한 대 또는 시험 명단 전체에 시험 푸시(delaySec 0~60)
-//   - POST /api/web-push-test/ack               브라우저(sw.js)가 「받았다」고 알린다 — 로그인 없이 받는다(추측할 수 없는 번호만 맞춰 본다)
-//   발송 함수는 실제 웹 발송과 같은 _sendWebPushPart 다. 발송 이력·누적 집계에는 남기지 않는다(시험).
-//   이 라우터는 routes/admin.js 보다 먼저 붙으므로 그쪽 일괄 인증을 지나지 않는다 → 여기서 직접 건다(위 push-test-device 와 같다).
-const _webTestAuth = (req, res, next) => require('../services/admin_auth').requireAdminToken(req, res, next);
-
-router.get('/api/admin/web-push-test/devices', _webTestAuth, (req, res) => {
-    res.setHeader('Cache-Control', 'no-store');
-    const thisEndpoint = typeof req.query.endpoint === 'string' ? req.query.endpoint : '';
-    res.json({
-        ok: true,
-        vapidReady: !!getWebPush() && _vapidConfigured,   // 발송 창구(아래 /send)와 같은 조건 — 열쇠가 있어도 꼴이 틀려 설정에 실패했으면 false
-        serverNow: Date.now(),                            // 화면이 「예약 시각이 지났는데 결과가 없다」를 휴대폰 시계가 아니라 서버 시계로 가린다
-        devices: require('../services/web_push_test').list({ thisEndpoint }),
-    });
-});
-
-router.post('/api/admin/web-push-test/register', _webTestAuth, (req, res) => {
-    res.setHeader('Cache-Control', 'no-store');
-    try {
-        const out = require('../services/web_push_test').register(req.body);
-        if (out.ok) console.log(`[WebPushTest] 시험 기기 ${out.already ? '갱신' : '등록'}: ${String(req.body && req.body.label || '').slice(0, 60)}`);
-        return res.status(out.ok ? 200 : 400).json(out);
-    } catch (e) {
-        console.error('[WebPushTest] 등록 오류:', e && e.message);
-        return res.status(500).json({ ok: false, error: e.message });
-    }
-});
-
-router.post('/api/admin/web-push-test/unregister', _webTestAuth, (req, res) => {
-    res.setHeader('Cache-Control', 'no-store');
-    try {
-        return res.json(require('../services/web_push_test').unregister(req.body));
-    } catch (e) {
-        console.error('[WebPushTest] 해지 오류:', e && e.message);
-        return res.status(500).json({ ok: false, error: e.message });
-    }
-});
-
-router.post('/api/admin/web-push-test/send', _webTestAuth, async (req, res) => {
-    res.setHeader('Cache-Control', 'no-store');
-    try {
-        const webTest = require('../services/web_push_test');
-        const b = req.body || {};
-        const delaySec = webTest.parseDelay(b.delaySec);
-        if (delaySec === null) return res.status(400).json({ ok: false, error: `지연(delaySec)은 0~${webTest.MAX_DELAY_SEC} 사이 정수여야 합니다.` });
-        const webpush = getWebPush();
-        if (!webpush || !_vapidConfigured) return res.status(503).json({ ok: false, error: '서버의 웹 푸시 열쇠(VAPID)가 준비되지 않았습니다.' });
-        const out = await webTest.send({ all: b.all === true, id: b.id, endpoint: b.endpoint }, delaySec, {
-            sendWeb: (subscription, payload, ctx) => _sendWebPushPart(webpush, subscription, payload,
-                { tok: _maskTok(subscription.endpoint), tid: ctx.tid, part: ctx.part }),
-        });
-        console.log(`[WebPushTest] 발송 요청 delay=${delaySec}s → ${out.ok ? (out.scheduled ? '예약 ' + out.count + '대' : '결과 ' + JSON.stringify(out.results.map(r => r.ok ? 'ok' : (r.code || 'fail')))) : out.error}`);
-        return res.status(out.ok ? 200 : 404).json(out);
-    } catch (e) {
-        console.error('[WebPushTest] 발송 오류:', e && e.message);
-        return res.status(500).json({ ok: false, error: e.message });
-    }
-});
-
-router.post('/api/web-push-test/ack', (req, res) => {
-    res.setHeader('Cache-Control', 'no-store');
-    try { require('../services/web_push_test').ack(req.body && req.body.ackId); } catch (e) { console.error('[WebPushTest] 받음 기록 오류:', e && e.message); }
-    res.json({ ok: true });   // 번호가 맞았는지는 알려 주지 않는다
-});
+// [2026-12-14] 여기 있던 「웹 푸시 관리자 시험」 창구 다섯(/api/admin/web-push-test/devices|register|unregister|send · /api/web-push-test/ack)과
+//   시험 기기 명단(services/web_push_test.js)은 뺐다 — 사용자 원문: 「카드 자체를 없애자고 했었잖아 ? 제대로 로직이 짜져서 더이상 오류가
+//   발생하지 않는다면 더이상 필요없는 카드 아니니 ?」. 아이폰·아이패드 웹 푸시는 위 /api/subscribe(실제 명단)로 받는다.
+//   운영 볼륨에 남은 data/web_push_test_devices.json 은 이제 아무도 읽지 않는다. 지나온 일: client/js/push/web_push.guide.md
 
 // ============================================================================
 // 태풍 발생/소멸 푸시 발송 API (전국 단위 브로드캐스트)
@@ -1011,6 +993,7 @@ router.get('/api/push-counter', (req, res) => {
  *   totalSubscribers: 501,       // 전체 구독자 수
  *   fcmCount: 312,               // FCM(앱) 구독자 수
  *   webCount: 189,               // Web Push(브라우저) 구독자 수
+ *   platforms: { android: {total, active, masterOff, osBlocked, recent30}, ios: {…} },  // 설치 앱 / 아이폰·아이패드 홈 화면 앱 따로
  *   typhoonOptIn: 87,            // 태풍 생성/소멸 알림 수신자 수 (master ON + options.typhoon === true)
  *   zoneCounts: {                // 소분류 해역별 구독자 수 (35개)
  *     "강원북부앞바다": 480,
@@ -1089,6 +1072,7 @@ router.get('/api/push-subscriber-stats', (req, res) => {
             masterOffCount: counts.masterOff,   // 앱에서 알림을 끈 기기
             osBlockedCount: counts.osBlocked,   // 앱에서는 켰지만 폰 권한이 꺼졌다고 알려 온 기기
             recent30Count: counts.recent30,     // 실제 수신자 중 최근 30일 안에 앱을 연 사람
+            platforms: counts.byPlatform,       // { android:{total,active,masterOff,osBlocked,recent30}, ios:{…} } — 관리자 「구독 현황」 ANDROID·iOS 카드
             fcmCount,
             webCount,
             typhoonOptIn,
@@ -1164,4 +1148,6 @@ module.exports = router;
 // [테스트용] 발송 신뢰성 헬퍼 노출 (라우터에는 영향 없음).
 module.exports._sendFcmPart = _sendFcmPart;
 module.exports._sendWebPushPart = _sendWebPushPart;
+module.exports.getWebPush = getWebPush;   // services/web_push_personal.js 가 같은 도구·같은 열쇠 설정을 쓰게
 module.exports._maskTok = _maskTok;
+module.exports.WEB_PUSH_TIMEOUT_MS = WEB_PUSH_TIMEOUT_MS;

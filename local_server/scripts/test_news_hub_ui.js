@@ -365,8 +365,9 @@ async function check(name, fn) { try { await fn(); console.log('✅', name); pas
                 assert.ok(r.y === 600 && r.headTop === 0 && r.inHead && r.stuck && /gradient/.test(r.img) && r.img === r.pageImg /* 2026-11-23 새 배경(사선 없음)이 기본 — 무늬 이름이 아니라 「페이지 배경과 같은가」를 본다 */ && r.dateInHead, JSON.stringify(r));
                 await pg.evaluate(() => { document.getElementById('news-list').style.minHeight = ''; window.scrollTo(0, 0); });
                 await pg.waitForTimeout(150);
-                const back = await pg.evaluate(() => { const h = document.querySelector('.nhub-head'); return { stuck: h.classList.contains('stuck'), img: getComputedStyle(h).backgroundImage, color: getComputedStyle(h).backgroundColor }; });
-                assert.ok(!back.stuck && back.img === 'none' && (back.color === 'rgba(0, 0, 0, 0)' || back.color === 'transparent'), '맨 위에서는 투명(단색 띠 없음) ' + JSON.stringify(back));
+                // 2026-12-11 아이폰 홈 화면 앱에서 .stuck 이 안 붙어 배경이 없었다(검색 칸이 탭 줄에 겹쳐 보임) → 배경은 .stuck 과 상관없이 늘 페이지 배경과 같은 것을 깐다
+                const back = await pg.evaluate(() => { const h = document.querySelector('.nhub-head'); return { stuck: h.classList.contains('stuck'), img: getComputedStyle(h).backgroundImage, pageImg: getComputedStyle(document.body, '::before').backgroundImage }; });
+                assert.ok(!back.stuck && /gradient/.test(back.img) && back.img === back.pageImg, '안 붙었을 때도(.stuck 없음) 페이지 배경과 같은 배경 ' + JSON.stringify(back));
             });
             await check('[다 봤어요] 오늘의 뉴스 목록 맨 끝 ✓ 다 봤어요 + [어제 뉴스 보기] → 누르면 어제 목록', async () => {
                 const end = await pg.$eval('#news-list > :last-child', (x) => ({ cls: x.className, text: x.textContent }));

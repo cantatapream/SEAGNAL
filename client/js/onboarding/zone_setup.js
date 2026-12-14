@@ -527,25 +527,35 @@
      */
     function _pushOn() {
         try {
+            // 앱(push_token) 또는 아이폰·아이패드 홈 화면 앱의 웹 구독(js/push/web_push_general.js subscribed — master 까지 본다)
+            if (window.SeagnalWebPush && window.SeagnalWebPush.subscribed()) return true;
             return !!localStorage.getItem('push_token')
                 && !!JSON.parse(localStorage.getItem('notificationSettings_v1') || '{}').master;
         } catch (e) { return false; }
     }
 
     /**
-     * 푸시 「알림 대상」을 「관심 해역」으로 바꿔 저장하고 서버 구독도 다시 보낸다.
+     * 푸시 「알림 대상」을 바꿔 저장하고 서버 구독도 다시 보낸다. 예: _setPushTarget('all') → 모든 해역
+     * @param {string} target - 'interest'(관심 해역) / 'all'(모든 해역)
      * [연계] settings.js NotificationSettings · capacitor-plugins.js subscribeUser(저장값을 읽어 /api/subscribe 로 보낸다)
+     *        ← _setPushInterest · tutorial_zone.js(관심해역 저장 화면의 [모든 해역 알림 받기] — ZoneSetupApi.setPushAll)
      */
-    function _setPushInterest() {
+    function _setPushTarget(target) {
         try {
             if (typeof NotificationSettings !== 'undefined') {
                 NotificationSettings.init();                       // 저장소의 최신 값부터(메모리가 낡았을 수 있다)
-                NotificationSettings.settings.target = 'interest';
+                NotificationSettings.settings.target = target;
                 NotificationSettings.save();
             }
             if (typeof window.subscribeUser === 'function') window.subscribeUser();
+            // 알림 대상을 사용자가 정했다(튜토리얼의 [모든 해역 알림 받기]·이 화면의 [관심 해역만 받기] 등) — 기기마다 한 번 맞춤(_migratePushTargetOnce)이
+            //   다음 실행에서 이 선택을 되돌리지 않게 「했음」 표시를 남긴다(사용자 실기 2026-12-14 — 그 맞춤이 튜토리얼에서 고른 「모든 해역」을 되돌렸다).
+            localStorage.setItem(LS_MIGRATED, '1');
         } catch (e) { /* 저장 실패 — 설정 ⚙ → 푸시 알림에서 직접 바꿀 수 있다 */ }
     }
+
+    /** 푸시 「알림 대상」을 「관심 해역」으로 바꾼다. [연계] → _setPushTarget / ← _stepDone · _migratePushTargetOnce · tutorial_zone.js */
+    function _setPushInterest() { _setPushTarget('interest'); }
 
     /**
      * 「관심해역을 설정했습니다」 안내. 푸시 알림 대상이 「모든 해역」이면 「관심 해역만 받을까요?」를 묻는다.
@@ -578,7 +588,8 @@
             var yes = _btn('관심 해역만 받기', true, function () { _setPushInterest(); _close(false); });
             yes.style.marginBottom = '10px';
             c.appendChild(yes);
-            var no = _btn('모든 해역 그대로 받기', false, function () { _close(false); });
+            // 「모든 해역 그대로」도 사용자가 정한 것 — 한 번 맞춤이 뒤에 되돌리지 않게 표시를 남긴다(위 _setPushTarget 과 같은 까닭, 2026-12-14).
+            var no = _btn('모든 해역 그대로 받기', false, function () { try { localStorage.setItem(LS_MIGRATED, '1'); } catch (e) { /* 저장 실패는 무시 */ } _close(false); });
             no.style.color = C_TEXT;
             c.appendChild(no);
         } else {
@@ -709,12 +720,21 @@
     function _migratePushTargetOnce() {
         try {
             if (localStorage.getItem(LS_MIGRATED)) return;
+            // 앱을 연 이 시점에 관심해역이 정해져 있지 않은 기기(새로 깐 앱·아직 안 정한 사람)는 맞출 것이 없다 — 표시만 남기고 끝낸다.
+            //   이 뒤에 정하는 관심해역은 튜토리얼·관심해역 화면·설정 창이 알림 대상을 직접 다룬다.
+            //   없으면: 새로 깐 앱에서 튜토리얼로 관심해역을 정하고 [모든 해역 알림 받기]를 골라도, 알림 허용(토큰)이 생긴 뒤 앱을 다시 열 때
+            //   이 맞춤이 「관심 해역」으로 되돌리고 「바뀌었습니다」 창을 띄웠다(사용자 실기 2026-12-14 — 안드로이드, 데이터 삭제 뒤 첫 실행:
+            //   「내가 튜토리얼 상에서 모든 해역 받겠다고 선택했는데 관심해역으로 자동으로 바뀌는건 문제있는것 같은데」 ·
+            //   「예전에 기존 사용자들에 대해서 관심해역만 받도록 돌리는 작업을 했었는데 그 영향인것같은데」).
+            if (!_hasInterestZones()) { localStorage.setItem(LS_MIGRATED, '1'); return; }
             // 푸시 토큰이 아직 없는 기기(브라우저 · 알림 허용 전)는 표시를 남기지 않고 넘어간다 — 토큰이 생긴 뒤 앱을 열 때 본다.
             if (!localStorage.getItem('push_token')) return;
             // 다른 창이 떠 있으면(이 화면 · 설정 창) 조금 뒤에 다시 본다 — 설정 창이 열려 있으면 그 창의 「알림 대상」 단추가
             //   옛 값으로 남아 [저장]이 「모든 해역」으로 되덮고, 이 화면이 떠 있으면 안내 창을 못 띄운다(독립 검토 2026-12-10).
-            var sm = document.getElementById('settings-modal');
-            if (_root || (sm && !sm.classList.contains('hidden'))) { setTimeout(_migratePushTargetOnce, 5000); return; }
+            //   튜토리얼이 곧 저절로 뜨거나 열려 있어도 기다린다 — 안내 창이 튜토리얼 위에 겹치지 않게(사용자 2026-12-13 「겹쳐뜨지 않도록 해줘」).
+            var sm = document.getElementById('settings-modal'), T = window.SeagnalTutorial;
+            var tut = !!(T && ((T.autoPending && T.autoPending()) || (T.isActive && T.isActive())));
+            if (_root || tut || (sm && !sm.classList.contains('hidden'))) { setTimeout(_migratePushTargetOnce, 5000); return; }
             localStorage.setItem(LS_MIGRATED, '1');          // 먼저 남긴다 — 아래가 실패해도 창이 매번 뜨지는 않게
             if (_pushTarget() !== 'all' || !_hasInterestZones()) return;
             var tell = _pushOn();                            // 알림을 꺼 둔 기기는 대상만 맞추고 창은 띄우지 않는다
@@ -767,6 +787,29 @@
         },
         pushOn: _pushOn,
         pushTarget: _pushTarget,
-        setPushInterest: _setPushInterest
+        setPushInterest: _setPushInterest,
+        setPushAll: function () { _setPushTarget('all'); },
+        /**
+         * 태풍 알림이 켜져 있나 — 설정 ⚙ → 푸시 알림의 「태풍 알림 받기」와 같은 값(기본 꺼짐). 예: 처음 쓰는 사람 → false
+         * @returns {boolean}
+         * [연계] settings.js NotificationSettings(notificationSettings_v1 의 typhoon) / ← tutorial_zone.js(태풍 알림 권하기 — 이미 켠 사람에게는 묻지 않는다)
+         */
+        typhoonOn: function () {
+            try { return JSON.parse(localStorage.getItem('notificationSettings_v1') || '{}').typhoon === true; }
+            catch (e) { return false; }
+        },
+        /**
+         * 태풍 알림을 켜고 서버 구독도 다시 보낸다. 예: ZoneSetupApi.setTyphoonOn() → true(켜졌다) / 저장하지 못했으면 false
+         * @returns {boolean} 켠 뒤 저장소에서 다시 읽은 값 — 화면이 「켰어요」라고 말해도 되는지
+         * [연계] settings.js NotificationSettings.set(저장 + 앱이면 subscribeUser · 아이폰 홈 화면 앱이면 SeagnalWebPush.resend)
+         *        ← tutorial_zone.js 의 [태풍 알림도 받기] / 서버 routes/push.js /api/push-typhoon(options.typhoon === true 인 기기에만 보낸다)
+         * [왜] 사용자 원문(2026-12-14): 「우리 앱에는 태풍 발생 시 푸시 알림 보내는 로직이 있는데 기본적으로는 꺼져있어. 그 부분도 알림 설정할 때
+         *      같이 물어봐서 받을 수 있는 단계를 두면 안돼 ? 이런기능도 있어요. 이러면서 받겠냐고 물어보는거지.」
+         */
+        setTyphoonOn: function () {
+            try { if (typeof NotificationSettings !== 'undefined') NotificationSettings.set({ typhoon: true }); }
+            catch (e) { console.warn('[관심해역] 태풍 알림을 켜지 못함', e); }
+            return window.ZoneSetupApi.typhoonOn();
+        }
     };
 })();

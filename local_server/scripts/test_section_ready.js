@@ -33,10 +33,10 @@ ok('별표에 처벌을 강요하지 않는다(원칙 ②)', !RULES['필수'].an
 
 console.log('\n[도구가 둘을 갈라 센다]');
 const out = execFileSync('node', [TOOL], { encoding: 'utf8', cwd: LEGAL });
-ok('「없다」 줄이 있다', /❌ 없다/.test(out));
+ok('「없다」 줄이 있다', /⚠ 없다/.test(out));
 ok('「꼬리표」 줄이 있다', /⚠ 꼬리표/.test(out));
 ok('★꼬리표를 「깨진 것」이라 부르지 않는다', /깨진 건 아니다|깨진 것이 아니다/.test(out));
-const none = Number((/❌ 없다\s+(\d+)/.exec(out) || [])[1]);
+const none = Number((/⚠ 없다\s+(\d+)/.exec(out) || [])[1]);
 const tail = Number((/⚠ 꼬리표\s+(\d+)/.exec(out) || [])[1]);
 ok('두 수가 따로 나온다', Number.isFinite(none) && Number.isFinite(tail), `없다=${none} 꼬리표=${tail}`);
 // 꼬리표가 0이면(2026-11-08 C1 에서 33쪽을 모두 고쳐 0 이 됐다) 합과 「없다」가 같은 수라 가를 수 없다 — 그때는 이 항목을 따지지 않는다

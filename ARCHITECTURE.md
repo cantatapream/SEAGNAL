@@ -2,7 +2,7 @@
 
 > 이 문서 하나로 앱의 전체 구조·중점 원칙·각 파일의 특징을 파악할 수 있습니다.
 > 자동 생성: `node scripts/refactor/gen_architecture.js > ARCHITECTURE.md` (구조 변경 시 재생성)
-> 마지막 생성 기준: 프론트 JS 161개 · 코드 추가·수정 규칙은 `DEVELOPMENT_GUIDE.md` 참고.
+> 마지막 생성 기준: 프론트 JS 165개 · 코드 추가·수정 규칙은 `DEVELOPMENT_GUIDE.md` 참고.
 
 ---
 
@@ -37,6 +37,7 @@ client/js/
 │   ├── admin_news_hub.js
 │   ├── admin_report.js
 │   ├── admin_station_briefing.js
+│   ├── admin_subscriber_view.js
 │   ├── admin_survey.js
 │   ├── admin_tide_year.js
 │   ├── admin_trigger.js
@@ -47,7 +48,6 @@ client/js/
 ├── ai-chat/  ← ⚡ AI 챗봇(해양법령)
 │   └── ai_chat.js
 ├── assistant/  ← ⚡ AI 비서
-│   ├── memory/
 │   └── assistant_deeplink.js
 ├── core/  ← 앱 구동(부트스트랩·설정·네이티브 브리지)
 │   ├── app_init.js
@@ -216,12 +216,15 @@ client/js/
 │   └── pc_warn.js
 ├── push/  ← ⚡ 푸시 알림
 │   ├── alert_push.js
+│   ├── push_open.js
+│   ├── web_push_general.js
 │   └── web_push.js
 ├── settings/  ← ⚡ 설정
 │   ├── settings.js
 │   └── zone_guide.js
 ├── shared/  ← 공용 재료(유틸·UI·데이터)
 │   ├── ui/
+│   │   ├── ios_ui.js
 │   │   ├── locate_toast.js
 │   │   ├── map_font.js
 │   │   ├── pull_refresh.js
@@ -257,6 +260,7 @@ client/js/
 | `admin_news_hub.js` | 통합관리자 → 게시판 관리 → 「어황정보」·「오늘의 뉴스」 칸(2026-11-21 시안 8-2·8-3). |
 | `admin_report.js` | 관리자 제보·신고 탭(하위탭 [관리자와 대화]·[댓글 신고]) + 사용자 차단 창 + 차단 관리 탭 |
 | `admin_station_briefing.js` | 통합관리자 → AI 탭 → 하위 탭 「AI 브리핑」(설계서 §11.6 결정 16·17 · 화면 정리 §11.10.50) — 연 |
+| `admin_subscriber_view.js` | 관리자 「구독 현황」 화면의 **계산만** 한다 — 구독자 수를 합계 / ANDROID(설치 앱) / iOS(아이폰·아이패드  |
 | `admin_survey.js` | 통합 관리자 센터 - 설문조사 탭 UI (생성/현황/결과분석/이력관리) |
 | `admin_tide_year.js` | 관리자 센터 「조석」 탭 — 다음 해 조석 1년치 수집 진행 게이지(앱을 껐다 켜도 서버가 기억한 진행 그대로)와 |
 | `admin_trigger.js` | 관리자 트리거(15회 클릭), 공지/점검/오류 팝업 |
@@ -284,7 +288,7 @@ client/js/
 | `backbutton.js` | 하드웨어 뒤로가기 버튼 처리 + 팝업 스택 관리 |
 | `config.js` | 전역 설정(CONFIG), 해역 상수, 윈디 매핑, 해역 분류 체계 |
 | `index2_patch.js` | 1. 하단 탭 바 구조에 맞춰 탭 그룹 매핑 데이터를 오버라이드 |
-| `zone_split.js` | 기상청 해상 특보구역 개편을 화면이 「서버가 전환한 순간부터」 스스로 따르게 한다(전환은 서버가 MMIS 를 보고 정한다). |
+| `zone_split.js` | 기상청 해상 특보구역 개편을 화면에 반영한다(늘 적용). |
 
 ### `client/js/engagement/`
 
@@ -555,7 +559,7 @@ client/js/
 | `pc_home.js` | PC 화면 「내 바다」 첫 화면 — 내가 고른 것만 모아 본다(전국 현황을 늘어놓는 곳이 아니다). |
 | `pc_home_data.js` | PC 화면 「내 바다」(pc_home.js)가 쓰는 자료만 모아 읽는 곳 — 화면은 건드리지 않는다. |
 | `pc_home_typhoon.js` | PC 화면 「내 바다」의 태풍 — 태풍이 있을 때만 둘째 줄 아래에 **태풍 띠**를 깔고, 오른쪽 지도에 **진로 · 반경* |
-| `pc_layout.js` | PC 화면(A안 · 지도 중심형)을 켜고 끈다 — 넓은 PC 브라우저에서 「해양종합정보」 탭을 10번 누르면 켜진다. |
+| `pc_layout.js` | PC 화면(A안 · 지도 중심형)을 켜고 끈다 — PC 브라우저로 들어오면 처음부터 PC 화면이다(2026-12-14 부터). |
 | `pc_life.js` | PC 화면 2차 — 「해양생활지수」를 PC 전용으로 새로 그린다. |
 | `pc_map.js` | PC 화면 2차 — 「해양종합정보」 지도 화면에 PC 에만 있는 것. |
 | `pc_news.js` | PC 화면 2차 — 「소식」(오늘의 뉴스 · 공지사항 · 어황정보)을 메일함처럼 새로 그린다. |
@@ -572,7 +576,9 @@ client/js/
 | 파일 | 역할 |
 |------|------|
 | `alert_push.js` | 해양특보 알림 관리 모달 (발표/발효/해제/격상/직접발송/이력) |
-| `web_push.js` | 「웹 푸시 관리자 시험」 화면 — 앱이 아닌 브라우저로 들어온 **관리자에게만** 설정 창에 웹 푸시 구독 카드를 보이고, |
+| `push_open.js` | 푸시 알림을 눌렀을 때 **그 알림에 맞는 화면을 지금 화면 위에서 바로 연다**(페이지를 다시 불러오지 않는다). |
+| `web_push.js` | 관리자 센터 「직접 발송」 탭의 「일반 사용자 웹 구독 받기」 스위치를 그린다 — 서버 값을 그대로 보이고, 누르면 확인 뒤  |
+| `web_push_general.js` | 아이폰·아이패드에서 「홈 화면에 추가」한 아이콘으로 연 화면(홈 화면 앱)의 **일반 사용자용** 웹 푸시 구독. |
 
 ### `client/js/settings/`
 
@@ -585,6 +591,7 @@ client/js/
 
 | 파일 | 역할 |
 |------|------|
+| `ios_ui.js` | 아이폰에는 '뒤로가기' 단추가 없다. 그래서 아이폰·아이패드(사파리 탭·홈 화면 앱)일 때만 |
 | `locate_toast.js` | 「내 위치」(GPS) 버튼을 눌렀을 때 화면 하단에 진행 토스트를 띄우고 현재 위치를 가져온다. |
 | `map_font.js` | 설정의 「글자 크기」(작게·보통·크게)를 **지도 위에 직접 그리는 글자**에도 적용하기 위한 배율 하나를 들고 있다. |
 | `pull_refresh.js` | 「당겨서 새로고침」 — 화면 맨 위에서 손가락으로 아래로 당겼다 놓으면 파란 동그라미가 돌며 목록을 다시 받는다(당기는 만큼  |
@@ -611,8 +618,8 @@ client/js/
 
 ## 5. 서버 구조 (요약)
 
-- `local_server/routes/` (44) — Express API 라우트
-- `local_server/services/` (141) — 서버 서비스(캐시·푸시·수집 등)
+- `local_server/routes/` (45) — Express API 라우트
+- `local_server/services/` (143) — 서버 서비스(캐시·푸시·수집 등)
 - `local_server/scheduler.js` — 크롤러·수집 스케줄러
 - `local_server/data/` — 런타임 데이터 (Fly 볼륨 /app/local_server/data — 경로 변경 금지)
 - 예외: `services/typhoon_radius.js`·`typhoon_message.js` 는 서버·클라 공용 —

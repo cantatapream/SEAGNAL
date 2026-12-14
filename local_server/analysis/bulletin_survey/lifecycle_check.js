@@ -43,17 +43,15 @@ function matchChildren(parent, tok) {
  */
 function expand(token, unknown) {
     token = ZONE_SPLIT.innerText(token);   // 새 표시 이름 「전남광주…앞바다」로 적혀 와도 내부 이름으로 읽는다(2026-11-30 — config/zone_split.innerText)
-    // 전환 뒤 「제주도남쪽바깥먼바다(제주도남서쪽바깥먼바다)」「…(남동쪽 제외)」처럼 옛 이름에 괄호로 한쪽만 적은 꼴 — 괄호 안이 가리키는 쪽만.
+    // 「제주도남쪽바깥먼바다(제주도남서쪽바깥먼바다)」「…(남동쪽 제외)」처럼 옛 이름에 괄호로 한쪽만 적은 꼴 — 괄호 안이 가리키는 쪽만.
     //   없으면: 옛 이름은 자식이 없어 괄호를 못 읽고 두 구역 모두로 읽는다(특보 없는 쪽 카드·지도에 특보가 뜬다 — 독립 검토 2026-11-23).
     //   괄호 안을 못 읽으면 아래 본체로 내려가 두 구역 모두(넓은 쪽)로 둔다.
-    if (ZONE_SPLIT.isActive()) {
-        const m = token.match(/^([^(]+)\((.*)\)$/);
-        if (m && norm(m[1]) === ZONE_SPLIT.OLD) {
-            const excl = /제외\s*$/.test(m[2]);
-            const toks = splitTop(m[2].replace(/제외\s*$/, '')).map(norm).filter(Boolean);
-            const hit = ZONE_SPLIT.NEW.filter((n) => toks.some((t) => n === t || n.endsWith(t) || n.replace(/바깥먼바다$/, '').endsWith(t)));
-            if (hit.length) return new Set(excl ? ZONE_SPLIT.NEW.filter((n) => !hit.includes(n)) : hit);
-        }
+    const m = token.match(/^([^(]+)\((.*)\)$/);
+    if (m && norm(m[1]) === ZONE_SPLIT.OLD) {
+        const excl = /제외\s*$/.test(m[2]);
+        const toks = splitTop(m[2].replace(/제외\s*$/, '')).map(norm).filter(Boolean);
+        const hit = ZONE_SPLIT.NEW.filter((n) => toks.some((t) => n === t || n.endsWith(t) || n.replace(/바깥먼바다$/, '').endsWith(t)));
+        if (hit.length) return new Set(excl ? ZONE_SPLIT.NEW.filter((n) => !hit.includes(n)) : hit);
     }
     const set = expandRaw(token, unknown);
     // 2026-11-26 부터 「제주도남쪽바깥먼바다」 = 새 두 구역 모두(사용자 확정 — config/zone_split.js). 묶음(제주도먼바다·제주도전해상)·괄호 안·단독 어느 꼴로 와도

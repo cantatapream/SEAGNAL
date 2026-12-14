@@ -114,7 +114,7 @@ const pct = x => (now.rows ? (x * 100 / now.rows).toFixed(1) : '0.0');
 
 console.log(`법률계열 별표·별지를 짚은 근거 줄 ${now.rows.toLocaleString()}개\n`);
 console.log(`  ✅ 눌러서 열린다        ${String(now.ok).padStart(6)}  (${pct(now.ok)}%)${d('ok')}`);
-console.log(`  ❌ 그 별표가 없다       ${String(now.no_file).padStart(6)}${d('no_file')}   (파일이 없거나 본문이 비었다)`);
+console.log(`  ⚠ 그 별표가 없다       ${String(now.no_file).padStart(6)}${d('no_file')}   (파일이 없거나 본문이 비었다)`);
 console.log(`  ⚠ 선언이 어긋난다      ${String(now.decl_mismatch).padStart(6)}${d('decl_mismatch')}   (맨몸 파일의 계층·번호가 안 맞아 넘겨짚지 않는다)`);
 console.log(`  ⚠ 원문 폴더를 못 찾음  ${String(now.no_base).padStart(6)}${d('no_base')}`);
 

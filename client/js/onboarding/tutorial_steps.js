@@ -172,6 +172,36 @@
         return { x: r.left + px[0] - half, y: r.top + px[1] - half, w: half * 2, h: half * 2 };
     }
 
+    /**
+     * 지도에 그려진 ★ 이름표(말풍선 그림)의 화면 사각형. 예: favLabelRect(1070) → {x,y,w,h}
+     * 이름표는 지점 「위」에 그려지고 이름 길이·글자 크기 설정에 따라 크기가 달라, 지점 둘레 사각형으로는 어긋난다
+     * (사용자 2026-12-12 「사각 영역이 선택한 부분과 일치하지 않음」) — 그려진 그림의 크기·기준점을 그대로 읽는다.
+     * @param {number} id - 조석 지점 번호
+     * @returns {{x:number,y:number,w:number,h:number}|null} 못 찾으면 null(묶여 있거나 아직 안 그려짐)
+     * [연계] ← tide-onmap / → layers/tide_points_layer.js 의 즐겨찾기 층(bKind 'fav' · tidePoint)
+     */
+    function favLabelRect(id) {
+        var m = map(), out = null;
+        if (!m) return null;
+        m.getLayers().forEach(function (l) {
+            var src = l.getSource && l.getSource();
+            if (out || !src || !src.getFeatures || !l.getVisible() || !l.getStyleFunction) return;
+            src.getFeatures().forEach(function (f) {
+                var tp = f.get('tidePoint');
+                if (out || f.get('bKind') !== 'fav' || !tp || tp.id !== id) return;
+                var st = l.getStyleFunction()(f, m.getView().getResolution());
+                var img = (Array.isArray(st) ? st[0] : st) && (Array.isArray(st) ? st[0] : st).getImage();
+                var size = img && img.getSize(), an = img && img.getAnchor(), sc = img && img.getScale();
+                var px = m.getPixelFromCoordinate(f.getGeometry().getCoordinates());
+                if (!size || !an || !px) return;
+                sc = Array.isArray(sc) ? sc[0] : (sc || 1);
+                var r = m.getTargetElement().getBoundingClientRect();
+                out = { x: r.left + px[0] - an[0] * sc - 4, y: r.top + px[1] - an[1] * sc - 4, w: size[0] * sc + 8, h: size[1] * sc + 8 };
+            });
+        });
+        return out;
+    }
+
     /** 스위치 줄 단계 하나를 만든다(메뉴를 열고 그 스위치가 꺼진 상태에서 사용자가 켜게 한다).
      *  예: switchStep({ id:'wx-buoy', sw:'buoy', group:'wx', title:'…', body:'…' })  [연계] ← 아래 단계 표 */
     function switchStep(o) {
@@ -480,7 +510,7 @@
                     flyTo([p.lon, p.lat], Math.max(TIDE_ZOOM, map().getView().getZoom()));
                 });
             },
-            target: function (ctx) { var p = ctx.data.tidePt; return p ? aroundPoint([p.lon, p.lat], 46) : null; }
+            target: function (ctx) { var p = ctx.data.tidePt; return p ? (favLabelRect(p.id) || aroundPoint([p.lon, p.lat], 46)) : null; }
         },
         {
             id: 'tide-multi', group: 'tide', compact: true, noDim: true, dock: 'top', tag: '여러 곳 고르기', nextLabel: '다 골랐어요',
@@ -590,12 +620,18 @@
         },
         {
             id: 'wx-zone-compare', group: 'wx', compact: true, noDim: true, dock: 'top', tag: '예시 특보 · 켰을 때와 껐을 때', hint: '실제 특보가 아닙니다',
-            title: function () { return (window.OceanWarnActive && window.OceanWarnActive.isActive()) ? '특보 현황을 켠 지도 (켬)' : '특보 현황을 끈 지도 (끔)'; },
-            body: '아래 단추로 켰을 때와 껐을 때를 번갈아 보세요. 평소에는 전체 메뉴의 「특보구역·현황」 스위치로 켜고 끕니다.',
+            title: function () { return swOn('zone') ? '「특보구역·현황」을 켠 지도 (켬)' : '「특보구역·현황」을 끈 지도 (끔)'; },
+            body: '아래 단추로 켰을 때와 껐을 때를 번갈아 보세요. 끄면 <b>특보구역 경계선과 특보 색칠이 모두</b> 사라집니다. 평소에는 전체 메뉴의 「특보구역·현황」 스위치로 켜고 끕니다.',
+            // 전체 메뉴의 「특보구역·현황」 스위치째 켜고 끈다 — 끄면 경계선(격자)도 색칠도 없다. 실제 스위치와 같은 모습이어야 한다
+            //   (사용자 2026-12-13 「켬-끔을 누르면 아예 특보구역 격자가 나오면 안되는거 아니니?」 — 12-12 에 색칠만 끄게 바꿨던 것을 되돌림)
             actions: [{ label: '켬 ↔ 끔', fn: function (ctx) { if (window.OceanMenu) { window.OceanMenu.toggle('zone'); setTimeout(ctx.redraw, 400); } } }],
+            leave: function () { if (!swOn('zone') && window.OceanMenu) window.OceanMenu.toggle('zone'); },     // 끈 채로 넘어가도 다음 단계는 켜진 지도에서 시작
             enter: function (ctx) {
                 demoAlertsOn(ctx);
-                return prep({ menu: false, alerts: true }).then(function () { if (_demoLonLat) flyTo(_demoLonLat, ZONE_ZOOM - 0.6); });
+                return prep({ menu: false, alerts: true }).then(function () {
+                    if (!swOn('zone') && window.OceanMenu) window.OceanMenu.toggle('zone');     // [이어서]·[이전]으로 바로 들어와도 켠 지도에서 시작한다
+                    if (_demoLonLat) flyTo(_demoLonLat, ZONE_ZOOM - 0.6);
+                });
             }
         },
         menuStep({ id: 'wx-wav-menu', group: 'wx', title: '다음은 파도입니다.<br>[전체 메뉴]를 눌러 주세요', noResume: true }),

@@ -3732,14 +3732,17 @@
   function fitChat() {
     var chat = document.querySelector('#nryaChatWrap .nrya-chat'); if (!chat) return;
     var margin = 28;   // ⚠ ai_chat.css 의 .nrya-chat top(28px)·height(100vh-56px)와 같은 값
+    // [2026-12-12] 아이폰·아이패드: 위쪽은 카메라 자리(기기가 알려 주는 여백) 아래에서 시작한다. 그 밖의 기기는 safe=0 이라 종전과 같다.
+    var safe = (window.SeagnalIosUi && window.SeagnalIosUi.safeTop) ? window.SeagnalIosUi.safeTop() : 0;
+    var topM = Math.max(margin, safe + 8);
     var vv = window.visualViewport;
     if (vv) {
-      var h = Math.max(240, vv.height - margin * 2);
+      var h = Math.max(240, vv.height - topM - margin);
       chat.style.height = h + 'px';
-      chat.style.top = (vv.offsetTop + margin) + 'px';
+      chat.style.top = (vv.offsetTop + topM) + 'px';
     } else {
-      chat.style.height = Math.max(240, (window.innerHeight - margin * 2)) + 'px';
-      chat.style.top = margin + 'px';
+      chat.style.height = Math.max(240, (window.innerHeight - topM - margin)) + 'px';
+      chat.style.top = topM + 'px';
     }
   }
 
@@ -5851,7 +5854,8 @@
     //   ⚠ 앱(네이티브)에서만 — PC·모바일 브라우저는 푸시를 받을 길이 없어(웹 푸시 미구현, 설정창도
     //   웹이면 푸시 탭을 숨긴다 settings.js openSettingsModal) 배너를 띄우지도, 서버에 요청하지도 않는다.
     //   (2026-11-18 사용자: "PC인 경우는 이 문구가 나오면 안됨")
-    var isApp = isNativeApp();
+    // [웹 푸시 4단계 2026-12-12] 아이폰·아이패드 홈 화면 앱으로 웹 구독한 기기도 답변완료 알림을 받는다(js/push/web_push_general.js subscribed).
+    var isApp = isNativeApp() || !!(window.SeagnalWebPush && window.SeagnalWebPush.subscribed());
     var optedIn = isApp && aiAnswerOptedIn();
     var askId = 'ask_' + Date.now() + '_' + Math.random().toString(36).substring(2, 10);
     if (activeConsentTimer) { clearTimeout(activeConsentTimer); activeConsentTimer = null; } // 이전 질문분 정리
@@ -6790,6 +6794,16 @@
     renderModelSettingsInto: renderModelSettingsInto,
     /** 채팅 팝업 열기(테스트/외부 트리거용). */
     open: openChat,
+    /** 지금 주소(?popup=ai_chat&rid=…)로 채팅을 열고 보관 답변을 복원 — 앱이 켜져 있을 때 답변 알림을 누르면 js/push/push_open.js 가 주소만 바꾼 뒤 부른다(2026-12-13). */
+    //   답을 기다리는 질문이 화면에 있으면(chatPending) 창만 연다 — 그 말풍선이 같은 답으로 채워지는데 보관 답변을 또 붙이면 두 번 보인다(적대검증 D-2).
+    openFromUrl: function () {
+      if (chatPending > 0) {
+        try { window.history.replaceState({}, document.title, window.location.pathname); } catch (_) { /* history 를 못 쓰면 던진다 — 주소만 안 지워진다 */ }
+        openChat();
+        return;
+      }
+      checkAnswerDeepLink();
+    },
     /** ⚠수치검증 목록 새로고침(현재 열려 있을 때). */
     refreshReviews: function () { var h = document.getElementById('nryaReviewHost'); if (h) renderReviewCards(h); },
     /** 서버 노출설정 재조회 + FAB 재평가. */
