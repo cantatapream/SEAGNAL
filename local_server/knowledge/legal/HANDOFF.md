@@ -1552,6 +1552,14 @@ reach_eval 20→**18** · xref 0. **기준선은 하나도 건드리지 않았�
 ## 작업 로그 (append-only · 최신이 위)
 > 형식: `### [YYYY-MM-DD HH:MM KST] 🟢착수 / ✅완료 — 제목` + 무엇을·어떻게·진행률·다음.
 
+### [2026-12-14 09:41 KST] ✅완료 — 아이폰 홈 화면 앱 — 밀 때 보이는 화면 사진 새로 찍기(코드·시험·문서, 머지 전)
+원인(WebKit 원본 main 을 받아 읽음): 밀 때 깔리는 사진은 돌아갈 기록의 snapshot(ViewGestureControllerIOS beginSwipeGesture)이고, 그 snapshot 은 그 기록 위에 새 기록을 쌓는 순간 찍힌다(WebBackForwardList::addItem → recordAutomaticNavigationSnapshot). 함정은 뒤로 간 뒤 첫 누름 때 한 번만 쌓여 사진이 그때 화면에 멈춰 있었다. 고친 것: backbutton.js — navigator.standalone 일 때만 ①PopupStack.push 순간 ②팝업 없이 누름·스크롤·popstate 가 잦아든 0.5초 뒤(1초에 한 번 이하) 함정을 한 칸 더 쌓는다. 캐시 꼬리표 backbutton.js?v=SwipeSnap_20261214. 시험: test_back_trap_after_splash 16 PASS / 0 FAIL(종전 9 + 홈 화면 앱 7), backbutton 을 읽는 다른 스위트 7종(life_safety_tab_keep 25 · risk_sheet_ui 35 · risk_sea_sheet_ui 54 · bulletin_docs 37 · risk_goto_frame 6 · risk_lifecycle 43 · risk_select_motion 20) 전부 0 FAIL. ⚠확인 못 한 것: 아이폰에서 사진이 실제로 맞게 보이는지(기기에서만 확인 가능) · verify_all 전체는 이 컨테이너에서 돌리지 않았다(PR 의 GitHub 자동 검사에 맡김) · 영상 첫 장면의 흰 띠 원인은 모른다. 다음: PR 자동 검사 결과 확인 → 사용자 승인 뒤 머지 → 사용자 실기 확인. 설명은 client/js/core/README.md.
+
+
+### [2026-12-14 09:34 KST] 🟢착수 — 아이폰 홈 화면 앱 — 밀어서 뒤로 갈 때 엉뚱한 화면 사진(12-14 01:12 착수분 이어받음)
+사용자 2026-12-14 09:29 KST 영상 「아직 뒤로 스와이프 문제는 고쳐지지않은것같은데?」. 프로젝트 스레드(가지 claude/project-thread-fgpjlm)가 이어받음 — 원 세션 둘(튜토리얼·웹 푸시)은 둘 다 멈춘 것을 확인하고 착수. 방법: backbutton.js 에서 홈 화면 앱일 때만 함정을 더 쌓아 화면 사진을 새로 찍게 한다(팝업 열리는 순간 · 화면이 잦아든 뒤).
+
+
 ### [2026-12-14 03:07 KST] ✅완료 — 카드 제거분을 합친 판 verify_all 전체 — exit 0 (745b3de3 + 인계 기록)
 카드 제거(8dbe350f·745b3de3)를 합친 판으로 verify_all 을 처음부터 다시 돌렸다: exit 0 · 맨 끝 「전체 검증 통과」. 끝의 「실패·악화 항목 총정리」 블록은 카드 제거 전 판(2b607d49)의 블록과 줄 내용이 같다(줄 번호만 떼고 diff — 차이 없음). 블록에 찍힌 ❌ 줄 24개는 전부 법률 위키 계기판의 집계 줄이고(예: search 13 · 칸을 못 읽음 79(-2) · 아무 데도 없다 30 · 인용이 없어 못 잰다 416 · 그 별표가 없다 32 · 번호어긋남 1 · 선언못읽음 28 · 그 별표가 없다 1(-1) · 행정규칙이 비어 있다 2 · 각 목 파일 3개(-5)·자리 3곳(-11) · 각 호 파일 3개·자리 6곳 · 나머지는 0), 「기준선 대비 나빠진 문항 0개」다. 스위트 줄 가운데 FAIL 이 0 이 아닌 것은 없다(test_web_push_test 41/0 · test_web_push_general 60/0 · test_push_platform_only 51/0). 시험 서버는 껐고, 서버가 건드린 data 파일은 경로별로 되돌렸다. 임시 작업 공간(worktree 셋)·임시 가지 t3-work 정리. 다음: 사용자가 정할 것 — 가지 ccr-485c01ac-1hn9j8 (이 기록까지 main 보다 12 커밋 앞 · main 은 그 사이 다른 세션의 PR #1766·#1768 로 23 커밋 앞서 갔다 — 합치기 전에 main 을 먼저 받아 맞춰야 한다)를 운영에 합칠지.
 

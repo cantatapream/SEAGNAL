@@ -41,6 +41,8 @@
      */
     // 웹 모드(History 함정 사용) 여부 — initHistoryTrapBackButton 이 켠다. 앱(Capacitor)에서는 꺼져 있어 아래 동작이 전부 무시된다.
     var historyTrapMode = false;
+    // 팝업이 열리는 순간 불린다(아이폰 홈 화면 앱에서만 채워진다) — initHistoryTrapBackButton 의 「화면 사진 새로 찍기」 참고.
+    var onPopupOpen = null;
 
     /**
      * 뒤로가기 동작 기록(최근 60줄)을 폰 저장소 seagnal_back_log 에 남긴다 — 실기기에서 무슨 일이 있었는지 나중에 읽으려는 것.
@@ -75,6 +77,7 @@
             for (var i = 0; i < popupStack.length; i++) {
                 if (popupStack[i].id === id) return;
             }
+            if (onPopupOpen) onPopupOpen();   // 팝업이 화면에 그려지기 전에 — 밀 때 보일 사진이 「팝업 직전 화면」이 되게
             popupStack.push({ id: id, close: closeFn });
             if (historyTrapMode) blog('popup-open', id);   // 함정 보강은 누름(pushOnTap)이 맡는다 — 팝업은 대개 누른 직후 열린다
         },
@@ -866,6 +869,42 @@
         }
         window.addEventListener('pointerup', pushOnTap, true);
         window.addEventListener('click', pushOnTap, true);
+
+        // ── 화면 사진 새로 찍기 (아이폰 홈 화면 앱 전용, 2026-12-14) ──
+        // [왜] 사용자 2026-12-14 「아직 뒤로 스와이프 문제는 고쳐지지않은것같은데?」 — 밀어서 뒤로 갈 때 직전 화면이 아니라
+        //  다른 탭·예전 화면이 잠깐 보였다. 아이폰은 밀 때 '돌아갈 기록'에 붙여 둔 화면 사진을 보여 주는데, 그 사진은
+        //  「그 기록 위에 새 기록을 쌓는 순간」의 화면이다(WebKit WebBackForwardList::addItem → recordAutomaticNavigationSnapshot,
+        //  ViewGestureControllerIOS beginSwipeGesture 가 targetItem->snapshot() 을 깐다 — 원본으로 확인, 기기 재확인 전).
+        //  함정은 뒤로 간 뒤 첫 누름 때 한 번만 쌓였으므로 사진이 그때 화면에 멈춰 있었다.
+        // [어떻게] 함정을 한 칸 더 쌓으면 바로 아래 칸의 사진이 지금 화면으로 바뀐다. 그래서
+        //  ① 팝업이 열리는 순간(그려지기 전) 쌓는다 → 밀면 「팝업 직전 화면」이 보인다.
+        //  ② 팝업이 없을 때는 누름·스크롤·뒤로가기가 잦아든 뒤(0.5초) 쌓는다 → 밀면 「지금 화면」이 보인다.
+        //  팝업이 열려 있는 동안에는 ②를 하지 않는다(사진에 팝업이 찍히면 닫히는 팝업 밑에 또 팝업이 보인다).
+        // [한계] 기록이 계속 는다 — 홈 화면 앱은 뒤로 나갈 곳이 없어 해가 없고, 브라우저가 스스로 100칸으로 자른다.
+        //  사파리 탭·다른 브라우저에서는 뒤로가기 횟수가 늘어나므로 켜지 않는다. 1초에 한 번을 넘지 않는다.
+        if (window.navigator.standalone === true) {
+            var snapTimer = null, snapLast = 0;
+            /** 함정을 한 칸 더 쌓아 아래 칸의 화면 사진을 지금 화면으로 바꾼다. 예: snapNow() [연계] ← onPopupOpen · snapSoon */
+            var snapNow = function () {
+                if (snapTimer) { clearTimeout(snapTimer); snapTimer = null; }
+                var sp = document.getElementById('splash-screen');
+                if (sp && sp.parentNode) return;   // 첫 화면 사진은 남기지 않는다(2026-12-11)
+                try { history.pushState(HISTORY_TRAP_STATE, ''); snapLast = Date.now(); } catch (e) { /* 브라우저의 횟수 제한 — 다음 기회에 */ }
+            };
+            /** 화면이 잦아든 뒤 snapNow. 예: snapSoon(500) @param {number} wait 기다릴 ms [연계] ← 누름·스크롤·popstate */
+            var snapSoon = function (wait) {
+                if (snapTimer) clearTimeout(snapTimer);
+                snapTimer = setTimeout(function () {
+                    snapTimer = null;
+                    if (!PopupStack.isEmpty()) return;
+                    snapNow();
+                }, Math.max(wait, 1000 - (Date.now() - snapLast)));
+            };
+            onPopupOpen = snapNow;
+            window.addEventListener('pointerup', function () { snapSoon(500); }, true);
+            window.addEventListener('scroll', function () { snapSoon(500); }, { capture: true, passive: true });
+            window.addEventListener('popstate', function () { snapSoon(600); });
+        }
 
         window.addEventListener('popstate', function (e) {
             // 트랩 상태가 pop 되었으면 → 뒤로가기 발생
