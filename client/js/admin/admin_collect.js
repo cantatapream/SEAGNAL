@@ -5,7 +5,7 @@
  * ----------------------------------------------------------------------------
  * [연계]
  *  - 사용하는 파일 : admin.js(관리자 토큰/showUnifiedAdminModal), Chart.js(CDN — 방문자 통계 차트)
- *  - 서버 API      : /api/admin/report-collect·forecast-collect·crawl-status·crawl-toggle·collect-failures·processed-reports·storage-usage·disk-usage(서버 디스크 — 저장소 탭·N 뱃지), /api/stats/visitors(/csv)·usage(/csv/image), /api/boards, /api/promo, /api/weather-alerts
+ *  - 서버 API      : /api/admin/download-ticket(CSV 내려받기 표 2026-12-14)·report-collect·forecast-collect·crawl-status·crawl-toggle·collect-failures·processed-reports·storage-usage·disk-usage(서버 디스크 — 저장소 탭·N 뱃지), /api/stats/visitors(/csv)·usage(/csv/image), /api/boards, /api/promo, /api/weather-alerts
  *  - 마크업        : index2.html #api-management-modal, #atm-content, #alert-test-modal-overlay, #atm-* (수집 테스트 모달 요소)
  *  - 나를 쓰는 곳  : admin.js (관리자 센터에서 showCollectTestModal/renderVisitorChart 호출) — 또한 window.showAlertManagementModal 을 여기서 재정의
  * ============================================================================
@@ -2679,7 +2679,7 @@ async function renderUnifiedPromoContent(container) {
  * - GET /api/push-history → 특보 푸시 발송 이력 (차트 마커 + 테이블 표시용)
  *
  * [연계]
- * - admin.js → switchUsersSubTab('visitor')에서 이 함수를 호출
+ * - admin_stats_insight.js → 종합 통계 「이용자」 탭의 「방문자」 칸을 펼칠 때 이 함수를 호출
  * - processStatsAndRender() → 차트 및 테이블 데이터 가공
  * - renderVisitorChart() → Chart.js 차트 렌더링 + 특보 마커 표시
  */
@@ -3423,7 +3423,7 @@ var _usageMergedAffList = [];   // 현재 사용 가능한 소속 목록(드롭�
  *
  * [데이터 소스] GET /api/stats/usage?period=&start=&end=&affiliation=
  *
- * [연계] admin.js → switchComprehensiveStatsSubTab('usage') 에서 호출
+ * [연계] admin_stats_insight.js → 종합 통계 「기능」 탭에서 호출
  */
 async function renderUsageStatsContent(container) {
     var T = usageThemeTokens();
@@ -4422,7 +4422,7 @@ function _usageDarken(hex, amt) {
 function _csvCell(v) {
     return '"' + String(v === undefined || v === null ? '' : v).replace(/"/g, '""') + '"';
 }
-// CSV 내보내기 범위 선택 팝업 (전체 / 특정 기간 / 월별) → 확인 시 cb({mode,start,end}).
+// CSV 내보내기 범위 선택 팝업 (전체 / 특정 기간 / 월별) → 확인 시 cb({mode,start,end,ticket}).
 //   앱(Capacitor WebView)에서 blob/data URL 다운로드가 안 되므로, 호출부는 cb 안에서
 //   실제 서버 URL(/api/stats/usage/csv)로 이동시켜 다운로드한다(설문 CSV와 동일 원리).
 function _usageCsvScopePopup(q, cb) {
@@ -4456,12 +4456,26 @@ function _usageCsvScopePopup(q, cb) {
     });
     ov.querySelector('#usage-csv-cancel').onclick = close;
     ov.addEventListener('click', function (e) { if (e.target === ov) close(); });
+    // [2026-12-14] CSV 주소가 관리자 열쇠를 받게 됐다(routes/usage.js · stats.js). 브라우저로 여는 주소에는 머리글을 못 붙이므로
+    //   「한 번 쓰는 내려받기 표」(5분 · 1회)를 받아 주소 끝에 ?ticket= 으로 붙인다(관리자 열쇠 자체는 주소에 적지 않는다).
+    //   창이 뜰 때 미리 받아 두는 까닭: [확인]을 누른 그 순간에 주소를 열어야 브라우저가 새 창을 막지 않는다.
+    //   [연계] POST /api/admin/download-ticket(routes/admin.js · 열쇠는 admin.js fetch 래퍼가 붙인다) → cb 의 scope.ticket → exportVisitorCsv · exportUsageCsv
+    var ticket = '';
+    var ticketBase = (typeof CONFIG !== 'undefined' && CONFIG.API_BASE) ? CONFIG.API_BASE : '';
+    var ticketReady = fetch(ticketBase + '/api/admin/download-ticket', { method: 'POST' })
+        .then(function (r) { return r.ok ? r.json() : null; })
+        .then(function (j) { ticket = (j && j.ticket) || ''; })
+        .catch(function (e) { console.warn('[CSV] 내려받기 표를 받지 못했다:', e && e.message); });
     ov.querySelector('#usage-csv-ok').onclick = function () {
         var mode = ov.querySelector('input[name="usage-csv-scope"]:checked').value;
         var start = mode === 'range' ? (ov.querySelector('#usage-csv-start').value || '') : '';
         var end = mode === 'range' ? (ov.querySelector('#usage-csv-end').value || '') : '';
         close();
-        cb({ mode: mode, start: start, end: end });
+        // 표가 아직 안 왔으면(느린 통신) 올 때까지 기다린다. 끝내 못 받으면 조용히 넘어가지 않고 알린다.
+        ticketReady.then(function () {
+            if (!ticket) { alert('CSV 내려받기를 준비하지 못했습니다. 관리자 로그인을 확인한 뒤 다시 눌러 주세요.'); return; }
+            cb({ mode: mode, start: start, end: end, ticket: ticket });
+        });
     };
 }
 
@@ -4496,7 +4510,8 @@ window.exportVisitorCsv = function () {
         var base = (typeof CONFIG !== 'undefined' && CONFIG.API_BASE) ? CONFIG.API_BASE : '';
         var url = base + '/api/stats/visitors/csv?period=' + encodeURIComponent(period)
             + '&start=' + encodeURIComponent(scope.start || '')
-            + '&end=' + encodeURIComponent(scope.end || '');
+            + '&end=' + encodeURIComponent(scope.end || '')
+            + '&ticket=' + encodeURIComponent(scope.ticket || '');   // 한 번 쓰는 내려받기 표(2026-12-14)
         _usageOpenDownloadUrl(url);
     });
 };
@@ -4509,7 +4524,8 @@ window.exportUsageCsv = function () {
         var url = base + '/api/stats/usage/csv?period=' + encodeURIComponent(period)
             + '&start=' + encodeURIComponent(scope.start || '')
             + '&end=' + encodeURIComponent(scope.end || '')
-            + '&affiliation=' + encodeURIComponent(q.affiliation || '전체');
+            + '&affiliation=' + encodeURIComponent(q.affiliation || '전체')
+            + '&ticket=' + encodeURIComponent(scope.ticket || '');   // 한 번 쓰는 내려받기 표(2026-12-14)
         // 실제 서버 URL 이동 → WebView/브라우저 모두에서 다운로드 동작.
         _usageOpenDownloadUrl(url);
     });

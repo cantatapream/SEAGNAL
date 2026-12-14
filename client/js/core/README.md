@@ -111,3 +111,8 @@ index.html 의 script 태그 순서를 따름 — 변경 금지 (번들러 없�
   버벅임·잔상 쪽 수정은 핀으로 옮겼다 — 핀을 화면 요소가 아니라 지도 그림 안에 그린다(`js/ocean-map/map/README.md` 「누른 자리의 핀」 절).
 - 검사: `test_back_trap_after_splash.js` 28건(「홈 화면 앱:」 11건이 오전 방식 그대로 돌아왔다).
 - ⚠확인 안 된 것: 실제 아이폰에서 버벅임·잔상이 사라지는지. 오전 방식의 밀기 동작 자체(화면 사진이 겹쳐 보이는 것)는 사용자 확인 대기.
+
+## 방문 기록에 폰 정보를 붙인다 (2026-12-14)
+- `app_init.js updateVisitorStats()` 가 `/api/visit` 요청에 머리글(기기 번호·폰 종류·앱 버전·관리자 폰 여부)을 붙인다 — `shared/utils/utils.js seagnalClientHeaders()` 가 만든다.
+- 서버(`routes/stats.js` → `services/device_activity.js`)가 「그 폰이 마지막으로 온 날」과 시간대를 적는다. 구독 현황의 「최근 30일 사용자」·「휴면」과 시간대 통계의 바탕이다.
+- 방문자 숫자(오늘·전체)를 세는 방식은 그대로다. 설계: `local_server/services/stats_upgrade.design.md`.

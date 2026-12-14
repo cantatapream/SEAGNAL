@@ -45,6 +45,7 @@
      */
     function openArticle(url) {
         if (!/^https?:\/\//i.test(url || '')) return;
+        if (w.trackUsage) w.trackUsage('hub.news_open');   // [사용량 2026-12-14] 기사 원문을 열 때 1건(카드를 펼치는 것은 세지 않는다)
         var cap = w.Capacitor, Browser = cap && cap.Plugins && cap.Plugins.Browser;
         var native = cap && typeof cap.isNativePlatform === 'function' ? cap.isNativePlatform() : !!(cap && cap.platform && cap.platform !== 'web');
         if (native && Browser && typeof Browser.open === 'function') {

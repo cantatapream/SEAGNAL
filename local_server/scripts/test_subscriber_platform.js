@@ -81,7 +81,7 @@ const ios = (n, dev, o) => Object.assign({ type: 'web', platform: 'ios-pwa', sub
             await post('/api/subscribe', { token: 'tok1', platform: 'ios-pwa', label: 'iPhone', deviceId: 'A1' }),
             await post('/api/subscribe', { subscription: { endpoint: 'https://web.push.apple.com/i2', keys: KEYS }, platform: 'ios-pwa', label: 'x'.repeat(500), deviceId: 'I2' }),
         ];
-        stats = await fetch(base + '/api/push-subscriber-stats').then(r => r.json());
+        stats = await fetch(base + '/api/push-subscriber-stats', { headers: require('../services/internal_push_auth').internalHeaders() /* 2026-12-14 조회도 관리자·서버 자신만 */ }).then(r => r.json());
     } finally { console.log = L; console.error = E; }
     srv.close();
     const rows = JSON.parse(fs.readFileSync(FILES.SUBSCRIPTIONS, 'utf8'));

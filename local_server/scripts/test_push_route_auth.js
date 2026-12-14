@@ -82,8 +82,11 @@ async function call(app, method, url, headers = {}, body) {
     }
     const histAfter = fs.existsSync(histFile) ? fs.readFileSync(histFile, 'utf8') : null;
     check('막힌 요청은 발송 기록 파일을 건드리지 않았다', histBefore === histAfter);
+    // 2026-12-14 조회도 잠갔다(통계·발송 기록을 누구나 읽을 수 있었다) — 자세한 시험은 test_stats_admin_guard.js
     r = await call(app, 'GET', '/api/push-history');
-    check('조회(GET /api/push-history)는 종전대로 열려 있다(이번 범위 밖)', r.status === 200, r.status);
+    check('조회(GET /api/push-history)도 열쇠 없이는 401', r.status === 401 && r.body && r.body.code === 'ADMIN_AUTH_REQUIRED', r.status);
+    r = await call(app, 'GET', '/api/push-history', ipa.internalHeaders());
+    check('조회(GET /api/push-history) — 서버 자신(내부 열쇠)은 통과', r.status === 200, r.status);
 
     console.log('[3] 연결 — 자동 발송 코드가 내부 열쇠를 붙이고, 관리자 화면이 관리자 열쇠를 붙인다');
     const push = read('local_server/routes/push.js');
@@ -96,13 +99,13 @@ async function call(app, method, url, headers = {}, body) {
     check('typhoon_notifier.js(자동 태풍 푸시) → /api/push-typhoon 에 내부 열쇠를 붙인다', /PUSH_API = 'http:\/\/localhost:3001\/api\/push-typhoon'/.test(typhoon) && /internal_push_auth'\)\.internalHeaders\(\)/.test(typhoon));
     check('typhoon_notifier.js 가 거절(401 등)을 「성공 0」으로 삼키지 않는다', /if \(!res\.ok\) \{ console\.error\(`\[typhoon-notify\] 발송 거절/.test(typhoon));
     const admin = read('client/js/admin/admin.js');
-    check('관리자 화면 fetch 래퍼가 /api/push-custom·push-typhoon·push-history 에도 관리자 열쇠를 붙인다', /isPushAdminApi = url\.indexOf\('\/api\/push-custom'\) !== -1 \|\| url\.indexOf\('\/api\/push-typhoon'\) !== -1 \|\| url\.indexOf\('\/api\/push-history'\) !== -1/.test(admin) && /\|\| isPushAdminApi(?: \|\| isContentWriteApi)?(?: \|\| isReportAdminApi)?(?: \|\| isCommentApi)?(?: \|\| isSurveyApi)?;/.test(/* 2026-12-06 게시글 저장·삭제도 열쇠를 붙이게 돼 조건이 하나 늘었다 · 2026-12-08 댓글(isCommentApi)·설문(isSurveyApi)도 */ admin));
+    check('관리자 화면 fetch 래퍼가 /api/push-custom·push-typhoon·push-history 에도 관리자 열쇠를 붙인다', /isPushAdminApi = url\.indexOf\('\/api\/push-custom'\) !== -1 \|\| url\.indexOf\('\/api\/push-typhoon'\) !== -1 \|\| url\.indexOf\('\/api\/push-history'\) !== -1/.test(admin) && /\|\| isPushAdminApi(?: \|\| isContentWriteApi)?(?: \|\| isReportAdminApi)?(?: \|\| isCommentApi)?(?: \|\| isSurveyApi)?(?: \|\| isStatsAdminApi)?;/.test(/* 2026-12-06 게시글 저장·삭제도 열쇠를 붙이게 돼 조건이 하나 늘었다 · 2026-12-08 댓글(isCommentApi)·설문(isSurveyApi)도 · 2026-12-14 통계 조회(isStatsAdminApi)도 */ admin));
     const promo = read('client/js/notice/board/promo.js');
     check('관리자 모드 비밀번호 없는 진입은 서버 열쇠가 있을 때만(없으면 로그인 창) — 열쇠 없이 들어가 발송·삭제가 401 로 막히지 않게(독립 검토 A)', /const hasServerKey = typeof getStoredAdminToken === 'function' && !!getStoredAdminToken\(\);\s*if \(isAdminMode && hasServerKey\) \{/.test(promo));
     const ap = read('client/js/push/alert_push.js');
     check('발송 기록 삭제 3종이 거절(401 등)을 화면에 알린다(종전에는 아무 표시 없음)', (ap.match(/\} else \{\s*_alertHistoryDeleteFailed\(res\);\s*\}/g) || []).length === 3 && /res\.status === 401\) alert\('관리자 로그인이 필요합니다/.test(ap));
     check('index2.html 이 바뀐 promo.js·alert_push.js 를 새로 받는다(캐시 번호)', /promo\.js\?v=(PushAuth_20261120|PromoLite_20261128|Promo_20261129|PromoGuard_20261206)/.test(/* 2026-11-28 공지 목록 가볍게로 번호가 다시 올랐다 */ read('client/index2.html')) && /alert_push\.js\?v=((PushAuth|AutoPathCheck)_20261120|HistSave_20261206|WebPushTest_20261206|Icon_20261209|PushPlat_20261214)/.test(read('client/index2.html')));
-    check('index2.html 이 바뀐 admin.js 를 새로 받는다(캐시 번호)', /js\/admin\/admin\.js\?v=(PushAuth_20261120|Maint_20261123b?|ZoneSplit2b_20261128|TidePt_20261205c?|PromoGuard_20261206|AdminTidy_20261207|AdminGuard_20261207|AdminChat_20261208|AdminMenu_20261208|Icon_20261209|SubPlat_20261212|UpdDiag_20261214)/.test(/* 2026-11-23 점검 목록 개편 · 2026-12-05 점검 목록에 조석 추가로 번호가 다시 올랐다 */ read('client/index2.html')));
+    check('index2.html 이 바뀐 admin.js 를 새로 받는다(캐시 번호)', /js\/admin\/admin\.js\?v=(PushAuth_20261120|Maint_20261123b?|ZoneSplit2b_20261128|TidePt_20261205c?|PromoGuard_20261206|AdminTidy_20261207|AdminGuard_20261207|AdminChat_20261208|AdminMenu_20261208|Icon_20261209|SubPlat_20261212|UpdDiag_20261214|Stats_20261214|StatsA_20261214)/.test(/* 2026-11-23 점검 목록 개편 · 2026-12-05 점검 목록에 조석 추가로 번호가 다시 올랐다 */ read('client/index2.html')));
     // 서버 안에서 이 주소들을 HTTP 로 부르는 곳이 두 곳뿐인지 — 새로 생기면 내부 열쇠를 빠뜨리지 않았는지 이 시험이 알려 준다.
     const offenders = [];
     const walk = (dir) => { for (const n of fs.readdirSync(dir)) { if (n === 'node_modules' || n === 'knowledge' || n === 'scripts' || n.startsWith('.')) continue; const p = path.join(dir, n); const st = fs.statSync(p); if (st.isDirectory()) walk(p); else if (/\.js$/.test(n)) { const s = fs.readFileSync(p, 'utf8'); if (/localhost:\d+\/api\/(push-custom|push-typhoon|push-history)/.test(s)) offenders.push(path.relative(root, p)); } } };

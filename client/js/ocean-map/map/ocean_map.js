@@ -1473,6 +1473,7 @@
                 }
                 closeSearchDropdown();
                 document.getElementById('ocean-search-input').value = name;
+                if (window.trackUsage) window.trackUsage('map.search_pick');   // [사용량 2026-12-14] 검색 결과를 골라 그곳으로 갈 때 1건(글자를 치는 것은 세지 않는다)
             });
         });
     }

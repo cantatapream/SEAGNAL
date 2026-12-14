@@ -418,6 +418,7 @@ window.closeAlertHistoryPopup = function () {
 // ============================================================================
 window.showZoneBulletins = function (zoneName) {
     closeAlertHistoryPopup();
+    if (window.trackUsage) window.trackUsage('main.bulletin_list_open');   // [사용량 2026-12-14] 특보 카드의 📋 를 눌러 통보문 목록을 열 때 1건(부르는 곳은 그 버튼 하나 — render.js)
 
     var modal = document.createElement('div');
     modal.id = 'alert-history-modal';

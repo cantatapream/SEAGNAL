@@ -268,7 +268,7 @@ bash scripts/refactor/verify_all.sh      # 게이트 + 스위트 전부
 | — | 서버 스모크 (대표 엔드포인트) | (`verify_all.sh` 안에서 바로) |
 | `V6` | API 자식 오염 가드 | (`verify_all.sh` 안에서 바로) |
 
-### ⓑ 테스트 스위트 245 개 — 같은 게이트가 이어서 돈다
+### ⓑ 테스트 스위트 250 개 — 같은 게이트가 이어서 돈다
 
 | 검사 이름 | 무엇을 못박나 |
 |---|---|
@@ -494,7 +494,6 @@ bash scripts/refactor/verify_all.sh      # 게이트 + 스위트 전부
 | `test_news_admin` | 「뉴스·공지·어황」 관리자(2026-11-21 시안 8-1 A·8-2·8-3) 검사 — |
 | `test_back_trap_after_splash` | 웹(앱이 아닌 브라우저·홈 화면 앱)에서 뒤로가기를 가로채는 '함정 기록'을 첫 화면(#splash-screen)이 사라진 뒤에 쌓는지 |
 | `test_back_popup_edge_swipe` | 해양종합정보 지도의 해역 특보 팝업을 연 채 휴대폰 뒤로가기를 했을 때, 팝업만 닫히고 |
-| `test_ocean_click_pin` | 해양종합정보 지도를 눌렀을 때 꽂히는 빨간 핀이 '화면 요소'가 아니라 지도 그림(canvas) 안에 그려지는지, |
 | `test_subscribe_intake` | 구독 받기·웹 구독 해지·웹 발송 시간 제한 — 웹 푸시 일반 공개(2단계) 전에 **지금 이미 열려 있던** 문제 넷을 고정한다. |
 | `test_subscriber_platform` | 구독자를 ANDROID(설치 앱) / iOS(아이폰·아이패드 홈 화면 앱)로 **나눠 세는 것**을 고정한다 — |
 | `test_web_subscribe_gate` | 「웹 구독 받기」 서버 스위치(기본 꺼짐)와 POST /api/subscribe 의 웹 구독 문지기를 고정한다. |
@@ -512,6 +511,12 @@ bash scripts/refactor/verify_all.sh      # 게이트 + 스위트 전부
 | `test_app_version_store` | 앱 최신 버전 정보가 「관리자 [적용]만으로」 바뀌고, 배포 뒤에도 남는지 검증 |
 | `test_push_route_auth` | 푸시 발송·발송 기록 삭제 주소가 「관리자 또는 서버 자신」만 받는지 검증 |
 | `test_push_auto_path_check` | [임시] 「자동 푸시 경로 점검」이 실제 사용자에게 절대 가지 않는지 검증 |
+| `test_stats_admin_guard` | 통계 조회 주소가 관리자 열쇠(X-Admin-Token) 없이는 안 열리는지 본다 (2026-12-14 — 종전에는 누구나 읽을 수 있었다). |
+| `test_device_activity` | 2026-12-14 통계 바탕 고치기 — 「어느 폰이 언제 왔나」 기록과 기능 사용 창구의 검사가 약속대로 도는지 본다. |
+| `test_push_open_log` | 2026-12-14 통계 고도화 2단계 — 「푸시를 몇 대에 보냈고 몇 대가 눌러 들어왔나」 기록이 약속대로 도는지 본다. |
+| `test_stats_insight` | 2026-12-14 통계 고도화 3단계 — 종합 통계 새 화면에 들어가는 숫자와 화면이 약속대로 나오는지 본다. |
+| `test_app_events` | 2026-12-14 통계 고도화 4단계 — 「튜토리얼 대목 · 관심해역(모든 폰) · 머문 시간」을 받아 적는 길이 약속대로 도는지 본다. |
+| `test_ocean_click_pin` | 해양종합정보 지도를 눌렀을 때 꽂히는 빨간 핀이 '화면 요소'가 아니라 지도 그림(canvas) 안에 그려지는지, |
 | `test_tidebed_time_fix` | TideBED 지점 시각(slctdDt) 날짜 바로잡기(services/tidebed_time_fix.js)와 표준항 원자료 섞임 거르기 |
 | `test_tide_ref_curves` | C 방식(services/tide_ref_curves.js — 기준항 1년치 곡선 × 재료로 앵커 곡선 만들기)을 고정한다. |
 | `test_synth_ref_curve` | 끼운 기준항 곡선(scripts/build_synth_ref_curve.js — TideBED 가 주지 않는 해의 대용 곡선)과 |

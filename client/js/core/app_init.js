@@ -223,7 +223,10 @@ window.updateVisitorStats = async function () {
             url = '/api/visit?admin=true';
         }
 
-        const response = await fetch(url);
+        // [2026-12-14] 어느 폰이 왔는지 서버가 알 수 있게 머리글을 붙인다(기기 번호·폰 종류·앱 버전·관리자 폰 여부).
+        //   「최근 30일 사용자」·「휴면」·시간대 통계의 바탕이다. [연계] shared/utils/utils.js seagnalClientHeaders → 서버 routes/stats.js(/api/visit)
+        const headers = (typeof window.seagnalClientHeaders === 'function') ? await window.seagnalClientHeaders() : {};
+        const response = await fetch(url, { headers: headers });
         if (!response.ok) throw new Error('Network response was not ok');
         const data = await response.json();
 

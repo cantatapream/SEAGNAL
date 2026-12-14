@@ -344,6 +344,9 @@
         cancelAnimationFrame(_raf);
         _idx = n;
         var step = _steps[n];
+        // [통계 2026-12-14] 어느 대목까지 왔는지 서버에 알린다(폰마다 대목당 한 번 — shared/utils/app_events.js). 「지도에서 고르기」(only)는 튜토리얼이 아니라 알리지 않는다.
+        try { if (!_data.only && window.SeagnalAppEvents) window.SeagnalAppEvents.onboard(step.group || '', step.id); }
+        catch (e) { console.warn('[튜토리얼] 통계 알림 실패 — 튜토리얼은 그대로 간다', e); }
         if (!step.noSave && !_data.only) _save({ step: step.id, done: false });      // 「이어서 할까요」 화면 자체는 진행으로 적지 않는다(적으면 다음에 그 화면만 되풀이된다)
         _els.bubble.style.display = 'none'; _els.full.style.display = 'none'; _els.full.innerHTML = '';
         var token = n;

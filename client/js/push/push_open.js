@@ -9,6 +9,7 @@
  * ----------------------------------------------------------------------------
  * [연계]
  *  - 사용하는 파일 : fix_popup_logic.js(window.checkForPushPopup — 특보·격상)
+ *                    · js/push/push_tap_report.js(window.SeagnalPushTap.report — 알림을 눌렀다고 서버에 알림, 통계용)
  *                    · js/engagement/report_user.js(window.openReportModal — 관리자와 대화)
  *                    · js/ai-chat/ai_chat.js(window.NariyaChat.openFromUrl — 보관 답변 복원)
  *                    · js/assistant/assistant_deeplink.js(window.SeagnalAssistantDeeplink.run — 태풍 등 해양지도 레이어)
@@ -185,6 +186,10 @@
         var u;
         try { u = new URL(String(url || '/'), root.location.origin); } catch (e) { log('주소를 못 읽음', e); return false; }
         if (u.origin !== root.location.origin) return false;
+
+        // [누름 기록 2026-12-14] 알림 주소에 발송 번호(sid)가 실려 있으면 서버에 알린다(통계용 — js/push/push_tap_report.js). 화면 여는 일과는 무관하다.
+        //   아래 「같은 주소 3초」 가름보다 앞에 둔다 — 같은 번호를 두 번 알리지 않는 것은 그 파일이 스스로 한다.
+        try { if (root.SeagnalPushTap) root.SeagnalPushTap.report(u.href); } catch (e) { log('누름 기록 실패 — 화면은 그대로 연다', e); }
 
         var now = Date.now();
         if (u.href === last.url && now - last.at < DEDUPE_MS) return true;
