@@ -1136,3 +1136,17 @@ document.addEventListener('DOMContentLoaded', function () {
     setTimeout(loadMarineForecast, 1000);
     setTimeout(loadRegionalForecast, 1200);
 });
+
+// [PC 화면 고리 — 2026-12-09] PC 「특보현황」 오른쪽 칸의 「AI 해상 기상 요약」(js/pc-layout/pc_warn.js _aiHtml)이 읽어 가는 읽기 전용 창구.
+//   이 파일이 받아 둔 응답 · 지방청 목록 · 관심 기상청 · 딱지 색을 돌려줄 뿐이다 — 휴대폰 화면의 동작 · 저장 · 통신은 그대로다(사용자 2026-12-09 승인).
+window.RegionalForecast = {
+    /** 마지막으로 받은 GET /api/regional-forecast 응답({지방청코드: {...}}). 아직 받지 않았으면 null */
+    get: function () { try { return _regionalLastText ? JSON.parse(_regionalLastText) : null; } catch (e) { return null; } },
+    /** 지방청 목록 [{code, name}] — 화면에 나오는 차례 */
+    offices: function () { return OFFICE_LIST.map(function (o) { return { code: o.code, name: o.name }; }); },
+    /** 관심 기상청 코드(없으면 null) */
+    chosen: function () { var c = getRelevantOfficeCodes(); return c.length ? c[0] : null; },
+    /** 주의할 점 딱지의 색 이름 — 'red' | 'green' | 'yellow' | 'purple' | 'grey' */
+    chipOf: function (kind) { return Object.prototype.hasOwnProperty.call(SEA_CHIP, kind) ? SEA_CHIP[kind] : 'grey'; }
+};
+

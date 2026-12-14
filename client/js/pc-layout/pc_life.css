@@ -1,0 +1,220 @@
+/* ============================================================================
+ * 파일명: client/js/pc-layout/pc_life.css
+ * 역할  : PC 화면 2차 — 「해양생활지수」 화면(#pcx-life, pc_life.js) 모양.
+ *         위 줄 · 가운데 지점 × 7일 색칸 표 · 오른쪽 지도 + 지점 상세. 모든 선택자가 body.pc-mode 아래.
+ * [2026-12-11] 캔버스 시안 1~13 반영(맨 아래 묶음) — PC화면_시안_설계기록_생활.md 8장. 고치기 전 것은 _원본_백업/pc_life_20261211_시안반영전.css
+ * [2026-12-12] 남은 결정의 답 반영(기록 34) — 칸 안 등급은 늘 낱말(네 글자는 좁은 칸에서 글자 사이 · 폭을 좁힘) · 색 설명의 「폐장」 견본.
+ *              같은 날(기록 35) — 표 머리 높이를 여섯 활동이 같게 · 네 글자는 글자 사이 → 글자 크기 순으로 좁힘.
+ *              고치기 전 것은 _원본_백업/pc_life_20261212_기록84전.css
+ * [연계] js/pc-layout/pc_life.js · js/pc-layout/pc_shell.css(디자인 기준 --x-* · 공용 .pcx-bar/.pcx-chip/.pcx-ihead 등)
+ * ============================================================================ */
+
+#pcx-life { display: none; }
+
+body.pc-mode.pcx-life-on #pcx-life { display: grid; position: fixed; top: var(--pc-top); left: var(--pc-rail); right: 0; bottom: 0; z-index: 72;
+    grid-template-columns: minmax(0, 1fr) 440px; grid-template-rows: 52px minmax(0, 1fr);
+    background: var(--x-bgimg) var(--x-bg); color: var(--x-t1); font-family: var(--x-font); font-size: 13px; line-height: 1.45; font-variant-numeric: tabular-nums; }
+body.pc-mode.pcx-life-on #nrya-overlays .nrya-fab { display: none !important; }
+
+/* 위 줄 */
+body.pc-mode .pcl-acts { display: inline-flex; gap: 2px; padding: 3px; border-radius: 8px; background: var(--x-bg); border: 1px solid var(--x-line); flex: none; }
+body.pc-mode .pcl-acts button { height: 30px; padding: 0 14px; border: 0; border-radius: 6px; background: transparent; color: var(--x-t2); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+body.pc-mode .pcl-acts button:hover { color: var(--x-t1); }
+body.pc-mode .pcl-acts button.on { background: var(--x-accent); color: #04142a; }
+
+/* 색칸 — 등급 색 */
+body.pc-mode .pcl-l5 { background: #42a5f5; } body.pc-mode .pcl-l4 { background: #66bb6a; } body.pc-mode .pcl-l3 { background: #fbc02d; }
+body.pc-mode .pcl-l2 { background: #fb8c00; } body.pc-mode .pcl-l1 { background: #e53935; }
+body.pc-mode .pcl-l0 { background: repeating-linear-gradient(135deg, #495b82 0 3px, #20325a 3px 6px); }
+body.pc-mode .pcl-lx { background: #1d2f56; } body.pc-mode .pcl-lu { background: #7587a8; }
+body.pc-mode .pcl-none { background: transparent; box-shadow: inset 0 0 0 1px #21365e; }
+
+/* 가운데 표 */
+body.pc-mode .pcl-grid { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--x-s1); border-right: 1px solid var(--x-line);
+    --pcl-cols: 168px repeat(var(--pcl-n, 14), minmax(20px, 1fr)) 132px; }
+body.pc-mode .pcl-head { display: grid; grid-template-columns: var(--pcl-cols); column-gap: 2px; padding: 8px 16px 6px; border-bottom: 1px solid var(--x-line); align-items: end; }
+body.pc-mode .pcl-hname { color: var(--x-t3); font-size: 12px; padding-bottom: 2px; }
+body.pc-mode .pcl-hname span { color: var(--x-t2); }
+body.pc-mode .pcl-hday { text-align: center; font-size: 12px; color: var(--x-t2); padding-bottom: 3px; border-bottom: 1px solid var(--x-line); margin: 0 1px; white-space: nowrap; overflow: hidden; }
+body.pc-mode .pcl-hday b { color: var(--x-t1); font-weight: 600; }
+body.pc-mode .pcl-hday.we { color: #f29a9c; }
+body.pc-mode .pcl-hmet { padding-left: 10px; color: var(--x-t3); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+body.pc-mode .pcl-hsub { padding-top: 3px; }
+body.pc-mode .pcl-hcur { color: var(--x-accent-2); }
+body.pc-mode .pcl-hslot { height: 22px; margin-top: 3px; padding: 0; border: 0; border-radius: 4px; background: transparent; color: var(--x-t3); font: inherit; font-size: 12px; cursor: pointer; white-space: nowrap; overflow: hidden; }
+body.pc-mode .pcl-hslot:hover { background: var(--x-s2); color: var(--x-t1); }
+body.pc-mode .pcl-hslot.on { background: var(--x-accent); color: #04142a; font-weight: 700; }
+body.pc-mode .pcl-rows { flex: 1; min-height: 0; overflow-y: auto; padding: 4px 0 12px; scrollbar-width: thin; scrollbar-color: var(--x-line2) transparent; }
+body.pc-mode .pcl-row { display: grid; grid-template-columns: var(--pcl-cols); column-gap: 2px; align-items: center; height: 30px; padding: 0 16px; cursor: pointer; position: relative; }
+body.pc-mode .pcl-row:hover, body.pc-mode .pcl-row.hov { background: var(--x-s2); }
+body.pc-mode .pcl-row.sel { background: rgba(56, 163, 230, .3); box-shadow: inset 0 0 0 1px var(--x-accent); }
+body.pc-mode .pcl-row.sel::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; background: var(--x-accent); }
+body.pc-mode .pcl-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-right: 8px; color: var(--x-t1); }
+body.pc-mode .pcl-c { height: 18px; border-radius: 3px; margin: 0 1px; opacity: .88; }
+body.pc-mode .pcl-c.cur { opacity: 1; box-shadow: 0 0 0 2px var(--x-bg), 0 0 0 3px rgba(232, 238, 248, .75); }
+body.pc-mode .pcl-c.pcl-none.cur { box-shadow: inset 0 0 0 1px #21365e, 0 0 0 3px rgba(232, 238, 248, .4); }
+body.pc-mode .pcl-met { padding-left: 10px; color: var(--x-t2); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+body.pc-mode .pcl-foot kbd { padding: 0 4px; border: 1px solid var(--x-line2); border-radius: 3px; font: 10.5px/15px var(--x-font); color: var(--x-t2); }
+body.pc-mode .pcl-foot .pcx-sw { width: 12px; }
+
+/* 오른쪽: 지도 + 상세 */
+body.pc-mode .pcl-side { display: grid; grid-template-rows: minmax(220px, 60%) minmax(0, 1fr); min-height: 0; background: var(--x-s1); }
+body.pc-mode .pcl-mapwrap { position: relative; border-bottom: 1px solid var(--x-line); background: #091530; }
+body.pc-mode #pcl-map { position: absolute; inset: 0; }
+/* 출처 글 — 밝은 지도 위의 밝은 바탕. 자리는 pc_shell.css §10 이 왼쪽 6 · 아래 4 로 못박아 두어(!important) 같은 무게로 8 · 8 로 옮긴다 */
+body.pc-mode #pcx-life #pcl-map .ol-attribution { left: 8px !important; right: auto !important; bottom: 8px !important; border-radius: 4px; background: rgba(255, 255, 255, .75); }
+body.pc-mode #pcl-map .ol-attribution ul { font-size: 12px; color: #333; }
+body.pc-mode #pcl-map .ol-attribution a { color: #666; text-decoration: none; }
+body.pc-mode .pcl-detail { display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
+body.pc-mode .pcl-chip { display: inline-grid; place-items: center; min-width: 48px; height: 20px; padding: 0 6px; box-sizing: border-box; border-radius: 4px; font-size: 12px; font-weight: 700; color: #0a1832; white-space: nowrap; }
+body.pc-mode .pcl-chip.pcl-l0, body.pc-mode .pcl-chip.pcl-lx, body.pc-mode .pcl-chip.pcl-none, body.pc-mode .pcl-chip.pcl-lu { color: var(--x-t1); }
+body.pc-mode .pcl-chip.big { height: 30px; min-width: 88px; font-size: 14px; border-radius: 6px; }
+body.pc-mode .pcl-now { margin-bottom: 10px; }
+body.pc-mode .pcl-facts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+body.pc-mode .pcl-facts div { padding: 7px 9px; border-radius: 6px; background: var(--x-s2); min-width: 0; }
+body.pc-mode .pcl-facts span { display: block; color: var(--x-t3); font-size: 12px; }
+body.pc-mode .pcl-facts b { display: block; font-size: 13px; color: var(--x-t1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+body.pc-mode .pcl-items { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; }
+body.pc-mode .pcl-items div { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 5px 8px; border-radius: 6px; background: var(--x-s2); font-size: 12.5px; }
+body.pc-mode .pcl-week { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+body.pc-mode .pcl-week th, body.pc-mode .pcl-week td { padding: 5px 4px; border-bottom: 1px solid var(--x-line); text-align: center; white-space: nowrap; }
+body.pc-mode .pcl-week thead th { color: var(--x-t3); font-weight: 500; font-size: 12px; }
+body.pc-mode .pcl-week tbody th { text-align: left; color: var(--x-t1); font-weight: 600; }
+body.pc-mode .pcl-week tbody th small { color: var(--x-t3); font-weight: 400; }
+body.pc-mode .pcl-week td:last-child { text-align: right; color: var(--x-t2); }
+body.pc-mode .pcl-week tr.cur { background: var(--x-accent-soft); }
+
+@media (max-width: 1439px) {
+    body.pc-mode.pcx-life-on #pcx-life { grid-template-columns: minmax(0, 1fr) 360px; }
+    body.pc-mode .pcl-grid { --pcl-cols: 132px repeat(var(--pcl-n, 14), minmax(16px, 1fr)) 104px; }
+    body.pc-mode .pcl-acts button { padding: 0 10px; }
+    body.pc-mode .pcl-bar .pcx-chips { display: none; }
+}
+
+body.pc-mode .pcl-items.one { grid-template-columns: 1fr; }
+
+/* ── 1단계 개선(2026-12-06) — 색만 보지 않아도 읽히는 칸 · 채도 낮춤 · 오른쪽 열 넓힘 ───── */
+body.pc-mode .pcl-grid { --pcl-cols: 168px repeat(var(--pcl-n, 14), minmax(22px, 1fr)) 190px; }
+body.pc-mode .pcl-head, body.pc-mode .pcl-row { column-gap: 3px; }
+body.pc-mode .pcl-c { height: 20px; display: grid; place-items: center; margin: 0; opacity: 1; font-size: 11px; font-weight: 700; line-height: 1; color: #0a1832; }
+body.pc-mode .pcl-l5 { background: #4a9fe0; } body.pc-mode .pcl-l4 { background: #5aa85e; } body.pc-mode .pcl-l3 { background: #d9a521; }
+body.pc-mode .pcl-l2 { background: repeating-linear-gradient(135deg, #e06a1c 0 5px, #c85c14 5px 7px); }
+body.pc-mode .pcl-l1 { background: repeating-linear-gradient(45deg, #c9423f 0 4px, #a8322f 4px 7px); color: #fff; }
+body.pc-mode .pcl-c.pcl-l0, body.pc-mode .pcl-c.pcl-lx { color: var(--x-t2); font-weight: 500; }
+body.pc-mode .pcl-chip.pcl-l1 { color: #fff; }
+body.pc-mode .pcl-c.cur { box-shadow: 0 0 0 2px var(--x-s1), 0 0 0 3px rgba(232, 238, 248, .8); }
+body.pc-mode .pcl-row.sel .pcl-c.cur, body.pc-mode .pcl-row:hover .pcl-c.cur { box-shadow: 0 0 0 2px var(--x-s2), 0 0 0 3px rgba(232, 238, 248, .8); }
+body.pc-mode .pcl-foot .pcx-sw { width: 14px; height: 12px; }
+@media (max-width: 1439px) {
+    body.pc-mode .pcl-grid { --pcl-cols: 132px repeat(var(--pcl-n, 14), minmax(18px, 1fr)) 150px; }
+}
+
+/* ── 2단계 개선(2026-12-06) — 표 위 도구 줄(권역 · 주말 · 특보 없는 곳만) · 이름 옆 꼬리표 · 「이 지점의 바다」 ───── */
+body.pc-mode .pcl-tools { gap: 10px; padding: 8px 16px; }
+body.pc-mode .pcl-wk { display: inline-flex; gap: 6px; flex: none; }
+body.pc-mode .pcl-wk .pcx-chip i { font-size: 12px; color: var(--x-t3); }
+body.pc-mode .pcl-wk .pcx-chip.on i { color: var(--x-accent-2); }
+body.pc-mode .pcl-wk .pcx-chip b { font-weight: 600; }
+body.pc-mode .pcl-count { color: var(--x-t3); font-size: 12px; white-space: nowrap; }
+body.pc-mode .pcl-tools .pcx-seg.wait { opacity: .45; pointer-events: none; }
+body.pc-mode .pcl-grid { --pcl-cols: 220px repeat(var(--pcl-n, 14), minmax(22px, 1fr)) 168px; }
+body.pc-mode .pcl-name { display: flex; align-items: center; gap: 5px; min-width: 0; }
+body.pc-mode .pcl-name > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+body.pc-mode .pcl-wb { flex: none; height: 18px; padding: 0 5px; border-radius: 4px; font-size: 11.5px; font-weight: 700; line-height: 18px; white-space: nowrap; }
+body.pc-mode .pcl-ban { flex: none; display: inline-flex; align-items: center; gap: 3px; height: 18px; padding: 0 5px; border-radius: 4px; color: var(--x-t2); font-size: 11.5px; font-weight: 600; box-shadow: inset 0 0 0 1px var(--x-line2); white-space: nowrap; }
+body.pc-mode .pcl-ban i { font-size: 10px; color: #ff8a8d; }
+body.pc-mode .pcl-hday.wk { border-bottom: 2px solid var(--x-accent); padding-bottom: 2px; }
+body.pc-mode .pcl-hday.wk b { color: var(--x-accent-2); }
+body.pc-mode .pcl-rows:focus-visible { outline: 2px solid #6ec1f5; outline-offset: -2px; }
+body.pc-mode .pcl-zone { display: grid; gap: 6px; padding: 10px 12px; border-radius: 8px; background: var(--x-s2); }
+body.pc-mode .pcl-zone > div { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+body.pc-mode .pcl-zone b { font-size: 14px; color: var(--x-t1); }
+body.pc-mode .pcl-zone em { font-style: normal; color: var(--x-t3); font-size: 12px; }
+body.pc-mode .pcl-zone small { color: var(--x-t2); font-size: 12px; }
+body.pc-mode .pcl-zone .pcx-cell { justify-self: start; height: 22px; padding: 0 8px; }
+body.pc-mode .pcl-ok { color: #7fc98a; font-size: 12.5px; font-weight: 600; }
+body.pc-mode .pcl-banbox { margin-top: 8px; padding: 10px 12px; border: 1px solid var(--x-line); border-radius: 8px; }
+body.pc-mode .pcl-banbox h4 { margin: 0 0 6px; font-size: 12.5px; font-weight: 600; color: var(--x-t1); display: flex; align-items: center; gap: 6px; }
+body.pc-mode .pcl-banbox h4 i { color: #ff8a8d; font-size: 12px; }
+body.pc-mode .pcl-banbox ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 3px; }
+body.pc-mode .pcl-banbox li { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; font-size: 12.5px; color: var(--x-t1); }
+body.pc-mode .pcl-banbox li span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+body.pc-mode .pcl-banbox li small { flex: none; color: var(--x-t3); font-size: 12px; white-space: nowrap; max-width: 55%; overflow: hidden; text-overflow: ellipsis; }
+body.pc-mode .pcl-banbox p { margin: 8px 0 0; color: var(--x-t3); font-size: 12px; }
+@media (max-width: 1439px) {
+    body.pc-mode .pcl-grid { --pcl-cols: 176px repeat(var(--pcl-n, 14), minmax(18px, 1fr)) 132px; }
+    body.pc-mode .pcl-tools .pcx-seg button { padding: 0 8px; }
+    body.pc-mode .pcl-wk .pcx-chip:nth-child(n+2) { display: none; }
+}
+
+/* ── 캔버스 시안 반영(2026-12-11) — 설계기록_생활 8-1 ───────────────────────────────── */
+/* 표 머리 첫 칸: 윗줄 = 고르기 단추(갯바위|선상 · 초급|중급|상급), 아랫줄 = 「지점 · 해역 특보」 */
+body.pc-mode .pcl-hseg { display: flex; align-items: center; min-width: 0; padding-bottom: 3px; }
+/* 고른 줄의 지점 이름 */
+body.pc-mode .pcl-row.sel .pcl-name > span:first-child { color: #fff; font-weight: 700; }
+/* 표 머리의 높이를 여섯 활동이 같게 — 윗줄은 고르기 단추 줄(31), 아랫줄은 오전 · 오후 단추 줄(25)의 높이를 바닥으로 둔다.
+   단추가 없는 활동 · 바다갈라짐 · 받는 중에도 같은 높이라, 활동을 바꿔도 표가 오르내리지 않는다 */
+body.pc-mode .pcl-head { grid-template-rows: minmax(31px, auto) minmax(25px, auto); }
+/* 칸 안 등급 — 어느 창 폭에서나 낱말(.w). 네 글자(매우좋음 · 매우나쁨 · 체험불가)는 반나절 칸이 좁으면 글자 사이 → 글자 크기 → (가장 좁은 창에서만) 글자 폭 순으로 좁힌다.
+   --pcl-w4-fs / -ls / -sx 는 pc_life.js _fitWords 가 칸 폭을 재서 #pcx-life 에 적는다. 하루 칸(.d2)은 넓어서 좁히지 않는다 */
+body.pc-mode .pcl-c { white-space: nowrap; }
+body.pc-mode .pcl-c .w { letter-spacing: -.3px; }
+body.pc-mode .pcl-c.pcl-l5 .w, body.pc-mode .pcl-c.pcl-l1 .w, body.pc-mode .pcl-c.pcl-l0 .w { display: inline-block; font-size: var(--pcl-w4-fs, 11px); letter-spacing: var(--pcl-w4-ls, -.8px); transform: scaleX(var(--pcl-w4-sx, 1)); }
+body.pc-mode .pcl-c.d2 .w { font-size: 11px; letter-spacing: -.3px; transform: none; }
+/* 반나절 한 칸의 체험불가 — 빗금 바탕 위에서 읽히게 낱말 뒤에 짙은 바탕(이어진 막대 .pcl-run 과 같은 색). 폐장 한 칸은 두 글자라 그대로 */
+body.pc-mode .pcl-c.pcl-l0 .w { padding: 3px var(--pcl-l0-px, 1px); border-radius: 3px; background: #20325a; color: var(--x-t1); font-weight: 600; }      /* --pcl-l0-px: 칸에 남는 만큼(0 ~ 3px) — pc_life.js _fitWords */
+/* 줄어든 이름의 전체 이름 말풍선 — 공용 .pcx-tip(남색) 모양 그대로, 자리는 pc_life.js _nameTip 이 #pcx-life 기준으로 적는다 */
+body.pc-mode #pcx-life > .pcl-ntip { z-index: 6; transform: none; max-width: calc(100% - 8px); overflow: hidden; text-overflow: ellipsis; }
+/* 색 설명 줄의 「폐장」 견본(해수욕) — 어두운 바탕이라 테두리로 알아보게 */
+body.pc-mode .pcl-foot .pcx-sw.pcl-lx { box-shadow: inset 0 0 0 1px var(--x-line2); }
+/* 이어진 폐장 · 체험불가 칸을 하나로 이은 막대 */
+body.pc-mode .pcl-c.pcl-run { overflow: hidden; font-weight: 600; }
+body.pc-mode .pcl-c.pcl-run > b { font-weight: 600; white-space: nowrap; }
+body.pc-mode .pcl-c.pcl-lx.pcl-run { color: var(--x-t2); }
+body.pc-mode .pcl-c.pcl-lx.pcl-run > b { letter-spacing: .5em; text-indent: .5em; }
+body.pc-mode .pcl-c.pcl-l0.pcl-run { color: var(--x-t1); }
+body.pc-mode .pcl-c.pcl-l0.pcl-run > b { padding: 3px 8px; border-radius: 3px; background: #20325a; }      /* 빗금 바탕 위에서 글이 읽히게 */
+body.pc-mode .pcl-c.pcl-l0.pcl-run.wide > b { letter-spacing: .5em; text-indent: .5em; }
+
+/* 바다갈라짐 — 날짜 단추 + 고른 하루의 시간 축(9~18시)에 갈라지는 시간 막대. 줄 = 이름 · 축 · 합친 시간 + 이번 주 띠 */
+body.pc-mode #pcx-life[data-act="part"] .pcl-head, body.pc-mode #pcx-life[data-act="part"] .pcl-row { grid-template-columns: 168px minmax(0, 1fr) 190px; column-gap: 12px; }
+body.pc-mode #pcx-life[data-act="part"] .pcl-row { height: 56px; }
+body.pc-mode #pcx-life[data-act="part"] .pcl-name { font-size: 14px; }
+body.pc-mode #pcx-life[data-act="part"] .pcl-hmet { padding-left: 0; }
+body.pc-mode .pcl-days { display: flex; gap: 4px; min-width: 0; padding-bottom: 2px; }
+body.pc-mode .pcl-days button { flex: 1; min-width: 0; height: 26px; padding: 0; border: 1px solid var(--x-line); border-radius: 6px; background: transparent; color: var(--x-t2); font: inherit; font-size: 12px; cursor: pointer; white-space: nowrap; overflow: hidden; }
+body.pc-mode .pcl-days button:hover { background: var(--x-s2); }
+body.pc-mode .pcl-days button b { color: var(--x-t1); font-weight: 600; }
+body.pc-mode .pcl-days button.we { color: #f29a9c; }
+body.pc-mode .pcl-days button.wk { box-shadow: inset 0 -2px 0 var(--x-accent); }                         /* [이번 주말] 을 켰을 때의 주말 날짜 */
+body.pc-mode .pcl-days button.on { background: var(--x-accent); border-color: var(--x-accent); color: #04142a; font-weight: 700; }
+body.pc-mode .pcl-days button.on b { color: #04142a; font-weight: 700; }
+body.pc-mode .pcl-days button.on.wk { box-shadow: inset 0 -2px 0 #04142a; }
+body.pc-mode .pcl-hax { position: relative; height: 20px; margin-top: 3px; }
+body.pc-mode .pcl-hax s { position: absolute; bottom: 1px; transform: translateX(-50%); font-size: 11px; color: var(--x-t3); text-decoration: none; white-space: nowrap; }
+body.pc-mode .pcl-hax s.maj { color: var(--x-t2); }
+body.pc-mode .pcl-tl { display: block; min-width: 0; }
+body.pc-mode .pcl-tlbar { position: relative; display: block; height: 28px; border-radius: 4px; background: #13244b; box-shadow: inset 0 0 0 1px #21365e; }
+body.pc-mode .pcl-tlbar u { position: absolute; top: 0; bottom: 0; width: 1px; background: #1b2f58; }
+body.pc-mode .pcl-tlbar u.maj { background: #2a4675; }
+body.pc-mode .pcl-tlbar i { position: absolute; top: 4px; bottom: 4px; min-width: 6px; border-radius: 4px; display: grid; place-items: center; font-style: normal; font-size: 11px; font-weight: 700; color: #0a1832; white-space: nowrap; overflow: hidden; }
+body.pc-mode .pcl-tlbar i.pcl-l1 { color: #fff; }
+body.pc-mode .pcl-tlbar i.ol { border-top-left-radius: 0; border-bottom-left-radius: 0; }               /* 9시에 닿음 — 그 전부터 이어질 수 있다 */
+body.pc-mode .pcl-tlbar i.or { border-top-right-radius: 0; border-bottom-right-radius: 0; }             /* 18시에 닿음 — 그 뒤까지 이어질 수 있다 */
+body.pc-mode .pcl-tlbar i em { position: absolute; top: 0; bottom: 0; display: grid; place-items: center; font-style: normal; font-size: 15px; font-weight: 700; line-height: 1; opacity: .7; }
+body.pc-mode .pcl-tlbar i em.l { left: 3px; }
+body.pc-mode .pcl-tlbar i em.r { right: 3px; }
+body.pc-mode .pcl-tlbar span { position: absolute; top: 0; height: 28px; padding: 0 6px; display: grid; place-items: center; font-size: 12px; font-weight: 600; color: var(--x-t1); white-space: nowrap; pointer-events: none; }
+body.pc-mode .pcl-tlbar span.b { transform: translateX(-100%); }                                         /* 시작 시각 = 막대 왼쪽 바깥 */
+body.pc-mode .pcl-tlbar span.in { color: #0a1832; }                                                      /* 축 끝에 바짝 붙으면 막대 안쪽 */
+body.pc-mode .pcl-tlbar span.in.in1 { color: #fff; }
+body.pc-mode .pcl-tlbar span.none { left: 0; right: 0; color: var(--x-t3); font-weight: 400; }
+body.pc-mode .pcl-tldur { position: relative; display: block; height: 15px; margin-top: 1px; }
+body.pc-mode .pcl-tldur s { position: absolute; top: 0; font-size: 11.5px; line-height: 15px; color: var(--x-t2); text-decoration: none; white-space: nowrap; }
+body.pc-mode .pcl-met.pcl-wkc { display: flex; align-items: center; gap: 8px; padding-left: 0; overflow: visible; }
+body.pc-mode .pcl-wkc > span { min-width: 74px; font-size: 12.5px; color: var(--x-t1); white-space: nowrap; }
+body.pc-mode .pcl-wkc > span small { margin-left: 5px; padding: 0 5px; border-radius: 8px; font-size: 11px; color: var(--x-t2); box-shadow: inset 0 0 0 1px var(--x-line); }
+body.pc-mode .pcl-wkc em { display: flex; gap: 2px; flex: none; }
+body.pc-mode .pcl-wkc em i { width: 10px; height: 14px; border-radius: 2px; }
+body.pc-mode .pcl-wkc em i.none { background: transparent; box-shadow: inset 0 0 0 1px #2a4675; }
+body.pc-mode .pcl-wkc em i.on { box-shadow: 0 0 0 1px var(--x-s1), 0 0 0 2px rgba(232, 238, 248, .85); }

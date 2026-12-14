@@ -1,0 +1,129 @@
+/* ============================================================================
+ * 파일명: client/js/pc-layout/pc_news.css
+ * 역할  : PC 화면 2차 — 「소식」 화면(#pcx-news, pc_news.js) 모양: 위 줄(탭 제목 · 검색) · 왼쪽 목록(처음 420px, 세로선을 끌어 300 ~ 화면 가로의 절반) · 오른쪽 읽기 칸.
+ *         모든 선택자가 body.pc-mode 아래.
+ * [2026-12-09 「소식」 캔버스 시안 1~6 반영 — 설계: PC화면_시안_설계기록_소식.md 2-7 ~ 2-12장]
+ * [연계] js/pc-layout/pc_news.js · pc_shell.css(디자인 기준) · pc_life.css(.pcl-acts 갈래 단추를 같이 쓴다)
+ * ============================================================================ */
+
+#pcx-news { display: none; }
+
+body.pc-mode.pcx-news-on #pcx-news { display: grid; position: fixed; top: var(--pc-top); left: var(--pc-rail); right: 0; bottom: 0; z-index: 72;
+    grid-template-columns: var(--pcn-list-w, 420px) minmax(0, 1fr); grid-template-rows: 52px minmax(0, 1fr);      /* --pcn-list-w = 세로선을 끌어 바꾼 목록 폭(pc_news.js _setW). 없으면 처음 폭 */
+    background: var(--x-bgimg) var(--x-bg); color: var(--x-t1); font-family: var(--x-font); font-size: 13px; line-height: 1.45; }
+body.pc-mode.pcx-news-on #nrya-overlays .nrya-fab { display: none !important; }
+
+body.pc-mode .pcn-cats button { display: inline-flex; align-items: center; gap: 7px; }
+body.pc-mode .pcn-cats button i { font-size: 12px; }
+body.pc-mode #pcx-news.tabbed .pcn-cats { display: none; }                 /* 막대가 탭을 넘겨 주면(시안 2) 윗줄의 갈래 단추는 쓰지 않는다 */
+body.pc-mode #pcx-news:not(.tabbed) .pcn-title b { display: none; }        /* 갈래 단추가 보이는 동안에는 단추가 제목 노릇 — 글 수만 보인다 */
+/* 윗줄의 탭 제목 · 글 수(시안 6). 예: 공지사항 61건 */
+body.pc-mode .pcn-title { display: flex; align-items: baseline; gap: 8px; white-space: nowrap; flex: none; }
+body.pc-mode .pcn-title b { font-size: 15px; font-weight: 700; line-height: 22px; color: var(--x-t1); }
+body.pc-mode .pcn-title span { font-size: 12.5px; color: var(--x-t3); }
+body.pc-mode .pcn-sub { display: flex; align-items: center; min-width: 0; flex: 1; color: var(--x-t1); font-size: 13px; }
+body.pc-mode .pcn-date { display: inline-flex; align-items: center; gap: 8px; }
+body.pc-mode .pcn-date b { min-width: 120px; text-align: center; font-size: 13px; }
+body.pc-mode .pcn-date .pcx-iconbtn[disabled] { opacity: .35; cursor: default; }
+
+/* 목록 */
+body.pc-mode .pcn-list { display: flex; flex-direction: column; min-height: 0; border-right: 1px solid var(--x-line); background: var(--x-s1); }
+/* 목록 맨 위 줄 — 거르기(뉴스 날짜 · 게시판 단추 · 해역 단추)가 놓인다(시안 6). 목록이 좁아 게시판 단추가 다 안 들어가면 두 줄이 된다 */
+body.pc-mode .pcn-lhead { flex: none; box-sizing: border-box; min-height: 44px; display: flex; align-items: center; padding: 7px 16px; border-bottom: 1px solid var(--x-line); color: var(--x-t3); font-size: 12px; }
+body.pc-mode .pcn-lhead .pcx-chips { flex-wrap: wrap; overflow: visible; }
+body.pc-mode .pcn-lhead .pcx-seg button { padding: 0 10px; }                /* 목록을 가장 좁게(300) 해도 해역 단추 여섯이 들어가게 11 → 10 */
+/* 뉴스가 없는 오늘 — 앱과 같은 글 + [어제 뉴스 보기](시안 5) */
+body.pc-mode .pcn-none b { display: block; margin-bottom: 6px; font-size: 15px; font-weight: 700; line-height: 22px; color: var(--x-t1); }
+body.pc-mode .pcn-none span { display: block; }
+body.pc-mode .pcn-none .pcx-btn { margin-top: 16px; }
+body.pc-mode .pcn-rows { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--x-line2) transparent; }
+body.pc-mode .pcn-row { position: relative; display: flex; align-items: flex-start; gap: 10px; padding: 10px 16px; border-bottom: 1px solid rgba(34, 58, 102, .7); cursor: pointer; }
+body.pc-mode .pcn-row:hover { background: var(--x-s2); }
+body.pc-mode .pcn-row.sel { background: var(--x-accent-soft); }
+body.pc-mode .pcn-row.sel::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--x-accent); }
+/* 뉴스 사진 칸 — 사진이 없거나 못 받으면(.none) 그 분류의 그림. 분류 꼬리표(.pcn-cat)는 사진 위가 아니라 날짜 줄 앞에(2026-12-12 결정 10-6 (다)) */
+body.pc-mode .pcn-th { position: relative; flex: none; width: 64px; height: 48px; border-radius: 5px; overflow: hidden; background: var(--x-s3); display: grid; place-items: center; color: var(--x-t3); font-size: 16px; }
+body.pc-mode .pcn-th img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
+body.pc-mode .pcn-th > i { display: none; }
+body.pc-mode .pcn-th.none > i { display: block; }
+body.pc-mode .pcn-cat { display: inline-block; flex: none; border: 1px solid currentColor; border-radius: 8px; padding: 0 7px; font-size: 11px; font-weight: 700; line-height: 16px; white-space: nowrap; color: var(--x-t3); }
+/* 목록 날짜 줄 맨 앞의 꼬리표 — 읽는 칸의 꼬리표와 같은 모양. 줄이 좁아져도 꼬리표는 줄지 않고 뒤의 글이 … 으로 준다 */
+body.pc-mode .pcn-ml .pcn-cat { flex: none; font-size: 11px; overflow: visible; }
+/* 분류 색 — 앱 style.css 의 .news-cat.<분류> 와 같은 값 */
+body.pc-mode .pcn-cat.money, body.pc-mode .pcn-th.money { color: #69f0ae; }
+body.pc-mode .pcn-cat.duty, body.pc-mode .pcn-th.duty { color: #ff5252; }
+body.pc-mode .pcn-cat.rule, body.pc-mode .pcn-th.rule { color: #ffab40; }
+body.pc-mode .pcn-cat.safety, body.pc-mode .pcn-th.safety { color: #448aff; }
+body.pc-mode .pcn-cat.sea, body.pc-mode .pcn-th.sea { color: #4dd0e1; }
+body.pc-mode .pcn-cat.conflict, body.pc-mode .pcn-th.conflict { color: #b388ff; }
+body.pc-mode .pcn-tx { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+/* 줄 아래 글(.pcn-mt — 뉴스는 그 앞에 분류 꼬리표) + 오른쪽 끝의 조회수(눈 그림 + 숫자 — 공지 · 뉴스 · 어황 같은 모양). 글이 길면 가운데 글이 … 으로 줄고 꼬리표 · 숫자는 남는다 */
+body.pc-mode .pcn-ml { display: flex; align-items: center; gap: 8px; min-width: 0; }
+body.pc-mode .pcn-ml > .pcn-mt { flex: 1; min-width: 0; }
+body.pc-mode .pcn-vw, body.pc-mode .pcn-tx .pcn-vw { flex: none; display: inline-flex; align-items: center; gap: 4px; overflow: visible; color: var(--x-t3); white-space: nowrap; }
+body.pc-mode .pcn-vw i { font-size: 11px; }
+body.pc-mode .pcn-meta .pcn-vw { margin-left: 6px; }
+body.pc-mode .pcn-tx b { font-size: 13.5px; font-weight: 600; line-height: 1.4; color: var(--x-t1); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; word-break: keep-all; overflow-wrap: anywhere; }
+body.pc-mode .pcn-tx b i { color: var(--x-adv); font-size: 12px; }
+body.pc-mode .pcn-tx span { color: var(--x-t3); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+body.pc-mode .pcn-badge { flex: none; display: inline-grid; place-items: center; min-width: 38px; height: 20px; padding: 0 6px; margin-top: 1px; border-radius: 4px; box-sizing: border-box;
+    background: color-mix(in srgb, var(--c) 18%, transparent); color: color-mix(in srgb, var(--c) 80%, #fff); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c) 55%, transparent); font-size: 12px; font-weight: 700; }
+
+/* 읽기 칸 */
+body.pc-mode .pcn-read { min-width: 0; min-height: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--x-line2) transparent; }
+body.pc-mode .pcn-doc { max-width: 760px; margin: 0 auto; padding: 32px 40px 56px; }
+body.pc-mode .pcn-doc.wide { max-width: none; height: 100%; box-sizing: border-box; display: flex; flex-direction: column; padding: 24px 32px; }
+body.pc-mode .pcn-hero { display: block; width: 100%; max-height: 400px; aspect-ratio: 17 / 10; object-fit: cover; border-radius: 10px; margin-bottom: 20px; background: var(--x-s2); }   /* 17:10 = 사진이 오기 전에 자리부터(폭 680 → 높이 400) — 제목이 밀리지 않는다 */
+body.pc-mode .pcn-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; color: var(--x-t3); font-size: 12.5px; margin-bottom: 10px; }
+body.pc-mode .pcn-doc h1 { margin: 0 0 16px; font-size: 24px; line-height: 1.4; font-weight: 700; color: #fff; word-break: keep-all; text-wrap: balance; }
+body.pc-mode .pcn-sum { margin: 0 0 22px; font-size: 16px; line-height: 1.8; color: #dbe4f3; white-space: pre-line; }
+body.pc-mode .pcn-note { margin-top: 18px; color: var(--x-t3); font-size: 12px; }
+body.pc-mode .pcn-doc .pcx-btn.primary { height: 40px; padding: 0 18px; text-decoration: none; }
+body.pc-mode .pcn-doc .pcx-btn { text-decoration: none; }
+/* 어황 글의 두 단추([PDF 받기] · [국립수산과학원 원문]) — 둘 다 큰 쪽(높이 40)에 맞춘다(2026-12-12 결정 10-8 (나)) */
+body.pc-mode .pcn-doc .pcx-actions .pcx-btn { height: 40px; padding: 0 18px; }
+/* 검색어와 맞지 않는 보던 글 위의 알림 한 줄(pc_news.js _syncNote — 2026-12-12 결정 10-9 (다)) */
+body.pc-mode .pcn-stale { flex: none; display: flex; align-items: center; gap: 8px; margin: 0 0 14px; padding: 9px 12px; border: 1px solid rgba(255, 171, 64, .5); border-radius: 8px; background: rgba(255, 171, 64, .12); color: #ffd9a0; font-size: 13px; line-height: 1.5; }
+body.pc-mode .pcn-body { font-size: 15px; line-height: 1.8; color: #dbe4f3; word-break: keep-all; overflow-wrap: anywhere; }
+body.pc-mode .pcn-body h2 { margin: 28px 0 10px; font-size: 18px; color: #fff; }
+body.pc-mode .pcn-body h3 { margin: 22px 0 8px; font-size: 16px; color: #fff; }
+body.pc-mode .pcn-body p { margin: 0 0 12px; }
+body.pc-mode .pcn-body ul, body.pc-mode .pcn-body ol { margin: 0 0 12px; padding-left: 22px; }
+body.pc-mode .pcn-body li { margin-bottom: 4px; }
+body.pc-mode .pcn-body .ql-indent-1 { margin-left: 22px; }
+body.pc-mode .pcn-body img { max-width: 100%; height: auto; border-radius: 8px; margin: 8px 0; }
+body.pc-mode .pcn-body a { color: var(--x-accent-2); }
+/* 본문의 유튜브 영상(편집기 「동영상」 버튼) — 본문 너비를 채우고 16:9. 앱 style.css 의 .promo-content-view iframe.ql-video 와 같게(2026-12-10) */
+body.pc-mode .pcn-body iframe.pcn-video { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; border: 0; border-radius: 8px; margin: 10px 0; background: #000; }
+/* 직접 고른 기사(시안 3) — 위에 요약(오른쪽에 [새 창에서 열기]), 아래에 기사 원문 틀(.pcn-pdf 와 같은 칸) */
+body.pc-mode .pcn-arthead { display: flex; align-items: flex-start; gap: 24px; }
+body.pc-mode .pcn-artsum { flex: 1; min-width: 0; }
+body.pc-mode .pcn-art h1 { margin-bottom: 10px; }
+body.pc-mode .pcn-art .pcn-sum { margin: 0; }
+body.pc-mode .pcn-art .pcn-note { margin: 8px 0 0; }
+body.pc-mode .pcn-arthead .pcx-btn { flex: none; white-space: nowrap; }
+body.pc-mode .pcn-pdf { flex: 1; min-height: 420px; width: 100%; margin-top: 14px; border: 1px solid var(--x-line); border-radius: 8px; background: #fff; }
+body.pc-mode .pcn-empty { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; color: var(--x-t3); }
+body.pc-mode .pcn-empty i { font-size: 30px; color: var(--x-accent); opacity: .7; }
+
+/* 목록 폭 손잡이(시안 1) — 세로선을 가운데에 둔 폭 9px. 평소에는 안 보이고, 올리거나 끄는 동안 · 키보드 초점일 때 2px 하늘색 선 */
+body.pc-mode .pcn-split { position: absolute; top: 52px; bottom: 0; left: calc(var(--pcn-list-w, 420px) - 5px); width: 9px; z-index: 5; cursor: col-resize; touch-action: none; outline: none; }
+body.pc-mode .pcn-split::after { content: ""; position: absolute; top: 0; bottom: 0; left: 50%; width: 2px; margin-left: -1px; background: transparent; }
+body.pc-mode .pcn-split:hover::after, body.pc-mode .pcn-split.drag::after, body.pc-mode .pcn-split:focus-visible::after { background: var(--x-accent); }
+body.pc-mode #pcx-news.pcn-resizing { user-select: none; -webkit-user-select: none; cursor: col-resize; }
+body.pc-mode #pcx-news.pcn-resizing iframe { pointer-events: none; }        /* 끄는 동안 PDF · 기사 원문 틀 위에서 마우스를 놓치지 않게 */
+
+/* 공지 본문 사진 — 올 때까지 그 크기만큼 자리(서버가 가로·세로를 적어 보낸다). 크기를 모르는 사진만 16:9 (pc_news.js _imgs) */
+body.pc-mode .pcn-body img.pcn-wait { background: linear-gradient(90deg, rgba(255, 255, 255, .05) 25%, rgba(255, 255, 255, .12) 50%, rgba(255, 255, 255, .05) 75%); background-size: 200% 100%; animation: pcn-shimmer 1.2s linear infinite; color: transparent; }
+body.pc-mode .pcn-body img.pcn-wait:not([width]) { width: 100%; aspect-ratio: 16 / 9; }
+body.pc-mode .pcn-body img.pcn-fail { width: 100%; min-height: 60px; background: rgba(229, 72, 77, .08); outline: 1px dashed rgba(229, 72, 77, .4); }
+@keyframes pcn-shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+@media (prefers-reduced-motion: reduce) { body.pc-mode .pcn-body img.pcn-wait { animation: none; } }
+/* 마크다운 글의 「맨 위 요약」 상자 — 본문 맨 처음이 소제목이면 그 소제목과 바로 아래 목록 하나를 상자 하나로(앱 style.css .ql-editor.promo-md > h2:first-child 와 같은 규칙) */
+body.pc-mode .pcn-body.md > h2:first-child { margin: 0; padding: 14px 18px 6px; border: 1px solid rgba(110, 193, 245, .35); border-bottom: 0; border-radius: 10px 10px 0 0; background: rgba(56, 163, 230, .09); color: var(--x-accent-2); font-size: 16px; }
+body.pc-mode .pcn-body.md > h2:first-child + ul, body.pc-mode .pcn-body.md > h2:first-child + ol { margin: 0 0 20px; padding: 2px 18px 14px 40px; border: 1px solid rgba(110, 193, 245, .35); border-top: 0; border-radius: 0 0 10px 10px; background: rgba(56, 163, 230, .09); }
+@media (max-width: 1439px) {
+    body.pc-mode.pcx-news-on #pcx-news { grid-template-columns: var(--pcn-list-w, 360px) minmax(0, 1fr); }
+    body.pc-mode .pcn-split { left: calc(var(--pcn-list-w, 360px) - 5px); }
+    body.pc-mode .pcn-doc { padding: 24px 28px 48px; }
+}

@@ -266,6 +266,8 @@ async function collectBuoys() {
         const buffer = await response.arrayBuffer();
         const text = new TextDecoder('euc-kr').decode(buffer);
         saveData('buoys.json', { updatedAt: getNowStr(), raw: text });
+        // [부이 누적 2026-12-09] 지난 72시간 관측을 쌓는다 — PC 화면 「지난 3일 관측」 그래프(GET /api/buoy-history)
+        try { require('./services/buoy_history').recordSeaObsText(text); } catch (_) { /* 이력 쌓기는 덤이다 — 실패해도 수집(위 saveData)은 이미 끝났다 */ }
         lastRunStatus.buoys = { lastRun: getNowStr(), status: '성공', message: '데이터 저장 완료' };
     } catch (e) {
         log(`⚠️ KMA 직접 수집 실패, 프로덕션 프록시 시도: ${e.message}`);
@@ -377,6 +379,7 @@ async function collectMarineWhBuoys() {
         if (json.code !== '0000') throw new Error('API code=' + json.code + ' msg=' + json.msg);
         // saveData 는 services/save_data 헬퍼 — local_server/data/ 디렉터리에 JSON 저장
         saveData('marine_wh_buoys.json', { updatedAt: getNowStr(), data: json.data || [] });
+        try { require('./services/buoy_history').recordMarine(json.data, 'C'); } catch (_) { /* 이력 쌓기는 덤 — 실패해도 수집은 그대로 */ }   // [부이 누적 2026-12-09]
         collectFailAlert.report('marineWhBuoys', { ok: true });
     } catch (e) {
         log(`⚠️ marine wh-buoy 수집 실패: ${e.message}`);
@@ -394,6 +397,7 @@ async function collectMarineBuoys() {
         const json = await response.json();
         if (json.code !== '0000') throw new Error('API code=' + json.code + ' msg=' + json.msg);
         saveData('marine_buoys.json', { updatedAt: getNowStr(), data: json.data || [] });
+        try { require('./services/buoy_history').recordMarine(json.data, 'B'); } catch (_) { /* 이력 쌓기는 덤 — 실패해도 수집은 그대로 */ }   // [부이 누적 2026-12-09]
         collectFailAlert.report('marineBuoys', { ok: true });
     } catch (e) {
         log(`⚠️ marine buoy 수집 실패: ${e.message}`);
@@ -411,6 +415,7 @@ async function collectMarineLhBuoys() {
         const json = await response.json();
         if (json.code !== '0000') throw new Error('API code=' + json.code + ' msg=' + json.msg);
         saveData('marine_lh_buoys.json', { updatedAt: getNowStr(), data: json.data || [] });
+        try { require('./services/buoy_history').recordMarine(json.data, 'L'); } catch (_) { /* 이력 쌓기는 덤 — 실패해도 수집은 그대로 */ }   // [부이 누적 2026-12-09]
         collectFailAlert.report('marineLhBuoys', { ok: true });
     } catch (e) {
         log(`⚠️ marine lh 수집 실패: ${e.message}`);
