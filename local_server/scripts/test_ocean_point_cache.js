@@ -1,5 +1,5 @@
 /**
- * test_ocean_point_cache.js — 지도에서 한 점을 눌렀을 때 쓰는 자료(바람·파고 예보 · 수심 · 바람 현재값)를
+ * test_ocean_point_cache.js — 지도에서 한 점을 눌렀을 때 쓰는 자료(바람·파고 예보 · 바람 현재값)를
  *   메모리에서 꺼내도 「예전과 같은 답 · 늦지 않은 답」인지 고정한다.
  *
  * [왜 있나] 2026-12-14 13시 접속 몰림 장애 뒤, 요청마다 파일을 다시 읽거나 기상청에 다시 묻던 곳을 메모리에서
@@ -9,20 +9,17 @@
  *  ① 예보 파일(zone_forecasts.json): 안 바뀌었으면 다시 읽지 않는다 · 바뀌면 「바로 다음 요청」부터 새 값(0초) ·
  *     파일이 없으면 종전 안내 · 파일이 깨졌으면 종전처럼 실패(500)이고 옛 값을 몰래 주지 않는다 · 고쳐지면 바로 새 값
  *     — /api/ocean/wave · /api/ocean/zone-forecasts · /api/ocean/weather?time= 세 주소 모두
- *  ② 수심: 메모리에서 찾은 답이 파일을 훑어 찾은 답(종전 방식)과 같다 · 파일은 한 번만 읽는다(동시 요청 포함) ·
- *     파일이 바뀌면 다시 읽는다 · 너무 큰 파일은 메모리에 올리지 않고 종전 방식으로 답한다 · 점이 없으면 null ·
- *     서로 다른 파일을 동시에 처음 눌러도 한 번에 한 파일씩만 올린다(앞 파일이 실패해도 줄이 막히지 않는다)
- *  ③ 바람 현재값: 같은 칸(약 1km)을 1분 안에 또 물으면 기상청에 가지 않는다 · 동시에 여럿이 물어도 한 번 ·
+ *  (수심은 넣지 않았다 — 운영의 수심 파일이 수백 MB 라 메모리에 둘 수 없다. 사용자 2026-12-14 「수심은 캐싱하기 힘들거야」)
+ *  ② 바람 현재값: 같은 칸(약 1km)을 1분 안에 또 물으면 기상청에 가지 않는다 · 동시에 여럿이 물어도 한 번 ·
  *     1분이 지나면 다시 간다 · 다른 칸은 따로 간다 · 실패는 보관하지 않는다
  *
  * 바깥 요청 없음(가짜 fetch · 자기 자신에게만 붙는다). 실제 data/ 는 건드리지 않는다(읽는 함수만 가짜). 시각에 기대지 않는다.
  *
  * [연계] ← scripts/refactor/verify_all.sh SUITES.
  *        → services/cache_manager.js(readZoneForecastsNow) · routes/ocean4.js · routes/ocean3.js(_wxNowCacheForTest)
- *          routes/ocean1.js(_depthCacheForTest) · services/mem_cache.js
+ *          services/mem_cache.js
  */
 const fs = require('fs');
-const os = require('os');
 const path = require('path');
 const http = require('http');
 
@@ -75,14 +72,12 @@ function get(port, url) {
   quiet();
   const express = require('express');
   const cm = require('../services/cache_manager');
-  const ocean1 = require('../routes/ocean1');
   const ocean3 = require('../routes/ocean3');
   const ocean4 = require('../routes/ocean4');
   loud();
   const app = express(); app.use(ocean3); app.use(ocean4);
   const server = await new Promise((r) => { const s = app.listen(0, '127.0.0.1', () => r(s)); });
   const port = server.address().port;
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'test_ocean_point_'));
 
   try {
     // 실제 소해구 좌표에서 하나를 골라 그 자리로 묻는다
@@ -140,74 +135,7 @@ function get(port, url) {
     const w5 = await get(port, '/api/ocean/wave' + q);
     ok('파일이 사라지면 종전 안내로 돌아간다(옛 값을 주지 않는다)', w5.json.success === false && /수집되지 않았습니다/.test(w5.json.error), w5.body);
 
-    console.log('② 수심');
-    const D = ocean1._depthCacheForTest;
-    const keep = { fileMaxBytes: D.opts.fileMaxBytes, maxBytes: D.cache.opts.maxBytes };
-    let seed = 12345;
-    const rnd = () => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff; };   // 정해진 순서의 난수 — 돌릴 때마다 같다
-    const lines = ['# 머리말 줄', 'bad,line', ''];
-    for (let i = 0; i < 3000; i++) lines.push((126 + rnd()).toFixed(5) + ',' + (34 + rnd()).toFixed(5) + ',' + (rnd() * 200).toFixed(1));
-    lines.push('126.5,34.5,77.7', '126.5,34.5,88.8');   // 같은 자리 두 줄 — 먼저 나온 줄이 이긴다(종전 규칙)
-    const f1 = path.join(tmp, 'lat34lat_lon126');
-    fs.writeFileSync(f1, lines.join('\n'));
-    D.cache.clear();
-    let same = 0; const N = 200;
-    for (let i = 0; i < N; i++) {
-      const la = 34 + rnd(), lo = 126 + rnd();
-      if (JSON.stringify(await D.find(f1, la, lo)) === JSON.stringify(await D.scan(f1, la, lo))) same++;
-    }
-    ok('메모리에서 찾은 답 = 파일을 훑어 찾은 답 (' + N + '곳)', same === N, same + '/' + N);
-    const tie = await D.find(f1, 34.5, 126.5);
-    ok('같은 거리면 먼저 나온 줄(종전 규칙)', tie.depth === 77.7 && JSON.stringify(tie) === JSON.stringify(await D.scan(f1, 34.5, 126.5)), JSON.stringify(tie));
-    ok('메모리에 파일 하나가 올라갔다(점 3,002개 × 24바이트)', D.cache.stats().items === 1 && D.cache.stats().bytes === 3002 * 24, JSON.stringify(D.cache.stats()));
-
-    D.cache.clear();
-    let opens = 0; const realCreate = fs.createReadStream;
-    fs.createReadStream = (...a) => { opens++; return realCreate(...a); };
-    await Promise.all(Array.from({ length: 30 }, (_, i) => D.find(f1, 34.1 + i * 0.01, 126.2)));
-    ok('30곳이 동시에 처음 눌러도 파일은 1번만 읽는다', opens === 1, 'opens=' + opens);
-    await D.find(f1, 34.7, 126.7); await D.find(f1, 34.2, 126.9);
-    ok('그다음부터는 파일을 열지 않는다', opens === 1, 'opens=' + opens);
-
-    fs.writeFileSync(f1, '126.5,34.5,11.1\n');
-    fs.utimesSync(f1, new Date(2001, 0, 1), new Date(2001, 0, 1));   // 수정 시각이 확실히 달라지게
-    const after = await D.find(f1, 34.5, 126.5);
-    ok('파일이 바뀌면 다시 읽어 새 값을 준다', after.depth === 11.1 && opens === 2, JSON.stringify(after) + ' opens=' + opens);
-
-    D.opts.fileMaxBytes = 5; D.cache.clear(); opens = 0;
-    const big1 = await D.find(f1, 34.5, 126.5); const big2 = await D.find(f1, 34.5, 126.5);
-    ok('너무 큰 파일은 메모리에 올리지 않고 종전 방식으로 답한다', big1.depth === 11.1 && big2.depth === 11.1 && D.cache.stats().items === 0 && opens === 2, JSON.stringify(D.cache.stats()) + ' opens=' + opens);
-    D.opts.fileMaxBytes = keep.fileMaxBytes;
-
-    const f2 = path.join(tmp, 'lat35lat_lon126');
-    fs.writeFileSync(f2, '# 점이 하나도 없다\n');
-    ok('점이 없는 파일은 null(종전과 같다)', (await D.find(f2, 35.5, 126.5)) === null && (await D.scan(f2, 35.5, 126.5)) === null);
-    let threw = false;
-    await D.find(path.join(tmp, 'nope'), 1, 1).catch(() => { threw = true; });
-    ok('없는 파일은 실패로 돌려준다(주소 쪽이 500 으로 답한다) · 목록에 남지 않는다', threw && D.once.size() === 0);
-
-    D.cache.clear(); D.cache.opts.maxBytes = 24 * 3;   // 점 3개까지만
-    fs.writeFileSync(f2, '126.1,35.1,1\n126.2,35.2,2\n');
-    fs.writeFileSync(f1, '126.5,34.5,5\n126.6,34.6,6\n');
-    await D.find(f2, 35.1, 126.1); await D.find(f1, 34.5, 126.5);
-    ok('한도를 넘으면 오래 안 쓴 파일부터 버린다', D.cache.stats().items === 1 && D.cache.stats().bytes === 48, JSON.stringify(D.cache.stats()));
-    ok('버려진 파일도 물으면 다시 읽어 답한다', (await D.find(f2, 35.2, 126.2)).depth === 2);
-    D.cache.opts.maxBytes = keep.maxBytes; D.cache.clear();
-
-    // 서로 다른 파일 다섯을 동시에 처음 누른다 — 메모리에 올리는 일이 겹치지 않아야 한다(올리는 동안 파일 크기의 약 3배를 쓴다)
-    const five = [];
-    for (let i = 0; i < 5; i++) { const f = path.join(tmp, 'lat3' + i + 'lat_lon127'); fs.writeFileSync(f, lines.join('\n')); five.push(f); }
-    let open = 0, maxOpen = 0;
-    fs.createReadStream = (...a) => { const st = realCreate(...a); open++; maxOpen = Math.max(maxOpen, open); st.on('end', () => { open--; }); return st; };   // 'end' = 파일을 다 읽었다
-    const fiveGot = await Promise.all(five.map((f) => D.find(f, 34.5, 126.5)));
-    ok('서로 다른 파일을 동시에 처음 눌러도 한 번에 한 파일씩만 올린다', maxOpen === 1 && fiveGot.every((r) => r && r.depth === 77.7) && D.cache.stats().items === 5, 'maxOpen=' + maxOpen + ' items=' + D.cache.stats().items);
-    let bad = false;
-    const mixed = await Promise.all([D.find(path.join(tmp, 'none1'), 1, 1).catch(() => { bad = true; return null; }), D.find(f2, 35.2, 126.2)]);
-    ok('앞 파일이 실패해도 뒤 파일은 올라간다(줄이 막히지 않는다)', bad && mixed[1] && mixed[1].depth === 2, JSON.stringify(mixed));
-    D.cache.clear();
-    fs.createReadStream = realCreate;
-
-    console.log('③ 바람 현재값');
+    console.log('② 바람 현재값');
     const W = ocean3._wxNowCacheForTest;
     W.cache.clear(); kmaCalls = 0;
     const now = '/api/ocean/weather?lat=35.1312&lon=129.0711';
@@ -236,7 +164,6 @@ function get(port, url) {
     ok('기상청이 돌아오면 바로 새 값', back.json.success === true && back.json.windSpeed === 2.2, back.body);
   } finally {
     server.close();
-    fs.rmSync(tmp, { recursive: true, force: true });
   }
 
   console.log('\n' + pass + ' PASS / ' + fail + ' FAIL');

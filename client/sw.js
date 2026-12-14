@@ -44,6 +44,35 @@
  *   안전장치: 목록을 못 받았거나(MANIFEST_TIMEOUT_MS 포함) · 목록의 버전이 이 sw.js 와 다르면 **종전처럼 전부 지운다**.
  *   CACHE_VERSION 은 그대로 배포마다 바뀐다 — sw.js 바이트가 달라져야 브라우저가 새 SW 를 깐다.
  *
+ * [확인된 파일은 서버에 다시 묻지 않는다 — 2026-12-14]
+ *   사용자 원문: 「좋아 모두 진행하자. 단 진행하고나서 다시한번 다양한 측면의 에이전트를 작동시켜서 검토할 수 있도록 해.
+ *               특히, 특보정보 등 사용자에게 최신성이 중요한 정보는 늦으면 안돼.」
+ *   종전: 캐시에 있어도 파일마다 서버에 「바뀌었나」를 다시 물었다(Stale-While-Revalidate). 앱을 한 번 열 때 그 물음이
+ *         약 215건이고(2026-12-14 운영 앱을 헤드리스 브라우저로 한 번 열어 잰 값 — 저장소에 기록은 없다),
+ *         2026-12-14 13시 특보 푸시 뒤 수백 명이 한꺼번에 열자 서버가 느려졌다.
+ *   지금: 캐시의 파일이 「이 배포의 해시 목록과 내용이 같다」고 확인되면 **확인 표식**을 달고, 표식이 있는 파일은
+ *         캐시에서 바로 준다. 파일마다 묻는 대신 **화면을 열 때 한 번만** 서버에 「지금 배포가 이 SW 와 같은가」를 묻는다
+ *         (askDeploy — 해시 목록 주소 하나, 안 바뀌었으면 본문 없는 304). 같으면 더 묻지 않는다. 다르거나 답을 못 받으면
+ *         그 파일들을 **종전처럼 뒤에서 새로 받아 둔다**. 표식이 없는 파일은 종전 그대로 다시 묻는다.
+ *   · 표식은 배포마다 따로다(OK_CACHE 이름에 CACHE_VERSION 이 들어간다) → 새 배포의 SW 는 옛 표식을 믿지 않는다.
+ *   · 표식을 다는 때는 둘뿐이다: ① install 에서 본문 해시가 새 목록과 같아 남긴 항목(dropChangedEntries)
+ *     ② 서버에서 새로 받아 캐시에 넣은 본문의 해시가 목록과 같을 때(markIfSame). 다르면 표식을 뗀다.
+ *   · 표식은 코드·모양·글꼴·그림(TRUST_EXT)에만 단다. 없으면: 서버가 실행 중에 고치는 자료 파일(json 등)이 블랙리스트에서
+ *     빠졌을 때, 다음 배포까지 옛 내용이 남는다(종전엔 한 번 열면 고쳐졌다).
+ *   · 새 배포를 알아채는 길은 둘이다. ① 위의 「한 번 묻기」 — 배포가 달라졌으면 그 자리에서 종전 방식으로 돌아가므로,
+ *     「새 화면 코드가 보이는 때」는 종전과 같다(배포 뒤 첫 실행은 종전에도 캐시의 옛 파일을 먼저 보여 주고 뒤에서 새로 받았다).
+ *     ② 브라우저가 sw.js 를 확인해 새 SW 를 깔면 install 이 바뀐 파일을 지운다(종전과 같다).
+ *     ①이 없으면: 브라우저의 sw.js 확인은 화면을 연 지 1.5~2초 뒤에야 나가서, 그 전에 닫는 짧은 사용이 이어지면 새 코드가
+ *     종전보다 늦게(또는 계속 안) 보인다 — 2026-12-14 독립 검토가 실제 브라우저로 재현했다(종전 2번째 실행 · ①없이 5번 열어도 옛 코드).
+ *   · 「한 번 묻기」의 답은 1분만 믿는다(ASK_AGAIN_MS). 없으면: 앱을 켜 둔 사이 배포가 있었을 때, 그 뒤 처음 쓰는 화면의 파일을
+ *     뒤에서 새로 받아 두지 않는다(종전엔 받아 뒀다).
+ *   · 특보 등 자료는 전부 /api/ 로 온다 — 블랙리스트라 이 SW 가 손대지 않는다. 이 변경과 무관하다.
+ *   [이럴 때는]
+ *     목록을 못 받았다(전파 약함·404·버전 다름) → 표식을 달 수 없다 → 전부 종전 방식(다시 묻기). SW 가 다시 깨어날 때마다 목록을 한 번 더 받아 본다.
+ *     캐시에 옛 내용이 끼어들었다(옛 SW 가 넣었거나 서버가 목록과 다른 것을 줬다) → 그 주소엔 표식이 없거나 떼어진다 → 다시 묻기로 고쳐진다.
+ *     브라우저가 저장분을 통째로 비웠다 → 표식도 목록도 없다 → 서버에서 받으며 다시 표식을 단다.
+ *     이 SW 에 잘못이 있다 → 다음 배포의 sw.js 가 대신 깔린다(브라우저가 sw.js 는 SW 를 거치지 않고 받는다) → install 이 내용으로 다시 견준다.
+ *
  * [연계]
  *   - index2.html: navigator.serviceWorker.register('/sw.js') 호출 필요 (단위 3-C)
  *   - 해시 목록: local_server/scripts/build_sw_manifest.js (Dockerfile 이 bump_cache_version.js 다음에 돌린다)
@@ -82,6 +111,13 @@ const MANIFEST_TIMEOUT_MS = 10000;
 // 캐시 항목의 본문을 한 번에 몇 개씩 읽어 해시할지.
 //   없으면(전부 한꺼번에): 수 MB 짜리 본문 수백 개가 동시에 메모리에 올라온다.
 const HASH_POOL = 4;
+// 확인 표식 창고 — 「이 주소의 캐시 내용은 이 배포의 목록과 같다」는 표식(빈 응답)과 받아 둔 목록을 둔다.
+//   이름에 버전이 들어가 배포마다 새로 시작한다(옛 배포의 표식은 activate 가 지운다).
+const OK_CACHE = 'seagnal-ok-' + CACHE_VERSION;
+// 표식을 달 수 있는 파일 종류(코드·모양·글꼴·그림). 없으면: 위 머리말 [확인된 파일은…] 의 TRUST_EXT 줄.
+const TRUST_EXT = /\.(js|css|woff2?|ttf|otf|png|jpe?g|webp|svg|gif|ico)$/i;
+// 「지금 배포가 이 SW 와 같은가」의 답을 믿는 시간(ms). 화면을 새로 열면 이와 상관없이 다시 묻는다. 없으면: 머리말의 ASK_AGAIN_MS 줄.
+const ASK_AGAIN_MS = 60000;
 
 // ============================================================================
 // 캐시 금지 패턴 (블랙리스트) — 결정 사항 6 줄 규칙
@@ -150,7 +186,7 @@ self.addEventListener('activate', (event) => {
             const keys = await caches.keys();
             await Promise.all(
                 keys
-                    .filter(k => k !== CACHE_NAME)
+                    .filter(k => k !== CACHE_NAME && k !== OK_CACHE)   // 옛 배포의 확인 표식 창고(seagnal-ok-<옛 버전>)도 여기서 지워진다
                     .map(k => caches.delete(k))
             );
 
@@ -164,14 +200,15 @@ self.addEventListener('activate', (event) => {
 /**
  * 서버의 해시 목록을 받는다. 못 받았거나 · 꼴이 다르거나 · 이 sw.js 와 버전이 다르면 null.
  * 예: await fetchManifest() → { version: '20261205-085702', files: { '/style.css': '3f2a…' } }
- * [연계] ← dropChangedEntries(install) / → 서버 정적 파일 client/sw_manifest.json (scripts/build_sw_manifest.js)
+ * [연계] ← dropChangedEntries(install) · getManifest · askDeploy / → 서버 정적 파일 client/sw_manifest.json (scripts/build_sw_manifest.js)
+ * @param {string} [cacheMode] fetch 의 cache 값. 기본 'no-store'(늘 통째로 받는다). askDeploy 는 'no-cache'(서버에 묻되 안 바뀌었으면 304)
  * @returns {Promise<{version:string, files:Object<string,string>}|null>}
  */
-async function fetchManifest() {
+async function fetchManifest(cacheMode) {
     const ctl = new AbortController();
     const timer = setTimeout(() => ctl.abort(), MANIFEST_TIMEOUT_MS);
     try {
-        const r = await fetch(MANIFEST_URL + '?v=' + encodeURIComponent(CACHE_VERSION), { cache: 'no-store', signal: ctl.signal });
+        const r = await fetch(MANIFEST_URL + '?v=' + encodeURIComponent(CACHE_VERSION), { cache: cacheMode || 'no-store', signal: ctl.signal });
         if (!r.ok) return null;
         const m = await r.json();
         // 버전이 다르면 이 sw.js 와 다른 배포의 목록이다(배포 교체 도중 옛 서버가 답한 경우 등) — 믿지 않는다.
@@ -212,24 +249,129 @@ async function dropChangedEntries() {
     if (!reqs.length) return;                       // 지울 것이 없으면 목록도 안 받는다(처음 설치)
     const next = await fetchManifest();
     if (!next) { await Promise.all(reqs.map(r => cache.delete(r))); return; }
+    // 표식 창고를 못 쓰면(저장 한도 등) 표식 없이 간다 — 캐시 정리는 종전대로 한다. 표식이 없으면 종전처럼 다시 물을 뿐이다.
+    let ok = null;
+    try { ok = await caches.open(OK_CACHE); await ok.put(MANIFEST_URL, new Response(JSON.stringify(next))); } catch (e) { ok = null; }   // 목록도 둔다(getManifest 가 깨어날 때마다 다시 받지 않게)
     let i = 0;
     const worker = async () => {
         while (i < reqs.length) {
             const req = reqs[i++];
             let keep = false;
             try {
-                let p = new URL(req.url).pathname;
-                try { p = decodeURIComponent(p); } catch (e) { /* 풀 수 없는 주소는 그대로 견준다 */ }
+                const p = pathOf(req.url);
                 const want = next.files[p];
                 if (want !== undefined) {
                     const res = await cache.match(req, { ignoreVary: true });
                     keep = !!res && (await bodyHash(res)) === want;
+                    // 내용이 새 목록과 같다 — 확인 표식을 단다(다음부터 서버에 다시 묻지 않는다)
+                    if (keep && ok && TRUST_EXT.test(p)) await ok.put(req.url, new Response('')).catch(() => undefined);
                 }
             } catch (e) { keep = false; }
             if (!keep) await cache.delete(req);
         }
     };
     await Promise.all(Array.from({ length: HASH_POOL }, worker));
+}
+
+/** 주소에서 목록과 견줄 경로를 뽑는다(쿼리 없음, %글자는 푼다). 예: pathOf('https://x/js/a.js?v=3') → '/js/a.js' */
+function pathOf(url) {
+    let p = new URL(url).pathname;
+    try { p = decodeURIComponent(p); } catch (e) { /* 풀 수 없는 주소는 그대로 견준다 */ }
+    return p;
+}
+
+let _manifest = null;   // 이 SW 가 깨어 있는 동안의 목록(Promise). SW 는 쉬면 꺼지므로 깨어날 때마다 한 번 다시 읽는다.
+/**
+ * 이 배포의 해시 목록을 돌려준다 — 받아 둔 것(OK_CACHE)이 있으면 그것을, 없으면 서버에서 한 번 받아 둔다. 못 받으면 null.
+ * 예: (await getManifest()).files['/style.css'] → '3f2a9c0e11b2d4a7'
+ * [연계] ← markIfSame / → fetchManifest · OK_CACHE(dropChangedEntries 도 여기에 넣어 둔다)
+ * @returns {Promise<{version:string, files:Object<string,string>}|null>}
+ */
+function getManifest() {
+    if (!_manifest) {
+        _manifest = (async () => {
+            const ok = await caches.open(OK_CACHE);
+            const kept = await ok.match(MANIFEST_URL);
+            if (kept) return kept.json();
+            const m = await fetchManifest();
+            if (m) await ok.put(MANIFEST_URL, new Response(JSON.stringify(m)));
+            return m;
+        })().catch(() => null);
+    }
+    return _manifest;
+}
+
+/**
+ * 서버에서 방금 받아 캐시에 넣은 본문이 이 배포의 목록과 같으면 확인 표식을 달고, 아니면 표식을 뗀다.
+ * 예: /js/a.js 를 받아 넣음 → 본문 해시가 목록의 '/js/a.js' 와 같다 → 표식 → 다음부터 서버에 묻지 않는다
+ *     서버가 이미 다음 배포로 바뀌어 내용이 다르다 → 표식 없음 → 종전처럼 열 때마다 다시 묻는다(곧 새 SW 가 깔린다)
+ * [연계] ← staleWhileRevalidate 의 cache.put 뒤 / → getManifest · bodyHash · OK_CACHE / 읽는 곳: staleWhileRevalidate
+ * @param {Request} req @param {Response} res 본문을 읽어도 되는 복제본 @returns {Promise<void>}
+ */
+async function markIfSame(req, res) {
+    let same = false;
+    try {
+        const p = pathOf(req.url);
+        if (TRUST_EXT.test(p)) {
+            const m = await getManifest();
+            same = !!m && m.files[p] !== undefined && (await bodyHash(res)) === m.files[p];
+        }
+    } catch (e) { same = false; }
+    const ok = await caches.open(OK_CACHE);
+    if (same) await ok.put(req.url, new Response('')); else await ok.delete(req.url);
+}
+
+/**
+ * 이 요청의 캐시 내용에 확인 표식이 있는가. 표식 창고를 못 읽으면 「없다」(= 종전처럼 서버에 다시 묻는다).
+ * 예: await isMarked(req) → true
+ * [연계] ← staleWhileRevalidate / 표식을 다는 곳: dropChangedEntries(install) · markIfSame
+ * @param {Request} req @returns {Promise<boolean>}
+ */
+async function isMarked(req) {
+    try { return !!(await (await caches.open(OK_CACHE)).match(req.url)); } catch (e) { return false; }
+}
+
+let _sameDeploy = null;   // 「서버의 지금 배포가 이 SW 와 같은가」 — Promise<boolean>. 화면을 열 때마다 새로 묻는다.
+let _askedAt = 0;         // 마지막으로 물은 때(ms)
+/**
+ * 서버에 「지금 배포가 이 SW 와 같은가」를 한 번 묻는다(해시 목록의 버전을 본다). 못 받았거나 다르면 false.
+ * 예: await askDeploy() → true(같다 — 표식 있는 파일은 더 묻지 않는다) / false(다르다·모른다 — 종전처럼 뒤에서 새로 받는다)
+ * [연계] ← fetch 이벤트(화면 열기) · sameDeploy / → fetchManifest('no-cache')
+ * @returns {Promise<boolean>}
+ */
+function askDeploy() {
+    _askedAt = Date.now();
+    _sameDeploy = fetchManifest('no-cache').then(m => !!m, () => false);
+    return _sameDeploy;
+}
+/** 최근(ASK_AGAIN_MS 안)에 물은 답이 있으면 그것을, 없으면 지금 묻는다. [연계] ← staleWhileRevalidate */
+function sameDeploy() {
+    return (_sameDeploy && Date.now() - _askedAt < ASK_AGAIN_MS) ? _sameDeploy : askDeploy();
+}
+
+/**
+ * 서버에서 받아, 정상(2xx)이면 캐시에 넣고 확인 표식을 달거나 뗀다.
+ * 예: const net = fetchAndStore(cache, req); await net.got → 응답 · await net.done → 넣기·표식까지 끝남
+ * [연계] ← staleWhileRevalidate / → dropOtherQueries · markIfSame
+ * @param {Cache} cache @param {Request} req
+ * @returns {{got:Promise<Response>, done:Promise<void>}} got 은 받기에 실패하면 실패한다. done 은 실패하지 않는다.
+ */
+function fetchAndStore(cache, req) {
+    let stored = Promise.resolve();
+    const got = fetch(req).then(res => {
+        // 응답이 정상(2xx)일 때만 캐시 저장. 404/500 등은 캐시 오염 방지.
+        // basic/cors 타입만 캐시 (opaque 응답은 크기를 알 수 없어 캐시 부담)
+        if (res && res.ok && (res.type === 'basic' || res.type === 'cors')) {
+            // clone() 필수: 응답 본문은 한 번만 읽을 수 있으므로
+            // cache.put · 해시 확인 · 사용자 반환에 각각 사용하려면 복제 필요.
+            const forHash = res.clone();
+            stored = cache.put(req, res.clone()).then(() => dropOtherQueries(cache, req)).then(() => markIfSame(req, forHash)).catch(() => {
+                // 캐시 put 실패는 무시 (할당량 초과 등) — 사용자에겐 정상 응답 줌.
+            });
+        }
+        return res;
+    });
+    return { got: got, done: got.then(() => stored, () => undefined) };
 }
 
 /**
@@ -242,7 +384,10 @@ async function dropChangedEntries() {
  */
 async function dropOtherQueries(cache, req) {
     const same = await cache.keys(req, { ignoreSearch: true, ignoreVary: true });
-    await Promise.all(same.filter(k => k.url !== req.url).map(k => cache.delete(k)));
+    const gone = same.filter(k => k.url !== req.url);
+    await Promise.all(gone.map(k => cache.delete(k)));
+    // 지운 항목의 확인 표식도 뗀다. 없으면: 내용 없는 표식이 남았다가, 그 주소에 나중에 다른 내용이 들어올 때 그것을 「확인됨」으로 만든다.
+    if (gone.length) { const ok = await caches.open(OK_CACHE); await Promise.all(gone.map(k => ok.delete(k.url))); }
 }
 
 // ============================================================================
@@ -269,6 +414,9 @@ self.addEventListener('fetch', (event) => {
     //    A안 적용 후엔 거의 같은 origin 이지만 안전망 차원.
     if (url.origin !== self.location.origin) return;
 
+    // 화면을 연다(HTML 요청) — 서버에 「지금 배포가 이 SW 와 같은가」를 한 번 물어 둔다. 화면 자체는 아래에서 네트워크 직통.
+    if (req.mode === 'navigate') event.waitUntil(askDeploy());
+
     // 3) 블랙리스트 일치 → 네트워크 직통, 캐시 안 함
     if (isBlacklisted(url)) return;
 
@@ -280,6 +428,9 @@ self.addEventListener('fetch', (event) => {
  * Stale-While-Revalidate 전략 구현.
  *
  * 동작:
+ *  - [2026-12-14] 캐시에 있고 확인 표식이 있으면(이 배포의 목록과 내용이 같다) → 캐시 응답을 바로 준다. 파일마다 서버에 묻지 않는다.
+ *    다만 화면을 열 때 한 번 물어 둔 「지금 배포가 이 SW 와 같은가」가 「아니다·모른다」이면 뒤에서 새로 받아 캐시를 갱신한다(아래와 같다).
+ *  - 표식이 없으면 아래 종전 동작 그대로다:
  *  - 캐시에 있는지 먼저 본다.
  *  - 동시에 네트워크에서 새로 받기 시작한다 (백그라운드).
  *  - 캐시에 있으면 → 즉시 캐시 응답 반환 (사용자 체감 즉시).
@@ -294,31 +445,27 @@ async function staleWhileRevalidate(req, event) {
     const cache = await caches.open(CACHE_NAME);
     const cached = await cache.match(req);
 
-    // 백그라운드 네트워크 요청 (캐시 적중 여부와 무관하게 항상 시도)
-    const networkFetch = fetch(req)
-        .then(res => {
-            // 응답이 정상(2xx)일 때만 캐시 저장. 404/500 등은 캐시 오염 방지.
-            // basic/cors 타입만 캐시 (opaque 응답은 크기를 알 수 없어 캐시 부담)
-            if (res && res.ok && (res.type === 'basic' || res.type === 'cors')) {
-                // clone() 필수: 응답 본문은 한 번만 읽을 수 있으므로
-                // cache.put 과 사용자 반환에 각각 사용하려면 복제 필요.
-                cache.put(req, res.clone()).then(() => dropOtherQueries(cache, req)).catch(() => {
-                    // 캐시 put 실패는 무시 (할당량 초과 등) — 사용자에겐 정상 응답 줌.
-                });
-            }
-            return res;
-        })
-        .catch(err => {
-            // 네트워크 실패 — 캐시 적중이면 캐시 응답으로 폴백, 아니면 에러 전파.
-            if (cached) return cached;
-            throw err;
-        });
+    // 확인 표식이 있다 = 이 배포의 목록과 내용이 같다 → 캐시에서 바로 준다(머리말 [확인된 파일은 서버에 다시 묻지 않는다]).
+    // 파일마다 묻지 않는 대신, 화면을 열 때 한 번 물어 둔 답(sameDeploy)을 뒤에서 본다 — 서버가 이미 다음 배포면 종전처럼 새로 받아 둔다.
+    if (cached && await isMarked(req)) {
+        const later = sameDeploy().then(same => (same ? undefined : fetchAndStore(cache, req).done));
+        if (event) event.waitUntil(later);
+        return cached;
+    }
+
+    // 백그라운드 네트워크 요청 (표식이 없으면 캐시 적중 여부와 무관하게 항상 시도)
+    const net = fetchAndStore(cache, req);
+    const networkFetch = net.got.catch(err => {
+        // 네트워크 실패 — 캐시 적중이면 캐시 응답으로 폴백, 아니면 에러 전파.
+        if (cached) return cached;
+        throw err;
+    });
 
     // 캐시 적중 시 즉시 캐시 반환, 백그라운드 fetch 는 계속 진행되어 캐시 갱신.
     // 캐시 미스 시 네트워크 fetch 결과 기다림.
     // 실패 promise를방치하지 않고 네트워크 오류 Response로 종료한다. 정적 파일이 없는 경우를 성공으로 바꾸지는 않는다.
     const settledFetch=networkFetch.catch(() => Response.error());
-    if(event)event.waitUntil(settledFetch.then(() => undefined));
+    if(event)event.waitUntil(net.done);   // 받기 + 캐시에 넣기 + 표식까지 끝날 때까지 SW 를 붙든다
     return cached || settledFetch;
 }
 
