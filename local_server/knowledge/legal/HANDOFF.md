@@ -1552,6 +1552,10 @@ reach_eval 20→**18** · xref 0. **기준선은 하나도 건드리지 않았�
 ## 작업 로그 (append-only · 최신이 위)
 > 형식: `### [YYYY-MM-DD HH:MM KST] 🟢착수 / ✅완료 — 제목` + 무엇을·어떻게·진행률·다음.
 
+### [2026-12-14 12:34 KST] ✅완료 — 아이폰 홈 화면 앱 — '뒤로 갈 기록'을 아예 만들지 않게(누른 뒤 버벅임)
+사용자 12:01 KST 영상 「처음에는 크게 문제가 없는데 클릭한 이후부터 버벅인과 잔상」 → 「누른 이후에 버벗서리면서 느려지고 스와이프로 끈경우 느려지는데 x를 눌러서 끄면 정상이야. 그 다음 다른 해역 눌렀을때 버벅이기 시작해」 → 「팝업이 문제가 아니라 클릭한 순간 버벅이는거네」. (착수 기록을 먼저 남기지 못해 완료 기록에 함께 적는다.) 확인: ①운영 화면을 아이폰처럼 흉내 낸 크로미움에서 끄는 동안 한 장 그리는 시간이 누르기 전 11.9·9.5ms / 누른 뒤 9.0·9.7ms 로 같다 ②누르면 생기는 것은 핀(요소 3개)·팝업·기록 한 칸뿐 ③팝업을 ✕ 로 닫은 뒤와 뒤로가기로 닫은 뒤의 앱 안 상태(상자·선택 구역·바깥 누름 감시·팝업 목록·요소 수·기록 상태)가 전부 같다 → ✕ 는 정상이고 밀기는 느린 차이는 앱 안이 아니라 아이폰이 스스로 뒤로 간 것(기록·밀기)에서 온다. 아이폰 안에서 왜 느려지는지는 확인 못 함(기기 수단 없음) — 피하는 수정이다. 바꾼 것: backbutton.js init 에서 navigator.standalone 이면 기록 코드를 켜지 않는다(PR #1776 의 initPopupSyncedBack·syncPopupHistory 삭제). 잃는 것: 아이폰 홈 화면 앱에서 가장자리 밀어 팝업 닫기. 검사: test_back_trap_after_splash 23 PASS/0 FAIL(고친 줄을 끄면 6 FAIL), backbutton.js 를 읽는 9묶음 합계 300 PASS/0 FAIL, 운영 화면에 새 파일을 끼워 팝업 열림·✕·다시 열림 동안 기록 길이·상태 그대로. verify_all 전체는 PR 자동 검사에 맡김. 머지 전(사용자 결정 대기). 참고: 앞 기록들의 #1772·#1775·#1776 은 각각 10:01·10:28·11:26 KST 에 머지됐다(그 기록들은 「머지 전」으로 남아 있음).
+
+
 ### [2026-12-14 11:53 KST] ✅완료 — 관리자 통계 고도화 1단계 — 바탕 고치기 + 새 기록 시작 (코드·시험·문서, 병합 전 · 가지 claude/stats-foundation)
 ①잠금: /api/stats/visitors·usage·affiliations·usage/image(POST) = 관리자 열쇠 / CSV 2개 = 열쇠 또는 한 번 쓰는 내려받기 표(POST /api/admin/download-ticket · 5분 · 1회 · services/admin_auth.js) / GET /api/push-history·push-counter·push-subscriber-stats·subscriber-history·subscriber-events = requireAdminOrInternal. 화면은 admin.js fetch 래퍼(isStatsAdminApi)가 열쇠를 붙이고 CSV 내보내기는 표를 받아 ?ticket= 으로 연다. ②POST /api/usage 검사: 이름표(usage_keys.js)에 없는 키 → '_unknown' 한 칸, 틀린 기기 번호 → 'anonymous'(종전: deviceId '__proto__' 로 서버 객체 오염 가능했다). ③새 서비스 services/device_activity.js — device_seen.json(기기별 처음·마지막 온 날·종류 android/ios/web·앱 버전·관리자 폰) · usage_hours.json(날짜×기기×시 · 날짜×시×기능). /api/visit 머리글(X-Device-Id 등 — utils.js seagnalClientHeaders, app_init.js updateVisitorStats)과 /api/usage 가 적는다. 요청 수는 안 늘었다. ④GET /api/stats/usage 가 관리자 폰을 뺀다(excludedAdminDevices). ⑤아래 탭 누름 키 tab.* 8개 — 총 정보제공 건수에는 안 넣고 byNav 로 따로. ⑥백업 목록 +4(custom_push_history·push_counter·device_seen·usage_hours). ⑦화면은 안 바꿨다(index2.html 은 ?v= 만). 확인: 새 시험 test_stats_admin_guard 18 PASS / test_device_activity 16 PASS(SUITES 등록 · gen_rulebook 스위트 236) · 고친 시험 test_push_route_auth 31 · test_subscriber_platform 36 · test_app_version_store 32 · test_usage_keys 430 전부 0 FAIL · 관련 38묶음 중 37묶음 0 FAIL — test_promo_admin_guard ⑧ 1건은 손대지 않은 main(0fc29fa4) 사본에서도 똑같이 실패(이 작업 환경의 Chrome 이 /favicon.ico 를 한 번 더 부른다 — 환경 차이). verify_all 은 V2·V3·V2-b·V4·V3-b 까지 통과를 봤고, V5 스위트 전체·그 뒤 게이트는 이 환경에서 끝까지 못 돌렸다(외부 주소가 막혀 화면 시험이 오래 걸림) → PR 자동 검사에 맡긴다. 확인 못 한 것: 실제 휴대폰에서 머리글이 붙는지 · 앱 안 CSV 내려받기 · 운영 자료에서 usage_hours.json 이 느는 속도. 다음: 2단계(푸시 누름 기록·발송 이력 보강 — 발송 경로라 독립 검토) → 3단계(종합 통계 화면, 시안 B 아코디언 — 사용자가 A/B/C 를 아직 고르지 않아 추천안으로 감) → 4단계. 설계·미정 사항: local_server/services/stats_upgrade.design.md
 
@@ -1584,6 +1588,10 @@ PR #1775(방금 닫힌 팝업 뒤 1.5초 안의 뒤로가기 한 번 삼킴)가 
 
 ### [2026-12-14 09:34 KST] 🟢착수 — 아이폰 홈 화면 앱 — 밀어서 뒤로 갈 때 엉뚱한 화면 사진(12-14 01:12 착수분 이어받음)
 사용자 2026-12-14 09:29 KST 영상 「아직 뒤로 스와이프 문제는 고쳐지지않은것같은데?」. 프로젝트 스레드(가지 claude/project-thread-fgpjlm)가 이어받음 — 원 세션 둘(튜토리얼·웹 푸시)은 둘 다 멈춘 것을 확인하고 착수. 방법: backbutton.js 에서 홈 화면 앱일 때만 함정을 더 쌓아 화면 사진을 새로 찍게 한다(팝업 열리는 순간 · 화면이 잦아든 뒤).
+
+
+### [2026-12-14 08:55 KST] ✅완료 — 앱: 특보 팝업 뒤로가기 → 종료 토스트·앱 종료 수정
+사용자 보고(2026-12-14): 해양종합정보 특보 팝업을 연 채 뒤로가기 → 팝업이 닫히며 「한번 더 누르면 종료」, 곧바로 다른 팝업에서 뒤로가기 → 앱 종료. 원인: 안드로이드 가장자리 밀기 뒤로가기가 pointerdown 을 먼저 보내고 취소 → ocean_warn_active5.js 바깥누름(pointerdown) 닫기가 먼저 팝업을 닫아 PopupStack 이 빔. 수정: 바깥 닫기를 pointerup 으로 · PopupStack.push 가 종료 대기 해제. 검사 test_back_popup_edge_swipe.js(SUITES 등록, 옛 코드 4건 실패 재현). 다음: 사용자 실기기 확인.
 
 
 ### [2026-12-14 03:07 KST] ✅완료 — 카드 제거분을 합친 판 verify_all 전체 — exit 0 (745b3de3 + 인계 기록)
