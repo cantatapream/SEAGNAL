@@ -20,6 +20,7 @@
 | `admin_report.js` | 관리자 → 제보·신고 탭 틀(하위 탭 「관리자와 대화」·「댓글 신고」) + 댓글 신고 + 차단 관리 + 차단 창(`_blockReportUser` — 대화방·댓글 신고가 함께 씀). 2026-12-08 옛 「기능 제보」 목록·상세·답변·삭제를 지우고 그 자리를 `admin_chat.js` 에 넘겼다 | `escapeHTML`, `_reportDisplayName`, `renderUnifiedReportContent`, `_refreshAdminChatBadge`, `_loadCommentReportList`, `_blockReportUser`, `renderUnifiedBlockContent` |
 | `admin_chat.js` | 관리자 → 제보·신고 → 「관리자와 대화」(2026-12-08) — 사용자별 대화방 목록(전체·안 읽음·답장 필요·종료됨 · 검색 · 5초마다 새로 받기)과 대화방(안 읽은 줄 · 내 답장 읽음/안 읽음 · 사진 3장씩 100KB 축소 · 「푸시도 보내기」 기본 켬 · [차단] · [종료]). 서버 `local_server/routes/admin_chat.js` | `renderAdminChatList` |
 | `admin_subscriber_view.js` | 구독 현황 화면의 계산만(구독자 수를 합계·ANDROID·iOS 로 나눠 읽기·증감) — 화면은 `admin.js renderSubscriberTab` | `AdminSubView.val`, `diff`, `rows`, `withDiff`, `now` |
+| `admin_stats_insight.js` | 「종합 통계」의 틀(주제 탭 6개: 요약·이용자·이용 패턴·특보 반응·기능·직군)과 새 화면(요약 · 「사용 상태」 접었다 펴기 · 이용 패턴 · 특보 반응 · 직군별 이용 · 기능 탭의 덧붙임). 전부터 있던 화면(구독 현황·방문자·사용량·직군 분포)은 그대로 불러다 넣는다 — 아래 「종합 통계 새 짜임」 절 | `AdminStatsInsight.render`, `switchTab`, `mountUseStatus`, `highlights`, `alertCat`, `featName` |
 | `admin_survey.js` | 통합 관리자 센터 - 설문조사 탭 UI (생성/현황/결과분석/이력관리) | `renderUnifiedSurveyContent`, `escSvAttr`, `renderSurveyCreateTab`, `renderQuestionsList`, `renderSurveyStatusTab`, `_reloadSurveyStatusKeepPage` |
 | `admin_trigger.js` | 관리자 트리거(15회 클릭), 공지/점검/오류 팝업 | `initAdminTrigger`, `checkNoticeStatus`, `showAdminNoticeModal`, `loadPromoListForNoticeLegacy`, `requestNoticeUpdate`, `showNoticePopup` |
 | `cctv7.js` | (역할 헤더 없음 — STEP 6 에서 작성 필요) | `toggleCctvEditMode`, `handleCctvEditClick`, `_selectEditFeature`, `_moveSelectedFeature`, `_clearEditSelection`, `_updateEditPanel` |
@@ -398,3 +399,23 @@ index.html 의 script 태그 순서를 따름 — 변경 금지 (번들러 없�
   범위 고르는 창(`_usageCsvScopePopup`)이 뜰 때 `POST /api/admin/download-ticket` 으로 표(5분·1회)를 받아 두고, [확인]을 누르면 주소 끝에 `&ticket=` 을 붙여 연다. 표를 못 받으면 알림창으로 알린다.
 - **관리자 폰은 기능 사용 통계에서 빠진다.** 관리자 모드를 켠 폰(`seagnal_admin_mode`)이 앱을 열면 서버가 그 기기를 관리자 폰으로 적어 두고(`device_seen.json`), `GET /api/stats/usage` 가 조회할 때 뺀다. 뺀 대수는 응답 `excludedAdminDevices`.
 - 설계·까닭: `local_server/services/stats_upgrade.design.md` · 검사: `local_server/scripts/test_stats_admin_guard.js` · `test_device_activity.js`.
+
+## 종합 통계 새 짜임 — 요약 + 주제 탭 6개 (2026-12-14)
+사용자 「A안」(짜임 시안 A) · 「4번안이 좋겠는데 아래 새로생긴 부분은 아코디언으로 접을수있게 해줘」(「사용 상태」 칸).
+
+| 탭 | 무엇이 나오나 | 누가 그리나 | 조건 줄 |
+|---|---|---|---|
+| 요약(처음) | 최근 30일 사용자 · 알림 받는 사람 · 이용률 · 다시 오는 비율(4주) · 눈에 띄는 점 · 하루 사용자 추이 | `admin_stats_insight.js drawSummary` | 없음(늘 최근 30일·전체) |
+| 이용자 | 알림 구독(전부터 있던 구독 현황) — 그 안, 총계·ANDROID·iOS 카드 아래에 **「사용 상태」**(접었다 펴기 · 처음엔 접힘 · 접힌 줄에 「최근 30일 사용자 · 휴면」) · 맨 아래 **「방문자」**(접었다 펴기 · 펼칠 때 처음 그린다) | `admin.js renderSubscriberTab` + `mountUseStatus` · `admin_collect.js renderUnifiedStatsContent` | 없음 |
+| 이용 패턴 | 얼마나 자주 쓰나(매일형·자주형·가끔형·한 번형) · 처음 쓴 뒤 다시 오는 비율(1·2·4·8주) · 몇 시에 많이 쓰나 · 하루 사용자 추이 | `drawPatterns` | 기간 · 나눠 보기 |
+| 특보 반응 | 푸시별 받은 폰·누른 폰·앞뒤 3시간 접속 변화(20줄씩 더 보기) · 누르기까지 걸린 시간 · 알림 종류별 누른 비율 | `drawAlerts` | 기간 |
+| 기능 | 전부터 있던 사용량 통계 + 어느 탭을 많이 누르나 · 거의 안 쓰는 기능(최근 30일) | `admin_collect.js renderUsageStatsContent` + `drawFeatureExtras` | 사용량 통계의 제 조건 줄 |
+| 직군 | 직군별 이용(쓴 폰·한 대당·즐겨 보는 것) · 직군별 이용률 + 전부터 있던 직군 분포 | `drawJobs` + `admin.js renderAffiliationTab` | 기간 · 나눠 보기 |
+
+- **조건 줄은 그 탭에 먹히는 것만 보인다.** 먹히지 않는 조건을 보이면 바꿔도 숫자가 그대로라 고장으로 보인다.
+- **숫자는 서버가 한 번에 준다** — `GET /api/admin/stats/insight?days=7|30|90&kind=android|ios|web`(관리자 열쇠 · `routes/usage.js` → 계산 `services/stats_insight.js`). 기준(휴면 60일 · 빈도 무리 · 「새로 온 폰」 등)은 그 서비스 파일 주석에 있다. 탭 버튼을 누를 때마다 새로 받는다(오래 열어 둔 화면에 옛 숫자가 남지 않게 · 한 화면 안에서 같은 조건은 한 번만).
+- **「기록 없음」과 「0」을 가른다.** 새 기록(폰별 접속·푸시 누름)은 반영한 날부터 쌓이므로 화면마다 「기록 시작 M월 D일 · N일째」를 적고, 아직 낼 수 없는 숫자는 0% 가 아니라 「아직 · M월 D일부터」로 적는다. 서버가 숫자를 못 주면 그 칸에 실패를 적는다(구독 현황 등 다른 칸은 그대로 보인다).
+- **펼침 기억**: `localStorage` `seagnal_admin_use_status_open` · `seagnal_admin_visitors_open`('1'/'0').
+- 종전의 두 겹 탭([이용자 현황][사용량 통계] → [구독 현황][방문자 통계][사용자 소속])과 그 함수(`renderUnifiedUsersContent` · `switchUsersSubTab` · `switchComprehensiveStatsSubTab`)·모양(`.users-sub-tab` · `.comp-stats-sub-tab`)은 없앴다. 모양은 `style.css` 의 `.csi-*`.
+- 직군 분포(`renderAffiliationTab`)의 그림·표는 좁은 화면에서 위아래로 쌓이게 고쳤다(좌우 2단이면 휴대폰에서 표가 한 글자 폭으로 눌렸다).
+- 설계·까닭: `local_server/services/stats_upgrade.design.md` 7장 · 검사: `local_server/scripts/test_stats_insight.js`.

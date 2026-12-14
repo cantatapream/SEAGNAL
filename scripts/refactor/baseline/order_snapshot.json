@@ -105,6 +105,7 @@
     "pagination_helper.js",
     "usage_keys.js",
     "admin_subscriber_view.js",
+    "admin_stats_insight.js",
     "admin.js",
     "admin_data_status.js",
     "admin_station_briefing.js",

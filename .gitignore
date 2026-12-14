@@ -132,6 +132,8 @@ local_server/data/subscriber_stats.json
 # 기기별 접속 기록·시간대 기록 (2026-12-14 · services/device_activity.js — 런타임 누적)
 local_server/data/device_seen.json
 local_server/data/usage_hours.json
+local_server/data/device_seen.json.*
+local_server/data/usage_hours.json.*
 local_server/data/push_send_log.json
 local_server/data/push_opens_*.json
 local_server/data/push_send_log.json.*

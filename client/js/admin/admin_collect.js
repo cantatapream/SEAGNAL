@@ -2679,7 +2679,7 @@ async function renderUnifiedPromoContent(container) {
  * - GET /api/push-history → 특보 푸시 발송 이력 (차트 마커 + 테이블 표시용)
  *
  * [연계]
- * - admin.js → switchUsersSubTab('visitor')에서 이 함수를 호출
+ * - admin_stats_insight.js → 종합 통계 「이용자」 탭의 「방문자」 칸을 펼칠 때 이 함수를 호출
  * - processStatsAndRender() → 차트 및 테이블 데이터 가공
  * - renderVisitorChart() → Chart.js 차트 렌더링 + 특보 마커 표시
  */
@@ -3423,7 +3423,7 @@ var _usageMergedAffList = [];   // 현재 사용 가능한 소속 목록(드롭�
  *
  * [데이터 소스] GET /api/stats/usage?period=&start=&end=&affiliation=
  *
- * [연계] admin.js → switchComprehensiveStatsSubTab('usage') 에서 호출
+ * [연계] admin_stats_insight.js → 종합 통계 「기능」 탭에서 호출
  */
 async function renderUsageStatsContent(container) {
     var T = usageThemeTokens();

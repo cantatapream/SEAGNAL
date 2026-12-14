@@ -17,9 +17,11 @@
  *   ...
  * }
  *   total = 등록 기기 수 · active = 실제 수신자(알림 켬, 같은 기기 1명 — 2026-11-18 부터 기록)
+ *   use = { recent30, d30, d60, dormant, recordDays } 최근 30일 사용자 · 등록 폰 중 최근 30일 안에 엶/31~60일/휴면 (2026-12-14 부터 기록 — services/stats_insight.js status · recordDays = 그날이 새 기록 며칠째였나)
  *
  * [연계 파일]
  * - services/subscriber_audit.js → countSubscribers() 로 실제 수신자 수를 센다(화면과 같은 기준)
+ * - services/stats_insight.js · services/device_activity.js → 사용 상태 칸(use)을 화면과 같은 계산으로 낸다
  * - config/server_config.js → FILES.SUBSCRIBER_STATS 경로 참조
  * - config/server_config.js → FILES.SUBSCRIPTIONS 구독자 목록 참조
  * - server.js → cron.schedule()로 이 서비스의 takeSnapshot()을 매일 호출
@@ -95,6 +97,22 @@ function takeSnapshot() {
             android: counts.byPlatform.android,
             ios: counts.byPlatform.ios
         };
+
+        // [2026-12-14] 사용 상태(최근 30일 사용자 · 등록 폰 중 최근 30일/31~60일/휴면) — 지난날 값은 나중에 다시 계산할 수 없어서
+        //   (등록 줄의 갱신 시각이 덮인다) 날마다 적어 둔다. 종합 통계 「요약」이 「30일 전보다」를 내는 데 쓴다.
+        //   ★이 칸을 못 내도 위 구독자 기록은 그대로 남긴다.
+        try {
+            const audit = require('./subscriber_audit');
+            const deviceActivity = require('./device_activity');
+            deviceActivity.init();
+            const insight = require('./stats_insight');
+            const seen = deviceActivity.getSeenSnapshot();
+            const st = insight.status({ today: todayStr, subs: subscriptions, seen, platformOf: audit.platformOf, subId: audit.subId });
+            // recordDays = 그날이 새 기록 며칠째였나. 30일이 차기 전의 recent30 은 실제보다 작아서, 화면이 그런 날과는 「30일 전보다」를 견주지 않는다(독립 검토 2026-12-14).
+            stats[todayStr].use = { recent30: st.recent30.total, d30: st.all.d30, d60: st.all.d60, dormant: st.all.dormant, recordDays: insight.recordInfo(seen, todayStr).days };
+        } catch (useErr) {
+            console.error('[SubscriberSnapshot] 사용 상태 칸을 내지 못했다(구독자 기록은 그대로 남긴다):', useErr && useErr.message);
+        }
 
         // 6. 파일에 저장
         fs.writeFileSync(FILES.SUBSCRIBER_STATS, JSON.stringify(stats, null, 2), 'utf8');

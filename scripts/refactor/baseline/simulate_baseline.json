@@ -723,7 +723,6 @@
     "renderUnifiedStatsContent",
     "renderUnifiedStorageContent",
     "renderUnifiedSurveyContent",
-    "renderUnifiedUsersContent",
     "renderUnifiedVersionContent",
     "renderUsageStatsContent",
     "renderVisitorChart",

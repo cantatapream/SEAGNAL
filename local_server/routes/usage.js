@@ -9,6 +9,7 @@
  *   - POST /api/push-open     → 푸시 알림을 누른 화면이 발송 번호(sid)를 보고. 즉시 200. (2026-12-14)
  *   - GET  /api/stats/usage   → 관리자 대시보드용 집계 조회 (일/월/연 + 소속별). 관리자 열쇠 필요 · 관리자 폰 제외(2026-12-14)
  *   - GET  /api/stats/affiliations · /api/stats/usage/csv · POST /api/stats/usage/image → 관리자 열쇠(또는 CSV 는 내려받기 표)
+ *   - GET  /api/admin/stats/insight → 종합 통계 새 화면용 숫자(사용 상태 · 이용 패턴 · 특보 반응 · 직군). 관리자 열쇠 필요 (2026-12-14)
  *
  * [소속 소급 재분류]
  *   사용량은 services/usage_queue.js 에 deviceId 단위로만 저장된다(소속 미저장).
@@ -20,11 +21,14 @@
  *   - services/usage_queue.js  → 메모리 큐 + 5초 비동기 flush
  *   - services/device_activity.js → 기기 번호 검사 · 「그 폰이 언제 왔나」·시간대 기록 · 관리자 폰 목록 (2026-12-14)
  *   - services/push_open_log.js → 푸시 누름 기록(발송 번호별 「어느 폰이 몇 초 뒤에 눌렀나」) (2026-12-14)
+ *   - services/stats_insight.js → 새 화면용 숫자 계산(파일을 읽지 않는 순수 계산 — 기록은 이 파일이 꺼내 넘긴다) (2026-12-14)
+ *   - services/subscriber_audit.js → 등록 명단 읽기 · 줄의 묶음(ANDROID/iOS) 가르기 (2026-12-14)
  *   - services/admin_auth.js   → 조회 주소의 관리자 열쇠·내려받기 표 확인 (2026-12-14)
  *   - config/server_config.js  → DATA_DIR
  *   - server.js                → app.use(require('./routes/usage'))
  *   - js/utils.js              → window.trackUsage / trackUsageMany 가 POST /api/usage 호출
  *   - js/admin_collect.js      → renderUsageStatsContent() 가 GET /api/stats/usage 호출
+ *   - js/admin/admin_stats_insight.js → 종합 통계 새 화면이 GET /api/admin/stats/insight 호출 (2026-12-14)
  *   - client/js/shared/utils/usage_keys.js → CSV 의 기능 한글 이름표(화면과 공용)
  * ============================================================================
  */
@@ -37,6 +41,7 @@ const { DATA_DIR } = require('../config/server_config');
 const usageQueue = require('../services/usage_queue');
 const deviceActivity = require('../services/device_activity');
 const pushOpenLog = require('../services/push_open_log');
+const statsInsight = require('../services/stats_insight');
 // 기능 키 → 한글 이름표. 관리자 화면(admin_collect.js)과 같은 파일을 쓴다(2026-09-10 한 장으로 통합).
 // [2026-12-14] 수집 창구(POST /api/usage)가 받는 기능 키의 목록으로도 쓴다 — 이름표에 없는 키는 UNKNOWN_FEATURE 로 센다.
 const USAGE_CSV_LABELS = require('../../client/js/shared/utils/usage_keys.js');
@@ -406,6 +411,44 @@ router.get('/api/stats/affiliations', requireAdmin, (req, res) => {
         res.json({ order: AFFILIATION_ORDER, distribution, totalRespondents: total });
     } catch (e) {
         console.error('[usage] 소속 현황 실패:', e && e.message);
+        res.status(500).json({ error: e.message });
+    }
+});
+
+// ============================================================================
+// GET /api/admin/stats/insight — 종합 통계 새 화면용 숫자 (2026-12-14 · 통계 고도화 3단계)
+// ============================================================================
+/**
+ * 종합 통계의 「요약 · 이용자(사용 상태) · 이용 패턴 · 특보 반응 · 직군」 탭이 쓰는 숫자를 한 번에 준다.
+ * 쿼리:
+ *   days = 7 | 30 | 90  (기본 30 — 추이·시간대·푸시 목록·직군별 이용을 볼 기간. 그 밖의 값은 30 으로 본다)
+ *   kind = android | ios | web  (없거나 그 밖의 값이면 전체 — 이용 패턴·직군에만 적용된다)
+ * 응답: { today, days, kind, record:{start, days}, status, patterns, alerts, jobs } — 각 칸의 꼴과 기준은 services/stats_insight.js 의 함수 주석
+ *   - record.start = 새 기록(device_activity)을 시작한 날. 화면이 「기록 시작 N일째」를 적는다 — 처음 30일은 숫자가 실제보다 작다.
+ *   - status(사용 상태)와 alerts(특보 반응)는 kind 와 관계없이 전체다(사용 상태는 그 안에서 ANDROID·iOS 를 따로 주고, 푸시는 받은 폰을 종류별로 적어 두지 않는다).
+ * [연계] ← client/js/admin/admin_stats_insight.js(관리자 열쇠는 admin.js 의 fetch 래퍼가 붙인다 — /api/admin/ 주소라 자동)
+ *        → services/stats_insight.js(계산) · device_activity.js · push_open_log.js · usage_queue.js · subscriber_audit.js(기록)
+ * [부하] 부를 때마다 기록 사본을 만들어 계산한다(저장해 두는 결과 없음). 관리자 화면에서 탭을 열 때만 불린다.
+ */
+router.get('/api/admin/stats/insight', requireAdmin, (req, res) => {
+    try {
+        const days = [7, 30, 90].indexOf(Number(req.query.days)) !== -1 ? Number(req.query.days) : 30;
+        const kind = ['android', 'ios', 'web'].indexOf(req.query.kind) !== -1 ? req.query.kind : 'all';
+        const now = Date.now();
+        const today = statsInsight.kstDay(now);
+        const seen = deviceActivity.getSeenSnapshot();
+        const byDevice = deviceActivity.getHoursSnapshot().byDevice;
+        const subscriberAudit = require('../services/subscriber_audit');
+        res.json({
+            today, days, kind,
+            record: statsInsight.recordInfo(seen, today),
+            status: statsInsight.status({ today, subs: subscriberAudit.readSubs(), seen, platformOf: subscriberAudit.platformOf, subId: subscriberAudit.subId }),
+            patterns: statsInsight.patterns({ today, days, kind, seen, byDevice }),
+            alerts: statsInsight.alerts({ today, days, now, sends: pushOpenLog.getSends(), opensOf: pushOpenLog.getOpens, seen, byDevice }),
+            jobs: statsInsight.jobs({ today, days, kind, seen, byDevice, usage: usageQueue.getStatsSnapshot(), affMap: buildAffiliationMap(), navPrefix: NAV_PREFIX })
+        });
+    } catch (e) {
+        console.error('[usage] 종합 통계(insight) 조회 실패:', e && e.message);
         res.status(500).json({ error: e.message });
     }
 });

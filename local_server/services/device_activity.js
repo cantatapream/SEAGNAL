@@ -17,12 +17,14 @@
  *   - bumpFeatureHours()  : 기능 사용을 시(時) 칸에 적는다
  *   - adminDeviceSet()    : 관리자 폰 번호 모음 — 통계에서 빼는 데 쓴다
  *   - getSeenSnapshot() / getHoursSnapshot() : 통계 화면용 사본
- *   - init() / flushSync() / stop() : visit_queue.js·usage_queue.js 와 같은 꼴(메모리에 쌓고 5초마다 파일에 쓴다)
+ *   - init() / flushSync() / stop() : 메모리에 쌓고 5초마다 파일에 쓴다. 쓰기는 임시 파일에 쓴 뒤 이름 바꾸기(쓰다 꺼져도 반쪽 파일이 안 남는다),
+ *                                     읽을 때 깨진 파일은 `<이름>.broken-<시각>` 으로 옮겨 두고 빈 기록으로 시작한다(2026-12-14 — push_open_log.js 와 같은 방식)
  *
  * [연계]
- *  - 사용하는 파일 : config/server_config.js(FILES.DEVICE_SEEN · FILES.USAGE_HOURS)
+ *  - 사용하는 파일 : config/server_config.js(FILES.DEVICE_SEEN · FILES.USAGE_HOURS) · services/atomic_write.js(writeFileAtomic)
  *  - 나를 쓰는 곳  : routes/stats.js(GET /api/visit — 머리글 X-Device-Id·X-Client-Kind·X-App-Version·X-Client-Admin)
  *                    · routes/usage.js(POST /api/usage · 통계에서 관리자 폰 빼기) · server.js(종료 때 flushSync)
+ *                    · routes/usage.js(GET /api/admin/stats/insight — 사본을 services/stats_insight.js 에 넘긴다) · services/subscriber_snapshot.js(일별 기록의 use 칸)
  *  - 보내는 쪽     : client/js/core/app_init.js updateVisitorStats() · client/js/shared/utils/utils.js trackUsage()
  *  - 백업          : cloud_backup.js(두 파일 모두 매일 백업)
  *  - 시험          : scripts/test_device_activity.js
@@ -32,8 +34,8 @@
 'use strict';
 
 const fs = require('fs');
-const fsp = fs.promises;
 const { FILES } = require('../config/server_config');
+const { writeFileAtomic } = require('./atomic_write');
 
 // 기기 번호 꼴. 앱이 만드는 번호는 두 가지다 — 'dev_<시각>_<무작위>'(survey_user.js 등) · UUID(promo_comment1.js).
 // 둘 다 받도록 「글자·숫자·_·- 8~64자, 글자나 숫자로 시작, 숫자가 하나는 있음」으로 넓게 잡는다.
@@ -51,22 +53,25 @@ let hours = { byDevice: {}, byFeature: {} };     // byDevice[날짜][기기][시
 let newCount = { date: '', n: 0 };               // 오늘 새로 적은 번호 수(메모리에만 — 서버가 다시 뜨면 0부터)
 let seenDirty = false;
 let hoursDirty = false;
-let isFlushing = false;
 let flushTimer = null;
 let initialized = false;
 
-/** 파일을 읽어 객체로. 없거나 깨졌으면 fallback. 예: _read(FILES.DEVICE_SEEN, {}) → {…}
+/** 파일을 읽어 객체로. 없으면 fallback. 깨졌으면(JSON 이 아니거나 객체가 아님) 그 파일을 `<이름>.broken-<시각>` 으로 옮겨 두고 fallback 으로 시작한다.
+ * 예: _read(FILES.DEVICE_SEEN, {}) → {…}
  * @param {string} filePath  @param {object} fallback  @returns {object}
- * [연계] ← init */
+ * [연계] ← init. 옮겨 두는 까닭: 그대로 두면 5초 뒤 쓰기가 빈 기록으로 덮어써 살릴 수 있던 내용까지 잃는다(2단계 독립 검토 2026-12-14 — 설계 기록 6-9).
+ *   옮기기도 실패하면 로그만 남기고 계속한다(접속 기록보다 서버가 뜨는 것이 먼저다). */
 function _read(filePath, fallback) {
+    if (!fs.existsSync(filePath)) return fallback;
+    let why = '객체 꼴이 아님';
     try {
-        if (fs.existsSync(filePath)) {
-            const v = JSON.parse(fs.readFileSync(filePath, 'utf8'));
-            if (v && typeof v === 'object' && !Array.isArray(v)) return v;
-        }
-    } catch (e) {
-        console.error(`[device_activity] 초기 로드 실패 (${filePath}):`, e && e.message);
-    }
+        const v = JSON.parse(fs.readFileSync(filePath, 'utf8'));
+        if (v && typeof v === 'object' && !Array.isArray(v)) return v;
+    } catch (e) { why = e && e.message; }
+    let n = Date.now(), keep = filePath + '.broken-' + n;
+    while (fs.existsSync(keep)) keep = filePath + '.broken-' + (++n);   // 같은 순간에 두 파일이 깨져 있어도 앞서 옮겨 둔 것을 덮지 않는다
+    try { fs.renameSync(filePath, keep); console.error(`[device_activity] 깨진 파일을 ${keep} 로 옮겨 두고 빈 기록으로 시작한다 (${why})`); }
+    catch (e) { console.error(`[device_activity] 깨진 파일(${filePath} — ${why})을 옮겨 두지도 못했다:`, e && e.message); }
     return fallback;
 }
 
@@ -82,9 +87,7 @@ function init() {
         byDevice: (h.byDevice && typeof h.byDevice === 'object') ? h.byDevice : {},
         byFeature: (h.byFeature && typeof h.byFeature === 'object') ? h.byFeature : {}
     };
-    flushTimer = setInterval(() => {
-        _flushAsync().catch(err => console.error('[device_activity] flushAsync 예외:', err && err.message));
-    }, FLUSH_INTERVAL_MS);
+    flushTimer = setInterval(flushSync, FLUSH_INTERVAL_MS);
     if (flushTimer.unref) flushTimer.unref();   // 시험·스크립트가 이 타이머 때문에 안 끝나는 일이 없게
 }
 
@@ -193,39 +196,19 @@ function getHoursSnapshot() {
     try { return JSON.parse(JSON.stringify(hours)); } catch (e) { return { byDevice: {}, byFeature: {} }; }
 }
 
-/** 바뀐 것이 있으면 파일에 쓴다(5초마다). 쓰는 동안 들어온 것은 다음 주기에 쓴다.
- * @returns {Promise<void>}
- * [연계] ← init 의 타이머 */
-async function _flushAsync() {
-    if (isFlushing) return;
-    if (!seenDirty && !hoursDirty) return;
-    isFlushing = true;
-    const writeSeen = seenDirty, writeHours = hoursDirty;
-    seenDirty = false; hoursDirty = false;
-    try {
-        if (writeSeen) {
-            try { await fsp.writeFile(FILES.DEVICE_SEEN, JSON.stringify(seen), 'utf8'); }
-            catch (e) { console.error('[device_activity] device_seen.json 기록 실패:', e && e.message); seenDirty = true; }
-        }
-        if (writeHours) {
-            try { await fsp.writeFile(FILES.USAGE_HOURS, JSON.stringify(hours), 'utf8'); }
-            catch (e) { console.error('[device_activity] usage_hours.json 기록 실패:', e && e.message); hoursDirty = true; }
-        }
-    } finally {
-        isFlushing = false;
-    }
-}
-
-/** 서버가 꺼질 때 남은 것을 바로 쓴다.
+/** 바뀐 파일만 쓴다(임시 파일에 쓴 뒤 이름 바꾸기). 쓰기에 실패한 파일은 「바뀜」 표시를 그대로 둬 다음 주기에 다시 쓴다.
  * @returns {void}
- * [연계] ← server.js 종료 처리 · 시험 */
+ * [연계] ← init 의 5초 타이머 · server.js 종료 처리 · 시험
+ * [왜 동기 쓰기 하나로] 종전에는 5초 타이머가 비동기 쓰기, 종료 때가 동기 쓰기였다 — 둘이 겹치면 같은 파일에 두 쓰기가 섞일 수 있었다(설계 기록 6-9).
+ *   쓰는 길을 하나로 줄이고, 임시 파일에 다 쓴 뒤 이름을 바꿔 반쪽 파일이 남지 않게 한다. */
 function flushSync() {
-    try {
-        fs.writeFileSync(FILES.DEVICE_SEEN, JSON.stringify(seen), 'utf8');
-        fs.writeFileSync(FILES.USAGE_HOURS, JSON.stringify(hours), 'utf8');
-        seenDirty = false; hoursDirty = false;
-    } catch (e) {
-        console.error('[device_activity] flushSync 실패:', e && e.message);
+    if (seenDirty) {
+        try { writeFileAtomic(FILES.DEVICE_SEEN, JSON.stringify(seen), 'utf8'); seenDirty = false; }
+        catch (e) { console.error('[device_activity] device_seen.json 기록 실패 — 다음 주기에 다시 쓴다:', e && e.message); }
+    }
+    if (hoursDirty) {
+        try { writeFileAtomic(FILES.USAGE_HOURS, JSON.stringify(hours), 'utf8'); hoursDirty = false; }
+        catch (e) { console.error('[device_activity] usage_hours.json 기록 실패 — 다음 주기에 다시 쓴다:', e && e.message); }
     }
 }
 

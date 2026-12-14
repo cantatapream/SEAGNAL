@@ -4898,70 +4898,77 @@ line-height: 1.1;
     }
 }
 
-/* ── 이용자 현황 세그먼트 컨트롤 (구독현황 / 방문자통계 탭) ──
- * 앱의 다크 프리미엄 톤에 맞춘 현대적 세그먼트 컨트롤 디자인.
- * [연계] admin.js → renderUnifiedUsersContent()에서 .users-sub-tab 버튼 생성
- * [연계] admin.js → switchUsersSubTab()에서 .active 클래스 토글
+/* ── 종합 통계 새 짜임 (2026-12-14 · 요약 + 주제 탭 6개) ──
+ * 관리자 「종합 통계」의 탭 줄 · 조건 줄 · 카드 · 막대 그림. 이름은 전부 .csi- 로 시작한다(이 화면 전용).
+ * [연계] js/admin/admin_stats_insight.js 가 이 이름들로 화면을 만든다 · admin.js renderSubscriberTab 안의 #csi-use-status(「사용 상태」 칸)
+ * (종전의 .users-sub-tab · .comp-stats-sub-tab 은 그 탭 줄이 없어져 함께 지웠다.)
  */
-.users-sub-tab {
-    flex: 1;
-    padding: 10px 16px;
-    border: none;
-    background: transparent;
-    color: #64748b;
-    border-radius: 8px;
-    font-size: 0.82rem;
-    font-weight: 600;
-    cursor: pointer;
-    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-    white-space: nowrap;
-    position: relative;
-    letter-spacing: 0.3px;
-}
-
-/* 비선택 탭: 호버 시 살짝 밝아짐 */
-.users-sub-tab:hover:not(.active) {
-    color: #94a3b8;
-    background: rgba(255, 255, 255, 0.03);
-}
-
-/* 선택된 탭: 파란색 배경 강조 + 글로우 효과 */
-.users-sub-tab.active {
-    background: linear-gradient(135deg, rgba(59, 130, 246, 0.25), rgba(99, 102, 241, 0.15));
-    color: #fff;
-    box-shadow: 0 2px 12px rgba(59, 130, 246, 0.2), inset 0 1px 0 rgba(255, 255, 255, 0.05);
-    border: 1px solid rgba(59, 130, 246, 0.2);
-}
-
-/* 종합 통계 하위 탭 (이용자 현황 / 사용량 통계) — users-sub-tab 와 동일한 앱 톤 */
-.comp-stats-sub-tab {
-    flex: 1;
-    padding: 10px 16px;
-    border: 1px solid transparent;
-    background: transparent;
-    color: #64748b;
-    border-radius: 8px;
-    font-size: 0.82rem;
-    font-weight: 600;
-    cursor: pointer;
-    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-    white-space: nowrap;
-    letter-spacing: 0.3px;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 6px;
-}
-.comp-stats-sub-tab:hover:not(.active) {
-    color: #94a3b8;
-    background: rgba(255, 255, 255, 0.03);
-}
-.comp-stats-sub-tab.active {
-    background: linear-gradient(135deg, rgba(59, 130, 246, 0.25), rgba(99, 102, 241, 0.15));
-    color: #fff;
-    box-shadow: 0 2px 12px rgba(59, 130, 246, 0.2), inset 0 1px 0 rgba(255, 255, 255, 0.05);
-    border: 1px solid rgba(59, 130, 246, 0.2);
-}
+.csi-tabs { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 4px; margin-bottom: 12px; scrollbar-width: none; }
+.csi-tabs::-webkit-scrollbar { display: none; }
+.csi-tab { flex: 1 1 auto; padding: 8px 6px; border-radius: 999px; border: 1px solid rgba(255, 255, 255, 0.08); background: rgba(255, 255, 255, 0.04);
+    color: #94a3b8; font-size: 0.8rem; font-weight: 700; cursor: pointer; white-space: nowrap; text-align: center; }   /* 여섯 개가 휴대폰 폭 한 줄에 들어가게(모자라면 옆으로 민다) */
+.csi-tab.active { background: #2563eb; border-color: #2563eb; color: #fff; }
+.csi-filter { display: flex; gap: 8px; margin-bottom: 12px; }
+.csi-select { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 10px;
+    background: rgba(255, 255, 255, 0.04); border: 1px solid rgba(255, 255, 255, 0.1); font-size: 0.78rem; color: #94a3b8; }
+.csi-select select { flex: 1; min-width: 0; background: transparent; border: none; color: #e2e8f0; font-size: 0.82rem; font-weight: 600; outline: none; }
+.csi-select select option { background: #1e293b; color: #e2e8f0; }
+.csi-card { background: rgba(255, 255, 255, 0.03); border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 14px; padding: 14px; margin-bottom: 12px; }
+.csi-sec { font-size: 0.9rem; font-weight: 700; color: #e2e8f0; margin: 4px 2px 10px; display: flex; align-items: center; gap: 8px; }
+.csi-sec i { color: #60a5fa; }
+.csi-title { font-size: 0.88rem; font-weight: 700; color: #e2e8f0; margin-bottom: 10px; }
+.csi-title-sub { font-size: 0.72rem; font-weight: 500; color: #64748b; margin-left: 6px; }
+.csi-note { font-size: 0.72rem; color: #64748b; line-height: 1.6; margin-top: 8px; }
+.csi-warn { color: #fbbf24; }
+.csi-muted { color: #64748b; font-weight: 400; }
+.csi-empty { text-align: center; padding: 18px 8px; color: #64748b; font-size: 0.8rem; line-height: 1.6; }
+.csi-up { color: #34d399; } .csi-down { color: #f87171; } .csi-flat { color: #94a3b8; }
+.csi-grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.csi-grid2 .csi-card { margin-bottom: 0; }
+.csi-grid2 + .csi-card { margin-top: 12px; }
+.csi-kpi-label { font-size: 0.78rem; color: #94a3b8; font-weight: 600; }
+.csi-kpi-value { font-size: 1.7rem; font-weight: 800; color: #fff; line-height: 1.2; margin-top: 4px; }
+.csi-kpi-value.csi-muted { font-size: 1.2rem; color: #64748b; }
+.csi-kpi-unit { font-size: 0.8rem; font-weight: 400; color: #64748b; margin-left: 2px; }
+.csi-kpi-sub { font-size: 0.7rem; color: #64748b; line-height: 1.5; margin-top: 4px; }
+.csi-list { margin: 0; padding-left: 18px; color: #cbd5e1; font-size: 0.8rem; line-height: 1.8; }
+.csi-list b { color: #fbbf24; }
+.csi-bar-row { display: grid; grid-template-columns: 76px 1fr 108px; gap: 8px; align-items: center; font-size: 0.78rem; color: #cbd5e1; margin: 7px 0; }
+.csi-bar-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.csi-bar { height: 10px; background: rgba(255, 255, 255, 0.06); border-radius: 6px; overflow: hidden; }
+.csi-bar > i { display: block; height: 100%; border-radius: 6px; background: #60a5fa; }
+.csi-bar-right { text-align: right; color: #94a3b8; font-size: 0.74rem; white-space: nowrap; }
+.csi-trend { display: block; width: 100%; height: 64px; }
+.csi-axis { display: flex; justify-content: space-between; font-size: 0.68rem; color: #64748b; margin-top: 4px; }
+.csi-hours { display: flex; align-items: flex-end; gap: 2px; height: 72px; }
+.csi-hours > i { flex: 1; background: #60a5fa; border-radius: 2px 2px 0 0; }
+.csi-acc-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; width: 100%; padding: 0; background: none; border: none; color: inherit; text-align: left; cursor: pointer; }
+.csi-acc-sum { display: block; font-size: 0.78rem; color: #94a3b8; margin-top: 4px; }
+.csi-acc-chev { flex: 0 0 auto; width: 34px; height: 34px; display: inline-flex; align-items: center; justify-content: center; border-radius: 10px;
+    background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.1); color: #cbd5e1; }
+.csi-acc-body { margin-top: 12px; padding-top: 12px; border-top: 1px solid rgba(255, 255, 255, 0.08); }
+.csi-use-top { display: flex; justify-content: space-between; align-items: flex-end; gap: 10px; margin-bottom: 10px; }
+.csi-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 0.72rem; color: #94a3b8; margin-bottom: 6px; }
+.csi-legend i { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 5px; }
+.csi-use-row { margin-top: 12px; }
+.csi-use-head { display: flex; justify-content: space-between; font-size: 0.8rem; color: #e2e8f0; margin-bottom: 5px; }
+.csi-use-head span { color: #64748b; font-size: 0.74rem; }
+.csi-stack { display: flex; height: 16px; border-radius: 6px; overflow: hidden; background: rgba(255, 255, 255, 0.06); }
+.csi-stack > i { display: block; height: 100%; }
+.csi-stack > i.csi-unknown { background: repeating-linear-gradient(45deg, #334155, #334155 4px, #1e293b 4px, #1e293b 8px); }
+.csi-use-nums { display: flex; gap: 14px; font-size: 0.74rem; font-weight: 700; margin-top: 4px; }
+.csi-table { width: 100%; border-collapse: collapse; font-size: 0.78rem; color: #cbd5e1; }
+.csi-table th { text-align: left; padding: 6px 4px; color: #64748b; font-size: 0.72rem; font-weight: 600; border-bottom: 1px solid rgba(255, 255, 255, 0.12); }
+.csi-table td { padding: 8px 4px; border-bottom: 1px solid rgba(255, 255, 255, 0.05); vertical-align: top; line-height: 1.5; }
+.csi-table .r { text-align: right; white-space: nowrap; }
+.csi-table b { color: #fff; }
+.csi-table b.csi-up { color: #34d399; } .csi-table b.csi-down { color: #f87171; } .csi-table b.csi-flat { color: #94a3b8; }
+.csi-flag { color: #fbbf24; font-size: 0.7rem; }
+.csi-more { display: block; width: 100%; margin-top: 10px; padding: 9px; border-radius: 10px; background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.1); color: #cbd5e1; font-size: 0.8rem; font-weight: 600; cursor: pointer; }
+.csi-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.csi-chips span { padding: 5px 10px; border-radius: 999px; background: rgba(255, 255, 255, 0.05); border: 1px solid rgba(255, 255, 255, 0.08); font-size: 0.74rem; color: #94a3b8; }
+.csi-chips b { color: #e2e8f0; }
 
 /* Unified Admin Accordion & Premium Details */
 .admin-accordion {
