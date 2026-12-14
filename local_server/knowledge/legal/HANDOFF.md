@@ -1552,6 +1552,10 @@ reach_eval 20→**18** · xref 0. **기준선은 하나도 건드리지 않았�
 ## 작업 로그 (append-only · 최신이 위)
 > 형식: `### [YYYY-MM-DD HH:MM KST] 🟢착수 / ✅완료 — 제목` + 무엇을·어떻게·진행률·다음.
 
+### [2026-12-14 14:30 KST] ✅완료 — 관리자 통계 PR 4개 — 병합 전 점검(main 합침)·휴면 60일 확정 반영
+사용자 원문 「머지 전에 main과 차이점이 있는지, 수정할점이 있는지 먼저 판단한 다음 머지를 진행해야해」「휴면기준 60일」. ①main 이 PR 바탕보다 13건 앞서 있었다(뒤로가기 #1774·#1779, 지도 그림 임시 보관 #1780·#1782, fly.toml). PR 1777 은 main 과 충돌 상태(dirty)였다. ②main → claude/stats-foundation → stats-push-open → stats-screens → stats-extra 차례로 합침(되감기·강제 올리기 없음). 충돌은 index2.html 버전 꼬리표·verify_all.sh 스위트 목록·core/README·HANDOFF·MEMORY·_RULES(기계 생성) — 모두 양쪽을 다 살렸고 로직이 부딪힌 곳은 없다. ③합친 뒤 4단계 가지에서 gen_rulebook --check(241)·gen_architecture --check·check_order(168)·check_paths 통과, test_app_events 23·test_stats_insight 40·test_device_activity 16·test_push_open_log 31·test_stats_admin_guard 18·test_back_popup_edge_swipe 7·test_back_trap_after_splash 23·test_usage_keys 443·test_silent_catch 22·test_app_version_store 32·test_khoa_wms_cache 11 실패 0. verify_all 전체는 PR 자동 검사에 맡김. ④휴면 60일을 설계 기록 1장·7장과 stats_insight.js 주석에 확정으로 적음(값은 그대로 60). 다음: 자동 검사 초록 확인 → 사용자가 병합을 정하면 1777 → 1778 → 1781 → 1783 차례(앞의 것이 합쳐지면 뒤 PR 의 base 를 main 으로). 남은 물음: 개인정보 처리방침 문구, 4단계 새 칸 자리.
+
+
 ### [2026-12-14 14:16 KST] ✅완료 — 관리자 통계 고도화 4단계 — 머문 시간·처음 설정 과정·관심해역(모든 폰)·안 세던 기능 5가지·오래된 기록 지우기
 가지 claude/stats-extra (3단계 claude/stats-screens 위 — 병합 차례 PR 1777 → 1778 → 1781 → 이 PR, 병합은 사용자가 직접). 만든 것: services/app_events.js(새 기록 onboard_stages.json·device_zones.json·dwell_time.json) · POST /api/app-event · insight 응답의 onboard·zones·dwell · device_activity.js 180일 지우기·peek · client/js/shared/utils/app_events.js(대목·해역·머문 시간 보내기) · tutorial_core.js _go 한 줄 · 집계 키 5개 · 관리자 화면 칸 셋(이용 패턴 「한 번 열면 얼마나 머무나」, 이용자 탭 접는 칸 「처음 설정 과정」「관심해역 (모든 폰)」). 확인: test_app_events 23/23(신설·verify_all 등록) · test_stats_insight 40/40 · 일부러 망가뜨린 18곳 전부 잡힘 · verify_all 은 이 환경에서 145개까지 통과(V4·나머지는 PR 자동 검사) · 독립 검토 1명 지적 7건을 직접 재확인해 5건 고침(해역 이름 5만 개에 서버가 8초 멈추던 것 포함). 남은 것(설계서 8-11): 실기기에서 머문 시간이 쌓이는지 · 지어낸 요청 한계 · 화면 자리와 휴면 60/30일·개인정보 처리방침 문구는 사용자 확인 전. 다음: 사용자에게 휴면 기준(60일/30일)을 묻는다. 진행률: 고도화 네 단계 모두 PR 올림(병합 0/4).
 
