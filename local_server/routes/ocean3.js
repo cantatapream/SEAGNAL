@@ -204,7 +204,10 @@ router.get('/api/ocean/weather', async (req, res) => {
 
         // 같은 칸을 여럿이 동시에 누르면 기상청에는 한 번만 간다.
         const body = await _wxNowOnce.run(cellKey, async () => {
-            const response = await fetch(url);
+            // 20초 안에 답이 없으면 끊는다(실패 → 아래 catch 의 500, 종전 실패와 같은 모양).
+            //   없으면: 기상청이 답 없이 연결만 붙들 때, 같은 칸을 누르는 모든 요청이 이 한 호출에 묶여 끝없이 기다린다
+            //   (종전에는 누를 때마다 새 호출이 나가 다음 시도가 될 수 있었다 — 2026-12-14 회귀 검토 지적).
+            const response = await fetch(url, { timeout: 20000 });
             const text = await response.text();
 
             // CSV 응답 파싱

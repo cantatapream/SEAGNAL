@@ -205,6 +205,9 @@ const maxAge = (r) => { const m = /max-age=(\d+)/.exec(r.headers['cache-control'
     listUp = () => ({ ok: true, status: 200, json: async () => ({ message: '점검 중' }) });
     const lo1 = await get(port, Q); await get(port, Q);
     ok('목록이 아닌 응답은 종전처럼 그대로 전하되 보관하지 않는다', lo1.status === 200 && JSON.parse(lo1.raw.toString()).message === '점검 중' && L.cache.stats().items === 0 && lcalls === 5, 'items=' + L.cache.stats().items + ' calls=' + lcalls);
+    listUp = () => ({ ok: true, status: 200, json: async () => [] });
+    const lz1 = await get(port, Q); await get(port, Q);
+    ok('빈 목록은 그대로 전하되 보관하지 않는다(종전처럼 매번 다시 간다)', lz1.status === 200 && lz1.raw.toString() === '[]' && L.cache.stats().items === 0 && lcalls === 7, 'items=' + L.cache.stats().items + ' calls=' + lcalls + ' ' + lz1.raw.toString());
     ok('끝난 일은 목록에 남지 않는다', L.once.size() === 0);
 
     console.log('목록 ⑦ 허용하지 않는 조건');

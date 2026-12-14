@@ -49,10 +49,11 @@ fs.readFileSync = (p, enc) => {
 
 // ── 가짜 기상청(node-fetch): 부른 횟수를 세고, 답을 바꿔 볼 수 있다 ──
 let kmaCalls = 0;
+let kmaOpts = null;   // 마지막 호출에 준 옵션(끊는 시간 확인용)
 let kmaAnswer = () => '# tm,lon,lat,wd,ws,rn,ta\n202601010000, 129.07, 35.13, 270, 5.5, 0, 12.3\n';
 require.cache[require.resolve('node-fetch')] = {
   id: 'node-fetch', loaded: true,
-  exports: async (url) => { kmaCalls++; await new Promise((r) => setTimeout(r, 20)); const t = kmaAnswer(url); if (t instanceof Error) throw t; return { ok: true, status: 200, text: async () => t }; },
+  exports: async (url, opts) => { kmaCalls++; kmaOpts = opts || null; await new Promise((r) => setTimeout(r, 20)); const t = kmaAnswer(url); if (t instanceof Error) throw t; return { ok: true, status: 200, text: async () => t }; },
 };
 
 function get(port, url) {
@@ -159,6 +160,7 @@ function get(port, url) {
     kmaAnswer = () => new Error('끊김');
     quiet(); const down = await get(port, now); loud();
     ok('기상청이 끊기면 종전처럼 실패(500) · 보관하지 않는다', down.status === 500 && W.cache.stats().items === 0 && W.once.size() === 0, down.status + ' ' + JSON.stringify(W.cache.stats()));
+    ok('기상청 호출에 끊는 시간이 걸려 있다(답 없이 붙들려도 같은 칸의 요청이 끝없이 묶이지 않는다)', !!kmaOpts && kmaOpts.timeout > 0 && kmaOpts.timeout <= 30000, JSON.stringify(kmaOpts));
     kmaAnswer = () => '# tm,lon,lat,wd,ws,rn,ta\n202601010200, 129.07, 35.13, 90, 2.2, 0, 9.0\n';
     const back = await get(port, now);
     ok('기상청이 돌아오면 바로 새 값', back.json.success === true && back.json.windSpeed === 2.2, back.body);

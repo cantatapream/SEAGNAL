@@ -174,8 +174,9 @@ router.get('/api/marine-chart/list', async (req, res) => {
                         url: item.url && item.url.startsWith('/') ? KMA_HOST + item.url : item.url,
                     }))
                     : list;
-                // 목록(배열)일 때만 보관한다 — 기상청이 오류 안내를 200 으로 줄 때 그것을 1분 동안 돌려주지 않으려고.
-                if (Array.isArray(list)) _listCache.put(key, enriched, 1);
+                // 내용이 있는 목록(배열)일 때만 보관한다 — 기상청이 오류 안내를 200 으로 주거나 잠깐 빈 목록을 줄 때
+                //   그것을 1분 동안 모든 사용자에게 돌려주지 않으려고(빈 목록은 종전처럼 요청마다 기상청에 다시 묻는다 — 2026-12-14 회귀 검토 지적).
+                if (Array.isArray(list) && list.length) _listCache.put(key, enriched, 1);
                 return { value: enriched, at: Date.now() };
             });
             if (got.status) return res.status(502).json({ error: `upstream ${got.status}` });

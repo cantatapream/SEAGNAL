@@ -45,7 +45,7 @@ async function check(name, fn) { try { await fn(); console.log('✅', name); pas
   const html = bv => '<!doctype html><link rel="stylesheet" href="c.css"><script src="a.js"></script><script src="b.js?v=' + bv + '"></script><script src="/vendor/lib.js"></script>' +
     '<script>window.addEventListener("load",function(){navigator.serviceWorker.register("/sw.js")})</script>';
   // 가짜 배포: sw.js 에 버전을 박고(운영의 bump_cache_version.js), 목록을 만든다(build_sw_manifest.js). manifest: 'ok'|'none'|'badver'
-  let manifestDelay = 0;
+  let manifestDelay = 0, manifestDelayFor = '';
   function deploy(version, manifest) {
     w('sw.js', SW_SRC.replace('__CACHE_VERSION__', version));
     const f = path.join(site, 'sw_manifest.json');
@@ -66,7 +66,9 @@ async function check(name, fn) { try { await fn(); console.log('✅', name); pas
 
   const app = express();
   app.get('/', (q, r) => r.type('html').send(html(app.locals.bv || 1)));
-  app.get('/sw_manifest.json', (q, r, next) => manifestDelay ? setTimeout(next, manifestDelay) : next());
+  // 늦추는 것은 「지금 깔리는 SW 의 목록 요청」(?v=manifestDelayFor)뿐이다. 이미 돌고 있는 옛 SW 가 화면을 열 때 묻는
+  //   「배포가 그대로인가」(2026-12-14, ?v=옛 버전)까지 늦추면, 옛 SW 가 그 답을 기다렸다가 install 이 비운 캐시를 뒤늦게 다시 채워 ⑦의 마지막 확인이 흐려진다.
+  app.get('/sw_manifest.json', (q, r, next) => (manifestDelay && q.query.v === manifestDelayFor) ? setTimeout(next, manifestDelay) : next());
   app.use(express.static(site, { setHeaders: r => r.setHeader('Cache-Control', 'no-cache') }));
   app.use(express.static(path.join(site, 'assets'), { setHeaders: r => r.setHeader('Cache-Control', 'no-cache') }));
   const server = app.listen(0, '127.0.0.1'); await new Promise(r => server.once('listening', r));
@@ -141,7 +143,7 @@ async function check(name, fn) { try { await fn(); console.log('✅', name); pas
     });
 
     await check('⑦ 목록이 늦어도 화면은 멈추지 않는다 · 10초 넘게 안 오면 전부 지우고 설치는 끝난다', async () => {
-      manifestDelay = 14000; deploy('V6', 'ok');
+      manifestDelay = 14000; manifestDelayFor = 'V6'; deploy('V6', 'ok');
       const t0 = Date.now(); const done = update();
       await pg.waitForTimeout(1500);                                    // 새 SW 가 목록을 기다리는 중
       const t1 = Date.now();
