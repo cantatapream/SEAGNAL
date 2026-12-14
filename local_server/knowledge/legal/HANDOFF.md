@@ -1554,6 +1554,19 @@ reach_eval 20→**18** · xref 0. **기준선은 하나도 건드리지 않았�
 ## 작업 로그 (append-only · 최신이 위)
 > 형식: `### [YYYY-MM-DD HH:MM KST] 🟢착수 / ✅완료 — 제목` + 무엇을·어떻게·진행률·다음.
 
+### [2026-12-14 17:55 KST] ✅완료 — 시각 동기화 「실패: timeout」이 매분 잘못 찍히는 것 고치기 (scheduler.js syncTime)
+사용자 2026-12-14 17:52 「시각동기화 부분도 검토해봐.」
+- **원인(코드 + 실험)**: syncTime 이 구글 HEAD 응답을 받고도 본문을 읽지 않아(res 를 흘려 보내지 않음) 연결이 남는다. 5초 뒤 「timeout → req.destroy」 장치(주석상 2026-10-17)가 그 남은 연결을 끊으며 error 로 떨어져 「🕒 시각 동기화 실패: timeout」을 찍는다. 약속은 응답 때 이미 끝났으므로 **동기화는 성공이고 1분 주기도 늦어지지 않는다** — 운영 로그에서도 특보 수집(:23)이 「실패」(:28)보다 먼저다.
+- **고침**: 응답 콜백 첫 줄에 res.resume() 한 줄. 진짜 무응답일 때의 5초 끊기는 그대로.
+- **검사**: local_server/scripts/test_sync_time_log.js 6건 — scheduler.js 의 syncTime 글을 꺼내 가짜 서버(바로 답함·답 없음·연결 안 됨)에 돌린다. 고치기 전 코드로는 ①이 실패(「실패: timeout」이 찍힘)하는 것을 확인. verify_all SUITES 등록.
+- **확인 못 한 것**: 운영(Node 20)에서 직접 돌려 보지 않았다(작업 공간은 Node 22). 배포 뒤 fly logs 에서 그 줄이 사라지는지 볼 것.
+- **곁에서 본 것(고치지 않음)**: 1분 주기는 「분이 정확히 몇 분인가」로 일을 고르는데, syncTime 이 진짜로 늦는 날(최대 5초) 주기가 분 경계에 걸쳐 있으면 그 분의 일을 건너뛰거나 두 번 할 수 있다 — 코드로 본 가능성이고 실제로 일어났는지는 확인하지 않았다.
+
+
+### [2026-12-14 17:54 KST] 🟢착수 — 시각 동기화 「실패: timeout」이 매분 잘못 찍히는 것 고치기 (scheduler.js syncTime)
+사용자 2026-12-14 17:52 「시각동기화 부분도 검토해봐.」 — fly logs 에 매분 「🕒 시각 동기화 실패: timeout」. 코드와 실험으로 확인: 구글 응답은 바로 오고 동기화는 성공하는데, 응답을 끝까지 읽지 않아 연결이 남고 5초 뒤 「끊는 장치」가 그것을 끊으며 실패로 적는다. 응답 콜백에서 res.resume() 한 줄 + 검사(scheduler.js 의 syncTime 원문을 꺼내 로컬 서버에 대고 돌림)를 만든다.
+
+
 ### [2026-12-14 14:30 KST] ✅완료 — 관리자 통계 PR 4개 — 병합 전 점검(main 합침)·휴면 60일 확정 반영
 사용자 원문 「머지 전에 main과 차이점이 있는지, 수정할점이 있는지 먼저 판단한 다음 머지를 진행해야해」「휴면기준 60일」. ①main 이 PR 바탕보다 13건 앞서 있었다(뒤로가기 #1774·#1779, 지도 그림 임시 보관 #1780·#1782, fly.toml). PR 1777 은 main 과 충돌 상태(dirty)였다. ②main → claude/stats-foundation → stats-push-open → stats-screens → stats-extra 차례로 합침(되감기·강제 올리기 없음). 충돌은 index2.html 버전 꼬리표·verify_all.sh 스위트 목록·core/README·HANDOFF·MEMORY·_RULES(기계 생성) — 모두 양쪽을 다 살렸고 로직이 부딪힌 곳은 없다. ③합친 뒤 4단계 가지에서 gen_rulebook --check(241)·gen_architecture --check·check_order(168)·check_paths 통과, test_app_events 23·test_stats_insight 40·test_device_activity 16·test_push_open_log 31·test_stats_admin_guard 18·test_back_popup_edge_swipe 7·test_back_trap_after_splash 23·test_usage_keys 443·test_silent_catch 22·test_app_version_store 32·test_khoa_wms_cache 11 실패 0. verify_all 전체는 PR 자동 검사에 맡김. ④휴면 60일을 설계 기록 1장·7장과 stats_insight.js 주석에 확정으로 적음(값은 그대로 60). 다음: 자동 검사 초록 확인 → 사용자가 병합을 정하면 1777 → 1778 → 1781 → 1783 차례(앞의 것이 합쳐지면 뒤 PR 의 base 를 main 으로). 남은 물음: 개인정보 처리방침 문구, 4단계 새 칸 자리.
 
