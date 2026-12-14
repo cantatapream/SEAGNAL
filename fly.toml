@@ -32,7 +32,12 @@ primary_region = 'nrt'
   #     mem_total 964.5MB(약 90%), swap 0 → OOM 위험. CPU 는 load avg 평균 0.1·
   #     최대 약 0.45 로 여유라 cpus=2 유지. 비용(도쿄 nrt, 공식 요금 계산식 기준):
   #     월 약 $9.66 → $17.51 (+$7.85/월).
-  memory = '2gb'
-  cpu_kind = 'shared'
+  #   - 2026-12-14 전용 CPU(performance-2x · 4GB)로 올림 (사용자 결정):
+  #     13:00 풍랑 경보 푸시 뒤 접속이 몰리자 공유형 CPU 의 몰아 쓰기 여유분이 바닥나
+  #     서버 전체가 느려졌고(첫 화면 25~56초), 재시작으로도 풀리지 않았다.
+  #     공유형은 vCPU 하나에 평소 6.25%만 준다. 전용은 그런 묶임이 없다.
+  #     비용은 재 보지 않았다 — 급한 불을 끈 뒤 알맞은 등급을 다시 정한다.
+  memory = '4gb'
+  cpu_kind = 'performance'
   cpus = 2
-  memory_mb = 2048
+  memory_mb = 4096
