@@ -270,6 +270,10 @@ const read = (rel) => fs.readFileSync(path.join(root, rel), 'utf8');
             const open = async (o) => {
                 o = o || {};
                 const page = await browser.newPage(); const errs = []; page.on('pageerror', (e) => errs.push(e.message));
+                page.inflight = 0;   // 아직 답이 안 온 보고 요청 수 — settle 이 이것이 0 이 될 때까지 기다린다
+                page.on('request', (r) => { if (r.url().indexOf('/api/app-event') !== -1) page.inflight++; });
+                const fin = (r) => { if (r.url().indexOf('/api/app-event') !== -1) page.inflight--; };
+                page.on('requestfinished', fin); page.on('requestfailed', fin);
                 await page.clock.install({ time: new Date('2026-01-15T03:00:00Z') });   // 시계를 손으로 넘긴다(KST 2026-01-15 12:00)
                 if (o.init) await page.addInitScript(o.init);
                 await page.goto('http://127.0.0.1:' + ws.address().port + '/');
@@ -282,8 +286,18 @@ const read = (rel) => fs.readFileSync(path.join(root, rel), 'utf8');
                 page.errs = errs;
                 return page;
             };
-            /** 보낸 요청의 답이 화면에 닿을 때까지 잠깐 기다린다(화면 시계는 멈춰 있어 화면 안 타이머로는 못 기다린다). @returns {Promise<void>} [연계] ← ④ */
-            const settle = async (page) => { await new Promise((r) => setTimeout(r, 150)); await page.evaluate(() => 1); };
+            /**
+             * 보낸 요청의 답이 화면에 닿을 때까지 기다린다(화면 시계는 멈춰 있어 화면 안 타이머로는 못 기다린다).
+             * 정해진 시간만 기다리면 느린 기계(자동 검사)에서 답이 오기 전에 다음 줄로 넘어간다 → 답이 안 온 요청이 0 이 될 때까지 본다.
+             * @param {object} page - open() 이 준 화면  @returns {Promise<void>}  [연계] ← ④ · page.inflight 는 open() 이 센다
+             */
+            const settle = async (page) => {
+                const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+                await wait(150); await page.evaluate(() => 1);   // 방금 부른 보내기가 요청으로 나갈 틈
+                for (let i = 0; i < 200 && page.inflight > 0; i++) await wait(50);
+                assert.equal(page.inflight, 0, '보고 요청의 답이 10초 안에 오지 않았다');
+                await wait(50); await page.evaluate(() => 1); await page.evaluate(() => 1);   // 답을 받은 화면 쪽 처리가 끝날 틈
+            };
             const hide = (page, hidden) => page.evaluate((h) => { Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => (h ? 'hidden' : 'visible') }); document.dispatchEvent(new Event('visibilitychange')); }, hidden);
 
             await check('④ 대목 — 단계마다 「시작」과 그 묶음을 알리되 서버가 받았다고 답한 것은 다시 안 보낸다 · 기기 번호는 머리글로만(주소·본문에 없다)', async () => {
@@ -299,9 +313,12 @@ const read = (rel) => fs.readFileSync(path.join(root, rel), 'utf8');
                 await settle(page);
                 const id = await page.evaluate(() => localStorage.getItem('seagnal_device_id'));
                 assert.ok(DA.isDeviceId(id), id);
-                assert.deepStrictEqual(got.map((g) => g.body), ['start', 'zone', 'zone_done', 'push', 'tide', 'wx', 'done'].map((stage) => ({ t: 'onboard', stage })));
+                // 뒤의 넷(push·tide·wx·done)은 한꺼번에 보내서 서버에 닿는 차례가 정해져 있지 않다 → 차례가 아니라 「무엇이 몇 번 왔나」를 본다
+                assert.ok(got.every((g) => g.body && g.body.t === 'onboard' && Object.keys(g.body).length === 2), JSON.stringify(got.map((g) => g.body)));
+                assert.deepStrictEqual(got.map((g) => g.body.stage).sort(), ['start', 'zone', 'zone_done', 'push', 'tide', 'wx', 'done'].sort(), '일곱 대목이 한 번씩');
+                assert.deepStrictEqual(got.slice(0, 3).map((g) => g.body.stage), ['start', 'zone', 'zone_done'], '하나씩 따로 보낸 앞의 셋은 보낸 차례대로');
                 assert.ok(got.every((g) => g.url === '/api/app-event' && g.id === id && g.kind === 'web' && g.admin === '0' && !JSON.stringify(g.body).includes(id)));
-                assert.deepStrictEqual(JSON.parse(await page.evaluate(() => localStorage.getItem('seagnal_onboard_sent_v1'))), ['start', 'zone', 'zone_done', 'push', 'tide', 'wx', 'done']);
+                assert.deepStrictEqual(JSON.parse(await page.evaluate(() => localStorage.getItem('seagnal_onboard_sent_v1'))).sort(), ['start', 'zone', 'zone_done', 'push', 'tide', 'wx', 'done'].sort(), '답이 온 차례는 정해져 있지 않다');
                 assert.deepStrictEqual(page.errs, []); await page.close();
             });
             await check('④ 대목 — 서버가 못 받았으면(오류·{ok:false}) 폰에 적지 않고 다음 단계 때 다시 보낸다 · 보내는 중에는 겹쳐 보내지 않는다', async () => {
