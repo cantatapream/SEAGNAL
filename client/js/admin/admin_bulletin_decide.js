@@ -8,6 +8,7 @@
  *         아래 고정 줄의 [미리보기] → [반영] 또는 [조치 필요 없음](손대지 않고 목록에서 내림)으로 마친다. 반영은 저장만 하며 앱 화면·알림은 다음 분에 나간다.
  *         (⓪과 [조치 필요 없음] 버튼 — 사용자 2026-12-08 「지금 앱상에는 어떻게 반영되어 있는지가 보여야」 「이거 조치할 필요 없다 … 하는 기능이 없는 것 같아」.
  *          종전에는 지금 상태가 접힌 줄의 작은 회색 글씨였고, 내리는 길은 밑줄 글씨 「반영 안 함」뿐이었다.)
+ *         조치할 것이 없는 건(앱이 이미 통보문대로 · 견줄 특보 없음)은 [조치 필요 없음] 버튼을 그리지 않는다 — 접힌 묶음에 이력으로만 남는다(사용자 2026-12-14, footHtml).
  *         (사용자 확정 2026-11-30 「관리자가 판단하여 결정한 경우 그 결정을 반영할 수 있는 기능」 · 설계 local_server/services/bulletin_admin_decide.design.md)
  *         모양(2026-11-30 사용자 「앱 스타일에 맞게 개선」): 어두운 반투명 카드·알약(둥근 칩)·주황 그라데이션 주 버튼 등 앱 본 화면
  *         (forecast/alerts/render.js 의 카드·칩·버튼, index2.html 의 모달) 색과 모서리를 가져왔다. 서버 규격·요청 본문은 그대로.
@@ -437,9 +438,9 @@
         });
     }
     var VERDICT = {
-        same: ['✔ 같습니다 — 앱이 이미 통보문대로 보이고 있습니다', '더 할 것이 없으면 맨 아래 [조치 필요 없음]을 누르세요.'],
+        same: ['✔ 같습니다 — 앱이 이미 통보문대로 보이고 있습니다', '누를 것이 없습니다 — 이 건은 이력으로만 남습니다.'],
         diff: ['✖ 다릅니다 — 앱이 아직 통보문대로가 아닙니다', '아래 「결정하기」에서 고쳐 [반영]하거나, 고칠 것이 없으면 [조치 필요 없음]을 누르세요.'],
-        none: ['견줄 특보가 지금 없습니다', '이 구역들에는 이 통보문으로 손댈 특보가 없습니다(이미 끝났거나 더 새 통보문이 정리했습니다).'],
+        none: ['견줄 특보가 지금 없습니다', '이 구역들에는 이 통보문으로 손댈 특보가 없습니다(이미 끝났거나 더 새 통보문이 정리했습니다). 누를 것이 없습니다 — 이 건은 이력으로만 남습니다.'],
         unknown: ['기계가 견주지 않는 종류입니다', '아래 통보문 글과 지금 앱 상태를 직접 견줘 보세요.']
     };
     /**
@@ -550,22 +551,23 @@
     function setFoot(h) { var el = document.getElementById('bd-footin'); if (el) el.innerHTML = h; }
     /**
      * 아래 고정 줄의 글 — [미리보기] → [반영](미리보기를 본 뒤에만 눌림) 한 줄과, 같은 높이의 진짜 버튼 [조치 필요 없음](손대지 않고 목록에서 내림 — 종전 밑줄 글씨 「반영 안 함」).
-     * 앱이 이미 통보문대로면(same) [조치 필요 없음]을 초록으로 칠해 맨 위에 둔다 — 그때 관리자가 할 일은 그것뿐이다.
-     * 예: footHtml({ hasAction:false, pvOk:false, same:true }) → 안내 「앱이 이미 통보문대로입니다 …」 + 초록 [조치 필요 없음] + [미리보기][반영]
-     * @param {{hasAction:boolean, pvOk:boolean, same:boolean}} o  @returns {string} HTML
+     * 조치할 것이 없는 건(settled — 앱이 이미 통보문대로이거나, 더 새 통보문이 정리해 견줄 특보가 없다)은 [조치 필요 없음] 버튼을 그리지 않는다.
+     *   사용자 2026-12-14 「앱에서 조치필요없음이라면 이력만 남기고 내가 누를 필요 없게 만들어줘」 — 그런 건은 서버가 이미 「이미 반영됨·지나감」으로 접어 둔다(목록의 접힌 묶음 = 이력).
+     *   종전에는 그 건 화면에도 버튼이 있어(같으면 초록으로 맨 위) 눌러야 끝나는 것처럼 보였다. [미리보기][반영]은 남긴다 — 관리자가 그래도 고치려 할 때 쓴다.
+     * 예: footHtml({ hasAction:false, pvOk:false, settled:true }) → 안내 「조치할 것이 없는 건입니다 …」 + [미리보기][반영](버튼 [조치 필요 없음] 없음)
+     * @param {{hasAction:boolean, pvOk:boolean, settled:boolean}} o  @returns {string} HTML
      * [연계] ← renderFoot · 검사 test_bulletin_decide_ui / 누름은 onModalClick 의 data-bd="dismiss" → doDismiss
      */
     function footHtml(o) {
-        var none = '<button type="button" class="bd-btn bd-none' + (o.same ? ' same' : '') + '" data-bd="dismiss">조치 필요 없음 (목록에서 내리기)</button>';
+        var none = '<button type="button" class="bd-btn bd-none" data-bd="dismiss">조치 필요 없음 (목록에서 내리기)</button>';
         var row = '<div class="bd-foot-row"><button type="button" class="bd-btn bd-prev" data-bd="preview"' + (o.hasAction ? '' : ' disabled') + '>미리보기</button><button type="button" class="bd-btn bd-go" data-bd="apply"' + (o.pvOk ? '' : ' disabled') + '>반영</button></div>';
-        var hint = '<div class="bd-dim" style="text-align:center;margin-bottom:6px">' + (o.pvOk ? '내용을 확인했으면 [반영]을 누르세요.' : o.same ? '앱이 이미 통보문대로입니다 — [조치 필요 없음]을 누르면 목록에서 내려갑니다.' : '고치려면 [미리보기] → [반영], 고칠 것이 없으면 [조치 필요 없음].') + '</div>';
-        var gap = '<div style="height:8px"></div>';
-        return hint + (o.same ? none + gap + row : row + gap + none);
+        var hint = '<div class="bd-dim" style="text-align:center;margin-bottom:6px">' + (o.pvOk ? '내용을 확인했으면 [반영]을 누르세요.' : o.settled ? '조치할 것이 없는 건입니다 — 누를 것이 없습니다(이력으로만 남습니다).' : '고치려면 [미리보기] → [반영], 고칠 것이 없으면 [조치 필요 없음].') + '</div>';
+        return hint + row + (o.settled ? '' : '<div style="height:8px"></div>' + none);
     }
     /** 아래 고정 줄을 다시 그린다. [연계] ← renderForm · 글자 입력 */
     function renderFoot() {
         if (!S || S.done) return;
-        setFoot(footHtml({ hasAction: !!S.action, pvOk: !!(S.pv && S.pv.ok && S.pv.canApply), same: !!(S.d.compare && S.d.compare.verdict === 'same') }));
+        setFoot(footHtml({ hasAction: !!S.action, pvOk: !!(S.pv && S.pv.ok && S.pv.canApply), settled: !!(S.d.compare && (S.d.compare.verdict === 'same' || S.d.compare.verdict === 'none')) }));
     }
     function optBtn(on, attrs, title, sub, cls) {
         return '<button type="button" class="bd-opt ' + (cls || '') + (on ? ' on' : '') + '" ' + attrs + '><span class="bd-tick">✓</span><span class="bd-ot"><b>' + title + '</b>' + (sub ? '<small>' + sub + '</small>' : '') + '</span></button>';

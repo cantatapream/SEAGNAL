@@ -236,7 +236,7 @@ function createDecide({ file = FILE, watch = require('./bulletin_watch'), ai = r
      * rows[].outside: true = 문장이 말하지 않은 구역(it.outside — items) · 견주지 않는다(same:null). 화면은 「견주지 않음」으로 적는다.
      * verdict: 'same' 견줄 구역이 있고 전부 같다(= 건 상태 「이미 반영됨」과 같은 조건) · 'diff' 다른 구역이 있다 · 'none' 견줄 구역이 없다 · 'unknown' 자동 반영 종류가 아니라 기계가 견주지 않는다.
      * @param {object} it 건  @param {object} zones 지금 구역 상태  @param {number} ms 지금  @returns {{says:string, was:string|null, rows:Array, verdict:string}}
-     * [연계] ← detail → 화면 admin_bulletin_decide.js cmpHtml · renderFoot(같으면 「조치 필요 없음」을 앞세운다)
+     * [연계] ← detail → 화면 admin_bulletin_decide.js cmpHtml · renderFoot(같거나 견줄 것이 없으면 [조치 필요 없음] 버튼을 그리지 않는다)
      */
     function compareOf(it, zones, ms) {
         const says = it.종류 === '예비취소' ? '예비특보를 없앤다(취소)' : it.시간_후 ? `해제 예정 → ${it.시간_후}` : String(it.종류 || '');

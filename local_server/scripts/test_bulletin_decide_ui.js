@@ -122,7 +122,7 @@ function load(fetchImpl) {
         const hs = P.cmpHtml({ compare: cmp('same', true), units });
         ok('통보문이 말하는 것 · 지금 앱에 보이는 것 두 칸이 보임', /통보문이 말하는 것/.test(hs) && /해제 예정 → 8일 새벽\(03~06시\)/.test(hs) && /지금 앱에 보이는 것/.test(hs) && hs.indexOf(NOW) > 0, hs.slice(0, 300));
         ok('상태가 같은 구역은 한 줄로 묶고 딸린 구역은 짧은 이름으로', hs.split(NOW).length === 2 && /남해동부앞바다, 거제시동부연안바다/.test(hs), hs);
-        ok('같음 표 · 「같습니다」 판정 · [조치 필요 없음] 안내', /class="mk s">같음/.test(hs) && /class="bd-verdict same">✔ 같습니다/.test(hs) && /\[조치 필요 없음\]/.test(hs));
+        ok('같음 표 · 「같습니다」 판정 · 「누를 것이 없습니다」 안내([조치 필요 없음]을 누르라고 하지 않는다)', /class="mk s">같음/.test(hs) && /class="bd-verdict same">✔ 같습니다/.test(hs) && /누를 것이 없습니다/.test(hs) && !/\[조치 필요 없음\]/.test(hs));
         ok('견줄 것 없는 구역은 뒤에 흐리게(— 표)', hs.indexOf('특보 없음') > hs.indexOf(NOW) && /class="row n"><span class="mk n">—/.test(hs));
         ok('바뀌기 전 시각(was)이 있으면 작은 글씨로 덧붙인다 · 없으면 안 그린다', /<small>바뀌기 전 8일 새벽\(00~03시\)<\/small>/.test(P.cmpHtml({ compare: Object.assign(cmp('same', true), { was: '8일 새벽(00~03시)' }), units })) && !/바뀌기 전/.test(hs));
         const hd = P.cmpHtml({ compare: cmp('diff', false), units });
@@ -141,11 +141,12 @@ function load(fetchImpl) {
         const item = { key: 'k', office: '부산청', ho: '제12-20호', inMs: 0, 종류: '해제예고변경', 해역표현: '남해동부앞바다', 근거문장: '문장', 까닭: 'c', state: '결정 대기', units: [], suggest: [] };
         const dh = P.detailHtml({ item, sections: [], units, compare: cmp('same', true) }, {});
         ok('건 화면 맨 위가 비교 칸(「무슨 건인가」보다 앞)', dh.indexOf('통보문과 지금 앱 견주기') >= 0 && dh.indexOf('통보문과 지금 앱 견주기') < dh.indexOf('무슨 건인가'));
-        const f0 = P.footHtml({ hasAction: false, pvOk: false, same: false }), f1 = P.footHtml({ hasAction: false, pvOk: false, same: true });
+        const f0 = P.footHtml({ hasAction: false, pvOk: false, settled: false }), f1 = P.footHtml({ hasAction: false, pvOk: false, settled: true });
         ok('[조치 필요 없음]은 밑줄 글씨가 아니라 버튼(bd-btn) · 누르면 dismiss', /<button type="button" class="bd-btn bd-none" data-bd="dismiss">조치 필요 없음/.test(f0) && !/bd-ghost/.test(f0) && !/text-decoration:underline/.test(f0), f0);
         ok('버튼 높이가 [미리보기]·[반영]과 같다(46px)', (() => { const src = fs.readFileSync(path.join(root, 'client/js/admin/admin_bulletin_decide.js'), 'utf8'); return /\.bd-none\{[^}]*min-height:46px/.test(src) && /\.bd-foot-row \.bd-btn\{min-height:46px/.test(src) && !/\.bd-ghost\{/.test(src); })());
-        ok('평소에는 [미리보기][반영] 아래 · 앱이 이미 통보문대로면 초록으로 맨 위', f0.indexOf('data-bd="dismiss"') > f0.indexOf('data-bd="apply"') && f1.indexOf('data-bd="dismiss"') < f1.indexOf('data-bd="preview"') && /bd-none same/.test(f1) && /앱이 이미 통보문대로입니다/.test(f1));
-        ok('[미리보기]·[반영]의 눌림 조건은 그대로', /data-bd="preview" disabled/.test(f0) && /data-bd="apply" disabled/.test(f0) && !/data-bd="preview" disabled/.test(P.footHtml({ hasAction: true, pvOk: false, same: false })) && !/disabled/.test(P.footHtml({ hasAction: true, pvOk: true, same: false })));
+        ok('평소에는 [미리보기][반영] 아래 · 조치할 것이 없는 건(이미 반영됨·지나감)은 버튼이 없고 「누를 것이 없습니다」(사용자 2026-12-14)', f0.indexOf('data-bd="dismiss"') > f0.indexOf('data-bd="apply"') && !/data-bd="dismiss"/.test(f1) && /누를 것이 없습니다/.test(f1) && /data-bd="preview"/.test(f1) && /data-bd="apply"/.test(f1), f1);
+        ok('견줄 특보 없음(지나감) 판정 글도 「누를 것이 없습니다」', /누를 것이 없습니다/.test(P.cmpHtml({ compare: cmp('none', null), units })));
+        ok('[미리보기]·[반영]의 눌림 조건은 그대로', /data-bd="preview" disabled/.test(f0) && /data-bd="apply" disabled/.test(f0) && !/data-bd="preview" disabled/.test(P.footHtml({ hasAction: true, pvOk: false, settled: false })) && !/disabled/.test(P.footHtml({ hasAction: true, pvOk: true, settled: false })));
     }
 
     console.log('G. 요청 실패는 삼키지 않는다');
