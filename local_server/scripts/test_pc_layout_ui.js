@@ -14,6 +14,8 @@
  *  ③-b 통계: 사고 자료 두 파일 가운데 하나만 못 받으면 알림 줄이 뜨고 [다시 시도]로 다시 받는다
  *  ③-c 특보현황 지도의 「겹쳐 보기」(pc_warn_overlay.js): 단추 셋 · 한 번에 하나만 켜짐 · 켠 것을 다시 누르면 꺼짐 ·
  *       자료를 못 받으면(/api 404) 「자료를 받지 못했습니다」 안내 뒤 꺼짐 · 애니메이션이 돌지 않음 · 화면 오류 0
+ *  ③-d CCTV 상황실 「이름 검색」(C-6 나 · 시안 1) · 카메라 2대인 곳은 칸 2개(C-1 나) — 사용자 2026-12-13
+ *  ③-e 안전 탭 왼쪽 메뉴의 ☆ 감춤(안-3 나) — 사용자 2026-12-13
  *  ④ [모바일 화면으로] → pc-mode 가 떨어진다(PC 화면에서는 아래 탭 줄이 숨어 10번 누름으로는 못 나간다) · 브라우저 저장소에 pc-mode 흔적이 없다
  *  ⑤ 정적: pc-layout CSS 의 규칙은 body.pc-mode 아래이거나, PC 전용 요소를 숨기는 display:none 뿐이다
  *  ⑥ 정적: index2.html 에서 PC script 가 ocean_menu.js 바로 뒤이고 pc_home_data → pc_home_typhoon → pc_home 순서다
@@ -180,6 +182,38 @@ const RAIL = ['home', 'warn', 'chart', 'map', 'safe', 'life', 'stats', 'cctv', '
       assert.equal(st.dbg.kind, ''); assert.equal(st.dbg.running, false); assert.equal(st.lg, true, '범례가 남았다');
       await page.unroute('**/api/ocean/**', slow);
       assert.deepEqual(errors.slice(n0), []);
+    });
+    await check('③-d CCTV 「이름 검색」 → 고르면 칸에 들어감 · 카메라 2대인 곳은 칸 2개에 카메라 1 · 2(사용자 2026-12-13 C-1 나 · C-6 나)', async () => {
+      const n0 = errors.length;
+      await page.click('#pcx-rail .pcx-rail-btn[data-rail="cctv"]');
+      await page.waitForSelector('#pcx-cctv [data-act="start"][data-v="4"]', { timeout: 20000 });
+      await page.click('#pcx-cctv [data-act="start"][data-v="4"]');
+      assert.equal(await page.$eval('#pcx-cctv [data-find]', (b) => b.hidden), true, '처음엔 검색 칸이 닫혀 있다');
+      await page.click('#pcx-cctv [data-act="find"]');
+      assert.equal(await page.$eval('#pcx-cctv [data-find]', (b) => b.hidden), false, '단추를 누르면 열린다');
+      await page.fill('#pcx-cctv [data-findq]', '광안대교 아래 고1');
+      await page.waitForSelector('#pcx-cctv .pcc-find-it', { timeout: 5000 });
+      const first = await page.$eval('#pcx-cctv .pcc-find-it.sel b', (b) => b.textContent);
+      assert.equal(first, '광안대교 아래 고1');
+      await page.press('#pcx-cctv [data-findq]', 'Enter');
+      await page.waitForTimeout(500);
+      const nm = await page.$$eval('#pcx-cctv .pcc-cell:not([hidden]) .pcc-nm', (bs) => bs.map((b) => b.textContent));
+      assert.deepEqual(nm, ['광안대교 아래 고1 · 카메라 1', '광안대교 아래 고1 · 카메라 2'], '두 칸에 카메라 1 · 2');
+      assert.equal(await page.$eval('#pcx-cctv [data-find]', (b) => b.hidden), true, '고르면 검색 칸이 닫힌다');
+      assert.equal(await page.$$eval('#pcx-cctv .pcc-cell:not([hidden]) [data-cams] button', (bs) => bs.length), 0, '칸 안의 [1][2] 단추는 없다');
+      await page.click('#pcx-cctv [data-act="find"]');
+      await page.fill('#pcx-cctv [data-findq]', '없는이름가나다');
+      assert.equal(await page.$eval('#pcx-cctv [data-findft]', (b) => b.textContent), '맞는 CCTV 가 없습니다');
+      await page.press('#pcx-cctv [data-findq]', 'Escape');
+      assert.equal(await page.$eval('#pcx-cctv [data-find]', (b) => b.hidden), true, 'Esc 로 닫힌다');
+      assert.deepEqual(errors.slice(n0), []);
+    });
+    await check('③-e 안전 탭 — 왼쪽 메뉴의 ☆(즐겨찾기)이 보이지 않는다(사용자 2026-12-13 안-3 나)', async () => {
+      await page.click('#pcx-rail .pcx-rail-btn[data-rail="safe"]');
+      await page.waitForFunction(() => document.body.classList.contains('pcx-safe') && document.querySelectorAll('#om-sidebar .om-row').length > 0, null, { timeout: 20000 });
+      const st = await page.$$eval('#om-sidebar .om-star', (bs) => ({ all: bs.length, shown: bs.filter((b) => b.offsetParent !== null).length }));
+      assert.ok(st.all > 0, '☆ 가 그려지지 않았다 — 시험이 아무것도 보지 않는다');
+      assert.equal(st.shown, 0);
     });
     await check('④ [모바일 화면으로] → pc-mode 떨어짐 · 저장소 열쇠는 켜기 전과 같거나 허락된 PC 열쇠만 더해짐', async () => {
       await page.click('#pc-exit'); await page.waitForTimeout(1200);

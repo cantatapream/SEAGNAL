@@ -112,3 +112,8 @@ body.pc-mode .pc-spot-search::placeholder { color: var(--x-t3); opacity: 1; }
  *   그 묶음이 다시 보이게 되어도 CCTV 줄은 나오지 않게 여기서 함께 막아 둔다. */
 body.pc-mode #om-sidebar .om-row:has(> .om-main[data-om="sw"][data-id="cctv"]),
 body.pc-mode #om-sidebar .om-row:has(> .om-main[data-om="cctvfav"]) { display: none !important; }
+
+/* ── 10. 안전 메뉴의 ☆(즐겨찾기) 감춤 (사용자 2026-12-13 안-3 「나. PC 에서는 감춤」) ─────────────────────
+ *   PC 화면에는 즐겨찾기 묶음을 보여 주는 곳이 없어(§9 끝 줄 참고) ☆ 을 눌러도 달라지는 것이 보이지 않는다 → 안전 탭에서만 감춘다.
+ *   해양지도 탭은 pc_map.css §6-1 이 이미 감춘다. 휴대폰 화면과, 휴대폰에서 넣어 둔 즐겨찾기는 그대로다(보이지만 않게 할 뿐 지우지 않는다). */
+body.pc-mode.pcx-safe #om-sidebar .om-star { display: none !important; }

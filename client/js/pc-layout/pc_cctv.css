@@ -187,6 +187,27 @@ body.pc-mode #pcx-cctv .pcc-mh b { font-size: 13px; font-weight: 600; }
 body.pc-mode #pcx-cctv .pcc-mh small { color: var(--x-t3); font-size: 12px; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 body.pc-mode #pcx-cctv .pcc-mh .pcx-btn { margin-left: auto; height: 26px; padding: 0 9px; font-size: 12px; flex: none; }
 body.pc-mode #pcx-cctv .pcc-mh .pcx-btn:disabled { opacity: .45; cursor: default; border-color: var(--x-line2); }
+/* 이름 검색(사용자 2026-12-13 C-6 · 시안 1) — 머리의 [이름 검색] 단추 + 지도 위에 열리는 검색 칸 */
+body.pc-mode #pcx-cctv .pcc-mh .pcc-find + .pcx-btn { margin-left: 0; }
+body.pc-mode #pcx-cctv .pcc-mh .pcc-find i { margin-right: 4px; }
+body.pc-mode #pcx-cctv .pcc-mh .pcc-find.on { border-color: var(--x-accent); background: var(--x-accent-soft); }
+body.pc-mode #pcx-cctv .pcc-find-box { position: absolute; z-index: 8; top: 8px; left: 8px; right: 8px; border: 1px solid var(--x-line2); border-radius: 8px; background: rgba(13, 28, 60, .98); box-shadow: 0 6px 18px rgba(0, 0, 0, .45); }
+body.pc-mode #pcx-cctv .pcc-find-box[hidden] { display: none; }
+body.pc-mode #pcx-cctv .pcc-find-in { display: flex; align-items: center; gap: 8px; height: 38px; padding: 0 6px 0 12px; border-bottom: 1px solid var(--x-line); color: var(--x-t3); }
+body.pc-mode #pcx-cctv .pcc-find-in input { flex: 1; min-width: 0; height: 30px; border: 0; outline: 0; background: none; color: var(--x-t1); font: 13px var(--x-font); }
+body.pc-mode #pcx-cctv .pcc-find-in button { width: 28px; height: 28px; border: 0; border-radius: 6px; background: none; color: var(--x-t3); font-size: 14px; cursor: pointer; }
+body.pc-mode #pcx-cctv .pcc-find-in button:hover { background: var(--x-s3); color: var(--x-t1); }
+body.pc-mode #pcx-cctv .pcc-find-list { max-height: 300px; overflow-y: auto; }
+body.pc-mode #pcx-cctv .pcc-find-it { display: flex; align-items: center; gap: 8px; width: 100%; padding: 7px 12px; border: 0; background: none; color: var(--x-t1); font: 13px var(--x-font); text-align: left; cursor: pointer; }
+body.pc-mode #pcx-cctv .pcc-find-it svg { flex: none; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.6; }
+body.pc-mode #pcx-cctv .pcc-find-it svg { stroke-linecap: round; stroke-linejoin: round; color: #7dd3fc; }
+body.pc-mode #pcx-cctv .pcc-find-it svg .f { fill: currentColor; stroke: none; }
+body.pc-mode #pcx-cctv .pcc-find-it svg .sl { stroke: #ef4444; stroke-width: 2.6; }
+body.pc-mode #pcx-cctv .pcc-find-it b { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+body.pc-mode #pcx-cctv .pcc-find-it small { min-width: 0; color: var(--x-t3); font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+body.pc-mode #pcx-cctv .pcc-find-tg { flex: none; margin-left: auto; padding: 1px 6px; border: 1px solid var(--x-line2); border-radius: 4px; color: var(--x-t2); font-size: 11px; }
+body.pc-mode #pcx-cctv .pcc-find-it:hover, body.pc-mode #pcx-cctv .pcc-find-it.sel { background: var(--x-s3); }
+body.pc-mode #pcx-cctv .pcc-find-ft { padding: 6px 12px; border-top: 1px solid var(--x-line); color: var(--x-t3); font-size: 11.5px; }
 body.pc-mode #pcx-cctv .pcc-mapbox { position: relative; min-width: 0; min-height: 0; }
 body.pc-mode #pcc-map { position: absolute; inset: 0; background: #dbe7f1; }
 body.pc-mode #pcc-map .ol-zoom { top: auto; left: auto; right: 10px; bottom: 10px; background: none; }

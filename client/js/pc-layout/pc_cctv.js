@@ -26,7 +26,7 @@
     var KIND = { live: '영상', photo: '사진' };
     var SEAS = ['동해', '서해', '남해', '제주'];
     var PHOTO_MS = 30000;                     // 사진(연안침식) 새로 받는 간격 — 30초(사용자 2026-12-12 「나-12 다」)
-    var KMA_MS = 300000;                      // [임시] 기상청 사진을 다시 묻는 간격 — 5분(권고안. 기관이 약 10분마다 올린다. 사용자가 아직 정하지 않음)
+    var KMA_MS = 300000;                      // 기상청 사진을 다시 묻는 간격 — 5분(기관이 약 10분마다 올린다. 사용자 2026-12-13 C-2 「가」)
     var KHOA_MS = 600000;                     // 해양조사원이 사진으로 바뀌어 있을 때 영상을 다시 물어보는 간격 — 10분
     var STATUS_MS = 300000;                   // 고장 목록을 다시 묻는 간격 — 5분
     var HLS_WAIT_MS = 20000;                  // 영상이 이 시간 안에 안 나오면 「오지 않습니다」
@@ -52,6 +52,7 @@
     var _solo = { sig: '', stop: null, retry: 0 };
     var _down = {}, _stale = {}, _photo = {}, _seenDown = {}, _seenPhoto = {}, _downAt = '', _statusT = 0, _statusTimer = 0;
     var _map = null, _ovs = [], _homeZoom = 0, _noteTx = '', _noteT = 0, _hiKey = '', _hiT = 0, _bubT = 0, _saveT = 0;
+    var _find = { open: false, hits: [], sel: 0 };     // 이름 검색 칸(C-6) — 열림 · 맞은 곳 · 고른 줄
     var _kmaBridge = { at: 0, p: null };      // 기상청 교량 사진 목록(한 번 받으면 모든 교량 칸이 1분 동안 같이 쓴다)
 
     // ── 작은 도구 ─────────────────────────────────────────────────────────
@@ -121,12 +122,20 @@
                 if (!link) link = (p.links && p.links[0] && p.links[0].url) || p.pageUrl || '';
                 var c = { key: pk + ':' + it.cctvId, pk: pk, id: it.cctvId, name: it.name || '', sub: it.subtitle || '', lat: lat, lon: lon, kind: kind, org: p.name || '', link: link, item: it, prov: p, sea: _sea(lat, lon) };
                 out.push(c); _byKey[c.key] = c;
+                // 카메라가 2대 이상인 곳(부산시) — 카메라마다 칸을 따로 쓴다(사용자 2026-12-13 C-1 「나. 그 카메라를 추가하면 2칸이 자동으로 추가되도록」).
+                // 지도 말풍선은 한 곳 그대로(out 에는 c 하나), 칸 이름표만 카메라마다 「기관:cctvId#N」(N = 2, 3 …). 첫 카메라는 c.key 그대로.
+                var nCam = 1; try { if (p.type === 'hls' && typeof p.streamUrls === 'function') nCam = p.streamUrls(it.cctvId).length; } catch (e) { nCam = 1; }
+                if (nCam > 1) {
+                    c.cams = nCam; c.cam = 0;
+                    for (var k = 1; k < nCam; k++) { var v = Object.create(c); v.key = c.key + '#' + (k + 1); v.cam = k; _byKey[v.key] = v; }
+                }
             });
         });
         return (_all = out);
     }
     /** 지금 안 나오는 까닭(없으면 ''). 칸에서 30분 안에 직접 본 결과가 서버 목록보다 앞선다(앱의 window.cctvMarkDown 과 같은 뜻). */
     function _why(key) {
+        key = String(key).split('#')[0];                         // 카메라별 칸(「…#2」)도 그곳의 고장 상태를 따른다
         var s = _seenDown[key];
         if (s && Date.now() - s.at < SEEN_MS) return s.why;
         return _down[key] || '';
@@ -140,6 +149,10 @@
         if (old !== !!on) _bubblesSoon();
     }
     function _fav(c) { try { return !!(window.CctvFavorites && window.CctvFavorites.has(c.id)); } catch (e) { return false; } }
+    /** 한 곳이 칸에서 쓰는 이름표들 — 카메라가 2대면 2개. 예: _keys(부산 2대) → ['busan:A,B', 'busan:A,B#2'] · _keys(거제 한 곳) → ['geoje:101693'] */
+    function _keys(c) { var a = [c.key]; for (var k = 2; k <= (c.cams || 1); k++) a.push(c.key + '#' + k); return a; }
+    /** 칸 머리에 보일 이름 — 카메라가 여럿인 곳은 「이름 · 카메라 N」. */
+    function _nm(c) { return c.cams > 1 ? c.name + ' · 카메라 ' + (c.cam + 1) : c.name; }
     function _match(c) { return (S.type === 'all' || c.kind === S.type) && (S.sea === 'all' || c.sea === S.sea); }
     /** 고장 목록(읽기만) — down(안 나옴 · 까닭) · stale(사진이 멈춘 시각) · photo(해양조사원 가운데 지금 사진인 곳). 앱도 같은 주소를 받지만 값이 ocean_cctv.js 안에 갇혀 있어 화면이 따로 받는다. */
     function _status() {
@@ -225,8 +238,15 @@
             '</div>' +
             '<aside class="pcc-side" aria-label="CCTV 현황 지도">' +
               '<button type="button" class="pcc-fold" data-act="fold" title="지도 접기" aria-label="지도 접기">›</button>' +
-              '<div class="pcc-mh"><b>CCTV 현황</b><small data-cnt>전국 ' + d.length + '곳</small><button type="button" class="pcx-btn" data-act="home" disabled>‹ 전국</button></div>' +
+              '<div class="pcc-mh"><b>CCTV 현황</b><small data-cnt>전국 ' + d.length + '곳</small>' +
+                '<button type="button" class="pcx-btn pcc-find" data-act="find" aria-pressed="false" aria-controls="pcc-find" title="CCTV 이름으로 찾기"><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i> 이름 검색</button>' +
+                '<button type="button" class="pcx-btn" data-act="home" disabled>‹ 전국</button></div>' +
               '<div class="pcc-mapbox"><div id="pcc-map"></div>' +
+                // 이름 검색 칸(사용자 2026-12-13 C-6 「나. 넣음」 · 시안 1 「돋보기 단추」) — 단추를 누르면 지도 위에 열린다
+                '<div class="pcc-find-box" id="pcc-find" data-find hidden><div class="pcc-find-in"><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>' +
+                  '<input type="text" data-findq placeholder="CCTV 이름 · 지역으로 찾기 (예: 해운대)" aria-label="CCTV 이름으로 찾기" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="pcc-find-list">' +
+                  '<button type="button" data-act="findx" title="닫기 (Esc)" aria-label="검색 닫기">✕</button></div>' +
+                  '<div class="pcc-find-list" id="pcc-find-list" role="listbox" data-findlist></div><div class="pcc-find-ft" data-findft></div></div>' +
                 '<div class="pcc-strip" data-strip hidden role="status"><span data-striptx></span><button type="button" class="pcx-btn" data-act="pickstop">그만 Esc</button></div>' +
                 '<div class="pcx-tip pcc-tipbox" data-tip hidden></div></div>' +
               '<div class="pcc-lg">' +
@@ -244,6 +264,13 @@
             _cells.push({ el: el, sig: null, stop: null, retry: 0 });
         }
         _root.addEventListener('click', _click);
+        var fq = _q('[data-findq]');
+        fq.addEventListener('input', function () { _find.sel = 0; _findDraw(); });
+        fq.addEventListener('keydown', function (e) {
+            if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { var n = _find.hits.length; if (n) { _find.sel = (_find.sel + (e.key === 'ArrowDown' ? 1 : n - 1)) % n; _findDraw(); } e.preventDefault(); }
+            else if (e.key === 'Enter') { if (_find.hits[_find.sel]) _findGo(_find.hits[_find.sel]); e.preventDefault(); }
+            else if (e.key === 'Escape') { _findOpen(false); e.preventDefault(); }     // 아래 문서 글쇠보다 먼저 쓴다(고르기 · 크게 보기는 그대로)
+        });
         _root.addEventListener('dblclick', function (e) {
             if (e.target.closest('button, a, .pcc-nav')) return;
             var host = e.target.closest('.pcc-cell'); if (!host) return;
@@ -438,6 +465,7 @@
             stops.push(function () { box.innerHTML = ''; });
         } else if (t === 'hls') {                                // 영상 — 직접 재생(거제시) · 서버가 대신 받는 영상(옹진군 · 제주 · 부산시)
             var urls = []; try { urls = typeof c.prov.streamUrls === 'function' ? c.prov.streamUrls(c.id) : [c.prov.streamUrl(c.id)]; } catch (e) { urls = []; }
+            if (c.cams > 1) urls = urls[c.cam] ? [urls[c.cam]] : [];     // 카메라마다 칸이 따로다(C-1 나) — 이 칸은 제 카메라 하나만 튼다
             var relay = /^\/api\/cctv-relay\//.test(urls[0] || ''), cur = null, cams = urls.length > 1 ? scope.querySelector('[data-cams]') : null;
             var go = function (k) {
                 if (cur) { cur(); cur = null; }
@@ -451,7 +479,7 @@
                         else msg(relay ? _relayMsg(c) : M_NOFEED);
                     });
             };
-            if (cams) {                                          // [임시] 카메라가 2대인 곳(부산시) — 한 대씩 보이고 머리 줄의 [1][2] 로 바꾼다(권고안. 사용자가 아직 정하지 않음)
+            if (cams) {                                          // 한 칸에 주소가 여럿 남는 경우만(지금은 없다 — 부산 2대는 카메라마다 칸을 따로 쓴다, C-1 나)
                 cams.innerHTML = urls.map(function (u, k) { return '<button type="button" data-cam="' + k + '" title="카메라 ' + (k + 1) + '" aria-label="카메라 ' + (k + 1) + '">' + (k + 1) + '</button>'; }).join('');
                 cams.onclick = function (e) { var b = e.target.closest('[data-cam]'); if (b && !dead) go(+b.getAttribute('data-cam')); };
                 stops.push(function () { cams.onclick = null; cams.innerHTML = ''; });
@@ -594,7 +622,7 @@
             return;
         }
         el.innerHTML =
-            '<header class="pcc-ch"><span class="pcc-no">' + (i + 1) + '</span><span class="pcc-cams" data-cams></span><b class="pcc-nm" title="' + _e(c.name) + '">' + _e(c.name) + '</b><span class="pcc-rg">' + _e(c.sub) + '</span>' + _tag(c) +   // [1][2] 는 번호 바로 뒤 — 오른쪽에 두면 작은 칸에서 마우스 올림 단추에 가린다
+            '<header class="pcc-ch"><span class="pcc-no">' + (i + 1) + '</span><span class="pcc-cams" data-cams></span><b class="pcc-nm" title="' + _e(_nm(c)) + '">' + _e(_nm(c)) + '</b><span class="pcc-rg">' + _e(c.sub) + '</span>' + _tag(c) +   // [1][2] 는 번호 바로 뒤 — 오른쪽에 두면 작은 칸에서 마우스 올림 단추에 가린다
               '<span class="pcc-cb">' +
                 '<button type="button" data-act="locate" title="지도에서 위치 보기" aria-label="지도에서 위치 보기"><i class="fa-solid fa-location-dot" aria-hidden="true"></i></button>' +
                 '<button type="button" data-act="swap" title="이 칸에 다른 곳 고르기" aria-label="이 칸에 다른 곳 고르기"><i class="fa-solid fa-right-left" aria-hidden="true"></i></button>' +
@@ -650,7 +678,7 @@
             sh.innerHTML = ''; scr.innerHTML = '';
             if (c) {
                 box.setAttribute('data-i', S.solo);
-                sh.innerHTML = '<span class="pcc-no">' + (S.solo + 1) + '</span><b class="pcc-nm">' + _e(c.name) + '</b><span class="pcc-rg">' + _e(c.sub) + '</span>' + _tag(c) + '<span class="pcc-cams" data-cams></span>' +
+                sh.innerHTML = '<span class="pcc-no">' + (S.solo + 1) + '</span><b class="pcc-nm">' + _e(_nm(c)) + '</b><span class="pcc-rg">' + _e(c.sub) + '</span>' + _tag(c) + '<span class="pcc-cams" data-cams></span>' +
                     '<span class="org">' + _e(c.org) + '</span>' + _src(c) + '<span class="tm" data-tm></span><span class="pcc-gap"></span>' +
                     '<button type="button" class="pcx-btn" data-act="prev">‹ 이전 칸</button><button type="button" class="pcx-btn" data-act="next">다음 칸 ›</button>' +
                     '<button type="button" class="pcx-btn" data-act="grid">격자로 돌아가기 <kbd>Esc</kbd></button>';
@@ -662,7 +690,7 @@
         var th = '';
         if (c) for (var i = 0; i < n; i++) {
             var o = S.slots[i] ? _byKey[S.slots[i]] : null; if (!o) continue;
-            th += '<button type="button" class="pcc-thumb' + (i === S.solo ? ' on' : '') + '" data-act="sologo" data-i="' + i + '"' + (i === S.solo ? ' aria-current="true"' : '') + '><b>' + _e(o.name) + '</b><small>' + _e(o.sub) + '</small>' +
+            th += '<button type="button" class="pcc-thumb' + (i === S.solo ? ' on' : '') + '" data-act="sologo" data-i="' + i + '"' + (i === S.solo ? ' aria-current="true"' : '') + '><b>' + _e(_nm(o)) + '</b><small>' + _e(o.sub) + '</small>' +
                 '<span class="st">' + (i === S.solo ? '크게 보는 중' : '<i class="fa-solid fa-pause" aria-hidden="true"></i> 멈춤') + '</span><span class="pcc-no">' + (i + 1) + '</span></button>';
         }
         _q('[data-th]').innerHTML = th;
@@ -711,12 +739,18 @@
     /** 말풍선에서 고른 곳을 칸에 넣는다 — 고르는 중인 칸, 없으면 가장 앞 빈 칸(확-5 가). 빈 칸을 눌러 시작했으면 다음 빈 칸으로 이어 간다. */
     function _put(c) {
         if (!S.layout) { _note('먼저 가운데에서 몇 칸으로 볼지 골라 주세요'); return; }
-        var n = _n(), at = S.slots.indexOf(c.key);
-        if (at >= 0 && at < n) { _note('이미 ' + (at + 1) + '번 칸에 나오고 있습니다'); _hit(at); return; }
+        var n = _n(), need = _keys(c).filter(function (k) { var a = S.slots.indexOf(k); return a < 0 || a >= n; });   // 아직 보이는 칸에 없는 카메라
+        if (!need.length) { var at = S.slots.indexOf(c.key); _note('이미 ' + (at + 1) + '번 칸에 나오고 있습니다'); _hit(at); return; }
         var i = S.pick >= 0 ? S.pick : _firstEmpty();
         if (i < 0) { _note('빈 칸이 없습니다 — 칸을 비우거나 칸 머리의 [바꾸기] 단추를 누르세요'); return; }
-        if (at >= n) S.slots[at] = '';                           // 숨겨 둔 칸에 있던 곳이면 그 자리에서 꺼내 온다
-        S.slots[i] = c.key;
+        var left = 0;
+        need.forEach(function (k, x) {                           // 카메라가 2대면 둘째는 다음 빈 칸에 저절로 들어간다(C-1 나)
+            var j = x === 0 ? i : _firstEmpty();
+            if (j < 0) { left++; return; }
+            var at = S.slots.indexOf(k); if (at >= n) S.slots[at] = '';   // 숨겨 둔 칸에 있던 것이면 그 자리에서 꺼내 온다
+            S.slots[j] = k;
+        });
+        if (left) _note('빈 칸이 모자라 카메라 ' + left + '대는 넣지 못했습니다 — 칸을 늘리거나 비운 뒤 다시 누르세요');
         if (S.pick >= 0) { S.pick = S.replace ? -1 : _firstEmpty(); S.replace = false; }
         _sync();
     }
@@ -768,7 +802,43 @@
         }
         else if (act === 'fold') { S.fold = !S.fold; if (S.fold) { S.pick = -1; S.replace = false; } _sync(); setTimeout(_ensureMap, 30); }
         else if (act === 'home') _home(true);
+        else if (act === 'find') _findOpen(!_find.open);
+        else if (act === 'findx') _findOpen(false);
+        else if (act === 'findgo') { var h = _find.hits[+b.getAttribute('data-k')]; if (h) _findGo(h); }
     }
+
+    // ── 이름 검색(사용자 2026-12-13 C-6 「나. 넣음」 · 시안 1) ─────────────────────
+    /** 찾는 말을 맞추기 쉬운 꼴로 — 띄어쓰기를 없애고 영문은 소문자. 예: _fnorm('해운대 해수욕장') → '해운대해수욕장' */
+    function _fnorm(t) { return String(t || '').replace(/\s+/g, '').toLowerCase(); }
+    /** 검색 칸을 열거나 닫는다. 열면 글자 칸에 바로 쓸 수 있다. 지도가 접혀 있으면 편다. @param {boolean} on */
+    function _findOpen(on) {
+        _find.open = !!on;
+        if (on && S.fold) { S.fold = false; _sync(); setTimeout(_ensureMap, 30); }
+        var box = _q('[data-find]'), q = _q('[data-findq]'), bt = _q('[data-act="find"]');
+        box.hidden = !on; bt.classList.toggle('on', !!on); bt.setAttribute('aria-pressed', on ? 'true' : 'false');
+        if (on) { q.value = ''; _find.sel = 0; _findDraw(); q.focus(); } else { _find.hits = []; q.setAttribute('aria-expanded', 'false'); }
+    }
+    /**
+     * 글자에 맞는 곳을 찾아 목록을 그린다 — 이름이나 지역(sub)에 그 글자가 들어 있으면 맞음. 이름이 그 글자로 시작하는 곳이 먼저, 그다음 이름 짧은 순. 많아도 8곳까지만.
+     * 예: '해운' → 해운대해수욕장 · 해운대 미포항 … (지도의 유형 · 해역 거르기와 관계없이 전국에서 찾는다)
+     */
+    function _findDraw() {
+        var q = _fnorm(_q('[data-findq]').value), list = _q('[data-findlist]'), ft = _q('[data-findft]'), inp = _q('[data-findq]');
+        var all = q ? _data().filter(function (c) { return _fnorm(c.name).indexOf(q) >= 0 || _fnorm(c.sub).indexOf(q) >= 0; }) : [];
+        all.sort(function (a, b) { var sa = _fnorm(a.name).indexOf(q) === 0 ? 0 : 1, sb = _fnorm(b.name).indexOf(q) === 0 ? 0 : 1; return sa - sb || a.name.length - b.name.length; });
+        _find.hits = all.slice(0, 8); if (_find.sel >= _find.hits.length) _find.sel = 0;
+        list.innerHTML = _find.hits.map(function (c, k) {
+            var ph = _isPhoto(c), why = _why(c.key);
+            return '<button type="button" role="option" class="pcc-find-it' + (k === _find.sel ? ' sel' : '') + '" data-act="findgo" data-k="' + k + '" aria-selected="' + (k === _find.sel) + '">' +
+                (why ? I_DOWN : ph ? I_PHOTO : I_VIDEO) + '<b>' + _e(c.name) + '</b><small>' + _e(c.sub || c.org) + '</small>' +
+                '<span class="pcc-find-tg">' + (why ? '안 나옴' : KIND[ph ? 'photo' : 'live']) + (c.cams > 1 ? ' · 카메라 ' + c.cams : '') + '</span></button>';
+        }).join('');
+        inp.setAttribute('aria-expanded', _find.hits.length ? 'true' : 'false');
+        ft.textContent = !q ? '이름이나 지역을 쓰면 맞는 곳이 여기에 나옵니다' : !all.length ? '맞는 CCTV 가 없습니다' :
+            '↑↓ 로 고르고 Enter · ' + all.length + '곳' + (all.length > _find.hits.length ? ' 가운데 ' + _find.hits.length + '곳만 보입니다 — 더 자세히 써 주세요' : '');
+    }
+    /** 찾은 곳을 고른다 — 검색 칸을 닫고, 지도를 그곳으로 옮겨 밝힌 뒤, 말풍선을 누른 것과 같이 칸에 넣는다(_put). */
+    function _findGo(c) { _findOpen(false); _locate(c); _put(c); }
 
     // ── 지도 ─────────────────────────────────────────────────────────────
     function _points() {
@@ -783,7 +853,7 @@
     /** 지금 지도에 보일 곳 — 고른 유형 · 해역에 드는 곳 + 칸에 올라가 있는 곳(걸러져도 번호가 보여야 한다). */
     function _shown() {
         var n = _n(), on = {}, i;
-        for (i = 0; i < n; i++) if (S.slots[i]) on[S.slots[i]] = 1;
+        for (i = 0; i < n; i++) if (S.slots[i]) on[S.slots[i].split('#')[0]] = 1;   // 카메라별 칸(「…#2」)은 그곳 말풍선으로
         return _points().filter(function (p) { return on[p.f.c.key] || _match(p.f.c); });
     }
     /** 앱의 고리(window.oceanCctv.pc)가 없을 때만 쓰는 같은 규칙의 묶음 — 첫 지점에서 가로 120 · 세로 40 화면점 안이면 한 묶음, 대표는 영상인 곳 가운데 가장 짧은 이름. */
@@ -848,7 +918,7 @@
             if (!ol.extent.containsCoordinate(ext, [g.x, g.y])) return;
             var items = g.items.map(function (p) { return p.f.c; }), c0 = g.rep.f.c, single = items.length === 1, on = [], hi = false, allDown = true, allPhoto = true;
             items.forEach(function (c) {
-                var at = S.slots.indexOf(c.key); if (at >= 0 && at < n) on.push(at + 1);
+                _keys(c).forEach(function (k) { var at = S.slots.indexOf(k); if (at >= 0 && at < n) on.push(at + 1); });
                 if (!_why(c.key)) allDown = false;
                 if (!_isPhoto(c)) allPhoto = false;
                 if (c.key === _hiKey) hi = true;
@@ -899,7 +969,7 @@
         if (S.fold) { S.fold = false; _sync(); }
         setTimeout(function () {
             _ensureMap(); if (!_map) return;
-            _hiKey = c.key; clearTimeout(_hiT);
+            _hiKey = c.key.split('#')[0]; clearTimeout(_hiT);
             _hiT = setTimeout(function () { _hiKey = ''; _bubbles(); }, 3000);
             var v = _map.getView();
             v.animate({ center: ol.proj.fromLonLat([c.lon, c.lat]), zoom: Math.max(v.getZoom(), 12), duration: _dur(350) });
