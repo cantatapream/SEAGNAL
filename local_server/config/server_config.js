@@ -136,6 +136,23 @@ const FILES = {
     // [연계] services/usage_queue.js → 메모리 큐 + 5초 비동기 flush
     // [연계] routes/usage.js → /api/usage 수집 + /api/stats/usage 조회
     USAGE_STATS: path.join(DATA_DIR, 'usage_stats.json'),
+    // 기기별 「마지막으로 연 날·폰 종류·앱 버전·관리자 폰 여부」 — 구독 현황의 「최근 30일 사용자」·「휴면」과 통계에서 관리자 폰을 빼는 데 쓴다(2026-12-14)
+    // [연계] services/device_activity.js 가 쓰고 읽는다 ← routes/stats.js(/api/visit 머리글) · routes/usage.js(/api/usage)
+    DEVICE_SEEN: path.join(DATA_DIR, 'device_seen.json'),
+    // 시간대별 기록 — 날짜×기기×시(몇 시에 앱을 썼나) · 날짜×시×기능(어떤 기능을 몇 시에 썼나) (2026-12-14)
+    // [연계] services/device_activity.js
+    USAGE_HOURS: path.join(DATA_DIR, 'usage_hours.json'),
+    // 푸시 발송 장부 — 발송 한 번마다 한 줄(언제·무슨 종류·받은 기기 수). 발송 이력(500건 한도)과 달리 지우지 않는다(2026-12-14)
+    // [연계] services/push_open_log.js ← routes/push.js(보내기 직전·직후)
+    PUSH_SEND_LOG: path.join(DATA_DIR, 'push_send_log.json'),
+    // 푸시 누름 기록 — 달마다 한 파일: 이 앞머리 + 'YYYY-MM.json' (2026-12-14)
+    // [연계] services/push_open_log.js opensFile() ← routes/usage.js(POST /api/push-open) · cloud_backup.js(같은 앞머리로 찾아 백업)
+    PUSH_OPENS_PREFIX: path.join(DATA_DIR, 'push_opens_'),
+    // 통계 4단계의 새 기록 셋(2026-12-14) — 튜토리얼에서 폰마다 어디까지 갔나 · 폰마다 고른 관심해역 · 머문 시간(날짜×폰 종류 합계)
+    // [연계] services/app_events.js ← routes/usage.js(POST /api/app-event) · cloud_backup.js(세 파일 모두 백업)
+    ONBOARD_STAGES: path.join(DATA_DIR, 'onboard_stages.json'),
+    DEVICE_ZONES: path.join(DATA_DIR, 'device_zones.json'),
+    DWELL_TIME: path.join(DATA_DIR, 'dwell_time.json'),
     COLLECT_FAILURES: path.join(DATA_DIR, 'collect_failures.json'),
     SUBSCRIPTIONS: path.join(DATA_DIR, 'subscriptions.json'),
     // 웹 푸시 일반 공개 스위치 {open:boolean} — services/web_subscribe_gate.js (기본 꺼짐)

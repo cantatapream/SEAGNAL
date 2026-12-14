@@ -5,7 +5,7 @@
  * ----------------------------------------------------------------------------
  * [연계]
  *  - 사용하는 파일 : js/core/config.js (CONFIG, ZONE_CLASSIFICATION)
- *  - 서버 API      : GET /api/usage (사용량 통계)
+ *  - 서버 API      : POST /api/usage (사용량 통계) · /api/visit 에 붙일 머리글을 만든다(seagnalClientHeaders — 부르는 곳은 core/app_init.js)
  *  - 마크업        : 없음
  *  - 나를 쓰는 곳  : 다수 feature 공용 — appState 와 날짜/포맷 유틸을
  *                    대부분의 프론트엔드 파일이 사용
@@ -289,12 +289,78 @@ window.withUsageSuppressed = function withUsageSuppressed(fn) {
 };
 
 /**
+ * 이 기기의 번호를 돌려준다 — 아직 없으면 만들어 저장한다(survey_user.js·report_user.js 가 만드는 것과 같은 꼴).
+ * 2026-12-14: 앱을 열자마자 보내는 방문 기록(/api/visit)과 첫 기능 사용이 번호 없이('anonymous') 가던 것을 막으려고 한곳에 뒀다.
+ * 예: window.seagnalDeviceId() → 'dev_1733650000000_ab12cd34' · 저장소를 못 쓰는 환경이면 'anonymous'
+ * @returns {string}
+ * [연계] ← trackUsage · trackUsageMany · seagnalClientHeaders / 같은 저장 칸(seagnal_device_id)을 쓰는 곳: engagement/survey_user.js 등
+ */
+window.seagnalDeviceId = function seagnalDeviceId() {
+    try {
+        var id = localStorage.getItem('seagnal_device_id');
+        if (!id) {
+            id = 'dev_' + Date.now() + '_' + Math.random().toString(36).substring(2, 10);
+            localStorage.setItem('seagnal_device_id', id);
+        }
+        return id;
+    } catch (e) { return 'anonymous'; }
+};
+
+/**
+ * 이 화면이 어떤 폰 종류인지 — 통계에서 안드로이드 앱 / 아이폰 홈 화면 앱 / 그 밖(브라우저 탭·PC)을 가르는 데 쓴다.
+ * 예: 안드로이드 앱 안 → 'android' · 아이폰 홈 화면 아이콘으로 연 화면 → 'ios' · 사파리 탭·PC → 'web'
+ * @returns {'android'|'ios'|'web'}
+ * [연계] ← seagnalClientHeaders → 서버 services/device_activity.js KINDS (같은 세 값)
+ */
+window.seagnalClientKind = function seagnalClientKind() {
+    try {
+        var cap = window.Capacitor;
+        if (cap && typeof cap.isNativePlatform === 'function' && cap.isNativePlatform()) {
+            return (typeof cap.getPlatform === 'function' && cap.getPlatform() === 'ios') ? 'ios' : 'android';
+        }
+        var ua = navigator.userAgent || '';
+        var isIos = /iPhone|iPad|iPod/i.test(ua) || (/Macintosh/i.test(ua) && (navigator.maxTouchPoints || 0) > 1);   // 아이패드는 Mac 처럼 자기를 밝힌다
+        var standalone = (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
+        return (isIos && standalone) ? 'ios' : 'web';
+    } catch (e) { return 'web'; }
+};
+
+/**
+ * 방문 기록(/api/visit)에 붙일 머리글을 만든다 — 기기 번호·폰 종류·앱 버전·관리자 폰 여부.
+ * 기기 번호를 주소(?뒤)가 아니라 머리글로 보내는 까닭: 주소는 서버·중간 장비의 기록에 남는다.
+ * 앱 버전은 안드로이드 앱 안에서만 알 수 있다(@capacitor/app). 1초 안에 답이 없으면 버전 없이 보낸다 — 방문자 숫자 표시가 늦어지면 안 된다.
+ * 예: await window.seagnalClientHeaders() → { 'X-Device-Id':'dev_…', 'X-Client-Kind':'android', 'X-Client-Admin':'0', 'X-App-Version':'1.3.1' }
+ * @returns {Promise<Object<string,string>>} 저장소를 못 써 번호가 없으면 빈 객체
+ * [연계] ← core/app_init.js updateVisitorStats() → 서버 routes/stats.js(/api/visit) → services/device_activity.js touch()
+ */
+window.seagnalClientHeaders = async function seagnalClientHeaders() {
+    var h = {};
+    try {
+        var id = window.seagnalDeviceId();
+        if (id === 'anonymous') return h;
+        h['X-Device-Id'] = id;
+        h['X-Client-Kind'] = window.seagnalClientKind();
+        h['X-Client-Admin'] = localStorage.getItem('seagnal_admin_mode') === 'true' ? '1' : '0';
+        var cap = window.Capacitor;
+        var App = cap && cap.Plugins && cap.Plugins.App;
+        if (cap && typeof cap.isNativePlatform === 'function' && cap.isNativePlatform() && App && typeof App.getInfo === 'function') {
+            var info = await Promise.race([App.getInfo(), new Promise(function (r) { setTimeout(r, 1000); })]);
+            if (info && /^\d{1,4}(\.\d{1,4}){0,3}$/.test(String(info.version || ''))) h['X-App-Version'] = String(info.version);
+        }
+    } catch (e) {
+        // 머리글 때문에 방문 기록 자체가 막히면 안 된다 — 만든 데까지만 보내되, 조용히 넘기지 않고 남긴다.
+        console.warn('[방문 기록] 폰 정보 머리글을 다 만들지 못했다:', e && e.message);
+    }
+    return h;
+};
+
+/**
  * 특정 기능 사용을 서버에 1건 기록한다 (fire-and-forget).
  *
  * [설계 원칙]
  *   - 절대 예외를 던지지 않는다. 네트워크 실패/서버 오류 모두 조용히 무시.
  *   - 앱의 기존 동작/렌더 흐름에 0 영향. 호출 측은 await 하지 않는다.
- *   - 기기 식별자는 localStorage 'seagnal_device_id' (없으면 'anonymous').
+ *   - 기기 식별자는 localStorage 'seagnal_device_id' (없으면 seagnalDeviceId() 가 만든다 · 저장소를 못 쓰면 'anonymous').
  *   - 서버(routes/usage.js)가 수신 시각으로 KST 날짜를 계산해 누적한다.
  *
  * @param {string} featureKey 예: 'buoy.info_view', 'ocean.wind', 'shrt.rain_prob'
@@ -303,10 +369,7 @@ window.trackUsage = function trackUsage(featureKey) {
     try {
         if (!featureKey) return;
         if (_usageSuppressDepth > 0) return;   // 프로그램 클릭 중 — 세지 않음
-        var deviceId = 'anonymous';
-        try {
-            deviceId = localStorage.getItem('seagnal_device_id') || 'anonymous';
-        } catch (e) { /* localStorage 접근 불가 환경 무시 */ }
+        var deviceId = window.seagnalDeviceId();   // 없으면 만든다(2026-12-14) — 저장소를 못 쓰면 'anonymous'
 
         var base = (typeof CONFIG !== 'undefined' && CONFIG && CONFIG.API_BASE) ? CONFIG.API_BASE : '';
         // keepalive 로 페이지 전환 직전에도 전송이 끊기지 않도록 보장.
@@ -322,15 +385,25 @@ window.trackUsage = function trackUsage(featureKey) {
 /**
  * 「누르면 1건」인 단순한 버튼들을 한곳에서 센다 — 그 버튼의 코드에 손대지 않고, 사람이 직접 누른 것(e.isTrusted)만.
  * 2026-11-23 사용자 「새로 추가된 기능 … 집계하는 기준이 생겨야」 — 뉴스·공지·어황의 안쪽 탭, AI 챗봇, 앱 설정에는 집계 기준이 없었다.
- * 예: 「어황정보」 탭을 누름 → trackUsage('hub.fishcond')
- * [연계] 이름표 shared/utils/usage_keys.js · 마크업 index2.html(#nhub-tabs .nhub-tab · .header-settings-btn) · ai-chat/ai_chat.js(#nryaFab)
+ * 예: 「어황정보」 탭을 누름 → trackUsage('hub.fishcond') · 아래 큰 탭 「해양종합정보」를 누름 → trackUsage('tab.ocean_map')
+ * [연계] 이름표 shared/utils/usage_keys.js · 마크업 index2.html(#nhub-tabs .nhub-tab · .header-settings-btn · #bottom-tab-bar · #weather-sub-tabs · #ocean-safety-sub-tabs) · ai-chat/ai_chat.js(#nryaFab)
  */
 var USAGE_CLICK_KEYS = [
     ['.nhub-tab[data-nhub="news"]', 'hub.news'],
     ['.nhub-tab[data-nhub="notice"]', 'hub.notice'],
     ['.nhub-tab[data-nhub="fishcond"]', 'hub.fishcond'],
     ['#nryaFab', 'chat.open'],
-    ['.header-settings-btn', 'settings.open']
+    ['.header-settings-btn', 'settings.open'],
+    // 2026-12-14 화면 이동 — 아래 큰 탭 4개와 그 위 작은 탭(특보 및 전망·해상일기도 / 해양안전·해양생활)을 사람이 누르면 1건.
+    //   해양생활의 활동별 탭(바다낚시·서핑 …)은 종전 키 life.*.tab 이 센다 — 여기서 또 세지 않는다.
+    ['#bottom-tab-bar .tab-btn[data-target="weather-group"]', 'tab.weather'],
+    ['#bottom-tab-bar .tab-btn[data-target="ocean-map-section"]', 'tab.ocean_map'],
+    ['#bottom-tab-bar .tab-btn[data-target="ocean-life-group"]', 'tab.ocean_life'],
+    ['#bottom-tab-bar .tab-btn[data-target="promo-section"]', 'tab.news_hub'],
+    ['#weather-sub-tabs .sub-tab-btn[data-target="weather-alert-section"]', 'tab.sub.weather_alert'],
+    ['#weather-sub-tabs .sub-tab-btn[data-target="marine-chart-section"]', 'tab.sub.marine_chart'],
+    ['#ocean-safety-sub-tabs .sub-tab-btn[data-target="ocean-safety-section"]', 'tab.sub.ocean_safety'],
+    ['#ls-life-sub-btn', 'tab.sub.ocean_life']
 ];
 if (typeof document !== 'undefined' && document.addEventListener) {
     document.addEventListener('click', function (e) {
@@ -338,8 +411,8 @@ if (typeof document !== 'undefined' && document.addEventListener) {
             if (!e || !e.isTrusted || !e.target || !e.target.closest) return;
             for (var i = 0; i < USAGE_CLICK_KEYS.length; i++) {
                 var el = e.target.closest(USAGE_CLICK_KEYS[i][0]);
-                // 점검으로 막힌 버튼(.feat-blocked)은 열리지 않았으니 세지 않는다
-                if (el && !el.classList.contains('feat-blocked')) { window.trackUsage(USAGE_CLICK_KEYS[i][1]); return; }
+                // 점검으로 막힌 버튼(.feat-blocked · 탭은 data-blocked="true")은 열리지 않았으니 세지 않는다
+                if (el && !el.classList.contains('feat-blocked') && el.dataset.blocked !== 'true') { window.trackUsage(USAGE_CLICK_KEYS[i][1]); return; }
             }
         } catch (err) { /* 집계 때문에 화면이 멈추면 안 된다 */ }
     }, true);
@@ -364,10 +437,7 @@ window.trackUsageMany = function trackUsageMany(keys) {
         }
         if (!uniq.length) return;
 
-        var deviceId = 'anonymous';
-        try {
-            deviceId = localStorage.getItem('seagnal_device_id') || 'anonymous';
-        } catch (e) { /* 무시 */ }
+        var deviceId = window.seagnalDeviceId();   // 없으면 만든다(2026-12-14) — 저장소를 못 쓰면 'anonymous'
 
         var base = (typeof CONFIG !== 'undefined' && CONFIG && CONFIG.API_BASE) ? CONFIG.API_BASE : '';
         fetch(base + '/api/usage', {

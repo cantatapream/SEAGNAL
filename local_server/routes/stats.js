@@ -7,11 +7,14 @@
  * [설명]
  * 이 파일은 방문자 수를 카운팅하고 통계를 제공하는 API를 관리합니다.
  * - GET /api/visit           → 방문자 카운터 (오늘/전체 방문수 + 자동 증가)
- * - GET /api/stats/visitors  → 날짜별/시간대별 상세 방문 통계 (관리자 대시보드)
+ * - GET /api/stats/visitors  → 날짜별/시간대별 상세 방문 통계 (관리자 대시보드) — 관리자 열쇠 필요(2026-12-14)
+ * - GET /api/stats/visitors/csv → 위 통계 CSV — 관리자 열쇠 또는 「한 번 쓰는 내려받기 표」(?ticket=)
  *
  * [연계 파일]
  * - config/server_config.js   → DATA_DIR, FILES 경로 사용
  * - services/visit_queue.js   → 방문 카운트의 메모리 큐 + 5초 비동기 flush
+ * - services/device_activity.js → /api/visit 머리글(X-Device-Id 등)로 「어느 폰이 언제 왔나」 기록 (2026-12-14)
+ * - services/admin_auth.js    → 통계 조회 주소의 관리자 열쇠·내려받기 표 확인 (2026-12-14)
  * - server.js                 → app.use()로 이 라우터 등록 + 종료 시 flushSync
  *
  * [초보자를 위한 안내]
@@ -33,10 +36,15 @@
 const express = require('express');
 const router = express.Router();
 const visitQueue = require('../services/visit_queue');
+const deviceActivity = require('../services/device_activity');
+// 관리자 열쇠 문지기 — 부를 때 불러온다(routes/push.js 와 같은 꼴: 시험이 admin_auth 를 임시 것으로 바꿔 끼울 수 있게)
+const requireAdmin = (req, res, next) => require('../services/admin_auth').requireAdminToken(req, res, next);
+const requireAdminOrTicket = (req, res, next) => require('../services/admin_auth').requireAdminTokenOrTicket(req, res, next);
 
 // 서버 부팅 시 1회: 디스크에서 초기 상태 로드 + 5초 flush 타이머 시작.
 // (visit_queue.init() 자체는 idempotent — 다른 곳에서 또 호출해도 무해)
 visitQueue.init();
+deviceActivity.init();
 
 // ============================================================================
 // API 엔드포인트
@@ -61,6 +69,22 @@ router.get('/api/visit', (req, res) => {
     try {
         const shouldIncrement = req.query.inc !== 'false';
         const isAdmin = req.query.admin === 'true';
+        const now = new Date();
+        const kstDate = new Date(now.getTime() + (9 * 60 * 60 * 1000));
+
+        // [2026-12-14] 어느 폰이 왔는지 적는다(방문 수를 올리든 안 올리든) — 「최근 30일 사용자」·「휴면」·시간대 통계의 바탕.
+        //   기기 번호는 주소가 아니라 머리글로 받는다(주소는 서버·중간 장비 기록에 남는다). 머리글이 없는 옛 화면은 그냥 지나간다.
+        //   [연계] client/js/core/app_init.js updateVisitorStats() → services/device_activity.js touch()
+        const deviceId = req.get('X-Device-Id');
+        if (deviceId) {
+            deviceActivity.touch({
+                deviceId,
+                kind: req.get('X-Client-Kind'),
+                ver: req.get('X-App-Version'),
+                isAdmin: req.get('X-Client-Admin') === '1',
+                kstDate
+            });
+        }
 
         if (!shouldIncrement) {
             // 단순 조회: 메모리 카운터의 현재 스냅샷을 반환.
@@ -68,8 +92,6 @@ router.get('/api/visit', (req, res) => {
         }
 
         // 카운트 증가 모드.
-        const now = new Date();
-        const kstDate = new Date(now.getTime() + (9 * 60 * 60 * 1000));
 
         // 큐에 방문 +1 적용. applyVisit 은 다음 중 하나를 반환:
         //   - 갱신된 snapshot 객체     → 정상 카운트 증가
@@ -89,12 +111,13 @@ router.get('/api/visit', (req, res) => {
 /**
  * GET /api/stats/visitors
  * 날짜별/시간대별 상세 방문 통계 (관리자 대시보드 — admin_collect.js 에서 호출)
+ * ★관리자 열쇠(X-Admin-Token)가 있어야 한다(2026-12-14) — 화면의 fetch 래퍼(admin.js)가 붙인다.
  *
  * 응답 본문 (변경 없음):
  *   { [YYYY-MM-DD]: { total, hourly: { [HH]: count } } }
  *   ※ 메모리 큐의 최신 통계를 즉시 반영 — 디스크 flush 보다 빠름.
  */
-router.get('/api/stats/visitors', (req, res) => {
+router.get('/api/stats/visitors', requireAdmin, (req, res) => {
     try {
         res.json(visitQueue.getStatsSnapshot());
     } catch (e) {
@@ -106,8 +129,10 @@ router.get('/api/stats/visitors', (req, res) => {
  * GET /api/stats/visitors/csv
  * 방문자 통계 CSV 다운로드 (Capacitor WebView 호환 — 실제 서버 URL + BOM + Content-Disposition).
  * 쿼리: period=daily|monthly (기본 daily), start/end=YYYY-MM-DD (없으면 전체).
+ * ★관리자 열쇠 또는 내려받기 표(?ticket= — POST /api/admin/download-ticket 이 준다)가 있어야 한다(2026-12-14).
+ *   브라우저로 여는 주소라 머리글을 못 붙여서 표를 쓴다(services/admin_auth.js requireAdminTokenOrTicket).
  */
-router.get('/api/stats/visitors/csv', (req, res) => {
+router.get('/api/stats/visitors/csv', requireAdminOrTicket, (req, res) => {
     try {
         const stats = visitQueue.getStatsSnapshot() || {};
         const period = req.query.period === 'monthly' ? 'monthly' : 'daily';

@@ -163,6 +163,9 @@
             onTimeChange(hours);
         });
 
+        // [사용량 2026-12-14] 시간 막대를 옮겨 놓을 때 1건 — 끄는 동안(input)은 세지 않고 손을 뗀 때(change)만. 프로그램이 값을 바꿀 때는 change 가 오지 않는다.
+        slider.addEventListener('change', function () { if (window.trackUsage) window.trackUsage('map.timeline'); });
+
         // 드래그 종료: 1초 후 fade-out
         slider.addEventListener('mouseup',   function () { startFadeOut(); });
         slider.addEventListener('touchend',  function () { startFadeOut(); });

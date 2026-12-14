@@ -178,7 +178,13 @@ window.fetch = function adminAwareFetch(input, init) {
     //   경로가 정확히 /api/surveys 이거나 그 아래일 때만(예: /api/surveysx · /api/other?next=/api/surveys · 남의 서버에는 안 붙음).
     //   [연계] admin/admin_survey.js(설문 관리 탭 전부 · CSV 받기) · engagement/survey_user.js(사용자 팝업)
     const isSurveyApi = sameOrigin && /(?:^|\/)api\/surveys(?:\/|$)/.test(url.split(/[?#]/)[0]);
-    const isAdminApi = url.indexOf('/api/admin/') !== -1 || url.indexOf('/api/surveys/backup/') !== -1 || isPushAdminApi || isContentWriteApi || isReportAdminApi || isCommentApi || isSurveyApi;
+    // ★2026-12-14 통계 조회 주소도 관리자 열쇠를 받게 됐다 — 방문자·기능 사용·직군(routes/stats.js · usage.js /api/stats/…),
+    //   푸시 누적·구독자 통계·구독자 추이·구독 사건(routes/push.js /api/push-counter · /api/push-subscriber-stats · /api/subscriber-history · /api/subscriber-events).
+    //   누구나 읽을 수 있던 것을 막았다. 부르는 곳은 전부 관리자 화면이다(admin.js · admin_collect.js · push/alert_push.js).
+    //   경로가 정확히 그 이름이거나 그 아래일 때만(예: /api/statsx · /api/other?next=/api/stats · 남의 서버에는 안 붙음).
+    //   사용자가 쓰는 /api/visit · /api/usage 는 이 줄에 걸리지 않는다(열쇠를 보지 않는 길이다).
+    const isStatsAdminApi = sameOrigin && /(?:^|\/)api\/(?:stats|push-counter|push-subscriber-stats|subscriber-history|subscriber-events)(?:\/|$)/.test(url.split(/[?#]/)[0]);
+    const isAdminApi = url.indexOf('/api/admin/') !== -1 || url.indexOf('/api/surveys/backup/') !== -1 || isPushAdminApi || isContentWriteApi || isReportAdminApi || isCommentApi || isSurveyApi || isStatsAdminApi;
     const isExempt = isAdminApi && (
         url.indexOf('/api/admin/login') !== -1 ||
         url.indexOf('/api/admin/maintenance-bypass-verify') !== -1
@@ -2024,142 +2030,31 @@ window.clearAllCollectFailuresAndRefresh = async function () {
 };
 
 // ============================================================================
-// (종합 통계) 상단 '종합 통계' 탭 — [이용자 현황] [사용량 통계] 하위탭 컨테이너
+// (종합 통계) 상단 '종합 통계' 탭 — 주제 탭 6개(요약·이용자·이용 패턴·특보 반응·기능·직군)
 // ============================================================================
 
 /**
- * 종합 통계 탭을 렌더링합니다. (기존 '이용자 현황' 상단 탭을 대체)
+ * 종합 통계 탭을 렌더링합니다.
  *
- * 2개 하위 탭으로 구성:
- *  1. [이용자 현황] 기존 renderUnifiedUsersContent() 를 그대로 호출 (구독 현황/방문자 통계 유지).
- *  2. [사용량 통계] 신규 renderUsageStatsContent() (admin_collect.js) — 기능별 사용량 분석.
+ * [2026-12-14 새 짜임] 사용자 「A안」 — 위쪽 주제 탭 6개. 틀과 새 화면은 admin_stats_insight.js 가 그리고,
+ *   전부터 있던 화면은 그 파일이 아래 함수들을 그대로 불러다 넣는다(다시 만들지 않았다):
+ *     이용자 = renderSubscriberTab(구독 현황 · 그 안에 「사용 상태」 칸) + renderUnifiedStatsContent(방문자 통계 — admin_collect.js)
+ *     기능   = renderUsageStatsContent(사용량 통계 — admin_collect.js)
+ *     직군   = renderAffiliationTab(설문 응답자의 직군 분포)
+ *   종전의 두 겹 탭([이용자 현황][사용량 통계] → [구독 현황][방문자 통계][사용자 소속])은 없앴다.
  *
- * [하위호환] switchUnifiedAdminTab('users') 로 진입해도 이 함수가 호출되며, 기본 활성
- *   하위탭은 [이용자 현황] 이라 기존 동작과 동일하게 보인다.
+ * [하위호환] switchUnifiedAdminTab('users') 로 들어와도 이 함수가 불린다.
  *
  * [연계]
  *  - admin.js → switchUnifiedAdminTab('stats'|'users') 에서 호출
- *  - admin.js → renderUnifiedUsersContent() (이용자 현황 하위탭)
- *  - admin_collect.js → renderUsageStatsContent() (사용량 통계 하위탭)
+ *  - admin_stats_insight.js → AdminStatsInsight.render(container)
  */
 function renderUnifiedComprehensiveStats(container) {
-    var subTabs = [
-        { id: 'users', name: '이용자 현황', icon: 'fa-chart-pie' },
-        { id: 'usage', name: '사용량 통계', icon: 'fa-gauge-high' }
-    ];
-
-    container.innerHTML = '<div class="admin-section-title"><i class="fa-solid fa-chart-line" style="color:#60a5fa;"></i> 종합 통계</div>'
-        + '<div class="admin-sub-tabs">'
-        + subTabs.map(function (t) {
-            return '<button class="comp-stats-sub-tab" data-tab="' + t.id + '" onclick="window.switchComprehensiveStatsSubTab(\'' + t.id + '\')">'
-                + '<i class="fa-solid ' + t.icon + '"></i> ' + t.name
-                + '</button>';
-        }).join('')
-        + '</div>'
-        + '<div id="comp-stats-sub-content"></div>';
-
-    /**
-     * 종합 통계 하위 탭 전환
-     *  - users: 기존 이용자 현황(구독 현황/방문자 통계) — renderUnifiedUsersContent 재사용 (변형 X)
-     *  - usage: 신규 사용량 통계 — renderUsageStatsContent (admin_collect.js)
-     */
-    window.switchComprehensiveStatsSubTab = function (tabId) {
-        document.querySelectorAll('.comp-stats-sub-tab').forEach(function (btn) {
-            if (btn.dataset.tab === tabId) btn.classList.add('active');
-            else btn.classList.remove('active');
-        });
-        var subContent = document.getElementById('comp-stats-sub-content');
-        if (!subContent) return;
-
-        if (tabId === 'usage') {
-            if (typeof renderUsageStatsContent === 'function') {
-                renderUsageStatsContent(subContent);
-            } else {
-                subContent.innerHTML = '<div style="color:#64748b;text-align:center;padding:40px;">사용량 통계 모듈을 불러올 수 없습니다.</div>';
-            }
-        } else {
-            // 기존 이용자 현황 — 절대 변형하지 않고 그대로 호출
-            if (typeof renderUnifiedUsersContent === 'function') {
-                renderUnifiedUsersContent(subContent);
-            } else {
-                subContent.innerHTML = '<div style="color:#64748b;text-align:center;padding:40px;">이용자 현황 모듈을 불러올 수 없습니다.</div>';
-            }
-        }
-    };
-
-    // 기본 하위 탭: 이용자 현황 (기존 동작 유지)
-    window.switchComprehensiveStatsSubTab('users');
-}
-
-// ============================================================================
-// (이용자 현황) 앱 이용자 현황 탭 렌더링
-// ============================================================================
-
-/**
- * 앱 이용자 현황 탭을 렌더링합니다.
- *
- * 2개 하위 탭으로 구성:
- * 1. [구독 현황] 푸시 구독자 수 + 해역별 구독자 분포 트리
- * 2. [방문자 통계] 기존 방문자 통계 (그래프, 필터, 상세 테이블) 그대로 통합
- *
- * [데이터 소스]
- * - GET /api/push-subscriber-stats → 구독자 수 + 해역별 카운트
- * - GET /api/stats/visitors → 날짜별/시간대별 방문 통계 (admin_collect.js에서 렌더)
- *
- * [연계]
- * - admin.js → showUnifiedAdminModal()에서 'users' 탭으로 이 함수를 호출
- * - admin_collect.js → renderUnifiedStatsContent()를 방문자 통계 하위탭에서 호출
- * - routes/push.js → /api/push-subscriber-stats API
- */
-async function renderUnifiedUsersContent(container) {
-    // 하위 탭 3개: 구독 현황 / 방문자 통계 / 사용자 소속(직군) 현황
-    var subTabs = [
-        { id: 'subscriber', name: '구독 현황', icon: 'fa-bell' },
-        { id: 'visitor', name: '방문자 통계', icon: 'fa-chart-line' },
-        { id: 'affiliation', name: '사용자 소속(직군) 현황', icon: 'fa-user-tag' }
-    ];
-
-    container.innerHTML = '<div class="admin-section-title"><i class="fa-solid fa-chart-pie" style="color:#8b5cf6;"></i> 앱 이용자 현황</div>'
-        + '<div class="admin-sub-tabs">'
-        + subTabs.map(function(t) {
-            return '<button class="users-sub-tab" data-tab="' + t.id + '" onclick="window.switchUsersSubTab(\'' + t.id + '\')">'
-                + '<i class="fa-solid ' + t.icon + '"></i> ' + t.name
-                + '</button>';
-        }).join('')
-        + '</div>'
-        + '<div id="users-sub-content"></div>';
-
-    /**
-     * 이용자 현황 하위 탭 전환
-     * - subscriber: 구독자 수 카드 + 해역별 구독자 분포 트리
-     * - visitor: 기존 방문자 통계 (그래프, 필터, 테이블) — admin_collect.js에서 렌더
-     *
-     * [연계] admin_collect.js → renderUnifiedStatsContent()
-     */
-    window.switchUsersSubTab = function(tabId) {
-        document.querySelectorAll('.users-sub-tab').forEach(function(btn) {
-            if (btn.dataset.tab === tabId) btn.classList.add('active');
-            else btn.classList.remove('active');
-        });
-        var subContent = document.getElementById('users-sub-content');
-        if (!subContent) return;
-
-        if (tabId === 'subscriber') {
-            renderSubscriberTab(subContent);
-        } else if (tabId === 'visitor') {
-            // 기존 방문자 통계 렌더 함수 호출 (admin_collect.js에 정의)
-            if (typeof renderUnifiedStatsContent === 'function') {
-                renderUnifiedStatsContent(subContent);
-            } else {
-                subContent.innerHTML = '<div style="color:#64748b;text-align:center;padding:40px;">방문자 통계 모듈을 불러올 수 없습니다.</div>';
-            }
-        } else if (tabId === 'affiliation') {
-            renderAffiliationTab(subContent);
-        }
-    };
-
-    // 기본 하위 탭: 구독 현황
-    window.switchUsersSubTab('subscriber');
+    if (window.AdminStatsInsight && typeof window.AdminStatsInsight.render === 'function') {
+        window.AdminStatsInsight.render(container);
+    } else {
+        container.innerHTML = '<div style="color:#64748b;text-align:center;padding:40px;">종합 통계 화면을 불러올 수 없습니다. 화면을 새로 열어 주세요.</div>';
+    }
 }
 
 /**
@@ -2172,7 +2067,7 @@ async function renderUnifiedUsersContent(container) {
  * [데이터 소스]
  * - GET /api/stats/affiliations → 설문(소속 문항) 기반 기기별 최신 소속 집계
  *
- * [연계] renderUnifiedUsersContent() → switchUsersSubTab('affiliation')
+ * [연계] admin_stats_insight.js → 종합 통계 「직군」 탭에서 호출
  */
 let affiliationChart = null; // 직군 분포 차트 인스턴스 (재생성 시 파괴용)
 
@@ -2213,7 +2108,8 @@ async function renderAffiliationTab(container) {
             + '<div style="font-size:1.6rem;font-weight:800;color:#8b5cf6;">' + total.toLocaleString() + '<span style="font-size:0.85rem;font-weight:400;color:#64748b;">명</span></div>'
             + '</div>'
             // 차트 + 표 2단
-            + '<div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:stretch;">'
+            // [2026-12-14] 좁은 화면(휴대폰)에서는 그림과 표를 위아래로 — 좌우 2단이면 표가 한 글자 폭으로 눌린다.
+            + '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px;align-items:stretch;">'
             + '<div style="background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.08);border-radius:14px;padding:16px;">'
             + '<div style="font-size:0.82rem;color:#94a3b8;margin-bottom:10px;font-weight:600;"><i class="fa-solid fa-chart-pie" style="margin-right:4px;color:#22d3ee;"></i> 직군 분포</div>'
             + '<div style="height:240px;position:relative;"><canvas id="affiliation-chart"></canvas></div>'
@@ -2284,7 +2180,7 @@ function escapeHtmlAdminAff(s) {
  * [데이터 소스]
  * - GET /api/push-subscriber-stats → 구독자 수 + 해역별 카운트
  *
- * [연계] renderUnifiedUsersContent() → switchUsersSubTab('subscriber')에서 호출
+ * [연계] admin_stats_insight.js → 종합 통계 「이용자」 탭에서 호출
  */
 /**
  * 구독 현황 하위 탭 렌더링
@@ -2305,7 +2201,7 @@ function escapeHtmlAdminAff(s) {
  *   등록 기기 수는 작은 글씨로 따로 보인다. 일별 기록에 active 가 없는 옛 날짜는 등록 기기 수로 그린다.
  *
  * [연계]
- * - renderUnifiedUsersContent() → switchUsersSubTab('subscriber')에서 호출
+ * - admin_stats_insight.js → 종합 통계 「이용자」 탭에서 호출 · 총계·ANDROID·iOS 카드 아래 #csi-use-status 자리에 「사용 상태」 칸을 끼운다(2026-12-14)
  * - services/subscriber_snapshot.js → 매일 자정 스냅샷 기록
  * - routes/push.js → /api/subscriber-history API
  */
@@ -2400,6 +2296,8 @@ async function renderSubscriberTab(container) {
             + platCard('android', 'background:rgba(16,185,129,0.14);color:#6ee7b7;border:1px solid rgba(16,185,129,0.4);')
             + platCard('ios', 'background:rgba(148,163,184,0.14);color:#e2e8f0;border:1px solid rgba(148,163,184,0.45);')
             + '</div>'
+            // [2026-12-14] 「사용 상태」(최근 30일 사용자·휴면) 칸이 들어올 자리 — 접었다 펴기. 아래에서 admin_stats_insight.js 가 채운다.
+            + '<div id="csi-use-status" style="margin-top:10px;margin-bottom:0;"></div>'
             // 증감 현황 — 표 하나(칸 = 합계·ANDROID·iOS)
             + '<div style="font-size:0.82rem;color:#94a3b8;font-weight:700;margin:18px 2px 8px;">증감 현황</div>'
             + '<div style="' + CARD + 'padding:6px 10px 8px;">'
@@ -2683,6 +2581,10 @@ async function renderSubscriberTab(container) {
 
         // ── 6. 전체 HTML 조립 후 렌더링 ──
         container.innerHTML = topHtml + retentionHtml + auditHtml + typhoonHtml + zoneHtml;
+        // 「사용 상태」 칸 채우기 — 이 칸이 실패해도 구독 현황은 그대로 보인다(그 파일이 제 칸 안에 실패를 적는다).
+        if (window.AdminStatsInsight && typeof window.AdminStatsInsight.mountUseStatus === 'function') {
+            window.AdminStatsInsight.mountUseStatus(document.getElementById('csi-use-status'));
+        }
 
         // ── 7. 차트 및 테이블 렌더링 ──
         // 이력 데이터를 날짜순으로 정렬

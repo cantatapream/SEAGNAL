@@ -143,3 +143,10 @@
 고친 뒤에는 `node local_server/scripts/test_tutorial.js` 와, 설계 §8 처럼 실제 화면에서 한 번 끝까지 눌러 봅니다.
 
 **아직 안 한 것**: 자동으로 띄우기(새 사용자 + 기존 사용자 한 번) · 기존/새 사용자 판정 기준 확정 · 앱 설정 › 관심해역 탭에 같은 지도(설계 §7).
+
+## 통계 — 어느 대목까지 왔나 (2026-12-14)
+
+- `tutorial_core.js _go` 가 새 단계를 보일 때마다 `window.SeagnalAppEvents.onboard(묶음, 단계 id)` 를 한 줄로 부른다(`js/shared/utils/app_events.js`). 그 파일이 「시작 · 관심해역 들어감 · 관심해역 저장 · 특보 알림 · 조석 확인 · 해양기상정보 · 끝까지 마침」 일곱 대목 가운데 아직 안 알린 것만 서버에 알린다(폰마다 대목당 한 번).
+- 「지도에서 고르기」만 여는 길(`only`)은 알리지 않는다. 알리다 실패해도 튜토리얼은 그대로 간다.
+- ⚠ 대목은 **묶음 이름**(`_GROUPS` 의 `zone`·`push`·`tide`·`wx`)과 **단계 id 둘**(`zone-done`·`done`)로 정한다 — 이 이름들을 바꾸면 `app_events.js` 의 `GROUP_STAGE`·`onboard` 도 같이 바꾼다(`local_server/scripts/test_app_events.js` ⑤가 어긋남을 잡는다).
+- 관리자 화면: 종합 통계 → 이용자 → 「처음 설정 과정」. 설계 `local_server/services/stats_upgrade.design.md` 8장.

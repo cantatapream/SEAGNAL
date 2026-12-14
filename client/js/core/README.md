@@ -100,3 +100,8 @@ index.html 의 script 태그 순서를 따름 — 변경 금지 (번들러 없�
 - 앱을 고친 판으로 바꾼 직후 한 번은 옛 기록이 남아 있을 수 있다 — 홈 화면 앱을 완전히 껐다 켜면 없어진다.
 - 검사: `test_back_trap_after_splash.js` 「홈 화면 앱:」 6건(켜진 뒤·누름·스크롤·팝업 열림·닫힘·다섯 번 되풀이·첫 화면 — 어느 경우에도 기록 길이·상태가 그대로, `popstate` 0번). 전체 23건.
   고친 줄을 끄면 6 FAIL. 버벅임 자체는 아이폰에서만 확인할 수 있다(⚠검사 없다).
+
+## 방문 기록에 폰 정보를 붙인다 (2026-12-14)
+- `app_init.js updateVisitorStats()` 가 `/api/visit` 요청에 머리글(기기 번호·폰 종류·앱 버전·관리자 폰 여부)을 붙인다 — `shared/utils/utils.js seagnalClientHeaders()` 가 만든다.
+- 서버(`routes/stats.js` → `services/device_activity.js`)가 「그 폰이 마지막으로 온 날」과 시간대를 적는다. 구독 현황의 「최근 30일 사용자」·「휴면」과 시간대 통계의 바탕이다.
+- 방문자 숫자(오늘·전체)를 세는 방식은 그대로다. 설계: `local_server/services/stats_upgrade.design.md`.
