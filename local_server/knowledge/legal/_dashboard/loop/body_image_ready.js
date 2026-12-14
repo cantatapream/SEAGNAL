@@ -74,7 +74,7 @@ if (argv.includes('--update')) {
 }
 const pct = refs ? (have / refs * 100).toFixed(1) : '0.0';
 console.log(`  본문이 가리키는 그림 ${refs}개`);
-console.log(`    ✅ 있다 ${have} (${pct}%)   ❌ 없다 ${miss.length}`);
+console.log(`    ✅ 있다 ${have} (${pct}%)   ⚠ 없다 ${miss.length}`);
 console.log('    없으면 화면이 그 자리를 **흔적 없이 지운다** — 거짓말은 아니나 조용히 사라진다.');
 console.log('    받으려면 law.go.kr 이 필요하다(3-25) · 목록은 --list');
 

@@ -196,7 +196,7 @@ def delta(k):
 
 print('■ "각 목"이라 해 놓고 목이 없는 자리 (법령 계층만 · 네트워크 안 씀)')
 print('   %s 파일 %d개%s · 자리 %d곳%s'
-      % ('❌' if rows else '✅', now['files'], delta('files'), now['spots'], delta('spots')))
+      % ('⚠' if rows else '✅', now['files'], delta('files'), now['spots'], delta('spots')))
 if rows and '--examples' in argv:
     for r in rows[:30]:
         print('      %4d곳  %s' % (r['missing'], r['file']))
@@ -204,7 +204,7 @@ if rows and '--examples' in argv:
         print('      … 그리고 %d개 더' % (len(rows) - 30))
 print('■ "각 호"라 해 놓고 호가 없는 자리 (머리줄이 "본문만"이라 밝힌 것은 뺌)')
 print('   %s 파일 %d개%s · 자리 %d곳%s'
-      % ('❌' if hrows else '✅', now['ho_files'], delta('ho_files'),
+      % ('⚠' if hrows else '✅', now['ho_files'], delta('ho_files'),
          now['ho_spots'], delta('ho_spots')))
 if hrows and '--examples' in argv:
     for r in hrows[:15]:

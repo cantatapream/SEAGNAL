@@ -312,7 +312,7 @@ def main():
         print('  V5-43 「원문과 똑같다」면서 **무엇과 똑같은지 안 적은 줄** (G-29)')
         print(f'    살아 있는 EXACT 주장 {sum(tally.values())}줄')
         print(f'    ·  인용이 있어 잴 수 있다   {잴수있다:5}')
-        print(f"    {'❌' if now['인용없음'] else '✅'} ★인용이 없어 못 잰다     {now['인용없음']:5}"
+        print(f"    {'⚠' if now['인용없음'] else '✅'} ★인용이 없어 못 잰다     {now['인용없음']:5}"
               '   확인이 **구조적으로 불가능**하다')
         if '--update' in sys.argv:
             os.makedirs(os.path.dirname(base_f), exist_ok=True)
