@@ -21,7 +21,9 @@
  *
  * [박스 닫기]
  *   - X 버튼 click
- *   - document 외부 영역 pointerdown (capture 단계로 등록 → 박스 외 어디든)
+ *   - document 외부 영역을 '눌렀다 뗐을 때'(pointerup, capture 단계 → 박스 외 어디든)
+ *     · 누르는 순간(pointerdown)에 닫지 않는다 — 안드로이드 '가장자리 밀어 뒤로가기'가 먼저 손가락 닿음을 앱에 보냈다가
+ *       취소(pointercancel)하므로, 누르는 순간 닫으면 뒤로가기보다 먼저 팝업이 닫혀 뒤로가기가 「한번 더 누르면 종료」로 넘어갔다(2026-12-14)
  *   - 지도 'movestart' 이벤트 (사용자가 지도 이동/줌 시작)
  * ============================================================================
  */
@@ -411,8 +413,17 @@
     };
 
     /**
-     * document 의 capture-phase pointerdown 으로 박스 외부 클릭 감지.
+     * document 의 capture-phase pointerup 으로 박스 외부 클릭 감지.
      * 박스 내부 클릭은 contains 검사로 무시.
+     *
+     * [왜 pointerdown 이 아니라 pointerup 인가 — 2026-12-14 사용자 보고]
+     *   사용자: 「휴대폰 뒤로가기를 하면 배경에 한번더 누르면 꺼집니다가 나와서 그 상태에서 빠르게 다른 해역 특보정보를 보고
+     *            뒤로가기를 하면 앱 자체가 꺼지는문제 발생」
+     *   안드로이드 제스처 탐색에서 화면 가장자리를 밀어 뒤로가기를 하면, 시스템이 그것을 뒤로가기로 알아보기 전에
+     *   손가락 닿음(pointerdown)이 앱에 먼저 오고 곧 취소(pointercancel)된다. 누르는 순간 닫으면
+     *   ① 팝업이 그 닿음으로 먼저 닫혀 뒤로가기 쪽 목록(PopupStack)이 비고 ② 이어 온 뒤로가기가 「한번 더 누르면 종료」를 띄우며
+     *   ③ 2.5초 안에 다른 팝업에서 같은 일을 하면 앱이 꺼졌다. 손을 뗀 때(pointerup)만 닫으면 취소된 닿음은 팝업을 닫지 않는다.
+     *   (외부를 탭하면 pointerup → click → 지도 singleclick(약 250ms 뒤) 순이라 아래 400ms 규칙은 그대로 맞는다.)
      *
      * [중요 — "닫기만, 연쇄 동작 X" 정책]
      *   외부 클릭으로 박스를 닫을 때 state.boxJustClosedAt 에 현재 시각을
@@ -430,10 +441,10 @@
             ns._hideBox();
             state.boxJustClosedAt = Date.now();
         };
-        document.addEventListener('pointerdown', state.boxOutsideHandler, true);
+        document.addEventListener('pointerup', state.boxOutsideHandler, true);
     }
     /**
-     * _bindOutsideClose 의 역동작 — document 의 pointerdown 리스너 해제.
+     * _bindOutsideClose 의 역동작 — document 의 pointerup 리스너 해제.
      *
      * [호출 시점]
      *   - _hideBox 시 (박스가 사라졌으므로 외부 클릭 listener 도 더 이상 불필요)
@@ -445,7 +456,7 @@
      */
     function _unbindOutsideClose() {
         if (!state.boxOutsideHandler) return;
-        document.removeEventListener('pointerdown', state.boxOutsideHandler, true);
+        document.removeEventListener('pointerup', state.boxOutsideHandler, true);
         state.boxOutsideHandler = null;
     }
 

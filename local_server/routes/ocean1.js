@@ -30,6 +30,8 @@ const router = express.Router();
 const fs = require('fs');
 const path = require('path');
 const readline = require('readline');
+const zlib = require('zlib');     // 육지 마스크 본문을 한 번만 눌러 둔다 (/api/ocean/land-mask)
+const crypto = require('crypto'); // 육지 마스크 ETag
 const { DATA_DIR } = require('../config/server_config');
 
 // ============================================================================
@@ -217,6 +219,64 @@ router.get('/api/ocean/config', (req, res) => {
 // 서버 쪽 호출은 2026-09-28 부터 HTTPS (아래 upstream 주석 참조).
 //
 // GET /api/ocean/khoa-wms?layer=BASEMAP_RLTM3857&BBOX=...&WIDTH=256&...
+//
+// ★타일 임시 저장 (2026-12-14, 사용자 확정 — 13시 접속 몰림 장애의 보강)
+//   [왜] 종전에는 타일 한 장을 볼 때마다 상류(해양조사원)에 새로 받았다. 특보 푸시 뒤 수백 명이
+//     한꺼번에 앱을 열면 모두가 같은 첫 화면 타일을 요청하는데, 그 수만큼 상류 호출이 나갔다.
+//   [어떻게] 요청이 들어온 타일만 메모리에 둔다(미리 받지 않는다 — 전체는 지도 한 종류에 약 76만 장).
+//     · 한도 150MB(실측 평균 39KB → 약 3,800장). 넘치면 가장 오래 안 쓴 것부터 버린다.
+//     · 보관 하루. 상류가 「언제 바뀌었다」는 표시(ETag·Last-Modified)를 주지 않아 바뀜 확인은 못 한다.
+//       상류 스스로 `Cache-Control: max-age=86400` 을 주므로 그 시간을 그대로 따른다.
+//     · 같은 타일을 여럿이 동시에 요청하면 상류에는 한 번만 간다(_khoaWmsInflight).
+//     · 성공(200)한 그림만 둔다. 실패는 두지 않는다 — 상류가 잠깐 끊긴 것을 하루 동안 내주면 안 된다.
+//   서버를 다시 켜면 비워진다(요청이 들어오는 대로 다시 찬다).
+const _khoaWmsCache = new Map();    // 열쇠(layer?쿼리) → { buf, type, at(받은 시각 ms) } — Map 의 순서가 곧 「최근에 쓴 순서」
+const _khoaWmsInflight = new Map(); // 열쇠 → 지금 상류에서 받는 중인 Promise
+const _khoaWmsOpts = { maxBytes: 150 * 1024 * 1024, ttlMs: 24 * 60 * 60 * 1000 };
+let _khoaWmsBytes = 0;
+
+/**
+ * 저장해 둔 타일을 찾는다. 있으면 「방금 썼다」고 맨 뒤로 옮기고, 하루가 지났으면 버리고 없다고 답한다.
+ * 예: _khoaWmsGet('BASEMAP_RLTM3857?BBOX=…') → { buf, type, at } 또는 null
+ * @param {string} key 열쇠(layer + '?' + 쿼리 문자열)
+ * @returns {{buf:Buffer,type:string,at:number}|null}
+ * [연계] 아래 /api/ocean/khoa-wms 라우트만 쓴다. 한도·보관 시간은 _khoaWmsOpts.
+ */
+function _khoaWmsGet(key) {
+    const hit = _khoaWmsCache.get(key);
+    if (!hit) return null;
+    _khoaWmsCache.delete(key);
+    if (Date.now() - hit.at >= _khoaWmsOpts.ttlMs) { _khoaWmsBytes -= hit.buf.length; return null; }
+    _khoaWmsCache.set(key, hit);
+    return hit;
+}
+
+/**
+ * 받은 타일을 저장하고, 한도를 넘으면 가장 오래 안 쓴 것부터 버린다.
+ * 예: _khoaWmsPut(key, { buf, type }) — 한도보다 큰 한 장은 저장하지 않는다.
+ * @param {string} key 열쇠
+ * @param {{buf:Buffer,type:string}} tile 상류에서 받은 그림
+ * [연계] 아래 /api/ocean/khoa-wms 라우트만 쓴다.
+ */
+function _khoaWmsPut(key, tile) {
+    if (tile.buf.length > _khoaWmsOpts.maxBytes) return;
+    const old = _khoaWmsCache.get(key);
+    if (old) { _khoaWmsBytes -= old.buf.length; _khoaWmsCache.delete(key); }
+    _khoaWmsCache.set(key, { buf: tile.buf, type: tile.type, at: Date.now() });
+    _khoaWmsBytes += tile.buf.length;
+    while (_khoaWmsBytes > _khoaWmsOpts.maxBytes) {
+        const oldestKey = _khoaWmsCache.keys().next().value;
+        _khoaWmsBytes -= _khoaWmsCache.get(oldestKey).buf.length;
+        _khoaWmsCache.delete(oldestKey);
+    }
+}
+// 검사(test_khoa_wms_cache.js)가 한도·보관 시간을 줄여 보고 비울 수 있게 내보낸다. 운영 코드는 쓰지 않는다.
+router._khoaWmsCacheForTest = {
+    opts: _khoaWmsOpts,
+    stats: () => ({ tiles: _khoaWmsCache.size, bytes: _khoaWmsBytes, inflight: _khoaWmsInflight.size }),
+    clear: () => { _khoaWmsCache.clear(); _khoaWmsInflight.clear(); _khoaWmsBytes = 0; },
+};
+
 router.get('/api/ocean/khoa-wms', async (req, res) => {
     try {
         const layer = req.query.layer;
@@ -229,6 +289,26 @@ router.get('/api/ocean/khoa-wms', async (req, res) => {
             if (k === 'layer') continue;
             params.append(k, req.query[k]);
         }
+
+        // 저장해 둔 타일이 있으면 상류에 가지 않는다. 같은 타일을 누가 받는 중이면 그 결과를 함께 기다린다.
+        const cacheKey = layer + '?' + params.toString();
+        const sendTile = (t) => {
+            res.set('Content-Type', t.type);
+            res.set('Cache-Control', 'public, max-age=86400');
+            res.send(t.buf);
+        };
+        const cached = _khoaWmsGet(cacheKey);
+        if (cached) return sendTile(cached);
+        const waiting = _khoaWmsInflight.get(cacheKey);
+        if (waiting) {
+            const t = await waiting;
+            return t.ok ? sendTile(t) : res.status(t.status).send('upstream error');
+        }
+        let settle;
+        const mine = new Promise((ok, no) => { settle = { ok, no }; });
+        mine.catch(() => {}); // 기다리는 요청이 없을 때 「처리 안 된 거부」로 프로세스가 죽지 않게
+        _khoaWmsInflight.set(cacheKey, mine);
+        try {
 
         // [2026-09-28 HTTPS 로 전환] 예전에는 KHOA 가 HTTPS 요청을 HTTP 로 302 되돌려 보내
         //   처음부터 HTTP 로 불렀다. 개방海가 보안정책으로 오픈API 호출을 HTTPS 로 전환한다고
@@ -279,12 +359,21 @@ router.get('/api/ocean/khoa-wms', async (req, res) => {
         if (lastErr) throw lastErr;
 
         if (!r.ok) {
+            settle.ok({ ok: false, status: r.status });
             return res.status(r.status).send('upstream error');
         }
         const buf = Buffer.from(await r.arrayBuffer());
-        res.set('Content-Type', r.headers.get('content-type') || 'image/png');
-        res.set('Cache-Control', 'public, max-age=86400');
-        res.send(buf);
+        const tile = { ok: true, buf, type: r.headers.get('content-type') || 'image/png' };
+        _khoaWmsPut(cacheKey, tile);
+        settle.ok(tile);
+        sendTile(tile);
+
+        } catch (err) {
+            settle.no(err); // 함께 기다리던 요청들도 같은 까닭으로 바깥 catch 에 떨어진다
+            throw err;
+        } finally {
+            _khoaWmsInflight.delete(cacheKey);
+        }
     } catch (e) {
         // ★왜 실패했는지를 **로그와 응답 본문 둘 다**에 남긴다(2026-09-22, G-42).
         //   종전에는 `e.message`(대개 `terminated` 한 낱말)만 로그에 적고 본문은 `proxy error`
@@ -587,12 +676,20 @@ router.get('/api/ocean/khoa-stream-day', (req, res) => {
 
 const _LAND_MASK_PATH = path.join(__dirname, '..', '..', 'client', 'land_mask_korea.json'); // STEP 7
 let _landMaskData = null; // 서버 기동 후 최초 1회 파일 읽기 후 메모리 유지
+// 보낼 본문을 한 번만 만들어 둔다: { raw: JSON 글자 Buffer, gz: 그것을 gzip 으로 누른 Buffer, etag }
+// (2026-12-14 장애) 종전에는 요청마다 5.8MB 를 JSON 글자로 바꾸고(약 0.06초 — 그동안 서버가 멈춘다)
+//   다시 gzip 으로 눌렀다(약 0.3초). 특보 푸시 뒤 수백 명이 한꺼번에 앱을 열자 이 일이 겹쳐 서버 전체가 느려졌다.
+let _landMaskBody = null;
 
 /**
  * [GET /api/ocean/land-mask]
  * 한반도 육지 마스크 GeoJSON 반환 — 파티클이 육지에 표시되지 않도록
  * ocean_overlay.js 의 sampleAt 이 격자 점이 육지 안인지 검사할 때 사용.
  * 캐시: _landMaskData 메모리 캐시 (서버 시작 시 1회 로드).
+ *       _landMaskBody — 보낼 본문(원본·gzip)도 첫 요청 때 한 번만 만들어 그대로 내보낸다.
+ * 예시: 브라우저가 gzip 을 받는다고 하면 미리 눌러 둔 1.9MB 를 그대로 보내고, ETag 가 같으면 304(본문 없음).
+ * [연계] 호출처 ocean_overlay.js · risk_map_layer.js · accident_info.js — 응답 모양({success, rings})은 그대로다.
+ *        Content-Encoding 을 여기서 달아 두므로 server_config.js 의 compression() 은 다시 누르지 않는다.
  */
 router.get('/api/ocean/land-mask', (req, res) => {
     try {
@@ -603,8 +700,23 @@ router.get('/api/ocean/land-mask', (req, res) => {
             _landMaskData = JSON.parse(fs.readFileSync(_LAND_MASK_PATH, 'utf8'));
             console.log('[LandMask] 파일 로드 완료, rings:', _landMaskData.rings.length);
         }
+        if (!_landMaskBody) {
+            const raw = Buffer.from(JSON.stringify({ success: true, rings: _landMaskData.rings }));
+            _landMaskBody = {
+                raw,
+                gz: zlib.gzipSync(raw),
+                etag: '"lm-' + crypto.createHash('sha1').update(raw).digest('hex').slice(0, 16) + '"',
+            };
+        }
         res.set('Cache-Control', 'public, max-age=86400');
-        res.json({ success: true, rings: _landMaskData.rings });
+        res.set('Content-Type', 'application/json; charset=utf-8');
+        res.set('Vary', 'Accept-Encoding');
+        res.set('ETag', _landMaskBody.etag);
+        if (req.acceptsEncodings('gzip')) {
+            res.set('Content-Encoding', 'gzip');
+            return res.send(_landMaskBody.gz);
+        }
+        res.send(_landMaskBody.raw);
     } catch (e) {
         console.error('[LandMask] error:', e.message);
         res.status(500).json({ success: false, error: e.message });
