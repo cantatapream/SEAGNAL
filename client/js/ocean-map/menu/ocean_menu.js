@@ -330,8 +330,8 @@
     function _wantBase() {
         if (window.OceanTyphoon && window.OceanTyphoon.isVisible && window.OceanTyphoon.isVisible()) return 'osm';
         if (_liveOn('grid')) return 'rltm';
-        // 조석 지점도 해안도 위에 그린다(2026-12-05 사용자 「해안도를 사용」)
-        if (_liveOn('zone') || _liveOn('wav') || _liveOn('wind') || _liveOn('cur') || _liveOn('tide')) return 'coast';
+        // 조석은 배경을 바꾸지 않는다 — 켜도 쓰던 지도(처음이면 기본맵) 그대로(2026-12-12 사용자 「조석을 켜도 평소 지도 그대로」 — 2026-12-05 「해안도를 사용」을 바꿈. 휴대폰 · PC 같음)
+        if (_liveOn('zone') || _liveOn('wav') || _liveOn('wind') || _liveOn('cur')) return 'coast';
         return null;
     }
     /**

@@ -2,11 +2,11 @@
  * ============================================================================
  * 파일명: local_server/scripts/test_tide_points_layer.js
  * 역할  : 해양종합정보 [전체 메뉴] 「조석」 스위치(바다타임 지점 구역·핀 · 지점 조석 · 월별 물때)를 실제 브라우저로 눌러 본다.
- *         (초보자용: 켜면 해안도 위에 구역이 나오고, 구역을 누르면 확대되고, 지점을 누르면 바텀시트 조석 칸이
+ *         (초보자용: 켜면 보던 지도 위에 구역이 나오고, 구역을 누르면 확대되고, 지점을 누르면 바텀시트 조석 칸이
  *          지점 파일 값으로 채워지고, 「월별 물때」 창이 그 달 표로 뜨는지 확인한다.)
  * ----------------------------------------------------------------------------
  * [무엇을 보나 — 사용자 확정 2026-12-05]
- *  ① 사이드바 「조석」 → 원래 버튼 켜짐 · 배경 해안도 · 구역 21개(지점 수 합 = 목록 수) · 끄면 레이어 숨김
+ *  ① 사이드바 「조석」 → 원래 버튼 켜짐 · 배경은 켜기 전 그대로(2026-12-12 사용자 — 그 전에는 해안도로 바꿨다) · 구역 21개(지점 수 합 = 목록 수) · 끄면 레이어 숨김
  *  ② 구역을 누르면 지점이 보이는 축척(> 9.5)으로 확대
  *  ③ 지점을 누르면 바텀시트 · 조석 칸 = 지점 파일의 고조·저조(시각 「HH:MM」 · 0시 0분도 살아 있다) · 지점 이름(「조석」 자리) · 제목 줄 오른쪽 끝 출처 뱃지 · 「월별 물때」 버튼
  *  ③-4 지점 이름은 한 줄(2026-12-11) — 폭 360 에서 가장 긴 이름(11자)은 자간 → 글자 크기 순으로 줄어 한 줄 · 짧은 이름은 그대로 · 폭이 넓어지면 원래 크기
@@ -78,7 +78,8 @@ const hhmm = t => { const s = String(t).padStart(4, '0'); return s.slice(0, 2) +
     const wait = (ms = 500) => page.waitForTimeout(ms);
     const layers = () => page.evaluate(() => window.getOceanMap().getLayers().getArray().filter(l => [125, 126, 127].includes(l.getZIndex())).map(l => ({ z: l.getZIndex(), v: l.getVisible(), n: l.getSource().getFeatures().length })));
 
-    await check('① 사이드바 「조석」 → 원래 버튼 켜짐 · 배경 해안도 · 구역 21개(지점 수 합 = 목록 수)', async () => {
+    await check('① 사이드바 「조석」 → 원래 버튼 켜짐 · 배경은 켜기 전 그대로(2026-12-12 사용자 「조석을 켜도 평소 지도 그대로」) · 구역 21개(지점 수 합 = 목록 수)', async () => {
+      const base0 = await page.evaluate(() => window.oceanGetBasemap && window.oceanGetBasemap());
       await page.evaluate(() => window.OceanMenu.open && window.OceanMenu.open());
       await page.evaluate(() => document.querySelector('#om-sidebar [data-om="sw"][data-id="tide"]').click());
       await page.waitForFunction(() => window.getOceanMap().getLayers().getArray().some(l => l.getZIndex() === 125 && l.getVisible()), null, { timeout: 15000 });
@@ -88,7 +89,7 @@ const hhmm = t => { const s = String(t).padStart(4, '0'); return s.slice(0, 2) +
         base: window.oceanGetBasemap && window.oceanGetBasemap(),
         labels: window.getOceanMap().getLayers().getArray().find(l => l.getZIndex() === 125).getSource().getFeatures().filter(f => f.get('label')).map(f => f.get('label'))
       }));
-      assert.ok(s.on && s.tp, JSON.stringify(s)); assert.equal(s.base, 'coast');
+      assert.ok(s.on && s.tp, JSON.stringify(s)); assert.equal(s.base, base0, '조석을 켰는데 배경이 바뀌었다');
       assert.equal(s.labels.length, 21, s.labels.join('|'));
       const sum = s.labels.reduce((a, l) => a + parseInt(l.split('\n')[1], 10), 0);
       assert.equal(sum, index.length);
