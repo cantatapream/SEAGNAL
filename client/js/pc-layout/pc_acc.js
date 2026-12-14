@@ -271,13 +271,19 @@
             ? '<span class="pca-chiplbl">걸린 조건</span>' + c.map(function (x) { return '<button type="button" class="pcx-chip on" data-unset="' + x[0] + '">' + _esc(x[1]) + ' <i class="fa-solid fa-xmark"></i></button>'; }).join('')
             : '<span class="pca-chiplbl">차트의 막대를 누르면 그 값으로 거릅니다 · 다시 누르면 풀립니다</span>';
     }
+    /**
+     * 선박 · 인명 건수를 글로 — 그 자료를 받지 못했으면 0 대신 「못 받음」(사용자 2026-12-14 「고침: 인명 못 받음」).
+     * 예: _cnt('인명사고', 0) → '못 받음'(인명 파일 실패 때) · _cnt('선박사고', 1234) → '1,234'
+     * @param {string} name - '선박사고' · '인명사고'(_miss 에 들어가는 이름) @param {number} n @returns {string}
+     */
+    function _cnt(name, n) { return _miss.indexOf(name) >= 0 ? '못 받음' : _fmt(n); }
     function _renderKpis(rows) {
         var n = rows.length, hk = rows.filter(function (o) { return o.src === 'hk'; }).length;
         var yrs = Math.max(1, F.y1 - F.y0 + 1);
         var dm = rows.reduce(function (s, o) { return s + o.dead + o.miss; }, 0);
         var wn = rows.filter(function (o) { return o.warn; }).length;
         _root.querySelector('[data-kpis]').innerHTML =
-            _kpi('사고 건수', _fmt(n), '건', F.src === 'all' ? '선박 ' + _fmt(hk) + ' · 인명 ' + _fmt(n - hk) : (F.src === 'hk' ? '선박사고(해경)' : '인명사고')) +
+            _kpi('사고 건수', _fmt(n), '건', F.src === 'all' ? '선박 ' + _cnt('선박사고', hk) + ' · 인명 ' + _cnt('인명사고', n - hk) : (F.src === 'hk' ? '선박사고(해경)' : '인명사고')) +
             _kpi('연평균', _fmt(n / yrs), '건', F.y0 === F.y1 ? F.y0 + '년' : F.y0 + '–' + F.y1 + '년 · ' + yrs + '년') +      // 한 해만 고르면 「2023년」이라고만(사용자 2026-12-12 · 8장 4번)
             _kpi('사망 · 실종', _fmt(dm), '명', n ? '사고 100건당 ' + (dm / n * 100).toFixed(1) + '명' : '') +
             _kpi('특보 중 발생', n ? (wn / n * 100).toFixed(1) : '0', '%', _fmt(wn) + '건 · 사고 시각에 그 해역 특보 발효');
@@ -366,11 +372,11 @@
         var miss = F.src !== 'hk' && PY[1] ? items.filter(function (i) { return +i[0] < PY[0] || +i[0] > PY[1]; }).map(function (i) { return i[0]; }) : [];
         var none = !peak || !peak[1];      // 어느 해에도 사고가 없다(연도 조건은 이 도표에 걸리지 않으므로 드문 경우)
         return '<section class="pca-card wide"><header><h3>연도별</h3><span>' + (none ? NONE : '최다 ' + peak[0] + '년 · ' + _fmt(peak[1]) + '건' + (inR.length > 1 ? ' · 점선 = 연평균 ' + _fmt(avg) + '건' : '')) + '</span>' +
-            (stack ? '<span class="pca-lg"><i class="a"></i>선박 <i class="b"></i>인명</span>' : '') + '</header>' +
+            (stack ? '<span class="pca-lg"><i class="a"></i>선박' + (_miss.indexOf('선박사고') >= 0 ? '(못 받음)' : '') + ' <i class="b"></i>인명' + (_miss.indexOf('인명사고') >= 0 ? '(못 받음)' : '') + '</span>' : '') + '</header>' +
             '<div class="pca-vb' + (stack ? ' stack' : '') + '"><div class="pca-grid" aria-hidden="true"><span>' + _fmt(max) + '</span><span>' + _fmt(max / 2) + '</span></div>' + (inR.length > 1 && !none ? _avgLine(avg / max) : '') + items.map(function (i) {
                 var on = isOn(i[0]), no = miss.indexOf(i[0]) >= 0;
                 return '<button type="button" class="pca-vbar' + (on ? '' : ' off') + '" data-pick="year" data-v="' + i[0] + '"' + _tip(i[0] + '년 · ' + _fmt(i[1]) + '건' +
-                    (stack ? ' (선박 ' + _fmt(i[1] - i[3]) + ' · 인명 ' + (no ? '자료 없음' : _fmt(i[3])) + ')' : ''), true) + '>' +
+                    (stack ? ' (선박 ' + _cnt('선박사고', i[1] - i[3]) + ' · 인명 ' + (no ? '자료 없음' : _cnt('인명사고', i[3])) + ')' : ''), true) + '>' +
                     '<i style="height:' + (i[1] / max * 100).toFixed(1) + '%">' + (stack && i[3] ? '<u style="height:' + (i[3] / i[1] * 100).toFixed(1) + '%"></u>' : '') + '</i>' +
                     '<span>' + _esc(i[2]) + (no ? '*' : '') + '</span></button>';
             }).join('') + '</div>' +

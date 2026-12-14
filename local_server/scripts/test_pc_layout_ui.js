@@ -8,14 +8,15 @@
  * [무엇을 보나 — 사용자 확정 2026-11-23 「휴대폰에서는 표출하지말고 pc에서만 10회누르면 나타나는 것으로」·
  *                 「새모드는 저장하지 않음. 껐다 켜면 원래대로」 · 2026-12-12 운영 반영 묶음]
  *  ① 휴대폰(390×844, 터치)에서 「해양종합정보」를 10번 눌러도 PC 화면이 켜지지 않는다
- *  ② PC(1440×900, 마우스)에서 10번 → body.pc-mode · 왼쪽 막대 11칸
+ *  ② PC(1440×900, 마우스)에서는 들어오자마자 body.pc-mode · 왼쪽 막대 11칸(사용자 2026-12-14 「바로 화면이 pc로 뜨도록 해줘」)
  *  ③ 막대 11칸(내 바다·특보현황·일기도·해양지도·안전·생활·통계·CCTV·공지사항·뉴스·어황정보)을 차례로 눌러
  *     그 칸에 불이 들어오고 화면 오류(pageerror)가 없다 — /api 가 없는(404) 상태에서도
  *  ③-b 통계: 사고 자료 두 파일 가운데 하나만 못 받으면 알림 줄이 뜨고 [다시 시도]로 다시 받는다
  *  ③-c 특보현황 지도의 「겹쳐 보기」(pc_warn_overlay.js): 단추 셋 · 한 번에 하나만 켜짐 · 켠 것을 다시 누르면 꺼짐 ·
  *       자료를 못 받으면(/api 404) 「자료를 받지 못했습니다」 안내 뒤 꺼짐 · 애니메이션이 돌지 않음 · 화면 오류 0
- *  ③-d CCTV 상황실 「이름 검색」(C-6 나 · 시안 1) · 카메라 2대인 곳은 칸 2개(C-1 나) — 사용자 2026-12-13
+ *  ③-d CCTV 상황실 관리자 잠금(2026-12-14) · 「이름 검색」(C-6 나 · 시안 1) · 카메라 2대인 곳은 칸 2개(C-1 나) — 사용자 2026-12-13
  *  ③-e 안전 탭 왼쪽 메뉴의 ☆ 감춤(안-3 나) — 사용자 2026-12-13
+ *  ④-b 모바일 화면에서 「해양종합정보」 10번 → 다시 PC 화면
  *  ④ [모바일 화면으로] → pc-mode 가 떨어진다(PC 화면에서는 아래 탭 줄이 숨어 10번 누름으로는 못 나간다) · 브라우저 저장소에 pc-mode 흔적이 없다
  *  ⑤ 정적: pc-layout CSS 의 규칙은 body.pc-mode 아래이거나, PC 전용 요소를 숨기는 display:none 뿐이다
  *  ⑥ 정적: index2.html 에서 PC script 가 ocean_menu.js 바로 뒤이고 pc_home_data → pc_home_typhoon → pc_home 순서다
@@ -124,9 +125,8 @@ const RAIL = ['home', 'warn', 'chart', 'map', 'safe', 'life', 'stats', 'cctv', '
 
     const { ctx, page } = await open({ width: 1440, height: 900 });
     const before = await page.evaluate(() => JSON.stringify(Object.keys(localStorage).sort()));
-    await check('② PC(1440×900) — 10번 → pc-mode · 왼쪽 막대 11칸', async () => {
-      await tap10(page);
-      assert.equal(await isOn(page), true);
+    await check('② PC(1440×900) — 들어오자마자 pc-mode(누르지 않고 · 사용자 2026-12-14 「바로 화면이 pc로 뜨도록」) · 왼쪽 막대 11칸', async () => {
+      await page.waitForFunction(() => document.body.classList.contains('pc-mode'), null, { timeout: 15000 });
       const rail = await page.$$eval('#pcx-rail .pcx-rail-btn[data-rail]', (bs) => bs.map((b) => b.dataset.rail));
       assert.deepEqual(rail, RAIL);
     });
@@ -147,11 +147,13 @@ const RAIL = ['home', 'warn', 'chart', 'map', 'safe', 'life', 'stats', 'cctv', '
       // serviceWorkers:'block' — 앱의 서비스워커(sw.js)가 받아 주면 아래 가로채기를 거치지 않는다(실측: 응답이 「sw」로 왔다)
       const o = await open({ width: 1440, height: 900 }, { serviceWorkers: 'block' }, (pg) => pg.route('**/accident_persons.json*', (r) => block ? r.fulfill({ status: 500, body: 'x' }) : r.continue()));
       const got = []; o.page.on('response', (r) => { if (/accident_(persons|ships)/.test(r.url())) got.push(r.status() + (r.fromServiceWorker() ? ' sw ' : ' ') + r.url().split('/').pop()); });
-      await tap10(o.page);
+      await o.page.waitForFunction(() => document.body.classList.contains('pc-mode'), null, { timeout: 15000 });
       await o.page.click('#pcx-rail .pcx-rail-btn[data-rail="stats"]');
       await o.page.waitForSelector('#pcx-acc .pca-miss', { timeout: 20000 }).catch(async () => { throw new Error('알림 없음: ' + JSON.stringify(got) + JSON.stringify(await o.page.evaluate(() => ({ pc: document.body.className, acc: (document.getElementById('pcx-acc') || {}).textContent.slice(0, 150) })))); });
       const t = await o.page.evaluate(() => document.querySelector('#pcx-acc .pca-miss').textContent);
       assert.ok(/인명사고 자료를 받지 못했습니다/.test(t) && /선박사고만/.test(t), t);
+      const kp = await o.page.evaluate(() => document.querySelector('#pcx-acc [data-kpis]').textContent);
+      assert.ok(/인명 못 받음/.test(kp) && !/인명 0(?!\d)/.test(kp), '사고 건수 칸이 「인명 0」 대신 「인명 못 받음」 이어야 한다(사용자 2026-12-14): ' + kp);
       block = false;
       await o.page.click('#pcx-acc .pca-miss [data-retry]');
       await o.page.waitForFunction(() => !document.querySelector('#pcx-acc .pca-miss') && !document.querySelector('#pcx-acc .pca-wait'), null, { timeout: 30000 });
@@ -183,8 +185,19 @@ const RAIL = ['home', 'warn', 'chart', 'map', 'safe', 'life', 'stats', 'cctv', '
       await page.unroute('**/api/ocean/**', slow);
       assert.deepEqual(errors.slice(n0), []);
     });
-    await check('③-d CCTV 「이름 검색」 → 고르면 칸에 들어감 · 카메라 2대인 곳은 칸 2개에 카메라 1 · 2(사용자 2026-12-13 C-1 나 · C-6 나)', async () => {
+    await check('③-d CCTV — 관리자 열쇠가 없으면 잠금(비밀번호 칸만 · 상황실을 만들지 않음, 사용자 2026-12-14) · 「이름 검색」 → 고르면 칸에 들어감 · 카메라 2대인 곳은 칸 2개에 카메라 1 · 2(사용자 2026-12-13 C-1 나 · C-6 나)', async () => {
       const n0 = errors.length;
+      await page.click('#pcx-rail .pcx-rail-btn[data-rail="cctv"]');
+      await page.waitForSelector('#pcx-cctv-lock [data-lockpw]', { state: 'visible', timeout: 20000 });
+      assert.equal(await page.$('#pcx-cctv'), null, '잠긴 동안 상황실을 만들지 않는다(영상 · 사진 받기 0)');
+      await page.fill('#pcx-cctv-lock [data-lockpw]', 'wrong');
+      await page.click('#pcx-cctv-lock [data-lockgo]');
+      await page.waitForFunction(() => /맞지 않습니다|통신할 수 없습니다/.test(document.querySelector('#pcx-cctv-lock [data-lockmsg]').textContent), null, { timeout: 10000 });
+      assert.equal(await page.$('#pcx-cctv'), null, '비밀번호가 틀리면 그대로 잠김');
+      // 관리자 열쇠가 있는 브라우저 → 바로 열린다(다른 탭에 갔다가 돌아온다)
+      await page.evaluate(() => localStorage.setItem('seagnal_admin_token', 'test-token'));
+      await page.click('#pcx-rail .pcx-rail-btn[data-rail="safe"]'); await page.waitForTimeout(800);
+      assert.equal(await page.evaluate(() => document.body.classList.contains('pcx-cctv-lock')), false, '다른 탭으로 가면 잠금 화면이 사라진다');
       await page.click('#pcx-rail .pcx-rail-btn[data-rail="cctv"]');
       await page.waitForSelector('#pcx-cctv [data-act="start"][data-v="4"]', { timeout: 20000 });
       await page.click('#pcx-cctv [data-act="start"][data-v="4"]');
@@ -206,6 +219,7 @@ const RAIL = ['home', 'warn', 'chart', 'map', 'safe', 'life', 'stats', 'cctv', '
       assert.equal(await page.$eval('#pcx-cctv [data-findft]', (b) => b.textContent), '맞는 CCTV 가 없습니다');
       await page.press('#pcx-cctv [data-findq]', 'Escape');
       assert.equal(await page.$eval('#pcx-cctv [data-find]', (b) => b.hidden), true, 'Esc 로 닫힌다');
+      await page.evaluate(() => localStorage.removeItem('seagnal_admin_token'));
       assert.deepEqual(errors.slice(n0), []);
     });
     await check('③-e 안전 탭 — 왼쪽 메뉴의 ☆(즐겨찾기)이 보이지 않는다(사용자 2026-12-13 안-3 나)', async () => {
@@ -225,6 +239,10 @@ const RAIL = ['home', 'warn', 'chart', 'map', 'safe', 'life', 'stats', 'cctv', '
       const bad = added.filter((k) => /pc/i.test(k) && !/^(pcx_|seagnal_pc_)/.test(k));
       assert.deepEqual(bad, [], '허락 밖 저장: ' + JSON.stringify(added));
       assert.ok(!after.some((k) => /pc[-_]?mode/i.test(k)), 'PC 화면 켬 상태를 저장했다');
+    });
+    await check('④-b 모바일 화면에서 「해양종합정보」 10번 → 다시 PC 화면', async () => {
+      await tap10(page);
+      assert.equal(await isOn(page), true);
     });
     await ctx.close();
     assert.deepEqual(errors, []);

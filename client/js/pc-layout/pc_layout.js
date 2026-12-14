@@ -1,15 +1,18 @@
 /**
  * ============================================================================
  * 파일명: client/js/pc-layout/pc_layout.js
- * 역할  : PC 화면(A안 · 지도 중심형)을 켜고 끈다 — 넓은 PC 브라우저에서 「해양종합정보」 탭을 10번 누르면 켜진다.
- *         (마우스를 쓰는 1200px 이상 창에서 누름 사이를 3초 넘기지 않고 10번 누르면 body.pc-mode 가 붙어 화면이
- *          「위 막대 · 왼쪽 메뉴 · 가운데 지도 · 오른쪽 칸」으로 바뀐다. 저장하지 않는다 — 새로고침하면 원래 화면.)
+ * 역할  : PC 화면(A안 · 지도 중심형)을 켜고 끈다 — PC 브라우저로 들어오면 처음부터 PC 화면이다(2026-12-14 부터).
+ *         (마우스를 쓰는 1200px 이상 창이면 body.pc-mode 가 붙어 화면이 「위 막대 · 왼쪽 메뉴 · 가운데 지도 · 오른쪽 칸」으로 바뀐다.
+ *          위 막대 [모바일 화면으로] 를 누르면 평소 화면이고, 거기서 「해양종합정보」 탭을 10번 누르면 다시 PC 화면이다.
+ *          고른 것은 저장하지 않는다 — 새로고침하면 다시 PC 화면.)
  * ----------------------------------------------------------------------------
  * [사용자 확정 2026-11-23~24 — 원문]
  *  「a안이 좋겠어 … 해양종합정보를 10회 터치하여야만 들어갈 수 있도록」
  *  「휴대폰에서는 표출하지말고 pc에서만 10회누르면 나타나는 것으로」
  *  「새모드는 저장하지 않음. 껐다 켜면 원래대로.(일반 사용자에게 영향 없도록)」
  *  (추가) 태블릿·터치 기기는 PC 로 보지 않는다(마우스를 쓰는 넓은 브라우저 창만).
+ * [바뀜 — 사용자 2026-12-14 원문] 「바로 화면이 pc로 뜨도록 해줘」 — 위 「10회 터치하여야만」 을 바꿨다. PC 에서는 처음부터 켜고,
+ *  10번 누름은 [모바일 화면으로] 뒤에 다시 켜는 길로만 남는다. 휴대폰 · 앱 · 터치 기기 · 좁은 창 제외와 「저장하지 않음」 은 그대로다.
  * ----------------------------------------------------------------------------
  * [연계]
  *  - 사용하는 파일 : js/pc-layout/pc_layout.css(body.pc-mode 아래 배치 전부) ·
@@ -23,13 +26,13 @@
  *  - 서버 API      : 없음
  *  - 마크업        : index2.html #bottom-tab-bar · .main-header .header-utility-bar · #ocean-map-section ·
  *                    #weather-alert-section · #alert-content · #promo-section · #om-sidebar(ocean_menu.js 가 만든다)
- *  - 나를 쓰는 곳  : 없음 — 페이지가 뜰 때 #bottom-tab-bar 에 누름 리스너 하나만 붙인다.
+ *  - 나를 쓰는 곳  : 없음 — 페이지가 뜰 때 #bottom-tab-bar 에 누름 리스너 하나를 붙이고, PC 기기면 켜 두고 resize 리스너를 붙인다.
  *                    window.PcLayout 은 시험(local_server/scripts/test_pc_layout_ui.js)·점검용.
  * [로드 순서] js/pc-layout/pc_alert_map.js 다음(그 파일은 js/ocean-map/menu/ocean_menu.js 다음) — 순서 변경 금지
  * ============================================================================
  *
  * [지키는 것 — 상세는 js/pc-layout/README.md 「수정 시 주의」]
- *  · 꺼져 있을 때 0 영향: 페이지가 뜰 때 붙이는 것은 탭 줄 리스너 하나. 요소·관찰자·나머지 리스너는 처음 켤 때 만든다.
+ *  · PC 가 아닌 기기에 0 영향: 페이지가 뜰 때 붙이는 것은 탭 줄 리스너 하나. 요소·관찰자·나머지 리스너는 처음 켤 때 만든다.
  *  · 저장 안 함: localStorage·sessionStorage·URL·history 에 쓰지 않는다.
  *  · 기존 버튼을 프로그램으로 누르지 않는다(.click() 금지) — 버튼이 스스로 저장·집계하므로 새어 나간다.
  *  · 새 단추가 부르는 것은 넷뿐: switchMainTab('weather-group') · NoticeHub._ptr.refresh() · 지도 확대·축소 · disarm.
@@ -42,7 +45,7 @@
     var PC_GAP_MS = 3000;       // 누름 사이가 이보다 길면 처음부터 다시 센다
 
     var _pcTaps = 0, _pcLastTap = 0;
-    var _armed = false;         // 이번 실행에서 10번 누름으로 켜 둔 상태(메모리에만)
+    var _armed = false;         // 이번 실행에서 PC 화면을 쓰기로 한 상태(메모리에만) — PC 기기면 페이지가 뜰 때 켜 둔다(2026-12-14)
     var _on = false;            // 지금 body.pc-mode 가 실제로 붙어 있나 — 언제나 _on === (_armed && _canShow())
     var _built = false;
 
@@ -144,14 +147,14 @@
     function arm(toast) {
         _armed = true;
         _apply();
-        if (toast) _toast('PC 화면으로 바뀌었습니다 · 새로고침(F5)하면 모바일 화면으로 돌아갑니다', 3500);
+        if (toast) _toast('PC 화면으로 바뀌었습니다', 2500);
     }
 
     /** PC 화면을 끈다. 예: disarm(true) → 원래 화면 + 안내 B  @param {boolean} toast - 안내를 띄울지  [연계] ← _onTabClick()·#pc-exit·window.PcLayout */
     function disarm(toast) {
         _armed = false;
         _apply();
-        if (toast) _toast('모바일 화면으로 돌아왔습니다', 1800);
+        if (toast) _toast('모바일 화면으로 바뀌었습니다 · 「해양종합정보」를 10번 누르거나 새로고침하면 PC 화면으로 돌아옵니다', 3500);
     }
 
     /**
@@ -171,7 +174,7 @@
         _pcTaps++;
         if (_pcTaps < PC_TAPS) return;
         _pcTaps = 0;
-        if (_armed) disarm(true);
+        if (_on) disarm(true);                 // 켜진 채로는 탭 줄이 숨어 있어 보통은 오지 않는다
         else if (!_canShow()) return;          // 휴대폰·태블릿·터치 노트북·좁은 창 — 조용히 아무 일도 없다
         else arm(true);
     }
@@ -377,6 +380,9 @@
     document.addEventListener('DOMContentLoaded', function () {
         var tabs = document.getElementById('bottom-tab-bar');
         if (tabs) tabs.addEventListener('click', _onTabClick);
+        // PC 로 들어오면 바로 PC 화면(사용자 2026-12-14 「바로 화면이 pc로 뜨도록 해줘」). 통합 메뉴 화면(body.om-mode)은 앱이 조금 뒤에 켜고
+        // 그때 resize 를 보낸다(ocean_menu.js) — 그래서 resize 에 _apply 를 걸어 두면 준비되는 대로 붙는다. 좁은 창은 넓히면 붙는다.
+        if (_isPcDevice()) { _armed = true; window.addEventListener('resize', _apply); setTimeout(_apply, 0); }
     });
 
     /** 시험·점검용 창구 — 화면 코드는 쓰지 않는다. [연계] ← local_server/scripts/test_pc_layout_ui.js */

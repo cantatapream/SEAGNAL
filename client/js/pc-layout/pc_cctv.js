@@ -22,7 +22,7 @@
         { id: '6', n: 6, lb: '6', nm: '6칸', sub: '가로 3 × 세로 2' }, { id: '9', n: 9, lb: '9', nm: '9칸', sub: '가로 3 × 세로 3' },
         { id: '16', n: 16, lb: '16', nm: '16칸', sub: '가로 4 × 세로 4 · 칸이 작습니다' },                 // 사용자 2026-12-12 「나-4 나」
         { id: '15', n: 6, lb: '1+5', nm: '큰 1 + 작은 5', sub: '한 곳을 크게, 다섯 곳을 곁에' }];
-    var MAX = 16;                             // 칸을 가장 많이 둘 때의 수(줄여도 넘친 칸의 내용은 버리지 않고 숨겨 둔다 — 확-10 가)
+    var MAX = 16;                             // 칸을 가장 많이 둘 때의 수 = 한 사람당 동시에 트는 상한(사용자 2026-12-14 C-4 「한 사람당 16칸」). 줄여도 넘친 칸의 내용은 버리지 않고 숨겨 둔다 — 확-10 가
     var KIND = { live: '영상', photo: '사진' };
     var SEAS = ['동해', '서해', '남해', '제주'];
     var PHOTO_MS = 30000;                     // 사진(연안침식) 새로 받는 간격 — 30초(사용자 2026-12-12 「나-12 다」)
@@ -978,8 +978,61 @@
     }
 
     // ── 켜고 끄기 ─────────────────────────────────────────────────────────
+    // ── 관리자 잠금(사용자 2026-12-14 「cctv 부분의 경우는 부하를 많이 줄 수 있으니, 해당 탭의 사용은 비활성화 해놓고 관리자만 비밀번호를 치고 접속할 수 있도록」) ──
+    //   관리자 열쇠(admin/admin.js 가 로그인 때 저장하는 'seagnal_admin_token')가 이 브라우저에 없으면 상황실을 만들지 않고(영상 · 사진을 하나도 받지 않는다)
+    //   비밀번호 칸만 보인다. 비밀번호는 서버 POST /api/admin/login 이 확인한다(관리자 화면 로그인과 같은 곳 · 같은 30일 열쇠).
+    //   ⚠ 이 잠금은 PC 화면의 이 탭만 막는다 — 휴대폰 화면의 CCTV(앱 지도) 와 서버 중계 주소 자체는 그대로 열려 있다.
+    var ADMIN_KEY = 'seagnal_admin_token', _locked = false, _lockEl = null;
+    /** 이 브라우저에 관리자 열쇠가 있나. 예: 관리자 화면에 한 번 로그인한 PC → true */
+    function _adminOk() { try { return !!(localStorage.getItem(ADMIN_KEY) || sessionStorage.getItem(ADMIN_KEY)); } catch (e) { return false; } }
+    /** 잠금 화면을 (처음이면 만들고) 띄운다. */
+    function _lockShow() {
+        if (!_lockEl) {
+            _lockEl = document.createElement('div');
+            _lockEl.id = 'pcx-cctv-lock'; _lockEl.setAttribute('role', 'region'); _lockEl.setAttribute('aria-label', 'CCTV 상황실 잠금');
+            _lockEl.innerHTML = '<form class="pcl-box" data-lockf><i class="fa-solid fa-lock pcl-ico" aria-hidden="true"></i><h2>CCTV 상황실은 관리자만 열 수 있습니다</h2>' +
+                '<p>영상을 여러 개 한꺼번에 틀면 서버에 부담이 커서 잠가 두었습니다. 관리자 비밀번호를 넣어 주세요.</p>' +
+                '<div class="pcl-row"><input type="password" data-lockpw autocomplete="current-password" placeholder="관리자 비밀번호" aria-label="관리자 비밀번호">' +
+                '<button type="submit" class="pcx-btn" data-lockgo>열기</button></div><p class="pcl-msg" data-lockmsg role="status"></p>' +
+                '<small>한 번 열면 이 PC 의 이 브라우저에서 30일 동안 다시 묻지 않습니다(관리자 화면 로그인과 같습니다).</small></form>';
+            document.body.appendChild(_lockEl);
+            _lockEl.querySelector('[data-lockf]').addEventListener('submit', function (e) { e.preventDefault(); _lockTry(); });
+        }
+        _lockEl.querySelector('[data-lockmsg]').textContent = '';
+        document.body.classList.add('pcx-cctv-lock');
+        setTimeout(function () { var i = _lockEl.querySelector('[data-lockpw]'); if (i) i.focus(); }, 30);
+    }
+    /** 넣은 비밀번호를 서버에 확인받는다. 맞으면 열쇠를 저장하고 상황실을 연다. */
+    function _lockTry() {
+        var pw = _lockEl.querySelector('[data-lockpw]'), msg = _lockEl.querySelector('[data-lockmsg]'), go = _lockEl.querySelector('[data-lockgo]');
+        if (!pw.value) { msg.textContent = '비밀번호를 넣어 주세요'; return; }
+        go.disabled = true; msg.textContent = '확인하는 중…';
+        fetch('/api/admin/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password: pw.value, longTerm: true }) })
+            .then(function (r) { return r.ok ? r.json() : null; })
+            .then(function (d) {
+                go.disabled = false; pw.value = '';
+                if (!d || !d.token) { msg.textContent = '비밀번호가 맞지 않습니다'; pw.focus(); return; }
+                // 관리자 화면(admin/admin.js)과 같은 곳 · 같은 방식으로 저장한다 — 그 파일의 함수가 있으면 그것을 쓴다(로그인 상태 알림까지 같이)
+                if (typeof window.saveAdminToken === 'function') window.saveAdminToken(d.token, true); else { try { localStorage.setItem(ADMIN_KEY, d.token); } catch (e) { /* 저장 못 하면 이번만 연다 */ } }
+                if (typeof window.setAdminAuthState === 'function') window.setAdminAuthState(true);
+                _lockHide(); _open();
+            })
+            .catch(function () { go.disabled = false; msg.textContent = '서버와 통신할 수 없습니다. 잠시 뒤 다시 해 주세요'; });
+    }
+    function _lockHide() { _locked = false; _on = false; document.body.classList.remove('pcx-cctv-lock', 'pcx-cctv-on'); if (window.PcShell) window.PcShell.sync(); }
+
     function show() {
         if (!document.body.classList.contains('pc-mode')) return;
+        if (!_adminOk()) {                                       // 잠금 — 상황실을 만들지도, 아무것도 받지도 않는다
+            _locked = true; _on = true; _tabAtShow = document.body.getAttribute('data-active-tab') || '';
+            document.body.classList.add('pcx-cctv-on');
+            _lockShow();
+            if (window.PcShell) window.PcShell.sync();
+            return;
+        }
+        _open();
+    }
+    function _open() {
         if (!_built) { _build(); _load(); }                      // 저장해 둔 배치가 있으면 그 배치로 바로 연다. 없으면 「몇 칸으로 볼까요?」
         _on = true; _tabAtShow = document.body.getAttribute('data-active-tab') || '';
         document.body.classList.add('pcx-cctv-on');
@@ -989,6 +1042,7 @@
     }
     function hide() {
         if (!_on) return;
+        if (_locked) { _lockHide(); return; }
         _on = false; S.pick = -1; S.replace = false;
         document.body.classList.remove('pcx-cctv-on');
         _timers(); _sync();                                      // 보이지 않으면 모든 칸을 멈춘다(끼워 넣은 화면 · 영상 · 사진 받기를 뗀다 — 확-9 가)
@@ -1000,8 +1054,8 @@
             if (!document.body.classList.contains('pc-mode') || (document.body.getAttribute('data-active-tab') || '') !== _tabAtShow) hide();
         }).observe(document.body, { attributes: true, attributeFilter: ['class', 'data-active-tab'] });
     });
-    document.addEventListener('visibilitychange', function () { if (_on) { _timers(); if (!document.hidden) _status(); _sync(); } });   // 창이 가려지면 멈추고, 돌아오면 다시
-    window.addEventListener('resize', function () { if (_on && _map) setTimeout(function () { _map.updateSize(); _bubbles(); }, 50); });
+    document.addEventListener('visibilitychange', function () { if (_on && !_locked) { _timers(); if (!document.hidden) _status(); _sync(); } });   // 창이 가려지면 멈추고, 돌아오면 다시
+    window.addEventListener('resize', function () { if (_on && !_locked && _map) setTimeout(function () { _map.updateSize(); _bubbles(); }, 50); });
 
     window.PcCctv = { show: show, hide: hide, isOn: function () { return _on; } };
 })();

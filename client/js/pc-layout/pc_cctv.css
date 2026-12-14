@@ -7,6 +7,21 @@
  */
 
 #pcx-cctv { display: none; }
+#pcx-cctv-lock { display: none; }
+/* 관리자 잠금(사용자 2026-12-14) — 관리자 열쇠가 없으면 상황실 대신 비밀번호 칸만(pc_cctv.js _lockShow) */
+body.pc-mode.pcx-cctv-lock #pcx-cctv { display: none; }
+body.pc-mode.pcx-cctv-lock #pcx-cctv-lock { display: flex; align-items: center; justify-content: center; position: fixed; top: var(--pc-top); left: var(--pc-rail); right: 0; bottom: 0; z-index: 72;
+    background: var(--x-bgimg) var(--x-bg); color: var(--x-t1); font-family: var(--x-font); font-size: 13px; }
+body.pc-mode #pcx-cctv-lock .pcl-box { width: 420px; padding: 28px 30px; border: 1px solid var(--x-line2); border-radius: 12px; background: var(--x-s1); text-align: center; box-shadow: 0 10px 30px rgba(0, 0, 0, .35); }
+body.pc-mode #pcx-cctv-lock .pcl-ico { font-size: 28px; color: var(--x-accent-2); }
+body.pc-mode #pcx-cctv-lock h2 { margin: 12px 0 8px; font-size: 17px; }
+body.pc-mode #pcx-cctv-lock p { margin: 0 0 14px; color: var(--x-t2); line-height: 1.55; }
+body.pc-mode #pcx-cctv-lock .pcl-row { display: flex; gap: 8px; }
+body.pc-mode #pcx-cctv-lock input { flex: 1; min-width: 0; height: 34px; padding: 0 10px; border: 1px solid var(--x-line2); border-radius: 6px; background: var(--x-bg); color: var(--x-t1); font: 13px var(--x-font); }
+body.pc-mode #pcx-cctv-lock input:focus { outline: 0; border-color: var(--x-accent); }
+body.pc-mode #pcx-cctv-lock .pcx-btn { height: 34px; padding: 0 16px; }
+body.pc-mode #pcx-cctv-lock .pcl-msg { min-height: 18px; margin: 10px 0 6px; color: #f6c27a; }
+body.pc-mode #pcx-cctv-lock small { color: var(--x-t3); font-size: 11.5px; }
 
 /* ── 1. 틀: 도구 막대(48) / 벽 + 지도 칸(440) ───────────────────────────── */
 body.pc-mode.pcx-cctv-on #pcx-cctv { display: grid; position: fixed; top: var(--pc-top); left: var(--pc-rail); right: 0; bottom: 0; z-index: 72;
