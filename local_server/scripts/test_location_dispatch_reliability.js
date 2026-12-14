@@ -120,9 +120,27 @@ const stdNames = features.map(f => core.canonZone(f.properties.name));
     let saved = [];
     let lastSig = 'old';
     const sigOpts = () => ({
+        enabled: true,   // 발송 스위치(2026-12-14 기본 꺼짐)를 켠 상태로 아래 동작을 본다
         tree, readLastSig: () => lastSig, writeLastSig: (s) => { saved.push(s); lastSig = s; },
         getConsents: consentsOf(tokensN(3)), isPushBlocked: noBlock, recordHistory,
     });
+    // 발송 스위치(2026-12-14): 환경값이 없으면 꺼짐 — 보내지도, 지문·이력·로그를 남기지도 않는다
+    const envBefore = process.env.LOCATION_ALERT_DISPATCH;
+    delete process.env.LOCATION_ALERT_DISPATCH;
+    hist = []; fakeState.behavior = 'ok'; fakeState.calls = [];
+    cap = captureLogs();
+    r = await D.dispatchOnLatest(Object.assign(sigOpts(), { enabled: undefined }));
+    const logsOff = cap.lines.slice();
+    cap.restore();
+    check('스위치 꺼짐(기본) → 보내지 않는다(reason disabled)', r && r.sent === 0 && r.reason === 'disabled' && fakeState.calls.length === 0, JSON.stringify(r));
+    check('스위치 꺼짐 → 지문·이력·로그 없음', saved.length === 0 && hist.length === 0 && logsOff.length === 0, JSON.stringify({ saved, hist, logsOff }));
+    process.env.LOCATION_ALERT_DISPATCH = 'on';
+    cap = captureLogs();
+    r = await D.dispatchOnLatest(Object.assign(sigOpts(), { enabled: undefined }));
+    cap.restore();
+    check('환경값 on → 다시 보낸다', r && r.sent === 3 && fakeState.calls.length === 1, JSON.stringify(r && { sent: r.sent, reason: r.reason }));
+    if (envBefore === undefined) delete process.env.LOCATION_ALERT_DISPATCH; else process.env.LOCATION_ALERT_DISPATCH = envBefore;
+    saved = []; lastSig = 'old'; fakeState.calls = [];
     hist = []; fakeState.behavior = 'all_fail';
     cap = captureLogs();
     r = await D.dispatchOnLatest(sigOpts());

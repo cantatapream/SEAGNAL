@@ -7,7 +7,7 @@
  * [연계]
  *  - 사용하는 파일 : ocean_map.js(window.__getOceanMap), OpenLayers(ol.*)
  *                    (색상 stop 은 vsby_forecast_layer.js VSBY_STOPS 와 동일값 — 코드 의존 아님)
- *  - 서버 API      : GET /api/vsby-smallzone (정적: /assets/zone_grid_map.json, /marine_zone_area.json)
+ *  - 서버 API      : GET /api/vsby-smallzone/zones (정적: /assets/zone_grid_map.json, /marine_zone_area.json)
  *  - 마크업        : 해역별 특보 현황 아코디언의 특보구역 카드(동적 뱃지 부착), 지도 전용 VectorLayer
  *  - 나를 쓰는 곳  : window.OceanWarnVsby.makeBadge — js/forecast/alerts/zone_avg.js
  * ============================================================================
@@ -17,8 +17,8 @@
  *   동적으로 주입해 이 파일을 로드한다 (중복 주입 방지 가드 있음).
  *
  * [서버 API — 같은 origin, 이미 구현됨]
- *   GET /api/vsby-smallzone?zone={특보구역코드}
- *     → { success, zone, name, baseTm, cells: { "144-9":[{t,v}, ...], ... } }
+ *   GET /api/vsby-smallzone/zones   (2026-12-14~ — 종전 ?zone={코드} 를 구역마다 부르던 것을 한 번에)
+ *     → { success, baseTm, zones: { 특보구역코드: { zone, name, baseTm, cells: { "144-9":[{t,v}, ...], ... } }, ... } }
  *       cells 키 = "부모대해구-소해구(1..9)", v = 시정 km 원값(최대 100).
  *
  * [매핑 데이터]
@@ -81,6 +81,7 @@
         parentBox: null,      // marine_zone_no → [lonMin,latMin,lonMax,latMax]
         parentBoxPromise: null,
         zoneCache: {},        // code → Promise<{cells, baseTm}>
+        allZonesLoading: null, // 전체 구역 시정을 받는 중인 Promise (끝나면 null — _loadAllZones)
         summaryCache: {},     // code → {min,max,time} | null(데이터없음) | 'error'(서버장애) | 'stale'(최신 frame 없음) | undefined(미계산/진행중)
         errRetryAt: {},       // code → 다음 'error'·'stale' 재시도 허용 epoch ms (폭주 방지 쿨다운)
         refreshTimer: null,   // 요약 도착 후 ZoneAvg.refreshAll 디바운스 타이머
@@ -209,13 +210,33 @@
         return state.parentBoxPromise;
     }
 
-    /** 특보구역 시정 시계열 fetch (코드 단위 캐시). */
+    /**
+     * 모든 특보구역의 시정을 서버에서 한 번에 받는다. 받는 중에 들어온 요청은 같은 응답을 함께 쓴다.
+     * 예: _loadAllZones().then(function (zones) { zones['S1251100'].cells })  // 코드 → { zone, name, baseTm, cells, fallback }
+     * @returns {Promise<Object>} 특보구역 코드 → 그 구역 시정 묶음
+     * [연계] ← _loadZoneCells(이 파일) / → 서버 GET /api/vsby-smallzone/zones (local_server/routes/vsby_smallzone.js)
+     *   [왜 — 2026-12-14] 첫 화면의 해역 카드 뱃지가 구역마다 따로 물어 앱을 한 번 열 때 35번 요청이 나갔다(실측) → 1번으로.
+     *   ⚠응답을 붙잡아 두지 않는다 — 받기가 끝나면 비운다. 그래서 「다시 받기」(zoneCache 를 지운 뒤의 호출: 값이 낡았을 때)는
+     *     종전처럼 서버에 새로 묻는다. 붙잡아 두면 새 예보가 들어와도 옛 묶음만 돌려 쓰게 된다.
+     */
+    function _loadAllZones() {
+        if (state.allZonesLoading) return state.allZonesLoading;
+        var p = fetch('/api/vsby-smallzone/zones')
+            .then(function (r) { if (!r.ok) throw new Error('vsby ' + r.status); return r.json(); })
+            .then(function (j) { return (j && j.success && j.zones) || {}; });
+        state.allZonesLoading = p;
+        var done = function () { if (state.allZonesLoading === p) state.allZonesLoading = null; };
+        p.then(done, done);
+        return p;
+    }
+
+    /** 특보구역 시정 시계열 fetch (코드 단위 캐시). 서버에는 구역마다 따로 묻지 않고 전체를 한 번에 받는다(_loadAllZones). */
     function _loadZoneCells(code) {
         if (state.zoneCache[code]) return state.zoneCache[code];
-        var p = fetch('/api/vsby-smallzone?zone=' + encodeURIComponent(code))
-            .then(function (r) { if (!r.ok) throw new Error('vsby ' + r.status); return r.json(); })
-            .then(function (j) {
-                if (!j || !j.success || !j.cells) return { cells: {}, baseTm: null };
+        var p = _loadAllZones()
+            .then(function (zones) {
+                var j = zones[code];
+                if (!j || !j.cells) return { cells: {}, baseTm: null };
                 return { cells: j.cells, baseTm: j.baseTm || null };
             })
             .catch(function (e) {

@@ -268,7 +268,7 @@ bash scripts/refactor/verify_all.sh      # 게이트 + 스위트 전부
 | — | 서버 스모크 (대표 엔드포인트) | (`verify_all.sh` 안에서 바로) |
 | `V6` | API 자식 오염 가드 | (`verify_all.sh` 안에서 바로) |
 
-### ⓑ 테스트 스위트 244 개 — 같은 게이트가 이어서 돈다
+### ⓑ 테스트 스위트 250 개 — 같은 게이트가 이어서 돈다
 
 | 검사 이름 | 무엇을 못박나 |
 |---|---|
@@ -351,6 +351,7 @@ bash scripts/refactor/verify_all.sh      # 게이트 + 스위트 전부
 | `test_tidebed_utf8_chunks` | TideBED 응답을 조각으로 받을 때 한글(기준항 이름)이 깨지지 않는지 본다. |
 | `test_tidal_current_day` | 조석 칸 「조류」 줄 계산(정조·가장 센 때)과 그 창구(GET /api/ocean/khoa-stream-day)를 시험한다. |
 | `test_sw_cache_keep` | 배포 뒤 「바뀐 파일만 다시 받기」를 실제 브라우저의 서비스워커로 시험한다. |
+| `test_sw_no_recheck` | 「확인된 파일은 서버에 다시 묻지 않는다」(client/sw.js, 2026-12-14)를 실제 브라우저의 서비스워커로 시험한다. |
 | `test_sw_push_tag` | 웹 알림 이름표(tag) 검사 — client/sw.js 의 push 수신이 알림마다 어떤 이름표를 붙이는가. |
 | `test_web_push_test` | 「웹 푸시 관리자 시험」을 뺀 뒤 남은 것 검증 |
 | `test_mulddae_lunar` | 물때(1물~14물·조금·무시)와 음력 날짜 계산을 검사한다. |
@@ -402,6 +403,10 @@ bash scripts/refactor/verify_all.sh      # 게이트 + 스위트 전부
 | `test_risk_lifecycle` | 실제 위험예측 조율기의 공식 선박 예보의 독립 요청·2일(오늘·내일) 시간축·실패 복구·뒤로가기 스택·OFF 경쟁과 API TTL을 검사한다. |
 | `test_risk_map_layer` | 실제 관광지·육지·섬 원천 전체를 제품 OpenLayers 지도 층에 넣어 빈 형상 회귀와 상세 시트의 실제 연안 합계 설명을 검사한다. |
 | `test_khoa_wms_cache` | 지도 타일 임시 저장(/api/ocean/khoa-wms)이 약속대로 움직이는지 고정한다. |
+| `test_mem_cache` | 메모리 창고(services/mem_cache.js)의 약속을 고정한다. |
+| `test_packed_body` | 「한 번 눌러(압축해) 두고 보내기」(services/packed_body.js)와 그것을 쓰는 세 주소의 약속을 고정한다. |
+| `test_ocean_point_cache` | 지도에서 한 점을 눌렀을 때 쓰는 자료(바람·파고 예보 · 바람 현재값)를 |
+| `test_proxy_cache` | 기상청 것을 대신 받아 주는 두 주소가 「한 번 받은 것을 잠깐 들고 있어도」 예전보다 늦지 않은지 고정한다. |
 | `test_risk_collectors` | risk_collector_io 및 세 수집기 · 운영키/외부 HTTP/푸시 호출 없음 |
 | `test_risk_store` | risk_store + 계산기 · 임시 fixture 파일만 읽고 기존 수집 파일/푸시를 수정하지 않는다. |
 | `test_tour_concentration_daily` | 관광지 집중률 「그날 값」 매일 쌓기(appendDaily)가 해마다 파일에 쌓이고 5년보다 오래된 날을 지우는지 검증한다. |
@@ -511,6 +516,7 @@ bash scripts/refactor/verify_all.sh      # 게이트 + 스위트 전부
 | `test_push_open_log` | 2026-12-14 통계 고도화 2단계 — 「푸시를 몇 대에 보냈고 몇 대가 눌러 들어왔나」 기록이 약속대로 도는지 본다. |
 | `test_stats_insight` | 2026-12-14 통계 고도화 3단계 — 종합 통계 새 화면에 들어가는 숫자와 화면이 약속대로 나오는지 본다. |
 | `test_app_events` | 2026-12-14 통계 고도화 4단계 — 「튜토리얼 대목 · 관심해역(모든 폰) · 머문 시간」을 받아 적는 길이 약속대로 도는지 본다. |
+| `test_ocean_click_pin` | 해양종합정보 지도를 눌렀을 때 꽂히는 빨간 핀이 '화면 요소'가 아니라 지도 그림(canvas) 안에 그려지는지, |
 | `test_tidebed_time_fix` | TideBED 지점 시각(slctdDt) 날짜 바로잡기(services/tidebed_time_fix.js)와 표준항 원자료 섞임 거르기 |
 | `test_tide_ref_curves` | C 방식(services/tide_ref_curves.js — 기준항 1년치 곡선 × 재료로 앵커 곡선 만들기)을 고정한다. |
 | `test_synth_ref_curve` | 끼운 기준항 곡선(scripts/build_synth_ref_curve.js — TideBED 가 주지 않는 해의 대용 곡선)과 |

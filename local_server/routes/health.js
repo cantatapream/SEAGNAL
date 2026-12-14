@@ -15,7 +15,8 @@
  *   효과: 통신 왕복 1번 절약 → 콜드 스타트 0.4~1.2초 단축.
  *
  * [너의 의도("점검 중엔 절대 진입 불가") 100% 보존]
- *   매 GET / 요청마다 서버 메모리에 있는 점검 상태를 실시간으로 HTML에 박아 전송.
+ *   서버 메모리에 있는 점검 상태를 HTML에 박아 전송. (2026-12-14~: 박은 결과를 한 번 눌러 두고
+ *   화면 파일·점검 설정이 바뀔 때만 다시 만든다 — 아래 packedHome. 바뀌면 바로 버리므로 요청마다 만들던 때와 내용이 같다.)
  *   관리자가 점검 모드를 켜면 fs.watch 가 즉시 감지하여 캐시 갱신 → 그 후 들어오는
  *   모든 사용자에게 점검 화면이 표시됩니다.
  *
@@ -25,6 +26,7 @@
  *   - routes/admin.js → POST /api/admin/maintenance 가 위 파일을 갱신
  *   - index2.html → <!--MAINTENANCE_INJECT--> 마커가 박혀있어야 동작
  *   - server.js → app.use()로 이 라우터 등록
+ *   - services/packed_body.js → 첫 화면을 한 번만 눌러 두고 보낸다(packedHome)
  *
  * [초보자를 위한 안내]
  * "헬스체크"란 서버가 정상적으로 작동하고 있는지 확인하는 간단한 API입니다.
@@ -38,6 +40,7 @@ const router = express.Router();
 const fs = require('fs');
 const path = require('path');
 const { staticRoot } = require('../config/server_config');
+const packedBody = require('../services/packed_body');
 
 // ============================================================================
 // 상수 정의
@@ -74,6 +77,12 @@ let cachedMaintenance = DEFAULT_MAINTENANCE;
 // 으로 자동 폴백되어 안전합니다 (속도 개선 효과만 사라짐).
 let markerFound = false;
 
+// 지금 내보낼 첫 화면(점검 정보까지 넣은 것)을 한 번 눌러(압축해) 둔 것. 없으면(null) 다음 요청이 새로 만든다.
+// [왜 — 2026-12-14 접속 몰림 장애 뒤, 사용자 「좋아 모두 진행하자」] 종전에는 접속마다 약 470KB 를 새로 눌렀다(실측 약 8ms/건).
+//   내용이 바뀌는 길은 둘뿐이다 — reloadHtml()(화면 파일) · reloadMaintenance()(점검 설정). 두 곳이 이것을 비운다.
+//   보관 시간은 없다: 바뀌면 바로 비우므로 낡은 화면·낡은 점검 상태를 내보낼 길이 없다(「점검 중엔 절대 진입 불가」 그대로).
+let packedHome = null;
+
 // ============================================================================
 // 캐시 갱신 함수
 // ============================================================================
@@ -108,6 +117,7 @@ function reloadMaintenance() {
         console.warn('[health] maintenance_config 로드 실패, 기본값 사용:', e && e.message);
         cachedMaintenance = DEFAULT_MAINTENANCE;
     }
+    packedHome = null;   // 점검 상태가 바뀌었을 수 있다 — 눌러 둔 첫 화면을 버린다
 }
 
 /**
@@ -140,6 +150,7 @@ function reloadHtml() {
         cachedHtml = '';
         markerFound = false;
     }
+    packedHome = null;   // 화면 파일이 바뀌었을 수 있다 — 눌러 둔 첫 화면을 버린다
 }
 
 // ============================================================================
@@ -245,20 +256,20 @@ try {
  * [응답 흐름]
  *   1) cachedHtml 비어있으면 404
  *   2) 캐시 금지 헤더 설정
- *   3) buildResponseHtml() 로 점검 정보 인젝션된 HTML 생성
- *   4) 응답
+ *   3) buildResponseHtml() 로 점검 정보 인젝션된 HTML 생성 — 눌러 둔 것(packedHome)이 있으면 그것을 쓴다
+ *   4) 응답 (services/packed_body.send — 눌러 둔 본문을 그대로 보낸다)
  */
 router.get('/', (req, res) => {
     if (!cachedHtml) {
         return res.status(404).send('index2.html 파일을 찾을 수 없습니다.');
     }
-    res.set({
+    if (!packedHome) packedHome = packedBody.pack(buildResponseHtml());
+    packedBody.send(req, res, packedHome, {
         'Cache-Control': 'no-cache, no-store, must-revalidate',
         'Pragma': 'no-cache',
         'Expires': '0',
         'Content-Type': 'text/html; charset=utf-8'
     });
-    res.send(buildResponseHtml());
 });
 
 // ── 이 프로세스(머신)를 구분하는 짧은 표식 ──
@@ -284,5 +295,8 @@ const STARTED_AT = new Date().toISOString();
 router.get('/api/health', (req, res) => {
     res.json({ status: 'ok', timestamp: new Date().toISOString(), instance: INSTANCE, startedAt: STARTED_AT });
 });
+
+// 검사(scripts/test_packed_body.js)가 「바뀌면 바로 새 화면이 나가는지」 볼 수 있게 내보낸다. 운영 코드는 쓰지 않는다(운영은 fs.watch 가 부른다).
+router._homeForTest = { reloadHtml, reloadMaintenance };
 
 module.exports = router;

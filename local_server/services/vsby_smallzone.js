@@ -515,6 +515,11 @@ function _seriesWithFallback(key) {
 /** 특보구역 코드 → 그 구역 smallZones 시정 묶음 (래스터+대해구 폴백 → 100% 커버). */
 async function getZone(zoneCode) {
     let map; try { map = JSON.parse(fs.readFileSync(MAP_PATH, 'utf8')); } catch (e) { return null; }
+    return _zoneFromMap(map, zoneCode);
+}
+
+/** 이미 읽어 둔 매핑(map)에서 특보구역 하나의 시정 묶음을 만든다 — getZone 과 getAllZonesPacked 가 같은 이 함수를 쓴다(두 응답이 갈리지 않게). 없는 코드면 null. */
+function _zoneFromMap(map, zoneCode) {
     const z = map[zoneCode];
     if (!z) return null;
     const cells = {}; const fallback = {};
@@ -523,6 +528,30 @@ async function getZone(zoneCode) {
         if (r.series.length) { cells[k] = r.series; if (r.source === 'major-raster') fallback[k] = true; }
     }
     return { zone: zoneCode, name: z.name, baseTm: _cache.baseTm, cells, fallback };
+}
+
+let _allZonesPacked = { cache: null, mapMtimeMs: 0, packed: null };
+/**
+ * 모든 특보구역의 시정 묶음을 한 응답으로, 「한 번만 눌러(압축해) 둔」 꼴로 돌려준다.
+ * 예: packedBody.send(req, res, getAllZonesPacked(), {…}) → {"success":true,"baseTm":"2026121300","zones":{"S1251100":{zone,name,baseTm,cells,fallback}, …}}
+ *     zones[코드] 는 getZone(코드) 가 돌려주는 것과 글자까지 같다.
+ * @returns {{raw:Buffer, gzip:Buffer|null, br:Buffer|null, etag:string}|null} 매핑 파일을 못 읽으면 null
+ * [연계] ← routes/vsby_smallzone.js GET /api/vsby-smallzone/zones (← client/js/ocean-map/warnings/ocean_warn_vsby.js _loadAllZones)
+ *        → _zoneFromMap(이 파일 — getZone 과 같은 함수) · services/packed_body.pack
+ *   [왜 — 2026-12-14 접속 몰림 장애 뒤, 사용자 「좋아 모두 진행하자」] 첫 화면의 해역 카드 시정 뱃지가 구역마다 따로 물어
+ *     앱을 한 번 열 때 35번 요청이 왔다(실측). 한 번에 다 준다.
+ *   [언제 다시 만드나] 수집이 끝나면 _cache 가 새 객체로 바뀐다(collect·_loadCache) — 객체가 달라졌거나 매핑 파일(MAP_PATH)의
+ *     수정 시각이 달라지면 다시 만든다. 보관 시간은 없다: 새 런이 들어온 바로 다음 요청부터 새 묶음이 나간다.
+ */
+function getAllZonesPacked() {
+    let mapMtimeMs, map;
+    try { mapMtimeMs = fs.statSync(MAP_PATH).mtimeMs; } catch (e) { return null; }
+    if (_allZonesPacked.packed && _allZonesPacked.cache === _cache && _allZonesPacked.mapMtimeMs === mapMtimeMs) return _allZonesPacked.packed;
+    try { map = JSON.parse(fs.readFileSync(MAP_PATH, 'utf8')); } catch (e) { return null; }
+    const zones = {};
+    for (const code of Object.keys(map)) { const z = _zoneFromMap(map, code); if (z) zones[code] = z; }
+    _allZonesPacked = { cache: _cache, mapMtimeMs, packed: require('./packed_body').pack(JSON.stringify({ success: true, baseTm: _cache.baseTm, zones })) };
+    return _allZonesPacked.packed;
 }
 
 /** 소해구 키 → 시정 시계열 (셀 래스터 우선, 부모 대해구 래스터 집계 폴백). */
@@ -553,6 +582,7 @@ module.exports = {
     getStatus,
     getCells,
     getZone,
+    getAllZonesPacked,
     getCellLazy,
     getByPoint,
     getMajorForGraph,
