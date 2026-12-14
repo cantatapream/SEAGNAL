@@ -13,6 +13,7 @@
  * - config/server_config.js → DATA_DIR 경로 사용
  * - routes/*.js → dataCache 데이터를 API 응답으로 제공
  * - services/tide_collector.js → tideCache에 조석 데이터 저장/조회
+ * - routes/ocean3.js · routes/ocean4.js → readZoneForecastsNow() 로 해구별 예보를 받는다(파일을 매번 다시 읽지 않는다)
  *
  * [초보자를 위한 안내]
  * 서버가 매번 파일을 읽으면 느리기 때문에, 자주 사용하는 데이터를 메모리(RAM)에
@@ -125,6 +126,28 @@ function refreshCache() {
 setInterval(refreshCache, 5000);
 refreshCache(); // 초기 로드
 
+/**
+ * 해구별 예보(zone_forecasts.json)를 「지금 파일 그대로」 돌려준다 — 파일이 안 바뀌었으면 메모리 것을, 바뀌었으면 그 자리에서 다시 읽는다.
+ * 예: readZoneForecastsNow() → { updatedAt, baseTmUtf, data: { '480': [{tm,wh,ws,…}, …], … } } · 파일이 없으면 null
+ * @returns {object|null} 파일이 없으면 null
+ * @throws 파일이 깨져 읽지 못하면 던진다(부르는 라우트가 종전처럼 500 으로 답한다 — 옛 자료를 조용히 내보내지 않는다)
+ * [연계] ← routes/ocean4.js(/api/ocean/wave · /api/ocean/zone-forecasts) · routes/ocean3.js(/api/ocean/weather?time=)
+ *   [왜] 이 세 곳은 요청마다 약 6MB 파일을 통째로 읽고 풀었다(2026-12-14 접속 몰림 장애 뒤 사용자 「좋아 모두 진행하자」).
+ *   위 refreshCache 가 올려 둔 dataCache.zoneForecasts 를 그대로 쓰면 최대 5초 늦을 수 있어, 요청 때 파일의
+ *   수정 시각(mtime)만 확인한다 — 같으면 메모리 것, 다르면 그 자리에서 읽어 메모리도 함께 바꾼다(늦어지는 시간 0초).
+ *   수집(scheduler.js saveData)과 이 서버는 한 프로세스라, 쓰는 도중의 반쪽 파일을 읽는 일은 없다.
+ */
+function readZoneForecastsNow() {
+    const filePath = path.join(DATA_DIR, 'zone_forecasts.json');
+    let mtime;
+    try { mtime = fs.statSync(filePath).mtimeMs; } catch (e) { return null; }
+    if (dataCache.zoneForecasts && dataCache.lastUpdate.zoneForecasts === mtime) return dataCache.zoneForecasts;
+    const data = JSON.parse(fs.readFileSync(filePath, 'utf8'));
+    dataCache.zoneForecasts = data;
+    dataCache.lastUpdate.zoneForecasts = mtime;
+    return data;
+}
+
 // ============================================================================
 // 2. 조석 데이터 LRU 캐시
 // ============================================================================
@@ -143,5 +166,6 @@ const tideCache = new LRU({
 module.exports = {
     dataCache,
     tideCache,
-    refreshCache
+    refreshCache,
+    readZoneForecastsNow
 };

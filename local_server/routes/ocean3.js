@@ -19,6 +19,8 @@
  * [연계 파일]
  * - ocean1.js → 이 파일을 router.use()로 연결
  * - data/api_config.json → KMA API 인증키
+ * - services/cache_manager.js → readZoneForecastsNow() (시간 지정 바람 — 예보 파일을 요청마다 다시 읽지 않는다)
+ * - services/mem_cache.js → 바람 현재값을 1분 보관(_wxNowCache)
  * ============================================================================
  */
 
@@ -28,6 +30,21 @@ const fs = require('fs');
 const path = require('path');
 const fetch = require('node-fetch');
 const { DATA_DIR } = require('../config/server_config');
+const { readZoneForecastsNow } = require('../services/cache_manager');
+const { createMemCache, createOnce } = require('../services/mem_cache');
+
+// ★바람 「현재값」 잠깐 보관 (2026-12-14, 사용자 확정 「좋아 모두 진행하자」 — 13시 접속 몰림 장애의 보강)
+//   [왜] 지도에서 한 점을 누를 때마다 기상청에 새로 물었다. 같은 자리를 다시 누르거나(창을 닫았다 여는 경우) 여럿이
+//     같은 자리를 누르면 같은 답을 여러 번 받아 온다.
+//   [어떻게] 좌표를 소수 둘째 자리(약 1km 칸)로 묶어 1분만 둔다. 같은 칸을 여럿이 동시에 누르면 기상청에는 한 번만 간다.
+//     · 성공한 답만 둔다. 실패(기상청 오류·해석 불가)는 두지 않는다.
+//     · 1분: 이 값은 「지금 관측」이라 오래 두면 안 된다. 없으면(0) 같은 자리를 연달아 눌러도 매번 기상청에 간다.
+//     · 한도 2,000칸(값 하나가 작아 개수로 센다). 없으면: 1분이 지난 칸도 다시 눌리기 전에는 지워지지 않아, 누른 자리 수만큼 계속 쌓인다.
+//     · ⚠같은 칸 안에서는 「먼저 누른 사람의 자리」로 받은 값을 1분 동안 함께 쓴다(칸 안의 두 점은 최대 약 1.4km 떨어진다).
+//       예전에는 누른 자리 그대로(소수 넷째 자리) 물었다. 기상청 이 자료(융합기상실황, 1시간 간격 itv=60)의 격자 크기는 확인하지 못했다.
+//   시간을 지정한 요청(?time=, 예보값)은 여기에 두지 않는다 — 그쪽은 메모리의 예보 파일에서 바로 꺼낸다.
+const _wxNowCache = createMemCache({ maxBytes: 2000, ttlMs: 60 * 1000 });   // 열쇠 '35.13,129.07' → 응답 객체 (bytes 자리에 1 = 개수)
+const _wxNowOnce = createOnce();
 
 // 기상청 융합기상실황 API URL
 const KMA_SFC_URL = 'https://apihub.kma.go.kr/api/typ01/url/sfc_nc_var.php';
@@ -59,9 +76,9 @@ function getZoneCoords3() {
  * time: JavaScript Date 객체
  */
 function getZoneForecastAt(lat, lon, time) {
-    const filePath = path.join(DATA_DIR, 'zone_forecasts.json');
-    if (!fs.existsSync(filePath)) return null;
-    const zoneData = JSON.parse(fs.readFileSync(filePath, 'utf8'));
+    // 파일이 안 바뀌었으면 메모리 것을 쓴다(요청마다 6MB 를 다시 읽지 않는다 — cache_manager.readZoneForecastsNow)
+    const zoneData = readZoneForecastsNow();
+    if (!zoneData) return null;
 
     // zone_coords.json 기반 최단거리 소해구 선택
     const zoneCoords = getZoneCoords3();
@@ -177,27 +194,38 @@ router.get('/api/ocean/weather', async (req, res) => {
         const oneHourAgo = new Date(kstNow.getTime() - 60 * 60 * 1000);
         const tm1 = formatKstTime(oneHourAgo);
 
+        // 같은 칸(약 1km)의 답을 1분 안에 받아 둔 것이 있으면 기상청에 가지 않는다(위 _wxNowCache 주석).
+        const cellKey = lat.toFixed(2) + ',' + lon.toFixed(2);
+        const kept = _wxNowCache.get(cellKey);
+        if (kept) return res.json(kept.value);
+
         // KMA API 키는 URLSearchParams 인코딩 없이 직접 구성
         const url = `${KMA_SFC_URL}?tm1=${tm1}&tm2=${tm2}&lon=${lon.toFixed(4)}&lat=${lat.toFixed(4)}&obs=wd_10m,ws_10m,rn_ox,ta&itv=60&authKey=${authKey}`;
 
-        const response = await fetch(url);
-        const text = await response.text();
+        // 같은 칸을 여럿이 동시에 누르면 기상청에는 한 번만 간다.
+        const body = await _wxNowOnce.run(cellKey, async () => {
+            const response = await fetch(url);
+            const text = await response.text();
 
-        // CSV 응답 파싱
-        const parsed = parseKmaCsv(text);
+            // CSV 응답 파싱
+            const parsed = parseKmaCsv(text);
 
-        if (!parsed) {
-            return res.json({ success: false, error: '기상 데이터를 파싱할 수 없습니다.' });
-        }
+            if (!parsed) {
+                return { success: false, error: '기상 데이터를 파싱할 수 없습니다.' };
+            }
 
-        res.json({
-            success: true,
-            windDir: parsed.wd_10m,
-            windSpeed: parsed.ws_10m,
-            temperature: parsed.ta,
-            rainfall: parsed.rn_ox,
-            obsTime: parsed.tm
+            const ok = {
+                success: true,
+                windDir: parsed.wd_10m,
+                windSpeed: parsed.ws_10m,
+                temperature: parsed.ta,
+                rainfall: parsed.rn_ox,
+                obsTime: parsed.tm
+            };
+            _wxNowCache.put(cellKey, ok, 1);
+            return ok;
         });
+        res.json(body);
 
     } catch (e) {
         console.error('[Ocean] 기상 조회 오류:', e.message);
@@ -267,5 +295,8 @@ function parseKmaCsv(text) {
         ta: isNaN(ta) ? null : ta
     };
 }
+
+// 검사(test_ocean_point_cache.js)가 비우고 들여다볼 수 있게 내보낸다. 운영 코드는 쓰지 않는다.
+router._wxNowCacheForTest = { cache: _wxNowCache, once: _wxNowOnce };
 
 module.exports = router;

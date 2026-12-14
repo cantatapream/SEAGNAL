@@ -268,7 +268,7 @@ bash scripts/refactor/verify_all.sh      # 게이트 + 스위트 전부
 | — | 서버 스모크 (대표 엔드포인트) | (`verify_all.sh` 안에서 바로) |
 | `V6` | API 자식 오염 가드 | (`verify_all.sh` 안에서 바로) |
 
-### ⓑ 테스트 스위트 236 개 — 같은 게이트가 이어서 돈다
+### ⓑ 테스트 스위트 240 개 — 같은 게이트가 이어서 돈다
 
 | 검사 이름 | 무엇을 못박나 |
 |---|---|
@@ -399,6 +399,10 @@ bash scripts/refactor/verify_all.sh      # 게이트 + 스위트 전부
 | `test_risk_lifecycle` | 실제 위험예측 조율기의 공식 선박 예보의 독립 요청·2일(오늘·내일) 시간축·실패 복구·뒤로가기 스택·OFF 경쟁과 API TTL을 검사한다. |
 | `test_risk_map_layer` | 실제 관광지·육지·섬 원천 전체를 제품 OpenLayers 지도 층에 넣어 빈 형상 회귀와 상세 시트의 실제 연안 합계 설명을 검사한다. |
 | `test_khoa_wms_cache` | 지도 타일 임시 저장(/api/ocean/khoa-wms)이 약속대로 움직이는지 고정한다. |
+| `test_mem_cache` | 메모리 창고(services/mem_cache.js)의 약속을 고정한다. |
+| `test_packed_body` | 「한 번 눌러(압축해) 두고 보내기」(services/packed_body.js)와 그것을 쓰는 세 주소의 약속을 고정한다. |
+| `test_ocean_point_cache` | 지도에서 한 점을 눌렀을 때 쓰는 자료(바람·파고 예보 · 수심 · 바람 현재값)를 |
+| `test_proxy_cache` | 기상청 것을 대신 받아 주는 두 주소가 「한 번 받은 것을 잠깐 들고 있어도」 예전보다 늦지 않은지 고정한다. |
 | `test_risk_collectors` | risk_collector_io 및 세 수집기 · 운영키/외부 HTTP/푸시 호출 없음 |
 | `test_risk_store` | risk_store + 계산기 · 임시 fixture 파일만 읽고 기존 수집 파일/푸시를 수정하지 않는다. |
 | `test_tour_concentration_daily` | 관광지 집중률 「그날 값」 매일 쌓기(appendDaily)가 해마다 파일에 쌓이고 5년보다 오래된 날을 지우는지 검증한다. |

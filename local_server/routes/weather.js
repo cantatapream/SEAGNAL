@@ -289,7 +289,9 @@ router.get('/api/warn-zones', (req, res) => {
         // [구역 분할] 전환(config/zone_split.js) 뒤 「제주도 남쪽 바깥먼바다」를 둘로 나눈 그림(45개)을 내보낸다 — 원본 파일은 그대로(services/warn_zones_split.js).
         //   no-cache 라 전환 뒤 다음 요청부터 바뀐다.
         // [구역 개편2 2026-11-28] 서해중부 4·남해동부 3 은 늘 바꿔 내보낸다(48개) — 그래서 원본 파일을 그대로 보내는 길은 없다.
-        return res.type('application/json').send(require('../services/warn_zones_split').body());
+        // [2026-12-14] 1.5MB 를 요청마다 누르지 않고 한 번 눌러 둔 것을 보낸다(warn_zones_split.packed — 원본이 바뀌면 다시 만든다).
+        //   내용 표식(ETag)도 함께 가므로 no-cache 재확인은 종전처럼 304 로 끝난다.
+        return require('../services/packed_body').send(req, res, require('../services/warn_zones_split').packed(), { 'Content-Type': 'application/json; charset=utf-8' });
     } catch (e) {
         res.status(500).json({ error: e.message });
     }
@@ -1537,7 +1539,7 @@ router.post('/api/admin/forecast-collect', async (req, res) => {
 // [무엇을 하나?]
 //   KMA marine.kma.go.kr 의 단기예보 PNG 를 그대로 클라이언트로 흘려보내되
 //   브라우저가 canvas getImageData 를 쓸 수 있도록 CORS 헤더를 부착.
-//   서버는 디코딩하지 않고 단순히 byte stream 을 통과시킴 → 메모리/CPU 부담 0.
+//   서버는 디코딩하지 않고 받은 바이트를 그대로 준다(2026-12-14 부터 메모리에 잠깐 보관 — 아래 [캐시]).
 //
 // [왜 필요한가?]
 //   천기 클릭 팝업은 클릭한 좌표의 5개 카테고리 데이터를 추출해야 함.
@@ -1550,13 +1552,39 @@ router.post('/api/admin/forecast-collect', async (req, res) => {
 //   - path (필수): KMA PNG 의 path. 보안 위해 prefix 를 화이트리스트로 제한.
 //                  예: /resources/fct/shrt_gemd_img/202605/03/14/DFS_..._POP_H024.png
 //
-// [캐시]
-//   - HTTP Cache-Control: public, max-age=3600 → 브라우저가 1시간 자동 캐시.
-//     같은 PNG 재방문 시 우리 서버 / KMA 호출 0 회.
+// [캐시] (2026-12-14 — 서버에도 보관한다. 사용자 「좋아 모두 진행하자」)
+//   - 브라우저: Cache-Control max-age. 같은 그림을 다시 보면 우리 서버도 기상청도 안 부른다.
+//   - 서버: 한 번 받은 그림을 메모리에 최대 1시간 들고 있다가 다음 사람에게 그대로 준다(_kmaPngCache).
+//     같은 그림을 여럿이 동시에 달라고 하면 기상청에는 한 번만 간다(_kmaPngOnce).
+//   - 늦어지는 시간이 예전보다 늘지 않게: 서버가 들고 있던 그림을 줄 때 max-age 를 「1시간 − 들고 있던 시간」으로
+//     줄여 보낸다. 그래서 서버 보관 + 브라우저 보관을 합쳐도 예전(브라우저 1시간)과 같다.
+//     (두 경로 모두 파일 이름에 발표시각이 들어 있어 새 발표는 새 주소다 — 2026-12-14 목록에서 확인.)
+//   - 보관 시간 1시간이 없으면: 기상청이 같은 주소의 그림을 고쳐 올렸을 때 서버가 옛 그림을 계속 준다.
+//   - 한 장 한도 5MB 가 없으면: 뜻밖의 큰 파일이 통째로, 동시에 받는 수만큼 메모리에 올라간다(잰 값은 한 장 151~226KB).
+//     ⚠ 예전에는 크기와 상관없이 흘려보냈다. 지금은 5MB 를 넘으면 실패(500)로 답한다.
+//   - 실패(기상청 오류·시간 초과·빈 응답)는 보관하지 않는다 — 다음 요청이 다시 받는다.
+//   - 「온전한 PNG」(머리 8바이트 서명 + 꼬리 IEND)이고 주소가 깨끗할 때(물음표 없는 …​.png)만 보관한다. 그 밖의 것은 예전처럼
+//     받은 그대로 전하기만 한다. 이 확인이 없으면: 기상청이 오류 안내문이나 잘린 그림을 「성공(200)」으로 한 번 주었을 때
+//     그것이 1시간 동안 모든 사람에게 나간다(예전에는 그것을 받은 한 사람의 브라우저에만 남았다 — 2026-12-14 독립 검토 지적).
+//     주소 확인이 없으면: 같은 그림에 물음표 꼬리만 바꿔 붙여 창고를 채우고 진짜 그림을 밀어낼 수 있다.
 //
 // [의존]
-//   - node-fetch (transitive 의존, 다른 라우트에서도 이미 사용)
+//   - node-fetch (transitive 의존, 다른 라우트에서도 이미 사용) · services/mem_cache.js
+//   - 검사: scripts/test_proxy_cache.js
 const _kmaPngFetch = require('node-fetch');
+const { createMemCache: _kmaPngMakeCache, createOnce: _kmaPngMakeOnce } = require('../services/mem_cache');
+const KMA_PNG_TTL_MS = 60 * 60 * 1000;
+const _kmaPngCache = _kmaPngMakeCache({ maxBytes: 80 * 1024 * 1024, ttlMs: KMA_PNG_TTL_MS });
+const _kmaPngOnce = _kmaPngMakeOnce();
+const KMA_PNG_ITEM_MAX = 5 * 1024 * 1024;
+const _PNG_HEAD = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+/** 온전한 PNG 인가 — 머리 서명 8바이트로 시작하고 마지막 조각이 IEND 다. 예: _isWholePng(정상 그림) → true · _isWholePng(Buffer.from('<html>')) → false · 잘린 그림 → false. [연계] ← 아래 /api/kma-png-proxy */
+function _isWholePng(buf) {
+    return buf.length >= 20 && buf.subarray(0, 8).equals(_PNG_HEAD) && buf.toString('latin1', buf.length - 8, buf.length - 4) === 'IEND';
+}
+// 검사(scripts/test_proxy_cache.js)가 비우고 들여다볼 수 있게 내보낸다. 운영 코드는 쓰지 않는다.
+router._kmaPngCacheForTest = { cache: _kmaPngCache, once: _kmaPngOnce };
+
 router.get('/api/kma-png-proxy', async (req, res) => {
     try {
         const path = (req.query.path || '').trim();
@@ -1567,16 +1595,27 @@ router.get('/api/kma-png-proxy', async (req, res) => {
             !path.startsWith('/resources/mdl/khope/mvis/')) {
             return res.status(400).send('invalid path');
         }
-        const upstreamUrl = 'https://marine.kma.go.kr' + path;
-        const upstream = await _kmaPngFetch(upstreamUrl, { timeout: 20000 });
-        if (!upstream.ok) return res.status(502).send('upstream ' + upstream.status);
+        let kept = _kmaPngCache.get(path);
+        if (!kept) {
+            // 같은 그림을 동시에 여럿이 달라고 해도 기상청에는 한 번만 간다.
+            const got = await _kmaPngOnce.run(path, async () => {
+                const upstream = await _kmaPngFetch('https://marine.kma.go.kr' + path, { timeout: 20000, size: KMA_PNG_ITEM_MAX });
+                if (!upstream.ok) return { status: upstream.status };
+                const buf = await upstream.buffer();
+                if (/^[\w\/.\-]+\.png$/.test(path) && _isWholePng(buf)) _kmaPngCache.put(path, buf, buf.length);
+                return { value: buf, at: Date.now() };
+            });
+            if (got.status) return res.status(502).send('upstream ' + got.status);
+            kept = got;
+        }
+        const leftSec = Math.max(0, Math.floor((KMA_PNG_TTL_MS - (Date.now() - kept.at)) / 1000));
         res.set({
             'Content-Type': 'image/png',
-            'Cache-Control': 'public, max-age=3600',
-            'Access-Control-Allow-Origin': '*'
+            'Cache-Control': 'public, max-age=' + leftSec,
+            'Access-Control-Allow-Origin': '*',
+            'Content-Length': kept.value.length
         });
-        // node-fetch v2 의 res.body 는 Node.js Readable stream — pipe 로 그대로 흘림
-        upstream.body.pipe(res);
+        res.end(kept.value);
     } catch (e) {
         console.error('[kma-png-proxy] 실패:', e.message);
         res.status(500).send('proxy error');

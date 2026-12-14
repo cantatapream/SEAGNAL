@@ -17,6 +17,7 @@
  * - ocean4.js → 파고 + 종합 데이터 API
  * - server.js → app.use()로 이 라우터 등록
  * - data/bathymetry/ → BADA2024 수심 격자 파일 (Fly.io Volume에 저장)
+ * - services/mem_cache.js → 한 번 읽은 수심 파일을 메모리에 둔다(_depthFiles)
  *
  * [수심 데이터 구조]
  * bathymetry/ 폴더에 "lat{위도정수}_lon{경도정수}" 파일이 59개 있음
@@ -33,6 +34,7 @@ const readline = require('readline');
 const zlib = require('zlib');     // 육지 마스크 본문을 한 번만 눌러 둔다 (/api/ocean/land-mask)
 const crypto = require('crypto'); // 육지 마스크 ETag
 const { DATA_DIR } = require('../config/server_config');
+const { createMemCache, createOnce } = require('../services/mem_cache');
 
 // ============================================================================
 // 수심 데이터 관련 설정
@@ -84,7 +86,7 @@ loadBathymetryFileList();
  * [동작 흐름]
  * 1. 클릭 좌표(lat, lon)를 받음
  * 2. 좌표의 정수 부분으로 해당 파일 결정 (예: 34.5, 126.3 → "lat34_lon126")
- * 3. 파일을 한 줄씩 읽으며 가장 가까운 격자점 검색
+ * 3. 그 파일의 점들 중 가장 가까운 격자점 검색 (한 번 읽은 파일은 메모리에 둔다 — 아래 _depthFiles)
  * 4. 가장 가까운 점의 수심값 반환
  *
  * [요청 파라미터]
@@ -118,9 +120,8 @@ router.get('/api/ocean/depth', async (req, res) => {
 
         const filePath = path.join(BATHYMETRY_DIR, fileName);
 
-        // 파일을 한 줄씩 읽으며 가장 가까운 격자점 탐색
-        // - 전체 파일을 메모리에 올리지 않고 스트림으로 읽어 메모리 절약
-        // - 각 줄의 좌표와 클릭 좌표의 거리를 계산하여 최솟값 추적
+        // 가장 가까운 격자점 탐색 — 한 번 읽은 파일은 메모리에 두고 다음부터는 거기서 찾는다(아래 _depthFiles).
+        // - 각 점의 좌표와 클릭 좌표의 거리를 계산하여 최솟값 추적 (찾는 규칙은 종전과 같다 → 같은 답)
         const result = await findNearestDepth(filePath, lat, lon);
 
         if (result) {
@@ -140,8 +141,91 @@ router.get('/api/ocean/depth', async (req, res) => {
     }
 });
 
+// ★수심 파일 잠깐 보관 (2026-12-14, 사용자 확정 「좋아 모두 진행하자」 — 13시 접속 몰림 장애의 보강)
+//   [왜] 종전에는 지도에서 한 점을 누를 때마다 그 칸(1°×1°)의 수심 파일을 처음부터 끝까지 다시 읽었다.
+//   [어떻게] 한 번 읽은 파일의 점들(경도·위도·수심)을 숫자 배열로 메모리에 두고, 다음부터는 거기서 가장 가까운 점을 찾는다.
+//     · 찾는 규칙(줄 순서·건너뛰는 줄·거리 비교)은 종전과 같다 → 답이 같다. 수심은 바뀌지 않는 자료라 「낡는」 일이 없다.
+//       그래도 파일이 바뀌면(수정 시각이 달라지면) 다시 읽는다.
+//     · 한도 64MB(점 하나 24바이트). 넘치면 가장 오래 안 쓴 파일부터 버린다. 없으면(무제한) 59개 파일이 다 올라와 메모리를 얼마나 쓸지 모른다.
+//     · 파일 하나가 32MB 를 넘으면 메모리에 올리지 않고 종전처럼 훑는다(scanNearestDepth) — 운영 볼륨의 파일 크기를 이 저장소에서 볼 수 없어 둔 안전판이다.
+//     · 같은 파일을 여럿이 동시에 처음 누르면 읽기는 한 번만 한다(_depthOnce).
+//     · 파일을 메모리에 올리는 일은 한 번에 하나씩만 한다(_depthLoading). 올리는 동안에는 잠깐 파일 크기의 약 3배를 쓴다
+//       (32MB 파일로 잰 값 약 94MB — 2026-12-14 독립 검토). 이 줄 세우기가 없으면: 서로 다른 칸을 여럿이 동시에 처음 누를 때 그만큼이 칸 수만큼 겹친다.
+const _depthFiles = createMemCache({ maxBytes: 64 * 1024 * 1024, ttlMs: 0 });   // 파일 이름 → { lon, lat, depth(Float64Array), mtimeMs }
+const _depthOnce = createOnce();
+const _depthOpts = { fileMaxBytes: 32 * 1024 * 1024 };
+let _depthLoading = Promise.resolve();   // 지금 올리는 중인 파일(없으면 끝난 약속) — 다음 파일은 이것이 끝난 뒤에 올린다
+
 /**
- * 수심 파일에서 가장 가까운 격자점을 찾는 함수
+ * 수심 파일을 한 줄씩 읽어 점들을 숫자 배열로 만든다(파일 순서 그대로, 못 읽는 줄은 건너뛴다 — scanNearestDepth 와 같은 규칙).
+ * 예: await loadDepthPoints('…/lat34lat_lon126') → { lon: Float64Array, lat: Float64Array, depth: Float64Array }
+ * @param {string} filePath 수심 파일 경로 (각 줄 "경도,위도,수심")
+ * @returns {Promise<{lon:Float64Array, lat:Float64Array, depth:Float64Array}>}
+ * [연계] ← findNearestDepth(이 파일)
+ */
+function loadDepthPoints(filePath) {
+    return new Promise((resolve, reject) => {
+        const lons = [], lats = [], depths = [];
+        const input = fs.createReadStream(filePath);
+        const rl = readline.createInterface({ input, crlfDelay: Infinity });
+        input.on('error', reject);
+        rl.on('line', (line) => {
+            const parts = line.split(',');
+            if (parts.length < 3) return;
+            const lon = parseFloat(parts[0]);
+            const lat = parseFloat(parts[1]);
+            const depth = parseFloat(parts[2]);
+            if (isNaN(lon) || isNaN(lat) || isNaN(depth)) return;
+            lons.push(lon); lats.push(lat); depths.push(depth);
+        });
+        rl.on('close', () => resolve({ lon: Float64Array.from(lons), lat: Float64Array.from(lats), depth: Float64Array.from(depths) }));
+        rl.on('error', reject);
+    });
+}
+
+/**
+ * 수심 파일에서 가장 가까운 격자점을 찾는다 — 메모리에 올려 둔 점들에서 찾고, 없으면 파일을 한 번 읽어 올려 둔다.
+ * 예: await findNearestDepth('…/lat34lat_lon126', 34.5, 126.3) → { lat: 34.498, lon: 126.301, depth: 45.2, distance: 0.003 } · 점이 없으면 null
+ * @param {string} filePath - 수심 파일 경로
+ * @param {number} targetLat - 클릭한 위도
+ * @param {number} targetLon - 클릭한 경도
+ * @returns {Promise<Object|null>} { lat, lon, depth, distance }
+ * [연계] ← GET /api/ocean/depth(이 파일) / → loadDepthPoints · scanNearestDepth(파일이 너무 클 때) · services/mem_cache
+ */
+async function findNearestDepth(filePath, targetLat, targetLon) {
+    const st = await fs.promises.stat(filePath);
+    if (st.size > _depthOpts.fileMaxBytes) return scanNearestDepth(filePath, targetLat, targetLon);
+    const key = path.basename(filePath);
+    const hit = _depthFiles.get(key);
+    let pts = hit && hit.value.mtimeMs === st.mtimeMs ? hit.value : null;
+    if (!pts) {
+        pts = await _depthOnce.run(key + '@' + st.mtimeMs, () => {
+            const load = async () => {
+                const p = await loadDepthPoints(filePath);
+                p.mtimeMs = st.mtimeMs;
+                _depthFiles.put(key, p, p.lon.length * 24);
+                return p;
+            };
+            const mine = _depthLoading.then(load, load);   // 앞 파일이 성공했든 실패했든 그 뒤에 올린다
+            _depthLoading = mine.catch(() => {});
+            return mine;
+        });
+    }
+    let best = -1, minDistSq = Infinity;
+    for (let i = 0; i < pts.lon.length; i++) {
+        const dLat = pts.lat[i] - targetLat;
+        const dLon = pts.lon[i] - targetLon;
+        const distSq = dLat * dLat + dLon * dLon;
+        if (distSq < minDistSq) { minDistSq = distSq; best = i; }
+    }
+    if (best < 0) return null;
+    return { lat: pts.lat[best], lon: pts.lon[best], depth: pts.depth[best], distance: Math.sqrt(minDistSq) };
+}
+// 검사(test_ocean_point_cache.js)가 한도를 줄여 보고 비울 수 있게 내보낸다. 운영 코드는 쓰지 않는다.
+router._depthCacheForTest = { cache: _depthFiles, once: _depthOnce, opts: _depthOpts, find: findNearestDepth, scan: scanNearestDepth };
+
+/**
+ * 수심 파일을 처음부터 끝까지 훑어 가장 가까운 격자점을 찾는 함수 (메모리에 올리지 않는 종전 방식 — 파일이 너무 클 때만 쓴다)
  *
  * [동작 방식]
  * - 파일을 한 줄씩 스트림으로 읽음 (메모리 효율적)
@@ -154,7 +238,7 @@ router.get('/api/ocean/depth', async (req, res) => {
  * @param {number} targetLon - 클릭한 경도
  * @returns {Object|null} { lat, lon, depth, distance }
  */
-function findNearestDepth(filePath, targetLat, targetLon) {
+function scanNearestDepth(filePath, targetLat, targetLon) {
     return new Promise((resolve, reject) => {
         let nearest = null;
         let minDistSq = Infinity; // 거리의 제곱 (제곱근 계산 생략으로 성능 향상)

@@ -22,7 +22,7 @@
  *   2차 개편은 늘 적용한다(config/zone_split.js 머리 [2차 개편]).
  * [연계]
  *  - 사용하는 파일 : config/zone_split(새 이름) · client/assets/warn_zones.geojson(원본)
- *  - 서버 API      : 없음 (routes/weather.js GET /api/warn-zones 가 body() 를 내보낸다)
+ *  - 서버 API      : 없음 (routes/weather.js GET /api/warn-zones 가 packed() — body() 를 한 번 눌러 둔 것 — 를 내보낸다)
  *  - 나를 쓰는 곳  : routes/weather.js · 검사 test_zone_split
  * [로드 순서] 없음(서버 모듈)
  * ============================================================================
@@ -133,4 +133,19 @@ function body() {
     return _cache.text;
 }
 
-module.exports = { splitFeatures, splitFeatures2, SPLIT2_FEATURES, body };
+let _packed = { text: null, packed: null };
+/**
+ * body() 와 같은 그림을 「한 번만 눌러(압축해) 둔」 꼴로 돌려준다 — 원본 파일이 바뀌어 body() 글자가 달라지면 다시 누른다.
+ * 예: packedBody.send(req, res, packed(), { 'Content-Type': 'application/json; charset=utf-8' })
+ * @returns {{raw:Buffer, gzip:Buffer|null, br:Buffer|null, etag:string}} services/packed_body.pack 결과
+ * [연계] ← routes/weather.js GET /api/warn-zones / → body(이 파일) · services/packed_body.pack
+ *   [왜 — 2026-12-14 접속 몰림 장애 뒤, 사용자 「좋아 모두 진행하자」] 종전에는 1.5MB 를 요청마다 새로 눌렀다(실측 약 13ms/건).
+ *   body() 가 돌려주는 글자가 「같은 것(===)」일 때만 눌러 둔 것을 쓴다 — body() 는 원본이 바뀌면 새 글자를 만들므로 낡은 그림이 나갈 길이 없다.
+ */
+function packed() {
+    const text = body();
+    if (_packed.text !== text) _packed = { text, packed: require('./packed_body').pack(text) };
+    return _packed.packed;
+}
+
+module.exports = { splitFeatures, splitFeatures2, SPLIT2_FEATURES, body, packed };

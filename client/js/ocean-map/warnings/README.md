@@ -23,6 +23,14 @@
 예전엔 거리 제한 없이 가장 가까운 frame 을 골라, 수집이 멈춘 동안 하루 전 예보(20km)가 오늘 값처럼 보였다.
 시험: `local_server/scripts/test_vsby_stale.js`.
 
+### 서버에는 한 번만 묻는다 (2026-12-14)
+
+예전에는 해역 카드마다 `GET /api/vsby-smallzone?zone=코드` 를 따로 불러, 앱을 한 번 열 때 35번 요청이 나갔다(실측).
+지금은 `GET /api/vsby-smallzone/zones` 한 번으로 모든 특보구역의 시정을 받아 나눠 쓴다(`ocean_warn_vsby.js` `_loadAllZones`).
+받은 묶음을 붙잡아 두지는 않는다 — 위의 「다시 받기」(값이 낡았을 때·10분마다)는 그때마다 서버에 새로 묻는다.
+서버는 수집이 끝날 때만 묶음을 다시 만들고, 안 바뀌었으면 본문 없이 304 로 답한다(`local_server/services/vsby_smallzone.js` `getAllZonesPacked`).
+옛 주소(`?zone=`)는 그대로 둔다(옛 화면 코드를 가진 기기용). 시험: `test_vsby_stale.js` · `test_packed_body.js`.
+
 ## 로드 순서
 
 index.html 의 script 태그 순서를 따름 — 변경 금지 (번들러 없음).
