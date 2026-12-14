@@ -1552,6 +1552,14 @@ reach_eval 20→**18** · xref 0. **기준선은 하나도 건드리지 않았�
 ## 작업 로그 (append-only · 최신이 위)
 > 형식: `### [YYYY-MM-DD HH:MM KST] 🟢착수 / ✅완료 — 제목` + 무엇을·어떻게·진행률·다음.
 
+### [2026-12-14 10:25 KST] ✅완료 — 뒤로가기 2건(코드·시험·문서, 머지 전)
+①PopupStack.remove 가 실제로 뺀 시각을 적고 handleBackPress 가 1.5초 안의 뒤로가기 한 번을 삼킨다(just-closed). 영상(10fps 장면)에서 뒤로 한 번에 팝업 닫힘+종료 안내가 같이 나오고 다음 팝업에서 뒤로 한 번에 앱이 꺼진 것을 봤다. 원인은 특보 현황 팝업의 바깥 pointerdown 닫기(ocean_warn_active5.js _bindOutsideClose)가 뒤로가기 밀기의 첫 접촉에 먼저 반응한 것으로 추정 — 기기 기록으로 확인한 것은 아니다. ②아이폰·아이패드(isAppleTouch)는 닫을 팝업이 없으면 종료 안내 없이 그대로. 시험 test_back_trap_after_splash 23 PASS / 0 FAIL, JUST_CLOSED_MS 를 0 으로 바꾸면 4 FAIL(영상 순서 시험에서 쪽을 떠남). 캐시 꼬리표 backbutton.js?v=BackFix_20261214c. ⚠미해결: 아이폰에서 특보구역 현황을 켜면 지도가 버벅이고 빈 곳이 남는 것 — 원인 미확정. 재 본 것(크롬 390x844·dpr3·CPU 4배 느리게, warn_zones.geojson 44개 구역): 층 없음 평균 16.9ms/프레임, 단색 채움 27.6ms, 빗금 채움 36.6ms, VectorImage 로 바꿔도 40.7ms(나아지지 않음). 아이폰 고유 원인은 여기서 잴 수 없다. verify_all 전체는 PR 자동 검사에 맡김.
+
+
+### [2026-12-14 10:25 KST] 🟢착수 — 뒤로가기 2건 — 안드로이드 가장자리 밀기로 앱이 꺼짐 · 아이폰 종료 안내 숨김
+사용자 2026-12-14 10:19·10:21 KST 영상 2개. PR #1772(밀 때 화면 사진)는 10:01 KST 머지·10:08 운영 반영(사용자 「지금 바로 머지해」, PR 전체 검사는 10:11 성공). 이번: backbutton.js handleBackPress 가 방금 다른 길로 닫힌 팝업을 알아보게 · 아이폰에서는 종료 안내를 안 띄움.
+
+
 ### [2026-12-14 09:41 KST] ✅완료 — 아이폰 홈 화면 앱 — 밀 때 보이는 화면 사진 새로 찍기(코드·시험·문서, 머지 전)
 원인(WebKit 원본 main 을 받아 읽음): 밀 때 깔리는 사진은 돌아갈 기록의 snapshot(ViewGestureControllerIOS beginSwipeGesture)이고, 그 snapshot 은 그 기록 위에 새 기록을 쌓는 순간 찍힌다(WebBackForwardList::addItem → recordAutomaticNavigationSnapshot). 함정은 뒤로 간 뒤 첫 누름 때 한 번만 쌓여 사진이 그때 화면에 멈춰 있었다. 고친 것: backbutton.js — navigator.standalone 일 때만 ①PopupStack.push 순간 ②팝업 없이 누름·스크롤·popstate 가 잦아든 0.5초 뒤(1초에 한 번 이하) 함정을 한 칸 더 쌓는다. 캐시 꼬리표 backbutton.js?v=SwipeSnap_20261214. 시험: test_back_trap_after_splash 16 PASS / 0 FAIL(종전 9 + 홈 화면 앱 7), backbutton 을 읽는 다른 스위트 7종(life_safety_tab_keep 25 · risk_sheet_ui 35 · risk_sea_sheet_ui 54 · bulletin_docs 37 · risk_goto_frame 6 · risk_lifecycle 43 · risk_select_motion 20) 전부 0 FAIL. ⚠확인 못 한 것: 아이폰에서 사진이 실제로 맞게 보이는지(기기에서만 확인 가능) · verify_all 전체는 이 컨테이너에서 돌리지 않았다(PR 의 GitHub 자동 검사에 맡김) · 영상 첫 장면의 흰 띠 원인은 모른다. 다음: PR 자동 검사 결과 확인 → 사용자 승인 뒤 머지 → 사용자 실기 확인. 설명은 client/js/core/README.md.
 
