@@ -2,7 +2,7 @@
 
 > 이 문서 하나로 앱의 전체 구조·중점 원칙·각 파일의 특징을 파악할 수 있습니다.
 > 자동 생성: `node scripts/refactor/gen_architecture.js > ARCHITECTURE.md` (구조 변경 시 재생성)
-> 마지막 생성 기준: 프론트 JS 148개 · 코드 추가·수정 규칙은 `DEVELOPMENT_GUIDE.md` 참고.
+> 마지막 생성 기준: 프론트 JS 165개 · 코드 추가·수정 규칙은 `DEVELOPMENT_GUIDE.md` 참고.
 
 ---
 
@@ -196,6 +196,24 @@ client/js/
 │   ├── tutorial_steps.js
 │   ├── tutorial_zone.js
 │   └── zone_setup.js
+├── pc-layout/
+│   ├── pc_acc.js
+│   ├── pc_alert_map.js
+│   ├── pc_cctv.js
+│   ├── pc_home_data.js
+│   ├── pc_home_typhoon.js
+│   ├── pc_home.js
+│   ├── pc_layout.js
+│   ├── pc_life.js
+│   ├── pc_map.js
+│   ├── pc_news.js
+│   ├── pc_place.js
+│   ├── pc_safe.js
+│   ├── pc_search.js
+│   ├── pc_shell.js
+│   ├── pc_spot_list.js
+│   ├── pc_warn_overlay.js
+│   └── pc_warn.js
 ├── push/  ← ⚡ 푸시 알림
 │   ├── alert_push.js
 │   ├── push_open.js
@@ -531,6 +549,28 @@ client/js/
 | `tutorial_zone.js` | 첫 실행 튜토리얼의 앞부분 — 환영 · 이어서 하기 · 글자 크기 고르기 · 「관심해역」을 지도에서 |
 | `zone_setup.js` | 앱을 처음 켠 사람이 **관심 해역을 고르는 화면**입니다. |
 
+### `client/js/pc-layout/`
+
+| 파일 | 역할 |
+|------|------|
+| `pc_acc.js` | PC 화면 2차 — 「사고분석」을 PC 전용 통계 화면으로 새로 그린다. |
+| `pc_alert_map.js` | PC 화면 「특보 및 전망」 가운데 칸의 특보 전용 지도(해양종합정보 지도와 따로 논다). |
+| `pc_cctv.js` | PC 화면 2차 — 「CCTV 상황실」(왼쪽 막대의 CCTV 단추). CCTV 여러 곳을 칸으로 나눠 한꺼번에 보고, 오른쪽  |
+| `pc_home.js` | PC 화면 「내 바다」 첫 화면 — 내가 고른 것만 모아 본다(전국 현황을 늘어놓는 곳이 아니다). |
+| `pc_home_data.js` | PC 화면 「내 바다」(pc_home.js)가 쓰는 자료만 모아 읽는 곳 — 화면은 건드리지 않는다. |
+| `pc_home_typhoon.js` | PC 화면 「내 바다」의 태풍 — 태풍이 있을 때만 둘째 줄 아래에 **태풍 띠**를 깔고, 오른쪽 지도에 **진로 · 반경* |
+| `pc_layout.js` | PC 화면(A안 · 지도 중심형)을 켜고 끈다 — PC 브라우저로 들어오면 처음부터 PC 화면이다(2026-12-14 부터). |
+| `pc_life.js` | PC 화면 2차 — 「해양생활지수」를 PC 전용으로 새로 그린다. |
+| `pc_map.js` | PC 화면 2차 — 「해양종합정보」 지도 화면에 PC 에만 있는 것. |
+| `pc_news.js` | PC 화면 2차 — 「소식」(오늘의 뉴스 · 공지사항 · 어황정보)을 메일함처럼 새로 그린다. |
+| `pc_place.js` | PC 화면 2차 — 「지점 ↔ 해역」을 이어 주는 공용 도우미. 화면은 그리지 않는다. |
+| `pc_safe.js` | PC 화면 — 왼쪽 막대 「안전」 탭(body.pcx-safe)만의 동작. (설계: PC화면_시안_설계기록_안전.md 6-2  |
+| `pc_search.js` | PC 화면 2차 — 단축키 안내( ? ). 왼쪽 막대의 [단축키] 단추나 ? 키로 열고, Esc · ? 로 닫는다. |
+| `pc_shell.js` | PC 화면 2차 — 공통 뼈대. 위쪽 탭 대신 왼쪽 아이콘 막대(64px)로 화면을 고른다. |
+| `pc_spot_list.js` | PC 화면 — 왼쪽 메뉴의 [보기]로 지도 화면을 볼 때, 오른쪽 빈 칸에 그 화면의 「전체 목록」을 보여 준다. |
+| `pc_warn.js` | PC 화면 2차 — 「특보정보」를 PC 전용으로 새로 그린다(휴대폰 아코디언 카드를 옮겨 놓지 않는다). |
+| `pc_warn_overlay.js` | PC 화면 「특보현황」 지도의 「겹쳐 보기」 — 지도 왼쪽 위 알약 단추 셋(파고 · 파향 / 풍향 · 풍속 / 유향 · 유속 |
+
 ### `client/js/push/`
 
 | 파일 | 역할 |
@@ -579,7 +619,7 @@ client/js/
 ## 5. 서버 구조 (요약)
 
 - `local_server/routes/` (45) — Express API 라우트
-- `local_server/services/` (142) — 서버 서비스(캐시·푸시·수집 등)
+- `local_server/services/` (143) — 서버 서비스(캐시·푸시·수집 등)
 - `local_server/scheduler.js` — 크롤러·수집 스케줄러
 - `local_server/data/` — 런타임 데이터 (Fly 볼륨 /app/local_server/data — 경로 변경 금지)
 - 예외: `services/typhoon_radius.js`·`typhoon_message.js` 는 서버·클라 공용 —

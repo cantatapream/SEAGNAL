@@ -151,7 +151,7 @@ function isPlaylist(ct, buf) {
 
 /**
  * 우리 목록(cctv1.js)의 중계 카메라 처음 주소 묶음 — '<기관><기관 서버 경로>' 꼴.
- * 예: 'ongjin/live/32.stream/playlist.m3u8' · 'jeju/media/api/v1/hls/vurix/192871/100001/0/0'
+ * 예: 'ongjin/live/32.stream/playlist.m3u8' · 'jeju/media/api/v1/hls/vurix/192871/100001/0/0' · 부산 2대인 곳은 'busan/play/hls/00-800-0001/index.m3u8' 과 '…/00-800-0002/index.m3u8' 둘 다
  * @returns {Set<string>} [연계] ← createRelay 기본값 · services/cctv_status.js loadProviders(같은 읽기 방식)
  */
 function entryPathsFromProviders() {
@@ -161,8 +161,13 @@ function entryPathsFromProviders() {
         const p = P[key];
         if (p.type !== 'hls' || typeof p.streamUrl !== 'function') continue;
         for (const it of p.items || []) {
-            const m = String(p.streamUrl(it.cctvId)).match(/^\/api\/cctv-relay\/([a-z]+)(\/.*)$/);
-            if (m) out.add(m[1] + m[2]);
+            // 카메라가 2대인 지점(부산 8곳 — cctvId 「첫째,둘째」)은 둘 다 받는다(streamUrls). 2026-12-12 사용자 「부산 둘째 카메라 - 추가 반영」.
+            //   그 전에는 첫째(streamUrl)만 넣어, 화면의 [2] 가 늘 404 「not relayed」였다(운영에서 확인).
+            const urls = typeof p.streamUrls === 'function' ? p.streamUrls(it.cctvId) : [p.streamUrl(it.cctvId)];
+            for (const url of urls) {
+                const m = String(url).match(/^\/api\/cctv-relay\/([a-z]+)(\/.*)$/);
+                if (m) out.add(m[1] + m[2]);
+            }
         }
     }
     return out;

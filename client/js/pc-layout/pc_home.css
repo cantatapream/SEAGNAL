@@ -1,0 +1,446 @@
+/* ============================================================================
+ * 파일명: client/js/pc-layout/pc_home.css
+ * 역할  : PC 화면 「내 바다」 첫 화면(#pcx-home, pc_home.js) 모양.
+ *         둘째 줄(풍랑 | 태풍 특보 수 · 갱신 시각) · 가운데(내 관심 해역 카드 / 내 관심 지점 카드) · 오른쪽(지도만).
+ *         모든 선택자가 body.pc-mode 아래 — PC 화면이 꺼져 있으면 #pcx-home 은 보이지 않는다.
+ * [설계도] PC화면_시안_설계기록.md 2~3장 (2026-12-08, 기록 1~33) — 크기 · 색은 그 문서의 시안 값 그대로.
+ * [연계] js/pc-layout/pc_home.js · js/pc-layout/pc_shell.css(디자인 기준 --x-* · 공용 .pcx-bar/.pcx-kpi/.pcx-cell/.pcx-tip/.pcx-btn 등)
+ * ============================================================================ */
+
+#pcx-home { display: none; }
+
+body.pc-mode.pcx-home-on #pcx-home { display: grid; position: fixed; top: var(--pc-top); left: var(--pc-rail); right: 0; bottom: 0; z-index: 72;
+    grid-template-columns: minmax(0, 1fr) 440px; grid-template-rows: 52px auto minmax(0, 1fr);   /* 가운데 줄 = 태풍 띠(태풍이 없으면 높이 0 — 기록 48) */
+    background: var(--x-bgimg) var(--x-bg); color: var(--x-t1); font-family: var(--x-font); font-size: 13px; line-height: 1.45; font-variant-numeric: tabular-nums; }
+body.pc-mode.pcx-home-on #nrya-overlays .nrya-fab { display: none !important; }
+body.pc-mode #pcx-home :focus-visible { outline: 2px solid #6ec1f5; outline-offset: 2px; }
+body.pc-mode #pcx-home [hidden] { display: none !important; }
+
+/* 둘째 줄 — 화면 이름은 맨 위 띠에 이미 있으므로 여기 제목은 화면 낭독기에만 들린다 */
+body.pc-mode .pch-bar h1 { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+body.pc-mode .pch-kpinote { color: var(--x-t3); font-size: 12px; white-space: nowrap; }
+/* 내 관심 해역 │ 전국(기록 83 내-3) — 묶음 앞의 이름. 내 관심 해역은 지도의 관심 해역 테두리 색(#6ec1f5), 전국은 옅은 글 */
+body.pc-mode .pch-kscope { align-self: center; padding: 1px 7px; border: 1px solid var(--x-line2); border-radius: 4px; color: var(--x-t2); font-size: 11.5px; font-weight: 600; white-space: nowrap; }
+body.pc-mode .pch-kscope.mine { border-color: rgba(110, 193, 245, .55); color: #6ec1f5; }
+body.pc-mode .pch-kpis .pch-ksep { height: 22px; }
+/* 특보 수 — 풍랑 | 태풍 두 묶음. 그 종류의 특보가 하나도 없으면 흐리게 「특보 없음」 */
+body.pc-mode .pch-kpis { display: flex; align-items: center; gap: 14px; min-width: 0; }
+body.pc-mode .pch-kg { display: flex; align-items: baseline; gap: 12px; white-space: nowrap; }
+body.pc-mode .pch-kg.off { gap: 10px; }
+body.pc-mode .pch-kg-h { display: inline-flex; align-items: center; gap: 6px; color: var(--x-t1); font-size: 12.5px; font-weight: 600; }
+body.pc-mode .pch-kg-h i { font-size: 12px; }
+body.pc-mode .pch-kg.wave .pch-kg-h i { color: #6ec1f5; }
+body.pc-mode .pch-kg.ty .pch-kg-h i { color: #ff8a8a; }
+body.pc-mode .pch-kg.off .pch-kg-h, body.pc-mode .pch-kg.off .pch-kg-h i { color: var(--x-t3); }
+body.pc-mode .pch-kg-none { color: var(--x-t3); font-size: 12px; }
+body.pc-mode .pch-kg .pcx-kpi.zero b { color: var(--x-t3); }
+/* 갱신 표시 */
+body.pc-mode .pch-upd { display: inline-flex; align-items: center; gap: 5px; color: var(--x-t2); font-size: 12px; white-space: nowrap; }
+body.pc-mode .pch-upd i { font-size: 11px; color: var(--x-t3); }
+body.pc-mode .pch-upd b { color: var(--x-t1); font-weight: 500; }
+body.pc-mode .pch-upd span { color: var(--x-t3); }
+body.pc-mode .pch-upd.is-fail, body.pc-mode .pch-upd.is-fail i, body.pc-mode .pch-upd.is-fail b { color: var(--x-adv); }
+
+/* 가운데 — 내 관심 해역, 그 아래 내 관심 지점 */
+body.pc-mode .pch-main { overflow-y: auto; padding: 4px 20px 32px; display: grid; grid-template-columns: minmax(0, 1fr); align-content: start;
+    scrollbar-width: thin; scrollbar-color: var(--x-line2) transparent; }
+body.pc-mode .pch-sec { min-width: 0; padding: 16px 0 6px; }
+body.pc-mode .pch-sec > header { display: flex; align-items: baseline; gap: 10px; margin: 0 0 10px; min-width: 0; }
+body.pc-mode .pch-sec > header h2 { margin: 0; font-size: 15px; font-weight: 700; color: var(--x-t1); white-space: nowrap; }
+body.pc-mode .pch-sec > header > span { color: var(--x-t3); font-size: 12px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+body.pc-mode .pch-link { flex: none; padding: 2px 0; border: 0; background: none; color: var(--x-accent-2); font: inherit; font-size: 12px; cursor: pointer; white-space: nowrap; }
+body.pc-mode .pch-link:hover { color: #9fd6fa; text-decoration: underline; }
+body.pc-mode .pch-link i { font-size: 10px; margin: 0 3px; }
+body.pc-mode .pch-more { margin-top: 10px; height: 30px; padding: 0 14px; border: 1px solid var(--x-line2); border-radius: 6px; background: transparent; color: var(--x-t2); font: inherit; font-size: 12.5px; cursor: pointer; }
+body.pc-mode .pch-more:hover { color: var(--x-t1); border-color: var(--x-accent); }
+
+/* 아직 고른 것이 없을 때의 안내 칸(해역 · 지점 공용) */
+body.pc-mode .pch-guide { display: flex; gap: 14px; padding: 16px 18px; border: 1px dashed var(--x-line2); border-radius: 8px; color: var(--x-t2); }
+body.pc-mode .pch-guide > i { flex: none; margin-top: 2px; font-size: 20px; }
+body.pc-mode .pch-bulb { color: #e7b46a; }
+body.pc-mode .pch-gstar { color: #f6c453; }
+body.pc-mode .pch-gtxt { display: grid; gap: 6px; min-width: 0; justify-items: start; font-size: 12.5px; }
+body.pc-mode .pch-gtxt.wide { flex: 1; }
+body.pc-mode .pch-gtxt > b { color: var(--x-t1); font-size: 13.5px; font-weight: 600; }
+body.pc-mode .pch-gtxt em { font-style: normal; color: var(--x-t1); font-weight: 600; }
+body.pc-mode .pch-gtxt .pcx-btn { margin-top: 4px; }
+body.pc-mode .pch-ways { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; justify-self: stretch; }
+body.pc-mode .pch-way { padding: 11px 13px; border-radius: 6px; background: var(--x-bg); }
+body.pc-mode .pch-way b { display: block; margin-bottom: 6px; color: var(--x-t1); font-size: 12.5px; font-weight: 600; }
+body.pc-mode .pch-way b i { margin-right: 7px; font-size: 12px; color: #6ec1f5; }
+body.pc-mode .pch-way ol { margin: 0; padding-left: 18px; display: grid; gap: 3px; font-size: 12px; }
+
+/* ① 내 관심 해역 카드 — 부이 칸을 펼친 카드만 길어지게 위에 맞춘다 */
+body.pc-mode .pch-zones { display: grid; grid-template-columns: repeat(auto-fill, minmax(236px, 1fr)); gap: 10px; align-items: start; }
+body.pc-mode .pch-zone, body.pc-mode .pch-pt { min-width: 0; border: 1px solid var(--x-line); border-radius: 8px; background: var(--x-s1); box-sizing: border-box; }
+body.pc-mode .pch-zone { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; padding: 12px 14px; cursor: pointer; border-left: 3px solid var(--x-line2); transition: border-color .12s, background .12s; }
+body.pc-mode .pch-zone:hover { background: var(--x-s2); border-color: var(--x-line2); }
+body.pc-mode .pch-zone.lv-warn, body.pc-mode .pch-zone.lv-warn:hover { border-left-color: var(--x-warn); }
+body.pc-mode .pch-zone.lv-adv, body.pc-mode .pch-zone.lv-adv:hover { border-left-color: var(--x-adv); }
+body.pc-mode .pch-zone.lv-pre { border-left-color: rgba(240, 164, 58, .5); }
+/* 맨 끝의 [+ 관심 해역 추가] 칸 */
+body.pc-mode .pch-zone.add { align-self: stretch; min-height: 104px; place-content: center; justify-items: center; gap: 4px; border: 1px dashed var(--x-line2); background: transparent; text-align: center; }
+body.pc-mode .pch-zone.add:hover { border-color: #6ec1f5; background: rgba(56, 163, 230, .06); }
+body.pc-mode .pch-zone.add b { color: #6ec1f5; font-size: 13.5px; font-weight: 600; }
+body.pc-mode .pch-zone.add b i { margin-right: 6px; font-size: 12px; }
+body.pc-mode .pch-zone.add span { color: var(--x-t3); font-size: 12px; }
+body.pc-mode .pch-zt { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+body.pc-mode .pch-zt b { font-size: 14px; font-weight: 700; color: var(--x-t1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+body.pc-mode .pch-zt b i { margin-right: 6px; font-size: 12px; color: #f6c453; }
+body.pc-mode .pch-zt em { flex: none; margin-left: auto; font-style: normal; color: var(--x-t3); font-size: 12px; white-space: nowrap; }
+/* 손잡이 — 이것만 잡고 끈다 */
+body.pc-mode .pch-grip { flex: none; align-self: center; margin: 0 -2px 0 -4px; padding: 3px 2px; font-size: 11px; color: rgba(143, 161, 192, .7); cursor: grab; touch-action: none; border-radius: 3px; }
+body.pc-mode .pch-grip:hover { color: var(--x-t1); }
+body.pc-mode .pch-zs { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-height: 20px; border-radius: 4px; }
+body.pc-mode .pch-zs .pcx-cell { justify-self: auto; padding: 0 7px; }
+body.pc-mode .pch-zs small { color: var(--x-t2); font-size: 12px; }
+body.pc-mode .pch-zs small b { color: var(--x-t1); font-weight: 600; }
+body.pc-mode .pch-ok { display: inline-flex; align-items: center; gap: 5px; color: var(--x-t2); font-size: 12px; }
+body.pc-mode .pch-ok i { color: #6dc29a; font-size: 11px; }
+body.pc-mode .pch-zn { display: flex; gap: 14px; color: var(--x-t2); font-size: 12px; white-space: nowrap; }
+body.pc-mode .pch-zn b { margin: 0 2px 0 3px; color: var(--x-t1); font-size: 15px; font-weight: 600; }
+body.pc-mode .pch-zn .none { color: var(--x-t3); }
+/* 앞으로 3일 특보 막대 — 세로 실금 = 자정, 흰 선 = 지금. 아래에 「지금」 · 날짜 글자 */
+body.pc-mode .pch-tlw { display: grid; gap: 0; }
+body.pc-mode .pch-tl { position: relative; height: 8px; border-radius: 4px; background: var(--x-s3); overflow: hidden; }
+body.pc-mode .pch-tl u { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--x-bg); z-index: 2; }
+body.pc-mode .pch-tl i { position: absolute; top: 0; bottom: 0; }
+body.pc-mode .pch-tl i.warn { background: var(--x-warn); z-index: 1; }
+body.pc-mode .pch-tl i.adv { background: var(--x-adv); }
+body.pc-mode .pch-tl i.pre { background: repeating-linear-gradient(135deg, rgba(240, 164, 58, .75) 0 3px, rgba(240, 164, 58, .15) 3px 6px); }
+body.pc-mode .pch-tl s { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: #fff; z-index: 3; }
+body.pc-mode .pch-tla { position: relative; height: 15px; overflow: hidden; color: var(--x-t3); font-size: 11px; line-height: 12px; }
+body.pc-mode .pch-tla span { position: absolute; top: 0; height: 15px; box-sizing: border-box; padding: 3px 0 0 4px; border-left: 1px solid var(--x-line2); white-space: nowrap; }
+body.pc-mode .pch-tla span.now { margin-left: -1px; border-left: 2px solid #fff; color: var(--x-t1); font-weight: 600; }
+/* 그 해역의 부이 — 이름 단추, 누르면 카드 안에서 열리는 관측 칸 */
+body.pc-mode .pch-zb { display: grid; gap: 6px; padding-top: 8px; border-top: 1px solid var(--x-line); cursor: default; }
+body.pc-mode .pch-zbtns { display: flex; flex-wrap: wrap; gap: 5px; }
+body.pc-mode .pch-zblbl { display: inline-flex; align-items: center; gap: 5px; height: 22px; margin-right: 1px; color: var(--x-t3); font-size: 11.5px; white-space: nowrap; }
+body.pc-mode .pch-zblbl i { font-size: 10px; }
+body.pc-mode .pch-zbtn { display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 8px; border: 1px solid var(--x-line2); border-radius: 11px; background: var(--x-s2); color: var(--x-t2); font: inherit; font-size: 11.5px; white-space: nowrap; cursor: pointer; }
+body.pc-mode .pch-zbtn:hover { border-color: var(--x-accent); color: var(--x-t1); }
+body.pc-mode .pch-zbtn.is-on { border-color: var(--x-accent); background: rgba(56, 163, 230, .18); color: #6ec1f5; font-weight: 600; }
+body.pc-mode .pch-zbtn.is-on i { font-size: 8px; }
+body.pc-mode .pch-zbtn.is-none { border-style: dashed; background: transparent; color: #d68484; }
+body.pc-mode .pch-zbinfo { display: grid; gap: 6px; padding: 8px 10px; border: 1px solid rgba(56, 163, 230, .35); border-radius: 6px; background: var(--x-bg); }
+body.pc-mode .pch-zbh { display: flex; align-items: baseline; gap: 6px; min-width: 0; white-space: nowrap; }
+body.pc-mode .pch-zbh b { color: var(--x-t1); font-size: 12.5px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
+body.pc-mode .pch-zbh span { color: var(--x-t3); font-size: 11px; }
+body.pc-mode .pch-zbh .t { margin-left: auto; }
+body.pc-mode .pch-zbvals { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 10px; color: var(--x-t3); font-size: 11.5px; line-height: 16px; }
+body.pc-mode .pch-zbvals span { white-space: nowrap; }
+body.pc-mode .pch-zbvals .w { grid-column: 1 / -1; }
+body.pc-mode .pch-zbvals b { margin: 0 1px 0 4px; color: var(--x-t1); font-size: 12.5px; font-weight: 600; }
+body.pc-mode .pch-zbnone { color: var(--x-t3); font-size: 12px; }
+
+/* ② 내 관심 지점 카드 — 한 줄의 카드는 높이가 같고, 남는 높이는 3일 파고 그래프가 가져간다 */
+body.pc-mode .pch-pts { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 10px; }
+body.pc-mode .pch-pt { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto auto 1fr auto; gap: 7px; padding: 10px 14px; transition: border-color .12s, background .12s, box-shadow .12s; }
+body.pc-mode .pch-pt.has-buoy { grid-template-rows: auto auto auto 1fr auto auto; }
+/* 카드에 마우스를 올리면 오른쪽 지도의 그 지점에 고리가 뜬다 — 카드에도 같은 빛 */
+body.pc-mode .pch-pt.is-hov { border-color: #6ec1f5; background: #11254e; box-shadow: 0 0 0 2px rgba(110, 193, 245, .35); }
+/* 거꾸로 — 지도의 별에 마우스를 올리면 그 지점의 카드에 별과 같은 노란 테두리(기록 83 내-9). 떼면 사라진다 */
+body.pc-mode .pch-pt.is-star { border-color: #f6c453; box-shadow: 0 0 0 2px rgba(246, 196, 83, .45); }
+body.pc-mode .pch-pt .pch-zt b { flex: 0 1 auto; min-width: 0; }
+body.pc-mode .pch-zlink { height: 22px; padding: 0 8px; border: 1px solid var(--x-line2); border-radius: 4px; background: var(--x-s2); color: var(--x-t1); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
+body.pc-mode .pch-zlink:hover { border-color: var(--x-accent); }
+/* 기상 6칸 — 윗줄 = 이름 + 값, 아랫줄 = 덧붙임 */
+body.pc-mode .pch-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; }
+body.pc-mode .pch-tile { display: grid; gap: 0; min-width: 0; padding: 5px 9px 6px; border-radius: 6px; background: var(--x-bg); }
+body.pc-mode .pch-tile .h { display: flex; align-items: baseline; gap: 6px; min-width: 0; white-space: nowrap; }
+body.pc-mode .pch-tile .h > span { color: var(--x-t3); font-size: 11.5px; }
+body.pc-mode .pch-tile .h > b { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--x-t1); font-size: 15px; font-weight: 600; border-radius: 4px; }
+body.pc-mode .pch-tile .h > b small { margin-left: 2px; color: var(--x-t2); font-size: 11px; font-weight: 400; }
+body.pc-mode .pch-tile .h > i { margin-left: auto; align-self: center; font-size: 10px; color: var(--x-t3); }
+body.pc-mode .pch-tile .s { color: var(--x-t2); font-size: 11px; line-height: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+body.pc-mode .pch-tile.is-novis .h > b { font-size: 12.5px; font-weight: 500; color: var(--x-t3); }
+/* 시정 칸 — 올리면 오른쪽 지도에 칸별 시정, 누르면 고정 */
+body.pc-mode .pch-tile.is-vis { cursor: pointer; }
+body.pc-mode .pch-tile.is-vis:hover, body.pc-mode .pch-tile.is-vis.is-on { box-shadow: inset 0 0 0 1px rgba(110, 193, 245, .6); }
+body.pc-mode .pch-tile.is-vis.is-on .h > i { color: #6ec1f5; }
+body.pc-mode .pch-tile.is-vis.is-pin { box-shadow: inset 0 0 0 1px #6ec1f5; background: rgba(56, 163, 230, .14); }
+/* 3일 파고 그래프 + 물때 */
+body.pc-mode .pch-row2 { display: grid; grid-template-columns: 174px minmax(0, 1fr); gap: 5px; min-width: 0; min-height: 0; }
+body.pc-mode .pch-fc { display: grid; grid-template-rows: auto minmax(0, 1fr); gap: 4px; min-width: 0; padding: 7px 9px 6px; border-radius: 6px; background: var(--x-bg); }
+body.pc-mode .pch-fc .h { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; color: var(--x-t3); font-size: 11.5px; white-space: nowrap; }
+body.pc-mode .pch-fc .h .mx { color: var(--x-t2); }
+body.pc-mode .pch-fc .none { align-self: center; color: var(--x-t3); font-size: 12px; }
+body.pc-mode .pch-spark { display: grid; grid-template-rows: minmax(34px, 1fr) 12px; min-height: 0; }
+body.pc-mode .pch-spark .box { position: relative; min-height: 34px; cursor: crosshair; }
+body.pc-mode .pch-spark svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; overflow: visible; }
+body.pc-mode .pch-spark .hl { position: absolute; top: 0; bottom: 0; width: 1px; margin-left: -.5px; background: #6ec1f5; opacity: .7; pointer-events: none; }
+body.pc-mode .pch-spark .hd { position: absolute; width: 4px; height: 4px; margin: -4px 0 0 -4px; border: 2px solid #6ec1f5; border-radius: 50%; background: var(--x-bg); pointer-events: none; }
+body.pc-mode .pch-htip { transform: none; z-index: 6; padding: 4px 8px; }
+body.pc-mode .pch-htip b { font-weight: 600; }
+body.pc-mode .pch-spark .ax { position: relative; height: 12px; color: var(--x-t3); font-size: 10.5px; line-height: 12px; }
+body.pc-mode .pch-spark .ax span { position: absolute; top: 0; white-space: nowrap; }
+body.pc-mode .pch-spark .ax span.now { color: var(--x-t1); font-weight: 600; }
+body.pc-mode .pch-tidebox { display: grid; gap: 2px; align-content: start; min-width: 0; padding: 7px 9px; border-radius: 6px; background: var(--x-bg); }
+body.pc-mode .pch-tidebox.none { place-content: center; color: var(--x-t3); font-size: 12px; text-align: center; }
+body.pc-mode .pch-tidebox .top { display: flex; align-items: center; gap: 6px; min-height: 17px; white-space: nowrap; }
+body.pc-mode .pch-mul { display: inline-grid; place-items: center; height: 17px; min-width: 32px; padding: 0 5px; box-sizing: border-box; border-radius: 4px; background: var(--x-s3); color: var(--x-t2); font-size: 11px; font-weight: 600; white-space: nowrap; }
+body.pc-mode .pch-tidebox .st { display: inline-flex; align-items: center; gap: 4px; color: var(--x-t1); font-size: 12px; font-weight: 600; }
+body.pc-mode .pch-tidebox .st i { font-size: 10px; color: var(--x-t2); }
+body.pc-mode .pch-tidebox .st.up i { color: #6ec1f5; }
+body.pc-mode .pch-tidebox .n { color: var(--x-t2); font-size: 11.5px; white-space: nowrap; }
+body.pc-mode .pch-tidebox .g { display: flex; align-items: baseline; gap: 6px; font-size: 12px; line-height: 16px; white-space: nowrap; }
+body.pc-mode .pch-tidebox .g > span { color: var(--x-t3); font-size: 11px; }
+body.pc-mode .pch-tidebox .g i { font-style: normal; color: var(--x-t1); font-weight: 600; }
+body.pc-mode .pch-tidebox .g i.past { color: var(--x-t3); font-weight: 400; }
+body.pc-mode .pch-tidebox .g i.next { color: #fff; font-weight: 700; }
+body.pc-mode .pch-tidebox .idw { color: var(--x-t3); font-size: 10.5px; }
+/* 가까운 부이 줄 */
+body.pc-mode .pch-buoy { display: grid; gap: 2px; padding: 4px 9px 5px; border-radius: 6px; background: var(--x-bg); color: var(--x-t2); font-size: 11.5px; }
+body.pc-mode .pch-buoyln { display: flex; align-items: center; gap: 6px; height: 17px; line-height: 17px; min-width: 0; white-space: nowrap; }
+body.pc-mode .pch-buoyln > i { flex: 0 0 13px; font-size: 10px; color: var(--x-t3); }
+body.pc-mode .pch-buoyln .who { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+body.pc-mode .pch-buoyln .who b { color: var(--x-t1); font-weight: 600; }
+body.pc-mode .pch-buoyln em { font-style: normal; color: var(--x-t3); font-size: 11px; }
+body.pc-mode .pch-buoyln .vals { flex: none; display: flex; gap: 8px; }
+body.pc-mode .pch-buoyln .vals b { color: var(--x-t1); font-size: 12.5px; font-weight: 600; }
+/* 파고 · 풍속 · 시각은 줄마다 같은 자리(기록 63) — 칸 폭을 정해 두고 글은 칸의 왼쪽 끝에서 시작. 값이 없는 줄은 그 칸이 비어 있다 */
+body.pc-mode .pch-buoyln .vals .wh { flex: 0 0 62px; }   /* 「파고 10.8m」까지 */
+body.pc-mode .pch-buoyln .vals .ws { flex: 0 0 73px; }   /* 「풍속 28.8m/s」까지 */
+body.pc-mode .pch-buoyln .tm { flex: 0 0 32px; text-align: right; color: var(--x-t3); font-size: 11px; }
+body.pc-mode .pch-buoy.has-date .pch-buoyln .tm { flex-basis: 67px; }   /* 「12/28 23:30」까지 */
+body.pc-mode .pch-ptfoot { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; }
+body.pc-mode .pch-ptfoot > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--x-t3); font-size: 12px; }
+body.pc-mode .pch-ptfoot .pcx-btn { flex: none; height: 26px; padding: 0 10px; font-size: 12px; }
+
+/* 바뀐 곳이 잠깐 밝아졌다가 제 모습으로 돌아온다(약 2초). 움직임을 줄이도록 해 둔 PC 에서는 빛나지 않는다 */
+@keyframes pch-flash { 0%, 30% { background-color: rgba(110, 193, 245, .24); box-shadow: 0 0 0 3px rgba(110, 193, 245, .24), 0 0 14px rgba(110, 193, 245, .6); } }
+body.pc-mode #pcx-home .is-changed { animation: pch-flash 2.3s ease-out; }
+body.pc-mode #pcx-home b.is-changed, body.pc-mode #pcx-home span.is-changed { border-radius: 4px; }
+@media (prefers-reduced-motion: reduce) { body.pc-mode #pcx-home .is-changed { animation: none; } }
+
+/* 카드를 끌어서 순서 바꾸기 — 끌려가는 카드 · 놓일 자리 */
+body.pc-mode .pch-slot { min-width: 0; border: 1px dashed #6ec1f5; border-radius: 8px; background: rgba(56, 163, 230, .08); box-sizing: border-box; }
+body.pc-mode #pcx-home .is-dragging { z-index: 200; margin: 0; pointer-events: none; opacity: .96; box-shadow: 0 12px 28px rgba(0, 0, 0, .55); border-color: #6ec1f5; transition: none; }
+body.pc-mode.pch-dragging, body.pc-mode.pch-dragging * { cursor: grabbing !important; user-select: none; }
+
+/* 태풍(기록 48) — 태풍이 있을 때만 둘째 줄 아래에 띠(한 태풍에 한 줄 48px), 지도 오른쪽 위에 범례. 그림은 pc_home_typhoon.js */
+body.pc-mode #pcx-home > .pch-bar { grid-row: 1; }
+body.pc-mode .pch-ty { grid-column: 1 / -1; grid-row: 2; min-width: 0; }
+body.pc-mode .pch-main { grid-column: 1; grid-row: 3; }
+body.pc-mode .pch-side { grid-column: 2; grid-row: 3; }
+body.pc-mode .pch-tyrow { display: flex; align-items: center; gap: 14px; height: 48px; padding: 0 16px 0 20px; min-width: 0; white-space: nowrap;
+    background: linear-gradient(90deg, rgba(229, 72, 77, .22), rgba(229, 72, 77, .07)); border-bottom: 1px solid rgba(229, 72, 77, .5); color: var(--x-t2); font-size: 12.5px; }
+body.pc-mode .pch-tyrow > * { flex: none; }
+body.pc-mode .pch-tyrow b { color: var(--x-t1); font-weight: 600; }
+body.pc-mode .pch-tyrow .ic { color: rgb(255, 138, 138); font-size: 19px; }
+body.pc-mode .pch-tyrow .nm { margin-left: -4px; font-size: 14.5px; font-weight: 700; }
+body.pc-mode .pch-tyrow .sep { width: 1px; height: 18px; background: rgba(255, 138, 138, .35); }
+body.pc-mode .pch-tytag { margin-left: -6px; padding: 2px 8px; border-radius: 4px; background: rgba(229, 72, 77, .92); color: #fff; font-size: 11.5px; font-weight: 600; line-height: 17px; }
+body.pc-mode .pch-tytag.td { background: rgba(154, 160, 166, .4); }
+body.pc-mode .pch-tytag.demo { border: 1px dashed rgba(255, 217, 217, .7); background: rgba(13, 28, 60, .85); color: #ffd9d9; font-weight: 500; line-height: 15px; }
+body.pc-mode .pch-tyrow .iss { margin-left: -6px; color: var(--x-t3); font-size: 11.5px; }
+body.pc-mode .pch-tyrow .reach { flex: 0 1 auto; min-width: 120px; overflow: hidden; white-space: normal; line-height: 16px; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }   /* 폭이 모자라면 두 줄까지, 그래도 넘치면 … (전체 글은 title) */
+body.pc-mode .pch-tyrow .reach i { margin-right: 6px; color: #f6c453; font-size: 11px; }
+body.pc-mode .pch-tyrow .grow { flex: 1 1 0; min-width: 0; }
+body.pc-mode .pch-tyrow .pcx-btn { height: 30px; background: rgba(13, 28, 60, .7); }
+body.pc-mode .pch-tyrow .pcx-btn i { font-size: 11px; }
+body.pc-mode .pch-mapwrap > .pcx-tip.is-left { transform: translate(calc(-100% - 12px), 12px); }   /* 지도 오른쪽 절반에서는 말풍선을 마우스 왼쪽으로 */
+/* 해역 말풍선(기록 55) — 특보 꼬리표 줄 · 평균 파고·풍속 줄 · 「누르면 특보 화면」 줄 */
+body.pc-mode .pch-mapwrap > .pcx-tip { white-space: nowrap; }
+body.pc-mode .pch-mapwrap > .pcx-tip small.st { display: flex; align-items: center; gap: 6px; margin-top: 4px; }
+body.pc-mode .pch-mapwrap > .pcx-tip small b { color: var(--x-t1); font-weight: 600; font-size: 13px; }
+body.pc-mode .pch-mapwrap > .pcx-tip small.go { margin-top: 5px; padding-top: 4px; border-top: 1px solid var(--x-line); color: var(--x-t3); font-size: 11.5px; }
+body.pc-mode .pch-mapwrap > .pcx-tip small.go i { margin-right: 5px; font-size: 10px; color: #6ec1f5; }
+body.pc-mode .pch-tylg { position: absolute; right: 12px; top: 36px; z-index: 2; display: grid; gap: 5px; padding: 8px 10px; border: 1px solid var(--x-line2); border-radius: 6px;
+    background: rgba(13, 28, 60, .92); color: var(--x-t2); font-size: 11.5px; line-height: 15px; pointer-events: none; }
+body.pc-mode .pch-tylg span { display: flex; align-items: center; gap: 7px; white-space: nowrap; }
+body.pc-mode .pch-tylg i { flex: none; box-sizing: border-box; }
+body.pc-mode .pch-tylg .ln { width: 18px; height: 0; border-top: 2px dashed rgb(255, 138, 138); }
+body.pc-mode .pch-tylg .ln.past { border-top: 2px solid rgb(170, 180, 195); }
+body.pc-mode .pch-tylg .rg { width: 12px; height: 12px; margin: 0 3px; border: 1.6px solid #f6c453; border-radius: 50%; background: rgba(246, 196, 83, .12); }
+body.pc-mode .pch-tylg .rg.sm { border-color: #e5484d; background: rgba(229, 72, 77, .22); }
+body.pc-mode .pch-tylg .rg.pb { border: 1.2px dashed rgba(255, 255, 255, .8); background: none; }
+
+/* 오른쪽 — 지도만 */
+body.pc-mode .pch-side { display: grid; grid-template-rows: minmax(0, 1fr); min-height: 0; border-left: 1px solid var(--x-line); background: var(--x-s1); }
+body.pc-mode .pch-mapwrap { position: relative; min-height: 0; background: #091530; overflow: hidden; }
+body.pc-mode #pch-map { position: absolute; inset: 0; }
+body.pc-mode #pch-map .pcx-base { filter: grayscale(.55) brightness(.38) contrast(1.15); }
+/* 출처(© 국립해양조사원)는 오른쪽 위(기록 67 — 맨 아래는 범례 자리). 태풍 범례(.pch-tylg)는 그 아래 36px 부터 */
+body.pc-mode.pcx-home-on #pch-map .ol-attribution { position: absolute !important; visibility: visible !important; left: auto !important; right: 8px !important; top: 8px !important; bottom: auto !important; background: rgba(9, 21, 48, .7); }   /* !important — 앱의 전역 .ol-attribution 규칙(왼쪽 아래 고정)이 !important 라서 */
+body.pc-mode #pch-map .ol-attribution, body.pc-mode #pch-map .ol-attribution a { color: var(--x-t3); font-size: 12px; }
+body.pc-mode .pch-maplbl { position: absolute; left: 12px; top: 10px; z-index: 2; padding: 4px 9px; border-radius: 6px; background: rgba(13, 28, 60, .88); color: var(--x-t2); font-size: 12px; pointer-events: none; }
+body.pc-mode .pch-maplbl b { color: var(--x-t1); font-weight: 600; }
+/* 평소의 글 「□ 내 관심 해역」 — 네모와 글자 모두 지도의 관심 해역 테두리 색(#6ec1f5 · pc_home.js _zoneStyle 의 mine 선과 같은 값, 굵기 2px). 기록 66 */
+body.pc-mode .pch-maplbl .mine { display: inline-flex; align-items: center; gap: 6px; color: #6ec1f5; font-weight: 600; }
+body.pc-mode .pch-maplbl .mine i { flex: none; width: 9px; height: 9px; border: 2px solid #6ec1f5; border-radius: 1px; }
+body.pc-mode .pch-maplbl[hidden], body.pc-mode .pch-maphint[hidden] { display: none; }
+body.pc-mode .pch-maphint { position: absolute; left: 11px; top: 40px; z-index: 2; padding: 3px 8px; border-radius: 4px; background: rgba(13, 28, 60, .86); color: var(--x-t2); font-size: 11.5px; pointer-events: none; }
+body.pc-mode .pch-maphint i { margin-right: 5px; font-size: 10px; color: #6ec1f5; }
+body.pc-mode .pch-maphint b { color: var(--x-t1); font-weight: 600; }
+/* 범례 — 지도 맨 아래 왼쪽, 상자는 내용만큼만(오른쪽을 잡지 않는다). 지도가 좁으면 줄을 바꾼다. 풍랑 · 태풍으로 묶고 지도에 있는 것만(기록 67 · pc_home.js _lgHtml) */
+body.pc-mode .pch-lg { left: 12px; right: auto; bottom: 12px; max-width: calc(100% - 24px); box-sizing: border-box; flex-wrap: wrap; row-gap: 5px; }
+body.pc-mode .pch-lg[hidden] { display: none; }
+body.pc-mode .pch-lg .g { gap: 9px; }
+body.pc-mode .pch-lg .g + .g, body.pc-mode .pch-lg .g + .pch-lgstar { padding-left: 12px; border-left: 1px solid var(--x-line2); }
+body.pc-mode .pch-lg .k { display: inline-flex; align-items: center; gap: 5px; color: var(--x-t1); font-weight: 600; }
+body.pc-mode .pch-lg .k i { font-size: 11px; }
+body.pc-mode .pch-lg .wave .k i { color: #6ec1f5; }
+body.pc-mode .pch-lg .ty .k i { color: #ff8a8a; }
+/* 연안바다 · 평수구역 선(기록 70) — 지도를 가까이 당겨 그 선이 보일 때만 범례에 나온다. 특보 화면 범례(.pcx-ln)와 같은 모양 */
+body.pc-mode .pch-lg .ln { flex: none; width: 18px; height: 0; border-top: 2px dotted #2dd4bf; }
+body.pc-mode .pch-lg .ln.coast { border-top: 2px dashed #c4b5fd; }
+body.pc-mode .pch-lgstar i { color: #f6c453; font-size: 11px; }
+body.pc-mode .pch-mapwrap.is-vis .pch-lg { display: none; }
+/* 올려 둔 카드의 지점 옆 말풍선(별의 왼쪽) */
+body.pc-mode .pch-ctip { transform: translateY(-50%); z-index: 4; }
+body.pc-mode .pch-ctip b { font-weight: 600; }
+/* 지도 아래 줄의 [추가하기] 단추(기록 35). 기록 22의 「누른 지점」 창 · 파란 점 모양(.pch-pick · .pch-pickpin)은 기록 83(내-14)으로 지웠다 */
+body.pc-mode .pch-pickadd { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 30px; padding: 0 8px; border: 1px solid var(--x-accent); border-radius: 6px; background: #1f6fb2; color: #fff; font: inherit; font-size: 12.5px; font-weight: 600; white-space: nowrap; cursor: pointer; }
+body.pc-mode .pch-pickadd:hover { background: #2780c9; }
+
+/* 머리줄 오른쪽의 [편집] · 편집 중의 [취소] [저장](기록 36) */
+body.pc-mode .pch-sec > header { min-height: 26px; align-items: center; }
+body.pc-mode .pch-editbtn { flex: none; height: 26px; padding: 0 10px; font-size: 12px; }
+body.pc-mode .pch-editbtn i { font-size: 10.5px; color: var(--x-t3); }
+body.pc-mode .pch-sec > header .pch-edithint { flex: none; color: var(--x-t2); }
+body.pc-mode .pch-edithint i { margin: 0 2px; color: #ff8a8a; }
+/* 편집 중 카드 오른쪽 위의 ✕ — 누르면 흐려지고(지울 것으로 표시), 다시 누르면 되돌아온다. [저장]을 눌러야 지워진다 */
+body.pc-mode .pch-del { flex: none; align-self: center; margin-left: auto; width: 22px; height: 22px; padding: 0; border: 1px solid rgba(229, 72, 77, .6); border-radius: 50%; background: rgba(229, 72, 77, .16); color: #ff8a8a; font-size: 11px; cursor: pointer; }
+body.pc-mode .pch-del:hover { background: rgba(229, 72, 77, .34); color: #fff; }
+body.pc-mode .pch-del.is-on { border-color: var(--x-line2); background: var(--x-s2); color: var(--x-t1); }
+body.pc-mode .pch-zone.is-del, body.pc-mode .pch-pt.is-del { border-style: dashed; border-color: rgba(229, 72, 77, .55); background: transparent; }
+body.pc-mode #pcx-home .is-del > *:not(.pch-zt) { opacity: .3; }
+body.pc-mode #pcx-home .is-del .pch-zt b { color: var(--x-t3); text-decoration: line-through; }
+
+/* 관심 지점 추가(기록 35) — 카드들 끝의 [+ 관심 지점 추가] 칸. 해역의 [+ 관심 해역 추가] 칸과 같은 모양 */
+body.pc-mode .pch-pt.add { grid-template-rows: none; place-content: center; justify-items: center; gap: 4px; min-height: 150px; border: 1px dashed var(--x-line2); background: transparent; text-align: center; }
+body.pc-mode .pch-pt.add > b { color: #6ec1f5; font-size: 13.5px; font-weight: 600; }
+body.pc-mode .pch-pt.add > b i { margin-right: 6px; font-size: 12px; }
+body.pc-mode .pch-pt.add > span { color: var(--x-t3); font-size: 12px; }
+body.pc-mode .pch-addbtns { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 8px; }
+body.pc-mode #pcx-home .pcx-btn[data-addtide] i, body.pc-mode #pcx-home .pcx-btn[data-addloc] i { font-size: 12px; color: #6ec1f5; }
+body.pc-mode #pcx-home .pcx-btn.is-on { border-color: #6ec1f5; background: rgba(56, 163, 230, .18); color: #6ec1f5; font-weight: 600; }
+body.pc-mode #pcx-home .pcx-btn:disabled, body.pc-mode #pcx-home .pch-pickadd:disabled { opacity: .45; cursor: default; }
+body.pc-mode .pch-way .pcx-btn { margin-top: 10px; }
+/* 지도가 「고르는 중」일 때 — 하늘색 테두리 + 안내 글 강조 + 지도 아래에 고른 곳과 [추가하기] */
+body.pc-mode .pch-mapwrap.is-tide::after, body.pc-mode .pch-mapwrap.is-locmode::after { content: ""; position: absolute; inset: 0; z-index: 4; border: 2px solid #6ec1f5; pointer-events: none; }
+body.pc-mode .pch-mapwrap.is-tide .pch-maphint, body.pc-mode .pch-mapwrap.is-locmode .pch-maphint { right: 11px; background: rgba(31, 111, 178, .94); color: #fff; }
+body.pc-mode .pch-mapwrap.is-tide .pch-maphint i, body.pc-mode .pch-mapwrap.is-locmode .pch-maphint i { color: #fff; }
+body.pc-mode .pch-mapwrap.is-tide .pch-lg, body.pc-mode .pch-mapwrap.is-locmode .pch-lg { display: none; }
+body.pc-mode .pch-tbar { position: absolute; left: 12px; right: 12px; bottom: 12px; z-index: 5; display: grid; gap: 7px; padding: 8px 10px; border: 1px solid #6ec1f5; border-radius: 8px;
+    background: rgba(13, 28, 60, .97); box-shadow: 0 8px 24px rgba(0, 0, 0, .5); color: var(--x-t2); font-size: 12.5px; }
+body.pc-mode .pch-tbar .f { display: flex; align-items: center; gap: 8px; min-width: 0; }
+body.pc-mode .pch-tbar .t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+body.pc-mode .pch-tbar .t b { color: var(--x-t1); font-weight: 700; }
+body.pc-mode .pch-tbar .t .w { color: #ffb86b; }
+body.pc-mode .pch-tbar .pcx-btn { flex: none; height: 30px; padding: 0 10px; font-size: 12px; }
+body.pc-mode .pch-tbar .pch-pickadd { flex: none; padding: 0 12px; }
+body.pc-mode .pch-tbar .rows { display: grid; gap: 4px; }
+body.pc-mode .pch-tbar .row { display: grid; grid-template-columns: 18px minmax(0, 1fr) 24px; align-items: center; gap: 6px; }
+body.pc-mode .pch-tbar .row .no { display: grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: var(--x-accent); color: #fff; font-size: 11px; font-weight: 700; }
+body.pc-mode .pch-tbar .row input { height: 26px; min-width: 0; box-sizing: border-box; padding: 0 8px; border: 1px solid var(--x-line2); border-radius: 5px; background: var(--x-bg); color: var(--x-t1); font: inherit; font-size: 12.5px; }
+body.pc-mode .pch-tbar .row input:focus { border-color: var(--x-accent); outline: 0; }
+body.pc-mode .pch-tbar .row button { width: 24px; height: 24px; padding: 0; border: 0; border-radius: 4px; background: none; color: var(--x-t3); font-size: 12px; cursor: pointer; }
+body.pc-mode .pch-tbar .row button:hover { color: #ff8a8a; background: var(--x-s2); }
+body.pc-mode .pch-tbar .row .e { grid-column: 2 / -1; color: #ff8a8a; font-size: 11.5px; }
+
+/* 지도 왼쪽 테두리 — 끌어서 지도 폭을 바꾼다(기록 37). 두 번 누르면 원래 폭 */
+body.pc-mode .pch-side { position: relative; }
+body.pc-mode .pch-split { position: absolute; left: -4px; top: 0; bottom: 0; width: 9px; z-index: 8; cursor: col-resize; touch-action: none; }
+body.pc-mode .pch-split::before { content: ""; position: absolute; left: 3px; top: 0; bottom: 0; width: 2px; background: transparent; transition: background .12s; }
+body.pc-mode .pch-split::after { content: ""; position: absolute; left: 2px; top: 50%; width: 4px; height: 44px; margin-top: -22px; border-radius: 2px; background: var(--x-line2); transition: background .12s; }
+body.pc-mode .pch-split:hover::before, body.pc-mode .pch-split:focus-visible::before, body.pc-mode.pch-resizing .pch-split::before { background: #6ec1f5; }
+body.pc-mode .pch-split:hover::after, body.pc-mode .pch-split:focus-visible::after, body.pc-mode.pch-resizing .pch-split::after { background: #6ec1f5; }
+body.pc-mode.pch-resizing, body.pc-mode.pch-resizing * { cursor: col-resize !important; user-select: none; }
+
+/* 지도 접기 · 펴기(기록 50) — 지도 왼쪽 테두리 가운데의 귀 모양 단추. 접으면 오른쪽에 22px 띠(전체가 펴기 단추)만 남는다.
+   가운데에 있던 폭 손잡이(작은 막대)는 이 단추가 그 자리를 쓰므로 뺐다 — 테두리를 끄는 것은 그대로 */
+body.pc-mode .pch-split::after { display: none; }
+body.pc-mode .pch-fold { position: absolute; left: 0; top: 50%; z-index: 9; display: grid; place-items: center; align-content: center; width: 17px; height: 58px; margin-top: -29px; padding: 0;
+    border: 1px solid var(--x-line2); border-left: 0; border-radius: 0 8px 8px 0; background: rgba(13, 28, 60, .94); color: var(--x-t2); font: inherit; font-size: 10px; cursor: pointer; }
+body.pc-mode .pch-fold:hover, body.pc-mode .pch-fold:focus-visible { border-color: #6ec1f5; background: var(--x-s3); color: #6ec1f5; }
+body.pc-mode .pch-fold .lb { display: none; }
+body.pc-mode #pcx-home.pch-anim { transition: grid-template-columns .24s ease; }
+body.pc-mode #pcx-home.pch-anim .pch-side, body.pc-mode #pcx-home.pch-folded .pch-side { overflow: hidden; }
+body.pc-mode #pcx-home.pch-folded .pch-split { display: none; }
+body.pc-mode #pcx-home.pch-folded .pch-mapwrap { pointer-events: none; }
+body.pc-mode #pcx-home.pch-folded .pch-fold { top: 0; bottom: 0; width: 100%; height: auto; margin: 0; gap: 8px; border: 0; border-radius: 0; background: var(--x-s1); outline-offset: -2px; }
+body.pc-mode #pcx-home.pch-folded .pch-fold:hover, body.pc-mode #pcx-home.pch-folded .pch-fold:focus-visible { background: var(--x-s2); }
+body.pc-mode #pcx-home.pch-folded .pch-fold .lb { display: block; writing-mode: vertical-rl; font-size: 11.5px; letter-spacing: 3px; }
+
+/* 머리줄의 특보별 곳수(기록 44) */
+body.pc-mode .pch-sec > header .pch-cnts b { color: var(--x-t1); font-weight: 600; }
+body.pc-mode .pch-cnt { margin-left: 10px; color: var(--x-t2); }
+body.pc-mode .pch-cnt i { display: inline-block; width: 8px; height: 8px; margin-right: 5px; border-radius: 2px; background: var(--x-adv); vertical-align: -1px; }
+body.pc-mode .pch-cnt.warn i { background: var(--x-warn); }
+body.pc-mode .pch-cnt.pre i { background: repeating-linear-gradient(135deg, rgba(240, 164, 58, .85) 0 2px, transparent 2px 4px); box-shadow: inset 0 0 0 1px rgba(240, 164, 58, .6); }
+/* 해역 카드의 특보 줄 — 지금 특보 / 다가오는 특보 / 격상 가능성을 한 줄씩(기록 45 · 46) */
+body.pc-mode .pch-zs.rows { display: grid; gap: 5px; }
+body.pc-mode .pch-zs .ln { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-height: 20px; min-width: 0; }
+/* 격상 ▲ · 격하 ▼ — 꼬리표 **안** 오른쪽 끝(기록 60). 글자 · 색은 휴대폰 화면의 특보 카드(style.css .badge-trend)와 같게.
+   꽉 찬 색 꼬리표(태풍)에서는 빨강 · 초록이 바탕에 묻혀서 꼬리표의 글자색을 따른다(모양으로 가른다) */
+body.pc-mode .pcx-cell.has-tr { display: inline-flex; align-items: center; gap: 4px; }
+body.pc-mode .pcx-cell .pch-trend { font-style: normal; font-size: .8em; line-height: 1; font-family: Arial, 'Noto Sans KR', sans-serif; }
+body.pc-mode .pcx-cell .pch-trend.up { color: #ff5252; }
+body.pc-mode .pcx-cell .pch-trend.down { color: #34d399; }
+body.pc-mode .pcx-cell.ty .pch-trend { color: inherit; }
+body.pc-mode .pch-escbtn { display: inline-flex; align-items: center; gap: 5px; height: 20px; padding: 0 7px; border: 1px solid rgba(229, 72, 77, .55); border-radius: 4px; background: rgba(229, 72, 77, .1); color: #ff9c9f; font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
+body.pc-mode .pch-escbtn:hover, body.pc-mode .pch-escbtn.is-on { background: rgba(229, 72, 77, .2); color: #ffb3b5; }
+body.pc-mode .pch-escbtn i { font-size: 10px; }
+/* 펼친 칸(기록 51) — 1줄 = 시점 ……… [📋 통보문] · 2줄 = 단서. 상자 · 단추는 앱이 만든 것(글자 크기 등이 요소에 직접 적혀 있어 !important 로 덮는다) */
+body.pc-mode .pch-escbox .hd { display: flex; align-items: flex-start; gap: 8px; }
+body.pc-mode .pch-escbox .w { flex: 1 1 auto; min-width: 0; padding-top: 2px; color: var(--x-t1); font-size: 12.5px; font-weight: 600; line-height: 17px; word-break: keep-all; }
+body.pc-mode .pch-escbox .w b { display: block; color: #ff9c9f; font-size: 11.5px; }
+body.pc-mode .pch-escbox .zone-escalation-doc { flex: none; width: auto !important; height: 24px !important; margin-left: 0 !important; padding: 0 8px !important; gap: 4px; color: #bfe6ff; font-family: inherit; font-size: 11.5px !important; font-weight: 600; white-space: nowrap; }
+body.pc-mode .pch-escbox .zone-escalation-doc:hover { background: rgba(129, 212, 250, .28) !important; }
+body.pc-mode .pch-escbox > div:not(.hd) { margin-top: 4px !important; font-size: 11px !important; line-height: 15px; }
+body.pc-mode .pch-escbtn .cv { font-size: 9px; opacity: .8; }
+body.pc-mode .pch-esc { cursor: default; }
+body.pc-mode .pch-esc > .zone-escalation:first-child { margin-top: 0 !important; }
+
+/* 해점의 물때를 차례로 받는 동안(기록 43) */
+body.pc-mode .pch-tidebox.none.wait { display: grid; align-content: center; justify-items: start; gap: 2px; }
+body.pc-mode .pch-tidebox.none small { color: var(--x-t3); font-size: 11px; }
+body.pc-mode .pch-tidebox.none .fa-spinner { margin-right: 6px; font-size: 11px; color: #6ec1f5; }
+
+/* 3일 그래프 — 풍속 선(보라, DESIGN.md chart-wind) · 올리면 파고 + 풍향 · 풍속(기록 39) */
+body.pc-mode .pch-fc .h .lg { display: inline-flex; align-items: center; }
+body.pc-mode .pch-fc .h .lg i, body.pc-mode .pch-htip .v i { display: inline-block; width: 9px; height: 3px; margin-right: 4px; border-radius: 2px; background: #38a3e6; vertical-align: middle; }
+body.pc-mode .pch-fc .h .lg i.s, body.pc-mode .pch-htip .v i.s { margin-left: 8px; background: #9b8afb; }
+body.pc-mode .pch-spark .hd.s { border-color: #9b8afb; }
+body.pc-mode .pch-htip .t { display: block; color: var(--x-t2); font-size: 11.5px; }
+body.pc-mode .pch-htip .v { display: block; margin-top: 1px; }
+/* 시정 칸이 범위(0.2~14km)일 때 — 글자를 조금 줄여 한 줄에(기록 40) */
+body.pc-mode .pch-tile.is-rng { padding-left: 7px; padding-right: 5px; }   /* 범위 글(「0.2~20km」)이 가장 좁은 칸(101px)에서도 잘리지 않게 좌우 여백을 줄인다(기록 49) */
+body.pc-mode .pch-tile.is-rng .h { gap: 4px; }
+body.pc-mode .pch-tile.is-rng .h > b { font-size: 13px; letter-spacing: -.3px; }
+body.pc-mode .pch-tile.is-rng .s { display: flex; flex-wrap: wrap; column-gap: 7px; overflow: visible; letter-spacing: -.2px; }   /* 「지점 7km」「기압 1018hPa」 — 한 줄에 안 들어가면 둘째 토막이 아래로 */
+body.pc-mode .pch-tile.is-rng .h > b small { margin-left: 1px; letter-spacing: 0; }
+
+
+/* 3일 막대에 마우스를 올리면 — 그 자리의 금과 시각 말풍선(기록 38) */
+body.pc-mode .pch-tl .hv { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: #6ec1f5; z-index: 4; }
+body.pc-mode .pch-btip { transform: translate(-50%, -100%); margin-top: -8px; z-index: 30; text-align: center; }
+body.pc-mode .pch-btip b { font-weight: 600; }
+
+/* 창이 좁을 때 — 오른쪽 칸을 줄이고, 더 좁으면 둘째 줄의 덧붙임 글을 숨긴다 */
+@media (max-width: 1440px) {
+    body.pc-mode.pcx-home-on #pcx-home { grid-template-columns: minmax(0, 1fr) 380px; }
+    body.pc-mode .pch-tyrow .iss, body.pc-mode .pch-tyrow .mv, body.pc-mode .pch-tytag.demo .d { display: none; }
+}
+@media (max-width: 1320px) {
+    body.pc-mode .pch-kpinote, body.pc-mode .pch-upd span, body.pc-mode .pch-sec > header .pch-edithint { display: none; }
+    body.pc-mode .pch-ways { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* ── 스켈레톤(기록 57) — 모양은 pc_shell.css §16. 여기는 이 화면의 자리 잡기만 ── */
+body.pc-mode .pch-fcsk { display: grid; min-height: 40px; }
+body.pc-mode .pch-fcsk .pcx-sk { width: 100%; height: 100%; min-height: 40px; }
+body.pc-mode .pch-tidebox.sk { gap: 7px; align-content: center; }
+/* 해점의 물때 차례(기록 83 내-15) — 회색 토막 아래 작은 글 한 줄 「차례 기다리는 중 2번째 / 3곳」 */
+body.pc-mode .pch-tidebox.sk .q { color: var(--x-t3); font-size: 11px; line-height: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+body.pc-mode .pch-zn .pcx-sk { align-self: center; }
+/* 해역 경계를 받는 동안 — 지도 위로 옅은 빛이 흐른다 */
+body.pc-mode .pch-mapwrap.is-wait::after { content: ""; position: absolute; inset: 0; z-index: 3; pointer-events: none; opacity: .4;
+    background: linear-gradient(90deg, transparent 25%, var(--x-line2) 50%, transparent 75%); background-size: 200% 100%; animation: pcx-sk 1.3s linear infinite; }
+@media (prefers-reduced-motion: reduce) { body.pc-mode .pch-mapwrap.is-wait::after { animation: none; } }
+
+/* ── 태풍 특보 구분(기록 58) — 3일 막대의 태풍 기간에는 흰 점무늬(지도의 태풍 해역 · 범례와 같은 무늬). 꼬리표는 pc_shell.css §17 ── */
+body.pc-mode .pch-tl i.ty { background-image: radial-gradient(rgba(255, 255, 255, .85) 1px, transparent 1.6px); background-size: 5px 5px; }
+body.pc-mode .pch-tl i.pre.ty { background-image: radial-gradient(rgba(255, 255, 255, .85) 1px, transparent 1.6px), repeating-linear-gradient(135deg, rgba(240, 164, 58, .75) 0 3px, rgba(240, 164, 58, .15) 3px 6px); background-size: 5px 5px, auto; }

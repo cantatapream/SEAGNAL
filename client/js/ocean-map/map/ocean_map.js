@@ -1273,7 +1273,8 @@
         // showOceanBottomSheet 진입에도 동일 가드 있음 — 여기서는 빠른 early-return.
         const _sheetEl = document.getElementById('ocean-bottom-sheet');
         if (_sheetEl && _sheetEl.style.display !== 'none' &&
-            _sheetEl.classList.contains('open')) {
+            _sheetEl.classList.contains('open') &&
+            !document.body.classList.contains('pc-mode')) {      // [PC 화면] 지도가 가려지지 않으므로 다른 지점을 누르면 바뀐다(js/pc-layout/pc_layout.js)
             return;
         }
 

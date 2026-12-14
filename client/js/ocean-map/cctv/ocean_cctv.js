@@ -1702,6 +1702,8 @@
             return _handleFavLocClick(map, evt);
         }
     };
+    // [PC 화면 고리 — 2026-12-11] CCTV 상황실(js/pc-layout/pc_cctv.js)이 앱과 똑같은 규칙으로 말풍선을 묶도록, 묶는 함수와 간격을 읽기 전용으로 내보낸다. 휴대폰 화면은 이 값을 쓰지 않는다(동작 그대로).
+    window.oceanCctv.pc = { group: _cctvGroup, GROUP_PX: CCTV_GROUP_PX };
 
     // ──────────────────────────────────────────────────────────────
     // 위치 즐겨찾기 ★ 마커 클릭 핸들러 (b 방식: 명시적 hit)
@@ -1851,11 +1853,13 @@
         // 위치 즐겨찾기 관련
         locationFindNear: _locationFindNear,
         locationHasName: _locationHasName,
-        locationAdd: function (item) {
+        // [PC 화면 고리 — 2026-12-08] opts.allowNear 가 참이면 500m 검사를 건너뛴다(PC 「내 바다」에서 가까운 두 곳을 따로 넣을 수 있게 — js/pc-layout/pc_home.js).
+        //   휴대폰 화면의 호출은 opts 를 주지 않으므로 전과 같다. 예: locationAdd(item) → 500m 검사 함 / locationAdd(item, { allowNear: true }) → 안 함
+        locationAdd: function (item, opts) {
             // 3개 제한 초과 시 거부
             if (!_favLocation.canAdd()) return { ok: false, reason: 'full' };
             // 500m 반경 중복 거부
-            if (_locationFindNear(item.lat, item.lon)) return { ok: false, reason: 'near_exists' };
+            if (!(opts && opts.allowNear) && _locationFindNear(item.lat, item.lon)) return { ok: false, reason: 'near_exists' };
             // 이름 중복 거부
             if (_locationHasName(item.name))          return { ok: false, reason: 'name_exists' };
             _favLocation.push(item);

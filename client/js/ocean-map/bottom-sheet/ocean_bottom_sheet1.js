@@ -8,6 +8,7 @@
  *  - 서버 API      : GET /api/ocean/zone-forecasts
  *  - 마크업        : index2.html #ocean-bottom-sheet, .ocean-sheet-handle, #ocean-sheet-typhoon-eta, #ocean-timeline-slider
  *  - 나를 쓰는 곳  : window.showOceanBottomSheet — ocean_map.js(handleMapClick)·ocean_markers.js·ocean_buoy.js·ocean_cctv.js·assistant_deeplink.js
+ *                    (js/pc-layout/ — PC 화면(body.pc-mode)에서는 열린 시트를 닫고 새 지점으로 다시 연다)
  * ============================================================================
  *
  * [설명]
@@ -105,6 +106,7 @@
      *  (날짜 변경 시 카드 reset에 사용)
      * ------------------------------------------------------------ */
     OS.resetCardToProgress = function (valId) {
+        (OS.state._cardVals = OS.state._cardVals || {})[valId] = null;   // [PC 화면 · 읽기 전용] 「받는 중」 표시 — js/pc-layout/pc_map.js 가 읽는다(휴대폰 화면은 쓰지 않는다)
         var el = document.getElementById(valId);
         if (!el) return;
         el.classList.remove('ocean-skeleton');
@@ -115,6 +117,7 @@
      * 6카드 값 텍스트 설정 (응답 도착 시 진행바를 텍스트로 교체)
      * ------------------------------------------------------------ */
     OS.setCardValue = function (valId, text) {
+        (OS.state._cardVals = OS.state._cardVals || {})[valId] = text;   // [PC 화면 · 읽기 전용] 칸에 적는 값을 그대로 적어 둔다. 예: { 'ocean-val-wave': '1.2 m' } — js/pc-layout/pc_map.js 가 읽는다(휴대폰 화면은 쓰지 않는다)
         var el = document.getElementById(valId);
         if (!el) return;
         el.classList.remove('ocean-skeleton');
@@ -379,7 +382,8 @@
         // ocean_map.js click handler 외에도 ocean_markers.js, ocean_buoy.js 가 직접
         // showOceanBottomSheet 를 호출 가능 → 여기서 통합 차단. 토스트 X.
         if (sheet.style.display !== 'none' && sheet.classList.contains('open')) {
-            return;
+            if (!document.body.classList.contains('pc-mode')) return;   // 평소 화면: 지금처럼 조용히 무시
+            OS.closeSheet();                                             // [PC 화면] 닫고 이어서 연다(아래가 닫기 타이머를 지운다) — js/pc-layout/pc_layout.js
         }
 
         // [close→재오픈 race 차단] 직전 closeSheet 의 fade-out 타이머가 살아있으면 캔슬.
