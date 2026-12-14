@@ -1568,6 +1568,10 @@ reach_eval 20→**18** · xref 0. **기준선은 하나도 건드리지 않았�
 가지 claude/stats-screens (2단계 가지 claude/stats-push-open 위에 쌓음 · PR 1777→1778 다음). 사용자 「A안」(2026-12-14) 확정대로 종합 통계를 주제 탭 6개로 다시 짠다. 할 일: ①서버 계산 services/stats_insight.js(사용 상태=최근 30일·31~60일·휴면 / 빈도 무리·다시 오는 비율·시간대 / 푸시별 반응 / 직군별 이용) + 관리자 조회 주소 GET /api/admin/stats/insight ②화면 client/js/admin/admin_stats_insight.js + admin.js 종합 통계 틀 교체(기존 구독 현황·방문자·사용량·소속 화면은 그대로 불러 쓴다) ③「사용 상태」 접었다 펴기 ④일별 구독 기록에 사용 상태 숫자 추가 ⑤설계서 6-9 의 device_activity.js 저장 방식 보강(깨진 파일 옮겨 두기 + 임시 파일 쓰기) ⑥시험 + verify_all 등록 + 설계서 7장. 설계·진행 기록: local_server/services/stats_upgrade.design.md
 
 
+### [2026-12-14 12:34 KST] ✅완료 — 아이폰 홈 화면 앱 — '뒤로 갈 기록'을 아예 만들지 않게(누른 뒤 버벅임)
+사용자 12:01 KST 영상 「처음에는 크게 문제가 없는데 클릭한 이후부터 버벅인과 잔상」 → 「누른 이후에 버벗서리면서 느려지고 스와이프로 끈경우 느려지는데 x를 눌러서 끄면 정상이야. 그 다음 다른 해역 눌렀을때 버벅이기 시작해」 → 「팝업이 문제가 아니라 클릭한 순간 버벅이는거네」. (착수 기록을 먼저 남기지 못해 완료 기록에 함께 적는다.) 확인: ①운영 화면을 아이폰처럼 흉내 낸 크로미움에서 끄는 동안 한 장 그리는 시간이 누르기 전 11.9·9.5ms / 누른 뒤 9.0·9.7ms 로 같다 ②누르면 생기는 것은 핀(요소 3개)·팝업·기록 한 칸뿐 ③팝업을 ✕ 로 닫은 뒤와 뒤로가기로 닫은 뒤의 앱 안 상태(상자·선택 구역·바깥 누름 감시·팝업 목록·요소 수·기록 상태)가 전부 같다 → ✕ 는 정상이고 밀기는 느린 차이는 앱 안이 아니라 아이폰이 스스로 뒤로 간 것(기록·밀기)에서 온다. 아이폰 안에서 왜 느려지는지는 확인 못 함(기기 수단 없음) — 피하는 수정이다. 바꾼 것: backbutton.js init 에서 navigator.standalone 이면 기록 코드를 켜지 않는다(PR #1776 의 initPopupSyncedBack·syncPopupHistory 삭제). 잃는 것: 아이폰 홈 화면 앱에서 가장자리 밀어 팝업 닫기. 검사: test_back_trap_after_splash 23 PASS/0 FAIL(고친 줄을 끄면 6 FAIL), backbutton.js 를 읽는 9묶음 합계 300 PASS/0 FAIL, 운영 화면에 새 파일을 끼워 팝업 열림·✕·다시 열림 동안 기록 길이·상태 그대로. verify_all 전체는 PR 자동 검사에 맡김. 머지 전(사용자 결정 대기). 참고: 앞 기록들의 #1772·#1775·#1776 은 각각 10:01·10:28·11:26 KST 에 머지됐다(그 기록들은 「머지 전」으로 남아 있음).
+
+
 ### [2026-12-14 12:29 KST] ✅완료 — 통계 고도화 2단계 — 푸시 누름 기록 + 발송 장부
 가지 claude/stats-push-open(1단계 가지 claude/stats-foundation 위 — PR 1777 미병합). 한 일: ①services/push_open_log.js 신설 — 발송 장부 push_send_log.json(지우지 않음) + 달별 누름 기록 push_opens_YYYY-MM.json, 임시 파일 쓰기·깨진 파일은 .broken-<시각> 으로 옮겨 둠 ②routes/push.js /api/push-custom·/api/push-typhoon — 보내기 직전 발송 번호를 만들어 알림 주소 끝에 &sid= 로 싣고, 이력 줄에 sid·missed(못 받은 기기 수) 칸, 끝나면 장부 마무리. 번호·장부가 고장 나도 푸시는 그대로 나가고 200(시험으로 고정). ★이력 id 는 종전 그대로(bulletin_compare 가 보낸 차례로 읽음) ③routes/usage.js POST /api/push-open 신설(공개 창구 — 모르는 번호는 접속 기록도 안 남김, 한도는 기기 번호 있는 누름·없는 누름 따로) ④client/js/push/push_tap_report.js 신설(index2.html 에서 fix_popup_logic.js 앞) + push_open.js open()·capacitor-plugins.js 알림 누름에서 부름 ⑤백업·종료 쓰기·.gitignore·로드 순서 기준선(order_snapshot.json) 갱신 ⑥독립 검토자 2명(sonnet) — 지적 7건 반영(설계 6-8 표), 2건은 3단계 조회에서 다루기로 적음. 검사: test_push_open_log 31/0(SUITES 등록·규칙집 237 스위트) · 일부러 망가뜨린 9가지 전부 잡음 · 관련 기존 스위트 14묶음 0 FAIL · verify_all 전체는 이 환경에서 못 돌아 PR 자동 검사에 맡김. 사용자 결정: 종합 통계 짜임 「A안」(요약+주제 탭) 확정 — 3단계 화면은 A안. 다음: 2단계 PR 검사 지켜보기 → 3단계(화면: 조회 API + 종합 통계 A안 + 구독 현황 「사용 상태」). 남긴 것: 1단계 device_activity.js 도 깨진 파일 덮어쓰기·비동기 쓰기 겹침이 같은 꼴 — 다음 단계에서 고침(설계 6-9).
 
@@ -1608,6 +1612,10 @@ PR #1775(방금 닫힌 팝업 뒤 1.5초 안의 뒤로가기 한 번 삼킴)가 
 
 ### [2026-12-14 09:34 KST] 🟢착수 — 아이폰 홈 화면 앱 — 밀어서 뒤로 갈 때 엉뚱한 화면 사진(12-14 01:12 착수분 이어받음)
 사용자 2026-12-14 09:29 KST 영상 「아직 뒤로 스와이프 문제는 고쳐지지않은것같은데?」. 프로젝트 스레드(가지 claude/project-thread-fgpjlm)가 이어받음 — 원 세션 둘(튜토리얼·웹 푸시)은 둘 다 멈춘 것을 확인하고 착수. 방법: backbutton.js 에서 홈 화면 앱일 때만 함정을 더 쌓아 화면 사진을 새로 찍게 한다(팝업 열리는 순간 · 화면이 잦아든 뒤).
+
+
+### [2026-12-14 08:55 KST] ✅완료 — 앱: 특보 팝업 뒤로가기 → 종료 토스트·앱 종료 수정
+사용자 보고(2026-12-14): 해양종합정보 특보 팝업을 연 채 뒤로가기 → 팝업이 닫히며 「한번 더 누르면 종료」, 곧바로 다른 팝업에서 뒤로가기 → 앱 종료. 원인: 안드로이드 가장자리 밀기 뒤로가기가 pointerdown 을 먼저 보내고 취소 → ocean_warn_active5.js 바깥누름(pointerdown) 닫기가 먼저 팝업을 닫아 PopupStack 이 빔. 수정: 바깥 닫기를 pointerup 으로 · PopupStack.push 가 종료 대기 해제. 검사 test_back_popup_edge_swipe.js(SUITES 등록, 옛 코드 4건 실패 재현). 다음: 사용자 실기기 확인.
 
 
 ### [2026-12-14 03:07 KST] ✅완료 — 카드 제거분을 합친 판 verify_all 전체 — exit 0 (745b3de3 + 인계 기록)
