@@ -273,7 +273,7 @@ async function dropChangedEntries() {
     await Promise.all(Array.from({ length: HASH_POOL }, worker));
 }
 
-/** 주소에서 목록과 견줄 경로를 뽑는다(쿼리 없음, %글자는 푼다). 예: pathOf('https://x/js/a.js?v=3') → '/js/a.js' */
+/** 주소에서 목록과 견줄 경로를 뽑는다(쿼리 없음, %글자는 푼다). 예: pathOf('https://x/js/core/app_init.js?v=3') → '/js/core/app_init.js' */
 function pathOf(url) {
     let p = new URL(url).pathname;
     try { p = decodeURIComponent(p); } catch (e) { /* 풀 수 없는 주소는 그대로 견준다 */ }
@@ -303,7 +303,7 @@ function getManifest() {
 
 /**
  * 서버에서 방금 받아 캐시에 넣은 본문이 이 배포의 목록과 같으면 확인 표식을 달고, 아니면 표식을 뗀다.
- * 예: /js/a.js 를 받아 넣음 → 본문 해시가 목록의 '/js/a.js' 와 같다 → 표식 → 다음부터 서버에 묻지 않는다
+ * 예: /js/core/app_init.js 를 받아 넣음 → 본문 해시가 목록의 '/js/core/app_init.js' 와 같다 → 표식 → 다음부터 서버에 묻지 않는다
  *     서버가 이미 다음 배포로 바뀌어 내용이 다르다 → 표식 없음 → 종전처럼 열 때마다 다시 묻는다(곧 새 SW 가 깔린다)
  * [연계] ← staleWhileRevalidate 의 cache.put 뒤 / → getManifest · bodyHash · OK_CACHE / 읽는 곳: staleWhileRevalidate
  * @param {Request} req @param {Response} res 본문을 읽어도 되는 복제본 @returns {Promise<void>}
