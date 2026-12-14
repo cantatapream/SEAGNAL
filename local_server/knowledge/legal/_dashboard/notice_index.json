@@ -552,6 +552,9 @@
  "국동어항항행속력제한에관한고시.txt": [
   "local_server/knowledge/legal/raw/03_해상교통안전/해상교통안전법"
  ],
+ "국립법무병원급식관리규정.txt": [
+  "local_server/knowledge/legal/raw/12_수산물유통/농수산물품질관리법"
+ ],
  "국립수산과학원국제옵서버운영에관한규정.txt": [
   "local_server/knowledge/legal/raw/05_수산어업/원양산업발전법"
  ],
@@ -1320,6 +1323,9 @@
  ],
  "선원임금채권보장을위한기금의운영및관리에관한규정.txt": [
   "local_server/knowledge/legal/raw/06_선원노동/선원법"
+ ],
+ "소년보호기관급식관리지침.txt": [
+  "local_server/knowledge/legal/raw/12_수산물유통/농수산물품질관리법"
  ],
  "소형선박의구조및설비기준.txt": [
   "local_server/knowledge/legal/raw/04_선박해운/선박안전법"
