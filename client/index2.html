@@ -1911,14 +1911,7 @@
             line-height: 1;
             color: rgba(220, 230, 245, 0.7);
         }
-        /* 배경지도 클릭 위치 핀 (해양종합정보 공통) */
-        .ocean-click-pin {
-            color: #e23b3b;
-            font-size: 1.7rem;
-            line-height: 1;
-            pointer-events: none;
-            filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.5));
-        }
+        /* 배경지도 클릭 위치 핀은 이제 지도 그림(canvas) 안에 직접 그린다 — 모양은 js/ocean-map/map/ocean_map.js 의 _makeClickPinImage (2026-12-14, 아이폰 잔상) */
         /* 위험물(간출암·노출암) 탭 시 뜨는 말풍선 */
         .hazard-rock-popup {
             background: rgba(15, 25, 50, 0.92);
@@ -5778,7 +5771,7 @@
     <script src="js/marine-life/swimming/swimming.js"></script>
 
     <!-- 해양종합정보 (히든 탭) -->
-    <script src="js/ocean-map/map/ocean_map.js?v=MapFont_20261211"></script>
+    <script src="js/ocean-map/map/ocean_map.js?v=PinCanvas_20261214"></script>
     <script src="js/ocean-map/map/ocean_markers.js?v=MapFont_20261211"></script>
     <script src="js/ocean-map/bottom-sheet/ocean_bottom_sheet1.js?v=Tutorial_20261211"></script>
     <!-- 시트 슬라이더 모듈 — bottom_sheet2.js 가 STL.onRelease 를 wire 하므로 그 전에 로드되어
@@ -5884,7 +5877,7 @@
          문서 전체에서 누름을 가로채므로 날짜칸을 만드는 파일들보다 늦게 로드돼도 된다. -->
     <script src="js/shared/ui/wheel_date_picker.js?v=20261118wdp2"></script>
     <script src="js/core/app_init.js?v=MapFont_20261211"></script>
-    <script src="js/core/backbutton.js?v=NoHistEdge_20261214f"></script>
+    <script src="js/core/backbutton.js?v=PopupSyncBack_20261214g"></script>
     <!-- 알림 바로가기 주소(?assistant=ocean&layer=...) → 해양종합정보 레이어 자동 활성화. 태풍 푸시·위치 알림을 누르면 이 주소로 온다
          (AI 비서 기능은 2026-12-07 삭제 — 주소 이름 assistant 는 이미 깔린 앱이 쓰므로 그대로 둔다) -->
     <script src="js/assistant/assistant_deeplink.js?v=PushOpen_20261213"></script>
