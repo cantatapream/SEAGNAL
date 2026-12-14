@@ -44,8 +44,8 @@
      */
     // 웹 모드(History 함정 사용) 여부 — initHistoryTrapBackButton 이 켠다. 앱(Capacitor)에서는 꺼져 있어 아래 동작이 전부 무시된다.
     var historyTrapMode = false;
-    // 팝업이 열리는 순간 불린다(아이폰 홈 화면 앱에서만 채워진다) — initHistoryTrapBackButton 의 「화면 사진 새로 찍기」 참고.
-    var onPopupOpen = null;
+    // 팝업이 열리고 닫힐 때 불린다(아이폰 홈 화면 앱에서만 채워진다) — initPopupSyncedBack 참고. true=열림 · false=닫힘
+    var syncPopupHistory = null;
 
     /**
      * 뒤로가기 동작 기록(최근 60줄)을 폰 저장소 seagnal_back_log 에 남긴다 — 실기기에서 무슨 일이 있었는지 나중에 읽으려는 것.
@@ -80,8 +80,8 @@
             for (var i = 0; i < popupStack.length; i++) {
                 if (popupStack[i].id === id) return;
             }
-            if (onPopupOpen) onPopupOpen();   // 팝업이 화면에 그려지기 전에 — 밀 때 보일 사진이 「팝업 직전 화면」이 되게
             popupStack.push({ id: id, close: closeFn });
+            if (syncPopupHistory) syncPopupHistory(true);   // 팝업이 화면에 그려지기 전에 — 밀 때 보일 사진이 「팝업 직전 화면」이 되게
             if (historyTrapMode) blog('popup-open', id);   // 함정 보강은 누름(pushOnTap)이 맡는다 — 팝업은 대개 누른 직후 열린다
         },
 
@@ -92,7 +92,10 @@
             });
             // 뒤로가기가 아닌 길(바깥 누름·✕)로 닫힌 시각 — handleBackPress 가 「방금 닫힌 팝업」을 알아보는 데 쓴다.
             // popLast 는 먼저 꺼낸 뒤 닫으므로 여기서 줄지 않는다(뒤로가기로 닫은 것은 세지 않는다).
-            if (popupStack.length < before) lastClosedElsewhereAt = Date.now();
+            if (popupStack.length < before) {
+                lastClosedElsewhereAt = Date.now();
+                if (syncPopupHistory) syncPopupHistory(false);
+            }
         },
 
         /**
@@ -105,7 +108,11 @@
          */
         detach: function (id) {
             for (var i = 0; i < popupStack.length; i++) {
-                if (popupStack[i].id === id) return popupStack.splice(i, 1)[0];
+                if (popupStack[i].id === id) {
+                    var det = popupStack.splice(i, 1)[0];
+                    if (syncPopupHistory) syncPopupHistory(false);
+                    return det;
+                }
             }
             return null;
         },
@@ -113,6 +120,7 @@
         popLast: function () {
             if (popupStack.length === 0) return false;
             var last = popupStack.pop();
+            if (syncPopupHistory) syncPopupHistory(false);
             try {
                 last.close();
             } catch (e) {
@@ -897,42 +905,6 @@
         window.addEventListener('pointerup', pushOnTap, true);
         window.addEventListener('click', pushOnTap, true);
 
-        // ── 화면 사진 새로 찍기 (아이폰 홈 화면 앱 전용, 2026-12-14) ──
-        // [왜] 사용자 2026-12-14 「아직 뒤로 스와이프 문제는 고쳐지지않은것같은데?」 — 밀어서 뒤로 갈 때 직전 화면이 아니라
-        //  다른 탭·예전 화면이 잠깐 보였다. 아이폰은 밀 때 '돌아갈 기록'에 붙여 둔 화면 사진을 보여 주는데, 그 사진은
-        //  「그 기록 위에 새 기록을 쌓는 순간」의 화면이다(WebKit WebBackForwardList::addItem → recordAutomaticNavigationSnapshot,
-        //  ViewGestureControllerIOS beginSwipeGesture 가 targetItem->snapshot() 을 깐다 — 원본으로 확인, 기기 재확인 전).
-        //  함정은 뒤로 간 뒤 첫 누름 때 한 번만 쌓였으므로 사진이 그때 화면에 멈춰 있었다.
-        // [어떻게] 함정을 한 칸 더 쌓으면 바로 아래 칸의 사진이 지금 화면으로 바뀐다. 그래서
-        //  ① 팝업이 열리는 순간(그려지기 전) 쌓는다 → 밀면 「팝업 직전 화면」이 보인다.
-        //  ② 팝업이 없을 때는 누름·스크롤·뒤로가기가 잦아든 뒤(0.5초) 쌓는다 → 밀면 「지금 화면」이 보인다.
-        //  팝업이 열려 있는 동안에는 ②를 하지 않는다(사진에 팝업이 찍히면 닫히는 팝업 밑에 또 팝업이 보인다).
-        // [한계] 기록이 계속 는다 — 홈 화면 앱은 뒤로 나갈 곳이 없어 해가 없고, 브라우저가 스스로 100칸으로 자른다.
-        //  사파리 탭·다른 브라우저에서는 뒤로가기 횟수가 늘어나므로 켜지 않는다. 1초에 한 번을 넘지 않는다.
-        if (window.navigator.standalone === true) {
-            var snapTimer = null, snapLast = 0;
-            /** 함정을 한 칸 더 쌓아 아래 칸의 화면 사진을 지금 화면으로 바꾼다. 예: snapNow() [연계] ← onPopupOpen · snapSoon */
-            var snapNow = function () {
-                if (snapTimer) { clearTimeout(snapTimer); snapTimer = null; }
-                var sp = document.getElementById('splash-screen');
-                if (sp && sp.parentNode) return;   // 첫 화면 사진은 남기지 않는다(2026-12-11)
-                try { history.pushState(HISTORY_TRAP_STATE, ''); snapLast = Date.now(); } catch (e) { /* 브라우저의 횟수 제한 — 다음 기회에 */ }
-            };
-            /** 화면이 잦아든 뒤 snapNow. 예: snapSoon(500) @param {number} wait 기다릴 ms [연계] ← 누름·스크롤·popstate */
-            var snapSoon = function (wait) {
-                if (snapTimer) clearTimeout(snapTimer);
-                snapTimer = setTimeout(function () {
-                    snapTimer = null;
-                    if (!PopupStack.isEmpty()) return;
-                    snapNow();
-                }, Math.max(wait, 1000 - (Date.now() - snapLast)));
-            };
-            onPopupOpen = snapNow;
-            window.addEventListener('pointerup', function () { snapSoon(500); }, true);
-            window.addEventListener('scroll', function () { snapSoon(500); }, { capture: true, passive: true });
-            window.addEventListener('popstate', function () { snapSoon(600); });
-        }
-
         window.addEventListener('popstate', function (e) {
             // 트랩 상태가 pop 되었으면 → 뒤로가기 발생
             // 즉시 트랩을 다시 설치하여 다음 뒤로가기도 잡을 수 있도록
@@ -954,6 +926,89 @@
         });
 
         console.log('[BackButton] History API 트랩 뒤로가기 핸들러 등록 완료');
+    }
+
+    // ========================================================================
+    // 아이폰 홈 화면 앱 — 팝업이 열려 있는 동안에만 '뒤로 갈 기록'을 둔다 (2026-12-14)
+    // ========================================================================
+    /**
+     * 아이폰 홈 화면 앱(navigator.standalone)의 뒤로가기. 기록 깊이를 「열려 있는 팝업 수」에 맞춘다.
+     * 예: 팝업 없음 → 기록 0칸(왼쪽 가장자리를 밀어도 아무 일 없음) · 팝업 1개 → 1칸(밀면 그 팝업이 닫힌다)
+     *
+     * [왜] 사용자 2026-12-14 「아이폰이서만 발생하는데 동영상에서 특보현황 켜면 엄청 버벅거리고 또 화면에 잔상남는 현상이 있는데」.
+     *  영상(0.2초 간격 장면)에서 본 것: 밀 때 화면 전체가 옆으로 밀리며 아래에 「화면 사진」이 겹쳐 보인다(아래 탭·범례가 두 겹).
+     *  그리고 닫을 팝업이 없는데도 지도를 왼쪽 가장자리에서 끌면 같은 일이 일어나고 종료 안내까지 떴다.
+     *  까닭: 종전에는 '함정 기록'을 늘 한 칸 깔아 두었다 → 아이폰은 뒤로 갈 기록이 있으면 언제든 가장자리 밀기를 받는다.
+     *  (WebKit: 밀 때 돌아갈 기록의 화면 사진을 깐다 — ViewGestureControllerIOS beginSwipeGesture. 뒤로 갈 기록이 없으면 밀기를 시작하지 않는다 —
+     *   WebBackForwardList::goBackItemSkippingItemsWithoutUserGesture 가 nullptr. 원본으로 확인, 기기 재확인 전.)
+     * [어떻게] ① 팝업이 열리는 순간 한 칸 쌓는다(그때 찍히는 사진 = 팝업 직전 화면 — addItem → recordAutomaticNavigationSnapshot).
+     *  ② 밀어서 뒤로 오면(popstate) 맨 위 팝업을 닫는다. ③ 팝업이 ✕·바깥 누름으로 닫히면 그 칸을 스스로 물린다(history.go).
+     *  닫자마자 다른 팝업이 열리는 경우(팝업 → 바텀시트)는 칸을 그대로 쓴다(닫힘 처리는 한 박자 뒤에 한다).
+     * [연계] ← init(홈 화면 앱일 때만) · PopupStack.push/remove/detach/popLast 가 syncPopupHistory 를 부른다.
+     *        사파리 탭·다른 브라우저는 종전 initHistoryTrapBackButton 그대로.
+     * [한계] 물린 칸은 '앞으로 갈 기록'으로 남는다(지울 방법이 없다 — 다음 팝업이 열릴 때 없어진다). 그 사이 오른쪽 가장자리를 밀면
+     *  그 칸으로 갔다가 스스로 되돌아온다(그 순간 화면이 한 번 밀렸다 돌아온다). 첫 화면 중에는 쌓지 않는다(2026-12-11 — 사진이 첫 화면이 된다).
+     */
+    function initPopupSyncedBack() {
+        historyTrapMode = true;
+        /** 기록의 상태 값에서 깊이를 읽는다. 예: depthOf({seagnalTrap:true,n:2}) → 2 · depthOf(null) → 0 */
+        var depthOf = function (st) { return st && st.seagnalTrap && st.n > 0 ? st.n : 0; };
+        var splashUp = function () { var sp = document.getElementById('splash-screen'); return !!(sp && sp.parentNode); };
+        var have = depthOf(history.state);   // 지금 기록 깊이 — 새로 고침 뒤에는 0 이 아닐 수 있다
+        var selfBack = false, selfBackTimer = null, downTimer = null;
+        blog('init', 'standalone=true n=' + have);
+
+        /** 열린 팝업 수만큼 칸을 쌓는다(대개 한 칸). [연계] ← syncPopupHistory(true) · 첫 화면이 사라질 때 · 스스로 물린 뒤 */
+        var up = function () {
+            if (selfBack || splashUp()) return;
+            while (have < popupStack.length) {
+                try { history.pushState({ seagnalTrap: true, n: have + 1 }, ''); } catch (e) { return; }   // 브라우저의 횟수 제한
+                have++;
+                blog('trap-push', 'n=' + have);
+            }
+        };
+        /** 남는 칸을 물린다. [연계] ← syncPopupHistory(false) 가 한 박자 뒤에 · popstate 뒤 */
+        var down = function () {
+            downTimer = null;
+            if (selfBack || have <= popupStack.length) return;
+            selfBack = true;
+            selfBackTimer = setTimeout(function () { selfBack = false; }, 1000);   // popstate 가 안 오는 경우에도 풀린다
+            blog('self-back', 'by=' + (have - popupStack.length));
+            history.go(popupStack.length - have);
+        };
+        var downSoon = function () { if (!downTimer) downTimer = setTimeout(down, 0); };
+        syncPopupHistory = function (opened) { if (opened) up(); else downSoon(); };
+
+        var splash = document.getElementById('splash-screen');
+        if (splash && splash.parentNode && window.MutationObserver) {
+            new MutationObserver(function (list, obs) {
+                if (splashUp()) return;
+                obs.disconnect();
+                up();
+            }).observe(splash.parentNode, { childList: true });
+        }
+        downSoon();   // 새로 고침으로 칸이 남아 있으면 물린다
+
+        window.addEventListener('popstate', function (e) {
+            var prev = have;
+            have = depthOf(e.state);
+            if (selfBack) {   // 우리가 물린 것 — 닫을 것 없음
+                selfBack = false;
+                clearTimeout(selfBackTimer);
+                up();
+                downSoon();
+                return;
+            }
+            blog('popstate', 'n=' + prev + '>' + have + ' stack=[' + PopupStack.list().join(',') + ']');
+            if (have < prev && !PopupStack.isEmpty()) {
+                blog('close-popup', PopupStack.list().slice(-1)[0]);
+                PopupStack.popLast();
+            }
+            up();        // 다른 코드가 replaceState 로 우리 표식을 지운 칸에 내려앉은 경우 — 열린 팝업 수만큼 다시 채운다
+            downSoon();
+        });
+
+        console.log('[BackButton] 홈 화면 앱 뒤로가기 핸들러 등록 완료');
     }
 
     // ========================================================================
@@ -987,7 +1042,9 @@
         // Capacitor 네이티브 환경이면 Capacitor 방식, 아니면 History API 트랩 방식
         var isCapacitor = initCapacitorBackButton();
         if (!isCapacitor) {
-            initHistoryTrapBackButton();
+            // 아이폰 홈 화면 앱은 팝업이 열려 있는 동안에만 기록을 둔다(2026-12-14). 그 밖의 웹은 종전 함정 방식.
+            if (window.navigator.standalone === true) initPopupSyncedBack();
+            else initHistoryTrapBackButton();
         }
 
         console.log('[BackButton] 팝업 스택 관리자 초기화 완료');
