@@ -12,7 +12,7 @@
  * - POST /api/push-custom → 커스텀/개인화 푸시 발송 (Broadcast + Personalized) — 관리자 또는 서버 내부만(2026-11-20)
  *     · platform:'android'|'ios' 가 오면 그 묶음의 구독 줄에만(직접 발송 「안드로이드/iOS 구독자에게만」 2026-12-14 — 시험 test_push_platform_only.js)
  * - POST /api/admin/push-test-device → [관리자] 이 휴대폰 한 대에만 시험 발송(services/push_device_test.js)
- * - GET /api/push-history → 발송 이력 조회
+ * - GET /api/push-history → 발송 이력 조회 — 관리자만(2026-12-14 · /api/push-counter · /api/push-subscriber-stats · /api/subscriber-history · /api/subscriber-events 도 같다)
  * - DELETE /api/push-history/:id → 개별 이력 삭제 — 관리자만(2026-11-20)
  * - DELETE /api/push-history → 전체/선택 이력 삭제 — 관리자만(2026-11-20)
  *
@@ -886,7 +886,8 @@ router.post('/api/push-typhoon', requireAdminOrInternal, async (req, res) => {
 // - page 쿼리 있을 때: { data, pagination } 형태로 반환
 //   (정렬은 항상 id 역순(최신 우선) — 기존 데이터는 unshift 로 이미 최신순이지만
 //    안전을 위해 명시적으로 정렬)
-router.get('/api/push-history', (req, res) => {
+// ★2026-12-14 조회도 관리자(또는 서버 자신)만 — 통계·발송 기록을 누구나 읽을 수 있었다. 부르는 곳은 전부 관리자 화면이다(admin.js fetch 래퍼가 열쇠를 붙인다).
+router.get('/api/push-history', requireAdminOrInternal, (req, res) => {
     try {
         let history = [];
         if (fs.existsSync(HISTORY_FILE)) {
@@ -965,7 +966,8 @@ router.delete('/api/push-history', requireAdminOrInternal, (req, res) => {
 //   - totalCount: 발송된 push 총 개수 (수신자 수 합산)
 //
 // 부팅 시 counter 파일이 없으면 기존 push_history.json 으로부터 1회 마이그레이션.
-router.get('/api/push-counter', (req, res) => {
+// ★2026-12-14 조회도 관리자(또는 서버 자신)만 — 통계·발송 기록을 누구나 읽을 수 있었다. 부르는 곳은 전부 관리자 화면이다(admin.js fetch 래퍼가 열쇠를 붙인다).
+router.get('/api/push-counter', requireAdminOrInternal, (req, res) => {
     try {
         const c = pushCounter.get();
         res.json(c);
@@ -1007,7 +1009,8 @@ router.get('/api/push-counter', (req, res) => {
  * - js/alert_push.js → 직접 발송 탭에서 이 API를 호출하여 구독자 수 표시
  * - js/admin.js → 이용자 현황 탭에서 이 API를 호출
  */
-router.get('/api/push-subscriber-stats', (req, res) => {
+// ★2026-12-14 조회도 관리자(또는 서버 자신)만 — 통계·발송 기록을 누구나 읽을 수 있었다. 부르는 곳은 전부 관리자 화면이다(admin.js fetch 래퍼가 열쇠를 붙인다).
+router.get('/api/push-subscriber-stats', requireAdminOrInternal, (req, res) => {
     try {
         // 1. 구독자 파일 읽기
         let subs = [];
@@ -1102,7 +1105,8 @@ router.get('/api/push-subscriber-stats', (req, res) => {
  * - services/subscriber_snapshot.js → takeSnapshot()이 이 데이터를 매일 기록
  * - js/admin.js → renderSubscriberTab()에서 이 API를 호출하여 추이 차트/증감 카드 표시
  */
-router.get('/api/subscriber-history', (req, res) => {
+// ★2026-12-14 조회도 관리자(또는 서버 자신)만 — 통계·발송 기록을 누구나 읽을 수 있었다. 부르는 곳은 전부 관리자 화면이다(admin.js fetch 래퍼가 열쇠를 붙인다).
+router.get('/api/subscriber-history', requireAdminOrInternal, (req, res) => {
     try {
         if (fs.existsSync(FILES.SUBSCRIBER_STATS)) {
             const stats = JSON.parse(fs.readFileSync(FILES.SUBSCRIBER_STATS, 'utf8'));
@@ -1130,7 +1134,8 @@ router.get('/api/subscriber-history', (req, res) => {
  * - recordSubscriberEvent() → 구독/해지 발생 시 이 데이터를 기록
  * - js/admin.js → renderSubscriberTab()에서 이탈률 카드 렌더링에 사용
  */
-router.get('/api/subscriber-events', (req, res) => {
+// ★2026-12-14 조회도 관리자(또는 서버 자신)만 — 통계·발송 기록을 누구나 읽을 수 있었다. 부르는 곳은 전부 관리자 화면이다(admin.js fetch 래퍼가 열쇠를 붙인다).
+router.get('/api/subscriber-events', requireAdminOrInternal, (req, res) => {
     try {
         if (fs.existsSync(FILES.SUBSCRIBER_EVENTS)) {
             const events = JSON.parse(fs.readFileSync(FILES.SUBSCRIBER_EVENTS, 'utf8'));

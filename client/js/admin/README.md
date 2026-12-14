@@ -389,3 +389,12 @@ index.html 의 script 태그 순서를 따름 — 변경 금지 (번들러 없�
 - ANDROID = 설치 앱 구독(`type:'fcm'`) · iOS = 아이폰·아이패드에서 홈 화면에 추가해 구독한 줄(`platform:'ios-pwa'`). 서버 기준은 `local_server/services/subscriber_audit.js platformOf`.
 - 기록이 없는 날은 0 이 아니라 빈칸으로 보인다(세지 않았던 날을 「0명」으로 읽지 않게).
 - 설계·사용자 원문: `client/js/push/web_push_stage2.design.md` §12-1 · §14. 검사: `local_server/scripts/test_subscriber_platform.js`.
+
+## 통계 조회 주소는 관리자 열쇠가 있어야 열린다 (2026-12-14)
+- 종전에는 방문자·기능 사용·직군·푸시 발송 기록·구독자 통계 조회 주소를 누구나 읽을 수 있었다. 이제 관리자 열쇠(`X-Admin-Token`)가 있어야 한다.
+  `/api/stats/*` · `GET /api/push-history` · `/api/push-counter` · `/api/push-subscriber-stats` · `/api/subscriber-history` · `/api/subscriber-events`.
+- 화면은 고칠 것이 없다 — `admin.js` 의 fetch 래퍼(`isStatsAdminApi`)가 이 주소들에 열쇠를 붙인다. 사용자가 쓰는 `/api/visit`·`/api/usage` 에는 붙지 않는다.
+- **CSV 내보내기**(`admin_collect.js exportVisitorCsv`·`exportUsageCsv`): 브라우저로 여는 주소에는 머리글을 붙일 수 없어 「한 번 쓰는 내려받기 표」를 쓴다.
+  범위 고르는 창(`_usageCsvScopePopup`)이 뜰 때 `POST /api/admin/download-ticket` 으로 표(5분·1회)를 받아 두고, [확인]을 누르면 주소 끝에 `&ticket=` 을 붙여 연다. 표를 못 받으면 알림창으로 알린다.
+- **관리자 폰은 기능 사용 통계에서 빠진다.** 관리자 모드를 켠 폰(`seagnal_admin_mode`)이 앱을 열면 서버가 그 기기를 관리자 폰으로 적어 두고(`device_seen.json`), `GET /api/stats/usage` 가 조회할 때 뺀다. 뺀 대수는 응답 `excludedAdminDevices`.
+- 설계·까닭: `local_server/services/stats_upgrade.design.md` · 검사: `local_server/scripts/test_stats_admin_guard.js` · `test_device_activity.js`.

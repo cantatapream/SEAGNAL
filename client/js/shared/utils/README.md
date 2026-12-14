@@ -9,10 +9,18 @@
 |------|------|-----------|
 | `mappings.js` | 연안바다/평수구역 매핑, 부이 위치 매핑, 부이 타입 정의 | — |
 | `accident_codes.js` | 사고정보(선박해경·인명) `_CD` 코드값 → 한글 라벨 매핑(사고유형·발생원인·선박종류·관할해경서) + 주/야간 판정 헬퍼(선박(심판원) 전용이던 해역 라벨과 `accidentIsDaytimeFromTmz`는 2026-08-21 심판원 소스 제외로 함께 삭제) | `accidentLabel`, `accidentIsDaytimeFromHM` |
-| `utils.js` | 전역 상태(appState), 유틸리티 함수, 날짜/시간 포맷팅, 사용량 집계 전송(`trackUsage`) | `getSeaArea`, `formatDate`, `formatWarningTime`, `getKfTime`, `getProxiedUrl`, `decodeHtmlEntities`, `trackUsage`, `trackUsageMany`, `withUsageSuppressed` |
+| `utils.js` | 전역 상태(appState), 유틸리티 함수, 날짜/시간 포맷팅, 사용량 집계 전송(`trackUsage`) | `getSeaArea`, `formatDate`, `formatWarningTime`, `getKfTime`, `getProxiedUrl`, `decodeHtmlEntities`, `trackUsage`, `trackUsageMany`, `withUsageSuppressed`, `seagnalDeviceId`, `seagnalClientKind`, `seagnalClientHeaders` |
 | `usage_keys.js` | 사용량 통계 "기능 키 → 한글 이름표" 한 장(관리자 화면·CSV 공용). `trackUsage('키')` 를 새로 달면 같은 커밋에서 여기에 이름을 적는다 — 빠지면 `local_server/scripts/test_usage_keys.js`(verify_all)가 실패. 관리자 화면은 키마다 한 줄이라 묶음은 이름표 앞말로 보인다(예: 「연안 안전 브리핑 · 」·「위험예측 · 」 — 2026-10-18, 실제 클릭 건수는 `test_usage_briefing_risk_ui.js`) | — |
 | ↳ 이름표 꼴 (2026-11-23) | 「묶음 · 기능 · 한 일」 — 예 `해양기상정보 · 파고·파향 · 켬`. 묶음 순서는 `__groups`(관리자 막대·CSV 가 이 순서로 모은다). 영문·줄임말 금지, 키(영문)는 과거 기록 때문에 바꾸지 않는다. `utils.js` 의 `USAGE_CLICK_KEYS` 는 「누르면 1건」인 단순 버튼(뉴스 안쪽 탭·AI 챗봇·앱 설정)을 한곳에서 센다 | `test_usage_keys.js` |
 
 ## 로드 순서
 
 index.html 의 script 태그 순서를 따름 — 변경 금지 (번들러 없음).
+
+## 기기 번호 · 방문 기록 머리글 · 탭 누름 집계 (2026-12-14)
+- `seagnalDeviceId()` — 이 기기의 번호(`localStorage.seagnal_device_id`). 없으면 만든다(`survey_user.js` 등과 같은 꼴 `dev_<시각>_<무작위>`). `trackUsage`·`trackUsageMany` 가 이것을 쓴다 — 앱을 처음 켠 직후의 기능 사용이 `anonymous` 로 가던 것을 막는다.
+- `seagnalClientKind()` — `android`(안드로이드 앱) · `ios`(아이폰·아이패드 홈 화면 앱) · `web`(브라우저 탭·PC). 서버 `services/device_activity.js KINDS` 와 같은 세 값.
+- `seagnalClientHeaders()` — `/api/visit` 에 붙일 머리글(`X-Device-Id`·`X-Client-Kind`·`X-Client-Admin`·`X-App-Version`). 부르는 곳은 `core/app_init.js updateVisitorStats`. 기기 번호를 주소가 아니라 머리글로 보낸다. 앱 버전은 안드로이드 앱 안에서만 붙고, 1초 안에 답이 없으면 버전 없이 보낸다.
+- `USAGE_CLICK_KEYS` 에 「화면 이동」 8개(`tab.weather`·`tab.ocean_map`·`tab.ocean_life`·`tab.news_hub`·`tab.sub.weather_alert`·`tab.sub.marine_chart`·`tab.sub.ocean_safety`·`tab.sub.ocean_life`)를 더했다. 사람이 누른 것만, 점검으로 막힌 탭(`data-blocked="true"`)은 세지 않는다. **이 키들은 「총 정보제공 건수」에 들어가지 않는다** — 서버(`routes/usage.js NAV_PREFIX`)가 합계에서 빼고 `byNav` 로 따로 준다.
+- 서버 수집 창구(`POST /api/usage`)는 `usage_keys.js` 에 이름표가 있는 키만 그 이름으로 센다. 없는 키는 `_unknown` 한 칸에 모인다(관리자 화면 「이름표 없음」 묶음에 보인다).
+- 설계·까닭: `local_server/services/stats_upgrade.design.md` · 검사: `local_server/scripts/test_device_activity.js`.

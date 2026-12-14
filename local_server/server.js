@@ -501,6 +501,12 @@ function _gracefulShutdown(signal) {
     } catch (e) {
         console.error('[shutdown] usageQueue flushSync 실패:', e && e.message);
     }
+    // [추가 2026-12-14] 기기별 접속·시간대 기록도 동기 flush — 위 두 큐와 같은 까닭(최대 5초 유실 방지).
+    try {
+        require('./services/device_activity').flushSync();
+    } catch (e) {
+        console.error('[shutdown] deviceActivity flushSync 실패:', e && e.message);
+    }
     // [추가] 백그라운드 빌드(build-gzip) 자식 프로세스가 아직 살아있다면 함께 종료.
     //   - 부팅 직후 종료가 빠르게 일어나면 압축이 진행 중일 수 있고, 좀비 프로세스로
     //     남으면 컨테이너 종료 grace period 가 지나 SIGKILL 로 강제 종료될 위험이 있다.

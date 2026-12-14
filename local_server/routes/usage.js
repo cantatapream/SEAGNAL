@@ -5,8 +5,9 @@
  * ============================================================================
  *
  * [설명]
- *   - POST /api/usage         → 클라이언트가 기능 사용을 보고(단건/다건). 즉시 200.
- *   - GET  /api/stats/usage   → 관리자 대시보드용 집계 조회 (일/월/연 + 소속별).
+ *   - POST /api/usage         → 클라이언트가 기능 사용을 보고(단건/다건). 즉시 200. (기능 키·기기 번호 검사 2026-12-14)
+ *   - GET  /api/stats/usage   → 관리자 대시보드용 집계 조회 (일/월/연 + 소속별). 관리자 열쇠 필요 · 관리자 폰 제외(2026-12-14)
+ *   - GET  /api/stats/affiliations · /api/stats/usage/csv · POST /api/stats/usage/image → 관리자 열쇠(또는 CSV 는 내려받기 표)
  *
  * [소속 소급 재분류]
  *   사용량은 services/usage_queue.js 에 deviceId 단위로만 저장된다(소속 미저장).
@@ -16,6 +17,8 @@
  *
  * [연계 파일]
  *   - services/usage_queue.js  → 메모리 큐 + 5초 비동기 flush
+ *   - services/device_activity.js → 기기 번호 검사 · 「그 폰이 언제 왔나」·시간대 기록 · 관리자 폰 목록 (2026-12-14)
+ *   - services/admin_auth.js   → 조회 주소의 관리자 열쇠·내려받기 표 확인 (2026-12-14)
  *   - config/server_config.js  → DATA_DIR
  *   - server.js                → app.use(require('./routes/usage'))
  *   - js/utils.js              → window.trackUsage / trackUsageMany 가 POST /api/usage 호출
@@ -30,9 +33,24 @@ const fs = require('fs');
 const path = require('path');
 const { DATA_DIR } = require('../config/server_config');
 const usageQueue = require('../services/usage_queue');
+const deviceActivity = require('../services/device_activity');
+// 기능 키 → 한글 이름표. 관리자 화면(admin_collect.js)과 같은 파일을 쓴다(2026-09-10 한 장으로 통합).
+// [2026-12-14] 수집 창구(POST /api/usage)가 받는 기능 키의 목록으로도 쓴다 — 이름표에 없는 키는 UNKNOWN_FEATURE 로 센다.
+const USAGE_CSV_LABELS = require('../../client/js/shared/utils/usage_keys.js');
+// 관리자 열쇠 문지기 — 부를 때 불러온다(routes/push.js 와 같은 꼴: 시험이 admin_auth 를 임시 것으로 바꿔 끼울 수 있게)
+const requireAdmin = (req, res, next) => require('../services/admin_auth').requireAdminToken(req, res, next);
+const requireAdminOrTicket = (req, res, next) => require('../services/admin_auth').requireAdminTokenOrTicket(req, res, next);
 
 // 서버 부팅 시 1회: 디스크에서 초기 상태 로드 + 5초 flush 타이머 시작 (idempotent).
 usageQueue.init();
+deviceActivity.init();
+
+// 이름표에 없는 기능 키가 오면 이 한 칸에 센다. 버리지 않는 까닭: 조용히 버리면 「새 기능에 이름표를 안 붙였다」와
+// 「아무도 안 썼다」가 화면에서 같아 보인다 — 관리자 화면의 「이름표 없음」 묶음에 건수가 보이게 한다.
+const UNKNOWN_FEATURE = '_unknown';
+// 「화면 이동」 키(아래 탭 누름 — usage_keys.js 'tab.…')의 앞말. 정보를 본 것이 아니라 자리를 옮긴 것이라
+// 종전 합계(총 정보제공 건수·기능별·소속별·추이)에는 넣지 않고 byNav 로 따로 준다.
+const NAV_PREFIX = 'tab.';
 
 // ============================================================================
 // 소속 카테고리 (표시 순서 우선; 실제 응답값에서 동적 도출하되 아래 순서 우선)
@@ -130,18 +148,26 @@ function normalizeAffiliation(value) {
 /**
  * body: { deviceId, feature } 또는 { deviceId, features: [...] }
  * 서버가 수신 시각으로 KST 날짜를 계산해 usageQueue 에 누적. 200 즉시 응답.
+ *
+ * [2026-12-14 검사] 로그인 없는 창구라 아무 글자나 보낼 수 있었다 — 받은 그대로 저장하지 않는다.
+ *   - 기능 키: 이름표(usage_keys.js)에 있는 것만 그 이름으로 센다. 없는 것은 UNKNOWN_FEATURE 한 칸에 센다(건수는 남긴다).
+ *   - 기기 번호: 꼴이 맞고(device_activity.isDeviceId) 오늘 새 번호 한도 안이면 그 번호로, 아니면 'anonymous' 로 센다.
+ *     (종전에는 deviceId 에 '__proto__' 같은 내부 이름을 보내면 서버의 모든 객체가 오염됐다.)
+ *   - 같이 적는 것: 그 폰이 오늘 왔다는 것 · 몇 시에 썼나 · 어떤 기능을 몇 시에 썼나(services/device_activity.js).
+ * [연계] ← client/js/shared/utils/utils.js trackUsage()/trackUsageMany()
  */
 router.post('/api/usage', (req, res) => {
     try {
         const body = req.body || {};
-        const deviceId = body.deviceId || 'anonymous';
         const now = new Date();
         const kstDate = new Date(now.getTime() + (9 * 60 * 60 * 1000));
 
-        if (Array.isArray(body.features) && body.features.length) {
-            usageQueue.applyUsageMany({ deviceId, features: body.features, kstDate });
-        } else if (body.feature) {
-            usageQueue.applyUsage({ deviceId, feature: body.feature, kstDate });
+        const raw = Array.isArray(body.features) ? body.features : (body.feature ? [body.feature] : []);
+        const features = raw.map(f => (typeof f === 'string' && Object.prototype.hasOwnProperty.call(USAGE_CSV_LABELS, f)) ? f : UNKNOWN_FEATURE);
+        if (features.length) {
+            const deviceId = deviceActivity.touch({ deviceId: body.deviceId, kstDate }) ? body.deviceId : 'anonymous';
+            usageQueue.applyUsageMany({ deviceId, features, kstDate });
+            deviceActivity.bumpFeatureHours({ features, kstDate });
         }
         // 잘못된 본문이어도 클라이언트 동작에 영향 주지 않도록 항상 200.
         res.json({ ok: true });
@@ -168,9 +194,11 @@ router.post('/api/usage', (req, res) => {
  *     trend: [{ bucket, total }],         // 기간 추이 (선택 소속 기준)
  *     byAffiliation: { 소속: total },     // 소속 분포(도넛)
  *     byFeature: { featureKey: total },   // 기능별 누적(선택 소속 기준)
+ *     byNav: { 'tab.…': total },          // 화면 이동(탭 누름) — 위·아래 합계에 들어가지 않는다(2026-12-14)
  *     totalEvents,                        // 총 정보제공 건수(선택 소속 기준)
  *     topFeature: { key, count },         // 최다 기능
- *     deviceCount, assignedDeviceCount, unassignedDeviceCount
+ *     deviceCount, assignedDeviceCount, unassignedDeviceCount,
+ *     excludedAdminDevices                // 통계에서 뺀 관리자 폰 수(2026-12-14 — 관리자 폰의 사용은 위 숫자 어디에도 들어가지 않는다)
  *   }
  */
 function computeUsageAggregation(query) {
@@ -189,12 +217,17 @@ function computeUsageAggregation(query) {
 
         const snapshot = usageQueue.getStatsSnapshot();   // { date: { deviceId: { feature: count } } }
         const affMap = buildAffiliationMap();             // { deviceId: 소속 }
+        // [2026-12-14] 관리자 폰은 통계에서 뺀다 — 시험하느라 누른 것이 사용자 사용량에 섞였다.
+        //   어느 폰이 관리자 폰인지는 /api/visit 머리글(X-Client-Admin)로 안다(services/device_activity.js).
+        const adminSet = deviceActivity.adminDeviceSet();
+        const excludedAdmin = {};                         // 조회 범위 안에서 실제로 빠진 관리자 폰
 
         // ── 집계 누적기 ──
         const trendMap = {};          // bucket -> total (선택 소속 기준)
         const trendByFeatureMap = {}; // feature -> { bucket -> total } (선택 소속 기준, 기능별 추이용)
         const byAffiliation = {};     // 소속 -> total (선택 날짜범위 적용, 소속 필터는 미적용)
         const byFeature = {};         // feature -> total (선택 소속 기준)
+        const byNav = {};             // 「화면 이동」 키 -> total (선택 소속 기준 · 위 합계들과 따로)
         let totalEvents = 0;          // 선택 소속 기준 총 건수
         const deviceSet = {};         // 등장 deviceId 집합 (날짜필터 적용)
 
@@ -211,9 +244,15 @@ function computeUsageAggregation(query) {
             const bucket = bucketOf(dateStr);
 
             Object.keys(byDevice).forEach(deviceId => {
+                if (adminSet.has(deviceId)) { excludedAdmin[deviceId] = true; return; }
                 const aff = normalizeAffiliation(affMap[deviceId]);
-                deviceSet[deviceId] = aff;
-                const features = byDevice[deviceId] || {};
+                const all = byDevice[deviceId] || {};
+                // 「화면 이동」 키는 따로 모으고(byNav), 아래 합계에는 넣지 않는다.
+                const features = {};
+                const navOfDevice = {};
+                Object.keys(all).forEach(fk => { (fk.indexOf(NAV_PREFIX) === 0 ? navOfDevice : features)[fk] = all[fk]; });
+                // 기기 수도 종전 뜻 그대로 — 탭만 누른 폰은 세지 않는다.
+                if (Object.keys(features).length || !Object.keys(navOfDevice).length) deviceSet[deviceId] = aff;
 
                 let deviceTotal = 0;
                 Object.keys(features).forEach(fk => {
@@ -226,6 +265,7 @@ function computeUsageAggregation(query) {
                 // 선택 소속 필터(복수): 추이/기능별/총건수는 필터 적용
                 if (affSet && !affSet.has(aff)) return;
 
+                Object.keys(navOfDevice).forEach(fk => { byNav[fk] = (byNav[fk] || 0) + (navOfDevice[fk] || 0); });
                 trendMap[bucket] = (trendMap[bucket] || 0) + deviceTotal;
                 totalEvents += deviceTotal;
                 Object.keys(features).forEach(fk => {
@@ -285,15 +325,18 @@ function computeUsageAggregation(query) {
             byAffiliation,
             affiliationDistribution,
             byFeature,
+            byNav,
             totalEvents,
             topFeature,
             deviceCount: Object.keys(deviceSet).length,
             assignedDeviceCount,
-            unassignedDeviceCount
+            unassignedDeviceCount,
+            excludedAdminDevices: Object.keys(excludedAdmin).length   // 통계에서 뺀 관리자 폰 수(2026-12-14)
         };
 }
 
-router.get('/api/stats/usage', (req, res) => {
+// ★2026-12-14 관리자 열쇠가 있어야 한다 — 통계를 누구나 읽을 수 있었다. 화면의 fetch 래퍼(admin.js)가 열쇠를 붙인다.
+router.get('/api/stats/usage', requireAdmin, (req, res) => {
     try {
         res.json(computeUsageAggregation(req.query));
     } catch (e) {
@@ -307,7 +350,7 @@ router.get('/api/stats/usage', (req, res) => {
 //   buildAffiliationMap() = 기기별 최신 소속 응답 → 소속별 인원수로 집계.
 //   설문 미응답 기기는 포함되지 않음(응답자 기준 분포).
 // ============================================================================
-router.get('/api/stats/affiliations', (req, res) => {
+router.get('/api/stats/affiliations', requireAdmin, (req, res) => {
     try {
         const affMap = buildAffiliationMap();   // { deviceId: 소속 }
         const counts = {};
@@ -337,9 +380,9 @@ router.get('/api/stats/affiliations', (req, res) => {
 //   설문 CSV(/api/surveys/:id/csv)와 동일하게 실제 서버 URL + Content-Disposition
 //   + BOM 으로 내려준다. (기능명은 한글 라벨로 표기)
 // ============================================================================
-// 기능 키 → 한글 이름표. 관리자 화면(admin_collect.js)과 같은 파일을 쓴다(2026-09-10 한 장으로 통합).
-const USAGE_CSV_LABELS = require('../../client/js/shared/utils/usage_keys.js');
-router.get('/api/stats/usage/csv', (req, res) => {
+// ★2026-12-14 관리자 열쇠 또는 내려받기 표(?ticket= — POST /api/admin/download-ticket)가 있어야 한다.
+//   브라우저로 여는 주소라 머리글을 못 붙여서 표를 쓴다(services/admin_auth.js requireAdminTokenOrTicket).
+router.get('/api/stats/usage/csv', requireAdminOrTicket, (req, res) => {
     try {
         const d = computeUsageAggregation(req.query);
         const periodLabel = d.period === 'monthly' ? '월별' : (d.period === 'yearly' ? '연별' : '일별');
@@ -395,13 +438,15 @@ router.get('/api/stats/usage/csv', (req, res) => {
 //   브라우저가 파일을 받게 한다(CSV 와 동일 원리).
 //   - 전역 express.json(5mb) 을 우회하려고 text/plain 으로 받는다(라우트 전용 30mb).
 //   - 토큰 보관은 메모리 Map + 5분 TTL, 1회 다운로드 후 즉시 삭제.
+//   - [2026-12-14] 맡기기(POST)는 관리자 열쇠가 있어야 한다 — 누구나 30MB 를 서버 메모리에 올릴 수 있었다.
+//     받기(GET)는 방금 받은 한 번짜리 토큰이 열쇠라 그대로 둔다.
 // ============================================================================
 const _usageImgStore = new Map(); // token -> { buf, name, exp }
 function _gcUsageImg() {
     const now = Date.now();
     for (const [k, v] of _usageImgStore) { if (v.exp < now) _usageImgStore.delete(k); }
 }
-router.post('/api/stats/usage/image', express.text({ type: '*/*', limit: '30mb' }), (req, res) => {
+router.post('/api/stats/usage/image', requireAdmin, express.text({ type: '*/*', limit: '30mb' }), (req, res) => {
     try {
         const png = typeof req.body === 'string' ? req.body : '';
         const name = (req.query.name || ('seagnal_' + Date.now() + '.png')).toString();

@@ -178,7 +178,13 @@ window.fetch = function adminAwareFetch(input, init) {
     //   경로가 정확히 /api/surveys 이거나 그 아래일 때만(예: /api/surveysx · /api/other?next=/api/surveys · 남의 서버에는 안 붙음).
     //   [연계] admin/admin_survey.js(설문 관리 탭 전부 · CSV 받기) · engagement/survey_user.js(사용자 팝업)
     const isSurveyApi = sameOrigin && /(?:^|\/)api\/surveys(?:\/|$)/.test(url.split(/[?#]/)[0]);
-    const isAdminApi = url.indexOf('/api/admin/') !== -1 || url.indexOf('/api/surveys/backup/') !== -1 || isPushAdminApi || isContentWriteApi || isReportAdminApi || isCommentApi || isSurveyApi;
+    // ★2026-12-14 통계 조회 주소도 관리자 열쇠를 받게 됐다 — 방문자·기능 사용·직군(routes/stats.js · usage.js /api/stats/…),
+    //   푸시 누적·구독자 통계·구독자 추이·구독 사건(routes/push.js /api/push-counter · /api/push-subscriber-stats · /api/subscriber-history · /api/subscriber-events).
+    //   누구나 읽을 수 있던 것을 막았다. 부르는 곳은 전부 관리자 화면이다(admin.js · admin_collect.js · push/alert_push.js).
+    //   경로가 정확히 그 이름이거나 그 아래일 때만(예: /api/statsx · /api/other?next=/api/stats · 남의 서버에는 안 붙음).
+    //   사용자가 쓰는 /api/visit · /api/usage 는 이 줄에 걸리지 않는다(열쇠를 보지 않는 길이다).
+    const isStatsAdminApi = sameOrigin && /(?:^|\/)api\/(?:stats|push-counter|push-subscriber-stats|subscriber-history|subscriber-events)(?:\/|$)/.test(url.split(/[?#]/)[0]);
+    const isAdminApi = url.indexOf('/api/admin/') !== -1 || url.indexOf('/api/surveys/backup/') !== -1 || isPushAdminApi || isContentWriteApi || isReportAdminApi || isCommentApi || isSurveyApi || isStatsAdminApi;
     const isExempt = isAdminApi && (
         url.indexOf('/api/admin/login') !== -1 ||
         url.indexOf('/api/admin/maintenance-bypass-verify') !== -1

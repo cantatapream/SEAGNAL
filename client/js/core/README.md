@@ -67,3 +67,7 @@ index.html 의 script 태그 순서를 따름 — 변경 금지 (번들러 없�
 - 지도 층 자체의 무게(별개): 크롬 390×844·dpr3·CPU 4배 느리게에서 `warn_zones.geojson` 44구역을 끌 때 한 장면 평균 — 층 없음 16.9ms · 단색 채움 27.6ms · 빗금 채움 36.6ms · `VectorImage` 로 바꿔도 40.7ms.
   이 수치는 화면 카드 없이 CPU 로만 그린 값이라 아이폰과 같지 않다. 아이폰에서 층이 실제로 얼마나 무거운지는 재지 못했다(⚠검사 없다).
 - 검사: `test_back_trap_after_splash.js` 「홈 화면 앱:」 12건(깊이 = 팝업 수 · 닫힘 때 물림 · 겹친 팝업 · 새로 고침 · 첫 화면). 밀기·화면 사진 자체는 아이폰에서만 확인할 수 있다.
+## 방문 기록에 폰 정보를 붙인다 (2026-12-14)
+- `app_init.js updateVisitorStats()` 가 `/api/visit` 요청에 머리글(기기 번호·폰 종류·앱 버전·관리자 폰 여부)을 붙인다 — `shared/utils/utils.js seagnalClientHeaders()` 가 만든다.
+- 서버(`routes/stats.js` → `services/device_activity.js`)가 「그 폰이 마지막으로 온 날」과 시간대를 적는다. 구독 현황의 「최근 30일 사용자」·「휴면」과 시간대 통계의 바탕이다.
+- 방문자 숫자(오늘·전체)를 세는 방식은 그대로다. 설계: `local_server/services/stats_upgrade.design.md`.

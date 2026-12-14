@@ -291,7 +291,11 @@ async function performBackup({ bucket = getBucket(), dataDir = DATA_DIR, push = 
         'surveys.json',
         'subscriptions.json',     // [추가] 푸시 구독자(토큰) — 핵심 자산. 기존 미백업이라 손상 시 복구불가였음.
         'subscriber_stats.json',  // [추가] 구독자 수 추이(일별 집계) — 통계 보존.
-        'subscriber_events.json'  // [추가] 구독/해지/만료 일별 카운트 — 통계 보존.
+        'subscriber_events.json', // [추가] 구독/해지/만료 일별 카운트 — 통계 보존.
+        'custom_push_history.json', // [추가 2026-12-14] 푸시 발송 기록 — 「특보 뒤 접속」 통계의 기준 시각. 백업이 없어 볼륨이 상하면 되살릴 수 없었다.
+        'push_counter.json',      // [추가 2026-12-14] 누적 발송 횟수·건수(services/push_counter.js)
+        'device_seen.json',       // [추가 2026-12-14] 기기별 마지막 접속일·폰 종류·앱 버전(services/device_activity.js)
+        'usage_hours.json'        // [추가 2026-12-14] 시간대별 사용 기록(services/device_activity.js)
     ];
 
     let promo = { status: 'skip' };
