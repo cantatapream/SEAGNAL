@@ -26,3 +26,15 @@ index.html 의 script 태그 순서를 따름 — 변경 금지 (번들러 없�
 - 그래서 첫 화면이 DOM 에서 떼어진 뒤(`notice/board/promo.js` `hideSplash`)에 쌓는다. 검사: `local_server/scripts/test_back_trap_after_splash.js`.
 - ⚠남은 한계(기기에서 확인하지 못함): 고친 뒤에도 밀 때 잠깐 보이는 사진은 「함정을 쌓던 때의 앱 화면」이라, 지금 화면과 다를 수 있다.
 
+## 아이폰 홈 화면 앱 — 밀 때 보이는 화면 사진을 새로 찍는다 (2026-12-14)
+- 사용자 2026-12-14 「아직 뒤로 스와이프 문제는 고쳐지지않은것같은데?」(영상) — 팝업을 밀어 닫거나 탭에서 밀 때, 직전 화면이 아니라 다른 탭·예전 화면이 잠깐 보였다. 위 「남은 한계」가 실제로 드러난 것이다.
+- 원인(WebKit 원본으로 확인, 기기 재확인 전): 아이폰은 밀 때 '돌아갈 기록'의 화면 사진을 깐다(`ViewGestureControllerIOS.mm` `beginSwipeGesture` → `targetItem->snapshot()`).
+  그 사진은 **그 기록 위에 새 기록을 쌓는 순간** 찍힌다(`WebBackForwardList::addItem` → `recordAutomaticNavigationSnapshot`).
+  함정은 뒤로 간 뒤 첫 누름 때 한 번만 쌓였으므로(`pushOnTap`), 사진이 그때 화면에 멈춰 있었다.
+- 고친 것(`backbutton.js` `initHistoryTrapBackButton`, `navigator.standalone === true` 일 때만): 함정을 한 칸 더 쌓아 아래 칸의 사진을 바꾼다.
+  ① 팝업이 열리는 순간(`PopupStack.push`, 그려지기 전) → 밀면 팝업 직전 화면 ② 팝업이 없을 때 누름·스크롤·뒤로가기가 잦아든 0.5초 뒤 → 밀면 지금 화면.
+  팝업이 열려 있는 동안에는 ②를 하지 않는다. 1초에 한 번을 넘지 않는다. 첫 화면 중에는 쌓지 않는다.
+- 기록이 계속 는다(브라우저가 100칸으로 자른다) — 홈 화면 앱은 뒤로 나갈 곳이 없어 해가 없다. 사파리 탭·다른 브라우저에서는 뒤로가기 횟수가 늘므로 켜지 않는다.
+- 검사: `test_back_trap_after_splash.js` 의 「홈 화면 앱:」 7건 — **언제 쌓는가만** 본다. 사진이 실제로 맞게 보이는지는 아이폰에서만 확인할 수 있다(⚠검사 없다).
+- ⚠`PopupStack` 에 등록하지 않는 겹침 화면은 ①을 못 받는다 — 그런 화면을 밀면 그 화면이 찍힌 사진이 보일 수 있다.
+

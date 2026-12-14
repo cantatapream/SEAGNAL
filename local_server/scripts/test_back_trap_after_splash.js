@@ -95,6 +95,66 @@ async function check(name, fn) { try { await fn(); console.log('✅', name); pas
             r = await pg.evaluate(() => window.__c);
             assert.ok(r === 2 && pg.url() === base + '/without' && (await trap()).trap, 'c=' + r);
         });
+        // ── 아이폰 홈 화면 앱(navigator.standalone) — 밀 때 보일 화면 사진을 새로 찍으려 함정을 더 쌓는다(2026-12-14) ──
+        // 사용자 2026-12-14 「아직 뒤로 스와이프 문제는 고쳐지지않은것같은데?」. 사진 자체는 아이폰만 찍으므로 여기서는 「언제 쌓는가」만 본다.
+        const ctxS = await browser.newContext();
+        await ctxS.addInitScript(() => { Object.defineProperty(Navigator.prototype, 'standalone', { configurable: true, get() { return true; } }); });
+        const ps = await ctxS.newPage();
+        const lenS = () => ps.evaluate(() => history.length);
+        const settle = async () => { await ps.goto(base + '/without'); await ps.waitForTimeout(200); await ps.mouse.click(5, 5); await ps.waitForTimeout(1700); };
+        await check('홈 화면 앱: 팝업이 열리는 순간 바로 한 칸 쌓는다(팝업 직전 화면이 사진이 되게) — 같은 팝업을 또 등록하면 안 쌓는다', async () => {
+            await settle();
+            const a = await lenS();
+            const b = await ps.evaluate(() => { window.__c = 0; window.PopupStack.push('s1', () => { window.__c++; }); return history.length; });
+            const c = await ps.evaluate(() => { window.PopupStack.push('s1', () => {}); return history.length; });
+            assert.ok(b === a + 1 && c === b, JSON.stringify({ a, b, c }));
+        });
+        await check('홈 화면 앱: 팝업이 열려 있는 동안에는 눌러도·스크롤해도 더 쌓지 않는다(사진에 팝업이 찍히지 않게)', async () => {
+            const a = await lenS();
+            await ps.mouse.click(5, 5); await ps.evaluate(() => window.dispatchEvent(new Event('scroll'))); await ps.waitForTimeout(1700);
+            assert.strictEqual(await lenS(), a);
+        });
+        await check('홈 화면 앱: 뒤로 → 팝업이 닫히고 쪽에 남는다 → 잦아든 뒤 한 칸 쌓는다(닫힌 뒤 화면이 사진이 되게)', async () => {
+            await ps.evaluate(() => history.back()); await ps.waitForTimeout(300);
+            const a = await ps.evaluate(() => ({ c: window.__c, len: history.length, trap: !!(history.state && history.state.seagnalTrap) }));
+            assert.ok(a.c === 1 && a.trap && ps.url() === base + '/without', JSON.stringify(a));
+            await ps.waitForTimeout(1700);
+            const b = await ps.evaluate(() => ({ len: history.length, trap: !!(history.state && history.state.seagnalTrap) }));
+            assert.ok(b.trap, JSON.stringify(b));
+            await ps.evaluate(() => { window.PopupStack.push('s2', () => { window.__c++; }); });
+            await ps.evaluate(() => history.back()); await ps.waitForTimeout(300);
+            assert.ok(await ps.evaluate(() => window.__c) === 2 && ps.url() === base + '/without', '둘째 팝업이 안 닫혔거나 쪽을 떠남');
+        });
+        await check('홈 화면 앱: 팝업 없이 여러 번 눌러도 1초에 한 칸을 넘지 않고, 잦아든 뒤 한 칸 쌓는다', async () => {
+            await settle();
+            const a = await lenS();
+            for (let i = 0; i < 6; i++) { await ps.mouse.click(5, 5); await ps.waitForTimeout(60); }
+            const b = await lenS();
+            await ps.waitForTimeout(1700);
+            const c = await lenS();
+            assert.ok(b === a && c === a + 1, JSON.stringify({ a, b, c }));
+        });
+        await check('홈 화면 앱: 스크롤이 멈춘 뒤에도 한 칸 쌓는다', async () => {
+            const a = await lenS();
+            await ps.evaluate(() => document.dispatchEvent(new Event('scroll'))); await ps.waitForTimeout(1700);
+            assert.strictEqual(await lenS(), a + 1);
+        });
+        await check('홈 화면 앱: 첫 화면이 떠 있는 동안에는 팝업이 열려도·눌러도 쌓지 않는다', async () => {
+            await ps.goto(base + '/with'); await ps.waitForTimeout(200);
+            const a = await lenS();
+            await ps.evaluate(() => window.PopupStack.push('s3', () => {})); await ps.evaluate(() => window.PopupStack.remove('s3'));
+            await ps.mouse.click(5, 5); await ps.waitForTimeout(1700);
+            assert.strictEqual(await lenS(), a);
+        });
+        await check('홈 화면 앱이 아니면(사파리 탭·다른 브라우저) 팝업·스크롤로 쌓지 않는다 — 뒤로가기 횟수가 늘지 않게', async () => {
+            await pg.goto(base + '/without'); await pg.waitForTimeout(200);
+            await pg.mouse.click(5, 5); await pg.waitForTimeout(100);
+            const a = (await trap()).len;
+            await pg.evaluate(() => { window.PopupStack.push('n1', () => {}); document.dispatchEvent(new Event('scroll')); window.PopupStack.remove('n1'); });
+            await pg.mouse.click(5, 5); await pg.waitForTimeout(1700);
+            assert.strictEqual((await trap()).len, a);
+        });
+        await ctxS.close();
         await check('기록은 최근 60줄만 남는다', async () => {
             const n = await pg.evaluate(() => { for (let i = 0; i < 80; i++) window.PopupStack.push('x' + i, () => {}); window.PopupStack.list().forEach((id) => window.PopupStack.remove(id)); return JSON.parse(localStorage.getItem('seagnal_back_log')).length; });
             assert.ok(n <= 60, String(n));
