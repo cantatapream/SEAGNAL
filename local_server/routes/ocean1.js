@@ -30,6 +30,8 @@ const router = express.Router();
 const fs = require('fs');
 const path = require('path');
 const readline = require('readline');
+const zlib = require('zlib');     // 육지 마스크 본문을 한 번만 눌러 둔다 (/api/ocean/land-mask)
+const crypto = require('crypto'); // 육지 마스크 ETag
 const { DATA_DIR } = require('../config/server_config');
 
 // ============================================================================
@@ -587,12 +589,20 @@ router.get('/api/ocean/khoa-stream-day', (req, res) => {
 
 const _LAND_MASK_PATH = path.join(__dirname, '..', '..', 'client', 'land_mask_korea.json'); // STEP 7
 let _landMaskData = null; // 서버 기동 후 최초 1회 파일 읽기 후 메모리 유지
+// 보낼 본문을 한 번만 만들어 둔다: { raw: JSON 글자 Buffer, gz: 그것을 gzip 으로 누른 Buffer, etag }
+// (2026-12-14 장애) 종전에는 요청마다 5.8MB 를 JSON 글자로 바꾸고(약 0.06초 — 그동안 서버가 멈춘다)
+//   다시 gzip 으로 눌렀다(약 0.3초). 특보 푸시 뒤 수백 명이 한꺼번에 앱을 열자 이 일이 겹쳐 서버 전체가 느려졌다.
+let _landMaskBody = null;
 
 /**
  * [GET /api/ocean/land-mask]
  * 한반도 육지 마스크 GeoJSON 반환 — 파티클이 육지에 표시되지 않도록
  * ocean_overlay.js 의 sampleAt 이 격자 점이 육지 안인지 검사할 때 사용.
  * 캐시: _landMaskData 메모리 캐시 (서버 시작 시 1회 로드).
+ *       _landMaskBody — 보낼 본문(원본·gzip)도 첫 요청 때 한 번만 만들어 그대로 내보낸다.
+ * 예시: 브라우저가 gzip 을 받는다고 하면 미리 눌러 둔 1.9MB 를 그대로 보내고, ETag 가 같으면 304(본문 없음).
+ * [연계] 호출처 ocean_overlay.js · risk_map_layer.js · accident_info.js — 응답 모양({success, rings})은 그대로다.
+ *        Content-Encoding 을 여기서 달아 두므로 server_config.js 의 compression() 은 다시 누르지 않는다.
  */
 router.get('/api/ocean/land-mask', (req, res) => {
     try {
@@ -603,8 +613,23 @@ router.get('/api/ocean/land-mask', (req, res) => {
             _landMaskData = JSON.parse(fs.readFileSync(_LAND_MASK_PATH, 'utf8'));
             console.log('[LandMask] 파일 로드 완료, rings:', _landMaskData.rings.length);
         }
+        if (!_landMaskBody) {
+            const raw = Buffer.from(JSON.stringify({ success: true, rings: _landMaskData.rings }));
+            _landMaskBody = {
+                raw,
+                gz: zlib.gzipSync(raw),
+                etag: '"lm-' + crypto.createHash('sha1').update(raw).digest('hex').slice(0, 16) + '"',
+            };
+        }
         res.set('Cache-Control', 'public, max-age=86400');
-        res.json({ success: true, rings: _landMaskData.rings });
+        res.set('Content-Type', 'application/json; charset=utf-8');
+        res.set('Vary', 'Accept-Encoding');
+        res.set('ETag', _landMaskBody.etag);
+        if (req.acceptsEncodings('gzip')) {
+            res.set('Content-Encoding', 'gzip');
+            return res.send(_landMaskBody.gz);
+        }
+        res.send(_landMaskBody.raw);
     } catch (e) {
         console.error('[LandMask] error:', e.message);
         res.status(500).json({ success: false, error: e.message });
