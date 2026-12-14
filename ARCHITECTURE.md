@@ -2,7 +2,7 @@
 
 > 이 문서 하나로 앱의 전체 구조·중점 원칙·각 파일의 특징을 파악할 수 있습니다.
 > 자동 생성: `node scripts/refactor/gen_architecture.js > ARCHITECTURE.md` (구조 변경 시 재생성)
-> 마지막 생성 기준: 프론트 JS 148개 · 코드 추가·수정 규칙은 `DEVELOPMENT_GUIDE.md` 참고.
+> 마지막 생성 기준: 프론트 JS 149개 · 코드 추가·수정 규칙은 `DEVELOPMENT_GUIDE.md` 참고.
 
 ---
 
@@ -199,6 +199,7 @@ client/js/
 ├── push/  ← ⚡ 푸시 알림
 │   ├── alert_push.js
 │   ├── push_open.js
+│   ├── push_tap_report.js
 │   ├── web_push_general.js
 │   └── web_push.js
 ├── settings/  ← ⚡ 설정
@@ -537,6 +538,7 @@ client/js/
 |------|------|
 | `alert_push.js` | 해양특보 알림 관리 모달 (발표/발효/해제/격상/직접발송/이력) |
 | `push_open.js` | 푸시 알림을 눌렀을 때 **그 알림에 맞는 화면을 지금 화면 위에서 바로 연다**(페이지를 다시 불러오지 않는다). |
+| `push_tap_report.js` | 푸시 알림을 **눌러서 들어왔다**는 것을 서버에 알린다(통계용 — 화면은 아무것도 바뀌지 않는다). |
 | `web_push.js` | 관리자 센터 「직접 발송」 탭의 「일반 사용자 웹 구독 받기」 스위치를 그린다 — 서버 값을 그대로 보이고, 누르면 확인 뒤  |
 | `web_push_general.js` | 아이폰·아이패드에서 「홈 화면에 추가」한 아이콘으로 연 화면(홈 화면 앱)의 **일반 사용자용** 웹 푸시 구독. |
 
@@ -579,7 +581,7 @@ client/js/
 ## 5. 서버 구조 (요약)
 
 - `local_server/routes/` (45) — Express API 라우트
-- `local_server/services/` (143) — 서버 서비스(캐시·푸시·수집 등)
+- `local_server/services/` (144) — 서버 서비스(캐시·푸시·수집 등)
 - `local_server/scheduler.js` — 크롤러·수집 스케줄러
 - `local_server/data/` — 런타임 데이터 (Fly 볼륨 /app/local_server/data — 경로 변경 금지)
 - 예외: `services/typhoon_radius.js`·`typhoon_message.js` 는 서버·클라 공용 —

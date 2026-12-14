@@ -142,6 +142,12 @@ const FILES = {
     // 시간대별 기록 — 날짜×기기×시(몇 시에 앱을 썼나) · 날짜×시×기능(어떤 기능을 몇 시에 썼나) (2026-12-14)
     // [연계] services/device_activity.js
     USAGE_HOURS: path.join(DATA_DIR, 'usage_hours.json'),
+    // 푸시 발송 장부 — 발송 한 번마다 한 줄(언제·무슨 종류·받은 기기 수). 발송 이력(500건 한도)과 달리 지우지 않는다(2026-12-14)
+    // [연계] services/push_open_log.js ← routes/push.js(보내기 직전·직후)
+    PUSH_SEND_LOG: path.join(DATA_DIR, 'push_send_log.json'),
+    // 푸시 누름 기록 — 달마다 한 파일: 이 앞머리 + 'YYYY-MM.json' (2026-12-14)
+    // [연계] services/push_open_log.js opensFile() ← routes/usage.js(POST /api/push-open) · cloud_backup.js(같은 앞머리로 찾아 백업)
+    PUSH_OPENS_PREFIX: path.join(DATA_DIR, 'push_opens_'),
     COLLECT_FAILURES: path.join(DATA_DIR, 'collect_failures.json'),
     SUBSCRIPTIONS: path.join(DATA_DIR, 'subscriptions.json'),
     // 웹 푸시 일반 공개 스위치 {open:boolean} — services/web_subscribe_gate.js (기본 꺼짐)

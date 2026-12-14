@@ -13,6 +13,7 @@
     "zone_split.js",
     "zoneOverlayConfig.js",
     "gridCalibrationData.js",
+    "push_tap_report.js",
     "fix_popup_logic.js",
     "auto_refresh.js",
     "buoyLocations.js",

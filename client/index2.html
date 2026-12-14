@@ -5714,12 +5714,13 @@
 
     <script src="zoneOverlayConfig.js?v=ZoneOpen_20261205"></script>
     <script src="gridCalibrationData.js"></script>
+    <script src="js/push/push_tap_report.js?v=PushTap_20261214"></script><!-- 푸시 알림을 눌러 들어온 것을 서버에 알린다(통계용) — fix_popup_logic.js 가 알림 주소를 지우기 전에 읽어야 한다 -->
     <script src="fix_popup_logic.js?v=EscPush4_20261206"></script>
     <script src="auto_refresh.js?v=TimeFormatUpdate_20260204"></script>
     <script src="buoyLocations.js"></script>
     <script src="seaZoneCoordinates.js"></script>
     <script src="seaZones.js?v=Icon_20261209"></script>
-    <script type="module" src="capacitor-plugins.js?v=UpdDiag_20261214"></script>
+    <script type="module" src="capacitor-plugins.js?v=PushTap_20261214"></script>
     <link rel="stylesheet" href="kma_widget.css">
     <link rel="stylesheet" href="css/ai_chat.css"><!-- AI 챗봇 탭 스타일 -->
     <link rel="stylesheet" href="css/ios_ui.css?v=IosUi_20261212"><!-- 아이폰·아이패드로 접속했을 때만 걸리는 스타일(html.sg-ios) -->
@@ -5874,7 +5875,7 @@
     <!-- 웹 푸시 관리자 시험(설정 창 카드 + 직접 발송 탭의 시험 기기 목록) — admin.js 다음 · alert_push.js 이전 -->
     <script src="js/push/web_push.js?v=NoCard_20261214"></script>
     <script src="js/push/web_push_general.js?v=WebSub2_20261213"></script>
-    <script src="js/push/push_open.js?v=PushOpenRv_20261214"></script><!-- 푸시 알림을 누르면 그 화면을 다시 불러오기 없이 연다(아이폰 sw.js·안드로이드 앱 공용) -->
+    <script src="js/push/push_open.js?v=PushTap_20261214"></script><!-- 푸시 알림을 누르면 그 화면을 다시 불러오기 없이 연다(아이폰 sw.js·안드로이드 앱 공용) -->
     <script src="js/push/alert_push.js?v=PushPlat_20261214b"></script>
     <script src="js/shared/ui/ui_modal.js"></script>
     <!-- 내 위치(GPS) 버튼 진행 토스트 — 「위치정보를 확인하고 있어요」 스피너 → 초록 체크 → fade out (2026-11-18)

@@ -251,6 +251,9 @@ const initPushNotifications = async () => {
     await PushNotifications.addListener('pushNotificationActionPerformed', (notification) => {
         const data = notification.notification.data;
         if (data && data.url) {
+            // [누름 기록 2026-12-14] 알림 주소에 실린 발송 번호(sid)를 서버에 알린다(통계용 — js/push/push_tap_report.js. 번호가 없으면 아무것도 안 한다).
+            //   여기서 직접 부르는 까닭: 1.3.0 이하 앱은 아래에서 push_open.js 를 거치지 않는다(legacyPushTap). 새 판은 open() 도 부르지만 같은 번호는 한 번만 나간다.
+            if (window.SeagnalPushTap && typeof window.SeagnalPushTap.report === 'function') window.SeagnalPushTap.report(data.url);
             // [2026-12-13] 화면 열기는 js/push/push_open.js 한 곳이 한다 — 다시 불러오지 않고 지금 화면 위에서
             //   특보 팝업·격상 카드·관리자와 대화·AI 챗봇 답변·태풍 화면·특보 탭·관리자 센터를 연다(모르는 주소면 그 주소로 이동).
             //   사용자 「앱이 켜져 있는 상태에서 그 푸시 알림을 눌렀을 때 앱이 재시작되는 게 아니라 그 화면으로 바로 넘어가지게」.

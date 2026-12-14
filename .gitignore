@@ -132,6 +132,10 @@ local_server/data/subscriber_stats.json
 # 기기별 접속 기록·시간대 기록 (2026-12-14 · services/device_activity.js — 런타임 누적)
 local_server/data/device_seen.json
 local_server/data/usage_hours.json
+local_server/data/push_send_log.json
+local_server/data/push_opens_*.json
+local_server/data/push_send_log.json.*
+local_server/data/push_opens_*.json.*
 
 # 5순위: 정적 자원 사전 압축 산출물 (build-gzip.js 가 prestart 에서 생성)
 # 원본에서 항상 재생성 가능하므로 추적 제외. uploads/ 디렉토리는 동적 업로드

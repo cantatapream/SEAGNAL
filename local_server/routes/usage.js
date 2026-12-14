@@ -6,6 +6,7 @@
  *
  * [설명]
  *   - POST /api/usage         → 클라이언트가 기능 사용을 보고(단건/다건). 즉시 200. (기능 키·기기 번호 검사 2026-12-14)
+ *   - POST /api/push-open     → 푸시 알림을 누른 화면이 발송 번호(sid)를 보고. 즉시 200. (2026-12-14)
  *   - GET  /api/stats/usage   → 관리자 대시보드용 집계 조회 (일/월/연 + 소속별). 관리자 열쇠 필요 · 관리자 폰 제외(2026-12-14)
  *   - GET  /api/stats/affiliations · /api/stats/usage/csv · POST /api/stats/usage/image → 관리자 열쇠(또는 CSV 는 내려받기 표)
  *
@@ -18,6 +19,7 @@
  * [연계 파일]
  *   - services/usage_queue.js  → 메모리 큐 + 5초 비동기 flush
  *   - services/device_activity.js → 기기 번호 검사 · 「그 폰이 언제 왔나」·시간대 기록 · 관리자 폰 목록 (2026-12-14)
+ *   - services/push_open_log.js → 푸시 누름 기록(발송 번호별 「어느 폰이 몇 초 뒤에 눌렀나」) (2026-12-14)
  *   - services/admin_auth.js   → 조회 주소의 관리자 열쇠·내려받기 표 확인 (2026-12-14)
  *   - config/server_config.js  → DATA_DIR
  *   - server.js                → app.use(require('./routes/usage'))
@@ -34,6 +36,7 @@ const path = require('path');
 const { DATA_DIR } = require('../config/server_config');
 const usageQueue = require('../services/usage_queue');
 const deviceActivity = require('../services/device_activity');
+const pushOpenLog = require('../services/push_open_log');
 // 기능 키 → 한글 이름표. 관리자 화면(admin_collect.js)과 같은 파일을 쓴다(2026-09-10 한 장으로 통합).
 // [2026-12-14] 수집 창구(POST /api/usage)가 받는 기능 키의 목록으로도 쓴다 — 이름표에 없는 키는 UNKNOWN_FEATURE 로 센다.
 const USAGE_CSV_LABELS = require('../../client/js/shared/utils/usage_keys.js');
@@ -174,6 +177,39 @@ router.post('/api/usage', (req, res) => {
     } catch (e) {
         // fire-and-forget 클라이언트와 짝을 맞추되, 서버 로그만 남김.
         console.error('[usage] 수집 실패:', e && e.message);
+        res.json({ ok: false });
+    }
+});
+
+// ============================================================================
+// POST /api/push-open  — 푸시 알림 누름 수집 (2026-12-14)
+// ============================================================================
+/**
+ * 푸시 알림을 눌러 들어온 화면이 그 알림의 발송 번호를 알린다.
+ * 본문: { sid: '1765678901234' }   머리글: X-Device-Id · X-Client-Kind · X-App-Version · X-Client-Admin (/api/visit 과 같다 — 기기 번호를 주소에 싣지 않는다)
+ *   - 장부에 없는 발송 번호면 아무것도 적지 않는다 — 접속 기록도 안 남긴다(지어낸 번호로 device_activity 의 하루 새 기기 번호 한도를 닳게 하는 길을 막는다 · 독립 검토 2026-12-14).
+ *   - 아는 번호면, 누른 것도 「그 폰이 왔다」이므로 device_activity.touch 로 마지막 온 날·시간대 칸을 적는다.
+ *   - 기기 번호가 꼴에 안 맞거나 없으면(저장소를 못 쓰는 폰) 번호 없는 누름으로 센다.
+ *   - 보낸 기기 수를 넘는 누름은 서비스가 버린다(services/push_open_log.js recordOpen).
+ *   - 화면은 답을 기다리지 않는다(fire-and-forget). 그래서 잘못된 본문이어도 늘 200 으로 답하고, 결과만 r 칸에 적는다.
+ * [연계] ← client/js/push/push_tap_report.js report() · 번호를 싣는 곳: routes/push.js(/api/push-custom · /api/push-typhoon)
+ */
+router.post('/api/push-open', (req, res) => {
+    try {
+        const sid = String((req.body && req.body.sid) || '');
+        if (!pushOpenLog.SID_RE.test(sid)) return res.json({ ok: false, r: 'bad' });
+        if (!pushOpenLog.knows(sid)) return res.json({ ok: false, r: 'unknown' });
+        const kstDate = new Date(Date.now() + (9 * 60 * 60 * 1000));
+        const deviceId = req.get('X-Device-Id');
+        const adminFlag = req.get('X-Client-Admin');
+        const known = deviceActivity.touch({
+            deviceId, kind: req.get('X-Client-Kind'), ver: req.get('X-App-Version'),
+            isAdmin: adminFlag === '1' ? true : (adminFlag === '0' ? false : undefined), kstDate
+        });
+        const r = pushOpenLog.recordOpen({ sid, deviceId: known ? deviceId : '' });
+        res.json({ ok: r === 'ok' || r === 'dup', r });
+    } catch (e) {
+        console.error('[push-open] 수집 실패:', e && e.message);
         res.json({ ok: false });
     }
 });
