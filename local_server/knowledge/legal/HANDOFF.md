@@ -1554,6 +1554,14 @@ reach_eval 20→**18** · xref 0. **기준선은 하나도 건드리지 않았�
 ## 작업 로그 (append-only · 최신이 위)
 > 형식: `### [YYYY-MM-DD HH:MM KST] 🟢착수 / ✅완료 — 제목` + 무엇을·어떻게·진행률·다음.
 
+### [2026-12-14 14:29 KST] ✅완료 — 아이폰 핀 잔상·버벅임 — 핀을 지도 그림 안에 그리기 + 밀어서 뒤로가기 되살리기
+① client/js/ocean-map/map/ocean_map.js: 누른 자리 핀을 ol.Overlay(.ocean-click-pin, filter: drop-shadow)에서 빈 레이어의 postrender 에 얹어 지도 그림(canvas) 안에 직접 그리는 방식으로(_makeClickPinImage·_drawClickPin). index2.html 의 .ocean-click-pin 모양 삭제, 캐시 번호 ocean_map.js?v=PinCanvas_20261214. ② client/js/core/backbutton.js: 아이폰 홈 화면 앱을 PR #1776 방식(팝업이 열린 동안만 기록 한 칸 — initPopupSyncedBack)으로 되돌림. PR #1779(기록을 아예 안 만든다, 12:43 KST 머지·12:52 운영 반영·main 전체 검사 13:15 통과)는 사용자 보고대로 낫지 않았고 밀어서 뒤로가기만 없앴다. #1774 의 PopupStack.push 종료 대기 풀기는 유지. 캐시 번호 backbutton.js?v=PopupSyncBack_20261214g. ③ 새 검사 local_server/scripts/test_ocean_click_pin.js 7건(종전 코드로는 5 FAIL) — verify_all SUITES 등록, _RULES.md 재생성(게이트 63·스위트 237). 확인: 운영 화면에 로컬 ocean_map.js 를 끼워(아이폰 흉내 크로미움 390x844 dpr3) 핀이 누른 자리(120,470)에 높이 26·폭 19px 로 그려지고, 끌면 같이 움직이고, 다른 곳을 누르면 옮겨 가고, 지우면 사라지고, 특보 해역을 누르면 지도 가운데(195,422)에 오는 것 · 화면 요소(.ocean-click-pin)는 0 · 쪽 오류 0. backbutton.js·ocean_map.js 를 읽는 검사 18묶음 510 PASS / 0 FAIL. verify_all 전체는 로컬에서 돌리지 않음(PR 자동 검사). ⚠미확인: 실제 아이폰에서 잔상·버벅임이 사라지는지(이 환경엔 크로미움뿐). 그래도 버벅이면 다음 후보는 ocean_warn_active5.js _omHandleClick 의 view.animate(0.5초 가운데로 움직이기). 머지: 사용자 14:28 KST 「모든 검토중인것이 완료되면 한꺼번에 함께 머지」 — PR 만 올리고 머지하지 않음.
+
+
+### [2026-12-14 14:20 KST] 🟢착수 — 아이폰 핀 잔상·버벅임 — 핀을 지도 그림 안에 그리기 + 밀어서 뒤로가기 되살리기
+사용자 2026-12-14 14:09 KST: PR #1779(아이폰 홈 화면 앱은 뒤로 갈 기록을 안 만든다)로 낫지 않았고 밀어서 뒤로가기만 없어졌다, 핀이 꽂힌 자리에 잔상이 남는다, 아이폰에서만. 할 일: ① ocean_map.js 의 누른 자리 핀을 화면 요소(ol.Overlay + filter: drop-shadow)에서 지도 그림(canvas) 안에 직접 그리는 방식으로 ② backbutton.js 를 #1776 방식(팝업이 열린 동안만 기록)으로 되돌림(#1774 의 종료 대기 풀기는 유지) ③ 새 검사 test_ocean_click_pin 을 verify_all SUITES 에 등록. 가지 claude/project-thread-fgpjlm.
+
+
 ### [2026-12-14 12:34 KST] ✅완료 — 아이폰 홈 화면 앱 — '뒤로 갈 기록'을 아예 만들지 않게(누른 뒤 버벅임)
 사용자 12:01 KST 영상 「처음에는 크게 문제가 없는데 클릭한 이후부터 버벅인과 잔상」 → 「누른 이후에 버벗서리면서 느려지고 스와이프로 끈경우 느려지는데 x를 눌러서 끄면 정상이야. 그 다음 다른 해역 눌렀을때 버벅이기 시작해」 → 「팝업이 문제가 아니라 클릭한 순간 버벅이는거네」. (착수 기록을 먼저 남기지 못해 완료 기록에 함께 적는다.) 확인: ①운영 화면을 아이폰처럼 흉내 낸 크로미움에서 끄는 동안 한 장 그리는 시간이 누르기 전 11.9·9.5ms / 누른 뒤 9.0·9.7ms 로 같다 ②누르면 생기는 것은 핀(요소 3개)·팝업·기록 한 칸뿐 ③팝업을 ✕ 로 닫은 뒤와 뒤로가기로 닫은 뒤의 앱 안 상태(상자·선택 구역·바깥 누름 감시·팝업 목록·요소 수·기록 상태)가 전부 같다 → ✕ 는 정상이고 밀기는 느린 차이는 앱 안이 아니라 아이폰이 스스로 뒤로 간 것(기록·밀기)에서 온다. 아이폰 안에서 왜 느려지는지는 확인 못 함(기기 수단 없음) — 피하는 수정이다. 바꾼 것: backbutton.js init 에서 navigator.standalone 이면 기록 코드를 켜지 않는다(PR #1776 의 initPopupSyncedBack·syncPopupHistory 삭제). 잃는 것: 아이폰 홈 화면 앱에서 가장자리 밀어 팝업 닫기. 검사: test_back_trap_after_splash 23 PASS/0 FAIL(고친 줄을 끄면 6 FAIL), backbutton.js 를 읽는 9묶음 합계 300 PASS/0 FAIL, 운영 화면에 새 파일을 끼워 팝업 열림·✕·다시 열림 동안 기록 길이·상태 그대로. verify_all 전체는 PR 자동 검사에 맡김. 머지 전(사용자 결정 대기). 참고: 앞 기록들의 #1772·#1775·#1776 은 각각 10:01·10:28·11:26 KST 에 머지됐다(그 기록들은 「머지 전」으로 남아 있음).
 
