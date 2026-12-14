@@ -33,6 +33,9 @@
     // 팝업 스택 관리자
     // ========================================================================
     var popupStack = [];
+    // 팝업이 뒤로가기 말고 다른 길로 닫힌 마지막 시각(ms) — PopupStack.remove 가 적고 handleBackPress 가 읽는다.
+    var lastClosedElsewhereAt = 0;
+    var JUST_CLOSED_MS = 1500;
 
     /**
      * 팝업을 스택에 등록
@@ -86,9 +89,13 @@
         },
 
         remove: function (id) {
+            var before = popupStack.length;
             popupStack = popupStack.filter(function (item) {
                 return item.id !== id;
             });
+            // 뒤로가기가 아닌 길(바깥 누름·✕)로 닫힌 시각 — handleBackPress 가 「방금 닫힌 팝업」을 알아보는 데 쓴다.
+            // popLast 는 먼저 꺼낸 뒤 닫으므로 여기서 줄지 않는다(뒤로가기로 닫은 것은 세지 않는다).
+            if (popupStack.length < before) lastClosedElsewhereAt = Date.now();
         },
 
         /**
@@ -722,6 +729,16 @@
             PopupStack.popLast();
             return;
         }
+        // 1-1. 방금(1.5초 안) 다른 길로 닫힌 팝업이 있으면, 이번 뒤로가기는 그 팝업을 닫으려던 것으로 보고 여기서 끝낸다.
+        // [왜] 사용자 2026-12-14 안드로이드 영상 「나가지는 문제가 있는데 ?」 — 뒤로가기를 화면 가장자리 밀기로 하면
+        //  손가락이 닿는 순간 「팝업 바깥을 누름」으로 먼저 처리돼 팝업이 닫히고(예: 특보 현황 팝업 ocean_warn_active5.js
+        //  _bindOutsideClose 의 pointerdown), 손을 뗄 때 오는 뒤로가기는 닫을 팝업이 없어 종료 안내·종료로 넘어갔다.
+        //  영상에서 뒤로 한 번에 팝업 닫힘과 「한번 더 누르면 종료됩니다」가 같이 나왔고, 다음 팝업에서 뒤로 한 번에 앱이 꺼졌다.
+        if (Date.now() - lastClosedElsewhereAt < JUST_CLOSED_MS) {
+            lastClosedElsewhereAt = 0;   // 한 번만 삼킨다 — 이어지는 뒤로가기는 평소대로
+            blog('just-closed');
+            return;
+        }
         blog('no-popup');
 
         // 2. 팝업이 없으면 종료 로직
@@ -833,6 +850,16 @@
     }
 
     /**
+     * 아이폰·아이패드인가. 예: isAppleTouch() → 아이폰 true · 안드로이드 크롬 false · 맥 사파리 false
+     * @returns {boolean}
+     * [연계] ← initHistoryTrapBackButton 의 popstate — 종료 안내를 띄울지 정한다
+     */
+    function isAppleTouch() {
+        var u = navigator.userAgent || '';
+        return /iPhone|iPad|iPod/i.test(u) || (/Macintosh/i.test(u) && Number(navigator.maxTouchPoints) > 1);
+    }
+
+    /**
      * 웹 환경(브라우저 / Capacitor 미사용) 용 뒤로가기 핸들러 초기화.
      * history.pushState 를 미리 1번 push 해서 사용자가 뒤로 누르면 popstate
      * 이벤트로 가로채는 방식. Capacitor 가 없을 때만 사용.
@@ -915,6 +942,11 @@
             blog('popstate', 'stack=[' + PopupStack.list().join(',') + ']');
             trapByGesture = false;   // 여기서 다시 쌓는 함정은 '누름 없이' 쌓인다 — 다음 누름 때 보강한다
             pushHistoryTrap();
+
+            // 아이폰·아이패드에서는 닫을 팝업이 없으면 아무것도 하지 않는다 — 「한번 더 누르면 종료됩니다」는 안드로이드 뒤로가기 단추용 안내다.
+            // [왜] 사용자 2026-12-14 「한번더 누르면 뒤로가기가 나오는건 안드로이드에서만 나와야 하는데」. 아이폰에는 뒤로가기 단추가 없고,
+            //  밀어서 뒤로는 팝업을 닫는 데만 쓴다. 홈 화면 앱은 뒤로 나갈 곳도 없다. (아이패드 사파리는 자기를 맥이라고 알린다 — 맥 글자 + 터치)
+            if (PopupStack.isEmpty() && isAppleTouch()) { blog('no-popup-ios'); return; }
 
             handleBackPress(function () {
                 blog('exit-back');

@@ -115,6 +115,8 @@ window.OceanWarnActive = {
             await fresh(); await edgeBack();                       // 토스트(종료 대기 시작)
             await open();
             await pg.evaluate(() => window.OceanWarnActive._hideBox());   // X 단추 등 뒤로가기 아닌 길로 닫힘
+            // 다른 길로 닫힌 직후 1.5초 안의 뒤로가기 한 번은 backbutton.js 가 삼킨다(JUST_CLOSED_MS) — 그 뒤, 첫 토스트에서 2.5초 안에 누른다
+            await pg.waitForTimeout(1600);
             await edgeBack();
             const a = await look();
             assert.ok(a.toast && a.exits === 0, JSON.stringify(a));
