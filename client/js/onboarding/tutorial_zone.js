@@ -930,6 +930,10 @@
         _auPending = true;
         var _auTries = 0, _auCalm = 0, _auTimer = setInterval(function () {
             if (T.isActive()) { clearInterval(_auTimer); _auPending = false; return; }            // 그 사이 사용자가 직접 열었다
+            // PC 화면(body.pc-mode, js/pc-layout/pc_layout.js)에서는 이 휴대폰용 튜토리얼을 저절로 열지 않는다 — 막대·칸 배치가 달라 안내가 엉뚱한 곳을 가리킨다.
+            // 표시(AUTO_KEY)는 남기지 않는다: 같은 기기에서 모바일 화면으로 쓰면 그때 연다. PC용 튜토리얼은 따로 만든다
+            // (사용자 2026-12-14 「pc용은 별도로 화면을 만들자.」).
+            if (document.body && document.body.classList.contains('pc-mode')) { clearInterval(_auTimer); _auPending = false; return; }
             var busy = !!document.getElementById('splash-screen') || !!(window.PopupStack && !window.PopupStack.isEmpty());
             _auCalm = busy ? 0 : _auCalm + 1;
             if (_auCalm >= 2) {                                                   // 0.5초 × 2 = 조용한 1초

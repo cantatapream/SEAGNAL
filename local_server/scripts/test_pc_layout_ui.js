@@ -21,6 +21,8 @@
  *  ⑤ 정적: pc-layout CSS 의 규칙은 body.pc-mode 아래이거나, PC 전용 요소를 숨기는 display:none 뿐이다
  *  ⑥ 정적: index2.html 에서 PC script 가 ocean_menu.js 바로 뒤이고 pc_home_data → pc_home_typhoon → pc_home 순서다
  *  ⑦ 정적: 체험판 전용 「지난 태풍 미리 보기」(#pctyphoon · PcHomeTy.demo)가 빠져 있다(사용자 2026-12-12)
+ *  ⑧ 첫 방문 튜토리얼(휴대폰용)은 PC 화면에서 저절로 열리지 않는다 · 같은 조건의 휴대폰 화면에서는 열린다(시험이 헛돌지 않음을 보임)
+ *     — 사용자 2026-12-14 「pc용은 별도로 화면을 만들자.」
  * [방법] 저장소의 client/ 를 그대로 올린 작은 서버 + 진짜 크로뮴. /api 는 404, 127.0.0.1 밖 요청은 모두 끊는다.
  *        첫 방문 안내(#sgt-root)·설문 창은 가린다(이 시험이 보는 것이 아니다).
  * [연계] → client/js/pc-layout/*(pc_layout.js window.PcLayout · pc_shell.js #pcx-rail) · client/index2.html
@@ -245,6 +247,21 @@ const RAIL = ['home', 'warn', 'chart', 'map', 'safe', 'life', 'stats', 'cctv', '
       assert.equal(await isOn(page), true);
     });
     await ctx.close();
+    await check('⑧ 첫 방문 튜토리얼 — PC 화면에서는 저절로 열리지 않고, 휴대폰 화면에서는 열린다(사용자 2026-12-14 「pc용은 별도로 화면을 만들자.」)', async () => {
+      // 시험 브라우저에서는 저절로 열기가 꺼져 있다(tutorial_zone.js _auBot) — 이 열쇠로 켠다
+      const pre = (pg) => pg.addInitScript(() => { try { localStorage.setItem('seagnal_tutorial_auto_test', '1'); } catch (e) { /* 없음 */ } });
+      const seen = async (vp, opt) => {
+        const o = await open(vp, opt, pre);
+        await o.page.waitForTimeout(5000);
+        const r = await o.page.evaluate(() => ({ pc: document.body.classList.contains('pc-mode'), active: !!(window.SeagnalTutorial && window.SeagnalTutorial.isActive()), pending: !!(window.SeagnalTutorial && window.SeagnalTutorial.autoPending && window.SeagnalTutorial.autoPending()) }));
+        await o.ctx.close(); return r;
+      };
+      const pc = await seen({ width: 1440, height: 900 });
+      assert.deepEqual(pc, { pc: true, active: false, pending: false }, 'PC: ' + JSON.stringify(pc));
+      const mo = await seen({ width: 390, height: 844 }, { hasTouch: true, isMobile: true });
+      // 휴대폰: 열렸거나, 열 때를 기다리는 중(이 시험 서버는 /api 가 404 라 「연결 안 됨」 창이 떠 있어 기다린다)
+      assert.equal(mo.pc, false); assert.ok(mo.active || mo.pending, '휴대폰에서 열 생각이 없다 — 시험이 아무것도 보지 않는다: ' + JSON.stringify(mo));
+    });
     assert.deepEqual(errors, []);
     console.log('✅ 화면 오류 없음(pageerror 0)'); pass++;
   } catch (e) {
