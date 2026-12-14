@@ -79,6 +79,9 @@
             }
             if (onPopupOpen) onPopupOpen();   // 팝업이 화면에 그려지기 전에 — 밀 때 보일 사진이 「팝업 직전 화면」이 되게
             popupStack.push({ id: id, close: closeFn });
+            // 팝업이 새로 열리면 「한번 더 누르면 종료」 대기를 푼다 — 토스트가 뜬 뒤 2.5초 안에 팝업을 열고 그 팝업이
+            // 뒤로가기 말고 다른 길로 닫혔을 때, 다음 뒤로가기 한 번에 앱이 꺼지지 않게(사용자 2026-12-14 「앱 자체가 꺼지는문제」)
+            lastBackPressTime = 0;
             if (historyTrapMode) blog('popup-open', id);   // 함정 보강은 누름(pushOnTap)이 맡는다 — 팝업은 대개 누른 직후 열린다
         },
 
