@@ -400,7 +400,9 @@ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'tab-keep-'));
  /** 휴대폰 뒤로가기 한 번(웹 환경은 backbutton.js 의 history 트랩이 popstate 로 받는다). */
  //   시험 서버에는 특보 API 가 없어 「서버 점검」 안내(admin_trigger.js)가 떠 뒤로가기 목록에 들어간다. 그 항목은 뒤로가기로
  //   닫으면 페이지를 새로 고치므로(backbutton.js wrapMaintenancePopup) 누르기 전에 그 안내만 걷어 낸다(목록에서도 빠진다).
- const back=async()=>{await page.evaluate(()=>['server-maintenance-popup','network-error-popup'].forEach(id=>{const e=document.getElementById(id);if(e)e.remove();}));await settle(50);
+ //   걷어 낸 것이 있으면 1.6초 기다린다 — backbutton.js 는 팝업이 「뒤로가기가 아닌 길」로 닫힌 뒤 1.5초 안의 뒤로가기 한 번을
+ //   그 팝업을 닫으려던 것으로 보고 삼킨다(JUST_CLOSED_MS, 2026-12-14). 시험이 안내를 걷어 낸 것까지 거기에 걸리면 안 된다.
+ const back=async()=>{const gone=await page.evaluate(()=>['server-maintenance-popup','network-error-popup'].filter(id=>{const e=document.getElementById(id);if(e)e.remove();return !!e;}).length);await settle(gone?1600:50);
   await page.evaluate(()=>history.back());await settle(400);};
  const stack=()=>page.evaluate(()=>window.PopupStack.list().filter(id=>!/^(server-maintenance|network-error)-popup$/.test(id)));
  const fishOpen=()=>page.evaluate(()=>document.getElementById('fishing-bottomsheet').classList.contains('active'));
