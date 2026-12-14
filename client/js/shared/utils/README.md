@@ -12,6 +12,7 @@
 | `utils.js` | 전역 상태(appState), 유틸리티 함수, 날짜/시간 포맷팅, 사용량 집계 전송(`trackUsage`) | `getSeaArea`, `formatDate`, `formatWarningTime`, `getKfTime`, `getProxiedUrl`, `decodeHtmlEntities`, `trackUsage`, `trackUsageMany`, `withUsageSuppressed`, `seagnalDeviceId`, `seagnalClientKind`, `seagnalClientHeaders` |
 | `usage_keys.js` | 사용량 통계 "기능 키 → 한글 이름표" 한 장(관리자 화면·CSV 공용). `trackUsage('키')` 를 새로 달면 같은 커밋에서 여기에 이름을 적는다 — 빠지면 `local_server/scripts/test_usage_keys.js`(verify_all)가 실패. 관리자 화면은 키마다 한 줄이라 묶음은 이름표 앞말로 보인다(예: 「연안 안전 브리핑 · 」·「위험예측 · 」 — 2026-10-18, 실제 클릭 건수는 `test_usage_briefing_risk_ui.js`) | — |
 | ↳ 이름표 꼴 (2026-11-23) | 「묶음 · 기능 · 한 일」 — 예 `해양기상정보 · 파고·파향 · 켬`. 묶음 순서는 `__groups`(관리자 막대·CSV 가 이 순서로 모은다). 영문·줄임말 금지, 키(영문)는 과거 기록 때문에 바꾸지 않는다. `utils.js` 의 `USAGE_CLICK_KEYS` 는 「누르면 1건」인 단순 버튼(뉴스 안쪽 탭·AI 챗봇·앱 설정)을 한곳에서 센다 | `test_usage_keys.js` |
+| `app_events.js` | 통계용으로 세 가지를 서버에 알린다(화면은 안 바뀐다): 튜토리얼 대목(폰마다 대목당 한 번 — `tutorial_core.js _go` 가 부른다) · 이 폰의 관심해역(하루 한 번 + 바뀐 뒤 화면이 가려질 때) · 한 번 열어 머문 시간(가려질 때, 아래 큰 탭별 초와 함께). 기기 번호는 머리글로만 보내고 답을 기다리지 않는다. `POST /api/app-event` → 서버 `services/app_events.js`. 설계 `local_server/services/stats_upgrade.design.md` 8장 (2026-12-14) | `test_app_events.js` |
 
 ## 로드 순서
 

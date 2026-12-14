@@ -250,12 +250,16 @@ function patterns({ today, days, kind, seen, byDevice }) {
         else freq.once++;
     });
 
+    // 시간대 기록은 최근 180일만 남는다(device_activity.js KEEP_DAYS). 처음 온 날이 남아 있는 가장 이른 날보다 앞인 폰은
+    // 그 뒤 며칠이 지워졌을 수 있어 견주지 않는다 — 지운 날을 「안 왔다」로 읽으면 비율이 실제보다 낮아진다.
+    let oldest = NaN;
+    Object.keys(B).forEach((date) => { const n = dayNum(date); if (!Number.isNaN(n) && !(n >= oldest)) oldest = n; });
     const retention = RETENTION_WEEKS.map((k) => {
         const row = { weeks: k, cohort: 0, back: 0, readyDay: Number.isNaN(start) ? null : dayStr(start + NEW_AFTER_DAYS + 7 * k + 6) };
         if (Number.isNaN(start)) return row;
         active.forEach((set, id) => {
             const f = dayNum(S[id].first);
-            if (Number.isNaN(f) || f < start + NEW_AFTER_DAYS || f + 7 * k + 6 > t) return;
+            if (Number.isNaN(f) || f < start + NEW_AFTER_DAYS || f < oldest || f + 7 * k + 6 > t) return;
             row.cohort++;
             for (let d = f + 7 * k; d <= f + 7 * k + 6; d++) { if (set.has(d)) { row.back++; break; } }
         });
@@ -442,7 +446,118 @@ function jobs({ today, days, kind, seen, byDevice, usage, affMap, navPrefix }) {
     return { rows, rate, respondents };
 }
 
+/** 관리자 폰인가(새 기록 기준). @param {object} S @param {string} id @returns {boolean} [연계] ← funnel · zonesAll */
+function _isAdmin(S, id) { return own(S, id) && !!S[id] && S[id].admin === true; }
+
+/**
+ * 처음 설정 과정(튜토리얼) — 대목마다 몇 대가 거기까지 갔나.
+ * 예: funnel({ onboard:{ dev_1:{ start:'2026-12-14', zone:'2026-12-14' }, dev_2:{ start:'2026-12-15' } }, seen, stages:['start','zone','done'] })
+ *     → { stages:[{ id:'start', n:2 }, { id:'zone', n:1 }, { id:'done', n:0 }], devices:2, since:'2026-12-14' }
+ * @param {object} p
+ * @param {object} p.onboard - app_events.getOnboard() (기기 → 대목 → 처음 온 날짜)
+ * @param {object} p.seen  @param {string[]} p.stages - 대목 차례(app_events.STAGES)
+ * @returns {{stages:{id:string,n:number}[], devices:number, since:string|null}}
+ * [연계] ← routes/usage.js
+ * [기준] 관리자 폰은 뺀다. 날짜 꼴이 아닌 값은 세지 않는다. since = 가장 이른 기록 날짜(이 기록을 시작한 날 — 그 전에 튜토리얼을 마친 폰은 없다).
+ *   ⚠'push' 대목은 알림 허용을 물어야 하는 폰에만 나온다 — 그 줄이 앞뒤보다 적은 것은 이탈이 아니다(화면이 적는다).
+ */
+function funnel({ onboard, seen, stages }) {
+    const S = seen || {}, O = onboard || {};
+    const counts = Object.create(null);
+    (stages || []).forEach((id) => { counts[id] = 0; });
+    let devices = 0, since = NaN;
+    Object.keys(O).forEach((id) => {
+        const row = O[id];
+        if (!row || typeof row !== 'object' || _isAdmin(S, id)) return;
+        let any = false;
+        (stages || []).forEach((st) => {
+            const n = own(row, st) ? dayNum(row[st]) : NaN;
+            if (Number.isNaN(n)) return;
+            counts[st]++; any = true;
+            if (!(n >= since)) since = n;
+        });
+        if (any) devices++;
+    });
+    return { stages: (stages || []).map((id) => ({ id, n: counts[id] })), devices, since: Number.isNaN(since) ? null : dayStr(since) };
+}
+
+/**
+ * 관심해역(모든 폰) — 최근 30일 안에 온 폰 가운데 해역을 고른 폰이 몇 대이고, 해역마다 몇 대가 골랐나.
+ * 예: zonesAll({ today:'2026-12-14', zones:{ dev_1:{ z:['부산앞바다'], at:'2026-12-14' }, dev_2:{ all:true, at:'2026-12-14' } }, seen, all:['부산앞바다','울산앞바다'] })
+ *     → { devices:2, picked:1, notPicked:1, counts:[{ zone:'부산앞바다', n:1 }, { zone:'울산앞바다', n:0 }] }
+ * @param {object} p
+ * @param {string} p.today  @param {object} p.zones - app_events.getZones()  @param {object} p.seen
+ * @param {string[]} p.all - 해역 이름 전부(app_events.allZones()) — 아무도 안 고른 해역도 0 으로 보이게
+ * @returns {{devices:number, picked:number, notPicked:number, counts:{zone:string,n:number}[]}}
+ * [연계] ← routes/usage.js
+ * [기준] 대상 = 새 기록에 있고 최근 30일 안에 온 폰(관리자 폰 제외) 중 관심해역 기록이 있는 폰. 오래 안 온 폰의 옛 선택은 넣지 않는다.
+ *   notPicked = 전부 켜 둔 폰(고르지 않음) — 해역별 수에는 넣지 않는다(넣으면 모든 해역이 똑같이 커져 차이가 안 보인다).
+ *   counts 는 고른 폰이 많은 순(같으면 all 의 차례).
+ */
+function zonesAll({ today, zones, seen, all }) {
+    const t = dayNum(today);
+    const S = seen || {}, Z = zones || {};
+    const counts = Object.create(null);
+    (all || []).forEach((z) => { counts[z] = 0; });
+    let picked = 0, notPicked = 0;
+    Object.keys(Z).forEach((id) => {
+        const row = Z[id];
+        if (!row || typeof row !== 'object' || !own(S, id) || !S[id] || S[id].admin === true) return;
+        const last = dayNum(S[id].last);
+        if (Number.isNaN(last) || t - last >= RECENT_DAYS || last > t) return;
+        if (row.all === true) { notPicked++; return; }
+        if (!Array.isArray(row.z)) return;
+        picked++;
+        new Set(row.z).forEach((z) => { if (z in counts) counts[z]++; });
+    });
+    const order = (all || []);
+    return {
+        devices: picked + notPicked, picked, notPicked,
+        counts: order.map((zone, i) => ({ zone, n: counts[zone], i })).sort((a, b) => b.n - a.n || a.i - b.i).map((x) => ({ zone: x.zone, n: x.n }))
+    };
+}
+
+/**
+ * 머문 시간 — 기간 안에 「한 번 열어 얼마나 머물렀나」.
+ * 예: dwell({ today:'2026-12-14', days:7, kind:'all', dwell:{ '2026-12-14':{ android:{ n:2, sec:200, b:[0,2,0,0,0], tabs:{ weather:150 } } } }, tabs:['weather','ocean_map'] })
+ *     → { n:2, sec:200, buckets:[0,2,0,0,0], tabs:[{ id:'weather', sec:150 }, { id:'ocean_map', sec:0 }], since:'2026-12-14' }
+ * @param {object} p
+ * @param {string} p.today  @param {number} p.days  @param {string} p.kind - 'all' 이면 종류를 합친다
+ * @param {object} p.dwell - app_events.getDwell() (날짜 → 폰 종류 → { n, sec, b, tabs })
+ * @param {string[]} p.tabs - 탭 차례(app_events.DWELL_TABS)
+ * @returns {{n:number, sec:number, buckets:number[], tabs:{id:string,sec:number}[], since:string|null}}
+ * [연계] ← routes/usage.js
+ * [기준] n = 화면이 보였다가 가려진 횟수(앱을 한 번 열었다 내린 것이 1). 평균 = sec ÷ n 은 화면이 낸다.
+ *   한 번이 1시간을 넘으면 1시간으로 줄여 적혀 있다(app_events.js DWELL_CAP_SEC). since = 가장 이른 기록 날짜(기간과 관계없이).
+ */
+function dwell({ today, days, kind, dwell: D, tabs }) {
+    const t = dayNum(today);
+    const out = { n: 0, sec: 0, buckets: [0, 0, 0, 0, 0], tabs: [], since: null };
+    const tabSec = Object.create(null);
+    (tabs || []).forEach((id) => { tabSec[id] = 0; });
+    let since = NaN;
+    const num = (v) => (Number.isFinite(v) && v > 0 ? v : 0);
+    Object.keys(D || {}).forEach((date) => {
+        const n = dayNum(date);
+        if (Number.isNaN(n)) return;
+        if (!(n >= since)) since = n;
+        if (n > t || t - n >= days) return;
+        const day = D[date] || {};
+        Object.keys(day).forEach((k) => {
+            if (kind !== 'all' && k !== kind) return;
+            const c = day[k];
+            if (!c || typeof c !== 'object') return;
+            out.n += num(c.n); out.sec += num(c.sec);
+            if (Array.isArray(c.b)) for (let i = 0; i < out.buckets.length; i++) out.buckets[i] += num(c.b[i]);
+            if (c.tabs && typeof c.tabs === 'object') Object.keys(c.tabs).forEach((id) => { if (id in tabSec) tabSec[id] += num(c.tabs[id]); });
+        });
+    });
+    out.tabs = (tabs || []).map((id) => ({ id, sec: tabSec[id] }));
+    out.since = Number.isNaN(since) ? null : dayStr(since);
+    return out;
+}
+
 module.exports = {
-    dayNum, dayStr, kstDay, recordInfo, status, patterns, alerts, jobs,
+    dayNum, dayStr, kstDay, recordInfo, status, patterns, alerts, jobs, funnel, zonesAll, dwell,
     RECENT_DAYS, DORMANT_DAYS, FREQ_DAILY, FREQ_OFTEN, RETENTION_WEEKS, NEW_AFTER_DAYS, VISIT_WINDOW_H, UNASSIGNED
 };

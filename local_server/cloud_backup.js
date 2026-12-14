@@ -296,7 +296,10 @@ async function performBackup({ bucket = getBucket(), dataDir = DATA_DIR, push = 
         'push_counter.json',      // [추가 2026-12-14] 누적 발송 횟수·건수(services/push_counter.js)
         'device_seen.json',       // [추가 2026-12-14] 기기별 마지막 접속일·폰 종류·앱 버전(services/device_activity.js)
         'usage_hours.json',       // [추가 2026-12-14] 시간대별 사용 기록(services/device_activity.js)
-        'push_send_log.json'      // [추가 2026-12-14] 푸시 발송 장부 — 발송마다 한 줄, 지우지 않는다(services/push_open_log.js)
+        'push_send_log.json',     // [추가 2026-12-14] 푸시 발송 장부 — 발송마다 한 줄, 지우지 않는다(services/push_open_log.js)
+        'onboard_stages.json',    // [추가 2026-12-14] 튜토리얼에서 폰마다 어디까지 갔나(services/app_events.js)
+        'device_zones.json',      // [추가 2026-12-14] 폰마다 고른 관심해역 — 알림 등록을 안 한 폰도(services/app_events.js)
+        'dwell_time.json'         // [추가 2026-12-14] 머문 시간 — 날짜×폰 종류 합계(services/app_events.js)
     ];
 
     let promo = { status: 'skip' };

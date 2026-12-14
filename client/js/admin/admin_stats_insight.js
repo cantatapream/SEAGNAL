@@ -10,6 +10,8 @@
  *   「A안」 — 짜임 시안 A(요약 + 주제 탭)로 확정.
  *   「4번안이 좋겠는데 아래 새로생긴 부분은 아코디언으로 접을수있게 해줘」 — 「사용 상태」 칸은 접었다 펴기(처음엔 접힘, 접힌 줄에도 숫자 요약).
  *   설계: local_server/services/stats_upgrade.design.md 7장
+ *   4단계(같은 날 「고도화는 네가 말한대로 모든 안에 대해서 작동하도록 수정해줘. 진행하자」): 이용 패턴 탭에 「한 번 열면 얼마나 머무나」,
+ *   이용자 탭에 접었다 펴는 칸 둘 — 「처음 설정 과정」 · 「관심해역 (모든 폰)」(둘 다 처음엔 접힘). 설계 8장.
  * ----------------------------------------------------------------------------
  * [연계]
  *  - 사용하는 파일 : js/admin/admin.js(renderSubscriberTab · renderAffiliationTab · 관리자 열쇠를 붙이는 fetch 래퍼)
@@ -52,6 +54,13 @@
     var ALERT_PAGE = 20;                                    // 푸시 목록을 한 번에 보이는 줄 수 — 90일이면 수백 줄이라 한꺼번에 그리면 화면이 길어진다
     var MIN_BEFORE = 5;                                     // 「눈에 띄는 점」에 접속 변화를 올리려면 앞 3시간에 이만큼은 왔어야 한다 — 1대→3대 같은 우연을 「3배」로 내세우지 않게
     var MIN_JOB_DEVICES = 3;                                // 「눈에 띄는 점」에 직군을 올리려면 쓴 폰이 이만큼은 돼야 한다 — 한두 대의 버릇을 직군 특성으로 내세우지 않게
+
+    var KEY_ONBOARD_OPEN = 'seagnal_admin_onboard_open';        // 「처음 설정 과정」 칸을 펼쳐 뒀나('1')
+    var KEY_ZONES_OPEN = 'seagnal_admin_zones_all_open';            // 「관심해역(모든 폰)」 칸을 펼쳐 뒀나('1')
+    // 튜토리얼 대목 이름(서버 services/app_events.js STAGES 와 같은 차례)
+    var STAGE_NAMES = { start: '튜토리얼 시작', zone: '① 관심해역 들어감', zone_done: '① 관심해역 저장', push: '② 특보 알림', tide: '③ 조석 확인', wx: '④ 해양기상정보', done: '끝까지 마침' };
+    var DWELL_LABELS = ['30초 미만', '30초~2분', '2~10분', '10~30분', '30분 넘게'];   // 서버 DWELL_EDGES [30,120,600,1800] 와 같은 칸
+    var DWELL_TAB_NAMES = { weather: '특보정보', ocean_map: '해양종합정보', ocean_life: '해양안전생활', news_hub: '뉴스·공지·어황' };
 
     var state = { tab: 'summary', days: 30, kind: 'all' };
     var cache = {};       // 'days|kind' → 응답을 기다리는 Promise. 한 화면 안에서 같은 숫자를 두 번 받지 않게(이용자 탭의 「사용 상태」 등). 탭 버튼을 누를 때마다 비운다 — 오래 열어 둔 화면에 옛 숫자가 남지 않게
@@ -409,6 +418,7 @@
      * [연계] ← switchTab → admin.js renderSubscriberTab · admin_collect.js renderUnifiedStatsContent */
     function renderUsers(el) {
         el.innerHTML = '<div class="csi-sec"><i class="fa-solid fa-bell"></i> 알림 구독</div><div id="csi-users-sub"></div>'
+            + '<div class="csi-card" id="csi-onboard"></div><div class="csi-card" id="csi-zones"></div>'
             + '<div class="csi-card" id="csi-visitors"></div>';
         var sub = el.querySelector('#csi-users-sub');
         if (typeof root.renderSubscriberTab === 'function') root.renderSubscriberTab(sub);
@@ -444,9 +454,122 @@
             }
         };
         paint();
+
+        // 처음 설정 과정 · 관심해역(모든 폰) — 기간·폰 종류와 관계없는 숫자라 「사용 상태」와 같은 응답(30일·전체)을 같이 쓴다
+        var ob = el.querySelector('#csi-onboard'), zn = el.querySelector('#csi-zones');
+        var wait = '<div class="csi-empty"><i class="fa-solid fa-circle-notch fa-spin"></i> 불러오는 중…</div>';
+        ob.innerHTML = wait; zn.innerHTML = wait;
+        load(30, 'all').then(function (d) {
+            if (!ob.isConnected) return;
+            mountAcc(ob, 'csi-onboard', '처음 설정 과정', KEY_ONBOARD_OPEN, drawOnboard(d.onboard));
+            mountAcc(zn, 'csi-zones', '관심해역 (모든 폰)', KEY_ZONES_OPEN, drawZonesAll(d.zones));
+        }).catch(function (e) {
+            if (!ob.isConnected) return;
+            console.warn('[종합 통계] 처음 설정 과정·관심해역 불러오기 실패:', e && e.message);
+            ob.innerHTML = '<div class="csi-title" style="margin:0;">처음 설정 과정</div><div class="csi-empty csi-warn">불러오지 못했습니다: ' + esc(e && e.message) + '</div>';
+            zn.innerHTML = '<div class="csi-title" style="margin:0;">관심해역 (모든 폰)</div><div class="csi-empty csi-warn">불러오지 못했습니다: ' + esc(e && e.message) + '</div>';
+        });
+    }
+
+    /** 초를 읽기 쉬운 글자로. 예: dur(95) → '1분 35초' · dur(40) → '40초' · dur(3700) → '1시간 1분'
+     * @param {number} sec  @returns {string}
+     * [연계] ← drawDwell */
+    function dur(sec) {
+        var v = Math.round(Number(sec) || 0);
+        if (v < 60) return v + '초';
+        if (v < 3600) return Math.floor(v / 60) + '분' + (v % 60 ? ' ' + (v % 60) + '초' : '');
+        return Math.floor(v / 3600) + '시간' + (Math.floor(v % 3600 / 60) ? ' ' + Math.floor(v % 3600 / 60) + '분' : '');
+    }
+
+    /** 「처음 설정 과정」 칸의 접힌 줄 글자와 펼친 내용을 만든다.
+     * 예: drawOnboard({ stages:[{id:'start',n:40},{id:'zone',n:36},…,{id:'done',n:22}], devices:40, since:'2026-12-14' })
+     *     → { sum:'시작 <b>40</b>대 → 끝까지 <b>22</b>대(55%)', body:'<div class="csi-bar-row">…' }
+     * @param {{stages:{id:string,n:number}[], devices:number, since:string|null}|undefined} o - insight 응답의 onboard
+     * @returns {{sum:string, body:string}} 둘 다 안전한 HTML
+     * [연계] ← renderUsers / 숫자는 서버 services/stats_insight.js funnel */
+    function drawOnboard(o) {
+        if (!o || !Array.isArray(o.stages)) return { sum: '서버가 아직 이 숫자를 주지 않습니다', body: '<div class="csi-empty csi-warn">서버에 이 기능이 아직 반영되지 않았습니다.</div>' };
+        var by = {}; o.stages.forEach(function (x) { by[x.id] = x.n; });
+        var start = by.start || 0;
+        if (!o.since || !start) return { sum: '아직 기록 없음', body: '<div class="csi-empty">아직 기록이 없습니다. 이 기능을 반영한 뒤 튜토리얼을 연 폰부터 셉니다.</div>' };
+        var body = '<div class="csi-wide">' + o.stages.map(function (x) {
+            return barRow(STAGE_NAMES[x.id] || x.id, pct(x.n, start), n(x.n) + '대 · ' + pctText(x.n, start), x.id === 'done' ? '#34d399' : '');
+        }).join('') + '</div>'
+            + '<div class="csi-note">기록 시작 ' + md(o.since) + ' — 그 뒤에 튜토리얼을 연 폰만 셉니다(전에 이미 마친 폰은 없습니다). 비율은 「튜토리얼 시작」 대비입니다.</div>'
+            + '<div class="csi-note">「② 특보 알림」은 알림 허용을 물어야 하는 폰에서만 나오는 대목이라, 적다고 해서 거기서 그만둔 것은 아닙니다. '
+            + '[건너뛰기]로 넘어간 폰도 다음 대목에 들어간 것으로 셉니다. 관리자 폰은 넣지 않았습니다.</div>';
+        return { sum: '시작 <b style="color:#e2e8f0;">' + n(start) + '</b>대 → 끝까지 <b style="color:#34d399;">' + n(by.done || 0) + '</b>대(' + pctText(by.done || 0, start) + ')', body: body };
+    }
+
+    /** 「관심해역 (모든 폰)」 칸의 접힌 줄 글자와 펼친 내용을 만든다.
+     * 예: drawZonesAll({ devices:120, picked:80, notPicked:40, counts:[{zone:'부산앞바다',n:31},…] })
+     *     → { sum:'해역을 고른 폰 <b>80</b>대 · 안 고른 폰 <b>40</b>대', body:'…해역별 막대…' }
+     * @param {{devices:number, picked:number, notPicked:number, counts:{zone:string,n:number}[]}|undefined} z - insight 응답의 zones
+     * @returns {{sum:string, body:string}} 둘 다 안전한 HTML
+     * [연계] ← renderUsers / 숫자는 서버 services/stats_insight.js zonesAll */
+    function drawZonesAll(z) {
+        if (!z || !Array.isArray(z.counts)) return { sum: '서버가 아직 이 숫자를 주지 않습니다', body: '<div class="csi-empty csi-warn">서버에 이 기능이 아직 반영되지 않았습니다.</div>' };
+        if (!z.devices) return { sum: '아직 기록 없음', body: '<div class="csi-empty">아직 기록이 없습니다. 이 기능을 반영한 뒤 앱을 연 폰부터 셉니다.</div>' };
+        var got = z.counts.filter(function (c) { return c.n > 0; }), none = z.counts.length - got.length;
+        var body = barRow('고른 폰', pct(z.picked, z.devices), n(z.picked) + '대 · ' + pctText(z.picked, z.devices))
+            + barRow('안 고른 폰', pct(z.notPicked, z.devices), n(z.notPicked) + '대 · ' + pctText(z.notPicked, z.devices), '#64748b')
+            + '<div class="csi-title" style="margin-top:14px;">해역별 — 고른 폰 ' + n(z.picked) + '대 가운데</div>'
+            + (got.length
+                ? '<div class="csi-wide">' + got.map(function (c) { return barRow(c.zone, pct(c.n, z.picked), n(c.n) + '대 · ' + pctText(c.n, z.picked)); }).join('') + '</div>'
+                    + (none > 0 ? '<div class="csi-note">아무도 고르지 않은 해역 ' + n(none) + '곳은 줄였습니다.</div>' : '')
+                : '<div class="csi-empty">해역을 고른 폰이 아직 없습니다.</div>')
+            + '<div class="csi-note">최근 30일 안에 앱을 연 폰 가운데 관심해역을 알려 온 ' + n(z.devices) + '대 기준(알림 등록을 안 한 폰과 브라우저로 연 기기도 들어갑니다). '
+            + '「안 고른 폰」 = 해역을 하나도 끄지 않아 전부 켜져 있는 폰(전부 끈 폰은 「고른 폰」에 들어갑니다). 한 폰이 여러 해역을 고르므로 해역별 숫자를 더하면 폰 수보다 큽니다. 관리자 폰은 넣지 않았습니다.</div>';
+        return { sum: '해역을 고른 폰 <b style="color:#fbbf24;">' + n(z.picked) + '</b>대 · 안 고른 폰 <b style="color:#e2e8f0;">' + n(z.notPicked) + '</b>대', body: body };
+    }
+
+    /** 접었다 펴는 칸 하나를 자리에 넣는다. 펼침·접힘은 그 폰에 기억한다(처음엔 접힘).
+     * 예: mountAcc(box, 'csi-onboard', '처음 설정 과정', KEY_ONBOARD_OPEN, { sum:'시작 40대 → …', body:'<div>…</div>' })
+     * @param {Element} box  @param {string} id - 버튼 id 앞머리  @param {string} title  @param {string} key - 저장 열쇠
+     * @param {{sum:string, body:string}} part - 안전한 HTML  @returns {void}
+     * [연계] ← renderUsers(처음 설정 과정 · 관심해역) */
+    function mountAcc(box, id, title, key, part) {
+        var open = false;
+        try { open = root.localStorage.getItem(key) === '1'; } catch (e) { open = false; }
+        var paint = function () {
+            box.innerHTML = '<button type="button" class="csi-acc-head" id="' + id + '-toggle" aria-expanded="' + (open ? 'true' : 'false') + '">'
+                + '<span><span class="csi-title" style="margin:0;display:block;">' + title + '</span><span class="csi-acc-sum">' + part.sum + '</span></span>'
+                + '<span class="csi-acc-chev"><i class="fa-solid ' + (open ? 'fa-chevron-up' : 'fa-chevron-down') + '"></i></span></button>'
+                + (open ? '<div class="csi-acc-body" id="' + id + '-body">' + part.body + '</div>' : '');
+            box.querySelector('#' + id + '-toggle').onclick = function () {
+                open = !open;
+                try { root.localStorage.setItem(key, open ? '1' : '0'); } catch (e) { console.warn('[종합 통계] 펼침 상태를 기억하지 못했다:', e && e.message); }
+                paint();
+            };
+        };
+        paint();
     }
 
     // ───────────────────────────── 이용 패턴 ─────────────────────────────
+
+    /** 「한 번 열면 얼마나 머무나」 카드. 예: drawDwell({ n:200, sec:19000, buckets:[40,90,50,15,5], tabs:[{id:'weather',sec:9000},…], since:'2026-12-14' }, 30)
+     *     → 평균 1분 35초 + 길이별 막대 5줄 + 탭별 시간 막대
+     * @param {{n:number, sec:number, buckets:number[], tabs:{id:string,sec:number}[], since:string|null}|undefined} w - insight 응답의 dwell
+     * @param {number} days - 지금 고른 기간
+     * @returns {string} 안전한 HTML
+     * [연계] ← drawPatterns / 숫자는 서버 services/stats_insight.js dwell (기간·폰 종류 조건을 따른다) */
+    function drawDwell(w, days) {
+        var title = '한 번 열면 얼마나 머무나 <span class="csi-title-sub">최근 ' + days + '일</span>';
+        if (!w || !Array.isArray(w.buckets)) return card(title, '<div class="csi-empty csi-warn">서버에 이 기능이 아직 반영되지 않았습니다.</div>');
+        if (!w.since) return card(title, '<div class="csi-empty">아직 기록이 없습니다. 이 기능을 반영한 뒤 앱을 연 폰부터 잽니다.</div>');
+        if (!w.n) return card(title, '<div class="csi-empty">이 기간·이 폰 종류에는 기록이 없습니다.</div><div class="csi-note">기록 시작 ' + md(w.since) + '</div>');
+        var tabSum = (w.tabs || []).reduce(function (a, t) { return a + t.sec; }, 0);
+        return card(title,
+            '<div class="csi-use-top"><div><div class="csi-kpi-label">한 번에 평균</div><div class="csi-kpi-sub">' + n(w.n) + '번 열어 본 것의 평균</div></div>'
+            + '<div class="csi-kpi-value" style="color:#fbbf24;font-size:1.5rem;">' + dur(w.sec / w.n) + '</div></div>'
+            + w.buckets.map(function (v, i) { return barRow(DWELL_LABELS[i], pct(v, w.n), n(v) + '번 · ' + pctText(v, w.n)); }).join('')
+            + '<div class="csi-title" style="margin-top:14px;">어느 탭에서 시간을 보내나</div>'
+            + (tabSum > 0
+                ? '<div class="csi-wide">' + w.tabs.map(function (t) { return barRow(DWELL_TAB_NAMES[t.id] || t.id, pct(t.sec, tabSum), pctText(t.sec, tabSum) + ' · ' + dur(t.sec)); }).join('') + '</div>'
+                : '<div class="csi-empty">탭별 기록이 없습니다.</div>')
+            + '<div class="csi-note">「한 번」 = 화면이 보였다가 가려질 때까지(다른 앱으로 갔다 오면 새로 한 번). 한 번이 1시간을 넘으면 1시간으로 셉니다 — 켜 둔 채 둔 화면이 평균을 끌어올리지 않게. '
+            + '폰별로 적지 않고 날짜·폰 종류로만 합쳐 둡니다. 기록 시작 ' + md(w.since) + '.</div>');
+    }
 
     /** 이용 패턴 탭을 그린다. 예: drawPatterns(d) → 얼마나 자주 쓰나 + 다시 오는 비율 + 몇 시에 많이 쓰나 + 하루 사용자 추이
      * @param {object} d - insight 응답  @returns {string} 안전한 HTML
@@ -483,6 +606,7 @@
                 + '다만 한 달 넘게 쉬다 돌아온 분과 앱을 지웠다 다시 깐 폰도 「새로 온 폰」으로 잡힙니다. 이 칸은 기간과 관계없이 전체 기록으로 냅니다.</div>')
             + card('몇 시에 많이 쓰나 <span class="csi-title-sub">최근 ' + d.days + '일</span>', hoursHtml)
             + card('하루 사용자 추이 <span class="csi-title-sub">최근 ' + d.days + '일</span>', trendSvg(p.daily))
+            + drawDwell(d.dwell, d.days)
             + '<div class="csi-note">관리자 폰은 넣지 않았습니다. 「전체」에는 브라우저·PC 와 종류를 모르는 기기도 들어갑니다.</div>';
     }
 
@@ -683,7 +807,7 @@
         render: render, switchTab: switchTab, mountUseStatus: mountUseStatus,
         // 아래는 검사용(계산·그리기 조각)
         highlights: highlights, alertCat: alertCat, featName: featName, pct: pct, when: when, md: md,
-        drawSummary: drawSummary, drawUseStatus: drawUseStatus, drawPatterns: drawPatterns, drawAlerts: drawAlerts, drawJobs: drawJobs, drawFeatureExtras: drawFeatureExtras, drawFilters: drawFilters,
+        drawSummary: drawSummary, drawUseStatus: drawUseStatus, drawOnboard: drawOnboard, drawZonesAll: drawZonesAll, drawDwell: drawDwell, dur: dur, drawPatterns: drawPatterns, drawAlerts: drawAlerts, drawJobs: drawJobs, drawFeatureExtras: drawFeatureExtras, drawFilters: drawFilters,
         TABS: TABS, FILTERS: FILTERS, state: state
     };
 });

@@ -4935,6 +4935,7 @@ line-height: 1.1;
 .csi-list b { color: #fbbf24; }
 .csi-bar-row { display: grid; grid-template-columns: 76px 1fr 108px; gap: 8px; align-items: center; font-size: 0.78rem; color: #cbd5e1; margin: 7px 0; }
 .csi-bar-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.csi-wide .csi-bar-row { grid-template-columns: 124px 1fr 96px; }   /* 이름이 긴 줄(해역 이름 · 튜토리얼 대목 · 탭 이름) */
 .csi-bar { height: 10px; background: rgba(255, 255, 255, 0.06); border-radius: 6px; overflow: hidden; }
 .csi-bar > i { display: block; height: 100%; border-radius: 6px; background: #60a5fa; }
 .csi-bar-right { text-align: right; color: #94a3b8; font-size: 0.74rem; white-space: nowrap; }

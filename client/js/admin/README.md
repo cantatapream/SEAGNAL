@@ -418,4 +418,5 @@ index.html 의 script 태그 순서를 따름 — 변경 금지 (번들러 없�
 - **펼침 기억**: `localStorage` `seagnal_admin_use_status_open` · `seagnal_admin_visitors_open`('1'/'0').
 - 종전의 두 겹 탭([이용자 현황][사용량 통계] → [구독 현황][방문자 통계][사용자 소속])과 그 함수(`renderUnifiedUsersContent` · `switchUsersSubTab` · `switchComprehensiveStatsSubTab`)·모양(`.users-sub-tab` · `.comp-stats-sub-tab`)은 없앴다. 모양은 `style.css` 의 `.csi-*`.
 - 직군 분포(`renderAffiliationTab`)의 그림·표는 좁은 화면에서 위아래로 쌓이게 고쳤다(좌우 2단이면 휴대폰에서 표가 한 글자 폭으로 눌렸다).
-- 설계·까닭: `local_server/services/stats_upgrade.design.md` 7장 · 검사: `local_server/scripts/test_stats_insight.js`.
+- **4단계(2026-12-14)에 붙은 칸 셋** — 이용 패턴 탭 맨 아래 「한 번 열면 얼마나 머무나」(`drawDwell` · 기간·폰 종류를 따른다) · 이용자 탭의 접었다 펴는 칸 「처음 설정 과정」(`drawOnboard`)·「관심해역 (모든 폰)」(`drawZonesAll`) — 둘 다 처음엔 접힘, 접힌 줄에 요약 숫자, 펼침은 그 폰에 기억(`mountAcc`). 숫자는 같은 조회 응답의 `dwell`·`onboard`·`zones` 칸. 기록을 보내는 쪽은 `js/shared/utils/app_events.js`, 받는 쪽은 서버 `services/app_events.js`.
+- 설계·까닭: `local_server/services/stats_upgrade.design.md` 7장(화면 틀) · 8장(4단계) · 검사: `local_server/scripts/test_stats_insight.js` · `test_app_events.js`.

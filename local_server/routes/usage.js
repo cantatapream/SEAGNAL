@@ -7,9 +7,10 @@
  * [설명]
  *   - POST /api/usage         → 클라이언트가 기능 사용을 보고(단건/다건). 즉시 200. (기능 키·기기 번호 검사 2026-12-14)
  *   - POST /api/push-open     → 푸시 알림을 누른 화면이 발송 번호(sid)를 보고. 즉시 200. (2026-12-14)
+ *   - POST /api/app-event     → 튜토리얼 대목 · 관심해역 · 머문 시간을 보고. 즉시 200. (2026-12-14 4단계)
  *   - GET  /api/stats/usage   → 관리자 대시보드용 집계 조회 (일/월/연 + 소속별). 관리자 열쇠 필요 · 관리자 폰 제외(2026-12-14)
  *   - GET  /api/stats/affiliations · /api/stats/usage/csv · POST /api/stats/usage/image → 관리자 열쇠(또는 CSV 는 내려받기 표)
- *   - GET  /api/admin/stats/insight → 종합 통계 새 화면용 숫자(사용 상태 · 이용 패턴 · 특보 반응 · 직군). 관리자 열쇠 필요 (2026-12-14)
+ *   - GET  /api/admin/stats/insight → 종합 통계 새 화면용 숫자(사용 상태 · 이용 패턴 · 특보 반응 · 직군 · 처음 설정 과정 · 관심해역 · 머문 시간). 관리자 열쇠 필요 (2026-12-14)
  *
  * [소속 소급 재분류]
  *   사용량은 services/usage_queue.js 에 deviceId 단위로만 저장된다(소속 미저장).
@@ -21,6 +22,7 @@
  *   - services/usage_queue.js  → 메모리 큐 + 5초 비동기 flush
  *   - services/device_activity.js → 기기 번호 검사 · 「그 폰이 언제 왔나」·시간대 기록 · 관리자 폰 목록 (2026-12-14)
  *   - services/push_open_log.js → 푸시 누름 기록(발송 번호별 「어느 폰이 몇 초 뒤에 눌렀나」) (2026-12-14)
+ *   - services/app_events.js → 튜토리얼 대목 · 폰별 관심해역 · 머문 시간 기록 (2026-12-14 4단계)
  *   - services/stats_insight.js → 새 화면용 숫자 계산(파일을 읽지 않는 순수 계산 — 기록은 이 파일이 꺼내 넘긴다) (2026-12-14)
  *   - services/subscriber_audit.js → 등록 명단 읽기 · 줄의 묶음(ANDROID/iOS) 가르기 (2026-12-14)
  *   - services/admin_auth.js   → 조회 주소의 관리자 열쇠·내려받기 표 확인 (2026-12-14)
@@ -41,6 +43,7 @@ const { DATA_DIR } = require('../config/server_config');
 const usageQueue = require('../services/usage_queue');
 const deviceActivity = require('../services/device_activity');
 const pushOpenLog = require('../services/push_open_log');
+const appEvents = require('../services/app_events');
 const statsInsight = require('../services/stats_insight');
 // 기능 키 → 한글 이름표. 관리자 화면(admin_collect.js)과 같은 파일을 쓴다(2026-09-10 한 장으로 통합).
 // [2026-12-14] 수집 창구(POST /api/usage)가 받는 기능 키의 목록으로도 쓴다 — 이름표에 없는 키는 UNKNOWN_FEATURE 로 센다.
@@ -52,6 +55,7 @@ const requireAdminOrTicket = (req, res, next) => require('../services/admin_auth
 // 서버 부팅 시 1회: 디스크에서 초기 상태 로드 + 5초 flush 타이머 시작 (idempotent).
 usageQueue.init();
 deviceActivity.init();
+appEvents.init();
 
 // 이름표에 없는 기능 키가 오면 이 한 칸에 센다. 버리지 않는 까닭: 조용히 버리면 「새 기능에 이름표를 안 붙였다」와
 // 「아무도 안 썼다」가 화면에서 같아 보인다 — 관리자 화면의 「이름표 없음」 묶음에 건수가 보이게 한다.
@@ -215,6 +219,48 @@ router.post('/api/push-open', (req, res) => {
         res.json({ ok: r === 'ok' || r === 'dup', r });
     } catch (e) {
         console.error('[push-open] 수집 실패:', e && e.message);
+        res.json({ ok: false });
+    }
+});
+
+// ============================================================================
+// POST /api/app-event  — 튜토리얼 대목 · 관심해역 · 머문 시간 수집 (2026-12-14 4단계)
+// ============================================================================
+/**
+ * 앱이 통계용으로 알리는 세 가지를 받는다.
+ * 본문: { t:'onboard', stage:'zone' } · { t:'zones', all:true } 또는 { t:'zones', zones:['부산앞바다', …] } · { t:'dwell', sec:95, tabs:{ weather:60, ocean_map:35 } }
+ * 머리글: X-Device-Id · X-Client-Kind · X-App-Version · X-Client-Admin (/api/visit · /api/push-open 과 같다 — 기기 번호를 주소에 싣지 않는다)
+ *   - 기기 번호가 꼴에 안 맞거나 없으면(저장소를 못 쓰는 폰 · 하루 새 번호 한도 초과) 아무것도 적지 않는다(r:'nodevice').
+ *     셋 다 「어느 폰인가」가 있어야 뜻이 있는 기록이다 — 대목·해역은 폰마다 한 줄이고, 머문 시간은 관리자 폰을 걸러야 한다.
+ *   - 알린 것도 「그 폰이 왔다」이므로 device_activity.touch 로 마지막 온 날·시간대 칸을 적는다.
+ *   - 머문 시간은 관리자 폰이면 적지 않는다(r:'admin') — 날짜×폰 종류로 합쳐 적어서 나중에 뺄 수 없기 때문이다.
+ *     대목·해역은 폰마다 적혀 있어 조회 때 뺀다(services/stats_insight.js).
+ *   - 화면은 답을 기다리지 않는다(fire-and-forget). 그래서 잘못된 본문이어도 늘 200 으로 답하고, 결과만 r 칸에 적는다.
+ * [연계] ← client/js/shared/utils/app_events.js → services/app_events.js
+ */
+router.post('/api/app-event', (req, res) => {
+    try {
+        const body = (req.body && typeof req.body === 'object') ? req.body : {};
+        const t = body.t;
+        if (t !== 'onboard' && t !== 'zones' && t !== 'dwell') return res.json({ ok: false, r: 'bad' });
+        const kstDate = new Date(Date.now() + (9 * 60 * 60 * 1000));
+        const deviceId = req.get('X-Device-Id');
+        const adminFlag = req.get('X-Client-Admin');
+        const known = deviceActivity.touch({
+            deviceId, kind: req.get('X-Client-Kind'), ver: req.get('X-App-Version'),
+            isAdmin: adminFlag === '1' ? true : (adminFlag === '0' ? false : undefined), kstDate
+        });
+        if (!known) return res.json({ ok: false, r: 'nodevice' });
+        let r;
+        if (t === 'onboard') r = appEvents.recordStage({ deviceId, stage: body.stage, kstDate });
+        else if (t === 'zones') r = appEvents.recordZones({ deviceId, all: body.all, zones: body.zones, kstDate });
+        else {
+            const who = deviceActivity.peek(deviceId) || { kind: '', admin: false };
+            r = who.admin ? 'admin' : appEvents.recordDwell({ kind: who.kind, sec: body.sec, tabs: body.tabs, kstDate });
+        }
+        res.json({ ok: r === 'ok' || r === 'dup' || r === 'same', r });
+    } catch (e) {
+        console.error('[app-event] 수집 실패:', e && e.message);
         res.json({ ok: false });
     }
 });
@@ -423,7 +469,8 @@ router.get('/api/stats/affiliations', requireAdmin, (req, res) => {
  * 쿼리:
  *   days = 7 | 30 | 90  (기본 30 — 추이·시간대·푸시 목록·직군별 이용을 볼 기간. 그 밖의 값은 30 으로 본다)
  *   kind = android | ios | web  (없거나 그 밖의 값이면 전체 — 이용 패턴·직군에만 적용된다)
- * 응답: { today, days, kind, record:{start, days}, status, patterns, alerts, jobs } — 각 칸의 꼴과 기준은 services/stats_insight.js 의 함수 주석
+ * 응답: { today, days, kind, record:{start, days}, status, patterns, alerts, jobs, onboard, zones, dwell } — 각 칸의 꼴과 기준은 services/stats_insight.js 의 함수 주석
+ *   - onboard(처음 설정 과정) · zones(관심해역 — 모든 폰) 는 기간·종류와 관계없이 전체, dwell(머문 시간)은 기간·종류를 따른다(4단계).
  *   - record.start = 새 기록(device_activity)을 시작한 날. 화면이 「기록 시작 N일째」를 적는다 — 처음 30일은 숫자가 실제보다 작다.
  *   - status(사용 상태)와 alerts(특보 반응)는 kind 와 관계없이 전체다(사용 상태는 그 안에서 ANDROID·iOS 를 따로 주고, 푸시는 받은 폰을 종류별로 적어 두지 않는다).
  * [연계] ← client/js/admin/admin_stats_insight.js(관리자 열쇠는 admin.js 의 fetch 래퍼가 붙인다 — /api/admin/ 주소라 자동)
@@ -445,7 +492,10 @@ router.get('/api/admin/stats/insight', requireAdmin, (req, res) => {
             status: statsInsight.status({ today, subs: subscriberAudit.readSubs(), seen, platformOf: subscriberAudit.platformOf, subId: subscriberAudit.subId }),
             patterns: statsInsight.patterns({ today, days, kind, seen, byDevice }),
             alerts: statsInsight.alerts({ today, days, now, sends: pushOpenLog.getSends(), opensOf: pushOpenLog.getOpens, seen, byDevice }),
-            jobs: statsInsight.jobs({ today, days, kind, seen, byDevice, usage: usageQueue.getStatsSnapshot(), affMap: buildAffiliationMap(), navPrefix: NAV_PREFIX })
+            jobs: statsInsight.jobs({ today, days, kind, seen, byDevice, usage: usageQueue.getStatsSnapshot(), affMap: buildAffiliationMap(), navPrefix: NAV_PREFIX }),
+            onboard: statsInsight.funnel({ onboard: appEvents.getOnboard(), seen, stages: appEvents.STAGES }),
+            zones: statsInsight.zonesAll({ today, zones: appEvents.getZones(), seen, all: appEvents.allZones() }),
+            dwell: statsInsight.dwell({ today, days, kind, dwell: appEvents.getDwell(), tabs: appEvents.DWELL_TABS })
         });
     } catch (e) {
         console.error('[usage] 종합 통계(insight) 조회 실패:', e && e.message);

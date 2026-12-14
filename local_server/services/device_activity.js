@@ -16,7 +16,9 @@
  *   - touch()             : 폰이 왔다고 적는다 — 마지막 온 날 + 그 시(時) 칸 +1 (+폰 종류·버전·관리자 여부)
  *   - bumpFeatureHours()  : 기능 사용을 시(時) 칸에 적는다
  *   - adminDeviceSet()    : 관리자 폰 번호 모음 — 통계에서 빼는 데 쓴다
+ *   - peek(id)            : 그 폰의 종류·관리자 폰 여부만 본다(머문 시간 기록이 관리자 폰을 거르는 데)
  *   - getSeenSnapshot() / getHoursSnapshot() : 통계 화면용 사본
+ *   - 시간대 기록은 최근 KEEP_DAYS(180)일만 둔다 — 날이 바뀌어 첫 폰이 올 때 그보다 오래된 날을 지운다(2026-12-14 4단계)
  *   - init() / flushSync() / stop() : 메모리에 쌓고 5초마다 파일에 쓴다. 쓰기는 임시 파일에 쓴 뒤 이름 바꾸기(쓰다 꺼져도 반쪽 파일이 안 남는다),
  *                                     읽을 때 깨진 파일은 `<이름>.broken-<시각>` 으로 옮겨 두고 빈 기록으로 시작한다(2026-12-14 — push_open_log.js 와 같은 방식)
  *
@@ -25,6 +27,7 @@
  *  - 나를 쓰는 곳  : routes/stats.js(GET /api/visit — 머리글 X-Device-Id·X-Client-Kind·X-App-Version·X-Client-Admin)
  *                    · routes/usage.js(POST /api/usage · 통계에서 관리자 폰 빼기) · server.js(종료 때 flushSync)
  *                    · routes/usage.js(GET /api/admin/stats/insight — 사본을 services/stats_insight.js 에 넘긴다) · services/subscriber_snapshot.js(일별 기록의 use 칸)
+ *                    · services/app_events.js(readOrSetAside · isDeviceId · KINDS) · routes/usage.js(POST /api/app-event — touch · peek)
  *  - 보내는 쪽     : client/js/core/app_init.js updateVisitorStats() · client/js/shared/utils/utils.js trackUsage()
  *  - 백업          : cloud_backup.js(두 파일 모두 매일 백업)
  *  - 시험          : scripts/test_device_activity.js
@@ -47,6 +50,10 @@ const VERSION_RE = /^\d{1,4}(\.\d{1,4}){0,3}$/;  // 앱 버전 꼴(예: 1.3.1)
 // 이미 아는 번호는 한도와 상관없이 늘 적는다. 지금 등록 기기가 1,500대쯤이라 정상 사용으로는 닿지 않는다.
 const MAX_NEW_PER_DAY = 3000;
 const FLUSH_INTERVAL_MS = 5000;                  // visit_queue.js·usage_queue.js 와 같은 주기
+// 시간대 기록(usage_hours.json)을 두는 날 수 — 없으면: 파일이 끝없이 커지고, 5초마다 통째로 다시 쓰는 시간도 함께 늘어 그동안 서버가 다른 요청을 못 받는다.
+// 180일인 까닭: 화면이 보는 가장 긴 것이 「다시 오는 비율 8주」(처음 온 날 + 62일)와 「최근 90일」이라 그 두 배쯤이면 넉넉하다.
+// device_seen.json(폰마다 한 줄)은 지우지 않는다 — 「휴면」을 세려면 오래 안 온 폰의 줄이 있어야 한다.
+const KEEP_DAYS = 180;
 
 let seen = {};                                   // { 기기번호: { first:'YYYY-MM-DD', last:'YYYY-MM-DD', kind?, ver?, admin? } }
 let hours = { byDevice: {}, byFeature: {} };     // byDevice[날짜][기기][시] = 요청 수 · byFeature[날짜][시][기능] = 건수
@@ -137,6 +144,7 @@ function touch({ deviceId, kind, ver, isAdmin, kstDate }) {
         if (isAdmin === true && row.admin !== true) { row.admin = true; seenDirty = true; }
         if (isAdmin === false && row.admin) { delete row.admin; seenDirty = true; }
 
+        if (!hours.byDevice[date]) _prune(date);   // 그날의 첫 폰 — 오래된 날을 지운다(하루 한 번)
         const day = hours.byDevice[date] || (hours.byDevice[date] = {});
         const dev = Object.prototype.hasOwnProperty.call(day, deviceId) ? day[deviceId] : (day[deviceId] = {});
         dev[hour] = (dev[hour] || 0) + 1;
@@ -146,6 +154,22 @@ function touch({ deviceId, kind, ver, isAdmin, kstDate }) {
         console.error('[device_activity] touch 실패:', e && e.message);
         return false;
     }
+}
+
+/** 시간대 기록에서 오래된 날(오늘에서 KEEP_DAYS 일보다 앞)을 지운다. 예: _prune('2026-12-14') → 2026-06-17 까지의 날짜 칸 삭제
+ * @param {string} today - 'YYYY-MM-DD'(KST)  @returns {number} 지운 날짜 칸 수
+ * [연계] ← touch(그날의 첫 폰이 올 때 한 번). 날짜 글자가 아닌 열쇠는 건드리지 않는다.
+ *   ⚠「다시 오는 비율」은 처음 온 날이 남아 있는 기록보다 앞인 폰을 견주지 않는다(services/stats_insight.js patterns) — 지운 날을 「안 왔다」로 읽지 않게. */
+function _prune(today) {
+    const t = Date.parse(today + 'T00:00:00Z');
+    if (Number.isNaN(t)) return 0;
+    const cut = new Date(t - (KEEP_DAYS - 1) * 86400000).toISOString().split('T')[0];   // 이 날짜부터 남긴다
+    let n = 0;
+    [hours.byDevice, hours.byFeature].forEach((m) => {
+        Object.keys(m).forEach((d) => { if (/^\d{4}-\d{2}-\d{2}$/.test(d) && d < cut) { delete m[d]; n++; } });
+    });
+    if (n) { hoursDirty = true; console.log(`[device_activity] 시간대 기록에서 ${cut} 앞의 날짜 칸 ${n}개를 지웠다(최근 ${KEEP_DAYS}일만 둔다)`); }
+    return n;
 }
 
 /**
@@ -180,6 +204,14 @@ function adminDeviceSet() {
     const out = new Set();
     Object.keys(seen).forEach(id => { if (seen[id] && seen[id].admin === true) out.add(id); });
     return out;
+}
+
+/** 그 폰의 종류·관리자 폰 여부만 본다. 예: peek('dev_…') → { kind:'android', admin:false } · 모르는 번호 → null
+ * @param {string} id  @returns {{kind:string, admin:boolean}|null}
+ * [연계] ← routes/usage.js(POST /api/app-event — 머문 시간을 폰 종류 칸에 넣고 관리자 폰은 빼는 데) */
+function peek(id) {
+    if (!Object.prototype.hasOwnProperty.call(seen, id) || !seen[id]) return null;
+    return { kind: seen[id].kind || '', admin: seen[id].admin === true };
 }
 
 /** 기기별 기록 사본. 예: getSeenSnapshot()['dev_…'] → { first:'2026-12-14', last:'2026-12-14', kind:'android', ver:'1.3.1' }
@@ -220,7 +252,8 @@ function stop() {
 }
 
 module.exports = {
-    init, isDeviceId, touch, bumpFeatureHours, adminDeviceSet,
+    init, isDeviceId, touch, bumpFeatureHours, adminDeviceSet, peek,
     getSeenSnapshot, getHoursSnapshot, flushSync, stop,
-    MAX_NEW_PER_DAY, KINDS
+    readOrSetAside: _read,   // 깨진 파일을 옮겨 두고 읽기 — services/app_events.js 가 같은 방식으로 쓴다
+    MAX_NEW_PER_DAY, KINDS, KEEP_DAYS
 };

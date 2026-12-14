@@ -513,6 +513,12 @@ function _gracefulShutdown(signal) {
     } catch (e) {
         console.error('[shutdown] pushOpenLog flushSync 실패:', e && e.message);
     }
+    // [추가 2026-12-14] 통계 4단계 기록(튜토리얼 대목·관심해역·머문 시간)도 동기 flush — 같은 까닭.
+    try {
+        require('./services/app_events').flushSync();
+    } catch (e) {
+        console.error('[shutdown] appEvents flushSync 실패:', e && e.message);
+    }
     // [추가] 백그라운드 빌드(build-gzip) 자식 프로세스가 아직 살아있다면 함께 종료.
     //   - 부팅 직후 종료가 빠르게 일어나면 압축이 진행 중일 수 있고, 좀비 프로세스로
     //     남으면 컨테이너 종료 grace period 가 지나 SIGKILL 로 강제 종료될 위험이 있다.

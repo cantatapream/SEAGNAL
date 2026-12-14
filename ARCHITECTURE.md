@@ -2,7 +2,7 @@
 
 > 이 문서 하나로 앱의 전체 구조·중점 원칙·각 파일의 특징을 파악할 수 있습니다.
 > 자동 생성: `node scripts/refactor/gen_architecture.js > ARCHITECTURE.md` (구조 변경 시 재생성)
-> 마지막 생성 기준: 프론트 JS 150개 · 코드 추가·수정 규칙은 `DEVELOPMENT_GUIDE.md` 참고.
+> 마지막 생성 기준: 프론트 JS 151개 · 코드 추가·수정 규칙은 `DEVELOPMENT_GUIDE.md` 참고.
 
 ---
 
@@ -217,6 +217,7 @@ client/js/
 │   │   └── wheel_date_picker.js
 │   └── utils/
 │       ├── accident_codes.js
+│       ├── app_events.js
 │       ├── mappings.js
 │       ├── usage_keys.js
 │       └── utils.js
@@ -568,6 +569,7 @@ client/js/
 | 파일 | 역할 |
 |------|------|
 | `accident_codes.js` | "사고정보" 기능(선박사고·인명사고)의 _CD 코드값 → 한글 라벨 매핑 상수. |
+| `app_events.js` | 통계용으로 세 가지를 서버에 알린다(화면은 아무것도 바뀌지 않는다). |
 | `mappings.js` | 연안바다/평수구역 매핑, 부이 위치 매핑, 부이 타입 정의 |
 | `usage_keys.js` | 사용량 통계의 "기능 키 → 한글 이름표" 한 장. 앱이 세는 모든 기능 키는 여기에 |
 | `utils.js` | 전역 상태(appState), 유틸리티 함수, 날짜/시간 포맷팅 |
@@ -583,7 +585,7 @@ client/js/
 ## 5. 서버 구조 (요약)
 
 - `local_server/routes/` (45) — Express API 라우트
-- `local_server/services/` (145) — 서버 서비스(캐시·푸시·수집 등)
+- `local_server/services/` (146) — 서버 서비스(캐시·푸시·수집 등)
 - `local_server/scheduler.js` — 크롤러·수집 스케줄러
 - `local_server/data/` — 런타임 데이터 (Fly 볼륨 /app/local_server/data — 경로 변경 금지)
 - 예외: `services/typhoon_radius.js`·`typhoon_message.js` 는 서버·클라 공용 —

@@ -24,6 +24,7 @@
     "mappings.js",
     "accident_codes.js",
     "utils.js",
+    "app_events.js",
     "data.js",
     "escalation.js",
     "zone_avg.js",

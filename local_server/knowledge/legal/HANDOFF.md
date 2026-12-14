@@ -1552,6 +1552,14 @@ reach_eval 20→**18** · xref 0. **기준선은 하나도 건드리지 않았�
 ## 작업 로그 (append-only · 최신이 위)
 > 형식: `### [YYYY-MM-DD HH:MM KST] 🟢착수 / ✅완료 — 제목` + 무엇을·어떻게·진행률·다음.
 
+### [2026-12-14 14:16 KST] ✅완료 — 관리자 통계 고도화 4단계 — 머문 시간·처음 설정 과정·관심해역(모든 폰)·안 세던 기능 5가지·오래된 기록 지우기
+가지 claude/stats-extra (3단계 claude/stats-screens 위 — 병합 차례 PR 1777 → 1778 → 1781 → 이 PR, 병합은 사용자가 직접). 만든 것: services/app_events.js(새 기록 onboard_stages.json·device_zones.json·dwell_time.json) · POST /api/app-event · insight 응답의 onboard·zones·dwell · device_activity.js 180일 지우기·peek · client/js/shared/utils/app_events.js(대목·해역·머문 시간 보내기) · tutorial_core.js _go 한 줄 · 집계 키 5개 · 관리자 화면 칸 셋(이용 패턴 「한 번 열면 얼마나 머무나」, 이용자 탭 접는 칸 「처음 설정 과정」「관심해역 (모든 폰)」). 확인: test_app_events 23/23(신설·verify_all 등록) · test_stats_insight 40/40 · 일부러 망가뜨린 18곳 전부 잡힘 · verify_all 은 이 환경에서 145개까지 통과(V4·나머지는 PR 자동 검사) · 독립 검토 1명 지적 7건을 직접 재확인해 5건 고침(해역 이름 5만 개에 서버가 8초 멈추던 것 포함). 남은 것(설계서 8-11): 실기기에서 머문 시간이 쌓이는지 · 지어낸 요청 한계 · 화면 자리와 휴면 60/30일·개인정보 처리방침 문구는 사용자 확인 전. 다음: 사용자에게 휴면 기준(60일/30일)을 묻는다. 진행률: 고도화 네 단계 모두 PR 올림(병합 0/4).
+
+
+### [2026-12-14 13:45 KST] 🟢착수 — 관리자 통계 고도화 4단계 — 머문 시간·처음 설정 과정·관심해역(모든 폰)·안 세던 기능 5가지·오래된 기록 지우기
+가지 claude/stats-extra (3단계 claude/stats-screens 위). 서버: services/app_events.js(새 기록 3종 onboard_stages.json·device_zones.json·dwell_time.json) + POST /api/app-event + insight 응답에 onboard·zones·dwell. device_activity.js 에 180일 넘은 usage_hours 날짜 지우기. 앱: js/shared/utils/app_events.js(튜토리얼 대목·관심해역 하루 한 번·머문 시간) + tutorial_core.js _go 한 줄 + 집계 키 5개. 화면: 이용 패턴 탭 「한 번 열면 얼마나 머무나」, 이용자 탭 접는 칸 둘. 다음: 시험 test_app_events.js 신설·verify_all 등록 → 독립 검토 → PR(base claude/stats-screens). 설계 기록은 local_server/services/stats_upgrade.design.md 8장에 쓴다.
+
+
 ### [2026-12-14 13:30 KST] ✅완료 — 통계 고도화 3단계 — 종합 통계 화면 A안(요약 + 주제 탭 6개)
 가지 claude/stats-screens(2단계 가지 claude/stats-push-open 위 · 병합은 사용자가 직접). 한 것: ①계산 services/stats_insight.js(순수 함수 — status·patterns·alerts·jobs) ②조회 GET /api/admin/stats/insight?days=7|30|90&kind=android|ios|web(관리자 열쇠 · routes/usage.js) ③화면 client/js/admin/admin_stats_insight.js — 탭 6개(요약·이용자·이용 패턴·특보 반응·기능·직군), 종전 화면(구독 현황·방문자·사용량·직군 분포)은 그대로 불러다 넣음, 구독 현황 안에 「사용 상태」(최근 30일 사용자·휴면 · 접었다 펴기) ④일별 구독 기록에 use 칸(recent30·d30·d60·dormant·recordDays) ⑤device_activity.js 저장을 임시 파일 쓰기 한 길로 + 깨진 파일 옮겨 두기(2단계 검토 6-9 에서 넘긴 것). 종전 두 겹 탭 함수 3개와 모양을 지워 simulate_baseline.json(전역 함수 1줄)·order_snapshot.json(스크립트 1줄)을 일부러 고쳤다. 확인: test_stats_insight.js 34건 3회 연속 통과 · 일부러 망가뜨린 15가지 전부 잡힘 · 관련 묶음 10개 통과 · 독립 검토 1명 지적 12건을 하나씩 다시 확인해 반영(표는 설계 기록 7-8). verify_all 전체는 이 환경에서 끝까지 못 돎(V4 는 3001 서버가 없어 못 돌고, test_promo_lite·test_survey_launch 는 게이트 안에서만 「결과줄 없음」 — 따로 돌리면 통과, 원인은 끝까지 확인 못 함) → PR 자동 검사에 맡김. 진행률: 4단계 중 3단계까지 PR. 확인 못 한 것: 실기기 화면 · 운영 자료에서의 조회 시간 · 아이폰 홈 화면 앱의 updatedAt 갱신. 다음: 4단계(머문 시간 · 온보딩 단계별 이탈 · 모든 기기 관심해역 · 아직 안 세는 기능 · usage_hours.json 지우는 기준). 사용자가 아직 안 정한 것: 휴면 60일/30일(지금 60일) · 개인정보 처리방침 문구. 상세: local_server/services/stats_upgrade.design.md 7장.
 

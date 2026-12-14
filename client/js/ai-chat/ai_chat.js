@@ -5806,6 +5806,8 @@
     if (!ctx) forgetChatMemory();
     setChatPlaceholder(false);
     chatPending++;                 // 답이 올 때까지는 채팅창을 홈으로 비우지 않는다(resetToHome)
+    // [사용량 2026-12-14] 질문을 보낼 때 1건. 되묻기 선택지를 눌러 이어 보내는 것(hideMe)은 같은 질문의 연장이라 세지 않는다.
+    if (!hideMe && window.trackUsage) window.trackUsage('chat.send');
 
     // 내 말풍선. ★되묻기 선택지로 보낸 요청(hideMe)은 **그리지 않는다** — 라운드마다
     //   "원래질문 — 라벨1 — 라벨2"가 통째로 다시 뜨면서 화면에 누적되기 때문이다(사용자 확정).
