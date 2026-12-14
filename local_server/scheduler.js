@@ -48,6 +48,9 @@ async function syncTime() {
     return new Promise((resolve) => {
         const start = Date.now();
         const req = https.request('https://www.google.com', { method: 'HEAD', timeout: 5000 }, (res) => {
+            // 응답을 끝까지 흘려 보내 연결을 놓아준다(2026-12-14). 없으면: 동기화는 성공했는데 읽지 않은 응답이 연결을 붙들고,
+            //   5초 뒤 아래 'timeout' 이 그 남은 연결을 끊으며 매분 「🕒 시각 동기화 실패: timeout」을 잘못 찍는다(운영 로그에서 확인).
+            res.resume();
             const end = Date.now();
             const dateStr = res.headers.date;
             if (dateStr) {
