@@ -28,6 +28,9 @@
  *   — 안드로이드 기기 안의 도형이 분할 전 44구역이라 앱이 꺼진 상태의 판정이 옛 이름으로 특보를 찾는다. 지문·발송 이력은 덧붙이기 전 그대로.
  * 점검 모드(2026-09-10): push_sender.isPushBlocked() 가 true(점검 중 + 푸시 차단)면 보내지 않는다
  *   — opts.isPushBlocked 로 주입 가능. 검사: scripts/test_maintenance_tree.js
+ * ★발송 스위치(2026-12-14): 지금은 **꺼져 있다** — dispatchOnLatest 가 아무것도 보내지 않는다(사용자: "발송이 되지 않도록 해줘. 지금
+ *   사용하지 않고 있는 기능이야."). 다시 켜려면 서버 환경값 LOCATION_ALERT_DISPATCH=on (Fly: `fly secrets set LOCATION_ALERT_DISPATCH=on -a seagnal-server`).
+ *   코드는 그대로 둔다. 태풍 반경 신호(typhoon_radius_dispatch)는 다른 길이라 이 스위치와 무관하다. 검사: scripts/test_location_dispatch_reliability.js [3]
  * ============================================================================
  */
 'use strict';
@@ -355,10 +358,15 @@ function _writeLastSig(sig) {
 let _lastFailedSig = null;
 
 /** 디스크의 weather_alerts.json 을 읽어 dispatchWake 수행. 크롤러 hook에서 호출(가드됨).
+ *  ★지금은 발송 스위치가 꺼져 있어 { sent: 0, reason: 'disabled' } 만 돌려준다(파일 머리말 「발송 스위치」).
  *  변화 감지: 직전과 동일한 활성 특보 상황이면 재발송하지 않는다(매 주기 중복 방지).
  *  [2026-10-15] 성공 0이면 지문을 저장하지 않는다 → 다음 크롤러 주기(1분)에 다시 보낸다.
  *  opts.tree / readLastSig / writeLastSig 는 테스트 주입용(저장소 data 파일을 건드리지 않게). */
 async function dispatchOnLatest(opts = {}) {
+    // [발송 스위치 2026-12-14] 기본 꺼짐 — 환경값 LOCATION_ALERT_DISPATCH=on 일 때만 보낸다(opts.enabled 는 테스트 주입용).
+    //   없으면: 쓰지 않는 기능이 특보가 바뀔 때마다 발송을 시도하고, 전원 실패하면 1분마다 다시 시도한다(2026-12-14 운영 로그).
+    const enabled = opts.enabled !== undefined ? !!opts.enabled : process.env.LOCATION_ALERT_DISPATCH === 'on';
+    if (!enabled) return { sent: 0, reason: 'disabled' };
     let tree = null;
     if (opts.tree !== undefined) tree = opts.tree;
     else {
