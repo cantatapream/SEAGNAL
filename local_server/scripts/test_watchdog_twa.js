@@ -71,8 +71,16 @@ test('앱이 여는 주소가 한 곳을 가리킨다 — 여는 주소 · 받�
 });
 
 // ManageDataLauncherActivity 는 쓰지 않아도 선언이 꼭 있어야 한다 — 라이브러리 2.8.0 이 켤 때마다 이 부품의 설정을 바꾸는데, 선언이 없으면 예외로 앱이 죽는다(2026-12-15 실제로 죽었다)
-test('매니페스트가 라이브러리 부품 다섯을 쓰고(★ManageDataLauncherActivity 가 빠지면 켜자마자 죽는다), 여는 주소·받는 주소를 strings.xml 에서 읽는다', () => {
-    for (const part of ['LauncherActivity', 'FocusActivity', 'NotificationPermissionRequestActivity', 'DelegationService', 'ManageDataLauncherActivity']) assert.ok(manifest.includes(`android:name="com.google.androidbrowserhelper.trusted.${part}"`), part + ' 가 없다');
+test('매니페스트가 라이브러리 부품 다섯을 쓰고(첫 화면은 크롬으로 띄우게 물려받은 우리 파일 · ★ManageDataLauncherActivity 가 빠지면 켜자마자 죽는다), 여는 주소·받는 주소를 strings.xml 에서 읽는다', () => {
+    for (const part of ['FocusActivity', 'NotificationPermissionRequestActivity', 'DelegationService', 'ManageDataLauncherActivity']) assert.ok(manifest.includes(`android:name="com.google.androidbrowserhelper.trusted.${part}"`), part + ' 가 없다');
+    // 첫 화면은 라이브러리의 LauncherActivity 를 물려받은 우리 파일이다 — 띄울 브라우저를 크롬으로 정한다(삼성 인터넷이 띄우면 알림이 안 떴다, 2026-12-15 사용자 휴대폰 기록)
+    const launcher = read('watchdog', 'twa', 'src', 'main', 'java', 'com', 'seagnal', 'admin', 'ChromeLauncherActivity.java');
+    assert.ok(manifest.includes('android:name=".ChromeLauncherActivity"'), '첫 화면 선언이 없다');
+    assert.match(launcher, /^package com\.seagnal\.admin;/m); assert.match(launcher, /class ChromeLauncherActivity extends LauncherActivity/);
+    assert.match(launcher, /new TwaLauncher\(this, CHROME\) : super\.createTwaLauncher\(\)/, '크롬이 없을 때 라이브러리가 고르는 브라우저로 돌아가야 한다');
+    // 안드로이드 11 이상: <queries> 에 크롬이 없으면 깔려 있어도 「없다」로 보여 늘 기본 브라우저로 뜬다(고친 것이 조용히 안 먹는다)
+    const chrome = pick(launcher, /CHROME = "([^"]+)"/); assert.equal(chrome, 'com.android.chrome');
+    assert.match(manifest, new RegExp(`<queries>\\s*<package android:name="${chrome.replace(/\./g, '\\.')}" />\\s*</queries>`));
     assert.ok(manifest.includes('android.permission.POST_NOTIFICATIONS'));
     assert.match(manifest, /trusted\.DEFAULT_URL"\s+android:value="@string\/launch_url"/);
     assert.match(manifest, /android:host="@string\/host_name"/);
