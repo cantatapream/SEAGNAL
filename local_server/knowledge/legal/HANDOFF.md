@@ -1554,6 +1554,10 @@ reach_eval 20→**18** · xref 0. **기준선은 하나도 건드리지 않았�
 ## 작업 로그 (append-only · 최신이 위)
 > 형식: `### [YYYY-MM-DD HH:MM KST] 🟢착수 / ✅완료 — 제목` + 무엇을·어떻게·진행률·다음.
 
+### [2026-12-16 02:27 KST] ✅완료 — 홈 「최근 60분 선」 가지를 main(PR 1811·1812)에 다시 맞춤
+가지 claude/project-thread-skmb4f(PR 1809, 아직 main 에 안 합침 — 사용자가 화면 시안을 본 뒤 정하기로 함)에 origin/main 9b4b1c61 을 합쳤다. 겹친 곳은 .claude/memory/MEMORY.md 한 곳(두 줄 다 남김). 합친 뒤 감시자 검사: test_watchdog_logic 112 · core 52 · home_ui 16 · push 29 · link 20 · twa 9 모두 통과. 전체 verify_all 은 돌리지 않았다. 다음: 사용자가 PR 1809 합치기를 정하면 합치기 직전에 감시 스레드(claude/project-thread-28o82g)에 한 줄 알린다. 고른 기능들의 화면 시안(95장)과 보고서는 Claude 문서·캔버스에 있고 저장소 코드는 그 일로 고치지 않았다.
+
+
 ### [2026-12-16 01:26 KST] ✅완료 — main 전체 검사 빨강 1건 고침 — 관리자 앱으로 알림 넘기기의 실패 기록을 catch 안에서
 01:19 KST 에 끝난 main verify_all 에서 test_silent_catch 의 product io 가 156 > 기준선 155(코디네이터가 전함, 직접 돌려 확인). 자리: local_server/services/watchdog_push.js forward 의 catch(까닭만 적고 로그는 그 아래에서 남겨 검사가 「삼킨다」로 셈). 실패 기록(서버 로그 + status().lastFail)을 reportFail 한곳으로 모아 200 아닌 응답과 catch 둘 다 거기서 남긴다(동작 같음). 같은 종류인 routes/watchdog_link.js 요약 주소의 catch 에도 서버 로그 한 줄. 결과: product io 154 · server io 33, test_silent_catch 22 PASS / 0 FAIL. 기준선 파일(server 35 · product 155)은 건드리지 않음 — 다시 잠글지는 그 파일을 맡은 쪽이 정할 일. test_watchdog_push 29 · core 52 · link 20 통과.
 
@@ -1574,6 +1578,10 @@ reach_eval 20→**18** · xref 0. **기준선은 하나도 건드리지 않았�
 사용자 12-16 00:00 「올린뒤 최소 1시간 유지보다는 안정화되었을때 다시 내리는 방안으로 할 수 있니? 안정화 시간은 10분으로 보고. 그리고 올리고 내릴때 게이지로 확인할수있을까 진행률을?」 + 00:02 카드 「그때만 1시간 유지」. logic.mjs: STABLE_MIN 10 · holdFor(경고를 거쳐 올린 것 0분 / 재발 1→2→4시간 / 평소에 손으로 올린 것 1시간 — 마지막은 내가 정함) · s.move(요청 받음→다시 켜짐→응답 정상→Fly 등급 확인, 본 것만) · MOVE_MIN 10 뒤 못 본 단계는 ⚠기록 · view().move·calm. core.mjs reconcile 이 Fly 등급 확인을 적는다. public/index.html renderMove(#movecard). 검사 logic 97 · core 49 · push 29 · link 20 · twa 9 통과, 실제 브라우저 5장면 오류 0. DESIGN.md 「내리는 규칙을 바꿈과 올림·내림 게이지」 절(원본 Claude 문서 rev 42 와 같음). 미확인: 실제 Fly 올림·내림은 아직 한 번도 시험 못 함 · 별도 눈의 검토 안 받음. 상태표시줄 그림은 사용자 00:16 「흰색 파동모양으로 벼뀌었어」로 해결 확인. 다음: 별도 검토, 실제 올림·내림 시험(사용자와), 디자인 스레드(가지 skmb4f)의 홈 맨 위 카드와 맞추기.
 
 
+### [2026-12-16 00:16 KST] ✅완료 — 관리자 앱 홈 B안(최근 60분 선) + 상태 규칙
+사용자 12-15 23:31 카드 「B안 최근 60분 선」 반영. watchdog/src/logic.mjs: 상태에 mins(1분 값 60개, 보여 주기에만 씀) · view() 에 now·lastAt·lastMs·mins·limits·today.n·missedMin·watch·grace·ask·up·bootAt·hourCost. watchdog/public/index.html: 홈 맨 위 카드(#top — 알약·몇 초 전 확인·60초 고리·큰 숫자·최근 60분 선·상태별 한 줄·오늘 숫자 셋), 멈춤 규칙(90초 넘으면 움직임 정지 · 45초 넘게 새 값이 없으면 「다시 받는 중」 · 읽는 요청 20초 제한), refresh 가 상태와 분석 자료를 따로 받음. 알림 켜기 코드(pushSub·keepNotify·enableNotify·notifyDiag)와 sw.js 는 안 건드림. 검사: test_watchdog_logic 108 · test_watchdog_core 46 · 새 test_watchdog_home_ui 16(verify_all SUITES 등록). 만든 뒤 다른 에이전트 2명(판단·화면) 검토 → 13가지 고침, 남긴 것 4가지는 watchdog/DESIGN.md 「화면 다듬기 — 홈 맨 위 최근 60분 선」 절. 못 본 것: 실제 Cloudflare · 실제 휴대폰. 다음: PR 을 올리고 사용자 허락 뒤 머지(머지 직전에 감시 스레드에 한 줄) → 고르신 기능들의 화면 표현 디자인 검토. ⚠감시 스레드가 내림 규칙(최소 유지 → 10분 안정)을 고치는 중이라 view().up 과 홈의 「빠르면 N 뒤 자동으로 내립니다」 한 줄, 그 숫자에 묶인 검사 3개는 그쪽이 고친다.
+
+
 ### [2026-12-16 00:12 KST] ✅완료 — 관리자 앱 — 앱 아이콘에 단색 그림(알림 묶음의 상태표시줄 그림)
 사용자 00:06 「그리고 아직도 흰색박스로나오는데 ?」. badge 그림과 크롬 경로는 맞음(크롬 소스 확인). 안드로이드 GroupHelper: 같은 앱 알림 2개 이상이면 묶이고 묶음 그림은 앱 아이콘의 단색 그림(없으면 네모 겹친 기본 그림) — 우리 아이콘에 단색 그림이 없었다. watchdog/twa/src/main/res/drawable/ic_launcher_monochrome.xml + ic_launcher.xml <monochrome>. 검사 test_watchdog_twa 9. 미확인: 삼성 휴대폰이 같은 규칙인지·사용자가 본 네모가 묶음 그림인지. 작업 가지 push 로 APK 새 판 빌드. 다음: 사용자 확인, 내리는 규칙+게이지 작업(logic.mjs·core.mjs 커밋 전) 이어서.
 ### [2026-12-16 00:06 KST] ✅완료 — PR 1806(인증키 설정 주소 /api/config 관리자 확인) 되돌림
@@ -1592,6 +1600,10 @@ reach_eval 20→**18** · xref 0. **기준선은 하나도 건드리지 않았�
 
 ### [2026-12-15 23:52 KST] 🟢착수 — 관리자 센터 「클로드」 — 실행 기록을 시각별 줄로 · 답 글을 모양으로 그리기
 사용자 12-15 23:39(화면 사진 17장) 「클로드에서는 예약 진행된 각 건마다 시간별 목록이 있고 그 목록을 클릭했을 때 그결과를 보여주는데 여기는 리스트가 한개밖에 안보이네? 또 내용 정렬하는것이 클로드에 비해서 너무 지저분한데? 해결방안이 있니?」. ①펼친 작업 안의 실행을 시각별 줄로 보이고 누르면 그 답이 열리게 ②쌓는 수 3→8 ③답 글의 마크다운을 제목·표·굵은 글씨로 그리기(표는 한 행을 한 묶음으로). 화면 client/js/admin/admin_claude_relay.js · 서버 services/claude_relay.js(LIMITS).
+
+
+### [2026-12-15 23:34 KST] 🟢착수 — 관리자 앱 홈 B안(최근 60분 선) + 상태 규칙
+사용자 12-15 23:31 카드 선택 「B안 최근 60분 선」. ① watchdog/src/logic.mjs — 최근 60분의 1분 값(s.mins, 최대 60개)을 모으고 view() 가 화면에 내준다(경고·전환 판단에는 쓰지 않음) ② watchdog/public/index.html 홈 맨 위 카드를 B안으로(큰 숫자·60분 선·3초/8초 기준선·몇 초 전 확인) + 상태 규칙(확인 멈춤·연결 안 됨이면 움직임 정지) ③ test_watchdog_logic 검사 추가 ④ watchdog/DESIGN.md 절 추가. 가지 claude/project-thread-skmb4f. 알림 켜기 쪽(pushSub·keepNotify·enableNotify·notifyDiag)·sw.js 는 감시 스레드가 고치는 중이라 건드리지 않는다.
 
 
 ### [2026-12-15 23:32 KST] ✅완료 — 관리자 앱 알림 — 판 1.7(알림 권한 되살림)과 「어디서 끊기나」 기록

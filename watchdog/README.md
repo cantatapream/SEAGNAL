@@ -27,11 +27,12 @@
 node local_server/scripts/test_watchdog_logic.js   # 판단 · 재기 · 알림 서명 · Fly 요청 꼴 · 분석 기록 · 정리 문장 · 정기 브리핑
 node local_server/scripts/test_watchdog_core.js    # 몸통(비밀번호 · 경고에서 복귀까지 · 대기 중 끼어드는 일 · 브리핑 설정 · 일 정리 알림 · 상태 크기)
 node local_server/scripts/test_watchdog_push.js    # 서버의 관리자 알림을 넘겨받기(서버의 진짜 서명 ↔ 감시자의 진짜 확인 · 실패 중·대기 중 끼어드는 일 · 알림 줄)
+node local_server/scripts/test_watchdog_home_ui.js # 홈 맨 위 카드를 실제 화면(Chromium)으로 — 상태마다 보이는 것 · 새 값을 못 받으면 움직임이 멈추는지(약 30초 걸린다)
 ```
 
-셋 다 `scripts/refactor/verify_all.sh` 의 `SUITES` 에 등록돼 있다. 가짜 저장소·가짜 통신·가짜 시계로 돌므로
+넷 다 `scripts/refactor/verify_all.sh` 의 `SUITES` 에 등록돼 있다. 가짜 저장소·가짜 통신·가짜 시계로 돌므로
 **실제 Cloudflare·Fly·휴대폰 알림은 검사하지 않는다** — 그것은 올린 뒤 화면의 [Fly 연결 시험]·[알림 켜기]로 확인한다.
-화면(`public/index.html`)도 이 검사들의 대상이 아니다 — 고친 뒤에는 실제 브라우저로 띄워 본다(2026-12-15 다섯 탭을 만들 때 그렇게 확인했다. `DESIGN.md` 「1단계에서 확인한 것과 못 한 것」).
+화면(`public/index.html`)은 홈 맨 위 카드만 검사한다(`test_watchdog_home_ui`) — 다른 탭을 고친 뒤에는 실제 브라우저로 띄워 본다(2026-12-15 다섯 탭을 만들 때 그렇게 확인했다. `DESIGN.md` 「1단계에서 확인한 것과 못 한 것」).
 
 ## 올리기
 
