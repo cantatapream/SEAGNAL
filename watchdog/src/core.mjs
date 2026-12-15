@@ -26,7 +26,7 @@ import { initialState, step, command, scaled, view, note, kst } from './logic.mj
 import { report, briefs, setPrefs, incidentReport } from './report.mjs';
 import { config, probe } from './probe.mjs';
 import { newKeys, send, signLink, serverKey, verifyPush } from './push.mjs';
-import { emptySrv, due, absorb, srvView, relayView } from './traffic.mjs';
+import { emptySrv, due, absorb, srvView, relayView, gotView } from './traffic.mjs';
 import { machines, setGuest, label } from './fly.mjs';
 
 const MIN = 60000;
@@ -140,9 +140,16 @@ export class Core {
             await this.st.put('notices', trim(list));   // 휴대폰이 아직 안 가져간 알림을 잠깐 들고 있는 줄 — 감시자 알림 20건 + 서버가 부탁한 알림 20건(trim)
             const subs = (await this.st.get('subs')) || [], keys = await this.keys(), self = (await this.st.get('self')) || 'https://seagnal-watchdog.workers.dev';
             const res = await Promise.all(subs.map((sub) => send(sub, keys, self, now, this.fetch))), keep = subs.filter((_, i) => !res[i].gone);
-            if (keep.length !== subs.length) await this.st.put('subs', keep);
+            if (keep.length !== subs.length) {
+                await this.st.put('subs', keep);
+                // 등록이 지워진 것을 기록에 남긴다(조용히 지우면 「왜 알림이 끊겼나」를 뒤에 알 길이 없다 — 2026-12-15 22:55 등록이 사라졌는데 까닭을 못 봤다)
+                note(s, now, `알림 받는 휴대폰 등록 ${subs.length - keep.length}개를 지움 — 푸시 회사가 「없는 등록」이라고 답함(응답 ${res.filter((r) => r.gone).map((r) => r.status).join('·')}). 그 휴대폰에서 앱을 열면 스스로 다시 등록합니다`, cfg);
+            }
             if (!res.some((r) => r.ok)) {
-                note(s, now, `⚠알림 「${a.title}」을 받은 휴대폰이 없음 (등록 ${keep.length}대) — 관리자 앱에서 [알림 켜기]를 눌러 주세요`, cfg);
+                // 서버가 부탁한 알림이 연달아 못 가는 동안에는 기록에 첫 줄만 남긴다(건마다의 표시는 아래 miss — 브리핑 탭 「최근 보낸 알림」에 다 보인다).
+                // 없으면: 휴대폰이 못 받는 동안 서버 알림마다 한 줄씩 쌓여 기록 200줄(등급을 올리고 내린 줄이 여기 있다)을 밀어낸다(다른 눈의 검토 2026-12-15 1-1). 감시자 자신의 알림은 드물고 중요해 건마다 남긴다.
+                const before = list.slice(0, -1).filter((n) => n.srv).pop();
+                if (!(a.srv && before && before.miss)) note(s, now, `⚠알림 「${a.title}」을 받은 휴대폰이 없음 (등록 ${keep.length}대) — 관리자 앱에서 [알림 켜기]를 눌러 주세요${a.srv ? ' · 서버 알림이 이어서 못 가는 동안에는 이 줄 하나만 남깁니다' : ''}`, cfg);
                 list[list.length - 1].miss = true;   // 브리핑 탭 「최근 보낸 알림」에 「받은 휴대폰 없음」으로 보이게 — 안 나간 알림이 나간 것처럼 남지 않게
                 await this.st.put('notices', trim(list));
             }
@@ -447,7 +454,9 @@ export class Core {
             const L = (await this.st.get('locks')) || {};
             return json({ ...view(await this.load(), this.now(), config(this.env)), target: this.env.TARGET, vapid: (await this.keys()).publicKey, devices: ((await this.st.get('subs')) || []).length, badKeys: L.day === kst(this.now()).day ? L.n : 0, srv: srvView({ ...emptySrv(), ...(await this.st.get('srv')) }, this.now()),
                 // relay = 서버가 관리자 알림을 관리자 앱으로 넘기는 일이 잘 되고 있는지(서버가 10분마다 알려 준 값 — 「보내려 했는데 못 간 것」은 감시자에 흔적이 없어 서버가 알려 줘야 보인다). 모르면 null
-                relay: relayView({ ...emptySrv(), ...(await this.st.get('srv')) }) });
+                relay: relayView({ ...emptySrv(), ...(await this.st.get('srv')) }),
+                // got = 서버가 부탁한 알림을 감시자가 마지막으로 받은 때(감시자가 직접 아는 값 — 바로 바뀐다)
+                got: gotView(await this.st.get('notices')) });
         }
         // 분석·브리핑·기록 탭의 자료(8일치라 크다) — 그 탭을 열었을 때만 받아 간다
         // sent = 감시자가 최근에 보낸 알림(새것부터 — 감시자 알림 20건 + 서버가 부탁한 알림 20건까지) — 잘 나간 알림도 화면에서 확인할 수 있게(「조용한 것」이 「안 보낸 것」인지 「보냈는데 못 본 것」인지 가른다)
@@ -468,12 +477,18 @@ export class Core {
         if (path === '/api/cmd' && req.method === 'POST') return json({ text: await this.cmd(['approve', 'ignore', 'down', 'test', 'forget'].includes(body.cmd) ? body.cmd : '') });
         if (path === '/api/subscribe' && req.method === 'POST') {
             if (!/^https:\/\//.test(body.endpoint || '')) return json({ error: '구독 정보가 올바르지 않습니다.' }, 400);
-            const subs = ((await this.st.get('subs')) || []).filter((x) => x.endpoint !== body.endpoint);
+            const all = (await this.st.get('subs')) || [];
+            // keep = 화면이 열릴 때마다 묻는 「내 등록이 살아 있나」(public/index.html keepNotify). 이미 아는 등록이면 아무것도 하지 않는다(알림도 보내지 않는다).
+            // 모르는 등록이면 = 등록이 사라져 있었다(푸시 회사가 「없는 등록」이라고 답해 지웠거나 브라우저가 새 주소를 줬다) → 다시 넣고, 그랬다고 알린다.
+            if (body.keep && all.some((x) => x.endpoint === body.endpoint)) return json({ ok: true, kept: true });
+            const subs = all.filter((x) => x.endpoint !== body.endpoint);
             subs.push({ endpoint: body.endpoint, at: this.now() });
             await this.st.put('subs', subs.slice(-5));   // 관리자 한 사람용 — 휴대폰 5대까지만 기억한다
             return this.exclusive(async () => {
                 const s = await this.load();
-                await this.notify(s, { title: '알림 연결 완료', body: '이 휴대폰으로 서버 감시 알림을 보냅니다.' }, this.now());
+                if (body.keep) note(s, this.now(), '이 휴대폰의 알림 등록이 사라져 있어, 앱을 열 때 스스로 다시 등록함', config(this.env));
+                await this.notify(s, body.keep ? { title: '알림 다시 연결', body: '이 휴대폰의 알림 등록이 사라져 있어 다시 연결했습니다. 그 사이에 못 받은 알림은 앱의 [브리핑] 맨 아래에 있습니다.', open: '/#brief' }
+                    : { title: '알림 연결 완료', body: '이 휴대폰으로 서버 감시 알림을 보냅니다.' }, this.now());
                 await this.st.put('state', s);
                 return json({ ok: true });
             });
