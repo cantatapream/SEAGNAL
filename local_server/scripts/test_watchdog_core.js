@@ -1,0 +1,378 @@
+/**
+ * 역할: 서버 바깥 감시자의 몸통(watchdog/src/core.mjs)을 가짜 저장소·가짜 통신으로 끝에서 끝까지 돌려 본다 —
+ *       장애가 이어지면 알림이 나가고, 5분 뒤 Fly 에 「전용으로 올려라」가 실제로 나가는지, 확인 도중 누른 허가가 덮여 사라지지 않는지,
+ *       비밀번호 없이 못 들어오는지, 묵은 알림 버튼이 서버를 올리지 못하는지, 배포가 등급을 되돌리면 다시 올리는지.
+ *       네트워크를 쓰지 않는다. 시각은 고정값에서 1분씩 민다.
+ * [연계] watchdog/src/core.mjs · logic.mjs · fly.mjs · push.mjs · scripts/refactor/verify_all.sh SUITES · 판단만 보는 검사는 test_watchdog_logic.js
+ * [로드 순서] 시험 스크립트 — node local_server/scripts/test_watchdog_core.js
+ */
+'use strict';
+const assert = require('assert'), path = require('path'), fs = require('fs'), os = require('os'), { pathToFileURL } = require('url');
+const load = (f) => import(pathToFileURL(path.join(__dirname, '..', '..', 'watchdog', 'src', f)).href);
+let pass = 0, fail = 0;
+async function test(name, fn) { try { await fn(); pass++; console.log('✅ ' + name); } catch (e) { fail++; console.log('❌ ' + name + ' — ' + (e.stack || e.message).split('\n').slice(0, 3).join(' | ')); } }
+
+(async () => {
+    const { Core } = await load('core.mjs'), L = await load('logic.mjs');
+    const { createLink } = require('../services/watchdog_link');
+    const { createPusher } = require('../services/watchdog_push');
+    const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'wd-core-')); let worlds = 0;   // 서버의 서명 열쇠 파일을 둘 임시 폴더(세상마다 하나 — 운영 data/ 를 건드리지 않는다)
+    const MIN = 60000, T0 = Date.UTC(2026, 11, 15, 4, 0);   // 2026-12-15 13:00 KST (고정)
+    const SHARED = { cpu_kind: 'shared', cpus: 8, memory_mb: 2048 };
+
+    /** 가짜 세상 하나: 저장소(Map) · 시계 · 앱 서버(정상/장애) · Fly(등급) · 푸시 회사. */
+    function world(o = {}) {
+        const w = { now: T0, app: 'ok', guest: { ...SHARED }, flyPosts: [], flyStatus: 200, pushes: [], pushStatus: 201, hold: null, map: new Map(), flyGhost: false, failPut: '', failGet: '', started: 'A',
+            // 앱 서버가 세어 둔 값(GET /api/watchdog/summary 가 내주는 것) — srvMode: ok · none(이 기능이 없는 옛 서버 = 404) · throw(통신이 끊김) · srvSkew: 서버 시계가 감시자와 다른 만큼(ms)
+            srvMode: 'ok', srvSkew: 0, srvAsked: 0, counts: { total: 1000, slow: 0, since: 'A' }, visits: {}, history: [] };
+        const storage = { get: async (k) => { if (k === w.failGet) throw new Error('읽기 실패(시험)'); return w.map.has(k) ? structuredClone(w.map.get(k)) : undefined; }, put: async (k, v) => { if (k === w.failPut) throw new Error('저장 실패(시험)'); w.map.set(k, structuredClone(v)); } };
+        const fetcher = async (url, init = {}) => {
+            if (url.startsWith('https://app.example')) {
+                if (w.hold) await w.hold;                                  // 확인이 오래 걸리는 상황을 만든다
+                if (w.app === 'down') throw new Error('timeout');
+                if (url.endsWith('/api/watchdog/summary')) {              // 진짜 서버 코드(services/watchdog_link.js)로 서명을 확인하고 요약을 만든다 — 감시자와 서버가 실제로 맞물리는지 본다
+                    w.srvAsked++;
+                    if (w.srvMode === 'throw') throw new Error('socket hang up');
+                    if (w.srvMode === 'hang') return new Promise(() => {});   // 답을 끝내 주지 않는다
+                    if (w.srvMode === 'none') return { status: 404, json: async () => { throw new Error('not json'); } };
+                    const verdict = await w.link.verify(init.headers['X-Wd-Time'], init.headers['X-Wd-Sig'], 'GET', '/api/watchdog/summary');
+                    return verdict === 'ok' ? { status: 200, json: async () => w.link.summary() } : { status: 403, json: async () => ({ error: verdict }) };
+                }
+                if (url.endsWith('/api/watchdog/pubkey')) return { status: 200, json: async () => ({ key: w.pusher.publicKey() }) };   // 서버의 공개 열쇠 — 감시자가 서버 서명을 확인하려고 받아 간다
+                // 상태 확인 주소는 「서버가 켜진 시각」을 돌려준다(w.started 를 바꾸면 서버가 다시 시작한 것이다)
+                return url.endsWith('/api/health') ? { status: 200, json: async () => ({ status: 'ok', startedAt: w.started }) } : { status: 200, body: { cancel: async () => {} } };
+            }
+            if (url.startsWith('https://api.machines.dev/')) {
+                if (!init.method) return { ok: true, status: 200, json: async () => [{ id: 'm1', state: 'started', config: { image: 'i', guest: { ...w.guest } } }] };
+                w.flyPosts.push(JSON.parse(init.body).config.guest);
+                if (w.flyGhost) { w.guest = JSON.parse(init.body).config.guest; return { ok: false, status: 500, text: async () => 'gateway timeout' }; }   // 적용은 됐는데 답은 실패로 온다
+                if (w.flyStatus !== 200) return { ok: false, status: w.flyStatus, text: async () => 'lease held' };
+                w.guest = JSON.parse(init.body).config.guest;
+                return { ok: true, status: 200, text: async () => '' };
+            }
+            if (url.startsWith('https://push.example/')) { w.pushes.push(url); return { status: w.pushStatus }; }
+            throw new Error('예상 못 한 주소 ' + url);
+        };
+        const env = { TARGET: 'https://app.example', FLY_APP: 'seagnal-server', FLY_API_TOKEN: 't', WATCHDOG_PASSWORD: 'correct-horse-battery', ...o };
+        w.core = new Core(storage, env, { fetch: fetcher, now: () => w.now, pullLimitMs: 40 });
+        // 앱 서버 쪽: 감시자의 공개 열쇠를 감시자(w.core)의 /api/pubkey 에서 비밀번호 없이 받아 온다
+        w.link = createLink({ url: 'https://wd.example', clock: () => w.now + w.srvSkew, counts: () => w.counts, stats: () => w.visits, history: () => w.history,
+            fetcher: async (u) => { const r = await w.core.handle(new Request(u)); return { status: r.status, json: () => r.json() }; } });
+        // 앱 서버 쪽: 관리자 알림을 감시자(w.core)의 /api/push 로 넘긴다 — 진짜 서버 서명 코드(services/watchdog_push.js)가 진짜 감시자 확인 코드와 맞물린다
+        w.pusher = createPusher({ url: 'https://wd.example', clock: () => w.now, keyFile: path.join(TMP, `key${++worlds}.json`), fetcher: (u, init) => w.core.handle(new Request(u, init)) });
+        w.srv = () => w.map.get('srv');
+        w.state = () => w.map.get('state');
+        w.last = () => (w.map.get('notices') || []).slice(-1)[0];   // 가장 최근 알림
+        w.titled = (t) => (w.map.get('notices') || []).filter((n) => n.title === t).pop();   // 그 제목의 가장 최근 알림
+        w.ticks = async (n, app) => { if (app) w.app = app; for (let i = 0; i < n; i++) { await w.core.tick(); w.now += MIN; } };
+        w.req = (p, body, key, ip = '1.1.1.1') => w.core.handle(new Request('https://wd.example' + p, { method: body ? 'POST' : 'GET', headers: { ...(key ? { 'X-Key': key } : {}), 'CF-Connecting-IP': ip, 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined }));
+        w.api = async (p, body) => (await w.req(p, body, env.WATCHDOG_PASSWORD)).json();
+        w.subscribe = () => w.api('/api/subscribe', { endpoint: 'https://push.example/phone1' });
+        w.map.set('state', Object.assign(L.initialState(), { daily: L.kst(T0).day }));   // 「감시 정상」은 따로 본다
+        return w;
+    }
+
+    await test('비밀번호: 없거나 틀리면 401 · 맞으면 상태를 준다 · 감시자에 비밀번호가 안 들어 있으면 503', async () => {
+        const w = world();
+        assert.equal((await w.req('/api/state')).status, 401); assert.equal((await w.req('/api/state', null, 'wrong')).status, 401);
+        const ok = await w.req('/api/state', null, 'correct-horse-battery'); assert.equal(ok.status, 200);
+        const j = await ok.json(); assert.equal(j.phase, 'normal'); assert.equal(j.devices, 0); assert.equal(typeof j.vapid, 'string'); assert.equal(JSON.stringify(j).includes('correct-horse'), false);
+        assert.equal((await world({ WATCHDOG_PASSWORD: '' }).req('/api/state', null, '')).status, 503);
+    });
+    await test('같은 곳에서 5번 틀리면 그곳만 10분 잠긴다 — 맞는 비밀번호도 안 듣고, 다른 곳의 관리자는 들어온다', async () => {
+        const w = world();
+        for (let i = 0; i < 5; i++) assert.equal((await w.req('/api/state', null, 'x' + i, '9.9.9.9')).status, 401);
+        assert.equal((await w.req('/api/state', null, 'correct-horse-battery', '9.9.9.9')).status, 429);
+        assert.equal((await w.req('/api/state', null, 'correct-horse-battery', '1.1.1.1')).status, 200);
+        w.now += 11 * MIN; assert.equal((await w.req('/api/state', null, 'correct-horse-battery', '9.9.9.9')).status, 200);
+    });
+    await test('알림 켜기: 휴대폰을 등록하면 「알림 연결 완료」 신호가 그 휴대폰으로 나간다', async () => {
+        const w = world(); assert.deepEqual(await w.subscribe(), { ok: true });
+        assert.deepEqual(w.pushes, ['https://push.example/phone1']); assert.equal(w.last().title, '알림 연결 완료'); assert.equal((await w.api('/api/state')).devices, 1);
+        assert.equal((await w.req('/api/subscribe', { endpoint: 'javascript:1' }, 'correct-horse-battery')).status, 400);
+    });
+    await test('장애 3분 → 경고 알림(허가 버튼) → 5분 동안 답이 없으면 Fly 에 전용 CPU 로 올리라고 보낸다', async () => {
+        const w = world(); await w.subscribe(); w.pushes.length = 0;
+        await w.ticks(2, 'down'); assert.equal(w.pushes.length, 0);
+        await w.ticks(1); assert.equal(w.pushes.length, 1); assert.equal(w.last().ask, true); assert.equal(w.state().phase, 'alerted');
+        await w.ticks(4); assert.equal(w.flyPosts.length, 0);
+        await w.ticks(1); assert.deepEqual(w.flyPosts, [{ cpu_kind: 'performance', cpus: 2, memory_mb: 4096 }]);
+        assert.equal(w.state().phase, 'up'); assert.equal(w.state().upBy, 'auto'); assert.deepEqual(w.state().prevGuest, SHARED); assert.equal(w.last().title, '전용 CPU 로 올림');
+    });
+    await test('올린 뒤 1시간이 지나고 30분 연속 정상이면 원래 등급(올리기 전 등급)으로 되돌리고 요금을 알린다', async () => {
+        const w = world(); await w.ticks(8, 'down'); assert.equal(w.state().phase, 'up');
+        await w.ticks(59, 'ok'); assert.equal(w.flyPosts.length, 1);
+        await w.ticks(2); assert.deepEqual(w.flyPosts[1], SHARED); assert.equal(w.state().phase, 'normal');
+        assert.match(w.titled('원래 등급으로 되돌림').body, /전용 CPU 사용 1시간 \d+분, 추가 요금 약 0\.0\d달러/);
+    });
+    await test('★확인이 오래 걸리는 도중에 누른 [올리기]가 확인이 끝나며 덮여 사라지지 않는다', async () => {
+        const w = world(); await w.ticks(3, 'down'); assert.equal(w.state().phase, 'alerted');
+        let release; w.hold = new Promise((r) => { release = r; });
+        const slowTick = w.core.tick();                                   // 앱 서버 응답을 기다리며 멈춰 있다
+        await new Promise((r) => setTimeout(r, 10));
+        assert.match((await w.api('/api/cmd', { cmd: 'approve' })).text, /허가를 받아 전용 CPU 로 올렸습니다/);
+        w.hold = null; release(); await slowTick;
+        assert.equal(w.state().phase, 'up'); assert.equal(w.state().upBy, 'user'); assert.equal(w.flyPosts.length, 1);
+    });
+    await test('알림 버튼: 등록 안 된 휴대폰은 403 · [그냥 두기]는 등급을 건드리지 않는다 · [올리기]는 올린다', async () => {
+        const w = world(); await w.subscribe(); await w.ticks(3, 'down');
+        assert.equal((await w.req('/api/act', { e: 'https://push.example/other', cmd: 'approve' })).status, 403);
+        assert.equal((await w.req('/api/notice', { e: 'https://push.example/other' })).status, 403);
+        const first = (await (await w.req('/api/notice', { e: 'https://push.example/phone1' })).json()).items;
+        assert.deepEqual(first.map((n) => n.title), ['알림 연결 완료', '서버 응답 장애']);                       // 아직 안 가져간 두 건이 다 온다
+        const again = (await (await w.req('/api/notice', { e: 'https://push.example/phone1' })).json()).items;
+        assert.deepEqual(again.map((n) => n.title), ['서버 응답 장애']);                                          // 새 것이 없으면 마지막 것
+        assert.match((await (await w.req('/api/act', { e: 'https://push.example/phone1', cmd: 'ignore' })).json()).text, /그냥 두기/); assert.equal(w.flyPosts.length, 0);
+        assert.match((await (await w.req('/api/act', { e: 'https://push.example/phone1', cmd: 'approve' })).json()).text, /전용 CPU 로 올렸습니다/); assert.equal(w.flyPosts.length, 1);
+    });
+    await test('★묵은 알림의 [올리기]를 경고가 풀린 뒤에 누르면 서버를 올리지 않는다', async () => {
+        const w = world(); await w.subscribe(); await w.ticks(3, 'down'); await w.ticks(3, 'ok'); assert.equal(w.state().phase, 'normal');
+        assert.match((await (await w.req('/api/act', { e: 'https://push.example/phone1', cmd: 'approve' })).json()).text, /이미 풀렸습니다/); assert.equal(w.flyPosts.length, 0);
+    });
+    await test('앱의 [올리기]는 평소에도 손으로 올릴 수 있고, [원래대로 내리기]로 내린다 · [Fly 연결 시험]은 읽기만 한다', async () => {
+        const w = world();
+        assert.match((await w.api('/api/cmd', { cmd: 'test' })).text, /Fly 연결 성공 — 머신 1대, 지금 등급: 공유형 CPU 8개 · 2048MB/); assert.equal(w.flyPosts.length, 0);
+        await w.api('/api/cmd', { cmd: 'approve' }); assert.equal(w.guest.cpu_kind, 'performance');
+        w.now += 20 * MIN; assert.match((await w.api('/api/cmd', { cmd: 'down' })).text, /전용 CPU 사용 20분/); assert.deepEqual(w.guest, SHARED);
+        assert.match((await w.api('/api/cmd', { cmd: 'nonsense' })).text, /알 수 없는 버튼/);
+    });
+    await test('Fly 가 거절하면 올린 것으로 치지 않고 까닭을 알린다', async () => {
+        const w = world(); w.flyStatus = 401; await w.ticks(3, 'down');
+        assert.match((await w.api('/api/cmd', { cmd: 'approve' })).text, /실패했습니다: Fly 응답 401/); assert.equal(w.state().phase, 'alerted');
+    });
+    await test('전용 CPU 사용 중 배포가 등급을 되돌리면 다시 올린다 — 사용 시간은 처음 올린 때부터 그대로 센다', async () => {
+        const w = world(); await w.api('/api/cmd', { cmd: 'approve' }); const upAt = w.state().upAt;
+        w.now += 10 * MIN; w.guest = { ...SHARED };                       // 코드 배포가 fly.toml 등급으로 덮었다
+        await w.ticks(1, 'ok'); assert.equal(w.guest.cpu_kind, 'performance'); assert.equal(w.flyPosts.length, 2);
+        assert.equal(w.state().upAt, upAt); assert.deepEqual(w.state().prevGuest, SHARED); assert.equal(w.last().title, '등급이 되돌아가 다시 올림');
+        await w.ticks(5); assert.equal(w.flyPosts.length, 2);             // 맞게 올라가 있으면 다시 건드리지 않는다
+    });
+    await test('되돌아간 등급을 다시 올리지 못하면(배포가 잡고 있을 때) 10분에 한 번만 알리고, 풀리면 올린다', async () => {
+        const w = world(); await w.subscribe(); await w.api('/api/cmd', { cmd: 'approve' });
+        w.now += 10 * MIN; w.guest = { ...SHARED }; w.flyStatus = 409; w.pushes.length = 0;
+        await w.ticks(5, 'ok'); assert.equal(w.map.get('notices').filter((n) => n.title === '등급이 되돌아감').length, 1);
+        assert.equal(w.state().log.filter((x) => /다시 올리지 못함 — Fly 응답 409/.test(x.text)).length, 1);
+        w.flyStatus = 200; await w.ticks(1); assert.equal(w.guest.cpu_kind, 'performance');
+    });
+    // 서명 길의 자세한 검사(본문 바꿔 치기 · 묵은 시각 · 열쇠 다시 받기 · 대기 중·실패 중 표)는 test_watchdog_push.js 에 있다
+    await test('우리 앱 서버의 부탁(/api/push): 서버의 서명이 맞아야 알림으로 나간다(나눠 갖는 열쇠는 없다) · 눌렀을 때 열 주소는 우리 앱 서버나 감시자 자신만', async () => {
+        const KEY = 'server-shared-key-0123456789abcdef';   // 종전(2026-12-15 에 없앤)의 나눠 갖는 열쇠 — 금고에 넣어 둬도 이제 듣지 않는다
+        const w = world({ WATCHDOG_PUSH_KEY: KEY }); await w.subscribe(); w.pushes.length = 0;
+        const bare = (headers, body) => w.core.handle(new Request('https://wd.example/api/push', { method: 'POST', headers: { ...headers, 'Content-Type': 'application/json' }, body: JSON.stringify(body) }));
+        assert.equal((await bare({}, { title: 'x' })).status, 403); assert.equal((await bare({ 'X-Push-Key': KEY }, { title: 'x' })).status, 403); assert.equal(w.pushes.length, 0);
+        assert.equal((await w.core.handle(new Request('https://wd.example/api/push'))).status, 403);                                // POST 가 아니면 서명을 보지도 않는다
+        assert.deepEqual(await w.pusher.forward('💬 관리자와 대화', '홍길동: 안녕하세요', { url: 'https://app.example/admin.html?admin=report.chat' }), { ok: true });
+        assert.equal(w.pushes.length, 1); assert.deepEqual([w.last().title, w.last().body, w.last().open, w.last().ask, w.last().srv], ['💬 관리자와 대화', '홍길동: 안녕하세요', 'https://app.example/admin.html?admin=report.chat', false, 1]);
+        assert.match((await w.pusher.forward('', '제목 없음')).why, /감시자 응답 400/);
+        await w.pusher.forward('t', '', { url: 'javascript:alert(1)' }); assert.equal(w.last().open, '');
+        await w.pusher.forward('t', '', { url: 'https://evil.example/login' }); assert.equal(w.last().open, '');                    // 다른 사이트는 https 여도 안 연다
+        await w.pusher.forward('t', '', { url: 'https://wd.example/' }); assert.equal(w.last().open, 'https://wd.example/');       // 감시자 자신은 된다
+    });
+    await test('사라진 구독(410)은 지우고, 받은 휴대폰이 없으면 기록에 남긴다', async () => {
+        const w = world(); await w.subscribe(); w.pushStatus = 410; await w.ticks(3, 'down');
+        assert.deepEqual(w.map.get('subs'), []); assert.match(w.state().log.map((e) => e.text).join('\n'), /받은 휴대폰이 없음 \(등록 0대\)/);
+    });
+    await test('저장되는 상태 한 덩어리가 넉넉히 작다 (기록 200줄 + 8일 통계 + 구간·일·다시 시작 목록이 다 차도 60KB 아래)', async () => {
+        const w = world(), s = w.state();
+        for (let i = 0; i < 400; i++) s.log.push({ at: T0, text: '12/15 13:00 원래 등급으로 되돌림 (자동) — 전용 CPU 사용 2시간 14분, 추가 요금 약 0.14달러(약 200원)' });
+        for (let i = 0; i < 100; i++) { s.spans.push({ from: T0, to: T0 + 600000, n: 11, down: 11, max: 19999 }); s.boots.push(T0); s.incidents.push({ from: T0, kind: '손으로 올림', to: T0 + 600000, up: 14400, told: 1 }); }
+        w.map.set('state', s); for (let h = 0; h < 200; h++) { await w.core.tick(); w.now += 60 * MIN; }
+        await w.ticks(3, 'down'); await w.ticks(3, 'ok');
+        const z = w.state();
+        assert.equal(z.log.length <= 200, true); assert.equal(Object.keys(z.stats).length, 192); assert.equal(z.spans.length, 60); assert.equal(z.incidents.length, 60);
+        assert.equal(Buffer.byteLength(JSON.stringify(z)) < 60000, true);   // 2026-12-15 잰 값 56,106바이트
+    });
+
+    // ── 2026-12-15 별도 검토(적대검증)에서 나온 것들 — DESIGN.md 「기다리는 동안 일어나는 일」 표의 뒤쪽 행 ──
+    await test('★이미 전용 CPU(사람이 손으로 올려 둠)인데 계속 나쁘면: 다시 요청하지 않고, 알리고, 나중에 내리지도 않는다', async () => {
+        const w = world(); await w.subscribe(); w.guest = { cpu_kind: 'performance', cpus: 2, memory_mb: 4096 };
+        await w.ticks(8, 'down'); assert.equal(w.flyPosts.length, 0); assert.equal(w.state().phase, 'ignored'); assert.equal(w.last().title, '이미 전용 CPU');
+        await w.ticks(120, 'ok'); assert.equal(w.flyPosts.length, 0); assert.equal(w.guest.cpu_kind, 'performance'); assert.equal(w.state().phase, 'normal');
+        assert.match((await w.api('/api/cmd', { cmd: 'approve' })).text, /이미 전용 CPU 입니다\(감시자가 올린 것이 아닙니다\)/); assert.equal(w.state().phase, 'normal');
+    });
+    await test('★올리기 요청의 답은 실패인데 Fly 에는 적용된 경우: 다음 분에 「전용 CPU 사용 중」으로 받아들이고(요금은 요청한 때부터), 나중에 원래대로 내린다', async () => {
+        const w = world(); w.flyGhost = true; await w.ticks(8, 'down');
+        assert.equal(w.state().phase, 'alerted'); assert.equal(w.guest.cpu_kind, 'performance'); const tried = w.state().upTry.at;
+        w.flyGhost = false; await w.ticks(1, 'ok');                       // 서버가 바로 풀려도 놓치지 않는다
+        assert.equal(w.state().phase, 'up'); assert.equal(w.state().upAt, tried); assert.deepEqual(w.state().prevGuest, SHARED); assert.equal(w.flyPosts.length, 1);
+        await w.ticks(65); assert.deepEqual(w.guest, SHARED); assert.equal(w.state().phase, 'normal'); assert.equal(Math.round(w.state().months['2026-12']) >= 60, true);
+    });
+    await test('★내리기 요청의 답은 실패인데 Fly 에는 적용된 경우: 다시 올리지 않고 「내렸다」로 받아들인다', async () => {
+        const w = world(); await w.ticks(8, 'down'); await w.ticks(59, 'ok'); w.flyGhost = true;
+        await w.ticks(2); assert.deepEqual(w.guest, SHARED); assert.equal(w.flyPosts.length, 2);   // 올림 1 + 내림 1
+        w.flyGhost = false; await w.ticks(3);
+        assert.equal(w.flyPosts.length, 2); assert.equal(w.state().phase, 'normal'); assert.deepEqual(w.guest, SHARED);
+    });
+    await test('★올린 직후 알림 저장이 실패해도 「올렸다」는 저장돼 있어 다음 분에 다시 올리지 않는다', async () => {
+        const w = world(); await w.ticks(7, 'down'); w.failPut = 'notices';
+        await w.ticks(1); assert.equal(w.state().phase, 'up'); assert.equal(w.flyPosts.length, 1);
+        w.failPut = ''; await w.ticks(4); assert.equal(w.flyPosts.length, 1);
+        assert.match(w.state().log.map((e) => e.text).join('\n'), /알림 「전용 CPU 로 올림」 보내기 실패/);
+    });
+    await test('매일 「감시 정상」에 Fly 의 실제 등급이 붙는다 — 감시자가 올리지 않았는데 전용이면 경고한다', async () => {
+        const w = world(); w.map.set('state', L.initialState()); await w.ticks(1, 'ok');
+        assert.equal(w.last().title, '감시 정상'); assert.match(w.last().body, /Fly 등급: 공유형 CPU 8개 · 2048MB · 어제: 잰 기록이 없습니다\.$/);
+        const w2 = world(); w2.map.set('state', L.initialState()); w2.guest = { cpu_kind: 'performance', cpus: 2, memory_mb: 4096 }; await w2.ticks(1, 'ok');
+        assert.match(w2.last().body, /Fly 등급: 전용 CPU 2개 · 4096MB ⚠감시자가 올린 것이 아닌데 전용 CPU 입니다/); assert.equal(w2.flyPosts.length, 0);
+    });
+    await test('비밀번호를 아예 안 실은 요청은 잠금 횟수에 세지 않는다(남의 웹페이지가 관리자를 잠글 수 없다) · 틀린 횟수는 화면에 보인다', async () => {
+        const w = world();
+        for (let i = 0; i < 8; i++) assert.equal((await w.req('/api/state')).status, 401);
+        assert.equal((await w.req('/api/state', null, 'correct-horse-battery')).status, 200); assert.equal((await w.api('/api/state')).badKeys, 0);
+        await w.req('/api/state', null, 'wrong', '7.7.7.7'); await w.req('/api/state', null, 'wrong2', '7.7.7.8');
+        assert.equal((await w.api('/api/state')).badKeys, 2);
+        w.now += 24 * 60 * MIN; assert.equal((await w.api('/api/state')).badKeys, 0);   // 날이 바뀌면 다시 센다
+    });
+    await test('주소를 바꿔 가며 틀려도 이미 잠긴 곳의 잠금은 지워지지 않는다', async () => {
+        const w = world();
+        for (let i = 0; i < 5; i++) await w.req('/api/state', null, 'x', '9.9.9.9');
+        for (let i = 0; i < 250; i++) await w.req('/api/state', null, 'x', '10.0.' + Math.floor(i / 250) + '.' + i);
+        assert.equal((await w.req('/api/state', null, 'correct-horse-battery', '9.9.9.9')).status, 429);
+        assert.equal(Object.keys(w.map.get('locks').ips).length <= 201, true);
+    });
+    await test('너무 큰 요청 본문은 읽다 말고 413 · 본문이 null 이어도 죽지 않는다', async () => {
+        const w = world(), big = (p) => w.core.handle(new Request('https://wd.example' + p, { method: 'POST', body: JSON.stringify({ e: 'x'.repeat(5000) }) }));
+        assert.equal((await big('/api/notice')).status, 413); assert.equal((await big('/api/cmd')).status, 413);
+        assert.equal((await w.core.handle(new Request('https://wd.example/api/notice', { method: 'POST', body: 'null' }))).status, 403);
+    });
+    await test('허가를 묻는 경고는 다른 알림 5건에 밀려도 휴대폰에 뜬다 — 서버가 부탁한 알림은 남는 자리에만 들고, 못 든 건수는 한 건으로 알린다', async () => {
+        const w = world(); await w.subscribe();
+        await (await w.req('/api/notice', { e: 'https://push.example/phone1' })).json();   // 「알림 연결 완료」는 가져갔다
+        await w.ticks(3, 'down'); w.app = 'ok';                                             // 경고가 난 뒤 서버가 돌아와 문의 6건을 넘긴다
+        for (let i = 0; i < 6; i++) assert.deepEqual(await w.pusher.forward('문의 ' + i, ''), { ok: true });
+        const items = (await (await w.req('/api/notice', { e: 'https://push.example/phone1' })).json()).items;
+        assert.deepEqual(items.map((n) => n.title), ['서버 응답 장애', '문의 2', '문의 3', '문의 4', '문의 5', '알림 2건이 더 있습니다']); assert.equal(items[0].ask, true);
+        assert.deepEqual((await (await w.req('/api/notice', { e: 'https://push.example/phone1' })).json()).items.map((n) => n.title), ['문의 5']);   // 다 가져간 뒤에는 마지막 것만
+    });
+    await test('[알림 받는 휴대폰 모두 지우기]: 지운 뒤에는 그 휴대폰의 알림 버튼이 듣지 않는다', async () => {
+        const w = world(); await w.subscribe(); await w.ticks(3, 'down');
+        assert.match((await w.api('/api/cmd', { cmd: 'forget' })).text, /모두 지웠습니다/); assert.equal((await w.api('/api/state')).devices, 0);
+        assert.equal((await w.req('/api/act', { e: 'https://push.example/phone1', cmd: 'approve' })).status, 403); assert.equal(w.flyPosts.length, 0);
+    });
+
+    // ── 주기 분석과 브리핑 (DESIGN.md 「주기 분석과 브리핑」) ──
+    await test('★검토: 자동으로 올렸다가 자동으로 되돌린 뒤 「일 정리」가 한 번 나가고, 장애가 1시간 이어진 것처럼 말하지 않는다', async () => {
+        const w = world(); await w.ticks(8, 'down'); await w.ticks(61, 'ok'); assert.equal(w.state().phase, 'normal');
+        const n = w.map.get('notices').filter((x) => x.title === '일 정리'); assert.equal(n.length, 1);
+        assert.match(n[0].body, /^12\/15 13:00 ~ 14:07 · 응답 장애 — 처음 나빠진 때부터 마무리까지 1시간 7분이고, 그 가운데 응답이 나빴던 시간은 8분입니다\. 전용 CPU 1시간 0분/);
+        await w.ticks(5); assert.equal(w.map.get('notices').filter((x) => x.title === '일 정리').length, 1);
+    });
+    await test('★검토: 바뀐 것이 없는 설정 요청(같은 값·모르는 값·배열·깨진 본문)은 기록을 남기지 않는다', async () => {
+        const w = world(); await w.api('/api/prefs', { brief: 'daily' }); await w.api('/api/prefs', { brief: 'x', every: true }); await w.api('/api/prefs', [1, 2]);
+        assert.equal((await w.api('/api/prefs', { every: '0x8' })).text, '바뀐 것이 없습니다.');
+        assert.equal(w.state().log.length, 0); assert.deepEqual(w.state().prefs, { brief: 'daily', every: 3, after: true, boot: false });
+        await w.api('/api/prefs', { boot: true }); assert.equal(w.state().log.length, 1); assert.equal(w.state().prefs.boot, true);
+    });
+    await test('분석 자료(/api/report)는 비밀번호가 있어야 주고, 하루·한 주·일·기록을 담는다', async () => {
+        const w = world(); await w.ticks(3, 'down'); await w.ticks(3, 'ok');
+        assert.equal((await w.req('/api/report')).status, 401);
+        const r = await w.api('/api/report');
+        assert.equal(r.days[0].label, '12/15 (화)'); assert.equal(r.days[0].headline, '느림 0분 · 장애 3분이 있었습니다'); assert.equal(r.days[0].hours.length, 24);
+        assert.equal(r.week.grid.length, 7); assert.equal(r.incidents.length, 1); assert.match(r.incidents[0].title, /^12\/15 13:00 ~ 13:05 · 응답 장애$/); assert.equal(r.log.some((t) => /저절로 정상으로 돌아옴/.test(t)), true);
+        const st = await w.api('/api/state'); assert.equal(st.target, 'https://app.example'); assert.deepEqual(st.today, { slow: 0, down: 3 }); assert.equal(st.prefs.brief, 'daily');
+    });
+    await test('★일이 끝나면 「일 정리」 알림이 한 번 나간다 — 설정에서 끄면 나가지 않는다(끝났다는 알림 자체는 그대로 나간다)', async () => {
+        const w = world(); await w.ticks(3, 'down'); await w.ticks(3, 'ok');
+        const n = w.map.get('notices').map((x) => x.title); assert.deepEqual(n, ['서버 응답 장애', '서버 응답 정상', '일 정리']);
+        assert.equal(w.last().body, '12/15 13:00 ~ 13:05 · 응답 장애 — 처음 나빠진 때부터 마무리까지 5분이고, 그 가운데 응답이 나빴던 시간은 3분입니다. 등급은 바꾸지 않았습니다. 순서는 앱의 [브리핑]에 있습니다.');
+        await w.ticks(5); assert.equal(w.map.get('notices').length, 3);                                   // 다음 분에 또 나가지 않는다
+        const q = world(); await q.api('/api/prefs', { after: false }); await q.ticks(3, 'down'); await q.ticks(3, 'ok');
+        assert.deepEqual(q.map.get('notices').map((x) => x.title), ['서버 응답 장애', '서버 응답 정상']); assert.equal(q.state().incidents[0].told, 1);
+    });
+    await test('★버튼으로 내려도 「일 정리」가 나가고 전용 CPU 를 쓴 시간이 들어 있다', async () => {
+        const w = world(); await w.api('/api/cmd', { cmd: 'approve' }); w.now += 30 * MIN; await w.api('/api/cmd', { cmd: 'down' });
+        assert.equal(w.last().title, '일 정리'); assert.match(w.last().body, /13:00 ~ 13:30 · 손으로 올림 — 올린 때부터 내릴 때까지 30분입니다\. 전용 CPU 30분, 추가 요금 약 0\.03달러/);
+    });
+    await test('★브리핑 설정(/api/prefs): 「몇 시간마다」로 바꾸면 다음 정각부터 그 시간마다 정리 알림이 온다 — 바꾼 것은 기록에 남는다', async () => {
+        const w = world(), r = await w.api('/api/prefs', { brief: 'hours', every: 1 });
+        assert.equal(r.text, '저장했습니다 — 정리 브리핑 1시간마다 · 일이 끝난 뒤 보고 켬 · 서버 다시 시작 알림 끔'); assert.deepEqual(r.prefs, { brief: 'hours', every: 1, after: true, boot: false });
+        assert.match(w.state().log[0].text, /브리핑 설정 바꿈 — 정리 브리핑 1시간마다/);
+        await w.ticks(59); assert.equal((w.map.get('notices') || []).length, 0);                           // 13:00~13:58 — 아직 정각 전
+        await w.ticks(62); const n = w.map.get('notices'); assert.deepEqual(n.map((x) => x.title), ['1시간 정리', '1시간 정리']);
+        assert.match(n[0].body, /^13~14시: 정상\./); assert.match(n[1].body, /^14~15시: 정상\./);
+        assert.equal((await w.req('/api/prefs', { brief: 'none' })).status, 401);                          // 비밀번호 없이는 못 바꾼다
+    });
+    await test('서버가 다시 시작하면(켜진 시각이 바뀌면) 기록과 분석에 남는다', async () => {
+        const w = world(); await w.ticks(2); w.started = 'B'; await w.ticks(2);
+        assert.equal(w.state().boots.length, 1); assert.match(w.state().log[0].text, /서버가 다시 시작됨/);
+        assert.deepEqual((await w.api('/api/report')).days[0].boots, ['13:02']); assert.equal((w.map.get('notices') || []).length, 0);
+    });
+    await test('분석용 칸이 없는 옛 저장분(오늘 이전에 저장된 상태)으로도 그대로 돈다', async () => {
+        const w = world(), old = w.state();
+        for (const k of ['bad', 'spans', 'started', 'boots', 'inc', 'incidents', 'prefs', 'briefed']) delete old[k];
+        old.phase = 'alerted'; old.alertKind = '장애'; old.alertedAt = T0; w.map.set('state', old);
+        await w.ticks(3, 'ok');
+        assert.equal(w.state().phase, 'normal'); assert.deepEqual(w.state().prefs, { brief: 'daily', every: 3, after: true, boot: false }); assert.deepEqual(w.state().incidents, []);
+        assert.equal((await w.api('/api/report')).days.length, 1);
+    });
+
+    // ── 서버에서 접속·요청·보낸 알림 받아 오기 (DESIGN.md 「서버가 알려 주는 것 (2단계)」) ──
+    await test('★받아 오기: 감시자의 서명이 진짜 서버 코드에서 통과하고, 10분에 한 번만 받아 와 시간대별로 쌓는다', async () => {
+        const w = world(); w.visits = { '2026-12-15': { total: 40, hourly: { '13': 40 } } };
+        await w.ticks(1); assert.equal(w.srvAsked, 1); assert.equal(w.srv().err, ''); assert.equal(w.srv().at, T0);
+        assert.deepEqual(w.srv().hours['2026-12-15T13'], { v: 40 }); assert.deepEqual(w.srv().hours['2026-12-15T12'], { v: 0 });   // 처음 받은 요청 수는 기준만 잡고 버린다 · 서버가 칸을 안 만든 지난 시간의 접속은 0번
+        await w.ticks(9); assert.equal(w.srvAsked, 1);                                                    // 13:01~13:09 — 같은 10분 칸
+        w.counts = { total: 1300, slow: 2, since: 'A' }; w.visits['2026-12-15'].hourly['13'] = 55;
+        await w.ticks(1); assert.equal(w.srvAsked, 2); assert.deepEqual(w.srv().hours['2026-12-15T13'], { v: 55, r: 300, q: 2, m: 10 });
+        const st = await w.api('/api/state'); assert.deepEqual(st.srv, { ok: true, text: '10분마다 · 마지막으로 받은 때 12/15 13:10' });
+    });
+    await test('★받아 오기: 서버 응답이 방금 없었으면 묻지 않는다 — 까닭을 적어 화면에 보이고, 응답이 돌아온 바로 그 분에 받는다(그 10분 칸을 날리지 않는다)', async () => {
+        const w = world(); await w.ticks(1); assert.equal(w.srvAsked, 1);
+        w.now = T0 + 10 * MIN; await w.ticks(2, 'down'); assert.equal(w.srvAsked, 1);                      // 13:10 · 13:11 — 묻지 않는다
+        assert.equal(w.srv().err, '서버 응답이 느리거나 없어 받아 오지 않았습니다'); assert.equal(w.srv().at, T0);
+        assert.deepEqual((await w.api('/api/state')).srv, { ok: false, text: '⚠받지 못함 — 서버 응답이 느리거나 없어 받아 오지 않았습니다 · 마지막으로 받은 때 12/15 13:00' });
+        w.counts = { total: 1480, slow: 0, since: 'A' }; await w.ticks(1, 'ok'); assert.equal(w.srvAsked, 2); assert.equal(w.srv().err, '');   // 13:12 — 돌아오자마자
+        assert.deepEqual(w.srv().hours['2026-12-15T13'], { v: 0, r: 480, q: 0, m: 12 });                   // 못 받은 사이의 요청도 그 사이에 담긴다
+        await w.ticks(7); assert.equal(w.srvAsked, 2);                                                    // 13:13~13:19 — 같은 칸에서는 다시 묻지 않는다
+    });
+    await test('받아 오기: 못 받은 까닭을 가려 말한다 — 기능이 없는 서버(404) · 시계가 다름 · 통신 끊김', async () => {
+        const old = world({}); old.srvMode = 'none'; await old.ticks(1); assert.equal(old.srv().err, '서버에 이 기능이 아직 없거나 꺼져 있습니다(404)'); assert.equal(old.srv().at, 0);
+        assert.match((await old.api('/api/state')).srv.text, /^⚠받지 못함 — 서버에 이 기능이 아직 없거나 꺼져 있습니다\(404\) · 마지막으로 받은 때 없음$/);
+        const skew = world(); skew.srvSkew = 6 * MIN; await skew.ticks(1); assert.equal(skew.srv().err, '서버가 감시자의 서명을 확인하지 못했습니다(시각이 5분 넘게 다름)');
+        const cut = world(); cut.srvMode = 'throw'; await cut.ticks(1); assert.equal(cut.srv().err, 'socket hang up'); assert.equal(cut.state().phase, 'normal');
+        const fresh = world(); assert.deepEqual((await fresh.api('/api/state')).srv, { ok: false, text: '아직 받아 온 적이 없습니다(10분마다 받아 옵니다)' });
+    });
+    await test('★받아 오기가 터져도(저장 실패·통신 끊김) 감시는 멈추지 않는다 — 장애가 이어지면 그대로 경고가 나간다', async () => {
+        const w = world(); w.failPut = 'srv'; w.srvMode = 'throw'; await w.subscribe(); w.pushes.length = 0;
+        await w.ticks(2, 'ok'); await w.ticks(3, 'down');
+        assert.equal(w.state().phase, 'alerted'); assert.equal(w.pushes.length, 1); assert.equal(w.srv(), undefined);
+        assert.equal(w.srvAsked, 0);                                                                      // 「물어봤다」를 못 적으면 묻지도 않는다 — 저장이 안 되는 동안 매분 서버를 두드리지 않는다
+    });
+    await test('★검토: 분석용 저장 칸을 읽지 못해도 경고는 그대로 나간다 — 정리 문장에서 접속·요청만 빠진다', async () => {
+        const w = world(); await w.subscribe(); w.pushes.length = 0; w.failGet = 'srv';
+        await w.ticks(4, 'down'); assert.equal(w.state().phase, 'alerted'); assert.equal(w.pushes.length, 1);
+    });
+    await test('★검토: 서버가 답을 끝내 주지 않아도 감시는 멈추지 않는다 — 정해 둔 시간만 기다리고 판단으로 넘어가며, 그 10분 칸에서는 다시 묻지 않는다', async () => {
+        const w = world(); w.srvMode = 'hang'; await w.subscribe(); w.pushes.length = 0;
+        await w.ticks(3, 'ok'); assert.equal(w.srvAsked, 1); assert.equal(w.state().last.at, T0 + 2 * MIN); assert.equal(w.srv().tried, T0);
+        w.now = T0 + 30 * MIN; assert.deepEqual((await w.api('/api/state')).srv, { ok: false, text: '⚠받지 못함 — 까닭이 기록되지 않았습니다 · 마지막으로 받은 때 없음' });
+    });
+    await test('★받아 온 자료는 판단에 쓰지 않는다 — 서버가 요청·느린 요청이 폭증했다고 알려 와도 바깥에서 잰 응답이 정상이면 경고하지 않는다', async () => {
+        const w = world(); await w.ticks(1); w.counts = { total: 9000000, slow: 500000, since: 'A' }; w.visits = { '2026-12-15': { hourly: { '13': 999999 } } };
+        await w.ticks(25); assert.equal(w.srv().hours['2026-12-15T13'].q, 500000); assert.equal(w.state().phase, 'normal'); assert.equal((w.map.get('notices') || []).length, 0);
+    });
+    await test('공개 열쇠(/api/pubkey)는 비밀번호 없이 주고 알림 구독에 쓰는 값과 같다 — 다른 주소는 여전히 비밀번호가 있어야 한다', async () => {
+        const w = world(), r = await w.req('/api/pubkey'); assert.equal(r.status, 200);
+        const j = await r.json(); assert.deepEqual(Object.keys(j), ['key']); assert.equal(j.key, (await w.api('/api/state')).vapid); assert.equal(Buffer.from(j.key, 'base64url').length, 65);
+        assert.equal((await w.req('/api/state')).status, 401); assert.equal((await w.req('/api/report')).status, 401);
+    });
+    await test('받아 온 접속·보낸 알림이 분석 자료(/api/report)와 「몇 시간 정리」 알림에 들어간다', async () => {
+        const w = world(); await w.api('/api/prefs', { brief: 'hours', every: 1 });
+        w.visits = { '2026-12-15': { hourly: { '12': 60, '13': 420 } } }; w.history = [{ id: T0 + 5 * MIN, title: '풍랑경보 발효', count: 760, missed: 3, type: 'auto' }];
+        await w.ticks(51); w.counts = { total: 13400, slow: 0, since: 'A' }; await w.ticks(11);                // 13:00~14:01 — 14:00 에 정리 알림
+        const d = (await w.api('/api/report')).days[0];
+        assert.equal(d.traffic.totalVisits, 480); assert.deepEqual(d.traffic.peak, { hour: 13, visits: 420 }); assert.equal(d.traffic.visits[13], 420); assert.equal(d.traffic.visits[14], 0); assert.equal(d.traffic.visits[15], null);
+        assert.deepEqual(d.traffic.pushes, [{ hm: '13:05', text: '알림 「풍랑경보 발효」 760명에게 보냄(못 받은 기기 3) — 접속: 12시대 60번 · 13시대 420번 · 14시대 0번' }]);
+        assert.equal(d.facts.some((t) => t === '접속 480번 · 가장 붐빈 시간 13시대(420번).'), true);
+        assert.equal(w.titled('1시간 정리').body, '13~14시: 정상. 평균 응답 0.00초 · 가장 느렸던 응답 0.00초. 접속 420번 · 요청 12,400건.');
+    });
+    await test('★감시자가 보낸 알림이 분석 자료의 sent 에 새것부터 남는다 — 받은 휴대폰이 없으면 그렇게 표시된다', async () => {
+        const w = world(); await w.subscribe(); await w.ticks(3, 'down'); w.pushStatus = 500; await w.ticks(3, 'ok');
+        const sent = (await w.api('/api/report')).sent;
+        assert.deepEqual(sent.map((n) => [n.at, n.title, n.miss]), [['12/15 13:05', '일 정리', true], ['12/15 13:05', '서버 응답 정상', true], ['12/15 13:02', '서버 응답 장애', false], ['12/15 13:00', '알림 연결 완료', false]]);
+        assert.equal(typeof sent[0].body, 'string'); assert.equal(w.state().log.filter((x) => /받은 휴대폰이 없음/.test(x.text)).length, 2);
+    });
+
+    console.log(`\n${pass} PASS / ${fail} FAIL`);
+    process.exit(fail ? 1 : 0);
+})();

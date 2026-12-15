@@ -136,6 +136,7 @@ const BLACKLIST_PREFIXES = [
 const BLACKLIST_EXACT = new Set([
     '/',
     '/index2.html',
+    '/admin.html',         // 관리자 센터 가벼운 입구 — 서버가 요청마다 index2.html 에서 만들어 준다(routes/admin_light.js). 보관하면 옛 스크립트 줄을 부른다
     '/app_version.json',
     '/version.json',
     '/sw_manifest.json',   // 해시 목록 — 늘 서버 것을 본다

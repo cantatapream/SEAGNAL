@@ -89,6 +89,7 @@
   - 왜 함수가 아니라 단추인가: `switchAlertTopTab` 은 특보 관리 화면이 한 번 그려져야 생기고(admin.js `renderUnifiedAlertContent` 안), AI 챗봇 방은 여는 함수가 밖에 없다(ai_chat.js `window.NariyaChat` 7개 항목). 지난번 관리자 센터의 단추가 남아 있다가 눌리는 일을 막으려고 **방금 연 관리자 센터 안에서만** 찾는다.
   - 15초 한도가 없으면: 화면이 끝내 안 그려질 때(관리자 인증 만료·서버 읽기 실패) 한참 뒤 다른 화면을 보던 사람 앞에서 갑자기 단추가 눌린다.
   - 관리자 센터가 닫히거나 새로 열리면(다른 알림) 그만둔다.
+  - 관리자 센터 「가벼운 입구」(`/admin.html?admin=<열쇠>`, 2026-12-15)도 **같은 표·같은 단추 누르기**를 쓴다 — `SeagnalPushOpen.adminPlan`·`runAdminSteps` 를 `js/admin/admin_light_entry.js` 가 부른다(열쇠 표를 두 벌 두지 않으려고 `runAdminSteps` 를 밖에 내놓았다). 열쇠를 더하면 두 주소에 함께 생긴다. 시험 `test_admin_light_entry.js` 3부.
 - 앱이 꺼져 있다 열릴 때(`INITIAL_SEARCH`)도 같은 열쇠를 읽는다. 1.3.0 이하 안드로이드 앱은 주소로 다시 불러오므로 이 길로 온다.
 
 ### 9.3 화면 표 (시험 `test_admin_push_screen.js` [1] · 화면 쪽 `test_push_open.js` [4-2])
@@ -103,6 +104,7 @@
 | 자동 반영 세션·위키 PR | `ai.chatbot.autorun` | … → 자동반영 방 |
 | 서버 디스크·백업 확인·조석 디스크 부족 | `storage` | 저장소 |
 | 조석 수집·검토 | `tide` | 조석 |
+| 클로드 세션의 답·조치·실패·작업 보고(2026-12-15 — `services/claude_relay.js` 가 `adminScreen:'claude'` 를 직접 적는다) | `claude` | 클로드 |
 | 구독자 등록표 점검 실패 | `stats` | 종합 통계(기본 하위 = 구독 현황) |
 | 자료 수집 실패·복구 | `maintenance.data` | 점검 → 데이터 수집현황 |
 | 자식 해역 백필 안전망·시각 파싱 실패 | `maintenance.log` | 점검 → 서버로그 |

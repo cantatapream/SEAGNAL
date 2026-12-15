@@ -1,0 +1,241 @@
+/**
+ * ============================================================================
+ * 파일명: watchdog/src/report.mjs
+ * 역할  : 감시자가 쌓아 둔 기록(시간대별 응답 시간 · 나쁜 구간 · 서버 다시 시작 · 경고부터 끝까지의 「일」)을
+ *         사람이 읽는 「정리」로 바꾼다 — 하루 정리 · 한 주 정리 · 몇 시간 정리 · 일 정리.
+ *         관리자 앱의 [분석]·[브리핑]·[기록] 탭과 정기 브리핑 알림이 이 파일이 만든 문장을 그대로 쓴다.
+ *         네트워크를 쓰지 않는 순수 함수다(검사 test_watchdog_logic 이 시간만 넣어 가며 돌린다).
+ *         ⚠여기서 만드는 것은 「보고」뿐이다. 경고할지·전용 CPU 로 올릴지는 logic.mjs 가 바깥에서 잰 응답 시간만으로 정한다.
+ * ----------------------------------------------------------------------------
+ * [연계]
+ *  - 사용하는 파일 : src/logic.mjs(kst · span · cost · sec) · src/traffic.mjs(서버가 알려 준 접속·요청·알림 — 있으면 정리에 붙인다)
+ *  - 서버 API      : 없음(core.mjs 가 GET /api/report 로 내보낸다)
+ *  - 마크업        : watchdog/public/index.html 의 분석·브리핑·기록 탭
+ *  - 나를 쓰는 곳  : watchdog/src/core.mjs(tick 의 정기 브리핑 · afterwards 의 일 정리 · /api/report) · local_server/scripts/test_watchdog_logic.js
+ * [로드 순서] ES 모듈. 앱(index2.html)과 무관.
+ * [설계 문서] watchdog/DESIGN.md 「주기 분석과 브리핑」(사용자 원문 · 브리핑 종류 · 아직 못 넣은 것)
+ * ============================================================================
+ */
+import { kst, span, cost, sec } from './logic.mjs';
+import { dayTraffic, trafficLine, rangeTraffic, weekTraffic } from './traffic.mjs';
+
+const MIN = 60000, HOUR = 3600000, DAY = 86400000, WD = ['일', '월', '화', '수', '목', '금', '토'];
+const p2 = (n) => String(n).padStart(2, '0');
+const hm = (t) => kst(t).hm.slice(6);                                    // '13:02'
+const weekday = (day) => new Date(day + 'T00:00:00Z').getUTCDay();       // 0=일 … 6=토
+const dayLabel = (day) => `${Number(day.slice(5, 7))}/${Number(day.slice(8))} (${WD[weekday(day)]})`;
+export const BRIEFS = ['daily', 'twice', 'weekly', 'hours', 'none'];
+export const EVERY = [1, 2, 3, 4, 6, 8, 12];   // 「몇 시간마다」로 고를 수 있는 값 — 24 를 나누어떨어지게 해서 날마다 같은 시각에 온다
+
+/** 시간대 통계 여러 칸을 하나로 더한다. 예: sum([{n:60,okN:60,sum:1800,max:90,slow:0,down:0}]) → { n:60, avg:30, max:90, slow:0, down:0 } @param {Array<object|undefined>} list @returns {{n:number,avg:number|null,max:number,slow:number,down:number}} [연계] ← dayReport · rangeLine · weekReport */
+function sum(list) {
+    const t = { n: 0, okN: 0, sum: 0, max: 0, slow: 0, down: 0 };
+    for (const b of list) if (b) { t.n += b.n; t.okN += b.okN; t.sum += b.sum; t.max = Math.max(t.max, b.max); t.slow += b.slow; t.down += b.down; }
+    return { n: t.n, avg: t.okN ? Math.round(t.sum / t.okN) : null, max: t.max, slow: t.slow, down: t.down };
+}
+/** 응답 시간 두 값을 한 구절로. 예: speed({avg:30,max:800}) → '평균 응답 0.03초 · 가장 느렸던 응답 0.80초' · 한 번도 답이 없었으면 '응답한 적이 없습니다' [연계] ← 정리 문장들 */
+const speed = (t) => (t.avg == null ? '응답한 적이 없습니다' : `평균 응답 ${sec(t.avg)}초 · 가장 느렸던 응답 ${sec(t.max)}초`);
+/** 느림·장애 횟수를 한 구절로(1분에 한 번 재므로 횟수를 분으로 읽는다). 예: bad({slow:3,down:2}) → '느림 3분 · 장애 2분' [연계] ← 정리 문장들 */
+const bad = (t) => `느림 ${t.slow}분 · 장애 ${t.down}분`;
+/** 가장 느린 값 앞에 붙일 말 — 답이 없던 때가 섞여 있으면 「답이 온 것 가운데」라고 밝힌다(답이 없던 쪽이 더 나빴는데 그 값이 최악처럼 읽히지 않게). [연계] ← spanText · incidentReport */
+const slowest = (down) => (down ? '답이 온 것 가운데 가장 느린 값' : '가장 느린 값');
+/** 나쁜 구간 하나를 문장으로. 예: '13:00~13:06 응답이 나빴습니다 — 7분(느림 4분 · 장애 3분), 답이 온 것 가운데 가장 느린 값 4.2초' [연계] ← dayReport */
+const spanText = (x) => `${hm(x.from)}~${x.open ? '지금' : hm(x.to)} 응답이 나빴습니다 — ${x.n}분(느림 ${x.n - x.down}분 · 장애 ${x.down}분)${x.max ? `, ${slowest(x.down)} ${sec(x.max)}초` : ''}`;
+/** 끝난 구간과 지금 이어지는 구간을 한 줄로 세운다. [연계] ← dayReport · incidentReport */
+const allSpans = (s) => [...s.spans, ...(s.bad && s.bad.n >= 2 ? [{ ...s.bad, open: true }] : [])];
+
+/** 그때 다시 시작한 까닭(짧은 말). 예: why(s, at) → '새 버전 배포' · 모르면 '' [연계] ← dayReport · bootsNote */
+const WHY_SHORT = { deploy: '새 버전 배포', same: '같은 버전 그대로 다시 뜸', grade: '감시자가 등급을 바꿈' };
+const why = (s, at) => WHY_SHORT[(s.bootWhy || {})[at]] || '';
+/**
+ * 다시 시작한 때들의 까닭을 알림 문장에 붙일 괄호 한 구절로.
+ * 예: bootsNote(s, [at]) → '(새 버전 배포)' · 여럿이면 '(새 버전 배포 2 · 같은 버전 그대로 다시 뜸 1)' · 까닭을 하나도 모르면 ''
+ * @param {object} s @param {number[]} ats 다시 시작한 때들 @returns {string}
+ * [연계] ← dayReport(→ dayLine) · rangeLine · weekReport
+ */
+function bootsNote(s, ats) {
+    const names = ats.map((at) => why(s, at) || '까닭 모름'), kinds = [...new Set(names)];
+    if (kinds.every((k) => k === '까닭 모름')) return '';
+    return `(${kinds.length === 1 ? kinds[0] : kinds.map((k) => `${k} ${names.filter((x) => x === k).length}`).join(' · ')})`;
+}
+
+/**
+ * 하루 정리를 만든다.
+ * 예: dayReport(s, '2026-12-15', now, cfg).headline → '하루 내내 정상이었습니다'(30분 넘게 못 잰 날은 '잰 동안은 정상이었습니다' · 오늘이면 '오늘 잰 동안은 정상입니다') · .hours[13] → { avg:30, max:800, n:60, slow:0, down:0 }
+ * @param {object} s 감시자 상태 @param {string} day 'YYYY-MM-DD'(한국 날짜) @param {number} now @param {object} cfg @param {object} [srv] 서버가 알려 준 자료(traffic.mjs — 없으면 응답 시간만으로 만든다)
+ * @returns {object} { day, label, today, headline, n, avg, max, maxHour, slow, down, missing, hours[24], spans[], boots[], lines[], facts[], traffic }
+ *   hours = 시간대별 값(잰 적이 없는 시간은 null) · spans = 나쁜 구간 문장 · lines = 그날 있었던 일을 시간 순서로 · facts = 브리핑에 쓰는 문장들
+ *   traffic = 그날의 접속·요청·알림(traffic.mjs dayTraffic) — 그 문장들은 facts 와 lines 에도 들어간다
+ * [연계] ← report · dayLine · weekReport / → index.html 분석 탭(하루 시간표 · 있었던 일) · 브리핑 탭(매일)
+ */
+export function dayReport(s, day, now, cfg, srv) {
+    const buckets = Array.from({ length: 24 }, (_, h) => s.stats[`${day}T${p2(h)}`]), t = sum(buckets), today = kst(now).day === day;
+    const hours = buckets.map((b) => (b ? { avg: b.okN ? Math.round(b.sum / b.okN) : null, max: b.max, n: b.n, slow: b.slow, down: b.down } : null));
+    const maxHour = t.max ? buckets.findIndex((b) => b && b.max === t.max) : -1;
+    // 이 날 재었어야 할 횟수(1분에 한 번) — 모자란 만큼은 「잰 기록이 없는 시간」이다. 조용한 것과 못 잰 것이 같아 보이지 않게 따로 말한다
+    const expected = today ? Math.floor(((now + 9 * HOUR) % DAY) / MIN) + 1 : 1440, missing = Math.max(0, expected - t.n);
+    // 자정을 넘긴 구간은 걸친 두 날 모두에 보인다(시작한 날에만 두면 다음 날은 「장애 10분」이라면서 구간 문장이 없다)
+    const spans = allSpans(s).filter((x) => kst(x.from).day === day || kst(x.to).day === day), boots = s.boots.filter((at) => kst(at).day === day);
+    const up = s.incidents.filter((i) => i.up && kst(i.to).day === day).reduce((a, i) => a + i.up, 0);
+    const headline = !t.n ? '잰 기록이 없습니다' : t.slow + t.down ? `${bad(t)}이 있었습니다` : today ? (missing > 30 ? '오늘 잰 동안은 정상입니다' : '오늘은 지금까지 정상입니다') : missing > 30 ? '잰 동안은 정상이었습니다' : '하루 내내 정상이었습니다';
+    const facts = [];
+    if (t.n) facts.push(speed(t) + (maxHour >= 0 ? `(${maxHour}시대)` : ''));
+    facts.push(...spans.map(spanText));
+    if (boots.length) facts.push(`서버가 ${boots.length}번 다시 시작했습니다(${boots.map((at) => hm(at) + (why(s, at) ? ' ' + why(s, at) : '')).join(', ')}).`);
+    // 새 버전을 올리며 다시 시작하던 때(그 앞 10분)의 느림·장애는 따로 짚는다 — 새 버전을 올린 날마다 「장애가 있었다」로만 읽히지 않게. 숨기지는 않는다(위 숫자에 그대로 들어 있다).
+    // 까닭이 「새 버전 배포」로 확인된 다시 시작만 짚는다 — 장애 때문에 등급을 올려 생긴 재시작이나 서버가 스스로 다시 뜬 경우는 장애가 먼저라서 「다시 시작하던 때」라고 하지 않는다.
+    const eased = boots.filter((at) => (s.bootBad || {})[at]);
+    if (eased.length) facts.push(`위 느림·장애 가운데 ${eased.reduce((a, at) => a + s.bootBad[at], 0)}분은 새 버전을 올리며 서버가 다시 시작하던 때(${eased.map(hm).join(', ')} 앞 10분)에 있었습니다.`);
+    if (up) facts.push(`전용 CPU 를 ${span(up)} 썼고 추가 요금은 ${cost(up, cfg)}입니다.`);
+    if (t.n && missing > 30) facts.push(`⚠약 ${span(missing)} 동안은 잰 기록이 없습니다(감시자가 쉬었거나 감시를 시작하기 전입니다).`);
+    const traffic = dayTraffic(srv, day);
+    facts.push(...traffic.facts);
+    const lines = [...spans.map((x) => ({ at: x.from, text: spanText(x) })), ...s.log.filter((e) => kst(e.at).day === day).map((e) => ({ at: e.at, text: e.text.slice(6) })), ...traffic.lines]
+        .sort((a, b) => a.at - b.at).map((x) => x.text);
+    return { day, label: dayLabel(day), today, headline, ...t, maxHour, missing, hours, spans: spans.map(spanText), boots: boots.map(hm), bootsNote: bootsNote(s, boots), lines, facts, traffic };
+}
+
+/** 하루 정리를 알림 한 줄로. 예: '하루 내내 정상이었습니다. 평균 응답 0.03초 · 가장 느렸던 응답 0.80초(13시대). 서버 다시 시작 2번. 접속 1,830번(가장 붐빈 13시대 420번).' @param {object} r dayReport 의 결과 @returns {string} [연계] ← briefs / → traffic.trafficLine */
+export function dayLine(r) {
+    return `${r.headline}.${r.n ? ` ${speed(r)}${r.maxHour >= 0 ? `(${r.maxHour}시대)` : ''}.` : ''}${r.boots.length ? ` 서버 다시 시작 ${r.boots.length}번${r.bootsNote}.` : ''}${r.n && r.missing > 30 ? ` ⚠잰 기록이 없는 시간 약 ${span(r.missing)}.` : ''}${trafficLine(r.traffic)}`;
+}
+
+/**
+ * 방금 끝난 몇 시간을 알림 한 줄로(「몇 시간마다」 브리핑).
+ * 예: rangeLine(s, <15:00>, 3, cfg, srv) → '12~15시: 정상. 평균 응답 0.03초 · 가장 느렸던 응답 0.40초. 접속 310번 · 요청 12,400건.'
+ * @param {object} s @param {number} end 구간이 끝나는 정각(ms) @param {number} n 몇 시간 @param {object} cfg @param {object} [srv] 서버가 알려 준 자료 @returns {string}
+ * [연계] ← briefs / → traffic.rangeTraffic
+ */
+export function rangeLine(s, end, n, cfg, srv) {
+    const keys = Array.from({ length: n }, (_, i) => kst(end - (n - i) * HOUR).hourKey), t = sum(keys.map((k) => s.stats[k]));
+    const bootAts = s.boots.filter((at) => at >= end - n * HOUR && at < end), boots = bootAts.length, missing = n * 60 - t.n;
+    const head = `${kst(end - n * HOUR).hour}~${kst(end - 1).hour + 1}시`;
+    if (!t.n) return `${head}: ⚠잰 기록이 없습니다(감시자가 쉬었습니다).`;
+    return `${head}: ${t.slow + t.down ? bad(t) : '정상'}. ${speed(t)}.${boots ? ` 서버 다시 시작 ${boots}번${bootsNote(s, bootAts)}.` : ''}${missing > 10 ? ` ⚠잰 기록이 없는 시간 약 ${span(missing)}.` : ''}${rangeTraffic(srv, end, n)}`;
+}
+
+/**
+ * 한 주 정리를 만든다(끝 날을 포함해 거꾸로 7일).
+ * 예: weekReport(s, '2026-12-15', now, cfg).title → '12/9 (수) ~ 12/15 (화)' · .grid[6].slots[4] → { avg:30, bad:0 } (12~15시)
+ * @param {object} s @param {string} endDay 마지막 날 'YYYY-MM-DD' @param {number} now @param {object} cfg @param {object} [srv] 서버가 알려 준 자료
+ * @returns {object} { title, headline, facts[], rows[{label,avg,max,slow,down,n,visits}], grid[{label,slots[8]}], visits } — slots 는 3시간씩 묶은 평균(잰 적 없으면 null)
+ *   visits = 요일 × 3시간 칸의 접속 수(traffic.mjs weekTraffic) · rows 의 visits = 그날 접속 수(자료가 없으면 null)
+ * [연계] ← report · briefs(월요일) / → index.html 분석 탭(한 주) · 브리핑 탭(한 주)
+ */
+export function weekReport(s, endDay, now, cfg, srv) {
+    const end = Date.parse(endDay + 'T00:00:00Z'), days = Array.from({ length: 7 }, (_, i) => new Date(end - (6 - i) * DAY).toISOString().slice(0, 10));
+    const rs = days.map((d) => dayReport(s, d, now, cfg, srv)), visits = weekTraffic(srv, days, days.map(dayLabel)), t = sum(days.flatMap((d) => Array.from({ length: 24 }, (_, h) => s.stats[`${d}T${p2(h)}`])));
+    const grid = days.map((d) => ({ label: dayLabel(d), slots: Array.from({ length: 8 }, (_, i) => { const x = sum([0, 1, 2].map((j) => s.stats[`${d}T${p2(i * 3 + j)}`])); return x.n ? { avg: x.avg, bad: x.slow + x.down } : null; }) }));
+    // 가장 나빴던 3시간 칸 — 재긴 했는데 한 번도 답이 없던 칸(avg 가 null)이 가장 나쁘다. 그 칸을 건너뛰고 「평균 0.04초가 가장 느렸다」고 하지 않는다
+    let worst = null;
+    grid.forEach((g) => g.slots.forEach((x, i) => { const v = x ? (x.avg == null ? Infinity : x.avg) : -1; if (x && (!worst || v > worst.v)) worst = { v, avg: x.avg, text: `${g.label} ${i * 3}~${i * 3 + 3}시` }; }));
+    const inWeek = (at) => at >= end - 6 * DAY - 9 * HOUR && at < end + DAY - 9 * HOUR, incs = s.incidents.filter((i) => inWeek(i.to)), up = incs.reduce((a, i) => a + i.up, 0);
+    const live = !!s.inc && s.inc.from < end + DAY - 9 * HOUR;   // 아직 끝나지 않은 일 — 이것을 빼면 경고 중·전용 CPU 사용 중인데 「일은 없었습니다」라고 말한다
+    const bootAts = s.boots.filter(inWeek), boots = bootAts.length, empty = rs.filter((r) => !r.n).length, top = rs.filter((r) => r.n && r.max === t.max)[0];
+    const facts = [];
+    if (t.n) {
+        facts.push(speed(t) + (top && top.maxHour >= 0 ? `(${top.label} ${top.maxHour}시대)` : '') + '.');
+        if (worst) facts.push(`응답이 가장 나빴던 시간대는 ${worst.text}입니다(${worst.avg == null ? '한 번도 답이 없었습니다' : `평균 ${sec(worst.avg)}초`}).`);
+        if (incs.length) facts.push(`경고가 나거나 등급을 바꾼 일이 ${incs.length}번 끝났습니다. 전용 CPU ${span(up)}, 추가 요금 ${cost(up, cfg)}.`);
+        if (live) facts.push('지금 진행 중인 일이 1번 있습니다(경고 중이거나 전용 CPU 사용 중).');
+        if (!incs.length && !live) facts.push('경고가 나거나 등급을 바꾼 일은 없었습니다.');
+        if (boots) facts.push(`서버가 ${boots}번 다시 시작했습니다${bootsNote(s, bootAts)}.`);
+    }
+    if (empty) facts.push(`⚠7일 가운데 ${empty}일은 잰 기록이 없습니다(감시를 시작하기 전이거나 감시자가 쉬었습니다).`);
+    if (visits.fact) facts.push(visits.fact);
+    return {
+        title: `${rs[0].label} ~ ${rs[6].label}`, headline: !t.n ? '이 기간에는 잰 기록이 없습니다' : t.slow + t.down ? `${bad(t)}이 있었습니다` : '잰 동안은 내내 정상이었습니다', facts,
+        rows: rs.map((r) => ({ label: r.label, n: r.n, avg: r.avg, max: r.max, slow: r.slow, down: r.down, visits: r.traffic.visits.some((v) => v != null) ? r.traffic.totalVisits : null })), grid, visits,
+    };
+}
+
+/**
+ * 「일」 하나(경고부터 정상으로 돌아올 때까지, 또는 손으로 올렸다 내릴 때까지)를 정리한다.
+ * 예: incidentReport(s, s.incidents[0], now, cfg) → { title:'12/15 13:00 ~ 14:40 · 응답 장애', summary:'처음 나빠진 때부터 마무리까지 1시간 40분이고, 그 가운데 응답이 나빴던 시간은 8분입니다. 전용 CPU 1시간 30분, 추가 요금 약 0.10달러(약 140원).', lines:['13:02 서버 응답 장애 — 경고 보냄 (3분째)', …] }
+ * @param {object} s @param {{from:number,to?:number,kind:string,up?:number}} inc to 가 없으면 진행 중 @param {number} now @param {object} cfg
+ * @returns {{title:string, summary:string, lines:string[], open:boolean}} lines = 그 사이의 기록 줄(시간 순서)
+ * [연계] ← report · core.afterwards(「일 정리」 알림) / → index.html 브리핑 탭(일이 생겼을 때)
+ */
+export function incidentReport(s, inc, now, cfg) {
+    const open = !inc.to, to = inc.to || now, raised = inc.kind.endsWith('올림'), name = raised ? inc.kind : `응답 ${inc.kind}`;
+    const spans = allSpans(s).filter((x) => x.to >= inc.from && x.from <= to), max = Math.max(0, ...spans.map((x) => x.max));
+    const badMin = spans.reduce((a, x) => a + x.n, 0), down = spans.reduce((a, x) => a + x.down, 0);
+    const end = open ? '진행 중' : kst(to).day === kst(inc.from).day ? hm(to) : kst(to).hm;
+    const tail = open ? '아직 끝나지 않았습니다.' : inc.up ? `전용 CPU ${span(inc.up)}, 추가 요금 ${cost(inc.up, cfg)}.` : '등급은 바꾸지 않았습니다.';
+    // 길이는 「일」(경고~마무리 · 올림~내림)의 길이다. 응답이 나빴던 시간은 따로 말한다 — 안 그러면 올려 둔 1시간이 「장애가 1시간 이어졌다」로 읽힌다
+    const length = raised ? `올린 때부터 내릴 때까지 ${span((to - inc.from) / MIN)}입니다.` : `처음 나빠진 때부터 마무리까지 ${span((to - inc.from) / MIN)}이고, 그 가운데 응답이 나빴던 시간은 ${badMin}분입니다.`;
+    return {
+        open, title: `${kst(inc.from).hm} ~ ${end} · ${name}`,
+        summary: `${length}${max ? ` ${slowest(down)} ${sec(max)}초.` : ''} ${tail}`,
+        lines: s.log.filter((e) => e.at >= inc.from && e.at <= to).map((e) => e.text.slice(6)),
+    };
+}
+
+/**
+ * 정기 브리핑을 「할 일」에 보탠다 — 설정(s.prefs.brief)에 따라 매일 아침 알림에 어제 정리를 붙이거나, 따로 알림을 만든다.
+ *  · daily  매일 09시 「감시 정상」에 어제 정리 한 줄          · twice  거기에 더해 21시 뒤 첫 확인 때 「오늘 정리」
+ *  · weekly 월요일 09시 「감시 정상」에 지난 한 주 정리         · hours  N시간마다 정각 뒤 첫 확인 때 방금 끝난 N시간 정리
+ *  · none   정리는 보내지 않는다(앱 화면에서만 본다)
+ * ⚠매일 09시 「감시 정상」 자체는 어떤 설정에서도 나간다 — 그것은 브리핑이 아니라 「감시자가 살아 있다」는 신호라서, 끄면 감시자가 죽은 것과 서버가 멀쩡한 것이 같아 보인다.
+ * 예: brief='hours'·every=3 이고 15:00 이 되면 → acts 에 { t:'push', title:'3시간 정리', body:'12~15시: 정상. …', open:'/#analysis' } (open = 알림을 눌렀을 때 열 화면)
+ * @param {object} s 상태(보낸 표식 s.briefed 를 고친다) @param {Array} acts logic.step 이 돌려준 할 일(이 함수가 보탠다) @param {number} now @param {object} cfg @param {object} [srv] 서버가 알려 준 자료(있으면 접속·요청을 한 구절 붙인다)
+ * [연계] ← core.tick(step 바로 뒤) / → dayLine · rangeLine · weekReport
+ */
+export function briefs(s, acts, now, cfg, srv) {
+    const t = kst(now), p = s.prefs, daily = acts.find((a) => a.daily), yesterday = kst(now - DAY).day;
+    if (daily && ['daily', 'twice', 'hours'].includes(p.brief)) daily.body += ` · 어제: ${dayLine(dayReport(s, yesterday, now, cfg, srv))}`;
+    if (daily && p.brief === 'weekly' && weekday(t.day) === 1) { const w = weekReport(s, yesterday, now, cfg, srv); daily.body += ` · 지난 한 주(${w.title}): ${[w.headline + '.', ...w.facts].join(' ')}`; }
+    if (p.brief === 'twice' && t.hour >= 21 && s.briefed !== t.day) {
+        s.briefed = t.day;
+        acts.push({ t: 'push', ask: false, open: '/#brief', title: '오늘 정리', body: dayLine(dayReport(s, t.day, now, cfg, srv)) });
+    }
+    if (p.brief === 'hours') {
+        const n = EVERY.includes(p.every) ? p.every : 3, slot = Math.floor(t.hour / n) * n, key = `${t.day}T${p2(slot)}/${n}`;
+        if (s.briefed !== key) {
+            s.briefed = key;
+            const line = rangeLine(s, now - ((now + 9 * HOUR) % DAY) + slot * HOUR, n, cfg, srv);   // 그 구간이 끝난 정각(한국 시각 slot 시)
+            if (daily) daily.body += ` · 방금 ${n}시간 — ${line}`; else acts.push({ t: 'push', ask: false, open: '/#analysis', title: `${n}시간 정리`, body: line });
+        }
+    }
+}
+
+/**
+ * 브리핑 설정을 바꾼다(모르는 값은 버리고 지금 값을 둔다). 화면은 바꾼 칸 하나만 보낸다.
+ * 주기(brief·every)가 실제로 바뀐 순간에는 지금 구간을 이미 보낸 것으로 쳐서, 다음 정각부터 온다 — 안 그러면 바꾸자마자 지난 구간의 정리가 바로 온다.
+ * 다른 칸(일이 끝난 뒤 보고 · 다시 시작 알림)만 바꿨을 때는 그 표식을 건드리지 않는다 — 건드리면 정각 직후에 체크 하나 바꾼 것으로 그 구간 정리가 사라진다.
+ * 예: setPrefs(s, { brief:'hours', every:6 }, now) → s.prefs = { brief:'hours', every:6, after:true, boot:false } · 돌려주는 값 { changed:true, text:'6시간마다' }
+ * @param {object} s @param {object} body 화면이 보낸 값 { brief?, every?, after?, boot? } @param {number} now
+ * @returns {{changed:boolean, text:string}} changed = 무엇이든 실제로 바뀌었나 · text = 지금 주기를 말로
+ * [연계] ← core.handle(POST /api/prefs)
+ */
+export function setPrefs(s, body, now) {
+    const p = s.prefs, t = kst(now), before = JSON.stringify(p), cycle = `${p.brief}/${p.every}`;
+    if (BRIEFS.includes(body.brief)) p.brief = body.brief;
+    if (typeof body.every === 'number' && EVERY.includes(body.every)) p.every = body.every;
+    if (typeof body.after === 'boolean') p.after = body.after;
+    if (typeof body.boot === 'boolean') p.boot = body.boot;
+    if (cycle !== `${p.brief}/${p.every}`) {
+        if (p.brief === 'hours') s.briefed = `${t.day}T${p2(Math.floor(t.hour / p.every) * p.every)}/${p.every}`;
+        if (p.brief === 'twice' && t.hour >= 21) s.briefed = t.day;
+    }
+    return { changed: before !== JSON.stringify(p), text: { daily: '매일 아침 9시', twice: '하루 두 번(9시 · 21시)', weekly: '일주일에 한 번(월요일 9시)', hours: `${p.every}시간마다`, none: '받지 않음(앱 화면에서만)' }[p.brief] };
+}
+
+/**
+ * 관리자 앱의 분석·브리핑·기록 탭이 쓰는 자료를 한 번에 만든다.
+ * 예: report(s, now, cfg).days[0].label → '12/15 (화)'(오늘) · .week.title · .incidents[0].title · .log[0] → 가장 최근 기록 줄
+ * @param {object} s @param {number} now @param {object} cfg @param {object} [srv] 서버가 알려 준 자료(core 가 저장 칸 'srv' 에서 읽어 넘긴다)
+ * @returns {{days:object[], week:object, incidents:object[], log:string[]}} days = 오늘부터 거꾸로, 잰 기록이 있는 가장 오래된 날까지(오늘은 늘 넣는다)
+ * [연계] ← core.handle(GET /api/report) / → index.html
+ */
+export function report(s, now, cfg, srv) {
+    // 오늘부터 거꾸로, 잰 기록이 있는 가장 오래된 날까지. 그 사이에 통째로 못 잰 날은 빼지 않는다(빼면 「그날은 못 쟀다」는 사실이 목록에서 사라진다)
+    const all = Array.from({ length: 8 }, (_, i) => dayReport(s, kst(now - i * DAY).day, now, cfg, srv)), today = kst(now).day;
+    let last = 0; all.forEach((r, i) => { if (r.n) last = i; });
+    const days = all.slice(0, last + 1);
+    return {
+        days, week: weekReport(s, today, now, cfg, srv),
+        incidents: [...(s.inc ? [s.inc] : []), ...s.incidents.slice().reverse()].map((i) => incidentReport(s, i, now, cfg)),
+        log: s.log.slice().reverse().map((e) => e.text),
+    };
+}

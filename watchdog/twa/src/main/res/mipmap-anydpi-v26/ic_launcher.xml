@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  파일명: watchdog/twa/src/main/res/mipmap-anydpi-v26/ic_launcher.xml
+  역할  : 홈 화면 아이콘. 휴대폰마다 아이콘 테두리 모양(둥근 네모·원)이 달라서, 그림을 가장자리에서 조금 안쪽으로
+          들여 넣어 어떤 모양으로 잘려도 맥박선이 잘리지 않게 한다.
+  [연계] ← AndroidManifest.xml 의 android:icon
+         → res/mipmap-xxxhdpi/ic_maskable.png — watchdog/public/icon-512.png 과 **같은 파일**이다
+           (웹 아이콘을 바꾸면 이것도 같이 바꾼다. 검사 test_watchdog_twa.js 가 두 파일이 같은지 본다)
+  [출처] 들여 넣는 값(8.5dp)과 구조는 bubblewrap 의 아이콘 틀을 따랐다
+         (GoogleChromeLabs/bubblewrap template_project, Copyright 2019 Google Inc., Apache License 2.0).
+-->
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background>
+        <layer-list>
+            <item android:drawable="@color/screen_background" />
+            <item
+                android:bottom="8.5dp"
+                android:drawable="@mipmap/ic_maskable"
+                android:left="8.5dp"
+                android:right="8.5dp"
+                android:top="8.5dp" />
+        </layer-list>
+    </background>
+    <foreground android:drawable="@android:color/transparent" />
+</adaptive-icon>

@@ -285,15 +285,20 @@ const INSTANCE = crypto.createHash('sha1')
     .update(String(process.env.FLY_MACHINE_ID || process.env.FLY_ALLOC_ID || require('os').hostname()))
     .digest('hex').slice(0, 8);
 const STARTED_AT = new Date().toISOString();
+// 지금 돌고 있는 버전의 표식 — Fly 가 넣어 주는 「이 머신을 만든 이미지 이름」(FLY_IMAGE_REF — 새 버전을 올릴 때마다 바뀐다)의 해시 앞 8자리.
+// 바깥 감시자(watchdog/)가 서버가 다시 시작했을 때 「새 버전을 올려서」인지 「같은 버전 그대로」인지 가르는 데 쓴다. Fly 밖(개발 PC)에서는 빈 글자다.
+// ⚠이미지 이름을 그대로 내보내지 않는다(위 instance 와 같은 까닭) — 같은지 다른지만 알면 된다.
+const BUILD = process.env.FLY_IMAGE_REF ? crypto.createHash('sha1').update(String(process.env.FLY_IMAGE_REF)).digest('hex').slice(0, 8) : '';
 
 /**
  * 서버 상태 확인 API (Fly.io / UptimeRobot 등 모니터링 도구가 사용).
  * 점검 모드와 무관하게 항상 200 OK 응답.
  * `instance` 는 이 프로세스를 구분하는 표식이다 — 여러 번 불러 값이 몇 가지 나오는지 세면
  * **머신이 몇 대 도는지** 알 수 있다(위 주석 참조). `startedAt` 은 이 프로세스가 뜬 시각.
+ * `build` 는 지금 돌고 있는 버전의 표식(위 BUILD) — 감시자(watchdog/src/probe.mjs)가 startedAt 과 함께 읽는다.
  */
 router.get('/api/health', (req, res) => {
-    res.json({ status: 'ok', timestamp: new Date().toISOString(), instance: INSTANCE, startedAt: STARTED_AT });
+    res.json({ status: 'ok', timestamp: new Date().toISOString(), instance: INSTANCE, startedAt: STARTED_AT, build: BUILD });
 });
 
 // 검사(scripts/test_packed_body.js)가 「바뀌면 바로 새 화면이 나가는지」 볼 수 있게 내보낸다. 운영 코드는 쓰지 않는다(운영은 fs.watch 가 부른다).

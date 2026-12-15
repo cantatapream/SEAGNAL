@@ -5,7 +5,7 @@
  *         (일반 공개 / 관리자만 노출 / 모두 비노출) ②이 기기가 수집·저장한 최신 GPS 위치 표시
  * ----------------------------------------------------------------------------
  * [연계]
- *  - 사용하는 파일 : location-alert/location_alert_core.js(LocationAlertCore.locateZone 재사용), OpenLayers+OSM(CDN — 팝업 지도), Capacitor Preferences(네이티브 저장 위치 읽기)
+ *  - 사용하는 파일 : location-alert/location_alert_core.js(LocationAlertCore.locateZone 재사용), OpenLayers+OSM(CDN — 팝업 지도 · 없으면 창을 열 때 /assets/vendor/ol/ol.js 를 받아 온다), Capacitor Preferences(네이티브 저장 위치 읽기)
  *  - 서버 API      : GET·POST /api/admin/location-alert/exposure (노출 범위 — routes/location_alert.js).
  *                    수집 위치 쪽은 서버를 안 쓴다(완전 온-디바이스 — localStorage/Preferences 만 읽음)
  *  - 마크업        : index2.html 탭 컨테이너에 주입 (#locstat-exposure-btns, #locstat-exposure-note, #locstat-coords, #locstat-map, #locstat-sealand, #locstat-wake 등)
@@ -349,12 +349,36 @@
         window.locationStatusRefresh();
     };
 
+    /**
+     * 지도 라이브러리(OpenLayers)가 아직 없으면 한 번 받아 온다.
+     * 평소 앱(index2.html)은 처음부터 싣고 있어 이 길을 타지 않는다. 관리자 센터 가벼운 입구(/admin.html)에는 지도가 실려 있지 않아
+     * 이 창을 열 때 받는다(2026-12-15). 주소는 index2.html 의 그 줄과 같다.
+     * 예: loadOl().then(() => 지도 그리기) — 두 번째부터는 앞서 받은 것을 쓴다. 실패하면 다음에 다시 받아 본다.
+     * @returns {Promise<void>}
+     * [연계] ← openLocationMapPopup(이 파일) / 가벼운 입구가 싣는 목록: local_server/services/admin_light_page.js
+     */
+    var _olLoader = null;
+    function loadOl() {
+        if (typeof ol !== 'undefined') return Promise.resolve();
+        if (_olLoader) return _olLoader;
+        _olLoader = new Promise(function (resolve, reject) {
+            var s = document.createElement('script');
+            s.src = '/assets/vendor/ol/ol.js';
+            s.onload = function () { if (typeof ol !== 'undefined') resolve(); else { _olLoader = null; reject(new Error('ol 없음')); } };
+            s.onerror = function () { _olLoader = null; reject(new Error('ol.js 를 받지 못함')); };
+            document.head.appendChild(s);
+        });
+        return _olLoader;
+    }
+
     // ── 별도 팝업 지도(OpenLayers + OSM) ───────────────────────────────────────
     window.openLocationMapPopup = function (lat, lng, label) {
         if (document.getElementById('locstat-map-overlay')) return;
         if (typeof ol === 'undefined') {
-            if (typeof toast === 'function') toast('지도 라이브러리를 불러오지 못했습니다.');
-            else alert('지도 라이브러리를 불러오지 못했습니다.');
+            loadOl().then(function () { window.openLocationMapPopup(lat, lng, label); }, function () {
+                if (typeof toast === 'function') toast('지도 라이브러리를 불러오지 못했습니다.');
+                else alert('지도 라이브러리를 불러오지 못했습니다.');
+            });
             return;
         }
         var ov = document.createElement('div');

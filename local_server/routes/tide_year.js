@@ -58,7 +58,9 @@ router.post('/api/tide-year/claim', requireAutomation, (req, res) => {
     res.status(r.ok ? 200 : (r.status || 400)).json(r);
 });
 router.post('/api/tide-year/review-result', requireAutomation, (req, res) => {
-    const r = Job.get().reviewResult(req.body || {});
+    const b = req.body || {}, r = Job.get().reviewResult(b);
+    // [클로드 방 보고함] 검토 세션의 끝 보고를 한 줄 옮겨 적는다(푸시는 조석 쪽이 이미 한다 — claude_relay.note 는 푸시 없음 · 실패해도 응답은 그대로)
+    if (r.ok) require('../services/claude_relay').note('조석 1년치 검토', b.outcome === 'failed' ? 'failed' : 'done', Number(b.year) + '년 ' + Number(b.round) + '차 검토 ' + (b.outcome === 'failed' ? '실패' : '끝') + '.', { pr_url: b.prUrl });
     res.status(r.ok ? 200 : (r.status || 400)).json(r);
 });
 

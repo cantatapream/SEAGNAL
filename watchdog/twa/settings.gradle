@@ -1,0 +1,29 @@
+// ============================================================================
+// 파일명: watchdog/twa/settings.gradle
+// 역할  : 관리자 앱 설치 파일(APK)을 만드는 작은 안드로이드 프로젝트의 시작점.
+//         빌드 도구(안드로이드 그래들 플러그인)와 라이브러리를 어디서 받아 올지 적는다.
+// ----------------------------------------------------------------------------
+// [연계]
+//  - 사용하는 파일 : build.gradle(무엇을 만들지) · gradle.properties
+//  - 나를 쓰는 곳  : .github/workflows/watchdog-apk.yml — `sh android/gradlew -p watchdog/twa assembleDebug`
+//                    (그래들 실행기는 기존 앱의 android/gradlew 를 같이 쓴다 — 실행기 파일을 두 벌 두지 않으려고)
+//  - 안내          : watchdog/README.md 「APK 만들기와 받기」
+// ============================================================================
+pluginManagement {
+    repositories {
+        google()
+        mavenCentral()
+        gradlePluginPortal()
+    }
+}
+
+dependencyResolutionManagement {
+    repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+    repositories {
+        google()
+        mavenCentral()
+    }
+}
+
+// 만들어지는 파일 이름이 이 이름을 따른다(seagnal-admin-debug.apk)
+rootProject.name = 'seagnal-admin'

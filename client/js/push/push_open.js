@@ -81,7 +81,7 @@
     //   큰 탭은 showUnifiedAdminModal(큰 탭)으로 열고, 그 안의 작은 탭·방은 **화면의 단추를 대신 누른다** —
     //   작은 탭 함수 일부(switchAlertTopTab 등)는 그 화면이 한 번 그려져야 생기고, AI 챗봇 방은 여는 함수가 아예 밖에 없다(ai_chat.js).
     //   ⚠그래서 관리자 센터·AI 챗봇 화면의 단추 모양(아래 선택자)을 바꾸면 여기도 같이 고친다(test_push_open.js 가 선택자를 원본과 맞춰 본다).
-    var ADMIN_MAIN = { stats: 1, alert: 1, report: 1, maintenance: 1, storage: 1, ai: 1, tide: 1 };
+    var ADMIN_MAIN = { stats: 1, alert: 1, report: 1, maintenance: 1, storage: 1, ai: 1, tide: 1, claude: 1 };
     var ADMIN_ROOMS = { amend: '개정검토', fresh: '원문신선도', mok: '원문결손', autorun: '자동반영' };
     // 단추 하나가 나타나기를 기다리는 한도(0.2초 × 75 = 15초). 없으면: 화면이 끝내 안 그려질 때(관리자 인증 만료·서버 읽기 실패) 영영 기다리다가
     //   한참 뒤 사람이 다른 화면을 보고 있을 때 갑자기 단추를 누른다. 수집 오류 작은 탭 단추는 서버 자료 5개를 받은 뒤에야 그려져 느린 망에선 몇 초 걸린다.
@@ -196,6 +196,11 @@
         last = { url: u.href, at: now };
 
         var p = u.searchParams, popup = p.get('popup') || '', status = p.get('status') || '';
+        // [가벼운 입구 2026-12-15] 관리자 센터만 뜬 화면(/admin.html — js/admin/admin_light_entry.js)에는 특보·지도·대화 화면이 없다.
+        //   관리자 센터 알림이 아니면 그 주소(평소 앱)로 이동한다. 주소에 아무 표시도 없으면 종전대로 둔다(앞으로 가져온 것으로 끝).
+        //   없으면: 그 화면에서 특보 탭·관리자와 대화 알림을 눌러도 아무 일도 안 일어난다 — 열 함수가 없는데 「처리했다」고 답한다(재현 2026-12-15).
+        //   평소 앱에는 __ADMIN_LIGHT__ 가 없어 이 줄을 안 탄다.
+        if (root.__ADMIN_LIGHT__ && u.search && tabOnly(p) !== 'admin') { root.location.href = u.href; return true; }
         try {
             // ① 관리자와 대화
             if (popup === 'admin_chat') {
@@ -238,7 +243,8 @@
         return true;
     }
 
-    root.SeagnalPushOpen = { open: open, tabOnly: tabOnly, adminPlan: adminPlan };
+    // runAdminSteps 는 관리자 센터 가벼운 입구(js/admin/admin_light_entry.js)가 같은 단추 누르기를 쓰려고 내놓는다(2026-12-15).
+    root.SeagnalPushOpen = { open: open, tabOnly: tabOnly, adminPlan: adminPlan, runAdminSteps: runAdminSteps };
 
     // ── 아이폰 홈 화면 앱: 서비스 워커가 「이 화면을 열어라」고 보낸다(sw.js notificationclick). 받았다고 답해야 서비스 워커가 주소 이동을 안 한다.
     var swc = root.navigator && root.navigator.serviceWorker;
