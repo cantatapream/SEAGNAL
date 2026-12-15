@@ -106,8 +106,8 @@ async function api(path, body) {
 /** 비밀번호 칸과 본 화면을 바꿔 보여 준다. @param {boolean} inside 본 화면이면 true [연계] ← api · 시작 · 버튼 */
 function show(inside) { $('login').hidden = inside; $('app').hidden = !inside; }
 
-/** 초를 보기 좋게. 예: sec(640) → '0.6초', sec(null) → '-' @param {number|null} ms @returns {string} [연계] ← render */
-function sec(ms) { return ms == null ? '-' : (ms / 1000).toFixed(1) + '초'; }
+/** 초를 보기 좋게(1초 미만은 소수 둘째 자리까지 — 평소 값이 0.05초 아래라 「0.0초」로만 보이지 않게). 예: sec(640) → '0.64초', sec(23) → '0.02초', sec(4200) → '4.2초', sec(null) → '-' @param {number|null} ms @returns {string} [연계] ← render */
+function sec(ms) { return ms == null ? '-' : (ms / 1000).toFixed(ms < 1000 ? 2 : 1) + '초'; }
 
 /** 감시자 상태를 받아 화면을 다시 그린다. [연계] ← 15초 타이머 · 버튼 뒤 / → api('/api/state') */
 async function render() {

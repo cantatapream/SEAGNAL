@@ -141,6 +141,15 @@ async function test(name, fn) { try { await fn(); pass++; console.log('✅ ' + n
         const a = feed(s, T0 + 3 * MIN + 1440 * MIN, [SLOW, SLOW]);        // 느림이라 자동 복귀는 안 된다
         assert.equal(a.length, 1); assert.equal(a[0].title, '전용 CPU 사용 계속'); assert.match(a[0].body, /약 1\.55달러/);
     });
+    await test('★1초 미만 응답은 소수 둘째 자리까지 보인다 — 서버 옆에서 재면 평소 값이 0.05초 아래라 「0.0초」로만 보이면 못 잰 것과 구별이 안 된다', () => {
+        const s = L.initialState();
+        L.step(s, { ok: true, ms: 23 }, T0, cfg());
+        assert.match(L.view(s, T0, cfg()).headline, /^평소 — 방금 응답 0\.02초$/);
+        L.step(s, { ok: true, ms: 640 }, T0 + MIN, cfg());
+        assert.match(L.view(s, T0 + MIN, cfg()).headline, /^평소 — 방금 응답 0\.64초$/);
+        L.step(s, { ok: true, ms: 1500 }, T0 + 2 * MIN, cfg());
+        assert.match(L.view(s, T0 + 2 * MIN, cfg()).headline, /^평소 — 방금 응답 1\.5초$/);
+    });
     await test('앱 화면 요약: 상태 문장 · 이번 달 요금 · 시간대별 표 · 기록(최신이 위)', () => {
         const s = upped(); feed(s, T0 + 6 * MIN, [OK, SLOW]);
         const v = L.view(s, T0 + 8 * MIN, cfg());

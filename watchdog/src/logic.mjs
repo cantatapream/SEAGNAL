@@ -117,7 +117,7 @@ export function step(s, obs, now, cfg) {
     if (t.hour >= 9 && s.daily !== t.day) {
         s.daily = t.day;
         const state = { normal: '평소', alerted: '경고 중', ignored: '경고 중(그냥 두기)', up: `전용 CPU 사용 중(${span((now - s.upAt) / MIN)}째)` }[s.phase];
-        acts.push({ t: 'push', daily: true, ask: false, title: '감시 정상', body: `감시자가 살아 있습니다. 지금 서버: ${state} · 방금 응답 ${obs.ok ? (obs.ms / 1000).toFixed(1) + '초' : '없음'} · 이번 달 전용 CPU ${span(monthMin(s, now))}, 추가 요금 ${cost(monthMin(s, now), cfg)}` });   // daily 표시 — core.tick 이 Fly 의 실제 등급 한 줄을 덧붙인다
+        acts.push({ t: 'push', daily: true, ask: false, title: '감시 정상', body: `감시자가 살아 있습니다. 지금 서버: ${state} · 방금 응답 ${obs.ok ? sec(obs.ms) + '초' : '없음'} · 이번 달 전용 CPU ${span(monthMin(s, now))}, 추가 요금 ${cost(monthMin(s, now), cfg)}` });   // daily 표시 — core.tick 이 Fly 의 실제 등급 한 줄을 덧붙인다
     }
     if (now < s.graceUntil) return acts;   // 등급을 막 바꿨다 — 재시작 중의 느림은 세지 않는다
     s.badRun = lv === 'ok' ? 0 : (s.badRun || 0) + 1;
@@ -252,13 +252,23 @@ export function scaled(s, dir, res, now, cfg, by) {
 }
 
 /**
+ * 응답 시간을 초로 적는다. 1초 미만은 소수 둘째 자리까지.
+ * 예: sec(640) → '0.64' · sec(23) → '0.02' · sec(4200) → '4.2'
+ * 까닭: 감시자가 서버 바로 옆(같은 도쿄)에서 재면 평소 값이 0.05초 아래라 첫째 자리까지만 적으면 늘 「0.0초」가 되어,
+ *   「정말 빠른 것」과 「시간을 못 재고 있는 것」이 화면에서 같아 보인다(2026-12-15 첫 가동 화면이 그랬다).
+ * @param {number} ms @returns {string}
+ * [연계] ← view(머리 문장) · step(매일 「감시 정상」 알림)
+ */
+function sec(ms) { return (ms / 1000).toFixed(ms < 1000 ? 2 : 1); }
+
+/**
  * 앱 화면에 보여 줄 요약을 만든다(비밀 값은 넣지 않는다).
- * 예: view(s, now, cfg).headline → '평소 — 방금 응답 0.6초'
+ * 예: view(s, now, cfg).headline → '평소 — 방금 응답 0.64초' (1초 미만은 소수 둘째 자리까지 — sec)
  * @param {object} s @param {number} now @param {object} cfg @returns {object}
  * [연계] ← core.mjs GET /api/state → public/index.html
  */
 export function view(s, now, cfg) {
-    const l = s.last, resp = !l ? '아직 재지 않음' : l.ok ? `방금 응답 ${(l.ms / 1000).toFixed(1)}초` : '방금 응답 없음';
+    const l = s.last, resp = !l ? '아직 재지 않음' : l.ok ? `방금 응답 ${sec(l.ms)}초` : '방금 응답 없음';
     const name = { normal: '평소', alerted: `경고 중(${s.alertKind}) — 답을 기다립니다`, ignored: `경고 중(${s.alertKind}) — 그냥 두기`, up: `전용 CPU 사용 중 — ${span((now - s.upAt) / MIN)}째` }[s.phase];
     const mm = monthMin(s, now);
     return {
