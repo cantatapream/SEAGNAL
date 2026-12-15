@@ -51,7 +51,8 @@ export async function vapidHeader(endpoint, keys, self, now) {
  */
 export async function send(sub, keys, self, now, fetcher = fetch) {
     try {
-        const r = await fetcher(sub.endpoint, { method: 'POST', headers: { Authorization: await vapidHeader(sub.endpoint, keys, self, now), TTL: '1800', Urgency: 'high', 'Content-Length': '0' } });
+        const r = await fetcher(sub.endpoint, { method: 'POST', signal: AbortSignal.timeout(10000),   // 없으면 답 없는 푸시 회사 하나가 감시자의 줄(exclusive)을 통째로 멈춰 올리기까지 막힌다
+            headers: { Authorization: await vapidHeader(sub.endpoint, keys, self, now), TTL: '1800', Urgency: 'high', 'Content-Length': '0' } });
         return { ok: r.status >= 200 && r.status < 300, status: r.status, gone: r.status === 404 || r.status === 410 };
     } catch (e) { return { ok: false, status: 0, gone: false }; }
 }

@@ -17,7 +17,13 @@ import { DEFAULTS } from './logic.mjs';
 /** 설정값을 만든다 — 기본값 위에 wrangler.toml [vars] 의 같은 이름을 덮는다. 예: config({SLOW_MS:'4000'}).SLOW_MS → 4000 @param {object} env @returns {object} [연계] ← Watchdog 여러 곳 */
 export function config(env) {
     const c = { ...DEFAULTS };
-    for (const k of Object.keys(c)) if (env[k] !== undefined && env[k] !== '') c[k] = typeof c[k] === 'number' ? Number(env[k]) : String(env[k]);
+    for (const k of Object.keys(c)) {
+        if (env[k] === undefined || env[k] === '') continue;
+        if (typeof c[k] !== 'number') c[k] = String(env[k]);
+        else if (Number.isFinite(Number(env[k]))) c[k] = Number(env[k]);   // 숫자가 아닌 값(예: "1h")은 버리고 기본값을 쓴다 — NaN 이 들어가면 비교가 전부 거짓이 되어 영영 안 내린다
+    }
+    c.AUTO_MODE = c.AUTO_MODE.toLowerCase();
+    if (!['always', 'never', 'night'].includes(c.AUTO_MODE)) c.AUTO_MODE = DEFAULTS.AUTO_MODE;   // 오타는 기본값으로 — 화면의 안내(view.rules)와 실제 동작이 어긋나지 않게
     return c;
 }
 

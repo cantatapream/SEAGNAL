@@ -1,4 +1,4 @@
-# 서버 바깥 감시자 — Cloudflare Worker 설정. 설명은 watchdog/README.md.
+# 서버 바깥 감시자 — Cloudflare Worker 설정. 폴더 안내는 watchdog/README.md, 설계는 watchdog/DESIGN.md.
 # 올리는 일은 .github/workflows/watchdog-deploy.yml 이 한다(사람이 명령을 칠 필요 없음).
 name = "seagnal-watchdog"
 main = "src/worker.mjs"

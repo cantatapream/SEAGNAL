@@ -1,6 +1,6 @@
 /**
  * 역할: 서버 바깥 감시자(watchdog/)의 판단을 시간만 넣어 가며 확인한다 — 언제 경고하고, 답이 없을 때 언제 자동으로 올리고,
- *       언제 되돌리고, 요금을 어떻게 세는지. 설계 문서(watchdog/README.md §3 「기다리는 동안 일어나는 일」 표)의 행과 1:1 이다.
+ *       언제 되돌리고, 요금을 어떻게 세는지. 설계 문서(watchdog/DESIGN.md 「기다리는 동안 일어나는 일」 표)의 행과 1:1 이다.
  *       네트워크를 쓰지 않는다(Fly·푸시는 가짜 fetch). 시각은 고정값이라 언제 돌려도 결과가 같다.
  * [연계] watchdog/src/logic.mjs · probe.mjs · push.mjs · fly.mjs · scripts/refactor/verify_all.sh SUITES
  * [로드 순서] 시험 스크립트 — node local_server/scripts/test_watchdog_logic.js
@@ -106,11 +106,18 @@ async function test(name, fn) { try { await fn(); pass++; console.log('✅ ' + n
         assert.equal(s.phase, 'normal'); assert.equal(Math.round(s.months['2026-12']), 134);
         assert.match(s.log[s.log.length - 1].text, /^12\/15 15:17 원래 등급으로 되돌림 \(자동\)/);
     });
-    await test('되돌린 뒤 30분 안에 다시 나빠지면 다음 유지 시간이 2시간이 된다 (30분이 지난 뒤면 1시간)', () => {
+    await test('되돌린 뒤 30분 안에 다시 나빠져 또 올리면 유지 시간이 2시간, 또 그러면 4시간 (30분이 지난 뒤면 1시간)', () => {
+        const again = (s, at) => { feed(s, at, [DOWN, DOWN, DOWN]); assert.equal(s.phase, 'alerted'); L.scaled(s, 'up', { ok: true }, at + 3 * MIN, cfg(), 'user'); return s.holdMin; };
         const s = upped(); L.scaled(s, 'down', { ok: true }, T0 + 100 * MIN, cfg(), 'auto');
-        feed(s, T0 + 110 * MIN, [DOWN, DOWN, DOWN]); assert.equal(s.phase, 'alerted'); assert.equal(s.holdMin, 120);
+        assert.equal(again(s, T0 + 110 * MIN), 120);
+        L.scaled(s, 'down', { ok: true }, T0 + 300 * MIN, cfg(), 'auto'); assert.equal(again(s, T0 + 310 * MIN), 240);
         const s2 = upped(); L.scaled(s2, 'down', { ok: true }, T0 + 100 * MIN, cfg(), 'auto');
-        feed(s2, T0 + 140 * MIN, [DOWN, DOWN, DOWN]); assert.equal(s2.holdMin, 60);
+        assert.equal(again(s2, T0 + 140 * MIN), 60);
+    });
+    await test('재발 경고가 저절로 풀린 뒤 한참 지나 손으로 올리면 유지 시간은 기본 1시간이다(2시간이 남아 있지 않다)', () => {
+        const s = upped(); L.scaled(s, 'down', { ok: true }, T0 + 100 * MIN, cfg(), 'auto');
+        feed(s, T0 + 110 * MIN, [DOWN, DOWN, DOWN, OK, OK, OK]); assert.equal(s.phase, 'normal');
+        L.scaled(s, 'up', { ok: true }, T0 + 3 * 1440 * MIN, cfg(), 'user'); assert.equal(s.holdMin, 60);
     });
     await test('되돌린 직후 재시작 3분 동안의 느림으로는 경고하지 않는다', () => {
         const s = upped(); L.scaled(s, 'down', { ok: true }, T0 + 100 * MIN, cfg(), 'auto');
@@ -192,6 +199,69 @@ async function test(name, fn) { try { await fn(); pass++; console.log('✅ ' + n
         assert.equal(calls[0].init.headers.Authorization, 'FlyV1 fm2_x'); assert.equal(r.ok, false); assert.match(r.error, /Fly 응답 401/);
         assert.match((await F.setGuest({ FLY_APP: 'a' }, { cpus: 2 }, flyFetch([]))).error, /Fly 열쇠가 감시자에 들어 있지 않습니다/);
         assert.equal(F.label({ cpu_kind: 'performance', cpus: 2, memory_mb: 4096 }), '전용 CPU 2개 · 4096MB');
+    });
+
+    // ── 2026-12-15 별도 검토(적대검증)에서 나온 것들 — DESIGN.md 「기다리는 동안 일어나는 일」 표의 뒤쪽 행 ──
+    await test('★전용 CPU 사용 중에 새로 나빠지면 알린다(등급은 안 건드림) · 30분마다 다시 · 풀리면 한 번 알린다', () => {
+        const s = upped(); feed(s, T0 + 4 * MIN, Array(20).fill(OK));                       // 「올린 뒤 정상」까지 지나감
+        const a = feed(s, T0 + 24 * MIN, Array(3).fill(DOWN)); assert.deepEqual(a.map((x) => [x.t, x.title, x.ask]), [['push', '전용 CPU 인데도 응답 장애', false]]);
+        assert.deepEqual(feed(s, T0 + 27 * MIN, Array(29).fill(DOWN)), []);                 // 30분 안에는 다시 알리지 않는다
+        assert.deepEqual(feed(s, T0 + 56 * MIN, [DOWN]).map((x) => x.title), ['전용 CPU 인데도 응답 장애']);
+        assert.deepEqual(feed(s, T0 + 57 * MIN, [OK, OK, OK]).map((x) => x.title), ['서버 응답 정상']); assert.equal(s.phase, 'up');
+        assert.match(s.log.map((e) => e.text).join('\n'), /전용 CPU 사용 중인데 서버 응답 장애/);
+    });
+    await test('올린 뒤에도 계속 나쁠 때 「올렸는데도 느림」 한 건만 나간다(같은 내용이 겹쳐 나가지 않는다)', () => {
+        const s = upped(), a = feed(s, T0 + 4 * MIN, Array(12).fill(DOWN));
+        assert.deepEqual(a.map((x) => x.title), ['올렸는데도 느림']);
+    });
+    await test('★경고 뒤 5분이 지났어도 「계속」 나쁘지 않으면 자동으로 올리지 않는다 — 직전 3번이 연속으로 나빠야 올린다', () => {
+        const s = alerted(), a = feed(s, T0 + 3 * MIN, [OK, OK, SLOW, OK, OK, SLOW, OK, SLOW, SLOW]);   // 경고 뒤 5분째는 T0+7분
+        assert.equal(a.some((x) => x.t === 'scale'), false); assert.equal(s.phase, 'alerted');
+        assert.deepEqual(L.step(s, SLOW, T0 + 12 * MIN, cfg()), [{ t: 'scale', dir: 'up', by: 'auto' }]);
+    });
+    await test('★감시자가 몇 분 쉬었다 돌아오면 그 전의 「연속」을 믿지 않는다 — 표본 하나로 올리거나 내리지 않는다', () => {
+        const s = alerted(); assert.equal(L.step(s, SLOW, T0 + 9 * MIN, cfg()).some((x) => x.t === 'scale'), false);   // 6분 쉰 뒤 느림 1번
+        assert.equal(feed(s, T0 + 10 * MIN, [SLOW]).some((x) => x.t === 'scale'), false);
+        assert.deepEqual(L.step(s, SLOW, T0 + 11 * MIN, cfg()), [{ t: 'scale', dir: 'up', by: 'auto' }]);              // 다시 3번 연속이 되면 올린다
+        const v = upped(); feed(v, T0 + 4 * MIN, [OK]);
+        assert.equal(L.step(v, OK, T0 + 70 * MIN, cfg()).some((x) => x.t === 'scale'), false);                          // 66분 쉰 뒤 정상 1번 = 「30분 연속 정상」이 아니다
+        assert.equal(feed(v, T0 + 71 * MIN, Array(29).fill(OK)).some((x) => x.t === 'scale'), false);
+        assert.deepEqual(L.step(v, OK, T0 + 100 * MIN, cfg()).filter((x) => x.t === 'scale'), [{ t: 'scale', dir: 'down', by: 'auto' }]);
+    });
+    await test('「그냥 두기」 30분 뒤 다시 물을 때 나빴던 시간을 처음부터 센다(「약 3분째」가 아니다)', () => {
+        const s = alerted(); L.command(s, 'ignore', T0 + 3 * MIN, cfg());
+        const a = feed(s, T0 + 3 * MIN, Array(31).fill(DOWN)).filter((x) => x.t === 'push');
+        assert.equal(a.length, 1); assert.match(a[0].body, /약 3[3-6]분째/);
+    });
+    await test('밤에만 자동(night)일 때 경고 문장: 22:57 경고는 「23:02 에 자동」, 06:56 경고는 시각을 약속하지 않는다', () => {
+        const at = (h, m) => Date.UTC(2026, 11, 15, h - 9, m), c = cfg({ AUTO_MODE: 'night' });
+        const s = fresh(), a = feed(s, at(22, 55), [DOWN, DOWN, DOWN], c); assert.match(a[0].body, /계속 나쁘면 23:02 에 자동으로 올립니다/);
+        const s2 = fresh(); s2.daily = L.kst(at(30, 0)).day; const b = feed(s2, at(30, 54), [DOWN, DOWN, DOWN], c);     // 다음 날 06:54~06:56
+        assert.equal(/07:01/.test(b[0].body), false); assert.match(b[0].body, /밤 11시부터 아침 7시 사이에는/);
+    });
+    await test('설정 오타: 숫자가 아닌 값은 기본값으로 · 자동 방식은 대소문자를 가리지 않고, 모르는 값은 기본값(always)', () => {
+        assert.equal(P.config({ HOLD_MIN: '1h' }).HOLD_MIN, 60); assert.equal(P.config({ AUTO_MODE: 'Night' }).AUTO_MODE, 'night'); assert.equal(P.config({ AUTO_MODE: 'sometimes' }).AUTO_MODE, 'always');
+    });
+    await test('등급 변경이 실패하면 그 시도를 적어 둔다(답은 실패인데 Fly 에는 적용된 경우를 core 가 정리할 수 있게)', () => {
+        const s = alerted(); L.scaled(s, 'up', { ok: false, error: 'x', prevGuest: { cpu_kind: 'shared', cpus: 8, memory_mb: 2048 } }, T0 + 7 * MIN, cfg(), 'auto');
+        assert.deepEqual(s.upTry, { at: T0 + 7 * MIN, by: 'auto', prev: { cpu_kind: 'shared', cpus: 8, memory_mb: 2048 } });
+        const u = upped(); L.scaled(u, 'down', { ok: false, error: 'x' }, T0 + 90 * MIN, cfg(), 'auto'); assert.deepEqual(u.downTry, { at: T0 + 90 * MIN, by: 'auto' }); assert.equal(u.phase, 'up');
+    });
+    await test('자동 내리기를 Fly 가 거절하면 알리고, 매분 다시 두드리지 않는다(30분 연속 정상을 다시 센다)', () => {
+        const s = upped(); const first = feed(s, T0 + 4 * MIN, Array(60).fill(OK)).filter((x) => x.t === 'scale'); assert.deepEqual(first, [{ t: 'scale', dir: 'down', by: 'auto' }]);   // T0+63분
+        const a = L.scaled(s, 'down', { ok: false, error: 'Fly 응답 409' }, T0 + 63 * MIN, cfg(), 'auto'); assert.equal(a[0].title, '등급 변경 실패'); assert.equal(s.phase, 'up');
+        assert.equal(feed(s, T0 + 64 * MIN, Array(29).fill(OK)).some((x) => x.t === 'scale'), false);
+        assert.deepEqual(L.step(s, OK, T0 + 93 * MIN, cfg()).filter((x) => x.t === 'scale'), [{ t: 'scale', dir: 'down', by: 'auto' }]);
+    });
+    await test('Fly: 이미 그 종류의 등급이면 요청하지 않는다(same) · 실패해도 바꾸기 전 등급을 돌려준다 · 통신마다 제한 시간이 걸려 있다', async () => {
+        const calls = [], mk = (kind, postOk) => async (url, init = {}) => { calls.push(init);
+            return init.method ? { ok: postOk, status: postOk ? 200 : 500, text: async () => 'boom' } : { ok: true, status: 200, json: async () => [{ id: 'm1', state: 'started', config: { guest: { cpu_kind: kind, cpus: 1, memory_mb: 2048 } } }] }; };
+        const env = { FLY_APP: 'a', FLY_API_TOKEN: 't' }, UP = { cpu_kind: 'performance', cpus: 2, memory_mb: 4096 };
+        const r = await F.setGuest(env, UP, mk('performance', true)); assert.equal(r.same, true); assert.equal(calls.filter((c) => c.method).length, 0);
+        const r2 = await F.setGuest(env, UP, mk('shared', false)); assert.equal(r2.ok, false); assert.deepEqual(r2.prevGuest, { cpu_kind: 'shared', cpus: 1, memory_mb: 2048 });
+        assert.equal(calls.every((c) => c.signal instanceof AbortSignal), true);
+        let sig; await W.send({ endpoint: 'https://push.example/p' }, await W.newKeys(), 'https://wd.example', T0, async (u, init) => { sig = init.signal; return { status: 201 }; });
+        assert.equal(sig instanceof AbortSignal, true);
     });
 
     console.log(`\n${pass} PASS / ${fail} FAIL`);

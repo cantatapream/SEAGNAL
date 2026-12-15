@@ -1554,6 +1554,10 @@ reach_eval 20→**18** · xref 0. **기준선은 하나도 건드리지 않았�
 ## 작업 로그 (append-only · 최신이 위)
 > 형식: `### [YYYY-MM-DD HH:MM KST] 🟢착수 / ✅완료 — 제목` + 무엇을·어떻게·진행률·다음.
 
+### [2026-12-15 16:35 KST] ✅완료 — 서버 바깥 감시자(watchdog) 1단계 — 코드·검사·설치 자동화·설계서 (PR 대기, 아직 켜지 않음)
+한 일: watchdog/(Cloudflare Worker — src/logic·core·probe·push·fly·worker.mjs, public/ 감시 화면) + 검사 2개(test_watchdog_logic 42 · test_watchdog_core 25, verify_all SUITES 등록, 규칙집 갱신) + .github/workflows/watchdog-deploy.yml(금고 값 없으면 건너뜀) + 설계서 watchdog/DESIGN.md(원본은 Claude 문서 https://claude.ai/artifact/FB8BF9szAJg4oqgu8eaGa8) · README.md. 별도 에이전트 둘의 적대검증(시간·돈 / 바깥 요청·비밀 값)에서 나온 결함 19건을 고치고 검사로 고정 — 목록은 DESIGN.md 「다른 눈의 검토에서 나온 것과 조치」. 확인: 두 검사 67 PASS / 0 FAIL, 변이 11건이 전부 잡힘, wrangler 4.173.1 --dry-run 묶기 성공, verify_all 은 검토 수정 전 상태에서 한 번 돌려 실패가 V4 시뮬레이션·서버 스모크·test_overlay_solo(전부 localhost:3001 서버 없음)뿐이었음 — 검토 수정 뒤에는 두 검사·규칙집 검사(V5-47)·test_no_nariya_name·test_silent_catch 만 다시 돌림(전체는 PR 의 CI 가 돈다). 못 한 것(작업 공간에서 fly.io·cloudflare 차단): 실제 Cloudflare 배포, Fly Machines API 호출, 웹 푸시 수신 — 2단계에서 사용자가 금고 값 4개(CLOUDFLARE_API_TOKEN·CLOUDFLARE_ACCOUNT_ID·WATCHDOG_FLY_TOKEN·WATCHDOG_PASSWORD)를 넣은 뒤 확인. 다음: PR 머지(사용자 결정) → 2단계 켜기·실제 시험 → 3단계 APK → 4단계 관리자 센터 가벼운 입구 → 5단계 문의 알림(admin_push.js → 감시자 /api/push) → 6단계 클로드 연결. 진행률: 6단계 중 1단계 코드 완료.
+
+
 ### [2026-12-15 15:23 KST] 🟢착수 — 서버 바깥 감시자(watchdog) 신설 — Cloudflare 무료 + 전용 앱
 사용자 지시(2026-12-15): 서버 상태와 무관하게 바깥에서 감시 → 경고 → 허가(부재 시 정책) 후 전용 CPU 전환 → 안정되면 자동 복귀, 비용 계산·쉬운 기록. 창구는 전용 앱(Cloudflare Worker 가 내어 주는 홈 화면 설치형 웹앱 + 웹 푸시). 코드 자리 watchdog/ (앱 서버와 분리). 판단 로직은 순수 함수로 떼어 검사(test_watchdog_logic)를 verify_all SUITES 에 등록한다. 가지 claude/project-thread-28o82g.
 
