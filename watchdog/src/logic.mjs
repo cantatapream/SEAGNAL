@@ -54,6 +54,8 @@ export function initialState() {
         // ── 주기 분석·브리핑용(2026-12-15 추가 — DESIGN.md 「주기 분석과 브리핑」). 경고·전환 판단에는 쓰지 않는다 ──
         bad: null, spans: [],       // 나쁜 구간: 지금 이어지는 것 하나 + 끝난 것들 { from, to, n(잰 횟수=분), down(그중 장애), max(답은 왔지만 가장 느린 값 ms) }
         started: '', boots: [],     // 서버가 말해 준 「켜진 시각」과, 그 값이 바뀐 것을 본 때(= 서버가 다시 시작한 때)들
+        build: '', bootWhy: {},     // 서버가 말해 준 「버전 표식」과, 다시 시작한 때마다의 까닭 { [그때 ms]: 'deploy'(새 버전) · 'same'(같은 버전 그대로) · 'grade'(감시자가 등급을 바꿈) } — 모르면 칸이 없다
+        recent: [], bootBad: {},    // 최근 10분 안에 나빴던 확인의 때들과, 새 버전을 올리며 다시 시작한 때마다 그 앞 10분에 나빴던 분 수 { [그때 ms]: 분 }
         inc: null, incidents: [],   // 경고부터 정상으로 돌아올 때까지를 「일」 하나로 묶는다: 지금 진행 중인 것 + 끝난 것들 { from, to, kind, up(전용 CPU 분) }
         prefs: { brief: 'daily', every: 3, after: true, boot: false },   // 브리핑 주기(daily·twice·weekly·hours·none) · hours 일 때 몇 시간마다 · 일이 끝난 뒤 보고 · 서버 다시 시작 알림
         briefed: '',                // 마지막으로 보낸 정리 브리핑의 표식(저녁 정리·몇 시간마다 정리가 같은 것을 두 번 보내지 않게)
@@ -106,6 +108,9 @@ function addStat(s, obs, lv, now, cfg) {
     while (keys.length > cfg.STAT_HOURS) delete s.stats[keys.shift()];
 }
 
+/** 서버가 다시 시작한 까닭을 기록 줄·알림에 적는 말. [연계] ← track (정리 문장의 짧은 말은 report.mjs WHY_SHORT) */
+export const BOOT_WHY = { deploy: '새 버전 배포', same: '같은 버전 그대로 다시 뜸(새 버전을 올린 것이 아닙니다)', grade: '감시자가 등급을 바꿈' };
+
 /** 목록 끝에 하나를 보태고 LIST_MAX 를 넘는 오래된 것은 버린다. 예: keep(s.boots, now, cfg) [연계] ← track · closeInc */
 function keep(list, item, cfg) { list.push(item); if (list.length > cfg.LIST_MAX) list.splice(0, list.length - cfg.LIST_MAX); }
 
@@ -113,9 +118,10 @@ function keep(list, item, cfg) { list.push(item); if (list.length > cfg.LIST_MAX
  * 분석용 기록 두 가지를 쌓는다(경고·전환 판단과는 무관하다).
  *  ① 나쁜 구간 — 느림·장애가 2번 이상 이어진 구간의 시작·끝·가장 느린 값. 한 번 튄 것은 구간으로 치지 않는다(시간대별 통계의 횟수에는 들어간다).
  *  ② 서버 다시 시작 — 서버가 상태 확인 주소에서 말해 주는 「켜진 시각」이 바뀌면 다시 시작한 것이다(새 버전 올리기 · 등급 바꾸기 · 서버가 죽었다 살아남).
+ *     서버가 함께 말해 주는 「버전 표식」(build)이 바뀌었는지로 까닭을 가른다 — 표식이 없는 옛 서버면 까닭 없이 「다시 시작됨」만 적는다.
  *     ⚠머신이 1대라는 전제다(지금 1대). 2대가 번갈아 답하면 켜진 시각이 서로 달라 매번 「다시 시작」으로 보인다.
  * 예: 장애 3번 뒤 정상 → s.spans 끝에 { from, to, n:3, down:3, max:0 }
- * @param {object} s @param {{ok:boolean,ms:number,started?:string}} obs @param {string} lv @param {number} now @param {object} cfg @param {boolean} gap 감시자가 쉬었다 돌아왔나 @param {Array} acts
+ * @param {object} s @param {{ok:boolean,ms:number,started?:string,build?:string}} obs @param {string} lv @param {number} now @param {object} cfg @param {boolean} gap 감시자가 쉬었다 돌아왔나 @param {Array} acts
  * [연계] ← step / → report.mjs 가 s.spans · s.boots 를 읽어 문장으로 만든다
  */
 function track(s, obs, lv, now, cfg, gap, acts) {
@@ -124,14 +130,24 @@ function track(s, obs, lv, now, cfg, gap, acts) {
         const b = s.bad || (s.bad = { from: now, to: now, n: 0, down: 0, max: 0 });
         b.to = now; b.n++; if (lv === 'down') b.down++; if (obs.ok) b.max = Math.max(b.max, obs.ms);
     }
+    // 최근 10분 안에 나빴던 확인의 때들 — 새 버전을 올리며 다시 시작한 것을 봤을 때, 그 앞의 느림·장애를 따로 짚는 데만 쓴다(길어야 10개)
+    s.recent = [...(s.recent || []).filter((t) => t > now - 10 * MIN), ...(lv !== 'ok' ? [now] : [])];
     if (!obs.started) return;
     if (s.started && s.started !== obs.started) {
+        // 까닭: 버전 표식이 바뀌었으면 새 버전을 올린 것 · 감시자가 요즘(10분 안) 등급을 바꿨거나 바꾸는 중이면 그것 · 표식이 그대로면 같은 버전으로 다시 뜬 것 · 표식을 모르면 말하지 않는다
+        const scaled = now < s.graceUntil || !!s.upTry || !!s.downTry || (s.upAt && now - s.upAt < 10 * MIN) || (s.downAt && now - s.downAt < 10 * MIN);
+        const why = s.build && obs.build && s.build !== obs.build ? 'deploy' : scaled ? 'grade' : s.build && obs.build ? 'same' : '';
         keep(s.boots, now, cfg);
-        note(s, now, '서버가 다시 시작됨', cfg);   // 까닭 풀이는 화면의 「감시 항목」에 있다 — 여기에 적으면 기록 탭의 「등급 바꿈」 고르기에 이 줄이 걸린다
+        const kept = (o) => Object.fromEntries(s.boots.filter((at) => (o || {})[at]).map((at) => [at, o[at]]));   // 목록에서 밀려난 때의 것은 같이 버린다
+        s.bootWhy = kept(s.bootWhy); s.bootBad = kept(s.bootBad);
+        if (why) s.bootWhy[now] = why;
+        if (why === 'deploy' && s.recent.length) s.bootBad[now] = s.recent.length;   // 새 버전을 올리던 앞 10분에 나빴던 분 수
+        note(s, now, '서버가 다시 시작됨' + (why ? ` — ${BOOT_WHY[why]}` : ''), cfg);
         // 감시자가 방금 등급을 바꿔 생긴 재시작은 이미 알렸으니 다시 알리지 않는다
-        if (s.prefs.boot && now >= s.graceUntil) push(acts, '서버가 다시 시작됨', `${kst(now).hm.slice(6)} 에 서버가 다시 시작한 것을 확인했습니다. 지금 응답은 ${obs.ok ? sec(obs.ms) + '초' : '없습니다'}.`);
+        if (s.prefs.boot && now >= s.graceUntil) push(acts, '서버가 다시 시작됨', `${kst(now).hm.slice(6)} 에 서버가 다시 시작한 것을 확인했습니다${why ? `(${BOOT_WHY[why]})` : ''}. 지금 응답은 ${obs.ok ? sec(obs.ms) + '초' : '없습니다'}.`);
     }
     s.started = obs.started;
+    if (obs.build) s.build = obs.build;
 }
 
 /**

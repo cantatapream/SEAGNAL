@@ -41,13 +41,13 @@ export async function probe(target, timeoutMs, fetcher = fetch) {
         try {
             const r = await fetcher(target + path, { signal: AbortSignal.timeout(timeoutMs), headers: { 'Cache-Control': 'no-cache', 'User-Agent': 'seagnal-watchdog' } });
             const ms = Date.now() - t0;   // 머리말이 온 시각까지만 잰다
-            let started = '';
-            // 상태 확인 주소의 짧은 답만 읽는다. 읽다 실패해도 잰 값은 그대로 쓴다(켜진 시각은 분석용일 뿐이다)
-            if (read && r.status === 200) { try { started = String((await r.json()).startedAt || '').slice(0, 40); } catch (e) { /* 켜진 시각 없이 간다 */ } }
+            let started = '', build = '';
+            // 상태 확인 주소의 짧은 답만 읽는다. 읽다 실패해도 잰 값은 그대로 쓴다(켜진 시각·버전 표식은 분석용일 뿐이다)
+            if (read && r.status === 200) { try { const j = await r.json(); started = String(j.startedAt || '').slice(0, 40); build = String(j.build || '').slice(0, 40); } catch (e) { /* 켜진 시각 없이 간다 */ } }
             else if (r.body) await r.body.cancel();   // 첫 화면 본문(약 470KB)은 받지 않는다
-            return { ok: r.status === 200, ms, started };
-        } catch (e) { return { ok: false, ms: Date.now() - t0, started: '' }; }
+            return { ok: r.status === 200, ms, started, build };
+        } catch (e) { return { ok: false, ms: Date.now() - t0, started: '', build: '' }; }
     };
     const [a, b] = await Promise.all([one('/'), one('/api/health', true)]);
-    return { ok: a.ok && b.ok, ms: Math.max(a.ms, b.ms), started: b.started };
+    return { ok: a.ok && b.ok, ms: Math.max(a.ms, b.ms), started: b.started, build: b.build };
 }

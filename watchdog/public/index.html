@@ -9,7 +9,8 @@
           관리   = 관리자 센터 · 1:1 문의 · 클로드 작업으로 가는 길
           설정   = 알림 받는 휴대폰 · 정리 브리핑 주기(매일·하루 두 번·한 주·몇 시간마다) · 직접 올리기/내리기 · 기준 값
           이 화면은 감시자(Cloudflare)가 직접 내주므로 우리 앱 서버가 멈춰 있어도 열린다.
-          ⚠접속자 수·요청 수처럼 서버가 알려 줘야 하는 자료는 아직 붙지 않았다 — 그 자리는 「다음 단계」라고 적어 둔다(빈칸을 0 으로 보이지 않게).
+          접속 수·요청 수·보낸 알림은 감시자가 10분마다 우리 앱 서버에서 받아 온 것이다(분석·브리핑에만 쓴다). 못 받아 왔으면 0 이 아니라 「자료 없음」과 까닭을 보인다.
+          ⚠저장 공간·자료 수집 실패처럼 아직 붙지 않은 자료의 자리는 「다음 단계」라고 적어 둔다(빈칸을 0 으로 보이지 않게).
   [연계]
    - 서버 API : 감시자(watchdog/src/core.mjs) GET /api/state(15초마다) · GET /api/report(1분마다 — 분석·브리핑·기록 자료)
                 POST /api/cmd · POST /api/prefs · POST /api/subscribe — 머리말 X-Key 에 비밀번호
@@ -65,6 +66,7 @@
   .bar::before { content:""; display:block; width:100%; height:var(--h,6%); border-radius:3px; background:var(--ok); }
   .bar.slow::before { background:var(--warn); } .bar.down::before { background:var(--bad); } .bar.none::before { background:var(--line); }
   .bar[aria-pressed=true] { outline:2px solid #7db4ff; }
+  .bars.count { height:60px; } .bars.count .bar::before { background:#6aa9ff; } .bars.count .bar.none::before { background:var(--line); }
   .axis { display:flex; justify-content:space-between; font-size:11px; color:var(--sub); margin-top:4px; }
   .legend { font-size:12px; color:var(--sub); margin-top:8px; } .legend i { display:inline-block; width:10px; height:10px; border-radius:2px; margin:0 4px 0 10px; vertical-align:-1px; } .legend i:first-child { margin-left:0; }
   .seg, .chips { display:flex; gap:6px; margin-bottom:12px; overflow-x:auto; }
@@ -76,7 +78,7 @@
   .later { font-size:13px; color:var(--sub); border:1px dashed var(--line); border-radius:10px; padding:8px 10px; margin-top:8px; }
   .grid { display:grid; grid-template-columns:76px repeat(8,1fr); gap:3px; align-items:center; font-size:12px; color:var(--sub); margin-top:8px; }
   .cell { min-height:26px; height:26px; padding:0; border-radius:4px; background:var(--ok); flex:none; }
-  .cell.slow { background:var(--warn); } .cell.down { background:var(--bad); } .cell.none { background:var(--line); } .cell.head { background:none; text-align:center; height:auto; min-height:0; }
+  .cell.busy { background:#6aa9ff; opacity:var(--o,1); } .cell.slow { background:var(--warn); } .cell.down { background:var(--bad); } .cell.none { background:var(--line); } .cell.head { background:none; text-align:center; height:auto; min-height:0; }
   table { width:100%; border-collapse:collapse; font-size:13px; margin-top:8px; }
   td, th { padding:5px 2px; text-align:right; border-bottom:1px solid var(--line); } td:first-child, th:first-child { text-align:left; }
   th { color:var(--sub); font-weight:600; } td.slow { color:var(--warn); } td.down { color:var(--bad); }
@@ -233,15 +235,21 @@
         <div class="list" id="w-now"></div>
       </div>
       <div class="card">
+        <h2>서버가 알려 주는 것 — 받아 오는 중</h2>
+        <p class="sub" id="w-srv" style="margin-top:0"></p>
+        <div class="list">
+          <div>접속 수 <span class="sub">시간대별로 앱을 연 횟수 · 몇 시에 붐볐는지</span></div>
+          <div>요청 수 <span class="sub">서버가 받은 요청과 그 가운데 3초 넘게 걸린 것 · 몇 시에 몰렸는지</span></div>
+          <div>보낸 알림 <span class="sub">언제 무슨 알림을 몇 명에게 보냈고, 그 시간대 접속이 얼마였는지</span></div>
+        </div>
+        <p class="sub">감시자가 10분마다 서버에 물어서 받아 옵니다. 서버가 느리거나 멈춘 동안은 묻지 않아서 그 시간은 「자료 없음」으로 보입니다. 경고와 전환은 지금처럼 바깥에서 잰 응답 시간만으로 정합니다.</p>
+      </div>
+      <div class="card">
         <h2>서버가 알려 줘야 하는 것 — 다음 단계</h2>
         <div class="list">
-          <div>접속자 수 <span class="sub">몇 시부터 몇 시까지 접속이 늘었는지</span></div>
-          <div>요청 수 <span class="sub">몇 시부터 몇 시까지 요청이 몰렸는지</span></div>
-          <div>알림을 보낸 뒤의 접속 <span class="sub">특보 알림 뒤 접속이 얼마나 느는지</span></div>
           <div>저장 공간 <span class="sub">80%가 되면 알림</span></div>
           <div>자료 수집 실패 <span class="sub">바깥 자료를 못 받아 오고 있는지</span></div>
         </div>
-        <p class="sub">이 다섯 가지는 감시자가 서버에 물어서 받아 와야 합니다. 서버가 멈춘 동안은 「자료 없음」으로 보이고, 경고와 전환은 지금처럼 바깥에서 잰 응답 시간만으로 정합니다.</p>
       </div>
     </section>
   </main>
@@ -338,6 +346,26 @@ function bars(hours, name, out, key) {
     });
     return box;
 }
+/**
+ * 세는 값(접속 수 · 요청 수)의 시간대 막대를 만든다. 높이 = 그 시간의 값(그날 가장 큰 값이 꼭대기). 받아 온 값이 없는 시간은 회색 낮은 막대다(0 과 다르다).
+ * 예: countBars(d.traffic.visits, (i, v) => i + '시대: 접속 ' + v + '번', pick, 'visits' + d.day)
+ * @param {Array<number|null>} vals 24칸 @param {Function} say (i, v) → 그 막대의 글 @param {HTMLElement} out 누른 막대의 글을 적을 곳 @param {string} key 눌러 둔 칸을 기억할 이름 @returns {HTMLElement}
+ * [연계] ← renderAnalysis(하루 시간표) / 자료 → traffic.mjs dayTraffic
+ */
+function countBars(vals, say, out, key) {
+    const top = Math.max(1, ...vals.map((v) => v || 0)), box = el('div', 'bars count');
+    vals.forEach((v, i) => {
+        const b = el('button', 'bar' + (v == null ? ' none' : '')), text = v == null ? i + '시대: 받아 온 값이 없습니다' : say(i, v);
+        b.type = 'button'; b.setAttribute('aria-label', text); b.setAttribute('aria-pressed', String(ui.pick[key] === i));
+        b.style.setProperty('--h', v == null ? '6%' : Math.max(6, Math.round(v / top * 100)) + '%');
+        b.onclick = () => { ui.pick[key] = i; box.querySelectorAll('.bar').forEach((x) => x.setAttribute('aria-pressed', String(x === b))); out.textContent = text; };
+        if (ui.pick[key] === i) out.textContent = text;
+        box.appendChild(b);
+    });
+    return box;
+}
+/** 큰 수에 쉼표. 예: num(18234) → '18,234' @param {number} n @returns {string} [연계] ← renderAnalysis · renderBrief */
+function num(n) { return String(Math.round(n)).replace(/\B(?=(\d{3})+$)/g, ','); }
 /** 색이 무슨 뜻인지 한 줄. 예: legend([['var(--ok)', '정상']]) @param {Array<[string,string]>} items [색, 말] @returns {HTMLElement} [연계] ← renderAnalysis */
 function legend(items) { const p = el('p', 'legend'); items.forEach(([c, t]) => { const i = el('i'); i.style.background = c; p.append(i, t); }); return p; }
 
@@ -375,10 +403,11 @@ function renderState() {
         ['첫 화면과 상태 확인 주소의 응답 시간', '1분마다 · ' + s.headline.split(' — ').pop()],
         ['느림·장애가 이어지는지', s.rules.split(' · ').slice(0, 2).join(' · ') + '이면 경고'],
         ['시간대별 응답 시간', l.n ? `이번 시간 평균 ${sec(l.avg)} · 가장 느린 값 ${sec(l.max || null)}` : '이번 시간에는 아직 재지 않음'],
-        ['서버가 다시 시작했는지', '새 버전을 올렸거나 등급을 바꿨거나 서버가 멈췄다 살아나면 기록'],
+        ['서버가 다시 시작했는지', '다시 시작하면 기록하고, 새 버전을 올려서인지 같은 버전 그대로 다시 뜬 것인지 함께 적음'],
         ['Fly 의 실제 등급', '전용 CPU 사용 중에는 매분, 평소에는 하루 한 번(아침 알림에 적힘)'],
         ['감시자 자신', '매일 아침 9시 「감시 정상」 알림 · 3분 넘게 못 재면 이 화면에 「확인 멈춤」'],
     ].map(([k, v]) => el('div', '', k + ' ', [el('span', 'sub', v)])));
+    $('w-srv').textContent = s.srv ? s.srv.text : '';
 }
 
 /** 분석·브리핑·기록 자료(/api/report)로 세 탭과 홈의 정리 한 줄을 그린다. [연계] ← refresh · 탭 안의 고르기 단추 */
@@ -400,8 +429,19 @@ function renderAnalysis() {
         const pick = el('p', 'sub', '막대를 누르면 그 시간의 값이 보입니다.');
         out.push(card(null, [el('p', 'big', d.headline), el('p', 'sub', d.n ? `평균 ${sec(d.avg)} · 가장 느렸던 응답 ${sec(d.max || null)}${d.maxHour >= 0 ? `(${d.maxHour}시대)` : ''} · ${d.n}번 잼` : '이 날은 잰 값이 없습니다.')]));
         out.push(card('응답 시간', [bars(d.hours, (h, i) => i + '시대', pick, 'day' + d.day), el('div', 'axis', null, ['0시', '6시', '12시', '18시', '24시'].map((t) => el('span', '', t))), legend([['var(--ok)', '정상'], ['var(--warn)', '느림 있음'], ['var(--bad)', '장애 있음'], ['var(--line)', '잰 기록 없음']]), pick]));
-        out.push(card('접속자 · 요청 수', [el('p', 'later', '몇 시부터 몇 시까지 접속과 요청이 늘었는지는 서버에서 자료를 받아 와야 보입니다. 다음 단계에서 이 자리에 같은 시간표로 붙습니다.')]));
-        out.push(card('눈에 띈 구간', [list(d.facts.slice(d.n ? 1 : 0), d.n ? '느리거나 멈춘 구간이 없었습니다.' : '잰 기록이 없어 알 수 없습니다.'), el('p', 'sub', '1분에 한 번 재므로 1번을 1분으로 셉니다.')]));
+        const tr = d.traffic, axis = () => el('div', 'axis', null, ['0시', '6시', '12시', '18시', '24시'].map((x) => el('span', '', x)));
+        if (tr && tr.have) {
+            const vp = el('p', 'sub', tr.peak ? `가장 붐빈 시간 ${tr.peak.hour}시대(${num(tr.peak.visits)}번) · 하루 ${num(tr.totalVisits)}번` : tr.visits.some((v) => v != null) ? '받아 온 시간 동안 접속이 없었습니다(0번).' : '이 날 접속 수는 받아 온 값이 없습니다.'), rp = el('p', 'sub', tr.coverMin ? `받아 온 동안 ${num(tr.totalReqs)}건 · 3초 넘게 걸린 요청 ${num(tr.totalSlow)}건` : '이 날 요청 수는 받아 온 값이 없습니다.');
+            out.push(card('접속 수 (앱을 연 횟수)', [countBars(tr.visits, (i, v) => `${i}시대: 접속 ${num(v)}번`, vp, 'visits' + d.day), axis(), vp]));
+            out.push(card('요청 수 (서버가 받은 모든 요청)', [countBars(tr.reqs, (i, v) => `${i}시대: 요청 ${num(v)}건 · 3초 넘게 걸린 요청 ${num(tr.slowReqs[i] || 0)}건` + (tr.cover[i] < 50 ? ` (그 시간 가운데 받아 온 ${tr.cover[i]}분치)` : ''), rp, 'reqs' + d.day), axis(), rp,
+                el('p', 'sub', '화면 파일·그림·자료 요청을 모두 센 값이고, 감시자가 보낸 확인 요청은 뺐습니다. 감시자가 10분마다 받아 와 그 사이의 시간대에 나눠 담습니다. 3시간 넘게 못 받은 동안과 서버가 다시 뜨기 직전의 요청은 알 수 없어 비어 있습니다.')]));
+            if (tr.pushes.length) out.push(card('보낸 알림', [list(tr.pushes.map((x) => x.hm + ' ' + x.text), '')]));
+        } else {
+            out.push(card('접속 · 요청 수', [el('p', 'later', '이 날은 서버에서 받아 온 접속·요청 자료가 없습니다. ' + (state && state.srv ? state.srv.text : ''))]));
+        }
+        // 접속·요청·알림 문장(d.traffic.facts — 위 카드들에 이미 있다)은 빼고, 응답 쪽 문장만 보인다
+        const mine = d.facts.slice(d.n ? 1 : 0).filter((t) => !(tr && tr.facts.includes(t)));
+        out.push(card('눈에 띈 구간', [list(mine, d.n ? '느리거나 멈춘 구간이 없었습니다.' : '잰 기록이 없어 알 수 없습니다.'), el('p', 'sub', '1분에 한 번 재므로 1번을 1분으로 셉니다.')]));
     } else if (ui.ana === 'lines') {
         out.push(card(d.label + ' 있었던 일', [list(d.lines, d.n ? '이 날은 기록된 일이 없습니다.' : '잰 기록이 없어 알 수 없습니다.')]));
     } else {
@@ -419,15 +459,31 @@ function renderAnalysis() {
         });
         out.push(card(w.title, [el('p', 'big', w.headline), list(w.facts, '')]));
         out.push(card('요일과 시간대별 응답', [grid, legend([['var(--ok)', '정상'], ['var(--warn)', '나쁨 1~2분'], ['var(--bad)', '나쁨 3분 이상'], ['var(--line)', '잰 기록 없음']]), pick]));
-        out.push(card('접속이 붐비는 시간', [el('p', 'later', '요일과 시간대별 접속자 수는 서버에서 자료를 받아 와야 보입니다. 다음 단계에서 붙습니다.')]));
+        if (w.visits && w.visits.have) {
+            const vpick = el('p', 'sub', '칸을 누르면 그 시간대의 접속 수가 보입니다. 색이 진할수록 붐빈 때입니다.'), vgrid = el('div', 'grid');
+            vgrid.append(el('span'), ...[0, 3, 6, 9, 12, 15, 18, 21].map((h) => el('span', 'cell head', h + '시')));
+            w.visits.grid.forEach((g) => {
+                vgrid.append(el('span', '', g.label));
+                g.slots.forEach((v, i) => {
+                    const b = el('button', 'cell ' + (v == null ? 'none' : 'busy')), id = 'v' + g.label + i, text = `${g.label} ${i * 3}~${i * 3 + 3}시: ` + (v == null ? '받아 온 값이 없습니다' : `접속 ${num(v)}번`);
+                    if (v != null) b.style.setProperty('--o', String(0.2 + 0.8 * v / w.visits.top));
+                    b.type = 'button'; b.setAttribute('aria-label', text); b.onclick = () => { ui.pick.wv = id; vpick.textContent = text; };
+                    if (ui.pick.wv === id) vpick.textContent = text;
+                    vgrid.append(b);
+                });
+            });
+            out.push(card('접속이 붐비는 시간', [vgrid, vpick]));
+        } else {
+            out.push(card('접속이 붐비는 시간', [el('p', 'later', '이 기간에는 서버에서 받아 온 접속 자료가 없습니다. ' + (state && state.srv ? state.srv.text : ''))]));
+        }
     }
     $('a-body').replaceChildren(...out);
 }
 
-/** 한 주 표(날마다 평균·가장 느림·느림·장애). 예: weekTable(rep.week.rows) @param {Array<object>} rows @returns {HTMLElement} [연계] ← renderBrief */
+/** 한 주 표(날마다 평균·가장 느림·느림·장애·접속). 접속은 서버에서 받아 온 값이 없는 날이면 「-」. 예: weekTable(rep.week.rows) @param {Array<object>} rows @returns {HTMLElement} [연계] ← renderBrief */
 function weekTable(rows) {
-    const t = el('table'), head = el('tr', '', null, ['날', '평균', '가장 느림', '느림', '장애'].map((x) => el('th', '', x)));
-    t.append(el('thead', '', null, [head]), el('tbody', '', null, rows.map((r) => el('tr', '', null, r.n ? [el('td', '', r.label), el('td', '', sec(r.avg)), el('td', '', sec(r.max || null)), el('td', r.slow ? 'slow' : '', r.slow ? r.slow + '분' : ''), el('td', r.down ? 'down' : '', r.down ? r.down + '분' : '')] : [el('td', '', r.label), el('td', '', '기록 없음'), el('td'), el('td'), el('td')]))));
+    const t = el('table'), head = el('tr', '', null, ['날', '평균', '가장 느림', '느림', '장애', '접속'].map((x) => el('th', '', x))), visits = (r) => el('td', '', r.visits == null ? '-' : num(r.visits));
+    t.append(el('thead', '', null, [head]), el('tbody', '', null, rows.map((r) => el('tr', '', null, r.n ? [el('td', '', r.label), el('td', '', sec(r.avg)), el('td', '', sec(r.max || null)), el('td', r.slow ? 'slow' : '', r.slow ? r.slow + '분' : ''), el('td', r.down ? 'down' : '', r.down ? r.down + '분' : ''), visits(r)] : [el('td', '', r.label), el('td', '', '기록 없음'), el('td'), el('td'), el('td'), visits(r)]))));
     return t;
 }
 
@@ -440,9 +496,16 @@ function renderBrief() {
             el('p', 'big', d.headline),
             // 잰 값이 없는 날은 0 이 아니라 「-」
             el('div', 'tiles', null, [['느림 · 장애', d.n ? `${d.slow}분 · ${d.down}분` : '-'], ['가장 느림', d.n ? sec(d.max || null) : '-'], ['다시 시작', d.n ? d.boots.length + '번' : '-']].map(([k, v]) => el('div', 'tile', null, [el('p', 'k', k), el('p', 'v', v)]))),
+            // 서버에서 받아 온 값이 없는 날은 0 이 아니라 「-」
+            el('div', 'tiles', null, [['접속', d.traffic && d.traffic.peak ? num(d.traffic.totalVisits) + '번' : '-'], ['가장 붐빈 때', d.traffic && d.traffic.peak ? d.traffic.peak.hour + '시대' : '-'], ['보낸 알림', d.traffic && d.traffic.have && d.traffic.pushKnown ? d.traffic.pushes.length + '번' : '-']].map(([k, v]) => el('div', 'tile', null, [el('p', 'k', k), el('p', 'v', v)]))),
             list(d.facts, '잰 기록이 없습니다.'),
         ])));
-        out.push(el('p', 'later', '가장 붐빈 시간 · 알림을 보낸 뒤의 접속 · 저장 공간은 서버에서 자료를 받아 와야 해서 다음 단계에서 이 정리에 들어갑니다.'));
+        // 감시자가 이 휴대폰으로 보낸 알림 — 잘 나간 것도 남겨, 알림이 안 보일 때 「안 보낸 것」인지 「보냈는데 휴대폰이 안 띄운 것」인지 가른다
+        const sent = rep.sent || [];
+        out.push(card('감시자가 최근 보낸 알림', [sent.length
+            ? el('div', 'list', null, sent.map((n) => el('div', '', null, [el('span', 't', n.at), el('b', '', n.title + (n.miss ? ' · ⚠받은 휴대폰 없음' : '')), el('br'), n.body])))
+            : el('p', '', '아직 보낸 알림이 없습니다.'), el('p', 'sub', '새것부터 20건까지 남습니다. 여기에 있는데 휴대폰에 안 떴다면 휴대폰의 알림 설정(방해 금지 · 배터리 절약)을 봐 주세요.')]));
+        out.push(el('p', 'later', '접속·요청·보낸 알림은 감시자가 10분마다 서버에서 받아 온 값입니다. 저장 공간과 자료 수집 실패는 다음 단계에서 이 정리에 들어갑니다.'));
     } else if (ui.brief === 'incident') {
         if (!rep.incidents.length) out.push(card(null, [el('p', '', '아직 경고가 나거나 등급을 바꾼 일이 없습니다.'), el('p', 'sub', '일이 생기면 언제부터 언제까지, 무엇을 했는지가 순서대로 여기에 남습니다.')]));
         rep.incidents.forEach((i) => out.push(card(i.title, [el('p', '', i.summary), list(i.lines, '그 사이의 기록 줄은 오래되어 지워졌습니다.')])));

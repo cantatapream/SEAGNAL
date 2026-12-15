@@ -24,6 +24,7 @@
  * ├── routes/tide.js            → 조석 데이터 API
  * ├── routes/content.js         → 공지/홍보/이미지 API
  * ├── routes/stats.js           → 방문자 통계 API
+ * ├── routes/watchdog_link.js   → 서버 바깥 감시자에게 방문 수·요청 수 요약 내주기
  * ├── routes/archive.js         → 아카이브(백업) API
  * ├── routes/push.js            → 푸시 구독/발송 API
  * ├── routes/push_test.js       → 푸시 테스트 시나리오
@@ -271,6 +272,7 @@ app.use(require('./routes/weather'));
 app.use(require('./routes/tide'));
 app.use(require('./routes/content'));
 app.use(require('./routes/stats'));
+app.use(require('./routes/watchdog_link'));   // 서버 바깥 감시자가 방문 수·요청 수·보낸 알림 요약을 받아 가는 주소(감시자 서명 필요)
 app.use(require('./routes/usage'));         // 사용량 통계(Usage Analytics) 수집/조회 API
 app.use(require('./routes/archive'));
 app.use(require('./routes/push'));

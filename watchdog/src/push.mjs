@@ -9,7 +9,8 @@
  *  - 사용하는 파일 : 없음(WebCrypto 만 — Cloudflare Worker 와 Node 22 에 둘 다 있다)
  *  - 서버 API      : 휴대폰 브라우저 회사의 푸시 주소(구독 정보의 endpoint)로 POST
  *  - 마크업        : 없음
- *  - 나를 쓰는 곳  : watchdog/src/worker.mjs(notify) · local_server/scripts/test_watchdog_logic.js(서명 검산)
+ *  - 나를 쓰는 곳  : watchdog/src/core.mjs(notify · pull) · local_server/scripts/test_watchdog_logic.js(서명 검산) · test_watchdog_link.js
+ *  - 짝이 되는 코드: local_server/services/watchdog_link.js message(signLink 가 서명하는 글과 글자가 같아야 한다)
  * [로드 순서] ES 모듈(import). 앱(index2.html)과 무관.
  * ============================================================================
  */
@@ -40,6 +41,20 @@ export async function vapidHeader(endpoint, keys, self, now) {
     const body = `${enc({ typ: 'JWT', alg: 'ES256' })}.${enc({ aud: new URL(endpoint).origin, exp: Math.floor(now / 1000) + 12 * 3600, sub: self })}`;
     const sig = await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, key, new TextEncoder().encode(body));
     return `vapid t=${body}.${b64u(sig)}, k=${keys.publicKey}`;
+}
+
+/**
+ * 우리 앱 서버에 보낼 요청에 「이것은 감시자가 지금 보낸 것」이라는 서명을 만든다(알림 서명과 같은 열쇠를 쓴다).
+ * 서버는 감시자 주소의 /api/pubkey 에서 공개 열쇠를 받아 이 서명을 확인한다 — 나눠 갖는 비밀 값이 없다.
+ * 예: await signLink(keys, 1797331200000, 'GET', '/api/watchdog/summary') → { 'X-Wd-Time': '1797331200000', 'X-Wd-Sig': 'k3J…'(86자) }
+ * @param {{privateJwk:object}} keys @param {number} now ms @param {string} method @param {string} path 쿼리 없는 경로
+ * @returns {Promise<object>} 요청에 실을 머리말 둘
+ * [연계] ← core.mjs pull / 짝: local_server/services/watchdog_link.js message · verify
+ */
+export async function signLink(keys, now, method, path) {
+    const key = await crypto.subtle.importKey('jwk', keys.privateJwk, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign']);
+    const sig = await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, key, new TextEncoder().encode(`seagnal-watchdog-link\n${now}\n${method}\n${path}`));
+    return { 'X-Wd-Time': String(now), 'X-Wd-Sig': b64u(sig) };
 }
 
 /**
