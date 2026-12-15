@@ -1,0 +1,272 @@
+/**
+ * ============================================================================
+ * 파일명: watchdog/src/logic.mjs
+ * 역할  : 서버 바깥 감시자의 「판단」만 모은 파일. 1분마다 잰 응답 시간을 받아
+ *         경고할지 · 전용 CPU 로 올릴지 · 원래대로 내릴지 · 요금이 얼마 늘었는지를 정한다.
+ *         네트워크를 전혀 쓰지 않는 순수 함수라 검사(test_watchdog_logic)가 시간만 넣어 가며 그대로 돌린다.
+ * ----------------------------------------------------------------------------
+ * [연계]
+ *  - 사용하는 파일 : 없음
+ *  - 서버 API      : 없음(실제 호출은 core.mjs 가 한다)
+ *  - 마크업        : 없음
+ *  - 나를 쓰는 곳  : watchdog/src/core.mjs(tick · 버튼) · local_server/scripts/test_watchdog_logic.js
+ * [로드 순서] ES 모듈(import). 앱(index2.html)과 무관 — Cloudflare Worker 안에서만 돈다.
+ * [설계 문서] watchdog/DESIGN.md (사용자 결정 원문 · 숫자의 까닭 · 「기다리는 동안 일어나는 일」 표)
+ * ============================================================================
+ */
+
+const MIN = 60000;
+
+// 숫자는 전부 「시작값」이다(사용자 확정 2026-12-15 — DESIGN.md 「결정 기록」). 바꿀 때는 wrangler.toml [vars] 한 줄.
+export const DEFAULTS = {
+    SLOW_MS: 3000,          // 첫 화면이 이보다 오래 걸리면 「느림」 — 앱 API 실측 0.5~3.5초, "3초 넘으면 기다린다고 느낀다"(slow_request_log.js 와 같은 기준)
+    DOWN_MS: 8000,          // 이보다 오래 걸리거나 답이 없으면 「장애」 — 2026-12-14 장애 때 첫 화면 12~56초
+    SLOW_CHECKS: 5,         // 느림이 5번(5분) 이어지면 경고
+    DOWN_CHECKS: 3,         // 장애가 3번(3분) 이어지면 경고 — 한두 번 튀는 것은 알리지 않는다
+    RECOVER_CHECKS: 3,      // 정상이 3번 이어지면 「풀렸다」
+    AUTO_MODE: 'always',    // 답이 없을 때: always=자동 전환 · never=허가 없이는 안 바꿈 · night=23~07시에만 자동
+    AUTO_AFTER_MIN: 5,      // 경고 뒤 이만큼 답이 없고 계속 나쁘면 자동 전환 (사용자 「5분 무음이면 자동 전환」). 올리는 순간에도 직전 DOWN_CHECKS 번이 연속으로 나빠야 한다
+    REMIND_MIN: 5,          // 자동 전환을 안 쓰는 경우, 답이 없으면 이 간격으로 다시 알린다
+    IGNORE_REASK_MIN: 30,   // 「그냥 두기」 뒤에도 이만큼 계속 나쁘면 다시 묻는다 — 없으면 한 번 누른 것으로 몇 시간짜리 장애도 다시 안 묻는다
+    GRACE_MIN: 3,           // 등급을 바꾸면 서버가 재시작한다 — 그 동안의 느림으로 경고가 울리지 않게 판정을 쉰다
+    VERIFY_MIN: 5,          // 올린 뒤 이만큼 지나 「올렸더니 풀렸나」를 한 번 알린다
+    HOLD_MIN: 60,           // 올린 뒤 최소 유지 — 없으면 올리자마자 빨라져 바로 내리고 다시 묶이는 왕복이 생긴다
+    STABLE_MIN: 30,         // 유지 시간이 지난 뒤 이만큼 연속 정상이면 원래 등급으로 되돌린다
+    RELAPSE_MIN: 30,        // 되돌린 뒤 이 안에 다시 나빠지면 다음 유지 시간을 2배로 한다(또 그러면 4배 …) — 없으면 「공유형이면 묶이고 전용이면 빠른」 부하에서 1시간마다 올림·내림(재시작)을 되풀이한다
+    GAP_MIN: 3,             // 잰 값 사이가 이보다 벌어지면 「연속」 세기를 처음부터 — 없으면 감시자가 몇 분 쉬었다 돌아와 표본 하나로 「30분 연속 정상」·「계속 나쁨」으로 친다
+    EXTRA_USD_PER_HOUR: 0.0645, // 전용 2개·4GB(0.0861) − 공유 8개·2GB(0.0216) 시간당 달러. ⚠미국 기준 요금표 값이고 도쿄 값은 확인하지 못했다(DESIGN.md 「비용 계산과 기록」)
+    KRW_PER_USD: 1400,      // ⚠어림값(확인하지 않았다) — 원화는 "약"으로만 보여 준다
+    LOG_MAX: 200,           // 저장소 값 하나의 크기 한도 안에 넉넉히 들게
+    STAT_HOURS: 48,
+};
+
+/** 처음 상태를 만든다. 예: initialState().phase → 'normal' @returns {object} [연계] ← core.mjs(저장된 것이 없을 때) · 검사 */
+export function initialState() {
+    return {
+        phase: 'normal',        // normal(평소) · alerted(경고하고 답을 기다림) · ignored(「그냥 두기」) · up(전용 CPU 사용 중)
+        slowCount: 0, downCount: 0, okCount: 0, badRun: 0,      // badRun = 지금까지 연속으로 나빴던 횟수(느림·장애 구분 없이)
+        alertKind: '', alertedAt: 0, remindedAt: 0, ignoredAt: 0, badSince: 0,
+        upAt: 0, upBy: '', goodSince: 0, verified: false, longDays: 0, upWarnAt: 0, upBad: false,
+        holdMin: 0, downAt: 0, graceUntil: 0, prevGuest: null, relapses: 0,
+        upTry: null, downTry: null,   // 응답을 못 받은 등급 변경 시도 — core.reconcile 이 Fly 의 실제 등급을 보고 정리한다
+        daily: '', months: {}, stats: {}, log: [], last: null,
+    };
+}
+
+/** 한국 시각의 조각을 낸다. 예: kst(Date.UTC(2026,11,15,6,3)) → { day:'2026-12-15', month:'2026-12', hour:15, hm:'12/15 15:03', hourKey:'2026-12-15T15' } @param {number} now ms @returns {object} [연계] ← 이 파일 여러 곳 */
+export function kst(now) {
+    const d = new Date(now + 9 * 3600000), p = (n) => String(n).padStart(2, '0');
+    const day = `${d.getUTCFullYear()}-${p(d.getUTCMonth() + 1)}-${p(d.getUTCDate())}`;
+    return { day, month: day.slice(0, 7), hour: d.getUTCHours(), hm: `${p(d.getUTCMonth() + 1)}/${p(d.getUTCDate())} ${p(d.getUTCHours())}:${p(d.getUTCMinutes())}`, hourKey: `${day}T${p(d.getUTCHours())}` };
+}
+
+/** 분을 사람이 읽는 길이로. 예: span(134) → '2시간 14분', span(40) → '40분' @param {number} min @returns {string} [연계] ← 알림·기록 문장 */
+export function span(min) {
+    const m = Math.max(0, Math.round(min)), h = Math.floor(m / 60);
+    return h ? `${h}시간 ${m % 60}분` : `${m}분`;
+}
+
+/** 전용 CPU 로 쓴 분을 추가 요금 문장으로. 예: cost(134, DEFAULTS) → '약 0.14달러(약 200원)' @param {number} min @param {object} cfg @returns {string} [연계] ← 내릴 때·매일 알림·앱 화면 */
+export function cost(min, cfg) {
+    const usd = (min / 60) * cfg.EXTRA_USD_PER_HOUR;
+    return `약 ${usd.toFixed(2)}달러(약 ${Math.round(usd * cfg.KRW_PER_USD / 10) * 10}원)`;
+}
+
+/** 잰 값 하나를 정상/느림/장애로 나눈다. 예: level({ok:true,ms:4200}, DEFAULTS) → 'slow' @param {{ok:boolean,ms:number}} obs @param {object} cfg @returns {'ok'|'slow'|'down'} [연계] ← step */
+export function level(obs, cfg) {
+    if (!obs.ok || obs.ms > cfg.DOWN_MS) return 'down';
+    return obs.ms > cfg.SLOW_MS ? 'slow' : 'ok';
+}
+
+/**
+ * 기록에 한 줄을 남긴다(앞에 한국 시각을 붙이고, 오래된 줄은 LOG_MAX 를 넘으면 버린다).
+ * 예: note(s, now, '전용 CPU 로 올림 (자동)', cfg) → s.log 끝에 { at, text:'12/15 13:08 전용 CPU 로 올림 (자동)' }
+ * @param {object} s @param {number} now @param {string} text @param {object} cfg
+ * [연계] ← 이 파일의 step·command·scaled · core.mjs(알림 못 보냄·Fly 시험·등급 되돌아감)
+ */
+export function note(s, now, text, cfg) { s.log.push({ at: now, text: `${kst(now).hm} ${text}` }); if (s.log.length > cfg.LOG_MAX) s.log.splice(0, s.log.length - cfg.LOG_MAX); }
+function push(acts, title, body, ask) { acts.push({ t: 'push', title, body, ask: !!ask }); }
+// cfg.AUTO_MODE 는 probe.config 가 소문자·세 값(always·never·night) 중 하나로 맞춰 준다
+function autoAllowed(now, cfg) { const h = kst(now).hour; return cfg.AUTO_MODE === 'always' || (cfg.AUTO_MODE === 'night' && (h >= 23 || h < 7)); }
+function monthMin(s, now) { return (s.months[kst(now).month] || 0) + (s.phase === 'up' ? (now - s.upAt) / MIN : 0); }
+
+/** 시간대별 응답 시간 통계에 한 번 잰 값을 보탠다(앱의 「최근 24시간」 표). [연계] ← step */
+function addStat(s, obs, lv, now, cfg) {
+    const k = kst(now).hourKey, b = s.stats[k] || (s.stats[k] = { n: 0, okN: 0, sum: 0, max: 0, slow: 0, down: 0 });
+    b.n++; if (obs.ok) { b.okN++; b.sum += obs.ms; b.max = Math.max(b.max, obs.ms); }
+    if (lv === 'slow') b.slow++; if (lv === 'down') b.down++;
+    const keys = Object.keys(s.stats).sort();
+    while (keys.length > cfg.STAT_HOURS) delete s.stats[keys.shift()];
+}
+
+/**
+ * 1분마다 한 번: 방금 잰 값을 받아 상태를 고치고 「할 일」 목록을 돌려준다.
+ * 예: 장애가 3번째 이어진 순간 → [{t:'push', title:'서버 응답 장애', ask:true}] 그리고 phase 가 'alerted'
+ * @param {object} s 상태(이 함수가 고친다) @param {{ok:boolean,ms:number}} obs 잰 값 @param {number} now ms @param {object} cfg
+ * @returns {Array} 할 일 — {t:'push',title,body,ask,daily?} · {t:'scale',dir:'up'|'down',by}
+ * [연계] ← core.mjs tick / → 등급 변경은 core 가 실행한 뒤 scaled() 로 결과를 돌려준다
+ */
+export function step(s, obs, now, cfg) {
+    const acts = [], lv = level(obs, cfg), t = kst(now);
+    // 감시자가 몇 분 쉬었다 돌아왔으면(예약 실행 누락·재시작) 그 전의 「연속」은 믿지 않는다
+    if (s.last && now - s.last.at > cfg.GAP_MIN * MIN) Object.assign(s, { slowCount: 0, downCount: 0, okCount: 0, badRun: 0, goodSince: 0 });
+    s.last = { at: now, ok: obs.ok, ms: obs.ms, level: lv };
+    addStat(s, obs, lv, now, cfg);
+
+    // 매일 09시 뒤 첫 확인 때 「감시 정상」 — 감시자가 조용히 죽은 것과 서버가 멀쩡한 것이 같아 보이지 않게 (CLAUDE.md 결정로그 ②)
+    if (t.hour >= 9 && s.daily !== t.day) {
+        s.daily = t.day;
+        const state = { normal: '평소', alerted: '경고 중', ignored: '경고 중(그냥 두기)', up: `전용 CPU 사용 중(${span((now - s.upAt) / MIN)}째)` }[s.phase];
+        acts.push({ t: 'push', daily: true, ask: false, title: '감시 정상', body: `감시자가 살아 있습니다. 지금 서버: ${state} · 방금 응답 ${obs.ok ? (obs.ms / 1000).toFixed(1) + '초' : '없음'} · 이번 달 전용 CPU ${span(monthMin(s, now))}, 추가 요금 ${cost(monthMin(s, now), cfg)}` });   // daily 표시 — core.tick 이 Fly 의 실제 등급 한 줄을 덧붙인다
+    }
+    if (now < s.graceUntil) return acts;   // 등급을 막 바꿨다 — 재시작 중의 느림은 세지 않는다
+    s.badRun = lv === 'ok' ? 0 : (s.badRun || 0) + 1;
+
+    if (s.phase === 'normal') {
+        s.downCount = lv === 'down' ? s.downCount + 1 : 0;
+        s.slowCount = lv === 'ok' ? 0 : s.slowCount + 1;
+        const kind = s.downCount >= cfg.DOWN_CHECKS ? '장애' : s.slowCount >= cfg.SLOW_CHECKS ? '느림' : '';
+        if (kind) {
+            const relapse = s.downAt && now - s.downAt <= cfg.RELAPSE_MIN * MIN, checks = kind === '장애' ? cfg.DOWN_CHECKS : cfg.SLOW_CHECKS;
+            Object.assign(s, { phase: 'alerted', alertKind: kind, alertedAt: now, remindedAt: now, okCount: 0, badSince: now - checks * MIN, relapses: relapse ? (s.relapses || 0) + 1 : 0 });
+            note(s, now, `서버 응답 ${kind} — 경고 보냄 (${kind === '장애' ? cfg.DOWN_CHECKS : cfg.SLOW_CHECKS}분째${relapse ? ', 되돌린 지 얼마 안 돼 다시 나빠짐' : ''})`, cfg);
+            push(acts, `서버 응답 ${kind}`, alertBody(s, obs, now, cfg), true);
+        }
+    } else if (s.phase === 'alerted' || s.phase === 'ignored') {
+        if (lv === 'ok') {
+            if (++s.okCount >= cfg.RECOVER_CHECKS) {
+                Object.assign(s, { phase: 'normal', slowCount: 0, downCount: 0, okCount: 0, relapses: 0 });
+                note(s, now, '서버 응답이 저절로 정상으로 돌아옴 (등급은 바꾸지 않음)', cfg);
+                push(acts, '서버 응답 정상', '등급을 바꾸지 않았는데 응답이 정상으로 돌아왔습니다.');
+            }
+        } else {
+            s.okCount = 0;
+            if (s.phase === 'ignored') {
+                if (now - s.ignoredAt >= cfg.IGNORE_REASK_MIN * MIN) {
+                    Object.assign(s, { phase: 'alerted', alertedAt: now, remindedAt: now });
+                    note(s, now, `「그냥 두기」 뒤 ${cfg.IGNORE_REASK_MIN}분이 지나도 계속 나쁨 — 다시 물음`, cfg);
+                    push(acts, `서버 응답 ${s.alertKind} 계속`, alertBody(s, obs, now, cfg), true);
+                }
+            } else if (autoAllowed(now, cfg) && now - s.alertedAt >= cfg.AUTO_AFTER_MIN * MIN && s.badRun >= cfg.DOWN_CHECKS) {   // 「계속 나쁘면」 — 5분 지난 뒤의 표본 하나로 올리지 않는다
+                acts.push({ t: 'scale', dir: 'up', by: 'auto' });
+            } else if (now - s.remindedAt >= cfg.REMIND_MIN * MIN) {
+                s.remindedAt = now;
+                push(acts, `서버 응답 ${s.alertKind} 계속`, alertBody(s, obs, now, cfg), true);
+            }
+        }
+    } else if (s.phase === 'up') {
+        if (lv !== 'ok') s.goodSince = 0; else if (!s.goodSince) s.goodSince = now;
+        // 전용 CPU 로 올려 둔 동안에도 새로 나빠지면 알린다(등급은 건드리지 않는다) — 없으면 올린 지 몇 시간 뒤 서버가 죽어도 조용하고 요금만 나간다
+        s.downCount = lv === 'down' ? s.downCount + 1 : 0; s.slowCount = lv === 'ok' ? 0 : s.slowCount + 1; s.okCount = lv === 'ok' ? s.okCount + 1 : 0;
+        const kind = s.downCount >= cfg.DOWN_CHECKS ? '장애' : s.slowCount >= cfg.SLOW_CHECKS ? '느림' : '';
+        if (s.verified && kind && now - (s.upWarnAt || 0) >= cfg.IGNORE_REASK_MIN * MIN) {
+            Object.assign(s, { upWarnAt: now, upBad: true });
+            note(s, now, `전용 CPU 사용 중인데 서버 응답 ${kind}`, cfg);
+            push(acts, `전용 CPU 인데도 응답 ${kind}`, `전용 CPU 로 올려 둔 상태인데 ${obs.ok ? `첫 화면이 ${(obs.ms / 1000).toFixed(1)}초 걸립니다` : '응답이 없습니다'}. CPU 가 원인이 아닐 수 있으니 직접 확인이 필요합니다. 계속 나쁘면 ${cfg.IGNORE_REASK_MIN}분 뒤 다시 알립니다.`);
+        } else if (s.upBad && s.okCount >= cfg.RECOVER_CHECKS) {
+            s.upBad = false;
+            note(s, now, '전용 CPU 사용 중 — 응답이 정상으로 돌아옴', cfg);
+            push(acts, '서버 응답 정상', '전용 CPU 사용 중이며 응답이 정상으로 돌아왔습니다.');
+        }
+        if (!s.verified && now - s.upAt >= cfg.VERIFY_MIN * MIN) {
+            s.verified = true;
+            const fine = lv === 'ok';
+            if (!fine) Object.assign(s, { upWarnAt: now, upBad: true });   // 아래 「올렸는데도 느림」이 같은 내용이다 — 위 알림이 곧바로 겹쳐 나가지 않게
+            note(s, now, fine ? '전용 CPU 로 올린 뒤 응답 정상' : '전용 CPU 로 올렸는데도 응답이 나쁨', cfg);
+            push(acts, fine ? '올린 뒤 정상' : '올렸는데도 느림', fine ? `전용 CPU 로 올린 뒤 응답이 정상입니다(${(obs.ms / 1000).toFixed(1)}초).` : '전용 CPU 로 올렸는데도 응답이 나쁩니다. CPU 가 원인이 아닐 수 있으니 직접 확인이 필요합니다.');
+        }
+        const days = Math.floor((now - s.upAt) / (1440 * MIN));
+        if (days >= 1 && days !== s.longDays) {
+            s.longDays = days;
+            push(acts, '전용 CPU 사용 계속', `전용 CPU 로 올린 지 ${span((now - s.upAt) / MIN)}째입니다. 이번 전환 추가 요금 ${cost((now - s.upAt) / MIN, cfg)}.`);
+        }
+        if (now - s.upAt >= s.holdMin * MIN && s.goodSince && now - s.goodSince >= cfg.STABLE_MIN * MIN) acts.push({ t: 'scale', dir: 'down', by: 'auto' });
+    }
+    return acts;
+}
+
+function alertBody(s, obs, now, cfg) {
+    const how = obs.ok ? `첫 화면 ${(obs.ms / 1000).toFixed(1)}초` : '응답 없음';
+    const since = span((now - (s.badSince || s.alertedAt)) / MIN), at = s.alertedAt + cfg.AUTO_AFTER_MIN * MIN;
+    // 자동 전환을 말할 때는 「그 시각에」 자동이 허용되는지로 본다(밤에만 자동일 때 22:57 경고 · 06:56 경고가 거꾸로 안내되지 않게)
+    const auto = autoAllowed(at, cfg) ? ` 답이 없고 계속 나쁘면 ${kst(at).hm.slice(6)} 에 자동으로 올립니다.` : cfg.AUTO_MODE === 'night' ? ' 밤 11시부터 아침 7시 사이에는 답이 없으면 자동으로 올립니다.' : '';
+    return `${how} · 약 ${since}째. 전용 CPU 로 올릴까요?${auto}`;
+}
+
+/**
+ * 사람이 누른 버튼을 처리한다.
+ * 예: command(s,'ignore',now,cfg) (경고 중) → phase 가 'ignored', [{t:'reply',text:'그냥 두기로 했습니다 …'}]
+ * @param {object} s @param {'approve'|'approve_alert'|'ignore'|'down'} cmd @param {number} now @param {object} cfg
+ * @returns {Array} 할 일 — {t:'reply',text} · {t:'scale',dir,by:'user'}
+ * [연계] ← core.mjs (/api/cmd 앱 버튼 · /api/act 알림 버튼)
+ */
+export function command(s, cmd, now, cfg) {
+    // 알림창의 [올리기] — 그 경고가 아직 살아 있을 때만 듣는다(묵은 알림을 뒤늦게 눌러 서버가 올라가지 않게)
+    if (cmd === 'approve_alert' && !['alerted', 'ignored'].includes(s.phase)) return [{ t: 'reply', text: s.phase === 'up' ? '이미 전용 CPU 로 올라가 있습니다.' : '그 경고는 이미 풀렸습니다. 등급을 바꾸지 않았습니다.' }];
+    if (cmd === 'approve' || cmd === 'approve_alert') return s.phase === 'up' ? [{ t: 'reply', text: '이미 전용 CPU 로 올라가 있습니다.' }] : [{ t: 'scale', dir: 'up', by: 'user' }];
+    if (cmd === 'down') return s.phase === 'up' ? [{ t: 'scale', dir: 'down', by: 'user' }] : [{ t: 'reply', text: '지금은 전용 CPU 로 올린 상태가 아닙니다.' }];
+    if (cmd === 'ignore') {
+        if (s.phase !== 'alerted') return [{ t: 'reply', text: '지금은 답을 기다리는 경고가 없습니다.' }];
+        Object.assign(s, { phase: 'ignored', ignoredAt: now });
+        note(s, now, '「그냥 두기」 선택 — 등급을 바꾸지 않음', cfg);
+        return [{ t: 'reply', text: `그냥 두기로 했습니다. ${cfg.IGNORE_REASK_MIN}분 뒤에도 계속 나쁘면 다시 여쭙니다.` }];
+    }
+    return [{ t: 'reply', text: '알 수 없는 버튼입니다.' }];
+}
+
+/**
+ * 등급 변경을 실제로 해 본 결과를 상태에 반영하고 알릴 문장을 만든다. 내릴 때 사용 시간과 추가 요금을 계산한다.
+ * 예: 올린 지 134분 뒤 scaled(s,'down',{ok:true},now,cfg,'auto') → '… 전용 CPU 사용 2시간 14분, 추가 요금 약 0.14달러(약 200원) …'
+ * @param {object} s @param {'up'|'down'} dir @param {{ok:boolean,error?:string,prevGuest?:object}} res @param {number} now @param {object} cfg @param {'user'|'auto'} by
+ * @returns {Array} 할 일 — {t:'push',…}
+ * [연계] ← core.mjs run (Fly 호출 직후) · reconcile
+ */
+export function scaled(s, dir, res, now, cfg, by) {
+    const acts = [], who = by === 'auto' ? '자동' : '허가 받음';
+    if (!res.ok) {
+        note(s, now, `등급 ${dir === 'up' ? '올리기' : '내리기'} 실패 (${who}) — ${res.error || '까닭 모름'}`, cfg);
+        // 「실패」라는 답을 받았거나 답을 못 받았어도 Fly 에는 적용됐을 수 있다 — 시도를 적어 두면 core.reconcile 이 실제 등급을 보고 정리한다
+        if (dir === 'up') s.upTry = { at: now, by, prev: res.prevGuest || null }; else s.downTry = { at: now, by };
+        // 자동 시도가 실패하면 매분 다시 두드리지 않게 기다림을 처음부터 다시 센다
+        if (dir === 'up' && by === 'auto') { s.alertedAt = now; s.remindedAt = now; }
+        if (dir === 'down' && by === 'auto') s.goodSince = now;
+        push(acts, '등급 변경 실패', `${dir === 'up' ? '전용 CPU 로 올리기' : '원래 등급으로 내리기'}에 실패했습니다: ${res.error || '까닭 모름'}`, dir === 'up' && s.phase === 'alerted');
+        return acts;
+    }
+    if (dir === 'up') {
+        // 유지 시간: 경고를 거쳐 올린 것이고 되돌린 직후의 재발이면 재발 횟수만큼 배로(1→2→4시간 …). 평소에 손으로 올린 것은 기본값.
+        const viaAlert = s.phase === 'alerted' || s.phase === 'ignored';
+        if (!viaAlert) s.relapses = 0;
+        Object.assign(s, { phase: 'up', upAt: now, upBy: by, goodSince: 0, verified: false, longDays: 0, upWarnAt: 0, upBad: false, upTry: null, slowCount: 0, downCount: 0, okCount: 0, badRun: 0,
+            graceUntil: now + cfg.GRACE_MIN * MIN, prevGuest: res.prevGuest || s.prevGuest, holdMin: cfg.HOLD_MIN * 2 ** (s.relapses || 0) });
+        note(s, now, `전용 CPU 로 올림 (${who})`, cfg);
+        push(acts, '전용 CPU 로 올림', `${who === '자동' ? `${cfg.AUTO_AFTER_MIN}분 동안 답이 없어 자동으로` : '허가를 받아'} 전용 CPU 로 올렸습니다. 서버가 한 번 재시작됩니다. 최소 ${span(s.holdMin)}은 유지하고, 그 뒤 직전 ${cfg.STABLE_MIN}분이 연속 정상이면 자동으로 되돌립니다.`);
+    } else {
+        const min = (now - s.upAt) / MIN, m = kst(now).month;
+        s.months[m] = (s.months[m] || 0) + min;
+        Object.assign(s, { phase: 'normal', downAt: now, slowCount: 0, downCount: 0, okCount: 0, badRun: 0, holdMin: 0, downTry: null, graceUntil: now + cfg.GRACE_MIN * MIN });
+        note(s, now, `원래 등급으로 되돌림 (${who}) — 전용 CPU 사용 ${span(min)}, 추가 요금 ${cost(min, cfg)}`, cfg);
+        push(acts, '원래 등급으로 되돌림', `${by === 'auto' ? `${cfg.STABLE_MIN}분 연속 정상이라 자동으로` : '요청대로'} 원래 등급으로 되돌렸습니다. 전용 CPU 사용 ${span(min)}, 추가 요금 ${cost(min, cfg)}. 이번 달 누계 ${span(s.months[m])}, ${cost(s.months[m], cfg)}.`);
+    }
+    return acts;
+}
+
+/**
+ * 앱 화면에 보여 줄 요약을 만든다(비밀 값은 넣지 않는다).
+ * 예: view(s, now, cfg).headline → '평소 — 방금 응답 0.6초'
+ * @param {object} s @param {number} now @param {object} cfg @returns {object}
+ * [연계] ← core.mjs GET /api/state → public/index.html
+ */
+export function view(s, now, cfg) {
+    const l = s.last, resp = !l ? '아직 재지 않음' : l.ok ? `방금 응답 ${(l.ms / 1000).toFixed(1)}초` : '방금 응답 없음';
+    const name = { normal: '평소', alerted: `경고 중(${s.alertKind}) — 답을 기다립니다`, ignored: `경고 중(${s.alertKind}) — 그냥 두기`, up: `전용 CPU 사용 중 — ${span((now - s.upAt) / MIN)}째` }[s.phase];
+    const mm = monthMin(s, now);
+    return {
+        phase: s.phase, headline: `${name} — ${resp}`, checkedAt: l ? kst(l.at).hm : '',
+        month: `이번 달 전용 CPU ${span(mm)}, 추가 요금 ${cost(mm, cfg)}`,
+        current: s.phase === 'up' ? `이번 전환 추가 요금 ${cost((now - s.upAt) / MIN, cfg)}` : '',
+        rules: `느림 ${cfg.SLOW_MS / 1000}초 초과 ${cfg.SLOW_CHECKS}분 · 장애 ${cfg.DOWN_MS / 1000}초 초과 ${cfg.DOWN_CHECKS}분 · 무응답 ${cfg.AUTO_MODE === 'never' ? '자동 전환 안 함' : cfg.AUTO_AFTER_MIN + '분이면 자동 전환' + (cfg.AUTO_MODE === 'night' ? '(밤에만)' : '')} · 최소 유지 ${cfg.HOLD_MIN}분 · ${cfg.STABLE_MIN}분 정상이면 복귀`,
+        hours: Object.keys(s.stats).sort().slice(-24).map((k) => { const b = s.stats[k]; return { hour: k.slice(5).replace('T', ' ') + '시', avg: b.okN ? Math.round(b.sum / b.okN) : null, max: b.max, n: b.n, slow: b.slow, down: b.down }; }),
+        log: s.log.slice(-60).reverse().map((e) => e.text),
+    };
+}
