@@ -112,6 +112,7 @@
     "admin_data_status.js",
     "admin_station_briefing.js",
     "admin_tide_year.js",
+    "admin_claude_relay.js",
     "admin_bulletin_ai.js",
     "admin_news_hub.js",
     "admin_collect.js",

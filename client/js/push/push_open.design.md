@@ -103,6 +103,7 @@
 | 자동 반영 세션·위키 PR | `ai.chatbot.autorun` | … → 자동반영 방 |
 | 서버 디스크·백업 확인·조석 디스크 부족 | `storage` | 저장소 |
 | 조석 수집·검토 | `tide` | 조석 |
+| 클로드 세션의 답·조치·실패·작업 보고(2026-12-15 — `services/claude_relay.js` 가 `adminScreen:'claude'` 를 직접 적는다) | `claude` | 클로드 |
 | 구독자 등록표 점검 실패 | `stats` | 종합 통계(기본 하위 = 구독 현황) |
 | 자료 수집 실패·복구 | `maintenance.data` | 점검 → 데이터 수집현황 |
 | 자식 해역 백필 안전망·시각 파싱 실패 | `maintenance.log` | 점검 → 서버로그 |

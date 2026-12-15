@@ -1430,6 +1430,8 @@ router.post('/api/legal/autorun/claim', autorun.requireAdminOrAutomation, (req, 
   try {
     const r = autorun.claim(req.body || {});
     if (!r.ok) return res.status(r.status || 400).json({ ok: false, error: r.error });
+    // [클로드 방 보고함] 처음 일을 잡았을 때만 한 줄(심장박동·남이 잡고 있음은 적지 않는다). 푸시 없음 · 실패해도 응답은 그대로(claude_relay.note).
+    if (!r.busy && !r.heartbeat) require('../services/claude_relay').note('법령 자동 반영', 'start', '세션이 일을 시작했습니다.', { run_id: (req.body || {}).run_id });
     res.json(r);
   } catch (e) { res.status(500).json({ ok: false, error: String(e.message || e) }); }
 });
@@ -1441,6 +1443,12 @@ router.post('/api/legal/autorun/done', autorun.requireAdminOrAutomation, (req, r
   try {
     const r = autorun.done(req.body);
     if (!r.ok) return res.status(r.status || 400).json({ ok: false, error: r.error });
+    // [클로드 방 보고함] 끝 보고를 한 줄 옮겨 적는다. 푸시는 autorun 이 이미 하므로 여기서는 없다(claude_relay.note). 같은 보고를 또 받으면 적지 않는다.
+    if (!r.duplicate) {
+      const b = req.body || {};
+      require('../services/claude_relay').note('법령 자동 반영', b.outcome === 'failed' ? 'failed' : 'done',
+        (typeof b.summary === 'string' && b.summary) || (b.outcome === 'pr' ? '변경 제안(PR)을 올렸습니다.' : b.outcome === 'nothing' ? '반영할 것이 없었습니다.' : '실패했습니다.'), { run_id: b.run_id, pr_url: b.pr_url });
+    }
     res.json(r);
   } catch (e) {
     console.error('[autorun] done 처리 실패:', e && e.message);
