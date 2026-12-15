@@ -56,7 +56,15 @@ jobs:
             echo "go=no" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          if ! printf '%s' "$WATCHDOG_PASSWORD" | LC_ALL=C grep -Eq '^[!-~]{16,}$'; then
+          # 계정 번호 꼴을 올리기 전에 본다. 없으면: 다른 값(이메일·계정 이름·열쇠)이나 빈칸·줄바꿈이 섞여 들어갔을 때
+          #   Cloudflare 가 「Could not route to … [code: 7003]」라는 알아보기 힘든 말로만 거절한다(2026-12-15 첫 올리기에서 실제로 났다).
+          # ⚠grep 이 아니라 [[ =~ ]] 로 본다 — grep 은 줄마다 보므로 여러 줄 값 가운데 한 줄만 맞아도 통과시킨다.
+          export LC_ALL=C
+          if ! [[ "$CLOUDFLARE_ACCOUNT_ID" =~ ^[0-9a-fA-F]{32}$ ]]; then
+            echo "❌ CLOUDFLARE_ACCOUNT_ID 가 계정 번호 꼴이 아닙니다(지금 값은 $(printf '%s' "$CLOUDFLARE_ACCOUNT_ID" | wc -c | tr -d ' ')글자). 숫자와 영문 a~f 로만 된 32자여야 합니다. Cloudflare 의 Workers & Pages 화면 > Account details 의 Account ID 를 앞뒤 빈칸 없이 다시 넣어 주세요." | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          if ! [[ "$WATCHDOG_PASSWORD" =~ ^[!-~]{16,}$ ]]; then
             echo "❌ WATCHDOG_PASSWORD 가 없거나 조건에 안 맞습니다. 영문·숫자·기호로 16자 이상(한글·빈칸 없이) 넣고 다시 돌려 주세요." | tee -a "$GITHUB_STEP_SUMMARY"
             exit 1
           fi

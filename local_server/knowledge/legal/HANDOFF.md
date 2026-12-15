@@ -1554,6 +1554,10 @@ reach_eval 20→**18** · xref 0. **기준선은 하나도 건드리지 않았�
 ## 작업 로그 (append-only · 최신이 위)
 > 형식: `### [YYYY-MM-DD HH:MM KST] 🟢착수 / ✅완료 — 제목` + 무엇을·어떻게·진행률·다음.
 
+### [2026-12-15 17:18 KST] ✅완료 — 서버 바깥 감시자 1단계 머지 + 첫 올리기 실패 대응
+PR 1793 을 12-15 17:15 KST 에 main 에 합침(CI verify_all 통과 — test_watchdog_logic 42·test_watchdog_core 25 PASS 를 기록에서 직접 확인). 합치자마자 「Deploy watchdog (Cloudflare)」가 돌았으나 wrangler deploy 가 Cloudflare 오류 [code: 7003] 「Could not route to /accounts/***/workers/services/seagnal-watchdog」로 실패 — 금고의 CLOUDFLARE_ACCOUNT_ID 값이 계정 번호 꼴이 아닌 것으로 보임(값은 가려져 있어 직접 보지 못함, 추정). 사용자에게 다시 넣어 달라고 안내함. 후속 변경(이 커밋): ①watchdog-deploy.yml 의 「Check secrets」가 계정 번호 꼴(16진 32자)을 올리기 전에 보고 한글로 알림 ②계정 번호·비밀번호 검사를 grep 에서 [[ =~ ]] 로(여러 줄 값의 한 줄만 맞아도 통과하던 빈틈) ③watchdog/DESIGN.md 에 관리자 센터 「가벼운 입구」 사전 조사 결과(평소 앱 요청 268개 vs 따로 띄우면 77개·스크립트 37개, 큰 탭 14개 중 13개 글자 같음). 다음: 사용자가 값을 고치면 올리기 다시 돌리기 → 감시자 주소 전달 → [Fly 연결 시험]·알림 수신·올리기/내리기 시험(2단계).
+
+
 ### [2026-12-15 16:35 KST] ✅완료 — 서버 바깥 감시자(watchdog) 1단계 — 코드·검사·설치 자동화·설계서 (PR 대기, 아직 켜지 않음)
 한 일: watchdog/(Cloudflare Worker — src/logic·core·probe·push·fly·worker.mjs, public/ 감시 화면) + 검사 2개(test_watchdog_logic 42 · test_watchdog_core 25, verify_all SUITES 등록, 규칙집 갱신) + .github/workflows/watchdog-deploy.yml(금고 값 없으면 건너뜀) + 설계서 watchdog/DESIGN.md(원본은 Claude 문서 https://claude.ai/artifact/FB8BF9szAJg4oqgu8eaGa8) · README.md. 별도 에이전트 둘의 적대검증(시간·돈 / 바깥 요청·비밀 값)에서 나온 결함 19건을 고치고 검사로 고정 — 목록은 DESIGN.md 「다른 눈의 검토에서 나온 것과 조치」. 확인: 두 검사 67 PASS / 0 FAIL, 변이 11건이 전부 잡힘, wrangler 4.173.1 --dry-run 묶기 성공, verify_all 은 검토 수정 전 상태에서 한 번 돌려 실패가 V4 시뮬레이션·서버 스모크·test_overlay_solo(전부 localhost:3001 서버 없음)뿐이었음 — 검토 수정 뒤에는 두 검사·규칙집 검사(V5-47)·test_no_nariya_name·test_silent_catch 만 다시 돌림(전체는 PR 의 CI 가 돈다). 못 한 것(작업 공간에서 fly.io·cloudflare 차단): 실제 Cloudflare 배포, Fly Machines API 호출, 웹 푸시 수신 — 2단계에서 사용자가 금고 값 4개(CLOUDFLARE_API_TOKEN·CLOUDFLARE_ACCOUNT_ID·WATCHDOG_FLY_TOKEN·WATCHDOG_PASSWORD)를 넣은 뒤 확인. 다음: PR 머지(사용자 결정) → 2단계 켜기·실제 시험 → 3단계 APK → 4단계 관리자 센터 가벼운 입구 → 5단계 문의 알림(admin_push.js → 감시자 /api/push) → 6단계 클로드 연결. 진행률: 6단계 중 1단계 코드 완료.
 
