@@ -4,6 +4,7 @@
  * 역할  : 관리자 앱이 닫혀 있어도 감시자의 알림을 받아 휴대폰 알림창에 띄운다.
  *         감시자가 보내는 것은 내용 없는 「깨우는 신호」라, 받자마자 감시자에게 "무슨 일이냐"를 되물어 글을 가져온다.
  *         알림의 [전용 CPU로 올리기]·[그냥 두기] 버튼을 누르면 앱을 열지 않고 바로 감시자에게 전한다.
+ *         알림을 띄우지 못하면(권한이 없다 등) 그 까닭을 감시자에 알려 기록에 남게 한다.
  * ----------------------------------------------------------------------------
  * [연계]
  *  - 사용하는 파일 : 없음
@@ -21,16 +22,23 @@ self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));
 
 self.addEventListener('push', (e) => e.waitUntil((async () => {
     let items = [{ id: 0, title: '서버 감시', body: '새 알림이 있습니다. 눌러서 확인해 주세요.', ask: false, open: '' }];
+    // 글을 받으러 갈 때 「여기서 본 알림 권한」(p)을, 알림을 띄우다 오류가 나면 그 오류(err)를 감시자에 알린다 → 감시자 기록에 남는다.
+    // 없으면: 신호는 왔는데 화면에 안 뜨는 것을 휴대폰 밖에서 알 길이 없다(2026-12-15 밤 관리자 앱에서 그랬고, 어디서 끊기는지 못 봤다).
+    const me = await endpoint(), tell = (more) => fetch('/api/notice', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ e: me, ...more }) });
     try {
-        const r = await fetch('/api/notice', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ e: await endpoint() }) });
+        const r = await tell({ p: (self.Notification && self.Notification.permission) || '' });
         if (r.ok) { const j = await r.json(); if (j.items && j.items.length) items = j.items; }
     } catch (_) { /* 글을 못 가져와도 알림은 띄운다 */ }
+    let bad = '';
     for (const n of items) {
-        await self.registration.showNotification(n.title, {
-            body: n.body, tag: 'watchdog-' + n.id, requireInteraction: !!n.ask, icon: '/icon-192.png', badge: '/icon-192.png', data: { open: n.open || '' },
-            actions: n.ask ? [{ action: 'approve', title: '전용 CPU로 올리기' }, { action: 'ignore', title: '그냥 두기' }] : [],
-        });
+        try {
+            await self.registration.showNotification(n.title, {
+                body: n.body, tag: 'watchdog-' + n.id, requireInteraction: !!n.ask, icon: '/icon-192.png', badge: '/icon-192.png', data: { open: n.open || '' },
+                actions: n.ask ? [{ action: 'approve', title: '전용 CPU로 올리기' }, { action: 'ignore', title: '그냥 두기' }] : [],
+            });
+        } catch (err) { bad = bad || String((err && err.message) || err); }   // 한 건이 안 떠도 나머지는 띄워 본다
     }
+    if (bad) try { await tell({ err: bad }); } catch (_) { /* 알리지 못해도 할 수 있는 일이 없다 */ }
 })()));
 
 self.addEventListener('notificationclick', (e) => {

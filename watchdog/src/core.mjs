@@ -46,6 +46,18 @@ function trim(list) {
     return list.filter((n) => n.id >= (n.srv ? ext : own));
 }
 /**
+ * 알림을 등록한 화면이 어떤 것이었는지 기록용 한 줄로 만든다. 휴대폰 안은 볼 수 없으니, 등록이 끊겼을 때 「어느 브라우저가 · 관리자 앱 안에서였나 · 화면은 알림 권한을 뭐라고 봤나」를 기록으로 본다
+ * (2026-12-15 밤: 관리자 앱(APK)에서 켤 때마다 「한 번 보내면 410」이 되풀이됐는데 어디서 끊기는지 볼 길이 없어 추정이 두 번 틀렸다).
+ * 예: who('… SamsungBrowser/26.0 Chrome/122 …', { app: true, perm: 'granted', push: 'granted' }) → '삼성 인터넷 26 · 관리자 앱 안 · 화면이 본 알림 권한 허용(푸시 허용)'
+ * @param {string} ua 요청 머리말 User-Agent @param {{app?:boolean,alone?:boolean,perm?:string,push?:string}} d 화면이 보낸 것(public/index.html notifyDiag) @returns {string} [연계] ← handle(/api/subscribe)
+ */
+const PERM = { granted: '허용', denied: '거부', default: '묻기 전', prompt: '묻기 전' };
+function who(ua, d) {
+    const hit = [['SamsungBrowser', '삼성 인터넷'], ['EdgA', '엣지'], ['Whale', '네이버 웨일'], ['OPR', '오페라'], ['Firefox', '파이어폭스'], ['Chrome', '크롬']]
+        .map(([k, n]) => { const m = new RegExp(k + '/(\\d+)').exec(ua || ''); return m && `${n} ${m[1]}`; }).find(Boolean) || '알 수 없는 브라우저';
+    return `${hit} · ${d.app ? '관리자 앱 안' : d.alone ? '주소창 없는 화면' : '브라우저 화면'} · 화면이 본 알림 권한 ${PERM[d.perm] || '?'}(푸시 ${PERM[d.push] || '?'})`;
+}
+/**
  * 요청 본문을 글자 그대로 BODY_MAX 까지만 읽는다(서버 서명은 본문 글자 그대로에 대한 것이라 JSON 으로 바꾸기 전의 글자가 필요하다).
  * 예: await readText(req) → '{"cmd":"test"}' · POST 가 아니면 '' · 너무 크면 null
  * @param {Request} req @returns {Promise<string|null>} [연계] ← handle
@@ -139,11 +151,18 @@ export class Core {
             list.push({ id, title: a.title, body: a.body, ask: !!a.ask, open: a.open || '', at: now, ...(a.srv ? { srv: 1 } : {}) });
             await this.st.put('notices', trim(list));   // 휴대폰이 아직 안 가져간 알림을 잠깐 들고 있는 줄 — 감시자 알림 20건 + 서버가 부탁한 알림 20건(trim)
             const subs = (await this.st.get('subs')) || [], keys = await this.keys(), self = (await this.st.get('self')) || 'https://seagnal-watchdog.workers.dev';
-            const res = await Promise.all(subs.map((sub) => send(sub, keys, self, now, this.fetch))), keep = subs.filter((_, i) => !res[i].gone);
-            if (keep.length !== subs.length) {
-                await this.st.put('subs', keep);
-                // 등록이 지워진 것을 기록에 남긴다(조용히 지우면 「왜 알림이 끊겼나」를 뒤에 알 길이 없다 — 2026-12-15 22:55 등록이 사라졌는데 까닭을 못 봤다)
-                note(s, now, `알림 받는 휴대폰 등록 ${subs.length - keep.length}개를 지움 — 푸시 회사가 「없는 등록」이라고 답함(응답 ${res.filter((r) => r.gone).map((r) => r.status).join('·')}). 그 휴대폰에서 앱을 열면 스스로 다시 등록합니다`, cfg);
+            const res = await Promise.all(subs.map((sub) => send(sub, keys, self, now, this.fetch)));
+            // 보내는 사이에 휴대폰이 글을 받아 가며(/api/notice) 등록 줄을 고쳤을 수 있다 → 다시 읽어 그 위에 고친다(옛 줄을 덮어쓰면 「어디까지 가져갔나」가 되돌아가 같은 알림이 또 뜬다)
+            const gone = subs.filter((_, i) => res[i].gone), cur = (await this.st.get('subs')) || [], keep = cur.filter((x) => !gone.some((g) => g.endpoint === x.endpoint));
+            // 등록마다 「신호를 몇 번 보냈나」를 센다 — 휴대폰이 글을 받으러 온 횟수(got, /api/notice)와 견줘 「신호가 휴대폰의 알림 띄우는 부분(sw.js)까지 갔나」를 본다
+            keep.forEach((x) => { const i = subs.findIndex((y) => y.endpoint === x.endpoint); if (i >= 0 && res[i].ok) x.sent = (x.sent || 0) + 1; });
+            if (gone.length || keep.some((x) => x.sent)) await this.st.put('subs', keep);
+            if (gone.length) {
+                // 등록이 지워진 것을 기록에 남긴다(조용히 지우면 「왜 알림이 끊겼나」를 뒤에 알 길이 없다 — 2026-12-15 22:55 등록이 사라졌는데 까닭을 못 봤다).
+                // 그 등록이 어떤 화면에서 만들어졌고(who) 그 뒤 무슨 일이 있었는지를 같이 적는다 — 끊긴 까닭을 추정이 아니라 이 줄로 본다.
+                // (그날 밤 「앱의 알림 허용이 꺼져 있어서」라고 적었으나, 허용을 켠 뒤에도 똑같이 끊겨 그것만이 까닭이 아님이 드러났다)
+                const told = gone.map((g) => { const x = cur.find((y) => y.endpoint === g.endpoint) || g; return `${kst(x.at).hm} 에 등록(${x.by || '등록한 화면 모름'}) · 그 뒤 신호를 ${x.sent || 0}번 보냈고 휴대폰이 글을 받으러 온 것은 ${x.got || 0}번`; }).join(' / ');
+                note(s, now, `알림 받는 휴대폰 등록 ${gone.length}개를 지움 — 푸시 회사가 「없는 등록」이라고 답함(응답 ${res.filter((r) => r.gone).map((r) => r.status).join('·')}). [${told}] 그 휴대폰에서 앱을 열면 스스로 다시 등록합니다`, cfg);
             }
             if (!res.some((r) => r.ok)) {
                 // 서버가 부탁한 알림이 연달아 못 가는 동안에는 기록에 첫 줄만 남긴다(건마다의 표시는 아래 miss — 브리핑 탭 「최근 보낸 알림」에 다 보인다).
@@ -408,6 +427,14 @@ export class Core {
             if (path === '/api/notice') {
                 // 그 휴대폰이 아직 안 가져간 알림만 준다(여러 건이 한꺼번에 와도 하나씩 다 뜨게). 새 것이 없으면 마지막 것을 다시 준다 — 신호를 받으면 무엇이든 띄워야 한다.
                 const list = (await this.st.get('notices')) || [], me = subs.find((x) => x.endpoint === body.e), unseen = list.filter((n) => n.id > (me.seen || 0));
+                // 휴대폰이 신호를 받고 여기까지 온 횟수를 센다(notify 의 sent 와 짝). 그쪽에서 본 알림 권한(p)이 허용이 아니거나 알림을 띄우다 오류(err)가 났으면 기록에 남긴다 — 같은 말은 한 번만.
+                // 없으면: 「신호는 갔는데 화면에 안 뜬다」를 휴대폰 밖에서 알 길이 없다(조용한 실패).
+                const said = body.err ? `알림을 띄우지 못함 — ${String(body.err).replace(/[^\p{L}\p{N} .,:'()_-]/gu, ' ').slice(0, 120)}` : body.p && body.p !== 'granted' ? `그쪽에서 본 알림 권한이 「${PERM[body.p] || '?'}」` : '';
+                // 기록 줄은 등록 줄을 저장한 뒤에 쓴다(tell) — 줄을 서서 기다리는 사이 notify 가 등록 줄을 고치면 여기서 든 옛 줄로 덮어쓰게 된다
+                const fresher = said && me.said !== said, tell = () => fresher && this.exclusive(async () => { const s = await this.load(); note(s, this.now(), `⚠휴대폰이 신호를 받았지만 ${said} (${me.by || '등록한 화면 모름'})`, config(this.env)); await this.st.put('state', s); });
+                if (fresher) me.said = said;
+                if (body.err) { await this.st.put('subs', subs); await tell(); return json({ ok: true }); }
+                me.got = (me.got || 0) + 1;
                 // 한 번에 5건까지만 띄운다. 감시자가 스스로 낸 알림(경고·전환·정리)을 먼저 담고, 남는 자리에 서버가 부탁한 알림(srv — 문의·예약 세션 보고 등)을 새것부터 채운다
                 // — 서버 알림이 몰려와도 감시 알림이 5건 밖으로 밀려 빠지지 않게. 띄우는 차례는 온 차례 그대로다.
                 const tail = (a, n) => (n > 0 ? a.slice(-n) : []), own = tail(unseen.filter((n) => !n.srv), 5);
@@ -415,7 +442,9 @@ export class Core {
                 // 허가를 묻는 경고는 감시자 알림이 5건을 넘어도 빠지지 않게 한다
                 const ask = unseen.filter((n) => n.ask).pop();
                 if (ask && !fresh.includes(ask)) fresh[0] = ask;
-                if (fresh.length) { me.seen = unseen[unseen.length - 1].id; await this.st.put('subs', subs); }
+                if (fresh.length) me.seen = unseen[unseen.length - 1].id;
+                await this.st.put('subs', subs);
+                await tell();
                 const items = fresh.length ? fresh : list.slice(-1), more = unseen.length - fresh.length;
                 // 5건에 못 들어 안 띄운 알림이 있으면 몇 건인지 한 건으로 알린다 — 조용히 빠지지 않게(문의 알림이 다른 서버 알림에 밀린 것을 알 수 있게). 글은 브리핑 탭 「감시자가 최근 보낸 알림」에 남아 있다
                 if (more > 0) items.push({ id: 'more', title: `알림 ${more}건이 더 있습니다`, body: '한꺼번에 많이 와서 최근 것만 띄웠습니다. 앱의 [브리핑] 「감시자가 최근 보낸 알림」에서 확인해 주세요.', ask: false, open: '/#brief' });
@@ -482,11 +511,12 @@ export class Core {
             // 모르는 등록이면 = 등록이 사라져 있었다(푸시 회사가 「없는 등록」이라고 답해 지웠거나 브라우저가 새 주소를 줬다) → 다시 넣고, 그랬다고 알린다.
             if (body.keep && all.some((x) => x.endpoint === body.endpoint)) return json({ ok: true, kept: true });
             const subs = all.filter((x) => x.endpoint !== body.endpoint);
-            subs.push({ endpoint: body.endpoint, at: this.now() });
+            const by = who(req.headers.get('User-Agent'), body.diag && typeof body.diag === 'object' ? body.diag : {});
+            subs.push({ endpoint: body.endpoint, at: this.now(), by });
             await this.st.put('subs', subs.slice(-5));   // 관리자 한 사람용 — 휴대폰 5대까지만 기억한다
             return this.exclusive(async () => {
                 const s = await this.load();
-                if (body.keep) note(s, this.now(), '이 휴대폰의 알림 등록이 사라져 있어, 앱을 열 때 스스로 다시 등록함', config(this.env));
+                note(s, this.now(), body.keep ? `이 휴대폰의 알림 등록이 사라져 있어, 앱을 열 때 스스로 다시 등록함 — ${by}` : `[알림 켜기]로 이 휴대폰을 등록함 — ${by}`, config(this.env));
                 await this.notify(s, body.keep ? { title: '알림 다시 연결', body: '이 휴대폰의 알림 등록이 사라져 있어 다시 연결했습니다. 그 사이에 못 받은 알림은 앱의 [브리핑] 맨 아래에 있습니다.', open: '/#brief' }
                     : { title: '알림 연결 완료', body: '이 휴대폰으로 서버 감시 알림을 보냅니다.' }, this.now());
                 await this.st.put('state', s);
