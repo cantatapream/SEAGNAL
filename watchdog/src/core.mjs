@@ -6,8 +6,8 @@
  *         저장소와 통신(fetch)을 바깥에서 넣어 주게 만들어, 검사가 가짜 저장소·가짜 통신으로 그대로 돌린다.
  * ----------------------------------------------------------------------------
  * [연계]
- *  - 사용하는 파일 : src/logic.mjs(판단) · src/probe.mjs(재기·설정값) · src/push.mjs(알림 신호) · src/fly.mjs(등급 읽기·바꾸기)
- *  - 서버 API      : 내가 내는 것 — GET /api/state · POST /api/cmd · POST /api/subscribe (머리말 X-Key 에 비밀번호)
+ *  - 사용하는 파일 : src/logic.mjs(판단) · src/report.mjs(정리 문장·정기 브리핑) · src/probe.mjs(재기·설정값) · src/push.mjs(알림 신호) · src/fly.mjs(등급 읽기·바꾸기)
+ *  - 서버 API      : 내가 내는 것 — GET /api/state · GET /api/report · POST /api/cmd · POST /api/prefs · POST /api/subscribe (머리말 X-Key 에 비밀번호)
  *                                   POST /api/notice · POST /api/act (알림을 받은 그 휴대폰만 — 구독 주소가 열쇠)
  *                                   POST /api/push (우리 앱 서버만 — 머리말 X-Push-Key. 문의 도착·예약 세션 보고를 관리자 앱 알림으로)
  *  - 마크업        : watchdog/public/index.html(관리자 앱 화면) · public/sw.js(알림 받기)
@@ -19,6 +19,7 @@
  * ============================================================================
  */
 import { initialState, step, command, scaled, view, note, kst } from './logic.mjs';
+import { report, briefs, setPrefs, incidentReport } from './report.mjs';
 import { config, probe } from './probe.mjs';
 import { newKeys, send } from './push.mjs';
 import { machines, setGuest, label } from './fly.mjs';
@@ -62,7 +63,8 @@ export class Core {
     /** 일을 한 번에 하나씩만 하게 줄을 세운다. 예: await this.exclusive(async () => { … }) @param {Function} fn @returns {Promise<*>} fn 의 결과 [연계] ← tick · cmd */
     exclusive(fn) { const run = this.queue.then(() => fn()); this.queue = run.catch(() => {}); return run; }
 
-    async load() { return (await this.st.get('state')) || initialState(); }
+    /** 저장된 상태를 읽는다. 나중에 생긴 칸(분석·브리핑용)이 옛 저장분에 없어도 처음 값으로 채워 준다. @returns {Promise<object>} [연계] ← tick · cmd · handle */
+    async load() { const saved = await this.st.get('state'), s = Object.assign(initialState(), saved); s.prefs = { ...initialState().prefs, ...(saved && saved.prefs) }; return s; }
     upGuest() { return { cpu_kind: this.env.UP_CPU_KIND || 'performance', cpus: Number(this.env.UP_CPUS || 2), memory_mb: Number(this.env.UP_MEMORY_MB || 4096) }; }
     downGuest(s) { return s.prevGuest || { cpu_kind: this.env.DOWN_CPU_KIND || 'shared', cpus: Number(this.env.DOWN_CPUS || 8), memory_mb: Number(this.env.DOWN_MEMORY_MB || 2048) }; }
 
@@ -185,17 +187,35 @@ export class Core {
     }
 
     /**
+     * 방금 끝난 「일」(경고부터 정상까지 · 올렸다 내릴 때까지)이 있으면 「일 정리」 알림을 한 번 보낸다(설정에서 끌 수 있다).
+     * 예: 내린 직후 → 알림 「일 정리」 '12/15 13:00 ~ 14:40 · 응답 장애 — 1시간 40분 동안 이어졌습니다. … 순서는 앱의 [브리핑]에 있습니다.'
+     * @param {object} s @param {number} now @param {object} cfg
+     * [연계] ← tick · cmd(저장 직전) / → report.incidentReport · notify
+     */
+    async afterwards(s, now, cfg) {
+        for (const inc of s.incidents) {
+            if (inc.told) continue;
+            inc.told = 1;
+            if (!s.prefs.after) continue;
+            const r = incidentReport(s, inc, now, cfg);
+            await this.notify(s, { title: '일 정리', open: '/#brief', body: `${r.title} — ${r.summary} 순서는 앱의 [브리핑]에 있습니다.` }, now);
+        }
+    }
+
+    /**
      * 1분마다: 재고(줄 밖에서 — 최대 20초 걸린다) → 줄을 서서 판단하고 → 할 일을 하고 → 저장한다.
-     * [연계] ← worker.mjs scheduled / → probe · logic.step · gradeLine · run · reconcile
+     * [연계] ← worker.mjs scheduled / → probe · logic.step · report.briefs · gradeLine · run · reconcile · afterwards
      */
     async tick() {
         const obs = await probe(this.env.TARGET, 20000, this.fetch);
         return this.exclusive(async () => {
             const cfg = config(this.env), s = await this.load(), now = this.now(), acts = step(s, obs, now, cfg);
             for (const a of acts) if (a.daily) a.body += await this.gradeLine(s);
+            briefs(s, acts, now, cfg);   // 정기 브리핑(어제 정리 · 몇 시간 정리 · 한 주 정리)을 설정대로 보탠다
             this.scaledNow = false;
             await this.run(s, acts, now, cfg);
             if (!this.scaledNow) await this.reconcile(s, now, cfg);   // 방금 등급을 바꾼 분에는 맞춰 보지 않는다 — Fly 가 아직 반영 중일 수 있어서(다음 분에 본다)
+            await this.afterwards(s, now, cfg);
             await this.st.put('state', s);
         });
     }
@@ -214,6 +234,7 @@ export class Core {
                 text = '알림 받는 휴대폰을 모두 지웠습니다. 다시 받으려면 [이 휴대폰에서 알림 켜기]를 눌러 주세요.';
                 note(s, now, '알림 받는 휴대폰을 모두 지움', cfg);
             } else text = (await this.run(s, command(s, cmd, now, cfg), now, cfg)).join(' ');
+            await this.afterwards(s, now, cfg);
             await this.st.put('state', s);
             return text;
         });
@@ -293,7 +314,18 @@ export class Core {
         if ((await this.st.get('self')) !== url.origin) await this.st.put('self', url.origin);   // 알림 서명의 연락처 칸에 쓸 내 주소
         if (path === '/api/state') {
             const L = (await this.st.get('locks')) || {};
-            return json({ ...view(await this.load(), this.now(), config(this.env)), vapid: (await this.keys()).publicKey, devices: ((await this.st.get('subs')) || []).length, badKeys: L.day === kst(this.now()).day ? L.n : 0 });
+            return json({ ...view(await this.load(), this.now(), config(this.env)), target: this.env.TARGET, vapid: (await this.keys()).publicKey, devices: ((await this.st.get('subs')) || []).length, badKeys: L.day === kst(this.now()).day ? L.n : 0 });
+        }
+        // 분석·브리핑·기록 탭의 자료(8일치라 크다) — 그 탭을 열었을 때만 받아 간다
+        if (path === '/api/report') return json(report(await this.load(), this.now(), config(this.env)));
+        if (path === '/api/prefs' && req.method === 'POST') {
+            return this.exclusive(async () => {
+                const s = await this.load(), now = this.now(), { changed, text } = setPrefs(s, body, now);
+                if (!changed) return json({ ok: true, prefs: s.prefs, text: '바뀐 것이 없습니다.' });   // 기록도 남기지 않는다 — 같은 값을 여러 번 보내 기록 200줄을 밀어내지 않게
+                note(s, now, `브리핑 설정 바꿈 — 정리 브리핑 ${text} · 일이 끝난 뒤 보고 ${s.prefs.after ? '켬' : '끔'} · 서버 다시 시작 알림 ${s.prefs.boot ? '켬' : '끔'}`, config(this.env));
+                await this.st.put('state', s);
+                return json({ ok: true, prefs: s.prefs, text: `저장했습니다 — 정리 브리핑 ${text} · 일이 끝난 뒤 보고 ${s.prefs.after ? '켬' : '끔'} · 서버 다시 시작 알림 ${s.prefs.boot ? '켬' : '끔'}` });
+            });
         }
         if (path === '/api/cmd' && req.method === 'POST') return json({ text: await this.cmd(['approve', 'ignore', 'down', 'test', 'forget'].includes(body.cmd) ? body.cmd : '') });
         if (path === '/api/subscribe' && req.method === 'POST') {

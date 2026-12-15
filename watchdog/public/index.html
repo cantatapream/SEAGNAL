@@ -1,104 +1,296 @@
 <!doctype html>
 <!--
   파일명: watchdog/public/index.html
-  역할  : 관리자 앱의 「서버 감시」 화면. 지금 서버 상태 · 최근 24시간 응답 시간 · 이번 달 추가 요금 · 기록을 보여 주고,
-          [전용 CPU로 올리기] [그냥 두기] [원래대로 내리기] [Fly 연결 시험] [알림 켜기] 버튼을 둔다.
+  역할  : 관리자 앱 화면. 아래 탭 다섯 개(홈 · 분석 · 브리핑 · 기록 · 관리)와 설정 · 감시 항목 화면으로 나뉜다.
+          홈     = 지금 서버 상태 · 경고가 났을 때의 [올리기]·[그냥 두기] · 최근 24시간 응답 시간 · 어제 정리 한 줄
+          분석   = 하루 시간표(시간대별 응답 시간) · 그날 있었던 일(시간 순서) · 한 주
+          브리핑 = 매일 정리 · 일이 생겼을 때의 정리 · 한 주 정리
+          기록   = 이번 달 전용 CPU 시간과 추가 요금 · 감시자가 남긴 기록 줄
+          관리   = 관리자 센터 · 1:1 문의 · 클로드 작업으로 가는 길
+          설정   = 알림 받는 휴대폰 · 정리 브리핑 주기(매일·하루 두 번·한 주·몇 시간마다) · 직접 올리기/내리기 · 기준 값
           이 화면은 감시자(Cloudflare)가 직접 내주므로 우리 앱 서버가 멈춰 있어도 열린다.
+          ⚠접속자 수·요청 수처럼 서버가 알려 줘야 하는 자료는 아직 붙지 않았다 — 그 자리는 「다음 단계」라고 적어 둔다(빈칸을 0 으로 보이지 않게).
   [연계]
-   - 서버 API : 감시자(watchdog/src/worker.mjs) GET /api/state · POST /api/cmd · POST /api/subscribe — 머리말 X-Key 에 비밀번호
+   - 서버 API : 감시자(watchdog/src/core.mjs) GET /api/state(15초마다) · GET /api/report(1분마다 — 분석·브리핑·기록 자료)
+                POST /api/cmd · POST /api/prefs · POST /api/subscribe — 머리말 X-Key 에 비밀번호
    - 사용하는 파일 : /sw.js(알림 받기) · /manifest.webmanifest(홈 화면 설치)
-   - 나를 쓰는 곳 : 관리자 휴대폰 브라우저 · 관리자 앱(APK)
+   - 나를 쓰는 곳 : 관리자 휴대폰 브라우저 · 관리자 앱(APK) · 알림을 눌렀을 때(/#brief · /#analysis 로 그 탭이 바로 열린다)
   [로드 순서] 혼자 도는 한 장짜리 화면 — 앱(index2.html)과 무관.
+  [설계 문서] watchdog/DESIGN.md 「주기 분석과 브리핑」 · 화면 시안(사용자가 고른 「A 아래 탭」)
 -->
 <html lang="ko">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0b1620">
-<title>SEA:GNAL 관리자 — 서버 감시</title>
+<title>SEA:GNAL 관리자</title>
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/icon-192.png">
 <style>
-  :root { --bg:#0b1620; --card:#14232f; --line:#24384a; --text:#e8eef3; --sub:#9fb2c1; --ok:#3fd0a4; --warn:#f2b84b; --bad:#ff6b6b; --btn:#1f6feb; }
+  :root { --bg:#0b1620; --card:#14232f; --line:#24384a; --text:#e8eef3; --sub:#9fb2c1; --ok:#3fd0a4; --warn:#f2b84b; --bad:#ff6b6b; --btn:#1f6feb; --soft:#2a4257; }
   * { box-sizing:border-box; }
-  body { margin:0; background:var(--bg); color:var(--text); font:16px/1.5 system-ui,-apple-system,"Noto Sans KR",sans-serif; padding:calc(12px + env(safe-area-inset-top)) 12px calc(24px + env(safe-area-inset-bottom)); }
-  h1 { font-size:18px; margin:4px 4px 12px; }
-  h2 { font-size:14px; color:var(--sub); margin:0 0 8px; font-weight:600; }
-  .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:14px; margin-bottom:12px; }
-  #headline { font-size:18px; font-weight:700; }
-  #headline.normal { color:var(--ok); } #headline.alerted, #headline.ignored { color:var(--bad); } #headline.up { color:var(--warn); }
-  .sub { color:var(--sub); font-size:13px; margin-top:4px; }
-  .row { display:flex; flex-wrap:wrap; gap:8px; margin-top:12px; }
-  button { flex:1 1 46%; min-height:48px; border:0; border-radius:10px; background:#2a4257; color:var(--text); font-size:15px; font-weight:600; }
-  button.main { background:var(--btn); } button.danger { background:#b4482f; }
-  button:disabled { opacity:.45; }
-  input { width:100%; min-height:48px; border-radius:10px; border:1px solid var(--line); background:#0f1c27; color:var(--text); font-size:16px; padding:0 12px; }
-  #msg { min-height:22px; color:var(--warn); font-size:14px; margin:8px 2px; white-space:pre-wrap; }
-  table { width:100%; border-collapse:collapse; font-size:13px; }
-  td, th { padding:4px 2px; text-align:right; border-bottom:1px solid var(--line); } td:first-child, th:first-child { text-align:left; }
-  th { color:var(--sub); font-weight:600; }
-  .slow { color:var(--warn); } .down { color:var(--bad); }
-  #log div { font-size:13px; padding:6px 0; border-bottom:1px solid var(--line); }
+  body { margin:0; background:var(--bg); color:var(--text); font:16px/1.5 system-ui,-apple-system,"Noto Sans KR",sans-serif; overflow-wrap:anywhere; }   /* 빈칸 없는 긴 글자(오류 문자열)가 화면을 가로로 넘기지 않게 */
   [hidden] { display:none !important; }
+  header { display:flex; align-items:center; gap:8px; padding:calc(12px + env(safe-area-inset-top)) 16px 8px; }
+  header .brand { margin:0; font-size:12px; color:var(--sub); }
+  h1 { font-size:20px; margin:0; }
+  h2 { font-size:14px; color:var(--sub); margin:0 0 8px; font-weight:600; }
+  header .grow { flex:1; min-width:0; }
+  .icon { flex:0 0 44px; width:44px; height:44px; min-height:44px; padding:0; border-radius:12px; background:var(--card); border:1px solid var(--line); display:grid; place-items:center; }
+  svg { width:22px; height:22px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
+  main { padding:4px 12px calc(84px + env(safe-area-inset-bottom)); max-width:560px; margin:0 auto; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:14px; margin-bottom:12px; }
+  .sub { color:var(--sub); font-size:13px; margin:4px 0 0; }
+  .big { font-size:18px; font-weight:700; margin:8px 0 0; }
+  .row { display:flex; flex-wrap:wrap; gap:8px; margin-top:12px; }
+  .between { display:flex; justify-content:space-between; align-items:baseline; gap:8px; }
+  button, a.btn { flex:1 1 46%; min-height:48px; border:0; border-radius:10px; background:var(--soft); color:var(--text); font:inherit; font-size:15px; font-weight:600; text-align:center; text-decoration:none; display:inline-grid; place-items:center; padding:0 10px; }
+  button.main, a.btn.main { background:var(--btn); } button.danger { background:#b4482f; }
+  button:disabled { opacity:.45; }
+  button.link { flex:0 0 auto; min-height:44px; background:none; color:#7db4ff; font-size:13px; padding:0 4px; }
+  input[type=password] { width:100%; min-height:48px; border-radius:10px; border:1px solid var(--line); background:#0f1c27; color:var(--text); font-size:16px; padding:0 12px; }
+  /* 방금 한 일의 결과 문장 — 화면을 내려 둔 채 눌러도 보이게 위에 붙어 다닌다 */
+  #msg { position:sticky; top:0; z-index:2; background:var(--bg); color:var(--warn); font-size:14px; padding:6px 4px; margin-bottom:6px; white-space:pre-wrap; }
+  #msg:empty { display:none; }
+  .alarm { border:1px solid var(--warn); color:var(--warn); border-radius:10px; padding:8px 10px; font-size:13px; margin-bottom:10px; }
+  .pill { display:inline-block; font-size:13px; font-weight:700; padding:2px 10px; border-radius:999px; background:rgba(63,208,164,.15); color:var(--ok); }
+  .pill.bad { background:rgba(255,107,107,.15); color:var(--bad); } .pill.warn { background:rgba(242,184,75,.15); color:var(--warn); }
+  .tiles { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin-top:12px; }
+  .tiles.two { grid-template-columns:repeat(2,1fr); }
+  .tile { background:#0f1c27; border:1px solid var(--line); border-radius:10px; padding:8px 10px; }
+  .tile p { margin:0; } .tile .k { font-size:12px; color:var(--sub); } .tile .v { font-size:15px; font-weight:700; }
+  /* 막대 그래프 — 높이는 --h, 색은 그 시간에 느림·장애가 있었는지 */
+  .bars { display:flex; align-items:flex-end; gap:2px; height:84px; margin-top:6px; }
+  .bar { flex:1 1 0; min-width:0; min-height:0; height:100%; padding:0; border-radius:3px; background:none; display:flex; align-items:flex-end; }
+  .bar::before { content:""; display:block; width:100%; height:var(--h,6%); border-radius:3px; background:var(--ok); }
+  .bar.slow::before { background:var(--warn); } .bar.down::before { background:var(--bad); } .bar.none::before { background:var(--line); }
+  .bar[aria-pressed=true] { outline:2px solid #7db4ff; }
+  .axis { display:flex; justify-content:space-between; font-size:11px; color:var(--sub); margin-top:4px; }
+  .legend { font-size:12px; color:var(--sub); margin-top:8px; } .legend i { display:inline-block; width:10px; height:10px; border-radius:2px; margin:0 4px 0 10px; vertical-align:-1px; } .legend i:first-child { margin-left:0; }
+  .seg, .chips { display:flex; gap:6px; margin-bottom:12px; overflow-x:auto; }
+  .seg button, .chips button { flex:1 0 auto; min-height:44px; font-size:14px; background:var(--card); border:1px solid var(--line); color:var(--sub); }
+  .chips button { flex:0 0 auto; border-radius:999px; padding:0 14px; }
+  .seg button[aria-pressed=true], .chips button[aria-pressed=true] { background:var(--btn); border-color:var(--btn); color:#fff; }
+  .list div { font-size:14px; padding:8px 0; border-bottom:1px solid var(--line); } .list div:last-child { border-bottom:0; }
+  .list .t { color:var(--sub); font-variant-numeric:tabular-nums; margin-right:8px; }
+  .later { font-size:13px; color:var(--sub); border:1px dashed var(--line); border-radius:10px; padding:8px 10px; margin-top:8px; }
+  .grid { display:grid; grid-template-columns:76px repeat(8,1fr); gap:3px; align-items:center; font-size:12px; color:var(--sub); margin-top:8px; }
+  .cell { min-height:26px; height:26px; padding:0; border-radius:4px; background:var(--ok); flex:none; }
+  .cell.slow { background:var(--warn); } .cell.down { background:var(--bad); } .cell.none { background:var(--line); } .cell.head { background:none; text-align:center; height:auto; min-height:0; }
+  table { width:100%; border-collapse:collapse; font-size:13px; margin-top:8px; }
+  td, th { padding:5px 2px; text-align:right; border-bottom:1px solid var(--line); } td:first-child, th:first-child { text-align:left; }
+  th { color:var(--sub); font-weight:600; } td.slow { color:var(--warn); } td.down { color:var(--bad); }
+  .opt { display:flex; align-items:center; justify-content:space-between; gap:10px; min-height:48px; border-bottom:1px solid var(--line); font-size:15px; }
+  .opt small { display:block; color:var(--sub); font-size:12px; } .opt .grow { flex:1; min-height:48px; display:flex; flex-direction:column; justify-content:center; }
+  .opt input { width:22px; height:22px; accent-color:var(--btn); flex:none; }
+  select { min-height:44px; border-radius:8px; border:1px solid var(--line); background:#0f1c27; color:var(--text); font:inherit; padding:0 8px; }
+  nav { position:fixed; left:0; right:0; bottom:0; display:flex; background:#0e1b26; border-top:1px solid var(--line); padding-bottom:env(safe-area-inset-bottom); }
+  nav button { flex:1 1 0; min-height:60px; border-radius:0; background:none; color:var(--sub); font-size:12px; font-weight:600; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px; }
+  nav button[aria-current=page] { color:#7db4ff; }
 </style>
 </head>
 <body>
-<h1>서버 감시</h1>
 
-<div class="card" id="login" hidden>
-  <h2>비밀번호</h2>
-  <input id="pw" type="password" autocomplete="current-password" placeholder="감시자 비밀번호">
-  <div class="row"><button class="main" id="enter">들어가기</button></div>
-  <div class="sub" id="pwmsg"></div>
+<div id="login" hidden>
+  <header><div class="grow"><p class="brand">SEA:GNAL 관리자</p><h1>서버 감시</h1></div></header>
+  <main><div class="card">
+    <h2>비밀번호</h2>
+    <input id="pw" type="password" autocomplete="current-password" placeholder="감시자 비밀번호">
+    <div class="row"><button class="main" id="enter">들어가기</button></div>
+    <p class="sub" id="pwmsg"></p>
+  </div></main>
 </div>
 
 <div id="app" hidden>
-  <div class="card">
-    <div id="headline">불러오는 중…</div>
-    <div class="sub" id="checked"></div>
-    <div class="sub" id="current"></div>
-    <div class="row">
-      <button class="main" id="approve">전용 CPU로 올리기</button>
-      <button id="ignore">그냥 두기</button>
-      <button class="danger" id="down">원래대로 내리기</button>
-      <button id="test">Fly 연결 시험</button>
-    </div>
-    <div id="msg"></div>
-  </div>
+  <header>
+    <button class="icon" id="back" aria-label="뒤로" hidden><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+    <div class="grow"><p class="brand">SEA:GNAL 관리자</p><h1 id="title">서버 감시</h1></div>
+    <button class="icon" id="gear" aria-label="알림과 브리핑 설정"><svg viewBox="0 0 24 24"><path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/></svg></button>
+  </header>
 
-  <div class="card">
-    <h2>알림</h2>
-    <div class="sub" id="devices"></div>
-    <div class="row"><button id="notify">이 휴대폰에서 알림 켜기</button><button id="forget">알림 받는 휴대폰 모두 지우기</button></div>
-    <div class="sub" id="badkeys"></div>
-  </div>
+  <main>
+    <div id="msg" role="status"></div>
+    <!-- 화면이 옛 내용을 지금 것처럼 보여 주지 않게 하는 두 줄 — 어느 탭에서나 보인다 -->
+    <p class="alarm" id="net" hidden></p>
+    <p class="alarm" id="stale" hidden>⚠감시자가 마지막으로 잰 지 3분이 넘었습니다. 아래 상태와 분석은 그때까지의 것입니다.</p>
 
-  <div class="card"><h2>추가 요금</h2><div id="month"></div></div>
-  <div class="card"><h2>지금 기준</h2><div class="sub" id="rules"></div></div>
-  <div class="card">
-    <h2>최근 24시간 응답 시간 (첫 화면)</h2>
-    <table><thead><tr><th>시간</th><th>평균</th><th>최대</th><th>느림</th><th>장애</th></tr></thead><tbody id="hours"></tbody></table>
-  </div>
-  <div class="card"><h2>기록</h2><div id="log"></div></div>
-  <div class="row"><button id="logout">비밀번호 지우기</button></div>
+    <!-- ───────── 홈 ───────── -->
+    <section id="s-home">
+      <div class="card">
+        <div class="between"><span class="pill" id="pill">확인 중</span><span class="sub" id="checked"></span></div>
+        <p class="big" id="headline">불러오는 중…</p>
+        <p class="sub" id="current"></p>
+        <div class="row" id="askrow" hidden><button class="main" id="approve">전용 CPU로 올리기</button><button id="ignore">그냥 두기</button></div>
+        <div class="row" id="downrow" hidden><button class="danger" id="down">원래대로 내리기</button></div>
+        <div class="tiles">
+          <div class="tile"><p class="k">오늘 느림</p><p class="v" id="t-slow">-</p></div>
+          <div class="tile"><p class="k">오늘 장애</p><p class="v" id="t-down">-</p></div>
+          <div class="tile"><p class="k">이번 달 전용 CPU</p><p class="v" id="t-up">-</p></div>
+        </div>
+      </div>
+      <div class="card" id="nodevice" hidden>
+        <p class="sub" style="color:var(--warn)">⚠알림을 받는 휴대폰이 없습니다. 지금은 경고가 나도 알림이 오지 않습니다.</p>
+        <div class="row"><button data-go="settings">설정에서 알림 켜기</button></div>
+      </div>
+      <div class="card">
+        <div class="between"><h2>최근 24시간 응답 시간</h2><button class="link" data-go="analysis">분석 보기</button></div>
+        <div id="h-bars"></div>
+        <div class="axis"><span>23시간 전</span><span>12시간 전</span><span>이번 시간</span></div>
+        <p class="sub" id="h-pick">막대를 누르면 그 시간의 값이 보입니다.</p>
+      </div>
+      <div class="card">
+        <div class="between"><h2 id="b-title">정리</h2><button class="link" data-go="brief">브리핑 읽기</button></div>
+        <p id="b-text" style="margin:0">불러오는 중…</p>
+        <p class="sub" id="b-when"></p>
+      </div>
+      <div class="row" style="margin:0 0 12px"><button data-go="watch">감시 항목 보기</button><button data-go="manage">문의 · 클로드 작업</button></div>
+    </section>
+
+    <!-- ───────── 분석 ───────── -->
+    <section id="s-analysis" hidden>
+      <div class="seg" id="a-seg"><button data-v="day">하루 시간표</button><button data-v="lines">있었던 일</button><button data-v="week">한 주</button></div>
+      <div class="chips" id="a-days"></div>
+      <div id="a-body"></div>
+    </section>
+
+    <!-- ───────── 브리핑 ───────── -->
+    <section id="s-brief" hidden>
+      <div class="seg" id="r-seg"><button data-v="daily">매일</button><button data-v="incident">일이 생겼을 때</button><button data-v="week">한 주</button></div>
+      <div class="card"><div class="between"><p style="margin:0;font-size:14px" id="r-sched"></p><button class="link" data-go="settings">바꾸기</button></div></div>
+      <div id="r-body"></div>
+    </section>
+
+    <!-- ───────── 기록 ───────── -->
+    <section id="s-log" hidden>
+      <div class="card">
+        <div class="tiles two" style="margin-top:0">
+          <div class="tile"><p class="k" id="u-month">이번 달 · 전용 CPU를 쓴 시간</p><p class="v" id="u-time">-</p></div>
+          <div class="tile"><p class="k">늘어난 요금</p><p class="v" id="u-cost">-</p></div>
+        </div>
+        <p class="sub" id="u-rate"></p>
+      </div>
+      <div class="chips" id="l-chips"><button data-v="all">전체</button><button data-v="warn">경고</button><button data-v="grade">등급 바꿈</button><button data-v="notice">알림 · 설정</button></div>
+      <div id="l-body"></div>
+    </section>
+
+    <!-- ───────── 관리 ───────── -->
+    <section id="s-manage" hidden>
+      <div class="card">
+        <h2>통합관리자 센터</h2>
+        <p class="sub" style="margin-top:0">앱을 열어 관리자 센터로 바로 갑니다. 지금은 앱 전체가 뜬 뒤에 열립니다. 관리자 센터만 가볍게 띄우는 것은 다음 단계에서 만듭니다.</p>
+        <div class="row"><a class="btn main" id="m-admin" target="_blank" rel="noopener">관리자 센터 열기</a></div>
+      </div>
+      <div class="card">
+        <h2>클로드 작업</h2>
+        <p class="sub" style="margin-top:0">관리자 센터의 「클로드」 탭을 엽니다. 클로드가 한 일을 보고, 정할 것을 정하고, 지시를 보냅니다.</p>
+        <div class="row"><a class="btn" id="m-claude" target="_blank" rel="noopener">클로드 작업 열기</a></div>
+      </div>
+      <div class="card">
+        <h2>1:1 문의</h2>
+        <p class="later" style="margin-top:0">새 문의가 오면 이 앱으로 알림이 오고 여기서 바로 읽고 답하는 것은 다음 단계에서 만듭니다. 지금은 관리자 센터에서 보실 수 있습니다.</p>
+      </div>
+    </section>
+
+    <!-- ───────── 설정 ───────── -->
+    <section id="s-settings" hidden>
+      <div class="card">
+        <h2>알림 받는 휴대폰</h2>
+        <p class="sub" id="devices" style="margin-top:0"></p>
+        <div class="row"><button class="main" id="notify">이 휴대폰에서 알림 켜기</button><button id="forget">모두 지우기</button></div>
+        <p class="sub" id="badkeys"></p>
+      </div>
+      <div class="card" id="p-brief">
+        <h2>정리 브리핑을 받는 주기</h2>
+        <label class="opt"><span>매일 아침 <small>9시에 어제 정리</small></span><input type="radio" name="brief" value="daily" disabled></label>
+        <label class="opt"><span>하루 두 번 <small>9시에 어제 정리 · 21시에 오늘 정리</small></span><input type="radio" name="brief" value="twice" disabled></label>
+        <!-- 이 줄만 이름표 안에 고르는 상자를 넣지 않는다 — 넣으면 글자를 눌렀을 때 라디오가 아니라 상자에 초점이 간다 -->
+        <div class="opt"><label class="grow" for="b-hours">몇 시간마다 <small>정각에 방금 지난 시간의 정리 (밤에도 옵니다)</small></label>
+          <select id="every" aria-label="몇 시간마다 받을지" disabled><option value="1">1시간</option><option value="2">2시간</option><option value="3">3시간</option><option value="4">4시간</option><option value="6">6시간</option><option value="8">8시간</option><option value="12">12시간</option></select><input type="radio" name="brief" value="hours" id="b-hours" disabled></div>
+        <label class="opt"><span>일주일에 한 번 <small>월요일 9시에 지난 한 주 정리</small></span><input type="radio" name="brief" value="weekly" disabled></label>
+        <label class="opt"><span>받지 않음 <small>앱 화면에서만 보기</small></span><input type="radio" name="brief" value="none" disabled></label>
+        <p class="sub">어느 것을 골라도 매일 아침 9시의 「감시 정상」 한 줄은 옵니다. 감시자가 멈추면 이 알림이 끊기므로, 멈춘 것을 알아챌 수 있게 하는 신호입니다.</p>
+      </div>
+      <div class="card">
+        <h2>일이 있을 때 바로 받는 알림</h2>
+        <label class="opt"><span>서버 경고와 허가 요청 <small>끌 수 없음</small></span><input type="checkbox" checked disabled></label>
+        <label class="opt"><span>일이 끝난 뒤 보고 <small>언제부터 언제까지, 무엇을 했는지 한 번에</small></span><input type="checkbox" id="p-after" disabled></label>
+        <label class="opt"><span>서버가 다시 시작했을 때 <small>새 버전을 올릴 때마다 옵니다</small></span><input type="checkbox" id="p-boot" disabled></label>
+        <p class="later">특보 알림을 보낸 뒤 30분 주의 · 저장 공간 80% 알림은 서버가 알려 줘야 하는 자료라 다음 단계에서 붙습니다.</p>
+      </div>
+      <div class="card">
+        <h2>직접 바꾸기</h2>
+        <p class="sub" style="margin-top:0">경고가 없어도 손으로 올리고 내릴 수 있습니다. 바꿀 때마다 서버가 한 번 다시 시작합니다.</p>
+        <div class="row"><button id="approve2">전용 CPU로 올리기</button><button id="down2">원래대로 내리기</button><button id="test">Fly 연결 시험</button></div>
+      </div>
+      <div class="card"><h2>지금 기준</h2><p class="sub" id="rules" style="margin-top:0"></p></div>
+      <div class="row" style="margin-bottom:12px"><button id="logout">비밀번호 지우기</button></div>
+    </section>
+
+    <!-- ───────── 감시 항목 ───────── -->
+    <section id="s-watch" hidden>
+      <div class="card">
+        <h2>바깥에서 재는 것 — 지금 감시 중</h2>
+        <div class="list" id="w-now"></div>
+      </div>
+      <div class="card">
+        <h2>서버가 알려 줘야 하는 것 — 다음 단계</h2>
+        <div class="list">
+          <div>접속자 수 <span class="sub">몇 시부터 몇 시까지 접속이 늘었는지</span></div>
+          <div>요청 수 <span class="sub">몇 시부터 몇 시까지 요청이 몰렸는지</span></div>
+          <div>알림을 보낸 뒤의 접속 <span class="sub">특보 알림 뒤 접속이 얼마나 느는지</span></div>
+          <div>저장 공간 <span class="sub">80%가 되면 알림</span></div>
+          <div>자료 수집 실패 <span class="sub">바깥 자료를 못 받아 오고 있는지</span></div>
+        </div>
+        <p class="sub">이 다섯 가지는 감시자가 서버에 물어서 받아 와야 합니다. 서버가 멈춘 동안은 「자료 없음」으로 보이고, 경고와 전환은 지금처럼 바깥에서 잰 응답 시간만으로 정합니다.</p>
+      </div>
+    </section>
+  </main>
+
+  <nav aria-label="아래 탭">
+    <button data-go="home"><svg viewBox="0 0 24 24"><path d="M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>홈</button>
+    <button data-go="analysis"><svg viewBox="0 0 24 24"><path d="M5 20V10M12 20V4M19 20v-7"/></svg>분석</button>
+    <button data-go="brief"><svg viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6zM9 10h6M9 14h6M9 18h4"/></svg>브리핑</button>
+    <button data-go="log"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>기록</button>
+    <button data-go="manage"><svg viewBox="0 0 24 24"><path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z"/></svg>관리</button>
+  </nav>
 </div>
 
 <script>
 /** 화면 요소를 id 로 찾는다. 예: $('msg') @param {string} id @returns {HTMLElement} [연계] ← 이 파일 전체 */
 const $ = (id) => document.getElementById(id);
 const KEY = 'watchdog_key';
-let state = null;
+// 화면 이름 → 제목. settings·watch 는 아래 탭에 없는 「안쪽 화면」이라 [뒤로] 단추가 보인다
+const SCREENS = { home: '서버 감시', analysis: '분석', brief: '브리핑', log: '기록', manage: '관리', settings: '알림과 브리핑 설정', watch: '감시 항목' };
+const BRIEF_NAME = { daily: '매일 아침 9시', twice: '하루 두 번(9시 · 21시)', weekly: '일주일에 한 번(월요일 9시)', none: '받지 않음(앱 화면에서만)' };
+// 기록 줄을 고르는 낱말 — 기록은 감시자가 쓴 문장이라 낱말로 가른다
+const LOG_FILTER = { all: /./, warn: /경고|장애|느림|나쁨|정상/, grade: /올림|되돌림|올리|내리|등급|전용 CPU/, notice: /알림|브리핑|휴대폰/ };
+let state = null, rep = null, gotAt = '';             // /api/state · /api/report 의 최근 답과, 마지막으로 받는 데 성공한 시각(글자)
+// 탭 안에서 지금 고른 것. day = 날짜 글자('2026-12-15' — 순번으로 기억하면 자정에 보던 날이 말없이 바뀐다) · pick = 그래프마다 눌러 둔 칸
+const ui = { ana: 'day', day: '', brief: 'daily', log: 'all', pick: {} };
 
 /**
- * 감시자에게 요청을 보낸다(비밀번호를 머리말에 싣는다). 비밀번호가 틀리면 입력 칸으로 돌아간다.
+ * 요소 하나를 만든다(글자는 textContent 로만 넣는다 — 감시자가 보낸 문장을 HTML 로 풀지 않는다).
+ * 예: el('p', 'sub', '마지막 확인 12/15 17:51') · el('div', 'list', null, [el('div', '', '줄 하나')])
+ * @param {string} tag @param {string} [cls] @param {string|null} [text] @param {Array<Node>} [kids] @returns {HTMLElement}
+ * [연계] ← 이 파일의 모든 그리기 함수
+ */
+function el(tag, cls, text, kids) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; if (kids) e.append(...kids); return e; }
+/** 카드 하나를 만든다. 예: card('눈에 띈 구간', [el('p','', '…')]) @param {string} [title] @param {Array<Node>} kids @returns {HTMLElement} [연계] ← 분석·브리핑·기록 그리기 */
+function card(title, kids) { return el('div', 'card', null, [...(title ? [el('h2', '', title)] : []), ...kids]); }
+/** 문장 여러 줄을 목록으로. 비었으면 empty 한 줄. 예: list(['13:02 경고 보냄'], '기록이 없습니다') @param {string[]} lines @param {string} empty @returns {HTMLElement} [연계] ← 분석·브리핑 그리기 */
+function list(lines, empty) { return el('div', 'list', null, (lines.length ? lines : [empty]).map((t) => el('div', '', t))); }
+
+/**
+ * 감시자에게 요청을 보낸다(비밀번호를 머리말에 싣는다). 비밀번호가 틀렸거나 잠겼으면 입력 칸으로 돌아가 그 까닭을 입력 칸 아래에 적는다.
  * 예: await api('/api/cmd', {cmd:'test'}) → { text:'Fly 연결 성공 — …' }
  * @param {string} path @param {object} [body] 있으면 POST @returns {Promise<object>}
- * [연계] → watchdog/src/worker.mjs /api/state · /api/cmd · /api/subscribe
+ * [연계] → watchdog/src/core.mjs /api/state · /api/report · /api/cmd · /api/prefs · /api/subscribe
  */
 async function api(path, body) {
     const r = await fetch(path, { method: body ? 'POST' : 'GET', cache: 'no-store', headers: { 'X-Key': localStorage.getItem(KEY) || '', 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
     const j = await r.json().catch(() => ({}));
-    if (r.status === 401) { localStorage.removeItem(KEY); show(false); }
+    // 401 = 틀림(저장해 둔 것을 지운다) · 429 = 여러 번 틀려 잠김. 둘 다 본 화면에 둘 수 없다 — 까닭은 입력 칸 아래에 보여야 읽힌다(본 화면 안에 적으면 숨겨져 안 보인다)
+    if (r.status === 401 || r.status === 429) { if (r.status === 401) localStorage.removeItem(KEY); show(false); $('pwmsg').textContent = j.error || '들어갈 수 없습니다.'; }
     if (!r.ok) throw new Error(j.error || ('감시자 응답 ' + r.status));
     return j;
 }
@@ -106,25 +298,188 @@ async function api(path, body) {
 /** 비밀번호 칸과 본 화면을 바꿔 보여 준다. @param {boolean} inside 본 화면이면 true [연계] ← api · 시작 · 버튼 */
 function show(inside) { $('login').hidden = inside; $('app').hidden = !inside; }
 
-/** 초를 보기 좋게. 예: sec(640) → '0.6초', sec(null) → '-' @param {number|null} ms @returns {string} [연계] ← render */
-function sec(ms) { return ms == null ? '-' : (ms / 1000).toFixed(1) + '초'; }
+/** 초를 보기 좋게(1초 미만은 소수 둘째 자리까지 — 평소 값이 0.05초 아래라 「0.0초」로만 보이지 않게). 예: sec(640) → '0.64초', sec(23) → '0.02초', sec(4200) → '4.2초', sec(null) → '-' @param {number|null} ms @returns {string} [연계] ← 그리기 함수들 */
+function sec(ms) { return ms == null ? '-' : (ms / 1000).toFixed(ms < 1000 ? 2 : 1) + '초'; }
 
-/** 감시자 상태를 받아 화면을 다시 그린다. [연계] ← 15초 타이머 · 버튼 뒤 / → api('/api/state') */
-async function render() {
-    try { state = await api('/api/state'); } catch (e) { $('msg').textContent = e.message; return; }
-    $('headline').textContent = state.headline; $('headline').className = state.phase;
-    $('checked').textContent = state.checkedAt ? '마지막 확인 ' + state.checkedAt + ' (1분마다)' : '';
-    $('current').textContent = state.current;
-    $('month').textContent = state.month; $('rules').textContent = state.rules;
-    $('approve').disabled = state.phase === 'up'; $('down').disabled = state.phase !== 'up'; $('ignore').disabled = state.phase !== 'alerted';
-    $('devices').textContent = '알림을 받는 휴대폰 ' + state.devices + '대' + (state.devices ? '' : ' — 아래 버튼을 눌러야 경고가 옵니다');
-    $('badkeys').textContent = state.badKeys ? '⚠오늘 틀린 비밀번호로 들어오려 한 횟수 ' + state.badKeys + '번 (본인이 틀린 것이 아니면 누군가 넣어 보는 중입니다)' : '';
-    $('hours').replaceChildren(...state.hours.slice().reverse().map((h) => {
-        const tr = document.createElement('tr');
-        [h.hour, sec(h.avg), sec(h.max || null), h.slow || '', h.down || ''].forEach((v, i) => { const td = document.createElement('td'); td.textContent = v; if (i === 3 && v) td.className = 'slow'; if (i === 4 && v) td.className = 'down'; tr.appendChild(td); });
-        return tr;
-    }));
-    $('log').replaceChildren(...(state.log.length ? state.log : ['아직 기록이 없습니다.']).map((t) => { const d = document.createElement('div'); d.textContent = t; return d; }));
+/**
+ * 화면(탭)을 바꾼다. 주소 끝의 #이름 과 맞물려 있어 휴대폰의 뒤로 가기가 듣고, 알림을 눌러 /#brief 로 들어오면 그 탭이 바로 열린다.
+ * 예: go('analysis') → 분석 탭 · go('settings') → 설정(뒤로 단추가 보인다)
+ * @param {string} name SCREENS 의 이름 [연계] ← 아래 탭 · data-go 단추 · hashchange
+ */
+function go(name) { if (location.hash.slice(1) !== name) location.hash = name; else route(); }
+/** 주소의 #이름 을 읽어 그 화면만 보이게 한다(모르는 이름은 홈). [연계] ← go · hashchange · 시작 */
+function route() {
+    const h = location.hash.slice(1), name = Object.hasOwn(SCREENS, h) ? h : 'home', inner = name === 'settings' || name === 'watch';
+    for (const k of Object.keys(SCREENS)) $('s-' + k).hidden = k !== name;
+    $('title').textContent = SCREENS[name]; $('back').hidden = !inner; $('gear').hidden = inner;
+    document.querySelectorAll('nav button').forEach((b) => { if (b.dataset.go === (inner ? 'home' : name)) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
+    $('msg').textContent = ''; scrollTo(0, 0);   // 앞 화면에서 한 일의 결과 문장은 화면을 옮기면 지운다
+}
+
+/**
+ * 시간대 막대 그래프를 만든다. 높이 = 그 시간의 평균 응답 시간(가장 큰 값 또는 0.3초 가운데 큰 쪽이 꼭대기), 색 = 느림·장애가 있었는지.
+ * 눌러 둔 막대는 다시 그려도(15초·1분마다) 그대로 둔다.
+ * 예: bars(state.hours, (h) => h.hour, $('h-pick'), 'home')
+ * @param {Array<object|null>} hours { avg, max, n, slow, down } — 잰 적이 없는 시간은 null 이거나 n 이 0
+ * @param {Function} name (h, i) → 그 막대의 이름('13시대') @param {HTMLElement} out 누른 막대의 값을 적을 곳 @param {string} key 눌러 둔 칸을 기억할 이름 @returns {HTMLElement}
+ * [연계] ← renderState(홈) · renderAnalysis(하루 시간표)
+ */
+function bars(hours, name, out, key) {
+    const top = Math.max(300, ...hours.map((h) => (h && h.avg) || 0)), none = (h) => !h || !h.n;
+    const say = (h, i) => `${name(h, i)}: ` + (none(h) ? '잰 기록이 없습니다' : `평균 ${h.avg == null ? '응답 없음' : sec(h.avg)} · 가장 느린 값 ${sec(h.max || null)} · ${h.n}번 재어 느림 ${h.slow}번 · 장애 ${h.down}번`);
+    const box = el('div', 'bars');
+    hours.forEach((h, i) => {
+        const b = el('button', 'bar' + (none(h) ? ' none' : h.down ? ' down' : h.slow ? ' slow' : ''));
+        b.type = 'button'; b.setAttribute('aria-label', say(h, i)); b.setAttribute('aria-pressed', String(ui.pick[key] === i));
+        b.style.setProperty('--h', none(h) ? '6%' : h.avg == null ? '100%' : Math.max(6, Math.round(h.avg / top * 100)) + '%');
+        b.onclick = () => { ui.pick[key] = i; box.querySelectorAll('.bar').forEach((x) => x.setAttribute('aria-pressed', String(x === b))); out.textContent = say(h, i); };
+        if (ui.pick[key] === i) out.textContent = say(h, i);
+        box.appendChild(b);
+    });
+    return box;
+}
+/** 색이 무슨 뜻인지 한 줄. 예: legend([['var(--ok)', '정상']]) @param {Array<[string,string]>} items [색, 말] @returns {HTMLElement} [연계] ← renderAnalysis */
+function legend(items) { const p = el('p', 'legend'); items.forEach(([c, t]) => { const i = el('i'); i.style.background = c; p.append(i, t); }); return p; }
+
+/** 감시자 상태(/api/state)로 홈·기록 머리·설정·감시 항목을 그린다. [연계] ← refresh · 버튼 뒤 */
+function renderState() {
+    const s = state, asking = s.phase === 'alerted' || s.phase === 'ignored', never = !s.checkedAt;
+    // 초록 「정상」은 「방금 재었고 그 값이 정상」일 때만 띄운다. 아직 못 잼 · 감시자가 쉼 · 방금 값이 나쁨(경고 전)은 모두 정상이 아니다
+    const pill = s.stale ? ['확인 멈춤', 'warn'] : asking ? ['경고', 'bad'] : s.phase === 'up' ? ['전용 CPU 사용 중', 'warn'] : never ? ['아직 재지 않음', 'warn'] : s.lastLevel !== 'ok' ? ['지켜보는 중', 'warn'] : ['정상', ''];
+    $('pill').textContent = pill[0]; $('pill').className = 'pill ' + pill[1];
+    $('headline').textContent = s.headline; $('stale').hidden = !s.stale;
+    $('checked').textContent = never ? '감시자가 아직 한 번도 재지 않았습니다' : '마지막 확인 ' + s.checkedAt;
+    $('current').textContent = s.current;
+    $('askrow').hidden = !asking; $('ignore').disabled = s.phase !== 'alerted'; $('downrow').hidden = s.phase !== 'up';
+    $('approve2').disabled = s.phase === 'up'; $('down2').disabled = s.phase !== 'up';
+    const measured = s.hours.some((h) => h.n);   // 잰 값이 하나도 없으면 0분이 아니라 「-」
+    $('t-slow').textContent = measured ? s.today.slow + '분' : '-'; $('t-down').textContent = measured ? s.today.down + '분' : '-'; $('t-up').textContent = s.usage.time;
+    $('nodevice').hidden = s.devices > 0;
+    $('h-bars').replaceChildren(bars(s.hours, (h) => h.hour.replace(/^\d+-(\d+) (\d+)시$/, '$1일 $2시대'), $('h-pick'), 'home' + s.hours[23].hour));
+    // 기록 탭 머리
+    $('u-month').textContent = s.usage.month + ' · 전용 CPU를 쓴 시간'; $('u-time').textContent = s.usage.time; $('u-cost').textContent = s.usage.cost.replace(/\(.*/, '');
+    $('u-rate').textContent = `${s.usage.cost} · 1시간에 약 ${s.usage.rate}달러로 계산(미국 기준 요금표 값이라 실제 청구와 조금 다를 수 있습니다)`;
+    // 설정 — 감시자의 실제 값을 받은 뒤에야 누를 수 있다(받기 전의 빈 표시를 눌러 그 값이 저장되지 않게)
+    $('devices').textContent = '알림을 받는 휴대폰 ' + s.devices + '대' + (s.devices ? '' : ' — 아래 [알림 켜기]를 눌러야 경고가 옵니다');
+    $('badkeys').textContent = s.badKeys ? '⚠오늘 틀린 비밀번호로 들어오려 한 횟수 ' + s.badKeys + '번 (본인이 틀린 것이 아니면 누군가 넣어 보는 중입니다)' : '';
+    $('rules').textContent = s.rules;
+    document.querySelectorAll('input[name=brief]').forEach((r) => { r.checked = r.value === s.prefs.brief; r.disabled = false; });
+    if (document.activeElement !== $('every')) $('every').value = String(s.prefs.every);   // 고르는 상자를 열어 둔 동안에는 값을 덮지 않는다
+    $('every').disabled = $('p-after').disabled = $('p-boot').disabled = false;
+    $('p-after').checked = s.prefs.after; $('p-boot').checked = s.prefs.boot;
+    $('r-sched').textContent = '정리 브리핑: ' + (s.prefs.brief === 'hours' ? s.prefs.every + '시간마다' : BRIEF_NAME[s.prefs.brief]);
+    $('m-admin').href = s.target + '/?tab=admin'; $('m-claude').href = s.target + '/?tab=admin&admin=claude';
+    // 감시 항목 — 지금 값이 있는 것은 값을 함께 보여 준다
+    const l = s.hours[23];
+    $('w-now').replaceChildren(...[
+        ['첫 화면과 상태 확인 주소의 응답 시간', '1분마다 · ' + s.headline.split(' — ').pop()],
+        ['느림·장애가 이어지는지', s.rules.split(' · ').slice(0, 2).join(' · ') + '이면 경고'],
+        ['시간대별 응답 시간', l.n ? `이번 시간 평균 ${sec(l.avg)} · 가장 느린 값 ${sec(l.max || null)}` : '이번 시간에는 아직 재지 않음'],
+        ['서버가 다시 시작했는지', '새 버전을 올렸거나 등급을 바꿨거나 서버가 멈췄다 살아나면 기록'],
+        ['Fly 의 실제 등급', '전용 CPU 사용 중에는 매분, 평소에는 하루 한 번(아침 알림에 적힘)'],
+        ['감시자 자신', '매일 아침 9시 「감시 정상」 알림 · 3분 넘게 못 재면 이 화면에 「확인 멈춤」'],
+    ].map(([k, v]) => el('div', '', k + ' ', [el('span', 'sub', v)])));
+}
+
+/** 분석·브리핑·기록 자료(/api/report)로 세 탭과 홈의 정리 한 줄을 그린다. [연계] ← refresh · 탭 안의 고르기 단추 */
+function renderReport() {
+    if (!rep) return;
+    const past = rep.days.find((d) => !d.today) || rep.days[0];
+    $('b-title').textContent = (past.today ? '오늘 지금까지' : past.label + ' 정리'); $('b-text').textContent = past.headline + (past.facts[0] ? '. ' + past.facts[0] : '');
+    $('b-when').textContent = past.today ? '어제 기록이 아직 없어 오늘 것을 보여 드립니다.' : '';
+    renderAnalysis(); renderBrief(); renderLog();
+}
+
+/** 분석 탭: 하루 시간표 · 있었던 일 · 한 주. [연계] ← renderReport · 고르기 단추 / 자료 → report.mjs dayReport · weekReport */
+function renderAnalysis() {
+    document.querySelectorAll('#a-seg button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === ui.ana)));
+    const d = rep.days.find((x) => x.day === ui.day) || rep.days[0], out = [];   // 고른 날이 목록에서 밀려났으면(8일 지남) 오늘
+    $('a-days').hidden = ui.ana === 'week';
+    $('a-days').replaceChildren(...rep.days.map((x) => { const b = el('button', '', x.today ? '오늘' : x.label); b.setAttribute('aria-pressed', String(x === d)); b.onclick = () => { ui.day = x.day; renderAnalysis(); }; return b; }));
+    if (ui.ana === 'day') {
+        const pick = el('p', 'sub', '막대를 누르면 그 시간의 값이 보입니다.');
+        out.push(card(null, [el('p', 'big', d.headline), el('p', 'sub', d.n ? `평균 ${sec(d.avg)} · 가장 느렸던 응답 ${sec(d.max || null)}${d.maxHour >= 0 ? `(${d.maxHour}시대)` : ''} · ${d.n}번 잼` : '이 날은 잰 값이 없습니다.')]));
+        out.push(card('응답 시간', [bars(d.hours, (h, i) => i + '시대', pick, 'day' + d.day), el('div', 'axis', null, ['0시', '6시', '12시', '18시', '24시'].map((t) => el('span', '', t))), legend([['var(--ok)', '정상'], ['var(--warn)', '느림 있음'], ['var(--bad)', '장애 있음'], ['var(--line)', '잰 기록 없음']]), pick]));
+        out.push(card('접속자 · 요청 수', [el('p', 'later', '몇 시부터 몇 시까지 접속과 요청이 늘었는지는 서버에서 자료를 받아 와야 보입니다. 다음 단계에서 이 자리에 같은 시간표로 붙습니다.')]));
+        out.push(card('눈에 띈 구간', [list(d.facts.slice(d.n ? 1 : 0), d.n ? '느리거나 멈춘 구간이 없었습니다.' : '잰 기록이 없어 알 수 없습니다.'), el('p', 'sub', '1분에 한 번 재므로 1번을 1분으로 셉니다.')]));
+    } else if (ui.ana === 'lines') {
+        out.push(card(d.label + ' 있었던 일', [list(d.lines, d.n ? '이 날은 기록된 일이 없습니다.' : '잰 기록이 없어 알 수 없습니다.')]));
+    } else {
+        const w = rep.week, pick = el('p', 'sub', '칸을 누르면 그 시간대의 값이 보입니다.'), grid = el('div', 'grid');
+        grid.append(el('span'), ...[0, 3, 6, 9, 12, 15, 18, 21].map((h) => el('span', 'cell head', h + '시')));
+        w.grid.forEach((g, gi) => {
+            grid.append(el('span', '', g.label));
+            g.slots.forEach((x, i) => {
+                const b = el('button', 'cell' + (!x ? ' none' : x.bad >= 3 ? ' down' : x.bad ? ' slow' : '')), id = g.label + i;
+                const t = `${g.label} ${i * 3}~${i * 3 + 3}시: ` + (!x ? '잰 기록이 없습니다' : `평균 ${x.avg == null ? '응답 없음' : sec(x.avg)} · 느리거나 멈춘 시간 ${x.bad}분`);
+                b.type = 'button'; b.setAttribute('aria-label', t); b.onclick = () => { ui.pick.week = id; pick.textContent = t; };
+                if (ui.pick.week === id) pick.textContent = t;
+                grid.append(b);
+            });
+        });
+        out.push(card(w.title, [el('p', 'big', w.headline), list(w.facts, '')]));
+        out.push(card('요일과 시간대별 응답', [grid, legend([['var(--ok)', '정상'], ['var(--warn)', '나쁨 1~2분'], ['var(--bad)', '나쁨 3분 이상'], ['var(--line)', '잰 기록 없음']]), pick]));
+        out.push(card('접속이 붐비는 시간', [el('p', 'later', '요일과 시간대별 접속자 수는 서버에서 자료를 받아 와야 보입니다. 다음 단계에서 붙습니다.')]));
+    }
+    $('a-body').replaceChildren(...out);
+}
+
+/** 한 주 표(날마다 평균·가장 느림·느림·장애). 예: weekTable(rep.week.rows) @param {Array<object>} rows @returns {HTMLElement} [연계] ← renderBrief */
+function weekTable(rows) {
+    const t = el('table'), head = el('tr', '', null, ['날', '평균', '가장 느림', '느림', '장애'].map((x) => el('th', '', x)));
+    t.append(el('thead', '', null, [head]), el('tbody', '', null, rows.map((r) => el('tr', '', null, r.n ? [el('td', '', r.label), el('td', '', sec(r.avg)), el('td', '', sec(r.max || null)), el('td', r.slow ? 'slow' : '', r.slow ? r.slow + '분' : ''), el('td', r.down ? 'down' : '', r.down ? r.down + '분' : '')] : [el('td', '', r.label), el('td', '', '기록 없음'), el('td'), el('td'), el('td')]))));
+    return t;
+}
+
+/** 브리핑 탭: 매일 · 일이 생겼을 때 · 한 주. [연계] ← renderReport · 고르기 단추 / 자료 → report.mjs */
+function renderBrief() {
+    document.querySelectorAll('#r-seg button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === ui.brief)));
+    const out = [];
+    if (ui.brief === 'daily') {
+        rep.days.forEach((d) => out.push(card(d.today ? `오늘(${d.label}) 지금까지` : d.label + ' 하루 정리', [
+            el('p', 'big', d.headline),
+            // 잰 값이 없는 날은 0 이 아니라 「-」
+            el('div', 'tiles', null, [['느림 · 장애', d.n ? `${d.slow}분 · ${d.down}분` : '-'], ['가장 느림', d.n ? sec(d.max || null) : '-'], ['다시 시작', d.n ? d.boots.length + '번' : '-']].map(([k, v]) => el('div', 'tile', null, [el('p', 'k', k), el('p', 'v', v)]))),
+            list(d.facts, '잰 기록이 없습니다.'),
+        ])));
+        out.push(el('p', 'later', '가장 붐빈 시간 · 알림을 보낸 뒤의 접속 · 저장 공간은 서버에서 자료를 받아 와야 해서 다음 단계에서 이 정리에 들어갑니다.'));
+    } else if (ui.brief === 'incident') {
+        if (!rep.incidents.length) out.push(card(null, [el('p', '', '아직 경고가 나거나 등급을 바꾼 일이 없습니다.'), el('p', 'sub', '일이 생기면 언제부터 언제까지, 무엇을 했는지가 순서대로 여기에 남습니다.')]));
+        rep.incidents.forEach((i) => out.push(card(i.title, [el('p', '', i.summary), list(i.lines, '그 사이의 기록 줄은 오래되어 지워졌습니다.')])));
+    } else {
+        const w = rep.week;
+        out.push(card(w.title, [el('p', 'big', w.headline), list(w.facts, ''), weekTable(w.rows)]));
+    }
+    $('r-body').replaceChildren(...out);
+}
+
+/** 기록 탭: 고른 종류의 기록 줄을 날짜별로 묶어 보여 준다(최근 것이 위). [연계] ← renderReport · 고르기 단추 */
+function renderLog() {
+    document.querySelectorAll('#l-chips button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === ui.log)));
+    const rows = rep.log.filter((t) => LOG_FILTER[ui.log].test(t.slice(12))), groups = [];
+    for (const t of rows) { const day = t.slice(0, 5); let g = groups[groups.length - 1]; if (!g || g.day !== day) groups.push(g = { day, rows: [] }); g.rows.push(t); }
+    $('l-body').replaceChildren(...(groups.length ? groups.map((g) => card(g.day.replace('/', '월 ') + '일', [el('div', 'list', null, g.rows.map((t) => el('div', '', null, [el('span', 't', t.slice(6, 11)), t.slice(12)])))])) : [card(null, [el('p', '', rep.log.length ? '이 종류의 기록은 없습니다.' : '아직 기록이 없습니다.')])]));
+}
+
+/**
+ * 감시자에서 새로 받아 다시 그린다. 받지 못하면 화면 위에 「닿지 못했다 · 아래는 언제 받은 것」을 띄워 둔다
+ * (옛 「정상」이 지금 것처럼 남지 않게 — 그 줄은 다시 받는 데 성공해야 사라진다).
+ * @param {boolean} [withReport] 분석 자료도 받을지(1분에 한 번이면 넉넉하다) @returns {Promise<boolean>} 받았으면 true
+ * [연계] ← 타이머 · 버튼 뒤 · 시작 · 화면이 다시 보일 때
+ */
+async function refresh(withReport) {
+    try {
+        state = await api('/api/state'); renderState();
+        if (withReport || !rep) { rep = await api('/api/report'); renderReport(); }
+        const d = new Date(); gotAt = String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+        $('net').hidden = true;
+        return true;
+    } catch (e) {
+        $('net').textContent = `⚠감시자에서 새로 받지 못했습니다(${e.message}). ` + (gotAt ? `아래는 ${gotAt} 에 받은 내용이고 지금과 다를 수 있습니다.` : '아직 받은 내용이 없습니다.');
+        $('net').hidden = false;
+        if (state) { $('pill').textContent = '연결 안 됨'; $('pill').className = 'pill warn'; }
+        return false;
+    }
 }
 
 /** 버튼 하나를 감시자에 전하고 답을 보여 준다. @param {string} cmd approve·ignore·down·test·forget @param {string} [ask] 누르기 전에 다시 물을 문장 [연계] → api('/api/cmd') */
@@ -132,12 +487,24 @@ async function act(cmd, ask) {
     if (ask && !confirm(ask)) return;
     $('msg').textContent = '처리 중…';
     try { $('msg').textContent = (await api('/api/cmd', { cmd })).text; } catch (e) { $('msg').textContent = e.message; }
-    render();
+    refresh(true);
+}
+
+/**
+ * 설정 화면에서 바꾼 칸 하나를 감시자에 저장한다. 저장에 실패하면 화면의 표시를 감시자의 실제 값으로 되돌린다.
+ * 예: savePrefs({ after: false }) · savePrefs({ brief: 'hours', every: 6 })
+ * @param {object} change 바꾼 칸만 { brief?, every?, after?, boot? } [연계] → api('/api/prefs') → report.mjs setPrefs
+ */
+async function savePrefs(change) {
+    if (!state) return;
+    try { $('msg').textContent = (await api('/api/prefs', change)).text; } catch (e) { $('msg').textContent = '저장하지 못했습니다 — ' + e.message; renderState(); }
+    refresh(true);
 }
 
 /** 이 휴대폰을 알림 받을 기기로 등록한다. [연계] → /sw.js · api('/api/subscribe') */
 async function enableNotify() {
     try {
+        if (!state) throw new Error('감시자 상태를 아직 받지 못했습니다. 잠시 뒤 다시 눌러 주세요.');
         if (!('serviceWorker' in navigator) || !('PushManager' in window)) throw new Error('이 브라우저는 알림을 받을 수 없습니다. 크롬으로 열어 주세요.');
         if (await Notification.requestPermission() !== 'granted') throw new Error('알림 권한이 꺼져 있습니다. 휴대폰 설정에서 이 앱의 알림을 켜 주세요.');
         const reg = await navigator.serviceWorker.register('/sw.js'); await navigator.serviceWorker.ready;
@@ -146,27 +513,54 @@ async function enableNotify() {
         await api('/api/subscribe', { endpoint: sub.endpoint });
         $('msg').textContent = '알림을 켰습니다. 곧 「알림 연결 완료」 알림이 옵니다.';
     } catch (e) { $('msg').textContent = e.message; }
-    render();
+    refresh();
 }
 
-// 비밀번호는 머리말(X-Key)에 실려 가므로 영문·숫자·기호만 된다 — 한글이나 빈칸이 섞이면 브라우저가 요청 자체를 못 보낸다
-$('enter').onclick = () => {
+/**
+ * [들어가기] — 비밀번호를 넣고 감시자가 받아 준 뒤에야 본 화면을 연다(받기 전에 열면 앞사람이 보던 내용이 잠깐 보인다).
+ * 비밀번호는 머리말(X-Key)에 실려 가므로 영문·숫자·기호만 된다 — 한글이나 빈칸이 섞이면 브라우저가 요청 자체를 못 보낸다.
+ * [연계] ← #enter 단추 · 입력 칸의 Enter / → refresh
+ */
+async function enter() {
     const v = $('pw').value;
     if (!/^[!-~]+$/.test(v)) { $('pwmsg').textContent = '비밀번호는 영문·숫자·기호만 됩니다(한글·빈칸 없이). GitHub 금고에 넣은 값과 똑같이 넣어 주세요.'; return; }
-    $('pwmsg').textContent = ''; localStorage.setItem(KEY, v); $('pw').value = ''; show(true); render();
-};
-$('logout').onclick = () => { localStorage.removeItem(KEY); show(false); };
-$('approve').onclick = () => act('approve', '전용 CPU로 올립니다. 서버가 한 번 재시작되고 추가 요금이 듭니다. 올릴까요?');
-$('down').onclick = () => act('down', '원래 등급으로 내립니다. 서버가 한 번 재시작됩니다. 내릴까요?');
+    $('pwmsg').textContent = '확인 중…'; $('msg').textContent = ''; localStorage.setItem(KEY, v); $('pw').value = '';
+    state = rep = null;
+    if (await refresh(true)) { $('pwmsg').textContent = ''; show(true); route(); }
+    else if (localStorage.getItem(KEY) && $('pwmsg').textContent === '확인 중…') $('pwmsg').textContent = '감시자에 닿지 못했습니다. 통신 상태를 확인하고 다시 눌러 주세요.';   // 틀림·잠김이면 api 가 이미 까닭을 적었다
+}
+$('enter').onclick = enter;
+$('pw').onkeydown = (e) => { if (e.key === 'Enter') enter(); };
+// 지우면 받아 둔 내용도 버린다. 본 화면은 다음에 감시자가 비밀번호를 받아 준 뒤에야 다시 열리므로(enter) 앞의 내용이 보일 틈이 없다
+$('logout').onclick = () => { localStorage.removeItem(KEY); state = rep = null; gotAt = ''; show(false); };
+const UP_ASK = '전용 CPU로 올립니다. 서버가 한 번 재시작되고 추가 요금이 듭니다. 올릴까요?', DOWN_ASK = '원래 등급으로 내립니다. 서버가 한 번 재시작됩니다. 내릴까요?';
+$('approve').onclick = $('approve2').onclick = () => act('approve', UP_ASK);
+$('down').onclick = $('down2').onclick = () => act('down', DOWN_ASK);
 $('ignore').onclick = () => act('ignore');
 $('test').onclick = () => act('test');
 $('notify').onclick = enableNotify;
 $('forget').onclick = () => act('forget', '알림 받는 휴대폰을 모두 지웁니다(휴대폰을 잃어버렸을 때 씁니다). 지운 뒤에는 [알림 켜기]를 다시 눌러야 경고가 옵니다. 지울까요?');
+// [뒤로] — 앞 화면 기록을 믿지 않고 홈으로 바꾼다(알림을 눌러 설정으로 바로 들어온 경우 history.back 은 앱 밖으로 나간다)
+$('back').onclick = () => { location.replace('#home'); };
+$('gear').onclick = () => go('settings');
+document.querySelectorAll('[data-go]').forEach((b) => { b.onclick = () => go(b.dataset.go); });
+document.querySelectorAll('#a-seg button').forEach((b) => { b.onclick = () => { ui.ana = b.dataset.v; renderAnalysis(); }; });
+document.querySelectorAll('#r-seg button').forEach((b) => { b.onclick = () => { ui.brief = b.dataset.v; renderBrief(); }; });
+document.querySelectorAll('#l-chips button').forEach((b) => { b.onclick = () => { ui.log = b.dataset.v; renderLog(); }; });
+// 설정은 바꾼 칸 하나만 보낸다 — 네 값을 한꺼번에 보내면 아직 못 받은 칸의 빈 표시까지 저장된다
+document.querySelectorAll('input[name=brief]').forEach((r) => { r.onchange = () => savePrefs(r.value === 'hours' ? { brief: 'hours', every: Number($('every').value) } : { brief: r.value }); });
+$('every').onchange = () => { $('every').blur(); savePrefs({ brief: 'hours', every: Number($('every').value) }); };   // 시간을 고르면 그 주기를 고른 것으로 본다
+$('p-after').onchange = () => savePrefs({ after: $('p-after').checked });
+$('p-boot').onchange = () => savePrefs({ boot: $('p-boot').checked });
+addEventListener('hashchange', route);
+// 다른 앱에 갔다 돌아오면(알림을 눌러 돌아온 경우 포함) 바로 새로 받는다 — 안 그러면 최대 15초 동안 옛 상태와 [올리기] 없는 화면이 보인다
+document.addEventListener('visibilitychange', () => { if (!document.hidden && !$('app').hidden) refresh(true); });
 
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
-show(!!localStorage.getItem(KEY));
-if (localStorage.getItem(KEY)) render();
-setInterval(() => { if (!$('app').hidden && !document.hidden) render(); }, 15000);
+show(!!localStorage.getItem(KEY)); route();
+if (localStorage.getItem(KEY)) refresh(true);
+let ticks = 0;
+setInterval(() => { if (!$('app').hidden && !document.hidden) refresh(++ticks % 4 === 0); }, 15000);
 </script>
 </body>
 </html>

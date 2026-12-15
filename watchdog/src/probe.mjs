@@ -29,20 +29,25 @@ export function config(env) {
 
 /**
  * 우리 앱 서버를 한 번 잰다 — 첫 화면과 상태 확인 주소를 함께 불러 더 오래 걸린 쪽을 값으로 삼는다.
- * 예: await probe('https://seagnal-server.fly.dev', 20000) → { ok:true, ms:640 } · 답이 없으면 { ok:false, ms:20000 }
+ * 상태 확인 주소의 답(100자 남짓)에서 「서버가 켜진 시각」(startedAt)도 읽는다 — 그 값이 바뀌면 서버가 다시 시작한 것이다(logic.track).
+ * 예: await probe('https://seagnal-server.fly.dev', 20000) → { ok:true, ms:640, started:'2026-12-15T09:11:35.554Z' } · 답이 없으면 { ok:false, ms:20000, started:'' }
  * @param {string} target 앱 서버 주소 @param {number} timeoutMs 이보다 오래 걸리면 「답 없음」 @param {Function} [fetcher]
- * @returns {Promise<{ok:boolean, ms:number}>}
+ * @returns {Promise<{ok:boolean, ms:number, started:string}>} started 는 못 읽으면 ''
  * [연계] ← Watchdog.tick → logic.step
  */
 export async function probe(target, timeoutMs, fetcher = fetch) {
-    const one = async (path) => {
+    const one = async (path, read) => {
         const t0 = Date.now();
         try {
             const r = await fetcher(target + path, { signal: AbortSignal.timeout(timeoutMs), headers: { 'Cache-Control': 'no-cache', 'User-Agent': 'seagnal-watchdog' } });
-            if (r.body) await r.body.cancel();   // 머리말이 온 시각까지만 잰다 — 본문(약 470KB)은 받지 않는다
-            return { ok: r.status === 200, ms: Date.now() - t0 };
-        } catch (e) { return { ok: false, ms: Date.now() - t0 }; }
+            const ms = Date.now() - t0;   // 머리말이 온 시각까지만 잰다
+            let started = '';
+            // 상태 확인 주소의 짧은 답만 읽는다. 읽다 실패해도 잰 값은 그대로 쓴다(켜진 시각은 분석용일 뿐이다)
+            if (read && r.status === 200) { try { started = String((await r.json()).startedAt || '').slice(0, 40); } catch (e) { /* 켜진 시각 없이 간다 */ } }
+            else if (r.body) await r.body.cancel();   // 첫 화면 본문(약 470KB)은 받지 않는다
+            return { ok: r.status === 200, ms, started };
+        } catch (e) { return { ok: false, ms: Date.now() - t0, started: '' }; }
     };
-    const [a, b] = await Promise.all([one('/'), one('/api/health')]);
-    return { ok: a.ok && b.ok, ms: Math.max(a.ms, b.ms) };
+    const [a, b] = await Promise.all([one('/'), one('/api/health', true)]);
+    return { ok: a.ok && b.ok, ms: Math.max(a.ms, b.ms), started: b.started };
 }

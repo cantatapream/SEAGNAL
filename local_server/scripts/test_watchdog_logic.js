@@ -2,7 +2,7 @@
  * 역할: 서버 바깥 감시자(watchdog/)의 판단을 시간만 넣어 가며 확인한다 — 언제 경고하고, 답이 없을 때 언제 자동으로 올리고,
  *       언제 되돌리고, 요금을 어떻게 세는지. 설계 문서(watchdog/DESIGN.md 「기다리는 동안 일어나는 일」 표)의 행과 1:1 이다.
  *       네트워크를 쓰지 않는다(Fly·푸시는 가짜 fetch). 시각은 고정값이라 언제 돌려도 결과가 같다.
- * [연계] watchdog/src/logic.mjs · probe.mjs · push.mjs · fly.mjs · scripts/refactor/verify_all.sh SUITES
+ * [연계] watchdog/src/logic.mjs · report.mjs · probe.mjs · push.mjs · fly.mjs · scripts/refactor/verify_all.sh SUITES
  * [로드 순서] 시험 스크립트 — node local_server/scripts/test_watchdog_logic.js
  */
 'use strict';
@@ -12,7 +12,7 @@ let pass = 0, fail = 0;
 async function test(name, fn) { try { await fn(); pass++; console.log('✅ ' + name); } catch (e) { fail++; console.log('❌ ' + name + ' — ' + e.message); } }
 
 (async () => {
-    const L = await load('logic.mjs'), P = await load('probe.mjs'), W = await load('push.mjs'), F = await load('fly.mjs');
+    const L = await load('logic.mjs'), R = await load('report.mjs'), P = await load('probe.mjs'), W = await load('push.mjs'), F = await load('fly.mjs');
     const MIN = 60000, T0 = Date.UTC(2026, 11, 15, 4, 0);   // 2026-12-15 13:00 KST (고정)
     const OK = { ok: true, ms: 700 }, SLOW = { ok: true, ms: 4200 }, DOWN = { ok: false, ms: 20000 };
     const cfg = (o) => ({ ...L.DEFAULTS, ...o });
@@ -141,16 +141,26 @@ async function test(name, fn) { try { await fn(); pass++; console.log('✅ ' + n
         const a = feed(s, T0 + 3 * MIN + 1440 * MIN, [SLOW, SLOW]);        // 느림이라 자동 복귀는 안 된다
         assert.equal(a.length, 1); assert.equal(a[0].title, '전용 CPU 사용 계속'); assert.match(a[0].body, /약 1\.55달러/);
     });
+    await test('★1초 미만 응답은 소수 둘째 자리까지 보인다 — 서버 옆에서 재면 평소 값이 0.05초 아래라 「0.0초」로만 보이면 못 잰 것과 구별이 안 된다', () => {
+        const s = L.initialState();
+        L.step(s, { ok: true, ms: 23 }, T0, cfg());
+        assert.match(L.view(s, T0, cfg()).headline, /^평소 — 방금 응답 0\.02초$/);
+        L.step(s, { ok: true, ms: 640 }, T0 + MIN, cfg());
+        assert.match(L.view(s, T0 + MIN, cfg()).headline, /^평소 — 방금 응답 0\.64초$/);
+        L.step(s, { ok: true, ms: 1500 }, T0 + 2 * MIN, cfg());
+        assert.match(L.view(s, T0 + 2 * MIN, cfg()).headline, /^평소 — 방금 응답 1\.5초$/);
+    });
     await test('앱 화면 요약: 상태 문장 · 이번 달 요금 · 시간대별 표 · 기록(최신이 위)', () => {
         const s = upped(); feed(s, T0 + 6 * MIN, [OK, SLOW]);
         const v = L.view(s, T0 + 8 * MIN, cfg());
         assert.match(v.headline, /^전용 CPU 사용 중 — 5분째 — 방금 응답 4\.2초$/); assert.match(v.month, /이번 달 전용 CPU 5분/);
-        assert.equal(v.hours.length, 1); assert.equal(v.hours[0].hour, '12-15 13시'); assert.equal(v.hours[0].down, 3); assert.equal(v.hours[0].slow, 1);
+        assert.equal(v.hours.length, 24); assert.equal(v.hours[23].hour, '12-15 13시'); assert.equal(v.hours[23].down, 3); assert.equal(v.hours[23].slow, 1);
+        assert.deepEqual(v.hours[22], { hour: '12-15 12시', avg: null, max: 0, n: 0, slow: 0, down: 0 }); assert.equal(v.hours[0].hour, '12-14 14시');   // 잰 적 없는 시간도 제자리에 둔다
         assert.match(v.log[0], /전용 CPU 로 올린 뒤 응답 정상|전용 CPU 로 올림/); assert.match(v.rules, /무응답 5분이면 자동 전환/);
     });
-    await test('기록은 200줄, 시간대별 통계는 48시간까지만 둔다', () => {
-        const s = fresh(), c = cfg(); for (let i = 0; i < 60 * 50; i += 60) L.step(s, OK, T0 + i * MIN, c);
-        assert.equal(Object.keys(s.stats).length, 48);
+    await test('기록은 200줄, 시간대별 통계는 8일(192시간)까지만 둔다', () => {
+        const s = fresh(), c = cfg(); for (let i = 0; i < 60 * 200; i += 60) L.step(s, OK, T0 + i * MIN, c);
+        assert.equal(Object.keys(s.stats).length, 192);
         for (let i = 0; i < 400; i++) L.command(Object.assign(s, { phase: 'alerted' }), 'ignore', T0, c); assert.equal(s.log.length, 200);
     });
 
@@ -262,6 +272,208 @@ async function test(name, fn) { try { await fn(); pass++; console.log('✅ ' + n
         assert.equal(calls.every((c) => c.signal instanceof AbortSignal), true);
         let sig; await W.send({ endpoint: 'https://push.example/p' }, await W.newKeys(), 'https://wd.example', T0, async (u, init) => { sig = init.signal; return { status: 201 }; });
         assert.equal(sig instanceof AbortSignal, true);
+    });
+
+    // ── 주기 분석과 브리핑 (DESIGN.md 「주기 분석과 브리핑」) ──
+    const DAY = 1440 * MIN, HOUR = 60 * MIN, OKB = { ok: true, ms: 30, started: 'A' };
+    /** 한 시간에 한 번씩이 아니라 1분에 한 번씩 n분을 넣는다(정기 브리핑은 core 가 하듯 step 뒤에 briefs 를 부른다). */
+    const run = (s, t, n, o = OKB, c = cfg()) => { const out = []; for (let i = 0; i < n; i++) { const a = L.step(s, o, t + i * MIN, c); R.briefs(s, a, t + i * MIN, c); out.push(...a); } return out; };
+
+    await test('나쁜 구간: 2번 넘게 이어진 것만 구간으로 남긴다 — 시작·끝·횟수·가장 느린 값. 한 번 튄 것은 남기지 않는다', () => {
+        const s = fresh(); feed(s, T0, [SLOW, OK, DOWN, { ok: true, ms: 5100 }, DOWN, OK]);
+        assert.deepEqual(s.spans, [{ from: T0 + 2 * MIN, to: T0 + 4 * MIN, n: 3, down: 2, max: 5100 }]); assert.equal(s.bad, null);
+    });
+    await test('나쁜 구간: 아직 이어지는 구간은 「지금」으로 보이고, 감시자가 쉬었다 돌아오면 그 전 구간은 거기서 끝난 것으로 친다', () => {
+        const s = fresh(); feed(s, T0, [DOWN, DOWN]);
+        assert.match(R.dayReport(s, '2026-12-15', T0 + MIN, cfg()).spans[0], /^13:00~지금 응답이 나빴습니다 — 2분\(느림 0분 · 장애 2분\)$/);
+        L.step(s, DOWN, T0 + 30 * MIN, cfg());
+        assert.equal(s.spans.length, 1); assert.equal(s.spans[0].to, T0 + MIN); assert.equal(s.bad.from, T0 + 30 * MIN);
+    });
+    await test('서버 다시 시작: 켜진 시각이 바뀌면 기록에 남긴다 — 처음 본 값·못 읽은 값으로는 남기지 않고, 알림은 설정을 켰을 때만', () => {
+        const s = fresh(), A = { ...OK, started: 'A' }, B = { ...OK, started: 'B' };
+        assert.deepEqual(feed(s, T0, [OK, A, OK, A]), []); assert.equal(s.boots.length, 0);
+        assert.deepEqual(feed(s, T0 + 4 * MIN, [B]), []); assert.deepEqual(s.boots, [T0 + 4 * MIN]); assert.match(s.log[s.log.length - 1].text, /서버가 다시 시작됨/);
+        s.prefs.boot = true; const a = feed(s, T0 + 5 * MIN, [A]); assert.equal(a.length, 1); assert.equal(a[0].title, '서버가 다시 시작됨'); assert.match(a[0].body, /13:05 에/);
+    });
+    await test('서버 다시 시작: 감시자가 방금 등급을 바꿔 생긴 재시작은 따로 알리지 않는다(기록에는 남는다)', () => {
+        const s = fresh(); s.prefs.boot = true; feed(s, T0, [{ ...DOWN, started: '' }, DOWN, DOWN]); s.started = 'A';
+        L.scaled(s, 'up', { ok: true }, T0 + 3 * MIN, cfg(), 'user');
+        assert.deepEqual(L.step(s, { ...OK, started: 'B' }, T0 + 4 * MIN, cfg()), []); assert.equal(s.boots.length, 1);
+    });
+    await test('일 묶음: 경고가 저절로 풀리면 「등급을 바꾸지 않은 일」 하나로 남는다 — 시작은 처음 나빠진 때', () => {
+        const s = alerted(); assert.deepEqual(s.inc, { from: T0, kind: '장애' });
+        feed(s, T0 + 3 * MIN, [OK, OK, OK]);
+        assert.equal(s.inc, null); assert.deepEqual(s.incidents, [{ from: T0, kind: '장애', to: T0 + 5 * MIN, up: 0 }]);
+        const r = R.incidentReport(s, s.incidents[0], T0 + 9 * MIN, cfg());
+        assert.equal(r.title, '12/15 13:00 ~ 13:05 · 응답 장애'); assert.equal(r.summary, '처음 나빠진 때부터 마무리까지 5분이고, 그 가운데 응답이 나빴던 시간은 3분입니다. 등급은 바꾸지 않았습니다.');
+        assert.deepEqual(r.lines, ['13:02 서버 응답 장애 — 경고 보냄 (3분째)', '13:05 서버 응답이 저절로 정상으로 돌아옴 (등급은 바꾸지 않음)']);
+    });
+    await test('일 묶음: 올렸다 내리면 전용 CPU 를 쓴 시간이 함께 남고, 진행 중인 일은 「진행 중」으로 보인다', () => {
+        const s = upped(), c = cfg();
+        assert.match(R.incidentReport(s, s.inc, T0 + 10 * MIN, c).title, /~ 진행 중 · 응답 장애$/);
+        L.scaled(s, 'down', { ok: true }, T0 + 93 * MIN, c, 'auto');
+        assert.equal(s.incidents.length, 1); assert.equal(s.incidents[0].up, 90);
+        assert.match(R.incidentReport(s, s.incidents[0], T0 + 99 * MIN, c).summary, /^처음 나빠진 때부터 마무리까지 1시간 33분이고, 그 가운데 응답이 나빴던 시간은 3분입니다\. 전용 CPU 1시간 30분, 추가 요금 약 0\.10달러/);   // 올려 둔 1시간 반이 「장애가 1시간 반」으로 읽히지 않게
+    });
+    await test('일 묶음: 경고 없이 손으로 올린 것도 일 하나로 남는다', () => {
+        const s = fresh(), c = cfg(); L.scaled(s, 'up', { ok: true }, T0, c, 'user'); assert.deepEqual(s.inc, { from: T0, kind: '손으로 올림' });
+        L.scaled(s, 'down', { ok: true }, T0 + 20 * MIN, c, 'user'); assert.match(R.incidentReport(s, s.incidents[0], T0 + DAY, c).title, /13:00 ~ 13:20 · 손으로 올림$/);
+    });
+    await test('하루 정리: 정상인 날 · 나빴던 날 · 잰 기록이 없는 날을 서로 다르게 말한다', () => {
+        const s = fresh(), c = cfg(); run(s, T0, 60);                                  // 12/15 13:00~13:59 정상
+        const today = R.dayReport(s, '2026-12-15', T0 + 59 * MIN, c);
+        assert.equal(today.headline, '오늘 잰 동안은 정상입니다');   // 0시~12:59 를 못 쟀으므로 「지금까지 정상」이라고 하지 않는다 assert.deepEqual(today.hours[13], { avg: 30, max: 30, n: 60, slow: 0, down: 0 }); assert.equal(today.hours[12], null);
+        assert.equal(today.missing, 780);                                              // 0시~12:59 는 잰 적이 없다
+        assert.match(today.facts.join(' '), /⚠약 13시간 0분 동안은 잰 기록이 없습니다/);
+        assert.equal(R.dayReport(s, '2026-12-14', T0, c).headline, '잰 기록이 없습니다');
+        run(s, T0 + HOUR, 4, SLOW); run(s, T0 + HOUR + 4 * MIN, 2);
+        const bad = R.dayReport(s, '2026-12-15', T0 + 2 * HOUR, c);
+        assert.equal(bad.headline, '느림 4분 · 장애 0분이 있었습니다'); assert.equal(bad.maxHour, 14);
+        assert.deepEqual(bad.spans, ['14:00~14:03 응답이 나빴습니다 — 4분(느림 4분 · 장애 0분), 가장 느린 값 4.2초']);
+        assert.match(R.dayLine(bad), /^느림 4분 · 장애 0분이 있었습니다\. 평균 응답 0\.\d+초 · 가장 느렸던 응답 4\.2초\(14시대\)\./);
+    });
+    await test('하루 정리: 하루를 다 잰 지난 날은 「하루 내내 정상」이고, 있었던 일은 시간 순서로 늘어선다', () => {
+        const s = fresh(), c = cfg(), D0 = Date.UTC(2026, 11, 14, 15, 0);              // 12/15 00:00 KST
+        run(s, D0, 600); run(s, D0 + 600 * MIN, 1, { ...OKB, started: 'B' }); run(s, D0 + 601 * MIN, 3, DOWN); run(s, D0 + 604 * MIN, 836, { ...OKB, started: 'B' });
+        const r = R.dayReport(s, '2026-12-15', D0 + DAY + HOUR, c);
+        assert.equal(r.n, 1440); assert.equal(r.missing, 0); assert.equal(r.headline, '느림 0분 · 장애 3분이 있었습니다'); assert.deepEqual(r.boots, ['10:00']);
+        assert.match(r.lines[0], /^10:00 서버가 다시 시작됨/); assert.match(r.lines[1], /^10:01~10:03 응답이 나빴습니다/); assert.match(r.lines[2], /^10:03 서버 응답 장애 — 경고 보냄/);
+        const quiet = fresh(); run(quiet, D0, 1440);
+        assert.equal(R.dayReport(quiet, '2026-12-15', D0 + DAY + HOUR, c).headline, '하루 내내 정상이었습니다');
+    });
+    await test('정기 브리핑(매일): 아침 「감시 정상」에 어제 정리가 붙는다 — 「받지 않음」이면 붙지 않지만 「감시 정상」은 그대로 나간다', () => {
+        const N9 = Date.UTC(2026, 11, 16, 0, 0), mk = (brief) => { const s = fresh(); s.prefs.brief = brief; run(s, T0, 60); return run(s, N9, 2); };   // 12/16 09:00
+        const d = mk('daily'); assert.equal(d.length, 1); assert.equal(d[0].title, '감시 정상'); assert.match(d[0].body, / · 어제: 잰 동안은 정상이었습니다\. 평균 응답 0\.03초 · 가장 느렸던 응답 0\.03초\(13시대\)\. ⚠잰 기록이 없는 시간 약 23시간 0분\.$/);
+        const n = mk('none'); assert.equal(n.length, 1); assert.equal(n[0].title, '감시 정상'); assert.doesNotMatch(n[0].body, /어제/);
+    });
+    await test('정기 브리핑(하루 두 번): 21시 뒤 첫 확인 때 「오늘 정리」가 한 번만 나간다', () => {
+        const s = fresh(); s.prefs.brief = 'twice';
+        assert.deepEqual(run(s, T0, 30), []);
+        const a = run(s, Date.UTC(2026, 11, 15, 12, 0), 5); assert.equal(a.length, 1); assert.equal(a[0].title, '오늘 정리'); assert.match(a[0].body, /^오늘 잰 동안은 정상입니다\./);
+    });
+    await test('정기 브리핑(일주일에 한 번): 월요일 아침에만 지난 한 주 정리가 붙는다', () => {
+        const mk = (t) => { const s = L.initialState(); s.prefs.brief = 'weekly'; return run(s, t, 1)[0].body; };
+        assert.match(mk(Date.UTC(2026, 11, 21, 0, 0)), /지난 한 주\(12\/14 \(월\) ~ 12\/20 \(일\)\): 이 기간에는 잰 기록이 없습니다/);   // 12/21 은 월요일
+        assert.doesNotMatch(mk(Date.UTC(2026, 11, 22, 0, 0)), /지난 한 주|어제/);
+    });
+    await test('★정기 브리핑(몇 시간마다): 고른 시간마다 정각 뒤 첫 확인 때 방금 끝난 구간의 정리가 한 번 나간다', () => {
+        const s = fresh(); assert.deepEqual(R.setPrefs(s, { brief: 'hours', every: 3 }, T0), { changed: true, text: '3시간마다' });
+        const a = run(s, T0, 240);                                                     // 13:00~16:59
+        assert.equal(a.length, 1); assert.equal(a[0].title, '3시간 정리'); assert.equal(a[0].ask, false);
+        assert.equal(a[0].body, '12~15시: 정상. 평균 응답 0.03초 · 가장 느렸던 응답 0.03초. ⚠잰 기록이 없는 시간 약 1시간 0분.');   // 12시대는 잰 적이 없다
+        assert.equal(R.setPrefs(s, { every: 1 }, T0 + 240 * MIN).text, '1시간마다');
+        const b = run(s, T0 + 240 * MIN, 120); assert.deepEqual(b.map((x) => x.title), ['1시간 정리']); assert.match(b[0].body, /^17~18시: 정상\./);
+    });
+    await test('정기 브리핑(몇 시간마다): 나빴던 구간·잰 기록이 없는 구간을 그대로 말하고, 9시에는 「감시 정상」 한 건에 합쳐 보낸다', () => {
+        const s = fresh(), c = cfg(); R.setPrefs(s, { brief: 'hours', every: 2 }, T0); run(s, T0, 55); run(s, T0 + 55 * MIN, 5, DOWN);
+        assert.match(R.rangeLine(s, T0 + HOUR, 1, c), /^13~14시: 느림 0분 · 장애 5분\. /);
+        assert.equal(R.rangeLine(s, T0, 2, c), '11~13시: ⚠잰 기록이 없습니다(감시자가 쉬었습니다).');
+        assert.equal(R.rangeLine(s, Date.UTC(2026, 11, 15, 15, 0), 3, c).slice(0, 7), '21~24시:');
+        const s2 = L.initialState(); R.setPrefs(s2, { brief: 'hours', every: 3 }, T0);
+        const a = run(s2, Date.UTC(2026, 11, 16, 0, 0), 1); assert.equal(a.length, 1); assert.equal(a[0].title, '감시 정상'); assert.match(a[0].body, /방금 3시간 — 6~9시:/);
+    });
+    await test('브리핑 설정: 모르는 값은 버리고, 바꾼 순간의 구간은 이미 보낸 것으로 친다(바꾸자마자 오지 않는다)', () => {
+        const s = fresh(), none = R.setPrefs(s, { brief: 'hourly', every: 5, after: 'no', boot: 1 }, T0);
+        assert.deepEqual(s.prefs, { brief: 'daily', every: 3, after: true, boot: false }); assert.equal(none.changed, false);
+        R.setPrefs(s, { every: true }, T0); R.setPrefs(s, { every: '0x8' }, T0); R.setPrefs(s, { __proto__: { brief: 'none' } }, T0); assert.equal(s.prefs.every, 3);   // 숫자가 아닌 것은 숫자로 바꿔 받지 않는다
+        R.setPrefs(s, { brief: 'hours', every: 12, after: false, boot: true }, T0); assert.deepEqual(s.prefs, { brief: 'hours', every: 12, after: false, boot: true });
+        assert.deepEqual(run(s, T0, 30), []);
+        const t = fresh(); assert.equal(R.setPrefs(t, { brief: 'twice' }, Date.UTC(2026, 11, 15, 13, 0)).text, '하루 두 번(9시 · 21시)'); assert.deepEqual(run(t, Date.UTC(2026, 11, 15, 13, 0), 5), []);
+    });
+    await test('한 주 정리: 7일 표와 3시간 칸을 만들고, 잰 기록이 없는 날 수를 말한다', () => {
+        const s = fresh(), c = cfg(); run(s, T0, 180); run(s, T0 + 180 * MIN, 5, SLOW); run(s, T0 + 185 * MIN, 3);
+        const w = R.weekReport(s, '2026-12-15', T0 + 4 * HOUR, c);
+        assert.equal(w.title, '12/9 (수) ~ 12/15 (화)'); assert.equal(w.rows.length, 7); assert.equal(w.grid.length, 7); assert.equal(w.grid[6].slots.length, 8);
+        assert.equal(w.grid[6].slots[4].bad, 0); assert.equal(w.grid[6].slots[5].bad, 5); assert.equal(w.grid[0].slots[0], null);
+        assert.equal(w.headline, '느림 5분 · 장애 0분이 있었습니다');
+        assert.match(w.facts.join(' '), /응답이 가장 나빴던 시간대는 12\/15 \(화\) 15~18시입니다\(평균 0\.\d+초\)/); assert.match(w.facts.join(' '), /⚠7일 가운데 6일은 잰 기록이 없습니다/);
+        assert.match(w.facts.join(' '), /경고가 나거나 등급을 바꾼 일이 1번 끝났습니다\. 전용 CPU 0분/);
+    });
+    await test('화면 자료: 오늘은 늘 들어가고 잰 기록이 없는 지난 날은 빠진다 · 기록은 최근 것이 위', () => {
+        const s = fresh(), c = cfg(); run(s, T0, 3, DOWN); run(s, T0 + 3 * MIN, 3);
+        const r = R.report(s, T0 + DAY + HOUR, c);
+        assert.deepEqual(r.days.map((d) => d.label), ['12/16 (수)', '12/15 (화)']); assert.equal(r.days[0].headline, '잰 기록이 없습니다');
+        assert.equal(r.incidents.length, 1); assert.match(r.log[0], /저절로 정상으로 돌아옴/);
+        assert.deepEqual(L.view(s, T0 + 6 * MIN, c).today, { slow: 0, down: 3 });
+        assert.equal(L.view(s, T0 + 6 * MIN, c).stale, false); assert.equal(L.view(s, T0 + 9 * MIN, c).stale, true);   // 마지막으로 잰 지 3분이 넘으면 「감시자가 쉬고 있다」
+    });
+    await test('재기: 상태 확인 주소의 답에서 서버가 켜진 시각을 읽는다 — 못 읽어도 잰 값은 그대로 쓴다', async () => {
+        const mk = (health) => async (u) => (u.endsWith('/api/health') ? health : { status: 200, body: { cancel: async () => {} } });
+        const a = await P.probe('https://app.example', 1000, mk({ status: 200, json: async () => ({ status: 'ok', startedAt: '2026-12-15T09:11:35.554Z' }) }));
+        assert.equal(a.ok, true); assert.equal(a.started, '2026-12-15T09:11:35.554Z');
+        const b = await P.probe('https://app.example', 1000, mk({ status: 200, json: async () => { throw new Error('글자가 깨짐'); } })); assert.equal(b.ok, true); assert.equal(b.started, '');
+        const c = await P.probe('https://app.example', 1000, mk({ status: 503, body: { cancel: async () => {} } })); assert.equal(c.ok, false); assert.equal(c.started, '');
+    });
+
+    // ── 다른 눈의 검토(2026-12-15 저녁)에서 나온 것 — DESIGN.md 「주기 분석과 브리핑」의 검토 표와 1:1 ──
+    await test('★검토: 일이 아직 진행 중이면 한 주 정리가 「일은 없었습니다」라고 하지 않는다', () => {
+        const s = alerted(), w = R.weekReport(s, '2026-12-15', T0 + 3 * MIN, cfg()).facts.join(' ');
+        assert.match(w, /지금 진행 중인 일이 1번 있습니다/); assert.doesNotMatch(w, /일은 없었습니다/);
+        const u = upped(), wu = R.weekReport(u, '2026-12-15', T0 + 30 * MIN, cfg()).facts.join(' '); assert.match(wu, /진행 중인 일이 1번/); assert.doesNotMatch(wu, /일은 없었습니다/);
+        const q = fresh(); run(q, T0, 5); assert.match(R.weekReport(q, '2026-12-15', T0 + 5 * MIN, cfg()).facts.join(' '), /경고가 나거나 등급을 바꾼 일은 없었습니다\./);
+    });
+    await test('★검토: 올려 둔 채 계속 나빠 손으로 내린 뒤 다시 경고가 나면, 새 일은 앞의 일이 끝난 뒤부터다(같은 시간을 두 번 세지 않는다)', () => {
+        const s = upped(), c = cfg(); feed(s, T0 + 3 * MIN, new Array(15).fill(DOWN), c);              // 올렸는데도 계속 장애 (13:03~13:17)
+        L.scaled(s, 'down', { ok: true }, T0 + 18 * MIN, c, 'user');                                   // 13:18 손으로 내림
+        feed(s, T0 + 18 * MIN, new Array(8).fill(DOWN), c);                                            // 쉬는 3분 뒤 다시 경고
+        assert.equal(s.phase, 'alerted'); assert.equal(s.incidents.length, 1); assert.equal(s.incidents[0].to, T0 + 18 * MIN);
+        assert.equal(s.inc.from, T0 + 18 * MIN);                                                       // 13:00 이 아니다
+        L.command(s, 'ignore', T0 + 26 * MIN, c); feed(s, T0 + 26 * MIN, [OK, OK, OK], c);
+        const r = R.incidentReport(s, s.incidents[1], T0 + 30 * MIN, c);
+        assert.match(r.title, /^12\/15 13:18 ~ 13:28 · 응답 장애$/); assert.match(r.summary, /등급은 바꾸지 않았습니다\.$/);
+        assert.equal(r.lines.some((t) => /전용 CPU 로 올림/.test(t)), false);                            // 앞의 일에서 올린 줄이 섞이지 않는다
+    });
+    await test('★검토: 올렸다가 1분도 안 돼 내려도 「등급은 바꾸지 않았습니다」라고 하지 않는다', () => {
+        const s = fresh(), c = cfg(); L.scaled(s, 'up', { ok: true }, T0, c, 'user'); L.scaled(s, 'down', { ok: true }, T0 + 20000, c, 'user');
+        assert.equal(s.incidents[0].up, 1); assert.doesNotMatch(R.incidentReport(s, s.incidents[0], T0 + MIN, c).summary, /바꾸지 않았습니다/);
+    });
+    await test('★검토: 열린 일이 없는데 자동으로 올린 것으로 받아들여지면(답을 못 받은 올리기의 뒤늦은 확인) 「손으로 올림」이라고 하지 않는다', () => {
+        const s = fresh(), c = cfg(); L.scaled(s, 'up', { ok: true }, T0, c, 'auto'); assert.equal(s.inc.kind, '자동으로 올림');
+        L.scaled(s, 'down', { ok: true }, T0 + 60 * MIN, c, 'auto');
+        const r = R.incidentReport(s, s.incidents[0], T0 + 61 * MIN, c); assert.match(r.title, /· 자동으로 올림$/); assert.match(r.summary, /^올린 때부터 내릴 때까지 1시간 0분입니다\. 전용 CPU 1시간 0분/);
+    });
+    await test('★검토: 정각 직후 주기가 아닌 다른 칸만 바꿔도 그 구간의 정리는 그대로 온다 — 주기를 실제로 바꿨을 때만 지금 구간을 보낸 것으로 친다', () => {
+        const s = fresh(), c = cfg(); R.setPrefs(s, { brief: 'hours', every: 3 }, T0); run(s, T0, 119);       // 13:00~14:58
+        const mark = s.briefed, r = R.setPrefs(s, { boot: true }, T0 + 120 * MIN);                             // 15:00:00 에 다른 칸만 바꿈
+        assert.equal(r.changed, true); assert.equal(s.briefed, mark);
+        const a = run(s, T0 + 120 * MIN, 1); assert.equal(a.length, 1); assert.equal(a[0].title, '3시간 정리'); assert.match(a[0].body, /^12~15시:/);
+        const t = fresh(); t.prefs.brief = 'twice'; run(t, Date.UTC(2026, 11, 15, 11, 0), 59); R.setPrefs(t, { after: false }, Date.UTC(2026, 11, 15, 12, 0));
+        assert.deepEqual(run(t, Date.UTC(2026, 11, 15, 12, 0), 1).map((x) => x.title), ['오늘 정리']);
+        const same = fresh(); R.setPrefs(same, { brief: 'hours', every: 3 }, T0); const m2 = same.briefed; run(same, T0, 119);
+        assert.equal(R.setPrefs(same, { brief: 'hours', every: 3 }, T0 + 120 * MIN).changed, false); assert.equal(same.briefed, m2);   // 같은 값을 다시 보낸 것도 「바꾼 것」이 아니다
+    });
+    await test('★검토: 답이 없던 때가 섞인 구간은 「답이 온 것 가운데 가장 느린 값」이라고 밝힌다', () => {
+        const s = fresh(), c = cfg(); feed(s, T0, [SLOW, SLOW, DOWN, DOWN, DOWN, OK, OK, OK], c);
+        assert.match(R.dayReport(s, '2026-12-15', T0 + 8 * MIN, c).spans[0], /느림 2분 · 장애 3분\), 답이 온 것 가운데 가장 느린 값 4\.2초$/);
+        assert.match(R.incidentReport(s, s.incidents[0], T0 + 9 * MIN, c).summary, /나빴던 시간은 5분입니다\. 답이 온 것 가운데 가장 느린 값 4\.2초\./);
+        const t = fresh(); feed(t, T0, [SLOW, SLOW, OK], c); assert.match(R.dayReport(t, '2026-12-15', T0 + 3 * MIN, c).spans[0], /\), 가장 느린 값 4\.2초$/);
+    });
+    await test('★검토: 한 주 정리는 재는 내내 답이 없던 시간대를 가장 나빴던 시간대로 꼽는다(건너뛰지 않는다)', () => {
+        const s = fresh(), c = cfg({ AUTO_MODE: 'never' }); run(s, T0, 120, DOWN, c); run(s, T0 + 120 * MIN, 180, OKB, c);   // 13~15시 무응답, 15~18시 정상
+        assert.match(R.weekReport(s, '2026-12-15', T0 + 300 * MIN, c).facts.join(' '), /가장 나빴던 시간대는 12\/15 \(화\) 12~15시입니다\(한 번도 답이 없었습니다\)/);
+    });
+    await test('★검토: 자정을 넘긴 나쁜 구간은 걸친 두 날 모두에 보인다', () => {
+        const s = fresh(), c = cfg({ AUTO_MODE: 'never' }), N = Date.UTC(2026, 11, 15, 14, 56);        // 12/15 23:56 KST
+        run(s, N, 14, DOWN, c); run(s, N + 14 * MIN, 5, OKB, c);                                        // 23:56~00:09 장애
+        const d15 = R.dayReport(s, '2026-12-15', N + DAY, c), d16 = R.dayReport(s, '2026-12-16', N + 30 * MIN, c);
+        assert.equal(d15.spans.length, 1); assert.equal(d16.spans.length, 1); assert.match(d16.spans[0], /^23:56~00:09 응답이 나빴습니다 — 14분/); assert.equal(d16.down, 10);
+    });
+    await test('★검토: 한 주 정리 알림은 자료가 있을 때도 문장마다 마침표로 끊긴다', () => {
+        const s = L.initialState(), c = cfg(); s.prefs.brief = 'weekly'; s.daily = '2026-12-20';
+        run(s, Date.UTC(2026, 11, 20, 3, 0), 60);                                                       // 12/20(일) 12시대
+        const body = run(s, Date.UTC(2026, 11, 21, 0, 0), 1)[0].body;                                   // 12/21(월) 09:00
+        assert.match(body, /지난 한 주\(12\/14 \(월\) ~ 12\/20 \(일\)\): 잰 동안은 내내 정상이었습니다\. 평균 응답 0\.03초 · 가장 느렸던 응답 0\.03초\(12\/20 \(일\) 12시대\)\. 응답이 가장 나빴던 시간대는/);
+        assert.doesNotMatch(body, /초 응답이|초\) 응답이/);
+    });
+    await test('★검토: 통째로 못 잰 날도 그 사이에 끼어 있으면 날 목록에 남는다(「그날은 못 쟀다」가 사라지지 않는다)', () => {
+        const s = fresh(), c = cfg(); run(s, T0, 30); run(s, T0 + 2 * DAY, 30);                          // 12/15 와 12/17 만 잼
+        const r = R.report(s, T0 + 2 * DAY + HOUR, c);
+        assert.deepEqual(r.days.map((d) => d.label), ['12/17 (목)', '12/16 (수)', '12/15 (화)']); assert.equal(r.days[1].headline, '잰 기록이 없습니다');
+    });
+    await test('★검토: 화면 상태는 방금 잰 값의 등급을 함께 준다 — 경고 전의 느림·무응답과 한 번도 못 잰 것이 「정상」으로 보이지 않게', () => {
+        const s = fresh(), c = cfg(); assert.equal(L.view(s, T0, c).lastLevel, ''); assert.equal(L.view(s, T0 + 600 * MIN, c).stale, false);
+        feed(s, T0, [DOWN]); assert.equal(L.view(s, T0, c).lastLevel, 'down'); assert.equal(s.phase, 'normal');
+        feed(s, T0 + MIN, [OK]); assert.equal(L.view(s, T0 + MIN, c).lastLevel, 'ok');
     });
 
     console.log(`\n${pass} PASS / ${fail} FAIL`);

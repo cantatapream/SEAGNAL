@@ -11,23 +11,25 @@
 | 파일 | 하는 일 |
 | --- | --- |
 | `src/logic.mjs` | 판단만 하는 순수 함수(언제 경고·올림·내림, 요금 계산, 기록 문장). 바깥과 통신하지 않는다 |
-| `src/probe.mjs` | 서버 응답 시간 재기 + 설정값 읽기 |
+| `src/report.mjs` | 쌓인 기록을 사람이 읽는 정리로 바꾸는 순수 함수(하루·한 주·일 정리, 정기 브리핑을 언제 보낼지, 브리핑 설정 바꾸기). 경고·전환 판단에는 관여하지 않는다 |
+| `src/probe.mjs` | 서버 응답 시간과 서버가 켜진 시각 재기 + 설정값 읽기 |
 | `src/push.mjs` | 휴대폰에 알림 신호 보내기(웹 푸시) |
 | `src/fly.mjs` | Fly 에 등급 읽기·바꾸기 요청 |
 | `src/core.mjs` | 몸통 — 위 넷을 엮고, 저장하고, 앱 화면의 요청(`/api/*`)에 답한다 |
 | `src/worker.mjs` | Cloudflare 껍데기(1분 예약 실행 · 저장소 연결) |
-| `public/` | 감시 화면(`index.html`) · 알림 받는 일꾼(`sw.js`) · 홈 화면 설치 정보 |
+| `public/` | 감시 화면(`index.html` — 아래 탭 홈·분석·브리핑·기록·관리와 설정, 주소 끝 `#이름` 으로 화면을 바꾼다) · 알림 받는 일꾼(`sw.js`) · 홈 화면 설치 정보 |
 | `wrangler.toml` | Cloudflare 설정과 기준 숫자(비밀 값은 여기 적지 않는다) |
 
 ## 검사
 
 ```
-node local_server/scripts/test_watchdog_logic.js   # 판단 · 재기 · 알림 서명 · Fly 요청 꼴
-node local_server/scripts/test_watchdog_core.js    # 몸통(비밀번호 · 경고에서 복귀까지 · 대기 중 끼어드는 일)
+node local_server/scripts/test_watchdog_logic.js   # 판단 · 재기 · 알림 서명 · Fly 요청 꼴 · 분석 기록 · 정리 문장 · 정기 브리핑
+node local_server/scripts/test_watchdog_core.js    # 몸통(비밀번호 · 경고에서 복귀까지 · 대기 중 끼어드는 일 · 브리핑 설정 · 일 정리 알림 · 상태 크기)
 ```
 
 둘 다 `scripts/refactor/verify_all.sh` 의 `SUITES` 에 등록돼 있다. 가짜 저장소·가짜 통신·가짜 시계로 돌므로
 **실제 Cloudflare·Fly·휴대폰 알림은 검사하지 않는다** — 그것은 올린 뒤 화면의 [Fly 연결 시험]·[알림 켜기]로 확인한다.
+화면(`public/index.html`)도 이 두 검사의 대상이 아니다 — 고친 뒤에는 실제 브라우저로 띄워 본다(2026-12-15 다섯 탭을 만들 때 그렇게 확인했다. `DESIGN.md` 「1단계에서 확인한 것과 못 한 것」).
 
 ## 올리기
 
