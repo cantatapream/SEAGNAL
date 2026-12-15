@@ -142,8 +142,9 @@ export class Core {
             const res = await Promise.all(subs.map((sub) => send(sub, keys, self, now, this.fetch))), keep = subs.filter((_, i) => !res[i].gone);
             if (keep.length !== subs.length) {
                 await this.st.put('subs', keep);
-                // 등록이 지워진 것을 기록에 남긴다(조용히 지우면 「왜 알림이 끊겼나」를 뒤에 알 길이 없다 — 2026-12-15 22:55 등록이 사라졌는데 까닭을 못 봤다)
-                note(s, now, `알림 받는 휴대폰 등록 ${subs.length - keep.length}개를 지움 — 푸시 회사가 「없는 등록」이라고 답함(응답 ${res.filter((r) => r.gone).map((r) => r.status).join('·')}). 그 휴대폰에서 앱을 열면 스스로 다시 등록합니다`, cfg);
+                // 등록이 지워진 것을 기록에 남긴다(조용히 지우면 「왜 알림이 끊겼나」를 뒤에 알 길이 없다 — 2026-12-15 22:55 등록이 사라졌는데 까닭을 못 봤다).
+                // 그날 확인된 까닭: 관리자 앱(APK)을 깔면 브라우저가 알림을 앱에 맡기는데, 휴대폰 설정에서 그 앱의 「알림 허용」이 꺼져 있으면 휴대폰이 알림을 받는 순간 등록을 끊는다(켤 때마다 「한 번 받고 410」이 네 번 되풀이됐고, 사용자 설정 화면에서 꺼져 있는 것을 확인)
+                note(s, now, `알림 받는 휴대폰 등록 ${subs.length - keep.length}개를 지움 — 푸시 회사가 「없는 등록」이라고 답함(응답 ${res.filter((r) => r.gone).map((r) => r.status).join('·')}). 그 휴대폰에서 앱을 열면 스스로 다시 등록합니다. 켠 지 얼마 안 돼 되풀이되면 휴대폰 설정에서 이 앱의 「알림 허용」이 꺼져 있는 것입니다`, cfg);
             }
             if (!res.some((r) => r.ok)) {
                 // 서버가 부탁한 알림이 연달아 못 가는 동안에는 기록에 첫 줄만 남긴다(건마다의 표시는 아래 miss — 브리핑 탭 「최근 보낸 알림」에 다 보인다).
