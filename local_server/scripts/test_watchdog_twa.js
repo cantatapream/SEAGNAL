@@ -71,12 +71,13 @@ test('앱이 여는 주소가 한 곳을 가리킨다 — 여는 주소 · 받�
 });
 
 // ManageDataLauncherActivity 는 쓰지 않아도 선언이 꼭 있어야 한다 — 라이브러리 2.8.0 이 켤 때마다 이 부품의 설정을 바꾸는데, 선언이 없으면 예외로 앱이 죽는다(2026-12-15 실제로 죽었다)
-test('매니페스트가 라이브러리 부품 다섯을 쓰고(★ManageDataLauncherActivity 가 빠지면 켜자마자 죽는다), 여는 주소·받는 주소를 strings.xml 에서 읽는다', () => {
-    for (const part of ['LauncherActivity', 'FocusActivity', 'NotificationPermissionRequestActivity', 'DelegationService', 'ManageDataLauncherActivity']) assert.ok(manifest.includes(`android:name="com.google.androidbrowserhelper.trusted.${part}"`), part + ' 가 없다');
-    assert.ok(manifest.includes('android.permission.POST_NOTIFICATIONS'));
+test('매니페스트가 라이브러리 부품 셋을 쓰고(★ManageDataLauncherActivity 가 빠지면 켜자마자 죽는다), 여는 주소·받는 주소를 strings.xml 에서 읽는다', () => {
+    for (const part of ['LauncherActivity', 'FocusActivity', 'ManageDataLauncherActivity']) assert.ok(manifest.includes(`android:name="com.google.androidbrowserhelper.trusted.${part}"`), part + ' 가 없다');
+    // ★알림은 앱이 맡지 않는다 — 「알림 맡기기」 부품이 있던 동안 사용자 휴대폰에서 알림 등록이 「한 번 받고 끊김」을 되풀이했다(2026-12-15). 다시 넣으려면 실제 휴대폰에서 알림 두 번이 이어서 오는 것부터 본다.
+    const declared = manifest.replace(/<!--[\s\S]*?-->/g, '');   // 주석에는 뺀 까닭을 적느라 이름이 남아 있다
+    for (const gone of ['DelegationService', 'NotificationPermissionRequestActivity', 'POST_NOTIFICATIONS']) assert.ok(!declared.includes(gone), gone + ' 가 다시 들어갔다');
     assert.match(manifest, /trusted\.DEFAULT_URL"\s+android:value="@string\/launch_url"/);
     assert.match(manifest, /android:host="@string\/host_name"/);
-    assert.match(manifest, /trusted\.TRUSTED_WEB_ACTIVITY_SERVICE"/);
     assert.ok(!/<manifest[^>]*\spackage=/.test(manifest), '꾸러미 이름은 build.gradle 의 namespace 한 곳에만 적는다');
     assert.match(gradle, /androidbrowserhelper:androidbrowserhelper:\d+\.\d+\.\d+'/);   // 판을 못 박는다(「그날의 최신판」 금지)
 });
@@ -94,13 +95,8 @@ test('매니페스트와 리소스가 가리키는 이름(@string · @color · @
     assert.deepEqual([...used].filter((u) => !have.has(u)), []);
 });
 
-test('앱 아이콘이 감시 화면의 아이콘과 같은 파일이고, 알림용 작은 그림은 PNG 다', () => {
+test('앱 아이콘이 감시 화면의 아이콘과 같은 파일이다', () => {
     assert.ok(fs.readFileSync(path.join(RES, 'mipmap-xxxhdpi', 'ic_maskable.png')).equals(fs.readFileSync(path.join(ROOT, 'watchdog', 'public', 'icon-512.png'))), 'watchdog/public/icon-512.png 을 바꿨으면 ic_maskable.png 에도 복사한다');
-    const small = pick(manifest, /trusted\.SMALL_ICON"\s+android:resource="@drawable\/([A-Za-z0-9_]+)"/);
-    assert.ok(small, '알림용 작은 그림 지정이 없다');
-    const png = fs.readdirSync(RES).filter((d) => d.startsWith('drawable')).flatMap((d) => fs.readdirSync(path.join(RES, d)).map((f) => path.join(RES, d, f))).filter((f) => path.basename(f) === small + '.png');
-    assert.equal(png.length, 1, '브라우저가 비트맵으로 읽어 가므로 벡터(xml)가 아니라 PNG 여야 한다');
-    assert.equal(fs.readFileSync(png[0]).subarray(1, 4).toString('latin1'), 'PNG');
 });
 
 test('만드는 작업이 이 프로젝트를 빌드하고, 금고 값 없이 돌고, 안내서의 받는 주소와 같은 곳에 올린다', () => {
