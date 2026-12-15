@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  파일명: watchdog/twa/src/main/res/drawable/ic_launcher_monochrome.xml
+  역할  : 앱 아이콘의 「단색 그림」 — 투명 바탕에 맥박 선만 있다. 안드로이드가 색 없이 모양만 필요할 때 쓴다.
+          ①같은 앱 알림이 2개 이상 쌓여 하나로 묶일 때 상태표시줄에 뜨는 묶음 그림
+            (안드로이드 GroupHelper.getMonochromeAppIcon — 이 그림이 없으면 「네모가 겹친」 기본 그림이 나온다.
+             크롬이 넘기는 알림 그림은 비트맵이라 알림끼리 「같은 그림」으로 치지 않아 늘 이 길로 온다)
+          ②홈 화면의 「테마 아이콘」(안드로이드 13 이상)
+          2026-12-16 00:06 사용자: 「아직도 흰색박스로나오는데 ?」 — 상태표시줄 그림이 하얀 네모로 보여 넣었다.
+          ⚠삼성 휴대폰이 ①을 안드로이드 원본과 똑같이 하는지는 확인하지 못했다(소스로만 봤다).
+  모양  : 알림용 작은 그림(res/drawable-xxxhdpi/ic_notification.png)과 같은 맥박 선을 108 칸 한가운데 44 칸 너비로 그렸다.
+          가운데 54 칸 밖은 잘릴 수 있다(묶음 그림은 가운데 절반만 쓴다).
+  [연계] ← res/mipmap-anydpi-v26/ic_launcher.xml 의 <monochrome>
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:pathData="M32,54 L43,54 L47.5,41 L54,67 L60,47 L64,54 L76,54"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="3.5"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+</vector>

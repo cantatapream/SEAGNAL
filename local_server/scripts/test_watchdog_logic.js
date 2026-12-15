@@ -81,24 +81,26 @@ async function test(name, fn) { try { await fn(); pass++; console.log('✅ ' + n
         assert.match(L.command(upped(), 'approve_alert', T0 + 9 * MIN, cfg())[0].text, /이미 전용 CPU/);
     });
     await test('허가 받아 올리면: 전용 CPU 상태가 되고, 재시작 3분 동안의 느림은 세지 않는다', () => {
-        const s = upped(); assert.equal(s.phase, 'up'); assert.equal(s.holdMin, 60); assert.equal(s.prevGuest.cpus, 8);
+        const s = upped(); assert.equal(s.phase, 'up'); assert.equal(s.holdMin, 0); assert.equal(s.prevGuest.cpus, 8);   // 경고를 거쳐 처음 올린 것은 최소 유지가 없다
         assert.deepEqual(feed(s, T0 + 3 * MIN, [DOWN, DOWN, DOWN]), []);
     });
     await test('올린 뒤 5분째에 「풀렸나」를 한 번만 알린다 (정상 / 여전히 나쁨)', () => {
         const s = upped(), a = feed(s, T0 + 6 * MIN, [OK, OK, OK, OK]); assert.equal(a.length, 1); assert.equal(a[0].title, '올린 뒤 정상');
         const s2 = upped(), b = feed(s2, T0 + 6 * MIN, [DOWN, DOWN, DOWN]); assert.equal(b.length, 1); assert.equal(b[0].title, '올렸는데도 느림');
     });
-    await test('최소 유지 1시간 전에는 계속 정상이어도 내리지 않는다 → 1시간이 지나면 내린다', () => {
-        const s = upped(), a = feed(s, T0 + 6 * MIN, new Array(57).fill(OK));   // T0+62분까지
+    // ▼내리는 규칙 — 사용자 2026-12-16 00:00 「올린뒤 최소 1시간 유지보다는 안정화되었을때 다시 내리는 방안으로 할 수 있니? 안정화 시간은 10분으로 보고」
+    await test('★경고를 거쳐 올린 것은 최소 유지 없이, 10분 연속 정상이면 내린다 (재시작 3분은 세지 않는다)', () => {
+        assert.equal(L.DEFAULTS.STABLE_MIN, 10);
+        const s = upped(), a = feed(s, T0 + 6 * MIN, new Array(10).fill(OK));   // 올린 것 T0+3, 재시작 쉼 T0+6 까지 → 정상을 세기 시작 T0+6 … T0+15 는 9분째
         assert.equal(a.some((x) => x.t === 'scale'), false);
-        assert.deepEqual(L.step(s, OK, T0 + 63 * MIN, cfg()), [{ t: 'scale', dir: 'down', by: 'auto' }]);   // 올린 지 60분
+        assert.deepEqual(L.step(s, OK, T0 + 16 * MIN, cfg()), [{ t: 'scale', dir: 'down', by: 'auto' }]);   // 10분 연속 정상
     });
-    await test('유지 시간이 지났어도 느림이 끼면 그때부터 30분을 다시 센다', () => {
-        const s = upped(); feed(s, T0 + 6 * MIN, new Array(50).fill(OK));        // ~T0+55분
-        feed(s, T0 + 56 * MIN, [SLOW]);                                          // 느림 한 번
-        const a = feed(s, T0 + 57 * MIN, new Array(29).fill(OK));                // 정상 29분(T0+57 ~ T0+85)
+    await test('★느림이 끼면 그때부터 10분을 다시 센다', () => {
+        const s = upped(); feed(s, T0 + 6 * MIN, new Array(5).fill(OK));         // ~T0+10분
+        feed(s, T0 + 11 * MIN, [SLOW]);                                          // 느림 한 번
+        const a = feed(s, T0 + 12 * MIN, new Array(10).fill(OK));                // 정상 T0+12 ~ T0+21 (9분째)
         assert.equal(a.some((x) => x.t === 'scale'), false);
-        assert.deepEqual(L.step(s, OK, T0 + 87 * MIN, cfg()), [{ t: 'scale', dir: 'down', by: 'auto' }]);
+        assert.deepEqual(L.step(s, OK, T0 + 22 * MIN, cfg()), [{ t: 'scale', dir: 'down', by: 'auto' }]);
     });
     await test('내릴 때 사용 시간과 추가 요금을 계산하고 달 누계에 더한다 (134분 → 약 0.14달러)', () => {
         const s = upped(), a = L.scaled(s, 'down', { ok: true }, T0 + 137 * MIN, cfg(), 'auto');
@@ -106,13 +108,30 @@ async function test(name, fn) { try { await fn(); pass++; console.log('✅ ' + n
         assert.equal(s.phase, 'normal'); assert.equal(Math.round(s.months['2026-12']), 134);
         assert.match(s.log[s.log.length - 1].text, /^12\/15 15:17 원래 등급으로 되돌림 \(자동\)/);
     });
-    await test('되돌린 뒤 30분 안에 다시 나빠져 또 올리면 유지 시간이 2시간, 또 그러면 4시간 (30분이 지난 뒤면 1시간)', () => {
+    // 사용자 2026-12-16 00:02 카드 「그때만 1시간 유지」 — 내린 뒤 30분 안에 다시 나빠져 또 올린 경우에만 길게 유지한다
+    await test('★되돌린 뒤 30분 안에 다시 나빠져 또 올리면 그때는 최소 1시간, 또 그러면 2시간 (30분이 지난 뒤면 최소 유지 없음)', () => {
         const again = (s, at) => { feed(s, at, [DOWN, DOWN, DOWN]); assert.equal(s.phase, 'alerted'); L.scaled(s, 'up', { ok: true }, at + 3 * MIN, cfg(), 'user'); return s.holdMin; };
         const s = upped(); L.scaled(s, 'down', { ok: true }, T0 + 100 * MIN, cfg(), 'auto');
-        assert.equal(again(s, T0 + 110 * MIN), 120);
-        L.scaled(s, 'down', { ok: true }, T0 + 300 * MIN, cfg(), 'auto'); assert.equal(again(s, T0 + 310 * MIN), 240);
+        assert.equal(again(s, T0 + 110 * MIN), 60);
+        L.scaled(s, 'down', { ok: true }, T0 + 300 * MIN, cfg(), 'auto'); assert.equal(again(s, T0 + 310 * MIN), 120);
         const s2 = upped(); L.scaled(s2, 'down', { ok: true }, T0 + 100 * MIN, cfg(), 'auto');
-        assert.equal(again(s2, T0 + 140 * MIN), 60);
+        assert.equal(again(s2, T0 + 140 * MIN), 0);
+    });
+    await test('★재발로 올린 때는 10분 연속 정상이어도 1시간이 차기 전에는 내리지 않는다 → 1시간이 지나면 내린다 · 올렸다는 알림과 기록에 그 까닭이 적힌다', () => {
+        const s = upped(); L.scaled(s, 'down', { ok: true }, T0 + 100 * MIN, cfg(), 'auto');
+        feed(s, T0 + 110 * MIN, [DOWN, DOWN, DOWN]); const up = T0 + 113 * MIN, told = L.scaled(s, 'up', { ok: true }, up, cfg(), 'auto');
+        assert.match(told[0].body, /최소 1시간 0분은 유지하고, 그 뒤 직전 10분이 연속 정상이면 자동으로 되돌립니다/); assert.match(s.log[s.log.length - 1].text, /전용 CPU 로 올림 \(자동\) — 최소 1시간 0분 유지\(되돌린 지 얼마 안 돼 다시 나빠져서\)/);
+        assert.equal(feed(s, up + 3 * MIN, new Array(57).fill(OK)).some((x) => x.t === 'scale'), false);   // 올린 지 59분까지 — 내내 정상이어도 안 내린다
+        assert.deepEqual(L.step(s, OK, up + 60 * MIN, cfg()).filter((x) => x.t === 'scale'), [{ t: 'scale', dir: 'down', by: 'auto' }]);
+    });
+    await test('★평소에 사람이 손으로 올린 것은 최소 1시간 유지한다(미리 올려 둔 것이 13분 만에 저절로 내려가지 않게) · 처음 올린 알림은 「10분 연속 정상이면」이라고 말한다', () => {
+        const hand = L.initialState(); feed(hand, T0, [OK]); L.scaled(hand, 'up', { ok: true }, T0 + MIN, cfg(), 'user'); assert.equal(hand.holdMin, 60);
+        assert.equal(feed(hand, T0 + 4 * MIN, new Array(56).fill(OK)).some((x) => x.t === 'scale'), false);
+        assert.deepEqual(L.step(hand, OK, T0 + 61 * MIN, cfg()).filter((x) => x.t === 'scale'), [{ t: 'scale', dir: 'down', by: 'auto' }]);
+        // 자동인데 경고가 열려 있지 않은 경우(올리기 답을 못 받은 사이 경고가 풀렸다가 뒤늦게 적용을 확인 — core.reconcile ②)는 손으로 올린 것이 아니다
+        const late = L.initialState(); L.scaled(late, 'up', { ok: true }, T0 + MIN, cfg(), 'auto'); assert.equal(late.holdMin, 0);
+        const s = alerted(), told = L.scaled(s, 'up', { ok: true }, T0 + 3 * MIN, cfg(), 'user');
+        assert.match(told[0].body, /응답이 10분 연속 정상이면 자동으로 되돌립니다/); assert.ok(!/최소/.test(told[0].body)); assert.match(s.log[s.log.length - 1].text, /전용 CPU 로 올림 \(허가 받음\)$/);
     });
     await test('재발 경고가 저절로 풀린 뒤 한참 지나 손으로 올리면 유지 시간은 기본 1시간이다(2시간이 남아 있지 않다)', () => {
         const s = upped(); L.scaled(s, 'down', { ok: true }, T0 + 100 * MIN, cfg(), 'auto');
@@ -234,9 +253,9 @@ async function test(name, fn) { try { await fn(); pass++; console.log('✅ ' + n
         assert.equal(feed(s, T0 + 10 * MIN, [SLOW]).some((x) => x.t === 'scale'), false);
         assert.deepEqual(L.step(s, SLOW, T0 + 11 * MIN, cfg()), [{ t: 'scale', dir: 'up', by: 'auto' }]);              // 다시 3번 연속이 되면 올린다
         const v = upped(); feed(v, T0 + 4 * MIN, [OK]);
-        assert.equal(L.step(v, OK, T0 + 70 * MIN, cfg()).some((x) => x.t === 'scale'), false);                          // 66분 쉰 뒤 정상 1번 = 「30분 연속 정상」이 아니다
-        assert.equal(feed(v, T0 + 71 * MIN, Array(29).fill(OK)).some((x) => x.t === 'scale'), false);
-        assert.deepEqual(L.step(v, OK, T0 + 100 * MIN, cfg()).filter((x) => x.t === 'scale'), [{ t: 'scale', dir: 'down', by: 'auto' }]);
+        assert.equal(L.step(v, OK, T0 + 70 * MIN, cfg()).some((x) => x.t === 'scale'), false);                          // 66분 쉰 뒤 정상 1번 = 「10분 연속 정상」이 아니다
+        assert.equal(feed(v, T0 + 71 * MIN, Array(9).fill(OK)).some((x) => x.t === 'scale'), false);
+        assert.deepEqual(L.step(v, OK, T0 + 80 * MIN, cfg()).filter((x) => x.t === 'scale'), [{ t: 'scale', dir: 'down', by: 'auto' }]);
     });
     await test('「그냥 두기」 30분 뒤 다시 물을 때 나빴던 시간을 처음부터 센다(「약 3분째」가 아니다)', () => {
         const s = alerted(); L.command(s, 'ignore', T0 + 3 * MIN, cfg());
@@ -257,11 +276,11 @@ async function test(name, fn) { try { await fn(); pass++; console.log('✅ ' + n
         assert.deepEqual(s.upTry, { at: T0 + 7 * MIN, by: 'auto', prev: { cpu_kind: 'shared', cpus: 8, memory_mb: 2048 } });
         const u = upped(); L.scaled(u, 'down', { ok: false, error: 'x' }, T0 + 90 * MIN, cfg(), 'auto'); assert.deepEqual(u.downTry, { at: T0 + 90 * MIN, by: 'auto' }); assert.equal(u.phase, 'up');
     });
-    await test('자동 내리기를 Fly 가 거절하면 알리고, 매분 다시 두드리지 않는다(30분 연속 정상을 다시 센다)', () => {
-        const s = upped(); const first = feed(s, T0 + 4 * MIN, Array(60).fill(OK)).filter((x) => x.t === 'scale'); assert.deepEqual(first, [{ t: 'scale', dir: 'down', by: 'auto' }]);   // T0+63분
-        const a = L.scaled(s, 'down', { ok: false, error: 'Fly 응답 409' }, T0 + 63 * MIN, cfg(), 'auto'); assert.equal(a[0].title, '등급 변경 실패'); assert.equal(s.phase, 'up');
-        assert.equal(feed(s, T0 + 64 * MIN, Array(29).fill(OK)).some((x) => x.t === 'scale'), false);
-        assert.deepEqual(L.step(s, OK, T0 + 93 * MIN, cfg()).filter((x) => x.t === 'scale'), [{ t: 'scale', dir: 'down', by: 'auto' }]);
+    await test('자동 내리기를 Fly 가 거절하면 알리고, 매분 다시 두드리지 않는다(10분 연속 정상을 다시 센다)', () => {
+        const s = upped(); const first = feed(s, T0 + 4 * MIN, Array(13).fill(OK)).filter((x) => x.t === 'scale'); assert.deepEqual(first, [{ t: 'scale', dir: 'down', by: 'auto' }]);   // T0+16분
+        const a = L.scaled(s, 'down', { ok: false, error: 'Fly 응답 409' }, T0 + 16 * MIN, cfg(), 'auto'); assert.equal(a[0].title, '등급 변경 실패'); assert.equal(s.phase, 'up');
+        assert.equal(feed(s, T0 + 17 * MIN, Array(9).fill(OK)).some((x) => x.t === 'scale'), false);
+        assert.deepEqual(L.step(s, OK, T0 + 26 * MIN, cfg()).filter((x) => x.t === 'scale'), [{ t: 'scale', dir: 'down', by: 'auto' }]);
     });
     await test('Fly: 이미 그 종류의 등급이면 요청하지 않는다(same) · 실패해도 바꾸기 전 등급을 돌려준다 · 통신마다 제한 시간이 걸려 있다', async () => {
         const calls = [], mk = (kind, postOk) => async (url, init = {}) => { calls.push(init);

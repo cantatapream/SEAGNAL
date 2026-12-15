@@ -110,11 +110,34 @@ async function test(name, fn) { try { await fn(); pass++; console.log('✅ ' + n
         await w.ticks(1); assert.deepEqual(w.flyPosts, [{ cpu_kind: 'performance', cpus: 2, memory_mb: 4096 }]);
         assert.equal(w.state().phase, 'up'); assert.equal(w.state().upBy, 'auto'); assert.deepEqual(w.state().prevGuest, SHARED); assert.equal(w.last().title, '전용 CPU 로 올림');
     });
-    await test('올린 뒤 1시간이 지나고 30분 연속 정상이면 원래 등급(올리기 전 등급)으로 되돌리고 요금을 알린다', async () => {
-        const w = world(); await w.ticks(8, 'down'); assert.equal(w.state().phase, 'up');
-        await w.ticks(59, 'ok'); assert.equal(w.flyPosts.length, 1);
-        await w.ticks(2); assert.deepEqual(w.flyPosts[1], SHARED); assert.equal(w.state().phase, 'normal');
-        assert.match(w.titled('원래 등급으로 되돌림').body, /전용 CPU 사용 1시간 \d+분, 추가 요금 약 0\.0\d달러/);
+    // 2026-12-16 사용자: 「올린뒤 최소 1시간 유지보다는 안정화되었을때 다시 내리는 방안으로 … 안정화 시간은 10분으로 보고」
+    await test('★올린 뒤 최소 유지 없이, 10분 연속 정상이면(판정을 쉬는 3분 뒤부터 센다) 원래 등급(올리기 전 등급)으로 되돌리고 요금을 알린다', async () => {
+        const w = world(); await w.ticks(8, 'down'); assert.equal(w.state().phase, 'up'); assert.equal(w.state().holdMin, 0);
+        assert.match(w.titled('전용 CPU 로 올림').body, /응답이 10분 연속 정상이면 자동으로 되돌립니다/);
+        await w.ticks(12, 'ok'); assert.equal(w.flyPosts.length, 1);                                         // 쉬는 3분 + 정상 9분 — 아직
+        await w.ticks(1); assert.deepEqual(w.flyPosts[1], SHARED); assert.equal(w.state().phase, 'normal');
+        assert.match(w.titled('원래 등급으로 되돌림').body, /^10분 연속 정상이라 자동으로 원래 등급으로 되돌렸습니다\. 전용 CPU 사용 13분, 추가 요금 약 0\.0\d달러/);
+    });
+    await test('★올림·내림 진행 단계(화면 게이지): 요청 받음 → 서버가 다시 켜짐 → 응답 정상 → Fly 에서 등급 확인 — 실제로 본 것만 채운다', async () => {
+        const w = world(), steps = async () => (await w.api('/api/state')).move.steps.map((x) => x.state).join(' ');
+        await w.ticks(1); await w.ticks(8, 'down'); let v = await w.api('/api/state');                         // 먼저 한 번 정상 — 서버의 「켜진 시각」을 알고 있어야 바뀐 것을 본다
+        assert.equal(v.move.dir, 'up'); assert.equal(v.move.by, '자동'); assert.equal(await steps(), 'done wait wait wait'); assert.deepEqual(v.calm, { need: 10, have: 0, hold: 0, held: 0 });
+        await w.ticks(1); assert.equal(await steps(), 'done wait wait wait');                                 // 서버가 아직 안 켜졌다(응답 없음)
+        w.started = 'B'; await w.ticks(1, 'ok'); assert.equal(await steps(), 'done done done wait');           // 켜진 시각이 바뀐 것과 정상 응답을 봤다
+        await w.ticks(1); v = await w.api('/api/state'); assert.equal(v.move.done, 4);                        // 판정을 쉬는 3분이 지나 Fly 등급을 읽었다
+        assert.match(v.move.steps[3].name, /전용 CPU 확인/); assert.match(v.move.steps[3].at, /^\d\d:\d\d$/);
+        await w.ticks(5); v = await w.api('/api/state'); assert.equal(v.calm.have, 6); assert.equal(v.move.done, 4);   // 처음 정상을 잰 때부터 6분째(여섯 번 연속 정상) · 올린 것은 전용 CPU 를 쓰는 동안 계속 보인다
+        await w.ticks(5); assert.equal(w.state().phase, 'normal'); w.started = 'C';                           // 10분 연속 정상 → 내림, 서버가 한 번 더 다시 켜진다
+        v = await w.api('/api/state'); assert.equal(v.move.dir, 'down'); assert.equal(v.calm, null); assert.equal(await steps(), 'done wait wait wait');
+        await w.ticks(4); v = await w.api('/api/state'); assert.equal(v.move.done, 4); assert.match(v.move.steps[3].name, /원래 등급 확인/);
+        await w.ticks(8); assert.equal((await w.api('/api/state')).move, null);                                // 내린 것은 10분 뒤 화면에서 사라진다
+        assert.ok(!w.state().log.some((x) => /확인하지 못한 것/.test(x.text)));
+    });
+    await test('★진행 단계를 끝내 못 보면 「다 됐다」로 보이지 않는다 — 10분 뒤 기록에 못 본 것이 남고 화면에는 「확인 못 함」', async () => {
+        const w = world(); await w.ticks(1); await w.ticks(8, 'down');                                        // 올린 뒤 Fly 등급은 읽히지만 서버의 「켜진 시각」이 그대로다(다시 켜진 것을 못 봄)
+        await w.ticks(12, 'ok'); const v = await w.api('/api/state');
+        assert.deepEqual(v.move.steps.map((x) => x.state), ['done', 'miss', 'miss', 'done']); assert.equal(v.move.open, false);
+        assert.equal(w.state().log.filter((x) => /⚠올린 뒤 10분 동안 확인하지 못한 것: 서버가 다시 켜진 것 · 다시 켜진 뒤의 정상 응답$/.test(x.text)).length, 1);
     });
     await test('★확인이 오래 걸리는 도중에 누른 [올리기]가 확인이 끝나며 덮여 사라지지 않는다', async () => {
         const w = world(); await w.ticks(3, 'down'); assert.equal(w.state().phase, 'alerted');
@@ -245,10 +268,11 @@ async function test(name, fn) { try { await fn(); pass++; console.log('✅ ' + n
         assert.equal(w.state().phase, 'alerted'); assert.equal(w.guest.cpu_kind, 'performance'); const tried = w.state().upTry.at;
         w.flyGhost = false; await w.ticks(1, 'ok');                       // 서버가 바로 풀려도 놓치지 않는다
         assert.equal(w.state().phase, 'up'); assert.equal(w.state().upAt, tried); assert.deepEqual(w.state().prevGuest, SHARED); assert.equal(w.flyPosts.length, 1);
-        await w.ticks(65); assert.deepEqual(w.guest, SHARED); assert.equal(w.state().phase, 'normal'); assert.equal(Math.round(w.state().months['2026-12']) >= 60, true);
+        assert.ok(w.state().move.grade && w.state().move.at === tried);   // 진행 단계도 요청한 때부터 · Fly 에서 전용 CPU 를 읽었다
+        await w.ticks(13); assert.deepEqual(w.guest, SHARED); assert.equal(w.state().phase, 'normal'); assert.equal(Math.round(w.state().months['2026-12']), 14);   // 요금은 요청한 때부터(받아들인 때부터면 13)
     });
     await test('★내리기 요청의 답은 실패인데 Fly 에는 적용된 경우: 다시 올리지 않고 「내렸다」로 받아들인다', async () => {
-        const w = world(); await w.ticks(8, 'down'); await w.ticks(59, 'ok'); w.flyGhost = true;
+        const w = world(); await w.ticks(8, 'down'); await w.ticks(12, 'ok'); w.flyGhost = true;
         await w.ticks(2); assert.deepEqual(w.guest, SHARED); assert.equal(w.flyPosts.length, 2);   // 올림 1 + 내림 1
         w.flyGhost = false; await w.ticks(3);
         assert.equal(w.flyPosts.length, 2); assert.equal(w.state().phase, 'normal'); assert.deepEqual(w.guest, SHARED);
@@ -301,10 +325,10 @@ async function test(name, fn) { try { await fn(); pass++; console.log('✅ ' + n
     });
 
     // ── 주기 분석과 브리핑 (DESIGN.md 「주기 분석과 브리핑」) ──
-    await test('★검토: 자동으로 올렸다가 자동으로 되돌린 뒤 「일 정리」가 한 번 나가고, 장애가 1시간 이어진 것처럼 말하지 않는다', async () => {
-        const w = world(); await w.ticks(8, 'down'); await w.ticks(61, 'ok'); assert.equal(w.state().phase, 'normal');
+    await test('★검토: 자동으로 올렸다가 자동으로 되돌린 뒤 「일 정리」가 한 번 나가고, 장애가 끝까지 이어진 것처럼 말하지 않는다', async () => {
+        const w = world(); await w.ticks(8, 'down'); await w.ticks(13, 'ok'); assert.equal(w.state().phase, 'normal');
         const n = w.map.get('notices').filter((x) => x.title === '일 정리'); assert.equal(n.length, 1);
-        assert.match(n[0].body, /^12\/15 13:00 ~ 14:07 · 응답 장애 — 처음 나빠진 때부터 마무리까지 1시간 7분이고, 그 가운데 응답이 나빴던 시간은 8분입니다\. 전용 CPU 1시간 0분/);
+        assert.match(n[0].body, /^12\/15 13:00 ~ 13:20 · 응답 장애 — 처음 나빠진 때부터 마무리까지 20분이고, 그 가운데 응답이 나빴던 시간은 8분입니다\. 전용 CPU 13분/);
         await w.ticks(5); assert.equal(w.map.get('notices').filter((x) => x.title === '일 정리').length, 1);
     });
     await test('★검토: 바뀐 것이 없는 설정 요청(같은 값·모르는 값·배열·깨진 본문)은 기록을 남기지 않는다', async () => {
