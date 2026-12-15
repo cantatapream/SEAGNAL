@@ -7,7 +7,7 @@
  * ----------------------------------------------------------------------------
  * [연계]
  *  - 사용하는 파일 : src/logic.mjs(판단) · src/report.mjs(정리 문장·정기 브리핑) · src/traffic.mjs(서버가 알려 준 접속·요청 쌓기) · src/probe.mjs(재기·설정값) · src/push.mjs(알림 신호·서버용 서명) · src/fly.mjs(등급 읽기·바꾸기)
- *  - 서버 API      : 내가 내는 것 — GET /api/state · GET /api/report · POST /api/cmd · POST /api/prefs · POST /api/subscribe (머리말 X-Key 에 비밀번호)
+ *  - 서버 API      : 내가 내는 것 — GET /api/state · GET /api/report · GET /api/mins · POST /api/cmd · POST /api/prefs · POST /api/subscribe (머리말 X-Key 에 비밀번호)
  *                                   GET /api/pubkey (누구나 — 내 공개 열쇠. 우리 앱 서버가 내 서명을 확인할 때 받아 간다)
  *                                   POST /api/notice · POST /api/act (알림을 받은 그 휴대폰만 — 구독 주소가 열쇠)
  *                                   POST /api/push (우리 앱 서버만 — 머리말 X-Sv-Time · X-Sv-Sig 의 서버 서명. 문의 도착·예약 세션 보고 등 서버의 관리자 알림을 관리자 앱 알림으로
@@ -22,7 +22,7 @@
  *   통신을 기다리는 사이 다른 요청이 끼어들 수 있어서다 — 줄을 안 세우면 「확인 도중 누른 허가」가 확인이 끝나며 덮여 사라진다.
  * ============================================================================
  */
-import { initialState, step, command, scaled, view, note, kst } from './logic.mjs';
+import { initialState, step, command, scaled, view, note, kst, minKey, minAdd } from './logic.mjs';
 import { report, briefs, setPrefs, incidentReport } from './report.mjs';
 import { config, probe } from './probe.mjs';
 import { newKeys, send, signLink, serverKey, verifyPush } from './push.mjs';
@@ -298,7 +298,26 @@ export class Core {
             if (!this.scaledNow) await this.reconcile(s, now, cfg);   // 방금 등급을 바꾼 분에는 맞춰 보지 않는다 — Fly 가 아직 반영 중일 수 있어서(다음 분에 본다)
             await this.afterwards(s, now, cfg);
             await this.st.put('state', s);
+            await this.keepMin(obs, now, cfg);
         });
+    }
+
+    /**
+     * 방금 잰 값을 1분 값 저장 칸(한 시간에 한 칸, 'm:<시>')에 보탠다 — 홈 그래프의 6시간·24시간 보기용이다. 경고·전환 판단에는 쓰지 않는다.
+     * 상태를 저장한 뒤에 한다(이 칸을 못 써도 감시는 그대로 돈다 — 못 쓴 분은 그래프에서 빈 곳으로 보인다). 새 시간 칸을 처음 만들 때 MIN_HOURS 보다 오래된 칸을 지운다.
+     * 무료 사용량: 1분에 읽기 1번 · 쓰기 1번(하루 1,440번씩), 한 시간에 한 번 목록 보기.
+     * 예: 15:03 의 확인(0.04초) → 저장 칸 'm:499254' 이 [..., 182, 40]
+     * @param {{ok:boolean,ms:number}} obs 방금 잰 값 @param {number} now ms @param {object} cfg @returns {Promise<void>}
+     * [연계] ← judge / → logic.minKey · minAdd / 읽는 곳 → handle(/api/mins)
+     */
+    async keepMin(obs, now, cfg) {
+        try {
+            const k = minKey(now), row = await this.st.get(k);
+            await this.st.put(k, minAdd(row, now, obs.ok ? obs.ms : -1));
+            if (row) return;
+            const old = await this.st.list({ prefix: 'm:', end: minKey(now - cfg.MIN_HOURS * 3600000), limit: 100 });
+            if (old.size) await this.st.delete([...old.keys()]);
+        } catch (e) { /* 보여 주기용 칸이다 — 못 써도 감시·경고·전환은 그대로 한다 */ }
     }
 
     /**
@@ -508,6 +527,14 @@ export class Core {
         if (path === '/api/report') {
             const sent = ((await this.st.get('notices')) || []).map((n) => ({ at: kst(n.at).hm, title: n.title, body: n.body, miss: !!n.miss, srv: !!n.srv })).reverse();
             return json({ ...report(await this.load(), this.now(), config(this.env), await this.st.get('srv')), sent });
+        }
+        // 1분 값 — 홈 그래프에서 6시간·24시간을 골랐을 때만 받아 간다(한 번에 길어야 24시간 = 저장 칸 25개). 화면은 처음에 한 번 통째로, 그 뒤로는 1분에 한 번 마지막 시간 칸만 받는다
+        // rows = [[시(1970년부터 센 시간 수), [몇 초째, 응답 ms, …]], …] · since = 1분 값이 남아 있는 가장 이른 때(ms, 하나도 없으면 0 — 그 전은 화면이 한 시간 점으로 그린다)
+        if (path === '/api/mins') {
+            const H = 3600000, now = this.now(), to = Math.min(now, Number(url.searchParams.get('to')) || now), from = Math.max(to - 24 * H, Number(url.searchParams.get('from')) || 0), keys = [];
+            for (let h = Math.floor(from / H); h <= Math.floor(to / H); h++) keys.push('m:' + h);
+            const got = await this.st.get(keys), first = [...(await this.st.list({ prefix: 'm:', limit: 1 }))][0];
+            return json({ from, to, since: first ? Number(first[0].slice(2)) * H + first[1][0] * 1000 : 0, rows: keys.filter((k) => got.get(k)).map((k) => [Number(k.slice(2)), got.get(k)]) });
         }
         if (path === '/api/prefs' && req.method === 'POST') {
             return this.exclusive(async () => {

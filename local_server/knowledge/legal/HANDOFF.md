@@ -1554,6 +1554,14 @@ reach_eval 20→**18** · xref 0. **기준선은 하나도 건드리지 않았�
 ## 작업 로그 (append-only · 최신이 위)
 > 형식: `### [YYYY-MM-DD HH:MM KST] 🟢착수 / ✅완료 — 제목` + 무엇을·어떻게·진행률·다음.
 
+### [2026-12-16 08:13 KST] ✅완료 — 홈 그래프 기간 고르기(60분·6시간·24시간·7일)와 벌려서 확대
+감시자: logic.mjs minKey·minAdd·MIN_HOURS 48·view().week(168시간, 가장 나쁜 값/-1/null), core.mjs keepMin(상태 저장 뒤, 실패 삼킴)·GET /api/mins. 화면: index.html 단추 넷(열 때 60분)·lineView·drawLine·loadFine·pickSpan·두 손가락 벌리기. 1분 값이 없는 앞쪽은 한 시간 점으로 메우고 그렇게 적음. 검사 logic 114·core 56·home_ui 21·push 29·link 20·twa 9·silent_catch 22 통과, gen_rulebook --check OK. 문서 watchdog/DESIGN.md 새 절. 못 본 것: 실제 휴대폰 벌리기, 실제 Cloudflare 저장소 list/delete. 사용자 07:59 「자동 그림과 함께 합쳐줘」로 PR 올린 뒤 바로 머지.
+
+
+### [2026-12-16 07:54 KST] 🟢착수 — 홈 그래프 기간 고르기(60분·6시간·24시간·7일)와 벌려서 확대
+사용자 12-16 07:49 「60분선으로 고정할 게 아니라 … 60분 그 이상을 선택하게」→ 카드 「60분·6시간·24시간·7일 넣기」, 07:52 「손으로 양쪽으로 잡아서 확대했을 때는 분 단위로」, 07:52 「무료 사용량 … 고려」. 방식: 감시자가 1분 값을 한 시간에 한 칸씩(저장 칸 m:<시각>) 8일치 따로 저장, GET /api/mins 로 구간을 내줌. 화면은 단추 넷(열 때 늘 60분), 24시간·7일은 한 시간 한 점, 6시간 이하로 벌려 확대하면 1분 값. 판단 기준은 안 건드림. 가지 claude/project-thread-skmb4f.
+
+
 ### [2026-12-16 02:27 KST] ✅완료 — 홈 「최근 60분 선」 가지를 main(PR 1811·1812)에 다시 맞춤
 가지 claude/project-thread-skmb4f(PR 1809, 아직 main 에 안 합침 — 사용자가 화면 시안을 본 뒤 정하기로 함)에 origin/main 9b4b1c61 을 합쳤다. 겹친 곳은 .claude/memory/MEMORY.md 한 곳(두 줄 다 남김). 합친 뒤 감시자 검사: test_watchdog_logic 112 · core 52 · home_ui 16 · push 29 · link 20 · twa 9 모두 통과. 전체 verify_all 은 돌리지 않았다. 다음: 사용자가 PR 1809 합치기를 정하면 합치기 직전에 감시 스레드(claude/project-thread-28o82g)에 한 줄 알린다. 고른 기능들의 화면 시안(95장)과 보고서는 Claude 문서·캔버스에 있고 저장소 코드는 그 일로 고치지 않았다.
 
