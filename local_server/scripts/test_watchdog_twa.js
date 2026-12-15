@@ -115,6 +115,20 @@ test('앱 아이콘이 감시 화면의 아이콘과 같은 파일이고, 알림
     assert.ok(fs.readFileSync(path.join(ROOT, 'watchdog', 'public', badge)).equals(fs.readFileSync(png[0])), 'ic_notification.png 을 바꿨으면 watchdog/public 의 badge 그림에도 복사한다');
 });
 
+test('★앱 아이콘에 단색 그림이 있다 — 없으면 알림이 2개 이상 묶일 때 상태표시줄에 「네모가 겹친」 기본 그림이 뜬다', () => {
+    // 안드로이드 GroupHelper: 묶음 그림 = 알림 그림이 모두 같으면 그것, 아니면 앱 아이콘의 단색 그림, 그것도 없으면 기본 그림.
+    // 크롬이 넘기는 알림 그림은 비트맵이라 「같다」로 치지 않는다(Icon.sameAs 는 비트맵을 같은 물건인지로만 본다) → 늘 단색 그림 길.
+    const icon = fs.readFileSync(path.join(RES, 'mipmap-anydpi-v26', 'ic_launcher.xml'), 'utf8').replace(/<!--[\s\S]*?-->/g, '');
+    const mono = pick(icon, /<monochrome\s+android:drawable="@drawable\/([A-Za-z0-9_]+)"/);
+    assert.ok(mono, 'ic_launcher.xml 에 <monochrome> 이 없다');
+    const xml = fs.readFileSync(path.join(RES, 'drawable', mono + '.xml'), 'utf8').replace(/<!--[\s\S]*?-->/g, '');
+    assert.match(xml, /<vector[\s\S]*android:viewportWidth="108"[\s\S]*android:viewportHeight="108"/);
+    assert.ok(!/fillColor/.test(xml), '면을 칠하면 하얀 덩어리가 된다 — 선만 그린다');
+    // 선의 모든 점이 가운데 54 칸(27~81) 안에 있어야 묶음 그림에서 잘리지 않는다
+    const nums = pick(xml, /android:pathData="([^"]+)"/).match(/-?\d+(\.\d+)?/g).map(Number);
+    assert.ok(nums.length >= 6 && nums.every((n) => n >= 29 && n <= 79), '선이 가운데 밖으로 나갔다: ' + nums);
+});
+
 test('만드는 작업이 이 프로젝트를 빌드하고, 금고 값 없이 돌고, 안내서의 받는 주소와 같은 곳에 올린다', () => {
     assert.match(workflow, /sh android\/gradlew -p watchdog\/twa assembleDebug/);
     for (const p of ["'watchdog/twa/**'", "'watchdog/public/.well-known/assetlinks.json'", "'.github/workflows/watchdog-apk.yml'"]) assert.ok(workflow.includes('- ' + p), 'paths 에 ' + p + ' 가 없다');

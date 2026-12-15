@@ -188,6 +188,11 @@ export class Core {
         const live = (x) => x && now - x.at <= PENDING_MIN * MIN;
         if (!live(s.upTry)) s.upTry = null;
         if (!live(s.downTry)) s.downTry = null;
+        // 내린 직후: Fly 에서 「원래 등급으로 내려갔나」를 읽어 진행 게이지에 적는다(logic.moveView). 본 것만 적는다 — 못 읽으면 다음 분에 다시 보고, 끝내 못 보면 logic.step 이 기록에 남긴다
+        const mv = s.move;
+        if (mv && mv.dir === 'down' && !mv.grade && !mv.closed && s.phase !== 'up' && now >= s.graceUntil) {
+            try { const g0 = (await machines(this.env, this.fetch))[0]?.config.guest; if (g0 && g0.cpu_kind !== this.upGuest().cpu_kind) mv.grade = now; } catch (e) { /* 다음 분에 다시 본다 */ }
+        }
         if (s.phase === 'up' ? now < s.graceUntil : !s.upTry) return;
         let g;
         try { g = (await machines(this.env, this.fetch))[0]?.config.guest; }
@@ -203,12 +208,15 @@ export class Core {
             note(s, now, '올리기 요청의 답은 못 받았지만 Fly 에는 적용돼 있음 — 전용 CPU 사용 중으로 셈', cfg);
             await this.run(s, scaled(s, 'up', { ok: true, prevGuest: tried.prev }, now, cfg, tried.by), now, cfg);
             s.upAt = tried.at;   // 요금은 요청한 때부터 센다
+            if (s.move) Object.assign(s.move, { at: tried.at, grade: now });   // 진행 게이지도 요청한 때부터(그 사이에 본 「서버가 다시 켜짐」을 놓치지 않게) · 방금 Fly 에서 전용 CPU 를 읽었다
             return;
         }
-        if (isUp) return;
+        if (isUp) { if (mv && mv.dir === 'up' && !mv.grade) mv.grade = now; return; }   // 올린 뒤 Fly 에서 전용 CPU 를 실제로 읽었다 — 진행 게이지의 마지막 단계
         if (s.downTry) {   // ③
+            const triedAt = s.downTry.at;
             note(s, now, '내리기 요청의 답은 못 받았지만 Fly 에는 적용돼 있음', cfg);
             await this.run(s, scaled(s, 'down', { ok: true }, now, cfg, s.downTry.by), now, cfg);
+            if (s.move) Object.assign(s.move, { at: triedAt, grade: now });   // 방금 Fly 에서 내려간 것을 읽었다
             return;
         }
         const res = await setGuest(this.env, up, this.fetch);   // ①

@@ -122,10 +122,11 @@ async function check(name, fn) { try { await fn(); console.log('✅', name); pas
             assert.match(await w.t('n-say'), /^지금은 등급을 바꾸지 않고 둡니다\. 약 30분 뒤에도 나쁘면 다시 묻습니다\(그동안 자동으로 올리지 않습니다\)\.$/);
             assert.equal(await w.p.locator('#ignore').isDisabled(), true); assert.equal(await w.t('pill'), '경고 · 느림 7분째'); await w.shot('ignored'); await w.close();
         });
-        await check('전용 CPU 사용 중: 파란 알약에 몇 분째 · 「빠르면 … 뒤 자동으로 내립니다, 그때까지 30분 내내 정상」 · 이번 요금 · [내리기]', async () => {
+        await check('전용 CPU 사용 중: 파란 알약에 몇 분째 · 이번 요금 · [내리기] — 언제 내리는지는 바로 아래 카드(연속 정상 N분 / 10분)가 말하고 맨 위 카드는 남은 시간을 어림해 적지 않는다', async () => {
             const w = await open(upped());
             assert.equal(await w.t('pill'), '전용 CPU 사용 중 · 22분째'); assert.ok((await w.cls()).includes('up'));
-            assert.equal(await w.t('n-say'), '빠르면 38분 뒤 자동으로 내립니다. 그때까지 30분 내내 정상이어야 합니다.');   // 20:39 에 올림 + 최소 60분 = 21:39
+            assert.equal(await w.p.locator('#n-say').isHidden(), true);
+            assert.equal(await w.p.locator('#movecard').isVisible(), true); assert.match(await w.t('movecard'), /연속 정상 \d+분 \/ 10분/);
             assert.match(await w.t('current'), /^이번 전환 추가 요금 약 0\.02달러/); assert.equal(await w.p.locator('#downrow').isVisible(), true); await w.shot('up'); await w.close();
         });
         await check('★확인 멈춤(감시자가 3분 넘게 쉼): 움직임이 멈추고 「방금」이라고 하지 않는다 — 어느 탭에서나 보이는 경고 줄도 뜬다', async () => {

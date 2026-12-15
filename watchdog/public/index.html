@@ -55,6 +55,9 @@
   #msg:empty { display:none; }
   .alarm { border:1px solid var(--warn); color:var(--warn); border-radius:10px; padding:8px 10px; font-size:13px; margin-bottom:10px; }
   .pill { display:inline-block; font-size:13px; font-weight:700; padding:2px 10px; border-radius:999px; background:rgba(63,208,164,.15); color:var(--ok); }
+  .gauge { display:flex; gap:4px; margin:10px 0 6px; } .gauge i { flex:1; height:10px; border-radius:5px; background:var(--line); } .gauge i.done { background:var(--ok); } .gauge i.miss { background:var(--warn); }
+  .meter { height:10px; border-radius:5px; background:var(--line); overflow:hidden; margin:6px 0; } .meter i { display:block; height:100%; width:var(--w,0%); background:var(--ok); }
+  .steps div { font-size:14px; padding:3px 0; color:var(--sub); } .steps div.done { color:var(--text); } .steps div.miss { color:var(--warn); }
   .pill.bad { background:rgba(255,107,107,.15); color:var(--bad); } .pill.warn { background:rgba(242,184,75,.15); color:var(--warn); } .pill.up { background:rgba(125,180,255,.15); color:#7db4ff; }
   .pill.wait { background:var(--soft); color:var(--sub); }
   .pill i { display:inline-block; width:8px; height:8px; border-radius:50%; background:currentColor; margin-right:6px; vertical-align:1px; }
@@ -69,7 +72,7 @@
   .now b.word { font-size:26px; } .now b.slow { color:var(--warn); } .now b.down { color:var(--bad); } #top.off .now b { color:var(--sub); }
   .spark { display:block; width:100%; height:auto; stroke:none; margin-top:10px; }
   .say { margin:10px 0 0; font-size:15px; }
-  .steps { display:flex; gap:4px; margin-top:8px; } .steps i { flex:1; height:6px; border-radius:3px; background:var(--soft); box-shadow:inset 0 0 0 1px var(--sub); } .steps i.on { background:var(--warn); box-shadow:none; } .steps.down i.on { background:var(--bad); }
+  .cells { display:flex; gap:4px; margin-top:8px; } .cells i { flex:1; height:6px; border-radius:3px; background:var(--soft); box-shadow:inset 0 0 0 1px var(--sub); } .cells i.on { background:var(--warn); box-shadow:none; } .cells.down i.on { background:var(--bad); }
   .stats { display:grid; grid-template-columns:repeat(3,1fr); margin-top:14px; }
   .stats div { padding:0 10px; border-left:1px solid var(--line); min-width:0; } .stats div:first-child { padding-left:0; border-left:0; }
   .stats p { margin:0; } .stats .k, .stats .d { font-size:12px; color:var(--sub); white-space:pre-line; } .stats .v { font-size:17px; font-weight:700; }
@@ -146,7 +149,7 @@
         <div id="n-line"></div>
         <div class="axis" style="padding-right:15%"><span>60분 전</span><span>30분 전</span><span>지금</span></div><!-- 오른쪽 15% = 선 그림에서 기준선 이름(「장애 8초」)이 차지하는 자리 -->
         <p class="say" id="n-say" hidden></p>
-        <div class="steps" id="n-steps" hidden></div>
+        <div class="cells" id="n-steps" hidden></div>
         <p class="sub" id="current"></p>
         <div class="row" id="askrow" hidden><button class="main" id="approve">전용 CPU로 올리기</button><button id="ignore">그냥 두기</button></div>
         <p class="sub" id="n-cost" hidden></p>
@@ -158,6 +161,8 @@
         </div>
         <p class="sub" id="t-miss" style="color:var(--warn)" hidden></p>
       </div>
+      <!-- 올림·내림 진행과 「연속 정상」 게이지 — 올리거나 내린 직후, 그리고 전용 CPU 를 쓰는 동안에만 보인다(renderMove) -->
+      <div class="card" id="movecard" hidden></div>
       <div class="card" id="nodevice" hidden>
         <p class="sub" style="color:var(--warn)">⚠알림을 받는 휴대폰이 없습니다. 지금은 경고가 나도 알림이 오지 않습니다.</p>
         <p class="sub">알림을 켰는데도 얼마 뒤 다시 0대가 되면: 휴대폰 설정 &gt; 애플리케이션 &gt; SEA:GNAL 관리자 &gt; 알림에서 「알림 허용」을 켜 주세요. 꺼져 있으면 알림이 뜨지 않습니다(앱을 처음 깔면 꺼져 있을 수 있습니다). 켜져 있는데도 되풀이되면 [기록] 탭의 「등록 … 지움」 줄을 봐 주세요.</p>
@@ -491,11 +496,11 @@ function renderTop(light) {
     else if (s.stale) say = `감시자가 ${ago(age / 60000)}째 서버를 확인하지 못하고 있습니다. 아래 숫자는 그때까지의 것입니다.` + (s.phase === 'up' ? ' 전용 CPU는 올라가 있는 그대로이고 요금도 계속 나갑니다.' : '');
     else if (s.phase === 'alerted') say = !s.ask.autoAt ? '지금은 자동으로 올리지 않습니다. 눌러야 올라갑니다.' : s.ask.autoAt > now ? `답이 없고 계속 나쁘면 약 ${ago(min(s.ask.autoAt - now))} 뒤 자동으로 올립니다.` : '답이 없고 계속 나쁘면 곧 자동으로 올립니다.';
     else if (s.phase === 'ignored') say = `지금은 등급을 바꾸지 않고 둡니다. ${s.ask.reaskAt > now ? `약 ${min(s.ask.reaskAt - now)}분 뒤에도` : '곧, 그때도'} 나쁘면 다시 묻습니다(그동안 자동으로 올리지 않습니다).`;   // [그냥 두기]를 눌렀을 때와, 올리려고 보니 이미 전용 CPU 였을 때(감시자가 스스로 이 상태로 둔다) 둘 다 맞는 말로
-    else if (s.phase === 'up') say = (s.up.downAt > now ? `빠르면 ${ago(min(s.up.downAt - now))} 뒤 자동으로 내립니다.` : '정상이 이어지면 곧 자동으로 내립니다.') + ` 그때까지 ${s.up.stable}분 내내 정상이어야 합니다.`;
+    // 전용 CPU 사용 중: 언제 내리는지는 바로 아래 카드(renderMove 의 「연속 정상 N분 / 10분」)가 말한다 — 여기서 어림한 남은 시간을 적지 않는다
     else if (s.watch) { say = `${s.watch.kind} ${s.watch.n}분째 · ${s.watch.left}분 더 이어지면 경고를 보냅니다`; steps = s.watch; }
     else if (s.grace && s.lastLevel !== 'ok') say = '등급을 바꾼 직후라 몇 분 동안은 느려도 세지 않습니다(서버가 다시 시작하는 중일 수 있습니다).';
     $('n-say').textContent = say; $('n-say').hidden = !say;
-    $('n-steps').hidden = !steps; $('n-steps').className = 'steps' + (steps && steps.kind === '장애' ? ' down' : '');
+    $('n-steps').hidden = !steps; $('n-steps').className = 'cells' + (steps && steps.kind === '장애' ? ' down' : '');
     if (steps) $('n-steps').replaceChildren(...Array.from({ length: steps.n + steps.left }, (_, i) => el('i', i < steps.n ? 'on' : '')));
     // 오늘 숫자 셋 — 확인한 값이 하나도 없으면 0 이 아니라 「-」
     const t = s.today, bad = t.slow + t.down;
@@ -505,6 +510,32 @@ function renderTop(light) {
     $('t-boot').textContent = !s.bootAt ? '-' : up < 60 ? Math.floor(up) + '분' : up < 2880 ? Math.floor(up / 60) + '시간' : Math.floor(up / 1440) + '일'; $('t-boot2').textContent = s.bootAt ? clock(s.bootAt, now) + '부터' : '모름';
     $('t-miss').hidden = !t.n || s.missedMin < 10; $('t-miss').textContent = `⚠오늘 ${ago(s.missedMin)}은 확인하지 못했습니다. 위 숫자는 확인한 시간만의 것입니다.`;
     if (!light) $('n-line').replaceChildren(spark(s));
+}
+
+/**
+ * 올림·내림 진행 단계와 「연속 정상」 게이지 카드를 그린다. 올리거나 내린 직후 10분, 그리고 전용 CPU 를 쓰는 동안에만 보인다.
+ * 게이지는 감시자가 실제로 본 것으로만 찬다(Fly 가 요청을 받음 → 서버가 다시 켜짐 → 응답 정상 → Fly 에서 등급 확인). 남은 시간을 어림해 적지 않는다.
+ * 예: s.move = { dir:'up', by:'자동', open:true, done:2, total:4, steps:[{ name, at:'00:12', state:'done'|'wait'|'miss' }] } · s.calm = { need:10, have:6, hold:0, held:0 }
+ * @param {object} s /api/state 값(logic.mjs view 의 move · calm)
+ * [연계] ← renderState / 값은 watchdog/src/logic.mjs moveView · view().calm, Fly 등급 확인은 core.mjs reconcile 이 적는다
+ */
+function renderMove(s) {
+    const box = $('movecard'), m = s.move, c = s.calm, kids = [];
+    box.hidden = !m && !c;
+    if (m) {
+        const what = m.dir === 'up' ? '전용 CPU 로 올림' : '원래 등급으로 내림';
+        kids.push(el('div', 'between', null, [el('h2', '', `${what} (${m.by})`), el('span', 'sub', `${m.done}/${m.total} 확인`)]));
+        const g = el('div', 'gauge', null, m.steps.map((x) => el('i', x.state))); g.setAttribute('role', 'img'); g.setAttribute('aria-label', `${what} 진행 ${m.total}단계 가운데 ${m.done}단계 확인`);
+        kids.push(g, el('div', 'steps', null, m.steps.map((x) => el('div', x.state, x.state === 'done' ? `✓ ${x.name} · ${x.at}` : x.state === 'wait' ? `… ${x.name} — 기다리는 중` : `⚠ ${x.name} — 10분 동안 확인 못 함`))));
+        if (m.steps.some((x) => x.state === 'miss')) kids.push(el('p', 'sub', '확인 못 한 단계가 있습니다. 실제로 안 된 것인지 감시자가 못 본 것인지는 [기록] 탭과 [Fly 연결 시험]으로 봐 주세요.'));
+    }
+    if (c) {
+        const bar = (have, need) => { const b = el('div', 'meter', null, [el('i')]); b.firstChild.style.setProperty('--w', Math.round(100 * have / need) + '%'); return b; };
+        if (c.hold) kids.push(el('p', 'sub', `최소 유지 ${c.hold}분 가운데 ${c.held}분`), bar(c.held, c.hold));
+        kids.push(el('p', 'sub', `연속 정상 ${c.have}분 / ${c.need}분`), bar(c.have, c.need));
+        kids.push(el('p', 'sub', c.hold ? `최소 유지가 끝나고 직전 ${c.need}분이 연속 정상이면 자동으로 원래 등급으로 내립니다. 느림·장애가 끼면 0분부터 다시 셉니다.` : `${c.need}분 연속 정상이면 자동으로 원래 등급으로 내립니다. 느림·장애가 끼면 0분부터 다시 셉니다.`));
+    }
+    box.replaceChildren(...kids);
 }
 
 /** 감시자 상태(/api/state)로 홈·기록 머리·설정·감시 항목을 그린다. [연계] ← refresh · 버튼 뒤 */
@@ -518,6 +549,7 @@ function renderState() {
     $('n-cost').hidden = !asking; $('n-cost').textContent = `올리면 1시간에 ${s.hourCost} 추가(어림) · 서버가 한 번 다시 시작합니다`;
     $('approve2').disabled = s.phase === 'up'; $('down2').disabled = s.phase !== 'up';
     $('nodevice').hidden = s.devices > 0;
+    renderMove(s);
     $('h-bars').replaceChildren(bars(s.hours, (h) => h.hour.replace(/^\d+-(\d+) (\d+)시$/, '$1일 $2시대'), $('h-pick'), 'home' + s.hours[23].hour));
     // 기록 탭 머리
     $('u-month').textContent = s.usage.month + ' · 전용 CPU를 쓴 시간'; $('u-time').textContent = s.usage.time; $('u-cost').textContent = s.usage.cost.replace(/\(.*/, '');
