@@ -20,7 +20,7 @@
  *   decisions : [{id, room, run_id, title, background, options, why, at, answer:{choice,label,text,at}|null, handledAt}] 「정하실 것」
  *   reports   : [{id, task, run_id, stage:'start'|'progress'|'done'|'failed', text, at, pr_url, session_url}] 작업 보고함(최근 200줄)
  *   tasks     : {at, every, list:[{name, enabled, schedule, next, last_status, last_at}]}|null — 예약 작업 목록(uploadTasks 가 받아 둔다. every = 올리는 쪽이 알려 준 주기(시간))
- *   taskInfo  : {<작업 번호 trig_…>: {about, ver, runs:[{session, at, status, text, cut, none, got}] 최근 3개}} (실행 하나의 짝 = session + at — 한 세션에 이어 붙는 작업은 세션 번호가 그대로라 시각까지 봐야 새 실행을 가린다) — 작업을 눌렀을 때 펼쳐 보일 것(uploadTaskInfo 가 받아 둔다. 목록에서 빠진 작업은 지운다)
+ *   taskInfo  : {<작업 번호 trig_…>: {about, ver, runs:[{session, at, status, text, cut, none, got}] 최근 8개(글자 수 합 32,000자 안)}} (실행 하나의 짝 = session + at — 한 세션에 이어 붙는 작업은 세션 번호가 그대로라 시각까지 봐야 새 실행을 가린다) — 작업을 눌렀을 때 펼쳐 보일 것(uploadTaskInfo 가 받아 둔다. 목록에서 빠진 작업은 지운다)
  *   probeError: {at, error}|null — 마지막 연결 시험(같이 쓰기 켜기)이 실패한 까닭
  *   fires · pushes : 최근 1시간의 깨우기·푸시 시각(시간당 상한용) · pushFail : 마지막으로 푸시가 한 통도 못 나간 일
  *
@@ -58,9 +58,10 @@ const REPORT_PUSH_PER_HOUR = 10;
 // 2초: 이 상한이 없으면 [보내기]를 연달아 두 번 눌렀을 때 같은 글이 두 번 전달된다(§3.3 #15).
 const DUP_MS = 2000;
 // 크기 상한 — 이 상한들이 없으면 상태 파일이 끝없이 커져 서버가 시작할 때마다 통째로 읽고 쓰는 시간이 늘어난다(§3.2).
-//   about·runText·runs: 예약 작업을 눌렀을 때 보일 「하는 일」과 최근 실행의 답 글. 답 글은 올리는 세션이 손으로 옮겨 적으므로(도구 결과를 파일로 못 받는다) 길게 받을수록 그 세션이 느리고 비싸진다 — 그래서 앞 8,000자·최근 3번까지만 둔다(통보문 점검의 긴 답이 5,500자쯤 — 2026-12-15 실측).
+//   about·runText·runs: 예약 작업을 눌렀을 때 보일 「하는 일」과 최근 실행의 답 글. 답 글은 올리는 세션이 손으로 옮겨 적으므로(도구 결과를 파일로 못 받는다) 길게 받을수록 그 세션이 느리고 비싸진다 — 그래서 앞 8,000자·최근 8번까지만 둔다(통보문 점검의 긴 답이 5,500자쯤 — 2026-12-15 실측). 8번 = 화면의 「실행 기록」 줄 수(6시간마다 도는 작업의 이틀 치 — 사용자 2026-12-15 23:39 「리스트가 한개밖에 안보이네?」로 3 → 8).
+//   runChars: 한 작업이 쌓아 두는 답 글의 글자 수 합 — 이 상한이 없으면 runs 를 8 로 늘린 만큼 상태 파일의 최악 크기도 8/3 배가 된다(작업 30 × 8번 × 8,000자). 넘으면 오래된 실행부터 밀어낸다(가장 최근 것 하나는 늘 남긴다). 답이 짧은 작업은 8번, 8,000자를 꽉 채우는 작업은 4번이 남는다.
 //   infoTasks: 설명·답 글을 받아 두는 작업 수 — 이 상한이 없으면 목록 열쇠를 가진 쪽이 작업 100개에 글을 가득 채워 상태 파일을 몇 MB 로 키울 수 있다(독립 검토 실측: 답 글 4,000자일 때 3.8MB).
-const LIMITS = { text: 8000, title: 60, msgs: 200, rooms: 50, jobs: 100, reports: 200, decisions: 10, openDecisions: 20, options: 4, optLen: 80, tasks: 100, history: 60000, about: 600, runText: 8000, runs: 3, infoTasks: 30 };
+const LIMITS = { text: 8000, title: 60, msgs: 200, rooms: 50, jobs: 100, reports: 200, decisions: 10, openDecisions: 20, options: 4, optLen: 80, tasks: 100, history: 60000, about: 600, runText: 8000, runs: 8, runChars: 32000, infoTasks: 30 };
 const PROD_APP = 'seagnal-server';   // 운영 앱 이름(fly.toml). 스테이징·개발은 깨우기·푸시 안 함(nariya_autorun 과 같은 까닭).
 const RUN_ID_RE = /^[A-Za-z0-9._:-]{1,64}$/;
 const PR_URL_RE = /^https:\/\/github\.com\/cantatapream\/SEAGNAL\/pull\/\d+$/;
@@ -485,6 +486,7 @@ function createRelay({
                 inf.runs = inf.runs.filter((r) => !(r.session === row.session && r.at === row.last_at));
                 inf.runs.push({ session: row.session, at: row.last_at, status: row.last_status, text, cut: !!text && (it.cut === true || full.length > LIMITS.runText), none: !text, got: now() });
                 if (inf.runs.length > LIMITS.runs) inf.runs.splice(0, inf.runs.length - LIMITS.runs);
+                while (inf.runs.length > 1 && inf.runs.reduce((n, r) => n + r.text.length, 0) > LIMITS.runChars) inf.runs.shift();
                 runs++;
             }
         }
