@@ -15,6 +15,7 @@
  * [연계]
  *  - 사용하는 파일 : services/slow_request_log.js(requestCounts) · services/visit_queue.js(getStatsSnapshot)
  *                    · data/custom_push_history.json(보낸 알림 — routes/push.js 가 쓴다. 여기서는 읽기만)
+ *                    · services/watchdog_push.js(status — 관리자 알림을 관리자 앱으로 넘기는 일이 잘 되고 있는지. 반대 방향의 길이다)
  *  - 서버 API      : routes/watchdog_link.js 의 GET /api/watchdog/summary 가 이 파일을 쓴다
  *                    바깥으로는 GET <WATCHDOG_URL>/api/pubkey (감시자의 공개 열쇠 — watchdog/src/core.mjs)
  *  - 마크업        : 없음
@@ -49,7 +50,7 @@ function kstDay(ms) { return new Date(ms + 9 * HOUR).toISOString().slice(0, 10);
 /**
  * 감시자와 이어 주는 것 하나를 만든다(검사가 가짜 통신·가짜 시계·가짜 자료를 넣을 수 있게 함수로 감쌌다).
  * 예: const link = createLink(); await link.verify(ts, sig, 'GET', '/api/watchdog/summary') → 'ok'
- * @param {object} [o] { url 감시자 주소(없으면 꺼짐), fetcher, clock, counts, stats, history } — 뒤 넷은 검사용 주입
+ * @param {object} [o] { url 감시자 주소(없으면 꺼짐), fetcher, clock, counts, stats, history, relay } — 뒤 다섯은 검사용 주입
  * @returns {{verify:Function, summary:Function}}
  * [연계] ← routes/watchdog_link.js · scripts/test_watchdog_link.js
  */
@@ -59,6 +60,7 @@ function createLink(o = {}) {
     const counts = o.counts || (() => require('./slow_request_log').requestCounts());
     const stats = o.stats || (() => require('./visit_queue').getStatsSnapshot());
     const history = o.history || (() => JSON.parse(fs.readFileSync(HISTORY_FILE, 'utf8')));
+    const relay = o.relay || (() => require('./watchdog_push').status());
     let key = null, fetchedAt = 0, pending = null;   // pending = 지금 받아 오는 중인 것(그 사이에 온 요청은 같이 기다린다)
 
     /** 감시자 주소에서 공개 열쇠를 받아 온다(65바이트 점 좌표를 base64url 로 적은 것). @returns {Promise<crypto.KeyObject>} [연계] ← verify */
@@ -100,10 +102,12 @@ function createLink(o = {}) {
      * 감시자에게 내줄 요약을 만든다. 개인 정보는 없다(세어 둔 숫자와 이미 보낸 알림의 제목뿐).
      * 예: summary() → { now: 1797331200000, since: '2026-12-15T10:47:02.113Z', req: 18234, slow: 12,
      *                   visits: { '2026-12-15': { '19': 41, '20': 57 }, '2026-12-14': { … } },
-     *                   pushes: [{ at: 1797330000000, title: '풍랑주의보 발효', count: 760, missed: 3, kind: 'auto' }] }
+     *                   pushes: [{ at: 1797330000000, title: '풍랑주의보 발효', count: 760, missed: 3, kind: 'auto' }],
+     *                   relay: { on: true, key: 'file', ok: 12, fail: 0, lastOk: 1797331100000, lastFail: null } }
      * @returns {object} req·slow = since(서버가 뜬 때)부터 센 값 — 받는 쪽이 앞 값과의 차이로 시간대에 나눠 담는다
      *                   visits = 오늘과 어제(한국 날짜)의 시간대별 방문 수 · pushes = 최근 48시간에 보낸 알림(새것부터 50건까지)
-     * [연계] ← routes/watchdog_link.js / → slow_request_log.requestCounts · visit_queue.getStatsSnapshot
+     *                   relay = 관리자 알림을 관리자 앱으로 넘긴 결과(서버가 뜬 뒤로 센 값 — watchdog_push.status). 못 읽으면 null
+     * [연계] ← routes/watchdog_link.js / → slow_request_log.requestCounts · visit_queue.getStatsSnapshot · watchdog_push.status
      */
     function summary() {
         const now = clock(), c = counts(), all = stats() || {}, visits = {};
@@ -114,7 +118,10 @@ function createLink(o = {}) {
             pushes = history().filter((h) => h && Number(h.id) > now - 2 * DAY).sort((a, b) => b.id - a.id).slice(0, 50)
                 .map((h) => ({ at: Math.floor(Number(h.id)), title: String(h.title || '').slice(0, 60), count: Number(h.count) || 0, missed: h.missed == null ? null : Number(h.missed) || 0, kind: String(h.type || '') }));
         } catch (e) { if (e && e.code === 'ENOENT') pushes = []; }   // 파일이 아직 없다 = 한 번도 보낸 적이 없다
-        return { now, since: c.since, req: c.total, slow: c.slow, visits, pushes };
+        // 서버가 관리자 앱으로 「보내려 했는데 못 간 알림」은 감시자 쪽에 흔적이 없다 — 여기 실어 보내야 감시 화면에 보인다. 이 칸을 못 만들어도 요약은 그대로 준다
+        let rl = null;
+        try { rl = relay(); } catch (e) { /* null 로 둔다 — 감시자는 이 칸이 없으면 갖고 있던 값을 건드리지 않는다 */ }
+        return { now, since: c.since, req: c.total, slow: c.slow, visits, pushes, relay: rl };
     }
 
     return { verify, summary };

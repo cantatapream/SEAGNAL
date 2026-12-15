@@ -9,14 +9,16 @@
  *  - 사용하는 파일 : 없음(WebCrypto 만 — Cloudflare Worker 와 Node 22 에 둘 다 있다)
  *  - 서버 API      : 휴대폰 브라우저 회사의 푸시 주소(구독 정보의 endpoint)로 POST
  *  - 마크업        : 없음
- *  - 나를 쓰는 곳  : watchdog/src/core.mjs(notify · pull) · local_server/scripts/test_watchdog_logic.js(서명 검산) · test_watchdog_link.js
+ *  - 나를 쓰는 곳  : watchdog/src/core.mjs(notify · pull · fromServer) · local_server/scripts/test_watchdog_logic.js(서명 검산) · test_watchdog_link.js · test_watchdog_push.js
  *  - 짝이 되는 코드: local_server/services/watchdog_link.js message(signLink 가 서명하는 글과 글자가 같아야 한다)
+ *                    · local_server/services/watchdog_push.js message(verifyPush 가 확인하는 글과 글자가 같아야 한다 — 서버가 「알림을 띄워 달라」고 부탁할 때의 서명)
  * [로드 순서] ES 모듈(import). 앱(index2.html)과 무관.
  * ============================================================================
  */
 
 const b64u = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const enc = (o) => b64u(new TextEncoder().encode(JSON.stringify(o)));
+const unb64u = (s) => Uint8Array.from(atob(String(s).replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
 
 /**
  * 알림 서명용 열쇠 한 쌍을 새로 만든다(감시자가 처음 켜질 때 한 번, 저장은 worker 가).
@@ -55,6 +57,33 @@ export async function signLink(keys, now, method, path) {
     const key = await crypto.subtle.importKey('jwk', keys.privateJwk, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign']);
     const sig = await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, key, new TextEncoder().encode(`seagnal-watchdog-link\n${now}\n${method}\n${path}`));
     return { 'X-Wd-Time': String(now), 'X-Wd-Sig': b64u(sig) };
+}
+
+/**
+ * 우리 앱 서버의 공개 열쇠(65바이트 점 좌표를 base64url 로 적은 87자)를 확인용 열쇠로 바꾼다. 꼴이 아니면 던진다.
+ * 예: await serverKey('BPx…') → CryptoKey · await serverKey('not-a-key') → 던짐
+ * @param {string} pub @returns {Promise<CryptoKey>}
+ * [연계] ← verifyPush · core.mjs loadServerKey(받아 온 값이 열쇠 꼴인지 — 아니면 갖고 있던 열쇠를 버리지 않으려고)
+ */
+export async function serverKey(pub) {
+    return crypto.subtle.importKey('raw', unb64u(pub), { name: 'ECDSA', namedCurve: 'P-256' }, false, ['verify']);
+}
+
+/**
+ * 우리 앱 서버가 「이 알림을 관리자 앱에 띄워 달라」고 보낸 요청의 서명을 확인한다(signLink 의 거울상 — 이번에는 서버가 서명하고 감시자가 확인한다).
+ * 서명한 글에는 시각 · 방식 · 경로 · 받는 감시자 주소 · 본문(SHA-256)이 들어 있다 — 본문이 없으면 5분 안에 같은 서명으로 본문만 바꿔 다시 보낼 수 있고,
+ * 받는 주소가 없으면 한 감시자가 받은 요청을 다른 감시자에게 옮겨 쓸 수 있다.
+ * 예: await verifyPush('BPx…', '1797331200000', 'k3J…'(86자), 'https://x.workers.dev', '{"title":"💬 관리자와 대화"}') → true
+ * @param {string} pub 서버의 공개 열쇠 @param {string} ts 머리말 X-Sv-Time(ms) @param {string} sig 머리말 X-Sv-Sig(base64url, 64바이트)
+ * @param {string} aud 내 주소(origin) @param {string} body 받은 본문 글자 그대로
+ * @returns {Promise<boolean>} 열쇠·서명의 꼴이 아니어도 던지지 않고 false
+ * [연계] ← core.mjs fromServer / 짝: local_server/services/watchdog_push.js message · forward
+ */
+export async function verifyPush(pub, ts, sig, aud, body) {
+    try {
+        const te = new TextEncoder(), hash = b64u(await crypto.subtle.digest('SHA-256', te.encode(body)));
+        return await crypto.subtle.verify({ name: 'ECDSA', hash: 'SHA-256' }, await serverKey(pub), unb64u(sig), te.encode(`seagnal-server-push\n${ts}\nPOST\n/api/push\n${aud}\n${hash}`));
+    } catch (e) { return false; }
 }
 
 /**

@@ -9,9 +9,11 @@
  *  - 사용하는 파일 : src/logic.mjs(판단) · src/report.mjs(정리 문장·정기 브리핑) · src/traffic.mjs(서버가 알려 준 접속·요청 쌓기) · src/probe.mjs(재기·설정값) · src/push.mjs(알림 신호·서버용 서명) · src/fly.mjs(등급 읽기·바꾸기)
  *  - 서버 API      : 내가 내는 것 — GET /api/state · GET /api/report · POST /api/cmd · POST /api/prefs · POST /api/subscribe (머리말 X-Key 에 비밀번호)
  *                                   GET /api/pubkey (누구나 — 내 공개 열쇠. 우리 앱 서버가 내 서명을 확인할 때 받아 간다)
- *                    내가 부르는 것 — GET <우리 앱 서버>/api/watchdog/summary (10분마다, 서명을 실어 — local_server/routes/watchdog_link.js)
  *                                   POST /api/notice · POST /api/act (알림을 받은 그 휴대폰만 — 구독 주소가 열쇠)
- *                                   POST /api/push (우리 앱 서버만 — 머리말 X-Push-Key. 문의 도착·예약 세션 보고를 관리자 앱 알림으로)
+ *                                   POST /api/push (우리 앱 서버만 — 머리말 X-Sv-Time · X-Sv-Sig 의 서버 서명. 문의 도착·예약 세션 보고 등 서버의 관리자 알림을 관리자 앱 알림으로
+ *                                                   — 보내는 쪽은 local_server/services/watchdog_push.js)
+ *                    내가 부르는 것 — GET <우리 앱 서버>/api/watchdog/summary (10분마다, 서명을 실어 — local_server/routes/watchdog_link.js)
+ *                                   GET <우리 앱 서버>/api/watchdog/pubkey (서버의 공개 열쇠 — /api/push 의 서명이 갖고 있는 열쇠로 안 맞을 때만, 5분에 한 번까지)
  *  - 마크업        : watchdog/public/index.html(관리자 앱 화면) · public/sw.js(알림 받기)
  *  - 나를 쓰는 곳  : watchdog/src/worker.mjs(Cloudflare 가 부른다) · local_server/scripts/test_watchdog_core.js
  * [로드 순서] ES 모듈. 앱(index2.html)과 무관.
@@ -23,21 +25,33 @@
 import { initialState, step, command, scaled, view, note, kst } from './logic.mjs';
 import { report, briefs, setPrefs, incidentReport } from './report.mjs';
 import { config, probe } from './probe.mjs';
-import { newKeys, send, signLink } from './push.mjs';
-import { emptySrv, due, absorb, srvView } from './traffic.mjs';
+import { newKeys, send, signLink, serverKey, verifyPush } from './push.mjs';
+import { emptySrv, due, absorb, srvView, relayView } from './traffic.mjs';
 import { machines, setGuest, label } from './fly.mjs';
 
 const MIN = 60000;
 const BODY_MAX = 4096;    // 요청 본문 한도(가장 긴 것이 푸시 구독 주소 수백 자) — 없으면 비밀번호도 없는 남이 수십 MB 를 보내 감시자를 죽일 수 있다
 const PENDING_MIN = 10;   // 답을 못 받은 등급 변경 시도를 기억하는 시간 — 없으면 며칠 뒤 사람이 손으로 올린 것을 감시자가 제 것으로 알고 내린다
+// 서버가 보낸 부탁(/api/push)의 서명에 적힌 시각이 내 시계와 이만큼 넘게 다르면 받지 않는다 — 없으면 한 번 엿본 요청을 언제까지나 다시 쓸 수 있다(서버 쪽 watchdog_link.js MAX_SKEW_MS 와 같은 값).
+const SKEW_MS = 5 * MIN;
+// 서버의 공개 열쇠를 다시 받아 오는 것은 이 간격에 한 번까지 — 없으면 틀린 서명을 퍼붓는 것만으로 감시자가 (느려져 있을 수도 있는) 우리 앱 서버를 계속 두드리게 된다.
+const REFETCH_MS = 5 * MIN;
+// 「휴대폰이 아직 안 가져간 알림」 줄의 길이 — 감시자 자신의 알림과 서버가 부탁한 알림을 따로 센다(각각 이만큼).
+// 따로 세지 않으면: 서버 알림이 몰려올 때(자료 수집 실패가 연달아 등) 감시 경고가 줄에서 밀려나 휴대폰이 가져가기 전에 사라진다.
+const NOTICE_KEEP = 20;
 const json = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' } });
-/** 두 글자열이 같은지 길이만큼 끝까지 견준다(틀린 자리에서 일찍 끝나 비밀번호를 짐작하게 하지 않으려고). @returns {boolean} [연계] ← guard */
+/** 알림 줄을 줄인다. 예: 감시자 알림 3건 + 서버 알림 25건 → 감시자 알림 3건 + 서버 알림 새것 20건(차례는 그대로) @param {Array} list @returns {Array} [연계] ← notify */
+function trim(list) {
+    const cut = (srv) => { const a = list.filter((n) => !!n.srv === srv); return a.length > NOTICE_KEEP ? a[a.length - NOTICE_KEEP].id : 0; }, own = cut(false), ext = cut(true);
+    return list.filter((n) => n.id >= (n.srv ? ext : own));
+}
 /**
- * 요청 본문(JSON)을 BODY_MAX 까지만 읽는다. 예: await readJson(req) → { cmd:'test' } · POST 가 아니거나 JSON 이 아니면 {} · 너무 크면 null
- * @param {Request} req @returns {Promise<object|null>} [연계] ← handle
+ * 요청 본문을 글자 그대로 BODY_MAX 까지만 읽는다(서버 서명은 본문 글자 그대로에 대한 것이라 JSON 으로 바꾸기 전의 글자가 필요하다).
+ * 예: await readText(req) → '{"cmd":"test"}' · POST 가 아니면 '' · 너무 크면 null
+ * @param {Request} req @returns {Promise<string|null>} [연계] ← handle
  */
-async function readJson(req) {
-    if (req.method !== 'POST' || !req.body) return {};
+async function readText(req) {
+    if (req.method !== 'POST' || !req.body) return '';
     if (Number(req.headers.get('Content-Length') || 0) > BODY_MAX) return null;
     const reader = req.body.getReader(), dec = new TextDecoder(); let text = '', n = 0;
     for (;;) {
@@ -46,8 +60,11 @@ async function readJson(req) {
         if ((n += value.length) > BODY_MAX) { await reader.cancel(); return null; }
         text += dec.decode(value, { stream: true });
     }
-    try { const o = JSON.parse(text); return o && typeof o === 'object' ? o : {}; } catch (e) { return {}; }
+    return text;
 }
+/** 본문 글자를 JSON 으로 읽는다. 예: parse('{"cmd":"test"}') → { cmd:'test' } · 비었거나 JSON 이 아니면 {} @param {string} text @returns {object} [연계] ← handle */
+function parse(text) { try { const o = JSON.parse(text); return o && typeof o === 'object' ? o : {}; } catch (e) { return {}; } }
+/** 두 글자열이 같은지 길이만큼 끝까지 견준다(틀린 자리에서 일찍 끝나 비밀번호를 짐작하게 하지 않으려고). @returns {boolean} [연계] ← guard */
 function same(a, b) { let d = a.length ^ b.length; for (let i = 0; i < b.length; i++) d |= (a.charCodeAt(i % (a.length || 1)) || 0) ^ b.charCodeAt(i); return d === 0; }
 
 export class Core {
@@ -62,6 +79,7 @@ export class Core {
         this.now = deps.now || (() => Date.now());
         this.pullLimitMs = deps.pullLimitMs || 10000;   // 받아 오기를 기다려 주는 가장 긴 시간(검사가 짧게 바꿔 넣는다)
         this.queue = Promise.resolve();
+        this.relays = Promise.resolve();   // 서버가 부탁한 알림(/api/push)이 한 건씩 차례로 큰 줄(queue)에 서게 하는 작은 줄 — handle 의 /api/push 참조
     }
 
     /** 일을 한 번에 하나씩만 하게 줄을 세운다. 예: await this.exclusive(async () => { … }) @param {Function} fn @returns {Promise<*>} fn 의 결과 [연계] ← tick · cmd */
@@ -111,22 +129,22 @@ export class Core {
 
     /**
      * 알림 한 건을 「아직 안 가져간 알림」 줄에 세우고, 등록된 휴대폰마다 깨우는 신호를 보낸다. 받은 휴대폰이 없으면 기록에 남긴다(조용히 삼키지 않는다).
-     * @param {object} s @param {{title:string,body:string,ask?:boolean,open?:string}} a open=눌렀을 때 열 주소(없으면 감시 화면) @param {number} now
+     * @param {object} s @param {{title:string,body:string,ask?:boolean,open?:string,srv?:boolean}} a open=눌렀을 때 열 주소(없으면 감시 화면) · srv=우리 앱 서버가 부탁한 알림(줄에서 따로 센다) @param {number} now
      * [연계] ← run · reapply · subscribe · 바깥 알림(/api/push) / → push.send · public/sw.js 가 POST /api/notice 로 글을 받아 간다
      */
     async notify(s, a, now) {
         const cfg = config(this.env);
         try {
             const list = (await this.st.get('notices')) || [], id = (list.length ? list[list.length - 1].id : 0) + 1;
-            list.push({ id, title: a.title, body: a.body, ask: !!a.ask, open: a.open || '', at: now });
-            await this.st.put('notices', list.slice(-20));   // 휴대폰이 아직 안 가져간 알림을 잠깐 들고 있는 줄 — 20건이면 넉넉하다
+            list.push({ id, title: a.title, body: a.body, ask: !!a.ask, open: a.open || '', at: now, ...(a.srv ? { srv: 1 } : {}) });
+            await this.st.put('notices', trim(list));   // 휴대폰이 아직 안 가져간 알림을 잠깐 들고 있는 줄 — 감시자 알림 20건 + 서버가 부탁한 알림 20건(trim)
             const subs = (await this.st.get('subs')) || [], keys = await this.keys(), self = (await this.st.get('self')) || 'https://seagnal-watchdog.workers.dev';
             const res = await Promise.all(subs.map((sub) => send(sub, keys, self, now, this.fetch))), keep = subs.filter((_, i) => !res[i].gone);
             if (keep.length !== subs.length) await this.st.put('subs', keep);
             if (!res.some((r) => r.ok)) {
                 note(s, now, `⚠알림 「${a.title}」을 받은 휴대폰이 없음 (등록 ${keep.length}대) — 관리자 앱에서 [알림 켜기]를 눌러 주세요`, cfg);
                 list[list.length - 1].miss = true;   // 브리핑 탭 「최근 보낸 알림」에 「받은 휴대폰 없음」으로 보이게 — 안 나간 알림이 나간 것처럼 남지 않게
-                await this.st.put('notices', list.slice(-20));
+                await this.st.put('notices', trim(list));
             }
         } catch (e) { note(s, now, `⚠알림 「${a.title}」 보내기 실패 — ${e && e.message || e}`, cfg); }   // 알림이 안 나가도 판단·등급 변경은 이어 간다
     }
@@ -273,6 +291,51 @@ export class Core {
         await this.st.put('srv', srv);
     }
 
+    /**
+     * 우리 앱 서버의 공개 열쇠를 서버 주소(TARGET)에서 받아 온다. 열쇠 꼴이 아니면 던진다(받은 값을 그대로 믿어 갖고 있던 열쇠를 덮지 않게).
+     * 예: await this.loadServerKey() → 'BPx…'(87자)
+     * @returns {Promise<string>} [연계] ← fromServer / → push.serverKey · 서버 GET /api/watchdog/pubkey(local_server/routes/watchdog_link.js)
+     */
+    async loadServerKey() {
+        const r = await this.fetch(this.env.TARGET + '/api/watchdog/pubkey', { headers: { 'User-Agent': 'seagnal-watchdog' }, signal: AbortSignal.timeout(5000) });
+        if (r.status !== 200) throw new Error('pubkey ' + r.status);
+        const key = String((await r.json()).key || '');
+        await serverKey(key);
+        return key;
+    }
+
+    /**
+     * 요청이 우리 앱 서버가 방금 보낸 것인지 서명으로 확인한다(2단계 — 서버가 감시자를 확인하는 services/watchdog_link.js verify — 의 거울상).
+     * 서버의 공개 열쇠는 저장 칸 'svkey' 에 둔다(감시자가 메모리를 잃어도 다시 받지 않게). 갖고 있는 열쇠로 안 맞으면 서버가 열쇠를 새로 만들었을 수 있으니
+     * 서버 주소에서 다시 받아 보되 REFETCH_MS 에 한 번만이고, 못 받아 와도 갖고 있던 열쇠는 버리지 않는다. 받아 오는 중에 겹쳐 온 요청은 같이 기다린다.
+     * 예: await this.fromServer(req, url, '{"title":"💬 관리자와 대화"}') → 'ok'
+     * @param {Request} req 머리말 X-Sv-Time(ms) · X-Sv-Sig(base64url 64바이트) @param {URL} url 요청 주소(내 주소가 서명에 들어 있다) @param {string} raw 본문 글자 그대로
+     * @returns {Promise<'ok'|'time'|'sig'|'nokey'>} time = 시각이 5분 넘게 다름 · sig = 서명이 안 맞음 · nokey = 서버의 공개 열쇠를 못 받아 옴
+     * [연계] ← handle(/api/push) / → push.verifyPush · loadServerKey
+     */
+    async fromServer(req, url, raw) {
+        const ts = req.headers.get('X-Sv-Time') || '', sig = req.headers.get('X-Sv-Sig') || '', now = this.now();
+        if (!/^\d{10,16}$/.test(ts) || Math.abs(now - Number(ts)) > SKEW_MS) return 'time';
+        const sv = (await this.st.get('svkey')) || {}, good = (pub) => !!pub && verifyPush(pub, ts, sig, url.origin, raw);
+        // svKey = 방금 받아 온 열쇠(메모리) — 받아 오는 일이 끝난 바로 뒤에, 그 전에 저장 칸을 읽어 둔 요청이 묵은 열쇠만 보고 떨어지지 않게 같이 본다
+        if (await good(sv.key) || (this.svKey && this.svKey !== sv.key && await good(this.svKey))) return 'ok';
+        if (!this.svPending) {
+            // 마지막으로 받으러 간 때는 메모리(svAt)와 저장 칸 둘 다 본다 — 메모리는 겹친 요청이 묵은 저장 값을 보고 또 받으러 가지 않게, 저장 칸은 메모리를 잃은 뒤에도 간격을 지키게
+            const at = Math.max(this.svAt || 0, sv.at || 0);
+            if (at && now - at < REFETCH_MS) return sv.key ? 'sig' : 'nokey';
+            this.svAt = now;
+            this.svPending = (async () => {
+                await this.st.put('svkey', { ...sv, at: now });   // 받으러 가기 전에 「이때 갔다」부터 적는다
+                const key = await this.loadServerKey();
+                await this.st.put('svkey', { key, at: now });
+                this.svKey = key;
+                return key;
+            })().catch(() => '').finally(() => { this.svPending = null; });
+        }
+        const got = await this.svPending;
+        return (await good(got)) ? 'ok' : got ? 'sig' : 'nokey';
+    }
+
     /** 버튼 하나를 처리한다. @param {string} cmd approve·approve_alert·ignore·down·test·forget @returns {Promise<string>} 결과 문장 [연계] ← handle(/api/cmd · /api/act) → logic.command · run */
     cmd(cmd) {
         return this.exclusive(async () => {
@@ -328,39 +391,52 @@ export class Core {
      * [연계] ← worker.mjs / → guard · cmd · notify · logic.view
      */
     async handle(req) {
-        const url = new URL(req.url), path = url.pathname, body = await readJson(req);
-        if (!body) return json({ error: '요청이 너무 큽니다.' }, 413);
+        const url = new URL(req.url), path = url.pathname, raw = await readText(req);
+        if (raw === null) return json({ error: '요청이 너무 큽니다.' }, 413);
+        const body = parse(raw);
         // 알림을 받은 휴대폰(sw.js)이 쓰는 두 길 — 비밀번호 대신 그 휴대폰의 구독 주소가 맞아야 한다(주소는 본문에 싣는다)
         if (path === '/api/notice' || path === '/api/act') {
             const subs = (await this.st.get('subs')) || [];
             if (req.method !== 'POST' || !body.e || !subs.some((x) => x.endpoint === body.e)) return json({ error: '등록되지 않은 휴대폰입니다.' }, 403);
             if (path === '/api/notice') {
                 // 그 휴대폰이 아직 안 가져간 알림만 준다(여러 건이 한꺼번에 와도 하나씩 다 뜨게). 새 것이 없으면 마지막 것을 다시 준다 — 신호를 받으면 무엇이든 띄워야 한다.
-                const list = (await this.st.get('notices')) || [], me = subs.find((x) => x.endpoint === body.e), unseen = list.filter((n) => n.id > (me.seen || 0)), fresh = unseen.slice(-5);
-                // 한 번에 5건까지만 띄우되, 허가를 묻는 경고는 다른 알림(문의 등)에 밀려 빠지지 않게 한다
+                const list = (await this.st.get('notices')) || [], me = subs.find((x) => x.endpoint === body.e), unseen = list.filter((n) => n.id > (me.seen || 0));
+                // 한 번에 5건까지만 띄운다. 감시자가 스스로 낸 알림(경고·전환·정리)을 먼저 담고, 남는 자리에 서버가 부탁한 알림(srv — 문의·예약 세션 보고 등)을 새것부터 채운다
+                // — 서버 알림이 몰려와도 감시 알림이 5건 밖으로 밀려 빠지지 않게. 띄우는 차례는 온 차례 그대로다.
+                const tail = (a, n) => (n > 0 ? a.slice(-n) : []), own = tail(unseen.filter((n) => !n.srv), 5);
+                const fresh = [...own, ...tail(unseen.filter((n) => n.srv), 5 - own.length)].sort((a, b) => a.id - b.id);
+                // 허가를 묻는 경고는 감시자 알림이 5건을 넘어도 빠지지 않게 한다
                 const ask = unseen.filter((n) => n.ask).pop();
                 if (ask && !fresh.includes(ask)) fresh[0] = ask;
                 if (fresh.length) { me.seen = unseen[unseen.length - 1].id; await this.st.put('subs', subs); }
-                return json({ items: fresh.length ? fresh : list.slice(-1) });
+                const items = fresh.length ? fresh : list.slice(-1), more = unseen.length - fresh.length;
+                // 5건에 못 들어 안 띄운 알림이 있으면 몇 건인지 한 건으로 알린다 — 조용히 빠지지 않게(문의 알림이 다른 서버 알림에 밀린 것을 알 수 있게). 글은 브리핑 탭 「감시자가 최근 보낸 알림」에 남아 있다
+                if (more > 0) items.push({ id: 'more', title: `알림 ${more}건이 더 있습니다`, body: '한꺼번에 많이 와서 최근 것만 띄웠습니다. 앱의 [브리핑] 「감시자가 최근 보낸 알림」에서 확인해 주세요.', ask: false, open: '/#brief' });
+                return json({ items });
             }
             // 알림의 [올리기]는 「그 경고가 아직 살아 있을 때」만 듣는다 — 몇 시간 뒤 묵은 알림을 눌러 서버가 올라가면 안 된다
             return json({ text: await this.cmd({ approve: 'approve_alert', ignore: 'ignore' }[body.cmd] || '') });
         }
-        // 우리 앱 서버가 「관리자 앱에 알림을 띄워 달라」고 부탁하는 길(1:1 문의 도착 · 예약 세션 보고 등). 서버와 나눠 가진 열쇠가 맞아야 한다.
+        // 우리 앱 서버가 「관리자 앱에 알림을 띄워 달라」고 부탁하는 길(1:1 문의 도착 · 예약 세션 보고 등 서버의 관리자 알림 — local_server/services/watchdog_push.js).
+        // 서버의 서명이 맞아야 한다(fromServer). 나눠 갖는 비밀 값은 쓰지 않는다 — 종전의 머리말 X-Push-Key 길은 2026-12-15 에 없앴다(쓰이지 않는 문을 남겨 두지 않는다).
         if (path === '/api/push') {
-            // 열쇠가 없거나 32자보다 짧으면 이 길은 닫혀 있다(잠금이 없는 길이라 열쇠 길이가 방어의 전부다)
-            const pk = this.env.WATCHDOG_PUSH_KEY || '';
-            if (req.method !== 'POST' || pk.length < 32 || !same(req.headers.get('X-Push-Key') || '', pk)) return json({ error: '열쇠가 맞지 않습니다.' }, 403);
-            // 눌렀을 때 열 주소는 우리 앱 서버나 감시자 자신만 — 열쇠가 새도 알림으로 엉뚱한 사이트를 열게 할 수 없게
+            const verdict = req.method === 'POST' ? await this.fromServer(req, url, raw) : 'sig';
+            // 까닭(time·sig·nokey)을 그대로 돌려준다 — 서버가 「왜 못 넘겼나」를 적어 감시 화면에 보이게. 비밀이 아니다(서명 없이는 어차피 아무것도 못 띄운다)
+            if (verdict !== 'ok') return json({ error: verdict }, 403);
+            // 눌렀을 때 열 주소는 우리 앱 서버나 감시자 자신만 — 서버 열쇠가 새도 알림으로 엉뚱한 사이트를 열게 할 수 없게
             const mine = (u) => { try { const o = new URL(u).origin; return o === url.origin || o === new URL(this.env.TARGET).origin; } catch (e) { return false; } };
             const title = String(body.title || '').slice(0, 80), text = String(body.body || '').slice(0, 300), open = mine(body.open) ? String(body.open).slice(0, 500) : '';
             if (!title) return json({ error: '제목이 없습니다.' }, 400);
-            return this.exclusive(async () => {
+            // 서버가 부탁한 알림은 작은 줄(relays)에서 한 건씩만 큰 줄(exclusive)에 선다 — 몰려와도 1분 판단(judge)이 그 사이에 끼어들 수 있게.
+            // 없으면: 푸시 회사가 답이 없을 때(건당 최대 10초) 서버 알림 N건이 큰 줄을 N×10초 차지해 경고·등급 전환이 그만큼 늦는다.
+            const run = this.relays.then(() => this.exclusive(async () => {
                 const s = await this.load();
-                await this.notify(s, { title, body: text, open }, this.now());
+                await this.notify(s, { title, body: text, open, srv: true }, this.now());
                 await this.st.put('state', s);
                 return json({ ok: true });
-            });
+            }));
+            this.relays = run.catch(() => {});
+            return run;
         }
         // 내 공개 열쇠 — 우리 앱 서버가 내 서명을 확인하려고 받아 간다. 공개 열쇠는 비밀이 아니다(휴대폰이 알림을 구독할 때도 같은 값을 쓴다)
         if (path === '/api/pubkey' && req.method === 'GET') return json({ key: (await this.keys()).publicKey });
@@ -369,12 +445,15 @@ export class Core {
         if ((await this.st.get('self')) !== url.origin) await this.st.put('self', url.origin);   // 알림 서명의 연락처 칸에 쓸 내 주소
         if (path === '/api/state') {
             const L = (await this.st.get('locks')) || {};
-            return json({ ...view(await this.load(), this.now(), config(this.env)), target: this.env.TARGET, vapid: (await this.keys()).publicKey, devices: ((await this.st.get('subs')) || []).length, badKeys: L.day === kst(this.now()).day ? L.n : 0, srv: srvView({ ...emptySrv(), ...(await this.st.get('srv')) }, this.now()) });
+            return json({ ...view(await this.load(), this.now(), config(this.env)), target: this.env.TARGET, vapid: (await this.keys()).publicKey, devices: ((await this.st.get('subs')) || []).length, badKeys: L.day === kst(this.now()).day ? L.n : 0, srv: srvView({ ...emptySrv(), ...(await this.st.get('srv')) }, this.now()),
+                // relay = 서버가 관리자 알림을 관리자 앱으로 넘기는 일이 잘 되고 있는지(서버가 10분마다 알려 준 값 — 「보내려 했는데 못 간 것」은 감시자에 흔적이 없어 서버가 알려 줘야 보인다). 모르면 null
+                relay: relayView({ ...emptySrv(), ...(await this.st.get('srv')) }) });
         }
         // 분석·브리핑·기록 탭의 자료(8일치라 크다) — 그 탭을 열었을 때만 받아 간다
-        // sent = 감시자가 최근에 보낸 알림(새것부터 20건까지) — 잘 나간 알림도 화면에서 확인할 수 있게(「조용한 것」이 「안 보낸 것」인지 「보냈는데 못 본 것」인지 가른다)
+        // sent = 감시자가 최근에 보낸 알림(새것부터 — 감시자 알림 20건 + 서버가 부탁한 알림 20건까지) — 잘 나간 알림도 화면에서 확인할 수 있게(「조용한 것」이 「안 보낸 것」인지 「보냈는데 못 본 것」인지 가른다)
+        // srv = 우리 앱 서버가 부탁한 알림(문의·예약 세션 보고 등)
         if (path === '/api/report') {
-            const sent = ((await this.st.get('notices')) || []).map((n) => ({ at: kst(n.at).hm, title: n.title, body: n.body, miss: !!n.miss })).reverse();
+            const sent = ((await this.st.get('notices')) || []).map((n) => ({ at: kst(n.at).hm, title: n.title, body: n.body, miss: !!n.miss, srv: !!n.srv })).reverse();
             return json({ ...report(await this.load(), this.now(), config(this.env), await this.st.get('srv')), sent });
         }
         if (path === '/api/prefs' && req.method === 'POST') {
