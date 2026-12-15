@@ -43,6 +43,7 @@ export const DEFAULTS = {
     LOG_MAX: 200,           // 저장소 값 하나의 크기 한도 안에 넉넉히 들게
     STAT_HOURS: 192,        // 시간대별 통계를 8일치 둔다 — 「한 주 정리」가 지난 7일을 온전히 보려면 오늘까지 8일이 필요하다(한 시간에 약 80바이트)
     MINS_MAX: 60,           // 홈 화면의 「최근 60분 선」에 쓸 1분 값을 이만큼만 둔다(한 개에 약 25바이트). 보여 주기에만 쓰고 경고·전환 판단에는 쓰지 않는다
+    MIN_HOURS: 48,          // 1분 값을 따로 두는 시간 수(저장 칸 'm:<시>' — 한 시간에 한 칸, 약 0.5KB). 홈 그래프의 6시간·24시간 보기에 쓴다. 24시간 보기에 하루가 필요하고 하루를 여유로 더 둔다. 없으면 저장 칸이 끝없이 는다
     LIST_MAX: 60,           // 나쁜 구간 · 서버 다시 시작 · 끝난 일 목록을 각각 이만큼만 둔다 — 없으면 상태 한 덩어리가 끝없이 커져 저장 한도를 넘는 순간 저장이 실패하고 감시가 멈춘다
 };
 
@@ -165,6 +166,20 @@ function track(s, obs, lv, now, cfg, gap, acts) {
  * [연계] ← step(저절로 정상) · scaled(내림) → core.afterwards 가 「일 정리」 알림을 보낸다
  */
 function closeInc(s, now, cfg, upMin) { if (!s.inc) return; keep(s.incidents, { ...s.inc, to: now, up: upMin == null ? 0 : Math.max(1, Math.round(upMin)) }, cfg); s.inc = null; }
+
+/**
+ * 1분 값을 따로 두는 저장 칸의 이름 — 한 시간에 한 칸이다(상태 칸 'state' 에 넣으면 1분마다 통째로 다시 써야 해서 따로 둔다).
+ * 예: minKey(Date.UTC(2026,11,15,6,3)) → 'm:499254' (1970년부터 센 시간 수 — 한국 시각의 「시」와 경계가 같다)
+ * @param {number} at ms @returns {string} [연계] ← core.mjs keepMin · handle(/api/mins)
+ */
+export function minKey(at) { return 'm:' + Math.floor(at / (60 * MIN)); }
+/**
+ * 한 시간 칸에 방금 잰 값을 보탠다. 칸은 숫자를 죽 늘어놓은 것이다 — [그 시의 몇 초째, 응답 ms(답 없음은 -1), 몇 초째, 응답 ms, …] (값 하나에 약 9바이트).
+ * 예: minAdd([180, 40], Date.UTC(2026,11,15,6,4,2), -1) → [180, 40, 242, -1] · 한 시간에 60개가 정상이고, 잘못 여러 번 불려도 120개까지만 둔다
+ * @param {number[]|undefined} row 그 시간 칸(없으면 새로) @param {number} at ms @param {number} ms 응답 시간 또는 -1 @returns {number[]}
+ * [연계] ← core.mjs keepMin / 읽는 곳 → public/index.html loadFine
+ */
+export function minAdd(row, at, ms) { return [...(row || []), Math.floor(at % (60 * MIN) / 1000), ms].slice(-240); }
 
 /**
  * 1분마다 한 번: 방금 잰 값을 받아 상태를 고치고 「할 일」 목록을 돌려준다.
@@ -429,6 +444,8 @@ export function view(s, now, cfg) {
         move: moveView(s, now, cfg),
         calm: s.phase === 'up' ? { need: cfg.STABLE_MIN, have: Math.min(cfg.STABLE_MIN, s.goodSince && l ? Math.max(0, Math.floor((l.at - s.goodSince) / MIN)) : 0), hold: s.holdMin || 0, held: Math.min(s.holdMin || 0, Math.floor((now - s.upAt) / MIN)) } : null,
         // 시계로 최근 24시간(지금 시간 포함). 잰 적이 없는 시간은 n:0 으로 그 자리에 둔다 — 「기록이 있는 24칸」을 이어 붙이면 감시자가 쉰 시간이 그림에서 사라진다
+        // 시계로 최근 7일(168시간, 마지막이 지금 시간) — 홈 그래프의 「7일」 보기가 쓴다. 칸마다 그 시간의 가장 나쁜 값: 답이 없던 확인이 있으면 -1, 아니면 가장 느린 응답 ms, 잰 적이 없으면 null(0 과 섞지 않는다)
+        week: Array.from({ length: 168 }, (_, i) => { const b = s.stats[kst(now - (167 - i) * 60 * MIN).hourKey]; return b && b.n ? (b.okN < b.n ? -1 : b.max) : null; }),
         hours: Array.from({ length: 24 }, (_, i) => { const k = kst(now - (23 - i) * 60 * MIN).hourKey, b = s.stats[k], hour = k.slice(5).replace('T', ' ') + '시'; return b ? { hour, avg: b.okN ? Math.round(b.sum / b.okN) : null, max: b.max, n: b.n, slow: b.slow, down: b.down } : { hour, avg: null, max: 0, n: 0, slow: 0, down: 0 }; }),
         log: s.log.slice(-60).reverse().map((e) => e.text),
     };

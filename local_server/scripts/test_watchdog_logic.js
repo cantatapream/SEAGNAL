@@ -450,6 +450,24 @@ async function test(name, fn) { try { await fn(); pass++; console.log('✅ ' + n
         assert.equal(L.view(s, T0 + 30 * MIN, c).mins.length, 3); assert.equal(L.view(s, T0 + 61 * MIN, c).mins.length, 1); assert.equal(L.view(s, T0 + 90 * MIN, c).mins.length, 0);
         L.step(s, OK, T0 + 120 * MIN, c); assert.deepEqual(s.mins, [[T0 + 120 * MIN, 700]]);
     });
+    // ── 홈 그래프 기간 고르기(사용자 2026-12-16 07:50 카드 「60분·6시간·24시간·7일 넣기」 · 07:55 「7일 단위보다 작으면 분 단위로」 — DESIGN.md 「홈 그래프 — 기간 고르기」) ──
+    await test('기간 고르기: 1분 값 저장 칸은 한 시간에 한 칸이고, 칸에는 [몇 초째, 응답 ms] 가 차례로 쌓인다(답 없음은 -1)', () => {
+        const at = Date.UTC(2026, 11, 15, 6, 4, 2);
+        assert.equal(L.minKey(at), 'm:499254'); assert.equal(L.minKey(Date.UTC(2026, 11, 15, 6, 59, 59, 999)), 'm:499254'); assert.equal(L.minKey(Date.UTC(2026, 11, 15, 7, 0)), 'm:499255');
+        assert.deepEqual(L.minAdd(undefined, at, 40), [242, 40]); assert.deepEqual(L.minAdd([180, 40], at, -1), [180, 40, 242, -1]);
+        let row; for (let i = 0; i < 200; i++) row = L.minAdd(row, at, i);          // 잘못 여러 번 불려도 한 칸이 끝없이 커지지 않는다(120개까지)
+        assert.equal(row.length, 240); assert.deepEqual(row.slice(-2), [242, 199]);
+        assert.equal(L.DEFAULTS.MINS_MAX, 60);                                       // 상태에 싣는 1분 값은 그대로 60개다(상태 칸은 1분마다 통째로 다시 쓴다 — 키우지 않는다)
+    });
+    await test('기간 고르기: view().week 는 시계로 최근 168시간 — 잰 적 없는 시간은 null, 답이 없던 확인이 있던 시간은 -1, 아니면 그 시간의 가장 느린 값', () => {
+        const s = fresh(), c = cfg({ SLOW_CHECKS: 999, DOWN_CHECKS: 999 });         // T0 = 13:00. 13시대 30분은 정상(가장 느린 값 900), 14시대는 쉬고, 15시대 첫 5분에 답 없음 1번
+        for (let i = 0; i < 30; i++) L.step(s, { ok: true, ms: i === 7 ? 900 : 50 }, T0 + i * MIN, c);
+        for (let i = 0; i < 5; i++) L.step(s, i === 2 ? DOWN : { ok: true, ms: 60 }, T0 + (120 + i) * MIN, c);
+        const w = L.view(s, T0 + 124 * MIN, c).week;
+        assert.equal(w.length, 168); assert.deepEqual(w.slice(-3), [900, null, -1]); assert.ok(w.slice(0, 165).every((x) => x === null));
+        assert.deepEqual(L.view(s, T0 + 184 * MIN, c).week.slice(-4), [900, null, -1, null]);   // 한 시간 뒤: 한 칸씩 밀리고, 지금 시간은 아직 잰 것이 없다(0 이 아니라 null)
+        assert.equal(L.view(fresh(), T0, c).week.length, 168);
+    });
     await test('최근 60분 선: 저장해 둔 옛 상태(mins 칸이 없다)에서도 그대로 돈다', () => {
         const s = fresh(), c = cfg(); delete s.mins;
         assert.deepEqual(L.view(s, T0, c).mins, []); L.step(s, OK, T0, c); assert.deepEqual(s.mins, [[T0, 700]]);

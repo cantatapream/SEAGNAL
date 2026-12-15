@@ -25,7 +25,11 @@ async function test(name, fn) { try { await fn(); pass++; console.log('✅ ' + n
         const w = { now: T0, app: 'ok', guest: { ...SHARED }, flyPosts: [], flyStatus: 200, pushes: [], pushStatus: 201, hold: null, map: new Map(), flyGhost: false, failPut: '', failGet: '', started: 'A',
             // 앱 서버가 세어 둔 값(GET /api/watchdog/summary 가 내주는 것) — srvMode: ok · none(이 기능이 없는 옛 서버 = 404) · throw(통신이 끊김) · srvSkew: 서버 시계가 감시자와 다른 만큼(ms)
             srvMode: 'ok', srvSkew: 0, srvAsked: 0, counts: { total: 1000, slow: 0, since: 'A' }, visits: {}, history: [] };
-        const storage = { get: async (k) => { if (k === w.failGet) throw new Error('읽기 실패(시험)'); return w.map.has(k) ? structuredClone(w.map.get(k)) : undefined; }, put: async (k, v) => { if (k === w.failPut) throw new Error('저장 실패(시험)'); w.map.set(k, structuredClone(v)); } };
+        // Durable Object 저장소처럼: get(이름) · get([이름…]) → Map · put · list({ prefix, end(이 이름 앞까지), limit }) → 이름 순 Map · delete([이름…])
+        const one = (k) => { if (k === w.failGet) throw new Error('읽기 실패(시험)'); return w.map.has(k) ? structuredClone(w.map.get(k)) : undefined; };
+        const storage = { get: async (k) => (Array.isArray(k) ? new Map(k.map((x) => [x, one(x)]).filter((x) => x[1] !== undefined)) : one(k)), put: async (k, v) => { if (k === w.failPut) throw new Error('저장 실패(시험)'); w.map.set(k, structuredClone(v)); },
+            list: async ({ prefix = '', end, limit = Infinity } = {}) => new Map([...w.map.keys()].filter((k) => k.startsWith(prefix) && (end === undefined || k < end)).sort().slice(0, limit).map((k) => [k, structuredClone(w.map.get(k))])),
+            delete: async (keys) => { for (const k of keys) w.map.delete(k); } };
         const fetcher = async (url, init = {}) => {
             if (url.startsWith('https://app.example')) {
                 if (w.hold) await w.hold;                                  // 확인이 오래 걸리는 상황을 만든다
@@ -467,6 +471,40 @@ async function test(name, fn) { try { await fn(); pass++; console.log('✅ ' + n
         const sent = (await w.api('/api/report')).sent;
         assert.deepEqual(sent.map((n) => [n.at, n.title, n.miss]), [['12/15 13:05', '일 정리', true], ['12/15 13:05', '서버 응답 정상', true], ['12/15 13:02', '서버 응답 장애', false], ['12/15 13:00', '알림 연결 완료', false]]);
         assert.equal(typeof sent[0].body, 'string'); assert.equal(w.state().log.filter((x) => /받은 휴대폰이 없음/.test(x.text)).length, 2);
+    });
+
+    // ── 홈 그래프 기간 고르기 — 1분 값을 한 시간에 한 칸씩 따로 저장하고 /api/mins 로 내준다(DESIGN.md 「홈 그래프 — 기간 고르기」) ──
+    await test('1분 값 저장: 확인할 때마다 그 시간 칸에 [몇 초째, 응답 ms]가 쌓이고(답 없음 -1), 상태 칸의 1분 값은 60개 그대로다', async () => {
+        const w = world(), H = T0 / 3600000;                                           // T0 = 13:00 정각
+        await w.ticks(58); await w.ticks(4, 'down');                                   // 13:00~13:57 정상 · 13:58~14:01 답 없음
+        const a = w.map.get('m:' + H), b = w.map.get('m:' + (H + 1));
+        assert.equal(a.length, 120); assert.deepEqual(a.filter((_, i) => i % 2 === 0), Array.from({ length: 60 }, (_, i) => i * 60)); assert.ok(a.slice(0, 116).every((x, i) => i % 2 === 0 || x >= 0));
+        assert.deepEqual(a.slice(116), [3480, -1, 3540, -1]); assert.deepEqual(b, [0, -1, 60, -1]);
+        assert.equal(w.state().mins.length, 60); assert.equal(JSON.stringify(a).length < 700, true);   // 한 시간 칸은 0.7KB 안쪽
+    });
+    await test('1분 값 저장: 새 시간 칸을 만들 때 이틀(MIN_HOURS)보다 오래된 칸을 지운다 — 그보다 새것은 둔다', async () => {
+        const w = world(), H = T0 / 3600000;
+        for (const h of [H - 500, H - 49, H - 48, H - 47, H - 1]) w.map.set('m:' + h, [0, 40]);
+        await w.ticks(1);
+        assert.deepEqual([...w.map.keys()].filter((k) => k.startsWith('m:')).sort(), ['m:' + (H - 48), 'm:' + (H - 47), 'm:' + (H - 1), 'm:' + H]);
+    });
+    await test('★1분 값 칸을 못 써도 감시는 그대로 돈다 — 상태는 저장되고 경고도 나간다(보여 주기용 칸이 판단을 막지 않는다)', async () => {
+        const w = world(); await w.subscribe(); w.failPut = 'm:' + T0 / 3600000;
+        await w.ticks(3, 'down');
+        assert.equal(w.map.has(w.failPut), false); assert.equal(w.state().phase, 'alerted'); assert.equal(w.last().title, '서버 응답 장애'); assert.equal(w.state().mins.length, 3);
+    });
+    await test('/api/mins: 비밀번호가 있어야 하고, 물은 구간의 시간 칸만 준다 · since = 1분 값이 남아 있는 가장 이른 때 · 한 번에 길어야 24시간', async () => {
+        const w = world(), H = T0 / 3600000;
+        assert.equal((await w.req('/api/mins')).status, 401);
+        assert.deepEqual(await w.api('/api/mins'), { from: T0 - 24 * 3600000, to: T0, since: 0, rows: [] });           // 아직 하나도 없으면 since 0(화면이 한 시간 점으로 그린다)
+        w.now = T0 + 10 * MIN + 5000; await w.ticks(125);                                // 13:10:05 부터 125번 → 13시 50개 · 14시 60개 · 15시 15개
+        const all = await w.api('/api/mins');
+        assert.equal(all.since, T0 + 10 * MIN + 5000); assert.deepEqual(all.rows.map((r) => [r[0], r[1].length / 2]), [[H, 50], [H + 1, 60], [H + 2, 15]]);
+        assert.deepEqual(all.rows[0][1].slice(0, 2).concat(all.rows[0][1][0] * 1000 + H * 3600000), [605, all.rows[0][1][1], T0 + 10 * MIN + 5000]);
+        const tail = await w.api('/api/mins?from=' + (T0 + 2 * 3600000));               // 화면이 1분마다 이어 받는 모양: 마지막 시간 칸부터
+        assert.deepEqual(tail.rows.map((r) => r[0]), [H + 2]); assert.equal(tail.since, all.since); assert.equal(tail.to, w.now);
+        w.now += 40 * 3600000;                                                           // 한참 뒤에 옛 구간을 물어도 24시간보다 길게는 주지 않는다
+        const far = await w.api('/api/mins?from=1'); assert.equal(far.from, w.now - 24 * 3600000); assert.deepEqual(far.rows, []);
     });
 
     console.log(`\n${pass} PASS / ${fail} FAIL`);
