@@ -6,8 +6,10 @@
  *         저장소와 통신(fetch)을 바깥에서 넣어 주게 만들어, 검사가 가짜 저장소·가짜 통신으로 그대로 돌린다.
  * ----------------------------------------------------------------------------
  * [연계]
- *  - 사용하는 파일 : src/logic.mjs(판단) · src/report.mjs(정리 문장·정기 브리핑) · src/probe.mjs(재기·설정값) · src/push.mjs(알림 신호) · src/fly.mjs(등급 읽기·바꾸기)
+ *  - 사용하는 파일 : src/logic.mjs(판단) · src/report.mjs(정리 문장·정기 브리핑) · src/traffic.mjs(서버가 알려 준 접속·요청 쌓기) · src/probe.mjs(재기·설정값) · src/push.mjs(알림 신호·서버용 서명) · src/fly.mjs(등급 읽기·바꾸기)
  *  - 서버 API      : 내가 내는 것 — GET /api/state · GET /api/report · POST /api/cmd · POST /api/prefs · POST /api/subscribe (머리말 X-Key 에 비밀번호)
+ *                                   GET /api/pubkey (누구나 — 내 공개 열쇠. 우리 앱 서버가 내 서명을 확인할 때 받아 간다)
+ *                    내가 부르는 것 — GET <우리 앱 서버>/api/watchdog/summary (10분마다, 서명을 실어 — local_server/routes/watchdog_link.js)
  *                                   POST /api/notice · POST /api/act (알림을 받은 그 휴대폰만 — 구독 주소가 열쇠)
  *                                   POST /api/push (우리 앱 서버만 — 머리말 X-Push-Key. 문의 도착·예약 세션 보고를 관리자 앱 알림으로)
  *  - 마크업        : watchdog/public/index.html(관리자 앱 화면) · public/sw.js(알림 받기)
@@ -21,7 +23,8 @@
 import { initialState, step, command, scaled, view, note, kst } from './logic.mjs';
 import { report, briefs, setPrefs, incidentReport } from './report.mjs';
 import { config, probe } from './probe.mjs';
-import { newKeys, send } from './push.mjs';
+import { newKeys, send, signLink } from './push.mjs';
+import { emptySrv, due, absorb, srvView } from './traffic.mjs';
 import { machines, setGuest, label } from './fly.mjs';
 
 const MIN = 60000;
@@ -57,6 +60,7 @@ export class Core {
         this.st = storage; this.env = env;
         this.fetch = deps.fetch || ((u, i) => fetch(u, i));
         this.now = deps.now || (() => Date.now());
+        this.pullLimitMs = deps.pullLimitMs || 10000;   // 받아 오기를 기다려 주는 가장 긴 시간(검사가 짧게 바꿔 넣는다)
         this.queue = Promise.resolve();
     }
 
@@ -119,7 +123,11 @@ export class Core {
             const subs = (await this.st.get('subs')) || [], keys = await this.keys(), self = (await this.st.get('self')) || 'https://seagnal-watchdog.workers.dev';
             const res = await Promise.all(subs.map((sub) => send(sub, keys, self, now, this.fetch))), keep = subs.filter((_, i) => !res[i].gone);
             if (keep.length !== subs.length) await this.st.put('subs', keep);
-            if (!res.some((r) => r.ok)) note(s, now, `⚠알림 「${a.title}」을 받은 휴대폰이 없음 (등록 ${keep.length}대) — 관리자 앱에서 [알림 켜기]를 눌러 주세요`, cfg);
+            if (!res.some((r) => r.ok)) {
+                note(s, now, `⚠알림 「${a.title}」을 받은 휴대폰이 없음 (등록 ${keep.length}대) — 관리자 앱에서 [알림 켜기]를 눌러 주세요`, cfg);
+                list[list.length - 1].miss = true;   // 브리핑 탭 「최근 보낸 알림」에 「받은 휴대폰 없음」으로 보이게 — 안 나간 알림이 나간 것처럼 남지 않게
+                await this.st.put('notices', list.slice(-20));
+            }
         } catch (e) { note(s, now, `⚠알림 「${a.title}」 보내기 실패 — ${e && e.message || e}`, cfg); }   // 알림이 안 나가도 판단·등급 변경은 이어 간다
     }
 
@@ -204,20 +212,65 @@ export class Core {
 
     /**
      * 1분마다: 재고(줄 밖에서 — 최대 20초 걸린다) → 줄을 서서 판단하고 → 할 일을 하고 → 저장한다.
-     * [연계] ← worker.mjs scheduled / → probe · logic.step · report.briefs · gradeLine · run · reconcile · afterwards
+     * 판단 앞에, 10분에 한 번 서버에서 접속·요청 요약을 받아 온다(방금 잰 응답이 정상일 때만 · 길어야 8초 · 따로 저장).
+     * 앞에 두는 까닭: 정각의 「몇 시간 정리」가 방금 끝난 시간대의 마지막 10분까지 담게 하려고(뒤에 두면 정리가 50분까지의 값으로 나간다).
+     * 받아 오기가 터지거나 멈춰도 판단은 그대로 한다 — 10초를 넘기면 기다리지 않고 넘어간다(없으면 답을 끝까지 안 주는 서버 하나가 감시를 통째로 멈춘다). 받아 온 자료는 판단에 쓰이지 않는다.
+     * [연계] ← worker.mjs scheduled / → probe · pull · judge
      */
     async tick() {
         const obs = await probe(this.env.TARGET, 20000, this.fetch);
+        let timer;
+        try { await Promise.race([this.pull(obs), new Promise((done) => { timer = setTimeout(done, this.pullLimitMs); })]); }
+        catch (e) { /* 분석용 자료를 못 받은 것이 감시를 멈추게 하지 않는다(못 받은 까닭은 pull 이 저장 칸에 적는다) */ }
+        finally { clearTimeout(timer); }
+        return this.judge(obs);
+    }
+
+    /** tick 의 뒤 토막 — 줄을 서서 판단하고 할 일을 하고 저장한다. @param {{ok:boolean,ms:number,started?:string}} obs 방금 잰 값 [연계] ← tick / → logic.step · report.briefs · gradeLine · run · reconcile · afterwards */
+    judge(obs) {
         return this.exclusive(async () => {
             const cfg = config(this.env), s = await this.load(), now = this.now(), acts = step(s, obs, now, cfg);
             for (const a of acts) if (a.daily) a.body += await this.gradeLine(s);
-            briefs(s, acts, now, cfg);   // 정기 브리핑(어제 정리 · 몇 시간 정리 · 한 주 정리)을 설정대로 보탠다
+            let srv;
+            try { srv = await this.st.get('srv'); } catch (e) { /* 분석용 칸을 못 읽어도 경고·전환은 그대로 한다(정리 문장에서 접속·요청만 빠진다) */ }
+            briefs(s, acts, now, cfg, srv);   // 정기 브리핑(어제 정리 · 몇 시간 정리 · 한 주 정리)을 설정대로 보탠다. 서버가 알려 준 접속·요청이 있으면 한 구절 붙는다
             this.scaledNow = false;
             await this.run(s, acts, now, cfg);
             if (!this.scaledNow) await this.reconcile(s, now, cfg);   // 방금 등급을 바꾼 분에는 맞춰 보지 않는다 — Fly 가 아직 반영 중일 수 있어서(다음 분에 본다)
             await this.afterwards(s, now, cfg);
             await this.st.put('state', s);
         });
+    }
+
+    /**
+     * 10분에 한 번, 우리 앱 서버에서 「접속 수 · 요청 수 · 보낸 알림」 요약을 받아 와 저장 칸 'srv' 에 쌓는다(분석·브리핑용).
+     * 서버 응답이 방금 나빴으면(느림·무응답) 받아 오지 않는다 — 힘든 서버에 일을 더 얹지 않는다. 그 사실과 못 받은 까닭은 저장 칸에 적어 화면에 보인다.
+     * 감시자가 보내는 요청에는 User-Agent 'seagnal-watchdog' 를 단다 — 서버가 요청 수를 셀 때 감시자 자신의 요청을 빼게(services/slow_request_log.js).
+     * 요청에는 내 열쇠로 만든 서명을 싣는다(서버가 /api/pubkey 로 내 공개 열쇠를 받아 확인한다 — 나눠 갖는 비밀 값이 없다).
+     * 예: 13:10 의 첫 확인 때 → GET https://<서버>/api/watchdog/summary → srv.hours['2026-12-15T13'] = { v:40, r:300, q:1, m:10 }
+     * @param {{ok:boolean,ms:number}} obs 방금 잰 값 @returns {Promise<void>}
+     * [연계] ← tick / → traffic.due · traffic.absorb · push.signLink
+     */
+    async pull(obs) {
+        const now = this.now(), srv = { ...emptySrv(), ...(await this.st.get('srv')) };
+        if (!due(srv, now)) return;
+        const path = '/api/watchdog/summary';
+        if (!obs.ok || obs.ms > config(this.env).SLOW_MS) {
+            // 이 10분 칸은 「물어봤다」로 치지 않는다 — 다음 분에 응답이 정상이면 바로 받는다(붐벼서 느려진 바로 그때의 값을 정각 정리가 빠뜨리지 않게)
+            const err = '서버 응답이 느리거나 없어 받아 오지 않았습니다';
+            if (srv.err !== err) await this.st.put('srv', { ...srv, err });
+            return;
+        }
+        await this.st.put('srv', { ...srv, tried: now });   // 묻기 전에 「이 칸은 물어봤다」부터 적는다 — 도중에 멈추거나 뒤의 저장이 안 돼도 매분 다시 묻지 않게
+        try {
+            const r = await this.fetch(this.env.TARGET + path, { headers: { ...(await signLink(await this.keys(), now, 'GET', path)), 'User-Agent': 'seagnal-watchdog' }, signal: AbortSignal.timeout(8000) });
+            if (r.status !== 200) {
+                const why = await r.json().then((j) => j && j.error, () => '');
+                throw new Error(r.status === 404 ? '서버에 이 기능이 아직 없거나 꺼져 있습니다(404)' : r.status === 403 ? `서버가 감시자의 서명을 확인하지 못했습니다(${{ time: '시각이 5분 넘게 다름', sig: '서명이 안 맞음', nokey: '서버가 감시자의 공개 열쇠를 받지 못함' }[why] || why || '403'})` : `서버 응답 ${r.status}`);
+            }
+            absorb(srv, await r.json(), now);
+        } catch (e) { Object.assign(srv, { tried: now, err: String((e && e.message) || e).slice(0, 120) }); }
+        await this.st.put('srv', srv);
     }
 
     /** 버튼 하나를 처리한다. @param {string} cmd approve·approve_alert·ignore·down·test·forget @returns {Promise<string>} 결과 문장 [연계] ← handle(/api/cmd · /api/act) → logic.command · run */
@@ -309,15 +362,21 @@ export class Core {
                 return json({ ok: true });
             });
         }
+        // 내 공개 열쇠 — 우리 앱 서버가 내 서명을 확인하려고 받아 간다. 공개 열쇠는 비밀이 아니다(휴대폰이 알림을 구독할 때도 같은 값을 쓴다)
+        if (path === '/api/pubkey' && req.method === 'GET') return json({ key: (await this.keys()).publicKey });
         const denied = await this.guard(req);
         if (denied) return denied;
         if ((await this.st.get('self')) !== url.origin) await this.st.put('self', url.origin);   // 알림 서명의 연락처 칸에 쓸 내 주소
         if (path === '/api/state') {
             const L = (await this.st.get('locks')) || {};
-            return json({ ...view(await this.load(), this.now(), config(this.env)), target: this.env.TARGET, vapid: (await this.keys()).publicKey, devices: ((await this.st.get('subs')) || []).length, badKeys: L.day === kst(this.now()).day ? L.n : 0 });
+            return json({ ...view(await this.load(), this.now(), config(this.env)), target: this.env.TARGET, vapid: (await this.keys()).publicKey, devices: ((await this.st.get('subs')) || []).length, badKeys: L.day === kst(this.now()).day ? L.n : 0, srv: srvView({ ...emptySrv(), ...(await this.st.get('srv')) }, this.now()) });
         }
         // 분석·브리핑·기록 탭의 자료(8일치라 크다) — 그 탭을 열었을 때만 받아 간다
-        if (path === '/api/report') return json(report(await this.load(), this.now(), config(this.env)));
+        // sent = 감시자가 최근에 보낸 알림(새것부터 20건까지) — 잘 나간 알림도 화면에서 확인할 수 있게(「조용한 것」이 「안 보낸 것」인지 「보냈는데 못 본 것」인지 가른다)
+        if (path === '/api/report') {
+            const sent = ((await this.st.get('notices')) || []).map((n) => ({ at: kst(n.at).hm, title: n.title, body: n.body, miss: !!n.miss })).reverse();
+            return json({ ...report(await this.load(), this.now(), config(this.env), await this.st.get('srv')), sent });
+        }
         if (path === '/api/prefs' && req.method === 'POST') {
             return this.exclusive(async () => {
                 const s = await this.load(), now = this.now(), { changed, text } = setPrefs(s, body, now);

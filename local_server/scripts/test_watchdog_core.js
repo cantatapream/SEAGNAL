@@ -14,17 +14,28 @@ async function test(name, fn) { try { await fn(); pass++; console.log('✅ ' + n
 
 (async () => {
     const { Core } = await load('core.mjs'), L = await load('logic.mjs');
+    const { createLink } = require('../services/watchdog_link');
     const MIN = 60000, T0 = Date.UTC(2026, 11, 15, 4, 0);   // 2026-12-15 13:00 KST (고정)
     const SHARED = { cpu_kind: 'shared', cpus: 8, memory_mb: 2048 };
 
     /** 가짜 세상 하나: 저장소(Map) · 시계 · 앱 서버(정상/장애) · Fly(등급) · 푸시 회사. */
     function world(o = {}) {
-        const w = { now: T0, app: 'ok', guest: { ...SHARED }, flyPosts: [], flyStatus: 200, pushes: [], pushStatus: 201, hold: null, map: new Map(), flyGhost: false, failPut: '', started: 'A' };
-        const storage = { get: async (k) => (w.map.has(k) ? structuredClone(w.map.get(k)) : undefined), put: async (k, v) => { if (k === w.failPut) throw new Error('저장 실패(시험)'); w.map.set(k, structuredClone(v)); } };
+        const w = { now: T0, app: 'ok', guest: { ...SHARED }, flyPosts: [], flyStatus: 200, pushes: [], pushStatus: 201, hold: null, map: new Map(), flyGhost: false, failPut: '', failGet: '', started: 'A',
+            // 앱 서버가 세어 둔 값(GET /api/watchdog/summary 가 내주는 것) — srvMode: ok · none(이 기능이 없는 옛 서버 = 404) · throw(통신이 끊김) · srvSkew: 서버 시계가 감시자와 다른 만큼(ms)
+            srvMode: 'ok', srvSkew: 0, srvAsked: 0, counts: { total: 1000, slow: 0, since: 'A' }, visits: {}, history: [] };
+        const storage = { get: async (k) => { if (k === w.failGet) throw new Error('읽기 실패(시험)'); return w.map.has(k) ? structuredClone(w.map.get(k)) : undefined; }, put: async (k, v) => { if (k === w.failPut) throw new Error('저장 실패(시험)'); w.map.set(k, structuredClone(v)); } };
         const fetcher = async (url, init = {}) => {
             if (url.startsWith('https://app.example')) {
                 if (w.hold) await w.hold;                                  // 확인이 오래 걸리는 상황을 만든다
                 if (w.app === 'down') throw new Error('timeout');
+                if (url.endsWith('/api/watchdog/summary')) {              // 진짜 서버 코드(services/watchdog_link.js)로 서명을 확인하고 요약을 만든다 — 감시자와 서버가 실제로 맞물리는지 본다
+                    w.srvAsked++;
+                    if (w.srvMode === 'throw') throw new Error('socket hang up');
+                    if (w.srvMode === 'hang') return new Promise(() => {});   // 답을 끝내 주지 않는다
+                    if (w.srvMode === 'none') return { status: 404, json: async () => { throw new Error('not json'); } };
+                    const verdict = await w.link.verify(init.headers['X-Wd-Time'], init.headers['X-Wd-Sig'], 'GET', '/api/watchdog/summary');
+                    return verdict === 'ok' ? { status: 200, json: async () => w.link.summary() } : { status: 403, json: async () => ({ error: verdict }) };
+                }
                 // 상태 확인 주소는 「서버가 켜진 시각」을 돌려준다(w.started 를 바꾸면 서버가 다시 시작한 것이다)
                 return url.endsWith('/api/health') ? { status: 200, json: async () => ({ status: 'ok', startedAt: w.started }) } : { status: 200, body: { cancel: async () => {} } };
             }
@@ -40,7 +51,11 @@ async function test(name, fn) { try { await fn(); pass++; console.log('✅ ' + n
             throw new Error('예상 못 한 주소 ' + url);
         };
         const env = { TARGET: 'https://app.example', FLY_APP: 'seagnal-server', FLY_API_TOKEN: 't', WATCHDOG_PASSWORD: 'correct-horse-battery', ...o };
-        w.core = new Core(storage, env, { fetch: fetcher, now: () => w.now });
+        w.core = new Core(storage, env, { fetch: fetcher, now: () => w.now, pullLimitMs: 40 });
+        // 앱 서버 쪽: 감시자의 공개 열쇠를 감시자(w.core)의 /api/pubkey 에서 비밀번호 없이 받아 온다
+        w.link = createLink({ url: 'https://wd.example', clock: () => w.now + w.srvSkew, counts: () => w.counts, stats: () => w.visits, history: () => w.history,
+            fetcher: async (u) => { const r = await w.core.handle(new Request(u)); return { status: r.status, json: () => r.json() }; } });
+        w.srv = () => w.map.get('srv');
         w.state = () => w.map.get('state');
         w.last = () => (w.map.get('notices') || []).slice(-1)[0];   // 가장 최근 알림
         w.titled = (t) => (w.map.get('notices') || []).filter((n) => n.title === t).pop();   // 그 제목의 가장 최근 알림
@@ -283,6 +298,73 @@ async function test(name, fn) { try { await fn(); pass++; console.log('✅ ' + n
         await w.ticks(3, 'ok');
         assert.equal(w.state().phase, 'normal'); assert.deepEqual(w.state().prefs, { brief: 'daily', every: 3, after: true, boot: false }); assert.deepEqual(w.state().incidents, []);
         assert.equal((await w.api('/api/report')).days.length, 1);
+    });
+
+    // ── 서버에서 접속·요청·보낸 알림 받아 오기 (DESIGN.md 「서버가 알려 주는 것 (2단계)」) ──
+    await test('★받아 오기: 감시자의 서명이 진짜 서버 코드에서 통과하고, 10분에 한 번만 받아 와 시간대별로 쌓는다', async () => {
+        const w = world(); w.visits = { '2026-12-15': { total: 40, hourly: { '13': 40 } } };
+        await w.ticks(1); assert.equal(w.srvAsked, 1); assert.equal(w.srv().err, ''); assert.equal(w.srv().at, T0);
+        assert.deepEqual(w.srv().hours['2026-12-15T13'], { v: 40 }); assert.deepEqual(w.srv().hours['2026-12-15T12'], { v: 0 });   // 처음 받은 요청 수는 기준만 잡고 버린다 · 서버가 칸을 안 만든 지난 시간의 접속은 0번
+        await w.ticks(9); assert.equal(w.srvAsked, 1);                                                    // 13:01~13:09 — 같은 10분 칸
+        w.counts = { total: 1300, slow: 2, since: 'A' }; w.visits['2026-12-15'].hourly['13'] = 55;
+        await w.ticks(1); assert.equal(w.srvAsked, 2); assert.deepEqual(w.srv().hours['2026-12-15T13'], { v: 55, r: 300, q: 2, m: 10 });
+        const st = await w.api('/api/state'); assert.deepEqual(st.srv, { ok: true, text: '10분마다 · 마지막으로 받은 때 12/15 13:10' });
+    });
+    await test('★받아 오기: 서버 응답이 방금 없었으면 묻지 않는다 — 까닭을 적어 화면에 보이고, 응답이 돌아온 바로 그 분에 받는다(그 10분 칸을 날리지 않는다)', async () => {
+        const w = world(); await w.ticks(1); assert.equal(w.srvAsked, 1);
+        w.now = T0 + 10 * MIN; await w.ticks(2, 'down'); assert.equal(w.srvAsked, 1);                      // 13:10 · 13:11 — 묻지 않는다
+        assert.equal(w.srv().err, '서버 응답이 느리거나 없어 받아 오지 않았습니다'); assert.equal(w.srv().at, T0);
+        assert.deepEqual((await w.api('/api/state')).srv, { ok: false, text: '⚠받지 못함 — 서버 응답이 느리거나 없어 받아 오지 않았습니다 · 마지막으로 받은 때 12/15 13:00' });
+        w.counts = { total: 1480, slow: 0, since: 'A' }; await w.ticks(1, 'ok'); assert.equal(w.srvAsked, 2); assert.equal(w.srv().err, '');   // 13:12 — 돌아오자마자
+        assert.deepEqual(w.srv().hours['2026-12-15T13'], { v: 0, r: 480, q: 0, m: 12 });                   // 못 받은 사이의 요청도 그 사이에 담긴다
+        await w.ticks(7); assert.equal(w.srvAsked, 2);                                                    // 13:13~13:19 — 같은 칸에서는 다시 묻지 않는다
+    });
+    await test('받아 오기: 못 받은 까닭을 가려 말한다 — 기능이 없는 서버(404) · 시계가 다름 · 통신 끊김', async () => {
+        const old = world({}); old.srvMode = 'none'; await old.ticks(1); assert.equal(old.srv().err, '서버에 이 기능이 아직 없거나 꺼져 있습니다(404)'); assert.equal(old.srv().at, 0);
+        assert.match((await old.api('/api/state')).srv.text, /^⚠받지 못함 — 서버에 이 기능이 아직 없거나 꺼져 있습니다\(404\) · 마지막으로 받은 때 없음$/);
+        const skew = world(); skew.srvSkew = 6 * MIN; await skew.ticks(1); assert.equal(skew.srv().err, '서버가 감시자의 서명을 확인하지 못했습니다(시각이 5분 넘게 다름)');
+        const cut = world(); cut.srvMode = 'throw'; await cut.ticks(1); assert.equal(cut.srv().err, 'socket hang up'); assert.equal(cut.state().phase, 'normal');
+        const fresh = world(); assert.deepEqual((await fresh.api('/api/state')).srv, { ok: false, text: '아직 받아 온 적이 없습니다(10분마다 받아 옵니다)' });
+    });
+    await test('★받아 오기가 터져도(저장 실패·통신 끊김) 감시는 멈추지 않는다 — 장애가 이어지면 그대로 경고가 나간다', async () => {
+        const w = world(); w.failPut = 'srv'; w.srvMode = 'throw'; await w.subscribe(); w.pushes.length = 0;
+        await w.ticks(2, 'ok'); await w.ticks(3, 'down');
+        assert.equal(w.state().phase, 'alerted'); assert.equal(w.pushes.length, 1); assert.equal(w.srv(), undefined);
+        assert.equal(w.srvAsked, 0);                                                                      // 「물어봤다」를 못 적으면 묻지도 않는다 — 저장이 안 되는 동안 매분 서버를 두드리지 않는다
+    });
+    await test('★검토: 분석용 저장 칸을 읽지 못해도 경고는 그대로 나간다 — 정리 문장에서 접속·요청만 빠진다', async () => {
+        const w = world(); await w.subscribe(); w.pushes.length = 0; w.failGet = 'srv';
+        await w.ticks(4, 'down'); assert.equal(w.state().phase, 'alerted'); assert.equal(w.pushes.length, 1);
+    });
+    await test('★검토: 서버가 답을 끝내 주지 않아도 감시는 멈추지 않는다 — 정해 둔 시간만 기다리고 판단으로 넘어가며, 그 10분 칸에서는 다시 묻지 않는다', async () => {
+        const w = world(); w.srvMode = 'hang'; await w.subscribe(); w.pushes.length = 0;
+        await w.ticks(3, 'ok'); assert.equal(w.srvAsked, 1); assert.equal(w.state().last.at, T0 + 2 * MIN); assert.equal(w.srv().tried, T0);
+        w.now = T0 + 30 * MIN; assert.deepEqual((await w.api('/api/state')).srv, { ok: false, text: '⚠받지 못함 — 까닭이 기록되지 않았습니다 · 마지막으로 받은 때 없음' });
+    });
+    await test('★받아 온 자료는 판단에 쓰지 않는다 — 서버가 요청·느린 요청이 폭증했다고 알려 와도 바깥에서 잰 응답이 정상이면 경고하지 않는다', async () => {
+        const w = world(); await w.ticks(1); w.counts = { total: 9000000, slow: 500000, since: 'A' }; w.visits = { '2026-12-15': { hourly: { '13': 999999 } } };
+        await w.ticks(25); assert.equal(w.srv().hours['2026-12-15T13'].q, 500000); assert.equal(w.state().phase, 'normal'); assert.equal((w.map.get('notices') || []).length, 0);
+    });
+    await test('공개 열쇠(/api/pubkey)는 비밀번호 없이 주고 알림 구독에 쓰는 값과 같다 — 다른 주소는 여전히 비밀번호가 있어야 한다', async () => {
+        const w = world(), r = await w.req('/api/pubkey'); assert.equal(r.status, 200);
+        const j = await r.json(); assert.deepEqual(Object.keys(j), ['key']); assert.equal(j.key, (await w.api('/api/state')).vapid); assert.equal(Buffer.from(j.key, 'base64url').length, 65);
+        assert.equal((await w.req('/api/state')).status, 401); assert.equal((await w.req('/api/report')).status, 401);
+    });
+    await test('받아 온 접속·보낸 알림이 분석 자료(/api/report)와 「몇 시간 정리」 알림에 들어간다', async () => {
+        const w = world(); await w.api('/api/prefs', { brief: 'hours', every: 1 });
+        w.visits = { '2026-12-15': { hourly: { '12': 60, '13': 420 } } }; w.history = [{ id: T0 + 5 * MIN, title: '풍랑경보 발효', count: 760, missed: 3, type: 'auto' }];
+        await w.ticks(51); w.counts = { total: 13400, slow: 0, since: 'A' }; await w.ticks(11);                // 13:00~14:01 — 14:00 에 정리 알림
+        const d = (await w.api('/api/report')).days[0];
+        assert.equal(d.traffic.totalVisits, 480); assert.deepEqual(d.traffic.peak, { hour: 13, visits: 420 }); assert.equal(d.traffic.visits[13], 420); assert.equal(d.traffic.visits[14], 0); assert.equal(d.traffic.visits[15], null);
+        assert.deepEqual(d.traffic.pushes, [{ hm: '13:05', text: '알림 「풍랑경보 발효」 760명에게 보냄(못 받은 기기 3) — 접속: 12시대 60번 · 13시대 420번 · 14시대 0번' }]);
+        assert.equal(d.facts.some((t) => t === '접속 480번 · 가장 붐빈 시간 13시대(420번).'), true);
+        assert.equal(w.titled('1시간 정리').body, '13~14시: 정상. 평균 응답 0.00초 · 가장 느렸던 응답 0.00초. 접속 420번 · 요청 12,400건.');
+    });
+    await test('★감시자가 보낸 알림이 분석 자료의 sent 에 새것부터 남는다 — 받은 휴대폰이 없으면 그렇게 표시된다', async () => {
+        const w = world(); await w.subscribe(); await w.ticks(3, 'down'); w.pushStatus = 500; await w.ticks(3, 'ok');
+        const sent = (await w.api('/api/report')).sent;
+        assert.deepEqual(sent.map((n) => [n.at, n.title, n.miss]), [['12/15 13:05', '일 정리', true], ['12/15 13:05', '서버 응답 정상', true], ['12/15 13:02', '서버 응답 장애', false], ['12/15 13:00', '알림 연결 완료', false]]);
+        assert.equal(typeof sent[0].body, 'string'); assert.equal(w.state().log.filter((x) => /받은 휴대폰이 없음/.test(x.text)).length, 2);
     });
 
     console.log(`\n${pass} PASS / ${fail} FAIL`);

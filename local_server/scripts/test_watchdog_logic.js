@@ -12,7 +12,7 @@ let pass = 0, fail = 0;
 async function test(name, fn) { try { await fn(); pass++; console.log('✅ ' + name); } catch (e) { fail++; console.log('❌ ' + name + ' — ' + e.message); } }
 
 (async () => {
-    const L = await load('logic.mjs'), R = await load('report.mjs'), P = await load('probe.mjs'), W = await load('push.mjs'), F = await load('fly.mjs');
+    const L = await load('logic.mjs'), R = await load('report.mjs'), P = await load('probe.mjs'), W = await load('push.mjs'), F = await load('fly.mjs'), T = await load('traffic.mjs');
     const MIN = 60000, T0 = Date.UTC(2026, 11, 15, 4, 0);   // 2026-12-15 13:00 KST (고정)
     const OK = { ok: true, ms: 700 }, SLOW = { ok: true, ms: 4200 }, DOWN = { ok: false, ms: 20000 };
     const cfg = (o) => ({ ...L.DEFAULTS, ...o });
@@ -400,7 +400,8 @@ async function test(name, fn) { try { await fn(); pass++; console.log('✅ ' + n
     await test('재기: 상태 확인 주소의 답에서 서버가 켜진 시각을 읽는다 — 못 읽어도 잰 값은 그대로 쓴다', async () => {
         const mk = (health) => async (u) => (u.endsWith('/api/health') ? health : { status: 200, body: { cancel: async () => {} } });
         const a = await P.probe('https://app.example', 1000, mk({ status: 200, json: async () => ({ status: 'ok', startedAt: '2026-12-15T09:11:35.554Z' }) }));
-        assert.equal(a.ok, true); assert.equal(a.started, '2026-12-15T09:11:35.554Z');
+        assert.equal(a.ok, true); assert.equal(a.started, '2026-12-15T09:11:35.554Z'); assert.equal(a.build, '');   // 버전 표식이 없는 옛 서버
+        const v = await P.probe('https://app.example', 1000, mk({ status: 200, json: async () => ({ status: 'ok', startedAt: 'A', build: '4d7c626f' }) })); assert.equal(v.build, '4d7c626f');
         const b = await P.probe('https://app.example', 1000, mk({ status: 200, json: async () => { throw new Error('글자가 깨짐'); } })); assert.equal(b.ok, true); assert.equal(b.started, '');
         const c = await P.probe('https://app.example', 1000, mk({ status: 503, body: { cancel: async () => {} } })); assert.equal(c.ok, false); assert.equal(c.started, '');
     });
@@ -474,6 +475,194 @@ async function test(name, fn) { try { await fn(); pass++; console.log('✅ ' + n
         const s = fresh(), c = cfg(); assert.equal(L.view(s, T0, c).lastLevel, ''); assert.equal(L.view(s, T0 + 600 * MIN, c).stale, false);
         feed(s, T0, [DOWN]); assert.equal(L.view(s, T0, c).lastLevel, 'down'); assert.equal(s.phase, 'normal');
         feed(s, T0 + MIN, [OK]); assert.equal(L.view(s, T0 + MIN, c).lastLevel, 'ok');
+    });
+
+    // ── 서버가 알려 주는 것: 접속 · 요청 · 보낸 알림 (DESIGN.md 「서버가 알려 주는 것 (2단계)」 — 그 절의 표와 1:1) ──
+    const sum1 = (o) => ({ since: 'A', req: 0, slow: 0, visits: {}, pushes: [], ...o });
+    await test('받아 올 차례: 10분 칸이 바뀐 뒤 첫 확인 때만 — 한 번도 안 받았으면 바로', () => {
+        assert.equal(T.due(T.emptySrv(), T0), true);
+        assert.equal(T.due({ tried: T0 + 5000 }, T0 + 9 * MIN + 58000), false); assert.equal(T.due({ tried: T0 + 5000 }, T0 + 10 * MIN + 2000), true);
+        assert.equal(T.due({ tried: T0 + 9 * MIN }, T0 + 10 * MIN), true);                                // 못 받고 넘어간 칸은 다음 칸에서 다시
+    });
+    await test('★요청 수: 처음 받은 값은 기준만 잡고 버린다 — 다음부터 앞 값과의 차이를 그 사이 시간대에 더한다', () => {
+        const srv = T.emptySrv(); T.absorb(srv, sum1({ req: 5000, slow: 7 }), T0);
+        assert.deepEqual(srv.hours, {}); assert.equal(srv.req, 5000); assert.equal(srv.at, T0); assert.equal(srv.err, '');
+        T.absorb(srv, sum1({ req: 5300, slow: 8 }), T0 + 10 * MIN); T.absorb(srv, sum1({ req: 5350, slow: 8 }), T0 + 20 * MIN);
+        assert.deepEqual(srv.hours, { '2026-12-15T13': { r: 350, q: 1, m: 20 } });
+    });
+    await test('★요청 수: 정각에 받은 차이는 방금 끝난 시간대에 담기고, 정각을 걸친 차이는 두 시간대에 시간 길이만큼 나뉜다(합은 그대로)', () => {
+        const srv = T.emptySrv(); T.absorb(srv, sum1({ req: 100 }), T0 - 10 * MIN); T.absorb(srv, sum1({ req: 160 }), T0); T.absorb(srv, sum1({ req: 200 }), T0 + 10 * MIN);
+        assert.deepEqual(srv.hours, { '2026-12-15T12': { r: 60, q: 0, m: 10 }, '2026-12-15T13': { r: 40, q: 0, m: 10 } });
+        const two = T.emptySrv(); T.absorb(two, sum1({ req: 100 }), T0 - 10 * MIN); T.absorb(two, sum1({ req: 401, slow: 3 }), T0 + 20 * MIN);   // 12:50~13:20 — 12시대 10분 · 13시대 20분
+        assert.deepEqual(two.hours, { '2026-12-15T12': { r: 100, q: 1, m: 10 }, '2026-12-15T13': { r: 201, q: 2, m: 20 } });
+    });
+    await test('★요청 수: 서버가 다시 떴으면(뜬 때가 바뀌거나 센 값이 줄면) 받은 값이 곧 차이다 — 음수가 되지 않고, 뜬 때부터만 받아 온 것으로 친다', () => {
+        const srv = T.emptySrv(); T.absorb(srv, sum1({ req: 9000, slow: 5 }), T0);
+        T.absorb(srv, sum1({ since: 'B', req: 120, slow: 1 }), T0 + 10 * MIN); assert.deepEqual(srv.hours['2026-12-15T13'], { r: 120, q: 1, m: 10 }); assert.equal(srv.since, 'B');   // 뜬 때를 못 읽으면 앞에 받은 때부터
+        T.absorb(srv, sum1({ since: 'B', req: 50, slow: 0 }), T0 + 20 * MIN); assert.deepEqual(srv.hours['2026-12-15T13'], { r: 170, q: 1, m: 20 });   // 뜬 때는 같은데 값이 줄었다 — 차이를 음수로 넣지 않는다
+        const iso = T.emptySrv(); T.absorb(iso, sum1({ req: 9000 }), T0);
+        T.absorb(iso, sum1({ since: new Date(T0 + 6 * MIN).toISOString(), req: 80 }), T0 + 10 * MIN); assert.deepEqual(iso.hours['2026-12-15T13'], { r: 80, q: 0, m: 4 });   // 13:06 에 떴다 — 그 앞 6분은 모른다
+    });
+    await test('★요청 수: 몇십 분 못 받다가 받으면 그 차이를 그 사이 시간대에 나눠 담고, 3시간 넘게 못 받았으면 버린다(모르는 시간대 모양을 지어내지 않는다)', () => {
+        const srv = T.emptySrv(); T.absorb(srv, sum1({ req: 100 }), T0); T.absorb(srv, sum1({ req: 400 }), T0 + 30 * MIN); T.absorb(srv, sum1({ req: 800 }), T0 + 70 * MIN);   // 13:30~14:10 을 한 번에
+        assert.deepEqual(srv.hours, { '2026-12-15T13': { r: 600, q: 0, m: 60 }, '2026-12-15T14': { r: 100, q: 0, m: 10 } });
+        T.absorb(srv, sum1({ req: 90000 }), T0 + 251 * MIN); assert.equal(srv.req, 90000);                 // 181분 만에 — 버린다
+        for (const h of ['15', '16', '17']) assert.equal(srv.hours['2026-12-15T' + h], undefined);
+        T.absorb(srv, sum1({ req: 90100 }), T0 + 261 * MIN); assert.deepEqual(srv.hours['2026-12-15T17'], { r: 100, q: 0, m: 10 });
+        const back = T.emptySrv(); T.absorb(back, sum1({ req: 100 }), T0); T.absorb(back, sum1({ req: 300 }), T0 - 15 * MIN); assert.deepEqual(back.hours, {});   // 시계가 뒤로 갔다 — 담지 않는다(받아 온 분이 음수가 되지 않는다)
+    });
+    await test('★접속 수: 서버가 센 값을 그대로 덮어쓰고, 서버가 칸을 안 만든 지난 시간은 「0번」이다(자료 없음이 아니다) — 아직 오지 않은 시간·꼴이 다른 값은 건드리지 않는다', () => {
+        const srv = T.emptySrv(); T.absorb(srv, sum1({ visits: { '2026-12-15': { '12': 41, '13': 5 }, '2026-12-14': { '23': 7 } } }), T0);
+        assert.equal(srv.hours['2026-12-15T03'].v, 0); assert.equal(srv.hours['2026-12-15T12'].v, 41); assert.equal(srv.hours['2026-12-15T14'], undefined); assert.equal(srv.hours['2026-12-14T05'].v, 0);
+        T.absorb(srv, sum1({ visits: { '2026-12-15': { '11': 4.9, '13': 57, '24': 9, '7': 3, '09': -2, '10': 'x', '12': null }, 'bad': { '01': 1 }, '2026-12-16': { '01': 5 }, '2026-12-14': null, '__proto__': { '01': 1 } } }), T0 + 10 * MIN);
+        const v = (k) => srv.hours[k] && srv.hours[k].v;
+        assert.equal(v('2026-12-15T13'), 57); assert.equal(v('2026-12-15T11'), 4); assert.equal(v('2026-12-15T12'), 41); assert.equal(v('2026-12-15T09'), 0); assert.equal(v('2026-12-15T10'), 0); assert.equal(v('2026-12-14T23'), 7);
+        assert.equal(Object.keys(srv.hours).length, 14 + 24); assert.equal(Object.keys(srv.hours).some((k) => !/^2026-12-1[45]T\d\d$/.test(k)), false); assert.equal({}.polluted, undefined);
+    });
+    await test('요청 수 칸이 숫자가 아니면(글자·null) 요청 수는 건드리지 않고 접속·알림만 받는다 — null 을 0 으로 읽지 않는다', () => {
+        const srv = T.emptySrv(); T.absorb(srv, sum1({ req: 100 }), T0); T.absorb(srv, { since: 'A', req: 'many', slow: null, visits: { '2026-12-15': { '13': 3 } }, pushes: [] }, T0 + 10 * MIN);
+        assert.equal(srv.req, 100); assert.deepEqual(srv.hours['2026-12-15T13'], { v: 3 });
+        T.absorb(srv, { since: 'A', req: null, slow: null, pushes: [] }, T0 + 20 * MIN); assert.equal(srv.req, 100);
+        T.absorb(srv, sum1({ req: 160 }), T0 + 30 * MIN); assert.deepEqual(srv.hours['2026-12-15T13'], { v: 3, r: 60, q: 0, m: 10 });   // 기준은 마지막으로 제대로 받은 값
+    });
+    await test('보낸 알림: 받을 때마다 합치되 같은 알림은 한 번만 · 제목은 60자 · 8일이 지난 것은 버린다', () => {
+        const srv = T.emptySrv(), p = (i) => ({ at: T0 + i * MIN, title: '알림' + i, count: 10 + i, missed: i ? 1 : null });
+        T.absorb(srv, sum1({ pushes: [p(1), p(0)] }), T0 + 2 * MIN); T.absorb(srv, sum1({ pushes: [p(2), p(1), null, { title: 'at 없음' }, { at: T0 + 3 * MIN, title: '가'.repeat(99), count: 'x' }] }), T0 + 12 * MIN);
+        assert.deepEqual(srv.pushes.map((x) => x.title), ['알림0', '알림1', '알림2', '가'.repeat(60)]); assert.deepEqual(srv.pushes[0], { at: T0, title: '알림0', count: 10, missed: null }); assert.equal(srv.pushes[3].count, 0);
+        T.absorb(srv, sum1({ pushes: [p(8 * 1440 - 5)] }), T0 + 8 * DAY); assert.deepEqual(srv.pushes.map((x) => x.title), ['알림1', '알림2', '가'.repeat(60), '알림11515']); assert.equal(srv.pushFrom, 0);
+    });
+    await test('★보낸 알림: 300건을 넘으면 오래된 것부터 지우고, 지워진 날은 보낸 알림 수를 「0번」이라고 하지 않는다(모른다고 한다)', () => {
+        const srv = T.emptySrv(), day2 = T0 + DAY;
+        T.absorb(srv, sum1({ visits: { '2026-12-15': { '13': 9 } }, pushes: Array.from({ length: 30 }, (_, i) => ({ at: T0 + i * MIN, title: '첫날' + i, count: 1 })) }), T0 + 40 * MIN);
+        T.absorb(srv, sum1({ visits: { '2026-12-16': { '13': 9 } }, pushes: Array.from({ length: 290 }, (_, i) => ({ at: day2 + i * MIN, title: '둘째 날' + i, count: 1 })) }), day2 + 300 * MIN);
+        assert.equal(srv.pushes.length, 300); assert.equal(srv.pushFrom, T0 + 20 * MIN); assert.equal(srv.pushes[0].title, '첫날20');
+        const d1 = T.dayTraffic(srv, '2026-12-15'), d2 = T.dayTraffic(srv, '2026-12-16');
+        assert.equal(d1.pushKnown, false); assert.match(d1.facts.join(' '), /이 날 보낸 알림 기록은 오래되어 일부가 지워졌습니다/); assert.equal(d2.pushKnown, true); assert.equal(d2.pushes.length, 290);
+    });
+    await test('★보낸 알림: 서버가 발송 이력을 못 읽었으면(null) 갖고 있던 목록은 두고, 그 무렵의 정리에 「빠져 있을 수 있다」고 말한다', () => {
+        const srv = T.emptySrv(); T.absorb(srv, sum1({ pushes: [{ at: T0, title: '가', count: 1 }] }), T0); T.absorb(srv, sum1({ pushes: null }), T0 + 10 * MIN);
+        assert.equal(srv.pushErr, true); assert.equal(srv.pushes.length, 1);
+        const d = T.dayTraffic(srv, '2026-12-15'); assert.match(d.facts.join(' '), /⚠서버가 알림 발송 이력을 읽지 못해/); assert.equal(d.pushKnown, false);
+        assert.doesNotMatch(T.dayTraffic(srv, '2026-12-10').facts.join(' '), /발송 이력/);                  // 서버가 주는 것은 최근 48시간뿐 — 오래된 날의 정리에는 붙이지 않는다
+        T.absorb(srv, sum1({}), T0 + 20 * MIN); assert.equal(srv.pushErr, false); assert.equal(T.dayTraffic(srv, '2026-12-15').pushKnown, true);
+    });
+    await test('시간대별 값은 8일치(192칸)만 남긴다', () => {
+        const srv = T.emptySrv();
+        for (let d = 1; d <= 9; d++) T.absorb(srv, { pushes: [], visits: { [`2026-12-0${d}`]: Object.fromEntries(Array.from({ length: 24 }, (_, h) => [String(h).padStart(2, '0'), 1])) } }, T0);
+        assert.equal(Object.keys(srv.hours).length, 192); assert.equal(srv.hours['2026-12-01T23'], undefined); assert.deepEqual(srv.hours['2026-12-02T00'], { v: 1 });
+    });
+    await test('★받아 오기 상태 한 줄: 받은 적 없음 · 받음 · 못 받음(까닭과 마지막으로 받은 때) — 까닭이 안 적혀 있어도 25분 넘게 못 받았으면 「받지 못함」', () => {
+        assert.deepEqual(T.srvView(T.emptySrv(), T0), { ok: false, text: '아직 받아 온 적이 없습니다(10분마다 받아 옵니다)' });
+        assert.deepEqual(T.srvView({ ...T.emptySrv(), at: T0, tried: T0 }, T0 + 25 * MIN), { ok: true, text: '10분마다 · 마지막으로 받은 때 12/15 13:00' });
+        assert.deepEqual(T.srvView({ ...T.emptySrv(), at: T0, tried: T0 + 10 * MIN, err: '서버 응답 502' }, T0 + 11 * MIN), { ok: false, text: '⚠받지 못함 — 서버 응답 502 · 마지막으로 받은 때 12/15 13:00' });
+        assert.deepEqual(T.srvView({ ...T.emptySrv(), at: T0, tried: T0 + 20 * MIN }, T0 + 26 * MIN), { ok: false, text: '⚠받지 못함 — 까닭이 기록되지 않았습니다 · 마지막으로 받은 때 12/15 13:00' });
+        assert.deepEqual(T.srvView({ ...T.emptySrv(), err: '서버 응답이 느리거나 없어 받아 오지 않았습니다' }, T0), { ok: false, text: '⚠받지 못함 — 서버 응답이 느리거나 없어 받아 오지 않았습니다 · 마지막으로 받은 때 없음' });
+    });
+    /** 12/15 가짜 자료(13:10 까지 받음): 12시대 접속 60 · 13시대 420 · 13:00 에 알림 하나 · 13:00~13:10 요청 12,400건. */
+    const busy = () => { const srv = T.emptySrv(); T.absorb(srv, sum1({ req: 1000 }), T0);
+        T.absorb(srv, sum1({ req: 13400, slow: 4, visits: { '2026-12-15': { '12': 60, '13': 420 } }, pushes: [{ at: T0, title: '풍랑경보 발효', count: 760, missed: 3 }] }), T0 + 10 * MIN); return srv; };
+    /** 같은 자료를 14:00 까지 10분마다 받은 것(요청은 10분에 100건씩). */
+    const full = () => { const srv = busy(); for (let i = 2; i <= 6; i++) T.absorb(srv, sum1({ req: 13400 + (i - 1) * 100, slow: 4, visits: { '2026-12-15': { '12': 60, '13': 420 } }, pushes: [] }), T0 + i * 10 * MIN); return srv; };
+    await test('★하루 정리: 접속 합계·가장 붐빈 시간·요청·보낸 알림(앞·그·다음 시간대의 접속을 차례로)을 말한다 — 아직 오지 않은 시간과 못 받은 요청 수는 0 이 아니라 null', () => {
+        const t = T.dayTraffic(busy(), '2026-12-15');
+        assert.equal(t.have, true); assert.equal(t.visits[13], 420); assert.equal(t.visits[5], 0); assert.equal(t.visits[14], null); assert.equal(t.reqs[13], 12400); assert.equal(t.reqs[12], null); assert.equal(t.cover[13], 10);
+        assert.equal(t.totalVisits, 480); assert.deepEqual(t.peak, { hour: 13, visits: 420 }); assert.equal(t.totalReqs, 12400); assert.equal(t.totalSlow, 4); assert.equal(t.pushKnown, true);
+        assert.deepEqual(t.facts, ['접속 480번 · 가장 붐빈 시간 13시대(420번).', '요청 12,400건 · 그 가운데 3초 넘게 걸린 요청 4건(받아 온 10분치).', '알림을 1번 보냈습니다(13:00 「풍랑경보 발효」).']);
+        assert.deepEqual(t.pushes, [{ hm: '13:00', text: '알림 「풍랑경보 발효」 760명에게 보냄(못 받은 기기 3) — 접속: 12시대 60번 · 13시대 420번' }]);
+        assert.deepEqual(t.lines, [{ at: T0, text: '13:00 알림 「풍랑경보 발효」 760명에게 보냄(못 받은 기기 3) — 접속: 12시대 60번 · 13시대 420번' }]);
+        assert.equal(T.trafficLine(t), ' 접속 480번(가장 붐빈 13시대 420번). 알림 1번 보냄.');
+        const next = full(); T.absorb(next, sum1({ req: 14000, slow: 4, visits: { '2026-12-15': { '12': 60, '13': 420, '14': 380 } }, pushes: [] }), T0 + 70 * MIN);
+        assert.match(T.dayTraffic(next, '2026-12-15').pushes[0].text, / — 접속: 12시대 60번 · 13시대 420번 · 14시대 380번$/);
+    });
+    await test('★하루 정리: 서버 자료가 없는 날은 「접속 0번」이라고 하지 않는다(아무 말도 붙이지 않는다) — 서버가 「아무도 안 왔다」고 알려 준 날은 0번이라고 한다', () => {
+        for (const srv of [undefined, T.emptySrv(), busy()]) {
+            const t = T.dayTraffic(srv, '2026-12-13'); assert.equal(t.have, false); assert.deepEqual(t.facts, []); assert.equal(t.peak, null); assert.equal(T.trafficLine(t), ''); assert.equal(t.visits.every((v) => v === null), true);
+        }
+        const s = fresh(), c = cfg(); run(s, T0, 60);
+        assert.deepEqual(R.dayReport(s, '2026-12-15', T0 + 59 * MIN, c).facts, R.dayReport(s, '2026-12-15', T0 + 59 * MIN, c, T.emptySrv()).facts);
+        assert.doesNotMatch(R.dayLine(R.dayReport(s, '2026-12-15', T0 + 59 * MIN, c)), /접속/);
+        const quiet = T.emptySrv(); T.absorb(quiet, sum1({ visits: { '2026-12-15': {} } }), T0);
+        const z = T.dayTraffic(quiet, '2026-12-15'); assert.equal(z.have, true); assert.deepEqual(z.facts, ['접속 0번.']); assert.equal(z.visits[13], 0); assert.equal(T.trafficLine(z), '');
+    });
+    await test('하루 정리에 접속·알림이 붙고, 있었던 일 목록에 보낸 알림이 시간 순서로 끼어든다', () => {
+        const s = fresh(), c = cfg(); run(s, T0 - 5 * MIN, 5); run(s, T0, 3, DOWN); run(s, T0 + 3 * MIN, 10);
+        const r = R.dayReport(s, '2026-12-15', T0 + 12 * MIN, c, busy());
+        assert.equal(r.traffic.totalVisits, 480); assert.equal(r.facts.includes('접속 480번 · 가장 붐빈 시간 13시대(420번).'), true);
+        assert.match(r.lines.join('\n'), /13:00 알림 「풍랑경보 발효」 760명에게 보냄/); assert.equal(r.lines.findIndex((t) => /^13:00 알림/.test(t)) < r.lines.findIndex((t) => /경고 보냄/.test(t)), true);
+        assert.match(R.dayLine(r), /접속 480번\(가장 붐빈 13시대 420번\)\. 알림 1번 보냄\.$/);
+    });
+    await test('★몇 시간 정리: 방금 끝난 구간의 접속·요청이 붙는다 — 끝까지 받지 못했으면 어디까지의 값인지 밝히고, 그 구간 자료가 없으면 붙이지 않는다', () => {
+        assert.equal(T.rangeTraffic(full(), T0 + HOUR, 1), ' 접속 420번 · 요청 12,900건.'); assert.equal(T.rangeTraffic(full(), T0 + HOUR, 2), ' 접속 480번 · 요청 12,900건(받아 온 60분치).');
+        const part = busy();                                                                               // 13:10 뒤로 못 받았다(붐벼서 느려진 경우가 이렇다)
+        assert.equal(T.rangeTraffic(part, T0 + HOUR, 1), ' 접속 420번(13:10 까지 받은 값) · 요청 12,400건(받아 온 10분치).');
+        assert.equal(T.rangeTraffic(part, T0, 1), ' 접속 60번.'); assert.equal(T.rangeTraffic(part, T0 - 2 * DAY, 3), ''); assert.equal(T.rangeTraffic(undefined, T0, 1), '');
+        assert.equal(T.rangeTraffic(part, T0 + DAY, 1), '');                                               // 아직 오지 않은 구간
+        const s = fresh(), c = cfg(); run(s, T0, 60);
+        assert.match(R.rangeLine(s, T0 + HOUR, 1, c, full()), /^13~14시: 정상\. .* 접속 420번 · 요청 12,900건\.$/); assert.doesNotMatch(R.rangeLine(s, T0 + HOUR, 1, c), /접속/);
+    });
+    await test('한 주 정리: 날마다의 접속 합계(자료 없는 날은 null)와 요일 × 3시간 접속 칸, 가장 붐빈 칸을 말한다', () => {
+        const s = fresh(), c = cfg(); run(s, T0, 60);
+        const w = R.weekReport(s, '2026-12-15', T0 + HOUR, c, busy());
+        assert.deepEqual(w.rows.map((r) => r.visits), [null, null, null, null, null, null, 480]);
+        assert.equal(w.visits.have, true); assert.equal(w.visits.top, 480); assert.deepEqual(w.visits.grid[6].slots, [0, 0, 0, 0, 480, null, null, null]); assert.equal(w.visits.grid[6].label, '12/15 (화)');
+        assert.equal(w.facts.includes('접속이 가장 많았던 시간대는 12/15 (화) 12~15시입니다(480번).'), true);
+        const none = R.weekReport(s, '2026-12-15', T0 + HOUR, c); assert.equal(none.visits.have, false); assert.doesNotMatch(none.facts.join(' '), /접속/);
+    });
+    await test('★새 버전을 올리며 다시 시작하던 때(앞 10분)의 느림·장애를 따로 짚는다 — 숫자는 그대로 두고, 「새 버전 배포」로 확인된 다시 시작만 짚는다', () => {
+        const c = cfg(), o = (started, build) => ({ ...OKB, started, build }), near = (b2) => { const s = fresh(); run(s, T0, 58, o('A', 'v1')); run(s, T0 + 58 * MIN, 3, DOWN); run(s, T0 + 61 * MIN, 5, o('B', b2)); return s; };   // 13:58~14:00 장애, 14:01 에 다시 뜬 것을 봄
+        const r = R.dayReport(near('v2'), '2026-12-15', T0 + 65 * MIN, c);
+        assert.equal(r.headline, '느림 0분 · 장애 3분이 있었습니다'); assert.deepEqual(r.boots, ['14:01']);
+        assert.equal(r.facts.includes('위 느림·장애 가운데 3분은 새 버전을 올리며 서버가 다시 시작하던 때(14:01 앞 10분)에 있었습니다.'), true);
+        assert.doesNotMatch(R.dayReport(near('v1'), '2026-12-15', T0 + 65 * MIN, c).facts.join(' '), /다시 시작하던 때/);   // 같은 버전 그대로 다시 떴다 — 장애가 먼저일 수 있다
+        assert.doesNotMatch(R.dayReport(near(''), '2026-12-15', T0 + 65 * MIN, c).facts.join(' '), /다시 시작하던 때/);     // 까닭을 모른다
+        const far = fresh(); run(far, T0, 1, o('A', 'v1')); run(far, T0 + MIN, 22, DOWN, cfg({ AUTO_MODE: 'never' })); run(far, T0 + 23 * MIN, 27, o('A', 'v1')); run(far, T0 + 50 * MIN, 5, o('B', 'v2'));   // 13:01~13:22 장애, 26분 뒤 13:50 에 새 버전
+        const f = R.dayReport(far, '2026-12-15', T0 + 55 * MIN, c); assert.deepEqual(f.boots, ['13:50']); assert.doesNotMatch(f.facts.join(' '), /다시 시작하던 때/);
+        const up = fresh(); run(up, T0, 1, o('A', 'v1')); run(up, T0 + MIN, 3, DOWN); L.scaled(up, 'up', { ok: true }, T0 + 4 * MIN, c, 'user'); run(up, T0 + 4 * MIN, 3, o('B', 'v1'));   // 장애 → 올림 → 그 때문에 다시 시작
+        const u = R.dayReport(up, '2026-12-15', T0 + 7 * MIN, c); assert.equal(up.bootWhy[T0 + 4 * MIN], 'grade'); assert.doesNotMatch(u.facts.join(' '), /다시 시작하던 때/);
+    });
+    await test('★다시 시작한 까닭: 서버의 버전 표식이 바뀌었으면 「새 버전 배포」, 그대로면 「같은 버전 그대로 다시 뜸」 — 표식을 모르면 까닭을 지어내지 않는다', () => {
+        const s = fresh(), at = (i) => T0 + i * MIN, o = (started, build) => ({ ...OK, started, build });
+        feed(s, at(0), [o('A', ''), o('B', '')]); assert.equal(s.log[s.log.length - 1].text.slice(12), '서버가 다시 시작됨'); assert.deepEqual(s.bootWhy, {});   // 표식이 없는 옛 서버
+        feed(s, at(2), [o('C', 'v1')]); assert.equal(s.log[s.log.length - 1].text.slice(12), '서버가 다시 시작됨'); assert.deepEqual(s.bootWhy, {});                 // 앞의 표식을 모른다 — 비교할 수 없다
+        feed(s, at(3), [o('D', 'v2')]); assert.equal(s.log[s.log.length - 1].text.slice(12), '서버가 다시 시작됨 — 새 버전 배포');
+        feed(s, at(4), [o('E', 'v2')]); assert.equal(s.log[s.log.length - 1].text.slice(12), '서버가 다시 시작됨 — 같은 버전 그대로 다시 뜸(새 버전을 올린 것이 아닙니다)');
+        feed(s, at(5), [o('E', ''), o('F', '')]); assert.equal(s.build, 'v2');                              // 표식을 못 읽은 분에는 앞 값을 그대로 둔다(까닭은 말하지 않는다)
+        assert.deepEqual(s.bootWhy, { [at(3)]: 'deploy', [at(4)]: 'same' }); assert.equal(s.boots.length, 5);
+        s.prefs.boot = true; const a = feed(s, at(7), [o('G', 'v3')]); assert.match(a[0].body, /^13:07 에 서버가 다시 시작한 것을 확인했습니다\(새 버전 배포\)\. 지금 응답은/);
+    });
+    await test('다시 시작한 까닭: 감시자가 방금 등급을 바꿔 생긴 재시작은 「감시자가 등급을 바꿈」 — 그 사이에 새 버전이 올라왔으면 「새 버전 배포」가 먼저다', () => {
+        const mk = () => { const s = fresh(); feed(s, T0, [{ ...OK, started: 'A', build: 'v1' }]); L.scaled(s, 'up', { ok: true }, T0 + MIN, cfg(), 'user'); return s; };
+        const g = mk(); L.step(g, { ...OK, started: 'B', build: 'v1' }, T0 + 2 * MIN, cfg()); assert.equal(g.bootWhy[T0 + 2 * MIN], 'grade'); assert.match(g.log[g.log.length - 1].text, /서버가 다시 시작됨 — 감시자가 등급을 바꿈$/);
+        const d = mk(); L.step(d, { ...OK, started: 'B', build: 'v2' }, T0 + 2 * MIN, cfg()); assert.equal(d.bootWhy[T0 + 2 * MIN], 'deploy');
+        // 유예(3분)가 지난 뒤에 떴거나 올리기 요청의 답을 못 받은 채로 다시 떠도 「감시자가 등급을 바꿈」이다 — 10분이 지나 다시 뜨면 그때는 「같은 버전 그대로 다시 뜸」
+        const late = mk(); L.step(late, { ...OK, started: 'B', build: 'v1' }, T0 + 9 * MIN, cfg()); assert.equal(late.bootWhy[T0 + 9 * MIN], 'grade');
+        const later = mk(); L.step(later, { ...OK, started: 'B', build: 'v1' }, T0 + 12 * MIN, cfg()); assert.equal(later.bootWhy[T0 + 12 * MIN], 'same');
+        const lost = fresh(); feed(lost, T0, [{ ...OK, started: 'A', build: 'v1' }]); lost.upTry = { at: T0 + MIN }; L.step(lost, { ...OK, started: 'B', build: 'v1' }, T0 + 2 * MIN, cfg()); assert.equal(lost.bootWhy[T0 + 2 * MIN], 'grade');
+    });
+    await test('★다시 시작한 까닭이 정리 문장에 붙는다 — 하나면 그 까닭, 여럿이면 까닭별 횟수, 하나도 모르면 붙이지 않는다', () => {
+        const c = cfg(), s = fresh(), o = (started, build) => ({ ...OKB, started, build });
+        run(s, T0, 5, o('A', 'v1')); run(s, T0 + 5 * MIN, 5, o('B', 'v2'));
+        const one = R.dayReport(s, '2026-12-15', T0 + 10 * MIN, c);
+        assert.equal(one.facts.includes('서버가 1번 다시 시작했습니다(13:05 새 버전 배포).'), true); assert.match(R.dayLine(one), / 서버 다시 시작 1번\(새 버전 배포\)\./);
+        assert.match(R.rangeLine(s, T0 + HOUR, 1, c), / 서버 다시 시작 1번\(새 버전 배포\)\./);
+        run(s, T0 + 10 * MIN, 5, o('C', 'v2')); run(s, T0 + 15 * MIN, 5, o('D', 'v3')); run(s, T0 + 20 * MIN, 1, o('D', '')); run(s, T0 + 21 * MIN, 5, o('E', ''));
+        const many = R.dayReport(s, '2026-12-15', T0 + 26 * MIN, c);
+        assert.equal(many.facts.includes('서버가 4번 다시 시작했습니다(13:05 새 버전 배포, 13:10 같은 버전 그대로 다시 뜸, 13:15 새 버전 배포, 13:21).'), true);
+        assert.match(R.dayLine(many), / 서버 다시 시작 4번\(새 버전 배포 2 · 같은 버전 그대로 다시 뜸 1 · 까닭 모름 1\)\./);
+        assert.match(R.weekReport(s, '2026-12-15', T0 + 26 * MIN, c).facts.join(' '), /서버가 4번 다시 시작했습니다\(새 버전 배포 2 · 같은 버전 그대로 다시 뜸 1 · 까닭 모름 1\)\./);
+        const old = fresh(); delete old.bootWhy; delete old.build; run(old, T0, 3, o('A', '')); run(old, T0 + 3 * MIN, 3, o('B', ''));   // 까닭 칸이 없는 옛 저장분
+        assert.match(R.dayLine(R.dayReport(old, '2026-12-15', T0 + 6 * MIN, c)), / 서버 다시 시작 1번\. /); assert.match(R.rangeLine(old, T0 + HOUR, 1, c), / 서버 다시 시작 1번\./);
+    });
+    await test('다시 시작한 까닭은 다시 시작 목록과 함께 60건까지만 남는다(목록에서 밀려난 때의 까닭은 같이 버린다)', () => {
+        const s = fresh(); for (let i = 0; i < 70; i++) L.step(s, { ...OK, started: 'S' + i, build: 'v' + i }, T0 + i * MIN, cfg());
+        assert.equal(s.boots.length, 60); assert.equal(Object.keys(s.bootWhy).length, 60); assert.equal(s.bootWhy[T0 + 9 * MIN], undefined); assert.equal(s.bootWhy[T0 + 69 * MIN], 'deploy');
+    });
+    await test('서명(감시자 → 서버): 머리말 둘을 만들고, 같은 열쇠의 공개 열쇠로 확인된다 — 글이 한 글자만 달라도 안 맞는다', async () => {
+        const keys = await W.newKeys(), h = await W.signLink(keys, T0, 'GET', '/api/watchdog/summary');
+        assert.deepEqual(Object.keys(h), ['X-Wd-Time', 'X-Wd-Sig']); assert.equal(h['X-Wd-Time'], String(T0)); assert.equal(Buffer.from(h['X-Wd-Sig'], 'base64url').length, 64);
+        const pub = await crypto.subtle.importKey('raw', Buffer.from(keys.publicKey, 'base64url'), { name: 'ECDSA', namedCurve: 'P-256' }, false, ['verify']);
+        const ok = (text) => crypto.subtle.verify({ name: 'ECDSA', hash: 'SHA-256' }, pub, Buffer.from(h['X-Wd-Sig'], 'base64url'), new TextEncoder().encode(text));
+        assert.equal(await ok(`seagnal-watchdog-link\n${T0}\nGET\n/api/watchdog/summary`), true); assert.equal(await ok(`seagnal-watchdog-link\n${T0 + 1}\nGET\n/api/watchdog/summary`), false);
     });
 
     console.log(`\n${pass} PASS / ${fail} FAIL`);

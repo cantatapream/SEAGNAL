@@ -10,6 +10,12 @@ primary_region = 'nrt'
   source = 'seagnal_data'
   destination = '/app/local_server/data'
 
+# 서버 바깥 감시자(watchdog/ — Cloudflare)의 주소. 비밀 값이 아니다.
+# 이 값이 있어야 GET /api/watchdog/summary 가 열리고(없으면 404), 서버는 이 주소의 /api/pubkey 에서
+# 감시자의 공개 열쇠를 받아 감시자가 보낸 요청의 서명을 확인한다(local_server/services/watchdog_link.js).
+[env]
+  WATCHDOG_URL = 'https://seagnal-watchdog.seagnal-admin.workers.dev'
+
 [http_service]
   internal_port = 3001
   force_https = true
