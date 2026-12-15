@@ -780,7 +780,7 @@ const AUTO = () => ({ FLY_APP_NAME: 'seagnal-server', NARIYA_ROUTINE_FIRE_URL: '
         assert.strictEqual(Object.keys(r._state().taskInfo).length, C.LIMITS.infoTasks);
     });
 
-    await check('작업 하나 눌러 보기 — 그 줄 + 하는 일 + 최근 실행 답 글(최근 것부터, 3개까지). 마지막 실행의 답 글을 아직 못 받았으면 waiting', async () => {
+    await check('작업 하나 눌러 보기 — 그 줄 + 하는 일 + 최근 실행 답 글(최근 것부터, 8개까지 · 글자 수 합 안에서). 마지막 실행의 답 글을 아직 못 받았으면 waiting', async () => {
         const { r } = make();
         assert.strictEqual(r.taskView(TA).status, 404, '목록이 없을 때');
         r.uploadTasks({ every_hours: 3, tasks: [ROW(), { name: '브리핑 밤', enabled: true, id: TB, ver: 'v1' }, { name: '번호 없는 줄', enabled: true }] });
@@ -794,8 +794,8 @@ const AUTO = () => ({ FLY_APP_NAME: 'seagnal-server', NARIYA_ROUTINE_FIRE_URL: '
         v = r.taskView(TA).task;
         assert.strictEqual(v.about, '6시간마다 해상 특보 표출을 점검합니다.'); assert.strictEqual(v.waiting, false);
         assert.deepStrictEqual(v.runs, [{ at: '12-15 20:17', status: '성공', text: '첫째 답', cut: false, none: false }], '실행 시각·결과는 그때 목록 줄의 것 · 세션 번호는 화면에 내보내지 않는다');
-        // 실행이 이어진다 — 새 실행이 목록에 오르면 그 답 글을 받기 전까지 waiting, 받은 것은 최근 것부터 3개
-        const runs = [[2, '12-16 02:17', '실패'], [3, '12-16 08:17', '성공'], [4, '12-16 14:17', '성공']];
+        // 실행이 이어진다 — 새 실행이 목록에 오르면 그 답 글을 받기 전까지 waiting, 받은 것은 최근 것부터 8개(화면의 「실행 기록」 줄 수)
+        const runs = [2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => [n, '12-' + (16 + Math.floor((n - 2) / 4)) + ' ' + ['02', '08', '14', '20'][(n - 2) % 4] + ':17', n === 2 ? '실패' : '성공']);
         for (const [n, at, st] of runs) {
             r.uploadTasks({ every_hours: 3, tasks: [ROW({ session: SES(n), last_at: at, last_status: st }), { name: '브리핑 밤', enabled: true, id: TB, ver: 'v1' }] });
             assert.strictEqual(r.taskView(TA).task.waiting, true, '새 실행 ' + n);
@@ -804,10 +804,20 @@ const AUTO = () => ({ FLY_APP_NAME: 'seagnal-server', NARIYA_ROUTINE_FIRE_URL: '
             assert.strictEqual(r.taskView(TA).task.waiting, false);
         }
         v = r.taskView(TA).task;
-        assert.strictEqual(C.LIMITS.runs, 3);
-        assert.deepStrictEqual(v.runs.map((x) => x.text), ['4째 답', '3째 답', '2째 답'], '최근 것부터 3개 — 가장 오래된 것은 밀려난다');
-        assert.deepStrictEqual(v.runs.map((x) => [x.at, x.status]), [['12-16 14:17', '성공'], ['12-16 08:17', '성공'], ['12-16 02:17', '실패']]);
-        assert.strictEqual(r._state().taskInfo[TA].runs.length, 3);
+        assert.strictEqual(C.LIMITS.runs, 8);
+        assert.deepStrictEqual(v.runs.map((x) => x.text), [10, 9, 8, 7, 6, 5, 4, 3].map((n) => n + '째 답'), '최근 것부터 8개 — 가장 오래된 것(첫째·2째)은 밀려난다');
+        assert.deepStrictEqual(v.runs.slice(0, 2).concat(v.runs.slice(-1)).map((x) => [x.at, x.status]), [['12-18 02:17', '성공'], ['12-17 20:17', '성공'], ['12-16 08:17', '성공']]);
+        assert.strictEqual(r._state().taskInfo[TA].runs.length, 8);
+        // 긴 답이 이어지면 글자 수 합(runChars)에 맞춰 오래된 실행부터 밀려난다 — 가장 최근 것은 늘 남는다
+        const big = 'ㄱ'.repeat(C.LIMITS.runText);
+        for (let n = 11; n <= 16; n++) {
+            r.uploadTasks({ every_hours: 3, tasks: [ROW({ session: SES(n), last_at: '12-19 ' + n + ':17' }), { name: '브리핑 밤', enabled: true, id: TB, ver: 'v1' }] });
+            r.uploadTaskInfo({ items: [{ id: TA, session: SES(n), text: big }] });
+        }
+        v = r._state().taskInfo[TA].runs;
+        assert.strictEqual(v.length, Math.floor(C.LIMITS.runChars / C.LIMITS.runText), '8,000자를 꽉 채운 답은 4번만 남는다');
+        assert.ok(v.reduce((n, x) => n + x.text.length, 0) <= C.LIMITS.runChars);
+        assert.strictEqual(r.taskView(TA).task.runs[0].at, '12-19 16:17', '가장 최근 실행이 맨 위');
     });
 
     await check('작업 설명·답 글 — 목록에서 빠진 작업 것은 다음 목록 때 지운다 · 첫 화면 응답에는 번호만 싣고 본문은 싣지 않는다 · 서버가 다시 떠도 남는다', async () => {

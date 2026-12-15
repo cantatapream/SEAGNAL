@@ -202,6 +202,15 @@ async function test(name, fn) { try { await fn(); pass++; console.log('✅ ' + n
         const w2 = world(); await w2.subscribe();
         assert.match(w2.state().log.map((e) => e.text).join('\n'), /등록함 — 알 수 없는 브라우저 · 브라우저 화면 · 화면이 본 알림 권한 \?\(푸시 \?\)/);
     });
+    await test('★새로 등록한 휴대폰은 묵은 알림을 한꺼번에 받지 않는다 — 등록한 뒤의 알림만 뜬다(지난 것은 브리핑 탭에 남는다)', async () => {
+        const w = world(), E = 'https://push.example/phone1';
+        for (let i = 0; i < 8; i++) await w.pusher.forward('묵은 알림 ' + i, '등록 전에 온 것');          // 휴대폰이 없던 동안 쌓인 알림
+        await w.subscribe();
+        const items = (await (await w.req('/api/notice', { e: E })).json()).items;
+        assert.deepEqual(items.map((n) => n.title), ['알림 연결 완료']);                                   // 2026-12-15 23:54 에는 여기에 묵은 5건 + 「22건이 더 있습니다」가 같이 떴다
+        await w.pusher.forward('💬 관리자와 대화', '새 문의');
+        assert.deepEqual((await (await w.req('/api/notice', { e: E })).json()).items.map((n) => n.title), ['💬 관리자와 대화']);
+    });
     await test('★보내는 사이에 휴대폰이 글을 가져가도 「어디까지 가져갔나」가 되돌아가지 않는다(같은 알림이 또 뜨지 않게)', async () => {
         const w = world(); await w.subscribe(); const E = 'https://push.example/phone1', real = w.core.fetch;
         // 푸시 회사에 신호를 보내는 바로 그 사이에 휴대폰이 글을 받아 간다
