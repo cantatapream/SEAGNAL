@@ -142,7 +142,10 @@ export class Core {
             const res = await Promise.all(subs.map((sub) => send(sub, keys, self, now, this.fetch))), keep = subs.filter((_, i) => !res[i].gone);
             if (keep.length !== subs.length) await this.st.put('subs', keep);
             if (!res.some((r) => r.ok)) {
-                note(s, now, `⚠알림 「${a.title}」을 받은 휴대폰이 없음 (등록 ${keep.length}대) — 관리자 앱에서 [알림 켜기]를 눌러 주세요`, cfg);
+                // 서버가 부탁한 알림이 연달아 못 가는 동안에는 기록에 첫 줄만 남긴다(건마다의 표시는 아래 miss — 브리핑 탭 「최근 보낸 알림」에 다 보인다).
+                // 없으면: 휴대폰이 못 받는 동안 서버 알림마다 한 줄씩 쌓여 기록 200줄(등급을 올리고 내린 줄이 여기 있다)을 밀어낸다(다른 눈의 검토 2026-12-15 1-1). 감시자 자신의 알림은 드물고 중요해 건마다 남긴다.
+                const before = list.slice(0, -1).filter((n) => n.srv).pop();
+                if (!(a.srv && before && before.miss)) note(s, now, `⚠알림 「${a.title}」을 받은 휴대폰이 없음 (등록 ${keep.length}대) — 관리자 앱에서 [알림 켜기]를 눌러 주세요${a.srv ? ' · 서버 알림이 이어서 못 가는 동안에는 이 줄 하나만 남깁니다' : ''}`, cfg);
                 list[list.length - 1].miss = true;   // 브리핑 탭 「최근 보낸 알림」에 「받은 휴대폰 없음」으로 보이게 — 안 나간 알림이 나간 것처럼 남지 않게
                 await this.st.put('notices', trim(list));
             }

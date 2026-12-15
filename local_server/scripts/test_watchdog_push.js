@@ -369,6 +369,15 @@ const realForward = WP.forward;
         assert.equal(w.last().miss, true); assert.match(w.state().log.map((e) => e.text).join('\n'), /알림 「💬 관리자와 대화」을 받은 휴대폰이 없음 \(등록 0대\)/);
         assert.deepEqual((await w.api('/api/report')).sent[0], { at: '12/15 13:00', title: '💬 관리자와 대화', body: '문의', miss: true, srv: true });
     });
+    await test('[W14b] ★휴대폰이 못 받는 동안 서버 알림이 몰려와도 기록에는 첫 줄만 남는다 — 앞서 적힌 줄(등급을 올리고 내린 기록)이 밀려나지 않는다 · 감시자 자신의 알림은 건마다 남는다 · 다시 받은 뒤에 또 못 받으면 다시 한 줄', async () => {
+        const w = world(), count = () => w.state().log.filter((e) => /받은 휴대폰이 없음/.test(e.text) && !/감시 정상/.test(e.text)).length;   // 서버 알림의 줄만 센다
+        for (let i = 0; i < 210; i++) await quiet(() => w.pusher.forward('서버 알림 ' + i, ''));
+        assert.equal(count(), 1); assert.equal(w.notices().filter((n) => n.miss).length, 20);              // 기록은 한 줄 · 건마다의 표시는 그대로
+        const s = w.state(); await quiet(() => w.core.notify(s, { title: '감시 정상', body: '' }, w.now)); await quiet(() => w.core.notify(s, { title: '감시 정상', body: '' }, w.now));
+        assert.equal(s.log.filter((e) => /「감시 정상」을 받은 휴대폰이 없음/.test(e.text)).length, 2);       // 감시자 자신의 알림은 건마다
+        await w.subscribe(); await w.pusher.forward('받음', ''); assert.equal(count(), 1);
+        w.pushStatus = 500; await quiet(() => w.pusher.forward('또 못 받음 1', '')); await quiet(() => w.pusher.forward('또 못 받음 2', '')); assert.equal(count(), 2);
+    });
     await test('[W15] 알림 줄이 다 차도(감시자 알림 20건 + 서버 알림 20건, 글자마다 가장 길게) 저장 칸 하나가 넉넉히 작다', async () => {
         const w = world(); await w.subscribe(); const s = w.state();
         for (let i = 0; i < 25; i++) await w.core.notify(s, { title: '가'.repeat(40), body: '가'.repeat(300) }, w.now);
