@@ -1554,6 +1554,10 @@ reach_eval 20→**18** · xref 0. **기준선은 하나도 건드리지 않았�
 ## 작업 로그 (append-only · 최신이 위)
 > 형식: `### [YYYY-MM-DD HH:MM KST] 🟢착수 / ✅완료 — 제목` + 무엇을·어떻게·진행률·다음.
 
+### [2026-12-15 17:50 KST] ✅완료 — 감시자 Cloudflare 에 올라감 + 화면 문장 남는 것 수정
+12-15 17:46 KST 3차 올리기 성공(Actions run 49495434144 attempt 3) — 감시자 주소 https://seagnal-watchdog.seagnal-admin.workers.dev . 1차는 계정 번호 값(code 7003), 2차는 workers.dev 주소 이름 미등록으로 실패했고 사용자가 값을 고치고 이름을 seagnal-admin 으로 정했다. 기록으로 확인: 화면 파일 5개 올라감, Durable Object 바인딩, cron 1분, secret bulk 2개. 사용자 첫 접속 화면(17:49): 비밀번호 통과(상태가 그려짐), 다만 처음 한 번 틀렸을 때의 「비밀번호가 맞지 않습니다」가 #msg 에 남아 있었다 → index.html 의 [들어가기]가 #msg 를 지우게 고침(헤드리스 크롬으로 고치기 전 재현·고친 뒤 빈 문장 확인). 17:49 화면에는 1분 감시 기록이 아직 없었다(올린 지 3분) — 18:05 이후에도 없으면 원인 조사. 남은 확인: [Fly 연결 시험]·알림 수신·올리기/내리기 시험. 작업 공간에서 감시자 주소는 접속이 막혀 있어 직접 열어 보지 못한다.
+
+
 ### [2026-12-15 17:18 KST] ✅완료 — 서버 바깥 감시자 1단계 머지 + 첫 올리기 실패 대응
 PR 1793 을 12-15 17:15 KST 에 main 에 합침(CI verify_all 통과 — test_watchdog_logic 42·test_watchdog_core 25 PASS 를 기록에서 직접 확인). 합치자마자 「Deploy watchdog (Cloudflare)」가 돌았으나 wrangler deploy 가 Cloudflare 오류 [code: 7003] 「Could not route to /accounts/***/workers/services/seagnal-watchdog」로 실패 — 금고의 CLOUDFLARE_ACCOUNT_ID 값이 계정 번호 꼴이 아닌 것으로 보임(값은 가려져 있어 직접 보지 못함, 추정). 사용자에게 다시 넣어 달라고 안내함. 후속 변경(이 커밋): ①watchdog-deploy.yml 의 「Check secrets」가 계정 번호 꼴(16진 32자)을 올리기 전에 보고 한글로 알림 ②계정 번호·비밀번호 검사를 grep 에서 [[ =~ ]] 로(여러 줄 값의 한 줄만 맞아도 통과하던 빈틈) ③watchdog/DESIGN.md 에 관리자 센터 「가벼운 입구」 사전 조사 결과(평소 앱 요청 268개 vs 따로 띄우면 77개·스크립트 37개, 큰 탭 14개 중 13개 글자 같음). 다음: 사용자가 값을 고치면 올리기 다시 돌리기 → 감시자 주소 전달 → [Fly 연결 시험]·알림 수신·올리기/내리기 시험(2단계).
 

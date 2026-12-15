@@ -153,7 +153,9 @@ async function enableNotify() {
 $('enter').onclick = () => {
     const v = $('pw').value;
     if (!/^[!-~]+$/.test(v)) { $('pwmsg').textContent = '비밀번호는 영문·숫자·기호만 됩니다(한글·빈칸 없이). GitHub 금고에 넣은 값과 똑같이 넣어 주세요.'; return; }
-    $('pwmsg').textContent = ''; localStorage.setItem(KEY, v); $('pw').value = ''; show(true); render();
+    // 앞서 틀렸을 때의 문장(#msg 「비밀번호가 맞지 않습니다」)을 지운다 — 안 지우면 맞게 들어온 뒤에도 그 문장이 남아
+    //   「아직도 틀렸다」로 읽힌다(2026-12-15 첫 접속에서 실제로 그렇게 보였다).
+    $('pwmsg').textContent = ''; $('msg').textContent = ''; localStorage.setItem(KEY, v); $('pw').value = ''; show(true); render();
 };
 $('logout').onclick = () => { localStorage.removeItem(KEY); show(false); };
 $('approve').onclick = () => act('approve', '전용 CPU로 올립니다. 서버가 한 번 재시작되고 추가 요금이 듭니다. 올릴까요?');

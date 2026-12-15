@@ -320,7 +320,7 @@ APK 안에 감시자 주소가 들어가야 하므로, 감시자가 Cloudflare�
 
 - [ ] **Cloudflare 가입.** 휴대폰 브라우저에서 dash.cloudflare.com 을 열어 이메일로 무료 가입한다. 카드 등록은 필요 없다.
 - [ ] **Cloudflare 열쇠 만들기.** 내 프로필, API Tokens, Create Token에서 "Edit Cloudflare Workers" 틀을 고르고 만든다. 한 번만 보이는 긴 문자열을 복사해 둔다.
-- [ ] **계정 번호 확인.** Cloudflare의 Workers & Pages 화면에 보이는 Account ID를 복사한다. 숫자와 영문 a~f 로만 된 32자다. 이메일, 계정 이름, 위에서 만든 열쇠와는 다른 값이다.
+- [ ] **계정 번호 확인.** Cloudflare의 Workers & Pages 화면에 보이는 Account ID를 복사한다. 숫자와 영문 a~f 로만 된 32자다. 이메일, 계정 이름, 위에서 만든 열쇠와는 다른 값이다. 새 계정은 이 화면에서 workers.dev 주소 이름도 한 번 정해야 한다(영문 소문자와 숫자). 정하지 않으면 감시자를 올릴 때 "register a workers.dev subdomain" 오류로 멈춘다. 12월 15일 두 번째 올리기에서 실제로 났다.
 - [ ] **감시자 전용 Fly 열쇠 만들기.** fly.io 에 로그인해 seagnal-server 앱의 Tokens 화면에서 새 열쇠(deploy token)를 만들고 복사해 둔다. 이름은 watchdog 처럼 알아볼 수 있게 붙인다. 컴퓨터에서는 `fly tokens create deploy -a seagnal-server` 한 줄로도 만들 수 있다.
 - [ ] **GitHub 금고에 4개 넣기.** 저장소의 Settings, Secrets and variables, Actions, New repository secret에서 아래 네 이름으로 넣는다. 휴대폰에서 메뉴가 안 보이면 브라우저의 "데스크톱 사이트" 보기를 켠다.
 - [ ] **코드 반영 승인.** 올려 드리는 PR을 승인하면 감시자가 Cloudflare에 자동으로 올라간다.
