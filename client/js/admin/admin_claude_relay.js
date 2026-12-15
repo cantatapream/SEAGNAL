@@ -2,7 +2,7 @@
  * ============================================================================
  * 파일명: client/js/admin/admin_claude_relay.js
  * 역할  : 관리자 센터 「클로드」 탭 — 클로드 앱에 들어가지 않고 여기서 ① 클라우드 Claude 세션에 글을 보내고 답을 받고(대화방)
- *         ② 세션이 물어 온 「정하실 것」에 버튼이나 글로 답하고 ③ 예약 작업 목록·작업 보고함을 본다(작업을 누르면 하는 일과 실행 기록이 시각별로 펼쳐지고, 실행 하나를 누르면 그 답 글이 제목·표·굵은 글씨로 그려진다).
+ *         ② 세션이 물어 온 「정하실 것」에 버튼이나 글로 답하고 ③ 예약 작업 목록·작업 보고함을 본다(작업을 누르면 하는 일과 실행 기록이 시각별로 펼쳐지고, 실행 하나를 누르면 그 답 글이 화면 가득 찬 창에 제목·표·굵은 글씨로 그려진다).
  *         (초보자용: 화면만 그리는 파일. 글을 세션에 전달하고 답을 보관하는 일은 서버 services/claude_relay.js 가 한다.)
  *         설계안: local_server/services/claude_relay.design.md §6(화면) · §3.3(대기 중 상태 변화 표)
  * ----------------------------------------------------------------------------
@@ -29,8 +29,8 @@
     var C = { bg: '#0b1220', card: '#131c2e', line: '#1f2a40', text: '#e2e8f0', mute: '#94a3b8', cyan: '#22d3ee', green: '#34d399', amber: '#fbbf24', red: '#f87171' };
     // room: null(첫 화면) | 'new'(새 대화) | 대화방 id · dec: 결정마다 적다 만 글 · drafts: 대화방마다 쓰다 만 글 · seen: 마지막으로 그린 글(새 글이 오면 아래로 내린다)
     //   seq: 그리기 순번(늦게 도착한 옛 응답이 새 화면을 덮지 않게) · stop: 관리자 인증이 만료돼 폴링을 멈춤 · probing: 직전에 그릴 때 연결 시험 중이었나 · shown: 지금 화면에 그려져 있는 방(ui.room 과 다르면 아직 못 그린 것)
-    //   task: 「예약 작업」 탭에서 눌러 펼친 작업 번호(없으면 null — 다시 누르면 접힌다) · run: 그 작업의 실행 기록에서 눌러 연 실행(시각 글, 없으면 null)
-    var ui = { poll: null, sub: 'chat', room: null, task: null, run: null, shown: null, msg: '', dec: {}, drafts: {}, seen: '', connOpen: false, sending: false, seq: 0, stop: false, probing: false };
+    //   task: 「예약 작업」 탭에서 눌러 펼친 작업 번호(없으면 null — 다시 누르면 접힌다) · detail: 마지막으로 받은 그 작업의 내용(실행 줄을 눌렀을 때 답 글을 여기서 꺼낸다)
+    var ui = { poll: null, sub: 'chat', room: null, task: null, detail: null, shown: null, msg: '', dec: {}, drafts: {}, seen: '', connOpen: false, sending: false, seq: 0, stop: false, probing: false };
     var SUBS = [['chat', '대화'], ['tasks', '예약 작업'], ['reports', '보고함']];
     var JOB = { firing: ['깨우는 중', C.amber], fired: ['전달됨 — 시작 대기', C.amber], unknown: ['전달 여부 확인 중', C.amber], working: ['작업 중', C.cyan] };
     var STAGE = { start: ['시작', C.cyan], progress: ['진행', C.mute], done: ['끝', C.green], failed: ['실패', C.red] };
@@ -144,6 +144,7 @@
             if (!typing && want === ui.room) {
                 if (want && want !== 'new' && room && room.status === 404) { go(box, null); say(box, '그 대화방은 지워졌습니다.'); }
                 var inRoom = !!ui.room;
+                ui.detail = task && task.status === 200 ? task.body.task : null;
                 dyn.innerHTML = inRoom ? roomHtml(v, room) : listHtml(v, task);
                 ui.shown = ui.room;
                 box.querySelector('[data-cr-compose]').style.display = inRoom ? 'flex' : 'none';
@@ -296,10 +297,10 @@
     }
 
     /**
-     * 펼친 예약 작업 하나의 안쪽 — 하는 일(올리는 예약 작업이 지침을 읽고 적은 한두 문장) + 실행 기록(최근 것부터 시각별 줄 — 한 줄을 누르면 그 실행에서 클로드가 마지막에 남긴 답 글이 열린다, 다시 누르면 닫힌다).
+     * 펼친 예약 작업 하나의 안쪽 — 하는 일(올리는 예약 작업이 지침을 읽고 적은 한두 문장) + 실행 기록(최근 것부터 시각별 줄 — 한 줄을 누르면 그 실행에서 클로드가 마지막에 남긴 답 글이 화면 가득 찬 창으로 열린다 → openRun).
      * Claude 앱의 「실행 기록」 목록과 같은 모양이다(사용자 2026-12-15 23:39 「클로드에서는 예약 진행된 각 건마다 시간별 목록이 있고 그 목록을 클릭했을 때 그결과를 보여주는데」).
      * 아직 못 받은 것은 「못 받음」으로 적는다(빈 칸이 「답이 없었다」처럼 보이면 안 된다). 답 글은 옮겨 적은 사본이라 그렇게 밝힌다.
-     * @param {?object} r call('/tasks/:id') 결과 @param {number} every 목록을 올리는 주기(시간) @returns {string} [연계] ← tasksHtml → md
+     * @param {?object} r call('/tasks/:id') 결과 @param {number} every 목록을 올리는 주기(시간) @returns {string} [연계] ← tasksHtml · 실행 줄 누름 → act('run') → openRun
      */
     function taskDetailHtml(r, every) {
         if (!r || r.status !== 200) return '<div data-cr-taskdetail style="margin-top:8px">' + warn('이 작업의 내용을 받지 못했습니다(' + esc(r ? r.status : '연결 실패') + ') — 잠시 뒤 다시 받아 봅니다.') + '</div>';
@@ -307,21 +308,48 @@
         var body = function (x) { return '<div style="font-size:13px;line-height:20px;color:' + C.text + ';white-space:pre-wrap;overflow-wrap:anywhere;margin-top:4px">' + esc(x) + '</div>'; };
         var soft = function (x) { return '<div style="font-size:12px;line-height:18px;color:' + C.mute + ';margin-top:4px">' + x + '</div>'; };
         var runs = (t.runs || []).map(function (x, k) {
-            var key = x.at || 'n' + k, open = ui.run === key;
-            return '<div data-cr-run style="margin-top:6px;border-radius:10px;background:' + C.bg + ';border:1px solid ' + (open ? C.cyan : C.line) + '">' +
-                '<button data-cr-act="run" data-id="' + esc(key) + '" aria-expanded="' + open + '" style="display:flex;width:100%;min-height:44px;align-items:center;justify-content:space-between;gap:8px;text-align:left;background:transparent;border:0;padding:0 12px;color:' + C.text + ';font-size:13px">' +
+            return '<button data-cr-run data-cr-act="run" data-id="' + esc(x.at || 'n' + k) + '" style="display:flex;width:100%;min-height:44px;margin-top:6px;align-items:center;justify-content:space-between;gap:8px;text-align:left;border-radius:10px;background:' + C.bg + ';border:1px solid ' + C.line + ';padding:0 12px;color:' + C.text + ';font-size:13px">' +
                 '<span><b>' + esc(x.at || '시각 모름') + '</b>' + (x.status ? ' <span style="color:' + (x.status === '실패' ? C.red : C.mute) + ';font-size:12px">· ' + esc(x.status) + '</span>' : '') + '</span>' +
-                '<i class="fa-solid fa-chevron-' + (open ? 'up' : 'down') + '" aria-hidden="true" style="color:' + C.mute + ';font-size:12px"></i></button>' +
-                (open ? '<div data-cr-runbody style="padding:0 12px 12px;border-top:1px solid ' + C.line + '">' +
-                    (x.none ? soft('이 실행은 끝에 남긴 답 글이 없거나, 기록을 읽어 오지 못했습니다.') : '<div style="padding-top:10px">' + md(x.text, 13) + '</div>') +
-                    (x.cut ? soft('글이 길어 앞부분만 담았습니다 — 전체는 Claude 앱에서 이 작업을 열면 보입니다.') : '') + '</div>' : '') + '</div>';
+                '<i class="fa-solid fa-chevron-right" aria-hidden="true" style="color:' + C.mute + ';font-size:12px"></i></button>';
         }).join('');
         return '<div data-cr-taskdetail style="border-top:1px solid ' + C.line + ';margin-top:10px">' +
             sec('하는 일') + (t.about ? body(t.about) : soft('아직 설명을 받아 오지 못했습니다 — 다음에 목록이 올라올 때 채워집니다.')) +
-            sec('실행 기록' + ((t.runs || []).length ? ' <span style="font-weight:400;color:' + C.mute + '">· ' + t.runs.length + '건 · 누르면 그 실행의 답이 열립니다</span>' : '')) +
+            sec('실행 기록' + ((t.runs || []).length ? ' <span style="font-weight:400;color:' + C.mute + '">· ' + t.runs.length + '건 · 누르면 그 실행의 답이 큰 창으로 열립니다</span>' : '')) +
             (t.waiting ? soft('가장 최근 실행' + (t.last_at ? '(' + esc(t.last_at) + ')' : '') + '의 답 글은 아직 읽어 오지 못했습니다 — 다음에 목록이 올라올 때 채워집니다.') : '') +
             (runs || (t.waiting ? '' : soft(t.session ? '받아 둔 답 글이 없습니다.' : '이 작업은 실행 기록이 없거나, 한 대화에 이어 붙는 작업이라 답 글을 따로 읽어 오지 않습니다.'))) +
             soft('답 글은 목록을 올리는 예약 작업이 ' + esc(every) + '시간마다 옮겨 적은 사본입니다(최근 8번까지, 글이 길면 더 적게). 옮겨 적기 시작한 뒤의 실행만 쌓이고, ' + esc(every) + '시간 안에 여러 번 돈 작업은 그 사이 실행이 빠질 수 있습니다.') + '</div>';
+    }
+
+    /**
+     * 실행 하나의 답 글을 **화면 가득 찬 창**으로 연다 — 카드 안은 좁아 표·긴 글이 답답하다(사용자 2026-12-16 00:12 「클릭하면 팝업으로 좌우 꽉차게 보여주면 답답함이 없을텐데」).
+     * 창은 관리자 센터 위(body 바로 아래)에 따로 얹는다 — 30초마다 목록을 다시 그려도 읽던 자리가 그대로다. [← 닫기]나 휴대폰 뒤로가기(PopupStack)로 닫는다.
+     * 예: openRun({ name: '통보문 점검' }, { at: '12-15 20:17', status: '성공', text: '## 결과…' })
+     * @param {object} t 작업(이름을 쓴다) @param {object} x 실행 {at, status, text, cut, none} [연계] ← act('run') → md · closeRun · core/backbutton.js PopupStack
+     */
+    function openRun(t, x) {
+        closeRun();
+        var el = document.createElement('div');
+        el.id = 'cr-run-popup'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', '실행의 답 글');
+        el.style.cssText = 'position:fixed;inset:0;z-index:10003;display:flex;flex-direction:column;background:' + C.bg + ';color:' + C.text + ';font-family:inherit';
+        var soft = function (h) { return '<div style="font-size:12px;line-height:18px;color:' + C.mute + ';margin-top:12px">' + h + '</div>'; };
+        el.innerHTML = '<div style="flex:none;display:flex;align-items:center;gap:10px;padding:calc(8px + env(safe-area-inset-top,0px)) 12px 8px;border-bottom:1px solid ' + C.line + ';background:' + C.card + '">' +
+            '<button data-cr-runclose aria-label="닫기" style="flex:none;min-width:44px;min-height:44px;border-radius:12px;border:1px solid ' + C.line + ';background:transparent;color:#cbd5e1;font-size:15px"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i></button>' +
+            '<div style="min-width:0"><div style="font-size:15px;font-weight:700;line-height:20px;overflow-wrap:anywhere">' + esc(t.name || '예약 작업') + '</div>' +
+            '<div style="font-size:12px;color:' + C.mute + ';margin-top:2px">' + esc(x.at || '시각 모름') + (x.status ? ' · ' + esc(x.status) : '') + '</div></div></div>' +
+            '<div data-cr-runbody style="flex:1;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:14px 16px calc(28px + env(safe-area-inset-bottom,0px))"><div style="max-width:760px;margin:0 auto">' +
+            (x.none ? soft('이 실행은 끝에 남긴 답 글이 없거나, 기록을 읽어 오지 못했습니다.') : md(x.text, 15)) +
+            (x.cut ? soft('글이 길어 앞부분만 담았습니다 — 전체는 Claude 앱에서 이 작업을 열면 보입니다.') : '') +
+            soft('목록을 올리는 예약 작업이 옮겨 적은 사본입니다.') + '</div></div>';
+        el.querySelector('[data-cr-runclose]').addEventListener('click', closeRun);
+        document.body.appendChild(el);
+        if (window.PopupStack) window.PopupStack.push('cr-run-popup', closeRun);
+    }
+
+    /** 답 글 창을 닫는다(없으면 아무 일도 없다). 뒤로가기 목록에서도 뺀다. [연계] ← openRun 의 [닫기] · PopupStack(휴대폰 뒤로가기) */
+    function closeRun() {
+        var el = document.getElementById('cr-run-popup');
+        if (el && el.parentNode) el.parentNode.removeChild(el);
+        if (window.PopupStack) window.PopupStack.remove('cr-run-popup');
     }
 
     /** 예약 작업 목록(목록을 읽을 수 있는 예약 작업이 주기마다 서버에 올린 것 — 「몇 시 기준」을 꼭 보이고, 주기의 두 배가 지나면 「오래됨」으로 알린다) + 다른 방 바로 가기. 번호가 실린 줄은 누르면 안쪽이 펼쳐진다(다시 누르면 접힌다). @param {object} v 서버 state @param {?object} task 펼친 작업의 내용 @returns {string} [연계] ← listHtml → taskDetailHtml */
@@ -411,8 +439,12 @@
         try {
             if (a === 'hide') { say(box, ''); return; }
             else if (a === 'sub') { ui.sub = b.getAttribute('data-sub'); say(box, ''); }
-            else if (a === 'task') { ui.task = ui.task === id ? null : id; ui.run = null; say(box, ''); }   // 누르면 펼치고, 펼친 것을 다시 누르면 접는다(실행은 모두 닫힌 채로)
-            else if (a === 'run') { ui.run = ui.run === id ? null : id; say(box, ''); }   // 실행 한 줄 — 누르면 그 답 글을 열고, 다시 누르면 닫는다
+            else if (a === 'task') { ui.task = ui.task === id ? null : id; say(box, ''); }   // 누르면 펼치고, 펼친 것을 다시 누르면 접는다
+            else if (a === 'run') {   // 실행 한 줄 — 마지막으로 받은 내용에서 그 실행을 찾아 큰 창으로 연다(다시 그리지 않는다)
+                var d = ui.detail, hit = d && d.id === ui.task ? (d.runs || []).filter(function (x, k) { return (x.at || 'n' + k) === id; })[0] : null;
+                if (hit) openRun(d, hit);
+                return;
+            }
             else if (a === 'new') { go(box, 'new'); say(box, ''); }
             else if (a === 'open') { go(box, id); say(box, ''); }
             else if (a === 'back') { go(box, null); say(box, ''); }
