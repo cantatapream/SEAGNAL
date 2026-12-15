@@ -700,7 +700,7 @@ const settle = () => new Promise(r => setImmediate(r));
         check('앱의 테스트 주소 손잡이 = 이 기기에 저장된 FCM 토큰(없으면 null) · again 이면 등록을 한 번 더 보내고 끝날 때까지 기다린다',
             /selfTestTarget: async \(again\) => \{\s+const t = localStorage\.getItem\('push_token'\);\s+if \(!t\) return null;\s+if \(again\) await window\.subscribeUser\(t\);\s+return \{ token: t \};\s+\}/.test(cap));
         check('(2차 검토) 튜토리얼에서 허용하면 「푸시 알림 받기」를 켠 값으로 등록을 한 번 더 보낸다(토큰이 있을 때)',
-            /autoEnableMasterOnGrant\(\);\n[^\n]*\n[^\n]*\n\s+if \(localStorage\.getItem\('push_token'\)\) window\.subscribeUser\(\);\n\s+\} else if/.test(cap));
+            /autoEnableMasterOnGrant\(true\);[^\n]*\n[^\n]*\n[^\n]*\n\s+if \(localStorage\.getItem\('push_token'\)\) window\.subscribeUser\(\);\n\s+\} else if/.test(cap));
 
         // 전에 골라 둔 관심해역(사용자 2026-12-13 「기존 추가된 내역이 표현된 상태로 지도가 표출」 · 「터치로 선택된 것을 뺄 수도」 · 「앞단계에서 고른 구역은 잠그는게」)
         a = mkApp({ cur: ['b', 'd'] });

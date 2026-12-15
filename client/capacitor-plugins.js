@@ -117,15 +117,21 @@ window.subscribeUser = async (token = null) => {
  * 폰의 알림 권한이 허용돼 있으면 앱 설정의 "푸시 알림 받기"(master)를 자동으로 켠다.
  * 단, 사용자가 앱 설정에서 **직접 끈 경우**(push_master_user_off === '1')는 건드리지 않는다.
  * 예: 새로 설치해 권한 허용 → master=true 저장 / 설정에서 끄고 앱을 다시 켬 → 그대로 끔
+ * @param {boolean} [byUser] - 사용자가 방금 「알림을 받겠다」고 직접 고른 자리(튜토리얼의 [허용])면 true — 「직접 껐음」 표시를 지우고 켠다.
+ *   예: 설정에서 끈 사람이 튜토리얼을 다시 하며 [허용] → autoEnableMasterOnGrant(true) → 표시 지움 + master=true
  * @returns {boolean} 켰으면 true, 직접 끈 표시가 있어 건드리지 않았으면 false
- * [연계] ← initPushNotifications(권한 허용 확인 직후, 앱을 켤 때마다)
+ * [연계] ← initPushNotifications(권한 허용 확인 직후, 앱을 켤 때마다) · SeagnalPushPerm.request(튜토리얼 — byUser)
  *        ↔ js/settings/settings.js markPushMasterUserOff — 그쪽이 "직접 껐음" 표시를 남기고 지운다.
  *        → 저장값은 subscribeUser 가 읽어 서버(/api/subscribe)로 보낸다.
  * [왜] 2026-11-18: 종전에는 표시 없이 매번 켬으로 덮어써, 앱에서 알림을 꺼도 다음 실행 때
  *      다시 켜져 서버에도 켬으로 전달됐다(끈 사용자에게 푸시가 다시 감 · 구독 통계의 "알림 끔"도 틀어짐).
  */
-function autoEnableMasterOnGrant() {
+function autoEnableMasterOnGrant(byUser) {
     try {
+        // [튜토리얼에서 다시 허용 2026-12-15] 사용자가 방금 직접 허용한 자리면 「직접 껐음」 표시를 지운다(가장 나중의 선택이 이긴다).
+        //   없으면: 설정에서 「푸시 알림 받기」를 끈 적 있는 사람이 튜토리얼에서 다시 [허용]해도 꺼진 채 남아, 화면은 「알림이 켜졌어요」인데
+        //   특보가 오지 않고 테스트 알림도 「푸시 알림 받기가 꺼져 있어요」로 거절된다(사용자 2026-12-15 「이 문제만 고치기」).
+        if (byUser) localStorage.removeItem('push_master_user_off');
         if (localStorage.getItem('push_master_user_off') === '1') return false;
         const NOTI_KEY = 'notificationSettings_v1';
         const saved = localStorage.getItem(NOTI_KEY);
@@ -311,7 +317,7 @@ const initPushNotifications = async () => {
             const st = await PushNotifications.requestPermissions();
             if (st.receive === 'granted') {
                 await PushNotifications.register();
-                autoEnableMasterOnGrant();
+                autoEnableMasterOnGrant(true);   // 튜토리얼에서 방금 허용했다 — 예전에 설정에서 직접 껐더라도 켠다(2026-12-15)
                 // 등록 이벤트(→ subscribeUser)가 「푸시 알림 받기」를 켜기 전에 서버로 갔을 수 있다 — 켠 값으로 한 번 더 보낸다(토큰이 이미 있을 때만).
                 //   없으면: 예전에 꺼 둔 값(master:false)이 서버에 남아, 방금 허용했는데 테스트 알림이 「알림이 꺼져 있어요」로 거절된다(검토 2026-12-13).
                 if (localStorage.getItem('push_token')) window.subscribeUser();
