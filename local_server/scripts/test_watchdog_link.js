@@ -22,13 +22,14 @@ async function test(name, fn) { try { await fn(); pass++; console.log('✅ ' + n
 
     /** 가짜 세상: 서버 시계 · 감시자가 내주는 공개 열쇠(served) · 받아 간 횟수(fetched) · 서버가 세어 둔 값. */
     function world(o = {}) {
-        const w = { now: T0, served: keys.publicKey, pubStatus: 200, fetched: 0, urls: [], history: [], historyErr: null, ...o };
+        const w = { now: T0, served: keys.publicKey, pubStatus: 200, fetched: 0, urls: [], history: [], historyErr: null, relay: { on: true, key: 'file', ok: 3, fail: 0, lastOk: T0 - 60000, lastFail: null }, relayErr: null, ...o };
         w.link = createLink({
             url: o.url === undefined ? 'https://wd.example/' : o.url, clock: () => w.now,
             fetcher: async (u) => { w.fetched++; w.urls.push(u); if (w.pubStatus === 0) throw new Error('timeout'); return { status: w.pubStatus, json: async () => ({ key: w.served }) }; },
             counts: () => ({ total: 18234, slow: 12, since: '2026-12-15T01:47:02.113Z' }),
             stats: () => ({ '2026-12-15': { total: 98, hourly: { '12': 41, '13': 57 } }, '2026-12-14': { total: 7, hourly: { '23': 7 } }, '2026-12-13': { total: 5, hourly: { '10': 5 } } }),
             history: () => { if (w.historyErr) throw w.historyErr; return w.history; },
+            relay: () => { if (w.relayErr) throw w.relayErr; return w.relay; },   // 관리자 알림을 관리자 앱으로 넘긴 결과(services/watchdog_push.js status — 진짜와 물린 검사는 test_watchdog_push.js)
         });
         /** 감시자가 지금(또는 at 에) 보낸 것처럼 서명해 확인을 받는다. */
         w.ask = async (k = keys, at = w.now, method = 'GET', p = P, askPath = p) => { const h = await W.signLink(k, at, method, p); return w.link.verify(h['X-Wd-Time'], h['X-Wd-Sig'], method, askPath); };
@@ -102,7 +103,9 @@ async function test(name, fn) { try { await fn(); pass++; console.log('✅ ' + n
             { id: T0 - 3 * 3600000, title: '가'.repeat(80), count: '12', type: 'manual' },
             { id: T0 - 49 * 3600000, title: '이틀 넘은 것', count: 1 }, null, { title: 'id 없음' }];
         const s = w.link.summary();
-        assert.deepEqual(Object.keys(s), ['now', 'since', 'req', 'slow', 'visits', 'pushes']);
+        assert.deepEqual(Object.keys(s), ['now', 'since', 'req', 'slow', 'visits', 'pushes', 'relay']);
+        assert.deepEqual(s.relay, { on: true, key: 'file', ok: 3, fail: 0, lastOk: T0 - 60000, lastFail: null });   // 관리자 앱으로 넘긴 결과를 그대로 싣는다
+        const q = world({ relayErr: new Error('boom') }).link.summary(); assert.equal(q.relay, null); assert.equal(q.req, 18234);   // 그 칸을 못 만들어도 요약은 그대로 준다
         assert.equal(s.now, T0); assert.equal(s.since, '2026-12-15T01:47:02.113Z'); assert.equal(s.req, 18234); assert.equal(s.slow, 12);
         assert.deepEqual(s.visits, { '2026-12-15': { '12': 41, '13': 57 }, '2026-12-14': { '23': 7 } });   // 그제 것은 내주지 않는다
         assert.deepEqual(s.pushes, [{ at: T0 - 30 * MIN, title: '풍랑주의보 발효', count: 760, missed: 3, kind: 'auto' }, { at: T0 - 3 * 3600000, title: '가'.repeat(60), count: 12, missed: null, kind: 'manual' }]);

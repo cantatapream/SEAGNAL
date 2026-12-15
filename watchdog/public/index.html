@@ -242,6 +242,7 @@
           <div>요청 수 <span class="sub">서버가 받은 요청과 그 가운데 3초 넘게 걸린 것 · 몇 시에 몰렸는지</span></div>
           <div>보낸 알림 <span class="sub">언제 무슨 알림을 몇 명에게 보냈고, 그 시간대 접속이 얼마였는지</span></div>
         </div>
+        <p class="sub" id="w-relay" hidden></p>
         <p class="sub">감시자가 10분마다 서버에 물어서 받아 옵니다. 서버가 느리거나 멈춘 동안은 묻지 않아서 그 시간은 「자료 없음」으로 보입니다. 경고와 전환은 지금처럼 바깥에서 잰 응답 시간만으로 정합니다.</p>
       </div>
       <div class="card">
@@ -396,7 +397,7 @@ function renderState() {
     $('every').disabled = $('p-after').disabled = $('p-boot').disabled = false;
     $('p-after').checked = s.prefs.after; $('p-boot').checked = s.prefs.boot;
     $('r-sched').textContent = '정리 브리핑: ' + (s.prefs.brief === 'hours' ? s.prefs.every + '시간마다' : BRIEF_NAME[s.prefs.brief]);
-    $('m-admin').href = s.target + '/?tab=admin'; $('m-claude').href = s.target + '/?tab=admin&admin=claude';
+    $('m-admin').href = s.target + '/admin.html'; $('m-claude').href = s.target + '/admin.html?admin=claude';   // 관리자 센터 「가벼운 입구」(우리 앱 서버 routes/admin_light.js)
     // 감시 항목 — 지금 값이 있는 것은 값을 함께 보여 준다
     const l = s.hours[23];
     $('w-now').replaceChildren(...[
@@ -408,6 +409,8 @@ function renderState() {
         ['감시자 자신', '매일 아침 9시 「감시 정상」 알림 · 3분 넘게 못 재면 이 화면에 「확인 멈춤」'],
     ].map(([k, v]) => el('div', '', k + ' ', [el('span', 'sub', v)])));
     $('w-srv').textContent = s.srv ? s.srv.text : '';
+    // 서버의 관리자 알림(문의 등)이 관리자 앱으로 잘 넘어오는지 — 「보내려 했는데 못 온 것」은 서버가 알려 줘야 보인다(모르면 숨김)
+    $('w-relay').hidden = !s.relay; $('w-relay').textContent = s.relay ? '관리자 앱으로 넘기는 알림: ' + s.relay.text : '';
 }
 
 /** 분석·브리핑·기록 자료(/api/report)로 세 탭과 홈의 정리 한 줄을 그린다. [연계] ← refresh · 탭 안의 고르기 단추 */
@@ -435,7 +438,8 @@ function renderAnalysis() {
             out.push(card('접속 수 (앱을 연 횟수)', [countBars(tr.visits, (i, v) => `${i}시대: 접속 ${num(v)}번`, vp, 'visits' + d.day), axis(), vp]));
             out.push(card('요청 수 (서버가 받은 모든 요청)', [countBars(tr.reqs, (i, v) => `${i}시대: 요청 ${num(v)}건 · 3초 넘게 걸린 요청 ${num(tr.slowReqs[i] || 0)}건` + (tr.cover[i] < 50 ? ` (그 시간 가운데 받아 온 ${tr.cover[i]}분치)` : ''), rp, 'reqs' + d.day), axis(), rp,
                 el('p', 'sub', '화면 파일·그림·자료 요청을 모두 센 값이고, 감시자가 보낸 확인 요청은 뺐습니다. 감시자가 10분마다 받아 와 그 사이의 시간대에 나눠 담습니다. 3시간 넘게 못 받은 동안과 서버가 다시 뜨기 직전의 요청은 알 수 없어 비어 있습니다.')]));
-            if (tr.pushes.length) out.push(card('보낸 알림', [list(tr.pushes.map((x) => x.hm + ' ' + x.text), '')]));
+            // 알림이 많은 날(하루 30건쯤)에는 목록이 길어 아래 「눈에 띈 구간」이 한참 밀린다 — 접어 두고 누르면 펼친다(사용자 화면 2026-12-15)
+            if (tr.pushes.length) out.push(card('보낸 알림', [el('details', '', null, [el('summary', '', `${tr.pushes.length}건 — 누르면 펼쳐집니다`), list(tr.pushes.map((x) => x.hm + ' ' + x.text), '')])]));
         } else {
             out.push(card('접속 · 요청 수', [el('p', 'later', '이 날은 서버에서 받아 온 접속·요청 자료가 없습니다. ' + (state && state.srv ? state.srv.text : ''))]));
         }
@@ -503,8 +507,8 @@ function renderBrief() {
         // 감시자가 이 휴대폰으로 보낸 알림 — 잘 나간 것도 남겨, 알림이 안 보일 때 「안 보낸 것」인지 「보냈는데 휴대폰이 안 띄운 것」인지 가른다
         const sent = rep.sent || [];
         out.push(card('감시자가 최근 보낸 알림', [sent.length
-            ? el('div', 'list', null, sent.map((n) => el('div', '', null, [el('span', 't', n.at), el('b', '', n.title + (n.miss ? ' · ⚠받은 휴대폰 없음' : '')), el('br'), n.body])))
-            : el('p', '', '아직 보낸 알림이 없습니다.'), el('p', 'sub', '새것부터 20건까지 남습니다. 여기에 있는데 휴대폰에 안 떴다면 휴대폰의 알림 설정(방해 금지 · 배터리 절약)을 봐 주세요.')]));
+            ? el('div', 'list', null, sent.map((n) => el('div', '', null, [el('span', 't', n.at), el('b', '', n.title + (n.srv ? ' · 서버 알림' : '') + (n.miss ? ' · ⚠받은 휴대폰 없음' : '')), el('br'), n.body])))
+            : el('p', '', '아직 보낸 알림이 없습니다.'), el('p', 'sub', '감시자 알림과 서버가 넘긴 알림(문의 · 클로드 작업 등)을 새것부터 20건씩 남깁니다. 여기에 있는데 휴대폰에 안 떴다면 휴대폰의 알림 설정(방해 금지 · 배터리 절약)을 봐 주세요.')]));
         out.push(el('p', 'later', '접속·요청·보낸 알림은 감시자가 10분마다 서버에서 받아 온 값입니다. 저장 공간과 자료 수집 실패는 다음 단계에서 이 정리에 들어갑니다.'));
     } else if (ui.brief === 'incident') {
         if (!rep.incidents.length) out.push(card(null, [el('p', '', '아직 경고가 나거나 등급을 바꾼 일이 없습니다.'), el('p', 'sub', '일이 생기면 언제부터 언제까지, 무엇을 했는지가 순서대로 여기에 남습니다.')]));

@@ -196,6 +196,11 @@
         last = { url: u.href, at: now };
 
         var p = u.searchParams, popup = p.get('popup') || '', status = p.get('status') || '';
+        // [가벼운 입구 2026-12-15] 관리자 센터만 뜬 화면(/admin.html — js/admin/admin_light_entry.js)에는 특보·지도·대화 화면이 없다.
+        //   관리자 센터 알림이 아니면 그 주소(평소 앱)로 이동한다. 주소에 아무 표시도 없으면 종전대로 둔다(앞으로 가져온 것으로 끝).
+        //   없으면: 그 화면에서 특보 탭·관리자와 대화 알림을 눌러도 아무 일도 안 일어난다 — 열 함수가 없는데 「처리했다」고 답한다(재현 2026-12-15).
+        //   평소 앱에는 __ADMIN_LIGHT__ 가 없어 이 줄을 안 탄다.
+        if (root.__ADMIN_LIGHT__ && u.search && tabOnly(p) !== 'admin') { root.location.href = u.href; return true; }
         try {
             // ① 관리자와 대화
             if (popup === 'admin_chat') {
@@ -238,7 +243,8 @@
         return true;
     }
 
-    root.SeagnalPushOpen = { open: open, tabOnly: tabOnly, adminPlan: adminPlan };
+    // runAdminSteps 는 관리자 센터 가벼운 입구(js/admin/admin_light_entry.js)가 같은 단추 누르기를 쓰려고 내놓는다(2026-12-15).
+    root.SeagnalPushOpen = { open: open, tabOnly: tabOnly, adminPlan: adminPlan, runAdminSteps: runAdminSteps };
 
     // ── 아이폰 홈 화면 앱: 서비스 워커가 「이 화면을 열어라」고 보낸다(sw.js notificationclick). 받았다고 답해야 서비스 워커가 주소 이동을 안 한다.
     var swc = root.navigator && root.navigator.serviceWorker;

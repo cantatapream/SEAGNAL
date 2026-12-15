@@ -97,6 +97,8 @@ local_server/data/llm_chain_state.json.tmp
 # 관리자 「클로드」 방(services/claude_relay.js)의 대화 기록·일감·보고함 — 런타임 상태(Fly 볼륨), 임시 파일·깨진 파일 보관본 포함
 local_server/data/claude_relay_state.json
 local_server/data/claude_relay_state.json.*
+# 관리자 알림을 감시자(관리자 앱)로 넘길 때 쓰는 서버의 서명 열쇠(services/watchdog_push.js) — ★비밀 열쇠. 볼륨에만 둔다. 2026-12-15
+local_server/data/watchdog_push_key.json
 # AI 챗봇 질문 수 날짜별 집계(services/legal_ask_stats.js) — 런타임 누적(볼륨, 숫자만). 2026-11-02
 local_server/data/legal_ask_stats.json
 local_server/data/legal_ask_stats.json.tmp

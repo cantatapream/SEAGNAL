@@ -3,6 +3,7 @@
  * 파일명: watchdog/src/traffic.mjs
  * 역할  : 우리 앱 서버가 알려 준 숫자(시간대별 접속 수 · 요청 수 · 3초 넘은 요청 수 · 보낸 알림)를
  *         시간대별로 쌓고, 「몇 시에 붐볐나」를 사람이 읽는 문장과 그림용 숫자로 바꾼다.
+ *         서버가 관리자 알림을 관리자 앱으로 넘기는 일의 상태(relay — 마지막 성공·실패와 까닭)도 받아 두었다가 화면용 한 줄로 바꾼다.
  *         네트워크를 쓰지 않는 순수 함수다(받아 오는 일은 core.mjs pull 이 한다).
  *         ⚠이 자료는 분석·브리핑에만 쓴다. 경고할지·전용 CPU 로 올릴지는 logic.mjs 가 바깥에서 잰 응답 시간만으로 정한다 —
  *           서버가 멈추면 이 자료도 같이 끊기므로 판단을 여기에 기대면 안 된다. 그래서 저장 칸도 따로 쓴다('srv').
@@ -34,7 +35,7 @@ const KEEP_PUSHES = 300;         // 그 안에서도 300건까지만 — 없으�
 const STALE_MIN = 25;            // 이만큼 넘게 새로 받지 못했으면 화면에 「받지 못함」으로 보인다(10분 주기를 두 번 넘게 놓친 것) — 없으면 받아 오기가 조용히 멈춰도 「받는 중」으로 보인다
 
 /** 처음 저장 칸. at = 마지막으로 받은 때 · tried = 마지막으로 받아 보려 한 때 · err = 못 받은 까닭(받았으면 '') [연계] ← core.mjs pull · 검사 */
-export function emptySrv() { return { at: 0, tried: 0, err: '', since: '', req: 0, slow: 0, hours: {}, pushes: [], pushErr: false, pushFrom: 0 }; }
+export function emptySrv() { return { at: 0, tried: 0, err: '', since: '', req: 0, slow: 0, hours: {}, pushes: [], pushErr: false, pushFrom: 0, relay: null }; }
 
 /** 지금 받아 올 차례인가(10분 칸이 바뀐 뒤 첫 확인). 예: due({tried:<13:10:05>}, <13:20:02>) → true · <13:19:58> → false @param {object} srv @param {number} now @returns {boolean} [연계] ← core.mjs pull */
 export function due(srv, now) { return Math.floor(now / (PULL_MIN * MIN)) !== Math.floor((srv.tried || 0) / (PULL_MIN * MIN)); }
@@ -90,7 +91,31 @@ export function absorb(srv, data, now) {
     }
     const keys = Object.keys(srv.hours).sort();
     while (keys.length > KEEP_HOURS) delete srv.hours[keys.shift()];
+    // 서버가 관리자 알림을 관리자 앱으로 넘기는 일의 상태(서버가 뜬 뒤로 센 값 — local_server/services/watchdog_push.js status). 이 칸이 없는 옛 서버면 건드리지 않는다.
+    if (data.relay && typeof data.relay === 'object') {
+        const r = data.relay, f = r.lastFail, prev = srv.relay && srv.relay.lastFail, lastOk = nonNeg(r.lastOk) || 0;
+        const lastFail = f && nonNeg(f.at) ? { at: nonNeg(f.at), why: String(f.why || '').slice(0, 120), title: String(f.title || '').slice(0, 60) } : null;
+        // 서버가 다시 떠서 세던 값이 0 으로 돌아가도, 그 뒤에 성공한 적이 없으면 앞서 본 마지막 실패를 그대로 든다 — 「못 넘기고 있다」는 고쳐질 때까지 이어지는 상태라, 다시 떴다고 화면에서 사라지면 안 된다
+        srv.relay = { ok: nonNeg(r.ok) || 0, fail: nonNeg(r.fail) || 0, lastOk, key: r.key === 'memory' || r.key === 'file' ? r.key : '', lastFail: lastFail || (prev && !(lastOk > prev.at) ? prev : null) };
+    }
     return Object.assign(srv, { at: now, tried: now, err: '' });
+}
+
+/**
+ * 감시 항목 화면에 보일 「서버 알림을 관리자 앱으로 넘기기」 상태 한 줄. 서버가 보내려 했는데 못 간 알림은 감시자 쪽에 흔적이 없으므로, 서버가 10분마다 알려 준 값으로만 보인다.
+ * 마지막 실패가 마지막 성공보다 뒤면 「실패」다(그 뒤에 성공할 때까지 계속 그렇게 보인다 — 한 번 보였다고 사라지지 않는다).
+ * 예: '마지막으로 넘긴 때 12/15 20:05 · 서버가 뜬 뒤 성공 12번 · 실패 0번 (12/15 20:10 에 받은 값)'
+ *     '⚠마지막 넘기기 실패 12/15 20:07 「💬 관리자와 대화」 — 감시자 응답 500 · 서버가 뜬 뒤 성공 12번 · 실패 1번 (12/15 20:10 에 받은 값)'
+ * @param {object} srv @returns {{ok:boolean,text:string}|null} 서버가 이 값을 준 적이 없으면 null(옛 서버 · 아직 받아 오지 못함)
+ * [연계] ← core.mjs handle(/api/state 의 relay) · 값을 받아 두는 곳은 absorb
+ */
+export function relayView(srv) {
+    const r = srv.relay;
+    if (!r) return null;
+    const f = r.lastFail, tail = ` · 서버가 뜬 뒤 성공 ${num(r.ok)}번 · 실패 ${num(r.fail)}번${r.key === 'memory' ? ' · ⚠서버가 서명 열쇠를 파일에 남기지 못했습니다(다시 뜨면 열쇠가 바뀝니다)' : ''} (${kst(srv.at).hm} 에 받은 값)`;
+    if (f && f.at >= r.lastOk) return { ok: false, text: `⚠마지막 넘기기 실패 ${kst(f.at).hm} 「${f.title}」 — ${f.why}${tail}` };
+    if (!r.lastOk) return { ok: true, text: `서버가 뜬 뒤 넘긴 알림이 아직 없습니다${tail}` };
+    return { ok: true, text: `마지막으로 넘긴 때 ${kst(r.lastOk).hm}${f ? ` · 그 앞의 실패 ${kst(f.at).hm} — ${f.why}` : ''}${tail}` };
 }
 
 /**

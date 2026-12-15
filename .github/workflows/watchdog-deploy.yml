@@ -21,6 +21,7 @@ on:
       - main
     paths:
       - 'watchdog/**'
+      - '!watchdog/twa/**'   # 설치 파일(APK) 프로젝트만 바뀐 것은 감시자를 다시 올릴 일이 아니다(.github/workflows/watchdog-apk.yml 이 따로 돈다)
       - '.github/workflows/watchdog-deploy.yml'
   workflow_dispatch:
 
