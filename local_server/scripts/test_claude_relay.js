@@ -2,7 +2,7 @@
  * ============================================================================
  * 파일명: local_server/scripts/test_claude_relay.js
  * 역할  : 관리자 「클로드」 방 중계소(services/claude_relay.js)를 고정한다 — 설계안(services/claude_relay.design.md) §3.3
- *         「대기 중 상태 변화 표」 29행을 행마다 시험 1개 이상으로 1:1 고정하고(표 18행 = 「결정」 시험 · 19행 = #11-b · 20행 = #12-b · 21행부터는 표 번호 그대로), 결정 답·보고함·예약 작업 목록·푸시 상한·
+ *         「대기 중 상태 변화 표」 30행을 행마다 시험 1개 이상으로 1:1 고정하고(표 18행 = 「결정」 시험 · 19행 = #11-b · 20행 = #12-b · 21~29행은 표 번호 그대로 · 30행 = 「예약 작업 목록 — 주기의 두 배」 시험), 결정 답·보고함·예약 작업 목록·푸시 상한·
  *         열쇠 미들웨어·경로 연결(소스 확인)을 함께 본다.
  *         실제 시계·실제 네트워크·실제 푸시 없이(주입한 시계·fetch·push, 임시 폴더의 상태 파일).
  * ----------------------------------------------------------------------------
@@ -545,7 +545,7 @@ const AUTO = () => ({ FLY_APP_NAME: 'seagnal-server', NARIYA_ROUTINE_FIRE_URL: '
         const { r, t, fetch, runIdOf } = make();
         const a = await r.ask({ text: '첫 글' }); const run = runIdOf();
         r.claim({ run_id: run });
-        for (let i = 1; i < C.FIRE_PER_HOUR; i++) { t.at += 3000; await r.refreshTasks(); r.claim({ run_id: runIdOf() }); await r.done({ run_id: runIdOf(), outcome: 'answer', text: '', tasks: [] }); }
+        for (let i = 1; i < C.FIRE_PER_HOUR; i++) { t.at += 3000; await r.ask({ text: '다른 방 ' + i }); }   // 다른 대화방들이 이 시간의 깨우기 횟수를 다 쓴다
         assert.strictEqual(fetch.calls.length, C.FIRE_PER_HOUR);
         t.at += 3000; await r.ask({ room: a.room, text: '도는 중에 쓴 글' });
         const fin = await r.done({ run_id: run, outcome: 'answer', text: '첫 글의 답' });
@@ -589,7 +589,7 @@ const AUTO = () => ({ FLY_APP_NAME: 'seagnal-server', NARIYA_ROUTINE_FIRE_URL: '
         const c = two.m.r.claim({ run_id: two.run });
         assert.strictEqual(c.status, 409); assert.strictEqual(c.ended, true);
         two.m.t.at += C.SILENT_MS; await two.m.r.sweep();
-        assert.strictEqual(two.m.r.view().tasks_error, null, '예약 작업 목록의 오류로 둔갑하지 않는다');
+        assert.strictEqual(two.m.r.view().probe_error, null, '연결 시험 실패로 둔갑하지 않는다');
     });
 
     await check('#28 「같이 쓰기」 켜기 = 연결 시험 — 시험 세션이 claim 해 와야 켜진다. 5분 안에 안 오면 꺼지고 알린다. 그동안 쓴 글은 깨우지 않는다', async () => {
@@ -603,12 +603,17 @@ const AUTO = () => ({ FLY_APP_NAME: 'seagnal-server', NARIYA_ROUTINE_FIRE_URL: '
         assert.strictEqual(fetch.calls.length, 1);
         t.at += C.CLAIM_WAIT_MS; await r.sweep();
         assert.strictEqual(r.view().connection.channel, 'off');
-        assert.match(r.view().tasks_error.error, /연결 시험 실패/);
+        assert.match(r.view().probe_error.error, /연결 시험 실패/);
         assert.match(pushes[pushes.length - 1].title, /연결 시험 실패/);
         // 이번에는 세션이 응답한다
         t.at += MIN;
         await r.setChannel('autorun');
+        assert.strictEqual(r.view().probe_error, null, '다시 시험을 시작하면 앞선 실패 줄은 지운다');
         r.claim({ run_id: runIdOf() });
+        // 시험 세션은 목록 없이 「응답했습니다」만 보고한다 — 실패로 남지 않고 푸시도 없다
+        const pn = pushes.length;
+        assert.strictEqual((await r.done({ run_id: runIdOf(), outcome: 'answer', text: '연결 시험에 응답했습니다.' })).ok, true);
+        assert.strictEqual(pushes.length, pn); assert.strictEqual(r.view().probe_error, null);
         assert.strictEqual(r.view().connection.channel, 'autorun'); assert.strictEqual(r.view().connection.via, 'autorun');
         assert.strictEqual(r.setChannel('off') instanceof Promise, true);
         assert.strictEqual((await r.setChannel('off')).channel, 'off');
@@ -620,13 +625,15 @@ const AUTO = () => ({ FLY_APP_NAME: 'seagnal-server', NARIYA_ROUTINE_FIRE_URL: '
         assert.strictEqual(y.ok, false); assert.strictEqual(bad.r.view().connection.channel, 'off');
     });
 
-    await check('#29 대화 일감이 빈 예약 작업 목록을 올려도 있던 목록을 지우지 않는다 · 꼴이 어긋난 상태 파일도 던지지 않는다', async () => {
+    await check('#29 빈 예약 작업 목록이 올라와도 있던 목록을 지우지 않는다(세션의 끝 보고에 실린 목록도 받지 않는다) · 꼴이 어긋난 상태 파일도 던지지 않는다', async () => {
         const { r, t, runIdOf } = make();
-        await r.refreshTasks(); r.claim({ run_id: runIdOf() });
-        await r.done({ run_id: runIdOf(), outcome: 'answer', text: '', tasks: [{ name: '밤 판', enabled: true }] });
+        assert.strictEqual(r.uploadTasks({ tasks: [{ name: '밤 판', enabled: true }] }).ok, true);
+        assert.strictEqual(r.uploadTasks({ tasks: [] }).status, 400);
+        assert.strictEqual(r.uploadTasks({ tasks: [{ enabled: true }] }).status, 400, '이름 없는 줄뿐이어도 빈 목록이다');
         t.at += 3000; await r.ask({ text: '안녕' }); r.claim({ run_id: runIdOf() });
-        const fin = await r.done({ run_id: runIdOf(), outcome: 'answer', text: '답', tasks: [] });
-        assert.strictEqual(fin.accepted.tasks, null); assert.strictEqual(r.view().tasks.list.length, 1);
+        const fin = await r.done({ run_id: runIdOf(), outcome: 'answer', text: '답', tasks: [{ name: '세션이 끼워 넣은 줄', enabled: true }] });
+        assert.strictEqual(fin.accepted.tasks, undefined);
+        assert.strictEqual(r.view().tasks.list.length, 1); assert.strictEqual(r.view().tasks.list[0].name, '밤 판');
         const file = newFile();
         fs.writeFileSync(file, JSON.stringify({ v: 1, seq: 9, rooms: [{ id: 'r1', title: '방', msgs: [null, { id: 'm1', role: 'admin', text: '글', at: T0 }, { role: 'claude' }], active: 'cr-x' }],
             jobs: [{ run_id: 'cr-x', kind: 'ask', room: 'r1', status: 'working', at: T0 }], decisions: [null, 7] }));
@@ -636,27 +643,36 @@ const AUTO = () => ({ FLY_APP_NAME: 'seagnal-server', NARIYA_ROUTINE_FIRE_URL: '
     });
 
     // ── 예약 작업 목록·보고함 ───────────────────────────────────────────────
-    await check('현황 새로 고침 — 목록만 읽는 세션을 띄우고, 올린 목록을 「몇 시 기준」과 함께 보여 준다. 도는 중에 또 누르면 안 띄운다', async () => {
-        const { r, fetch, runIdOf, pushes } = make();
+    await check('예약 작업 목록 올리기 — 받은 목록을 「몇 시 기준」·주기와 함께 보여 준다. 세션을 깨우지 않고 푸시도 없다', async () => {
+        const { r, fetch, pushes } = make();
         assert.strictEqual(r.view().tasks, null);
-        const a = await r.refreshTasks();
-        assert.strictEqual(a.fire.fired, true);
-        assert.match(fetch.calls[0].body.text, / kind=tasks$/);
-        assert.strictEqual((await r.refreshTasks()).fire.why, 'busy');
-        assert.strictEqual(r.view().tasks_job.status, 'fired');
-        assert.strictEqual(r.claim({ run_id: runIdOf() }).kind, 'tasks');
-        await r.done({ run_id: runIdOf(), outcome: 'answer', text: '', tasks: [{ name: '연안 브리핑 밤', enabled: true, schedule: '매일 21:59', last_status: '성공', last_at: '12-14 21:59' }, { enabled: true }] });
+        const a = r.uploadTasks({ every_hours: 3, tasks: [{ name: '연안 브리핑 밤', enabled: true, schedule: '매일 21:59', last_status: '성공', last_at: '12-14 21:59' }, { enabled: true }, 'x'] });
+        assert.deepStrictEqual(a, { ok: true, tasks: 1, every_hours: 3 });
         const v = r.view();
         assert.strictEqual(v.tasks.list.length, 1); assert.strictEqual(v.tasks.list[0].name, '연안 브리핑 밤');
-        assert.ok(v.tasks.at); assert.strictEqual(v.tasks_job, null); assert.strictEqual(pushes.length, 0);
+        assert.ok(v.tasks.at); assert.strictEqual(v.tasks.every_hours, 3); assert.strictEqual(v.tasks.stale, false);
+        assert.strictEqual(fetch.calls.length, 0); assert.strictEqual(pushes.length, 0);
+        assert.strictEqual(v.tasks_job, undefined); assert.strictEqual(v.tasks_error, undefined);
+        // 꼴이 틀린 요청은 받지 않고, 있던 목록은 그대로다
+        for (const bad of [null, 'x', {}, { tasks: 'x' }, { tasks: { name: 'a' } }]) assert.strictEqual(r.uploadTasks(bad).status, 400, JSON.stringify(bad));
+        assert.strictEqual(r.view().tasks.list.length, 1);
+        // 주기를 안 주거나 범위를 벗어나면 12시간으로 본다
+        for (const e of [undefined, 0, 49, 2.5, '3']) assert.strictEqual(r.uploadTasks({ every_hours: e, tasks: [{ name: 'a' }] }).every_hours, 12, String(e));
+        // 다시 올리면 통째로 바뀐다(지워진 작업이 남지 않는다) · 100개까지
+        r.uploadTasks({ every_hours: 3, tasks: Array.from({ length: 130 }, (_, i) => ({ name: '작업 ' + i, enabled: i % 2 === 0 })) });
+        assert.strictEqual(r.view().tasks.list.length, C.LIMITS.tasks); assert.strictEqual(r.view().tasks.list[0].name, '작업 0');
     });
 
-    await check('현황 새로 고침 — 세션이 시작되지 않으면 화면에 까닭이 남는다(빈 목록이 「이상 없음」처럼 보이지 않게)', async () => {
+    await check('예약 작업 목록 — 주기의 두 배가 지나도록 새 목록이 없으면 「오래됨」(올리는 예약 작업이 멈춘 것이 조용히 묻히지 않게)', async () => {
         const { r, t } = make();
-        await r.refreshTasks();
-        t.at += C.CLAIM_WAIT_MS;
-        await r.sweep();
-        assert.match(r.view().tasks_error.error, /시작되지 않았습니다/);
+        r.uploadTasks({ every_hours: 3, tasks: [{ name: '밤 판', enabled: true }] });
+        t.at += 6 * 60 * MIN;
+        assert.strictEqual(r.view().tasks.stale, false, '꼭 두 배까지는 아직 아니다');
+        t.at += MIN;
+        assert.strictEqual(r.view().tasks.stale, true);
+        assert.strictEqual(r.view().tasks.list.length, 1, '오래돼도 목록은 그대로 보인다');
+        r.uploadTasks({ every_hours: 3, tasks: [{ name: '밤 판', enabled: true }] });
+        assert.strictEqual(r.view().tasks.stale, false);
     });
 
     await check('보고함 — 세션이 올린 끝·실패는 푸시, 시작·진행은 화면에만. 서버가 옮겨 적는 줄(note)은 푸시하지 않는다', async () => {
@@ -770,14 +786,34 @@ const AUTO = () => ({ FLY_APP_NAME: 'seagnal-server', NARIYA_ROUTINE_FIRE_URL: '
         assert.strictEqual(code, 401);
     });
 
+    await check('예약 작업 목록 올리기 문은 자동 반영 열쇠나 조석 열쇠를 받는다 — 조석 열쇠로 다른 세션 경로는 열리지 않는다', async () => {
+        const TIDE = 't'.repeat(40);
+        const { r } = make({ env: PROD({ TIDE_YEAR_AUTOMATION_TOKEN: TIDE }) });
+        const run = (fn, key) => { let code = 200, nexted = false; r[fn]({ get: () => key }, { status(c) { code = c; return { json() {} }; } }, () => { nexted = true; }); return nexted ? 'next' : code; };
+        assert.strictEqual(run('requireTasksKey', KEY), 'next');
+        assert.strictEqual(run('requireTasksKey', TIDE), 'next');
+        assert.strictEqual(run('requireTasksKey', 'wrong'), 401);
+        assert.strictEqual(run('requireTasksKey', ''), 401);
+        assert.strictEqual(run('requireAutomation', TIDE), 401, '조석 열쇠로는 일감 가져가기·끝 보고·보고함을 못 쓴다');
+        // 서버에 조석 열쇠가 없거나 짧으면 그 열쇠로는 못 들어온다(빈 값끼리 같다고 통과하면 안 된다)
+        const none = make();
+        assert.strictEqual(((k) => { let c = 200, n = false; none.r.requireTasksKey({ get: () => k }, { status(x) { c = x; return { json() {} }; } }, () => { n = true; }); return n ? 'next' : c; })(TIDE), 401);
+        const short = make({ env: PROD({ TIDE_YEAR_AUTOMATION_TOKEN: 'short' }) });
+        let code = 0; short.r.requireTasksKey({ get: () => 'short' }, { status(c) { code = c; return { json() {} }; } }, () => { code = -1; });
+        assert.strictEqual(code, 401);
+    });
+
     await check('경로 연결 — 글 쓰기·결정 답은 관리자 열쇠로만, 세션 경로는 자동화 열쇠로만(소스 확인)', async () => {
         const src = fs.readFileSync(path.join(__dirname, '..', 'routes', 'claude_relay.js'), 'utf8');
         const lines = src.split('\n').filter((l) => /^router\.(get|post)\(/.test(l));
         assert.strictEqual(lines.length, 12);
         for (const l of lines) {
             if (l.includes("'/api/admin/claude-relay/")) assert.ok(l.includes('requireAdminToken') && !l.includes(' auto,'), l);
-            else { assert.ok(l.includes("'/api/claude-relay/"), l); assert.ok(l.includes(' auto,') && !l.includes('requireAdminToken'), l); }
+            else if (l.includes("'/api/claude-relay/tasks'")) assert.ok(l.includes(' tasksKey,') && !l.includes(' auto,') && !l.includes('requireAdminToken'), l);
+            else { assert.ok(l.includes("'/api/claude-relay/"), l); assert.ok(l.includes(' auto,') && !l.includes('requireAdminToken') && !l.includes('tasksKey'), l); }
         }
+        assert.strictEqual(lines.filter((l) => l.includes(' tasksKey,')).length, 1, '조석 열쇠도 받는 문은 목록 올리기 하나뿐이다');
+        assert.ok(!src.includes('refresh-tasks'), '세션을 깨워 목록을 읽게 하던 길은 없앴다(깨워진 세션은 목록을 못 읽는다)');
         assert.ok(!/api\/claude-relay\/(ask|answer|retry|channel)/.test(src), '자동화 열쇠로는 지시를 만들 수 없다');
         const server = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
         assert.ok(server.includes("require('./routes/claude_relay')"));

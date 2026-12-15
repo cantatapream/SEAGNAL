@@ -15,11 +15,12 @@
  *   channel   : 'off'|'autorun' — 전용 깨우기 주소(CLAUDE_RELAY_*)가 없을 때 법령 자동 반영 창구(NARIYA_ROUTINE_*)를 같이 쓸지(관리자 화면에서 켠다).
  *   rooms     : [{id, title, createdAt, updatedAt, closed, branch, active(run_id|null), msgs:[{id, role:'admin'|'claude'|'note', text, at, run_id, pr_url?, failed?}]}]
  *               admin 글의 run_id = 그 글을 가져간 일감(null = 아직 대기). note = 진행 글·안내(일감마다 한 줄).
- *   jobs      : [{run_id, kind:'ask'|'tasks', room, status, at, firedAt, claimedAt, lastSeen, doneAt, session_url, error, msgIds}] 최근 100개
+ *   jobs      : [{run_id, kind:'ask'|'tasks'(tasks = 연결 시험 — 이름은 옛 쓰임에서 왔다. 깨우는 신호의 글이라 바꾸지 않는다), room, status, at, firedAt, claimedAt, lastSeen, doneAt, session_url, error, msgIds}] 최근 100개
  *               status: firing(깨우는 중) → fired(전달됨)|unknown(전달 여부 모름) → working(작업 중) → done|failed|lost(시작 안 됨·응답 없음)
  *   decisions : [{id, room, run_id, title, background, options, why, at, answer:{choice,label,text,at}|null, handledAt}] 「정하실 것」
  *   reports   : [{id, task, run_id, stage:'start'|'progress'|'done'|'failed', text, at, pr_url, session_url}] 작업 보고함(최근 200줄)
- *   tasks     : {at, list:[{name, enabled, schedule, next, last_status, last_at}]}|null — 세션이 읽어 올린 예약 작업 목록
+ *   tasks     : {at, every, list:[{name, enabled, schedule, next, last_status, last_at}]}|null — 예약 작업 목록(uploadTasks 가 받아 둔다. every = 올리는 쪽이 알려 준 주기(시간))
+ *   probeError: {at, error}|null — 마지막 연결 시험(같이 쓰기 켜기)이 실패한 까닭
  *   fires · pushes : 최근 1시간의 깨우기·푸시 시각(시간당 상한용) · pushFail : 마지막으로 푸시가 한 통도 못 나간 일
  *
  * [연계]
@@ -28,6 +29,7 @@
  *                    · Node 내장 fetch(예약 작업 깨우기 POST)
  *  - 환경 변수     : CLAUDE_RELAY_FIRE_URL · CLAUDE_RELAY_TOKEN(전용 창구 — 있으면 이것을 쓴다) · NARIYA_ROUTINE_FIRE_URL · NARIYA_ROUTINE_TOKEN(channel 'autorun' 일 때)
  *                    · NARIYA_AUTOMATION_TOKEN(세션이 서버를 부를 때 쓰는 열쇠 — 32자 이상) · FLY_APP_NAME
+ *                    · TIDE_YEAR_AUTOMATION_TOKEN(예약 작업 목록 올리기 문만 이 열쇠도 받는다 — requireTasksKey)
  *  - 서버 API      : routes/claude_relay.js (관리자: /api/admin/claude-relay/* · 세션: /api/claude-relay/*)
  *  - 나를 부르는 곳 : routes/claude_relay.js · server.js(시작 때 start() — 1분 점검 시계)
  *  - 검사          : scripts/test_claude_relay.js (설계안 §3.3 표 1:1)
@@ -68,7 +70,7 @@ const STAGES = ['start', 'progress', 'done', 'failed'];
 function iso(ms) { return Number.isFinite(ms) ? new Date(ms + 9 * 3600000).toISOString().slice(0, 19) + '+09:00' : null; }
 const isPlain = (o) => !!o && typeof o === 'object' && !Array.isArray(o);
 /** 빈 상태. [연계] ← readState */
-function blank() { return { v: 1, seq: 0, channel: 'off', rooms: [], jobs: [], decisions: [], reports: [], tasks: null, tasksError: null, fires: [], pushes: [], reportPushes: [], pushFail: null }; }
+function blank() { return { v: 1, seq: 0, channel: 'off', rooms: [], jobs: [], decisions: [], reports: [], tasks: null, probeError: null, fires: [], pushes: [], reportPushes: [], pushFail: null }; }
 /** 글을 다듬는다 — 문자열이 아니면 '', 위험 문자 빼고 n 자까지. 예: txt(' a\u0000b ', 10) → 'ab' @param {*} v @param {number} n @returns {string} */
 const txt = (v, n) => (typeof v === 'string' ? cleanText(v, n).trim() : '');
 
@@ -119,9 +121,9 @@ function cleanDecisions(a) {
 }
 
 /**
- * 세션이 올린 예약 작업 목록을 검사한다(이름 없는 줄은 버린다).
+ * 올라온 예약 작업 목록을 검사한다(이름 없는 줄은 버린다. 배열이 아니면 null).
  * 예: cleanTasks([{name:'밤 판', enabled:true, last_status:'성공'}]) → [{name:'밤 판', enabled:true, schedule:'', next:'', last_status:'성공', last_at:''}]
- * @param {*} a @returns {object[]} [연계] ← done
+ * @param {*} a @returns {object[]} [연계] ← uploadTasks
  */
 function cleanTasks(a) {
     if (!Array.isArray(a)) return null;
@@ -135,7 +137,7 @@ function cleanTasks(a) {
  * 중계소 인스턴스를 만든다(시험은 시계·fetch·푸시·환경을 주입한다).
  * 예: const r = createRelay({file:'/tmp/s.json', env:{FLY_APP_NAME:'seagnal-server', …}}); await r.ask({text:'안녕'})
  * @param {object} [o] file·now·fetch·push·env·setTick(1분 시계)·clearTick
- * @returns {object} ask·retry·closeRoom·answer·refreshTasks·setChannel·claim·progress·done·report·note·sweep·view·roomView·start·requireAutomation
+ * @returns {object} ask·retry·closeRoom·answer·uploadTasks·setChannel·claim·progress·done·report·note·sweep·view·roomView·start·requireAutomation·requireTasksKey
  * [연계] ← forDefault(운영 싱글톤) · scripts/test_claude_relay.js
  */
 function createRelay({
@@ -247,10 +249,9 @@ function createRelay({
         release(job); finish(job, 'lost', why);
         const s = load(), room = roomOf(job.room);
         if (room) setNote(room, job.run_id, '⚠ ' + why + ' — [다시 보내기]를 눌러 주세요.');
-        else if (job.kind === 'tasks') s.tasksError = { at: now(), error: why };
         // 연결 시험(같이 쓰기 켜기) 일감이 응답 없이 끝났으면 창구를 켜지 않는다 — 안내 문단이 없는 예약 작업을 계속 깨우게 두지 않는다.
         const probeFailed = job.probe && s.channel === 'probing';
-        if (probeFailed) { s.channel = 'off'; s.tasksError = { at: now(), error: '연결 시험 실패 — 세션이 응답하지 않아 「같이 쓰기」를 켜지 않았습니다. 예약 작업 지침에 안내 문단이 들어갔는지 확인해 주세요.' }; }
+        if (probeFailed) { s.channel = 'off'; s.probeError = { at: now(), error: '연결 시험 실패 — 세션이 응답하지 않아 「같이 쓰기」를 켜지 않았습니다. 예약 작업 지침에 안내 문단이 들어갔는지 확인해 주세요.' }; }
         save();
         if (room) await notify('⚠ 클로드 작업 실패 — ' + room.title, why, { type: 'claude_relay_failed', room: room.id });
         else if (probeFailed) await notify('⚠ 클로드 연결 시험 실패', '세션이 응답하지 않아 「같이 쓰기」를 켜지 않았습니다. 예약 작업 지침에 안내 문단이 들어갔는지 확인해 주세요.', { type: 'claude_relay_failed' });
@@ -261,7 +262,7 @@ function createRelay({
      * 예: fire('ask', room) → {fired:true, run_id:'cr-…'} · 설정 전 → {fired:false, why:'no_config'}
      * @param {'ask'|'tasks'} kind @param {?object} room @param {{probe?:boolean}} [o] probe = 「같이 쓰기」 연결 시험 일감(창구가 아직 '시험 중'이어도 깨운다)
      * @returns {Promise<{fired:boolean, why?:string, run_id?:string}>}
-     * [연계] ← kick · refreshTasks · setChannel → fetch(깨우기 주소) · notify
+     * [연계] ← kick · setChannel → fetch(깨우기 주소) · notify
      */
     async function fire(kind, room, o) {
         const s = load(), probe = !!(o && o.probe);
@@ -306,7 +307,6 @@ function createRelay({
         console.error('[claude_relay] 세션 깨우기 실패:', error);
         release(job); finish(job, 'failed', error);
         if (room) setNote(room, job.run_id, '⚠ 세션에 전달하지 못했습니다(' + error + ') — [다시 보내기]를 눌러 주세요.');
-        else s.tasksError = { at: now(), error: '전달 실패: ' + error };
         save();
         if (room) await notify('⚠ 클로드 전달 실패 — ' + room.title, '세션을 깨우지 못했습니다(' + error + '). 앱에서 [다시 보내기]를 눌러 주세요.', { type: 'claude_relay_failed', room: room.id });
         return { fired: false, why: 'fire_failed', error };
@@ -352,7 +352,7 @@ function createRelay({
         }
         if (!room) {
             const open = s.rooms.filter((r) => !r.closed);
-            if (open.length >= LIMITS.rooms) return { ok: false, status: 409, error: `열린 대화방이 ${LIMITS.rooms}개입니다 — 안 쓰는 대화방을 닫아 주세요.` };
+            if (open.length >= LIMITS.rooms) return { ok: false, status: 409, error: `열린 대화방이 ${LIMITS.rooms}개입니다 — 안 쓰는 대화방을 보관해 주세요.` };
             room = { id: nextId('r'), title: txt(b.title, LIMITS.title) || text.replace(/\s+/g, ' ').slice(0, 30), createdAt: now(), updatedAt: now(), closed: false, branch: null, active: null, msgs: [] };
             s.rooms.push(room);
             // 닫은 방까지 합쳐 상한을 넘으면 가장 오래 전에 닫은 방부터 지운다(열린 방은 지우지 않는다).
@@ -406,12 +406,21 @@ function createRelay({
         return { ok: true, id: d.id, fire: f };
     }
 
-    /** [현황 새로 고침] — 예약 작업 목록만 읽어 올리는 짧은 세션을 띄운다(연결 시험을 겸한다). [연계] ← routes POST …/refresh-tasks → fire */
-    async function refreshTasks() {
-        const busy = load().jobs.find((j) => j.kind === 'tasks' && ACTIVE.includes(j.status));
-        if (busy) return { ok: true, fire: { fired: false, why: 'busy', run_id: busy.run_id } };
-        const f = await fire('tasks', null);
-        return { ok: true, fire: f };
+    /**
+     * 예약 작업 목록을 받아 둔다 — 화면 「예약 작업」 탭이 「몇 시 기준」과 함께 보인다(설계안 §4 ①).
+     * 깨워진 세션은 계정의 예약 작업 목록을 읽지 못한다(2026-12-15 운영에서 확인) — 그래서 목록을 읽을 수 있는 쪽(프로젝트의 예약 작업)이 주기마다 여기로 올린다.
+     * 빈 목록은 받지 않는다(「못 읽음」과 「0개」를 가를 수 없어, 있던 목록을 지우지 않는다 — 올리는 예약 작업 자신이 늘 1개는 있다).
+     * 예: uploadTasks({every_hours:3, tasks:[{name:'밤 판', enabled:true, schedule:'매일 21:59', last_status:'성공'}]}) → {ok:true, tasks:1, every_hours:3}
+     * @param {object} b {tasks:[{name, enabled, schedule, next, last_status, last_at}], every_hours?:1~48(올리는 주기 — 화면이 「오래됨」을 가르는 데 쓴다. 없으면 12)}
+     * @returns {object} tasks = 실제로 받아들인 줄 수 [연계] ← routes POST /api/claude-relay/tasks → view
+     */
+    function uploadTasks(b) {
+        const list = cleanTasks(isPlain(b) ? b.tasks : null);
+        if (!list) return { ok: false, status: 400, error: 'tasks 는 배열이어야 합니다.' };
+        if (!list.length) return { ok: false, status: 400, error: '이름 있는 줄이 하나도 없습니다 — 있던 목록을 지우지 않습니다.' };
+        const every = Number.isInteger(b.every_hours) && b.every_hours >= 1 && b.every_hours <= 48 ? b.every_hours : 12;
+        load().tasks = { at: now(), every, list }; save();
+        return { ok: true, tasks: list.length, every_hours: every };
     }
     /**
      * 전용 창구가 없을 때 법령 자동 반영 창구를 같이 쓸지 정한다. 켜기는 두 단계다(§3.3 #28) — 먼저 「시험 중」으로 두고 예약 작업 목록만 읽는
@@ -427,7 +436,7 @@ function createRelay({
         if (!(env.NARIYA_ROUTINE_FIRE_URL && env.NARIYA_ROUTINE_TOKEN)) return { ok: false, status: 409, error: '자동 반영 창구의 깨우기 주소가 서버에 없습니다.' };
         const busy = s.jobs.find((j) => j.probe && ACTIVE.includes(j.status));
         if (s.channel === 'probing' && busy) return { ok: true, channel: 'probing', fire: { fired: false, why: 'busy', run_id: busy.run_id } };
-        s.channel = 'probing'; save();
+        s.channel = 'probing'; s.probeError = null; save();
         const f = await fire('tasks', null, { probe: true });
         if (!f.fired) { s.channel = 'off'; save(); return { ok: false, status: 409, error: '연결 시험 세션을 깨우지 못했습니다(' + (f.error || f.why) + ').', fire: f }; }
         return { ok: true, channel: 'probing', fire: f };
@@ -551,9 +560,9 @@ function createRelay({
     }
 
     /**
-     * 세션의 끝 보고(§3.3 #9·#10·#14·#21·#22·#24~#27) — 답·조치·「정하실 것」·처리한 결정·예약 작업 목록을 받아 대화방에 붙이고 푸시한다.
+     * 세션의 끝 보고(§3.3 #9·#10·#14·#21·#22·#24~#27) — 답·조치·「정하실 것」·처리한 결정을 받아 대화방에 붙이고 푸시한다.
      * 예: done({run_id:'cr-…', outcome:'answer', text:'확인했습니다…', pr_url:'https://github.com/cantatapream/SEAGNAL/pull/9'}) → {ok:true, accepted:{…}}
-     * @param {object} b {run_id, outcome:'answer'|'failed', text, pr_url?, branch?, decisions?, handled_decision_ids?, tasks?}
+     * @param {object} b {run_id, outcome:'answer'|'failed', text, pr_url?, branch?, decisions?, handled_decision_ids?}
      * @returns {Promise<object>} accepted = 서버가 실제로 받아들인 값(꼴이 틀려 버린 값은 null — 세션이 보고 고쳐 다시 보낼 수는 없지만 무엇이 빠졌는지 안다)
      * [연계] ← routes POST /api/claude-relay/done → notify · kick
      */
@@ -569,16 +578,11 @@ function createRelay({
         const room = roomOf(job.room), failed = b.outcome === 'failed', wasLost = job.status === 'lost';
         const text = txt(b.text, LIMITS.text) || (failed ? '세션이 까닭을 남기지 않고 실패했습니다.' : '(세션이 답 글 없이 끝냈습니다.)');
         const pr_url = typeof b.pr_url === 'string' && PR_URL_RE.test(b.pr_url.trim().replace(/\/+$/, '')) ? b.pr_url.trim().replace(/\/+$/, '') : null;
-        // 예약 작업 목록 — 대화 일감이 빈 목록을 올리면 무시한다(「못 읽음」과 「0개」를 가를 수 없어, 있던 목록을 지우지 않는다).
-        const tasks = cleanTasks(b.tasks);
-        const useTasks = !!tasks && (job.kind === 'tasks' || tasks.length > 0);
-        if (useTasks) { s.tasks = { at: now(), list: tasks }; s.tasksError = null; }
-        else if (job.kind === 'tasks') s.tasksError = { at: now(), error: failed ? text.slice(0, 200) : '세션이 예약 작업 목록을 올리지 않았습니다.' };
         if (!room) {
             finish(job, failed ? 'failed' : 'done', failed ? text.slice(0, 200) : null); save();
             // 대화방이 지워진 뒤 도착한 답(#27) — 답과 PR 주소가 흔적 없이 사라지지 않게 보고함에 남기고 알린다.
             if (job.kind === 'ask') await report({ task: '지워진 대화방의 답', stage: failed ? 'failed' : 'done', text, pr_url: pr_url || undefined, run_id: job.run_id });
-            return { ok: true, accepted: { pr_url: job.kind === 'ask' ? pr_url : null, tasks: useTasks ? tasks.length : null } };
+            return { ok: true, accepted: { pr_url: job.kind === 'ask' ? pr_url : null } };
         }
 
         // 가지 이름 — 「응답 없음」으로 친 뒤 늦게 온 보고는 이미 정해진 가지를 바꾸지 못한다(다시 보낸 새 세션의 가지를 덮지 않게 — 독립 검토 중간 4-나).
@@ -623,7 +627,7 @@ function createRelay({
             setNote(room, 'wait', '뒤에 보내신 글·답은 아직 세션에 전달하지 못했습니다 — 서버가 1분마다 다시 시도합니다.'); save();
         }
         await pushing;
-        return { ok: true, decisions: added, next, accepted: { pr_url, branch: branch && room.branch === branch ? branch : null, handled, not_handled: notHandled, decisions_dropped: dropped, tasks: useTasks ? tasks.length : null } };
+        return { ok: true, decisions: added, next, accepted: { pr_url, branch: branch && room.branch === branch ? branch : null, handled, not_handled: notHandled, decisions_dropped: dropped } };
     }
 
     /**
@@ -699,7 +703,6 @@ function createRelay({
      */
     function view() {
         const s = load(), ch = channel();
-        const tj = s.jobs.filter((j) => j.kind === 'tasks').pop();
         // 가장 최근 일감이 「깨우기 실패」나 「세션이 시작 안 됨·응답 없음」으로 끝났으면 연결 줄이 초록으로만 보이지 않게 알린다.
         const lj = s.jobs[s.jobs.length - 1];
         const lastProblem = lj && (lj.status === 'lost' || (lj.status === 'failed' && !lj.claimedAt)) ? { at: iso(lj.doneAt || lj.at), error: lj.error || '' } : null;
@@ -719,9 +722,9 @@ function createRelay({
             }),
             decisions: s.decisions.filter((d) => !d.handledAt).sort((a, b) => (!!a.answer - !!b.answer) || (b.at - a.at)).map(decisionView).sort((a, b) => ((b.unhandled || !b.answer) - (a.unhandled || !a.answer))),
             reports: s.reports.slice(-50).reverse().map((r) => Object.assign({}, r, { at: iso(r.at) })),
-            tasks: s.tasks ? { at: iso(s.tasks.at), list: s.tasks.list } : null,
-            tasks_job: jobView(tj && ACTIVE.includes(tj.status) ? tj : null),
-            tasks_error: s.tasksError ? { at: iso(s.tasksError.at), error: s.tasksError.error } : null,
+            // stale = 올리는 주기의 두 배가 지나도록 새 목록이 없다 — 올리는 예약 작업이 멈췄을 수 있다(화면이 「오래됨」으로 알린다. 조용히 옛 목록만 보이면 안 된다).
+            tasks: s.tasks ? { at: iso(s.tasks.at), every_hours: s.tasks.every || 12, stale: now() - s.tasks.at > 2 * (s.tasks.every || 12) * 3600000, list: s.tasks.list } : null,
+            probe_error: s.probeError ? { at: iso(s.probeError.at), error: s.probeError.error } : null,
             push_fail: s.pushFail ? { at: iso(s.pushFail.at), title: s.pushFail.title, error: s.pushFail.error } : null,
             errors: { read: readError && { at: iso(readError.at), error: readError.error }, save: saveError && { at: iso(saveError.at), error: saveError.error } },
         };
@@ -744,7 +747,18 @@ function createRelay({
         return res.status(401).json({ ok: false, error: '자동화 열쇠가 필요합니다.', code: 'AUTOMATION_AUTH_REQUIRED' });
     }
 
-    return { ask, retry, closeRoom, answer, refreshTasks, setChannel, claim, progress, done, report, note, sweep, start, view, roomView, requireAutomation, _state: () => load() };
+    /**
+     * 예약 작업 목록 올리기 전용 문 — X-Automation-Token 이 NARIYA_AUTOMATION_TOKEN 이나 TIDE_YEAR_AUTOMATION_TOKEN(둘 다 32자 이상)과 같으면 통과.
+     * 까닭: 목록을 읽을 수 있는 쪽(프로젝트 작업 공간)에는 조석 열쇠만 들어 있다. 이 문으로는 목록 덮어쓰기 하나만 된다(글·답·보고는 못 만든다 — 설계안 §8).
+     * [연계] ← routes POST /api/claude-relay/tasks
+     */
+    function requireTasksKey(req, res, next) {
+        const k = req.get('X-Automation-Token') || '';
+        if (sameKey(k, env.NARIYA_AUTOMATION_TOKEN || '') || sameKey(k, env.TIDE_YEAR_AUTOMATION_TOKEN || '')) return next();
+        return res.status(401).json({ ok: false, error: '자동화 열쇠가 필요합니다.', code: 'AUTOMATION_AUTH_REQUIRED' });
+    }
+
+    return { ask, retry, closeRoom, answer, uploadTasks, setChannel, claim, progress, done, report, note, sweep, start, view, roomView, requireAutomation, requireTasksKey, _state: () => load() };
 }
 
 let def = null;

@@ -9,14 +9,15 @@
  *   관리자 열쇠(X-Admin-Token): GET  /api/admin/claude-relay/state · GET /api/admin/claude-relay/rooms/:id
  *                               POST /api/admin/claude-relay/ask {room?, title?, text} · POST /api/admin/claude-relay/rooms/:id/retry
  *                               POST /api/admin/claude-relay/rooms/:id/close {closed} · POST /api/admin/claude-relay/decisions/:id/answer {choice?, text?}
- *                               POST /api/admin/claude-relay/refresh-tasks · POST /api/admin/claude-relay/channel {use:'autorun'|'off'}
+ *                               POST /api/admin/claude-relay/channel {use:'autorun'|'off'}
  *   자동화 열쇠(X-Automation-Token = NARIYA_AUTOMATION_TOKEN): POST /api/claude-relay/claim {run_id} · POST /api/claude-relay/progress {run_id, text}
  *                               POST /api/claude-relay/done {…} · POST /api/claude-relay/report {task, stage, text, …}
+ *   자동화 열쇠 둘 중 하나(위 열쇠 또는 TIDE_YEAR_AUTOMATION_TOKEN): POST /api/claude-relay/tasks {tasks:[…], every_hours?} — 예약 작업 목록 올리기 하나만
  *   ⚠지시(글)는 관리자 열쇠로만 만들 수 있다 — 자동화 열쇠는 읽기와 보고만 한다(설계안 §8).
  * [연계]
  *  - 사용하는 파일 : services/claude_relay.js(forDefault) · services/admin_auth.js requireAdminToken
  *                    · services/nariya_pr_merge.js · station_briefing_autofix.js · tide_year_job.js(기존 방의 볼 일 건수만 읽는다 — others)
- *  - 나를 쓰는 곳  : server.js app.use · client/js/admin/admin_claude_relay.js(관리자 화면) · 예약 세션(services/claude_relay.session.md 지침)
+ *  - 나를 쓰는 곳  : server.js app.use · client/js/admin/admin_claude_relay.js(관리자 화면) · 예약 세션(services/claude_relay.session.md 지침) · 예약 작업 목록을 올리는 예약 작업(설계안 §4 ①)
  *  - 검사          : scripts/test_claude_relay.js
  * [로드 순서] server.js 의 다른 라우트와 같은 자리.
  * ============================================================================
@@ -30,6 +31,7 @@ const router = express.Router();
 const json = express.json({ limit: '256kb' });
 const R = () => Relay.forDefault();
 const auto = (req, res, next) => R().requireAutomation(req, res, next);
+const tasksKey = (req, res, next) => R().requireTasksKey(req, res, next);
 
 /** 서비스 결과를 응답으로 옮긴다 — {ok:false, status} 면 그 상태 코드로. 예: send(res, {ok:false, status:404, error:'없는 대화방'}) → 404 */
 function send(res, r) { res.status(r && r.ok ? 200 : (r && r.status) || 400).json(r); }
@@ -65,7 +67,6 @@ router.post('/api/admin/claude-relay/ask', requireAdminToken, json, wrap('ask', 
 router.post('/api/admin/claude-relay/rooms/:id/retry', requireAdminToken, wrap('retry', (req) => R().retry(req.params.id)));
 router.post('/api/admin/claude-relay/rooms/:id/close', requireAdminToken, json, wrap('close', (req) => R().closeRoom(req.params.id, (req.body || {}).closed)));
 router.post('/api/admin/claude-relay/decisions/:id/answer', requireAdminToken, json, wrap('answer', (req) => R().answer(req.params.id, req.body || {})));
-router.post('/api/admin/claude-relay/refresh-tasks', requireAdminToken, wrap('refresh-tasks', () => R().refreshTasks()));
 router.post('/api/admin/claude-relay/channel', requireAdminToken, json, wrap('channel', (req) => R().setChannel((req.body || {}).use)));
 
 // ── 클라우드 세션 ───────────────────────────────────────────────────────────
@@ -73,5 +74,7 @@ router.post('/api/claude-relay/claim', auto, json, wrap('claim', (req) => R().cl
 router.post('/api/claude-relay/progress', auto, json, wrap('progress', (req) => R().progress(req.body)));
 router.post('/api/claude-relay/done', auto, json, wrap('done', (req) => R().done(req.body)));
 router.post('/api/claude-relay/report', auto, json, wrap('report', (req) => R().report(req.body)));
+// 예약 작업 목록 — 목록을 읽을 수 있는 쪽(프로젝트의 예약 작업)이 주기마다 올린다. 이 문만 조석 열쇠도 받는다(services requireTasksKey).
+router.post('/api/claude-relay/tasks', tasksKey, json, wrap('tasks', (req) => R().uploadTasks(req.body)));
 
 module.exports = router;
