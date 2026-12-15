@@ -512,7 +512,10 @@ export class Core {
             if (body.keep && all.some((x) => x.endpoint === body.endpoint)) return json({ ok: true, kept: true });
             const subs = all.filter((x) => x.endpoint !== body.endpoint);
             const by = who(req.headers.get('User-Agent'), body.diag && typeof body.diag === 'object' ? body.diag : {});
-            subs.push({ endpoint: body.endpoint, at: this.now(), by });
+            // 새 등록은 「지금까지의 알림은 이미 본 것」으로 시작한다(seen). 없으면: 새로 등록한 휴대폰이 첫 신호에 줄에 남아 있던 묵은 알림 5건과 「N건이 더 있습니다」를 한꺼번에 띄운다
+            // (2026-12-15 23:54 사용자 화면 — 「알림 연결 완료」 하나를 기다렸는데 「서버가 다시 시작됨」 등 지난 알림과 「22건이 더」가 같이 떴다). 지난 알림은 브리핑 탭에 그대로 있다.
+            const seen = (((await this.st.get('notices')) || []).pop() || { id: 0 }).id;
+            subs.push({ endpoint: body.endpoint, at: this.now(), by, seen });
             await this.st.put('subs', subs.slice(-5));   // 관리자 한 사람용 — 휴대폰 5대까지만 기억한다
             return this.exclusive(async () => {
                 const s = await this.load();

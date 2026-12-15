@@ -102,13 +102,17 @@ test('매니페스트와 리소스가 가리키는 이름(@string · @color · @
     assert.deepEqual([...used].filter((u) => !have.has(u)), []);
 });
 
-test('앱 아이콘이 감시 화면의 아이콘과 같은 파일이고, 알림용 작은 그림은 PNG 다', () => {
+test('앱 아이콘이 감시 화면의 아이콘과 같은 파일이고, 알림용 작은 그림은 PNG 이며 웹 알림의 상태표시줄 그림과 같다', () => {
     assert.ok(fs.readFileSync(path.join(RES, 'mipmap-xxxhdpi', 'ic_maskable.png')).equals(fs.readFileSync(path.join(ROOT, 'watchdog', 'public', 'icon-512.png'))), 'watchdog/public/icon-512.png 을 바꿨으면 ic_maskable.png 에도 복사한다');
     const small = pick(manifest, /trusted\.SMALL_ICON"\s+android:resource="@drawable\/([A-Za-z0-9_]+)"/);
     assert.ok(small, '알림용 작은 그림 지정이 없다');
     const png = fs.readdirSync(RES).filter((d) => d.startsWith('drawable')).flatMap((d) => fs.readdirSync(path.join(RES, d)).map((f) => path.join(RES, d, f))).filter((f) => path.basename(f) === small + '.png');
     assert.equal(png.length, 1, '브라우저가 비트맵으로 읽어 가므로 벡터(xml)가 아니라 PNG 여야 한다');
     assert.equal(fs.readFileSync(png[0]).subarray(1, 4).toString('latin1'), 'PNG');
+    // 웹 알림이 실어 보내는 상태표시줄 그림(sw.js 의 badge)도 같은 그림이어야 한다 — 바탕이 꽉 찬 앱 아이콘을 주면 상태표시줄에 하얀 네모로 뜬다(2026-12-15 23:54 사용자 화면)
+    const sw = read('watchdog', 'public', 'sw.js'), badge = pick(sw, /const BADGE = '\/([^']+)'/);
+    assert.ok(badge && !/badge: '\/icon-/.test(sw) && (sw.match(/badge: BADGE/g) || []).length === 2, '알림 두 곳 모두 BADGE 를 써야 한다');
+    assert.ok(fs.readFileSync(path.join(ROOT, 'watchdog', 'public', badge)).equals(fs.readFileSync(png[0])), 'ic_notification.png 을 바꿨으면 watchdog/public 의 badge 그림에도 복사한다');
 });
 
 test('만드는 작업이 이 프로젝트를 빌드하고, 금고 값 없이 돌고, 안내서의 받는 주소와 같은 곳에 올린다', () => {

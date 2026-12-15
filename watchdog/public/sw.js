@@ -7,7 +7,7 @@
  *         알림을 띄우지 못하면(권한이 없다 등) 그 까닭을 감시자에 알려 기록에 남게 한다.
  * ----------------------------------------------------------------------------
  * [연계]
- *  - 사용하는 파일 : 없음
+ *  - 사용하는 파일 : /icon-192.png(알림의 큰 그림) · /badge-96.png(상태표시줄의 작은 그림 — 투명 바탕에 선만)
  *  - 서버 API      : 감시자(watchdog/src/worker.mjs) POST /api/notice · POST /api/act — 이 휴대폰의 구독 주소가 열쇠
  *  - 마크업        : 없음
  *  - 나를 쓰는 곳  : public/index.html 이 등록한다(navigator.serviceWorker.register)
@@ -16,6 +16,11 @@
  */
 /** 이 휴대폰의 구독 주소를 읽는다. @returns {Promise<string>} 없으면 '' [연계] ← push · notificationclick */
 async function endpoint() { const s = await self.registration.pushManager.getSubscription(); return s ? s.endpoint : ''; }
+
+// 상태표시줄에 뜨는 작은 그림. 안드로이드는 이 그림의 「모양」(투명하지 않은 부분)만 흰색으로 칠해 쓴다 —
+// 그래서 바탕이 꽉 찬 앱 아이콘(icon-192.png)을 주면 하얀 네모가 된다(2026-12-15 23:54 사용자 화면). 투명 바탕에 선만 있는 그림이어야 한다.
+// 관리자 앱(APK)의 res/drawable-xxxhdpi/ic_notification.png 과 같은 그림이다(검사 test_watchdog_twa 가 같은지 본다).
+const BADGE = '/badge-96.png';
 
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));
@@ -33,7 +38,7 @@ self.addEventListener('push', (e) => e.waitUntil((async () => {
     for (const n of items) {
         try {
             await self.registration.showNotification(n.title, {
-                body: n.body, tag: 'watchdog-' + n.id, requireInteraction: !!n.ask, icon: '/icon-192.png', badge: '/icon-192.png', data: { open: n.open || '' },
+                body: n.body, tag: 'watchdog-' + n.id, requireInteraction: !!n.ask, icon: '/icon-192.png', badge: BADGE, data: { open: n.open || '' },
                 actions: n.ask ? [{ action: 'approve', title: '전용 CPU로 올리기' }, { action: 'ignore', title: '그냥 두기' }] : [],
             });
         } catch (err) { bad = bad || String((err && err.message) || err); }   // 한 건이 안 떠도 나머지는 띄워 본다
@@ -50,7 +55,7 @@ self.addEventListener('notificationclick', (e) => {
                 const r = await fetch('/api/act', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ e: await endpoint(), cmd: e.action }) });
                 if (r.ok) text = (await r.json()).text || text;
             } catch (_) { /* 위 문장을 그대로 보여 준다 */ }
-            return self.registration.showNotification(e.action === 'approve' ? '올리기 요청 결과' : '그냥 두기', { body: text, tag: 'watchdog-result', icon: '/icon-192.png' });
+            return self.registration.showNotification(e.action === 'approve' ? '올리기 요청 결과' : '그냥 두기', { body: text, tag: 'watchdog-result', icon: '/icon-192.png', badge: BADGE });
         }
         // 눌렀을 때 열 주소가 딸려 왔으면(문의 대화방 등) 그곳을, 아니면 감시 화면을 연다
         const target = (e.notification.data && e.notification.data.open) || '';
