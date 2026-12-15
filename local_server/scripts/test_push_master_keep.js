@@ -38,6 +38,7 @@ function phone() {
     return {
         store, master,
         launch(granted) { if (granted) ctx.autoEnableMasterOnGrant(); },          // initPushNotifications 의 그 자리
+        allow() { ctx.autoEnableMasterOnGrant(true); },                             // 튜토리얼의 [허용] — SeagnalPushPerm.request 의 그 자리
         save(nowOn) {                                                              // saveNotificationUI 와 같은 순서
             ctx.markPushMasterUserOff(!!master(), nowOn);
             store[KEY] = JSON.stringify(Object.assign(store[KEY] ? JSON.parse(store[KEY]) : {}, { master: nowOn }));
@@ -73,7 +74,17 @@ ok('⑦ 앱을 지웠다 다시 설치(저장소 비워짐) → 새 설치처럼
 p = phone(); p.store[KEY] = JSON.stringify({ master: true, typhoon: true, night: false }); p.launch(true);
 ok('⑧ 자동 켬이 다른 설정을 지우지 않는다', JSON.parse(p.store[KEY]).typhoon === true && JSON.parse(p.store[KEY]).night === false);
 
+// [튜토리얼에서 다시 허용 2026-12-15] 설정에서 끈 사람이 튜토리얼에서 [허용]을 누르면 켜진다(가장 나중의 선택이 이긴다)
+p = phone(); p.launch(true); p.save(false); p.allow();
+ok('⑨ 앱에서 끔 → 튜토리얼에서 [허용] → 켜지고 표시 지워짐 (고친 문제)', p.master() === true && !(FLAG in p.store), p.store);
+p.launch(true); p.launch(true);
+ok('⑨-2 그 뒤 앱을 다시 켜도 켜진 채', p.master() === true);
+p.save(false); p.launch(true);
+ok('⑨-3 그 뒤 설정에서 다시 끄면 → 앱을 다시 켜도 그대로 끔(② 는 그대로)', p.master() === false && p.store[FLAG] === '1', p.store);
+
 console.log('\n[연결] 실제 코드가 두 함수를 그 자리에서 부른다');
+ok('튜토리얼의 [허용](SeagnalPushPerm.request): 허용이면 autoEnableMasterOnGrant(true) 뒤에 켠 값을 서버로 보낸다', /request: async \(\) => \{[\s\S]*?if \(st\.receive === 'granted'\) \{\s*await PushNotifications\.register\(\);\s*autoEnableMasterOnGrant\(true\);[\s\S]*?window\.subscribeUser\(\);/.test(capSrc));
+ok('앱 실행 쪽은 표시를 지우지 않는다 — autoEnableMasterOnGrant(true) 는 한 곳뿐', (capSrc.match(/autoEnableMasterOnGrant\(true\);/g) || []).length === 1);
 ok('앱 실행: 권한 허용 확인 뒤 autoEnableMasterOnGrant() 호출', /if \(permStatus\.receive === 'granted'\) \{\s*await PushNotifications\.register\(\);\s*(\/\/[^\n]*\n\s*)*autoEnableMasterOnGrant\(\);/.test(capSrc));
 ok('앱 실행 코드에 표시 확인 없는 master=true 덮어쓰기가 따로 남아 있지 않다', (capSrc.match(/\.master = true/g) || []).length === 1);
 ok('설정 저장: NotificationSettings.set 보다 먼저 markPushMasterUserOff 호출', /markPushMasterUserOff\(wasOn, master\.checked\);\s*NotificationSettings\.set\(\{/.test(setSrc));

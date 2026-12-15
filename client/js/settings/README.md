@@ -25,6 +25,7 @@ index.html 의 script 태그 순서를 따름 — 변경 금지 (번들러 없�
 | 설정 [저장] — 켬 | 표시를 지움 | 같은 함수 |
 | 설정 [저장] — 원래 꺼져 있던 채 | 그대로(표시 안 남김 — 한 번도 켠 적 없는 사람이 나중에 폰 권한을 허용하면 자동으로 켜져야 한다) | 같은 함수 |
 | 앱 실행 — 폰 권한 허용 | 표시가 없으면 자동으로 켬, **있으면 건드리지 않음** | `capacitor-plugins.js autoEnableMasterOnGrant` |
+| 튜토리얼에서 [허용] (2026-12-15) | 표시를 **지우고 켬** — 사용자가 방금 직접 받겠다고 고른 것이라 가장 나중의 선택이 이긴다 | `capacitor-plugins.js SeagnalPushPerm.request` → `autoEnableMasterOnGrant(true)` |
 
 - 저장 전 값은 **저장소에서** 읽는다(메모리 값은 `capacitor-plugins.js` 가 저장소를 직접 바꾼 뒤 낡을 수 있다). 같은 이유로 `NotificationSettings.set()` 도 저장소를 먼저 다시 읽는다 — AI 챗봇 답변알림 [허용](`ai_chat.js`)이 낡은 `master=false` 를 서버로 보내던 것이 함께 풀린다(독립 검토 2026-11-18).
 - 직접 끈 사람이 폰 권한을 껐다가 나중에 허용해도 자동으로 켜지지 않는다(직접 끈 것이 우선) — 권한 안내 팝업에 「허용한 뒤 스위치를 다시 켜고 [저장]」을 적어 뒀다.
