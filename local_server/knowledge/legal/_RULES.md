@@ -268,7 +268,7 @@ bash scripts/refactor/verify_all.sh      # 게이트 + 스위트 전부
 | — | 서버 스모크 (대표 엔드포인트) | (`verify_all.sh` 안에서 바로) |
 | `V6` | API 자식 오염 가드 | (`verify_all.sh` 안에서 바로) |
 
-### ⓑ 테스트 스위트 251 개 — 같은 게이트가 이어서 돈다
+### ⓑ 테스트 스위트 252 개 — 같은 게이트가 이어서 돈다
 
 | 검사 이름 | 무엇을 못박나 |
 |---|---|
@@ -499,6 +499,7 @@ bash scripts/refactor/verify_all.sh      # 게이트 + 스위트 전부
 | `test_web_subscribe_gate` | 「웹 구독 받기」 서버 스위치(기본 꺼짐)와 POST /api/subscribe 의 웹 구독 문지기를 고정한다. |
 | `test_web_push_general` | 아이폰·아이패드 홈 화면 앱의 일반 웹 푸시 구독(client/js/push/web_push_general.js)을 가짜 브라우저로 본다. |
 | `test_ios_ui` | 아이폰·아이패드 전용 화면 보정(client/js/shared/ui/ios_ui.js · client/css/ios_ui.css) 시험 |
+| `test_sheet_pull_close` | 바텀시트 본문을 아래로 당겨 닫기(client/js/shared/ui/sheet_pull_close.js) 시험 |
 | `test_push_open` | 푸시 알림을 눌렀을 때 「다시 불러오기 없이 그 화면을 바로 연다」(client/js/push/push_open.js)와 |
 | `test_admin_push_screen` | 관리자 알림을 눌렀을 때 「그 알림이 말하는 관리자 센터 화면」이 열리도록 서버가 주소에 싣는 화면 열쇠(&admin=…)를 시험한다. |
 | `test_web_push_personal` | 한 사람에게만 가는 알림(관리자와 대화 답변 · AI 답변 완료)이 아이폰·아이패드 홈 화면 앱 구독 줄에도 가는지 본다. |
