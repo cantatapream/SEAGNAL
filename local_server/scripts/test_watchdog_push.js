@@ -378,6 +378,14 @@ const realForward = WP.forward;
     });
 
     // ───────────────────────── 조용한 실패가 보인다 ─────────────────────────
+    await test('[S7b] 감시자가 서버 알림을 받으면 감시 화면 자료(/api/state 의 got)에 바로 보인다 — 10분 받아 오기를 기다리지 않는다 · 받은 휴대폰이 없었으면 그렇게 적힌다', async () => {
+        const w = world(); assert.equal((await w.api('/api/state')).got, '감시자가 받은 서버 알림이 아직 없습니다');
+        await quiet(() => w.pusher.forward('💬 관리자와 대화', '문의'));                                       // 등록한 휴대폰이 없다
+        assert.equal((await w.api('/api/state')).got, '감시자가 마지막으로 받은 서버 알림 12/15 13:00 「💬 관리자와 대화」 — ⚠받은 휴대폰이 없습니다(설정에서 [이 휴대폰에서 알림 켜기])');
+        await w.subscribe(); w.now += MIN; await w.pusher.forward('💬 관리자와 대화', '문의 2');
+        assert.equal((await w.api('/api/state')).got, '감시자가 마지막으로 받은 서버 알림 12/15 13:01 「💬 관리자와 대화」 — 휴대폰에 신호를 보냄');
+    });
+
     await test('[S8] ★넘기기가 실패하면 감시 화면 자료(/api/state 의 relay)에 보인다 — 서버가 10분마다 알려 준다 · 그 뒤에 성공할 때까지 「실패」로 남는다(서버가 다시 떠서 세던 값이 0 이 돼도)', async () => {
         const w = world(); await w.subscribe(); assert.equal((await w.api('/api/state')).relay, null);       // 아직 받아 온 적 없음
         await w.pusher.forward('1', ''); w.now += MIN; await w.pusher.forward('2', '');

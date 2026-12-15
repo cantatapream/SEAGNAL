@@ -119,6 +119,19 @@ export function relayView(srv) {
 }
 
 /**
+ * 감시 항목 화면에 보일 「감시자가 서버 알림을 마지막으로 받은 때」 한 줄. 감시자가 직접 아는 값이라 10분을 기다리지 않고 바로 바뀐다
+ * (relayView 는 서버가 10분마다 알려 준 값이라, 문의를 보내 보고 바로 확인할 수가 없었다 — 2026-12-15 사용자 「실시간으로 들어오지는 않는거야?」).
+ * 예: gotView([{ srv: 1, at: T, title: '💬 관리자와 대화' }]) → '감시자가 마지막으로 받은 서버 알림 12/15 22:46 「💬 관리자와 대화」 — 휴대폰에 신호를 보냄'
+ * @param {object[]} notices 저장 칸 'notices'(서버가 부탁한 알림은 srv:1, 받은 휴대폰이 없었으면 miss:true) @returns {string}
+ * [연계] ← core.mjs handle(/api/state 의 got) · 줄을 쌓는 곳은 core.mjs notify
+ */
+export function gotView(notices) {
+    const n = (notices || []).filter((x) => x.srv).pop();
+    if (!n) return '감시자가 받은 서버 알림이 아직 없습니다';
+    return `감시자가 마지막으로 받은 서버 알림 ${kst(n.at).hm} 「${n.title}」 — ${n.miss ? '⚠받은 휴대폰이 없습니다(설정에서 [이 휴대폰에서 알림 켜기])' : '휴대폰에 신호를 보냄'}`;
+}
+
+/**
  * 감시 항목 화면에 보일 「받아 오기」 상태 한 줄. 까닭이 적혀 있지 않아도 25분 넘게 새로 받지 못했으면 「받지 못함」이다(조용히 멈춘 것이 「받는 중」으로 보이지 않게).
  * 예: '10분마다 · 마지막으로 받은 때 12/15 20:10' · 못 받았으면 '⚠받지 못함 — 서버 응답 404 · 마지막으로 받은 때 없음'
  * @param {object} srv @param {number} now ms @returns {{ok:boolean,text:string}} [연계] ← core.mjs handle(/api/state)
