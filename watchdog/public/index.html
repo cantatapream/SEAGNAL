@@ -1,0 +1,163 @@
+<!doctype html>
+<!--
+  파일명: watchdog/public/index.html
+  역할  : 관리자 앱의 「서버 감시」 화면. 지금 서버 상태 · 최근 24시간 응답 시간 · 이번 달 추가 요금 · 기록을 보여 주고,
+          [전용 CPU로 올리기] [그냥 두기] [원래대로 내리기] [Fly 연결 시험] [알림 켜기] 버튼을 둔다.
+          이 화면은 감시자(Cloudflare)가 직접 내주므로 우리 앱 서버가 멈춰 있어도 열린다.
+  [연계]
+   - 서버 API : 감시자(watchdog/src/worker.mjs) GET /api/state · POST /api/cmd · POST /api/subscribe — 머리말 X-Key 에 비밀번호
+   - 사용하는 파일 : /sw.js(알림 받기) · /manifest.webmanifest(홈 화면 설치)
+   - 나를 쓰는 곳 : 관리자 휴대폰 브라우저 · 관리자 앱(APK)
+  [로드 순서] 혼자 도는 한 장짜리 화면 — 앱(index2.html)과 무관.
+-->
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b1620">
+<title>SEA:GNAL 관리자 — 서버 감시</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icon-192.png">
+<style>
+  :root { --bg:#0b1620; --card:#14232f; --line:#24384a; --text:#e8eef3; --sub:#9fb2c1; --ok:#3fd0a4; --warn:#f2b84b; --bad:#ff6b6b; --btn:#1f6feb; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:16px/1.5 system-ui,-apple-system,"Noto Sans KR",sans-serif; padding:calc(12px + env(safe-area-inset-top)) 12px calc(24px + env(safe-area-inset-bottom)); }
+  h1 { font-size:18px; margin:4px 4px 12px; }
+  h2 { font-size:14px; color:var(--sub); margin:0 0 8px; font-weight:600; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:14px; margin-bottom:12px; }
+  #headline { font-size:18px; font-weight:700; }
+  #headline.normal { color:var(--ok); } #headline.alerted, #headline.ignored { color:var(--bad); } #headline.up { color:var(--warn); }
+  .sub { color:var(--sub); font-size:13px; margin-top:4px; }
+  .row { display:flex; flex-wrap:wrap; gap:8px; margin-top:12px; }
+  button { flex:1 1 46%; min-height:48px; border:0; border-radius:10px; background:#2a4257; color:var(--text); font-size:15px; font-weight:600; }
+  button.main { background:var(--btn); } button.danger { background:#b4482f; }
+  button:disabled { opacity:.45; }
+  input { width:100%; min-height:48px; border-radius:10px; border:1px solid var(--line); background:#0f1c27; color:var(--text); font-size:16px; padding:0 12px; }
+  #msg { min-height:22px; color:var(--warn); font-size:14px; margin:8px 2px; white-space:pre-wrap; }
+  table { width:100%; border-collapse:collapse; font-size:13px; }
+  td, th { padding:4px 2px; text-align:right; border-bottom:1px solid var(--line); } td:first-child, th:first-child { text-align:left; }
+  th { color:var(--sub); font-weight:600; }
+  .slow { color:var(--warn); } .down { color:var(--bad); }
+  #log div { font-size:13px; padding:6px 0; border-bottom:1px solid var(--line); }
+  [hidden] { display:none !important; }
+</style>
+</head>
+<body>
+<h1>서버 감시</h1>
+
+<div class="card" id="login" hidden>
+  <h2>비밀번호</h2>
+  <input id="pw" type="password" autocomplete="current-password" placeholder="감시자 비밀번호">
+  <div class="row"><button class="main" id="enter">들어가기</button></div>
+</div>
+
+<div id="app" hidden>
+  <div class="card">
+    <div id="headline">불러오는 중…</div>
+    <div class="sub" id="checked"></div>
+    <div class="sub" id="current"></div>
+    <div class="row">
+      <button class="main" id="approve">전용 CPU로 올리기</button>
+      <button id="ignore">그냥 두기</button>
+      <button class="danger" id="down">원래대로 내리기</button>
+      <button id="test">Fly 연결 시험</button>
+    </div>
+    <div id="msg"></div>
+  </div>
+
+  <div class="card">
+    <h2>알림</h2>
+    <div class="sub" id="devices"></div>
+    <div class="row"><button id="notify">이 휴대폰에서 알림 켜기</button></div>
+  </div>
+
+  <div class="card"><h2>추가 요금</h2><div id="month"></div></div>
+  <div class="card"><h2>지금 기준</h2><div class="sub" id="rules"></div></div>
+  <div class="card">
+    <h2>최근 24시간 응답 시간 (첫 화면)</h2>
+    <table><thead><tr><th>시간</th><th>평균</th><th>최대</th><th>느림</th><th>장애</th></tr></thead><tbody id="hours"></tbody></table>
+  </div>
+  <div class="card"><h2>기록</h2><div id="log"></div></div>
+  <div class="row"><button id="logout">비밀번호 지우기</button></div>
+</div>
+
+<script>
+/** 화면 요소를 id 로 찾는다. 예: $('msg') @param {string} id @returns {HTMLElement} [연계] ← 이 파일 전체 */
+const $ = (id) => document.getElementById(id);
+const KEY = 'watchdog_key';
+let state = null;
+
+/**
+ * 감시자에게 요청을 보낸다(비밀번호를 머리말에 싣는다). 비밀번호가 틀리면 입력 칸으로 돌아간다.
+ * 예: await api('/api/cmd', {cmd:'test'}) → { text:'Fly 연결 성공 — …' }
+ * @param {string} path @param {object} [body] 있으면 POST @returns {Promise<object>}
+ * [연계] → watchdog/src/worker.mjs /api/state · /api/cmd · /api/subscribe
+ */
+async function api(path, body) {
+    const r = await fetch(path, { method: body ? 'POST' : 'GET', cache: 'no-store', headers: { 'X-Key': localStorage.getItem(KEY) || '', 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
+    const j = await r.json().catch(() => ({}));
+    if (r.status === 401) { localStorage.removeItem(KEY); show(false); }
+    if (!r.ok) throw new Error(j.error || ('감시자 응답 ' + r.status));
+    return j;
+}
+
+/** 비밀번호 칸과 본 화면을 바꿔 보여 준다. @param {boolean} inside 본 화면이면 true [연계] ← api · 시작 · 버튼 */
+function show(inside) { $('login').hidden = inside; $('app').hidden = !inside; }
+
+/** 초를 보기 좋게. 예: sec(640) → '0.6초', sec(null) → '-' @param {number|null} ms @returns {string} [연계] ← render */
+function sec(ms) { return ms == null ? '-' : (ms / 1000).toFixed(1) + '초'; }
+
+/** 감시자 상태를 받아 화면을 다시 그린다. [연계] ← 15초 타이머 · 버튼 뒤 / → api('/api/state') */
+async function render() {
+    try { state = await api('/api/state'); } catch (e) { $('msg').textContent = e.message; return; }
+    $('headline').textContent = state.headline; $('headline').className = state.phase;
+    $('checked').textContent = state.checkedAt ? '마지막 확인 ' + state.checkedAt + ' (1분마다)' : '';
+    $('current').textContent = state.current;
+    $('month').textContent = state.month; $('rules').textContent = state.rules;
+    $('approve').disabled = state.phase === 'up'; $('down').disabled = state.phase !== 'up'; $('ignore').disabled = state.phase !== 'alerted';
+    $('devices').textContent = '알림을 받는 휴대폰 ' + state.devices + '대' + (state.devices ? '' : ' — 아래 버튼을 눌러야 경고가 옵니다');
+    $('hours').replaceChildren(...state.hours.slice().reverse().map((h) => {
+        const tr = document.createElement('tr');
+        [h.hour, sec(h.avg), sec(h.max || null), h.slow || '', h.down || ''].forEach((v, i) => { const td = document.createElement('td'); td.textContent = v; if (i === 3 && v) td.className = 'slow'; if (i === 4 && v) td.className = 'down'; tr.appendChild(td); });
+        return tr;
+    }));
+    $('log').replaceChildren(...(state.log.length ? state.log : ['아직 기록이 없습니다.']).map((t) => { const d = document.createElement('div'); d.textContent = t; return d; }));
+}
+
+/** 버튼 하나를 감시자에 전하고 답을 보여 준다. @param {string} cmd approve·ignore·down·test @param {string} [ask] 누르기 전에 다시 물을 문장 [연계] → api('/api/cmd') */
+async function act(cmd, ask) {
+    if (ask && !confirm(ask)) return;
+    $('msg').textContent = '처리 중…';
+    try { $('msg').textContent = (await api('/api/cmd', { cmd })).text; } catch (e) { $('msg').textContent = e.message; }
+    render();
+}
+
+/** 이 휴대폰을 알림 받을 기기로 등록한다. [연계] → /sw.js · api('/api/subscribe') */
+async function enableNotify() {
+    try {
+        if (!('serviceWorker' in navigator) || !('PushManager' in window)) throw new Error('이 브라우저는 알림을 받을 수 없습니다. 크롬으로 열어 주세요.');
+        if (await Notification.requestPermission() !== 'granted') throw new Error('알림 권한이 꺼져 있습니다. 휴대폰 설정에서 이 앱의 알림을 켜 주세요.');
+        const reg = await navigator.serviceWorker.register('/sw.js'); await navigator.serviceWorker.ready;
+        const raw = atob(state.vapid.replace(/-/g, '+').replace(/_/g, '/')), key = Uint8Array.from(raw, (c) => c.charCodeAt(0));
+        const sub = (await reg.pushManager.getSubscription()) || (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key }));
+        await api('/api/subscribe', { endpoint: sub.endpoint });
+        $('msg').textContent = '알림을 켰습니다. 곧 「알림 연결 완료」 알림이 옵니다.';
+    } catch (e) { $('msg').textContent = e.message; }
+    render();
+}
+
+$('enter').onclick = () => { localStorage.setItem(KEY, $('pw').value); $('pw').value = ''; show(true); render(); };
+$('logout').onclick = () => { localStorage.removeItem(KEY); show(false); };
+$('approve').onclick = () => act('approve', '전용 CPU로 올립니다. 서버가 한 번 재시작되고 추가 요금이 듭니다. 올릴까요?');
+$('down').onclick = () => act('down', '원래 등급으로 내립니다. 서버가 한 번 재시작됩니다. 내릴까요?');
+$('ignore').onclick = () => act('ignore');
+$('test').onclick = () => act('test');
+$('notify').onclick = enableNotify;
+
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
+show(!!localStorage.getItem(KEY));
+if (localStorage.getItem(KEY)) render();
+setInterval(() => { if (!$('app').hidden && !document.hidden) render(); }, 15000);
+</script>
+</body>
+</html>

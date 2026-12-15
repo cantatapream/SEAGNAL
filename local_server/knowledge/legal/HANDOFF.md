@@ -1554,6 +1554,10 @@ reach_eval 20→**18** · xref 0. **기준선은 하나도 건드리지 않았�
 ## 작업 로그 (append-only · 최신이 위)
 > 형식: `### [YYYY-MM-DD HH:MM KST] 🟢착수 / ✅완료 — 제목` + 무엇을·어떻게·진행률·다음.
 
+### [2026-12-15 15:23 KST] 🟢착수 — 서버 바깥 감시자(watchdog) 신설 — Cloudflare 무료 + 전용 앱
+사용자 지시(2026-12-15): 서버 상태와 무관하게 바깥에서 감시 → 경고 → 허가(부재 시 정책) 후 전용 CPU 전환 → 안정되면 자동 복귀, 비용 계산·쉬운 기록. 창구는 전용 앱(Cloudflare Worker 가 내어 주는 홈 화면 설치형 웹앱 + 웹 푸시). 코드 자리 watchdog/ (앱 서버와 분리). 판단 로직은 순수 함수로 떼어 검사(test_watchdog_logic)를 verify_all SUITES 에 등록한다. 가지 claude/project-thread-28o82g.
+
+
 ### [2026-12-15 09:29 KST] ✅완료 — 튜토리얼에서 다시 [허용]하면 「푸시 알림 받기」도 켠다(안드로이드 앱)
 사용자 2026-12-15 「이 문제만 고치기」. 앱 설정에서 「푸시 알림 받기」를 직접 끈 기기(push_master_user_off=1)는 튜토리얼에서 다시 허용해도 master 가 꺼진 채 남아, 화면은 「알림이 켜졌어요」인데 특보가 안 가고 테스트 알림이 409 push_off 로 거절됐다(코드로 읽어 확인, 실기 재현 안 함). 고침: client/capacitor-plugins.js SeagnalPushPerm.request 가 허용이면 autoEnableMasterOnGrant(true) — 표시를 지우고 켠다. 앱 실행 때 자동 켬은 종전 그대로. 검사: test_push_master_keep 27 PASS · test_tutorial 271 PASS. 문서: tutorial.design.md §24 · settings/README.md. 그대로 둔 것: 권한은 허용인데 앱 설정만 끈 기기는 ② 를 건너뛴다(§19 의도). 남은 것: 사용자 휴대폰 실기 확인. 같은 조사에서 12-14 머지분(PR 1780·1782·1783·1786·1787·1788)이 기존 사용자 특보 푸시를 막는 길은 코드에서 찾지 못함(운영 발송 이력은 관리자 전용이라 확인 못 함).
 
