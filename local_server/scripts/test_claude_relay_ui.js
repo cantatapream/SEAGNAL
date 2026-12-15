@@ -239,7 +239,12 @@ const runId = (i) => { const m = /run_id=(\S+)/.exec(fires[i == null ? fires.len
             await lacks('목록이 오래됐습니다');
             assert.ok(/3시간마다 읽어 올립니다/.test(await text(box)));
         });
-        await check('예약 작업 눌러 보기 — 누르면 하는 일과 최근 실행의 답 글이 펼쳐진다(아직 못 받은 것은 「못 받음」으로) · 다시 누르면 접힌다 · 번호 없는 줄은 눌리지 않는다 · 글에 든 태그는 글자로 보인다', async () => {
+        // 답 글 견본 — 클로드가 실제로 쓰는 꼴(제목 · 표 · 굵은 글씨 · 글머리표 · 코드 · 고리)에 태그와 나쁜 고리를 섞었다
+        const RUN_MD = ['해상 특보 7건 점검 — 문제 없음', '<img src=x onerror="window.__xss=1"> 둘째 줄', '', '## 점검한 통보문', '',
+            '| 관서·호 | 발표 | 해제 푸시 |', '|---|---|---|', '| 제주청 12-37 | 15:00 | 17:00 |', '| 광주청 12-36 | 16:00 | **18:01** |', '',
+            '- **푸시**: 실제 푸시 8건이 원문과 맞았습니다.', '- 코드 위치: `bulletin_ai_live.js:150`', '  들여쓴 줄은 같은 항목에 이어집니다.',
+            '- [변경 제안](https://github.com/x/y/pull/1) 과 [나쁜 고리](javascript:alert(1))'].join('\n');
+        await check('예약 작업 눌러 보기 — 누르면 하는 일과 실행 기록(시각별 줄)이 펼쳐진다(아직 못 받은 것은 「못 받음」으로) · 실행 한 줄을 누르면 그 답 글이 제목·표·굵은 글씨로 그려진다 · 다시 누르면 접힌다 · 번호 없는 줄은 눌리지 않는다 · 글에 든 태그는 글자로 보인다', async () => {
             const TA = 'trig_' + 'a'.repeat(12), TB = 'trig_' + 'b'.repeat(12), SA = 'cse_' + '1'.repeat(12);
             const list = { every_hours: 3, tasks: [
                 { name: '통보문 특보 표출 6시간 점검', enabled: true, schedule: '매일 02:17·08:17', next: '12-16 02:17', last_status: '성공', last_at: '12-15 20:17', id: TA, ver: 'v1', session: SA },
@@ -251,7 +256,7 @@ const runId = (i) => { const m = /run_id=(\S+)/.exec(fires[i == null ? fires.len
             await has('번호 없이 올라온 줄');
             assert.strictEqual(await page.locator(box + ' [data-cr-act="task"]').count(), 2, '번호가 실린 줄만 눌린다');
             assert.strictEqual(await page.locator(box + ' [data-cr-taskdetail]').count(), 0, '누르기 전에는 접혀 있다');
-            assert.ok(/작업을 누르면 하는 일과 최근 실행의 답 글이 펼쳐집니다/.test(await text(box)));
+            assert.ok(/작업을 누르면 하는 일과 실행 기록이 펼쳐집니다/.test(await text(box)));
             // 아직 설명·답 글을 못 받았을 때 — 빈 칸이 아니라 「못 받음」으로 보인다
             await click('[data-cr-act="task"][data-id="' + TA + '"]');
             await appear('[data-cr-taskdetail]');
@@ -261,25 +266,55 @@ const runId = (i) => { const m = /run_id=(\S+)/.exec(fires[i == null ? fires.len
             // 올리는 예약 작업이 설명·답 글을 올린다(조석 열쇠) — 글에 든 태그는 글자 그대로 보여야 한다
             assert.strictEqual((await session('task-info', { items: [{ id: TA, about: 'x' }] }, 'wrong')).status, 401);
             const info = await session('task-info', { items: [
-                { id: TA, about: '6시간마다 해상 특보가 통보문 원문대로 나갔는지 점검합니다.', session: SA, text: '해상 특보 7건 점검 — 문제 없음\n<img src=x onerror="window.__xss=1"> 둘째 줄', cut: true },
+                { id: TA, about: '6시간마다 해상 특보가 통보문 원문대로 나갔는지 점검합니다.', session: SA, text: RUN_MD, cut: true },
                 { id: TB, about: '다음 해 조석 자료를 검토합니다.' }] }, TIDE);
             assert.deepStrictEqual(info.body, { ok: true, about: 2, runs: 1, skipped: 0 });
             await click('[data-cr-act="sub"][data-sub="tasks"]');   // 다시 그린다(펼친 작업은 그대로 펼쳐져 있다)
-            await has('해상 특보 7건 점검 — 문제 없음');
+            await has('6시간마다 해상 특보가 통보문 원문대로 나갔는지 점검합니다');
             t = await text(box + ' [data-cr-task="' + TA + '"]');
-            assert.ok(/하는 일/.test(t) && /6시간마다 해상 특보가 통보문 원문대로 나갔는지 점검합니다/.test(t), t);
-            assert.ok(/12-15 20:17 · 성공/.test(t) && /<img src=x onerror=/.test(t) && /둘째 줄/.test(t), t);
-            assert.ok(/글이 길어 앞부분만 담았습니다/.test(t) && /3시간마다 옮겨 적은 사본입니다/.test(t) && !/아직 읽어 오지 못했습니다/.test(t), t);
+            assert.ok(/하는 일/.test(t) && /실행 기록/.test(t) && /1건/.test(t), t);
+            // 실행 기록은 시각별 줄 — 누르기 전에는 답 글이 보이지 않는다(Claude 앱의 「실행 기록」 목록처럼)
+            assert.strictEqual(await page.locator(box + ' [data-cr-run]').count(), 1);
+            assert.strictEqual(await page.locator(box + ' [data-cr-runbody]').count(), 0, '누르기 전에는 닫혀 있다');
+            assert.ok(/12-15 20:17\s*· 성공/.test(t) && !/해상 특보 7건 점검/.test(t), t);
+            assert.ok(/3시간마다 옮겨 적은 사본입니다\(최근 8번까지/.test(t) && !/아직 읽어 오지 못했습니다/.test(t), t);
+            await shot('3c_task_open');
+            const RUN = box + ' [data-cr-act="run"][data-id="12-15 20:17"]';
+            await page.click(RUN);
+            await appear('[data-cr-runbody]');
+            assert.strictEqual(await page.getAttribute(RUN, 'aria-expanded'), 'true');
+            t = await text(box + ' [data-cr-runbody]');
+            assert.ok(/해상 특보 7건 점검 — 문제 없음/.test(t) && /<img src=x onerror=/.test(t) && /둘째 줄/.test(t), t);
+            // 마크다운 기호는 보이지 않고 모양으로 그려진다 — 제목 · 표(한 행이 한 묶음) · 굵은 글씨 · 글머리표 · 코드 · 고리
+            assert.ok(!/##/.test(t) && !/\|/.test(t) && !/---/.test(t) && !/\*\*/.test(t) && !/`/.test(t), '기호가 그대로 보이면 안 된다: ' + t);
+            assert.deepStrictEqual(await page.locator(box + ' [data-cr-mdh]').allInnerTexts(), ['점검한 통보문']);
+            assert.strictEqual(await page.locator(box + ' [data-cr-mdrow]').count(), 2, '표의 행마다 묶음 하나');
+            const row = await page.locator(box + ' [data-cr-mdrow]').nth(1).innerText();
+            assert.ok(/광주청 12-36/.test(row) && /발표/.test(row) && /16:00/.test(row) && /해제 푸시/.test(row) && /18:01/.test(row), row);
+            assert.strictEqual(await page.locator(box + ' [data-cr-mdrow] b').count(), 1, '표 칸 안의 굵은 글씨');
+            assert.strictEqual(await page.locator(box + ' [data-cr-mdli]').count(), 3);
+            assert.deepStrictEqual(await page.locator(box + ' [data-cr-runbody] code').allInnerTexts(), ['bulletin_ai_live.js:150']);
+            // 고리는 http(s) 주소만 — 다른 꼴은 글자로 남는다
+            assert.deepStrictEqual(await page.locator(box + ' [data-cr-runbody] a').evaluateAll((a) => a.map((x) => [x.textContent, x.getAttribute('href'), x.getAttribute('rel')])), [['변경 제안', 'https://github.com/x/y/pull/1', 'noopener']]);
+            assert.ok(/\[나쁜 고리\]\(javascript:/.test(t), t);
+            assert.ok(/글이 길어 앞부분만 담았습니다/.test(t), t);
             assert.strictEqual(await page.locator(box + ' [data-cr-taskdetail] img').count(), 0, '글 안의 태그가 그림으로 그려지면 안 된다');
             assert.strictEqual(await page.evaluate(() => window.__xss), undefined);
-            assert.strictEqual(await page.locator(box + ' [data-cr-run]').count(), 1);
-            await shot('3c_task_open');
+            await shot('3d_run_open');
+            // 다시 그려도 열린 실행은 열려 있고, 그 줄을 다시 누르면 닫힌다
+            await click('[data-cr-act="sub"][data-sub="tasks"]');
+            await appear('[data-cr-runbody]');
+            await page.click(RUN);
+            await gone('[data-cr-runbody]');
+            await page.click(RUN);
+            await appear('[data-cr-runbody]');
             // 다른 작업을 누르면 그 작업이 펼쳐지고 앞의 것은 접힌다 — 실행 기록이 없는 작업은 그렇게 적는다
             await click('[data-cr-act="task"][data-id="' + TB + '"]');
             await has('다음 해 조석 자료를 검토합니다.');
             assert.strictEqual(await page.locator(box + ' [data-cr-taskdetail]').count(), 1);
             t = await text(box + ' [data-cr-task="' + TB + '"]');
             assert.ok(/실행 기록이 없거나/.test(t), t);
+            assert.strictEqual(await page.locator(box + ' [data-cr-runbody]').count(), 0, '다른 작업으로 옮기면 열어 둔 실행은 닫힌다');
             // 펼친 것을 다시 누르면 접힌다
             await click('[data-cr-act="task"][data-id="' + TB + '"]');
             await gone('[data-cr-taskdetail]');
