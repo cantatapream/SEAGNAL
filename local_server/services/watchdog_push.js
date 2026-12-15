@@ -133,7 +133,14 @@ function createPusher(o = {}) {
     async function forward(title, body, where) {
         if (!url) return { ok: false, why: 'off' };
         const now = clock(), head = String(title || '').slice(0, TITLE_MAX);
-        let why;
+        // 실패를 한곳에서 남긴다 — 서버 로그 한 줄 + status() 의 lastFail. 응답이 200 이 아닐 때와 통신이 터졌을 때(catch) 둘 다 여기로 온다
+        // (전에는 catch 가 까닭만 적고 로그는 그 아래에서 남겨, 「조용히 삼키는 catch」 검사 test_silent_catch 가 삼키는 것으로 셌다)
+        const reportFail = (text) => {
+            const why = text.slice(0, 120);
+            st.fail++; st.lastFail = { at: clock(), why, title: head.slice(0, 60) };
+            console.error(`[WatchdogPush] 관리자 앱으로 넘기지 못함: 「${head}」 — ${why}`);
+            return { ok: false, why };
+        };
         try {
             const text = JSON.stringify({ title: head, body: String(body || '').slice(0, BODY_MAX), open: openUrl(where) });
             const sig = crypto.sign('sha256', Buffer.from(message(now, new URL(url).origin, text)), { key: getKey().privateKey, dsaEncoding: 'ieee-p1363' }).toString('base64url');
@@ -141,14 +148,10 @@ function createPusher(o = {}) {
                 headers: { 'Content-Type': 'application/json', 'X-Sv-Time': String(now), 'X-Sv-Sig': sig } });
             if (r.status === 200) { st.ok++; st.lastOk = clock(); return { ok: true }; }
             const err = await Promise.resolve().then(() => r.json()).then((j) => String((j && j.error) || ''), () => '');
-            why = r.status === 403 ? `감시자가 서버의 서명을 확인하지 못함(${WHY[err] || err || '403'})` : `감시자 응답 ${r.status}${err ? ' — ' + err : ''}`;
+            return reportFail(r.status === 403 ? `감시자가 서버의 서명을 확인하지 못함(${WHY[err] || err || '403'})` : `감시자 응답 ${r.status}${err ? ' — ' + err : ''}`);
         } catch (e) {
-            why = e && (e.name === 'TimeoutError' || e.name === 'AbortError') ? `감시자가 ${Math.round(timeoutMs / 1000)}초 안에 답하지 않음(받았는지 알 수 없음)` : '감시자에 닿지 못함 — ' + String((e && e.message) || e);
+            return reportFail(e && (e.name === 'TimeoutError' || e.name === 'AbortError') ? `감시자가 ${Math.round(timeoutMs / 1000)}초 안에 답하지 않음(받았는지 알 수 없음)` : '감시자에 닿지 못함 — ' + String((e && e.message) || e));
         }
-        why = why.slice(0, 120);
-        st.fail++; st.lastFail = { at: clock(), why, title: head.slice(0, 60) };
-        console.error(`[WatchdogPush] 관리자 앱으로 넘기지 못함: 「${head}」 — ${why}`);
-        return { ok: false, why };
     }
 
     /**

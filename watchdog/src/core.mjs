@@ -211,7 +211,13 @@ export class Core {
             if (s.move) Object.assign(s.move, { at: tried.at, grade: now });   // 진행 게이지도 요청한 때부터(그 사이에 본 「서버가 다시 켜짐」을 놓치지 않게) · 방금 Fly 에서 전용 CPU 를 읽었다
             return;
         }
-        if (isUp) { if (mv && mv.dir === 'up' && !mv.grade) mv.grade = now; return; }   // 올린 뒤 Fly 에서 전용 CPU 를 실제로 읽었다 — 진행 게이지의 마지막 단계
+        // 올린 뒤 Fly 에서 읽은 실제 등급을 진행 게이지의 마지막 단계에 적는다. 전용이 아니면(배포가 되돌렸다) 지운다 — 다시 올리지 못하는 동안 「✓ 확인」으로 남지 않게.
+        // 지켜보는 10분이 끝난 뒤에 처음 봤으면 기록에도 남긴다(기록의 「확인하지 못한 것」 줄과 화면이 어긋나지 않게)
+        if (mv && mv.dir === 'up') {
+            if (isUp && !mv.grade) { mv.grade = now; if (mv.closed) note(s, now, 'Fly 에서 전용 CPU 확인 — 앞서 확인하지 못했던 것을 지금 봄', cfg); }
+            if (!isUp) mv.grade = 0;
+        }
+        if (isUp) return;
         if (s.downTry) {   // ③
             const triedAt = s.downTry.at;
             note(s, now, '내리기 요청의 답은 못 받았지만 Fly 에는 적용돼 있음', cfg);
@@ -222,6 +228,7 @@ export class Core {
         const res = await setGuest(this.env, up, this.fetch);   // ①
         if (res.ok) {
             s.graceUntil = now + cfg.GRACE_MIN * MIN; s.reapplyFailAt = 0;
+            s.goodSince = 0;   // 서버가 방금 공유형으로 돌았고 또 한 번 다시 켜진다 — 「연속 정상」을 처음부터 센다. 없으면 쉬는 3분 뒤 옛 값으로 곧바로 내려 3분 사이에 재시작이 세 번 난다(별도 검토 「중간 2」)
             note(s, now, `서버 등급이 ${label(g)}(으)로 되돌아가 있어 다시 전용 CPU 로 올림 (코드 배포 때 생김)`, cfg);
             await this.st.put('state', s);
             await this.notify(s, { title: '등급이 되돌아가 다시 올림', body: `전용 CPU 사용 중인데 서버 등급이 ${label(g)}(으)로 바뀌어 있어 다시 올렸습니다. 코드 배포 때 생기는 일입니다. 내리려면 앱의 [원래대로 내리기]를 눌러 주세요.` }, now);
