@@ -179,6 +179,36 @@ async function test(name, fn) { try { await fn(); pass++; console.log('✅ ' + n
         await w.pusher.forward('t', '', { url: 'https://evil.example/login' }); assert.equal(w.last().open, '');                    // 다른 사이트는 https 여도 안 연다
         await w.pusher.forward('t', '', { url: 'https://wd.example/' }); assert.equal(w.last().open, 'https://wd.example/');       // 감시자 자신은 된다
     });
+    await test('★어디서 끊기나: 등록 줄에 「어느 브라우저 · 앱 안인지 · 화면이 본 권한」이 남고, 등록을 지울 때 「신호를 몇 번 보냈고 휴대폰이 몇 번 받으러 왔나」가 남는다 · 휴대폰이 알린 권한 없음·띄우기 오류도 기록된다(같은 말은 한 번)', async () => {
+        const w = world(), log = () => w.state().log.map((e) => e.text).join('\n'), E = 'https://push.example/phone1';
+        const sub = (extra) => w.core.handle(new Request('https://wd.example/api/subscribe', { method: 'POST', headers: { 'X-Key': 'correct-horse-battery', 'CF-Connecting-IP': '1.1.1.1', 'Content-Type': 'application/json',
+            'User-Agent': 'Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) SamsungBrowser/26.0 Chrome/122.0.0.0 Mobile Safari/537.36' }, body: JSON.stringify({ endpoint: E, ...extra }) }));
+        const notice = async (more) => (await w.req('/api/notice', { e: E, ...more })).json();
+        await sub({ diag: { app: true, alone: true, perm: 'granted', push: 'granted' } });
+        assert.match(log(), /\[알림 켜기\]로 이 휴대폰을 등록함 — 삼성 인터넷 26 · 관리자 앱 안 · 화면이 본 알림 권한 허용\(푸시 허용\)/);
+        assert.equal(w.map.get('subs')[0].sent, 1);                                               // 「알림 연결 완료」 신호 한 번
+        // 휴대폰이 글을 받으러 왔다 — 권한이 「거부」로 보인다고 알린다. 같은 말을 또 해도 기록은 한 줄
+        const lines = () => (log().match(/휴대폰이 신호를 받았지만/g) || []).length;
+        assert.equal((await notice({ p: 'denied' })).items[0].title, '알림 연결 완료'); await notice({ p: 'denied' });
+        assert.equal(lines(), 1); assert.match(log(), /⚠휴대폰이 신호를 받았지만 그쪽에서 본 알림 권한이 「거부」 \(삼성 인터넷 26/);
+        // 알림을 띄우다 난 오류 — 글을 가져간 것으로 세지 않고(got 그대로) 기록만 남긴다. 꾸민 글자는 빈칸으로 바뀐다
+        assert.deepEqual(await notice({ err: 'No notification permission has been granted for this origin.<b>' }), { ok: true });
+        assert.equal(lines(), 2); assert.match(log(), /알림을 띄우지 못함 — No notification permission has been granted for this origin. b /);
+        assert.equal(w.map.get('subs')[0].got, 2); assert.equal((await notice({ p: 'granted' })).items.length, 1); assert.equal(lines(), 2);   // 허용이면 조용하다
+        // 등록이 사라졌다(410) — 지우는 줄에 그 등록의 내력이 다 남는다
+        w.pushStatus = 410; await w.pusher.forward('💬 관리자와 대화', '문의');
+        assert.match(log(), /등록 1개를 지움 — 푸시 회사가 「없는 등록」이라고 답함\(응답 410\)\. \[\d\d\/\d\d \d\d:\d\d 에 등록\(삼성 인터넷 26 · 관리자 앱 안 · 화면이 본 알림 권한 허용\(푸시 허용\)\) · 그 뒤 신호를 1번 보냈고 휴대폰이 글을 받으러 온 것은 3번\]/);
+        // 화면이 아무것도 안 알려 줘도(옛 화면) 등록은 된다 — 모르는 것은 「?」
+        const w2 = world(); await w2.subscribe();
+        assert.match(w2.state().log.map((e) => e.text).join('\n'), /등록함 — 알 수 없는 브라우저 · 브라우저 화면 · 화면이 본 알림 권한 \?\(푸시 \?\)/);
+    });
+    await test('★보내는 사이에 휴대폰이 글을 가져가도 「어디까지 가져갔나」가 되돌아가지 않는다(같은 알림이 또 뜨지 않게)', async () => {
+        const w = world(); await w.subscribe(); const E = 'https://push.example/phone1', real = w.core.fetch;
+        // 푸시 회사에 신호를 보내는 바로 그 사이에 휴대폰이 글을 받아 간다
+        w.core.fetch = async (url, init) => { if (String(url).startsWith('https://push.example/')) await w.req('/api/notice', { e: E }); return real(url, init); };
+        await w.pusher.forward('💬 관리자와 대화', '문의'); w.core.fetch = real;
+        const me = w.map.get('subs')[0]; assert.equal(me.seen, w.last().id); assert.equal(me.sent, 2); assert.equal(me.got, 1);
+    });
     await test('사라진 구독(410)은 지우고, 받은 휴대폰이 없으면 기록에 남긴다', async () => {
         const w = world(); await w.subscribe(); w.pushStatus = 410; await w.ticks(3, 'down');
         assert.deepEqual(w.map.get('subs'), []); assert.match(w.state().log.map((e) => e.text).join('\n'), /받은 휴대폰이 없음 \(등록 0대\)/);
