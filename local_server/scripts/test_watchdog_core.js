@@ -310,7 +310,8 @@ async function test(name, fn) { try { await fn(); pass++; console.log('✅ ' + n
         const r = await w.api('/api/report');
         assert.equal(r.days[0].label, '12/15 (화)'); assert.equal(r.days[0].headline, '느림 0분 · 장애 3분이 있었습니다'); assert.equal(r.days[0].hours.length, 24);
         assert.equal(r.week.grid.length, 7); assert.equal(r.incidents.length, 1); assert.match(r.incidents[0].title, /^12\/15 13:00 ~ 13:05 · 응답 장애$/); assert.equal(r.log.some((t) => /저절로 정상으로 돌아옴/.test(t)), true);
-        const st = await w.api('/api/state'); assert.equal(st.target, 'https://app.example'); assert.deepEqual(st.today, { slow: 0, down: 3 }); assert.equal(st.prefs.brief, 'daily');
+        const st = await w.api('/api/state'); assert.equal(st.target, 'https://app.example'); assert.deepEqual(st.today, { slow: 0, down: 3, n: 6 }); assert.equal(st.mins.length, 6); assert.equal(st.lastAt, st.mins[5][0]); assert.ok(st.now >= st.lastAt);   // 홈의 「최근 60분 선」과 「몇 초 전 확인」이 쓰는 값도 함께 온다
+        assert.equal(st.prefs.brief, 'daily');
     });
     await test('★일이 끝나면 「일 정리」 알림이 한 번 나간다 — 설정에서 끄면 나가지 않는다(끝났다는 알림 자체는 그대로 나간다)', async () => {
         const w = world(); await w.ticks(3, 'down'); await w.ticks(3, 'ok');

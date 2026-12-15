@@ -38,6 +38,7 @@ export const DEFAULTS = {
     KRW_PER_USD: 1400,      // ⚠어림값(확인하지 않았다) — 원화는 "약"으로만 보여 준다
     LOG_MAX: 200,           // 저장소 값 하나의 크기 한도 안에 넉넉히 들게
     STAT_HOURS: 192,        // 시간대별 통계를 8일치 둔다 — 「한 주 정리」가 지난 7일을 온전히 보려면 오늘까지 8일이 필요하다(한 시간에 약 80바이트)
+    MINS_MAX: 60,           // 홈 화면의 「최근 60분 선」에 쓸 1분 값을 이만큼만 둔다(한 개에 약 25바이트). 보여 주기에만 쓰고 경고·전환 판단에는 쓰지 않는다
     LIST_MAX: 60,           // 나쁜 구간 · 서버 다시 시작 · 끝난 일 목록을 각각 이만큼만 둔다 — 없으면 상태 한 덩어리가 끝없이 커져 저장 한도를 넘는 순간 저장이 실패하고 감시가 멈춘다
 };
 
@@ -59,6 +60,8 @@ export function initialState() {
         inc: null, incidents: [],   // 경고부터 정상으로 돌아올 때까지를 「일」 하나로 묶는다: 지금 진행 중인 것 + 끝난 것들 { from, to, kind, up(전용 CPU 분) }
         prefs: { brief: 'daily', every: 3, after: true, boot: false },   // 브리핑 주기(daily·twice·weekly·hours·none) · hours 일 때 몇 시간마다 · 일이 끝난 뒤 보고 · 서버 다시 시작 알림
         briefed: '',                // 마지막으로 보낸 정리 브리핑의 표식(저녁 정리·몇 시간마다 정리가 같은 것을 두 번 보내지 않게)
+        // ── 홈 화면 「최근 60분 선」용(2026-12-15 사용자 선택 「B안 최근 60분 선」 — DESIGN.md 「홈 맨 위 — 최근 60분 선」). 경고·전환 판단에는 쓰지 않는다 ──
+        mins: [],                   // 최근 60분의 1분 값 [[잰 때 ms, 응답 ms 또는 -1(답 없음)], …] — 오래된 것은 step 이 버린다
     };
 }
 
@@ -173,6 +176,8 @@ export function step(s, obs, now, cfg) {
     s.last = { at: now, ok: obs.ok, ms: obs.ms, level: lv };
     addStat(s, obs, lv, now, cfg);
     track(s, obs, lv, now, cfg, gap, acts);
+    // 홈의 「최근 60분 선」에 쓸 1분 값(보여 주기 전용). 60분보다 오래된 것은 버린다 — 감시자가 쉬었다 돌아와도 옛 값이 「최근」으로 남지 않게
+    s.mins = [...(s.mins || []).filter((m) => m[0] > now - cfg.MINS_MAX * MIN), [now, obs.ok ? obs.ms : -1]].slice(-cfg.MINS_MAX);
 
     // 매일 09시 뒤 첫 확인 때 「감시 정상」 — 감시자가 조용히 죽은 것과 서버가 멀쩡한 것이 같아 보이지 않게 (CLAUDE.md 결정로그 ②)
     if (t.hour >= 9 && s.daily !== t.day) {
@@ -338,14 +343,39 @@ export function sec(ms) { return (ms / 1000).toFixed(ms < 1000 ? 2 : 1); }
 export function view(s, now, cfg) {
     const l = s.last, resp = !l ? '아직 재지 않음' : l.ok ? `방금 응답 ${sec(l.ms)}초` : '방금 응답 없음';
     const name = { normal: '평소', alerted: `경고 중(${s.alertKind}) — 답을 기다립니다`, ignored: `경고 중(${s.alertKind}) — 그냥 두기`, up: `전용 CPU 사용 중 — ${span((now - s.upAt) / MIN)}째` }[s.phase];
-    const mm = monthMin(s, now), day = kst(now).day, today = { slow: 0, down: 0 };
-    for (const k of Object.keys(s.stats)) if (k.startsWith(day)) { today.slow += s.stats[k].slow; today.down += s.stats[k].down; }
+    const mm = monthMin(s, now), t = kst(now), day = t.day, today = { slow: 0, down: 0, n: 0 };
+    for (const k of Object.keys(s.stats)) if (k.startsWith(day)) { today.slow += s.stats[k].slow; today.down += s.stats[k].down; today.n += s.stats[k].n; }
+    const boot = Date.parse(s.started || '');
+    // 자동으로 올릴 수 있는 가장 이른 때. step 은 매분 「그 분이 자동 시간대인가」를 보므로(밤에만 자동이면 23시~7시), 경고 + 5분이 아니라
+    // 「그때부터 처음으로 자동 시간대가 되는 분」을 찾는다(하루 안에 없으면 0 = 자동으로 올리지 않는다)
+    const from = Math.max(s.alertedAt + cfg.AUTO_AFTER_MIN * MIN, now); let autoAt = 0;
+    for (let i = 0; i < 1440 && !autoAt; i++) if (autoAllowed(from + i * MIN, cfg)) autoAt = from + i * MIN;
+    // 경고 전에 이어지고 있는 나쁜 확인들(느림·장애를 가리지 않고 센 s.slowCount 개) 가운데 장애가 몇 번인가 — 섞였으면 화면이 「장애 N분째」라고 하지 않게
+    const run = s.slowCount ? (s.mins || []).slice(-s.slowCount) : [], downs = run.filter((m) => m[1] < 0 || m[1] > cfg.DOWN_MS).length;
     return {
         phase: s.phase, headline: `${name} — ${resp}`, checkedAt: l ? kst(l.at).hm : '',
         stale: !!l && now - l.at > cfg.GAP_MIN * MIN,   // 마지막으로 잰 지 3분이 넘었다 = 감시자가 쉬고 있다. 화면이 옛 「평소」를 지금 것처럼 보여 주지 않게
         lastLevel: l ? l.level : '',                    // 방금 잰 값이 ok·slow·down 가운데 무엇인가('' = 아직 한 번도 못 잼) — 경고 전이라도 화면이 초록 「정상」을 띄우지 않게
         // 아래 세 줄은 다섯 탭 화면(public/index.html)의 홈·기록·설정이 쓴다. today = 오늘 느림·장애로 잰 횟수(1분에 한 번 재므로 분으로 읽는다)
         today, prefs: s.prefs,
+        // ── 아래는 홈 맨 위 카드(최근 60분 선 · 「몇 초 전 확인」 · 상태별 한 줄)가 쓴다. 때는 모두 ms 숫자이고 화면이 글로 바꾼다 ──
+        now, lastAt: l ? l.at : 0, lastMs: l && l.ok ? l.ms : null,   // now = 감시자의 지금(휴대폰 시계가 틀려도 「몇 초 전」을 감시자 시계끼리 빼서 낸다)
+        mins: (s.mins || []).filter((m) => m[0] > now - cfg.MINS_MAX * MIN),   // 최근 60분의 1분 값 [[잰 때, 응답 ms 또는 -1(답 없음)], …]
+        limits: { slow: cfg.SLOW_MS, down: cfg.DOWN_MS },
+        // 오늘(한국 날짜) 0시부터 지금까지의 분 가운데 확인하지 못한 분 — 「정상 99%」가 하루 내내 본 것처럼 읽히지 않게 옆에 적는다
+        missedMin: Math.max(0, t.hour * 60 + Number(t.hm.slice(-2)) + 1 - today.n),   // +1 = 지금 이 분의 확인까지(23:59 에는 1,440번이 다 본 것)
+        // 경고 전인데 방금 값이 나쁠 때: 몇 번째 이어지는 중이고(n = 느림·장애를 합친 횟수) 방금 같은 값이 몇 번 더 이어지면 경고인가.
+        // kind = 그 n 번이 모두 장애면 '장애', 모두 느림이면 '느림', 섞였으면 '느림·장애'
+        watch: s.phase === 'normal' && l && l.level !== 'ok' && now >= s.graceUntil && s.slowCount > 0
+            ? { kind: downs === run.length ? '장애' : downs ? '느림·장애' : '느림', n: s.slowCount, left: Math.max(1, Math.min(s.downCount ? cfg.DOWN_CHECKS - s.downCount : Infinity, cfg.SLOW_CHECKS - s.slowCount)) } : null,
+        grace: s.phase === 'normal' && now < s.graceUntil,   // 등급을 막 바꾼 뒤 판정을 쉬는 중(이 동안에는 나빠도 세지 않는다 — 화면이 그 까닭을 적는다)
+        // 경고 중: 언제부터 나빴나 · 답이 없고 계속 나쁘면 자동으로 올릴 수 있는 가장 이른 때(자동을 안 쓰면 0) · 「그냥 두기」면 다시 물을 때
+        ask: s.phase === 'alerted' ? { kind: s.alertKind, since: s.badSince || s.alertedAt, autoAt, reaskAt: 0 }
+            : s.phase === 'ignored' ? { kind: s.alertKind, since: s.badSince || s.alertedAt, autoAt: 0, reaskAt: s.ignoredAt + cfg.IGNORE_REASK_MIN * MIN } : null,
+        // 전용 CPU 사용 중: 올린 때 · 자동으로 내릴 수 있는 가장 이른 때(최소 유지가 끝나고, 지금부터라도 STABLE_MIN 분 내내 정상이어야 한다)
+        up: s.phase === 'up' ? { at: s.upAt, downAt: Math.max(s.upAt + s.holdMin * MIN, (s.goodSince || now) + cfg.STABLE_MIN * MIN), stable: cfg.STABLE_MIN } : null,
+        bootAt: Number.isFinite(boot) ? boot : 0,   // 서버가 말해 준 「켜진 시각」(모르면 0)
+        hourCost: cost(60, cfg),                    // 전용 CPU 1시간의 추가 요금 문장 — [올리기] 단추 아래에 적는다
         usage: { month: `${Number(day.slice(5, 7))}월`, time: span(mm), cost: cost(mm, cfg), rate: cfg.EXTRA_USD_PER_HOUR },
         month: `이번 달 전용 CPU ${span(mm)}, 추가 요금 ${cost(mm, cfg)}`,
         current: s.phase === 'up' ? `이번 전환 추가 요금 ${cost((now - s.upAt) / MIN, cfg)}` : '',

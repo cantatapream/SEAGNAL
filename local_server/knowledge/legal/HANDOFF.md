@@ -1554,6 +1554,14 @@ reach_eval 20→**18** · xref 0. **기준선은 하나도 건드리지 않았�
 ## 작업 로그 (append-only · 최신이 위)
 > 형식: `### [YYYY-MM-DD HH:MM KST] 🟢착수 / ✅완료 — 제목` + 무엇을·어떻게·진행률·다음.
 
+### [2026-12-16 00:16 KST] ✅완료 — 관리자 앱 홈 B안(최근 60분 선) + 상태 규칙
+사용자 12-15 23:31 카드 「B안 최근 60분 선」 반영. watchdog/src/logic.mjs: 상태에 mins(1분 값 60개, 보여 주기에만 씀) · view() 에 now·lastAt·lastMs·mins·limits·today.n·missedMin·watch·grace·ask·up·bootAt·hourCost. watchdog/public/index.html: 홈 맨 위 카드(#top — 알약·몇 초 전 확인·60초 고리·큰 숫자·최근 60분 선·상태별 한 줄·오늘 숫자 셋), 멈춤 규칙(90초 넘으면 움직임 정지 · 45초 넘게 새 값이 없으면 「다시 받는 중」 · 읽는 요청 20초 제한), refresh 가 상태와 분석 자료를 따로 받음. 알림 켜기 코드(pushSub·keepNotify·enableNotify·notifyDiag)와 sw.js 는 안 건드림. 검사: test_watchdog_logic 108 · test_watchdog_core 46 · 새 test_watchdog_home_ui 16(verify_all SUITES 등록). 만든 뒤 다른 에이전트 2명(판단·화면) 검토 → 13가지 고침, 남긴 것 4가지는 watchdog/DESIGN.md 「화면 다듬기 — 홈 맨 위 최근 60분 선」 절. 못 본 것: 실제 Cloudflare · 실제 휴대폰. 다음: PR 을 올리고 사용자 허락 뒤 머지(머지 직전에 감시 스레드에 한 줄) → 고르신 기능들의 화면 표현 디자인 검토. ⚠감시 스레드가 내림 규칙(최소 유지 → 10분 안정)을 고치는 중이라 view().up 과 홈의 「빠르면 N 뒤 자동으로 내립니다」 한 줄, 그 숫자에 묶인 검사 3개는 그쪽이 고친다.
+
+
+### [2026-12-15 23:34 KST] 🟢착수 — 관리자 앱 홈 B안(최근 60분 선) + 상태 규칙
+사용자 12-15 23:31 카드 선택 「B안 최근 60분 선」. ① watchdog/src/logic.mjs — 최근 60분의 1분 값(s.mins, 최대 60개)을 모으고 view() 가 화면에 내준다(경고·전환 판단에는 쓰지 않음) ② watchdog/public/index.html 홈 맨 위 카드를 B안으로(큰 숫자·60분 선·3초/8초 기준선·몇 초 전 확인) + 상태 규칙(확인 멈춤·연결 안 됨이면 움직임 정지) ③ test_watchdog_logic 검사 추가 ④ watchdog/DESIGN.md 절 추가. 가지 claude/project-thread-skmb4f. 알림 켜기 쪽(pushSub·keepNotify·enableNotify·notifyDiag)·sw.js 는 감시 스레드가 고치는 중이라 건드리지 않는다.
+
+
 ### [2026-12-15 23:32 KST] ✅완료 — 관리자 앱 알림 — 판 1.7(알림 권한 되살림)과 「어디서 끊기나」 기록
 12-15 23:20 판 1.6(알림을 앱에 맡기지 않는 판)에서도 등록이 같은 모양으로 끊겼고, 알림 권한이 없는 앱이라 휴대폰 설정의 알림 허용 스위치가 잠겼다(사용자 23:22 「알림고 안오고 허용스위치도 안켜짐」, 23:25 「앱으로하고자해」). 한 일: ①547e9598 되돌림(판 1.7 — POST_NOTIFICATIONS·DelegationService·NotificationPermissionRequestActivity 복구) ②감시자 기록에 진단 세 가지: 등록 줄에 브라우저·앱 안 여부·화면이 본 권한(core.mjs who ← index.html notifyDiag), 등록을 지울 때 그 등록으로 보낸 신호 수와 휴대폰이 글을 받으러 온 수(sent·got), 휴대폰이 알린 권한 없음·띄우기 오류(sw.js → /api/notice p·err) ③notify 가 보낸 뒤 등록 줄을 다시 읽어 고침(보내는 사이 휴대폰이 글을 가져가면 seen 이 되돌아가던 틈) ④틀린 결론 정정: DESIGN.md 「알림 등록 지키기」(원인은 아직 모름, 틀린 추정 둘을 남김)·README 설치 순서 3번·화면 안내 문구. 검사: test_watchdog_core 46(새 2개) · push 29 · logic 95 · link 20 · twa 8 · 규칙집 최신 · 화면 실제 브라우저 오류 0건. 원인은 아직 모른다 — 다음: 사용자가 판 1.7 로 한 번 시험하면 기록 탭의 등록 줄·지움 줄로 어느 브라우저가 띄우는지와 신호가 sw.js 까지 가는지를 본다. 원본 Claude 문서(rev 36)의 「원인이 확인됐다」 문단은 아직 안 고침.
 ### [2026-12-15 23:16 KST] ✅완료 — 관리자 센터 「클로드」 — 예약 작업을 누르면 내용이 펼쳐지게

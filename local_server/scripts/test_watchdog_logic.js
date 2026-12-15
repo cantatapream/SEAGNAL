@@ -394,8 +394,119 @@ async function test(name, fn) { try { await fn(); pass++; console.log('✅ ' + n
         const r = R.report(s, T0 + DAY + HOUR, c);
         assert.deepEqual(r.days.map((d) => d.label), ['12/16 (수)', '12/15 (화)']); assert.equal(r.days[0].headline, '잰 기록이 없습니다');
         assert.equal(r.incidents.length, 1); assert.match(r.log[0], /저절로 정상으로 돌아옴/);
-        assert.deepEqual(L.view(s, T0 + 6 * MIN, c).today, { slow: 0, down: 3 });
+        assert.deepEqual(L.view(s, T0 + 6 * MIN, c).today, { slow: 0, down: 3, n: 6 });   // n = 오늘 확인한 횟수(홈의 「정상 비율 · 확인한 N분 중」)
         assert.equal(L.view(s, T0 + 6 * MIN, c).stale, false); assert.equal(L.view(s, T0 + 9 * MIN, c).stale, true);   // 마지막으로 잰 지 3분이 넘으면 「감시자가 쉬고 있다」
+    });
+    // ── 홈 맨 위 「최근 60분 선」(사용자 선택 2026-12-15 「B안 최근 60분 선」 — DESIGN.md 「홈 맨 위 — 최근 60분 선」) ──
+    await test('최근 60분 선: 1분 값을 60개까지만 두고, 답이 없던 확인은 -1 로 남긴다', () => {
+        const s = fresh(), c = cfg({ SLOW_CHECKS: 999, DOWN_CHECKS: 999 });   // 경고는 이 검사에서 보지 않는다
+        for (let i = 0; i < 70; i++) L.step(s, i === 69 ? DOWN : { ok: true, ms: 100 + i }, T0 + i * MIN, c);
+        assert.equal(s.mins.length, 60); assert.deepEqual(s.mins[0], [T0 + 10 * MIN, 110]); assert.deepEqual(s.mins[59], [T0 + 69 * MIN, -1]);
+        const v = L.view(s, T0 + 69 * MIN, c);
+        assert.equal(v.mins.length, 60); assert.equal(v.now, T0 + 69 * MIN); assert.equal(v.lastAt, T0 + 69 * MIN); assert.equal(v.lastMs, null);   // 방금 답이 없었으면 숫자 대신 null
+        assert.deepEqual(v.limits, { slow: 3000, down: 8000 });
+    });
+    await test('최근 60분 선: 감시자가 쉬었다 돌아오면 옛 값은 버린다 · 쉬는 동안에도 화면에는 60분 안의 것만 내준다', () => {
+        const s = fresh(), c = cfg(); feed(s, T0, [OK, OK, OK], c);
+        assert.equal(L.view(s, T0 + 30 * MIN, c).mins.length, 3); assert.equal(L.view(s, T0 + 61 * MIN, c).mins.length, 1); assert.equal(L.view(s, T0 + 90 * MIN, c).mins.length, 0);
+        L.step(s, OK, T0 + 120 * MIN, c); assert.deepEqual(s.mins, [[T0 + 120 * MIN, 700]]);
+    });
+    await test('최근 60분 선: 저장해 둔 옛 상태(mins 칸이 없다)에서도 그대로 돈다', () => {
+        const s = fresh(), c = cfg(); delete s.mins;
+        assert.deepEqual(L.view(s, T0, c).mins, []); L.step(s, OK, T0, c); assert.deepEqual(s.mins, [[T0, 700]]);
+    });
+    await test('최근 60분 선의 값은 경고·전환 판단에 쓰지 않는다 — 그 칸에 나쁜 값이 가득해도 할 일과 상태가 같다', () => {
+        const a = fresh(), b = fresh(), c = cfg(); b.mins = Array.from({ length: 60 }, (_, i) => [T0 - (60 - i) * MIN, -1]);
+        const seq = [OK, SLOW, SLOW, DOWN, OK, DOWN, DOWN, DOWN, DOWN, DOWN, DOWN, DOWN, DOWN, DOWN];
+        assert.deepEqual(feed(a, T0, seq, c), feed(b, T0, seq, c));
+        for (const k of ['phase', 'slowCount', 'downCount', 'badRun', 'alertedAt', 'upAt']) assert.equal(a[k], b[k], k);
+    });
+    await test('홈 「지켜보는 중」: 경고 전에 몇 번째 나쁜지와 몇 번 더 이어지면 경고인지 — 그 숫자대로 실제로 경고가 난다', () => {
+        const c = cfg(); let s = fresh(); feed(s, T0, [SLOW, SLOW, SLOW], c);
+        assert.deepEqual(L.view(s, T0 + 2 * MIN, c).watch, { kind: '느림', n: 3, left: 2 });
+        assert.deepEqual(feed(s, T0 + 3 * MIN, [SLOW], c), []); assert.equal(feed(s, T0 + 4 * MIN, [SLOW], c)[0].title, '서버 응답 느림');   // 2번 더 → 경고
+        assert.equal(L.view(s, T0 + 4 * MIN, c).watch, null);                                                                               // 경고가 난 뒤에는 없다(ask 가 대신한다)
+        s = fresh(); feed(s, T0, [DOWN, DOWN], c);
+        assert.deepEqual(L.view(s, T0 + MIN, c).watch, { kind: '장애', n: 2, left: 1 }); assert.equal(feed(s, T0 + 2 * MIN, [DOWN], c)[0].title, '서버 응답 장애');
+        s = fresh(); feed(s, T0, [SLOW, SLOW, SLOW, SLOW, DOWN], c);                                                                        // 느림 4번 뒤 장애 1번 = 느림 5번째로 경고가 이미 났다
+        assert.equal(s.phase, 'alerted');
+        s = fresh(); feed(s, T0, [SLOW, OK], c); assert.equal(L.view(s, T0 + MIN, c).watch, null);                                            // 방금 값이 정상이면 없다
+        assert.equal(L.view(fresh(), T0, c).watch, null);                                                                                   // 아직 한 번도 못 쟀을 때
+    });
+    await test('★검토: 홈 「지켜보는 중」 — 느림과 장애가 섞여 이어지면 「장애 N분째」라고 하지 않는다 · 남은 횟수대로 실제로 경고가 난다', () => {
+        const c = cfg(); let s = fresh(); feed(s, T0, [SLOW, SLOW, DOWN], c);                                                               // 장애는 한 번뿐인데 이어진 것은 3번
+        assert.deepEqual(L.view(s, T0 + 2 * MIN, c).watch, { kind: '느림·장애', n: 3, left: 2 });
+        assert.deepEqual(feed(s, T0 + 3 * MIN, [DOWN], c), []); assert.deepEqual(L.view(s, T0 + 3 * MIN, c).watch, { kind: '느림·장애', n: 4, left: 1 });
+        assert.equal(feed(s, T0 + 4 * MIN, [DOWN], c)[0].title, '서버 응답 장애');                                                           // 장애 3번째 = 이어진 5번째
+        s = fresh(); feed(s, T0, [SLOW, SLOW, SLOW, DOWN], c);                                                                              // 느림 3번 뒤 장애 — 1번 더면 「느림」 경고(이어진 5번째)
+        assert.deepEqual(L.view(s, T0 + 3 * MIN, c).watch, { kind: '느림·장애', n: 4, left: 1 }); assert.equal(feed(s, T0 + 4 * MIN, [DOWN], c)[0].title, '서버 응답 느림');
+        s = fresh(); feed(s, T0, [DOWN, SLOW], c); assert.deepEqual(L.view(s, T0 + MIN, c).watch, { kind: '느림·장애', n: 2, left: 3 });      // 방금이 느림이어도 앞에 장애가 있었다
+        s = fresh(); feed(s, T0, [OK, OK, SLOW], c); assert.deepEqual(L.view(s, T0 + 2 * MIN, c).watch, { kind: '느림', n: 1, left: 4 });     // 앞의 정상은 세지 않는다
+    });
+    await test('★검토: 홈 — 전용 CPU 사용 중에는 「지켜보는 중」 숫자가 없다 · 등급을 막 바꾼 3분은 「세지 않는 중」이라고 알려 준다', () => {
+        const c = cfg(), s = upped(c); assert.equal(L.view(s, T0 + 4 * MIN, c).grace, false);                                               // 올린 직후의 쉼은 up 쪽 문장이 맡는다
+        for (let i = 4; i <= 12; i++) L.step(s, SLOW, T0 + i * MIN, c);
+        assert.equal(L.view(s, T0 + 12 * MIN, c).watch, null); assert.equal(L.view(s, T0 + 12 * MIN, c).grace, false);                       // 올려 둔 동안에는 ask·watch 가 아니라 up 이 말한다
+        L.scaled(s, 'down', { ok: true }, T0 + 13 * MIN, c, 'user'); L.step(s, SLOW, T0 + 14 * MIN, c);                                     // 내린 직후의 느림
+        const v = L.view(s, T0 + 14 * MIN, c); assert.equal(v.phase, 'normal'); assert.equal(v.lastLevel, 'slow'); assert.equal(v.watch, null); assert.equal(v.grace, true);
+        L.step(s, SLOW, T0 + 16 * MIN, c); assert.equal(L.view(s, T0 + 16 * MIN, c).grace, false); assert.deepEqual(L.view(s, T0 + 16 * MIN, c).watch, { kind: '느림', n: 1, left: 4 });
+        assert.equal(L.view(fresh(), T0, c).grace, false);
+    });
+    await test('홈 「경고 중」: 자동으로 올릴 수 있는 가장 이른 때는 알림 글과 같은 때다 · 자동을 안 쓰면 0 · 「그냥 두기」면 다시 물을 때', () => {
+        let c = cfg(), s = alerted(c), v = L.view(s, T0 + 3 * MIN, c);
+        assert.deepEqual(v.ask, { kind: '장애', since: T0 - MIN, autoAt: T0 + 7 * MIN, reaskAt: 0 });   // 경고 13:02 → 13:07 (알림 글 「13:07 에 자동으로 올립니다」와 같다)
+        c = cfg({ AUTO_MODE: 'never' }); s = alerted(c); assert.equal(L.view(s, T0 + 3 * MIN, c).ask.autoAt, 0);
+        c = cfg(); s = alerted(c); L.command(s, 'ignore', T0 + 4 * MIN, c);
+        assert.deepEqual(L.view(s, T0 + 5 * MIN, c).ask, { kind: '장애', since: T0 - MIN, autoAt: 0, reaskAt: T0 + 34 * MIN });
+        assert.equal(L.view(fresh(), T0, c).ask, null);
+    });
+    await test('★검토: 홈 「경고 중」 — 화면에 적힌 때 전에는 자동으로 올리지 않고, 그때 실제로 올린다(늘 자동 · 밤에만 자동)', () => {
+        const ups = (acts) => acts.filter((a) => a.t === 'scale').length;
+        let c = cfg(), s = alerted(c), at = L.view(s, T0 + 2 * MIN, c).ask.autoAt;                                                          // 늘 자동: 13:07
+        for (let t = T0 + 3 * MIN; t < at; t += MIN) assert.equal(ups(L.step(s, DOWN, t, c)), 0);
+        assert.equal(ups(L.step(s, DOWN, at, c)), 1);
+        // 밤에만 자동, 22:50 부터 장애 → 경고 22:52. 경고 + 5분(22:57)은 아직 낮 시간대다 — 화면은 23:00 을 말해야 하고 그때 실제로 올린다
+        c = cfg({ AUTO_MODE: 'night' }); let N = Date.UTC(2026, 11, 15, 13, 50); s = L.initialState(); s.daily = L.kst(N).day; feed(s, N, [DOWN, DOWN, DOWN], c);
+        at = L.view(s, N + 2 * MIN, c).ask.autoAt; assert.equal(at, N + 10 * MIN);
+        for (let t = N + 3 * MIN; t < at; t += MIN) { assert.equal(ups(L.step(s, DOWN, t, c)), 0); assert.equal(L.view(s, t, c).ask.autoAt, at); }
+        assert.equal(ups(L.step(s, DOWN, at, c)), 1);
+        // 밤에만 자동, 06:50 부터 장애 → 경고 06:52, 자동은 06:57 부터인데 06:57~06:59 에 정상이 한 번 끼어 못 올리고 아침이 됐다 → 화면은 「곧」이 아니라 밤 23:00 을 말한다
+        N = Date.UTC(2026, 11, 14, 21, 50); s = L.initialState(); s.daily = L.kst(N).day; feed(s, N, [DOWN, DOWN, DOWN, DOWN, DOWN, DOWN, DOWN, OK, DOWN, DOWN], c);
+        assert.equal(s.phase, 'alerted'); assert.equal(L.view(s, N + 6 * MIN, c).ask.autoAt, N + 7 * MIN);                                   // 06:56 에 보면 06:57
+        const v = L.view(s, N + 10 * MIN, c); assert.equal(v.ask.autoAt, Date.UTC(2026, 11, 15, 14, 0));                                    // 07:00 에 보면 그날 밤 23:00
+        let n = 0; for (let t = N + 10 * MIN; t < v.ask.autoAt; t += MIN) n += ups(L.step(s, DOWN, t, c));
+        assert.equal(n, 0); assert.equal(ups(L.step(s, DOWN, v.ask.autoAt, c)), 1);
+    });
+    await test('홈 「전용 CPU 사용 중」: 자동으로 내릴 수 있는 가장 이른 때 = 최소 유지가 끝나고 30분 내내 정상인 때 — 그때 실제로 내린다', () => {
+        const c = cfg(), s = upped(c);                                              // 13:03 에 올림 · 최소 유지 60분 → 가장 이르면 14:03
+        assert.equal(L.view(s, T0 + 3 * MIN, c).up.downAt, T0 + 63 * MIN); assert.equal(L.view(s, T0 + 3 * MIN, c).up.at, T0 + 3 * MIN);
+        let acts = []; for (let i = 4; i <= 63; i++) acts = L.step(s, OK, T0 + i * MIN, c);
+        assert.deepEqual(acts.filter((a) => a.t === 'scale'), [{ t: 'scale', dir: 'down', by: 'auto' }]);
+        const s2 = upped(c); for (let i = 4; i <= 70; i++) L.step(s2, i === 70 ? OK : SLOW, T0 + i * MIN, c);   // 유지 시간은 지났지만 방금에야 정상이 됐다 → 30분 더
+        assert.equal(L.view(s2, T0 + 70 * MIN, c).up.downAt, T0 + 100 * MIN);
+        assert.equal(L.view(fresh(), T0, c).up, null);
+    });
+    await test('★검토: 홈 「전용 CPU 사용 중」 — 정상이 이미 이어졌으면 그때부터 센다 · 다시 나빠져 유지 시간이 2배가 된 것도 그대로 말한다', () => {
+        const c = cfg(), s = upped(c); for (let i = 4; i <= 80; i++) L.step(s, i < 60 ? SLOW : OK, T0 + i * MIN, c);                         // 14:00 부터 정상 → 14:30 (지금 + 30분이 아니다)
+        assert.equal(L.view(s, T0 + 80 * MIN, c).up.downAt, T0 + 90 * MIN);
+        const r = fresh(); r.downAt = T0 - 10 * MIN; feed(r, T0, [DOWN, DOWN, DOWN], c); assert.equal(r.relapses, 1);                         // 내린 지 10분 만에 다시 경고
+        L.scaled(r, 'up', { ok: true, prevGuest: { cpu_kind: 'shared', cpus: 8, memory_mb: 2048 } }, T0 + 3 * MIN, c, 'user');
+        assert.equal(L.view(r, T0 + 3 * MIN, c).up.downAt, T0 + 123 * MIN);                                                                  // 최소 유지 120분
+        let acts = [], at = 0; for (let i = 4; i <= 130 && !at; i++) { acts = L.step(r, OK, T0 + i * MIN, c); if (acts.some((a) => a.t === 'scale')) at = T0 + i * MIN; }
+        assert.equal(at, T0 + 123 * MIN);
+    });
+    await test('홈 숫자: 오늘 확인하지 못한 분 · 서버가 켜진 시각 · 1시간 추가 요금', () => {
+        const s = fresh(), c = cfg(); feed(s, T0, [{ ...OK, started: '2026-12-15T03:52:00.000Z' }, OK, OK], c);   // 13:00~13:02 세 번 확인
+        const v = L.view(s, T0 + 2 * MIN, c);                                                                    // 13:02 = 오늘 782분째
+        assert.equal(v.today.n, 3); assert.equal(v.missedMin, 780); assert.equal(v.bootAt, Date.UTC(2026, 11, 15, 3, 52));   // 13:02 까지 783번 볼 수 있었고 3번 봤다
+        assert.equal(v.hourCost, '약 0.06달러(약 90원)'); assert.equal(L.view(fresh(), T0, c).bootAt, 0);
+    });
+    await test('★검토: 홈 숫자 — 자정을 넘기면 오늘 숫자는 오늘 것만 센다 · 하루를 빠짐없이 봤으면 못 본 분이 0 이다', () => {
+        const c = cfg(), D0 = Date.UTC(2026, 11, 15, 14, 50), s = L.initialState(); s.daily = L.kst(D0).day;                               // 23:50 부터
+        feed(s, D0, [SLOW, SLOW, OK, OK, OK, OK, OK, OK, OK, OK], c);                                                                       // 23:50~23:59 열 번
+        let v = L.view(s, D0 + 9 * MIN, c); assert.deepEqual(v.today, { slow: 2, down: 0, n: 10 }); assert.equal(v.missedMin, 1430);
+        feed(s, D0 + 10 * MIN, [OK, DOWN], c); v = L.view(s, D0 + 11 * MIN, c);                                                              // 00:00 · 00:01
+        assert.deepEqual(v.today, { slow: 0, down: 1, n: 2 }); assert.equal(v.missedMin, 0);
     });
     await test('재기: 상태 확인 주소의 답에서 서버가 켜진 시각을 읽는다 — 못 읽어도 잰 값은 그대로 쓴다', async () => {
         const mk = (health) => async (u) => (u.endsWith('/api/health') ? health : { status: 200, body: { cancel: async () => {} } });
