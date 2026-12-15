@@ -54,6 +54,8 @@ const runId = (i) => { const m = /run_id=(\S+)/.exec(fires[i == null ? fires.len
     try {
         const app = express();
         app.use('/api/admin/claude-relay/state', (q, r, next) => { stateCalls++; return net.stateDown ? r.status(net.stateDown).json({ error: '시험용 끊김' }) : next(); });
+        // CR_SLOW_MS=400 처럼 주면 관리자 경로의 응답을 그만큼 늦춘다 — 느린 CI 를 흉내 내, 「다시 그리기 전에 판정하는」 시험을 가려낸다(평소에는 0).
+        if (+process.env.CR_SLOW_MS) app.use('/api/admin/claude-relay', (q, r, next) => setTimeout(next, +process.env.CR_SLOW_MS));
         app.use(router);
         app.get('/', (q, r) => r.sendFile(path.join(root, 'client/index2.html')));
         app.use(express.static(path.join(root, 'client')));
@@ -76,6 +78,11 @@ const runId = (i) => { const m = /run_id=(\S+)/.exec(fires[i == null ? fires.len
         const text = (sel) => page.evaluate((s) => { const e = document.querySelector(s); return e ? e.innerText : null; }, sel);
         const has = (t, ms) => page.waitForFunction(([s, x]) => { const e = document.querySelector(s); return !!e && e.innerText.indexOf(x) >= 0; }, [box, t], { timeout: ms || 9000 });
         const click = (sel) => page.click(box + ' ' + sel);
+        // ⚠버튼 동작은 「알림 줄에 결과 쓰기 → 서버에서 상태 다시 받기 → 화면 다시 그리기」 순서다. 알림 줄 글만 기다리고 곧바로 화면을 판정하면 아직 옛 화면일 수 있다
+        //   (2026-12-15 main 의 전체 검사가 실제로 그렇게 실패했다 — 「새 대화」 뒤 말풍선 0개). 화면 판정 앞에는 그 화면에 생길 것(appear)·사라질 것(gone)을 기다린다.
+        const appear = (sel) => page.waitForSelector(box + ' ' + sel, { state: 'attached', timeout: 9000 });
+        const gone = (sel) => page.waitForSelector(box + ' ' + sel, { state: 'detached', timeout: 9000 });
+        const lacks = (t) => page.waitForFunction(([s, x]) => { const e = document.querySelector(s); return !!e && e.innerText.indexOf(x) < 0; }, [box, t], { timeout: 9000 });
         /** CR_SHOT_DIR 를 주면 그 폴더에 화면 그림을 남긴다(사람이 모양을 볼 때만 — 판정에는 안 쓴다). */
         const shot = async (name) => { if (process.env.CR_SHOT_DIR) await page.screenshot({ path: path.join(process.env.CR_SHOT_DIR, name + '.png') }); };
         const openTab = async () => { await page.evaluate(() => window.showUnifiedAdminModal('claude')); await page.waitForSelector(box + ' [data-cr-sub]', { timeout: 9000 }); };
@@ -92,9 +99,10 @@ const runId = (i) => { const m = /run_id=(\S+)/.exec(fires[i == null ? fires.len
             await has('아직 올라온 목록이 없습니다');
             assert.strictEqual(await page.locator(box + ' [data-cr-act="refresh"]').count(), 0, '세션을 깨워 목록을 읽게 하는 버튼은 없다(깨워진 세션은 목록을 못 읽는다)');
             await click('[data-cr-act="sub"][data-sub="chat"]');
+            await appear('[data-cr-sub="chat"]');
         });
         await check('「같이 쓰기 켜기」 — 확인 창에 동의해야 시험 세션을 깨우고, 그 세션이 응답해야 「연결됨」이 된다(그 전에는 「연결 시험 중」)', async () => {
-            await page.click(box + ' [data-cr-conn] summary');
+            if (!(await page.evaluate((s) => document.querySelector(s + ' [data-cr-conn]').open, box))) await page.click(box + ' [data-cr-conn] summary');
             let asked = '';
             page.once('dialog', (d) => { asked = d.message(); d.dismiss(); });
             await click('[data-cr-act="channel"]');
@@ -119,6 +127,7 @@ const runId = (i) => { const m = /run_id=(\S+)/.exec(fires[i == null ? fires.len
             await page.fill(box + ' [data-cr-text]', '어젯밤 브리핑 세션 어떻게 됐어?\n<img src=x onerror="window.__xss=1">');
             await click('[data-cr-act="send"]');
             await has('세션에 전달했습니다 — 답이 오면 알림을 보냅니다.');
+            await appear('[data-cr-bubble="admin"]'); await has('세션에 전달했습니다 — 시작을 기다리는 중');
             assert.strictEqual(fires.length, 2); assert.ok(/^claude-relay run_id=cr-\d{12}-[0-9a-f]{16} kind=ask$/.test(fires[1]), fires[1]);
             assert.strictEqual(await page.locator(box + ' [data-cr-bubble="admin"]').count(), 1);
             assert.strictEqual(await page.inputValue(box + ' [data-cr-text]'), '', '보낸 뒤 글 칸이 비워져야 한다');
@@ -210,7 +219,7 @@ const runId = (i) => { const m = /run_id=(\S+)/.exec(fires[i == null ? fires.len
             assert.strictEqual((await session('report', { task: '조석 열쇠로 보고', stage: 'done', text: 'x' }, TIDE)).status, 401, '조석 열쇠로는 목록 올리기만 된다');
             const up = await session('tasks', list, TIDE);
             assert.strictEqual(up.status, 200); assert.strictEqual(up.body.tasks, 2);
-            await click('[data-cr-act="sub"][data-sub="chat"]'); await click('[data-cr-act="sub"][data-sub="tasks"]');
+            await click('[data-cr-act="sub"][data-sub="tasks"]');   // 같은 하위 탭을 다시 누르면 다시 그린다(다른 탭을 거치면 그 탭이 잠깐 그려져 「사라짐」 기다림이 일찍 끝난다)
             await has('연안 브리핑 정시 판');
             let t = await text(box);
             assert.ok(/\d\d-\d\d \d\d:\d\d 기준 · 2개/.test(t) && /주기 매일 05:48 · 다음 12-16 05:48 · 마지막 성공 \(12-15 05:48\)/.test(t) && /꺼짐/.test(t) && /마지막 기록 없음/.test(t), t);
@@ -220,15 +229,15 @@ const runId = (i) => { const m = /run_id=(\S+)/.exec(fires[i == null ? fires.len
             await shot('3_tasks');
             // 올리는 예약 작업이 멈춰 주기의 두 배(6시간)가 넘도록 새 목록이 없으면 화면이 알린다
             relay._state().tasks.at -= 7 * 3600000;
-            await click('[data-cr-act="sub"][data-sub="chat"]'); await click('[data-cr-act="sub"][data-sub="tasks"]');
+            await click('[data-cr-act="sub"][data-sub="tasks"]');   // 같은 하위 탭을 다시 누르면 다시 그린다(다른 탭을 거치면 그 탭이 잠깐 그려져 「사라짐」 기다림이 일찍 끝난다)
             await has('목록이 오래됐습니다');
             t = await text(box);
             assert.ok(/3시간마다 올라와야 하는데/.test(t) && /연안 브리핑 정시 판/.test(t), t);
             await shot('3b_tasks_stale');
             assert.strictEqual((await session('tasks', list)).status, 200);   // 자동 반영 열쇠로도 올릴 수 있다
-            await click('[data-cr-act="sub"][data-sub="chat"]'); await click('[data-cr-act="sub"][data-sub="tasks"]');
-            await has('3시간마다 읽어 올립니다');
-            assert.ok(!/목록이 오래됐습니다/.test(await text(box)));
+            await click('[data-cr-act="sub"][data-sub="tasks"]');   // 같은 하위 탭을 다시 누르면 다시 그린다(다른 탭을 거치면 그 탭이 잠깐 그려져 「사라짐」 기다림이 일찍 끝난다)
+            await lacks('목록이 오래됐습니다');
+            assert.ok(/3시간마다 읽어 올립니다/.test(await text(box)));
         });
         await check('보고함 — 예약 작업이 남긴 줄이 최근 것부터 보인다(실패는 「실패」 뱃지)', async () => {
             await session('report', { task: '통보문 특보 6시간 점검', stage: 'failed', text: '기상청 응답 없음', session_url: 'https://claude.ai/code/session_r' });
@@ -246,6 +255,7 @@ const runId = (i) => { const m = /run_id=(\S+)/.exec(fires[i == null ? fires.len
             await page.fill(box + ' [data-cr-text]', '한 가지 더');
             await click('[data-cr-act="send"]');
             await has('세션에 전달하지 못했습니다 — [다시 보내기]를 눌러 주세요.');
+            await has('전달되지 않은 글·답이 1건 있습니다');
             assert.ok(/아직 세션이 가져가지 않음/.test(await text(box)) && /전달되지 않은 글·답이 1건 있습니다/.test(await text(box)));
             assert.ok(/^⚠ 클로드 전달 실패 — /.test(pushes[3].title), pushes[3] && pushes[3].title);
             net.fireStatus = 200;
@@ -256,7 +266,7 @@ const runId = (i) => { const m = /run_id=(\S+)/.exec(fires[i == null ? fires.len
             await page.waitForSelector(box + ' [data-cr-act="retry"]');
             await click('[data-cr-act="retry"]');
             await has('세션에 전달했습니다 — 답이 오면 알림을 보냅니다.');
-            assert.strictEqual(await page.locator(box + ' [data-cr-act="retry"]').count(), 0);
+            await gone('[data-cr-act="retry"]');
             const c = await session('claim', { run_id: runId() });
             assert.deepStrictEqual(c.body.new.map((m) => m.text), ['한 가지 더']);
             await session('done', { run_id: runId(), outcome: 'failed', text: '저장소를 받지 못했습니다.' });
@@ -310,6 +320,7 @@ const runId = (i) => { const m = /run_id=(\S+)/.exec(fires[i == null ? fires.len
             assert.ok(!/대화방 닫기/.test(await text(box)));
             await click('[data-cr-act="close"]');
             await has('대화를 보관했습니다');
+            await appear('[data-cr-act="open"]');
             assert.ok(/보관/.test(await text(box + ' [data-cr-act="open"]')));
             await click('[data-cr-act="hide"]');
             assert.strictEqual(await page.evaluate((s) => getComputedStyle(document.querySelector(s + ' [data-cr-msg]')).display, box), 'none', '✕ 를 누르면 알림 줄이 닫힌다');
@@ -318,7 +329,7 @@ const runId = (i) => { const m = /run_id=(\S+)/.exec(fires[i == null ? fires.len
             assert.strictEqual((await text(box + ' [data-cr-act="close"]')).trim(), '다시 열기');
             await click('[data-cr-act="close"]');
             await has('대화를 다시 열었습니다.');
-            assert.strictEqual(await page.locator(box + ' [data-cr-closedhint]').count(), 0);
+            await gone('[data-cr-closedhint]');
         });
         await check('상태를 받지 못하면 「못 본 것」이라고 알리고 앞서 그린 글은 남긴다 · 다른 화면으로 옮겼으면 옛 방의 글은 지운다 · 복구되면 스스로 다시 그린다', async () => {
             net.stateDown = 503;
