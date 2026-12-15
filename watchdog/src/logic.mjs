@@ -181,7 +181,7 @@ export function step(s, obs, now, cfg) {
     // 방금 한 올림·내림의 진행(화면 게이지) — 실제로 본 것만 적는다. 판단에는 쓰지 않는다. 지켜보는 시간(MOVE_MIN)이 끝나도록 못 본 단계는 기록에 한 줄 남긴다(조용히 「다 됐다」로 보이지 않게)
     const mv = s.move;
     if (mv && !mv.closed) {
-        if (!mv.boot && (s.boots || []).some((at) => at >= mv.at)) mv.boot = now;
+        if (!mv.boot && (s.boots || []).some((at) => at > mv.at)) mv.boot = now;   // 요청한 뒤에 본 것만(같은 분에 요청보다 먼저 본 다시 시작은 세지 않는다)
         if (mv.boot && !mv.ok && lv === 'ok') mv.ok = now;
         if (now - mv.at > cfg.MOVE_MIN * MIN) {
             mv.closed = true;
@@ -204,7 +204,9 @@ export function step(s, obs, now, cfg) {
         s.slowCount = lv === 'ok' ? 0 : s.slowCount + 1;
         const kind = s.downCount >= cfg.DOWN_CHECKS ? '장애' : s.slowCount >= cfg.SLOW_CHECKS ? '느림' : '';
         if (kind) {
-            const relapse = s.downAt && now - s.downAt <= cfg.RELAPSE_MIN * MIN, checks = kind === '장애' ? cfg.DOWN_CHECKS : cfg.SLOW_CHECKS;
+            // 재발 = 되돌린 뒤 RELAPSE_MIN 안에 「다시 나빠지기 시작」했다. 경고가 나간 때가 아니라 처음 나빠진 때로 본다 — 경고는 장애 3분·느림 5분이 이어져야 나가므로,
+            // 경고 시각으로 재면 내린 뒤 26~30분에 나빠진 것을 재발로 세지 못했다(2026-12-16 별도 검토 「중간 1」)
+            const checks = kind === '장애' ? cfg.DOWN_CHECKS : cfg.SLOW_CHECKS, relapse = s.downAt && now - checks * MIN - s.downAt <= cfg.RELAPSE_MIN * MIN;
             Object.assign(s, { phase: 'alerted', alertKind: kind, alertedAt: now, remindedAt: now, okCount: 0, badSince: now - checks * MIN, relapses: relapse ? (s.relapses || 0) + 1 : 0 });
             // 「일」의 시작 = 처음 나빠진 때. 다만 앞의 일이 끝난 뒤로만 잡는다 — 올려 둔 채 계속 나빠서 손으로 내린 경우, 나쁜 구간은 앞의 일 때부터 이어져 있어 같은 시간을 두 번 세게 된다
             const prev = s.incidents[s.incidents.length - 1];
@@ -215,7 +217,8 @@ export function step(s, obs, now, cfg) {
     } else if (s.phase === 'alerted' || s.phase === 'ignored') {
         if (lv === 'ok') {
             if (++s.okCount >= cfg.RECOVER_CHECKS) {
-                Object.assign(s, { phase: 'normal', slowCount: 0, downCount: 0, okCount: 0, relapses: 0 });
+                // 올리지 않고 끝난 경고는 재발 횟수에서 이 경고가 보탠 한 번만 물린다. 0으로 지우면 같은 30분 안에 다시 나빠져 올릴 때 배로 늘린 유지 시간이 처음(1시간)으로 돌아간다(별도 검토 「낮음 7」)
+                Object.assign(s, { phase: 'normal', slowCount: 0, downCount: 0, okCount: 0, relapses: Math.max(0, (s.relapses || 0) - 1) });
                 note(s, now, '서버 응답이 저절로 정상으로 돌아옴 (등급은 바꾸지 않음)', cfg);
                 closeInc(s, now, cfg, null);
                 push(acts, '서버 응답 정상', '등급을 바꾸지 않았는데 응답이 정상으로 돌아왔습니다.');
@@ -338,7 +341,8 @@ export function scaled(s, dir, res, now, cfg, by) {
     } else {
         const min = (now - s.upAt) / MIN, m = kst(now).month;
         s.months[m] = (s.months[m] || 0) + min;
-        Object.assign(s, { phase: 'normal', downAt: now, slowCount: 0, downCount: 0, okCount: 0, badRun: 0, holdMin: 0, downTry: null, graceUntil: now + cfg.GRACE_MIN * MIN, move: { dir: 'down', by, at: now, boot: 0, grade: 0, ok: 0 } });
+        Object.assign(s, { phase: 'normal', downAt: now, slowCount: 0, downCount: 0, okCount: 0, badRun: 0, holdMin: 0, downTry: null, graceUntil: now + cfg.GRACE_MIN * MIN,
+            move: res.same ? null : { dir: 'down', by, at: now, boot: 0, grade: 0, ok: 0 } });   // same = Fly 가 이미 그 등급이라 요청을 보내지 않았다(fly.mjs) — 「요청을 받음」도, 다시 켜질 일도 없다
         note(s, now, `원래 등급으로 되돌림 (${who}) — 전용 CPU 사용 ${span(min)}, 추가 요금 ${cost(min, cfg)}`, cfg);
         closeInc(s, now, cfg, min);
         push(acts, '원래 등급으로 되돌림', `${by === 'auto' ? `${cfg.STABLE_MIN}분 연속 정상이라 자동으로` : '요청대로'} 원래 등급으로 되돌렸습니다. 전용 CPU 사용 ${span(min)}, 추가 요금 ${cost(min, cfg)}. 이번 달 누계 ${span(s.months[m])}, ${cost(s.months[m], cfg)}.`);
@@ -393,7 +397,7 @@ export function view(s, now, cfg) {
         rules: `느림 ${cfg.SLOW_MS / 1000}초 초과 ${cfg.SLOW_CHECKS}분 · 장애 ${cfg.DOWN_MS / 1000}초 초과 ${cfg.DOWN_CHECKS}분 · 무응답 ${cfg.AUTO_MODE === 'never' ? '자동 전환 안 함' : cfg.AUTO_AFTER_MIN + '분이면 자동 전환' + (cfg.AUTO_MODE === 'night' ? '(밤에만)' : '')} · ${cfg.STABLE_MIN}분 연속 정상이면 복귀(되돌린 뒤 ${cfg.RELAPSE_MIN}분 안에 다시 나빠져 올린 때와 손으로 올린 때는 최소 ${cfg.HOLD_MIN}분 유지)`,
         // 올림·내림 진행과 안정 시간 — 화면 게이지(public/index.html renderMove). 실제로 본 값만 내준다(어림한 남은 시간은 없다)
         move: moveView(s, now, cfg),
-        calm: s.phase === 'up' ? { need: cfg.STABLE_MIN, have: Math.min(cfg.STABLE_MIN, s.goodSince ? Math.floor((now - s.goodSince) / MIN) : 0), hold: s.holdMin || 0, held: Math.min(s.holdMin || 0, Math.floor((now - s.upAt) / MIN)) } : null,
+        calm: s.phase === 'up' ? { need: cfg.STABLE_MIN, have: Math.min(cfg.STABLE_MIN, s.goodSince && l ? Math.max(0, Math.floor((l.at - s.goodSince) / MIN)) : 0), hold: s.holdMin || 0, held: Math.min(s.holdMin || 0, Math.floor((now - s.upAt) / MIN)) } : null,
         // 시계로 최근 24시간(지금 시간 포함). 잰 적이 없는 시간은 n:0 으로 그 자리에 둔다 — 「기록이 있는 24칸」을 이어 붙이면 감시자가 쉰 시간이 그림에서 사라진다
         hours: Array.from({ length: 24 }, (_, i) => { const k = kst(now - (23 - i) * 60 * MIN).hourKey, b = s.stats[k], hour = k.slice(5).replace('T', ' ') + '시'; return b ? { hour, avg: b.okN ? Math.round(b.sum / b.okN) : null, max: b.max, n: b.n, slow: b.slow, down: b.down } : { hour, avg: null, max: 0, n: 0, slow: 0, down: 0 }; }),
         log: s.log.slice(-60).reverse().map((e) => e.text),

@@ -395,7 +395,7 @@ function renderMove(s) {
         const what = m.dir === 'up' ? '전용 CPU 로 올림' : '원래 등급으로 내림';
         kids.push(el('div', 'between', null, [el('h2', '', `${what} (${m.by})`), el('span', 'sub', `${m.done}/${m.total} 확인`)]));
         const g = el('div', 'gauge', null, m.steps.map((x) => el('i', x.state))); g.setAttribute('role', 'img'); g.setAttribute('aria-label', `${what} 진행 ${m.total}단계 가운데 ${m.done}단계 확인`);
-        kids.push(g, el('div', 'steps', null, m.steps.map((x) => el('div', x.state, x.state === 'done' ? `✓ ${x.name} · ${x.at}` : x.state === 'wait' ? `… ${x.name} — 기다리는 중` : `⚠ ${x.name} — 10분 동안 확인 못 함`))));
+        kids.push(g, el('div', 'steps', null, m.steps.map((x) => el('div', x.state, x.state === 'done' ? `✓ ${x.name} · ${x.at}` : x.state === 'wait' ? `… ${x.name} — 기다리는 중` : `⚠ ${x.name} — 확인 못 함`))));
         if (m.steps.some((x) => x.state === 'miss')) kids.push(el('p', 'sub', '확인 못 한 단계가 있습니다. 실제로 안 된 것인지 감시자가 못 본 것인지는 [기록] 탭과 [Fly 연결 시험]으로 봐 주세요.'));
     }
     if (c) {

@@ -126,7 +126,7 @@ async function test(name, fn) { try { await fn(); pass++; console.log('✅ ' + n
         w.started = 'B'; await w.ticks(1, 'ok'); assert.equal(await steps(), 'done done done wait');           // 켜진 시각이 바뀐 것과 정상 응답을 봤다
         await w.ticks(1); v = await w.api('/api/state'); assert.equal(v.move.done, 4);                        // 판정을 쉬는 3분이 지나 Fly 등급을 읽었다
         assert.match(v.move.steps[3].name, /전용 CPU 확인/); assert.match(v.move.steps[3].at, /^\d\d:\d\d$/);
-        await w.ticks(5); v = await w.api('/api/state'); assert.equal(v.calm.have, 6); assert.equal(v.move.done, 4);   // 처음 정상을 잰 때부터 6분째(여섯 번 연속 정상) · 올린 것은 전용 CPU 를 쓰는 동안 계속 보인다
+        await w.ticks(5); v = await w.api('/api/state'); assert.equal(v.calm.have, 5); assert.equal(v.move.done, 4);   // 처음 정상을 잰 때부터 마지막으로 잰 때까지 5분(재지 않은 시간은 세지 않는다) · 올린 것은 전용 CPU 를 쓰는 동안 계속 보인다
         await w.ticks(5); assert.equal(w.state().phase, 'normal'); w.started = 'C';                           // 10분 연속 정상 → 내림, 서버가 한 번 더 다시 켜진다
         v = await w.api('/api/state'); assert.equal(v.move.dir, 'down'); assert.equal(v.calm, null); assert.equal(await steps(), 'done wait wait wait');
         await w.ticks(4); v = await w.api('/api/state'); assert.equal(v.move.done, 4); assert.match(v.move.steps[3].name, /원래 등급 확인/);
@@ -180,6 +180,27 @@ async function test(name, fn) { try { await fn(); pass++; console.log('✅ ' + n
         await w.ticks(1, 'ok'); assert.equal(w.guest.cpu_kind, 'performance'); assert.equal(w.flyPosts.length, 2);
         assert.equal(w.state().upAt, upAt); assert.deepEqual(w.state().prevGuest, SHARED); assert.equal(w.last().title, '등급이 되돌아가 다시 올림');
         await w.ticks(5); assert.equal(w.flyPosts.length, 2);             // 맞게 올라가 있으면 다시 건드리지 않는다
+    });
+    // ── 2026-12-16 별도 검토(스레드 「CPU 내리는 규칙과 게이지 검토」, /mnt/project-files/reviews/pr1808-down-rule-gauge/REVIEW.md)에서 나온 것 ──
+    await test('★검토: 10분을 세는 중에 배포가 등급을 되돌려 다시 올리면 「연속 정상」을 처음부터 센다 — 3분 뒤 곧바로 내리지 않는다', async () => {
+        const w = world(); await w.ticks(8, 'down'); await w.ticks(11, 'ok'); assert.equal(w.state().phase, 'up'); assert.equal(w.flyPosts.length, 1);   // 쉬는 3분 + 정상 8분째
+        w.guest = { ...SHARED }; await w.ticks(1);                        // 배포가 공유형으로 되돌림 → 다시 올린다(재는 값은 계속 정상)
+        assert.equal(w.flyPosts.length, 2); assert.equal(w.guest.cpu_kind, 'performance'); assert.equal(w.state().goodSince, 0);
+        await w.ticks(12); assert.equal(w.flyPosts.length, 2); assert.equal(w.state().phase, 'up');                  // 다시 쉬는 3분 + 정상 9분 — 아직 안 내린다
+        await w.ticks(1); assert.deepEqual(w.flyPosts[2], SHARED); assert.equal(w.state().phase, 'normal');
+    });
+    await test('★검토: 배포가 되돌린 등급을 다시 올리지 못하는 동안 게이지는 「Fly 에서 전용 CPU 확인」을 됨으로 두지 않는다 · 늦게 본 것은 기록에도 남는다', async () => {
+        const w = world(), last = async () => (await w.api('/api/state')).move.steps[3].state;
+        await w.ticks(8, 'down'); await w.ticks(4, 'ok'); assert.equal(await last(), 'done');
+        w.guest = { ...SHARED }; w.flyStatus = 409; await w.ticks(1); assert.equal(await last(), 'wait');             // Fly 는 공유형인데 다시 올리기는 거절
+        await w.ticks(6); assert.equal(await last(), 'miss'); assert.equal(w.guest.cpu_kind, 'shared');               // 지켜보는 10분이 지났다
+        w.flyStatus = 200; await w.ticks(1); await w.ticks(4); assert.equal(await last(), 'done');                    // 풀려서 다시 올렸고, 쉬는 3분 뒤 Fly 에서 읽었다
+        assert.equal(w.state().log.filter((x) => /Fly 에서 전용 CPU 확인 — 앞서 확인하지 못했던 것을 지금 봄/.test(x.text)).length, 1);
+    });
+    await test('★검토: 내리려고 보니 Fly 가 이미 공유형이면(요청을 안 보냄) 진행 단계를 만들지 않는다 — 10분 뒤 헛경고가 없다', async () => {
+        const w = world(); await w.api('/api/cmd', { cmd: 'approve' }); w.now += 5 * MIN; w.guest = { ...SHARED }; const posts = w.flyPosts.length;
+        await w.api('/api/cmd', { cmd: 'down' }); assert.equal(w.flyPosts.length, posts); assert.equal(w.state().phase, 'normal'); assert.equal((await w.api('/api/state')).move, null);
+        await w.ticks(12, 'ok'); assert.ok(!w.state().log.some((x) => /확인하지 못한 것/.test(x.text)));
     });
     await test('되돌아간 등급을 다시 올리지 못하면(배포가 잡고 있을 때) 10분에 한 번만 알리고, 풀리면 올린다', async () => {
         const w = world(); await w.subscribe(); await w.api('/api/cmd', { cmd: 'approve' });

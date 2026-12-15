@@ -117,6 +117,26 @@ async function test(name, fn) { try { await fn(); pass++; console.log('✅ ' + n
         const s2 = upped(); L.scaled(s2, 'down', { ok: true }, T0 + 100 * MIN, cfg(), 'auto');
         assert.equal(again(s2, T0 + 140 * MIN), 0);
     });
+    // ── 2026-12-16 별도 검토에서 나온 것(/mnt/project-files/reviews/pr1808-down-rule-gauge/REVIEW.md) ──
+    await test('★검토: 재발은 「다시 나빠지기 시작한 때」로 잰다 — 내린 뒤 30분 안에 나빠지기 시작했으면 경고가 30분을 넘겨 나가도 재발이다', () => {
+        const hold = (n, bad, k) => { const s = upped(), d = T0 + 100 * MIN; L.scaled(s, 'down', { ok: true }, d, cfg(), 'auto'); feed(s, d + 3 * MIN, new Array(n - 3).fill(OK)); feed(s, d + n * MIN, new Array(k).fill(bad)); assert.equal(s.phase, 'alerted'); L.scaled(s, 'up', { ok: true }, d + (n + k) * MIN, cfg(), 'auto'); return s.holdMin; };
+        assert.equal(hold(29, DOWN, 3), 60); assert.equal(hold(31, DOWN, 3), 60); assert.equal(hold(32, DOWN, 3), 0);   // 장애: 옛 판정(경고 시각)은 29분째부터 재발로 못 셌다
+        assert.equal(hold(27, SLOW, 5), 60); assert.equal(hold(31, SLOW, 5), 60); assert.equal(hold(32, SLOW, 5), 0);   // 느림: 옛 판정은 27분째부터 못 셌다
+    });
+    await test('★검토: 올리지 않고 저절로 풀린 경고는 재발 횟수를 0으로 지우지 않는다(그 경고가 보탠 한 번만 물린다) — 같은 30분 안에 또 나빠져 올리면 배로 늘린 유지가 이어진다', () => {
+        const s = upped(); s.relapses = 2; const d = T0 + 100 * MIN; L.scaled(s, 'down', { ok: true }, d, cfg(), 'auto');
+        feed(s, d + 3 * MIN, [DOWN, DOWN, DOWN]); assert.equal(s.relapses, 3); feed(s, d + 6 * MIN, [OK, OK, OK]); assert.equal(s.phase, 'normal'); assert.equal(s.relapses, 2);
+        feed(s, d + 9 * MIN, [DOWN, DOWN, DOWN]); L.scaled(s, 'up', { ok: true }, d + 12 * MIN, cfg(), 'auto'); assert.equal(s.holdMin, 240);
+        const calm = fresh(); feed(calm, T0, [DOWN, DOWN, DOWN, OK, OK, OK]); assert.equal(calm.relapses, 0);   // 재발이 아니었던 경고는 0 그대로
+    });
+    await test('★검토: 게이지 — 요청과 같은 분에 먼저 본 다시 시작은 세지 않는다 · 감시자가 쉬는 동안 「연속 정상」 막대가 저절로 차지 않는다', () => {
+        const s = fresh(); feed(s, T0, [{ ...OK, started: 'A' }, { ...SLOW, started: 'A' }, { ...SLOW, started: 'A' }, { ...SLOW, started: 'A' }, { ...SLOW, started: 'A' }]);
+        const t = T0 + 5 * MIN; L.step(s, { ...SLOW, started: 'B' }, t, cfg()); assert.equal(s.boots.length, 1);                  // 스스로 다시 켜진 것을 13:05 에 봤다
+        L.scaled(s, 'up', { ok: true }, t, cfg(), 'user'); L.step(s, { ...OK, started: 'B' }, t + MIN, cfg()); assert.equal(s.move.boot, 0);   // 같은 분의 요청 — 그 다시 시작은 요청 앞의 것이다
+        L.step(s, { ...OK, started: 'C' }, t + 2 * MIN, cfg()); assert.equal(s.move.boot, t + 2 * MIN);
+        feed(s, t + 3 * MIN, [OK, OK, OK, OK, OK]);                                                                              // 13:08~13:12 정상, 그 뒤 감시자가 멈춤
+        assert.equal(L.view(s, t + 7 * MIN, cfg()).calm.have, 4); assert.equal(L.view(s, t + 40 * MIN, cfg()).calm.have, 4);
+    });
     await test('★재발로 올린 때는 10분 연속 정상이어도 1시간이 차기 전에는 내리지 않는다 → 1시간이 지나면 내린다 · 올렸다는 알림과 기록에 그 까닭이 적힌다', () => {
         const s = upped(); L.scaled(s, 'down', { ok: true }, T0 + 100 * MIN, cfg(), 'auto');
         feed(s, T0 + 110 * MIN, [DOWN, DOWN, DOWN]); const up = T0 + 113 * MIN, told = L.scaled(s, 'up', { ok: true }, up, cfg(), 'auto');
