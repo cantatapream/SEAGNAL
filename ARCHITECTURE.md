@@ -2,7 +2,7 @@
 
 > 이 문서 하나로 앱의 전체 구조·중점 원칙·각 파일의 특징을 파악할 수 있습니다.
 > 자동 생성: `node scripts/refactor/gen_architecture.js > ARCHITECTURE.md` (구조 변경 시 재생성)
-> 마지막 생성 기준: 프론트 JS 169개 · 코드 추가·수정 규칙은 `DEVELOPMENT_GUIDE.md` 참고.
+> 마지막 생성 기준: 프론트 JS 170개 · 코드 추가·수정 규칙은 `DEVELOPMENT_GUIDE.md` 참고.
 
 ---
 
@@ -31,6 +31,7 @@ client/js/
 │   ├── admin_bulletin_decide.js
 │   ├── admin_bulletin_watch.js
 │   ├── admin_chat.js
+│   ├── admin_claude_relay.js
 │   ├── admin_collect.js
 │   ├── admin_data_status.js
 │   ├── admin_location_status.js
@@ -258,6 +259,7 @@ client/js/
 | `admin_bulletin_decide.js` | 관리자 → 특보 관리 → 「통보문 관찰」 탭 맨 위의 「⚠ 관리자 확인 필요」 카드 목록과 건 화면(아래에서 올라오는 창). |
 | `admin_bulletin_watch.js` | 관리자 → 특보 관리 → 「통보문 관찰」 탭. 방재기상플랫폼 통보문 관련 기능을 한곳에 모은다. |
 | `admin_chat.js` | 관리자 센터 → 제보·신고 → 「관리자와 대화」 탭. 사용자와 1:1 대화 목록과 대화방(읽기·답장·사진·종료·차단). |
+| `admin_claude_relay.js` | 관리자 센터 「클로드」 탭 — 클로드 앱에 들어가지 않고 여기서 ① 클라우드 Claude 세션에 글을 보내고 답을 받고(대화방 |
 | `admin_collect.js` | 특보 수집 테스트, 결과 팝업, 방문자 통계 차트 |
 | `admin_data_status.js` | 관리자 → 점검 → 「데이터 수집현황」 화면(수집 목록·현재 원천 상태·오류·복구 이력) |
 | `admin_location_status.js` | 관리자 센터 "위치 기반" 탭 — ①설정 화면 「위치 기반 기상 정보 제공」을 누구에게 보일지 고르는 버튼 3개 |
@@ -626,8 +628,8 @@ client/js/
 
 ## 5. 서버 구조 (요약)
 
-- `local_server/routes/` (45) — Express API 라우트
-- `local_server/services/` (149) — 서버 서비스(캐시·푸시·수집 등)
+- `local_server/routes/` (46) — Express API 라우트
+- `local_server/services/` (150) — 서버 서비스(캐시·푸시·수집 등)
 - `local_server/scheduler.js` — 크롤러·수집 스케줄러
 - `local_server/data/` — 런타임 데이터 (Fly 볼륨 /app/local_server/data — 경로 변경 금지)
 - 예외: `services/typhoon_radius.js`·`typhoon_message.js` 는 서버·클라 공용 —
