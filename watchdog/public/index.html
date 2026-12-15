@@ -55,6 +55,9 @@
   #msg:empty { display:none; }
   .alarm { border:1px solid var(--warn); color:var(--warn); border-radius:10px; padding:8px 10px; font-size:13px; margin-bottom:10px; }
   .pill { display:inline-block; font-size:13px; font-weight:700; padding:2px 10px; border-radius:999px; background:rgba(63,208,164,.15); color:var(--ok); }
+  .gauge { display:flex; gap:4px; margin:10px 0 6px; } .gauge i { flex:1; height:10px; border-radius:5px; background:var(--line); } .gauge i.done { background:var(--ok); } .gauge i.miss { background:var(--warn); }
+  .meter { height:10px; border-radius:5px; background:var(--line); overflow:hidden; margin:6px 0; } .meter i { display:block; height:100%; width:var(--w,0%); background:var(--ok); }
+  .steps div { font-size:14px; padding:3px 0; color:var(--sub); } .steps div.done { color:var(--text); } .steps div.miss { color:var(--warn); }
   .pill.bad { background:rgba(255,107,107,.15); color:var(--bad); } .pill.warn { background:rgba(242,184,75,.15); color:var(--warn); }
   .tiles { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin-top:12px; }
   .tiles.two { grid-template-columns:repeat(2,1fr); }
@@ -130,6 +133,8 @@
           <div class="tile"><p class="k">이번 달 전용 CPU</p><p class="v" id="t-up">-</p></div>
         </div>
       </div>
+      <!-- 올림·내림 진행과 「연속 정상」 게이지 — 올리거나 내린 직후, 그리고 전용 CPU 를 쓰는 동안에만 보인다(renderMove) -->
+      <div class="card" id="movecard" hidden></div>
       <div class="card" id="nodevice" hidden>
         <p class="sub" style="color:var(--warn)">⚠알림을 받는 휴대폰이 없습니다. 지금은 경고가 나도 알림이 오지 않습니다.</p>
         <p class="sub">알림을 켰는데도 얼마 뒤 다시 0대가 되면: 휴대폰 설정 &gt; 애플리케이션 &gt; SEA:GNAL 관리자 &gt; 알림에서 「알림 허용」을 켜 주세요. 꺼져 있으면 알림이 뜨지 않습니다(앱을 처음 깔면 꺼져 있을 수 있습니다). 켜져 있는데도 되풀이되면 [기록] 탭의 「등록 … 지움」 줄을 봐 주세요.</p>
@@ -376,6 +381,32 @@ function num(n) { return String(Math.round(n)).replace(/\B(?=(\d{3})+$)/g, ',');
 /** 색이 무슨 뜻인지 한 줄. 예: legend([['var(--ok)', '정상']]) @param {Array<[string,string]>} items [색, 말] @returns {HTMLElement} [연계] ← renderAnalysis */
 function legend(items) { const p = el('p', 'legend'); items.forEach(([c, t]) => { const i = el('i'); i.style.background = c; p.append(i, t); }); return p; }
 
+/**
+ * 올림·내림 진행 단계와 「연속 정상」 게이지 카드를 그린다. 올리거나 내린 직후 10분, 그리고 전용 CPU 를 쓰는 동안에만 보인다.
+ * 게이지는 감시자가 실제로 본 것으로만 찬다(Fly 가 요청을 받음 → 서버가 다시 켜짐 → 응답 정상 → Fly 에서 등급 확인). 남은 시간을 어림해 적지 않는다.
+ * 예: s.move = { dir:'up', by:'자동', open:true, done:2, total:4, steps:[{ name, at:'00:12', state:'done'|'wait'|'miss' }] } · s.calm = { need:10, have:6, hold:0, held:0 }
+ * @param {object} s /api/state 값(logic.mjs view 의 move · calm)
+ * [연계] ← renderState / 값은 watchdog/src/logic.mjs moveView · view().calm, Fly 등급 확인은 core.mjs reconcile 이 적는다
+ */
+function renderMove(s) {
+    const box = $('movecard'), m = s.move, c = s.calm, kids = [];
+    box.hidden = !m && !c;
+    if (m) {
+        const what = m.dir === 'up' ? '전용 CPU 로 올림' : '원래 등급으로 내림';
+        kids.push(el('div', 'between', null, [el('h2', '', `${what} (${m.by})`), el('span', 'sub', `${m.done}/${m.total} 확인`)]));
+        const g = el('div', 'gauge', null, m.steps.map((x) => el('i', x.state))); g.setAttribute('role', 'img'); g.setAttribute('aria-label', `${what} 진행 ${m.total}단계 가운데 ${m.done}단계 확인`);
+        kids.push(g, el('div', 'steps', null, m.steps.map((x) => el('div', x.state, x.state === 'done' ? `✓ ${x.name} · ${x.at}` : x.state === 'wait' ? `… ${x.name} — 기다리는 중` : `⚠ ${x.name} — 10분 동안 확인 못 함`))));
+        if (m.steps.some((x) => x.state === 'miss')) kids.push(el('p', 'sub', '확인 못 한 단계가 있습니다. 실제로 안 된 것인지 감시자가 못 본 것인지는 [기록] 탭과 [Fly 연결 시험]으로 봐 주세요.'));
+    }
+    if (c) {
+        const bar = (have, need) => { const b = el('div', 'meter', null, [el('i')]); b.firstChild.style.setProperty('--w', Math.round(100 * have / need) + '%'); return b; };
+        if (c.hold) kids.push(el('p', 'sub', `최소 유지 ${c.hold}분 가운데 ${c.held}분`), bar(c.held, c.hold));
+        kids.push(el('p', 'sub', `연속 정상 ${c.have}분 / ${c.need}분`), bar(c.have, c.need));
+        kids.push(el('p', 'sub', c.hold ? `최소 유지가 끝나고 직전 ${c.need}분이 연속 정상이면 자동으로 원래 등급으로 내립니다. 느림·장애가 끼면 0분부터 다시 셉니다.` : `${c.need}분 연속 정상이면 자동으로 원래 등급으로 내립니다. 느림·장애가 끼면 0분부터 다시 셉니다.`));
+    }
+    box.replaceChildren(...kids);
+}
+
 /** 감시자 상태(/api/state)로 홈·기록 머리·설정·감시 항목을 그린다. [연계] ← refresh · 버튼 뒤 */
 function renderState() {
     const s = state, asking = s.phase === 'alerted' || s.phase === 'ignored', never = !s.checkedAt;
@@ -390,6 +421,7 @@ function renderState() {
     const measured = s.hours.some((h) => h.n);   // 잰 값이 하나도 없으면 0분이 아니라 「-」
     $('t-slow').textContent = measured ? s.today.slow + '분' : '-'; $('t-down').textContent = measured ? s.today.down + '분' : '-'; $('t-up').textContent = s.usage.time;
     $('nodevice').hidden = s.devices > 0;
+    renderMove(s);
     $('h-bars').replaceChildren(bars(s.hours, (h) => h.hour.replace(/^\d+-(\d+) (\d+)시$/, '$1일 $2시대'), $('h-pick'), 'home' + s.hours[23].hour));
     // 기록 탭 머리
     $('u-month').textContent = s.usage.month + ' · 전용 CPU를 쓴 시간'; $('u-time').textContent = s.usage.time; $('u-cost').textContent = s.usage.cost.replace(/\(.*/, '');

@@ -30,9 +30,13 @@ export const DEFAULTS = {
     IGNORE_REASK_MIN: 30,   // 「그냥 두기」 뒤에도 이만큼 계속 나쁘면 다시 묻는다 — 없으면 한 번 누른 것으로 몇 시간짜리 장애도 다시 안 묻는다
     GRACE_MIN: 3,           // 등급을 바꾸면 서버가 재시작한다 — 그 동안의 느림으로 경고가 울리지 않게 판정을 쉰다
     VERIFY_MIN: 5,          // 올린 뒤 이만큼 지나 「올렸더니 풀렸나」를 한 번 알린다
-    HOLD_MIN: 60,           // 올린 뒤 최소 유지 — 없으면 올리자마자 빨라져 바로 내리고 다시 묶이는 왕복이 생긴다
-    STABLE_MIN: 30,         // 유지 시간이 지난 뒤 이만큼 연속 정상이면 원래 등급으로 되돌린다
-    RELAPSE_MIN: 30,        // 되돌린 뒤 이 안에 다시 나빠지면 다음 유지 시간을 2배로 한다(또 그러면 4배 …) — 없으면 「공유형이면 묶이고 전용이면 빠른」 부하에서 1시간마다 올림·내림(재시작)을 되풀이한다
+    // ▼내리는 규칙 — 사용자 2026-12-16 00:00 「올린뒤 최소 1시간 유지보다는 안정화되었을때 다시 내리는 방안으로 할 수 있니? 안정화 시간은 10분으로 보고」
+    //   + 같은 날 00:02 카드에서 「그때만 1시간 유지」를 고름(내린 뒤 30분 안에 다시 나빠져 또 올린 경우에만 길게 유지). 그 전 값은 「최소 1시간 유지 + 30분 연속 정상」(내가 정했던 값)이었다.
+    STABLE_MIN: 10,         // 전용 CPU 로 올린 뒤 이만큼 연속 정상이면 원래 등급으로 되돌린다
+    HOLD_MIN: 60,           // 「최소 유지」는 두 경우에만 건다(holdFor): ①되돌린 직후 다시 나빠져 또 올린 때(재발) — 없으면 「공유형이면 묶이고 전용이면 빠른」 부하에서 10여 분마다 올림·내림(서버 재시작)을 되풀이한다
+                            //   ②평소에 사람이 손으로 올린 때 — 없으면 미리 올려 둔 것이 13분쯤 뒤 저절로 내려가 [올리기] 단추가 쓸모없어진다. 경고를 거쳐 처음 올린 때는 최소 유지가 없다(0분)
+    RELAPSE_MIN: 30,        // 되돌린 뒤 이 안에 다시 나빠지면 「재발」로 센다 — 다음에 올릴 때 최소 유지 1시간, 또 그러면 2시간, 4시간 …
+    MOVE_MIN: 10,           // 올림·내림 진행 단계(화면 게이지)를 지켜보는 시간. 이 안에 못 본 단계는 「확인 못 함」으로 남긴다 — 없으면 끝내 못 본 단계가 영영 「하는 중」으로 보인다
     GAP_MIN: 3,             // 잰 값 사이가 이보다 벌어지면 「연속」 세기를 처음부터 — 없으면 감시자가 몇 분 쉬었다 돌아와 표본 하나로 「30분 연속 정상」·「계속 나쁨」으로 친다
     EXTRA_USD_PER_HOUR: 0.0645, // 전용 2개·4GB(0.0861) − 공유 8개·2GB(0.0216) 시간당 달러. ⚠미국 기준 요금표 값이고 도쿄 값은 확인하지 못했다(DESIGN.md 「비용 계산과 기록」)
     KRW_PER_USD: 1400,      // ⚠어림값(확인하지 않았다) — 원화는 "약"으로만 보여 준다
@@ -49,6 +53,7 @@ export function initialState() {
         alertKind: '', alertedAt: 0, remindedAt: 0, ignoredAt: 0, badSince: 0,
         upAt: 0, upBy: '', goodSince: 0, verified: false, longDays: 0, upWarnAt: 0, upBad: false,
         holdMin: 0, downAt: 0, graceUntil: 0, prevGuest: null, relapses: 0,
+        move: null,             // 방금 한 올림·내림의 진행 — { dir, by, at(Fly 가 요청을 받은 때), boot(서버가 다시 켜진 것을 본 때), grade(Fly 에서 새 등급을 읽은 때), ok(그 뒤 첫 정상 응답) } 0 = 아직 못 봄. 화면 게이지용이고 판단에는 안 쓴다
         upTry: null, downTry: null,   // 응답을 못 받은 등급 변경 시도 — core.reconcile 이 Fly 의 실제 등급을 보고 정리한다
         daily: '', months: {}, stats: {}, log: [], last: null,
         // ── 주기 분석·브리핑용(2026-12-15 추가 — DESIGN.md 「주기 분석과 브리핑」). 경고·전환 판단에는 쓰지 않는다 ──
@@ -173,6 +178,17 @@ export function step(s, obs, now, cfg) {
     s.last = { at: now, ok: obs.ok, ms: obs.ms, level: lv };
     addStat(s, obs, lv, now, cfg);
     track(s, obs, lv, now, cfg, gap, acts);
+    // 방금 한 올림·내림의 진행(화면 게이지) — 실제로 본 것만 적는다. 판단에는 쓰지 않는다. 지켜보는 시간(MOVE_MIN)이 끝나도록 못 본 단계는 기록에 한 줄 남긴다(조용히 「다 됐다」로 보이지 않게)
+    const mv = s.move;
+    if (mv && !mv.closed) {
+        if (!mv.boot && (s.boots || []).some((at) => at >= mv.at)) mv.boot = now;
+        if (mv.boot && !mv.ok && lv === 'ok') mv.ok = now;
+        if (now - mv.at > cfg.MOVE_MIN * MIN) {
+            mv.closed = true;
+            const miss = [[mv.boot, '서버가 다시 켜진 것'], [mv.ok, '다시 켜진 뒤의 정상 응답'], [mv.grade, `Fly 의 등급이 ${mv.dir === 'up' ? '전용 CPU' : '원래 등급'}로 바뀐 것`]].filter((x) => !x[0]).map((x) => x[1]);
+            if (miss.length) note(s, now, `⚠${mv.dir === 'up' ? '올린' : '내린'} 뒤 ${cfg.MOVE_MIN}분 동안 확인하지 못한 것: ${miss.join(' · ')}`, cfg);
+        }
+    }
 
     // 매일 09시 뒤 첫 확인 때 「감시 정상」 — 감시자가 조용히 죽은 것과 서버가 멀쩡한 것이 같아 보이지 않게 (CLAUDE.md 결정로그 ②)
     if (t.hour >= 9 && s.daily !== t.day) {
@@ -280,6 +296,17 @@ export function command(s, cmd, now, cfg) {
 }
 
 /**
+ * 올린 뒤 「최소 유지」를 몇 분으로 할지 정한다(그 뒤에는 STABLE_MIN 분 연속 정상이면 내린다).
+ * 예: 경고를 거쳐 처음 올림 → 0 · 되돌린 지 30분 안에 다시 나빠져 또 올림(재발 1번) → 60 · 또 그러면 → 120 · 평소에 손으로 올림 → 60
+ * @param {object} s relapses = 이어진 재발 횟수(step 이 센다) @param {boolean} viaAlert 경고 중(alerted·ignored)에 올린 것인가 @param {string} by 'auto' 또는 사람이 누른 것 @param {object} cfg
+ * @returns {number} 분 [연계] ← scaled
+ */
+function holdFor(s, viaAlert, by, cfg) {
+    if (!viaAlert && by !== 'auto') return cfg.HOLD_MIN;   // 평소에 사람이 올렸다 — 일부러 올린 것이라 10분 만에 되돌리지 않는다
+    return s.relapses ? cfg.HOLD_MIN * 2 ** (s.relapses - 1) : 0;
+}
+
+/**
  * 등급 변경을 실제로 해 본 결과를 상태에 반영하고 알릴 문장을 만든다. 내릴 때 사용 시간과 추가 요금을 계산한다.
  * 예: 올린 지 134분 뒤 scaled(s,'down',{ok:true},now,cfg,'auto') → '… 전용 CPU 사용 2시간 14분, 추가 요금 약 0.14달러(약 200원) …'
  * @param {object} s @param {'up'|'down'} dir @param {{ok:boolean,error?:string,prevGuest?:object}} res @param {number} now @param {object} cfg @param {'user'|'auto'} by
@@ -299,19 +326,19 @@ export function scaled(s, dir, res, now, cfg, by) {
         return acts;
     }
     if (dir === 'up') {
-        // 유지 시간: 경고를 거쳐 올린 것이고 되돌린 직후의 재발이면 재발 횟수만큼 배로(1→2→4시간 …). 평소에 손으로 올린 것은 기본값.
+        // 최소 유지는 holdFor 가 정한다: 경고를 거쳐 처음 올린 것은 0분 · 되돌린 직후의 재발이면 1→2→4시간 … · 평소에 손으로 올린 것은 1시간
         const viaAlert = s.phase === 'alerted' || s.phase === 'ignored';
         if (!viaAlert) s.relapses = 0;
         // 경고 없이 올린 것도 「일」 하나로 묶는다(브리핑의 「일이 생겼을 때」). 자동인데 열린 일이 없는 경우 = 올리기 요청의 답을 못 받은 사이 경고가 저절로 풀렸다가 뒤늦게 적용을 확인한 때(core.reconcile ②)
         if (!s.inc) s.inc = { from: now, kind: by === 'auto' ? '자동으로 올림' : '손으로 올림' };
         Object.assign(s, { phase: 'up', upAt: now, upBy: by, goodSince: 0, verified: false, longDays: 0, upWarnAt: 0, upBad: false, upTry: null, slowCount: 0, downCount: 0, okCount: 0, badRun: 0,
-            graceUntil: now + cfg.GRACE_MIN * MIN, prevGuest: res.prevGuest || s.prevGuest, holdMin: cfg.HOLD_MIN * 2 ** (s.relapses || 0) });
-        note(s, now, `전용 CPU 로 올림 (${who})`, cfg);
-        push(acts, '전용 CPU 로 올림', `${who === '자동' ? `${cfg.AUTO_AFTER_MIN}분 동안 답이 없어 자동으로` : '허가를 받아'} 전용 CPU 로 올렸습니다. 서버가 한 번 재시작됩니다. 최소 ${span(s.holdMin)}은 유지하고, 그 뒤 직전 ${cfg.STABLE_MIN}분이 연속 정상이면 자동으로 되돌립니다.`);
+            graceUntil: now + cfg.GRACE_MIN * MIN, prevGuest: res.prevGuest || s.prevGuest, holdMin: holdFor(s, viaAlert, by, cfg), move: { dir: 'up', by, at: now, boot: 0, grade: 0, ok: 0 } });
+        note(s, now, `전용 CPU 로 올림 (${who})${s.holdMin ? ` — 최소 ${span(s.holdMin)} 유지(${viaAlert ? '되돌린 지 얼마 안 돼 다시 나빠져서' : '손으로 올려서'})` : ''}`, cfg);
+        push(acts, '전용 CPU 로 올림', `${who === '자동' ? `${cfg.AUTO_AFTER_MIN}분 동안 답이 없어 자동으로` : '허가를 받아'} 전용 CPU 로 올렸습니다. 서버가 한 번 재시작됩니다. ${s.holdMin ? `최소 ${span(s.holdMin)}은 유지하고, 그 뒤 직전 ${cfg.STABLE_MIN}분이 연속 정상이면` : `응답이 ${cfg.STABLE_MIN}분 연속 정상이면`} 자동으로 되돌립니다.`);
     } else {
         const min = (now - s.upAt) / MIN, m = kst(now).month;
         s.months[m] = (s.months[m] || 0) + min;
-        Object.assign(s, { phase: 'normal', downAt: now, slowCount: 0, downCount: 0, okCount: 0, badRun: 0, holdMin: 0, downTry: null, graceUntil: now + cfg.GRACE_MIN * MIN });
+        Object.assign(s, { phase: 'normal', downAt: now, slowCount: 0, downCount: 0, okCount: 0, badRun: 0, holdMin: 0, downTry: null, graceUntil: now + cfg.GRACE_MIN * MIN, move: { dir: 'down', by, at: now, boot: 0, grade: 0, ok: 0 } });
         note(s, now, `원래 등급으로 되돌림 (${who}) — 전용 CPU 사용 ${span(min)}, 추가 요금 ${cost(min, cfg)}`, cfg);
         closeInc(s, now, cfg, min);
         push(acts, '원래 등급으로 되돌림', `${by === 'auto' ? `${cfg.STABLE_MIN}분 연속 정상이라 자동으로` : '요청대로'} 원래 등급으로 되돌렸습니다. 전용 CPU 사용 ${span(min)}, 추가 요금 ${cost(min, cfg)}. 이번 달 누계 ${span(s.months[m])}, ${cost(s.months[m], cfg)}.`);
@@ -328,6 +355,20 @@ export function scaled(s, dir, res, now, cfg, by) {
  * [연계] ← view(머리 문장) · step(매일 「감시 정상」 알림) · report.mjs(브리핑 문장)
  */
 export function sec(ms) { return (ms / 1000).toFixed(ms < 1000 ? 2 : 1); }
+
+/**
+ * 방금 한 올림·내림이 어디까지 됐는지를 화면 게이지용으로 만든다. 단계는 넷이고 「실제로 본 때」가 있는 것만 done 이다.
+ * 예: 올린 지 2분, 서버가 다시 켜진 것까지 봄 → { dir:'up', done:2, total:4, open:true, steps:[{name:'Fly 가 요청을 받음',at:'13:00',state:'done'}, {…'서버가 다시 켜짐'…'done'}, {…'응답 정상'…'wait'}, {…'Fly 에서 전용 CPU 확인'…'wait'}] }
+ * 지켜보는 시간(MOVE_MIN)이 지나도록 못 본 단계는 state 'miss'(확인 못 함). 내린 것은 그 시간이 지나면 null(카드를 접는다), 올린 것은 전용 CPU 를 쓰는 동안 계속 내준다.
+ * @param {object} s @param {number} now @param {object} cfg @returns {object|null} [연계] ← view / 값을 적는 곳: scaled(at) · step(boot·ok) · core.reconcile(grade)
+ */
+function moveView(s, now, cfg) {
+    const m = s.move, open = !!m && now - m.at <= cfg.MOVE_MIN * MIN;
+    if (!m || (!open && !(m.dir === 'up' && s.phase === 'up'))) return null;
+    const steps = [['Fly 가 요청을 받음', m.at], ['서버가 다시 켜짐', m.boot], ['응답 정상', m.ok], [`Fly 에서 ${m.dir === 'up' ? '전용 CPU' : '원래 등급'} 확인`, m.grade]]
+        .map(([name, at]) => ({ name, at: at ? kst(at).hm.slice(6) : '', state: at ? 'done' : open ? 'wait' : 'miss' }));
+    return { dir: m.dir, by: m.by === 'auto' ? '자동' : '허가 받음', open, steps, done: steps.filter((x) => x.state === 'done').length, total: steps.length };
+}
 
 /**
  * 앱 화면에 보여 줄 요약을 만든다(비밀 값은 넣지 않는다).
@@ -349,7 +390,10 @@ export function view(s, now, cfg) {
         usage: { month: `${Number(day.slice(5, 7))}월`, time: span(mm), cost: cost(mm, cfg), rate: cfg.EXTRA_USD_PER_HOUR },
         month: `이번 달 전용 CPU ${span(mm)}, 추가 요금 ${cost(mm, cfg)}`,
         current: s.phase === 'up' ? `이번 전환 추가 요금 ${cost((now - s.upAt) / MIN, cfg)}` : '',
-        rules: `느림 ${cfg.SLOW_MS / 1000}초 초과 ${cfg.SLOW_CHECKS}분 · 장애 ${cfg.DOWN_MS / 1000}초 초과 ${cfg.DOWN_CHECKS}분 · 무응답 ${cfg.AUTO_MODE === 'never' ? '자동 전환 안 함' : cfg.AUTO_AFTER_MIN + '분이면 자동 전환' + (cfg.AUTO_MODE === 'night' ? '(밤에만)' : '')} · 최소 유지 ${cfg.HOLD_MIN}분 · ${cfg.STABLE_MIN}분 정상이면 복귀`,
+        rules: `느림 ${cfg.SLOW_MS / 1000}초 초과 ${cfg.SLOW_CHECKS}분 · 장애 ${cfg.DOWN_MS / 1000}초 초과 ${cfg.DOWN_CHECKS}분 · 무응답 ${cfg.AUTO_MODE === 'never' ? '자동 전환 안 함' : cfg.AUTO_AFTER_MIN + '분이면 자동 전환' + (cfg.AUTO_MODE === 'night' ? '(밤에만)' : '')} · ${cfg.STABLE_MIN}분 연속 정상이면 복귀(되돌린 뒤 ${cfg.RELAPSE_MIN}분 안에 다시 나빠져 올린 때와 손으로 올린 때는 최소 ${cfg.HOLD_MIN}분 유지)`,
+        // 올림·내림 진행과 안정 시간 — 화면 게이지(public/index.html renderMove). 실제로 본 값만 내준다(어림한 남은 시간은 없다)
+        move: moveView(s, now, cfg),
+        calm: s.phase === 'up' ? { need: cfg.STABLE_MIN, have: Math.min(cfg.STABLE_MIN, s.goodSince ? Math.floor((now - s.goodSince) / MIN) : 0), hold: s.holdMin || 0, held: Math.min(s.holdMin || 0, Math.floor((now - s.upAt) / MIN)) } : null,
         // 시계로 최근 24시간(지금 시간 포함). 잰 적이 없는 시간은 n:0 으로 그 자리에 둔다 — 「기록이 있는 24칸」을 이어 붙이면 감시자가 쉰 시간이 그림에서 사라진다
         hours: Array.from({ length: 24 }, (_, i) => { const k = kst(now - (23 - i) * 60 * MIN).hourKey, b = s.stats[k], hour = k.slice(5).replace('T', ' ') + '시'; return b ? { hour, avg: b.okN ? Math.round(b.sum / b.okN) : null, max: b.max, n: b.n, slow: b.slow, down: b.down } : { hour, avg: null, max: 0, n: 0, slow: 0, down: 0 }; }),
         log: s.log.slice(-60).reverse().map((e) => e.text),
