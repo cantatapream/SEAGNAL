@@ -91,6 +91,17 @@ async function test(name, fn) { try { await fn(); pass++; console.log('✅ ' + n
         assert.deepEqual(w.pushes, ['https://push.example/phone1']); assert.equal(w.last().title, '알림 연결 완료'); assert.equal((await w.api('/api/state')).devices, 1);
         assert.equal((await w.req('/api/subscribe', { endpoint: 'javascript:1' }, 'correct-horse-battery')).status, 400);
     });
+    await test('★알림 등록 지키기: 앱을 열 때마다 묻는 확인(keep)은 아는 등록이면 조용하다 · 등록이 사라졌으면(푸시 회사 410) 기록에 까닭이 남고, 다음에 앱을 열 때 다시 등록되며 「알림 다시 연결」이 간다', async () => {
+        const w = world(), keep = () => w.api('/api/subscribe', { endpoint: 'https://push.example/phone1', keep: true }), log = () => w.state().log.map((e) => e.text).join('\n');
+        await w.subscribe(); w.pushes.length = 0; const n = w.map.get('notices').length;
+        assert.deepEqual(await keep(), { ok: true, kept: true }); assert.equal(w.pushes.length, 0); assert.equal(w.map.get('notices').length, n);   // 조용하다
+        w.pushStatus = 410; await w.pusher.forward('💬 관리자와 대화', '문의');                                   // 등록이 사라져 있다(2026-12-15 22:55 에 실제로 난 일)
+        assert.equal((await w.api('/api/state')).devices, 0); assert.equal(w.last().miss, true);
+        assert.match(log(), /알림 받는 휴대폰 등록 1개를 지움 — 푸시 회사가 「없는 등록」이라고 답함\(응답 410\)/);
+        w.pushStatus = 201; w.pushes.length = 0; assert.deepEqual(await keep(), { ok: true });                    // 앱을 다시 열었다
+        assert.equal((await w.api('/api/state')).devices, 1); assert.deepEqual(w.pushes, ['https://push.example/phone1']); assert.equal(w.last().title, '알림 다시 연결');
+        assert.match(log(), /알림 등록이 사라져 있어, 앱을 열 때 스스로 다시 등록함/);
+    });
     await test('장애 3분 → 경고 알림(허가 버튼) → 5분 동안 답이 없으면 Fly 에 전용 CPU 로 올리라고 보낸다', async () => {
         const w = world(); await w.subscribe(); w.pushes.length = 0;
         await w.ticks(2, 'down'); assert.equal(w.pushes.length, 0);

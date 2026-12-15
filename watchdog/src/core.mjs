@@ -140,7 +140,11 @@ export class Core {
             await this.st.put('notices', trim(list));   // 휴대폰이 아직 안 가져간 알림을 잠깐 들고 있는 줄 — 감시자 알림 20건 + 서버가 부탁한 알림 20건(trim)
             const subs = (await this.st.get('subs')) || [], keys = await this.keys(), self = (await this.st.get('self')) || 'https://seagnal-watchdog.workers.dev';
             const res = await Promise.all(subs.map((sub) => send(sub, keys, self, now, this.fetch))), keep = subs.filter((_, i) => !res[i].gone);
-            if (keep.length !== subs.length) await this.st.put('subs', keep);
+            if (keep.length !== subs.length) {
+                await this.st.put('subs', keep);
+                // 등록이 지워진 것을 기록에 남긴다(조용히 지우면 「왜 알림이 끊겼나」를 뒤에 알 길이 없다 — 2026-12-15 22:55 등록이 사라졌는데 까닭을 못 봤다)
+                note(s, now, `알림 받는 휴대폰 등록 ${subs.length - keep.length}개를 지움 — 푸시 회사가 「없는 등록」이라고 답함(응답 ${res.filter((r) => r.gone).map((r) => r.status).join('·')}). 그 휴대폰에서 앱을 열면 스스로 다시 등록합니다`, cfg);
+            }
             if (!res.some((r) => r.ok)) {
                 // 서버가 부탁한 알림이 연달아 못 가는 동안에는 기록에 첫 줄만 남긴다(건마다의 표시는 아래 miss — 브리핑 탭 「최근 보낸 알림」에 다 보인다).
                 // 없으면: 휴대폰이 못 받는 동안 서버 알림마다 한 줄씩 쌓여 기록 200줄(등급을 올리고 내린 줄이 여기 있다)을 밀어낸다(다른 눈의 검토 2026-12-15 1-1). 감시자 자신의 알림은 드물고 중요해 건마다 남긴다.
@@ -473,12 +477,18 @@ export class Core {
         if (path === '/api/cmd' && req.method === 'POST') return json({ text: await this.cmd(['approve', 'ignore', 'down', 'test', 'forget'].includes(body.cmd) ? body.cmd : '') });
         if (path === '/api/subscribe' && req.method === 'POST') {
             if (!/^https:\/\//.test(body.endpoint || '')) return json({ error: '구독 정보가 올바르지 않습니다.' }, 400);
-            const subs = ((await this.st.get('subs')) || []).filter((x) => x.endpoint !== body.endpoint);
+            const all = (await this.st.get('subs')) || [];
+            // keep = 화면이 열릴 때마다 묻는 「내 등록이 살아 있나」(public/index.html keepNotify). 이미 아는 등록이면 아무것도 하지 않는다(알림도 보내지 않는다).
+            // 모르는 등록이면 = 등록이 사라져 있었다(푸시 회사가 「없는 등록」이라고 답해 지웠거나 브라우저가 새 주소를 줬다) → 다시 넣고, 그랬다고 알린다.
+            if (body.keep && all.some((x) => x.endpoint === body.endpoint)) return json({ ok: true, kept: true });
+            const subs = all.filter((x) => x.endpoint !== body.endpoint);
             subs.push({ endpoint: body.endpoint, at: this.now() });
             await this.st.put('subs', subs.slice(-5));   // 관리자 한 사람용 — 휴대폰 5대까지만 기억한다
             return this.exclusive(async () => {
                 const s = await this.load();
-                await this.notify(s, { title: '알림 연결 완료', body: '이 휴대폰으로 서버 감시 알림을 보냅니다.' }, this.now());
+                if (body.keep) note(s, this.now(), '이 휴대폰의 알림 등록이 사라져 있어, 앱을 열 때 스스로 다시 등록함', config(this.env));
+                await this.notify(s, body.keep ? { title: '알림 다시 연결', body: '이 휴대폰의 알림 등록이 사라져 있어 다시 연결했습니다. 그 사이에 못 받은 알림은 앱의 [브리핑] 맨 아래에 있습니다.', open: '/#brief' }
+                    : { title: '알림 연결 완료', body: '이 휴대폰으로 서버 감시 알림을 보냅니다.' }, this.now());
                 await this.st.put('state', s);
                 return json({ ok: true });
             });
