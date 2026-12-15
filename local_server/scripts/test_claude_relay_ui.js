@@ -219,7 +219,7 @@ const runId = (i) => { const m = /run_id=(\S+)/.exec(fires[i == null ? fires.len
             assert.strictEqual((await session('report', { task: '조석 열쇠로 보고', stage: 'done', text: 'x' }, TIDE)).status, 401, '조석 열쇠로는 목록 올리기만 된다');
             const up = await session('tasks', list, TIDE);
             assert.strictEqual(up.status, 200); assert.strictEqual(up.body.tasks, 2);
-            await click('[data-cr-act="sub"][data-sub="chat"]'); await click('[data-cr-act="sub"][data-sub="tasks"]');
+            await click('[data-cr-act="sub"][data-sub="tasks"]');   // 같은 하위 탭을 다시 누르면 다시 그린다(다른 탭을 거치면 그 탭이 잠깐 그려져 「사라짐」 기다림이 일찍 끝난다)
             await has('연안 브리핑 정시 판');
             let t = await text(box);
             assert.ok(/\d\d-\d\d \d\d:\d\d 기준 · 2개/.test(t) && /주기 매일 05:48 · 다음 12-16 05:48 · 마지막 성공 \(12-15 05:48\)/.test(t) && /꺼짐/.test(t) && /마지막 기록 없음/.test(t), t);
@@ -229,13 +229,13 @@ const runId = (i) => { const m = /run_id=(\S+)/.exec(fires[i == null ? fires.len
             await shot('3_tasks');
             // 올리는 예약 작업이 멈춰 주기의 두 배(6시간)가 넘도록 새 목록이 없으면 화면이 알린다
             relay._state().tasks.at -= 7 * 3600000;
-            await click('[data-cr-act="sub"][data-sub="chat"]'); await click('[data-cr-act="sub"][data-sub="tasks"]');
+            await click('[data-cr-act="sub"][data-sub="tasks"]');   // 같은 하위 탭을 다시 누르면 다시 그린다(다른 탭을 거치면 그 탭이 잠깐 그려져 「사라짐」 기다림이 일찍 끝난다)
             await has('목록이 오래됐습니다');
             t = await text(box);
             assert.ok(/3시간마다 올라와야 하는데/.test(t) && /연안 브리핑 정시 판/.test(t), t);
             await shot('3b_tasks_stale');
             assert.strictEqual((await session('tasks', list)).status, 200);   // 자동 반영 열쇠로도 올릴 수 있다
-            await click('[data-cr-act="sub"][data-sub="chat"]'); await click('[data-cr-act="sub"][data-sub="tasks"]');
+            await click('[data-cr-act="sub"][data-sub="tasks"]');   // 같은 하위 탭을 다시 누르면 다시 그린다(다른 탭을 거치면 그 탭이 잠깐 그려져 「사라짐」 기다림이 일찍 끝난다)
             await lacks('목록이 오래됐습니다');
             assert.ok(/3시간마다 읽어 올립니다/.test(await text(box)));
         });
