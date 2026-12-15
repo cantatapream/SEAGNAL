@@ -70,8 +70,9 @@ test('앱이 여는 주소가 한 곳을 가리킨다 — 여는 주소 · 받�
     assert.equal(launch.host.split('.')[0], pick(read('watchdog', 'wrangler.toml'), /^name = "([^"]+)"/m));
 });
 
-test('매니페스트가 라이브러리 부품 넷을 쓰고, 여는 주소·받는 주소를 strings.xml 에서 읽는다', () => {
-    for (const part of ['LauncherActivity', 'FocusActivity', 'NotificationPermissionRequestActivity', 'DelegationService']) assert.ok(manifest.includes(`android:name="com.google.androidbrowserhelper.trusted.${part}"`), part + ' 가 없다');
+// ManageDataLauncherActivity 는 쓰지 않아도 선언이 꼭 있어야 한다 — 라이브러리 2.8.0 이 켤 때마다 이 부품의 설정을 바꾸는데, 선언이 없으면 예외로 앱이 죽는다(2026-12-15 실제로 죽었다)
+test('매니페스트가 라이브러리 부품 다섯을 쓰고(★ManageDataLauncherActivity 가 빠지면 켜자마자 죽는다), 여는 주소·받는 주소를 strings.xml 에서 읽는다', () => {
+    for (const part of ['LauncherActivity', 'FocusActivity', 'NotificationPermissionRequestActivity', 'DelegationService', 'ManageDataLauncherActivity']) assert.ok(manifest.includes(`android:name="com.google.androidbrowserhelper.trusted.${part}"`), part + ' 가 없다');
     assert.ok(manifest.includes('android.permission.POST_NOTIFICATIONS'));
     assert.match(manifest, /trusted\.DEFAULT_URL"\s+android:value="@string\/launch_url"/);
     assert.match(manifest, /android:host="@string\/host_name"/);
