@@ -402,6 +402,12 @@ index.html 의 script 태그 순서를 따름 — 변경 금지 (번들러 없�
 - **관리자 폰은 기능 사용 통계에서 빠진다.** 관리자 모드를 켠 폰(`seagnal_admin_mode`)이 앱을 열면 서버가 그 기기를 관리자 폰으로 적어 두고(`device_seen.json`), `GET /api/stats/usage` 가 조회할 때 뺀다. 뺀 대수는 응답 `excludedAdminDevices`.
 - 설계·까닭: `local_server/services/stats_upgrade.design.md` · 검사: `local_server/scripts/test_stats_admin_guard.js` · `test_device_activity.js`.
 
+## 기상청 인증키 설정 주소도 관리자 열쇠가 있어야 열린다 (2026-12-15)
+- 종전에는 `GET`·`POST /api/config`(`local_server/routes/weather.js`)를 누구나 부를 수 있어 기상청 인증키를 읽고 바꿀 수 있었다(바꾸면 특보·예보 수집이 끊긴다). 이제 관리자 열쇠(`X-Admin-Token`)가 있어야 한다.
+- 부르는 곳은 수집 화면의 인증키 칸 하나다(`admin_collect.js refreshUnifiedApiStatus`·`saveUnifiedApiConfig`). `admin.js` 의 fetch 래퍼(`isConfigAdminApi`)가 열쇠를 붙인다 — 경로가 정확히 `/api/config` 일 때만.
+- 서버의 수집기는 이 주소를 거치지 않는다(`scheduler.js` 가 자기 설정을 바로 읽는다). 일반 사용자 화면도 이 주소를 쓰지 않는다.
+- 검사: `local_server/scripts/test_config_admin_guard.js`.
+
 ## 종합 통계 새 짜임 — 요약 + 주제 탭 6개 (2026-12-14)
 사용자 「A안」(짜임 시안 A) · 「4번안이 좋겠는데 아래 새로생긴 부분은 아코디언으로 접을수있게 해줘」(「사용 상태」 칸).
 
