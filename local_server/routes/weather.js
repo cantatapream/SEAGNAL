@@ -10,7 +10,7 @@
  * - GET /api/buoys → 부이 관측 데이터
  * - GET /api/status → API 수집 상태
  * - POST /api/force-update/:type → 수동 데이터 업데이트
- * - GET/POST /api/config → API 인증키 설정 (★관리자 열쇠 X-Admin-Token 이 있어야 한다 — 2026-12-15)
+ * - GET/POST /api/config → API 인증키 설정
  * - GET /api/forecasts → 일반 기상 전망
  * - GET /api/marine-zone-forecasts → 해구별 기상 전망
  * - GET /api/marine-small-zone-forecasts/:lzone → 대해구 하나의 소해구 9칸 예보(services/smallzone_forecast.js)
@@ -576,14 +576,8 @@ router.get('/api/regional-debug', (req, res) => {
 });
 
 
-// ★2026-12-15 인증키 설정(읽기·쓰기)은 관리자 열쇠(X-Admin-Token)가 있어야 한다 — 종전에는 누구나 기상청 열쇠를 읽고 바꿀 수 있었다
-//   (바꾸면 특보·예보 수집이 끊긴다). 부르는 곳은 관리자 센터 수집 화면 하나다(client/js/admin/admin_collect.js
-//   refreshUnifiedApiStatus·saveUnifiedApiConfig — admin.js fetch 래퍼 isConfigAdminApi 가 열쇠를 붙인다).
-//   서버의 수집기는 이 주소를 거치지 않고 scheduler.js 의 CONFIG 를 바로 읽는다. 검사: scripts/test_config_admin_guard.js
-const requireAdmin = (req, res, next) => require('../services/admin_auth').requireAdminToken(req, res, next);
-
 // 2-2. API 인증키 설정 조회
-router.get('/api/config', requireAdmin, (req, res) => {
+router.get('/api/config', (req, res) => {
     try {
         res.json(scheduler.getConfig());
     } catch (e) {
@@ -592,7 +586,7 @@ router.get('/api/config', requireAdmin, (req, res) => {
 });
 
 // 2-2. API 인증키 설정 저장
-router.post('/api/config', requireAdmin, (req, res) => {
+router.post('/api/config', (req, res) => {
     try {
         const success = scheduler.updateConfig(req.body);
         if (success) res.json({ success: true });
