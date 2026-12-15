@@ -601,7 +601,9 @@ window.showUnifiedAdminModal = function (initialTab = 'alert') {
         { id: 'locstatus', name: '위치 기반', icon: 'fa-location-dot' },
         { id: 'zone-editor', name: '구역 편집', icon: 'fa-draw-polygon' },
         // [조석] 다음 해 조석 1년치 수집·검토 세션(2026-11-29 사용자 시안 — admin_tide_year.js · 서버 routes/tide_year.js)
-        { id: 'tide', name: '조석', icon: 'fa-water' }
+        { id: 'tide', name: '조석', icon: 'fa-water' },
+        // [클로드] 클라우드 Claude 세션에 글 보내기·답 받기·결정·예약 작업 현황(2026-12-15 사용자 요청 — admin_claude_relay.js · 서버 routes/claude_relay.js)
+        { id: 'claude', name: '클로드', icon: 'fa-comments' }
     ];
 
     const modal = document.createElement('div');
@@ -678,6 +680,8 @@ window.showUnifiedAdminModal = function (initialTab = 'alert') {
     if (typeof refreshStorageBadge === 'function') refreshStorageBadge();
     // [조석 N 뱃지] 사람이 볼 일(세션 연결 미설정·검토 실패·사용자 결정 필요·진전 없음)이 있으면 (admin_tide_year.js)
     if (typeof refreshTideYearBadge === 'function') refreshTideYearBadge();
+    // [클로드 N 뱃지] 답 안 한 「정하실 것」이나 세션에 전달 안 된 글이 있으면 (admin_claude_relay.js)
+    if (typeof refreshClaudeRelayBadge === 'function') refreshClaudeRelayBadge();
 
     // [v7 정리] 수집 실패 팝업 제거 — 오류 로그 탭에서 의심 사례 결정 UI 로 대체.
     //   (의심 사례 push 가 별도로 발사되므로 별도 팝업 불필요)
@@ -743,6 +747,10 @@ window.switchUnifiedAdminTab = function (tabId) {
             // [조석] 다음 해 조석 1년치 수집 게이지·검토 하위 탭 (js/admin/admin_tide_year.js)
             if (typeof renderTideYearTab === 'function') renderTideYearTab(body);
             else body.innerHTML = '<div style="padding:20px;color:#fca5a5;">조석 모듈(admin_tide_year.js)이 로드되지 않았습니다.</div>';
+        } else if (tabId === 'claude') {
+            // [클로드] 세션과 주고받는 대화방·정하실 것·예약 작업·보고함 (js/admin/admin_claude_relay.js)
+            if (typeof renderClaudeRelayTab === 'function') renderClaudeRelayTab(body);
+            else body.innerHTML = '<div style="padding:20px;color:#fca5a5;">클로드 모듈(admin_claude_relay.js)이 로드되지 않았습니다.</div>';
         } else if (tabId === 'ai') {
             renderUnifiedAiTab(body);
         } else if (tabId === 'locstatus') {

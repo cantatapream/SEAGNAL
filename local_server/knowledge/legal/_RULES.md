@@ -268,7 +268,7 @@ bash scripts/refactor/verify_all.sh      # 게이트 + 스위트 전부
 | — | 서버 스모크 (대표 엔드포인트) | (`verify_all.sh` 안에서 바로) |
 | `V6` | API 자식 오염 가드 | (`verify_all.sh` 안에서 바로) |
 
-### ⓑ 테스트 스위트 252 개 — 같은 게이트가 이어서 돈다
+### ⓑ 테스트 스위트 254 개 — 같은 게이트가 이어서 돈다
 
 | 검사 이름 | 무엇을 못박나 |
 |---|---|
@@ -524,6 +524,8 @@ bash scripts/refactor/verify_all.sh      # 게이트 + 스위트 전부
 | `test_synth_ref_curve` | 끼운 기준항 곡선(scripts/build_synth_ref_curve.js — TideBED 가 주지 않는 해의 대용 곡선)과 |
 | `test_tide_year_job` | 관리자 「조석」 탭 서버 장치(services/tide_year_job.js)를 고정한다 — 설계안 tide_year_job.design.md §5·§9 표의 행마다. |
 | `test_admin_menu_errlist` | 관리자 센터 4차 정리(2026-12-07)가 그대로 있는지 본다. |
+| `test_claude_relay` | 관리자 「클로드」 방 중계소(services/claude_relay.js)를 고정한다 — 설계안(services/claude_relay.design.md) §3.3 |
+| `test_claude_relay_ui` | 관리자 센터 「클로드」 탭을 실제 화면(Chromium)으로 눌러 본다 — 글 쓰기 → 세션 깨움 → 세션의 진행·답·「정하실 것」이 화면에 나타남 → |
 
 > 위 두 표는 **기계가 찍은 것**이다 — `verify_all.sh` 의 절 머리줄과 `SUITES` 배열,
 > 그리고 각 스위트 파일 머리 주석에서 그대로 뽑았다. 손으로 고치면 다음 실행에 사라진다.

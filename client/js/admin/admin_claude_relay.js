@@ -1,0 +1,366 @@
+/**
+ * ============================================================================
+ * 파일명: client/js/admin/admin_claude_relay.js
+ * 역할  : 관리자 센터 「클로드」 탭 — 클로드 앱에 들어가지 않고 여기서 ① 클라우드 Claude 세션에 글을 보내고 답을 받고(대화방)
+ *         ② 세션이 물어 온 「정하실 것」에 버튼이나 글로 답하고 ③ 예약 작업 목록·작업 보고함을 본다.
+ *         (초보자용: 화면만 그리는 파일. 글을 세션에 전달하고 답을 보관하는 일은 서버 services/claude_relay.js 가 한다.)
+ *         설계안: local_server/services/claude_relay.design.md §6(화면) · §3.3(대기 중 상태 변화 표)
+ * ----------------------------------------------------------------------------
+ * [사용자 확정 2026-12-15 원문 — 설계안 §0]
+ *   「네이티브 앱에서도 그 클로드에서 어떤 작업이 진행되었는지 그 내용을 표출시키고 그 네이티브 앱에서도 결정을 할 수 있을까?」
+ *   「네이티브 앱에서 그 세션에 대해서 얘기를 하면 그 내가 요구한 내용이 세션으로 전달돼서 그 세션 대화 내용이 다시 네이티브 앱으로 전달되도록」
+ * [연계]
+ *  - 사용하는 파일 : admin/admin.js(window.fetch 관리자 토큰 래퍼 — /api/admin/* 에 X-Admin-Token 자동 첨부 · switchUnifiedAdminTab 이 나를 부름)
+ *                    · push/push_open.js SeagnalPushOpen.open(다른 방 바로 가기 — 없으면 switchUnifiedAdminTab 으로 큰 탭만)
+ *  - 서버 API      : GET /api/admin/claude-relay/state · GET …/rooms/:id · POST …/ask · …/rooms/:id/retry · …/rooms/:id/close
+ *                    · …/decisions/:id/answer · …/refresh-tasks · …/channel (routes/claude_relay.js)
+ *  - 마크업        : 없음(관리자 모달 #unified-admin-body 안에 그린다)
+ *  - 나를 쓰는 곳  : admin.js switchUnifiedAdminTab('claude') → renderClaudeRelayTab(body) · showUnifiedAdminModal → refreshClaudeRelayBadge()
+ *                    (독립 검토 2026-12-15 반영: 늦은 응답 버리기 · 알림 줄 맨 위 · 대화방마다 쓰다 만 글 · 인증 만료 안내 · 긴 낱말 줄바꿈)
+ *                    · 관리자 푸시(type claude_relay_*)를 누르면 push_open.js 가 이 탭을 연다(화면 열쇠 'claude')
+ *  - 검사          : local_server/scripts/test_claude_relay_ui.js(실제 브라우저)
+ * [로드 순서] admin_tide_year.js 다음 · admin_collect.js 이전 (전역 함수 두 개만 내놓는다)
+ * ============================================================================
+ */
+(function () {
+    'use strict';
+    var API = function (p) { return (window.CONFIG && CONFIG.API_BASE ? CONFIG.API_BASE : '') + '/api/admin/claude-relay' + p; };
+    var esc = function (v) { return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
+    var C = { bg: '#0b1220', card: '#131c2e', line: '#1f2a40', text: '#e2e8f0', mute: '#94a3b8', cyan: '#22d3ee', green: '#34d399', amber: '#fbbf24', red: '#f87171' };
+    // room: null(첫 화면) | 'new'(새 대화) | 대화방 id · dec: 결정마다 적다 만 글 · drafts: 대화방마다 쓰다 만 글 · seen: 마지막으로 그린 글(새 글이 오면 아래로 내린다)
+    //   seq: 그리기 순번(늦게 도착한 옛 응답이 새 화면을 덮지 않게) · stop: 관리자 인증이 만료돼 폴링을 멈춤 · shown: 지금 화면에 그려져 있는 방(ui.room 과 다르면 아직 못 그린 것)
+    var ui = { poll: null, sub: 'chat', room: null, shown: null, msg: '', dec: {}, drafts: {}, seen: '', connOpen: false, sending: false, seq: 0, stop: false };
+    var SUBS = [['chat', '대화'], ['tasks', '예약 작업'], ['reports', '보고함']];
+    var JOB = { firing: ['깨우는 중', C.amber], fired: ['전달됨 — 시작 대기', C.amber], unknown: ['전달 여부 확인 중', C.amber], working: ['작업 중', C.cyan] };
+    var STAGE = { start: ['시작', C.cyan], progress: ['진행', C.mute], done: ['끝', C.green], failed: ['실패', C.red] };
+    // 글을 보냈는데 세션을 바로 깨우지 못한 까닭(서버 fire.why) → 사람이 읽을 말
+    var WHY = {
+        no_config: '세션 연결이 아직 없어(또는 연결 시험 중이라) 글만 저장했습니다 — 첫 화면의 「연결」을 확인해 주세요.',
+        not_prod: '운영 서버가 아니라 세션을 깨우지 않았습니다(글은 저장했습니다).',
+        rate: '한 시간에 세션을 깨울 수 있는 횟수(20번)를 다 썼습니다 — 잠시 뒤 [다시 보내기]를 눌러 주세요.',
+        busy: '세션이 작업 중입니다 — 끝나면 이어서 전달합니다.',
+        fire_failed: '세션에 전달하지 못했습니다 — [다시 보내기]를 눌러 주세요.',
+        nothing: '보낼 대기 글이 없습니다.',
+        dup: '같은 글이 방금 들어가 한 번만 보냈습니다.',
+        no_room: '그 물음의 대화방이 지워져 세션에 전달하지 못했습니다.'
+    };
+
+    /** 서버 호출. 예: call('/state') → {status:200, body:{…}} @param {string} p @param {object} [opt] @returns {Promise<{status:number, body:object}>} [연계] → window.fetch(admin.js 래퍼가 관리자 토큰을 붙인다) */
+    async function call(p, opt) {
+        var r = await fetch(API(p), Object.assign({ cache: 'no-store', headers: { 'Content-Type': 'application/json' } }, opt || {}));
+        var b = {}; try { b = await r.json(); } catch (e) { console.warn('[관리자 클로드] 응답이 JSON 이 아님:', p, r.status); b = { error: 'JSON 아님' }; }
+        return { status: r.status, body: b };
+    }
+    var post = function (p, body) { return call(p, { method: 'POST', body: JSON.stringify(body || {}) }); };
+    /** 서버 시각(…+09:00) → 「MM-DD HH:MM」. 예: hm('2026-12-15T15:40:00+09:00') → '12-15 15:40' · 없으면 '—' */
+    var hm = function (iso) { return iso ? String(iso).slice(5, 16).replace('T', ' ') : '—'; };
+    var badge = function (t, color) { return '<span style="display:inline-block;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:700;background:' + color + '22;color:' + color + ';white-space:nowrap">' + esc(t) + '</span>'; };
+    var card = function (inner, border) { return '<div style="background:' + C.card + ';border:1px solid ' + (border || C.line) + ';border-radius:14px;padding:12px 14px">' + inner + '</div>'; };
+    var warn = function (inner) { return '<div style="padding:10px 12px;border-radius:10px;background:#3b0d0d;color:#fecaca;font-size:12px;line-height:18px;overflow-wrap:anywhere"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> ' + inner + '</div>'; };
+    var btn = function (act, label, color, fill, extra) { return '<button data-cr-act="' + act + '"' + (extra || '') + ' style="min-height:44px;padding:0 14px;border-radius:12px;border:1px solid ' + color + ';background:' + (fill ? color : 'transparent') + ';color:' + (fill ? '#062a33' : color) + ';font-weight:700;font-size:13px">' + label + '</button>'; };
+
+    /**
+     * 「클로드」 탭 전체를 그린다(처음 한 번 — 그 뒤로는 draw 가 바뀌는 칸만 다시 그린다).
+     * 글 쓰는 칸은 한 번만 만들어 둔다 — 5초마다 다시 그려도 쓰던 글·자판이 사라지지 않게.
+     * 탭을 열 때는 늘 첫 화면이다(푸시를 눌러 들어왔을 때 「정하실 것」과 최근 대화방이 먼저 보이게 — 설계안 §6.1). 쓰다 만 글은 대화방마다 남아 있다.
+     * 예: renderClaudeRelayTab(document.getElementById('unified-admin-body'))
+     * @param {HTMLElement} host @returns {Promise<void>} [연계] ← admin.js switchUnifiedAdminTab('claude') / → draw
+     */
+    async function renderClaudeRelayTab(host) {
+        if (ui.poll) { clearTimeout(ui.poll); ui.poll = null; }
+        ui.room = null; ui.shown = null; ui.msg = ''; ui.seen = ''; ui.stop = false; ui.sending = false;
+        // 알림 줄(버튼 결과·실패)은 맨 위에 붙여 둔다 — 맨 아래에 두면 첫 화면에서 버튼을 눌러도 결과가 화면 밖이라 「아무 일 없음」처럼 보인다.
+        //   화면을 내리면 글 위에 떠 있으므로 닫는 단추(✕)를 둔다(다음 버튼을 누르면 어차피 바뀐다).
+        host.innerHTML = '<div data-claude-relay style="color:' + C.text + ';display:flex;flex-direction:column;gap:12px">' +
+            '<div data-cr-msg role="status" style="display:none;position:sticky;top:0;z-index:2;align-items:center;gap:8px;padding:4px 4px 4px 12px;border-radius:10px;background:#3a2f0b;border:1px solid #6b5a14;font-size:13px;line-height:19px;color:#fde68a"><span data-cr-msgtext style="flex:1;min-width:0;white-space:pre-wrap;overflow-wrap:anywhere"></span>' +
+            '<button data-cr-act="hide" aria-label="알림 줄 닫기" style="flex:none;width:44px;height:44px;border:0;background:transparent;color:#fde68a;font-size:16px"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button></div>' +
+            '<div data-cr-dyn style="display:flex;flex-direction:column;gap:12px"></div>' +
+            '<div data-cr-compose style="display:none;gap:8px;align-items:flex-end">' +
+            '<textarea data-cr-text rows="3" maxlength="8000" aria-label="클로드에게 보낼 글" placeholder="클로드에게 시킬 일이나 물어볼 것을 적어 주세요" style="flex:1;min-width:0;border-radius:12px;border:1px solid #2a3650;background:' + C.bg + ';color:' + C.text + ';padding:10px;font-size:14px;line-height:20px;resize:vertical"></textarea>' +
+            btn('send', '<i class="fa-solid fa-paper-plane" aria-hidden="true"></i> 보내기', C.cyan, true) + '</div></div>';
+        var box = host.querySelector('[data-claude-relay]');
+        box.addEventListener('click', function (e) { var b = e.target.closest ? e.target.closest('[data-cr-act]') : null; if (b && box.contains(b)) act(box, b); });
+        box.addEventListener('input', function (e) {
+            var id = e.target.getAttribute && e.target.getAttribute('data-cr-dectext');
+            if (id) ui.dec[id] = e.target.value;
+            else if (e.target.hasAttribute && e.target.hasAttribute('data-cr-text') && ui.room) ui.drafts[ui.room] = e.target.value;
+        });
+        await draw(box, true);
+    }
+
+    /** 알림 줄에 글을 보인다(빈 글이면 숨긴다). @param {HTMLElement} box @param {string} t [연계] ← draw · act */
+    function say(box, t) {
+        ui.msg = t || '';
+        var el = box.querySelector('[data-cr-msg]');
+        el.querySelector('[data-cr-msgtext]').textContent = ui.msg; el.style.display = ui.msg ? 'flex' : 'none';
+    }
+    /** 보는 대화방을 바꾼다 — 글 칸에는 그 방에서 쓰다 만 글을 넣는다(다른 방에 쓰던 글이 따라오지 않게). @param {HTMLElement} box @param {?string} room [연계] ← act · draw */
+    function go(box, room) {
+        ui.room = room; ui.seen = '';
+        box.querySelector('[data-cr-text]').value = (room && ui.drafts[room]) || '';
+    }
+
+    /**
+     * 서버에서 상태를 받아 바뀌는 칸을 다시 그리고 다음 폴링을 건다. 결정 글 칸에 글을 쓰는 중이면 이번 차례는 그리지 않는다(쓰던 칸이 갈리지 않게).
+     * 받는 사이 다른 그리기가 시작됐거나 보는 방이 바뀌었으면 이 응답은 버린다(늦은 응답이 다른 방의 글을 그리면 엉뚱한 방에 글을 보내게 된다).
+     * @param {HTMLElement} box @param {boolean} [force] 버튼을 누른 뒤처럼 꼭 다시 그려야 할 때
+     * @returns {Promise<void>} [연계] ← renderClaudeRelayTab · act · 폴링 / → call · listHtml · roomHtml · setBadge
+     */
+    async function draw(box, force) {
+        if (ui.poll) { clearTimeout(ui.poll); ui.poll = null; }
+        var seq = ++ui.seq, want = ui.room;
+        var dyn = box.querySelector('[data-cr-dyn]'), s, room = null;
+        try {
+            s = await call('/state');
+            if (s.status === 200 && want && want !== 'new') room = await call('/rooms/' + encodeURIComponent(want));
+        } catch (e) { console.warn('[관리자 클로드] 상태 받기 실패(화면에 「못 본 것」으로 보인다):', e && e.message); s = { status: 0, body: { error: e && e.message } }; }
+        if (!box.isConnected || seq !== ui.seq) return;   // 그 사이 더 새 그리기가 시작됐다 — 그쪽이 그리고 폴링도 건다
+        var fast = false, toEnd = false;
+        if (s.status !== 200) {
+            // 앞서 그린 화면은 그대로 두고 맨 위에 경고만 얹는다(대화와 버튼이 통째로 사라지지 않게). 처음부터 못 받았으면 경고만 보인다.
+            //   다만 그 사이 다른 방(또는 목록)으로 옮겼으면 옛 방의 글은 지운다 — 남겨 두면 그 방인 줄 알고 글을 보내게 된다.
+            if (ui.shown !== ui.room) { dyn.innerHTML = ''; ui.shown = ui.room; box.querySelector('[data-cr-compose]').style.display = ui.room ? 'flex' : 'none'; }
+            var down = dyn.querySelector('[data-cr-down]');
+            if (down) down.remove();
+            var expired = s.status === 401;
+            dyn.insertAdjacentHTML('afterbegin', '<div data-cr-down>' + warn(expired
+                ? '관리자 인증이 만료됐습니다. 관리자 센터를 닫고 다시 로그인해 주세요 — 쓰던 글은 이 기기에 남아 있습니다.'
+                : '상태를 받지 못했습니다(' + esc(s.status || '연결 실패') + ' ' + esc(s.body && s.body.error) + '). 세션이 멈춘 것이 아니라 <b>못 본 것</b>입니다 — 잠시 뒤 다시 받아 봅니다.') + '</div>');
+            if (expired) { ui.stop = true; return; }   // 다시 로그인하기 전에는 받아 봐야 같은 답이다 — 폴링을 멈춘다
+            fast = true;
+        } else {
+            var v = s.body;
+            setBadge(v);
+            fast = !!v.tasks_job || (v.rooms || []).some(function (r) { return r.job; }) || (v.connection || {}).channel === 'probing';
+            var typing = !force && document.activeElement && dyn.contains(document.activeElement) && /^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName);
+            if (!typing && want === ui.room) {
+                if (want && want !== 'new' && room && room.status === 404) { go(box, null); say(box, '그 대화방은 지워졌습니다.'); }
+                var inRoom = !!ui.room;
+                dyn.innerHTML = inRoom ? roomHtml(v, room) : listHtml(v);
+                ui.shown = ui.room;
+                box.querySelector('[data-cr-compose]').style.display = inRoom ? 'flex' : 'none';
+                var det = dyn.querySelector('[data-cr-conn]'); if (det) det.addEventListener('toggle', function () { ui.connOpen = det.open; });
+                // 대화방에 새 글이 왔으면(또는 방을 막 열었으면) 맨 아래(글 쓰는 칸)가 보이게 내린다. 진행 줄만 바뀐 것은 내리지 않는다(위쪽을 읽는 중일 수 있다).
+                var msgs = inRoom && room && room.status === 200 ? room.body.room.msgs.filter(function (m) { return m.role !== 'note'; }) : [];
+                var mark = inRoom ? ui.room + ':' + (msgs.length ? msgs[msgs.length - 1].id : '') : '';
+                toEnd = inRoom && mark !== ui.seen;
+                ui.seen = mark;
+                if (toEnd && !force && ui.msg) say(box, '');   // 새 글(답)이 왔다 — 「전달했습니다」 같은 앞선 알림은 이제 낡았다
+            }
+        }
+        if (toEnd) { try { box.querySelector('[data-cr-compose]').scrollIntoView({ block: 'end' }); } catch (e) { /* 옛 브라우저는 그대로 둔다 — 손으로 내리면 된다 */ } }
+        // 세션이 도는 중(또는 방금 못 받았을 때)엔 5초, 아니면 30초 — 탭을 떠나면(상자가 문서에서 떨어지면) 멈춘다. 화면이 가려져 있으면 그 차례는 건너뛴다.
+        ui.poll = setTimeout(function tick() { if (!box.isConnected || ui.stop) return; if (document.hidden) { ui.poll = setTimeout(tick, 5000); return; } draw(box); }, fast ? 5000 : 30000);
+    }
+
+    /** 연결 상태 한 줄 + 펼치면 자세히(창구 켜기/끄기). 답이 못 돌아오는 상태·마지막 깨우기 실패는 접힌 한 줄에서도 보이게 한다. @param {object} c 서버 connection @returns {string} [연계] ← listHtml */
+    function connHtml(c) {
+        var line, color = C.green, more = '';
+        if (!c.prod) { line = '운영 서버가 아니라 세션을 깨우지 않습니다'; color = C.mute; }
+        else if (c.via === 'own') line = '세션 연결됨 — 전용 창구';
+        else if (c.via === 'autorun') { line = '세션 연결됨 — 법령 자동 반영 창구를 같이 씀'; more = btn('channel', '같이 쓰기 끄기', C.mute, false, ' data-use="off"'); }
+        else if (c.channel === 'probing') {
+            line = '연결 시험 중 — 시험 세션이 응답하면 켜집니다(길면 5분)'; color = C.amber;
+            more = '<div style="margin-bottom:8px">지금 쓰는 글은 저장만 되고, 연결이 켜진 뒤 [다시 보내기]로 보낼 수 있습니다.</div>' + btn('channel', '시험 그만두기', C.mute, false, ' data-use="off"');
+        } else if (c.autorun_ready) {
+            line = '세션 연결 전 — 글을 써도 세션에 전달되지 않습니다'; color = C.amber;
+            more = '<div style="margin-bottom:8px">법령 자동 반영 예약 작업의 지침에 「클로드 방」 안내 문단이 들어간 뒤에 켜 주세요. 켜면 먼저 시험 세션을 한 번 깨워 보고, 그 세션이 응답해야 연결이 켜집니다.</div>' + btn('channel', '자동 반영 창구 같이 쓰기 켜기(연결 시험)', C.amber, false, ' data-use="autorun"');
+        } else { line = '세션 연결 전 — 깨우기 주소가 서버에 없습니다'; color = C.red; more = '서버 비밀 값 CLAUDE_RELAY_FIRE_URL · CLAUDE_RELAY_TOKEN(전용 창구)이 필요합니다.'; }
+        var bad = '';
+        if (c.prod && !c.session_key) { color = C.red; line = '세션의 답이 돌아오지 못합니다 — 서버에 세션용 열쇠가 없습니다'; more += '<div style="margin-top:8px;color:#fecaca">세션이 서버에 답을 올릴 때 쓰는 열쇠(NARIYA_AUTOMATION_TOKEN)가 서버에 없습니다.</div>'; }
+        else if (c.last_problem && c.via) { color = C.amber; bad = '<div data-cr-lastproblem style="margin-top:4px;color:#fde68a">마지막 깨우기가 잘 안 됐습니다(' + esc(hm(c.last_problem.at)) + ' · ' + esc(c.last_problem.error) + ')</div>'; }
+        return '<details data-cr-conn' + (ui.connOpen ? ' open' : '') + ' style="font-size:12px;color:' + C.mute + '"><summary style="cursor:pointer;list-style:none;display:flex;align-items:center;gap:6px;min-height:44px"><span style="width:8px;height:8px;border-radius:50%;background:' + color + ';display:inline-block;flex:none"></span><span style="flex:1;min-width:0"><span data-cr-connline>' + esc(line) + '</span>' + bad + '</span><span style="white-space:nowrap">깨우기 ' + esc(c.fires_last_hour) + '/' + esc(c.fire_limit) + ' <i class="fa-solid fa-chevron-down" aria-hidden="true"></i></span></summary>' +
+            (more ? '<div style="padding:6px 0 4px;line-height:18px">' + more + '</div>' : '') + '</details>';
+    }
+
+    /** 「정하실 것」 한 건 — 보기 버튼(세션이 추천을 맨 앞에 둔다)과 글로 답하는 칸. 답한 뒤에도 세션이 처리하기 전에는 바꿀 수 있다. @returns {string} [연계] ← listHtml · roomHtml */
+    function decisionHtml(d, showRoom) {
+        var opts = (d.options || []).map(function (o, i) {
+            var on = d.answer && d.answer.choice === i;
+            return '<button data-cr-act="answer" data-id="' + esc(d.id) + '" data-choice="' + i + '" style="min-height:44px;padding:8px 12px;border-radius:12px;border:1px solid ' + (on ? C.green : C.cyan) + ';background:' + (on ? C.green + '22' : 'transparent') + ';color:' + (on ? C.green : '#e0f7fb') + ';font-size:13px;text-align:left;overflow-wrap:anywhere">' + (on ? '<i class="fa-solid fa-check" aria-hidden="true"></i> ' : '') + esc(o) + '</button>';
+        }).join('');
+        // 답한 뒤: 세션이 그 답대로 처리하면 사라진다. 세션이 받아 가고도 처리하지 못했으면(unhandled) 붉게 알린다 — 답을 고치면 다시 전달된다.
+        var ans = !d.answer ? '' : d.unhandled
+            ? '<div data-cr-unhandled style="font-size:12px;line-height:18px;color:#fecaca;overflow-wrap:anywhere"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> 답함(' + esc(hm(d.answer.at)) + '): ' + esc(d.answer.label || d.answer.text) + ' — 세션이 이 답으로는 처리하지 못했습니다(까닭은 대화방의 답에 있습니다). 답을 고치거나 대화방에 글을 써 주세요.</div>'
+            : '<div style="font-size:12px;line-height:18px;color:' + C.green + ';overflow-wrap:anywhere">답함(' + esc(hm(d.answer.at)) + '): ' + esc(d.answer.label || d.answer.text) + ' — 세션이 처리하면 사라집니다. 답은 바꿀 수 있습니다(세션이 이미 일하는 중이면 바꾼 답은 다음 세션이 받습니다).</div>';
+        return card('<div data-cr-decision="' + esc(d.id) + '" style="display:flex;flex-direction:column;gap:8px">' +
+            '<div style="display:flex;gap:8px;align-items:flex-start"><i class="fa-solid fa-circle-question" aria-hidden="true" style="color:' + C.amber + ';margin-top:3px"></i><b style="font-size:14px;line-height:20px;min-width:0;overflow-wrap:anywhere">' + esc(d.title) + '</b></div>' +
+            (showRoom && d.room_title ? '<div style="font-size:11px;color:' + C.mute + '">대화방: ' + esc(d.room_title) + ' · ' + esc(hm(d.at)) + '</div>' : '') +
+            (d.background ? '<div style="font-size:13px;line-height:20px;color:#cbd5e1;white-space:pre-wrap;overflow-wrap:anywhere">' + esc(d.background) + '</div>' : '') +
+            (d.why ? '<div style="font-size:12px;line-height:18px;color:' + C.mute + ';white-space:pre-wrap;overflow-wrap:anywhere">추천 까닭: ' + esc(d.why) + '</div>' : '') +
+            '<div style="display:flex;flex-direction:column;gap:6px">' + opts + '</div>' +
+            '<div style="display:flex;gap:6px"><input data-cr-dectext="' + esc(d.id) + '" maxlength="1000" aria-label="글로 답하기" placeholder="보기에 없으면 글로 답하기" value="' + esc(ui.dec[d.id] || '') + '" style="flex:1;min-width:0;height:44px;border-radius:12px;border:1px solid #2a3650;background:' + C.bg + ';color:' + C.text + ';padding:0 10px;font-size:13px">' +
+            btn('answer-text', '답하기', C.cyan, false, ' data-id="' + esc(d.id) + '"') + '</div>' + ans + '</div>', d.unhandled ? C.red : d.answer ? C.line : C.amber);
+    }
+
+    /** 첫 화면 — 경고 · 연결 · 정하실 것 · 하위 탭(대화 / 예약 작업 / 보고함). @param {object} v 서버 state @returns {string} [연계] ← draw */
+    function listHtml(v) {
+        var h = '';
+        if (v.push_fail) h += warn('알림(푸시)이 나가지 못했습니다(' + esc(hm(v.push_fail.at)) + ' · ' + esc(v.push_fail.error) + ') — 「' + esc(v.push_fail.title) + '」. 답은 아래 대화방에 그대로 있습니다.');
+        if (v.errors && v.errors.save) h += warn('서버가 대화 기록을 저장하지 못하고 있습니다(' + esc(v.errors.save.error) + ') — 서버가 재시작하면 기록이 사라질 수 있습니다.');
+        if (v.errors && v.errors.read) h += warn('서버가 대화 기록 파일을 읽지 못해 빈 상태로 시작했습니다(' + esc(v.errors.read.error) + ').');
+        h += card(connHtml(v.connection || {}));
+        var open = (v.decisions || []).filter(function (d) { return !d.answer || d.unhandled; }).length;
+        if ((v.decisions || []).length) h += '<div data-cr-decisions style="display:flex;flex-direction:column;gap:8px"><b style="font-size:14px">정하실 것 ' + open + '건' + (open < v.decisions.length ? ' <span style="font-weight:400;color:' + C.mute + ';font-size:12px">· 답하고 세션 처리를 기다리는 것 ' + (v.decisions.length - open) + '건</span>' : '') + '</b>' + v.decisions.map(function (d) { return decisionHtml(d, true); }).join('') + '</div>';
+        h += '<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px">' + SUBS.map(function (x) { var on = ui.sub === x[0]; return '<button data-cr-act="sub" data-sub="' + x[0] + '" style="height:44px;border-radius:12px;border:1px solid ' + (on ? C.cyan : C.line) + ';background:' + (on ? 'rgba(34,211,238,.14)' : C.card) + ';color:' + (on ? '#e0f7fb' : '#cbd5e1') + ';font-size:13px">' + x[1] + '</button>'; }).join('') + '</div>';
+        return h + '<div data-cr-sub="' + ui.sub + '" style="display:flex;flex-direction:column;gap:8px">' + (ui.sub === 'tasks' ? tasksHtml(v) : ui.sub === 'reports' ? reportsHtml(v) : roomsHtml(v)) + '</div>';
+    }
+
+    /** 대화방 목록 — 열린 방 먼저·최근 것부터(서버가 그 순서로 준다). @returns {string} [연계] ← listHtml */
+    function roomsHtml(v) {
+        var rows = (v.rooms || []).map(function (r) {
+            var st = r.job ? badge((JOB[r.job.status] || [r.job.status])[0], (JOB[r.job.status] || [0, C.mute])[1]) : r.closed ? badge('닫음', C.mute) : r.waiting ? badge('전달 안 된 글 ' + r.waiting, C.red) : r.last && r.last.failed ? badge('실패', C.red) : '';
+            var who = r.last ? (r.last.role === 'admin' ? '나: ' : '클로드: ') : '';
+            return '<button data-cr-act="open" data-id="' + esc(r.id) + '" style="text-align:left;background:' + C.card + ';border:1px solid ' + C.line + ';border-radius:14px;padding:12px 14px;color:' + C.text + ';opacity:' + (r.closed ? '.6' : '1') + '">' +
+                '<div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><b style="font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(r.title) + '</b>' + st + '</div>' +
+                '<div style="font-size:12px;color:' + C.mute + ';margin-top:4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(who + (r.last ? r.last.text : '')) + '</div>' +
+                '<div style="font-size:11px;color:#64748b;margin-top:2px">' + esc(hm(r.updated_at)) + '</div></button>';
+        }).join('');
+        return btn('new', '<i class="fa-solid fa-plus" aria-hidden="true"></i> 새 대화', C.cyan, true) +
+            (rows || '<div style="padding:12px;border-radius:10px;background:#0f1a2c;color:' + C.mute + ';font-size:13px;line-height:20px">아직 대화가 없습니다. [새 대화]를 눌러 클로드에게 시킬 일이나 물어볼 것을 적어 보내면, 새 세션이 떠서 답을 여기에 남기고 알림을 보냅니다.</div>');
+    }
+
+    /** 예약 작업 목록(세션이 읽어 올린 것 — 「몇 시 기준」을 꼭 보인다) + 다른 방 바로 가기. @returns {string} [연계] ← listHtml */
+    function tasksHtml(v) {
+        var t = v.tasks, busy = v.tasks_job;
+        var head = '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><span style="font-size:13px;color:#cbd5e1">' + (t ? '<b>' + esc(hm(t.at)) + ' 기준</b> · ' + t.list.length + '개' : '아직 읽어 온 적이 없습니다') + '</span>' +
+            (busy ? badge('읽는 중 — ' + (JOB[busy.status] || [busy.status])[0], C.amber) : btn('refresh', '<i class="fa-solid fa-rotate" aria-hidden="true"></i> 현황 새로 고침', C.cyan)) + '</div>';
+        var err = v.tasks_error ? warn('마지막 새로 고침이 실패했습니다(' + esc(hm(v.tasks_error.at)) + ' · ' + esc(v.tasks_error.error) + ').' + (t ? ' 아래는 그 전에 읽은 목록입니다.' : '')) : '';
+        var rows = t ? t.list.map(function (x) {
+            return card('<div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><b style="font-size:13px;min-width:0;overflow-wrap:anywhere">' + esc(x.name) + '</b>' + badge(x.enabled ? '켜짐' : '꺼짐', x.enabled ? C.green : C.mute) + '</div>' +
+                '<div style="font-size:12px;color:' + C.mute + ';line-height:18px;margin-top:4px;overflow-wrap:anywhere">' + (x.schedule ? '주기 ' + esc(x.schedule) + ' · ' : '') + (x.next ? '다음 ' + esc(x.next) + ' · ' : '') + '마지막 ' + esc(x.last_status || '기록 없음') + (x.last_at ? ' (' + esc(x.last_at) + ')' : '') + '</div>');
+        }).join('') : '';
+        var note = '<div style="font-size:11px;color:' + C.mute + ';line-height:16px">[현황 새로 고침]을 누르면 짧은 세션이 떠서 예약 작업 목록을 읽어 옵니다(보통 1~2분). 세션 연결이 되는지 보는 시험도 겸합니다.</div>';
+        var others = (v.others || []).map(function (o) {
+            return '<button data-cr-act="goto" data-screen="' + esc(o.screen) + '" style="display:flex;justify-content:space-between;align-items:center;gap:8px;min-height:44px;padding:0 14px;background:' + C.card + ';border:1px solid ' + C.line + ';border-radius:12px;color:' + C.text + ';font-size:13px"><span>' + esc(o.name) + ' 방</span>' +
+                (o.pending == null ? badge('확인 못 함', C.red) : o.pending > 0 ? badge('볼 일 ' + o.pending + '건', C.amber) : badge('볼 일 없음', C.mute)) + '</button>';
+        }).join('');
+        return head + err + rows + note + (others ? '<b style="font-size:13px;margin-top:6px">다른 방 — 그 방의 결정은 그 방에서 답합니다</b>' + others : '');
+    }
+
+    /** 작업 보고함 — 예약 세션들이 남긴 시작·끝·실패 줄(최근 50줄, 최근 것부터). @returns {string} [연계] ← listHtml */
+    function reportsHtml(v) {
+        var rows = (v.reports || []).map(function (r) {
+            var m = STAGE[r.stage] || [r.stage, C.mute];
+            return card('<div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><b style="font-size:13px;min-width:0;overflow-wrap:anywhere">' + esc(r.task) + '</b>' + badge(m[0], m[1]) + '</div>' +
+                (r.text ? '<div style="font-size:13px;line-height:20px;color:#cbd5e1;white-space:pre-wrap;overflow-wrap:anywhere;margin-top:4px">' + esc(r.text) + '</div>' : '') +
+                '<div style="font-size:11px;color:#64748b;margin-top:4px">' + esc(hm(r.at)) + (r.pr_url ? ' · <a href="' + esc(r.pr_url) + '" target="_blank" rel="noopener" style="display:inline-block;padding:13px 0;color:' + C.cyan + '">변경 제안 보기</a>' : '') + (r.session_url ? ' · <a href="' + esc(r.session_url) + '" target="_blank" rel="noopener" style="display:inline-block;padding:13px 0;color:' + C.cyan + '">세션 열기</a>' : '') + '</div>', r.stage === 'failed' ? C.red : null);
+        }).join('');
+        return rows || '<div style="padding:12px;border-radius:10px;background:#0f1a2c;color:' + C.mute + ';font-size:13px;line-height:20px">아직 보고가 없습니다. 예약 작업이 시작·끝·실패를 알리면 여기에 한 줄씩 쌓입니다.</div>';
+    }
+
+    /** 대화방 하나 — 글(나 · 클로드 · 진행 줄)과 그 방의 「정하실 것」. 'new' 면 빈 방. @param {object} v state @param {?object} r call('/rooms/:id') 결과 @returns {string} [연계] ← draw */
+    function roomHtml(v, r) {
+        var back = '<button data-cr-act="back" style="min-height:44px;padding:0 12px;border-radius:12px;border:1px solid ' + C.line + ';background:' + C.card + ';color:#cbd5e1;font-size:13px"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i> 목록</button>';
+        if (ui.room === 'new') return '<div style="display:flex;align-items:center;gap:8px">' + back + '<b style="font-size:15px">새 대화</b></div>' +
+            (v.connection && !v.connection.via ? warn('세션 연결 전입니다 — 지금 보내면 글만 저장되고 세션에 전달되지 않습니다.') : '') +
+            '<div style="padding:12px;border-radius:10px;background:#0f1a2c;color:' + C.mute + ';font-size:13px;line-height:20px">아래에 글을 적어 보내면 새 세션이 떠서 일을 하고, 답을 이 방에 남긴 뒤 알림을 보냅니다. 코드를 고치는 일은 변경 제안(PR)까지만 올리고, 반영은 직접 승인하실 때만 됩니다. 비밀번호나 열쇠 같은 비밀 값은 여기에 적지 마세요.</div>';
+        if (!r || r.status !== 200) return '<div style="display:flex;align-items:center;gap:8px">' + back + '</div>' + warn('대화방을 받지 못했습니다(' + esc(r ? r.status : '연결 실패') + ') — 잠시 뒤 다시 엽니다.');
+        var room = r.body.room, job = room.job;
+        var st = job ? badge((JOB[job.status] || [job.status])[0], (JOB[job.status] || [0, C.mute])[1]) : room.closed ? badge('닫음', C.mute) : '';
+        var msgs = room.msgs.map(function (m) {
+            if (m.role === 'note') return '<div data-cr-note style="align-self:center;max-width:92%;font-size:12px;color:' + C.mute + ';background:#0f1a2c;border-radius:999px;padding:6px 12px;text-align:center">' + esc(m.text) + ' · ' + esc(hm(m.at).slice(6)) + '</div>';
+            var mine = m.role === 'admin';
+            return '<div data-cr-bubble="' + m.role + '" style="align-self:' + (mine ? 'flex-end' : 'flex-start') + ';max-width:88%;background:' + (mine ? '#0e3a47' : C.card) + ';border:1px solid ' + (m.failed ? C.red : mine ? '#155e75' : C.line) + ';border-radius:14px;padding:10px 12px">' +
+                '<div style="font-size:14px;line-height:21px;white-space:pre-wrap;overflow-wrap:anywhere">' + esc(m.text) + '</div>' +
+                (m.pr_url ? '<div><a href="' + esc(m.pr_url) + '" target="_blank" rel="noopener" style="display:inline-block;padding:13px 0;color:' + C.cyan + ';font-size:13px"><i class="fa-solid fa-code-pull-request" aria-hidden="true"></i> 변경 제안 보기</a></div>' : '') +
+                '<div style="font-size:11px;color:#64748b;margin-top:4px">' + (mine ? '나' : m.failed ? '클로드 — 실패' : '클로드') + ' · ' + esc(hm(m.at)) + (m.pending ? ' · <span style="color:' + C.amber + '">아직 세션이 가져가지 않음</span>' : '') + '</div></div>';
+        }).join('');
+        var decs = (r.body.decisions || []).filter(function (d) { return !d.handled_at; }).map(function (d) { return decisionHtml(d, false); }).join('');
+        var stuck = !job && room.waiting > 0;
+        return '<div style="display:flex;align-items:center;gap:8px">' + back + '<b style="font-size:15px;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(room.title) + '</b>' + st + '</div>' +
+            '<div data-cr-msgs style="display:flex;flex-direction:column;gap:8px">' + (msgs || '<div style="color:' + C.mute + ';font-size:13px">글이 없습니다.</div>') + '</div>' + decs +
+            (job && job.session_url ? '<a href="' + esc(job.session_url) + '" target="_blank" rel="noopener" style="display:inline-block;padding:13px 0;font-size:12px;color:' + C.cyan + '">이 세션을 클로드 앱에서 열기</a>' : '') +
+            (stuck ? warn('전달되지 않은 글·답이 ' + room.waiting + '건 있습니다.') : '') +
+            '<div style="display:flex;gap:8px;flex-wrap:wrap">' + (stuck ? btn('retry', '<i class="fa-solid fa-rotate-right" aria-hidden="true"></i> 다시 보내기', C.amber, true) : '') +
+            btn('close', room.closed ? '대화방 다시 열기' : '대화방 닫기', C.mute, false, ' data-closed="' + (room.closed ? '0' : '1') + '"') + '</div>';
+    }
+
+    /**
+     * 다른 방으로 간다 — 알림을 눌렀을 때와 같은 길(push_open.js)로 그 방까지 연다.
+     * 그 길은 「관리자 모드」가 켜진 기기에서만 열리므로(push_open.js openTab), 꺼져 있거나 그 파일이 없으면 큰 탭만 연다.
+     * @param {string} screen 화면 열쇠(예 'ai.chatbot.autorun') [연계] ← act
+     */
+    function goto(screen) {
+        var po = window.SeagnalPushOpen, adminMode = false;
+        try { adminMode = localStorage.getItem('seagnal_admin_mode') === 'true'; } catch (e) { /* 저장소를 못 읽으면 큰 탭만 연다 */ }
+        if (adminMode && po && typeof po.open === 'function' && po.open('/?tab=admin&admin=' + encodeURIComponent(screen))) return;
+        if (typeof window.switchUnifiedAdminTab === 'function') window.switchUnifiedAdminTab(String(screen).split('.')[0]);
+    }
+
+    /**
+     * 버튼 하나의 동작. 서버가 거절하면 그 까닭을 맨 위 알림 줄에 보인다(조용히 넘어가지 않는다).
+     * @param {HTMLElement} box @param {HTMLElement} b 눌린 버튼 @returns {Promise<void>} [연계] ← renderClaudeRelayTab(클릭 위임) → call · draw
+     */
+    async function act(box, b) {
+        var a = b.getAttribute('data-cr-act'), id = b.getAttribute('data-id'), r;
+        var fired = function (f) { return f && f.fired ? (f.unknown ? '보냈습니다 — 전달됐는지는 세션이 시작하면 알 수 있습니다.' : '세션에 전달했습니다 — 답이 오면 알림을 보냅니다.') : (WHY[f && f.why] || '세션을 깨우지 못했습니다(' + ((f && f.why) || '까닭 모름') + ').'); };
+        try {
+            if (a === 'hide') { say(box, ''); return; }
+            else if (a === 'sub') { ui.sub = b.getAttribute('data-sub'); say(box, ''); }
+            else if (a === 'new') { go(box, 'new'); say(box, ''); }
+            else if (a === 'open') { go(box, id); say(box, ''); }
+            else if (a === 'back') { go(box, null); say(box, ''); }
+            else if (a === 'goto') { goto(b.getAttribute('data-screen')); return; }
+            else if (a === 'send') {
+                var ta = box.querySelector('[data-cr-text]'), text = ta.value.trim(), from = ui.room;
+                if (!text) say(box, '보낼 글을 적어 주세요.');
+                else if (ui.sending) return;
+                else {
+                    // 서버는 세션을 깨운 뒤에 답한다(길면 1분) — 그동안 「보내는 중」을 보이고 버튼을 흐리게 한다.
+                    ui.sending = true; b.disabled = true; b.style.opacity = '.5'; say(box, '보내는 중입니다…');
+                    try { r = await post('/ask', from === 'new' ? { text: text } : { room: from, text: text }); }
+                    finally { ui.sending = false; b.disabled = false; b.style.opacity = '1'; }
+                    if (r.status === 200) {
+                        delete ui.drafts[from];
+                        // 기다리는 사이 다른 화면으로 갔거나 글을 더 썼으면 건드리지 않는다(쓰던 글을 지우거나 방으로 끌고 들어가지 않는다).
+                        if (ui.room === from) { if (ta.value.trim() === text) ta.value = ''; else ui.drafts[r.body.room] = ta.value; ui.room = r.body.room; ui.seen = ''; }
+                        say(box, fired(r.body.fire));
+                    } else say(box, '보내지 못했습니다: ' + (r.body.error || r.status));
+                }
+            }
+            else if (a === 'retry') { r = await post('/rooms/' + encodeURIComponent(ui.room) + '/retry'); say(box, r.status === 200 ? fired(r.body.fire) : '다시 보내지 못했습니다: ' + (r.body.error || r.status)); }
+            else if (a === 'close') { r = await post('/rooms/' + encodeURIComponent(ui.room) + '/close', { closed: b.getAttribute('data-closed') === '1' }); if (r.status === 200) { if (r.body.closed) go(box, null); say(box, r.body.closed ? '대화방을 닫았습니다(목록 아래에 남습니다).' : '대화방을 다시 열었습니다.'); } else say(box, '바꾸지 못했습니다: ' + (r.body.error || r.status)); }
+            else if (a === 'answer' || a === 'answer-text') {
+                var body = a === 'answer' ? { choice: +b.getAttribute('data-choice') } : { text: (ui.dec[id] || '').trim() };
+                if (a === 'answer-text' && !body.text) say(box, '답을 적어 주세요.');
+                else { r = await post('/decisions/' + encodeURIComponent(id) + '/answer', body); if (r.status === 200) { delete ui.dec[id]; say(box, '답했습니다. ' + (r.body.fire && r.body.fire.why === 'busy' ? '세션이 이미 깨워져 있습니다 — 아직 시작 전이면 이 답을 바로 받고, 일하는 중이면 그 세션이 끝난 뒤 다음 세션이 받습니다.' : fired(r.body.fire))); } else say(box, '답하지 못했습니다: ' + (r.body.error || r.status)); }
+            }
+            else if (a === 'refresh') {
+                r = await post('/refresh-tasks');
+                var f = r.body.fire || {};
+                say(box, r.status !== 200 ? '새로 고치지 못했습니다: ' + (r.body.error || r.status) : f.fired ? '예약 작업 목록을 읽을 세션을 깨웠습니다 — 보통 1~2분 걸립니다.'
+                    : f.why === 'busy' ? '이미 읽는 중입니다.' : f.why === 'rate' ? '한 시간에 세션을 깨울 수 있는 횟수(20번)를 다 썼습니다 — 잠시 뒤 다시 눌러 주세요.'
+                    : f.why === 'fire_failed' ? '세션을 깨우지 못했습니다 — 잠시 뒤 다시 눌러 주세요.' : fired(f));
+            }
+            else if (a === 'channel') {
+                var use = b.getAttribute('data-use');
+                if (use === 'autorun' && !confirm('법령 자동 반영 예약 작업의 지침에 「클로드 방」 안내 문단이 들어가 있나요?\n지금 시험 세션을 한 번 깨워 봅니다. 문단이 없으면 5분 뒤 「연결 시험 실패」로 꺼집니다.')) return;
+                r = await post('/channel', { use: use });
+                say(box, r.status !== 200 ? '바꾸지 못했습니다: ' + (r.body.error || r.status) : r.body.channel === 'probing' ? '연결 시험 세션을 깨웠습니다 — 세션이 응답하면 연결이 켜집니다(길면 5분).' : r.body.channel === 'autorun' ? '창구가 켜져 있습니다.' : '창구를 껐습니다.');
+            }
+        } catch (e) { console.warn('[관리자 클로드] 버튼 동작 실패:', a, e && e.message); say(box, '실패: ' + (e && e.message)); }
+        if (box.isConnected) draw(box, true);
+    }
+
+    /** 탭 버튼의 N 뱃지를 지금 상태에 맞춘다 — 답 안 한(또는 세션이 처리하지 못한) 「정하실 것」이나 전달 안 된 글이 있으면 N. @param {object} v 서버 state [연계] ← draw · refreshClaudeRelayBadge */
+    function setBadge(v) {
+        var btnEl = document.querySelector('.admin-main-tab[data-tab="claude"]'); if (!btnEl) return;
+        var cur = btnEl.querySelector('[data-claude-badge]');
+        var on = (v.decisions || []).some(function (d) { return !d.answer || d.unhandled; }) || (v.rooms || []).some(function (x) { return !x.closed && !x.job && x.waiting > 0; });
+        if (on && !cur) { var n = document.createElement('span'); n.className = 'new-badge'; n.textContent = 'N'; n.setAttribute('data-claude-badge', ''); n.setAttribute('aria-label', '클로드 — 볼 일 있음'); n.style.cssText = 'position:absolute;top:4px;right:6px;'; btnEl.style.position = 'relative'; btnEl.appendChild(n); }
+        else if (!on && cur) cur.remove();
+    }
+
+    /**
+     * 관리자 센터를 열 때 「클로드」 탭 N 뱃지를 맞춘다(탭을 보는 동안에는 draw 가 폴링마다 다시 맞춘다).
+     * 상태를 못 받으면 뱃지를 건드리지 않고 콘솔에 남긴다(조석·저장소 뱃지와 같은 관례). @returns {Promise<void>} [연계] ← admin.js showUnifiedAdminModal → setBadge
+     */
+    async function refreshClaudeRelayBadge() {
+        try { var r = await call('/state'); if (r.status === 200) setBadge(r.body || {}); else console.warn('[관리자] 클로드 뱃지 확인 실패:', r.status); }
+        catch (e) { console.warn('[관리자] 클로드 뱃지 확인 실패:', e && e.message); }
+    }
+
+    window.renderClaudeRelayTab = renderClaudeRelayTab;
+    window.refreshClaudeRelayBadge = refreshClaudeRelayBadge;
+})();
