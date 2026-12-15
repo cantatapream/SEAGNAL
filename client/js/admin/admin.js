@@ -6,7 +6,7 @@
  * [연계]
  *  - 사용하는 파일 : admin_collect.js·admin_survey.js·admin_report.js·admin_bulletin_watch.js(특보 관리 → 통보문 관찰)·admin_location_status.js·admin_data_status.js·admin_station_briefing.js(AI → AI 브리핑) (각 탭 렌더러), push/alert_push.js(특보 알림 모달), admin/pagination_helper.js
  *  - 서버 API      : /api/admin/login·maintenance*·work-mode·device-status 등 /api/admin/* 다수, /api/stats/*, /api/push-*
- *                    (fetch 래퍼가 X-Admin-Token 을 붙이는 주소 — /api/admin/* · 푸시 · 게시글 쓰기 · 신고·차단·관리자와 대화 · 댓글 /api/comments… · 설문 /api/surveys… (2026-12-08))
+ *                    (fetch 래퍼가 X-Admin-Token 을 붙이는 주소 — /api/admin/* · 푸시 · 게시글 쓰기 · 신고·차단·관리자와 대화 · 댓글 /api/comments… · 설문 /api/surveys… (2026-12-08) · 기상청 인증키 설정 /api/config (2026-12-15))
  *  - 마크업        : index2.html 관리자 센터 모달 (#admin-modal, #alert-admin-inner-content, #ait-* 등)
  *  - 나를 쓰는 곳  : admin_trigger.js·notice/board/promo.js(showUnifiedLoginModal 트리거), core/backbutton.js
  * ============================================================================
@@ -184,7 +184,11 @@ window.fetch = function adminAwareFetch(input, init) {
     //   경로가 정확히 그 이름이거나 그 아래일 때만(예: /api/statsx · /api/other?next=/api/stats · 남의 서버에는 안 붙음).
     //   사용자가 쓰는 /api/visit · /api/usage 는 이 줄에 걸리지 않는다(열쇠를 보지 않는 길이다).
     const isStatsAdminApi = sameOrigin && /(?:^|\/)api\/(?:stats|push-counter|push-subscriber-stats|subscriber-history|subscriber-events)(?:\/|$)/.test(url.split(/[?#]/)[0]);
-    const isAdminApi = url.indexOf('/api/admin/') !== -1 || url.indexOf('/api/surveys/backup/') !== -1 || isPushAdminApi || isContentWriteApi || isReportAdminApi || isCommentApi || isSurveyApi || isStatsAdminApi;
+    // ★2026-12-15 기상청 인증키 설정 주소(/api/config — routes/weather.js)도 관리자 열쇠를 받게 됐다 — 종전에는 누구나 열쇠를 읽고 바꿀 수 있었다.
+    //   경로가 정확히 /api/config 일 때만(예: /api/config/features · /api/ai-chat/config · /api/other?next=/api/config · 남의 서버에는 안 붙음).
+    //   [연계] admin/admin_collect.js refreshUnifiedApiStatus(열쇠 칸 채우기) · saveUnifiedApiConfig(저장)
+    const isConfigAdminApi = sameOrigin && /(?:^|\/)api\/config$/.test(url.split(/[?#]/)[0]);
+    const isAdminApi = url.indexOf('/api/admin/') !== -1 || url.indexOf('/api/surveys/backup/') !== -1 || isPushAdminApi || isContentWriteApi || isReportAdminApi || isCommentApi || isSurveyApi || isStatsAdminApi || isConfigAdminApi;
     const isExempt = isAdminApi && (
         url.indexOf('/api/admin/login') !== -1 ||
         url.indexOf('/api/admin/maintenance-bypass-verify') !== -1
