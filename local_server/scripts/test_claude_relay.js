@@ -2,7 +2,7 @@
  * ============================================================================
  * 파일명: local_server/scripts/test_claude_relay.js
  * 역할  : 관리자 「클로드」 방 중계소(services/claude_relay.js)를 고정한다 — 설계안(services/claude_relay.design.md) §3.3
- *         「대기 중 상태 변화 표」 30행을 행마다 시험 1개 이상으로 1:1 고정하고(표 18행 = 「결정」 시험 · 19행 = #11-b · 20행 = #12-b · 21~29행은 표 번호 그대로 · 30행 = 「예약 작업 목록 — 주기의 두 배」 시험), 결정 답·보고함·예약 작업 목록·푸시 상한·
+ *         「대기 중 상태 변화 표」 30행을 행마다 시험 1개 이상으로 1:1 고정하고(표 18행 = 「결정」 시험 · 19행 = #11-b · 20행 = #12-b · 21~29행은 표 번호 그대로 · 30행 = 「예약 작업 목록 — 주기의 두 배」 시험), 결정 답·보고함·예약 작업 목록·예약 작업 눌러 안 보기(작업 설명·최근 실행 답 글 — uploadTaskInfo·taskView)·푸시 상한·
  *         열쇠 미들웨어·경로 연결(소스 확인)을 함께 본다.
  *         실제 시계·실제 네트워크·실제 푸시 없이(주입한 시계·fetch·push, 임시 폴더의 상태 파일).
  * ----------------------------------------------------------------------------
@@ -647,7 +647,7 @@ const AUTO = () => ({ FLY_APP_NAME: 'seagnal-server', NARIYA_ROUTINE_FIRE_URL: '
         const { r, fetch, pushes } = make();
         assert.strictEqual(r.view().tasks, null);
         const a = r.uploadTasks({ every_hours: 3, tasks: [{ name: '연안 브리핑 밤', enabled: true, schedule: '매일 21:59', last_status: '성공', last_at: '12-14 21:59' }, { enabled: true }, 'x'] });
-        assert.deepStrictEqual(a, { ok: true, tasks: 1, every_hours: 3 });
+        assert.deepStrictEqual(a, { ok: true, tasks: 1, every_hours: 3, need: { about: [], runs: [] } }, '작업 번호(id)가 없는 줄은 더 올려 달라고 하지 않는다');
         const v = r.view();
         assert.strictEqual(v.tasks.list.length, 1); assert.strictEqual(v.tasks.list[0].name, '연안 브리핑 밤');
         assert.ok(v.tasks.at); assert.strictEqual(v.tasks.every_hours, 3); assert.strictEqual(v.tasks.stale, false);
@@ -673,6 +673,205 @@ const AUTO = () => ({ FLY_APP_NAME: 'seagnal-server', NARIYA_ROUTINE_FIRE_URL: '
         assert.strictEqual(r.view().tasks.list.length, 1, '오래돼도 목록은 그대로 보인다');
         r.uploadTasks({ every_hours: 3, tasks: [{ name: '밤 판', enabled: true }] });
         assert.strictEqual(r.view().tasks.stale, false);
+    });
+
+    // ── 예약 작업을 눌러 안 보기(하는 일 · 최근 실행의 답 글) — 사용자 2026-12-15 22:48 「열어서 내용을 확인할수는없는거야?」 ──
+    const TA = 'trig_' + 'a'.repeat(10), TB = 'trig_' + 'b'.repeat(10);
+    const SES = (n) => 'cse_' + String(n).repeat(10);
+    const ROW = (more) => Object.assign({ name: '통보문 점검', enabled: true, schedule: '매일 02:17', last_status: '성공', last_at: '12-15 20:17', id: TA, ver: 'v1', session: SES(1) }, more || {});
+
+    await check('예약 작업 목록 줄 — 작업 번호·지침 판·마지막 실행 세션을 받는다. 꼴이 틀리면 빈 글, 같은 번호가 두 번이면 뒤의 것은 번호를 비운다', async () => {
+        const got = C.cleanTasks([
+            { name: '가', enabled: true, schedule: '매일 02:17', next: '12-16 02:17', last_status: '성공', last_at: '12-15 20:17', id: TA, ver: '2026-12-15T12:39:46Z', session: 'session_' + 'Z9'.repeat(5) },
+            { name: '나', id: TA, ver: 7, session: 'cse 1111111111' },          // 같은 번호 · 글이 아닌 판 · 빈칸 든 세션
+            { name: '다', id: 'trig_short', session: 'https://claude.ai/code/x' },   // 짧은 번호 · 주소를 넣은 세션
+            { name: '라', id: 'TRIG_' + 'a'.repeat(10), session: SES(2) },           // 대문자 머리 번호
+            { name: '마' },
+        ]);
+        assert.deepStrictEqual(got[0], { name: '가', enabled: true, schedule: '매일 02:17', next: '12-16 02:17', last_status: '성공', last_at: '12-15 20:17', id: TA, ver: '2026-12-15T12:39:46Z', session: 'session_' + 'Z9'.repeat(5) });
+        assert.deepStrictEqual(got.map((t) => t.id), [TA, '', '', '', '']);
+        assert.deepStrictEqual(got.map((t) => t.ver), ['2026-12-15T12:39:46Z', '', '', '', '']);
+        assert.deepStrictEqual(got.map((t) => t.session), ['session_' + 'Z9'.repeat(5), '', '', SES(2), '']);
+        assert.deepStrictEqual(got[4], { name: '마', enabled: false, schedule: '', next: '', last_status: '', last_at: '', id: '', ver: '', session: '' }, '옛 꼴 줄도 그대로 받는다');
+        assert.strictEqual(C.cleanTasks([{ name: '바', id: TB, ver: 'v'.repeat(60) }])[0].ver.length, 40);
+    });
+
+    await check('예약 작업 목록 올리기 응답 need — 서버에 아직 없는 설명·답 글만 올려 달라고 한다(이미 받은 것을 또 적게 하지 않는다)', async () => {
+        const { r } = make();
+        const list = (a, b) => ({ every_hours: 3, tasks: [ROW(a), { name: '브리핑 밤', enabled: true, id: TB, ver: 'v1' }, Object.assign({ name: '번호 없는 줄', enabled: true, session: SES(9) }, b || {})] });
+        assert.deepStrictEqual(r.uploadTasks(list()).need, { about: [TA, TB], runs: [{ id: TA, session: SES(1) }] }, '번호 없는 줄은 세션이 있어도 요구하지 않고, 세션 없는 줄은 답 글을 요구하지 않는다');
+        assert.deepStrictEqual(r.uploadTaskInfo({ items: [{ id: TA, about: '6시간마다 해상 특보 표출을 점검합니다.', session: SES(1), text: '해상 특보 7건 점검 — 문제 없음' }, { id: TB, about: '밤 브리핑 글을 씁니다.' }] }), { ok: true, about: 2, runs: 1, skipped: 0 });
+        assert.deepStrictEqual(r.uploadTasks(list()).need, { about: [], runs: [] }, '다 받은 뒤 같은 목록이면 더 요구하지 않는다');
+        assert.deepStrictEqual(r.uploadTasks(list({ ver: 'v2' })).need, { about: [TA], runs: [] }, '지침이 바뀌면(판이 다르면) 설명만 다시');
+        assert.deepStrictEqual(r.uploadTaskInfo({ items: [{ id: TA, about: '고친 설명' }] }), { ok: true, about: 1, runs: 0, skipped: 0 });
+        assert.deepStrictEqual(r.uploadTasks(list({ ver: 'v2' })).need, { about: [], runs: [] });
+        assert.deepStrictEqual(r.uploadTasks(list({ ver: 'v2', session: SES(2), last_at: '12-16 02:17' })).need, { about: [], runs: [{ id: TA, session: SES(2) }] }, '새 실행이면 답 글만 다시');
+        // 앞서 받은 실행으로 되돌아간 목록(늦게 도착한 옛 목록)이면 그 답 글은 이미 있다
+        assert.deepStrictEqual(r.uploadTasks(list({ ver: 'v2' })).need, { about: [], runs: [] });
+    });
+
+    await check('작업 설명·답 글 올리기 — 지금 목록의 작업, 그 줄의 마지막 실행 세션 것만 받는다. 길면 자르고(설명 600자·답 글 8,000자) 잘렸다고 적는다. 세션을 깨우지 않고 푸시도 없다', async () => {
+        const { r, fetch, pushes } = make();
+        assert.strictEqual(r.uploadTaskInfo({ items: [{ id: TA, about: '설명' }] }).status, 409, '목록이 없으면 받지 않는다');
+        r.uploadTasks({ every_hours: 3, tasks: [ROW(), { name: '브리핑 밤', enabled: true, id: TB, ver: 'v1' }] });
+        for (const bad of [null, 'x', [], {}, { items: 'x' }, { items: { id: TA } }]) assert.strictEqual(r.uploadTaskInfo(bad).status, 400, JSON.stringify(bad));
+        // 목록에 없는 번호 · 다른 세션의 답 글 · 세션 없는 줄의 답 글 · 아무것도 없는 줄 → 받지 않고 센다
+        assert.deepStrictEqual(r.uploadTaskInfo({ items: [
+            { id: 'trig_' + 'z'.repeat(10), about: '없는 작업', session: SES(1), text: '답' },
+            { id: TA, session: SES(2), text: '다른 실행의 답' },
+            { id: TB, session: SES(1), text: '세션 없는 줄에 온 답' },
+            { id: TA }, { about: '번호 없음' },
+        ] }), { ok: true, about: 0, runs: 0, skipped: 5 });
+        assert.deepStrictEqual(r._state().taskInfo, {}, '받지 않은 것은 흔적도 남기지 않는다');
+        assert.strictEqual(r.taskView(TA).task.waiting, true);
+        // 길이 상한 — 꼭 맞으면 그대로(cut 아님), 넘으면 자르고 cut
+        assert.deepStrictEqual(r.uploadTaskInfo({ items: [{ id: TA, about: '가'.repeat(700), session: SES(1), text: '나'.repeat(C.LIMITS.runText) }] }), { ok: true, about: 1, runs: 1, skipped: 0 });
+        let v = r.taskView(TA).task;
+        assert.strictEqual(v.about.length, C.LIMITS.about); assert.strictEqual(C.LIMITS.about, 600); assert.strictEqual(C.LIMITS.runText, 8000);
+        assert.strictEqual(v.runs[0].text.length, C.LIMITS.runText); assert.strictEqual(v.runs[0].cut, false);
+        r.uploadTaskInfo({ items: [{ id: TA, session: SES(1), text: '다'.repeat(C.LIMITS.runText + 1) }] });
+        v = r.taskView(TA).task;
+        assert.strictEqual(v.runs.length, 1, '같은 실행을 다시 올리면 한 줄만(바꿔 넣는다)');
+        assert.strictEqual(v.runs[0].text, '다'.repeat(C.LIMITS.runText)); assert.strictEqual(v.runs[0].cut, true);
+        assert.strictEqual(v.about.length, 600, '답 글만 올려도 설명은 그대로다');
+        // 올린 쪽이 「앞부분만 옮겼다」고 알려 주면 짧아도 cut
+        r.uploadTaskInfo({ items: [{ id: TA, session: SES(1), text: '앞부분만', cut: true }] });
+        assert.strictEqual(r.taskView(TA).task.runs[0].cut, true);
+        r.uploadTaskInfo({ items: [{ id: TA, session: SES(1), text: '전부', cut: 'yes' }] });
+        assert.strictEqual(r.taskView(TA).task.runs[0].cut, false, 'cut 은 true 일 때만');
+        // 제어문자는 빠진다 · 빈 글은 받지 않는다
+        assert.deepStrictEqual(r.uploadTaskInfo({ items: [{ id: TB, about: ' 밤\u0000 브리핑 ' }, { id: TA, session: SES(1), text: '   ' }] }), { ok: true, about: 1, runs: 0, skipped: 1 });
+        assert.strictEqual(r.taskView(TB).task.about, '밤 브리핑');
+        assert.strictEqual(r.taskView(TA).task.runs[0].text, '전부', '빈 글이 있던 답 글을 지우지 않는다');
+        assert.strictEqual(fetch.calls.length, 0); assert.strictEqual(pushes.length, 0);
+    });
+
+    await check('작업 답 글 — 끝 답 글이 없는 실행은 「없음」으로 받아 둔다(안 받으면 3시간마다 영원히 다시 요구한다) · 세션 번호가 같아도 실행 시각이 바뀌면 새 실행이다 · 번호 없는 목록 한 번에 기록이 지워지지 않는다 (독립 검토)', async () => {
+        const { r } = make();
+        r.uploadTasks({ every_hours: 3, tasks: [ROW()] });
+        // 끝 답 글이 없다(또는 읽지 못했다) — none 으로 올리면 받아 두고 더 요구하지 않는다
+        assert.deepStrictEqual(r.uploadTaskInfo({ items: [{ id: TA, about: '설명', session: SES(1), none: true }] }), { ok: true, about: 1, runs: 1, skipped: 0 });
+        assert.deepStrictEqual(r.uploadTasks({ every_hours: 3, tasks: [ROW()] }).need, { about: [], runs: [] });
+        let v = r.taskView(TA).task;
+        assert.strictEqual(v.waiting, false); assert.deepStrictEqual(v.runs, [{ at: '12-15 20:17', status: '성공', text: '', cut: false, none: true }]);
+        assert.strictEqual(r.uploadTaskInfo({ items: [{ id: TA, session: SES(1), none: 'yes' }] }).skipped, 1, 'none 은 true 일 때만');
+        // 한 세션에 이어 붙는 작업: 세션 번호는 그대로인데 마지막 실행 시각이 바뀌었다 → 새 실행으로 보고 다시 요구한다
+        const next = Object.assign(ROW(), { last_at: '12-16 02:17' });
+        assert.deepStrictEqual(r.uploadTasks({ every_hours: 3, tasks: [next] }).need.runs, [{ id: TA, session: SES(1) }]);
+        assert.strictEqual(r.taskView(TA).task.waiting, true);
+        r.uploadTaskInfo({ items: [{ id: TA, session: SES(1), text: '둘째 실행의 답' }] });
+        v = r.taskView(TA).task;
+        assert.strictEqual(v.waiting, false);
+        assert.deepStrictEqual(v.runs.map((x) => [x.at, x.text]), [['12-16 02:17', '둘째 실행의 답'], ['12-15 20:17', '']], '앞 실행 기록은 남는다');
+        // 올리는 세션이 번호를 빠뜨린 차례 한 번에 기록이 전부 지워지면 안 된다
+        r.uploadTasks({ every_hours: 3, tasks: [{ name: '통보문 점검', enabled: true }] });
+        assert.strictEqual(r._state().taskInfo[TA].runs.length, 2);
+        assert.deepStrictEqual(r.uploadTasks({ every_hours: 3, tasks: [next] }).need, { about: [], runs: [] });
+        // 다듬은 뒤 길이로 자르고 가린다 — 앞 공백 뒤 상한 글자 수는 그대로(잘리지 않음), 상한 글자 수 + 제어문자는 잃은 글이 없으니 cut 아님
+        r.uploadTaskInfo({ items: [{ id: TA, session: SES(1), text: ' '.repeat(50) + '가'.repeat(C.LIMITS.runText) }] });
+        v = r.taskView(TA).task; assert.strictEqual(v.runs[0].text.length, C.LIMITS.runText); assert.strictEqual(v.runs[0].cut, false);
+        r.uploadTaskInfo({ items: [{ id: TA, session: SES(1), text: '나'.repeat(C.LIMITS.runText) + '\u0000\u0000' }] });
+        assert.strictEqual(r.taskView(TA).task.runs[0].cut, false);
+        // 설명·답 글을 받아 두는 작업 수 상한(상태 파일이 끝없이 커지지 않게)
+        const many = Array.from({ length: C.LIMITS.infoTasks + 5 }, (_, i) => ({ name: '작업 ' + i, enabled: true, id: 'trig_' + String(i).padStart(10, '0'), ver: 'v' }));
+        r.uploadTasks({ every_hours: 3, tasks: many });
+        const up = r.uploadTaskInfo({ items: many.map((t) => ({ id: t.id, about: '설명 ' + t.name })) });
+        assert.strictEqual(up.about, C.LIMITS.infoTasks); assert.strictEqual(up.skipped, 5);
+        assert.strictEqual(Object.keys(r._state().taskInfo).length, C.LIMITS.infoTasks);
+    });
+
+    await check('작업 하나 눌러 보기 — 그 줄 + 하는 일 + 최근 실행 답 글(최근 것부터, 3개까지). 마지막 실행의 답 글을 아직 못 받았으면 waiting', async () => {
+        const { r } = make();
+        assert.strictEqual(r.taskView(TA).status, 404, '목록이 없을 때');
+        r.uploadTasks({ every_hours: 3, tasks: [ROW(), { name: '브리핑 밤', enabled: true, id: TB, ver: 'v1' }, { name: '번호 없는 줄', enabled: true }] });
+        for (const id of ['trig_' + 'z'.repeat(10), '', 'undefined', '번호 없는 줄']) assert.strictEqual(r.taskView(id).status, 404, id);
+        let v = r.taskView(TA);
+        assert.strictEqual(v.ok, true); assert.ok(v.at, '목록을 받은 때');
+        assert.deepStrictEqual(v.task, Object.assign(C.cleanTasks([ROW()])[0], { about: '', runs: [], waiting: true }), '목록의 그 줄 그대로 + 하는 일 + 실행');
+        assert.strictEqual(v.task.name, '통보문 점검'); assert.strictEqual(v.task.schedule, '매일 02:17'); assert.strictEqual(v.task.last_at, '12-15 20:17');
+        assert.deepStrictEqual(r.taskView(TB).task.waiting, false, '실행 기록(세션)이 없는 줄은 기다릴 답 글이 없다');
+        r.uploadTaskInfo({ items: [{ id: TA, about: '6시간마다 해상 특보 표출을 점검합니다.', session: SES(1), text: '첫째 답' }] });
+        v = r.taskView(TA).task;
+        assert.strictEqual(v.about, '6시간마다 해상 특보 표출을 점검합니다.'); assert.strictEqual(v.waiting, false);
+        assert.deepStrictEqual(v.runs, [{ at: '12-15 20:17', status: '성공', text: '첫째 답', cut: false, none: false }], '실행 시각·결과는 그때 목록 줄의 것 · 세션 번호는 화면에 내보내지 않는다');
+        // 실행이 이어진다 — 새 실행이 목록에 오르면 그 답 글을 받기 전까지 waiting, 받은 것은 최근 것부터 3개
+        const runs = [[2, '12-16 02:17', '실패'], [3, '12-16 08:17', '성공'], [4, '12-16 14:17', '성공']];
+        for (const [n, at, st] of runs) {
+            r.uploadTasks({ every_hours: 3, tasks: [ROW({ session: SES(n), last_at: at, last_status: st }), { name: '브리핑 밤', enabled: true, id: TB, ver: 'v1' }] });
+            assert.strictEqual(r.taskView(TA).task.waiting, true, '새 실행 ' + n);
+            assert.strictEqual(r.taskView(TA).task.runs[0].text, n === 2 ? '첫째 답' : n - 1 + '째 답', '아직 못 받은 동안에는 앞선 답 글이 맨 위');
+            r.uploadTaskInfo({ items: [{ id: TA, session: SES(n), text: n + '째 답' }] });
+            assert.strictEqual(r.taskView(TA).task.waiting, false);
+        }
+        v = r.taskView(TA).task;
+        assert.strictEqual(C.LIMITS.runs, 3);
+        assert.deepStrictEqual(v.runs.map((x) => x.text), ['4째 답', '3째 답', '2째 답'], '최근 것부터 3개 — 가장 오래된 것은 밀려난다');
+        assert.deepStrictEqual(v.runs.map((x) => [x.at, x.status]), [['12-16 14:17', '성공'], ['12-16 08:17', '성공'], ['12-16 02:17', '실패']]);
+        assert.strictEqual(r._state().taskInfo[TA].runs.length, 3);
+    });
+
+    await check('작업 설명·답 글 — 목록에서 빠진 작업 것은 다음 목록 때 지운다 · 첫 화면 응답에는 번호만 싣고 본문은 싣지 않는다 · 서버가 다시 떠도 남는다', async () => {
+        const file = newFile();
+        const { r } = make({ file });
+        r.uploadTasks({ every_hours: 3, tasks: [ROW(), { name: '브리핑 밤', enabled: true, id: TB, ver: 'v1', session: SES(5) }, { name: '번호 없는 줄', enabled: true }] });
+        r.uploadTaskInfo({ items: [{ id: TA, about: '설명-가나다', session: SES(1), text: '답글-라마바' }, { id: TB, about: '설명-사아자', session: SES(5), text: '답글-차카타' }] });
+        assert.deepStrictEqual(Object.keys(r._state().taskInfo).sort(), [TA, TB]);
+        // 첫 화면(view) — 줄마다 번호가 실려 화면이 누를 수 있는 줄을 가린다. 설명·답 글 본문은 실리지 않는다(5~30초마다 받는 응답이 커지지 않게)
+        const view = r.view();
+        assert.deepStrictEqual(view.tasks.list.map((t) => t.id), [TA, TB, ''], '번호 없는 줄은 빈 번호(눌러도 펼쳐지지 않는 줄)');
+        const raw = JSON.stringify(view);
+        for (const word of ['설명-가나다', '답글-라마바', '설명-사아자', '답글-차카타']) assert.ok(!raw.includes(word), '첫 화면 응답에 본문이 실렸다: ' + word);
+        assert.strictEqual(view.taskInfo, undefined); assert.strictEqual(view.tasks.info, undefined);
+        // 서버가 다시 떠도(같은 상태 파일) 남는다
+        const again = make({ file });
+        assert.strictEqual(again.r.taskView(TA).task.about, '설명-가나다');
+        assert.deepStrictEqual(again.r.taskView(TB).task.runs, [{ at: '', status: '', text: '답글-차카타', cut: false, none: false }]);
+        assert.deepStrictEqual(again.r.uploadTasks({ every_hours: 3, tasks: [ROW(), { name: '브리핑 밤', enabled: true, id: TB, ver: 'v1', session: SES(5) }] }).need, { about: [], runs: [] }, '다시 뜬 뒤에도 이미 받은 것은 요구하지 않는다');
+        // 목록에서 빠진 작업 것은 지운다(지워진 예약 작업의 글이 끝없이 쌓이지 않게) — 남은 작업 것은 그대로
+        again.r.uploadTasks({ every_hours: 3, tasks: [{ name: '브리핑 밤', enabled: true, id: TB, ver: 'v1', session: SES(5) }] });
+        assert.deepStrictEqual(Object.keys(again.r._state().taskInfo), [TB]);
+        assert.strictEqual(again.r.taskView(TA).status, 404);
+        assert.strictEqual(again.r.taskView(TB).task.about, '설명-사아자');
+        // 빠졌던 작업이 다시 목록에 오르면 처음부터 다시 받는다
+        assert.deepStrictEqual(again.r.uploadTasks({ every_hours: 3, tasks: [ROW(), { name: '브리핑 밤', enabled: true, id: TB, ver: 'v1', session: SES(5) }] }).need, { about: [TA], runs: [{ id: TA, session: SES(1) }] });
+        // 번호가 하나도 없는 목록(올리는 쪽이 번호를 빠뜨린 차례)에서는 지우지 않는다 — 한 번 빠뜨렸다고 전부 다시 옮겨 적게 하지 않는다(독립 검토)
+        again.r.uploadTasks({ every_hours: 3, tasks: [{ name: '브리핑 밤', enabled: true }] });
+        assert.deepStrictEqual(Object.keys(again.r._state().taskInfo), [TB]);
+        // 꼴이 틀린 목록(400)은 받은 글을 건드리지 않는다
+        const m = make();
+        m.r.uploadTasks({ tasks: [ROW()] }); m.r.uploadTaskInfo({ items: [{ id: TA, about: '설명', session: SES(1), text: '답' }] });
+        assert.strictEqual(m.r.uploadTasks({ tasks: [] }).status, 400);
+        assert.strictEqual(m.r.taskView(TA).task.runs.length, 1);
+    });
+
+    await check('옛 상태 파일(설명·답 글 칸이 없던 때 것) — 읽어도 죽지 않고 목록 올리기·눌러 보기가 된다', async () => {
+        const oldRow = { name: '밤 판', enabled: true, schedule: '매일 21:59', next: '', last_status: '성공', last_at: '12-14 21:59' };
+        for (const extra of [{}, { taskInfo: null }, { taskInfo: 'x' }, { taskInfo: [1, 2] }]) {
+            const file = newFile();
+            fs.writeFileSync(file, JSON.stringify(Object.assign({ v: 1, seq: 3, tasks: { at: T0 - MIN, every: 3, list: [oldRow] } }, extra)));
+            const { r } = make({ file }), tag = JSON.stringify(extra);
+            assert.strictEqual(r.view().tasks.list[0].name, '밤 판', tag);
+            assert.strictEqual(r.view().errors.read, null, tag);
+            assert.strictEqual(r.taskView(TA).status, 404, tag);   // 옛 줄에는 번호가 없다 — 눌러 볼 수 없을 뿐 던지지 않는다
+            assert.strictEqual(r.taskView('undefined').status, 404, tag);
+            assert.deepStrictEqual(r.uploadTaskInfo({ items: [{ about: '번호 없음' }, { id: TA, about: '목록에 없는 번호' }] }), { ok: true, about: 0, runs: 0, skipped: 2 }, tag);
+            assert.deepStrictEqual(r.uploadTasks({ every_hours: 3, tasks: [ROW()] }).need, { about: [TA], runs: [{ id: TA, session: SES(1) }] }, tag);
+            assert.deepStrictEqual(r.uploadTaskInfo({ items: [{ id: TA, about: '설명', session: SES(1), text: '답' }] }), { ok: true, about: 1, runs: 1, skipped: 0 }, tag);
+            assert.strictEqual(r.taskView(TA).task.runs[0].text, '답', tag);
+        }
+    });
+
+    await check('상태 파일의 설명·답 글 칸이 어긋나 있어도(작업 줄이 빈 객체·null) 던지지 않는다', async () => {
+        const row = C.cleanTasks([ROW()])[0];
+        for (const bad of [{}, null, { about: 7 }, { runs: 'x' }, 'x']) {
+            const file = newFile();
+            fs.writeFileSync(file, JSON.stringify({ v: 1, seq: 3, tasks: { at: T0, every: 3, list: [row] }, taskInfo: { [TA]: bad } }));
+            const { r } = make({ file }), tag = JSON.stringify(bad);
+            assert.doesNotThrow(() => r.taskView(TA), tag + ' taskView');
+            assert.doesNotThrow(() => r.uploadTasks({ every_hours: 3, tasks: [ROW()] }), tag + ' uploadTasks');
+            assert.doesNotThrow(() => r.uploadTaskInfo({ items: [{ id: TA, about: '설명', session: SES(1), text: '답' }] }), tag + ' uploadTaskInfo');
+            assert.strictEqual(r.taskView(TA).task.runs[0].text, '답', tag);
+        }
     });
 
     await check('보고함 — 세션이 올린 끝·실패는 푸시, 시작·진행은 화면에만. 서버가 옮겨 적는 줄(note)은 푸시하지 않는다', async () => {
@@ -806,13 +1005,15 @@ const AUTO = () => ({ FLY_APP_NAME: 'seagnal-server', NARIYA_ROUTINE_FIRE_URL: '
     await check('경로 연결 — 글 쓰기·결정 답은 관리자 열쇠로만, 세션 경로는 자동화 열쇠로만(소스 확인)', async () => {
         const src = fs.readFileSync(path.join(__dirname, '..', 'routes', 'claude_relay.js'), 'utf8');
         const lines = src.split('\n').filter((l) => /^router\.(get|post)\(/.test(l));
-        assert.strictEqual(lines.length, 12);
+        assert.strictEqual(lines.length, 14);
         for (const l of lines) {
-            if (l.includes("'/api/admin/claude-relay/")) assert.ok(l.includes('requireAdminToken') && !l.includes(' auto,'), l);
-            else if (l.includes("'/api/claude-relay/tasks'")) assert.ok(l.includes(' tasksKey,') && !l.includes(' auto,') && !l.includes('requireAdminToken'), l);
+            if (l.includes("'/api/admin/claude-relay/")) assert.ok(l.includes('requireAdminToken') && !l.includes(' auto,') && !l.includes('tasksKey'), l);
+            else if (l.includes("'/api/claude-relay/tasks'") || l.includes("'/api/claude-relay/task-info'")) assert.ok(l.includes(' tasksKey,') && !l.includes(' auto,') && !l.includes('requireAdminToken'), l);
             else { assert.ok(l.includes("'/api/claude-relay/"), l); assert.ok(l.includes(' auto,') && !l.includes('requireAdminToken') && !l.includes('tasksKey'), l); }
         }
-        assert.strictEqual(lines.filter((l) => l.includes(' tasksKey,')).length, 1, '조석 열쇠도 받는 문은 목록 올리기 하나뿐이다');
+        assert.strictEqual(lines.filter((l) => l.includes(' tasksKey,')).length, 2, '조석 열쇠도 받는 문은 목록 올리기와 그 목록에 딸린 설명·답 글 올리기 둘뿐이다');
+        assert.strictEqual(lines.filter((l) => l.includes("router.post('/api/claude-relay/task-info', tasksKey,")).length, 1, '작업 설명·답 글 올리기 문');
+        assert.strictEqual(lines.filter((l) => l.includes("router.get('/api/admin/claude-relay/tasks/:id', requireAdminToken,")).length, 1, '작업 하나를 눌러 보는 문은 관리자 열쇠로만');
         assert.ok(!src.includes('refresh-tasks'), '세션을 깨워 목록을 읽게 하던 길은 없앴다(깨워진 세션은 목록을 못 읽는다)');
         assert.ok(!/api\/claude-relay\/(ask|answer|retry|channel)/.test(src), '자동화 열쇠로는 지시를 만들 수 없다');
         const server = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');

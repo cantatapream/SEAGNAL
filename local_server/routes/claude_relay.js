@@ -6,13 +6,14 @@
  *         (초보자용: 문만 달아 둔 파일. 일은 services/claude_relay.js 가 한다.)
  * ----------------------------------------------------------------------------
  * [경로] (설계안 services/claude_relay.design.md §6)
- *   관리자 열쇠(X-Admin-Token): GET  /api/admin/claude-relay/state · GET /api/admin/claude-relay/rooms/:id
+ *   관리자 열쇠(X-Admin-Token): GET  /api/admin/claude-relay/state · GET /api/admin/claude-relay/rooms/:id · GET /api/admin/claude-relay/tasks/:id
  *                               POST /api/admin/claude-relay/ask {room?, title?, text} · POST /api/admin/claude-relay/rooms/:id/retry
  *                               POST /api/admin/claude-relay/rooms/:id/close {closed} · POST /api/admin/claude-relay/decisions/:id/answer {choice?, text?}
  *                               POST /api/admin/claude-relay/channel {use:'autorun'|'off'}
  *   자동화 열쇠(X-Automation-Token = NARIYA_AUTOMATION_TOKEN): POST /api/claude-relay/claim {run_id} · POST /api/claude-relay/progress {run_id, text}
  *                               POST /api/claude-relay/done {…} · POST /api/claude-relay/report {task, stage, text, …}
- *   자동화 열쇠 둘 중 하나(위 열쇠 또는 TIDE_YEAR_AUTOMATION_TOKEN): POST /api/claude-relay/tasks {tasks:[…], every_hours?} — 예약 작업 목록 올리기 하나만
+ *   자동화 열쇠 둘 중 하나(위 열쇠 또는 TIDE_YEAR_AUTOMATION_TOKEN): POST /api/claude-relay/tasks {tasks:[…], every_hours?} — 예약 작업 목록 올리기
+ *                               POST /api/claude-relay/task-info {items:[{id, about?, session?, text?}]} — 그 목록의 작업을 눌렀을 때 보일 「하는 일」·마지막 실행의 답 글
  *   ⚠지시(글)는 관리자 열쇠로만 만들 수 있다 — 자동화 열쇠는 읽기와 보고만 한다(설계안 §8).
  * [연계]
  *  - 사용하는 파일 : services/claude_relay.js(forDefault) · services/admin_auth.js requireAdminToken
@@ -63,6 +64,7 @@ function others() {
 // ── 관리자 화면 ─────────────────────────────────────────────────────────────
 router.get('/api/admin/claude-relay/state', requireAdminToken, wrap('state', () => Object.assign(R().view(), { others: others() })));
 router.get('/api/admin/claude-relay/rooms/:id', requireAdminToken, wrap('room', (req) => R().roomView(req.params.id)));
+router.get('/api/admin/claude-relay/tasks/:id', requireAdminToken, wrap('task', (req) => R().taskView(req.params.id)));
 router.post('/api/admin/claude-relay/ask', requireAdminToken, json, wrap('ask', (req) => R().ask(req.body)));
 router.post('/api/admin/claude-relay/rooms/:id/retry', requireAdminToken, wrap('retry', (req) => R().retry(req.params.id)));
 router.post('/api/admin/claude-relay/rooms/:id/close', requireAdminToken, json, wrap('close', (req) => R().closeRoom(req.params.id, (req.body || {}).closed)));
@@ -76,5 +78,7 @@ router.post('/api/claude-relay/done', auto, json, wrap('done', (req) => R().done
 router.post('/api/claude-relay/report', auto, json, wrap('report', (req) => R().report(req.body)));
 // 예약 작업 목록 — 목록을 읽을 수 있는 쪽(프로젝트의 예약 작업)이 주기마다 올린다. 이 문만 조석 열쇠도 받는다(services requireTasksKey).
 router.post('/api/claude-relay/tasks', tasksKey, json, wrap('tasks', (req) => R().uploadTasks(req.body)));
+// 작업을 눌렀을 때 펼쳐 보일 것(하는 일·마지막 실행의 답 글) — 목록을 올린 쪽이 서버 응답의 need 를 보고 없는 것만 올린다.
+router.post('/api/claude-relay/task-info', tasksKey, json, wrap('task-info', (req) => R().uploadTaskInfo(req.body)));
 
 module.exports = router;
