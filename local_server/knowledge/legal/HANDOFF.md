@@ -1554,6 +1554,10 @@ reach_eval 20→**18** · xref 0. **기준선은 하나도 건드리지 않았�
 ## 작업 로그 (append-only · 최신이 위)
 > 형식: `### [YYYY-MM-DD HH:MM KST] 🟢착수 / ✅완료 — 제목` + 무엇을·어떻게·진행률·다음.
 
+### [2026-12-16 01:26 KST] ✅완료 — main 전체 검사 빨강 1건 고침 — 관리자 앱으로 알림 넘기기의 실패 기록을 catch 안에서
+01:19 KST 에 끝난 main verify_all 에서 test_silent_catch 의 product io 가 156 > 기준선 155(코디네이터가 전함, 직접 돌려 확인). 자리: local_server/services/watchdog_push.js forward 의 catch(까닭만 적고 로그는 그 아래에서 남겨 검사가 「삼킨다」로 셈). 실패 기록(서버 로그 + status().lastFail)을 reportFail 한곳으로 모아 200 아닌 응답과 catch 둘 다 거기서 남긴다(동작 같음). 같은 종류인 routes/watchdog_link.js 요약 주소의 catch 에도 서버 로그 한 줄. 결과: product io 154 · server io 33, test_silent_catch 22 PASS / 0 FAIL. 기준선 파일(server 35 · product 155)은 건드리지 않음 — 다시 잠글지는 그 파일을 맡은 쪽이 정할 일. test_watchdog_push 29 · core 52 · link 20 통과.
+
+
 ### [2026-12-16 00:38 KST] ✅완료 — 감시자 — 내리는 규칙·게이지 별도 검토에서 나온 것 고침
 검토 스레드 「CPU 내리는 규칙과 게이지 검토」 보고서 /mnt/project-files/reviews/pr1808-down-rule-gauge/REVIEW.md (치명적 결함·게이지 값이 판단에 새는 곳은 못 찾음). 고친 것: ①재발 판정을 경고 시각이 아니라 「다시 나빠지기 시작한 때」로(내린 뒤 27~29분째 나빠진 것을 못 세던 것 — 검토 모형 24시간 전환 59→11번) ②10분 세는 중 배포가 등급을 되돌려 다시 올리면 goodSince 를 0으로(3분 뒤 곧바로 내리던 것) ③이미 공유형이라 요청을 안 보낸 내림은 진행 단계를 만들지 않음 ④다시 올리기 실패 동안 「Fly 에서 전용 CPU 확인」을 지움·늦게 본 것은 기록에도 ⑤연속 정상 막대는 마지막으로 잰 때까지만 ⑥요청과 같은 분에 먼저 본 다시 시작은 안 셈 ⑦저절로 풀린 경고는 재발 횟수를 0으로 지우지 않고 한 번만 물림 ⑧DESIGN.md 옛 숫자. 검사 logic 100 · core 52 통과, 새 검사 7개가 고치기 전 코드에서 실패하는 것 확인. 남긴 것(DESIGN.md 「다른 눈의 검토」 절): 30분 넘겨 다시 나빠지는 부하의 되풀이(사용자 결정 사항) · 유지 배수 상한 없음 · 올린 지 2~3분 안 손 내림의 게이지 · 내린 뒤 Fly 추가 읽기. 미확인: 실제 Fly 올림·내림.
 

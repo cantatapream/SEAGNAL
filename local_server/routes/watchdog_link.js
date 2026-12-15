@@ -47,6 +47,7 @@ function createRouter(link = createLink(), push = require('../services/watchdog_
             if (verdict !== 'ok') return res.status(403).json({ error: verdict });
             res.set('Cache-Control', 'no-store').json(link.summary());
         } catch (e) {
+            console.error('[WatchdogLink] 감시자에 줄 요약을 만들지 못함:', (e && e.message) || e);   // 감시자 화면에는 「서버 응답 500」만 보인다 — 까닭은 서버 로그에 남긴다
             res.status(500).json({ error: 'summary' });
         }
     });
