@@ -4,13 +4,16 @@
   역할  : 관리자 앱 화면. 아래 탭 다섯 개(홈 · 분석 · 브리핑 · 기록 · 관리)와 설정 · 감시 항목 화면으로 나뉜다.
           홈     = 지금 서버 상태(방금 응답 시간 · 최근 60분 선 · 「몇 초 전 확인」) · 경고가 났을 때의 [올리기]·[그냥 두기] · 최근 24시간 응답 시간 · 어제 정리 한 줄
           분석   = 하루 시간표(시간대별 응답 시간) · 그날 있었던 일(시간 순서) · 한 주
-          브리핑 = 매일 정리 · 일이 생겼을 때의 정리 · 한 주 정리
-          기록   = 이번 달 전용 CPU 시간과 추가 요금 · 감시자가 남긴 기록 줄
+                   서버가 알려 준 세 가지(요청 문제 · 화면 오류 · 서버 속 사정)는 평소 맨 아래 한 줄로 접혀 있고, 이상인 날만 숫자 세 칸과 같은 시간 줄 · 칸을 누르면 자세히(요청 · 화면 오류 · 서버 속 사정)
+          브리핑 = 매일 정리 · 일이 생겼을 때의 정리 · 한 주 정리 — 이상이 있을 때만 줄(살펴볼 것 · 처리할 것 · 못 나간 특보 알림 · 갑자기 꺼짐 · 감시 쉼 · 옛 버전 앱)
+          기록   = 이번 달 전용 CPU 시간과 추가 요금 · 감시자가 남긴 기록 줄(줄마다 종류 · 칩 전체/이상/경고/등급/설정 · 서버가 알려 준 갑자기 꺼짐)
           관리   = 큰 단추 여덟(처리할 것 넷 — 서버가 센 건수 · 바로 가기 넷). 누르면 관리자 센터의 그 화면이 이 앱 안에 열린다(#frame=<화면 열쇠>)
           아래 탭 = 홈에 빨간 점(경고 중 · 전용 CPU 인데도 느림 · 빨간 살펴볼 것) · 관리에 처리할 것 건수(모르면 회색 「?」, 0 이면 없음)
           설정   = 맨 위 「알림이 오는가」(시험 알림) · 세 묶음으로 접음 — 알림 받는 휴대폰 / 알림(알림 종류별 울림·목록에만 · 정리 브리핑 주기와 「별일 없으면 울리지 않기」 · 요금 알림 기준)
                    / 도움말과 점검(비밀번호·휴대폰 안내 · 경고·올림 기준 · Fly 연결 시험 · 비밀번호 지우기) · 맨 아래 감시자 버전
           올려 둘 시간 창 = [전용 CPU로 올리기]·「전용 CPU 미리 올려 두기」·[시간 바꾸기]가 여는 창(안정되면 스스로 내림 · 1·3·6시간 · 내가 내릴 때까지 — 값마다 원화 어림)
+          홈 「살펴볼 것」 = state.looks(빨간 줄이 있으면 상태 카드 바로 아래, 노란 줄뿐이면 「처리할 것」 아래 · 다섯부터 노란 줄 접음) · 맨 아래 「감시 항목」 줄 = state.checks 한 줄 요약
+          감시 항목 = state.checks 여덟 줄(바깥에서 직접 확인 / 서버가 알려 준 것) · 특보 알림 발송 = /api/report 의 roll(출석부)과 보낸 알림(days[].traffic.pushes)
           이 화면은 감시자(Cloudflare)가 직접 내주므로 우리 앱 서버가 멈춰 있어도 열린다.
           접속 수·요청 수·보낸 알림은 감시자가 10분마다 우리 앱 서버에서 받아 온 것이다(분석·브리핑에만 쓴다). 못 받아 왔으면 0 이 아니라 「자료 없음」과 까닭을 보인다.
           ⚠처리할 것 건수처럼 서버가 알려 줘야 하는 값은 모르면 「모름」이다(0 으로 보이지 않게).
@@ -23,7 +26,9 @@
   [로드 순서] 혼자 도는 한 장짜리 화면 — 앱(index2.html)과 무관.
   [설계 문서] watchdog/DESIGN.md 「주기 분석과 브리핑」 · 화면 시안(사용자가 고른 「A 아래 탭」) · 「화면 다듬기 — 홈 맨 위 최근 60분 선」(사용자가 고른 「B안」 · 움직임의 멈춤 규칙)
                · 「고른 기능 1단계 — 알림·설정·올려 둘 시간」(시안 feature-screens-1216 의 settings_* · cpu_AskSheet · cpu_PreSheet · cpu_UpUntil · home_Resumed)
+               · 「3단계 — 분석·브리핑·기록·말풍선」(시안 analysis_* · watchlist_Brief* · watchlist_Log* — SRV_LOOK 이 표시 기준)
                · 「고른 기능 2단계 — 다시 시작·알림창 내리기·자동 올림 미루기」(묻는 창 askSheet · 빨간 카드 · #down=<올린 때> · 진행 카드 · Fly 열쇠 고장 카드)
+               · 「3단계 — 홈 살펴볼 것·감시 항목·발송」(renderLooks · renderWatchRow · renderWatch · renderSend — 시안 home_Many 등 · watchlist_Watch* · watchlist_Send*)
 -->
 <html lang="ko">
 <head>
@@ -105,7 +110,7 @@
   #n-box { position:relative; } #n-line { cursor:pointer; }
   .tip { position:absolute; z-index:5; width:min(290px, 100%); background:#0f1c27; border:1px solid #3a5670; border-radius:10px; padding:8px 30px 8px 10px; font-size:13px; line-height:1.45; box-shadow:0 6px 18px rgba(0,0,0,.45); }
   .tip b { display:block; font-size:14px; } .tip .s { color:var(--sub); font-size:12px; } .tip ul { margin:6px 0 0; padding:0; list-style:none; } .tip li { padding:2px 0; } .tip li .t { color:var(--sub); font-variant-numeric:tabular-nums; margin-right:6px; }
-  .tip .ld { margin:6px 0 0; padding-top:6px; border-top:1px solid var(--line); color:var(--sub); font-size:12px; }
+  .tip .ld { margin:6px 0 0; padding-top:6px; border-top:1px solid var(--line); color:var(--sub); font-size:12px; } .tip .ld.sv { margin-top:2px; padding-top:0; border-top:0; }
   .tip button { position:absolute; top:2px; right:2px; flex:none; width:32px; min-height:32px; padding:0; background:none; color:var(--sub); font-size:18px; }
   #n-keys { font-size:12px; margin-top:4px; } #n-keys i { font-style:normal; margin:0 2px 0 8px; } #n-keys i:first-child { margin-left:0; }
   .legend { font-size:12px; color:var(--sub); margin-top:8px; } .legend i { display:inline-block; width:10px; height:10px; border-radius:2px; margin:0 4px 0 10px; vertical-align:-1px; } .legend i:first-child { margin-left:0; }
@@ -116,6 +121,27 @@
   .list div { font-size:14px; padding:8px 0; border-bottom:1px solid var(--line); } .list div:last-child { border-bottom:0; }
   .list .t { color:var(--sub); font-variant-numeric:tabular-nums; margin-right:8px; }
   .later { font-size:13px; color:var(--sub); border:1px dashed var(--line); border-radius:10px; padding:8px 10px; margin-top:8px; }
+  /* 3단계 — 분석의 서버 값(요청 문제 · 화면 오류 · 서버 속 사정) · 기록 줄의 종류 · 브리핑의 줄. 빗금 = 모름(0 이 아님) · 빈칸 = 아직 오지 않은 시간 */
+  .bars.stk { height:44px; } .bars.stk .bar { flex-direction:column; justify-content:flex-end; align-items:stretch; } .bars.stk .bar::before { display:none; }
+  .bars.stk .bar i { display:block; width:100%; } .bars.stk .bar i:first-child { border-radius:3px 3px 0 0; } .bars.stk .bar .z { height:2px; background:var(--soft); }
+  .bars.stk .bar.unk { background:repeating-linear-gradient(135deg, #2c4152 0 3px, transparent 3px 6px); } .bars.stk .bar.fut { background:none; }
+  .rowk { font-size:12px; color:var(--sub); margin:10px 0 0; } .rowk i { display:inline-block; width:8px; height:8px; border-radius:2px; margin:0 3px 0 8px; }
+  .tiles button.tile { text-align:left; min-height:0; display:flex; flex-direction:column; align-items:stretch; color:var(--text); font-weight:400; }   /* 단추 안의 글은 가운데로 몰린다 — 세로 줄로 펴서 왼쪽에 붙인다 */
+  .tile .v.bad, .srvline .bad { color:var(--bad); } .tile .v.warn, .srvline .warn, .tile .d.warn { color:var(--warn); } .tile .v.unk, .srvline .unk { color:var(--sub); } .srvline .ok { color:var(--ok); }
+  .tile .d { font-size:11px; color:var(--sub); margin:0; }
+  .srvline { width:100%; text-align:left; background:var(--card); border:1px solid var(--line); border-radius:14px; padding:12px 14px; margin-bottom:12px; color:var(--text); font-weight:400; display:flex; flex-direction:column; align-items:stretch; }
+  .srvline b { display:block; font-size:14px; } .srvline span { font-size:13px; }
+  .gapnote { border-color:var(--warn); } .gapnote b { color:var(--warn); }
+  .rank > div { padding:8px 0; border-bottom:1px solid var(--line); } .rank > div:last-child { border-bottom:0; } .rank .between b { font-weight:700; }
+  .rank .meter i { background:var(--warn); }
+  .lrow { display:grid; grid-template-columns:44px minmax(0,1fr) auto; column-gap:8px; padding:9px 0; border-bottom:1px solid var(--line); font-size:14px; align-items:baseline; }
+  .lrow:last-child { border-bottom:0; } .lrow .t { color:var(--sub); font-size:12px; font-variant-numeric:tabular-nums; } .lrow .d { grid-column:2/4; font-size:12px; color:var(--sub); }
+  .lrow .k { font-size:11px; color:var(--sub); border:1px solid var(--line); border-radius:999px; padding:0 7px; white-space:nowrap; }
+  .lrow.bad b { color:var(--bad); } .lrow .ic { margin-right:4px; } .lrow.bad .ic { color:var(--bad); } .lrow.warn .ic { color:var(--warn); } .lrow.ok .ic { color:var(--ok); }
+  .brow { display:flex; gap:8px; align-items:baseline; width:100%; text-align:left; background:none; border:0; border-top:1px solid var(--line); border-radius:0; padding:10px 0 0; margin-top:10px; min-height:0; color:var(--text); font-weight:400; font-size:14px; }
+  .brow .ic { flex:none; } .brow.bad .ic { color:var(--bad); } .brow.warn .ic { color:var(--warn); } .brow.unk .ic { color:var(--sub); } .brow .d { color:var(--sub); font-size:12px; }
+  .brow + .list { margin-top:10px; border-top:1px solid var(--line); }
+  .sent .mk { float:right; font-size:12px; color:var(--sub); } .sent .mk.ring { color:var(--text); } .sent .mk.miss { color:var(--bad); }
   .grid { display:grid; grid-template-columns:76px repeat(8,1fr); gap:3px; align-items:center; font-size:12px; color:var(--sub); margin-top:8px; }
   .cell { min-height:26px; height:26px; padding:0; border-radius:4px; background:var(--ok); flex:none; }
   .cell.busy { background:#6aa9ff; opacity:var(--o,1); } .cell.slow { background:var(--warn); } .cell.down { background:var(--bad); } .cell.none { background:var(--line); } .cell.head { background:none; text-align:center; height:auto; min-height:0; }
@@ -185,6 +211,25 @@
   .fbox { position:relative; flex:1; min-height:0; } .fbox iframe { position:absolute; inset:0; width:100%; height:100%; border:0; background:#0f172a; }
   .fcover { position:absolute; inset:0; z-index:1; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:6px; padding:20px; text-align:center; background:var(--bg); }
   .fcover .big { margin:0; } .fcover .row { width:100%; max-width:360px; } .fcover .warnbox { width:100%; max-width:380px; border:1px solid var(--warn); border-radius:12px; padding:14px; text-align:left; }
+  /* ── 3단계: 홈 「살펴볼 것」 · 감시 항목 · 특보 알림 발송 ── 줄 하나 = 세모(색 = 빨강·노랑) + 글 + 아랫글. 감시 항목 줄 = 점(초록·빨강·회색) + 이름 + 오른쪽 값 + 아랫글 */
+  .looks h2 { margin:0; } .looks .between { margin-bottom:2px; } .looks h2 span { margin-left:4px; } .looks.bad h2 span { color:var(--bad); } .looks.warn h2 span { color:var(--warn); }
+  button.lrow, button.wrow { display:grid; place-items:initial; width:100%; min-height:44px; background:none; border-radius:0; padding:8px 0; text-align:left; font-weight:400; font-size:15px; border-top:1px solid var(--line); }
+  button.lrow { grid-template-columns:18px minmax(0,1fr) 14px; column-gap:8px; align-items:start; } button.lrow:first-of-type { border-top:0; }
+  button.lrow svg { width:16px; height:16px; margin-top:3px; } button.lrow.red svg.tri { color:var(--bad); } button.lrow.yellow svg.tri { color:var(--warn); } button.lrow svg.go { color:var(--sub); }
+  button.lrow.red b { color:var(--text); } button.lrow small { display:block; color:var(--sub); font-size:12px; }
+  button.lmore { display:block; width:100%; min-height:44px; background:none; border-radius:0; border-top:1px solid var(--line); color:var(--sub); font-size:13px; font-weight:400; text-align:left; padding:0; }
+  #pill2 { margin-left:6px; }
+  #w-row-v.bad { color:var(--bad); } #w-row-v.unk { color:var(--sub); }
+  .wrow { display:grid; grid-template-columns:12px minmax(0,1fr) auto; column-gap:8px; align-items:baseline; padding:9px 0; border-top:1px solid var(--line); font-size:15px; }
+  #w-out-rows > :first-child, #w-in-rows > :first-child { border-top:0; }
+  .wrow i { width:8px; height:8px; border-radius:50%; background:var(--sub); display:inline-block; } .wrow.ok i { background:var(--ok); } .wrow.bad i { background:var(--bad); } .wrow.ok.old i { background:var(--sub); }
+  .wrow .v { font-size:14px; text-align:right; } .wrow.bad .v { color:var(--bad); font-weight:700; } .wrow.unknown .v { color:var(--sub); }
+  .wrow .d { grid-column:2 / 4; font-size:12px; color:var(--sub); }
+  button.wrow { grid-template-columns:12px minmax(0,1fr) auto 14px; align-items:baseline; } button.wrow .d { grid-column:2 / 5; } button.wrow .go { color:var(--sub); font-size:18px; line-height:1; }
+  .wx { font-size:12px; color:var(--sub); margin:0 0 8px 20px; } .wfix { border:1px solid var(--bad); border-radius:10px; padding:10px 12px; margin:2px 0 10px; } .wfix .ff-head { display:none; }
+  .whead { display:grid; grid-template-columns:repeat(4,1fr); text-align:center; } .whead div { border-left:1px solid var(--line); } .whead div:first-child { border-left:0; }
+  .whead b { display:block; font-size:22px; } .whead span { font-size:12px; color:var(--sub); } .whead .bad b { color:var(--bad); } .whead .ok b { color:var(--ok); } .whead .unk b { color:var(--sub); } .whead .at b { font-size:17px; line-height:33px; }
+  .sdrow { padding:8px 0; border-top:1px solid var(--line); font-size:14px; } .sdrow:first-child { border-top:0; } .sdrow .t { color:var(--sub); font-variant-numeric:tabular-nums; margin-right:8px; }
 </style>
 </head>
 <body>
@@ -224,7 +269,7 @@
     <section id="s-home">
       <!-- 맨 위 카드: 상태 · 「몇 초 전 확인」 · 방금 응답 시간 · 최근 60분 선 · 상태별 한 줄과 단추 · 오늘 숫자 셋 (그리기 = renderTop) -->
       <div class="card" id="top">
-        <div class="between"><span class="pill wait" id="pill">받는 중</span>
+        <div class="between"><span><span class="pill wait" id="pill">받는 중</span><span class="pill" id="pill2" hidden></span></span><!-- pill2 = 「살펴볼 것 N」(시안 home_WithCpu — 알약 둘. renderLooks) -->
           <p class="sub ago"><svg class="ring" viewBox="0 0 20 20" aria-hidden="true"><circle class="bg" cx="10" cy="10" r="8"/><circle class="fg" id="ring" cx="10" cy="10" r="8" stroke-dasharray="50.3" stroke-dashoffset="50.3"/></svg><span id="checked"></span></p></div>
         <p class="now"><b id="n-num">-</b><span class="sub" id="n-label">불러오는 중…</span></p>
         <!-- 그래프 기간 — 열 때는 늘 60분(기억하지 않는다). 60분·6시간·24시간 = 1분 값, 7일 = 한 시간에 한 점 (그리기 = drawLine) -->
@@ -254,6 +299,9 @@
         <!-- 감시가 쉬었다 돌아온 뒤 24시간 동안의 노란 한 줄(시안 home_Resumed — 고른 기능 나-1). 그 사이 일은 모른다 -->
         <p class="sub" id="t-rest" style="color:var(--warn)" hidden></p>
       </div>
+      <!-- 살펴볼 것(시안 home_Many · home_ManyOpen · home_Worst · home_WarnStale · home_PushStuck · home_DataDisk · home_Unknown) — state.looks.
+           빨간 줄이 있으면 여기(상태 카드 바로 아래), 노란 줄뿐이면 「처리할 것」 아래로 옮긴다. 넷까지 다 보이고, 다섯부터 빨간 줄 전부 + 노란 줄 셋 + 「노란 줄 N개 더 보기」 (그리기 = renderLooks) -->
+      <div class="card looks" id="looks" hidden></div>
       <!-- Fly 열쇠가 죽었는데 전용 CPU 를 쓰는 중(시안 cpu_UpNoKey) — 내릴 수 없고 요금은 나간다. 고치는 순서는 감시 항목 화면 한 곳에만 -->
       <div class="card bad" id="nokey" hidden>
         <div class="between"><h2>전용 CPU</h2><span class="sub" id="nk-cost"></span></div>
@@ -283,8 +331,8 @@
         <p id="b-text" style="margin:0">불러오는 중…</p>
         <p class="sub" id="b-when"></p>
       </div>
-      <!-- 홈 맨 아래 두 줄(시안 home_Normal) — 감시 항목 · 전용 CPU 미리 올려 두기(누르면 올려 둘 시간 창). 문의·클로드 작업은 아래 탭 「관리」에 있다 -->
-      <div class="card rows"><button class="rowbtn" data-go="watch">감시 항목 보기</button><button class="rowbtn" id="pre"><span id="pre-t">전용 CPU 미리 올려 두기</span></button></div>
+      <!-- 홈 맨 아래 두 줄(시안 home_Normal) — 감시 항목(「8가지 모두 정상」「8가지 중 이상 2 · 모름 5」 — renderWatchRow) · 전용 CPU 미리 올려 두기(누르면 올려 둘 시간 창). 문의·클로드 작업은 아래 탭 「관리」에 있다 -->
+      <div class="card rows"><button class="rowbtn" data-go="watch" id="w-row"><span>감시 항목<small id="w-row-v"></small></span></button><button class="rowbtn" id="pre"><span id="pre-t">전용 CPU 미리 올려 두기</span></button></div>
     </section>
 
     <!-- ───────── 분석 ───────── -->
@@ -310,7 +358,8 @@
         </div>
         <p class="sub" id="u-rate"></p>
       </div>
-      <div class="chips" id="l-chips"><button data-v="all">전체</button><button data-v="warn">경고</button><button data-v="grade">등급 바꿈</button><button data-v="notice">알림 · 설정</button></div>
+      <!-- 종류 고르기(시안 watchlist_LogDay · LogPick) — 줄마다 종류는 글에서 가른다(logKind · LOG_KINDS) -->
+      <div class="chips" id="l-chips"><button data-v="all">전체</button><button data-v="bad">이상</button><button data-v="warn">경고</button><button data-v="grade">등급</button><button data-v="set">설정</button></div>
       <div id="l-body"></div>
     </section>
 
@@ -397,33 +446,48 @@
     </section>
 
     <!-- ───────── 감시 항목 ───────── -->
+    <!-- state.checks 여덟 줄(시안 watchlist_WatchOk · WatchMixed · WatchFaults · WatchLost · WatchDead · WatchStale · WatchFlyFix). 맨 위 = 이상·모름·정상 수와 「서버 값 HH:MM」.
+         줄 아래에 붙는 것(renderWatch 가 옮겨 단다): Fly 줄 ← 고치는 순서(#flyfix — 열쇠 문제일 때만) · 서버 자료 받아 오기 줄 ← #w-srv · 관리자 알림 넘기기 줄 ← #w-relay · #w-got.
+         「특보 알림 발송」 줄을 누르면 #send. 감시자가 이 목록을 아직 보내지 않으면(옛 판) 줄 없이 위 덧붙이는 글만 보인다 -->
     <section id="s-watch" hidden>
-      <!-- Fly 열쇠가 죽었을 때 고치는 순서(시안 home_FlyGuide) — 이 화면 한 곳에만 둔다. 열쇠 문제일 때만 보인다 -->
-      <div class="card bad" id="flyfix" hidden>
-        <div class="between"><b>⚠ 서버 상태 (Fly)</b><span class="bad-t" style="font-size:14px">등급을 바꿀 수 없음</span></div>
+      <div class="card" id="w-head"></div>
+      <div class="card" id="w-out"><div class="between"><h2>바깥에서 직접 확인</h2><span class="sub" id="w-out-v"></span></div><div id="w-out-rows"></div></div>
+      <div class="card" id="w-in"><div class="between"><h2>서버가 알려 준 것</h2><span class="sub" id="w-in-v"></span></div><div id="w-in-rows"></div></div>
+      <!-- Fly 열쇠가 죽었을 때 고치는 순서(시안 home_FlyGuide · watchlist_WatchFlyFix) — 이 화면 한 곳에만 둔다. 열쇠 문제일 때만 보이고, Fly 줄 바로 아래로 옮겨 단다 -->
+      <div class="wfix" id="flyfix" hidden>
+        <div class="between ff-head"><b>⚠ 서버 상태 (Fly)</b><span class="bad-t" style="font-size:14px">등급을 바꿀 수 없음</span></div>
         <p class="sub" id="ff-at"></p>
         <h3>고치는 순서</h3>
         <ol style="margin:4px 0 0;padding-left:20px;font-size:14px"><li>fly.io 에서 새 열쇠를 만듭니다</li><li>GitHub › Settings › Secrets 의 「WATCHDOG_FLY_TOKEN」에 넣습니다</li><li>GitHub › Actions › 「Deploy watchdog (Cloudflare)」 › 「Run workflow」를 누릅니다</li></ol>
-        <p class="sub">작업이 끝나면 아래 [Fly 연결 시험]을 누릅니다. 연결되면 이 카드가 사라집니다.</p>
+        <p class="sub">작업이 끝나면 아래 [Fly 연결 시험]을 누릅니다. 연결되면 이 글이 사라집니다.</p>
         <p class="sub" id="ff-text"></p>
         <div class="row"><button id="ff-test">Fly 연결 시험</button></div>
       </div>
-      <div class="card">
-        <h2>바깥에서 재는 것 — 지금 감시 중</h2>
+      <!-- 줄 아래에 붙는 덧붙이는 글(1단계의 「서버가 알려 주는 것」 카드에 있던 것) -->
+      <p class="wx" id="w-srv"></p>
+      <p class="wx" id="w-relay"></p>
+      <p class="wx" id="w-got"></p>
+      <!-- 읽는 법 — 무엇을 어떻게 재나(1단계의 「바깥에서 재는 것」·「서버가 알려 주는 것」 설명을 접어 둔 곳) -->
+      <details class="group" id="w-how"><summary>읽는 법<small>무엇을 어떻게 재나</small></summary><div class="in">
+        <p class="sub" style="margin-top:0">초록 = 정상 · 빨강 = 이상 · 회색 = 모름(서버가 값을 주지 않았거나 받은 지 10분이 넘었습니다. 0 이나 정상으로 치지 않습니다).</p>
+        <h3>바깥에서 재는 것 — 지금 감시 중</h3>
         <div class="list" id="w-now"></div>
-      </div>
-      <div class="card">
-        <h2>서버가 알려 주는 것 — 받아 오는 중</h2>
-        <p class="sub" id="w-srv" style="margin-top:0"></p>
+        <h3>서버가 알려 주는 것 — 받아 오는 중</h3>
         <div class="list">
           <div>접속 수 <span class="sub">시간대별로 앱을 연 횟수 · 몇 시에 붐볐는지</span></div>
           <div>요청 수 <span class="sub">서버가 받은 요청과 그 가운데 3초 넘게 걸린 것 · 몇 시에 몰렸는지</span></div>
           <div>보낸 알림 <span class="sub">언제 무슨 알림을 몇 명에게 보냈고, 그 시간대 접속이 얼마였는지</span></div>
         </div>
-        <p class="sub" id="w-got"></p>
-        <p class="sub" id="w-relay"></p>
         <p class="sub">감시자가 10분마다 서버에 물어서 받아 옵니다. 서버가 느리거나 멈춘 동안은 묻지 않아서 그 시간은 「자료 없음」으로 보입니다. 경고와 전환은 지금처럼 바깥에서 잰 응답 시간만으로 정합니다.</p>
-      </div>
+      </div></details>
+    </section>
+
+    <!-- ───────── 특보 알림 발송 (감시 항목의 「특보 알림 발송」 줄을 누르면) ───────── -->
+    <!-- 시안 watchlist_SendOk · SendBad · SendCards. 맨 위 = /api/report 의 roll(출석부 — 보내는 중 · 다시 보낼 것 · 끝내 못 나감 · 점검 모드 · 다시 시작으로 끊김),
+         아래 = 앱 사용자에게 보낸 알림(분석과 같은 days[].traffic.pushes). 0 은 0, 모름은 모름 (그리기 = renderSend) -->
+    <section id="s-send" hidden>
+      <div class="card" id="sd-top"></div>
+      <div id="sd-body"></div>
     </section>
   </main>
 
@@ -475,16 +539,16 @@ const KEY = 'watchdog_key';
 const NOTIFY_OFF = 'watchdog_notify_off';   // 이 휴대폰에서 [모두 지우기]를 눌렀다는 표시 — [알림 켜기]를 다시 누르기 전에는 keepNotify 가 스스로 다시 등록하지 않는다
 const VIA_APP = 'watchdog_via_app';         // 이 화면이 관리자 앱(APK)에서 열렸다는 표시 — 앱이 띄운 첫 화면은 「어디서 왔나」가 android-app://… 이다. 화면을 다시 읽으면 그 값이 사라지므로 탭이 살아 있는 동안 기억한다
 if (document.referrer.startsWith('android-app://')) sessionStorage.setItem(VIA_APP, '1');
-// 화면 이름 → 제목. settings·watch 는 아래 탭에 없는 「안쪽 화면」이라 [뒤로] 단추가 보인다
-const SCREENS = { home: '서버 감시', analysis: '분석', brief: '브리핑', log: '기록', manage: '관리', settings: '설정', watch: '감시 항목' };
+// 화면 이름 → 제목. settings·watch·send 는 아래 탭에 없는 「안쪽 화면」이라 [뒤로] 단추가 보인다
+const SCREENS = { home: '서버 감시', analysis: '분석', brief: '브리핑', log: '기록', manage: '관리', settings: '설정', watch: '감시 항목', send: '특보 알림 발송' };
 const BRIEF_NAME = { daily: '매일 아침 9시', twice: '하루 두 번(9시 · 21시)', weekly: '일주일에 한 번(월요일 9시)', none: '받지 않음(앱 화면에서만)' };
 // 기록 줄을 고르는 낱말 — 기록은 감시자가 쓴 문장이라 낱말로 가른다
-const LOG_FILTER = { all: /./, warn: /경고|장애|느림|나쁨|정상/, grade: /올림|되돌림|올리|내리|등급|전용 CPU/, notice: /알림|브리핑|휴대폰/ };
 let state = null, rep = null, gotAt = '';             // /api/state · /api/report 의 최근 답과, 마지막으로 받는 데 성공한 시각(글자)
 let gotMs = 0, netDown = false;                       // /api/state 를 받은 때(이 휴대폰 시계 ms — 그 뒤 흐른 시간을 재는 데만 쓴다)와, 방금 받기에 실패했는지
 let pendingDown = 0;                                  // 알림창 [원래 등급으로 내리기]로 열렸을 때 그 알림이 가리키는 올린 시각(ms) — 상태를 받은 뒤 묻는 창을 연다(downPending)
 // 탭 안에서 지금 고른 것. day = 날짜 글자('2026-12-15' — 순번으로 기억하면 자정에 보던 날이 말없이 바뀐다) · pick = 그래프마다 눌러 둔 칸
-const ui = { ana: 'day', day: '', brief: 'daily', log: 'all', pick: {} };
+// looksOpen = 홈 「노란 줄 N개 더 보기」를 펼침 · sendAll = 특보 알림 발송의 「나머지 N번 보기」를 펼침 · srvOpen = 분석 하루의 서버 값 세 가지를 펼쳐 둠(평소에는 한 줄로 접혀 있다)
+const ui = { ana: 'day', day: '', brief: 'daily', log: 'all', pick: {}, looksOpen: false, sendAll: false, srvOpen: false };
 // 홈 그래프의 기간. min = 벌려서 가장 좁게 볼 수 있는 길이 · hourly = 한 시간에 한 점으로 그린다(7일)
 const HOUR = 3600000;
 const SPANS = [{ name: '60분', ms: HOUR, ticks: ['60분 전', '30분 전', '지금'] }, { name: '6시간', ms: 6 * HOUR, min: HOUR / 6, ticks: ['6시간 전', '3시간 전', '지금'] },
@@ -545,12 +609,13 @@ function route() {
     // 알림창 [원래 등급으로 내리기]로 앱이 열렸다(sw.js — /#down=<올린 시각>). 홈으로 바꾸고, 상태를 받은 뒤 묻는 창을 연다(downPending)
     const dm = /^down=(\d{1,15})$/.exec(location.hash.slice(1));
     if (dm) { pendingDown = Number(dm[1]); history.replaceState(null, '', '#home'); }
-    const fr = frameSpec(), h = location.hash.slice(1), name = fr ? 'manage' : Object.hasOwn(SCREENS, h) ? h : 'home', inner = name === 'settings' || name === 'watch';
+    const fr = frameSpec(), h = location.hash.slice(1), name = fr ? 'manage' : Object.hasOwn(SCREENS, h) ? h : 'home', inner = name === 'settings' || name === 'watch' || name === 'send';
     for (const k of Object.keys(SCREENS)) $('s-' + k).hidden = k !== name;
     $('title').textContent = SCREENS[name]; $('back').hidden = !inner; $('gear').hidden = inner;
     document.querySelectorAll('nav button').forEach((b) => { if (b.dataset.go === (inner ? 'home' : name)) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
     $('msg').textContent = ''; scrollTo(0, 0);   // 앞 화면에서 한 일의 결과 문장은 화면을 옮기면 지운다
     showFrame(fr);
+    if (name === 'send' && state) renderSend();   // 발송 자세히는 report 를 받을 때도 그린다 — 처음 열 때 한 번 더
 }
 
 /**
@@ -758,7 +823,8 @@ const LOAD_SAY = [
  * 「근처」 = 1분 값이면 누른 점 앞뒤 약 10칸(그림에서 손가락 하나 폭) · 한 시간 점이면 그 한 시간 · 빈 곳이면 그 빈 구간.
  * ★0 과 모름을 섞지 않는다: 분석 자료를 아직 못 받았으면 「받지 못했습니다」, 목록이 넘쳐 빠진 때면 「남아 있지 않습니다(모름)」, 찾아봤는데 없으면 무엇을 찾아봤는지와 함께 「없습니다」.
  * 예: tipText({ at, p:{ at, ms: 2400 } }) → { head: '08:20 · 응답 2.40초 · 정상', sub: '', lines: [['08:20', '서버 다시 시작 — 새 버전 배포']], load: '08시대 전체(서버가 알려 준 값) — 접속 420번 · 요청 12,400건' }
- * @param {object} tp tipPoint 의 결과 @returns {{head:string, sub:string, lines:Array<[string,string]>, empty:string, load:string}}
+ * 그 아래 서버 속 값 한 줄(srv — 500번대 · 끊긴 요청 · 가장 느린 기능 · CPU 바쁨)은 그 시간 칸에 그 값이 있을 때만(srvSay).
+ * @param {object} tp tipPoint 의 결과 @returns {{head:string, sub:string, lines:Array<[string,string]>, empty:string, load:string, srv:string}}
  * [연계] ← renderTip / 자료 → state(limits · now) · rep.marks(report.mjs marks)
  */
 function tipText(tp) {
@@ -777,15 +843,16 @@ function tipText(tp) {
     const empty = lines.length ? '' : !mk ? '그때 있었던 일은 아직 받지 못했습니다(분석 자료를 받는 중이거나 받지 못함).'
         : w1 < mk.from ? '이때의 일은 기록이 넘쳐 남아 있지 않습니다(모름).'
         : '이 근처에 감시자가 기록한 일(다시 시작 · 경고 · 등급 변경 · 감시 쉼 · 나쁜 구간)은 없습니다.';
-    let load = '';
+    let load = '', srv = '';
     if (mk && hour != null) {
         const row = mk.load.find((x) => x.h * HOUR === hour), pushes = mk.ev.filter((e) => e.k === 'push' && e.at >= hour && e.at < hour + HOUR);
         const name = `${ck(hour).replace(/:00$/, '시대')} 전체(서버가 알려 준 값${mk.loadAt && mk.loadAt < hour + HOUR ? ` · ${ck(mk.loadAt)}까지 받은 것` : ''})`;
         const parts = row ? LOAD_SAY.map((f) => f(row)) : [mk.loadAt ? '접속·요청은 서버에서 받은 값이 없습니다(모름)' : '접속·요청은 서버에서 아직 받은 적이 없습니다'];
         if (pushes.length) parts.push(`보낸 알림 ${pushes.length}번 — ` + pushes.slice(0, 2).map((e) => `${ck(e.at)} ${e.t.replace(/^서버가 알림 /, '')}`).join(' · ') + (pushes.length > 2 ? ` 외 ${pushes.length - 2}번` : ''));
         load = `${name} — ${parts.join(' · ')}`;
+        srv = row ? srvSay(row) : '';   // 같은 시간의 서버 속 값(500번대 · 끊긴 요청 · 가장 느린 기능 · CPU) — 받은 칸이 없으면 줄을 붙이지 않는다
     }
-    return { head, sub, lines: lines.slice(0, 6).concat(lines.length > 6 ? [['', `외 ${lines.length - 6}건`]] : []), empty, load };
+    return { head, sub, lines: lines.slice(0, 6).concat(lines.length > 6 ? [['', `외 ${lines.length - 6}건`]] : []), empty, load, srv };
 }
 /**
  * 말풍선을 그린다(또는 닫는다). 누른 점 바로 위에 띄우고, 화면 위로 넘치면 점 아래로 내린다. 가로는 그림 칸 안에 머문다.
@@ -797,7 +864,7 @@ function renderTip() {
     if (!tp) { chart.tip = null; box.hidden = true; box.replaceChildren(); return; }
     const t = tipText(tp), close = el('button', '', '×'); close.setAttribute('aria-label', '말풍선 닫기'); close.onclick = (e) => { e.stopPropagation(); chart.tip = null; drawLine(); };
     box.replaceChildren(close, el('b', '', t.head), ...(t.sub ? [el('div', 's', t.sub)] : []),
-        el('ul', '', null, [...t.lines.map(([a, b]) => el('li', '', null, [el('span', 't', a), b])), ...(t.empty ? [el('li', 's', t.empty)] : [])]), ...(t.load ? [el('p', 'ld', t.load)] : []));
+        el('ul', '', null, [...t.lines.map(([a, b]) => el('li', '', null, [el('span', 't', a), b])), ...(t.empty ? [el('li', 's', t.empty)] : [])]), ...(t.load ? [el('p', 'ld', t.load)] : []), ...(t.srv ? [el('p', 'ld sv', t.srv)] : []));
     box.onclick = () => { chart.tip = null; drawLine(); };   // 말풍선 아무 데나 눌러도 닫힌다 — 말풍선이 위의 기간 단추를 덮고 있을 때 한 번에 걷어 낸다
     box.hidden = false;
     const g = chart.geo, svgBox = $('n-line').querySelector('svg').getBoundingClientRect(), wrap = $('n-box').getBoundingClientRect(), k = svgBox.width / 320;
@@ -1196,7 +1263,7 @@ function renderState() {
     renderSettings(s);
     $('r-sched').textContent = '정리 브리핑: ' + (s.prefs.brief === 'hours' ? s.prefs.every + '시간마다' : BRIEF_NAME[s.prefs.brief]);
     renderTodo(s); renderManage(s); renderNav(s); frameTick();   // 처리할 것 · 관리 탭 · 아래 탭 표시 · 띄운 틀의 상태 줄
-    // 감시 항목 — 지금 값이 있는 것은 값을 함께 보여 준다
+    // 감시 항목 「읽는 법」 — 바깥에서 재는 것(지금 값이 있는 것은 값을 함께)
     const l = s.hours[23];
     $('w-now').replaceChildren(...[
         ['첫 화면과 상태 확인 주소의 응답 시간', '1분마다 · ' + s.headline.split(' — ').pop()],
@@ -1211,7 +1278,158 @@ function renderState() {
     // 모르면 「모른다」고 적는다(줄을 숨기면 「모름」과 「이상 없음」이 같은 빈칸으로 보인다 — 다른 눈의 검토 2026-12-15 1-3)
     $('w-relay').textContent = '서버 쪽 기록(10분마다 받아 옴): ' + (s.relay ? s.relay.text : '아직 받아 온 값이 없습니다(서버가 넘기려다 못 넘긴 것이 있어도 여기서는 모릅니다)');
     // 감시자가 직접 아는 값 — 문의를 보내 보고 바로 확인할 수 있게(위 줄은 10분 늦다)
-    $('w-got').textContent = s.got ? '관리자 앱으로 넘기는 알림(바로 바뀜): ' + s.got : '';
+    $('w-got').textContent = s.got ? '관리자 앱으로 넘기는 알림(바로 바뀜): ' + s.got : ''; $('w-got').hidden = !s.got;
+    // 3단계 — 홈 「살펴볼 것」 · 홈 맨 아래 「감시 항목」 줄 · 감시 항목 화면(그림 하나가 틀려도 다른 것은 그린다)
+    try { renderLooks(s); } catch (e) { $('msg').textContent = `「살펴볼 것」을 그리지 못했습니다(${e.message}).`; }
+    try { renderWatchRow(s); renderWatch(s); } catch (e) { $('msg').textContent = `감시 항목을 그리지 못했습니다(${e.message}).`; }
+}
+
+// ───────── 3단계: 홈 「살펴볼 것」 · 감시 항목 · 특보 알림 발송 ─────────
+const SRV_OLD = 12 * 60000;   // 서버 값을 받은 지 이보다 오래되면 「모름」(시안 값 10분 + 받아 오는 때가 조금씩 늦는 여유 2분 — 감시자 traffic.mjs KNOWN_MIN, checks·roll.known 과 같은 기준)
+// 홈 「살펴볼 것」 카드에서 빼는 줄 — 홈의 다른 자리에 같은 것이 이미 보인다(같은 것이 두 번 보이지 않게).
+//  · 감시 쉼 → 상태 카드 안의 노란 줄 #t-rest(시안 home_Rows 「상태 카드 안의 노란 줄 — 수에 세지 않음」 · home_Many)
+//  · 알림 받는 휴대폰 0대 → #nodevice 카드(휴대폰 설정 안내와 [설정에서 알림 켜기] — 1단계에서 있던 것)
+// looks 에는 id 가 없어 글로 가른다(watchdog/src/report.mjs LOOKS 의 글). 그 글이 바뀌면 여기도 고친다 — test_watchdog_watch_ui 가 진짜 lookItems 로 지킨다
+const LOOK_ELSEWHERE = [/^감시가 .+ 쉬었습니다/, /알림 받는 휴대폰/];
+// 살펴볼 것 줄을 누르면 가는 곳 — 특보 발송·점검 모드 줄은 「특보 알림 발송」, 나머지는 감시 항목(Fly 열쇠 문제면 거기 고치는 순서가 펼쳐져 있다)
+const LOOK_GO = [[/특보 알림|점검 모드/, 'send']];
+
+/** 홈 카드에 그릴 살펴볼 것(서버가 준 순서 그대로 — 빨간 것이 앞). 다른 자리에 이미 보이는 줄(LOOK_ELSEWHERE)과 꼴이 틀린 줄은 뺀다. 예: homeLooks({ looks:[{level:'red',text:'못 나간 특보 알림 2건'}] }) → 그 한 줄 @param {object} s @returns {Array<{level:string,text:string,sub?:string}>} [연계] ← renderLooks */
+function homeLooks(s) {
+    return (Array.isArray(s.looks) ? s.looks : []).filter((x) => x && typeof x.text === 'string' && (x.level === 'red' || x.level === 'yellow') && !LOOK_ELSEWHERE.some((r) => r.test(x.text)));
+}
+/** 서버 값을 마지막으로 받은 때(state.checks.srvAt — 못 받았으면 0). 예: srvAt({ checks:{ srvAt: 1765… } }) → 1765… @param {object} s @returns {number} [연계] ← srvAge · renderWatch · renderSend */
+function srvAt(s) { const c = s.checks; return c && Number.isFinite(c.srvAt) && c.srvAt > 0 ? c.srvAt : 0; }
+/** 서버 값이 언제 것인지 한 마디. 10분이 넘으면 「그 뒤로는 모름」. 예: '8분 전 값' · '20:50 값 · 그 뒤로는 모름' · 받은 적 없으면 '' @param {object} s @returns {string} [연계] ← renderLooks(카드 머리) */
+function srvAge(s) { const at = srvAt(s), d = s.now - at; return !at ? '' : d > SRV_OLD ? `${clock(at, s.now)} 값 · 그 뒤로는 모름` : d < 60000 ? '방금 받은 값' : `${ago(d / 60000)} 전 값`; }
+/** 작은 SVG 그림 하나(세모 · 오른쪽 꺾쇠). 예: lookIcon('tri') @param {'tri'|'go'} k @returns {SVGElement} [연계] ← renderLooks */
+function lookIcon(k) { const g = svg('svg', { viewBox: '0 0 24 24', class: k, 'aria-hidden': 'true' }); (k === 'tri' ? ['M12 4 21 19H3Z', 'M12 10v4M12 16.5v.5'] : ['M9 6l6 6-6 6']).forEach((d) => g.append(svg('path', { d }))); return g; }
+
+/**
+ * 홈 「살펴볼 것」 카드와 맨 위 둘째 알약(「살펴볼 것 N」)을 그린다(시안 home_Many · home_ManyOpen · home_Worst · home_WarnStale · home_PushStuck · home_DataDisk · home_Unknown · home_WithCpu).
+ *  · 자리: 빨간 줄이 있으면 상태 카드 바로 아래(전용 CPU 카드보다 위), 노란 줄뿐이면 「처리할 것」 아래(시안 home_WithCpuCalm) — 디자인 보고서 「제가 정한 것」 홈 순서
+ *  · 넷까지는 다 보인다. 다섯부터는 빨간 줄 전부 + 노란 줄 셋 + 「노란 줄 N개 더 보기」(빨간 줄은 접지 않는다). 펼친 것은 화면을 다시 읽을 때까지 그대로
+ *  · 머리 오른쪽 = 서버 값을 받은 때(「8분 전 값」 — srvAge). 줄을 누르면 감시 항목(특보 발송·점검 모드 줄은 「특보 알림 발송」)
+ * 예: looks 빨강 2 · 노랑 4 → 빨강 2 + 노랑 3 + 「노란 줄 1개 더 보기」 · looks 가 비었거나 감시 쉼 한 줄뿐 → 카드 없음
+ * @param {object} s /api/state [연계] ← renderState · 「더 보기」 / → homeLooks · srvAge · go / 자료 → core.mjs /api/state looks(report.mjs lookItems)
+ */
+function renderLooks(s) {
+    const all = homeLooks(s), box = $('looks'), p2 = $('pill2'), red = all.some((x) => x.level === 'red');
+    box.hidden = p2.hidden = !all.length;
+    if (!all.length) return;
+    p2.className = 'pill ' + (red ? 'bad' : 'warn'); p2.textContent = `살펴볼 것 ${all.length}`;
+    if (red) $('top').after(box); else $('todo').after(box);
+    const yel = all.filter((x) => x.level !== 'red'), fold = all.length >= 5 && yel.length > 3 && !ui.looksOpen, keep = new Set(yel.slice(0, 3));
+    const rows = (fold ? all.filter((x) => x.level === 'red' || keep.has(x)) : all).map((x) => {
+        const b = el('button', 'lrow ' + x.level, null, [lookIcon('tri'), el('span', '', null, [el(x.level === 'red' ? 'b' : 'span', '', x.text), ...(x.sub ? [el('small', '', x.sub)] : [])]), lookIcon('go')]);
+        const to = (LOOK_GO.find(([r]) => r.test(x.text)) || [null, 'watch'])[1];
+        b.onclick = () => go(to);
+        return b;
+    });
+    if (fold) { const more = el('button', 'lmore', `노란 줄 ${yel.length - 3}개 더 보기`); more.onclick = () => { ui.looksOpen = true; renderLooks(state); }; rows.push(more); }
+    box.className = 'card looks ' + (red ? 'bad' : 'warn');
+    box.replaceChildren(el('div', 'between', null, [el('h2', '', '살펴볼 것', [el('span', '', String(all.length))]), el('span', 'sub', srvAge(s))]), ...rows);
+}
+
+/** 감시 항목 여덟 줄(state.checks.list — 이름이 있는 줄만). 감시자가 아직 보내지 않으면 null. 예: checksOf({ checks:{ srvAt:0, list:[…8] } }).length → 8 @param {object} s @returns {Array<object>|null} [연계] ← watchSum · renderWatch */
+function checksOf(s) { const c = s.checks; return c && Array.isArray(c.list) ? c.list.filter((x) => x && typeof x.name === 'string') : null; }
+/**
+ * 감시 항목을 한 줄로 센다. level 이 'ok'·'bad' 가 아니면 모두 「모름」으로 센다(정상으로 세지 않는다). 감시자가 쉬는 중이면 수를 세지 않고 「HH:MM까지의 값」.
+ * 예: 이상 2 · 모름 5 → { bad:2, unk:5, ok:1, text:'8가지 중 이상 2 · 모름 5', cls:'bad' } · 모두 정상 → '8가지 모두 정상' · 모름만 → '8가지 중 이상 0 · 모름 5'
+ * @param {object} s @returns {{bad:number,unk:number,ok:number,text:string,cls:string}} [연계] ← renderWatchRow · renderWatch
+ */
+function watchSum(s) {
+    const l = checksOf(s);
+    if (!l || !l.length) return { bad: 0, unk: 0, ok: 0, text: '', cls: '' };
+    const bad = l.filter((x) => x.level === 'bad').length, unk = l.filter((x) => x.level !== 'bad' && x.level !== 'ok').length, ok = l.length - bad - unk;
+    if (s.stale) return { bad, unk, ok, text: `${l.length}가지 · ${s.lastAt ? clock(s.lastAt, s.now) + '까지의 값' : '옛 값'}`, cls: 'unk' };
+    return { bad, unk, ok, text: !bad && !unk ? `${l.length}가지 모두 정상` : `${l.length}가지 중 이상 ${bad}` + (unk ? ` · 모름 ${unk}` : ''), cls: bad ? 'bad' : unk ? 'unk' : '' };
+}
+/** 홈 맨 아래 「감시 항목」 줄의 아랫글(디자인 보고서 「제가 정한 것」 — 한 꼴). 감시자가 목록을 아직 보내지 않으면 빈 글. @param {object} s [연계] ← renderState / → watchSum */
+function renderWatchRow(s) { const w = watchSum(s), v = $('w-row-v'); v.textContent = w.text; v.className = w.cls; v.hidden = !w.text; }
+
+/**
+ * 감시 항목 화면을 그린다(시안 watchlist_WatchOk · WatchMixed · WatchFaults · WatchLost · WatchDead · WatchStale · WatchFlyFix).
+ *  · 맨 위: 모두 정상이면 「8가지 모두 정상 · 서버 값 20:50」, 아니면 이상 · 모름 · 정상 수와 서버 값 칸. 감시자가 쉬는 중이면 「확인 멈춤」(초록 없음)
+ *  · 두 묶음 — 바깥에서 직접 확인(probe · fly) / 서버가 알려 준 것(pull · warn · send · relay · gaps · disk). 줄 = 점 + 이름 + 오른쪽 값(text) + 아랫글(sub)
+ *  · 줄 아래에 붙이는 것: Fly 줄 ← 고치는 순서(#flyfix — 열쇠 문제일 때만) · pull 줄 ← 받아 오기 상태(#w-srv) · relay 줄 ← 서버 쪽 기록과 감시자가 직접 아는 값(#w-relay · #w-got)
+ *    그 줄이 목록에 없으면(감시자가 아직 checks 를 보내지 않는 옛 판 포함) 그 묶음 끝에 붙인다 — 1단계의 글이 사라지지 않게
+ *  · 「특보 알림 발송」 줄을 누르면 #send
+ * 예: checks { srvAt: 20:50, list:[…8, 모두 ok] } → 머리 「8가지 모두 정상 · 서버 값 20:50」
+ * @param {object} s /api/state [연계] ← renderState / → checksOf · watchSum · go('send') / 자료 → core.mjs /api/state checks(갈래 E)
+ */
+function renderWatch(s) {
+    const l = checksOf(s), now = s.now, at = srvAt(s), w = watchSum(s), stale = !!s.stale, head = $('w-head'), atText = at ? clock(at, now) : '없음';
+    if (!l) head.replaceChildren(el('p', 'sub', '감시자가 감시 항목 목록을 아직 보내지 않습니다(감시자가 옛 판일 수 있습니다). 아래는 그동안 보이던 글입니다.'));
+    else if (stale) head.replaceChildren(el('div', 'between', null, [el('span', 'pill warn', '확인 멈춤'), el('span', 'sub', w.text)]), el('p', 'sub warnline', `감시가 ${s.lastAt ? clock(s.lastAt, now) + '부터' : ''} 쉬고 있습니다 · 지금 정상인지는 모릅니다`));
+    else if (!w.bad && !w.unk) head.replaceChildren(el('div', 'between', null, [el('span', 'pill', w.text), el('span', 'sub', '서버 값 ' + atText)]));
+    else head.replaceChildren(el('div', 'whead', null, [['bad', '이상', w.bad], ['unk', '모름', w.unk], ['ok', '정상', w.ok], ['at', '서버 값', atText]].map(([c, k, v]) => el('div', c, null, [el('b', '', String(v)), el('span', '', k)]))));
+    $('w-out-v').textContent = stale ? `${s.lastAt ? clock(s.lastAt, now) : '그때'}까지의 값` : '서버가 멈춰도 새 값';
+    $('w-in-v').textContent = stale ? '서버 값 ' + atText : !at ? '받은 적 없음' : now - at > SRV_OLD ? `${atText} 값 · 지금은 모름` : '서버가 멈추면 옛 값';
+    const extra = { fly: s.fly && s.fly.key ? [$('flyfix')] : [], pull: [$('w-srv')], relay: [$('w-relay'), $('w-got')] }, used = new Set();
+    const row = (x) => {
+        const lv = x.level === 'ok' || x.level === 'bad' ? x.level : 'unknown', send = x.id === 'send';
+        const r = el(send ? 'button' : 'div', 'wrow ' + lv + (stale ? ' old' : ''), null, [el('i'), el('span', '', x.name), el('span', 'v', x.text || (lv === 'unknown' ? '모름' : '')), ...(send ? [el('span', 'go', '›')] : []), ...(x.sub ? [el('span', 'd', x.sub)] : [])]);
+        r.dataset.id = x.id || '';
+        if (send) r.onclick = () => go('send');
+        used.add(x.id);
+        return [r, ...(extra[x.id] || [])];
+    };
+    const rows = (g) => (l || []).filter((x) => x.group === g).flatMap(row), tail = (ids) => ids.filter((k) => !used.has(k)).flatMap((k) => extra[k]);
+    const out = rows('outside'), inn = rows('server');
+    $('w-out-rows').replaceChildren(...out, ...tail(['fly'])); $('w-in-rows').replaceChildren(...inn, ...tail(['pull', 'relay']));
+}
+
+/**
+ * 「특보 알림 발송」 자세히(시안 watchlist_SendOk · SendBad · SendCards). 맨 위 = 출석부(/api/report 의 roll), 아래 = 앱 사용자에게 보낸 알림(분석과 같은 days[].traffic.pushes).
+ *  · roll 을 받은 적 없음 → 「아직 확인 전 · 서버 값 없음」 · 10분이 넘은 값(known=false) → 「모름」 — 둘 다 「없음」·0 으로 적지 않는다
+ *  · 칸이 null 이면 그 칸만 「모름」 한 줄(대기 줄을 읽지 못함 등). 0 건이면 줄을 만들지 않는다(그것이 「다시 보낼 것 없음」)
+ *  · 보낸 알림 수는 서버가 발송 이력을 읽었고(pushKnown) 그날 받아 온 자료가 있을 때만 센다. 0 이면 「보낸 일이 없습니다」, 모르면 「모름」
+ * 예: roll { at, known:true, pending:{ n:2, oldest:20:36 } } → 빨간 알약 「못 나간 알림 2건」(이상이 둘 넘으면 「이상 N가지」) + 「20:36부터 · 서버가 다시 보내는 중 · 하루가 지나면 그만둡니다」
+ * [연계] ← renderReport · route('send') / 자료 → core.mjs /api/report roll(갈래 E) · report.mjs dayReport().traffic(traffic.mjs dayTraffic)
+ */
+function renderSend() {
+    const s = state, now = s.now, t = (ms) => clock(ms, now), top = $('sd-top'), body = $('sd-body');
+    if (!rep) { top.replaceChildren(el('p', 'sub', '불러오는 중…')); body.replaceChildren(); return; }
+    const r = rep.roll && typeof rep.roll === 'object' ? rep.roll : null, at = r && Number.isFinite(r.at) && r.at > 0 ? r.at : 0, fresh = !!(at && r.known);
+    const head = (text, tone, right) => el('div', 'between', null, [el('span', 'pill ' + tone, text), el('span', 'sub ago', right)]);   // ago = 줄바꿈 없이 오른쪽에
+    if (!at) top.replaceChildren(head('아직 확인 전', 'wait', '서버 값 없음'), el('p', 'sub', '발송 자료를 아직 받지 못했습니다 (0번이 아님)'));
+    else if (!r.known) top.replaceChildren(head('모름', 'wait', `서버 값 ${t(at)} · ${ago((now - at) / 60000)} 전`), el('p', 'sub', `지금 나가고 있는지 모릅니다 · 아래는 ${t(at)}까지 받은 것`));
+    else {
+        const items = [], unk = (text) => items.push({ tone: 'unk', head: text, lines: [] });
+        if (Array.isArray(r.interrupted)) for (const x of r.interrupted) items.push({ tone: 'bad', head: `다시 시작으로 끊긴 특보 알림 · ${t(x.foundAt || x.at)}`, lines: [`${t(x.at)} ${x.label || '(이름 모름)'} · 보내던 중`, '다 나갔는지 모릅니다' + (x.stale ? ' · 꺼지기 30분도 더 전에 시작된 표식이라 끊긴 까닭도 모릅니다' : '')] });
+        else unk('다시 시작으로 끊긴 발송이 있었는지 모릅니다');
+        const m = r.maint;
+        if (!m || m.on == null) unk('점검 모드인지 모릅니다(서버가 설정을 읽지 못함)');
+        else if (m.on) items.push({ tone: 'bad', head: '점검 모드로 막힘', lines: [`${m.since ? t(m.since) + '부터 ' : ''}특보 알림이 나가지 않습니다`, `그동안 막힌 알림 ${Number.isFinite(m.blockedN) ? num(m.blockedN) + '건' : '모름'} · 다시 보내지 않음` + (m.lastBlocked ? ` · 마지막으로 막힘 ${t(m.lastBlocked)}` : '')] });
+        if (!r.pending) unk('다시 보낼 알림이 몇 건인지 모릅니다(서버가 대기 줄을 읽지 못함)');
+        else if (r.pending.n > 0) items.push({ tone: 'bad', head: `못 나간 알림 ${num(r.pending.n)}건`, lines: [`${r.pending.oldest ? t(r.pending.oldest) + '부터 · ' : ''}서버가 다시 보내는 중 · 하루가 지나면 그만둡니다`] });
+        if (!r.dropped) unk('끝내 못 나간 알림이 있었는지 모릅니다');
+        else if (r.dropped.n > 0) items.push({ tone: 'bad', head: `끝내 못 나간 특보 알림 ${num(r.dropped.n)}건`, lines: [`최근 24시간 · 하루 넘게 다시 보내다 그만둠${r.dropped.last ? ' · 마지막 ' + t(r.dropped.last) : ''}`] });
+        if (Array.isArray(r.sending)) for (const x of r.sending) items.push({ tone: x.stale ? 'warn' : 'up', head: `보내는 중 · ${x.label || '(이름 모름)'}`, lines: [`${t(x.at)}부터` + (x.stale ? ' · 30분 넘게 안 끝남 — 보내다 멈췄을 수 있습니다' : '')] });
+        else unk('지금 보내는 중인지 모릅니다');
+        const bad = items.filter((x) => x.tone === 'bad');
+        const pill = bad.length ? [bad.length > 1 ? `이상 ${bad.length}가지` : bad[0].head, 'bad'] : items.some((x) => x.tone === 'unk') ? ['일부 모름', 'wait'] : items.length ? ['보내는 중', 'up'] : ['다시 보낼 것 없음', 'ok'];
+        top.replaceChildren(head(pill[0], pill[1], '서버 값 ' + t(at)), ...items.map((x) => el('div', 'box ' + (x.tone === 'bad' || x.tone === 'warn' ? x.tone : ''), null, [el('b', '', x.head + (x.tone === 'unk' ? ' · 모름' : '')), ...x.lines.map((y) => el('p', '', y))])));
+    }
+    // 앱 사용자에게 보낸 알림 — 오늘(새것부터 5번 + 「나머지 N번 보기」)과 지난 날(날마다 몇 번)
+    const days = rep.days || [], known = (d) => !!(d.traffic && d.traffic.have && d.traffic.pushKnown), cards = [];
+    const today = days.find((d) => d.today);
+    if (today) {
+        const tr = today.traffic, all = known(today) ? tr.pushes.slice().reverse() : null, kids = [];
+        kids.push(el('div', 'between', null, [el('h2', '', `오늘 ${today.label} 보낸 알림`), el('span', 'sub', all ? `${all.length}번` : '모름')]));
+        if (!all) kids.push(el('p', 'later', !tr || !tr.have ? '오늘은 서버에서 받아 온 자료가 없습니다 (0번이 아님)' : '보낸 알림 수를 말할 수 없습니다 — 서버가 발송 이력을 읽지 못했거나 오래되어 지웠습니다'));
+        else if (!all.length) kids.push(el('p', '', fresh ? '오늘은 알림을 보낸 일이 없습니다' : `오늘 ${at ? t(at) + '까지는' : ''} 알림을 보낸 일이 없습니다 · 그 뒤로는 모름`));
+        else {
+            kids.push(...(ui.sendAll ? all : all.slice(0, 5)).map((x) => el('div', 'sdrow', null, [el('span', 't', x.hm), x.text.replace(/^알림 /, '').replace(/ — 접속: .*$/, '')])));
+            if (!ui.sendAll && all.length > 5) { const more = el('button', 'lmore', `나머지 ${all.length - 5}번 보기`); more.onclick = () => { ui.sendAll = true; renderSend(); }; kids.push(more); }
+            if (!fresh && at) kids.push(el('p', 'sub', `${t(at)}까지 받은 것 · 그 뒤로는 모름`));
+        }
+        cards.push(card(null, kids));
+    }
+    const past = days.filter((d) => !d.today);
+    if (past.length) cards.push(card('지난 날', [list(past.map((d) => `${d.label} — ${known(d) ? d.traffic.pushes.length + '번' : '모름'}`), '')]));
+    body.replaceChildren(...cards);
 }
 
 /**
@@ -1478,9 +1696,325 @@ function renderReport() {
     $('b-title').textContent = (past.today ? '오늘 지금까지' : past.label + ' 정리'); $('b-text').textContent = past.headline + (past.facts[0] ? '. ' + past.facts[0] : '');
     $('b-when').textContent = past.today ? '어제 기록이 아직 없어 오늘 것을 보여 드립니다.' : '';
     renderAnalysis(); renderBrief(); renderLog();
+    if (state) try { renderSend(); } catch (e) { $('sd-top').textContent = `특보 알림 발송을 그리지 못했습니다(${e.message}).`; }
 }
 
-/** 분석 탭: 하루 시간표 · 있었던 일 · 한 주. [연계] ← renderReport · 고르기 단추 / 자료 → report.mjs dayReport · weekReport */
+// ───────── 3단계 — 서버가 알려 준 값(요청 문제 · 화면 오류 · 서버 속 사정)을 분석 · 브리핑 · 기록에 (watchdog/DESIGN.md 「3단계 — 분석·브리핑·기록·말풍선」) ─────────
+/**
+ * 분석 탭에서 서버 값을 「이상」으로 펼쳐 보이는 기준. ★표시에만 쓴다 — 경고 · 전용 CPU 올림·내림 판단에는 쓰지 않는다(판단은 logic.mjs 가 바깥에서 잰 응답 시간만 본다).
+ * 숫자는 시안(analysis_DayBad · Inside · ErrDetail)의 예시 값에 맞춰 정한 것이다(말씀하신 숫자가 아님, 바꿀 수 있음).
+ *  reqWarn · reqBad = 하루 요청 문제(500번대 + 끊긴 요청) 합이 이만큼이면 노랑 · 빨강(시안 227건 빨강)
+ *  screenWarn       = 하루 화면 오류 합이 이만큼이면 노랑(시안 12건 노랑). 한도를 넘겨 버린 것(over)이 하나라도 있어도 노랑
+ *  lagWarn · lagLine = 서버 밀림(그 시간 이벤트 루프 지연의 가장 큰 값, ms) 노랑 기준 · 그래프의 눈금 점선(시안 1.8초 노랑 · 점선 0.1초)
+ *  memMb · memWarn  = 기억 공간(rss) 한도와 노랑 비율(시안 「한도 2GB」 · 1.8GB 노랑 — 2048MB 는 원래 등급의 크기)
+ *  busyWarn · stealWarn = CPU 바쁨 % · 빼앗긴 시간 %(시안의 「여유 힘」 대신 — 서버가 그 값을 읽을 수 없다, local_server/services/watchdog_link.design.md 4-7)
+ *  fresh            = 서버 값을 받은 지 이만큼 넘으면 오늘 값은 「모름」(design-review 「제가 정한 것」 10분)
+ */
+const SRV_LOOK = { reqWarn: 10, reqBad: 100, screenWarn: 10, lagWarn: 500, lagLine: 100, memMb: 2048, memWarn: 0.8, busyWarn: 90, stealWarn: 10, fresh: 12 * 60000 };   // fresh = 서버 값을 「모름」으로 볼 때 — 감시자 traffic.mjs KNOWN_MIN 과 같게
+const SRV_VIEW = { req: '요청', err: '화면 오류', inside: '서버 속 사정' };   // 분석 하루에서 숫자 칸을 누르면 여는 자세히 화면(ui.ana)
+const C_ERR = '#ff6b6b', C_CUT = '#f2b84b', C_VAL = '#6aa9ff';   // 실패(500번대) · 그만둠(끊긴 요청) · 보통 값
+/** 숫자면 그 값, 아니면 null(모름). 예: nv(0) → 0 · nv(null) → null · nv('3') → null [연계] ← srvDay · srvSay · pushCard */
+function nv(x) { return typeof x === 'number' && Number.isFinite(x) ? x : null; }
+/** 때(ms)의 한국 날짜 'YYYY-MM-DD'. 예: kday(Date.UTC(2026,11,15,16)) → '2026-12-16' [연계] ← briefRows */
+function kday(at) { return new Date(at + 9 * HOUR).toISOString().slice(0, 10); }
+/** 기억 공간 글. 예: mb(1843) → '1.8GB' · mb(600) → '600MB' [연계] ← srvTiles · srvDetail */
+function mb(v) { return v >= 1024 ? (v / 1024).toFixed(1) + 'GB' : Math.round(v) + 'MB'; }
+/** 시간 목록을 이어진 구간으로. 예: hoursText([3, 13, 14, 15]) → '3시 · 13~15시' [연계] ← srvTiles · srvLine */
+function hoursText(hs) { const out = []; for (let i = 0; i < hs.length; i++) { let j = i; while (j + 1 < hs.length && hs[j + 1] === hs[j] + 1) j++; out.push(i === j ? hs[i] + '시' : `${hs[i]}~${hs[j]}시`); i = j; } return out.join(' · '); }
+/** 서버 값을 마지막으로 받은 때(ms) — 감시 항목의 checks.srvAt(/api/state), 그 칸이 없으면 말풍선 자료의 loadAt. 받은 적이 없으면 0. [연계] ← srvDay */
+function srvAt() { const c = state && state.checks; return (c && nv(c.srvAt)) || (rep && rep.marks && nv(rep.marks.loadAt)) || 0; }
+
+/**
+ * 그날의 서버 값(/api/report 의 srvHours · screen)을 시간 24칸과 합으로 정리한다.
+ * 칸: undefined = 아직 오지 않은 시간(오늘의 남은 시간) · 칸 안의 값 null = 모름(받은 값이 없음 — 0 이 아님).
+ * 화면 오류는 서버가 오류가 난 시간에만 칸을 만든다 — 그래서 그 시간의 서버 값(srvHours)이 있는데 화면 오류 칸만 없으면 0건, 서버 값도 없으면 모름으로 본다.
+ * 예: srvDay(rep.days[0]).req → { sum: 227, max: 214, h: 13, known: 14, unk: [], lv: 'bad' }
+ * @param {object} d rep.days 의 하루 @returns {object} { cells, req, scr, lag, mem, busy, steal, ins, fns, msgs, ver, phones, at, stale, none, bad }
+ * [연계] ← renderAnalysis · srvDetail / 자료 → core.mjs /api/report(srvHours · screen — 갈래 E 가 쌓는다)
+ */
+function srvDay(d) {
+    const now = state ? state.now : Date.now(), obj = (x) => (x && typeof x === 'object' ? x : null), H = obj(rep.srvHours), S = obj(rep.screen);
+    const at = srvAt(), upto = d.today ? new Date(now + 9 * HOUR).getUTCHours() : 23;
+    const cells = Array.from({ length: 24 }, (_, h) => {
+        if (h > upto) return undefined;
+        const key = `${d.day}T${String(h).padStart(2, '0')}`, r = H && obj(H[key]), sc = S && obj(S[key]);
+        return { h, err: r && nv(r.err), cut: r && nv(r.cut), lag: r && nv(r.lagMax), mem: r && nv(r.rssMb), busy: r && nv(r.cpuBusy), steal: r && nv(r.cpuSteal), top: r && Array.isArray(r.top) ? r.top : [],
+            scr: sc ? nv(sc.n) : r && S ? 0 : null, over: (sc && nv(sc.over)) || 0, phones: sc && nv(sc.phones), ver: (sc && sc.topVer) || '', msgs: sc && Array.isArray(sc.top) ? sc.top : [] };
+    });
+    const seen = cells.filter(Boolean);
+    const stat = (f) => {
+        const v = seen.map((c) => [c.h, f(c)]), k = v.filter((x) => x[1] != null), top = k.reduce((m, x) => (!m || x[1] > m[1] ? x : m), null);
+        return { sum: k.reduce((a, x) => a + x[1], 0), max: top ? top[1] : null, h: top ? top[0] : -1, known: k.length, unk: v.filter((x) => x[1] == null).map((x) => x[0]) };
+    };
+    const req = stat((c) => (c.err == null && c.cut == null ? null : (c.err || 0) + (c.cut || 0))), scr = stat((c) => c.scr);
+    const lag = stat((c) => c.lag), mem = stat((c) => c.mem), busy = stat((c) => c.busy), steal = stat((c) => c.steal);
+    req.err = seen.reduce((a, c) => a + (c.err || 0), 0); req.cut = seen.reduce((a, c) => a + (c.cut || 0), 0);
+    req.lv = !req.known ? 'unk' : req.sum >= SRV_LOOK.reqBad ? 'bad' : req.sum >= SRV_LOOK.reqWarn ? 'warn' : 'ok';
+    scr.over = seen.reduce((a, c) => a + c.over, 0); scr.lv = !scr.known ? 'unk' : scr.sum >= SRV_LOOK.screenWarn || scr.over ? 'warn' : 'ok';
+    lag.warn = lag.max != null && lag.max >= SRV_LOOK.lagWarn; mem.warn = mem.max != null && mem.max >= SRV_LOOK.memMb * SRV_LOOK.memWarn;
+    busy.warn = busy.max != null && busy.max >= SRV_LOOK.busyWarn; steal.warn = steal.max != null && steal.max >= SRV_LOOK.stealWarn;
+    const ins = { lv: !(lag.known || mem.known || busy.known || steal.known) ? 'unk' : lag.warn || mem.warn || busy.warn || steal.warn ? 'warn' : 'ok' };
+    // 느렸던 기능 — 시간마다 서버가 준 상위 3(3초 넘은 요청이 많은 기능)을 기능별로 더한다. 가장 느린 값은 그 가운데 가장 큰 것
+    const fns = new Map(), msgs = new Map();
+    for (const c of seen) for (const t of c.top) if (t && t.f) { const x = fns.get(t.f) || { f: String(t.f), n: 0, max: 0 }; x.n += nv(t.n) || 0; x.max = Math.max(x.max, nv(t.max) || 0); fns.set(t.f, x); }
+    for (const c of seen) for (const t of c.msgs) if (t && t.m) msgs.set(t.m, (msgs.get(t.m) || 0) + (nv(t.n) || 0));
+    const most = seen.filter((c) => c.scr).sort((a, b) => b.scr - a.scr)[0];
+    return { cells, req, scr, lag, mem, busy, steal, ins, at, stale: d.today && (!at || now - at > SRV_LOOK.fresh), none: !H && !S,
+        fns: [...fns.values()].sort((a, b) => b.n - a.n), msgs: [...msgs.entries()].sort((a, b) => b[1] - a[1]), ver: most ? most.ver : '', phones: Math.max(0, ...seen.map((c) => c.phones || 0)),
+        bad: [req.lv, scr.lv, ins.lv].some((x) => x === 'warn' || x === 'bad') };
+}
+
+/**
+ * 쌓인 막대(시간 24칸 · 또는 날마다). 칸: undefined = 아직 오지 않음(빈칸) · null = 모름(빗금 — 0 이 아님) · { parts:[[값, 색], …] } — 합이 0 이면 바닥에 가는 줄(「0건 · 세었음」).
+ * 예: stackBars(cells, (i, c) => i + '시대: 실패 3', pick, 'req' + day, 1)
+ * @param {Array} cells @param {Function} say (i, cell) → 그 칸의 글 @param {HTMLElement} out 누른 칸의 글을 적을 곳 @param {string} key 눌러 둔 칸을 기억할 이름 @param {number} floor 꼭대기의 가장 작은 값
+ * @param {Function} [name] i → 그 칸의 이름(기본 'N시대') @returns {HTMLElement} [연계] ← srvRows · srvDetail
+ */
+function stackBars(cells, say, out, key, floor, name = (i) => i + '시대') {
+    const tot = (c) => (c ? c.parts.reduce((a, p) => a + p[0], 0) : 0), top = Math.max(floor, ...cells.map(tot)), box = el('div', 'bars stk');
+    cells.forEach((c, i) => {
+        const b = el('button', 'bar' + (c === undefined ? ' fut' : c === null ? ' unk' : '')), text = c === undefined ? `${name(i)}: 아직 오지 않은 시간` : c === null ? `${name(i)}: 모름 — 서버에서 받은 값이 없습니다(0 이 아닙니다)` : say(i, c);
+        b.type = 'button'; b.setAttribute('aria-label', text); b.setAttribute('aria-pressed', String(ui.pick[key] === i));
+        if (c && !tot(c)) b.append(el('i', 'z'));
+        else if (c) for (const [v, col] of c.parts) if (v > 0) { const s = el('i'); s.style.height = Math.max(4, Math.min(100, v / top * 100)) + '%'; s.style.background = col; b.append(s); }
+        b.onclick = () => { ui.pick[key] = i; box.querySelectorAll('.bar').forEach((x) => x.setAttribute('aria-pressed', String(x === b))); out.textContent = text; };
+        if (ui.pick[key] === i) out.textContent = text;
+        box.append(b);
+    });
+    return box;
+}
+/** 막대 줄 위의 이름과 색 뜻. 예: rowLabel('요청 문제', [[C_ERR, '실패'], [C_CUT, '그만둠']], '다시 시작 13:11') @returns {HTMLElement} [연계] ← srvRows · srvDetail */
+function rowLabel(name, keys = [], right = '') {
+    return el('p', 'rowk', null, [name, ...keys.flatMap(([c, t]) => { const i = el('i'); i.style.background = c; return [i, t]; }), ...(right ? [' · ' + right] : [])]);
+}
+/**
+ * 분석 하루 「응답 시간」 그래프 아래에 붙는 같은 시간 줄 — 요청 문제(실패 · 그만둠) · 화면 오류 · 서버 밀림 · 메모리 · CPU. 이름과 막대를 한 벌씩.
+ * 예: srvRows(sd, d, pick, ['req', 'lag'])
+ * @param {object} sd srvDay 의 결과 @param {object} d 그날 @param {HTMLElement} pick 누른 칸의 글을 적을 곳 @param {string[]} which 그릴 줄 @returns {HTMLElement[]}
+ * [연계] ← renderAnalysis(하루) · srvDetail
+ */
+function srvRows(sd, d, pick, which) {
+    const col = (f) => sd.cells.map((c) => (c === undefined ? undefined : f(c))), say = (v) => (v == null ? '모름' : num(v)), out = [];
+    for (const w of which) {
+        if (w === 'req') out.push(rowLabel('요청 문제', [[C_ERR, '실패'], [C_CUT, '그만둠']], d.boots.length ? '다시 시작 ' + d.boots.join(' · ') : ''),
+            stackBars(col((c) => (c.err == null && c.cut == null ? null : { parts: [[c.err || 0, C_ERR], [c.cut || 0, C_CUT]] })), (i, c) => `${i}시대: 요청 문제 ${num(c.parts[0][0] + c.parts[1][0])}건 — 실패(500번대) ${say(sd.cells[i].err)} · 그만둠(다 받기 전에 끊김) ${say(sd.cells[i].cut)}`, pick, 'sreq' + d.day, SRV_LOOK.reqWarn));   // 꼭대기는 노랑 기준 이상 — 1건짜리가 꽉 찬 막대로 보이지 않게
+        if (w === 'scr') out.push(rowLabel('화면 오류', [[C_CUT, '휴대폰이 알려 온 오류']]),
+            stackBars(col((c) => (c.scr == null ? null : { parts: [[c.scr, C_CUT]] })), (i) => `${i}시대: 화면 오류 ${num(sd.cells[i].scr)}건` + (sd.cells[i].phones ? ` · 휴대폰 ${sd.cells[i].phones}대` : '') + (sd.cells[i].over ? ` · 한도를 넘겨 버린 것 ${num(sd.cells[i].over)}건` : ''), pick, 'sscr' + d.day, SRV_LOOK.screenWarn));
+        if (w === 'lag') out.push(rowLabel('서버 밀림 — 서버가 할 일을 미룬 시간(그 시간의 가장 큰 값)'),
+            stackBars(col((c) => (c.lag == null ? null : { parts: [[c.lag, c.lag >= SRV_LOOK.lagWarn ? C_CUT : C_VAL]] })), (i) => `${i}시대: 서버 밀림 ${sec(sd.cells[i].lag)}`, pick, 'slag' + d.day, SRV_LOOK.lagWarn));
+        if (w === 'mem') out.push(rowLabel(`서버 메모리 — 쓰는 양(그 시간의 가장 큰 값) · 한도 ${mb(SRV_LOOK.memMb)}`),
+            stackBars(col((c) => (c.mem == null ? null : { parts: [[c.mem, c.mem >= SRV_LOOK.memMb * SRV_LOOK.memWarn ? C_CUT : C_VAL]] })), (i) => `${i}시대: 서버 메모리 ${mb(sd.cells[i].mem)}`, pick, 'smem' + d.day, SRV_LOOK.memMb));
+        if (w === 'busy') out.push(rowLabel('CPU 바쁨 — 그 시간의 가장 큰 값(%)'),
+            stackBars(col((c) => (c.busy == null ? null : { parts: [[c.busy, c.busy >= SRV_LOOK.busyWarn ? C_CUT : C_VAL]] })), (i) => `${i}시대: CPU 바쁨 ${Math.round(sd.cells[i].busy)}%`, pick, 'sbusy' + d.day, 100));
+        if (w === 'steal') out.push(rowLabel('빼앗긴 시간 — 같은 기계의 다른 손님에게 CPU 를 빼앗긴 몫(%)'),
+            stackBars(col((c) => (c.steal == null ? null : { parts: [[c.steal, c.steal >= SRV_LOOK.stealWarn ? C_CUT : C_VAL]] })), (i) => `${i}시대: 빼앗긴 시간 ${Math.round(sd.cells[i].steal)}%`, pick, 'ssteal' + d.day, 100));
+    }
+    return out;
+}
+/**
+ * 분석 하루 맨 위 숫자 세 칸(요청 문제 · 화면 오류 · 서버 속 사정) — 누르면 그 자세히 화면. 하루치를 통째로 못 받았으면 「모름 · 0 이 아닙니다」, 일부 시간만 못 받았으면 「13~15시는 모름」(노랑).
+ * 예: srvTiles(srvDay(d)) → [요청 문제 › 227건 · 13시에 214건] [화면 오류 › 0건] [서버 속 사정 › 1.8초 · 서버 밀림 13시]
+ * @param {object} sd srvDay 의 결과 @returns {HTMLElement} [연계] ← renderAnalysis(하루)
+ */
+function srvTiles(sd) {
+    const t = (key, name, v, cls, sub, warnSub) => {
+        const b = el('button', 'tile', null, [el('p', 'k', name + ' ›'), el('p', 'v ' + cls, v), el('p', 'd' + (warnSub ? ' warn' : ''), sub)]);
+        b.type = 'button'; b.dataset.v = key; b.onclick = () => { ui.ana = key; renderAnalysis(); }; return b;
+    };
+    const part = (x) => (x.known && x.unk.length ? `${hoursText(x.unk)}는 모름` : ''), r = sd.req, s = sd.scr;
+    // 서버 속 사정 칸은 노란 것 가운데 하나(서버 밀림 → 메모리 → CPU 바쁨 → 빼앗긴 시간 차례), 없으면 서버 밀림을 보인다
+    const ins = [[sd.lag, '서버 밀림', sec], [sd.mem, '서버 메모리', mb], [sd.busy, 'CPU 바쁨', (v) => Math.round(v) + '%'], [sd.steal, '빼앗긴 시간', (v) => Math.round(v) + '%']].filter((x) => x[0].known);
+    const pickIns = ins.find((x) => x[0].warn) || ins[0];
+    return el('div', 'tiles', null, [
+        t('req', '요청 문제', r.known ? num(r.sum) + '건' : '모름', r.lv, !r.known ? '0 이 아닙니다' : part(r) || (r.sum ? `${r.h}시에 ${num(r.max)}건` : '실패 0 · 그만둠 0'), !!part(r)),
+        t('err', '화면 오류', s.known ? num(s.sum) + '건' + (s.over ? '+' : '') : '모름', s.lv, !s.known ? '0 이 아닙니다' : part(s) || (s.over ? '한도까지 참 · 더 있었을 수 있음' : s.sum ? `${s.h}시에 ${num(s.max)}건` : '없음'), !!part(s) || !!s.over),
+        pickIns ? t('inside', '서버 속 사정', pickIns[2](pickIns[0].max), pickIns[0].warn ? 'warn' : '', `${pickIns[1]} · ${pickIns[0].h}시`) : t('inside', '서버 속 사정', '모름', 'unk', '0 이 아닙니다'),
+    ]);
+}
+/**
+ * 분석 하루 맨 아래 한 줄 — 평소에는 세 가지가 이 한 줄로 접혀 있다(시안 analysis_DayNormal · DayGap · States ④). 누르면 숫자 세 칸과 시간 줄을 펼친다(다시 누르면 접는다).
+ * 예: 「요청 문제 · 화면 오류 · 서버 속 사정 / 모두 정상 · 20:50에 받은 값」 · 「모름 · 12:50까지는 정상」 · 「두 가지 정상 · 화면 오류는 모름」
+ * @param {object} sd srvDay 의 결과 @param {object} d 그날 @returns {HTMLElement} [연계] ← renderAnalysis(하루)
+ */
+function srvLine(sd, d) {
+    const groups = [['요청 문제', sd.req.lv], ['화면 오류', sd.scr.lv], ['서버 속 사정', sd.ins.lv]], unk = groups.filter((x) => x[1] === 'unk').map((x) => x[0]), known = 3 - unk.length, now = state ? state.now : Date.now();
+    let st, cls, rest;
+    if (d.today && sd.stale) [st, cls, rest] = ['모름', 'unk', sd.at ? `${clock(sd.at, now)}까지는 ${sd.bad ? '이상 있음' : '정상'}` : '서버 값을 아직 받은 적이 없습니다'];
+    else if (!known) [st, cls, rest] = ['모름', 'unk', sd.none ? '감시자가 아직 이 값을 받지 않습니다' : '이 날은 서버에서 받은 값이 없습니다(0 이 아닙니다)'];
+    else if (sd.bad) [st, cls, rest] = [`${groups.filter((x) => x[1] === 'warn' || x[1] === 'bad').map((x) => x[0]).join(' · ')} 이상`, 'warn', ''];
+    else if (unk.length) [st, cls, rest] = [`${known === 2 ? '두' : '한'} 가지 정상`, 'ok', `${unk.join(' · ')}는 모름`];
+    else [st, cls, rest] = ['모두 정상', 'ok', d.today ? `${clock(sd.at, now)}에 받은 값` : ''];
+    const gaps = !(d.today && sd.stale) && sd.req.known && sd.req.unk.length ? `${hoursText(sd.req.unk)}는 모름` : '';
+    const b = el('button', 'srvline', null, [el('b', '', '요청 문제 · 화면 오류 · 서버 속 사정 ' + (ui.srvOpen ? '⌃' : '›')), el('div', '', null, [el('span', cls, st), el('span', '', [rest, gaps].filter(Boolean).map((x) => ' · ' + x).join(''))])]);
+    b.type = 'button'; b.id = 'a-srv'; b.onclick = () => { ui.srvOpen = !ui.srvOpen; renderAnalysis(); };
+    return b;
+}
+/** 오늘 서버 값이 10분 넘게 안 들어올 때 맨 위의 노란 카드(시안 analysis_DayGap). 받은 적이 없으면 없다(맨 아래 한 줄이 말한다). @param {object} sd @returns {HTMLElement[]} [연계] ← renderAnalysis · srvDetail */
+function srvGap(sd) {
+    if (!sd.stale || !sd.at) return [];
+    return [el('div', 'card gapnote', null, [el('b', '', `⚠${clock(sd.at, state ? state.now : Date.now())} 뒤로 서버 자료를 못 받고 있습니다`), el('p', 'sub', '빗금 칸은 0 이 아니라 「모름」입니다. 서버 값을 다시 받으면 채워집니다.')])];
+}
+/** 날마다 한 칸(지난 7일까지 — 왼쪽이 오래된 날). 예: dayBars((sd) => sd.req, '요청 문제', '건', pick, 'dreq') @returns {HTMLElement[]} [연계] ← srvDetail */
+function dayBars(get, what, unit, pick, key) {
+    const days = rep.days.slice(0, 7).reverse(), stats = days.map((x) => get(srvDay(x)));
+    return [stackBars(stats.map((x) => (x.known ? { parts: [[x.sum, x.lv === 'bad' ? C_ERR : x.lv === 'warn' ? C_CUT : C_VAL]] } : null)), (i) => `${days[i].label}: ${what} ${num(stats[i].sum)}${unit}` + (stats[i].unk.length ? ` (${hoursText(stats[i].unk)}는 모름)` : ''), pick, key, 1, (i) => days[i].label),
+        el('div', 'axis', null, days.map((x) => el('span', '', x.label.replace(/ .*/, ''))))];
+}
+/** 순위 목록(느렸던 기능 · 오류가 난 곳). 예: rank([['GET /api/tide/:n', 142, '가장 느림 5.2초']], '없음') @param {Array<[string, number, string]>} items @param {string} empty @returns {HTMLElement} [연계] ← renderAnalysis · srvDetail */
+function rank(items, empty) {
+    if (!items.length) return el('p', 'sub', empty);
+    const top = Math.max(1, ...items.map((x) => x[1]));
+    return el('div', 'rank', null, items.map(([name, n, sub], i) => { const m = el('div', 'meter', null, [el('i')]); m.firstChild.style.setProperty('--w', Math.round(n / top * 100) + '%');
+        return el('div', '', null, [el('div', 'between', null, [el('span', '', `${i + 1}. ${name}`), el('b', '', num(n) + '건')]), m, ...(sub ? [el('p', 'sub', sub)] : [])]); }));
+}
+/**
+ * 분석 하루에서 숫자 칸을 누르면 여는 자세히 화면 셋(시안 analysis_ReqDetail · ErrDetail · Inside). 위의 날짜 칩으로 날을 바꿀 수 있고 [‹ 하루 시간표로]로 돌아간다.
+ * 시안과 다른 점: 화면 오류의 「버전별 쓰는 휴대폰 가운데 오류 난 휴대폰」은 그 시간에 가장 많은 버전만 받으므로 그리지 않는다 · 「여유 힘」은 서버가 읽을 수 없어 CPU 바쁨 · 빼앗긴 시간으로 대신한다.
+ * @param {object} d 그날 @param {string} which 'req' · 'err' · 'inside' @returns {HTMLElement[]} [연계] ← renderAnalysis
+ */
+function srvDetail(d, which) {
+    const sd = srvDay(d), tr = d.traffic, pick = el('p', 'sub', '막대를 누르면 그 시간의 값이 보입니다.'), axis = () => el('div', 'axis', null, ['0시', '6시', '12시', '18시', '24시'].map((x) => el('span', '', x)));
+    const back = el('button', 'link', '‹ 하루 시간표로'); back.id = 'a-back'; back.onclick = () => { ui.ana = 'day'; renderAnalysis(); };
+    const tile = (k, v, sub, cls = '') => el('div', 'tile', null, [el('p', 'k', k), el('p', 'v ' + cls, v), el('p', 'd', sub)]), out = [el('div', 'between', null, [el('h2', '', `${SRV_VIEW[which]} — ${d.today ? '오늘 ' : ''}${d.label}`), back]), ...srvGap(sd)];
+    const unk = (x) => (x.known ? '' : 'unk'), cnt = (x, v) => (x.known ? num(v) + '건' : '모름');
+    if (which === 'req') {
+        const dp = el('p', 'sub', '칸을 누르면 그날의 값이 보입니다.');
+        out.push(card(null, [el('div', 'tiles', null, [tile('실패', cnt(sd.req, sd.req.err), '오류로 답함(500번대)', sd.req.err ? 'bad' : unk(sd.req)), tile('그만둠', cnt(sd.req, sd.req.cut), '다 받기 전에 끊김', sd.req.cut ? 'warn' : unk(sd.req)),
+            tile('3초 넘은 요청', tr && tr.coverMin ? num(tr.totalSlow) + '건' : '모름', '받아 온 동안')]), el('p', 'sub', '건수는 사람 수가 아닙니다.' + (sd.req.known && sd.req.unk.length ? ` ${hoursText(sd.req.unk)}는 모름(0 이 아닙니다).` : ''))]));
+        out.push(card('시간대별', [...(tr && tr.have ? [rowLabel('받은 요청'), countBars(tr.reqs, (i, v) => `${i}시대: 요청 ${num(v)}건`, pick, 'reqs' + d.day)] : []), ...srvRows(sd, d, pick, ['req']), axis(), pick]));
+        out.push(card('느렸던 기능 — 3초 넘게 걸린 요청이 많았던 차례', [rank(sd.fns.map((x) => [x.f, x.n, x.max ? `가장 느림 ${sec(x.max)}` : '']), sd.req.known ? '3초 넘게 걸린 기능이 없었습니다.' : '모름 — 서버에서 받은 값이 없습니다.'), el('p', 'sub', '서버가 시간마다 알려 준 상위 셋을 더한 값입니다(그보다 적은 기능은 빠져 있을 수 있습니다).')]));
+        out.push(card('지난 7일 — 요청 문제 건수', [...dayBars((x) => x.req, '요청 문제', '건', dp, 'dreq'), dp]));
+        out.push(el('p', 'later', '실패 = 서버가 500번대(오류)로 답한 요청 · 그만둠 = 다 받기 전에 끊긴 요청(기다리다 그만둔 것). 감시자의 확인 요청은 세지 않습니다.'));
+    } else if (which === 'err') {
+        const dp = el('p', 'sub', '칸을 누르면 그날의 값이 보입니다.');
+        out.push(card(null, [el('div', 'tiles', null, [tile('오류', sd.scr.known ? num(sd.scr.sum) + '건' + (sd.scr.over ? '+' : '') : '모름', sd.scr.over ? '한도까지 참' : '이 날', sd.scr.lv === 'warn' ? 'warn' : unk(sd.scr)),
+            tile('오류 난 휴대폰', sd.scr.known ? sd.phones + '대' : '모름', '한 시간에 가장 많이'), tile('가장 많은 버전', sd.ver || '-', sd.ver ? '오류가 가장 많던 시간' : '')]),
+            el('p', 'sub', '휴대폰이 로그인 없이 보낸 것이라 어림값입니다.' + (sd.scr.over ? ` 한 시간 한도를 넘겨 버린 것이 ${num(sd.scr.over)}건 있어 실제는 더 많을 수 있습니다.` : ''))]));
+        out.push(card('시간대별', [...srvRows(sd, d, pick, ['scr']), axis(), pick]));
+        out.push(card('날마다 — 오류 건수', [...dayBars((x) => x.scr, '화면 오류', '건', dp, 'dscr'), dp]));
+        out.push(card('어디서 났나 — 많은 차례', [rank(sd.msgs.slice(0, 5).map(([m, n]) => [m, n, '']), sd.scr.known ? '오류가 없었습니다.' : '모름 — 서버에서 받은 값이 없습니다.')]));
+    } else {
+        const v = (x, f) => (x.known ? f(x.max) : '모름'), at = (x) => (x.known ? x.h + '시' : '0 이 아닙니다'), c = (x) => (x.warn ? 'warn' : unk(x));
+        out.push(card(null, [el('div', 'tiles', null, [tile('서버 밀림', v(sd.lag, sec), at(sd.lag), c(sd.lag)), tile('서버 메모리', v(sd.mem, mb), at(sd.mem), c(sd.mem)), tile('CPU 바쁨', v(sd.busy, (x) => Math.round(x) + '%'), at(sd.busy), c(sd.busy))])]));
+        out.push(card('시간대별', [...srvRows(sd, d, pick, ['lag', 'mem', 'busy', ...(sd.steal.known ? ['steal'] : [])]), axis(), legend([[C_VAL, '평소 범위'], [C_CUT, '평소 범위를 벗어남']]), pick]));
+        out.push(el('p', 'later', '모두 서버가 알려 준 값이라 서버가 답하지 않는 동안은 빗금(모름)입니다. 시안의 「여유 힘」(Fly 의 CPU 남은 몫)은 서버 안에서 읽을 수 없어 CPU 바쁨과 빼앗긴 시간으로 대신 봅니다.'));
+    }
+    return out;
+}
+/**
+ * 분석 하루 「앱 사용자에게 보낸 알림」 카드(4-10) — 가장 많이 받은 알림과 그 알림을 누른 휴대폰 수 · 전체 목록(접어 둠 — 알림이 많은 날 아래 카드가 밀리지 않게).
+ * 누른 수는 서버가 알려 준 opened(기기 id 가 있는 것) · openedAnon(없이 누른 것). 칸이 없거나 null 이면 「모름」이다(0 이 아니다).
+ * 예: pushCard({ pushes:[{ hm:'13:00', title:'풍랑경보 발효', count:760, opened:312, text:'…' }] }) → 「760명에게 보냄 · 그 가운데 312대가 누름」
+ * @param {object} tr d.traffic @returns {HTMLElement} [연계] ← renderAnalysis(하루) / 자료 → traffic.mjs dayTraffic 의 pushes(갈래 E 가 count · opened · openedAnon 을 싣는다)
+ */
+function pushCard(tr) {
+    const ps = tr.pushes, any = ps.some((x) => 'opened' in x), say = (x) => (nv(x.opened) == null ? '누른 휴대폰 모름' : `누른 휴대폰 ${num(x.opened)}대` + (nv(x.openedAnon) ? ` · 기기 표시 없이 ${num(x.openedAnon)}번` : ''));
+    const big = ps.filter((x) => nv(x.count) != null).sort((a, b) => b.count - a.count)[0], kids = [];
+    if (big) {
+        kids.push(el('p', 'sub', `가장 많이 받은 알림 · ${big.hm} ${big.title || ''}`.trim()), el('p', 'big', `${num(big.count)}명에게 보냄 · ` + (nv(big.opened) == null ? '누른 휴대폰 수 모름' : `그 가운데 ${num(big.opened)}대가 누름`)));
+        if (nv(big.opened) != null && big.count) { const m = el('div', 'meter', null, [el('i')]); m.firstChild.style.setProperty('--w', Math.min(100, Math.round(big.opened / big.count * 100)) + '%'); kids.push(m); }
+    }
+    kids.push(el('details', '', null, [el('summary', '', `${ps.length}건 — 누르면 펼쳐집니다`), list(ps.map((x) => x.hm + ' ' + x.text + (any ? ' · ' + say(x) : '')), '')]));
+    if (!any) kids.push(el('p', 'sub', '알림을 누른 휴대폰 수는 아직 받지 못합니다(모름).'));
+    return el('div', 'card', null, [el('div', 'between', null, [el('h2', '', '앱 사용자에게 보낸 알림'), el('span', 'sub', ps.length + '건')]), ...kids]);
+}
+
+/**
+ * 말풍선의 서버 값 한 줄 — 그 시간의 500번대 · 끊긴 요청 · 가장 느린 기능 · 서버 밀림(노랑 기준을 넘을 때만) · CPU 바쁨 · 빼앗긴 시간(0 보다 클 때만).
+ * 칸이 없거나 null 이면 그 구절을 빼고(모름을 0 으로 적지 않는다), 하나도 없으면 '' — 줄을 붙이지 않는다.
+ * 예: srvSay({ err:3, cut:12, top:[{ f:'GET /api/tide/:n', n:3, max:5210 }], cpuBusy:92 }) → '500번대 3 · 끊긴 요청 12 · 가장 느린 기능 GET /api/tide/:n 5.2초 · CPU 바쁨 92%'
+ * @param {object} x marks.load 의 한 시간(report.mjs marks — 갈래 E 가 err · cut · top · lagMax · cpuBusy · cpuSteal 을 싣는다) @returns {string} [연계] ← tipText
+ */
+function srvSay(x) {
+    const t = Array.isArray(x.top) ? x.top.filter((y) => y && y.f).sort((a, b) => (nv(b.max) || 0) - (nv(a.max) || 0))[0] : null;
+    return [nv(x.err) != null && `500번대 ${num(x.err)}`, nv(x.cut) != null && `끊긴 요청 ${num(x.cut)}`, t && `가장 느린 기능 ${t.f}${nv(t.max) ? ' ' + sec(t.max) : ''}`,
+        nv(x.lagMax) >= SRV_LOOK.lagWarn && `서버 밀림 ${sec(x.lagMax)}`, nv(x.cpuBusy) != null && `CPU 바쁨 ${Math.round(x.cpuBusy)}%`, nv(x.cpuSteal) > 0 && `빼앗긴 시간 ${Math.round(x.cpuSteal)}%`].filter(Boolean).join(' · ');
+}
+
+/**
+ * 브리핑 하루 카드에 붙는 줄(시안 watchlist_BriefTodo · BriefSend · BriefGap) — 이상이 있을 때만 붙는다. 별일 없으면 줄이 없다.
+ *  오늘 카드: 살펴볼 것(/api/state looks) · 처리할 것(todo) · 특보 알림 출석부(/api/report roll — 받은 지 10분 안의 값만, 그보다 낡았으면 「나갔는지 모름」)
+ *  모든 날: 서버가 갑자기 꺼졌다 켜짐(boot — 마지막 한 번만 안다) · 감시가 쉰 때(marks 의 rest — 지난 24시간 것만 남는다)
+ * 예: briefRows(오늘) → [⚠살펴볼 것 2가지 · 등급을 바꿀 수 없음 외 1] [◷처리할 것 3건 · 문의 답장 2 · 정하실 것 1]
+ * @param {object} d rep.days 의 하루 @returns {HTMLElement[]} [연계] ← renderBrief / → todoOf · go
+ */
+function briefRows(d) {
+    const s = state, now = s ? s.now : Date.now(), rows = [];
+    const row = (lv, bold, rest, sub, to) => {
+        const b = el('button', 'brow ' + lv, null, [el('span', 'ic', lv === 'unk' ? '?' : lv === 'todo' ? '◷' : '⚠'), el('span', '', null, [el('b', '', bold), rest ? ' · ' + rest : '', ...(sub ? [el('br'), el('span', 'd', sub)] : [])])]);
+        b.type = 'button'; if (to) b.onclick = () => go(to); return b;
+    };
+    if (d.today && s) {
+        const looks = Array.isArray(s.looks) ? s.looks.filter((x) => x && x.text) : [];
+        if (looks.length) rows.push(row(looks.some((x) => x.level === 'red') ? 'bad' : 'warn', `살펴볼 것 ${looks.length}가지`, looks[0].text + (looks.length > 1 ? ` 외 ${looks.length - 1}` : ''), '', 'home'));
+        const t = todoOf(s), all = t.sum(HOME_TODO.map((x) => x[0]));
+        if (all.n) rows.push(row('todo', `처리할 것 ${badge(all)}건`, HOME_TODO.filter(([k]) => t.v(k) !== 0).map(([k, name]) => `${name} ${say(t.v(k))}`).join(' · '), t.age, 'manage'));
+        const r = rep.roll && typeof rep.roll === 'object' ? rep.roll : null;
+        if (r && r.known) {
+            if (r.pending && r.pending.n) rows.push(row('bad', `못 나간 특보 알림 ${r.pending.n}건`, r.pending.oldest ? `${clock(r.pending.oldest, now)}부터` : '', '서버가 다시 보내는 중'));
+            if (r.dropped && r.dropped.n) rows.push(row('bad', `끝내 못 나간 특보 알림 ${r.dropped.n}건`, r.dropped.last ? clock(r.dropped.last, now) : '', '24시간 넘게 기다리다 버린 알림'));
+            if (r.maint && r.maint.on) rows.push(row('bad', '점검 모드로 특보 알림이 막힘', r.maint.since ? `${clock(r.maint.since, now)}부터` : '', r.maint.blockedN ? `막힌 특보 ${r.maint.blockedN}건` : ''));
+            for (const x of r.interrupted || []) rows.push(row('bad', '다시 시작으로 끊긴 특보 알림', `${clock(x.at, now)} ${x.label || ''}`.trim(), '다 나갔는지 모릅니다'));
+        } else if (r && r.at) rows.push(row('unk', '특보 알림이 나갔는지 모름', `서버 값 ${clock(r.at, now)} 뒤로 못 받음`, ''));
+    }
+    const b = rep.boot;
+    if (b && b.last === 'sudden' && nv(b.at) && kday(b.at) === d.day) rows.push(row('bad', '서버가 갑자기 꺼졌다 켜짐', clock(b.at, now), ''));
+    for (const e of (rep.marks && rep.marks.ev) || []) if (e.k === 'rest' && kday(e.at) === d.day) rows.push(row('warn', '감시가 쉬었음', `${clock(e.at, now)}~${clock(e.to, now)} · ${ago((e.to - e.at) / 60000)}`, ''));
+    return rows;
+}
+/** 한 주 브리핑의 옛 버전 앱 한 줄(4-11, 시안 watchlist_BriefWeek). 자료가 없으면 0 이 아니라 「자료 없음」. @returns {HTMLElement} [연계] ← renderBrief / 자료 → /api/report apps { latest, total, old, unknown, at } */
+function appsRow() {
+    const a = rep.apps && typeof rep.apps === 'object' ? rep.apps : null, ok = a && nv(a.total) && nv(a.old) != null;
+    return el('div', 'brow', null, [el('span', '', null, [el('b', '', '옛 버전 앱을 쓰는 휴대폰'), ...(ok ? [el('br'), el('span', 'd', `최근 7일에 앱을 연 ${num(a.total)}대 가운데 · 최신 ${a.latest || '모름'}` + (nv(a.unknown) ? ` · 버전 모름 ${num(a.unknown)}대` : ''))] : [])]),
+        el('b', '', ok ? `${num(a.old)}대 · ${Math.round(a.old / a.total * 100)}%` : '자료 없음')]);
+}
+
+/**
+ * 기록 줄의 종류 — 글에서 가른다(감시자는 줄을 글로만 남긴다. 위에서부터 처음 맞는 것). [칩, 종류 표시, 기본 색]
+ * 칩: bad 이상 · warn 경고 · grade 등급 · set 설정(시안 watchlist_LogKindsA · LogKindsB). 어느 것에도 안 맞으면 「전체」에만 보인다.
+ * 색: bad 빨강 ⚠ · warn 노랑 ⚠ · '' 표시 없음. 「다시 들어옴 · 풀림 · 돌아옴」 같은 회복 줄은 초록 ✓.
+ */
+const LOG_KINDS = [
+    [/알림 설정 바꿈|시험 알림|휴대폰을 모두 지움|휴대폰 등록 .*지움|이 휴대폰을 등록/, 'set', '설정', ''],
+    [/받은 휴대폰이 없음|받은 휴대폰 없음|보내기 실패/, 'bad', '알림', 'bad'],
+    [/갑자기 꺼/, 'bad', '갑자기 꺼짐', 'bad'],
+    [/새 버전이 올라가지 못/, 'bad', '배포', 'bad'],
+    [/요금이 .*넘음/, 'grade', '요금', 'warn'],
+    [/특보/, 'bad', '특보', 'bad'],
+    [/감시가 .*쉬/, 'bad', '감시 쉼', 'warn'],
+    [/서버 자료/, 'bad', '서버 자료', 'warn'],
+    [/관리자 알림/, 'bad', '서버 알림', 'warn'],
+    [/자료 .*끊|끊긴 자료/, 'bad', '자료', 'warn'],
+    [/저장 공간/, 'bad', '저장 공간', 'warn'],
+    [/화면 오류/, 'bad', '화면 오류', 'warn'],
+    [/Fly 연결 (성공|실패)/, 'set', 'Fly 연결 시험', ''],
+    [/Fly 열쇠|등급을 바꿀 수 없|지금 등급을 읽지 못함|^Fly[:：]/, 'bad', 'Fly', 'bad'],
+    [/확인하지 못한 것/, 'bad', '확인 못 함', 'warn'],
+    [/서버 응답 (느림|장애)|응답이 나쁨|정상으로 돌아옴|응답 정상|그냥 두기|인데도 느림|원인을 물음/, 'warn', '경고', 'warn'],
+    [/새 버전 배포/, 'grade', '배포', ''],
+    [/다시 시작/, 'grade', '다시 시작', ''],
+    [/되돌림|내리기|내림/, 'grade', '내림', ''],
+    [/올림|올리기|올려 둘|전용 CPU|올리지 못/, 'grade', '올림', ''],
+    [/알림|휴대폰|등록|설정|브리핑/, 'set', '설정', ''],
+];
+/**
+ * 기록 한 줄을 화면에 그릴 꼴로 — 때 · 제목(「 — 」 앞) · 아랫글(뒤) · 칩 · 종류 · 색.
+ * 예: logKind('12/15 13:05 서버 응답 느림 — 경고 보냄 (5분째)', now) → { day:'12/15', hm:'13:05', title:'서버 응답 느림', sub:'경고 보냄 (5분째)', chip:'warn', tag:'경고', lv:'warn', at }
+ * @param {string} line rep.log 의 한 줄('MM/DD HH:MM 글') @param {number} now @returns {object} [연계] ← renderLog
+ */
+function logKind(line, now) {
+    const m = /^(\d+)\/(\d+) (\d+):(\d+) ?/.exec(line), text = m ? line.slice(m[0].length) : line, y = new Date(now + 9 * HOUR).getUTCFullYear();
+    let at = m ? Date.UTC(y, m[1] - 1, m[2], m[3], m[4]) - 9 * HOUR : 0; if (at > now + 24 * HOUR) at = Date.UTC(y - 1, m[1] - 1, m[2], m[3], m[4]) - 9 * HOUR;   // 해를 넘긴 기록
+    const k = LOG_KINDS.find((x) => x[0].test(text)) || [null, '', '', ''], warned = text.startsWith('⚠'), body = warned ? text.slice(1) : text, cut = body.indexOf(' — ');
+    let lv = k[3];
+    if (/장애|응답이 나쁨|실패|올리지 못/.test(text) && k[1] !== 'set') lv = 'bad';
+    else if (/다시 들어옴|다시 받음|다시 넘김|풀림|돌아옴|내려옴|다시 켜져|응답 정상/.test(text) && k[2] !== '감시 쉼') lv = 'ok';
+    else if (warned && !lv) lv = 'warn';
+    const tag = k[2] === '알림' && /서버 알림|관리자 알림/.test(text) ? '서버 알림' : k[2];
+    return { at, day: m ? `${m[1]}/${m[2]}` : '', hm: m ? `${m[3].padStart(2, '0')}:${m[4]}` : '', text, title: cut < 0 ? body : body.slice(0, cut), sub: cut < 0 ? '' : body.slice(cut + 3), chip: k[1], tag, lv, n: 1, times: [] };
+}
+
+/** 분석 탭: 하루 시간표 · 있었던 일 · 한 주 · (하루의 숫자 칸을 누르면) 요청 · 화면 오류 · 서버 속 사정 자세히. [연계] ← renderReport · 고르기 단추 / → srvDay · srvTiles · srvRows · srvLine · srvDetail · pushCard / 자료 → report.mjs dayReport · weekReport · srvHours · screen */
 function renderAnalysis() {
     document.querySelectorAll('#a-seg button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === ui.ana)));
     const d = rep.days.find((x) => x.day === ui.day) || rep.days[0], out = [];   // 고른 날이 목록에서 밀려났으면(8일 지남) 오늘
@@ -1488,8 +2022,16 @@ function renderAnalysis() {
     $('a-days').replaceChildren(...rep.days.map((x) => { const b = el('button', '', x.today ? '오늘' : x.label); b.setAttribute('aria-pressed', String(x === d)); b.onclick = () => { ui.day = x.day; renderAnalysis(); }; return b; }));
     if (ui.ana === 'day') {
         const pick = el('p', 'sub', '막대를 누르면 그 시간의 값이 보입니다.');
-        out.push(card(null, [el('p', 'big', d.headline), el('p', 'sub', d.n ? `평균 ${sec(d.avg)} · 가장 느렸던 응답 ${sec(d.max || null)}${d.maxHour >= 0 ? `(${d.maxHour}시대)` : ''} · ${d.n}번 잼` : '이 날은 잰 값이 없습니다.')]));
-        out.push(card('응답 시간', [bars(d.hours, (h, i) => i + '시대', pick, 'day' + d.day), el('div', 'axis', null, ['0시', '6시', '12시', '18시', '24시'].map((t) => el('span', '', t))), legend([['var(--ok)', '정상'], ['var(--warn)', '느림 있음'], ['var(--bad)', '장애 있음'], ['var(--line)', '잰 기록 없음']]), pick]));
+        // 서버가 알려 준 세 가지(요청 문제 · 화면 오류 · 서버 속 사정) — 이상이 있는 날(또는 맨 아래 한 줄을 눌러 펼쳤을 때)만 맨 위 숫자 세 칸과 같은 시간 줄이 붙는다(시안 analysis_DayNormal · DayBad)
+        const sd = srvDay(d), open = sd.bad || ui.srvOpen;
+        out.push(...srvGap(sd));
+        out.push(card(null, [el('p', 'big', d.headline), el('p', 'sub', d.n ? `평균 ${sec(d.avg)} · 가장 느렸던 응답 ${sec(d.max || null)}${d.maxHour >= 0 ? `(${d.maxHour}시대)` : ''} · ${d.n}번 잼` : '이 날은 잰 값이 없습니다.'), ...(open ? [srvTiles(sd)] : [])]));
+        out.push(card('응답 시간', [bars(d.hours, (h, i) => i + '시대', pick, 'day' + d.day), ...(open ? srvRows(sd, d, pick, ['req', ...(sd.scr.lv === 'warn' ? ['scr'] : []), 'lag']) : []),
+            el('div', 'axis', null, ['0시', '6시', '12시', '18시', '24시'].map((t) => el('span', '', t))), legend([['var(--ok)', '정상'], ['var(--warn)', '느림 있음'], ['var(--bad)', '장애 있음'], ['var(--line)', '잰 기록 없음']]), pick]));
+        if (open && sd.fns.length) {
+            const all = el('button', 'link', '전체 보기'); all.onclick = () => { ui.ana = 'req'; renderAnalysis(); };
+            out.push(el('div', 'card', null, [el('div', 'between', null, [el('h2', '', '느렸던 기능 3가지'), all]), rank(sd.fns.slice(0, 3).map((x) => [x.f, x.n, '']), ''), el('p', 'sub', '3초 넘게 걸린 요청이 많았던 차례')]));
+        }
         const tr = d.traffic, axis = () => el('div', 'axis', null, ['0시', '6시', '12시', '18시', '24시'].map((x) => el('span', '', x)));
         if (tr && tr.have) {
             const vp = el('p', 'sub', tr.peak ? `가장 붐빈 시간 ${tr.peak.hour}시대(${num(tr.peak.visits)}번) · 하루 ${num(tr.totalVisits)}번` : tr.visits.some((v) => v != null) ? '받아 온 시간 동안 접속이 없었습니다(0번).' : '이 날 접속 수는 받아 온 값이 없습니다.'), rp = el('p', 'sub', tr.coverMin ? `받아 온 동안 ${num(tr.totalReqs)}건 · 3초 넘게 걸린 요청 ${num(tr.totalSlow)}건` : '이 날 요청 수는 받아 온 값이 없습니다.');
@@ -1497,13 +2039,16 @@ function renderAnalysis() {
             out.push(card('요청 수 (서버가 받은 모든 요청)', [countBars(tr.reqs, (i, v) => `${i}시대: 요청 ${num(v)}건 · 3초 넘게 걸린 요청 ${num(tr.slowReqs[i] || 0)}건` + (tr.cover[i] < 50 ? ` (그 시간 가운데 받아 온 ${tr.cover[i]}분치)` : ''), rp, 'reqs' + d.day), axis(), rp,
                 el('p', 'sub', '화면 파일·그림·자료 요청을 모두 센 값이고, 감시자가 보낸 확인 요청은 뺐습니다. 감시자가 10분마다 받아 와 그 사이의 시간대에 나눠 담습니다. 3시간 넘게 못 받은 동안과 서버가 다시 뜨기 직전의 요청은 알 수 없어 비어 있습니다.')]));
             // 알림이 많은 날(하루 30건쯤)에는 목록이 길어 아래 「눈에 띈 구간」이 한참 밀린다 — 접어 두고 누르면 펼친다(사용자 화면 2026-12-15)
-            if (tr.pushes.length) out.push(card('보낸 알림', [el('details', '', null, [el('summary', '', `${tr.pushes.length}건 — 누르면 펼쳐집니다`), list(tr.pushes.map((x) => x.hm + ' ' + x.text), '')])]));
+            if (tr.pushes.length) out.push(pushCard(tr));
         } else {
             out.push(card('접속 · 요청 수', [el('p', 'later', '이 날은 서버에서 받아 온 접속·요청 자료가 없습니다. ' + (state && state.srv ? state.srv.text : ''))]));
         }
         // 접속·요청·알림 문장(d.traffic.facts — 위 카드들에 이미 있다)은 빼고, 응답 쪽 문장만 보인다
         const mine = d.facts.slice(d.n ? 1 : 0).filter((t) => !(tr && tr.facts.includes(t)));
         out.push(card('눈에 띈 구간', [list(mine, d.n ? '느리거나 멈춘 구간이 없었습니다.' : '잰 기록이 없어 알 수 없습니다.'), el('p', 'sub', '1분에 한 번 재므로 1번을 1분으로 셉니다.')]));
+        if (!sd.bad) out.push(srvLine(sd, d));
+    } else if (SRV_VIEW[ui.ana]) {
+        out.push(...srvDetail(d, ui.ana));
     } else if (ui.ana === 'lines') {
         out.push(card(d.label + ' 있었던 일', [list(d.lines, d.n ? '이 날은 기록된 일이 없습니다.' : '잰 기록이 없어 알 수 없습니다.')]));
     } else {
@@ -1560,12 +2105,15 @@ function renderBrief() {
             el('div', 'tiles', null, [['느림 · 장애', d.n ? `${d.slow}분 · ${d.down}분` : '-'], ['가장 느림', d.n ? sec(d.max || null) : '-'], ['다시 시작', d.n ? d.boots.length + '번' : '-']].map(([k, v]) => el('div', 'tile', null, [el('p', 'k', k), el('p', 'v', v)]))),
             // 서버에서 받아 온 값이 없는 날은 0 이 아니라 「-」
             el('div', 'tiles', null, [['접속', d.traffic && d.traffic.peak ? num(d.traffic.totalVisits) + '번' : '-'], ['가장 붐빈 때', d.traffic && d.traffic.peak ? d.traffic.peak.hour + '시대' : '-'], ['보낸 알림', d.traffic && d.traffic.have && d.traffic.pushKnown ? d.traffic.pushes.length + '번' : '-']].map(([k, v]) => el('div', 'tile', null, [el('p', 'k', k), el('p', 'v', v)]))),
+            ...briefRows(d),   // 이상이 있을 때만 붙는 줄(살펴볼 것 · 처리할 것 · 못 나간 특보 알림 · 갑자기 꺼짐 · 감시 쉼)
             list(d.facts, '잰 기록이 없습니다.'),
         ])));
         // 감시자가 이 휴대폰으로 보낸 알림 — 잘 나간 것도 남겨, 알림이 안 보일 때 「안 보낸 것」인지 「보냈는데 휴대폰이 안 띄운 것」인지 가른다
         const sent = rep.sent || [];
         out.push(card('감시자가 최근 보낸 알림', [sent.length
-            ? el('div', 'list', null, sent.map((n) => el('div', '', null, [el('span', 't', n.at), el('b', '', n.title + (n.srv ? ' · 서버 알림' : '') + (n.only ? ' · 목록에만(울리지 않음)' : n.miss ? ' · ⚠받은 휴대폰 없음' : n.quiet ? ' · 소리 없이' : '')), el('br'), n.body])))
+            // 줄마다 표시 하나(시안 watchlist_BriefSent) — 울림 / 조용히 / 목록에만 / 받은 휴대폰 없음. 본문(n.body)은 감시자가 보낸 글 그대로다(정리 알림에 붙는 줄도 여기 그대로 보인다)
+            ? el('div', 'list sent', null, sent.map((n) => { const [mk, c] = n.only ? ['목록에만', ''] : n.miss ? ['받은 휴대폰 없음', 'miss'] : n.quiet ? ['조용히', ''] : ['울림', 'ring'];
+                return el('div', '', null, [el('span', 'mk ' + c, mk), el('span', 't', n.at), el('b', '', n.title + (n.srv ? ' · 서버 알림' : '')), el('br'), n.body]); }))
             : el('p', '', '아직 보낸 알림이 없습니다.'), el('p', 'sub', '감시자 알림과 서버가 넘긴 알림(문의 · 클로드 작업 등)을 새것부터 20건씩 남깁니다. 「목록에만」은 설정에서 울리지 않게 고른 것이라 휴대폰에 뜨지 않습니다. 그 밖의 것이 여기에 있는데 휴대폰에 안 떴다면 휴대폰의 알림 설정(방해 금지 · 배터리 절약)을 봐 주세요.')]));
         out.push(el('p', 'later', '접속·요청·보낸 알림은 감시자가 10분마다 서버에서 받아 온 값입니다.'));
     } else if (ui.brief === 'incident') {
@@ -1573,17 +2121,43 @@ function renderBrief() {
         rep.incidents.forEach((i) => out.push(card(i.title, [el('p', '', i.summary), list(i.lines, '그 사이의 기록 줄은 오래되어 지워졌습니다.')])));
     } else {
         const w = rep.week;
-        out.push(card(w.title, [el('p', 'big', w.headline), list(w.facts, ''), weekTable(w.rows)]));
+        const b = rep.boot, now = state ? state.now : Date.now(), sudden = b && b.last === 'sudden' && nv(b.at) && b.at > now - 7 * 24 * HOUR;   // 서버는 마지막 한 번의 꺼짐만 알려 준다 — 그것이 이 7일 안이면 한 줄
+        out.push(card(w.title, [el('p', 'big', w.headline), list(w.facts, ''), weekTable(w.rows), appsRow(),
+            ...(sudden ? [el('div', 'brow bad', null, [el('span', 'ic', '⚠'), el('span', '', null, [el('b', '', '서버가 갑자기 꺼졌다 켜짐'), ' · ' + clock(b.at, now)])])] : [])]));
     }
     $('r-body').replaceChildren(...out);
 }
 
-/** 기록 탭: 고른 종류의 기록 줄을 날짜별로 묶어 보여 준다(최근 것이 위). [연계] ← renderReport · 고르기 단추 */
+/**
+ * 기록 탭: 고른 종류(전체 · 이상 · 경고 · 등급 · 설정)의 기록 줄을 날짜별로 묶어 보여 준다(최근 것이 위 · 시안 watchlist_LogDay · LogPick · LogKindsA · LogKindsB).
+ * 줄마다 ⚠(빨강·노랑) 또는 ✓(회복) 표시와 종류(배포 · 다시 시작 · 갑자기 꺼짐 · 경고 · 올림 · 내림 · 서버 알림 …)를 단다. 같은 날 같은 글의 줄은 하나로 묶고 「N번 · 때들」을 적는다.
+ * 서버가 알려 준 마지막 켜짐(/api/report boot)도 줄로 — 감시자의 「서버가 다시 시작됨」 줄이 그 근처(켜진 때부터 15분 안)에 있으면 그 줄에 「갑자기 꺼졌다 켜짐 / 정상으로 꺼졌다 켜짐」을 붙이고, 없으면 따로 한 줄.
+ * [연계] ← renderReport · 고르기 단추 / → logKind · LOG_KINDS / 자료 → rep.log(logic.mjs note) · rep.boot
+ */
 function renderLog() {
     document.querySelectorAll('#l-chips button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === ui.log)));
-    const rows = rep.log.filter((t) => LOG_FILTER[ui.log].test(t.slice(12))), groups = [];
-    for (const t of rows) { const day = t.slice(0, 5); let g = groups[groups.length - 1]; if (!g || g.day !== day) groups.push(g = { day, rows: [] }); g.rows.push(t); }
-    $('l-body').replaceChildren(...(groups.length ? groups.map((g) => card(g.day.replace('/', '월 ') + '일', [el('div', 'list', null, g.rows.map((t) => el('div', '', null, [el('span', 't', t.slice(6, 11)), t.slice(12)])))])) : [card(null, [el('p', '', rep.log.length ? '이 종류의 기록은 없습니다.' : '아직 기록이 없습니다.')])]));
+    const now = state ? state.now : Date.now(), all = rep.log.map((t) => logKind(t, now)), b = rep.boot;
+    if (b && nv(b.at) && (b.last === 'sudden' || b.last === 'clean')) {
+        const sudden = b.last === 'sudden', hit = all.find((r) => /서버가 다시 시작됨/.test(r.text) && r.at >= b.at - 60000 && r.at <= b.at + 15 * 60000);
+        const how = sudden ? `${clock(b.at, now)}에 다시 켜진 것을 확인(서버가 알려 줌)` : `정상으로 꺼졌다 켜짐${nv(b.lastStop) ? ` · ${clock(b.lastStop, now)}에 꺼짐` : ''}${b.signal ? ` (${b.signal})` : ''}`;
+        if (hit && sudden) Object.assign(hit, { title: '서버가 다시 시작됨 — 갑자기 꺼졌다 켜짐', sub: [hit.sub, how].filter(Boolean).join(' · '), chip: 'bad', tag: '갑자기 꺼짐', lv: 'bad' });
+        else if (hit) hit.sub = [hit.sub, how].filter(Boolean).join(' · ');
+        else {
+            const d = new Date(b.at + 9 * HOUR), p = (x) => String(x).padStart(2, '0');
+            all.push({ at: b.at, day: `${d.getUTCMonth() + 1}/${d.getUTCDate()}`, hm: `${p(d.getUTCHours())}:${p(d.getUTCMinutes())}`, text: '', title: `서버가 다시 시작됨 — ${sudden ? '갑자기 꺼졌다 켜짐' : '정상으로 꺼졌다 켜짐'}`,
+                sub: sudden ? how : how.replace(/^정상으로 꺼졌다 켜짐( · )?/, ''), chip: sudden ? 'bad' : 'grade', tag: sudden ? '갑자기 꺼짐' : '다시 시작', lv: sudden ? 'bad' : '', n: 1, times: [] });
+        }
+    }
+    all.sort((x, y) => y.at - x.at);
+    const groups = [];
+    for (const r of all.filter((x) => ui.log === 'all' || x.chip === ui.log)) {
+        let g = groups[groups.length - 1]; if (!g || g.day !== r.day) groups.push(g = { day: r.day, rows: [] });
+        const same = r.text && g.rows.find((x) => x.text === r.text && x.title === r.title);   // 같은 날 같은 글은 한 줄로(시안 LogDay 「같은 줄 묶기」)
+        if (same) { same.n++; same.times.push(r.hm); } else g.rows.push({ ...r, times: [r.hm] });
+    }
+    const row = (r) => el('div', 'lrow ' + r.lv, null, [el('span', 't', r.hm), el('b', '', null, [...(r.lv ? [el('span', 'ic', r.lv === 'ok' ? '✓' : '⚠')] : []), r.title]), r.tag ? el('span', 'k', r.tag) : el('span'),
+        ...(r.sub || r.n > 1 ? [el('span', 'd', [r.sub, r.n > 1 ? `${r.n}번 · ${r.times.slice().reverse().join(' · ')}` : ''].filter(Boolean).join(' · '))] : [])]);
+    $('l-body').replaceChildren(...(groups.length ? groups.map((g) => card(g.day.replace('/', '월 ') + '일', [el('div', '', null, g.rows.map(row))])) : [card(null, [el('p', '', all.length ? '이 종류의 기록은 없습니다.' : '아직 기록이 없습니다.')])]));
 }
 
 /**
@@ -1729,7 +2303,7 @@ $('ping').onclick = () => act('ping');
 $('notify').onclick = enableNotify;
 $('forget').onclick = () => act('forget', '알림 받는 휴대폰을 모두 지웁니다(휴대폰을 잃어버렸을 때 씁니다). 지운 뒤에는 [알림 켜기]를 다시 눌러야 경고가 옵니다. 지울까요?');
 // [뒤로] — 앞 화면 기록을 믿지 않고 홈으로 바꾼다(알림을 눌러 설정으로 바로 들어온 경우 history.back 은 앱 밖으로 나간다)
-$('back').onclick = () => { location.replace('#home'); };
+$('back').onclick = () => { location.replace(location.hash === '#send' ? '#watch' : '#home'); };   // 특보 알림 발송은 감시 항목 안쪽 화면이라 그리로
 $('gear').onclick = () => go('settings');
 document.querySelectorAll('[data-go]').forEach((b) => { b.onclick = () => go(b.dataset.go); });
 document.querySelectorAll('#a-seg button').forEach((b) => { b.onclick = () => { ui.ana = b.dataset.v; renderAnalysis(); }; });

@@ -4,6 +4,8 @@
  * 역할  : 우리 앱 서버가 알려 준 숫자(시간대별 접속 수 · 요청 수 · 3초 넘은 요청 수 · 보낸 알림)를
  *         시간대별로 쌓고, 「몇 시에 붐볐나」를 사람이 읽는 문장과 그림용 숫자로 바꾼다.
  *         서버가 관리자 알림을 관리자 앱으로 넘기는 일의 상태(relay — 마지막 성공·실패와 까닭)도 받아 두었다가 화면용 한 줄로 바꾼다.
+ *         3단계(2026-12-16): 서버가 더 싣는 칸(요청 실패·끊김 · 특보 자료 · 특보 알림 발송 출석부 · 옛 버전 앱 · 저장 공간 · 끊긴 자료 · 켜진 기록)을
+ *         저장할 꼴로 바꿔 'srv' 에 두고, 시간마다의 값(서버 속 사정 · 화면 오류)은 날짜별 칸 'sh:<날>' 꼴로 바꾼다(hourRows · mergeDay — 쓰는 일은 core.mjs keepHours).
  *         네트워크를 쓰지 않는 순수 함수다(받아 오는 일은 core.mjs pull 이 한다).
  *         ⚠이 자료는 분석·브리핑에만 쓴다. 경고할지·전용 CPU 로 올릴지는 logic.mjs 가 바깥에서 잰 응답 시간만으로 정한다 —
  *           서버가 멈추면 이 자료도 같이 끊기므로 판단을 여기에 기대면 안 된다. 그래서 저장 칸도 따로 쓴다('srv').
@@ -12,7 +14,8 @@
  *  - 사용하는 파일 : src/logic.mjs(kst)
  *  - 서버 API      : 없음(자료의 출처는 우리 앱 서버 GET /api/watchdog/summary — local_server/services/watchdog_link.js summary)
  *  - 마크업        : watchdog/public/index.html 분석·브리핑·감시 항목 화면이 여기서 만든 값을 그린다
- *  - 나를 쓰는 곳  : src/core.mjs(pull · handle) · src/report.mjs(dayReport · weekReport · rangeLine) · local_server/scripts/test_watchdog_logic.js
+ *  - 나를 쓰는 곳  : src/core.mjs(pull · keepHours · handle) · src/report.mjs(dayReport · weekReport · rangeLine · 3단계 checks · LOOKS · 브리핑 줄) · local_server/scripts/test_watchdog_logic.js
+ * [설계 문서] watchdog/DESIGN.md 「3단계 — 서버 값 받기」(받는 칸 · 저장 위치 · 크기 잰 값) · 서버 쪽 칸의 뜻은 local_server/services/watchdog_link.design.md
  * [로드 순서] ES 모듈(import). 앱(index2.html)과 무관.
  * ============================================================================
  */
@@ -35,7 +38,8 @@ const KEEP_PUSHES = 300;         // 그 안에서도 300건까지만 — 없으�
 export const STALE_MIN = 25;            // 이만큼 넘게 새로 받지 못했으면 화면에 「받지 못함」으로 보인다(10분 주기를 두 번 넘게 놓친 것) — 없으면 받아 오기가 조용히 멈춰도 「받는 중」으로 보인다
 
 /** 처음 저장 칸. at = 마지막으로 받은 때 · tried = 마지막으로 받아 보려 한 때 · err = 못 받은 까닭(받았으면 '') [연계] ← core.mjs pull · 검사 */
-export function emptySrv() { return { at: 0, tried: 0, err: '', since: '', req: 0, slow: 0, hours: {}, pushes: [], pushErr: false, pushFrom: 0, relay: null, sending: null, todo: null }; }
+export function emptySrv() { return { at: 0, tried: 0, err: '', since: '', req: 0, slow: 0, hours: {}, pushes: [], pushErr: false, pushFrom: 0, relay: null, sending: null, todo: null,
+    fails: null, warn: null, roll: null, apps: null, disk: null, gaps: null, boot: null, boots: [] }; }   // fails 부터는 3단계(서버 값 받기) — absorb 의 「3단계」 토막
 
 /** 지금 받아 올 차례인가(10분 칸이 바뀐 뒤 첫 확인). 예: due({tried:<13:10:05>}, <13:20:02>) → true · <13:19:58> → false @param {object} srv @param {number} now @returns {boolean} [연계] ← core.mjs pull */
 export function due(srv, now) { return Math.floor(now / (PULL_MIN * MIN)) !== Math.floor((srv.tried || 0) / (PULL_MIN * MIN)); }
@@ -104,6 +108,17 @@ export function absorb(srv, data, now) {
     srv.sending = data.roll && typeof data.roll === 'object' && Object.hasOwn(data.roll, 'sending') ? rollSending(data.roll.sending, now) : sendingOf(data.sending, now);
     // 처리할 것 건수(고른 기능 마-1 — 홈 「처리할 것」 줄 · 관리 탭 숫자 · 아래 탭 숫자). 서버 꼴 todo { chat:{n,oldest}, claude:{n,oldest}, bulletin:{n,oldest}, reports:{n,oldest}, legal:숫자 } → 화면 꼴로
     srv.todo = todoFrom(data.todo, now);
+    // ── 3단계(2026-12-16) 서버가 더 싣는 칸 — local_server/services/watchdog_link.design.md 「요약에 더한 칸」. 보여 주기·브리핑·「살펴볼 것」에만 쓴다(판단에 쓰지 않는다).
+    //    칸이 아예 없는 옛 서버면 갖고 있던 값을 건드리지 않는다 — 받은 때(at)가 낡아 10분 뒤 「모름」이 된다(0 이나 정상으로 바뀌지 않는다).
+    //    칸이 null 이면 서버가 그 칸을 못 만든 것 = 지금 모름(null). 시간마다의 값(hours · screenErrors)은 여기 두지 않는다 — 크기 때문에 날마다 따로 둔다(hourRows · core.mjs keepHours)
+    const has = (k) => Object.hasOwn(data, k);
+    if (has('err') || has('cut')) srv.fails = { err: nonNeg(data.err), cut: nonNeg(data.cut), at: now };   // 서버가 뜬 뒤로 센 500번대 · 끊긴 요청 수
+    if (has('warn')) srv.warn = warnFrom(data.warn, now);
+    if (has('roll')) srv.roll = rollFrom(data.roll, srv.roll, now);
+    if (has('apps')) srv.apps = appsFrom(data.apps, now);
+    if (has('disk')) srv.disk = data.disk && typeof data.disk === 'object' && nonNeg(data.disk.pct) != null ? { pct: Math.min(100, nonNeg(data.disk.pct)), at: now } : null;
+    if (has('gaps')) srv.gaps = { list: gapsFrom(data.gaps), at: now };
+    if (has('boot')) { srv.boot = bootFrom(data.boot, now); srv.boots = bootsAdd(srv.boots, srv.boot, now); }
     return Object.assign(srv, { at: now, tried: now, err: '' });
 }
 
@@ -120,13 +135,126 @@ function rollSending(list, now) {
 }
 /**
  * 서버의 처리할 것 건수를 화면 꼴로 바꾼다. 못 센 칸은 null(0 이 아니다) — 화면이 회색 「?」로 보인다.
- * 예: todoFrom({ chat:{n:2}, claude:{n:1}, bulletin:null, reports:{n:0}, legal:3 }, T) → { inquiry:2, decide:1, bulletin:null, report:0, legal:3, at:T } · todoFrom(undefined, T) → null
+ * 예: todoFrom({ chat:{n:2}, claude:{n:1}, bulletin:null, reports:{n:0}, legal:3 }, T) → { inquiry:2, decide:1, bulletin:null, report:0, legal:3, oldest:null, at:T } · todoFrom(undefined, T) → null
  * @param {*} t @param {number} now @returns {object|null} [연계] ← absorb → core.mjs /api/state(todo) → public/index.html todoOf
  */
 function todoFrom(t, now) {
     if (!t || typeof t !== 'object') return null;
     const n = (x) => (x && typeof x === 'object' ? nonNeg(x.n) : null) ?? null;
-    return { inquiry: n(t.chat), decide: n(t.claude), bulletin: n(t.bulletin), report: n(t.reports), legal: nonNeg(t.legal) ?? null, at: now };
+    // oldest = 네 가지(문의 답장 · 정하실 것 · 통보문 확인 · 댓글 신고) 가운데 가장 오래 기다린 것(ms — 브리핑 「가장 오래된 것 12/14부터」). 모르면 null
+    const olds = [t.chat, t.claude, t.bulletin, t.reports].map((x) => (x && typeof x === 'object' && n(x) ? nonNeg(x.oldest) : null)).filter((x) => x);
+    return { inquiry: n(t.chat), decide: n(t.claude), bulletin: n(t.bulletin), report: n(t.reports), legal: nonNeg(t.legal) ?? null, oldest: olds.length ? Math.min(...olds) : null, at: now };
+}
+
+// ── 3단계(2026-12-16) 서버 값 받기 — 받은 칸을 저장할 꼴로. 꼴이 다른 값은 「모름」(null)으로 둔다(0·빈 글로 바꾸지 않는다) ──
+export const KNOWN_MIN = 12;     // 서버 값은 받은 지 이만큼 넘으면 「모름」(디자인 보고서 「제가 정한 것」 「서버 값이 낡았을 때」 — 시안 값 10분에 2분을 더함: 10분마다 받아 오는 때가 1분 판정에 맞춰 조금씩 늦어, 10분이면 받아 올 때마다 몇 초씩 「모름」이 깜박였다. sendingView 와 같은 값)
+const KEEP_CUTS = 20;            // 다시 시작으로 끊긴 특보 알림은 20건 · 8일까지(빨간 줄은 그 가운데 24시간 것만 — report.mjs) — 없으면 서버가 끊김을 쏟아 낼 때 저장 칸이 자란다
+const KEEP_BOOTS = 30;           // 서버가 켜진 기록(갑자기 꺼졌나)도 30건 · 8일까지 — 한 주 브리핑의 「갑자기 꺼짐 N번」
+/** 글자 칸을 n 자까지. 글자가 아니면 ''. 예: str('풍랑경보', 2) → '풍랑' [연계] ← 아래 꼴 바꾸기들 */
+const str = (v, n) => (typeof v === 'string' ? v.slice(0, n) : '');
+const obj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
+/**
+ * 특보 자료를 어디서 받고 있나와 출처마다 마지막으로 잘 받은 때. 예: warnFrom({ source:'bulletin', mmisOkAt:null, bulletinOkAt:T0 }, T) → { source:'bulletin', mmisOkAt:null, bulletinOkAt:T0, at:T }
+ * 출처를 모르면 source ''(모름). 시각이 null 이면 서버가 막 떠서 아직 성공 보고가 없다(0 아님). @param {*} w @param {number} now @returns {object|null} [연계] ← absorb → report.mjs checks·LOOKS
+ */
+function warnFrom(w, now) {
+    if (!obj(w)) return null;
+    return { source: w.source === 'bulletin' || w.source === 'mmis' ? w.source : '', mmisOkAt: nonNeg(w.mmisOkAt) || null, bulletinOkAt: nonNeg(w.bulletinOkAt) || null, at: now };
+}
+/**
+ * 특보 알림 발송 출석부(local_server/services/push_roll.js view). 다시 시작으로 끊긴 발송(interrupted)은 앞에 받은 것과 합쳐 8일 · 20건까지 들고 있는다 —
+ * 서버가 기록을 잃거나(볼륨) 24시간이 지나 내보내지 않게 돼도 감시자는 24시간 빨간 줄을 끝까지 보인다(사람이 끌 수 없다 — 디자인 보고서 「안전에서 나온 것」).
+ * 출석부 칸이 통째 null 이면 나머지는 모름(at 0)이고 끊긴 발송 목록만 이어 간다.
+ * 예: rollFrom({ sending:[], pending:{n:0,oldest:null}, dropped:{n:0,last:null}, maint:{on:false,since:null,blockedN:0,lastBlocked:null}, interrupted:[] }, null, T) → { at:T, sending:[], pending:{n:0,oldest:null}, … }
+ * @param {*} r 서버의 roll @param {object|null} prev 갖고 있던 것 @param {number} now @returns {object} [연계] ← absorb → report.mjs checks·LOOKS·report(roll)
+ */
+function rollFrom(r, prev, now) {
+    const got = (obj(r) && Array.isArray(r.interrupted) ? r.interrupted : []).filter((x) => obj(x) && nonNeg(x.at))
+        .map((x) => ({ at: nonNeg(x.at), label: str(x.label, 60), foundAt: nonNeg(x.foundAt) || now, stale: x.stale === true }));
+    const all = new Map([...got, ...((prev && prev.interrupted) || [])].map((x) => [`${x.at}|${x.label}`, x]));   // 같은 발송(시작한 때 · 이름)은 한 줄 — 먼저 받은 것을 둔다(24시간은 처음 찾은 때부터)
+    const interrupted = [...all.values()].filter((x) => now - x.foundAt < PUSH_DAYS * DAY).sort((a, b) => a.foundAt - b.foundAt || a.at - b.at).slice(-KEEP_CUTS);
+    if (!obj(r)) return { at: 0, sending: null, pending: null, dropped: null, maint: null, interrupted };
+    const n2 = (x, a, b) => (obj(x) && nonNeg(x[a]) != null ? { [a]: nonNeg(x[a]), [b]: nonNeg(x[b]) || null } : null);
+    const m = r.maint;
+    return {
+        at: now,
+        sending: Array.isArray(r.sending) ? r.sending.filter(obj).slice(0, 5).map((x) => ({ at: nonNeg(x.at) || 0, label: str(x.label, 60), stale: x.stale === true })) : null,
+        pending: n2(r.pending, 'n', 'oldest'), dropped: n2(r.dropped, 'n', 'last'),
+        // 점검 모드 설정 파일이 깨졌으면 서버가 on:null 을 준다 — 켜졌는지 모름(null)
+        maint: obj(m) && typeof m.on === 'boolean' ? { on: m.on, since: nonNeg(m.since) || null, blockedN: nonNeg(m.blockedN) ?? 0, lastBlocked: nonNeg(m.lastBlocked) || null } : null,
+        interrupted,
+    };
+}
+/** 옛 버전 앱 대수. 예: appsFrom({ latest:'2.4.1', total:812, old:40, unknown:15, at:T0 }, T) → { latest:'2.4.1', total:812, old:40, unknown:15, at:T }(at = 받은 때) · 칸이 모자라면 null @returns {object|null} [연계] ← absorb */
+function appsFrom(a, now) {
+    if (!obj(a) || !str(a.latest, 20) || [a.total, a.old, a.unknown].some((v) => nonNeg(v) == null)) return null;
+    return { latest: str(a.latest, 20), total: nonNeg(a.total), old: nonNeg(a.old), unknown: nonNeg(a.unknown), at: now };
+}
+/** 지금 끊겨 있는 자료. 예: gapsFrom([{ id:'swell', name:'너울', since:T0, reason:'시간초과' }]) → [{ id:'swell', name:'너울', since:T0, reason:'시간초과' }] · 목록이 아니면 null(모름) — 빈 목록은 「끊긴 것 없음」 [연계] ← absorb */
+function gapsFrom(g) {
+    if (!Array.isArray(g)) return null;
+    return g.filter(obj).slice(0, 30).map((x) => ({ id: str(x.id, 40), name: str(x.name, 40) || str(x.id, 40), since: nonNeg(x.since) || null, reason: str(x.reason, 80) || null }));
+}
+/** 서버가 지난번에 정상으로 꺼졌나. 예: bootFrom({ at:T0, last:'sudden', lastStop:null, signal:null, recent:[…] }, T) → { at:T0, last:'sudden', lastStop:null, signal:null } · 꼴이 아니면 null [연계] ← absorb */
+function bootFrom(b, now) {
+    if (!obj(b) || !nonNeg(b.at)) return null;
+    return { at: nonNeg(b.at), last: b.last === 'clean' || b.last === 'sudden' ? b.last : null, lastStop: nonNeg(b.lastStop) || null, signal: str(b.signal, 12) || null };
+}
+/** 켜진 기록에 이번 것을 더한다(같은 때는 한 번). 예: bootsAdd([], { at:T0, last:'sudden' }, T) → [{ at:T0, last:'sudden' }] @returns {Array<{at:number,last:string|null}>} [연계] ← absorb → report.mjs 브리핑 「갑자기 꺼짐」 */
+function bootsAdd(list, b, now) {
+    const out = (Array.isArray(list) ? list : []).filter((x) => now - x.at < PUSH_DAYS * DAY);
+    if (b && !out.some((x) => x.at === b.at)) out.push({ at: b.at, last: b.last });
+    return out.sort((a, c) => a.at - c.at).slice(-KEEP_BOOTS);
+}
+
+/**
+ * 서버가 준 시간마다의 값(hours — 요청 실패·끊김·느렸던 기능 · 서버 속 사정)과 화면 오류(screenErrors)를 날짜별로 나눠 저장할 꼴로 바꾼다.
+ * 서버는 26시간만 들고 있으므로 감시자가 받아 8일치 쌓는다(core.mjs keepHours — 저장 칸 'sh:<한국 날짜>' 하나에 하루 24칸. 'srv' 한 칸에 넣지 않는 까닭은 DESIGN.md 「3단계」의 크기 잰 값).
+ * 아직 오지 않은 시간 · 8일보다 오래된 시간 · 꼴이 아닌 칸은 버린다. 모르는 값은 null(0 이 아니다). cpuBusy·cpuSteal 은 서버가 못 읽으면 칸이 없다 — 그대로 칸 없음으로 둔다.
+ * 예: hourRows({ hours:{ '2026-12-15T13':{ req:9, slow:1, err:2, cut:0, top:[{f:'GET /a',n:1,max:4100}], lagP99:12, lagMax:40, rssMb:400, heapMb:180 } } }, <13:10>)
+ *     → { '2026-12-15': { h: { '2026-12-15T13': { err:2, cut:0, top:[{f:'GET /a',n:1,max:4100}], lagP99:12, lagMax:40, rssMb:400, heapMb:180 } }, s: {} } }
+ * @param {object} data 서버 요약 @param {number} now @returns {object} { 'YYYY-MM-DD': { h:{시간: 값}, s:{시간: 화면 오류} } }
+ * [연계] ← core.mjs pull(keepHours) / → mergeDay
+ */
+export function hourRows(data, now) {
+    const out = {}, cur = kst(now).hourKey, from = kst(now - KEEP_HOURS * HOUR).hourKey;
+    const fit = (k) => /^\d{4}-\d{2}-\d{2}T\d{2}$/.test(k) && k <= cur && k > from;
+    const tops = (list, key, n) => (Array.isArray(list) ? list.filter(obj).slice(0, 3).map((x) => ({ [key]: str(x[key], n), n: nonNeg(x.n) ?? 0, ...(key === 'f' ? { max: nonNeg(x.max) } : {}) })) : null);
+    const put = (k, part, v) => { (out[k.slice(0, 10)] ||= { h: {}, s: {} })[part][k] = v; };
+    for (const [k, h] of Object.entries(obj(data.hours) ? data.hours : {})) {
+        if (!fit(k) || !obj(h)) continue;
+        const row = { err: nonNeg(h.err), cut: nonNeg(h.cut), top: tops(h.top, 'f', 40), lagP99: nonNeg(h.lagP99), lagMax: nonNeg(h.lagMax), rssMb: nonNeg(h.rssMb), heapMb: nonNeg(h.heapMb) };
+        for (const c of ['cpuBusy', 'cpuSteal']) if (nonNeg(h[c]) != null) row[c] = Math.min(100, nonNeg(h[c]));
+        put(k, 'h', row);
+    }
+    for (const [k, x] of Object.entries(obj(data.screenErrors) ? data.screenErrors : {})) {
+        if (fit(k) && obj(x)) put(k, 's', { n: nonNeg(x.n), over: nonNeg(x.over), phones: nonNeg(x.phones), topVer: str(x.topVer, 20) || null, top: tops(x.top, 'm', 100) });
+    }
+    return out;
+}
+/**
+ * 하루 칸에 새로 받은 시간 값을 얹는다. 같은 시간이면 칸마다 큰 값을 둔다 — 서버는 한 시간 안에서 값을 늘리기만 하고(최댓값 · 센 수),
+ * 서버가 그 시간 안에 다시 떠서 0 부터 센 값이 와도 앞에 받은 값을 줄이지 않게(그 시간은 모자라게 셀 수는 있어도 부풀지는 않는다).
+ * 느렸던 기능 · 화면 오류 상위(top)와 많이 난 버전(topVer)은 센 수가 더 큰 쪽 것을 둔다.
+ * 예: mergeDay({ h:{ T13:{ err:3, top:[…5건] } }, s:{} }, { h:{ T13:{ err:1, top:[…1건] } }, s:{} }) → T13 의 err 3 · top 은 앞의 것
+ * @param {object|undefined} old 저장돼 있던 하루 @param {object} add hourRows 의 하루 @returns {object} 새 하루(old 를 고치지 않는다) [연계] ← core.mjs keepHours
+ */
+export function mergeDay(old, add) {
+    const day = { h: { ...((old && old.h) || {}) }, s: { ...((old && old.s) || {}) } };
+    const weight = (r) => (r.top || []).reduce((t, x) => t + x.n, 0);
+    for (const part of ['h', 's']) {
+        for (const [k, a] of Object.entries(add[part] || {})) {
+            const o = day[part][k];
+            if (!o) { day[part][k] = a; continue; }
+            const r = {}, pick = part === 's' ? ((a.n ?? -1) >= (o.n ?? -1) ? a : o) : a.top != null && (o.top == null || weight(a) >= weight(o)) ? a : o;
+            // 칸 차례를 앞의 것 그대로 둔다 — keepHours 가 글로 바꿔 「바뀌었나」를 보므로, 차례만 달라져도 쓰기가 한 번 는다
+            for (const f of new Set([...Object.keys(o), ...Object.keys(a)])) {
+                r[f] = f === 'top' || f === 'topVer' ? (pick[f] ?? null) : a[f] == null ? (o[f] ?? null) : o[f] == null ? a[f] : Math.max(o[f], a[f]);
+            }
+            day[part][k] = r;
+        }
+    }
+    return day;
 }
 
 /**
@@ -144,7 +272,7 @@ function sendingOf(v, now) {
  * 예: sendingView({ sending:{ on:false, at:T } }, T + 3분) → { on:false, title:'', since:0, at:T } · T + 11분 → null
  * @param {object} srv @param {number} now @returns {object|null} [연계] ← core.mjs /api/state(sending) → public/index.html 다시 시작 묻는 창
  */
-export function sendingView(srv, now) { const x = srv && srv.sending; return x && now - x.at <= 10 * MIN ? x : null; }
+export function sendingView(srv, now) { const x = srv && srv.sending; return x && now - x.at <= KNOWN_MIN * MIN ? x : null; }
 
 /**
  * 감시 항목 화면에 보일 「서버 알림을 관리자 앱으로 넘기기」 상태 한 줄. 서버가 보내려 했는데 못 간 알림은 감시자 쪽에 흔적이 없으므로, 서버가 10분마다 알려 준 값으로만 보인다.

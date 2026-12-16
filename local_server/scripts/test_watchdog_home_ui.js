@@ -11,6 +11,8 @@
  * ----------------------------------------------------------------------------
  * [연계]
  *  - 시험 대상 : watchdog/public/index.html(renderTop · spark · refresh) · watchdog/src/logic.mjs view(now·lastAt·mins·watch·ask·up …) · core.mjs /api/state · /api/cmd
+ *                3단계(★3단계 …): 분석 · 브리핑 · 기록 탭과 말풍선의 서버 값(srvDay · srvLine · srvDetail · briefRows · logKind · srvSay). 서버 값 칸은 갈래 E 가 만든다 — 여기서는
+ *                open({ patch }) 로 /api/report · /api/state 답에 계약 꼴의 가짜 칸(srvHours · screen · roll · apps · boot · looks · todo)을 얹는다
  *  - 실행      : node local_server/scripts/test_watchdog_home_ui.js   (scripts/refactor/verify_all.sh SUITES 에 등록)
  *                WD_SHOT_DIR=<폴더> 를 주면 상태마다 화면 그림을 남긴다
  *  - 시각      : 상태는 고정 시각(2026-12-15 21:01 KST)으로 만들고, 화면은 「감시자의 지금 − 마지막 확인」만 쓰므로 언제 돌려도 같다
@@ -68,8 +70,8 @@ async function check(name, fn) { try { await fn(); console.log('✅', name); pas
      * 화면 하나를 연다. late = 「감시자의 지금」이 마지막 확인보다 얼마나 뒤인가(ms) — 그 뒤로는 실제 시간만큼 흐른다.
      * @returns {{p: import('playwright').Page, net: {down: boolean}, close: Function, t: Function, cls: Function}}
      */
-    async function open(state, { late = 20000, devices = 1, width = 360, down = false, reducedMotion = 'no-preference', mins = [], touch = false, srv = null } = {}) {
-        const map = new Map([['state', state], ['subs', Array.from({ length: devices }, (_, i) => ({ endpoint: 'https://push.example/' + i }))], ...(srv ? [['srv', srv]] : [])]);   // srv = 서버가 알려 준 값(저장 칸 'srv')
+    async function open(state, { late = 20000, devices = 1, width = 360, down = false, reducedMotion = 'no-preference', mins = [], touch = false, srv = null, patch = {}, scale = 1, store = {} } = {}) {   // patch = { '/api/report': (답) => 고친 답 } — 갈래 E 가 더할 칸(srvHours · screen · roll …)을 계약 꼴의 가짜로 얹는다 · scale = 그림 배율
+        const map = new Map([['state', state], ['subs', Array.from({ length: devices }, (_, i) => ({ endpoint: 'https://push.example/' + i }))], ...(srv ? [['srv', srv]] : []), ...Object.entries(store)]);   // store = 저장 칸을 더 얹는다(예: notices — 감시자가 보낸 알림)   // srv = 서버가 알려 준 값(저장 칸 'srv')
         for (const [at, ms] of mins) map.set(L.minKey(at), L.minAdd(map.get(L.minKey(at)), at, ms));   // mins = 감시자가 따로 저장해 둔 1분 값(6시간·24시간 보기용)
         const t0 = Date.now(), net = { down, hang: false, noReport: false, noMins: false, mins: [] };   // down = 못 닿음 · hang = 요청이 끝나지 않음 · noReport = 분석 자료만 못 받음 · noMins = 1분 값만 못 받음 · mins = /api/mins 를 물은 기록(물음표 뒤)
         const one = (k) => (map.has(k) ? structuredClone(map.get(k)) : undefined);
@@ -77,7 +79,7 @@ async function check(name, fn) { try { await fn(); console.log('✅', name); pas
         const core = new Core({ get: async (k) => (Array.isArray(k) ? new Map(k.map((x) => [x, one(x)]).filter((x) => x[1] !== undefined)) : one(k)), put: async (k, v) => { map.set(k, structuredClone(v)); },
             list: async ({ prefix = '', end, limit = Infinity } = {}) => new Map([...map.keys()].filter((k) => k.startsWith(prefix) && (end === undefined || k < end)).sort().slice(0, limit).map((k) => [k, one(k)])), delete: async (keys) => { for (const k of keys) map.delete(k); } },
             { TARGET: 'https://app.example', FLY_APP: 'x', FLY_API_TOKEN: 't', WATCHDOG_PASSWORD: PW }, { fetch: async () => { throw new Error('바깥 통신 없음(시험)'); }, now: () => T + late + (Date.now() - t0) });
-        const ctx = await browser.newContext({ viewport: { width, height: 780 }, serviceWorkers: 'block', reducedMotion, hasTouch: touch }), p = await ctx.newPage();
+        const ctx = await browser.newContext({ viewport: { width, height: 780 }, deviceScaleFactor: scale, serviceWorkers: 'block', reducedMotion, hasTouch: touch }), p = await ctx.newPage();
         const errs = []; p.on('pageerror', (e) => errs.push(String(e)));
         await p.route('**/*', async (route) => {
             const u = new URL(route.request().url());
@@ -86,7 +88,8 @@ async function check(name, fn) { try { await fn(); console.log('✅', name); pas
                 if (u.pathname === '/api/mins') net.mins.push(u.search);
                 if (net.down || (net.noReport && u.pathname === '/api/report') || (net.noMins && u.pathname === '/api/mins')) return route.abort();
                 const r = await core.handle(new Request('https://wd.test' + u.pathname + u.search, { method: route.request().method(), headers: route.request().headers(), body: route.request().postData() || undefined }));
-                return route.fulfill({ status: r.status, contentType: 'application/json', body: await r.text() });
+                let body = await r.text(); if (r.ok && patch[u.pathname]) body = JSON.stringify(patch[u.pathname](JSON.parse(body)));
+                return route.fulfill({ status: r.status, contentType: 'application/json', body });
             }
             const f = path.join(WD, 'public', u.pathname === '/' ? 'index.html' : u.pathname);
             return fs.existsSync(f) ? route.fulfill({ path: f }) : route.fulfill({ status: 404, body: '' });
@@ -96,7 +99,7 @@ async function check(name, fn) { try { await fn(); console.log('✅', name); pas
         const t = (id) => p.locator('#' + id).textContent(), cls = async () => (await p.locator('#top').getAttribute('class')).split(' ');
         const anim = (sel) => p.evaluate((q) => getComputedStyle(document.querySelector(q)).animationName, sel);   // 'none' 이면 멈춰 있다
         const gray = () => p.evaluate(() => getComputedStyle(document.getElementById('n-num')).color === getComputedStyle(document.getElementById('n-label')).color);   // 큰 숫자가 회색(옆의 작은 글과 같은 색)인가
-        const shot = async (name) => { if (process.env.WD_SHOT_DIR) await p.locator('#s-home').screenshot({ path: path.join(process.env.WD_SHOT_DIR, name + '.png') }); };
+        const shot = async (name, sel = '#s-home') => { if (process.env.WD_SHOT_DIR) await p.locator(sel).screenshot({ path: path.join(process.env.WD_SHOT_DIR, name + '.png') }); };
         const span = async (name) => { await p.locator('#n-span button', { hasText: new RegExp('^' + name + '$') }).click(); };            // 기간 단추를 누른다
         const label = () => p.locator('#n-line svg').getAttribute('aria-label'), axis = () => p.locator('#n-axis span').allTextContents();
         const until = (re) => p.waitForFunction((r) => new RegExp(r).test(document.querySelector('#n-line svg').getAttribute('aria-label')), re.source);   // 그림의 설명이 이 꼴이 될 때까지
@@ -381,6 +384,112 @@ async function check(name, fn) { try { await fn(); console.log('✅', name); pas
             await g.span('6시간'); await g.until(/확인 80번/);
             assert.equal(await g.p.locator('#n-line line.edge').count(), 0); assert.equal(await g.p.locator('#n-line rect.gap').count(), 2);   // 앞(감시 전)과 가운데(쉼)
             await g.tap(T - 50 * MIN); assert.match(await g.tip(), /· 확인 못 함\n이 사이에는 잰 값이 없습니다.+\n\d\d:\d\d~\d\d:\d\d 감시가 쉼 — 그 사이 서버를 확인하지 못함$/); await g.shot('tip-rest'); assert.deepEqual(g.errs, []); await g.close();
+        });
+        // ───────── 3단계 — 분석 · 브리핑 · 기록 · 말풍선의 서버 값(갈래 G). 자료는 갈래 E 가 만든다 — 여기서는 계약 꼴(stage3 BRIEF)의 가짜 /api/report · /api/state 로 띄운다 ─────────
+        const DAY0 = '2026-12-15', hk = (h) => `${DAY0}T${String(h).padStart(2, '0')}`, G = { width: 390, scale: 2 };
+        /** 하루치 서버 값(0~21시) — 평소: 끊긴 요청이 3시간마다 1 · 서버 밀림 0.04초 · 메모리 600MB · CPU 20%. bad = 그 시간만 바꿀 값들 · skip = 빼 버릴 시간(모름) */
+        const hoursOf = (bad = {}, skip = []) => Object.fromEntries(Array.from({ length: 22 }, (_, h) => h).filter((h) => !skip.includes(h))
+            .map((h) => [hk(h), { err: 0, cut: h % 3 ? 0 : 1, top: [], lagP99: 20, lagMax: 40, rssMb: 600, heapMb: 200, cpuBusy: 20, cpuSteal: 0, ...(bad[h] || {}) }]));
+        const SRVG = { at: T - 60000, hours: { [hk(20)]: { v: 420, r: 12400, q: 14, m: 60 }, [hk(13)]: { v: 124, r: 4588, q: 257, m: 60 } }, pushes: [{ at: T - 15 * MIN, title: '풍랑경보 발효', count: 760, missed: 3 }] };
+        const withPush = (j, more = {}) => { j.days[0].traffic.pushes = j.days[0].traffic.pushes.map((x) => ({ ...x, title: '풍랑경보 발효', count: 760, ...more })); return j; };
+        const tab = async (w, name) => { await w.marked(); await w.p.evaluate((n) => { go(n); document.querySelector('nav').style.position = 'static'; }, name); await w.p.waitForFunction((n) => !document.getElementById('s-' + n).hidden, name); };   // 그림에서 아래 탭이 화면 가운데를 덮지 않게 제자리에 둔다(누르는 일은 없다)
+        const texts = (w, sel) => w.p.locator(sel).allTextContents();
+        await check('★3단계 분석 평소: 서버 값 세 가지는 맨 아래 한 줄 「모두 정상 · HH:MM에 받은 값」 · 숫자 칸 없음 · 누르면 펼치고 다시 누르면 접는다 · 보낸 알림 카드에 누른 휴대폰 수', async () => {
+            const w = await open(base(), { ...G, srv: SRVG, patch: { '/api/report': (j) => withPush({ ...j, srvHours: hoursOf(), screen: { [hk(9)]: { n: 2, over: 0, phones: 1, topVer: '2.4.1', top: [{ m: 'TypeError: x (app.js:12)', n: 2 }] } } }, { opened: 312, openedAnon: 2 }) } });
+            await tab(w, 'analysis');
+            assert.equal(await w.t('a-srv'), '요청 문제 · 화면 오류 · 서버 속 사정 ›모두 정상 · 21:00에 받은 값');
+            assert.equal(await w.p.locator('#a-body button.tile').count(), 0); assert.equal(await w.p.locator('#a-body .bars.stk').count(), 0);   // 평소에는 숫자 칸도 시간 줄도 없다
+            assert.match((await texts(w, '#a-body .card')).find((x) => x.startsWith('앱 사용자에게 보낸 알림')), /^앱 사용자에게 보낸 알림1건가장 많이 받은 알림 · 20:46 풍랑경보 발효760명에게 보냄 · 그 가운데 312대가 누름1건 — 누르면 펼쳐집니다20:46 알림 「풍랑경보 발효」 760명에게 보냄\(못 받은 기기 3\).* · 누른 휴대폰 312대 · 기기 표시 없이 2번$/);
+            await w.shot('G-01-analysis-normal', '#s-analysis');
+            await w.p.locator('#a-srv').click();                                                                      // 펼치기 — 세 칸과 같은 시간 줄 둘(요청 문제 · 서버 밀림)
+            assert.deepEqual(await texts(w, '#a-body button.tile'), ['요청 문제 ›8건0시에 1건', '화면 오류 ›2건9시에 2건', '서버 속 사정 ›0.04초서버 밀림 · 0시']);
+            assert.equal(await w.p.locator('#a-body .bars.stk').count(), 2); assert.equal(await w.p.locator('#a-body .bars.stk .bar.fut').count(), 4);   // 22·23시는 아직 오지 않은 빈칸
+            assert.equal(await w.p.locator('#a-body .bars.stk .bar.unk').count(), 0);
+            await w.p.locator('#a-srv').click(); assert.equal(await w.p.locator('#a-body button.tile').count(), 0); assert.deepEqual(w.errs, []); await w.close();
+        });
+        await check('★3단계 분석 나쁜 날: 맨 위 숫자 세 칸(요청 문제 빨강 · 서버 속 사정 노랑) · 응답 그래프 아래 같은 시간 줄 · 못 받은 시간은 빗금(모름) · 느렸던 기능 · 칸을 누르면 자세히, ‹ 로 돌아옴', async () => {
+            const bad = { 13: { err: 96, cut: 118, lagMax: 1800, rssMb: 1843, cpuBusy: 97, top: [{ f: 'GET /api/tide/:n', n: 142, max: 56000 }, { f: 'GET /api/warn', n: 61, max: 41000 }, { f: 'GET /', n: 23, max: 18000 }] }, 12: { top: [{ f: 'GET /api/tide/:n', n: 4, max: 3500 }] } };
+            const w = await open(base(), { ...G, srv: SRVG, patch: { '/api/report': (j) => ({ ...j, srvHours: hoursOf(bad, [16, 17]), screen: { [hk(13)]: { n: 12, over: 0, phones: 5, topVer: '2.4.1', top: [{ m: 'TypeError: map (chart.js:40)', n: 7 }, { m: 'ReferenceError: x (app.js:9)', n: 5 }] } } }) } });
+            await tab(w, 'analysis');
+            assert.equal(await w.p.locator('#a-srv').count(), 0);                                                     // 이상이 있는 날은 한 줄로 접지 않는다
+            assert.deepEqual(await texts(w, '#a-body button.tile'), ['요청 문제 ›222건16~17시는 모름', '화면 오류 ›12건16~17시는 모름', '서버 속 사정 ›1.8초서버 밀림 · 13시']);   // 일부 시간을 못 받은 값은 그 시간을 「모름」으로 밝힌다
+            assert.deepEqual(await w.p.locator('#a-body button.tile .v').evaluateAll((l) => l.map((e) => e.className)), ['v bad', 'v warn', 'v warn']);
+            assert.deepEqual(await texts(w, '#a-body .rowk'), ['요청 문제실패그만둠 · 다시 시작 20:52', '화면 오류휴대폰이 알려 온 오류', '서버 밀림 — 서버가 할 일을 미룬 시간(그 시간의 가장 큰 값)']);
+            assert.equal(await w.p.locator('#a-body .bars.stk .bar.unk').count(), 6);                                // 16·17시 — 세 줄 모두 빗금(0 이 아님)
+            await w.p.locator('#a-body .bars.stk').first().locator('.bar').nth(13).click();
+            assert.equal(await w.p.locator('#a-body .card .sub').filter({ hasText: /^13시대: 요청 문제/ }).textContent(), '13시대: 요청 문제 214건 — 실패(500번대) 96 · 그만둠(다 받기 전에 끊김) 118');
+            assert.match((await texts(w, '#a-body .card')).find((x) => x.startsWith('느렸던 기능 3가지')), /^느렸던 기능 3가지전체 보기1\. GET \/api\/tide\/:n146건2\. GET \/api\/warn61건3\. GET \/23건/);
+            await w.shot('G-02-analysis-bad', '#s-analysis');
+            await w.p.locator('#a-body button.tile[data-v="req"]').click();
+            assert.match(await w.p.locator('#a-body h2').first().textContent(), /^요청 — 오늘 /); assert.deepEqual((await texts(w, '#a-body .tile .v')).slice(0, 2), ['96건', '126건']);
+            assert.match(await w.p.locator('#a-body .rank').textContent(), /^1\. GET \/api\/tide\/:n146건가장 느림 56\.0초/); await w.shot('G-03-analysis-req', '#s-analysis');
+            await w.p.locator('#a-back').click(); await w.p.locator('#a-body button.tile[data-v="err"]').click();
+            assert.deepEqual(await texts(w, '#a-body .tile .v'), ['12건', '5대', '2.4.1']); assert.match(await w.p.locator('#a-body .rank').textContent(), /^1\. TypeError: map \(chart\.js:40\)7건/); await w.shot('G-04-analysis-err', '#s-analysis');
+            await w.p.locator('#a-back').click(); await w.p.locator('#a-body button.tile[data-v="inside"]').click();
+            assert.deepEqual(await texts(w, '#a-body .tile .v'), ['1.8초', '1.8GB', '97%']); assert.equal(await w.p.locator('#a-body .bars.stk').count(), 4);   // 서버 밀림 · 메모리 · CPU 바쁨 · 빼앗긴 시간(0 이어도 서버가 칸을 줬으면 줄 — 칸이 없으면 줄이 없다)
+            await w.shot('G-05-analysis-inside', '#s-analysis');
+            await w.p.locator('#a-back').click(); assert.equal(await w.p.locator('#a-body button.tile').count(), 3); assert.deepEqual(w.errs, []); await w.close();
+        });
+        await check('★3단계 분석 모름: 서버 값이 10분 넘게 안 들어오면 「HH:MM 뒤로 못 받고 있습니다」와 「모름 · HH:MM까지는 정상」(초록 「정상」 아님) / 감시자가 아직 이 값을 안 받으면 「모름」 · 누른 수도 「모름」', async () => {
+            const w = await open(base(), { ...G, srv: SRVG, patch: { '/api/state': (j) => ({ ...j, checks: { srvAt: T - 40 * MIN, list: [] } }), '/api/report': (j) => withPush({ ...j, srvHours: hoursOf({}, [21]), screen: {} }, { opened: null }) } });
+            await tab(w, 'analysis');
+            assert.equal(await w.p.locator('#a-body .gapnote b').textContent(), '⚠20:21 뒤로 서버 자료를 못 받고 있습니다');
+            assert.equal(await w.t('a-srv'), '요청 문제 · 화면 오류 · 서버 속 사정 ›모름 · 20:21까지는 정상');
+            assert.match((await texts(w, '#a-body .card')).find((x) => x.startsWith('앱 사용자에게 보낸 알림')), /760명에게 보냄 · 누른 휴대폰 수 모름.* · 누른 휴대폰 모름$/);
+            await w.p.locator('#a-srv').click(); assert.equal(await w.p.locator('#a-body .bars.stk').first().locator('.bar').nth(21).getAttribute('class'), 'bar unk');   // 못 받은 21시는 빗금
+            await w.shot('G-06-analysis-gap', '#s-analysis'); assert.deepEqual(w.errs, []); await w.close();
+            // 옛 감시자 — srvHours · screen 칸이 없다(지금 감시자는 늘 싣으므로 칸을 지워 흉내 낸다)
+            const o = await open(base(), { ...G, srv: SRVG, patch: { '/api/report': (j) => { const x = { ...j }; delete x.srvHours; delete x.screen; return x; } } });
+            await tab(o, 'analysis');
+            assert.equal(await o.t('a-srv'), '요청 문제 · 화면 오류 · 서버 속 사정 ›모름 · 감시자가 아직 이 값을 받지 않습니다');
+            assert.match((await texts(o, '#a-body .card')).find((x) => x.startsWith('앱 사용자에게 보낸 알림')), /알림을 누른 휴대폰 수는 아직 받지 못합니다\(모름\)\.$/);
+            await o.p.locator('#a-srv').click(); assert.deepEqual(await texts(o, '#a-body button.tile .v'), ['모름', '모름', '모름']); assert.deepEqual(o.errs, []); await o.close();
+        });
+        await check('★3단계 기록: 칩 전체 · 이상 · 경고 · 등급 · 설정 — 줄마다 종류와 ⚠/✓ · 같은 날 같은 줄은 「N번 · 때들」로 묶음 · 서버가 알려 준 「갑자기 꺼짐」은 그 근처 「다시 시작됨」 줄에 붙는다', async () => {
+            const s = base(), at = (m) => T - m * MIN;
+            for (const [m, x] of [[170, '서버가 다시 시작됨 — 새 버전 배포'], [120, '서버 응답 느림 — 경고 보냄 (5분째)'], [118, '전용 CPU 로 올림 (자동) — 5분 동안 답이 없어서'], [100, '서버가 다시 시작됨 — 새 버전 배포'], [90, '원래 등급으로 되돌림 (자동) — 전용 CPU 사용 28분, 추가 요금 약 40원(어림)'],
+                [80, '알림 설정 바꿈 — 특보: 목록에만'], [70, '⚠알림 「감시 정상」을 받은 휴대폰이 없음 (등록 0대) — 관리자 앱에서 [알림 켜기]를 눌러 주세요'], [60, '감시가 30분 쉬었습니다(약 30분) — 그 사이 서버를 확인하지 못했습니다'],
+                [43, '특보 자료가 새로 안 들어옴 — 20:18부터'], [20, '서버가 다시 시작됨'], [5, '특보 자료가 다시 들어옴 — 20:18~20:56 · 38분']]) L.note(s, at(m), x, cfg);
+            const w = await open(s, { ...G, patch: { '/api/report': (j) => ({ ...j, boot: { at: at(21), last: 'sudden', lastStop: null, signal: null } }) } });
+            await tab(w, 'log');
+            const rows = () => w.p.locator('#l-body .lrow').evaluateAll((l) => l.map((e) => [e.className.replace('lrow', '').trim(), e.querySelector('.k') ? e.querySelector('.k').textContent : '', e.querySelector('b').textContent, e.querySelector('.d') ? e.querySelector('.d').textContent : '']));
+            const all = await rows();
+            assert.deepEqual(all.find((r) => r[1] === '배포'), ['', '배포', '서버가 다시 시작됨', '새 버전 배포 · 2번 · 18:11 · 19:21']);   // 같은 날 같은 줄 둘 → 한 줄
+            await w.shot('G-07-log-all', '#s-log');
+            await w.p.locator('#l-chips button[data-v="bad"]').click();
+            assert.deepEqual(await rows(), [['ok', '특보', '✓특보 자료가 다시 들어옴', '20:18~20:56 · 38분'], ['bad', '갑자기 꺼짐', '⚠서버가 다시 시작됨 — 갑자기 꺼졌다 켜짐', '20:40에 다시 켜진 것을 확인(서버가 알려 줌)'], ['bad', '특보', '⚠특보 자료가 새로 안 들어옴', '20:18부터'],
+                ['warn', '감시 쉼', '⚠감시가 30분 쉬었습니다(약 30분)', '그 사이 서버를 확인하지 못했습니다'], ['bad', '알림', '⚠알림 「감시 정상」을 받은 휴대폰이 없음 (등록 0대)', '관리자 앱에서 [알림 켜기]를 눌러 주세요']]);
+            await w.shot('G-08-log-bad', '#s-log');
+            await w.p.locator('#l-chips button[data-v="warn"]').click(); assert.deepEqual((await rows()).map((r) => r[2]), ['⚠서버 응답 느림']);
+            await w.p.locator('#l-chips button[data-v="grade"]').click();
+            assert.deepEqual((await rows()).filter((r) => /19:|18:/.test(r[3]) || /올림|되돌림/.test(r[2])).map((r) => [r[1], r[2]]), [['내림', '원래 등급으로 되돌림 (자동)'], ['배포', '서버가 다시 시작됨'], ['올림', '전용 CPU 로 올림 (자동)']]);
+            await w.p.locator('#l-chips button[data-v="set"]').click(); assert.deepEqual((await rows()).map((r) => [r[1], r[2]]), [['설정', '알림 설정 바꿈']]);
+            assert.deepEqual(w.errs, []); await w.close();
+            const c = await open(base(), { ...G, patch: { '/api/report': (j) => ({ ...j, boot: { at: T - 3 * 60 * MIN, last: 'clean', lastStop: T - 3 * 60 * MIN - 20000, signal: 'SIGINT' } }) } });   // 근처에 감시자 줄이 없으면 따로 한 줄
+            await tab(c, 'log'); await c.p.locator('#l-chips button[data-v="grade"]').click();
+            assert.ok((await c.p.locator('#l-body .lrow').allTextContents()).includes('18:01서버가 다시 시작됨 — 정상으로 꺼졌다 켜짐다시 시작18:00에 꺼짐 (SIGINT)')); assert.deepEqual(c.errs, []); await c.close();
+        });
+        await check('★3단계 말풍선: 그 시간 칸에 서버 값이 있으면 「500번대 · 끊긴 요청 · 가장 느린 기능 · CPU 바쁨」 한 줄을 더한다(없는 구절은 빼고 · 0 은 0 으로)', async () => {
+            const w = await open(deployed(), { ...G, srv: SRV, patch: { '/api/report': (j) => { j.marks.load = j.marks.load.map((x) => ({ ...x, err: 3, cut: 0, top: [{ f: 'GET /api/warn', n: 9, max: 3400 }, { f: 'GET /api/tide/:n', n: 3, max: 5210 }], lagMax: 80, cpuBusy: 92 })); return j; } } });
+            await w.marked(); await w.tap(T - 9 * MIN);
+            assert.match(await w.tip(), /\n20시대 전체\(서버가 알려 준 값\) — 접속 420번 · 요청 12,400건 · 3초 넘게 걸린 요청 14건 · 보낸 알림 1번 — .+\n500번대 3 · 끊긴 요청 0 · 가장 느린 기능 GET \/api\/tide\/:n 5\.2초 · CPU 바쁨 92%$/);   // 서버 밀림 0.08초는 노랑 기준(0.5초) 아래라 뺀다
+            await w.shot('G-09-tip-server', 'body');   // 말풍선이 홈 칸 위로 넘쳐 떠 있어 화면 전체를 찍는다 assert.deepEqual(w.errs, []); await w.close();
+        });
+        await check('★3단계 브리핑: 오늘 카드에 이상이 있을 때만 줄(살펴볼 것 · 처리할 것 · 못 나간 특보 알림 · 감시 쉼) · 서버 값이 낡으면 「나갔는지 모름」 · 한 주에 옛 버전 앱 한 줄(없으면 「자료 없음」) · 보낸 알림은 줄마다 표시 하나', async () => {
+            const s = base(); L.note(s, T - 5 * MIN, '시험 알림을 보냄 (등록 1대)', cfg);
+            const st = (j) => ({ ...j, looks: [{ level: 'red', text: '등급을 바꿀 수 없음 · Fly 열쇠 문제', sub: '' }, { level: 'yellow', text: '저장 공간 84%', sub: '' }], todo: { inquiry: 2, decide: 1, bulletin: 0, report: 0, legal: 0, at: T - 5 * MIN } });
+            const roll = (known) => ({ at: T - (known ? 2 : 40) * MIN, known, sending: [], pending: { n: 2, oldest: T - 25 * MIN }, dropped: null, maint: { on: false, since: null, blockedN: 0, lastBlocked: null }, interrupted: [] });
+            const notices = [{ id: 'a', title: '감시 정상', body: '어제: 하루 내내 정상', at: T - 60 * MIN }, { id: 'b', title: '문의', body: '홍길동: 특보가 안 떠요', at: T - 30 * MIN, srv: 1, only: 1 }, { id: 'c', title: '느려졌습니다', body: '…', at: T - 20 * MIN, miss: 1 }, { id: 'd', title: '풀렸습니다', body: '…', at: T - 10 * MIN, quiet: 1 }];
+            const w = await open(s, { ...G, store: { notices }, patch: { '/api/state': st, '/api/report': (j) => ({ ...j, roll: roll(true), apps: { latest: '2.4.1', total: 812, old: 41, unknown: 15, at: T } }) } });
+            await tab(w, 'brief');
+            assert.deepEqual(await w.p.locator('#r-body .card').first().locator('.brow').allTextContents(), ['⚠살펴볼 것 2가지 · 등급을 바꿀 수 없음 · Fly 열쇠 문제 외 1', '◷처리할 것 3건 · 문의 답장 2 · 정하실 것 15분 전 값', '⚠못 나간 특보 알림 2건 · 20:36부터서버가 다시 보내는 중']);
+            assert.deepEqual(await w.p.locator('#r-body .sent > div').allTextContents(), ['조용히12/15 20:51풀렸습니다…', '받은 휴대폰 없음12/15 20:41느려졌습니다…', '목록에만12/15 20:31문의 · 서버 알림홍길동: 특보가 안 떠요', '울림12/15 20:01감시 정상어제: 하루 내내 정상']);   // 줄마다 표시 하나
+            await w.shot('G-10-brief-today', '#s-brief');
+            await w.p.locator('#r-seg button[data-v="week"]').click();
+            assert.equal(await w.p.locator('#r-body .brow').first().textContent(), '옛 버전 앱을 쓰는 휴대폰최근 7일에 앱을 연 812대 가운데 · 최신 2.4.1 · 버전 모름 15대41대 · 5%'); await w.shot('G-11-brief-week', '#s-brief'); assert.deepEqual(w.errs, []); await w.close();
+            const o = await open(base(), { ...G, patch: { '/api/report': (j) => ({ ...j, roll: roll(false), apps: null }) } });
+            await tab(o, 'brief'); assert.deepEqual(await o.p.locator('#r-body .card').first().locator('.brow').allTextContents(), ['?특보 알림이 나갔는지 모름 · 서버 값 20:21 뒤로 못 받음']);
+            await o.p.locator('#r-seg button[data-v="week"]').click(); assert.equal(await o.p.locator('#r-body .brow').first().textContent(), '옛 버전 앱을 쓰는 휴대폰자료 없음'); assert.deepEqual(o.errs, []); await o.close();
         });
     } finally { await browser.close(); }
     console.log(`\n${pass} PASS / ${fail} FAIL`);
