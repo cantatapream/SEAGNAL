@@ -35,3 +35,4 @@ DOWN_CPU_KIND = "shared"
 DOWN_CPUS = "8"
 DOWN_MEMORY_MB = "2048"
 # 비밀 값(FLY_API_TOKEN · WATCHDOG_PASSWORD)은 여기 적지 않는다 — GitHub 금고에서 워크플로가 넣는다.
+# WATCHDOG_VERSION · WATCHDOG_INSTALLED(설정 맨 아래 「감시자 버전 N · MM/DD 설치」)도 여기 적지 않는다 — 배포 작업이 wrangler deploy --var 로 넘긴다(.github/workflows/watchdog-deploy.yml).

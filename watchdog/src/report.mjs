@@ -16,8 +16,8 @@
  * [설계 문서] watchdog/DESIGN.md 「주기 분석과 브리핑」(사용자 원문 · 브리핑 종류 · 아직 못 넣은 것)
  * ============================================================================
  */
-import { kst, span, cost, sec } from './logic.mjs';
-import { dayTraffic, trafficLine, rangeTraffic, weekTraffic } from './traffic.mjs';
+import { kst, span, cost, sec, won, monthMin, feeOver, restWords } from './logic.mjs';
+import { dayTraffic, trafficLine, rangeTraffic, weekTraffic, STALE_MIN, num } from './traffic.mjs';
 
 const MIN = 60000, HOUR = 3600000, DAY = 86400000, WD = ['일', '월', '화', '수', '목', '금', '토'];
 const p2 = (n) => String(n).padStart(2, '0');
@@ -26,6 +26,25 @@ const weekday = (day) => new Date(day + 'T00:00:00Z').getUTCDay();       // 0=�
 const dayLabel = (day) => `${Number(day.slice(5, 7))}/${Number(day.slice(8))} (${WD[weekday(day)]})`;
 export const BRIEFS = ['daily', 'twice', 'weekly', 'hours', 'none'];
 export const EVERY = [1, 2, 3, 4, 6, 8, 12];   // 「몇 시간마다」로 고를 수 있는 값 — 24 를 나누어떨어지게 해서 날마다 같은 시각에 온다
+export const FEES = [0, 5, 10, 20];             // 이번 달 추가 요금 알림 기준(달러)으로 고를 수 있는 값 — 0 = 받지 않음. 기본 10(사용자 결정 2026-12-16 「10달러」)
+/**
+ * 설정 「알림 종류」에서 「울림 / 목록에만」을 고를 수 있는 서버 알림 묶음(고른 기능 4-21). 우리 앱 서버가 /api/push 본문의 group 칸에 싣는다(local_server/services/admin_push.js adminGroupFor — chat·claude·warn·data·etc).
+ * 모르는 값이면 「그 밖」이다. urgent:true 가 실린 서버 알림과 묶음 칸이 아예 없는 서버 알림은 설정과 상관없이 늘 울린다(아래 ALWAYS 의 특보 쪽 — core.mjs /api/push).
+ * alias = 서버가 이름을 한글로 보내도 받는다(옛 이름도 받아 둔다 — DESIGN.md 「고른 기능 1단계」).
+ * [연계] ← kindOf · setPrefs · core.mjs /api/state(화면이 이 목록으로 스위치를 그린다)
+ */
+export const KINDS = [
+    { id: 'ask', name: '문의', sub: '새 문의 · 댓글 신고', alias: ['문의', 'inquiry', 'chat'] },
+    { id: 'claude', name: '클로드', sub: '클로드 답변 · 작업 실패', alias: ['클로드'] },
+    { id: 'warn', name: '특보 — 급하지 않은 것', sub: '빈 통보문 감지 · 수집 완료', alias: ['특보', 'advisory', 'warning'] },
+    { id: 'data', name: '자료와 저장 공간', sub: '너울 수집 실패 · 저장 공간 80%', alias: ['자료', '자료와 저장 공간', '저장 공간', 'storage'] },
+    { id: 'etc', name: '그 밖', sub: '법령 개정 감지 · 새벽 점검 완료 (묶음 표시가 없는 서버 알림은 늘 울립니다)', alias: ['그 밖', '기타', 'other'] },
+];
+/** 끌 수도 「목록에만」으로 돌릴 수도 없는 알림 9가지(디자인 보고서 「제가 정한 것」 표 그대로). 화면의 자물쇠 줄이 이 글을 그대로 쓴다 [연계] → core.mjs /api/state → public/index.html */
+export const ALWAYS = ['서버 경고와 허가 요청', '매일 9시 「감시 정상」 · 안 오면 감시자가 멈춘 것', '감시가 쉬었다 돌아옴', '전용 CPU 하루 넘게', '특보 자료가 새로 안 들어옴', '못 나간 특보 알림',
+    '점검 모드로 특보 알림이 막힘', '방재기상플랫폼 로그인 실패 · 자식 해역 특보 갱신 멈춤', '통보문 확인 필요 · 통보문 수집 실패'];
+/** 서버가 보낸 묶음 이름을 KINDS 의 id 로. 예: kindOf('문의') → 'ask' · kindOf('claude') → 'claude' · kindOf(undefined) → 'etc' @param {*} k @returns {string} [연계] ← core.mjs /api/push */
+export function kindOf(k) { const x = String(k == null ? '' : k).trim(), hit = KINDS.find((o) => o.id === x || o.alias.includes(x)); return hit ? hit.id : 'etc'; }
 
 /** 시간대 통계 여러 칸을 하나로 더한다. 예: sum([{n:60,okN:60,sum:1800,max:90,slow:0,down:0}]) → { n:60, avg:30, max:90, slow:0, down:0 } @param {Array<object|undefined>} list @returns {{n:number,avg:number|null,max:number,slow:number,down:number}} [연계] ← dayReport · rangeLine · weekReport */
 function sum(list) {
@@ -45,7 +64,7 @@ const spanText = (x) => `${hm(x.from)}~${x.open ? '지금' : hm(x.to)} 응답이
 const allSpans = (s) => [...s.spans, ...(s.bad && s.bad.n >= 2 ? [{ ...s.bad, open: true }] : [])];
 
 /** 그때 다시 시작한 까닭(짧은 말). 예: why(s, at) → '새 버전 배포' · 모르면 '' [연계] ← dayReport · bootsNote */
-const WHY_SHORT = { deploy: '새 버전 배포', same: '같은 버전 그대로 다시 뜸', grade: '감시자가 등급을 바꿈' };
+const WHY_SHORT = { deploy: '새 버전 배포', same: '같은 버전 그대로 다시 뜸', grade: '감시자가 등급을 바꿈', restart: '손으로 다시 시작' };
 const why = (s, at) => WHY_SHORT[(s.bootWhy || {})[at]] || '';
 /**
  * 다시 시작한 때들의 까닭을 알림 문장에 붙일 괄호 한 구절로.
@@ -177,7 +196,8 @@ export function incidentReport(s, inc, now, cfg) {
  *  · weekly 월요일 09시 「감시 정상」에 지난 한 주 정리         · hours  N시간마다 정각 뒤 첫 확인 때 방금 끝난 N시간 정리
  *  · none   정리는 보내지 않는다(앱 화면에서만 본다)
  * ⚠매일 09시 「감시 정상」 자체는 어떤 설정에서도 나간다 — 그것은 브리핑이 아니라 「감시자가 살아 있다」는 신호라서, 끄면 감시자가 죽은 것과 서버가 멀쩡한 것이 같아 보인다.
- * 예: brief='hours'·every=3 이고 15:00 이 되면 → acts 에 { t:'push', title:'3시간 정리', body:'12~15시: 정상. …', open:'/#analysis' } (open = 알림을 눌렀을 때 열 화면)
+ * 예: brief='hours'·every=3 이고 15:00 이 되면 → acts 에 { t:'push', title:'3시간 정리', body:'12~15시: 정상. …', open:'/#analysis', slot:'brief', calm:true } (open = 알림을 눌렀을 때 열 화면)
+ *   slot = 알림 자리(새 정리가 앞의 것을 덮는다) · calm = 그 구간에 느림·장애가 없었다 — 「살펴볼 것」까지 없으면 applyLooks 가 「목록에만」으로 돌린다(설정 「별일 없으면 울리지 않기」)
  * @param {object} s 상태(보낸 표식 s.briefed 를 고친다) @param {Array} acts logic.step 이 돌려준 할 일(이 함수가 보탠다) @param {number} now @param {object} cfg @param {object} [srv] 서버가 알려 준 자료(있으면 접속·요청을 한 구절 붙인다)
  * [연계] ← core.tick(step 바로 뒤) / → dayLine · rangeLine · weekReport
  */
@@ -187,24 +207,92 @@ export function briefs(s, acts, now, cfg, srv) {
     if (daily && p.brief === 'weekly' && weekday(t.day) === 1) { const w = weekReport(s, yesterday, now, cfg, srv); daily.body += ` · 지난 한 주(${w.title}): ${[w.headline + '.', ...w.facts].join(' ')}`; }
     if (p.brief === 'twice' && t.hour >= 21 && s.briefed !== t.day) {
         s.briefed = t.day;
-        acts.push({ t: 'push', ask: false, open: '/#brief', title: '오늘 정리', body: dayLine(dayReport(s, t.day, now, cfg, srv)) });
+        const r = dayReport(s, t.day, now, cfg, srv);
+        acts.push({ t: 'push', ask: false, open: '/#brief', slot: 'brief', calm: !(r.slow + r.down), title: '오늘 정리', body: dayLine(r) });
     }
     if (p.brief === 'hours') {
         const n = EVERY.includes(p.every) ? p.every : 3, slot = Math.floor(t.hour / n) * n, key = `${t.day}T${p2(slot)}/${n}`;
         if (s.briefed !== key) {
             s.briefed = key;
-            const line = rangeLine(s, now - ((now + 9 * HOUR) % DAY) + slot * HOUR, n, cfg, srv);   // 그 구간이 끝난 정각(한국 시각 slot 시)
-            if (daily) daily.body += ` · 방금 ${n}시간 — ${line}`; else acts.push({ t: 'push', ask: false, open: '/#analysis', title: `${n}시간 정리`, body: line });
+            const end = now - ((now + 9 * HOUR) % DAY) + slot * HOUR, line = rangeLine(s, end, n, cfg, srv);   // 그 구간이 끝난 정각(한국 시각 slot 시)
+            const b = sum(Array.from({ length: n }, (_, i) => s.stats[kst(end - (n - i) * HOUR).hourKey]));   // 그 구간에 느림·장애가 있었나 — 없으면 calm(applyLooks 가 「목록에만」으로 돌릴 수 있다)
+            if (daily) daily.body += ` · 방금 ${n}시간 — ${line}`; else acts.push({ t: 'push', ask: false, open: '/#analysis', slot: 'brief', calm: !(b.slow + b.down), title: `${n}시간 정리`, body: line });
         }
     }
+}
+
+/**
+ * 「살펴볼 것」 — 9시 알림 제목의 N가지와 본문 첫 줄(고른 기능 4-14·나-5). 사람이 손을 대야 할 수 있는 것만 고른다.
+ * 항목마다 검사 함수 하나다(LOOKS) — 늘릴 때는 이 배열에 함수 하나를 더하면 된다. 함수는 (s, srv, now, cfg, more) 를 받아 항목 하나 또는 null 을 돌려준다.
+ * level = 'red'(지금 알림·등급 변경이 막혀 있다) · 'yellow'(알아 둘 것). 빨강이 먼저, 같은 색 안에서는 배열 순서다.
+ * ⚠서버가 알려 준 값(srv)은 「받아 오기가 멈췄다 · 서버가 알림을 넘기지 못했다」를 말할 때만 쓴다 — 경고·전환 판단에는 쓰지 않는다.
+ * 예: lookItems(s, srv, now, cfg, { devices: 0 }) → [{ level:'red', text:'알림 받는 휴대폰이 없습니다', sub:'설정 맨 위 [이 휴대폰에서 알림 켜기]' }]
+ * @param {object} s 상태 @param {object} [srv] 저장 칸 'srv'(없으면 서버 쪽 두 항목은 건너뛴다) @param {number} now @param {object} cfg
+ * @param {{devices?:number}} [more] devices = 알림 받는 휴대폰 수(저장 칸 'subs' — 모르면 그 항목은 건너뛴다)
+ * @returns {Array<{level:'red'|'yellow', text:string, sub:string}>}
+ * [연계] ← core.judge(9시 알림 · 정리 브리핑) · core /api/state(looks — 화면용) / → applyLooks
+ */
+export function lookItems(s, srv, now, cfg, more = {}) {
+    const out = [];
+    for (const f of LOOKS) { const x = f(s, srv || null, now, cfg, more); if (x) out.push(x); }
+    return [...out.filter((x) => x.level === 'red'), ...out.filter((x) => x.level !== 'red')];
+}
+const LOOKS = [
+    // 알림 받는 휴대폰이 0대 — 이 알림도 아무 데도 가지 않는다. 화면에는 보인다
+    (s, srv, now, cfg, m) => (m.devices === 0 ? { level: 'red', text: '알림 받는 휴대폰이 없습니다', sub: '설정 맨 위 [이 휴대폰에서 알림 켜기]' } : null),
+    // Fly 열쇠가 없거나 받아 주지 않는다(401·403) — 경고가 나도 등급을 바꿀 수 없다
+    (s) => (s.fly && s.fly.key ? { level: 'red', text: '등급을 바꿀 수 없음 · Fly 열쇠 문제', sub: `${kst(s.fly.at).hm} ${s.fly.text}` } : null),
+    // 이번 달 요금이 알림 기준을 넘었다 — 그 달이 끝날 때까지 계속 적는다(사용자 결정 2026-12-16)
+    (s, srv, now, cfg) => (feeOver(s, now) ? { level: 'yellow', text: `이번 달 요금 알림 기준 ${s.prefs.fee}달러를 넘었습니다`, sub: `이번 달 ${won(monthMin(s, now), cfg)}(어림) · ${kst(s.fee.at).hm}에 넘음` } : null),
+    // Fly 는 전용 CPU 라는데 감시자는 올리지 않았다(누가 직접 올렸거나 되돌리기가 안 된 것) — 요금이 감시자 어림 밖에서 나간다
+    (s) => (s.fly && s.fly.odd && s.phase !== 'up' ? { level: 'yellow', text: '감시자가 올리지 않았는데 전용 CPU 입니다', sub: `${kst(s.fly.at).hm} Fly 에 물어본 값 · 이 시간은 요금 어림에 들어가지 않습니다` } : null),
+    // 서버 요약(접속·요청)을 오래 못 받았다 — 정리 브리핑의 접속·요청이 빠진다
+    (s, srv, now) => {
+        if (!srv || !srv.tried) return null;
+        if (!srv.at) return { level: 'yellow', text: '서버 요약을 한 번도 받지 못했습니다', sub: srv.err || '까닭이 기록되지 않았습니다' };
+        return now - srv.at > STALE_MIN * MIN ? { level: 'yellow', text: `서버 요약을 ${kst(srv.at).hm.slice(6)} 뒤로 받지 못했습니다`, sub: `${kst(srv.at).hm} 마지막으로 받음${srv.err ? ` · ${srv.err}` : ''}` } : null;
+    },
+    // 서버가 관리자 알림을 감시자에게 넘기지 못했다(마지막 실패가 마지막 성공보다 뒤) — 문의 알림 등이 안 왔을 수 있다
+    (s, srv) => {
+        const r = srv && srv.relay, f = r && r.lastFail;
+        return f && f.at >= r.lastOk ? { level: 'yellow', text: '서버 알림 넘기기 실패', sub: `${kst(f.at).hm} 「${f.title}」 — ${f.why}` } : null;
+    },
+    // 지난 24시간에 감시가 쉬었다 — 그 사이 일은 모른다
+    (s, srv, now) => {
+        const rs = (s.rests || []).filter((r) => r.to > now - DAY);
+        return rs.length ? { level: 'yellow', text: `감시가 ${restWords(rs[rs.length - 1], now)} 쉬었습니다${rs.length > 1 ? ` 외 ${rs.length - 1}번` : ''}`, sub: '그 사이 서버를 확인하지 못했습니다(지난 24시간)' } : null;
+    },
+];
+
+/**
+ * 「살펴볼 것」을 알림에 반영한다.
+ *  · 매일 9시 알림 — 제목 「감시 정상 · 살펴볼 것 N가지」(0이면 「감시 정상」 그대로), 본문 첫 줄은 가장 급한 것 하나(사용자 결정 2026-12-16)
+ *  · 별일 없는 정리 브리핑(calm) — 설정 「별일 없으면 울리지 않기」(prefs.hush)가 켜져 있고 살펴볼 것도 없으면 only(울리지 않고 목록에만)
+ * 예: applyLooks(acts, [{text:'알림 받는 휴대폰이 없습니다'}], s) → 9시 알림 title '감시 정상 · 살펴볼 것 1가지', body '알림 받는 휴대폰이 없습니다\n감시자가 살아 있습니다. …'
+ * @param {Array} acts 할 일(고친다) @param {Array} looks lookItems 의 결과 @param {object} s @returns {void}
+ * [연계] ← core.judge(briefs 뒤) / → core.notify(only 면 휴대폰을 깨우지 않는다)
+ */
+export function applyLooks(acts, looks, s) {
+    for (const a of acts) {
+        if (a.t !== 'push') continue;
+        if (a.daily) { if (looks.length) { a.title = `감시 정상 · 살펴볼 것 ${looks.length}가지`; a.body = `${looks[0].text}\n${a.body}`; } }
+        else if (a.slot === 'brief' && a.calm && s.prefs.hush && !looks.length) a.only = true;
+    }
+}
+
+/** 알림 설정을 한 줄로(저장했을 때의 답 · 기록). 예: '정리 브리핑 매일 아침 9시 · 별일 없으면 울리지 않음 · 일이 끝난 뒤 보고 울림 · 서버 다시 시작 목록에만 · 요금 알림 10달러' @param {object} p s.prefs @param {string} text setPrefs 가 돌려준 주기 글 @returns {string} [연계] ← core /api/prefs */
+export function prefsText(p, text) {
+    const only = (p.only || []).map((id) => (KINDS.find((k) => k.id === id) || {}).name).filter(Boolean);
+    return `정리 브리핑 ${text}${p.hush ? ' · 별일 없으면 울리지 않음' : ''} · 일이 끝난 뒤 보고 ${p.after ? '울림' : '목록에만'} · 서버 다시 시작 ${p.boot ? '울림' : '목록에만'}${p.deploy === false ? ' · 새 버전 올리기 실패 목록에만' : ''} · 요금 알림 ${p.fee ? p.fee + '달러' : '받지 않음'}${only.length ? ` · 목록에만: ${only.join(', ')}` : ''}`;
 }
 
 /**
  * 브리핑 설정을 바꾼다(모르는 값은 버리고 지금 값을 둔다). 화면은 바꾼 칸 하나만 보낸다.
  * 주기(brief·every)가 실제로 바뀐 순간에는 지금 구간을 이미 보낸 것으로 쳐서, 다음 정각부터 온다 — 안 그러면 바꾸자마자 지난 구간의 정리가 바로 온다.
  * 다른 칸(일이 끝난 뒤 보고 · 다시 시작 알림)만 바꿨을 때는 그 표식을 건드리지 않는다 — 건드리면 정각 직후에 체크 하나 바꾼 것으로 그 구간 정리가 사라진다.
- * 예: setPrefs(s, { brief:'hours', every:6 }, now) → s.prefs = { brief:'hours', every:6, after:true, boot:false } · 돌려주는 값 { changed:true, text:'6시간마다' }
- * @param {object} s @param {object} body 화면이 보낸 값 { brief?, every?, after?, boot? } @param {number} now
+ * 예: setPrefs(s, { brief:'hours', every:6 }, now) → s.prefs = { brief:'hours', every:6, after:true, boot:false, hush:true, fee:10, only:[] } · 돌려주는 값 { changed:true, text:'6시간마다' }
+ *     setPrefs(s, { mute:{ kind:'ask', on:true } }, now) → s.prefs.only = ['ask'] (문의 알림은 울리지 않고 목록에만) · setPrefs(s, { fee:20 }, now) → 요금 알림 기준 20달러
+ * @param {object} s @param {object} body 화면이 보낸 값 { brief?, every?, after?, boot?, deploy?, hush?, fee?, mute?:{kind,on} } @param {number} now
  * @returns {{changed:boolean, text:string}} changed = 무엇이든 실제로 바뀌었나 · text = 지금 주기를 말로
  * [연계] ← core.handle(POST /api/prefs)
  */
@@ -214,11 +302,74 @@ export function setPrefs(s, body, now) {
     if (typeof body.every === 'number' && EVERY.includes(body.every)) p.every = body.every;
     if (typeof body.after === 'boolean') p.after = body.after;
     if (typeof body.boot === 'boolean') p.boot = body.boot;
+    if (typeof body.deploy === 'boolean') p.deploy = body.deploy;   // 새 버전이 올라가지 못했을 때(고른 기능 4-26)
+    if (typeof body.hush === 'boolean') p.hush = body.hush;
+    if (typeof body.fee === 'number' && FEES.includes(body.fee)) p.fee = body.fee;
+    // 묶음 하나를 「목록에만」(on:true) · 「울림」(on:false)으로. KINDS 에 없는 것(늘 울리는 것 · 모르는 이름)은 받지 않는다
+    const m = body.mute;
+    if (m && typeof m === 'object' && typeof m.on === 'boolean' && KINDS.some((k) => k.id === m.kind)) {
+        const set = new Set((p.only || []).filter((x) => x !== m.kind)); if (m.on) set.add(m.kind);
+        p.only = KINDS.map((k) => k.id).filter((id) => set.has(id));
+    }
     if (cycle !== `${p.brief}/${p.every}`) {
         if (p.brief === 'hours') s.briefed = `${t.day}T${p2(Math.floor(t.hour / p.every) * p.every)}/${p.every}`;
         if (p.brief === 'twice' && t.hour >= 21) s.briefed = t.day;
     }
     return { changed: before !== JSON.stringify(p), text: { daily: '매일 아침 9시', twice: '하루 두 번(9시 · 21시)', weekly: '일주일에 한 번(월요일 9시)', hours: `${p.every}시간마다`, none: '받지 않음(앱 화면에서만)' }[p.brief] };
+}
+
+/** 홈 그래프 말풍선의 사건을 이만큼까지만 싣는다(최근 것부터). 넘치면 marks().from 이 「이보다 앞의 일은 모름」을 알린다 — 없으면 배포·알림이 쏟아진 주에 /api/report 가 끝없이 커진다 */
+export const MARKS_MAX = 150;
+/** 다시 시작한 까닭(말풍선의 긴 말). 「같은 버전」은 새 버전을 올린 것이 아니라고 밝힌다 — 사용자가 「배포 때문에 느려졌나」를 묻는 자리라서 [연계] ← marks */
+const WHY_LONG = { deploy: '새 버전 배포', same: '같은 버전 그대로 다시 뜸(새 버전을 올린 것이 아님)', grade: '감시자가 등급을 바꿈' };
+/**
+ * 홈 그래프의 말풍선과 작은 표시에 쓸 「그때 있었던 일」 목록을 만든다(최근 7일). 감시자가 이미 가진 기록과, 서버가 10분마다 알려 준 시간별 값만 쓴다 — 새로 모으는 것은 없다.
+ *  · ev = 사건 { at, k, t, to? } — k(종류): deploy(새 버전 배포로 다시 시작) · boot(그 밖의 다시 시작 — 까닭은 t 에) · alert(경고 — 이때부터 나빠짐) · calm(등급을 바꾸지 않고 정상으로 돌아옴)
+ *        · up(전용 CPU 로 올림) · down(원래 등급으로 되돌림) · rest(감시가 쉼 — to 까지) · span(느림·장애가 이어진 구간 — to 까지) · push(서버가 앱 사용자에게 보낸 알림 — 서버가 알려 준 값)
+ *    올린 때: 경고 없이 올린 일은 그 일의 시작(= 올린 때) · 경고를 거쳐 올린 일은 「되돌린 때 − 쓴 분」(분 단위로 반올림된 값이라 1분 안쪽으로 어긋날 수 있다) · 지금 올려 둔 것은 올린 때 그대로
+ *  · load = 서버가 알려 준 시간별 값 { h(1970년부터 센 시간 수), v(접속 수), r(요청 수), q(3초 넘은 요청 수), m(요청 수를 받아 온 분 수) } — 그 시간 전체의 값이다. 모르는 칸은 null(0 과 섞지 않는다).
+ *    서버 쪽 값이 늘면(예: 무거웠던 기능) 이 함수의 load 칸 하나와 화면(index.html LOAD_SAY) 한 줄을 더하면 된다.
+ *  · from = 이때부터의 일은 다 실었다. 목록이 넘쳐(MARKS_MAX · 감시자 목록의 LIST_MAX · 서버 알림의 넘침) 앞의 일이 빠졌으면 그 때 — 화면은 그보다 앞을 「모름」으로 적는다.
+ *  · loadAt = 서버 값을 마지막으로 받은 때(받은 적이 없으면 0 — 화면이 「아직 받지 못함」과 「그 시간 값 없음」을 가른다)
+ * ⚠보여 주기에만 쓴다. 경고·전환 판단에는 쓰지 않는다(서버 값은 서버가 멈추면 같이 끊긴다).
+ * 예: marks(s, now, cfg, srv).ev → [{ at: <08:20>, k: 'deploy', t: '서버 다시 시작 — 새 버전 배포 · 그 앞 10분에 느림·장애 3분' }, …]
+ * @param {object} s 감시자 상태 @param {number} now @param {object} cfg @param {object} [srv] 서버가 알려 준 자료(저장 칸 'srv')
+ * @returns {{from:number, ev:Array<{at:number,k:string,t:string,to?:number}>, load:Array<object>, loadAt:number}}
+ * [연계] ← report(→ core.mjs GET /api/report 의 marks) / → public/index.html spark(작은 표시) · tipText(말풍선)
+ */
+export function marks(s, now, cfg, srv) {
+    const start = now - 7 * DAY, ev = [], cuts = [start];
+    const add = (at, k, t, to) => { if ((to || at) > start && at <= now) ev.push(to ? { at, k, t, to } : { at, k, t }); };
+    const full = (list) => list.length >= cfg.LIST_MAX;   // 감시자 목록이 가득 찼으면 그보다 앞의 것은 밀려났을 수 있다
+    for (const at of s.boots) {
+        const w = (s.bootWhy || {})[at], bad = (s.bootBad || {})[at];
+        add(at, w === 'deploy' ? 'deploy' : 'boot', `서버 다시 시작 — ${WHY_LONG[w] || '까닭 모름'}${bad ? ` · 그 앞 10분에 느림·장애 ${bad}분` : ''}`);
+    }
+    if (full(s.boots)) cuts.push(s.boots[0]);
+    for (const i of [...s.incidents, ...(s.inc ? [{ ...s.inc, open: true }] : [])]) {
+        const alerted = i.kind === '느림' || i.kind === '장애';
+        if (alerted) add(i.from, 'alert', `경고 — 응답 ${i.kind}(이때부터 나빠짐)${i.open ? ' · 지금도 진행 중' : ''}`);
+        if (i.open) continue;
+        if (i.up) {
+            add(alerted ? i.to - i.up * MIN : i.from, 'up', `전용 CPU 로 올림${alerted ? '' : `(${i.kind})`}`);
+            add(i.to, 'down', `원래 등급으로 되돌림 — 전용 CPU ${span(i.up)} 사용`);
+        } else if (alerted) add(i.to, 'calm', '응답이 정상으로 돌아옴 — 경고 풀림(등급은 바꾸지 않음)');
+    }
+    if (full(s.incidents)) cuts.push(s.incidents[0].from);
+    if (s.phase === 'up') add(s.upAt, 'up', `전용 CPU 로 올림(${s.upBy === 'auto' ? '자동' : '손으로'}) · 지금도 사용 중`);
+    for (const x of allSpans(s)) add(x.from, 'span', `응답이 나빴음 — ${x.n}분(느림 ${x.n - x.down}분 · 장애 ${x.down}분)${x.max ? `, ${slowest(x.down)} ${sec(x.max)}초` : ''}`, x.open ? Math.max(x.to, x.from + 1) : x.to);
+    if (full(s.spans)) cuts.push(s.spans[0].from);
+    for (const r of s.rests || []) add(r.from, 'rest', '감시가 쉼 — 그 사이 서버를 확인하지 못함', r.to);
+    const sv = srv || {};
+    // 알림 제목은 30자까지만(말풍선 한 줄 · 답 크기 — 서버가 준 제목은 60자까지 받아 둔다)
+    for (const x of sv.pushes || []) add(x.at, 'push', `서버가 알림 「${x.title.length > 30 ? x.title.slice(0, 30) + '…' : x.title}」 ${num(x.count)}명에게 보냄${x.missed ? `(못 받은 기기 ${num(x.missed)})` : ''}`);
+    if (sv.pushFrom) cuts.push(sv.pushFrom);
+    ev.sort((a, b) => a.at - b.at);
+    if (ev.length > MARKS_MAX) { ev.splice(0, ev.length - MARKS_MAX); cuts.push(ev[0].at); }
+    // 서버가 알려 준 시간별 값 — 칸 이름은 한국 시각의 「YYYY-MM-DDTHH」. r·q 는 그 시간에 요청 수를 받아 온 분(m)이 있을 때만 안다
+    const load = Object.entries(sv.hours || {}).map(([k, h]) => ({ h: Date.parse(k + ':00:00+09:00') / HOUR, ...h })).filter((h) => h.h * HOUR > start - HOUR)
+        .sort((a, b) => a.h - b.h).map((h) => ({ h: h.h, v: h.v == null ? null : h.v, r: h.m > 0 ? h.r : null, q: h.m > 0 ? h.q : null, m: Math.round(h.m || 0) }));
+    return { from: Math.max(...cuts), ev, load, loadAt: sv.at || 0 };
 }
 
 /**
@@ -237,5 +388,6 @@ export function report(s, now, cfg, srv) {
         days, week: weekReport(s, today, now, cfg, srv),
         incidents: [...(s.inc ? [s.inc] : []), ...s.incidents.slice().reverse()].map((i) => incidentReport(s, i, now, cfg)),
         log: s.log.slice().reverse().map((e) => e.text),
+        marks: marks(s, now, cfg, srv),   // 홈 그래프의 말풍선과 작은 표시(최근 7일) — 이미 1분에 한 번 받아 가는 이 답에 싣는다(상태 답은 15초마다라 무겁게 하지 않는다)
     };
 }

@@ -68,8 +68,8 @@ async function check(name, fn) { try { await fn(); console.log('✅', name); pas
      * 화면 하나를 연다. late = 「감시자의 지금」이 마지막 확인보다 얼마나 뒤인가(ms) — 그 뒤로는 실제 시간만큼 흐른다.
      * @returns {{p: import('playwright').Page, net: {down: boolean}, close: Function, t: Function, cls: Function}}
      */
-    async function open(state, { late = 20000, devices = 1, width = 360, down = false, reducedMotion = 'no-preference', mins = [], touch = false } = {}) {
-        const map = new Map([['state', state], ['subs', Array.from({ length: devices }, (_, i) => ({ endpoint: 'https://push.example/' + i }))]]);
+    async function open(state, { late = 20000, devices = 1, width = 360, down = false, reducedMotion = 'no-preference', mins = [], touch = false, srv = null } = {}) {
+        const map = new Map([['state', state], ['subs', Array.from({ length: devices }, (_, i) => ({ endpoint: 'https://push.example/' + i }))], ...(srv ? [['srv', srv]] : [])]);   // srv = 서버가 알려 준 값(저장 칸 'srv')
         for (const [at, ms] of mins) map.set(L.minKey(at), L.minAdd(map.get(L.minKey(at)), at, ms));   // mins = 감시자가 따로 저장해 둔 1분 값(6시간·24시간 보기용)
         const t0 = Date.now(), net = { down, hang: false, noReport: false, noMins: false, mins: [] };   // down = 못 닿음 · hang = 요청이 끝나지 않음 · noReport = 분석 자료만 못 받음 · noMins = 1분 값만 못 받음 · mins = /api/mins 를 물은 기록(물음표 뒤)
         const one = (k) => (map.has(k) ? structuredClone(map.get(k)) : undefined);
@@ -100,7 +100,15 @@ async function check(name, fn) { try { await fn(); console.log('✅', name); pas
         const span = async (name) => { await p.locator('#n-span button', { hasText: new RegExp('^' + name + '$') }).click(); };            // 기간 단추를 누른다
         const label = () => p.locator('#n-line svg').getAttribute('aria-label'), axis = () => p.locator('#n-axis span').allTextContents();
         const until = (re) => p.waitForFunction((r) => new RegExp(r).test(document.querySelector('#n-line svg').getAttribute('aria-label')), re.source);   // 그림의 설명이 이 꼴이 될 때까지
-        return { p, ctx, core, net, t, cls, shot, errs, anim, gray, span, label, axis, until, close: () => ctx.close() };
+        // 그래프에서 때 at 의 자리를 누른다(그림의 가로 4 ~ R−4 / 320 이 값의 범위 — spark). touch 면 손가락으로
+        const tap = async (at, { finger = false } = {}) => {
+            const [x, y] = await p.evaluate((t) => { const g = chart.geo, r = document.querySelector('#n-line svg').getBoundingClientRect(); return [r.left + (4 + (t - g.a) / (g.b - g.a) * (g.R - 8)) * r.width / 320, r.top + r.height / 2]; }, at);
+            if (finger) await p.touchscreen.tap(x, y); else await p.mouse.click(x, y);
+        };
+        // 말풍선의 글 — 줄마다(맨 윗줄 · 설명 · 있었던 일 「때 글」 · 서버 값 한 줄). [×] 단추는 뺀다
+        const tip = () => p.evaluate(() => [...document.querySelectorAll('#n-tip b, #n-tip div.s, #n-tip li, #n-tip .ld')].map((e) => { const t = e.querySelector('.t'); return t ? t.textContent + ' ' + e.textContent.slice(t.textContent.length) : e.textContent; }).join('\n'));
+        const marked = () => p.waitForFunction(() => rep && rep.marks && document.querySelector('#n-line svg'));   // 분석 자료(그때 있었던 일)까지 받았다
+        return { p, ctx, core, net, t, cls, shot, errs, anim, gray, span, label, axis, until, tap, tip, marked, close: () => ctx.close() };
     }
 
     try {
@@ -136,7 +144,7 @@ async function check(name, fn) { try { await fn(); console.log('✅', name); pas
             const w = await open(base([SLOW, SLOW, SLOW, SLOW, SLOW, SLOW, SLOW]));   // 20:59 에 경고(5번째) → 21:04 부터 자동
             assert.equal(await w.t('pill'), '경고 · 느림 7분째'); assert.ok((await w.cls()).includes('bad'));
             assert.equal(await w.t('n-say'), '답이 없고 계속 나쁘면 약 3분 뒤 자동으로 올립니다.');
-            assert.equal(await w.p.locator('#askrow').isVisible(), true); assert.match(await w.t('n-cost'), /^올리면 1시간에 약 0\.06달러\(약 90원\) 추가\(어림\) · 서버가 한 번 다시 시작합니다$/);
+            assert.equal(await w.p.locator('#askrow').isVisible(), true); assert.equal(await w.t('n-cost'), '올리면 1시간 약 90원(어림) · 서버가 한 번 다시 시작합니다');   // 2026-12-16 고른 기능 다-3 — 경고 알림 본문과 같은 말(원화 어림)
             await w.shot('alerted');
             await w.p.locator('#ignore').click(); await w.p.waitForFunction(() => /등급을 바꾸지 않고 둡니다/.test(document.getElementById('n-say').textContent));
             assert.match(await w.t('n-say'), /^지금은 등급을 바꾸지 않고 둡니다\. 약 30분 뒤에도 나쁘면 다시 묻습니다\(그동안 자동으로 올리지 않습니다\)\.$/);
@@ -250,8 +258,9 @@ async function check(name, fn) { try { await fn(); console.log('✅', name); pas
             assert.deepEqual(await w.p.locator('#n-span button').evaluateAll((b) => b.map((x) => x.textContent + x.getAttribute('aria-pressed'))), ['60분true', '6시간false', '24시간false', '7일false']);
             assert.deepEqual(await w.axis(), ['60분 전', '30분 전', '지금']); assert.equal(await w.p.locator('#n-note').isHidden(), true); assert.deepEqual(w.net.mins, []);   // 60분만 볼 때는 1분 값을 따로 묻지 않는다
             await w.span('6시간'); await w.until(/^최근 6시간 응답 시간 — 확인 191번/);
-            // 감시를 17:51 에 시작한 상태다: 그 앞 2시간 29분은 「확인 못 함」 띠이고, 17시대의 한 시간 점 하나가 1분 값 앞에 놓인다
-            assert.equal(await w.label(), '최근 6시간 응답 시간 — 확인 191번 · 느림 0번 · 장애 2번(답이 없던 확인 2번) · 가장 느린 값 0.90초 · 확인하지 못한 시간 약 2시간 29분 · 17:51 이전은 한 시간에 한 점');
+            // 감시를 17:51 에 시작한 상태다: 그 앞 2시간 50분은 「확인 못 함」 띠다. 17시대의 한 시간 점은 두지 않는다 — 그 점은 17:51 뒤의 값만으로 된 것이라
+            // 경계 앞에 찍으면 1분 값을 한 번 더 그린 셈이다(2026-12-16 그래프 말풍선 — 1분 값이 시작되는 시간은 한 시간 점으로 두지 않는다. 전에는 「약 2시간 29분」)
+            assert.equal(await w.label(), '최근 6시간 응답 시간 — 확인 191번 · 느림 0번 · 장애 2번(답이 없던 확인 2번) · 가장 느린 값 0.90초 · 확인하지 못한 시간 약 2시간 50분 · 17:51 이전은 한 시간에 한 점');
             assert.deepEqual(await w.axis(), ['6시간 전', '3시간 전', '지금']); assert.equal(await w.p.locator('#n-line circle.pulse').count(), 1);
             assert.equal(await w.t('n-note'), '17:51 이전은 1분 값이 아직 없어 한 시간에 한 점입니다 · 두 손가락으로 벌리면 크게 봅니다');
             assert.equal(w.net.mins.length, 1); assert.match(w.net.mins[0], /^\?from=\d{13}$/); await w.shot('span-6h');
@@ -271,7 +280,10 @@ async function check(name, fn) { try { await fn(); console.log('✅', name); pas
             const r = await open(s, { mins: list.slice(-180) });                                                        // 이 기능이 올라간 지 3시간 된 때: 1분 값은 18:02 부터만 있다
             await r.span('24시간'); await r.until(/확인 180번/);
             assert.equal(await r.label(), '최근 24시간 응답 시간 — 확인 180번 · 느림 0번 · 장애 0번 · 가장 느린 값 4.2초 · 18:02 이전은 한 시간에 한 점');   // 03:30 의 4.2초는 한 시간 점으로 남아 있다
-            assert.equal(await r.p.locator('#n-line rect.gap').count(), 0); assert.equal(await r.p.locator('#n-line line.seg').count(), 22 + 179);   // 한 시간 점 22개(어제 21시 ~ 오늘 18시) + 1분 값 180개가 한 줄로 이어진다
+            assert.equal(await r.p.locator('#n-line rect.gap').count(), 0); assert.equal(await r.p.locator('#n-line line.seg').count(), 20 + 179);   // 한 시간 점 21개(어제 21시 ~ 오늘 17시) + 1분 값 180개 — 둘은 잇지 않는다(2026-12-16 그래프 말풍선: 이으면 경계에 장애 같은 세로줄이 생긴다).
+            // 1분 값이 시작되는 18시는 한 시간 점으로 두지 않는다(그 시간의 가장 나쁜 값에 18:02 뒤의 값이 섞여 경계 앞에 한 번 더 솟는다). 전에는 22개 + 180개를 한 줄로(22 + 179)
+            assert.equal(await r.p.locator('#n-line line.seg.hr').count(), 20); assert.equal(await r.p.locator('#n-line line.edge').count(), 1);   // 한 시간 쪽은 흐린 점선 · 경계는 흐린 세로 점선 하나
+            assert.deepEqual(await r.p.locator('#n-line svg text').allTextContents(), ['장애 8초', '느림 3초', '1시간 단위']);   // 경계 오른쪽은 자리가 좁아(18:02 ~ 지금) 「1분 단위」를 적지 않는다
             assert.equal(await r.p.locator('#n-line line.seg[stroke="#f2b84b"]').count(), 2); assert.equal(await r.p.locator('#n-line line.seg[stroke="#ff6b6b"]').count(), 2);   // 03시(느림) · 12시(답 없음)의 한 시간 점 앞뒤
             assert.equal(await r.t('n-note'), '18:02 이전은 1분 값이 아직 없어 한 시간에 한 점입니다 · 두 손가락으로 벌리면 크게 봅니다'); await r.shot('span-24h-mixed'); await r.close();
         });
@@ -310,6 +322,65 @@ async function check(name, fn) { try { await fn(); console.log('✅', name); pas
             await w.p.locator('#n-note button').click();
             assert.deepEqual(await w.axis(), ['24시간 전', '12시간 전', '지금']); assert.equal(await w.p.locator('#n-line circle.pulse').count(), 1); assert.equal(w.net.mins.length, 1);   // 크게 보는 것은 받아 둔 값을 다시 그릴 뿐이다
             assert.ok(await w.p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), '옆으로 넘침'); assert.deepEqual(w.errs, []); await w.close();
+        });
+        // ── 그래프 말풍선 — 그때 있었던 일(2026-12-16 사용자 「해당시간 또는 점을 누르면 어떤 부하가있었는지, 서버배포가있었는지 등이 말풍선처럼」 — DESIGN.md 「그래프 말풍선 — 그때 있었던 일」) ──
+        /** 20:52 에 새 버전으로 다시 시작한 상태(그 앞 20:48~20:51 느림 4번) — base() 와 같은 191번 확인. */
+        function deployed() {
+            const s = L.initialState(), n = 191; s.daily = L.kst(T).day;
+            for (let i = 0; i < n; i++) { const at = T - (n - 1 - i) * MIN, back = n - 1 - i, b = at >= Date.parse(B); L.step(s, { ok: true, ms: back >= 10 && back <= 13 ? 4200 : back === 9 ? 2400 : 40, started: b ? B : A, build: b ? 'v2' : 'v1' }, at, cfg); }
+            return s;
+        }
+        const SRV = { at: T - 60000, hours: { [L.kst(T - 10 * MIN).hourKey]: { v: 420, r: 12400, q: 14, m: 60 } }, pushes: [{ at: T - 15 * MIN, title: '풍랑경보 발효', count: 760, missed: 3 }] };
+        await check('★말풍선: 60분 — 배포로 다시 시작한 점을 누르면 그때 값 · 다시 시작 까닭 · 앞의 느림 · 그 시간 전체의 접속·요청·보낸 알림(서버 값이라고 밝힌다) / 그래프 위 작은 표시 / 새로 받아도 남고 ×·밖을 누르면 닫힌다', async () => {
+            const w = await open(deployed(), { srv: SRV }); await w.marked();
+            assert.equal(await w.p.locator('#n-line rect.mk-deploy').count(), 1); assert.equal(await w.p.locator('#n-line line.mk-line').count(), 1); assert.equal(await w.p.locator('#n-line circle.mk-push').count(), 1);
+            assert.equal(await w.t('n-keys'), '■새 버전 배포●서버가 보낸 알림 · 누르면 그때 있었던 일'); assert.equal(await w.p.locator('#n-tip').isHidden(), true);
+            await w.tap(T - 9 * MIN);                                                                                  // 20:52 — 배포로 다시 시작한 것을 본 확인
+            assert.equal(await w.p.locator('#n-tip').isVisible(), true);
+            assert.equal(await w.tip(), '20:52 · 응답 2.4초 · 정상\n20:48~20:51 응답이 나빴음 — 4분(느림 4분 · 장애 0분), 가장 느린 값 4.2초\n20:52 서버 다시 시작 — 새 버전 배포 · 그 앞 10분에 느림·장애 4분\n20시대 전체(서버가 알려 준 값) — 접속 420번 · 요청 12,400건 · 3초 넘게 걸린 요청 14건 · 보낸 알림 1번 — 20:46 「풍랑경보 발효」 760명에게 보냄(못 받은 기기 3)');
+            assert.equal(await w.p.locator('#n-line circle.cur').count(), 1); await w.shot('tip-deploy');
+            await w.p.evaluate(() => refresh(true)); assert.match(await w.tip(), /^20:52 · 응답 2\.4초/);           // 15초마다 새로 받아도 같은 점의 말풍선이 남는다
+            const box = await w.p.locator('#n-tip').boundingBox(), card = await w.p.locator('#top').boundingBox();
+            assert.ok(box.x >= card.x && box.x + box.width <= card.x + card.width + 1, '말풍선이 카드 밖으로 나감'); assert.ok(await w.p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), '옆으로 넘침');
+            await w.p.locator('#n-tip button').click(); assert.equal(await w.p.locator('#n-tip').isHidden(), true); assert.equal(await w.p.locator('#n-line .cur').count(), 0);
+            await w.tap(T - 9 * MIN); assert.equal(await w.p.locator('#n-tip').isVisible(), true);
+            await w.p.locator('#t-okp').click(); assert.equal(await w.p.locator('#n-tip').isHidden(), true);              // 그래프 밖을 누르면 닫힌다
+            await w.tap(T - 30 * MIN);                                                                                 // 아무 일도 없던 때 — 무엇을 찾아봤는지 적고 「없습니다」
+            assert.match(await w.tip(), /^20:31 · 응답 0\.04초 · 정상\n이 근처에 감시자가 기록한 일\(다시 시작 · 경고 · 등급 변경 · 감시 쉼 · 나쁜 구간\)은 없습니다\.\n20시대 전체/);
+            await w.p.locator('#n-tip li').first().click(); assert.equal(await w.p.locator('#n-tip').isHidden(), true);   // 말풍선을 누르면 닫힌다(위의 기간 단추를 덮고 있을 수 있어서)
+            await w.tap(T - 30 * MIN); await w.p.evaluate(() => pickSpan(1)); assert.equal(await w.p.locator('#n-tip').isHidden(), true); assert.deepEqual(w.errs, []); await w.close();   // 기간을 바꾸면 닫힌다
+        });
+        await check('★말풍선: 0 과 모름을 섞지 않는다 — 분석 자료를 못 받으면 「아직 받지 못했습니다」 · 서버 값을 받은 적이 없으면 「아직 받은 적이 없습니다」 · 손가락으로 눌러도 뜬다', async () => {
+            const w = await open(deployed(), { touch: true }); w.net.noReport = true; await w.p.evaluate(() => { rep = null; return refresh(true); });
+            await w.tap(T - 9 * MIN, { finger: true });
+            assert.equal(await w.tip(), '20:52 · 응답 2.4초 · 정상\n그때 있었던 일은 아직 받지 못했습니다(분석 자료를 받는 중이거나 받지 못함).');
+            assert.equal(await w.p.locator('#n-line .mk').count(), 0); assert.equal(await w.p.locator('#n-keys').isHidden(), true);   // 받지 못했으면 표시도 없다(「아무 일 없음」처럼 보이는 것은 말풍선이 바로잡는다)
+            w.net.noReport = false; await w.p.evaluate(() => refresh(true));
+            assert.match(await w.tip(), /서버 다시 시작 — 새 버전 배포 · 그 앞 10분에 느림·장애 4분\n20시대 전체\(서버가 알려 준 값\) — 접속·요청은 서버에서 아직 받은 적이 없습니다$/); assert.deepEqual(w.errs, []); await w.close();
+        });
+        await check('★말풍선: 7일 — 한 시간을 누르면 「…시대 · 가장 나쁜 값(1시간 단위)」과 그 시간의 일 · 회색 띠를 누르면 「확인 못 함 — 0 이 아닙니다」', async () => {
+            const [s, list] = long(), w = await open(s, { mins: list, srv: SRV }); await w.marked();
+            await w.span('7일'); await w.until(/^최근 7일/);
+            const h03 = Date.UTC(2026, 11, 14, 18, 30);                                                                  // 12/15 03시대 — 4.2초 느림이 한 번 있던 시간
+            await w.tap(h03); assert.match(await w.tip(), /^03시대 · 가장 나쁜 값 4\.2초\n1시간 단위 — 이 시간 전체에서 가장 나빴던 확인입니다\n/);
+            await w.shot('tip-7d');
+            await w.tap(T - 4 * 24 * 60 * MIN);                                                                          // 4일 전 — 감시 전이라 값이 없다
+            assert.match(await w.tip(), /^12\/8 21:01~12\/14 \d\d:\d\d · 확인 못 함\n이 사이에는 잰 값이 없습니다\(감시가 쉬었거나 감시를 시작하기 전\)\. 0 이 아닙니다\.\n/); assert.deepEqual(w.errs, []); await w.close();
+        });
+        await check('★경계: 6시간 — 1분 값이 시작되는 곳은 흐린 세로 점선과 「1시간 단위 | 1분 단위」, 한 시간 점은 흐린 점선이고 1분 값과 잇지 않는다(장애 같은 세로줄이 없다) · 감시가 쉰 곳은 회색 띠로 따로', async () => {
+            const [s, list] = long(), w = await open(s, { mins: list.filter((m) => m[0] >= T - 4 * 60 * MIN - 30 * MIN) }); await w.marked();   // 1분 값은 16:31 부터만
+            await w.span('6시간'); await w.until(/16:31 이전은 한 시간에 한 점/);
+            assert.equal(await w.p.locator('#n-line line.edge').count(), 1); assert.deepEqual(await w.p.locator('#n-line svg text').allTextContents(), ['장애 8초', '느림 3초', '1시간 단위', '1분 단위']);
+            assert.equal(await w.p.locator('#n-line line.seg').count(), 270); assert.equal(await w.p.locator('#n-line rect.gap').count(), 0);   // 한 시간 점은 15시대 하나(점으로만) — 16시는 1분 값이 시작되는 시간이라 두지 않는다. 1분 값 271개 = 270 구간 · 띠는 없다
+            const segs = await w.p.locator('#n-line line.seg').evaluateAll((l) => l.map((e) => [Number(e.getAttribute('x1')), Number(e.getAttribute('x2')), e.classList.contains('hr')]));
+            const edge = Number(await w.p.locator('#n-line line.edge').getAttribute('x1'));
+            assert.ok(segs.every(([a, b, hr]) => (hr ? b <= edge : a >= edge - 0.1)), '경계를 가로지르는 선이 있다'); await w.shot('edge-6h'); await w.close();
+            const r = L.initialState(); r.daily = L.kst(T).day;                                                          // 감시가 40분 쉰 상태 — 회색 띠(확인 못 함)는 경계 표시와 다르다
+            const rl = []; for (let i = 0; i < 120; i++) { if (i >= 50 && i < 90) continue; const at = T - (119 - i) * MIN; L.step(r, ok(40, at), at, cfg); rl.push([at, 40]); }
+            const g = await open(r, { mins: rl }); await g.marked(); assert.equal(await g.p.locator('#n-line rect.gap').count(), 1);   // 60분: 쉰 40분 가운데 30분이 띠 하나(기록된 「감시 쉼」과 겹치면 띠를 하나 더 칠하지 않는다)
+            await g.span('6시간'); await g.until(/확인 80번/);
+            assert.equal(await g.p.locator('#n-line line.edge').count(), 0); assert.equal(await g.p.locator('#n-line rect.gap').count(), 2);   // 앞(감시 전)과 가운데(쉼)
+            await g.tap(T - 50 * MIN); assert.match(await g.tip(), /· 확인 못 함\n이 사이에는 잰 값이 없습니다.+\n\d\d:\d\d~\d\d:\d\d 감시가 쉼 — 그 사이 서버를 확인하지 못함$/); await g.shot('tip-rest'); assert.deepEqual(g.errs, []); await g.close();
         });
     } finally { await browser.close(); }
     console.log(`\n${pass} PASS / ${fail} FAIL`);
