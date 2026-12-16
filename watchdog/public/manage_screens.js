@@ -51,7 +51,9 @@ function nativeSpec() {
     if (rm) { if (adm.chat.key !== rm[1]) { adm.chat.key = rm[1]; adm.chat.room = null; adm.chat.roomErr = ''; } return 'room'; }   // 쓰던 답장은 방마다 drafts 에 남는다
     const cm = /^croom\.(new|r\d{1,9})$/.exec(k);   // 클로드 대화방(manage_claude.js — 서버 방 번호 꼴 r<숫자> · 새 대화는 new)
     if (cm) { if (adm.cl.room !== cm[1]) { adm.cl.room = cm[1]; adm.cl.rv = null; adm.cl.rerr = ''; } return 'croom'; }
-    return k !== 'room' && k !== 'croom' && Object.hasOwn(NATIVE, k) ? k : '';
+    const bm = /^bitem\.([A-Za-z0-9%._~-]{1,300})$/.exec(k);   // 통보문 확인 건(manage_bulletin.js — 건 열쇠는 encodeURIComponent 로 싸서 온다)
+    if (bm) { let key = ''; try { key = decodeURIComponent(bm[1]); } catch (e) { return ''; } if (adm.bl.key !== key) adm.bl.key = key; return 'bitem'; }
+    return k !== 'room' && k !== 'croom' && k !== 'bitem' && Object.hasOwn(NATIVE, k) ? k : '';
 }
 
 /**
