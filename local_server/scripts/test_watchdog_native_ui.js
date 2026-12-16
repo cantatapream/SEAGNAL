@@ -87,6 +87,20 @@ function blData() {
         previews: [], applies: [], dismisses: [], undos: [], pv: 'ok', ap: 'ok', list: 'ok' };
 }
 
+// 수집 오류(manage_errors.js) 가짜 자료 — 서버 routes/admin.js 와 같은 꼴. 통보문 열쇠에는 ':' 가 들어 있다(주소에 넣을 때 싸야 한다)
+const RK1 = 'KTKO201:20261216', RK2 = 'KTKO202:20261216', PK1 = 'KTKO301:20261216', FK1 = 'KTKO401:20261216';
+function erData() {
+    return { review: [{ reportId: RK1, title: '서해중부 풍랑 통보 제3호', referenceText: '참고사항 해상키워드: 풍랑, 너울', detectedAt: '2026-12-16T04:40:00.000Z', acknowledged: false },
+            { reportId: RK2, title: '남해 통보 제7호', referenceText: '6시간 재시도 실패 (사유: 빈 통보문, 36회 시도)', detectedAt: '2026-12-16T03:10:00.000Z', acknowledged: false },
+            { reportId: 'OLD', title: '확인한 것', referenceText: '', detectedAt: '2026-12-15T03:10:00.000Z', acknowledged: true }],
+        retry: { [PK1]: { title: '동해 통보 제2호', reason: 'API_RATE_LIMIT', firstSeen: '2026-12-16T02:26:00.000Z', retryCount: 4 } },
+        fail: [{ reportId: FK1, title: '제주 통보 제5호', error: 'AI 응답 없음', retriesUsed: 5, failedAt: '2026-12-16T03:55:00.000Z' }],
+        dmdw: [{ id: 'dm1', type: 'login_fail_credential', title: '방재기상플랫폼 로그인 실패', body: '아이디나 비밀번호를 확인하세요', detail: 'HTTP 401', detectedAt: '2026-12-16T04:20:00.000Z', acknowledged: false },
+            { id: 'dm2', type: 'recovered', title: '방재기상플랫폼 다시 됨', body: '로그인이 다시 됩니다', detectedAt: '2026-12-16T02:00:00.000Z', acknowledged: true, acknowledgedReason: 'auto-recovered', acknowledgedAt: '2026-12-16T02:00:05.000Z' }],
+        keys: [{ label: '기본', onCooldown: false, remainingMs: 0 }, { label: '보조', onCooldown: true, remainingMs: 7 * 60000 + 1 }],
+        down: {}, act: 'ok', actDelay: 0, calls: [] };
+}
+
 let pass = 0, fail = 0;
 async function check(name, fn) { try { await fn(); console.log('✅', name); pass++; } catch (e) { console.error('❌', name, e && e.message); fail++; } }
 
@@ -106,8 +120,8 @@ async function check(name, fn) { try { await fn(); console.log('✅', name); pas
             list: async ({ prefix = '', end, limit = Infinity } = {}) => new Map([...map.keys()].filter((k) => k.startsWith(prefix) && (end === undefined || k < end)).sort().slice(0, limit).map((k) => [k, one(k)])), delete: async (keys) => { for (const k of keys) map.delete(k); } },
             { TARGET: APP, FLY_APP: 'x', FLY_API_TOKEN: 't', WATCHDOG_PASSWORD: PW }, { fetch: async () => { throw new Error('바깥 통신 없음(시험)'); }, now: () => T + 20000 + (Date.now() - t0) });
         const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block' }), p = await ctx.newPage();
-        const errs = [], net = { push, hist, sent: [], asked: [], rooms: chatRooms(), replies: [], chat: 'ok', reply: 'ok', cl: clData(), bl: blData() }; p.on('pageerror', (e) => errs.push(String(e)));
-        const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'content-type,x-admin-token', 'access-control-allow-methods': 'GET,POST' };
+        const errs = [], net = { push, hist, sent: [], asked: [], rooms: chatRooms(), replies: [], chat: 'ok', reply: 'ok', cl: clData(), bl: blData(), er: erData() }; p.on('pageerror', (e) => errs.push(String(e)));
+        const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'content-type,x-admin-token', 'access-control-allow-methods': 'GET,POST,DELETE' };
         const json = (route, status, body) => route.fulfill({ status, headers: { ...CORS, 'content-type': 'application/json' }, body: JSON.stringify(body) });
         await ctx.route('**/*', async (route) => {
             const q = route.request(), u = new URL(q.url());
@@ -169,6 +183,33 @@ async function check(name, fn) { try { await fn(); console.log('✅', name); pas
                         return json(route, 200, { ok: true, id: 'dnew', at: 1 }); }
                     if (sub === 'dismiss') { B.dismisses.push(body); return json(route, 200, { ok: true }); }
                     if (sub === 'undo') { B.undos.push(body); return json(route, 200, { ok: true }); }
+                }
+                // ── 수집 오류(routes/admin.js) — down[칸] = 500 이면 그 칸만 못 받는다 · act = 처리의 답('ok' | 500 | 'cut' | 'nope'(200 + success:false)) ──
+                const E = net.er, er = /^\/api\/admin\/(review-needed\/pending|review-needed\/acknowledge|review-needed\/acknowledge-all|pending-retries|collect-failures|dmdw-errors|gemini-status)(?:\/([^/]+))?(\/raw|\/acknowledge)?$/.exec(u.pathname);
+                if (er) {
+                    const [, what, id, tail] = er, m = q.method(), page = (a) => json(route, 200, { data: a, pagination: { page: 1, limit: 100, total: a.length, totalPages: 1 } });
+                    const down = { 'review-needed/pending': 'review', 'pending-retries': 'retry', 'collect-failures': 'fail', 'dmdw-errors': 'dmdw', 'gemini-status': 'gem' }[what];
+                    if (m === 'GET' && !tail && !id) {
+                        if (E.down[down] === 500) return json(route, 500, { error: down + ' 조회 오류' });
+                        if (E.down[down] === 'html') return route.fulfill({ status: 200, headers: CORS, contentType: 'application/json', body: '{"x":1}' });
+                        if (what === 'review-needed/pending') { const a = E.review.filter((r) => !r.acknowledged); if (E.listDelay) { const d = E.listDelay; E.listDelay = 0; await new Promise((r) => setTimeout(r, d)); } return page(a); }   // 늦게 답해도 내용은 요청이 온 때의 것
+                        if (what === 'pending-retries') return page(Object.entries(E.retry).map(([k, v]) => ({ reportId: k, ...v, elapsedMs: 95 * MIN })));
+                        if (what === 'collect-failures') return page(E.fail);
+                        if (what === 'dmdw-errors') return json(route, 200, E.dmdw);
+                        return json(route, 200, { keys: E.keys, count: E.keys.length, hasAnyKey: E.keys.length > 0 });
+                    }
+                    if (tail === '/raw') { if (E.rawDelay) await new Promise((r) => setTimeout(r, E.rawDelay)); E.calls.push('RAW ' + decodeURIComponent(id)); return E.raw === 500 ? json(route, 500, { error: '원문 오류' }) : json(route, 200, { reportId: decodeURIComponent(id), rawText: '[동해 통보 제2호]\n동해중부앞바다 풍랑주의보' }); }
+                    const body = q.postData() ? JSON.parse(q.postData()) : null; E.calls.push(m + ' ' + u.pathname + (body ? ' ' + JSON.stringify(body) : ''));
+                    if (E.actDelay) await new Promise((r) => setTimeout(r, E.actDelay));
+                    if (E.act === 500) return json(route, 500, { error: '서버 오류' }); if (E.act === 'cut') return route.abort('connectionreset');
+                    if (E.act === 'nope') return json(route, 200, { success: false, message: '검토 필요 항목 없음' });
+                    if (what === 'review-needed/acknowledge') { const r = E.review.find((x) => x.reportId === body.reportId); if (r) r.acknowledged = true; }
+                    else if (what === 'review-needed/acknowledge-all') E.review.forEach((r) => { r.acknowledged = true; });
+                    else if (what === 'pending-retries' && m === 'DELETE') { const k = decodeURIComponent(id); if (!E.retry[k]) return json(route, 404, { error: '대기열에 해당 항목이 없습니다.' }); delete E.retry[k]; }
+                    else if (what === 'collect-failures' && m === 'DELETE') E.fail = [];
+                    else if (what === 'dmdw-errors' && tail === '/acknowledge') E.dmdw.find((x) => x.id === id).acknowledged = true;
+                    else if (what === 'dmdw-errors' && m === 'DELETE') E.dmdw = id ? E.dmdw.filter((x) => x.id !== id) : [];
+                    return json(route, 200, { success: true });
                 }
                 if (u.pathname === '/api/push-history') { if (net.histDelay) await new Promise((r) => setTimeout(r, net.histDelay)); return net.hist === 'ok' ? json(route, 200, HIST) : json(route, 500, { error: '이력 조회 실패' }); }
                 if (u.pathname === '/api/push-custom' && q.method() === 'POST') {
@@ -735,6 +776,144 @@ async function check(name, fn) { try { await fn(); console.log('✅', name); pas
             assert.equal(await w.p.evaluate(() => [adm.bl.s.mode, adm.bl.s.pick]).then(JSON.stringify), '["",null]');
             w.net.bl.list = 'html'; await w.p.evaluate(() => { adm.bl.list = null; location.hash = 'm=bulletin'; }); await w.waitText('#s-adm', /통보문 확인 목록을 받지 못했습니다/);
             assert.deepEqual(w.errs, []); await w.close();
+        });
+
+        // ── 수집 오류(C안 3단계 ④ — manage_errors.js) ──
+        await check('관리 탭 「수집 오류」는 앱 화면(#m=errors) — 칸마다 건수 · AI 키(정상 · 쉬는 중) · 검토 필요 목록(까닭 전체) · [뒤로]는 관리 탭', async () => {
+            const w = await open({ hash: '#manage' }); await w.p.waitForSelector('#m-links a.mbtn');
+            await w.p.locator('#m-links a.mbtn', { hasText: '수집 오류' }).click(); await w.p.waitForFunction(() => location.hash === '#m=errors' && !document.getElementById('s-adm').hidden);
+            assert.equal(await w.t('#title'), '수집 오류'); assert.equal(await w.p.locator('#frame').isHidden(), true);
+            await w.p.waitForSelector('#s-adm .ercard');
+            assert.deepEqual(await w.p.locator('#s-adm .chips button').allTextContents(), ['검토 필요 2', '재시도 중 1', '수집 실패 1', 'dmdw 오류 1']);
+            assert.deepEqual(await w.p.locator('#s-adm .ergem .pill').allTextContents(), ['기본 · 정상', '보조 · 쉬는 중 8분 남음']);
+            const txt = await w.p.locator('#s-adm').innerText();
+            assert.match(txt, /서해중부 풍랑 통보 제3호/); assert.match(txt, /참고사항 해상키워드: 풍랑, 너울/); assert.match(txt, /13:40 감지 · KTKO201:20261216/); assert.doesNotMatch(txt, /확인한 것/);
+            assert.doesNotMatch(txt, /모든 칸 0건/);
+            await w.p.locator('#back').click(); await w.p.waitForFunction(() => location.hash === '#manage');
+            assert.deepEqual(w.errs, []); await w.close();
+        });
+        await check('★검토 필요 [확인]은 그 건만(열쇠 그대로) · [전체 확인]은 한 번 묻는다(취소하면 안 보냄) · 끝나면 결과 줄과 새 목록', async () => {
+            const w = await open({ hash: '#m=errors' }); await w.p.waitForSelector('#s-adm .ercard');
+            await w.p.locator('#s-adm .ercard', { hasText: '남해 통보 제7호' }).locator('button', { hasText: '확인' }).click();
+            await w.waitText('#s-adm .clmsg', /확인했습니다 — 남해 통보 제7호/); await w.waitText('#s-adm .chips', /검토 필요 1/);
+            assert.deepEqual(w.net.er.calls, ['POST /api/admin/review-needed/acknowledge {"reportId":"KTKO202:20261216"}']);
+            await w.p.locator('#s-adm button', { hasText: '전체 확인' }).click(); await w.p.waitForSelector('#ask:not([hidden])');
+            assert.match(await w.t('#ak-title'), /검토 필요 1건을 모두 확인할까요/); await w.p.locator('#ak-no').click(); assert.equal(w.net.er.calls.length, 1);
+            await w.p.locator('#s-adm button', { hasText: '전체 확인' }).click(); await w.p.locator('#ak-go').click();
+            await w.waitText('#s-adm .clmsg', /모두 확인했습니다/); await w.waitText('#s-adm .chips', /검토 필요 0/);
+            assert.equal(w.net.er.calls[1], 'POST /api/admin/review-needed/acknowledge-all {}'); assert.match(await w.p.locator('#s-adm').innerText(), /검토할 통보문이 없습니다/);
+            assert.deepEqual(w.errs, []); await w.close();
+        });
+        await check('★재시도 중: [원문 보기](열쇠를 싸서) · 접기 · [대기열에서 빼기]는 한 번 묻고 DELETE · 사유 · 지난 시간 · 다시 해 본 수', async () => {
+            const w = await open({ hash: '#m=errors' }); await w.p.waitForSelector('#s-adm .ercard');
+            await w.p.locator('#s-adm .chips button', { hasText: '재시도 중' }).click();
+            const txt = await w.p.locator('#s-adm').innerText(); assert.match(txt, /AI 사용 한도 초과/); assert.match(txt, /11:26 처음 봄 · 1시간 35분 지남 · 다시 해 본 4번/);
+            await w.p.locator('#s-adm button', { hasText: '원문 보기' }).click(); await w.waitText('#s-adm pre.erraw', /동해중부앞바다 풍랑주의보/);
+            assert.deepEqual(w.net.er.calls, ['RAW ' + PK1]); assert.ok(w.net.asked.includes('GET /api/admin/pending-retries/KTKO301%3A20261216/raw'));
+            await w.p.locator('#s-adm button', { hasText: '원문 접기' }).click(); assert.equal(await w.p.locator('#s-adm pre.erraw').count(), 0);
+            await w.p.locator('#s-adm button', { hasText: '원문 보기' }).click(); assert.equal(w.net.er.calls.length, 1);   // 받은 원문은 다시 받지 않는다
+            await w.p.locator('#s-adm button', { hasText: '대기열에서 빼기' }).click(); await w.p.waitForSelector('#ask:not([hidden])');
+            assert.match(await w.p.locator('#ask').innerText(), /다시 자동으로 읽지 않습니다/); await w.p.locator('#ak-go').click();
+            await w.waitText('#s-adm .clmsg', /대기열에서 뺐습니다 — 동해 통보 제2호/); await w.waitText('#s-adm .chips', /재시도 중 0/);
+            assert.ok(w.net.asked.includes('DELETE /api/admin/pending-retries/KTKO301%3A20261216'));
+            assert.deepEqual(w.errs, []); await w.close();
+        });
+        await check('★수집 실패: 한 건씩 지우는 단추는 없다 · [기록 모두 지우기]는 한 번 묻고 DELETE /api/admin/collect-failures', async () => {
+            const w = await open({ hash: '#m=errors' }); await w.p.waitForSelector('#s-adm .ercard');
+            await w.p.locator('#s-adm .chips button', { hasText: '수집 실패' }).click(); await w.waitText('#s-adm', /제주 통보 제5호/);
+            const card = w.p.locator('#s-adm .ercard', { hasText: '제주 통보 제5호' }); assert.equal(await card.locator('button').count(), 0);
+            assert.match(await card.innerText(), /AI 응답 없음/); assert.match(await card.innerText(), /12:55 · 5번 해 봄/);
+            await w.p.locator('#s-adm button', { hasText: '기록 모두 지우기' }).click(); await w.p.waitForSelector('#ask:not([hidden])'); await w.p.locator('#ak-no').click(); assert.deepEqual(w.net.er.calls, []);
+            await w.p.locator('#s-adm button', { hasText: '기록 모두 지우기' }).click(); await w.p.locator('#ak-go').click();
+            await w.waitText('#s-adm .clmsg', /수집 실패 기록을 모두 지웠습니다/); assert.deepEqual(w.net.er.calls, ['DELETE /api/admin/collect-failures']);
+            await w.waitText('#s-adm .chips', /수집 실패 0/); assert.deepEqual(w.errs, []); await w.close();
+        });
+        await check('dmdw: 확인 안 한 것만 [확인] · 저절로 확인된 것은 흐리게 · [지우기] · [모두 지우기]는 한 번 묻는다', async () => {
+            const w = await open({ hash: '#m=errors' }); await w.p.waitForSelector('#s-adm .ercard');
+            await w.p.locator('#s-adm .chips button', { hasText: 'dmdw' }).click(); await w.waitText('#s-adm', /방재기상플랫폼 다시 됨/);
+            const done = w.p.locator('#s-adm .ercard', { hasText: '다시 됨' }); assert.match(await done.getAttribute('class'), /dim/); assert.match(await done.innerText(), /다시 되어 저절로 확인됨/);
+            assert.deepEqual(await done.locator('button').allTextContents(), ['지우기']);
+            await w.p.locator('#s-adm .ercard', { hasText: '로그인 실패' }).locator('button', { hasText: '확인' }).click(); await w.waitText('#s-adm .clmsg', /확인했습니다/);
+            assert.deepEqual(w.net.er.calls, ['POST /api/admin/dmdw-errors/dm1/acknowledge {}']); await w.waitText('#s-adm .chips', /dmdw 오류 0/);
+            await w.p.locator('#s-adm .ercard', { hasText: '다시 됨' }).locator('button', { hasText: '지우기' }).click(); await w.p.locator('#ak-go').click();
+            await w.waitText('#s-adm .clmsg', /지웠습니다/); assert.equal(w.net.er.calls[1], 'DELETE /api/admin/dmdw-errors/dm2');
+            await w.p.locator('#s-adm button', { hasText: '모두 지우기' }).click(); await w.p.locator('#ak-go').click();
+            await w.waitText('#s-adm .clmsg', /dmdw 기록을 모두 지웠습니다/); assert.equal(w.net.er.calls[2], 'DELETE /api/admin/dmdw-errors');
+            assert.deepEqual(w.errs, []); await w.close();
+        });
+        await check('★0 과 「받지 못함」: 한 칸을 못 받으면 그 칸만 「?」와 「없다는 뜻이 아닙니다」 · 다른 칸은 그대로 · 이상한 꼴의 답도 못 받음 · 다 비면 「모든 칸 0건」', async () => {
+            const w = await open({ hash: '#manage' }); w.net.er.down = { fail: 500, retry: 'html', gem: 500 };
+            await w.p.evaluate(() => { location.hash = 'm=errors'; }); await w.p.waitForSelector('#s-adm .ercard');
+            assert.deepEqual(await w.p.locator('#s-adm .chips button').allTextContents(), ['검토 필요 2', '재시도 중 ?', '수집 실패 ?', 'dmdw 오류 1']);
+            assert.match(await w.p.locator('#s-adm .ergem').innerText(), /AI 키 상태를 받지 못했습니다/);
+            await w.p.locator('#s-adm .chips button', { hasText: '수집 실패' }).click();
+            const txt = await w.p.locator('#s-adm').innerText(); assert.match(txt, /수집 실패 목록을 받지 못했습니다/); assert.match(txt, /fail 조회 오류/); assert.match(txt, /없다는 뜻이 아닙니다/); assert.doesNotMatch(txt, /수집 실패 기록이 없습니다/);
+            await w.p.locator('#s-adm .chips button', { hasText: '재시도 중' }).click(); assert.match(await w.p.locator('#s-adm').innerText(), /서버가 목록이 아닌 답을 보냈습니다/);
+            // 받았던 칸을 새로 못 받으면 전에 받은 것을 「그 전에 받은 것」이라고 보인다
+            w.net.er.down = { review: 500 }; await w.p.locator('#s-adm button', { hasText: '새로 고침' }).click(); await w.waitText('#s-adm .chips', /검토 필요 \?/);
+            await w.p.locator('#s-adm .chips button', { hasText: '검토 필요' }).click(); assert.match(await w.p.locator('#s-adm').innerText(), /새로 받지 못했습니다\(review 조회 오류\) — 아래는 그 전에 받은 것입니다/);
+            await w.close();
+            const z = await open({ hash: '#manage' }); Object.assign(z.net.er, { review: [], retry: {}, fail: [], dmdw: [] });
+            await z.p.evaluate(() => { location.hash = 'm=errors'; }); await z.waitText('#s-adm', /모든 칸 0건/);
+            assert.deepEqual(await z.p.locator('#s-adm .chips button').allTextContents(), ['검토 필요 0', '재시도 중 0', '수집 실패 0', 'dmdw 오류 0']);
+            assert.deepEqual(z.errs, []); await z.close();
+        });
+        await check('★처리 결과: 서버 오류는 「처리되지 않았습니다」 · 200 + success:false 도 「처리되지 않았습니다」 · 답을 못 받으면 「처리됐는지 모릅니다」 · 보내는 동안 단추가 잠겨 두 번 눌러도 한 번', async () => {
+            const w = await open({ hash: '#m=errors' }); await w.p.waitForSelector('#s-adm .ercard');
+            const ack = () => w.p.locator('#s-adm .ercard', { hasText: '남해 통보 제7호' }).locator('button', { hasText: '확인' });
+            w.net.er.act = 500; await ack().click(); await w.waitText('#s-adm .clmsg', /처리되지 않았습니다 — 서버 오류/);
+            w.net.er.act = 'nope'; await ack().click(); await w.waitText('#s-adm .clmsg', /처리되지 않았습니다 — 검토 필요 항목 없음/);
+            w.net.er.act = 'cut'; await ack().click(); await w.waitText('#s-adm .clmsg', /처리됐는지 모릅니다/);
+            w.net.er.act = 'ok'; w.net.er.actDelay = 1000; const n0 = w.net.er.calls.length;
+            await ack().click(); await w.waitText('#s-adm .clmsg', /보내는 중/);
+            assert.equal(await ack().isDisabled(), true); assert.equal(await w.p.locator('#s-adm button', { hasText: '전체 확인' }).isDisabled(), true);
+            await ack().click({ force: true }).catch(() => {}); await w.waitText('#s-adm .clmsg', /확인했습니다/);
+            assert.equal(w.net.er.calls.length, n0 + 1); assert.deepEqual(w.errs, []); await w.close();
+        });
+        await check('관리자 열쇠가 풀리면(401) 로그인 칸 — 로그인하면 수집 오류 화면이 다시 그려진다', async () => {
+            const w = await open({ hash: '#m=errors', token: false }); await w.p.waitForSelector('#adm-pw');
+            await w.p.locator('#adm-pw').fill(ADMIN_PW); await w.p.locator('#s-adm button.main').click(); await w.p.waitForSelector('#s-adm .ercard');
+            assert.equal(await w.t('#title'), '수집 오류'); assert.deepEqual(w.errs, []); await w.close();
+        });
+
+        // ── 별도 검토(C안 3단계 ④)에서 나온 것 ──
+        await check('★(검토 3) 처리 전에 출발한 늦은 받기가 처리 뒤 새 목록을 덮지 않는다 — 확인한 건이 다시 나타나지 않는다', async () => {
+            const w = await open({ hash: '#m=errors' }); await w.p.waitForSelector('#s-adm .ercard');
+            w.net.er.listDelay = 2000; await w.p.locator('#s-adm button', { hasText: '새로 고침' }).click(); await w.p.waitForTimeout(150);
+            await w.p.locator('#s-adm .ercard', { hasText: '남해 통보 제7호' }).locator('button', { hasText: '확인' }).click(); await w.waitText('#s-adm .chips', /검토 필요 1/);
+            await w.p.waitForTimeout(2600); assert.match(await w.t('#s-adm .chips'), /검토 필요 1/); assert.equal(await w.p.locator('#s-adm .ercard', { hasText: '남해 통보 제7호' }).count(), 0);
+            assert.deepEqual(w.errs, []); await w.close();
+        });
+        await check('★(검토 4) [모두 …]는 먼저 새로 받아 지금 건수로 묻는다 · 그 칸을 새로 받지 못한 상태면 [모두 …] 단추가 없다', async () => {
+            const w = await open({ hash: '#m=errors' }); await w.p.waitForSelector('#s-adm .ercard');
+            w.net.er.review.push({ reportId: 'KTKO203:20261216', title: '새로 생긴 통보', referenceText: 'x', detectedAt: '2026-12-16T04:50:00.000Z', acknowledged: false });
+            await w.p.locator('#s-adm button', { hasText: '전체 확인' }).click(); await w.p.waitForSelector('#ask:not([hidden])');
+            assert.match(await w.t('#ak-title'), /검토 필요 3건을 모두 확인할까요/); assert.match(await w.p.locator('#ask').innerText(), /묻는 사이 새로 생긴 건도/); await w.p.locator('#ak-no').click();
+            w.net.er.down = { review: 500 }; await w.p.locator('#s-adm button', { hasText: '새로 고침' }).click(); await w.waitText('#s-adm .chips', /검토 필요 \?/);
+            assert.equal(await w.p.locator('#s-adm button', { hasText: '전체 확인' }).count(), 0);
+            assert.deepEqual(w.net.er.calls, []); assert.deepEqual(w.errs, []); await w.close();
+        });
+        await check('★(검토 1·5) 처리 · 원문 중에 로그인이 풀리면: 다시 들어간 뒤 「로그인이 풀려 처리되지 않았습니다」 · 원문은 「받는 중」에 멈추지 않고 다시 받는다', async () => {
+            const w = await open({ hash: '#m=errors' }); await w.p.waitForSelector('#s-adm .ercard');
+            await w.p.evaluate(() => localStorage.setItem('watchdog_admin_token', 'bad'));
+            await w.p.locator('#s-adm .ercard', { hasText: '남해 통보 제7호' }).locator('button', { hasText: '확인' }).click(); await w.p.waitForSelector('#adm-pw');
+            await w.p.locator('#adm-pw').fill(ADMIN_PW); await w.p.locator('#s-adm button.main').click(); await w.waitText('#s-adm .clmsg', /로그인이 풀려 처리되지 않았습니다/);
+            await w.p.locator('#s-adm .chips button', { hasText: '재시도 중' }).click(); await w.p.evaluate(() => localStorage.setItem('watchdog_admin_token', 'bad'));
+            await w.p.locator('#s-adm button', { hasText: '원문 보기' }).click(); await w.p.waitForSelector('#adm-pw');
+            await w.p.locator('#adm-pw').fill(ADMIN_PW); await w.p.locator('#s-adm button.main').click(); await w.p.waitForSelector('#s-adm .ercard');
+            await w.p.locator('#s-adm .chips button', { hasText: '재시도 중' }).click(); await w.p.locator('#s-adm button', { hasText: '원문 보기' }).click(); await w.waitText('#s-adm pre.erraw', /동해중부앞바다 풍랑주의보/);
+            assert.deepEqual(w.errs, []); await w.close();
+        });
+        await check('★(검토 2) 늦게 온 원문이 로그인 칸을 덮지 않는다(치던 비밀번호가 남는다) · (검토 6) 처리 답이 늦어도 [새로 고침]은 눌린다', async () => {
+            const w = await open({ hash: '#m=errors' }); await w.p.waitForSelector('#s-adm .ercard'); w.net.er.rawDelay = 1500;
+            await w.p.locator('#s-adm .chips button', { hasText: '재시도 중' }).click(); await w.p.locator('#s-adm button', { hasText: '원문 보기' }).click();
+            await w.p.evaluate(() => localStorage.setItem('watchdog_admin_token', 'bad')); await w.p.locator('#s-adm button', { hasText: '새로 고침' }).click(); await w.p.waitForSelector('#adm-pw');
+            await w.p.locator('#adm-pw').fill('치는 중'); await w.p.waitForTimeout(1900);
+            assert.equal(await w.p.locator('#adm-pw').inputValue(), '치는 중'); await w.close();
+            const v = await open({ hash: '#m=errors' }); await v.p.waitForSelector('#s-adm .ercard'); v.net.er.actDelay = 4000;
+            await v.p.locator('#s-adm .ercard', { hasText: '남해 통보 제7호' }).locator('button', { hasText: '확인' }).click(); await v.waitText('#s-adm .clmsg', /보내는 중/);
+            assert.equal(await v.p.locator('#s-adm button', { hasText: '새로 고침' }).isDisabled(), false);
+            assert.deepEqual(v.errs, []); await v.close();
         });
     } finally { await browser.close(); }
     console.log(`\n${pass} PASS / ${fail} FAIL`);
