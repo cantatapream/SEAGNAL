@@ -69,6 +69,24 @@ function clData() {
 }
 function clRoomSummary(r) { const last = r.msgs.filter((m) => m.role !== 'note').pop(); return { id: r.id, title: r.title, closed: r.closed, job: r.job, waiting: r.waiting, updated_at: (last || {}).at, last: last ? { role: r.msgs.length && last.role, text: last.text, at: last.at, failed: !!last.failed } : null }; }
 
+// 통보문 확인(C안 3단계 ③) — 서버 services/bulletin_admin_decide.js items() · detail() · preview() 꼴을 줄인 가짜. 건 열쇠는 「코드:해시」 꼴(콜론이 든다)
+const BK1 = 'KTKO123:aa11bb22cc', BK2 = 'KTKO124:dd33ee44ff', BK3 = 'KTKO125:0011223344';
+function blData() {
+    const at = Date.parse('2026-12-16T13:00:00+09:00');
+    const it1 = { key: BK1, office: '대전청', ho: '제11-6호', inMs: at, 종류: '해제예고', 해역표현: '서해중부앞바다', 근거문장: '서해중부앞바다 풍랑주의보 해제 예고를 8일 새벽으로 변경합니다', 까닭: '바뀐 해제 시각(시간_후)이 시각 꼴이 아니거나', state: '결정 대기', notified: null, notifyTries: 2, zoneAi: null };
+    const it2 = { key: BK2, office: '광주청', ho: '제12-1호', inMs: at - 3600e3, 종류: '해제', 해역표현: '서해남부앞바다', 근거문장: '서해남부앞바다 해제', 까닭: '…', state: '결정함', decision: { id: 'dabc', action: '해제', units: ['서해남부앞바다'], at: at - 1800e3, applied: [{ unit: '서해남부앞바다', ok: true }] } };
+    const it3 = { key: BK3, office: '부산청', ho: '제9-2호', inMs: at - 7200e3, 종류: '예비취소', 해역표현: '남해동부먼바다', 근거문장: '예비특보 취소', 까닭: '…', state: '지나감' };
+    const units = [
+        { unit: '서해중부앞바다', parent: '서해중부앞바다', isParent: true, now: '풍랑주의보 발효 중 · 해제 예정 7일 밤', actions: ['해제', '해제예고'], rows: [{ time: '2026-12-16 13:00', office: '대전청', ho: '제11-6호', act: '', lines: ['서해중부앞바다 해제 예고 8일 새벽'], state: '풍랑주의보', mine: true }] },
+        { unit: '서해중부앞바다중부연안', parent: '서해중부앞바다', isParent: false, now: '풍랑주의보 발효 중', actions: ['해제', '해제예고'], rows: [] },
+    ];
+    return { head: { aiLastAt: at, listsOkMs: at + 60000, stale: false, aiOff: false, aiFailed: [], notifyFailed: 0 }, items: [it1, it2, it3],
+        detail: { item: Object.assign({}, it1, { units: units.map((u) => u.unit), suggest: ['서해중부앞바다'], guess: true }), sections: [{ label: '내용', text: '서해중부앞바다 풍랑주의보 해제 예고를 8일 새벽으로 변경합니다\n<b>태그</b>' }], units,
+            compare: { says: '해제 예정 → 8일 새벽(03~06시)', verdict: 'diff', rows: [{ unit: '서해중부앞바다', now: '풍랑주의보 · 해제 예정 7일 밤', same: false }, { unit: '서해중부앞바다중부연안', now: '풍랑주의보', same: null, outside: true }] },
+            times: [{ text: '8일 새벽(03시~06시)', from: '내용', ms: null }, { text: '8일 06시', from: '내용', ms: Date.parse('2026-12-18T06:00:00+09:00') }] },
+        previews: [], applies: [], dismisses: [], undos: [], pv: 'ok', ap: 'ok', list: 'ok' };
+}
+
 let pass = 0, fail = 0;
 async function check(name, fn) { try { await fn(); console.log('✅', name); pass++; } catch (e) { console.error('❌', name, e && e.message); fail++; } }
 
@@ -88,7 +106,7 @@ async function check(name, fn) { try { await fn(); console.log('✅', name); pas
             list: async ({ prefix = '', end, limit = Infinity } = {}) => new Map([...map.keys()].filter((k) => k.startsWith(prefix) && (end === undefined || k < end)).sort().slice(0, limit).map((k) => [k, one(k)])), delete: async (keys) => { for (const k of keys) map.delete(k); } },
             { TARGET: APP, FLY_APP: 'x', FLY_API_TOKEN: 't', WATCHDOG_PASSWORD: PW }, { fetch: async () => { throw new Error('바깥 통신 없음(시험)'); }, now: () => T + 20000 + (Date.now() - t0) });
         const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block' }), p = await ctx.newPage();
-        const errs = [], net = { push, hist, sent: [], asked: [], rooms: chatRooms(), replies: [], chat: 'ok', reply: 'ok', cl: clData() }; p.on('pageerror', (e) => errs.push(String(e)));
+        const errs = [], net = { push, hist, sent: [], asked: [], rooms: chatRooms(), replies: [], chat: 'ok', reply: 'ok', cl: clData(), bl: blData() }; p.on('pageerror', (e) => errs.push(String(e)));
         const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'content-type,x-admin-token', 'access-control-allow-methods': 'GET,POST' };
         const json = (route, status, body) => route.fulfill({ status, headers: { ...CORS, 'content-type': 'application/json' }, body: JSON.stringify(body) });
         await ctx.route('**/*', async (route) => {
@@ -136,6 +154,21 @@ async function check(name, fn) { try { await fn(); console.log('✅', name); pas
                         return json(route, 200, { ok: true, room: r, decisions: C.decisions.filter((d) => d.room === r.id) }); }
                     if (dm) { C.answers.push([dm[1], body]); if (C.ansDelay) await new Promise((r) => setTimeout(r, C.ansDelay)); const d = C.decisions.find((x) => x.id === dm[1]); d.answer = { choice: body.choice, label: body.choice != null ? d.options[body.choice] : undefined, text: body.text, at: '2026-12-16T13:11:00+09:00' };
                         return json(route, 200, { ok: true, id: d.id, fire: { fired: true } }); }
+                }
+                // ── 통보문 확인(bulletin-decide) — 서버처럼 거절도 200 + {ok:false} ──
+                if (u.pathname.startsWith('/api/admin/bulletin-decide/')) {
+                    const B = net.bl, sub = u.pathname.slice('/api/admin/bulletin-decide/'.length), body = q.method() === 'POST' ? JSON.parse(q.postData() || '{}') : null;
+                    if (sub === 'list') return B.list === 'html' ? route.fulfill({ status: 200, headers: CORS, contentType: 'application/json', body: 'null' }) : B.list === 'ok' ? json(route, 200, { ok: true, head: B.head, items: B.items }) : json(route, 500, { ok: false, error: '처리하지 못했습니다: 목록' });
+                    if (sub === 'item') return u.searchParams.get('key') === BK1 ? json(route, 200, Object.assign({ ok: true }, B.detail)) : json(route, 200, { ok: false, error: '그 건을 찾을 수 없습니다.' });
+                    if (sub === 'preview') { B.previews.push(body); if (B.pvDelay) await new Promise((r) => setTimeout(r, B.pvDelay)); if (B.pv === 'refuse') return json(route, 200, { ok: false, error: '일시가 이미 지났거나 열흘보다 멉니다. 다시 고르세요.' });
+                        return json(route, 200, { ok: true, units: body.units.map((x) => ({ unit: x, before: '해제 예정 7일 밤', after: '해제 예정 8일 새벽', applied: B.pv !== 'none', what: B.pv === 'none' ? '걸리지 않는다' : '해제예고' })),
+                            pushes: B.pv === 'none' ? [] : [{ title: '[풍랑주의보] 해제 예고 변경', body: '서해중부앞바다\n8일 새벽' }], notes: ['지금은 MMIS 기준이라 이 결정은 사용자 화면·푸시에 나가지 않습니다.'], sig: 'sig' + B.previews.length, canApply: B.pv !== 'none', decision: { action: body.action, timeMs: body.timeMs || null, timeText: body.timeText || (body.band ? '8일 ' + body.band.name : null) } }); }
+                    if (sub === 'apply') { B.applies.push(body); if (B.apDelay) await new Promise((r) => setTimeout(r, B.apDelay));
+                        if (B.ap === 'changed') { B.ap = 'ok'; return json(route, 200, { ok: false, changed: true, error: '미리보기 뒤에 상태가 바뀌었습니다. 미리보기를 다시 확인하세요.' }); }
+                        if (B.ap === 'refuse') return json(route, 200, { ok: false, error: '고른 해역 어디에도 걸리지 않습니다.' }); if (B.ap === 'cut') return route.abort('connectionreset');
+                        return json(route, 200, { ok: true, id: 'dnew', at: 1 }); }
+                    if (sub === 'dismiss') { B.dismisses.push(body); return json(route, 200, { ok: true }); }
+                    if (sub === 'undo') { B.undos.push(body); return json(route, 200, { ok: true }); }
                 }
                 if (u.pathname === '/api/push-history') { if (net.histDelay) await new Promise((r) => setTimeout(r, net.histDelay)); return net.hist === 'ok' ? json(route, 200, HIST) : json(route, 500, { error: '이력 조회 실패' }); }
                 if (u.pathname === '/api/push-custom' && q.method() === 'POST') {
@@ -566,6 +599,142 @@ async function check(name, fn) { try { await fn(); console.log('✅', name); pas
             const v = await open({ hash: '#manage' }); v.net.cl.conn.via = null; await v.p.evaluate(() => { location.hash = 'm=croom.new'; });
             await v.waitText('#s-adm', /세션 연결 전입니다/); assert.match(await v.p.locator('#s-adm').innerText(), /비밀번호나 열쇠 같은 비밀 값은 여기에 적지 마세요/);
             assert.deepEqual(v.errs, []); await v.close();
+        });
+
+        // ───────── 통보문 확인(C안 3단계 ③) ─────────
+        const BI = '#m=bitem.' + encodeURIComponent(BK1);
+        await check('관리 탭 「처리할 것 · 통보문 확인」은 앱 화면(#m=bulletin) — 결정 대기(알림 못 보냄 · 쉬운 까닭) · 결정함([되돌리기]는 한 번 묻는다) · 접힌 나머지 · 특보 기준은 관리자 센터로', async () => {
+            const w = await open({ hash: '#manage' }); await w.p.waitForSelector('#m-todo a.mbtn');
+            const a = w.p.locator('#m-todo a.mbtn', { hasText: '통보문 확인' }); assert.equal(await a.getAttribute('href'), '#m=bulletin');
+            await a.click(); await w.p.waitForSelector('#s-adm .blcard'); assert.equal(await w.t('#title'), '통보문 확인'); assert.equal(await w.p.locator('#frame').isHidden(), true);
+            const txt = await w.p.locator('#s-adm').innerText();
+            assert.match(txt, /결정 대기\s*1건/); assert.match(txt, /결정함\s*1건/); assert.match(txt, /관리자 알림 2번 못 보냄 — 다시 보내는 중/); assert.match(txt, /넘어온 까닭: 바뀐 해제 시각이 시각 꼴이 아니거나/); assert.doesNotMatch(txt, /시간_후/);
+            assert.match(await w.t('#s-adm details.blfold summary'), /지나감 · 이미 반영됨 · 반영 안 함 · 참고 1건/);
+            await w.p.locator('#s-adm button', { hasText: '되돌리기' }).click(); await w.p.waitForSelector('#ask:not([hidden])'); assert.match(await w.t('#ak-boxes'), /해제 · 서해남부앞바다 · 지금/);
+            await w.p.locator('#ak-no').click(); assert.equal(w.net.bl.undos.length, 0);
+            await w.p.locator('#s-adm button', { hasText: '되돌리기' }).click(); await w.p.locator('#ak-go').click(); await w.waitText('#bl-note', /되돌렸습니다 — 1분 안에/);
+            assert.deepEqual(w.net.bl.undos, [{ id: 'dabc' }]);
+            await w.p.locator('#s-adm button', { hasText: '특보 기준(MMIS · 통보문)' }).click(); await w.p.waitForFunction(() => location.hash.startsWith('#frame=alert.bulletin-watch'));
+            assert.deepEqual(w.errs, []); await w.close();
+        });
+        await check('★건 화면: 견주기(다름) · 근거 문장 · 원문(태그는 글자로) · 처음 체크는 추천 구역만(딸린 구역은 안 눌림) · [반영]은 미리보기 전엔 꺼짐 · [뒤로]는 목록', async () => {
+            const w = await open({ hash: '#m=bulletin' }); await w.p.waitForSelector('#s-adm .blcard');
+            await w.p.locator('#s-adm button.blopen').first().click(); await w.p.waitForSelector('#bl-form .blstep');
+            assert.equal(await w.p.evaluate(() => location.hash), '#m=bitem.' + encodeURIComponent(BK1)); assert.equal(await w.t('#title'), '대전청 제11-6호');
+            assert.match(await w.t('#s-adm .blcmp'), /✖ 다릅니다/); assert.match(await w.t('#s-adm .blcmp'), /견주지 않음/);
+            assert.equal(await w.p.locator('#s-adm .blsec b').count(), 0); assert.match(await w.p.locator('#s-adm .blsec').first().textContent(), /<b>태그<\/b>/);
+            assert.deepEqual(await w.p.locator('#s-adm button.blzone').evaluateAll((bs) => bs.map((b) => [b.dataset.unit, b.getAttribute('aria-pressed')])), [['서해중부앞바다', 'true'], ['서해중부앞바다중부연안', 'false']]);
+            assert.equal(await w.p.locator('#bl-preview').isDisabled(), true); assert.equal(await w.p.locator('#bl-apply').isDisabled(), true);
+            await w.p.locator('#back').click(); await w.p.waitForFunction(() => location.hash === '#m=bulletin');
+            assert.deepEqual(w.errs, []); await w.close();
+        });
+        await check('★결정: 조치 · 통보문 일시(글자) → [미리보기](구역 변화 · 나갈 알림 · 안내) → [반영]은 한 번 묻고, 미리보기 본문 그대로 + 서명(sig)으로 한 번만 → 「저장했습니다」', async () => {
+            const w = await open({ hash: BI }); await w.p.waitForSelector('#bl-form .blstep');
+            await w.p.locator('#s-adm button.blopt[data-act="해제예고"]').click(); await w.p.locator('#s-adm button.blopt', { hasText: '8일 새벽(03시~06시)' }).click();
+            await w.p.locator('#bl-preview').click(); await w.p.waitForSelector('#bl-pv .pvnote');
+            assert.deepEqual(w.net.bl.previews, [{ key: BK1, units: ['서해중부앞바다'], action: '해제예고', timeText: '8일 새벽(03시~06시)' }]);
+            assert.match(await w.t('#bl-pv'), /해제 예정 7일 밤.*해제 예정 8일 새벽/s); assert.match(await w.t('#bl-pv .pvnote'), /\[풍랑주의보\] 해제 예고 변경/); assert.match(await w.t('#bl-pv'), /MMIS 기준이라/);
+            assert.equal(await w.p.locator('#bl-apply').isDisabled(), false);
+            await w.p.locator('#bl-apply').click(); await w.p.waitForSelector('#ask:not([hidden])'); assert.match(await w.t('#ak-boxes'), /해제 예정 시각 바꾸기 · 서해중부앞바다 · 8일 새벽/); assert.match(await w.t('#ak-boxes'), /나갈 알림 1개/);
+            await w.p.locator('#ak-no').click(); assert.equal(w.net.bl.applies.length, 0); assert.equal(await w.p.locator('#bl-apply').isDisabled(), false);
+            await w.p.locator('#bl-apply').click(); await w.p.locator('#ak-go').click(); await w.waitText('#bl-form', /저장했습니다 — 1분 안에 앱 화면과 알림에 반영됩니다/);
+            assert.deepEqual(w.net.bl.applies, [{ key: BK1, units: ['서해중부앞바다'], action: '해제예고', timeText: '8일 새벽(03시~06시)', sig: 'sig1' }]);
+            await w.p.locator('#bl-foot button', { hasText: '목록으로' }).click(); await w.p.waitForFunction(() => location.hash === '#m=bulletin'); await w.waitText('#bl-note', /반영했습니다/);
+            assert.deepEqual(w.errs, []); await w.close();
+        });
+        await check('★미리보기 뒤에 해역 · 조치 · 일시를 바꾸면 [반영]이 꺼진다(글자를 치는 동안에도) · 큰 해역을 누르면 딸린 구역도 함께 · 직접 고르기 날짜 + 시간대는 band 로', async () => {
+            const w = await open({ hash: BI }); await w.p.waitForSelector('#bl-form .blstep');
+            await w.p.locator('#s-adm button.blopt[data-act="해제예고"]').click(); await w.p.locator('#s-adm button.blopt', { hasText: '8일 06시' }).click(); await w.p.locator('#bl-preview').click(); await w.p.waitForSelector('#bl-pv .pvnote');
+            assert.equal(w.net.bl.previews[0].timeMs, Date.parse('2026-12-18T06:00:00+09:00'));
+            await w.p.locator('#s-adm button.blopt', { hasText: '직접 고르기' }).click(); assert.equal(await w.p.locator('#bl-apply').isDisabled(), true);
+            await w.p.locator('#s-adm .blcustom input[type=datetime-local]').fill('2026-12-18T09:30'); await w.p.locator('#bl-preview').click(); await w.p.waitForSelector('#bl-pv .pvnote');
+            assert.equal(w.net.bl.previews[1].timeMs, Date.parse('2026-12-18T09:30:00+09:00'));
+            await w.p.locator('#s-adm .seg button', { hasText: '날짜 + 시간대' }).click(); assert.equal(await w.p.locator('#bl-apply').isDisabled(), true);
+            await w.p.locator('#s-adm .blcustom input[type=date]').fill('2026-12-18'); await w.p.locator('#s-adm .blbands button[data-band="밤(21시~24시)"]').click();
+            await w.p.locator('#s-adm button.blzone[data-unit="서해중부앞바다"]').click(); assert.equal(await w.p.locator('#bl-preview').isDisabled(), true);   // 해역을 다 풀면 조치가 비워진다
+            await w.p.locator('#s-adm button.blzone[data-unit="서해중부앞바다"]').click();
+            assert.deepEqual(await w.p.locator('#s-adm button.blzone').evaluateAll((bs) => bs.map((b) => b.getAttribute('aria-pressed'))), ['true', 'true']);
+            await w.p.locator('#s-adm button.blopt[data-act="해제예고"]').click(); await w.p.locator('#s-adm button.blopt', { hasText: '직접 고르기' }).click();
+            await w.p.locator('#s-adm .seg button', { hasText: '날짜 + 시간대' }).click(); await w.p.locator('#s-adm .blcustom input[type=date]').fill('2026-12-18'); await w.p.locator('#s-adm .blbands button[data-band="밤(21시~24시)"]').click();
+            const n0 = w.net.bl.previews.length; await w.p.locator('#bl-preview').click(); await w.p.waitForSelector('#bl-pv .pvnote'); assert.equal(w.net.bl.previews.length, n0 + 1);
+            const last = w.net.bl.previews[w.net.bl.previews.length - 1];
+            assert.deepEqual(last, { key: BK1, units: ['서해중부앞바다', '서해중부앞바다중부연안'], action: '해제예고', band: { date: '2026-12-18', name: '밤(21시~24시)' } });
+            assert.deepEqual(w.errs, []); await w.close();
+        });
+        await check('★반영 실패: 「미리보기 뒤 상태가 바뀜」이면 미리보기를 다시 받아 보인다 · 서버 거절은 「반영하지 못했습니다」 · 답을 못 받으면 「반영됐는지 모릅니다 — 결정함 먼저 확인」 + [반영] 꺼짐 · 걸리는 곳이 없으면 [반영] 꺼짐', async () => {
+            const w = await open({ hash: BI }); await w.p.waitForSelector('#bl-form .blstep');
+            const prep = async () => { await w.p.locator('#s-adm button.blopt[data-act="해제"]').click(); await w.p.locator('#bl-preview').click(); await w.p.waitForFunction(() => !document.getElementById('bl-apply').disabled); };
+            w.net.bl.ap = 'changed'; await prep(); await w.p.locator('#bl-apply').click(); await w.p.locator('#ak-go').click();
+            await w.waitText('#bl-pv', /미리보기 뒤에 상태가 바뀌어 다시 보여 드립니다/); assert.equal(w.net.bl.previews.length, 2); assert.equal(w.net.bl.applies[0].sig, 'sig1');
+            await w.p.locator('#bl-apply').click(); await w.p.locator('#ak-go').click(); await w.waitText('#bl-form', /저장했습니다/); assert.equal(w.net.bl.applies[1].sig, 'sig2');
+            await w.close();
+            const v = await open({ hash: BI }); await v.p.waitForSelector('#bl-form .blstep');
+            v.net.bl.ap = 'refuse'; await v.p.locator('#s-adm button.blopt[data-act="해제"]').click(); await v.p.locator('#bl-preview').click(); await v.p.waitForFunction(() => !document.getElementById('bl-apply').disabled);
+            await v.p.locator('#bl-apply').click(); await v.p.locator('#ak-go').click(); await v.waitText('#bl-pv', /반영하지 못했습니다\(고른 해역 어디에도 걸리지 않습니다\.\)/);
+            v.net.bl.ap = 'cut'; await v.p.locator('#bl-preview').click(); await v.p.waitForFunction(() => !document.getElementById('bl-apply').disabled);
+            await v.p.locator('#bl-apply').click(); await v.p.locator('#ak-go').click(); await v.waitText('#bl-pv', /반영됐는지 모릅니다/);
+            assert.match(await v.t('#bl-pv'), /결정함」에 이 건이 있는지 먼저 확인/); assert.equal(await v.p.locator('#bl-apply').isDisabled(), true);
+            v.net.bl.pv = 'none'; await v.p.locator('#bl-preview').click(); await v.waitText('#bl-pv', /걸리지 않음/); assert.equal(await v.p.locator('#bl-apply').isDisabled(), true);
+            v.net.bl.pv = 'refuse'; await v.p.locator('#bl-preview').click(); await v.waitText('#bl-pv', /미리보기를 만들지 못했습니다\(일시가 이미 지났거나/);
+            assert.deepEqual(v.errs, []); await v.close();
+        });
+        await check('★[반영]을 빨리 두 번 눌러도 한 번만 · 보내는 중 다른 화면으로 가도 끌고 오지 않는다 · [조치 필요 없음]은 한 번 묻고 내린 뒤 목록으로', async () => {
+            const w = await open({ hash: BI }); await w.p.waitForSelector('#bl-form .blstep'); w.net.bl.apDelay = 1200;
+            await w.p.locator('#s-adm button.blopt[data-act="해제"]').click(); await w.p.locator('#bl-preview').click(); await w.p.waitForFunction(() => !document.getElementById('bl-apply').disabled);
+            await w.p.locator('#bl-apply').click(); await w.p.locator('#ak-go').click(); await w.p.locator('#bl-apply').click({ force: true }).catch(() => {});
+            assert.equal(await w.t('#bl-apply'), '반영하는 중…');
+            await w.p.evaluate(() => { location.hash = 'm=bulletin'; }); await w.p.waitForSelector('#s-adm .blcard'); await w.p.waitForTimeout(1500);
+            assert.equal(w.net.bl.applies.length, 1); assert.equal(await w.p.evaluate(() => location.hash), '#m=bulletin'); await w.close();
+            const v = await open({ hash: BI }); await v.p.waitForSelector('#bl-form .blstep');
+            await v.p.locator('#bl-dismiss').click(); await v.p.waitForSelector('#ask:not([hidden])'); await v.p.locator('#ak-no').click(); assert.equal(v.net.bl.dismisses.length, 0);
+            await v.p.locator('#bl-dismiss').click(); await v.p.locator('#ak-go').click(); await v.p.waitForFunction(() => location.hash === '#m=bulletin');
+            assert.deepEqual(v.net.bl.dismisses, [{ key: BK1 }]); await v.waitText('#bl-note', /목록에서 내렸습니다/);
+            assert.deepEqual(v.errs, []); await v.close();
+        });
+        await check('앱이 이미 통보문대로(same)면 [조치 필요 없음]이 초록으로 맨 위 · 목록을 못 받으면 「확인할 것이 없다는 뜻이 아닙니다」 · 없는 건은 「이 건을 받지 못했습니다」 · 이상한 건 열쇠는 관리 탭', async () => {
+            const w = await open({ hash: '#manage' }); w.net.bl.detail.compare.verdict = 'same'; await w.p.evaluate((h) => { location.hash = h.slice(1); }, BI); await w.p.waitForSelector('#bl-foot button');
+            assert.equal(await w.p.locator('#bl-foot > button').first().getAttribute('id'), 'bl-dismiss'); assert.match(await w.p.locator('#bl-dismiss').getAttribute('class'), /blsame/);
+            assert.match(await w.t('#s-adm .blcmp'), /✔ 같습니다/);
+            w.net.bl.list = 500; await w.p.evaluate(() => { adm.bl.list = null; location.hash = 'm=bulletin'; }); await w.waitText('#s-adm', /통보문 확인 목록을 받지 못했습니다/);
+            assert.match(await w.p.locator('#s-adm').innerText(), /확인할 것이 없다는 뜻이 아닙니다/); assert.doesNotMatch(await w.p.locator('#s-adm').innerText(), /결정을 기다리는 건이 없습니다/);
+            await w.p.evaluate(() => { location.hash = 'm=bitem.' + encodeURIComponent('KTKO9:zz'); }); await w.waitText('#s-adm', /이 건을 받지 못했습니다/); assert.match(await w.p.locator('#s-adm').innerText(), /그 건을 찾을 수 없습니다/);
+            await w.p.evaluate(() => { location.hash = 'm=bitem.%ZZ'; }); await w.p.waitForFunction(() => !document.getElementById('s-manage').hidden);
+            assert.deepEqual(w.errs, []); await w.close();
+        });
+
+        // ── 별도 검토(C안 3단계 ③)에서 나온 것 ──
+        await check('★(검토 1) 미리보기를 기다리는 동안 해역 · 조치 · 일시 칸은 잠긴다 · 그래도 고른 것이 바뀌면 늦게 온 미리보기는 버리고 [반영]은 꺼진 채', async () => {
+            const w = await open({ hash: BI }); await w.p.waitForSelector('#bl-form .blstep'); w.net.bl.pvDelay = 1200;
+            await w.p.locator('#s-adm button.blopt[data-act="해제"]').click(); await w.p.locator('#bl-preview').click();
+            assert.equal(await w.p.locator('#s-adm button.blzone[data-unit="서해중부앞바다중부연안"]').isDisabled(), true); assert.equal(await w.p.locator('#s-adm button.blopt[data-act="해제예고"]').isDisabled(), true);
+            await w.p.evaluate(() => { adm.bl.sel++; });   // 잠금을 넘어 고른 것이 바뀐 경우(예: 다른 길)
+            await w.waitText('#bl-pv', /고른 것이 바뀌어 그 미리보기는 버렸습니다/); assert.equal(await w.p.locator('#bl-apply').isDisabled(), true);
+            assert.equal(await w.p.locator('#s-adm button.blzone[data-unit="서해중부앞바다중부연안"]').isDisabled(), false);
+            assert.deepEqual(w.errs, []); await w.close();
+        });
+        await check('★(검토 2) [반영]을 누르고 목록으로 갔다가 같은 건으로 돌아와도: 「반영하는 중…」 뒤 결과(모름)가 그 화면과 목록 위에 남는다', async () => {
+            const w = await open({ hash: BI }); await w.p.waitForSelector('#bl-form .blstep'); w.net.bl.apDelay = 1500; w.net.bl.ap = 'cut';
+            await w.p.locator('#s-adm button.blopt[data-act="해제"]').click(); await w.p.locator('#bl-preview').click(); await w.p.waitForFunction(() => !document.getElementById('bl-apply').disabled);
+            await w.p.locator('#bl-apply').click(); await w.p.locator('#ak-go').click();
+            await w.p.evaluate(() => { location.hash = 'm=bulletin'; }); await w.p.waitForSelector('#s-adm .blcard');
+            await w.p.evaluate((h) => { location.hash = h.slice(1); }, BI); await w.p.waitForSelector('#bl-form .blstep');
+            await w.waitText('#bl-pv', /반영됐는지 모릅니다/); assert.equal(await w.t('#bl-apply'), '반영'); assert.equal(await w.p.locator('#bl-preview').isDisabled(), false);
+            await w.p.evaluate(() => { location.hash = 'm=bulletin'; }); await w.waitText('#bl-note', /대전청 제11-6호 — 반영됐는지 모릅니다/);
+            assert.equal(w.net.bl.applies.length, 1); assert.deepEqual(w.errs, []); await w.close();
+        });
+        await check('★(검토 3·4) 고른 통보문 일시는 값으로 기억 — 돌아왔을 때 목록 순서가 바뀌어도 같은 일시 · 없어졌으면 비운다 · 목록 답이 이상한 꼴이면 「받지 못했습니다」', async () => {
+            const w = await open({ hash: BI }); await w.p.waitForSelector('#bl-form .blstep');
+            await w.p.locator('#s-adm button.blopt[data-act="해제예고"]').click(); await w.p.locator('#s-adm button.blopt', { hasText: '8일 06시' }).click();
+            w.net.bl.detail.times = [{ text: '9일 밤(21시~24시)', from: '내용', ms: null }, w.net.bl.detail.times[1]];
+            await w.p.evaluate(() => { location.hash = 'm=bulletin'; }); await w.p.waitForSelector('#s-adm .blcard'); await w.p.evaluate((h) => { location.hash = h.slice(1); }, BI); await w.p.waitForSelector('#bl-form .blstep');
+            await w.p.waitForFunction(() => adm.bl.d && adm.bl.d.times[0].text === '9일 밤(21시~24시)'); await w.p.waitForTimeout(200);
+            assert.match(await w.t('#s-adm button.blopt.on >> nth=1'), /✓ 8일 06시/);
+            w.net.bl.detail.times = [{ text: '9일 밤(21시~24시)', from: '내용', ms: null }];
+            await w.p.evaluate(() => { location.hash = 'm=bulletin'; }); await w.p.waitForSelector('#s-adm .blcard'); await w.p.evaluate((h) => { location.hash = h.slice(1); }, BI);
+            await w.p.waitForFunction(() => adm.bl.d && adm.bl.d.times.length === 1); await w.p.waitForTimeout(200);
+            assert.equal(await w.p.evaluate(() => [adm.bl.s.mode, adm.bl.s.pick]).then(JSON.stringify), '["",null]');
+            w.net.bl.list = 'html'; await w.p.evaluate(() => { adm.bl.list = null; location.hash = 'm=bulletin'; }); await w.waitText('#s-adm', /통보문 확인 목록을 받지 못했습니다/);
+            assert.deepEqual(w.errs, []); await w.close();
         });
     } finally { await browser.close(); }
     console.log(`\n${pass} PASS / ${fail} FAIL`);

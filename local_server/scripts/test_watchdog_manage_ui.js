@@ -101,7 +101,7 @@ async function check(name, fn) { try { await fn(); console.log('✅', name); pas
             const boxes = await w.p.locator('#s-manage a.mbtn').evaluateAll((as) => as.map((a) => [a.dataset.name, a.getAttribute('href'), a.querySelector('.cnt') ? a.querySelector('.cnt').textContent : '', a.querySelector('.sub').textContent]));   // 앱 화면 둘(#m=…)은 test_watchdog_native_ui 가 본다
             assert.deepEqual(boxes, [
                 ['문의', '#m=chat', '2', '답장 2 · 댓글 신고 0'], ['클로드 작업', '#m=claude', '1', '정하실 것 1'],
-                ['통보문 확인', APP + '/admin.html?admin=alert.bulletin-watch', '1', '확인 필요 1'], ['법령 검토', APP + '/admin.html?admin=ai.chatbot', '', '없음'],
+                ['통보문 확인', '#m=bulletin', '1', '확인 필요 1'], ['법령 검토', APP + '/admin.html?admin=ai.chatbot', '', '없음'],
                 ['특보 직접 보내기', '#m=send', '', '전원 · 안드로이드 · iOS'], ['보낸 알림 기록', '#m=history', '', '자동 · 수동 · 종류별'],
                 ['수집 오류', APP + '/admin.html?admin=alert.error-list', '', '검토 필요 · 수집 실패'], ['자료 수집 현황', APP + '/admin.html?admin=maintenance.data', '', '무엇이 끊겼는지']]);
             // 낡은 안내문이 남아 있지 않다(관리 탭 · 감시 항목 · 브리핑) — 설정 화면의 한 줄은 다른 작업이 고친다
