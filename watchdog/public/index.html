@@ -11,6 +11,8 @@
           설정   = 맨 위 「알림이 오는가」(시험 알림) · 세 묶음으로 접음 — 알림 받는 휴대폰 / 알림(알림 종류별 울림·목록에만 · 정리 브리핑 주기와 「별일 없으면 울리지 않기」 · 요금 알림 기준)
                    / 도움말과 점검(비밀번호·휴대폰 안내 · 경고·올림 기준 · Fly 연결 시험 · 비밀번호 지우기) · 맨 아래 감시자 버전
           올려 둘 시간 창 = [전용 CPU로 올리기]·「전용 CPU 미리 올려 두기」·[시간 바꾸기]가 여는 창(안정되면 스스로 내림 · 1·3·6시간 · 내가 내릴 때까지 — 값마다 원화 어림)
+          홈 「살펴볼 것」 = state.looks(빨간 줄이 있으면 상태 카드 바로 아래, 노란 줄뿐이면 「처리할 것」 아래 · 다섯부터 노란 줄 접음) · 맨 아래 「감시 항목」 줄 = state.checks 한 줄 요약
+          감시 항목 = state.checks 여덟 줄(바깥에서 직접 확인 / 서버가 알려 준 것) · 특보 알림 발송 = /api/report 의 roll(출석부)과 보낸 알림(days[].traffic.pushes)
           이 화면은 감시자(Cloudflare)가 직접 내주므로 우리 앱 서버가 멈춰 있어도 열린다.
           접속 수·요청 수·보낸 알림은 감시자가 10분마다 우리 앱 서버에서 받아 온 것이다(분석·브리핑에만 쓴다). 못 받아 왔으면 0 이 아니라 「자료 없음」과 까닭을 보인다.
           ⚠처리할 것 건수처럼 서버가 알려 줘야 하는 값은 모르면 「모름」이다(0 으로 보이지 않게).
@@ -24,6 +26,7 @@
   [설계 문서] watchdog/DESIGN.md 「주기 분석과 브리핑」 · 화면 시안(사용자가 고른 「A 아래 탭」) · 「화면 다듬기 — 홈 맨 위 최근 60분 선」(사용자가 고른 「B안」 · 움직임의 멈춤 규칙)
                · 「고른 기능 1단계 — 알림·설정·올려 둘 시간」(시안 feature-screens-1216 의 settings_* · cpu_AskSheet · cpu_PreSheet · cpu_UpUntil · home_Resumed)
                · 「고른 기능 2단계 — 다시 시작·알림창 내리기·자동 올림 미루기」(묻는 창 askSheet · 빨간 카드 · #down=<올린 때> · 진행 카드 · Fly 열쇠 고장 카드)
+               · 「3단계 — 홈 살펴볼 것·감시 항목·발송」(renderLooks · renderWatchRow · renderWatch · renderSend — 시안 home_Many 등 · watchlist_Watch* · watchlist_Send*)
 -->
 <html lang="ko">
 <head>
@@ -185,6 +188,25 @@
   .fbox { position:relative; flex:1; min-height:0; } .fbox iframe { position:absolute; inset:0; width:100%; height:100%; border:0; background:#0f172a; }
   .fcover { position:absolute; inset:0; z-index:1; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:6px; padding:20px; text-align:center; background:var(--bg); }
   .fcover .big { margin:0; } .fcover .row { width:100%; max-width:360px; } .fcover .warnbox { width:100%; max-width:380px; border:1px solid var(--warn); border-radius:12px; padding:14px; text-align:left; }
+  /* ── 3단계: 홈 「살펴볼 것」 · 감시 항목 · 특보 알림 발송 ── 줄 하나 = 세모(색 = 빨강·노랑) + 글 + 아랫글. 감시 항목 줄 = 점(초록·빨강·회색) + 이름 + 오른쪽 값 + 아랫글 */
+  .looks h2 { margin:0; } .looks .between { margin-bottom:2px; } .looks h2 span { margin-left:4px; } .looks.bad h2 span { color:var(--bad); } .looks.warn h2 span { color:var(--warn); }
+  button.lrow, button.wrow { display:grid; place-items:initial; width:100%; min-height:44px; background:none; border-radius:0; padding:8px 0; text-align:left; font-weight:400; font-size:15px; border-top:1px solid var(--line); }
+  button.lrow { grid-template-columns:18px minmax(0,1fr) 14px; column-gap:8px; align-items:start; } button.lrow:first-of-type { border-top:0; }
+  button.lrow svg { width:16px; height:16px; margin-top:3px; } button.lrow.red svg.tri { color:var(--bad); } button.lrow.yellow svg.tri { color:var(--warn); } button.lrow svg.go { color:var(--sub); }
+  button.lrow.red b { color:var(--text); } button.lrow small { display:block; color:var(--sub); font-size:12px; }
+  button.lmore { display:block; width:100%; min-height:44px; background:none; border-radius:0; border-top:1px solid var(--line); color:var(--sub); font-size:13px; font-weight:400; text-align:left; padding:0; }
+  #pill2 { margin-left:6px; }
+  #w-row-v.bad { color:var(--bad); } #w-row-v.unk { color:var(--sub); }
+  .wrow { display:grid; grid-template-columns:12px minmax(0,1fr) auto; column-gap:8px; align-items:baseline; padding:9px 0; border-top:1px solid var(--line); font-size:15px; }
+  #w-out-rows > :first-child, #w-in-rows > :first-child { border-top:0; }
+  .wrow i { width:8px; height:8px; border-radius:50%; background:var(--sub); display:inline-block; } .wrow.ok i { background:var(--ok); } .wrow.bad i { background:var(--bad); } .wrow.ok.old i { background:var(--sub); }
+  .wrow .v { font-size:14px; text-align:right; } .wrow.bad .v { color:var(--bad); font-weight:700; } .wrow.unknown .v { color:var(--sub); }
+  .wrow .d { grid-column:2 / 4; font-size:12px; color:var(--sub); }
+  button.wrow { grid-template-columns:12px minmax(0,1fr) auto 14px; align-items:baseline; } button.wrow .d { grid-column:2 / 5; } button.wrow .go { color:var(--sub); font-size:18px; line-height:1; }
+  .wx { font-size:12px; color:var(--sub); margin:0 0 8px 20px; } .wfix { border:1px solid var(--bad); border-radius:10px; padding:10px 12px; margin:2px 0 10px; } .wfix .ff-head { display:none; }
+  .whead { display:grid; grid-template-columns:repeat(4,1fr); text-align:center; } .whead div { border-left:1px solid var(--line); } .whead div:first-child { border-left:0; }
+  .whead b { display:block; font-size:22px; } .whead span { font-size:12px; color:var(--sub); } .whead .bad b { color:var(--bad); } .whead .ok b { color:var(--ok); } .whead .unk b { color:var(--sub); } .whead .at b { font-size:17px; line-height:33px; }
+  .sdrow { padding:8px 0; border-top:1px solid var(--line); font-size:14px; } .sdrow:first-child { border-top:0; } .sdrow .t { color:var(--sub); font-variant-numeric:tabular-nums; margin-right:8px; }
 </style>
 </head>
 <body>
@@ -224,7 +246,7 @@
     <section id="s-home">
       <!-- 맨 위 카드: 상태 · 「몇 초 전 확인」 · 방금 응답 시간 · 최근 60분 선 · 상태별 한 줄과 단추 · 오늘 숫자 셋 (그리기 = renderTop) -->
       <div class="card" id="top">
-        <div class="between"><span class="pill wait" id="pill">받는 중</span>
+        <div class="between"><span><span class="pill wait" id="pill">받는 중</span><span class="pill" id="pill2" hidden></span></span><!-- pill2 = 「살펴볼 것 N」(시안 home_WithCpu — 알약 둘. renderLooks) -->
           <p class="sub ago"><svg class="ring" viewBox="0 0 20 20" aria-hidden="true"><circle class="bg" cx="10" cy="10" r="8"/><circle class="fg" id="ring" cx="10" cy="10" r="8" stroke-dasharray="50.3" stroke-dashoffset="50.3"/></svg><span id="checked"></span></p></div>
         <p class="now"><b id="n-num">-</b><span class="sub" id="n-label">불러오는 중…</span></p>
         <!-- 그래프 기간 — 열 때는 늘 60분(기억하지 않는다). 60분·6시간·24시간 = 1분 값, 7일 = 한 시간에 한 점 (그리기 = drawLine) -->
@@ -254,6 +276,9 @@
         <!-- 감시가 쉬었다 돌아온 뒤 24시간 동안의 노란 한 줄(시안 home_Resumed — 고른 기능 나-1). 그 사이 일은 모른다 -->
         <p class="sub" id="t-rest" style="color:var(--warn)" hidden></p>
       </div>
+      <!-- 살펴볼 것(시안 home_Many · home_ManyOpen · home_Worst · home_WarnStale · home_PushStuck · home_DataDisk · home_Unknown) — state.looks.
+           빨간 줄이 있으면 여기(상태 카드 바로 아래), 노란 줄뿐이면 「처리할 것」 아래로 옮긴다. 넷까지 다 보이고, 다섯부터 빨간 줄 전부 + 노란 줄 셋 + 「노란 줄 N개 더 보기」 (그리기 = renderLooks) -->
+      <div class="card looks" id="looks" hidden></div>
       <!-- Fly 열쇠가 죽었는데 전용 CPU 를 쓰는 중(시안 cpu_UpNoKey) — 내릴 수 없고 요금은 나간다. 고치는 순서는 감시 항목 화면 한 곳에만 -->
       <div class="card bad" id="nokey" hidden>
         <div class="between"><h2>전용 CPU</h2><span class="sub" id="nk-cost"></span></div>
@@ -283,8 +308,8 @@
         <p id="b-text" style="margin:0">불러오는 중…</p>
         <p class="sub" id="b-when"></p>
       </div>
-      <!-- 홈 맨 아래 두 줄(시안 home_Normal) — 감시 항목 · 전용 CPU 미리 올려 두기(누르면 올려 둘 시간 창). 문의·클로드 작업은 아래 탭 「관리」에 있다 -->
-      <div class="card rows"><button class="rowbtn" data-go="watch">감시 항목 보기</button><button class="rowbtn" id="pre"><span id="pre-t">전용 CPU 미리 올려 두기</span></button></div>
+      <!-- 홈 맨 아래 두 줄(시안 home_Normal) — 감시 항목(「8가지 모두 정상」「8가지 중 이상 2 · 모름 5」 — renderWatchRow) · 전용 CPU 미리 올려 두기(누르면 올려 둘 시간 창). 문의·클로드 작업은 아래 탭 「관리」에 있다 -->
+      <div class="card rows"><button class="rowbtn" data-go="watch" id="w-row"><span>감시 항목<small id="w-row-v"></small></span></button><button class="rowbtn" id="pre"><span id="pre-t">전용 CPU 미리 올려 두기</span></button></div>
     </section>
 
     <!-- ───────── 분석 ───────── -->
@@ -397,33 +422,48 @@
     </section>
 
     <!-- ───────── 감시 항목 ───────── -->
+    <!-- state.checks 여덟 줄(시안 watchlist_WatchOk · WatchMixed · WatchFaults · WatchLost · WatchDead · WatchStale · WatchFlyFix). 맨 위 = 이상·모름·정상 수와 「서버 값 HH:MM」.
+         줄 아래에 붙는 것(renderWatch 가 옮겨 단다): Fly 줄 ← 고치는 순서(#flyfix — 열쇠 문제일 때만) · 서버 자료 받아 오기 줄 ← #w-srv · 관리자 알림 넘기기 줄 ← #w-relay · #w-got.
+         「특보 알림 발송」 줄을 누르면 #send. 감시자가 이 목록을 아직 보내지 않으면(옛 판) 줄 없이 위 덧붙이는 글만 보인다 -->
     <section id="s-watch" hidden>
-      <!-- Fly 열쇠가 죽었을 때 고치는 순서(시안 home_FlyGuide) — 이 화면 한 곳에만 둔다. 열쇠 문제일 때만 보인다 -->
-      <div class="card bad" id="flyfix" hidden>
-        <div class="between"><b>⚠ 서버 상태 (Fly)</b><span class="bad-t" style="font-size:14px">등급을 바꿀 수 없음</span></div>
+      <div class="card" id="w-head"></div>
+      <div class="card" id="w-out"><div class="between"><h2>바깥에서 직접 확인</h2><span class="sub" id="w-out-v"></span></div><div id="w-out-rows"></div></div>
+      <div class="card" id="w-in"><div class="between"><h2>서버가 알려 준 것</h2><span class="sub" id="w-in-v"></span></div><div id="w-in-rows"></div></div>
+      <!-- Fly 열쇠가 죽었을 때 고치는 순서(시안 home_FlyGuide · watchlist_WatchFlyFix) — 이 화면 한 곳에만 둔다. 열쇠 문제일 때만 보이고, Fly 줄 바로 아래로 옮겨 단다 -->
+      <div class="wfix" id="flyfix" hidden>
+        <div class="between ff-head"><b>⚠ 서버 상태 (Fly)</b><span class="bad-t" style="font-size:14px">등급을 바꿀 수 없음</span></div>
         <p class="sub" id="ff-at"></p>
         <h3>고치는 순서</h3>
         <ol style="margin:4px 0 0;padding-left:20px;font-size:14px"><li>fly.io 에서 새 열쇠를 만듭니다</li><li>GitHub › Settings › Secrets 의 「WATCHDOG_FLY_TOKEN」에 넣습니다</li><li>GitHub › Actions › 「Deploy watchdog (Cloudflare)」 › 「Run workflow」를 누릅니다</li></ol>
-        <p class="sub">작업이 끝나면 아래 [Fly 연결 시험]을 누릅니다. 연결되면 이 카드가 사라집니다.</p>
+        <p class="sub">작업이 끝나면 아래 [Fly 연결 시험]을 누릅니다. 연결되면 이 글이 사라집니다.</p>
         <p class="sub" id="ff-text"></p>
         <div class="row"><button id="ff-test">Fly 연결 시험</button></div>
       </div>
-      <div class="card">
-        <h2>바깥에서 재는 것 — 지금 감시 중</h2>
+      <!-- 줄 아래에 붙는 덧붙이는 글(1단계의 「서버가 알려 주는 것」 카드에 있던 것) -->
+      <p class="wx" id="w-srv"></p>
+      <p class="wx" id="w-relay"></p>
+      <p class="wx" id="w-got"></p>
+      <!-- 읽는 법 — 무엇을 어떻게 재나(1단계의 「바깥에서 재는 것」·「서버가 알려 주는 것」 설명을 접어 둔 곳) -->
+      <details class="group" id="w-how"><summary>읽는 법<small>무엇을 어떻게 재나</small></summary><div class="in">
+        <p class="sub" style="margin-top:0">초록 = 정상 · 빨강 = 이상 · 회색 = 모름(서버가 값을 주지 않았거나 받은 지 10분이 넘었습니다. 0 이나 정상으로 치지 않습니다).</p>
+        <h3>바깥에서 재는 것 — 지금 감시 중</h3>
         <div class="list" id="w-now"></div>
-      </div>
-      <div class="card">
-        <h2>서버가 알려 주는 것 — 받아 오는 중</h2>
-        <p class="sub" id="w-srv" style="margin-top:0"></p>
+        <h3>서버가 알려 주는 것 — 받아 오는 중</h3>
         <div class="list">
           <div>접속 수 <span class="sub">시간대별로 앱을 연 횟수 · 몇 시에 붐볐는지</span></div>
           <div>요청 수 <span class="sub">서버가 받은 요청과 그 가운데 3초 넘게 걸린 것 · 몇 시에 몰렸는지</span></div>
           <div>보낸 알림 <span class="sub">언제 무슨 알림을 몇 명에게 보냈고, 그 시간대 접속이 얼마였는지</span></div>
         </div>
-        <p class="sub" id="w-got"></p>
-        <p class="sub" id="w-relay"></p>
         <p class="sub">감시자가 10분마다 서버에 물어서 받아 옵니다. 서버가 느리거나 멈춘 동안은 묻지 않아서 그 시간은 「자료 없음」으로 보입니다. 경고와 전환은 지금처럼 바깥에서 잰 응답 시간만으로 정합니다.</p>
-      </div>
+      </div></details>
+    </section>
+
+    <!-- ───────── 특보 알림 발송 (감시 항목의 「특보 알림 발송」 줄을 누르면) ───────── -->
+    <!-- 시안 watchlist_SendOk · SendBad · SendCards. 맨 위 = /api/report 의 roll(출석부 — 보내는 중 · 다시 보낼 것 · 끝내 못 나감 · 점검 모드 · 다시 시작으로 끊김),
+         아래 = 앱 사용자에게 보낸 알림(분석과 같은 days[].traffic.pushes). 0 은 0, 모름은 모름 (그리기 = renderSend) -->
+    <section id="s-send" hidden>
+      <div class="card" id="sd-top"></div>
+      <div id="sd-body"></div>
     </section>
   </main>
 
@@ -475,8 +515,8 @@ const KEY = 'watchdog_key';
 const NOTIFY_OFF = 'watchdog_notify_off';   // 이 휴대폰에서 [모두 지우기]를 눌렀다는 표시 — [알림 켜기]를 다시 누르기 전에는 keepNotify 가 스스로 다시 등록하지 않는다
 const VIA_APP = 'watchdog_via_app';         // 이 화면이 관리자 앱(APK)에서 열렸다는 표시 — 앱이 띄운 첫 화면은 「어디서 왔나」가 android-app://… 이다. 화면을 다시 읽으면 그 값이 사라지므로 탭이 살아 있는 동안 기억한다
 if (document.referrer.startsWith('android-app://')) sessionStorage.setItem(VIA_APP, '1');
-// 화면 이름 → 제목. settings·watch 는 아래 탭에 없는 「안쪽 화면」이라 [뒤로] 단추가 보인다
-const SCREENS = { home: '서버 감시', analysis: '분석', brief: '브리핑', log: '기록', manage: '관리', settings: '설정', watch: '감시 항목' };
+// 화면 이름 → 제목. settings·watch·send 는 아래 탭에 없는 「안쪽 화면」이라 [뒤로] 단추가 보인다
+const SCREENS = { home: '서버 감시', analysis: '분석', brief: '브리핑', log: '기록', manage: '관리', settings: '설정', watch: '감시 항목', send: '특보 알림 발송' };
 const BRIEF_NAME = { daily: '매일 아침 9시', twice: '하루 두 번(9시 · 21시)', weekly: '일주일에 한 번(월요일 9시)', none: '받지 않음(앱 화면에서만)' };
 // 기록 줄을 고르는 낱말 — 기록은 감시자가 쓴 문장이라 낱말로 가른다
 const LOG_FILTER = { all: /./, warn: /경고|장애|느림|나쁨|정상/, grade: /올림|되돌림|올리|내리|등급|전용 CPU/, notice: /알림|브리핑|휴대폰/ };
@@ -484,7 +524,8 @@ let state = null, rep = null, gotAt = '';             // /api/state · /api/repo
 let gotMs = 0, netDown = false;                       // /api/state 를 받은 때(이 휴대폰 시계 ms — 그 뒤 흐른 시간을 재는 데만 쓴다)와, 방금 받기에 실패했는지
 let pendingDown = 0;                                  // 알림창 [원래 등급으로 내리기]로 열렸을 때 그 알림이 가리키는 올린 시각(ms) — 상태를 받은 뒤 묻는 창을 연다(downPending)
 // 탭 안에서 지금 고른 것. day = 날짜 글자('2026-12-15' — 순번으로 기억하면 자정에 보던 날이 말없이 바뀐다) · pick = 그래프마다 눌러 둔 칸
-const ui = { ana: 'day', day: '', brief: 'daily', log: 'all', pick: {} };
+// looksOpen = 홈 「노란 줄 N개 더 보기」를 펼침 · sendAll = 특보 알림 발송의 「나머지 N번 보기」를 펼침
+const ui = { ana: 'day', day: '', brief: 'daily', log: 'all', pick: {}, looksOpen: false, sendAll: false };
 // 홈 그래프의 기간. min = 벌려서 가장 좁게 볼 수 있는 길이 · hourly = 한 시간에 한 점으로 그린다(7일)
 const HOUR = 3600000;
 const SPANS = [{ name: '60분', ms: HOUR, ticks: ['60분 전', '30분 전', '지금'] }, { name: '6시간', ms: 6 * HOUR, min: HOUR / 6, ticks: ['6시간 전', '3시간 전', '지금'] },
@@ -545,12 +586,13 @@ function route() {
     // 알림창 [원래 등급으로 내리기]로 앱이 열렸다(sw.js — /#down=<올린 시각>). 홈으로 바꾸고, 상태를 받은 뒤 묻는 창을 연다(downPending)
     const dm = /^down=(\d{1,15})$/.exec(location.hash.slice(1));
     if (dm) { pendingDown = Number(dm[1]); history.replaceState(null, '', '#home'); }
-    const fr = frameSpec(), h = location.hash.slice(1), name = fr ? 'manage' : Object.hasOwn(SCREENS, h) ? h : 'home', inner = name === 'settings' || name === 'watch';
+    const fr = frameSpec(), h = location.hash.slice(1), name = fr ? 'manage' : Object.hasOwn(SCREENS, h) ? h : 'home', inner = name === 'settings' || name === 'watch' || name === 'send';
     for (const k of Object.keys(SCREENS)) $('s-' + k).hidden = k !== name;
     $('title').textContent = SCREENS[name]; $('back').hidden = !inner; $('gear').hidden = inner;
     document.querySelectorAll('nav button').forEach((b) => { if (b.dataset.go === (inner ? 'home' : name)) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
     $('msg').textContent = ''; scrollTo(0, 0);   // 앞 화면에서 한 일의 결과 문장은 화면을 옮기면 지운다
     showFrame(fr);
+    if (name === 'send' && state) renderSend();   // 발송 자세히는 report 를 받을 때도 그린다 — 처음 열 때 한 번 더
 }
 
 /**
@@ -1196,7 +1238,7 @@ function renderState() {
     renderSettings(s);
     $('r-sched').textContent = '정리 브리핑: ' + (s.prefs.brief === 'hours' ? s.prefs.every + '시간마다' : BRIEF_NAME[s.prefs.brief]);
     renderTodo(s); renderManage(s); renderNav(s); frameTick();   // 처리할 것 · 관리 탭 · 아래 탭 표시 · 띄운 틀의 상태 줄
-    // 감시 항목 — 지금 값이 있는 것은 값을 함께 보여 준다
+    // 감시 항목 「읽는 법」 — 바깥에서 재는 것(지금 값이 있는 것은 값을 함께)
     const l = s.hours[23];
     $('w-now').replaceChildren(...[
         ['첫 화면과 상태 확인 주소의 응답 시간', '1분마다 · ' + s.headline.split(' — ').pop()],
@@ -1211,7 +1253,158 @@ function renderState() {
     // 모르면 「모른다」고 적는다(줄을 숨기면 「모름」과 「이상 없음」이 같은 빈칸으로 보인다 — 다른 눈의 검토 2026-12-15 1-3)
     $('w-relay').textContent = '서버 쪽 기록(10분마다 받아 옴): ' + (s.relay ? s.relay.text : '아직 받아 온 값이 없습니다(서버가 넘기려다 못 넘긴 것이 있어도 여기서는 모릅니다)');
     // 감시자가 직접 아는 값 — 문의를 보내 보고 바로 확인할 수 있게(위 줄은 10분 늦다)
-    $('w-got').textContent = s.got ? '관리자 앱으로 넘기는 알림(바로 바뀜): ' + s.got : '';
+    $('w-got').textContent = s.got ? '관리자 앱으로 넘기는 알림(바로 바뀜): ' + s.got : ''; $('w-got').hidden = !s.got;
+    // 3단계 — 홈 「살펴볼 것」 · 홈 맨 아래 「감시 항목」 줄 · 감시 항목 화면(그림 하나가 틀려도 다른 것은 그린다)
+    try { renderLooks(s); } catch (e) { $('msg').textContent = `「살펴볼 것」을 그리지 못했습니다(${e.message}).`; }
+    try { renderWatchRow(s); renderWatch(s); } catch (e) { $('msg').textContent = `감시 항목을 그리지 못했습니다(${e.message}).`; }
+}
+
+// ───────── 3단계: 홈 「살펴볼 것」 · 감시 항목 · 특보 알림 발송 ─────────
+const SRV_OLD = 10 * 60000;   // 서버 값을 받은 지 이보다 오래되면 「모름」(디자인 보고서 「제가 정한 것」 — 10분은 시안 값. 감시자의 checks·roll.known 과 같은 기준)
+// 홈 「살펴볼 것」 카드에서 빼는 줄 — 홈의 다른 자리에 같은 것이 이미 보인다(같은 것이 두 번 보이지 않게).
+//  · 감시 쉼 → 상태 카드 안의 노란 줄 #t-rest(시안 home_Rows 「상태 카드 안의 노란 줄 — 수에 세지 않음」 · home_Many)
+//  · 알림 받는 휴대폰 0대 → #nodevice 카드(휴대폰 설정 안내와 [설정에서 알림 켜기] — 1단계에서 있던 것)
+// looks 에는 id 가 없어 글로 가른다(watchdog/src/report.mjs LOOKS 의 글). 그 글이 바뀌면 여기도 고친다 — test_watchdog_watch_ui 가 진짜 lookItems 로 지킨다
+const LOOK_ELSEWHERE = [/^감시가 .+ 쉬었습니다/, /알림 받는 휴대폰/];
+// 살펴볼 것 줄을 누르면 가는 곳 — 특보 발송·점검 모드 줄은 「특보 알림 발송」, 나머지는 감시 항목(Fly 열쇠 문제면 거기 고치는 순서가 펼쳐져 있다)
+const LOOK_GO = [[/특보 알림|점검 모드/, 'send']];
+
+/** 홈 카드에 그릴 살펴볼 것(서버가 준 순서 그대로 — 빨간 것이 앞). 다른 자리에 이미 보이는 줄(LOOK_ELSEWHERE)과 꼴이 틀린 줄은 뺀다. 예: homeLooks({ looks:[{level:'red',text:'못 나간 특보 알림 2건'}] }) → 그 한 줄 @param {object} s @returns {Array<{level:string,text:string,sub?:string}>} [연계] ← renderLooks */
+function homeLooks(s) {
+    return (Array.isArray(s.looks) ? s.looks : []).filter((x) => x && typeof x.text === 'string' && (x.level === 'red' || x.level === 'yellow') && !LOOK_ELSEWHERE.some((r) => r.test(x.text)));
+}
+/** 서버 값을 마지막으로 받은 때(state.checks.srvAt — 못 받았으면 0). 예: srvAt({ checks:{ srvAt: 1765… } }) → 1765… @param {object} s @returns {number} [연계] ← srvAge · renderWatch · renderSend */
+function srvAt(s) { const c = s.checks; return c && Number.isFinite(c.srvAt) && c.srvAt > 0 ? c.srvAt : 0; }
+/** 서버 값이 언제 것인지 한 마디. 10분이 넘으면 「그 뒤로는 모름」. 예: '8분 전 값' · '20:50 값 · 그 뒤로는 모름' · 받은 적 없으면 '' @param {object} s @returns {string} [연계] ← renderLooks(카드 머리) */
+function srvAge(s) { const at = srvAt(s), d = s.now - at; return !at ? '' : d > SRV_OLD ? `${clock(at, s.now)} 값 · 그 뒤로는 모름` : d < 60000 ? '방금 받은 값' : `${ago(d / 60000)} 전 값`; }
+/** 작은 SVG 그림 하나(세모 · 오른쪽 꺾쇠). 예: lookIcon('tri') @param {'tri'|'go'} k @returns {SVGElement} [연계] ← renderLooks */
+function lookIcon(k) { const g = svg('svg', { viewBox: '0 0 24 24', class: k, 'aria-hidden': 'true' }); (k === 'tri' ? ['M12 4 21 19H3Z', 'M12 10v4M12 16.5v.5'] : ['M9 6l6 6-6 6']).forEach((d) => g.append(svg('path', { d }))); return g; }
+
+/**
+ * 홈 「살펴볼 것」 카드와 맨 위 둘째 알약(「살펴볼 것 N」)을 그린다(시안 home_Many · home_ManyOpen · home_Worst · home_WarnStale · home_PushStuck · home_DataDisk · home_Unknown · home_WithCpu).
+ *  · 자리: 빨간 줄이 있으면 상태 카드 바로 아래(전용 CPU 카드보다 위), 노란 줄뿐이면 「처리할 것」 아래(시안 home_WithCpuCalm) — 디자인 보고서 「제가 정한 것」 홈 순서
+ *  · 넷까지는 다 보인다. 다섯부터는 빨간 줄 전부 + 노란 줄 셋 + 「노란 줄 N개 더 보기」(빨간 줄은 접지 않는다). 펼친 것은 화면을 다시 읽을 때까지 그대로
+ *  · 머리 오른쪽 = 서버 값을 받은 때(「8분 전 값」 — srvAge). 줄을 누르면 감시 항목(특보 발송·점검 모드 줄은 「특보 알림 발송」)
+ * 예: looks 빨강 2 · 노랑 4 → 빨강 2 + 노랑 3 + 「노란 줄 1개 더 보기」 · looks 가 비었거나 감시 쉼 한 줄뿐 → 카드 없음
+ * @param {object} s /api/state [연계] ← renderState · 「더 보기」 / → homeLooks · srvAge · go / 자료 → core.mjs /api/state looks(report.mjs lookItems)
+ */
+function renderLooks(s) {
+    const all = homeLooks(s), box = $('looks'), p2 = $('pill2'), red = all.some((x) => x.level === 'red');
+    box.hidden = p2.hidden = !all.length;
+    if (!all.length) return;
+    p2.className = 'pill ' + (red ? 'bad' : 'warn'); p2.textContent = `살펴볼 것 ${all.length}`;
+    if (red) $('top').after(box); else $('todo').after(box);
+    const yel = all.filter((x) => x.level !== 'red'), fold = all.length >= 5 && yel.length > 3 && !ui.looksOpen, keep = new Set(yel.slice(0, 3));
+    const rows = (fold ? all.filter((x) => x.level === 'red' || keep.has(x)) : all).map((x) => {
+        const b = el('button', 'lrow ' + x.level, null, [lookIcon('tri'), el('span', '', null, [el(x.level === 'red' ? 'b' : 'span', '', x.text), ...(x.sub ? [el('small', '', x.sub)] : [])]), lookIcon('go')]);
+        const to = (LOOK_GO.find(([r]) => r.test(x.text)) || [null, 'watch'])[1];
+        b.onclick = () => go(to);
+        return b;
+    });
+    if (fold) { const more = el('button', 'lmore', `노란 줄 ${yel.length - 3}개 더 보기`); more.onclick = () => { ui.looksOpen = true; renderLooks(state); }; rows.push(more); }
+    box.className = 'card looks ' + (red ? 'bad' : 'warn');
+    box.replaceChildren(el('div', 'between', null, [el('h2', '', '살펴볼 것', [el('span', '', String(all.length))]), el('span', 'sub', srvAge(s))]), ...rows);
+}
+
+/** 감시 항목 여덟 줄(state.checks.list — 이름이 있는 줄만). 감시자가 아직 보내지 않으면 null. 예: checksOf({ checks:{ srvAt:0, list:[…8] } }).length → 8 @param {object} s @returns {Array<object>|null} [연계] ← watchSum · renderWatch */
+function checksOf(s) { const c = s.checks; return c && Array.isArray(c.list) ? c.list.filter((x) => x && typeof x.name === 'string') : null; }
+/**
+ * 감시 항목을 한 줄로 센다. level 이 'ok'·'bad' 가 아니면 모두 「모름」으로 센다(정상으로 세지 않는다). 감시자가 쉬는 중이면 수를 세지 않고 「HH:MM까지의 값」.
+ * 예: 이상 2 · 모름 5 → { bad:2, unk:5, ok:1, text:'8가지 중 이상 2 · 모름 5', cls:'bad' } · 모두 정상 → '8가지 모두 정상' · 모름만 → '8가지 중 이상 0 · 모름 5'
+ * @param {object} s @returns {{bad:number,unk:number,ok:number,text:string,cls:string}} [연계] ← renderWatchRow · renderWatch
+ */
+function watchSum(s) {
+    const l = checksOf(s);
+    if (!l || !l.length) return { bad: 0, unk: 0, ok: 0, text: '', cls: '' };
+    const bad = l.filter((x) => x.level === 'bad').length, unk = l.filter((x) => x.level !== 'bad' && x.level !== 'ok').length, ok = l.length - bad - unk;
+    if (s.stale) return { bad, unk, ok, text: `${l.length}가지 · ${s.lastAt ? clock(s.lastAt, s.now) + '까지의 값' : '옛 값'}`, cls: 'unk' };
+    return { bad, unk, ok, text: !bad && !unk ? `${l.length}가지 모두 정상` : `${l.length}가지 중 이상 ${bad}` + (unk ? ` · 모름 ${unk}` : ''), cls: bad ? 'bad' : unk ? 'unk' : '' };
+}
+/** 홈 맨 아래 「감시 항목」 줄의 아랫글(디자인 보고서 「제가 정한 것」 — 한 꼴). 감시자가 목록을 아직 보내지 않으면 빈 글. @param {object} s [연계] ← renderState / → watchSum */
+function renderWatchRow(s) { const w = watchSum(s), v = $('w-row-v'); v.textContent = w.text; v.className = w.cls; v.hidden = !w.text; }
+
+/**
+ * 감시 항목 화면을 그린다(시안 watchlist_WatchOk · WatchMixed · WatchFaults · WatchLost · WatchDead · WatchStale · WatchFlyFix).
+ *  · 맨 위: 모두 정상이면 「8가지 모두 정상 · 서버 값 20:50」, 아니면 이상 · 모름 · 정상 수와 서버 값 칸. 감시자가 쉬는 중이면 「확인 멈춤」(초록 없음)
+ *  · 두 묶음 — 바깥에서 직접 확인(probe · fly) / 서버가 알려 준 것(pull · warn · send · relay · gaps · disk). 줄 = 점 + 이름 + 오른쪽 값(text) + 아랫글(sub)
+ *  · 줄 아래에 붙이는 것: Fly 줄 ← 고치는 순서(#flyfix — 열쇠 문제일 때만) · pull 줄 ← 받아 오기 상태(#w-srv) · relay 줄 ← 서버 쪽 기록과 감시자가 직접 아는 값(#w-relay · #w-got)
+ *    그 줄이 목록에 없으면(감시자가 아직 checks 를 보내지 않는 옛 판 포함) 그 묶음 끝에 붙인다 — 1단계의 글이 사라지지 않게
+ *  · 「특보 알림 발송」 줄을 누르면 #send
+ * 예: checks { srvAt: 20:50, list:[…8, 모두 ok] } → 머리 「8가지 모두 정상 · 서버 값 20:50」
+ * @param {object} s /api/state [연계] ← renderState / → checksOf · watchSum · go('send') / 자료 → core.mjs /api/state checks(갈래 E)
+ */
+function renderWatch(s) {
+    const l = checksOf(s), now = s.now, at = srvAt(s), w = watchSum(s), stale = !!s.stale, head = $('w-head'), atText = at ? clock(at, now) : '없음';
+    if (!l) head.replaceChildren(el('p', 'sub', '감시자가 감시 항목 목록을 아직 보내지 않습니다(감시자가 옛 판일 수 있습니다). 아래는 그동안 보이던 글입니다.'));
+    else if (stale) head.replaceChildren(el('div', 'between', null, [el('span', 'pill warn', '확인 멈춤'), el('span', 'sub', w.text)]), el('p', 'sub warnline', `감시가 ${s.lastAt ? clock(s.lastAt, now) + '부터' : ''} 쉬고 있습니다 · 지금 정상인지는 모릅니다`));
+    else if (!w.bad && !w.unk) head.replaceChildren(el('div', 'between', null, [el('span', 'pill', w.text), el('span', 'sub', '서버 값 ' + atText)]));
+    else head.replaceChildren(el('div', 'whead', null, [['bad', '이상', w.bad], ['unk', '모름', w.unk], ['ok', '정상', w.ok], ['at', '서버 값', atText]].map(([c, k, v]) => el('div', c, null, [el('b', '', String(v)), el('span', '', k)]))));
+    $('w-out-v').textContent = stale ? `${s.lastAt ? clock(s.lastAt, now) : '그때'}까지의 값` : '서버가 멈춰도 새 값';
+    $('w-in-v').textContent = stale ? '서버 값 ' + atText : !at ? '받은 적 없음' : now - at > SRV_OLD ? `${atText} 값 · 지금은 모름` : '서버가 멈추면 옛 값';
+    const extra = { fly: s.fly && s.fly.key ? [$('flyfix')] : [], pull: [$('w-srv')], relay: [$('w-relay'), $('w-got')] }, used = new Set();
+    const row = (x) => {
+        const lv = x.level === 'ok' || x.level === 'bad' ? x.level : 'unknown', send = x.id === 'send';
+        const r = el(send ? 'button' : 'div', 'wrow ' + lv + (stale ? ' old' : ''), null, [el('i'), el('span', '', x.name), el('span', 'v', x.text || (lv === 'unknown' ? '모름' : '')), ...(send ? [el('span', 'go', '›')] : []), ...(x.sub ? [el('span', 'd', x.sub)] : [])]);
+        r.dataset.id = x.id || '';
+        if (send) r.onclick = () => go('send');
+        used.add(x.id);
+        return [r, ...(extra[x.id] || [])];
+    };
+    const rows = (g) => (l || []).filter((x) => x.group === g).flatMap(row), tail = (ids) => ids.filter((k) => !used.has(k)).flatMap((k) => extra[k]);
+    const out = rows('outside'), inn = rows('server');
+    $('w-out-rows').replaceChildren(...out, ...tail(['fly'])); $('w-in-rows').replaceChildren(...inn, ...tail(['pull', 'relay']));
+}
+
+/**
+ * 「특보 알림 발송」 자세히(시안 watchlist_SendOk · SendBad · SendCards). 맨 위 = 출석부(/api/report 의 roll), 아래 = 앱 사용자에게 보낸 알림(분석과 같은 days[].traffic.pushes).
+ *  · roll 을 받은 적 없음 → 「아직 확인 전 · 서버 값 없음」 · 10분이 넘은 값(known=false) → 「모름」 — 둘 다 「없음」·0 으로 적지 않는다
+ *  · 칸이 null 이면 그 칸만 「모름」 한 줄(대기 줄을 읽지 못함 등). 0 건이면 줄을 만들지 않는다(그것이 「다시 보낼 것 없음」)
+ *  · 보낸 알림 수는 서버가 발송 이력을 읽었고(pushKnown) 그날 받아 온 자료가 있을 때만 센다. 0 이면 「보낸 일이 없습니다」, 모르면 「모름」
+ * 예: roll { at, known:true, pending:{ n:2, oldest:20:36 } } → 빨간 알약 「못 나간 알림 2건」(이상이 둘 넘으면 「이상 N가지」) + 「20:36부터 · 서버가 다시 보내는 중 · 하루가 지나면 그만둡니다」
+ * [연계] ← renderReport · route('send') / 자료 → core.mjs /api/report roll(갈래 E) · report.mjs dayReport().traffic(traffic.mjs dayTraffic)
+ */
+function renderSend() {
+    const s = state, now = s.now, t = (ms) => clock(ms, now), top = $('sd-top'), body = $('sd-body');
+    if (!rep) { top.replaceChildren(el('p', 'sub', '불러오는 중…')); body.replaceChildren(); return; }
+    const r = rep.roll && typeof rep.roll === 'object' ? rep.roll : null, at = r && Number.isFinite(r.at) && r.at > 0 ? r.at : 0, fresh = !!(at && r.known);
+    const head = (text, tone, right) => el('div', 'between', null, [el('span', 'pill ' + tone, text), el('span', 'sub ago', right)]);   // ago = 줄바꿈 없이 오른쪽에
+    if (!at) top.replaceChildren(head('아직 확인 전', 'wait', '서버 값 없음'), el('p', 'sub', '발송 자료를 아직 받지 못했습니다 (0번이 아님)'));
+    else if (!r.known) top.replaceChildren(head('모름', 'wait', `서버 값 ${t(at)} · ${ago((now - at) / 60000)} 전`), el('p', 'sub', `지금 나가고 있는지 모릅니다 · 아래는 ${t(at)}까지 받은 것`));
+    else {
+        const items = [], unk = (text) => items.push({ tone: 'unk', head: text, lines: [] });
+        if (Array.isArray(r.interrupted)) for (const x of r.interrupted) items.push({ tone: 'bad', head: `다시 시작으로 끊긴 특보 알림 · ${t(x.foundAt || x.at)}`, lines: [`${t(x.at)} ${x.label || '(이름 모름)'} · 보내던 중`, '다 나갔는지 모릅니다' + (x.stale ? ' · 꺼지기 30분도 더 전에 시작된 표식이라 끊긴 까닭도 모릅니다' : '')] });
+        else unk('다시 시작으로 끊긴 발송이 있었는지 모릅니다');
+        const m = r.maint;
+        if (!m || m.on == null) unk('점검 모드인지 모릅니다(서버가 설정을 읽지 못함)');
+        else if (m.on) items.push({ tone: 'bad', head: '점검 모드로 막힘', lines: [`${m.since ? t(m.since) + '부터 ' : ''}특보 알림이 나가지 않습니다`, `그동안 막힌 알림 ${Number.isFinite(m.blockedN) ? num(m.blockedN) + '건' : '모름'} · 다시 보내지 않음` + (m.lastBlocked ? ` · 마지막으로 막힘 ${t(m.lastBlocked)}` : '')] });
+        if (!r.pending) unk('다시 보낼 알림이 몇 건인지 모릅니다(서버가 대기 줄을 읽지 못함)');
+        else if (r.pending.n > 0) items.push({ tone: 'bad', head: `못 나간 알림 ${num(r.pending.n)}건`, lines: [`${r.pending.oldest ? t(r.pending.oldest) + '부터 · ' : ''}서버가 다시 보내는 중 · 하루가 지나면 그만둡니다`] });
+        if (!r.dropped) unk('끝내 못 나간 알림이 있었는지 모릅니다');
+        else if (r.dropped.n > 0) items.push({ tone: 'bad', head: `끝내 못 나간 특보 알림 ${num(r.dropped.n)}건`, lines: [`최근 24시간 · 하루 넘게 다시 보내다 그만둠${r.dropped.last ? ' · 마지막 ' + t(r.dropped.last) : ''}`] });
+        if (Array.isArray(r.sending)) for (const x of r.sending) items.push({ tone: x.stale ? 'warn' : 'up', head: `보내는 중 · ${x.label || '(이름 모름)'}`, lines: [`${t(x.at)}부터` + (x.stale ? ' · 30분 넘게 안 끝남 — 보내다 멈췄을 수 있습니다' : '')] });
+        else unk('지금 보내는 중인지 모릅니다');
+        const bad = items.filter((x) => x.tone === 'bad');
+        const pill = bad.length ? [bad.length > 1 ? `이상 ${bad.length}가지` : bad[0].head, 'bad'] : items.some((x) => x.tone === 'unk') ? ['일부 모름', 'wait'] : items.length ? ['보내는 중', 'up'] : ['다시 보낼 것 없음', 'ok'];
+        top.replaceChildren(head(pill[0], pill[1], '서버 값 ' + t(at)), ...items.map((x) => el('div', 'box ' + (x.tone === 'bad' || x.tone === 'warn' ? x.tone : ''), null, [el('b', '', x.head + (x.tone === 'unk' ? ' · 모름' : '')), ...x.lines.map((y) => el('p', '', y))])));
+    }
+    // 앱 사용자에게 보낸 알림 — 오늘(새것부터 5번 + 「나머지 N번 보기」)과 지난 날(날마다 몇 번)
+    const days = rep.days || [], known = (d) => !!(d.traffic && d.traffic.have && d.traffic.pushKnown), cards = [];
+    const today = days.find((d) => d.today);
+    if (today) {
+        const tr = today.traffic, all = known(today) ? tr.pushes.slice().reverse() : null, kids = [];
+        kids.push(el('div', 'between', null, [el('h2', '', `오늘 ${today.label} 보낸 알림`), el('span', 'sub', all ? `${all.length}번` : '모름')]));
+        if (!all) kids.push(el('p', 'later', !tr || !tr.have ? '오늘은 서버에서 받아 온 자료가 없습니다 (0번이 아님)' : '보낸 알림 수를 말할 수 없습니다 — 서버가 발송 이력을 읽지 못했거나 오래되어 지웠습니다'));
+        else if (!all.length) kids.push(el('p', '', fresh ? '오늘은 알림을 보낸 일이 없습니다' : `오늘 ${at ? t(at) + '까지는' : ''} 알림을 보낸 일이 없습니다 · 그 뒤로는 모름`));
+        else {
+            kids.push(...(ui.sendAll ? all : all.slice(0, 5)).map((x) => el('div', 'sdrow', null, [el('span', 't', x.hm), x.text.replace(/^알림 /, '').replace(/ — 접속: .*$/, '')])));
+            if (!ui.sendAll && all.length > 5) { const more = el('button', 'lmore', `나머지 ${all.length - 5}번 보기`); more.onclick = () => { ui.sendAll = true; renderSend(); }; kids.push(more); }
+            if (!fresh && at) kids.push(el('p', 'sub', `${t(at)}까지 받은 것 · 그 뒤로는 모름`));
+        }
+        cards.push(card(null, kids));
+    }
+    const past = days.filter((d) => !d.today);
+    if (past.length) cards.push(card('지난 날', [list(past.map((d) => `${d.label} — ${known(d) ? d.traffic.pushes.length + '번' : '모름'}`), '')]));
+    body.replaceChildren(...cards);
 }
 
 /**
@@ -1478,6 +1671,7 @@ function renderReport() {
     $('b-title').textContent = (past.today ? '오늘 지금까지' : past.label + ' 정리'); $('b-text').textContent = past.headline + (past.facts[0] ? '. ' + past.facts[0] : '');
     $('b-when').textContent = past.today ? '어제 기록이 아직 없어 오늘 것을 보여 드립니다.' : '';
     renderAnalysis(); renderBrief(); renderLog();
+    if (state) try { renderSend(); } catch (e) { $('sd-top').textContent = `특보 알림 발송을 그리지 못했습니다(${e.message}).`; }
 }
 
 /** 분석 탭: 하루 시간표 · 있었던 일 · 한 주. [연계] ← renderReport · 고르기 단추 / 자료 → report.mjs dayReport · weekReport */
@@ -1729,7 +1923,7 @@ $('ping').onclick = () => act('ping');
 $('notify').onclick = enableNotify;
 $('forget').onclick = () => act('forget', '알림 받는 휴대폰을 모두 지웁니다(휴대폰을 잃어버렸을 때 씁니다). 지운 뒤에는 [알림 켜기]를 다시 눌러야 경고가 옵니다. 지울까요?');
 // [뒤로] — 앞 화면 기록을 믿지 않고 홈으로 바꾼다(알림을 눌러 설정으로 바로 들어온 경우 history.back 은 앱 밖으로 나간다)
-$('back').onclick = () => { location.replace('#home'); };
+$('back').onclick = () => { location.replace(location.hash === '#send' ? '#watch' : '#home'); };   // 특보 알림 발송은 감시 항목 안쪽 화면이라 그리로
 $('gear').onclick = () => go('settings');
 document.querySelectorAll('[data-go]').forEach((b) => { b.onclick = () => go(b.dataset.go); });
 document.querySelectorAll('#a-seg button').forEach((b) => { b.onclick = () => { ui.ana = b.dataset.v; renderAnalysis(); }; });
