@@ -18,7 +18,7 @@
 | `src/fly.mjs` | Fly 에 등급 읽기·바꾸기 요청 · 손으로 하는 서버 다시 시작 요청(`restart`) |
 | `src/core.mjs` | 몸통 — 위 넷을 엮고, 저장하고, 앱 화면의 요청(`/api/*`)에 답한다. 우리 앱 서버가 서명해 보낸 관리자 알림(1:1 문의 도착 등 — `/api/push`)도 여기서 받아 휴대폰에 띄운다(설계 `local_server/services/watchdog_push.design.md`) |
 | `src/worker.mjs` | Cloudflare 껍데기(1분 예약 실행 · 저장소 연결) |
-| `public/` | 감시 화면(`index.html` — 아래 탭 홈·분석·브리핑·기록·관리와 설정, 주소 끝 `#이름` 으로 화면을 바꾼다. 올려 둘 시간 창도 여기. 관리 탭의 단추는 관리자 센터의 그 화면을 앱 안 틀에 띄운다 — 주소 끝 `#frame=<화면 열쇠>`) · 알림 받는 일꾼(`sw.js` — 알림 「자리」마다 한 장으로 덮어 띄우고, 관리자 센터 알림을 누르면 그 틀로 연다) · 홈 화면 설치 정보 |
+| `public/` | 감시 화면(`index.html` — 아래 탭 홈·분석·브리핑·기록·관리와 설정, 주소 끝 `#이름` 으로 화면을 바꾼다. 올려 둘 시간 창도 여기. 관리 탭의 단추는 관리자 센터의 그 화면을 겉 창 없이 앱 안 틀에 띄운다 — 주소 끝 `#frame=<화면 열쇠>`) · 관리 탭의 앱 화면(`manage_screens.js` — 특보 직접 보내기 · 보낸 알림 기록, 주소 끝 `#m=<이름>`, 우리 앱 서버의 관리자 주소를 직접 부른다) · 알림 받는 일꾼(`sw.js` — 알림 「자리」마다 한 장으로 덮어 띄우고, 관리자 센터 알림을 누르면 그 틀로 연다) · 홈 화면 설치 정보 |
 | `wrangler.toml` | Cloudflare 설정과 기준 숫자(비밀 값은 여기 적지 않는다) |
 
 ## 검사
@@ -30,12 +30,13 @@ node local_server/scripts/test_watchdog_push.js    # 서버의 관리자 알림�
 node local_server/scripts/test_watchdog_home_ui.js # 홈 맨 위 카드를 실제 화면(Chromium)으로 — 상태마다 보이는 것 · 새 값을 못 받으면 움직임이 멈추는지 · 그래프 기간 · 그래프 말풍선과 경계 표시(약 1분 걸린다)
 node local_server/scripts/test_watchdog_hand_ui.js # 고른 기능 2단계 화면(Chromium) — 다시 시작 묻는 창 셋 · 빨간 카드 · 알림창 [내리기] 뒤 확인 창 · 방금 바꾼 것을 또 바꿀 때 · Fly 열쇠 고장 카드 · 진행 카드. WD_SHOT_DIR=<폴더> 면 그림을 남긴다
 node local_server/scripts/test_watchdog_manage_ui.js # 관리 탭 · 앱 안에 띄운 관리자 센터 · 홈 「처리할 것」 줄 · 아래 탭 점과 숫자(Chromium) — 0 과 모름 · 뒤로 한 번에 틀만 닫힘 · 알림으로 들어옴 · sw.js 가 누른 알림을 어디로 여나
+node local_server/scripts/test_watchdog_native_ui.js # 관리 탭 앱 화면(Chromium · 가짜 앱 서버) — 관리자 로그인 · 직접 보내기 본문 · 묻는 창 · 결과(보냄 · 0대 · 거절 · 모름) · 두 번 보내기 · 보낸 기록
 node local_server/scripts/test_watchdog_watch_ui.js  # 3단계 화면(Chromium) — 홈 「살펴볼 것」(자리 · 다섯부터 접기 · 겹침 정리) · 「감시 항목」 줄과 화면(서버 값 낡음 · 처음 · 감시자 쉼 · Fly 고치는 순서) · 특보 알림 발송(0 과 모름). WD_SHOT_DIR=<폴더> 면 그림을 남긴다
 ```
 
 여덟 다 `scripts/refactor/verify_all.sh` 의 `SUITES` 에 등록돼 있다(그 밖에 `test_watchdog_link`·`test_watchdog_twa` 도). 가짜 저장소·가짜 통신·가짜 시계로 돌므로
 **실제 Cloudflare·Fly·휴대폰 알림은 검사하지 않는다** — 그것은 올린 뒤 화면의 [Fly 연결 시험]·[알림 켜기]로 확인한다.
-화면(`public/index.html`)은 홈 맨 위 카드와 그 그래프·말풍선(`test_watchdog_home_ui`)과 관리 탭 · 앱 안 틀 · 아래 탭 표시(`test_watchdog_manage_ui`), 다시 시작·내리기 창과 카드(`test_watchdog_hand_ui`), 홈 「살펴볼 것」·감시 항목·특보 알림 발송(`test_watchdog_watch_ui`)만 검사한다 — 다른 탭을 고친 뒤에는 실제 브라우저로 띄워 본다(2026-12-15 다섯 탭을 만들 때 그렇게 확인했다. `DESIGN.md` 「1단계에서 확인한 것과 못 한 것」).
+화면(`public/index.html`)은 홈 맨 위 카드와 그 그래프·말풍선(`test_watchdog_home_ui`)과 관리 탭 · 앱 안 틀 · 아래 탭 표시(`test_watchdog_manage_ui`), 관리 탭 앱 화면(`test_watchdog_native_ui`), 다시 시작·내리기 창과 카드(`test_watchdog_hand_ui`), 홈 「살펴볼 것」·감시 항목·특보 알림 발송(`test_watchdog_watch_ui`)만 검사한다 — 다른 탭을 고친 뒤에는 실제 브라우저로 띄워 본다(2026-12-15 다섯 탭을 만들 때 그렇게 확인했다. `DESIGN.md` 「1단계에서 확인한 것과 못 한 것」).
 
 ## 올리기
 
