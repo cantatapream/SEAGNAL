@@ -492,7 +492,7 @@ async function test(name, fn) { try { await fn(); pass++; console.log('✅ ' + n
         await w.ticks(51); w.counts = { total: 13400, slow: 0, since: 'A' }; await w.ticks(11);                // 13:00~14:01 — 14:00 에 정리 알림
         const d = (await w.api('/api/report')).days[0];
         assert.equal(d.traffic.totalVisits, 480); assert.deepEqual(d.traffic.peak, { hour: 13, visits: 420 }); assert.equal(d.traffic.visits[13], 420); assert.equal(d.traffic.visits[14], 0); assert.equal(d.traffic.visits[15], null);
-        assert.deepEqual(d.traffic.pushes, [{ hm: '13:05', text: '알림 「풍랑경보 발효」 760명에게 보냄(못 받은 기기 3) — 접속: 12시대 60번 · 13시대 420번 · 14시대 0번' }]);
+        assert.deepEqual(d.traffic.pushes, [{ hm: '13:05', title: '풍랑경보 발효', count: 760, text: '알림 「풍랑경보 발효」 760명에게 보냄(못 받은 기기 3) — 접속: 12시대 60번 · 13시대 420번 · 14시대 0번', opened: null, openedAnon: null, secs: null }]);   // 진짜 서버 — 발송 번호가 없는 줄이라 누른 수 · 걸린 초는 모름(null)
         assert.equal(d.facts.some((t) => t === '접속 480번 · 가장 붐빈 시간 13시대(420번).'), true);
         assert.equal(w.titled('1시간 정리').body, '13~14시: 정상. 평균 응답 0.00초 · 가장 느렸던 응답 0.00초. 접속 420번 · 요청 12,400건.');
     });

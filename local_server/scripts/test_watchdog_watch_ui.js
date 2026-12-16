@@ -168,6 +168,15 @@ async function check(name, fn) { try { await fn(); console.log('✅', name); pas
             assert.match(await w.t('#sd-body'), /20:29까지 받은 것 · 그 뒤로는 모름/);
             await w.shot('send_4_unknown_stale'); assert.deepEqual(w.errs, []); await w.close();
         });
+        await check('★검토 L4: 출석부가 낡았거나 받은 적이 없어도 「다시 시작으로 끊긴 특보 알림」(지난 사실)은 발송 화면에 보인다 — 홈 빨간 줄을 누르고 와서 빈 화면이 아니다', async () => {
+            const cut = { at: at(20, 36), label: '풍랑경보 발효', foundAt: at(20, 40), stale: false };
+            for (const [r, head] of [[roll({ at: T - 32 * MIN, known: false, interrupted: [cut] }), '모름 / 서버 값 20:29 · 32분 전'], [roll({ at: 0, known: false, sending: null, pending: null, dropped: null, maint: null, interrupted: [cut] }), '아직 확인 전 / 서버 값 없음']]) {
+                const w = await open(base(), { extra: (j) => ({ checks: checks(j) }), rep: () => ({ roll: r }), hash: 'send' });
+                assert.equal((await w.all('#sd-top > *'))[0], head);
+                assert.deepEqual(await w.all('#sd-top .box'), ['다시 시작으로 끊긴 특보 알림 · 20:40 / 20:36 풍랑경보 발효 · 보내던 중 / 다 나갔는지 모릅니다']);
+                assert.deepEqual(w.errs, []); await w.close();
+            }
+        });
         await check('★처음(서버 값을 한 번도 못 받음): 「서버 값 없음」 · 서버 묶음 「받은 적 없음」 · 발송은 「아직 확인 전 · 0번이 아님」 · 오늘 보낸 알림 「모름」(0 아님)', async () => {
             const first = { level: 'unknown', text: '아직 확인 전', sub: '' };
             const w = await open(base(), { srv: null, extra: (j) => ({ looks: [Y('서버 자료를 한 번도 못 받음', '서버에 이 기능이 아직 없거나 꺼져 있습니다')], checks: checks(j, { fly: { level: 'unknown', text: '아직 확인 전', sub: 'Fly 에 한 번도 물어보지 않았습니다' }, pull: { level: 'bad', text: '한 번도 못 받음', sub: '서버에 이 기능이 아직 없거나 꺼져 있습니다' }, warn: first, send: first, relay: first, gaps: first, disk: first }, 0) }) });

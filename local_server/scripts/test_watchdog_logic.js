@@ -726,7 +726,7 @@ async function test(name, fn) { try { await fn(); pass++; console.log('✅ ' + n
         assert.equal(t.have, true); assert.equal(t.visits[13], 420); assert.equal(t.visits[5], 0); assert.equal(t.visits[14], null); assert.equal(t.reqs[13], 12400); assert.equal(t.reqs[12], null); assert.equal(t.cover[13], 10);
         assert.equal(t.totalVisits, 480); assert.deepEqual(t.peak, { hour: 13, visits: 420 }); assert.equal(t.totalReqs, 12400); assert.equal(t.totalSlow, 4); assert.equal(t.pushKnown, true);
         assert.deepEqual(t.facts, ['접속 480번 · 가장 붐빈 시간 13시대(420번).', '요청 12,400건 · 그 가운데 3초 넘게 걸린 요청 4건(받아 온 10분치).', '알림을 1번 보냈습니다(13:00 「풍랑경보 발효」).']);
-        assert.deepEqual(t.pushes, [{ hm: '13:00', text: '알림 「풍랑경보 발효」 760명에게 보냄(못 받은 기기 3) — 접속: 12시대 60번 · 13시대 420번' }]);
+        assert.deepEqual(t.pushes, [{ hm: '13:00', title: '풍랑경보 발효', count: 760, text: '알림 「풍랑경보 발효」 760명에게 보냄(못 받은 기기 3) — 접속: 12시대 60번 · 13시대 420번' }]);   // 옛 서버(opened 칸 없음)면 누른 수 칸도 없다
         assert.deepEqual(t.lines, [{ at: T0, text: '13:00 알림 「풍랑경보 발효」 760명에게 보냄(못 받은 기기 3) — 접속: 12시대 60번 · 13시대 420번' }]);
         assert.equal(T.trafficLine(t), ' 접속 480번(가장 붐빈 13시대 420번). 알림 1번 보냄.');
         const next = full(); T.absorb(next, sum1({ req: 14000, slow: 4, visits: { '2026-12-15': { '12': 60, '13': 420, '14': 380 } }, pushes: [] }), T0 + 70 * MIN);
@@ -1209,7 +1209,7 @@ async function test(name, fn) { try { await fn(); pass++; console.log('✅ ' + n
         assert.deepEqual(R.checks(fresh(), null, T0, cfg()).list.filter((x) => x.group === 'server').map((x) => x.text), Array(6).fill('아직 확인 전'));
     });
     await test('★[3단계 12분 넘은 값] 받은 지 12분(KNOWN_MIN — 10분마다 받아 오는 때가 조금씩 늦어 2분 여유)까지는 그대로 · 넘으면 「모름」 + 「13:00에는 …」 · 이상이었으면 was:bad · 살펴볼 것에서도 빠지고 그 자리에 「서버 요약을 … 받지 못했습니다」(끊긴 특보는 남는다)', () => {
-        const srv = got({ warn: { source: 'bulletin', mmisOkAt: T0, bulletinOkAt: T0 - 12 * MIN }, disk: { pct: 91 }, gaps: [{ id: 'swell', name: '너울', since: T0 - 30 * MIN, reason: '시간초과' }],
+        const srv = got({ warn: { source: 'bulletin', mmisOkAt: T0, bulletinOkAt: T0 - 12 * MIN }, disk: { pct: 91 }, gaps: [{ id: 'swell', name: '너울', since: T0 - 30 * MIN, reason: '시간초과', notified: true }],
             roll: { ...SV().roll, interrupted: [{ at: T0 - 5 * MIN, label: '풍랑경보 발효', foundAt: T0 - 2 * MIN, stale: false }] } });
         const a = ck(srv, T0 + 12 * MIN), b = ck(srv, T0 + 12 * MIN + 1);
         assert.deepEqual([a.warn.level, a.warn.text, a.warn.sub], ['bad', '12:48부터 새로 안 들어옴', '통보문 기준 · 앱의 특보 화면이 잠겨 있습니다']);
@@ -1238,7 +1238,7 @@ async function test(name, fn) { try { await fn(); pass++; console.log('✅ ' + n
         const r = (o) => ({ ...SV().roll, ...o });
         const srv = got({ warn: { source: 'bulletin', mmisOkAt: T0, bulletinOkAt: T0 - 30 * MIN }, roll: r({ pending: { n: 2, oldest: T0 - 4 * MIN }, dropped: { n: 1, last: T0 - 50 * MIN }, maint: { on: true, since: T0 - 9 * MIN, blockedN: 3, lastBlocked: T0 - MIN },
             interrupted: [{ at: T0 - 7 * MIN, label: '풍랑경보 발효', foundAt: T0 - 2 * MIN, stale: false }, { at: T0 - 6 * MIN, label: '강풍주의보', foundAt: T0 - 2 * MIN, stale: true }] }),
-            gaps: [{ id: 'swell', name: '너울', since: T0 - 30 * MIN, reason: '시간초과' }, { id: 'marineBuoys', name: '기상부이 관측', since: T0 - 90 * MIN, reason: null }], disk: { pct: 80 } });
+            gaps: [{ id: 'swell', name: '너울', since: T0 - 30 * MIN, reason: '시간초과', notified: true }, { id: 'marineBuoys', name: '기상부이 관측', since: T0 - 90 * MIN, reason: null, notified: true }], disk: { pct: 80 } });
         const s = fresh(); s.fly = { at: T0, ok: true, key: true, text: 'Fly 응답 401' };
         const l = R.lookItems(s, srv, T0 + MIN, cfg(), { devices: 0 });
         assert.deepEqual(l.map((x) => [x.level, x.text]), [
@@ -1250,7 +1250,7 @@ async function test(name, fn) { try { await fn(); pass++; console.log('✅ ' + n
         const acts = [{ t: 'push', daily: true, title: '감시 정상', body: '감시자가 살아 있습니다.' }]; R.applyLooks(acts, l, s);
         assert.equal(acts[0].title, '감시 정상 · 살펴볼 것 9가지'); assert.match(acts[0].body, /^특보 통보문을 12:30부터 못 받음\n/);
         // 점검 모드인데 막힌 것이 없으면 노랑 · 79% 는 아니다 · 끊긴 자료 하나는 이름으로
-        const y = R.lookItems(fresh(), got({ roll: r({ maint: { on: true, since: T0 - 9 * MIN, blockedN: 0 } }), disk: { pct: 79 }, gaps: [{ id: 'swell', name: '너울', since: T0 - 30 * MIN, reason: '시간초과' }] }), T0 + MIN, cfg(), {});
+        const y = R.lookItems(fresh(), got({ roll: r({ maint: { on: true, since: T0 - 9 * MIN, blockedN: 0 } }), disk: { pct: 79 }, gaps: [{ id: 'swell', name: '너울', since: T0 - 30 * MIN, reason: '시간초과', notified: true }] }), T0 + MIN, cfg(), {});
         assert.deepEqual(y.map((x) => [x.level, x.text, x.sub]), [['yellow', '점검 모드 12:51부터 · 막힌 알림 없음', '켜 둔 동안 특보 알림이 나가지 않습니다'], ['yellow', '너울 12:30부터 끊김', '시간초과']]);
     });
     await test('★[3단계 끊긴 특보 24시간] 찾은 때부터 24시간 빨간 줄 — 서버가 목록에서 빼도 · 받은 값이 낡아도 남고 · 사람이 끄는 길이 없다 · 24시간 지나면 사라진다 · 같은 발송은 한 줄', () => {
@@ -1260,8 +1260,8 @@ async function test(name, fn) { try { await fn(); pass++; console.log('✅ ' + n
         assert.equal(srv.roll.interrupted.length, 1);
         T.absorb(srv, SV({ roll: { ...SV().roll, interrupted: [{ ...cut, foundAt: T0 }] } }), T0 + 30 * MIN); assert.equal(srv.roll.interrupted.length, 1);   // 같은 발송(시작한 때·이름)은 한 줄 · 처음 찾은 때(12:58)를 둔다 — 아래 24시간이 그때부터
         const at = (t) => R.lookItems(fresh(), srv, t, cfg(), {}).map((x) => x.text);
-        assert.deepEqual(at(T0 + 23 * HOUR), ['다시 시작으로 끊긴 특보 알림 · 12/15 12:53', '서버 요약을 13:30 뒤로 받지 못했습니다']);   // 받아 오기가 멈춰도 빨간 줄은 남는다
-        assert.deepEqual(at(T0 - 2 * MIN + 24 * HOUR), ['서버 요약을 13:30 뒤로 받지 못했습니다']);
+        assert.deepEqual(at(T0 + 23 * HOUR), ['다시 시작으로 끊긴 특보 알림 · 12/15 12:53', '서버 요약을 12/15 13:30 뒤로 받지 못했습니다']);   // 받아 오기가 멈춰도 빨간 줄은 남는다 · 날을 넘기면 날짜까지(검토 L3)
+        assert.deepEqual(at(T0 - 2 * MIN + 24 * HOUR), ['서버 요약을 12/15 13:30 뒤로 받지 못했습니다']);
         assert.equal(R.report(fresh(), T0 + 23 * HOUR, cfg(), srv).roll.interrupted.length, 1); assert.equal(ck(srv, T0 + 5 * MIN).send.text, '다시 시작으로 끊긴 알림 1건');
         const many = got({ roll: { ...SV().roll, interrupted: Array.from({ length: 30 }, (_, i) => ({ at: T0 - i * MIN, label: 'x' + i, foundAt: T0 - i * MIN })) } });
         assert.equal(many.roll.interrupted.length, 20);                                             // 저장 칸이 자라지 않게 20건까지
@@ -1291,12 +1291,55 @@ async function test(name, fn) { try { await fn(); pass++; console.log('✅ ' + n
         const rp = R.report(fresh(), T0 + MIN, cfg(), srv, hrs);
         assert.deepEqual(rp.roll, { at: T0, known: true, sending: [], pending: { n: 0, oldest: null }, dropped: { n: 0, last: null }, maint: { on: false, since: null, blockedN: 0, lastBlocked: null }, interrupted: [] });
         assert.deepEqual(Object.keys(rp.srvHours), ['2026-12-15T11', '2026-12-15T12']); assert.deepEqual(Object.keys(rp.screen), ['2026-12-15T12']);   // 8일 넘은 칸은 뺀다
-        assert.deepEqual(rp.gaps, [{ id: 'swell', name: '너울', since: T0 - 30 * MIN, reason: '시간초과' }]); assert.deepEqual(rp.disk, { pct: 0, at: T0 }); assert.equal(rp.warn.source, 'bulletin'); assert.equal(rp.boot.last, 'clean');
+        assert.deepEqual(rp.gaps, [{ id: 'swell', name: '너울', since: T0 - 30 * MIN, reason: '시간초과', notified: true }]); assert.deepEqual(rp.disk, { pct: 0, at: T0 }); assert.equal(rp.warn.source, 'bulletin'); assert.equal(rp.boot.last, 'clean');
         const ld = Object.fromEntries(rp.marks.load.map((x) => [x.h, x])), H = (k) => Date.parse(k + ':00:00+09:00') / HOUR;
         assert.deepEqual(ld[H('2026-12-15T12')], { h: H('2026-12-15T12'), v: 4, r: 10, q: 0, m: 60, err: 1, cut: 0, top: [], lagMax: 9, cpuBusy: 20 });
         assert.deepEqual(ld[H('2026-12-15T11')], { h: H('2026-12-15T11'), v: null, r: null, q: null, m: 0, err: null, cut: 2, top: null, lagMax: null });   // 접속·요청을 못 받은 시간 — 모름(0 아님)
         const none = R.report(fresh(), T0, cfg(), null);
         assert.deepEqual([none.roll.known, none.roll.sending, none.roll.pending, none.srvHours, none.boot, none.apps, none.disk, none.gaps, none.warn], [false, null, null, {}, null, null, null, null, null]);
+    });
+    await test('★[3단계 검토 M1] 끊긴 자료는 서버가 관리자에게 알린 것(notified — 자료별 알림 기준을 넘음)만 「살펴볼 것」·9시 N가지에 — 기준 전의 잠깐 실패는 감시 항목 화면에만 · notified 칸이 없는 서버도 「살펴볼 것」에 안 싣는다', () => {
+        const g = (o) => got({ gaps: [{ id: 'swell', name: '너울', since: T0 - 30 * MIN, reason: '시간초과', ...o }] });
+        assert.deepEqual(R.lookItems(fresh(), g({ notified: false }), T0 + MIN, cfg(), {}), []);
+        assert.deepEqual(R.lookItems(fresh(), g({}), T0 + MIN, cfg(), {}), []);
+        assert.deepEqual([ck(g({ notified: false }), T0 + MIN).gaps.level, ck(g({ notified: false }), T0 + MIN).gaps.text], ['bad', '1가지 끊김']);   // 감시 항목 화면에는 보인다
+        assert.deepEqual(R.lookItems(fresh(), g({ notified: true }), T0 + MIN, cfg(), {}).map((x) => x.text), ['너울 12:30부터 끊김']);
+        // 하나는 알렸고 하나는 아직 — 알린 것만 센다
+        const two = got({ gaps: [{ id: 'swell', name: '너울', since: T0 - 30 * MIN, notified: false }, { id: 'kma', name: '특보', since: T0 - 8 * MIN, notified: true }] });
+        assert.deepEqual(R.lookItems(fresh(), two, T0 + MIN, cfg(), {}).map((x) => x.text), ['특보 12:52부터 끊김']);
+    });
+    await test('★[3단계 검토 M2] 30분 넘게 안 끝난 「보내는 중」(stale)은 정상이 아니다 — 감시 항목 「보내다 멈춘 듯한 알림 N건」(가장 오래된 때) · 「살펴볼 것」 노란 줄 · 30분 안이면 그대로 정상', () => {
+        const sv = (sending) => got({ roll: { ...SV().roll, sending } });
+        const ok = sv([{ sid: 'a', at: T0 - 5 * MIN, label: '풍랑경보 발효', stale: false }]);
+        assert.equal(ck(ok, T0 + MIN).send.level, 'ok'); assert.deepEqual(R.lookItems(fresh(), ok, T0 + MIN, cfg(), {}), []);
+        const st = sv([{ sid: 'a', at: T0 - 40 * MIN, label: '강풍주의보', stale: true }, { sid: 'b', at: T0 - 3 * HOUR, label: '풍랑경보 발효', stale: true }, { sid: 'c', at: T0 - MIN, label: 'x', stale: false }]);
+        const c = ck(st, T0 + MIN).send;
+        assert.deepEqual([c.level, c.text, c.sub], ['bad', '보내다 멈춘 듯한 알림 2건', '10:00부터 보내는 중 · 30분 넘게 안 끝남']);
+        assert.deepEqual(R.lookItems(fresh(), st, T0 + MIN, cfg(), {}).map((x) => [x.level, x.text, x.sub]), [['yellow', '보내다 멈춘 듯한 특보 알림 2건 · 10:00부터', '「풍랑경보 발효」 · 30분 넘게 안 끝남 · 특보 알림 발송에서 확인']]);
+        assert.deepEqual(R.lookItems(fresh(), st, T0 + 13 * MIN, cfg(), {}).map((x) => x.text), ['서버 요약을 13:00 뒤로 받지 못했습니다']);   // 낡은 값이면 빠지고 그 자리에 이 줄
+    });
+    await test('★[3단계 검토 M3] 4-10 누른 휴대폰 수 · 걸린 초가 서버에서 하루 정리까지 이어진다 — null 은 모름 그대로(0 아님) · 칸이 없는 옛 서버면 칸도 없다 · 나중에 받은 값(늘어난 누름)으로 바뀐다', () => {
+        const srv = T.emptySrv();
+        T.absorb(srv, SV({ pushes: [{ at: T0, title: '풍랑경보 발효', count: 760, missed: 0, secs: 41, opened: 120, openedAnon: 3 }, { at: T0 + MIN, title: '시험', count: 1, missed: 0, secs: null, opened: null, openedAnon: null }] }), T0 + 2 * MIN);
+        let ps = T.dayTraffic(srv, '2026-12-15').pushes;
+        assert.deepEqual(ps.map((x) => [x.title, x.count, x.opened, x.openedAnon, x.secs]), [['풍랑경보 발효', 760, 120, 3, 41], ['시험', 1, null, null, null]]);
+        T.absorb(srv, SV({ pushes: [{ at: T0, title: '풍랑경보 발효', count: 760, missed: 0, secs: 41, opened: 300, openedAnon: 5 }] }), T0 + 12 * MIN);
+        ps = T.dayTraffic(srv, '2026-12-15').pushes; assert.equal(ps[0].opened, 300);
+        const old = T.emptySrv(); T.absorb(old, SV({ pushes: [{ at: T0, title: 'x', count: 2, missed: 0 }] }), T0 + MIN);
+        assert.equal('opened' in T.dayTraffic(old, '2026-12-15').pushes[0], false);
+    });
+    await test('★[3단계 검토 M4] 화면 오류: 서버가 화면 오류 목록을 준 시간만 「0건」 칸을 채운다 — 목록이 null(서버가 못 만듦)이면 칸 없음(모름) · 오류가 있던 시간은 그 값 · 합칠 때 0 이 앞의 값을 줄이지 않는다', () => {
+        const hours = { '2026-12-15T12': { err: 0, cut: 0 }, '2026-12-15T13': { err: 0, cut: 0 } };
+        const a = T.hourRows({ hours, screenErrors: { '2026-12-15T13': { n: 4, over: 0, phones: 1, top: [] } } }, T0 + 10 * MIN)['2026-12-15'].s;
+        assert.deepEqual(a['2026-12-15T12'], { n: 0, over: 0, phones: 0, topVer: null, top: [] }); assert.equal(a['2026-12-15T13'].n, 4);
+        assert.deepEqual(T.hourRows({ hours, screenErrors: null }, T0 + 10 * MIN)['2026-12-15'].s, {});
+        const m = T.mergeDay({ h: {}, s: a }, T.hourRows({ hours, screenErrors: {} }, T0 + 20 * MIN)['2026-12-15']);
+        assert.equal(m.s['2026-12-15T13'].n, 4);
+    });
+    await test('★[3단계 검토 L2] 9시·오늘 줄의 「처리할 것」은 받은 지 12분 안의 값만 — 낡은 값을 지금 것처럼 적지 않는다', () => {
+        const srv = got({ todo: { chat: { n: 3, oldest: T0 - HOUR }, claude: { n: 0, oldest: null }, bulletin: { n: 0, oldest: null }, reports: { n: 0, oldest: null }, legal: 0 } });
+        assert.equal(R.dayLines(srv, '2026-12-15', T0 + MIN).some((x) => /처리할 것/.test(x.text)), true);
+        assert.equal(R.dayLines(srv, '2026-12-15', T0 + 13 * MIN).some((x) => /처리할 것/.test(x.text)), false);
     });
     await test('★[3단계 브리핑 줄] 처리할 것(가장 오래된 것) · 끝내 못 나감 · 끊긴 특보 · 갑자기 꺼짐 · 한 주의 옛 버전 앱 · 9시 알림 본문(처리할 것은 둘째 줄 · 「모름」 줄은 붙이지 않음)', () => {
         const srv = got({ todo: { chat: { n: 2, oldest: T0 - 26 * HOUR }, claude: { n: 1, oldest: T0 - HOUR }, bulletin: { n: 0 }, reports: { n: 0 }, legal: 5 },

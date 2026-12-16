@@ -1298,10 +1298,10 @@ const LOOK_GO = [[/특보 알림|점검 모드/, 'send']];
 function homeLooks(s) {
     return (Array.isArray(s.looks) ? s.looks : []).filter((x) => x && typeof x.text === 'string' && (x.level === 'red' || x.level === 'yellow') && !LOOK_ELSEWHERE.some((r) => r.test(x.text)));
 }
-/** 서버 값을 마지막으로 받은 때(state.checks.srvAt — 못 받았으면 0). 예: srvAt({ checks:{ srvAt: 1765… } }) → 1765… @param {object} s @returns {number} [연계] ← srvAge · renderWatch · renderSend */
-function srvAt(s) { const c = s.checks; return c && Number.isFinite(c.srvAt) && c.srvAt > 0 ? c.srvAt : 0; }
+/** 서버 값을 마지막으로 받은 때(state.checks.srvAt — 못 받았으면 0). 아래 srvDay 쪽 srvAt() 과 이름이 같으면 뒤의 것이 덮으므로 이름을 달리 둔다. 예: srvAtOf({ checks:{ srvAt: 1765… } }) → 1765… @param {object} s @returns {number} [연계] ← srvAge · renderWatch · renderSend */
+function srvAtOf(s) { const c = s.checks; return c && Number.isFinite(c.srvAt) && c.srvAt > 0 ? c.srvAt : 0; }
 /** 서버 값이 언제 것인지 한 마디. 10분이 넘으면 「그 뒤로는 모름」. 예: '8분 전 값' · '20:50 값 · 그 뒤로는 모름' · 받은 적 없으면 '' @param {object} s @returns {string} [연계] ← renderLooks(카드 머리) */
-function srvAge(s) { const at = srvAt(s), d = s.now - at; return !at ? '' : d > SRV_OLD ? `${clock(at, s.now)} 값 · 그 뒤로는 모름` : d < 60000 ? '방금 받은 값' : `${ago(d / 60000)} 전 값`; }
+function srvAge(s) { const at = srvAtOf(s), d = s.now - at; return !at ? '' : d > SRV_OLD ? `${clock(at, s.now)} 값 · 그 뒤로는 모름` : d < 60000 ? '방금 받은 값' : `${ago(d / 60000)} 전 값`; }
 /** 작은 SVG 그림 하나(세모 · 오른쪽 꺾쇠). 예: lookIcon('tri') @param {'tri'|'go'} k @returns {SVGElement} [연계] ← renderLooks */
 function lookIcon(k) { const g = svg('svg', { viewBox: '0 0 24 24', class: k, 'aria-hidden': 'true' }); (k === 'tri' ? ['M12 4 21 19H3Z', 'M12 10v4M12 16.5v.5'] : ['M9 6l6 6-6 6']).forEach((d) => g.append(svg('path', { d }))); return g; }
 
@@ -1359,7 +1359,7 @@ function renderWatchRow(s) { const w = watchSum(s), v = $('w-row-v'); v.textCont
  * @param {object} s /api/state [연계] ← renderState / → checksOf · watchSum · go('send') / 자료 → core.mjs /api/state checks(갈래 E)
  */
 function renderWatch(s) {
-    const l = checksOf(s), now = s.now, at = srvAt(s), w = watchSum(s), stale = !!s.stale, head = $('w-head'), atText = at ? clock(at, now) : '없음';
+    const l = checksOf(s), now = s.now, at = srvAtOf(s), w = watchSum(s), stale = !!s.stale, head = $('w-head'), atText = at ? clock(at, now) : '없음';
     if (!l) head.replaceChildren(el('p', 'sub', '감시자가 감시 항목 목록을 아직 보내지 않습니다(감시자가 옛 판일 수 있습니다). 아래는 그동안 보이던 글입니다.'));
     else if (stale) head.replaceChildren(el('div', 'between', null, [el('span', 'pill warn', '확인 멈춤'), el('span', 'sub', w.text)]), el('p', 'sub warnline', `감시가 ${s.lastAt ? clock(s.lastAt, now) + '부터' : ''} 쉬고 있습니다 · 지금 정상인지는 모릅니다`));
     else if (!w.bad && !w.unk) head.replaceChildren(el('div', 'between', null, [el('span', 'pill', w.text), el('span', 'sub', '서버 값 ' + atText)]));
@@ -1393,8 +1393,11 @@ function renderSend() {
     if (!rep) { top.replaceChildren(el('p', 'sub', '불러오는 중…')); body.replaceChildren(); return; }
     const r = rep.roll && typeof rep.roll === 'object' ? rep.roll : null, at = r && Number.isFinite(r.at) && r.at > 0 ? r.at : 0, fresh = !!(at && r.known);
     const head = (text, tone, right) => el('div', 'between', null, [el('span', 'pill ' + tone, text), el('span', 'sub ago', right)]);   // ago = 줄바꿈 없이 오른쪽에
-    if (!at) top.replaceChildren(head('아직 확인 전', 'wait', '서버 값 없음'), el('p', 'sub', '발송 자료를 아직 받지 못했습니다 (0번이 아님)'));
-    else if (!r.known) top.replaceChildren(head('모름', 'wait', `서버 값 ${t(at)} · ${ago((now - at) / 60000)} 전`), el('p', 'sub', `지금 나가고 있는지 모릅니다 · 아래는 ${t(at)}까지 받은 것`));
+    // 다시 시작으로 끊긴 특보 알림(최근 24시간)은 지난 사실이라 출석부가 낡았거나 비어 있어도 보인다 — 홈 빨간 줄을 누르고 와서 빈 화면이면 안 된다(검토 L4)
+    const cutBox = (x) => el('div', 'box bad', null, [el('b', '', `다시 시작으로 끊긴 특보 알림 · ${t(x.foundAt || x.at)}`), el('p', '', `${t(x.at)} ${x.label || '(이름 모름)'} · 보내던 중`), el('p', '', '다 나갔는지 모릅니다' + (x.stale ? ' · 꺼지기 30분도 더 전에 시작된 표식이라 끊긴 까닭도 모릅니다' : ''))]);
+    const cuts = r && Array.isArray(r.interrupted) ? r.interrupted.map(cutBox) : [];
+    if (!at) top.replaceChildren(head('아직 확인 전', 'wait', '서버 값 없음'), el('p', 'sub', '발송 자료를 아직 받지 못했습니다 (0번이 아님)'), ...cuts);
+    else if (!r.known) top.replaceChildren(head('모름', 'wait', `서버 값 ${t(at)} · ${ago((now - at) / 60000)} 전`), el('p', 'sub', `지금 나가고 있는지 모릅니다 · 아래는 ${t(at)}까지 받은 것`), ...cuts);
     else {
         const items = [], unk = (text) => items.push({ tone: 'unk', head: text, lines: [] });
         if (Array.isArray(r.interrupted)) for (const x of r.interrupted) items.push({ tone: 'bad', head: `다시 시작으로 끊긴 특보 알림 · ${t(x.foundAt || x.at)}`, lines: [`${t(x.at)} ${x.label || '(이름 모름)'} · 보내던 중`, '다 나갔는지 모릅니다' + (x.stale ? ' · 꺼지기 30분도 더 전에 시작된 표식이라 끊긴 까닭도 모릅니다' : '')] });
@@ -1727,7 +1730,7 @@ function srvAt() { const c = state && state.checks; return (c && nv(c.srvAt)) ||
 /**
  * 그날의 서버 값(/api/report 의 srvHours · screen)을 시간 24칸과 합으로 정리한다.
  * 칸: undefined = 아직 오지 않은 시간(오늘의 남은 시간) · 칸 안의 값 null = 모름(받은 값이 없음 — 0 이 아님).
- * 화면 오류는 서버가 오류가 난 시간에만 칸을 만든다 — 그래서 그 시간의 서버 값(srvHours)이 있는데 화면 오류 칸만 없으면 0건, 서버 값도 없으면 모름으로 본다.
+ * 화면 오류는 서버가 오류가 난 시간에만 칸을 만들지만, 감시자가 화면 오류 목록을 받은 시간에는 0건 칸을 채워 둔다(traffic.mjs hourRows) — 그래서 칸이 없으면 모름이다(0 이 아니다).
  * 예: srvDay(rep.days[0]).req → { sum: 227, max: 214, h: 13, known: 14, unk: [], lv: 'bad' }
  * @param {object} d rep.days 의 하루 @returns {object} { cells, req, scr, lag, mem, busy, steal, ins, fns, msgs, ver, phones, at, stale, none, bad }
  * [연계] ← renderAnalysis · srvDetail / 자료 → core.mjs /api/report(srvHours · screen — 갈래 E 가 쌓는다)
@@ -1739,7 +1742,7 @@ function srvDay(d) {
         if (h > upto) return undefined;
         const key = `${d.day}T${String(h).padStart(2, '0')}`, r = H && obj(H[key]), sc = S && obj(S[key]);
         return { h, err: r && nv(r.err), cut: r && nv(r.cut), lag: r && nv(r.lagMax), mem: r && nv(r.rssMb), busy: r && nv(r.cpuBusy), steal: r && nv(r.cpuSteal), top: r && Array.isArray(r.top) ? r.top : [],
-            scr: sc ? nv(sc.n) : r && S ? 0 : null, over: (sc && nv(sc.over)) || 0, phones: sc && nv(sc.phones), ver: (sc && sc.topVer) || '', msgs: sc && Array.isArray(sc.top) ? sc.top : [] };
+            scr: sc ? nv(sc.n) : null, over: (sc && nv(sc.over)) || 0, phones: sc && nv(sc.phones), ver: (sc && sc.topVer) || '', msgs: sc && Array.isArray(sc.top) ? sc.top : [] };
     });
     const seen = cells.filter(Boolean);
     const stat = (f) => {
