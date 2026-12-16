@@ -211,6 +211,7 @@ async function check(name, fn) { try { await fn(); console.log('✅', name); pas
                     else if (what === 'dmdw-errors' && m === 'DELETE') E.dmdw = id ? E.dmdw.filter((x) => x.id !== id) : [];
                     return json(route, 200, { success: true });
                 }
+                if (u.pathname === '/api/push-counter') return net.counter === 500 ? json(route, 500, { error: '조회 실패' }) : net.counter === 'odd' ? json(route, 200, { totalSends: null }) : json(route, 200, { totalSends: 4518, totalCount: 1612070 });
                 if (u.pathname === '/api/push-history') { if (net.histDelay) await new Promise((r) => setTimeout(r, net.histDelay)); return net.hist === 'ok' ? json(route, 200, HIST) : json(route, 500, { error: '이력 조회 실패' }); }
                 if (u.pathname === '/api/push-custom' && q.method() === 'POST') {
                     net.sent.push(JSON.parse(q.postData()));
@@ -914,6 +915,31 @@ async function check(name, fn) { try { await fn(); console.log('✅', name); pas
             await v.p.locator('#s-adm .ercard', { hasText: '남해 통보 제7호' }).locator('button', { hasText: '확인' }).click(); await v.waitText('#s-adm .clmsg', /보내는 중/);
             assert.equal(await v.p.locator('#s-adm button', { hasText: '새로 고침' }).isDisabled(), false);
             assert.deepEqual(v.errs, []); await v.close();
+        });
+
+        // ── 특보 알림 관리(C안 3단계 ⑤ — manage_alerts.js) ──
+        await check('관리 탭 메뉴 「특보 알림 관리」는 앱 화면(#m=alerts) — 누적 두 숫자 · 직접 보내기 · 보낸 기록 · 태풍/위치기반 기록은 그 종류로 거른 보낸 기록 · 특보별 목록은 관리자 센터 틀', async () => {
+            const w = await open({ hash: '#manage' }); await w.p.waitForSelector('#m-menu a.mrow');
+            await w.p.locator('#m-menu a.mrow', { hasText: '특보 알림 관리' }).click(); await w.p.waitForFunction(() => location.hash === '#m=alerts' && !document.getElementById('s-adm').hidden);
+            assert.equal(await w.t('#title'), '특보 알림 관리'); await w.waitText('#s-adm .alsum', /4,518/);
+            assert.deepEqual(await w.p.locator('#s-adm .alnum').allTextContents(), ['4,518', '1,612,070']);
+            assert.deepEqual(await w.p.locator('#s-adm button.alrow b').allTextContents(), ['직접 보내기', '보낸 기록', '태풍 발생 · 소멸 알림 기록', '위치기반 알림 기록', '발표 · 발효 · 시각변경 · 해제 · 격상/격하']);
+            await w.p.locator('#s-adm button.alrow', { hasText: '태풍 발생' }).click(); await w.p.waitForFunction(() => location.hash === '#m=history');
+            await w.p.waitForSelector('#s-adm .chips button[aria-pressed=true]'); assert.ok((await w.p.locator('#s-adm .chips button[aria-pressed=true]').allTextContents()).includes('태풍'));
+            await w.p.evaluate(() => { location.hash = 'm=alerts'; }); await w.p.waitForSelector('#s-adm button.alrow');
+            await w.p.locator('#s-adm button.alrow', { hasText: '직접 보내기' }).click(); await w.p.waitForFunction(() => location.hash === '#m=send');
+            await w.p.evaluate(() => { location.hash = 'm=alerts'; }); await w.p.waitForSelector('#s-adm button.alrow');
+            await w.p.locator('#s-adm button.alrow', { hasText: '격상/격하' }).click(); await w.p.waitForFunction(() => location.hash === '#frame=alert.alert-manage');
+            await w.waitText('#f-name', /^특보 알림 관리$/);
+            assert.deepEqual(w.errs, []); await w.close();
+        });
+        await check('★누적 값을 못 받거나 이상한 꼴이면 숫자는 「?」 · 「보낸 것이 없다는 뜻이 아닙니다」(0 으로 보이지 않는다) · 갈 곳 단추는 그대로', async () => {
+            for (const bad of [500, 'odd']) {
+                const w = await open({ hash: '#manage' }); w.net.counter = bad; await w.p.evaluate(() => { location.hash = 'm=alerts'; });
+                await w.waitText('#s-adm', /보낸 것이 없다는 뜻이 아닙니다/);
+                assert.deepEqual(await w.p.locator('#s-adm .alnum').allTextContents(), ['?', '?']); assert.equal(await w.p.locator('#s-adm button.alrow').count(), 5);
+                assert.deepEqual(w.errs, []); await w.close();
+            }
         });
     } finally { await browser.close(); }
     console.log(`\n${pass} PASS / ${fail} FAIL`);

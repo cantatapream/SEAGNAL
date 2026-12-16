@@ -277,6 +277,12 @@
   .erref { margin:6px 0; font-size:14px; line-height:1.5; white-space:pre-wrap; word-break:break-word; }
   pre.erraw { margin:8px 0 0; padding:8px 10px; max-height:280px; overflow:auto; border-radius:10px; background:#0f1c27; font-family:inherit; font-size:13px; line-height:1.5; white-space:pre-wrap; word-break:break-word; }
   .chips button.has { color:var(--text); border-color:var(--warn); } .chips button.has[aria-pressed=true] { border-color:var(--btn); }
+  /* 특보 알림 관리 앱 화면(manage_alerts.js) : 누적 두 숫자 · 갈 곳 줄(관리 탭 메뉴 줄과 같은 꼴, 관리자 센터로 가는 줄은 ↗) */
+  .alsum { display:flex; justify-content:space-between; align-items:flex-end; gap:10px; } .alsum p { margin:0 0 2px; } .alsum .alr { text-align:right; }
+  .alnum { font-size:30px; font-weight:700; font-variant-numeric:tabular-nums; } .alr .alnum { font-size:22px; } .alsum small { margin-left:2px; font-size:16px; }
+  button.alrow { display:flex; align-items:center; gap:12px; width:100%; min-height:56px; padding:8px 14px; background:none; border:0; border-top:1px solid var(--line); border-radius:0; color:var(--text); text-align:left; font-weight:400; }
+  button.alrow:first-child { border-top:0; } button.alrow span { flex:1; min-width:0; } button.alrow b { display:block; font-size:15px; font-weight:500; } button.alrow small { display:block; font-size:12px; color:var(--sub); }
+  button.alrow::after { content:"›"; color:var(--sub); font-size:18px; } button.alrow.out::after { content:"↗"; font-size:15px; }
   /* 앱 안에 띄운 관리자 센터 — 머리 한 줄 · (상태 한 줄) · 틀. 겉 창 없이(admin.html …&bare=1) 화면 가득. 아래 탭은 그대로 보인다 */
   #frame { position:fixed; left:0; right:0; top:0; bottom:calc(60px + env(safe-area-inset-bottom)); z-index:5; display:flex; flex-direction:column; background:var(--bg); padding-top:env(safe-area-inset-top); }
   .fbar { display:flex; align-items:center; gap:8px; padding:4px 10px 4px 4px; border-bottom:1px solid var(--line); }
@@ -615,6 +621,7 @@
 <script src="/manage_claude.js"></script>
 <script src="/manage_bulletin.js"></script>
 <script src="/manage_errors.js"></script>
+<script src="/manage_alerts.js"></script>
 <script>
 /** 화면 요소를 id 로 찾는다. 예: $('msg') @param {string} id @returns {HTMLElement} [연계] ← 이 파일 전체 */
 const $ = (id) => document.getElementById(id);
@@ -1127,7 +1134,7 @@ const LINKS = [
 // 관리자 센터 큰 메뉴 전부(client/js/admin/admin.js showUnifiedAdminModal 의 tabs 16개 — 묶음은 이 앱에서 나눈 것). key = 화면 열쇠(client/js/push/push_open.js adminPlan).
 //   out = 새 창으로만 여는 화면(구역 편집 — 관리자 센터 안의 화면이 아니라 따로 선 큰 화면). 관리자 센터에 큰 메뉴가 늘면 여기에도 한 줄.
 const MENU = [
-    ['특보·알림', [{ name: '특보 알림 관리', icon: 'tower', key: 'alert.alert-manage', sub: '발표 · 발효 · 해제 · 격상 · 태풍 · 직접 발송 · 발송 이력' },
+    ['특보·알림', [{ name: '특보 알림 관리', icon: 'tower', m: 'alerts', key: 'alert.alert-manage', sub: '발표 · 발효 · 해제 · 격상 · 태풍 · 직접 발송 · 발송 이력' },
         { name: '통보문 관찰', icon: 'doc', key: 'alert.bulletin-watch', sub: '관찰 기록 · 관리자 확인' }, { name: '오류 로그', icon: 'list', key: 'alert.error-log', sub: '의심 사례 결정' }]],
     ['이용자·소통', [{ name: '종합 통계', icon: 'chart', key: 'stats', sub: '요약 · 이용자 · 이용 패턴 · 특보 반응 · 기능 · 직군' }, { name: '대화·신고', icon: 'mail', key: 'report', sub: '문의 대화 · 댓글 신고' },
         { name: '차단 관리', icon: 'ban', key: 'block', sub: '' }, { name: '설문조사', icon: 'clip', key: 'survey', sub: '' }]],

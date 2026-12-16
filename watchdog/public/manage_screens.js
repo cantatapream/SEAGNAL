@@ -3,7 +3,7 @@
   역할  : 관리자 앱 관리 탭의 「앱 화면」들 — 관리자 센터 화면을 틀(iframe)로 띄우지 않고 이 앱이 직접 그리는 화면이다.
           사용자 2026-12-16 「왜 창안에 창을 또 넣는거야?」 → 시안을 보고 「C안으로 하자」(자주 쓰는 화면은 앱 화면으로 새로, 나머지는 겉 창 없이).
           지금 있는 화면 = 특보 직접 보내기(#m=send) · 보낸 알림 기록(#m=history) · 문의 목록(#m=chat) · 문의 대화방(#m=room.<열쇠>).
-          클로드(manage_claude.js) · 통보문 확인(manage_bulletin.js) · 수집 오류(manage_errors.js)는 따로 선 파일이 이 표(NATIVE)에 더한다. 특보 알림 관리는 다음 단계.
+          클로드(manage_claude.js) · 통보문 확인(manage_bulletin.js) · 수집 오류(manage_errors.js) · 특보 알림 관리(manage_alerts.js)는 따로 선 파일이 이 표(NATIVE)에 더한다.
           우리 앱 서버(state.target)의 관리자 주소를 직접 부른다 — 관리자 센터 비밀번호로 한 번 로그인해 받은 열쇠(30일)를 X-Admin-Token 에 싣는다.
           (이 앱의 감시자 비밀번호와 다르다. 서버는 다른 주소에서 오는 요청을 받도록 열려 있다 — local_server/config/server_config.js cors())
   [연계]
