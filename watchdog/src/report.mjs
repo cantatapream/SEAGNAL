@@ -235,7 +235,7 @@ export function briefs(s, acts, now, cfg, srv) {
  */
 export const WARN_LATE = { bulletin: 10 * MIN, mmis: 5 * MIN };
 const DISK_PCT = 80;   // 저장 공간 「넘음」 기준 — 서버의 80% 알림(local_server/services/disk_usage.js WARN_PCT)과 같은 값
-/** 서버 값 한 칸을 받은 지 10분 안인가(KNOWN_MIN). 예: known({ at: T }, T + 9분) → true · T + 11분 → false · known(null) → false [연계] ← checks · LOOKS · 브리핑 줄 */
+/** 서버 값 한 칸을 받은 지 12분 안인가(KNOWN_MIN). 예: known({ at: T }, T + 11분) → true · T + 13분 → false · known(null) → false [연계] ← checks · LOOKS · 브리핑 줄 */
 const known = (x, now) => !!(x && x.at && now - x.at <= KNOWN_MIN * MIN);
 /** 서버가 알려 준 일의 시각 — 오늘이면 '13:02', 아니면 '12/15 13:02'(「N분째」는 감시자가 직접 잰 것에만 쓴다 — 디자인 보고서 「제가 정한 것」) [연계] ← 서버 값 글들 */
 const when = (at, now) => (kst(at).day === kst(now).day ? hm(at) : kst(at).hm);
@@ -392,7 +392,8 @@ const LOOKS = [
     (s, srv, now) => {
         if (!srv || !srv.tried) return null;
         if (!srv.at) return { level: 'yellow', text: '서버 요약을 한 번도 받지 못했습니다', sub: srv.err || '까닭이 기록되지 않았습니다' };
-        return now - srv.at > STALE_MIN * MIN ? { level: 'yellow', text: `서버 요약을 ${kst(srv.at).hm.slice(6)} 뒤로 받지 못했습니다`, sub: `${kst(srv.at).hm} 마지막으로 받음${srv.err ? ` · ${srv.err}` : ''}` } : null;
+        // 서버 항목은 받은 지 KNOWN_MIN 이 넘으면 위에서 빠지므로 이 줄도 같은 때 뜬다 — 그 사이 「살펴볼 것」이 조용해지지 않게(3단계 합친 뒤 고침: 전에는 25분이라 15분 동안 비었다)
+        return now - srv.at > KNOWN_MIN * MIN ? { level: 'yellow', text: `서버 요약을 ${kst(srv.at).hm.slice(6)} 뒤로 받지 못했습니다`, sub: `${kst(srv.at).hm} 마지막으로 받음${srv.err ? ` · ${srv.err}` : ''}` } : null;
     },
     // 서버가 관리자 알림을 감시자에게 넘기지 못했다(마지막 실패가 마지막 성공보다 뒤) — 문의 알림 등이 안 왔을 수 있다
     (s, srv) => {

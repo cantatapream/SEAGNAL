@@ -1285,7 +1285,7 @@ function renderState() {
 }
 
 // ───────── 3단계: 홈 「살펴볼 것」 · 감시 항목 · 특보 알림 발송 ─────────
-const SRV_OLD = 10 * 60000;   // 서버 값을 받은 지 이보다 오래되면 「모름」(디자인 보고서 「제가 정한 것」 — 10분은 시안 값. 감시자의 checks·roll.known 과 같은 기준)
+const SRV_OLD = 12 * 60000;   // 서버 값을 받은 지 이보다 오래되면 「모름」(시안 값 10분 + 받아 오는 때가 조금씩 늦는 여유 2분 — 감시자 traffic.mjs KNOWN_MIN, checks·roll.known 과 같은 기준)
 // 홈 「살펴볼 것」 카드에서 빼는 줄 — 홈의 다른 자리에 같은 것이 이미 보인다(같은 것이 두 번 보이지 않게).
 //  · 감시 쉼 → 상태 카드 안의 노란 줄 #t-rest(시안 home_Rows 「상태 카드 안의 노란 줄 — 수에 세지 않음」 · home_Many)
 //  · 알림 받는 휴대폰 0대 → #nodevice 카드(휴대폰 설정 안내와 [설정에서 알림 켜기] — 1단계에서 있던 것)
@@ -1710,7 +1710,7 @@ function renderReport() {
  *  busyWarn · stealWarn = CPU 바쁨 % · 빼앗긴 시간 %(시안의 「여유 힘」 대신 — 서버가 그 값을 읽을 수 없다, local_server/services/watchdog_link.design.md 4-7)
  *  fresh            = 서버 값을 받은 지 이만큼 넘으면 오늘 값은 「모름」(design-review 「제가 정한 것」 10분)
  */
-const SRV_LOOK = { reqWarn: 10, reqBad: 100, screenWarn: 10, lagWarn: 500, lagLine: 100, memMb: 2048, memWarn: 0.8, busyWarn: 90, stealWarn: 10, fresh: 10 * 60000 };
+const SRV_LOOK = { reqWarn: 10, reqBad: 100, screenWarn: 10, lagWarn: 500, lagLine: 100, memMb: 2048, memWarn: 0.8, busyWarn: 90, stealWarn: 10, fresh: 12 * 60000 };   // fresh = 서버 값을 「모름」으로 볼 때 — 감시자 traffic.mjs KNOWN_MIN 과 같게
 const SRV_VIEW = { req: '요청', err: '화면 오류', inside: '서버 속 사정' };   // 분석 하루에서 숫자 칸을 누르면 여는 자세히 화면(ui.ana)
 const C_ERR = '#ff6b6b', C_CUT = '#f2b84b', C_VAL = '#6aa9ff';   // 실패(500번대) · 그만둠(끊긴 요청) · 보통 값
 /** 숫자면 그 값, 아니면 null(모름). 예: nv(0) → 0 · nv(null) → null · nv('3') → null [연계] ← srvDay · srvSay · pushCard */

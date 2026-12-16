@@ -147,7 +147,7 @@ function todoFrom(t, now) {
 }
 
 // ── 3단계(2026-12-16) 서버 값 받기 — 받은 칸을 저장할 꼴로. 꼴이 다른 값은 「모름」(null)으로 둔다(0·빈 글로 바꾸지 않는다) ──
-export const KNOWN_MIN = 10;     // 서버 값은 받은 지 이만큼 넘으면 「모름」(디자인 보고서 「제가 정한 것」 「서버 값이 낡았을 때」 — 시안 값. sendingView 와 같은 값)
+export const KNOWN_MIN = 12;     // 서버 값은 받은 지 이만큼 넘으면 「모름」(디자인 보고서 「제가 정한 것」 「서버 값이 낡았을 때」 — 시안 값 10분에 2분을 더함: 10분마다 받아 오는 때가 1분 판정에 맞춰 조금씩 늦어, 10분이면 받아 올 때마다 몇 초씩 「모름」이 깜박였다. sendingView 와 같은 값)
 const KEEP_CUTS = 20;            // 다시 시작으로 끊긴 특보 알림은 20건 · 8일까지(빨간 줄은 그 가운데 24시간 것만 — report.mjs) — 없으면 서버가 끊김을 쏟아 낼 때 저장 칸이 자란다
 const KEEP_BOOTS = 30;           // 서버가 켜진 기록(갑자기 꺼졌나)도 30건 · 8일까지 — 한 주 브리핑의 「갑자기 꺼짐 N번」
 /** 글자 칸을 n 자까지. 글자가 아니면 ''. 예: str('풍랑경보', 2) → '풍랑' [연계] ← 아래 꼴 바꾸기들 */
@@ -272,7 +272,7 @@ function sendingOf(v, now) {
  * 예: sendingView({ sending:{ on:false, at:T } }, T + 3분) → { on:false, title:'', since:0, at:T } · T + 11분 → null
  * @param {object} srv @param {number} now @returns {object|null} [연계] ← core.mjs /api/state(sending) → public/index.html 다시 시작 묻는 창
  */
-export function sendingView(srv, now) { const x = srv && srv.sending; return x && now - x.at <= 10 * MIN ? x : null; }
+export function sendingView(srv, now) { const x = srv && srv.sending; return x && now - x.at <= KNOWN_MIN * MIN ? x : null; }
 
 /**
  * 감시 항목 화면에 보일 「서버 알림을 관리자 앱으로 넘기기」 상태 한 줄. 서버가 보내려 했는데 못 간 알림은 감시자 쪽에 흔적이 없으므로, 서버가 10분마다 알려 준 값으로만 보인다.

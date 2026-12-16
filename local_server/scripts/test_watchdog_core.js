@@ -720,14 +720,14 @@ async function test(name, fn) { try { await fn(); pass++; console.log('✅ ' + n
         w.failPut = 'sh:2026-12-15'; w.x.hourly['2026-12-15T13'].err = 6; await w.ticks(1); await w.ticks(3, 'down');   // 13:30 날짜 칸을 못 써도 감시는 돈다
         assert.equal(w.state().phase, 'alerted'); assert.equal(w.srv().at, T0 + 30 * MIN);
     });
-    await test('★[3단계] 옛 서버(새 칸이 아예 없음) — 받아 오기는 정상 · 서버 항목은 「모름」(0·정상 아님) · 앞에 받은 값은 10분 뒤 「모름」 · 살펴볼 것 · 9시 제목에 섞이지 않는다', async () => {
+    await test('★[3단계] 옛 서버(새 칸이 아예 없음) — 받아 오기는 정상 · 서버 항목은 「모름」(0·정상 아님) · 앞에 받은 값은 12분 뒤 「모름」 · 살펴볼 것 · 9시 제목에 섞이지 않는다', async () => {
         const w = world(); w.oldServer = true; calmServer(w); await w.ticks(1);
         let c = byId(await w.api('/api/state'));
         assert.equal(c.pull.level, 'ok'); for (const k of ['warn', 'send', 'gaps', 'disk']) assert.deepEqual([k, c[k].level, c[k].text], [k, 'unknown', '모름']);
         assert.equal(w.map.has('sh:2026-12-15'), false); assert.equal((await w.api('/api/report')).roll.known, false);
         const v = world(); calmServer(v); await v.subscribe(); v.x.disk = { disk: { pct: 93 } }; await v.ticks(1);
         assert.deepEqual((await v.api('/api/state')).looks.map((x) => x.text), ['저장 공간 93% · 80% 넘음']);
-        v.oldServer = true; await v.ticks(11);                                                                     // 13:10 에 옛 서버로 돌아갔다 — 디스크 값은 13:00 것 그대로
+        v.oldServer = true; await v.ticks(13);                                                                     // 13:10 에 옛 서버로 돌아갔다(12분 KNOWN_MIN 을 넘겨 본다) — 디스크 값은 13:00 것 그대로
         c = byId(await v.api('/api/state')); assert.deepEqual([c.disk.level, c.disk.sub, c.disk.was], ['unknown', '13:00에는 93%', 'bad']);
         assert.deepEqual((await v.api('/api/state')).looks, []);
     });
