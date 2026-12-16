@@ -2,11 +2,13 @@
   파일명: watchdog/public/manage_screens.js
   역할  : 관리자 앱 관리 탭의 「앱 화면」들 — 관리자 센터 화면을 틀(iframe)로 띄우지 않고 이 앱이 직접 그리는 화면이다.
           사용자 2026-12-16 「왜 창안에 창을 또 넣는거야?」 → 시안을 보고 「C안으로 하자」(자주 쓰는 화면은 앱 화면으로 새로, 나머지는 겉 창 없이).
-          지금 있는 화면 = 특보 직접 보내기(#m=send) · 보낸 알림 기록(#m=history). 나머지 앱 화면(클로드 · 문의 · 통보문 확인 · 수집 오류 · 특보 알림 관리)은 다음 단계에서 여기에 더한다.
+          지금 있는 화면 = 특보 직접 보내기(#m=send) · 보낸 알림 기록(#m=history) · 문의 목록(#m=chat) · 문의 대화방(#m=room.<열쇠>).
+          나머지 앱 화면(클로드 · 통보문 확인 · 수집 오류 · 특보 알림 관리)은 다음 단계에서 여기에 더한다.
           우리 앱 서버(state.target)의 관리자 주소를 직접 부른다 — 관리자 센터 비밀번호로 한 번 로그인해 받은 열쇠(30일)를 X-Admin-Token 에 싣는다.
           (이 앱의 감시자 비밀번호와 다르다. 서버는 다른 주소에서 오는 요청을 받도록 열려 있다 — local_server/config/server_config.js cors())
   [연계]
    - 서버 API : POST /api/admin/login(관리자 열쇠 받기) · GET /api/push-subscriber-stats(받는 수) · POST /api/push-custom(직접 보내기) · GET /api/push-history(보낸 기록)
+                · GET /api/admin-chat/rooms · GET /api/admin-chat/rooms/:key · POST …/messages · POST …/close · GET /api/admin-chat/image/:file(문의 — routes/admin_chat.js)
                 — local_server/routes/admin.js · routes/push.js(requireAdminOrInternal — 관리자 열쇠가 있어야 한다)
    - 같은 일을 하는 관리자 센터 화면 : client/js/push/alert_push.js(renderCustomPushTab · confirmCustomPush · executeCustomPush · renderHistoryTab) — 보내는 본문을 그것과 같게 맞춘다
    - 쓰는 것(index.html 의 전역) : $ · el · card · state · go · openFrame · askSheet · clock(한국 시각 HH:MM — 보낸 때 · 받은 때)
@@ -21,6 +23,8 @@ const ADM_TOKEN = 'watchdog_admin_token';   // 관리자 센터 열쇠(우리 �
 const NATIVE = {
     send: { title: '특보 직접 보내기', draw: (box) => drawSend(box) },
     history: { title: '보낸 알림 기록', draw: (box) => drawHistory(box) },
+    chat: { title: '문의', draw: (box) => drawChatList(box) },
+    room: { title: '문의 대화', draw: (box) => drawRoom(box) },   // 주소는 #m=room.<대화방 열쇠 24자> — 열쇠는 adm.chat.key
 };
 // 받는 곳 셋. label = 서버에 싣는 targetZones 글(관리자 센터 alert_push.js SEND_ALL_LABEL 과 같다 — 보낸 기록에 이 글이 남는다) · platform = 서버 platform 값
 const SEND_TO = {
@@ -31,7 +35,11 @@ const SEND_TO = {
 const MAX_BODY = 500;   // 관리자 센터 직접 발송과 같은 글자 수(그 화면의 「N / 500자」)
 // 화면마다 기억하는 것. send.stats = /api/push-subscriber-stats 의 답(null = 아직 · false = 못 받음) · send.last = 방금 보낸 결과
 // hist.seq = 기록 요청 순번 — 늦게 온 옛 답이 「보낸 뒤 새로 받기」를 덮지 않게 마지막 순번의 답만 쓴다(관리자 센터 _historySeq 와 같은 뜻)
-const adm = { shown: '', send: { to: '', title: '', body: '', stats: null, busy: false, last: null }, hist: { items: null, err: '', type: 'all', cat: 'all', n: 30, open: {}, seq: 0 } };
+const adm = { shown: '', send: { to: '', title: '', body: '', stats: null, busy: false, last: null }, hist: { items: null, err: '', type: 'all', cat: 'all', n: 30, open: {}, seq: 0 },
+    // 문의. rooms = 대화 목록(null = 아직) · key = 지금 연 대화방 열쇠 · room = 그 방의 받은 내용(메시지는 쌓는다) · gen = 화면을 새로 열 때마다 1 올린다(늦게 온 옛 방의 답을 버린다)
+    // drafts = 방마다 쓰던 답장 · 알림 켜짐 · 보내는 중 · 결과 { text, push, busy, last } — 보내는 도중 다른 방으로 가거나 나갔다 와도 그 방의 글과 결과가 남는다(별도 검토 1·2)
+    // fseq = 방 받기 요청 순번(마지막 것의 답만 쓴다 — 늦게 온 옛 답이 「끝남」 같은 상태를 되돌리지 않게)
+    chat: { filter: 'need', rooms: null, err: '', at: '', key: '', room: null, roomErr: '', drafts: {}, timer: 0, gen: 0, fseq: 0 } };
 
 /**
  * 주소의 #m=<화면> 을 읽는다. 모르는 화면이면 ''(관리 탭으로 돌린다). 예: '#m=send' → 'send' · '#home' → null · '#m=zzz' → ''
@@ -39,7 +47,9 @@ const adm = { shown: '', send: { to: '', title: '', body: '', stats: null, busy:
  */
 function nativeSpec() {
     const h = location.hash.slice(1); if (!h.startsWith('m=')) return null;
-    const k = h.slice(2); return Object.hasOwn(NATIVE, k) ? k : '';
+    const k = h.slice(2), rm = /^room\.([0-9a-f]{24})$/.exec(k);   // 대화방 열쇠 꼴(서버 routes/admin_chat.js isKey 와 같다 — 주소에서 오므로 좁힌다)
+    if (rm) { if (adm.chat.key !== rm[1]) { adm.chat.key = rm[1]; adm.chat.room = null; adm.chat.roomErr = ''; } return 'room'; }   // 쓰던 답장은 방마다 drafts 에 남는다
+    return k !== 'room' && Object.hasOwn(NATIVE, k) ? k : '';
 }
 
 /**
@@ -64,16 +74,17 @@ function nativeTick() { if (!$('s-adm').hidden && adm.shown && $('s-adm').datase
  * [연계] → local_server/routes/push.js · admin.js
  */
 async function srv(path, body) {
+    const form = typeof FormData !== 'undefined' && body instanceof FormData;   // 사진도 받는 주소(문의 답장)는 multipart — 머리말은 브라우저가 붙인다
     const r = await fetch(state.target + path, { method: body ? 'POST' : 'GET', cache: 'no-store',
-        headers: { 'X-Admin-Token': localStorage.getItem(ADM_TOKEN) || '', ...(body ? { 'Content-Type': 'application/json' } : {}) },
-        body: body ? JSON.stringify(body) : undefined, signal: !body && AbortSignal.timeout ? AbortSignal.timeout(20000) : undefined });
+        headers: { 'X-Admin-Token': localStorage.getItem(ADM_TOKEN) || '', ...(body && !form ? { 'Content-Type': 'application/json' } : {}) },
+        body: body ? (form ? body : JSON.stringify(body)) : undefined, signal: !body && AbortSignal.timeout ? AbortSignal.timeout(20000) : undefined });
     const j = await r.json().catch(() => null);
     if (r.status === 401) { localStorage.removeItem(ADM_TOKEN); const e = new Error('관리자 로그인이 풀렸습니다'); e.status = 401; e.login = true; throw e; }
     if (!r.ok) { const e = new Error((j && j.error) || ('서버 응답 ' + r.status)); e.status = r.status; throw e; }
     return j;
 }
 /** 서버 요청이 로그인 풀림으로 실패했으면 로그인 칸으로. 예: catch (e) { if (loginAgain(e)) return; … } @returns {boolean} [연계] ← drawSend · drawHistory */
-function loginAgain(e) { if (!e || !e.login) return false; if (adm.shown) drawNative(adm.shown); return true; }
+function loginAgain(e) { if (!e || !e.login) return false; clearInterval(adm.chat.timer); if (adm.shown) drawNative(adm.shown); return true; }   // 로그인 칸에서는 5초 확인을 멈춘다(치던 비밀번호가 다시 그려져 지워지지 않게 — 별도 검토 4)
 
 /**
  * 관리자 센터 로그인 칸 — 비밀번호를 서버에 보내 열쇠(30일)를 받는다. 비밀번호는 저장하지 않는다(열쇠만).
@@ -224,4 +235,164 @@ function drawHistory(box) {
     box.replaceChildren(head, chip([['all', '전체'], ['auto', '자동'], ['manual', '수동']], 'type', redraw), chip(HIST_CATS, 'cat', redraw),
         ...(rows.length ? groups.map(([day, list]) => el('div', 'card hlist', null, [el('h2', '', day.replace(/^(\d\d)\.(\d\d)\.(\d\d)$/, '20$1년 $2월 $3일')), ...list.map(line)])) : [card('', [el('p', 'sub', H.items.length ? '고른 칸에 맞는 기록이 없습니다.' : '보낸 기록이 아직 없습니다.')])]),
         ...(more ? [el('div', 'row', null, [more])] : []), el('p', 'sub', '지우기는 관리자 센터의 「발송 이력」에서 합니다.'));
+}
+
+// ───────── 문의(관리자와 대화) ─────────
+// 서버 routes/admin_chat.js 의 관리자 주소를 쓴다. 관리자 센터 화면(client/js/admin/admin_chat.js)과 같은 자료 · 같은 5초 확인.
+// 이 앱에서 하는 것 = 목록 · 읽기 · 글 답장(사용자 휴대폰 알림 켜고 끄기) · 대화 끝내기. 사진 보내기 · 차단 · 기기 열쇠 초기화 · 대화방 삭제는 관리자 센터 화면으로 넘긴다.
+const CHAT_POLL = 5000;          // 새로 받는 간격(관리자 센터 POLL_MS 와 같다)
+const CHAT_MAX = 1000;           // 답장 글자 수(서버 MAX_TEXT 와 같다)
+const CHAT_FILTERS = [['need', '답장 필요'], ['all', '전체'], ['closed', '끝난 것']];
+const CHAT_SRC = { app: '앱', ios: 'iOS', mobile: '모바일 웹', pc: 'PC 웹' };   // 보낸 곳(서버 SOURCES · 관리자 센터 _sourceTag 와 같은 이름)
+// 별명이 없는 사람의 이름 — 관리자 센터 _reportDisplayName(client/js/admin/admin_report.js)과 같은 규칙 · 같은 낱말표(promo_comment1.js) — 두 화면에서 같은 사람이 같은 이름이어야 한다
+const NICK_ADJ = ['파란', '깊은', '맑은', '넓은', '잔잔한', '거센', '투명한', '청명한', '푸른', '고요한', '빛나는', '신비한', '용감한', '씩씩한', '빠른'];
+const NICK_NOUN = ['돌고래', '오징어', '해파리', '고래', '문어', '상어', '갈치', '참치', '가오리', '복어', '성게', '전복', '소라', '조개', '불가사리', '해마', '물개', '갈매기', '바닷가재', '대게'];
+
+/** 대화 상대 이름. 예: chatName({ nickname:'어민' }) → '어민' · chatName({ deviceId:'dev_1' }) → '푸른고래123' 꼴 @param {object} r 목록 줄이나 대화방 @returns {string} [연계] ← drawChatList · drawRoom */
+function chatName(r) {
+    if (r && r.nickname) return r.nickname;
+    const id = r && r.deviceId ? String(r.deviceId) : ''; let h = 0;
+    for (let i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) >>> 0;
+    return NICK_ADJ[h % NICK_ADJ.length] + NICK_NOUN[Math.floor(h / NICK_ADJ.length) % NICK_NOUN.length] + String(h % 1000).padStart(3, '0');
+}
+/** 서버 시각 글('2026-12-16T14:05:00.000+09:00') → 한국 시각. 오늘이면 HH:MM, 아니면 M/D HH:MM. 못 읽으면 ''. @param {string} at @returns {string} [연계] ← 목록 · 말풍선 */
+function chatTime(at) { const t = Date.parse(at || ''); return Number.isFinite(t) ? clock(t, Date.now()) : ''; }
+
+/**
+ * 5초 확인을 하나만 돌린다. 그 화면이 아니거나 앱이 뒤로 가 있으면 그 차례는 쉬고, 화면을 떠나면 멈춘다.
+ * @param {string} name 'chat' | 'room' @param {Function} fn 한 번 받기 [연계] ← drawChatList · drawRoom
+ */
+function chatPoll(name, fn) {
+    clearInterval(adm.chat.timer);
+    adm.chat.timer = setInterval(() => {
+        if (adm.shown !== name || $('s-adm').hidden || $('app').hidden) { clearInterval(adm.chat.timer); return; }   // 감시자 비밀번호 칸으로 바뀌었으면(본 화면이 숨음) 멈춘다 — 안 보이는데 읽음 처리하지 않게(별도 검토 3)
+        if (document.visibilityState === 'visible') fn();
+    }, CHAT_POLL);
+}
+
+/**
+ * 문의 목록 — 답장 필요 · 전체 · 끝난 것. 줄 = 이름 · 마지막 글 · 시각 · 답장 필요/새 글/끝남 · 보낸 곳 · 차단됨. 누르면 대화방(#m=room.<열쇠>).
+ * 위쪽 [댓글 신고]와 맨 아래 [삭제 · 차단 · 기기 열쇠]는 관리자 센터 화면으로 연다. 보는 동안 5초마다 새로 받는다.
+ * 예: 답장 필요 1 → 「어민 이용자 · 물때표가 … · 14:05 · 답장 필요」
+ * @param {HTMLElement} box [연계] ← drawNative / → GET /api/admin-chat/rooms
+ */
+function drawChatList(box) {
+    const C = adm.chat; box.dataset.wait = '';
+    const fetchRooms = () => { const g = C.gen; return srv('/api/admin-chat/rooms').then((j) => { if (g !== C.gen) return; if (!j || !Array.isArray(j.rooms)) { C.err = '서버 답의 모양이 대화 목록이 아닙니다'; return; } C.rooms = j.rooms; C.err = ''; C.at = clock(Date.now(), Date.now()); },
+        (e) => { if (g !== C.gen) return; if (loginAgain(e)) return Promise.reject(e); C.err = e.message; }).then(() => { if (adm.shown === 'chat' && !$('s-adm').hidden) paint(); }, () => {}); };
+    const paint = () => {
+        const top = el('div', 'seg', null, [Object.assign(el('button', '', '문의 대화'), { type: 'button' }), Object.assign(el('button', '', '댓글 신고 ›'), { type: 'button', onclick: () => openFrame('report.comment') })]);
+        top.firstChild.setAttribute('aria-pressed', 'true'); top.lastChild.setAttribute('aria-pressed', 'false');
+        const foot = el('p', 'sub', null, [Object.assign(el('button', 'quiet', '사진 보내기 · 차단 · 기기 열쇠 초기화 · 대화방 삭제는 관리자 센터에서 ›'), { type: 'button', onclick: () => openFrame('report.chat') })]);
+        if (C.rooms === null) { box.replaceChildren(top, card('', [el('p', 'big', C.err ? '문의 목록을 받지 못했습니다' : '불러오는 중…'), ...(C.err ? [el('p', 'sub', C.err), el('p', 'sub', '문의가 없다는 뜻이 아닙니다.'), el('div', 'row', null, [Object.assign(el('button', '', '다시 받기'), { type: 'button', onclick: () => { C.err = ''; paint(); fetchRooms(); } })])] : [])]), foot); return; }
+        const need = C.rooms.filter((r) => r.needsReply).length;
+        const chips = el('div', 'chips', null, CHAT_FILTERS.map(([k, name]) => { const b = el('button', '', k === 'need' ? `${name} ${need}` : name); b.type = 'button'; b.setAttribute('aria-pressed', String(C.filter === k)); b.onclick = () => { C.filter = k; paint(); }; return b; }));
+        const rows = C.rooms.filter((r) => (C.filter === 'need' ? r.needsReply : C.filter === 'closed' ? r.status === 'closed' : true));
+        const line = (r) => {
+            const b = el('button', 'crow'); b.type = 'button'; b.dataset.key = r.key; const name = chatName(r);
+            const tags = [...(r.needsReply ? [el('span', 'pill warn', '답장 필요')] : r.status === 'closed' ? [el('span', 'pill wait', '끝남')] : [el('span', 'pill wait', '답함')]),
+                ...(r.unreadForAdmin > 0 ? [el('span', 'pill up', `새 글 ${r.unreadForAdmin}`)] : []), ...(r.blocked ? [el('span', 'pill bad', '차단됨')] : [])];
+            b.append(el('span', 'cav', name.slice(0, 1)), el('span', 'cm', null, [el('b', '', name), el('small', '', [CHAT_SRC[r.source], r.preview || '(내용 없음)'].filter(Boolean).join(' · '))]), el('span', 'ce', null, [el('small', '', chatTime(r.lastAt)), ...tags]));
+            b.onclick = () => go('m=room.' + r.key);
+            return b;
+        };
+        box.replaceChildren(top, el('div', 'between', null, [el('span', 'sub', C.err ? `새로 받지 못함 · ${C.at} 목록` : `${C.at} 받은 목록 · 5초마다 새로 받음`), el('span', '', '')]), chips,
+            rows.length ? el('div', 'card hlist', null, rows.map(line)) : card('', [el('p', 'sub', C.filter === 'need' ? '답장할 문의가 없습니다.' : C.filter === 'closed' ? '끝난 대화가 없습니다.' : '문의가 아직 없습니다.')]), foot);
+    };
+    C.gen++; paint(); fetchRooms();
+    chatPoll('chat', fetchRooms);
+}
+
+/**
+ * 대화방 하나 — 말풍선(사용자 왼쪽 · 관리자 오른쪽 · 사진 · 시각 · 날짜 줄) · 답장 칸 · [보내기] · 「사용자 휴대폰에 알림」 · [대화 끝내기].
+ * 보는 동안(앱이 앞에 있을 때만) 5초마다 새 글을 받고 읽음 처리(markRead=1)한다 — 화면에 없을 때는 읽음으로 남기지 않는다.
+ * 답장 칸은 다시 그리지 않는다(쓰던 글이 지워지지 않게) — 새 글은 말풍선 칸만 다시 그린다. 쓰던 글 · 보내는 중 · 결과는 방마다 기억한다(chatDraft).
+ * 예: 사용자가 「물때표가 …」 → [보내기] 「확인해 보니 …」 → 오른쪽 말풍선 + 사용자 휴대폰 알림
+ * @param {HTMLElement} box [연계] ← drawNative / → GET /api/admin-chat/rooms/:key · POST …/messages · POST …/close (local_server/routes/admin_chat.js)
+ */
+function drawRoom(box) {
+    const C = adm.chat, key = C.key, D = chatDraft(key); box.dataset.wait = '';
+    const head = el('div', 'card'), msgs = el('div', 'cmsgs'), note = el('p', 'sub'); note.id = 'adm-note';
+    const text = el('textarea'); text.id = 'adm-reply'; text.rows = 3; text.maxLength = CHAT_MAX; text.placeholder = '답장 쓰기…'; text.value = D.text;
+    const push = el('input'); push.type = 'checkbox'; push.checked = D.push; push.id = 'adm-push';
+    const send = el('button', 'main', '보내기'); send.id = 'adm-send';
+    text.oninput = () => { D.text = text.value; chatSync(key); }; push.onchange = () => { D.push = push.checked; };
+    const paint = () => {
+        const R = C.room;
+        if (!R) { head.replaceChildren(el('p', C.roomErr ? 'big' : 'sub', C.roomErr || '불러오는 중…'), ...(C.roomErr ? [el('p', 'sub', '대화가 없다는 뜻이 아닙니다.')] : [])); msgs.replaceChildren(); chatSync(key); return; }
+        $('title').textContent = chatName(R);
+        const s = R.summary || {}, bits = [CHAT_SRC[s.source], s.topic, R.status === 'closed' ? '끝난 대화 — 사용자가 다시 쓰면 다시 열립니다' : null].filter(Boolean);
+        const end = R.status !== 'closed' ? Object.assign(el('button', 'quiet', '대화 끝내기'), { type: 'button', onclick: closeRoom }) : null;
+        head.replaceChildren(el('div', 'between', null, [el('span', 'sub', bits.join(' · ') || ' '), ...(end ? [end] : [])]),
+            ...(R.blocked ? [el('p', 'sub bad', '차단된 사용자입니다' + (R.blocked.until === 'permanent' ? '(영구)' : R.blocked.until ? ` (${String(R.blocked.until).slice(0, 10)}까지)` : ''))] : []),
+            ...(C.roomErr ? [el('p', 'sub bad', '새 글을 받지 못했습니다 — ' + C.roomErr)] : []));
+        let day = '';
+        msgs.replaceChildren(...R.messages.flatMap((m) => {
+            const out = [], d = String(m.at || '').slice(0, 10);
+            if (d && d !== day) { day = d; out.push(el('p', 'cday', d.replace(/^(\d{4})-(\d\d)-(\d\d)$/, '$1년 $2월 $3일'))); }
+            const pics = (m.images || []).map((f) => { const a = el('a', 'cpic'); a.href = state.target + '/api/admin-chat/image/' + encodeURIComponent(f); a.target = '_blank'; a.rel = 'noopener'; const im = el('img'); im.src = a.href; im.alt = '보낸 사진'; im.loading = 'lazy'; a.append(im); return a; });
+            const gone = m.imagesExpired ? [el('small', '', `사진 ${m.imagesExpired}장 — 30일이 지나 지웠습니다`)] : [];
+            out.push(el('div', 'cb ' + (m.from === 'admin' ? 'me' : 'you'), null, [...(m.topic ? [el('small', 'ctopic', m.topic)] : []), ...(m.text ? [el('p', '', m.text)] : []), ...pics, ...gone,
+                el('small', 'ctime', [m.from === 'user' ? CHAT_SRC[m.source] : '', chatTime(m.at), m.from === 'admin' && m.seq <= (R.userReadSeq || 0) ? '읽음' : ''].filter(Boolean).join(' · '))]));
+            return out;
+        }));
+        chatSync(key);
+    };
+    // 새 글 받기(after = 받은 마지막 번호). 첫 받기와 5초 확인이 같은 길. 앱이 앞에 있을 때만 읽음 처리. 마지막 요청의 답만 쓴다(fseq).
+    const fetchRoom = () => {
+        const g = C.gen, f = ++C.fseq, after = C.room ? C.room.lastSeq || 0 : 0, read = document.visibilityState === 'visible' && !$('app').hidden ? '&markRead=1' : '';
+        return srv(`/api/admin-chat/rooms/${key}?after=${after}${read}`).then((j) => {
+            if (g !== C.gen || f !== C.fseq || C.key !== key) return;
+            if (!j || !Array.isArray(j.messages)) { C.roomErr = '서버 답의 모양이 대화방이 아닙니다'; return; }
+            const old = C.room ? C.room.messages : [], seen = new Set(old.map((m) => m.seq));
+            C.room = Object.assign({}, j, { messages: [...old, ...j.messages.filter((m) => !seen.has(m.seq))].sort((a, b) => a.seq - b.seq) }); C.roomErr = '';
+        }, (e) => { if (g !== C.gen || f !== C.fseq || C.key !== key) return; if (loginAgain(e)) return Promise.reject(e); C.roomErr = e.status === 404 ? '대화방이 없습니다(지워졌을 수 있습니다)' : e.message; })
+            .then(() => { if (adm.shown === 'room' && C.key === key && !$('s-adm').hidden) { const atEnd = scrollY + innerHeight >= document.body.scrollHeight - 80, n = msgs.childElementCount; paint(); if (atEnd && msgs.childElementCount !== n) scrollTo(0, document.body.scrollHeight); } }, () => {});
+    };
+    // [보내기] — 글만(사진은 관리자 센터). 보낸 그 순간의 글 · 알림 켜짐으로 결과를 적는다. 거절(4xx)이면 「보내지 못했습니다」 · 5xx·답 없음이면 「나갔는지 모릅니다」
+    //   (서버가 글을 저장한 뒤 알림에서 멈췄을 수 있다) — 둘 다 쓰던 글은 남기고 대화를 새로 받는다. 끝난 뒤에는 지금 떠 있는 화면의 칸을 다시 찾아 맞춘다(그 사이 나갔다 왔을 수 있다).
+    async function sendReply() {
+        const body = D.text.trim(), wantPush = D.push; if (!body || D.busy || !C.room) return;
+        const f = new FormData(); f.append('text', body); f.append('sendPush', wantPush ? 'true' : 'false');
+        D.busy = true; D.last = null; chatSync(key);
+        try {
+            const j = await srv(`/api/admin-chat/rooms/${key}/messages`, f);
+            if (!j || !j.success) throw Object.assign(new Error((j && j.error) || '서버가 성공이라고 답하지 않았습니다'), { status: 0 });
+            if (D.text.trim() === body) D.text = '';   // 보내는 동안 새로 쓴 글은 지우지 않는다
+            // 0대 = 알림을 받는 휴대폰이 없거나 푸시 서버 오류(서버 sendUserPush 는 둘 다 0 — 관리자 센터 문구와 같다) → 노랑
+            D.last = !wantPush ? { ok: true, text: '보냈습니다 · 알림 없이' } : j.pushed > 0 ? { ok: true, text: `보냈습니다 · 사용자 휴대폰 ${j.pushed}대에 알림` } : { warn: true, text: '글은 보냈습니다 · 사용자 휴대폰 알림은 0대(알림 구독이 없거나 푸시 서버 오류)' };
+        } catch (e) {
+            if (e.login) { D.last = { bad: true, text: '로그인이 풀려 보내지 않았습니다. 다시 로그인한 뒤 보내 주세요.' }; D.busy = false; loginAgain(e); return; }
+            const refused = e.status >= 400 && e.status < 500;
+            D.last = refused ? { bad: true, text: '보내지 못했습니다 — ' + e.message } : { warn: true, text: `나갔는지 모릅니다 — ${e.message}. 아래 대화에 내 글이 보이면 나간 것입니다.` };
+        } finally { D.busy = false; }
+        if (adm.shown === 'room' && C.key === key) { chatSync(key, true); fetchRoom(); }
+    }
+    // [대화 끝내기] — 한 번 묻는다(관리자 센터와 같다 — 끝내면 「답장 필요」에서 빠진다). 사용자 쪽은 막히지 않고 다시 쓰면 다시 열린다. 끝낸 뒤 서버에서 다시 받는다.
+    async function closeRoom() {
+        const ok = await askSheet({ title: '이 대화를 끝낼까요?', sub: '「답장 필요」 목록에서 빠집니다. 사용자가 다시 쓰면 다시 열립니다.', boxes: [], go: '대화 끝내기' });
+        if (!ok || C.key !== key) return;
+        try { await srv(`/api/admin-chat/rooms/${key}/close`, {}); D.last = { ok: true, text: '대화를 끝냈습니다 · 사용자가 다시 쓰면 다시 열립니다' }; C.rooms = null; }
+        catch (e) { if (loginAgain(e)) return; D.last = { bad: true, text: '끝내지 못했습니다 — ' + e.message }; }
+        if (adm.shown === 'room' && C.key === key) { chatSync(key); fetchRoom(); }
+    }
+    send.onclick = sendReply;
+    const more = el('p', 'sub', null, [Object.assign(el('button', 'quiet', '사진 보내기 · 차단 · 기기 열쇠 초기화 · 대화방 삭제는 관리자 센터에서 ›'), { type: 'button', onclick: () => openFrame('report.chat') })]);
+    box.replaceChildren(head, msgs, el('div', 'card creply', null, [text, el('label', 'ckrow', null, [push, el('span', '', '사용자 휴대폰에 알림 보내기')]), el('div', 'row', null, [send]), note]), more);
+    C.gen++; paint(); fetchRoom().then(() => { if (adm.shown === 'room' && C.key === key) scrollTo(0, document.body.scrollHeight); });
+    chatPoll('room', fetchRoom);
+}
+/** 방마다 쓰던 답장 · 알림 켜짐 · 보내는 중 · 결과. 예: chatDraft('aaa…') → { text:'', push:true, busy:false, last:null } @param {string} key @returns {object} [연계] ← drawRoom · chatSync */
+function chatDraft(key) { return adm.chat.drafts[key] || (adm.chat.drafts[key] = { text: '', push: true, busy: false, last: null }); }
+/**
+ * 지금 떠 있는 대화방 화면의 답장 칸 · 단추 · 알림 칸 · 결과 줄을 그 방의 기억(chatDraft)에 맞춘다 — 요소를 매번 새로 찾는다(보내는 도중 나갔다 오면 화면이 새로 그려져 있다).
+ * @param {string} key @param {boolean} [setText] 답장 칸 글도 기억대로(보낸 뒤 비울 때) [연계] ← drawRoom(paint · 입력 · 보내기 · 끝내기)
+ */
+function chatSync(key, setText) {
+    if (adm.shown !== 'room' || adm.chat.key !== key) return;
+    const D = chatDraft(key), t = $('adm-reply'), b = $('adm-send'), p = $('adm-push'), n = $('adm-note'); if (!t || !b) return;
+    if (setText) t.value = D.text;
+    b.disabled = D.busy || !D.text.trim() || !adm.chat.room; b.textContent = D.busy ? '보내는 중…' : '보내기';
+    if (p) p.disabled = D.busy;   // 보내는 동안 알림 켜짐을 바꾸지 못하게(결과 문구가 거꾸로 되지 않게 — 별도 검토 5)
+    if (n) { n.className = 'sub' + (D.last && D.last.bad ? ' bad' : D.last && D.last.warn ? ' warnt' : ''); n.textContent = D.last ? D.last.text : ''; }
 }
