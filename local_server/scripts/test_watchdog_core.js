@@ -480,6 +480,18 @@ async function test(name, fn) { try { await fn(); pass++; console.log('✅ ' + n
         assert.equal(d.facts.some((t) => t === '접속 480번 · 가장 붐빈 시간 13시대(420번).'), true);
         assert.equal(w.titled('1시간 정리').body, '13~14시: 정상. 평균 응답 0.00초 · 가장 느렸던 응답 0.00초. 접속 420번 · 요청 12,400건.');
     });
+    await test('★그래프 말풍선(marks)은 이미 1분에 한 번 받아 가는 /api/report 에 실린다 — 저장소에서 새 칸을 읽지도 쓰지도 않고, 상태 답(15초마다)은 그대로다', async () => {
+        const w = world(); w.visits = { '2026-12-15': { hourly: { '13': 420 } } }; w.history = [{ id: T0 + 5 * MIN, title: '풍랑경보 발효', count: 760, missed: 3, type: 'auto' }];
+        await w.ticks(12); w.started = 'B'; await w.ticks(2);                                                     // 13:12 에 서버가 다시 시작(버전 표식이 없는 옛 서버 꼴 — 까닭 모름)
+        await w.api('/api/state');                                                                                     // 감시자 주소(self)를 처음 적는 것은 이 기능과 무관하다 — 먼저 한 번 묻고 센다
+        const got = [], put = [], st = w.core.st, real = { get: st.get, put: st.put };
+        st.get = async (k) => { got.push(...[].concat(k)); return real.get(k); }; st.put = async (k, v) => { put.push(k); return real.put(k, v); };
+        const r = await w.api('/api/report');
+        assert.deepEqual([...new Set(got)].sort(), ['locks', 'notices', 'self', 'srv', 'state']); assert.deepEqual(put, []);   // 고치기 전과 같은 칸들
+        assert.deepEqual(r.marks.ev.map((e) => [L.kst(e.at).hm.slice(6), e.k, e.t]), [['13:05', 'push', '서버가 알림 「풍랑경보 발효」 760명에게 보냄(못 받은 기기 3)'], ['13:12', 'boot', '서버 다시 시작 — 까닭 모름']]);
+        assert.equal(r.marks.load.find((x) => x.v === 420).h, Math.floor(T0 / 3600000)); assert.ok(r.marks.loadAt > 0);
+        assert.equal('marks' in (await w.api('/api/state')), false);
+    });
     await test('★감시자가 보낸 알림이 분석 자료의 sent 에 새것부터 남는다 — 받은 휴대폰이 없으면 그렇게 표시된다', async () => {
         const w = world(); await w.subscribe(); await w.ticks(3, 'down'); w.pushStatus = 500; await w.ticks(3, 'ok');
         const sent = (await w.api('/api/report')).sent;

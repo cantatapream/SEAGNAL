@@ -17,7 +17,7 @@
  * ============================================================================
  */
 import { kst, span, cost, sec, won, monthMin, feeOver, restWords } from './logic.mjs';
-import { dayTraffic, trafficLine, rangeTraffic, weekTraffic, STALE_MIN } from './traffic.mjs';
+import { dayTraffic, trafficLine, rangeTraffic, weekTraffic, STALE_MIN, num } from './traffic.mjs';
 
 const MIN = 60000, HOUR = 3600000, DAY = 86400000, WD = ['일', '월', '화', '수', '목', '금', '토'];
 const p2 = (n) => String(n).padStart(2, '0');
@@ -317,6 +317,60 @@ export function setPrefs(s, body, now) {
     return { changed: before !== JSON.stringify(p), text: { daily: '매일 아침 9시', twice: '하루 두 번(9시 · 21시)', weekly: '일주일에 한 번(월요일 9시)', hours: `${p.every}시간마다`, none: '받지 않음(앱 화면에서만)' }[p.brief] };
 }
 
+/** 홈 그래프 말풍선의 사건을 이만큼까지만 싣는다(최근 것부터). 넘치면 marks().from 이 「이보다 앞의 일은 모름」을 알린다 — 없으면 배포·알림이 쏟아진 주에 /api/report 가 끝없이 커진다 */
+export const MARKS_MAX = 150;
+/** 다시 시작한 까닭(말풍선의 긴 말). 「같은 버전」은 새 버전을 올린 것이 아니라고 밝힌다 — 사용자가 「배포 때문에 느려졌나」를 묻는 자리라서 [연계] ← marks */
+const WHY_LONG = { deploy: '새 버전 배포', same: '같은 버전 그대로 다시 뜸(새 버전을 올린 것이 아님)', grade: '감시자가 등급을 바꿈' };
+/**
+ * 홈 그래프의 말풍선과 작은 표시에 쓸 「그때 있었던 일」 목록을 만든다(최근 7일). 감시자가 이미 가진 기록과, 서버가 10분마다 알려 준 시간별 값만 쓴다 — 새로 모으는 것은 없다.
+ *  · ev = 사건 { at, k, t, to? } — k(종류): deploy(새 버전 배포로 다시 시작) · boot(그 밖의 다시 시작 — 까닭은 t 에) · alert(경고 — 이때부터 나빠짐) · calm(등급을 바꾸지 않고 정상으로 돌아옴)
+ *        · up(전용 CPU 로 올림) · down(원래 등급으로 되돌림) · rest(감시가 쉼 — to 까지) · span(느림·장애가 이어진 구간 — to 까지) · push(서버가 앱 사용자에게 보낸 알림 — 서버가 알려 준 값)
+ *    올린 때: 경고 없이 올린 일은 그 일의 시작(= 올린 때) · 경고를 거쳐 올린 일은 「되돌린 때 − 쓴 분」(분 단위로 반올림된 값이라 1분 안쪽으로 어긋날 수 있다) · 지금 올려 둔 것은 올린 때 그대로
+ *  · load = 서버가 알려 준 시간별 값 { h(1970년부터 센 시간 수), v(접속 수), r(요청 수), q(3초 넘은 요청 수), m(요청 수를 받아 온 분 수) } — 그 시간 전체의 값이다. 모르는 칸은 null(0 과 섞지 않는다).
+ *    서버 쪽 값이 늘면(예: 무거웠던 기능) 이 함수의 load 칸 하나와 화면(index.html LOAD_SAY) 한 줄을 더하면 된다.
+ *  · from = 이때부터의 일은 다 실었다. 목록이 넘쳐(MARKS_MAX · 감시자 목록의 LIST_MAX · 서버 알림의 넘침) 앞의 일이 빠졌으면 그 때 — 화면은 그보다 앞을 「모름」으로 적는다.
+ *  · loadAt = 서버 값을 마지막으로 받은 때(받은 적이 없으면 0 — 화면이 「아직 받지 못함」과 「그 시간 값 없음」을 가른다)
+ * ⚠보여 주기에만 쓴다. 경고·전환 판단에는 쓰지 않는다(서버 값은 서버가 멈추면 같이 끊긴다).
+ * 예: marks(s, now, cfg, srv).ev → [{ at: <08:20>, k: 'deploy', t: '서버 다시 시작 — 새 버전 배포 · 그 앞 10분에 느림·장애 3분' }, …]
+ * @param {object} s 감시자 상태 @param {number} now @param {object} cfg @param {object} [srv] 서버가 알려 준 자료(저장 칸 'srv')
+ * @returns {{from:number, ev:Array<{at:number,k:string,t:string,to?:number}>, load:Array<object>, loadAt:number}}
+ * [연계] ← report(→ core.mjs GET /api/report 의 marks) / → public/index.html spark(작은 표시) · tipText(말풍선)
+ */
+export function marks(s, now, cfg, srv) {
+    const start = now - 7 * DAY, ev = [], cuts = [start];
+    const add = (at, k, t, to) => { if ((to || at) > start && at <= now) ev.push(to ? { at, k, t, to } : { at, k, t }); };
+    const full = (list) => list.length >= cfg.LIST_MAX;   // 감시자 목록이 가득 찼으면 그보다 앞의 것은 밀려났을 수 있다
+    for (const at of s.boots) {
+        const w = (s.bootWhy || {})[at], bad = (s.bootBad || {})[at];
+        add(at, w === 'deploy' ? 'deploy' : 'boot', `서버 다시 시작 — ${WHY_LONG[w] || '까닭 모름'}${bad ? ` · 그 앞 10분에 느림·장애 ${bad}분` : ''}`);
+    }
+    if (full(s.boots)) cuts.push(s.boots[0]);
+    for (const i of [...s.incidents, ...(s.inc ? [{ ...s.inc, open: true }] : [])]) {
+        const alerted = i.kind === '느림' || i.kind === '장애';
+        if (alerted) add(i.from, 'alert', `경고 — 응답 ${i.kind}(이때부터 나빠짐)${i.open ? ' · 지금도 진행 중' : ''}`);
+        if (i.open) continue;
+        if (i.up) {
+            add(alerted ? i.to - i.up * MIN : i.from, 'up', `전용 CPU 로 올림${alerted ? '' : `(${i.kind})`}`);
+            add(i.to, 'down', `원래 등급으로 되돌림 — 전용 CPU ${span(i.up)} 사용`);
+        } else if (alerted) add(i.to, 'calm', '응답이 정상으로 돌아옴 — 경고 풀림(등급은 바꾸지 않음)');
+    }
+    if (full(s.incidents)) cuts.push(s.incidents[0].from);
+    if (s.phase === 'up') add(s.upAt, 'up', `전용 CPU 로 올림(${s.upBy === 'auto' ? '자동' : '손으로'}) · 지금도 사용 중`);
+    for (const x of allSpans(s)) add(x.from, 'span', `응답이 나빴음 — ${x.n}분(느림 ${x.n - x.down}분 · 장애 ${x.down}분)${x.max ? `, ${slowest(x.down)} ${sec(x.max)}초` : ''}`, x.open ? Math.max(x.to, x.from + 1) : x.to);
+    if (full(s.spans)) cuts.push(s.spans[0].from);
+    for (const r of s.rests || []) add(r.from, 'rest', '감시가 쉼 — 그 사이 서버를 확인하지 못함', r.to);
+    const sv = srv || {};
+    // 알림 제목은 30자까지만(말풍선 한 줄 · 답 크기 — 서버가 준 제목은 60자까지 받아 둔다)
+    for (const x of sv.pushes || []) add(x.at, 'push', `서버가 알림 「${x.title.length > 30 ? x.title.slice(0, 30) + '…' : x.title}」 ${num(x.count)}명에게 보냄${x.missed ? `(못 받은 기기 ${num(x.missed)})` : ''}`);
+    if (sv.pushFrom) cuts.push(sv.pushFrom);
+    ev.sort((a, b) => a.at - b.at);
+    if (ev.length > MARKS_MAX) { ev.splice(0, ev.length - MARKS_MAX); cuts.push(ev[0].at); }
+    // 서버가 알려 준 시간별 값 — 칸 이름은 한국 시각의 「YYYY-MM-DDTHH」. r·q 는 그 시간에 요청 수를 받아 온 분(m)이 있을 때만 안다
+    const load = Object.entries(sv.hours || {}).map(([k, h]) => ({ h: Date.parse(k + ':00:00+09:00') / HOUR, ...h })).filter((h) => h.h * HOUR > start - HOUR)
+        .sort((a, b) => a.h - b.h).map((h) => ({ h: h.h, v: h.v == null ? null : h.v, r: h.m > 0 ? h.r : null, q: h.m > 0 ? h.q : null, m: Math.round(h.m || 0) }));
+    return { from: Math.max(...cuts), ev, load, loadAt: sv.at || 0 };
+}
+
 /**
  * 관리자 앱의 분석·브리핑·기록 탭이 쓰는 자료를 한 번에 만든다.
  * 예: report(s, now, cfg).days[0].label → '12/15 (화)'(오늘) · .week.title · .incidents[0].title · .log[0] → 가장 최근 기록 줄
@@ -333,5 +387,6 @@ export function report(s, now, cfg, srv) {
         days, week: weekReport(s, today, now, cfg, srv),
         incidents: [...(s.inc ? [s.inc] : []), ...s.incidents.slice().reverse()].map((i) => incidentReport(s, i, now, cfg)),
         log: s.log.slice().reverse().map((e) => e.text),
+        marks: marks(s, now, cfg, srv),   // 홈 그래프의 말풍선과 작은 표시(최근 7일) — 이미 1분에 한 번 받아 가는 이 답에 싣는다(상태 답은 15초마다라 무겁게 하지 않는다)
     };
 }

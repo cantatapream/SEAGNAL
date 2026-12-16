@@ -961,6 +961,47 @@ async function test(name, fn) { try { await fn(); pass++; console.log('✅ ' + n
         assert.match(L.cost(60, L.DEFAULTS), /\(약 90원\)$/); assert.match(L.cost(1440, L.DEFAULTS), /\(약 2170원\)$/);
     });
 
+    // ── 그래프 말풍선 — 그때 있었던 일(2026-12-16 사용자 「해당시간 또는 점을 누르면 어떤 부하가있었는지, 서버배포가있었는지 등이 말풍선처럼」 — DESIGN.md 「그래프 말풍선 — 그때 있었던 일」) ──
+    await test('★그래프 말풍선 사건 목록(marks): 배포·같은 버전·경고·풀림·손으로 올림·내림·나쁜 구간·서버가 보낸 알림 — 때와 글, 서버 시간별 값은 0 과 모름을 가른다', () => {
+        const s = fresh(), at = (m) => T0 + m * MIN, o = (ok, ms, started, build) => ({ ok, ms, started, build });
+        feed(s, T0, [o(true, 40, 'A', 'v1'), o(true, 40, 'A', 'v1'), o(true, 4200, 'A', 'v1'), o(true, 4200, 'A', 'v1'), o(true, 900, 'B', 'v2'),   // 13:04 새 버전으로 다시 시작(그 앞 2분 느림)
+            o(true, 40, 'B', 'v2'), o(true, 40, 'C', 'v2'),                                                                                     // 13:06 같은 버전 그대로 다시 뜸
+            o(false, 20000, '', ''), o(false, 20000, '', ''), o(false, 20000, '', ''), o(true, 40, 'C', 'v2'), o(true, 40, 'C', 'v2'), o(true, 40, 'C', 'v2')]);   // 13:07 장애 → 13:09 경고 → 13:12 풀림
+        L.scaled(s, 'up', { ok: true }, at(20), cfg(), 'user'); L.scaled(s, 'down', { ok: true }, at(50), cfg(), 'user');                     // 13:20 손으로 올림 → 13:50 내림
+        const srv = { at: at(55), hours: { '2026-12-15T13': { v: 0 }, '2026-12-15T14': { v: 40, r: 300, q: 1, m: 10 } }, pushes: [{ at: at(30), title: '풍랑경보 발효', count: 760, missed: 3 }] };
+        const m = R.marks(s, at(60), cfg(), srv), hm = (t) => L.kst(t).hm.slice(6);
+        assert.deepEqual(m.ev.map((e) => `${hm(e.at)} ${e.k}${e.to ? '~' + hm(e.to) : ''}`), ['13:02 span~13:03', '13:04 deploy', '13:06 boot', '13:07 alert', '13:07 span~13:09', '13:12 calm', '13:20 up', '13:30 push', '13:50 down']);
+        const t = (k) => m.ev.find((e) => e.k === k).t;
+        assert.equal(t('deploy'), '서버 다시 시작 — 새 버전 배포 · 그 앞 10분에 느림·장애 2분');
+        assert.equal(t('boot'), '서버 다시 시작 — 같은 버전 그대로 다시 뜸(새 버전을 올린 것이 아님)');
+        assert.equal(t('alert'), '경고 — 응답 장애(이때부터 나빠짐)'); assert.equal(t('calm'), '응답이 정상으로 돌아옴 — 경고 풀림(등급은 바꾸지 않음)');
+        assert.equal(t('up'), '전용 CPU 로 올림(손으로 올림)'); assert.equal(t('down'), '원래 등급으로 되돌림 — 전용 CPU 30분 사용');
+        assert.equal(t('push'), '서버가 알림 「풍랑경보 발효」 760명에게 보냄(못 받은 기기 3)');
+        // 서버 시간별 값: 접속이 없던 시간은 0(모름이 아니다) · 요청 수를 받아 오지 못한 시간은 null
+        assert.deepEqual(m.load, [{ h: Math.floor(T0 / 3600000), v: 0, r: null, q: null, m: 0 }, { h: Math.floor(T0 / 3600000) + 1, v: 40, r: 300, q: 1, m: 10 }]);
+        assert.equal(m.loadAt, at(55)); assert.equal(m.from, at(60) - 7 * 1440 * MIN);   // 넘친 목록이 없으면 7일 전부터 다 실었다
+        const n = R.marks(s, at(60), cfg()); assert.deepEqual([n.load, n.loadAt, n.ev.some((e) => e.k === 'push')], [[], 0, false]);   // 서버 값을 받은 적이 없으면 「없음」이 아니라 loadAt 0
+        assert.deepEqual(R.report(s, at(60), cfg(), srv).marks, m);   // /api/report 가 그대로 싣는다
+    });
+    await test('★그래프 말풍선: 경고를 거쳐 자동으로 올린 일 · 지금 올려 둔 것 · 감시 쉼 · 7일보다 오래된 것은 빼고 · 넘친 목록은 from 으로 「그 앞은 모름」', () => {
+        const s = alerted(), c = cfg({ RESUME_MIN: 10 });                                                                                  // 13:00 장애 → 13:02 경고
+        L.scaled(s, 'up', { ok: true }, T0 + 7 * MIN, c, 'auto'); L.scaled(s, 'down', { ok: true }, T0 + 40 * MIN, c, 'auto');              // 13:07 자동 올림 → 13:40 내림
+        L.step(s, OK, T0 + 41 * MIN, c); L.step(s, OK, T0 + 80 * MIN, c);                                                                  // 13:41 ~ 14:20 감시 쉼
+        L.scaled(s, 'up', { ok: true }, T0 + 90 * MIN, c, 'user');                                                                         // 14:30 손으로 올려 지금도 사용 중
+        const m = R.marks(s, T0 + 100 * MIN, c), hm = (t) => L.kst(t).hm.slice(6);
+        assert.deepEqual(m.ev.filter((e) => e.k !== 'span').map((e) => `${hm(e.at)} ${e.k}${e.to ? '~' + hm(e.to) : ''} ${e.t}`), [
+            '13:00 alert 경고 — 응답 장애(이때부터 나빠짐)', '13:02 rest~13:41 감시가 쉼 — 그 사이 서버를 확인하지 못함', '13:07 up 전용 CPU 로 올림', '13:40 down 원래 등급으로 되돌림 — 전용 CPU 33분 사용',   // 13:02 뒤로 13:41 까지 확인을 넣지 않았다(쉼으로 기록된다)
+            '13:41 rest~14:20 감시가 쉼 — 그 사이 서버를 확인하지 못함', '14:30 up 전용 CPU 로 올림(손으로) · 지금도 사용 중']);
+        assert.equal(R.marks(s, T0 + 8 * 1440 * MIN, c).ev.length, 0);   // 7일보다 오래된 일은 싣지 않는다
+        // 감시자 목록이 가득 차면(LIST_MAX) 밀려난 것이 있을 수 있다 → from 이 그 목록의 첫 때
+        const f = fresh(); f.boots = Array.from({ length: 60 }, (_, i) => T0 + i * MIN); assert.equal(R.marks(f, T0 + 100 * MIN, cfg()).from, T0);
+        // 사건이 MARKS_MAX 를 넘으면 최근 것만 · from 은 남긴 것 가운데 가장 이른 때
+        const srv = { at: T0, hours: {}, pushes: Array.from({ length: 200 }, (_, i) => ({ at: T0 + i * MIN, title: '알림', count: 1, missed: 0 })) };
+        const big = R.marks(fresh(), T0 + 300 * MIN, cfg(), srv);
+        assert.equal(big.ev.length, R.MARKS_MAX); assert.equal(big.ev[0].at, T0 + 50 * MIN); assert.equal(big.from, T0 + 50 * MIN);
+        assert.equal(R.marks(fresh(), T0, cfg(), { at: T0, hours: {}, pushes: [], pushFrom: T0 - MIN }).from, T0 - MIN);   // 서버 알림 기록이 넘쳐 지운 때도 「그 앞은 모름」
+    });
+
     console.log(`\n${pass} PASS / ${fail} FAIL`);
     process.exit(fail ? 1 : 0);
 })();

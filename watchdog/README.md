@@ -11,7 +11,7 @@
 | 파일 | 하는 일 |
 | --- | --- |
 | `src/logic.mjs` | 판단만 하는 순수 함수(언제 경고·올림·내림, 요금 계산, 기록 문장). 바깥과 통신하지 않는다 |
-| `src/report.mjs` | 쌓인 기록을 사람이 읽는 정리로 바꾸는 순수 함수(하루·한 주·일 정리, 정기 브리핑을 언제 보낼지, 알림 설정 바꾸기). 9시 알림의 「살펴볼 것 N가지」(`lookItems`·`applyLooks`)와 알림 종류 묶음(`KINDS`·`ALWAYS`)도 여기 있다. 경고·전환 판단에는 관여하지 않는다 |
+| `src/report.mjs` | 쌓인 기록을 사람이 읽는 정리로 바꾸는 순수 함수(하루·한 주·일 정리, 정기 브리핑을 언제 보낼지, 알림 설정 바꾸기). 9시 알림의 「살펴볼 것 N가지」(`lookItems`·`applyLooks`)와 알림 종류 묶음(`KINDS`·`ALWAYS`), 홈 그래프 말풍선에 쓰는 「그때 있었던 일」 목록(`marks` — `/api/report` 의 `marks`)도 여기 있다. 경고·전환 판단에는 관여하지 않는다 |
 | `src/traffic.mjs` | 서버가 알려 주는 것(접속 수·요청 수·보낸 알림·관리자 알림을 이쪽으로 넘기다 실패한 것)을 시간대별로 쌓고 문장으로 바꾸는 순수 함수. 10분마다 받아 온다. 경고·전환 판단에는 쓰지 않는다 |
 | `src/probe.mjs` | 서버 응답 시간과 서버가 켜진 시각 재기 + 설정값 읽기 |
 | `src/push.mjs` | 휴대폰에 알림 신호 보내기(웹 푸시) + 우리 앱 서버가 보낸 알림 부탁의 서명 확인 |
@@ -24,16 +24,16 @@
 ## 검사
 
 ```
-node local_server/scripts/test_watchdog_logic.js   # 판단 · 재기 · 알림 서명 · Fly 요청 꼴 · 분석 기록 · 정리 문장 · 정기 브리핑 · 요금 알림 · 감시 쉼 · 올려 둘 시간 · 살펴볼 것
+node local_server/scripts/test_watchdog_logic.js   # 판단 · 재기 · 알림 서명 · Fly 요청 꼴 · 분석 기록 · 정리 문장 · 정기 브리핑 · 요금 알림 · 감시 쉼 · 올려 둘 시간 · 살펴볼 것 · 그래프 말풍선 사건 목록
 node local_server/scripts/test_watchdog_core.js    # 몸통(비밀번호 · 경고에서 복귀까지 · 대기 중 끼어드는 일 · 브리핑 설정 · 일 정리 알림 · 상태 크기 · 목록에만 · 시험 알림 · 올려 둘 시간 · 버전)
 node local_server/scripts/test_watchdog_push.js    # 서버의 관리자 알림을 넘겨받기(서버의 진짜 서명 ↔ 감시자의 진짜 확인 · 실패 중·대기 중 끼어드는 일 · 알림 줄)
-node local_server/scripts/test_watchdog_home_ui.js # 홈 맨 위 카드를 실제 화면(Chromium)으로 — 상태마다 보이는 것 · 새 값을 못 받으면 움직임이 멈추는지(약 30초 걸린다)
+node local_server/scripts/test_watchdog_home_ui.js # 홈 맨 위 카드를 실제 화면(Chromium)으로 — 상태마다 보이는 것 · 새 값을 못 받으면 움직임이 멈추는지 · 그래프 기간 · 그래프 말풍선과 경계 표시(약 1분 걸린다)
 node local_server/scripts/test_watchdog_manage_ui.js # 관리 탭 · 앱 안에 띄운 관리자 센터 · 홈 「처리할 것」 줄 · 아래 탭 점과 숫자(Chromium) — 0 과 모름 · 뒤로 한 번에 틀만 닫힘 · 알림으로 들어옴 · sw.js 가 누른 알림을 어디로 여나
 ```
 
 다섯 다 `scripts/refactor/verify_all.sh` 의 `SUITES` 에 등록돼 있다. 가짜 저장소·가짜 통신·가짜 시계로 돌므로
 **실제 Cloudflare·Fly·휴대폰 알림은 검사하지 않는다** — 그것은 올린 뒤 화면의 [Fly 연결 시험]·[알림 켜기]로 확인한다.
-화면(`public/index.html`)은 홈 맨 위 카드(`test_watchdog_home_ui`)와 관리 탭 · 앱 안 틀 · 아래 탭 표시(`test_watchdog_manage_ui`)만 검사한다 — 다른 탭을 고친 뒤에는 실제 브라우저로 띄워 본다(2026-12-15 다섯 탭을 만들 때 그렇게 확인했다. `DESIGN.md` 「1단계에서 확인한 것과 못 한 것」).
+화면(`public/index.html`)은 홈 맨 위 카드와 그 그래프·말풍선(`test_watchdog_home_ui`)과 관리 탭 · 앱 안 틀 · 아래 탭 표시(`test_watchdog_manage_ui`)만 검사한다 — 다른 탭을 고친 뒤에는 실제 브라우저로 띄워 본다(2026-12-15 다섯 탭을 만들 때 그렇게 확인했다. `DESIGN.md` 「1단계에서 확인한 것과 못 한 것」).
 
 ## 올리기
 

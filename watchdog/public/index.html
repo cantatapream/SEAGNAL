@@ -100,6 +100,13 @@
   #n-span { margin:10px 0 0; } #n-span button { min-height:36px; font-size:13px; padding:0 13px; }
   #n-line.zoom { touch-action:pan-y; }
   #n-note { font-size:12px; margin-top:6px; } #n-note button { min-height:32px; font-size:12px; padding:0 12px; margin-left:8px; border-radius:999px; background:var(--card); border:1px solid var(--line); color:var(--text); flex:0 0 auto; }
+  /* 홈 그래프의 말풍선과 작은 표시(그래프 말풍선 — 그때 있었던 일). 말풍선은 누른 점 위에 뜨고, 위에 자리가 없으면 아래에 뜬다 */
+  #n-box { position:relative; } #n-line { cursor:pointer; }
+  .tip { position:absolute; z-index:5; width:min(290px, 100%); background:#0f1c27; border:1px solid #3a5670; border-radius:10px; padding:8px 30px 8px 10px; font-size:13px; line-height:1.45; box-shadow:0 6px 18px rgba(0,0,0,.45); }
+  .tip b { display:block; font-size:14px; } .tip .s { color:var(--sub); font-size:12px; } .tip ul { margin:6px 0 0; padding:0; list-style:none; } .tip li { padding:2px 0; } .tip li .t { color:var(--sub); font-variant-numeric:tabular-nums; margin-right:6px; }
+  .tip .ld { margin:6px 0 0; padding-top:6px; border-top:1px solid var(--line); color:var(--sub); font-size:12px; }
+  .tip button { position:absolute; top:2px; right:2px; flex:none; width:32px; min-height:32px; padding:0; background:none; color:var(--sub); font-size:18px; }
+  #n-keys { font-size:12px; margin-top:4px; } #n-keys i { font-style:normal; margin:0 2px 0 8px; } #n-keys i:first-child { margin-left:0; }
   .legend { font-size:12px; color:var(--sub); margin-top:8px; } .legend i { display:inline-block; width:10px; height:10px; border-radius:2px; margin:0 4px 0 10px; vertical-align:-1px; } .legend i:first-child { margin-left:0; }
   .seg, .chips { display:flex; gap:6px; margin-bottom:12px; overflow-x:auto; }
   .seg button, .chips button { flex:1 0 auto; min-height:44px; font-size:14px; background:var(--card); border:1px solid var(--line); color:var(--sub); }
@@ -210,9 +217,11 @@
         <p class="now"><b id="n-num">-</b><span class="sub" id="n-label">불러오는 중…</span></p>
         <!-- 그래프 기간 — 열 때는 늘 60분(기억하지 않는다). 60분·6시간·24시간 = 1분 값, 7일 = 한 시간에 한 점 (그리기 = drawLine) -->
         <div class="chips" id="n-span" role="group" aria-label="그래프 기간"><button data-v="0" aria-pressed="true">60분</button><button data-v="1" aria-pressed="false">6시간</button><button data-v="2" aria-pressed="false">24시간</button><button data-v="3" aria-pressed="false">7일</button></div>
-        <div id="n-line"></div>
+        <!-- 그래프와 말풍선 — 점(7일은 한 시간)을 누르면 그때의 값과 그 근처에 있었던 일(다시 시작 · 경고 · 등급 변경 · 감시 쉼 · 서버가 알려 준 접속·요청·보낸 알림)이 뜬다 (그리기 = tapAt · renderTip) -->
+        <div id="n-box"><div id="n-line"></div><div class="tip" id="n-tip" role="status" hidden></div></div>
         <div class="axis" id="n-axis" style="padding-right:15%"><span>60분 전</span><span>30분 전</span><span>지금</span></div><!-- 오른쪽 15% = 선 그림에서 기준선 이름(「장애 8초」)이 차지하는 자리 -->
         <p class="sub" id="n-note" hidden></p>
+        <p class="sub" id="n-keys" hidden></p><!-- 그래프 위 작은 표시의 뜻(그 구간에 있는 것만) -->
         <p class="say" id="n-say" hidden></p>
         <div class="cells" id="n-steps" hidden></div>
         <p class="sub" id="current"></p>
@@ -430,7 +439,8 @@ const SPANS = [{ name: '60분', ms: HOUR, ticks: ['60분 전', '30분 전', '지
     { name: '24시간', ms: 24 * HOUR, min: HOUR / 6, ticks: ['24시간 전', '12시간 전', '지금'] }, { name: '7일', ms: 168 * HOUR, min: 12 * HOUR, hourly: true, ticks: ['7일 전', '3일 반 전', '지금'] }];
 // span = 고른 기간의 순번(화면을 열 때는 늘 0 = 60분) · win = 벌려서 크게 보는 구간 { a, b }(ms, 없으면 null = 전체)
 // fine = 감시자에서 받아 둔 1분 값(6시간·24시간용) { from, to, since, pts: [[잰 때, 응답 ms 또는 -1], …] } · fineErr = 방금 그 값을 받지 못했다
-const chart = { span: 0, win: null, fine: null, fineErr: false, busy: false };
+// tip = 말풍선이 가리키는 점 { at, end?(한 시간 점) } 또는 빈 곳 { gap:[a,b] } · geo = 방금 그린 그림의 점과 빈 곳(누른 자리를 점으로 바꿀 때 — spark 가 남긴다)
+const chart = { span: 0, win: null, fine: null, fineErr: false, busy: false, tip: null, geo: null };
 
 /**
  * 요소 하나를 만든다(글자는 textContent 로만 넣는다 — 감시자가 보낸 문장을 HTML 로 풀지 않는다).
@@ -557,8 +567,9 @@ function lineView(s) {
     if (w && w.a < full.a) w = chart.win = { a: full.a, b: full.a + (w.b - w.a) };   // 시간이 흘러 보던 구간이 기간 밖으로 밀리면 기간의 맨 앞에 붙인다
     const { a, b } = w || full;
     // 한 시간 점은 그 시간의 한가운데에 찍는다(지금 시간은 아직 다 안 찼으니 지금을 넘지 않게). until = 이때까지 끝난 시간만
-    // (1분 값이 시작되는 바로 그 시간도 한 시간 점으로 둔다 — 그 시간의 앞부분이 아무 값 없이 선으로만 이어지지 않게)
-    const hourly = (until) => (s.week || []).map((v, i) => ({ at: Math.min(H0 - (167 - i) * HOUR + HOUR / 2, s.now, until - 1), ms: v, hr: 1, end: H0 - (166 - i) * HOUR })).filter((p) => p.ms != null && p.end > full.a && p.end - HOUR < until);
+    // ★1분 값이 시작되는 바로 그 시간은 한 시간 점으로 두지 않는다(2026-12-16 그래프 말풍선). 그 시간의 「가장 나쁜 값」에는 1분 값이 시작된 뒤의 값도 들어 있어,
+    //   경계 앞에 찍으면 경계 뒤의 봉우리(예: 08:20 배포)가 경계 앞에도 한 번 더 솟고 1분 값으로 뚝 떨어지는 세로줄이 생겼다(사용자가 08:15 세로줄을 물으심). 그 시간의 앞부분은 비워 두고 경계 표시가 까닭을 말한다
+    const hourly = (until) => (s.week || []).map((v, i) => ({ at: Math.min(H0 - (167 - i) * HOUR + HOUR / 2, s.now), ms: v, hr: 1, end: H0 - (166 - i) * HOUR })).filter((p) => p.ms != null && p.end > full.a && (until === Infinity || p.end <= until));
     const f = chart.fine, since = f && f.since ? Math.max(f.since, f.from) : Infinity;   // 이때부터는 1분 값이 있다
     const all = !chart.span ? s.mins.map(([at, ms]) => ({ at, ms })) : sp.hourly ? hourly(Infinity) : [...hourly(since), ...(f ? f.pts.filter((m) => m[0] >= since).map(([at, ms]) => ({ at, ms })) : [])];
     const mixed = chart.span && !sp.hourly && since > full.a + 90000 ? Math.min(since, s.now) : 0;
@@ -571,6 +582,8 @@ function lineView(s) {
  *  · 선의 색은 그 구간의 값이다(초록 정상 · 주황 느림 · 빨강 장애) — 내내 답이 없었는데 초록 그림이 되지 않게.
  *  · 확인이 2분 30초 넘게 비면 선을 잇지 않는다(이으면 감시자가 쉰 시간이 「정상이 이어진 것」처럼 보인다). 5분 넘게 빈 곳은 어디든(앞 · 가운데 · 뒤) 회색 띠로 칠하고, 넓으면 「확인 못 함」이라고 적는다.
  *    한 시간 점끼리는 90분이 그 기준이다(잰 적이 없는 시간이 한 칸이라도 있으면 끊고 띠를 칠한다).
+ *  · 한 시간 점과 1분 값은 잇지 않고, 둘이 섞이면 한 시간 쪽을 흐린 점선으로 긋고 그 경계에 흐린 세로 점선과 「1시간 단위 | 1분 단위」를 적는다(장애처럼 보이는 세로줄이 생기지 않게).
+ *  · 맨 위 띠에 그때 있었던 일의 작은 표시(marksOn)를, 말풍선이 열려 있으면 그 자리에 세로줄과 고리를 그린다. 그린 점과 빈 곳은 chart.geo 에 남긴다(누른 자리 찾기 — pickAt).
  * 예: spark({ mins: [[1797340000000, 40], [1797340060000, -1]], now: 1797340070000, limits: { slow: 3000, down: 8000 } })
  * @param {object} s /api/state 의 답(mins · week · now · limits) @returns {SVGElement}
  * [연계] ← drawLine / 자료 → lineView
@@ -582,6 +595,8 @@ function spark(s) {
     const x = (at) => 4 + Math.min(1, Math.max(0, (at - v.a) / (v.b - v.a))) * (R - 8), y = (val) => H - 6 - Math.log10(1 + val / 100) / Math.log10(101) * (H - 22);
     // 확인이 빈 곳 — 구간의 처음 ~ 첫 값 · 값과 값 사이 · 마지막 값 ~ 구간의 끝. 기준은 그 틈에 닿은 값의 것(1분 값 5분 · 한 시간 점 90분) 가운데 긴 쪽
     const edge = [{ at: v.a, hole: 0 }, ...pts, { at: v.b, hole: 0 }], gaps = edge.map((p, i) => i && [edge[i - 1].at, p.at, Math.max(edge[i - 1].hole, p.hole) || (pts.length ? 0 : 300000)]).filter((g) => g && g[1] - g[0] > g[2]);
+    // 감시자가 기록한 「감시가 쉰 때」(분석 자료의 marks — 지난 24시간 것만 남는다)도 같은 회색 띠로 — 한 시간 점으로 그린 구간에서는 30분 쉰 것이 점 사이에 묻히므로. 이미 띠가 있는 곳과 겹치면 더하지 않는다
+    for (const e of (rep && rep.marks && rep.marks.ev) || []) if (e.k === 'rest' && e.to > v.a && e.at < v.b && !gaps.some((g) => g[0] < e.to && g[1] > e.at)) gaps.push([Math.max(e.at, v.a), Math.min(e.to, v.b), 0]);
     const worst = pts.reduce((m, p) => Math.max(m, p.ms), -1), count = (f) => pts.filter(f).length, lost = Math.round(gaps.reduce((m, g) => m + g[1] - g[0], 0) / 60000);   // worst = 답이 온 것 가운데 가장 느린 값(답이 하나도 없었으면 -1)
     const tail = (worst >= 0 ? ` · 가장 느린 값 ${sec(worst)}` : '') + (lost ? ` · 확인하지 못한 시간 약 ${lost < 100 ? lost + '분' : ago(lost)}` : '') + (v.mixed ? ` · ${clock(v.mixed, s.now)} 이전은 한 시간에 한 점` : '');
     const label = !pts.length ? name + '에 확인한 값이 없습니다'
@@ -596,18 +611,145 @@ function spark(s) {
     for (const [val, c, nm] of [[s.limits.down, '#ff8585', '장애'], [s.limits.slow, '#f2b84b', '느림']]) {
         g.append(svg('line', { x1: 0, x2: R, y1: y(val), y2: y(val), stroke: c, 'stroke-width': 1, 'stroke-dasharray': '3 4', opacity: .7 }), svg('text', { x: R + 5, y: y(val) + 4, fill: c, 'font-size': 11 }, `${nm} ${val / 1000}초`));
     }
+    // 1분 값이 시작되는 경계 — 흐린 점선 한 줄과 양쪽의 작은 글. 「확인 못 함」(회색 띠)과 다르게 그린다: 경계는 값이 없는 곳이 아니라 그리는 단위가 바뀌는 곳이다
+    if (v.mixed && pts.some((p) => !p.hr && p.at >= v.mixed) && pts.some((p) => p.hr)) {
+        const bx = x(v.mixed);
+        g.append(svg('line', { class: 'edge', x1: bx, x2: bx, y1: 12, y2: H, stroke: '#9fb2c1', 'stroke-width': 1, 'stroke-dasharray': '1 3', opacity: .55 }));
+        if (bx > 64) g.append(svg('text', { x: bx - 4, y: 26, fill: '#9fb2c1', 'font-size': 10, 'text-anchor': 'end', opacity: .8 }, '1시간 단위'));
+        if (R - bx > 50) g.append(svg('text', { x: bx + 4, y: 26, fill: '#9fb2c1', 'font-size': 10, opacity: .8 }, '1분 단위'));
+    }
+    marksOn(g, v, x, H);
+    chart.geo = { a: v.a, b: v.b, R, pts, gaps, H, y };   // 누른 자리를 점으로 바꿀 때 쓴다(pickAt)
+    const tp = tipPoint();
+    if (tp) g.append(svg('line', { class: 'cur', x1: x(tp.at), x2: x(tp.at), y1: 10, y2: H, stroke: '#e8eef3', 'stroke-width': 1, opacity: .45 }), ...(tp.p ? [svg('circle', { class: 'cur', cx: x(tp.p.at), cy: y(Math.min(tp.p.ms < 0 ? top : tp.p.ms, top)), r: 5, fill: 'none', stroke: '#e8eef3', 'stroke-width': 1.5 })] : []));
     if (!pts.length) return g;
     // 이어진 확인끼리 한 줄로(기준보다 넓게 비면 끊는다). 구간마다 두 끝 가운데 나쁜 쪽의 색으로 긋고, 그 아래를 옅게 칠한다
-    const runs = []; pts.forEach((p, i) => { if (i && p.at - pts[i - 1].at <= Math.max(p.join, pts[i - 1].join)) runs[runs.length - 1].push(p); else runs.push([p]); });
+    // 한 시간 점과 1분 값은 잇지 않는다 — 이으면 「그 시간의 가장 나쁜 값」에서 1분 값으로 뚝 떨어지는 세로줄이 생겨 장애처럼 보인다(2026-12-16 사용자가 08:15 세로줄을 물으심).
+    // 둘이 한 그림에 섞이면 한 시간 점 쪽은 흐린 점선으로 긋는다(7일처럼 모두 한 시간 점이면 보통 선)
+    const runs = []; pts.forEach((p, i) => { const q = pts[i - 1]; if (i && p.at - q.at <= Math.max(p.join, q.join) && !p.hr === !q.hr) runs[runs.length - 1].push(p); else runs.push([p]); });
+    const dim = pts.some((p) => p.hr) && pts.some((p) => !p.hr);
     for (const r of runs) for (let i = 1; i < r.length; i++) {
-        const a = r[i - 1], b = r[i], c = COLOR[Math.max(a.lv, b.lv)], ax = x(a.at).toFixed(1), bx = x(b.at).toFixed(1), ay = y(a.v).toFixed(1), by = y(b.v).toFixed(1);
-        g.append(svg('path', { d: `M${ax} ${ay} L${bx} ${by} L${bx} ${H} L${ax} ${H} Z`, fill: c, opacity: .12 }), svg('line', { class: 'seg', x1: ax, y1: ay, x2: bx, y2: by, stroke: c, 'stroke-width': 2, 'stroke-linecap': 'round' }));
+        const a = r[i - 1], b = r[i], c = COLOR[Math.max(a.lv, b.lv)], ax = x(a.at).toFixed(1), bx = x(b.at).toFixed(1), ay = y(a.v).toFixed(1), by = y(b.v).toFixed(1), soft = dim && a.hr;
+        g.append(svg('path', { d: `M${ax} ${ay} L${bx} ${by} L${bx} ${H} L${ax} ${H} Z`, fill: c, opacity: soft ? .06 : .12 }), svg('line', { class: 'seg' + (soft ? ' hr' : ''), x1: ax, y1: ay, x2: bx, y2: by, stroke: c, 'stroke-width': soft ? 1.5 : 2, 'stroke-linecap': 'round', ...(soft ? { 'stroke-dasharray': '4 3', opacity: .6 } : {}) }));
     }
     // 느림·장애·답 없음과 혼자 떨어진 확인은 점으로 찍는다(색만으로 가르지 않게 aria-label 에 횟수를 적었다). 숨 쉬는 끝점은 「지금」까지 보고 있을 때만 — 지난 구간을 크게 볼 때는 보통 점이다
     const last = v.live ? pts[pts.length - 1] : null, alone = new Set(runs.filter((r) => r.length < 2).map((r) => r[0]));
     for (const p of pts) if (p !== last && (alone.has(p) || p.lv)) g.append(svg('circle', { cx: x(p.at), cy: y(p.v), r: 2.5, fill: COLOR[p.lv] }));
     if (last) g.append(svg('circle', { class: 'pulse', cx: x(last.at), cy: y(last.v), r: 3, fill: 'none', stroke: COLOR[last.lv], 'stroke-width': 2 }), svg('circle', { cx: x(last.at), cy: y(last.v), r: 3.5, fill: COLOR[last.lv] }));
     return g;
+}
+
+// 그래프 위 작은 표시 — 종류마다 [색, 모양, 이름]. 모양: sq 네모 · ci 빈 동그라미 · di 마름모 · tu 위 세모 · td 아래 세모 · dot 점. line = 세로 점선도 긋는다(24시간 이하로 볼 때만 — 7일에는 너무 많다)
+// calm(정상으로 돌아옴) · span(나쁜 구간) · rest(감시 쉼)는 표시를 따로 두지 않는다 — 선의 색과 회색 띠가 이미 보여 준다. 말풍선에는 나온다
+const MARK = { deploy: ['#7db4ff', 'sq', '새 버전 배포', 1], boot: ['#9fb2c1', 'ci', '다시 시작', 1], alert: ['#ff6b6b', 'di', '경고'], up: ['#7db4ff', 'tu', '전용 CPU 올림'], down: ['#9fb2c1', 'td', '원래 등급으로'], push: ['#c39bff', 'dot', '서버가 보낸 알림'] };
+const GLYPH = { sq: '■', ci: '○', di: '◆', tu: '▲', td: '▼', dot: '●' };
+
+/**
+ * 그래프 맨 위 띠(값이 그려지지 않는 자리)에 그때 있었던 일을 작은 표시로 찍는다. 자료는 분석 자료(/api/report)의 marks — 아직 못 받았으면 아무것도 찍지 않는다(말풍선이 「받지 못함」이라고 적는다).
+ * 같은 종류가 3칸 안에 겹치면 하나만 찍는다(말풍선에는 다 나온다).
+ * 예: marksOn(g, lineView(state), x, 96) — 08:20 배포 → 08:20 자리에 파란 네모와 세로 점선
+ * @param {SVGElement} g 그림 @param {object} v lineView 의 결과 @param {Function} x 때 → 가로 자리 @param {number} H 그림 높이
+ * [연계] ← spark / 자료 → report.mjs marks(core.mjs /api/report)
+ */
+function marksOn(g, v, x, H) {
+    const ev = (rep && rep.marks && rep.marks.ev) || [], last = {}, used = [], lines = v.b - v.a <= 24 * HOUR + 60000;
+    for (const e of ev) {
+        const m = MARK[e.k]; if (!m || e.at <= v.a || e.at > v.b) continue;
+        const lx = x(e.at); if (last[e.k] != null && Math.abs(lx - last[e.k]) < 3) continue; last[e.k] = lx;
+        if (m[3] && lines) g.append(svg('line', { class: 'mk-line', x1: lx, x2: lx, y1: 9, y2: H, stroke: m[0], 'stroke-width': 1, 'stroke-dasharray': '2 3', opacity: e.k === 'deploy' ? .55 : .35 }));
+        let cx = lx; while (used.some((u) => Math.abs(u - cx) < 6.5)) cx += 7;   // 다른 종류의 표시와 겹치면 오른쪽으로 비켜 찍는다(올림 직후의 다시 시작처럼 같은 분에 몰리는 일이 흔하다)
+        used.push(cx);
+        const shape = { sq: ['rect', { x: cx - 3, y: 1.5, width: 6, height: 6, rx: 1, fill: m[0] }], ci: ['circle', { cx, cy: 4.5, r: 2.6, fill: '#14232f', stroke: m[0], 'stroke-width': 1.3 }], di: ['path', { d: `M${cx} 1 L${cx + 3.5} 4.5 L${cx} 8 L${cx - 3.5} 4.5 Z`, fill: m[0] }],
+            tu: ['path', { d: `M${cx - 3.5} 7.5 L${cx + 3.5} 7.5 L${cx} 1.5 Z`, fill: m[0] }], td: ['path', { d: `M${cx - 3.5} 1.5 L${cx + 3.5} 1.5 L${cx} 7.5 Z`, fill: m[0] }], dot: ['circle', { cx, cy: 4.5, r: 2.2, fill: m[0] }] }[m[1]];
+        g.append(svg(shape[0], { class: 'mk mk-' + e.k, ...shape[1] }));
+    }
+}
+
+/** 말풍선이 가리키는 점(그림이 다시 그려져도 같은 점을 찾는다 — 1분 값은 잰 때, 한 시간 점은 그 시간의 끝으로). 없으면 null. 예: tipPoint() → { at, p } · 빈 곳이면 { at, gap:[a,b] } [연계] ← spark(누른 자리 표시) · renderTip */
+function tipPoint() {
+    const t = chart.tip, g = chart.geo; if (!t || !g) return null;
+    if (t.gap) return t.gap[1] > g.a && t.gap[0] < g.b ? { at: (Math.max(t.gap[0], g.a) + Math.min(t.gap[1], g.b)) / 2, gap: t.gap } : null;
+    const p = g.pts.find((q) => (t.end ? q.hr && q.end === t.end : !q.hr && q.at === t.at));
+    return p ? { at: p.at, p } : null;
+}
+
+/**
+ * 그림에서 누른 가로 자리를 점 하나(또는 확인 못 한 빈 곳)로 바꾼다. 가장 가까운 점이 14칸(그림 320칸 기준, 360 폭 휴대폰에서 약 15px) 안에 있으면 그 점, 아니면 누른 자리가 회색 띠 안이면 그 띠.
+ * 예: pickAt(e.clientX) → { at, end? } · { gap:[a,b] } · 아무것도 없으면 null
+ * @param {number} clientX 화면 가로 자리(px) @returns {object|null} [연계] ← tapAt / 값 → chart.geo(spark 가 남긴 그림의 점과 빈 곳)
+ */
+function pickAt(clientX) {
+    const g = chart.geo, box = $('n-line').querySelector('svg'); if (!g || !box) return null;
+    const r = box.getBoundingClientRect(), sx = (clientX - r.left) * 320 / r.width, x = (at) => 4 + Math.min(1, Math.max(0, (at - g.a) / (g.b - g.a))) * (g.R - 8);
+    let best = null; for (const p of g.pts) { const d = Math.abs(x(p.at) - sx); if (!best || d < best.d) best = { d, p }; }
+    if (best && best.d <= 14) return best.p.hr ? { at: best.p.at, end: best.p.end } : { at: best.p.at };
+    const gap = g.gaps.find(([a, b]) => sx >= x(a) - 2 && sx <= x(b) + 2);
+    return gap ? { gap: [gap[0], gap[1]] } : null;
+}
+/** 그림을 눌렀다 — 그 자리의 말풍선을 띄운다. 같은 점을 다시 누르거나 빈 자리를 누르면 닫는다. 예: tapAt(150) [연계] ← #n-line click / → pickAt · drawLine(다시 그리며 말풍선을 붙인다) */
+function tapAt(clientX) {
+    const t = pickAt(clientX), same = t && chart.tip && (t.gap ? chart.tip.gap && chart.tip.gap[0] === t.gap[0] : t.at === chart.tip.at && !chart.tip.gap);
+    chart.tip = t && !same ? t : null;
+    if (state) drawLine();
+}
+
+// 서버가 알려 준 시간별 값을 말풍선 한 줄로 — 칸마다 한 구절. 서버 쪽 값이 늘면(예: 무거웠던 기능) 여기에 한 줄을 더한다(자료는 report.mjs marks 의 load)
+const LOAD_SAY = [
+    (x) => (x.v == null ? '접속 모름' : `접속 ${num(x.v)}번`),
+    (x) => (x.r == null ? '요청 수 모름' : `요청 ${num(x.r)}건` + (x.q ? ` · 3초 넘게 걸린 요청 ${num(x.q)}건` : '') + (x.m < 55 ? `(요청은 받아 온 ${x.m}분치)` : '')),
+];
+/**
+ * 말풍선에 넣을 글을 만든다 — 맨 윗줄(그때의 값) · 그 근처에 있었던 일 · 그 시간 전체의 접속·요청·보낸 알림(서버가 알려 준 값).
+ * 「근처」 = 1분 값이면 누른 점 앞뒤 약 10칸(그림에서 손가락 하나 폭) · 한 시간 점이면 그 한 시간 · 빈 곳이면 그 빈 구간.
+ * ★0 과 모름을 섞지 않는다: 분석 자료를 아직 못 받았으면 「받지 못했습니다」, 목록이 넘쳐 빠진 때면 「남아 있지 않습니다(모름)」, 찾아봤는데 없으면 무엇을 찾아봤는지와 함께 「없습니다」.
+ * 예: tipText({ at, p:{ at, ms: 2400 } }) → { head: '08:20 · 응답 2.40초 · 정상', sub: '', lines: [['08:20', '서버 다시 시작 — 새 버전 배포']], load: '08시대 전체(서버가 알려 준 값) — 접속 420번 · 요청 12,400건' }
+ * @param {object} tp tipPoint 의 결과 @returns {{head:string, sub:string, lines:Array<[string,string]>, empty:string, load:string}}
+ * [연계] ← renderTip / 자료 → state(limits · now) · rep.marks(report.mjs marks)
+ */
+function tipText(tp) {
+    const s = state, now = s.now, mk = rep && rep.marks, g = chart.geo, p = tp.p, ck = (t) => clock(t, now);
+    let head, sub = '', w0, w1, hour = null;
+    if (tp.gap) { [w0, w1] = tp.gap; head = `${ck(w0)}~${ck(w1)} · 확인 못 함`; sub = '이 사이에는 잰 값이 없습니다(감시가 쉬었거나 감시를 시작하기 전). 0 이 아닙니다.'; }
+    else if (p.hr) {
+        w0 = p.end - HOUR; w1 = p.end; hour = w0;
+        head = `${ck(w0).replace(/:00$/, '시대')} · ${p.ms < 0 ? '답이 없던 확인이 있음' : '가장 나쁜 값 ' + sec(p.ms)}`;
+        sub = '1시간 단위 — 이 시간 전체에서 가장 나빴던 확인입니다' + (chart.span !== 3 && p.end > (chart.fine && chart.fine.since || Infinity) ? '(1분 값이 시작된 뒤의 값도 들어 있습니다)' : '');
+    } else {
+        const lv = p.ms < 0 || p.ms > s.limits.down ? '장애' : p.ms > s.limits.slow ? '느림' : '정상', near = Math.max(90000, (g.b - g.a) * 10 / (g.R - 8));
+        head = `${ck(p.at)} · ${p.ms < 0 ? '응답 없음' : '응답 ' + sec(p.ms)} · ${lv}`; w0 = p.at - near; w1 = p.at + near; hour = Math.floor(p.at / HOUR) * HOUR;
+    }
+    const lines = !mk ? [] : mk.ev.filter((e) => e.k !== 'push' && (e.to || e.at) >= w0 && e.at <= w1).map((e) => [e.to ? `${ck(e.at)}~${ck(e.to)}` : ck(e.at), e.t]);
+    const empty = lines.length ? '' : !mk ? '그때 있었던 일은 아직 받지 못했습니다(분석 자료를 받는 중이거나 받지 못함).'
+        : w1 < mk.from ? '이때의 일은 기록이 넘쳐 남아 있지 않습니다(모름).'
+        : '이 근처에 감시자가 기록한 일(다시 시작 · 경고 · 등급 변경 · 감시 쉼 · 나쁜 구간)은 없습니다.';
+    let load = '';
+    if (mk && hour != null) {
+        const row = mk.load.find((x) => x.h * HOUR === hour), pushes = mk.ev.filter((e) => e.k === 'push' && e.at >= hour && e.at < hour + HOUR);
+        const name = `${ck(hour).replace(/:00$/, '시대')} 전체(서버가 알려 준 값${mk.loadAt && mk.loadAt < hour + HOUR ? ` · ${ck(mk.loadAt)}까지 받은 것` : ''})`;
+        const parts = row ? LOAD_SAY.map((f) => f(row)) : [mk.loadAt ? '접속·요청은 서버에서 받은 값이 없습니다(모름)' : '접속·요청은 서버에서 아직 받은 적이 없습니다'];
+        if (pushes.length) parts.push(`보낸 알림 ${pushes.length}번 — ` + pushes.slice(0, 2).map((e) => `${ck(e.at)} ${e.t.replace(/^서버가 알림 /, '')}`).join(' · ') + (pushes.length > 2 ? ` 외 ${pushes.length - 2}번` : ''));
+        load = `${name} — ${parts.join(' · ')}`;
+    }
+    return { head, sub, lines: lines.slice(0, 6).concat(lines.length > 6 ? [['', `외 ${lines.length - 6}건`]] : []), empty, load };
+}
+/**
+ * 말풍선을 그린다(또는 닫는다). 누른 점 바로 위에 띄우고, 화면 위로 넘치면 점 아래로 내린다. 가로는 그림 칸 안에 머문다.
+ * 예: renderTip() — drawLine 이 그릴 때마다 부른다(15초마다 새 값을 받아도 같은 점의 말풍선이 그대로 남는다. 그 점이 그림 밖으로 밀려나면 닫는다)
+ * [연계] ← drawLine / → tipPoint · tipText
+ */
+function renderTip() {
+    const box = $('n-tip'), tp = tipPoint();
+    if (!tp) { chart.tip = null; box.hidden = true; box.replaceChildren(); return; }
+    const t = tipText(tp), close = el('button', '', '×'); close.setAttribute('aria-label', '말풍선 닫기'); close.onclick = (e) => { e.stopPropagation(); chart.tip = null; drawLine(); };
+    box.replaceChildren(close, el('b', '', t.head), ...(t.sub ? [el('div', 's', t.sub)] : []),
+        el('ul', '', null, [...t.lines.map(([a, b]) => el('li', '', null, [el('span', 't', a), b])), ...(t.empty ? [el('li', 's', t.empty)] : [])]), ...(t.load ? [el('p', 'ld', t.load)] : []));
+    box.onclick = () => { chart.tip = null; drawLine(); };   // 말풍선 아무 데나 눌러도 닫힌다 — 말풍선이 위의 기간 단추를 덮고 있을 때 한 번에 걷어 낸다
+    box.hidden = false;
+    const g = chart.geo, svgBox = $('n-line').querySelector('svg').getBoundingClientRect(), wrap = $('n-box').getBoundingClientRect(), k = svgBox.width / 320;
+    const px = (4 + Math.min(1, Math.max(0, (tp.at - g.a) / (g.b - g.a))) * (g.R - 8)) * k, py = (tp.p ? g.y(Math.min(tp.p.ms < 0 ? 10000 : tp.p.ms, 10000)) : 12) * k + (svgBox.top - wrap.top);
+    box.style.left = Math.max(0, Math.min(wrap.width - box.offsetWidth, px - box.offsetWidth / 2)) + 'px';
+    box.style.top = ''; box.style.bottom = (wrap.height - py + 10) + 'px';
+    if (box.getBoundingClientRect().top < 0) { box.style.bottom = ''; box.style.top = (py + 12) + 'px'; }
 }
 
 /**
@@ -623,6 +765,10 @@ function drawLine() {
     const say = v.live ? [v.sp.hourly ? '한 시간에 한 점 · 그 시간의 가장 나쁜 값' : chart.fineErr ? '1분 값을 받지 못해 한 시간에 한 점으로 그렸습니다' : chart.span && !chart.fine ? '1분 값을 받는 중…' : v.mixed ? `${clock(v.mixed, s.now)} 이전은 1분 값이 아직 없어 한 시간에 한 점입니다` : '', chart.span ? '두 손가락으로 벌리면 크게 봅니다' : ''].filter(Boolean).join(' · ')
         : '크게 보는 중' + (v.sp.hourly ? ' · 한 시간에 한 점' : v.mixed ? ` · ${clock(v.mixed, s.now)} 이전은 한 시간에 한 점` : '');
     const note = $('n-note'); note.hidden = !say; note.replaceChildren(say, ...(v.live ? [] : [el('button', '', '전체 보기')]));
+    // 그림 위 작은 표시의 뜻 — 지금 보이는 구간에 있는 종류만. 하나도 없으면 줄을 숨긴다
+    const ks = Object.keys(MARK).filter((k) => ((rep && rep.marks && rep.marks.ev) || []).some((e) => e.k === k && e.at > v.a && e.at <= v.b)), keys = $('n-keys');
+    keys.hidden = !ks.length; keys.replaceChildren(...ks.flatMap((k) => { const i = el('i', '', GLYPH[MARK[k][1]]); i.style.color = MARK[k][0]; return [i, MARK[k][2]]; }), ...(ks.length ? [' · 누르면 그때 있었던 일'] : []));
+    renderTip();
 }
 
 /**
@@ -647,7 +793,7 @@ async function loadFine() {
 
 /** 그래프 기간을 고른다(단추 넷). 크게 보던 구간은 푼다. 예: pickSpan(2) → 24시간 @param {number} i SPANS 의 순번 [연계] ← #n-span 단추 / → drawLine · loadFine */
 function pickSpan(i) {
-    chart.span = i; chart.win = null; chart.fineErr = false;
+    chart.span = i; chart.win = null; chart.fineErr = false; chart.tip = null;
     if (state && chart.fine && chart.fine.from > state.now - SPANS[i].ms + 90000) chart.fine = null;   // 받아 둔 것이 새 기간보다 짧으면 버리고 통째로 다시 받는다(그동안은 한 시간 점)
     for (const b of $('n-span').children) b.setAttribute('aria-pressed', String(Number(b.dataset.v) === i));
     if (state) { drawLine(); loadFine(); }
@@ -1241,7 +1387,7 @@ async function refresh(withReport) {
         return false;
     }
     // 분석 자료는 따로 받는다 — 이것만 실패했을 때 방금 받은 홈의 상태까지 「연결 안 됨」으로 만들지 않는다
-    if (withReport || !rep) try { rep = await api('/api/report'); renderReport(); } catch (e) {
+    if (withReport || !rep) try { rep = await api('/api/report'); renderReport(); try { drawLine(); } catch (x) { /* 그래프 위 표시만 못 그린 것 — 그래프 자체는 renderState 가 그렸다 */ } } catch (e) {
         $('net').textContent = `⚠분석 · 브리핑 · 기록 자료를 새로 받지 못했습니다(${why(e)}). 홈의 상태는 ${gotAt} 에 받은 것입니다.`;
         $('net').hidden = false;
     }
@@ -1365,6 +1511,14 @@ document.querySelectorAll('#r-seg button').forEach((b) => { b.onclick = () => { 
 document.querySelectorAll('#l-chips button').forEach((b) => { b.onclick = () => { ui.log = b.dataset.v; renderLog(); }; });
 document.querySelectorAll('#n-span button').forEach((b) => { b.onclick = () => pickSpan(Number(b.dataset.v)); });
 $('n-note').onclick = (e) => { if (e.target.tagName === 'BUTTON') { chart.win = null; drawLine(); } };   // [전체 보기]
+// 그래프를 누르면 말풍선(tapAt). 손가락을 끌었거나(옮기기) 두 손가락이었으면(벌리기) 누른 것으로 치지 않는다. 그래프 밖을 누르면 닫는다
+(() => {
+    const box = $('n-line'); let at = null, many = false;
+    box.addEventListener('pointerdown', (e) => { if (e.isPrimary) { at = [e.clientX, e.clientY]; many = false; } else many = true; });
+    box.addEventListener('click', (e) => { if (!many && at && Math.hypot(e.clientX - at[0], e.clientY - at[1]) <= 10) tapAt(e.clientX); });
+    // 누른 요소는 그 사이 다시 그려져 문서에서 떨어져 있을 수 있다 — 그래서 눌린 때의 길(composedPath)로 본다
+    document.addEventListener('click', (e) => { const path = e.composedPath(); if (chart.tip && !path.includes($('n-box')) && !path.includes($('n-span'))) { chart.tip = null; if (state) drawLine(); } });
+})();
 /**
  * 홈 그래프를 손가락으로 벌려 크게 본다(60분이 아닐 때만). 두 손가락 = 벌리면 좁은 구간을 크게 · 오므리면 다시 넓게, 크게 보는 중의 한 손가락 = 좌우로 옮기기.
  * 받아 둔 값을 다시 그리기만 한다(감시자에 새로 묻지 않는다). 가로 거리만 본다 — 그림이 가로로만 늘어나므로. 전체 길이까지 오므리면 「전체 보기」로 돌아간다.
