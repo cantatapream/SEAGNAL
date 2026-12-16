@@ -32,7 +32,7 @@ node local_server/scripts/test_watchdog_hand_ui.js # 고른 기능 2단계 화�
 node local_server/scripts/test_watchdog_manage_ui.js # 관리 탭 · 앱 안에 띄운 관리자 센터 · 홈 「처리할 것」 줄 · 아래 탭 점과 숫자(Chromium) — 0 과 모름 · 뒤로 한 번에 틀만 닫힘 · 알림으로 들어옴 · sw.js 가 누른 알림을 어디로 여나
 ```
 
-여섯 다 `scripts/refactor/verify_all.sh` 의 `SUITES` 에 등록돼 있다(그 밖에 `test_watchdog_link`·`test_watchdog_twa` 도). 가짜 저장소·가짜 통신·가짜 시계로 돌므로
+일곱 다 `scripts/refactor/verify_all.sh` 의 `SUITES` 에 등록돼 있다(그 밖에 `test_watchdog_link`·`test_watchdog_twa` 도). 가짜 저장소·가짜 통신·가짜 시계로 돌므로
 **실제 Cloudflare·Fly·휴대폰 알림은 검사하지 않는다** — 그것은 올린 뒤 화면의 [Fly 연결 시험]·[알림 켜기]로 확인한다.
 화면(`public/index.html`)은 홈 맨 위 카드와 그 그래프·말풍선(`test_watchdog_home_ui`)과 관리 탭 · 앱 안 틀 · 아래 탭 표시(`test_watchdog_manage_ui`), 다시 시작·내리기 창과 카드(`test_watchdog_hand_ui`)만 검사한다 — 다른 탭을 고친 뒤에는 실제 브라우저로 띄워 본다(2026-12-15 다섯 탭을 만들 때 그렇게 확인했다. `DESIGN.md` 「1단계에서 확인한 것과 못 한 것」).
 

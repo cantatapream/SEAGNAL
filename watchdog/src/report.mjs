@@ -28,17 +28,17 @@ export const BRIEFS = ['daily', 'twice', 'weekly', 'hours', 'none'];
 export const EVERY = [1, 2, 3, 4, 6, 8, 12];   // 「몇 시간마다」로 고를 수 있는 값 — 24 를 나누어떨어지게 해서 날마다 같은 시각에 온다
 export const FEES = [0, 5, 10, 20];             // 이번 달 추가 요금 알림 기준(달러)으로 고를 수 있는 값 — 0 = 받지 않음. 기본 10(사용자 결정 2026-12-16 「10달러」)
 /**
- * 설정 「알림 종류」에서 「울림 / 목록에만」을 고를 수 있는 서버 알림 묶음(고른 기능 4-21). 우리 앱 서버가 /api/push 본문의 kind 칸에 싣는다(서버 쪽 스레드가 곧 싣는다).
- * kind 가 없거나 모르는 값이면 「그 밖」이다. urgent:true 가 실린 서버 알림은 묶음과 상관없이 늘 울린다(아래 ALWAYS 의 특보 쪽).
- * alias = 서버가 이름을 한글로 보내도 받는다(서버 쪽 칸 이름이 아직 정해지지 않아서 — DESIGN.md 「고른 기능 1단계」).
+ * 설정 「알림 종류」에서 「울림 / 목록에만」을 고를 수 있는 서버 알림 묶음(고른 기능 4-21). 우리 앱 서버가 /api/push 본문의 group 칸에 싣는다(local_server/services/admin_push.js adminGroupFor — chat·claude·warn·data·etc).
+ * 모르는 값이면 「그 밖」이다. urgent:true 가 실린 서버 알림과 묶음 칸이 아예 없는 서버 알림은 설정과 상관없이 늘 울린다(아래 ALWAYS 의 특보 쪽 — core.mjs /api/push).
+ * alias = 서버가 이름을 한글로 보내도 받는다(옛 이름도 받아 둔다 — DESIGN.md 「고른 기능 1단계」).
  * [연계] ← kindOf · setPrefs · core.mjs /api/state(화면이 이 목록으로 스위치를 그린다)
  */
 export const KINDS = [
-    { id: 'ask', name: '문의', sub: '새 문의 · 댓글 신고', alias: ['문의', 'inquiry'] },
+    { id: 'ask', name: '문의', sub: '새 문의 · 댓글 신고', alias: ['문의', 'inquiry', 'chat'] },
     { id: 'claude', name: '클로드', sub: '클로드 답변 · 작업 실패', alias: ['클로드'] },
     { id: 'warn', name: '특보 — 급하지 않은 것', sub: '빈 통보문 감지 · 수집 완료', alias: ['특보', 'advisory', 'warning'] },
     { id: 'data', name: '자료와 저장 공간', sub: '너울 수집 실패 · 저장 공간 80%', alias: ['자료', '자료와 저장 공간', '저장 공간', 'storage'] },
-    { id: 'etc', name: '그 밖', sub: '법령 개정 감지 · 새벽 점검 완료 · 묶음 표시가 없는 서버 알림', alias: ['그 밖', '기타', 'other'] },
+    { id: 'etc', name: '그 밖', sub: '법령 개정 감지 · 새벽 점검 완료 (묶음 표시가 없는 서버 알림은 늘 울립니다)', alias: ['그 밖', '기타', 'other'] },
 ];
 /** 끌 수도 「목록에만」으로 돌릴 수도 없는 알림 9가지(디자인 보고서 「제가 정한 것」 표 그대로). 화면의 자물쇠 줄이 이 글을 그대로 쓴다 [연계] → core.mjs /api/state → public/index.html */
 export const ALWAYS = ['서버 경고와 허가 요청', '매일 9시 「감시 정상」 · 안 오면 감시자가 멈춘 것', '감시가 쉬었다 돌아옴', '전용 CPU 하루 넘게', '특보 자료가 새로 안 들어옴', '못 나간 특보 알림',

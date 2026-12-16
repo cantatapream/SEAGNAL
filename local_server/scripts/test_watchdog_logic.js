@@ -1124,6 +1124,35 @@ async function test(name, fn) { try { await fn(); pass++; console.log('✅ ' + n
         assert.deepEqual(await F.restart({ FLY_APP: 'a', FLY_API_TOKEN: 'x' }, async () => ({ ok: true, status: 200, json: async () => [] })), { ok: false, error: 'Fly 에서 머신을 찾지 못했습니다' });
     });
 
+    // ── 1단계 별도 검토(2026-12-16) 고친 것 · 서버 쪽 실제 칸 이름(local_server/services/watchdog_link.design.md) ──
+    await test('★[검토 M5] 달을 넘겨 올려 두면 이번 달 분은 1일 0시(한국)부터만 센다 — 내릴 때 지난달 몫을 나눠 적는다(0시에 요금 알림이 잘못 울리지 않게)', () => {
+        const c = cfg(), s = fresh(), dec31 = Date.UTC(2026, 11, 31, 14, 0), jan1 = Date.UTC(2026, 11, 31, 16, 0);   // 12/31 23:00 KST → 1/1 01:00 KST
+        assert.equal(L.monthStart(jan1), Date.UTC(2026, 11, 31, 15, 0)); assert.equal(L.kst(L.monthStart(jan1)).hm, '01/01 00:00');
+        Object.assign(s, { phase: 'up', upAt: dec31, upBy: 'user' }); s.months['2026-12'] = 30;
+        assert.equal(L.monthMin(s, jan1), 60);                                             // 1월은 0시부터 60분 · 12월의 30분 + 23:00~24:00 은 넣지 않는다
+        s.prefs.fee = 0.01; assert.equal(L.monthUsd(s, Date.UTC(2026, 11, 31, 15, 0), c), 0);   // 1/1 0시 정각에는 이번 달 요금 0
+        L.scaled(s, 'down', { ok: true }, jan1, c, 'user');
+        assert.deepEqual([s.months['2026-12'], s.months['2027-01']], [90, 60]);
+    });
+    await test('★[검토 M1] 올리기 요청이 「실패」라고 답해도 Fly 에 적용될 수 있다 — 그때 고른 올려 둘 시간(hold)을 시도 표식(upTry)에 남긴다(core.reconcile 이 그대로 쓴다)', () => {
+        const c = cfg(), s = fresh();
+        L.scaled(s, 'up', { ok: false, error: '시간 초과' }, T0, c, 'user', 180); assert.equal(s.upTry.hold, 180);
+        L.scaled(s, 'up', { ok: true }, T0 + MIN, c, 'user', s.upTry.hold); assert.equal(s.holdMin, 180);
+        const k = fresh(); L.scaled(k, 'up', { ok: false }, T0, c, 'user'); assert.equal('hold' in k.upTry, false);
+    });
+    await test('★서버 쪽 실제 칸: roll.sending(보내는 중 목록 — 빈 목록은 「없음」) · todo(처리할 것 — 못 센 칸 null, 0 과 섞지 않음) · 없으면 모름', () => {
+        const srv = T.emptySrv();
+        T.absorb(srv, { roll: { sending: [] } }, T0); assert.deepEqual(T.sendingView(srv, T0), { on: false, title: '', since: 0, at: T0 });
+        T.absorb(srv, { roll: { sending: [{ sid: 'a', at: T0 - 3 * MIN, label: '풍랑경보 발효', stale: false }, { sid: 'b', at: T0, label: '강풍주의보', stale: true }] } }, T0);
+        assert.deepEqual(T.sendingView(srv, T0), { on: true, title: '풍랑경보 발효 외 1건', since: T0 - 3 * MIN, at: T0 });
+        T.absorb(srv, { roll: { sending: null } }, T0); assert.equal(T.sendingView(srv, T0), null);
+        T.absorb(srv, { roll: {} }, T0); assert.equal(T.sendingView(srv, T0), null);
+        T.absorb(srv, { todo: { chat: { n: 2, oldest: T0 }, claude: { n: 0, oldest: null }, bulletin: null, reports: { n: 1 }, legal: 3 } }, T0);
+        assert.deepEqual(srv.todo, { inquiry: 2, decide: 0, bulletin: null, report: 1, legal: 3, at: T0 });
+        T.absorb(srv, { todo: { chat: { n: 'x' }, legal: null } }, T0); assert.deepEqual(srv.todo, { inquiry: null, decide: null, bulletin: null, report: null, legal: null, at: T0 });
+        T.absorb(srv, {}, T0); assert.equal(srv.todo, null);
+    });
+
     console.log(`\n${pass} PASS / ${fail} FAIL`);
     process.exit(fail ? 1 : 0);
 })();

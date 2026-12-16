@@ -356,9 +356,9 @@ async function test(name, fn) { try { await fn(); pass++; console.log('✅ ' + n
         await w.ticks(3, 'down'); w.app = 'ok';                                             // 경고가 난 뒤 서버가 돌아와 문의 6건을 넘긴다
         for (let i = 0; i < 6; i++) assert.deepEqual(await w.pusher.forward('문의 ' + i, ''), { ok: true });
         const items = (await (await w.req('/api/notice', { e: 'https://push.example/phone1' })).json()).items;
-        // 서버 알림은 묶음마다 한 자리(srv-<묶음>)라 같은 묶음은 가장 새것 한 장만 뜨고, 못 띄운 것은 「N건이 더」 한 건으로 알린다(고른 기능 다-1 · 시안 notif_Slots)
-        assert.deepEqual(items.map((n) => n.title), ['서버 응답 장애', '문의 5', '알림 5건이 더 있습니다']); assert.equal(items[0].ask, true); assert.equal(items[1].slot, 'srv-etc');
-        assert.deepEqual((await (await w.req('/api/notice', { e: 'https://push.example/phone1' })).json()).items.map((n) => n.title), ['문의 5']);   // 다 가져간 뒤에는 마지막 것만
+        // 서버 알림은 자리가 없어(알림마다 한 장 — 1단계 별도 검토 M3: 묶음마다 한 자리였을 때 서로 다른 문의가 소리 없이 덮였다) 남는 네 자리에 새것부터 들고, 못 띄운 것은 「N건이 더」 한 건으로 알린다
+        assert.deepEqual(items.map((n) => n.title), ['서버 응답 장애', '문의 2', '문의 3', '문의 4', '문의 5', '알림 2건이 더 있습니다']); assert.equal(items[0].ask, true); assert.equal(items[1].slot, undefined);
+        assert.deepEqual((await (await w.req('/api/notice', { e: 'https://push.example/phone1' })).json()).items.map((n) => [n.title, n.quiet]), [['문의 5', 1]]);   // 다 가져간 뒤에는 마지막 것만, 소리 없이(같은 검토 M4)
     });
     await test('[알림 받는 휴대폰 모두 지우기]: 지운 뒤에는 그 휴대폰의 알림 버튼이 듣지 않는다', async () => {
         const w = world(); await w.subscribe(); await w.ticks(3, 'down');
@@ -545,15 +545,22 @@ async function test(name, fn) { try { await fn(); pass++; console.log('✅ ' + n
         const w = world(); await w.subscribe(); await notice(w); w.pushes.length = 0;
         assert.equal((await w.api('/api/prefs', { mute: { kind: 'ask', on: true } })).prefs.only.join(), 'ask');
         assert.equal((await w.signedPush({ title: '💬 관리자와 대화', body: '문의', kind: 'ask' })).status, 200);
-        assert.equal(w.pushes.length, 0); assert.deepEqual([w.last().title, w.last().only, w.last().slot], ['💬 관리자와 대화', 1, 'srv-ask']);   // 휴대폰을 깨우지 않았다 · 줄에는 남는다
+        assert.equal(w.pushes.length, 0); assert.deepEqual([w.last().title, w.last().only, w.last().slot], ['💬 관리자와 대화', 1, undefined]);   // 휴대폰을 깨우지 않았다 · 줄에는 남는다
         assert.equal(w.state().log.some((e) => /받은 휴대폰이 없음/.test(e.text)), false);                                                    // 「목록에만」은 「받은 휴대폰 없음」이 아니다
         await w.signedPush({ title: '🤖 클로드 답변', body: '끝', kind: 'claude' }); assert.equal(w.pushes.length, 1);                        // 다른 묶음은 울린다
         assert.deepEqual((await notice(w)).map((n) => n.title), ['🤖 클로드 답변']);                                                         // 목록에만은 그 신호에 묻어 뜨지 않는다
         await w.signedPush({ title: '⚠ 급한 문의', body: '', kind: 'ask', urgent: true }); assert.equal(w.pushes.length, 2); assert.equal(w.last().only, undefined);   // 급함은 묶음과 상관없이 울린다
         const sent = (await w.api('/api/report')).sent; assert.deepEqual(sent.map((n) => [n.title, n.only]).slice(0, 3), [['⚠ 급한 문의', false], ['🤖 클로드 답변', false], ['💬 관리자와 대화', true]]);
-        // 묶음 표시가 없거나 모르는 이름이면 「그 밖」
-        await w.api('/api/prefs', { mute: { kind: 'etc', on: true } }); await w.signedPush({ title: '법령 개정 감지', body: '' }); await w.signedPush({ title: 'x', body: '', kind: '???' });
-        assert.equal(w.pushes.length, 2); assert.deepEqual(w.map.get('notices').slice(-2).map((n) => [n.slot, n.only]), [['srv-etc', 1], ['srv-etc', 1]]);
+        // 모르는 이름이면 「그 밖」 · ★묶음 표시가 아예 없으면 설정과 상관없이 울린다(1단계 별도 검토 H1 — 옛 서버는 끌 수 없는 특보 쪽 경고에도 묶음을 싣지 않는다)
+        await w.api('/api/prefs', { mute: { kind: 'etc', on: true } }); await w.signedPush({ title: 'x', body: '', kind: '???' });
+        assert.equal(w.pushes.length, 2); assert.deepEqual(w.map.get('notices').slice(-1).map((n) => [n.slot, n.only]), [[undefined, 1]]);
+        const r = await w.signedPush({ title: '방재기상플랫폼 로그인 실패', body: '' }); assert.equal(w.pushes.length, 3); assert.equal(w.last().only, undefined);
+        assert.deepEqual(await r.json(), { ok: true, devices: 1 });                                                                            // 서버에는 신호가 닿은 휴대폰 수를 돌려준다(서버의 「한 번만 알림」)
+        // 서버 쪽 칸 이름 group(chat·claude·warn·data·etc)도 같은 묶음으로 읽는다 · 목록에만이면 devices 를 싣지 않는다(일부러 안 띄운 것은 「못 갔다」가 아니다)
+        await w.api('/api/prefs', { mute: { kind: 'ask', on: false } }); await w.api('/api/prefs', { mute: { kind: 'warn', on: true } });
+        assert.deepEqual(await (await w.signedPush({ title: '통보문 수집 회복', body: '', group: 'warn', urgent: false })).json(), { ok: true }); assert.equal(w.pushes.length, 3);
+        assert.deepEqual(await (await w.signedPush({ title: '💬 관리자와 대화', body: '', group: 'chat', urgent: false })).json(), { ok: true, devices: 1 }); assert.equal(w.pushes.length, 4);
+        await w.signedPush({ title: '통보문 수집 실패', body: '', group: 'warn', urgent: true }); assert.equal(w.pushes.length, 5);
     });
     await test('★늘 울리는 것은 끌 수 없다: 묶음 다섯을 모두 「목록에만」으로 돌리고 일 정리·다시 시작을 꺼도 서버 경고·감시 쉼은 휴대폰을 깨운다 · 모르는 이름은 저장하지 않는다', async () => {
         const w = world(); await w.subscribe(); w.pushes.length = 0;

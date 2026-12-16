@@ -126,7 +126,7 @@ const realForward = WP.forward;
         const r = await w.send('💬 관리자와 대화', '은빛전갱이: 통영이요!', { type: 'admin_chat', key: 'c3f1' }); await w.settle();
         assert.deepEqual(r, { sent: 1, failed: 0 });                                                        // 평소 앱(Firebase)으로도 그대로 간다
         assert.deepEqual(w.pushes, [PHONE]);                                                                // 관리자 앱(감시자의 웹 푸시)으로 신호 한 번
-        assert.deepEqual(await w.fetchNotices(), [{ id: 2, title: '💬 관리자와 대화', body: '은빛전갱이: 통영이요!', ask: false, open: APP + '/admin.html?admin=report.chat', at: T0, srv: 1, slot: 'srv-etc' }]);   // 서버가 묶음(kind)을 아직 싣지 않아 「그 밖」 자리
+        assert.deepEqual(await w.fetchNotices(), [{ id: 2, title: '💬 관리자와 대화', body: '은빛전갱이: 통영이요!', ask: false, open: APP + '/admin.html?admin=report.chat', at: T0, srv: 1 }]);   // 서버 알림은 자리(slot)가 없다 — 알림마다 한 장(1단계 별도 검토 M3)
         assert.equal(w.pubFetched, 1); assert.equal(typeof w.map.get('svkey').key, 'string');              // 서버의 공개 열쇠는 처음 한 번 받아 저장해 둔다
         assert.deepEqual(w.pusher.status(), { on: true, key: 'file', ok: 1, fail: 0, lastOk: T0, lastFail: null });
         assert.equal(fb.sent[0].data.url, APP + '/?tab=admin');                                             // 평소 앱의 문의 알림 주소는 종전 그대로(사용자 확정 2026-12-14 「관리자와 대화: 그대로」)
@@ -354,23 +354,23 @@ const realForward = WP.forward;
         const list = w.notices();
         assert.equal(list.filter((n) => n.srv).length, 20); assert.deepEqual(list.filter((n) => !n.srv).map((n) => n.title), ['알림 연결 완료', ...mine]);   // 서버 알림은 새것 20건 · 감시자 알림은 그대로
         const items = await w.fetchNotices();
-        // 2026-12-16 고른 기능 다-1: 같은 자리는 가장 새것 한 장만 뜬다 — 감시자 알림 셋은 모두 경고 자리(alert)라 마지막 「일 정리」 하나, 서버 알림은 묶음(그 밖) 하나.
-        // 풀린 경고(허가를 묻는 것)는 다시 띄우지 않는다 · 못 띄운 서버 알림 19건은 「더 있습니다」 한 건(감시자 자신의 옛 경고는 새 글로 바뀐 것이라 세지 않는다)
-        assert.deepEqual(items.map((n) => n.title), ['일 정리', '수집 실패 24', '알림 19건이 더 있습니다']);
-        assert.equal(items[0].ask, false); assert.equal(items[0].slot, 'alert'); assert.equal(items[2].open, '/#brief');
-        assert.deepEqual((await w.fetchNotices()).map((n) => n.title), ['수집 실패 24']);                   // 다 가져간 뒤에는 마지막 것만(종전과 같다) — 「더 있습니다」는 다시 뜨지 않는다
+        // 2026-12-16 고른 기능 다-1: 같은 자리는 가장 새것 한 장만 뜬다 — 감시자 알림 셋은 모두 경고 자리(alert)라 마지막 「일 정리」 하나.
+        // 서버 알림은 자리가 없어(알림마다 한 장 — 1단계 별도 검토 M3) 남는 네 자리에 새것부터 들고, 못 띄운 16건은 「더 있습니다」 한 건.
+        // 풀린 경고(허가를 묻는 것)는 다시 띄우지 않는다 · 「일 정리」는 조용한 알림이지만 같은 자리의 앞선 경고를 휴대폰이 못 받았으므로 울린다(같은 검토 M2)
+        assert.deepEqual(items.map((n) => n.title), ['일 정리', '수집 실패 21', '수집 실패 22', '수집 실패 23', '수집 실패 24', '알림 16건이 더 있습니다']);
+        assert.equal(items[0].ask, false); assert.equal(items[0].slot, 'alert'); assert.equal(items[0].quiet, 0); assert.equal(items[5].open, '/#brief');
+        const again = await w.fetchNotices(); assert.deepEqual(again.map((n) => [n.title, n.quiet]), [['수집 실패 24', 1]]);   // 다 가져간 뒤에는 마지막 것만, 소리 없이(같은 알림이 두 번 울리지 않게 — 같은 검토 M4) — 「더 있습니다」는 다시 뜨지 않는다
         // 감시자 화면의 「최근 보낸 알림」에 서버가 부탁한 것인지 표시가 붙는다
         const sent = (await w.api('/api/report')).sent; assert.equal(sent.length, 24); assert.deepEqual([sent[0].title, sent[0].srv, sent[23].title, sent[23].srv], ['수집 실패 24', true, '알림 연결 완료', false]);
         // 문의 하나가 서버 알림 5건에 밀리는 경우: 문의는 못 뜨지만 「더 있습니다」로 알 수 있다(알려진 한계)
         const q = world(); await q.subscribe(); await q.fetchNotices(); await q.pusher.forward('💬 관리자와 대화', '문의');
         for (let i = 0; i < 5; i++) await q.pusher.forward('수집 실패 ' + i, '');
-        // 서버가 묶음을 싣지 않으면 문의도 「그 밖」 자리라 새것 하나만 뜨고 나머지는 「더 있습니다」로 센다 — 묶음을 실으면 문의는 제 자리(srv-ask)에 따로 뜬다([W15])
-        assert.deepEqual((await q.fetchNotices()).map((n) => n.title), ['수집 실패 4', '알림 5건이 더 있습니다']);
+        assert.deepEqual((await q.fetchNotices()).map((n) => n.title), ['수집 실패 0', '수집 실패 1', '수집 실패 2', '수집 실패 3', '수집 실패 4', '알림 1건이 더 있습니다']);
     });
     await test('[W14] 관리자 앱에 등록된 휴대폰이 없으면: 서버에는 「넘겼다」로 남지만 감시자의 기록과 「최근 보낸 알림」에 「받은 휴대폰 없음」이 남는다(조용히 사라지지 않는다)', async () => {
         const w = world(); assert.deepEqual(await w.pusher.forward('💬 관리자와 대화', '문의'), { ok: true });
         assert.equal(w.last().miss, true); assert.match(w.state().log.map((e) => e.text).join('\n'), /알림 「💬 관리자와 대화」을 받은 휴대폰이 없음 \(등록 0대\)/);
-        assert.deepEqual((await w.api('/api/report')).sent[0], { at: '12/15 13:00', title: '💬 관리자와 대화', body: '문의', miss: true, srv: true, only: false, quiet: false, slot: 'srv-etc' });
+        assert.deepEqual((await w.api('/api/report')).sent[0], { at: '12/15 13:00', title: '💬 관리자와 대화', body: '문의', miss: true, srv: true, only: false, quiet: false, slot: '' });
     });
     await test('[W14b] ★휴대폰이 못 받는 동안 서버 알림이 몰려와도 기록에는 첫 줄만 남는다 — 앞서 적힌 줄(등급을 올리고 내린 기록)이 밀려나지 않는다 · 감시자 자신의 알림은 건마다 남는다 · 다시 받은 뒤에 또 못 받으면 다시 한 줄', async () => {
         const w = world(), count = () => w.state().log.filter((e) => /받은 휴대폰이 없음/.test(e.text) && !/감시 정상/.test(e.text)).length;   // 서버 알림의 줄만 센다

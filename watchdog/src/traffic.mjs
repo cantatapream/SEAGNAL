@@ -35,7 +35,7 @@ const KEEP_PUSHES = 300;         // 그 안에서도 300건까지만 — 없으�
 export const STALE_MIN = 25;            // 이만큼 넘게 새로 받지 못했으면 화면에 「받지 못함」으로 보인다(10분 주기를 두 번 넘게 놓친 것) — 없으면 받아 오기가 조용히 멈춰도 「받는 중」으로 보인다
 
 /** 처음 저장 칸. at = 마지막으로 받은 때 · tried = 마지막으로 받아 보려 한 때 · err = 못 받은 까닭(받았으면 '') [연계] ← core.mjs pull · 검사 */
-export function emptySrv() { return { at: 0, tried: 0, err: '', since: '', req: 0, slow: 0, hours: {}, pushes: [], pushErr: false, pushFrom: 0, relay: null, sending: null }; }
+export function emptySrv() { return { at: 0, tried: 0, err: '', since: '', req: 0, slow: 0, hours: {}, pushes: [], pushErr: false, pushFrom: 0, relay: null, sending: null, todo: null }; }
 
 /** 지금 받아 올 차례인가(10분 칸이 바뀐 뒤 첫 확인). 예: due({tried:<13:10:05>}, <13:20:02>) → true · <13:19:58> → false @param {object} srv @param {number} now @returns {boolean} [연계] ← core.mjs pull */
 export function due(srv, now) { return Math.floor(now / (PULL_MIN * MIN)) !== Math.floor((srv.tried || 0) / (PULL_MIN * MIN)); }
@@ -100,8 +100,33 @@ export function absorb(srv, data, now) {
     }
     // 서버가 지금 특보 알림을 보내는 중인가(고른 기능 3-1 — [서버 다시 시작] 묻는 창). 서버 쪽은 곧 싣는다 — 칸이 없으면 null(모름)이고, 0·false 와 섞지 않는다.
     // 받는 꼴: sending: true|false 또는 { on|now: true|false, title?: '풍랑경보 발효', since?: ms 또는 ISO 글자 }. 꼴이 아니면 모름
-    srv.sending = sendingOf(data.sending, now);
+    // 서버 쪽 실제 꼴(2026-12-16, local_server/services/watchdog_link.design.md): roll.sending = [{ sid, at, label, stale }](보내는 중인 특보 알림 · 없으면 []) — 칸이 있으면 그것을 쓴다
+    srv.sending = data.roll && typeof data.roll === 'object' && Object.hasOwn(data.roll, 'sending') ? rollSending(data.roll.sending, now) : sendingOf(data.sending, now);
+    // 처리할 것 건수(고른 기능 마-1 — 홈 「처리할 것」 줄 · 관리 탭 숫자 · 아래 탭 숫자). 서버 꼴 todo { chat:{n,oldest}, claude:{n,oldest}, bulletin:{n,oldest}, reports:{n,oldest}, legal:숫자 } → 화면 꼴로
+    srv.todo = todoFrom(data.todo, now);
     return Object.assign(srv, { at: now, tried: now, err: '' });
+}
+
+/**
+ * 서버 요약의 roll.sending(보내는 중인 특보 알림 목록)을 저장할 꼴로. 목록이 아니면 모름(null) — 빈 목록은 「보내는 중 없음」이다.
+ * 예: rollSending([], T) → { on:false, title:'', since:0, at:T } · rollSending([{ at:T0, label:'풍랑경보 발효' }], T) → { on:true, title:'풍랑경보 발효', since:T0, at:T } · rollSending(null, T) → null
+ * stale(30분 넘게 안 끝남 — 끊겼는지 모름)인 것도 「보내는 중」으로 센다(다시 시작해도 되는지 모르는 것을 「없음」으로 보이지 않게).
+ * @param {*} list @param {number} now @returns {{on:boolean,title:string,since:number,at:number}|null} [연계] ← absorb
+ */
+function rollSending(list, now) {
+    if (!Array.isArray(list)) return null;
+    const xs = list.filter((x) => x && typeof x === 'object'), first = xs[0], since = first ? (typeof first.at === 'number' ? first.at : Date.parse(first.at || '')) : 0;
+    return { on: xs.length > 0, title: first ? String(first.label || '').slice(0, 60) + (xs.length > 1 ? ` 외 ${xs.length - 1}건` : '') : '', since: Number.isFinite(since) && since > 0 ? since : 0, at: now };
+}
+/**
+ * 서버의 처리할 것 건수를 화면 꼴로 바꾼다. 못 센 칸은 null(0 이 아니다) — 화면이 회색 「?」로 보인다.
+ * 예: todoFrom({ chat:{n:2}, claude:{n:1}, bulletin:null, reports:{n:0}, legal:3 }, T) → { inquiry:2, decide:1, bulletin:null, report:0, legal:3, at:T } · todoFrom(undefined, T) → null
+ * @param {*} t @param {number} now @returns {object|null} [연계] ← absorb → core.mjs /api/state(todo) → public/index.html todoOf
+ */
+function todoFrom(t, now) {
+    if (!t || typeof t !== 'object') return null;
+    const n = (x) => (x && typeof x === 'object' ? nonNeg(x.n) : null) ?? null;
+    return { inquiry: n(t.chat), decide: n(t.claude), bulletin: n(t.bulletin), report: n(t.reports), legal: nonNeg(t.legal) ?? null, at: now };
 }
 
 /**

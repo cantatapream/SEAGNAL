@@ -185,7 +185,7 @@ export class Core {
             list.push({ id, title: a.title, body: a.body, ask: !!a.ask, open: a.open || '', at: now, ...(a.srv ? { srv: 1 } : {}), ...(a.slot ? { slot: a.slot } : {}), ...(a.quiet ? { quiet: 1 } : {}), ...(only ? { only: 1 } : {}), ...(a.test ? { test: 1 } : {}),
                 ...(a.ref ? { ref: a.ref } : {}), ...(a.down ? { down: a.down } : {}) });
             await this.st.put('notices', trim(list));   // 휴대폰이 아직 안 가져간 알림을 잠깐 들고 있는 줄 — 감시자 알림 20건 + 서버가 부탁한 알림 20건(trim)
-            if (only) return;   // 목록에만 — 휴대폰을 깨우지 않는다(받은 휴대폰 없음으로 적지도 않는다: 보내려 하지 않았다)
+            if (only) return undefined;   // 목록에만 — 휴대폰을 깨우지 않는다(받은 휴대폰 없음으로 적지도 않는다: 보내려 하지 않았다)
             const subs = (await this.st.get('subs')) || [], keys = await this.keys(), self = (await this.st.get('self')) || 'https://seagnal-watchdog.workers.dev';
             const res = await Promise.all(subs.map((sub) => send(sub, keys, self, now, this.fetch)));
             // 보내는 사이에 휴대폰이 글을 받아 가며(/api/notice) 등록 줄을 고쳤을 수 있다 → 다시 읽어 그 위에 고친다(옛 줄을 덮어쓰면 「어디까지 가져갔나」가 되돌아가 같은 알림이 또 뜬다)
@@ -208,7 +208,8 @@ export class Core {
                 list[list.length - 1].miss = true;   // 브리핑 탭 「최근 보낸 알림」에 「받은 휴대폰 없음」으로 보이게 — 안 나간 알림이 나간 것처럼 남지 않게
                 await this.st.put('notices', trim(list));
             }
-        } catch (e) { note(s, now, `⚠알림 「${a.title}」 보내기 실패 — ${e && e.message || e}`, cfg); }   // 알림이 안 나가도 판단·등급 변경은 이어 간다
+            return res.filter((r) => r.ok).length;   // 신호가 닿은 휴대폰 수(/api/push 가 서버에 돌려준다)
+        } catch (e) { note(s, now, `⚠알림 「${a.title}」 보내기 실패 — ${e && e.message || e}`, cfg); return 0; }   // 알림이 안 나가도 판단·등급 변경은 이어 간다
     }
 
     /**
@@ -250,7 +251,7 @@ export class Core {
             if (!isUp) return;
             const tried = s.upTry;
             note(s, now, '올리기 요청의 답은 못 받았지만 Fly 에는 적용돼 있음 — 전용 CPU 사용 중으로 셈', cfg);
-            await this.run(s, scaled(s, 'up', { ok: true, prevGuest: tried.prev }, now, cfg, tried.by), now, cfg);
+            await this.run(s, scaled(s, 'up', { ok: true, prevGuest: tried.prev }, now, cfg, tried.by, tried.hold), now, cfg);   // hold = 그때 고른 올려 둘 시간(같은 검토 M1 — 없으면 고른 시간이 사라졌다)
             s.upAt = tried.at;   // 요금은 요청한 때부터 센다
             if (s.move) Object.assign(s.move, { at: tried.at, grade: now });   // 진행 게이지도 요청한 때부터(그 사이에 본 「서버가 다시 켜짐」을 놓치지 않게) · 방금 Fly 에서 전용 CPU 를 읽었다
             return;
@@ -562,7 +563,12 @@ export class Core {
                 await this.st.put('subs', subs);
                 await tell();
                 // more = 못 띄운 것 — 5건에 못 든 것 + 같은 묶음의 앞선 서버 알림(자리를 덮여 안 띄운 것. 서로 다른 문의일 수 있어 센다 — 감시자 자신의 옛 경고처럼 새 글로 바뀐 것은 세지 않는다)
-                const items = fresh.length ? fresh : shown.slice(-1), more = pick.length - fresh.length + unseen.filter((n) => n.srv && !pick.includes(n)).length;
+                // 같은 자리에서 덮인 앞의 알림이 울리는 것이었으면 가장 새것을 울린다 — 휴대폰이 꺼져 있다 켜지면 「경고 → 올림 → 풀림(조용히)」이 한꺼번에 와서
+                //   조용한 풀림 한 장만 뜨고 아무 소리도 안 나는 일을 막는다(1단계 별도 검토 M2). 줄에 든 값은 고치지 않는다(이 휴대폰에 줄 글만)
+                const rang = new Set(unseen.filter((n) => !n.quiet && !pick.includes(n)).map((n) => n.slot || 'id' + n.id));
+                for (let i = 0; i < fresh.length; i++) if (fresh[i].quiet && rang.has(fresh[i].slot)) fresh[i] = { ...fresh[i], quiet: 0 };
+                // 새 것이 없는데 신호가 왔으면(한 분에 두 건이 와서 앞 신호에 둘 다 가져간 때) 마지막 것을 소리 없이 다시 준다 — 같은 알림이 두 번 울리지 않게(같은 검토 M4)
+                const items = fresh.length ? fresh : shown.slice(-1).map((n) => ({ ...n, quiet: 1 })), more = pick.length - fresh.length + unseen.filter((n) => n.srv && !pick.includes(n)).length;
                 // 5건에 못 들어 안 띄운 알림이 있으면 몇 건인지 한 건으로 알린다 — 조용히 빠지지 않게(문의 알림이 다른 서버 알림에 밀린 것을 알 수 있게). 글은 브리핑 탭 「감시자가 최근 보낸 알림」에 남아 있다
                 if (more > 0) items.push({ id: 'more', title: `알림 ${more}건이 더 있습니다`, body: '한꺼번에 많이 와서 최근 것만 띄웠습니다. 앱의 [브리핑] 「감시자가 최근 보낸 알림」에서 확인해 주세요.', ask: false, open: '/#brief' });
                 return json({ items });
@@ -583,14 +589,18 @@ export class Core {
             if (!title) return json({ error: '제목이 없습니다.' }, 400);
             // 서버가 부탁한 알림은 작은 줄(relays)에서 한 건씩만 큰 줄(exclusive)에 선다 — 몰려와도 1분 판단(judge)이 그 사이에 끼어들 수 있게.
             // 없으면: 푸시 회사가 답이 없을 때(건당 최대 10초) 서버 알림 N건이 큰 줄을 N×10초 차지해 경고·등급 전환이 그만큼 늦는다.
-            // 묶음(kind)과 급함(urgent) — 우리 앱 서버가 본문에 싣는다(서버 쪽은 곧 싣는다 · 없으면 「그 밖」). 급함이 아닌데 설정에서 그 묶음을 「목록에만」으로 골랐으면 휴대폰을 깨우지 않는다.
-            // 자리는 묶음마다 하나(srv-<묶음>) — 시안 notif_Slots 「묶음마다 한 장」. 급함은 묶음과 상관없이 늘 울린다
-            const kind = kindOf(body.kind), urgent = body.urgent === true;
+            // 묶음(group — 서버 쪽 칸 이름. 옛 이름 kind 도 받는다)과 급함(urgent) — 우리 앱 서버가 본문에 싣는다(local_server/services/admin_push.js adminGroupFor).
+            // 급함이 아닌데 설정에서 그 묶음을 「목록에만」으로 골랐으면 휴대폰을 깨우지 않는다. 급함은 묶음과 상관없이 늘 울린다.
+            // ★묶음 표시가 없는 알림은 설정과 상관없이 늘 울린다 — 옛 서버는 특보 쪽 경고(방재기상플랫폼 로그인 실패 등 끌 수 없는 알림)에도 묶음·급함을 싣지 않아,
+            //   「그 밖」을 끄면 그것까지 조용해졌다(1단계 별도 검토 H1).
+            // 자리(slot)는 주지 않는다 — 알림마다 한 장. 묶음마다 한 장으로 두면 서로 다른 문의·서버 알림이 휴대폰 알림창에서 소리 없이 앞의 것을 덮는다(같은 검토 M3).
+            const given = body.group != null ? body.group : body.kind, kind = kindOf(given), urgent = body.urgent === true, marked = given != null && String(given).trim() !== '';
             const run = this.relays.then(() => this.exclusive(async () => {
                 const s = await this.load();
-                await this.notify(s, { title, body: text, open, srv: true, slot: 'srv-' + kind, only: !urgent && (s.prefs.only || []).includes(kind) }, this.now());
+                const sent = await this.notify(s, { title, body: text, open, srv: true, only: marked && !urgent && (s.prefs.only || []).includes(kind) }, this.now());
                 await this.st.put('state', s);
-                return json({ ok: true });
+                // devices = 알림 신호가 닿은 휴대폰 수 — 서버의 「한 번만 알림」이 0대면 「못 갔다」로 본다. 목록에만(설정이 그렇게 고름)이면 칸을 싣지 않는다(일부러 안 띄운 것이라 「못 갔다」가 아니다)
+                return json(Number.isFinite(sent) ? { ok: true, devices: sent } : { ok: true });
             }));
             this.relays = run.catch(() => {});
             return run;
@@ -614,6 +624,8 @@ export class Core {
                 looks: lookItems(s, srv, now, cfg, { devices: subs.length }), kinds: KINDS.map((k) => ({ id: k.id, name: k.name, sub: k.sub })), always: ALWAYS, fly: s.fly,
                 // sending = 서버가 지금 특보 알림을 보내는 중인가(서버 요약 — traffic.sendingView). 받은 지 10분이 넘었거나 서버가 아직 싣지 않으면 null(모름) — [서버 다시 시작] 묻는 창(고른 기능 3-1)
                 sending: sendingView(srv, now),
+                // todo = 서버가 센 처리할 것 건수(traffic.todoFrom — 못 센 칸 null · at = 받아 온 때, 화면이 오래된 값을 따로 보인다). 서버가 아직 싣지 않으면 null(모름)
+                todo: srv.todo || null,
                 ping: s.ping ? { at: s.ping.at, n: s.ping.n, got: arrived.length, first: arrived.length ? Math.min(...arrived) : 0 } : null,
                 // version = 배포 작업(.github/workflows/watchdog-deploy.yml)이 넘긴 실행 번호와 설치 날짜(한국 날짜 MM/DD). 꼴이 아니면 ''(화면이 「모름」)
                 version: { n: /^\d{1,9}$/.test(v) ? v : '', at: /^\d\d\/\d\d$/.test(d) ? d : '' } });

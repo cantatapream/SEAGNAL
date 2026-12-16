@@ -148,7 +148,10 @@ function push(acts, title, body, ask, more) { acts.push({ t: 'push', title, body
 const ALERT = { slot: 'alert' }, CALM = { slot: 'alert', quiet: true };
 // cfg.AUTO_MODE 는 probe.config 가 소문자·세 값(always·never·night) 중 하나로 맞춰 준다
 function autoAllowed(now, cfg) { const h = kst(now).hour; return cfg.AUTO_MODE === 'always' || (cfg.AUTO_MODE === 'night' && (h >= 23 || h < 7)); }
-export function monthMin(s, now) { return (s.months[kst(now).month] || 0) + (s.phase === 'up' ? (now - s.upAt) / MIN : 0); }
+/** 이 달(한국 시각) 1일 0시의 ms. 예: monthStart(<12/16 10:00 KST>) → <12/01 00:00 KST> @param {number} now @returns {number} [연계] ← monthMin · scaled(내릴 때 달을 나눔) */
+export function monthStart(now) { const d = new Date(now + 9 * 60 * MIN); return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1) - 9 * 60 * MIN; }
+/** 이번 달 전용 CPU 분 — 달을 넘겨 올려 둔 동안은 이 달 1일 0시부터만 센다(1단계 별도 검토 M5: 넘긴 순간 지난달 분까지 이 달로 세어 0시에 요금 알림이 잘못 울렸다) [연계] ← monthUsd · view · 매일 알림 */
+export function monthMin(s, now) { return (s.months[kst(now).month] || 0) + (s.phase === 'up' ? (now - Math.max(s.upAt, monthStart(now))) / MIN : 0); }
 /** 이번 달 요금이 알림 기준을 넘은 것을 이미 알렸고, 그 기준이 지금 설정 그대로인가. 예: 12월에 10달러를 넘겨 알렸고 기준이 10달러 그대로 → true @param {object} s @param {number} now @returns {boolean} [연계] ← step · view · report.lookItems */
 export function feeOver(s, now) { return !!s.fee && s.fee.month === kst(now).month && s.fee.limit === s.prefs.fee && s.prefs.fee > 0; }
 /** 쉬었던 구간을 「03:10~08:20」 꼴로(날이 다르면 날짜를 붙인다). 예: restWords({from, to}, now) → '03:10~08:20' · '12/15 23:50~00:20' @param {{from:number,to:number}} r @param {number} now @returns {string} [연계] ← step · view · report.lookItems */
@@ -533,7 +536,7 @@ export function scaled(s, dir, res, now, cfg, by, hold) {
     if (!res.ok) {
         note(s, now, `등급 ${dir === 'up' ? '올리기' : '내리기'} 실패 (${who}) — ${res.error || '까닭 모름'}`, cfg);
         // 「실패」라는 답을 받았거나 답을 못 받았어도 Fly 에는 적용됐을 수 있다 — 시도를 적어 두면 core.reconcile 이 실제 등급을 보고 정리한다
-        if (dir === 'up') s.upTry = { at: now, by, prev: res.prevGuest || null }; else s.downTry = { at: now, by };
+        if (dir === 'up') s.upTry = { at: now, by, prev: res.prevGuest || null, ...(hold !== undefined ? { hold } : {}) }; else s.downTry = { at: now, by };   // hold = 고른 올려 둘 시간 — reconcile 이 적용을 확인할 때 그대로 쓴다
         // 자동 시도가 실패하면 매분 다시 두드리지 않게 기다림을 처음부터 다시 센다
         if (dir === 'up' && by === 'auto') { s.alertedAt = now; s.remindedAt = now; }
         if (dir === 'down' && by === 'auto') s.goodSince = now;
@@ -552,8 +555,10 @@ export function scaled(s, dir, res, now, cfg, by, hold) {
         note(s, now, `전용 CPU 로 올림 (${who})${s.keep ? ' — 내가 내릴 때까지(자동으로 내리지 않음)' : s.holdMin ? ` — 최소 ${span(s.holdMin)} 유지(${picked ? '올려 둘 시간을 골라서' : viaAlert ? '되돌린 지 얼마 안 돼 다시 나빠져서' : '손으로 올려서'})` : ''}`, cfg);
         push(acts, '전용 CPU 로 올림', `${who === '자동' ? `${cfg.AUTO_AFTER_MIN}분 동안 답이 없어 자동으로` : '허가를 받아'} 전용 CPU 로 올렸습니다. 서버가 한 번 재시작됩니다. ${s.keep ? '「내가 내릴 때까지」로 올려 두어 스스로 내려가지 않습니다. 내리려면 앱의 [원래대로 내리기]를 눌러 주세요.' : `${s.holdMin ? `${kst(now + s.holdMin * MIN).hm.slice(6)}까지 최소 ${span(s.holdMin)}은 유지하고, 그 뒤 직전 ${cfg.STABLE_MIN}분이 연속 정상이면` : `응답이 ${cfg.STABLE_MIN}분 연속 정상이면`} 자동으로 되돌립니다.`}`, false, ALERT);
     } else {
-        const min = (now - s.upAt) / MIN, m = kst(now).month;
-        s.months[m] = (s.months[m] || 0) + min;
+        const min = (now - s.upAt) / MIN, m = kst(now).month, ms = monthStart(now);
+        // 달을 넘겨 올려 두었으면 지난 쪽은 그 달 몫으로 나눈다(두 달 넘게 이어졌으면 앞의 것은 모두 바로 전 달 몫 — 드문 일이라 단순하게)
+        if (s.upAt < ms) { const pm = kst(ms - 1).month; s.months[pm] = (s.months[pm] || 0) + (ms - s.upAt) / MIN; }
+        s.months[m] = (s.months[m] || 0) + (now - Math.max(s.upAt, ms)) / MIN;
         // 손으로 내렸으면(앱 · 알림창) 자동 올림을 판정 쉼 뒤 HAND_MIN 더 미룬다(사용자 승인 「3분쯤 미루기」 — 다시 시작과 같은 규칙)
         Object.assign(s, { phase: 'normal', downAt: now, downBy: by, handUntil: by === 'auto' ? s.handUntil : now + (cfg.GRACE_MIN + cfg.HAND_MIN) * MIN,
             slowCount: 0, downCount: 0, okCount: 0, badRun: 0, holdMin: 0, holdRule: 0, keep: false, downTry: null, graceUntil: now + cfg.GRACE_MIN * MIN,
