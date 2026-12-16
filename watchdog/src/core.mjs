@@ -24,12 +24,12 @@
  *   통신을 기다리는 사이 다른 요청이 끼어들 수 있어서다 — 줄을 안 세우면 「확인 도중 누른 허가」가 확인이 끝나며 덮여 사라진다.
  * ============================================================================
  */
-import { initialState, step, command, scaled, view, note, kst, minKey, minAdd } from './logic.mjs';
+import { initialState, step, command, scaled, restarted, view, note, kst, minKey, minAdd, BOOT_WHY } from './logic.mjs';
 import { report, briefs, setPrefs, incidentReport, lookItems, applyLooks, prefsText, kindOf, KINDS, ALWAYS } from './report.mjs';
 import { config, probe } from './probe.mjs';
 import { newKeys, send, signLink, serverKey, verifyPush } from './push.mjs';
-import { emptySrv, due, absorb, srvView, relayView, gotView } from './traffic.mjs';
-import { machines, setGuest, label } from './fly.mjs';
+import { emptySrv, due, absorb, srvView, relayView, gotView, sendingView } from './traffic.mjs';
+import { machines, setGuest, restart, label } from './fly.mjs';
 
 const MIN = 60000;
 const BODY_MAX = 4096;    // 요청 본문 한도(가장 긴 것이 푸시 구독 주소 수백 자) — 없으면 비밀번호도 없는 남이 수십 MB 를 보내 감시자를 죽일 수 있다
@@ -82,11 +82,18 @@ function parse(text) { try { const o = JSON.parse(text); return o && typeof o ==
  * Fly 에 물어본 결과를 상태 s.fly 에 적는다 — 「살펴볼 것」의 「등급을 바꿀 수 없음 · Fly 열쇠 문제」와 설정의 Fly 연결 줄이 이것을 본다(따로 저장하지 않는다 — 상태와 함께 저장된다).
  * key = 열쇠가 없거나 Fly 가 받아 주지 않았다(401·403). 다른 실패(Fly 가 답을 안 줌 · 500 등)는 열쇠 문제로 치지 않는다.
  * odd = 감시자가 올리지 않았는데 전용 CPU 다 — 등급을 읽은 곳만 넘긴다(넘기지 않으면 앞의 값을 그대로 둔다).
- * 예: flyMark(s, now, false, 'Fly 응답 401 — unauthorized') → s.fly = { at, ok:false, key:true, odd:false, text:'Fly 응답 401 — unauthorized' }
- * @param {object} s @param {number} now @param {boolean} ok @param {string} text @param {boolean} [odd] [연계] ← Core.run · cmd('test') · gradeLine · reconcile / → report.lookItems · /api/state(fly)
+ * seen = 마지막으로 Fly 에서 읽은 서버 상태 { at, state(started · stopped 등 Fly 가 준 글자 그대로), kind(cpu_kind) } — 고른 기능 라-3 「서버 켜져 있음 · 기본 등급」.
+ *   Fly 를 더 자주 부르지 않는다 — 이미 부르는 때(reconcile · 9시 gradeLine · [Fly 연결 시험] · 등급 바꾸기 · 다시 시작)에 받은 값을 버리지 않고 적을 뿐이다. 이번에 못 읽었으면 앞의 seen 을 그대로 둔다(「확인 못 함 · 마지막으로 읽은 것」).
+ * 예: flyMark(s, now, false, 'Fly 응답 401 — unauthorized') → s.fly = { at, ok:false, key:true, odd:false, text:'Fly 응답 401 — unauthorized', seen:(앞의 것) }
+ *     flyMark(s, now, true, '지금 등급 …', undefined, { state:'started', config:{ guest:{ cpu_kind:'shared' } } }) → s.fly.seen = { at:now, state:'started', kind:'shared' }
+ * @param {object} s @param {number} now @param {boolean} ok @param {string} text @param {boolean} [odd] @param {object} [m] 이번에 읽은 첫 머신(Fly 목록의 한 줄) 또는 { state, kind }
+ * [연계] ← Core.run · cmd('test') · gradeLine · reconcile / → report.lookItems · /api/state(fly) · public/index.html flyLine
  */
 const KEY_BAD = /열쇠가 감시자에 들어 있지 않습니다|Fly 응답 40[13]\b/;
-function flyMark(s, now, ok, text, odd) { s.fly = { at: now, ok, key: !ok && KEY_BAD.test(String(text)), odd: odd === undefined ? !!(s.fly && s.fly.odd) : !!odd, text: String(text).slice(0, 160) }; }
+function flyMark(s, now, ok, text, odd, m) {
+    const seen = m && (m.state || m.config) ? { at: now, state: String(m.state || ''), kind: String((m.config && m.config.guest && m.config.guest.cpu_kind) || m.kind || '') } : (s.fly && s.fly.seen) || null;
+    s.fly = { at: now, ok, key: !ok && KEY_BAD.test(String(text)), odd: odd === undefined ? !!(s.fly && s.fly.odd) : !!odd, text: String(text).slice(0, 160), seen };
+}
 /** 두 글자열이 같은지 길이만큼 끝까지 견준다(틀린 자리에서 일찍 끝나 비밀번호를 짐작하게 하지 않으려고). @returns {boolean} [연계] ← guard */
 function same(a, b) { let d = a.length ^ b.length; for (let i = 0; i < b.length; i++) d |= (a.charCodeAt(i % (a.length || 1)) || 0) ^ b.charCodeAt(i); return d === 0; }
 
@@ -129,6 +136,14 @@ export class Core {
         const replies = [];
         for (const a of acts) {
             if (a.t === 'reply') replies.push(a.text);
+            if (a.t === 'restart') {   // [서버 다시 시작](고른 기능 3-1) — 받아 줬으면 판정 쉼·자동 올림 미룸을 걸고 상태부터 저장한다(머리말 [저장 순서])
+                this.scaledNow = true;   // 이 분에는 Fly 의 등급을 맞춰 보지 않는다(reconcile) — 방금 요청했다
+                const res = await restart(this.env, this.fetch);
+                flyMark(s, now, res.ok, res.ok ? '다시 시작 요청을 받아 줌' : res.error || '까닭 모름', undefined, res.state ? { state: res.state, kind: s.fly && s.fly.seen ? s.fly.seen.kind : '' } : undefined);
+                const next = restarted(s, res, now, cfg);
+                await this.st.put('state', s);
+                replies.push(...await this.run(s, next, now, cfg));
+            }
             if (a.t === 'push') { replies.push(a.body); await this.notify(s, a, now); }
             if (a.t === 'scale') {
                 this.scaledNow = true;
@@ -165,8 +180,10 @@ export class Core {
         const cfg = config(this.env);
         try {
             const list = (await this.st.get('notices')) || [], id = (list.length ? list[list.length - 1].id : 0) + 1;
-            const only = !!a.only || (a.kind === 'after' && !s.prefs.after) || (a.kind === 'boot' && !s.prefs.boot);
-            list.push({ id, title: a.title, body: a.body, ask: !!a.ask, open: a.open || '', at: now, ...(a.srv ? { srv: 1 } : {}), ...(a.slot ? { slot: a.slot } : {}), ...(a.quiet ? { quiet: 1 } : {}), ...(only ? { only: 1 } : {}), ...(a.test ? { test: 1 } : {}) });
+            const only = !!a.only || (a.kind === 'after' && !s.prefs.after) || (a.kind === 'boot' && !s.prefs.boot) || (a.kind === 'deploy' && s.prefs.deploy === false);
+            // ref = 경고 알림이 가리키는 경고(알림창 [그냥 두기]가 그 경고일 때만 듣게) · down = 알림창 [원래 등급으로 내리기]가 가리키는 올림(올린 때) — sw.js 가 단추와 누른 뒤의 길에 쓴다(고른 기능 2단계)
+            list.push({ id, title: a.title, body: a.body, ask: !!a.ask, open: a.open || '', at: now, ...(a.srv ? { srv: 1 } : {}), ...(a.slot ? { slot: a.slot } : {}), ...(a.quiet ? { quiet: 1 } : {}), ...(only ? { only: 1 } : {}), ...(a.test ? { test: 1 } : {}),
+                ...(a.ref ? { ref: a.ref } : {}), ...(a.down ? { down: a.down } : {}) });
             await this.st.put('notices', trim(list));   // 휴대폰이 아직 안 가져간 알림을 잠깐 들고 있는 줄 — 감시자 알림 20건 + 서버가 부탁한 알림 20건(trim)
             if (only) return;   // 목록에만 — 휴대폰을 깨우지 않는다(받은 휴대폰 없음으로 적지도 않는다: 보내려 하지 않았다)
             const subs = (await this.st.get('subs')) || [], keys = await this.keys(), self = (await this.st.get('self')) || 'https://seagnal-watchdog.workers.dev';
@@ -200,6 +217,8 @@ export class Core {
      *     사용 시간·요금은 처음 올린 때부터 그대로 센다.
      *  ② 올리기 요청의 답을 못 받았는데(PENDING_MIN 안) 실제로는 올라가 있다 → 「전용 CPU 사용 중」으로 받아들인다(안 그러면 영영 안 내리고 요금도 안 센다).
      *  ③ 내리기 요청의 답을 못 받았는데 실제로는 내려가 있다 → 「내렸다」로 받아들인다(안 그러면 ①이 다시 올린다).
+     * 읽은 머신 상태(켜짐·멈춤)는 버리지 않고 s.fly.seen 에 적는다(flyMark — 고른 기능 라-3). 손으로 다시 시작한 뒤에는 「Fly 에서 켜져 있음」을 볼 때까지(길어야 10분) 매분 읽는다 — 내린 직후와 같은 방식이다.
+     * ①의 기록·알림은 까닭을 가려 적는다: 10분 안에 서버가 「새 버전 배포」로 다시 시작한 것을 봤으면 배포 때문이고(서버가 두 번 다시 시작한다 — 배포 한 번 · 다시 올림 한 번), 아니면 까닭을 모른다고 적는다.
      * @param {object} s @param {number} now @param {object} cfg
      * [연계] ← tick(그 분에 등급을 바꾸지 않았을 때만) / → fly.machines · fly.setGuest · logic.scaled · notify
      */
@@ -207,14 +226,19 @@ export class Core {
         const live = (x) => x && now - x.at <= PENDING_MIN * MIN;
         if (!live(s.upTry)) s.upTry = null;
         if (!live(s.downTry)) s.downTry = null;
+        // 이 분에 Fly 목록을 읽는 것은 한 번까지(앞에서 읽었으면 그것을 쓴다)
+        let got;
+        const read = async () => (got = got || (async () => { const m0 = (await machines(this.env, this.fetch))[0]; if (m0) flyMark(s, now, true, `지금 등급 ${label(m0.config.guest)}`, undefined, m0); if (m0 && s.rs && !s.rs.fail && !s.rs.live && m0.state === 'started') s.rs.live = now; return m0; })());
         // 내린 직후: Fly 에서 「원래 등급으로 내려갔나」를 읽어 진행 게이지에 적는다(logic.moveView). 본 것만 적는다 — 못 읽으면 다음 분에 다시 보고, 끝내 못 보면 logic.step 이 기록에 남긴다
-        const mv = s.move;
-        if (mv && mv.dir === 'down' && !mv.grade && !mv.closed && s.phase !== 'up' && now >= s.graceUntil) {
-            try { const g0 = (await machines(this.env, this.fetch))[0]?.config.guest; if (g0 && g0.cpu_kind !== this.upGuest().cpu_kind) mv.grade = now; } catch (e) { /* 다음 분에 다시 본다 */ }
+        // 손으로 다시 시작한 직후: 「Fly 에서 켜져 있음」(logic.restartView 의 마지막 단계)을 볼 때까지 같은 방식으로 읽는다
+        const mv = s.move, rs = s.rs;
+        const moveDown = mv && mv.dir === 'down' && !mv.grade && !mv.closed && s.phase !== 'up', rsWait = rs && !rs.fail && !rs.live && !rs.closed;
+        if ((moveDown || rsWait) && now >= s.graceUntil) {
+            try { const g0 = (await read())?.config.guest; if (moveDown && g0 && g0.cpu_kind !== this.upGuest().cpu_kind) mv.grade = now; } catch (e) { flyMark(s, now, false, e && e.message || e); /* 다음 분에 다시 본다 */ }
         }
         if (s.phase === 'up' ? now < s.graceUntil : !s.upTry) return;
         let g;
-        try { g = (await machines(this.env, this.fetch))[0]?.config.guest; flyMark(s, now, true, `지금 등급 ${label(g)}`); }
+        try { g = (await read())?.config.guest; }
         catch (e) {   // 못 읽은 것은 다음 분에 다시 본다. 전용 CPU 사용 중이면 10분에 한 번 기록에 남긴다 — 화면의 「사용 중」이 확인 못 한 값임을 알 수 있게
             flyMark(s, now, false, e && e.message || e);
             if (s.phase === 'up' && now - (s.readFailAt || 0) >= 10 * MIN) { s.readFailAt = now; note(s, now, `Fly 의 지금 등급을 읽지 못함 — ${e && e.message || e} (전용 CPU 사용 중으로 계속 셉니다)`, cfg); }
@@ -249,9 +273,13 @@ export class Core {
         if (res.ok) {
             s.graceUntil = now + cfg.GRACE_MIN * MIN; s.reapplyFailAt = 0;
             s.goodSince = 0;   // 서버가 방금 공유형으로 돌았고 또 한 번 다시 켜진다 — 「연속 정상」을 처음부터 센다. 없으면 쉬는 3분 뒤 옛 값으로 곧바로 내려 3분 사이에 재시작이 세 번 난다(별도 검토 「중간 2」)
-            note(s, now, `서버 등급이 ${label(g)}(으)로 되돌아가 있어 다시 전용 CPU 로 올림 (코드 배포 때 생김)`, cfg);
+            // 까닭(고른 기능 4-24): 10분 안에 「새 버전 배포」로 다시 시작한 것을 봤으면 배포가 fly.toml 의 등급으로 되돌린 것이다 — 그때는 서버가 두 번 다시 시작한다(배포 · 다시 올림).
+            // 못 봤으면 까닭을 지어내지 않는다(손으로 `fly scale` 했거나, 배포를 감시자가 아직 못 봤을 수 있다)
+            const dep = (s.boots || []).filter((at) => now - at <= 10 * MIN && (s.bootWhy || {})[at] === 'deploy').pop();
+            const why = dep ? `${kst(dep).hm.slice(6)} ${BOOT_WHY.deploy}가 fly.toml 의 등급으로 되돌림 — 서버가 배포로 한 번, 다시 올리며 한 번 다시 시작합니다` : '까닭은 모릅니다(새 버전 배포나 손으로 바꾼 것일 수 있습니다)';
+            note(s, now, `서버 등급이 ${label(g)}(으)로 되돌아가 있어 다시 전용 CPU 로 올림 — ${why}`, cfg);
             await this.st.put('state', s);
-            await this.notify(s, { title: '등급이 되돌아가 다시 올림', body: `전용 CPU 사용 중인데 서버 등급이 ${label(g)}(으)로 바뀌어 있어 다시 올렸습니다. 코드 배포 때 생기는 일입니다. 내리려면 앱의 [원래대로 내리기]를 눌러 주세요.`, slot: 'cpu' }, now);
+            await this.notify(s, { title: '등급이 되돌아가 다시 올림', body: `전용 CPU 사용 중인데 서버 등급이 ${label(g)}(으)로 바뀌어 있어 다시 올렸습니다. ${why}. 내리려면 앱의 [원래대로 내리기]를 눌러 주세요.`, slot: 'cpu' }, now);
         } else if (now - (s.reapplyFailAt || 0) >= 10 * MIN) {   // 실패가 이어져도 10분에 한 번만 알린다 — 없으면 매분 같은 알림이 온다
             s.reapplyFailAt = now;
             note(s, now, `서버 등급이 ${label(g)}(으)로 되돌아가 있는데 다시 올리지 못함 — ${res.error}`, cfg);
@@ -268,9 +296,9 @@ export class Core {
      */
     async gradeLine(s, now) {
         try {
-            const g = (await machines(this.env, this.fetch))[0]?.config.guest;
+            const m0 = (await machines(this.env, this.fetch))[0], g = m0 && m0.config.guest;
             const odd = g && s.phase !== 'up' && g.cpu_kind === this.upGuest().cpu_kind;
-            flyMark(s, now, true, `지금 등급 ${label(g)}`, !!odd);   // odd 는 「살펴볼 것」의 「감시자가 올리지 않았는데 전용 CPU」 — 다음 9시까지(또는 다른 곳에서 등급을 다시 읽을 때까지) 남는다
+            flyMark(s, now, true, `지금 등급 ${label(g)}`, !!odd, m0);   // odd 는 「살펴볼 것」의 「감시자가 올리지 않았는데 전용 CPU」 — 다음 9시까지(또는 다른 곳에서 등급을 다시 읽을 때까지) 남는다
             return ` · Fly 등급: ${label(g)}${odd ? ' ⚠감시자가 올린 것이 아닌데 전용 CPU 입니다. 자동으로 내리지 않으니 요금을 확인해 주세요.' : ''}`;
         } catch (e) { flyMark(s, now, false, e && e.message || e); return ` · Fly 등급을 읽지 못했습니다(${e && e.message || e})`; }
     }
@@ -428,10 +456,12 @@ export class Core {
      * 버튼 하나를 처리한다.
      * ping = 설정 맨 위 [시험 알림 보내기](고른 기능 나-4) — 단추 없는 알림 한 건을 「연결」 자리로 보내고 s.ping 에 보낸 때를 적는다. 도착은 휴대폰이 글을 받으러 온 때(/api/notice 의 pong)로 본다.
      * hold = 전용 CPU 사용 중 [시간 바꾸기] · approve 는 올려 둘 시간(hold)을 함께 받는다(logic.command).
-     * @param {string} cmd approve·approve_alert·ignore·down·hold·test·ping·forget @param {number} [hold] 올려 둘 시간(분, logic.HOLDS — 밖의 값은 command 가 버린다) @returns {Promise<string>} 결과 문장
+     * restart = [서버 다시 시작](고른 기능 3-1) · down_alert = 알림창 [원래 등급으로 내리기]를 앱에서 확인한 것(ref = 그 알림의 올림) · ignore_alert = 알림창 [그냥 두기](ref = 그 알림의 경고) — logic.command
+     * @param {string} cmd approve·approve_alert·ignore·ignore_alert·down·down_alert·hold·restart·test·ping·forget @param {number} [hold] 올려 둘 시간(분, logic.HOLDS — 밖의 값은 command 가 버린다)
+     * @param {number} [ref] 알림이 가리키는 것(올린 때 · 경고 표식) @returns {Promise<string>} 결과 문장
      * [연계] ← handle(/api/cmd · /api/act) → logic.command · run · notify
      */
-    cmd(cmd, hold) {
+    cmd(cmd, hold, ref) {
         return this.exclusive(async () => {
             const cfg = config(this.env), s = await this.load(), now = this.now();
             let text;
@@ -439,7 +469,7 @@ export class Core {
                 try {
                     const list = await machines(this.env, this.fetch), up = this.upGuest().cpu_kind;
                     text = `Fly 연결 성공 — 머신 ${list.length}대, 지금 등급: ${list.map((m) => label(m.config.guest)).join(' / ')}`;
-                    flyMark(s, now, true, `서버 ${list.length}대 · 지금 등급 ${list.map((m) => label(m.config.guest)).join(' / ')}`, s.phase !== 'up' && list.some((m) => m.config.guest.cpu_kind === up));
+                    flyMark(s, now, true, `서버 ${list.length}대 · 지금 등급 ${list.map((m) => label(m.config.guest)).join(' / ')}`, s.phase !== 'up' && list.some((m) => m.config.guest.cpu_kind === up), list[0]);
                 } catch (e) { text = `Fly 연결 실패 — ${e.message}`; flyMark(s, now, false, e.message); }
                 note(s, now, `${text}`, cfg);
             } else if (cmd === 'forget') {   // 휴대폰을 잃어버렸거나 구독 주소가 샜을 때 — 구독 주소는 알림 버튼의 열쇠라 지울 길이 있어야 한다
@@ -455,7 +485,7 @@ export class Core {
                     await this.notify(s, { title: `시험 알림 · ${at}`, body: '연습입니다. 서버에는 아무 일도 없습니다. 이 알림이 보이면 알림 길은 정상입니다.', slot: 'link', test: true }, now);
                     text = `${at} 시험 알림을 보냈습니다.`;
                 }
-            } else text = (await this.run(s, command(s, cmd, now, cfg, hold), now, cfg)).join(' ');
+            } else text = (await this.run(s, command(s, cmd, now, cfg, hold, ref), now, cfg)).join(' ');
             await this.afterwards(s, now, cfg);
             await this.st.put('state', s);
             return text;
@@ -538,7 +568,8 @@ export class Core {
                 return json({ items });
             }
             // 알림의 [올리기]는 「그 경고가 아직 살아 있을 때」만 듣는다 — 몇 시간 뒤 묵은 알림을 눌러 서버가 올라가면 안 된다
-            return json({ text: await this.cmd({ approve: 'approve_alert', ignore: 'ignore' }[body.cmd] || '') });
+            // [그냥 두기]는 그 알림의 경고(ref)가 지금 살아 있는 경고일 때만 듣는다(고른 기능 4-25 — 묵은 알림이 새 경고의 자동 올림을 30분 막지 않게)
+            return json({ text: await this.cmd({ approve: 'approve_alert', ignore: 'ignore_alert' }[body.cmd] || '', undefined, Number(body.ref) || 0) });
         }
         // 우리 앱 서버가 「관리자 앱에 알림을 띄워 달라」고 부탁하는 길(1:1 문의 도착 · 예약 세션 보고 등 서버의 관리자 알림 — local_server/services/watchdog_push.js).
         // 서버의 서명이 맞아야 한다(fromServer). 나눠 갖는 비밀 값은 쓰지 않는다 — 종전의 머리말 X-Push-Key 길은 2026-12-15 에 없앴다(쓰이지 않는 문을 남겨 두지 않는다).
@@ -581,6 +612,8 @@ export class Core {
                 got: gotView(await this.st.get('notices')),
                 // ── 고른 기능 1단계(2026-12-16) ── looks = 「살펴볼 것」(9시 알림과 같은 함수 — 화면용) · kinds·always = 설정 「알림 종류」 · fly = 마지막으로 Fly 에 물어본 결과
                 looks: lookItems(s, srv, now, cfg, { devices: subs.length }), kinds: KINDS.map((k) => ({ id: k.id, name: k.name, sub: k.sub })), always: ALWAYS, fly: s.fly,
+                // sending = 서버가 지금 특보 알림을 보내는 중인가(서버 요약 — traffic.sendingView). 받은 지 10분이 넘었거나 서버가 아직 싣지 않으면 null(모름) — [서버 다시 시작] 묻는 창(고른 기능 3-1)
+                sending: sendingView(srv, now),
                 ping: s.ping ? { at: s.ping.at, n: s.ping.n, got: arrived.length, first: arrived.length ? Math.min(...arrived) : 0 } : null,
                 // version = 배포 작업(.github/workflows/watchdog-deploy.yml)이 넘긴 실행 번호와 설치 날짜(한국 날짜 MM/DD). 꼴이 아니면 ''(화면이 「모름」)
                 version: { n: /^\d{1,9}$/.test(v) ? v : '', at: /^\d\d\/\d\d$/.test(d) ? d : '' } });
@@ -611,7 +644,21 @@ export class Core {
             });
         }
         // hold = [올리기]·[시간 바꾸기]에서 고른 올려 둘 시간(분) — logic.command 가 HOLDS 밖의 값은 버린다
-        if (path === '/api/cmd' && req.method === 'POST') return json({ text: await this.cmd(['approve', 'ignore', 'down', 'hold', 'test', 'ping', 'forget'].includes(body.cmd) ? body.cmd : '', Number(body.hold)) });
+        // restart = [서버 다시 시작] · down_alert = 알림창 [원래 등급으로 내리기]를 누르고 앱에서 확인한 것(up = 그 알림의 올림 때) — 고른 기능 2단계
+        if (path === '/api/cmd' && req.method === 'POST') return json({ text: await this.cmd(['approve', 'ignore', 'down', 'hold', 'test', 'ping', 'forget', 'restart', 'down_alert'].includes(body.cmd) ? body.cmd : '', Number(body.hold), Number(body.up) || 0) });
+        // 새 버전 올리기가 실패했다(고른 기능 4-26) — .github/workflows/deploy.yml 의 실패 단계가 감시자 비밀번호(WATCHDOG_PASSWORD — 감시자 배포용으로 GitHub 금고에 이미 있는 값)로 부른다.
+        // 알림 한 건(자리 deploy · 설정 「새 버전이 올라가지 못했을 때」에서 목록에만으로 돌릴 수 있다) + 기록 한 줄. 판단(경고·전환)에는 쓰지 않는다
+        if (path === '/api/deploy-failed' && req.method === 'POST') {
+            const run = /^\d{1,9}$/.test(String(body.run || '')) ? String(body.run) : '', sha = /^[0-9a-f]{7,40}$/.test(String(body.sha || '')) ? String(body.sha).slice(0, 7) : '';
+            const where = String(body.step || '') === 'deploy' ? 'Fly 에 올리는 단계' : String(body.step || '') === 'before' ? '올리기 전 준비 단계' : '';
+            return this.exclusive(async () => {
+                const s = await this.load(), now = this.now(), what = [run ? `작업 ${run}번` : '', sha ? `코드 ${sha}` : '', where ? `${where}에서 멈춤` : ''].filter(Boolean).join(' · ');
+                note(s, now, `새 버전이 올라가지 못했습니다${what ? ` — ${what}` : ''} (GitHub 배포 작업이 알려 옴)`, config(this.env));
+                await this.notify(s, { title: '새 버전이 올라가지 못했습니다', body: `${what ? what + '. ' : ''}서버가 지금 어떤 상태인지는 홈 화면의 응답으로 봐 주세요. 까닭은 GitHub › Actions 의 「Deploy to Fly.io」 기록에 있습니다.`, slot: 'deploy', kind: 'deploy', open: '/#log' }, now);
+                await this.st.put('state', s);
+                return json({ ok: true });
+            });
+        }
         if (path === '/api/subscribe' && req.method === 'POST') {
             if (!/^https:\/\//.test(body.endpoint || '')) return json({ error: '구독 정보가 올바르지 않습니다.' }, 400);
             const all = (await this.st.get('subs')) || [];

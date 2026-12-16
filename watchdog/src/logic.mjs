@@ -41,6 +41,13 @@ export const DEFAULTS = {
     // ▼감시가 쉬었다 돌아오면 알림(2026-12-16 고른 기능 나-1). GAP_MIN 과 따로 둔다 — 3분으로 알리면 예약 실행이 몇 분 빠지는 흔한 일마다 울린다.
     //   10분 = 그 사이에 장애 경고(3분 이어짐)와 자동 올림(경고 뒤 5분)이 둘 다 늦었을 수 있는 길이. 없으면 감시자가 몇 시간 쉬어도 다음 날 9시 알림이 안 와야 안다.
     RESUME_MIN: 10,
+    // ▼고른 기능 2단계(2026-12-16 — DESIGN.md 「고른 기능 2단계 — 다시 시작·알림창 내리기·자동 올림 미루기」)
+    // 손으로 [서버 다시 시작]이나 [내리기]를 누른 뒤에는 자동 올림을 판정 쉼(GRACE_MIN) 끝에서 이만큼 더 미룬다(사용자 승인 「3분쯤 미루기」).
+    //   없으면: 경고 중에 다시 시작하면 쉬는 3분이 끝나자마자(쉬기 전부터 이어 센 「연속 나쁨」으로) 자동으로 올려 서버가 3분 사이에 또 꺼졌다 켜진다(디자인 보고서 「안전에서 나온 것」 셋째 줄)
+    HAND_MIN: 3,
+    // 올리거나 내리거나 다시 시작한 지 이 안에 또 바꾸려 하면 화면이 더 강하게 묻는다(막지는 않는다 — 고른 기능 4-25 · 3-1).
+    //   10분 = 진행 단계를 지켜보는 시간(MOVE_MIN)과 같다 — 그 안이면 앞의 재시작이 아직 끝났는지도 모르는 채로 서버를 또 한 번 다시 시작하게 된다. 없으면 몇 초 사이에 올림·내림(재시작 두 번)을 되풀이해도 아무 말이 없다
+    SOON_MIN: 10,
     EXTRA_USD_PER_HOUR: 0.0645, // 전용 2개·4GB(0.0861) − 공유 8개·2GB(0.0216) 시간당 달러. ⚠미국 기준 요금표 값이고 도쿄 값은 확인하지 못했다(DESIGN.md 「비용 계산과 기록」)
     KRW_PER_USD: 1400,      // ⚠어림값(확인하지 않았다) — 원화는 "약"으로만 보여 준다
     LOG_MAX: 200,           // 저장소 값 하나의 크기 한도 안에 넉넉히 들게
@@ -69,7 +76,8 @@ export function initialState() {
         inc: null, incidents: [],   // 경고부터 정상으로 돌아올 때까지를 「일」 하나로 묶는다: 지금 진행 중인 것 + 끝난 것들 { from, to, kind, up(전용 CPU 분) }
         // 브리핑 주기(daily·twice·weekly·hours·none) · hours 일 때 몇 시간마다 · 일이 끝난 뒤 보고 · 서버 다시 시작 알림(after·boot — false 면 울리지 않고 목록에만)
         // · hush = 별일 없는 정리 브리핑은 울리지 않고 목록에만 · fee = 이번 달 추가 요금 알림 기준(달러, 0 = 받지 않음) · only = 목록에만 둘 서버 알림 묶음(report.mjs KINDS 의 id)
-        prefs: { brief: 'daily', every: 3, after: true, boot: false, hush: true, fee: 10, only: [] },
+        // deploy = 새 버전이 올라가지 못했을 때(고른 기능 4-26 — core /api/deploy-failed) 울림(true) · 목록에만(false)
+        prefs: { brief: 'daily', every: 3, after: true, boot: false, hush: true, fee: 10, only: [], deploy: true },
         briefed: '',                // 마지막으로 보낸 정리 브리핑의 표식(저녁 정리·몇 시간마다 정리가 같은 것을 두 번 보내지 않게)
         // ── 홈 화면 「최근 60분 선」용(2026-12-15 사용자 선택 「B안 최근 60분 선」 — DESIGN.md 「홈 맨 위 — 최근 60분 선」). 경고·전환 판단에는 쓰지 않는다 ──
         mins: [],                   // 최근 60분의 1분 값 [[잰 때 ms, 응답 ms 또는 -1(답 없음)], …] — 오래된 것은 step 이 버린다
@@ -78,6 +86,11 @@ export function initialState() {
         fee: null,                  // 이번 달 요금이 알림 기준을 넘은 것을 알린 표식 { month:'2026-12', limit(그때의 기준 달러), at } — 같은 달·같은 기준이면 다시 울리지 않는다
         fly: null,                  // 마지막으로 Fly 에 물어본 결과 { at, ok, key(열쇠 문제인가), odd(감시자가 올리지 않았는데 전용인가), text } — 「살펴볼 것」 · 설정의 Fly 연결 줄
         ping: null,                 // 마지막 시험 알림 { at, n(그때 등록된 휴대폰 수) } — 도착은 등록 줄의 pong 으로 본다(core /api/notice)
+        // ── 고른 기능 2단계(2026-12-16) ──
+        handUntil: 0,               // 손으로 다시 시작·내리기를 누른 뒤 자동 올림을 하지 않는 때까지(ms) — 판정 쉼 끝 + HAND_MIN
+        rs: null,                   // 손으로 한 서버 다시 시작의 진행 { at(Fly 가 요청을 받은 때), boot(다시 켜진 것을 본 때), ok(그 뒤 첫 정상 응답), live(Fly 에서 「켜져 있음」을 읽은 때), closed } 0 = 아직 못 봄
+                                    //   · 실패면 { at, fail:'까닭' }. 화면 진행 카드와 「또 누르면 더 강하게 묻기」에만 쓰고 올림·내림 판단에는 쓰지 않는다
+        downBy: '',                 // 마지막으로 내린 것이 누구였나(auto · user · notif — 알림창에서) — 「방금 내렸습니다 · 13:20에 내가 내렸습니다」
         keep: false, holdRule: 0,   // keep = 「내가 내릴 때까지」를 골라 올렸다(자동으로 내리지 않는다) · holdRule = 올릴 때 규칙(holdFor)이 정한 최소 유지 — [시간 바꾸기]가 이보다 줄이지 않는다
     };
 }
@@ -154,7 +167,7 @@ function addStat(s, obs, lv, now, cfg) {
 }
 
 /** 서버가 다시 시작한 까닭을 기록 줄·알림에 적는 말. [연계] ← track (정리 문장의 짧은 말은 report.mjs WHY_SHORT) */
-export const BOOT_WHY = { deploy: '새 버전 배포', same: '같은 버전 그대로 다시 뜸(새 버전을 올린 것이 아닙니다)', grade: '감시자가 등급을 바꿈' };
+export const BOOT_WHY = { deploy: '새 버전 배포', same: '같은 버전 그대로 다시 뜸(새 버전을 올린 것이 아닙니다)', grade: '감시자가 등급을 바꿈', restart: '손으로 다시 시작' };
 
 /** 목록 끝에 하나를 보태고 LIST_MAX 를 넘는 오래된 것은 버린다. 예: keep(s.boots, now, cfg) [연계] ← track · closeInc */
 function keep(list, item, cfg) { list.push(item); if (list.length > cfg.LIST_MAX) list.splice(0, list.length - cfg.LIST_MAX); }
@@ -180,8 +193,10 @@ function track(s, obs, lv, now, cfg, gap, acts) {
     if (!obs.started) return;
     if (s.started && s.started !== obs.started) {
         // 까닭: 버전 표식이 바뀌었으면 새 버전을 올린 것 · 감시자가 요즘(10분 안) 등급을 바꿨거나 바꾸는 중이면 그것 · 표식이 그대로면 같은 버전으로 다시 뜬 것 · 표식을 모르면 말하지 않는다
+        // 손으로 다시 시작한 뒤(MOVE_MIN 안) 처음 본 다시 시작은 그것이다 — 답은 실패였어도 Fly 에는 적용됐을 수 있어 실패한 요청도 센다(고른 기능 2단계)
+        const restarted = !!s.rs && !s.rs.boot && now - s.rs.at < cfg.MOVE_MIN * MIN;
         const scaled = now < s.graceUntil || !!s.upTry || !!s.downTry || (s.upAt && now - s.upAt < 10 * MIN) || (s.downAt && now - s.downAt < 10 * MIN);
-        const why = s.build && obs.build && s.build !== obs.build ? 'deploy' : scaled ? 'grade' : s.build && obs.build ? 'same' : '';
+        const why = s.build && obs.build && s.build !== obs.build ? 'deploy' : restarted ? 'restart' : scaled ? 'grade' : s.build && obs.build ? 'same' : '';
         keep(s.boots, now, cfg);
         const kept = (o) => Object.fromEntries(s.boots.filter((at) => (o || {})[at]).map((at) => [at, o[at]]));   // 목록에서 밀려난 때의 것은 같이 버린다
         s.bootWhy = kept(s.bootWhy); s.bootBad = kept(s.bootBad);
@@ -254,6 +269,17 @@ export function step(s, obs, now, cfg) {
             if (miss.length) note(s, now, `⚠${mv.dir === 'up' ? '올린' : '내린'} 뒤 ${cfg.MOVE_MIN}분 동안 확인하지 못한 것: ${miss.join(' · ')}`, cfg);
         }
     }
+    // 손으로 한 서버 다시 시작의 진행(화면 카드) — 위 올림·내림 진행과 같은 방식으로 실제로 본 것만 적는다. 「Fly 에서 켜져 있음」은 core.reconcile 이 적는다
+    const rs = s.rs;
+    if (rs && !rs.fail && !rs.closed) {
+        if (!rs.boot && (s.boots || []).some((at) => at > rs.at)) rs.boot = now;
+        if (rs.boot && !rs.ok && lv === 'ok') rs.ok = now;
+        if (now - rs.at > cfg.MOVE_MIN * MIN) {
+            rs.closed = true;
+            const miss = [[rs.boot, '서버가 다시 켜진 것'], [rs.ok, '다시 켜진 뒤의 정상 응답'], [rs.live, 'Fly 에서 「켜져 있음」']].filter((x) => !x[0]).map((x) => x[1]);
+            if (miss.length) note(s, now, `⚠손으로 다시 시작한 뒤 ${cfg.MOVE_MIN}분 동안 확인하지 못한 것: ${miss.join(' · ')}`, cfg);
+        }
+    }
 
     // 이번 달 추가 요금이 설정의 기준(prefs.fee 달러)을 넘는 순간 한 번 울린다. 같은 달·같은 기준이면 다시 울리지 않고, 달이 바뀌거나 기준을 바꾸면 다시 센다(사용자 결정 2026-12-16 「한 번만」).
     // 그 달이 끝날 때까지는 9시 알림(아래 over)·홈 전용 CPU 카드·「살펴볼 것」에 계속 적힌다. 0 = 받지 않음
@@ -261,7 +287,8 @@ export function step(s, obs, now, cfg) {
     if (lim > 0 && monthUsd(s, now, cfg) > lim && !feeOver(s, now)) {
         s.fee = { month: t.month, limit: lim, at: now };
         note(s, now, `이번 달 추가 요금이 알림 기준 ${lim}달러를 넘음 — 전용 CPU ${span(mm)}, ${cost(mm, cfg)}`, cfg);
-        push(acts, `이번 달 추가 요금이 ${lim}달러를 넘었습니다`, `${Number(t.month.slice(5))}월 전용 CPU ${span(mm)} · ${won(mm, cfg)}(어림 · 약 ${monthUsd(s, now, cfg).toFixed(2)}달러).${s.phase === 'up' ? ' 지금 전용 CPU 사용 중입니다. 내리려면 앱의 [원래대로 내리기]를 눌러 주세요.' : ''} 이 달이 끝날 때까지 매일 9시 알림에 적습니다.`, false, { slot: 'cpu' });
+        const dn = s.phase === 'up' && downable(s, lv, now, cfg) === '';   // 알림창 [원래 등급으로 내리기]를 달 수 있나(고른 기능 3-2) — 전용 CPU 사용 중이고 응답이 정상일 때만
+        push(acts, `이번 달 추가 요금이 ${lim}달러를 넘었습니다`, `${Number(t.month.slice(5))}월 전용 CPU ${span(mm)} · ${won(mm, cfg)}(어림 · 약 ${monthUsd(s, now, cfg).toFixed(2)}달러).${s.phase === 'up' ? ` 지금 전용 CPU 사용 중입니다. ${dn ? DOWN_NOTE : '내리려면 앱의 [원래대로 내리기]를 눌러 주세요.'}` : ''} 이 달이 끝날 때까지 매일 9시 알림에 적습니다.`, false, { slot: 'cpu', ...(dn ? { down: s.upAt } : {}) });
     }
     // 매일 09시 뒤 첫 확인 때 「감시 정상」 — 감시자가 조용히 죽은 것과 서버가 멀쩡한 것이 같아 보이지 않게 (CLAUDE.md 결정로그 ②)
     if (t.hour >= 9 && s.daily !== t.day) {
@@ -288,7 +315,7 @@ export function step(s, obs, now, cfg) {
             const prev = s.incidents[s.incidents.length - 1];
             s.inc = { from: Math.max(s.bad ? s.bad.from : s.badSince, prev ? prev.to : 0), kind };
             note(s, now, `서버 응답 ${kind} — 경고 보냄 (${kind === '장애' ? cfg.DOWN_CHECKS : cfg.SLOW_CHECKS}분째${relapse ? ', 되돌린 지 얼마 안 돼 다시 나빠짐' : ''})`, cfg);
-            push(acts, `서버 응답 ${kind}`, alertBody(s, obs, now, cfg), true, ALERT);
+            push(acts, `서버 응답 ${kind}`, alertBody(s, obs, now, cfg), true, { ...ALERT, ref: s.badSince });   // ref = 이 경고의 표식 — 알림창의 [그냥 두기]가 이 경고의 것일 때만 듣게(command 'ignore_alert')
         }
     } else if (s.phase === 'alerted' || s.phase === 'ignored') {
         if (lv === 'ok') {
@@ -305,13 +332,13 @@ export function step(s, obs, now, cfg) {
                 if (now - s.ignoredAt >= cfg.IGNORE_REASK_MIN * MIN) {
                     Object.assign(s, { phase: 'alerted', alertedAt: now, remindedAt: now });
                     note(s, now, `「그냥 두기」 뒤 ${cfg.IGNORE_REASK_MIN}분이 지나도 계속 나쁨 — 다시 물음`, cfg);
-                    push(acts, `서버 응답 ${s.alertKind} 계속`, alertBody(s, obs, now, cfg), true, ALERT);
+                    push(acts, `서버 응답 ${s.alertKind} 계속`, alertBody(s, obs, now, cfg), true, { ...ALERT, ref: s.badSince });
                 }
-            } else if (autoAllowed(now, cfg) && now - s.alertedAt >= cfg.AUTO_AFTER_MIN * MIN && s.badRun >= cfg.DOWN_CHECKS) {   // 「계속 나쁘면」 — 5분 지난 뒤의 표본 하나로 올리지 않는다
+            } else if (autoAllowed(now, cfg) && now - s.alertedAt >= cfg.AUTO_AFTER_MIN * MIN && s.badRun >= cfg.DOWN_CHECKS && now >= (s.handUntil || 0)) {   // 「계속 나쁘면」 — 5분 지난 뒤의 표본 하나로 올리지 않는다 · 손으로 다시 시작·내리기를 누른 직후면 handUntil 까지 미룬다
                 acts.push({ t: 'scale', dir: 'up', by: 'auto' });
             } else if (now - s.remindedAt >= cfg.REMIND_MIN * MIN) {
                 s.remindedAt = now;
-                push(acts, `서버 응답 ${s.alertKind} 계속`, alertBody(s, obs, now, cfg), true, ALERT);
+                push(acts, `서버 응답 ${s.alertKind} 계속`, alertBody(s, obs, now, cfg), true, { ...ALERT, ref: s.badSince });
             }
         }
     } else if (s.phase === 'up') {
@@ -338,7 +365,8 @@ export function step(s, obs, now, cfg) {
         const days = Math.floor((now - s.upAt) / (1440 * MIN));
         if (days >= 1 && days !== s.longDays) {
             s.longDays = days;
-            push(acts, '전용 CPU 사용 계속', `전용 CPU 로 올린 지 ${span((now - s.upAt) / MIN)}째입니다. 이번 전환 추가 요금 ${cost((now - s.upAt) / MIN, cfg)}.${s.keep ? ' 「내가 내릴 때까지」로 올려 두어 스스로 내려가지 않습니다.' : ''}`, false, { slot: 'cpu' });
+            const dn = downable(s, lv, now, cfg) === '';   // 알림창 [원래 등급으로 내리기](고른 기능 3-2) — 응답이 정상이고 등급을 바꾸는 중이 아닐 때만 단다
+            push(acts, '전용 CPU 사용 계속', `전용 CPU 로 올린 지 ${span((now - s.upAt) / MIN)}째입니다. 이번 전환 추가 요금 ${cost((now - s.upAt) / MIN, cfg)}.${s.keep ? ' 「내가 내릴 때까지」로 올려 두어 스스로 내려가지 않습니다.' : ''}${dn ? ' ' + DOWN_NOTE : ''}`, false, { slot: 'cpu', ...(dn ? { down: s.upAt } : {}) });
         }
         // 「내가 내릴 때까지」(keep)로 올렸으면 자동으로 내리지 않는다 — 내리는 것은 사람의 [원래대로 내리기]뿐이다(하루가 넘으면 위 「전용 CPU 사용 계속」이 하루 한 번 알린다)
         if (!s.keep && now - s.upAt >= s.holdMin * MIN && s.goodSince && now - s.goodSince >= cfg.STABLE_MIN * MIN) acts.push({ t: 'scale', dir: 'down', by: 'auto' });
@@ -346,9 +374,29 @@ export function step(s, obs, now, cfg) {
     return acts;
 }
 
+/**
+ * 알림창 [원래 등급으로 내리기]를 달거나 들어줘도 되는지(고른 기능 3-2 · 디자인 보고서 「안전에서 나온 것」 첫 줄 — 단추를 달 때와 누를 때 모두 본다).
+ * 넷을 본다: ①전용 CPU 사용 중인가 ②감시자가 방금(3분 안) 잰 응답이 정상인가 ③등급을 바꾸거나 다시 시작하는 중이 아닌가 ④Fly 열쇠가 죽어 있지 않은가.
+ * 「그 알림이 가리키는 올림인가」는 누를 때 command('down_alert') 가 따로 본다.
+ * 예: downable(s, 'ok', now, cfg) → '' (된다) · downable(s, 'slow', now, cfg) → '지금 응답이 정상이 아닙니다'
+ * @param {object} s @param {string} lv 방금 잰 값의 단계(ok·slow·down) @param {number} now @param {object} cfg @returns {string} 안 되는 까닭('' = 된다)
+ * [연계] ← step(단추를 달 때) · command('down_alert')(누를 때)
+ */
+export function downable(s, lv, now, cfg) {
+    if (s.phase !== 'up') return '지금은 전용 CPU 로 올린 상태가 아닙니다';
+    if (!s.last || now - s.last.at > cfg.GAP_MIN * MIN) return '감시자가 3분 넘게 서버를 확인하지 못해 지금 응답을 모릅니다';
+    if (lv !== 'ok') return '지금 응답이 정상이 아닙니다';
+    if (now < s.graceUntil || s.upTry || s.downTry) return '등급을 바꾸거나 다시 시작하는 중입니다';
+    if (s.fly && s.fly.key) return 'Fly 열쇠 문제로 지금은 등급을 바꿀 수 없습니다';
+    return '';
+}
+/** 알림창 [원래 등급으로 내리기]를 단 알림의 본문 끝에 붙는 말(사용자 결정 「한 번 더 묻는다」). [연계] ← step */
+const DOWN_NOTE = '[원래 등급으로 내리기]를 누르면 앱이 열려 한 번 더 묻습니다(내리면 서버가 한 번 다시 시작합니다).';
+
 function alertBody(s, obs, now, cfg) {
     const how = obs.ok ? `첫 화면 ${(obs.ms / 1000).toFixed(1)}초` : '응답 없음';
-    const since = span((now - (s.badSince || s.alertedAt)) / MIN), at = s.alertedAt + cfg.AUTO_AFTER_MIN * MIN;
+    // 자동으로 올리는 때 = 경고 + 5분, 다만 손으로 다시 시작·내리기를 누른 직후면 그 미룬 때(handUntil)
+    const since = span((now - (s.badSince || s.alertedAt)) / MIN), at = Math.max(s.alertedAt + cfg.AUTO_AFTER_MIN * MIN, s.handUntil || 0);
     // 자동 전환을 말할 때는 「그 시각에」 자동이 허용되는지로 본다(밤에만 자동일 때 22:57 경고 · 06:56 경고가 거꾸로 안내되지 않게)
     const auto = autoAllowed(at, cfg) ? ` 답이 없고 계속 나쁘면 ${kst(at).hm.slice(6)} 에 자동으로 올립니다.` : cfg.AUTO_MODE === 'night' ? ' 밤 11시부터 아침 7시 사이에는 답이 없으면 자동으로 올립니다.' : '';
     // 언제부터인지를 시각으로 적는다 — 휴대폰이 꺼져 있다 늦게 받으면 「약 5분째」만으로는 지금 일인지 몰라서(고른 기능 다-1).
@@ -365,12 +413,42 @@ export const HOLDS = [0, 60, 180, 360, -1];
  * 앱의 [올리기]는 올려 둘 시간(hold — HOLDS 가운데 하나)을 함께 보낸다(고른 기능 라-1). 알림창의 [올리기](approve_alert)는 고를 곳이 없어 hold 없이 지금 규칙 그대로다.
  * 'hold' = 전용 CPU 사용 중에 [시간 바꾸기] — 지금부터 고른 시간만큼(또는 내가 내릴 때까지 · 안정되면 내림)으로 바꾼다. 올릴 때 규칙이 정한 최소 유지(holdRule)보다 줄이지 않는다.
  * 예: command(s,'approve',now,cfg,180) → [{t:'scale',dir:'up',by:'user',hold:180}] · command(s,'hold',now,cfg,-1) (사용 중) → s.keep = true
- * @param {object} s @param {'approve'|'approve_alert'|'ignore'|'down'|'hold'} cmd @param {number} now @param {object} cfg @param {number} [hold] 올려 둘 시간(분) — HOLDS 밖의 값은 버린다
- * @returns {Array} 할 일 — {t:'reply',text} · {t:'scale',dir,by:'user',hold?}
+ * 고른 기능 2단계(2026-12-16):
+ *  · 'restart' = [서버 다시 시작](3-1) — 등급을 바꾸는 중·다시 시작 중·쉬는 3분 안에는 받지 않는다(restartable). 받으면 {t:'restart'} → core 가 Fly 에 보내고 restarted() 로 결과를 반영한다
+ *  · 'down_alert' = 알림창 [원래 등급으로 내리기]를 누르고 앱에서 한 번 더 확인한 것(3-2). ref = 그 알림이 가리키는 올림(올린 때 ms) — 지금 올림이 아니면 듣지 않는다 · downable 의 넷도 본다
+ *  · 'ignore_alert' = 알림창 [그냥 두기](4-25) — ref = 그 알림의 경고 표식(badSince). 지금 살아 있는 경고의 알림일 때만 듣는다(묵은 알림이 새 경고의 자동 올림을 30분 막지 않게)
+ * 예: command(s,'down_alert',now,cfg,undefined,s.upAt) (응답 정상) → [{t:'scale',dir:'down',by:'notif'}] · ref 가 옛 올림이면 [{t:'reply',text:'이미 지난 알림입니다 …'}]
+ * @param {object} s @param {'approve'|'approve_alert'|'ignore'|'ignore_alert'|'down'|'down_alert'|'hold'|'restart'} cmd @param {number} now @param {object} cfg @param {number} [hold] 올려 둘 시간(분) — HOLDS 밖의 값은 버린다
+ * @param {number} [ref] 알림이 가리키는 것(down_alert = 올린 때 · ignore_alert = 경고 표식)
+ * @returns {Array} 할 일 — {t:'reply',text} · {t:'scale',dir,by:'user'|'notif',hold?} · {t:'restart'}
  * [연계] ← core.mjs (/api/cmd 앱 버튼 · /api/act 알림 버튼)
  */
-export function command(s, cmd, now, cfg, hold) {
+export function command(s, cmd, now, cfg, hold, ref) {
     const h = HOLDS.includes(hold) ? hold : undefined;
+    if (cmd === 'restart') {
+        const why = restartable(s, now, cfg);
+        if (why) { note(s, now, `[서버 다시 시작]을 받지 않음 — ${why}`, cfg); return [{ t: 'reply', text: `다시 시작하지 않았습니다 — ${why}` }]; }
+        return [{ t: 'restart' }];
+    }
+    if (cmd === 'down_alert') {
+        // 그 알림이 가리키는 올림이 지금 올림인가 — 묵은 알림을 눌렀는데 그 사이 내렸다 다시 올렸으면 듣지 않는다
+        if (s.phase !== 'up' || s.upAt !== ref) {
+            const was = Number.isFinite(ref) && ref > 0 ? kst(ref).hm : '그때';
+            note(s, now, `묵은 알림의 [원래 등급으로 내리기] — 받지 않음 · 그 올림(${was})은 이미 내렸습니다`, cfg);
+            return [{ t: 'reply', text: `이미 지난 알림입니다 — ${was}에 올린 것은 이미 내렸습니다.${s.phase === 'up' ? ' 지금 올림은 그 뒤에 따로 올린 것이라 그대로 둡니다.' : ''}` }];
+        }
+        const why = downable(s, s.last ? s.last.level : '', now, cfg);
+        if (why) { note(s, now, `알림창 [원래 등급으로 내리기] — 내리지 않음(${why})`, cfg); return [{ t: 'reply', text: `내리지 않았습니다 — ${why}. 전용 CPU 그대로입니다. 앱의 [원래대로 내리기]로는 내릴 수 있습니다.` }]; }
+        return [{ t: 'scale', dir: 'down', by: 'notif' }];
+    }
+    if (cmd === 'ignore_alert') {
+        if (s.phase !== 'alerted') return [{ t: 'reply', text: '지금은 답을 기다리는 경고가 없습니다.' }];
+        if (!ref || ref !== s.badSince) {
+            note(s, now, '묵은 알림의 [그냥 두기] — 지금 경고의 알림이 아니라 받지 않음', cfg);
+            return [{ t: 'reply', text: '지난 경고의 알림이라 받지 않았습니다. 지금 경고는 앱에서 답해 주세요(답이 없고 계속 나쁘면 자동으로 올립니다).' }];
+        }
+        cmd = 'ignore';
+    }
     if (cmd === 'hold') {
         if (s.phase !== 'up') return [{ t: 'reply', text: '지금은 전용 CPU 로 올린 상태가 아닙니다.' }];
         if (h === undefined) return [{ t: 'reply', text: '올려 둘 시간을 고르지 않았습니다.' }];
@@ -395,6 +473,43 @@ export function command(s, cmd, now, cfg, hold) {
 }
 
 /**
+ * [서버 다시 시작]을 지금 받아도 되는지(고른 기능 3-1 · 4-24 「두 번 안 꺼지게」). 셋 가운데 하나면 받지 않는다:
+ *  ① 등급을 바꾸거나 다시 시작한 뒤 판정을 쉬는 3분 안(서버가 이미 다시 켜지는 중) ② 등급을 바꾸는 요청의 답을 기다리는 중(upTry·downTry)
+ *  ③ 앞서 누른 다시 시작이 아직 켜지는 중(요청 뒤 MOVE_MIN 안이고 정상 응답을 아직 못 봄)
+ * Fly 열쇠 문제는 여기서 막지 않는다 — 열쇠는 고쳐졌을 수 있고 Fly 의 답이 맞다(화면은 흐리게 두고 까닭을 적는다).
+ * 예: restartable(s, now, cfg) → '' (된다) · 올린 지 1분 → '13:10에 등급을 바꿔 서버가 다시 켜지는 중입니다 — 13:13부터 누를 수 있습니다'
+ * @param {object} s @param {number} now @param {object} cfg @returns {string} 안 되는 까닭('' = 된다) [연계] ← command('restart') · view(restart)
+ */
+export function restartable(s, now, cfg) {
+    const rs = s.rs;
+    if (rs && !rs.fail && !rs.ok && !rs.closed && now - rs.at <= cfg.MOVE_MIN * MIN) return `${kst(rs.at).hm.slice(6)}에 다시 시작을 요청했습니다 — 켜지는 것을 기다리는 중입니다`;
+    if (s.upTry || s.downTry) return '등급을 바꾸는 요청의 답을 기다리는 중입니다 — 몇 분 뒤 다시 눌러 주세요';
+    if (now < s.graceUntil) return `서버가 방금 다시 켜지는 중입니다(등급을 바꿨거나 다시 시작함) — ${kst(s.graceUntil).hm.slice(6)}부터 누를 수 있습니다`;
+    return '';
+}
+
+/**
+ * 서버 다시 시작을 Fly 에 보낸 결과를 상태에 반영한다(scaled 의 다시 시작 판).
+ * 받아 줬으면: 판정을 3분 쉬고(graceUntil — 등급을 바꿀 때와 같다) 자동 올림은 그 뒤 HAND_MIN 더 미룬다(handUntil — 사용자 승인 「3분쯤 미루기」).
+ *   이어 센 나쁨·정상 횟수와 「연속 정상」을 처음부터 센다 — 다시 켜지기 전의 횟수로 경고·자동 올림·자동 내림을 하지 않게. 경고 단계(phase)는 그대로 둔다.
+ * 못 받아 줬으면: 그렇다고 적고(rs.fail) 판정은 그대로 둔다(서버가 다시 시작하지 않았을 수 있다).
+ * 예: restarted(s, { ok:true }, now, cfg) → s.graceUntil = now+3분 · s.handUntil = now+6분 · [{t:'reply', text:'다시 시작을 요청했습니다 …'}]
+ * @param {object} s @param {{ok:boolean,error?:string}} res fly.restart 의 결과 @param {number} now @param {object} cfg @returns {Array} 할 일 [연계] ← core.run
+ */
+export function restarted(s, res, now, cfg) {
+    if (!res.ok) {
+        s.rs = { at: now, fail: res.error || '까닭 모름' };
+        note(s, now, `서버 다시 시작 실패 (손으로) — ${s.rs.fail}`, cfg);
+        return [{ t: 'reply', text: `다시 시작하지 못했습니다 — ${s.rs.fail}. 서버는 그대로입니다.` }];
+    }
+    const at = kst(now + cfg.GRACE_MIN * MIN).hm.slice(6), hand = now + (cfg.GRACE_MIN + cfg.HAND_MIN) * MIN;
+    Object.assign(s, { rs: { at: now, boot: 0, ok: 0, live: 0 }, graceUntil: now + cfg.GRACE_MIN * MIN, handUntil: hand, slowCount: 0, downCount: 0, okCount: 0, badRun: 0, goodSince: 0 });
+    const auto = s.phase === 'alerted' && autoAllowed(Math.max(s.alertedAt + cfg.AUTO_AFTER_MIN * MIN, hand), cfg) ? ` 경고 중이라 답이 없고 계속 나쁘면 ${kst(Math.max(s.alertedAt + cfg.AUTO_AFTER_MIN * MIN, hand)).hm.slice(6)}부터 자동으로 올립니다.` : '';
+    note(s, now, `서버 다시 시작 (손으로) — Fly 가 요청을 받음 · ${at}까지는 느려도 세지 않음${auto ? ` · 자동 올림은 ${kst(hand).hm.slice(6)}부터` : ''}`, cfg);
+    return [{ t: 'reply', text: `다시 시작을 요청했습니다. ${at}까지는 느려도 경고로 세지 않습니다.${auto}` }];
+}
+
+/**
  * 올린 뒤 「최소 유지」를 몇 분으로 할지 정한다(그 뒤에는 STABLE_MIN 분 연속 정상이면 내린다).
  * 예: 경고를 거쳐 처음 올림 → 0 · 되돌린 지 30분 안에 다시 나빠져 또 올림(재발 1번) → 60 · 또 그러면 → 120 · 평소에 손으로 올림 → 60
  * @param {object} s relapses = 이어진 재발 횟수(step 이 센다) @param {boolean} viaAlert 경고 중(alerted·ignored)에 올린 것인가 @param {string} by 'auto' 또는 사람이 누른 것 @param {object} cfg
@@ -414,7 +529,7 @@ function holdFor(s, viaAlert, by, cfg) {
  * [연계] ← core.mjs run (Fly 호출 직후) · reconcile
  */
 export function scaled(s, dir, res, now, cfg, by, hold) {
-    const acts = [], who = by === 'auto' ? '자동' : '허가 받음';
+    const acts = [], who = by === 'auto' ? '자동' : by === 'notif' ? '알림창에서' : '허가 받음';   // notif = 알림창 [원래 등급으로 내리기]를 누르고 앱에서 확인한 것
     if (!res.ok) {
         note(s, now, `등급 ${dir === 'up' ? '올리기' : '내리기'} 실패 (${who}) — ${res.error || '까닭 모름'}`, cfg);
         // 「실패」라는 답을 받았거나 답을 못 받았어도 Fly 에는 적용됐을 수 있다 — 시도를 적어 두면 core.reconcile 이 실제 등급을 보고 정리한다
@@ -422,7 +537,7 @@ export function scaled(s, dir, res, now, cfg, by, hold) {
         // 자동 시도가 실패하면 매분 다시 두드리지 않게 기다림을 처음부터 다시 센다
         if (dir === 'up' && by === 'auto') { s.alertedAt = now; s.remindedAt = now; }
         if (dir === 'down' && by === 'auto') s.goodSince = now;
-        push(acts, '등급 변경 실패', `${dir === 'up' ? '전용 CPU 로 올리기' : '원래 등급으로 내리기'}에 실패했습니다: ${res.error || '까닭 모름'}`, dir === 'up' && s.phase === 'alerted', ALERT);
+        push(acts, '등급 변경 실패', `${dir === 'up' ? '전용 CPU 로 올리기' : '원래 등급으로 내리기'}에 실패했습니다: ${res.error || '까닭 모름'}`, dir === 'up' && s.phase === 'alerted', { ...ALERT, ref: s.badSince });
         return acts;
     }
     if (dir === 'up') {
@@ -439,11 +554,13 @@ export function scaled(s, dir, res, now, cfg, by, hold) {
     } else {
         const min = (now - s.upAt) / MIN, m = kst(now).month;
         s.months[m] = (s.months[m] || 0) + min;
-        Object.assign(s, { phase: 'normal', downAt: now, slowCount: 0, downCount: 0, okCount: 0, badRun: 0, holdMin: 0, holdRule: 0, keep: false, downTry: null, graceUntil: now + cfg.GRACE_MIN * MIN,
+        // 손으로 내렸으면(앱 · 알림창) 자동 올림을 판정 쉼 뒤 HAND_MIN 더 미룬다(사용자 승인 「3분쯤 미루기」 — 다시 시작과 같은 규칙)
+        Object.assign(s, { phase: 'normal', downAt: now, downBy: by, handUntil: by === 'auto' ? s.handUntil : now + (cfg.GRACE_MIN + cfg.HAND_MIN) * MIN,
+            slowCount: 0, downCount: 0, okCount: 0, badRun: 0, holdMin: 0, holdRule: 0, keep: false, downTry: null, graceUntil: now + cfg.GRACE_MIN * MIN,
             move: res.same ? null : { dir: 'down', by, at: now, boot: 0, grade: 0, ok: 0 } });   // same = Fly 가 이미 그 등급이라 요청을 보내지 않았다(fly.mjs) — 「요청을 받음」도, 다시 켜질 일도 없다
         note(s, now, `원래 등급으로 되돌림 (${who}) — 전용 CPU 사용 ${span(min)}, 추가 요금 ${cost(min, cfg)}`, cfg);
         closeInc(s, now, cfg, min);
-        push(acts, '원래 등급으로 되돌림', `${by === 'auto' ? `${cfg.STABLE_MIN}분 연속 정상이라 자동으로` : '요청대로'} 원래 등급으로 되돌렸습니다. 전용 CPU 사용 ${span(min)}, 추가 요금 ${cost(min, cfg)}. 이번 달 누계 ${span(s.months[m])}, ${cost(s.months[m], cfg)}.`, false, CALM);
+        push(acts, '원래 등급으로 되돌림', `${by === 'auto' ? `${cfg.STABLE_MIN}분 연속 정상이라 자동으로` : by === 'notif' ? '알림창의 [원래 등급으로 내리기]로' : '요청대로'} 원래 등급으로 되돌렸습니다. 전용 CPU 사용 ${span(min)}, 추가 요금 ${cost(min, cfg)}. 이번 달 누계 ${span(s.months[m])}, ${cost(s.months[m], cfg)}.`, false, CALM);
     }
     return acts;
 }
@@ -469,7 +586,24 @@ function moveView(s, now, cfg) {
     if (!m || (!open && !(m.dir === 'up' && s.phase === 'up'))) return null;
     const steps = [['Fly 가 요청을 받음', m.at], ['서버가 다시 켜짐', m.boot], ['응답 정상', m.ok], [`Fly 에서 ${m.dir === 'up' ? '전용 CPU' : '원래 등급'} 확인`, m.grade]]
         .map(([name, at]) => ({ name, at: at ? kst(at).hm.slice(6) : '', state: at ? 'done' : open ? 'wait' : 'miss' }));
-    return { dir: m.dir, by: m.by === 'auto' ? '자동' : '허가 받음', open, steps, done: steps.filter((x) => x.state === 'done').length, total: steps.length };
+    return { dir: m.dir, by: m.by === 'auto' ? '자동' : m.by === 'notif' ? '알림창에서' : '허가 받음', open, steps, done: steps.filter((x) => x.state === 'done').length, total: steps.length };
+}
+
+/**
+ * 손으로 한 서버 다시 시작의 진행을 화면 카드용으로 만든다(moveView 와 같은 꼴 — 시안 cpu_RestartRun). 요청 뒤 MOVE_MIN 동안만 내준다(그 뒤에는 기록에 남는다).
+ *   다 보지 못한 채 닫혔으면 MOVE_MIN 더 내준다(노란 카드).
+ * 예: { at: 13:40 ms, fail:'', open:true, done:2, total:4, steps:[{name:'Fly 가 요청을 받음',at:'13:40',state:'done'}, {…'서버가 다시 켜짐'…}, {…'응답 정상'…}, {…'Fly 에서 「켜져 있음」 확인'…}] }
+ *     실패면 { at, fail:'Fly 응답 403 — …', steps:[] }
+ * @param {object} s @param {number} now @param {object} cfg @returns {object|null} [연계] ← view / 값을 적는 곳: restarted(at·fail) · step(boot·ok) · core.reconcile(live)
+ */
+function restartView(s, now, cfg) {
+    const r = s.rs, missed = !!r && !r.fail && r.closed && !(r.boot && r.ok && r.live);
+    // 10분 안에 다 못 봤으면(missed) 10분 더 노란 카드로 둔다 — 「못 봤다」는 10분이 지나야 확정되므로, 같은 때에 감추면 그 카드를 볼 틈이 없다
+    if (!r || now - r.at > (missed ? 2 : 1) * cfg.MOVE_MIN * MIN) return null;
+    if (r.fail) return { at: r.at, fail: r.fail, open: false, steps: [], done: 0, total: 0 };
+    const open = !r.closed, steps = [['Fly 가 요청을 받음', r.at], ['서버가 다시 켜짐', r.boot], ['응답 정상', r.ok], ['Fly 에서 「켜져 있음」 확인', r.live]]
+        .map(([name, at]) => ({ name, at: at ? kst(at).hm.slice(6) : '', state: at ? 'done' : open ? 'wait' : 'miss' }));
+    return { at: r.at, fail: '', open, steps, done: steps.filter((x) => x.state === 'done').length, total: steps.length, grace: s.graceUntil > r.at ? s.graceUntil : 0 };   // grace = 느려도 세지 않는 끝(화면 「HH:MM까지는 느려도 경고로 세지 않습니다」)
 }
 
 /**
@@ -486,7 +620,7 @@ export function view(s, now, cfg) {
     const boot = Date.parse(s.started || '');
     // 자동으로 올릴 수 있는 가장 이른 때. step 은 매분 「그 분이 자동 시간대인가」를 보므로(밤에만 자동이면 23시~7시), 경고 + 5분이 아니라
     // 「그때부터 처음으로 자동 시간대가 되는 분」을 찾는다(하루 안에 없으면 0 = 자동으로 올리지 않는다)
-    const from = Math.max(s.alertedAt + cfg.AUTO_AFTER_MIN * MIN, now); let autoAt = 0;
+    const from = Math.max(s.alertedAt + cfg.AUTO_AFTER_MIN * MIN, now, s.handUntil || 0); let autoAt = 0;   // 손으로 다시 시작·내리기를 누른 직후면 미룬 때(handUntil)부터
     for (let i = 0; i < 1440 && !autoAt; i++) if (autoAllowed(from + i * MIN, cfg)) autoAt = from + i * MIN;
     // 경고 전에 이어지고 있는 나쁜 확인들(느림·장애를 가리지 않고 센 s.slowCount 개) 가운데 장애가 몇 번인가 — 섞였으면 화면이 「장애 N분째」라고 하지 않게
     const run = s.slowCount ? (s.mins || []).slice(-s.slowCount) : [], downs = run.filter((m) => m[1] < 0 || m[1] > cfg.DOWN_MS).length;
@@ -527,6 +661,16 @@ export function view(s, now, cfg) {
         rules: `느림 ${cfg.SLOW_MS / 1000}초 초과 ${cfg.SLOW_CHECKS}분 · 장애 ${cfg.DOWN_MS / 1000}초 초과 ${cfg.DOWN_CHECKS}분 · 무응답 ${cfg.AUTO_MODE === 'never' ? '자동 전환 안 함' : cfg.AUTO_AFTER_MIN + '분이면 자동 전환' + (cfg.AUTO_MODE === 'night' ? '(밤에만)' : '')} · ${cfg.STABLE_MIN}분 연속 정상이면 복귀(되돌린 뒤 ${cfg.RELAPSE_MIN}분 안에 다시 나빠져 올린 때와 손으로 올린 때는 최소 ${cfg.HOLD_MIN}분 유지 · 올려 둘 시간을 고르면 그 시각까지 · 「내가 내릴 때까지」는 스스로 내리지 않음)`,
         // 올림·내림 진행과 안정 시간 — 화면 게이지(public/index.html renderMove). 실제로 본 값만 내준다(어림한 남은 시간은 없다)
         move: moveView(s, now, cfg),
+        // ── 고른 기능 2단계(2026-12-16) ──
+        // restart = [서버 다시 시작] 줄과 묻는 창 — can('' = 누를 수 있음, 아니면 까닭) · rs = 진행 카드(restartView) · last = 마지막으로 손으로 다시 시작한 때(ms, 실패 포함 — 10분 안에 또 누르면 더 강하게 묻는다)
+        //   autoAt = 지금 다시 시작하면 자동으로 올릴 수 있는 가장 이른 때(경고 중이고 자동이 허용될 때만, 아니면 0) — 묻는 창의 「답이 없으면 HH:MM부터 자동으로 올립니다」
+        restart: (() => { const hand = now + (cfg.GRACE_MIN + cfg.HAND_MIN) * MIN, a = Math.max(s.alertedAt + cfg.AUTO_AFTER_MIN * MIN, hand);
+            return { can: restartable(s, now, cfg), rs: restartView(s, now, cfg), last: s.rs ? s.rs.at : 0, ok: s.rs && !s.rs.fail ? s.rs.ok : 0, autoAt: s.phase === 'alerted' && autoAllowed(a, cfg) ? a : 0 }; })(),
+        hand: s.handUntil > now ? s.handUntil : 0,   // 손으로 누른 뒤 자동 올림을 미루는 중이면 그 끝(ms)
+        downAt: s.downAt || 0, downBy: s.downBy === 'auto' ? '자동' : s.downBy ? '내가' : '', soon: cfg.SOON_MIN,   // 「방금 내렸습니다」 · 「방금 올렸습니다」 창(4-25)
+        // 전용 CPU 인데도 느림·장애 경고를 보낸 뒤 아직 풀리지 않음 — 홈 빨간 카드(다-4). at = 그 경고를 보낸 때 · run = 지금 이어지는 나쁜 확인 수(분, 방금 정상이면 0). 아니면 null
+        upBad: s.phase === 'up' && s.upBad ? { at: s.upWarnAt, run: s.slowCount } : null,
+        downNo: s.phase === 'up' ? downable(s, l ? l.level : '', now, cfg) : '',   // 알림창 [내리기]가 지금 듣지 않을 까닭('' = 듣는다) — 앱 확인 창이 미리 보여 준다
         // until = 최소 유지가 끝나는 때(ms, 없으면 0) · keep = 「내가 내릴 때까지」(자동으로 내리지 않는다) · by = 누가 올렸나 · at = 올린 때 — 홈 전용 CPU 카드(renderMove)
         calm: s.phase === 'up' ? { need: cfg.STABLE_MIN, have: Math.min(cfg.STABLE_MIN, s.goodSince && l ? Math.max(0, Math.floor((l.at - s.goodSince) / MIN)) : 0), hold: s.holdMin || 0, held: Math.min(s.holdMin || 0, Math.floor((now - s.upAt) / MIN)),
             until: s.holdMin ? s.upAt + s.holdMin * MIN : 0, keep: !!s.keep, by: s.upBy === 'auto' ? '자동' : '내가 올림', at: s.upAt } : null,

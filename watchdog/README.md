@@ -15,7 +15,7 @@
 | `src/traffic.mjs` | 서버가 알려 주는 것(접속 수·요청 수·보낸 알림·관리자 알림을 이쪽으로 넘기다 실패한 것)을 시간대별로 쌓고 문장으로 바꾸는 순수 함수. 10분마다 받아 온다. 경고·전환 판단에는 쓰지 않는다 |
 | `src/probe.mjs` | 서버 응답 시간과 서버가 켜진 시각 재기 + 설정값 읽기 |
 | `src/push.mjs` | 휴대폰에 알림 신호 보내기(웹 푸시) + 우리 앱 서버가 보낸 알림 부탁의 서명 확인 |
-| `src/fly.mjs` | Fly 에 등급 읽기·바꾸기 요청 |
+| `src/fly.mjs` | Fly 에 등급 읽기·바꾸기 요청 · 손으로 하는 서버 다시 시작 요청(`restart`) |
 | `src/core.mjs` | 몸통 — 위 넷을 엮고, 저장하고, 앱 화면의 요청(`/api/*`)에 답한다. 우리 앱 서버가 서명해 보낸 관리자 알림(1:1 문의 도착 등 — `/api/push`)도 여기서 받아 휴대폰에 띄운다(설계 `local_server/services/watchdog_push.design.md`) |
 | `src/worker.mjs` | Cloudflare 껍데기(1분 예약 실행 · 저장소 연결) |
 | `public/` | 감시 화면(`index.html` — 아래 탭 홈·분석·브리핑·기록·관리와 설정, 주소 끝 `#이름` 으로 화면을 바꾼다. 올려 둘 시간 창도 여기. 관리 탭의 단추는 관리자 센터의 그 화면을 앱 안 틀에 띄운다 — 주소 끝 `#frame=<화면 열쇠>`) · 알림 받는 일꾼(`sw.js` — 알림 「자리」마다 한 장으로 덮어 띄우고, 관리자 센터 알림을 누르면 그 틀로 연다) · 홈 화면 설치 정보 |
@@ -28,12 +28,13 @@ node local_server/scripts/test_watchdog_logic.js   # 판단 · 재기 · 알림 
 node local_server/scripts/test_watchdog_core.js    # 몸통(비밀번호 · 경고에서 복귀까지 · 대기 중 끼어드는 일 · 브리핑 설정 · 일 정리 알림 · 상태 크기 · 목록에만 · 시험 알림 · 올려 둘 시간 · 버전)
 node local_server/scripts/test_watchdog_push.js    # 서버의 관리자 알림을 넘겨받기(서버의 진짜 서명 ↔ 감시자의 진짜 확인 · 실패 중·대기 중 끼어드는 일 · 알림 줄)
 node local_server/scripts/test_watchdog_home_ui.js # 홈 맨 위 카드를 실제 화면(Chromium)으로 — 상태마다 보이는 것 · 새 값을 못 받으면 움직임이 멈추는지 · 그래프 기간 · 그래프 말풍선과 경계 표시(약 1분 걸린다)
+node local_server/scripts/test_watchdog_hand_ui.js # 고른 기능 2단계 화면(Chromium) — 다시 시작 묻는 창 셋 · 빨간 카드 · 알림창 [내리기] 뒤 확인 창 · 방금 바꾼 것을 또 바꿀 때 · Fly 열쇠 고장 카드 · 진행 카드. WD_SHOT_DIR=<폴더> 면 그림을 남긴다
 node local_server/scripts/test_watchdog_manage_ui.js # 관리 탭 · 앱 안에 띄운 관리자 센터 · 홈 「처리할 것」 줄 · 아래 탭 점과 숫자(Chromium) — 0 과 모름 · 뒤로 한 번에 틀만 닫힘 · 알림으로 들어옴 · sw.js 가 누른 알림을 어디로 여나
 ```
 
-다섯 다 `scripts/refactor/verify_all.sh` 의 `SUITES` 에 등록돼 있다. 가짜 저장소·가짜 통신·가짜 시계로 돌므로
+여섯 다 `scripts/refactor/verify_all.sh` 의 `SUITES` 에 등록돼 있다(그 밖에 `test_watchdog_link`·`test_watchdog_twa` 도). 가짜 저장소·가짜 통신·가짜 시계로 돌므로
 **실제 Cloudflare·Fly·휴대폰 알림은 검사하지 않는다** — 그것은 올린 뒤 화면의 [Fly 연결 시험]·[알림 켜기]로 확인한다.
-화면(`public/index.html`)은 홈 맨 위 카드와 그 그래프·말풍선(`test_watchdog_home_ui`)과 관리 탭 · 앱 안 틀 · 아래 탭 표시(`test_watchdog_manage_ui`)만 검사한다 — 다른 탭을 고친 뒤에는 실제 브라우저로 띄워 본다(2026-12-15 다섯 탭을 만들 때 그렇게 확인했다. `DESIGN.md` 「1단계에서 확인한 것과 못 한 것」).
+화면(`public/index.html`)은 홈 맨 위 카드와 그 그래프·말풍선(`test_watchdog_home_ui`)과 관리 탭 · 앱 안 틀 · 아래 탭 표시(`test_watchdog_manage_ui`), 다시 시작·내리기 창과 카드(`test_watchdog_hand_ui`)만 검사한다 — 다른 탭을 고친 뒤에는 실제 브라우저로 띄워 본다(2026-12-15 다섯 탭을 만들 때 그렇게 확인했다. `DESIGN.md` 「1단계에서 확인한 것과 못 한 것」).
 
 ## 올리기
 
@@ -101,3 +102,18 @@ Cloudflare 값이 없으면 건너뛴다. 사용자가 할 준비는 `DESIGN.md`
 - 관리자 센터(운영 서버 주소)까지 주소창 없이 띄우려면 운영 서버의 `assetlinks.json` 에도 이 지문을 넣어야 한다. 그러면 첫째 위험이 운영 서버 주소에도 생기므로, 넣기 전에 따로 정한다. 넣지 않으면 앱 안에서 관리자 센터로 넘어갈 때 위에 주소가 보인다.
 
 열쇠를 바꾸면 깔려 있던 앱은 지우고 새로 깔아야 하고, `assetlinks.json` 의 지문도 같이 바꿔야 한다(검사가 어긋남을 잡는다).
+
+## 고른 기능 2단계 — 다시 시작·알림창 내리기·자동 올림 미루기
+
+설계·까닭·「기다리는 동안 일어나는 일」 표는 `DESIGN.md` 맨 끝 같은 이름의 절에 있다. 여기는 어디에 무엇이 있는지만 적는다.
+
+| 기능 | 어디서 |
+| --- | --- |
+| [서버 다시 시작] (평소 홈에는 없다 — 「전용 CPU인데도 느림」 빨간 카드와 설정 맨 아래) | 화면 `restartAsk`(묻는 창 셋 · 10분 안이면 더 강하게) → `/api/cmd restart` → `logic.command('restart')`·`restartable` → `fly.restart` → `logic.restarted` · 진행 카드 `renderRestart` ← `logic.restartView` |
+| 알림창 [원래 등급으로 내리기] (「전용 CPU 하루 넘게」·「요금 넘음」 알림에만, 그때 응답이 정상일 때만) | `logic.step`(`down` 을 단다 · `downable`) → `core.notify`(줄에 `down`·`ref`) → `sw.js`(단추 · 누르면 `/#down=<올린 때>` 또는 `{ wdDown }`) → 화면 `askDown` 확인 창 → `/api/cmd down_alert`(감시자가 다시 본다) |
+| 손으로 누른 뒤 자동 올림 3분 미룸 | `logic.restarted`·`scaled`(손으로 내림)이 `handUntil` 을 걸고, `step` 의 자동 올림 조건이 그때까지 기다린다 · 묻는 창의 「HH:MM부터 자동으로 올립니다」는 `view().restart.autoAt` |
+| 방금 바꾼 것을 또 바꿀 때 더 강하게 묻기(4-25) | 화면 `askDown`·`preAsk`·`restartAsk`(10분 = `SOON_MIN`) · 묵은 알림의 [그냥 두기]는 `command('ignore_alert')` 가 경고 표식(`ref`)을 본다 |
+| 배포 실패 알림(4-26) | `.github/workflows/deploy.yml` 「Tell watchdog on failure」 → `POST /api/deploy-failed`(비밀번호 필요) → 알림 한 건(자리 `deploy`) · 기록 한 줄 · 설정 「새 버전이 올라가지 못했을 때」(끄면 목록에만) |
+| 서버 상태 한 줄 · Fly 열쇠 고장 | `core.flyMark` 가 Fly 를 읽을 때 머신 상태를 `fly.seen` 에 적는다(더 자주 읽지 않는다) · 화면 `serverLine` · `#nokey` 카드 · 고치는 순서는 감시 항목 화면 `#flyfix` 한 곳 |
+| 서버의 「특보 알림을 보내는 중」 | 서버 요약의 `sending` 칸(`bool` 또는 `{ on, title, since }`)을 `traffic.absorb` 가 받고 `sendingView` 가 10분 지나면 모름(null)으로 |
+

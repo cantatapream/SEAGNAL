@@ -64,7 +64,7 @@ const spanText = (x) => `${hm(x.from)}~${x.open ? '지금' : hm(x.to)} 응답이
 const allSpans = (s) => [...s.spans, ...(s.bad && s.bad.n >= 2 ? [{ ...s.bad, open: true }] : [])];
 
 /** 그때 다시 시작한 까닭(짧은 말). 예: why(s, at) → '새 버전 배포' · 모르면 '' [연계] ← dayReport · bootsNote */
-const WHY_SHORT = { deploy: '새 버전 배포', same: '같은 버전 그대로 다시 뜸', grade: '감시자가 등급을 바꿈' };
+const WHY_SHORT = { deploy: '새 버전 배포', same: '같은 버전 그대로 다시 뜸', grade: '감시자가 등급을 바꿈', restart: '손으로 다시 시작' };
 const why = (s, at) => WHY_SHORT[(s.bootWhy || {})[at]] || '';
 /**
  * 다시 시작한 때들의 까닭을 알림 문장에 붙일 괄호 한 구절로.
@@ -283,7 +283,7 @@ export function applyLooks(acts, looks, s) {
 /** 알림 설정을 한 줄로(저장했을 때의 답 · 기록). 예: '정리 브리핑 매일 아침 9시 · 별일 없으면 울리지 않음 · 일이 끝난 뒤 보고 울림 · 서버 다시 시작 목록에만 · 요금 알림 10달러' @param {object} p s.prefs @param {string} text setPrefs 가 돌려준 주기 글 @returns {string} [연계] ← core /api/prefs */
 export function prefsText(p, text) {
     const only = (p.only || []).map((id) => (KINDS.find((k) => k.id === id) || {}).name).filter(Boolean);
-    return `정리 브리핑 ${text}${p.hush ? ' · 별일 없으면 울리지 않음' : ''} · 일이 끝난 뒤 보고 ${p.after ? '울림' : '목록에만'} · 서버 다시 시작 ${p.boot ? '울림' : '목록에만'} · 요금 알림 ${p.fee ? p.fee + '달러' : '받지 않음'}${only.length ? ` · 목록에만: ${only.join(', ')}` : ''}`;
+    return `정리 브리핑 ${text}${p.hush ? ' · 별일 없으면 울리지 않음' : ''} · 일이 끝난 뒤 보고 ${p.after ? '울림' : '목록에만'} · 서버 다시 시작 ${p.boot ? '울림' : '목록에만'}${p.deploy === false ? ' · 새 버전 올리기 실패 목록에만' : ''} · 요금 알림 ${p.fee ? p.fee + '달러' : '받지 않음'}${only.length ? ` · 목록에만: ${only.join(', ')}` : ''}`;
 }
 
 /**
@@ -292,7 +292,7 @@ export function prefsText(p, text) {
  * 다른 칸(일이 끝난 뒤 보고 · 다시 시작 알림)만 바꿨을 때는 그 표식을 건드리지 않는다 — 건드리면 정각 직후에 체크 하나 바꾼 것으로 그 구간 정리가 사라진다.
  * 예: setPrefs(s, { brief:'hours', every:6 }, now) → s.prefs = { brief:'hours', every:6, after:true, boot:false, hush:true, fee:10, only:[] } · 돌려주는 값 { changed:true, text:'6시간마다' }
  *     setPrefs(s, { mute:{ kind:'ask', on:true } }, now) → s.prefs.only = ['ask'] (문의 알림은 울리지 않고 목록에만) · setPrefs(s, { fee:20 }, now) → 요금 알림 기준 20달러
- * @param {object} s @param {object} body 화면이 보낸 값 { brief?, every?, after?, boot?, hush?, fee?, mute?:{kind,on} } @param {number} now
+ * @param {object} s @param {object} body 화면이 보낸 값 { brief?, every?, after?, boot?, deploy?, hush?, fee?, mute?:{kind,on} } @param {number} now
  * @returns {{changed:boolean, text:string}} changed = 무엇이든 실제로 바뀌었나 · text = 지금 주기를 말로
  * [연계] ← core.handle(POST /api/prefs)
  */
@@ -302,6 +302,7 @@ export function setPrefs(s, body, now) {
     if (typeof body.every === 'number' && EVERY.includes(body.every)) p.every = body.every;
     if (typeof body.after === 'boolean') p.after = body.after;
     if (typeof body.boot === 'boolean') p.boot = body.boot;
+    if (typeof body.deploy === 'boolean') p.deploy = body.deploy;   // 새 버전이 올라가지 못했을 때(고른 기능 4-26)
     if (typeof body.hush === 'boolean') p.hush = body.hush;
     if (typeof body.fee === 'number' && FEES.includes(body.fee)) p.fee = body.fee;
     // 묶음 하나를 「목록에만」(on:true) · 「울림」(on:false)으로. KINDS 에 없는 것(늘 울리는 것 · 모르는 이름)은 받지 않는다

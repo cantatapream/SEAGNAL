@@ -35,7 +35,7 @@ const KEEP_PUSHES = 300;         // 그 안에서도 300건까지만 — 없으�
 export const STALE_MIN = 25;            // 이만큼 넘게 새로 받지 못했으면 화면에 「받지 못함」으로 보인다(10분 주기를 두 번 넘게 놓친 것) — 없으면 받아 오기가 조용히 멈춰도 「받는 중」으로 보인다
 
 /** 처음 저장 칸. at = 마지막으로 받은 때 · tried = 마지막으로 받아 보려 한 때 · err = 못 받은 까닭(받았으면 '') [연계] ← core.mjs pull · 검사 */
-export function emptySrv() { return { at: 0, tried: 0, err: '', since: '', req: 0, slow: 0, hours: {}, pushes: [], pushErr: false, pushFrom: 0, relay: null }; }
+export function emptySrv() { return { at: 0, tried: 0, err: '', since: '', req: 0, slow: 0, hours: {}, pushes: [], pushErr: false, pushFrom: 0, relay: null, sending: null }; }
 
 /** 지금 받아 올 차례인가(10분 칸이 바뀐 뒤 첫 확인). 예: due({tried:<13:10:05>}, <13:20:02>) → true · <13:19:58> → false @param {object} srv @param {number} now @returns {boolean} [연계] ← core.mjs pull */
 export function due(srv, now) { return Math.floor(now / (PULL_MIN * MIN)) !== Math.floor((srv.tried || 0) / (PULL_MIN * MIN)); }
@@ -98,8 +98,28 @@ export function absorb(srv, data, now) {
         // 서버가 다시 떠서 세던 값이 0 으로 돌아가도, 그 뒤에 성공한 적이 없으면 앞서 본 마지막 실패를 그대로 든다 — 「못 넘기고 있다」는 고쳐질 때까지 이어지는 상태라, 다시 떴다고 화면에서 사라지면 안 된다
         srv.relay = { ok: nonNeg(r.ok) || 0, fail: nonNeg(r.fail) || 0, lastOk, key: r.key === 'memory' || r.key === 'file' ? r.key : '', lastFail: lastFail || (prev && !(lastOk > prev.at) ? prev : null) };
     }
+    // 서버가 지금 특보 알림을 보내는 중인가(고른 기능 3-1 — [서버 다시 시작] 묻는 창). 서버 쪽은 곧 싣는다 — 칸이 없으면 null(모름)이고, 0·false 와 섞지 않는다.
+    // 받는 꼴: sending: true|false 또는 { on|now: true|false, title?: '풍랑경보 발효', since?: ms 또는 ISO 글자 }. 꼴이 아니면 모름
+    srv.sending = sendingOf(data.sending, now);
     return Object.assign(srv, { at: now, tried: now, err: '' });
 }
+
+/**
+ * 서버 요약의 sending 칸을 저장할 꼴로. 예: sendingOf(true, T) → { on:true, title:'', since:0, at:T } · sendingOf({ now:false }, T) → { on:false, … } · sendingOf(undefined, T) → null · sendingOf('yes', T) → null
+ * @param {*} v @param {number} now @returns {{on:boolean,title:string,since:number,at:number}|null} [연계] ← absorb
+ */
+function sendingOf(v, now) {
+    const o = typeof v === 'boolean' ? { on: v } : v && typeof v === 'object' ? v : null, on = o && (typeof o.on === 'boolean' ? o.on : typeof o.now === 'boolean' ? o.now : null);
+    if (on == null) return null;
+    const since = typeof o.since === 'number' ? o.since : Date.parse(o.since || '');
+    return { on, title: on ? String(o.title || '').slice(0, 60) : '', since: on && Number.isFinite(since) && since > 0 ? since : 0, at: now };
+}
+/**
+ * 화면에 내줄 「특보 알림을 보내는 중인가」. 받은 지 10분이 넘었으면 모름(null) — 디자인 보고서 「제가 정한 것」 「서버 값은 받은 지 10분이 넘으면 모름」(시안 값).
+ * 예: sendingView({ sending:{ on:false, at:T } }, T + 3분) → { on:false, title:'', since:0, at:T } · T + 11분 → null
+ * @param {object} srv @param {number} now @returns {object|null} [연계] ← core.mjs /api/state(sending) → public/index.html 다시 시작 묻는 창
+ */
+export function sendingView(srv, now) { const x = srv && srv.sending; return x && now - x.at <= 10 * MIN ? x : null; }
 
 /**
  * 감시 항목 화면에 보일 「서버 알림을 관리자 앱으로 넘기기」 상태 한 줄. 서버가 보내려 했는데 못 간 알림은 감시자 쪽에 흔적이 없으므로, 서버가 10분마다 알려 준 값으로만 보인다.
