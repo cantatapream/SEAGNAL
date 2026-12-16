@@ -372,9 +372,11 @@ window._checkAdminDeviceStatus = async function () {
     const registerBtn = document.getElementById('btn-admin-register');
     const unregisterBtn = document.getElementById('btn-admin-unregister');
     if (!registerBtn || !unregisterBtn) return;
+    const note = document.getElementById('admin-device-note');   // 단추를 숨길 때 그 자리에 보이는 안내(관리자 앱 4-29)
+    if (note) note.style.display = token ? 'none' : '';
 
     if (!token) {
-        // 토큰이 없으면 등록 불가 (앱이 아닌 PC 브라우저 등)
+        // 토큰이 없으면 등록 불가 (앱이 아닌 PC 브라우저·관리자 앱 등) — 단추 대신 「알림은 SEA:GNAL 관리자 앱의 설정에서 켭니다」 한 줄
         registerBtn.style.display = 'none';
         unregisterBtn.style.display = 'none';
         return;
@@ -629,6 +631,8 @@ window.showUnifiedAdminModal = function (initialTab = 'alert') {
                         <button id="btn-admin-unregister" onclick="window._unregisterAdminDevice()" style="padding:3px 8px;background:#64748b;color:#fff;border:none;border-radius:5px;cursor:pointer;font-size:0.65rem;font-weight:600;" title="이 기기의 관리자 알림 수신 해제">
                             <i class="fa-solid fa-bell-slash"></i> 해제
                         </button>
+                        <!-- [관리자 앱 4-29 2026-12-16] 이 기기에 알림 주소가 없어 [등록]·[해제]를 숨길 때 그 자리에 보이는 안내 — 말없이 사라지지 않게 -->
+                        <span id="admin-device-note" style="display:none;align-self:center;font-size:0.65rem;color:#94a3b8;">알림은 SEA:GNAL 관리자 앱의 설정에서 켭니다</span>
                     </div>
                     <button class="unified-admin-close" onclick="if(window.PopupStack)window.PopupStack.remove('unified-admin-modal'); if(typeof clearErrorListAutoRefresh==='function'){clearErrorListAutoRefresh();} document.getElementById('unified-admin-modal').remove();">
                         <i class="fa-solid fa-xmark"></i>

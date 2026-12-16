@@ -8,7 +8,7 @@
  *          또한 80%가 넘으면 푸시 알림을 보내는 방안은 좋은 것 같아. 그리고 80%가 넘으면 그 저장소라는 곳에 n 뱃지가 붙도록 해줘."*
  * ----------------------------------------------------------------------------
  * [연계]
- *  - 사용하는 파일 : fs.statfsSync(디스크 전체·남은 용량) · services/admin_push.js sendAdminPush(80% 넘음 푸시 — 쓸 때 require)
+ *  - 사용하는 파일 : fs.statfsSync(디스크 전체·남은 용량) · services/admin_push.js sendAdminPushReached(80% 넘음 푸시 — 쓸 때 require · 평소 앱이나 관리자 앱 한 곳에라도 닿으면 「보냄」)
  *                    · data/disk_usage_alert.json(푸시를 이미 보냈는지 — 서버가 다시 켜져도 같은 상태로 또 보내지 않게)
  *  - 서버 API      : routes/admin.js GET /api/admin/disk-usage(?only=summary — 뱃지용 가벼운 응답)
  *  - 나를 쓰는 곳  : routes/admin.js · server.js(운영 start — 10분마다 점검) · scripts/test_disk_usage.js
@@ -84,7 +84,7 @@ function breakdown(dir) {
  * @param {object} o - dir(잴 폴더 — 기본 data/)·statfs·push((title, body, data) → Promise)·clock·stateFile
  * @returns {object} check·snapshot·summary·start·stop [연계] ← forDefault·시험
  */
-function createMonitor({ dir = DATA_DIR, statfs = fs.statfsSync, push = (t, b, d) => require('./admin_push').sendAdminPush(t, b, d), clock = Date.now, stateFile = path.join(DATA_DIR, 'disk_usage_alert.json') } = {}) {
+function createMonitor({ dir = DATA_DIR, statfs = fs.statfsSync, push = (t, b, d) => require('./admin_push').sendAdminPushReached(t, b, d), clock = Date.now, stateFile = path.join(DATA_DIR, 'disk_usage_alert.json') } = {}) {
     let timer = null, first = null, last = null, sending = false;   // last = 마지막 점검 {at, ok, disk|error, pushed?} · sending = 푸시 보내는 중(점검이 겹쳐도 두 통 가지 않게)
     const iso = (ms) => new Date(ms + 9 * 3600000).toISOString().slice(0, 19) + '+09:00';
     /** 알림 상태 {alerted, at, pct} — alerted = 80% 넘음 푸시가 실제로 1대 이상에 전달됨. 파일이 없거나 깨졌으면 아직 안 보냄. */
@@ -114,7 +114,7 @@ function createMonitor({ dir = DATA_DIR, statfs = fs.statfsSync, push = (t, b, d
             const gb = (b) => (b / 1073741824).toFixed(2) + 'GB';
             try {
                 const r = await push(appTag() + '서버 저장 공간 ' + disk.pct + '% 사용', '서버 디스크 ' + gb(disk.used) + ' / ' + gb(disk.usable) + ' · 남은 공간 ' + gb(disk.avail) + ' — 관리자 → 저장소에서 큰 항목을 확인하세요. 가득 차면 브리핑·특보 자료 저장이 실패합니다.', { kind: 'disk_usage', pct: String(disk.pct) });
-                last.pushed = !!(r && r.sent > 0);
+                last.pushed = !!(r && (r.sent > 0 || r.app === true));   // 관리자 앱으로 닿은 것도 「보냄」(관리자 앱 4-27 — 평소 앱 기기가 없으면 10분마다 다시 보내던 것)
                 if (last.pushed) saveState({ alerted: true, at: iso(now), pct: disk.pct }); else console.warn('[disk_usage] 80% 푸시 전달 0건(기기 없음·Firebase 미초기화 등) — 다음 점검 때 다시');
             } catch (e) { last.pushed = false; console.error('[disk_usage] 80% 푸시 실패 — 다음 점검 때 다시:', e && e.message); }
             finally { sending = false; }

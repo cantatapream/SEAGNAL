@@ -3064,3 +3064,4 @@ module.exports = router;
 module.exports._replayApprovalsLog = replayApprovalsLog;   // 시험용(test_review_replay)
 module.exports._pageFingerprint = pageFingerprint;         // 시험용
 module.exports.replayApprovalsOnStart = replayApprovalsOnStart;   // ← server.js listen 뒤
+module.exports.pendingReviewCount = () => parseReviewQueue().filter((e) => !e.approved && !e.excluded).length;   // 관리자 앱 감시자 요약의 「법령 검토」 숫자(services/admin_todo.js) — GET /api/legal/reviews/stats 의 pending 과 같은 셈

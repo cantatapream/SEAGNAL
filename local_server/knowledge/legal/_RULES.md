@@ -268,7 +268,7 @@ bash scripts/refactor/verify_all.sh      # 게이트 + 스위트 전부
 | — | 서버 스모크 (대표 엔드포인트) | (`verify_all.sh` 안에서 바로) |
 | `V6` | API 자식 오염 가드 | (`verify_all.sh` 안에서 바로) |
 
-### ⓑ 테스트 스위트 261 개 — 같은 게이트가 이어서 돈다
+### ⓑ 테스트 스위트 262 개 — 같은 게이트가 이어서 돈다
 
 | 검사 이름 | 무엇을 못박나 |
 |---|---|
@@ -528,6 +528,7 @@ bash scripts/refactor/verify_all.sh      # 게이트 + 스위트 전부
 | `test_watchdog_core` | 서버 바깥 감시자의 몸통(watchdog/src/core.mjs)을 가짜 저장소·가짜 통신으로 끝에서 끝까지 돌려 본다 — |
 | `test_watchdog_home_ui` | 관리자 앱(감시자 화면) 홈 맨 위 카드를 실제 화면(Chromium)으로 띄워 본다 — 상태마다 무엇이 보이는지, 그리고 |
 | `test_watchdog_link` | 서버 바깥 감시자가 「요즘 얼마나 붐볐나」를 물어 오는 길(services/watchdog_link.js · routes/watchdog_link.js)을 확인한다 — |
+| `test_watchdog_server_values` | 관리자 앱(서버 바깥 감시자)에 내주려고 서버가 새로 세는 값들(2026-12-16 「만들어 권고대로」)을 확인한다 — |
 | `test_watchdog_push` | 서버의 관리자 알림(1:1 문의 도착 · 예약 세션 보고 등)이 「관리자 앱」(서버 바깥 감시자의 웹 푸시)으로도 넘어가는 길을 끝에서 끝까지 확인한다. |
 | `test_watchdog_twa` | 관리자 앱 설치 파일(APK)을 이루는 파일들이 **서로 맞는지** 확인한다 — 안드로이드 프로젝트(watchdog/twa/) · |
 | `test_admin_light_entry` | 관리자 센터 「가벼운 입구」(/admin.html)가 평소 앱(/?tab=admin)으로 연 관리자 센터와 같은지 본다. |

@@ -422,3 +422,9 @@ index.html 의 script 태그 순서를 따름 — 변경 금지 (번들러 없�
 - 직군 분포(`renderAffiliationTab`)의 그림·표는 좁은 화면에서 위아래로 쌓이게 고쳤다(좌우 2단이면 휴대폰에서 표가 한 글자 폭으로 눌렸다).
 - **4단계(2026-12-14)에 붙은 칸 셋** — 이용 패턴 탭 맨 아래 「한 번 열면 얼마나 머무나」(`drawDwell` · 기간·폰 종류를 따른다) · 이용자 탭의 접었다 펴는 칸 「처음 설정 과정」(`drawOnboard`)·「관심해역 (모든 폰)」(`drawZonesAll`) — 둘 다 처음엔 접힘, 접힌 줄에 요약 숫자, 펼침은 그 폰에 기억(`mountAcc`). 숫자는 같은 조회 응답의 `dwell`·`onboard`·`zones` 칸. 기록을 보내는 쪽은 `js/shared/utils/app_events.js`, 받는 쪽은 서버 `services/app_events.js`.
 - 설계·까닭: `local_server/services/stats_upgrade.design.md` 7장(화면 틀) · 8장(4단계) · 검사: `local_server/scripts/test_stats_insight.js` · `test_app_events.js`.
+
+## 이 기기 알림 [등록]/[해제] 자리의 안내 한 줄 (2026-12-16)
+
+`admin.js` `_checkAdminDeviceStatus()`. 이 기기에 알림 주소(FCM 토큰)가 없으면 [등록]·[해제]를 숨기는데, 종전에는 **아무 말 없이** 숨겨 왜 안 보이는지 알 수 없었다.
+이제 그 자리에 「알림은 SEA:GNAL 관리자 앱의 설정에서 켭니다」(`#admin-device-note`)가 보인다. 토큰이 있으면 숨는다.
+사용자 「만들어 권고대로」(관리자 앱 기능 묶음). 검사: `local_server/scripts/test_watchdog_server_values.js`.

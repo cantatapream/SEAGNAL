@@ -68,7 +68,8 @@ const pushCalls = [];
 let pushResult = { sent: 1, failed: 0 };
 require.cache[require.resolve('../services/admin_push')] = {
     id: 'admin_push', filename: 'admin_push', loaded: true,
-    exports: { sendAdminPush: async (t, b, d) => { pushCalls.push({ t, b, d }); return pushResult; } },
+    // 수집 실패는 sendAdminPushReached 를 쓴다(관리자 앱 4-27) — 가짜는 진짜와 같은 규칙으로 delivered 를 만든다
+    exports: { sendAdminPushReached: async (t, b, d) => { pushCalls.push({ t, b, d }); return { ...pushResult, delivered: pushResult.sent > 0 || pushResult.app === true }; } },
 };
 
 const A = require('../services/collect_fail_alert');
@@ -545,6 +546,13 @@ function make(opts = {}) {
                 pushResult = { sent: 0, failed: 2 };
                 await prodAl.report('marineVs', { ok: false, error: new Error('HTTP 503') });
                 ok('D3 운영 발송 실패 2건 → 「발송 실패 2건」 기록', prodAl.records().marineVs.pushError === '발송 실패 2건', prodAl.records().marineVs.pushError);
+                // ★관리자 앱 4-27(2026-12-16): 평소 앱 0대여도 관리자 앱으로 닿았으면 「알렸다」 — 종전에는 특보 수집 실패가 1분마다(30분에 25번) 다시 넘어갔다
+                pushResult = { sent: 0, failed: 0, app: true };
+                const n0 = pushCalls.length;
+                await prodAl.report('marineVs', { ok: false, error: new Error('HTTP 503') });
+                await prodAl.report('marineVs', { ok: false, error: new Error('HTTP 503') });
+                await prodAl.report('marineVs', { ok: false, error: new Error('HTTP 503') });
+                ok('D4 운영 · 평소 앱 0대 · 관리자 앱 닿음 → 「알림 완료」로 보고 다시 보내지 않는다(1번만)', pushCalls.length - n0 === 1 && prodAl.records().marineVs.notified === true, String(pushCalls.length - n0));
             } finally {
                 console.log = orig.log;
                 delete process.env.FLY_ALLOC_ID;

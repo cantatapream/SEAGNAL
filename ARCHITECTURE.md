@@ -2,7 +2,7 @@
 
 > 이 문서 하나로 앱의 전체 구조·중점 원칙·각 파일의 특징을 파악할 수 있습니다.
 > 자동 생성: `node scripts/refactor/gen_architecture.js > ARCHITECTURE.md` (구조 변경 시 재생성)
-> 마지막 생성 기준: 프론트 JS 171개 · 코드 추가·수정 규칙은 `DEVELOPMENT_GUIDE.md` 참고.
+> 마지막 생성 기준: 프론트 JS 172개 · 코드 추가·수정 규칙은 `DEVELOPMENT_GUIDE.md` 참고.
 
 ---
 
@@ -61,6 +61,8 @@ client/js/
 ├── engagement/  ← ⚡ 제보·설문
 │   ├── report_user.js
 │   └── survey_user.js
+├── error-report/
+│   └── screen_error_report.js
 ├── forecast/  ← [탭1] 특보정보
 │   ├── alerts/
 │   │   ├── alert_history.js
@@ -305,6 +307,12 @@ client/js/
 |------|------|
 | `report_user.js` | 「관리자와 대화」 사용자 화면 — 관리자와 1:1 로 글·사진을 주고받는 대화방(옛 「제보」를 대신, 2026-12-08). |
 | `survey_user.js` | 사용자 설문조사 팝업 (앱 접속 시 자동 표시, 완료 시 재표시 방지) |
+
+### `client/js/error-report/`
+
+| 파일 | 역할 |
+|------|------|
+| `screen_error_report.js` | 화면에서 자바스크립트 오류가 나면 서버에 한 줄로 알린다(세기만 — 화면은 아무것도 바뀌지 않는다). |
 
 ### `client/js/forecast/alerts/`
 
@@ -630,8 +638,8 @@ client/js/
 
 ## 5. 서버 구조 (요약)
 
-- `local_server/routes/` (48) — Express API 라우트
-- `local_server/services/` (153) — 서버 서비스(캐시·푸시·수집 등)
+- `local_server/routes/` (49) — Express API 라우트
+- `local_server/services/` (157) — 서버 서비스(캐시·푸시·수집 등)
 - `local_server/scheduler.js` — 크롤러·수집 스케줄러
 - `local_server/data/` — 런타임 데이터 (Fly 볼륨 /app/local_server/data — 경로 변경 금지)
 - 예외: `services/typhoon_radius.js`·`typhoon_message.js` 는 서버·클라 공용 —
