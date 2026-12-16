@@ -7,7 +7,7 @@
                    서버가 알려 준 세 가지(요청 문제 · 화면 오류 · 서버 속 사정)는 평소 맨 아래 한 줄로 접혀 있고, 이상인 날만 숫자 세 칸과 같은 시간 줄 · 칸을 누르면 자세히(요청 · 화면 오류 · 서버 속 사정)
           브리핑 = 매일 정리 · 일이 생겼을 때의 정리 · 한 주 정리 — 이상이 있을 때만 줄(살펴볼 것 · 처리할 것 · 못 나간 특보 알림 · 갑자기 꺼짐 · 감시 쉼 · 옛 버전 앱)
           기록   = 이번 달 전용 CPU 시간과 추가 요금 · 감시자가 남긴 기록 줄(줄마다 종류 · 칩 전체/이상/경고/등급/설정 · 서버가 알려 준 갑자기 꺼짐)
-          관리   = 큰 단추 여덟(처리할 것 넷 — 서버가 센 건수 · 바로 가기 넷). 누르면 관리자 센터의 그 화면이 이 앱 안에 열린다(#frame=<화면 열쇠>)
+          관리   = 큰 단추 여덟(처리할 것 넷 — 서버가 센 건수 · 자주 하는 일 넷) + 관리자 센터 큰 메뉴 전부(묶음별 목록 MENU). 누르면 관리자 센터의 그 화면이 겉 창 없이 이 앱 화면 가득 열린다(#frame=<화면 열쇠> · admin.html?…&bare=1)
           아래 탭 = 홈에 빨간 점(경고 중 · 전용 CPU 인데도 느림 · 빨간 살펴볼 것) · 관리에 처리할 것 건수(모르면 회색 「?」, 0 이면 없음)
           설정   = 맨 위 「알림이 오는가」(시험 알림) · 세 묶음으로 접음 — 알림 받는 휴대폰 / 알림(알림 종류별 울림·목록에만 · 정리 브리핑 주기와 「별일 없으면 울리지 않기」 · 요금 알림 기준)
                    / 도움말과 점검(비밀번호·휴대폰 안내 · 경고·올림 기준 · Fly 연결 시험 · 비밀번호 지우기) · 맨 아래 감시자 버전
@@ -200,15 +200,20 @@
   .mbtn .sub { margin:0; font-size:12px; }
   .mbtn .cnt { position:absolute; top:10px; right:10px; min-width:26px; height:26px; padding:0 7px; border-radius:13px; background:var(--btn); color:#fff; font-size:14px; font-weight:700; line-height:26px; text-align:center; }
   .mbtn .cnt.old { background:var(--soft); color:var(--sub); } .mbtn .cnt.unk { background:none; border:1px solid var(--line); color:var(--sub); font-size:12px; font-weight:600; line-height:24px; }
-  .mtrial { border:1px solid var(--warn); border-radius:12px; padding:0 12px; margin:12px 0; } .mtrial .pill { margin-left:6px; font-size:11px; }
-  /* 앱 안에 띄운 관리자 센터 — 머리 한 줄 · 노란 시험 띠 · (상태 한 줄) · 틀. 아래 탭은 그대로 보인다 */
+  /* 관리 탭 메뉴 목록 — 묶음 제목 + 카드 하나에 줄 여럿(아이콘 · 이름 · 작은 설명 · ›). 구역 편집은 새 창(↗) */
+  .mgroup { margin:14px 2px 6px; font-size:14px; color:var(--sub); font-weight:700; }
+  .mlist { background:var(--card); border:1px solid var(--line); border-radius:14px; overflow:hidden; }
+  a.mrow { display:flex; align-items:center; gap:12px; min-height:52px; padding:8px 14px; border-top:1px solid var(--line); color:var(--text); text-decoration:none; }
+  a.mrow:first-child { border-top:0; } a.mrow svg { flex:none; color:#7db4ff; } a.mrow span { flex:1; min-width:0; } a.mrow b { display:block; font-size:15px; font-weight:500; }
+  a.mrow small { display:block; font-size:12px; color:var(--sub); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; } a.mrow::after { content:"›"; color:var(--sub); font-size:18px; } a.mrow.out::after { content:"↗"; font-size:15px; }
+  #m-how { margin:14px 2px; } #m-how a { color:var(--sub); }
+  /* 앱 안에 띄운 관리자 센터 — 머리 한 줄 · (상태 한 줄) · 틀. 겉 창 없이(admin.html …&bare=1) 화면 가득. 아래 탭은 그대로 보인다 */
   #frame { position:fixed; left:0; right:0; top:0; bottom:calc(60px + env(safe-area-inset-bottom)); z-index:5; display:flex; flex-direction:column; background:var(--bg); padding-top:env(safe-area-inset-top); }
   .fbar { display:flex; align-items:center; gap:8px; padding:4px 10px 4px 4px; border-bottom:1px solid var(--line); }
   .fbar #f-back { font-size:16px; font-weight:700; } .fbar b { flex:1; min-width:0; font-size:16px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; } .fbar .pill { flex:none; font-size:12px; }
   a.fout { flex:none; min-height:40px; display:inline-grid; place-items:center; padding:0 12px; border:1px solid var(--line); border-radius:10px; color:var(--text); text-decoration:none; font-size:14px; font-weight:600; }
-  .ftrial { margin:0; padding:6px 12px; font-size:13px; color:var(--warn); background:rgba(242,184,75,.08); border-bottom:1px solid var(--line); }
   .fnote { margin:0; padding:6px 12px; font-size:13px; color:var(--warn); border-bottom:1px solid var(--line); } .fnote.bad { color:var(--bad); }
-  .fbox { position:relative; flex:1; min-height:0; } .fbox iframe { position:absolute; inset:0; width:100%; height:100%; border:0; background:#0f172a; }
+  .fbox { position:relative; flex:1; min-height:0; } .fbox iframe { position:absolute; inset:0; width:100%; height:100%; border:0; background:var(--bg); }
   .fcover { position:absolute; inset:0; z-index:1; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:6px; padding:20px; text-align:center; background:var(--bg); }
   .fcover .big { margin:0; } .fcover .row { width:100%; max-width:360px; } .fcover .warnbox { width:100%; max-width:380px; border:1px solid var(--warn); border-radius:12px; padding:14px; text-align:left; }
   /* ── 3단계: 홈 「살펴볼 것」 · 감시 항목 · 특보 알림 발송 ── 줄 하나 = 세모(색 = 빨강·노랑) + 글 + 아랫글. 감시 항목 줄 = 점(초록·빨강·회색) + 이름 + 오른쪽 값 + 아랫글 */
@@ -364,16 +369,17 @@
     </section>
 
     <!-- ───────── 관리 ───────── -->
-    <!-- 큰 단추 여덟 = 처리할 것 넷(건수는 서버가 센 값 — 모르면 숫자 대신 「모름」) + 바로 가기 넷. 누르면 관리자 센터의 그 화면이 이 앱 안에 열린다(openFrame).
-         단추는 처음부터 주소가 달린 링크다 — [앱 안에서 열기]를 끄면 예전처럼 새 화면으로 열린다 (그리기 = renderManage) -->
+    <!-- 큰 단추 여덟 = 처리할 것 넷(건수는 서버가 센 값 — 모르면 숫자 대신 「모름」) + 자주 하는 일 넷. 누르면 관리자 센터의 그 화면이 이 앱 안에 열린다(openFrame).
+         단추는 처음부터 주소가 달린 링크다 — 길게 눌러 밖에서 열 수 있다. [앱 안에서 열기] 스위치는 2026-12-16 C안에서 뺐다 (그리기 = renderManage) -->
     <section id="s-manage" hidden>
       <div class="card" id="m-down" hidden></div>
       <div class="between mhead"><h2>처리할 것</h2><span class="sub" id="m-age"></span></div>
       <div class="mgrid" id="m-todo"></div>
-      <h2 class="mhead">바로 가기</h2>
+      <h2 class="mhead">자주 하는 일</h2>
       <div class="mgrid" id="m-links"></div>
-      <p class="sub" id="m-how"></p>
-      <label class="opt mtrial"><span class="grow"><span>앱 안에서 열기 <span class="pill warn">시험 중</span></span><small>끄면 단추가 예전처럼 새 화면으로 열립니다</small></span><input type="checkbox" id="m-inapp" checked></label>
+      <!-- 관리자 센터 큰 메뉴 전부를 묶음별 목록으로(MENU). 누르면 관리자 센터의 그 화면이 겉 창 없이 이 앱 화면 가득 열린다(#frame=<열쇠> · admin.html?…&bare=1) -->
+      <div id="m-menu"></div>
+      <p class="sub" id="m-how"><a id="m-out" target="_blank" rel="noopener">관리자 센터를 새 화면으로 열기 ↗</a></p>
     </section>
 
     <!-- ───────── 설정 ───────── -->
@@ -526,7 +532,6 @@
   <!-- 주소가 #frame=<화면 열쇠> 일 때만 보인다. 아래 탭은 그대로 남는다. 닫으면 틀을 떼어 낸다(숨긴 틀이 문의를 읽음 처리하지 않게) (그리기 = showFrame · frameTick) -->
   <div id="frame" hidden>
     <div class="fbar"><button class="link" id="f-back">‹ 관리</button><b id="f-name"></b><span class="pill wait" id="f-push" hidden>알림에서 옴</span><a class="fout" id="f-out" target="_blank" rel="noopener">밖에서 열기</a></div>
-    <p class="ftrial">⚠<b>시험 중</b> — 화면이 비거나, 지우기·보내기를 눌렀는데 확인 창이 안 뜨면 [밖에서 열기]로 하세요</p>
     <p class="fnote" id="f-note" hidden></p>
     <div class="fbox" id="f-box"><div class="fcover" id="f-cover"></div></div>
   </div>
@@ -1014,6 +1019,13 @@ const ICON = {
     doc: '<path d="M6 3h9l4 4v14H6zM9 12h6M9 16h6"/>', law: '<path d="M12 4v16M6 20h12M5 8h14M5 8l-3 6h6zM19 8l-3 6h6z"/>',
     data: '<ellipse cx="12" cy="6" rx="7" ry="3"/><path d="M5 6v12c0 1.7 3.1 3 7 3s7-1.3 7-3V6M5 12c0 1.7 3.1 3 7 3s7-1.3 7-3"/>',
     list: '<path d="M9 6h11M9 12h11M9 18h11M4 6h1M4 12h1M4 18h1"/>', disk: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 14h18M7 17h2"/>', win: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18"/>',
+    send: '<path d="M21 3L10 14M21 3l-7 18-4-7-7-4z"/>', clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>', alert: '<path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18h.01"/>',
+    tower: '<path d="M12 10v11M8 21h8M8.5 6.5a5 5 0 0 0 0 7M15.5 6.5a5 5 0 0 1 0 7"/><circle cx="12" cy="10" r="1.5"/>', chart: '<path d="M6 20V10M12 20V4M18 20v-7"/>',
+    ban: '<circle cx="12" cy="12" r="9"/><path d="M5.6 5.6l12.8 12.8"/>', clip: '<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4h6v3H9zM9 12h6M9 16h4"/>',
+    bell: '<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 21h4"/>', mega: '<path d="M3 10v4h4l8 5V5L7 10zM18 9a3 3 0 0 1 0 6"/>', wrench: '<path d="M14 6a4 4 0 0 0 5 5l-9 9-3-3 9-9a4 4 0 0 0-2-2z"/>',
+    key: '<circle cx="8" cy="14" r="4"/><path d="M11 11l9-9M16 6l3 3"/>', branch: '<circle cx="6" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="8" r="2"/><path d="M6 7v10M18 10c0 4-6 4-11 7"/>',
+    robot: '<rect x="5" y="8" width="14" height="11" rx="2"/><path d="M12 4v4M9 13h.01M15 13h.01"/>', pin: '<path d="M12 21s-7-6-7-11a7 7 0 0 1 14 0c0 5-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/>',
+    wave: '<path d="M3 8c3 0 3-2 6-2s3 2 6 2 3-2 6-2M3 13c3 0 3-2 6-2s3 2 6 2 3-2 6-2M3 18c3 0 3-2 6-2s3 2 6 2 3-2 6-2"/>', poly: '<path d="M5 5l14 2-3 12-11-3z"/>',
 };
 const BOXES = [
     { name: '문의', icon: 'mail', key: 'report.chat', n: ['inquiry', 'report'], sub: (v) => `답장 ${say(v('inquiry'))} · 댓글 신고 ${say(v('report'))}` },
@@ -1021,14 +1033,29 @@ const BOXES = [
     { name: '통보문 확인', icon: 'doc', key: 'alert.bulletin-watch', n: ['bulletin'], sub: (v) => (v('bulletin') === 0 ? '없음' : `확인 필요 ${say(v('bulletin'))}`) },
     { name: '법령 검토', icon: 'law', key: 'ai.chatbot', n: ['legal'], sub: (v) => (v('legal') === 0 ? '없음' : `검토 ${say(v('legal'))}`) },
 ];
+// 자주 하는 일 넷(사용자 2026-12-16 C안 — 시안 admin-center-native-1216 의 01). 지금은 관리자 센터의 그 화면을 겉 창 없이 연다.
+//   ⚠직접 발송·발송 이력은 「특보 알림 관리」 작은 탭 안의 작은 탭이라 화면 열쇠로 바로 갈 수 없다 — 그 앞까지 연다(앱 화면으로 새로 만드는 다음 단계에서 둘로 나눈다).
 const LINKS = [
+    { name: '특보 알림 관리', icon: 'send', key: 'alert.alert-manage', sub: '직접 발송 · 발송 이력' }, { name: '수집 오류', icon: 'alert', key: 'alert.error-list', sub: '검토 필요 · 수집 실패' },
     { name: '자료 수집 현황', icon: 'data', key: 'maintenance.data', sub: '무엇이 끊겼는지' }, { name: '서버 기록', icon: 'list', key: 'maintenance.log', sub: '서버가 남긴 글' },
-    { name: '저장소', icon: 'disk', key: 'storage', sub: '저장 공간 · 백업' }, { name: '관리자 센터', icon: 'win', key: '', sub: '첫 화면부터 전체' },
+];
+// 관리자 센터 큰 메뉴 전부(client/js/admin/admin.js showUnifiedAdminModal 의 tabs 16개 — 묶음은 이 앱에서 나눈 것). key = 화면 열쇠(client/js/push/push_open.js adminPlan).
+//   out = 새 창으로만 여는 화면(구역 편집 — 관리자 센터 안의 화면이 아니라 따로 선 큰 화면). 관리자 센터에 큰 메뉴가 늘면 여기에도 한 줄.
+const MENU = [
+    ['특보·알림', [{ name: '특보 알림 관리', icon: 'tower', key: 'alert.alert-manage', sub: '발표 · 발효 · 해제 · 격상 · 태풍 · 직접 발송 · 발송 이력' },
+        { name: '통보문 관찰', icon: 'doc', key: 'alert.bulletin-watch', sub: '관찰 기록 · 관리자 확인' }, { name: '오류 로그', icon: 'list', key: 'alert.error-log', sub: '의심 사례 결정' }]],
+    ['이용자·소통', [{ name: '종합 통계', icon: 'chart', key: 'stats', sub: '요약 · 이용자 · 이용 패턴 · 특보 반응 · 기능 · 직군' }, { name: '대화·신고', icon: 'mail', key: 'report', sub: '문의 대화 · 댓글 신고' },
+        { name: '차단 관리', icon: 'ban', key: 'block', sub: '' }, { name: '설문조사', icon: 'clip', key: 'survey', sub: '' }]],
+    ['글·공지', [{ name: '공지 팝업', icon: 'bell', key: 'notice', sub: '' }, { name: '게시판 관리', icon: 'mega', key: 'promo', sub: '어황정보 · 오늘의 뉴스' }]],
+    ['서버·자료', [{ name: '점검', icon: 'wrench', key: 'maintenance', sub: '전체 · 작업 · 서버 기록 · 자료' }, { name: '서버 기록', icon: 'list', key: 'maintenance.log', sub: '서버가 남긴 글' },
+        { name: '저장소', icon: 'disk', key: 'storage', sub: '서버 디스크 · 사진 · 백업' }, { name: 'API 설정', icon: 'key', key: 'api', sub: '' }, { name: '버전 관리', icon: 'branch', key: 'version', sub: '' }]],
+    ['AI·도구', [{ name: 'AI', icon: 'robot', key: 'ai', sub: '사용량 · 챗봇 · 브리핑 · 모델 설정' }, { name: '클로드', icon: 'chat', key: 'claude', sub: '대화 · 예약 작업 · 보고함' },
+        { name: '위치 기반', icon: 'pin', key: 'locstatus', sub: '' }, { name: '조석', icon: 'wave', key: 'tide', sub: '다음 해 1년치' },
+        { name: '구역 편집', icon: 'poly', out: '/admin_zone_editor.html', sub: '큰 화면(컴퓨터)에서 새 창으로 엽니다' }]],
 ];
 // 홈 「처리할 것」 줄에 넣는 넷(법령 검토는 넣지 않는다 — 사용자 결정 「관리 탭 숫자로만」)
 const HOME_TODO = [['inquiry', '문의 답장'], ['decide', '정하실 것'], ['bulletin', '통보문 확인'], ['report', '댓글 신고']];
 const TODO_OLD = 25 * 60000;   // 센 지 이보다 오래되면 숫자를 회색으로 두고 「HH:MM 값 · 그 뒤로는 모름」(서버 값은 10분마다 받아 온다 — 두 번 넘게 못 받은 것)
-const INAPP = 'watchdog_inapp';   // [앱 안에서 열기]를 끈 휴대폰이면 '0' — 단추가 예전처럼 새 화면으로 열린다
 const KEY_OK = /^([a-z]+(\.[A-Za-z-]+){0,2})?$/;   // 화면 열쇠의 꼴(push_open.js adminPlan 과 같다 — 주소에 넣으므로 글자를 좁힌다)
 
 /** 건수 하나를 글로. null = 모름(0 과 다르다). 예: say(2) → '2' · say(null) → '모름' @param {number|null} n @returns {string} [연계] ← BOXES · renderTodo */
@@ -1066,20 +1093,23 @@ function renderTodo(s) {
     box.replaceChildren(el('div', 'between', null, [el('b', '', '처리할 것', [el('span', '', badge(all))]), el('span', 'sub', t.age)]), el('p', 'what', parts.join(' · ')));
 }
 
-/** [앱 안에서 열기]가 켜져 있나(처음에는 켜져 있다). @returns {boolean} [연계] ← renderManage · 관리 탭 단추 누름 */
-function inApp() { return localStorage.getItem(INAPP) !== '0'; }
-/** 관리자 센터 화면 주소. 예: adminUrl(s, 'report.chat') → 'https://seagnal-server.fly.dev/admin.html?admin=report.chat' · adminUrl(s, '') → '…/admin.html' @param {object} s @param {string} key @returns {string} [연계] ← renderManage · frameTick */
-function adminUrl(s, key) { return s.target + '/admin.html' + (key ? '?admin=' + key : ''); }
+/**
+ * 관리자 센터 화면 주소. bare = 이 앱 안에 띄울 때(겉 머리글·큰 탭 줄·테두리 없이 — client/js/admin/admin_light_entry.js markBare).
+ * 예: adminUrl(s, 'report.chat') → 'https://seagnal-server.fly.dev/admin.html?admin=report.chat' · adminUrl(s, '') → '…/admin.html'
+ *     adminUrl(s, 'storage', true) → '…/admin.html?admin=storage&bare=1'
+ * @param {object} s @param {string} key @param {boolean} [bare] @returns {string} [연계] ← renderManage · frameTick
+ */
+function adminUrl(s, key, bare) { const q = [key ? 'admin=' + key : '', bare ? 'bare=1' : ''].filter(Boolean).join('&'); return s.target + '/admin.html' + (q ? '?' + q : ''); }
 
 /**
- * 관리 탭을 그린다 — 처리할 것 넷(건수 동그라미) · 바로 가기 넷 · 서버가 답하지 않을 때의 안내 · [앱 안에서 열기] 스위치.
- * 단추는 주소가 달린 링크다(밖에서 여는 길이 늘 살아 있다). 스위치가 켜져 있으면 누를 때 앱 안 틀로 연다(아래 #s-manage 누름 처리).
+ * 관리 탭을 그린다 — 처리할 것 넷(건수 동그라미) · 자주 하는 일 넷 · 관리자 센터 큰 메뉴 전부(묶음별 목록) · 서버가 답하지 않을 때의 안내.
+ * 단추는 주소가 달린 링크다(길게 눌러 밖에서 여는 길이 살아 있다). 누르면 앱 안 틀로 연다(아래 #s-manage 누름 처리) — 겉 창 없이 화면 가득.
  * 예: 건수를 모르면 단추마다 「모름 · 열어서 확인」 — 0 으로 보이지 않는다.
- * @param {object} s /api/state 의 답 [연계] ← renderState · 스위치를 바꿀 때 / → todoOf · adminUrl
+ * @param {object} s /api/state 의 답 [연계] ← renderState / → todoOf · adminUrl
  */
 function renderManage(s) {
-    const t = todoOf(s), on = inApp(), cls = 'mbtn' + (on ? '' : ' out');
-    const link = (x, kids) => { const a = el('a', cls, null, kids); a.href = adminUrl(s, x.key); a.target = '_blank'; a.rel = 'noopener'; a.dataset.key = x.key; a.dataset.name = x.name; return a; };
+    const t = todoOf(s), cls = 'mbtn';
+    const link = (x, kids, c = cls) => { const a = el('a', c, null, kids); a.href = adminUrl(s, x.key); a.target = '_blank'; a.rel = 'noopener'; a.dataset.key = x.key; a.dataset.name = x.name; return a; };
     const icon = (k) => { const g = svg('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' }); g.innerHTML = ICON[k]; return g; };
     $('m-age').textContent = t.age;
     $('m-todo').replaceChildren(...BOXES.map((x) => {
@@ -1087,8 +1117,12 @@ function renderManage(s) {
         return link(x, [...(cnt ? [cnt] : []), icon(x.icon), el('b', '', x.name), el('p', 'sub', none ? '열어서 확인' : x.sub(t.v))]);
     }));
     $('m-links').replaceChildren(...LINKS.map((x) => link(x, [icon(x.icon), el('b', '', x.name), el('p', 'sub', x.sub)])));
-    $('m-how').textContent = on ? '› 누르면 관리자 센터의 그 화면이 이 앱 안에서 열립니다' : '↗ 누르면 관리자 센터의 그 화면이 새 화면으로 열립니다';
-    $('m-inapp').checked = on;
+    $('m-menu').replaceChildren(...MENU.flatMap(([group, rows]) => [el('h3', 'mgroup', group), el('div', 'mlist', null, rows.map((x) => {
+        const kids = [icon(x.icon), el('span', '', null, [el('b', '', x.name), ...(x.sub ? [el('small', '', x.sub)] : [])])];
+        if (!x.out) return link(x, kids, 'mrow');
+        const a = el('a', 'mrow out', null, kids); a.href = s.target + x.out; a.target = '_blank'; a.rel = 'noopener'; return a;   // 새 창으로만(data-key 없음 → 틀로 열지 않는다)
+    }))]));
+    $('m-out').href = adminUrl(s, '');
     // 서버가 답하지 않으면 관리자 센터도 열리지 않는다(서버가 내주는 화면) — 단추는 그대로 두되 먼저 그 사정을 적는다
     const down = s.lastLevel === 'down' && !s.stale, d = $('m-down');
     d.hidden = !down;
@@ -1122,7 +1156,7 @@ function frameSpec() {
 }
 /** 열쇠 → 머리에 적을 이름. 예: frameName('report.chat') → '문의' · frameName('ai.chatbot.amend') → 'AI 챗봇' @param {string} key @returns {string} [연계] ← showFrame */
 function frameName(key) {
-    const x = [...BOXES, ...LINKS].find((b) => b.key === key);
+    const x = [...BOXES, ...LINKS, ...MENU.flatMap((g) => g[1])].find((b) => b.key === key);
     return x ? x.name : ({ report: '대화 · 신고', claude: '클로드 작업', alert: '특보 관리', maintenance: '점검', storage: '저장소', ai: 'AI 챗봇', stats: '통계', tide: '조석' })[key.split('.')[0]] || '관리자 센터';
 }
 
@@ -1194,7 +1228,7 @@ function framePoll() {
 
 /**
  * 틀의 상태를 그린다 — 주소 넣기(감시자 상태를 받은 뒤) · 불러오는 중(3초 · 20초) · 서버가 멈춰 있어 열지 않음 · 그 위의 상태 한 줄. 1초마다와 새 상태를 받을 때 부른다.
- * 틀 안에서 못 열리는 경우(서버가 틀 안에 띄우지 못하게 막음 등)는 이 화면에서 알아낼 길이 없다 — 노란 시험 띠가 「화면이 비면 [밖에서 열기]」라고 늘 적어 둔다.
+ * 틀 안에서 못 열리는 경우(서버가 틀 안에 띄우지 못하게 막음 등)는 이 화면에서 알아낼 길이 없다 — 머리줄 오른쪽 [밖에서 열기]가 늘 있다(노란 시험 띠는 2026-12-16 C안에서 뺐다 — 화면을 좁혔다).
  * 예: 서버 정상 → 「불러오는 중… / 서버 정상 · 방금 응답 0.05초」 → 다 뜨면 덮개를 걷는다 · 20초가 지나도 안 뜨면 [계속 기다리기][밖에서 열기][홈으로]
  * [연계] ← showFrame · renderState · 1초 타이머 / 자료 → view()(target · lastLevel · lastMs · lastAt · stale · move)
  */
@@ -1221,7 +1255,7 @@ function frameTick() {
     }
     if (!frame.t0) {
         const f = document.createElement('iframe');
-        f.title = '관리자 센터 — ' + frameName(frame.open); f.src = url; f.addEventListener('load', () => { frame.loaded = true; framePoll(); frameTick(); });   // 다 뜰 때 관리자 센터가 쌓은 칸을 바로 덮는다(0.2초를 기다리지 않게)
+        f.title = '관리자 센터 — ' + frameName(frame.open); f.src = adminUrl(s, frame.open, true); /* 틀 안에는 겉 창 없는 모양(bare) · [밖에서 열기]는 예전 모양 그대로 */ f.addEventListener('load', () => { frame.loaded = true; framePoll(); frameTick(); });   // 다 뜰 때 관리자 센터가 쌓은 칸을 바로 덮는다(0.2초를 기다리지 않게)
         $('f-box').append(f); frame.t0 = Date.now();
     }
     if (frame.loaded) { cover.hidden = true; return; }
@@ -2358,8 +2392,7 @@ $('p-hush').onchange = () => savePrefs({ hush: $('p-hush').checked });
 document.querySelectorAll('#fee button').forEach((b) => { b.onclick = () => savePrefs({ fee: Number(b.dataset.v) }); });
 addEventListener('hashchange', route);
 // 관리 탭 단추 — [앱 안에서 열기]가 켜져 있으면 링크 대신 앱 안 틀로 연다(꺼져 있으면 링크 그대로 새 화면)
-$('s-manage').addEventListener('click', (e) => { const a = e.target.closest('a[data-key]'); if (a && inApp()) { e.preventDefault(); openFrame(a.dataset.key); } });
-$('m-inapp').onchange = () => { localStorage.setItem(INAPP, $('m-inapp').checked ? '1' : '0'); if (state) renderManage(state); };
+$('s-manage').addEventListener('click', (e) => { const a = e.target.closest('a[data-key]'); if (a) { e.preventDefault(); openFrame(a.dataset.key); } });
 $('f-back').onclick = () => closeFrame();
 // 뒤로 단추 — 틀이 열려 있는 동안 이 화면이 맨 위에 쌓아 둔 칸(framePoll)에서 한 칸 내려오면 틀을 닫고 관리 탭으로 간다.
 // 틀 칸에서 관리 탭으로 곧장 내려온 경우(틀이 기록을 쌓지 않았을 때)는 hashchange → route 가 틀을 내린다

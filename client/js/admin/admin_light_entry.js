@@ -4,6 +4,7 @@
  * 역할  : 관리자 센터 「가벼운 입구」(/admin.html)의 시작 파일. 이 화면에는 지도·특보 화면이 없고 관리자 센터가 쓰는 파일만 실려 있다.
  *         화면이 준비되면 관리자 센터를 바로 연다(로그인 전이면 비밀번호 창부터). 주소에 ?admin=<화면 열쇠>가 있으면 그 화면까지 연다.
  *         관리자 센터를 닫았을 때 빈 화면이 되지 않게 「관리자 센터 열기」 단추가 있는 바탕 화면도 그린다.
+ *         주소에 &bare=1 이 있으면(관리자 앱이 자기 화면 안에 띄울 때) 겉 머리글·큰 탭 줄·테두리를 없애고 안쪽만 화면 가득 보인다(markBare).
  *         ⚠평소 앱(index2.html)은 이 파일을 싣지 않는다 — 가벼운 입구에만 실린다.
  * 사용자 2026-12-15: 「그 과정 없이 그 관리자 센터만 바로 들어가서 볼 수 있게」
  * ----------------------------------------------------------------------------
@@ -23,10 +24,37 @@
     var d = root.document;
 
     // 주소의 화면 열쇠(예: /admin.html?admin=report.chat → 'report.chat'). 한 번 쓰고 비운다 — 닫았다 다시 열 때는 첫 화면이다.
-    var pendingScreen = '';
-    try { pendingScreen = new URLSearchParams(root.location.search).get('admin') || ''; } catch (e) { pendingScreen = ''; }
+    var pendingScreen = '', bare = false;
+    try {
+        var q = new URLSearchParams(root.location.search);
+        pendingScreen = q.get('admin') || '';
+        // ?bare=1 — 관리자 앱(watchdog/public/index.html)이 자기 화면 안에 띄울 때. 겉 머리글·큰 탭 줄·둥근 테두리를 없애고 화면 전체를 쓴다.
+        //   사용자 2026-12-16: 「앱안에 또 창이 나와서 화면이 작아지는데 … 왜 창안에 창을 또 넣는거야?」 → C안(자주 쓰는 것은 앱 화면, 나머지는 겉 창 없이)
+        bare = q.get('bare') === '1';
+    } catch (e) { pendingScreen = ''; }
+    if (bare) markBare();
     // 로그인 창을 거치는 동안 붙잡아 둔 「큰 탭을 연 뒤 누를 단추」(로그인이 끝나면 누른다).
     var stepsAfterLogin = null;
+
+    /**
+     * 「앱 안에 띄움」 모양(?bare=1)을 건다 — 관리자 앱이 자기 머리줄(‹ 관리 · 화면 이름)과 아래 탭을 이미 그리므로,
+     * 관리자 센터의 겉 머리글(제목·관리자 모드·등록·닫기) · 큰 탭 줄 · 둥근 테두리·그림자를 없애고 안쪽 화면만 화면 가득 보인다.
+     * 안쪽(하위 탭·목록·단추)은 그대로다 — 관리자 코드를 따로 한 벌 두지 않는다.
+     * 예: /admin.html?admin=alert.error-log&bare=1 → 「오류 로그」 화면만 화면 가득(겉 「SEAGNAL 통합 관리자 센터」 머리글 없음)
+     * [연계] ← 위 주소 읽기(이 파일) / 고치는 모양 → client/style.css 의 #unified-admin-modal · .unified-admin-wrapper · .unified-admin-header · .unified-admin-main-tabs
+     *        · 띄우는 쪽 watchdog/public/index.html adminUrl(…, bare)
+     */
+    function markBare() {
+        d.documentElement.classList.add('admin-bare');
+        var st = d.createElement('style');
+        st.id = 'admin-bare-style';
+        st.textContent = 'html.admin-bare,html.admin-bare body{background:#0b1620;}'
+            + 'html.admin-bare #unified-admin-modal{background:#0b1620;backdrop-filter:none;-webkit-backdrop-filter:none;animation:none;}'
+            + 'html.admin-bare #unified-admin-modal .unified-admin-wrapper{width:100%;max-width:none;height:100%;border:0;border-radius:0;box-shadow:none;animation:none;background:#0b1620;padding-top:0;padding-bottom:0;}'
+            + 'html.admin-bare #unified-admin-modal .unified-admin-header,html.admin-bare #unified-admin-modal .unified-admin-main-tabs{display:none !important;}'
+            + 'html.admin-bare #unified-admin-modal .unified-admin-body{padding:12px 14px;background:transparent;}';
+        (d.head || d.documentElement).appendChild(st);
+    }
 
     /**
      * 가벼운 입구에서 「앱 자료 받기」는 특보만 받는다.
