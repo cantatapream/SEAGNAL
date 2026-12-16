@@ -94,7 +94,7 @@ async function check(name, fn) { try { await fn(); console.log('✅', name); pas
     const TODO = (o) => (j) => ({ todo: { inquiry: 2, report: 0, decide: 1, bulletin: 1, legal: 0, at: j.now - 8 * MIN, ...o } });
 
     try {
-        await check('관리 탭: 큰 단추 여덟(처리할 것 넷 + 바로 가기 넷) · 건수 동그라미 · 「8분 전 값」 · 단추마다 관리자 센터의 그 화면 주소', async () => {
+        await check('관리 탭: 큰 단추 여덟(처리할 것 넷 + 자주 하는 일 넷) · 건수 동그라미 · 「8분 전 값」 · 단추마다 관리자 센터의 그 화면 주소', async () => {
             const w = await open(base(), { extra: TODO({}) });
             await w.tab('manage');
             assert.equal(await w.t('#title'), '관리'); assert.equal(await w.t('#m-age'), '8분 전 값');
@@ -102,11 +102,11 @@ async function check(name, fn) { try { await fn(); console.log('✅', name); pas
             assert.deepEqual(boxes, [
                 ['문의', APP + '/admin.html?admin=report.chat', '2', '답장 2 · 댓글 신고 0'], ['클로드 작업', APP + '/admin.html?admin=claude', '1', '정하실 것 1'],
                 ['통보문 확인', APP + '/admin.html?admin=alert.bulletin-watch', '1', '확인 필요 1'], ['법령 검토', APP + '/admin.html?admin=ai.chatbot', '', '없음'],
-                ['자료 수집 현황', APP + '/admin.html?admin=maintenance.data', '', '무엇이 끊겼는지'], ['서버 기록', APP + '/admin.html?admin=maintenance.log', '', '서버가 남긴 글'],
-                ['저장소', APP + '/admin.html?admin=storage', '', '저장 공간 · 백업'], ['관리자 센터', APP + '/admin.html', '', '첫 화면부터 전체']]);
+                ['특보 알림 관리', APP + '/admin.html?admin=alert.alert-manage', '', '직접 발송 · 발송 이력'], ['수집 오류', APP + '/admin.html?admin=alert.error-list', '', '검토 필요 · 수집 실패'],
+                ['자료 수집 현황', APP + '/admin.html?admin=maintenance.data', '', '무엇이 끊겼는지'], ['서버 기록', APP + '/admin.html?admin=maintenance.log', '', '서버가 남긴 글']]);
             // 낡은 안내문이 남아 있지 않다(관리 탭 · 감시 항목 · 브리핑) — 설정 화면의 한 줄은 다른 작업이 고친다
-            for (const sec of ['#s-manage', '#s-watch']) assert.doesNotMatch(await w.p.locator(sec).innerText(), /다음 단계|앱 전체가 뜬 뒤/);
-            assert.equal(await w.p.locator('#m-down').isHidden(), true); assert.equal(await w.t('#m-how'), '› 누르면 관리자 센터의 그 화면이 이 앱 안에서 열립니다');
+            for (const sec of ['#s-manage', '#s-watch']) assert.doesNotMatch(await w.p.locator(sec).innerText(), /다음 단계|앱 전체가 뜬 뒤|시험 중/);
+            assert.equal(await w.p.locator('#m-down').isHidden(), true); assert.equal(await w.t('#m-how'), '관리자 센터를 새 화면으로 열기 ↗');
             assert.deepEqual(w.errs, []); await w.close();
         });
         await check('★0 과 모름: 건수를 받은 적이 없으면 단추마다 「모름 · 열어서 확인」, 아래 탭은 회색 「?」, 홈 줄은 없다 — 다 0 이면 숫자도 줄도 없다', async () => {
@@ -153,14 +153,14 @@ async function check(name, fn) { try { await fn(); console.log('✅', name); pas
             const r = await open(base(), { extra: () => ({ looks: [{ level: 'yellow', text: '노란 줄' }, { level: 'red', text: '특보 자료가 안 들어옴' }] }) }); assert.equal(await r.p.locator('#nav-dot').isVisible(), true); await r.close();
             const y = await open(base(), { extra: () => ({ looks: [{ level: 'yellow', text: '노란 줄' }] }) }); assert.equal(await y.p.locator('#nav-dot').isHidden(), true); await y.close();
         });
-        await check('★앱 안에 띄우기: 누르면 「‹ 관리 · 문의 · 밖에서 열기」와 노란 시험 띠 · 불러오는 중(3초 넘으면 몇 초째) → 다 뜨면 덮개가 걷힌다', async () => {
+        await check('★앱 안에 띄우기: 누르면 「‹ 관리 · 문의 · 밖에서 열기」(노란 시험 띠 없음) · 틀 안은 겉 창 없는 모양(&bare=1) · 불러오는 중(3초 넘으면 몇 초째) → 다 뜨면 덮개가 걷힌다', async () => {
             const w = await open(base(), { admin: 'hang' });
             await w.tab('manage'); await w.p.locator('#m-todo a.mbtn').first().click(); await w.framed();
             assert.equal(await w.p.evaluate(() => location.hash), '#frame=report.chat'); assert.equal(await w.seen('#frame'), true);
             assert.equal(await w.t('#f-name'), '문의'); assert.equal(await w.p.locator('#f-push').isHidden(), true); assert.equal(await w.p.locator('#f-out').getAttribute('href'), APP + '/admin.html?admin=report.chat');
-            assert.match(await w.t('.ftrial'), /확인 창이 안 뜨면 \[밖에서 열기\]/); assert.equal(await w.p.locator('nav').isVisible(), true);   // 아래 탭은 그대로
+            assert.equal(await w.p.locator('.ftrial').count(), 0); assert.equal(await w.p.locator('nav').isVisible(), true);   // 노란 시험 띠는 뺐다(2026-12-16 C안 — 화면을 좁혔다) · 아래 탭은 그대로
             assert.equal(await w.t('#f-cover .big'), '불러오는 중…'); assert.equal(await w.t('#f-cover .sub'), '서버 정상 · 방금 응답 0.04초');
-            assert.equal(await w.p.locator('#f-box iframe').getAttribute('src'), APP + '/admin.html?admin=report.chat');
+            assert.equal(await w.p.locator('#f-box iframe').getAttribute('src'), APP + '/admin.html?admin=report.chat&bare=1');   // [밖에서 열기]는 예전 모양(bare 없음)
             await w.p.evaluate(() => { frame.t0 -= 9000; frameTick(); }); assert.equal(await w.t('#f-cover .big'), '평소보다 오래 걸립니다 · 9초째');
             await w.p.evaluate(() => { frame.t0 -= 12000; frameTick(); }); assert.equal(await w.t('#f-cover .big'), '아직 열리지 않았습니다 · 21초째');
             assert.deepEqual(await w.p.locator('#f-cover button, #f-cover a').allTextContents(), ['계속 기다리기', '밖에서 열기', '홈으로']);
@@ -186,26 +186,44 @@ async function check(name, fn) { try { await fn(); console.log('✅', name); pas
         });
         await check('[‹ 관리]를 누르면 틀을 떼어 내고 관리 탭 · 틀을 연 채 아래 탭 「홈」을 누르면 틀을 떼어 낸다', async () => {
             const w = await open(base());
-            await w.tab('manage'); await w.p.locator('#m-links a.mbtn', { hasText: '저장소' }).click();
+            await w.tab('manage'); await w.p.locator('#m-menu a.mrow', { hasText: '저장소' }).click();
             await w.p.waitForFunction(() => document.getElementById('f-cover').hidden); await w.adminFrame().locator('body').click(); await w.p.waitForTimeout(500);
             await w.p.locator('#f-back').click(); await w.p.waitForFunction(() => location.hash === '#manage');
             assert.equal(await w.p.locator('#f-box iframe').count(), 0); assert.equal(await w.p.locator('#frame').isHidden(), true);
             await w.back(); assert.equal(await w.p.evaluate(() => location.hash), '');   // 관리 탭에서 한 번 더 뒤로 = 홈(틀로 다시 들어가지 않는다)
-            await w.tab('manage'); await w.p.locator('#m-links a.mbtn', { hasText: '저장소' }).click(); await w.p.waitForFunction(() => document.getElementById('f-cover').hidden);
+            await w.tab('manage'); await w.p.locator('#m-menu a.mrow', { hasText: '저장소' }).click(); await w.p.waitForFunction(() => document.getElementById('f-cover').hidden);
             await w.tab('home');
             assert.equal(await w.p.evaluate(() => location.hash), '#home'); assert.equal(await w.p.locator('#f-box iframe').count(), 0); assert.equal(w.p.frames().length, 1);
             await w.close();
         });
-        await check('[앱 안에서 열기]를 끄면 단추가 예전처럼 새 화면으로 열린다(틀 없음) · 다시 켜면 틀', async () => {
+        await check('★관리 탭 메뉴(C안): 처리할 것 넷 → 자주 하는 일 넷 → 묶음 다섯에 관리자 센터 큰 메뉴 16개 전부 · 열쇠는 관리자 센터가 아는 것만 · 누르면 겉 창 없이 틀 · 구역 편집만 새 창 · [앱 안에서 열기] 스위치 없음', async () => {
             const w = await open(base());
-            await w.tab('manage'); await w.p.locator('#m-inapp').uncheck();
-            assert.equal(await w.t('#m-how'), '↗ 누르면 관리자 센터의 그 화면이 새 화면으로 열립니다'); assert.match(await w.p.locator('#m-todo a.mbtn').first().getAttribute('class'), /out/);
-            const [pop] = await Promise.all([w.ctx.waitForEvent('page'), w.p.locator('#m-todo a.mbtn').nth(1).click()]);
-            assert.equal(pop.url(), APP + '/admin.html?admin=claude'); assert.equal(await w.p.evaluate(() => location.hash), '#manage'); assert.equal(await w.p.locator('#frame').isHidden(), true);
+            await w.tab('manage');
+            assert.equal(await w.p.locator('#m-inapp').count(), 0);
+            assert.deepEqual(await w.p.locator('#s-manage h2, #s-manage h3').allTextContents(), ['처리할 것', '자주 하는 일', '특보·알림', '이용자·소통', '글·공지', '서버·자료', 'AI·도구']);
+            assert.deepEqual(await w.p.locator('#m-links a.mbtn b').allTextContents(), ['특보 알림 관리', '수집 오류', '자료 수집 현황', '서버 기록']);
+            // 관리자 센터 큰 탭(client/js/admin/admin.js showUnifiedAdminModal 의 tabs)이 하나도 빠지지 않았다 — 원본에서 읽어 견준다
+            const src = fs.readFileSync(path.join(__dirname, '..', '..', 'client', 'js', 'admin', 'admin.js'), 'utf8');
+            const at = src.indexOf('window.showUnifiedAdminModal'), tabs = [...src.slice(at, src.indexOf('const modal = document.createElement', at)).matchAll(/\{ id: '([a-z-]+)', name: '([^']+)'/g)].map((m) => m[1]);
+            assert.equal(tabs.length, 16, '관리자 센터 큰 탭 수: ' + tabs.join(','));
+            const rows = await w.p.locator('#m-menu a.mrow').evaluateAll((as) => as.map((a) => ({ key: a.dataset.key, href: a.getAttribute('href'), name: a.querySelector('b').textContent })));
+            const mains = new Set(rows.filter((r) => r.key).map((r) => r.key.split('.')[0]));
+            for (const t of tabs) assert.ok(t === 'zone-editor' ? rows.some((r) => r.href === APP + '/admin_zone_editor.html' && !r.key) : mains.has(t), '메뉴에 없는 큰 탭: ' + t);
+            // 열쇠가 관리자 센터 쪽 열쇠 표(push_open.js adminPlan)에 있는 것만 — 없으면 관리자 센터 첫 화면이 열려 엉뚱한 화면이 된다
+            const po = fs.readFileSync(path.join(__dirname, '..', '..', 'client', 'js', 'push', 'push_open.js'), 'utf8');
+            const known = new Set(/var ADMIN_MAIN = \{([^}]*)\}/.exec(po)[1].split(',').map((x) => x.split(':')[0].trim()));
+            for (const r of [...rows.filter((x) => x.key), ...await w.p.locator('#m-links a.mbtn').evaluateAll((as) => as.map((a) => ({ key: a.dataset.key })))]) assert.ok(known.has(r.key.split('.')[0]), '관리자 센터가 모르는 열쇠: ' + r.key);
+            assert.equal(await w.p.locator('#m-out').getAttribute('href'), APP + '/admin.html');
+            // 메뉴 줄을 누르면 틀(겉 창 없는 모양) — 이름은 메뉴 이름
+            await w.p.locator('#m-menu a.mrow', { hasText: '게시판 관리' }).click(); await w.p.waitForFunction(() => document.getElementById('f-cover').hidden);
+            assert.equal(await w.t('#f-name'), '게시판 관리'); assert.equal(await w.p.locator('#f-box iframe').getAttribute('src'), APP + '/admin.html?admin=promo&bare=1');
+            assert.equal(await w.adminFrame().locator('#k').textContent(), '화면 열쇠: promo');
+            await w.p.locator('#f-back').click(); await w.p.waitForFunction(() => location.hash === '#manage');
+            // 구역 편집은 새 창(틀이 아니다)
+            const [pop] = await Promise.all([w.ctx.waitForEvent('page'), w.p.locator('#m-menu a.mrow', { hasText: '구역 편집' }).click()]);
+            assert.equal(pop.url(), APP + '/admin_zone_editor.html'); assert.equal(await w.p.evaluate(() => location.hash), '#manage'); assert.equal(await w.p.locator('#frame').isHidden(), true);
             await pop.close();
-            assert.equal(await w.p.evaluate(() => localStorage.getItem('watchdog_inapp')), '0');
-            await w.p.locator('#m-inapp').check(); await w.p.locator('#m-todo a.mbtn').nth(1).click(); await w.framed(); assert.equal(await w.seen('#frame'), true);
-            await w.close();
+            assert.deepEqual(w.errs, []); await w.close();
         });
         await check('★알림으로 들어옴(/#frame=report.chat&from=push): 「알림에서 옴」과 그 화면 · 뒤로를 누르면 관리 탭(앱 밖으로 나가지 않는다)', async () => {
             const w = await open(base(), { hash: '#frame=report.chat&from=push' });
@@ -221,7 +239,7 @@ async function check(name, fn) { try { await fn(); console.log('✅', name); pas
             await m.close();
             // 열쇠 꼴이 이상하면 관리자 센터 첫 화면(주소에 이상한 글자를 넣지 않는다)
             const bad = await open(base(), { hash: '#frame=a%22%3E%3Cb' });
-            assert.equal(await bad.p.locator('#f-box iframe').getAttribute('src'), APP + '/admin.html'); await bad.close();
+            assert.equal(await bad.p.locator('#f-box iframe').getAttribute('src'), APP + '/admin.html?bare=1'); await bad.close();   // 겉 창 없는 첫 화면
         });
         await check('서버가 방금 답하지 않았으면: 관리 탭 맨 위 안내 · 틀은 열지 않고 「서버가 멈춰 있어 열 수 없습니다」 → [그래도 열어 보기]로 연다 · [홈으로]', async () => {
             const w = await open(base([DOWN, DOWN]));

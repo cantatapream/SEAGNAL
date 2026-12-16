@@ -473,7 +473,7 @@ const at = (y, mo, d, h, mi) => Date.UTC(y, mo - 1, d, h, mi) - KST;
             const cap = read('client/capacitor-plugins.js');
             const iRep = cap.indexOf('window.SeagnalPushTap.report(data.url)'), iBuild = cap.indexOf('nativeBuild().then((build) =>'), iListen = cap.indexOf("addListener('pushNotificationActionPerformed'");
             assert.ok(iListen > 0 && iListen < iRep && iRep < iBuild, [iListen, iRep, iBuild].join(','));
-            assert.ok(/capacitor-plugins\.js\?v=(PushTap_20261214|TutAllowOn_20261215)/.test(html) && /push_open\.js\?v=(PushTap_20261214|Claude_20261215|Light_20261215)/.test(html));
+            assert.ok(/capacitor-plugins\.js\?v=(PushTap_20261214|TutAllowOn_20261215)/.test(html) && /push_open\.js\?v=(PushTap_20261214|Claude_20261215|Light_20261215|Bare_20261216)/.test(html));
             // fix_popup_logic.js 가 읽히자마자 주소를 지우는 것이 이 순서의 까닭이다 — 그 전제가 그대로인지
             const fix = read('client/fix_popup_logic.js');
             assert.ok(/\nwindow\.checkForPushPopup\(\);/.test(fix) && /window\.history\.replaceState\(\{\}, document\.title, window\.location\.pathname\)/.test(fix));

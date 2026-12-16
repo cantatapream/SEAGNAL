@@ -81,7 +81,9 @@
     //   큰 탭은 showUnifiedAdminModal(큰 탭)으로 열고, 그 안의 작은 탭·방은 **화면의 단추를 대신 누른다** —
     //   작은 탭 함수 일부(switchAlertTopTab 등)는 그 화면이 한 번 그려져야 생기고, AI 챗봇 방은 여는 함수가 아예 밖에 없다(ai_chat.js).
     //   ⚠그래서 관리자 센터·AI 챗봇 화면의 단추 모양(아래 선택자)을 바꾸면 여기도 같이 고친다(test_push_open.js 가 선택자를 원본과 맞춰 본다).
-    var ADMIN_MAIN = { stats: 1, alert: 1, report: 1, maintenance: 1, storage: 1, ai: 1, tide: 1, claude: 1 };
+    //   큰 탭 열쇠 = admin.js showUnifiedAdminModal 의 tabs id. 2026-12-16 관리자 앱 관리 탭 메뉴(watchdog/public/index.html MENU)가 큰 탭마다 바로 열 수 있게
+    //   api·notice·promo·survey·block·version·locstatus 를 더했다(그 탭은 작은 탭 단계 없이 큰 탭만 연다). zone-editor 는 새 창 화면이라 열쇠가 아니다.
+    var ADMIN_MAIN = { stats: 1, alert: 1, api: 1, notice: 1, promo: 1, survey: 1, report: 1, block: 1, maintenance: 1, version: 1, storage: 1, ai: 1, locstatus: 1, tide: 1, claude: 1 };
     var ADMIN_ROOMS = { amend: '개정검토', fresh: '원문신선도', mok: '원문결손', autorun: '자동반영' };
     // 단추 하나가 나타나기를 기다리는 한도(0.2초 × 75 = 15초). 없으면: 화면이 끝내 안 그려질 때(관리자 인증 만료·서버 읽기 실패) 영영 기다리다가
     //   한참 뒤 사람이 다른 화면을 보고 있을 때 갑자기 단추를 누른다. 수집 오류 작은 탭 단추는 서버 자료 5개를 받은 뒤에야 그려져 느린 망에선 몇 초 걸린다.

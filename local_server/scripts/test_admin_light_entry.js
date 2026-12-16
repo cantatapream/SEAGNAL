@@ -493,7 +493,9 @@ function wordsOf(src) {
                 on: [...document.querySelectorAll('#unified-admin-body .active, #unified-admin-body [aria-selected="true"]')].map((e) => (e.id || e.dataset.tab || e.dataset.aisub || e.dataset.sub || '') ).filter(Boolean).join(','),
                 text: document.getElementById('unified-admin-body').innerText.replace(/\d+/g, '#').replace(/\s+/g, ' ').trim() }));
         };
-        const KEYS = [['claude', 'claude'], ['ai.briefing', 'ai'], ['report.chat', 'report'], ['report.comment', 'report'], ['alert.error-list', 'alert'], ['maintenance.log', 'maintenance'], ['storage', 'storage']];
+        // 2026-12-16 큰 탭 열쇠를 더했다(api·notice·promo·survey·block·version·locstatus — 관리자 앱 관리 탭 메뉴가 큰 탭마다 바로 연다)
+        const KEYS = [['claude', 'claude'], ['ai.briefing', 'ai'], ['report.chat', 'report'], ['report.comment', 'report'], ['alert.error-list', 'alert'], ['maintenance.log', 'maintenance'], ['storage', 'storage'],
+            ['api', 'api'], ['notice', 'notice'], ['promo', 'promo'], ['survey', 'survey'], ['block', 'block'], ['version', 'version'], ['locstatus', 'locstatus']];
         for (const [key, main] of KEYS) {
             await check('화면 열쇠 ?admin=' + key + ' → 「' + main + '」 탭의 그 화면이 뜬다(평소 앱의 /?tab=admin&admin=' + key + ' 와 같은 화면)', async () => {
                 const y = await landing(lite, '/admin.html?admin=' + key), x = await landing(full, '/?tab=admin&admin=' + key);
@@ -501,6 +503,19 @@ function wordsOf(src) {
                 assert.deepStrictEqual(y, x);
             });
         }
+        await check('★&bare=1(관리자 앱 안에 띄울 때): 겉 머리글·큰 탭 줄이 안 보이고 테두리 없이 화면 가득 · 안쪽 화면은 bare 없을 때와 같다', async () => {
+            const plain = await landing(lite, '/admin.html?admin=maintenance.log');
+            const y = await landing(lite, '/admin.html?admin=maintenance.log&bare=1');
+            assert.deepStrictEqual(y, plain);
+            const look = await lite.page.evaluate(() => {
+                const m = document.getElementById('unified-admin-modal'), w = m.querySelector('.unified-admin-wrapper'), cs = (e) => getComputedStyle(e);
+                return { head: cs(m.querySelector('.unified-admin-header')).display, tabs: cs(m.querySelector('.unified-admin-main-tabs')).display,
+                    radius: cs(w).borderTopLeftRadius, full: Math.abs(w.getBoundingClientRect().width - innerWidth) < 1 && Math.abs(w.getBoundingClientRect().height - innerHeight) < 1, cls: document.documentElement.classList.contains('admin-bare') };
+            });
+            assert.deepStrictEqual(look, { head: 'none', tabs: 'none', radius: '0px', full: true, cls: true });
+            await landing(lite, '/admin.html?admin=maintenance.log');   // bare 없이 다시 열면 겉 창이 그대로다(모양을 기억하지 않는다)
+            assert.strictEqual(await lite.page.evaluate(() => getComputedStyle(document.querySelector('.unified-admin-header')).display !== 'none' && !document.documentElement.classList.contains('admin-bare')), true);
+        });
         await check('모르는 화면 열쇠는 첫 화면(특보 관리)을 연다 · 열쇠가 없어도 같다', async () => {
             assert.strictEqual((await landing(lite, '/admin.html?admin=nope.nope')).main, 'alert');
             assert.strictEqual((await landing(lite, '/admin.html?admin=constructor')).main, 'alert');
