@@ -3,7 +3,7 @@
   역할  : 관리자 앱 관리 탭의 「앱 화면」들 — 관리자 센터 화면을 틀(iframe)로 띄우지 않고 이 앱이 직접 그리는 화면이다.
           사용자 2026-12-16 「왜 창안에 창을 또 넣는거야?」 → 시안을 보고 「C안으로 하자」(자주 쓰는 화면은 앱 화면으로 새로, 나머지는 겉 창 없이).
           지금 있는 화면 = 특보 직접 보내기(#m=send) · 보낸 알림 기록(#m=history) · 문의 목록(#m=chat) · 문의 대화방(#m=room.<열쇠>).
-          나머지 앱 화면(클로드 · 통보문 확인 · 수집 오류 · 특보 알림 관리)은 다음 단계에서 여기에 더한다.
+          클로드(manage_claude.js) · 통보문 확인(manage_bulletin.js) · 수집 오류(manage_errors.js)는 따로 선 파일이 이 표(NATIVE)에 더한다. 특보 알림 관리는 다음 단계.
           우리 앱 서버(state.target)의 관리자 주소를 직접 부른다 — 관리자 센터 비밀번호로 한 번 로그인해 받은 열쇠(30일)를 X-Admin-Token 에 싣는다.
           (이 앱의 감시자 비밀번호와 다르다. 서버는 다른 주소에서 오는 요청을 받도록 열려 있다 — local_server/config/server_config.js cors())
   [연계]
@@ -74,21 +74,22 @@ function nativeTick() { if (!$('s-adm').hidden && adm.shown && $('s-adm').datase
  * 우리 앱 서버의 관리자 주소를 부른다(관리자 열쇠를 머리말에). 열쇠가 틀리거나 만료되면(401) 열쇠를 지우고 로그인 칸으로 돌아간다.
  * 읽기는 20초 안에 답이 없으면 그만둔다. 보내기(POST)에는 시간 제한을 걸지 않는다 — 중간에 그만두면 「나갔는지」를 모르게 된다.
  * 예: await srv('/api/push-history') → [...] · await srv('/api/push-custom', { title, … }) → { success, … }
- * @param {string} path @param {object} [body] 있으면 POST @returns {Promise<object>} 실패면 Error(.status · .login)
+ * @param {string} path @param {object} [body] 있으면 POST @param {string} [method] 'DELETE' 처럼 따로 줄 때 @returns {Promise<object>} 실패면 Error(.status · .login)
  * [연계] → local_server/routes/push.js · admin.js
  */
-async function srv(path, body) {
+async function srv(path, body, method) {
     const form = typeof FormData !== 'undefined' && body instanceof FormData;   // 사진도 받는 주소(문의 답장)는 multipart — 머리말은 브라우저가 붙인다
-    const r = await fetch(state.target + path, { method: body ? 'POST' : 'GET', cache: 'no-store',
+    const m = method || (body ? 'POST' : 'GET');   // 지우기는 'DELETE'(수집 오류 — manage_errors.js). 읽기(GET)에만 시간 제한
+    const r = await fetch(state.target + path, { method: m, cache: 'no-store',
         headers: { 'X-Admin-Token': localStorage.getItem(ADM_TOKEN) || '', ...(body && !form ? { 'Content-Type': 'application/json' } : {}) },
-        body: body ? (form ? body : JSON.stringify(body)) : undefined, signal: !body && AbortSignal.timeout ? AbortSignal.timeout(20000) : undefined });
+        body: body ? (form ? body : JSON.stringify(body)) : undefined, signal: m === 'GET' && AbortSignal.timeout ? AbortSignal.timeout(20000) : undefined });
     const j = await r.json().catch(() => null);
     if (r.status === 401) { localStorage.removeItem(ADM_TOKEN); const e = new Error('관리자 로그인이 풀렸습니다'); e.status = 401; e.login = true; throw e; }
-    if (!r.ok) { const e = new Error((j && j.error) || ('서버 응답 ' + r.status)); e.status = r.status; throw e; }
+    if (!r.ok) { const e = new Error((j && (j.error || j.message)) || ('서버 응답 ' + r.status)); e.status = r.status; throw e; }
     return j;
 }
 /** 서버 요청이 로그인 풀림으로 실패했으면 로그인 칸으로. 예: catch (e) { if (loginAgain(e)) return; … } @returns {boolean} [연계] ← drawSend · drawHistory */
-function loginAgain(e) { if (!e || !e.login) return false; clearInterval(adm.chat.timer); if (adm.cl) clearTimeout(adm.cl.timer); if (adm.shown) drawNative(adm.shown); return true; }   // 로그인 칸에서는 5초 확인을 멈춘다(치던 비밀번호가 다시 그려져 지워지지 않게 — 별도 검토 4)
+function loginAgain(e) { if (!e || !e.login) return false; clearInterval(adm.chat.timer); if (adm.cl) clearTimeout(adm.cl.timer); if (adm.er) clearTimeout(adm.er.timer); if (adm.shown) drawNative(adm.shown); return true; }   // 로그인 칸에서는 5초 확인을 멈춘다(치던 비밀번호가 다시 그려져 지워지지 않게 — 별도 검토 4)
 
 /**
  * 관리자 센터 로그인 칸 — 비밀번호를 서버에 보내 열쇠(30일)를 받는다. 비밀번호는 저장하지 않는다(열쇠만).

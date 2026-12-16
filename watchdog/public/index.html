@@ -270,6 +270,13 @@
   .blpvz { margin:6px 0; } .blpvz.dim { opacity:.55; } .blpvz > b { font-size:14px; } .blcmp2 { display:grid; grid-template-columns:1fr auto 1fr; gap:6px; margin-top:4px; } .blcmp2 > span { padding:8px; border-radius:10px; background:var(--soft); font-size:13px; } .blcmp2 > span small { display:block; } .blcmp2 > .after { background:rgba(63,208,164,.12); color:var(--ok); } .blcmp2 > .blto { background:none; align-self:center; color:var(--sub); padding:0; }
   .blfoot { position:sticky; bottom:calc(60px + env(safe-area-inset-bottom)); z-index:2; margin:12px -12px 0; padding:10px 12px; background:var(--bg); border-top:1px solid var(--line); } .blfoot > p { text-align:center; margin:0 0 8px; } .blfoot > button { width:100%; margin-bottom:8px; }
   .blrow { display:flex; gap:8px; margin-bottom:8px; } .blrow button { flex:1; } button.blsame { background:var(--ok); border-color:var(--ok); color:#06261c; }
+  /* 수집 오류 앱 화면(manage_errors.js) : 결과 줄 색 · AI 키 카드 · 건 카드 · 까닭 글 · 원문 · 건수 있는 작은 탭 */
+  .card.clmsg.erok { border-color:var(--ok); } .card.clmsg.erbad { border-color:var(--bad); color:var(--bad); } .card.clmsg.erwarn { border-color:var(--warn); color:var(--warn); }
+  .card.ergem > b { display:block; font-size:14px; margin-bottom:4px; } .card.ergem .pill { white-space:normal; }
+  .card.ercard .between b { font-size:15px; word-break:break-word; } .card.ercard .between .pill { flex:none; font-size:12px; } .card.ercard.dim { opacity:.6; }
+  .erref { margin:6px 0; font-size:14px; line-height:1.5; white-space:pre-wrap; word-break:break-word; }
+  pre.erraw { margin:8px 0 0; padding:8px 10px; max-height:280px; overflow:auto; border-radius:10px; background:#0f1c27; font-family:inherit; font-size:13px; line-height:1.5; white-space:pre-wrap; word-break:break-word; }
+  .chips button.has { color:var(--text); border-color:var(--warn); } .chips button.has[aria-pressed=true] { border-color:var(--btn); }
   /* 앱 안에 띄운 관리자 센터 — 머리 한 줄 · (상태 한 줄) · 틀. 겉 창 없이(admin.html …&bare=1) 화면 가득. 아래 탭은 그대로 보인다 */
   #frame { position:fixed; left:0; right:0; top:0; bottom:calc(60px + env(safe-area-inset-bottom)); z-index:5; display:flex; flex-direction:column; background:var(--bg); padding-top:env(safe-area-inset-top); }
   .fbar { display:flex; align-items:center; gap:8px; padding:4px 10px 4px 4px; border-bottom:1px solid var(--line); }
@@ -607,6 +614,7 @@
 <script src="/manage_screens.js"></script>
 <script src="/manage_claude.js"></script>
 <script src="/manage_bulletin.js"></script>
+<script src="/manage_errors.js"></script>
 <script>
 /** 화면 요소를 id 로 찾는다. 예: $('msg') @param {string} id @returns {HTMLElement} [연계] ← 이 파일 전체 */
 const $ = (id) => document.getElementById(id);
@@ -1113,7 +1121,7 @@ const BOXES = [
 //   직접 발송·발송 이력은 관리자 센터에서 「특보 알림 관리」 작은 탭 안의 작은 탭이라 화면 열쇠로 바로 갈 수 없었다 — 앱 화면 둘로 나눴다(C안 2단계).
 const LINKS = [
     { name: '특보 직접 보내기', icon: 'send', m: 'send', sub: '전원 · 안드로이드 · iOS' }, { name: '보낸 알림 기록', icon: 'clock', m: 'history', sub: '자동 · 수동 · 종류별' },
-    { name: '수집 오류', icon: 'alert', key: 'alert.error-list', sub: '검토 필요 · 수집 실패' },
+    { name: '수집 오류', icon: 'alert', m: 'errors', key: 'alert.error-list', sub: '검토 필요 · 수집 실패' },
     { name: '자료 수집 현황', icon: 'data', key: 'maintenance.data', sub: '무엇이 끊겼는지' },
 ];
 // 관리자 센터 큰 메뉴 전부(client/js/admin/admin.js showUnifiedAdminModal 의 tabs 16개 — 묶음은 이 앱에서 나눈 것). key = 화면 열쇠(client/js/push/push_open.js adminPlan).
