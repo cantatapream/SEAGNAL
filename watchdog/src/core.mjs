@@ -9,6 +9,7 @@
  *  - 사용하는 파일 : src/logic.mjs(판단) · src/report.mjs(정리 문장·정기 브리핑·「살펴볼 것」·알림 종류 묶음) · src/traffic.mjs(서버가 알려 준 접속·요청 쌓기) · src/probe.mjs(재기·설정값) · src/push.mjs(알림 신호·서버용 서명) · src/fly.mjs(등급 읽기·바꾸기)
  *  - 서버 API      : 내가 내는 것 — GET /api/state · GET /api/report · GET /api/mins · POST /api/cmd · POST /api/prefs · POST /api/subscribe (머리말 X-Key 에 비밀번호)
  *                                   (/api/cmd 의 ping = 시험 알림 · approve·hold 에 올려 둘 시간 hold — 2026-12-16 고른 기능 1단계)
+ *                                   (3단계 2026-12-16: /api/state 에 checks(감시 항목 8가지) · looks 에 서버 항목 · /api/report 에 roll·srvHours·screen·boot·apps·disk·gaps·warn·briefs)
  *                                   GET /api/pubkey (누구나 — 내 공개 열쇠. 우리 앱 서버가 내 서명을 확인할 때 받아 간다)
  *                                   POST /api/notice · POST /api/act (알림을 받은 그 휴대폰만 — 구독 주소가 열쇠)
  *                                   POST /api/push (우리 앱 서버만 — 머리말 X-Sv-Time · X-Sv-Sig 의 서버 서명. 문의 도착·예약 세션 보고 등 서버의 관리자 알림을 관리자 앱 알림으로
@@ -19,16 +20,17 @@
  *  - 마크업        : watchdog/public/index.html(관리자 앱 화면) · public/sw.js(알림 받기)
  *  - 나를 쓰는 곳  : watchdog/src/worker.mjs(Cloudflare 가 부른다) · local_server/scripts/test_watchdog_core.js
  * [로드 순서] ES 모듈. 앱(index2.html)과 무관.
+ * [저장 칸] state(상태) · srv(서버가 알려 준 값) · sh:<한국 날짜>(서버가 준 시간마다의 값 — 3단계, 하루 한 칸 · 9개 날짜) · 그 밖에 notices · subs · 1분 값 칸
  * [저장 순서] 등급을 바꾼 직후에 상태부터 저장하고 알림은 그 뒤에 보낸다 — 알림 보내기가 실패해도 「올렸다」는 사실을 잃어 매분 다시 올리지 않게.
  * [한 번에 하나씩] 상태를 읽고-고치고-저장하는 일(1분 확인 · 버튼)은 exclusive() 로 줄을 세운다.
  *   통신을 기다리는 사이 다른 요청이 끼어들 수 있어서다 — 줄을 안 세우면 「확인 도중 누른 허가」가 확인이 끝나며 덮여 사라진다.
  * ============================================================================
  */
 import { initialState, step, command, scaled, restarted, view, note, kst, minKey, minAdd, BOOT_WHY } from './logic.mjs';
-import { report, briefs, setPrefs, incidentReport, lookItems, applyLooks, prefsText, kindOf, KINDS, ALWAYS } from './report.mjs';
+import { report, briefs, setPrefs, incidentReport, lookItems, applyLooks, prefsText, kindOf, KINDS, ALWAYS, checks } from './report.mjs';
 import { config, probe } from './probe.mjs';
 import { newKeys, send, signLink, serverKey, verifyPush } from './push.mjs';
-import { emptySrv, due, absorb, srvView, relayView, gotView, sendingView } from './traffic.mjs';
+import { emptySrv, due, absorb, srvView, relayView, gotView, sendingView, hourRows, mergeDay } from './traffic.mjs';
 import { machines, setGuest, restart, label } from './fly.mjs';
 
 const MIN = 60000;
@@ -397,15 +399,54 @@ export class Core {
             return;
         }
         await this.st.put('srv', { ...srv, tried: now });   // 묻기 전에 「이 칸은 물어봤다」부터 적는다 — 도중에 멈추거나 뒤의 저장이 안 돼도 매분 다시 묻지 않게
+        let data = null;
         try {
             const r = await this.fetch(this.env.TARGET + path, { headers: { ...(await signLink(await this.keys(), now, 'GET', path)), 'User-Agent': 'seagnal-watchdog' }, signal: AbortSignal.timeout(8000) });
             if (r.status !== 200) {
                 const why = await r.json().then((j) => j && j.error, () => '');
                 throw new Error(r.status === 404 ? '서버에 이 기능이 아직 없거나 꺼져 있습니다(404)' : r.status === 403 ? `서버가 감시자의 서명을 확인하지 못했습니다(${{ time: '시각이 5분 넘게 다름', sig: '서명이 안 맞음', nokey: '서버가 감시자의 공개 열쇠를 받지 못함' }[why] || why || '403'})` : `서버 응답 ${r.status}`);
             }
-            absorb(srv, await r.json(), now);
-        } catch (e) { Object.assign(srv, { tried: now, err: String((e && e.message) || e).slice(0, 120) }); }
+            data = await r.json();
+            absorb(srv, data, now);
+        } catch (e) { Object.assign(srv, { tried: now, err: String((e && e.message) || e).slice(0, 120) }); data = null; }
         await this.st.put('srv', srv);
+        if (data) await this.keepHours(data, now);
+    }
+
+    /**
+     * 서버가 준 시간마다의 값(요청 실패·끊김·느렸던 기능 · 서버 속 사정 · 화면 오류)을 날짜 칸 'sh:<한국 날짜>' 에 얹는다(3단계). 서버는 26시간만 들고 있어 감시자가 8일치를 쌓는다.
+     * 'srv' 한 칸에 넣지 않는 까닭: 8일치가 다 차면 한 칸이 수백 KB 가 될 수 있다(DESIGN.md 「3단계」 잰 값) — 하루 한 칸이면 가장 크게 차도 수십 KB 다.
+     * 바뀐 날만 쓴다(보통 오늘 한 칸 — 10분에 한 번, pull 과 같은 때. 1분마다 쓰는 것은 늘지 않는다). 새 날 칸을 처음 만들 때 9일보다 오래된 칸을 지운다.
+     * 보여 주기용이라 못 써도 감시는 그대로 돈다. 판단에는 쓰지 않는다.
+     * 예: 13:10 에 받은 hours['2026-12-15T13'] → 저장 칸 'sh:2026-12-15' 의 h['2026-12-15T13']
+     * @param {object} data 서버 요약 @param {number} now @returns {Promise<void>}
+     * [연계] ← pull / → traffic.hourRows · traffic.mergeDay / 읽는 곳 → hourDays(/api/report)
+     */
+    async keepHours(data, now) {
+        try {
+            for (const [day, add] of Object.entries(hourRows(data, now))) {
+                const k = 'sh:' + day, old = await this.st.get(k), next = mergeDay(old, add);
+                if (JSON.stringify(next) === JSON.stringify(old)) continue;
+                await this.st.put(k, next);
+                if (old) continue;
+                try { const gone = await this.st.list({ prefix: 'sh:', end: 'sh:' + kst(now - 9 * 86400000).day, limit: 50 }); if (gone.size) await this.st.delete([...gone.keys()]); }
+                catch (e) { /* 지우기를 못 해도 다음 새 날에 다시 한다(읽는 쪽은 9개 날짜만 본다) */ }
+            }
+        } catch (e) { /* 보여 주기용 칸이다 — 못 써도 감시·경고·전환은 그대로 한다 */ }
+    }
+
+    /**
+     * 날짜 칸 'sh:<날>' 들을 읽어 최근 8일(9개 날짜)의 시간 값을 하나로 모은다 — /api/report 의 srvHours · screen · marks.load 가 쓴다.
+     * 예: await this.hourDays(now) → { h: { '2026-12-15T13': { err:2, … } }, s: { '2026-12-15T13': { n:14, … } } } · 못 읽으면 { h:{}, s:{} }
+     * @param {number} now @returns {Promise<{h:object, s:object}>} [연계] ← handle(/api/report) / 쓰는 곳 → keepHours
+     */
+    async hourDays(now) {
+        const out = { h: {}, s: {} };
+        try {
+            const got = await this.st.get(Array.from({ length: 9 }, (_, i) => 'sh:' + kst(now - i * 86400000).day));
+            if (got && typeof got.values === 'function') for (const d of got.values()) { Object.assign(out.h, d && d.h); Object.assign(out.s, d && d.s); }
+        } catch (e) { /* 못 읽으면 빈 값 — 화면은 「모름」으로 그린다 */ }
+        return out;
     }
 
     /**
@@ -626,6 +667,8 @@ export class Core {
                 sending: sendingView(srv, now),
                 // todo = 서버가 센 처리할 것 건수(traffic.todoFrom — 못 센 칸 null · at = 받아 온 때, 화면이 오래된 값을 따로 보인다). 서버가 아직 싣지 않으면 null(모름)
                 todo: srv.todo || null,
+                // checks = 감시 항목 8가지(report.checks — 시안 watchlist_Watch*) · srvAt = 서버 값을 마지막으로 받은 때(못 받았으면 0). 서버가 알려 준 것은 받은 지 10분이 넘으면 「모름」
+                checks: checks(s, srv, now, cfg),
                 ping: s.ping ? { at: s.ping.at, n: s.ping.n, got: arrived.length, first: arrived.length ? Math.min(...arrived) : 0 } : null,
                 // version = 배포 작업(.github/workflows/watchdog-deploy.yml)이 넘긴 실행 번호와 설치 날짜(한국 날짜 MM/DD). 꼴이 아니면 ''(화면이 「모름」)
                 version: { n: /^\d{1,9}$/.test(v) ? v : '', at: /^\d\d\/\d\d$/.test(d) ? d : '' } });
@@ -636,7 +679,9 @@ export class Core {
         if (path === '/api/report') {
             // only = 목록에만(휴대폰을 깨우지 않음) · quiet = 소리 없이 바꿈 · slot = 알림 자리 — 화면이 「울림 · 조용히 · 목록에만 · 받은 휴대폰 없음」을 단다
             const sent = ((await this.st.get('notices')) || []).map((n) => ({ at: kst(n.at).hm, title: n.title, body: n.body, miss: !!n.miss, srv: !!n.srv, only: !!n.only, quiet: !!n.quiet, slot: n.slot || '' })).reverse();
-            return json({ ...report(await this.load(), this.now(), config(this.env), await this.st.get('srv')), sent });
+            // srvHours · screen · marks.load 의 서버 시간 값은 날짜 칸 'sh:' 에서(3단계 — keepHours). 이 탭을 열었을 때만 읽는다
+            const now = this.now();
+            return json({ ...report(await this.load(), now, config(this.env), await this.st.get('srv'), await this.hourDays(now)), sent });
         }
         // 1분 값 — 홈 그래프에서 6시간·24시간을 골랐을 때만 받아 간다(한 번에 길어야 24시간 = 저장 칸 25개). 화면은 처음에 한 번 통째로, 그 뒤로는 1분에 한 번 마지막 시간 칸만 받는다
         // rows = [[시(1970년부터 센 시간 수), [몇 초째, 응답 ms, …]], …] · since = 1분 값이 남아 있는 가장 이른 때(ms, 하나도 없으면 0 — 그 전은 화면이 한 시간 점으로 그린다)

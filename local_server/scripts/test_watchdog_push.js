@@ -43,6 +43,12 @@ const realForward = WP.forward;
     const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'wd-push-')); let worlds = 0;   // 서버의 서명 열쇠 파일을 둘 임시 폴더(운영 data/ 를 건드리지 않는다)
     const quiet = async (fn) => { const e = console.error, l = console.log, w = console.warn; console.error = console.log = console.warn = () => {}; try { return await fn(); } finally { console.error = e; console.log = l; console.warn = w; } };
 
+    // 서버 요약에 더한 칸(3단계 — 특보 자료 · 출석부 · 처리할 것 · 옛 버전 앱 …)의 출처는 가짜로 둔다. 이 검사는 넘기기(relay) 칸만 본다.
+    // 없으면: 진짜 출처(services/admin_todo.js 등)가 이 저장소의 data/·법령 자료를 읽느라 처음 한 번 0.5초쯤 Node 를 붙잡아,
+    //   감시자의 받아 오기가 검사용 제한 시간(pullLimitMs 40ms)을 넘겨 그 10분 칸을 놓친다([S8] 이 그래서 실패했다 — 2026-12-16 시각을 찍어 확인)
+    const QUIET_EXTRA = { warnSource: () => 'mmis', okAt: () => ({}), listsOkMs: () => 0, roll: () => null, opens: () => null, todo: () => null, apps: () => null,
+        disk: () => null, gaps: () => ({}), gapName: (id) => id, hourly: () => ({}), vitals: () => ({}), screenErrors: () => ({}) };
+
     /** 라우터(진짜 routes/watchdog_link.js)를 가짜 요청으로 한 번 부른다 → fetch 응답 꼴. */
     const call = (router, url, headers = {}) => new Promise((resolve, reject) => {
         const res = { code: 200, head: {}, status(c) { this.code = c; return this; }, set(k, v) { this.head[k] = v; return this; }, json(b) { resolve({ status: this.code, head: this.head, json: async () => b }); } };
@@ -92,7 +98,7 @@ const realForward = WP.forward;
         /** 서버가 뜬다(다시 뜬다) — 열쇠 파일이 같으면 같은 열쇠다. keyFile 을 바꾸고 부르면 「볼륨을 잃어 열쇠가 바뀐 것」. */
         w.boot = (url = WD) => {
             w.pusher = createPusherAt(url);
-            w.link = createLink({ url: WD, clock: () => w.now, counts: () => ({ total: 1000, slow: 0, since: 'A' }), stats: () => ({}), history: () => [], relay: () => w.pusher.status(),
+            w.link = createLink({ url: WD, clock: () => w.now, counts: () => ({ total: 1000, slow: 0, since: 'A' }), stats: () => ({}), history: () => [], relay: () => w.pusher.status(), extra: QUIET_EXTRA,
                 fetcher: async (u) => { const r = await w.core.handle(new Request(u)); return { status: r.status, json: () => r.json() }; } });
             w.router = createRouter(w.link, w.pusher);
         };
@@ -187,7 +193,7 @@ const realForward = WP.forward;
     await test('[S5] ★아주 긴 제목·본문은 잘라 보낸다 — 감시자의 본문 한도(4KB)에 걸려 알림이 통째로 버려지지 않는다(글자마다 가장 길게 적히는 꼴이어도)', async () => {
         const w = world(); await w.subscribe();
         for (const ch of ['가', '😀', '\u0001', '"']) {
-            assert.deepEqual(await w.pusher.forward(ch.repeat(500), ch.repeat(3000), { screen: 'alert.error-list.review' }), { ok: true }, JSON.stringify(ch));
+            assert.deepEqual(await w.pusher.forward(ch.repeat(500), ch.repeat(3000), { screen: 'alert.error-list.review' }), { ok: true, devices: 1 }, JSON.stringify(ch));
             assert.equal(Buffer.byteLength(w.sentBodies[w.sentBodies.length - 1]) < 4096, true);
         }
         const n = w.notices().find((x) => x.title[0] === '가'); assert.equal(n.title, '가'.repeat(80)); assert.equal(n.body, '가'.repeat(300));
@@ -233,7 +239,7 @@ const realForward = WP.forward;
         // 파일에 남기지 못하는 곳(폴더 자리에 파일이 있다)
         const blocker = path.join(TMP, 'blocker'); fs.writeFileSync(blocker, 'x');
         const m = world({ keyFile: path.join(blocker, 'key.json') }); await m.subscribe();
-        assert.deepEqual(await quiet(() => m.pusher.forward('t', 'b')), { ok: true }); assert.equal(m.pusher.status().key, 'memory'); assert.deepEqual(m.pushes, [PHONE]);
+        assert.deepEqual(await quiet(() => m.pusher.forward('t', 'b')), { ok: true, devices: 1 }); assert.equal(m.pusher.status().key, 'memory'); assert.deepEqual(m.pushes, [PHONE]);
     });
 
     // ───────────────────────── 감시자 쪽: 누가 보냈는지 확인 ─────────────────────────
@@ -277,22 +283,22 @@ const realForward = WP.forward;
         assert.equal((await w.post(good.init)).status, 200);
     });
     await test('[W6] ★서버가 다시 뜬 직후의 첫 알림이 버려지지 않는다 — 열쇠가 볼륨 파일에 있어 다시 떠도 같고, 감시자는 서버에 다시 묻지도 않는다(5분에 두 번 다시 떠도)', async () => {
-        const w = world(); await w.subscribe(); assert.deepEqual(await w.pusher.forward('뜨기 전', ''), { ok: true }); assert.equal(w.pubFetched, 1);
-        for (let i = 0; i < 3; i++) { w.now += MIN; w.boot(); assert.deepEqual(await w.pusher.forward('다시 뜬 직후 ' + i, ''), { ok: true }); }
+        const w = world(); await w.subscribe(); assert.deepEqual(await w.pusher.forward('뜨기 전', ''), { ok: true, devices: 1 }); assert.equal(w.pubFetched, 1);
+        for (let i = 0; i < 3; i++) { w.now += MIN; w.boot(); assert.deepEqual(await w.pusher.forward('다시 뜬 직후 ' + i, ''), { ok: true, devices: 1 }); }
         assert.equal(w.pubFetched, 1); assert.equal(w.pushes.length, 4);
     });
     await test('[W7] 서버의 열쇠가 바뀌면(볼륨을 잃음 · 열쇠 파일을 지움): 감시자가 그 요청을 처리하는 중에 다시 받아 와 그 알림부터 통과시킨다 — 다만 5분 안에 또 바뀌면 그 5분이 끝날 때까지는 막힌다(알려진 한계)', async () => {
-        const w = world(); await w.subscribe(); assert.deepEqual(await w.pusher.forward('1', ''), { ok: true });
+        const w = world(); await w.subscribe(); assert.deepEqual(await w.pusher.forward('1', ''), { ok: true, devices: 1 });
         w.now += 30 * MIN; w.keyFile = path.join(TMP, 'lost-a.json'); w.boot();
-        assert.deepEqual(await w.pusher.forward('열쇠가 바뀐 뒤 첫 알림', ''), { ok: true }); assert.equal(w.pubFetched, 2); assert.equal(w.last().title, '열쇠가 바뀐 뒤 첫 알림');
+        assert.deepEqual(await w.pusher.forward('열쇠가 바뀐 뒤 첫 알림', ''), { ok: true, devices: 1 }); assert.equal(w.pubFetched, 2); assert.equal(w.last().title, '열쇠가 바뀐 뒤 첫 알림');
         w.now += MIN; w.keyFile = path.join(TMP, 'lost-b.json'); w.boot();
         assert.deepEqual(await quiet(() => w.pusher.forward('5분 안에 또 바뀜', '')), { ok: false, why: '감시자가 서버의 서명을 확인하지 못함(서명이 안 맞음)' }); assert.equal(w.pubFetched, 2);
-        w.now += 4 * MIN; assert.deepEqual(await w.pusher.forward('5분이 지난 뒤', ''), { ok: true }); assert.equal(w.pubFetched, 3);
+        w.now += 4 * MIN; assert.deepEqual(await w.pusher.forward('5분이 지난 뒤', ''), { ok: true, devices: 1 }); assert.equal(w.pubFetched, 3);
     });
     await test('[W8] ★틀린 서명을 퍼부어도 감시자가 서버를 계속 두드리지 않는다(5분에 한 번) — 그 사이에도 진짜 서버의 알림은 통과한다', async () => {
         const w = world(); await w.subscribe(); const other = world(); const forged = await other.capture('가짜', '');
         for (let i = 0; i < 50; i++) { assert.equal((await w.post(forged.init)).status, 403); w.now += 1000; other.now = w.now; Object.assign(forged, await other.capture('가짜', '')); }
-        assert.equal(w.pubFetched, 1); assert.deepEqual(await w.pusher.forward('진짜', ''), { ok: true }); assert.equal(w.pubFetched, 1);
+        assert.equal(w.pubFetched, 1); assert.deepEqual(await w.pusher.forward('진짜', ''), { ok: true, devices: 1 }); assert.equal(w.pubFetched, 1);
         w.now = T0 + 5 * MIN - 1; other.now = w.now; assert.equal((await w.post((await other.capture('가짜', '')).init)).status, 403); assert.equal(w.pubFetched, 1);   // 처음 받은 지 5분이 되기 직전까지는 그대로
         w.now = T0 + 5 * MIN; other.now = w.now; assert.equal((await w.post((await other.capture('가짜', '')).init)).status, 403); assert.equal(w.pubFetched, 2);      // 5분이 지나 한 번 더
         assert.equal(w.pushes.length, 1);
@@ -302,43 +308,43 @@ const realForward = WP.forward;
             const fresh = world({ pub }); await fresh.subscribe();                                          // 열쇠를 한 번도 못 받은 감시자
             assert.deepEqual(await quiet(() => fresh.pusher.forward('t', '')), { ok: false, why: '감시자가 서버의 서명을 확인하지 못함(감시자가 서버의 공개 열쇠를 받지 못함)' }, String(pub));
             fresh.now += MIN; assert.equal((await quiet(() => fresh.pusher.forward('t', ''))).ok, false); assert.equal(fresh.pubFetched, 1);
-            fresh.pub = 200; fresh.now += 5 * MIN; assert.deepEqual(await fresh.pusher.forward('t', ''), { ok: true }); assert.equal(fresh.pubFetched, 2);
-            const w = world(); await w.subscribe(); assert.deepEqual(await w.pusher.forward('1', ''), { ok: true });   // 맞는 열쇠를 갖고 있는 감시자
+            fresh.pub = 200; fresh.now += 5 * MIN; assert.deepEqual(await fresh.pusher.forward('t', ''), { ok: true, devices: 1 }); assert.equal(fresh.pubFetched, 2);
+            const w = world(); await w.subscribe(); assert.deepEqual(await w.pusher.forward('1', ''), { ok: true, devices: 1 });   // 맞는 열쇠를 갖고 있는 감시자
             w.now += 30 * MIN; w.pub = pub; const other = world(); other.now = w.now;
             assert.deepEqual(await verdict(await w.post((await other.capture('가짜', '')).init)), [403, 'nokey']); assert.equal(w.pubFetched, 2);   // 엉터리 요청 → 다시 받으러 갔는데 실패
-            w.now += 1000; assert.deepEqual(await w.pusher.forward('진짜', ''), { ok: true }); assert.equal(w.pubFetched, 2); assert.equal(w.last().title, '진짜');
-            w.wake(); w.now += 1000; assert.deepEqual(await w.pusher.forward('메모리를 잃은 뒤', ''), { ok: true }, String(pub)); assert.equal(w.pubFetched, 2);   // 저장 칸의 열쇠도 지워지지 않았다
+            w.now += 1000; assert.deepEqual(await w.pusher.forward('진짜', ''), { ok: true, devices: 1 }); assert.equal(w.pubFetched, 2); assert.equal(w.last().title, '진짜');
+            w.wake(); w.now += 1000; assert.deepEqual(await w.pusher.forward('메모리를 잃은 뒤', ''), { ok: true, devices: 1 }, String(pub)); assert.equal(w.pubFetched, 2);   // 저장 칸의 열쇠도 지워지지 않았다
         }
     });
     await test('[W10] 감시자가 열쇠를 받아 오는 중에 겹쳐 온 요청들은 같이 기다렸다가 판정받는다 — 서버를 한 번만 두드리고, 진짜는 통과한다', async () => {
         const w = world(); await w.subscribe(); const other = world(); let open; w.pubGate = new Promise((r) => { open = r; });
         const bad = w.post((await other.capture('가짜', '')).init), a = w.pusher.forward('진짜 1', ''), b = w.pusher.forward('진짜 2', '');
         await sleep(10); assert.equal(w.pubFetched, 1); open();
-        assert.equal((await bad).status, 403); assert.deepEqual(await Promise.all([a, b]), [{ ok: true }, { ok: true }]); assert.equal(w.pubFetched, 1);
+        assert.equal((await bad).status, 403); assert.deepEqual(await Promise.all([a, b]), [{ ok: true, devices: 1 }, { ok: true, devices: 1 }]); assert.equal(w.pubFetched, 1);
         assert.deepEqual(w.notices().slice(1).map((n) => n.title).sort(), ['진짜 1', '진짜 2']);
     });
     await test('[W10] 열쇠가 바뀐 때에 겹쳐 온 두 알림: 한쪽이 새 열쇠를 다 받아 온 뒤에, 그 전에 옛 열쇠를 읽어 둔 다른 쪽이 판정받아도 떨어지지 않는다(방금 받은 열쇠를 같이 본다)', async () => {
-        const w = world(); await w.subscribe(); assert.deepEqual(await w.pusher.forward('1', ''), { ok: true });
+        const w = world(); await w.subscribe(); assert.deepEqual(await w.pusher.forward('1', ''), { ok: true, devices: 1 });
         w.now += 30 * MIN; w.keyFile = path.join(TMP, 'lost-c.json'); w.boot();                             // 서버 열쇠가 바뀌었다
         let open; w.staleGate = new Promise((r) => { open = r; });
         const slow = w.pusher.forward('옛 열쇠를 읽어 둔 쪽', ''); await sleep(5);                           // 저장 칸에서 옛 열쇠를 읽은 채 멈춰 있다
-        assert.deepEqual(await w.pusher.forward('먼저 끝난 쪽', ''), { ok: true }); assert.equal(w.pubFetched, 2);   // 그 사이 다른 알림이 새 열쇠를 받아 와 통과했다
-        open(); assert.deepEqual(await slow, { ok: true }); assert.equal(w.pubFetched, 2);
+        assert.deepEqual(await w.pusher.forward('먼저 끝난 쪽', ''), { ok: true, devices: 1 }); assert.equal(w.pubFetched, 2);   // 그 사이 다른 알림이 새 열쇠를 받아 와 통과했다
+        open(); assert.deepEqual(await slow, { ok: true, devices: 1 }); assert.equal(w.pubFetched, 2);
     });
     await test('[W11] 감시자가 메모리를 잃고 다시 깨어나도(Cloudflare 가 내렸다 올림) 저장해 둔 열쇠로 통과시키고, 다시 받는 간격(5분)도 그대로 지킨다', async () => {
-        const w = world(); await w.subscribe(); assert.deepEqual(await w.pusher.forward('1', ''), { ok: true }); assert.equal(w.pubFetched, 1);
-        w.wake(); w.now += MIN; assert.deepEqual(await w.pusher.forward('깨어난 뒤', ''), { ok: true }); assert.equal(w.pubFetched, 1);
+        const w = world(); await w.subscribe(); assert.deepEqual(await w.pusher.forward('1', ''), { ok: true, devices: 1 }); assert.equal(w.pubFetched, 1);
+        w.wake(); w.now += MIN; assert.deepEqual(await w.pusher.forward('깨어난 뒤', ''), { ok: true, devices: 1 }); assert.equal(w.pubFetched, 1);
         const other = world(); other.now = w.now; w.wake(); assert.equal((await w.post((await other.capture('가짜', '')).init)).status, 403); assert.equal(w.pubFetched, 1);   // 처음 받은 지 1분 — 메모리를 잃었어도 다시 두드리지 않는다
     });
 
     // ───────────────────────── 감시자 쪽: 감시 일을 방해하지 않는다 ─────────────────────────
     await test('[W12] ★서버 알림이 몰려와도(푸시 회사가 답을 늦게 주는 중이어도) 1분 판단이 맨 뒤로 밀리지 않는다 — 서버 알림 한 건 뒤에 끼어들어 경고를 낸다 · 상태가 덮여 사라지지 않는다', async () => {
-        const w = world(); await w.subscribe(); assert.deepEqual(await w.pusher.forward('열쇠 받아 두기', ''), { ok: true });
+        const w = world(); await w.subscribe(); assert.deepEqual(await w.pusher.forward('열쇠 받아 두기', ''), { ok: true, devices: 1 });
         await w.ticks(2, 'down'); assert.equal(w.state().phase, 'normal');                                   // 장애 2번째까지 — 다음 확인에서 경고가 난다
         let open; w.pushHold = new Promise((r) => { open = r; });
         const relays = [0, 1, 2, 3].map((i) => w.pusher.forward('서버 알림 ' + i, ''));                     // 첫 건이 휴대폰 신호를 보내다 멈춰 있다
         await sleep(20); const tick = w.core.tick(); await sleep(80); open();
-        await tick; assert.deepEqual(await Promise.all(relays), [{ ok: true }, { ok: true }, { ok: true }, { ok: true }]);
+        await tick; assert.deepEqual(await Promise.all(relays), [{ ok: true, devices: 1 }, { ok: true, devices: 1 }, { ok: true, devices: 1 }, { ok: true, devices: 1 }]);
         // 거의 같은 순간에 보낸 서버 알림끼리는 차례가 바뀔 수 있다(서명 확인이 끝나는 차례대로 줄에 선다) — 못박는 것은 「경고가 서버 알림 한 건 바로 뒤」라는 것
         const titles = w.notices().slice(2).map((n) => n.title);
         assert.equal(titles[1], '서버 응답 장애', titles.join(' / ')); assert.deepEqual(titles.filter((t) => t !== '서버 응답 장애').sort(), ['서버 알림 0', '서버 알림 1', '서버 알림 2', '서버 알림 3']);
@@ -346,11 +352,11 @@ const realForward = WP.forward;
     });
     await test('[W13] ★서버 알림이 스무 건 넘게 몰려와도 감시자 자신의 알림(경고)은 줄에서 밀려나지 않는다 — 따로 센다 · 휴대폰에는 감시자 알림이 먼저 담기고 못 든 건수를 한 건으로 알린다', async () => {
         const w = world(); await w.subscribe(); await w.fetchNotices();                                      // 「알림 연결 완료」는 가져갔다
-        assert.deepEqual(await w.pusher.forward('열쇠 받아 두기', ''), { ok: true }); await w.fetchNotices();
+        assert.deepEqual(await w.pusher.forward('열쇠 받아 두기', ''), { ok: true, devices: 1 }); await w.fetchNotices();
         await w.ticks(3, 'down'); assert.equal(w.state().phase, 'alerted');                                  // 「서버 응답 장애」(허가를 묻는 경고)
         await w.ticks(3, 'ok'); const mine = ['서버 응답 장애', '서버 응답 정상', '일 정리'];                 // 돌아왔다 — 허가를 묻지 않는 감시자 알림 둘이 더 생긴다
         assert.deepEqual(w.notices().slice(2).map((n) => n.title), mine);
-        for (let i = 0; i < 25; i++) assert.deepEqual(await w.pusher.forward('수집 실패 ' + i, ''), { ok: true });
+        for (let i = 0; i < 25; i++) assert.deepEqual(await w.pusher.forward('수집 실패 ' + i, ''), { ok: true, devices: 1 });
         const list = w.notices();
         assert.equal(list.filter((n) => n.srv).length, 20); assert.deepEqual(list.filter((n) => !n.srv).map((n) => n.title), ['알림 연결 완료', ...mine]);   // 서버 알림은 새것 20건 · 감시자 알림은 그대로
         const items = await w.fetchNotices();
@@ -367,10 +373,29 @@ const realForward = WP.forward;
         for (let i = 0; i < 5; i++) await q.pusher.forward('수집 실패 ' + i, '');
         assert.deepEqual((await q.fetchNotices()).map((n) => n.title), ['수집 실패 0', '수집 실패 1', '수집 실패 2', '수집 실패 3', '수집 실패 4', '알림 1건이 더 있습니다']);
     });
-    await test('[W14] 관리자 앱에 등록된 휴대폰이 없으면: 서버에는 「넘겼다」로 남지만 감시자의 기록과 「최근 보낸 알림」에 「받은 휴대폰 없음」이 남는다(조용히 사라지지 않는다)', async () => {
-        const w = world(); assert.deepEqual(await w.pusher.forward('💬 관리자와 대화', '문의'), { ok: true });
+    await test('[W14] 관리자 앱에 등록된 휴대폰이 없으면: 넘기기는 성공이고 서버에 「닿은 휴대폰 0대」(devices:0)를 돌려준다 · 감시자의 기록과 「최근 보낸 알림」에 「받은 휴대폰 없음」이 남는다(조용히 사라지지 않는다)', async () => {
+        const w = world(); assert.deepEqual(await w.pusher.forward('💬 관리자와 대화', '문의'), { ok: true, devices: 0 });
         assert.equal(w.last().miss, true); assert.match(w.state().log.map((e) => e.text).join('\n'), /알림 「💬 관리자와 대화」을 받은 휴대폰이 없음 \(등록 0대\)/);
         assert.deepEqual((await w.api('/api/report')).sent[0], { at: '12/15 13:00', title: '💬 관리자와 대화', body: '문의', miss: true, srv: true, only: false, quiet: false, slot: '' });
+    });
+    await test('[W14c] ★서버의 「한 번만 알림」(admin_push.sendAdminPushReached — 진짜 서버 코드)이 감시자의 답(진짜 감시자 코드)을 바르게 읽는다 — 휴대폰 0대 = 못 갔다 · 1대 = 닿았다 · 「목록에만」(devices 칸 없음) = 닿았다(일부러 안 띄운 것이라 다시 넘기지 않는다) · 푸시 회사가 거절 = 못 갔다', async () => {
+        const reached = (w, title, data) => quiet(() => { WP.forward = (...a) => w.pusher.forward(...a); return AP.sendAdminPushReached(title, '본문', data); });
+        fb.mode = 'none';                                                                                    // 평소 앱(Firebase)으로는 한 대도 못 간다 — 그래야 관리자 앱의 답을 기다린다
+        try {
+            const w = world();
+            assert.deepEqual(await reached(w, '💬 관리자와 대화', { type: 'admin_chat' }), { sent: 0, failed: 0, app: false, delivered: false, appWhy: '관리자 앱에 알림 받는 휴대폰 0대' });   // 등록한 휴대폰이 없다
+            await w.subscribe();
+            assert.deepEqual(await reached(w, '💬 관리자와 대화', { type: 'admin_chat' }), { sent: 0, failed: 0, app: true, delivered: true }); assert.equal(w.pushes.length, 1);
+            // 설정에서 「문의」를 목록에만으로 — 감시자는 휴대폰을 깨우지 않고 devices 칸 없이 답한다. 서버는 그것을 「닿았다」로 본다(못 갔다고 보면 같은 문의마다 다시 넘긴다)
+            await w.api('/api/prefs', { mute: { kind: 'ask', on: true } }); w.pushes.length = 0;
+            assert.deepEqual(await reached(w, '💬 관리자와 대화', { type: 'admin_chat' }), { sent: 0, failed: 0, app: true, delivered: true }); assert.equal(w.pushes.length, 0); assert.equal(w.last().only, 1);
+            // 급한 특보 쪽(urgent)은 목록에만이어도 울린다 — 휴대폰에 닿았으면 닿았다
+            await w.api('/api/prefs', { mute: { kind: 'warn', on: true } });
+            assert.deepEqual(await reached(w, '특보 수집 실패', { kind: 'collect_fail', item: 'warnings' }), { sent: 0, failed: 0, app: true, delivered: true }); assert.equal(w.pushes.length, 1);
+            // 등록은 있는데 푸시 회사가 받지 않았다(500) — 닿은 휴대폰 0대 = 못 갔다
+            w.pushStatus = 500; await w.api('/api/prefs', { mute: { kind: 'ask', on: false } });
+            assert.deepEqual(await reached(w, '💬 관리자와 대화', { type: 'admin_chat' }), { sent: 0, failed: 0, app: false, delivered: false, appWhy: '관리자 앱에 알림 받는 휴대폰 0대' });
+        } finally { fb.mode = 'ok'; WP.forward = realForward; }
     });
     await test('[W14b] ★휴대폰이 못 받는 동안 서버 알림이 몰려와도 기록에는 첫 줄만 남는다 — 앞서 적힌 줄(등급을 올리고 내린 기록)이 밀려나지 않는다 · 감시자 자신의 알림은 건마다 남는다 · 다시 받은 뒤에 또 못 받으면 다시 한 줄', async () => {
         const w = world(), count = () => w.state().log.filter((e) => /받은 휴대폰이 없음/.test(e.text) && !/감시 정상/.test(e.text)).length;   // 서버 알림의 줄만 센다
@@ -384,7 +409,7 @@ const realForward = WP.forward;
     await test('[W15] 알림 줄이 다 차도(감시자 알림 20건 + 서버 알림 20건, 글자마다 가장 길게) 저장 칸 하나가 넉넉히 작다', async () => {
         const w = world(); await w.subscribe(); const s = w.state();
         for (let i = 0; i < 25; i++) await w.core.notify(s, { title: '가'.repeat(40), body: '가'.repeat(300) }, w.now);
-        for (let i = 0; i < 25; i++) assert.deepEqual(await w.pusher.forward('가'.repeat(80), '가'.repeat(300), { screen: 'alert.error-list.review' }), { ok: true });
+        for (let i = 0; i < 25; i++) assert.deepEqual(await w.pusher.forward('가'.repeat(80), '가'.repeat(300), { screen: 'alert.error-list.review' }), { ok: true, devices: 1 });
         const list = w.notices(); assert.equal(list.length, 40); assert.equal(Buffer.byteLength(JSON.stringify(list)) < 60000, true, String(Buffer.byteLength(JSON.stringify(list))));   // 2026-12-15 잰 값은 보고서에
         console.log('   (알림 줄 40건이 다 찼을 때 ' + Buffer.byteLength(JSON.stringify(list)) + '바이트)');
     });
