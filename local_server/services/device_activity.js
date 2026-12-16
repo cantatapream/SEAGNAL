@@ -206,12 +206,13 @@ function adminDeviceSet() {
     return out;
 }
 
-/** 그 폰의 종류·관리자 폰 여부만 본다. 예: peek('dev_…') → { kind:'android', admin:false } · 모르는 번호 → null
- * @param {string} id  @returns {{kind:string, admin:boolean}|null}
- * [연계] ← routes/usage.js(POST /api/app-event — 머문 시간을 폰 종류 칸에 넣고 관리자 폰은 빼는 데) */
+/** 그 폰의 종류·관리자 폰 여부·앱 버전만 본다. 예: peek('dev_…') → { kind:'android', admin:false, ver:'1.3.1' } · 모르는 번호 → null
+ * @param {string} id  @returns {{kind:string, admin:boolean, ver:string}|null} ver 를 모르면 ''
+ * [연계] ← routes/usage.js(POST /api/app-event — 머문 시간을 폰 종류 칸에 넣고 관리자 폰은 빼는 데)
+ *          · services/client_error_log.js(화면 오류가 어느 앱 버전에서 났나 — 휴대폰이 보내는 버전을 믿지 않고 여기서 찾는다) */
 function peek(id) {
     if (!Object.prototype.hasOwnProperty.call(seen, id) || !seen[id]) return null;
-    return { kind: seen[id].kind || '', admin: seen[id].admin === true };
+    return { kind: seen[id].kind || '', admin: seen[id].admin === true, ver: seen[id].ver || '' };
 }
 
 /** 기기별 기록 사본. 예: getSeenSnapshot()['dev_…'] → { first:'2026-12-14', last:'2026-12-14', kind:'android', ver:'1.3.1' }

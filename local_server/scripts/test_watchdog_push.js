@@ -181,7 +181,7 @@ const realForward = WP.forward;
         const w = world({ way: 'hang' }); fb.sent.length = 0;
         assert.deepEqual(await w.send('💬 관리자와 대화', '문의', { type: 'admin_chat' }), { sent: 1, failed: 0 });
         assert.equal(fb.sent.length, 1); assert.equal(w.sentBodies.length, 1); assert.equal(w.pusher.status().fail, 0);   // 돌아왔을 때 넘기기는 아직 매달려 있다
-        const [r] = await w.settle(); assert.deepEqual(r, { ok: false, why: '감시자가 0초 안에 답하지 않음(받았는지 알 수 없음)' });   // 이 검사의 제한 시간은 0.15초(운영 10초 → 「10초 안에」)
+        const [r] = await w.settle(); assert.deepEqual(r, { ok: false, why: '감시자가 0초 안에 답하지 않음(받았는지 알 수 없음)', unknown: true });   // 이 검사의 제한 시간은 0.15초(운영 10초 → 「10초 안에」)
         assert.equal(w.pusher.status().fail, 1); assert.equal(WP.TIMEOUT_MS, 10000);
     });
     await test('[S5] ★아주 긴 제목·본문은 잘라 보낸다 — 감시자의 본문 한도(4KB)에 걸려 알림이 통째로 버려지지 않는다(글자마다 가장 길게 적히는 꼴이어도)', async () => {

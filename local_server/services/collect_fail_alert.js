@@ -39,6 +39,7 @@
  *                    services/bulletin_watch.js(방재기상플랫폼 통보문 — 로그인 시도 결과만, reportLogin)
  *                    services/swell_smallzone.js(너울) · services/vsby_smallzone.js(시정 예측)
  *  - 나를 읽는 곳  : services/data_collection_status.js (수집 목록 카드의 「마지막 수집 실패」 한 줄)
+ *                    · services/watchdog_link.js (records·lastOkAt·nameOf — 관리자 앱 감시자 요약의 「끊긴 자료」·「특보 자료 마지막 수신」)
  *  - 검사          : scripts/test_collect_fail_alert.js
  *  - 설계 문서     : 00_docs/operations/collect-fail-alert.md
  * [로드 순서] require 부작용 없음. 상태 파일은 첫 report/records 때 읽는다. 한 서버 프로세스 안에서만 쓴다
@@ -175,16 +176,18 @@ function readFile(file) {
  * 운영 기본 발송: 운영(FLY_ALLOC_ID)에서만 sendAdminPush. 개발은 보내지 않고 콘솔 한 줄 + 「전달 안 됨」.
  * 예: 운영·기기 2대 → {delivered:true} / 개발 → {delivered:false, error:'개발 환경 — 푸시 생략'}
  * @param {string} title @param {string} body @param {object} data @returns {Promise<{delivered:boolean, error?:string}>}
- * [연계] → admin_push.sendAdminPush (그 함수는 Firebase 미초기화·기기 없음·발송 오류를 모두 {sent:0} 으로 돌려준다)
+ * [연계] → admin_push.sendAdminPushReached (평소 앱 Firebase 와 관리자 앱 가운데 한 곳에라도 닿으면 delivered)
  */
 async function defaultSend(title, body, data) {
     if (!process.env.FLY_ALLOC_ID) {
         console.log('[collect_alert] 개발 환경 — 관리자 푸시 생략: ' + body);
         return { delivered: false, error: '개발 환경 — 푸시 생략' };
     }
-    const r = await require('./admin_push').sendAdminPush(title, body, data);
-    if (r && r.sent > 0) return { delivered: true };
-    return { delivered: false, error: r && r.failed > 0 ? '발송 실패 ' + r.failed + '건' : '전달 0건(기기 없음·Firebase 미초기화·발송 오류)' };
+    // 평소 앱(Firebase)에 0대여도 관리자 앱으로 닿았으면 「전달됨」 — 종전에는 평소 앱 수만 세서, 관리자 기기가 평소 앱에 없으면
+    //   관리자 앱으로는 갔는데도 1분마다(특보는 30분에 25번) 다시 보냈다(관리자 앱 4-27, 2026-12-16 · services/admin_push.js sendAdminPushReached).
+    const r = await require('./admin_push').sendAdminPushReached(title, body, data);
+    if (r && r.delivered) return { delivered: true };
+    return { delivered: false, error: r && r.failed > 0 ? '발송 실패 ' + r.failed + '건' : '전달 0건(평소 앱 기기 없음·관리자 앱 ' + ((r && r.appWhy) || '못 감') + ')' };
 }
 
 /**
@@ -197,6 +200,9 @@ async function defaultSend(title, body, data) {
 function createAlerter({ file = DEFAULT_FILE, clock = Date.now, send = defaultSend } = {}) {
     let state = null;
     const busy = new Set(); // 푸시를 보내는 중인 항목 — 그동안 들어온 보고는 상태만 바꾸고, 보내던 쪽이 끝나며 다시 본다.
+    // 항목마다 「마지막으로 받아 오기에 성공한 때」(ms) — 메모리에만 둔다. 서버가 막 떠서 아직 보고가 없으면 칸이 없다(= 모름, 0 이 아니다).
+    //   관리자 앱 감시 항목의 「특보 자료가 마지막으로 들어온 시각」(가-1)이 이 값을 읽는다(services/watchdog_link.js). 알림 판단에는 쓰지 않는다.
+    const lastOk = {};
 
     function load() {
         if (!state) state = readFile(file);
@@ -320,6 +326,7 @@ function createAlerter({ file = DEFAULT_FILE, clock = Date.now, send = defaultSe
                 before = JSON.stringify(s),
                 at = new Date(clock()).toISOString();
             if (ok) {
+                lastOk[id] = clock();
                 // 복구 알림에 쓸 「다시 받은 시각」(첫 성공). 실패 알림을 보내는 중(busy)에 들어온 성공도 —
                 //   그 알림이 전달되면 곧바로 복구 알림이 나가므로 시각이 있어야 한다(검사 C6).
                 if ((s.notified || busy.has(id)) && !s.okSince) s.okSince = at;
@@ -356,7 +363,9 @@ function createAlerter({ file = DEFAULT_FILE, clock = Date.now, send = defaultSe
     function records() {
         return readFile(file).items;
     }
-    return { report, records, _settle: settle };
+    /** 항목마다 마지막으로 받아 오기에 성공한 때(ms) 사본. 서버가 뜬 뒤 아직 성공 보고가 없는 항목은 칸이 없다. 예: lastOkAt() → { warnings: 1797331200000 } [연계] ← services/watchdog_link.js summary */
+    function lastOkAt() { return { ...lastOk }; }
+    return { report, records, lastOkAt, _settle: settle };
 }
 
-module.exports = { ...createAlerter(), createAlerter, reasonOf, fmtKst, ITEMS };
+module.exports = { ...createAlerter(), createAlerter, reasonOf, fmtKst, nameOf, ITEMS };
