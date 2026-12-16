@@ -307,6 +307,8 @@ export function checks(s, srv, now, cfg) {
         if (m && m.on && m.blockedN > 0) return { level: 'bad', text: `점검 모드로 막힘 ${num(m.blockedN)}건`, sub: `${m.since ? when(m.since, now) + '부터 · ' : ''}켜 둔 동안 특보 알림이 나가지 않습니다` };
         if (p && p.n > 0) return { level: 'bad', text: `못 나간 알림 ${num(p.n)}건`, sub: `${p.oldest ? when(p.oldest, now) + '부터 · ' : ''}${m && m.on ? '점검 모드를 꺼야 다시 보냅니다' : '서버가 다시 보내는 중'}` };
         if (cuts.length) return { level: 'bad', text: `다시 시작으로 끊긴 알림 ${cuts.length}건`, sub: `${when(cuts[cuts.length - 1].at, now)} · 다 나갔는지 모릅니다` };
+        const st = (r.sending || []).filter((x) => x.stale);   // 30분 넘게 안 끝난 「보내는 중」 — 보내다 예외로 멈춘 것일 수 있다(검토 M2)
+        if (st.length) return { level: 'bad', text: `보내다 멈춘 듯한 알림 ${st.length}건`, sub: `${when(Math.min(...st.map((x) => x.at)), now)}부터 보내는 중 · 30분 넘게 안 끝남` };
         if (d && d.n > 0) return { level: 'bad', text: `끝내 못 나간 알림 ${num(d.n)}건`, sub: `${d.last ? when(d.last, now) + '에 버림 · ' : ''}24시간 넘게 못 보냈습니다` };
         if (m && m.on) return { level: 'bad', text: '점검 모드 켜짐', sub: `${m.since ? when(m.since, now) + '부터 · ' : ''}켜 둔 동안 특보 알림이 나가지 않습니다` };
         if (!p || !m || !d) return { level: 'unknown', text: '모름', sub: '서버가 다시 보낼 것 · 점검 모드를 읽지 못했습니다' };
@@ -393,7 +395,7 @@ const LOOKS = [
         if (!srv || !srv.tried) return null;
         if (!srv.at) return { level: 'yellow', text: '서버 요약을 한 번도 받지 못했습니다', sub: srv.err || '까닭이 기록되지 않았습니다' };
         // 서버 항목은 받은 지 KNOWN_MIN 이 넘으면 위에서 빠지므로 이 줄도 같은 때 뜬다 — 그 사이 「살펴볼 것」이 조용해지지 않게(3단계 합친 뒤 고침: 전에는 25분이라 15분 동안 비었다)
-        return now - srv.at > KNOWN_MIN * MIN ? { level: 'yellow', text: `서버 요약을 ${kst(srv.at).hm.slice(6)} 뒤로 받지 못했습니다`, sub: `${kst(srv.at).hm} 마지막으로 받음${srv.err ? ` · ${srv.err}` : ''}` } : null;
+        return now - srv.at > KNOWN_MIN * MIN ? { level: 'yellow', text: `서버 요약을 ${when(srv.at, now)} 뒤로 받지 못했습니다`, sub: `${kst(srv.at).hm} 마지막으로 받음${srv.err ? ` · ${srv.err}` : ''}` } : null;
     },
     // 서버가 관리자 알림을 감시자에게 넘기지 못했다(마지막 실패가 마지막 성공보다 뒤) — 문의 알림 등이 안 왔을 수 있다
     (s, srv) => {
@@ -406,9 +408,16 @@ const LOOKS = [
         const m = srv && known(srv.roll, now) && srv.roll.maint;
         return m && m.on && !(m.blockedN > 0) ? { level: 'yellow', text: `점검 모드 ${m.since ? when(m.since, now) + '부터' : '켜짐'} · 막힌 알림 없음`, sub: '켜 둔 동안 특보 알림이 나가지 않습니다' } : null;
     },
-    // 지금 끊겨 있는 자료(수집이 연달아 실패 중)
+    // 30분 넘게 안 끝난 「보내는 중」 특보 알림 — 보내다 멈춘 것일 수 있다(검토 M2 · 표식은 서버가 다시 뜰 때까지 남는다)
     (s, srv, now) => {
-        const g = srv && known(srv.gaps, now) && srv.gaps.list;
+        const xs = srv && known(srv.roll, now) && Array.isArray(srv.roll.sending) ? srv.roll.sending.filter((x) => x.stale) : [];
+        if (!xs.length) return null;
+        const old = xs.reduce((a, x) => (x.at < a.at ? x : a));
+        return { level: 'yellow', text: `보내다 멈춘 듯한 특보 알림 ${xs.length}건 · ${when(old.at, now)}부터`, sub: `${old.label ? `「${old.label}」 · ` : ''}30분 넘게 안 끝남 · 특보 알림 발송에서 확인` };
+    },
+    // 지금 끊겨 있는 자료(수집이 연달아 실패 중) — 서버가 관리자에게 알린 것(notified · 자료별 알림 기준을 넘은 것)만. 기준 전의 잠깐 실패는 감시 항목 화면에만(검토 M1)
+    (s, srv, now) => {
+        const g = srv && known(srv.gaps, now) && srv.gaps.list && srv.gaps.list.filter((x) => x.notified);
         if (!g || !g.length) return null;
         const xs = [...g].sort((a, b) => (a.since || Infinity) - (b.since || Infinity)), at = (x) => (x.since ? ` ${when(x.since, now)}` : '');
         return xs.length === 1 ? { level: 'yellow', text: `${xs[0].name}${at(xs[0])}${xs[0].since ? '부터' : ''} 끊김`, sub: xs[0].reason || '' }
@@ -594,7 +603,7 @@ function srvReport(srv, now, hrs) {
  */
 export function dayLines(srv, day, now) {
     const sv = srv || {}, out = [], today = day === kst(now).day, r = sv.roll;
-    if (today && sv.todo) {
+    if (today && known(sv.todo, now)) {   // 낡은 값을 지금 것처럼 적지 않는다(검토 L2)
         const t = sv.todo, parts = [['문의 답장', t.inquiry], ['정하실 것', t.decide], ['통보문 확인', t.bulletin], ['댓글 신고', t.report]], n = parts.reduce((a, [, v]) => a + (v || 0), 0), unk = parts.filter(([, v]) => v == null).map(([k]) => k);
         if (n) out.push({ text: `처리할 것 ${num(n)}건 · ${parts.filter(([, v]) => v > 0).map(([k, v]) => `${k} ${num(v)}`).join(' · ')}`, sub: `${t.oldest ? `가장 오래된 것 ${when(t.oldest, now)}부터 · ` : ''}${hm(t.at)} 값${unk.length ? ` · ${unk.join('·')} 모름` : ''}` });
     }

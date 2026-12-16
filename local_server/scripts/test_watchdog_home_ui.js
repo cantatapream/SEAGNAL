@@ -390,12 +390,14 @@ async function check(name, fn) { try { await fn(); console.log('✅', name); pas
         /** 하루치 서버 값(0~21시) — 평소: 끊긴 요청이 3시간마다 1 · 서버 밀림 0.04초 · 메모리 600MB · CPU 20%. bad = 그 시간만 바꿀 값들 · skip = 빼 버릴 시간(모름) */
         const hoursOf = (bad = {}, skip = []) => Object.fromEntries(Array.from({ length: 22 }, (_, h) => h).filter((h) => !skip.includes(h))
             .map((h) => [hk(h), { err: 0, cut: h % 3 ? 0 : 1, top: [], lagP99: 20, lagMax: 40, rssMb: 600, heapMb: 200, cpuBusy: 20, cpuSteal: 0, ...(bad[h] || {}) }]));
+        /** 그 시간들의 화면 오류 칸 — 감시자는 화면 오류 목록을 받은 시간에 0건 칸을 채운다(traffic.mjs hourRows · 검토 M4). 칸이 없는 시간은 모름 */
+        const scrOf = (hours, more = {}) => ({ ...Object.fromEntries(Object.keys(hours).map((k) => [k, { n: 0, over: 0, phones: 0, topVer: null, top: [] }])), ...more });
         const SRVG = { at: T - 60000, hours: { [hk(20)]: { v: 420, r: 12400, q: 14, m: 60 }, [hk(13)]: { v: 124, r: 4588, q: 257, m: 60 } }, pushes: [{ at: T - 15 * MIN, title: '풍랑경보 발효', count: 760, missed: 3 }] };
         const withPush = (j, more = {}) => { j.days[0].traffic.pushes = j.days[0].traffic.pushes.map((x) => ({ ...x, title: '풍랑경보 발효', count: 760, ...more })); return j; };
         const tab = async (w, name) => { await w.marked(); await w.p.evaluate((n) => { go(n); document.querySelector('nav').style.position = 'static'; }, name); await w.p.waitForFunction((n) => !document.getElementById('s-' + n).hidden, name); };   // 그림에서 아래 탭이 화면 가운데를 덮지 않게 제자리에 둔다(누르는 일은 없다)
         const texts = (w, sel) => w.p.locator(sel).allTextContents();
         await check('★3단계 분석 평소: 서버 값 세 가지는 맨 아래 한 줄 「모두 정상 · HH:MM에 받은 값」 · 숫자 칸 없음 · 누르면 펼치고 다시 누르면 접는다 · 보낸 알림 카드에 누른 휴대폰 수', async () => {
-            const w = await open(base(), { ...G, srv: SRVG, patch: { '/api/report': (j) => withPush({ ...j, srvHours: hoursOf(), screen: { [hk(9)]: { n: 2, over: 0, phones: 1, topVer: '2.4.1', top: [{ m: 'TypeError: x (app.js:12)', n: 2 }] } } }, { opened: 312, openedAnon: 2 }) } });
+            const w = await open(base(), { ...G, srv: SRVG, patch: { '/api/report': (j) => withPush({ ...j, srvHours: hoursOf(), screen: scrOf(hoursOf(), { [hk(9)]: { n: 2, over: 0, phones: 1, topVer: '2.4.1', top: [{ m: 'TypeError: x (app.js:12)', n: 2 }] } }) }, { opened: 312, openedAnon: 2 }) } });
             await tab(w, 'analysis');
             assert.equal(await w.t('a-srv'), '요청 문제 · 화면 오류 · 서버 속 사정 ›모두 정상 · 21:00에 받은 값');
             assert.equal(await w.p.locator('#a-body button.tile').count(), 0); assert.equal(await w.p.locator('#a-body .bars.stk').count(), 0);   // 평소에는 숫자 칸도 시간 줄도 없다
@@ -409,7 +411,7 @@ async function check(name, fn) { try { await fn(); console.log('✅', name); pas
         });
         await check('★3단계 분석 나쁜 날: 맨 위 숫자 세 칸(요청 문제 빨강 · 서버 속 사정 노랑) · 응답 그래프 아래 같은 시간 줄 · 못 받은 시간은 빗금(모름) · 느렸던 기능 · 칸을 누르면 자세히, ‹ 로 돌아옴', async () => {
             const bad = { 13: { err: 96, cut: 118, lagMax: 1800, rssMb: 1843, cpuBusy: 97, top: [{ f: 'GET /api/tide/:n', n: 142, max: 56000 }, { f: 'GET /api/warn', n: 61, max: 41000 }, { f: 'GET /', n: 23, max: 18000 }] }, 12: { top: [{ f: 'GET /api/tide/:n', n: 4, max: 3500 }] } };
-            const w = await open(base(), { ...G, srv: SRVG, patch: { '/api/report': (j) => ({ ...j, srvHours: hoursOf(bad, [16, 17]), screen: { [hk(13)]: { n: 12, over: 0, phones: 5, topVer: '2.4.1', top: [{ m: 'TypeError: map (chart.js:40)', n: 7 }, { m: 'ReferenceError: x (app.js:9)', n: 5 }] } } }) } });
+            const w = await open(base(), { ...G, srv: SRVG, patch: { '/api/report': (j) => ({ ...j, srvHours: hoursOf(bad, [16, 17]), screen: scrOf(hoursOf(bad, [16, 17]), { [hk(13)]: { n: 12, over: 0, phones: 5, topVer: '2.4.1', top: [{ m: 'TypeError: map (chart.js:40)', n: 7 }, { m: 'ReferenceError: x (app.js:9)', n: 5 }] } }) }) } });
             await tab(w, 'analysis');
             assert.equal(await w.p.locator('#a-srv').count(), 0);                                                     // 이상이 있는 날은 한 줄로 접지 않는다
             assert.deepEqual(await texts(w, '#a-body button.tile'), ['요청 문제 ›222건16~17시는 모름', '화면 오류 ›12건16~17시는 모름', '서버 속 사정 ›1.8초서버 밀림 · 13시']);   // 일부 시간을 못 받은 값은 그 시간을 「모름」으로 밝힌다
@@ -430,8 +432,15 @@ async function check(name, fn) { try { await fn(); console.log('✅', name); pas
             await w.shot('G-05-analysis-inside', '#s-analysis');
             await w.p.locator('#a-back').click(); assert.equal(await w.p.locator('#a-body button.tile').count(), 3); assert.deepEqual(w.errs, []); await w.close();
         });
+        await check('★검토 M4: 서버 값은 있는데 화면 오류 칸이 없는 시간(감시자가 화면 오류 목록을 못 받은 시간)은 0건이 아니라 모름', async () => {
+            const scr = scrOf(hoursOf()); delete scr[hk(5)];
+            const w = await open(base(), { ...G, srv: SRVG, patch: { '/api/report': (j) => ({ ...j, srvHours: hoursOf(), screen: { ...scr, [hk(9)]: { n: 2, over: 0, phones: 1, topVer: '2.4.1', top: [] } } }) } });
+            await tab(w, 'analysis'); await w.p.locator('#a-srv').click().catch(() => {});
+            assert.deepEqual((await texts(w, '#a-body button.tile')).filter((x) => x.startsWith('화면 오류')), ['화면 오류 ›2건5시는 모름']);
+            assert.deepEqual(w.errs, []); await w.close();
+        });
         await check('★3단계 분석 모름: 서버 값이 10분 넘게 안 들어오면 「HH:MM 뒤로 못 받고 있습니다」와 「모름 · HH:MM까지는 정상」(초록 「정상」 아님) / 감시자가 아직 이 값을 안 받으면 「모름」 · 누른 수도 「모름」', async () => {
-            const w = await open(base(), { ...G, srv: SRVG, patch: { '/api/state': (j) => ({ ...j, checks: { srvAt: T - 40 * MIN, list: [] } }), '/api/report': (j) => withPush({ ...j, srvHours: hoursOf({}, [21]), screen: {} }, { opened: null }) } });
+            const w = await open(base(), { ...G, srv: SRVG, patch: { '/api/state': (j) => ({ ...j, checks: { srvAt: T - 40 * MIN, list: [] } }), '/api/report': (j) => withPush({ ...j, srvHours: hoursOf({}, [21]), screen: scrOf(hoursOf({}, [21])) }, { opened: null }) } });
             await tab(w, 'analysis');
             assert.equal(await w.p.locator('#a-body .gapnote b').textContent(), '⚠20:21 뒤로 서버 자료를 못 받고 있습니다');
             assert.equal(await w.t('a-srv'), '요청 문제 · 화면 오류 · 서버 속 사정 ›모름 · 20:21까지는 정상');

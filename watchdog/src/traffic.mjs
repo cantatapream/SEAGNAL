@@ -88,7 +88,9 @@ export function absorb(srv, data, now) {
     srv.pushErr = !Array.isArray(data.pushes);   // 서버가 발송 이력을 못 읽었다 — 「보낸 알림 없음」과 다르다
     if (!srv.pushErr) {
         const seen = new Map(srv.pushes.map((x) => [x.at, x]));
-        for (const x of data.pushes) if (x && nonNeg(x.at)) seen.set(nonNeg(x.at), { at: nonNeg(x.at), title: String(x.title || '').slice(0, 60), count: nonNeg(x.count) || 0, missed: x.missed == null ? null : nonNeg(x.missed) });
+        // 4-10 누른 휴대폰 수 · 걸린 초 — 서버가 그 칸을 줄 때만 싣는다(null = 모름 · 칸이 없는 옛 서버면 칸 자체가 없다 — 화면이 「아직 받지 못합니다」로 가른다)
+        const opens = (x) => ('opened' in x ? { opened: nonNeg(x.opened), openedAnon: nonNeg(x.openedAnon), secs: nonNeg(x.secs) } : {});
+        for (const x of data.pushes) if (x && nonNeg(x.at)) seen.set(nonNeg(x.at), { at: nonNeg(x.at), title: String(x.title || '').slice(0, 60), count: nonNeg(x.count) || 0, missed: x.missed == null ? null : nonNeg(x.missed), ...opens(x) });
         const all = [...seen.values()].filter((x) => x.at > now - PUSH_DAYS * DAY).sort((a, b) => a.at - b.at);
         if (all.length > KEEP_PUSHES) srv.pushFrom = all[all.length - KEEP_PUSHES].at;   // 이보다 앞의 알림은 넘쳐서 지웠다
         srv.pushes = all.slice(-KEEP_PUSHES);
@@ -190,10 +192,11 @@ function appsFrom(a, now) {
     if (!obj(a) || !str(a.latest, 20) || [a.total, a.old, a.unknown].some((v) => nonNeg(v) == null)) return null;
     return { latest: str(a.latest, 20), total: nonNeg(a.total), old: nonNeg(a.old), unknown: nonNeg(a.unknown), at: now };
 }
-/** 지금 끊겨 있는 자료. 예: gapsFrom([{ id:'swell', name:'너울', since:T0, reason:'시간초과' }]) → [{ id:'swell', name:'너울', since:T0, reason:'시간초과' }] · 목록이 아니면 null(모름) — 빈 목록은 「끊긴 것 없음」 [연계] ← absorb */
+/** 지금 끊겨 있는 자료. 예: gapsFrom([{ id:'swell', name:'너울', since:T0, reason:'시간초과', notified:true }]) → [{ id:'swell', name:'너울', since:T0, reason:'시간초과', notified:true }] · 목록이 아니면 null(모름) — 빈 목록은 「끊긴 것 없음」.
+ *  notified = 서버가 관리자에게 이미 알렸나(서버의 자료별 알림 기준을 넘었나 — collect_fail_alert.js: 특보 5분 · 너울 12시간 등). 「살펴볼 것」은 이것만 싣는다(검토 M1). [연계] ← absorb */
 function gapsFrom(g) {
     if (!Array.isArray(g)) return null;
-    return g.filter(obj).slice(0, 30).map((x) => ({ id: str(x.id, 40), name: str(x.name, 40) || str(x.id, 40), since: nonNeg(x.since) || null, reason: str(x.reason, 80) || null }));
+    return g.filter(obj).slice(0, 30).map((x) => ({ id: str(x.id, 40), name: str(x.name, 40) || str(x.id, 40), since: nonNeg(x.since) || null, reason: str(x.reason, 80) || null, notified: x.notified === true }));
 }
 /** 서버가 지난번에 정상으로 꺼졌나. 예: bootFrom({ at:T0, last:'sudden', lastStop:null, signal:null, recent:[…] }, T) → { at:T0, last:'sudden', lastStop:null, signal:null } · 꼴이 아니면 null [연계] ← absorb */
 function bootFrom(b, now) {
@@ -230,6 +233,9 @@ export function hourRows(data, now) {
     for (const [k, x] of Object.entries(obj(data.screenErrors) ? data.screenErrors : {})) {
         if (fit(k) && obj(x)) put(k, 's', { n: nonNeg(x.n), over: nonNeg(x.over), phones: nonNeg(x.phones), topVer: str(x.topVer, 20) || null, top: tops(x.top, 'm', 100) });
     }
+    // 서버는 화면 오류가 난 시간에만 칸을 준다 — 화면 오류 목록을 받았을 때만(객체), 서버가 준 시간 가운데 칸이 없는 시간을 「센 결과 0건」으로 적어 둔다.
+    // 목록을 못 받은 시간(서버가 null 을 줌 · 서버 값을 못 받음)은 칸이 없어 화면이 「모름」으로 본다(검토 M4 — 전에는 화면이 그 시간도 0건으로 보았다).
+    if (obj(data.screenErrors)) for (const k of Object.keys(obj(data.hours) ? data.hours : {})) if (fit(k) && !(out[k.slice(0, 10)] && out[k.slice(0, 10)].s[k])) put(k, 's', { n: 0, over: 0, phones: 0, topVer: null, top: [] });
     return out;
 }
 /**
@@ -336,13 +342,13 @@ export function dayTraffic(srv, day) {
     const near = (at) => { const h = srv.hours[kst(at).hourKey]; return h && h.v != null ? `${kst(at).hour}시대 ${num(h.v)}번` : ''; };
     /** 알림 하나를 문장으로 — 보낸 시간대와 그 앞뒤 시간대의 접속을 차례로 늘어놓는다(무엇이 알림 덕인지는 말하지 않는다). 예: '알림 「풍랑경보 발효」 760명에게 보냄(못 받은 기기 3) — 접속: 12시대 60번 · 13시대 420번 · 14시대 380번' */
     const pushText = (x) => { const seq = [near(x.at - HOUR), near(x.at), near(x.at + HOUR)].filter(Boolean); return `알림 「${x.title}」 ${num(x.count)}명에게 보냄${x.missed ? `(못 받은 기기 ${num(x.missed)})` : ''}${seq.length ? ` — 접속: ${seq.join(' · ')}` : ''}`; };
-    const pushes = ((srv && srv.pushes) || []).filter((x) => kst(x.at).day === day).map((x) => ({ at: x.at, hm: hm(x.at), title: x.title, text: pushText(x) })), facts = [];
+    const pushes = ((srv && srv.pushes) || []).filter((x) => kst(x.at).day === day).map((x) => ({ at: x.at, hm: hm(x.at), title: x.title, count: x.count, text: pushText(x), ...('opened' in x ? { opened: x.opened, openedAnon: x.openedAnon, secs: x.secs } : {}) })), facts = [];
     if (visits.some((v) => v != null)) facts.push(`접속 ${num(totalVisits)}번${peak ? ` · 가장 붐빈 시간 ${peak.hour}시대(${num(peak.visits)}번)` : ''}.`);
     if (coverMin) facts.push(`요청 ${num(totalReqs)}건${totalSlow ? ` · 그 가운데 3초 넘게 걸린 요청 ${num(totalSlow)}건` : ''}(받아 온 ${coverMin >= 60 ? `약 ${Math.round(coverMin / 60)}시간` : `${coverMin}분`}치).`);
     if (pushes.length) facts.push(`알림을 ${pushes.length}번 보냈습니다(${pushes.slice(0, 3).map((x) => `${x.hm} 「${x.title}」`).join(', ')}${pushes.length > 3 ? ' 등' : ''}).`);
     if (unread) facts.push('⚠서버가 알림 발송 이력을 읽지 못해, 보낸 알림은 이 정리에 빠져 있을 수 있습니다.');
     if (cut && have) facts.push('이 날 보낸 알림 기록은 오래되어 일부가 지워졌습니다(보낸 알림 수를 말할 수 없습니다).');
-    return { have, visits, reqs, slowReqs, cover, totalVisits, totalReqs, totalSlow, coverMin, peak, pushKnown: !cut && !unread, pushes: pushes.map((x) => ({ hm: x.hm, text: x.text })), lines: pushes.map((x) => ({ at: x.at, text: `${x.hm} ${x.text}` })), facts };
+    return { have, visits, reqs, slowReqs, cover, totalVisits, totalReqs, totalSlow, coverMin, peak, pushKnown: !cut && !unread, pushes: pushes.map(({ at, ...x }) => x), lines: pushes.map((x) => ({ at: x.at, text: `${x.hm} ${x.text}` })), facts };
 }
 
 /** 하루 접속·요청을 알림에 붙일 한 구절로. 예: ' 접속 1,830번(가장 붐빈 13시대 420번).' · 자료가 없으면 '' @param {object} t dayTraffic 의 결과 @returns {string} [연계] ← report.mjs dayLine */
