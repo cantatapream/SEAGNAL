@@ -49,7 +49,9 @@ function nativeSpec() {
     const h = location.hash.slice(1); if (!h.startsWith('m=')) return null;
     const k = h.slice(2), rm = /^room\.([0-9a-f]{24})$/.exec(k);   // 대화방 열쇠 꼴(서버 routes/admin_chat.js isKey 와 같다 — 주소에서 오므로 좁힌다)
     if (rm) { if (adm.chat.key !== rm[1]) { adm.chat.key = rm[1]; adm.chat.room = null; adm.chat.roomErr = ''; } return 'room'; }   // 쓰던 답장은 방마다 drafts 에 남는다
-    return k !== 'room' && Object.hasOwn(NATIVE, k) ? k : '';
+    const cm = /^croom\.(new|r\d{1,9})$/.exec(k);   // 클로드 대화방(manage_claude.js — 서버 방 번호 꼴 r<숫자> · 새 대화는 new)
+    if (cm) { if (adm.cl.room !== cm[1]) { adm.cl.room = cm[1]; adm.cl.rv = null; adm.cl.rerr = ''; } return 'croom'; }
+    return k !== 'room' && k !== 'croom' && Object.hasOwn(NATIVE, k) ? k : '';
 }
 
 /**
@@ -84,7 +86,7 @@ async function srv(path, body) {
     return j;
 }
 /** 서버 요청이 로그인 풀림으로 실패했으면 로그인 칸으로. 예: catch (e) { if (loginAgain(e)) return; … } @returns {boolean} [연계] ← drawSend · drawHistory */
-function loginAgain(e) { if (!e || !e.login) return false; clearInterval(adm.chat.timer); if (adm.shown) drawNative(adm.shown); return true; }   // 로그인 칸에서는 5초 확인을 멈춘다(치던 비밀번호가 다시 그려져 지워지지 않게 — 별도 검토 4)
+function loginAgain(e) { if (!e || !e.login) return false; clearInterval(adm.chat.timer); if (adm.cl) clearTimeout(adm.cl.timer); if (adm.shown) drawNative(adm.shown); return true; }   // 로그인 칸에서는 5초 확인을 멈춘다(치던 비밀번호가 다시 그려져 지워지지 않게 — 별도 검토 4)
 
 /**
  * 관리자 센터 로그인 칸 — 비밀번호를 서버에 보내 열쇠(30일)를 받는다. 비밀번호는 저장하지 않는다(열쇠만).

@@ -49,6 +49,26 @@ function chatSummary(key, r) {
         needsReply: r.status === 'open' && last.from === 'user', source: [...r.messages].reverse().find((m) => m.source)?.source || null, topic: r.messages.find((m) => m.topic)?.topic || null, blocked: r.blocked };
 }
 
+// 클로드 작업(C안 3단계 ②) — 서버 services/claude_relay.js view() · roomView() 꼴을 줄인 가짜. 시각은 서버 꼴(KST +09:00)
+function clData() {
+    return {
+        conn: { prod: true, via: 'own', channel: 'own', own_ready: true, autorun_ready: true, session_key: true, fires_last_hour: 2, fire_limit: 20, last_problem: null },
+        rooms: {
+            r1: { id: 'r1', title: '어젯밤 브리핑 세션', closed: false, job: null, waiting: 0, msgs: [
+                { id: 'm1', role: 'admin', text: '어젯밤 브리핑 세션 어떻게 됐어?', at: '2026-12-16T12:50:00+09:00' },
+                { id: 'm2', role: 'note', text: '세션 시작', at: '2026-12-16T12:51:00+09:00' },
+                { id: 'm3', role: 'claude', text: '## 결과\n- **브리핑**: 정상\n- 표 `ok`\n<script>window.__x=1</script><img src=x onerror="window.__y=1">\n[변경](https://github.com/x/y/pull/1)', at: '2026-12-16T12:58:00+09:00', pr_url: 'https://github.com/x/y/pull/9' },
+                { id: 'm4', role: 'claude', text: '세션이 중간에 끊겼습니다', at: '2026-12-16T12:59:00+09:00', failed: true }] },
+            r2: { id: 'r2', title: '서버 느림 원인', closed: false, job: null, waiting: 1, msgs: [{ id: 'm5', role: 'admin', text: '서버가 느린 까닭 봐 줘', at: '2026-12-16T11:00:00+09:00', pending: true }] },
+        },
+        decisions: [{ id: 'd1', room: 'r1', room_title: '어젯밤 브리핑 세션', title: '브리핑 다시 돌릴까요?', background: '어젯밤 한 번 실패', why: '자료가 들어왔다', options: ['다시 돌리기', '그대로 두기'], at: '2026-12-16T12:58:00+09:00', answer: null }],
+        tasks: { at: '2026-12-16T12:00:00+09:00', every_hours: 6, stale: false, list: [{ id: 't1', name: '아침 브리핑 점검', enabled: true, schedule: '매일 07:00', next: '12-17 07:00', last_status: '성공', last_at: '12-16 07:00' }] },
+        task: { id: 't1', about: '아침 브리핑이 나갔는지 본다', runs: [{ at: '12-16 07:00', status: '성공', text: '## 점검\n- 모두 정상' }], session: 's1' },
+        asks: [], answers: [], retries: [], closes: [], next: 3,
+    };
+}
+function clRoomSummary(r) { const last = r.msgs.filter((m) => m.role !== 'note').pop(); return { id: r.id, title: r.title, closed: r.closed, job: r.job, waiting: r.waiting, updated_at: (last || {}).at, last: last ? { role: r.msgs.length && last.role, text: last.text, at: last.at, failed: !!last.failed } : null }; }
+
 let pass = 0, fail = 0;
 async function check(name, fn) { try { await fn(); console.log('✅', name); pass++; } catch (e) { console.error('❌', name, e && e.message); fail++; } }
 
@@ -68,7 +88,7 @@ async function check(name, fn) { try { await fn(); console.log('✅', name); pas
             list: async ({ prefix = '', end, limit = Infinity } = {}) => new Map([...map.keys()].filter((k) => k.startsWith(prefix) && (end === undefined || k < end)).sort().slice(0, limit).map((k) => [k, one(k)])), delete: async (keys) => { for (const k of keys) map.delete(k); } },
             { TARGET: APP, FLY_APP: 'x', FLY_API_TOKEN: 't', WATCHDOG_PASSWORD: PW }, { fetch: async () => { throw new Error('바깥 통신 없음(시험)'); }, now: () => T + 20000 + (Date.now() - t0) });
         const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block' }), p = await ctx.newPage();
-        const errs = [], net = { push, hist, sent: [], asked: [], rooms: chatRooms(), replies: [], chat: 'ok', reply: 'ok' }; p.on('pageerror', (e) => errs.push(String(e)));
+        const errs = [], net = { push, hist, sent: [], asked: [], rooms: chatRooms(), replies: [], chat: 'ok', reply: 'ok', cl: clData() }; p.on('pageerror', (e) => errs.push(String(e)));
         const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'content-type,x-admin-token', 'access-control-allow-methods': 'GET,POST' };
         const json = (route, status, body) => route.fulfill({ status, headers: { ...CORS, 'content-type': 'application/json' }, body: JSON.stringify(body) });
         await ctx.route('**/*', async (route) => {
@@ -96,6 +116,26 @@ async function check(name, fn) { try { await fn(); console.log('✅', name); pas
                     if (net.reply === 'cut') return route.abort('connectionreset');
                     r.seq++; r.messages.push({ seq: r.seq, from: 'admin', text: field('text'), images: [], at: '2026-12-16T13:01:00.000+09:00' }); r.adminReadSeq = r.seq; r.status = 'open';
                     return json(route, 200, { success: true, message: r.messages[r.messages.length - 1], pushed: field('sendPush') === 'true' ? (net.reply === 'nopush' ? 0 : 1) : 0 });
+                }
+                // ── 클로드 작업(claude-relay) ──
+                if (u.pathname.startsWith('/api/admin/claude-relay/')) {
+                    const C = net.cl, sub = u.pathname.slice('/api/admin/claude-relay/'.length), body = q.method() === 'POST' ? JSON.parse(q.postData() || '{}') : null;
+                    if (sub === 'state') { if (C.state === 500) return json(route, 500, { ok: false, error: '상태 오류' });
+                        return json(route, 200, { ok: true, connection: C.conn, rooms: Object.values(C.rooms).map(clRoomSummary), decisions: C.decisions, reports: [{ task: '아침 브리핑', stage: 'done', text: '끝', at: '2026-12-16T07:05:00+09:00', pr_url: 'https://github.com/x/y/pull/2' }], tasks: C.tasks, others: [{ name: '자동반영', screen: 'ai.chatbot.autorun', pending: 1 }, { name: '조석', screen: 'tide', pending: null }] }); }
+                    if (sub === 'tasks/t1') { if (C.taskDelay) await new Promise((r) => setTimeout(r, C.taskDelay)); return json(route, 200, { ok: true, task: C.task }); }
+                    if (sub === 'tasks/t2') return json(route, 200, { ok: true, task: { id: 't2', about: '저녁 점검을 한다', runs: [], session: 's2' } });
+                    if (sub === 'ask') { C.asks.push(body); if (C.askDelay) await new Promise((r) => setTimeout(r, C.askDelay));
+                        if (C.ask === 400) return json(route, 400, { ok: false, error: '글이 비었습니다' }); if (C.ask === 'cut') return route.abort('connectionreset');
+                        let id = body.room; if (!id) { id = 'r' + C.next++; C.rooms[id] = { id, title: body.text.slice(0, 20), closed: false, job: null, waiting: 0, msgs: [] }; }
+                        C.rooms[id].msgs.push({ id: 'n' + C.asks.length, role: 'admin', text: body.text, at: '2026-12-16T13:10:00+09:00' }); C.rooms[id].job = { status: 'fired' };
+                        return json(route, 200, { ok: true, room: id, msg: 'n1', fire: { fired: true, run_id: 'cr-1' } }); }
+                    const rm = /^rooms\/(r\d+)(\/retry|\/close)?$/.exec(sub), dm = /^decisions\/(d\d+)\/answer$/.exec(sub);
+                    if (rm) { const r = C.rooms[rm[1]]; if (!r) return json(route, 404, { ok: false, error: '없는 대화방' });
+                        if (rm[2] === '/retry') { C.retries.push(rm[1]); r.waiting = 0; return json(route, 200, { ok: true, fire: { fired: false, why: 'rate' } }); }
+                        if (rm[2] === '/close') { C.closes.push(body); r.closed = !!body.closed; return json(route, 200, { ok: true, closed: r.closed }); }
+                        return json(route, 200, { ok: true, room: r, decisions: C.decisions.filter((d) => d.room === r.id) }); }
+                    if (dm) { C.answers.push([dm[1], body]); if (C.ansDelay) await new Promise((r) => setTimeout(r, C.ansDelay)); const d = C.decisions.find((x) => x.id === dm[1]); d.answer = { choice: body.choice, label: body.choice != null ? d.options[body.choice] : undefined, text: body.text, at: '2026-12-16T13:11:00+09:00' };
+                        return json(route, 200, { ok: true, id: d.id, fire: { fired: true } }); }
                 }
                 if (u.pathname === '/api/push-history') { if (net.histDelay) await new Promise((r) => setTimeout(r, net.histDelay)); return net.hist === 'ok' ? json(route, 200, HIST) : json(route, 500, { error: '이력 조회 실패' }); }
                 if (u.pathname === '/api/push-custom' && q.method() === 'POST') {
@@ -385,6 +425,147 @@ async function check(name, fn) { try { await fn(); console.log('✅', name); pas
             w.net.chat = 'ok'; await w.p.locator('#s-adm button', { hasText: '다시 받기' }).click(); await w.p.waitForSelector('#s-adm button.crow');
             await w.p.evaluate(() => { location.hash = 'm=room.' + 'f'.repeat(24); }); await w.waitText('#s-adm', /대화방이 없습니다/);
             assert.equal(await w.p.locator('#adm-send').isDisabled(), true); await w.close();
+        });
+
+        // ───────── 클로드 작업(C안 3단계 ②) ─────────
+        await check('관리 탭 「처리할 것 · 클로드 작업」은 앱 화면(#m=claude) — 연결 한 줄 · 정하실 것(보기 단추) · 대화 목록(전달 안 된 글 · 실패) · 모르는 방 번호는 관리 탭', async () => {
+            const w = await open({ hash: '#manage' }); await w.p.waitForSelector('#m-todo a.mbtn');
+            const a = w.p.locator('#m-todo a.mbtn', { hasText: '클로드 작업' }); assert.equal(await a.getAttribute('href'), '#m=claude');
+            await a.click(); await w.p.waitForSelector('#s-adm [data-decision=d1]');
+            assert.equal(await w.t('#title'), '클로드 작업'); assert.equal(await w.p.locator('#frame').isHidden(), true);
+            assert.match(await w.t('#s-adm .clconn'), /세션 연결됨 — 전용 창구/); assert.match(await w.t('#s-adm .clconn'), /깨우기 2\/20/);
+            assert.deepEqual(await w.p.locator('#s-adm [data-decision=d1] button.clopt').allTextContents(), ['다시 돌리기', '그대로 두기']);
+            const rows = await w.p.locator('#s-adm button.crow').evaluateAll((bs) => bs.map((b) => b.innerText.replace(/\s+/g, ' ').trim()));
+            assert.equal(rows.length, 2); assert.match(rows[0], /어젯밤 브리핑 세션 클로드: 세션이 중간에 끊겼습니다 .*실패/); assert.match(rows[1], /서버 느림 원인 나: 서버가 느린 까닭 봐 줘 .*전달 안 된 글 1/);
+            for (const h of ['#m=croom.zz', '#m=croom', '#m=croom.r1x']) { await w.p.evaluate((x) => { location.hash = x; }, h); await w.p.waitForFunction(() => !document.getElementById('s-manage').hidden); }
+            assert.deepEqual(w.errs, []); await w.close();
+        });
+        await check('★정하실 것: 보기 단추를 누르면 그 번호로 한 번 답하고(choice) 「답함 · 바꿀 수 있음」 · 글로 답하기(text) · 빈 글은 보내지 않는다', async () => {
+            const w = await open({ hash: '#m=claude' }); await w.p.waitForSelector('#s-adm [data-decision=d1]');
+            await w.p.locator('#s-adm [data-decision=d1] .clrow button').click(); await w.waitText('#cl-msg', /답을 적어 주세요/); assert.equal(w.net.cl.answers.length, 0);
+            await w.p.locator('#s-adm button.clopt', { hasText: '그대로 두기' }).click(); await w.waitText('#cl-msg', /답했습니다\. 세션에 전달했습니다/);
+            assert.deepEqual(w.net.cl.answers, [['d1', { choice: 1 }]]);
+            await w.p.waitForSelector('#s-adm button.clopt.on'); assert.equal(await w.t('#s-adm button.clopt.on'), '✓ 그대로 두기'); assert.match(await w.t('#s-adm [data-decision=d1]'), /답함\(12-16 13:11\): 그대로 두기 — 세션이 처리하면 사라집니다/);
+            await w.p.locator('#s-adm [data-decision=d1] input').fill('내일 다시'); await w.p.locator('#s-adm [data-decision=d1] .clrow button').click(); await w.waitText('#s-adm [data-decision=d1]', /답함\(12-16 13:11\): 내일 다시/);
+            assert.deepEqual(w.net.cl.answers[1], ['d1', { text: '내일 다시' }]);
+            assert.deepEqual(w.errs, []); await w.close();
+        });
+        await check('★대화방: 나(오른쪽) · 진행 줄 · 클로드 글은 마크다운으로(태그·스크립트는 글자로만) · 실패 말풍선 · 변경 제안 링크 · 그 방의 정하실 것 · [뒤로]는 클로드 작업', async () => {
+            const w = await open({ hash: '#m=claude' }); await w.p.waitForSelector('#s-adm button.crow');
+            await w.p.locator('#s-adm button.crow').first().click(); await w.p.waitForSelector('#s-adm .cb');
+            assert.equal(await w.p.evaluate(() => location.hash), '#m=croom.r1'); assert.equal(await w.t('#title'), '어젯밤 브리핑 세션');
+            assert.deepEqual(await w.p.locator('#s-adm .cb').evaluateAll((bs) => bs.map((b) => b.className)), ['cb me', 'cb you', 'cb you failed']);
+            assert.match(await w.t('#s-adm .cday'), /^세션 시작 · 12:51$/);
+            const md = w.p.locator('#s-adm .cb.you .md').first();
+            assert.equal(await md.locator('.mdh').textContent(), '결과'); assert.equal(await md.locator('b').first().textContent(), '브리핑');
+            assert.equal(await md.locator('script, img').count(), 0); assert.match(await md.innerText(), /<script>window.__x=1<\/script><img src=x/);
+            assert.equal(await w.p.evaluate(() => [window.__x, window.__y].join()), ',');
+            assert.equal(await md.locator('a').getAttribute('href'), 'https://github.com/x/y/pull/1');
+            assert.equal(await w.p.locator('#s-adm .cb.you > a').first().getAttribute('href'), 'https://github.com/x/y/pull/9');
+            assert.match(await w.t('#s-adm .cb.failed small'), /클로드 — 실패/);
+            assert.equal(await w.p.locator('#s-adm [data-decision=d1]').count(), 1);
+            await w.p.locator('#back').click(); await w.p.waitForFunction(() => location.hash === '#m=claude');
+            assert.deepEqual(w.errs, []); await w.close();
+        });
+        await check('★새 대화: [+ 새 대화] → 글을 적어 보내면 ask 에 방 번호 없이 한 번만 · 받은 방 번호(#m=croom.r3)로 옮겨 내 글이 보인다 · 「전달됨 — 시작 대기」 · 쓰던 글은 비운다', async () => {
+            const w = await open({ hash: '#m=claude' }); await w.p.waitForSelector('#s-adm button.crow');
+            await w.p.locator('#s-adm button', { hasText: '+ 새 대화' }).click(); await w.p.waitForSelector('#cl-text');
+            assert.equal(await w.p.evaluate(() => location.hash), '#m=croom.new'); assert.equal(await w.p.locator('#cl-send').isDisabled(), true);
+            w.net.cl.askDelay = 600; await w.p.locator('#cl-text').fill('오늘 특보 푸시 몇 대 나갔는지 봐 줘'); await w.p.locator('#cl-send').click();
+            assert.equal(await w.t('#cl-send'), '보내는 중…'); assert.equal(await w.p.locator('#cl-send').isDisabled(), true);
+            await w.p.waitForFunction(() => location.hash === '#m=croom.r3'); await w.p.waitForSelector('#s-adm .cb.me');
+            assert.deepEqual(w.net.cl.asks, [{ text: '오늘 특보 푸시 몇 대 나갔는지 봐 줘' }]);
+            assert.match(await w.t('#cl-msg'), /세션에 전달했습니다/); assert.match(await w.p.locator('#s-adm').innerText(), /전달됨 — 시작 대기/);
+            assert.equal(await w.p.locator('#cl-text').inputValue(), ''); assert.equal(await w.p.evaluate(() => JSON.stringify(adm.cl.drafts)), '{}');
+            await w.p.locator('#cl-text').fill('이어서'); await w.p.locator('#cl-send').click(); await w.p.waitForFunction(() => document.querySelectorAll('#s-adm .cb.me').length === 2);
+            assert.deepEqual(w.net.cl.asks[1], { room: 'r3', text: '이어서' });
+            assert.deepEqual(w.errs, []); await w.close();
+        });
+        await check('★보내기가 거절(400)되면 「보내지 못했습니다」 · 답을 못 받으면 「나갔는지 모릅니다」 · 둘 다 쓰던 글은 남는다 · 새 대화에서 실패하면 방을 옮기지 않는다', async () => {
+            const w = await open({ hash: '#m=croom.new' }); await w.p.waitForSelector('#cl-text'); w.net.cl.ask = 400;
+            await w.p.locator('#cl-text').fill('안녕'); await w.p.locator('#cl-send').click(); await w.waitText('#cl-msg', /보내지 못했습니다 — 글이 비었습니다/);
+            assert.equal(await w.p.locator('#cl-text').inputValue(), '안녕'); assert.equal(await w.p.evaluate(() => location.hash), '#m=croom.new');
+            w.net.cl.ask = 'cut'; await w.p.locator('#cl-send').click(); await w.waitText('#cl-msg', /나갔는지 모릅니다/);
+            assert.equal(await w.p.locator('#cl-text').inputValue(), '안녕'); assert.equal(await w.p.locator('#cl-send').isDisabled(), false);
+            assert.deepEqual(w.errs, []); await w.close();
+        });
+        await check('★전달 안 된 글이 있고 세션이 쉬면 [다시 보내기](retry · 깨우지 못한 까닭을 사람 말로) · [보관] → close {closed:true} · 보관된 방은 [다시 열기]', async () => {
+            const w = await open({ hash: '#m=croom.r2' }); await w.p.waitForSelector('#s-adm .cb.me');
+            assert.match(await w.t('#s-adm .cb.me small'), /아직 세션이 가져가지 않음/);
+            await w.p.locator('#s-adm button', { hasText: '다시 보내기' }).click(); await w.waitText('#cl-msg', /한 시간에 세션을 깨울 수 있는 횟수\(20번\)/);
+            assert.deepEqual(w.net.cl.retries, ['r2']);
+            await w.p.locator('#s-adm button', { hasText: '보관' }).click(); await w.waitText('#cl-msg', /대화를 보관했습니다/);
+            assert.deepEqual(w.net.cl.closes, [{ closed: true }]); await w.p.waitForSelector('#s-adm button:has-text("다시 열기")');
+            await w.p.locator('#s-adm button', { hasText: '다시 열기' }).click(); await w.waitText('#cl-msg', /대화를 다시 열었습니다/); assert.deepEqual(w.net.cl.closes[1], { closed: false });
+            assert.deepEqual(w.errs, []); await w.close();
+        });
+        await check('예약 작업: 줄을 누르면 하는 일 · 실행 기록 · [답 보기]로 답 글(마크다운) · 다른 방은 건수(세지 못한 방은 「확인 못 함」) · 보고함', async () => {
+            const w = await open({ hash: '#m=claude' }); await w.p.waitForSelector('#s-adm button.crow');
+            await w.p.locator('#s-adm .seg button', { hasText: '예약 작업' }).click(); await w.p.waitForSelector('#s-adm button.cltask');
+            assert.match(await w.t('#s-adm button.cltask'), /아침 브리핑 점검.*주기 매일 07:00.*켜짐/);
+            await w.p.locator('#s-adm button.cltask').click(); await w.waitText('#s-adm .cltaskc', /아침 브리핑이 나갔는지 본다/);
+            await w.p.locator('#s-adm button.clrun').click(); await w.p.waitForSelector('#s-adm .clrunbody .md .mdh'); assert.equal(await w.t('#s-adm .clrunbody .mdh'), '점검');
+            assert.deepEqual(await w.p.locator('#s-adm button.clother').evaluateAll((bs) => bs.map((b) => b.innerText.replace(/\s+/g, ' ').trim())), ['자동반영 볼 일 1건', '조석 확인 못 함']);
+            await w.p.locator('#s-adm .seg button', { hasText: '보고함' }).click(); await w.waitText('#s-adm', /아침 브리핑/);
+            assert.equal(await w.p.locator('#s-adm a', { hasText: '변경 제안 보기' }).getAttribute('href'), 'https://github.com/x/y/pull/2');
+            assert.deepEqual(w.errs, []); await w.close();
+        });
+        await check('★클로드 상태를 못 받으면 「받지 못했습니다 · 세션이 멈춘 것이 아니라 못 본 것」 — 빈 목록처럼 보이지 않는다 · 받았던 뒤 실패면 맨 위 경고 + 마지막 것', async () => {
+            const w = await open({ hash: '#manage' }); w.net.cl.state = 500; await w.p.evaluate(() => { location.hash = 'm=claude'; });
+            await w.waitText('#s-adm', /클로드 상태를 받지 못했습니다/); assert.match(await w.p.locator('#s-adm').innerText(), /세션이 멈춘 것이 아니라 못 본 것입니다/);
+            assert.doesNotMatch(await w.p.locator('#s-adm').innerText(), /아직 대화가 없습니다|답을 기다리는 것이 없습니다/);
+            w.net.cl.state = 0; await w.p.evaluate(() => drawNative('claude')); await w.p.waitForSelector('#s-adm button.crow');
+            w.net.cl.state = 500; await w.p.evaluate(() => drawNative('claude')); await w.waitText('#s-adm', /상태를 새로 받지 못했습니다/);
+            assert.equal(await w.p.locator('#s-adm button.crow').count(), 2); await w.close();
+        });
+        await check('★세션이 도는 방은 5초마다 새로 받지만, 감시자 비밀번호 칸으로 바뀌면(본 화면이 숨음) 멈춘다 · 다른 화면으로 가도 멈춘다', async () => {
+            const w = await open({ hash: '#manage' }); w.net.cl.rooms.r1.job = { status: 'working' }; await w.p.evaluate(() => { location.hash = 'm=croom.r1'; }); await w.p.waitForSelector('#s-adm .cb');
+            const n0 = () => w.net.asked.filter((x) => x === 'GET /api/admin/claude-relay/rooms/r1').length;
+            await w.p.waitForFunction(() => /작업 중/.test(document.getElementById('s-adm').innerText), null, { timeout: 9000 });
+            const a = n0(); await w.p.waitForTimeout(5600); assert.ok(n0() > a, '5초 안에 다시 받았다');
+            await w.p.evaluate(() => show(false)); const b = n0(); await w.p.waitForTimeout(6000); assert.equal(n0(), b);
+            await w.p.evaluate(() => show(true)); await w.p.evaluate(() => { location.hash = 'manage'; }); const c = n0(); await w.p.waitForTimeout(6000); assert.equal(n0(), c);
+            assert.deepEqual(w.errs, []); await w.close();
+        });
+
+        // ── 별도 검토(C안 3단계 ②)에서 나온 것 ──
+        await check('★(검토 1) 보내는 중 목록에 갔다 같은 방으로 돌아와도: 다 되면 칸이 비고 [보내기]가 꺼진다 — 같은 글이 두 번 나가지 않는다', async () => {
+            const w = await open({ hash: '#m=croom.r1' }); await w.p.waitForSelector('#s-adm .cb'); w.net.cl.askDelay = 1500;
+            await w.p.locator('#cl-text').fill('브리핑 다시 돌려 줘'); await w.p.locator('#cl-send').click();
+            await w.p.evaluate(() => { location.hash = 'm=claude'; }); await w.p.waitForSelector('#s-adm button.crow');
+            await w.p.evaluate(() => { location.hash = 'm=croom.r1'; }); await w.p.waitForSelector('#cl-text'); assert.equal(await w.t('#cl-send'), '보내는 중…');
+            await w.waitText('#cl-msg', /세션에 전달했습니다/); await w.p.waitForFunction(() => document.getElementById('cl-send') && document.getElementById('cl-send').textContent === '보내기');
+            assert.equal(await w.p.locator('#cl-text').inputValue(), ''); assert.equal(await w.p.locator('#cl-send').isDisabled(), true); assert.equal(w.net.cl.asks.length, 1);
+            assert.deepEqual(w.errs, []); await w.close();
+        });
+        await check('★(검토 2) 정하실 것에 답한 직후 다른 화면으로 가면 그 화면을 클로드 목록이 덮지 않는다', async () => {
+            const w = await open({ hash: '#m=claude' }); await w.p.waitForSelector('#s-adm [data-decision=d1]'); w.net.cl.ansDelay = 1000;
+            await w.p.locator('#s-adm button.clopt').first().click(); await w.p.evaluate(() => { location.hash = 'm=chat'; }); await w.p.waitForSelector('#s-adm button.crow[data-key], #s-adm .chips');
+            await w.p.waitForTimeout(1500); assert.equal(await w.p.locator('#s-adm [data-decision]').count(), 0); assert.equal(await w.t('#title'), '문의');
+            assert.deepEqual(w.errs, []); await w.close();
+        });
+        await check('★(검토 3) 로그인이 풀려 로그인 칸이 뜨면 클로드 받기도 멈춘다 — 치던 비밀번호가 지워지지 않는다', async () => {
+            const w = await open({ hash: '#manage' }); w.net.cl.rooms.r1.job = { status: 'working' }; await w.p.evaluate(() => { location.hash = 'm=croom.r1'; }); await w.p.waitForSelector('#s-adm .cb');
+            await w.p.evaluate(() => localStorage.setItem('watchdog_admin_token', 'old')); await w.p.waitForSelector('#adm-pw', { timeout: 9000 });
+            await w.p.locator('#adm-pw').fill('half-typed'); await w.p.waitForTimeout(6500); assert.equal(await w.p.locator('#adm-pw').inputValue(), 'half-typed');
+            await w.close();
+        });
+        await check('★(검토 4) 예약 작업을 빨리 바꿔 펼쳐도 늦게 온 앞 작업 내용이 뒤 작업 칸에 그려지지 않는다', async () => {
+            const w = await open({ hash: '#m=claude' }); await w.p.waitForSelector('#s-adm button.crow');
+            w.net.cl.tasks.list.push({ id: 't2', name: '저녁 점검', enabled: false, schedule: '매일 19:00' }); w.net.cl.taskDelay = 1500;
+            await w.p.evaluate(() => drawNative('claude')); await w.p.waitForFunction(() => adm.cl.v && adm.cl.v.tasks.list.length === 2);
+            await w.p.locator('#s-adm .seg button', { hasText: '예약 작업' }).click(); await w.p.waitForSelector('#s-adm button.cltask >> nth=1');
+            await w.p.locator('#s-adm button.cltask').first().click(); await w.p.locator('#s-adm button.cltask').nth(1).click();
+            await w.waitText('#s-adm .cltaskc.on', /저녁 점검을 한다/); await w.p.waitForTimeout(2000);
+            assert.doesNotMatch(await w.t('#s-adm .cltaskc.on'), /아침 브리핑이 나갔는지/);
+            assert.deepEqual(w.errs, []); await w.close();
+        });
+        await check('★(검토 5·7) 지워진 방(404)은 「지워졌습니다」와 함께 클로드 작업 목록으로 · 새 대화로 바로 들어와도 「세션 연결 전」 경고 · 비밀 값을 적지 말라는 안내', async () => {
+            const w = await open({ hash: '#m=croom.r9' }); await w.p.waitForFunction(() => location.hash === '#m=claude'); await w.waitText('#cl-msg', /그 대화방은 지워졌습니다/);
+            await w.close();
+            const v = await open({ hash: '#manage' }); v.net.cl.conn.via = null; await v.p.evaluate(() => { location.hash = 'm=croom.new'; });
+            await v.waitText('#s-adm', /세션 연결 전입니다/); assert.match(await v.p.locator('#s-adm').innerText(), /비밀번호나 열쇠 같은 비밀 값은 여기에 적지 마세요/);
+            assert.deepEqual(v.errs, []); await v.close();
         });
     } finally { await browser.close(); }
     console.log(`\n${pass} PASS / ${fail} FAIL`);

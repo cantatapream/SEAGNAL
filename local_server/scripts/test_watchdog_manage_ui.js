@@ -100,7 +100,7 @@ async function check(name, fn) { try { await fn(); console.log('✅', name); pas
             assert.equal(await w.t('#title'), '관리'); assert.equal(await w.t('#m-age'), '8분 전 값');
             const boxes = await w.p.locator('#s-manage a.mbtn').evaluateAll((as) => as.map((a) => [a.dataset.name, a.getAttribute('href'), a.querySelector('.cnt') ? a.querySelector('.cnt').textContent : '', a.querySelector('.sub').textContent]));   // 앱 화면 둘(#m=…)은 test_watchdog_native_ui 가 본다
             assert.deepEqual(boxes, [
-                ['문의', '#m=chat', '2', '답장 2 · 댓글 신고 0'], ['클로드 작업', APP + '/admin.html?admin=claude', '1', '정하실 것 1'],
+                ['문의', '#m=chat', '2', '답장 2 · 댓글 신고 0'], ['클로드 작업', '#m=claude', '1', '정하실 것 1'],
                 ['통보문 확인', APP + '/admin.html?admin=alert.bulletin-watch', '1', '확인 필요 1'], ['법령 검토', APP + '/admin.html?admin=ai.chatbot', '', '없음'],
                 ['특보 직접 보내기', '#m=send', '', '전원 · 안드로이드 · iOS'], ['보낸 알림 기록', '#m=history', '', '자동 · 수동 · 종류별'],
                 ['수집 오류', APP + '/admin.html?admin=alert.error-list', '', '검토 필요 · 수집 실패'], ['자료 수집 현황', APP + '/admin.html?admin=maintenance.data', '', '무엇이 끊겼는지']]);
@@ -175,7 +175,7 @@ async function check(name, fn) { try { await fn(); console.log('✅', name); pas
         });
         await check('★뒤로 단추 한 번: 틀 안의 관리자 센터가 기록을 쌓아도(뜨자마자 · 누를 때) 틀만 닫히고 관리 탭 — 틀은 떼어 내고, 한 번 더 뒤로는 홈', async () => {
             const w = await open(base());
-            await w.tab('manage'); await w.p.locator('#m-todo a.mbtn').nth(1).click();
+            await w.tab('manage'); await w.p.locator('#m-todo a.mbtn[data-key="ai.chatbot"]').click();   // 「법령 검토」 — 아직 틀로 띄우는 단추
             await w.p.waitForFunction(() => document.getElementById('f-cover').hidden);
             await w.adminFrame().locator('body').click(); await w.p.waitForTimeout(500);   // 안에서 누름 → 관리자 센터가 한 칸 더 쌓는다 → 이 화면이 그 위에 다시 쌓는다
             await w.back();
