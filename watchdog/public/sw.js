@@ -5,15 +5,30 @@
  *         감시자가 보내는 것은 내용 없는 「깨우는 신호」라, 받자마자 감시자에게 "무슨 일이냐"를 되물어 글을 가져온다.
  *         알림의 [전용 CPU로 올리기]·[그냥 두기] 버튼을 누르면 앱을 열지 않고 바로 감시자에게 전한다.
  *         알림을 띄우지 못하면(권한이 없다 등) 그 까닭을 감시자에 알려 기록에 남게 한다.
+ *         관리자 센터 화면을 여는 알림(문의 등 — 서버가 넘긴 open 주소가 /admin.html?admin=…)을 누르면 감시 화면을 열고 그 안에 띄운다(#frame=<열쇠>).
  * ----------------------------------------------------------------------------
  * [연계]
  *  - 사용하는 파일 : /icon-192.png(알림의 큰 그림) · /badge-96.png(상태표시줄의 작은 그림 — 투명 바탕에 선만)
  *  - 서버 API      : 감시자(watchdog/src/worker.mjs) POST /api/notice · POST /api/act — 이 휴대폰의 구독 주소가 열쇠
  *  - 마크업        : 없음
- *  - 나를 쓰는 곳  : public/index.html 이 등록한다(navigator.serviceWorker.register)
+ *  - 나를 쓰는 곳  : public/index.html 이 등록한다(navigator.serviceWorker.register) · 알림을 누르면 그 화면의 openFrame 으로(메시지 { wdFrame } 또는 주소 /#frame=)
  * [로드 순서] 서비스 워커 — 화면과 따로 돈다.
  * ============================================================================
  */
+/**
+ * 알림의 open 주소가 관리자 센터(가벼운 입구 /admin.html)면 그 화면 열쇠를, 아니면 null.
+ * 열쇠의 꼴은 화면(index.html KEY_OK)·관리자 센터(client/js/push/push_open.js adminPlan)와 같다. 감시 화면은 이 열쇠로 자기가 아는 서버 주소를 만들어 띄운다(알림의 주소를 그대로 띄우지 않는다).
+ * 예: frameKey('https://seagnal-server.fly.dev/admin.html?admin=report.chat') → 'report.chat' · frameKey('https://seagnal-server.fly.dev/admin.html') → ''
+ *     frameKey('https://seagnal-server.fly.dev/?tab=weather-alert-section') → null · frameKey('') → null
+ * @param {string} url @returns {string|null} [연계] ← notificationclick / 주소를 만드는 곳 = local_server/services/watchdog_push.js openUrl
+ */
+function frameKey(url) {
+    try {
+        const u = new URL(url), k = u.searchParams.get('admin') || '';
+        return u.origin !== self.location.origin && u.pathname === '/admin.html' && /^([a-z]+(\.[A-Za-z-]+){0,2})?$/.test(k) ? k : null;
+    } catch (_) { return null; }
+}
+
 /** 이 휴대폰의 구독 주소를 읽는다. @returns {Promise<string>} 없으면 '' [연계] ← push · notificationclick */
 async function endpoint() { const s = await self.registration.pushManager.getSubscription(); return s ? s.endpoint : ''; }
 
@@ -57,10 +72,15 @@ self.addEventListener('notificationclick', (e) => {
             } catch (_) { /* 위 문장을 그대로 보여 준다 */ }
             return self.registration.showNotification(e.action === 'approve' ? '올리기 요청 결과' : '그냥 두기', { body: text, tag: 'watchdog-result', icon: '/icon-192.png', badge: BADGE });
         }
-        // 눌렀을 때 열 주소가 딸려 왔으면(문의 대화방 등) 그곳을, 아니면 감시 화면을 연다
-        const target = (e.notification.data && e.notification.data.open) || '';
-        if (target) return self.clients.openWindow(target);
+        // 눌렀을 때 열 주소가 딸려 왔으면(문의 대화방 등) 그곳을, 아니면 감시 화면을 연다.
+        // 그 주소가 관리자 센터 화면이면 감시 화면 안에 띄운다 — 떠 있는 감시 화면이 있으면 그 화면에 열쇠를 보내고, 없으면 /#frame=<열쇠> 로 연다
+        const target = (e.notification.data && e.notification.data.open) || '', key = frameKey(target);
         const open = await self.clients.matchAll({ type: 'window' });
+        if (key != null) {
+            if (!open.length) return self.clients.openWindow('/#frame=' + key + '&from=push');
+            await open[0].focus(); open[0].postMessage({ wdFrame: key }); return;
+        }
+        if (target) return self.clients.openWindow(target);
         return open.length ? open[0].focus() : self.clients.openWindow('/');
     })());
 });
