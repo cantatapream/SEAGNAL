@@ -230,7 +230,7 @@ async function check(name, fn) { try { await fn(); console.log('✅', name); pas
             await w.shot('watch_6_flyfix'); assert.deepEqual(w.errs, []); await w.close();
         });
         await check('옛 감시자(checks 칸 없음): 홈 줄은 「감시 항목」만 · 감시 항목 화면은 「아직 보내지 않습니다」와 1단계의 글(받아 오기 · 넘기기 기록) — 0 이나 정상으로 적지 않는다', async () => {
-            const w = await open(base(), { extra: () => ({}) });
+            const w = await open(base(), { extra: () => ({ checks: undefined }) });   // 지금 감시자는 checks 를 늘 싣는다 — 옛 감시자를 흉내 내려고 칸을 지운다
             assert.equal(await w.t('#w-row'), '감시 항목'); await w.screen('watch');
             assert.match(await w.t('#w-head'), /감시 항목 목록을 아직 보내지 않습니다/); assert.equal(await w.p.locator('.wrow').count(), 0);
             assert.equal(await w.vis('#w-srv'), true); assert.equal(await w.vis('#w-relay'), true); assert.doesNotMatch(await w.t('#s-watch'), /모두 정상/);

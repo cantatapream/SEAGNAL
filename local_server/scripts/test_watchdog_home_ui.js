@@ -438,7 +438,8 @@ async function check(name, fn) { try { await fn(); console.log('✅', name); pas
             assert.match((await texts(w, '#a-body .card')).find((x) => x.startsWith('앱 사용자에게 보낸 알림')), /760명에게 보냄 · 누른 휴대폰 수 모름.* · 누른 휴대폰 모름$/);
             await w.p.locator('#a-srv').click(); assert.equal(await w.p.locator('#a-body .bars.stk').first().locator('.bar').nth(21).getAttribute('class'), 'bar unk');   // 못 받은 21시는 빗금
             await w.shot('G-06-analysis-gap', '#s-analysis'); assert.deepEqual(w.errs, []); await w.close();
-            const o = await open(base(), { ...G, srv: SRVG });                                                          // 옛 감시자 — srvHours · screen 칸이 없다
+            // 옛 감시자 — srvHours · screen 칸이 없다(지금 감시자는 늘 싣으므로 칸을 지워 흉내 낸다)
+            const o = await open(base(), { ...G, srv: SRVG, patch: { '/api/report': (j) => { const x = { ...j }; delete x.srvHours; delete x.screen; return x; } } });
             await tab(o, 'analysis');
             assert.equal(await o.t('a-srv'), '요청 문제 · 화면 오류 · 서버 속 사정 ›모름 · 감시자가 아직 이 값을 받지 않습니다');
             assert.match((await texts(o, '#a-body .card')).find((x) => x.startsWith('앱 사용자에게 보낸 알림')), /알림을 누른 휴대폰 수는 아직 받지 못합니다\(모름\)\.$/);
