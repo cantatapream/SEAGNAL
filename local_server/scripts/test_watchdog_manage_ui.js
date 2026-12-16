@@ -100,7 +100,7 @@ async function check(name, fn) { try { await fn(); console.log('✅', name); pas
             assert.equal(await w.t('#title'), '관리'); assert.equal(await w.t('#m-age'), '8분 전 값');
             const boxes = await w.p.locator('#s-manage a.mbtn').evaluateAll((as) => as.map((a) => [a.dataset.name, a.getAttribute('href'), a.querySelector('.cnt') ? a.querySelector('.cnt').textContent : '', a.querySelector('.sub').textContent]));   // 앱 화면 둘(#m=…)은 test_watchdog_native_ui 가 본다
             assert.deepEqual(boxes, [
-                ['문의', APP + '/admin.html?admin=report.chat', '2', '답장 2 · 댓글 신고 0'], ['클로드 작업', APP + '/admin.html?admin=claude', '1', '정하실 것 1'],
+                ['문의', '#m=chat', '2', '답장 2 · 댓글 신고 0'], ['클로드 작업', APP + '/admin.html?admin=claude', '1', '정하실 것 1'],
                 ['통보문 확인', APP + '/admin.html?admin=alert.bulletin-watch', '1', '확인 필요 1'], ['법령 검토', APP + '/admin.html?admin=ai.chatbot', '', '없음'],
                 ['특보 직접 보내기', '#m=send', '', '전원 · 안드로이드 · iOS'], ['보낸 알림 기록', '#m=history', '', '자동 · 수동 · 종류별'],
                 ['수집 오류', APP + '/admin.html?admin=alert.error-list', '', '검토 필요 · 수집 실패'], ['자료 수집 현황', APP + '/admin.html?admin=maintenance.data', '', '무엇이 끊겼는지']]);
@@ -153,14 +153,15 @@ async function check(name, fn) { try { await fn(); console.log('✅', name); pas
             const r = await open(base(), { extra: () => ({ looks: [{ level: 'yellow', text: '노란 줄' }, { level: 'red', text: '특보 자료가 안 들어옴' }] }) }); assert.equal(await r.p.locator('#nav-dot').isVisible(), true); await r.close();
             const y = await open(base(), { extra: () => ({ looks: [{ level: 'yellow', text: '노란 줄' }] }) }); assert.equal(await y.p.locator('#nav-dot').isHidden(), true); await y.close();
         });
-        await check('★앱 안에 띄우기: 누르면 「‹ 관리 · 문의 · 밖에서 열기」(노란 시험 띠 없음) · 틀 안은 겉 창 없는 모양(&bare=1) · 불러오는 중(3초 넘으면 몇 초째) → 다 뜨면 덮개가 걷힌다', async () => {
+        // 「문의」 단추는 앱 화면(#m=chat — test_watchdog_native_ui)이 되어, 틀은 「법령 검토」(관리자 센터 화면 그대로)로 본다
+        await check('★앱 안에 띄우기: 누르면 「‹ 관리 · 법령 검토 · 밖에서 열기」(노란 시험 띠 없음) · 틀 안은 겉 창 없는 모양(&bare=1) · 불러오는 중(3초 넘으면 몇 초째) → 다 뜨면 덮개가 걷힌다', async () => {
             const w = await open(base(), { admin: 'hang' });
-            await w.tab('manage'); await w.p.locator('#m-todo a.mbtn').first().click(); await w.framed();
-            assert.equal(await w.p.evaluate(() => location.hash), '#frame=report.chat'); assert.equal(await w.seen('#frame'), true);
-            assert.equal(await w.t('#f-name'), '문의'); assert.equal(await w.p.locator('#f-push').isHidden(), true); assert.equal(await w.p.locator('#f-out').getAttribute('href'), APP + '/admin.html?admin=report.chat');
+            await w.tab('manage'); await w.p.locator('#m-todo a.mbtn[data-key="ai.chatbot"]').click(); await w.framed();
+            assert.equal(await w.p.evaluate(() => location.hash), '#frame=ai.chatbot'); assert.equal(await w.seen('#frame'), true);
+            assert.equal(await w.t('#f-name'), '법령 검토'); assert.equal(await w.p.locator('#f-push').isHidden(), true); assert.equal(await w.p.locator('#f-out').getAttribute('href'), APP + '/admin.html?admin=ai.chatbot');
             assert.equal(await w.p.locator('.ftrial').count(), 0); assert.equal(await w.p.locator('nav').isVisible(), true);   // 노란 시험 띠는 뺐다(2026-12-16 C안 — 화면을 좁혔다) · 아래 탭은 그대로
             assert.equal(await w.t('#f-cover .big'), '불러오는 중…'); assert.equal(await w.t('#f-cover .sub'), '서버 정상 · 방금 응답 0.04초');
-            assert.equal(await w.p.locator('#f-box iframe').getAttribute('src'), APP + '/admin.html?admin=report.chat&bare=1');   // [밖에서 열기]는 예전 모양(bare 없음)
+            assert.equal(await w.p.locator('#f-box iframe').getAttribute('src'), APP + '/admin.html?admin=ai.chatbot&bare=1');   // [밖에서 열기]는 예전 모양(bare 없음)
             await w.p.evaluate(() => { frame.t0 -= 9000; frameTick(); }); assert.equal(await w.t('#f-cover .big'), '평소보다 오래 걸립니다 · 9초째');
             await w.p.evaluate(() => { frame.t0 -= 12000; frameTick(); }); assert.equal(await w.t('#f-cover .big'), '아직 열리지 않았습니다 · 21초째');
             assert.deepEqual(await w.p.locator('#f-cover button, #f-cover a').allTextContents(), ['계속 기다리기', '밖에서 열기', '홈으로']);
@@ -245,7 +246,7 @@ async function check(name, fn) { try { await fn(); console.log('✅', name); pas
             const w = await open(base([DOWN, DOWN]));
             await w.tab('manage');
             assert.equal(await w.seen('#m-down'), true); assert.match(await w.t('#m-down .big'), /^서버가 답하지 않습니다 · 21:01 확인$/);
-            await w.p.locator('#m-todo a.mbtn').first().click();
+            await w.p.locator('#m-todo a.mbtn[data-key="ai.chatbot"]').click();
             assert.equal(await w.t('#f-cover .big'), '서버가 멈춰 있어 열 수 없습니다'); assert.equal(await w.t('#f-cover .sub'), '21:01 확인에 응답이 없었습니다 · 장애 2분째');
             assert.equal(await w.p.locator('#f-box iframe').count(), 0); assert.equal(w.net.asked.length, 0);   // 열지 않았다
             await w.p.waitForTimeout(1200); await w.p.locator('#f-cover button', { hasText: '그래도 열어 보기' }).click();   // 1초마다 다시 그려도 단추가 그대로라 눌린다
@@ -254,7 +255,7 @@ async function check(name, fn) { try { await fn(); console.log('✅', name); pas
             assert.equal(await w.t('#f-note'), '서버가 답하지 않습니다 · 21:01 확인 — 보내기가 안 될 수 있습니다');
             await w.close();
             const h = await open(base([DOWN, DOWN]));
-            await h.tab('manage'); await h.p.locator('#m-todo a.mbtn').first().click();
+            await h.tab('manage'); await h.p.locator('#m-todo a.mbtn[data-key="ai.chatbot"]').click();
             await h.p.locator('#f-cover button', { hasText: '홈으로' }).click(); await h.p.waitForFunction(() => location.hash === '#home');
             assert.equal(await h.p.locator('#frame').isHidden(), true); await h.back(); assert.equal(await h.p.evaluate(() => location.hash), '#manage');
             await h.close();

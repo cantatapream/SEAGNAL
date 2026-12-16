@@ -32,6 +32,23 @@ const HIST = [
     { id: 2, time: '26.12.15 22:40', type: 'auto', tab: 'release', title: '강풍주의보 해제', content: '…', count: 288 },
 ];
 
+// 문의 대화방 둘(열쇠 24자). A = 답장 필요(사용자 글이 마지막) · B = 끝난 대화. 시각은 서버 꼴(KST +09:00)
+const KA = 'a'.repeat(24), KB = 'b'.repeat(24);
+function chatRooms() {
+    return {
+        [KA]: { deviceId: 'dev_a', nickname: '어민 이용자', status: 'open', seq: 2, userReadSeq: 2, adminReadSeq: 1, blocked: null,
+            messages: [{ seq: 1, from: 'user', text: '물때표가 어제랑 다르게 나와요', images: [], at: '2026-12-16T12:55:00.000+09:00', topic: '오류 제보', source: 'app' },
+                { seq: 2, from: 'user', text: '묵호항 기준이에요', images: ['a'.repeat(24) + '_' + 'c'.repeat(24) + '.jpg'], at: '2026-12-16T12:56:00.000+09:00', source: 'app' }] },
+        [KB]: { deviceId: 'dev_b', nickname: null, status: 'closed', seq: 2, userReadSeq: 2, adminReadSeq: 2, blocked: { until: 'permanent', reason: 'x' },
+            messages: [{ seq: 1, from: 'user', text: '감사합니다', images: [], at: '2026-12-15T09:00:00.000+09:00', source: 'pc' }, { seq: 2, from: 'admin', text: '네', images: [], at: '2026-12-15T09:10:00.000+09:00' }] },
+    };
+}
+function chatSummary(key, r) {
+    const last = r.messages[r.messages.length - 1];
+    return { key, deviceId: r.deviceId, nickname: r.nickname, status: r.status, lastSeq: r.seq, lastAt: last.at, lastFrom: last.from, preview: last.text, unreadForAdmin: r.messages.filter((m) => m.from === 'user' && m.seq > r.adminReadSeq).length,
+        needsReply: r.status === 'open' && last.from === 'user', source: [...r.messages].reverse().find((m) => m.source)?.source || null, topic: r.messages.find((m) => m.topic)?.topic || null, blocked: r.blocked };
+}
+
 let pass = 0, fail = 0;
 async function check(name, fn) { try { await fn(); console.log('✅', name); pass++; } catch (e) { console.error('❌', name, e && e.message); fail++; } }
 
@@ -51,7 +68,7 @@ async function check(name, fn) { try { await fn(); console.log('✅', name); pas
             list: async ({ prefix = '', end, limit = Infinity } = {}) => new Map([...map.keys()].filter((k) => k.startsWith(prefix) && (end === undefined || k < end)).sort().slice(0, limit).map((k) => [k, one(k)])), delete: async (keys) => { for (const k of keys) map.delete(k); } },
             { TARGET: APP, FLY_APP: 'x', FLY_API_TOKEN: 't', WATCHDOG_PASSWORD: PW }, { fetch: async () => { throw new Error('바깥 통신 없음(시험)'); }, now: () => T + 20000 + (Date.now() - t0) });
         const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block' }), p = await ctx.newPage();
-        const errs = [], net = { push, hist, sent: [], asked: [] }; p.on('pageerror', (e) => errs.push(String(e)));
+        const errs = [], net = { push, hist, sent: [], asked: [], rooms: chatRooms(), replies: [], chat: 'ok', reply: 'ok' }; p.on('pageerror', (e) => errs.push(String(e)));
         const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'content-type,x-admin-token', 'access-control-allow-methods': 'GET,POST' };
         const json = (route, status, body) => route.fulfill({ status, headers: { ...CORS, 'content-type': 'application/json' }, body: JSON.stringify(body) });
         await ctx.route('**/*', async (route) => {
@@ -60,8 +77,26 @@ async function check(name, fn) { try { await fn(); console.log('✅', name); pas
                 if (q.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: CORS, body: '' });
                 net.asked.push(q.method() + ' ' + u.pathname);
                 if (u.pathname === '/api/admin/login') { const b = JSON.parse(q.postData() || '{}'); return b.password === ADMIN_PW && b.longTerm === true ? json(route, 200, { token: TOKEN, expiresAt: 1 }) : json(route, 401, { error: '비밀번호가 일치하지 않습니다.' }); }
+                // 사진은 열쇠 없이(<img> 는 머리말을 못 붙인다 — 서버도 열쇠를 묻지 않는다)
+                if (u.pathname.startsWith('/api/admin-chat/image/')) return route.fulfill({ status: 200, headers: CORS, contentType: 'image/png', body: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64') });
                 if (q.headers()['x-admin-token'] !== TOKEN) return json(route, 401, { error: '인증이 필요합니다.' });
                 if (u.pathname === '/api/push-subscriber-stats') return json(route, 200, STATS);
+                if (u.pathname === '/api/admin-chat/rooms') return net.chat === 'ok' ? json(route, 200, { rooms: Object.entries(net.rooms).map(([k, r]) => chatSummary(k, r)) }) : json(route, 500, { error: '목록 오류' });
+                const cm = /^\/api\/admin-chat\/rooms\/([0-9a-f]{24})(\/messages|\/close)?$/.exec(u.pathname);
+                if (cm) {
+                    const r = net.rooms[cm[1]]; if (!r) return json(route, 404, { error: '대화방을 찾을 수 없어요.' });
+                    if (!cm[2]) { if (u.searchParams.get('markRead') === '1') r.adminReadSeq = r.seq; const after = Number(u.searchParams.get('after')) || 0;
+                        return json(route, 200, { key: cm[1], deviceId: r.deviceId, nickname: r.nickname, status: r.status, lastSeq: r.seq, userReadSeq: r.userReadSeq, adminReadSeq: r.adminReadSeq, blocked: r.blocked, messages: r.messages.filter((m) => m.seq > after), summary: chatSummary(cm[1], r) }); }
+                    if (cm[2] === '/close') { r.status = 'closed'; return json(route, 200, { success: true }); }
+                    const body = q.postData() || '', field = (n) => { const m = new RegExp('name="' + n + '"\\r\\n\\r\\n([\\s\\S]*?)\\r\\n--').exec(body); return m ? m[1] : null; };
+                    net.replies.push({ type: q.headers()['content-type'] || '', text: field('text'), sendPush: field('sendPush') });
+                    if (net.replyDelay) await new Promise((r) => setTimeout(r, net.replyDelay));
+                    if (net.reply === 500) return json(route, 500, { error: '서버 오류' });
+                    if (net.reply === 400) return json(route, 400, { error: '보낼 내용이 없어요.' });
+                    if (net.reply === 'cut') return route.abort('connectionreset');
+                    r.seq++; r.messages.push({ seq: r.seq, from: 'admin', text: field('text'), images: [], at: '2026-12-16T13:01:00.000+09:00' }); r.adminReadSeq = r.seq; r.status = 'open';
+                    return json(route, 200, { success: true, message: r.messages[r.messages.length - 1], pushed: field('sendPush') === 'true' ? (net.reply === 'nopush' ? 0 : 1) : 0 });
+                }
                 if (u.pathname === '/api/push-history') { if (net.histDelay) await new Promise((r) => setTimeout(r, net.histDelay)); return net.hist === 'ok' ? json(route, 200, HIST) : json(route, 500, { error: '이력 조회 실패' }); }
                 if (u.pathname === '/api/push-custom' && q.method() === 'POST') {
                     net.sent.push(JSON.parse(q.postData()));
@@ -253,6 +288,103 @@ async function check(name, fn) { try { await fn(); console.log('✅', name); pas
             await w.p.locator('#ak-go').click(); await w.p.waitForTimeout(300);
             assert.equal(await w.p.evaluate(() => adm.send.busy), false); assert.deepEqual(w.errs, []);
             await w.close();
+        });
+        // ───────── 문의(C안 3단계 ①) ─────────
+        await check('관리 탭 「처리할 것 · 문의」는 앱 화면 문의 목록(#m=chat) — 답장 필요 1 · 전체 · 끝난 것 · 이름(별명 없으면 관리자 센터와 같은 규칙) · 보낸 곳 · 차단됨 · 모르는 대화방 열쇠는 관리 탭', async () => {
+            const w = await open({ hash: '#manage' }); await w.p.waitForSelector('#m-todo a.mbtn');
+            assert.equal(await w.p.locator('#m-todo a.mbtn').first().getAttribute('href'), '#m=chat');
+            await w.p.locator('#m-todo a.mbtn').first().click(); await w.p.waitForSelector('#s-adm button.crow');
+            assert.equal(await w.t('#title'), '문의'); assert.equal(await w.p.locator('nav button[data-go=manage]').getAttribute('aria-current'), 'page');
+            assert.deepEqual(await w.p.locator('#s-adm .chips button').allTextContents(), ['답장 필요 1', '전체', '끝난 것']);
+            const rows = () => w.p.locator('#s-adm button.crow').evaluateAll((bs) => bs.map((b) => b.innerText.replace(/\s+/g, ' ').trim()));
+            assert.deepEqual(await rows(), ['어 어민 이용자 앱 · 묵호항 기준이에요 12:56 답장 필요 새 글 1']);
+            await w.p.locator('#s-adm .chips button', { hasText: '전체' }).click(); assert.equal((await rows()).length, 2);
+            const b = (await rows())[1]; assert.match(b, /PC 웹 · 네/); assert.match(b, /끝남/); assert.match(b, /차단됨/); assert.match(b, /^\S (파란|깊은|맑은|넓은|잔잔한|거센|투명한|청명한|푸른|고요한|빛나는|신비한|용감한|씩씩한|빠른)\S+\d{3} /);
+            await w.p.locator('#s-adm .chips button', { hasText: '끝난 것' }).click(); assert.equal((await rows()).length, 1);
+            await w.p.evaluate(() => { location.hash = 'm=room.zz'; }); await w.p.waitForFunction(() => !document.getElementById('s-manage').hidden);
+            assert.deepEqual(w.errs, []); await w.close();
+        });
+        await check('★문의 대화방: 말풍선(사용자 왼쪽 · 관리자 오른쪽 · 주제 · 사진 · 날짜 줄) · 머리 이름 · 보는 동안만 읽음(markRead=1) · [뒤로]는 문의 목록', async () => {
+            const w = await open({ hash: '#m=chat' }); await w.p.waitForSelector('#s-adm button.crow');
+            await w.p.locator('#s-adm button.crow').first().click(); await w.p.waitForSelector('#s-adm .cb');
+            assert.equal(await w.p.evaluate(() => location.hash), '#m=room.' + 'a'.repeat(24)); assert.equal(await w.t('#title'), '어민 이용자');
+            assert.deepEqual(await w.p.locator('#s-adm .cb').evaluateAll((bs) => bs.map((b) => [b.className, b.innerText.replace(/\s+/g, ' ').trim()])), [['cb you', '오류 제보 물때표가 어제랑 다르게 나와요 앱 · 12:55'], ['cb you', '묵호항 기준이에요 앱 · 12:56']]);
+            assert.equal(await w.t('#s-adm .cday'), '2026년 12월 16일');
+            assert.equal(await w.p.locator('#s-adm .cpic img').getAttribute('src'), APP + '/api/admin-chat/image/' + 'a'.repeat(24) + '_' + 'c'.repeat(24) + '.jpg');
+            assert.ok(w.net.asked.some((x) => x === 'GET /api/admin-chat/rooms/' + 'a'.repeat(24)), '대화방을 받았다'); assert.equal(w.net.rooms['a'.repeat(24)].adminReadSeq, 2);   // 화면에 떠 있으니 읽음
+            assert.match(await w.p.locator('#s-adm').innerText(), /앱 · 오류 제보/);
+            await w.p.locator('#back').click(); await w.p.waitForFunction(() => location.hash === '#m=chat');
+            assert.deepEqual(w.errs, []); await w.close();
+        });
+        await check('★답장: 글 + 「사용자 휴대폰에 알림」(기본 켜짐)을 multipart 로 · 보내는 동안 한 번만 · 다 되면 칸을 비우고 내 말풍선이 오른쪽에 · 알림을 끄면 sendPush=false', async () => {
+            const w = await open({ hash: '#m=room.' + 'a'.repeat(24) }); await w.p.waitForSelector('#s-adm .cb');
+            assert.equal(await w.p.locator('#adm-send').isDisabled(), true); assert.equal(await w.p.locator('#adm-push').isChecked(), true);
+            await w.p.locator('#adm-reply').fill('확인해 보니 새 해 조석 자료로 바뀌었습니다'); await w.p.locator('#adm-send').click(); await w.p.locator('#adm-send').click({ force: true, trial: false }).catch(() => {});
+            await w.waitText('#s-adm .creply .sub', /보냈습니다 · 사용자 휴대폰 1대에 알림/);
+            assert.equal(w.net.replies.length, 1); assert.match(w.net.replies[0].type, /^multipart\/form-data/); assert.deepEqual([w.net.replies[0].text, w.net.replies[0].sendPush], ['확인해 보니 새 해 조석 자료로 바뀌었습니다', 'true']);
+            assert.equal(await w.p.locator('#adm-reply').inputValue(), '');
+            await w.p.waitForFunction(() => document.querySelectorAll('#s-adm .cb.me').length === 1); assert.match(await w.t('#s-adm .cb.me'), /확인해 보니/);
+            await w.p.locator('#adm-push').uncheck(); await w.p.locator('#adm-reply').fill('두 번째'); await w.p.locator('#adm-send').click(); await w.waitText('#s-adm .creply .sub', /알림 없이/);
+            assert.equal(w.net.replies[1].sendPush, 'false');
+            assert.deepEqual(w.errs, []); await w.close();
+        });
+        await check('★답장이 거절(400)되면 「보내지 못했습니다」 · 답을 못 받으면 「나갔는지 모릅니다 — 아래 대화에 내 글이 보이면 나간 것」 · 둘 다 쓰던 글은 남는다', async () => {
+            const w = await open({ hash: '#m=room.' + 'a'.repeat(24) }); await w.p.waitForSelector('#s-adm .cb'); w.net.reply = 400;
+            await w.p.locator('#adm-reply').fill('안내'); await w.p.locator('#adm-send').click(); await w.waitText('#s-adm .creply .sub', /보내지 못했습니다 — 보낼 내용이 없어요/);
+            assert.equal(await w.p.locator('#adm-reply').inputValue(), '안내');
+            w.net.reply = 'cut'; await w.p.locator('#adm-send').click(); await w.waitText('#s-adm .creply .sub', /나갔는지 모릅니다/);
+            assert.match(await w.t('#s-adm .creply .sub'), /아래 대화에 내 글이 보이면 나간 것/); assert.equal(await w.p.locator('#adm-reply').inputValue(), '안내');
+            assert.doesNotMatch(await w.t('#s-adm .creply .sub'), /보냈습니다/); await w.close();
+        });
+        await check('★보는 동안 5초마다 새 글을 받아 붙인다 — 쓰던 답장은 지워지지 않는다 · [대화 끝내기]', async () => {
+            const w = await open({ hash: '#m=room.' + 'a'.repeat(24) }); await w.p.waitForSelector('#s-adm .cb');
+            await w.p.locator('#adm-reply').fill('쓰는 중'); const r = w.net.rooms['a'.repeat(24)];
+            r.seq = 3; r.messages.push({ seq: 3, from: 'user', text: '아 그렇군요 감사합니다', images: [], at: '2026-12-16T13:05:00.000+09:00', source: 'app' });
+            await w.p.waitForFunction(() => document.querySelectorAll('#s-adm .cb').length === 3, null, { timeout: 9000 });
+            assert.equal(await w.p.locator('#adm-reply').inputValue(), '쓰는 중'); assert.equal(r.adminReadSeq, 3);
+            await w.p.locator('#s-adm button', { hasText: '대화 끝내기' }).click(); await w.p.waitForSelector('#ask:not([hidden])');   // 한 번 묻는다(관리자 센터와 같다)
+            await w.p.locator('#ak-no').click(); assert.equal(r.status, 'open');
+            await w.p.locator('#s-adm button', { hasText: '대화 끝내기' }).click(); await w.p.locator('#ak-go').click(); await w.waitText('#s-adm .creply .sub', /대화를 끝냈습니다/);
+            assert.equal(r.status, 'closed'); assert.match(await w.p.locator('#s-adm').innerText(), /끝난 대화 — 사용자가 다시 쓰면 다시 열립니다/);
+            assert.deepEqual(w.errs, []); await w.close();
+        });
+        await check('★보내는 도중 나갔다 같은 방으로 돌아와도: 다 되면 칸이 비고 결과가 보인다(두 번 보내기 막기) · 알림 0대는 노란 「0대」 · 보내는 동안 알림 칸은 잠김', async () => {
+            const A = 'a'.repeat(24), w = await open({ hash: '#m=room.' + A }); await w.p.waitForSelector('#s-adm .cb'); w.net.replyDelay = 1500; w.net.reply = 'nopush';
+            await w.p.locator('#adm-reply').fill('첫 답장'); await w.p.locator('#adm-send').click(); assert.equal(await w.p.locator('#adm-push').isDisabled(), true);
+            await w.p.locator('#back').click(); await w.p.waitForFunction(() => location.hash === '#m=chat');
+            await w.p.evaluate((k) => { location.hash = 'm=room.' + k; }, A); await w.p.waitForSelector('#adm-reply');
+            assert.equal(await w.t('#adm-send'), '보내는 중…');
+            await w.waitText('#adm-note', /글은 보냈습니다 · 사용자 휴대폰 알림은 0대/); assert.match(await w.p.locator('#adm-note').getAttribute('class'), /warnt/);
+            assert.equal(await w.p.locator('#adm-reply').inputValue(), ''); assert.equal(await w.p.locator('#adm-send').isDisabled(), true); assert.equal(w.net.replies.length, 1);
+            assert.deepEqual(w.errs, []); await w.close();
+        });
+        await check('★A 방에서 보내는 중에 B 방으로 가도: B 의 단추는 잠기지 않고, A 로 돌아오면 A 의 결과(「나갔는지 모릅니다」)와 쓰던 글이 그대로', async () => {
+            const A = 'a'.repeat(24), B = 'b'.repeat(24), w = await open({ hash: '#m=room.' + A }); await w.p.waitForSelector('#s-adm .cb'); w.net.replyDelay = 1500; w.net.reply = 500;
+            await w.p.locator('#adm-reply').fill('A 에 쓴 긴 답장'); await w.p.locator('#adm-send').click();
+            await w.p.evaluate((k) => { location.hash = 'm=room.' + k; }, B); await w.p.waitForSelector('#s-adm .cb');
+            assert.equal(await w.t('#adm-send'), '보내기'); assert.equal(await w.p.locator('#adm-reply').inputValue(), '');
+            await w.p.waitForTimeout(1800);
+            await w.p.evaluate((k) => { location.hash = 'm=room.' + k; }, A); await w.p.waitForSelector('#s-adm .cb');
+            assert.match(await w.t('#adm-note'), /나갔는지 모릅니다/); assert.equal(await w.p.locator('#adm-reply').inputValue(), 'A 에 쓴 긴 답장');
+            assert.deepEqual(w.errs, []); await w.close();
+        });
+        await check('★감시자 비밀번호 칸으로 바뀌면(본 화면이 숨음) 5초 확인이 멈춰 읽음 처리하지 않는다 · 관리자 로그인 칸에서도 멈춘다', async () => {
+            const A = 'a'.repeat(24), w = await open({ hash: '#m=room.' + A }); await w.p.waitForSelector('#s-adm .cb'); const r = w.net.rooms[A];
+            await w.p.evaluate(() => show(false)); r.seq = 3; r.messages.push({ seq: 3, from: 'user', text: '새 글', images: [], at: '2026-12-16T13:05:00.000+09:00', source: 'app' });
+            const n = w.net.asked.length; await w.p.waitForTimeout(6000);
+            assert.equal(r.adminReadSeq, 2); assert.equal(w.net.asked.length, n); await w.close();
+            const v = await open({ hash: '#m=room.' + A }); await v.p.waitForSelector('#s-adm .cb');
+            await v.p.evaluate(() => localStorage.setItem('watchdog_admin_token', 'old')); await v.p.waitForSelector('#adm-pw', { timeout: 9000 });
+            await v.p.locator('#adm-pw').fill('admin-sec'); await v.p.waitForTimeout(6000); assert.equal(await v.p.locator('#adm-pw').inputValue(), 'admin-sec');
+            await v.close();
+        });
+        await check('문의 목록을 못 받으면 「받지 못했습니다 · 문의가 없다는 뜻이 아닙니다」 + [다시 받기] · 없는 대화방은 「대화방이 없습니다」', async () => {
+            const w = await open({ hash: '#m=chat' }); w.net.chat = 500;
+            await w.p.evaluate(() => { adm.chat.rooms = null; drawNative('chat'); }); await w.waitText('#s-adm', /문의 목록을 받지 못했습니다/);
+            assert.match(await w.p.locator('#s-adm').innerText(), /문의가 없다는 뜻이 아닙니다/); assert.doesNotMatch(await w.p.locator('#s-adm').innerText(), /문의가 아직 없습니다/);
+            w.net.chat = 'ok'; await w.p.locator('#s-adm button', { hasText: '다시 받기' }).click(); await w.p.waitForSelector('#s-adm button.crow');
+            await w.p.evaluate(() => { location.hash = 'm=room.' + 'f'.repeat(24); }); await w.waitText('#s-adm', /대화방이 없습니다/);
+            assert.equal(await w.p.locator('#adm-send').isDisabled(), true); await w.close();
         });
     } finally { await browser.close(); }
     console.log(`\n${pass} PASS / ${fail} FAIL`);

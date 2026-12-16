@@ -212,13 +212,24 @@
   #s-adm textarea { resize:vertical; line-height:1.5; }
   .flabel { display:block; font-size:13px; color:var(--sub); margin:10px 0 6px; } .flabel:first-child { margin-top:0; } .between.flabel { display:flex; }
   .card.okc { border-color:var(--ok); } .card.badc { border-color:var(--bad); } .card.warnc { border-color:var(--warn); } .card.okc > b { color:var(--ok); } .card.badc > b { color:var(--bad); } .card.warnc > b { color:var(--warn); }
-  .sub.bad { color:var(--bad); }
+  .sub.bad { color:var(--bad); } .sub.warnt { color:var(--warn); }
   .pvnote { background:#eef1f4; color:#1b2733; border-radius:14px; padding:10px 12px; } .pvnote small { display:block; font-size:11px; color:#5b6b7a; } .pvnote b { display:block; font-size:14px; } .pvnote p { margin:2px 0 0; font-size:13px; white-space:pre-wrap; word-break:break-word; }
   .card.hlist { padding:4px 0; } .card.hlist h2 { margin:10px 14px 4px; }
   button.hrow { display:flex; flex-wrap:wrap; align-items:center; gap:4px 10px; width:100%; min-height:56px; padding:10px 14px; background:none; border:0; border-top:1px solid var(--line); border-radius:0; color:var(--text); text-align:left; font-weight:400; }
   button.hrow .ht { flex:none; width:44px; font-size:13px; color:var(--sub); font-variant-numeric:tabular-nums; } button.hrow .hm { flex:1; min-width:0; } button.hrow .hm b { display:block; font-size:15px; font-weight:500; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   button.hrow .hm small { font-size:12px; color:var(--sub); } button.hrow .hbody { flex-basis:100%; margin:4px 0 0 54px; font-size:14px; color:var(--text); white-space:pre-wrap; word-break:break-word; }
   .pill.blue { background:rgba(125,180,255,.15); color:#7db4ff; }
+  /* 문의 목록 줄(button.crow)과 대화방 말풍선(.cb.you 사용자 · .cb.me 관리자) */
+  button.crow { display:flex; align-items:center; gap:12px; width:100%; min-height:64px; padding:10px 14px; background:none; border:0; border-top:1px solid var(--line); border-radius:0; color:var(--text); text-align:left; font-weight:400; }
+  button.crow:first-child { border-top:0; } .cav { flex:none; width:40px; height:40px; border-radius:50%; background:var(--soft); display:flex; align-items:center; justify-content:center; font-weight:700; }
+  .cm { flex:1; min-width:0; } .cm b { display:block; font-size:15px; font-weight:500; } .cm small { display:block; font-size:13px; color:var(--sub); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .ce { flex:none; display:flex; flex-direction:column; align-items:flex-end; gap:4px; } .ce small { font-size:12px; color:var(--sub); } .ce .pill { font-size:12px; }
+  .cmsgs { display:flex; flex-direction:column; gap:8px; margin:6px 0 12px; } .cday { align-self:center; font-size:12px; color:var(--sub); margin:6px 0 0; }
+  .cb { max-width:82%; padding:10px 12px; border-radius:16px; background:var(--card); border:1px solid var(--line); } .cb.me { align-self:flex-end; background:#1f4b8f; border-color:#1f4b8f; }
+  .cb p { margin:0; white-space:pre-wrap; word-break:break-word; } .cb small { display:block; font-size:11px; color:var(--sub); margin-top:4px; } .cb.me small { color:#b9cdf0; } .cb .ctopic { margin:0 0 4px; color:var(--warn); }
+  .cpic { display:inline-block; margin:6px 6px 0 0; } .cpic img { width:96px; height:96px; object-fit:cover; border-radius:10px; display:block; }
+  .creply textarea { margin-bottom:8px; }
+  #s-adm .ckrow input { width:22px; height:22px; min-height:0; padding:0; accent-color:var(--btn); }
   /* 앱 안에 띄운 관리자 센터 — 머리 한 줄 · (상태 한 줄) · 틀. 겉 창 없이(admin.html …&bare=1) 화면 가득. 아래 탭은 그대로 보인다 */
   #frame { position:fixed; left:0; right:0; top:0; bottom:calc(60px + env(safe-area-inset-bottom)); z-index:5; display:flex; flex-direction:column; background:var(--bg); padding-top:env(safe-area-inset-top); }
   .fbar { display:flex; align-items:center; gap:8px; padding:4px 10px 4px 4px; border-bottom:1px solid var(--line); }
@@ -1050,7 +1061,7 @@ const ICON = {
     wave: '<path d="M3 8c3 0 3-2 6-2s3 2 6 2 3-2 6-2M3 13c3 0 3-2 6-2s3 2 6 2 3-2 6-2M3 18c3 0 3-2 6-2s3 2 6 2 3-2 6-2"/>', poly: '<path d="M5 5l14 2-3 12-11-3z"/>',
 };
 const BOXES = [
-    { name: '문의', icon: 'mail', key: 'report.chat', n: ['inquiry', 'report'], sub: (v) => `답장 ${say(v('inquiry'))} · 댓글 신고 ${say(v('report'))}` },
+    { name: '문의', icon: 'mail', m: 'chat', key: 'report.chat', n: ['inquiry', 'report'], sub: (v) => `답장 ${say(v('inquiry'))} · 댓글 신고 ${say(v('report'))}` },
     { name: '클로드 작업', icon: 'chat', key: 'claude', n: ['decide'], sub: (v) => `정하실 것 ${say(v('decide'))}` },
     { name: '통보문 확인', icon: 'doc', key: 'alert.bulletin-watch', n: ['bulletin'], sub: (v) => (v('bulletin') === 0 ? '없음' : `확인 필요 ${say(v('bulletin'))}`) },
     { name: '법령 검토', icon: 'law', key: 'ai.chatbot', n: ['legal'], sub: (v) => (v('legal') === 0 ? '없음' : `검토 ${say(v('legal'))}`) },
@@ -1133,18 +1144,18 @@ function adminUrl(s, key, bare) { const q = [key ? 'admin=' + key : '', bare ? '
  */
 function renderManage(s) {
     const t = todoOf(s), cls = 'mbtn';
-    const link = (x, kids, c = cls) => { const a = el('a', c, null, kids); a.href = adminUrl(s, x.key); a.target = '_blank'; a.rel = 'noopener'; a.dataset.key = x.key; a.dataset.name = x.name; return a; };
+    const link = (x, kids, c = cls) => {
+        const a = el('a', c, null, kids); a.dataset.name = x.name;
+        if (x.m) { a.href = '#m=' + x.m; a.dataset.m = x.m; return a; }   // 앱 화면(manage_screens.js) — 틀이 아니다(아래 #s-manage 누름 처리)
+        a.href = adminUrl(s, x.key); a.target = '_blank'; a.rel = 'noopener'; a.dataset.key = x.key; return a;
+    };
     const icon = (k) => { const g = svg('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' }); g.innerHTML = ICON[k]; return g; };
     $('m-age').textContent = t.age;
     $('m-todo').replaceChildren(...BOXES.map((x) => {
         const sum = t.sum(x.n), none = x.n.every((k) => t.v(k) == null), cnt = sum.n ? el('span', 'cnt' + (t.old ? ' old' : ''), badge(sum)) : sum.unknown ? el('span', 'cnt unk', '모름') : null;
         return link(x, [...(cnt ? [cnt] : []), icon(x.icon), el('b', '', x.name), el('p', 'sub', none ? '열어서 확인' : x.sub(t.v))]);
     }));
-    $('m-links').replaceChildren(...LINKS.map((x) => {
-        const kids = [icon(x.icon), el('b', '', x.name), el('p', 'sub', x.sub)];
-        if (!x.m) return link(x, kids);
-        const a = el('a', cls, null, kids); a.href = '#m=' + x.m; a.dataset.m = x.m; a.dataset.name = x.name; return a;   // 앱 화면(틀이 아니다 — 아래 #s-manage 누름 처리)
-    }));
+    $('m-links').replaceChildren(...LINKS.map((x) => link(x, [icon(x.icon), el('b', '', x.name), el('p', 'sub', x.sub)])));
     $('m-menu').replaceChildren(...MENU.flatMap(([group, rows]) => [el('h3', 'mgroup', group), el('div', 'mlist', null, rows.map((x) => {
         const kids = [icon(x.icon), el('span', '', null, [el('b', '', x.name), ...(x.sub ? [el('small', '', x.sub)] : [])])];
         if (!x.out) return link(x, kids, 'mrow');
@@ -2368,7 +2379,7 @@ $('ping').onclick = () => act('ping');
 $('notify').onclick = enableNotify;
 $('forget').onclick = () => act('forget', '알림 받는 휴대폰을 모두 지웁니다(휴대폰을 잃어버렸을 때 씁니다). 지운 뒤에는 [알림 켜기]를 다시 눌러야 경고가 옵니다. 지울까요?');
 // [뒤로] — 앞 화면 기록을 믿지 않고 홈으로 바꾼다(알림을 눌러 설정으로 바로 들어온 경우 history.back 은 앱 밖으로 나간다)
-$('back').onclick = () => { location.replace(location.hash === '#send' ? '#watch' : location.hash.startsWith('#m=') ? '#manage' : '#home'); };   // 앱 화면(#m=…)은 관리 탭 안쪽이라 그리로   // 특보 알림 발송은 감시 항목 안쪽 화면이라 그리로
+$('back').onclick = () => { const h = location.hash; location.replace(h === '#send' ? '#watch' : h.startsWith('#m=room.') ? '#m=chat' : h.startsWith('#m=') ? '#manage' : '#home'); };   // 앱 화면(#m=…)은 관리 탭 안쪽이라 그리로 · 문의 대화방은 문의 목록으로   // 특보 알림 발송은 감시 항목 안쪽 화면이라 그리로
 $('gear').onclick = () => go('settings');
 document.querySelectorAll('[data-go]').forEach((b) => { b.onclick = () => go(b.dataset.go); });
 document.querySelectorAll('#a-seg button').forEach((b) => { b.onclick = () => { ui.ana = b.dataset.v; renderAnalysis(); }; });
