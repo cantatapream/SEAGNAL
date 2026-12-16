@@ -1,0 +1,60 @@
+/**
+ * ============================================================================
+ * 파일명: client/js/error-report/screen_error_report.js
+ * 역할  : 화면에서 자바스크립트 오류가 나면 서버에 한 줄로 알린다(세기만 — 화면은 아무것도 바뀌지 않는다).
+ *         관리자 앱 분석 화면의 「화면 오류 12건 · 휴대폰 5대 · 대부분 1.3.0」이 이 알림으로 만들어진다. 새 버전 뒤 화면이 깨져도 알 수 있게.
+ * ----------------------------------------------------------------------------
+ * [연계]
+ *  - 사용하는 파일 : js/shared/utils/utils.js(window.seagnalDeviceId · window.seagnalClientKind — 오류가 났을 때 window 에서 찾는다.
+ *                    이 파일보다 뒤에 읽혀도 되고, 아직 없으면 기기 번호·폰 종류 없이 보낸다)
+ *  - 서버 API      : POST /api/screen-error (local_server/routes/screen_error.js → services/client_error_log.js)
+ *  - 마크업        : 없음
+ *  - 나를 쓰는 곳  : 없음(읽히자마자 window 의 error · unhandledrejection 을 듣는다)
+ *  - 시험          : local_server/scripts/test_client_error_log.js
+ * [로드 순서] index2.html 의 기능 스크립트 맨 앞(js/shared/ui/ios_ui.js 앞) — 앞에 읽혀야 뒤 파일들의 오류도 듣는다. 다른 파일에 기대지 않는다.
+ * ============================================================================
+ * [사용자 「만들어 권고대로」 2026-12-16 · 관리자 앱 4-5] 지시: 「아주 작게, 같은 오류는 묶어서, 크기·횟수 제한 — 앱의 다른 기능은 건드리지 않는다」
+ *   · 한 화면(한 번 연 동안)에서 5건까지만, 같은 오류(글·파일·줄이 같음)는 한 번만 보낸다.
+ *   · 오류 글 120자 · 파일 이름(주소 없이)만 보낸다. 무엇이 터져도 조용히 그만둔다 — 오류를 알리다 또 오류가 나 화면을 막으면 안 된다.
+ */
+(function (root) {
+    'use strict';
+    var MAX = 5, sent = 0, seen = {};
+
+    /**
+     * 오류 한 건을 서버에 알린다(기다리지 않는다).
+     * 예: report('TypeError: x is undefined', 'https://seagnal-server.fly.dev/js/app.js?v=3', 12) → POST /api/screen-error { m, f:'app.js', l:12, d, k }
+     * @param {string} msg 오류 글 @param {string} src 오류가 난 파일 주소 @param {number} line 줄 번호
+     * [연계] ← 아래 error · unhandledrejection 듣기 / → 서버 POST /api/screen-error
+     */
+    function report(msg, src, line) {
+        try {
+            if (sent >= MAX || !root.fetch) return;
+            var m = String(msg || '').replace(/\s+/g, ' ').slice(0, 120);
+            if (!m) return;
+            var f = String(src || '').split('?')[0].split('#')[0].split('/').pop().slice(0, 60);
+            var sig = m + '|' + f + '|' + (line || 0);
+            if (seen[sig]) return;
+            seen[sig] = 1; sent++;
+            var d = '', k = '';
+            try { if (typeof root.seagnalDeviceId === 'function') d = root.seagnalDeviceId(); } catch (e) { d = ''; }
+            try { if (typeof root.seagnalClientKind === 'function') k = root.seagnalClientKind(); } catch (e) { k = ''; }
+            root.fetch('/api/screen-error', { method: 'POST', headers: { 'Content-Type': 'application/json' }, keepalive: true,
+                body: JSON.stringify({ m: m, f: f, l: Number(line) || 0, d: d === 'anonymous' ? '' : d, k: k }) })
+                .catch(function () { /* 알리기 실패는 그냥 둔다 — 세기용이라 다시 보내지 않는다 */ });
+        } catch (e) { /* 오류를 알리다 난 오류는 삼킨다 — 화면을 막지 않게 */ }
+    }
+
+    try {
+        root.addEventListener('error', function (ev) {
+            // 그림·스크립트 파일을 못 받은 오류(대상이 window 가 아님)는 세지 않는다 — 화면 코드의 오류만
+            if (!ev || (ev.target && ev.target !== root)) return;
+            report(ev.message, ev.filename, ev.lineno);
+        });
+        root.addEventListener('unhandledrejection', function (ev) {
+            var r = ev && ev.reason;
+            var where = r && typeof r.stack === 'string' ? (/\((?:https?:)?[^)]*\/([^/):?]+)(?:\?[^):]*)?:(\d+):\d+\)/.exec(r.stack) || []) : [];
+            report('처리 안 된 실패: ' + ((r && r.message) || String(r)), where[1] || '', where[2] || 0);
+        });
+    } catch (e) { /* 듣기를 못 붙이면 그만 — 앱은 그대로 */ }
+})(window);

@@ -8,6 +8,9 @@
  * [관리자 앱 2026-12-15] 같은 알림을 「관리자 앱」(서버 바깥 감시자가 보내는 웹 푸시)으로도 한 번 더 넘긴다(forwardToAdminApp).
  *   Firebase 알림과 따로 가고 기다리지 않는다 — Firebase 가 꺼져 있거나 등록된 관리자 기기가 없어도 넘기고, 넘기기가 느리거나 터져도 Firebase 알림과 돌려주는 값은 그대로다.
  *   [연계] services/watchdog_push.js(넘기기) · scripts/test_watchdog_push.js · 설계 services/watchdog_push.design.md
+ * [관리자 앱 고른 기능 2026-12-16] ①넘기는 알림마다 「묶음」(문의 · 클로드 · 특보 · 자료와 저장 공간 · 그 밖)과 「급함」을 싣는다(adminGroupFor).
+ *   ②「한 번만 알림」을 지키는 곳(문의 · 수집 실패 · 저장 공간)은 sendAdminPushReached 로 「관리자 앱으로 닿은 것」도 「보냈다」로 센다.
+ *   [연계] scripts/test_watchdog_server_values.js · 감시자 쪽 묶음 설정은 watchdog/(본 스레드 몫)
  */
 
 const fs = require('fs');
@@ -70,19 +73,51 @@ function adminAppScreenFor(data) {
     return data && data.type === 'admin_chat' ? 'report.chat' : adminScreenFor(data);
 }
 
+// 특보와 이어진 수집 항목(services/collect_fail_alert.js ITEMS 의 열쇠) — 이 항목의 수집 실패는 「특보」 묶음이다. 나머지(너울·부이·해수욕장 등)는 「자료와 저장 공간」.
+//   없으면: 특보 수집 실패와 너울 수집 실패가 같은 묶음으로 잡혀, 너울 알림을 끄면 특보 수집 실패 알림도 같이 꺼진다(기능 보고서 다-5).
+const WARN_ITEMS = new Set(['warnings', 'gale', 'bulletins']);
+
+/**
+ * 관리자 앱으로 넘기는 알림의 「묶음」과 「급함」을 정한다 — 관리자 앱 설정에서 묶음마다 「울림 / 목록에만」을 고를 때 쓴다(관리자 앱 다-5 · 4-21).
+ * 묶음: 'chat'(문의) · 'claude'(클로드 예약 세션) · 'warn'(특보) · 'data'(자료와 저장 공간) · 'etc'(그 밖).
+ * 급함(urgent): 특보 묶음 가운데 「복구」가 아닌 것 — 특보 자료가 안 들어옴 · 방재기상플랫폼 로그인 실패 · 통보문 확인 필요 · 자식 해역 특보 오류 등.
+ *   급함은 「끄면 안 되는 것」이라는 표시일 뿐이다. 어떻게 울릴지는 관리자 앱(감시자)이 정한다.
+ * 예: adminGroupFor({ type: 'admin_chat' }) → { group: 'chat', urgent: false }
+ *     adminGroupFor({ kind: 'collect_fail', item: 'warnings', phase: 'fail' }) → { group: 'warn', urgent: true }
+ *     adminGroupFor({ kind: 'collect_fail', item: 'swell', phase: 'fail' }) → { group: 'data', urgent: false }
+ *     adminGroupFor({ kind: 'collect_fail', item: 'warnings', phase: 'recover' }) → { group: 'warn', urgent: false }
+ * @param {object} data sendAdminPush 의 data
+ * @returns {{group:'chat'|'claude'|'warn'|'data'|'etc', urgent:boolean}}
+ * [연계] ← forwardToAdminApp · scripts/test_watchdog_server_values.js / → adminScreenFor(특보 화면 열쇠 'alert.*' 로도 가른다)
+ */
+function adminGroupFor(data) {
+    const d = data || {}, t = String(d.type || ''), k = String(d.kind || ''), scr = adminScreenFor(d);
+    let group = 'etc';
+    if (t === 'admin_chat') group = 'chat';
+    else if (d.adminScreen === 'claude' || /^claude_relay/.test(t) || /^nariya_(autorun|pr)_/.test(t)) group = 'claude';
+    else if (k === 'bulletin-decide' || /^dmdw_/.test(t) || /^alert\./.test(scr) || (k === 'collect_fail' && WARN_ITEMS.has(String(d.item || '')))) group = 'warn';
+    else if (k === 'collect_fail' || k === 'disk_usage' || k === 'backup_incomplete' || t === 'tide_year_disk') group = 'data';
+    const recover = d.phase === 'recover' || /_recovered$/.test(t);
+    return { group, urgent: group === 'warn' && !recover };
+}
+
 /**
  * 관리자 알림 한 건을 「관리자 앱」(서버 바깥 감시자의 웹 푸시)으로도 넘긴다. 기다리지 않고 던지지도 않는다 —
  * 기다리면 감시자가 느릴 때 알림을 부른 쪽(약 50곳 — 통보문 처리 · 문의 접수 등)이 같이 느려진다. 넘기기의 성패는 watchdog_push 가 기록해 감시 화면에 보인다.
  * 예: forwardToAdminApp('💬 관리자와 대화', '홍길동: 안녕하세요', { type: 'admin_chat', key: 'c3f1' }) → (감시자에게 POST — 눌렀을 때 열 곳은 가벼운 입구의 report.chat)
+ * 묶음·급함(adminGroupFor)을 함께 싣는다 — 관리자 앱 설정의 묶음별 「울림 / 목록에만」(2026-12-16).
  * @param {string} title @param {string} body @param {object} [data] sendAdminPush 의 data — url 을 직접 줬으면 그 주소 그대로, 아니면 화면 열쇠(adminAppScreenFor)
+ * @returns {Promise<{ok:boolean, why?:string, devices?:number|null}>} 넘기기 결과 — 던지지 않는다. sendAdminPush 는 기다리지 않고, sendAdminPushReached 만 기다린다
  * [연계] ← sendAdminPush(맨 앞 — Firebase 쪽의 일찍 돌아가기보다 먼저) / → services/watchdog_push.js forward(환경 값 WATCHDOG_URL 이 없으면 아무 데도 보내지 않는다)
  */
 function forwardToAdminApp(title, body, data) {
     try {
-        Promise.resolve(require('./watchdog_push').forward(title, body, { url: data && data.url, screen: adminAppScreenFor(data) }))
-            .catch((e) => console.error('[AdminPush] 관리자 앱으로 넘기기 오류:', e && e.message));
+        const g = adminGroupFor(data);
+        return Promise.resolve(require('./watchdog_push').forward(title, body, { url: data && data.url, screen: adminAppScreenFor(data), group: g.group, urgent: g.urgent }))
+            .catch((e) => { console.error('[AdminPush] 관리자 앱으로 넘기기 오류:', e && e.message); return { ok: false, why: String((e && e.message) || e) }; });
     } catch (e) {
         console.error('[AdminPush] 관리자 앱으로 넘기기 오류:', e && e.message);
+        return Promise.resolve({ ok: false, why: String((e && e.message) || e) });
     }
 }
 
@@ -96,7 +131,54 @@ function forwardToAdminApp(title, body, data) {
  * @returns {Promise<{sent: number, failed: number}>} 발송 결과(Firebase 로 보낸 것만 센다 — 관리자 앱으로 넘긴 것은 들어 있지 않다)
  */
 async function sendAdminPush(title, body, data = {}) {
-    forwardToAdminApp(title, body, data);
+    return sendBoth(title, body, data).fcm;
+}
+
+/**
+ * 관리자 알림 한 건을 두 길(평소 앱 Firebase · 관리자 앱)로 보낸다. 두 길은 서로를 기다리지 않는다.
+ * 예: const { fcm, app } = sendBoth('t', 'b', { type: 'admin_chat' }); await fcm → { sent: 1, failed: 0 } · await app → { ok: true, devices: null }
+ * @param {string} title @param {string} body @param {object} [data]
+ * @returns {{fcm:Promise<{sent:number, failed:number}>, app:Promise<{ok:boolean, why?:string, devices?:number|null}>}}
+ * [연계] ← sendAdminPush · sendAdminPushReached / → forwardToAdminApp · sendFcm
+ */
+function sendBoth(title, body, data = {}) {
+    const app = forwardToAdminApp(title, body, data);   // 맨 앞 — Firebase 쪽의 일찍 돌아가기와 무관하게 넘긴다
+    return { fcm: sendFcm(title, body, data), app };
+}
+
+/**
+ * 「한 번만 알림」을 지키는 곳이 쓰는 발송 — sendAdminPush 와 같이 보내되, 평소 앱(Firebase)에 한 대도 못 갔으면 관리자 앱으로 넘긴 결과까지 기다려
+ * 「어느 쪽으로든 관리자에게 닿았나」(delivered)를 돌려준다.
+ * 왜(관리자 앱 4-27 · 기능 보고서 마-3, 2026-12-16): 종전에는 「보냈다」를 평소 앱 알림 수(sent)로만 셌다. 평소 앱에 등록된 관리자 기기가 0대면
+ *   관리자 앱으로는 갔는데도 「못 갔다」로 보고 — 문의는 글마다, 특보 수집 실패는 1분마다(30분에 25번) — 관리자 앱으로 다시 넘겼다.
+ * 기다리는 것은 평소 앱에 0대 갔을 때뿐이다(넘기기의 제한 시간 10초 — watchdog_push TIMEOUT_MS). 평소 앱에 한 대라도 갔으면 기다리지 않는다.
+ * ★특보 수집·발송 길(dmdw_* · bulletin_*)은 이 함수를 쓰지 않는다 — 그 길이 관리자 알림 때문에 10초 늦어지면 안 된다. 그쪽은 sendAdminPush 그대로다.
+ * 관리자 앱이 「받은 휴대폰 수」(devices)를 답하면 0대일 때 「못 갔다」로 본다. 답하지 않으면(지금 감시자) 넘기기가 성공한 것을 「닿았다」로 본다.
+ * 넘기기가 시간 초과면(받았는지 모름) 「닿았다」로 본다 — 감시자는 받았을 수 있고, 못 갔다고 보면 같은 알림이 거듭 뜬다(적대검증 M1, 2026-12-16).
+ * 예: (평소 앱 0대 · 관리자 앱 넘김 성공) await sendAdminPushReached('t', 'b', { type: 'admin_chat' }) → { sent: 0, failed: 0, app: true, delivered: true }
+ *     (평소 앱 1대) → { sent: 1, failed: 0, app: null, delivered: true } · (둘 다 못 감) → { sent: 0, failed: 0, app: false, delivered: false, appWhy: '감시자 응답 500' }
+ * @param {string} title @param {string} body @param {object} [data]
+ * @returns {Promise<{sent:number, failed:number, app:boolean|null, delivered:boolean, appWhy?:string}>} app null = 기다리지 않아 모름(평소 앱에 이미 감)
+ * [연계] ← routes/admin_chat.js(문의) · services/collect_fail_alert.js defaultSend · services/disk_usage.js(80% 알림) / → sendBoth
+ */
+async function sendAdminPushReached(title, body, data = {}) {
+    const { fcm, app } = sendBoth(title, body, data);
+    const r = await fcm;
+    if (r && r.sent > 0) return { ...r, app: null, delivered: true };
+    const a = (await app) || { ok: false, why: '결과 없음' };
+    // 시간 초과(unknown)는 「받았는지 모름」 — 닿은 것으로 본다. 못 갔다고 보면 부른 쪽이 다시 넘겨 같은 알림이 거듭 뜬다(watchdog_push.design.md 「다시 보내지 않는다」).
+    const reached = a.ok ? a.devices !== 0 : !!a.unknown;
+    const out = { sent: (r && r.sent) || 0, failed: (r && r.failed) || 0, app: reached, delivered: reached };
+    if (!reached) out.appWhy = a.ok ? '관리자 앱에 알림 받는 휴대폰 0대' : String(a.why || '').slice(0, 80);
+    return out;
+}
+
+/**
+ * 평소 앱(Firebase)으로 등록된 관리자 기기 전부에 보낸다(종전 sendAdminPush 의 몸통 그대로).
+ * @param {string} title @param {string} body @param {object} [data] @returns {Promise<{sent:number, failed:number}>}
+ * [연계] ← sendBoth
+ */
+async function sendFcm(title, body, data = {}) {
     try {
         // [Lazy] 첫 호출 시 firebase-admin SDK 로딩 + initializeApp
         const firebaseAdmin = getAdmin();
@@ -165,4 +247,4 @@ async function sendAdminPush(title, body, data = {}) {
     }
 }
 
-module.exports = { sendAdminPush, adminScreenFor, adminAppScreenFor };
+module.exports = { sendAdminPush, sendAdminPushReached, adminScreenFor, adminAppScreenFor, adminGroupFor };
