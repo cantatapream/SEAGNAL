@@ -26,6 +26,7 @@
  * ├── routes/stats.js           → 방문자 통계 API
  * ├── routes/watchdog_link.js   → 서버 바깥 감시자에게 방문 수·요청 수 요약 내주기
  * ├── routes/admin_light.js     → 관리자 센터 「가벼운 입구」 화면(GET /admin.html — index2.html 에서 관리자 센터가 쓰는 것만 골라 내준다)
+ * ├── routes/screen_error.js    → 사용자 휴대폰 화면 오류 받기(POST /api/screen-error — 세기만, 관리자 앱 분석 화면용)
  * ├── routes/archive.js         → 아카이브(백업) API
  * ├── routes/push.js            → 푸시 구독/발송 API
  * ├── routes/push_test.js       → 푸시 테스트 시나리오
@@ -276,6 +277,7 @@ app.use(require('./routes/stats'));
 app.use(require('./routes/watchdog_link'));   // 서버 바깥 감시자가 방문 수·요청 수·보낸 알림 요약을 받아 가는 주소(감시자 서명 필요)
 app.use(require('./routes/admin_light'));   // 관리자 센터 「가벼운 입구」 — GET /admin.html(관리자 앱에서 관리자 센터만 바로 띄운다)
 app.use(require('./routes/usage'));         // 사용량 통계(Usage Analytics) 수집/조회 API
+app.use(require('./routes/screen_error'));  // 사용자 휴대폰 화면 오류 세기(로그인 없음 · 크기·횟수 제한) — 관리자 앱 분석 화면용(services/client_error_log.js)
 app.use(require('./routes/archive'));
 app.use(require('./routes/push'));
 app.use(require('./routes/push_test'));
@@ -538,6 +540,8 @@ function _gracefulShutdown(signal) {
     }
     // [조석 1년치 수집] 자식 프로세스(수집 도구)에도 SIGTERM — 받은 데까지는 도구가 파일에 남긴다(설계 §9-4)
     try { require('./services/tide_year_job').get().stopAll(); } catch (e) { console.error('[shutdown] 조석 수집 자식 종료 실패:', e && e.message); }
+    // [관리자 앱 4-9 2026-12-16] 「정상으로 꺼졌다」 표식 — 다음에 켜질 때 표식이 없으면 「갑자기 꺼짐」으로 적는다(services/server_vitals.js)
+    try { require('./services/server_vitals').markShutdown(signal); } catch (e) { console.error('[shutdown] 정상 종료 표식 실패:', e && e.message); }
     console.log(`🛑 ${signal} 수신 — graceful shutdown.`);
     process.exit(0);
 }
@@ -553,6 +557,12 @@ app.listen(PORT, '0.0.0.0', () => {
     console.log(`📡 접속 주소: http://localhost:${PORT}/ (기본 index2.html, 구버전은 /index.html)`);
     console.log(`✅ 라우트 모듈: health, weather, tide, content, stats, archive, push, admin, survey, report, version`);
     console.log(`=================================================\n`);
+
+    // [관리자 앱 2026-12-16] 지난번에 어떻게 꺼졌나(정상·갑자기)를 적고 서버 속 사정 재기(1분마다 숫자 몇 개)를 시작한다.
+    //   보내다 끊긴 특보 알림 표식도 여기서 먼저 읽는다(새 발송이 표식을 덮어쓰기 전에). 둘 다 감시자 요약에만 쓰고, 실패해도 서버는 그대로 뜬다.
+    try { const b = require('./services/server_vitals').boot(); console.log(`[server_vitals] 켜짐 — 지난번 꺼짐: ${b.last === 'clean' ? '정상 종료' : b.last === 'sudden' ? '⚠갑자기 꺼짐' : '모름(첫 기록)'}`); require('./services/server_vitals').start(); }
+    catch (e) { console.error('[server_vitals] 시작 실패(감시자 요약의 서버 속 사정 칸이 비게 된다):', e && e.message); }
+    try { require('./services/push_roll').boot(); } catch (e) { console.error('[push_roll] 끊긴 발송 확인 실패:', e && e.message); }
 
     // ============================================================================
     // listen 이후 백그라운드 초기화

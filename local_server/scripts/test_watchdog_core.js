@@ -66,7 +66,14 @@ async function test(name, fn) { try { await fn(); pass++; console.log('✅ ' + n
         const env = { TARGET: 'https://app.example', FLY_APP: 'seagnal-server', FLY_API_TOKEN: 't', WATCHDOG_PASSWORD: 'correct-horse-battery', ...o };
         w.core = new Core(storage, env, { fetch: fetcher, now: () => w.now, pullLimitMs: 40 });
         // 앱 서버 쪽: 감시자의 공개 열쇠를 감시자(w.core)의 /api/pubkey 에서 비밀번호 없이 받아 온다
-        w.link = createLink({ url: 'https://wd.example', clock: () => w.now + w.srvSkew, counts: () => w.counts, stats: () => w.visits, history: () => w.history,
+        // 서버 요약에 더한 칸(3단계)의 출처 — 검사가 w.x 를 바꿔 넣는다. 진짜 출처는 쓰지 않는다: 이 저장소의 data/·법령 자료를 읽느라 처음 한 번 0.5초쯤 Node 를 붙잡아
+        //   받아 오기가 검사용 제한 시간(pullLimitMs 40ms)을 넘길 수 있고, 검사 결과가 이 PC 의 자료에 따라 달라진다(test_watchdog_push.js QUIET_EXTRA 와 같은 까닭)
+        w.x = { warn: null, okAt: {}, listsOk: 0, roll: null, todo: null, apps: null, disk: null, gaps: {}, hourly: {}, vitals: {}, screen: {}, throwIn: '' };
+        const xf = (name, fn) => () => { if (w.x.throwIn === name) throw new Error('못 셈(시험)'); return fn(); };
+        const extra = { warnSource: xf('warn', () => w.x.warn || 'mmis'), okAt: xf('warn', () => w.x.okAt), listsOkMs: () => w.x.listsOk, roll: xf('roll', () => w.x.roll), opens: () => null,
+            todo: xf('todo', () => w.x.todo), apps: xf('apps', () => w.x.apps), disk: xf('disk', () => w.x.disk), gaps: xf('gaps', () => w.x.gaps), gapName: (id) => ({ swell: '너울', marineBuoys: '기상부이 관측' })[id] || id,
+            hourly: xf('hours', () => w.x.hourly), vitals: xf('hours', () => w.x.vitals), screenErrors: xf('screenErrors', () => w.x.screen) };
+        w.link = createLink({ url: 'https://wd.example', clock: () => w.now + w.srvSkew, counts: () => w.counts, stats: () => w.visits, history: () => w.history, extra,
             fetcher: async (u) => { const r = await w.core.handle(new Request(u)); return { status: r.status, json: () => r.json() }; } });
         // 앱 서버 쪽: 관리자 알림을 감시자(w.core)의 /api/push 로 넘긴다 — 진짜 서버 서명 코드(services/watchdog_push.js)가 진짜 감시자 확인 코드와 맞물린다
         w.keyFile = path.join(TMP, `key${++worlds}.json`);
@@ -234,7 +241,7 @@ async function test(name, fn) { try { await fn(); pass++; console.log('✅ ' + n
         const bare = (headers, body) => w.core.handle(new Request('https://wd.example/api/push', { method: 'POST', headers: { ...headers, 'Content-Type': 'application/json' }, body: JSON.stringify(body) }));
         assert.equal((await bare({}, { title: 'x' })).status, 403); assert.equal((await bare({ 'X-Push-Key': KEY }, { title: 'x' })).status, 403); assert.equal(w.pushes.length, 0);
         assert.equal((await w.core.handle(new Request('https://wd.example/api/push'))).status, 403);                                // POST 가 아니면 서명을 보지도 않는다
-        assert.deepEqual(await w.pusher.forward('💬 관리자와 대화', '홍길동: 안녕하세요', { url: 'https://app.example/admin.html?admin=report.chat' }), { ok: true });
+        assert.deepEqual(await w.pusher.forward('💬 관리자와 대화', '홍길동: 안녕하세요', { url: 'https://app.example/admin.html?admin=report.chat' }), { ok: true, devices: 1 });   // devices = 신호가 닿은 휴대폰 수(감시자 /api/push 의 답 — 서버 watchdog_push.forward 가 그대로 돌려준다)
         assert.equal(w.pushes.length, 1); assert.deepEqual([w.last().title, w.last().body, w.last().open, w.last().ask, w.last().srv], ['💬 관리자와 대화', '홍길동: 안녕하세요', 'https://app.example/admin.html?admin=report.chat', false, 1]);
         assert.match((await w.pusher.forward('', '제목 없음')).why, /감시자 응답 400/);
         await w.pusher.forward('t', '', { url: 'javascript:alert(1)' }); assert.equal(w.last().open, '');
@@ -354,7 +361,7 @@ async function test(name, fn) { try { await fn(); pass++; console.log('✅ ' + n
         const w = world(); await w.subscribe();
         await (await w.req('/api/notice', { e: 'https://push.example/phone1' })).json();   // 「알림 연결 완료」는 가져갔다
         await w.ticks(3, 'down'); w.app = 'ok';                                             // 경고가 난 뒤 서버가 돌아와 문의 6건을 넘긴다
-        for (let i = 0; i < 6; i++) assert.deepEqual(await w.pusher.forward('문의 ' + i, ''), { ok: true });
+        for (let i = 0; i < 6; i++) assert.deepEqual(await w.pusher.forward('문의 ' + i, ''), { ok: true, devices: 1 });   // 등록한 휴대폰 1대에 신호가 닿았다
         const items = (await (await w.req('/api/notice', { e: 'https://push.example/phone1' })).json()).items;
         // 서버 알림은 자리가 없어(알림마다 한 장 — 1단계 별도 검토 M3: 묶음마다 한 자리였을 때 서로 다른 문의가 소리 없이 덮였다) 남는 네 자리에 새것부터 들고, 못 띄운 것은 「N건이 더」 한 건으로 알린다
         assert.deepEqual(items.map((n) => n.title), ['서버 응답 장애', '문의 2', '문의 3', '문의 4', '문의 5', '알림 2건이 더 있습니다']); assert.equal(items[0].ask, true); assert.equal(items[1].slot, undefined);

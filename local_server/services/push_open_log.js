@@ -40,6 +40,8 @@
  * [연계]
  *  - 사용하는 파일 : config/server_config.js(FILES.PUSH_SEND_LOG · FILES.PUSH_OPENS_PREFIX)
  *  - 나를 쓰는 곳  : routes/push.js(/api/push-custom · /api/push-typhoon — beginSend·withSid·endSend)
+ *                    · services/watchdog_link.js(getSends·getOpens — 감시자 요약의 발송별 「누른 휴대폰 수」)
+ *  - 부르는 곳     : services/push_roll.js begin·end(「보내는 중」 표식 — 관리자 앱 출석부. 터져도 발송은 그대로)
  *                    · routes/usage.js(POST /api/push-open — recordOpen) · server.js(종료 때 flushSync)
  *  - 보내는 쪽     : client/js/push/push_tap_report.js(알림 주소의 sid 를 읽어 알린다)
  *  - 백업          : cloud_backup.js(발송 장부 + 달별 누름 기록 전부, 매일)
@@ -142,6 +144,8 @@ function beginSend({ max, src, tid, alert, tmRef, title, now }) {
     put('src', src, 20); put('tid', tid, 40); put('alert', alert, 30); put('tmRef', tmRef, 30); put('title', title, 60);
     sends[String(sid)] = row;
     sendsDirty = true;
+    // [관리자 앱 출석부 2026-12-16] 「보내는 중」 표식 — 서버가 보내다 꺼지면 다시 켜진 뒤 「끊긴 발송」으로 남는다(services/push_roll.js). 터져도 발송 번호는 그대로 돌려준다
+    try { require('./push_roll').begin(sid, row); } catch (e) { console.warn('[push_open_log] 출석부 표식 실패(발송은 그대로):', e && e.message); }
     return sid;
 }
 
@@ -162,6 +166,7 @@ function endSend(sid, { count, missed }) {
     sends[key].count = Math.max(0, Number(count) || 0);
     if (Number.isFinite(missed)) sends[key].missed = Math.max(0, missed);
     sendsDirty = true;
+    try { require('./push_roll').end(sid); } catch (e) { console.warn('[push_open_log] 출석부 표식 지우기 실패:', e && e.message); }
     return true;
 }
 

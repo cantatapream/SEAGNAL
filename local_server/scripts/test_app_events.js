@@ -160,10 +160,10 @@ const read = (rel) => fs.readFileSync(path.join(root, rel), 'utf8');
             DA.flushSync();
             assert.deepStrictEqual(Object.keys(JSON.parse(fs.readFileSync(FILES.USAGE_HOURS, 'utf8')).byDevice).sort(), ['2026-01-12', '2026-07-09', '2026-07-10', '메모'], '지운 것이 파일에도 반영된다');
         });
-        await check('③ peek — 그 폰의 종류·관리자 여부만 · 모르는 번호·내부 이름은 null', () => {
+        await check('③ peek — 그 폰의 종류·관리자 여부·앱 버전(2026-12-16 화면 오류의 버전 묶음용)만 · 모르는 번호·내부 이름은 null', () => {
             DA.touch({ deviceId: B, kind: 'ios', isAdmin: true, kstDate: kst('2026-07-10', 1) });
-            assert.deepStrictEqual(DA.peek(A), { kind: 'android', admin: false });
-            assert.deepStrictEqual(DA.peek(B), { kind: 'ios', admin: true });
+            assert.deepStrictEqual(DA.peek(A), { kind: 'android', admin: false, ver: '' });
+            assert.deepStrictEqual(DA.peek(B), { kind: 'ios', admin: true, ver: '' });
             for (const x of ['dev_1700000000000_none0000', '__proto__', 'constructor', 'toString', '']) assert.equal(DA.peek(x), null, x);
         });
 
