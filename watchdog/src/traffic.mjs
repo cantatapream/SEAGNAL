@@ -32,7 +32,7 @@ const GAP_MAX_MIN = 180;
 const KEEP_HOURS = 192;          // 시간대별 값은 8일치 — 응답 시간 통계(logic.mjs STAT_HOURS)와 같은 길이(한 주 정리가 지난 7일을 본다)
 const PUSH_DAYS = 8;             // 보낸 알림도 8일치(시간대별 값과 같은 길이)
 const KEEP_PUSHES = 300;         // 그 안에서도 300건까지만 — 없으면 알림이 쏟아진 주에 저장 칸이 한도를 넘는다(넘쳐서 지운 때는 pushFrom 에 적어 「그 날은 모른다」고 말한다)
-const STALE_MIN = 25;            // 이만큼 넘게 새로 받지 못했으면 화면에 「받지 못함」으로 보인다(10분 주기를 두 번 넘게 놓친 것) — 없으면 받아 오기가 조용히 멈춰도 「받는 중」으로 보인다
+export const STALE_MIN = 25;            // 이만큼 넘게 새로 받지 못했으면 화면에 「받지 못함」으로 보인다(10분 주기를 두 번 넘게 놓친 것) — 없으면 받아 오기가 조용히 멈춰도 「받는 중」으로 보인다
 
 /** 처음 저장 칸. at = 마지막으로 받은 때 · tried = 마지막으로 받아 보려 한 때 · err = 못 받은 까닭(받았으면 '') [연계] ← core.mjs pull · 검사 */
 export function emptySrv() { return { at: 0, tried: 0, err: '', since: '', req: 0, slow: 0, hours: {}, pushes: [], pushErr: false, pushFrom: 0, relay: null }; }

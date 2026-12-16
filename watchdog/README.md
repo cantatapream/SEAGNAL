@@ -11,21 +11,21 @@
 | 파일 | 하는 일 |
 | --- | --- |
 | `src/logic.mjs` | 판단만 하는 순수 함수(언제 경고·올림·내림, 요금 계산, 기록 문장). 바깥과 통신하지 않는다 |
-| `src/report.mjs` | 쌓인 기록을 사람이 읽는 정리로 바꾸는 순수 함수(하루·한 주·일 정리, 정기 브리핑을 언제 보낼지, 브리핑 설정 바꾸기). 경고·전환 판단에는 관여하지 않는다 |
+| `src/report.mjs` | 쌓인 기록을 사람이 읽는 정리로 바꾸는 순수 함수(하루·한 주·일 정리, 정기 브리핑을 언제 보낼지, 알림 설정 바꾸기). 9시 알림의 「살펴볼 것 N가지」(`lookItems`·`applyLooks`)와 알림 종류 묶음(`KINDS`·`ALWAYS`)도 여기 있다. 경고·전환 판단에는 관여하지 않는다 |
 | `src/traffic.mjs` | 서버가 알려 주는 것(접속 수·요청 수·보낸 알림·관리자 알림을 이쪽으로 넘기다 실패한 것)을 시간대별로 쌓고 문장으로 바꾸는 순수 함수. 10분마다 받아 온다. 경고·전환 판단에는 쓰지 않는다 |
 | `src/probe.mjs` | 서버 응답 시간과 서버가 켜진 시각 재기 + 설정값 읽기 |
 | `src/push.mjs` | 휴대폰에 알림 신호 보내기(웹 푸시) + 우리 앱 서버가 보낸 알림 부탁의 서명 확인 |
 | `src/fly.mjs` | Fly 에 등급 읽기·바꾸기 요청 |
 | `src/core.mjs` | 몸통 — 위 넷을 엮고, 저장하고, 앱 화면의 요청(`/api/*`)에 답한다. 우리 앱 서버가 서명해 보낸 관리자 알림(1:1 문의 도착 등 — `/api/push`)도 여기서 받아 휴대폰에 띄운다(설계 `local_server/services/watchdog_push.design.md`) |
 | `src/worker.mjs` | Cloudflare 껍데기(1분 예약 실행 · 저장소 연결) |
-| `public/` | 감시 화면(`index.html` — 아래 탭 홈·분석·브리핑·기록·관리와 설정, 주소 끝 `#이름` 으로 화면을 바꾼다) · 알림 받는 일꾼(`sw.js`) · 홈 화면 설치 정보 |
+| `public/` | 감시 화면(`index.html` — 아래 탭 홈·분석·브리핑·기록·관리와 설정, 주소 끝 `#이름` 으로 화면을 바꾼다. 올려 둘 시간 창도 여기) · 알림 받는 일꾼(`sw.js` — 알림 「자리」마다 한 장으로 덮어 띄운다) · 홈 화면 설치 정보 |
 | `wrangler.toml` | Cloudflare 설정과 기준 숫자(비밀 값은 여기 적지 않는다) |
 
 ## 검사
 
 ```
-node local_server/scripts/test_watchdog_logic.js   # 판단 · 재기 · 알림 서명 · Fly 요청 꼴 · 분석 기록 · 정리 문장 · 정기 브리핑
-node local_server/scripts/test_watchdog_core.js    # 몸통(비밀번호 · 경고에서 복귀까지 · 대기 중 끼어드는 일 · 브리핑 설정 · 일 정리 알림 · 상태 크기)
+node local_server/scripts/test_watchdog_logic.js   # 판단 · 재기 · 알림 서명 · Fly 요청 꼴 · 분석 기록 · 정리 문장 · 정기 브리핑 · 요금 알림 · 감시 쉼 · 올려 둘 시간 · 살펴볼 것
+node local_server/scripts/test_watchdog_core.js    # 몸통(비밀번호 · 경고에서 복귀까지 · 대기 중 끼어드는 일 · 브리핑 설정 · 일 정리 알림 · 상태 크기 · 목록에만 · 시험 알림 · 올려 둘 시간 · 버전)
 node local_server/scripts/test_watchdog_push.js    # 서버의 관리자 알림을 넘겨받기(서버의 진짜 서명 ↔ 감시자의 진짜 확인 · 실패 중·대기 중 끼어드는 일 · 알림 줄)
 node local_server/scripts/test_watchdog_home_ui.js # 홈 맨 위 카드를 실제 화면(Chromium)으로 — 상태마다 보이는 것 · 새 값을 못 받으면 움직임이 멈추는지(약 30초 걸린다)
 ```
@@ -39,6 +39,7 @@ node local_server/scripts/test_watchdog_home_ui.js # 홈 맨 위 카드를 실�
 `.github/workflows/watchdog-deploy.yml` 이 한다(main 에 `watchdog/` 변경이 들어오면 자동, 또는 손으로 실행).
 금고 값 `CLOUDFLARE_API_TOKEN` · `CLOUDFLARE_ACCOUNT_ID` · `WATCHDOG_FLY_TOKEN`(감시자 전용 Fly 열쇠) · `WATCHDOG_PASSWORD`(16자 이상) 가 있어야 하고,
 Cloudflare 값이 없으면 건너뛴다. 사용자가 할 준비는 `DESIGN.md` 의 「직접 하실 일」.
+올릴 때 이 작업의 실행 번호와 한국 날짜를 `--var WATCHDOG_VERSION:… --var WATCHDOG_INSTALLED:MM/DD` 로 넘긴다 — 설정 맨 아래 「감시자 버전 N · MM/DD 설치」(넘긴 값이 없으면 「모름」).
 
 ## 기준 숫자를 바꾸려면
 

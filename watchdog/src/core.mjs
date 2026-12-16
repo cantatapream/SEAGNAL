@@ -6,11 +6,13 @@
  *         저장소와 통신(fetch)을 바깥에서 넣어 주게 만들어, 검사가 가짜 저장소·가짜 통신으로 그대로 돌린다.
  * ----------------------------------------------------------------------------
  * [연계]
- *  - 사용하는 파일 : src/logic.mjs(판단) · src/report.mjs(정리 문장·정기 브리핑) · src/traffic.mjs(서버가 알려 준 접속·요청 쌓기) · src/probe.mjs(재기·설정값) · src/push.mjs(알림 신호·서버용 서명) · src/fly.mjs(등급 읽기·바꾸기)
+ *  - 사용하는 파일 : src/logic.mjs(판단) · src/report.mjs(정리 문장·정기 브리핑·「살펴볼 것」·알림 종류 묶음) · src/traffic.mjs(서버가 알려 준 접속·요청 쌓기) · src/probe.mjs(재기·설정값) · src/push.mjs(알림 신호·서버용 서명) · src/fly.mjs(등급 읽기·바꾸기)
  *  - 서버 API      : 내가 내는 것 — GET /api/state · GET /api/report · GET /api/mins · POST /api/cmd · POST /api/prefs · POST /api/subscribe (머리말 X-Key 에 비밀번호)
+ *                                   (/api/cmd 의 ping = 시험 알림 · approve·hold 에 올려 둘 시간 hold — 2026-12-16 고른 기능 1단계)
  *                                   GET /api/pubkey (누구나 — 내 공개 열쇠. 우리 앱 서버가 내 서명을 확인할 때 받아 간다)
  *                                   POST /api/notice · POST /api/act (알림을 받은 그 휴대폰만 — 구독 주소가 열쇠)
  *                                   POST /api/push (우리 앱 서버만 — 머리말 X-Sv-Time · X-Sv-Sig 의 서버 서명. 문의 도착·예약 세션 보고 등 서버의 관리자 알림을 관리자 앱 알림으로
+ *                                                   — 본문 kind(묶음)·urgent(급함)로 「목록에만」을 가른다(report.mjs KINDS)
  *                                                   — 보내는 쪽은 local_server/services/watchdog_push.js)
  *                    내가 부르는 것 — GET <우리 앱 서버>/api/watchdog/summary (10분마다, 서명을 실어 — local_server/routes/watchdog_link.js)
  *                                   GET <우리 앱 서버>/api/watchdog/pubkey (서버의 공개 열쇠 — /api/push 의 서명이 갖고 있는 열쇠로 안 맞을 때만, 5분에 한 번까지)
@@ -23,7 +25,7 @@
  * ============================================================================
  */
 import { initialState, step, command, scaled, view, note, kst, minKey, minAdd } from './logic.mjs';
-import { report, briefs, setPrefs, incidentReport } from './report.mjs';
+import { report, briefs, setPrefs, incidentReport, lookItems, applyLooks, prefsText, kindOf, KINDS, ALWAYS } from './report.mjs';
 import { config, probe } from './probe.mjs';
 import { newKeys, send, signLink, serverKey, verifyPush } from './push.mjs';
 import { emptySrv, due, absorb, srvView, relayView, gotView } from './traffic.mjs';
@@ -76,6 +78,15 @@ async function readText(req) {
 }
 /** 본문 글자를 JSON 으로 읽는다. 예: parse('{"cmd":"test"}') → { cmd:'test' } · 비었거나 JSON 이 아니면 {} @param {string} text @returns {object} [연계] ← handle */
 function parse(text) { try { const o = JSON.parse(text); return o && typeof o === 'object' ? o : {}; } catch (e) { return {}; } }
+/**
+ * Fly 에 물어본 결과를 상태 s.fly 에 적는다 — 「살펴볼 것」의 「등급을 바꿀 수 없음 · Fly 열쇠 문제」와 설정의 Fly 연결 줄이 이것을 본다(따로 저장하지 않는다 — 상태와 함께 저장된다).
+ * key = 열쇠가 없거나 Fly 가 받아 주지 않았다(401·403). 다른 실패(Fly 가 답을 안 줌 · 500 등)는 열쇠 문제로 치지 않는다.
+ * odd = 감시자가 올리지 않았는데 전용 CPU 다 — 등급을 읽은 곳만 넘긴다(넘기지 않으면 앞의 값을 그대로 둔다).
+ * 예: flyMark(s, now, false, 'Fly 응답 401 — unauthorized') → s.fly = { at, ok:false, key:true, odd:false, text:'Fly 응답 401 — unauthorized' }
+ * @param {object} s @param {number} now @param {boolean} ok @param {string} text @param {boolean} [odd] [연계] ← Core.run · cmd('test') · gradeLine · reconcile / → report.lookItems · /api/state(fly)
+ */
+const KEY_BAD = /열쇠가 감시자에 들어 있지 않습니다|Fly 응답 40[13]\b/;
+function flyMark(s, now, ok, text, odd) { s.fly = { at: now, ok, key: !ok && KEY_BAD.test(String(text)), odd: odd === undefined ? !!(s.fly && s.fly.odd) : !!odd, text: String(text).slice(0, 160) }; }
 /** 두 글자열이 같은지 길이만큼 끝까지 견준다(틀린 자리에서 일찍 끝나 비밀번호를 짐작하게 하지 않으려고). @returns {boolean} [연계] ← guard */
 function same(a, b) { let d = a.length ^ b.length; for (let i = 0; i < b.length; i++) d |= (a.charCodeAt(i % (a.length || 1)) || 0) ^ b.charCodeAt(i); return d === 0; }
 
@@ -122,16 +133,18 @@ export class Core {
             if (a.t === 'scale') {
                 this.scaledNow = true;
                 const res = await setGuest(this.env, a.dir === 'up' ? this.upGuest() : this.downGuest(s), this.fetch);
+                flyMark(s, now, res.ok, res.ok ? `등급 ${a.dir === 'up' ? '올리기' : '내리기'} 요청을 받아 줌` : res.error || '까닭 모름', res.ok && res.same && a.dir === 'up' && s.phase !== 'up' ? true : undefined);
                 if (res.ok && res.same && a.dir === 'up') {
                     // 올리려고 보니 이미 전용이다 = 감시자가 올린 것이 아니다(사람이 손으로 올려 둔 것 — 2026-12-14 처럼). 건드리지 않고, 나중에 내리지도 않는다.
                     if (s.phase === 'alerted') Object.assign(s, { phase: 'ignored', ignoredAt: now });
                     const text = '서버가 이미 전용 CPU 입니다(감시자가 올린 것이 아닙니다). 등급은 그대로 두었고 감시자가 자동으로 내리지도 않습니다. 전용 CPU 인데도 느리면 CPU 가 원인이 아닐 수 있으니 직접 확인이 필요합니다.';
                     note(s, now, '올리려 했으나 이미 전용 CPU — 등급을 바꾸지 않음', cfg);
                     replies.push(text);
-                    if (a.by === 'auto') await this.notify(s, { title: '이미 전용 CPU', body: text }, now);
+                    if (a.by === 'auto') await this.notify(s, { title: '이미 전용 CPU', body: text, slot: 'alert' }, now);
                     continue;
                 }
-                const next = scaled(s, a.dir, res, now, cfg, a.by);
+                if (res.ok) s.fly.odd = false;   // 감시자가 방금 등급을 바꿨다 — 「감시자가 올리지 않았는데 전용」은 더는 아니다(바로 위의 이미 전용인 경우는 continue 로 지나간다)
+                const next = scaled(s, a.dir, res, now, cfg, a.by, a.hold);
                 await this.st.put('state', s);   // 등급이 바뀐 사실부터 저장한다(머리말 [저장 순서])
                 replies.push(...await this.run(s, next, now, cfg));
             }
@@ -141,15 +154,21 @@ export class Core {
 
     /**
      * 알림 한 건을 「아직 안 가져간 알림」 줄에 세우고, 등록된 휴대폰마다 깨우는 신호를 보낸다. 받은 휴대폰이 없으면 기록에 남긴다(조용히 삼키지 않는다).
-     * @param {object} s @param {{title:string,body:string,ask?:boolean,open?:string,srv?:boolean}} a open=눌렀을 때 열 주소(없으면 감시 화면) · srv=우리 앱 서버가 부탁한 알림(줄에서 따로 센다) @param {number} now
+     * 「목록에만」인 알림은 줄에 only 로 남기고 휴대폰을 깨우지 않는다(고른 기능 4-21) — 브리핑 탭 「감시자가 최근 보낸 알림」에 「목록에만」으로 보인다.
+     *   목록에만이 되는 때: a.only(별일 없는 정리 — report.applyLooks · 서버 알림 묶음 — /api/push) · 일 정리(kind 'after')를 설정에서 끔 · 서버 다시 시작(kind 'boot')을 설정에서 끔
+     * @param {object} s @param {{title:string,body:string,ask?:boolean,open?:string,srv?:boolean,slot?:string,quiet?:boolean,only?:boolean,kind?:string,test?:boolean}} a
+     *   open=눌렀을 때 열 주소(없으면 감시 화면) · srv=우리 앱 서버가 부탁한 알림(줄에서 따로 센다) · slot=알림 자리(sw.js 의 tag — 같은 자리는 한 장) · quiet=소리 없이 바꿈 · test=시험 알림
+     * @param {number} now
      * [연계] ← run · reapply · subscribe · 바깥 알림(/api/push) / → push.send · public/sw.js 가 POST /api/notice 로 글을 받아 간다
      */
     async notify(s, a, now) {
         const cfg = config(this.env);
         try {
             const list = (await this.st.get('notices')) || [], id = (list.length ? list[list.length - 1].id : 0) + 1;
-            list.push({ id, title: a.title, body: a.body, ask: !!a.ask, open: a.open || '', at: now, ...(a.srv ? { srv: 1 } : {}) });
+            const only = !!a.only || (a.kind === 'after' && !s.prefs.after) || (a.kind === 'boot' && !s.prefs.boot);
+            list.push({ id, title: a.title, body: a.body, ask: !!a.ask, open: a.open || '', at: now, ...(a.srv ? { srv: 1 } : {}), ...(a.slot ? { slot: a.slot } : {}), ...(a.quiet ? { quiet: 1 } : {}), ...(only ? { only: 1 } : {}), ...(a.test ? { test: 1 } : {}) });
             await this.st.put('notices', trim(list));   // 휴대폰이 아직 안 가져간 알림을 잠깐 들고 있는 줄 — 감시자 알림 20건 + 서버가 부탁한 알림 20건(trim)
+            if (only) return;   // 목록에만 — 휴대폰을 깨우지 않는다(받은 휴대폰 없음으로 적지도 않는다: 보내려 하지 않았다)
             const subs = (await this.st.get('subs')) || [], keys = await this.keys(), self = (await this.st.get('self')) || 'https://seagnal-watchdog.workers.dev';
             const res = await Promise.all(subs.map((sub) => send(sub, keys, self, now, this.fetch)));
             // 보내는 사이에 휴대폰이 글을 받아 가며(/api/notice) 등록 줄을 고쳤을 수 있다 → 다시 읽어 그 위에 고친다(옛 줄을 덮어쓰면 「어디까지 가져갔나」가 되돌아가 같은 알림이 또 뜬다)
@@ -195,8 +214,9 @@ export class Core {
         }
         if (s.phase === 'up' ? now < s.graceUntil : !s.upTry) return;
         let g;
-        try { g = (await machines(this.env, this.fetch))[0]?.config.guest; }
+        try { g = (await machines(this.env, this.fetch))[0]?.config.guest; flyMark(s, now, true, `지금 등급 ${label(g)}`); }
         catch (e) {   // 못 읽은 것은 다음 분에 다시 본다. 전용 CPU 사용 중이면 10분에 한 번 기록에 남긴다 — 화면의 「사용 중」이 확인 못 한 값임을 알 수 있게
+            flyMark(s, now, false, e && e.message || e);
             if (s.phase === 'up' && now - (s.readFailAt || 0) >= 10 * MIN) { s.readFailAt = now; note(s, now, `Fly 의 지금 등급을 읽지 못함 — ${e && e.message || e} (전용 CPU 사용 중으로 계속 셉니다)`, cfg); }
             return;
         }
@@ -231,11 +251,11 @@ export class Core {
             s.goodSince = 0;   // 서버가 방금 공유형으로 돌았고 또 한 번 다시 켜진다 — 「연속 정상」을 처음부터 센다. 없으면 쉬는 3분 뒤 옛 값으로 곧바로 내려 3분 사이에 재시작이 세 번 난다(별도 검토 「중간 2」)
             note(s, now, `서버 등급이 ${label(g)}(으)로 되돌아가 있어 다시 전용 CPU 로 올림 (코드 배포 때 생김)`, cfg);
             await this.st.put('state', s);
-            await this.notify(s, { title: '등급이 되돌아가 다시 올림', body: `전용 CPU 사용 중인데 서버 등급이 ${label(g)}(으)로 바뀌어 있어 다시 올렸습니다. 코드 배포 때 생기는 일입니다. 내리려면 앱의 [원래대로 내리기]를 눌러 주세요.` }, now);
+            await this.notify(s, { title: '등급이 되돌아가 다시 올림', body: `전용 CPU 사용 중인데 서버 등급이 ${label(g)}(으)로 바뀌어 있어 다시 올렸습니다. 코드 배포 때 생기는 일입니다. 내리려면 앱의 [원래대로 내리기]를 눌러 주세요.`, slot: 'cpu' }, now);
         } else if (now - (s.reapplyFailAt || 0) >= 10 * MIN) {   // 실패가 이어져도 10분에 한 번만 알린다 — 없으면 매분 같은 알림이 온다
             s.reapplyFailAt = now;
             note(s, now, `서버 등급이 ${label(g)}(으)로 되돌아가 있는데 다시 올리지 못함 — ${res.error}`, cfg);
-            await this.notify(s, { title: '등급이 되돌아감', body: `전용 CPU 사용 중인데 서버 등급이 ${label(g)}(으)로 바뀌어 있고, 다시 올리지 못했습니다: ${res.error}` }, now);
+            await this.notify(s, { title: '등급이 되돌아감', body: `전용 CPU 사용 중인데 서버 등급이 ${label(g)}(으)로 바뀌어 있고, 다시 올리지 못했습니다: ${res.error}`, slot: 'cpu' }, now);
         }
     }
 
@@ -243,18 +263,20 @@ export class Core {
      * 매일 「감시 정상」 알림에 붙일 Fly 실제 등급 한 줄. 감시자가 올리지 않았는데 전용이면 경고를 단다
      * (감시자는 평소에 Fly 등급을 보지 않으므로, 손으로 올려 두고 잊은 것을 하루 한 번은 드러낸다).
      * 예: ' · Fly 등급: 공유형 CPU 8개 · 2048MB'
-     * @param {object} s @returns {Promise<string>} [연계] ← tick / → fly.machines
+     * 읽은 결과는 s.fly 에 적는다(flyMark — 「살펴볼 것」).
+     * @param {object} s @param {number} now @returns {Promise<string>} [연계] ← judge / → fly.machines · flyMark
      */
-    async gradeLine(s) {
+    async gradeLine(s, now) {
         try {
             const g = (await machines(this.env, this.fetch))[0]?.config.guest;
             const odd = g && s.phase !== 'up' && g.cpu_kind === this.upGuest().cpu_kind;
+            flyMark(s, now, true, `지금 등급 ${label(g)}`, !!odd);   // odd 는 「살펴볼 것」의 「감시자가 올리지 않았는데 전용 CPU」 — 다음 9시까지(또는 다른 곳에서 등급을 다시 읽을 때까지) 남는다
             return ` · Fly 등급: ${label(g)}${odd ? ' ⚠감시자가 올린 것이 아닌데 전용 CPU 입니다. 자동으로 내리지 않으니 요금을 확인해 주세요.' : ''}`;
-        } catch (e) { return ` · Fly 등급을 읽지 못했습니다(${e && e.message || e})`; }
+        } catch (e) { flyMark(s, now, false, e && e.message || e); return ` · Fly 등급을 읽지 못했습니다(${e && e.message || e})`; }
     }
 
     /**
-     * 방금 끝난 「일」(경고부터 정상까지 · 올렸다 내릴 때까지)이 있으면 「일 정리」 알림을 한 번 보낸다(설정에서 끌 수 있다).
+     * 방금 끝난 「일」(경고부터 정상까지 · 올렸다 내릴 때까지)이 있으면 「일 정리」 알림을 한 번 보낸다(설정에서 「목록에만」으로 돌릴 수 있다).
      * 예: 내린 직후 → 알림 「일 정리」 '12/15 13:00 ~ 14:40 · 응답 장애 — 1시간 40분 동안 이어졌습니다. … 순서는 앱의 [브리핑]에 있습니다.'
      * @param {object} s @param {number} now @param {object} cfg
      * [연계] ← tick · cmd(저장 직전) / → report.incidentReport · notify
@@ -263,9 +285,9 @@ export class Core {
         for (const inc of s.incidents) {
             if (inc.told) continue;
             inc.told = 1;
-            if (!s.prefs.after) continue;
+            // 설정에서 끈 경우(prefs.after false)에도 만든다 — 울리지 않고 목록에만 남는다(notify 가 kind 로 가른다). 경고 자리(alert)에 소리 없이 둔다 — 풀린 경고 한 장이 정리로 바뀐다(시안 notif_BadDay ③)
             const r = incidentReport(s, inc, now, cfg);
-            await this.notify(s, { title: '일 정리', open: '/#brief', body: `${r.title} — ${r.summary} 순서는 앱의 [브리핑]에 있습니다.` }, now);
+            await this.notify(s, { title: '일 정리', open: '/#brief', body: `${r.title} — ${r.summary} 순서는 앱의 [브리핑]에 있습니다.`, slot: 'alert', quiet: true, kind: 'after' }, now);
         }
     }
 
@@ -289,10 +311,16 @@ export class Core {
     judge(obs) {
         return this.exclusive(async () => {
             const cfg = config(this.env), s = await this.load(), now = this.now(), acts = step(s, obs, now, cfg);
-            for (const a of acts) if (a.daily) a.body += await this.gradeLine(s);
+            for (const a of acts) if (a.daily) a.body += await this.gradeLine(s, now);
             let srv;
             try { srv = await this.st.get('srv'); } catch (e) { /* 분석용 칸을 못 읽어도 경고·전환은 그대로 한다(정리 문장에서 접속·요청만 빠진다) */ }
             briefs(s, acts, now, cfg, srv);   // 정기 브리핑(어제 정리 · 몇 시간 정리 · 한 주 정리)을 설정대로 보탠다. 서버가 알려 준 접속·요청이 있으면 한 구절 붙는다
+            // 「살펴볼 것」 — 9시 알림이나 정리 브리핑이 있는 분에만 센다(알림 받는 휴대폰 수를 읽는 저장소 읽기가 하루 몇 번으로 그치게 — 매분 읽지 않는다)
+            if (acts.some((a) => a.daily || a.slot === 'brief')) {
+                let devices;
+                try { devices = ((await this.st.get('subs')) || []).length; } catch (e) { /* 모르면 「휴대폰 없음」 항목은 건너뛴다 */ }
+                applyLooks(acts, lookItems(s, srv, now, cfg, { devices }), s);
+            }
             this.scaledNow = false;
             await this.run(s, acts, now, cfg);
             if (!this.scaledNow) await this.reconcile(s, now, cfg);   // 방금 등급을 바꾼 분에는 맞춰 보지 않는다 — Fly 가 아직 반영 중일 수 있어서(다음 분에 본다)
@@ -396,20 +424,38 @@ export class Core {
         return (await good(got)) ? 'ok' : got ? 'sig' : 'nokey';
     }
 
-    /** 버튼 하나를 처리한다. @param {string} cmd approve·approve_alert·ignore·down·test·forget @returns {Promise<string>} 결과 문장 [연계] ← handle(/api/cmd · /api/act) → logic.command · run */
-    cmd(cmd) {
+    /**
+     * 버튼 하나를 처리한다.
+     * ping = 설정 맨 위 [시험 알림 보내기](고른 기능 나-4) — 단추 없는 알림 한 건을 「연결」 자리로 보내고 s.ping 에 보낸 때를 적는다. 도착은 휴대폰이 글을 받으러 온 때(/api/notice 의 pong)로 본다.
+     * hold = 전용 CPU 사용 중 [시간 바꾸기] · approve 는 올려 둘 시간(hold)을 함께 받는다(logic.command).
+     * @param {string} cmd approve·approve_alert·ignore·down·hold·test·ping·forget @param {number} [hold] 올려 둘 시간(분, logic.HOLDS — 밖의 값은 command 가 버린다) @returns {Promise<string>} 결과 문장
+     * [연계] ← handle(/api/cmd · /api/act) → logic.command · run · notify
+     */
+    cmd(cmd, hold) {
         return this.exclusive(async () => {
             const cfg = config(this.env), s = await this.load(), now = this.now();
             let text;
             if (cmd === 'test') {
-                try { const list = await machines(this.env, this.fetch); text = `Fly 연결 성공 — 머신 ${list.length}대, 지금 등급: ${list.map((m) => label(m.config.guest)).join(' / ')}`; }
-                catch (e) { text = `Fly 연결 실패 — ${e.message}`; }
+                try {
+                    const list = await machines(this.env, this.fetch), up = this.upGuest().cpu_kind;
+                    text = `Fly 연결 성공 — 머신 ${list.length}대, 지금 등급: ${list.map((m) => label(m.config.guest)).join(' / ')}`;
+                    flyMark(s, now, true, `서버 ${list.length}대 · 지금 등급 ${list.map((m) => label(m.config.guest)).join(' / ')}`, s.phase !== 'up' && list.some((m) => m.config.guest.cpu_kind === up));
+                } catch (e) { text = `Fly 연결 실패 — ${e.message}`; flyMark(s, now, false, e.message); }
                 note(s, now, `${text}`, cfg);
             } else if (cmd === 'forget') {   // 휴대폰을 잃어버렸거나 구독 주소가 샜을 때 — 구독 주소는 알림 버튼의 열쇠라 지울 길이 있어야 한다
                 await this.st.put('subs', []);
                 text = '알림 받는 휴대폰을 모두 지웠습니다. 다시 받으려면 [이 휴대폰에서 알림 켜기]를 눌러 주세요.';
                 note(s, now, '알림 받는 휴대폰을 모두 지움', cfg);
-            } else text = (await this.run(s, command(s, cmd, now, cfg), now, cfg)).join(' ');
+            } else if (cmd === 'ping') {
+                const subs = (await this.st.get('subs')) || [], at = kst(now).hm.slice(6);
+                if (!subs.length) text = '알림 받는 휴대폰이 없습니다. 먼저 [이 휴대폰에서 알림 켜기]를 눌러 주세요.';
+                else {
+                    s.ping = { at: now, n: subs.length };
+                    note(s, now, `시험 알림을 보냄 (등록 ${subs.length}대)`, cfg);
+                    await this.notify(s, { title: `시험 알림 · ${at}`, body: '연습입니다. 서버에는 아무 일도 없습니다. 이 알림이 보이면 알림 길은 정상입니다.', slot: 'link', test: true }, now);
+                    text = `${at} 시험 알림을 보냈습니다.`;
+                }
+            } else text = (await this.run(s, command(s, cmd, now, cfg, hold), now, cfg)).join(' ');
             await this.afterwards(s, now, cfg);
             await this.st.put('state', s);
             return text;
@@ -460,7 +506,8 @@ export class Core {
             if (req.method !== 'POST' || !body.e || !subs.some((x) => x.endpoint === body.e)) return json({ error: '등록되지 않은 휴대폰입니다.' }, 403);
             if (path === '/api/notice') {
                 // 그 휴대폰이 아직 안 가져간 알림만 준다(여러 건이 한꺼번에 와도 하나씩 다 뜨게). 새 것이 없으면 마지막 것을 다시 준다 — 신호를 받으면 무엇이든 띄워야 한다.
-                const list = (await this.st.get('notices')) || [], me = subs.find((x) => x.endpoint === body.e), unseen = list.filter((n) => n.id > (me.seen || 0));
+                // 「목록에만」(only)인 알림은 휴대폰에 띄우지 않는다 — 다른 알림의 신호에 묻어 떠도 안 된다
+                const list = (await this.st.get('notices')) || [], shown = list.filter((n) => !n.only), me = subs.find((x) => x.endpoint === body.e), unseen = shown.filter((n) => n.id > (me.seen || 0));
                 // 휴대폰이 신호를 받고 여기까지 온 횟수를 센다(notify 의 sent 와 짝). 그쪽에서 본 알림 권한(p)이 허용이 아니거나 알림을 띄우다 오류(err)가 났으면 기록에 남긴다 — 같은 말은 한 번만.
                 // 없으면: 「신호는 갔는데 화면에 안 뜬다」를 휴대폰 밖에서 알 길이 없다(조용한 실패).
                 const said = body.err ? `알림을 띄우지 못함 — ${String(body.err).replace(/[^\p{L}\p{N} .,:'()_-]/gu, ' ').slice(0, 120)}` : body.p && body.p !== 'granted' ? `그쪽에서 본 알림 권한이 「${PERM[body.p] || '?'}」` : '';
@@ -469,17 +516,23 @@ export class Core {
                 if (fresher) me.said = said;
                 if (body.err) { await this.st.put('subs', subs); await tell(); return json({ ok: true }); }
                 me.got = (me.got || 0) + 1;
+                if (unseen.some((n) => n.test)) me.pong = this.now();   // 시험 알림이 이 휴대폰에 닿았다(설정 「알림이 오는가」 줄 — /api/state 의 ping)
+                // 같은 자리(slot)의 알림은 가장 새것 한 장만 띄운다 — 휴대폰 알림창에서도 같은 자리는 한 장이라(sw.js tag), 옛것을 띄우면 곧바로 덮인다.
+                // 허가를 묻는 경고(ask)도 그 자리의 가장 새것일 때만 띄운다 — 경고 뒤 「정상」이 왔으면 풀린 경고를 다시 띄우지 않는다
+                const last = new Map(); for (const n of unseen) last.set(n.slot || 'id' + n.id, n.id);
+                const pick = unseen.filter((n) => last.get(n.slot || 'id' + n.id) === n.id);
                 // 한 번에 5건까지만 띄운다. 감시자가 스스로 낸 알림(경고·전환·정리)을 먼저 담고, 남는 자리에 서버가 부탁한 알림(srv — 문의·예약 세션 보고 등)을 새것부터 채운다
                 // — 서버 알림이 몰려와도 감시 알림이 5건 밖으로 밀려 빠지지 않게. 띄우는 차례는 온 차례 그대로다.
-                const tail = (a, n) => (n > 0 ? a.slice(-n) : []), own = tail(unseen.filter((n) => !n.srv), 5);
-                const fresh = [...own, ...tail(unseen.filter((n) => n.srv), 5 - own.length)].sort((a, b) => a.id - b.id);
+                const tail = (a, n) => (n > 0 ? a.slice(-n) : []), own = tail(pick.filter((n) => !n.srv), 5);
+                const fresh = [...own, ...tail(pick.filter((n) => n.srv), 5 - own.length)].sort((a, b) => a.id - b.id);
                 // 허가를 묻는 경고는 감시자 알림이 5건을 넘어도 빠지지 않게 한다
-                const ask = unseen.filter((n) => n.ask).pop();
+                const ask = pick.filter((n) => n.ask).pop();
                 if (ask && !fresh.includes(ask)) fresh[0] = ask;
                 if (fresh.length) me.seen = unseen[unseen.length - 1].id;
                 await this.st.put('subs', subs);
                 await tell();
-                const items = fresh.length ? fresh : list.slice(-1), more = unseen.length - fresh.length;
+                // more = 못 띄운 것 — 5건에 못 든 것 + 같은 묶음의 앞선 서버 알림(자리를 덮여 안 띄운 것. 서로 다른 문의일 수 있어 센다 — 감시자 자신의 옛 경고처럼 새 글로 바뀐 것은 세지 않는다)
+                const items = fresh.length ? fresh : shown.slice(-1), more = pick.length - fresh.length + unseen.filter((n) => n.srv && !pick.includes(n)).length;
                 // 5건에 못 들어 안 띄운 알림이 있으면 몇 건인지 한 건으로 알린다 — 조용히 빠지지 않게(문의 알림이 다른 서버 알림에 밀린 것을 알 수 있게). 글은 브리핑 탭 「감시자가 최근 보낸 알림」에 남아 있다
                 if (more > 0) items.push({ id: 'more', title: `알림 ${more}건이 더 있습니다`, body: '한꺼번에 많이 와서 최근 것만 띄웠습니다. 앱의 [브리핑] 「감시자가 최근 보낸 알림」에서 확인해 주세요.', ask: false, open: '/#brief' });
                 return json({ items });
@@ -499,9 +552,12 @@ export class Core {
             if (!title) return json({ error: '제목이 없습니다.' }, 400);
             // 서버가 부탁한 알림은 작은 줄(relays)에서 한 건씩만 큰 줄(exclusive)에 선다 — 몰려와도 1분 판단(judge)이 그 사이에 끼어들 수 있게.
             // 없으면: 푸시 회사가 답이 없을 때(건당 최대 10초) 서버 알림 N건이 큰 줄을 N×10초 차지해 경고·등급 전환이 그만큼 늦는다.
+            // 묶음(kind)과 급함(urgent) — 우리 앱 서버가 본문에 싣는다(서버 쪽은 곧 싣는다 · 없으면 「그 밖」). 급함이 아닌데 설정에서 그 묶음을 「목록에만」으로 골랐으면 휴대폰을 깨우지 않는다.
+            // 자리는 묶음마다 하나(srv-<묶음>) — 시안 notif_Slots 「묶음마다 한 장」. 급함은 묶음과 상관없이 늘 울린다
+            const kind = kindOf(body.kind), urgent = body.urgent === true;
             const run = this.relays.then(() => this.exclusive(async () => {
                 const s = await this.load();
-                await this.notify(s, { title, body: text, open, srv: true }, this.now());
+                await this.notify(s, { title, body: text, open, srv: true, slot: 'srv-' + kind, only: !urgent && (s.prefs.only || []).includes(kind) }, this.now());
                 await this.st.put('state', s);
                 return json({ ok: true });
             }));
@@ -514,18 +570,27 @@ export class Core {
         if (denied) return denied;
         if ((await this.st.get('self')) !== url.origin) await this.st.put('self', url.origin);   // 알림 서명의 연락처 칸에 쓸 내 주소
         if (path === '/api/state') {
-            const L = (await this.st.get('locks')) || {};
-            return json({ ...view(await this.load(), this.now(), config(this.env)), target: this.env.TARGET, vapid: (await this.keys()).publicKey, devices: ((await this.st.get('subs')) || []).length, badKeys: L.day === kst(this.now()).day ? L.n : 0, srv: srvView({ ...emptySrv(), ...(await this.st.get('srv')) }, this.now()),
+            const L = (await this.st.get('locks')) || {}, s = await this.load(), now = this.now(), cfg = config(this.env), subs = (await this.st.get('subs')) || [], srv = { ...emptySrv(), ...(await this.st.get('srv')) };
+            // ping = 마지막 시험 알림 — at(보낸 때) · n(그때 등록 수) · got(그 뒤로 글을 받으러 온 휴대폰 수) · first(가장 먼저 닿은 때, 아직이면 0). 보낸 적이 없으면 null
+            const arrived = s.ping ? subs.filter((x) => x.pong >= s.ping.at).map((x) => x.pong) : [];
+            const v = String(this.env.WATCHDOG_VERSION || ''), d = String(this.env.WATCHDOG_INSTALLED || '');
+            return json({ ...view(s, now, cfg), target: this.env.TARGET, vapid: (await this.keys()).publicKey, devices: subs.length, badKeys: L.day === kst(now).day ? L.n : 0, srv: srvView(srv, now),
                 // relay = 서버가 관리자 알림을 관리자 앱으로 넘기는 일이 잘 되고 있는지(서버가 10분마다 알려 준 값 — 「보내려 했는데 못 간 것」은 감시자에 흔적이 없어 서버가 알려 줘야 보인다). 모르면 null
-                relay: relayView({ ...emptySrv(), ...(await this.st.get('srv')) }),
+                relay: relayView(srv),
                 // got = 서버가 부탁한 알림을 감시자가 마지막으로 받은 때(감시자가 직접 아는 값 — 바로 바뀐다)
-                got: gotView(await this.st.get('notices')) });
+                got: gotView(await this.st.get('notices')),
+                // ── 고른 기능 1단계(2026-12-16) ── looks = 「살펴볼 것」(9시 알림과 같은 함수 — 화면용) · kinds·always = 설정 「알림 종류」 · fly = 마지막으로 Fly 에 물어본 결과
+                looks: lookItems(s, srv, now, cfg, { devices: subs.length }), kinds: KINDS.map((k) => ({ id: k.id, name: k.name, sub: k.sub })), always: ALWAYS, fly: s.fly,
+                ping: s.ping ? { at: s.ping.at, n: s.ping.n, got: arrived.length, first: arrived.length ? Math.min(...arrived) : 0 } : null,
+                // version = 배포 작업(.github/workflows/watchdog-deploy.yml)이 넘긴 실행 번호와 설치 날짜(한국 날짜 MM/DD). 꼴이 아니면 ''(화면이 「모름」)
+                version: { n: /^\d{1,9}$/.test(v) ? v : '', at: /^\d\d\/\d\d$/.test(d) ? d : '' } });
         }
         // 분석·브리핑·기록 탭의 자료(8일치라 크다) — 그 탭을 열었을 때만 받아 간다
         // sent = 감시자가 최근에 보낸 알림(새것부터 — 감시자 알림 20건 + 서버가 부탁한 알림 20건까지) — 잘 나간 알림도 화면에서 확인할 수 있게(「조용한 것」이 「안 보낸 것」인지 「보냈는데 못 본 것」인지 가른다)
         // srv = 우리 앱 서버가 부탁한 알림(문의·예약 세션 보고 등)
         if (path === '/api/report') {
-            const sent = ((await this.st.get('notices')) || []).map((n) => ({ at: kst(n.at).hm, title: n.title, body: n.body, miss: !!n.miss, srv: !!n.srv })).reverse();
+            // only = 목록에만(휴대폰을 깨우지 않음) · quiet = 소리 없이 바꿈 · slot = 알림 자리 — 화면이 「울림 · 조용히 · 목록에만 · 받은 휴대폰 없음」을 단다
+            const sent = ((await this.st.get('notices')) || []).map((n) => ({ at: kst(n.at).hm, title: n.title, body: n.body, miss: !!n.miss, srv: !!n.srv, only: !!n.only, quiet: !!n.quiet, slot: n.slot || '' })).reverse();
             return json({ ...report(await this.load(), this.now(), config(this.env), await this.st.get('srv')), sent });
         }
         // 1분 값 — 홈 그래프에서 6시간·24시간을 골랐을 때만 받아 간다(한 번에 길어야 24시간 = 저장 칸 25개). 화면은 처음에 한 번 통째로, 그 뒤로는 1분에 한 번 마지막 시간 칸만 받는다
@@ -540,12 +605,13 @@ export class Core {
             return this.exclusive(async () => {
                 const s = await this.load(), now = this.now(), { changed, text } = setPrefs(s, body, now);
                 if (!changed) return json({ ok: true, prefs: s.prefs, text: '바뀐 것이 없습니다.' });   // 기록도 남기지 않는다 — 같은 값을 여러 번 보내 기록 200줄을 밀어내지 않게
-                note(s, now, `브리핑 설정 바꿈 — 정리 브리핑 ${text} · 일이 끝난 뒤 보고 ${s.prefs.after ? '켬' : '끔'} · 서버 다시 시작 알림 ${s.prefs.boot ? '켬' : '끔'}`, config(this.env));
+                note(s, now, `알림 설정 바꿈 — ${prefsText(s.prefs, text)}`, config(this.env));
                 await this.st.put('state', s);
-                return json({ ok: true, prefs: s.prefs, text: `저장했습니다 — 정리 브리핑 ${text} · 일이 끝난 뒤 보고 ${s.prefs.after ? '켬' : '끔'} · 서버 다시 시작 알림 ${s.prefs.boot ? '켬' : '끔'}` });
+                return json({ ok: true, prefs: s.prefs, text: `저장했습니다 — ${prefsText(s.prefs, text)}` });
             });
         }
-        if (path === '/api/cmd' && req.method === 'POST') return json({ text: await this.cmd(['approve', 'ignore', 'down', 'test', 'forget'].includes(body.cmd) ? body.cmd : '') });
+        // hold = [올리기]·[시간 바꾸기]에서 고른 올려 둘 시간(분) — logic.command 가 HOLDS 밖의 값은 버린다
+        if (path === '/api/cmd' && req.method === 'POST') return json({ text: await this.cmd(['approve', 'ignore', 'down', 'hold', 'test', 'ping', 'forget'].includes(body.cmd) ? body.cmd : '', Number(body.hold)) });
         if (path === '/api/subscribe' && req.method === 'POST') {
             if (!/^https:\/\//.test(body.endpoint || '')) return json({ error: '구독 정보가 올바르지 않습니다.' }, 400);
             const all = (await this.st.get('subs')) || [];
@@ -562,8 +628,8 @@ export class Core {
             return this.exclusive(async () => {
                 const s = await this.load();
                 note(s, this.now(), body.keep ? `이 휴대폰의 알림 등록이 사라져 있어, 앱을 열 때 스스로 다시 등록함 — ${by}` : `[알림 켜기]로 이 휴대폰을 등록함 — ${by}`, config(this.env));
-                await this.notify(s, body.keep ? { title: '알림 다시 연결', body: '이 휴대폰의 알림 등록이 사라져 있어 다시 연결했습니다. 그 사이에 못 받은 알림은 앱의 [브리핑] 맨 아래에 있습니다.', open: '/#brief' }
-                    : { title: '알림 연결 완료', body: '이 휴대폰으로 서버 감시 알림을 보냅니다.' }, this.now());
+                await this.notify(s, body.keep ? { title: '알림 다시 연결', body: '이 휴대폰의 알림 등록이 사라져 있어 다시 연결했습니다. 그 사이에 못 받은 알림은 앱의 [브리핑] 맨 아래에 있습니다.', open: '/#brief', slot: 'link' }
+                    : { title: '알림 연결 완료', body: '이 휴대폰으로 서버 감시 알림을 보냅니다.', slot: 'link' }, this.now());
                 await this.st.put('state', s);
                 return json({ ok: true });
             });

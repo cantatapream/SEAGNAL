@@ -35,10 +35,17 @@ self.addEventListener('push', (e) => e.waitUntil((async () => {
         if (r.ok) { const j = await r.json(); if (j.items && j.items.length) items = j.items; }
     } catch (_) { /* 글을 못 가져와도 알림은 띄운다 */ }
     let bad = '';
+    // 늦게 도착한 알림에는 원래 보낸 시각을 붙인다(한국 시각) — 휴대폰이 꺼져 있다 켜져 몇 시간 뒤에 떠도 지금 일로 읽히지 않게(고른 기능 다-1 · 시안 notif_Late).
+    // 2분 = 신호가 보통 몇 초 안에 오므로 이보다 늦으면 휴대폰이 신호를 늦게 받은 것이다. ⚠휴대폰 시계로 잰다 — 시계가 틀리면 붙거나 빠질 수 있다
+    const kstText = (at) => { const d = new Date(at + 9 * 3600000).toISOString(); return (Date.now() - at > 12 * 3600000 ? `${Number(d.slice(5, 7))}/${Number(d.slice(8, 10))} ` : '') + d.slice(11, 16); };
     for (const n of items) {
         try {
+            const late = n.at && Date.now() - n.at > 2 * 60000 ? `\n늦게 도착 · ${kstText(n.at)}에 보낸 알림` : '';
+            // tag = 알림 자리(slot) — 같은 자리의 새 알림이 앞의 것을 덮는다(경고 → 올림 → 풀림이 한 장). 자리가 없으면 알림마다 한 장(종전 그대로).
+            // renotify = 덮을 때도 다시 울린다(새 경고 · 다시 묻는 경고) · silent = 단순한 상태 변경(풀림 · 일 정리 등 quiet)은 소리 없이 바꾼다 · timestamp = 알림창의 시각을 보낸 때로
             await self.registration.showNotification(n.title, {
-                body: n.body, tag: 'watchdog-' + n.id, requireInteraction: !!n.ask, icon: '/icon-192.png', badge: BADGE, data: { open: n.open || '' },
+                body: n.body + late, tag: 'watchdog-' + (n.slot || n.id), renotify: !n.quiet, silent: !!n.quiet, ...(n.at ? { timestamp: n.at } : {}),
+                requireInteraction: !!n.ask, icon: '/icon-192.png', badge: BADGE, data: { open: n.open || '' },
                 actions: n.ask ? [{ action: 'approve', title: '전용 CPU로 올리기' }, { action: 'ignore', title: '그냥 두기' }] : [],
             });
         } catch (err) { bad = bad || String((err && err.message) || err); }   // 한 건이 안 떠도 나머지는 띄워 본다

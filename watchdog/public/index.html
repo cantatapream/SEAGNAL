@@ -7,17 +7,20 @@
           브리핑 = 매일 정리 · 일이 생겼을 때의 정리 · 한 주 정리
           기록   = 이번 달 전용 CPU 시간과 추가 요금 · 감시자가 남긴 기록 줄
           관리   = 관리자 센터 · 1:1 문의 · 클로드 작업으로 가는 길
-          설정   = 알림 받는 휴대폰 · 정리 브리핑 주기(매일·하루 두 번·한 주·몇 시간마다) · 직접 올리기/내리기 · 기준 값
+          설정   = 맨 위 「알림이 오는가」(시험 알림) · 세 묶음으로 접음 — 알림 받는 휴대폰 / 알림(알림 종류별 울림·목록에만 · 정리 브리핑 주기와 「별일 없으면 울리지 않기」 · 요금 알림 기준)
+                   / 도움말과 점검(비밀번호·휴대폰 안내 · 경고·올림 기준 · Fly 연결 시험 · 비밀번호 지우기) · 맨 아래 감시자 버전
+          올려 둘 시간 창 = [전용 CPU로 올리기]·「전용 CPU 미리 올려 두기」·[시간 바꾸기]가 여는 창(안정되면 스스로 내림 · 1·3·6시간 · 내가 내릴 때까지 — 값마다 원화 어림)
           이 화면은 감시자(Cloudflare)가 직접 내주므로 우리 앱 서버가 멈춰 있어도 열린다.
           접속 수·요청 수·보낸 알림은 감시자가 10분마다 우리 앱 서버에서 받아 온 것이다(분석·브리핑에만 쓴다). 못 받아 왔으면 0 이 아니라 「자료 없음」과 까닭을 보인다.
           ⚠저장 공간·자료 수집 실패처럼 아직 붙지 않은 자료의 자리는 「다음 단계」라고 적어 둔다(빈칸을 0 으로 보이지 않게).
   [연계]
    - 서버 API : 감시자(watchdog/src/core.mjs) GET /api/state(15초마다) · GET /api/report(1분마다 — 분석·브리핑·기록 자료) · GET /api/mins(홈 그래프에서 6시간·24시간을 볼 때만 — 1분 값)
-                POST /api/cmd · POST /api/prefs · POST /api/subscribe — 머리말 X-Key 에 비밀번호
+                POST /api/cmd(approve·hold 에 올려 둘 시간 hold · ping = 시험 알림) · POST /api/prefs · POST /api/subscribe — 머리말 X-Key 에 비밀번호
    - 사용하는 파일 : /sw.js(알림 받기) · /manifest.webmanifest(홈 화면 설치)
    - 나를 쓰는 곳 : 관리자 휴대폰 브라우저 · 관리자 앱(APK) · 알림을 눌렀을 때(/#brief · /#analysis 로 그 탭이 바로 열린다)
   [로드 순서] 혼자 도는 한 장짜리 화면 — 앱(index2.html)과 무관.
   [설계 문서] watchdog/DESIGN.md 「주기 분석과 브리핑」 · 화면 시안(사용자가 고른 「A 아래 탭」) · 「화면 다듬기 — 홈 맨 위 최근 60분 선」(사용자가 고른 「B안」 · 움직임의 멈춤 규칙)
+               · 「고른 기능 1단계 — 알림·설정·올려 둘 시간」(시안 feature-screens-1216 의 settings_* · cpu_AskSheet · cpu_PreSheet · cpu_UpUntil · home_Resumed)
 -->
 <html lang="ko">
 <head>
@@ -113,6 +116,23 @@
   .opt small { display:block; color:var(--sub); font-size:12px; } .opt .grow { flex:1; min-height:48px; display:flex; flex-direction:column; justify-content:center; }
   .opt input { width:22px; height:22px; accent-color:var(--btn); flex:none; }
   select { min-height:44px; border-radius:8px; border:1px solid var(--line); background:#0f1c27; color:var(--text); font:inherit; padding:0 8px; }
+  /* ── 고른 기능 1단계: 설정의 접는 묶음 · 홈 맨 아래 목록 줄 · 올려 둘 시간 창 ── */
+  details.group { background:var(--card); border:1px solid var(--line); border-radius:14px; margin-bottom:12px; }
+  details.group > summary, details.help > summary { list-style:none; cursor:pointer; display:flex; justify-content:space-between; align-items:center; gap:8px; min-height:52px; padding:0 14px; font-weight:600; }
+  details.group > summary small { color:var(--sub); font-weight:400; font-size:13px; text-align:right; }
+  details.group > summary::-webkit-details-marker, details.help > summary::-webkit-details-marker { display:none; }
+  details.group > summary::after, details.help > summary::after { content:"›"; color:var(--sub); font-size:20px; transition:transform .15s; } details[open] > summary::after { transform:rotate(90deg); }
+  details.group > .in { padding:0 14px 14px; }
+  details.help { border-top:1px solid var(--line); } details.help > summary { padding:0; font-size:15px; } details.help > div { padding:0 0 10px; }
+  details.help ol { margin:6px 0 0; padding-left:20px; font-size:14px; } details.help li { margin-bottom:4px; }
+  h3 { font-size:13px; color:var(--sub); margin:14px 0 4px; font-weight:600; }
+  .lock { font-size:14px; padding:6px 0; border-bottom:1px solid var(--line); color:var(--text); } .lock::before { content:"🔒"; margin-right:6px; font-size:12px; }
+  .rows { padding:0 14px; } button.rowbtn { display:flex; justify-content:space-between; align-items:center; width:100%; min-height:52px; background:none; border-radius:0; padding:0; text-align:left; font-weight:400; border-bottom:1px solid var(--line); }
+  button.rowbtn:last-child { border-bottom:0; } button.rowbtn::after { content:"›"; color:var(--sub); font-size:20px; margin-left:8px; } button.rowbtn:disabled { opacity:1; } button.rowbtn:disabled::after { content:""; }
+  .sheet { position:fixed; inset:0; z-index:5; background:rgba(0,0,0,.55); display:flex; align-items:flex-end; justify-content:center; }
+  .sheet .panel { width:100%; max-width:560px; max-height:92vh; overflow:auto; background:var(--card); border-radius:16px 16px 0 0; border-top:1px solid var(--line); padding:16px 16px calc(16px + env(safe-area-inset-bottom)); }
+  .sheet h1 { font-size:19px; } .opt .price { color:var(--sub); font-size:13px; white-space:nowrap; margin-left:auto; padding-left:8px; }
+  .warnline { color:var(--warn); }
   nav { position:fixed; left:0; right:0; bottom:0; display:flex; background:#0e1b26; border-top:1px solid var(--line); padding-bottom:env(safe-area-inset-bottom); }
   nav button { flex:1 1 0; min-height:60px; border-radius:0; background:none; color:var(--sub); font-size:12px; font-weight:600; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px; }
   nav button[aria-current=page] { color:#7db4ff; }
@@ -127,6 +147,14 @@
     <input id="pw" type="password" autocomplete="current-password" placeholder="감시자 비밀번호">
     <div class="row"><button class="main" id="enter">들어가기</button></div>
     <p class="sub" id="pwmsg"></p>
+    <!-- 비밀번호를 잊었을 때 — 감시자는 비밀번호를 알려 줄 수 없다(GitHub 금고에만 있다). 시안 settings_Login -->
+    <details class="help" style="margin-top:12px"><summary>비밀번호를 잊으셨나요?</summary><div>
+      <p class="sub" style="margin-top:0">이 앱은 비밀번호를 알려 드릴 수 없습니다. 새로 정해서 넣습니다.</p>
+      <ol><li>GitHub › Settings › Secrets 의 「WATCHDOG_PASSWORD」를 새 값으로 바꿉니다 <small class="sub">영문·숫자·기호 16자 이상 · 한글과 빈칸 없이</small></li>
+        <li>GitHub › Actions › 「Deploy watchdog (Cloudflare)」 › 「Run workflow」를 누릅니다</li><li>작업이 끝나면 새 비밀번호로 들어옵니다 · 다른 휴대폰에도 새로 넣어야 합니다</li></ol>
+      <p class="sub">①의 메뉴가 안 보이면 「데스크톱 사이트」 보기를 켜거나 컴퓨터에서 합니다.</p>
+      <p class="sub">새 휴대폰이면 같은 비밀번호로 들어온 뒤, 설정에서 [이 휴대폰에서 알림 켜기]를 누릅니다.</p>
+    </div></details>
   </div></main>
 </div>
 
@@ -134,7 +162,7 @@
   <header>
     <button class="icon" id="back" aria-label="뒤로" hidden><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
     <div class="grow"><p class="brand">SEA:GNAL 관리자</p><h1 id="title">서버 감시</h1></div>
-    <button class="icon" id="gear" aria-label="알림과 브리핑 설정"><svg viewBox="0 0 24 24"><path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/></svg></button>
+    <button class="icon" id="gear" aria-label="설정"><svg viewBox="0 0 24 24"><path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/></svg></button>
   </header>
 
   <main>
@@ -167,6 +195,8 @@
           <div><p class="k">다시 시작한 지</p><p class="v" id="t-boot">-</p><p class="d" id="t-boot2"></p></div>
         </div>
         <p class="sub" id="t-miss" style="color:var(--warn)" hidden></p>
+        <!-- 감시가 쉬었다 돌아온 뒤 24시간 동안의 노란 한 줄(시안 home_Resumed — 고른 기능 나-1). 그 사이 일은 모른다 -->
+        <p class="sub" id="t-rest" style="color:var(--warn)" hidden></p>
       </div>
       <!-- 올림·내림 진행과 「연속 정상」 게이지 — 올리거나 내린 직후, 그리고 전용 CPU 를 쓰는 동안에만 보인다(renderMove) -->
       <div class="card" id="movecard" hidden></div>
@@ -186,7 +216,8 @@
         <p id="b-text" style="margin:0">불러오는 중…</p>
         <p class="sub" id="b-when"></p>
       </div>
-      <div class="row" style="margin:0 0 12px"><button data-go="watch">감시 항목 보기</button><button data-go="manage">문의 · 클로드 작업</button></div>
+      <!-- 홈 맨 아래 두 줄(시안 home_Normal) — 감시 항목 · 전용 CPU 미리 올려 두기(누르면 올려 둘 시간 창). 문의·클로드 작업은 아래 탭 「관리」에 있다 -->
+      <div class="card rows"><button class="rowbtn" data-go="watch">감시 항목 보기</button><button class="rowbtn" id="pre"><span id="pre-t">전용 CPU 미리 올려 두기</span></button></div>
     </section>
 
     <!-- ───────── 분석 ───────── -->
@@ -236,15 +267,27 @@
 
     <!-- ───────── 설정 ───────── -->
     <section id="s-settings" hidden>
+      <!-- 맨 위 「알림이 오는가」 — 시험 알림(고른 기능 나-4 · 시안 settings_Test). 「도착」 = 휴대폰이 신호를 받고 글을 받으러 온 것까지(알림창에 떴는지는 감시자가 알 수 없다) -->
       <div class="card">
-        <h2>알림 받는 휴대폰</h2>
-        <p class="sub" id="devices" style="margin-top:0"></p>
-        <div class="row"><button class="main" id="notify">이 휴대폰에서 알림 켜기</button><button id="forget">모두 지우기</button></div>
-        <p class="sub">알림을 켰는데도 얼마 뒤 다시 0대가 되면: 휴대폰 설정 &gt; 애플리케이션 &gt; SEA:GNAL 관리자 &gt; 알림에서 「알림 허용」을 켜 주세요. 꺼져 있으면 알림이 뜨지 않습니다(앱을 처음 깔면 꺼져 있을 수 있습니다). 켜져 있는데도 되풀이되면 [기록] 탭의 「등록 … 지움」 줄을 봐 주세요.</p>
-        <p class="sub" id="badkeys"></p>
+        <div class="between"><h2 style="margin:0">알림이 오는가</h2><span class="sub" id="devices"></span></div>
+        <p class="sub" id="ping-line"></p>
+        <p class="sub" id="ping-help" hidden></p>
+        <div class="row"><button class="main" id="ping">시험 알림 보내기</button></div>
       </div>
-      <div class="card" id="p-brief">
-        <h2>정리 브리핑을 받는 주기</h2>
+      <details class="group" id="g-phone"><summary>알림 받는 휴대폰<small id="g-phone-v"></small></summary><div class="in">
+        <div class="row" style="margin-top:0"><button class="main" id="notify">이 휴대폰에서 알림 켜기</button><button id="forget">모두 지우기</button></div>
+        <p class="sub">새 휴대폰이면 [이 휴대폰에서 알림 켜기]를 한 번 눌러 주세요. 알림을 켰는데도 얼마 뒤 다시 0대가 되면: 휴대폰 설정 &gt; 애플리케이션 &gt; SEA:GNAL 관리자 &gt; 알림에서 「알림 허용」을 켜 주세요. 꺼져 있으면 알림이 뜨지 않습니다(앱을 처음 깔면 꺼져 있을 수 있습니다). 켜져 있는데도 되풀이되면 [기록] 탭의 「등록 … 지움」 줄을 봐 주세요.</p>
+      </div></details>
+      <details class="group" id="g-notice"><summary>알림<small id="g-notice-v"></small></summary><div class="in">
+        <!-- 알림 종류(고른 기능 4-21 · 시안 settings_KindsOpen) — 끄면 울리지 않고 [브리핑] 탭 알림 목록에만 남는다. 늘 울리는 9가지는 자물쇠 -->
+        <h3 style="margin-top:0">알림 종류</h3>
+        <p class="sub" style="margin-top:0">끄면 울리지 않고 [브리핑] 탭 「감시자가 최근 보낸 알림」 목록에만 남습니다.</p>
+        <details class="help"><summary>늘 울리는 것 9가지 · 끌 수 없습니다</summary><div id="always"></div></details>
+        <div id="kinds"></div>
+        <label class="opt"><span>경고가 끝난 뒤 정리 <small>언제부터 언제까지, 무엇을 했는지 한 번에</small></span><input type="checkbox" id="p-after" disabled></label>
+        <label class="opt"><span>서버가 다시 시작했을 때 <small>새 버전을 올릴 때마다</small></span><input type="checkbox" id="p-boot" disabled></label>
+        <div id="p-brief">
+        <h3>정리 브리핑을 받는 주기</h3>
         <label class="opt"><span>매일 아침 <small>9시에 어제 정리</small></span><input type="radio" name="brief" value="daily" disabled></label>
         <label class="opt"><span>하루 두 번 <small>9시에 어제 정리 · 21시에 오늘 정리</small></span><input type="radio" name="brief" value="twice" disabled></label>
         <!-- 이 줄만 이름표 안에 고르는 상자를 넣지 않는다 — 넣으면 글자를 눌렀을 때 라디오가 아니라 상자에 초점이 간다 -->
@@ -253,21 +296,38 @@
         <label class="opt"><span>일주일에 한 번 <small>월요일 9시에 지난 한 주 정리</small></span><input type="radio" name="brief" value="weekly" disabled></label>
         <label class="opt"><span>받지 않음 <small>앱 화면에서만 보기</small></span><input type="radio" name="brief" value="none" disabled></label>
         <p class="sub">어느 것을 골라도 매일 아침 9시의 「감시 정상」 한 줄은 옵니다. 감시자가 멈추면 이 알림이 끊기므로, 멈춘 것을 알아챌 수 있게 하는 신호입니다.</p>
-      </div>
-      <div class="card">
-        <h2>일이 있을 때 바로 받는 알림</h2>
-        <label class="opt"><span>서버 경고와 허가 요청 <small>끌 수 없음</small></span><input type="checkbox" checked disabled></label>
-        <label class="opt"><span>일이 끝난 뒤 보고 <small>언제부터 언제까지, 무엇을 했는지 한 번에</small></span><input type="checkbox" id="p-after" disabled></label>
-        <label class="opt"><span>서버가 다시 시작했을 때 <small>새 버전을 올릴 때마다 옵니다</small></span><input type="checkbox" id="p-boot" disabled></label>
-        <p class="later">특보 알림을 보낸 뒤 30분 주의 · 저장 공간 80% 알림은 서버가 알려 줘야 하는 자료라 다음 단계에서 붙습니다.</p>
-      </div>
-      <div class="card">
-        <h2>직접 바꾸기</h2>
-        <p class="sub" style="margin-top:0">경고가 없어도 손으로 올리고 내릴 수 있습니다. 바꿀 때마다 서버가 한 번 다시 시작합니다.</p>
-        <div class="row"><button id="approve2">전용 CPU로 올리기</button><button id="down2">원래대로 내리기</button><button id="test">Fly 연결 시험</button></div>
-      </div>
-      <div class="card"><h2>지금 기준</h2><p class="sub" id="rules" style="margin-top:0"></p></div>
-      <div class="row" style="margin-bottom:12px"><button id="logout">비밀번호 지우기</button></div>
+        <label class="opt"><span>별일 없으면 울리지 않기 <small>정상이면 [브리핑] 탭 알림 목록에만 남깁니다 · 매일 9시 알림은 그대로 울립니다</small></span><input type="checkbox" id="p-hush" disabled></label>
+        </div>
+        <!-- 요금 알림(고른 기능 2-4·다-8 · 시안 settings_Fee) — 넘는 순간 한 번 울리고 그 달이 끝날 때까지 9시 알림·홈에 적는다 -->
+        <h3>전용 CPU 요금 알림</h3>
+        <p style="margin:0" id="fee-now"></p>
+        <div class="chips" id="fee" role="group" aria-label="요금 알림 기준" style="margin:8px 0 4px"><button data-v="5">5달러</button><button data-v="10">10달러</button><button data-v="20">20달러</button><button data-v="0">받지 않음</button></div>
+        <p class="sub" style="margin-top:0">넘으면 한 번 울리고, 그 달이 끝날 때까지 매일 9시 알림에 적습니다. 감시자가 올린 시간으로 어림한 값이라 Fly 청구서와 다를 수 있습니다.</p>
+        <p class="sub warnline" id="fee-over" hidden></p>
+      </div></details>
+      <details class="group" id="g-help"><summary>도움말과 점검<small id="g-help-v"></small></summary><div class="in">
+        <!-- 비밀번호 · 휴대폰 안내(고른 기능 4-17·4-18 · 시안 settings_Bottom ②·settings_HelpPhone) -->
+        <details class="help"><summary>비밀번호를 잊었을 때</summary><div>
+          <p class="sub" style="margin-top:0">이 앱은 비밀번호를 알려 드릴 수 없습니다. 새로 정해서 넣습니다.</p>
+          <ol><li>GitHub › Settings › Secrets 의 「WATCHDOG_PASSWORD」를 새 값으로 바꿉니다 <small class="sub">영문·숫자·기호 16자 이상 · 한글과 빈칸 없이</small></li>
+            <li>GitHub › Actions › 「Deploy watchdog (Cloudflare)」 › 「Run workflow」를 누릅니다</li><li>작업이 끝나면 새 비밀번호로 들어옵니다 · 다른 휴대폰에도 새로 넣어야 합니다</li></ol>
+          <p class="sub">①의 메뉴가 안 보이면 「데스크톱 사이트」 보기를 켜거나 컴퓨터에서 합니다.</p>
+        </div></details>
+        <details class="help"><summary>휴대폰을 바꿀 때</summary><div>
+          <ol><li>새 휴대폰에 「SEA:GNAL 관리자」를 깔고, 휴대폰 설정에서 이 앱의 「알림 허용」을 켭니다</li><li>앱을 열어 같은 비밀번호를 넣습니다</li>
+            <li>설정의 [이 휴대폰에서 알림 켜기]를 누르고 「알림 연결 완료」 알림이 오는지 봅니다</li><li>옛 휴대폰에서는 [이 휴대폰에서 비밀번호 지우기]를 누릅니다</li></ol>
+        </div></details>
+        <details class="help"><summary>휴대폰을 잃어버렸을 때</summary><div>
+          <p class="sub" style="margin-top:0">「알림 받는 휴대폰」의 [모두 지우기]를 누르고, 비밀번호도 바꿉니다(위 「비밀번호를 잊었을 때」 순서). 옛 휴대폰에 비밀번호가 저장돼 있습니다.</p>
+        </div></details>
+        <details class="help"><summary>경고 · 올림 기준 <small class="sub">보기만</small></summary><div><p class="sub" id="rules" style="margin-top:0"></p></div></details>
+        <h3>서버 회사(Fly) 연결</h3>
+        <p class="sub" id="fly-line" style="margin-top:0"></p>
+        <div class="row" style="margin-top:8px"><button id="test">Fly 연결 시험</button></div>
+        <p class="sub" id="badkeys"></p>
+        <div class="row"><button id="logout">이 휴대폰에서 비밀번호 지우기</button></div>
+      </div></details>
+      <p class="sub" id="version" style="text-align:center;margin:4px 0 16px"></p>
     </section>
 
     <!-- ───────── 감시 항목 ───────── -->
@@ -298,6 +358,17 @@
     </section>
   </main>
 
+  <!-- 올려 둘 시간 창(고른 기능 라-1 · 시안 cpu_AskSheet · cpu_PreSheet) — openSheet 가 채운다. 고른 값은 /api/cmd 의 hold(분 · 0 = 안정되면 · -1 = 내가 내릴 때까지) -->
+  <div class="sheet" id="sheet" hidden role="dialog" aria-modal="true" aria-labelledby="sh-title"><div class="panel">
+    <h1 id="sh-title"></h1>
+    <p class="sub" id="sh-sub"></p>
+    <p class="alarm" id="sh-fee" style="margin:10px 0 0" hidden></p>
+    <h3 id="sh-q">언제까지 올려 둘까요</h3>
+    <div id="sh-opts"></div>
+    <div class="row"><button class="main" id="sh-go"></button><button id="sh-no">취소</button></div>
+    <p class="sub" id="sh-foot"></p>
+  </div></div>
+
   <nav aria-label="아래 탭">
     <button data-go="home"><svg viewBox="0 0 24 24"><path d="M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>홈</button>
     <button data-go="analysis"><svg viewBox="0 0 24 24"><path d="M5 20V10M12 20V4M19 20v-7"/></svg>분석</button>
@@ -315,7 +386,7 @@ const NOTIFY_OFF = 'watchdog_notify_off';   // 이 휴대폰에서 [모두 지�
 const VIA_APP = 'watchdog_via_app';         // 이 화면이 관리자 앱(APK)에서 열렸다는 표시 — 앱이 띄운 첫 화면은 「어디서 왔나」가 android-app://… 이다. 화면을 다시 읽으면 그 값이 사라지므로 탭이 살아 있는 동안 기억한다
 if (document.referrer.startsWith('android-app://')) sessionStorage.setItem(VIA_APP, '1');
 // 화면 이름 → 제목. settings·watch 는 아래 탭에 없는 「안쪽 화면」이라 [뒤로] 단추가 보인다
-const SCREENS = { home: '서버 감시', analysis: '분석', brief: '브리핑', log: '기록', manage: '관리', settings: '알림과 브리핑 설정', watch: '감시 항목' };
+const SCREENS = { home: '서버 감시', analysis: '분석', brief: '브리핑', log: '기록', manage: '관리', settings: '설정', watch: '감시 항목' };
 const BRIEF_NAME = { daily: '매일 아침 9시', twice: '하루 두 번(9시 · 21시)', weekly: '일주일에 한 번(월요일 9시)', none: '받지 않음(앱 화면에서만)' };
 // 기록 줄을 고르는 낱말 — 기록은 감시자가 쓴 문장이라 낱말로 가른다
 const LOG_FILTER = { all: /./, warn: /경고|장애|느림|나쁨|정상/, grade: /올림|되돌림|올리|내리|등급|전용 CPU/, notice: /알림|브리핑|휴대폰/ };
@@ -615,9 +686,17 @@ function renderMove(s) {
     }
     if (c) {
         const bar = (have, need) => { const b = el('div', 'meter', null, [el('i')]); b.firstChild.style.setProperty('--w', Math.round(100 * have / need) + '%'); return b; };
-        if (c.hold) kids.push(el('p', 'sub', `최소 유지 ${c.hold}분 가운데 ${c.held}분`), bar(c.held, c.hold));
-        kids.push(el('p', 'sub', `연속 정상 ${c.have}분 / ${c.need}분`), bar(c.have, c.need));
-        kids.push(el('p', 'sub', c.hold ? `최소 유지가 끝나고 직전 ${c.need}분이 연속 정상이면 자동으로 원래 등급으로 내립니다. 느림·장애가 끼면 0분부터 다시 셉니다.` : `${c.need}분 연속 정상이면 자동으로 원래 등급으로 내립니다. 느림·장애가 끼면 0분부터 다시 셉니다.`));
+        // 전용 CPU 카드 머리(시안 cpu_UpUntil · cpu_UpManual) — 지금까지 요금 · 언제까지 · 누가 올렸나. 「내가 내릴 때까지」면 스스로 내리지 않는다는 것과 하루 요금(어림)
+        kids.push(el('div', 'between', null, [el('h2', '', `전용 CPU · 지금까지 ${s.prices.now}(어림)`), el('button', 'link', '시간 바꾸기')]));
+        kids[kids.length - 1].lastChild.onclick = () => openSheet('change');
+        kids.push(el('p', 'sub', c.keep ? `내가 내릴 때까지 · 스스로 내려가지 않습니다 · 하루에 ${s.prices[1440]}씩(어림)` : c.until && c.until > s.now ? `${clock(c.until, s.now)}까지 유지 · 그 뒤 ${c.need}분 연속 정상이면 스스로 내립니다` : `${c.need}분 연속 정상이면 스스로 내립니다`));
+        kids.push(el('p', 'sub', `${clock(c.at, s.now)} ${c.by}`));
+        if (s.fee && s.fee.over) kids.push(el('p', 'sub warnline', `이번 달 ${s.prices.month}(어림) · 요금 알림 기준 ${s.fee.limit}달러를 넘었습니다`));
+        if (!c.keep) {
+            if (c.hold) kids.push(el('p', 'sub', `최소 유지 ${c.hold}분 가운데 ${c.held}분`), bar(c.held, c.hold));
+            kids.push(el('p', 'sub', `연속 정상 ${c.have}분 / ${c.need}분`), bar(c.have, c.need));
+            kids.push(el('p', 'sub', c.hold ? `최소 유지가 끝나고 직전 ${c.need}분이 연속 정상이면 자동으로 원래 등급으로 내립니다. 느림·장애가 끼면 0분부터 다시 셉니다.` : `${c.need}분 연속 정상이면 자동으로 원래 등급으로 내립니다. 느림·장애가 끼면 0분부터 다시 셉니다.`));
+        }
     }
     box.replaceChildren(...kids);
 }
@@ -630,22 +709,20 @@ function renderState() {
     $('stale').hidden = !s.stale;
     $('current').textContent = s.current;
     $('askrow').hidden = !asking; $('ignore').disabled = s.phase !== 'alerted'; $('downrow').hidden = s.phase !== 'up';
-    $('n-cost').hidden = !asking; $('n-cost').textContent = `올리면 1시간에 ${s.hourCost} 추가(어림) · 서버가 한 번 다시 시작합니다`;
-    $('approve2').disabled = s.phase === 'up'; $('down2').disabled = s.phase !== 'up';
+    // 올리기 전에 요금과 재시작을 안다(고른 기능 다-3) — 경고 알림 본문과 같은 말(logic.alertBody · won)
+    $('n-cost').hidden = !asking; $('n-cost').textContent = `올리면 1시간 ${s.prices[60]}(어림) · 서버가 한 번 다시 시작합니다`;
     $('nodevice').hidden = s.devices > 0;
+    $('t-rest').hidden = !s.rest; $('t-rest').textContent = s.rest ? `${s.rest} · 그 사이 서버를 확인하지 못했습니다` : '';
+    // 홈 맨 아래 「전용 CPU 미리 올려 두기」 — 평소에만 누를 수 있다(경고 중에는 위 카드의 [올리기], 사용 중에는 [시간 바꾸기])
+    $('pre').disabled = s.phase !== 'normal';
+    $('pre-t').textContent = s.phase === 'normal' ? '전용 CPU 미리 올려 두기 · 지금 원래 등급' : s.phase === 'up' ? '전용 CPU 사용 중 · 위 카드의 [시간 바꾸기]' : '경고 중 · 위 카드의 [전용 CPU로 올리기]';
     renderMove(s);
     $('h-bars').replaceChildren(bars(s.hours, (h) => h.hour.replace(/^\d+-(\d+) (\d+)시$/, '$1일 $2시대'), $('h-pick'), 'home' + s.hours[23].hour));
     // 기록 탭 머리
     $('u-month').textContent = s.usage.month + ' · 전용 CPU를 쓴 시간'; $('u-time').textContent = s.usage.time; $('u-cost').textContent = s.usage.cost.replace(/\(.*/, '');
     $('u-rate').textContent = `${s.usage.cost} · 1시간에 약 ${s.usage.rate}달러로 계산(미국 기준 요금표 값이라 실제 청구와 조금 다를 수 있습니다)`;
     // 설정 — 감시자의 실제 값을 받은 뒤에야 누를 수 있다(받기 전의 빈 표시를 눌러 그 값이 저장되지 않게)
-    $('devices').textContent = '알림을 받는 휴대폰 ' + s.devices + '대' + (s.devices ? '' : ' — 아래 [알림 켜기]를 눌러야 경고가 옵니다');
-    $('badkeys').textContent = s.badKeys ? '⚠오늘 틀린 비밀번호로 들어오려 한 횟수 ' + s.badKeys + '번 (본인이 틀린 것이 아니면 누군가 넣어 보는 중입니다)' : '';
-    $('rules').textContent = s.rules;
-    document.querySelectorAll('input[name=brief]').forEach((r) => { r.checked = r.value === s.prefs.brief; r.disabled = false; });
-    if (document.activeElement !== $('every')) $('every').value = String(s.prefs.every);   // 고르는 상자를 열어 둔 동안에는 값을 덮지 않는다
-    $('every').disabled = $('p-after').disabled = $('p-boot').disabled = false;
-    $('p-after').checked = s.prefs.after; $('p-boot').checked = s.prefs.boot;
+    renderSettings(s);
     $('r-sched').textContent = '정리 브리핑: ' + (s.prefs.brief === 'hours' ? s.prefs.every + '시간마다' : BRIEF_NAME[s.prefs.brief]);
     $('m-admin').href = s.target + '/admin.html'; $('m-claude').href = s.target + '/admin.html?admin=claude';   // 관리자 센터 「가벼운 입구」(우리 앱 서버 routes/admin_light.js)
     // 감시 항목 — 지금 값이 있는 것은 값을 함께 보여 준다
@@ -664,6 +741,97 @@ function renderState() {
     $('w-relay').textContent = '서버 쪽 기록(10분마다 받아 옴): ' + (s.relay ? s.relay.text : '아직 받아 온 값이 없습니다(서버가 넘기려다 못 넘긴 것이 있어도 여기서는 모릅니다)');
     // 감시자가 직접 아는 값 — 문의를 보내 보고 바로 확인할 수 있게(위 줄은 10분 늦다)
     $('w-got').textContent = s.got ? '관리자 앱으로 넘기는 알림(바로 바뀜): ' + s.got : '';
+}
+
+/**
+ * 설정 화면을 그린다 — 맨 위 「알림이 오는가」 · 세 묶음(알림 받는 휴대폰 / 알림 / 도움말과 점검)의 머리 한 줄과 안쪽 값 · 맨 아래 버전.
+ * 감시자의 실제 값을 받은 뒤에야 누를 수 있다(받기 전의 빈 표시를 눌러 그 값이 저장되지 않게).
+ * @param {object} s /api/state 값(prefs · kinds · always · fee · prices · fly · ping · version · devices · badKeys · rules)
+ * [연계] ← renderState / → savePrefs(바꾼 칸 하나) · pingLine / 값은 core.mjs /api/state · report.mjs KINDS·ALWAYS·FEES
+ */
+function renderSettings(s) {
+    const p = s.prefs, only = p.only || [], now = s.now;
+    $('devices').textContent = `알림 받는 휴대폰 ${s.devices}대`;
+    $('g-phone-v').textContent = s.devices ? s.devices + '대' : '0대 · 알림이 오지 않습니다';
+    $('ping').disabled = !s.devices;
+    pingLine();
+    // 알림 종류 — 늘 울리는 9가지(자물쇠) · 묶음마다 「울림」 스위치(끄면 목록에만) · 일 정리 · 다시 시작
+    $('always').replaceChildren(...(s.always || []).map((t) => el('div', 'lock', t)));
+    $('kinds').replaceChildren(...(s.kinds || []).map((k) => {
+        const c = el('input'); c.type = 'checkbox'; c.checked = !only.includes(k.id); c.setAttribute('aria-label', k.name + ' 울림');
+        c.onchange = () => savePrefs({ mute: { kind: k.id, on: !c.checked } });
+        return el('label', 'opt', null, [el('span', '', k.name + ' ', [el('small', '', k.sub)]), c]);
+    }));
+    const mute = only.length + (p.after ? 0 : 1) + (p.boot ? 0 : 1);
+    $('g-notice-v').textContent = `울리지 않는 것 ${mute}가지 · 요금 알림 ${p.fee ? p.fee + '달러' : '받지 않음'}`;
+    document.querySelectorAll('input[name=brief]').forEach((r) => { r.checked = r.value === p.brief; r.disabled = false; });
+    if (document.activeElement !== $('every')) $('every').value = String(p.every);   // 고르는 상자를 열어 둔 동안에는 값을 덮지 않는다
+    $('every').disabled = $('p-after').disabled = $('p-boot').disabled = $('p-hush').disabled = false;
+    $('p-after').checked = p.after; $('p-boot').checked = p.boot; $('p-hush').checked = p.hush;
+    // 요금 알림 — 감시자가 올린 시간으로 어림한 이번 달 값과 기준. 넘었으면 언제 넘었는지
+    document.querySelectorAll('#fee button').forEach((b) => b.setAttribute('aria-pressed', String(Number(b.dataset.v) === p.fee)));
+    $('fee-now').textContent = `이번 달 약 ${s.fee.usd.toFixed(2)}${p.fee ? ' / ' + p.fee : ''}달러 · ${s.prices.month}(어림)`;
+    $('fee-over').hidden = !s.fee.over; $('fee-over').textContent = s.fee.over ? `${clock(s.fee.over, now)}에 ${s.fee.limit}달러를 넘었습니다 · 이 달이 끝날 때까지 매일 9시 알림과 홈에 적습니다` : '';
+    // 도움말과 점검
+    $('rules').textContent = s.rules;
+    const f = s.fly;
+    $('fly-line').textContent = !f ? '아직 Fly 에 물어본 적이 없습니다' : f.ok ? `${clock(f.at, now)} 연결됨 · ${f.text}` : `${clock(f.at, now)} 연결 실패 — ${f.text}${f.key ? ' · 등급을 바꿀 수 없음 · Fly 열쇠 문제' : ''}`;
+    $('fly-line').className = 'sub' + (f && !f.ok ? ' warnline' : '');
+    $('badkeys').textContent = s.badKeys ? '⚠오늘 틀린 비밀번호로 들어오려 한 횟수 ' + s.badKeys + '번 (본인이 틀린 것이 아니면 누군가 넣어 보는 중입니다)' : '';
+    $('g-help-v').textContent = [s.badKeys ? `오늘 틀린 시도 ${s.badKeys}번` : '', f && !f.ok ? 'Fly 연결 실패' : ''].filter(Boolean).join(' · ');
+    // 버전 — 배포 작업이 넘긴 실행 번호와 설치 날짜(모르면 「모름」)
+    const v = s.version || {};
+    $('version').textContent = `감시자 버전 ${v.n || '모름'} · ${v.at ? v.at + ' 설치' : '설치 날짜 모름'}`;
+}
+
+/**
+ * 「알림이 오는가」 줄 — 마지막 시험 알림을 보낸 때와 도착(휴대폰이 신호를 받고 글을 받으러 온 때). 기다리는 동안은 1초마다 「N초째」를 고친다.
+ * 30초가 지나도 안 왔으면 할 일 두 가지를 띄운다(늦게라도 오면 이 줄이 바뀐다). 알림창에 떴는지는 감시자가 알 수 없어서 「도착」까지만 말한다.
+ * 예: '21:40 보냄 · 21:40 휴대폰에 도착 · 알림창에 「시험 알림」이 떴는지 봐 주세요'
+ * [연계] ← renderSettings · 1초 타이머 / 값은 core.mjs /api/state 의 ping(보낸 때 · 등록 수 · 도착한 휴대폰 수 · 처음 도착한 때)
+ */
+function pingLine() {
+    const s = state, g = s.ping, now = s.now + Math.max(0, Date.now() - gotMs);
+    let line, tip = '';
+    if (!s.devices) line = '알림을 켠 뒤에 보낼 수 있습니다 — 아래 「알림 받는 휴대폰」의 [이 휴대폰에서 알림 켜기]';
+    else if (!g) line = '아직 시험한 적 없음 · 누르면 단추 없는 연습 알림이 한 건 옵니다';
+    else if (g.got) line = `${clock(g.at, now)} 보냄 · ${clock(g.first, now)} ${g.n > 1 ? `휴대폰 ${g.n}대 가운데 ${g.got}대에` : '휴대폰에'} 도착 · 알림창에 「시험 알림」이 떴는지 봐 주세요`;
+    else if (now - g.at < 30000) line = `${clock(g.at, now)} 보냄 · 휴대폰에 도착하길 기다리는 중 (${Math.max(0, Math.floor((now - g.at) / 1000))}초째)`;
+    else {
+        line = `${clock(g.at, now)} 보냄 · 30초 넘게 도착하지 않음`;
+        tip = '① 휴대폰 설정 > 애플리케이션 > SEA:GNAL 관리자 > 알림에서 「알림 허용」을 켭니다\n② 「알림 받는 휴대폰」의 [이 휴대폰에서 알림 켜기]를 누르고 다시 시험합니다\n늦게라도 도착하면 이 줄이 바뀝니다';
+    }
+    $('ping-line').textContent = line; $('ping-line').className = 'sub' + (tip ? ' warnline' : '');
+    $('ping-help').hidden = !tip; $('ping-help').textContent = tip; $('ping-help').style.whiteSpace = 'pre-line';
+}
+
+/**
+ * 올려 둘 시간 창을 연다(고른 기능 라-1). 고른 값은 감시자의 hold(분)로 간다 — 0 = 안정되면 스스로 내림(규칙 그대로) · 60·180·360 · -1 = 내가 내릴 때까지(스스로 내리지 않음).
+ *  · alert  경고 중 [전용 CPU로 올리기] — 「안정되면」이 처음 고른 값
+ *  · pre    평소 「전용 CPU 미리 올려 두기」 — 「안정되면」 없이 1시간이 처음 고른 값
+ *  · change 전용 CPU 사용 중 [시간 바꾸기] — 지금부터 고른 시간(올릴 때 규칙이 정한 최소 유지보다 줄지는 않는다 — logic.command 'hold')
+ * 값마다 원화 어림(logic.won — 감시자가 계산해 준 prices)을 붙이고, 이번 달 요금이 알림 기준을 넘었으면 맨 위에 한 줄 적는다.
+ * 예: openSheet('alert') → 다섯 줄 가운데 하나를 고르고 [올리기] → act('approve', 0)
+ * @param {'alert'|'pre'|'change'} mode [연계] ← #approve · #pre · renderMove 의 [시간 바꾸기] / → act
+ */
+function openSheet(mode) {
+    const s = state, pr = s.prices, now = s.now + Math.max(0, Date.now() - gotMs), need = s.calm ? s.calm.need : 10;
+    const at = (m) => clock(now + m * 60000, now), opts = [];
+    if (mode !== 'pre') opts.push([0, '안정되면 스스로 내림', `응답이 ${need}분 연속 정상이면 원래 등급으로`, '']);
+    for (const [m, name] of [[60, '1시간'], [180, '3시간'], [360, '6시간']]) opts.push([m, mode === 'change' ? `지금부터 ${name}` : name, mode === 'alert' ? '' : `${at(m)}까지`, pr[m]]);
+    opts.push([-1, '내가 내릴 때까지', '스스로 내려가지 않습니다', `하루에 ${pr[1440]}`]);
+    const pick = mode === 'pre' ? 60 : 0;
+    $('sh-title').textContent = mode === 'alert' ? '전용 CPU로 올릴까요?' : mode === 'pre' ? '전용 CPU로 미리 올려 둘까요?' : '올려 둘 시간 바꾸기';
+    $('sh-sub').textContent = mode === 'change' ? `지금까지 ${pr.now}(어림) · 바꿔도 서버는 다시 시작하지 않습니다` : `${mode === 'pre' && s.lastMs != null ? `지금 응답은 ${s.lastLevel === 'ok' ? '정상' : '나쁨'}입니다(${sec(s.lastMs)}). ` : ''}서버가 한 번 다시 시작합니다 · 1시간 ${pr[60]}(어림)`;
+    $('sh-fee').hidden = !s.fee.over; $('sh-fee').textContent = s.fee.over ? `이번 달 ${pr.month}(어림) · 요금 알림 기준 ${s.fee.limit}달러를 넘었습니다` : '';
+    $('sh-opts').replaceChildren(...opts.map(([m, name, sub, price]) => {
+        const r = el('input'); r.type = 'radio'; r.name = 'hold'; r.value = String(m); r.checked = m === pick;
+        return el('label', 'opt', null, [r, el('span', 'grow', name + ' ', [el('small', '', sub)]), el('span', 'price', price)]);
+    }));
+    $('sh-go').textContent = mode === 'pre' ? '올려 두기' : mode === 'alert' ? '올리기' : '바꾸기';
+    $('sh-foot').textContent = mode === 'change' ? '올릴 때 정해진 최소 유지 시간보다 짧게는 바뀌지 않습니다.' : `시간이 끝나도 ${need}분 연속 정상일 때 내립니다. 「내가 내릴 때까지」는 [원래대로 내리기]를 누를 때까지 그대로입니다.`;
+    $('sh-go').onclick = () => { const v = Number((document.querySelector('input[name=hold]:checked') || {}).value); $('sheet').hidden = true; act(mode === 'change' ? 'hold' : 'approve', null, v); };
+    $('sheet').hidden = false;
 }
 
 /** 분석·브리핑·기록 자료(/api/report)로 세 탭과 홈의 정리 한 줄을 그린다. [연계] ← refresh · 탭 안의 고르기 단추 */
@@ -760,8 +928,8 @@ function renderBrief() {
         // 감시자가 이 휴대폰으로 보낸 알림 — 잘 나간 것도 남겨, 알림이 안 보일 때 「안 보낸 것」인지 「보냈는데 휴대폰이 안 띄운 것」인지 가른다
         const sent = rep.sent || [];
         out.push(card('감시자가 최근 보낸 알림', [sent.length
-            ? el('div', 'list', null, sent.map((n) => el('div', '', null, [el('span', 't', n.at), el('b', '', n.title + (n.srv ? ' · 서버 알림' : '') + (n.miss ? ' · ⚠받은 휴대폰 없음' : '')), el('br'), n.body])))
-            : el('p', '', '아직 보낸 알림이 없습니다.'), el('p', 'sub', '감시자 알림과 서버가 넘긴 알림(문의 · 클로드 작업 등)을 새것부터 20건씩 남깁니다. 여기에 있는데 휴대폰에 안 떴다면 휴대폰의 알림 설정(방해 금지 · 배터리 절약)을 봐 주세요.')]));
+            ? el('div', 'list', null, sent.map((n) => el('div', '', null, [el('span', 't', n.at), el('b', '', n.title + (n.srv ? ' · 서버 알림' : '') + (n.only ? ' · 목록에만(울리지 않음)' : n.miss ? ' · ⚠받은 휴대폰 없음' : n.quiet ? ' · 소리 없이' : '')), el('br'), n.body])))
+            : el('p', '', '아직 보낸 알림이 없습니다.'), el('p', 'sub', '감시자 알림과 서버가 넘긴 알림(문의 · 클로드 작업 등)을 새것부터 20건씩 남깁니다. 「목록에만」은 설정에서 울리지 않게 고른 것이라 휴대폰에 뜨지 않습니다. 그 밖의 것이 여기에 있는데 휴대폰에 안 떴다면 휴대폰의 알림 설정(방해 금지 · 배터리 절약)을 봐 주세요.')]));
         out.push(el('p', 'later', '접속·요청·보낸 알림은 감시자가 10분마다 서버에서 받아 온 값입니다. 저장 공간과 자료 수집 실패는 다음 단계에서 이 정리에 들어갑니다.'));
     } else if (ui.brief === 'incident') {
         if (!rep.incidents.length) out.push(card(null, [el('p', '', '아직 경고가 나거나 등급을 바꾼 일이 없습니다.'), el('p', 'sub', '일이 생기면 언제부터 언제까지, 무엇을 했는지가 순서대로 여기에 남습니다.')]));
@@ -812,20 +980,26 @@ async function refresh(withReport) {
     return true;
 }
 
-/** 버튼 하나를 감시자에 전하고 답을 보여 준다. @param {string} cmd approve·ignore·down·test·forget @param {string} [ask] 누르기 전에 다시 물을 문장 [연계] → api('/api/cmd') */
-async function act(cmd, ask) {
+/**
+ * 버튼 하나를 감시자에 전하고 답을 보여 준다.
+ * @param {string} cmd approve·hold·ignore·down·test·ping·forget @param {string} [ask] 누르기 전에 다시 물을 문장 @param {number} [hold] 올려 둘 시간(분 — 올려 둘 시간 창에서 고른 값)
+ * [연계] → api('/api/cmd') ← 단추들 · openSheet
+ */
+async function act(cmd, ask, hold) {
     if (ask && !confirm(ask)) return;
     // [모두 지우기] — 이 휴대폰이 스스로 다시 등록하지 않게 표시하고, 이 브라우저의 등록도 버린다(다시 켜면 새 주소로 등록된다 — 주소가 샜을 때 쓰는 단추라서)
     if (cmd === 'forget') { localStorage.setItem(NOTIFY_OFF, '1'); try { const reg = await navigator.serviceWorker.getRegistration(), sub = reg && await reg.pushManager.getSubscription(); if (sub) await sub.unsubscribe(); } catch (e) { /* 감시자 쪽에서 지우는 것이 본 일이다 */ } }
     $('msg').textContent = '처리 중…';
-    try { $('msg').textContent = (await api('/api/cmd', { cmd })).text; } catch (e) { $('msg').textContent = e.message; }
-    refresh(true);
+    try { $('msg').textContent = (await api('/api/cmd', hold === undefined ? { cmd } : { cmd, hold })).text; } catch (e) { $('msg').textContent = e.message; }
+    await refresh(true);
+    // 시험 알림 — 도착을 빨리 보이게 3초마다 다시 받는다(도착하거나 40초가 지나면 그친다 · 평소는 15초마다)
+    if (cmd === 'ping') for (let i = 0; i < 13 && state && state.ping && !state.ping.got; i++) { await new Promise((ok) => setTimeout(ok, 3000)); await refresh(); }
 }
 
 /**
  * 설정 화면에서 바꾼 칸 하나를 감시자에 저장한다. 저장에 실패하면 화면의 표시를 감시자의 실제 값으로 되돌린다.
  * 예: savePrefs({ after: false }) · savePrefs({ brief: 'hours', every: 6 })
- * @param {object} change 바꾼 칸만 { brief?, every?, after?, boot? } [연계] → api('/api/prefs') → report.mjs setPrefs
+ * @param {object} change 바꾼 칸만 { brief?, every?, after?, boot?, hush?, fee?, mute?:{kind,on} } [연계] → api('/api/prefs') → report.mjs setPrefs
  */
 async function savePrefs(change) {
     if (!state) return;
@@ -902,11 +1076,16 @@ $('enter').onclick = enter;
 $('pw').onkeydown = (e) => { if (e.key === 'Enter') enter(); };
 // 지우면 받아 둔 내용도 버린다. 본 화면은 다음에 감시자가 비밀번호를 받아 준 뒤에야 다시 열리므로(enter) 앞의 내용이 보일 틈이 없다
 $('logout').onclick = () => { localStorage.removeItem(KEY); state = rep = null; gotAt = ''; show(false); };
-const UP_ASK = '전용 CPU로 올립니다. 서버가 한 번 재시작되고 추가 요금이 듭니다. 올릴까요?', DOWN_ASK = '원래 등급으로 내립니다. 서버가 한 번 재시작됩니다. 내릴까요?';
-$('approve').onclick = $('approve2').onclick = () => act('approve', UP_ASK);
-$('down').onclick = $('down2').onclick = () => act('down', DOWN_ASK);
+const DOWN_ASK = '원래 등급으로 내립니다. 서버가 한 번 재시작됩니다. 내릴까요?';
+// [올리기]는 올려 둘 시간 창을 연다(창이 묻는 것을 대신한다 — 요금과 재시작이 창에 적혀 있다)
+$('approve').onclick = () => openSheet('alert');
+$('pre').onclick = () => openSheet('pre');
+$('sh-no').onclick = () => { $('sheet').hidden = true; };
+$('sheet').onclick = (e) => { if (e.target === $('sheet')) $('sheet').hidden = true; };   // 창 바깥(어두운 곳)을 누르면 닫는다
+$('down').onclick = () => act('down', DOWN_ASK);
 $('ignore').onclick = () => act('ignore');
 $('test').onclick = () => act('test');
+$('ping').onclick = () => act('ping');
 $('notify').onclick = enableNotify;
 $('forget').onclick = () => act('forget', '알림 받는 휴대폰을 모두 지웁니다(휴대폰을 잃어버렸을 때 씁니다). 지운 뒤에는 [알림 켜기]를 다시 눌러야 경고가 옵니다. 지울까요?');
 // [뒤로] — 앞 화면 기록을 믿지 않고 홈으로 바꾼다(알림을 눌러 설정으로 바로 들어온 경우 history.back 은 앱 밖으로 나간다)
@@ -949,6 +1128,8 @@ document.querySelectorAll('input[name=brief]').forEach((r) => { r.onchange = () 
 $('every').onchange = () => { $('every').blur(); savePrefs({ brief: 'hours', every: Number($('every').value) }); };   // 시간을 고르면 그 주기를 고른 것으로 본다
 $('p-after').onchange = () => savePrefs({ after: $('p-after').checked });
 $('p-boot').onchange = () => savePrefs({ boot: $('p-boot').checked });
+$('p-hush').onchange = () => savePrefs({ hush: $('p-hush').checked });
+document.querySelectorAll('#fee button').forEach((b) => { b.onclick = () => savePrefs({ fee: Number(b.dataset.v) }); });
 addEventListener('hashchange', route);
 // 다른 앱에 갔다 돌아오면(알림을 눌러 돌아온 경우 포함) 바로 새로 받는다 — 안 그러면 최대 15초 동안 옛 상태와 [올리기] 없는 화면이 보인다
 document.addEventListener('visibilitychange', () => { if (!document.hidden && !$('app').hidden) refresh(true).then((ok) => ok && keepNotify()); });
@@ -959,7 +1140,7 @@ if (localStorage.getItem(KEY)) refresh(true).then((ok) => ok && keepNotify());
 let ticks = 0;
 setInterval(() => { if (!$('app').hidden && !document.hidden) refresh(++ticks % 4 === 0); }, 15000);
 // 「몇 초 전 확인」과 고리는 1초마다 고친다(새로 받지는 않는다). 90초가 넘도록 새 값이 없으면 여기서 움직임이 멈춘다
-setInterval(() => { if (state && !$('app').hidden && !document.hidden) try { renderTop(true); } catch (e) { /* 그리지 못한 까닭은 renderState 가 카드에 적어 뒀다 */ } }, 1000);
+setInterval(() => { if (state && !$('app').hidden && !document.hidden) try { renderTop(true); if (!$('s-settings').hidden) pingLine(); } catch (e) { /* 그리지 못한 까닭은 renderState 가 카드에 적어 뒀다 */ } }, 1000);
 </script>
 </body>
 </html>

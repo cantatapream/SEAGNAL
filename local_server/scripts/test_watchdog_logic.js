@@ -15,7 +15,9 @@ async function test(name, fn) { try { await fn(); pass++; console.log('✅ ' + n
     const L = await load('logic.mjs'), R = await load('report.mjs'), P = await load('probe.mjs'), W = await load('push.mjs'), F = await load('fly.mjs'), T = await load('traffic.mjs');
     const MIN = 60000, T0 = Date.UTC(2026, 11, 15, 4, 0);   // 2026-12-15 13:00 KST (고정)
     const OK = { ok: true, ms: 700 }, SLOW = { ok: true, ms: 4200 }, DOWN = { ok: false, ms: 20000 };
-    const cfg = (o) => ({ ...L.DEFAULTS, ...o });
+    // RESUME_MIN 을 끈다 — 아래 검사들은 시각을 몇 시간씩 건너뛰며 넣는데(편하려고), 그것이 「감시가 쉬었다 돌아옴」 알림으로 읽히지 않게.
+    // 쉬었다 돌아옴은 맨 아래 「고른 기능 1단계」 검사들이 기본값(10분)으로 따로 본다(2026-12-16)
+    const cfg = (o) => ({ ...L.DEFAULTS, RESUME_MIN: 1e9, ...o });
     /** 상태에 잰 값을 1분 간격으로 차례로 넣고, 나온 할 일을 전부 모은다. */
     const feed = (s, t, list, c = cfg()) => { const out = []; list.forEach((o, i) => out.push(...L.step(s, o, t + i * MIN, c))); return out; };
     const fresh = () => { const s = L.initialState(); s.daily = L.kst(T0).day; return s; };   // 「감시 정상」은 따로 본다
@@ -328,10 +330,11 @@ async function test(name, fn) { try { await fn(); pass++; console.log('✅ ' + n
         L.step(s, DOWN, T0 + 30 * MIN, cfg());
         assert.equal(s.spans.length, 1); assert.equal(s.spans[0].to, T0 + MIN); assert.equal(s.bad.from, T0 + 30 * MIN);
     });
-    await test('서버 다시 시작: 켜진 시각이 바뀌면 기록에 남긴다 — 처음 본 값·못 읽은 값으로는 남기지 않고, 알림은 설정을 켰을 때만', () => {
+    // 2026-12-16 고른 기능 4-21: 설정에서 끈 알림은 「보내지 않음」이 아니라 「울리지 않고 목록에만」 — 판단은 늘 알림을 만들고 kind 를 달아, core.notify 가 설정을 보고 가른다
+    await test('서버 다시 시작: 켜진 시각이 바뀌면 기록에 남긴다 — 처음 본 값·못 읽은 값으로는 남기지 않고, 알림은 「서버 다시 시작」 묶음(kind boot · 자리 boot)으로 만든다', () => {
         const s = fresh(), A = { ...OK, started: 'A' }, B = { ...OK, started: 'B' };
         assert.deepEqual(feed(s, T0, [OK, A, OK, A]), []); assert.equal(s.boots.length, 0);
-        assert.deepEqual(feed(s, T0 + 4 * MIN, [B]), []); assert.deepEqual(s.boots, [T0 + 4 * MIN]); assert.match(s.log[s.log.length - 1].text, /서버가 다시 시작됨/);
+        assert.deepEqual(feed(s, T0 + 4 * MIN, [B]).map((x) => [x.title, x.kind, x.slot]), [['서버가 다시 시작됨', 'boot', 'boot']]); assert.deepEqual(s.boots, [T0 + 4 * MIN]); assert.match(s.log[s.log.length - 1].text, /서버가 다시 시작됨/);
         s.prefs.boot = true; const a = feed(s, T0 + 5 * MIN, [A]); assert.equal(a.length, 1); assert.equal(a[0].title, '서버가 다시 시작됨'); assert.match(a[0].body, /13:05 에/);
     });
     await test('서버 다시 시작: 감시자가 방금 등급을 바꿔 생긴 재시작은 따로 알리지 않는다(기록에는 남는다)', () => {
@@ -413,9 +416,9 @@ async function test(name, fn) { try { await fn(); pass++; console.log('✅ ' + n
     });
     await test('브리핑 설정: 모르는 값은 버리고, 바꾼 순간의 구간은 이미 보낸 것으로 친다(바꾸자마자 오지 않는다)', () => {
         const s = fresh(), none = R.setPrefs(s, { brief: 'hourly', every: 5, after: 'no', boot: 1 }, T0);
-        assert.deepEqual(s.prefs, { brief: 'daily', every: 3, after: true, boot: false }); assert.equal(none.changed, false);
+        assert.deepEqual(s.prefs, { brief: 'daily', every: 3, after: true, boot: false, hush: true, fee: 10, only: [] }); assert.equal(none.changed, false);
         R.setPrefs(s, { every: true }, T0); R.setPrefs(s, { every: '0x8' }, T0); R.setPrefs(s, { __proto__: { brief: 'none' } }, T0); assert.equal(s.prefs.every, 3);   // 숫자가 아닌 것은 숫자로 바꿔 받지 않는다
-        R.setPrefs(s, { brief: 'hours', every: 12, after: false, boot: true }, T0); assert.deepEqual(s.prefs, { brief: 'hours', every: 12, after: false, boot: true });
+        R.setPrefs(s, { brief: 'hours', every: 12, after: false, boot: true }, T0); assert.deepEqual(s.prefs, { brief: 'hours', every: 12, after: false, boot: true, hush: true, fee: 10, only: [] });
         assert.deepEqual(run(s, T0, 30), []);
         const t = fresh(); assert.equal(R.setPrefs(t, { brief: 'twice' }, Date.UTC(2026, 11, 15, 13, 0)).text, '하루 두 번(9시 · 21시)'); assert.deepEqual(run(t, Date.UTC(2026, 11, 15, 13, 0), 5), []);
     });
@@ -818,6 +821,144 @@ async function test(name, fn) { try { await fn(); pass++; console.log('✅ ' + n
         const pub = await crypto.subtle.importKey('raw', Buffer.from(keys.publicKey, 'base64url'), { name: 'ECDSA', namedCurve: 'P-256' }, false, ['verify']);
         const ok = (text) => crypto.subtle.verify({ name: 'ECDSA', hash: 'SHA-256' }, pub, Buffer.from(h['X-Wd-Sig'], 'base64url'), new TextEncoder().encode(text));
         assert.equal(await ok(`seagnal-watchdog-link\n${T0}\nGET\n/api/watchdog/summary`), true); assert.equal(await ok(`seagnal-watchdog-link\n${T0 + 1}\nGET\n/api/watchdog/summary`), false);
+    });
+
+    // ───────────── 고른 기능 1단계(2026-12-16 — watchdog/DESIGN.md 「고른 기능 1단계 — 알림·설정·올려 둘 시간」) ─────────────
+    const pushes = (acts) => acts.filter((a) => a.t === 'push');
+    const OKF = { ok: true, ms: 40 };
+    /** 이번 달 전용 CPU 시간을 넣어 둔 평소 상태(감시 정상은 오늘 이미 보냄). 10달러 = 약 155시간(9,302분) */
+    const spent = (min, now = T0) => { const s = fresh(); s.months[L.kst(now).month] = min; s.last = { at: now - MIN, ok: true, ms: 40, level: 'ok' }; return s; };
+
+    await test('★요금 알림: 이번 달 추가 요금이 기준(기본 10달러)을 넘는 순간 한 번만 울린다 — 같은 달에는 다시 울리지 않고, 9시 알림에는 그 달 내내 적힌다', () => {
+        const s = spent(9400), c = L.DEFAULTS;   // 9,400분 × 0.0645/60 = 약 10.1달러
+        const a = pushes(L.step(s, OKF, T0, c));
+        assert.equal(a.length, 1); assert.equal(a[0].title, '이번 달 추가 요금이 10달러를 넘었습니다'); assert.equal(a[0].slot, 'cpu'); assert.equal(a[0].ask, false);
+        assert.match(a[0].body, /^12월 전용 CPU 156시간 40분 · 약 14,150원\(어림 · 약 10\.1\d달러\)\. 이 달이 끝날 때까지 매일 9시 알림에 적습니다\.$/);
+        assert.deepEqual(s.fee, { month: '2026-12', limit: 10, at: T0 }); assert.match(s.log.pop().text, /알림 기준 10달러를 넘음/);
+        assert.equal(pushes(L.step(s, OKF, T0 + MIN, c)).length, 0);                                   // 다음 분 — 다시 울리지 않는다
+        const nine = Date.UTC(2026, 11, 16, 0, 1); s.last.at = nine - MIN; s.months['2026-12'] = 9400;   // 다음 날 9시
+        const d = pushes(L.step(s, OKF, nine, c)); assert.equal(d.length, 1); assert.equal(d[0].daily, true); assert.equal(d[0].slot, 'daily');
+        assert.match(d[0].body, / · 이번 달 요금 알림 기준 10달러 넘음$/);
+        const v = L.view(s, nine, c); assert.equal(v.fee.over, T0); assert.equal(v.fee.limit, 10); assert.equal(v.fee.usd, Math.round(9400 / 60 * 0.0645 * 100) / 100);
+    });
+    await test('★요금 알림: 달이 바뀌면 다시 센다(새 달에 넘으면 또 한 번) · 기준을 바꾸면 그 기준으로 다시 센다 · 0 = 받지 않음', () => {
+        const s = spent(9400), c = L.DEFAULTS; L.step(s, OKF, T0, c);
+        const jan = Date.UTC(2027, 0, 2, 4, 0); s.last.at = jan - MIN; s.daily = L.kst(jan).day;
+        assert.equal(pushes(L.step(s, OKF, jan, c)).length, 0); assert.equal(L.feeOver(s, jan), false);   // 1월 — 아직 0분이라 넘지 않았다 · 12월 표시는 1월에 「넘음」으로 남지 않는다
+        s.months['2027-01'] = 9400; const a = pushes(L.step(s, OKF, jan + MIN, c));
+        assert.equal(a.length, 1); assert.equal(s.fee.month, '2027-01');                              // 새 달에 넘으면 또 한 번
+        s.prefs.fee = 20; assert.equal(L.feeOver(s, jan + MIN), false); assert.equal(pushes(L.step(s, OKF, jan + 2 * MIN, c)).length, 0);   // 20달러 기준 — 아직 안 넘음
+        s.months['2027-01'] = 18700; const b = pushes(L.step(s, OKF, jan + 3 * MIN, c)); assert.equal(b[0].title, '이번 달 추가 요금이 20달러를 넘었습니다');
+        const z = spent(99999); z.prefs.fee = 0; assert.equal(pushes(L.step(z, OKF, T0, c)).length, 0); assert.equal(L.view(z, T0, c).fee.over, 0);   // 받지 않음
+    });
+    await test('★감시가 쉬었다 돌아오면(10분 넘게): 「HH:MM~HH:MM 감시가 쉬었습니다」 알림 한 건 · 기록 한 줄 · 홈 노란 줄은 24시간쯤 — 몇 분 빠진 것은 알리지 않는다', () => {
+        const c = L.DEFAULTS, s = fresh();
+        L.step(s, OKF, T0, c);
+        assert.equal(pushes(L.step(s, OKF, T0 + 5 * MIN, c)).length, 0);                                  // 5분 빈 것은 흔한 일 — 알리지 않는다
+        const back = T0 + 5 * MIN + 310 * MIN, a = pushes(L.step(s, OKF, back, c));                       // 13:05 → 18:15
+        assert.equal(a.length, 1); assert.equal(a[0].title, '감시가 13:05~18:15 쉬었습니다'); assert.equal(a[0].slot, 'gap'); assert.equal(a[0].ask, false); assert.equal(a[0].kind, undefined);   // 끌 수 없는 알림(kind 없음)
+        assert.match(a[0].body, /^5시간 10분 동안 서버를 확인하지 못했습니다\. 지금은 다시 확인 중이고, 그 사이 일은 모릅니다\. 지금 응답 0\.04초\.$/);
+        assert.match(s.log.find((e) => /쉬었습니다/.test(e.text)).text, /감시가 13:05~18:15 쉬었습니다\(약 5시간 10분\) — 그 사이 서버를 확인하지 못했습니다/);
+        assert.equal(L.view(s, back + MIN, c).rest, '감시가 13:05~18:15 쉬었습니다');
+        assert.equal(L.view(s, back + 1439 * MIN, c).rest, '감시가 12/15 13:05~18:15 쉬었습니다');   // 다음 날이면 날짜를 붙인다
+        assert.equal(L.view(s, back + 1441 * MIN, c).rest, '');                                          // 24시간이 지나면 노란 줄은 없다(기록 줄은 남는다)
+    });
+    await test('★9시를 끼고 쉬었다 돌아오면: 「쉬었습니다」는 울리고 9시 「감시 정상」은 소리 없이 · 본문에 「감시가 쉬어 HH:MM에 보냅니다」', () => {
+        const c = L.DEFAULTS, s = L.initialState(); s.daily = '2026-12-15';
+        L.step(s, OKF, Date.UTC(2026, 11, 15, 18, 10), c);                                               // 12/16 03:10
+        const a = pushes(L.step(s, OKF, Date.UTC(2026, 11, 16, 0, 20), c));                              // 12/16 09:20
+        assert.deepEqual(a.map((x) => [x.title, !!x.quiet, x.slot]), [['감시가 03:10~09:20 쉬었습니다', false, 'gap'], ['감시 정상', true, 'daily']]);
+        assert.match(a[1].body, /^감시가 쉬어 09:20에 보냅니다\. 감시자가 살아 있습니다\./);
+    });
+    await test('★올려 둘 시간: 고른 시간까지는 안정돼도 내리지 않고, 그 뒤 10분 연속 정상이면 내린다 — 1·3·6시간 · 「안정되면」은 규칙 그대로', () => {
+        const c = cfg();
+        for (const [hold, until] of [[0, 0], [60, 60], [180, 180], [360, 360]]) {
+            const s = alerted(c), up = T0 + 3 * MIN; L.scaled(s, 'up', { ok: true }, up, c, 'user', hold);
+            assert.equal(s.holdMin, until); assert.equal(s.keep, false); assert.equal(L.view(s, up, c).calm.until, until ? up + until * MIN : 0);
+            let downAt = 0; for (let m = 1; m <= until + 30 && !downAt; m++) if (L.step(s, OKF, up + m * MIN, c).some((x) => x.t === 'scale' && x.dir === 'down')) downAt = m;
+            // 올린 뒤 3분은 쉬는 시간(GRACE) — 첫 연속 정상은 4분째부터 센다. 고른 시간이 그보다 길면 고른 시간이 끝나는 분에 내린다
+            assert.equal(downAt, Math.max(until, 13), `hold ${hold}`);
+        }
+        const s = alerted(c); L.scaled(s, 'up', { ok: true }, T0 + 3 * MIN, c, 'user', 180);
+        assert.match(s.log.pop().text, /최소 3시간 0분 유지\(올려 둘 시간을 골라서\)/);
+    });
+    await test('★「내가 내릴 때까지」(-1): 며칠이 지나도 스스로 내리지 않는다 · 하루마다 「전용 CPU 사용 계속」에 그 사실을 적는다 · [원래대로 내리기]로만 내린다', () => {
+        const c = cfg(), s = alerted(c), up = T0 + 3 * MIN; L.scaled(s, 'up', { ok: true }, up, c, 'user', -1);
+        assert.equal(s.keep, true); assert.equal(s.holdMin, 0); assert.equal(L.view(s, up, c).calm.keep, true);
+        const all = []; for (let m = 1; m <= 1450; m++) all.push(...L.step(s, OKF, up + m * MIN, c));
+        assert.equal(all.some((x) => x.t === 'scale'), false); assert.equal(s.phase, 'up');
+        assert.match(pushes(all).find((x) => x.title === '전용 CPU 사용 계속').body, /「내가 내릴 때까지」로 올려 두어 스스로 내려가지 않습니다\.$/);
+        assert.deepEqual(L.command(s, 'down', up + 1500 * MIN, c), [{ t: 'scale', dir: 'down', by: 'user' }]);
+        L.scaled(s, 'down', { ok: true }, up + 1500 * MIN, c, 'user'); assert.equal(s.keep, false); assert.equal(s.holdRule, 0);
+    });
+    await test('★재발 규칙과 고른 값 가운데 큰 쪽: 되돌린 지 얼마 안 돼 두 번째로 올리면 규칙이 2시간 — 1시간을 골라도 2시간, 6시간을 고르면 6시간', () => {
+        const c = cfg();
+        for (const [hold, want] of [[60, 120], [360, 360], [0, 120]]) {
+            const s = alerted(c); s.relapses = 2; L.scaled(s, 'up', { ok: true }, T0 + 3 * MIN, c, 'user', hold);
+            assert.equal(s.holdMin, want, `hold ${hold}`); assert.equal(s.holdRule, 120);
+        }
+        // 사용 중에 [시간 바꾸기] — 규칙의 최소 유지보다 줄이지 않는다 · 늘리는 것은 지금부터 · 「안정되면」은 규칙 그대로
+        const s = alerted(c); s.relapses = 2; const up = T0 + 3 * MIN; L.scaled(s, 'up', { ok: true }, up, c, 'user', 0);
+        assert.match(L.command(s, 'hold', up + 30 * MIN, c, 60)[0].text, /^15:03까지 유지하고/); assert.equal(s.holdMin, 120);       // 30분째 + 1시간 = 90분 < 규칙 120분
+        L.command(s, 'hold', up + 30 * MIN, c, 360); assert.equal(s.holdMin, 390);
+        L.command(s, 'hold', up + 30 * MIN, c, -1); assert.equal(s.keep, true);
+        L.command(s, 'hold', up + 30 * MIN, c, 0); assert.equal(s.keep, false); assert.equal(s.holdMin, 120);
+        assert.equal(L.command(s, 'hold', up, c, 45)[0].text, '올려 둘 시간을 고르지 않았습니다.');                                  // 고를 수 없는 값은 버린다
+        assert.deepEqual(L.command(alerted(c), 'approve', T0, c, 180), [{ t: 'scale', dir: 'up', by: 'user', hold: 180 }]);
+        assert.deepEqual(L.command(alerted(c), 'approve_alert', T0, c, 180), [{ t: 'scale', dir: 'up', by: 'user' }]);   // 알림창의 [올리기]는 지금 규칙 그대로
+    });
+    await test('★경고 알림 본문: 시작 시각(「13:00부터」)과 「1시간 약 90원(어림) · 서버가 한 번 다시 시작」 · 경고 자리(alert)에서 울림 · 풀림은 같은 자리에 소리 없이', () => {
+        const s = fresh(), a = feed(s, T0, [DOWN, DOWN, DOWN]);
+        assert.equal(a[0].slot, 'alert'); assert.equal(a[0].quiet, undefined);
+        assert.match(a[0].body, /· 12:59부터 약 3분째\. 전용 CPU 로 올릴까요\?.* 올리면 1시간 약 90원\(어림\) · 서버가 한 번 다시 시작합니다\.$/);
+        const b = feed(s, T0 + 3 * MIN, Array(10).fill(OK)).filter((x) => x.t === 'push');
+        assert.deepEqual(b.map((x) => [x.title, x.slot, x.quiet]), [['서버 응답 정상', 'alert', true]]); assert.match(b[0].body, /\(12:59~13:\d\d\)\.$/);   // 처음 나빠진 때 = 첫 나쁜 확인 바로 앞(그 사이 언제 나빠졌는지 모른다 — 종전 「약 N분째」와 같은 셈)
+    });
+    await test('★살펴볼 것: 항목마다 한 줄 — 빨강이 먼저 · 휴대폰 없음 · Fly 열쇠 · 요금 · 감시자가 올리지 않은 전용 CPU · 서버 요약 못 받음 · 알림 넘기기 실패 · 감시 쉼', () => {
+        const c = L.DEFAULTS, now = T0;
+        assert.deepEqual(R.lookItems(fresh(), null, now, c, { devices: 1 }), []);
+        assert.deepEqual(R.lookItems(fresh(), null, now, c, {}), []);                                      // 휴대폰 수를 모르면 그 항목은 건너뛴다(0 과 섞지 않는다)
+        const s = spent(9400); L.step(s, OKF, now, c);                                                     // 요금 넘음
+        s.fly = { at: now - 60 * MIN, ok: false, key: true, odd: true, text: 'Fly 응답 401 — unauthorized' };
+        s.rests = [{ from: now - 300 * MIN, to: now - 200 * MIN }];
+        const srv = { at: now - 40 * MIN, tried: now - MIN, err: 'timeout', relay: { ok: 3, fail: 1, lastOk: now - 90 * MIN, lastFail: { at: now - 80 * MIN, why: '감시자 응답 500', title: '💬 관리자와 대화' } } };
+        const l = R.lookItems(s, srv, now, c, { devices: 0 });
+        assert.deepEqual(l.map((x) => [x.level, x.text]), [
+            ['red', '알림 받는 휴대폰이 없습니다'], ['red', '등급을 바꿀 수 없음 · Fly 열쇠 문제'], ['yellow', '이번 달 요금 알림 기준 10달러를 넘었습니다'],
+            ['yellow', '감시자가 올리지 않았는데 전용 CPU 입니다'], ['yellow', '서버 요약을 12:20 뒤로 받지 못했습니다'], ['yellow', '서버 알림 넘기기 실패'], ['yellow', '감시가 08:00~09:40 쉬었습니다']]);
+        assert.equal(l[1].sub, '12/15 12:00 Fly 응답 401 — unauthorized'); assert.equal(l[5].sub, '12/15 11:40 「💬 관리자와 대화」 — 감시자 응답 500');
+        s.phase = 'up'; assert.equal(R.lookItems(s, srv, now, c, {}).some((x) => /올리지 않았는데/.test(x.text)), false);   // 감시자가 올렸으면 이상하지 않다
+        assert.equal(R.lookItems(fresh(), { at: 0, tried: now, err: '서버 응답 404' }, now, c, {})[0].text, '서버 요약을 한 번도 받지 못했습니다');
+        assert.deepEqual(R.lookItems(fresh(), { at: now - 10 * MIN, tried: now, err: '', relay: { lastOk: now, lastFail: { at: now - MIN, why: 'x', title: 't' } } }, now, c, {}), []);   // 실패 뒤에 성공했으면 없다 · 10분 전에 받았으면 없다
+    });
+    await test('★9시 제목: 「감시 정상 · 살펴볼 것 N가지」 — 본문 첫 줄이 가장 급한 것 · 0가지면 「감시 정상」 · 별일 없는 정리는 「별일 없으면 울리지 않기」면 목록에만', () => {
+        const day = () => ({ t: 'push', daily: true, title: '감시 정상', body: '감시자가 살아 있습니다.' });
+        const a = [day()]; R.applyLooks(a, [{ level: 'red', text: '알림 받는 휴대폰이 없습니다' }, { level: 'yellow', text: 'x' }], fresh());
+        assert.equal(a[0].title, '감시 정상 · 살펴볼 것 2가지'); assert.equal(a[0].body, '알림 받는 휴대폰이 없습니다\n감시자가 살아 있습니다.');
+        const b = [day()]; R.applyLooks(b, [], fresh()); assert.deepEqual(b[0], day());
+        const calm = () => ({ t: 'push', slot: 'brief', calm: true, title: '1시간 정리', body: '' }), bad = () => ({ ...calm(), calm: false });
+        const s = fresh(), c1 = [calm(), bad()]; R.applyLooks(c1, [], s); assert.deepEqual(c1.map((x) => !!x.only), [true, false]);   // 기본 켬 — 별일 없는 것만 목록에만
+        const c2 = [calm()]; R.applyLooks(c2, [{ text: 'x' }], s); assert.equal(!!c2[0].only, false);                                 // 살펴볼 것이 있으면 울린다
+        s.prefs.hush = false; const c3 = [calm()]; R.applyLooks(c3, [], s); assert.equal(!!c3[0].only, false);                         // 끄면 정리는 늘 울린다
+        // briefs 가 calm 을 바르게 다는가 — 느림이 있던 시간은 calm 이 아니다
+        const t = fresh(); t.prefs.brief = 'hours'; t.prefs.every = 1; t.briefed = '';
+        feed(t, T0, [OK, SLOW, OK]); const acts = []; R.briefs(t, acts, T0 + 60 * MIN + MIN, cfg());
+        assert.equal(acts[0].slot, 'brief'); assert.equal(acts[0].calm, false);
+    });
+    await test('★알림 종류(설정): 묶음 다섯은 「울림 / 목록에만」을 고를 수 있고, 늘 울리는 9가지와 모르는 이름은 받지 않는다 · 서버가 보낸 이름을 묶음으로', () => {
+        const s = fresh();
+        assert.deepEqual(R.setPrefs(s, { mute: { kind: 'ask', on: true } }, T0).changed, true); assert.deepEqual(s.prefs.only, ['ask']);
+        R.setPrefs(s, { mute: { kind: 'etc', on: true } }, T0); R.setPrefs(s, { mute: { kind: 'claude', on: true } }, T0); assert.deepEqual(s.prefs.only, ['ask', 'claude', 'etc']);   // 순서는 KINDS 그대로
+        R.setPrefs(s, { mute: { kind: 'ask', on: false } }, T0); assert.deepEqual(s.prefs.only, ['claude', 'etc']);
+        for (const bad of [{ kind: 'alert', on: true }, { kind: '서버 경고와 허가 요청', on: true }, { kind: 'ask', on: 'yes' }, 'ask']) assert.equal(R.setPrefs(s, { mute: bad }, T0).changed, false);
+        assert.equal(R.ALWAYS.length, 9); assert.equal(R.KINDS.length, 5);
+        assert.deepEqual(['문의', 'claude', '특보', 'storage', '그 밖', undefined, 'weird'].map(R.kindOf), ['ask', 'claude', 'warn', 'data', 'etc', 'etc', 'etc']);
+        assert.equal(R.setPrefs(s, { fee: 7 }, T0).changed, false); R.setPrefs(s, { fee: 20 }, T0); assert.equal(s.prefs.fee, 20); R.setPrefs(s, { hush: false }, T0); assert.equal(s.prefs.hush, false);
+        assert.equal(R.prefsText(s.prefs, '매일 아침 9시'), '정리 브리핑 매일 아침 9시 · 일이 끝난 뒤 보고 울림 · 서버 다시 시작 목록에만 · 요금 알림 20달러 · 목록에만: 클로드, 그 밖');
+    });
+    await test('원화 어림 won: cost 와 같은 계산 — 1시간 약 90원 · 3시간 약 270원 · 6시간 약 540원 · 하루 약 2,170원', () => {
+        assert.deepEqual([60, 180, 360, 1440].map((m) => L.won(m, L.DEFAULTS)), ['약 90원', '약 270원', '약 540원', '약 2,170원']);
+        assert.match(L.cost(60, L.DEFAULTS), /\(약 90원\)$/); assert.match(L.cost(1440, L.DEFAULTS), /\(약 2170원\)$/);
     });
 
     console.log(`\n${pass} PASS / ${fail} FAIL`);

@@ -136,7 +136,7 @@ async function check(name, fn) { try { await fn(); console.log('✅', name); pas
             const w = await open(base([SLOW, SLOW, SLOW, SLOW, SLOW, SLOW, SLOW]));   // 20:59 에 경고(5번째) → 21:04 부터 자동
             assert.equal(await w.t('pill'), '경고 · 느림 7분째'); assert.ok((await w.cls()).includes('bad'));
             assert.equal(await w.t('n-say'), '답이 없고 계속 나쁘면 약 3분 뒤 자동으로 올립니다.');
-            assert.equal(await w.p.locator('#askrow').isVisible(), true); assert.match(await w.t('n-cost'), /^올리면 1시간에 약 0\.06달러\(약 90원\) 추가\(어림\) · 서버가 한 번 다시 시작합니다$/);
+            assert.equal(await w.p.locator('#askrow').isVisible(), true); assert.equal(await w.t('n-cost'), '올리면 1시간 약 90원(어림) · 서버가 한 번 다시 시작합니다');   // 2026-12-16 고른 기능 다-3 — 경고 알림 본문과 같은 말(원화 어림)
             await w.shot('alerted');
             await w.p.locator('#ignore').click(); await w.p.waitForFunction(() => /등급을 바꾸지 않고 둡니다/.test(document.getElementById('n-say').textContent));
             assert.match(await w.t('n-say'), /^지금은 등급을 바꾸지 않고 둡니다\. 약 30분 뒤에도 나쁘면 다시 묻습니다\(그동안 자동으로 올리지 않습니다\)\.$/);

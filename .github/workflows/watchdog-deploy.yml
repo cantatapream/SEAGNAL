@@ -86,9 +86,11 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        # 감시자 버전 = 이 작업의 실행 번호 · 설치 날짜 = 한국 날짜 MM/DD — 관리자 앱 설정 맨 아래 「감시자 버전 N · MM/DD 설치」(watchdog/src/core.mjs /api/state 의 version).
+        # --var 이름:값 은 wrangler deploy 가 받아 [vars] 와 함께 감시자 값으로 넣는다(wrangler 4.173.1 의 collectKeyValues — 첫 「:」 앞이 이름). 비밀이 아니다
         run: |
           set -o pipefail   # tee 로 넘겨도 올리기 실패가 실패로 남게
-          npx --yes "$WRANGLER" deploy 2>&1 | tee "$RUNNER_TEMP/deploy.log"
+          npx --yes "$WRANGLER" deploy --var "WATCHDOG_VERSION:${{ github.run_number }}" --var "WATCHDOG_INSTALLED:$(TZ=Asia/Seoul date +%m/%d)" 2>&1 | tee "$RUNNER_TEMP/deploy.log"
 
       # 비밀 값은 코드와 따로 넣는다(한 번 넣으면 다음 배포에도 남는다). 파일은 넣자마자 지운다.
       # 올리기와 이 단계 사이에는 감시자가 비밀번호 없이 떠 있지만, 그때는 모든 요청이 503 으로 닫혀 있다(core.guard).

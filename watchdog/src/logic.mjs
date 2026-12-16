@@ -38,6 +38,9 @@ export const DEFAULTS = {
     RELAPSE_MIN: 30,        // 되돌린 뒤 이 안에 다시 나빠지면 「재발」로 센다 — 다음에 올릴 때 최소 유지 1시간, 또 그러면 2시간, 4시간 …
     MOVE_MIN: 10,           // 올림·내림 진행 단계(화면 게이지)를 지켜보는 시간. 이 안에 못 본 단계는 「확인 못 함」으로 남긴다 — 없으면 끝내 못 본 단계가 영영 「하는 중」으로 보인다
     GAP_MIN: 3,             // 잰 값 사이가 이보다 벌어지면 「연속」 세기를 처음부터 — 없으면 감시자가 몇 분 쉬었다 돌아와 표본 하나로 「30분 연속 정상」·「계속 나쁨」으로 친다
+    // ▼감시가 쉬었다 돌아오면 알림(2026-12-16 고른 기능 나-1). GAP_MIN 과 따로 둔다 — 3분으로 알리면 예약 실행이 몇 분 빠지는 흔한 일마다 울린다.
+    //   10분 = 그 사이에 장애 경고(3분 이어짐)와 자동 올림(경고 뒤 5분)이 둘 다 늦었을 수 있는 길이. 없으면 감시자가 몇 시간 쉬어도 다음 날 9시 알림이 안 와야 안다.
+    RESUME_MIN: 10,
     EXTRA_USD_PER_HOUR: 0.0645, // 전용 2개·4GB(0.0861) − 공유 8개·2GB(0.0216) 시간당 달러. ⚠미국 기준 요금표 값이고 도쿄 값은 확인하지 못했다(DESIGN.md 「비용 계산과 기록」)
     KRW_PER_USD: 1400,      // ⚠어림값(확인하지 않았다) — 원화는 "약"으로만 보여 준다
     LOG_MAX: 200,           // 저장소 값 하나의 크기 한도 안에 넉넉히 들게
@@ -64,10 +67,18 @@ export function initialState() {
         build: '', bootWhy: {},     // 서버가 말해 준 「버전 표식」과, 다시 시작한 때마다의 까닭 { [그때 ms]: 'deploy'(새 버전) · 'same'(같은 버전 그대로) · 'grade'(감시자가 등급을 바꿈) } — 모르면 칸이 없다
         recent: [], bootBad: {},    // 최근 10분 안에 나빴던 확인의 때들과, 새 버전을 올리며 다시 시작한 때마다 그 앞 10분에 나빴던 분 수 { [그때 ms]: 분 }
         inc: null, incidents: [],   // 경고부터 정상으로 돌아올 때까지를 「일」 하나로 묶는다: 지금 진행 중인 것 + 끝난 것들 { from, to, kind, up(전용 CPU 분) }
-        prefs: { brief: 'daily', every: 3, after: true, boot: false },   // 브리핑 주기(daily·twice·weekly·hours·none) · hours 일 때 몇 시간마다 · 일이 끝난 뒤 보고 · 서버 다시 시작 알림
+        // 브리핑 주기(daily·twice·weekly·hours·none) · hours 일 때 몇 시간마다 · 일이 끝난 뒤 보고 · 서버 다시 시작 알림(after·boot — false 면 울리지 않고 목록에만)
+        // · hush = 별일 없는 정리 브리핑은 울리지 않고 목록에만 · fee = 이번 달 추가 요금 알림 기준(달러, 0 = 받지 않음) · only = 목록에만 둘 서버 알림 묶음(report.mjs KINDS 의 id)
+        prefs: { brief: 'daily', every: 3, after: true, boot: false, hush: true, fee: 10, only: [] },
         briefed: '',                // 마지막으로 보낸 정리 브리핑의 표식(저녁 정리·몇 시간마다 정리가 같은 것을 두 번 보내지 않게)
         // ── 홈 화면 「최근 60분 선」용(2026-12-15 사용자 선택 「B안 최근 60분 선」 — DESIGN.md 「홈 맨 위 — 최근 60분 선」). 경고·전환 판단에는 쓰지 않는다 ──
         mins: [],                   // 최근 60분의 1분 값 [[잰 때 ms, 응답 ms 또는 -1(답 없음)], …] — 오래된 것은 step 이 버린다
+        // ── 고른 기능 1단계(2026-12-16 — DESIGN.md 「고른 기능 1단계 — 알림·설정·올려 둘 시간」) ──
+        rests: [],                  // 감시가 RESUME_MIN 넘게 쉬었던 때들(지난 24시간 것만) { from(쉬기 전 마지막 확인), to(돌아온 확인) } — 홈 노란 줄 · 「살펴볼 것」
+        fee: null,                  // 이번 달 요금이 알림 기준을 넘은 것을 알린 표식 { month:'2026-12', limit(그때의 기준 달러), at } — 같은 달·같은 기준이면 다시 울리지 않는다
+        fly: null,                  // 마지막으로 Fly 에 물어본 결과 { at, ok, key(열쇠 문제인가), odd(감시자가 올리지 않았는데 전용인가), text } — 「살펴볼 것」 · 설정의 Fly 연결 줄
+        ping: null,                 // 마지막 시험 알림 { at, n(그때 등록된 휴대폰 수) } — 도착은 등록 줄의 pong 으로 본다(core /api/notice)
+        keep: false, holdRule: 0,   // keep = 「내가 내릴 때까지」를 골라 올렸다(자동으로 내리지 않는다) · holdRule = 올릴 때 규칙(holdFor)이 정한 최소 유지 — [시간 바꾸기]가 이보다 줄이지 않는다
     };
 }
 
@@ -89,6 +100,17 @@ export function cost(min, cfg) {
     const usd = (min / 60) * cfg.EXTRA_USD_PER_HOUR;
     return `약 ${usd.toFixed(2)}달러(약 ${Math.round(usd * cfg.KRW_PER_USD / 10) * 10}원)`;
 }
+/**
+ * 전용 CPU 로 쓴 분을 원화 어림 한 마디로(cost 와 같은 계산 — 화면·알림의 「1시간 약 90원(어림)」 꼴에 쓴다).
+ * 예: won(60, DEFAULTS) → '약 90원' · won(1440, DEFAULTS) → '약 2,170원' · won(180, DEFAULTS) → '약 270원'
+ * @param {number} min @param {object} cfg @returns {string} [연계] ← alertBody · view(hourWon·dayWon) · 요금 알림 · public/index.html 올려 둘 시간 창
+ */
+export function won(min, cfg) {
+    const w = Math.round((min / 60) * cfg.EXTRA_USD_PER_HOUR * cfg.KRW_PER_USD / 10) * 10;
+    return `약 ${String(w).replace(/\B(?=(\d{3})+$)/g, ',')}원`;
+}
+/** 이번 달 추가 요금(달러 숫자). 예: monthUsd(s, now, DEFAULTS) → 2.51 @param {object} s @param {number} now @param {object} cfg @returns {number} [연계] ← step(요금 알림) · view · report.lookItems */
+export function monthUsd(s, now, cfg) { return (monthMin(s, now) / 60) * cfg.EXTRA_USD_PER_HOUR; }
 
 /** 잰 값 하나를 정상/느림/장애로 나눈다. 예: level({ok:true,ms:4200}, DEFAULTS) → 'slow' @param {{ok:boolean,ms:number}} obs @param {object} cfg @returns {'ok'|'slow'|'down'} [연계] ← step */
 export function level(obs, cfg) {
@@ -103,10 +125,24 @@ export function level(obs, cfg) {
  * [연계] ← 이 파일의 step·command·scaled · core.mjs(알림 못 보냄·Fly 시험·등급 되돌아감)
  */
 export function note(s, now, text, cfg) { s.log.push({ at: now, text: `${kst(now).hm} ${text}` }); if (s.log.length > cfg.LOG_MAX) s.log.splice(0, s.log.length - cfg.LOG_MAX); }
-function push(acts, title, body, ask) { acts.push({ t: 'push', title, body, ask: !!ask }); }
+/**
+ * 알림 한 건을 「할 일」에 보탠다. more = 알림 자리와 울림(2026-12-16 고른 기능 다-1):
+ *   slot = 자리 — 같은 자리의 새 알림이 휴대폰 알림창에서 앞의 것을 덮는다(public/sw.js 의 tag). alert(서버 경고 → 올림 → 풀림) · cpu(전용 CPU 하루 넘게 · 요금) · boot · daily · brief · gap · link
+ *   quiet = 소리 없이 바꾼다(풀림처럼 단순한 상태 변경) · kind = 설정 「알림 종류」에서 끌 수 있는 묶음(after · boot — core.notify 가 「목록에만」으로 돌린다)
+ * 새 경고와 다시 묻는 알림은 quiet 를 달지 않는다 — 덮어도 다시 울린다(sw.js renotify).
+ */
+function push(acts, title, body, ask, more) { acts.push({ t: 'push', title, body, ask: !!ask, ...more }); }
+const ALERT = { slot: 'alert' }, CALM = { slot: 'alert', quiet: true };
 // cfg.AUTO_MODE 는 probe.config 가 소문자·세 값(always·never·night) 중 하나로 맞춰 준다
 function autoAllowed(now, cfg) { const h = kst(now).hour; return cfg.AUTO_MODE === 'always' || (cfg.AUTO_MODE === 'night' && (h >= 23 || h < 7)); }
-function monthMin(s, now) { return (s.months[kst(now).month] || 0) + (s.phase === 'up' ? (now - s.upAt) / MIN : 0); }
+export function monthMin(s, now) { return (s.months[kst(now).month] || 0) + (s.phase === 'up' ? (now - s.upAt) / MIN : 0); }
+/** 이번 달 요금이 알림 기준을 넘은 것을 이미 알렸고, 그 기준이 지금 설정 그대로인가. 예: 12월에 10달러를 넘겨 알렸고 기준이 10달러 그대로 → true @param {object} s @param {number} now @returns {boolean} [연계] ← step · view · report.lookItems */
+export function feeOver(s, now) { return !!s.fee && s.fee.month === kst(now).month && s.fee.limit === s.prefs.fee && s.prefs.fee > 0; }
+/** 쉬었던 구간을 「03:10~08:20」 꼴로(날이 다르면 날짜를 붙인다). 예: restWords({from, to}, now) → '03:10~08:20' · '12/15 23:50~00:20' @param {{from:number,to:number}} r @param {number} now @returns {string} [연계] ← step · view · report.lookItems */
+export function restWords(r, now) {
+    const a = kst(r.from), b = kst(r.to), today = kst(now).day;
+    return `${a.day === today && b.day === today ? a.hm.slice(6) : a.hm}~${b.day === a.day ? b.hm.slice(6) : b.hm}`;
+}
 
 /** 시간대별 응답 시간 통계에 한 번 잰 값을 보탠다(앱의 「최근 24시간」 표). [연계] ← step */
 function addStat(s, obs, lv, now, cfg) {
@@ -153,7 +189,8 @@ function track(s, obs, lv, now, cfg, gap, acts) {
         if (why === 'deploy' && s.recent.length) s.bootBad[now] = s.recent.length;   // 새 버전을 올리던 앞 10분에 나빴던 분 수
         note(s, now, '서버가 다시 시작됨' + (why ? ` — ${BOOT_WHY[why]}` : ''), cfg);
         // 감시자가 방금 등급을 바꿔 생긴 재시작은 이미 알렸으니 다시 알리지 않는다
-        if (s.prefs.boot && now >= s.graceUntil) push(acts, '서버가 다시 시작됨', `${kst(now).hm.slice(6)} 에 서버가 다시 시작한 것을 확인했습니다${why ? `(${BOOT_WHY[why]})` : ''}. 지금 응답은 ${obs.ok ? sec(obs.ms) + '초' : '없습니다'}.`);
+        // 설정에서 끈 경우(prefs.boot false)에도 만든다 — 울리지 않고 목록에만 남는다(core.notify 가 kind 로 가른다)
+        if (now >= s.graceUntil) push(acts, '서버가 다시 시작됨', `${kst(now).hm.slice(6)} 에 서버가 다시 시작한 것을 확인했습니다${why ? `(${BOOT_WHY[why]})` : ''}. 지금 응답은 ${obs.ok ? sec(obs.ms) + '초' : '없습니다'}.`, false, { slot: 'boot', kind: 'boot' });
     }
     s.started = obs.started;
     if (obs.build) s.build = obs.build;
@@ -193,6 +230,14 @@ export function step(s, obs, now, cfg) {
     // 감시자가 몇 분 쉬었다 돌아왔으면(예약 실행 누락·재시작) 그 전의 「연속」은 믿지 않는다
     const gap = !!s.last && now - s.last.at > cfg.GAP_MIN * MIN;
     if (gap) Object.assign(s, { slowCount: 0, downCount: 0, okCount: 0, badRun: 0, goodSince: 0 });
+    // 감시가 RESUME_MIN 넘게 쉬었다 돌아왔다 → 알림 한 건(끌 수 없음) + 기록 한 줄 + 홈 노란 줄(view.rest). 그 사이 일은 모른다고 적는다 — 쉰 동안이 「아무 일 없음」으로 읽히지 않게
+    const rested = !!s.last && now - s.last.at > cfg.RESUME_MIN * MIN;
+    if (rested) {
+        const r = { from: s.last.at, to: now }, w = restWords(r, now);
+        s.rests = [...(s.rests || []).filter((x) => x.to > now - 1440 * MIN), r];   // 24시간 안의 것만 둔다 — 쓰는 곳(홈 노란 줄 · 「살펴볼 것」)이 둘 다 지난 24시간만 본다. 지난 것은 기록 줄에 남아 있다
+        note(s, now, `감시가 ${w} 쉬었습니다(약 ${span((now - r.from) / MIN)}) — 그 사이 서버를 확인하지 못했습니다`, cfg);
+        push(acts, `감시가 ${w} 쉬었습니다`, `${span((now - r.from) / MIN)} 동안 서버를 확인하지 못했습니다. 지금은 다시 확인 중이고, 그 사이 일은 모릅니다. 지금 응답 ${obs.ok ? sec(obs.ms) + '초' : '없음'}.`, false, { slot: 'gap' });
+    }
     s.last = { at: now, ok: obs.ok, ms: obs.ms, level: lv };
     addStat(s, obs, lv, now, cfg);
     track(s, obs, lv, now, cfg, gap, acts);
@@ -210,11 +255,22 @@ export function step(s, obs, now, cfg) {
         }
     }
 
+    // 이번 달 추가 요금이 설정의 기준(prefs.fee 달러)을 넘는 순간 한 번 울린다. 같은 달·같은 기준이면 다시 울리지 않고, 달이 바뀌거나 기준을 바꾸면 다시 센다(사용자 결정 2026-12-16 「한 번만」).
+    // 그 달이 끝날 때까지는 9시 알림(아래 over)·홈 전용 CPU 카드·「살펴볼 것」에 계속 적힌다. 0 = 받지 않음
+    const lim = s.prefs.fee, mm = monthMin(s, now);
+    if (lim > 0 && monthUsd(s, now, cfg) > lim && !feeOver(s, now)) {
+        s.fee = { month: t.month, limit: lim, at: now };
+        note(s, now, `이번 달 추가 요금이 알림 기준 ${lim}달러를 넘음 — 전용 CPU ${span(mm)}, ${cost(mm, cfg)}`, cfg);
+        push(acts, `이번 달 추가 요금이 ${lim}달러를 넘었습니다`, `${Number(t.month.slice(5))}월 전용 CPU ${span(mm)} · ${won(mm, cfg)}(어림 · 약 ${monthUsd(s, now, cfg).toFixed(2)}달러).${s.phase === 'up' ? ' 지금 전용 CPU 사용 중입니다. 내리려면 앱의 [원래대로 내리기]를 눌러 주세요.' : ''} 이 달이 끝날 때까지 매일 9시 알림에 적습니다.`, false, { slot: 'cpu' });
+    }
     // 매일 09시 뒤 첫 확인 때 「감시 정상」 — 감시자가 조용히 죽은 것과 서버가 멀쩡한 것이 같아 보이지 않게 (CLAUDE.md 결정로그 ②)
     if (t.hour >= 9 && s.daily !== t.day) {
         s.daily = t.day;
         const state = { normal: '평소', alerted: '경고 중', ignored: '경고 중(그냥 두기)', up: `전용 CPU 사용 중(${span((now - s.upAt) / MIN)}째)` }[s.phase];
-        acts.push({ t: 'push', daily: true, ask: false, title: '감시 정상', body: `감시자가 살아 있습니다. 지금 서버: ${state} · 방금 응답 ${obs.ok ? sec(obs.ms) + '초' : '없음'} · 이번 달 전용 CPU ${span(monthMin(s, now))}, 추가 요금 ${cost(monthMin(s, now), cfg)}` });   // daily 표시 — core.tick 이 Fly 의 실제 등급 한 줄을 덧붙인다
+        // daily 표시 — core.judge 가 Fly 의 실제 등급 한 줄을 덧붙이고, 「살펴볼 것」이 있으면 제목·첫 줄을 바꾼다(report.applyLooks).
+        // 감시가 9시를 끼고 쉬었다가 지금 돌아왔으면 위의 「쉬었습니다」가 울리므로 이 알림은 소리 없이 둔다(시안 notif_Nine — 두 장, 울림 한 번)
+        const over = feeOver(s, now) ? ` · 이번 달 요금 알림 기준 ${s.prefs.fee}달러 넘음` : '';
+        acts.push({ t: 'push', daily: true, ask: false, slot: 'daily', ...(rested ? { quiet: true } : {}), title: '감시 정상', body: `${rested ? `감시가 쉬어 ${t.hm.slice(6)}에 보냅니다. ` : ''}감시자가 살아 있습니다. 지금 서버: ${state} · 방금 응답 ${obs.ok ? sec(obs.ms) + '초' : '없음'} · 이번 달 전용 CPU ${span(monthMin(s, now))}, 추가 요금 ${cost(monthMin(s, now), cfg)}${over}` });
     }
     if (now < s.graceUntil) return acts;   // 등급을 막 바꿨다 — 재시작 중의 느림은 세지 않는다
     s.badRun = lv === 'ok' ? 0 : (s.badRun || 0) + 1;
@@ -232,7 +288,7 @@ export function step(s, obs, now, cfg) {
             const prev = s.incidents[s.incidents.length - 1];
             s.inc = { from: Math.max(s.bad ? s.bad.from : s.badSince, prev ? prev.to : 0), kind };
             note(s, now, `서버 응답 ${kind} — 경고 보냄 (${kind === '장애' ? cfg.DOWN_CHECKS : cfg.SLOW_CHECKS}분째${relapse ? ', 되돌린 지 얼마 안 돼 다시 나빠짐' : ''})`, cfg);
-            push(acts, `서버 응답 ${kind}`, alertBody(s, obs, now, cfg), true);
+            push(acts, `서버 응답 ${kind}`, alertBody(s, obs, now, cfg), true, ALERT);
         }
     } else if (s.phase === 'alerted' || s.phase === 'ignored') {
         if (lv === 'ok') {
@@ -241,7 +297,7 @@ export function step(s, obs, now, cfg) {
                 Object.assign(s, { phase: 'normal', slowCount: 0, downCount: 0, okCount: 0, relapses: Math.max(0, (s.relapses || 0) - 1) });
                 note(s, now, '서버 응답이 저절로 정상으로 돌아옴 (등급은 바꾸지 않음)', cfg);
                 closeInc(s, now, cfg, null);
-                push(acts, '서버 응답 정상', '등급을 바꾸지 않았는데 응답이 정상으로 돌아왔습니다.');
+                push(acts, '서버 응답 정상', `등급을 바꾸지 않았는데 응답이 정상으로 돌아왔습니다(${kst(s.badSince || s.alertedAt).hm.slice(6)}~${t.hm.slice(6)}).`, false, CALM);
             }
         } else {
             s.okCount = 0;
@@ -249,13 +305,13 @@ export function step(s, obs, now, cfg) {
                 if (now - s.ignoredAt >= cfg.IGNORE_REASK_MIN * MIN) {
                     Object.assign(s, { phase: 'alerted', alertedAt: now, remindedAt: now });
                     note(s, now, `「그냥 두기」 뒤 ${cfg.IGNORE_REASK_MIN}분이 지나도 계속 나쁨 — 다시 물음`, cfg);
-                    push(acts, `서버 응답 ${s.alertKind} 계속`, alertBody(s, obs, now, cfg), true);
+                    push(acts, `서버 응답 ${s.alertKind} 계속`, alertBody(s, obs, now, cfg), true, ALERT);
                 }
             } else if (autoAllowed(now, cfg) && now - s.alertedAt >= cfg.AUTO_AFTER_MIN * MIN && s.badRun >= cfg.DOWN_CHECKS) {   // 「계속 나쁘면」 — 5분 지난 뒤의 표본 하나로 올리지 않는다
                 acts.push({ t: 'scale', dir: 'up', by: 'auto' });
             } else if (now - s.remindedAt >= cfg.REMIND_MIN * MIN) {
                 s.remindedAt = now;
-                push(acts, `서버 응답 ${s.alertKind} 계속`, alertBody(s, obs, now, cfg), true);
+                push(acts, `서버 응답 ${s.alertKind} 계속`, alertBody(s, obs, now, cfg), true, ALERT);
             }
         }
     } else if (s.phase === 'up') {
@@ -266,25 +322,26 @@ export function step(s, obs, now, cfg) {
         if (s.verified && kind && now - (s.upWarnAt || 0) >= cfg.IGNORE_REASK_MIN * MIN) {
             Object.assign(s, { upWarnAt: now, upBad: true });
             note(s, now, `전용 CPU 사용 중인데 서버 응답 ${kind}`, cfg);
-            push(acts, `전용 CPU 인데도 응답 ${kind}`, `전용 CPU 로 올려 둔 상태인데 ${obs.ok ? `첫 화면이 ${(obs.ms / 1000).toFixed(1)}초 걸립니다` : '응답이 없습니다'}. CPU 가 원인이 아닐 수 있으니 직접 확인이 필요합니다. 계속 나쁘면 ${cfg.IGNORE_REASK_MIN}분 뒤 다시 알립니다.`);
+            push(acts, `전용 CPU 인데도 응답 ${kind}`, `전용 CPU 로 올려 둔 상태인데 ${obs.ok ? `첫 화면이 ${(obs.ms / 1000).toFixed(1)}초 걸립니다` : '응답이 없습니다'}. CPU 가 원인이 아닐 수 있으니 직접 확인이 필요합니다. 계속 나쁘면 ${cfg.IGNORE_REASK_MIN}분 뒤 다시 알립니다.`, false, ALERT);
         } else if (s.upBad && s.okCount >= cfg.RECOVER_CHECKS) {
             s.upBad = false;
             note(s, now, '전용 CPU 사용 중 — 응답이 정상으로 돌아옴', cfg);
-            push(acts, '서버 응답 정상', '전용 CPU 사용 중이며 응답이 정상으로 돌아왔습니다.');
+            push(acts, '서버 응답 정상', '전용 CPU 사용 중이며 응답이 정상으로 돌아왔습니다.', false, CALM);
         }
         if (!s.verified && now - s.upAt >= cfg.VERIFY_MIN * MIN) {
             s.verified = true;
             const fine = lv === 'ok';
             if (!fine) Object.assign(s, { upWarnAt: now, upBad: true });   // 아래 「올렸는데도 느림」이 같은 내용이다 — 위 알림이 곧바로 겹쳐 나가지 않게
             note(s, now, fine ? '전용 CPU 로 올린 뒤 응답 정상' : '전용 CPU 로 올렸는데도 응답이 나쁨', cfg);
-            push(acts, fine ? '올린 뒤 정상' : '올렸는데도 느림', fine ? `전용 CPU 로 올린 뒤 응답이 정상입니다(${(obs.ms / 1000).toFixed(1)}초).` : '전용 CPU 로 올렸는데도 응답이 나쁩니다. CPU 가 원인이 아닐 수 있으니 직접 확인이 필요합니다.');
+            push(acts, fine ? '올린 뒤 정상' : '올렸는데도 느림', fine ? `전용 CPU 로 올린 뒤 응답이 정상입니다(${(obs.ms / 1000).toFixed(1)}초).` : '전용 CPU 로 올렸는데도 응답이 나쁩니다. CPU 가 원인이 아닐 수 있으니 직접 확인이 필요합니다.', false, fine ? CALM : ALERT);
         }
         const days = Math.floor((now - s.upAt) / (1440 * MIN));
         if (days >= 1 && days !== s.longDays) {
             s.longDays = days;
-            push(acts, '전용 CPU 사용 계속', `전용 CPU 로 올린 지 ${span((now - s.upAt) / MIN)}째입니다. 이번 전환 추가 요금 ${cost((now - s.upAt) / MIN, cfg)}.`);
+            push(acts, '전용 CPU 사용 계속', `전용 CPU 로 올린 지 ${span((now - s.upAt) / MIN)}째입니다. 이번 전환 추가 요금 ${cost((now - s.upAt) / MIN, cfg)}.${s.keep ? ' 「내가 내릴 때까지」로 올려 두어 스스로 내려가지 않습니다.' : ''}`, false, { slot: 'cpu' });
         }
-        if (now - s.upAt >= s.holdMin * MIN && s.goodSince && now - s.goodSince >= cfg.STABLE_MIN * MIN) acts.push({ t: 'scale', dir: 'down', by: 'auto' });
+        // 「내가 내릴 때까지」(keep)로 올렸으면 자동으로 내리지 않는다 — 내리는 것은 사람의 [원래대로 내리기]뿐이다(하루가 넘으면 위 「전용 CPU 사용 계속」이 하루 한 번 알린다)
+        if (!s.keep && now - s.upAt >= s.holdMin * MIN && s.goodSince && now - s.goodSince >= cfg.STABLE_MIN * MIN) acts.push({ t: 'scale', dir: 'down', by: 'auto' });
     }
     return acts;
 }
@@ -294,20 +351,39 @@ function alertBody(s, obs, now, cfg) {
     const since = span((now - (s.badSince || s.alertedAt)) / MIN), at = s.alertedAt + cfg.AUTO_AFTER_MIN * MIN;
     // 자동 전환을 말할 때는 「그 시각에」 자동이 허용되는지로 본다(밤에만 자동일 때 22:57 경고 · 06:56 경고가 거꾸로 안내되지 않게)
     const auto = autoAllowed(at, cfg) ? ` 답이 없고 계속 나쁘면 ${kst(at).hm.slice(6)} 에 자동으로 올립니다.` : cfg.AUTO_MODE === 'night' ? ' 밤 11시부터 아침 7시 사이에는 답이 없으면 자동으로 올립니다.' : '';
-    return `${how} · 약 ${since}째. 전용 CPU 로 올릴까요?${auto}`;
+    // 언제부터인지를 시각으로 적는다 — 휴대폰이 꺼져 있다 늦게 받으면 「약 5분째」만으로는 지금 일인지 몰라서(고른 기능 다-1).
+    // 올리기 전에 요금과 재시작을 안다(다-3) — 요금은 won(cost 와 같은 계산)으로 낸다
+    return `${how} · ${kst(s.badSince || s.alertedAt).hm.slice(6)}부터 약 ${since}째. 전용 CPU 로 올릴까요?${auto} 올리면 1시간 ${won(60, cfg)}(어림) · 서버가 한 번 다시 시작합니다.`;
 }
+
+/** 올려 둘 시간으로 고를 수 있는 값(분). 0 = 안정되면 스스로 내림(규칙 그대로) · -1 = 내가 내릴 때까지(자동으로 내리지 않음). public/index.html 의 올려 둘 시간 창과 같다 [연계] ← command · core /api/cmd */
+export const HOLDS = [0, 60, 180, 360, -1];
 
 /**
  * 사람이 누른 버튼을 처리한다.
  * 예: command(s,'ignore',now,cfg) (경고 중) → phase 가 'ignored', [{t:'reply',text:'그냥 두기로 했습니다 …'}]
- * @param {object} s @param {'approve'|'approve_alert'|'ignore'|'down'} cmd @param {number} now @param {object} cfg
- * @returns {Array} 할 일 — {t:'reply',text} · {t:'scale',dir,by:'user'}
+ * 앱의 [올리기]는 올려 둘 시간(hold — HOLDS 가운데 하나)을 함께 보낸다(고른 기능 라-1). 알림창의 [올리기](approve_alert)는 고를 곳이 없어 hold 없이 지금 규칙 그대로다.
+ * 'hold' = 전용 CPU 사용 중에 [시간 바꾸기] — 지금부터 고른 시간만큼(또는 내가 내릴 때까지 · 안정되면 내림)으로 바꾼다. 올릴 때 규칙이 정한 최소 유지(holdRule)보다 줄이지 않는다.
+ * 예: command(s,'approve',now,cfg,180) → [{t:'scale',dir:'up',by:'user',hold:180}] · command(s,'hold',now,cfg,-1) (사용 중) → s.keep = true
+ * @param {object} s @param {'approve'|'approve_alert'|'ignore'|'down'|'hold'} cmd @param {number} now @param {object} cfg @param {number} [hold] 올려 둘 시간(분) — HOLDS 밖의 값은 버린다
+ * @returns {Array} 할 일 — {t:'reply',text} · {t:'scale',dir,by:'user',hold?}
  * [연계] ← core.mjs (/api/cmd 앱 버튼 · /api/act 알림 버튼)
  */
-export function command(s, cmd, now, cfg) {
+export function command(s, cmd, now, cfg, hold) {
+    const h = HOLDS.includes(hold) ? hold : undefined;
+    if (cmd === 'hold') {
+        if (s.phase !== 'up') return [{ t: 'reply', text: '지금은 전용 CPU 로 올린 상태가 아닙니다.' }];
+        if (h === undefined) return [{ t: 'reply', text: '올려 둘 시간을 고르지 않았습니다.' }];
+        const rule = s.holdRule || 0, used = Math.ceil((now - s.upAt) / MIN);
+        Object.assign(s, { keep: h === -1, holdMin: h > 0 ? Math.max(rule, used + h) : rule });
+        const text = s.keep ? '「내가 내릴 때까지」로 바꿨습니다. 스스로 내려가지 않습니다.'
+            : s.holdMin > used ? `${kst(s.upAt + s.holdMin * MIN).hm.slice(6)}까지 유지하고, 그 뒤 ${cfg.STABLE_MIN}분 연속 정상이면 스스로 내립니다.` : `${cfg.STABLE_MIN}분 연속 정상이면 스스로 내립니다.`;
+        note(s, now, `올려 둘 시간을 바꿈 — ${text}`, cfg);
+        return [{ t: 'reply', text }];
+    }
     // 알림창의 [올리기] — 그 경고가 아직 살아 있을 때만 듣는다(묵은 알림을 뒤늦게 눌러 서버가 올라가지 않게)
     if (cmd === 'approve_alert' && !['alerted', 'ignored'].includes(s.phase)) return [{ t: 'reply', text: s.phase === 'up' ? '이미 전용 CPU 로 올라가 있습니다.' : '그 경고는 이미 풀렸습니다. 등급을 바꾸지 않았습니다.' }];
-    if (cmd === 'approve' || cmd === 'approve_alert') return s.phase === 'up' ? [{ t: 'reply', text: '이미 전용 CPU 로 올라가 있습니다.' }] : [{ t: 'scale', dir: 'up', by: 'user' }];
+    if (cmd === 'approve' || cmd === 'approve_alert') return s.phase === 'up' ? [{ t: 'reply', text: '이미 전용 CPU 로 올라가 있습니다.' }] : [{ t: 'scale', dir: 'up', by: 'user', ...(cmd === 'approve' && h !== undefined ? { hold: h } : {}) }];
     if (cmd === 'down') return s.phase === 'up' ? [{ t: 'scale', dir: 'down', by: 'user' }] : [{ t: 'reply', text: '지금은 전용 CPU 로 올린 상태가 아닙니다.' }];
     if (cmd === 'ignore') {
         if (s.phase !== 'alerted') return [{ t: 'reply', text: '지금은 답을 기다리는 경고가 없습니다.' }];
@@ -332,11 +408,12 @@ function holdFor(s, viaAlert, by, cfg) {
 /**
  * 등급 변경을 실제로 해 본 결과를 상태에 반영하고 알릴 문장을 만든다. 내릴 때 사용 시간과 추가 요금을 계산한다.
  * 예: 올린 지 134분 뒤 scaled(s,'down',{ok:true},now,cfg,'auto') → '… 전용 CPU 사용 2시간 14분, 추가 요금 약 0.14달러(약 200원) …'
- * @param {object} s @param {'up'|'down'} dir @param {{ok:boolean,error?:string,prevGuest?:object}} res @param {number} now @param {object} cfg @param {'user'|'auto'} by
+ * 올려 둘 시간(hold)을 골랐으면 최소 유지는 규칙(holdFor)과 고른 시간 가운데 큰 쪽이다 — 재발 때의 1→2→4시간을 고른 값이 줄이지 않는다. -1 = 내가 내릴 때까지(keep).
+ * @param {object} s @param {'up'|'down'} dir @param {{ok:boolean,error?:string,prevGuest?:object}} res @param {number} now @param {object} cfg @param {'user'|'auto'} by @param {number} [hold] 고른 시간(분, HOLDS)
  * @returns {Array} 할 일 — {t:'push',…}
  * [연계] ← core.mjs run (Fly 호출 직후) · reconcile
  */
-export function scaled(s, dir, res, now, cfg, by) {
+export function scaled(s, dir, res, now, cfg, by, hold) {
     const acts = [], who = by === 'auto' ? '자동' : '허가 받음';
     if (!res.ok) {
         note(s, now, `등급 ${dir === 'up' ? '올리기' : '내리기'} 실패 (${who}) — ${res.error || '까닭 모름'}`, cfg);
@@ -345,7 +422,7 @@ export function scaled(s, dir, res, now, cfg, by) {
         // 자동 시도가 실패하면 매분 다시 두드리지 않게 기다림을 처음부터 다시 센다
         if (dir === 'up' && by === 'auto') { s.alertedAt = now; s.remindedAt = now; }
         if (dir === 'down' && by === 'auto') s.goodSince = now;
-        push(acts, '등급 변경 실패', `${dir === 'up' ? '전용 CPU 로 올리기' : '원래 등급으로 내리기'}에 실패했습니다: ${res.error || '까닭 모름'}`, dir === 'up' && s.phase === 'alerted');
+        push(acts, '등급 변경 실패', `${dir === 'up' ? '전용 CPU 로 올리기' : '원래 등급으로 내리기'}에 실패했습니다: ${res.error || '까닭 모름'}`, dir === 'up' && s.phase === 'alerted', ALERT);
         return acts;
     }
     if (dir === 'up') {
@@ -354,18 +431,19 @@ export function scaled(s, dir, res, now, cfg, by) {
         if (!viaAlert) s.relapses = 0;
         // 경고 없이 올린 것도 「일」 하나로 묶는다(브리핑의 「일이 생겼을 때」). 자동인데 열린 일이 없는 경우 = 올리기 요청의 답을 못 받은 사이 경고가 저절로 풀렸다가 뒤늦게 적용을 확인한 때(core.reconcile ②)
         if (!s.inc) s.inc = { from: now, kind: by === 'auto' ? '자동으로 올림' : '손으로 올림' };
+        const rule = holdFor(s, viaAlert, by, cfg), picked = hold > 0 && hold > rule;
         Object.assign(s, { phase: 'up', upAt: now, upBy: by, goodSince: 0, verified: false, longDays: 0, upWarnAt: 0, upBad: false, upTry: null, slowCount: 0, downCount: 0, okCount: 0, badRun: 0,
-            graceUntil: now + cfg.GRACE_MIN * MIN, prevGuest: res.prevGuest || s.prevGuest, holdMin: holdFor(s, viaAlert, by, cfg), move: { dir: 'up', by, at: now, boot: 0, grade: 0, ok: 0 } });
-        note(s, now, `전용 CPU 로 올림 (${who})${s.holdMin ? ` — 최소 ${span(s.holdMin)} 유지(${viaAlert ? '되돌린 지 얼마 안 돼 다시 나빠져서' : '손으로 올려서'})` : ''}`, cfg);
-        push(acts, '전용 CPU 로 올림', `${who === '자동' ? `${cfg.AUTO_AFTER_MIN}분 동안 답이 없어 자동으로` : '허가를 받아'} 전용 CPU 로 올렸습니다. 서버가 한 번 재시작됩니다. ${s.holdMin ? `최소 ${span(s.holdMin)}은 유지하고, 그 뒤 직전 ${cfg.STABLE_MIN}분이 연속 정상이면` : `응답이 ${cfg.STABLE_MIN}분 연속 정상이면`} 자동으로 되돌립니다.`);
+            graceUntil: now + cfg.GRACE_MIN * MIN, prevGuest: res.prevGuest || s.prevGuest, holdMin: Math.max(rule, hold > 0 ? hold : 0), holdRule: rule, keep: hold === -1, move: { dir: 'up', by, at: now, boot: 0, grade: 0, ok: 0 } });
+        note(s, now, `전용 CPU 로 올림 (${who})${s.keep ? ' — 내가 내릴 때까지(자동으로 내리지 않음)' : s.holdMin ? ` — 최소 ${span(s.holdMin)} 유지(${picked ? '올려 둘 시간을 골라서' : viaAlert ? '되돌린 지 얼마 안 돼 다시 나빠져서' : '손으로 올려서'})` : ''}`, cfg);
+        push(acts, '전용 CPU 로 올림', `${who === '자동' ? `${cfg.AUTO_AFTER_MIN}분 동안 답이 없어 자동으로` : '허가를 받아'} 전용 CPU 로 올렸습니다. 서버가 한 번 재시작됩니다. ${s.keep ? '「내가 내릴 때까지」로 올려 두어 스스로 내려가지 않습니다. 내리려면 앱의 [원래대로 내리기]를 눌러 주세요.' : `${s.holdMin ? `${kst(now + s.holdMin * MIN).hm.slice(6)}까지 최소 ${span(s.holdMin)}은 유지하고, 그 뒤 직전 ${cfg.STABLE_MIN}분이 연속 정상이면` : `응답이 ${cfg.STABLE_MIN}분 연속 정상이면`} 자동으로 되돌립니다.`}`, false, ALERT);
     } else {
         const min = (now - s.upAt) / MIN, m = kst(now).month;
         s.months[m] = (s.months[m] || 0) + min;
-        Object.assign(s, { phase: 'normal', downAt: now, slowCount: 0, downCount: 0, okCount: 0, badRun: 0, holdMin: 0, downTry: null, graceUntil: now + cfg.GRACE_MIN * MIN,
+        Object.assign(s, { phase: 'normal', downAt: now, slowCount: 0, downCount: 0, okCount: 0, badRun: 0, holdMin: 0, holdRule: 0, keep: false, downTry: null, graceUntil: now + cfg.GRACE_MIN * MIN,
             move: res.same ? null : { dir: 'down', by, at: now, boot: 0, grade: 0, ok: 0 } });   // same = Fly 가 이미 그 등급이라 요청을 보내지 않았다(fly.mjs) — 「요청을 받음」도, 다시 켜질 일도 없다
         note(s, now, `원래 등급으로 되돌림 (${who}) — 전용 CPU 사용 ${span(min)}, 추가 요금 ${cost(min, cfg)}`, cfg);
         closeInc(s, now, cfg, min);
-        push(acts, '원래 등급으로 되돌림', `${by === 'auto' ? `${cfg.STABLE_MIN}분 연속 정상이라 자동으로` : '요청대로'} 원래 등급으로 되돌렸습니다. 전용 CPU 사용 ${span(min)}, 추가 요금 ${cost(min, cfg)}. 이번 달 누계 ${span(s.months[m])}, ${cost(s.months[m], cfg)}.`);
+        push(acts, '원래 등급으로 되돌림', `${by === 'auto' ? `${cfg.STABLE_MIN}분 연속 정상이라 자동으로` : '요청대로'} 원래 등급으로 되돌렸습니다. 전용 CPU 사용 ${span(min)}, 추가 요금 ${cost(min, cfg)}. 이번 달 누계 ${span(s.months[m])}, ${cost(s.months[m], cfg)}.`, false, CALM);
     }
     return acts;
 }
@@ -435,14 +513,23 @@ export function view(s, now, cfg) {
         // 전용 CPU 사용 중: 올린 때(알약의 「N분째」). 언제 내리는지는 아래 calm(연속 정상 N분 / 필요한 분)이 말한다 — 어림한 남은 시간은 적지 않는다
         up: s.phase === 'up' ? { at: s.upAt } : null,
         bootAt: Number.isFinite(boot) ? boot : 0,   // 서버가 말해 준 「켜진 시각」(모르면 0)
-        hourCost: cost(60, cfg),                    // 전용 CPU 1시간의 추가 요금 문장 — [올리기] 단추 아래에 적는다
+        hourCost: cost(60, cfg),                    // 전용 CPU 1시간의 추가 요금 문장
+        // ── 고른 기능 1단계(2026-12-16). 원화 어림은 모두 won(= cost 와 같은 계산) ──
+        // prices = 올려 둘 시간 창의 「1시간 약 90원 · 하루에 약 2,170원」(public/index.html openSheet) · now = 이번에 올린 뒤 지금까지 · month = 이번 달
+        prices: { 60: won(60, cfg), 180: won(180, cfg), 360: won(360, cfg), 1440: won(1440, cfg), now: s.phase === 'up' ? won((now - s.upAt) / MIN, cfg) : '', month: won(mm, cfg) },
+        // 이번 달 요금과 알림 기준 — limit 0 = 받지 않음 · usd = 이번 달 지금까지(달러, 감시자가 올린 시간으로 어림) · over = 기준을 넘어 알린 때(ms, 이 달·이 기준이 아니면 0)
+        fee: { limit: s.prefs.fee, usd: Math.round(monthUsd(s, now, cfg) * 100) / 100, over: feeOver(s, now) ? s.fee.at : 0 },
+        // 감시가 쉬었다 돌아온 것 가운데 24시간 안의 가장 최근 것 — 홈 상태 카드의 노란 한 줄(시안 home_Resumed). 없으면 ''
+        rest: (() => { const r = (s.rests || []).filter((x) => x.to > now - 1440 * MIN).pop(); return r ? `감시가 ${restWords(r, now)} 쉬었습니다` : ''; })(),
         usage: { month: `${Number(day.slice(5, 7))}월`, time: span(mm), cost: cost(mm, cfg), rate: cfg.EXTRA_USD_PER_HOUR },
         month: `이번 달 전용 CPU ${span(mm)}, 추가 요금 ${cost(mm, cfg)}`,
         current: s.phase === 'up' ? `이번 전환 추가 요금 ${cost((now - s.upAt) / MIN, cfg)}` : '',
-        rules: `느림 ${cfg.SLOW_MS / 1000}초 초과 ${cfg.SLOW_CHECKS}분 · 장애 ${cfg.DOWN_MS / 1000}초 초과 ${cfg.DOWN_CHECKS}분 · 무응답 ${cfg.AUTO_MODE === 'never' ? '자동 전환 안 함' : cfg.AUTO_AFTER_MIN + '분이면 자동 전환' + (cfg.AUTO_MODE === 'night' ? '(밤에만)' : '')} · ${cfg.STABLE_MIN}분 연속 정상이면 복귀(되돌린 뒤 ${cfg.RELAPSE_MIN}분 안에 다시 나빠져 올린 때와 손으로 올린 때는 최소 ${cfg.HOLD_MIN}분 유지)`,
+        rules: `느림 ${cfg.SLOW_MS / 1000}초 초과 ${cfg.SLOW_CHECKS}분 · 장애 ${cfg.DOWN_MS / 1000}초 초과 ${cfg.DOWN_CHECKS}분 · 무응답 ${cfg.AUTO_MODE === 'never' ? '자동 전환 안 함' : cfg.AUTO_AFTER_MIN + '분이면 자동 전환' + (cfg.AUTO_MODE === 'night' ? '(밤에만)' : '')} · ${cfg.STABLE_MIN}분 연속 정상이면 복귀(되돌린 뒤 ${cfg.RELAPSE_MIN}분 안에 다시 나빠져 올린 때와 손으로 올린 때는 최소 ${cfg.HOLD_MIN}분 유지 · 올려 둘 시간을 고르면 그 시각까지 · 「내가 내릴 때까지」는 스스로 내리지 않음)`,
         // 올림·내림 진행과 안정 시간 — 화면 게이지(public/index.html renderMove). 실제로 본 값만 내준다(어림한 남은 시간은 없다)
         move: moveView(s, now, cfg),
-        calm: s.phase === 'up' ? { need: cfg.STABLE_MIN, have: Math.min(cfg.STABLE_MIN, s.goodSince && l ? Math.max(0, Math.floor((l.at - s.goodSince) / MIN)) : 0), hold: s.holdMin || 0, held: Math.min(s.holdMin || 0, Math.floor((now - s.upAt) / MIN)) } : null,
+        // until = 최소 유지가 끝나는 때(ms, 없으면 0) · keep = 「내가 내릴 때까지」(자동으로 내리지 않는다) · by = 누가 올렸나 · at = 올린 때 — 홈 전용 CPU 카드(renderMove)
+        calm: s.phase === 'up' ? { need: cfg.STABLE_MIN, have: Math.min(cfg.STABLE_MIN, s.goodSince && l ? Math.max(0, Math.floor((l.at - s.goodSince) / MIN)) : 0), hold: s.holdMin || 0, held: Math.min(s.holdMin || 0, Math.floor((now - s.upAt) / MIN)),
+            until: s.holdMin ? s.upAt + s.holdMin * MIN : 0, keep: !!s.keep, by: s.upBy === 'auto' ? '자동' : '내가 올림', at: s.upAt } : null,
         // 시계로 최근 24시간(지금 시간 포함). 잰 적이 없는 시간은 n:0 으로 그 자리에 둔다 — 「기록이 있는 24칸」을 이어 붙이면 감시자가 쉰 시간이 그림에서 사라진다
         // 시계로 최근 7일(168시간, 마지막이 지금 시간) — 홈 그래프의 「7일」 보기가 쓴다. 칸마다 그 시간의 가장 나쁜 값: 답이 없던 확인이 있으면 -1, 아니면 가장 느린 응답 ms, 잰 적이 없으면 null(0 과 섞지 않는다)
         week: Array.from({ length: 168 }, (_, i) => { const b = s.stats[kst(now - (167 - i) * 60 * MIN).hourKey]; return b && b.n ? (b.okN < b.n ? -1 : b.max) : null; }),
