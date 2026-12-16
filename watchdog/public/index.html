@@ -6,18 +6,20 @@
           분석   = 하루 시간표(시간대별 응답 시간) · 그날 있었던 일(시간 순서) · 한 주
           브리핑 = 매일 정리 · 일이 생겼을 때의 정리 · 한 주 정리
           기록   = 이번 달 전용 CPU 시간과 추가 요금 · 감시자가 남긴 기록 줄
-          관리   = 관리자 센터 · 1:1 문의 · 클로드 작업으로 가는 길
+          관리   = 큰 단추 여덟(처리할 것 넷 — 서버가 센 건수 · 바로 가기 넷). 누르면 관리자 센터의 그 화면이 이 앱 안에 열린다(#frame=<화면 열쇠>)
+          아래 탭 = 홈에 빨간 점(경고 중 · 전용 CPU 인데도 느림 · 빨간 살펴볼 것) · 관리에 처리할 것 건수(모르면 회색 「?」, 0 이면 없음)
           설정   = 맨 위 「알림이 오는가」(시험 알림) · 세 묶음으로 접음 — 알림 받는 휴대폰 / 알림(알림 종류별 울림·목록에만 · 정리 브리핑 주기와 「별일 없으면 울리지 않기」 · 요금 알림 기준)
                    / 도움말과 점검(비밀번호·휴대폰 안내 · 경고·올림 기준 · Fly 연결 시험 · 비밀번호 지우기) · 맨 아래 감시자 버전
           올려 둘 시간 창 = [전용 CPU로 올리기]·「전용 CPU 미리 올려 두기」·[시간 바꾸기]가 여는 창(안정되면 스스로 내림 · 1·3·6시간 · 내가 내릴 때까지 — 값마다 원화 어림)
           이 화면은 감시자(Cloudflare)가 직접 내주므로 우리 앱 서버가 멈춰 있어도 열린다.
           접속 수·요청 수·보낸 알림은 감시자가 10분마다 우리 앱 서버에서 받아 온 것이다(분석·브리핑에만 쓴다). 못 받아 왔으면 0 이 아니라 「자료 없음」과 까닭을 보인다.
-          ⚠저장 공간·자료 수집 실패처럼 아직 붙지 않은 자료의 자리는 「다음 단계」라고 적어 둔다(빈칸을 0 으로 보이지 않게).
+          ⚠처리할 것 건수처럼 서버가 알려 줘야 하는 값은 모르면 「모름」이다(0 으로 보이지 않게).
   [연계]
    - 서버 API : 감시자(watchdog/src/core.mjs) GET /api/state(15초마다) · GET /api/report(1분마다 — 분석·브리핑·기록 자료) · GET /api/mins(홈 그래프에서 6시간·24시간을 볼 때만 — 1분 값)
                 POST /api/cmd(approve·hold 에 올려 둘 시간 hold · ping = 시험 알림) · POST /api/prefs · POST /api/subscribe — 머리말 X-Key 에 비밀번호
    - 사용하는 파일 : /sw.js(알림 받기) · /manifest.webmanifest(홈 화면 설치)
-   - 나를 쓰는 곳 : 관리자 휴대폰 브라우저 · 관리자 앱(APK) · 알림을 눌렀을 때(/#brief · /#analysis 로 그 탭이 바로 열린다)
+   - 나를 쓰는 곳 : 관리자 휴대폰 브라우저 · 관리자 앱(APK) · 알림을 눌렀을 때(/#brief · /#analysis 로 그 탭이 바로 열린다 · 관리자 센터 알림은 /#frame=<열쇠> 또는 sw.js 의 메시지)
+   - 띄우는 화면 : 우리 앱 서버의 관리자 센터 가벼운 입구 <target>/admin.html?admin=<열쇠>(local_server/routes/admin_light.js) — 틀(iframe) 안에
   [로드 순서] 혼자 도는 한 장짜리 화면 — 앱(index2.html)과 무관.
   [설계 문서] watchdog/DESIGN.md 「주기 분석과 브리핑」 · 화면 시안(사용자가 고른 「A 아래 탭」) · 「화면 다듬기 — 홈 맨 위 최근 60분 선」(사용자가 고른 「B안」 · 움직임의 멈춤 규칙)
                · 「고른 기능 1단계 — 알림·설정·올려 둘 시간」(시안 feature-screens-1216 의 settings_* · cpu_AskSheet · cpu_PreSheet · cpu_UpUntil · home_Resumed)
@@ -136,6 +138,34 @@
   nav { position:fixed; left:0; right:0; bottom:0; display:flex; background:#0e1b26; border-top:1px solid var(--line); padding-bottom:env(safe-area-inset-bottom); }
   nav button { flex:1 1 0; min-height:60px; border-radius:0; background:none; color:var(--sub); font-size:12px; font-weight:600; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px; }
   nav button[aria-current=page] { color:#7db4ff; }
+  /* 아래 탭의 표시 — 홈 빨간 점 · 관리 파란 숫자. 옛 값과 「모름(?)」은 회색이다(0 과 모름이 같아 보이지 않게) */
+  nav { z-index:6; } nav button { position:relative; }
+  nav .dot { position:absolute; top:10px; left:calc(50% + 8px); width:9px; height:9px; border-radius:50%; background:var(--bad); }
+  nav .num { position:absolute; top:5px; left:calc(50% + 5px); min-width:18px; height:18px; padding:0 5px; border-radius:9px; background:var(--btn); color:#fff; font-size:11px; font-weight:700; line-height:18px; font-style:normal; }
+  nav .num.old { background:var(--soft); color:var(--sub); }
+  /* 홈 「처리할 것」 한 줄 — 파란 테두리, 누르면 관리 탭 */
+  a.todo { display:block; color:var(--text); text-decoration:none; border-color:#2f5d9a; }
+  a.todo .between b { font-size:15px; } a.todo .between b span { color:#7db4ff; margin-left:4px; } a.todo.old .between b span { color:var(--sub); }
+  a.todo p { margin:0; } a.todo .what { font-size:14px; margin-top:4px; }
+  /* 관리 탭 — 큰 단추 둘씩. 건수 동그라미(파랑 = 센 값 · 회색 = 옛 값), 「모름」은 글자 알약 */
+  .mhead { margin:4px 2px 8px; }
+  .mgrid { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:14px; }
+  .mbtn { position:relative; display:flex; flex-direction:column; gap:2px; min-height:100px; padding:12px 14px; border-radius:14px; background:var(--card); border:1px solid var(--line); color:var(--text); text-decoration:none; }
+  .mbtn svg { color:#7db4ff; margin-bottom:6px; } .mbtn b { font-size:15px; } .mbtn b::after { content:" ›"; color:var(--sub); } .mbtn.out b::after { content:" ↗"; }
+  .mbtn .sub { margin:0; font-size:12px; }
+  .mbtn .cnt { position:absolute; top:10px; right:10px; min-width:26px; height:26px; padding:0 7px; border-radius:13px; background:var(--btn); color:#fff; font-size:14px; font-weight:700; line-height:26px; text-align:center; }
+  .mbtn .cnt.old { background:var(--soft); color:var(--sub); } .mbtn .cnt.unk { background:none; border:1px solid var(--line); color:var(--sub); font-size:12px; font-weight:600; line-height:24px; }
+  .mtrial { border:1px solid var(--warn); border-radius:12px; padding:0 12px; margin:12px 0; } .mtrial .pill { margin-left:6px; font-size:11px; }
+  /* 앱 안에 띄운 관리자 센터 — 머리 한 줄 · 노란 시험 띠 · (상태 한 줄) · 틀. 아래 탭은 그대로 보인다 */
+  #frame { position:fixed; left:0; right:0; top:0; bottom:calc(60px + env(safe-area-inset-bottom)); z-index:5; display:flex; flex-direction:column; background:var(--bg); padding-top:env(safe-area-inset-top); }
+  .fbar { display:flex; align-items:center; gap:8px; padding:4px 10px 4px 4px; border-bottom:1px solid var(--line); }
+  .fbar #f-back { font-size:16px; font-weight:700; } .fbar b { flex:1; min-width:0; font-size:16px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; } .fbar .pill { flex:none; font-size:12px; }
+  a.fout { flex:none; min-height:40px; display:inline-grid; place-items:center; padding:0 12px; border:1px solid var(--line); border-radius:10px; color:var(--text); text-decoration:none; font-size:14px; font-weight:600; }
+  .ftrial { margin:0; padding:6px 12px; font-size:13px; color:var(--warn); background:rgba(242,184,75,.08); border-bottom:1px solid var(--line); }
+  .fnote { margin:0; padding:6px 12px; font-size:13px; color:var(--warn); border-bottom:1px solid var(--line); } .fnote.bad { color:var(--bad); }
+  .fbox { position:relative; flex:1; min-height:0; } .fbox iframe { position:absolute; inset:0; width:100%; height:100%; border:0; background:#0f172a; }
+  .fcover { position:absolute; inset:0; z-index:1; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:6px; padding:20px; text-align:center; background:var(--bg); }
+  .fcover .big { margin:0; } .fcover .row { width:100%; max-width:360px; } .fcover .warnbox { width:100%; max-width:380px; border:1px solid var(--warn); border-radius:12px; padding:14px; text-align:left; }
 </style>
 </head>
 <body>
@@ -200,6 +230,8 @@
       </div>
       <!-- 올림·내림 진행과 「연속 정상」 게이지 — 올리거나 내린 직후, 그리고 전용 CPU 를 쓰는 동안에만 보인다(renderMove) -->
       <div class="card" id="movecard" hidden></div>
+      <!-- 처리할 것 — 서버가 센 건수가 1 이상일 때만 한 줄(모르면 줄 없음 · 법령 검토는 넣지 않는다 — 관리 탭 숫자로만). 누르면 관리 탭 (그리기 = renderTodo) -->
+      <a class="card todo" id="todo" href="#manage" hidden></a>
       <div class="card" id="nodevice" hidden>
         <p class="sub" style="color:var(--warn)">⚠알림을 받는 휴대폰이 없습니다. 지금은 경고가 나도 알림이 오지 않습니다.</p>
         <p class="sub">알림을 켰는데도 얼마 뒤 다시 0대가 되면: 휴대폰 설정 &gt; 애플리케이션 &gt; SEA:GNAL 관리자 &gt; 알림에서 「알림 허용」을 켜 주세요. 꺼져 있으면 알림이 뜨지 않습니다(앱을 처음 깔면 꺼져 있을 수 있습니다). 켜져 있는데도 되풀이되면 [기록] 탭의 「등록 … 지움」 줄을 봐 주세요.</p>
@@ -248,21 +280,16 @@
     </section>
 
     <!-- ───────── 관리 ───────── -->
+    <!-- 큰 단추 여덟 = 처리할 것 넷(건수는 서버가 센 값 — 모르면 숫자 대신 「모름」) + 바로 가기 넷. 누르면 관리자 센터의 그 화면이 이 앱 안에 열린다(openFrame).
+         단추는 처음부터 주소가 달린 링크다 — [앱 안에서 열기]를 끄면 예전처럼 새 화면으로 열린다 (그리기 = renderManage) -->
     <section id="s-manage" hidden>
-      <div class="card">
-        <h2>통합관리자 센터</h2>
-        <p class="sub" style="margin-top:0">앱을 열어 관리자 센터로 바로 갑니다. 지금은 앱 전체가 뜬 뒤에 열립니다. 관리자 센터만 가볍게 띄우는 것은 다음 단계에서 만듭니다.</p>
-        <div class="row"><a class="btn main" id="m-admin" target="_blank" rel="noopener">관리자 센터 열기</a></div>
-      </div>
-      <div class="card">
-        <h2>클로드 작업</h2>
-        <p class="sub" style="margin-top:0">관리자 센터의 「클로드」 탭을 엽니다. 클로드가 한 일을 보고, 정할 것을 정하고, 지시를 보냅니다.</p>
-        <div class="row"><a class="btn" id="m-claude" target="_blank" rel="noopener">클로드 작업 열기</a></div>
-      </div>
-      <div class="card">
-        <h2>1:1 문의</h2>
-        <p class="later" style="margin-top:0">새 문의가 오면 이 앱으로 알림이 오고 여기서 바로 읽고 답하는 것은 다음 단계에서 만듭니다. 지금은 관리자 센터에서 보실 수 있습니다.</p>
-      </div>
+      <div class="card" id="m-down" hidden></div>
+      <div class="between mhead"><h2>처리할 것</h2><span class="sub" id="m-age"></span></div>
+      <div class="mgrid" id="m-todo"></div>
+      <h2 class="mhead">바로 가기</h2>
+      <div class="mgrid" id="m-links"></div>
+      <p class="sub" id="m-how"></p>
+      <label class="opt mtrial"><span class="grow"><span>앱 안에서 열기 <span class="pill warn">시험 중</span></span><small>끄면 단추가 예전처럼 새 화면으로 열립니다</small></span><input type="checkbox" id="m-inapp" checked></label>
     </section>
 
     <!-- ───────── 설정 ───────── -->
@@ -348,13 +375,6 @@
         <p class="sub" id="w-relay"></p>
         <p class="sub">감시자가 10분마다 서버에 물어서 받아 옵니다. 서버가 느리거나 멈춘 동안은 묻지 않아서 그 시간은 「자료 없음」으로 보입니다. 경고와 전환은 지금처럼 바깥에서 잰 응답 시간만으로 정합니다.</p>
       </div>
-      <div class="card">
-        <h2>서버가 알려 줘야 하는 것 — 다음 단계</h2>
-        <div class="list">
-          <div>저장 공간 <span class="sub">80%가 되면 알림</span></div>
-          <div>자료 수집 실패 <span class="sub">바깥 자료를 못 받아 오고 있는지</span></div>
-        </div>
-      </div>
     </section>
   </main>
 
@@ -370,12 +390,22 @@
   </div></div>
 
   <nav aria-label="아래 탭">
-    <button data-go="home"><svg viewBox="0 0 24 24"><path d="M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>홈</button>
+    <!-- 홈의 빨간 점 = 경고 중 · 전용 CPU 인데도 느림 · 빨간 「살펴볼 것」 / 관리의 숫자 = 처리할 것 건수(옛 값·모름은 회색, 0 이면 없음) (그리기 = renderNav) -->
+    <button data-go="home"><svg viewBox="0 0 24 24"><path d="M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>홈<i class="dot" id="nav-dot" hidden></i></button>
     <button data-go="analysis"><svg viewBox="0 0 24 24"><path d="M5 20V10M12 20V4M19 20v-7"/></svg>분석</button>
     <button data-go="brief"><svg viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6zM9 10h6M9 14h6M9 18h4"/></svg>브리핑</button>
     <button data-go="log"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>기록</button>
-    <button data-go="manage"><svg viewBox="0 0 24 24"><path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z"/></svg>관리</button>
+    <button data-go="manage"><svg viewBox="0 0 24 24"><path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z"/></svg>관리<b class="num" id="nav-num" hidden></b></button>
   </nav>
+
+  <!-- ───────── 앱 안에 띄운 관리자 센터 ───────── -->
+  <!-- 주소가 #frame=<화면 열쇠> 일 때만 보인다. 아래 탭은 그대로 남는다. 닫으면 틀을 떼어 낸다(숨긴 틀이 문의를 읽음 처리하지 않게) (그리기 = showFrame · frameTick) -->
+  <div id="frame" hidden>
+    <div class="fbar"><button class="link" id="f-back">‹ 관리</button><b id="f-name"></b><span class="pill wait" id="f-push" hidden>알림에서 옴</span><a class="fout" id="f-out" target="_blank" rel="noopener">밖에서 열기</a></div>
+    <p class="ftrial">⚠<b>시험 중</b> — 화면이 비거나, 지우기·보내기를 눌렀는데 확인 창이 안 뜨면 [밖에서 열기]로 하세요</p>
+    <p class="fnote" id="f-note" hidden></p>
+    <div class="fbox" id="f-box"><div class="fcover" id="f-cover"></div></div>
+  </div>
 </div>
 
 <script>
@@ -432,7 +462,7 @@ async function api(path, body) {
 }
 
 /** 비밀번호 칸과 본 화면을 바꿔 보여 준다. @param {boolean} inside 본 화면이면 true [연계] ← api · 시작 · 버튼 */
-function show(inside) { $('login').hidden = inside; $('app').hidden = !inside; }
+function show(inside) { $('login').hidden = inside; $('app').hidden = !inside; if (!inside && frame.open != null) dropFrame(); }   // 비밀번호 칸으로 가면 띄운 틀도 내린다(숨긴 채 남지 않게 — 들어가면 route 가 다시 띄운다)
 
 /** 초를 보기 좋게(1초 미만은 소수 둘째 자리까지 — 평소 값이 0.05초 아래라 「0.0초」로만 보이지 않게). 예: sec(640) → '0.64초', sec(23) → '0.02초', sec(4200) → '4.2초', sec(null) → '-' @param {number|null} ms @returns {string} [연계] ← 그리기 함수들 */
 function sec(ms) { return ms == null ? '-' : (ms / 1000).toFixed(ms < 1000 ? 2 : 1) + '초'; }
@@ -443,13 +473,19 @@ function sec(ms) { return ms == null ? '-' : (ms / 1000).toFixed(ms < 1000 ? 2 :
  * @param {string} name SCREENS 의 이름 [연계] ← 아래 탭 · data-go 단추 · hashchange
  */
 function go(name) { if (location.hash.slice(1) !== name) location.hash = name; else route(); }
-/** 주소의 #이름 을 읽어 그 화면만 보이게 한다(모르는 이름은 홈). [연계] ← go · hashchange · 시작 */
+/**
+ * 주소의 #이름 을 읽어 그 화면만 보이게 한다(모르는 이름은 홈).
+ * #frame=<화면 열쇠> 는 관리 탭 위에 관리자 센터를 앱 안에 띄운 것이다(아래 탭은 「관리」가 켜진다). 그 밖의 주소로 바뀌면 띄운 틀을 떼어 낸다.
+ * 예: '#brief' → 브리핑 · '#frame=report.chat&from=push' → 관리 탭 + 문의 화면을 띄운 틀(머리에 「알림에서 옴」)
+ * [연계] ← go · hashchange · 시작 / → showFrame
+ */
 function route() {
-    const h = location.hash.slice(1), name = Object.hasOwn(SCREENS, h) ? h : 'home', inner = name === 'settings' || name === 'watch';
+    const fr = frameSpec(), h = location.hash.slice(1), name = fr ? 'manage' : Object.hasOwn(SCREENS, h) ? h : 'home', inner = name === 'settings' || name === 'watch';
     for (const k of Object.keys(SCREENS)) $('s-' + k).hidden = k !== name;
     $('title').textContent = SCREENS[name]; $('back').hidden = !inner; $('gear').hidden = inner;
     document.querySelectorAll('nav button').forEach((b) => { if (b.dataset.go === (inner ? 'home' : name)) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
     $('msg').textContent = ''; scrollTo(0, 0);   // 앞 화면에서 한 일의 결과 문장은 화면을 옮기면 지운다
+    showFrame(fr);
 }
 
 /**
@@ -701,6 +737,238 @@ function renderMove(s) {
     box.replaceChildren(...kids);
 }
 
+// ───────── 처리할 것 · 관리 탭 · 앱 안에 띄우기 ─────────
+// 관리 탭 큰 단추. key = 관리자 센터 화면 열쇠 — 가벼운 입구 주소 /admin.html?admin=<열쇠> 로 연다(서버 local_server/routes/admin_light.js ·
+// 열쇠를 읽어 그 화면까지 단추를 대신 누르는 곳 = client/js/push/push_open.js adminPlan). n = 이 단추의 건수에 더하는 처리할 것 칸(state.todo 의 이름)
+const ICON = {
+    mail: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/>', chat: '<path d="M4 5h16v11H9l-5 4z"/>',
+    doc: '<path d="M6 3h9l4 4v14H6zM9 12h6M9 16h6"/>', law: '<path d="M12 4v16M6 20h12M5 8h14M5 8l-3 6h6zM19 8l-3 6h6z"/>',
+    data: '<ellipse cx="12" cy="6" rx="7" ry="3"/><path d="M5 6v12c0 1.7 3.1 3 7 3s7-1.3 7-3V6M5 12c0 1.7 3.1 3 7 3s7-1.3 7-3"/>',
+    list: '<path d="M9 6h11M9 12h11M9 18h11M4 6h1M4 12h1M4 18h1"/>', disk: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 14h18M7 17h2"/>', win: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18"/>',
+};
+const BOXES = [
+    { name: '문의', icon: 'mail', key: 'report.chat', n: ['inquiry', 'report'], sub: (v) => `답장 ${say(v('inquiry'))} · 댓글 신고 ${say(v('report'))}` },
+    { name: '클로드 작업', icon: 'chat', key: 'claude', n: ['decide'], sub: (v) => `정하실 것 ${say(v('decide'))}` },
+    { name: '통보문 확인', icon: 'doc', key: 'alert.bulletin-watch', n: ['bulletin'], sub: (v) => (v('bulletin') === 0 ? '없음' : `확인 필요 ${say(v('bulletin'))}`) },
+    { name: '법령 검토', icon: 'law', key: 'ai.chatbot', n: ['legal'], sub: (v) => (v('legal') === 0 ? '없음' : `검토 ${say(v('legal'))}`) },
+];
+const LINKS = [
+    { name: '자료 수집 현황', icon: 'data', key: 'maintenance.data', sub: '무엇이 끊겼는지' }, { name: '서버 기록', icon: 'list', key: 'maintenance.log', sub: '서버가 남긴 글' },
+    { name: '저장소', icon: 'disk', key: 'storage', sub: '저장 공간 · 백업' }, { name: '관리자 센터', icon: 'win', key: '', sub: '첫 화면부터 전체' },
+];
+// 홈 「처리할 것」 줄에 넣는 넷(법령 검토는 넣지 않는다 — 사용자 결정 「관리 탭 숫자로만」)
+const HOME_TODO = [['inquiry', '문의 답장'], ['decide', '정하실 것'], ['bulletin', '통보문 확인'], ['report', '댓글 신고']];
+const TODO_OLD = 25 * 60000;   // 센 지 이보다 오래되면 숫자를 회색으로 두고 「HH:MM 값 · 그 뒤로는 모름」(서버 값은 10분마다 받아 온다 — 두 번 넘게 못 받은 것)
+const INAPP = 'watchdog_inapp';   // [앱 안에서 열기]를 끈 휴대폰이면 '0' — 단추가 예전처럼 새 화면으로 열린다
+const KEY_OK = /^([a-z]+(\.[A-Za-z-]+){0,2})?$/;   // 화면 열쇠의 꼴(push_open.js adminPlan 과 같다 — 주소에 넣으므로 글자를 좁힌다)
+
+/** 건수 하나를 글로. null = 모름(0 과 다르다). 예: say(2) → '2' · say(null) → '모름' @param {number|null} n @returns {string} [연계] ← BOXES · renderTodo */
+function say(n) { return n == null ? '모름' : String(n); }
+
+/**
+ * 서버가 센 「처리할 것」 건수를 읽는다(state.todo — 감시자가 10분마다 서버 요약에서 받아 온다). 칸이 없거나 숫자가 아니면 「모름」(null)이다 — 0 으로 바꾸지 않는다.
+ * 예: todoOf({ now, todo: { inquiry: 2, decide: 1, bulletin: null, report: 0, legal: 0, at: now - 8분 } }) → { has: true, old: false, age: '8분 전 값', v('bulletin') → null }
+ *     todoOf({ now }) → { has: false, age: '아직 세지 못함' } (서버 쪽 칸이 아직 없을 때도 이렇다)
+ * @param {object} s /api/state 의 답 @returns {{has:boolean, old:boolean, age:string, v:Function, sum:Function}} sum(이름들) → { n: 아는 것의 합, unknown: 모르는 칸이 있나 }
+ * [연계] ← renderTodo · renderManage · renderNav / 자료 → view() 의 todo { inquiry, decide, bulletin, report, legal, at }(at = 센 때 ms, 없어도 된다)
+ */
+function todoOf(s) {
+    const t = s.todo && typeof s.todo === 'object' ? s.todo : null, at = t && Number.isFinite(t.at) ? t.at : 0, old = !!at && s.now - at > TODO_OLD;
+    const v = (k) => (t && Number.isFinite(t[k]) && t[k] >= 0 ? Math.floor(t[k]) : null);
+    const sum = (keys) => ({ n: keys.reduce((m, k) => m + (v(k) || 0), 0), unknown: keys.some((k) => v(k) == null) });
+    const age = !t ? '아직 세지 못함' : !at ? '' : old ? `${clock(at, s.now)} 값 · 그 뒤로는 모름` : s.now - at < 60000 ? '방금 센 값' : `${ago((s.now - at) / 60000)} 전 값`;
+    return { has: !!t, old, age, v, sum };
+}
+/** 합을 표시 글로 — 0 이면 '' (표시 없음), 모르는 칸이 있으면 뒤에 +, 아무것도 모르면 '?'. 예: badge({n:3,unknown:true}) → '3+' · badge({n:0,unknown:true}) → '?' @param {{n:number,unknown:boolean}} x @returns {string} [연계] ← renderNav */
+function badge(x) { return x.n ? x.n + (x.unknown ? '+' : '') : x.unknown ? '?' : ''; }
+
+/**
+ * 홈 「처리할 것」 한 줄을 그린다 — 넷(문의 답장 · 정하실 것 · 통보문 확인 · 댓글 신고) 가운데 센 값이 1 이상인 것이 있을 때만. 모르면 줄이 없다(0 처럼 보이지 않게).
+ * 0 인 칸은 빼고, 모르는 칸은 「모름」으로 적는다. 오래된 값이면 숫자가 회색이고 「HH:MM 값 · 그 뒤로는 모름」.
+ * 예: { inquiry:2, decide:1, bulletin:1, report:0 } → 「처리할 것 4 · 8분 전 값 / 문의 답장 2 · 정하실 것 1 · 통보문 확인 1」
+ * @param {object} s /api/state 의 답 [연계] ← renderState / → todoOf
+ */
+function renderTodo(s) {
+    const t = todoOf(s), all = t.sum(HOME_TODO.map((x) => x[0])), box = $('todo');
+    box.hidden = !all.n;
+    if (!all.n) return;
+    box.classList.toggle('old', t.old);
+    const parts = HOME_TODO.filter(([k]) => t.v(k) !== 0).map(([k, name]) => `${name} ${say(t.v(k))}`);
+    box.replaceChildren(el('div', 'between', null, [el('b', '', '처리할 것', [el('span', '', badge(all))]), el('span', 'sub', t.age)]), el('p', 'what', parts.join(' · ')));
+}
+
+/** [앱 안에서 열기]가 켜져 있나(처음에는 켜져 있다). @returns {boolean} [연계] ← renderManage · 관리 탭 단추 누름 */
+function inApp() { return localStorage.getItem(INAPP) !== '0'; }
+/** 관리자 센터 화면 주소. 예: adminUrl(s, 'report.chat') → 'https://seagnal-server.fly.dev/admin.html?admin=report.chat' · adminUrl(s, '') → '…/admin.html' @param {object} s @param {string} key @returns {string} [연계] ← renderManage · frameTick */
+function adminUrl(s, key) { return s.target + '/admin.html' + (key ? '?admin=' + key : ''); }
+
+/**
+ * 관리 탭을 그린다 — 처리할 것 넷(건수 동그라미) · 바로 가기 넷 · 서버가 답하지 않을 때의 안내 · [앱 안에서 열기] 스위치.
+ * 단추는 주소가 달린 링크다(밖에서 여는 길이 늘 살아 있다). 스위치가 켜져 있으면 누를 때 앱 안 틀로 연다(아래 #s-manage 누름 처리).
+ * 예: 건수를 모르면 단추마다 「모름 · 열어서 확인」 — 0 으로 보이지 않는다.
+ * @param {object} s /api/state 의 답 [연계] ← renderState · 스위치를 바꿀 때 / → todoOf · adminUrl
+ */
+function renderManage(s) {
+    const t = todoOf(s), on = inApp(), cls = 'mbtn' + (on ? '' : ' out');
+    const link = (x, kids) => { const a = el('a', cls, null, kids); a.href = adminUrl(s, x.key); a.target = '_blank'; a.rel = 'noopener'; a.dataset.key = x.key; a.dataset.name = x.name; return a; };
+    const icon = (k) => { const g = svg('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' }); g.innerHTML = ICON[k]; return g; };
+    $('m-age').textContent = t.age;
+    $('m-todo').replaceChildren(...BOXES.map((x) => {
+        const sum = t.sum(x.n), none = x.n.every((k) => t.v(k) == null), cnt = sum.n ? el('span', 'cnt' + (t.old ? ' old' : ''), badge(sum)) : sum.unknown ? el('span', 'cnt unk', '모름') : null;
+        return link(x, [...(cnt ? [cnt] : []), icon(x.icon), el('b', '', x.name), el('p', 'sub', none ? '열어서 확인' : x.sub(t.v))]);
+    }));
+    $('m-links').replaceChildren(...LINKS.map((x) => link(x, [icon(x.icon), el('b', '', x.name), el('p', 'sub', x.sub)])));
+    $('m-how').textContent = on ? '› 누르면 관리자 센터의 그 화면이 이 앱 안에서 열립니다' : '↗ 누르면 관리자 센터의 그 화면이 새 화면으로 열립니다';
+    $('m-inapp').checked = on;
+    // 서버가 답하지 않으면 관리자 센터도 열리지 않는다(서버가 내주는 화면) — 단추는 그대로 두되 먼저 그 사정을 적는다
+    const down = s.lastLevel === 'down' && !s.stale, d = $('m-down');
+    d.hidden = !down;
+    if (down) d.replaceChildren(el('p', 'big', (s.lastMs == null ? '서버가 답하지 않습니다' : `서버 응답이 ${sec(s.lastMs)} 걸립니다`) + ' · ' + clock(s.lastAt, s.now) + ' 확인'),
+        el('p', 'sub', '관리자 센터는 서버가 내주는 화면이라 지금은 열리지 않을 수 있습니다.'), el('div', 'row', null, [Object.assign(el('button', '', '홈에서 서버 상태 보기'), { onclick: () => go('home') })]));
+}
+
+/**
+ * 아래 탭의 표시를 그린다. 홈 = 빨간 점(경고 중 · 전용 CPU 인데도 느림 · 빨간 「살펴볼 것」이 있을 때), 관리 = 처리할 것 건수(다섯 — 법령 검토 포함).
+ * 관리 숫자: 0 이면 없음 · 모르면 회색 「?」 · 일부만 알면 「3+」 · 옛 값이면 회색 숫자. 다른 탭에 있어도 보인다.
+ * 예: phase 'alerted' → 홈에 빨간 점 · todo { inquiry:2, decide:1, bulletin:1, report:0, legal:0 } → 관리에 「4」
+ * @param {object} s /api/state 의 답 [연계] ← renderState / → todoOf · 자료 → view()(phase · lastLevel · stale) · look(다른 화면 작업이 만든다 — [{ level:'red'|'yellow', text }], 없으면 무시)
+ */
+function renderNav(s) {
+    const red = s.phase === 'alerted' || s.phase === 'ignored' || (s.phase === 'up' && !s.stale && !!s.lastLevel && s.lastLevel !== 'ok') || (Array.isArray(s.looks) && s.looks.some((x) => x && x.level === 'red'));
+    $('nav-dot').hidden = !red;
+    const t = todoOf(s), b = badge(t.sum(['inquiry', 'report', 'decide', 'bulletin', 'legal'])), n = $('nav-num');
+    n.hidden = !b; n.textContent = b; n.className = 'num' + (t.old || b === '?' ? ' old' : '');
+    n.setAttribute('aria-label', b === '?' ? '처리할 것 건수 모름' : '처리할 것 ' + b + '건');
+}
+
+// 앱 안에 띄운 틀. open = 띄워 둔 열쇠(없으면 null) · back = 틀을 열기 바로 앞 기록 칸(관리 탭)의 열쇠(Navigation API) · top·len = 뒤로 단추를 이 화면이 받기 위한 표시(아래 framePoll)
+// · t0 = 불러오기 시작한 때(0 = 아직 주소를 넣지 않음) · loaded = 틀이 다 떴다는 알림(load)을 받음 · force = 서버가 멈춰 있어도 [그래도 열어 보기]를 누름
+const frame = { open: null, push: false, back: '', top: 0, len: 0, t0: 0, loaded: false, force: false, poll: 0, tick: 0 };
+
+/** 주소의 #frame=<열쇠>[&from=push] 를 읽는다. 열쇠 꼴이 이상하면 첫 화면(''). 예: '#frame=claude' → { key:'claude', push:false } · '#home' → null @returns {{key:string,push:boolean}|null} [연계] ← route */
+function frameSpec() {
+    const h = location.hash.slice(1); if (!h.startsWith('frame=')) return null;
+    const q = new URLSearchParams(h), key = q.get('frame') || '';
+    return { key: KEY_OK.test(key) ? key : '', push: q.get('from') === 'push' };
+}
+/** 열쇠 → 머리에 적을 이름. 예: frameName('report.chat') → '문의' · frameName('ai.chatbot.amend') → 'AI 챗봇' @param {string} key @returns {string} [연계] ← showFrame */
+function frameName(key) {
+    const x = [...BOXES, ...LINKS].find((b) => b.key === key);
+    return x ? x.name : ({ report: '대화 · 신고', claude: '클로드 작업', alert: '특보 관리', maintenance: '점검', storage: '저장소', ai: 'AI 챗봇', stats: '통계', tide: '조석' })[key.split('.')[0]] || '관리자 센터';
+}
+
+/**
+ * 관리자 센터의 그 화면을 앱 안에 띄운다 — 주소를 #frame=<열쇠> 로 바꾸기만 한다(그리기는 route → showFrame).
+ * 관리 탭이 아닌 곳에서 부르면(알림) 관리 탭 기록을 한 칸 먼저 쌓는다 — 그래야 뒤로를 누르면 관리 탭으로 돌아온다.
+ * 예: openFrame('report.chat') · openFrame('report.chat', true)(알림에서 옴)
+ * @param {string} key 화면 열쇠 @param {boolean} [push] 알림을 눌러 왔나 [연계] ← 관리 탭 단추 · 알림 일꾼(sw.js)의 메시지 · 시작(#frame=)
+ */
+function openFrame(key, push) {
+    if (location.hash !== '#manage' && !frameSpec()) location.hash = 'manage';
+    location.hash = 'frame=' + key + (push ? '&from=push' : '');
+}
+
+/**
+ * 틀을 보이거나 내린다(route 가 부른다). 내릴 때는 틀을 떼어 낸다 — 숨긴 채 두면 그 안의 관리자 센터가 문의를 계속 받아 「읽음」으로 만들 수 있다.
+ * 열 때: 앞 기록 칸(관리 탭)을 기억하고, 이 칸에 표시를 달고, 틀이 기록을 쌓는지 지켜본다(framePoll). 주소(src)는 감시자 상태를 받은 뒤 frameTick 이 넣는다.
+ * 예: showFrame({ key:'claude', push:false }) → 「‹ 관리 · 클로드 작업 · 밖에서 열기」와 「불러오는 중…」 · showFrame(null) → 틀을 떼어 낸다
+ * @param {{key:string,push:boolean}|null} fr [연계] ← route / → dropFrame · frameTick
+ */
+function showFrame(fr) {
+    if (!fr) { if (frame.open != null) dropFrame(); return; }
+    if (frame.open === fr.key) return;   // 같은 화면(hashchange 가 두 번 온 경우 등) — 다시 불러오지 않는다
+    const first = frame.open == null;
+    if (!first) removeFrameEl();
+    if (first) {
+        // 틀을 열기 앞 칸 — 틀 칸(#frame=…)이 아닌 가장 가까운 앞 칸(대개 관리 탭). 닫을 때 그 칸으로 곧장 돌아간다
+        const nav = window.navigation, cur = nav && nav.currentEntry, es = cur ? nav.entries() : [];
+        frame.back = '';
+        for (let i = cur ? cur.index - 1 : -1; i >= 0 && !frame.back; i--) if (!new URL(es[i].url).hash.startsWith('#frame=')) frame.back = es[i].key;
+        frame.poll = setInterval(framePoll, 200); frame.tick = setInterval(frameTick, 1000);
+    }
+    Object.assign(frame, { open: fr.key, push: fr.push, t0: 0, loaded: false, force: false, top: 1 });
+    history.replaceState({ wdFrame: 1 }, ''); frame.len = history.length;
+    $('f-name').textContent = frameName(fr.key); $('f-push').hidden = !fr.push; delete $('f-cover').dataset.k;
+    $('frame').hidden = false;
+    frameTick();
+}
+/** 틀 요소만 떼어 낸다(주소를 about:blank 로 바꾸면 기록이 한 칸 더 생겨 뒤로가 한 번 헛돈다 — 떼어 낸다). [연계] ← showFrame · dropFrame */
+function removeFrameEl() { const f = $('f-box').querySelector('iframe'); if (f) f.remove(); }
+/** 띄운 틀을 내리고 지켜보기를 멈춘다. [연계] ← showFrame(null) · closeFrame */
+function dropFrame() {
+    removeFrameEl(); clearInterval(frame.poll); clearInterval(frame.tick);
+    Object.assign(frame, { open: null, poll: 0, tick: 0, t0: 0, loaded: false });
+    $('frame').hidden = true;
+}
+/**
+ * 틀을 닫고 관리 탭(틀을 열기 앞 칸)으로 돌아간다 — [‹ 관리]와 뒤로 단추가 같은 일을 한다. 틀을 먼저 떼어 낸 뒤 기록을 되돌린다(되돌리는 사이에 틀이 다시 기록을 쌓지 않게).
+ * 앞 칸으로 곧장 가는 길(Navigation API traverseTo)이 없으면 지금 칸을 관리 탭으로 바꾼다.
+ * 예: closeFrame() → #manage · closeFrame('home') → #manage 를 거쳐 #home
+ * @param {string} [then] 돌아간 뒤 옮겨 갈 화면 [연계] ← #f-back · 뒤로 단추(popstate) · [홈으로] / → dropFrame
+ */
+function closeFrame(then) {
+    const back = frame.back, nav = window.navigation, after = () => { if (then) go(then); };
+    dropFrame();
+    if (back && nav && nav.traverseTo) nav.traverseTo(back).finished.then(after, () => location.replace('#' + (then || 'manage')));
+    else location.replace('#' + (then || 'manage'));
+}
+/**
+ * 틀 안의 관리자 센터가 뒤로 단추용 기록을 스스로 쌓는다(client/js/core/backbutton.js 의 함정 — 첫 화면 뒤 · 화면을 누를 때). 그 칸이 맨 위에 있으면
+ * 뒤로 단추가 틀 안에서만 돌아(「한번 더 누르면 종료됩니다」) 틀이 닫히지 않는다(2026-12-16 시험에서 세 번 눌러야 닫혔다).
+ * 그래서 기록이 늘면 이 화면이 그 위에 한 칸을 다시 쌓아, 뒤로 단추가 늘 이 화면에 먼저 오게 한다(popstate → closeFrame).
+ * [연계] ← showFrame 이 0.2초마다 / → history.pushState({ wdFrame })
+ */
+function framePoll() {
+    if (frame.open == null || history.length <= frame.len) return;
+    history.pushState({ wdFrame: ++frame.top }, ''); frame.len = history.length;
+}
+
+/**
+ * 틀의 상태를 그린다 — 주소 넣기(감시자 상태를 받은 뒤) · 불러오는 중(3초 · 20초) · 서버가 멈춰 있어 열지 않음 · 그 위의 상태 한 줄. 1초마다와 새 상태를 받을 때 부른다.
+ * 틀 안에서 못 열리는 경우(서버가 틀 안에 띄우지 못하게 막음 등)는 이 화면에서 알아낼 길이 없다 — 노란 시험 띠가 「화면이 비면 [밖에서 열기]」라고 늘 적어 둔다.
+ * 예: 서버 정상 → 「불러오는 중… / 서버 정상 · 방금 응답 0.05초」 → 다 뜨면 덮개를 걷는다 · 20초가 지나도 안 뜨면 [계속 기다리기][밖에서 열기][홈으로]
+ * [연계] ← showFrame · renderState · 1초 타이머 / 자료 → view()(target · lastLevel · lastMs · lastAt · stale · move)
+ */
+function frameTick() {
+    if (frame.open == null) return;
+    const s = state, cover = $('f-cover'), note = $('f-note');
+    if (!s) { cover.hidden = false; cover.replaceChildren(el('p', 'big', '불러오는 중…'), el('p', 'sub', '감시자 상태를 받는 중입니다')); return; }
+    const url = adminUrl(s, frame.open), down = s.lastLevel === 'down' && !s.stale, when = clock(s.lastAt, s.now);
+    $('f-out').href = url;
+    const words = s.lastMs == null ? '응답이 없었습니다' : `응답에 ${sec(s.lastMs)}가 걸렸습니다`, long = s.ask ? ` · ${s.ask.kind} ${ago((s.now - s.ask.since) / 60000)}째` : s.watch ? ` · ${s.watch.kind} ${s.watch.n}분째` : '';
+    // 상태 한 줄 — 감시자가 쉬는 중 · 연 뒤에 서버가 멈춤 · 등급을 바꾸는 중
+    const line = s.stale ? [`감시자가 ${ago((s.now - s.lastAt) / 60000)}째 서버를 확인하지 못했습니다 — 열릴지 모릅니다`, '']
+        : down && frame.t0 ? [`서버가 답하지 않습니다 · ${when} 확인 — 보내기가 안 될 수 있습니다`, 'bad']
+        : s.move && s.move.open ? ['등급을 바꾸는 중입니다 — 서버가 다시 켜지는 동안은 열리지 않거나 보내기가 안 될 수 있습니다', ''] : null;
+    note.hidden = !line; if (line) { note.textContent = line[0]; note.className = 'fnote ' + line[1]; }
+    // 서버가 방금 답하지 않았으면 열지 않고 까닭을 적는다(빈 틀만 보이지 않게). [그래도 열어 보기]로 열 수 있다
+    if (!frame.t0 && down && !frame.force) {
+        cover.hidden = false;
+        if (cover.dataset.k === 'down') return;   // 단추가 매초 새로 만들어지면 누르는 사이에 사라진다 — 한 번만 그린다
+        cover.dataset.k = 'down';
+        cover.replaceChildren(el('p', 'big', '서버가 멈춰 있어 열 수 없습니다'), el('p', 'sub', `${when} 확인에 ${words}${long}`),
+            el('div', 'row', null, [Object.assign(el('button', '', '홈으로'), { onclick: () => closeFrame('home') }), Object.assign(el('button', '', '그래도 열어 보기'), { onclick: () => { frame.force = true; frameTick(); } })]));
+        return;
+    }
+    if (!frame.t0) {
+        const f = document.createElement('iframe');
+        f.title = '관리자 센터 — ' + frameName(frame.open); f.src = url; f.addEventListener('load', () => { frame.loaded = true; framePoll(); frameTick(); });   // 다 뜰 때 관리자 센터가 쌓은 칸을 바로 덮는다(0.2초를 기다리지 않게)
+        $('f-box').append(f); frame.t0 = Date.now();
+    }
+    if (frame.loaded) { cover.hidden = true; return; }
+    const secs = Math.floor((Date.now() - frame.t0) / 1000), srv = s.stale ? '' : s.lastLevel === 'ok' ? `서버 정상 · 방금 응답 ${sec(s.lastMs)}` : s.lastLevel ? `서버 ${s.lastLevel === 'slow' ? '느림' : '응답 없음'} · ${when} 확인` : '';
+    cover.hidden = false;
+    if (secs < 20) cover.replaceChildren(el('p', 'big', secs < 3 ? '불러오는 중…' : `평소보다 오래 걸립니다 · ${secs}초째`), el('p', 'sub', srv));
+    else if (cover.dataset.k !== 'late') {   // 단추가 매초 새로 만들어지면 누르는 사이에 사라진다 — 한 번만 그린다
+        const out = el('a', 'btn', '밖에서 열기'); out.href = url; out.target = '_blank'; out.rel = 'noopener';
+        cover.replaceChildren(el('div', 'warnbox', null, [el('p', 'big', `아직 열리지 않았습니다 · ${secs}초째`), el('p', 'sub', (s.lastLevel === 'ok' && !s.stale ? `서버는 ${when} 확인에서 정상이었습니다. ` : '') + '휴대폰 인터넷이 느릴 수 있습니다.'),
+            el('div', 'row', null, [Object.assign(el('button', '', '계속 기다리기'), { onclick: () => { frame.t0 = Date.now(); delete cover.dataset.k; frameTick(); } }), out]),
+            el('div', 'row', null, [Object.assign(el('button', 'link', '홈으로'), { onclick: () => closeFrame('home') })])]));
+    }
+    cover.dataset.k = secs < 20 ? '' : 'late';
+}
+
+
 /** 감시자 상태(/api/state)로 홈·기록 머리·설정·감시 항목을 그린다. [연계] ← refresh · 버튼 뒤 */
 function renderState() {
     const s = state, asking = s.phase === 'alerted' || s.phase === 'ignored';
@@ -724,7 +992,7 @@ function renderState() {
     // 설정 — 감시자의 실제 값을 받은 뒤에야 누를 수 있다(받기 전의 빈 표시를 눌러 그 값이 저장되지 않게)
     renderSettings(s);
     $('r-sched').textContent = '정리 브리핑: ' + (s.prefs.brief === 'hours' ? s.prefs.every + '시간마다' : BRIEF_NAME[s.prefs.brief]);
-    $('m-admin').href = s.target + '/admin.html'; $('m-claude').href = s.target + '/admin.html?admin=claude';   // 관리자 센터 「가벼운 입구」(우리 앱 서버 routes/admin_light.js)
+    renderTodo(s); renderManage(s); renderNav(s); frameTick();   // 처리할 것 · 관리 탭 · 아래 탭 표시 · 띄운 틀의 상태 줄
     // 감시 항목 — 지금 값이 있는 것은 값을 함께 보여 준다
     const l = s.hours[23];
     $('w-now').replaceChildren(...[
@@ -930,7 +1198,7 @@ function renderBrief() {
         out.push(card('감시자가 최근 보낸 알림', [sent.length
             ? el('div', 'list', null, sent.map((n) => el('div', '', null, [el('span', 't', n.at), el('b', '', n.title + (n.srv ? ' · 서버 알림' : '') + (n.only ? ' · 목록에만(울리지 않음)' : n.miss ? ' · ⚠받은 휴대폰 없음' : n.quiet ? ' · 소리 없이' : '')), el('br'), n.body])))
             : el('p', '', '아직 보낸 알림이 없습니다.'), el('p', 'sub', '감시자 알림과 서버가 넘긴 알림(문의 · 클로드 작업 등)을 새것부터 20건씩 남깁니다. 「목록에만」은 설정에서 울리지 않게 고른 것이라 휴대폰에 뜨지 않습니다. 그 밖의 것이 여기에 있는데 휴대폰에 안 떴다면 휴대폰의 알림 설정(방해 금지 · 배터리 절약)을 봐 주세요.')]));
-        out.push(el('p', 'later', '접속·요청·보낸 알림은 감시자가 10분마다 서버에서 받아 온 값입니다. 저장 공간과 자료 수집 실패는 다음 단계에서 이 정리에 들어갑니다.'));
+        out.push(el('p', 'later', '접속·요청·보낸 알림은 감시자가 10분마다 서버에서 받아 온 값입니다.'));
     } else if (ui.brief === 'incident') {
         if (!rep.incidents.length) out.push(card(null, [el('p', '', '아직 경고가 나거나 등급을 바꾼 일이 없습니다.'), el('p', 'sub', '일이 생기면 언제부터 언제까지, 무엇을 했는지가 순서대로 여기에 남습니다.')]));
         rep.incidents.forEach((i) => out.push(card(i.title, [el('p', '', i.summary), list(i.lines, '그 사이의 기록 줄은 오래되어 지워졌습니다.')])));
@@ -1131,10 +1399,21 @@ $('p-boot').onchange = () => savePrefs({ boot: $('p-boot').checked });
 $('p-hush').onchange = () => savePrefs({ hush: $('p-hush').checked });
 document.querySelectorAll('#fee button').forEach((b) => { b.onclick = () => savePrefs({ fee: Number(b.dataset.v) }); });
 addEventListener('hashchange', route);
+// 관리 탭 단추 — [앱 안에서 열기]가 켜져 있으면 링크 대신 앱 안 틀로 연다(꺼져 있으면 링크 그대로 새 화면)
+$('s-manage').addEventListener('click', (e) => { const a = e.target.closest('a[data-key]'); if (a && inApp()) { e.preventDefault(); openFrame(a.dataset.key); } });
+$('m-inapp').onchange = () => { localStorage.setItem(INAPP, $('m-inapp').checked ? '1' : '0'); if (state) renderManage(state); };
+$('f-back').onclick = () => closeFrame();
+// 뒤로 단추 — 틀이 열려 있는 동안 이 화면이 맨 위에 쌓아 둔 칸(framePoll)에서 한 칸 내려오면 틀을 닫고 관리 탭으로 간다.
+// 틀 칸에서 관리 탭으로 곧장 내려온 경우(틀이 기록을 쌓지 않았을 때)는 hashchange → route 가 틀을 내린다
+addEventListener('popstate', (e) => { const fr = frameSpec(), st = e.state; if (frame.open != null && fr && fr.key === frame.open && st && st.wdFrame && st.wdFrame < frame.top) closeFrame(); });
+// 앱이 열려 있을 때 관리자 센터 알림을 누르면 알림 일꾼(sw.js)이 이 화면에 그 화면 열쇠를 보낸다 → 앱 안 틀로 연다
+if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', (e) => { const k = e.data && e.data.wdFrame; if (typeof k === 'string' && KEY_OK.test(k)) openFrame(k, true); });
 // 다른 앱에 갔다 돌아오면(알림을 눌러 돌아온 경우 포함) 바로 새로 받는다 — 안 그러면 최대 15초 동안 옛 상태와 [올리기] 없는 화면이 보인다
 document.addEventListener('visibilitychange', () => { if (!document.hidden && !$('app').hidden) refresh(true).then((ok) => ok && keepNotify()); });
 
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
+// 알림을 눌러 /#frame=… 로 처음 열렸으면(앱이 꺼져 있던 때) 그 아래에 관리 탭 칸을 깐다 — 없으면 뒤로를 누르는 순간 앱 밖으로 나간다
+if (frameSpec()) { const h = location.hash; history.replaceState(null, '', '#manage'); history.pushState(null, '', h); }
 show(!!localStorage.getItem(KEY)); route();
 if (localStorage.getItem(KEY)) refresh(true).then((ok) => ok && keepNotify());
 let ticks = 0;
