@@ -11,6 +11,19 @@
 |---|---|
 | `screen_error_report.js` | `error`·`unhandledrejection` 을 듣고 `POST /api/screen-error` 로 보낸다. 한 번 연 화면에서 5건까지, 같은 오류는 한 번만. 120자 글 + 파일 이름(주소 없이) + 줄 + 기기 번호 + 폰 종류 |
 
+### 파일 이름 없는 오류에는 「어디서 열었나」를 붙인다 (2026-12-18)
+
+`Script error.` 와 `ResizeObserver loop completed with undelivered notifications.` 는 파일 이름·줄이 없이 온다.
+그대로 세면 원인을 좁힐 단서가 없어서, 이 둘처럼 **파일 이름이 빈 `error`** 에는 글 끝에 `[안드로이드 앱]` · `[아이폰 홈 화면]` ·
+`[안드로이드 카카오톡 안]` · `[PC 브라우저·번역]` 같은 꼬리를 붙인다(관리자 앱에서 열린 곳별로 따로 묶여 보인다).
+
+- `Script error.` 는 **다른 주소에서 받은 스크립트**의 오류를 브라우저가 가린 것이다. 우리 index2.html 의 스크립트는 전부
+  같은 주소(`/js/…`·`/assets/vendor/…`)라서 우리 코드의 오류라면 내용이 보여야 한다 — 그래서 앱 안 브라우저(카카오톡·네이버 등)·
+  번역 기능처럼 **남이 넣은 코드**를 먼저 의심하고, 어디서 나는지 모아 본다. 한쪽으로 몰리면 그때 대책을 정한다.
+- `ResizeObserver loop …` 는 크기 알림(ResizeObserver) 안에서 바로 칸 크기를 바꾸면 난다. 2026-12-18 실제 앱에서 재현해
+  `shared/ui/text_fit.js`(전망 글 줄 맞춤)·`forecast/station-briefing/station_briefing_render.js`(브리핑 안내 한 줄)를 고쳤다
+  (맞추기를 다음 그림 차례 `requestAnimationFrame` 로 미룸). **새로 ResizeObserver 를 쓸 때도 알림 안에서 그 칸 크기를 바꾸지 말 것.**
+
 ## 데이터 흐름
 
 화면 오류 → `screen_error_report.js` → `POST /api/screen-error`(`local_server/routes/screen_error.js`, 1KB 넘으면 거절)

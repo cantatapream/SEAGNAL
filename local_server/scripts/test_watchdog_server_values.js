@@ -187,6 +187,29 @@ const dirOf = (n) => { const d = path.join(tmp, n); fs.mkdirSync(d, { recursive:
         const a = html.indexOf('js/error-report/screen_error_report.js'), b = html.indexOf('js/shared/ui/ios_ui.js');
         assert.ok(a > 0 && a < b, '기능 스크립트 맨 앞(ios_ui.js 앞)');
     });
+    await test('화면 오류 보내는 쪽: 파일 이름 없는 오류(Script error. 등)에는 어디서 열었는지 붙인다 · 파일 있는 오류·빈 글은 그대로', async () => {
+        const load = (kind, ua, cls) => {
+            const sent = [], listeners = {};
+            const win = { fetch: (u, o) => { sent.push(JSON.parse(o.body)); return Promise.resolve(); }, addEventListener: (k, f) => { listeners[k] = f; },
+                seagnalClientKind: () => kind, navigator: { userAgent: ua }, document: { documentElement: { className: cls || '' } } };
+            new Function('window', fs.readFileSync(path.join(__dirname, '..', '..', 'client', 'js', 'error-report', 'screen_error_report.js'), 'utf8'))(win);
+            return { sent, fire: (ev) => listeners.error(Object.assign({ target: win }, ev)) };
+        };
+        const a = load('web', 'Mozilla/5.0 (Linux; Android 14; SM-S918N) AppleWebKit/537.36 KAKAOTALK 10.8.0');
+        a.fire({ message: 'Script error.', filename: '', lineno: 0 });
+        a.fire({ message: 'TypeError: a', filename: 'https://x/js/app.js', lineno: 3 });
+        a.fire({ message: '', filename: '', lineno: 0 });
+        assert.deepEqual(a.sent.map((x) => x.m), ['Script error. [안드로이드 카카오톡 안]', 'TypeError: a']);
+        const b = load('android', 'Mozilla/5.0 (Linux; Android 14; wv)');
+        b.fire({ message: 'ResizeObserver loop completed with undelivered notifications.', filename: '' });
+        assert.equal(b.sent[0].m, 'ResizeObserver loop completed with undelivered notifications. [안드로이드 앱]');
+        const c = load('web', 'Mozilla/5.0 (Windows NT 10.0) Chrome/131', 'translated-ltr');
+        c.fire({ message: 'Script error.', filename: '' });
+        assert.equal(c.sent[0].m, 'Script error. [PC 브라우저·번역]');
+        const d = load('web', 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) Safari/604.1');
+        d.fire({ message: 'Script error.', filename: '' });
+        assert.equal(d.sent[0].m, 'Script error. [아이폰 브라우저]');
+    });
 
     // ── 시간마다 요청 ──
     await test('시간마다 요청: 실패(5xx) · 기다리다 그만둔 요청 · 3초 넘은 기능(라우트 모양으로 묶음) · 감시자 확인 요청은 세지 않는다', async () => {

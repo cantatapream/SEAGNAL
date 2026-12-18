@@ -30,10 +30,17 @@
     //   (더 좁히면 한글 글자끼리 붙어 읽기 어려워진다). 15px 글자 20자 남짓인 줄에서 약 2~3글자를 받아들인다.
     var MAX_EM = 0.12;
     var watched = new Set();
+    //   맞추기(run)는 다음 그림 차례(requestAnimationFrame)로 미룬다 — 크기 알림 안에서 바로 맞추면 칸 높이가 그 자리에서 바뀌어
+    //   브라우저가 「ResizeObserver loop completed with undelivered notifications.」 오류를 낸다(관리자 앱 화면 오류 1위, 2026-12-18 재현:
+    //   화면 폭이 바뀔 때마다 단기 전망 칸 높이가 568→529px 로 바뀌며 매번 남). 한 그림 차례 늦게 맞출 뿐 결과는 같다.
     var ro = typeof ResizeObserver === 'function' ? new ResizeObserver(function (entries) {
         entries.forEach(function (e) {
             var el = e.target, w = Math.round(e.contentRect.width);
-            if (w && w !== el.__tfW) { el.__tfW = w; run(el); }   // 폭이 바뀔 때만 — 좁혀서 높이가 바뀌는 것으로는 다시 안 돈다
+            if (w && w !== el.__tfW) {   // 폭이 바뀔 때만 — 좁혀서 높이가 바뀌는 것으로는 다시 안 돈다
+                el.__tfW = w;
+                if (el.__tfRaf) return;   // 이미 맞추기를 걸어 두었다 — 그때 새 폭으로 맞춘다
+                el.__tfRaf = requestAnimationFrame(function () { el.__tfRaf = 0; run(el); });
+            }
         });
     }) : null;
 

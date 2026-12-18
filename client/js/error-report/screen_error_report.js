@@ -45,11 +45,35 @@
         } catch (e) { /* 오류를 알리다 난 오류는 삼킨다 — 화면을 막지 않게 */ }
     }
 
+    /**
+     * 이 화면을 어디서 열었는지 짧게 — 파일 이름 없는 오류(「Script error.」·「ResizeObserver loop …」)에 붙여 원인을 좁히려고.
+     *   「Script error.」 는 브라우저가 내용을 가린 오류다. 우리 스크립트는 전부 같은 주소에서 받으므로(index2.html 에 다른 주소 스크립트 없음)
+     *   우리 코드의 오류라면 내용이 보여야 한다 → 앱 안 브라우저(카카오톡 등)·번역 기능 같은 「남이 넣은 코드」가 의심된다. 어디서 났는지 모아 본다.
+     * 예: 카카오톡에서 링크를 연 안드로이드 폰 → '안드로이드 카카오톡 안' · 안드로이드 앱 → '안드로이드 앱' · 크롬 번역을 켠 PC → 'PC 브라우저·번역'
+     * @returns {string} [연계] ← 아래 error 듣기 / window.seagnalClientKind(js/shared/utils/utils.js — 오류가 날 때 찾는다)
+     */
+    function opened() {
+        try {
+            var k = typeof root.seagnalClientKind === 'function' ? root.seagnalClientKind() : '';
+            var ua = (root.navigator && root.navigator.userAgent) || '';
+            var html = root.document && root.document.documentElement;
+            var tr = html && /\btranslated-(ltr|rtl)\b/.test(html.className || '') ? '·번역' : '';   // 크롬 번역이 켜지면 <html> 에 이 이름을 단다
+            if (k === 'android') return '안드로이드 앱' + tr;
+            if (k === 'ios') return '아이폰 홈 화면' + tr;
+            var inapp = /KAKAOTALK/i.test(ua) ? '카카오톡' : /NAVER\(inapp/i.test(ua) ? '네이버 앱' : /DaumApps/i.test(ua) ? '다음 앱' : /BAND\//.test(ua) ? '밴드'
+                : /Instagram/.test(ua) ? '인스타그램' : /FBAN|FBAV/.test(ua) ? '페이스북' : /\bLine\//.test(ua) ? '라인'
+                : /SamsungBrowser/.test(ua) ? '삼성 인터넷' : /Whale/.test(ua) ? '웨일' : '';
+            var os = /iPhone|iPad|iPod/i.test(ua) ? '아이폰' : /Android/i.test(ua) ? '안드로이드' : 'PC';
+            return os + ' ' + (inapp ? inapp + ' 안' : '브라우저') + tr;
+        } catch (e) { return '모름'; }
+    }
+
     try {
         root.addEventListener('error', function (ev) {
             // 그림·스크립트 파일을 못 받은 오류(대상이 window 가 아님)는 세지 않는다 — 화면 코드의 오류만
             if (!ev || (ev.target && ev.target !== root)) return;
-            report(ev.message, ev.filename, ev.lineno);
+            // 파일 이름이 없는 오류는 어디서 열었는지를 붙인다(2026-12-18 사용자 「오류를 해결하기 위한 방안을 찾아야」) — 같은 글이라도 열린 곳별로 따로 센다
+            report(ev.filename || !ev.message ? ev.message : ev.message + ' [' + opened() + ']', ev.filename, ev.lineno);
         });
         root.addEventListener('unhandledrejection', function (ev) {
             var r = ev && ev.reason;
