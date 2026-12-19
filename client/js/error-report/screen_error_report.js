@@ -8,7 +8,7 @@
  *  - 사용하는 파일 : js/shared/utils/utils.js(window.seagnalDeviceId · window.seagnalClientKind — 오류가 났을 때 window 에서 찾는다.
  *                    이 파일보다 뒤에 읽혀도 되고, 아직 없으면 기기 번호·폰 종류 없이 보낸다)
  *  - 서버 API      : POST /api/screen-error (local_server/routes/screen_error.js → services/client_error_log.js)
- *  - 마크업        : 없음
+ *  - 마크업        : index2.html 의 아래 탭 .tab-btn.active · 작은 탭 .sub-tab-btn.active (줄 번호 없는 오류에 보던 탭 이름을 붙일 때 읽기만)
  *  - 나를 쓰는 곳  : 없음(읽히자마자 window 의 error · unhandledrejection 을 듣는다)
  *  - 시험          : local_server/scripts/test_client_error_log.js
  * [로드 순서] index2.html 의 기능 스크립트 맨 앞(js/shared/ui/ios_ui.js 앞) — 앞에 읽혀야 뒤 파일들의 오류도 듣는다. 다른 파일에 기대지 않는다.
@@ -46,7 +46,7 @@
     }
 
     /**
-     * 이 화면을 어디서 열었는지 짧게 — 파일 이름 없는 오류(「Script error.」·「ResizeObserver loop …」)에 붙여 원인을 좁히려고.
+     * 이 화면을 어디서 열었는지 짧게 — 줄 번호 없는 오류(「Script error.」·「ResizeObserver loop …」)에 붙여 원인을 좁히려고.
      *   「Script error.」 는 브라우저가 내용을 가린 오류다. 우리 스크립트는 전부 같은 주소에서 받으므로(index2.html 에 다른 주소 스크립트 없음)
      *   우리 코드의 오류라면 내용이 보여야 한다 → 앱 안 브라우저(카카오톡 등)·번역 기능 같은 「남이 넣은 코드」가 의심된다. 어디서 났는지 모아 본다.
      * 예: 카카오톡에서 링크를 연 안드로이드 폰 → '안드로이드 카카오톡 안' · 안드로이드 앱 → '안드로이드 앱' · 크롬 번역을 켠 PC → 'PC 브라우저·번역'
@@ -68,12 +68,28 @@
         } catch (e) { return '모름'; }
     }
 
+    /**
+     * 오류가 났을 때 보고 있던 탭 이름 — 아래 탭과 그 위 작은 탭(있으면). 「ResizeObserver loop …」 처럼 어느 화면인지 알 길이 없는 오류의 출처를 좁히려고(2026-12-19).
+     * 예: 특보정보 탭의 「특보 및 전망」 → '특보정보>특보 및 전망' · 탭을 못 찾으면 ''
+     * @returns {string} [연계] ← 아래 error 듣기 / index2.html 의 .tab-btn.active · .sub-tab-btn.active(보이는 것만)
+     */
+    function screen() {
+        try {
+            var d = root.document, name = function (el) { return el ? String(el.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 12) : ''; };
+            var tab = name(d.querySelector('.tab-btn.active'));
+            var sub = Array.prototype.filter.call(d.querySelectorAll('.sub-tab-btn.active'), function (el) { return el.offsetWidth > 0; })[0];
+            return tab + (sub ? '>' + name(sub) : '');
+        } catch (e) { return ''; }
+    }
+
     try {
         root.addEventListener('error', function (ev) {
             // 그림·스크립트 파일을 못 받은 오류(대상이 window 가 아님)는 세지 않는다 — 화면 코드의 오류만
             if (!ev || (ev.target && ev.target !== root)) return;
-            // 파일 이름이 없는 오류는 어디서 열었는지를 붙인다(2026-12-18 사용자 「오류를 해결하기 위한 방안을 찾아야」) — 같은 글이라도 열린 곳별로 따로 센다
-            report(ev.filename || !ev.message ? ev.message : ev.message + ' [' + opened() + ']', ev.filename, ev.lineno);
+            // 줄 번호가 없는 오류(어느 코드인지 모름)는 어디서 열었는지·보던 탭을 붙인다(2026-12-18 사용자 「오류를 해결하기 위한 방안을 찾아야」) — 열린 곳별로 따로 센다.
+            //   줄 번호로 가르는 까닭: 크롬은 「ResizeObserver loop …」 에 파일 이름 대신 화면 주소(https://…/)를 준다 → 파일 이름으로 가르면 이 오류를 놓친다(12-18 판의 실수, 12-19 실측).
+            var where = ev.lineno || !ev.message ? '' : opened(), tab = where ? screen() : '';
+            report(where ? ev.message + ' [' + where + (tab ? ' · ' + tab : '') + ']' : ev.message, ev.filename, ev.lineno);
         });
         root.addEventListener('unhandledrejection', function (ev) {
             var r = ev && ev.reason;
