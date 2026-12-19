@@ -1,0 +1,27 @@
+{
+ "script": "collect_approved",
+ "stamp": "20261214-183503-307",
+ "files": [
+  "local_server/knowledge/legal/raw/12_수산물유통/농수산물품질관리법/행정규칙/국립법무병원급식관리규정.txt",
+  "local_server/knowledge/legal/raw/12_수산물유통/농수산물품질관리법/별표/국립법무병원급식관리규정_별표1.txt",
+  "local_server/knowledge/legal/raw/12_수산물유통/농수산물품질관리법/별표/국립법무병원급식관리규정_별표2.txt",
+  "local_server/knowledge/legal/raw/12_수산물유통/농수산물품질관리법/별표/국립법무병원급식관리규정_별표3.txt",
+  "local_server/knowledge/legal/raw/12_수산물유통/농수산물품질관리법/별표/국립법무병원급식관리규정_별표4.txt",
+  "local_server/knowledge/legal/raw/12_수산물유통/농수산물품질관리법/별표/국립법무병원급식관리규정_별표5.txt",
+  "local_server/knowledge/legal/raw/12_수산물유통/농수산물품질관리법/별표/국립법무병원급식관리규정_별지1.txt",
+  "local_server/knowledge/legal/raw/12_수산물유통/농수산물품질관리법/별표/국립법무병원급식관리규정_별지2.txt",
+  "local_server/knowledge/legal/raw/12_수산물유통/농수산물품질관리법/별표/국립법무병원급식관리규정_별지3.txt",
+  "local_server/knowledge/legal/raw/12_수산물유통/농수산물품질관리법/별표/국립법무병원급식관리규정_별지4.txt",
+  "local_server/knowledge/legal/raw/12_수산물유통/농수산물품질관리법/행정규칙/소년보호기관급식관리지침.txt",
+  "local_server/knowledge/legal/raw/12_수산물유통/농수산물품질관리법/별표/소년보호기관급식관리지침_별표1.txt",
+  "local_server/knowledge/legal/raw/12_수산물유통/농수산물품질관리법/별표/소년보호기관급식관리지침_별표2.txt",
+  "local_server/knowledge/legal/raw/12_수산물유통/농수산물품질관리법/별표/소년보호기관급식관리지침_별표3.txt",
+  "local_server/knowledge/legal/raw/12_수산물유통/농수산물품질관리법/별표/소년보호기관급식관리지침_별표4.txt",
+  "local_server/knowledge/legal/raw/12_수산물유통/농수산물품질관리법/별표/소년보호기관급식관리지침_별표5.txt",
+  "local_server/knowledge/legal/raw/12_수산물유통/농수산물품질관리법/별표/소년보호기관급식관리지침_별지1.txt",
+  "local_server/knowledge/legal/raw/12_수산물유통/농수산물품질관리법/별표/소년보호기관급식관리지침_별지2.txt",
+  "local_server/knowledge/legal/raw/12_수산물유통/농수산물품질관리법/별표/소년보호기관급식관리지침_별지3.txt",
+  "local_server/knowledge/legal/raw/12_수산물유통/농수산물품질관리법/별표/소년보호기관급식관리지침_별지4.txt",
+  "local_server/knowledge/legal/raw/12_수산물유통/농수산물품질관리법/별표/소년보호기관급식관리지침_별지5.txt"
+ ]
+}
