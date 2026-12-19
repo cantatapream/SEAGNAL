@@ -187,13 +187,13 @@ const dirOf = (n) => { const d = path.join(tmp, n); fs.mkdirSync(d, { recursive:
         const a = html.indexOf('js/error-report/screen_error_report.js'), b = html.indexOf('js/shared/ui/ios_ui.js');
         assert.ok(a > 0 && a < b, '기능 스크립트 맨 앞(ios_ui.js 앞)');
     });
-    await test('화면 오류 보내는 쪽: 파일 이름 없는 오류(Script error. 등)에는 어디서 열었는지 붙인다 · 파일 있는 오류·빈 글은 그대로', async () => {
+    await test('화면 오류 보내는 쪽: 줄 번호 없는 오류(Script error.·ResizeObserver — 크롬은 화면 주소를 파일 이름으로 줌)에는 어디서 열었는지·보던 탭을 붙인다 · 줄 있는 오류·빈 글은 그대로', async () => {
         const load = (kind, ua, cls) => {
             const sent = [], listeners = {};
             const win = { fetch: (u, o) => { sent.push(JSON.parse(o.body)); return Promise.resolve(); }, addEventListener: (k, f) => { listeners[k] = f; },
                 seagnalClientKind: () => kind, navigator: { userAgent: ua }, document: { documentElement: { className: cls || '' } } };
             new Function('window', fs.readFileSync(path.join(__dirname, '..', '..', 'client', 'js', 'error-report', 'screen_error_report.js'), 'utf8'))(win);
-            return { sent, fire: (ev) => listeners.error(Object.assign({ target: win }, ev)) };
+            return { sent, win, fire: (ev) => listeners.error(Object.assign({ target: win }, ev)) };
         };
         const a = load('web', 'Mozilla/5.0 (Linux; Android 14; SM-S918N) AppleWebKit/537.36 KAKAOTALK 10.8.0');
         a.fire({ message: 'Script error.', filename: '', lineno: 0 });
@@ -208,7 +208,14 @@ const dirOf = (n) => { const d = path.join(tmp, n); fs.mkdirSync(d, { recursive:
         assert.equal(c.sent[0].m, 'Script error. [PC 브라우저·번역]');
         const d = load('web', 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) Safari/604.1');
         d.fire({ message: 'Script error.', filename: '' });
-        assert.equal(d.sent[0].m, 'Script error. [아이폰 브라우저]');
+        assert.equal(d.sent[0].m, 'Script error. [아이폰 브라우저]');        // 크롬은 ResizeObserver 오류에 파일 이름 대신 화면 주소를 준다(12-19 실측) — 줄 번호 0 이면 꼬리를 붙이고, 보던 탭도 붙인다
+        const e = load('android', 'Mozilla/5.0 (Linux; Android 14; wv)');
+        const tabs = { '.tab-btn.active': { textContent: ' 특보정보 ', offsetWidth: 80 } };
+        e.win.document.querySelector = (q) => tabs[q] || null;
+        e.win.document.querySelectorAll = (q) => q === '.sub-tab-btn.active' ? [{ textContent: '해상일기도', offsetWidth: 0 }, { textContent: '특보 및 전망', offsetWidth: 90 }] : [];
+        e.fire({ message: 'ResizeObserver loop completed with undelivered notifications.', filename: 'https://seagnal-server.fly.dev/', lineno: 0 });
+        assert.equal(e.sent[0].m, 'ResizeObserver loop completed with undelivered notifications. [안드로이드 앱 · 특보정보>특보 및 전망]');
+        assert.equal(e.sent[0].f, '');
     });
 
     // ── 시간마다 요청 ──

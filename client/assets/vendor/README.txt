@@ -19,6 +19,10 @@ quill/quill.snow.css                      Quill 1.3.6 (cdn.quilljs.com)
 chartjs/chart.umd.min.js                  Chart.js 4.5.1 (cdn.jsdelivr.net)
 chartjs/chartjs-plugin-datalabels.min.js  chartjs-plugin-datalabels 2.2.0
 ol/ol.js                                  OpenLayers 8.2.0 (cdn.jsdelivr.net)
+    ⚠우리가 고친 곳 1군데(2026-12-19): Map.handlePostRender 의 뒷정리 함수들을 frameState 가 있을 때만 부른다
+     (`for(...)i[e](this,t)` 앞에 `if(t)`). 지도가 막 숨겨져 frameState 가 null 인데 앞 장면의 뒷정리가 남아 있으면
+     「Cannot read properties of null (reading 'usedTiles')」 화면 오류가 났다. OpenLayers 10.4.0 부터 원본에 같은 줄이 있다.
+     ol.js 를 새로 받으면 이 줄이 사라지니, 10.4 미만을 받을 때는 다시 넣을 것.
 ol/ol.css                                 OpenLayers 8.2.0 (cdn.jsdelivr.net)
 fontawesome/css/all.min.css               FontAwesome 6.4.0 (cdnjs)
 fontawesome/webfonts/fa-solid-900.woff2   FontAwesome 6.4.0 글꼴 (solid)

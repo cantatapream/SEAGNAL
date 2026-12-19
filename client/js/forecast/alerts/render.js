@@ -638,8 +638,15 @@ function markAlertHeaderWrap(header) {
     apply(wrapped);
     if (actions.dataset.wrapped !== (wrapped ? '1' : '')) actions.dataset.wrapped = wrapped ? '1' : '';
 }
+// 판정은 다음 그림 차례(requestAnimationFrame)로 미룬다 — 크기 알림 안에서 바로 배치를 바꾸면 머리줄 높이가 그 자리에서 바뀌어
+// 브라우저가 「ResizeObserver loop completed with undelivered notifications.」 화면 오류를 낸다
+// (2026-12-19 재현: 폭 360px·글꼴이 늦게 온 화면에서 알림 안에서 머리줄 높이가 57→28px 로 바뀜. 같은 고침: shared/ui/text_fit.js).
 const alertHeaderWrapObserver = (typeof ResizeObserver === 'function')
-    ? new ResizeObserver((entries) => entries.forEach((e) => markAlertHeaderWrap(e.target)))
+    ? new ResizeObserver((entries) => entries.forEach((e) => {
+        const header = e.target;
+        if (header.__wrapRaf) return;   // 이미 걸어 두었다 — 그때 지금 크기로 잰다
+        header.__wrapRaf = requestAnimationFrame(() => { header.__wrapRaf = 0; if (header.isConnected) markAlertHeaderWrap(header); });
+    }))
     : null;
 
 function createAlertElement(items) {
