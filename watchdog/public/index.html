@@ -118,6 +118,22 @@
   .seg button, .chips button { flex:1 0 auto; min-height:44px; font-size:14px; background:var(--card); border:1px solid var(--line); color:var(--sub); }
   .chips button { flex:0 0 auto; border-radius:999px; padding:0 14px; }
   .seg button[aria-pressed=true], .chips button[aria-pressed=true] { background:var(--btn); border-color:var(--btn); color:#fff; }
+  /* 8일 띠(사용자 고름 2026-12-19 · 시안 C-weekstrip) — 분석 · 브리핑 · 기록이 같이 쓴다. 왼쪽이 옛날 · 오른쪽 끝이 오늘, 칸 아래 막대 색 = 그날 상태(그리기 = strip) */
+  .strip { display:grid; grid-template-columns:repeat(8,minmax(0,1fr)); gap:4px; margin-bottom:4px; }
+  .strip button { position:relative; overflow:hidden; min-height:62px; padding:4px 0 7px; border-radius:10px; background:var(--card); border:1px solid var(--line); color:var(--text); font-weight:400; display:flex; flex-direction:column; align-items:center; justify-content:flex-start; gap:0; }
+  .strip .w { font-size:11px; color:var(--sub); line-height:1.3; } .strip .today .w { color:#7db4ff; font-weight:700; }
+  .strip .n { font-size:17px; font-weight:700; line-height:1.25; } .strip .n.mo { font-size:13px; line-height:1.6; }
+  .strip .m { font-size:11px; font-weight:700; line-height:1.2; min-height:13px; color:var(--sub); }
+  .strip .bar { position:absolute; left:0; right:0; bottom:0; height:5px; background:var(--ok); }
+  .strip .slow .bar { background:var(--warn); } .strip .bad .bar { background:var(--bad); } .strip .slow .m { color:var(--warn); } .strip .bad .m { color:var(--bad); }
+  .strip .none .bar, .legend i.none { background:repeating-linear-gradient(135deg,var(--soft) 0 3px,transparent 3px 6px); } .strip .none .n { color:var(--sub); }
+  .strip .part .bar, .legend i.part { background:linear-gradient(90deg,var(--ok) 50%,transparent 50%),repeating-linear-gradient(135deg,var(--soft) 0 3px,transparent 3px 6px); }
+  .strip .dim { opacity:.5; } .strip .lead { grid-column-start:var(--s); }
+  .strip button[aria-pressed=true] { border:2px solid #7db4ff; background:#18324a; opacity:1; }
+  .strip + .legend { margin:0 0 12px; }
+  .steps { display:flex; gap:8px; margin-top:12px; } .steps button { min-height:44px; background:none; border:1px solid var(--line); font-weight:500; font-size:14px; }
+  details.sentf { margin-bottom:12px; } details.sentf > summary { min-height:48px; display:flex; align-items:center; justify-content:space-between; gap:8px; padding:0 14px; background:var(--card); border:1px solid var(--line); border-radius:14px; color:var(--text); font-weight:600; font-size:15px; cursor:pointer; list-style:none; }
+  details.sentf > summary::-webkit-details-marker { display:none; } details.sentf > summary small { color:var(--sub); font-weight:400; font-size:12px; } details.sentf[open] > summary { margin-bottom:8px; }
   .list div { font-size:14px; padding:8px 0; border-bottom:1px solid var(--line); } .list div:last-child { border-bottom:0; }
   .list .t { color:var(--sub); font-variant-numeric:tabular-nums; margin-right:8px; }
   .later { font-size:13px; color:var(--sub); border:1px dashed var(--line); border-radius:10px; padding:8px 10px; margin-top:8px; }
@@ -402,7 +418,7 @@
         <p class="sub" id="h-pick">막대를 누르면 그 시간의 값이 보입니다.</p>
       </div>
       <div class="card">
-        <div class="between"><h2 id="b-title">정리</h2><button class="link" data-go="brief">브리핑 읽기</button></div>
+        <div class="between"><h2 id="b-title">정리</h2><button class="link" data-go="brief" id="b-read">브리핑 읽기</button></div>
         <p id="b-text" style="margin:0">불러오는 중…</p>
         <p class="sub" id="b-when"></p>
       </div>
@@ -413,15 +429,16 @@
     <!-- ───────── 분석 ───────── -->
     <section id="s-analysis" hidden>
       <div class="seg" id="a-seg"><button data-v="day">하루 시간표</button><button data-v="lines">있었던 일</button><button data-v="week">한 주</button></div>
-      <div class="chips" id="a-days"></div>
+      <div id="a-days"></div>   <!-- 8일 띠(strip) -->
       <div id="a-body"></div>
     </section>
 
     <!-- ───────── 브리핑 ───────── -->
     <section id="s-brief" hidden>
       <div class="seg" id="r-seg"><button data-v="daily">매일</button><button data-v="incident">일이 생겼을 때</button><button data-v="week">한 주</button></div>
-      <div class="card"><div class="between"><p style="margin:0;font-size:14px" id="r-sched"></p><button class="link" data-go="settings">바꾸기</button></div></div>
+      <!-- 「매일」 · 「일이 생겼을 때」는 맨 위 8일 띠에서 고른 하루만 보인다(날짜마다 카드가 쌓이지 않게 — 사용자 2026-12-19). 받는 때 카드는 띠가 위로 오게 맨 아래로 -->
       <div id="r-body"></div>
+      <div class="card"><div class="between"><p style="margin:0;font-size:14px" id="r-sched"></p><button class="link" data-go="settings">바꾸기</button></div></div>
     </section>
 
     <!-- ───────── 기록 ───────── -->
@@ -434,6 +451,7 @@
         <p class="sub" id="u-rate"></p>
       </div>
       <!-- 종류 고르기(시안 watchlist_LogDay · LogPick) — 줄마다 종류는 글에서 가른다(logKind · LOG_KINDS) -->
+      <div id="l-days"></div>   <!-- 8일 띠(strip) — 고른 날의 기록만 아래에 -->
       <div class="chips" id="l-chips"><button data-v="all">전체</button><button data-v="bad">이상</button><button data-v="warn">경고</button><button data-v="grade">등급</button><button data-v="set">설정</button></div>
       <div id="l-body"></div>
     </section>
@@ -631,7 +649,7 @@ let gotMs = 0, netDown = false;                       // /api/state 를 받은 �
 let pendingDown = 0;                                  // 알림창 [원래 등급으로 내리기]로 열렸을 때 그 알림이 가리키는 올린 시각(ms) — 상태를 받은 뒤 묻는 창을 연다(downPending)
 // 탭 안에서 지금 고른 것. day = 날짜 글자('2026-12-15' — 순번으로 기억하면 자정에 보던 날이 말없이 바뀐다) · pick = 그래프마다 눌러 둔 칸
 // looksOpen = 홈 「노란 줄 N개 더 보기」를 펼침 · sendAll = 특보 알림 발송의 「나머지 N번 보기」를 펼침 · srvOpen = 분석 하루의 서버 값 세 가지를 펼쳐 둠(평소에는 한 줄로 접혀 있다)
-const ui = { ana: 'day', day: '', brief: 'daily', log: 'all', pick: {}, looksOpen: false, sendAll: false, srvOpen: false };
+const ui = { ana: 'day', day: '', brief: 'daily', log: 'all', pick: {}, looksOpen: false, sendAll: false, srvOpen: false, sentOpen: false, logOld: false };   // day = 8일 띠에서 고른 날(분석 · 브리핑 · 기록이 같이 쓴다 · '' = 오늘)
 // 홈 그래프의 기간. min = 벌려서 가장 좁게 볼 수 있는 길이 · hourly = 한 시간에 한 점으로 그린다(7일)
 const HOUR = 3600000;
 const SPANS = [{ name: '60분', ms: HOUR, ticks: ['60분 전', '30분 전', '지금'] }, { name: '6시간', ms: 6 * HOUR, min: HOUR / 6, ticks: ['6시간 전', '3시간 전', '지금'] },
@@ -692,6 +710,9 @@ function route() {
     // 알림창 [원래 등급으로 내리기]로 앱이 열렸다(sw.js — /#down=<올린 시각>). 홈으로 바꾸고, 상태를 받은 뒤 묻는 창을 연다(downPending)
     const dm = /^down=(\d{1,15})$/.exec(location.hash.slice(1));
     if (dm) { pendingDown = Number(dm[1]); history.replaceState(null, '', '#home'); }
+    // 9시 「감시 정상」(어제 정리가 붙은 것)을 눌러 열렸다(/#brief=YYYY-MM-DD — report.mjs briefs). 브리핑 「매일」의 그날을 고르고 주소는 #brief 로
+    const bm = /^brief=(\d{4}-\d{2}-\d{2})$/.exec(location.hash.slice(1));
+    if (bm) { ui.brief = 'daily'; history.replaceState(null, '', '#brief'); pickDay(bm[1]); }
     // #m=<화면> = 관리 탭의 앱 화면(manage_screens.js). 모르는 화면 이름이면 관리 탭으로 돌린다
     const nv = nativeSpec(); if (nv === '') { history.replaceState(null, '', '#manage'); return route(); }
     const fr = frameSpec(), h = location.hash.slice(1), name = nv ? 'adm' : fr ? 'manage' : Object.hasOwn(SCREENS, h) ? h : 'home', inner = name === 'settings' || name === 'watch' || name === 'send' || name === 'adm';
@@ -2140,12 +2161,48 @@ function logKind(line, now) {
     return { at, day: m ? `${m[1]}/${m[2]}` : '', hm: m ? `${m[3].padStart(2, '0')}:${m[4]}` : '', text, title: cut < 0 ? body : body.slice(0, cut), sub: cut < 0 ? '' : body.slice(cut + 3), chip: k[1], tag, lv, n: 1, times: [] };
 }
 
+/** 띠 칸의 상태 이름. 「일부만 잼」 = 잰 기록은 있으나 30분 넘게 못 잰 날(머리글 「잰 동안은 정상」과 같은 기준 — report.mjs dayReport) — 초록으로 칠하면 「하루 내내 정상」으로 읽힌다 */
+const DAY_ST = { ok: '정상', slow: '느림', bad: '장애', part: '일부만 잼', none: '잰 기록 없음' };
+/** 하루의 상태. 예: dayState({ n: 1440, slow: 3, down: 4 }) → 'bad' @param {object} d rep.days 의 하루 @returns {'ok'|'slow'|'bad'|'part'|'none'} [연계] ← strip */
+function dayState(d) { return !d.n ? 'none' : d.down ? 'bad' : d.slow ? 'slow' : d.missing > 30 ? 'part' : 'ok'; }
+/** 지금 고른 날(분석 · 브리핑 · 기록이 같이 쓴다 — ui.day). 고른 날이 목록에서 밀려났으면(8일 지남) 오늘. @returns {object} rep.days 의 하루 [연계] ← renderAnalysis · renderBrief · renderLog */
+function pickedDay() { return rep.days.find((x) => x.day === ui.day) || rep.days[0]; }
+/** 날을 고르고 그 날을 쓰는 세 탭을 다시 그린다(다른 탭으로 옮겨도 같은 날이 골라져 있게). 예: pickDay('2026-12-16') @param {string} day 'YYYY-MM-DD' [연계] ← strip · steps · route(#brief=날짜) */
+function pickDay(day) { ui.day = day; ui.logOld = false; if (rep) { renderAnalysis(); renderBrief(); renderLog(); } }
+/**
+ * 8일 띠(사용자가 고른 시안 C-weekstrip, 2026-12-19) — 8일을 달력 한 줄처럼 늘어놓고, 누르면 그날 하나만 아래에 보인다(날짜마다 카드가 쌓이지 않게).
+ * 왼쪽이 옛날 · 오른쪽 끝이 오늘(분석 「날마다」 막대와 같은 방향). 칸 = 요일 · 날짜(1일이면 「1/1」처럼 달을 붙인다) · 아래 글 · 상태 막대(색 + 빗금 모양).
+ * 예: strip((d) => d.slow + d.down ? d.slow + d.down + '분' : '') → [띠, 범례]
+ * @param {Function} mark (하루) → 칸 아래 글('' 이면 비움) @param {Function} [dim] (하루) → true 면 흐리게(그날 볼 것이 없음)
+ * @returns {HTMLElement[]} [연계] ← renderAnalysis · renderBrief · renderLog / → dayState · pickedDay · pickDay
+ */
+function strip(mark, dim) {
+    const cur = pickedDay(), days = rep.days.slice(0, 8).reverse(), box = el('div', 'strip');
+    days.forEach((d, i) => {
+        const st = dayState(d), dd = Number(d.day.slice(8)), m = mark(d), b = el('button', st + (d.today ? ' today' : '') + (dim && dim(d) ? ' dim' : ''), null, [
+            el('span', 'w', d.today ? '오늘' : (/\((.)\)/.exec(d.label) || [])[1] || ''), el('span', dd === 1 ? 'n mo' : 'n', dd === 1 ? `${Number(d.day.slice(5, 7))}/1` : String(dd)), el('span', 'm', m), el('i', 'bar')]);
+        b.type = 'button'; b.setAttribute('aria-pressed', String(d === cur)); b.setAttribute('aria-label', `${d.label} · ${DAY_ST[st]}${m ? ' · ' + m : ''}`);
+        if (!i && days.length < 8) { b.classList.add('lead'); b.style.setProperty('--s', String(9 - days.length)); }   // 날이 8일보다 적어도 오늘이 오른쪽 끝에 선다
+        b.onclick = () => pickDay(d.day);
+        box.append(b);
+    });
+    const key = el('p', 'legend');
+    for (const k of ['ok', 'slow', 'bad', 'part', 'none']) { const i = el('i', k); if (k === 'ok' || k === 'slow' || k === 'bad') i.style.background = `var(--${{ ok: 'ok', slow: 'warn', bad: 'bad' }[k]})`; key.append(i, DAY_ST[k]); }
+    return [box, key];
+}
+/** 고른 날 카드 맨 아래 「‹ 전날 · 다음 날 ›」 — 긴 카드를 다 읽고 위로 올라가지 않고 옆 날로. 예: steps() @returns {HTMLElement} [연계] ← renderBrief / → pickDay */
+function steps() {
+    const i = rep.days.indexOf(pickedDay()), older = rep.days[i + 1], newer = rep.days[i - 1];
+    const mk = (d, text, none) => { const b = el('button', '', d ? text : none); b.disabled = !d; if (d) b.onclick = () => { pickDay(d.day); scrollTo(0, 0); }; return b; };
+    return el('div', 'steps', null, [mk(older, older && '‹ ' + older.label, '이보다 앞선 날 없음'), mk(newer, newer && (newer.today ? '오늘' : newer.label) + ' ›', '오늘이 마지막')]);
+}
+
 /** 분석 탭: 하루 시간표 · 있었던 일 · 한 주 · (하루의 숫자 칸을 누르면) 요청 · 화면 오류 · 서버 속 사정 자세히. [연계] ← renderReport · 고르기 단추 / → srvDay · srvTiles · srvRows · srvLine · srvDetail · pushCard / 자료 → report.mjs dayReport · weekReport · srvHours · screen */
 function renderAnalysis() {
     document.querySelectorAll('#a-seg button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === ui.ana)));
-    const d = rep.days.find((x) => x.day === ui.day) || rep.days[0], out = [];   // 고른 날이 목록에서 밀려났으면(8일 지남) 오늘
+    const d = pickedDay(), out = [];   // 고른 날이 목록에서 밀려났으면(8일 지남) 오늘
     $('a-days').hidden = ui.ana === 'week';
-    $('a-days').replaceChildren(...rep.days.map((x) => { const b = el('button', '', x.today ? '오늘' : x.label); b.setAttribute('aria-pressed', String(x === d)); b.onclick = () => { ui.day = x.day; renderAnalysis(); }; return b; }));
+    $('a-days').replaceChildren(...strip((x) => x.slow + x.down ? x.slow + x.down + '분' : ''));
     if (ui.ana === 'day') {
         const pick = el('p', 'sub', '막대를 누르면 그 시간의 값이 보입니다.');
         // 서버가 알려 준 세 가지(요청 문제 · 화면 오류 · 서버 속 사정) — 이상이 있는 날(또는 맨 아래 한 줄을 눌러 펼쳤을 때)만 맨 위 숫자 세 칸과 같은 시간 줄이 붙는다(시안 analysis_DayNormal · DayBad)
@@ -2225,7 +2282,12 @@ function renderBrief() {
     document.querySelectorAll('#r-seg button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === ui.brief)));
     const out = [];
     if (ui.brief === 'daily') {
-        rep.days.forEach((d) => out.push(card(d.today ? `오늘(${d.label}) 지금까지` : d.label + ' 하루 정리', [
+        // 고른 하루만 한 장(날짜마다 카드가 쌓이지 않게 — 사용자 2026-12-19). 띠 칸 아래 글 = 그날 느림 + 장애 분(같은 빨강이라도 얼마나 나빴는지)
+        out.push(...strip((x) => x.slow + x.down ? x.slow + x.down + '분' : ''));
+        const d = pickedDay();
+        // 잰 기록이 없는 날은 짧게 — 「-」 여섯 칸과 「잰 기록이 없습니다」를 두 번 보이지 않는다(검토 2026-12-19)
+        if (!d.n) out.push(card(d.label + ' 하루 정리', [el('p', 'big', d.headline), el('p', 'sub', '감시자가 쉬었거나 감시를 시작하기 전이라 이 날은 응답을 재지 못했습니다. 느림 · 장애가 「0분」이 아니라 「모름」입니다.'), ...briefRows(d), ...(d.facts.length ? [list(d.facts, '')] : []), steps()]));
+        else out.push(card(d.today ? `오늘(${d.label}) 지금까지` : d.label + ' 하루 정리', [
             el('p', 'big', d.headline),
             // 잰 값이 없는 날은 0 이 아니라 「-」
             el('div', 'tiles', null, [['느림 · 장애', d.n ? `${d.slow}분 · ${d.down}분` : '-'], ['가장 느림', d.n ? sec(d.max || null) : '-'], ['다시 시작', d.n ? d.boots.length + '번' : '-']].map(([k, v]) => el('div', 'tile', null, [el('p', 'k', k), el('p', 'v', v)]))),
@@ -2233,18 +2295,31 @@ function renderBrief() {
             el('div', 'tiles', null, [['접속', d.traffic && d.traffic.peak ? num(d.traffic.totalVisits) + '번' : '-'], ['가장 붐빈 때', d.traffic && d.traffic.peak ? d.traffic.peak.hour + '시대' : '-'], ['보낸 알림', d.traffic && d.traffic.have && d.traffic.pushKnown ? d.traffic.pushes.length + '번' : '-']].map(([k, v]) => el('div', 'tile', null, [el('p', 'k', k), el('p', 'v', v)]))),
             ...briefRows(d),   // 이상이 있을 때만 붙는 줄(살펴볼 것 · 처리할 것 · 못 나간 특보 알림 · 갑자기 꺼짐 · 감시 쉼)
             list(d.facts, '잰 기록이 없습니다.'),
-        ])));
+            steps(),
+        ]));
         // 감시자가 이 휴대폰으로 보낸 알림 — 잘 나간 것도 남겨, 알림이 안 보일 때 「안 보낸 것」인지 「보냈는데 휴대폰이 안 띄운 것」인지 가른다
         const sent = rep.sent || [];
-        out.push(card('감시자가 최근 보낸 알림', [sent.length
+        // 날짜를 따라 바꾸지 않는다(새것부터 감시자 20건 + 서버 20건만 남아 지난날은 일부뿐) — 접어서 맨 아래에. 접혀 있어도 줄은 그려 둔다
+        const fold = el('details', 'sentf', null, [el('summary', '', null, ['감시자가 최근 보낸 알림', el('small', '', sent.length ? `날짜와 상관없이 최근 ${sent.length}건` : '아직 없음')])]);
+        fold.open = ui.sentOpen; fold.ontoggle = () => { ui.sentOpen = fold.open; };
+        out.push(fold);
+        fold.append(card(null, [sent.length
             // 줄마다 표시 하나(시안 watchlist_BriefSent) — 울림 / 조용히 / 목록에만 / 받은 휴대폰 없음. 본문(n.body)은 감시자가 보낸 글 그대로다(정리 알림에 붙는 줄도 여기 그대로 보인다)
             ? el('div', 'list sent', null, sent.map((n) => { const [mk, c] = n.only ? ['목록에만', ''] : n.miss ? ['받은 휴대폰 없음', 'miss'] : n.quiet ? ['조용히', ''] : ['울림', 'ring'];
                 return el('div', '', null, [el('span', 'mk ' + c, mk), el('span', 't', n.at), el('b', '', n.title + (n.srv ? ' · 서버 알림' : '')), el('br'), n.body]); }))
             : el('p', '', '아직 보낸 알림이 없습니다.'), el('p', 'sub', '감시자 알림과 서버가 넘긴 알림(문의 · 클로드 작업 등)을 새것부터 20건씩 남깁니다. 「목록에만」은 설정에서 울리지 않게 고른 것이라 휴대폰에 뜨지 않습니다. 그 밖의 것이 여기에 있는데 휴대폰에 안 떴다면 휴대폰의 알림 설정(방해 금지 · 배터리 절약)을 봐 주세요.')]));
         out.push(el('p', 'later', '접속·요청·보낸 알림은 감시자가 10분마다 서버에서 받아 온 값입니다.'));
     } else if (ui.brief === 'incident') {
+        // 진행 중인 일은 어느 날을 골라도 맨 위 · 끝난 일은 고른 날에 걸친 것만(자정을 넘긴 일은 걸친 두 날 모두) · 띠보다 오래된 일은 맨 아래 접어서(일은 날짜가 아니라 60건으로만 지워진다)
+        const one = (i) => card(i.title, [el('p', '', i.summary), list(i.lines, '그 사이의 기록 줄은 오래되어 지워졌습니다.')]);
+        const on = (i, day) => kday(i.from) <= day && kday(i.to) >= day, done = rep.incidents.filter((i) => !i.open), first = rep.days[Math.min(rep.days.length, 8) - 1].day;
+        out.push(...strip((x) => { const n = done.filter((i) => on(i, x.day)).length; return n ? n + '건' : ''; }, (x) => !done.some((i) => on(i, x.day))));
+        rep.incidents.filter((i) => i.open).forEach((i) => out.push(one(i)));
+        const d = pickedDay(), mine = done.filter((i) => on(i, d.day)), old = done.filter((i) => kday(i.to) < first);
         if (!rep.incidents.length) out.push(card(null, [el('p', '', '아직 경고가 나거나 등급을 바꾼 일이 없습니다.'), el('p', 'sub', '일이 생기면 언제부터 언제까지, 무엇을 했는지가 순서대로 여기에 남습니다.')]));
-        rep.incidents.forEach((i) => out.push(card(i.title, [el('p', '', i.summary), list(i.lines, '그 사이의 기록 줄은 오래되어 지워졌습니다.')])));
+        else if (!mine.length) out.push(card(null, [el('p', '', `${d.today ? '오늘' : d.label}은 경고가 나거나 등급을 바꾼 일이 없습니다.`), el('p', 'sub', '숫자가 붙은 날을 눌러 보세요.')]));
+        mine.forEach((i) => out.push(one(i)));
+        if (old.length) out.push(el('details', 'sentf', null, [el('summary', '', null, ['띠보다 오래된 일', el('small', '', old.length + '건')]), ...old.map(one)]));
     } else {
         const w = rep.week;
         const b = rep.boot, now = state ? state.now : Date.now(), sudden = b && b.last === 'sudden' && nv(b.at) && b.at > now - 7 * 24 * HOUR;   // 서버는 마지막 한 번의 꺼짐만 알려 준다 — 그것이 이 7일 안이면 한 줄
@@ -2275,15 +2350,25 @@ function renderLog() {
         }
     }
     all.sort((x, y) => y.at - x.at);
-    const groups = [];
-    for (const r of all.filter((x) => ui.log === 'all' || x.chip === ui.log)) {
-        let g = groups[groups.length - 1]; if (!g || g.day !== r.day) groups.push(g = { day: r.day, rows: [] });
+    // 8일 띠(사용자 2026-12-19) — 고른 날의 기록만 아래에. 칸 아래 글 = 그날 ⚠(빨강·노랑) 줄 수 · 기록이 없는 날은 흐리게.
+    // 날은 줄의 때(at)로 가른다 — 글자의 날짜는 감시자 줄이 「12/08」, 서버가 알려 준 켜짐 줄이 「12/8」이라 글자로 묶으면 1~9일에 같은 날이 카드 둘로 갈렸다
+    for (const r of all) r.key = kday(r.at);
+    const first = rep.days[Math.min(rep.days.length, 8) - 1].day, cur = pickedDay();
+    $('l-days').replaceChildren(...strip((x) => { const n = all.filter((r) => r.key === x.day && (r.lv === 'bad' || r.lv === 'warn')).length; return n ? '⚠' + n : ''; }, (x) => !all.some((r) => r.key === x.day)));
+    const old = all.filter((r) => r.key < first), groups = [];
+    for (const r of all.filter((x) => (ui.log === 'all' || x.chip === ui.log) && (ui.logOld ? x.key < first : x.key === cur.day))) {
+        let g = groups[groups.length - 1]; if (!g || g.key !== r.key) groups.push(g = { day: r.day, key: r.key, rows: [] });
         const same = r.text && g.rows.find((x) => x.text === r.text && x.title === r.title);   // 같은 날 같은 글은 한 줄로(시안 LogDay 「같은 줄 묶기」)
         if (same) { same.n++; same.times.push(r.hm); } else g.rows.push({ ...r, times: [r.hm] });
     }
     const row = (r) => el('div', 'lrow ' + r.lv, null, [el('span', 't', r.hm), el('b', '', null, [...(r.lv ? [el('span', 'ic', r.lv === 'ok' ? '✓' : '⚠')] : []), r.title]), r.tag ? el('span', 'k', r.tag) : el('span'),
         ...(r.sub || r.n > 1 ? [el('span', 'd', [r.sub, r.n > 1 ? `${r.n}번 · ${r.times.slice().reverse().join(' · ')}` : ''].filter(Boolean).join(' · '))] : [])]);
-    $('l-body').replaceChildren(...(groups.length ? groups.map((g) => card(g.day.replace('/', '월 ') + '일', [el('div', '', null, g.rows.map(row))])) : [card(null, [el('p', '', all.length ? '이 종류의 기록은 없습니다.' : '아직 기록이 없습니다.')])]));
+    const title = (g) => `${Number(g.key.slice(5, 7))}월 ${Number(g.key.slice(8))}일`;
+    // 띠보다 오래된 줄(기록은 날짜가 아니라 200줄로만 지워진다)은 맨 아래 단추 하나로 — 누르면 그 줄들만, 다시 누르면 고른 날로
+    const more = el('button', 'quiet', ui.logOld ? '‹ 고른 날로 돌아가기' : `띠보다 오래된 기록 ${old.length}줄 보기`); more.onclick = () => { ui.logOld = !ui.logOld; renderLog(); };
+    $('l-days').hidden = ui.logOld;
+    $('l-body').replaceChildren(...(groups.length ? groups.map((g) => card(title(g), [el('div', '', null, g.rows.map(row))])) : [card(null, [el('p', '', !all.length ? '아직 기록이 없습니다.' : `${cur.today ? '오늘' : cur.label} ${ui.log === 'all' ? '기록은' : '이 종류의 기록은'} 없습니다.`)])]),
+        ...(old.length || ui.logOld ? [el('div', 'row', null, [more])] : []));
 }
 
 /**
@@ -2432,6 +2517,8 @@ $('forget').onclick = () => act('forget', '알림 받는 휴대폰을 모두 지
 $('back').onclick = () => { const h = location.hash; location.replace(h === '#send' ? '#watch' : h.startsWith('#m=room.') ? '#m=chat' : h.startsWith('#m=croom.') ? '#m=claude' : h.startsWith('#m=bitem.') ? '#m=bulletin' : h.startsWith('#m=') ? '#manage' : '#home'); };   // 앱 화면(#m=…)은 관리 탭 안쪽이라 그리로 · 문의 대화방은 문의 목록으로 · 클로드 대화방은 클로드 작업으로 · 통보문 건은 통보문 확인으로   // 특보 알림 발송은 감시 항목 안쪽 화면이라 그리로
 $('gear').onclick = () => go('settings');
 document.querySelectorAll('[data-go]').forEach((b) => { b.onclick = () => go(b.dataset.go); });
+// 홈 「어제 정리」 카드의 [브리핑 읽기] — 그 카드가 보여 준 날(어제, 없으면 오늘)을 골라 연다
+$('b-read').onclick = () => { ui.brief = 'daily'; if (rep) pickDay((rep.days.find((d) => !d.today) || rep.days[0]).day); go('brief'); };
 document.querySelectorAll('#a-seg button').forEach((b) => { b.onclick = () => { ui.ana = b.dataset.v; renderAnalysis(); }; });
 document.querySelectorAll('#r-seg button').forEach((b) => { b.onclick = () => { ui.brief = b.dataset.v; renderBrief(); }; });
 document.querySelectorAll('#l-chips button').forEach((b) => { b.onclick = () => { ui.log = b.dataset.v; renderLog(); }; });

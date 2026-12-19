@@ -500,6 +500,36 @@ async function check(name, fn) { try { await fn(); console.log('✅', name); pas
             await tab(o, 'brief'); assert.deepEqual(await o.p.locator('#r-body .card').first().locator('.brow').allTextContents(), ['?특보 알림이 나갔는지 모름 · 서버 값 20:21 뒤로 못 받음']);
             await o.p.locator('#r-seg button[data-v="week"]').click(); assert.equal(await o.p.locator('#r-body .brow').first().textContent(), '옛 버전 앱을 쓰는 휴대폰자료 없음'); assert.deepEqual(o.errs, []); await o.close();
         });
+        await check('★8일 띠(사용자 2026-12-19): 브리핑 「매일」은 고른 하루만 한 장(날짜마다 쌓이지 않음) · 왼쪽 옛날 → 오른쪽 오늘 · 앞뒤 단추 · 고른 날은 분석 · 기록과 같이 쓴다 · #brief=날짜 로 그날이 열린다 · 기록은 고른 날 줄만', async () => {
+            const [s] = long(); L.note(s, T - 24 * 60 * MIN, '서버가 다시 시작됨 — 새 버전 배포', cfg); L.note(s, T - 30 * MIN, '서버 응답 느림 — 경고 보냄 (5분째)', cfg);   // 기록 줄: 어제 21:01 하나 · 오늘 20:31 하나
+            const w = await open(s, { ...G });
+            await tab(w, 'brief');
+            const cells = () => w.p.locator('#r-body .strip button').evaluateAll((l) => l.map((b) => [b.getAttribute('aria-label'), b.getAttribute('aria-pressed')]));
+            assert.deepEqual((await cells()).map((c) => c[0].split(' · ')[0]), ['12/14 (월)', '12/15 (화)']);   // 옛날이 왼쪽, 오늘이 오른쪽 끝
+            assert.equal(await w.p.locator('#r-body .strip button').first().evaluate((b) => getComputedStyle(b).gridColumnStart), '7');   // 이틀뿐이어도 오늘이 오른쪽 끝(8칸 자리)
+            assert.deepEqual((await cells()).map((c) => c[1]), ['false', 'true']);   // 처음은 오늘
+            const heads = () => w.p.locator('#r-body > .card > h2').allTextContents();
+            assert.deepEqual(await heads(), ['오늘(12/15 (화)) 지금까지']);   // 하루 카드는 한 장뿐(예전에는 날짜마다 쌓였다)
+            assert.equal(await w.p.locator('#r-body details.sentf:not([open])').count(), 1);   // 보낸 알림 목록은 접어서 맨 아래(접혀 있어도 줄은 그려 둔다 — 위 「★3단계 브리핑」이 줄을 본다)
+            await w.p.locator('#r-body .strip button').first().click();
+            assert.deepEqual(await heads(), ['12/14 (월) 하루 정리']);
+            assert.deepEqual(await texts(w, '#r-body .steps button'), ['이보다 앞선 날 없음', '오늘 ›']);
+            assert.equal(await w.p.locator('#r-body .steps button').first().isDisabled(), true);
+            await w.shot('H-01-brief-strip-yesterday', '#s-brief');
+            await tab(w, 'analysis');   // 고른 날은 분석 탭과 같이 쓴다
+            assert.match(await w.p.locator('#a-days .strip button[aria-pressed="true"]').getAttribute('aria-label'), /^12\/14 \(월\)/);
+            await tab(w, 'log');   // 기록도 고른 날(어제) 줄만
+            assert.deepEqual(await texts(w, '#l-body .lrow b'), ['서버가 다시 시작됨']);
+            assert.deepEqual(await texts(w, '#l-body .card > h2'), ['12월 14일']);
+            await w.p.locator('#l-days .strip button').last().click();
+            assert.ok((await texts(w, '#l-body .lrow b')).includes('⚠서버 응답 느림')); assert.deepEqual(await texts(w, '#l-body .card > h2'), ['12월 15일']);
+            assert.deepEqual(w.errs, []); await w.close();
+            const o = await open(s, { ...G });   // 9시 「감시 정상」 알림을 누르면 /#brief=어제 로 열린다
+            await o.marked(); await o.p.evaluate(() => { location.hash = 'brief=2026-12-14'; });
+            await o.p.waitForFunction(() => !document.getElementById('s-brief').hidden && location.hash === '#brief');
+            assert.deepEqual(await o.p.locator('#r-body > .card > h2').allTextContents(), ['12/14 (월) 하루 정리']);
+            assert.deepEqual(o.errs, []); await o.close();
+        });
     } finally { await browser.close(); }
     console.log(`\n${pass} PASS / ${fail} FAIL`);
     process.exit(fail ? 1 : 0);
