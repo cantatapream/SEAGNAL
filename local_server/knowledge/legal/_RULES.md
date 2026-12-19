@@ -268,7 +268,7 @@ bash scripts/refactor/verify_all.sh      # 게이트 + 스위트 전부
 | — | 서버 스모크 (대표 엔드포인트) | (`verify_all.sh` 안에서 바로) |
 | `V6` | API 자식 오염 가드 | (`verify_all.sh` 안에서 바로) |
 
-### ⓑ 테스트 스위트 265 개 — 같은 게이트가 이어서 돈다
+### ⓑ 테스트 스위트 266 개 — 같은 게이트가 이어서 돈다
 
 | 검사 이름 | 무엇을 못박나 |
 |---|---|
@@ -529,6 +529,7 @@ bash scripts/refactor/verify_all.sh      # 게이트 + 스위트 전부
 | `test_watchdog_home_ui` | 관리자 앱(감시자 화면) 홈 맨 위 카드를 실제 화면(Chromium)으로 띄워 본다 — 상태마다 무엇이 보이는지, 그리고 |
 | `test_watchdog_hand_ui` | 관리자 앱(감시자 화면)의 「고른 기능 2단계」를 실제 화면(Chromium)으로 띄워 본다 — 서버 다시 시작 묻는 창(보내는 중 아님·보내는 중·모름 · |
 | `test_watchdog_manage_ui` | 관리자 앱(감시자 화면)의 관리 탭 · 앱 안에 띄운 관리자 센터 · 홈 「처리할 것」 줄 · 아래 탭 표시를 실제 화면(Chromium)으로 띄워 본다. |
+| `test_watchdog_native_ui` | 관리자 앱(감시자 화면) 관리 탭의 「앱 화면」(watchdog/public/manage_screens.js — 특보 직접 보내기 · 보낸 알림 기록)을 실제 화면(Chromium)으로 띄워 본다. |
 | `test_watchdog_watch_ui` | 관리자 앱(감시자 화면)의 3단계 화면을 실제 화면(Chromium)으로 띄워 본다 — 홈 「살펴볼 것」 카드(자리 · 접기/펴기 · 겹침 정리 · 둘째 알약), |
 | `test_watchdog_link` | 서버 바깥 감시자가 「요즘 얼마나 붐볐나」를 물어 오는 길(services/watchdog_link.js · routes/watchdog_link.js)을 확인한다 — |
 | `test_watchdog_server_values` | 관리자 앱(서버 바깥 감시자)에 내주려고 서버가 새로 세는 값들(2026-12-16 「만들어 권고대로」)을 확인한다 — |
