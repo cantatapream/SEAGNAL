@@ -347,6 +347,7 @@ async function test(name, fn) { try { await fn(); pass++; console.log('✅ ' + n
         feed(s, T0 + 3 * MIN, [OK, OK, OK]);
         assert.equal(s.inc, null); assert.deepEqual(s.incidents, [{ from: T0, kind: '장애', to: T0 + 5 * MIN, up: 0 }]);
         const r = R.incidentReport(s, s.incidents[0], T0 + 9 * MIN, cfg());
+        assert.equal(r.from, T0); assert.equal(r.to, T0 + 5 * MIN);   // 화면의 8일 띠가 그 일이 걸친 날을 가른다(2026-12-19)
         assert.equal(r.title, '12/15 13:00 ~ 13:05 · 응답 장애'); assert.equal(r.summary, '처음 나빠진 때부터 마무리까지 5분이고, 그 가운데 응답이 나빴던 시간은 3분입니다. 등급은 바꾸지 않았습니다.');
         assert.deepEqual(r.lines, ['13:02 서버 응답 장애 — 경고 보냄 (3분째)', '13:05 서버 응답이 저절로 정상으로 돌아옴 (등급은 바꾸지 않음)']);
     });
@@ -386,7 +387,9 @@ async function test(name, fn) { try { await fn(); pass++; console.log('✅ ' + n
     await test('정기 브리핑(매일): 아침 「감시 정상」에 어제 정리가 붙는다 — 「받지 않음」이면 붙지 않지만 「감시 정상」은 그대로 나간다', () => {
         const N9 = Date.UTC(2026, 11, 16, 0, 0), mk = (brief) => { const s = fresh(); s.prefs.brief = brief; run(s, T0, 60); return run(s, N9, 2); };   // 12/16 09:00
         const d = mk('daily'); assert.equal(d.length, 1); assert.equal(d[0].title, '감시 정상'); assert.match(d[0].body, / · 어제: 잰 동안은 정상이었습니다\. 평균 응답 0\.03초 · 가장 느렸던 응답 0\.03초\(13시대\)\. ⚠잰 기록이 없는 시간 약 23시간 0분\.$/);
+        assert.equal(d[0].open, '/#brief=2026-12-15');   // 누르면 브리핑 「매일」의 어제가 골라져 열린다(8일 띠 · 2026-12-19)
         const n = mk('none'); assert.equal(n.length, 1); assert.equal(n[0].title, '감시 정상'); assert.doesNotMatch(n[0].body, /어제/);
+        assert.equal(n[0].open, undefined);   // 어제 정리를 붙이지 않으면 예전처럼 감시 화면(홈)
     });
     await test('정기 브리핑(하루 두 번): 21시 뒤 첫 확인 때 「오늘 정리」가 한 번만 나간다', () => {
         const s = fresh(); s.prefs.brief = 'twice';

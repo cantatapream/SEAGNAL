@@ -173,7 +173,7 @@ export function weekReport(s, endDay, now, cfg, srv) {
  * 「일」 하나(경고부터 정상으로 돌아올 때까지, 또는 손으로 올렸다 내릴 때까지)를 정리한다.
  * 예: incidentReport(s, s.incidents[0], now, cfg) → { title:'12/15 13:00 ~ 14:40 · 응답 장애', summary:'처음 나빠진 때부터 마무리까지 1시간 40분이고, 그 가운데 응답이 나빴던 시간은 8분입니다. 전용 CPU 1시간 30분, 추가 요금 약 0.10달러(약 140원).', lines:['13:02 서버 응답 장애 — 경고 보냄 (3분째)', …] }
  * @param {object} s @param {{from:number,to?:number,kind:string,up?:number}} inc to 가 없으면 진행 중 @param {number} now @param {object} cfg
- * @returns {{title:string, summary:string, lines:string[], open:boolean}} lines = 그 사이의 기록 줄(시간 순서)
+ * @returns {{title:string, summary:string, lines:string[], open:boolean, from:number, to:number}} lines = 그 사이의 기록 줄(시간 순서) · from/to = 시작·끝 때(진행 중이면 to = now — 화면의 8일 띠가 그 일이 걸친 날을 가른다)
  * [연계] ← report · core.afterwards(「일 정리」 알림) / → index.html 브리핑 탭(일이 생겼을 때)
  */
 export function incidentReport(s, inc, now, cfg) {
@@ -185,7 +185,7 @@ export function incidentReport(s, inc, now, cfg) {
     // 길이는 「일」(경고~마무리 · 올림~내림)의 길이다. 응답이 나빴던 시간은 따로 말한다 — 안 그러면 올려 둔 1시간이 「장애가 1시간 이어졌다」로 읽힌다
     const length = raised ? `올린 때부터 내릴 때까지 ${span((to - inc.from) / MIN)}입니다.` : `처음 나빠진 때부터 마무리까지 ${span((to - inc.from) / MIN)}이고, 그 가운데 응답이 나빴던 시간은 ${badMin}분입니다.`;
     return {
-        open, title: `${kst(inc.from).hm} ~ ${end} · ${name}`,
+        open, from: inc.from, to, title: `${kst(inc.from).hm} ~ ${end} · ${name}`,
         summary: `${length}${max ? ` ${slowest(down)} ${sec(max)}초.` : ''} ${tail}`,
         lines: s.log.filter((e) => e.at >= inc.from && e.at <= to).map((e) => e.text.slice(6)),
     };
@@ -207,7 +207,8 @@ export function briefs(s, acts, now, cfg, srv) {
     // 3단계: 서버가 알려 준 일(끝내 못 나감 · 끊긴 특보 · 갑자기 꺼짐)은 「어제」 정리 끝에 · 처리할 것은 본문 둘째 줄(첫 줄은 applyLooks 가 넣는 살펴볼 것 — 디자인 보고서 「9시 알림 본문」)
     //   「자료 없음」 · 「나갔는지 모름」 줄은 알림에 붙이지 않는다(화면 카드에는 있다 — 서버 값을 아직 받지 않는 동안 매일 같은 줄이 붙지 않게)
     const srvTail = (lines) => lines.filter((x) => !/^특보 알림이 나갔는지 모름|자료 없음$/.test(x.text)).map((x) => ` ${x.text}.`).join('');
-    if (daily && ['daily', 'twice', 'hours'].includes(p.brief)) daily.body += ` · 어제: ${dayLine(dayReport(s, yesterday, now, cfg, srv))}${srvTail(dayLines(srv, yesterday, now))}`;
+    // 어제 정리를 붙였으면 알림을 눌렀을 때 브리핑의 그날이 열린다(/#brief=YYYY-MM-DD — 사용자 2026-12-19 8일 띠). 붙이지 않으면 예전처럼 감시 화면(홈)
+    if (daily && ['daily', 'twice', 'hours'].includes(p.brief)) { daily.body += ` · 어제: ${dayLine(dayReport(s, yesterday, now, cfg, srv))}${srvTail(dayLines(srv, yesterday, now))}`; daily.open = '/#brief=' + yesterday; }
     if (daily && p.brief === 'weekly' && weekday(t.day) === 1) { const w = weekReport(s, yesterday, now, cfg, srv); daily.body += ` · 지난 한 주(${w.title}): ${[w.headline + '.', ...w.facts].join(' ')}${srv ? srvTail(weekLines(srv, yesterday, now)) : ''}`; }
     const todo = daily && dayLines(srv, t.day, now).find((x) => x.text.startsWith('처리할 것'));
     if (todo) daily.body = `${todo.text}\n${daily.body}`;
