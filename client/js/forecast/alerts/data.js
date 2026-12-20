@@ -62,10 +62,13 @@ async function fetchAllData() {
     const sp = window.SplashProgress;
     if (sp) sp.set(6, '앱 초기화…');
 
-    // [New] 방문객 카운트 업데이트
-    updateVisitorStats();
-    // [New] 수집 실패 여부 확인 → 헤더 경고 표시
-    checkCollectFailures();
+    // [New] 방문객 카운트 업데이트 · 수집 실패 여부 확인 → 헤더 경고 표시
+    // 둘 다 core/app_init.js 에 있다(이 파일보다 뒤에 읽힘). 그 파일이 아직 안 돌았으면 건너뛴다 — 여기서 멈추면
+    //   위에서 켠 「불러오는 중」(appState.isLoading)이 영영 안 꺼져 앱을 다시 열 때까지 특보 새로고침이 전부 막힌다
+    //   (2026-12-16 관리자 앱 화면 오류 「updateVisitorStats is not defined @data.js:66」 1건 — 원인 경로는 확정 못 함).
+    if (typeof updateVisitorStats === 'function') updateVisitorStats();
+    else console.warn('[특보] app_init.js 가 아직 안 돌아 방문 수 표시를 건너뜀');
+    if (typeof checkCollectFailures === 'function') checkCollectFailures();
     if (sp) sp.set(15, '방문 기록 확인…');
 
     appState.apiStatus = { hub: 'loading', buoy: 'loading', coastal: 'loading' };
