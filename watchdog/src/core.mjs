@@ -7,7 +7,7 @@
  * ----------------------------------------------------------------------------
  * [연계]
  *  - 사용하는 파일 : src/logic.mjs(판단) · src/report.mjs(정리 문장·정기 브리핑·「살펴볼 것」·알림 종류 묶음) · src/traffic.mjs(서버가 알려 준 접속·요청 쌓기) · src/probe.mjs(재기·설정값) · src/push.mjs(알림 신호·서버용 서명) · src/fly.mjs(등급 읽기·바꾸기)
- *  - 서버 API      : 내가 내는 것 — GET /api/state · GET /api/report · GET /api/mins · POST /api/cmd · POST /api/prefs · POST /api/subscribe (머리말 X-Key 에 비밀번호)
+ *  - 서버 API      : 내가 내는 것 — GET /api/state · GET /api/report · GET /api/mins · GET /api/smin · POST /api/cmd · POST /api/prefs · POST /api/subscribe (머리말 X-Key 에 비밀번호)
  *                                   (/api/cmd 의 ping = 시험 알림 · approve·hold 에 올려 둘 시간 hold — 2026-12-16 고른 기능 1단계)
  *                                   (3단계 2026-12-16: /api/state 에 checks(감시 항목 8가지) · looks 에 서버 항목 · /api/report 에 roll·srvHours·screen·boot·apps·disk·gaps·warn·briefs)
  *                                   GET /api/pubkey (누구나 — 내 공개 열쇠. 우리 앱 서버가 내 서명을 확인할 때 받아 간다)
@@ -30,7 +30,7 @@ import { initialState, step, command, scaled, restarted, view, note, kst, minKey
 import { report, briefs, setPrefs, incidentReport, lookItems, applyLooks, prefsText, kindOf, KINDS, ALWAYS, checks } from './report.mjs';
 import { config, probe } from './probe.mjs';
 import { newKeys, send, signLink, serverKey, verifyPush } from './push.mjs';
-import { emptySrv, due, absorb, srvView, relayView, gotView, sendingView, hourRows, mergeDay } from './traffic.mjs';
+import { emptySrv, due, absorb, srvView, relayView, gotView, sendingView, hourRows, mergeDay, minuteRows, mergeMinutes } from './traffic.mjs';
 import { machines, setGuest, restart, label } from './fly.mjs';
 
 const MIN = 60000;
@@ -410,7 +410,28 @@ export class Core {
             absorb(srv, data, now);
         } catch (e) { Object.assign(srv, { tried: now, err: String((e && e.message) || e).slice(0, 120) }); data = null; }
         await this.st.put('srv', srv);
-        if (data) await this.keepHours(data, now);
+        if (data) { await this.keepHours(data, now); await this.keepMinutes(data, now); }
+    }
+
+    /**
+     * 서버가 준 1분 값(요청 수 · 느린 요청 · 밀림 — 최근 3시간)을 한 시간 칸 'sm:<한국 시각 YYYY-MM-DDTHH>' 에 얹는다(2026-12-20, 홈 그래프의 「그때 서버에서는」).
+     * keepHours 와 비슷한 꼴이다: 10분에 한 번(pull 과 같은 때) · 바뀐 칸만 쓴다(보통 지금 시간 한 칸 — 정각을 넘긴 첫 번은 둘) · 새 칸을 처음 만들 때 9일보다 오래된 칸을 지운다 · 못 써도 감시는 그대로 돈다.
+     * 한 시간에 한 칸인 까닭: 하루 한 칸이면 가장 크게 찼을 때 128KiB(저장 값 한도)를 넘는다(검사 「1분 값 크기」).
+     * 예: 17:40 에 받은 minutes.rows['2026-12-19T17:34'] → 저장 칸 'sm:2026-12-19T17' 의 m['34']
+     * @param {object} data 서버 요약 @param {number} now @returns {Promise<void>}
+     * [연계] ← pull / → traffic.minuteRows · traffic.mergeMinutes / 읽는 곳 → handle(/api/smin)
+     */
+    async keepMinutes(data, now) {
+        try {
+            for (const [hour, add] of Object.entries(minuteRows(data, now))) {
+                const k = 'sm:' + hour, old = await this.st.get(k), next = mergeMinutes(old, add);
+                if (JSON.stringify(next) === JSON.stringify(old)) continue;
+                await this.st.put(k, next);
+                if (old) continue;
+                try { const gone = await this.st.list({ prefix: 'sm:', end: 'sm:' + kst(now - 9 * 86400000).hourKey, limit: 100 }); if (gone.size) await this.st.delete([...gone.keys()]); }
+                catch (e) { /* 지우기를 못 해도 다음 새 칸에 다시 한다(읽는 쪽은 고른 때의 시간 칸만 본다) */ }
+            }
+        } catch (e) { /* 보여 주기용 칸이다 — 못 써도 감시·경고·전환은 그대로 한다 */ }
     }
 
     /**
@@ -690,6 +711,20 @@ export class Core {
             for (let h = Math.floor(from / H); h <= Math.floor(to / H); h++) keys.push('m:' + h);
             const got = await this.st.get(keys), first = [...(await this.st.list({ prefix: 'm:', limit: 1 }))][0];
             return json({ from, to, since: first ? Number(first[0].slice(2)) * H + first[1][0] * 1000 : 0, rows: keys.filter((k) => got.get(k)).map((k) => [Number(k.slice(2)), got.get(k)]) });
+        }
+        // 서버가 알려 준 1분 값(요청 수 · 느린 요청 · 밀림) — 홈 그래프에서 느림을 눌렀을 때만 그 앞뒤 몇십 분을 받아 간다(한 번에 길어야 6시간 — 시간 칸 일곱 개까지)
+        // rows = [[그 분의 시작(ms), 요청, 3초 넘은 요청, 실패, 끊김, 밀림 ms, 가장 오래 걸린 기능, 그 ms], …] · cov = 서버가 「다 셌다」고 한 때(그 안의 칸 없는 분 = 0건, 밖 = 모름)
+        // at = 서버 값을 마지막으로 받은 때(못 받았으면 0) — 화면이 「아직 받지 않은 때」를 가른다
+        if (path === '/api/smin') {
+            const H = 3600000, now = this.now(), to = Math.min(now, Number(url.searchParams.get('to')) || now), from = Math.max(to - 6 * H, Number(url.searchParams.get('from')) || 0), hours = [];
+            for (let h = Math.floor(from / H); h <= Math.floor(to / H); h++) hours.push(kst(h * H).hourKey);
+            const got = await this.st.get(hours.map((h) => 'sm:' + h)), rows = [], cov = [];
+            for (const h of hours) {
+                const x = got.get('sm:' + h); if (!x) continue;
+                for (const [mm, v] of Object.entries(x.m || {})) { const at = Date.parse(`${h}:${mm}:00+09:00`); if (at + 60000 > from && at <= to) rows.push([at, ...v]); }
+                for (const c of x.cov || []) if (c[1] > from && c[0] < to) cov.push([Math.max(c[0], from), Math.min(c[1], to)]);
+            }
+            return json({ from, to, rows: rows.sort((a, b) => a[0] - b[0]), cov, at: ((await this.st.get('srv')) || {}).at || 0 });
         }
         if (path === '/api/prefs' && req.method === 'POST') {
             return this.exclusive(async () => {

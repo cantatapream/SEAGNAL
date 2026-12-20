@@ -43,7 +43,8 @@ async function test(name, fn) { try { await fn(); pass++; console.log('✅ ' + n
                 gaps: () => ({ swell: { streak: 3, since: '2026-12-15T01:00:00.000Z', reason: '시간초과', notified: false }, marineBuoys: { streak: 0 } }),
                 gapName: (id) => ({ swell: '너울 위험등급 (기상청 MMIS)' })[id] || id,
                 hourly: () => ({ '2026-12-15T12': { req: 900, slow: 2, err: 1, cut: 4, top: [{ f: 'GET /api/tide', n: 2, max: 4100 }] } }),
-                vitals: () => ({ boot: { at: T0 - 7200000, last: 'sudden', lastStop: null, signal: null, prevBoot: T0 - 90000000, recent: [T0 - 7200000] },
+                minutely: () => ({ '2026-12-15T12:58': { req: 40, slow: 1, err: 0, cut: 0, top: { f: 'GET /api/tide', ms: 4100 } } }),
+                vitals: () => ({ minutes: { '2026-12-15T12:58': { lagMax: 900 }, '2026-12-15T12:59': { lagMax: 20 } }, boot: { at: T0 - 7200000, last: 'sudden', lastStop: null, signal: null, prevBoot: T0 - 90000000, recent: [T0 - 7200000] },
                     hours: { '2026-12-15T12': { lagP99: 12, lagMax: 300, rssMb: 410, heapMb: 180, cpuBusy: 55, cpuSteal: 3 }, '2026-12-15T11': { lagP99: 9, lagMax: 40, rssMb: 400, heapMb: 170 } } }),
                 screenErrors: () => ({}),
             }).map(([k, f]) => [k, (...a) => { if (w.boom && w.boom[k]) throw new Error('boom ' + k); return f(...a); }])),
@@ -130,7 +131,7 @@ async function test(name, fn) { try { await fn(); pass++; console.log('✅ ' + n
     await test('★관리자 앱 칸(2026-12-16): 이름과 모양 · 발송 번호가 있는 줄만 걸린 초와 누른 휴대폰 수 · 끊긴 자료는 연속 실패 중인 것만 · 시간 칸은 요청과 서버 속 사정을 합친다', async () => {
         const w = world(); w.history = [{ id: T0 - 30 * MIN, sid: String(T0 - 30 * MIN - 41000), title: '풍랑경보 발효', count: 760, missed: 3, type: 'auto' }, { id: T0 - 40 * MIN, title: '번호 없음', count: 3, type: 'manual' }];
         const s = w.link.summary();
-        assert.deepEqual(Object.keys(s), ['now', 'since', 'req', 'slow', 'visits', 'pushes', 'relay', 'err', 'cut', 'warn', 'roll', 'todo', 'apps', 'disk', 'gaps', 'hours', 'boot', 'screenErrors']);
+        assert.deepEqual(Object.keys(s), ['now', 'since', 'req', 'slow', 'visits', 'pushes', 'relay', 'err', 'cut', 'warn', 'roll', 'todo', 'apps', 'disk', 'gaps', 'hours', 'minutes', 'boot', 'screenErrors']);
         assert.deepEqual(s.pushes[0], { at: T0 - 30 * MIN, title: '풍랑경보 발효', count: 760, missed: 3, kind: 'auto', secs: 41, opened: 2, openedAnon: 1 });
         assert.deepEqual([s.pushes[1].secs, s.pushes[1].opened], [null, null]);   // 발송 번호가 없으면 0 이 아니라 모름
         assert.deepEqual(s.warn, { source: 'bulletin', mmisOkAt: T0 - 40000, bulletinOkAt: T0 - 70000 });
@@ -138,12 +139,14 @@ async function test(name, fn) { try { await fn(); pass++; console.log('✅ ' + n
         assert.deepEqual(s.gaps, [{ id: 'swell', name: '너울 위험등급 (기상청 MMIS)', since: Date.parse('2026-12-15T01:00:00.000Z'), reason: '시간초과', notified: false }]);
         assert.deepEqual(s.hours['2026-12-15T12'], { req: 900, slow: 2, err: 1, cut: 4, top: [{ f: 'GET /api/tide', n: 2, max: 4100 }], lagP99: 12, lagMax: 300, rssMb: 410, heapMb: 180, cpuBusy: 55, cpuSteal: 3 });
         assert.deepEqual(s.hours['2026-12-15T11'], { lagP99: 9, lagMax: 40, rssMb: 400, heapMb: 170 });   // 요청 칸이 없는 시간(서버가 막 뜸)은 요청 칸이 없다 — 0 이 아니다
+        // 1분 칸(2026-12-20): 요청 칸과 밀림 칸을 한 분에 합친다 · 요청이 없던 분(12:59)은 밀림만 · from = 뜬 때와 3시간 전 가운데 늦은 쪽(뜬 때 01:47Z)
+        assert.deepEqual(s.minutes, { from: Date.parse('2026-12-15T01:47:02.113Z'), rows: { '2026-12-15T12:58': { req: 40, slow: 1, err: 0, cut: 0, top: { f: 'GET /api/tide', ms: 4100 }, lagMax: 900 }, '2026-12-15T12:59': { lagMax: 20 } } });
         assert.equal(s.boot.last, 'sudden'); assert.equal(s.err, null); assert.equal(s.cut, null);   // 가짜 counts 는 err·cut 을 모른다 → null(0 이 아니다)
     });
     await test('★관리자 앱 칸: 하나를 못 만들면 그 칸만 null — 다른 칸과 종전 칸은 그대로 · 특보 출처 시각을 모르면 null(0 이 아니다)', async () => {
-        for (const k of ['roll', 'todo', 'apps', 'disk', 'gaps', 'hourly', 'screenErrors', 'warnSource']) {
+        for (const k of ['roll', 'todo', 'apps', 'disk', 'gaps', 'hourly', 'screenErrors', 'warnSource', 'minutely']) {
             const w = world(); w.boom = { [k]: true };
-            const s = await quiet(() => w.link.summary()), name = { hourly: 'hours', warnSource: 'warn' }[k] || k;
+            const s = await quiet(() => w.link.summary()), name = { hourly: 'hours', warnSource: 'warn', minutely: 'minutes' }[k] || k;
             assert.equal(s[name], null, k); assert.equal(s.req, 18234, k); assert.ok(Array.isArray(s.pushes), k); assert.ok(s.relay, k);
         }
         const w = world(); w.boom = { opens: true }; const s = w.link.summary(); assert.ok(Array.isArray(s.pushes));

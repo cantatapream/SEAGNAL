@@ -1554,6 +1554,10 @@ reach_eval 20→**18** · xref 0. **기준선은 하나도 건드리지 않았�
 ## 작업 로그 (append-only · 최신이 위)
 > 형식: `### [YYYY-MM-DD HH:MM KST] 🟢착수 / ✅완료 — 제목` + 무엇을·어떻게·진행률·다음.
 
+### [2026-12-20 18:11 KST] ✅완료 — 관리자 앱 홈 그래프 — 느림 시점 점·띠·판 + 서버 1분 값 (2026-12-20)
+사용자 12-19 「느림이 몇 시 몇 분인지 … 한 시점이면 점, 이어지면 다른 표현 … 원인→문제→결과」, 12-20 시안 4장 보고 「좋아 진행」(1~5번). 한 것: ①눈금을 실제 시각으로(폭에 맞춰 정각 6개 안팎, 60분도 벌림) ②한 번 나쁨=세로줄+점, 이어진 나쁨=색 띠+「HH:MM~HH:MM · N번 연속」 ③그래프 아래 판(같은 때→문제→결과 · 시간 순서 줄 · 뒤 알림은 흐리게 · 한 시간 전체 값은 접음, 원인이라 단정 안 함) ④서버 slow_request_log.minutely · server_vitals minutes → summary.minutes → 감시자 sm:<시> 칸 → GET /api/smin. 검사: watchdog home_ui 36 · logic 167 · core 77 · link 22 · server_values 26 통과. verify_all 의 실패는 이 컨테이너 환경(playwright-core·acorn 없음, V4 로컬 서버 없음)과 main 에서도 나는 native_ui 문의 2건·V5-47 규칙집 낡음. 설명: watchdog/DESIGN.md 「느림 시점 — 점 · 띠 · 그래프 아래 판」. 다음: 배포 뒤 사용자 휴대폰에서 실제 서버 1분 값이 판에 차는지 확인.
+
+
 ### [2026-12-16 08:13 KST] ✅완료 — 홈 그래프 기간 고르기(60분·6시간·24시간·7일)와 벌려서 확대
 감시자: logic.mjs minKey·minAdd·MIN_HOURS 48·view().week(168시간, 가장 나쁜 값/-1/null), core.mjs keepMin(상태 저장 뒤, 실패 삼킴)·GET /api/mins. 화면: index.html 단추 넷(열 때 60분)·lineView·drawLine·loadFine·pickSpan·두 손가락 벌리기. 1분 값이 없는 앞쪽은 한 시간 점으로 메우고 그렇게 적음. 검사 logic 114·core 56·home_ui 21·push 29·link 20·twa 9·silent_catch 22 통과, gen_rulebook --check OK. 문서 watchdog/DESIGN.md 새 절. 못 본 것: 실제 휴대폰 벌리기, 실제 Cloudflare 저장소 list/delete. 사용자 07:59 「자동 그림과 함께 합쳐줘」로 PR 올린 뒤 바로 머지.
 
