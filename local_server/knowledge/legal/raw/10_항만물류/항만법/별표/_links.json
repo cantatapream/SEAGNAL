@@ -1,81 +1,4 @@
 {
-  "시행령 별표 1": {
-    "제목": "항만의 구분ㆍ명칭ㆍ위치 및 구역(제3조제1항 관련)",
-    "HWP": "https://www.law.go.kr/LSW/flDownload.do?flSeq=166014819",
-    "PDF": "https://www.law.go.kr/LSW/flDownload.do?flSeq=166014821",
-    "이미지": [
-      "https://www.law.go.kr/LSW/flDownload.do?flSeq=166014823",
-      "https://www.law.go.kr/LSW/flDownload.do?flSeq=166014825",
-      "https://www.law.go.kr/LSW/flDownload.do?flSeq=166014827",
-      "https://www.law.go.kr/LSW/flDownload.do?flSeq=166014829",
-      "https://www.law.go.kr/LSW/flDownload.do?flSeq=166014831",
-      "https://www.law.go.kr/LSW/flDownload.do?flSeq=166014833",
-      "https://www.law.go.kr/LSW/flDownload.do?flSeq=166014835",
-      "https://www.law.go.kr/LSW/flDownload.do?flSeq=166014837",
-      "https://www.law.go.kr/LSW/flDownload.do?flSeq=166014839",
-      "https://www.law.go.kr/LSW/flDownload.do?flSeq=166014841",
-      "https://www.law.go.kr/LSW/flDownload.do?flSeq=166014843",
-      "https://www.law.go.kr/LSW/flDownload.do?flSeq=166014845",
-      "https://www.law.go.kr/LSW/flDownload.do?flSeq=166014847",
-      "https://www.law.go.kr/LSW/flDownload.do?flSeq=166014849",
-      "https://www.law.go.kr/LSW/flDownload.do?flSeq=166014851",
-      "https://www.law.go.kr/LSW/flDownload.do?flSeq=166014853",
-      "https://www.law.go.kr/LSW/flDownload.do?flSeq=166014855",
-      "https://www.law.go.kr/LSW/flDownload.do?flSeq=166014857"
-    ]
-  },
-  "시행령 별표 2": {
-    "제목": "국가관리무역항과 지방관리무역항의 구분(제3조제2항 관련)",
-    "HWP": "https://www.law.go.kr/LSW/flDownload.do?flSeq=166014859",
-    "PDF": "https://www.law.go.kr/LSW/flDownload.do?flSeq=166014861",
-    "이미지": [
-      "https://www.law.go.kr/LSW/flDownload.do?flSeq=166014863"
-    ]
-  },
-  "시행령 별표 3": {
-    "제목": "국가관리연안항과 지방관리연안항의 구분(제3조제3항 관련)",
-    "HWP": "https://www.law.go.kr/LSW/flDownload.do?flSeq=166014865",
-    "PDF": "https://www.law.go.kr/LSW/flDownload.do?flSeq=166014867",
-    "이미지": [
-      "https://www.law.go.kr/LSW/flDownload.do?flSeq=166014869"
-    ]
-  },
-  "시행령 별표 4": {
-    "제목": "국가 또는 시ㆍ도에 귀속되는 토지의 범위(제24조제1항제1호 관련)",
-    "HWP": "https://www.law.go.kr/LSW/flDownload.do?flSeq=166014871",
-    "PDF": "https://www.law.go.kr/LSW/flDownload.do?flSeq=166014873",
-    "이미지": [
-      "https://www.law.go.kr/LSW/flDownload.do?flSeq=166014875"
-    ]
-  },
-  "시행령 별표 5": {
-    "제목": "시설장비(제38조 관련)",
-    "HWP": "https://www.law.go.kr/LSW/flDownload.do?flSeq=166014877",
-    "PDF": "https://www.law.go.kr/LSW/flDownload.do?flSeq=166014879",
-    "이미지": [
-      "https://www.law.go.kr/LSW/flDownload.do?flSeq=166014881",
-      "https://www.law.go.kr/LSW/flDownload.do?flSeq=166014883"
-    ]
-  },
-  "시행령 별표 6": {
-    "제목": "정기안전점검ㆍ정밀안전점검ㆍ긴급안전점검의 실시 시기 등(제41조제1항 관련)",
-    "HWP": "https://www.law.go.kr/LSW/flDownload.do?flSeq=166014885",
-    "PDF": "https://www.law.go.kr/LSW/flDownload.do?flSeq=166014887",
-    "이미지": [
-      "https://www.law.go.kr/LSW/flDownload.do?flSeq=166014889",
-      "https://www.law.go.kr/LSW/flDownload.do?flSeq=166014891"
-    ]
-  },
-  "시행령 별표 7": {
-    "제목": "과태료의 부과기준(제96조 관련)",
-    "HWP": "https://www.law.go.kr/LSW/flDownload.do?flSeq=166014893",
-    "PDF": "https://www.law.go.kr/LSW/flDownload.do?flSeq=166014895",
-    "이미지": [
-      "https://www.law.go.kr/LSW/flDownload.do?flSeq=166014897",
-      "https://www.law.go.kr/LSW/flDownload.do?flSeq=166014899",
-      "https://www.law.go.kr/LSW/flDownload.do?flSeq=166014901"
-    ]
-  },
   "시행규칙 별표 1": {
     "제목": "항만건설작업선의 항만건설장비에 관한 검사사항(제25조제1항 관련)",
     "HWP": "https://www.law.go.kr/LSW/flDownload.do?flSeq=171065679",
@@ -328,6 +251,84 @@
     "PDF": "https://www.law.go.kr/LSW/flDownload.do?flSeq=171066013",
     "이미지": [
       "https://www.law.go.kr/LSW/flDownload.do?flSeq=171066015"
+    ]
+  },
+  "시행령 별표 1": {
+    "제목": "항만의 구분ㆍ명칭ㆍ위치 및 구역(제3조제1항 관련)",
+    "HWP": "https://www.law.go.kr/LSW/flDownload.do?flSeq=172422193",
+    "PDF": "https://www.law.go.kr/LSW/flDownload.do?flSeq=172422195",
+    "이미지": [
+      "https://www.law.go.kr/LSW/flDownload.do?flSeq=172422197",
+      "https://www.law.go.kr/LSW/flDownload.do?flSeq=172422199",
+      "https://www.law.go.kr/LSW/flDownload.do?flSeq=172422201",
+      "https://www.law.go.kr/LSW/flDownload.do?flSeq=172422203",
+      "https://www.law.go.kr/LSW/flDownload.do?flSeq=172422205",
+      "https://www.law.go.kr/LSW/flDownload.do?flSeq=172422207",
+      "https://www.law.go.kr/LSW/flDownload.do?flSeq=172422209",
+      "https://www.law.go.kr/LSW/flDownload.do?flSeq=172422211",
+      "https://www.law.go.kr/LSW/flDownload.do?flSeq=172422213",
+      "https://www.law.go.kr/LSW/flDownload.do?flSeq=172422215",
+      "https://www.law.go.kr/LSW/flDownload.do?flSeq=172422217",
+      "https://www.law.go.kr/LSW/flDownload.do?flSeq=172424139",
+      "https://www.law.go.kr/LSW/flDownload.do?flSeq=172424141",
+      "https://www.law.go.kr/LSW/flDownload.do?flSeq=172424143",
+      "https://www.law.go.kr/LSW/flDownload.do?flSeq=172424145",
+      "https://www.law.go.kr/LSW/flDownload.do?flSeq=172424147",
+      "https://www.law.go.kr/LSW/flDownload.do?flSeq=172424149",
+      "https://www.law.go.kr/LSW/flDownload.do?flSeq=172424151",
+      "https://www.law.go.kr/LSW/flDownload.do?flSeq=172424153"
+    ]
+  },
+  "시행령 별표 2": {
+    "제목": "국가관리무역항과 지방관리무역항의 구분(제3조제2항 관련)",
+    "HWP": "https://www.law.go.kr/LSW/flDownload.do?flSeq=172424155",
+    "PDF": "https://www.law.go.kr/LSW/flDownload.do?flSeq=172424157",
+    "이미지": [
+      "https://www.law.go.kr/LSW/flDownload.do?flSeq=172424159"
+    ]
+  },
+  "시행령 별표 3": {
+    "제목": "국가관리연안항과 지방관리연안항의 구분(제3조제3항 관련)",
+    "HWP": "https://www.law.go.kr/LSW/flDownload.do?flSeq=172424161",
+    "PDF": "https://www.law.go.kr/LSW/flDownload.do?flSeq=172424163",
+    "이미지": [
+      "https://www.law.go.kr/LSW/flDownload.do?flSeq=172424165"
+    ]
+  },
+  "시행령 별표 4": {
+    "제목": "국가 또는 시ㆍ도에 귀속되는 토지의 범위(제24조제1항제1호 관련)",
+    "HWP": "https://www.law.go.kr/LSW/flDownload.do?flSeq=172424167",
+    "PDF": "https://www.law.go.kr/LSW/flDownload.do?flSeq=172424169",
+    "이미지": [
+      "https://www.law.go.kr/LSW/flDownload.do?flSeq=172424171"
+    ]
+  },
+  "시행령 별표 5": {
+    "제목": "시설장비(제38조 관련)",
+    "HWP": "https://www.law.go.kr/LSW/flDownload.do?flSeq=172424173",
+    "PDF": "https://www.law.go.kr/LSW/flDownload.do?flSeq=172424175",
+    "이미지": [
+      "https://www.law.go.kr/LSW/flDownload.do?flSeq=172424177",
+      "https://www.law.go.kr/LSW/flDownload.do?flSeq=172424179"
+    ]
+  },
+  "시행령 별표 6": {
+    "제목": "정기안전점검ㆍ정밀안전점검ㆍ긴급안전점검의 실시 시기 등(제41조제1항 관련)",
+    "HWP": "https://www.law.go.kr/LSW/flDownload.do?flSeq=172424181",
+    "PDF": "https://www.law.go.kr/LSW/flDownload.do?flSeq=172424183",
+    "이미지": [
+      "https://www.law.go.kr/LSW/flDownload.do?flSeq=172424185",
+      "https://www.law.go.kr/LSW/flDownload.do?flSeq=172424187"
+    ]
+  },
+  "시행령 별표 7": {
+    "제목": "과태료의 부과기준(제96조 관련)",
+    "HWP": "https://www.law.go.kr/LSW/flDownload.do?flSeq=172424189",
+    "PDF": "https://www.law.go.kr/LSW/flDownload.do?flSeq=172424191",
+    "이미지": [
+      "https://www.law.go.kr/LSW/flDownload.do?flSeq=172424193",
+      "https://www.law.go.kr/LSW/flDownload.do?flSeq=172424195",
+      "https://www.law.go.kr/LSW/flDownload.do?flSeq=172424197"
     ]
   }
 }

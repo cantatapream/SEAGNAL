@@ -579,6 +579,9 @@
  "국외반출승인대상해양수산생명자원지정고시.txt": [
   "local_server/knowledge/legal/raw/07_해양환경생태/해양수산생명자원의확보ㆍ관리및이용등에관한법률"
  ],
+ "국적업무처리지침.txt": [
+  "local_server/knowledge/legal/raw/15_관련타부처/출입국관리법"
+ ],
  "국제결혼안내프로그램이수대상및운영사항고시.txt": [
   "local_server/knowledge/legal/raw/15_관련타부처/출입국관리법"
  ],
@@ -2118,6 +2121,9 @@
  "전원개발사업실시계획변경승인(강릉안인1,2호기건설사업).txt": [
   "local_server/knowledge/legal/raw/07_해양환경생태/공유수면관리및매립에관한법률"
  ],
+ "전원개발사업실시계획변경승인(삼척화력1,2호기건설사업).txt": [
+  "local_server/knowledge/legal/raw/07_해양환경생태/공유수면관리및매립에관한법률"
+ ],
  "전원개발사업실시계획승인(하동복합발전소건설사업).txt": [
   "local_server/knowledge/legal/raw/07_해양환경생태/공유수면관리및매립에관한법률"
  ],
@@ -2871,6 +2877,9 @@
  ],
  "환경생태유량산정지침.txt": [
   "local_server/knowledge/legal/raw/15_관련타부처/물환경보전법"
+ ],
+ "환경시험ㆍ검사기관정도관리운영등에관한규정.txt": [
+  "local_server/knowledge/legal/raw/15_관련타부처/폐기물관리법"
  ],
  "환경오염물질배출시설등에관한통합지도·점검규정.txt": [
   "local_server/knowledge/legal/raw/15_관련타부처/폐기물관리법"
