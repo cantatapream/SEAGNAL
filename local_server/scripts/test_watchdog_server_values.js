@@ -206,9 +206,21 @@ const dirOf = (n) => { const d = path.join(tmp, n); fs.mkdirSync(d, { recursive:
         const c = load('web', 'Mozilla/5.0 (Windows NT 10.0) Chrome/131', 'translated-ltr');
         c.fire({ message: 'Script error.', filename: '' });
         assert.equal(c.sent[0].m, 'Script error. [PC 브라우저·번역]');
-        const d = load('web', 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) Safari/604.1');
+        // 아이폰은 브라우저 종류와 iOS 큰 번호를 붙인다(2026-12-20). 사파리는 iOS 26 부터 OS 번호를 18_6 으로 고정하므로 Version/ 을 본다
+        const iph = (ua) => { const x = load('web', ua); x.fire({ message: 'Script error.', filename: '' }); return x.sent[0].m; };
+        assert.equal(iph('Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Mobile/15E148 Safari/604.1'), 'Script error. [아이폰 사파리 iOS 26]');
+        assert.equal(iph('Mozilla/5.0 (iPhone; CPU iPhone OS 16_7_10 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/16.6 Mobile/15E148 Safari/604.1'), 'Script error. [아이폰 사파리 iOS 16]');
+        assert.equal(iph('Mozilla/5.0 (iPhone; CPU iPhone OS 26_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/143.0.7499.92 Mobile/15E148 Safari/604.1'), 'Script error. [아이폰 크롬 iOS 26]');
+        assert.equal(iph('Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) GSA/300.0.598994205 Mobile/15E148 Safari/604.1'), 'Script error. [아이폰 구글 앱 iOS 17]');
+        assert.equal(iph('Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 EdgiOS/117.2045.65 Mobile/15E148 Safari/605.1.15'), 'Script error. [아이폰 엣지 iOS 17]');
+        assert.equal(iph('Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 KAKAOTALK 10.8.0'), 'Script error. [아이폰 카카오톡 안 iOS 18]');
+        assert.equal(iph('Mozilla/5.0 (iPhone)'), 'Script error. [아이폰 기타 브라우저]');   // 번호를 못 읽으면 붙이지 않는다
+        const hs = load('ios', 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148');
+        hs.fire({ message: 'Script error.', filename: '' });
+        assert.equal(hs.sent[0].m, 'Script error. [아이폰 홈 화면 iOS 18]');
+        const d = load('web', 'Mozilla/5.0 (Linux; Android 14) Chrome/131 Mobile Safari/537.36');   // 아이폰이 아니면 종전 그대로
         d.fire({ message: 'Script error.', filename: '' });
-        assert.equal(d.sent[0].m, 'Script error. [아이폰 브라우저]');        // 크롬은 ResizeObserver 오류에 파일 이름 대신 화면 주소를 준다(12-19 실측) — 줄 번호 0 이면 꼬리를 붙이고, 보던 탭도 붙인다
+        assert.equal(d.sent[0].m, 'Script error. [안드로이드 브라우저]');        // 크롬은 ResizeObserver 오류에 파일 이름 대신 화면 주소를 준다(12-19 실측) — 줄 번호 0 이면 꼬리를 붙이고, 보던 탭도 붙인다
         const e = load('android', 'Mozilla/5.0 (Linux; Android 14; wv)');
         const tabs = { '.tab-btn.active': { textContent: ' 특보정보 ', offsetWidth: 80 } };
         e.win.document.querySelector = (q) => tabs[q] || null;

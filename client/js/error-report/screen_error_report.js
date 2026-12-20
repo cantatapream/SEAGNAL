@@ -59,13 +59,32 @@
             var html = root.document && root.document.documentElement;
             var tr = html && /\btranslated-(ltr|rtl)\b/.test(html.className || '') ? '·번역' : '';   // 크롬 번역이 켜지면 <html> 에 이 이름을 단다
             if (k === 'android') return '안드로이드 앱' + tr;
-            if (k === 'ios') return '아이폰 홈 화면' + tr;
+            if (k === 'ios') return '아이폰 홈 화면' + iosVer(ua) + tr;
             var inapp = /KAKAOTALK/i.test(ua) ? '카카오톡' : /NAVER\(inapp/i.test(ua) ? '네이버 앱' : /DaumApps/i.test(ua) ? '다음 앱' : /BAND\//.test(ua) ? '밴드'
                 : /Instagram/.test(ua) ? '인스타그램' : /FBAN|FBAV/.test(ua) ? '페이스북' : /\bLine\//.test(ua) ? '라인'
                 : /SamsungBrowser/.test(ua) ? '삼성 인터넷' : /Whale/.test(ua) ? '웨일' : '';
             var os = /iPhone|iPad|iPod/i.test(ua) ? '아이폰' : /Android/i.test(ua) ? '안드로이드' : 'PC';
+            if (os === '아이폰') {
+                // 아이폰 일반 브라우저의 「Script error.」 원인을 가리려고(2026-12-20 사용자 「네 추천대로하자」) 브라우저 종류와 iOS 큰 번호를 붙인다.
+                //   예: 'Script error. [아이폰 사파리 iOS 17 · 특보정보>특보 및 전망]'. 아이폰 브라우저는 모두 사파리 엔진이지만 크롬·구글 앱 등은 저마다 코드를 더 넣는다.
+                var br = /CriOS/.test(ua) ? '크롬' : /FxiOS/.test(ua) ? '파이어폭스' : /EdgiOS/.test(ua) ? '엣지' : /\bGSA\//.test(ua) ? '구글 앱'
+                    : /OPT\//.test(ua) ? '오페라' : /Version\/\d+.*Safari\//.test(ua) ? '사파리' : '기타 브라우저';
+                return os + ' ' + (inapp ? inapp + ' 안' : br) + iosVer(ua) + tr;
+            }
             return os + ' ' + (inapp ? inapp + ' 안' : '브라우저') + tr;
         } catch (e) { return '모름'; }
+    }
+
+    /**
+     * 아이폰 iOS 큰 번호 — 앞에 빈칸을 붙여 돌려준다. 못 읽으면 ''.
+     *   사파리는 iOS 26 부터 「iPhone OS 18_6」 으로 고정해 보내므로 사파리의 「Version/26.0」(= iOS 번호)을 먼저 본다.
+     *   그 밖(크롬 등 — 실제 OS 번호를 보낸다)은 「OS 17_4」 를 본다. 홈 화면 앱은 Version/ 이 없어 iOS 26 이상도 'iOS 18' 로 보일 수 있다.
+     * 예: '… iPhone OS 18_6 … Version/26.0 … Safari/604.1' → ' iOS 26' · '… iPhone OS 17_4 … CriOS/131 …' → ' iOS 17' · 안 맞음 → ''
+     * @param {string} ua @returns {string} [연계] ← opened
+     */
+    function iosVer(ua) {
+        var m = /Version\/(\d+)[\d.]* (?:Mobile\/\S+ )?Safari\//.exec(ua) || /OS (\d+)_\d/.exec(ua);
+        return m ? ' iOS ' + m[1] : '';
     }
 
     /**

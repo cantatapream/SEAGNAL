@@ -770,11 +770,20 @@
         if (backButtonRegistered) return true;
         if (!AppPlugin || !AppPlugin.addListener) return false;
 
-        AppPlugin.addListener('backButton', function () {
+        var added = AppPlugin.addListener('backButton', function () {
             handleBackPress(function () {
                 AppPlugin.exitApp();
             });
         });
+        // 설치된 앱에 뒤로가기 부품(@capacitor/app 네이티브)이 없으면 등록이 실패로 돌아온다(옛 앱 — 2026-12-17 관리자 앱 화면 오류
+        //   「"App" plugin is not implemented on android」 1건). 받지 않으면 처리 안 된 실패로 남는다. 받아서 남기기만 한다 —
+        //   부품이 없는 앱이 뒤로가기를 어떻게 처리하는지는 실기기로 확인하지 않았다. 근본 해결은 앱을 새로 받는 것이다.
+        //   다시 시도하지 않는다(부품이 없으면 몇 번을 불러도 같은 실패다).
+        if (added && typeof added.catch === 'function') {
+            added.catch(function (e) {
+                console.warn('[BackButton] 이 앱에는 뒤로가기 부품이 없어 등록하지 못함(앱 업데이트 필요):', e && e.message);
+            });
+        }
 
         backButtonRegistered = true;
         console.log('[BackButton] Capacitor 뒤로가기 핸들러 등록 완료');

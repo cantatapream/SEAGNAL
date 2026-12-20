@@ -5711,7 +5711,7 @@
     <!-- 해구도 정보 모달은 app.js에서 동적으로 생성됨 -->
 
     <!-- 조석 데이터 및 로직 -->
-    <script src="js/error-report/screen_error_report.js?v=ScreenErr_20261219"></script><!-- 화면 오류를 서버에 한 줄로 알린다(세기만 — 관리자 앱 분석용). 뒤 파일들의 오류도 들으려고 맨 앞 -->
+    <script src="js/error-report/screen_error_report.js?v=ScreenErr_20261220"></script><!-- 화면 오류를 서버에 한 줄로 알린다(세기만 — 관리자 앱 분석용). 뒤 파일들의 오류도 들으려고 맨 앞 -->
     <script src="js/shared/ui/ios_ui.js?v=IosUi_20261213"></script><!-- 아이폰·아이패드 전용 화면 보정(둥근 닫기 단추·끌어내려 닫기·입력칸 자동 확대 막기) — 맨 먼저 -->
     <script src="js/shared/ui/sheet_pull_close.js?v=SheetPull_20261215"></script><!-- 바텀시트 내용이 맨 위일 때 아무 곳이나 아래로 당겨 닫기(아이폰·갤럭시, PC 화면 제외) -->
     <script src="tide.js?v=Icon_20261209"></script>
@@ -5738,7 +5738,7 @@
     <script src="js/shared/utils/accident_codes.js?v=Kin001InfoNone_20260831"></script>
     <script src="js/shared/utils/utils.js?v=Stats_20261214"></script>
     <script src="js/shared/utils/app_events.js?v=StatsB_20261214"></script><!-- 통계용 알림: 튜토리얼 대목 · 관심해역(하루 한 번) · 머문 시간 — 화면은 안 바뀐다 -->
-    <script src="js/forecast/alerts/data.js"></script>
+    <script src="js/forecast/alerts/data.js?v=LoadGuard_20261220"></script>
     <!-- 격상 가능성(풍랑경보·태풍특보 변경 가능성) — 카드 🔺 뱃지·빨강 상자 (data.js 다음·render.js 앞, 2026-11-19) -->
     <script src="js/forecast/alerts/escalation.js?v=IconColor_20261209"></script>
     <script src="js/forecast/alerts/zone_avg.js?v=ZoneMajor_20261205"></script>
@@ -5898,7 +5898,7 @@
          문서 전체에서 누름을 가로채므로 날짜칸을 만드는 파일들보다 늦게 로드돼도 된다. -->
     <script src="js/shared/ui/wheel_date_picker.js?v=20261118wdp2"></script>
     <script src="js/core/app_init.js?v=Stats_20261214"></script>
-    <script src="js/core/backbutton.js?v=PopupSyncBack_20261214g"></script>
+    <script src="js/core/backbutton.js?v=AppPluginCatch_20261220"></script>
     <!-- 알림 바로가기 주소(?assistant=ocean&layer=...) → 해양종합정보 레이어 자동 활성화. 태풍 푸시·위치 알림을 누르면 이 주소로 온다
          (AI 비서 기능은 2026-12-07 삭제 — 주소 이름 assistant 는 이미 깔린 앱이 쓰므로 그대로 둔다) -->
     <script src="js/assistant/assistant_deeplink.js?v=PushOpen_20261213"></script>
