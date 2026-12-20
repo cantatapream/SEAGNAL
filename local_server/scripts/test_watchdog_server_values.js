@@ -109,6 +109,10 @@ const dirOf = (n) => { const d = path.join(tmp, n); fs.mkdirSync(d, { recursive:
         cpu = { total: 2000, idle: 1300, steal: 100 }; now += MIN; v.sample();
         const h = v.view().hours['2026-12-15T13'];
         assert.deepEqual(h, { lagP99: 12, lagMax: 300, rssMb: 400, heapMb: 150, cpuBusy: 40, cpuSteal: 10 });
+        // 1분 칸(2026-12-20): 잰 값은 「지난 1분」의 것 — 13:00:00 에 잰 값은 12:59 칸, 13:01:00 에 잰 값은 13:00 칸
+        loop.m = 900e6; now += MIN; v.sample();
+        assert.deepEqual(v.view().minutes, { '2026-12-15T12:59': { lagMax: 300 }, '2026-12-15T13:00': { lagMax: 300 }, '2026-12-15T13:01': { lagMax: 900 } });
+        loop.m = 300e6;
         const w = createVitals({ clock: () => now, procStat: () => null, loop, mem: () => ({ rss: 1, heapUsed: 1 }), bootsFile: path.join(tmp, 'x3'), shutdownFile: path.join(tmp, 'x4') });
         w.sample(); w.sample(); assert.equal('cpuBusy' in w.view().hours['2026-12-15T13'], false);
         assert.deepEqual(readProcStat(() => 'cpu  10 0 10 70 5 0 0 5 0 0\ncpu0 1'), { total: 100, idle: 75, steal: 5 }); assert.equal(readProcStat(() => 'nope'), null);
@@ -240,7 +244,7 @@ const dirOf = (n) => { const d = path.join(tmp, n); fs.mkdirSync(d, { recursive:
         const srv = http.createServer(app).listen(0); const port = srv.address().port;
         const call = (p, abortMs, ua) => new Promise((resolve) => { const r = http.request({ port, path: p, headers: ua ? { 'user-agent': ua } : {} }, (res) => { res.resume(); res.on('end', resolve); }); r.on('error', () => resolve()); if (abortMs) setTimeout(() => { r.destroy(); setTimeout(resolve, 50); }, abortMs); r.end(); });
         const before = S.requestCounts(), k = S.hourKey(Date.now());
-        const h0 = S.hourly()[k] || { req: 0, err: 0, cut: 0, slow: 0 };
+        const h0 = S.hourly()[k] || { req: 0, err: 0, cut: 0, slow: 0 }, m0 = S.minutely();
         try {
             await call('/api/thing/123'); await call('/api/thing/456'); await call('/boom'); await call('/hang', 80); await call('/boom', 0, 'seagnal-watchdog/1');
         } finally { srv.close(); }
@@ -248,6 +252,12 @@ const dirOf = (n) => { const d = path.join(tmp, n); fs.mkdirSync(d, { recursive:
         assert.deepEqual([after.total - before.total, after.err - before.err, after.cut - before.cut, after.slow - before.slow], [4, 1, 1, 2]);
         assert.deepEqual([h.req - h0.req, h.err - h0.err, h.cut - h0.cut], [4, 1, 1]);
         assert.deepEqual(h.top.find((x) => x.f === 'GET /api/thing/:id').n, 2);   // 번호가 달라도 한 기능
+        // 1분 칸(2026-12-20): 같은 것을 분마다 — 그 1분에 가장 오래 걸린 요청 하나도. 감시자 확인 요청은 여기서도 세지 않는다
+        const mins = S.minutely(), sum = (o, f) => Object.values(o).reduce((t, x) => t + x[f], 0);
+        assert.deepEqual(['req', 'err', 'cut', 'slow'].map((f) => sum(mins, f) - sum(m0, f)), [4, 1, 1, 2]);
+        const top = Object.keys(mins).filter((x) => mins[x].slow > ((m0[x] && m0[x].slow) || 0)).map((x) => mins[x].top)[0];
+        assert.equal(top.f, 'GET /api/thing/:id'); assert.ok(top.ms >= 150);
+        assert.equal(S.minuteKey(Date.UTC(2026, 11, 15, 16, 5, 30)), '2026-12-16T01:05');
         assert.equal(S.featureOf({ method: 'GET' }, '/js/app.js'), '정적 파일'); assert.equal(S.featureOf({ method: 'GET' }, '/api/a/123/b'), 'GET /api/a/:n');
     });
 

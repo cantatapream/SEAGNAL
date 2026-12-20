@@ -30,6 +30,7 @@
 | `hours` | 4-1 · 4-6 · 4-7 | 아래 「시간마다」 | `null` |
 | `boot` | 4-9 | `{ at, last:'clean', lastStop, signal:'SIGINT', prevBoot, recent:[…≤20] }` — 지난번에 정상 종료(`clean`)였나 갑자기 꺼짐(`sudden`)이었나 | `last:null` = 처음 켜짐이라 비교할 기록이 없다 |
 | `screenErrors` | 4-5 | 아래 「화면 오류」 | `null` |
+| `minutes` | 그래프 1분 (2026-12-20) | 아래 「1분마다」 | `null` |
 
 ### 출석부 `roll`
 
@@ -58,6 +59,16 @@
 - 서버 기억 속에만 26시간 둔다 — **다시 켜지면 비어서 시작**한다. 오래 남기려면 감시자가 받아 쌓아야 한다(요청 수 `req · slow` 는 감시자 `watchdog/src/traffic.mjs absorb` 가 이미 시간대별로 8일치 쌓는다).
 
 **4-7 「CPU 여유분」은 보내지 않는다.** Fly 공유 CPU 의 남은 여유(버스트 잔고)는 머신 안에서 읽을 수 없다 — Fly 문서가 그 값을 Grafana 의 「CPU Quota Balance and Throttling」 판에만 둔다(https://fly.io/docs/machines/cpu-performance, 2026-12-16 확인). `/proc/stat` 의 steal 이 한도에 묶였을 때 오르는 값이라 대신 보낸다.
+
+### 1분마다 `minutes` (2026-12-20 — 홈 그래프에서 느림을 눌렀을 때)
+
+`{ from: 1797600000000, rows: { '2026-12-19T17:34': { req:182, slow:1, err:0, cut:0, top:{ f:'POST /api/push-custom', ms:5600 }, lagMax:420 } } }`
+
+- 사용자 원문(2026-12-19): *「그 시점에서 연속적으로 이어진 문제라면 … 푸시알림이 1차 2차 3차 4차가 나갔다던가. 그러면서 서버에 조금 부하가 찼다던가 … 시점별로 어떤 내용이 있었고 그게 … 느림을 발생했다」* → 범위 카드에서 「화면 + 서버 분 단위 (1~5번)」.
+- `req · slow · err · cut` 은 그 1분의 요청 수 · 3초 넘은 수 · 500번대 · 끊긴 요청(감시자 확인 요청은 세지 않는다). `top` 은 그 1분에 3초 넘게 걸린 요청 가운데 **가장 오래 걸린 하나**(없으면 `null`). `lagMax`(ms) 는 그 1분의 일이 밀린 정도(잴 수 없는 곳이면 칸이 없다).
+- 요청이 한 건도 없던 분은 **칸이 없다.** `from` 뒤라면 그 분은 「0건」, 앞이면 「모름」이다. `from` = 서버가 뜬 때와 3시간 전 가운데 늦은 쪽.
+- 서버 기억 속에 **3시간만** 둔다(180칸 — 요약이 커져도 십몇 KB). 감시자가 10분마다 받아 날짜별로 쌓는다(`watchdog/src/traffic.mjs minuteRows` · 저장 칸 `sm:<날>`).
+- 시간 칸(`hours`)과 같은 미들웨어(`slow_request_log.js bump`)에서 센다 — 요청마다 더하기 몇 번이 는다.
 
 ### 화면 오류 `screenErrors`
 
