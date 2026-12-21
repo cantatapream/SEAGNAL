@@ -13,7 +13,7 @@
  *         나눠 갖는 비밀 값이 없어서 Fly 에 값을 넣는 일(사용자만 할 수 있다)이 필요 없다.
  * ----------------------------------------------------------------------------
  * [연계]
- *  - 사용하는 파일 : services/slow_request_log.js(requestCounts) · services/visit_queue.js(getStatsSnapshot)
+ *  - 사용하는 파일 : services/slow_request_log.js(requestCounts · hourly · minutely) · services/visit_queue.js(getStatsSnapshot)
  *                    · data/custom_push_history.json(보낸 알림 — routes/push.js 가 쓴다. 여기서는 읽기만)
  *                    · services/watchdog_push.js(status — 관리자 알림을 관리자 앱으로 넘기는 일이 잘 되고 있는지. 반대 방향의 길이다)
  *  - 서버 API      : routes/watchdog_link.js 의 GET /api/watchdog/summary 가 이 파일을 쓴다
@@ -75,6 +75,7 @@ function createLink(o = {}) {
         gaps: x.gaps || (() => require('./collect_fail_alert').records()),
         gapName: x.gapName || ((id) => require('./collect_fail_alert').nameOf(id)),
         hourly: x.hourly || (() => require('./slow_request_log').hourly()),
+        minutely: x.minutely || (() => require('./slow_request_log').minutely()),
         vitals: x.vitals || (() => require('./server_vitals').view()),
         screenErrors: x.screenErrors || (() => require('./client_error_log').view()),
     };
@@ -188,6 +189,15 @@ function createLink(o = {}) {
             let v = {}; try { v = (src.vitals() || {}).hours || {}; } catch (e) { v = {}; }
             for (const k of new Set([...Object.keys(r), ...Object.keys(v)])) h[k] = { ...(r[k] || {}), ...(v[k] || {}) };
             return h;
+        });
+        // [2026-12-20] 1분마다: 요청 수 · 3초 넘은 요청 · 실패 · 끊김 · 그 1분에 가장 오래 걸린 요청 + 일이 밀린 정도(최근 3시간).
+        //   from = 이때부터는 센 값이 다 있다(서버가 뜬 때와 3시간 전 가운데 늦은 쪽) — 칸이 없는 분은 그 뒤라면 「요청 0건」, 그 앞이면 「모름」이다
+        put('minutes', () => {
+            const rows = {}, r = src.minutely() || {}, keep = require('./slow_request_log').KEEP_MINUTES;
+            let v = {}; try { v = (src.vitals() || {}).minutes || {}; } catch (e) { v = {}; }
+            for (const k of new Set([...Object.keys(r), ...Object.keys(v)])) rows[k] = { ...(r[k] || {}), ...(v[k] || {}) };
+            const boot = Date.parse(c.since);
+            return { from: Math.max(Number.isFinite(boot) ? boot : now, now - keep * 60000), rows };
         });
         // 4-9 지난번에 정상으로 꺼졌나 갑자기 꺼졌나 + 최근 켜진 시각들
         put('boot', () => (src.vitals() || {}).boot || null);

@@ -71,11 +71,11 @@ async function test(name, fn) { try { await fn(); pass++; console.log('✅ ' + n
         // 앱 서버 쪽: 감시자의 공개 열쇠를 감시자(w.core)의 /api/pubkey 에서 비밀번호 없이 받아 온다
         // 서버 요약에 더한 칸(3단계)의 출처 — 검사가 w.x 를 바꿔 넣는다. 진짜 출처는 쓰지 않는다: 이 저장소의 data/·법령 자료를 읽느라 처음 한 번 0.5초쯤 Node 를 붙잡아
         //   받아 오기가 검사용 제한 시간(pullLimitMs 40ms)을 넘길 수 있고, 검사 결과가 이 PC 의 자료에 따라 달라진다(test_watchdog_push.js QUIET_EXTRA 와 같은 까닭)
-        w.x = { warn: null, okAt: {}, listsOk: 0, roll: null, todo: null, apps: null, disk: null, gaps: {}, hourly: {}, vitals: {}, screen: {}, throwIn: '' };
+        w.x = { warn: null, okAt: {}, listsOk: 0, roll: null, todo: null, apps: null, disk: null, gaps: {}, hourly: {}, minutely: {}, vitals: {}, screen: {}, throwIn: '' };
         const xf = (name, fn) => () => { if (w.x.throwIn === name) throw new Error('못 셈(시험)'); return fn(); };
         const extra = { warnSource: xf('warn', () => w.x.warn || 'mmis'), okAt: xf('warn', () => w.x.okAt), listsOkMs: () => w.x.listsOk, roll: xf('roll', () => w.x.roll), opens: () => null,
             todo: xf('todo', () => w.x.todo), apps: xf('apps', () => w.x.apps), disk: xf('disk', () => w.x.disk), gaps: xf('gaps', () => w.x.gaps), gapName: (id) => ({ swell: '너울', marineBuoys: '기상부이 관측' })[id] || id,
-            hourly: xf('hours', () => w.x.hourly), vitals: xf('hours', () => w.x.vitals), screenErrors: xf('screenErrors', () => w.x.screen) };
+            hourly: xf('hours', () => w.x.hourly), minutely: xf('minutes', () => w.x.minutely), vitals: xf('hours', () => w.x.vitals), screenErrors: xf('screenErrors', () => w.x.screen) };
         w.link = createLink({ url: 'https://wd.example', clock: () => w.now + w.srvSkew, counts: () => w.counts, stats: () => w.visits, history: () => w.history, extra,
             fetcher: async (u) => { const r = await w.core.handle(new Request(u)); return { status: r.status, json: () => r.json() }; } });
         // 앱 서버 쪽: 관리자 알림을 감시자(w.core)의 /api/push 로 넘긴다 — 진짜 서버 서명 코드(services/watchdog_push.js)가 진짜 감시자 확인 코드와 맞물린다
@@ -719,6 +719,24 @@ async function test(name, fn) { try { await fn(); pass++; console.log('✅ ' + n
         assert.deepEqual(puts.filter((k) => k.startsWith('sh:')), ['sh:2026-12-15', 'sh:2026-12-15']); assert.equal(w.map.get('sh:2026-12-15').h['2026-12-15T13'].err, 5);
         w.failPut = 'sh:2026-12-15'; w.x.hourly['2026-12-15T13'].err = 6; await w.ticks(1); await w.ticks(3, 'down');   // 13:30 날짜 칸을 못 써도 감시는 돈다
         assert.equal(w.state().phase, 'alerted'); assert.equal(w.srv().at, T0 + 30 * MIN);
+    });
+    await test('★[1분 값 2026-12-20] 서버의 1분 값 → 시간 칸 sm: (받아 올 때만 · 같으면 안 씀) → /api/smin 이 고른 때만 · 덮은 때(cov) · 비밀번호 필요', async () => {
+        const w = world(); calmServer(w); w.counts = { total: 10, slow: 1, since: new Date(T0 - 90 * MIN).toISOString() };
+        // 한국 12:58 에 요청 몰림 + 느린 요청 하나, 12:59 은 밀림만(요청 칸 없음). 서버 시간 칸 열쇠는 한국 시각
+        w.x.minutely = { '2026-12-15T12:58': { req: 900, slow: 3, err: 1, cut: 2, top: { f: 'GET /api/x', ms: 5600 } } };
+        w.x.vitals = { ...w.x.vitals, minutes: { '2026-12-15T12:58': { lagMax: 900 }, '2026-12-15T12:59': { lagMax: 30 } } };
+        const st = w.core.st, put = st.put, puts = []; st.put = async (k, v) => { puts.push(k); return put(k, v); };
+        await w.ticks(12);                                                                                       // 13:00~13:11 — 받아 오기 두 번
+        // 받아 올 때(13:00 · 13:10)만 쓴다. 13:00 은 12시·11시 칸(뜬 때 11:30 부터 덮음)과 13시 칸(아직 0분 — 덮은 때가 없어 안 만듦) · 13:10 은 13시 칸만 새로(앞 칸은 같아 안 씀)
+        assert.deepEqual(puts.filter((k) => k.startsWith('sm:')), ['sm:2026-12-15T12', 'sm:2026-12-15T11', 'sm:2026-12-15T13']);
+        const hr = w.map.get('sm:2026-12-15T12');
+        assert.deepEqual(hr.m['58'], [900, 3, 1, 2, 900, 'GET /api/x', 5600]); assert.deepEqual(hr.m['59'], [null, null, null, null, 30, '', 0]);
+        assert.equal((await w.req('/api/smin')).status, 401);
+        const r = await w.api('/api/smin?from=' + (T0 - 3 * MIN) + '&to=' + T0);
+        assert.deepEqual(r.rows, [[T0 - 2 * MIN, 900, 3, 1, 2, 900, 'GET /api/x', 5600], [T0 - MIN, null, null, null, null, 30, '', 0]]);
+        assert.deepEqual(r.cov, [[T0 - 3 * MIN, T0]]); assert.equal(r.at, T0 + 10 * MIN);
+        const far = await w.api('/api/smin?from=1&to=' + T0); assert.equal(far.from, T0 - 6 * 3600000);                 // 한 번에 길어야 6시간
+        w.failPut = 'sm:2026-12-15T13'; await w.ticks(10); await w.ticks(3, 'down'); assert.equal(w.state().phase, 'alerted');   // 날짜 칸을 못 써도 감시는 돈다
     });
     await test('★[3단계] 옛 서버(새 칸이 아예 없음) — 받아 오기는 정상 · 서버 항목은 「모름」(0·정상 아님) · 앞에 받은 값은 12분 뒤 「모름」 · 살펴볼 것 · 9시 제목에 섞이지 않는다', async () => {
         const w = world(); w.oldServer = true; calmServer(w); await w.ticks(1);

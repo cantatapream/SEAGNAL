@@ -7,6 +7,7 @@
  *
  *         [관리자 앱 4-6 · 4-7 · 4-9 — 사용자 「만들어 권고대로」(2026-12-16)]
  *         · 4-6 서버 속 사정: 1분마다 한 번 재서 한 시간 칸(한국 시각)에 최댓값을 남긴다. 재는 데 드는 일은 숫자 몇 개 읽기뿐이다.
+ *           [2026-12-20] 일이 밀린 정도(lagMax)는 1분 칸(minutes)에도 남긴다 — 그래프에서 느림을 눌렀을 때 「그 1분에 서버가 얼마나 밀렸나」를 보이려고. 최근 3시간만.
  *         · 4-7 서버의 남은 여유 힘(공유 CPU 의 「burst balance」): 서버 안에서 읽는 길을 찾지 못했다 — Fly 문서는 그 값을 Fly 의
  *           그래프(Grafana 「CPU Quota Balance and Throttling」)에만 둔다(https://fly.io/docs/machines/cpu-performance, 2026-12-16 확인).
  *           그래서 그 칸은 싣지 않는다. 대신 리눅스 /proc/stat 의 「바쁨 %」와 「빼앗긴 시간(steal) %」를 싣는다 — 여유분이 바닥나 묶이면
@@ -30,6 +31,7 @@ const { DATA_DIR } = require('../config/server_config');
 
 const SAMPLE_MS = 60000;   // 1분에 한 번 잰다 — 더 자주 재도 감시자는 10분에 한 번만 받아 간다
 const KEEP_HOURS = 26;     // 시간 칸을 이만큼만 둔다(감시자가 10분마다 받아 저장하므로 하루치면 된다)
+const KEEP_MINUTES = 180; // 1분 칸(일이 밀린 정도)도 3시간만 — slow_request_log.js 의 1분 칸과 같은 길이
 const KEEP_BOOTS = 20;     // 켜진 기록을 이만큼만 둔다(「한 시간에 두 번 다시 시작」을 감시자가 셀 수 있게)
 const BOOTS_FILE = path.join(DATA_DIR, 'server_boots.json');
 const SHUTDOWN_FILE = path.join(DATA_DIR, 'server_shutdown.json');
@@ -37,6 +39,8 @@ const MB = 1048576;
 
 /** 한국 시각 한 시간 칸 열쇠. 예: hourKey(Date.UTC(2026,11,15,16,5)) → '2026-12-16T01' @param {number} ms @returns {string} [연계] ← sample */
 function hourKey(ms) { return new Date(ms + 9 * 3600000).toISOString().slice(0, 13); }
+/** 한국 시각 1분 칸 열쇠. 예: minuteKey(Date.UTC(2026,11,15,16,5,30)) → '2026-12-16T01:05' @param {number} ms @returns {string} [연계] ← sample */
+function minuteKey(ms) { return new Date(ms + 9 * 3600000).toISOString().slice(0, 16); }
 
 /**
  * /proc/stat 첫 줄(cpu 전체)을 읽어 쓴 시간·쉰 시간·빼앗긴 시간을 돌려준다. 못 읽으면 null(리눅스가 아니거나 막혀 있음).
@@ -70,6 +74,7 @@ function createVitals(o = {}) {
     const bootsFile = o.bootsFile || BOOTS_FILE, shutdownFile = o.shutdownFile || SHUTDOWN_FILE;
     let loop = o.loop || null;   // { percentile(p), max, reset() } — 나노초. 없으면 start 때 perf_hooks 로 만든다
     const hours = new Map();
+    const minutes = new Map();   // 1분 칸 → 그 1분에 가장 길게 밀린 ms(lagMax). 열쇠 = 그 1분의 한가운데(잰 때 − 30초)의 한국 시각 'YYYY-MM-DDTHH:MM'
     let prevCpu = null, timer = null, bootInfo = null;
 
     /** 1분치 값을 그 시간 칸에 더한다(칸마다 최댓값 · CPU 는 틱 합). [연계] ← start 의 1분 타이머 · 검사 */
@@ -84,8 +89,13 @@ function createVitals(o = {}) {
         h.n++;
         if (loop) {
             // 지난 1분 동안의 지연(나노초 → 밀리초). 재고 나면 비운다 — 다음 1분은 새로 잰다
+            const lag = Math.round(loop.max / 1e6);
             h.lagP99 = Math.max(h.lagP99, Math.round(loop.percentile(99) / 1e6));
-            h.lagMax = Math.max(h.lagMax, Math.round(loop.max / 1e6));
+            h.lagMax = Math.max(h.lagMax, lag);
+            // 이번에 잰 값은 「지난 1분」의 것이다 — 잰 때보다 30초 앞의 분 칸에 둔다(17:35:00 에 잰 값 = 17:34 칸)
+            const mk = minuteKey(now - SAMPLE_MS / 2);
+            minutes.set(mk, Math.max(minutes.get(mk) || 0, lag));
+            while (minutes.size > KEEP_MINUTES) minutes.delete(minutes.keys().next().value);
             loop.reset();
         }
         try { const m = mem(); h.rss = Math.max(h.rss, Math.round(m.rss / MB)); h.heap = Math.max(h.heap, Math.round(m.heapUsed / MB)); } catch (e) { /* 이번 1분은 기억 공간을 못 잼 — 칸의 앞 값 그대로 */ }
@@ -150,8 +160,10 @@ function createVitals(o = {}) {
     /**
      * 감시자에게 줄 값.
      * 예: view() → { boot: { at, last: 'sudden', lastStop: null, signal: null, prevBoot, recent: [ms…] },
-     *               hours: { '2026-12-16T13': { lagP99: 12, lagMax: 340, rssMb: 412, heapMb: 180, cpuBusy: 63, cpuSteal: 4 } } }
+     *               hours: { '2026-12-16T13': { lagP99: 12, lagMax: 340, rssMb: 412, heapMb: 180, cpuBusy: 63, cpuSteal: 4 } },
+     *               minutes: { '2026-12-16T13:05': { lagMax: 340 } } }
      * @returns {object} boot = 켜질 때 판정(boot 를 아직 안 불렀으면 null) · hours = 시간 칸(cpuBusy·cpuSteal 은 /proc/stat 을 읽은 칸에만 — 못 읽으면 칸 자체가 없다)
+     *          · minutes = 1분 칸의 일이 밀린 정도(최근 3시간 · 지연을 잴 수 없는 곳이면 빈 칸)
      * [연계] ← services/watchdog_link.js summary
      */
     function view() {
@@ -161,7 +173,9 @@ function createVitals(o = {}) {
             if (h.cpuT > 0) { row.cpuBusy = Math.round((1 - (h.cpuIdle + h.cpuSteal) / h.cpuT) * 100); row.cpuSteal = Math.round(h.cpuSteal / h.cpuT * 100); }
             out[k] = row;
         }
-        return { boot: bootInfo && { ...bootInfo, recent: [...(bootInfo.recent || [])] }, hours: out };
+        const mins = {};
+        for (const [k, lag] of minutes) mins[k] = { lagMax: lag };
+        return { boot: bootInfo && { ...bootInfo, recent: [...(bootInfo.recent || [])] }, hours: out, minutes: mins };
     }
 
     return { boot, start, stop, sample, markShutdown, view };
@@ -171,6 +185,6 @@ let dflt = null;
 const def = () => dflt || (dflt = createVitals());
 
 module.exports = {
-    createVitals, readProcStat, hourKey,
+    createVitals, readProcStat, hourKey, minuteKey,
     boot: () => def().boot(), start: () => def().start(), markShutdown: (s) => def().markShutdown(s), view: () => def().view(),
 };

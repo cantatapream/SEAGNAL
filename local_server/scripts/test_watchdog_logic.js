@@ -1286,6 +1286,33 @@ async function test(name, fn) { try { await fn(); pass++; console.log('✅ ' + n
         assert.equal(day.h['2026-12-15T13'].lagMax, 40);                                            // 앞의 것을 고치지 않는다
         assert.deepEqual(T.mergeDay(undefined, again), again);
     });
+    await test('★[1분 값 2026-12-20] minuteRows: 한 시간 칸별 · 아직 안 온 분·8일 넘은 분·꼴 아닌 칸은 버림 · 요청 칸 없는 분은 null · 덮은 때는 정각에서 자름 · mergeMinutes: 칸마다 큰 값 · 덮은 때 합침', () => {
+        const now = Date.UTC(2026, 11, 15, 15, 10);   // 한국 12-16 00:10
+        const rows = T.minuteRows({ minutes: { from: now - 30 * MIN, rows: {
+            '2026-12-15T23:50': { req: 120, slow: 2, err: 0, cut: 1, top: { f: 'GET /api/' + 'b'.repeat(60), ms: 5600 }, lagMax: 800 },
+            '2026-12-16T00:05': { lagMax: 30 }, '2026-12-16T00:11': { req: 1 }, '2026-12-07T10:00': { req: 1 }, nope: { req: 1 }, '2026-12-16T00:06': 'x' } } }, now);
+        assert.deepEqual(Object.keys(rows).sort(), ['2026-12-15T23', '2026-12-16T00']);
+        assert.deepEqual(rows['2026-12-15T23'].m, { '50': [120, 2, 0, 1, 800, ('GET /api/' + 'b'.repeat(60)).slice(0, 40), 5600] });
+        assert.deepEqual(rows['2026-12-16T00'].m, { '05': [null, null, null, null, 30, '', 0] });                     // 00:11 은 아직 안 온 분
+        assert.deepEqual(rows['2026-12-15T23'].cov, [[now - 30 * MIN, now - 10 * MIN]]); assert.deepEqual(rows['2026-12-16T00'].cov, [[now - 10 * MIN, now]]);
+        assert.deepEqual(T.minuteRows({}, now), {}); assert.deepEqual(T.minuteRows({ minutes: null }, now), {}); assert.deepEqual(T.minuteRows({ minutes: { rows: [] } }, now), {});
+        assert.deepEqual(T.minuteRows({ minutes: { rows: { '2026-12-16T00:05': { req: 3 } } } }, now)['2026-12-16T00'].cov, []);   // from 을 모르면 덮은 때도 모른다
+        const a = { m: { '34': [100, 0, 0, 0, 20, '', 0] }, cov: [[1000, 5000]] }, b = { m: { '34': [182, 1, null, 0, 10, 'POST /x', 5600], '35': [5, 0, 0, 0, 3, '', 0] }, cov: [[500000, 600000], [5000 + 30000, 90000]] };
+        const m = T.mergeMinutes(a, b);
+        assert.deepEqual(m.m['34'], [182, 1, 0, 0, 20, 'POST /x', 5600]); assert.deepEqual(m.cov, [[1000, 90000], [500000, 600000]]);   // 1분 안쪽 틈(5000~35000)은 이어 붙이고, 먼 것은 따로
+        assert.deepEqual(a.m['34'], [100, 0, 0, 0, 20, '', 0]);                                                  // 앞의 것을 고치지 않는다
+        assert.deepEqual(T.mergeMinutes(undefined, b).cov, [[35000, 90000], [500000, 600000]]); assert.deepEqual(T.mergeMinutes(undefined, { m: {}, cov: [[9, 3], 'x'] }).cov, []);
+    });
+    await test('★[1분 값 크기] 시간 칸 sm:<시> 가 가장 크게 찼을 때(60분 모두 · 칸마다 가장 큰 수 · 기능 이름 40자 한글 · 덮은 때 50개)도 128KiB 아래 — 하루 한 칸(1,440분)이면 넘는다', () => {
+        const v8 = require('v8'), rows = {}, hr = '2026-12-15T13', now = Date.parse('2026-12-15T13:59:59+09:00');
+        for (let i = 0; i < 60; i++) rows[`${hr}:${String(i).padStart(2, '0')}`] = { req: 1e9, slow: 1e9, err: 1e9, cut: 1e9, top: { f: '가'.repeat(60), ms: 1e9 }, lagMax: 1e9 };
+        let d = T.minuteRows({ minutes: { from: now - 3 * HOUR, rows } }, now)[hr];
+        for (let i = 0; i < 60; i++) d = T.mergeMinutes(d, { m: {}, cov: [[i * 200000, i * 200000 + 1000]] });
+        assert.equal(Object.keys(d.m).length, 60); assert.equal(d.cov.length, 50);
+        const json = Buffer.byteLength(JSON.stringify(d)), ser = v8.serialize(d).length;
+        console.log(`   크기(가장 크게 찼을 때): 'sm:<시>' JSON ${json}B · v8 ${ser}B (하루 한 칸이면 약 ${Math.round(json * 24 / 1024)}KiB)`);
+        assert.ok(json < 128 * 1024 && ser < 128 * 1024);
+    });
     await test('★[3단계 /api/report] roll·srvHours·screen·boot·apps·disk·gaps·warn 를 계약 꼴로 · 모르면 null · marks.load 에 err·cut·top·lagMax(cpu 는 있을 때만) · 서버 시간 값만 있는 시간도 싣는다', () => {
         const srv = got({ gaps: [{ id: 'swell', name: '너울', since: T0 - 30 * MIN, reason: '시간초과', notified: true }] });
         srv.hours['2026-12-15T12'] = { v: 4, r: 10, q: 0, m: 60 };

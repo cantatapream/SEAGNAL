@@ -109,6 +109,10 @@ const dirOf = (n) => { const d = path.join(tmp, n); fs.mkdirSync(d, { recursive:
         cpu = { total: 2000, idle: 1300, steal: 100 }; now += MIN; v.sample();
         const h = v.view().hours['2026-12-15T13'];
         assert.deepEqual(h, { lagP99: 12, lagMax: 300, rssMb: 400, heapMb: 150, cpuBusy: 40, cpuSteal: 10 });
+        // 1분 칸(2026-12-20): 잰 값은 「지난 1분」의 것 — 13:00:00 에 잰 값은 12:59 칸, 13:01:00 에 잰 값은 13:00 칸
+        loop.m = 900e6; now += MIN; v.sample();
+        assert.deepEqual(v.view().minutes, { '2026-12-15T12:59': { lagMax: 300 }, '2026-12-15T13:00': { lagMax: 300 }, '2026-12-15T13:01': { lagMax: 900 } });
+        loop.m = 300e6;
         const w = createVitals({ clock: () => now, procStat: () => null, loop, mem: () => ({ rss: 1, heapUsed: 1 }), bootsFile: path.join(tmp, 'x3'), shutdownFile: path.join(tmp, 'x4') });
         w.sample(); w.sample(); assert.equal('cpuBusy' in w.view().hours['2026-12-15T13'], false);
         assert.deepEqual(readProcStat(() => 'cpu  10 0 10 70 5 0 0 5 0 0\ncpu0 1'), { total: 100, idle: 75, steal: 5 }); assert.equal(readProcStat(() => 'nope'), null);
@@ -206,9 +210,21 @@ const dirOf = (n) => { const d = path.join(tmp, n); fs.mkdirSync(d, { recursive:
         const c = load('web', 'Mozilla/5.0 (Windows NT 10.0) Chrome/131', 'translated-ltr');
         c.fire({ message: 'Script error.', filename: '' });
         assert.equal(c.sent[0].m, 'Script error. [PC 브라우저·번역]');
-        const d = load('web', 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) Safari/604.1');
+        // 아이폰은 브라우저 종류와 iOS 큰 번호를 붙인다(2026-12-20). 사파리는 iOS 26 부터 OS 번호를 18_6 으로 고정하므로 Version/ 을 본다
+        const iph = (ua) => { const x = load('web', ua); x.fire({ message: 'Script error.', filename: '' }); return x.sent[0].m; };
+        assert.equal(iph('Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Mobile/15E148 Safari/604.1'), 'Script error. [아이폰 사파리 iOS 26]');
+        assert.equal(iph('Mozilla/5.0 (iPhone; CPU iPhone OS 16_7_10 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/16.6 Mobile/15E148 Safari/604.1'), 'Script error. [아이폰 사파리 iOS 16]');
+        assert.equal(iph('Mozilla/5.0 (iPhone; CPU iPhone OS 26_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/143.0.7499.92 Mobile/15E148 Safari/604.1'), 'Script error. [아이폰 크롬 iOS 26]');
+        assert.equal(iph('Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) GSA/300.0.598994205 Mobile/15E148 Safari/604.1'), 'Script error. [아이폰 구글 앱 iOS 17]');
+        assert.equal(iph('Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 EdgiOS/117.2045.65 Mobile/15E148 Safari/605.1.15'), 'Script error. [아이폰 엣지 iOS 17]');
+        assert.equal(iph('Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 KAKAOTALK 10.8.0'), 'Script error. [아이폰 카카오톡 안 iOS 18]');
+        assert.equal(iph('Mozilla/5.0 (iPhone)'), 'Script error. [아이폰 기타 브라우저]');   // 번호를 못 읽으면 붙이지 않는다
+        const hs = load('ios', 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148');
+        hs.fire({ message: 'Script error.', filename: '' });
+        assert.equal(hs.sent[0].m, 'Script error. [아이폰 홈 화면 iOS 18]');
+        const d = load('web', 'Mozilla/5.0 (Linux; Android 14) Chrome/131 Mobile Safari/537.36');   // 아이폰이 아니면 종전 그대로
         d.fire({ message: 'Script error.', filename: '' });
-        assert.equal(d.sent[0].m, 'Script error. [아이폰 브라우저]');        // 크롬은 ResizeObserver 오류에 파일 이름 대신 화면 주소를 준다(12-19 실측) — 줄 번호 0 이면 꼬리를 붙이고, 보던 탭도 붙인다
+        assert.equal(d.sent[0].m, 'Script error. [안드로이드 브라우저]');        // 크롬은 ResizeObserver 오류에 파일 이름 대신 화면 주소를 준다(12-19 실측) — 줄 번호 0 이면 꼬리를 붙이고, 보던 탭도 붙인다
         const e = load('android', 'Mozilla/5.0 (Linux; Android 14; wv)');
         const tabs = { '.tab-btn.active': { textContent: ' 특보정보 ', offsetWidth: 80 } };
         e.win.document.querySelector = (q) => tabs[q] || null;
@@ -228,7 +244,7 @@ const dirOf = (n) => { const d = path.join(tmp, n); fs.mkdirSync(d, { recursive:
         const srv = http.createServer(app).listen(0); const port = srv.address().port;
         const call = (p, abortMs, ua) => new Promise((resolve) => { const r = http.request({ port, path: p, headers: ua ? { 'user-agent': ua } : {} }, (res) => { res.resume(); res.on('end', resolve); }); r.on('error', () => resolve()); if (abortMs) setTimeout(() => { r.destroy(); setTimeout(resolve, 50); }, abortMs); r.end(); });
         const before = S.requestCounts(), k = S.hourKey(Date.now());
-        const h0 = S.hourly()[k] || { req: 0, err: 0, cut: 0, slow: 0 };
+        const h0 = S.hourly()[k] || { req: 0, err: 0, cut: 0, slow: 0 }, m0 = S.minutely();
         try {
             await call('/api/thing/123'); await call('/api/thing/456'); await call('/boom'); await call('/hang', 80); await call('/boom', 0, 'seagnal-watchdog/1');
         } finally { srv.close(); }
@@ -236,6 +252,12 @@ const dirOf = (n) => { const d = path.join(tmp, n); fs.mkdirSync(d, { recursive:
         assert.deepEqual([after.total - before.total, after.err - before.err, after.cut - before.cut, after.slow - before.slow], [4, 1, 1, 2]);
         assert.deepEqual([h.req - h0.req, h.err - h0.err, h.cut - h0.cut], [4, 1, 1]);
         assert.deepEqual(h.top.find((x) => x.f === 'GET /api/thing/:id').n, 2);   // 번호가 달라도 한 기능
+        // 1분 칸(2026-12-20): 같은 것을 분마다 — 그 1분에 가장 오래 걸린 요청 하나도. 감시자 확인 요청은 여기서도 세지 않는다
+        const mins = S.minutely(), sum = (o, f) => Object.values(o).reduce((t, x) => t + x[f], 0);
+        assert.deepEqual(['req', 'err', 'cut', 'slow'].map((f) => sum(mins, f) - sum(m0, f)), [4, 1, 1, 2]);
+        const top = Object.keys(mins).filter((x) => mins[x].slow > ((m0[x] && m0[x].slow) || 0)).map((x) => mins[x].top)[0];
+        assert.equal(top.f, 'GET /api/thing/:id'); assert.ok(top.ms >= 150);
+        assert.equal(S.minuteKey(Date.UTC(2026, 11, 15, 16, 5, 30)), '2026-12-16T01:05');
         assert.equal(S.featureOf({ method: 'GET' }, '/js/app.js'), '정적 파일'); assert.equal(S.featureOf({ method: 'GET' }, '/api/a/123/b'), 'GET /api/a/:n');
     });
 

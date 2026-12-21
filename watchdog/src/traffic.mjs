@@ -6,6 +6,7 @@
  *         서버가 관리자 알림을 관리자 앱으로 넘기는 일의 상태(relay — 마지막 성공·실패와 까닭)도 받아 두었다가 화면용 한 줄로 바꾼다.
  *         3단계(2026-12-16): 서버가 더 싣는 칸(요청 실패·끊김 · 특보 자료 · 특보 알림 발송 출석부 · 옛 버전 앱 · 저장 공간 · 끊긴 자료 · 켜진 기록)을
  *         저장할 꼴로 바꿔 'srv' 에 두고, 시간마다의 값(서버 속 사정 · 화면 오류)은 날짜별 칸 'sh:<날>' 꼴로 바꾼다(hourRows · mergeDay — 쓰는 일은 core.mjs keepHours).
+ *         2026-12-20: 1분마다의 값(요청 수 · 느린 요청 · 밀림)도 한 시간 칸 'sm:<시>' 꼴로 바꾼다(minuteRows · mergeMinutes) — 홈 그래프에서 느림을 눌렀을 때 쓴다.
  *         네트워크를 쓰지 않는 순수 함수다(받아 오는 일은 core.mjs pull 이 한다).
  *         ⚠이 자료는 분석·브리핑에만 쓴다. 경고할지·전용 CPU 로 올릴지는 logic.mjs 가 바깥에서 잰 응답 시간만으로 정한다 —
  *           서버가 멈추면 이 자료도 같이 끊기므로 판단을 여기에 기대면 안 된다. 그래서 저장 칸도 따로 쓴다('srv').
@@ -238,6 +239,56 @@ export function hourRows(data, now) {
     if (obj(data.screenErrors)) for (const k of Object.keys(obj(data.hours) ? data.hours : {})) if (fit(k) && !(out[k.slice(0, 10)] && out[k.slice(0, 10)].s[k])) put(k, 's', { n: 0, over: 0, phones: 0, topVer: null, top: [] });
     return out;
 }
+/**
+ * 서버가 준 1분 값(minutes — 요청 수 · 3초 넘은 요청 · 실패 · 끊김 · 그 1분에 가장 오래 걸린 요청 · 일이 밀린 정도)을 한 시간 칸별로 나눠 저장할 꼴로 바꾼다(2026-12-20).
+ * 홈 그래프에서 느림을 눌렀을 때 「그때 서버에서는」을 분 단위로 잇는 자료다 — 사용자 「5번까지」(서버 분 단위). 판단(경고·전환)에는 쓰지 않는다.
+ * 한 분은 [요청, 3초 넘은 요청, 실패, 끊김, 밀림 ms, 가장 오래 걸린 기능, 그 ms] 일곱 칸 배열이다. 저장 칸은 한 시간에 하나('sm:<한국 시각 YYYY-MM-DDTHH>') —
+ * 하루 한 칸이면 가장 크게 찼을 때 128KiB 를 넘는다(검사 「1분 값 크기」로 잼). 한 시간 칸이면 가장 커도 십몇 KB 다.
+ * 요청 칸이 없는 분(밀림만 잰 분)은 요청 수가 null 이다 — 읽는 쪽이 덮은 때(cov) 안이면 0건으로 읽는다. cov = 서버가 「이 사이는 다 셌다」고 한 때(minutes.from ~ 받은 때).
+ * 예: minuteRows({ minutes:{ from:T0, rows:{ '2026-12-19T17:34':{ req:182, slow:1, err:0, cut:0, top:{ f:'POST /api/push-custom', ms:5600 }, lagMax:420 } } } }, <17:40>)
+ *     → { '2026-12-19T17': { m: { '34': [182, 1, 0, 0, 420, 'POST /api/push-custom', 5600] }, cov: [[<17:00 또는 T0>, <17:40>]] }, … }
+ * @param {object} data 서버 요약 @param {number} now @returns {object} { 'YYYY-MM-DDTHH': { m:{ 'MM': 배열 }, cov:[[ms, ms]] } } — minutes 칸이 꼴이 아니면 {}
+ * [연계] ← core.mjs pull(keepMinutes) / → mergeMinutes / 읽는 곳 → core.mjs /api/smin · index.html 그래프 아래 판
+ */
+export function minuteRows(data, now) {
+    const out = {}, mm = data && data.minutes;
+    if (!obj(mm) || !obj(mm.rows)) return out;
+    const cur = kst(now).hourKey + ':' + new Date(now + 9 * HOUR).toISOString().slice(14, 16), old = kst(now - KEEP_HOURS * HOUR).hourKey;
+    const hour = (k) => (out[k] ||= { m: {}, cov: [] });
+    for (const [k, x] of Object.entries(mm.rows)) {
+        if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(k) || k > cur || k.slice(0, 13) <= old || !obj(x)) continue;
+        const top = obj(x.top) ? x.top : null;
+        hour(k.slice(0, 13)).m[k.slice(14)] = [nonNeg(x.req), nonNeg(x.slow), nonNeg(x.err), nonNeg(x.cut), nonNeg(x.lagMax), top ? str(top.f, 40) : '', top ? nonNeg(top.ms) ?? 0 : 0];
+    }
+    // 덮은 때를 한 시간마다 잘라 둔다. from 이 꼴이 아니면 덮은 때를 모른다 — 칸만 두고 cov 는 비운다(읽는 쪽이 칸이 없는 분을 0 이 아니라 「모름」으로 읽는다)
+    const from = nonNeg(mm.from);
+    if (from != null && from < now) {
+        for (let t = Math.max(from, now - 24 * HOUR); t < now;) {
+            const end = Math.min(now, (Math.floor(t / HOUR) + 1) * HOUR);   // 한국 시각의 정각은 UTC 의 정각과 같다
+            hour(kst(t).hourKey).cov.push([t, end]); t = end;
+        }
+    }
+    return out;
+}
+/**
+ * 한 시간치 1분 값에 새로 받은 것을 얹는다. 같은 분이면 칸마다 큰 값(서버는 1분 안에서 세기만 늘린다 — 받을 때 아직 지나는 중이던 분은 다음에 더 큰 값이 온다),
+ * 가장 오래 걸린 요청은 더 오래 걸린 쪽. 덮은 때(cov)는 합쳐서 겹침 없이 둔다(1분 안쪽 틈은 잇는다 · 50개까지 — 넘치면 오래된 것부터 버린다).
+ * 예: mergeMinutes({ m:{ '34':[100,0,0,0,20,'',0] }, cov:[[A,B]] }, { m:{ '34':[182,1,0,0,420,'POST /x',5600] }, cov:[[B,C]] }) → m['34'] = [182,1,0,0,420,'POST /x',5600] · cov [[A,C]]
+ * @param {object|undefined} old @param {object} add minuteRows 의 한 시간 @returns {object} 새 한 시간(old 를 고치지 않는다) [연계] ← core.mjs keepMinutes
+ */
+export function mergeMinutes(old, add) {
+    const m = { ...((old && old.m) || {}) };
+    for (const [k, a] of Object.entries(add.m || {})) {
+        const o = m[k];
+        if (!o) { m[k] = a; continue; }
+        const big = (a[6] || 0) > (o[6] || 0) ? a : o;
+        m[k] = [0, 1, 2, 3, 4].map((i) => (a[i] == null ? o[i] : o[i] == null ? a[i] : Math.max(a[i], o[i]))).concat([big[5], big[6]]);
+    }
+    const all = [...((old && old.cov) || []), ...(add.cov || [])].filter((c) => Array.isArray(c) && c[1] > c[0]).sort((x, y) => x[0] - y[0]), cov = [];
+    for (const c of all) { const last = cov[cov.length - 1]; if (last && c[0] <= last[1] + 60000) last[1] = Math.max(last[1], c[1]); else cov.push([c[0], c[1]]); }
+    return { m, cov: cov.slice(-50) };
+}
+
 /**
  * 하루 칸에 새로 받은 시간 값을 얹는다. 같은 시간이면 칸마다 큰 값을 둔다 — 서버는 한 시간 안에서 값을 늘리기만 하고(최댓값 · 센 수),
  * 서버가 그 시간 안에 다시 떠서 0 부터 센 값이 와도 앞에 받은 값을 줄이지 않게(그 시간은 모자라게 셀 수는 있어도 부풀지는 않는다).
