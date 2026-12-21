@@ -113,7 +113,8 @@ async function check(name, fn) { try { await fn(); console.log('✅', name); pas
      * 화면 하나를 연다. srv = 가짜 우리 앱 서버의 행동 { push: 'ok'|400|401|'cut' , hist: 'ok'|500 } · token = 처음부터 관리자 열쇠가 있나 · hash = 처음 주소
      * @returns {Promise<object>} sent = /api/push-custom 에 온 본문들
      */
-    async function open({ hash = '', token = true, push = 'ok', hist = 'ok' } = {}) {
+    // fixed = 화면의 시계를 감시자의 「지금」(T 근처)에 멈춘다 — 문의 시각은 「오늘이면 HH:MM, 아니면 MM/DD HH:MM」이라 실제 날짜로 돌리면 12/16 이 지난 날 모두 틀렸다(2026-12-19 고침)
+    async function open({ hash = '', token = true, push = 'ok', hist = 'ok', fixed = false } = {}) {
         const map = new Map([['state', base()], ['subs', [{ endpoint: 'https://push.example/0' }]]]), t0 = Date.now();
         const one = (k) => (map.has(k) ? structuredClone(map.get(k)) : undefined);
         const core = new Core({ get: async (k) => (Array.isArray(k) ? new Map(k.map((x) => [x, one(x)]).filter((x) => x[1] !== undefined)) : one(k)), put: async (k, v) => { map.set(k, structuredClone(v)); },
@@ -232,6 +233,7 @@ async function check(name, fn) { try { await fn(); console.log('✅', name); pas
             return fs.existsSync(f) ? route.fulfill({ path: f }) : route.fulfill({ status: 404, body: '' });
         });
         await p.addInitScript(([pw, tok]) => { if (location.host === 'wd.test') { localStorage.setItem('watchdog_key', pw); if (tok) localStorage.setItem('watchdog_admin_token', tok); } }, [PW, token ? TOKEN : '']);
+        if (fixed) await p.clock.setFixedTime(new Date(T + 20000));
         await p.goto('https://wd.test/' + hash); await p.waitForFunction(() => document.querySelector('#n-line svg'));
         const t = (sel) => p.locator(sel).first().textContent();
         const waitText = (sel, re) => p.waitForFunction(([s, r]) => { const e = document.querySelector(s); return !!e && new RegExp(r).test(e.textContent); }, [sel, re.source], { timeout: 10000 });
@@ -405,7 +407,7 @@ async function check(name, fn) { try { await fn(); console.log('✅', name); pas
         });
         // ───────── 문의(C안 3단계 ①) ─────────
         await check('관리 탭 「처리할 것 · 문의」는 앱 화면 문의 목록(#m=chat) — 답장 필요 1 · 전체 · 끝난 것 · 이름(별명 없으면 관리자 센터와 같은 규칙) · 보낸 곳 · 차단됨 · 모르는 대화방 열쇠는 관리 탭', async () => {
-            const w = await open({ hash: '#manage' }); await w.p.waitForSelector('#m-todo a.mbtn');
+            const w = await open({ hash: '#manage', fixed: true }); await w.p.waitForSelector('#m-todo a.mbtn');
             assert.equal(await w.p.locator('#m-todo a.mbtn').first().getAttribute('href'), '#m=chat');
             await w.p.locator('#m-todo a.mbtn').first().click(); await w.p.waitForSelector('#s-adm button.crow');
             assert.equal(await w.t('#title'), '문의'); assert.equal(await w.p.locator('nav button[data-go=manage]').getAttribute('aria-current'), 'page');
@@ -419,7 +421,7 @@ async function check(name, fn) { try { await fn(); console.log('✅', name); pas
             assert.deepEqual(w.errs, []); await w.close();
         });
         await check('★문의 대화방: 말풍선(사용자 왼쪽 · 관리자 오른쪽 · 주제 · 사진 · 날짜 줄) · 머리 이름 · 보는 동안만 읽음(markRead=1) · [뒤로]는 문의 목록', async () => {
-            const w = await open({ hash: '#m=chat' }); await w.p.waitForSelector('#s-adm button.crow');
+            const w = await open({ hash: '#m=chat', fixed: true }); await w.p.waitForSelector('#s-adm button.crow');
             await w.p.locator('#s-adm button.crow').first().click(); await w.p.waitForSelector('#s-adm .cb');
             assert.equal(await w.p.evaluate(() => location.hash), '#m=room.' + 'a'.repeat(24)); assert.equal(await w.t('#title'), '어민 이용자');
             assert.deepEqual(await w.p.locator('#s-adm .cb').evaluateAll((bs) => bs.map((b) => [b.className, b.innerText.replace(/\s+/g, ' ').trim()])), [['cb you', '오류 제보 물때표가 어제랑 다르게 나와요 앱 · 12:55'], ['cb you', '묵호항 기준이에요 앱 · 12:56']]);
