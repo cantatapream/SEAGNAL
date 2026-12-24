@@ -1,0 +1,9 @@
+{
+ "script": "collect_pending_law",
+ "stamp": "20261222-192232-315",
+ "files": [
+  "local_server/knowledge/legal/raw/10_항만물류/어촌ㆍ어항법/_대기/20270422/법률.txt",
+  "local_server/knowledge/legal/raw/10_항만물류/어촌ㆍ어항법/_대기/20270422/_meta.json",
+  "local_server/knowledge/legal/_dashboard/pending_index.json"
+ ]
+}
