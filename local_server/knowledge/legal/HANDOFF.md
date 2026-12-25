@@ -1554,6 +1554,10 @@ reach_eval 20→**18** · xref 0. **기준선은 하나도 건드리지 않았�
 ## 작업 로그 (append-only · 최신이 위)
 > 형식: `### [YYYY-MM-DD HH:MM KST] 🟢착수 / ✅완료 — 제목` + 무엇을·어떻게·진행률·다음.
 
+### [2026-12-25 23:35 KST] 🟢착수 — 육지 태풍특보를 같은 82곳에 표시(빨강) — gale_status.js 를 강풍·태풍 겸용으로
+사용자 2026-12-25 「함께 반영하자.」(조정 글: 표시 구역 82곳에서 태풍특보로 바뀌거나 새로 발표된 구역을 지금 쓰는 태풍 빨강으로). 방법: 구역마다 바람 특보를 하나(kind 강풍|태풍)로 두고 「변경 = 앞의 특보가 이 특보로 바뀐다」 규칙으로 계산. 태풍 조사 가지(claude/project-thread-mhl6b9 — raw_typhoon 547편·README ㉘)를 합쳐 그 원문으로 되돌려 본다. 화면은 ocean_warn_gale.js 가 kind 에 따라 색을 고르고 범례는 바다 태풍과 같은 줄.
+
+
 ### [2026-12-25 23:34 KST] ✅완료 — 강풍특보를 특보 현황 지도에 표시(남색) — 판별 services/gale_status.js + 화면 ocean_warn_gale.js
 사용자 결정: 카드 「시안 먼저 보기」 → 「남색」(면 칠하기). 범위는 해양종합정보 지도의 육지 바닷가 82곳뿐 — 메인 아코디언·푸시·PC 「특보 및 전망」 지도·예비특보는 안 함.
 [만든 것] 서버 services/gale_status.js(통보문만으로 계산, MMIS 안 씀) · GET /api/gale-status · /api/gale-zones(client/assets/gale_land_zones.geojson — scripts/build_gale_land_zones.js). 화면 client/js/ocean-map/warnings/ocean_warn_gale.js + active1·3·4·5 에 이음 · index2.html(범례 색·script, 순서 기준선 order_snapshot 갱신) · ocean_menu.css.
