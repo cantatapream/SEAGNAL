@@ -239,6 +239,19 @@ if (require.main === module) (async () => {
 
     // (4) 시나리오 주행
     const scenarios = [];
+    // 시작 화면(2026-12-26 물이 차오르는 화면 — client/js/splash/splash_water.js):
+    //   그리는 부품이 떴고, 자료를 다 불러온 뒤 시작 화면이 떼어졌으며, 잠깐 감췄던 머리 줄 글자가 다시 보이는지.
+    //   ⚠모양(물·글자)은 여기서 안 본다 — 「앱이 시작 화면에 갇히지 않는다」만 본다.
+    try {
+        const sw = await page.evaluate(() => ({
+            api: !!(window.SplashWater && typeof window.SplashWater.finish === 'function'),
+            gone: !document.getElementById('splash-screen'),
+            headerShown: !document.body.classList.contains('splash-water-live'),
+        }));
+        scenarios.push({ label: '시작 화면:물 화면이 뜨고 끝나면 사라진다', target: 'splash-screen', ok: sw.api && sw.gone && sw.headerShown, required: true, ...(sw.api && sw.gone && sw.headerShown ? {} : { error: JSON.stringify(sw) }) });
+    } catch (e) {
+        scenarios.push({ label: '시작 화면:물 화면이 뜨고 끝나면 사라진다', target: 'splash-screen', ok: false, required: true, error: String(e).slice(0, 150) });
+    }
     async function clickTab(target, label) {
         try {
             // 좌표 클릭이 아닌 요소 직접 click() 디스패치 — 지도형 섹션의 플로팅
