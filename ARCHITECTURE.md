@@ -555,7 +555,7 @@ client/js/
 | `ocean_warn_active3.js` | OceanWarnZone.setActiveStyler 에 등록할 스타일 함수 구현. |
 | `ocean_warn_active4.js` | 우측 컨트롤 스택의 "🚨 ON/OFF" 토글 버튼을 바인딩하고, |
 | `ocean_warn_active5.js` | 부모 zone 클릭 시 어두운 남색 정보 박스 표출, 외부 클릭 자동 close, |
-| `ocean_warn_gale.js` | 해양종합정보 지도의 「특보 현황」 색칠에 **강풍특보(육지 바닷가 구역 82곳)** 를 남색으로 더한다. |
+| `ocean_warn_gale.js` | 해양종합정보 지도의 「특보 현황」 색칠에 **육지 바닷가 구역 82곳의 강풍특보(남색)와 태풍특보(바다 태풍과 같은 빨강)** |
 | `ocean_warn_vsby.js` | 해역별 특보 현황 아코디언의 각 특보구역 카드에 "시정(visibility) 뱃지" |
 | `ocean_warn_zone.js` | 해양종합정보 지도에 KMA 해상 예특보구역 폴리곤 outline 표출 |
 

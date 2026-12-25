@@ -113,7 +113,8 @@
         // 행 순서: 풍랑 → 태풍 (사용자 합의; 폭풍해일은 수집 제외)
         // 강풍(육지 바닷가 구역 — ocean_warn_gale.js): 걸린 구역이 있으면 한 줄, 서버가 「자료 지연」이라면 그 사실을 한 줄(조용히 빈 것처럼 두지 않는다)
         var gale = window.OceanWarnGale;
-        if (gale && gale.hasAny()) typesPresent.gale = true;
+        if (gale && gale.hasKind('강풍')) typesPresent.gale = true;
+        if (gale && gale.hasKind('태풍')) typesPresent.typhoon = true;   // 육지 태풍특보 — 바다 태풍과 같은 줄·같은 색
         var galeStale = !!(gale && gale.isStale());
         var TYPE_ORDER  = ['wave', 'typhoon', 'gale'];
         var TYPE_LABELS = { wave: '풍랑', typhoon: '태풍', gale: '강풍' };
@@ -145,7 +146,7 @@
             }
             html += '</tr>';
         }
-        if (galeStale) html += '<tr class="wal-note"><td colspan="4">강풍 자료 지연</td></tr>';
+        if (galeStale) html += '<tr class="wal-note"><td colspan="4">육지 특보 자료 지연</td></tr>';
         html += '</tbody></table>';
         lg.innerHTML = html;
     };

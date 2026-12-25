@@ -1,7 +1,8 @@
 /**
  * ============================================================================
  * 파일명: js/ocean-map/warnings/ocean_warn_gale.js
- * 역할 : 해양종합정보 지도의 「특보 현황」 색칠에 **강풍특보(육지 바닷가 구역 82곳)** 를 남색으로 더한다.
+ * 역할 : 해양종합정보 지도의 「특보 현황」 색칠에 **육지 바닷가 구역 82곳의 강풍특보(남색)와 태풍특보(바다 태풍과 같은 빨강)** 를 더한다.
+ *        태풍이 오면 육지의 강풍특보는 태풍특보로 바뀌어 강풍 쪽에서 사라진다 — 강풍만 그리면 바람이 가장 셀 때 지도가 빈다(사용자 2026-12-25 「함께 반영하자.」).
  *        바다 구역(풍랑·태풍)과 같은 규칙으로 칠한다 — 발표(발효 전)는 옅게, 주의보는 회색 빗금, 경보는 빨간 빗금.
  *        구역을 누르면 이름·등급·해제 예고를 아래쪽 안내 글로 알려 준다. 푸시·메인 화면과는 무관하다.
  * 사용자 2026-12-25: 「강풍 특보를 … 해양종합정보 탭의 특보 현황 지도에 … 해안가 위주로 나오도록」 ·
@@ -9,7 +10,7 @@
  * [연계]
  *  - 사용하는 파일 : ocean_warn_active1.js(_const 색 진하기·빗금 색) · ocean_warn_active3.js(_stripeFillPattern 빗금 무늬) ·
  *                   core/index2_patch.js(_showOceanToast) · ocean-map/map(window.getOceanMap)
- *  - 서버 API      : GET /api/gale-zones(구역 모양 — 한 번) · GET /api/gale-status(지금 강풍특보 — services/gale_status.js · 특보 갱신 신호 때 + 켜져 있는 동안 5분마다)
+ *  - 서버 API      : GET /api/gale-zones(구역 모양 — 한 번) · GET /api/gale-status(지금 강풍·육지 태풍특보(구역마다 kind) — services/gale_status.js · 특보 갱신 신호 때 + 켜져 있는 동안 5분마다)
  *  - 마크업        : 없음(범례 줄은 ocean_warn_active4.js _renderLegend 가 그린다 · 색은 index2.html .wal-swatch[gale])
  *  - 나를 쓰는 곳  : window.OceanWarnGale — ocean_warn_active1.js(_hasAnyColorableActive) · 4.js(_activate·_deactivate·_renderLegend) · 5.js(tryHandleClick)
  * [로드 순서] ocean_warn_active1~3.js 뒤, ocean_warn_active4.js 앞(4·5 가 window.OceanWarnGale 을 부른다 — 없어도 죽지는 않는다)
@@ -18,7 +19,8 @@
 (function () {
     'use strict';
 
-    var RGB = '30, 64, 175';              // 남색(blue-800) — 사용자 선택 2026-12-25. 풍랑 초록·태풍 빨강과 겹치지 않는다
+    // 강풍 = 남색(blue-800 — 사용자 선택 2026-12-25) · 육지 태풍 = 바다 태풍과 같은 빨강(ocean_warn_active1.js 의 태풍 색 — 사용자 2026-12-25 「함께 반영하자」)
+    var RGBS = { '강풍': '30, 64, 175', '태풍': '220, 38, 38' };
     var STATUS_URL = '/api/gale-status', ZONES_URL = '/api/gale-zones';
     var SMALL_PX = 12;                    // 화면에서 이보다 작은 구역(섬)은 점도 함께 찍는다 — 없으면: 전국 화면에서 울릉도·흑산도 같은 섬의 특보가 안 보인다
 
@@ -27,7 +29,7 @@
     var _byId = {};                       // 구역 번호 → /api/gale-status 의 그 구역
     var _fresh = null;                    // null = 아직 못 받음 · true = 최신 · false = 서버가 「자료 지연」이라고 함(또는 받기 실패)
     var _fetching = false;
-    var _held = false;                    // 방금까지 강풍이 있었는데 자료가 끊긴 동안 true (refresh·hasAny)
+    var _held = null;                     // 방금까지 특보가 있었는데 자료가 끊긴 동안 { 강풍: 있었나, 태풍: 있었나 } (refresh·hasAny·hasKind)
 
     /**
      * 그 구역의 단계 — 바다 구역과 같은 열쇠('upcoming' 발표·발효 전 | '주의보' | '경보').
@@ -39,6 +41,7 @@
     /**
      * 강풍 구역 하나의 그림. 특보가 없는 구역은 그리지 않는다(null).
      * 예: 여수 강풍경보 → 남색 0.55 + 빨간 빗금(새 메뉴 화면이면 ✕ 격자) + 남색 테두리 + 이름표(구역 안에 들어갈 때만)
+     *     여수 태풍경보(kind '태풍') → 같은 규칙에 색만 바다 태풍의 빨강
      * @param {ol.Feature} feature @param {number} resolution @returns {Array<ol.style.Style>|null}
      * [연계] ← _ensureLayer(층의 style) / → OceanWarnActive._const·_stripeFillPattern
      */
@@ -47,6 +50,7 @@
         var ns = window.OceanWarnActive;
         if (!z || !ns || !ns._const) return null;
         var stage = _stage(z), alpha = ns._const.STAGE_FILL_ALPHA[stage], stripe = ns._const.STAGE_STRIPE_RGBA[stage];
+        var RGB = z.kind === '태풍' ? ((ns._const.ALERT_COLORS && ns._const.ALERT_COLORS.typhoon && ns._const.ALERT_COLORS.typhoon.rgb) || RGBS['태풍']) : RGBS['강풍'];   // 태풍은 바다 태풍 색을 그대로 따른다
         var base = 'rgba(' + RGB + ',' + alpha + ')';
         var cross = stage === '경보' && document.body.classList.contains('om-mode');   // 바다 구역과 같은 규칙(ocean_warn_active3.js)
         var fill = (stripe && typeof ns._stripeFillPattern === 'function') ? ns._stripeFillPattern(base, stripe, cross) : base;
@@ -66,7 +70,7 @@
             styles.push(new ol.style.Style({
                 geometry: big.point,
                 image: new ol.style.Circle({ radius: 5, fill: new ol.style.Fill({ color: 'rgb(' + RGB + ')' }),
-                    stroke: new ol.style.Stroke({ color: stage === '경보' ? '#ef4444' : '#ffffff', width: 2 }) })
+                    stroke: new ol.style.Stroke({ color: stage !== '경보' ? '#ffffff' : (z.kind === '태풍' ? '#450a0a' : '#ef4444'), width: 2 }) })
             }));
         }
         return styles;
@@ -128,7 +132,7 @@
         var done = function (fresh, zones) {
             _fetching = false;
             var next = {}; (zones || []).forEach(function (z) { if (z && z.id) next[z.id] = z; });
-            _held = !fresh && (_held || hasAny());
+            if (fresh) _held = null; else if (!_held && hasAny()) _held = { '강풍': hasKind('강풍'), '태풍': hasKind('태풍') };
             var changed = fresh !== _fresh || JSON.stringify(next) !== JSON.stringify(_byId);
             _fresh = fresh; _byId = next;
             if (!changed) return;
@@ -154,6 +158,13 @@
      */
     function hasAny() { if (_held) return true; for (var k in _byId) if (Object.prototype.hasOwnProperty.call(_byId, k)) return true; return false; }
 
+    /** 그 종류('강풍'|'태풍')가 걸린 구역이 있나(끊긴 동안은 방금까지 있었나). 예: hasKind('태풍') → true [연계] ← ocean_warn_active4.js _renderLegend(범례의 강풍 줄·태풍 줄) */
+    function hasKind(kind) {
+        if (_held) return !!_held[kind];
+        for (var k in _byId) if (Object.prototype.hasOwnProperty.call(_byId, k) && (_byId[k].kind || '강풍') === kind) return true;
+        return false;
+    }
+
     /** 서버가 「강풍 자료 지연」이라고 했나(아직 한 번도 못 받은 것은 지연이 아니다). [연계] ← ocean_warn_active4.js _renderLegend */
     function isStale() { return _fresh === false; }
 
@@ -170,12 +181,12 @@
      * [연계] ← tryHandleClick · 검사 scripts/test_gale_map_ui.js
      */
     function describe(z) {
-        var name = String(z.name || '').replace(/\./g, '·'), s = name + ' · 강풍' + z.level;
+        var name = String(z.name || '').replace(/\./g, '·'), s = name + ' · ' + (z.kind || '강풍') + z.level;
+        var nx = z.next && z.next.efMs ? _when(z.next.efMs) + '부터 ' + (z.next.kind || '강풍') + z.next.level : '';
         if (z.upcoming) return s + ' 발표' + (z.efMs ? '\n' + _when(z.efMs) + ' 발효' : '');
         s += ' 발효 중';
-        if (z.relMs && z.toTy) s += '\n' + _when(z.relMs) + '부터 태풍' + z.toTy;   // 태풍특보로 바뀌는 것 — 「해제」라고 쓰면 바람이 잦아드는 줄 안다
-        else if (z.relMs) s += '\n' + _when(z.relMs) + ' 해제' + (z.next && z.next.efMs ? ' · ' + _when(z.next.efMs) + '부터 강풍' + z.next.level : '');   // 해제 뒤 다시 발표된 것을 숨기지 않는다
-        else if (z.next && z.next.efMs) s += '\n' + _when(z.next.efMs) + '부터 강풍' + z.next.level;
+        if (z.relMs) s += '\n' + _when(z.relMs) + ' 해제' + (nx ? ' · ' + nx : '');   // 해제 뒤 다시 발표된 것을 숨기지 않는다
+        else if (nx) s += '\n' + nx;                                              // 「19일 03시부터 태풍주의보」 — 강풍이 태풍특보로 바뀌는 것도 여기
         else if (z.clr) s += '\n해제 예고 ' + z.clr;
         return s;
     }
@@ -201,7 +212,7 @@
         return true;
     }
 
-    window.OceanWarnGale = { setVisible: setVisible, hasAny: hasAny, isStale: isStale, refresh: refresh, tryHandleClick: tryHandleClick, describe: describe };
+    window.OceanWarnGale = { setVisible: setVisible, hasAny: hasAny, hasKind: hasKind, isStale: isStale, refresh: refresh, tryHandleClick: tryHandleClick, describe: describe };
 
     // 앱이 특보를 새로 받을 때마다 강풍도 다시 받는다. 처음 한 번은 바로.
     window.addEventListener('seagnal:alerts-changed', refresh);

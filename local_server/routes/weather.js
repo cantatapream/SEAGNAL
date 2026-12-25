@@ -320,7 +320,8 @@ router.get('/api/sea-sterm-zones', (req, res) => {
 // 1-1b. 강풍특보 — 사용자가 고른 바닷가 육상 특보구역 82곳(2026-12-25)
 //      사용자: 「강풍 특보를 … 해양종합정보 탭의 특보 현황 지도에 … 해안가 위주로 나오도록」 · 색은 결정 카드에서 「남색」.
 //      /api/gale-zones  = 구역 모양(scripts/build_gale_land_zones.js 가 날씨누리 지도에서 뽑아 둔 파일). 구역 개편 때만 바뀐다 → no-cache 재확인(위 warn-zones 와 같은 까닭).
-//      /api/gale-status = 지금 강풍특보(통보문만으로 계산 — services/gale_status.js. MMIS 를 쓰지 않는다). 푸시·메인 화면과는 무관하다.
+//      /api/gale-status = 지금 그 구역들의 강풍특보와 육지 태풍특보(구역마다 kind '강풍'|'태풍' — 사용자 2026-12-25 「함께 반영하자.」).
+//                         통보문만으로 계산한다(services/gale_status.js. MMIS 를 쓰지 않는다). 푸시·메인 화면과는 무관하다.
 //      [연계] → client/js/ocean-map/warnings/ocean_warn_gale.js
 router.get('/api/gale-zones', (req, res) => {
     res.setHeader('Cache-Control', 'no-cache, must-revalidate');

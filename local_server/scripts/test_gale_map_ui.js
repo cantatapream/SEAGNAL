@@ -132,17 +132,34 @@ let status = { code: 200, body: { fresh: true, zones: [Z(YEOSU, '경보'), Z(GOH
                 window.OceanWarnGale.describe({ name: '울릉도.독도', level: '경보', upcoming: false, relMs: t + 30 * 60e3, clr: 'x' }),
                 window.OceanWarnGale.describe({ name: '여수', level: '주의보', upcoming: false, next: { level: '경보', efMs: t }, clr: 'x' }),
                 window.OceanWarnGale.describe({ name: '추자도', level: '주의보', upcoming: false, relMs: t, next: { level: '주의보', efMs: t + 6 * 3600e3 }, clr: '' }),
-                window.OceanWarnGale.describe({ name: '흑산도.홍도', level: '주의보', upcoming: false, relMs: t, toTy: '경보', next: null, clr: 'x' })
+                window.OceanWarnGale.describe({ name: '흑산도.홍도', kind: '강풍', level: '주의보', upcoming: false, relMs: 0, next: { kind: '태풍', level: '경보', efMs: t }, clr: 'x' }),
+                window.OceanWarnGale.describe({ name: '부산동부', kind: '태풍', level: '경보', upcoming: false, relMs: 0, next: null, clr: '' }),
+                window.OceanWarnGale.describe({ name: '부산동부', kind: '태풍', level: '주의보', upcoming: true, efMs: t, next: null, clr: '' }),
+                window.OceanWarnGale.describe({ name: '부산동부', kind: '태풍', level: '경보', upcoming: false, relMs: 0, next: { kind: '강풍', level: '주의보', efMs: t }, clr: '' })
             ], Date.parse('2026-10-18T14:00:00+09:00'));
             assert.deepStrictEqual(r, ['추자도 · 강풍주의보 발표\n18일 14시 발효', '울릉도·독도 · 강풍경보 발효 중\n18일 14시 30분 해제', '여수 · 강풍주의보 발효 중\n18일 14시부터 강풍경보',
-                '추자도 · 강풍주의보 발효 중\n18일 14시 해제 · 18일 20시부터 강풍주의보', '흑산도·홍도 · 강풍주의보 발효 중\n18일 14시부터 태풍경보']);   // 해제 뒤 다시 발표된 것을 숨기지 않는다(「끝난다」로만 읽히면 안 된다)
+                '추자도 · 강풍주의보 발효 중\n18일 14시 해제 · 18일 20시부터 강풍주의보', '흑산도·홍도 · 강풍주의보 발효 중\n18일 14시부터 태풍경보',
+                '부산동부 · 태풍경보 발효 중', '부산동부 · 태풍주의보 발표\n18일 14시 발효', '부산동부 · 태풍경보 발효 중\n18일 14시부터 강풍주의보']);   // 해제 뒤 다시 발표된 것을 숨기지 않는다(「끝난다」로만 읽히면 안 된다)
         });
         await check('범례 — 강풍 줄(발표·주의보·경보 3칸)이 생긴다', async () => {
             const r = await G(() => { window.OceanWarnActive._renderLegend(); const lg = document.getElementById('ocean-warn-active-legend'); return { rows: [...lg.querySelectorAll('tbody tr')].map((t) => t.getAttribute('data-type')), sw: lg.querySelectorAll('tr[data-type="gale"] .wal-swatch').length, note: !!lg.querySelector('.wal-note') }; });
             assert.ok(r.rows.join() === 'gale' && r.sw === 3 && r.note === false, JSON.stringify(r));
         });
+        await check('★육지 태풍특보는 바다 태풍과 같은 빨강 — 강풍(남색)과 한 지도에 함께 · 범례는 태풍 줄과 강풍 줄', async () => {
+            const keep = status;
+            status = { code: 200, body: { fresh: true, zones: [Z(YEOSU, '경보', { kind: '태풍' }), Z(GOHEUNG, '주의보', { kind: '강풍' })] } }; await refetch();
+            const cT = await colorAt(YEOSU), cG = await colorAt(GOHEUNG);
+            const r = await G(() => { window.OceanWarnActive._renderLegend(); const lg = document.getElementById('ocean-warn-active-legend');
+                return { rows: [...lg.querySelectorAll('tbody tr')].map((t) => t.getAttribute('data-type')), ty: window.OceanWarnGale.hasKind('태풍'), ga: window.OceanWarnGale.hasKind('강풍') }; });
+            await colorAt(YEOSU);
+            const t = await G(() => { window.__toast = null; window.OceanWarnGale.tryHandleClick(window.tm, { pixel: window.__at }); return window.__toast && window.__toast.m; });
+            status = { code: 200, body: { fresh: true, zones: [Z(YEOSU, '경보', { kind: '태풍' })] } }; await refetch();
+            const only = await G(() => { window.OceanWarnActive._renderLegend(); return [...document.getElementById('ocean-warn-active-legend').querySelectorAll('tbody tr')].map((t) => t.getAttribute('data-type')).join(); });
+            status = keep; await refetch();
+            assert.ok(cT.a > 0 && cT.r > cT.b + 40 && cT.r > cT.g + 40 && cG.b > cG.r + 40 && r.rows.join() === 'typhoon,gale' && r.ty && r.ga && /^여수 · 태풍경보 발효 중/.test(t) && only === 'typhoon', JSON.stringify({ cT, cG, r, t, only }));
+        });
         const st = () => G(() => { window.OceanWarnActive._renderLegend(); const lg = document.getElementById('ocean-warn-active-legend');
-            return { any: window.OceanWarnGale.hasAny(), stale: window.OceanWarnGale.isStale(), colorable: window.OceanWarnActive._hasAnyColorableActive(), note: /강풍 자료 지연/.test(lg.textContent) }; });
+            return { any: window.OceanWarnGale.hasAny(), stale: window.OceanWarnGale.isStale(), colorable: window.OceanWarnActive._hasAnyColorableActive(), note: /육지 특보 자료 지연/.test(lg.textContent) }; });
         await check('★서버가 「자료 지연」(fresh:false) → 옛 강풍을 지도에서 지운다 · 방금까지 있었으니 색칠 모드는 붙들고 범례에 「강풍 자료 지연」', async () => {
             status = { code: 200, body: { fresh: false, zones: [] } }; await refetch();
             const c = await colorAt(YEOSU), r = await st();
