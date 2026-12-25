@@ -3,11 +3,13 @@
  * 파일명: local_server/scripts/test_gale_map_ui.js
  * 역할  : 해양종합정보 지도의 강풍특보 색칠(ocean_warn_gale.js)을 실제 Chromium 으로 본다 —
  *         남색으로 칠해지는가 · 발표<주의보<경보 순으로 진한가 · 특보 없는 구역은 안 그리는가 · 작은 섬은 점이 찍히는가 ·
- *         누르면 안내 글이 뜨는가 · 서버가 「자료 지연」이라 하거나 받기에 실패하면 옛 강풍을 지우는가 · 범례·켜고 끄기에 이어졌는가.
+ *         누르면 바다 구역과 같은 가운데 팝업이 뜨는가(옛 화면은 안내 글) · 서버가 「자료 지연」이라 하거나 받기에 실패하면 옛 강풍을 지우는가 · 범례·켜고 끄기에 이어졌는가.
  * 사용자 2026-12-25: 「강풍 특보를 … 해양종합정보 탭의 특보 현황 지도에」 · 색 「남색」(결정 카드).
+ * 사용자 2026-12-26: 「육상 강풍 또는 육상 태풍 구역을 눌렀을 때에도 바다를 눌렀을 때와 마찬가지로 화면에 팝업으로 동일한 방식으로 표출되어야 함.」
  * ----------------------------------------------------------------------------
  * [연계]
- *  - 시험 대상 : client/js/ocean-map/warnings/ocean_warn_gale.js · ocean_warn_active1·3·4·5.js(잇는 자리) · client/index2.html(로드 순서·범례 색)
+ *  - 시험 대상 : client/js/ocean-map/warnings/ocean_warn_gale.js · ocean_warn_active1·3·4·5.js(잇는 자리 · 5 = 누름 팝업) · client/index2.html(로드 순서·범례 색)
+ *                client/js/shared/utils/utils.js(formatWarningTime — 팝업의 시각 글)
  *                client/assets/gale_land_zones.geojson(실제 구역 모양)
  *  - 서버      : 자체 express(임의 포트) — 빈 쪽 + OpenLayers + 위 파일들. /api/gale-status 는 검사가 값을 바꿔 가며 준다
  *  - 나를 쓰는 곳 : scripts/refactor/verify_all.sh SUITES
@@ -37,8 +39,10 @@ let status = { code: 200, body: { fresh: true, zones: [Z(YEOSU, '경보'), Z(GOH
         const app = express();
         app.get('/', (req, res) => res.send('<!doctype html><html><body style="margin:0;background:#fff"><div id="m" style="width:400px;height:600px"></div>'
             + '<div id="ocean-warn-active-legend"></div><script src="/ol.js"></script>'
-            + '<script>window.OceanWarnZone={setActiveStyler:function(){},refresh:function(){},setSubMinZoomDisabled:function(){}};window.appState={alerts:[]};window._showOceanToast=function(m,p,d,ml){window.__toast={m:m,ml:ml}};</script>'
-            + ['ocean_warn_active1', 'ocean_warn_active2', 'ocean_warn_active3', 'ocean_warn_gale', 'ocean_warn_active4'].map((f) => `<script src="/w/${f}.js"></script>`).join('') + '</body></html>'));
+            + '<script>window.OceanWarnZone={setActiveStyler:function(){},refresh:function(){},setSubMinZoomDisabled:function(){},getMainLayer:function(){return null},getSubLayer:function(){return null}};window.appState={alerts:[]};window._showOceanToast=function(m,p,d,ml){window.__toast={m:m,ml:ml}};</script>'
+            + '<script src="/u/utils.js"></script>'
+            + ['ocean_warn_active1', 'ocean_warn_active2', 'ocean_warn_active3', 'ocean_warn_gale', 'ocean_warn_active4', 'ocean_warn_active5'].map((f) => `<script src="/w/${f}.js"></script>`).join('') + '</body></html>'));
+        app.use('/u', express.static(path.join(root, 'client/js/shared/utils')));
         app.get('/ol.js', (req, res) => res.sendFile(path.join(root, 'client/assets/vendor/ol/ol.js')));
         app.use('/w', express.static(W));
         app.get('/api/gale-zones', (req, res) => res.sendFile(path.join(root, 'client/assets/gale_land_zones.geojson')));
@@ -183,6 +187,82 @@ let status = { code: 200, body: { fresh: true, zones: [Z(YEOSU, '경보'), Z(GOH
             const c = await colorAt(YEOSU);
             assert.ok(c.a > 0 && c.b > c.r + 40, JSON.stringify(c));
         });
+        // ── 누름 팝업(새 메뉴 화면) — 바다 구역 팝업과 같은 상자 ──
+        /** 그 구역을 새 메뉴 화면에서 누르고(지도가 움직인 뒤 팝업이 뜰 때까지 기다림) 팝업·테두리·안내 글을 읽는다 */
+        const tap = async (id) => {
+            await colorAt(id);
+            return G(async (id) => {
+                const ns = window.OceanWarnActive; ns._state.active = true; document.body.classList.add('om-mode'); window.__toast = null;
+                const px = window.__at, ret = ns.tryHandleClick(window.tm, { pixel: px, coordinate: window.tm.getCoordinateFromPixel(px) });
+                await new Promise((r) => setTimeout(r, 900));
+                const box = document.querySelector('.warn-active-box'), lyr = window.tm.getLayers().getArray().find((l) => l.getZIndex() === 45);
+                const stroke = (i) => { const f = lyr.getSource().getFeatures().find((x) => x.get('id') === i); return String(lyr.getStyle()(f, 100)[0].getStroke().getColor()).replace(/\s/g, ''); };
+                const T = (el) => (el ? el.textContent.replace(/\s+/g, ' ').trim() : null);
+                return { ret, toast: window.__toast, pop: !!box && box.classList.contains('warn-om-pop'), title: box && T(box.querySelector('.warn-active-box-title')),
+                    badge: box && T(box.querySelector('.warn-om-badge')), badgeWarn: !!(box && box.querySelector('.warn-om-badge.warn')),
+                    sections: box ? [...box.querySelectorAll('.warn-active-section')].map((sec) => ({ head: T(sec.querySelector('.warn-active-section-title')),
+                        items: [...sec.querySelectorAll('.warn-active-item')].map((it) => [...it.querySelectorAll('.warn-active-line')].map((l) => T(l.querySelector('.warn-active-key')) ? T(l.querySelector('.warn-active-key')) + '=' + T(l.querySelector('.warn-active-val')) : T(l))) })) : null,
+                    sel: stroke(id), boxes: document.querySelectorAll('.warn-active-box').length };
+            }, id);
+        };
+        const closePop = () => G(() => { window.OceanWarnActive._hideBox(); window.OceanWarnActive._state.boxJustClosedAt = 0; });
+        const YELLOW = 'rgba(255,200,80,0.95)', EF = Date.parse('2026-10-18T07:00:00+09:00');
+        await check('★새 메뉴 화면: 강풍 구역을 누르면 바다 구역과 같은 가운데 팝업 — 이름 · 뱃지 · 「강풍경보 발효」 · 발표시각·발효시각·해제예정 · 안내 글은 안 뜬다 · 그 구역은 노란 테두리', async () => {
+            status = { code: 200, body: { fresh: true, zones: [Z(YEOSU, '경보', { kind: '강풍', tmFc: '2026-10-18 06:00:00.0', efMs: EF }), Z(GOHEUNG, '주의보', { kind: '강풍', tmFc: '2026-10-18 06:00:00.0', efMs: EF })] } }; await refetch();
+            const r = await tap(YEOSU), L = r.sections && r.sections[0] && r.sections[0].items[0];
+            assert.ok(r.ret === true && r.toast === null && r.pop && r.boxes === 1 && r.title === '여수' && r.badge === '강풍 경보' && r.badgeWarn && r.sections.length === 1 && r.sections[0].head === null, JSON.stringify(r));
+            assert.ok(L.length === 4 && L[0] === '• 강풍경보 발효' && L[1] === '발표시각=10월 18일 06시' && L[2] === '발효시각=10월 18일 07시' && /^해제예정=\d+월 19일(\([^)]*\))? 06시~12시$/.test(L[3]), JSON.stringify(L));
+            assert.strictEqual(r.sel, YELLOW);
+        });
+        await check('★팝업을 닫으면 노란 테두리가 풀린다 · 다른 육지 구역을 누르면 팝업은 하나만, 테두리도 그 구역만', async () => {
+            const r = await tap(GOHEUNG);
+            const y = await G((id) => { const lyr = window.tm.getLayers().getArray().find((l) => l.getZIndex() === 45), f = lyr.getSource().getFeatures().find((x) => x.get('id') === id); return String(lyr.getStyle()(f, 100)[0].getStroke().getColor()).replace(/\s/g, ''); }, YEOSU);
+            await closePop();
+            const after = await G((id) => { const lyr = window.tm.getLayers().getArray().find((l) => l.getZIndex() === 45), f = lyr.getSource().getFeatures().find((x) => x.get('id') === id); return { c: String(lyr.getStyle()(f, 100)[0].getStroke().getColor()).replace(/\s/g, ''), boxes: document.querySelectorAll('.warn-active-box').length }; }, GOHEUNG);
+            assert.ok(r.boxes === 1 && r.title === '고흥남부' && r.badge === '강풍 주의보' && !r.badgeWarn && r.sel === YELLOW && y !== YELLOW && after.c !== YELLOW && after.boxes === 0, JSON.stringify({ r, y, after }));
+        });
+        await check('★발효 전인 구역 — 「강풍주의보 발표」와 발표·발효·해제예정(다가오는 특보의 줄 이름) · 육지 태풍 — 해제 예고가 없으면 그 줄이 없다(지어내지 않는다)', async () => {
+            status = { code: 200, body: { fresh: true, zones: [Z(YEOSU, '주의보', { kind: '강풍', upcoming: true, tmFc: '2026-10-18 06:00:00.0', efMs: EF }), Z(GOHEUNG, '경보', { kind: '태풍', tmFc: '2026-10-18 06:00:00.0', efMs: EF, clr: '' })] } }; await refetch();
+            const u = await tap(YEOSU), UL = u.sections[0].items[0]; await closePop();
+            const t = await tap(GOHEUNG), TL = t.sections[0].items[0]; await closePop();
+            assert.ok(u.badge === '강풍 주의보' && UL.length === 4 && UL[0] === '• 강풍주의보 발표' && UL[1] === '발표=10월 18일 06시' && UL[2] === '발효=10월 18일 07시' && /^해제예정=/.test(UL[3]), JSON.stringify(u));
+            assert.ok(t.badge === '태풍 경보' && t.badgeWarn && TL.join('|') === '• 태풍경보 발효|발표시각=10월 18일 06시|발효시각=10월 18일 07시', JSON.stringify(t));
+        });
+        await check('★다음 특보가 기다리는 구역(강풍 → 태풍 변경) — 「다가오는 특보」 칸에 태풍경보 · 지금 강풍에는 옛 해제 예고를 적지 않는다 · 해제 시각이 정해졌으면 그 시각 · 발표 시각을 모르면(빈칸) 줄이 없다', async () => {
+            status = { code: 200, body: { fresh: true, zones: [
+                Z(YEOSU, '주의보', { kind: '강풍', tmFc: '2026-10-18 06:00:00.0', efMs: EF, next: { kind: '태풍', level: '경보', efMs: EF + 9 * 3600e3, clr: '', tmFc: '2026-10-18 11:00:00.0' } }),
+                Z(GOHEUNG, '주의보', { kind: '강풍', tmFc: '', efMs: 0, relMs: EF + 14 * 3600e3 })] } }; await refetch();
+            const n = await tap(YEOSU); await closePop();
+            const c = await tap(GOHEUNG); await closePop();
+            assert.ok(n.sections.length === 2 && n.sections[0].items[0].join('|') === '• 강풍주의보 발효|발표시각=10월 18일 06시|발효시각=10월 18일 07시'
+                && n.sections[1].head === '다가오는 특보' && n.sections[1].items[0].join('|') === '• 태풍경보 발표|발표=10월 18일 11시|발효=10월 18일 16시', JSON.stringify(n));
+            assert.ok(c.sections.length === 1 && c.sections[0].items[0].join('|') === '• 강풍주의보 발효|해제예정=10월 18일 21시', JSON.stringify(c));
+        });
+        await check('★육지 현황이 바뀌면 떠 있는 육지 팝업을 닫는다(옛 자료를 띄워 두지 않는다) · 팝업 바깥을 누르면 닫히고 그 누름은 새 팝업을 열지 않는다', async () => {
+            const a = await tap(YEOSU);
+            status = { code: 200, body: { fresh: true, zones: [Z(YEOSU, '경보', { kind: '강풍', tmFc: '2026-10-18 06:00:00.0', efMs: EF })] } }; await refetch();
+            const closed = await G(() => document.querySelectorAll('.warn-active-box').length);
+            const b = await tap(YEOSU);
+            const out = await G(() => {
+                document.dispatchEvent(new PointerEvent('pointerup', { bubbles: true }));
+                const n1 = document.querySelectorAll('.warn-active-box').length, px = window.__at;
+                const ret = window.OceanWarnActive.tryHandleClick(window.tm, { pixel: px, coordinate: window.tm.getCoordinateFromPixel(px) });
+                return { n1, ret, moving: !!window.OceanWarnActive._state.omMoving };
+            });
+            await wait(900);
+            const n2 = await G(() => document.querySelectorAll('.warn-active-box').length);
+            assert.ok(a.pop && closed === 0 && b.pop && b.badge === '강풍 경보' && out.n1 === 0 && out.ret === true && out.moving === false && n2 === 0, JSON.stringify({ a: a.pop, closed, b: b.pop, out, n2 }));
+        });
+        await check('특보 없는 육지 구역(포항)은 새 메뉴 화면에서도 가로채지 않는다(false — 종전 흐름) · 옛 화면은 종전대로 아래쪽 안내 글', async () => {
+            await colorAt(POHANG);
+            const none = await G(() => { const px = window.__at; return window.OceanWarnActive.tryHandleClick(window.tm, { pixel: px, coordinate: window.tm.getCoordinateFromPixel(px) }); });
+            await colorAt(YEOSU);
+            const old = await G(async () => { document.body.classList.remove('om-mode'); window.__toast = null; const px = window.__at;
+                const ret = window.OceanWarnActive.tryHandleClick(window.tm, { pixel: px, coordinate: window.tm.getCoordinateFromPixel(px) }); await new Promise((r) => setTimeout(r, 900));
+                const out = { ret, toast: window.__toast && window.__toast.m, boxes: document.querySelectorAll('.warn-active-box').length }; window.OceanWarnActive._state.active = false; return out; });
+            assert.ok(none === false && old.ret === true && /^여수 · 강풍경보 발효 중/.test(old.toast) && old.boxes === 0, JSON.stringify({ none, old }));
+            status = { code: 200, body: { fresh: true, zones: [Z(YEOSU, '주의보')] } }; await refetch();
+        });
         await check('색칠 모드를 끄면 층이 안 보인다', async () => {
             const r = await G(() => { window.OceanWarnGale.setVisible(false); return window.tm.getLayers().getArray().find((x) => x.getZIndex() === 45).getVisible(); });
             assert.strictEqual(r, false);
@@ -195,7 +275,10 @@ let status = { code: 200, body: { fresh: true, zones: [Z(YEOSU, '경보'), Z(GOH
             const a4 = src('ocean_warn_active4.js'), a5 = src('ocean_warn_active5.js');
             assert.ok(/OceanWarnGale\.setVisible\(true\)/.test(a4) && /OceanWarnGale\.setVisible\(false\)/.test(a4));
             const t = a5.slice(a5.indexOf('ns.tryHandleClick = function'));
-            assert.ok(t.indexOf('OceanWarnGale.tryHandleClick(map, evt)') > 0 && t.indexOf('OceanWarnGale.tryHandleClick(map, evt)') < t.indexOf('_isOm()'));
+            assert.ok(t.indexOf('OceanWarnGale.tryHandleClick(map, evt)') > 0 && t.indexOf('OceanWarnGale.tryHandleClick(map, evt)') < t.indexOf('_isOm()) return _omHandleClick'));
+            // 새 메뉴 화면 갈래도 육지 구역(hitZone)을 바다 구역 찾기(_findHit)보다 먼저 본다
+            const o = a5.slice(a5.indexOf('function _omHandleClick'));
+            assert.ok(o.indexOf('OceanWarnGale.hitZone(map, evt)') > 0 && o.indexOf('OceanWarnGale.hitZone(map, evt)') < o.indexOf('_findHit(map, evt.pixel)'));
             assert.ok(/ns\.onGaleChanged = function/.test(a5) && /onGaleChanged\(\)/.test(src('ocean_warn_gale.js')));
         });
         await check('index2.html — 강풍 파일이 3 뒤·4 앞에 실린다 · 범례 색 3칸이 남색이다', async () => {

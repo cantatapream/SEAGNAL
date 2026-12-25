@@ -202,6 +202,13 @@ console.log('\n[T8] 앱에 주는 현황(snapshot) — 고른 구역만 · 목�
     const W = (okAgo, catching) => ({ bulletins: () => list, listsOkMs: () => NOW - okAgo, catchingUp: () => !!catching });
     const a = S.snapshot({ watch: W(60e3), now: () => NOW });
     ok('고른 구역만 나간다(안 고른 내륙 구역은 빠짐)', a.fresh === true && a.zones.length === 1 && a.zones[0].id === CHUJA && a.zones[0].level === '주의보' && a.zones[0].clr === '2일 오전(06시~12시)', a.zones);
+    // 누름 팝업(ocean_warn_active5.js _showGaleBox)의 「발표시각」 줄에 쓰는 값 — 사용자 2026-12-26 「바다를 눌렀을 때와 마찬가지로 … 팝업으로 동일한 방식으로」
+    ok('발표 시각(tmFc)이 함께 나간다 — 통보문에 적힌 그대로', a.zones[0].tmFc === '2026-10-01 10:00:00.0', a.zones[0]);
+    { const z = S.snapshot({ watch: { bulletins: () => a2, listsOkMs: () => ms('2026-10-01 15:00'), catchingUp: () => false }, now: () => ms('2026-10-01 15:00') }).zones.find((x) => x.id === CHUJA);
+      ok('다음 특보(next)에도 그 발표 시각·해제 예고가 붙는다', z && z.tmFc === '2026-10-01 10:00:00.0' && z.next && z.next.tmFc === '2026-10-01 14:00:00.0' && z.next.clr === '2일 오전(06시~12시)' && z.next.efMs === ms('2026-10-01 16:00'), z); }
+    { const seed = [B('184', '2026-10-01 10:00', [], 'o 강풍주의보 : 제주도(추자도)')], t = ms('2026-10-01 11:00');
+      const z = S.snapshot({ watch: { bulletins: () => seed, listsOkMs: () => t, catchingUp: () => false }, now: () => t }).zones.find((x) => x.id === CHUJA);
+      ok('보관 기간보다 먼저 시작한 특보(발효 중 칸으로만 안 것)는 발표 시각을 모른다 → 빈칸(다른 통보문의 시각을 내보내지 않는다)', z && z.tmFc === '' && z.efMs === 0 && S.compute(seed, t).zones[CHUJA].cut === true, z); }
     ok('목록을 10분 넘게 못 받음 → fresh:false · 구역 비움', (() => { const r = S.snapshot({ watch: W(11 * 60e3), now: () => NOW }); return r.fresh === false && r.zones.length === 0; })());
     ok('끊긴 동안을 보충하는 중 → fresh:false', S.snapshot({ watch: W(60e3, true), now: () => NOW }).fresh === false);
     const src = require('fs').readFileSync(path.join(__dirname, '..', 'services', 'gale_status.js'), 'utf8');

@@ -6,6 +6,7 @@
  * [연계]
  *  - 사용하는 파일 : ocean_warn_active1~4.js(네임스페이스/_state/styler/버튼),
  *                    ocean_warn_zone.js(getMainLayer/getSubLayer/getSubFullName/getMainZoneName/refresh), data.js(seagnal:alerts-changed)
+ *                    ocean_warn_gale.js(hitZone·setSelected·tryHandleClick — 육지 강풍·태풍 구역의 누름. 새 메뉴 화면은 바다와 같은 팝업 _showGaleBox)
  *  - 서버 API      : 없음
  *  - 마크업        : 정보 박스(동적 생성), index2.html 지도 컨테이너
  *  - 나를 쓰는 곳  : window.OceanWarnActive.tryHandleClick — ocean_map.js handleMapClick; 자체 부트스트랩(이벤트 listener 등록)
@@ -219,33 +220,15 @@
     }
 
     /**
-     * 정보 박스를 만들어 화면에 띄움.
-     *
-     * [위치 선정]
-     *   기본: 클릭한 픽셀의 약간 아래·우측에 박스 좌상단을 둠
-     *   화면 우측/하단을 넘어가면 자동으로 반대쪽으로 뒤집기
-     *
-     * @param {string} parentZone
-     * @param {Array<number>} pixel - [x, y]
+     * 특보 상자의 속 글(머리 = 이름·닫기 버튼, 몸 = 발효 중인 특보 → 다가오는 특보)을 만든다. 바다 구역과 육지 구역이 같은 글을 쓴다.
+     * 예: _boxHtml('여수', { allCurrents:[{ warnType:'강풍', level:'경보', tmFc, tmEf, tmCc }], allUpcomings:[] }) → '<div class="warn-active-box-header">…'
+     * @param {string} title 머리에 적을 구역 이름 @param {{allCurrents:Array, allUpcomings:Array}} info @returns {string}
+     * [연계] ← _showBox(바다) · _showGaleBox(육지) / → _renderAlertBlock
      */
-    ns._showBox = function (parentZone, pixel) {
-        ns._hideBox(); // 기존 박스 있으면 먼저 닫기
-
-        var info = state.activeMap[parentZone];
-        if (!info) return;
-
-        // 선택 강조 — 부모 zone 단위 강조. 자식 선택은 상호배타적으로 해제.
-        // refresh 후 OL layer 가 즉시 재평가되어 색이 바뀜.
-        state.selectedZone = parentZone;
-        state.selectedSubName = null;
-        if (window.OceanWarnZone && typeof window.OceanWarnZone.refresh === 'function') {
-            window.OceanWarnZone.refresh();
-        }
-
-        // 박스 콘텐츠 빌드
+    function _boxHtml(title, info) {
         var html = ''
             + '<div class="warn-active-box-header">'
-            +   '<span class="warn-active-box-title">' + _esc(window.ZoneSplit && window.ZoneSplit.displayText ? window.ZoneSplit.displayText(parentZone) : parentZone) + '</span>'   // 보이는 이름만 「전남광주…」(2026-11-28)
+            +   '<span class="warn-active-box-title">' + _esc(title) + '</span>'
             +   '<button type="button" class="warn-active-box-close" aria-label="닫기">&times;</button>'
             + '</div>'
             + '<div class="warn-active-box-body">';
@@ -281,6 +264,34 @@
             html += '</div>';
         }
         html += '</div>'; // box-body
+        return html;
+    }
+
+    /**
+     * 정보 박스를 만들어 화면에 띄움.
+     *
+     * [위치 선정]
+     *   기본: 클릭한 픽셀의 약간 아래·우측에 박스 좌상단을 둠
+     *   화면 우측/하단을 넘어가면 자동으로 반대쪽으로 뒤집기
+     *
+     * @param {string} parentZone
+     * @param {Array<number>} pixel - [x, y]
+     */
+    ns._showBox = function (parentZone, pixel) {
+        ns._hideBox(); // 기존 박스 있으면 먼저 닫기
+
+        var info = state.activeMap[parentZone];
+        if (!info) return;
+
+        // 선택 강조 — 부모 zone 단위 강조. 자식 선택은 상호배타적으로 해제.
+        // refresh 후 OL layer 가 즉시 재평가되어 색이 바뀜.
+        state.selectedZone = parentZone;
+        state.selectedSubName = null;
+        if (window.OceanWarnZone && typeof window.OceanWarnZone.refresh === 'function') {
+            window.OceanWarnZone.refresh();
+        }
+
+        var html = _boxHtml(window.ZoneSplit && window.ZoneSplit.displayText ? window.ZoneSplit.displayText(parentZone) : parentZone, info);   // 보이는 이름만 「전남광주…」(2026-11-28)
 
         // 박스 컨테이너
         var box = document.createElement('div');
@@ -379,6 +390,50 @@
         if (window.PopupStack && typeof window.PopupStack.push === 'function') window.PopupStack.push('warn-om-pop', function () { ns._hideBox(); });
     }
 
+    /** 시각(ms) → '2026-10-18 07:00'(한국 시각 — _fmtTime 이 읽는 꼴). 0·없음이면 ''(그 줄을 안 그린다). [연계] ← _galeInfo */
+    function _kstText(ms) { return ms ? new Date(ms + 9 * 3600e3).toISOString().slice(0, 16).replace('T', ' ') : ''; }
+
+    /**
+     * 육지 구역 하나(/api/gale-status 의 한 칸)를 바다 구역 팝업이 쓰는 꼴로 바꾼다.
+     * 예: { kind:'강풍', level:'주의보', upcoming:false, tmFc:'2026-10-18 06:00:00.0', efMs:07시, clr:'18일 밤(21시~24시)' }
+     *       → { allCurrents:[{ warnType:'강풍', level:'주의보', tmFc, tmEf:'2026-10-18 07:00', tmCc:'18일 밤(21시~24시)' }], allUpcomings:[] }
+     *     발효 전(upcoming)이면 allUpcomings 에 · 기다리는 다음 특보(next — 등급 변경·강풍↔태풍 변경·해제 뒤 재발표)는 allUpcomings 에 「다가오는 특보」로
+     *   해제예정 = 해제 통보문이 나왔으면 그 시각(relMs), 아니면 해제 예고 글(clr). 다음 특보로 바뀔 구역은 옛 해제 예고를 적지 않는다(안내 글 describe 와 같은 규칙).
+     *   모르는 값(보관 기간보다 먼저 시작한 특보의 발표·발효 시각, 태풍의 해제 예고)은 빈칸 → 그 줄이 안 그려진다(바다 팝업과 같다).
+     * @param {object} z @returns {{allCurrents: Array, allUpcomings: Array}}
+     * [연계] ← _showGaleBox / → _boxHtml·_omDecorate 가 읽는다 · 자료 services/gale_status.js snapshot
+     */
+    function _galeInfo(z) {
+        var info = { allCurrents: [], allUpcomings: [] };
+        var main = { warnType: z.kind || '강풍', level: z.level, tmFc: z.tmFc || '', tmEf: _kstText(z.efMs), tmCc: z.relMs ? _kstText(z.relMs) : (z.next ? '' : (z.clr || '')) };
+        (z.upcoming ? info.allUpcomings : info.allCurrents).push(main);
+        if (z.next) info.allUpcomings.push({ warnType: z.next.kind || '강풍', level: z.next.level, tmFc: z.next.tmFc || '', tmEf: _kstText(z.next.efMs), tmCc: z.next.clr || '' });
+        return info;
+    }
+
+    /**
+     * 육지 구역(강풍·태풍)의 팝업 — 바다 구역 팝업과 같은 상자를 화면 가운데에 띄우고, 그 구역에 노란 테두리를 두른다. 새 메뉴 화면 전용.
+     * 예: 태안(강풍주의보 발효 중)을 누름 → 「태안 [강풍 주의보] / • 강풍주의보 발효 / 발표시각 … / 발효시각 … / 해제예정 …」
+     * 사용자 2026-12-26: 「육상 강풍 또는 육상 태풍 구역을 눌렀을 때에도 바다를 눌렀을 때와 마찬가지로 화면에 팝업으로 동일한 방식으로 표출되어야 함.」
+     * @param {object} z /api/gale-status 의 그 구역
+     * [연계] ← _omHandleClick / → _galeInfo·_boxHtml·_omDecorate(뱃지·[해당 해점 기상정보 보기]·뒤로가기) · OceanWarnGale.setSelected · 닫기 _hideBox
+     */
+    ns._showGaleBox = function (z) {
+        ns._hideBox();
+        var info = _galeInfo(z), name = String(z.name || '').replace(/\./g, '·');   // 「흑산도.홍도」 → 「흑산도·홍도」(지도 이름표와 같게)
+        var box = document.createElement('div');
+        box.className = 'warn-active-box';
+        box.innerHTML = _boxHtml(name, info);
+        document.body.appendChild(box);
+        var closeBtn = box.querySelector('.warn-active-box-close');
+        if (closeBtn) closeBtn.addEventListener('click', ns._hideBox);
+        state.box = box;
+        state.galeBox = true;
+        if (window.OceanWarnGale && typeof window.OceanWarnGale.setSelected === 'function') window.OceanWarnGale.setSelected(z.id);
+        _bindOutsideClose();
+        _omDecorate(box, name, info);
+    };
+
     /** 바텀시트가 올라올 때 누른 지점이 시트에 가리지 않게, 그 지점을 지도 위쪽(위에서 약 1/6) 자리로 올린다 — 시트가 화면의 4/5 쯤을 덮는다(화면에서 잰 값). [연계] ← _omDecorate 버튼 · tryHandleClick(특보 없는 해역) */
     function _omPanForSheet(at) {
         try {
@@ -399,6 +454,8 @@
         state.box = null;
         _unbindOutsideClose();
         if (window.PopupStack && typeof window.PopupStack.remove === 'function') window.PopupStack.remove('warn-om-pop');
+        // 육지 구역 팝업이었으면 그 구역의 노란 테두리도 푼다(ocean_warn_gale.js)
+        if (state.galeBox) { state.galeBox = false; if (window.OceanWarnGale && typeof window.OceanWarnGale.setSelected === 'function') window.OceanWarnGale.setSelected(null); }
 
         // 선택 강조 해제 (부모 + 자식 둘 다) — _styler 가 다음 렌더부터 일반 색상으로 복귀.
         // active 모드일 때만 layer 재평가 (OFF 상태면 styler 가 이미 null).
@@ -489,8 +546,9 @@
         // active 모드 아닐 때는 절대 처리 안 함 → 기존 바텀시트 흐름 유지
         if (!state.active) return false;
         if (!evt || !evt.pixel) return false;
-        // 강풍 구역(육지)을 눌렀으면 그 안내 글만 띄운다 — 바다 구역 팝업·바텀시트보다 먼저 본다(ocean_warn_gale.js)
-        if (window.OceanWarnGale && window.OceanWarnGale.tryHandleClick(map, evt)) return true;
+        // 육지 구역(강풍·태풍)을 눌렀으면 바다 구역 상자·바텀시트보다 먼저 본다(ocean_warn_gale.js).
+        //   옛 화면: 아래쪽 안내 글만. 새 메뉴 화면: _omHandleClick 이 바다 구역과 같은 가운데 팝업을 띄운다(사용자 2026-12-26 「바다를 눌렀을 때와 마찬가지로 … 팝업으로 동일한 방식으로」).
+        if (!_isOm() && window.OceanWarnGale && window.OceanWarnGale.tryHandleClick(map, evt)) return true;
         // [새 모드(body.om-mode) — 2026-11-22 사용자 「폴리곤을 누르면 … 팝업이 있었는데 그것은 삭제하도록하고,
         //   폴리곤을 눌러도 해당 해점에 해당하는 바텀시트가 올라오도록」] 특보 박스를 띄우지 않고 바텀시트 흐름으로 넘긴다.
         //   → [2026-11-23 다시 바꿈 — 사용자 「원래는 … 발표, 발효, 해제 예정 팝업이 나왔었잖아? 기존처럼 팝업이 동일하게 표출」]
@@ -540,9 +598,10 @@
     /**
      * 새 메뉴 화면의 지도 누름 — tryHandleClick 의 새 화면 갈래.
      * 예: 풍랑주의보가 걸린 「남해동부안쪽먼바다」를 누름 → 그 지점이 화면 가운데로(0.5초) → 팝업 → true(바텀시트는 안 뜬다)
+     *     강풍주의보가 걸린 육지 구역 「태안」을 누름 → 같은 움직임 뒤 같은 모양의 팝업(_showGaleBox) → true
      *     특보 없는 바다를 누름 → false(ocean_map.js 가 바텀시트를 연다. 그 지점은 시트에 가리지 않게 위로 올린다)
      * @param {ol.Map} map @param {ol.MapBrowserEvent} evt @returns {boolean} true=여기서 처리함(바텀시트 건너뜀)
-     * [연계] ← tryHandleClick / → _showBox·_showChildBox(끝에서 _omDecorate 가 가운데 팝업으로 꾸민다)
+     * [연계] ← tryHandleClick / → _showBox·_showChildBox·_showGaleBox(끝에서 _omDecorate 가 가운데 팝업으로 꾸민다) · OceanWarnGale.hitZone
      */
     function _omHandleClick(map, evt) {
         // 팝업 바깥을 눌러 방금 닫은 누름이면 아무것도 열지 않는다(닫기만) — 옛 상자와 같은 규칙
@@ -552,8 +611,12 @@
         var sheet = document.getElementById('ocean-bottom-sheet');
         if (sheet && sheet.style.display !== 'none' && sheet.classList.contains('open')) return false;   // 시트가 열려 있으면 종전 규칙(ocean_map.js 가 무시)
 
-        var hit = _findHit(map, evt.pixel), show = null;
-        if (hit && hit.kind === 'sub') {
+        // 특보가 걸린 육지 구역(강풍·태풍)이 먼저다 — 육지 층이 바다 구역 색칠 위에 그려져 있다
+        var gz = (window.OceanWarnGale && typeof window.OceanWarnGale.hitZone === 'function') ? window.OceanWarnGale.hitZone(map, evt) : null;
+        var hit = gz ? null : _findHit(map, evt.pixel), show = null;
+        if (gz) {
+            show = function () { ns._showGaleBox(gz); };
+        } else if (hit && hit.kind === 'sub') {
             var arr = ((window.appState && window.appState.coastalAlerts) || {})[hit.fullName] || [];
             if (arr.some(function (a) { return a && ns._resolvePaletteKey(a.warnType); })) show = function () { ns._showChildBox(hit.fullName, hit.parent, evt.pixel); };
             else if (hit.parent && state.activeMap[hit.parent]) show = function () { ns._showBox(hit.parent, evt.pixel); };
@@ -714,9 +777,10 @@
     /**
      * 강풍 현황이 바뀌었을 때 — 특보 버튼(강풍만 있어도 보인다)과 범례를 다시 맞춘다. 강풍도 바다 특보도 다 없어졌으면 색칠 모드를 끈다.
      * 예: 색칠 모드 중 강풍주의보가 새로 발표됨 → 범례에 「강풍」 줄이 생긴다
-     * [연계] ← ocean_warn_gale.js refresh / → _renderButton·_renderLegend·_deactivate(ocean_warn_active4.js)
+     * [연계] ← ocean_warn_gale.js refresh / → _hideBox(육지 팝업) · _renderButton·_renderLegend·_deactivate(ocean_warn_active4.js)
      */
     ns.onGaleChanged = function () {
+        if (state.galeBox) ns._hideBox();   // 떠 있는 육지 팝업은 옛 자료다 — 바다 팝업이 특보 갱신 때 닫히는 것과 같게(_onAlertsChanged)
         if (state.active && !ns._hasAnyColorableActive()) { ns._deactivate(); return; }
         ns._renderButton();
         if (state.active && typeof ns._renderLegend === 'function') ns._renderLegend();

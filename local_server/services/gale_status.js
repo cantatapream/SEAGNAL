@@ -154,7 +154,8 @@ function computeOffice(list, nowMs, unknown) {
  * @param {Array} bulletins bulletin_watch.bulletins() 꼴  @param {number} nowMs 지금(ms)
  * @returns {{zones: Object<string, object>, unknown: Array<{office, ho, tmFc, word}>}}
  *   zones[id] = { name, level('주의보'|'경보'), upcoming(발효 전이면 true), efMs(0 = 모름), clr(해제 예고 글), relMs(해제 시각 — 해제 통보문이 나온 경우만),
- *                 next({level, efMs} — 발효 전인 등급 변경), tmFc, ho, office, selected(사용자가 고른 82곳인가) }
+ *                 next({kind, level, efMs, clr, tmFc} — 발효 전인 등급 변경), tmFc(그 특보를 알린 통보문의 발표 시각 — 통보문에 적힌 그대로 '2026-10-18 12:00:00.0' 꼴),
+ *                 cut(true = 보관 기간보다 먼저 시작한 특보라 발표·발효 시각을 모른다 — tmFc 는 그 특보의 발표 시각이 아니다), ho, office, selected(사용자가 고른 82곳인가) }
  *   unknown 이 비어 있지 않으면 통보문에 우리가 모르는 구역 이름이 나온 것이다 — 그 구역은 상태에서 빠져 있으니 **조용히 넘기지 말 것**.
  * [연계] ← scripts/test_gale_status.js / → computeOffice
  */
@@ -163,7 +164,8 @@ function compute(bulletins, nowMs = Date.now()) {
     for (const b of bulletins) if (String(b.rpt) === '6' && b.result) { if (!by.has(b.stn)) by.set(b.stn, []); by.get(b.stn).push(b); }
     for (const list of by.values()) for (const [id, z] of computeOffice(list, nowMs, unknown)) {
         zones[id] = { name: G.BY_ID.get(id).n, kind: z.kind, level: z.level, upcoming: z.efMs > nowMs, efMs: z.efMs, clr: z.clr, relMs: z.relMs || 0,
-            next: z.next ? { kind: z.next.kind, level: z.next.level, efMs: z.next.efMs } : null, tmFc: z.tmFc, ho: z.ho, office: z.office, selected: SELECTED.has(id) };
+            next: z.next ? { kind: z.next.kind, level: z.next.level, efMs: z.next.efMs, clr: z.next.clr || '', tmFc: z.next.tmFc } : null,
+            tmFc: z.tmFc, cut: !!z.cut, ho: z.ho, office: z.office, selected: SELECTED.has(id) };
     }
     return { zones, unknown };
 }
@@ -173,7 +175,7 @@ const CACHE_MS = 30e3;        // 같은 답을 이만큼 다시 쓴다(통보문
 let _snap = null;
 /**
  * 앱에 줄 강풍 현황 — 사용자가 고른 구역 가운데 지금 강풍특보가 있는 곳만.
- * 예: snapshot() → { fresh:true, updatedAt:'2026-12-25T13:20:00.000Z', zones:[{ id:'L1090700', name:'여수', level:'경보', upcoming:false, efMs, clr, relMs, next }], unknown:0 }
+ * 예: snapshot() → { fresh:true, updatedAt:'2026-12-25T13:20:00.000Z', zones:[{ id:'L1090700', name:'여수', kind:'강풍', level:'경보', upcoming:false, efMs, clr, relMs, next, tmFc }], unknown:0 }
  *     방재기상플랫폼 목록을 10분 넘게 못 받았거나 끊긴 동안을 보충하는 중이면 → { fresh:false, zones:[] } (옛 것을 지금 것처럼 보이지 않는다 — 화면은 「자료 지연」을 적는다)
  * @param {{watch?: object, now?: Function}} [o] 검사용 바꿔 끼우기(바꿔 끼우면 캐시를 쓰지 않는다)
  * @returns {{fresh: boolean, updatedAt: string, zones: Array<object>, unknown: number}}
@@ -187,7 +189,8 @@ function snapshot(o = {}) {
     const body = { fresh, updatedAt: new Date(now).toISOString(), zones: [], unknown: 0 };
     if (fresh) {
         const r = compute(watch.bulletins(), now);
-        body.zones = Object.entries(r.zones).filter(([, z]) => z.selected).map(([id, z]) => ({ id, name: z.name, kind: z.kind, level: z.level, upcoming: z.upcoming, efMs: z.efMs, clr: z.clr, relMs: z.relMs, next: z.next }));
+        body.zones = Object.entries(r.zones).filter(([, z]) => z.selected).map(([id, z]) => ({ id, name: z.name, kind: z.kind, level: z.level, upcoming: z.upcoming, efMs: z.efMs, clr: z.clr, relMs: z.relMs, next: z.next,
+            tmFc: z.cut ? '' : z.tmFc }));   // 누름 팝업의 「발표시각」 줄 — 모르는 것(cut)은 빈칸으로 준다(없으면: 다른 통보문의 시각이 그 특보의 발표 시각처럼 보인다)
         body.unknown = r.unknown.length;
         if (r.unknown.length) console.warn('[강풍 현황] 통보문에 모르는 구역 이름 — 그 구역은 빠져 있다:', JSON.stringify(r.unknown.slice(0, 5)));
     }

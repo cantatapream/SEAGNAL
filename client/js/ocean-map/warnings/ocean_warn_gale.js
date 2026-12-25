@@ -4,7 +4,9 @@
  * 역할 : 해양종합정보 지도의 「특보 현황」 색칠에 **육지 바닷가 구역 82곳의 강풍특보(남색)와 태풍특보(바다 태풍과 같은 빨강)** 를 더한다.
  *        태풍이 오면 육지의 강풍특보는 태풍특보로 바뀌어 강풍 쪽에서 사라진다 — 강풍만 그리면 바람이 가장 셀 때 지도가 빈다(사용자 2026-12-25 「함께 반영하자.」).
  *        바다 구역(풍랑·태풍)과 같은 규칙으로 칠한다 — 발표(발효 전)는 옅게, 주의보는 회색 빗금, 경보는 빨간 빗금.
- *        구역을 누르면 이름·등급·해제 예고를 아래쪽 안내 글로 알려 준다. 푸시·메인 화면과는 무관하다.
+ *        구역을 누르면 바다 구역과 같은 가운데 팝업(발표시각·발효시각·해제예정)이 뜬다 — 팝업은 ocean_warn_active5.js 가 띄우고, 여기서는 「어느 구역을 눌렀나」(hitZone)와
+ *        팝업이 떠 있는 구역의 노란 테두리(setSelected)를 맡는다. 옛 화면(시험에서만 뜬다)은 종전대로 아래쪽 안내 글. 푸시·메인 화면과는 무관하다.
+ * 사용자 2026-12-26: 「육상 강풍 또는 육상 태풍 구역을 눌렀을 때에도 바다를 눌렀을 때와 마찬가지로 화면에 팝업으로 동일한 방식으로 표출되어야 함.」
  * 사용자 2026-12-25: 「강풍 특보를 … 해양종합정보 탭의 특보 현황 지도에 … 해안가 위주로 나오도록」 ·
  *        「해안가에 홋줄 걸어놓은 선박들에 대해서」 · 색은 결정 카드에서 「남색」 · 구역 82곳은 사용자가 지도에서 직접 고름.
  * [연계]
@@ -12,7 +14,8 @@
  *                   core/index2_patch.js(_showOceanToast) · ocean-map/map(window.getOceanMap)
  *  - 서버 API      : GET /api/gale-zones(구역 모양 — 한 번) · GET /api/gale-status(지금 강풍·육지 태풍특보(구역마다 kind) — services/gale_status.js · 특보 갱신 신호 때 + 켜져 있는 동안 5분마다)
  *  - 마크업        : 없음(범례 줄은 ocean_warn_active4.js _renderLegend 가 그린다 · 색은 index2.html .wal-swatch[gale])
- *  - 나를 쓰는 곳  : window.OceanWarnGale — ocean_warn_active1.js(_hasAnyColorableActive) · 4.js(_activate·_deactivate·_renderLegend) · 5.js(tryHandleClick)
+ *  - 나를 쓰는 곳  : window.OceanWarnGale — ocean_warn_active1.js(_hasAnyColorableActive) · 4.js(_activate·_deactivate·_renderLegend) ·
+ *                   5.js(tryHandleClick · _omHandleClick(hitZone) · _showGaleBox·_hideBox(setSelected))
  * [로드 순서] ocean_warn_active1~3.js 뒤, ocean_warn_active4.js 앞(4·5 가 window.OceanWarnGale 을 부른다 — 없어도 죽지는 않는다)
  * ============================================================================
  */
@@ -30,6 +33,7 @@
     var _fresh = null;                    // null = 아직 못 받음 · true = 최신 · false = 서버가 「자료 지연」이라고 함(또는 받기 실패)
     var _fetching = false;
     var _held = null;                     // 방금까지 특보가 있었는데 자료가 끊긴 동안 { 강풍: 있었나, 태풍: 있었나 } (refresh·hasAny·hasKind)
+    var _selId = null;                    // 팝업이 떠 있는 구역 번호 — 그 구역만 노란 테두리(setSelected)
 
     /**
      * 그 구역의 단계 — 바다 구역과 같은 열쇠('upcoming' 발표·발효 전 | '주의보' | '경보').
@@ -58,7 +62,10 @@
         var big = _biggest(feature);
         var styles = [new ol.style.Style({
             fill: new ol.style.Fill({ color: fill }),
-            stroke: new ol.style.Stroke({ color: 'rgba(' + RGB + ',' + ns._const.STROKE_ALPHA + ')', width: 1.6 })
+            // 팝업이 떠 있는 구역은 바다 구역과 같은 노란 테두리(ocean_warn_active3.js _coloredStyle 의 선택 강조와 같은 색·굵기)
+            stroke: z.id === _selId ? new ol.style.Stroke({ color: 'rgba(255, 200, 80, 0.95)', width: 2.5 })
+                : new ol.style.Stroke({ color: 'rgba(' + RGB + ',' + ns._const.STROKE_ALPHA + ')', width: 1.6 }),
+            zIndex: z.id === _selId ? 1 : 0   // 이웃 구역의 테두리에 노란 선이 덮이지 않게 위에 그린다
         }), new ol.style.Style({
             geometry: big.poly,   // 이름표는 가장 큰 조각에 한 번만 — 구역 전체에 달면 섬마다 같은 이름이 찍힌다(강화가 두 번)
             text: new ol.style.Text({
@@ -175,7 +182,7 @@
     }
 
     /**
-     * 그 구역을 눌렀을 때 보일 글.
+     * 그 구역을 눌렀을 때 보일 글 — 옛 화면(body.om-mode 가 아닌 화면 · 시험에서만 뜬다)의 아래쪽 안내 글. 새 메뉴 화면은 팝업이다(ocean_warn_active5.js _showGaleBox).
      * 예: 「여수 · 강풍경보 발효 중⏎해제 예고 29일 오전(06시~12시)」 / 「추자도 · 강풍주의보 발표⏎25일 20시 발효」 (⏎ = 줄바꿈 — 한 줄이면 휴대폰에서 잘린다)
      * @param {object} z /api/gale-status 의 구역 @returns {string}
      * [연계] ← tryHandleClick · 검사 scripts/test_gale_map_ui.js
@@ -192,13 +199,13 @@
     }
 
     /**
-     * 지도 누름 — 강풍이 걸린 구역(또는 그 점)을 눌렀으면 안내 글을 띄우고 true.
-     * 예: 여수(강풍경보)를 누름 → 아래쪽에 「여수 · 강풍경보 발효 중 / 해제 예고 …」 두 줄 4.5초 → true(바다 구역 팝업·바텀시트는 안 뜬다)
-     * @param {ol.Map} map @param {ol.MapBrowserEvent} evt @returns {boolean}
-     * [연계] ← ocean_warn_active5.js tryHandleClick(맨 먼저) / → _showOceanToast(core/index2_patch.js)
+     * 그 누름이 특보가 걸린 육지 구역(또는 그 점) 위인가 — 맞으면 그 구역(/api/gale-status 의 한 칸), 아니면 null.
+     * 예: 여수(강풍경보)를 누름 → { id:'L1090700', name:'여수', kind:'강풍', level:'경보', … } / 특보 없는 구역·바다 → null / 색칠을 껐을 때 → null
+     * @param {ol.Map} map @param {ol.MapBrowserEvent} evt @returns {object|null}
+     * [연계] ← tryHandleClick · ocean_warn_active5.js _omHandleClick(새 메뉴 화면의 팝업)
      */
-    function tryHandleClick(map, evt) {
-        if (!_visible || !_layer || !evt || !evt.pixel) return false;
+    function hitZone(map, evt) {
+        if (!_visible || !_layer || !evt || !evt.pixel) return null;
         var hit = null, only = { layerFilter: function (l) { return l === _layer; } };
         map.forEachFeatureAtPixel(evt.pixel, function (f) { if (!hit && _byId[f.get('id')]) hit = f; }, only);
         if (!hit) {
@@ -207,12 +214,35 @@
             only.hitTolerance = 8;
             map.forEachFeatureAtPixel(evt.pixel, function (f) { if (!hit && _byId[f.get('id')] && _biggest(f).size / res < SMALL_PX) hit = f; }, only);
         }
-        if (!hit) return false;
-        if (typeof window._showOceanToast === 'function') window._showOceanToast(describe(_byId[hit.get('id')]), 'bottom', 4500, true);
+        return hit ? _byId[hit.get('id')] : null;
+    }
+
+    /**
+     * 옛 화면의 지도 누름 — 특보가 걸린 육지 구역(또는 그 점)을 눌렀으면 아래쪽에 안내 글을 띄우고 true.
+     * 예: 여수(강풍경보)를 누름 → 아래쪽에 「여수 · 강풍경보 발효 중 / 해제 예고 …」 두 줄 4.5초 → true(바다 구역 상자·바텀시트는 안 뜬다)
+     * @param {ol.Map} map @param {ol.MapBrowserEvent} evt @returns {boolean}
+     * [연계] ← ocean_warn_active5.js tryHandleClick(옛 화면 갈래) / → hitZone · _showOceanToast(core/index2_patch.js)
+     */
+    function tryHandleClick(map, evt) {
+        var z = hitZone(map, evt);
+        if (!z) return false;
+        if (typeof window._showOceanToast === 'function') window._showOceanToast(describe(z), 'bottom', 4500, true);
         return true;
     }
 
-    window.OceanWarnGale = { setVisible: setVisible, hasAny: hasAny, hasKind: hasKind, isStale: isStale, refresh: refresh, tryHandleClick: tryHandleClick, describe: describe };
+    /**
+     * 팝업이 떠 있는 구역에 노란 테두리를 두른다(null 이면 푼다).
+     * 예: setSelected('L1090700') → 여수 테두리가 노랑 / setSelected(null) → 원래 색
+     * @param {string|null} id 구역 번호 [연계] ← ocean_warn_active5.js _showGaleBox·_hideBox
+     */
+    function setSelected(id) {
+        id = id || null;
+        if (id === _selId) return;
+        _selId = id;
+        if (_layer) _layer.changed();
+    }
+
+    window.OceanWarnGale = { setVisible: setVisible, hasAny: hasAny, hasKind: hasKind, isStale: isStale, refresh: refresh, tryHandleClick: tryHandleClick, describe: describe, hitZone: hitZone, setSelected: setSelected };
 
     // 앱이 특보를 새로 받을 때마다 강풍도 다시 받는다. 처음 한 번은 바로.
     window.addEventListener('seagnal:alerts-changed', refresh);
