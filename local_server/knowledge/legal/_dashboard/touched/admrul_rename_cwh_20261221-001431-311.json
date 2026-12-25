@@ -1,0 +1,8 @@
+{
+ "script": "admrul_rename_cwh",
+ "stamp": "20261221-001431-311",
+ "files": [
+  "local_server/knowledge/legal/raw/10_항만물류/유선및도선사업법/행정규칙/(창원해양경찰서)유선및도선의안전운항등에관한지침.txt",
+  "local_server/knowledge/legal/raw/10_항만물류/유선및도선사업법/행정규칙/_admrul.json"
+ ]
+}

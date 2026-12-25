@@ -1,0 +1,20 @@
+{
+ "script": "admrul_fill_annex_refresh",
+ "stamp": "20261220-091251-311",
+ "files": [
+  "local_server/knowledge/legal/raw/02_해양경비구조/해양경비법/별표/불법조업외국어선사법처리절차등에관한규칙_별지1.txt",
+  "local_server/knowledge/legal/raw/02_해양경비구조/해양경비법/별표/불법조업외국어선사법처리절차등에관한규칙_별지2.txt",
+  "local_server/knowledge/legal/raw/02_해양경비구조/해양경비법/별표/불법조업외국어선사법처리절차등에관한규칙_별지3.txt",
+  "local_server/knowledge/legal/raw/02_해양경비구조/해양경비법/별표/불법조업외국어선사법처리절차등에관한규칙_별지4.txt",
+  "local_server/knowledge/legal/raw/02_해양경비구조/해양경비법/별표/불법조업외국어선사법처리절차등에관한규칙_별지5.txt",
+  "local_server/knowledge/legal/raw/02_해양경비구조/해양경비법/별표/불법조업외국어선사법처리절차등에관한규칙_별지6.txt",
+  "local_server/knowledge/legal/raw/02_해양경비구조/해양경비법/별표/불법조업외국어선사법처리절차등에관한규칙_별지7.txt",
+  "local_server/knowledge/legal/raw/02_해양경비구조/해양경비법/별표/불법조업외국어선사법처리절차등에관한규칙_별지8.txt",
+  "local_server/knowledge/legal/raw/02_해양경비구조/해양경비법/별표/불법조업외국어선사법처리절차등에관한규칙_별지9.txt",
+  "local_server/knowledge/legal/raw/07_해양환경생태/해양환경관리법/별표/해양오염방제자재·약제의성능시험기준및검정기준에관한규칙_별표1.txt",
+  "local_server/knowledge/legal/raw/07_해양환경생태/해양환경관리법/별표/해양오염방제자재·약제의성능시험기준및검정기준에관한규칙_별표2.txt",
+  "local_server/knowledge/legal/raw/07_해양환경생태/해양환경관리법/별표/해양오염방제자재·약제의성능시험기준및검정기준에관한규칙_별표3.txt",
+  "local_server/knowledge/legal/raw/07_해양환경생태/해양환경관리법/별표/해양오염방제자재·약제의성능시험기준및검정기준에관한규칙_별표4.txt",
+  "local_server/knowledge/legal/raw/07_해양환경생태/해양환경관리법/별표/해양오염방제자재·약제의성능시험기준및검정기준에관한규칙_별지1.txt"
+ ]
+}
