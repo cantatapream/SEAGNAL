@@ -39,7 +39,7 @@
     // ───── 화면 크기. 폭 375 짜리 가상 화면에 그리고 실제 화면에 맞춰 늘린다(가상 1칸 = CSS S px).
     // 넓은 화면(펼친 폴더블·태블릿·PC)에서는 높이 640 을 지키고 폭을 넓힌다
     let W = 375, H = 812, S = 1, DX = W / (NH - 1), WK = 1;
-    let MKY, RESTB, LABY, L0, L1, LEND;   // 가운데 로고 기준선 · 글자가 쉬는 자리(밑줄) · 안내 글 · 물 높이(처음, 다 불러왔을 때, 다 찼을 때)
+    let MKY, RESTB, LABY, L0, L1, LEND;   // 가운데 로고 기준선 · 글자가 쉬는 자리(밑줄) · 안내 글 · 물 높이(처음, 기다리는 동안, 다 찼을 때)
 
     // ───── 가운데 로고(확정안 「합친 안 ①」: 굵기가 변하는 한 줄, 선을 따라 지나가는 빛).
     // 모양·색·그리기는 확정 시안 그대로다. 로고를 바꾸려면 이 묶음만 바꾼다
@@ -139,17 +139,21 @@
     // 물결·방울 계산은 늘 실제 시간으로 하고, 연출만 τ 를 따른다. WT[n] = 실제 시각 n/240초의 τ
     const LT = [.15, 2.1, 2.2, 3.4];   // 가운데 로고(확정안 속도 그대로): 선이 그려지는 시간, 빛이 지나가는 시간(초)
     const WATER = [1, .55];            // 물(「아주 빠르게」): 차오르는 시간, 걷히는 시간(초)
-    let WT = [0], Q = 0, READY = Infinity, AT = Infinity, ENDR = Infinity;
+    const RISE = [.25, 1.85];          // 기다리는 물: 바닥에서 글자 밑까지 올라오는 시간(초, 시작~끝). 자료와 상관없이 늘 같다
+    let WT = [0], Q = 0, PQ = 0, READY = Infinity, AT = Infinity, ENDR = Infinity;
     /** 지금 앱이 자료를 얼마나 불러왔는지 읽는다. 예: progress() → { ceil: 52, label: '기상 특보 불러오는 중…', done: false } [연계] → index2.html 인라인 SplashProgress.get */
     function progress() { const p = window.SplashProgress; return (p && p.get && p.get()) || { ceil: 50, label: '', done: false }; }
     /**
-     * 자료를 불러오는 동안의 시간표를 실제 시각 tr 까지 잇는다. 단계가 넘어갈 때마다 물이 조금씩 더 찬다(물 높이가 진행 표시 구실).
+     * 자료를 불러오는 동안의 시간표를 실제 시각 tr 까지 잇는다.
+     * 물은 바닥에서 시작해 자료와 상관없이 정해진 빠르기(RISE)로 글자 밑까지 올라와 출렁이며 기다린다. 자료를 불러온 정도는 안내 글의 %(PQ)만 따른다.
+     * [왜] 사용자 2026-12-26: 「처음엔 바닥에 깔려 있다가 자연스럽게 중간으로, 그러니까 앱의 로고 밑에 텍스트 있는 밑에 부분까지 올라왔다가
+     *      로딩이 어느 정도 완료되면 그때 쫙 올라가는 거지.」 — 종전에는 단계가 넘어갈 때마다 조금씩 올라 실제 휴대폰에서 끊겨 보였다.
      * @param {number} tr - 실제 시각(초) [연계] ← frame
      */
     function extend(tr) {
         if (READY < Infinity) return;
         const ceil = Math.min(.96, progress().ceil / 100);
-        while ((WT.length - 1) / 240 < tr + .03) { Q += (ceil - Q) * 1.6 / 240; WT.push(2.2 * Q); }
+        while ((WT.length - 1) / 240 < tr + .03) { const n = WT.length; Q = .96 * sm(seg(n / 240, RISE[0], RISE[1])); PQ += (ceil - PQ) * 1.6 / 240; WT.push(2.2 * Q); }
     }
     /**
      * 자료가 다 준비됐다고 알린다. 이때부터의 시간표(물이 차오르고 걷히는 것)를 끝까지 정한다.
@@ -506,7 +510,7 @@
         cw = root.clientWidth; ch = root.clientHeight; if (cw < 2 || ch < 2) return;
         S = Math.min(cw / 375, ch / 640); W = cw / S; H = ch / S; DX = W / (NH - 1); WK = W / 375;
         MKY = Math.round(H * .48); RESTB = MKY + 162; LABY = MKY + 210;
-        L0 = H + 40; L1 = Math.min(H - 50, Math.max(H - 122, LABY + 70)); LEND = 79;
+        L0 = H + 40; L1 = Math.min(H - 40, LABY + 38); LEND = 79;   // L1: 기다리는 동안의 물 높이 = 글자·안내 글 바로 밑
         const dpr = window.devicePixelRatio || 1, cd = Math.min(dpr, 3);
         cv.width = Math.round(cw * cd); cv.height = Math.round(ch * cd); CS = cv.width / W;
         if (gl) { tx.width = Math.round(W * TXS); tx.height = Math.round(H * TXS); res = clamp(S * dpr * .6, 1, 2.2); gl.size(res); }
@@ -565,7 +569,7 @@
         if (STILL) lk = 1;
         if (p > 0 && al > 0) { k.save(); k.globalAlpha = al; k.drawImage(MARK.draw(p, lk), 0, MKY - MARK.MY, W, MARK.CH); k.restore(); }
         const a = (STILL ? 1 : seg(tr, .7, 1.25)) * (1 - seg(t, 2.25, 2.45));
-        if (a > 0) { const pr = progress(); k.save(); k.globalAlpha = a; k.fillStyle = '#b9d3ec'; k.font = '500 13px ' + bodyFont; k.textAlign = 'center'; k.fillText(READY < Infinity || pr.done ? '준비 완료' : (pr.label || '불러오는 중…') + ' ' + Math.round(Math.min(1, t / 2.2) * 100) + '%', W / 2, LABY); k.restore(); }
+        if (a > 0) { const pr = progress(); k.save(); k.globalAlpha = a; k.fillStyle = '#b9d3ec'; k.font = '500 13px ' + bodyFont; k.textAlign = 'center'; k.fillText(READY < Infinity || pr.done ? '준비 완료' : (pr.label || '불러오는 중…') + ' ' + Math.round(PQ * 100) + '%', W / 2, LABY); k.restore(); }
         const v = verEl && verEl.textContent;
         if (v) { k.save(); k.fillStyle = 'rgba(200,215,235,.42)'; k.font = '11px ' + bodyFont; k.textAlign = 'center'; k.fillText(v, W / 2, H - 24); k.restore(); }
     }
