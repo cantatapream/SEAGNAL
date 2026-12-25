@@ -387,6 +387,7 @@ async function check(name, fn) { try { await fn(); console.log('✅', name); pas
             });
             await check('[당겨서 새로고침] 공지사항: 공지 목록을 다시 받는다 · 「다 봤어요」는 없다 · 뉴스 날짜줄은 숨는다', async () => {
                 await pg.click('#nhub-tabs .nhub-tab[data-nhub="notice"]');
+                await pg.waitForFunction(() => !document.documentElement.hasAttribute('data-sgtr-vt'));   // 탭이 옆으로 넘어가는 움직임(2026-12-26 화면 전환)이 끝난 뒤에 본다
                 assert.equal(await pg.$eval('#news-dateline', (x) => x.getBoundingClientRect().height), 0, '공지 칸에서는 날짜줄 없음');
                 await pg.waitForFunction(() => document.querySelectorAll('#promo-list .promo-item').length === 1);
                 const n0 = hits.req.promo;
