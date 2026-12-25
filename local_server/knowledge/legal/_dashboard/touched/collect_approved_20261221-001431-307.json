@@ -1,0 +1,9 @@
+{
+ "script": "collect_approved",
+ "stamp": "20261221-001431-307",
+ "files": [
+  "local_server/knowledge/legal/raw/07_해양환경생태/공유수면관리및매립에관한법률/행정규칙/바닷가관리지침.txt",
+  "local_server/knowledge/legal/raw/15_관련타부처/폐기물관리법/행정규칙/통합관리사업장의배출및방지시설운영ㆍ관리와허가조건이행에대한전산기록·보존에관한고시.txt",
+  "local_server/knowledge/legal/raw/15_관련타부처/폐기물관리법/별표/통합관리사업장의배출및방지시설운영ㆍ관리와허가조건이행에대한전산기록·보존에관한고시_별표0.txt"
+ ]
+}

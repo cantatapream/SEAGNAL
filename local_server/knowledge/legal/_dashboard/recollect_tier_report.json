@@ -600,6 +600,27 @@
      "status": "갱신"
     }
    ]
+  },
+  {
+   "ran_at": "2026-12-25 23:30 KST",
+   "results": [
+    {
+     "slug": "해상교통안전법",
+     "tier": "시행규칙",
+     "old_mst": "271375",
+     "new_mst": "293561",
+     "old_eff": "20250526",
+     "new_eff": "20261224",
+     "old_chars": 27987,
+     "new_chars": 28239,
+     "old_has_budchik": true,
+     "new_has_budchik": true,
+     "old_byl": 54,
+     "legacy": "_legacy/해상교통안전법/20250526",
+     "new_byl": 54,
+     "status": "갱신"
+    }
+   ]
   }
  ]
 }

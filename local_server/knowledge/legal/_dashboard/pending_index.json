@@ -429,20 +429,6 @@
    }
   }
  ],
- "local_server/knowledge/legal/raw/14_해양사법/해양사고의조사및심판에관한법률": [
-  {
-   "date": "20261223",
-   "files": [
-    "법률.txt"
-   ],
-   "mst": {
-    "법률.txt": "289925"
-   },
-   "queue_id": {
-    "법률.txt": "chg_20261007_aca9b7"
-   }
-  }
- ],
  "local_server/knowledge/legal/raw/15_관련타부처/노인복지법": [
   {
    "date": "20261231",
