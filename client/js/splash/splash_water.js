@@ -8,20 +8,33 @@
  * [사용자 확정 2026-12-26 — 원문]
  *  「실제 물이 차오르는 것처럼 말이야.」 · 「좀 더 투명하게」 · 「물 위에 뜨듯이. 조금만 잠겨서 … 수위에 맞춰서 텍스트가 정렬」 ·
  *  「로고까지 빠르게 할 필요는 없는데」 · 「100%가 되면 첫 빛 도중이라도 바로 물을 올리기」 · 「새판 3.8초가 좋겠다. 확정할게.」
+ * ----------------------------------------------------------------------------
+ * [두 곳에서 돈다 — 2026-12-26] 이 파일 하나가 「화면 쪽」과 「그리는 쪽」 두 역할을 한다.
+ *  - 화면 쪽(메인 스레드): 글자 자리·글꼴·화면 크기를 재고, 자료를 불러온 정도를 읽어 그리는 쪽에 알린다. 끝나면 시작 화면을 떼어 낸다.
+ *  - 그리는 쪽: 로고·물·글자를 계산해 캔버스에 그린다. 되는 기기에서는 **별도 일꾼(Web Worker)** 에서 돈다.
+ *  [왜] 앱이 켜지면서 스크립트 190여 개를 읽는 동안 메인 스레드가 0.5초 넘게 막힌다. 그리기까지 메인 스레드가 하면
+ *       그 동안 로고와 물이 멈춘다(사용자 2026-12-26 갤럭시 S25 울트라 녹화: 「처음에 엄청 버벅이는 느낌」 — 0.7초씩 두 번 멈춤).
+ *       일꾼은 메인 스레드가 막혀도 제 박자로 그린다. 일꾼을 못 쓰는 기기에서는 종전처럼 메인 스레드에서 그린다(같은 코드).
+ *  둘은 쪽지(postMessage)로만 주고받는다. 메인 스레드에서 그릴 때도 같은 쪽지를 함수 호출로 주고받는다 — 길이 하나다.
+ *  [함께 고친 것] 시작 화면이 스스로 메인 스레드를 막던 계산(가운데 로고 선 모양 재기 — markGeom)을 직접 계산으로 바꿨다. 상세: README 「일꾼」.
  * [연계]
  *  - 사용하는 파일 : 없음
  *  - 서버 API      : 없음
  *  - 마크업        : index2.html #splash-screen (.splash-brand 글자 원본 · .splash-version 버전 줄) ·
  *                    머리 줄 .main-header .logo-text / .logo-subtitle (글자가 내려앉을 자리) · splash.css
- *  - 나를 쓰는 곳  : notice/board/promo.js hideSplash → window.SplashWater.finish(cb)
+ *  - 나를 쓰는 곳  : index2.html — #splash-screen 마크업 바로 뒤 인라인 스크립트가 window.SplashWater.start() 를 부른다
+ *                    notice/board/promo.js hideSplash → window.SplashWater.finish(cb)
  *                    index2.html 인라인 window.SplashProgress.get() 을 내가 읽는다(자료를 불러온 정도)
- * [로드 순서] index2.html 의 SplashProgress 인라인 스크립트 다음 · 그 뒤 모든 스크립트 이전 — 순서 변경 금지
+ * [로드 순서] index2.html <head> 의 첫 스크립트 — 다른 스크립트·스타일보다 먼저. 순서 변경 금지.
+ *            [왜 머리에서] 일꾼과 캔버스는 메인 스레드가 한두 번 쉬어 줘야 준비가 끝난다. 머리에서 미리 만들어 두면
+ *            다른 파일을 받는 사이에 준비가 끝나, 시작 화면이 뜨자마자(SplashWater.start) 막힘 없이 그리기 시작한다.
  * ============================================================================
  */
-(function () {
+(function splashWater() {
     'use strict';
-    const root = document.getElementById('splash-screen');
-    if (!root || !window.requestAnimationFrame) return;
+    // 일꾼 안에서는 document 가 없다. 이 값으로 「화면 쪽」과 「그리는 쪽(일꾼)」을 가른다
+    const IN_WORKER = typeof document === 'undefined';
+    if (!IN_WORKER && !window.requestAnimationFrame) return;
 
     const TAU = Math.PI * 2, END = 5.7, NH = 192, STEP = 1 / 120;
     const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), lerp = (a, b, k) => a + (b - a) * k;
@@ -32,9 +45,13 @@
     //        그대로 두니 GitHub 전체 검사의 스위트 구간이 34분 30초 → 39분 29초로 늘어 45분 제한에 걸려 취소됐다(2026-12-26 PR #1844 실측).
     //   사람이 쓰는 브라우저·설치 앱은 이 값이 false 라 영향이 없다(같은 방식: onboarding/tutorial_zone.js 의 _auBot).
     //   물 화면 자체를 검사할 때는 localStorage 'seagnal_splash_water_test' 를 넣고 띄운다(scripts/refactor/simulate.js 가 그렇게 한다).
-    let BOT = false;
-    try { BOT = !!navigator.webdriver && !localStorage.getItem('seagnal_splash_water_test'); } catch (e) { /* 저장소가 막힌 기기 — 사람 기기로 본다 */ }
-    const STILL = BOT || !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    let BOT = false, STILL = false;   // STILL 은 화면 쪽이 정해 그리는 쪽에 알린다(boot 쪽지)
+    if (!IN_WORKER) {
+        try { BOT = !!navigator.webdriver && !localStorage.getItem('seagnal_splash_water_test'); } catch (e) { /* 저장소가 막힌 기기 — 사람 기기로 본다 */ }
+        STILL = BOT || !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    }
+    /** 그림을 그려 둘 빈 캔버스. 일꾼 안에서는 화면에 붙지 않는 캔버스(OffscreenCanvas)를 쓴다 */
+    const mkc = () => IN_WORKER ? new OffscreenCanvas(1, 1) : document.createElement('canvas');
 
     // ───── 화면 크기. 폭 375 짜리 가상 화면에 그리고 실제 화면에 맞춰 늘린다(가상 1칸 = CSS S px).
     // 넓은 화면(펼친 폴더블·태블릿·PC)에서는 높이 640 을 지키고 폭을 넓힌다
@@ -43,15 +60,18 @@
 
     // ───── 가운데 로고(확정안 「합친 안 ①」: 굵기가 변하는 한 줄, 선을 따라 지나가는 빛).
     // 모양·색·그리기는 확정 시안 그대로다. 로고를 바꾸려면 이 묶음만 바꾼다
-    const HAS_BLUR = (() => { const c = document.createElement('canvas').getContext('2d'); if (!c) return false; c.filter = 'blur(1px)'; return c.filter === 'blur(1px)'; })();
+    const HAS_BLUR = (() => { const c = mkc().getContext('2d'); if (!c) return false; c.filter = 'blur(1px)'; return c.filter === 'blur(1px)'; })();
     /**
-     * 폭 Wm(가상 칸)에 맞는 가운데 로고를 만든다. 선은 화면 양 끝까지 이어진다.
-     * 예: makeMark(375).draw(1, 0) → 다 그려진 로고가 담긴 캔버스(폭 750px)
-     * @param {number} Wm - 가상 화면 폭 @returns {{CH:number, MY:number, draw:function(number, number):HTMLCanvasElement}}
-     * [연계] ← layout / → backdrop 이 draw 를 부른다
+     * [그리는 쪽] 폭 Wm(가상 칸)에 맞는 가운데 로고의 모양을 잰다: 선 위의 점들(0.5칸 간격)과 점마다의 굵기.
+     * 예: markGeom(375) → { len: 894.8, N: 1790, S: [[-218.0, 0], …], w: Float32Array, ws: Float32Array }
+     * [왜] 종전에는 SVG 선을 만들어 getPointAtLength 로 점을 하나씩 물었다(1,800~2,800번). 그 한 번이 메인 스레드를 0.5초 넘게 막았고
+     *      (2026-12-26 실측: 헤드리스 크롬 CPU 1배, 폭 375 → 537ms), 화면 크기·글꼴이 바뀔 때마다 되풀이됐다 — 시작 화면이 뜨자마자 멈춰 보인 원인의 하나다.
+     *      곡선을 직접 잘게 쪼개 길이를 재면 같은 점이 나오고(점 차이 0.001칸 미만) 1~5ms 면 끝난다. 문서가 필요 없어 일꾼 안에서도 돈다.
+     * @param {number} Wm - 가상 화면 폭 @returns {{len:number, N:number, S:Array<Array<number>>, w:Float32Array, ws:Float32Array}}
+     * [연계] ← layout / → makeMark
      */
-    function makeMark(Wm) {
-        const CH = 366, MY = 132, K = .86, NS = 'http://www.w3.org/2000/svg';
+    function markGeom(Wm) {
+        const K = .86;
         const n = v => +(v * K).toFixed(2), pts = (...a) => a.map(n).join(' ');
         const C = (...a) => `C${pts(...a)} `, L = (...a) => `L${pts(...a)} `;
         /** 꺾인 선의 모서리를 r 만큼 둥글린다 (P[0] 은 현재 위치) */
@@ -76,18 +96,38 @@
             ['link', L(34, 0), [2, 1.7]],
             ['pulse', poly([[34, 0], [43, -21], [55, 19], [69, -104], [83, 62], [96, -30], [105, 0], [124, 0]], 2.2), [1.7, 2.6, 3.1, 2.6, 1.7]],
             ['tail', L(EDGE, 0), [1.7, .9]]];
-        const G = (() => {
-            let d = `M${pts(-EDGE, 0)} `; const ends = [], mk = s => { const e = document.createElementNS(NS, 'path'); e.setAttribute('d', s); return e; };
-            for (const s of SEGS) { d += s[1]; ends.push(mk(d).getTotalLength()); }
-            const el = mk(d), len = el.getTotalLength(), N = Math.ceil(len / .5), P = [], w = new Float32Array(N + 1); let si = 0;
-            for (let i = 0; i <= N; i++) {
-                const s = len * i / N, q = el.getPointAtLength(s); P.push([q.x, q.y]);
-                while (si < ends.length - 1 && s > ends[si]) si++;
-                const a = si ? ends[si - 1] : 0, k = clamp((s - a) / (ends[si] - a)), pr = SEGS[si][2], m = pr.length - 1, j = Math.min(m - 1, Math.floor(k * m));
-                w[i] = lerp(pr[j], pr[j + 1], sm(k * m - j));
+        // 선 조각(M·L·C·Q)을 잘게 쪼갠 꺾은선으로 바꿔 길이를 잰다. X·Y: 점, D: 거기까지의 길이
+        const X = [], Y = [], D = [], ends = []; let px = 0, py = 0, acc = 0;
+        const to = (x, y) => { acc += Math.hypot(x - px, y - py); px = x; py = y; X.push(x); Y.push(y); D.push(acc); };
+        const walk = d => {
+            for (const m of d.matchAll(/([MLCQ])([^MLCQ]*)/g)) {
+                const a = m[2].trim().split(/\s+/).map(Number), x0 = px, y0 = py;
+                if (m[1] === 'M') { px = a[0]; py = a[1]; X.push(px); Y.push(py); D.push(acc); }
+                else if (m[1] === 'L') to(a[0], a[1]);
+                else if (m[1] === 'C') for (let i = 1; i <= 240; i++) { const t = i / 240, u = 1 - t; to(u * u * u * x0 + 3 * u * u * t * a[0] + 3 * u * t * t * a[2] + t * t * t * a[4], u * u * u * y0 + 3 * u * u * t * a[1] + 3 * u * t * t * a[3] + t * t * t * a[5]); }
+                else for (let i = 1; i <= 60; i++) { const t = i / 60, u = 1 - t; to(u * u * x0 + 2 * u * t * a[0] + t * t * a[2], u * u * y0 + 2 * u * t * a[1] + t * t * a[3]); }
             }
-            return { len, N, S: P, w, ws: w.map(v => Math.max(v * 1.15, 1.9)) };
-        })();
+        };
+        walk(`M${pts(-EDGE, 0)} `);
+        for (const s of SEGS) { walk(s[1]); ends.push(acc); }
+        const len = acc, N = Math.ceil(len / .5), P = [], w = new Float32Array(N + 1); let si = 0, di = 0;
+        for (let i = 0; i <= N; i++) {
+            const s = len * i / N; while (di < D.length - 2 && D[di + 1] < s) di++;
+            const f = D[di + 1] > D[di] ? clamp((s - D[di]) / (D[di + 1] - D[di])) : 0; P.push([X[di] + (X[di + 1] - X[di]) * f, Y[di] + (Y[di + 1] - Y[di]) * f]);
+            while (si < ends.length - 1 && s > ends[si]) si++;
+            const a = si ? ends[si - 1] : 0, k = clamp((s - a) / (ends[si] - a)), pr = SEGS[si][2], m = pr.length - 1, j = Math.min(m - 1, Math.floor(k * m));
+            w[i] = lerp(pr[j], pr[j + 1], sm(k * m - j));
+        }
+        return { len, N, S: P, w, ws: w.map(v => Math.max(v * 1.15, 1.9)) };
+    }
+    /**
+     * [그리는 쪽] 폭 Wm(가상 칸)에 맞는 가운데 로고를 만든다. 선은 화면 양 끝까지 이어진다.
+     * 예: makeMark(375, markGeom(375)).draw(1, 0) → 다 그려진 로고가 담긴 캔버스(폭 750px)
+     * @param {number} Wm - 가상 화면 폭 @param {Object} G - markGeom 이 잰 모양 @returns {{CH:number, MY:number, draw:function(number, number):HTMLCanvasElement}}
+     * [연계] ← layout / → backdrop 이 draw 를 부른다
+     */
+    function makeMark(Wm, G) {
+        const CH = 366, MY = 132;
         /* ── 색: 왼쪽 옅은 파랑 → 오른쪽 흰빛 ── */
         const grad = x => { const g = x.createLinearGradient(-187.5, 0, 187.5, 0); g.addColorStop(0, 'rgba(63,150,255,0)'); g.addColorStop(.13, 'rgba(63,160,255,.6)'); g.addColorStop(.44, '#45d4fa'); g.addColorStop(.8, '#dcfeff'); g.addColorStop(1, 'rgba(220,254,255,.4)'); return g; };
         /** 굵기가 변하는 선을 i0~i1 구간만 칠한다 */
@@ -102,7 +142,7 @@
             c.restore();
         }
         const TMP = {};
-        function tmp(name, w, h) { const x = TMP[name] || (TMP[name] = document.createElement('canvas')); if (x.width !== w || x.height !== h) { x.width = w; x.height = h; } const c = x.getContext('2d'); c.setTransform(1, 0, 0, 1, 0, 0); c.globalCompositeOperation = 'source-over'; c.filter = 'none'; c.clearRect(0, 0, w, h); return c; }
+        function tmp(name, w, h) { const x = TMP[name] || (TMP[name] = mkc()); if (x.width !== w || x.height !== h) { x.width = w; x.height = h; } const c = x.getContext('2d'); c.setTransform(1, 0, 0, 1, 0, 0); c.globalCompositeOperation = 'source-over'; c.filter = 'none'; c.clearRect(0, 0, w, h); return c; }
         /** 절반 크기로 그린 뒤 흐리게 번지게 올린다. 캔버스 흐림 필터가 없는 브라우저(옛 아이폰)에서는 작게 줄였다 늘려 흐린다 */
         function glow(c, Sc, fn, blur, alpha) {
             const q = Sc / 2, x = tmp('g', Math.ceil(Wm * q), Math.ceil(CH * q)); x.setTransform(q, 0, 0, q, Wm / 2 * q, MY * q); fn(x);
@@ -128,12 +168,12 @@
                 if (idx <= G.N) { const q = G.S[Math.floor(idx)]; dot(c, q[0], q[1], 11, .95); }
             }
         }
-        const cvm = document.createElement('canvas'); let key = '';
+        const cvm = mkc(); let key = '';
         return { CH, MY,
             /** p: 그려진 정도 0~1, k: 지나가는 빛의 위치 0~1. 같은 값이면 다시 그리지 않는다 */
-            draw(p, k) { const q = p + '|' + k; if (q !== key) { key = q; cvm.width = Math.ceil(Wm * 2); cvm.height = CH * 2; const c = cvm.getContext('2d'); c.setTransform(2, 0, 0, 2, 0, 0); c.save(); c.translate(Wm / 2, MY); drawMark(c, 2, p, k); c.restore(); } return cvm; } };
+            draw(p, k) { const q = p + '|' + k; if (q !== key) { key = q; const pw = Math.ceil(Wm * 2), ph = CH * 2, c = cvm.getContext('2d'); if (cvm.width !== pw || cvm.height !== ph) { cvm.width = pw; cvm.height = ph; } else { c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, pw, ph); } c.setTransform(2, 0, 0, 2, 0, 0); c.save(); c.translate(Wm / 2, MY); drawMark(c, 2, p, k); c.restore(); } return cvm; } };
     }
-    let MARK = null;
+    let MARK = null, MARKW = 0;   // MARKW: 지금 로고를 만든 폭. 폭이 그대로면 다시 만들지 않는다
 
     // ───── 시간표. 연출 시각 τ(0~5.7): 0~2.2 자료를 불러오는 동안, 2.3~4.3 물이 차오름, 4.3~5.7 물이 걷힘.
     // 물결·방울 계산은 늘 실제 시간으로 하고, 연출만 τ 를 따른다. WT[n] = 실제 시각 n/240초의 τ
@@ -141,8 +181,9 @@
     const WATER = [1, .55];            // 물(「아주 빠르게」): 차오르는 시간, 걷히는 시간(초)
     const RISE = [0, 1.2];            // 기다리는 물: 바닥에서 글자 밑까지 올라오는 시간(초, 시작~끝). 자료와 상관없이 늘 같다. 곧바로 빠르게 올라와 끝에서 잦아든다
     let WT = [0], Q = 0, PQ = 0, READY = Infinity, AT = Infinity, ENDR = Infinity;
-    /** 지금 앱이 자료를 얼마나 불러왔는지 읽는다. 예: progress() → { ceil: 52, label: '기상 특보 불러오는 중…', done: false } [연계] → index2.html 인라인 SplashProgress.get */
+    /** [화면 쪽] 지금 앱이 자료를 얼마나 불러왔는지 읽는다. 예: progress() → { ceil: 52, label: '기상 특보 불러오는 중…', done: false } [연계] → index2.html 인라인 SplashProgress.get / ← hostTick */
     function progress() { const p = window.SplashProgress; return (p && p.get && p.get()) || { ceil: 50, label: '', done: false }; }
+    let PROG = { ceil: 50, label: '', done: false };   // [그리는 쪽] 화면 쪽이 알려 준 최신 값(set 쪽지)
     /**
      * 자료를 불러오는 동안의 시간표를 실제 시각 tr 까지 잇는다.
      * 물은 바닥에서 시작해 자료와 상관없이 정해진 빠르기(RISE)로 글자 밑까지 올라와 출렁이며 기다린다. 자료를 불러온 정도는 안내 글의 %(PQ)만 따른다.
@@ -152,7 +193,7 @@
      */
     function extend(tr) {
         if (READY < Infinity) return;
-        const ceil = Math.min(.96, progress().ceil / 100);
+        const ceil = Math.min(.96, PROG.ceil / 100);
         while ((WT.length - 1) / 240 < tr + .03) { const n = WT.length; const u = 1 - seg(n / 240, RISE[0], RISE[1]); Q = .96 * (1 - u * u); PQ += (ceil - PQ) * 1.6 / 240; WT.push(2.2 * Q); }
     }
     /**
@@ -175,6 +216,7 @@
     const PUSH = [[.95, .82, .2, -95, 22], [1.55, .14, .22, -85, -22], [2.3, .08, .3, -270, -110], [2.95, .92, .18, -240, 60], [3.55, .2, .2, -110, -30]];
 
     // ───── 글자(「바다 : 그 날의 신호」 「SEA:GNAL」). 머리 줄과 같은 모양으로 한 번 그려 두고(BR), 물 위에 띄운다
+    // 글자 그림을 만들고(buildBrand) 자리를 재는 것(measureLand)은 화면 쪽이 하고, 그리는 쪽은 그 결과(BR · LAND)만 받아 쓴다
     let BR = null, LAND = null;
     /**
      * 요소 안 글자 하나하나의 자리(화면 좌표)를 잰다. 빈칸은 뺀다.
@@ -195,16 +237,16 @@
     /** 글자 상자 안에서 밑줄(기준선)이 위에서 몇 할 지점인지. 예: ascK(ctx, '800 34px Inter') → 0.80 */
     function ascK(c, font) { c.font = font; const m = c.measureText('S'); return m.fontBoundingBoxAscent ? m.fontBoundingBoxAscent / (m.fontBoundingBoxAscent + m.fontBoundingBoxDescent) : .8; }
     /**
-     * 시작 화면 안의 글자 원본(.splash-brand — 머리 줄과 같은 글꼴·크기)을 재서 캔버스 그림으로 만든다.
+     * [화면 쪽] 시작 화면 안의 글자 원본(.splash-brand — 머리 줄과 같은 글꼴·크기)을 재서 캔버스 그림으로 만든다.
      * 치수는 CSS px, 기준점은 「SEA:GNAL」의 가운데·밑줄이다. 글꼴이 늦게 오면 다시 부른다.
      * @returns {?{cv:HTMLCanvasElement,R:number,P:number,F:number,w:number,ascK:number,let:Array,tag:?Object}}
-     * [연계] ← layout · frame(글꼴이 왔을 때) / → drawBrand · sim 이 치수를 읽는다
+     * [연계] ← relayout(화면 크기가 바뀌었을 때 · 글꼴이 왔을 때) / → 그리는 쪽의 drawBrand · sim 이 치수를 읽는다
      */
     function buildBrand() {
         const tEl = root.querySelector('.splash-brand .logo-text'), sEl = root.querySelector('.splash-brand .logo-subtitle');
         if (!tEl) return null;
         const g = glyphRects(tEl), sg = sEl ? glyphRects(sEl) : []; if (!g.length || g[0].h < 4) return null;
-        const P = 6, R = Math.min(4, Math.ceil((window.devicePixelRatio || 1) * 1.5)), cv = document.createElement('canvas'), c = cv.getContext('2d');
+        const P = 6, R = Math.min(4, Math.ceil((window.devicePixelRatio || 1) * 1.5)), cv = document.createElement('canvas'), c = cv.getContext('2d', worker ? { willReadFrequently: true } : undefined);   // 일꾼에게는 픽셀로 꺼내 보낸다(ship)
         const x0 = g[0].x, x1 = g[g.length - 1].x + g[g.length - 1].w, cx = (x0 + x1) / 2, cs = getComputedStyle(tEl), font = fontOf(cs), ak = ascK(c, font), base = g[0].y + g[0].h * ak;
         const sp = tEl.getBoundingClientRect(), th = g[0].h + 2 * P;
         let sx = 0; const lets = g.map(q => { const o = { l: q.x - cx, r: q.x + q.w - cx, top: q.y - base, h: q.h, sx, ch: q.ch, el: q.el, gx: q.x }; sx += q.w + 2 * P + 2; return o; });
@@ -231,22 +273,23 @@
             c.restore();
         }
         if (tag) { const ss = getComputedStyle(sEl), sf = fontOf(ss), sk = ascK(c, sf); c.font = sf; c.fillStyle = ss.webkitTextFillColor || ss.color; for (const q of sg) c.fillText(q.ch, q.x - sg[0].x + P, tag.sy + P + q.h * sk); }
+        for (const o of lets) delete o.el;   // 문서 요소는 일꾼에게 보낼 수 없다
         return { cv, R, P, F: parseFloat(cs.fontSize), w: x1 - x0, ascK: ak, let: lets, tag, gRest: 270 / (x1 - x0) };
     }
     /**
-     * 머리 줄(또는 PC 화면 왼쪽 위 상표)의 「SEA:GNAL」 자리를 잰다 — 물이 차오르며 글자가 내려앉을 곳. 없으면 null.
+     * [화면 쪽] 머리 줄(또는 PC 화면 왼쪽 위 상표)의 「SEA:GNAL」 자리를 잰다 — 물이 차오르며 글자가 내려앉을 곳. 없으면 null.
      * 예: measureLand() → { cx: 113.2, base: 69.4, g: 1, sub: { x: 22, y: 12.5 } }  (가상 칸)
-     * [연계] ← frame / → drawBrand · sim · LEND(다 찼을 때의 물 높이)
+     * [연계] ← relayout · hostTick · finish / → 그리는 쪽의 drawBrand · sim · LEND(다 찼을 때의 물 높이)
      */
     function measureLand() {
-        if (!BR) return null;
+        if (!HB || !root) return null;
         for (const sel of ['.main-header .logo-text', '#pcx-brand b']) {
             const el = document.querySelector(sel); if (!el) continue;
-            const g = glyphRects(el); if (g.length !== BR.let.length) continue;
+            const g = glyphRects(el); if (g.length !== HB.let.length) continue;
             const a = g[0], z = g[g.length - 1], w = z.x + z.w - a.x; if (w < 20 || a.h < 8) continue;   // 글자 크기 0 으로 숨겨 둔 것(PC 화면의 머리 줄)은 건너뛴다
-            const o = root.getBoundingClientRect(), land = { cx: (a.x + w / 2 - o.left) / S, base: (a.y - o.top + a.h * BR.ascK) / S, g: w / BR.w / S, sub: null };
+            const o = root.getBoundingClientRect(), land = { cx: (a.x + w / 2 - o.left) / HS, base: (a.y - o.top + a.h * HB.ascK) / HS, g: w / HB.w / HS, sub: null };
             const sEl = sel[0] === '.' ? document.querySelector('.main-header .logo-subtitle') : null, sg = sEl ? glyphRects(sEl) : [];
-            if (sg.length && BR.tag) land.sub = { x: (sg[0].x - o.left) / S, y: (sg[0].y - o.top) / S };
+            if (sg.length && HB.tag) land.sub = { x: (sg[0].x - o.left) / HS, y: (sg[0].y - o.top) / HS };
             return land;
         }
         return null;
@@ -261,7 +304,7 @@
     /**
      * 수면(앞줄·뒷줄)의 출렁임, 공기방울, 물에 뜬 글자의 움직임을 계산한다. 같은 시각이면 언제나 같은 결과가 나온다.
      * @returns {{reset:function, to:function(number), hf:Float32Array, hb:Float32Array, B:Array, py:Float32Array, pr:Float32Array}}
-     * [연계] ← start / → draw 가 to(시각) 로 진행시키고 결과를 읽는다
+     * [연계] ← recv(boot 쪽지) / → draw 가 to(시각) 로 진행시키고 결과를 읽는다
      */
     function makeSim() {
         let hf, vf, hb, hd, tmp = new Float32Array(NH), t, seed, B, kick, em, py, pv, pr;
@@ -455,8 +498,8 @@
       gl_FragColor=vec4(add*vB+vec3(0.,.04,.08)*dark*vB,dark*vB);}`;
     /**
      * 물을 그리는 WebGL 도구를 만든다. WebGL 을 못 쓰거나 셰이더가 안 만들어지는 기기에서는 null (→ 물 없는 대체 화면).
-     * @param {HTMLCanvasElement} cv @returns {?{size:function(number), draw:function}}
-     * [연계] ← start / → draw
+     * @param {HTMLCanvasElement|OffscreenCanvas} cv @returns {?{size:function(number), draw:function}}
+     * [연계] ← recv(boot 쪽지) / → draw
      */
     function waterGL(cv) {
         let g = null; try { g = cv.getContext('webgl', { alpha: true, premultipliedAlpha: true, antialias: false }); } catch (e) { g = null; }
@@ -473,9 +516,14 @@
         const tex = f => { const t = g.createTexture(); g.bindTexture(g.TEXTURE_2D, t); for (const [k, v] of [[g.TEXTURE_WRAP_S, g.CLAMP_TO_EDGE], [g.TEXTURE_WRAP_T, g.CLAMP_TO_EDGE], [g.TEXTURE_MIN_FILTER, f], [g.TEXTURE_MAG_FILTER, f]]) g.texParameteri(g.TEXTURE_2D, k, v); return t; };
         const t0 = tex(g.LINEAR), t1 = tex(g.NEAREST);
         g.bindTexture(g.TEXTURE_2D, t0); g.texImage2D(g.TEXTURE_2D, 0, g.RGB, 1, 1, 0, g.RGB, g.UNSIGNED_BYTE, new Uint8Array(3));
+        // 그래픽 장치(GPU) 없이 CPU 로 그리는 브라우저인가(SwiftShader · llvmpipe 등). 느릴 것이 뻔하니 처음부터 가장 낮은 선명도로 그린다(layout).
+        // [왜] 그런 브라우저의 일꾼에서는 캔버스 크기를 바꿀 때마다 메인 스레드의 답을 기다린다(2026-12-26 크롬 추적 기록:
+        //      SharedGpuContext::CreateContextProviderIfNeeded). 도중에 선명도를 낮추면 앱이 바쁜 동안 그대로 멈춘다 — 일꾼으로 옮긴 보람이 없어진다.
+        let soft = false; try { const e = g.getExtension('WEBGL_debug_renderer_info'); soft = !!e && /swiftshader|llvmpipe|software/i.test(String(g.getParameter(e.UNMASKED_RENDERER_WEBGL))); } catch (e) { soft = false; }
         return {
+            soft,
             /** 그리는 해상도를 정한다. r = 가상 1칸당 픽셀 수 */
-            size(r) { cv.width = Math.round(W * r); cv.height = Math.round(H * r); },
+            size(r) { const w = Math.round(W * r), h = Math.round(H * r); if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; } },
             /** src: 물에 비칠 배경 그림(없으면 지난 것) · ht: 수면 높이 · pb/np: 방울 · u: 셰이더에 넘길 값 */
             draw(src, ht, pb, np, u) {
                 g.viewport(0, 0, cv.width, cv.height); g.disable(g.BLEND); g.useProgram(A.p);
@@ -491,30 +539,37 @@
             } };
     }
 
-    // ───── 화면 조립. wc = 물(WebGL), cv = 물 위 글자(2D, 화면 픽셀 그대로), tx = 물에 비칠 배경(로고·안내 글·물에 잠긴 글자)
-    const mk = cls => { const x = document.createElement('canvas'); x.className = cls; x.setAttribute('aria-hidden', 'true'); return x; };
-    const wc = mk('splash-water-gl'), cv = mk('splash-water-2d'), c = cv.getContext('2d');
-    if (!c) return;   // 캔버스를 못 쓰는 브라우저 — index2.html 의 글자 화면이 그대로 보인다(splash.css)
-    const tx = document.createElement('canvas'), tc = tx.getContext('2d'), TXS = 2;
-    const verEl = root.querySelector('.splash-version'), bodyFont = getComputedStyle(document.body).fontFamily || 'sans-serif';
+    // ───── [그리는 쪽] 화면 조립. wc = 물(WebGL), cv = 물 위 글자(2D, 화면 픽셀 그대로), tx = 물에 비칠 배경(로고·안내 글·물에 잠긴 글자)
+    // wc · cv 는 화면 쪽이 만들어 boot 쪽지로 넘겨준다(일꾼에게는 화면에 붙은 캔버스의 「그리는 권한」만 넘어온다)
+    let wc = null, cv = null, c = null, TXT = null;
+    const tx = mkc(), tc = tx.getContext('2d'), TXS = 2;
     const ht = new Uint8Array(NH * 4), pb = new Float32Array(1300 * 4);
-    let gl = STILL ? null : waterGL(wc), sim = null, CS = 1, res = 1, cw = 0, ch = 0;
-    let T = 0, TR = 0, last = 0, late = 0, dead = false, cb = null, fin = false, fading = false, safety = 0, brandDirty = false, landAt = 0, landFrozen = false, shown = false;
+    let gl = null, sim = null, CS = 1, res = 1, resCap = 9, cw = 0, ch = 0;   // resCap: 느려서 한 번 낮춘 선명도는 화면을 다시 맞출 때도 도로 올리지 않는다
+    let T = 0, TR = 0, last = 0, late = 0, dead = false, fin = false, running = false, landFrozen = false, shown = false;
+    const STAT = { frames: 0, maxGap: 0, slow: 0 };   // 그린 장면 수 · 장면 사이의 가장 긴 틈(ms) · 틈이 50ms 를 넘은 횟수 — 끝날 때 화면 쪽에 알린다(SplashWater.stats)
+    /** 그리는 쪽 → 화면 쪽 쪽지. 일꾼 안에서는 postMessage, 메인 스레드에서 그릴 때는 onEngine 을 바로 부른다 */
+    const toHost = m => { if (IN_WORKER) self.postMessage(m); else onEngine(m); };
+    /** 화면 쪽이 보낸 그림(글자 · 글 조각). 일꾼에게는 캔버스 대신 픽셀 덩어리(img)로 오므로 캔버스에 옮겨 담는다 */
+    function withCanvas(o) { if (o && !o.cv) { const x = o.cv = mkc(); x.width = o.img.width; x.height = o.img.height; x.getContext('2d').putImageData(o.img, 0, 0); o.img = null; } return o; }
 
     /**
-     * 화면 크기에 맞춰 가상 화면·캔버스·로고·글자를 다시 맞춘다. 화면이 돌아가거나 창 크기가 바뀌면 다시 부른다.
+     * 화면 크기에 맞춰 가상 화면·캔버스·로고·글자를 다시 맞춘다. 화면 쪽이 크기와 글자를 재서 쪽지로 알려 준다(화면이 돌아가거나 창 크기가 바뀔 때마다).
      * 예: 360×640 휴대폰 → W 375, H 667 · 412×915 → W 375, H 833 · 펼친 폴더블 884×1104 → W 512, H 640
-     * [연계] ← frame(크기가 바뀐 것을 보고) / → makeMark · buildBrand · measureLand · sim.reset
+     * @param {{cw:number, ch:number, dpr:number, brand:?Object, text:?Object, land:?Object}} m - 화면 크기(CSS px) · 글자 그림(buildBrand) · 글 조각(buildText) · 내려앉을 자리(measureLand)
+     * [연계] ← recv(boot · layout 쪽지) / → makeMark · setLand · sim.reset
      */
-    function layout() {
-        cw = root.clientWidth; ch = root.clientHeight; if (cw < 2 || ch < 2) return;
+    function layout(m) {
+        cw = m.cw; ch = m.ch; if (cw < 2 || ch < 2) return;
         S = Math.min(cw / 375, ch / 640); W = cw / S; H = ch / S; DX = W / (NH - 1); WK = W / 375;
         MKY = Math.round(H * .48); RESTB = MKY + 162; LABY = MKY + 210;
         L0 = H + 40; L1 = Math.min(H - 40, LABY + 38); LEND = 79;   // L1: 기다리는 동안의 물 높이 = 글자·안내 글 바로 밑
-        const dpr = window.devicePixelRatio || 1, cd = Math.min(dpr, 3);
-        cv.width = Math.round(cw * cd); cv.height = Math.round(ch * cd); CS = cv.width / W;
-        if (gl) { tx.width = Math.round(W * TXS); tx.height = Math.round(H * TXS); res = clamp(S * dpr * .6, 1, 2.2); gl.size(res); }
-        MARK = makeMark(W); BR = buildBrand(); landFrozen = false; setLand(measureLand());
+        const dpr = m.dpr || 1, cd = Math.min(dpr, 3), pw = Math.round(cw * cd), ph = Math.round(ch * cd);
+        // 크기가 그대로면 건드리지 않는다(아래 tx · 로고도 같다). 캔버스 크기를 다시 잡으면 그림판을 새로 만드는데,
+        // GPU 없는 브라우저의 일꾼에서는 그때마다 메인 스레드의 답을 기다린다 — 앱이 바쁘면 그동안 그림이 멈춘다(waterGL 의 soft 주석)
+        if (cv.width !== pw || cv.height !== ph) { cv.width = pw; cv.height = ph; } CS = cv.width / W;
+        if (gl) { const tw = Math.round(W * TXS), th = Math.round(H * TXS); if (tx.width !== tw || tx.height !== th) { tx.width = tw; tx.height = th; } res = Math.min(resCap, gl.soft ? .75 : clamp(S * dpr * .6, 1, 2.2)); gl.size(res); }
+        if (!MARK || MARKW !== W) { MARK = makeMark(W, markGeom(W)); MARKW = W; }
+        BR = withCanvas(m.brand) || null; TXT = withCanvas(m.text) || null; landFrozen = false; setLand(m.land || null);
         if (sim) sim.reset();
     }
     /** 글자가 내려앉을 자리를 정한다. 물이 다 찼을 때의 높이(LEND)는 그 글자 바로 아래다 */
@@ -557,7 +612,7 @@
     /**
      * 물 뒤에 깔리는 배경을 그린다: 어두운 바탕, 가운데 로고(선이 그려지고 빛이 지나간다), 불러오는 중 안내 글, 버전 줄.
      * @param {CanvasRenderingContext2D} k @param {number} t - 연출 시각 τ @param {number} tr - 실제 시각(초)
-     * [연계] ← draw / → MARK.draw · progress
+     * [연계] ← draw / → MARK.draw · putText · PROG
      */
     function backdrop(k, t, tr) {
         const gr = k.createLinearGradient(0, 0, 0, H); gr.addColorStop(0, '#050a14'); gr.addColorStop(.5, '#071a33'); gr.addColorStop(1, '#050a14'); k.fillStyle = gr; k.fillRect(0, 0, W, H);
@@ -567,16 +622,26 @@
         // 자료를 기다리는 동안에는 빛이 2.6초마다 다시 지나간다. 물이 차오르기 시작하면 새 빛은 보내지 않고, 지나가던 빛은 물속에서 끝까지 간다
         if (tr > LT[3]) { const s = LT[2] + 2.6 * Math.floor((tr - LT[2]) / 2.6); lk = s < AT ? sm(seg(tr, s, s + 1.2)) : 1; }
         if (STILL) lk = 1;
-        if (p > 0 && al > 0) { k.save(); k.globalAlpha = al; k.drawImage(MARK.draw(p, lk), 0, MKY - MARK.MY, W, MARK.CH); k.restore(); }
+        if (MARK && p > 0 && al > 0) { k.save(); k.globalAlpha = al; k.drawImage(MARK.draw(p, lk), 0, MKY - MARK.MY, W, MARK.CH); k.restore(); }
         const a = (STILL ? 1 : seg(tr, .7, 1.25)) * (1 - seg(t, 2.25, 2.45));
-        if (a > 0) { const pr = progress(); k.save(); k.globalAlpha = a; k.fillStyle = '#b9d3ec'; k.font = '500 13px ' + bodyFont; k.textAlign = 'center'; k.fillText(READY < Infinity || pr.done ? '준비 완료' : (pr.label || '불러오는 중…') + ' ' + Math.round(PQ * 100) + '%', W / 2, LABY); k.restore(); }
-        const v = verEl && verEl.textContent;
-        if (v) { k.save(); k.fillStyle = 'rgba(200,215,235,.42)'; k.font = '11px ' + bodyFont; k.textAlign = 'center'; k.fillText(v, W / 2, H - 24); k.restore(); }
+        if (a > 0) { k.save(); k.globalAlpha = a; putText(k, READY < Infinity || PROG.done ? ['done'] : ['label', ' ', ...String(Math.round(PQ * 100)), '%'], W / 2, LABY); k.restore(); }
+        putText(k, ['ver'], W / 2, H - 24);
+    }
+    /**
+     * 화면 쪽이 앱 글꼴로 미리 그려 둔 글 조각(TXT)을 이어 붙여 가운데 정렬로 그린다. 일꾼 안에는 앱 글꼴이 없어 글자를 직접 쓰면 모양이 달라진다.
+     * 예: putText(k, ['label', ' ', '5', '2', '%'], W / 2, LABY) → 「기상 특보 불러오는 중… 52%」
+     * @param {CanvasRenderingContext2D} k @param {Array<string>} keys - 조각 이름(buildText 가 만든 것) @param {number} cx - 가운데 x @param {number} y - 글자 밑줄 y
+     * [연계] ← backdrop / → TXT(화면 쪽 buildText)
+     */
+    function putText(k, keys, cx, y) {
+        if (!TXT) return;
+        const rs = keys.map(q => TXT.run[q]).filter(Boolean), sc = TXT.sc; let x = cx - rs.reduce((n, r) => n + r.w, 0) / 2;
+        for (const r of rs) { if (r.pw) k.drawImage(TXT.cv, r.x, r.y, r.pw, r.ph, x - TXT.pad, y - TXT.base, r.pw / sc, r.ph / sc); x += r.w; }
     }
     /**
      * 실제 시각 tr 의 한 장면을 그린다.
      * @param {number} tr - 시작 화면이 뜬 뒤 지난 시간(초)
-     * [연계] ← frame / → sim.to · backdrop · drawBrand · gl.draw
+     * [연계] ← frame · recv(boot — 바탕 한 장) / → sim.to · backdrop · drawBrand · gl.draw
      */
     function draw(tr) {
         const t = warp(tr); TR = tr;
@@ -592,74 +657,247 @@
         drawBrand(c, t, L, false);
     }
 
-    /** 시작 화면을 끝낸다: 머리 줄 글자를 다시 보이게 하고, 넘겨받은 마무리(promo.js — 시작 화면을 떼어 낸다)를 부른다. 한 번만 돈다 */
-    function end() {
-        if (dead) return; dead = true; clearTimeout(safety);
-        document.body.classList.remove('splash-water-live');
-        const f = cb; cb = null; if (f) f();
-    }
-    /** 물 없는 화면(대체 화면·움직임 줄이기)에서의 마무리: 0.8초에 걸쳐 흐려진 뒤 끝낸다 (splash.css .fade-out) */
-    function fade() { if (fading || dead) return; fading = true; clearTimeout(safety); document.body.classList.remove('splash-water-live'); root.classList.add('fade-out'); setTimeout(end, 800); }
-    /** 그리다가 오류가 나면 캔버스를 걷고 index2.html 의 글자 화면으로 돌아간다. 앱이 시작 화면에 갇히지 않게 하는 안전장치 */
-    function fail(err) {
-        console.warn('[시작 화면] 물 화면을 그리지 못해 글자 화면으로 바꾼다:', err && err.message);
-        wc.remove(); cv.remove(); root.classList.remove('splash-water-on', 'splash-water-gl'); document.body.classList.remove('splash-water-live'); gl = null;
-        api.active = false; if (fin) fade(); else dead = true;
-    }
-    /** 물을 그리던 WebGL 이 끊기면(메모리 부족 등) 물 없는 화면으로 이어 간다 */
-    function dropGL() { gl = null; wc.remove(); root.classList.remove('splash-water-gl'); document.body.classList.remove('splash-water-live'); }
-
     /**
-     * 한 장면씩 그려 나간다(화면 주사율마다). 끝나면 스스로 멈춘다.
+     * 한 장면씩 그려 나간다(화면 주사율마다). 끝나면 화면 쪽에 알리고 스스로 멈춘다.
      * @param {number} now - requestAnimationFrame 이 주는 시각(ms)
-     * [연계] ← start · 자기 자신 / → layout · extend · draw · end · fade
+     * [연계] ← recv(layout 쪽지) · 자기 자신 / → extend · draw · toHost(live · shown · end · fade · fail)
      */
     function frame(now) {
         if (dead) return;
-        if (!root.isConnected) { end(); return; }   // 누가 시작 화면을 먼저 떼어 냈다(검사 등) — 넘겨받은 마무리가 있으면 그것까지 부르고 멈춘다
         try {
             const gap = last ? now - last : 0; last = now;
+            if (gap) { STAT.frames++; if (gap > STAT.maxGap) STAT.maxGap = Math.round(gap); if (gap > 50) STAT.slow++; }
             // 느린 기기에서는 물의 선명도를 낮춘다
-            if (gap > 30 && gap < 400) { if (++late > 14 && gl && res > .75) { late = 0; res = Math.max(.75, res * .82); gl.size(res); } } else late = Math.max(0, late - .3);
-            T += Math.min(.25, gap / 1000);   // 실제 흐른 시간만큼 나아간다. 잠깐 멈췄다 돌아오면(다른 스크립트를 읽는 동안 등) 그 사이는 건너뛰지 않고 이어 간다
-            if (root.clientWidth !== cw || root.clientHeight !== ch || brandDirty) { brandDirty = false; layout(); }
+            if (gap > 30 && gap < 400) { if (++late > 14 && gl && res > .75) { late = 0; res = resCap = Math.max(.75, res * .82); gl.size(res); } } else late = Math.max(0, late - .3);
+            T += Math.min(.25, gap / 1000);   // 실제 흐른 시간만큼 나아간다. 잠깐 멈췄다 돌아오면(메인 스레드에서 그릴 때 다른 스크립트를 읽는 동안 등) 그 사이는 건너뛰지 않고 이어 간다
             if (cw >= 2 && ch >= 2) {
                 extend(T);
-                const t = warp(T);
-                // 머리 줄 자리: 물이 차오르기 전까지는 가끔 다시 재고(글꼴이 늦게 오면 자리가 바뀐다), 차오르기 시작하면 물 높이를 굳힌다
-                if (gl && !landFrozen) { if (t >= 2.3) { setLand(measureLand()); landFrozen = true; if (LAND) document.body.classList.add('splash-water-live'); } else if (now - landAt > 250) { landAt = now; setLand(measureLand()); } }
+                // 물이 차오르기 시작하면 글자가 내려앉을 자리와 물 높이를 굳히고, 화면 쪽에 알려 진짜 머리 줄 글자를 잠깐 감추게 한다
+                if (gl && !landFrozen && warp(T) >= 2.3) { landFrozen = true; toHost({ type: 'live', land: !!LAND }); }
                 draw(T);
-                if (gl && !shown) { shown = true; root.classList.add('splash-water-gl'); }
+                if (gl && !shown) { shown = true; toHost({ type: 'shown' }); }
+            }
+        } catch (err) { dead = true; toHost({ type: 'fail', msg: err && err.message }); return; }
+        if (gl) { if (T >= ENDR) { dead = true; toHost({ type: 'end', stats: STAT }); return; } }
+        else if (fin && (STILL || T >= LT[1])) { dead = true; toHost({ type: 'fade' }); return; }
+        requestAnimationFrame(frame);
+    }
+    /**
+     * 화면 쪽이 보낸 쪽지를 받는다.
+     *  boot   { wc, cv, still, cw?, ch?, dpr? }  캔버스를 넘겨받아 그릴 채비를 한다. 크기가 같이 오면(머리에서 미리 띄운 일꾼) 바탕 한 장을 그려 둔다
+     *  layout { cw, ch, dpr, brand, text, land, prog, t0 }  화면 크기 · 글자 그림 · 글 조각. 처음 받으면 그리기를 시작한다(t0 = 이미 흐른 시간, 초)
+     *  set    { prog?, text?, land? }            자료를 불러온 정도 · 안내 글 조각 · 글자가 내려앉을 자리가 바뀌었다
+     *  ready  { land? }                          자료가 다 준비됐다 → 물이 차오르고 걷히는 시간표를 정하고, 끝까지 남은 시간을 알려 준다(eta)
+     *  stop                                      그만 그린다
+     * @param {Object} m - 쪽지
+     * [연계] ← 화면 쪽 send (일꾼에서는 self.onmessage) / → waterGL · makeSim · layout · draw · frame · markReady · toHost
+     */
+    function recv(m) {
+        try {
+            if (m.type === 'boot') {
+                if (typeof requestAnimationFrame !== 'function') throw new Error('일꾼 안에서 requestAnimationFrame 을 못 쓴다');
+                wc = m.wc; cv = m.cv; STILL = !!m.still; c = cv.getContext('2d');
+                if (!c) throw new Error('2D 캔버스를 못 쓴다');
+                gl = STILL ? null : waterGL(wc);
+                // 물을 그리던 WebGL 이 끊기면(메모리 부족 등) 물 없는 화면으로 이어 간다
+                if (gl) wc.addEventListener('webglcontextlost', e => { e.preventDefault(); gl = null; toHost({ type: 'nogl' }); });
+                sim = makeSim();
+                toHost({ type: 'hello', gl: !!gl });
+                // 머리에서 미리 띄운 일꾼: 화면에 붙기 전에 바탕 한 장을 그려 둔다.
+                // [왜] 일꾼이 그린 첫 장면은 메인 스레드가 한 번 받아 줘야 화면에 이어진다. 미리 한 장 그려 두면 시작 화면이 붙은 뒤 메인 스레드가
+                //      한 번만 쉬어도 이어지고, 그 뒤로는 메인 스레드가 막혀도 그림이 계속 나온다(2026-12-26 화면 녹화로 확인 — README 「일꾼」).
+                //      WebGL 을 여는 일과 첫 그림판을 만드는 일도 메인 스레드의 답을 한 번씩 기다린다(크롬 추적 기록: CreateWebGLGraphicsContextProvider ·
+                //      SharedGpuContext::CreateContextProviderIfNeeded). 그 기다림도 여기서 미리 치른다.
+                if (gl && m.cw >= 2 && m.ch >= 2) { layout(m); draw(0); }
+            } else if (m.type === 'layout') {
+                if (m.prog) PROG = m.prog;
+                layout(m);
+                if (!running) { running = true; T = m.t0 || 0; requestAnimationFrame(frame); }
+            } else if (m.type === 'set') {
+                if (m.prog) PROG = m.prog;
+                if (m.text) TXT = withCanvas(m.text);
+                if ('land' in m && !landFrozen) setLand(m.land);
+            } else if (m.type === 'ready') {
+                if ('land' in m && !landFrozen) setLand(m.land);
+                if (fin) return; fin = true;
+                if (gl) { markReady(); toHost({ type: 'eta', ms: Math.max(0, ENDR - T) * 1000 }); }
+                else toHost({ type: 'eta', ms: STILL ? 0 : Math.max(0, LT[1] - T) * 1000, fade: true });
+            } else if (m.type === 'stop') dead = true;
+        } catch (err) { dead = true; toHost({ type: 'fail', msg: err && err.message }); }
+    }
+    // 일꾼 안에서는 여기까지다: 쪽지를 받아 그리기만 한다
+    if (IN_WORKER) { self.onmessage = e => recv(e.data); return; }
+
+    // ═════ [화면 쪽] 여기부터는 메인 스레드에서만 돈다: 캔버스를 만들고, 글자와 화면을 재서 그리는 쪽에 알리고, 끝나면 시작 화면을 떼어 낸다
+    const mk = cls => { const x = document.createElement('canvas'); x.className = cls; x.setAttribute('aria-hidden', 'true'); return x; };
+    let root = null, verEl = null, bodyFont = 'sans-serif', HB = null, HS = 1, hcw = 0, hch = 0, t0 = 0;   // HB: 글자 그림(buildBrand) · HS: 가상 1칸 = CSS px
+    let wcEl = mk('splash-water-gl'), cvEl = mk('splash-water-2d'), worker = null, hello = null;          // hello: 그리는 쪽의 첫 답({ gl: 물을 그릴 수 있는지 })
+    let cb = null, asked = false, closed = false, fading = false, safety = 0, brandDirty = false, landAt = 0, liveOn = false, sentLand = '', sentProg = '';
+
+    /** 그리는 쪽에 쪽지를 보낸다. 일꾼이 있으면 일꾼에게(tr = 통째로 넘길 것), 없으면 같은 스레드의 recv 를 바로 부른다 */
+    function send(m, tr) { if (worker) worker.postMessage(m, tr || []); else recv(m); }
+    /** 일꾼에게 보낼 그림(글자 · 글 조각)은 캔버스 대신 픽셀 덩어리로 바꾼다(캔버스는 일꾼에게 못 보낸다). 메인 스레드에서 그릴 때는 그대로 쓴다 */
+    function ship(o, tr) { if (!worker || !o) return o; const x = o.cv, img = x.getContext('2d').getImageData(0, 0, x.width, x.height); tr.push(img.data.buffer); return Object.assign({}, o, { cv: null, img }); }
+    /**
+     * 안내 글과 버전 줄에 쓸 글 조각을 앱 글꼴로 미리 그려 한 장에 모은다(그리는 쪽이 putText 로 이어 붙인다).
+     * 예: buildText('기상 특보 불러오는 중…') → { cv, sc: 3, pad: 3, base: 19, run: { '0': {x, y, pw, ph, w}, …, '%': …, ' ': …, done: …, label: …, ver: … } }
+     * @param {string} label - 지금 단계의 안내 문구 @returns {{cv:HTMLCanvasElement, sc:number, pad:number, base:number, run:Object}} w = 글자 폭(가상 칸), pw·ph = 그림 크기(px)
+     * [연계] ← relayout · hostTick(문구가 바뀌었을 때) / → 그리는 쪽 putText
+     */
+    function buildText(label) {
+        const SC = 3, PAD = 3, RH = 26, BASE = 19, k = document.createElement('canvas').getContext('2d', worker ? { willReadFrequently: true } : undefined);
+        const f1 = '500 13px ' + bodyFont, c1 = '#b9d3ec', ver = (verEl && verEl.textContent) || '';
+        const rows = [[f1, c1, [...'0123456789%', ' ']], [f1, c1, [['done', '준비 완료']]], [f1, c1, [['label', label || '불러오는 중…']]], ['11px ' + bodyFont, 'rgba(200,215,235,.42)', [['ver', ver]]]];
+        const run = {}; let wmax = 1;
+        rows.forEach((r, i) => { k.font = r[0]; let x = 0; for (const q of r[2]) { const [key, str] = typeof q === 'string' ? [q, q] : q, w = k.measureText(str).width, pw = Math.ceil((w + 2 * PAD) * SC); run[key] = { str, x, y: i * RH * SC, pw: str.trim() ? pw : 0, ph: RH * SC, w }; x += pw; } wmax = Math.max(wmax, x); });
+        k.canvas.width = wmax; k.canvas.height = rows.length * RH * SC; k.setTransform(SC, 0, 0, SC, 0, 0); k.textBaseline = 'alphabetic';
+        rows.forEach((r, i) => { k.font = r[0]; k.fillStyle = r[1]; for (const q of r[2]) { const o = run[typeof q === 'string' ? q : q[0]]; if (o.pw) k.fillText(o.str, o.x / SC + PAD, i * RH + BASE); } });
+        return { cv: k.canvas, sc: SC, pad: PAD, base: BASE, run };
+    }
+    /**
+     * 화면 크기 · 글자 그림 · 글 조각 · 내려앉을 자리를 다시 재서 그리는 쪽에 알린다(layout 쪽지). 처음 부르면 그리기가 시작된다.
+     * [연계] ← start · hostTick(화면 크기가 바뀌었거나 글꼴이 늦게 왔을 때) · toMain / → buildBrand · buildText · measureLand · send
+     */
+    function relayout() {
+        hcw = root.clientWidth; hch = root.clientHeight; const ok = hcw >= 2 && hch >= 2, tr = [], p = progress();
+        HS = ok ? Math.min(hcw / 375, hch / 640) : 1; HB = ok ? buildBrand() : null;
+        const land = measureLand(); sentLand = JSON.stringify(land); sentProg = JSON.stringify(p);
+        send({ type: 'layout', cw: hcw, ch: hch, dpr: window.devicePixelRatio || 1, brand: ship(HB, tr), text: ok ? ship(buildText(p.label), tr) : null, land, prog: p, t0: (performance.now() - t0) / 1000 }, tr);
+    }
+    /**
+     * 시작 화면이 떠 있는 동안 메인 스레드에서 도는 고리: 화면 크기 · 글꼴 · 자료를 불러온 정도 · 머리 줄 자리가 바뀌었는지 보고 그리는 쪽에 알린다.
+     * 메인 스레드가 막혀 있는 동안에는 못 돌지만, 그동안에는 알릴 것도 생기지 않는다(전부 메인 스레드에서 바뀌는 값이다).
+     * @param {number} now - requestAnimationFrame 이 주는 시각(ms)
+     * [연계] ← start · 자기 자신 / → relayout · progress · buildText · measureLand · send · end
+     */
+    function hostTick(now) {
+        if (closed || fading) return;
+        if (!root.isConnected) { end(); return; }   // 누가 시작 화면을 먼저 떼어 냈다(검사 등) — 넘겨받은 마무리가 있으면 그것까지 부르고 멈춘다
+        try {
+            if (root.clientWidth !== hcw || root.clientHeight !== hch || brandDirty) { brandDirty = false; relayout(); }
+            else {
+                const p = progress(), ps = JSON.stringify(p);
+                if (ps !== sentProg) { const tr = [], old = JSON.parse(sentProg).label; sentProg = ps; send({ type: 'set', prog: p, text: p.label !== old ? ship(buildText(p.label), tr) : null }, tr); }
+                // 머리 줄 자리: 물이 차오르기 전까지는 가끔 다시 잰다(글꼴이 늦게 오면 자리가 바뀐다)
+                if (!liveOn && now - landAt > 250) { landAt = now; const land = measureLand(), ls = JSON.stringify(land); if (ls !== sentLand) { sentLand = ls; send({ type: 'set', land }); } }
             }
         } catch (err) { fail(err); return; }
-        if (gl) { if (T >= ENDR) { end(); return; } }
-        else if (fin && (STILL || T >= LT[1])) { fade(); return; }
-        requestAnimationFrame(frame);
+        requestAnimationFrame(hostTick);
+    }
+    /**
+     * 그리는 쪽이 보낸 쪽지를 받는다.
+     *  hello { gl }        그릴 채비가 됐다(gl = 물을 그릴 수 있는지). 일꾼 안에서 물을 못 그리면 메인 스레드로 옮긴다
+     *  shown               물 화면의 첫 장면을 그렸다 → 바탕을 비운다(splash.css .splash-water-gl)
+     *  live  { land }      물이 차오르기 시작했다 → 진짜 머리 줄 글자를 잠깐 감춘다
+     *  nogl                도중에 WebGL 이 끊겼다 → 물 캔버스를 걷는다
+     *  eta   { ms, fade }  끝까지 남은 시간 → 그림이 멈춰도 끝나도록 그 시간으로 지킨다
+     *  end   { stats }     다 끝났다 → 시작 화면을 떼어 낸다
+     *  fade                물 없는 화면이 끝났다 → 흐려지며 사라진다
+     *  fail  { msg }       그리다가 오류가 났다
+     * @param {Object} m - 쪽지
+     * [연계] ← 그리는 쪽 toHost (일꾼에서는 worker.onmessage) / → toMain · end · fade · fail
+     */
+    function onEngine(m) {
+        if (closed) return;
+        if (m.type === 'hello') { hello = m; if (worker && !m.gl) toMain('일꾼 안에서 WebGL 을 못 쓴다'); }
+        else if (m.type === 'shown') root.classList.add('splash-water-gl');
+        else if (m.type === 'live') { liveOn = true; if (m.land) document.body.classList.add('splash-water-live'); }
+        else if (m.type === 'nogl') { wcEl.remove(); root.classList.remove('splash-water-gl'); document.body.classList.remove('splash-water-live'); }
+        else if (m.type === 'eta') { clearTimeout(safety); safety = setTimeout(m.fade ? fade : end, m.ms + 1500); }
+        else if (m.type === 'end') { api.stats = Object.assign({ worker: !!worker }, m.stats); end(); }
+        else if (m.type === 'fade') fade();
+        else if (m.type === 'fail') { if (worker) toMain(m.msg); else fail(m); }
+    }
+    /** 캔버스를 시작 화면에 붙인다. 물을 못 그리는 기기에서는 물 캔버스를 붙이지 않는다 */
+    function mount() { if (!hello || hello.gl) root.appendChild(wcEl); root.appendChild(cvEl); root.classList.add('splash-water-on'); }
+    /**
+     * 일꾼을 못 쓰게 됐을 때(일꾼 안에서 WebGL 불가 · 오류 · 응답 없음) 메인 스레드에서 이어 그린다. 종전(2026-12-26 첫 판)과 같은 방식이다.
+     * 일꾼에게 넘긴 캔버스는 되돌려 받을 수 없어 새로 만든다. 이미 흐른 시간은 이어받는다(relayout 의 t0).
+     * @param {string} why - 까닭(콘솔에 남긴다)
+     * [연계] ← onEngine(hello · fail) · worker.onerror · start(응답 없음) / → send(boot) · mount · relayout
+     */
+    function toMain(why) {
+        if (!worker || closed) return;
+        console.warn('[시작 화면] 별도 일꾼을 못 써 메인 스레드에서 그린다:', why);
+        worker.onmessage = worker.onerror = null; worker.terminate(); worker = null; hello = null;
+        wcEl.remove(); cvEl.remove(); wcEl = mk('splash-water-gl'); cvEl = mk('splash-water-2d');
+        if (!root) return;   // 아직 시작 전이다 — start 가 메인 스레드용으로 채비한다
+        send({ type: 'boot', wc: wcEl, cv: cvEl, still: STILL }); if (closed) return;
+        mount(); relayout();
+        if (asked) send({ type: 'ready', land: measureLand() });
+    }
+
+    /** 시작 화면을 끝낸다: 머리 줄 글자를 다시 보이게 하고, 넘겨받은 마무리(promo.js — 시작 화면을 떼어 낸다)를 부른다. 한 번만 돈다 */
+    function end() {
+        if (closed) return; closed = true; clearTimeout(safety);
+        document.body.classList.remove('splash-water-live');
+        const f = cb; cb = null; if (f) f();
+        if (worker) { worker.terminate(); worker = null; } else send({ type: 'stop' });
+    }
+    /** 물 없는 화면(대체 화면·움직임 줄이기)에서의 마무리: 0.8초에 걸쳐 흐려진 뒤 끝낸다 (splash.css .fade-out) */
+    function fade() { if (fading || closed) return; fading = true; clearTimeout(safety); document.body.classList.remove('splash-water-live'); root.classList.add('fade-out'); setTimeout(end, 800); }
+    /** 그리다가 오류가 나면 캔버스를 걷고 index2.html 의 글자 화면으로 돌아간다. 앱이 시작 화면에 갇히지 않게 하는 안전장치 */
+    function fail(err) {
+        console.warn('[시작 화면] 물 화면을 그리지 못해 글자 화면으로 바꾼다:', err && (err.message || err.msg));
+        wcEl.remove(); cvEl.remove(); if (root) root.classList.remove('splash-water-on', 'splash-water-gl'); document.body.classList.remove('splash-water-live');
+        if (worker) { worker.terminate(); worker = null; } else send({ type: 'stop' });
+        api.active = false; if (asked && root) fade(); else closed = true;
     }
 
     const api = {
         /** 새 시작 화면이 떠 있는지. false 면 promo.js 가 옛 방식(흐려지며 사라짐)으로 끝낸다 */
-        active: true,
+        active: false,
+        /** 끝난 뒤에 채워진다: { worker: 별도 일꾼에서 그렸는지, frames: 그린 장면 수, maxGap: 장면 사이의 가장 긴 틈(ms), slow: 틈이 50ms 를 넘은 횟수 }. 끊김을 잴 때 본다 */
+        stats: null,
+        /**
+         * 시작 화면 마크업(#splash-screen)이 생긴 직후에 부른다. 캔버스를 붙이고 그리기를 시작한다.
+         * 예: <script>if (window.SplashWater) SplashWater.start();</script>
+         * [연계] ← index2.html — #splash-screen 과 SplashProgress 인라인 스크립트 바로 뒤 / → mount · relayout · hostTick
+         */
+        start() {
+            if (root || closed) return;
+            root = document.getElementById('splash-screen'); if (!root) return;
+            try {
+                t0 = performance.now(); verEl = root.querySelector('.splash-version'); bodyFont = getComputedStyle(document.body).fontFamily || 'sans-serif';
+                if (!worker) { send({ type: 'boot', wc: wcEl, cv: cvEl, still: STILL }); if (closed) return; }   // 메인 스레드에서 그린다(일꾼을 못 쓰는 기기 · 동작 줄이기)
+                mount(); api.active = true;
+                if (document.fonts) { document.fonts.addEventListener('loadingdone', () => { brandDirty = true; }); if (document.fonts.ready) document.fonts.ready.then(() => { brandDirty = true; }); }
+                relayout(); requestAnimationFrame(hostTick);
+                // 일꾼이 끝내 답하지 않으면 메인 스레드에서 그린다. [없으면] 일꾼이 조용히 안 뜨는 기기에서 로고도 물도 없는 어두운 바탕만 보인다.
+                // 두 번에 나눠 보는 까닭: 메인 스레드가 막혀 있다 풀리면 이 타이머가 밀린 답(hello)보다 먼저 돌 수 있다 — 한 박자 더 기다려 답을 먼저 받는다
+                if (worker && !hello) setTimeout(() => { if (worker && !hello) setTimeout(() => { if (worker && !hello) toMain('일꾼이 응답하지 않는다'); }, 100); }, 1500);
+            } catch (err) { fail(err); }
+        },
         /**
          * 자료를 다 불러왔다고 알린다. 물이 차올랐다 걷힌 뒤(물 없는 화면에서는 흐려진 뒤) done 을 부른다.
          * 예: SplashWater.finish(() => splash.remove())
          * 화면이 가려져 있어 그림이 멈춘 경우에도 끝나도록 시간으로도 지킨다.
          * @param {function():void} done - 시작 화면을 떼어 내는 함수
-         * [연계] ← notice/board/promo.js hideSplash / → markReady · end · fade
+         * [연계] ← notice/board/promo.js hideSplash / → send(ready) → 그리는 쪽 markReady · onEngine(eta · end · fade)
          */
         finish(done) {
-            if (dead) { if (done) done(); return; }
-            cb = done; if (fin) return; fin = true;
-            if (gl) { markReady(); safety = setTimeout(end, Math.max(0, ENDR - T) * 1000 + 1500); }
-            else safety = setTimeout(fade, (STILL ? 0 : Math.max(0, LT[1] - T) * 1000) + 1500);
+            if (closed || !root) { closed = true; if (done) done(); return; }
+            cb = done; if (asked) return; asked = true;
+            // 그리는 쪽이 남은 시간(eta)을 알려 주면 그 시간으로 바꾼다. [없으면] 일꾼이 답하지 못하는 경우 앱이 시작 화면에 갇힌다
+            safety = setTimeout(end, 6000);
+            try { send(liveOn ? { type: 'ready' } : { type: 'ready', land: measureLand() }); } catch (err) { fail(err); }
         } };
 
-    try {
-        if (gl) { root.appendChild(wc); wc.addEventListener('webglcontextlost', e => { e.preventDefault(); dropGL(); }); }
-        root.appendChild(cv); root.classList.add('splash-water-on');
-        sim = makeSim(); layout();
-        if (document.fonts) { document.fonts.addEventListener('loadingdone', () => { brandDirty = true; }); if (document.fonts.ready) document.fonts.ready.then(() => { brandDirty = true; }); }
-        window.SplashWater = api;
-        requestAnimationFrame(frame);
-    } catch (err) { fail(err); }
+    // ───── 머리(<head>)에서 미리: 일꾼을 띄우고, 캔버스의 「그리는 권한」을 넘겨 바탕 한 장을 그려 두게 한다(시작 화면에 붙이는 것은 start).
+    // 일꾼의 코드는 이 파일 자신이다(이 함수의 글을 그대로 넘긴다 — 파일을 한 번 더 받지 않는다).
+    // 못 쓰는 기기(OffscreenCanvas 없는 옛 브라우저 등)와 「동작 줄이기」에서는 건너뛴다 — start 가 메인 스레드에서 그린다.
+    // 크롬 계열(안드로이드 앱의 웹뷰 · 크롬 · 삼성 인터넷 · 엣지)에서만 일꾼을 쓴다. [왜] 일꾼이 그린 그림이 메인 스레드가 막힌 동안에도 화면에 나오는지를
+    // 크롬에서만 확인했다(2026-12-26). 아이폰(사파리 엔진)·파이어폭스는 시험할 기기가 없었다 — 확인 없이 켜면 그림이 안 나와도 알 길이 없다.
+    // 그런 브라우저는 종전처럼 메인 스레드에서 그린다(검증된 길). 실제 기기에서 확인한 뒤에 이 조건을 넓힌다.
+    const BLINK = /(Chrome|Chromium)\/\d/.test(navigator.userAgent || '');   // 아이폰의 크롬은 「CriOS/」라 걸리지 않는다(사파리 엔진이다). 검사용 헤드리스 크롬(HeadlessChrome/)은 걸린다
+    if (!STILL && BLINK && window.Worker && window.Blob && window.URL && URL.createObjectURL && window.OffscreenCanvas && wcEl.transferControlToOffscreen) {
+        try {
+            const url = URL.createObjectURL(new Blob(['(' + splashWater + ')()'], { type: 'text/javascript' })), w = worker = new Worker(url);
+            w.onmessage = e => { if (worker === w) { URL.revokeObjectURL(url); onEngine(e.data); } };
+            w.onerror = e => { if (worker === w) toMain(e && e.message); };
+            const a = wcEl.transferControlToOffscreen(), b = cvEl.transferControlToOffscreen();
+            w.postMessage({ type: 'boot', wc: a, cv: b, still: false, cw: window.innerWidth, ch: window.innerHeight, dpr: window.devicePixelRatio || 1 }, [a, b]);
+        } catch (err) { if (worker) worker.terminate(); worker = null; wcEl = mk('splash-water-gl'); cvEl = mk('splash-water-2d'); }
+    }
+    window.SplashWater = api;
 })();
