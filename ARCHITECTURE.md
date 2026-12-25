@@ -2,7 +2,7 @@
 
 > 이 문서 하나로 앱의 전체 구조·중점 원칙·각 파일의 특징을 파악할 수 있습니다.
 > 자동 생성: `node scripts/refactor/gen_architecture.js > ARCHITECTURE.md` (구조 변경 시 재생성)
-> 마지막 생성 기준: 프론트 JS 173개 · 코드 추가·수정 규칙은 `DEVELOPMENT_GUIDE.md` 참고.
+> 마지막 생성 기준: 프론트 JS 176개 · 코드 추가·수정 규칙은 `DEVELOPMENT_GUIDE.md` 참고.
 
 ---
 
@@ -27,6 +27,7 @@ SEAGNAL(바다날씨)은 해양 기상특보·해양종합정보·해양생활·
 ```
 client/js/
 ├── admin/  ← ⚡ 관리자 센터
+│   ├── admin_api_keys.js
 │   ├── admin_bulletin_ai.js
 │   ├── admin_bulletin_decide.js
 │   ├── admin_bulletin_watch.js
@@ -235,6 +236,7 @@ client/js/
 │   │   ├── locate_toast.js
 │   │   ├── map_font.js
 │   │   ├── pull_refresh.js
+│   │   ├── screen_transitions.js
 │   │   ├── sheet_pull_close.js
 │   │   ├── text_fit.js
 │   │   ├── ui_modal.js
@@ -245,6 +247,8 @@ client/js/
 │       ├── mappings.js
 │       ├── usage_keys.js
 │       └── utils.js
+├── splash/
+│   └── splash_water.js
 └── typhoon/  ← ⚡ 태풍
     ├── location_alert_typhoon_runtime.js
     └── ocean_typhoon.js
@@ -259,6 +263,7 @@ client/js/
 | 파일 | 역할 |
 |------|------|
 | `admin.js` | 통합 관리자 시스템 (인증, 대시보드, 특보 관리) |
+| `admin_api_keys.js` | 관리자 센터 「API 설정」 탭 — 세 칸(만료일 · 호출 횟수 · 키 관리)으로 나눠 보인다. |
 | `admin_bulletin_ai.js` | 통합관리자 → AI 탭 → 하위 탭 「AI 모델 설정」(2026-11-16 이름 바꿈 — 종전 「AI 특보 분석」). |
 | `admin_bulletin_decide.js` | 관리자 → 특보 관리 → 「통보문 관찰」 탭 맨 위의 「⚠ 관리자 확인 필요」 카드 목록과 건 화면(아래에서 올라오는 창). |
 | `admin_bulletin_watch.js` | 관리자 → 특보 관리 → 「통보문 관찰」 탭. 방재기상플랫폼 통보문 관련 기능을 한곳에 모은다. |
@@ -615,6 +620,7 @@ client/js/
 | `locate_toast.js` | 「내 위치」(GPS) 버튼을 눌렀을 때 화면 하단에 진행 토스트를 띄우고 현재 위치를 가져온다. |
 | `map_font.js` | 설정의 「글자 크기」(작게·보통·크게)를 **지도 위에 직접 그리는 글자**에도 적용하기 위한 배율 하나를 들고 있다. |
 | `pull_refresh.js` | 「당겨서 새로고침」 — 화면 맨 위에서 손가락으로 아래로 당겼다 놓으면 파란 동그라미가 돌며 목록을 다시 받는다(당기는 만큼  |
+| `screen_transitions.js` | 화면이 바뀌고(탭) 창이 열리고 닫히고(팝업) 목록이 펼쳐질 때의 움직임을 한곳에서 붙인다. |
 | `sheet_pull_close.js` | 화면 아래에서 올라오는 시트(바텀시트)의 내용이 맨 위까지 올라가 있을 때, |
 | `text_fit.js` | 긴 안내 글을 읽기 좋게 줄을 맞춘다(여러 화면이 함께 쓰는 도구). |
 | `ui_modal.js` | 공통 UI 모달 (기상청 iframe, SEAGNAL 시스템 모달) |
@@ -630,6 +636,12 @@ client/js/
 | `usage_keys.js` | 사용량 통계의 "기능 키 → 한글 이름표" 한 장. 앱이 세는 모든 기능 키는 여기에 |
 | `utils.js` | 전역 상태(appState), 유틸리티 함수, 날짜/시간 포맷팅 |
 
+### `client/js/splash/`
+
+| 파일 | 역할 |
+|------|------|
+| `splash_water.js` | 앱을 열 때 보이는 시작 화면을 그린다. 가운데 파도·박동 로고가 그려지고, 자료를 다 불러오면 |
+
 ### `client/js/typhoon/`
 
 | 파일 | 역할 |
@@ -640,8 +652,8 @@ client/js/
 
 ## 5. 서버 구조 (요약)
 
-- `local_server/routes/` (49) — Express API 라우트
-- `local_server/services/` (158) — 서버 서비스(캐시·푸시·수집 등)
+- `local_server/routes/` (50) — Express API 라우트
+- `local_server/services/` (160) — 서버 서비스(캐시·푸시·수집 등)
 - `local_server/scheduler.js` — 크롤러·수집 스케줄러
 - `local_server/data/` — 런타임 데이터 (Fly 볼륨 /app/local_server/data — 경로 변경 금지)
 - 예외: `services/typhoon_radius.js`·`typhoon_message.js` 는 서버·클라 공용 —

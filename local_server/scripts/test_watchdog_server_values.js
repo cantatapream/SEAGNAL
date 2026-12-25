@@ -277,7 +277,7 @@ const dirOf = (n) => { const d = path.join(tmp, n); fs.mkdirSync(d, { recursive:
         assert.equal(g({ kind: 'collect_fail', item: 'swell', phase: 'fail' }), 'data');
         assert.equal(g({ kind: 'bulletin-decide', key: 'k' }), 'warn!'); assert.equal(g({ type: 'dmdw_login_failed' }), 'warn!'); assert.equal(g({ type: 'dmdw_recovered' }), 'warn');
         assert.equal(g({ adminScreen: 'alert.error-list' }), 'warn!'); assert.equal(g({ type: 'suspicious_alert' }), 'warn!');
-        assert.equal(g({ kind: 'disk_usage', pct: '83' }), 'data'); assert.equal(g({ kind: 'backup_incomplete' }), 'data');
+        assert.equal(g({ kind: 'disk_usage', pct: '83' }), 'data'); assert.equal(g({ kind: 'backup_incomplete' }), 'data'); assert.equal(g({ kind: 'api_key_expiry' }), 'data');
         assert.equal(g({ type: 'comment_report' }), 'etc'); assert.equal(g({ kind: 'legal_amendment' }), 'etc'); assert.equal(g(undefined), 'etc');
     });
     await test('묶음: AI 모델 설정 화면(ai.bulletinAi — AI 챗봇 크레딧 소진·쉼)은 특보가 아니다 → 그 밖 · 급함 아님(적대검증 L1)', async () => {

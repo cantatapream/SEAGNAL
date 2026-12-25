@@ -1,101 +1,27 @@
 {
- "ran_at": "2026-12-12 03:15 KST",
- "source": "인계문 /tmp/claude-0/-home-user-SEAGNAL/65a28e37-0a15-5b32-8183-7e5ec0fb118a/scratchpad/brief.md",
+ "ran_at": "2026-12-25 23:27 KST",
+ "source": "인계문 /tmp/claude-0/-home-user-SEAGNAL/e56e4b1d-d49c-57d0-9aba-9bc5743e5d51/scratchpad/brief.md",
  "summary": {
   "행정규칙": {
-   "보류": 4,
-   "수집": 4,
-   "이미 현행": 1
-  },
-  "법령": {
-   "수집": 1,
-   "보류": 1
+   "수집": 2
   }
  },
  "results": [
   {
-   "id": "chg_20261118_829ef9",
+   "id": "chg_20261224_5ca045",
    "kind": "admrul_unknown_new",
    "layer": "행정규칙",
-   "title": "(군산지방해양수산청) 공유수면 점용·사용허가 면제 대상",
-   "status": "보류(시행 전 20270101 — 그날 뒤에 다시 돌린다)"
-  },
-  {
-   "id": "chg_20261118_bceaf2",
-   "kind": "admrul_unknown_new",
-   "layer": "행정규칙",
-   "title": "재활용가능자원의 분리수거 등에 관한 지침",
-   "status": "보류(시행 전 20270101 — 그날 뒤에 다시 돌린다)"
-  },
-  {
-   "id": "chg_20261121_5b4cdf",
-   "kind": "admrul_unknown_new",
-   "layer": "행정규칙",
-   "title": "석면해체작업감리인 기준",
-   "status": "보류(시행 전 20270220 — 그날 뒤에 다시 돌린다)"
-  },
-  {
-   "id": "chg_20261203_5841ba",
-   "kind": "admrul_unknown_new",
-   "layer": "행정규칙",
-   "title": "연안여객선 운항명령 손실보상금 산정기준",
-   "status": "보류(시행 전 20270101 — 그날 뒤에 다시 돌린다)"
-  },
-  {
-   "id": "chg_20261212_29eac2",
-   "kind": "law_pending",
-   "layer": "시행규칙",
-   "title": "해양생태계의 보전 및 관리에 관한 법률",
+   "title": "바닷가 관리지침",
    "status": "수집",
-   "note": "✓ 수집 해양생태계의보전및관리에관한법률 시행규칙 시행 20270101 MST 292711 → local_server/knowledge/legal/raw/07_해양환경생태/해양생태계의보전및관리에관한법률/_대기/20270101/시행규칙.txt (20,591자)"
+   "note": "local_server/knowledge/legal/raw/07_해양환경생태/공유수면관리및매립에관한법률/행정규칙/바닷가관리지침.txt · 별표: 별표없음 1"
   },
   {
-   "id": "chg_20261212_200e6e",
-   "kind": "law_amended",
-   "layer": "시행규칙",
-   "title": "폐기물관리법",
-   "status": "보류(meta MST 291947 ≠ 보고서 289271)",
-   "note": "{\"status\": \"보류(meta MST 291947 ≠ 보고서 289271)\"}"
-  },
-  {
-   "id": "chg_20261212_785338",
-   "kind": "admrul_amended",
-   "layer": "행정규칙",
-   "title": "수입수산물 유통이력신고 및 이력조사에 관한 고시",
-   "status": "수집",
-   "note": "옛 판번호 2100000272236 로 찾은 1파일 — 갱신 local_server/knowledge/legal/raw/12_수산물유통/수산물유통의관리및지원에관한법률/행정규칙/수입수산물유통이력신고및이력조사에관한고시.txt · 별표: 다시썼다 5"
-  },
-  {
-   "id": "chg_20261212_81a0ed",
-   "kind": "admrul_amended",
-   "layer": "행정규칙",
-   "title": "포항항 1종 항만배후단지관리규정",
-   "status": "이미 현행",
-   "note": "1파일"
-  },
-  {
-   "id": "chg_20261212_3be950",
+   "id": "chg_20261224_4f1b02",
    "kind": "admrul_unknown_new",
    "layer": "행정규칙",
-   "title": "멸종위기 야생생물의 인공증식에 관한 규정",
+   "title": "통합관리사업장의 배출 및 방지시설 운영ㆍ관리와 허가조건 이행에 대한 전산 기록·보존에 관한 고시",
    "status": "수집",
-   "note": "local_server/knowledge/legal/raw/15_관련타부처/폐기물관리법/행정규칙/멸종위기야생생물의인공증식에관한규정.txt · 별표: 새로썼다 2"
-  },
-  {
-   "id": "chg_20261212_93dbee",
-   "kind": "admrul_amended",
-   "layer": "행정규칙",
-   "title": "한강수계 수변구역 변경",
-   "status": "수집",
-   "note": "옛 판번호 2100000254254 로 찾은 1파일 — 갱신 local_server/knowledge/legal/raw/15_관련타부처/물환경보전법/행정규칙/한강수계수변구역변경.txt · 별표: 별표없음 1"
-  },
-  {
-   "id": "chg_20261212_6b9f2e",
-   "kind": "admrul_unknown_new",
-   "layer": "행정규칙",
-   "title": "정부비축사업관리규정",
-   "status": "수집",
-   "note": "local_server/knowledge/legal/raw/12_수산물유통/농수산물품질관리법/행정규칙/정부비축사업관리규정.txt · 별표: 새로썼다 6"
+   "note": "local_server/knowledge/legal/raw/15_관련타부처/폐기물관리법/행정규칙/통합관리사업장의배출및방지시설운영ㆍ관리와허가조건이행에대한전산기록·보존에관한고시.txt · 별표: 새로썼다 1"
   }
  ]
 }

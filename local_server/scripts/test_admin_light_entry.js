@@ -58,6 +58,7 @@ const KNOWN_ABSENT = {
     updateBuoyButtonColors: 'data.js loadBackgroundData 안(typeof 로 가름 · 부이 단추)',
     handleConnectivityPopup: 'data.js fetchAllData 원본 안(typeof 로 가름 · 연결 끊김 창 — admin_trigger.js)',
     // ── 지도·특보 화면으로 옮겨 가는 길(관리자 센터 안에서는 안 쓴다)
+    ScreenTransitions: 'config.js slideDown·slideUp(있을 때만 씀 — 화면 전환 움직임. 가벼운 입구에서는 원래 방식으로 펼친다)',
     switchMainTab: 'config.js 부이 위치 보기 · push_open.js 특보 탭 열기(typeof 로 가름 — 가벼운 입구에서는 그 앞에서 평소 앱 주소로 이동한다: open 의 __ADMIN_LIGHT__ 줄 · 3부가 본다)',
     getOceanMap: 'config.js 부이 위치 보기(지도)',
     showBuoyModal: 'config.js 부이 위치 보기(지도)',
@@ -83,6 +84,7 @@ const KNOWN_ABSENT = {
     loadPromoComments: 'promo.js 공지 글 보기 창의 댓글(typeof 로 가름 — 관리자 센터는 글쓰기 창만 쓴다)',
     initCommentToggleListener: 'promo.js 글쓰기 창의 댓글 허용 칸 듣기(typeof 로 가름)',
     SplashProgress: 'data.js fetchAllData 원본 안(시작 화면 진행 막대 — 있을 때만)',
+    SplashWater: 'promo.js hideSplash(물이 차오르는 시작 화면 — 있을 때만 맡기고, 없으면 종전처럼 흐려지며 끝낸다)',
     _showOceanToast: 'zone_split.js 관심해역 고르기의 안내 글(typeof 로 가름 — 사용자 설정 화면)',
     LocationAlertSettings: 'location_alert_background.js · runtime.js 사용자 동의 설정(없으면 저장해 둔 표시로 본다) — 위치 기반 탭은 getPosition · loadFeatures · locateZone 만 쓴다',
 };

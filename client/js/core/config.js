@@ -56,6 +56,7 @@ const CONFIG = {
 // ============================================================================
 function slideDown(element, duration = 300) {
     if (!element || element.style.display === 'block') return;
+    if (window.ScreenTransitions && window.ScreenTransitions.fold(element, true)) return;   // 화면 전환 부품이 맡는다(2026-12-26) — PC·「동작 줄이기」면 아래 원래 방식
 
     element.style.display = 'block';
     element.style.overflow = 'hidden';
@@ -85,6 +86,7 @@ function slideDown(element, duration = 300) {
  */
 function slideUp(element, duration = 300) {
     if (!element || element.style.display === 'none') return;
+    if (window.ScreenTransitions && window.ScreenTransitions.fold(element, false)) return;
 
     element.style.overflow = 'hidden';
     element.style.height = element.scrollHeight + 'px';

@@ -363,6 +363,7 @@ async function check(name, fn) { try { await fn(); console.log('✅', name); pas
             await p.waitForFunction(() => document.getElementById('zone-setup-card').textContent.includes('제주 특보구역을 선택해주세요'));
             assert.ok((await p.textContent('#zone-setup-card')).includes('1 / 1'));
             await p.waitForFunction(() => window.__zsMap && window.__zsLayer && window.__zsLayer.getSource().getFeatures().length > 0 && window.__zsMap.getSize() && window.__zsMap.getSize()[1] > 0, null, { timeout: 8000 });
+            await p.waitForTimeout(500);   // 단계가 옆으로 넘어오는 움직임(2026-12-26 화면 전환 0.42초)이 끝난 자리에서 누른다
             const pt = await p.evaluate(() => {
                 const m = window.__zsMap, f = window.__zsLayer.getSource().getFeatures().find((x) => x.get('name') === '제주도북부앞바다'); m.renderSync();
                 const g = f.getGeometry(), c = g.getType() === 'Polygon' ? g.getInteriorPoint().getCoordinates() : g.getInteriorPoints().getCoordinates()[0];
@@ -374,7 +375,7 @@ async function check(name, fn) { try { await fn(); console.log('✅', name); pas
             /* 2026-12-10 마침 화면이 생겼다 — 「관심해역을 설정했습니다」. 알림 대상이 이미 「관심 해역」(기본값)이면 묻지 않고 [확인] 하나만 */
             assert.ok((await p.textContent('#zone-setup-card')).includes('관심해역을 설정했습니다'));
             assert.ok((await p.textContent('#zone-setup-card')).includes('관심해역 1곳을 저장했습니다'));
-            assert.equal(await p.locator('#zone-setup-card button').count(), 1, '알림 대상이 관심 해역이면 단추는 [확인] 하나');
+            assert.equal(await p.locator('#zone-setup-card button:not([data-sgtr-old] button)').count(), 1,   /* data-sgtr-old = 옆으로 밀려 나가는 앞 단계의 그림(0.42초) */ '알림 대상이 관심 해역이면 단추는 [확인] 하나');
             await btn('확인');
             assert.equal(await p.locator('#zone-setup-overlay').count(), 0);
             await p.waitForSelector('#zone-setup-done-toast');
