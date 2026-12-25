@@ -6,6 +6,7 @@
     "chartjs-plugin-datalabels.min.js",
     "ol.js",
     "suncalc.min.js",
+    "splash_water.js",
     "screen_error_report.js",
     "ios_ui.js",
     "sheet_pull_close.js",

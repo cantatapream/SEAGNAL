@@ -84,6 +84,7 @@ const KNOWN_ABSENT = {
     loadPromoComments: 'promo.js 공지 글 보기 창의 댓글(typeof 로 가름 — 관리자 센터는 글쓰기 창만 쓴다)',
     initCommentToggleListener: 'promo.js 글쓰기 창의 댓글 허용 칸 듣기(typeof 로 가름)',
     SplashProgress: 'data.js fetchAllData 원본 안(시작 화면 진행 막대 — 있을 때만)',
+    SplashWater: 'promo.js hideSplash(물이 차오르는 시작 화면 — 있을 때만 맡기고, 없으면 종전처럼 흐려지며 끝낸다)',
     _showOceanToast: 'zone_split.js 관심해역 고르기의 안내 글(typeof 로 가름 — 사용자 설정 화면)',
     LocationAlertSettings: 'location_alert_background.js · runtime.js 사용자 동의 설정(없으면 저장해 둔 표시로 본다) — 위치 기반 탭은 getPosition · loadFeatures · locateZone 만 쓴다',
 };
