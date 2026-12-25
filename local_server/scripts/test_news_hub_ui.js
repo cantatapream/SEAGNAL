@@ -174,7 +174,7 @@ async function check(name, fn) { try { await fn(); console.log('✅', name); pas
         // 공지 칸 — 알약 없음 · 조회·날짜가 맨 오른쪽(반응 · 조회 · 날짜 순)
         await check('[공지사항] 검색창+목록 · 줄 끝에 반응·조회(눈)·날짜 순으로 맨 오른쪽', async () => {
             await page.click('#nhub-tabs .nhub-tab[data-nhub="notice"]');
-            await page.waitForFunction(() => document.querySelectorAll('#promo-list .promo-item').length === 1);
+            await page.waitForFunction(() => document.querySelectorAll('#promo-list .promo-item').length === 1 && !document.documentElement.hasAttribute('data-sgtr-vt') && document.querySelector('#promo-list').offsetWidth > 0);   // 탭이 넘어온 뒤에 잰다(2026-12-26 화면 전환)
             // 정렬은 화면 위치로 본다 — 계산된 justify-content 글자는 브라우저 판마다 다르다(GitHub 검사 브라우저는 flex-end 를 'flow-end' 로 돌려줘 실패했다, PR #1560)
             const m = await page.$eval('#promo-list .promo-item .promo-item-meta', (x) => { const box = x.parentElement.getBoundingClientRect(), first = x.firstElementChild.getBoundingClientRect(), last = x.lastElementChild.getBoundingClientRect();
                 return { order: [...x.children].map((c) => c.className), gap: box.right - last.right, firstFromLeft: (first.left - box.left) / box.width }; });
