@@ -139,7 +139,7 @@
     // 물결·방울 계산은 늘 실제 시간으로 하고, 연출만 τ 를 따른다. WT[n] = 실제 시각 n/240초의 τ
     const LT = [.15, 2.1, 2.2, 3.4];   // 가운데 로고(확정안 속도 그대로): 선이 그려지는 시간, 빛이 지나가는 시간(초)
     const WATER = [1, .55];            // 물(「아주 빠르게」): 차오르는 시간, 걷히는 시간(초)
-    const RISE = [.25, 1.85];          // 기다리는 물: 바닥에서 글자 밑까지 올라오는 시간(초, 시작~끝). 자료와 상관없이 늘 같다
+    const RISE = [0, 1.2];            // 기다리는 물: 바닥에서 글자 밑까지 올라오는 시간(초, 시작~끝). 자료와 상관없이 늘 같다. 곧바로 빠르게 올라와 끝에서 잦아든다
     let WT = [0], Q = 0, PQ = 0, READY = Infinity, AT = Infinity, ENDR = Infinity;
     /** 지금 앱이 자료를 얼마나 불러왔는지 읽는다. 예: progress() → { ceil: 52, label: '기상 특보 불러오는 중…', done: false } [연계] → index2.html 인라인 SplashProgress.get */
     function progress() { const p = window.SplashProgress; return (p && p.get && p.get()) || { ceil: 50, label: '', done: false }; }
@@ -153,7 +153,7 @@
     function extend(tr) {
         if (READY < Infinity) return;
         const ceil = Math.min(.96, progress().ceil / 100);
-        while ((WT.length - 1) / 240 < tr + .03) { const n = WT.length; Q = .96 * sm(seg(n / 240, RISE[0], RISE[1])); PQ += (ceil - PQ) * 1.6 / 240; WT.push(2.2 * Q); }
+        while ((WT.length - 1) / 240 < tr + .03) { const n = WT.length; const u = 1 - seg(n / 240, RISE[0], RISE[1]); Q = .96 * (1 - u * u); PQ += (ceil - PQ) * 1.6 / 240; WT.push(2.2 * Q); }
     }
     /**
      * 자료가 다 준비됐다고 알린다. 이때부터의 시간표(물이 차오르고 걷히는 것)를 끝까지 정한다.
