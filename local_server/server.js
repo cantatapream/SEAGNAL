@@ -40,6 +40,8 @@
 //    관리자센터 > 점검 > "서버로그" 탭에서 조회. 최대한 일찍 init 해 이후 로그를 포착.
 // ============================================================================
 try { require('./services/server_logger').init(); } catch (_e) { /* 로깅 실패해도 서버는 정상 기동 */ }
+// [API 호출 횟수 2026-12-25] 바깥 API 를 부를 때마다 세기 시작 — 다른 서비스가 첫 요청을 보내기 전에 켠다(관리자 센터 「API 설정」 → 「호출 횟수」).
+try { require('./services/api_call_count').start(); } catch (e) { console.error('[ApiCallCount] 시작 실패(호출 횟수가 세어지지 않는다):', e && e.message); }
 
 // ============================================================================
 // 1. 설정 및 서비스 초기화
@@ -288,6 +290,7 @@ app.use(require('./routes/tide_year'));   // 관리자 「조석」 탭 — 다�
 // 지난 실행에서 남은 수집 자식이 살아 있으면 끝낸다 — 새 서버가 또 띄워 같은 파일에 둘이 쓰지 않게(설계 §9-4)
 try { require('./services/tide_year_job').get().boot(); } catch (e) { console.error('[tide_year] boot 실패:', e && e.message); }
 app.use(require('./routes/claude_relay'));   // 관리자 「클로드」 방 — 앱에서 쓴 글을 예약 세션에 전달·답·조치·정하실 것(services/claude_relay.design.md)
+app.use(require('./routes/api_key_expiry'));   // 관리자 「API 설정」 탭 — API 키 만료일 목록·갱신(services/api_key_expiry.js)
 app.use(require('./routes/data_collection'));  // 관리자 점검 → 데이터 수집현황(수집 목록) — 같은 토큰 인증
 app.use(require('./routes/station_briefing'));  // 활동지점 안전 브리핑(파출소 관할) — 노출 판정·관리자 설정(같은 토큰 인증)
 app.use(require('./routes/bulletin_watch'));  // 통보문 관찰기 기록 내려받기(관리자 토큰) — 관찰용, 특보현황 안 바꿈
@@ -372,6 +375,13 @@ cron.schedule('40 23 * * *', () => {
 //          파일 I/O 를 동기적으로 수행하여 startup 을 늘리는 원인이었다.
 //          → app.listen() 콜백 안으로 이동하여 listen 이후에 비동기로 실행한다.
 //          누락 방지 효과는 동일 (listen 직후 한 번 실행).
+
+// 매일 KST 10:00 에 만료가 30일 안으로 남은(또는 지난) API 키가 있으면 관리자 푸시 1통 — 사용자 확정 2026-12-25
+// [연계] services/api_key_expiry.js → notify() · 만료일 목록 config/api_key_expiry.json
+cron.schedule('0 10 * * *', () => {
+    require('./services/api_key_expiry').notify()
+        .catch((e) => console.error('[ApiKeyExpiry] 만료 알림 실패:', e && e.message));
+}, { timezone: 'Asia/Seoul' });
 
 // 매일 KST 00:05 에 클라우드 백업 자동 실행
 cron.schedule('5 0 * * *', () => {
@@ -526,6 +536,8 @@ function _gracefulShutdown(signal) {
     } catch (e) {
         console.error('[shutdown] appEvents flushSync 실패:', e && e.message);
     }
+    // [추가 2026-12-25] API 호출 횟수도 동기 flush — 1분마다만 쓰므로 꺼질 때 남은 것을 적는다.
+    try { require('./services/api_call_count').flushSync(); } catch (e) { console.error('[shutdown] apiCallCount flushSync 실패:', e && e.message); }
     // [추가] 백그라운드 빌드(build-gzip) 자식 프로세스가 아직 살아있다면 함께 종료.
     //   - 부팅 직후 종료가 빠르게 일어나면 압축이 진행 중일 수 있고, 좀비 프로세스로
     //     남으면 컨테이너 종료 grace period 가 지나 SIGKILL 로 강제 종료될 위험이 있다.

@@ -268,7 +268,7 @@ bash scripts/refactor/verify_all.sh      # 게이트 + 스위트 전부
 | — | 서버 스모크 (대표 엔드포인트) | (`verify_all.sh` 안에서 바로) |
 | `V6` | API 자식 오염 가드 | (`verify_all.sh` 안에서 바로) |
 
-### ⓑ 테스트 스위트 267 개 — 같은 게이트가 이어서 돈다
+### ⓑ 테스트 스위트 270 개 — 같은 게이트가 이어서 돈다
 
 | 검사 이름 | 무엇을 못박나 |
 |---|---|
@@ -502,6 +502,8 @@ bash scripts/refactor/verify_all.sh      # 게이트 + 스위트 전부
 | `test_sheet_pull_close` | 바텀시트 본문을 아래로 당겨 닫기(client/js/shared/ui/sheet_pull_close.js) 시험 |
 | `test_push_open` | 푸시 알림을 눌렀을 때 「다시 불러오기 없이 그 화면을 바로 연다」(client/js/push/push_open.js)와 |
 | `test_admin_push_screen` | 관리자 알림을 눌렀을 때 「그 알림이 말하는 관리자 센터 화면」이 열리도록 서버가 주소에 싣는 화면 열쇠(&admin=…)를 시험한다. |
+| `test_api_key_expiry` | API 키 만료 한 달 전부터 매일 10시에 가는 관리자 푸시(services/api_key_expiry.js)를 고정한다. |
+| `test_api_call_count` | 바깥 API 호출 횟수 세기(services/api_call_count.js)를 고정한다. |
 | `test_web_push_personal` | 한 사람에게만 가는 알림(관리자와 대화 답변 · AI 답변 완료)이 아이폰·아이패드 홈 화면 앱 구독 줄에도 가는지 본다. |
 | `test_location_alert_exposure` | 위치기반 「노출 범위」(일반 공개/관리자만/모두 비노출) 검증 |
 | `test_inapp_update_flow` | 앱 안 업데이트(유연형) 화면 흐름 검증 |
@@ -514,6 +516,7 @@ bash scripts/refactor/verify_all.sh      # 게이트 + 스위트 전부
 | `test_push_auto_path_check` | [임시] 「자동 푸시 경로 점검」이 실제 사용자에게 절대 가지 않는지 검증 |
 | `test_stats_admin_guard` | 통계 조회 주소가 관리자 열쇠(X-Admin-Token) 없이는 안 열리는지 본다 (2026-12-14 — 종전에는 누구나 읽을 수 있었다). |
 | `test_stats_day_card_ui` | 관리자 「방문자 통계」 일별 보기의 「일자별 상세」 카드·날짜 휠 피커를 휴대폰 크기 브라우저로 눌러 본다. |
+| `test_admin_api_tab` | 관리자 센터 「API 설정」 탭(만료일·호출 횟수·키 관리)과 만료일·호출 횟수 서버 경로를 본다 (2026-12-25). |
 | `test_device_activity` | 2026-12-14 통계 바탕 고치기 — 「어느 폰이 언제 왔나」 기록과 기능 사용 창구의 검사가 약속대로 도는지 본다. |
 | `test_push_open_log` | 2026-12-14 통계 고도화 2단계 — 「푸시를 몇 대에 보냈고 몇 대가 눌러 들어왔나」 기록이 약속대로 도는지 본다. |
 | `test_stats_insight` | 2026-12-14 통계 고도화 3단계 — 종합 통계 새 화면에 들어가는 숫자와 화면이 약속대로 나오는지 본다. |

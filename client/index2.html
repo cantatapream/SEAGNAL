@@ -2778,6 +2778,8 @@
     </script>
     <link rel="stylesheet" href="js/marine-life/risk-forecast/risk_forecast.css?v=20261019beachui">
     <link rel="stylesheet" href="js/forecast/station-briefing/station_briefing.css?v=20261210more">
+    <!-- 관리자 센터 「API 설정」 탭 — 전부 .ak · .aks 아래라 다른 화면엔 영향 없음 -->
+    <link rel="stylesheet" href="js/admin/admin_api_keys.css?v=ApiCalls_20261225">
     <!-- 해양종합정보 「새 모드」(탭 10회 누르면 켜지는 통합 메뉴) — 전부 body.om-mode 아래라 평소 화면엔 영향 없음 -->
     <link rel="stylesheet" href="js/ocean-map/menu/ocean_menu.css?v=20261211a">
     <link rel="stylesheet" href="js/ocean-map/layers/tide_points_layer.css?v=TitleFit_20261211">
@@ -5864,11 +5866,13 @@
     <script src="js/admin/admin_tide_year.js?v=Icon_20261209"></script>
     <!-- 관리자 → 「클로드」 탭(클라우드 Claude 세션과 대화·정하실 것·예약 작업·보고함 — 2026-12-15) — admin.js switchUnifiedAdminTab('claude') 이 부른다 -->
     <script src="js/admin/admin_claude_relay.js?v=Claude_20261216a"></script>
+    <!-- 관리자 → 「API 설정」 탭(만료일·수집 상태·키 관리 — 2026-12-25) — admin.js switchUnifiedAdminTab('api') 이 부른다 -->
+    <script src="js/admin/admin_api_keys.js?v=ApiCalls_20261225"></script>
     <!-- [AI 특보 분석] AI 탭 하위 탭(특보 읽기·참고사항 해석의 AI 우선순위). admin.js switchAiSubTab 이 부른다 -->
     <script src="js/admin/admin_bulletin_ai.js?v=Icon_20261209"></script>
     <!-- 게시판 관리 → 어황정보·오늘의 뉴스 칸(2026-11-21 시안 8-2·8-3) — admin_collect.js switchNhubAdminTab 이 부른다 -->
     <script src="js/admin/admin_news_hub.js?v=NHub_20261121"></script>
-    <script src="js/admin/admin_collect.js?v=StatsDay_20261220"></script>
+    <script src="js/admin/admin_collect.js?v=ApiTab_20261225"></script>
     <script src="js/admin/admin_survey.js?v=IconColor_20261209"></script>
     <script src="js/admin/admin_report.js?v=Icon_20261209b"></script>
     <!-- [관리자와 대화] 관리자 센터 → 제보·신고 → 「관리자와 대화」 탭(방 목록·대화방). admin_report.js 다음(그 파일의 차단 함수 _blockReportUser 를 빌려 씀) -->
