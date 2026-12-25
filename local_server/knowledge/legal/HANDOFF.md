@@ -1554,6 +1554,10 @@ reach_eval 20→**18** · xref 0. **기준선은 하나도 건드리지 않았�
 ## 작업 로그 (append-only · 최신이 위)
 > 형식: `### [YYYY-MM-DD HH:MM KST] 🟢착수 / ✅완료 — 제목` + 무엇을·어떻게·진행률·다음.
 
+### [2026-12-25 22:24 KST] ✅완료 — API 키 만료 한 달 전부터 매일 10시 관리자 푸시
+services/api_key_expiry.js(list·setExpiry·notify)·config/api_key_expiry.json(처음 목록 34개, 만료일 모르는 8개는 null)·server.js cron 10:00 KST. 관리자에게만 하루 한 통, 만료 뒤에도 날짜를 갱신할 때까지 보낸다. 갱신한 날짜는 운영 볼륨 data/api_key_expiry.json 에 남는다. 다음: 관리자 센터 API 탭의 날짜 갱신 화면(별도 작업)이 setExpiry 를 부른다. main 병합은 사용자 확인 뒤.
+
+
 ### [2026-12-25 22:12 KST] 🟢착수 — API 키 만료 한 달 전부터 매일 10시 관리자 푸시
 사용자 2026-12-25 원문: 「앱에서 api가 만료되기 한달전부터 하루에 한번씩 10시에 푸시알림이 나타나도록 해줘. 푸시알림 안을 만들어볼래 ?」 만료일 목록(config/api_key_expiry.json)과 발송(services/api_key_expiry.js)을 새로 만들고 server.js cron 에 건다. 받는 사람은 관리자(내 해석).
 
