@@ -40,6 +40,8 @@
 //    관리자센터 > 점검 > "서버로그" 탭에서 조회. 최대한 일찍 init 해 이후 로그를 포착.
 // ============================================================================
 try { require('./services/server_logger').init(); } catch (_e) { /* 로깅 실패해도 서버는 정상 기동 */ }
+// [API 호출 횟수 2026-12-25] 바깥 API 를 부를 때마다 세기 시작 — 다른 서비스가 첫 요청을 보내기 전에 켠다(관리자 센터 「API 설정」 → 「호출 횟수」).
+try { require('./services/api_call_count').start(); } catch (e) { console.error('[ApiCallCount] 시작 실패(호출 횟수가 세어지지 않는다):', e && e.message); }
 
 // ============================================================================
 // 1. 설정 및 서비스 초기화
@@ -534,6 +536,8 @@ function _gracefulShutdown(signal) {
     } catch (e) {
         console.error('[shutdown] appEvents flushSync 실패:', e && e.message);
     }
+    // [추가 2026-12-25] API 호출 횟수도 동기 flush — 1분마다만 쓰므로 꺼질 때 남은 것을 적는다.
+    try { require('./services/api_call_count').flushSync(); } catch (e) { console.error('[shutdown] apiCallCount flushSync 실패:', e && e.message); }
     // [추가] 백그라운드 빌드(build-gzip) 자식 프로세스가 아직 살아있다면 함께 종료.
     //   - 부팅 직후 종료가 빠르게 일어나면 압축이 진행 중일 수 있고, 좀비 프로세스로
     //     남으면 컨테이너 종료 grace period 가 지나 SIGKILL 로 강제 종료될 위험이 있다.

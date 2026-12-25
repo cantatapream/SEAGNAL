@@ -259,7 +259,7 @@ client/js/
 | 파일 | 역할 |
 |------|------|
 | `admin.js` | 통합 관리자 시스템 (인증, 대시보드, 특보 관리) |
-| `admin_api_keys.js` | 관리자 센터 「API 설정」 탭 — 세 칸(만료일 · 수집 상태 · 키 관리)으로 나눠 보인다. |
+| `admin_api_keys.js` | 관리자 센터 「API 설정」 탭 — 세 칸(만료일 · 호출 횟수 · 키 관리)으로 나눠 보인다. |
 | `admin_bulletin_ai.js` | 통합관리자 → AI 탭 → 하위 탭 「AI 모델 설정」(2026-11-16 이름 바꿈 — 종전 「AI 특보 분석」). |
 | `admin_bulletin_decide.js` | 관리자 → 특보 관리 → 「통보문 관찰」 탭 맨 위의 「⚠ 관리자 확인 필요」 카드 목록과 건 화면(아래에서 올라오는 창). |
 | `admin_bulletin_watch.js` | 관리자 → 특보 관리 → 「통보문 관찰」 탭. 방재기상플랫폼 통보문 관련 기능을 한곳에 모은다. |
@@ -641,7 +641,7 @@ client/js/
 ## 5. 서버 구조 (요약)
 
 - `local_server/routes/` (50) — Express API 라우트
-- `local_server/services/` (158) — 서버 서비스(캐시·푸시·수집 등)
+- `local_server/services/` (159) — 서버 서비스(캐시·푸시·수집 등)
 - `local_server/scheduler.js` — 크롤러·수집 스케줄러
 - `local_server/data/` — 런타임 데이터 (Fly 볼륨 /app/local_server/data — 경로 변경 금지)
 - 예외: `services/typhoon_radius.js`·`typhoon_message.js` 는 서버·클라 공용 —
