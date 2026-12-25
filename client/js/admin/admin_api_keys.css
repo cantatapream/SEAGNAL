@@ -1,0 +1,79 @@
+/* ============================================================================
+ * 파일명: client/js/admin/admin_api_keys.css
+ * 역할  : 관리자 센터 「API 설정」 탭의 모양 — 칸 단추(.ak-tabs) · 카드와 줄(.ak-card·.ak-row) ·
+ *         한도 막대(.ak-bar) · 아래에서 올라오는 창(.aks) · 최근 7일 막대(.ak-ch).
+ *         ★모든 이름이 ak 로 시작한다. 글꼴은 앱 것(Inter · Noto Sans KR)을 물려받는다.
+ * [연계] js/admin/admin_api_keys.js(이 이름을 붙인다) · index2.html(<link>) ·
+ *        services/admin_light_page.js(가벼운 입구가 index2.html 의 <link> 를 그대로 옮긴다)
+ * ============================================================================ */
+.ak, .aks { color: #e2e8f0; font-size: 14px; line-height: 1.5; word-break: keep-all; }
+.ak { display: flex; flex-direction: column; gap: 12px; }
+.ak *, .aks * { box-sizing: border-box; }
+.ak button, .aks button { font: inherit; color: inherit; cursor: pointer; }
+.ak button:focus-visible, .aks button:focus-visible, .aks input:focus-visible { outline: 2px solid #7dd3fc; outline-offset: -2px; }
+.ak-body { display: flex; flex-direction: column; gap: 12px; }
+
+/* 칸 단추 */
+.ak-tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; padding: 4px; border-radius: 12px; background: rgba(0, 0, 0, 0.3); }
+.ak .ak-tabs button { height: 44px; border: 1px solid transparent; border-radius: 9px; background: none; color: #a9b8cf; font-weight: 700; }
+.ak .ak-tabs button[aria-pressed="true"] { background: rgba(56, 189, 248, 0.16); border-color: #2f7ea8; color: #7dd3fc; }
+
+/* 카드와 줄 */
+.ak-card { border-radius: 14px; background: rgba(255, 255, 255, 0.04); border: 1px solid rgba(255, 255, 255, 0.1); overflow: hidden; }
+.ak-pad { padding: 14px; }
+.ak-warn { border-color: #a16207; }
+.ak-h { font-size: 13px; font-weight: 700; color: #a9b8cf; margin: 6px 2px -4px; }
+.ak-row { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 56px; padding: 9px 14px; border: 0; border-top: 1px solid rgba(255, 255, 255, 0.07); background: none; text-align: left; }
+.ak-row:first-child { border-top: 0; }
+.ak-g { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.ak-n, .ak-s, .ak-g > .ak-bar { display: block; }
+.ak-n { font-weight: 700; color: #f1f5f9; }
+.ak-s { font-size: 13px; font-weight: 400; color: #a9b8cf; }
+.ak-n .ak-s { display: inline; }
+.ak-r { margin-left: auto; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.ak-r b { font-size: 16px; color: #fff; }
+.ak-top { display: flex; align-items: baseline; gap: 8px; }
+.ak-chev { width: 12px; flex: none; text-align: center; font-size: 12px; color: #64748b; }
+.ak-sub { padding-left: 24px; background: rgba(0, 0, 0, 0.16); }
+.ak .ak-more { justify-content: center; min-height: 48px; background: rgba(0, 0, 0, 0.16); color: #7dd3fc; font-weight: 700; }
+.ak-am { color: #fbbf24; }
+.ak-red { color: #fca5a5; font-weight: 700; }
+.ak-gr { color: #6ee7b7; }
+.ak-title { font-size: 17px; font-weight: 800; color: #fff; }
+.ak-big { font-size: 28px; line-height: 1.2; font-weight: 800; color: #fff; font-variant-numeric: tabular-nums; }
+.ak-msg { position: sticky; top: 0; z-index: 2; padding: 11px 14px; border-radius: 12px; background: #10302c; border: 1px solid #1f6f60; color: #a7f3d0; font-weight: 700; }
+.ak-err { padding: 14px; border-radius: 12px; background: #3b0d0d; border: 1px solid #7f1d1d; color: #fecaca; }
+.ak-load { text-align: center; padding: 30px; color: #a9b8cf; }
+
+/* 단추 */
+.ak-b { display: flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 14px; border: 1px solid rgba(255, 255, 255, 0.24); border-radius: 10px; background: none; color: #e2e8f0; font-weight: 700; text-decoration: none; }
+.ak button.ak-b, .aks button.ak-b { font-weight: 700; }
+.ak button.ak-b-y { border: 0; background: #fbbf24; color: #1c1403; }
+.aks button.ak-b-k { border: 0; background: #38bdf8; color: #06233a; }
+.aks button.ak-b-d { border-color: #b91c1c; color: #fca5a5; }
+.aks button:disabled { opacity: 0.45; }
+.ak-btns { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; }
+
+/* 한도 막대 — 한도를 아는 것에만 그린다 */
+.ak-bar { height: 6px; margin-top: 7px; border-radius: 3px; background: rgba(255, 255, 255, 0.12); overflow: hidden; }
+.ak-bar i { display: block; height: 100%; border-radius: 3px; background: #38bdf8; }
+.ak-bar i.near { background: #fbbf24; }
+.ak-bar i.full { background: #f87171; }
+
+/* 아래에서 올라오는 창 */
+.aks { position: fixed; inset: 0; z-index: 20000; display: flex; align-items: flex-end; justify-content: center; background: rgba(3, 8, 18, 0.72); }
+.aks > div { display: flex; flex-direction: column; gap: 14px; width: 100%; max-width: 520px; max-height: 88vh; overflow-y: auto; padding: 20px 20px calc(24px + env(safe-area-inset-bottom, 0px)); border-top: 1px solid rgba(255, 255, 255, 0.14); border-radius: 20px 20px 0 0; background: #1a2639; }
+.aks h3 { margin: 0; font-size: 18px; font-weight: 800; color: #fff; }
+.aks label { font-weight: 700; }
+.ak-in { display: block; width: 100%; height: 48px; margin-top: 6px; padding: 0 14px; border: 1px solid #6b86b5; border-radius: 10px; background: #0f192c; color: #fff; color-scheme: dark; font: inherit; font-size: 16px; font-weight: 700; }
+.ak-res { padding: 12px 14px; border-radius: 10px; background: #0f192c; font-weight: 700; }
+.ak-line { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-top: 1px solid rgba(255, 255, 255, 0.09); }
+.ak-kv { display: flex; justify-content: space-between; gap: 10px; margin-top: 10px; font-variant-numeric: tabular-nums; }
+
+/* 최근 7일 막대 */
+.ak-ch { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; align-items: end; margin-top: 8px; }
+.ak-ch > div { text-align: center; font-size: 12px; line-height: 1.4; color: #a9b8cf; font-variant-numeric: tabular-nums; }
+.ak-ch u { display: block; width: 24px; margin: 3px auto 4px; border-radius: 4px 4px 0 0; background: #38bdf8; text-decoration: none; overflow: hidden; }
+.ak-ch u.now { background: #7dd3fc; }
+.ak-ch u.none { height: 56px; background: none; border: 1px dashed #64748b; border-radius: 4px; }
+.ak-ch s { display: block; background: #f87171; }

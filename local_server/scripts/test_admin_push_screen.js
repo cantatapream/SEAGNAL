@@ -60,6 +60,7 @@ const TABLE = [
     [{ type: 'tide_year_review_done' }, 'tide'],
     [{ type: 'subscriber_audit_failed' }, 'stats'],
     [{ kind: 'collect_fail' }, 'maintenance.data'],
+    [{ kind: 'api_key_expiry' }, 'api'],
     [{ type: 'comment_report' }, 'report.comment'],
     [{ type: 'suspicious_alert' }, 'alert.error-log'],
     [{ kind: 'bulletin-decide' }, 'alert.bulletin-watch'],
