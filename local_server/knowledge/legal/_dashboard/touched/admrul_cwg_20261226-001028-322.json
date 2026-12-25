@@ -1,0 +1,11 @@
+{
+ "script": "admrul_cwg",
+ "stamp": "20261226-001028-322",
+ "files": [
+  "local_server/knowledge/legal/_legacy/유선및도선사업법/20230705/행정규칙/(창원해양경찰서)유선·도선및유선장·도선장게시사항및게시장소에관한고시.txt",
+  "local_server/knowledge/legal/_legacy/유선및도선사업법/20230705/별표/(창원해양경찰서)유선·도선및유선장·도선장게시사항및게시장소에관한고시_별지1.txt",
+  "local_server/knowledge/legal/raw/10_항만물류/유선및도선사업법/행정규칙/(창원해양경찰서)유선·도선및유선장·도선장게시사항및게시장소에관한고시.txt",
+  "local_server/knowledge/legal/raw/10_항만물류/유선및도선사업법/행정규칙/_admrul.json",
+  "local_server/knowledge/legal/raw/10_항만물류/유선및도선사업법/별표/(창원해양경찰서)유선·도선및유선장·도선장게시사항및게시장소에관한고시_별지1.txt"
+ ]
+}
