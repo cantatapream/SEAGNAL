@@ -2,7 +2,7 @@
 
 > 이 문서 하나로 앱의 전체 구조·중점 원칙·각 파일의 특징을 파악할 수 있습니다.
 > 자동 생성: `node scripts/refactor/gen_architecture.js > ARCHITECTURE.md` (구조 변경 시 재생성)
-> 마지막 생성 기준: 프론트 JS 172개 · 코드 추가·수정 규칙은 `DEVELOPMENT_GUIDE.md` 참고.
+> 마지막 생성 기준: 프론트 JS 173개 · 코드 추가·수정 규칙은 `DEVELOPMENT_GUIDE.md` 참고.
 
 ---
 
@@ -27,6 +27,7 @@ SEAGNAL(바다날씨)은 해양 기상특보·해양종합정보·해양생활·
 ```
 client/js/
 ├── admin/  ← ⚡ 관리자 센터
+│   ├── admin_api_keys.js
 │   ├── admin_bulletin_ai.js
 │   ├── admin_bulletin_decide.js
 │   ├── admin_bulletin_watch.js
@@ -258,6 +259,7 @@ client/js/
 | 파일 | 역할 |
 |------|------|
 | `admin.js` | 통합 관리자 시스템 (인증, 대시보드, 특보 관리) |
+| `admin_api_keys.js` | 관리자 센터 「API 설정」 탭 — 세 칸(만료일 · 수집 상태 · 키 관리)으로 나눠 보인다. |
 | `admin_bulletin_ai.js` | 통합관리자 → AI 탭 → 하위 탭 「AI 모델 설정」(2026-11-16 이름 바꿈 — 종전 「AI 특보 분석」). |
 | `admin_bulletin_decide.js` | 관리자 → 특보 관리 → 「통보문 관찰」 탭 맨 위의 「⚠ 관리자 확인 필요」 카드 목록과 건 화면(아래에서 올라오는 창). |
 | `admin_bulletin_watch.js` | 관리자 → 특보 관리 → 「통보문 관찰」 탭. 방재기상플랫폼 통보문 관련 기능을 한곳에 모은다. |
@@ -638,7 +640,7 @@ client/js/
 
 ## 5. 서버 구조 (요약)
 
-- `local_server/routes/` (49) — Express API 라우트
+- `local_server/routes/` (50) — Express API 라우트
 - `local_server/services/` (158) — 서버 서비스(캐시·푸시·수집 등)
 - `local_server/scheduler.js` — 크롤러·수집 스케줄러
 - `local_server/data/` — 런타임 데이터 (Fly 볼륨 /app/local_server/data — 경로 변경 금지)

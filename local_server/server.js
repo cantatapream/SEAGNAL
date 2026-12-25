@@ -288,6 +288,7 @@ app.use(require('./routes/tide_year'));   // 관리자 「조석」 탭 — 다�
 // 지난 실행에서 남은 수집 자식이 살아 있으면 끝낸다 — 새 서버가 또 띄워 같은 파일에 둘이 쓰지 않게(설계 §9-4)
 try { require('./services/tide_year_job').get().boot(); } catch (e) { console.error('[tide_year] boot 실패:', e && e.message); }
 app.use(require('./routes/claude_relay'));   // 관리자 「클로드」 방 — 앱에서 쓴 글을 예약 세션에 전달·답·조치·정하실 것(services/claude_relay.design.md)
+app.use(require('./routes/api_key_expiry'));   // 관리자 「API 설정」 탭 — API 키 만료일 목록·갱신(services/api_key_expiry.js)
 app.use(require('./routes/data_collection'));  // 관리자 점검 → 데이터 수집현황(수집 목록) — 같은 토큰 인증
 app.use(require('./routes/station_briefing'));  // 활동지점 안전 브리핑(파출소 관할) — 노출 판정·관리자 설정(같은 토큰 인증)
 app.use(require('./routes/bulletin_watch'));  // 통보문 관찰기 기록 내려받기(관리자 토큰) — 관찰용, 특보현황 안 바꿈

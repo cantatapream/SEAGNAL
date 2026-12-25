@@ -5014,20 +5014,6 @@ line-height: 1.1;
     }
 }
 
-.tidebed-key-item {
-    background: rgba(255, 255, 255, 0.02);
-    border: 1px solid rgba(255, 255, 255, 0.05);
-    border-radius: 12px;
-    padding: 12px;
-    margin-bottom: 10px;
-    transition: all 0.2s;
-}
-
-.tidebed-key-item:hover {
-    background: rgba(255, 255, 255, 0.04);
-    border-color: rgba(96, 165, 250, 0.3);
-}
-
 
 /* ===== KMA Iframe Modal (통보문/특보종합 전용) ===== */
 .kma-iframe-modal {

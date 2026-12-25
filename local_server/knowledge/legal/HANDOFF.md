@@ -1554,6 +1554,16 @@ reach_eval 20→**18** · xref 0. **기준선은 하나도 건드리지 않았�
 ## 작업 로그 (append-only · 최신이 위)
 > 형식: `### [YYYY-MM-DD HH:MM KST] 🟢착수 / ✅완료 — 제목` + 무엇을·어떻게·진행률·다음.
 
+### [2026-12-25 22:34 KST] ✅완료 — 관리자 센터 「API 설정」 탭 재구성 + 만료일 갱신(가지 claude/project-thread-n86tay, 병합 전)
+사용자 2026-12-25 원문: 「통합관리자 센터의 api 탭을 재구성할 필요가 있을 것 같은데 ? … 그 api 탭에서 일자를 갱신할 수 있도록 하는 기능도 넣었으면 좋겠어. 갱신되면 더이상 푸시알림이 안와도되니까」 → 시안을 보고 「화면만 먼저 만들기」 선택 → 「재구성안을 봤는데 수집상태에서 지금 받기는 불필요 함.」
+- 화면: client/js/admin/admin_api_keys.js 새로 만듦(admin_collect.js 의 옛 API 칸을 옮기고 다시 짬). 만료일 · 수집 상태(보기만) · 키 관리 세 칸.
+- 서버: routes/api_key_expiry.js — GET /api/admin/api-key-expiry, PUT /api/admin/api-key-expiry/:id. 둘 다 관리자 열쇠를 본다. 저장은 services/api_key_expiry.js(만료 푸시 작업, 이 가지의 밑) 하나로만 한다.
+- 뺀 것: /api/marine-life/expiry GET·PUT, 물때 키 창의 만료일 칸(만료일이 세 곳에 따로 적히던 것을 하나로).
+- 일부러 안 고친 것: /api/config · /api/tidebed/* · /api/force-update/* 가 로그인 없이 열려 있는 것. 사용자가 화면만 먼저를 골라 이번에는 손대지 않았다.
+- 알아 둘 것: 만료일 목록(config/api_key_expiry.json)은 고정이라 화면에서 네 번째 물때 키를 더해도 만료일 목록에는 생기지 않는다.
+- 다음: 만료 푸시 가지(claude/project-thread-foss5k)가 먼저 들어가야 한다. 사용자 확인 뒤 병합.
+
+
 ### [2026-12-25 22:12 KST] 🟢착수 — API 키 만료 한 달 전부터 매일 10시 관리자 푸시
 사용자 2026-12-25 원문: 「앱에서 api가 만료되기 한달전부터 하루에 한번씩 10시에 푸시알림이 나타나도록 해줘. 푸시알림 안을 만들어볼래 ?」 만료일 목록(config/api_key_expiry.json)과 발송(services/api_key_expiry.js)을 새로 만들고 server.js cron 에 건다. 받는 사람은 관리자(내 해석).
 
