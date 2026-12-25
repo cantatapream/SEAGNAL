@@ -1554,6 +1554,10 @@ reach_eval 20→**18** · xref 0. **기준선은 하나도 건드리지 않았�
 ## 작업 로그 (append-only · 최신이 위)
 > 형식: `### [YYYY-MM-DD HH:MM KST] 🟢착수 / ✅완료 — 제목` + 무엇을·어떻게·진행률·다음.
 
+### [2026-12-25 22:12 KST] 🟢착수 — API 키 만료 한 달 전부터 매일 10시 관리자 푸시
+사용자 2026-12-25 원문: 「앱에서 api가 만료되기 한달전부터 하루에 한번씩 10시에 푸시알림이 나타나도록 해줘. 푸시알림 안을 만들어볼래 ?」 만료일 목록(config/api_key_expiry.json)과 발송(services/api_key_expiry.js)을 새로 만들고 server.js cron 에 건다. 받는 사람은 관리자(내 해석).
+
+
 ### [2026-12-20 21:00 KST] ✅완료 — 관리자 방문자 통계 — 특보 이벤트 일자별 보기
 admin_collect.js: 일별 보기에서 상세 표 대신 「일자별 상세」 카드(날짜 칩·‹ ›·방문/비중/특보·종류 칩·그날 특보 5건+더 보기·해역·수신 수) + 「날짜 선택」 휠 피커(날짜마다 특보 건수·종류 색 막대, PopupStack 뒤로가기). 차트(일별) 말풍선 한 줄 「방문자 수 · 특보 N건」, 점 누르면 카드가 그 날로 + 파란 선. 시간별·월별 표 그대로. 이모지 지우는 정규식 u 플래그(◆? 깨짐) 고침, 표 특보 칸 제목 이스케이프(<img onerror> 실행되던 것). 독립 검토 3건(특보 있는 날만+특보 없는 날 선택 시 ‹ › 잠김, 줄 누르고 바로 확인 시 이전 날, 칩 가운데 맞춤) 고쳐 시험으로 고정. 새 시험 test_stats_day_card_ui 15 PASS(SUITES 등록·_RULES 재생성). verify_all: 실패 14개(test_overlay_solo·sw_cache_keep·sw_no_recheck·bulletin_ai_ui·text_fit·promo_admin_guard·back_trap_after_splash·back_popup_edge_swipe·ocean_click_pin·watchdog_*_ui 5개)는 손대지 않은 main 사본에서도 같은 결과(이 컨테이너 환경 — 외부 주소 차단·브라우저) → PR 자동 검사에 맡김. 다음: PR 자동 검사 확인 후 사용자 병합 판단.
 

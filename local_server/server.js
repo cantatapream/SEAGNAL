@@ -373,6 +373,13 @@ cron.schedule('40 23 * * *', () => {
 //          → app.listen() 콜백 안으로 이동하여 listen 이후에 비동기로 실행한다.
 //          누락 방지 효과는 동일 (listen 직후 한 번 실행).
 
+// 매일 KST 10:00 에 만료가 30일 안으로 남은(또는 지난) API 키가 있으면 관리자 푸시 1통 — 사용자 확정 2026-12-25
+// [연계] services/api_key_expiry.js → notify() · 만료일 목록 config/api_key_expiry.json
+cron.schedule('0 10 * * *', () => {
+    require('./services/api_key_expiry').notify()
+        .catch((e) => console.error('[ApiKeyExpiry] 만료 알림 실패:', e && e.message));
+}, { timezone: 'Asia/Seoul' });
+
 // 매일 KST 00:05 에 클라우드 백업 자동 실행
 cron.schedule('5 0 * * *', () => {
     console.log('⏰ [Daily Schedule] 클라우드 백업 작업을 시작합니다.');

@@ -50,6 +50,7 @@ function adminScreenFor(data) {
     if (/^tide_year_/.test(t)) return 'tide';
     if (t === 'subscriber_audit_failed') return 'stats';
     if (k === 'collect_fail') return 'maintenance.data';
+    if (k === 'api_key_expiry') return 'api';
     if (t === 'comment_report') return 'report.comment';
     if (t === 'suspicious_alert') return 'alert.error-log';
     if (k === 'bulletin-decide') return 'alert.bulletin-watch';
@@ -96,7 +97,7 @@ function adminGroupFor(data) {
     if (t === 'admin_chat') group = 'chat';
     else if (d.adminScreen === 'claude' || /^claude_relay/.test(t) || /^nariya_(autorun|pr)_/.test(t)) group = 'claude';
     else if (k === 'bulletin-decide' || /^dmdw_/.test(t) || /^alert\./.test(scr) || (k === 'collect_fail' && WARN_ITEMS.has(String(d.item || '')))) group = 'warn';
-    else if (k === 'collect_fail' || k === 'disk_usage' || k === 'backup_incomplete' || t === 'tide_year_disk') group = 'data';
+    else if (k === 'collect_fail' || k === 'disk_usage' || k === 'backup_incomplete' || k === 'api_key_expiry' || t === 'tide_year_disk') group = 'data';
     const recover = d.phase === 'recover' || /_recovered$/.test(t);
     return { group, urgent: group === 'warn' && !recover };
 }

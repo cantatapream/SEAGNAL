@@ -268,7 +268,7 @@ bash scripts/refactor/verify_all.sh      # 게이트 + 스위트 전부
 | — | 서버 스모크 (대표 엔드포인트) | (`verify_all.sh` 안에서 바로) |
 | `V6` | API 자식 오염 가드 | (`verify_all.sh` 안에서 바로) |
 
-### ⓑ 테스트 스위트 267 개 — 같은 게이트가 이어서 돈다
+### ⓑ 테스트 스위트 268 개 — 같은 게이트가 이어서 돈다
 
 | 검사 이름 | 무엇을 못박나 |
 |---|---|
@@ -502,6 +502,7 @@ bash scripts/refactor/verify_all.sh      # 게이트 + 스위트 전부
 | `test_sheet_pull_close` | 바텀시트 본문을 아래로 당겨 닫기(client/js/shared/ui/sheet_pull_close.js) 시험 |
 | `test_push_open` | 푸시 알림을 눌렀을 때 「다시 불러오기 없이 그 화면을 바로 연다」(client/js/push/push_open.js)와 |
 | `test_admin_push_screen` | 관리자 알림을 눌렀을 때 「그 알림이 말하는 관리자 센터 화면」이 열리도록 서버가 주소에 싣는 화면 열쇠(&admin=…)를 시험한다. |
+| `test_api_key_expiry` | API 키 만료 한 달 전부터 매일 10시에 가는 관리자 푸시(services/api_key_expiry.js)를 고정한다. |
 | `test_web_push_personal` | 한 사람에게만 가는 알림(관리자와 대화 답변 · AI 답변 완료)이 아이폰·아이패드 홈 화면 앱 구독 줄에도 가는지 본다. |
 | `test_location_alert_exposure` | 위치기반 「노출 범위」(일반 공개/관리자만/모두 비노출) 검증 |
 | `test_inapp_update_flow` | 앱 안 업데이트(유연형) 화면 흐름 검증 |
