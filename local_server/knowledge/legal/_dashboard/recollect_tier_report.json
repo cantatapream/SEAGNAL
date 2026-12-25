@@ -602,6 +602,48 @@
    ]
   },
   {
+   "ran_at": "2026-12-21 03:21 KST",
+   "results": [
+    {
+     "slug": "항만운송사업법",
+     "tier": "시행령",
+     "old_mst": "290543",
+     "new_mst": "292679",
+     "old_eff": "20260929",
+     "new_eff": "20261215",
+     "old_chars": 15618,
+     "new_chars": 15871,
+     "old_has_budchik": true,
+     "new_has_budchik": true,
+     "old_byl": 11,
+     "legacy": "_legacy/항만운송사업법/20260929",
+     "new_byl": 11,
+     "status": "갱신"
+    }
+   ]
+  },
+  {
+   "ran_at": "2026-12-21 03:21 KST",
+   "results": [
+    {
+     "slug": "수상에서의수색ㆍ구조등에관한법률",
+     "tier": "시행규칙",
+     "old_mst": "291901",
+     "new_mst": "292995",
+     "old_eff": "20261111",
+     "new_eff": "20261218",
+     "old_chars": 20071,
+     "new_chars": 20251,
+     "old_has_budchik": true,
+     "new_has_budchik": true,
+     "old_byl": 35,
+     "legacy": "_legacy/수상에서의수색ㆍ구조등에관한법률/20261111",
+     "new_byl": 35,
+     "status": "갱신"
+    }
+   ]
+  },
+  {
    "ran_at": "2026-12-25 23:30 KST",
    "results": [
     {
