@@ -107,6 +107,7 @@
 | 클로드 세션의 답·조치·실패·작업 보고(2026-12-15 — `services/claude_relay.js` 가 `adminScreen:'claude'` 를 직접 적는다) | `claude` | 클로드 |
 | 구독자 등록표 점검 실패 | `stats` | 종합 통계(기본 하위 = 구독 현황) |
 | 자료 수집 실패·복구 | `maintenance.data` | 점검 → 데이터 수집현황 |
+| API 키 만료 30일 전부터 매일 10시(2026-12-25 — `services/api_key_expiry.js`) | `api` | API 설정 |
 | 자식 해역 백필 안전망·시각 파싱 실패 | `maintenance.log` | 점검 → 서버로그 |
 | 댓글 신고 | `report.comment` | 대화·신고 → 댓글 신고 |
 | 특보 수집 오류 의심 | `alert.error-log` | 특보 관리 → 오류 로그 |

@@ -87,7 +87,7 @@ splash_water.js  end() ── removeSplash() ──► #splash-screen 제거, bo
 
 ## 데이터 부담
 
-`splash_water.js` 한 파일(원본 약 55KB, 눌러서 보내면 약 20~22KB)만 더 받는다. 다른 파일처럼 `sw.js` 가 휴대폰에 넣어 두고,
+`splash_water.js` 한 파일(원본 약 58KB, 눌러서 보내면 약 20~23KB)만 더 받는다. 다른 파일처럼 `sw.js` 가 휴대폰에 넣어 두고,
 내용이 바뀐 배포에서만 다시 받는다(`sw_manifest.json` 의 파일별 해시). 종전 시작 화면이 받던 마스코트 그림(약 68KB)과
 제목 글꼴 Jua(약 14KB)는 더 받지 않는다.
 

@@ -202,7 +202,7 @@
         Array.prototype.forEach.call(els || [], function (el) {
             try {
                 el.style.letterSpacing = '';
-                var lh = parseFloat(getComputedStyle(el).lineHeight), lines = function () { return Math.round(el.getBoundingClientRect().height / lh); }, base;
+                var lh = parseFloat(getComputedStyle(el).lineHeight), lines = function () { return Math.round((el.offsetHeight || el.getBoundingClientRect().height) / lh); }, base;   // offsetHeight — 창이 커지며 열리는 동안(screen_transitions.js)에도 제 높이로 잰다
                 if (!(lh > 0) || (base = lines()) < 2) return;
                 for (var i = 0; i < FIT_STEPS.length; i++) { el.style.letterSpacing = FIT_STEPS[i]; if (lines() < base) return; }
                 el.style.letterSpacing = '';

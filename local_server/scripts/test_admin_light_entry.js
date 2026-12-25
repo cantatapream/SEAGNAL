@@ -58,6 +58,7 @@ const KNOWN_ABSENT = {
     updateBuoyButtonColors: 'data.js loadBackgroundData 안(typeof 로 가름 · 부이 단추)',
     handleConnectivityPopup: 'data.js fetchAllData 원본 안(typeof 로 가름 · 연결 끊김 창 — admin_trigger.js)',
     // ── 지도·특보 화면으로 옮겨 가는 길(관리자 센터 안에서는 안 쓴다)
+    ScreenTransitions: 'config.js slideDown·slideUp(있을 때만 씀 — 화면 전환 움직임. 가벼운 입구에서는 원래 방식으로 펼친다)',
     switchMainTab: 'config.js 부이 위치 보기 · push_open.js 특보 탭 열기(typeof 로 가름 — 가벼운 입구에서는 그 앞에서 평소 앱 주소로 이동한다: open 의 __ADMIN_LIGHT__ 줄 · 3부가 본다)',
     getOceanMap: 'config.js 부이 위치 보기(지도)',
     showBuoyModal: 'config.js 부이 위치 보기(지도)',

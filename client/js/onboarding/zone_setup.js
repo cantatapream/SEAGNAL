@@ -131,9 +131,17 @@
         return root;
     }
 
-    /** 카드 속을 비운다. @returns {HTMLElement} 카드 */
-    function _card() {
+    /**
+     * 카드 속을 비운다. 앞 단계가 있었으면 새 단계가 옆에서 들어오게 한다(뒤 단계로 = 오른쪽에서, 앞 단계로 = 왼쪽에서).
+     * @param {number} [step] - 몇 번째 단계인지(1 안내 · 2 바다 · 3~ 구역 · 99 마침)
+     * @returns {HTMLElement} 카드
+     * [연계] → shared/ui/screen_transitions.js ScreenTransitions.step (2026-12-26 화면 전환)
+     */
+    function _card(step) {
         var c = _root.querySelector('#zone-setup-card');
+        var before = +c.dataset.step || 0;
+        if (before && step && before !== step && window.ScreenTransitions) window.ScreenTransitions.step(c, step > before ? 1 : -1);
+        c.dataset.step = step || '';
         c.innerHTML = '';
         return c;
     }
@@ -184,7 +192,7 @@
     // ========================================================================
 
     function _stepGate() {
-        var c = _card();
+        var c = _card(1);
         c.style.textAlign = 'center';
         c.innerHTML = '<div style="width:60px;height:60px;margin:0 auto 16px;'
             + 'background:linear-gradient(135deg,#f59e0b,#d97706);border-radius:16px;'
@@ -204,7 +212,7 @@
     // ========================================================================
 
     function _stepMacro() {
-        var c = _card();
+        var c = _card(2);
         c.style.textAlign = 'left';
         c.innerHTML = '<h3 style="color:#fff;font-size:1.1rem;margin:0 0 6px;font-weight:700;">'
             + '관심해역을 클릭해보세요</h3>'
@@ -265,7 +273,7 @@
 
     function _stepZone() {
         var macro = _macroSel[_queueIdx];
-        var c = _card();
+        var c = _card(3 + _queueIdx);
         c.style.textAlign = 'left';
 
         var head = document.createElement('div');
@@ -567,7 +575,7 @@
      *      물어보는 과정이 있어야겠어」 — 관심해역을 정해도 알림 대상이 「모든 해역」으로 남아 전 해역 알림이 계속 왔다.
      */
     function _stepDone(count) {
-        var c = _card();
+        var c = _card(99);
         c.style.textAlign = 'center';
         var push = _pushOn();                         // 푸시를 안 쓰는 기기에는 알림 이야기를 하지 않는다
         var all = push && _pushTarget() === 'all';

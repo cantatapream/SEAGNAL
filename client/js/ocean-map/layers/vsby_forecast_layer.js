@@ -246,6 +246,8 @@
                 opacity: 0.7,
                 zIndex: 50
             });
+            // 처음 켤 때만 서서히 나타난다(2026-12-26 화면 전환)
+            if (window.ScreenTransitions) window.ScreenTransitions.fadeInLayer(state.layer, src, 0.7);
             map.addLayer(state.layer);
         } else {
             state.layer.setSource(src);
