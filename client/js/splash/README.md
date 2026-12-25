@@ -81,6 +81,7 @@ splash_water.js  end() ── removeSplash() ──► #splash-screen 제거, bo
 |---|---|
 | WebGL 을 못 쓰는 기기, 셰이더가 안 만들어지는 기기, 도중에 WebGL 이 끊긴 경우 | 물 없이 로고·글자·안내 글만. 자료가 준비되고 로고 선이 다 그려지면 0.8초에 걸쳐 흐려진다 |
 | 「동작 줄이기」를 켠 휴대폰(`prefers-reduced-motion`) | 다 그려진 로고와 글자를 가만히 보여 주고, 자료가 준비되면 흐려진다 |
+| 자동검사 브라우저(`navigator.webdriver`) | 「동작 줄이기」와 같다. 검사 시간이 늘지 않게 하려는 것이다(물 화면을 그대로 두면 GitHub 전체 검사가 약 5분 늘어 45분 제한에 걸렸다). 물 화면을 검사하려면 `localStorage` 에 `seagnal_splash_water_test` 를 넣고 띄운다(`simulate.js` 가 그렇게 한다) |
 | 그리다가 오류 | 캔버스를 걷고 `index2.html` 의 글자 화면(`.splash-content`)으로 돌아가 흐려진다 |
 | `splash_water.js` 를 못 받았거나 아주 옛 브라우저 | `promo.js` 가 종전처럼 흐려지며 끝낸다. 3초 넘게 걸리면 글자 화면이 보인다 |
 | 화면이 가려져 그림이 멈춘 경우(다른 탭·다른 앱) | 시간으로 지킨다: 예정된 끝 + 1.5초 뒤에는 그림이 안 돌아도 끝낸다 |

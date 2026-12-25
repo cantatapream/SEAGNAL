@@ -222,6 +222,9 @@ if (require.main === module) (async () => {
             .catch((e) => { notAbsentWhy.set(p, '본문을 못 읽었다: ' + ((e && e.message) || String(e))); }));
     });
 
+    // 시작 화면은 자동검사 브라우저에서 물 없이 넘어간다(client/js/splash/splash_water.js BOT). 이 주행만은 물 화면 그대로 띄워
+    //   「뜨고, 끝나면 사라진다」를 본다(아래 시나리오 「시작 화면:…」).
+    await page.addInitScript(() => { try { localStorage.setItem('seagnal_splash_water_test', '1'); } catch (_) { /* 저장소가 막힌 환경 */ } });
     console.log(`[simulate] 접속: ${URL_BASE}/`);
     await page.goto(URL_BASE + '/', { waitUntil: 'load', timeout: 60000 });
     await page.waitForTimeout(12000); // 초기 데이터 로드·렌더 대기

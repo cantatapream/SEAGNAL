@@ -27,7 +27,14 @@
     const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), lerp = (a, b, k) => a + (b - a) * k;
     const seg = (t, a, b) => clamp((t - a) / (b - a)), io = k => k < .5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2, sm = k => k * k * (3 - 2 * k);
     // 움직임을 줄여 달라고 설정한 휴대폰에서는 물 없이 로고만 보여 준다
-    const STILL = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    // 자동검사 브라우저(navigator.webdriver)에서는 「동작 줄이기」와 같은 정지 화면으로 넘어간다.
+    //   [왜] 검사 수백 개가 저마다 앱을 새로 띄우고 시작 화면이 걷히기를 기다린다. 물 화면(최소 3.8초 · 소프트웨어 WebGL)을
+    //        그대로 두니 GitHub 전체 검사의 스위트 구간이 34분 30초 → 39분 29초로 늘어 45분 제한에 걸려 취소됐다(2026-12-26 PR #1844 실측).
+    //   사람이 쓰는 브라우저·설치 앱은 이 값이 false 라 영향이 없다(같은 방식: onboarding/tutorial_zone.js 의 _auBot).
+    //   물 화면 자체를 검사할 때는 localStorage 'seagnal_splash_water_test' 를 넣고 띄운다(scripts/refactor/simulate.js 가 그렇게 한다).
+    let BOT = false;
+    try { BOT = !!navigator.webdriver && !localStorage.getItem('seagnal_splash_water_test'); } catch (e) { /* 저장소가 막힌 기기 — 사람 기기로 본다 */ }
+    const STILL = BOT || !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
 
     // ───── 화면 크기. 폭 375 짜리 가상 화면에 그리고 실제 화면에 맞춰 늘린다(가상 1칸 = CSS S px).
     // 넓은 화면(펼친 폴더블·태블릿·PC)에서는 높이 640 을 지키고 폭을 넓힌다
