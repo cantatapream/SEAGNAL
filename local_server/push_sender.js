@@ -80,6 +80,7 @@ async function processAndSendNotifications(changes, options = {}) {
             console.log(`[PushSender] 점검 설정 확인: active=${config.active}, blockPush=${config.blockPush}`);
             if (config.active && config.blockPush !== false) {
                 console.log(`[PushSender] 점검 모드 활성화 중 → 푸시 발송 차단 (${changes.length}건 무시)`);
+                try { require('./services/push_roll').blocked(changes.length, 'mmis'); } catch (_) { /* 출석부 기록일 뿐 — 발송 판단과 무관 */ }
                 return false;
             }
         } else {
@@ -471,6 +472,7 @@ async function sendGroups(groupList, options = {}) {
     if (!groupList || groupList.length === 0) return await retryPendingPushes();
     if (isPushBlocked()) {
         console.log(`[PushSender] 점검 모드 활성화 중 → 통보문 기준 푸시 발송 차단 (${groupList.length}묶음 무시)`);
+        try { require('./services/push_roll').blocked(groupList.length, 'bulletin'); } catch (_) { /* 출석부 기록일 뿐 — 발송 판단과 무관 */ }
         return false;
     }
     console.log(`[PushSender] 통보문 기준 ${groupList.length}개 그룹 발송 시작: ${groupList.map((g) => g.templateId).join(', ')}`);
@@ -504,6 +506,7 @@ async function retryPendingPushes() {
             const config = JSON.parse(fs.readFileSync(MAINTENANCE_FILE, 'utf8'));
             if (config.active && config.blockPush !== false) {
                 console.log('[PushSender] 점검 모드 → 재시도 보류');
+                try { require('./services/push_roll').blocked(pending.length, 'retry'); } catch (_) { /* 출석부 기록일 뿐 — 발송 판단과 무관 */ }
                 return false;
             }
         }
@@ -515,6 +518,7 @@ async function retryPendingPushes() {
         const age = Date.now() - new Date(item.failedAt).getTime();
         if (age > 24 * 60 * 60 * 1000) {
             console.log(`[PushSender] 만료된 pending 폐기: ${item.key} (${Math.round(age/3600000)}시간 경과)`);
+            try { require('./services/push_roll').dropped(item); } catch (_) { /* 출석부 기록일 뿐 — 버리는 판단과 무관 */ }
             continue;
         }
 

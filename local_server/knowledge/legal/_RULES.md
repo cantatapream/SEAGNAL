@@ -268,7 +268,7 @@ bash scripts/refactor/verify_all.sh      # 게이트 + 스위트 전부
 | — | 서버 스모크 (대표 엔드포인트) | (`verify_all.sh` 안에서 바로) |
 | `V6` | API 자식 오염 가드 | (`verify_all.sh` 안에서 바로) |
 
-### ⓑ 테스트 스위트 260 개 — 같은 게이트가 이어서 돈다
+### ⓑ 테스트 스위트 267 개 — 같은 게이트가 이어서 돈다
 
 | 검사 이름 | 무엇을 못박나 |
 |---|---|
@@ -513,6 +513,7 @@ bash scripts/refactor/verify_all.sh      # 게이트 + 스위트 전부
 | `test_push_route_auth` | 푸시 발송·발송 기록 삭제 주소가 「관리자 또는 서버 자신」만 받는지 검증 |
 | `test_push_auto_path_check` | [임시] 「자동 푸시 경로 점검」이 실제 사용자에게 절대 가지 않는지 검증 |
 | `test_stats_admin_guard` | 통계 조회 주소가 관리자 열쇠(X-Admin-Token) 없이는 안 열리는지 본다 (2026-12-14 — 종전에는 누구나 읽을 수 있었다). |
+| `test_stats_day_card_ui` | 관리자 「방문자 통계」 일별 보기의 「일자별 상세」 카드·날짜 휠 피커를 휴대폰 크기 브라우저로 눌러 본다. |
 | `test_device_activity` | 2026-12-14 통계 바탕 고치기 — 「어느 폰이 언제 왔나」 기록과 기능 사용 창구의 검사가 약속대로 도는지 본다. |
 | `test_push_open_log` | 2026-12-14 통계 고도화 2단계 — 「푸시를 몇 대에 보냈고 몇 대가 눌러 들어왔나」 기록이 약속대로 도는지 본다. |
 | `test_stats_insight` | 2026-12-14 통계 고도화 3단계 — 종합 통계 새 화면에 들어가는 숫자와 화면이 약속대로 나오는지 본다. |
@@ -526,7 +527,13 @@ bash scripts/refactor/verify_all.sh      # 게이트 + 스위트 전부
 | `test_admin_menu_errlist` | 관리자 센터 4차 정리(2026-12-07)가 그대로 있는지 본다. |
 | `test_watchdog_logic` | 서버 바깥 감시자(watchdog/)의 판단을 시간만 넣어 가며 확인한다 — 언제 경고하고, 답이 없을 때 언제 자동으로 올리고, |
 | `test_watchdog_core` | 서버 바깥 감시자의 몸통(watchdog/src/core.mjs)을 가짜 저장소·가짜 통신으로 끝에서 끝까지 돌려 본다 — |
+| `test_watchdog_home_ui` | 관리자 앱(감시자 화면) 홈 맨 위 카드를 실제 화면(Chromium)으로 띄워 본다 — 상태마다 무엇이 보이는지, 그리고 |
+| `test_watchdog_hand_ui` | 관리자 앱(감시자 화면)의 「고른 기능 2단계」를 실제 화면(Chromium)으로 띄워 본다 — 서버 다시 시작 묻는 창(보내는 중 아님·보내는 중·모름 · |
+| `test_watchdog_manage_ui` | 관리자 앱(감시자 화면)의 관리 탭 · 앱 안에 띄운 관리자 센터 · 홈 「처리할 것」 줄 · 아래 탭 표시를 실제 화면(Chromium)으로 띄워 본다. |
+| `test_watchdog_native_ui` | 관리자 앱(감시자 화면) 관리 탭의 「앱 화면」(watchdog/public/manage_screens.js — 특보 직접 보내기 · 보낸 알림 기록)을 실제 화면(Chromium)으로 띄워 본다. |
+| `test_watchdog_watch_ui` | 관리자 앱(감시자 화면)의 3단계 화면을 실제 화면(Chromium)으로 띄워 본다 — 홈 「살펴볼 것」 카드(자리 · 접기/펴기 · 겹침 정리 · 둘째 알약), |
 | `test_watchdog_link` | 서버 바깥 감시자가 「요즘 얼마나 붐볐나」를 물어 오는 길(services/watchdog_link.js · routes/watchdog_link.js)을 확인한다 — |
+| `test_watchdog_server_values` | 관리자 앱(서버 바깥 감시자)에 내주려고 서버가 새로 세는 값들(2026-12-16 「만들어 권고대로」)을 확인한다 — |
 | `test_watchdog_push` | 서버의 관리자 알림(1:1 문의 도착 · 예약 세션 보고 등)이 「관리자 앱」(서버 바깥 감시자의 웹 푸시)으로도 넘어가는 길을 끝에서 끝까지 확인한다. |
 | `test_watchdog_twa` | 관리자 앱 설치 파일(APK)을 이루는 파일들이 **서로 맞는지** 확인한다 — 안드로이드 프로젝트(watchdog/twa/) · |
 | `test_admin_light_entry` | 관리자 센터 「가벼운 입구」(/admin.html)가 평소 앱(/?tab=admin)으로 연 관리자 센터와 같은지 본다. |

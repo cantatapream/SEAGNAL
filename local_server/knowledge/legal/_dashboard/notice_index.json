@@ -266,7 +266,7 @@
  "(창원해양경찰서)유선·도선및유선장·도선장게시사항및게시장소에관한고시.txt": [
   "local_server/knowledge/legal/raw/10_항만물류/유선및도선사업법"
  ],
- "(창원해양경찰서)유선및도선의안전운항등에관한지침.txt": [
+ "(창원해양경찰서)유선·도선안전검사수수료및선원자격기준에관한고시.txt": [
   "local_server/knowledge/legal/raw/10_항만물류/유선및도선사업법"
  ],
  "(창원해양경찰서)해양레저활동허가필요수역고시.txt": [
@@ -581,6 +581,9 @@
  ],
  "국외반출승인대상해양수산생명자원지정고시.txt": [
   "local_server/knowledge/legal/raw/07_해양환경생태/해양수산생명자원의확보ㆍ관리및이용등에관한법률"
+ ],
+ "국적업무처리지침.txt": [
+  "local_server/knowledge/legal/raw/15_관련타부처/출입국관리법"
  ],
  "국제결혼안내프로그램이수대상및운영사항고시.txt": [
   "local_server/knowledge/legal/raw/15_관련타부처/출입국관리법"
@@ -979,6 +982,9 @@
  ],
  "바다해설사양성및운영에관한지침.txt": [
   "local_server/knowledge/legal/raw/10_항만물류/어촌ㆍ어항법"
+ ],
+ "바닷가관리지침.txt": [
+  "local_server/knowledge/legal/raw/07_해양환경생태/공유수면관리및매립에관한법률"
  ],
  "발견·발굴유산의국가귀속절차등에관한규정.txt": [
   "local_server/knowledge/legal/raw/15_관련타부처/매장유산보호및조사에관한법률"
@@ -2124,6 +2130,9 @@
  "전원개발사업실시계획변경승인(강릉안인1,2호기건설사업).txt": [
   "local_server/knowledge/legal/raw/07_해양환경생태/공유수면관리및매립에관한법률"
  ],
+ "전원개발사업실시계획변경승인(삼척화력1,2호기건설사업).txt": [
+  "local_server/knowledge/legal/raw/07_해양환경생태/공유수면관리및매립에관한법률"
+ ],
  "전원개발사업실시계획승인(하동복합발전소건설사업).txt": [
   "local_server/knowledge/legal/raw/07_해양환경생태/공유수면관리및매립에관한법률"
  ],
@@ -2298,6 +2307,9 @@
  ],
  "통영해양경찰서해양레저활동허가필요수역고시.txt": [
   "local_server/knowledge/legal/raw/03_해상교통안전/해상교통안전법"
+ ],
+ "통합관리사업장의배출및방지시설운영ㆍ관리와허가조건이행에대한전산기록·보존에관한고시.txt": [
+  "local_server/knowledge/legal/raw/15_관련타부처/폐기물관리법"
  ],
  "특별관리해역연안오염총량관리기본방침.txt": [
   "local_server/knowledge/legal/raw/07_해양환경생태/해양환경관리법"
@@ -2877,6 +2889,9 @@
  ],
  "환경생태유량산정지침.txt": [
   "local_server/knowledge/legal/raw/15_관련타부처/물환경보전법"
+ ],
+ "환경시험ㆍ검사기관정도관리운영등에관한규정.txt": [
+  "local_server/knowledge/legal/raw/15_관련타부처/폐기물관리법"
  ],
  "환경오염물질배출시설등에관한통합지도·점검규정.txt": [
   "local_server/knowledge/legal/raw/15_관련타부처/폐기물관리법"

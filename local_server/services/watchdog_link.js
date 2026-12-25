@@ -13,7 +13,7 @@
  *         나눠 갖는 비밀 값이 없어서 Fly 에 값을 넣는 일(사용자만 할 수 있다)이 필요 없다.
  * ----------------------------------------------------------------------------
  * [연계]
- *  - 사용하는 파일 : services/slow_request_log.js(requestCounts) · services/visit_queue.js(getStatsSnapshot)
+ *  - 사용하는 파일 : services/slow_request_log.js(requestCounts · hourly · minutely) · services/visit_queue.js(getStatsSnapshot)
  *                    · data/custom_push_history.json(보낸 알림 — routes/push.js 가 쓴다. 여기서는 읽기만)
  *                    · services/watchdog_push.js(status — 관리자 알림을 관리자 앱으로 넘기는 일이 잘 되고 있는지. 반대 방향의 길이다)
  *  - 서버 API      : routes/watchdog_link.js 의 GET /api/watchdog/summary 가 이 파일을 쓴다
@@ -61,6 +61,24 @@ function createLink(o = {}) {
     const stats = o.stats || (() => require('./visit_queue').getStatsSnapshot());
     const history = o.history || (() => JSON.parse(fs.readFileSync(HISTORY_FILE, 'utf8')));
     const relay = o.relay || (() => require('./watchdog_push').status());
+    // [관리자 앱 고른 기능 2026-12-16] 더 싣는 칸들의 출처 — 검사가 가짜를 넣을 수 있게 하나씩 주입받는다(extra 에 같은 이름으로)
+    const x = o.extra || {};
+    const src = {
+        warnSource: x.warnSource || (() => require('./warning_source').get().source),
+        okAt: x.okAt || (() => require('./collect_fail_alert').lastOkAt()),
+        listsOkMs: x.listsOkMs || (() => require('./bulletin_watch').listsOkMs()),
+        roll: x.roll || (() => require('./push_roll').view()),
+        opens: x.opens || ((sid) => { const L = require('./push_open_log'); return L.knows(sid) ? L.getOpens(sid) : null; }),   // 발송 장부에 없는 번호면 null(모름) — getOpens 는 모르는 번호에도 0 을 준다
+        todo: x.todo || (() => require('./admin_todo').counts()),
+        apps: x.apps || (() => require('./admin_todo').appVersions()),
+        disk: x.disk || (() => require('./disk_usage').forDefault().summary()),
+        gaps: x.gaps || (() => require('./collect_fail_alert').records()),
+        gapName: x.gapName || ((id) => require('./collect_fail_alert').nameOf(id)),
+        hourly: x.hourly || (() => require('./slow_request_log').hourly()),
+        minutely: x.minutely || (() => require('./slow_request_log').minutely()),
+        vitals: x.vitals || (() => require('./server_vitals').view()),
+        screenErrors: x.screenErrors || (() => require('./client_error_log').view()),
+    };
     let key = null, fetchedAt = 0, pending = null;   // pending = 지금 받아 오는 중인 것(그 사이에 온 요청은 같이 기다린다)
 
     /** 감시자 주소에서 공개 열쇠를 받아 온다(65바이트 점 좌표를 base64url 로 적은 것). @returns {Promise<crypto.KeyObject>} [연계] ← verify */
@@ -116,12 +134,75 @@ function createLink(o = {}) {
         let pushes = null;
         try {
             pushes = history().filter((h) => h && Number(h.id) > now - 2 * DAY).sort((a, b) => b.id - a.id).slice(0, 50)
-                .map((h) => ({ at: Math.floor(Number(h.id)), title: String(h.title || '').slice(0, 60), count: Number(h.count) || 0, missed: h.missed == null ? null : Number(h.missed) || 0, kind: String(h.type || '') }));
+                .map((h) => ({ at: Math.floor(Number(h.id)), title: String(h.title || '').slice(0, 60), count: Number(h.count) || 0, missed: h.missed == null ? null : Number(h.missed) || 0, kind: String(h.type || ''), _h: h }));
         } catch (e) { if (e && e.code === 'ENOENT') pushes = []; }   // 파일이 아직 없다 = 한 번도 보낸 적이 없다
         // 서버가 관리자 앱으로 「보내려 했는데 못 간 알림」은 감시자 쪽에 흔적이 없다 — 여기 실어 보내야 감시 화면에 보인다. 이 칸을 못 만들어도 요약은 그대로 준다
         let rl = null;
         try { rl = relay(); } catch (e) { /* null 로 둔다 — 감시자는 이 칸이 없으면 갖고 있던 값을 건드리지 않는다 */ }
-        return { now, since: c.since, req: c.total, slow: c.slow, visits, pushes, relay: rl };
+        const out = { now, since: c.since, req: c.total, slow: c.slow, visits, pushes, relay: rl };
+        addExtra(out, now, c);
+        return out;
+    }
+
+    /**
+     * 관리자 앱 고른 기능(2026-12-16)이 쓰는 칸을 더한다. 칸마다 따로 만들고, 하나를 못 만들면 그 칸만 null 이다(나머지·종전 칸은 그대로).
+     * ★0 과 모름을 섞지 않는다 — 모르는 값은 null 이고, 0 은 「세어 보니 0」일 때만 쓴다. 이 값들은 보여 주기용이다(감시자의 경고·전환 판단에 쓰지 않는다).
+     * 칸의 뜻(감시자 쪽이 읽을 때 보는 곳): services/watchdog_link.design.md 의 「요약에 더한 칸」 표
+     * @param {object} out summary 가 만든 요약(여기에 칸을 더한다) @param {number} now ms @param {object} c requestCounts()
+     * [연계] ← summary / → warning_source · collect_fail_alert · bulletin_watch · push_roll · push_open_log · admin_todo · disk_usage · slow_request_log · server_vitals · client_error_log
+     */
+    function addExtra(out, now, c) {
+        const put = (name, fn) => { try { out[name] = fn(); } catch (e) { out[name] = null; console.warn(`[WatchdogLink] 요약 칸 ${name} 을(를) 못 만듦 — null 로 보낸다:`, (e && e.message) || e); } };
+        out.err = Number.isFinite(c.err) ? c.err : null;
+        out.cut = Number.isFinite(c.cut) ? c.cut : null;
+        // 가-1 특보 자료가 마지막으로 들어온 때 — 출처마다. 서버가 막 떠서 아직 성공 보고가 없으면 null(모름)
+        put('warn', () => {
+            const ok = src.okAt() || {};
+            let lists = null; try { lists = Number(src.listsOkMs()) || null; } catch (e) { lists = null; }
+            return { source: src.warnSource(), mmisOkAt: Number(ok.warnings) || null, bulletinOkAt: lists };
+        });
+        // 가-2 특보 알림 발송 출석부(보내는 중 · 대기 · 버림 · 점검 모드 · 다시 시작으로 끊긴 발송)
+        put('roll', () => src.roll());
+        // 4-10 · 가-2 발송마다 걸린 초와 누른 휴대폰 수 — 이미 있는 pushes 칸의 줄에 더한다(있는 칸은 그대로)
+        if (Array.isArray(out.pushes)) {
+            for (const p of out.pushes) {
+                const h = p._h;
+                delete p._h;
+                p.secs = null; p.opened = null; p.openedAnon = null;
+                if (!h || !/^\d{13,16}$/.test(String(h.sid || ''))) continue;   // 발송 번호가 없는 줄(2026-12-14 전 · 관리자 시험) — 걸린 시간·누름 수를 모른다
+                p.secs = Math.max(0, Math.round((Number(h.id) - Number(h.sid)) / 1000));   // id = 다 보낸 때 · sid = 보내기 직전(1초 안쪽 무작위가 더해져 있어 ±1초)
+                try { const op = src.opens(h.sid); if (op) { p.opened = Object.keys(op.d || {}).length; p.openedAnon = Number(op.anon) || 0; } } catch (e) { p.opened = null; p.openedAnon = null; }
+            }
+        }
+        // 마-1 · 4-23 처리할 것(문의 답장 · 정하실 것 · 통보문 확인 · 댓글 신고 · 법령 검토 숫자)
+        put('todo', () => src.todo());
+        // 4-11 옛 버전 앱을 쓰는 휴대폰(30분에 한 번 셈)
+        put('apps', () => src.apps());
+        // 4-2 저장 공간 %(statfs 한 번 — 폴더는 훑지 않는다). 「며칠 뒤 80%」 어림은 하지 않는다
+        put('disk', () => { const d = src.disk() || {}; return d.disk ? { pct: d.disk.pct, at: now } : null; });
+        // 4-2 지금 끊겨 있는 자료와 언제부터(수집 실패 알림이 세는 항목 — 연속 실패 중인 것만)
+        put('gaps', () => Object.entries(src.gaps() || {}).filter(([, v]) => v && v.streak > 0)
+            .map(([id, v]) => ({ id, name: String(src.gapName(id) || id).slice(0, 40), since: Date.parse(v.since) || null, reason: v.reason || null, notified: !!v.notified })));
+        // 4-1 · 4-6 · 4-7 시간마다: 요청(실패·그만둠·느렸던 기능 3) + 서버 속 사정(일이 밀린 정도·기억 공간·CPU 바쁨·빼앗긴 시간)
+        put('hours', () => {
+            const h = {}, r = src.hourly() || {};
+            let v = {}; try { v = (src.vitals() || {}).hours || {}; } catch (e) { v = {}; }
+            for (const k of new Set([...Object.keys(r), ...Object.keys(v)])) h[k] = { ...(r[k] || {}), ...(v[k] || {}) };
+            return h;
+        });
+        // [2026-12-20] 1분마다: 요청 수 · 3초 넘은 요청 · 실패 · 끊김 · 그 1분에 가장 오래 걸린 요청 + 일이 밀린 정도(최근 3시간).
+        //   from = 이때부터는 센 값이 다 있다(서버가 뜬 때와 3시간 전 가운데 늦은 쪽) — 칸이 없는 분은 그 뒤라면 「요청 0건」, 그 앞이면 「모름」이다
+        put('minutes', () => {
+            const rows = {}, r = src.minutely() || {}, keep = require('./slow_request_log').KEEP_MINUTES;
+            let v = {}; try { v = (src.vitals() || {}).minutes || {}; } catch (e) { v = {}; }
+            for (const k of new Set([...Object.keys(r), ...Object.keys(v)])) rows[k] = { ...(r[k] || {}), ...(v[k] || {}) };
+            const boot = Date.parse(c.since);
+            return { from: Math.max(Number.isFinite(boot) ? boot : now, now - keep * 60000), rows };
+        });
+        // 4-9 지난번에 정상으로 꺼졌나 갑자기 꺼졌나 + 최근 켜진 시각들
+        put('boot', () => (src.vitals() || {}).boot || null);
+        // 4-5 사용자 휴대폰의 화면 오류(시간마다 건수 · 휴대폰 수 · 많이 난 버전) — 판단에는 쓰지 않는다
+        put('screenErrors', () => src.screenErrors());
     }
 
     return { verify, summary };

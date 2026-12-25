@@ -184,3 +184,43 @@ jobs:
             echo
             echo "설치 순서: watchdog/README.md 「APK 만들기와 받기」"
           } | tee -a "$GITHUB_STEP_SUMMARY"
+
+  # ── 올린 파일을 가상 휴대폰(에뮬레이터)에 깔아 「켜자마자 죽지 않는지」 본다 ─────────────────────────
+  # 까닭(2026-12-15): 첫 판은 빌드·지문 검사가 다 통과했는데 사용자 휴대폰에서 켜자마자 죽었다
+  # (매니페스트에 ManageDataLauncherActivity 선언이 빠져 있었다). 빌드가 된다는 것과 앱이 켜진다는 것은 다르다.
+  # 보는 것: 설치가 되는가, 아이콘으로 켠 뒤 20초 동안 이 앱 이름의 「FATAL EXCEPTION」이 기록에 없는가.
+  # 안 보는 것: 주소창이 사라지는지, 알림이 오는지, 삼성 휴대폰에서의 모양 — 그것은 실제 휴대폰으로 본다.
+  # 이 단계는 파일을 올린 뒤에 돈다. 빨갛게 되면 올라간 파일이 켜지지 않는다는 뜻이니 바로 고친다.
+  smoke:
+    name: Launch the published APK on an emulator
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - name: Enable KVM (에뮬레이터를 빠르게 돌리는 데 필요)
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Download the published APK
+        run: curl -fsSL --retry 3 --retry-delay 5 --max-time 60 -o app.apk "https://github.com/$GITHUB_REPOSITORY/releases/download/$RELEASE_TAG/$APK_NAME"
+
+      - name: Install and launch
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          script: |
+            adb install -r app.apk
+            adb logcat -c
+            adb shell monkey -p com.seagnal.admin -c android.intent.category.LAUNCHER 1
+            sleep 20
+            adb logcat -d -v brief AndroidRuntime:E '*:S' > crash.txt || true
+            echo "── AndroidRuntime 기록(비어 있으면 죽지 않은 것) ──" && cat crash.txt
+            if grep -q "com.seagnal.admin" crash.txt; then echo "::error::관리자 앱이 켜자마자 죽었다 — 위 기록의 Caused by 줄을 본다"; exit 1; fi
+            echo "✅ 가상 휴대폰에서 켠 뒤 20초 동안 죽지 않았다"

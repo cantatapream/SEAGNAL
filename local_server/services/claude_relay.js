@@ -20,6 +20,7 @@
  *   decisions : [{id, room, run_id, title, background, options, why, at, answer:{choice,label,text,at}|null, handledAt}] 「정하실 것」
  *   reports   : [{id, task, run_id, stage:'start'|'progress'|'done'|'failed', text, at, pr_url, session_url}] 작업 보고함(최근 200줄)
  *   tasks     : {at, every, list:[{name, enabled, schedule, next, last_status, last_at}]}|null — 예약 작업 목록(uploadTasks 가 받아 둔다. every = 올리는 쪽이 알려 준 주기(시간))
+ *   taskInfo  : {<작업 번호 trig_…>: {about, ver, runs:[{session, at, status, text, cut, none, got}] 최근 8개(글자 수 합 32,000자 안)}} (실행 하나의 짝 = session + at — 한 세션에 이어 붙는 작업은 세션 번호가 그대로라 시각까지 봐야 새 실행을 가린다) — 작업을 눌렀을 때 펼쳐 보일 것(uploadTaskInfo 가 받아 둔다. 목록에서 빠진 작업은 지운다)
  *   probeError: {at, error}|null — 마지막 연결 시험(같이 쓰기 켜기)이 실패한 까닭
  *   fires · pushes : 최근 1시간의 깨우기·푸시 시각(시간당 상한용) · pushFail : 마지막으로 푸시가 한 통도 못 나간 일
  *
@@ -57,12 +58,17 @@ const REPORT_PUSH_PER_HOUR = 10;
 // 2초: 이 상한이 없으면 [보내기]를 연달아 두 번 눌렀을 때 같은 글이 두 번 전달된다(§3.3 #15).
 const DUP_MS = 2000;
 // 크기 상한 — 이 상한들이 없으면 상태 파일이 끝없이 커져 서버가 시작할 때마다 통째로 읽고 쓰는 시간이 늘어난다(§3.2).
-const LIMITS = { text: 8000, title: 60, msgs: 200, rooms: 50, jobs: 100, reports: 200, decisions: 10, openDecisions: 20, options: 4, optLen: 80, tasks: 100, history: 60000 };
+//   about·runText·runs: 예약 작업을 눌렀을 때 보일 「하는 일」과 최근 실행의 답 글. 답 글은 올리는 세션이 손으로 옮겨 적으므로(도구 결과를 파일로 못 받는다) 길게 받을수록 그 세션이 느리고 비싸진다 — 그래서 앞 8,000자·최근 8번까지만 둔다(통보문 점검의 긴 답이 5,500자쯤 — 2026-12-15 실측). 8번 = 화면의 「실행 기록」 줄 수(6시간마다 도는 작업의 이틀 치 — 사용자 2026-12-15 23:39 「리스트가 한개밖에 안보이네?」로 3 → 8).
+//   runChars: 한 작업이 쌓아 두는 답 글의 글자 수 합 — 이 상한이 없으면 runs 를 8 로 늘린 만큼 상태 파일의 최악 크기도 8/3 배가 된다(작업 30 × 8번 × 8,000자). 넘으면 오래된 실행부터 밀어낸다(가장 최근 것 하나는 늘 남긴다). 답이 짧은 작업은 8번, 8,000자를 꽉 채우는 작업은 4번이 남는다.
+//   infoTasks: 설명·답 글을 받아 두는 작업 수 — 이 상한이 없으면 목록 열쇠를 가진 쪽이 작업 100개에 글을 가득 채워 상태 파일을 몇 MB 로 키울 수 있다(독립 검토 실측: 답 글 4,000자일 때 3.8MB).
+const LIMITS = { text: 8000, title: 60, msgs: 200, rooms: 50, jobs: 100, reports: 200, decisions: 10, openDecisions: 20, options: 4, optLen: 80, tasks: 100, history: 60000, about: 600, runText: 8000, runs: 8, runChars: 32000, infoTasks: 30 };
 const PROD_APP = 'seagnal-server';   // 운영 앱 이름(fly.toml). 스테이징·개발은 깨우기·푸시 안 함(nariya_autorun 과 같은 까닭).
 const RUN_ID_RE = /^[A-Za-z0-9._:-]{1,64}$/;
 const PR_URL_RE = /^https:\/\/github\.com\/cantatapream\/SEAGNAL\/pull\/\d+$/;
 const BRANCH_RE = /^claude\/relay-[A-Za-z0-9_-]{1,70}$/;   // 세션 지침이 정한 꼴만(claude/relay-<방>-<일감>) — 「..」·빗금·엉뚱한 가지 이름을 다음 세션에 넘기지 않는다
 const SESSION_URL_RE = /^https:\/\/claude\.ai\/[A-Za-z0-9._\/?=&%-]{1,200}$/;
+const TRIG_ID_RE = /^trig_[A-Za-z0-9]{8,40}$/;                    // 예약 작업 번호(목록 도구가 주는 id)
+const SESSION_ID_RE = /^(?:cse|session)_[A-Za-z0-9]{8,60}$/;      // 마지막 실행의 세션 번호(목록 도구의 last_run.session_id)
 const ACTIVE = ['firing', 'fired', 'unknown', 'working'];
 const STAGES = ['start', 'progress', 'done', 'failed'];
 
@@ -70,7 +76,7 @@ const STAGES = ['start', 'progress', 'done', 'failed'];
 function iso(ms) { return Number.isFinite(ms) ? new Date(ms + 9 * 3600000).toISOString().slice(0, 19) + '+09:00' : null; }
 const isPlain = (o) => !!o && typeof o === 'object' && !Array.isArray(o);
 /** 빈 상태. [연계] ← readState */
-function blank() { return { v: 1, seq: 0, channel: 'off', rooms: [], jobs: [], decisions: [], reports: [], tasks: null, probeError: null, fires: [], pushes: [], reportPushes: [], pushFail: null }; }
+function blank() { return { v: 1, seq: 0, channel: 'off', rooms: [], jobs: [], decisions: [], reports: [], tasks: null, taskInfo: {}, probeError: null, fires: [], pushes: [], reportPushes: [], pushFail: null }; }
 /** 글을 다듬는다 — 문자열이 아니면 '', 위험 문자 빼고 n 자까지. 예: txt(' a\u0000b ', 10) → 'ab' @param {*} v @param {number} n @returns {string} */
 const txt = (v, n) => (typeof v === 'string' ? cleanText(v, n).trim() : '');
 
@@ -98,6 +104,17 @@ function readState(file, nowMs) {
         s.decisions = s.decisions.filter(isPlain);
         s.jobs = s.jobs.filter((j) => isPlain(j) && typeof j.run_id === 'string');
         if (s.channel !== 'autorun') s.channel = 'off';
+        // 목록·설명 칸이 어긋난 파일(손으로 고친 것 등)에서도 던지지 않게 고른다 — 안 고르면 3시간마다 목록 올리기가 계속 500 이 된다.
+        if (s.tasks && !(isPlain(s.tasks) && Array.isArray(s.tasks.list))) s.tasks = null;
+        if (s.tasks) s.tasks.list = s.tasks.list.filter((t) => isPlain(t) && typeof t.name === 'string');
+        const info = isPlain(s.taskInfo) ? s.taskInfo : {};
+        s.taskInfo = {};
+        for (const k of Object.keys(info)) {
+            const e = info[k];
+            if (!TRIG_ID_RE.test(k) || !isPlain(e)) continue;
+            s.taskInfo[k] = { about: typeof e.about === 'string' ? e.about : '', ver: typeof e.ver === 'string' ? e.ver : '',
+                runs: (Array.isArray(e.runs) ? e.runs : []).filter((r) => isPlain(r) && typeof r.session === 'string' && typeof r.text === 'string') };
+        }
         return { state: s, error: null };
     } catch (e) {
         const moved = file + '.corrupt-' + nowMs;
@@ -122,22 +139,29 @@ function cleanDecisions(a) {
 
 /**
  * 올라온 예약 작업 목록을 검사한다(이름 없는 줄은 버린다. 배열이 아니면 null).
- * 예: cleanTasks([{name:'밤 판', enabled:true, last_status:'성공'}]) → [{name:'밤 판', enabled:true, schedule:'', next:'', last_status:'성공', last_at:''}]
+ * id(작업 번호)·ver(지침이 마지막으로 바뀐 때)·session(마지막 실행의 세션 번호)은 「눌러서 안 보기」에 쓴다 — 꼴이 틀리면 빈 글(그 줄은 눌러도 펼쳐지지 않는다). 같은 id 가 두 번 오면 뒤의 것은 id 를 비운다.
+ * 예: cleanTasks([{name:'밤 판', enabled:true, last_status:'성공'}]) → [{name:'밤 판', enabled:true, schedule:'', next:'', last_status:'성공', last_at:'', id:'', ver:'', session:''}]
  * @param {*} a @returns {object[]} [연계] ← uploadTasks
  */
 function cleanTasks(a) {
     if (!Array.isArray(a)) return null;
-    return a.filter(isPlain).map((t) => ({
-        name: txt(t.name, 80), enabled: t.enabled === true, schedule: txt(t.schedule, 80), next: txt(t.next, 40),
-        last_status: txt(t.last_status, 40), last_at: txt(t.last_at, 40),
-    })).filter((t) => t.name).slice(0, LIMITS.tasks);
+    const seen = new Set();
+    return a.filter(isPlain).map((t) => {
+        const id = typeof t.id === 'string' && TRIG_ID_RE.test(t.id) && !seen.has(t.id) ? t.id : '';
+        if (id) seen.add(id);
+        return {
+            name: txt(t.name, 80), enabled: t.enabled === true, schedule: txt(t.schedule, 80), next: txt(t.next, 40),
+            last_status: txt(t.last_status, 40), last_at: txt(t.last_at, 40),
+            id, ver: txt(t.ver, 40), session: typeof t.session === 'string' && SESSION_ID_RE.test(t.session) ? t.session : '',
+        };
+    }).filter((t) => t.name).slice(0, LIMITS.tasks);
 }
 
 /**
  * 중계소 인스턴스를 만든다(시험은 시계·fetch·푸시·환경을 주입한다).
  * 예: const r = createRelay({file:'/tmp/s.json', env:{FLY_APP_NAME:'seagnal-server', …}}); await r.ask({text:'안녕'})
  * @param {object} [o] file·now·fetch·push·env·setTick(1분 시계)·clearTick
- * @returns {object} ask·retry·closeRoom·answer·uploadTasks·setChannel·claim·progress·done·report·note·sweep·view·roomView·start·requireAutomation·requireTasksKey
+ * @returns {object} ask·retry·closeRoom·answer·uploadTasks·uploadTaskInfo·taskView·setChannel·claim·progress·done·report·note·sweep·view·roomView·start·requireAutomation·requireTasksKey
  * [연계] ← forDefault(운영 싱글톤) · scripts/test_claude_relay.js
  */
 function createRelay({
@@ -419,8 +443,71 @@ function createRelay({
         if (!list) return { ok: false, status: 400, error: 'tasks 는 배열이어야 합니다.' };
         if (!list.length) return { ok: false, status: 400, error: '이름 있는 줄이 하나도 없습니다 — 있던 목록을 지우지 않습니다.' };
         const every = Number.isInteger(b.every_hours) && b.every_hours >= 1 && b.every_hours <= 48 ? b.every_hours : 12;
-        load().tasks = { at: now(), every, list }; save();
-        return { ok: true, tasks: list.length, every_hours: every };
+        const s = load(), ids = new Set(list.map((t) => t.id).filter(Boolean));
+        s.tasks = { at: now(), every, list };
+        // 목록에서 빠진(지워진) 작업의 설명·답 글은 같이 지운다 — 안 지우면 끝없이 쌓인다. 다만 번호가 하나도 없는 목록이면 지우지 않는다(올리는 세션이 번호를 빠뜨린 차례 한 번에 전부 지워져 다시 옮겨 적게 되면 안 된다 — 독립 검토).
+        if (ids.size) for (const k of Object.keys(s.taskInfo)) if (!ids.has(k)) delete s.taskInfo[k];
+        save();
+        // need = 서버에 아직 없는 것만 — 올리는 세션은 설명·답 글을 손으로 옮겨 적으므로, 이미 받은 것을 다시 보내게 하면 3시간마다 같은 글을 또 적느라 느리고 비싸다.
+        const need = { about: [], runs: [] };
+        for (const t of list) {
+            if (!t.id) continue;
+            const inf = s.taskInfo[t.id];
+            if (!inf || !inf.about || inf.ver !== t.ver) need.about.push(t.id);
+            if (t.session && !hasRun(inf, t)) need.runs.push({ id: t.id, session: t.session });
+        }
+        return { ok: true, tasks: list.length, every_hours: every, need };
+    }
+    /** 그 줄의 마지막 실행(세션 번호 + 시각)의 답 글을 이미 받았나. 시각까지 보는 까닭: 한 세션에 이어 붙는 작업은 실행이 바뀌어도 세션 번호가 그대로다. [연계] ← uploadTasks · uploadTaskInfo · taskView */
+    const hasRun = (inf, row) => !!(inf && inf.runs.some((r) => r.session === row.session && r.at === row.last_at));
+    /**
+     * 예약 작업을 눌렀을 때 펼쳐 보일 것을 받아 둔다 — 「하는 일」 한두 문장(about)과 마지막 실행에서 세션이 남긴 답 글(text). 사용자 2026-12-15 22:48 「열어서 내용을 확인할수는없는거야?」.
+     * 지금 목록에 있는 작업 번호만 받는다. 답 글은 그 작업 줄의 session 과 같은 세션 것만 받는다(목록에 올린 「마지막 실행」의 시각·결과와 짝이 맞아야 한다).
+     * 예: uploadTaskInfo({items:[{id:'trig_0123456789', about:'6시간마다 해상 특보 표출을 점검합니다.', session:'cse_0123456789', text:'해상 특보 7건 점검 — 문제 없음'}]}) → {ok:true, about:1, runs:1, skipped:0}
+     * @param {object} b {items:[{id, about?, session?, text?, cut?(앞부분만 옮겼으면 true), none?(끝 답 글이 없거나 읽지 못했으면 true — text 없이)}]}
+     * @returns {object} about·runs = 받아 둔 건수 · skipped = 아무것도 받지 못한 줄 수(목록에 없는 번호 · 그 줄의 session 과 다른 세션 · 받아 두는 작업 수 상한) [연계] ← routes POST /api/claude-relay/task-info → taskView
+     */
+    function uploadTaskInfo(b) {
+        if (!isPlain(b) || !Array.isArray(b.items)) return { ok: false, status: 400, error: 'items 는 배열이어야 합니다.' };
+        const s = load();
+        if (!s.tasks) return { ok: false, status: 409, error: '목록이 아직 없습니다 — 먼저 목록을 올려 주세요.' };
+        let about = 0, runs = 0, skipped = 0;
+        for (const it of b.items.slice(0, LIMITS.tasks)) {
+            const row = isPlain(it) ? s.tasks.list.find((t) => t.id && t.id === it.id) : null;
+            const a = row ? txt(it.about, LIMITS.about) : '';
+            // 다듬은 글(위험 문자 빼고 앞뒤 공백 뗀 것)의 길이로 자르고 잘렸는지 가린다 — 자른 뒤에 다듬으면 잃은 글이 있어도 표시가 안 붙는다(독립 검토).
+            const full = row ? txt(it.text, LIMITS.runText * 25) : '', text = full.slice(0, LIMITS.runText);
+            // none = 「읽어 봤는데 끝 답 글이 없다(또는 기록을 읽지 못했다)」 — 이것을 받아 두지 않으면 그런 실행은 3시간마다 영원히 다시 요구되고 화면은 계속 「아직 못 읽음」이다.
+            const run = !!(row && row.session && it.session === row.session && (text || it.none === true));
+            if (!row || (!a && !run) || (!s.taskInfo[row.id] && Object.keys(s.taskInfo).length >= LIMITS.infoTasks)) { skipped++; continue; }
+            const inf = s.taskInfo[row.id] || (s.taskInfo[row.id] = { about: '', ver: '', runs: [] });
+            if (a) { inf.about = a; inf.ver = row.ver; about++; }
+            if (run) {
+                inf.runs = inf.runs.filter((r) => !(r.session === row.session && r.at === row.last_at));
+                inf.runs.push({ session: row.session, at: row.last_at, status: row.last_status, text, cut: !!text && (it.cut === true || full.length > LIMITS.runText), none: !text, got: now() });
+                if (inf.runs.length > LIMITS.runs) inf.runs.splice(0, inf.runs.length - LIMITS.runs);
+                while (inf.runs.length > 1 && inf.runs.reduce((n, r) => n + r.text.length, 0) > LIMITS.runChars) inf.runs.shift();
+                runs++;
+            }
+        }
+        if (about || runs) save();
+        return { ok: true, about, runs, skipped };
+    }
+    /**
+     * 예약 작업 하나를 눌렀을 때 보일 것 — 목록의 그 줄 + 하는 일 + 최근 실행의 답 글(최근 것부터).
+     * waiting = 마지막 실행의 답 글을 아직 못 받았다(화면이 「아직 읽어 오지 못함」으로 보인다 — 빈 칸이 「답이 없었다」로 읽히면 안 된다).
+     * 예: taskView('trig_0123456789') → {ok:true, task:{id, name, …, about:'…', runs:[{at:'12-15 20:17', status:'성공', text:'…', cut:false, none:false}], waiting:false}}
+     * @param {string} id @returns {object} [연계] ← routes GET /api/admin/claude-relay/tasks/:id
+     */
+    function taskView(id) {
+        const s = load(), row = s.tasks && s.tasks.list.find((t) => t.id && t.id === String(id));
+        if (!row) return { ok: false, status: 404, error: '목록에 없는 작업입니다.' };
+        const inf = s.taskInfo[row.id] || { about: '', runs: [] };
+        return { ok: true, at: iso(s.tasks.at), task: Object.assign({}, row, {
+            about: inf.about || '',
+            runs: inf.runs.slice().reverse().map((r) => ({ at: r.at, status: r.status, text: r.text, cut: !!r.cut, none: !!r.none })),
+            waiting: !!row.session && !hasRun(inf, row),
+        }) };
     }
     /**
      * 전용 창구가 없을 때 법령 자동 반영 창구를 같이 쓸지 정한다. 켜기는 두 단계다(§3.3 #28) — 먼저 「시험 중」으로 두고 예약 작업 목록만 읽는
@@ -749,8 +836,8 @@ function createRelay({
 
     /**
      * 예약 작업 목록 올리기 전용 문 — X-Automation-Token 이 NARIYA_AUTOMATION_TOKEN 이나 TIDE_YEAR_AUTOMATION_TOKEN(둘 다 32자 이상)과 같으면 통과.
-     * 까닭: 목록을 읽을 수 있는 쪽(프로젝트 작업 공간)에는 조석 열쇠만 들어 있다. 이 문으로는 목록 덮어쓰기 하나만 된다(글·답·보고는 못 만든다 — 설계안 §8).
-     * [연계] ← routes POST /api/claude-relay/tasks
+     * 까닭: 목록을 읽을 수 있는 쪽(프로젝트 작업 공간)에는 조석 열쇠만 들어 있다. 이 문으로는 목록 덮어쓰기와 그 목록에 딸린 설명·답 글 올리기만 된다(대화방의 글·답·보고는 못 만든다 — 설계안 §8).
+     * [연계] ← routes POST /api/claude-relay/tasks · POST /api/claude-relay/task-info
      */
     function requireTasksKey(req, res, next) {
         const k = req.get('X-Automation-Token') || '';
@@ -758,7 +845,7 @@ function createRelay({
         return res.status(401).json({ ok: false, error: '자동화 열쇠가 필요합니다.', code: 'AUTOMATION_AUTH_REQUIRED' });
     }
 
-    return { ask, retry, closeRoom, answer, uploadTasks, setChannel, claim, progress, done, report, note, sweep, start, view, roomView, requireAutomation, requireTasksKey, _state: () => load() };
+    return { ask, retry, closeRoom, answer, uploadTasks, uploadTaskInfo, taskView, setChannel, claim, progress, done, report, note, sweep, start, view, roomView, requireAutomation, requireTasksKey, _state: () => load() };
 }
 
 let def = null;

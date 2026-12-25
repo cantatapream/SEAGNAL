@@ -70,8 +70,17 @@ test('앱이 여는 주소가 한 곳을 가리킨다 — 여는 주소 · 받�
     assert.equal(launch.host.split('.')[0], pick(read('watchdog', 'wrangler.toml'), /^name = "([^"]+)"/m));
 });
 
-test('매니페스트가 라이브러리 부품 넷을 쓰고, 여는 주소·받는 주소를 strings.xml 에서 읽는다', () => {
-    for (const part of ['LauncherActivity', 'FocusActivity', 'NotificationPermissionRequestActivity', 'DelegationService']) assert.ok(manifest.includes(`android:name="com.google.androidbrowserhelper.trusted.${part}"`), part + ' 가 없다');
+// ManageDataLauncherActivity 는 쓰지 않아도 선언이 꼭 있어야 한다 — 라이브러리 2.8.0 이 켤 때마다 이 부품의 설정을 바꾸는데, 선언이 없으면 예외로 앱이 죽는다(2026-12-15 실제로 죽었다)
+test('매니페스트가 라이브러리 부품 다섯을 쓰고(첫 화면은 크롬으로 띄우게 물려받은 우리 파일 · ★ManageDataLauncherActivity 가 빠지면 켜자마자 죽는다), 여는 주소·받는 주소를 strings.xml 에서 읽는다', () => {
+    for (const part of ['FocusActivity', 'NotificationPermissionRequestActivity', 'DelegationService', 'ManageDataLauncherActivity']) assert.ok(manifest.includes(`android:name="com.google.androidbrowserhelper.trusted.${part}"`), part + ' 가 없다');
+    // 첫 화면은 라이브러리의 LauncherActivity 를 물려받은 우리 파일이다 — 띄울 브라우저를 크롬으로 정한다(삼성 인터넷이 띄우면 알림이 안 떴다, 2026-12-15 사용자 휴대폰 기록)
+    const launcher = read('watchdog', 'twa', 'src', 'main', 'java', 'com', 'seagnal', 'admin', 'ChromeLauncherActivity.java');
+    assert.ok(manifest.includes('android:name=".ChromeLauncherActivity"'), '첫 화면 선언이 없다');
+    assert.match(launcher, /^package com\.seagnal\.admin;/m); assert.match(launcher, /class ChromeLauncherActivity extends LauncherActivity/);
+    assert.match(launcher, /new TwaLauncher\(this, CHROME\) : super\.createTwaLauncher\(\)/, '크롬이 없을 때 라이브러리가 고르는 브라우저로 돌아가야 한다');
+    // 안드로이드 11 이상: <queries> 에 크롬이 없으면 깔려 있어도 「없다」로 보여 늘 기본 브라우저로 뜬다(고친 것이 조용히 안 먹는다)
+    const chrome = pick(launcher, /CHROME = "([^"]+)"/); assert.equal(chrome, 'com.android.chrome');
+    assert.match(manifest, new RegExp(`<queries>\\s*<package android:name="${chrome.replace(/\./g, '\\.')}" />\\s*</queries>`));
     assert.ok(manifest.includes('android.permission.POST_NOTIFICATIONS'));
     assert.match(manifest, /trusted\.DEFAULT_URL"\s+android:value="@string\/launch_url"/);
     assert.match(manifest, /android:host="@string\/host_name"/);
@@ -93,13 +102,31 @@ test('매니페스트와 리소스가 가리키는 이름(@string · @color · @
     assert.deepEqual([...used].filter((u) => !have.has(u)), []);
 });
 
-test('앱 아이콘이 감시 화면의 아이콘과 같은 파일이고, 알림용 작은 그림은 PNG 다', () => {
+test('앱 아이콘이 감시 화면의 아이콘과 같은 파일이고, 알림용 작은 그림은 PNG 이며 웹 알림의 상태표시줄 그림과 같다', () => {
     assert.ok(fs.readFileSync(path.join(RES, 'mipmap-xxxhdpi', 'ic_maskable.png')).equals(fs.readFileSync(path.join(ROOT, 'watchdog', 'public', 'icon-512.png'))), 'watchdog/public/icon-512.png 을 바꿨으면 ic_maskable.png 에도 복사한다');
     const small = pick(manifest, /trusted\.SMALL_ICON"\s+android:resource="@drawable\/([A-Za-z0-9_]+)"/);
     assert.ok(small, '알림용 작은 그림 지정이 없다');
     const png = fs.readdirSync(RES).filter((d) => d.startsWith('drawable')).flatMap((d) => fs.readdirSync(path.join(RES, d)).map((f) => path.join(RES, d, f))).filter((f) => path.basename(f) === small + '.png');
     assert.equal(png.length, 1, '브라우저가 비트맵으로 읽어 가므로 벡터(xml)가 아니라 PNG 여야 한다');
     assert.equal(fs.readFileSync(png[0]).subarray(1, 4).toString('latin1'), 'PNG');
+    // 웹 알림이 실어 보내는 상태표시줄 그림(sw.js 의 badge)도 같은 그림이어야 한다 — 바탕이 꽉 찬 앱 아이콘을 주면 상태표시줄에 하얀 네모로 뜬다(2026-12-15 23:54 사용자 화면)
+    const sw = read('watchdog', 'public', 'sw.js'), badge = pick(sw, /const BADGE = '\/([^']+)'/);
+    assert.ok(badge && !/badge: '\/icon-/.test(sw) && (sw.match(/badge: BADGE/g) || []).length === 2, '알림 두 곳 모두 BADGE 를 써야 한다');
+    assert.ok(fs.readFileSync(path.join(ROOT, 'watchdog', 'public', badge)).equals(fs.readFileSync(png[0])), 'ic_notification.png 을 바꿨으면 watchdog/public 의 badge 그림에도 복사한다');
+});
+
+test('★앱 아이콘에 단색 그림이 있다 — 없으면 알림이 2개 이상 묶일 때 상태표시줄에 「네모가 겹친」 기본 그림이 뜬다', () => {
+    // 안드로이드 GroupHelper: 묶음 그림 = 알림 그림이 모두 같으면 그것, 아니면 앱 아이콘의 단색 그림, 그것도 없으면 기본 그림.
+    // 크롬이 넘기는 알림 그림은 비트맵이라 「같다」로 치지 않는다(Icon.sameAs 는 비트맵을 같은 물건인지로만 본다) → 늘 단색 그림 길.
+    const icon = fs.readFileSync(path.join(RES, 'mipmap-anydpi-v26', 'ic_launcher.xml'), 'utf8').replace(/<!--[\s\S]*?-->/g, '');
+    const mono = pick(icon, /<monochrome\s+android:drawable="@drawable\/([A-Za-z0-9_]+)"/);
+    assert.ok(mono, 'ic_launcher.xml 에 <monochrome> 이 없다');
+    const xml = fs.readFileSync(path.join(RES, 'drawable', mono + '.xml'), 'utf8').replace(/<!--[\s\S]*?-->/g, '');
+    assert.match(xml, /<vector[\s\S]*android:viewportWidth="108"[\s\S]*android:viewportHeight="108"/);
+    assert.ok(!/fillColor/.test(xml), '면을 칠하면 하얀 덩어리가 된다 — 선만 그린다');
+    // 선의 모든 점이 가운데 54 칸(27~81) 안에 있어야 묶음 그림에서 잘리지 않는다
+    const nums = pick(xml, /android:pathData="([^"]+)"/).match(/-?\d+(\.\d+)?/g).map(Number);
+    assert.ok(nums.length >= 6 && nums.every((n) => n >= 29 && n <= 79), '선이 가운데 밖으로 나갔다: ' + nums);
 });
 
 test('만드는 작업이 이 프로젝트를 빌드하고, 금고 값 없이 돌고, 안내서의 받는 주소와 같은 곳에 올린다', () => {

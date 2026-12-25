@@ -109,6 +109,15 @@ async function check(name, fn) { try { await fn(); console.log('✅', name); pas
             assert.ok(Math.abs(g.rowR - g.calR) < 2, JSON.stringify(g));
             assert.ok(/^\d{1,2}월 \d{1,2}일\([일월화수목금토]\)$/.test(g.label) && g.nextDis, JSON.stringify(g));
         });
+        await check('[날짜줄] 글자가 넓은 날(12월 28일)에도 날짜가 가운데 · 달력은 맨 오른쪽 — 오늘 날짜와 상관없이 잰다(2026-12-25 성탄절에 3px 밀려 걸렸다)', async () => {
+            const g = await page.evaluate(() => {
+                const r = (e) => e.getBoundingClientRect(), row = document.getElementById('news-dateline'), lab = row.querySelector('.news-dlabel'), was = lab.textContent;
+                lab.textContent = '12월 28일(월)';
+                const o = { off: r(row).left + r(row).width / 2 - r(lab).left - r(lab).width / 2, labW: r(lab).width, calGap: r(row).right - r(row.querySelector('.rt button[aria-label^="달력"]')).right };
+                lab.textContent = was; return o;
+            });
+            assert.ok(Math.abs(g.off) < 1 && Math.abs(g.calGap) < 2, JSON.stringify(g));
+        });
         await check('[최종 업데이트] 시각·건수', async () => { assert.ok(/^최종 업데이트 \d{2}:\d{2} · 3건$/.test(await page.textContent('#news-updated')), await page.textContent('#news-updated')); });
         await check('[카드] 꼬리표는 사진 위 · 「외 N건」 · 오른쪽 아래에 펼친 횟수(눈)+시각 · 사진 없으면 분류 그림 · http 사진은 서버가 전달', async () => {
             const c = await page.$$eval('#news-list .news-card', (cs) => cs.map((x) => ({ tagInThumb: !!x.querySelector('.news-thumb .news-cat'), src: x.querySelector('.news-foot .src').textContent, rt: [...x.querySelector('.news-foot .rt').children].map((s) => s.textContent.trim()).join(' '), eye: !!x.querySelector('.news-foot .rt .fa-eye'), img: (x.querySelector('.news-thumb img') || {}).src || '', def: !!x.querySelector('.def-ico') })));

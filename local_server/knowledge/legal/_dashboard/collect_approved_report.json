@@ -1,56 +1,27 @@
 {
- "ran_at": "2026-12-15 03:13 KST",
- "source": "인계문 /tmp/claude-0/-home-user-SEAGNAL/650e516e-0275-587c-ac83-2b962be0646d/scratchpad/brief.md",
+ "ran_at": "2026-12-25 23:27 KST",
+ "source": "인계문 /tmp/claude-0/-home-user-SEAGNAL/e56e4b1d-d49c-57d0-9aba-9bc5743e5d51/scratchpad/brief.md",
  "summary": {
   "행정규칙": {
-   "보류": 4,
    "수집": 2
   }
  },
  "results": [
   {
-   "id": "chg_20261118_829ef9",
+   "id": "chg_20261224_5ca045",
    "kind": "admrul_unknown_new",
    "layer": "행정규칙",
-   "title": "(군산지방해양수산청) 공유수면 점용·사용허가 면제 대상",
-   "status": "보류(시행 전 20270101 — 그날 뒤에 다시 돌린다)"
-  },
-  {
-   "id": "chg_20261118_bceaf2",
-   "kind": "admrul_unknown_new",
-   "layer": "행정규칙",
-   "title": "재활용가능자원의 분리수거 등에 관한 지침",
-   "status": "보류(시행 전 20270101 — 그날 뒤에 다시 돌린다)"
-  },
-  {
-   "id": "chg_20261121_5b4cdf",
-   "kind": "admrul_unknown_new",
-   "layer": "행정규칙",
-   "title": "석면해체작업감리인 기준",
-   "status": "보류(시행 전 20270220 — 그날 뒤에 다시 돌린다)"
-  },
-  {
-   "id": "chg_20261203_5841ba",
-   "kind": "admrul_unknown_new",
-   "layer": "행정규칙",
-   "title": "연안여객선 운항명령 손실보상금 산정기준",
-   "status": "보류(시행 전 20270101 — 그날 뒤에 다시 돌린다)"
-  },
-  {
-   "id": "chg_20261215_9329fe",
-   "kind": "admrul_unknown_new",
-   "layer": "행정규칙",
-   "title": "국립법무병원 급식관리규정",
+   "title": "바닷가 관리지침",
    "status": "수집",
-   "note": "local_server/knowledge/legal/raw/12_수산물유통/농수산물품질관리법/행정규칙/국립법무병원급식관리규정.txt · 별표: 새로썼다 9"
+   "note": "local_server/knowledge/legal/raw/07_해양환경생태/공유수면관리및매립에관한법률/행정규칙/바닷가관리지침.txt · 별표: 별표없음 1"
   },
   {
-   "id": "chg_20261215_7cabc2",
+   "id": "chg_20261224_4f1b02",
    "kind": "admrul_unknown_new",
    "layer": "행정규칙",
-   "title": "소년보호기관 급식관리지침",
+   "title": "통합관리사업장의 배출 및 방지시설 운영ㆍ관리와 허가조건 이행에 대한 전산 기록·보존에 관한 고시",
    "status": "수집",
-   "note": "local_server/knowledge/legal/raw/12_수산물유통/농수산물품질관리법/행정규칙/소년보호기관급식관리지침.txt · 별표: 새로썼다 10"
+   "note": "local_server/knowledge/legal/raw/15_관련타부처/폐기물관리법/행정규칙/통합관리사업장의배출및방지시설운영ㆍ관리와허가조건이행에대한전산기록·보존에관한고시.txt · 별표: 새로썼다 1"
   }
  ]
 }

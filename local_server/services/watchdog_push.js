@@ -21,7 +21,8 @@
  * ----------------------------------------------------------------------------
  * [연계]
  *  - 사용하는 파일 : config/server_config.js(DATA_DIR) · data/watchdog_push_key.json(이 파일이 만들고 읽는다 — git·백업에 담지 않는다)
- *  - 서버 API      : 바깥으로 POST <WATCHDOG_URL>/api/push — 머리말 X-Sv-Time(ms) · X-Sv-Sig(서명) · 본문 { title, body, open }
+ *  - 서버 API      : 바깥으로 POST <WATCHDOG_URL>/api/push — 머리말 X-Sv-Time(ms) · X-Sv-Sig(서명) · 본문 { title, body, open, group?, urgent? }
+ *                    답 { ok: true, devices?: 알린 휴대폰 수 } — devices 는 감시자가 답할 때만(없으면 모름)
  *                    routes/watchdog_link.js 의 GET /api/watchdog/pubkey 가 publicKey() 를 내준다
  *  - 마크업        : 없음
  *  - 나를 쓰는 곳  : services/admin_push.js sendAdminPush(forward — 관리자 알림의 한 목) · routes/watchdog_link.js(publicKey)
@@ -126,29 +127,47 @@ function createPusher(o = {}) {
      * 다시 보내지 않는다: 답을 못 받은 요청이 실제로는 갔을 수 있어, 다시 보내면 같은 알림이 두 번 뜬다. 평소 앱 알림(Firebase)은 따로 가고 있다.
      * 예: await forward('💬 관리자와 대화', '홍길동: 안녕하세요', { screen: 'report.chat' }) → { ok: true }
      *     감시자가 답이 없으면 → { ok: false, why: '감시자가 10초 안에 답하지 않음(받았는지 알 수 없음)' } · 꺼져 있으면 → { ok: false, why: 'off' }
-     * @param {string} title 제목(80자까지 보낸다) @param {string} body 본문(300자까지 보낸다) @param {{url?:string, screen?:string}} [where] 눌렀을 때 열 곳(openUrl)
-     * @returns {Promise<{ok:boolean, why?:string}>}
+     * @param {string} title 제목(80자까지 보낸다) @param {string} body 본문(300자까지 보낸다)
+     * @param {{url?:string, screen?:string, group?:string, urgent?:boolean}} [where] 눌렀을 때 열 곳(openUrl) + 묶음·급함(본문에 그대로 싣는다)
+     * @returns {Promise<{ok:boolean, why?:string, devices?:number, unknown?:boolean}>} devices = 감시자가 알린 휴대폰 수(감시자가 답하지 않으면 칸이 없다) · unknown = 시간 초과(받았는지 모름)
      * [연계] ← services/admin_push.js forwardToAdminApp / → message · openUrl · 감시자 POST /api/push(watchdog/src/core.mjs)
      */
     async function forward(title, body, where) {
         if (!url) return { ok: false, why: 'off' };
         const now = clock(), head = String(title || '').slice(0, TITLE_MAX);
-        let why;
+        // 실패를 한곳에서 남긴다 — 서버 로그 한 줄 + status() 의 lastFail. 응답이 200 이 아닐 때와 통신이 터졌을 때(catch) 둘 다 여기로 온다
+        // (전에는 catch 가 까닭만 적고 로그는 그 아래에서 남겨, 「조용히 삼키는 catch」 검사 test_silent_catch 가 삼키는 것으로 셌다)
+        const reportFail = (text) => {
+            const why = text.slice(0, 120);
+            st.fail++; st.lastFail = { at: clock(), why, title: head.slice(0, 60) };
+            console.error(`[WatchdogPush] 관리자 앱으로 넘기지 못함: 「${head}」 — ${why}`);
+            return { ok: false, why };
+        };
         try {
-            const text = JSON.stringify({ title: head, body: String(body || '').slice(0, BODY_MAX), open: openUrl(where) });
+            // group·urgent = 묶음(문의·클로드·특보·자료와 저장 공간·그 밖)과 급함(services/admin_push.js adminGroupFor) — 관리자 앱이 묶음마다 「울림 / 목록에만」을 고를 때 쓴다(2026-12-16).
+            //   모르는 칸은 감시자가 버리므로 옛 감시자에도 그대로 보낼 수 있다. 서명은 본문 전체에 걸리므로 이 칸도 함께 보호된다.
+            const w = where || {}, extra = {};
+            if (typeof w.group === 'string' && w.group) extra.group = w.group.slice(0, 10);
+            if (typeof w.urgent === 'boolean') extra.urgent = w.urgent;
+            const text = JSON.stringify({ title: head, body: String(body || '').slice(0, BODY_MAX), open: openUrl(where), ...extra });
             const sig = crypto.sign('sha256', Buffer.from(message(now, new URL(url).origin, text)), { key: getKey().privateKey, dsaEncoding: 'ieee-p1363' }).toString('base64url');
             const r = await fetcher(url + '/api/push', { method: 'POST', body: text, signal: AbortSignal.timeout(timeoutMs),
                 headers: { 'Content-Type': 'application/json', 'X-Sv-Time': String(now), 'X-Sv-Sig': sig } });
-            if (r.status === 200) { st.ok++; st.lastOk = clock(); return { ok: true }; }
+            if (r.status === 200) {
+                st.ok++; st.lastOk = clock();
+                // 감시자가 「알림을 띄운 휴대폰 수」(devices)를 답하면 함께 돌려준다 — 0대면 「한 번만 알림」 쪽이 「못 갔다」로 본다(admin_push.sendAdminPushReached).
+                //   답하지 않는 감시자(2026-12-16 현재)면 devices 칸이 없다(모름). 답 본문을 못 읽어도 넘기기는 성공이다.
+                const j = await Promise.resolve().then(() => r.json()).then((x) => x, () => null);
+                return j && Number.isFinite(j.devices) ? { ok: true, devices: j.devices } : { ok: true };
+            }
             const err = await Promise.resolve().then(() => r.json()).then((j) => String((j && j.error) || ''), () => '');
-            why = r.status === 403 ? `감시자가 서버의 서명을 확인하지 못함(${WHY[err] || err || '403'})` : `감시자 응답 ${r.status}${err ? ' — ' + err : ''}`;
+            return reportFail(r.status === 403 ? `감시자가 서버의 서명을 확인하지 못함(${WHY[err] || err || '403'})` : `감시자 응답 ${r.status}${err ? ' — ' + err : ''}`);
         } catch (e) {
-            why = e && (e.name === 'TimeoutError' || e.name === 'AbortError') ? `감시자가 ${Math.round(timeoutMs / 1000)}초 안에 답하지 않음(받았는지 알 수 없음)` : '감시자에 닿지 못함 — ' + String((e && e.message) || e);
+            const late = !!(e && (e.name === 'TimeoutError' || e.name === 'AbortError'));
+            const out = reportFail(late ? `감시자가 ${Math.round(timeoutMs / 1000)}초 안에 답하지 않음(받았는지 알 수 없음)` : '감시자에 닿지 못함 — ' + String((e && e.message) || e));
+            // 시간 초과 = 보냈는데 답만 못 받았다 — 감시자는 받았을 수 있다. 「한 번만 알림」 쪽이 이것을 「못 갔다」로 보고 다시 넘기면 같은 알림이 거듭 뜬다(설계: 다시 보내지 않는다).
+            return late ? { ...out, unknown: true } : out;
         }
-        why = why.slice(0, 120);
-        st.fail++; st.lastFail = { at: clock(), why, title: head.slice(0, 60) };
-        console.error(`[WatchdogPush] 관리자 앱으로 넘기지 못함: 「${head}」 — ${why}`);
-        return { ok: false, why };
     }
 
     /**

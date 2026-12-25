@@ -2156,8 +2156,14 @@
     //   사용자 원문: *"노란색 글씨를 한줄에 들어가도록 화면의 크기에 맞춰 자동으로 텍스트 크기가 동적으로 바뀌도록 하고 싶고 또한 텍스트가 흰색이기를 바래."*
     //   글 칸은 줄을 바꾸지 않고(.sb-notice-t nowrap), 넘치면 그만큼 글자 크기를 줄인다. 넓은 화면에서 키우지는 않는다(CSS 1.03rem 이 최대).
     var noticeWatched = new Set();
+    //   맞추기는 다음 그림 차례(requestAnimationFrame)로 미룬다 — 크기 알림 안에서 바로 글자 크기를 바꾸면 칸 높이가 그 자리에서 바뀌어
+    //   브라우저가 「ResizeObserver loop completed with undelivered notifications.」 오류를 낸다(2026-12-18 재현: 폭이 바뀔 때 21→20px).
     var noticeRO = typeof ResizeObserver === 'function' ? new ResizeObserver(function (es) {
-        es.forEach(function (e) { if (e.target.isConnected) fitNotice(e.target); });
+        es.forEach(function (e) {
+            var nt = e.target;
+            if (nt.__sbRaf) return;   // 이미 걸어 두었다
+            nt.__sbRaf = requestAnimationFrame(function () { nt.__sbRaf = 0; if (nt.isConnected) fitNotice(nt); });
+        });
     }) : null;
 
     /**

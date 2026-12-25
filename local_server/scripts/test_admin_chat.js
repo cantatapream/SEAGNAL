@@ -37,7 +37,9 @@ async function check(name, fn) { try { await fn(); console.log('✅', name); pas
         // 푸시는 보내지 않는다(관리자 푸시 서비스 자리를 빈 함수로)
         const apFile = require.resolve(path.join(root, 'local_server/services/admin_push'));
         const adminPushes = []; let pushResult = { sent: 1, failed: 0 };   // ⑫ 가 「못 보냄」(sent 0)·예외로 바꿔 본다
-        require.cache[apFile] = { id: apFile, filename: apFile, loaded: true, exports: { sendAdminPush: async (t, b, d) => { adminPushes.push([t, b, d]); if (pushResult instanceof Error) throw pushResult; return pushResult; } } };
+        // 문의는 sendAdminPushReached 를 쓴다(관리자 앱 4-27) — 가짜는 진짜와 같은 규칙으로 delivered 를 만든다: 평소 앱 1대 이상 또는 관리자 앱으로 닿음(app true)
+        const fakeReached = async (t, b, d) => { adminPushes.push([t, b, d]); if (pushResult instanceof Error) throw pushResult; return { ...pushResult, delivered: pushResult.sent > 0 || pushResult.app === true }; };
+        require.cache[apFile] = { id: apFile, filename: apFile, loaded: true, exports: { sendAdminPush: fakeReached, sendAdminPushReached: fakeReached } };
         // 자료 폴더만 임시 폴더로
         const cfgPath = require.resolve(path.join(root, 'local_server/config/server_config'));
         const realCfg = require(cfgPath); const upDir = path.join(tmp, 'uploads'); fs.mkdirSync(path.join(upDir, 'reports'), { recursive: true });
@@ -315,6 +317,15 @@ async function check(name, fn) { try { await fn(); console.log('✅', name); pas
             await post('/api/admin-chat/messages', { deviceId: 'dev-P', text: '열하나' });
             assert.equal(adminPushes.length, 6, '못 감 · 오류 · 성공 → 세 번 시도, 성공 뒤로는 조용');
             assert.ok(adminPushes[5][1].endsWith('열'));
+            // ★관리자 앱 4-27(2026-12-16): 평소 앱 기기가 0대여도 관리자 앱으로 닿았으면 「보냈다」 — 종전에는 글마다 다시 울렸다(새 방 — dev-P 는 너무 빨리 보내기 한도에 닿는다)
+            pushResult = { sent: 0, failed: 0, app: true };
+            const n0 = adminPushes.length;
+            for (const t of ['하나', '둘', '셋']) await post('/api/admin-chat/messages', { deviceId: 'dev-Q', text: t });
+            assert.equal(adminPushes.length - n0, 1, '평소 앱 0대 · 관리자 앱 닿음 → 한 번만 울린다 ' + JSON.stringify(adminPushes.slice(n0).map((x) => x[1])));
+            pushResult = { sent: 0, failed: 0, app: false };
+            for (const t of ['하나', '둘']) await post('/api/admin-chat/messages', { deviceId: 'dev-R', text: t });
+            assert.equal(adminPushes.length - n0, 3, '둘 다 못 감 → 다음 글이 다시 시도한다');
+            pushResult = { sent: 1, failed: 0 };
         });
         await check('⑫ 옛 제보에서 옮겨 와 관리자가 안 연 제보가 남은 방(dev-B 류)도 첫 새 메시지는 알린다(독립 검토)', async () => {
             fs.writeFileSync(roomFile('dev-M'), JSON.stringify({ deviceId: 'dev-M', status: 'open', createdAt: '2026-12-02T09:00:00.000+09:00', seq: 1, userReadSeq: 1, adminReadSeq: 0,

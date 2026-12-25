@@ -2,12 +2,14 @@
 <!--
   ============================================================================
   파일명: watchdog/twa/src/main/AndroidManifest.xml
-  역할  : 관리자 앱이 무엇으로 이루어졌는지 안드로이드에 알린다. 우리 코드는 없고, 구글 라이브러리
-          (android-browser-helper 2.8.0)의 부품 넷을 그대로 쓴다.
+  역할  : 관리자 앱이 무엇으로 이루어졌는지 안드로이드에 알린다. 구글 라이브러리
+          (android-browser-helper 2.8.0)의 부품 다섯을 쓴다. 우리 코드는 ①을 물려받은 파일 하나뿐이다.
             ① LauncherActivity  — 아이콘을 누르면 감시자 화면을 주소창 없이 전체 화면으로 띄운다
+                                   (우리 ChromeLauncherActivity 가 물려받아 띄울 브라우저를 크롬으로 정한다)
             ② FocusActivity     — 알림을 눌렀을 때 이미 떠 있는 앱 화면을 앞으로 가져온다
             ③ DelegationService — 브라우저가 받은 웹 알림을 이 앱 이름으로 띄운다(「알림 맡기기」)
             ④ NotificationPermissionRequestActivity — 안드로이드 13 이상에서 알림 허용을 묻는 창
+            ⑤ ManageDataLauncherActivity — 「사이트 설정」 바로가기. 안 쓰더라도 선언은 꼭 있어야 한다(없으면 켜자마자 죽는다 — 아래 그 줄의 주석)
   ============================================================================
   [연계]
    - 사용하는 파일 : res/values/strings.xml(주소·이름) · res/values/colors.xml · res/mipmap-*·drawable-*(그림)
@@ -27,6 +29,11 @@
     <!-- 안드로이드 13 이상은 이 권한이 있어야 알림 허용을 물을 수 있다 -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
+    <!-- 안드로이드 11 이상은 다른 앱이 깔려 있는지를 여기 적은 것만 알려 준다 — 크롬이 있는지 보려고(ChromeLauncherActivity.chromeUsable) -->
+    <queries>
+        <package android:name="com.android.chrome" />
+    </queries>
+
     <application
         android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"
@@ -39,8 +46,10 @@
             android:name="asset_statements"
             android:resource="@string/asset_statements" />
 
+        <!-- 첫 화면. 라이브러리의 LauncherActivity 를 물려받아 「띄울 브라우저 = 크롬」만 정한 우리 파일이다
+             (java/com/seagnal/admin/ChromeLauncherActivity.java — 까닭은 그 파일 머리말: 삼성 인터넷이 띄우면 알림이 안 뜬다) -->
         <activity
-            android:name="com.google.androidbrowserhelper.trusted.LauncherActivity"
+            android:name=".ChromeLauncherActivity"
             android:alwaysRetainTaskState="true"
             android:exported="true"
             android:label="@string/launcher_name">
@@ -75,6 +84,18 @@
         </activity>
 
         <activity android:name="com.google.androidbrowserhelper.trusted.FocusActivity" />
+
+        <!-- ★이 줄이 없으면 앱이 켜자마자 죽는다(2026-12-15 사용자 휴대폰에서 「앱에 버그가 있어 종료했습니다」).
+             라이브러리 2.8.0 의 LauncherActivity.launchTwa() 는 맨 끝에서 ManageDataLauncherActivity.addSiteSettingsShortcut() 을 부르고,
+             그 함수는 이 액티비티를 켜거나 끄는 설정(setComponentEnabledSetting)을 **선언돼 있는지 확인하지 않고** 한다.
+             선언이 없으면 안드로이드가 「모르는 부품」이라며 예외를 던져 매번 죽는다. (라이브러리 main 에는 그 뒤 선언 여부를 먼저 보는
+             방어가 들어갔다 — 2.8.0 에는 없다. 공식 본보기 demos/twa-basic 도 이 액티비티를 선언해 둔다.)
+             하는 일: 앱 아이콘을 길게 눌렀을 때 「사이트 설정」 바로가기 → 브라우저의 이 사이트 설정 화면. -->
+        <activity android:name="com.google.androidbrowserhelper.trusted.ManageDataLauncherActivity">
+            <meta-data
+                android:name="android.support.customtabs.trusted.MANAGE_SPACE_URL"
+                android:value="@string/launch_url" />
+        </activity>
 
         <activity android:name="com.google.androidbrowserhelper.trusted.NotificationPermissionRequestActivity" />
 

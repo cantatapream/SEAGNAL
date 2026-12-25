@@ -2,7 +2,7 @@
  * ============================================================================
  * 파일명: client/js/admin/admin_claude_relay.js
  * 역할  : 관리자 센터 「클로드」 탭 — 클로드 앱에 들어가지 않고 여기서 ① 클라우드 Claude 세션에 글을 보내고 답을 받고(대화방)
- *         ② 세션이 물어 온 「정하실 것」에 버튼이나 글로 답하고 ③ 예약 작업 목록·작업 보고함을 본다.
+ *         ② 세션이 물어 온 「정하실 것」에 버튼이나 글로 답하고 ③ 예약 작업 목록·작업 보고함을 본다(작업을 누르면 하는 일과 실행 기록이 시각별로 펼쳐지고, 실행 하나를 누르면 그 답 글이 화면 가득 찬 창에 제목·표·굵은 글씨로 그려진다).
  *         (초보자용: 화면만 그리는 파일. 글을 세션에 전달하고 답을 보관하는 일은 서버 services/claude_relay.js 가 한다.)
  *         설계안: local_server/services/claude_relay.design.md §6(화면) · §3.3(대기 중 상태 변화 표)
  * ----------------------------------------------------------------------------
@@ -12,7 +12,7 @@
  * [연계]
  *  - 사용하는 파일 : admin/admin.js(window.fetch 관리자 토큰 래퍼 — /api/admin/* 에 X-Admin-Token 자동 첨부 · switchUnifiedAdminTab 이 나를 부름)
  *                    · push/push_open.js SeagnalPushOpen.open(다른 방 바로 가기 — 없으면 switchUnifiedAdminTab 으로 큰 탭만)
- *  - 서버 API      : GET /api/admin/claude-relay/state · GET …/rooms/:id · POST …/ask · …/rooms/:id/retry · …/rooms/:id/close
+ *  - 서버 API      : GET /api/admin/claude-relay/state · GET …/rooms/:id · GET …/tasks/:id · POST …/ask · …/rooms/:id/retry · …/rooms/:id/close
  *                    · …/decisions/:id/answer · …/channel (routes/claude_relay.js)
  *  - 마크업        : 없음(관리자 모달 #unified-admin-body 안에 그린다)
  *  - 나를 쓰는 곳  : admin.js switchUnifiedAdminTab('claude') → renderClaudeRelayTab(body) · showUnifiedAdminModal → refreshClaudeRelayBadge()
@@ -29,7 +29,8 @@
     var C = { bg: '#0b1220', card: '#131c2e', line: '#1f2a40', text: '#e2e8f0', mute: '#94a3b8', cyan: '#22d3ee', green: '#34d399', amber: '#fbbf24', red: '#f87171' };
     // room: null(첫 화면) | 'new'(새 대화) | 대화방 id · dec: 결정마다 적다 만 글 · drafts: 대화방마다 쓰다 만 글 · seen: 마지막으로 그린 글(새 글이 오면 아래로 내린다)
     //   seq: 그리기 순번(늦게 도착한 옛 응답이 새 화면을 덮지 않게) · stop: 관리자 인증이 만료돼 폴링을 멈춤 · probing: 직전에 그릴 때 연결 시험 중이었나 · shown: 지금 화면에 그려져 있는 방(ui.room 과 다르면 아직 못 그린 것)
-    var ui = { poll: null, sub: 'chat', room: null, shown: null, msg: '', dec: {}, drafts: {}, seen: '', connOpen: false, sending: false, seq: 0, stop: false, probing: false };
+    //   task: 「예약 작업」 탭에서 눌러 펼친 작업 번호(없으면 null — 다시 누르면 접힌다) · detail: 마지막으로 받은 그 작업의 내용(실행 줄을 눌렀을 때 답 글을 여기서 꺼낸다)
+    var ui = { poll: null, sub: 'chat', room: null, task: null, detail: null, shown: null, msg: '', dec: {}, drafts: {}, seen: '', connOpen: false, sending: false, seq: 0, stop: false, probing: false };
     var SUBS = [['chat', '대화'], ['tasks', '예약 작업'], ['reports', '보고함']];
     var JOB = { firing: ['깨우는 중', C.amber], fired: ['전달됨 — 시작 대기', C.amber], unknown: ['전달 여부 확인 중', C.amber], working: ['작업 중', C.cyan] };
     var STAGE = { start: ['시작', C.cyan], progress: ['진행', C.mute], done: ['끝', C.green], failed: ['실패', C.red] };
@@ -109,10 +110,12 @@
     async function draw(box, force) {
         if (ui.poll) { clearTimeout(ui.poll); ui.poll = null; }
         var seq = ++ui.seq, want = ui.room;
-        var dyn = box.querySelector('[data-cr-dyn]'), s, room = null;
+        var dyn = box.querySelector('[data-cr-dyn]'), s, room = null, task = null;
+        var wantTask = !want && ui.sub === 'tasks' ? ui.task : null;   // 펼친 작업이 있으면 그 내용도 같이 받는다(첫 화면 응답에는 본문이 없다)
         try {
             s = await call('/state');
             if (s.status === 200 && want && want !== 'new') room = await call('/rooms/' + encodeURIComponent(want));
+            if (s.status === 200 && wantTask) task = await call('/tasks/' + encodeURIComponent(wantTask));
         } catch (e) { console.warn('[관리자 클로드] 상태 받기 실패(화면에 「못 본 것」으로 보인다):', e && e.message); s = { status: 0, body: { error: e && e.message } }; }
         if (!box.isConnected || seq !== ui.seq) return;   // 그 사이 더 새 그리기가 시작됐다 — 그쪽이 그리고 폴링도 건다
         var fast = false, toEnd = false;
@@ -131,6 +134,8 @@
         } else {
             var v = s.body;
             setBadge(v);
+            // 펼쳐 둔 작업이 새 목록에서 빠졌으면(지워진 예약 작업) 접는다 — 안 접으면 폴링마다 없는 작업을 물어 404 만 받는다.
+            if (ui.task && v.tasks && !v.tasks.list.some(function (x) { return x.id === ui.task; })) ui.task = null;
             var probing = (v.connection || {}).channel === 'probing';
             fast = probing || (v.rooms || []).some(function (r) { return r.job; });
             if (ui.probing && !probing && !force && ui.msg) say(box, '');   // 연결 시험이 끝났다 — 「시험 세션을 깨웠습니다」 알림은 이제 낡았다(결과는 연결 줄이 보인다)
@@ -139,7 +144,8 @@
             if (!typing && want === ui.room) {
                 if (want && want !== 'new' && room && room.status === 404) { go(box, null); say(box, '그 대화방은 지워졌습니다.'); }
                 var inRoom = !!ui.room;
-                dyn.innerHTML = inRoom ? roomHtml(v, room) : listHtml(v);
+                ui.detail = task && task.status === 200 ? task.body.task : null;
+                dyn.innerHTML = inRoom ? roomHtml(v, room) : listHtml(v, task);
                 ui.shown = ui.room;
                 box.querySelector('[data-cr-compose]').style.display = inRoom ? 'flex' : 'none';
                 var det = dyn.querySelector('[data-cr-conn]'); if (det) det.addEventListener('toggle', function () { ui.connOpen = det.open; });
@@ -197,8 +203,8 @@
             btn('answer-text', '답하기', C.cyan, false, ' data-id="' + esc(d.id) + '"') + '</div>' + ans + '</div>', d.unhandled ? C.red : d.answer ? C.line : C.amber);
     }
 
-    /** 첫 화면 — 경고 · 연결 · 정하실 것 · 하위 탭(대화 / 예약 작업 / 보고함). @param {object} v 서버 state @returns {string} [연계] ← draw */
-    function listHtml(v) {
+    /** 첫 화면 — 경고 · 연결 · 정하실 것 · 하위 탭(대화 / 예약 작업 / 보고함). @param {object} v 서버 state @param {?object} task 펼친 작업의 call('/tasks/:id') 결과(없으면 null) @returns {string} [연계] ← draw */
+    function listHtml(v, task) {
         var h = '';
         if (v.push_fail) h += warn('알림(푸시)이 나가지 못했습니다(' + esc(hm(v.push_fail.at)) + ' · ' + esc(v.push_fail.error) + ') — 「' + esc(v.push_fail.title) + '」. 답은 아래 대화방에 그대로 있습니다.');
         if (v.errors && v.errors.save) h += warn('서버가 대화 기록을 저장하지 못하고 있습니다(' + esc(v.errors.save.error) + ') — 서버가 재시작하면 기록이 사라질 수 있습니다.');
@@ -207,7 +213,7 @@
         var open = (v.decisions || []).filter(function (d) { return !d.answer || d.unhandled; }).length;
         if ((v.decisions || []).length) h += '<div data-cr-decisions style="display:flex;flex-direction:column;gap:8px"><b style="font-size:14px">정하실 것 ' + open + '건' + (open < v.decisions.length ? ' <span style="font-weight:400;color:' + C.mute + ';font-size:12px">· 답하고 세션 처리를 기다리는 것 ' + (v.decisions.length - open) + '건</span>' : '') + '</b>' + v.decisions.map(function (d) { return decisionHtml(d, true); }).join('') + '</div>';
         h += '<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px">' + SUBS.map(function (x) { var on = ui.sub === x[0]; return '<button data-cr-act="sub" data-sub="' + x[0] + '" style="height:44px;border-radius:12px;border:1px solid ' + (on ? C.cyan : C.line) + ';background:' + (on ? 'rgba(34,211,238,.14)' : C.card) + ';color:' + (on ? '#e0f7fb' : '#cbd5e1') + ';font-size:13px">' + x[1] + '</button>'; }).join('') + '</div>';
-        return h + '<div data-cr-sub="' + ui.sub + '" style="display:flex;flex-direction:column;gap:8px">' + (ui.sub === 'tasks' ? tasksHtml(v) : ui.sub === 'reports' ? reportsHtml(v) : roomsHtml(v)) + '</div>';
+        return h + '<div data-cr-sub="' + ui.sub + '" style="display:flex;flex-direction:column;gap:8px">' + (ui.sub === 'tasks' ? tasksHtml(v, task) : ui.sub === 'reports' ? reportsHtml(v) : roomsHtml(v)) + '</div>';
     }
 
     /** 대화방 목록 — 열린 방 먼저·최근 것부터(서버가 그 순서로 준다). @returns {string} [연계] ← listHtml */
@@ -224,16 +230,145 @@
             (rows || '<div style="padding:12px;border-radius:10px;background:#0f1a2c;color:' + C.mute + ';font-size:13px;line-height:20px">아직 대화가 없습니다. [새 대화]를 눌러 클로드에게 시킬 일이나 물어볼 것을 적어 보내면, 새 세션이 떠서 답을 여기에 남기고 알림을 보냅니다.</div>');
     }
 
-    /** 예약 작업 목록(목록을 읽을 수 있는 예약 작업이 주기마다 서버에 올린 것 — 「몇 시 기준」을 꼭 보이고, 주기의 두 배가 지나면 「오래됨」으로 알린다) + 다른 방 바로 가기. @returns {string} [연계] ← listHtml */
-    function tasksHtml(v) {
+    /**
+     * 글 한 줄 안의 꾸밈을 그린다 — `코드` · **굵게** · [글](https://주소). 먼저 전부 esc 로 글자로 바꾼 뒤 이 세 가지만 태그로 되살린다(글에 든 태그는 그려지지 않는다).
+     * 예: mdInline('**푸시**: `a.js` 확인') → '<b>푸시</b>: <code …>a.js</code> 확인'
+     * @param {string} s 한 줄 @returns {string} HTML [연계] ← md
+     */
+    function mdInline(s) {
+        return String(s == null ? '' : s).split(/(`[^`\n]+`)/).map(function (p) {
+            if (p.length > 2 && p.charAt(0) === '`' && p.charAt(p.length - 1) === '`') return '<code style="font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.92em;background:#0f1a2c;color:#93c5fd;border-radius:5px;padding:1px 5px">' + esc(p.slice(1, -1)) + '</code>';
+            return esc(p).replace(/\*\*([^*\n]+?)\*\*/g, '<b>$1</b>')
+                .replace(/\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener" style="color:' + C.cyan + '">$1</a>');
+        }).join('');
+    }
+
+    /**
+     * 클로드가 쓴 글(마크다운)을 Claude 앱처럼 읽기 좋게 그린다 — 제목(#) · 굵은 글씨 · 글머리표/번호 목록 · 코드 · 인용 · 가로줄 · 표.
+     * 표는 휴대폰 폭에 칸이 안 들어가므로 **한 행을 한 묶음**으로 푼다: 첫 칸이 묶음 제목, 나머지 칸은 「칸 이름 / 값」 줄(사용자 2026-12-15 23:39 「내용 정렬하는것이 클로드에 비해서 너무 지저분한데?」).
+     * 모르는 꼴은 그냥 글로 둔다(줄바꿈은 살린다). 글자는 전부 esc 를 거친다 — 글에 든 태그·스크립트는 글자로만 보인다.
+     * 예: md('## 결과\n- **푸시**: 맞음') → 큰 글씨 「결과」 + 글머리표 줄
+     * @param {string} src 답 글 @param {number} px 글자 크기 @returns {string} HTML [연계] ← taskDetailHtml · roomHtml(클로드 답 글) → mdInline
+     */
+    function md(src, px) {
+        var L = String(src == null ? '' : src).replace(/\r\n?/g, '\n').split('\n'), out = [], para = [], i = 0, m;
+        var flush = function () { if (para.length) { out.push('<div>' + para.map(mdInline).join('<br>') + '</div>'); para = []; } };
+        var cells = function (line) {
+            var t = line.trim(); if (t.charAt(0) === '|') t = t.slice(1); if (/[^\\]\|$/.test(t) || t === '|') t = t.slice(0, -1);
+            return t.replace(/\\\|/g, '\u0001').split('|').map(function (c) { return c.replace(/\u0001/g, '|').trim(); });
+        };
+        var isRow = function (x) { return x != null && /^\s*\|/.test(x); };
+        var isSep = function (x) { return x != null && /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/.test(x) && x.indexOf('|') >= 0; };
+        var isItem = function (x) { return /^(\s*)([-*+]|\d{1,3}[.)])\s+(.*)$/.exec(x || ''); };
+        var isRule = function (x) { return /^\s*([-*_])(\s*\1){2,}\s*$/.test(x); };
+        while (i < L.length) {
+            var x = L[i];
+            if (/^\s*```/.test(x)) {   // 코드 묶음 — 닫는 줄이 없으면 글 끝까지
+                flush(); var code = []; i++;
+                while (i < L.length && !/^\s*```/.test(L[i])) code.push(L[i++]);
+                i++;
+                out.push('<pre style="margin:0;padding:8px 10px;border-radius:8px;background:#0f1a2c;color:#cbd5e1;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12px;line-height:18px;white-space:pre-wrap;overflow-wrap:anywhere">' + esc(code.join('\n')) + '</pre>');
+            } else if ((m = /^\s{0,3}(#{1,6})\s+(.*?)\s*#*\s*$/.exec(x))) {
+                flush(); i++;
+                out.push('<div data-cr-mdh style="margin-top:8px;font-weight:700;color:#f1f5f9;font-size:' + (m[1].length === 1 ? 17 : m[1].length === 2 ? 16 : 14) + 'px;line-height:22px">' + mdInline(m[2]) + '</div>');
+            } else if (isRow(x) && isSep(L[i + 1])) {   // 표 — 한 행을 한 묶음으로
+                flush(); var head = cells(x), rows = []; i += 2;
+                while (i < L.length && isRow(L[i])) rows.push(cells(L[i++]));
+                out.push('<div data-cr-mdtable>' + (head.length > 1 && head[0] ? '<div style="font-size:11px;color:' + C.mute + '">' + mdInline(head[0]) + '</div>' : '') + rows.map(function (r) {
+                    var rest = head.slice(1).map(function (h, k) { return r[k + 1] == null ? '' : '<div style="color:' + C.mute + ';font-size:12px">' + mdInline(h) + '</div><div style="min-width:0">' + (r[k + 1] ? mdInline(r[k + 1]) : '—') + '</div>'; }).join('');
+                    return '<div data-cr-mdrow style="padding:8px 0;border-top:1px solid ' + C.line + '"><div style="font-weight:700;color:#f1f5f9">' + (r[0] ? mdInline(r[0]) : '—') + '</div>' +
+                        (rest ? '<div style="display:grid;grid-template-columns:minmax(64px,34%) 1fr;gap:3px 10px;margin-top:4px">' + rest + '</div>' : '') + '</div>';
+                }).join('') + '</div>');
+            } else if (isRule(x)) {
+                flush(); i++; out.push('<div style="margin:4px 0;border-top:1px solid ' + C.line + '"></div>');
+            } else if ((m = /^\s*>\s?(.*)$/.exec(x))) {
+                flush(); var q = [];
+                while (i < L.length && (m = /^\s*>\s?(.*)$/.exec(L[i]))) { q.push(m[1]); i++; }
+                out.push('<div style="padding-left:10px;border-left:3px solid ' + C.line + ';color:#cbd5e1">' + q.map(mdInline).join('<br>') + '</div>');
+            } else if ((m = isItem(x))) {   // 목록 한 줄 — 들여쓴 다음 줄은 같은 항목의 이어지는 글
+                flush(); var item = [m[3]], lvl = Math.min(3, Math.floor(m[1].replace(/\t/g, '  ').length / 2)), mark = /\d/.test(m[2]) ? m[2] : '•'; i++;
+                while (i < L.length && /^\s+\S/.test(L[i]) && !isItem(L[i]) && !isRow(L[i]) && !/^\s*```/.test(L[i])) item.push(L[i++].trim());
+                out.push('<div data-cr-mdli style="display:flex;gap:8px;padding-left:' + lvl * 14 + 'px"><span style="flex:none;color:' + C.mute + '">' + esc(mark) + '</span><div style="min-width:0">' + item.map(mdInline).join('<br>') + '</div></div>');
+            } else if (!x.trim()) { flush(); i++; }
+            else { para.push(x); i++; }
+        }
+        flush();
+        return '<div data-cr-md style="display:flex;flex-direction:column;gap:6px;font-size:' + px + 'px;line-height:' + (px + 7) + 'px;color:' + C.text + ';overflow-wrap:anywhere">' + out.join('') + '</div>';
+    }
+
+    /**
+     * 펼친 예약 작업 하나의 안쪽 — 하는 일(올리는 예약 작업이 지침을 읽고 적은 한두 문장) + 실행 기록(최근 것부터 시각별 줄 — 한 줄을 누르면 그 실행에서 클로드가 마지막에 남긴 답 글이 화면 가득 찬 창으로 열린다 → openRun).
+     * Claude 앱의 「실행 기록」 목록과 같은 모양이다(사용자 2026-12-15 23:39 「클로드에서는 예약 진행된 각 건마다 시간별 목록이 있고 그 목록을 클릭했을 때 그결과를 보여주는데」).
+     * 아직 못 받은 것은 「못 받음」으로 적는다(빈 칸이 「답이 없었다」처럼 보이면 안 된다). 답 글은 옮겨 적은 사본이라 그렇게 밝힌다.
+     * @param {?object} r call('/tasks/:id') 결과 @param {number} every 목록을 올리는 주기(시간) @returns {string} [연계] ← tasksHtml · 실행 줄 누름 → act('run') → openRun
+     */
+    function taskDetailHtml(r, every) {
+        if (!r || r.status !== 200) return '<div data-cr-taskdetail style="margin-top:8px">' + warn('이 작업의 내용을 받지 못했습니다(' + esc(r ? r.status : '연결 실패') + ') — 잠시 뒤 다시 받아 봅니다.') + '</div>';
+        var t = r.body.task, sec = function (h) { return '<div style="font-size:12px;font-weight:700;color:#cbd5e1;margin-top:10px">' + h + '</div>'; };
+        var body = function (x) { return '<div style="font-size:13px;line-height:20px;color:' + C.text + ';white-space:pre-wrap;overflow-wrap:anywhere;margin-top:4px">' + esc(x) + '</div>'; };
+        var soft = function (x) { return '<div style="font-size:12px;line-height:18px;color:' + C.mute + ';margin-top:4px">' + x + '</div>'; };
+        var runs = (t.runs || []).map(function (x, k) {
+            return '<button data-cr-run data-cr-act="run" data-id="' + esc(x.at || 'n' + k) + '" style="display:flex;width:100%;min-height:44px;margin-top:6px;align-items:center;justify-content:space-between;gap:8px;text-align:left;border-radius:10px;background:' + C.bg + ';border:1px solid ' + C.line + ';padding:0 12px;color:' + C.text + ';font-size:13px">' +
+                '<span><b>' + esc(x.at || '시각 모름') + '</b>' + (x.status ? ' <span style="color:' + (x.status === '실패' ? C.red : C.mute) + ';font-size:12px">· ' + esc(x.status) + '</span>' : '') + '</span>' +
+                '<i class="fa-solid fa-chevron-right" aria-hidden="true" style="color:' + C.mute + ';font-size:12px"></i></button>';
+        }).join('');
+        return '<div data-cr-taskdetail style="border-top:1px solid ' + C.line + ';margin-top:10px">' +
+            sec('하는 일') + (t.about ? body(t.about) : soft('아직 설명을 받아 오지 못했습니다 — 다음에 목록이 올라올 때 채워집니다.')) +
+            sec('실행 기록' + ((t.runs || []).length ? ' <span style="font-weight:400;color:' + C.mute + '">· ' + t.runs.length + '건 · 누르면 그 실행의 답이 큰 창으로 열립니다</span>' : '')) +
+            (t.waiting ? soft('가장 최근 실행' + (t.last_at ? '(' + esc(t.last_at) + ')' : '') + '의 답 글은 아직 읽어 오지 못했습니다 — 다음에 목록이 올라올 때 채워집니다.') : '') +
+            (runs || (t.waiting ? '' : soft(t.session ? '받아 둔 답 글이 없습니다.' : '이 작업은 실행 기록이 없거나, 한 대화에 이어 붙는 작업이라 답 글을 따로 읽어 오지 않습니다.'))) +
+            soft('답 글은 목록을 올리는 예약 작업이 ' + esc(every) + '시간마다 옮겨 적은 사본입니다(최근 8번까지, 글이 길면 더 적게). 옮겨 적기 시작한 뒤의 실행만 쌓이고, ' + esc(every) + '시간 안에 여러 번 돈 작업은 그 사이 실행이 빠질 수 있습니다.') + '</div>';
+    }
+
+    /**
+     * 실행 하나의 답 글을 **화면 가득 찬 창**으로 연다 — 카드 안은 좁아 표·긴 글이 답답하다(사용자 2026-12-16 00:12 「클릭하면 팝업으로 좌우 꽉차게 보여주면 답답함이 없을텐데」).
+     * 창은 관리자 센터 위(body 바로 아래)에 따로 얹는다 — 30초마다 목록을 다시 그려도 읽던 자리가 그대로다. [← 닫기]나 휴대폰 뒤로가기(PopupStack)로 닫는다.
+     * 예: openRun({ name: '통보문 점검' }, { at: '12-15 20:17', status: '성공', text: '## 결과…' })
+     * @param {object} t 작업(이름을 쓴다) @param {object} x 실행 {at, status, text, cut, none} [연계] ← act('run') → md · closeRun · core/backbutton.js PopupStack
+     */
+    function openRun(t, x) {
+        closeRun();
+        var el = document.createElement('div');
+        el.id = 'cr-run-popup'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', '실행의 답 글');
+        el.style.cssText = 'position:fixed;inset:0;z-index:10003;display:flex;flex-direction:column;background:' + C.bg + ';color:' + C.text + ';font-family:inherit';
+        var soft = function (h) { return '<div style="font-size:12px;line-height:18px;color:' + C.mute + ';margin-top:12px">' + h + '</div>'; };
+        el.innerHTML = '<div style="flex:none;display:flex;align-items:center;gap:10px;padding:calc(8px + env(safe-area-inset-top,0px)) 12px 8px;border-bottom:1px solid ' + C.line + ';background:' + C.card + '">' +
+            '<button data-cr-runclose aria-label="닫기" style="flex:none;min-width:44px;min-height:44px;border-radius:12px;border:1px solid ' + C.line + ';background:transparent;color:#cbd5e1;font-size:15px"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i></button>' +
+            '<div style="min-width:0"><div style="font-size:15px;font-weight:700;line-height:20px;overflow-wrap:anywhere">' + esc(t.name || '예약 작업') + '</div>' +
+            '<div style="font-size:12px;color:' + C.mute + ';margin-top:2px">' + esc(x.at || '시각 모름') + (x.status ? ' · ' + esc(x.status) : '') + '</div></div></div>' +
+            '<div data-cr-runbody style="flex:1;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:14px 16px calc(28px + env(safe-area-inset-bottom,0px))"><div style="max-width:760px;margin:0 auto">' +
+            (x.none ? soft('이 실행은 끝에 남긴 답 글이 없거나, 기록을 읽어 오지 못했습니다.') : md(x.text, 15)) +
+            (x.cut ? soft('글이 길어 앞부분만 담았습니다 — 전체는 Claude 앱에서 이 작업을 열면 보입니다.') : '') +
+            soft('목록을 올리는 예약 작업이 옮겨 적은 사본입니다.') + '</div></div>';
+        el.querySelector('[data-cr-runclose]').addEventListener('click', closeRun);
+        document.body.appendChild(el);
+        if (window.PopupStack) window.PopupStack.push('cr-run-popup', closeRun);
+    }
+
+    /** 답 글 창을 닫는다(없으면 아무 일도 없다). 뒤로가기 목록에서도 뺀다. [연계] ← openRun 의 [닫기] · PopupStack(휴대폰 뒤로가기) */
+    function closeRun() {
+        var el = document.getElementById('cr-run-popup');
+        if (el && el.parentNode) el.parentNode.removeChild(el);
+        if (window.PopupStack) window.PopupStack.remove('cr-run-popup');
+    }
+
+    /** 예약 작업 목록(목록을 읽을 수 있는 예약 작업이 주기마다 서버에 올린 것 — 「몇 시 기준」을 꼭 보이고, 주기의 두 배가 지나면 「오래됨」으로 알린다) + 다른 방 바로 가기. 번호가 실린 줄은 누르면 안쪽이 펼쳐진다(다시 누르면 접힌다). @param {object} v 서버 state @param {?object} task 펼친 작업의 내용 @returns {string} [연계] ← listHtml → taskDetailHtml */
+    function tasksHtml(v, task) {
         var t = v.tasks;
         var head = '<div style="font-size:13px;color:#cbd5e1">' + (t ? '<b>' + esc(hm(t.at)) + ' 기준</b> · ' + t.list.length + '개' : '아직 올라온 목록이 없습니다') + '</div>';
         var err = t && t.stale ? warn('목록이 오래됐습니다 — ' + esc(t.every_hours) + '시간마다 올라와야 하는데 ' + esc(hm(t.at)) + ' 뒤로 새 목록이 없습니다. 목록을 읽어 올리는 예약 작업이 멈췄을 수 있습니다. 아래는 그때 목록입니다.') : '';
         var rows = t ? t.list.map(function (x) {
-            return card('<div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><b style="font-size:13px;min-width:0;overflow-wrap:anywhere">' + esc(x.name) + '</b>' + badge(x.enabled ? '켜짐' : '꺼짐', x.enabled ? C.green : C.mute) + '</div>' +
-                '<div style="font-size:12px;color:' + C.mute + ';line-height:18px;margin-top:4px;overflow-wrap:anywhere">' + (x.schedule ? '주기 ' + esc(x.schedule) + ' · ' : '') + (x.next ? '다음 ' + esc(x.next) + ' · ' : '') + '마지막 ' + esc(x.last_status || '기록 없음') + (x.last_at ? ' (' + esc(x.last_at) + ')' : '') + '</div>');
+            var open = !!x.id && ui.task === x.id;
+            var line = '<div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><b style="font-size:13px;min-width:0;overflow-wrap:anywhere">' + esc(x.name) + '</b><span style="display:flex;align-items:center;gap:8px;flex:none">' + badge(x.enabled ? '켜짐' : '꺼짐', x.enabled ? C.green : C.mute) +
+                (x.id ? '<i class="fa-solid fa-chevron-' + (open ? 'up' : 'down') + '" aria-hidden="true" style="color:' + C.mute + ';font-size:12px"></i>' : '') + '</span></div>' +
+                '<div style="font-size:12px;color:' + C.mute + ';line-height:18px;margin-top:4px;overflow-wrap:anywhere">' + (x.schedule ? '주기 ' + esc(x.schedule) + ' · ' : '') + (x.next ? '다음 ' + esc(x.next) + ' · ' : '') + '마지막 ' + esc(x.last_status || '기록 없음') + (x.last_at ? ' (' + esc(x.last_at) + ')' : '') + '</div>';
+            if (!x.id) return card(line);   // 번호 없이 올라온 줄(옛 목록)은 펼칠 것이 없다
+            return '<div data-cr-task="' + esc(x.id) + '" style="background:' + C.card + ';border:1px solid ' + (open ? C.cyan : C.line) + ';border-radius:14px;padding:0 14px 12px">' +
+                '<button data-cr-act="task" data-id="' + esc(x.id) + '" aria-expanded="' + open + '" style="display:block;width:100%;text-align:left;background:transparent;border:0;padding:12px 0 0;color:' + C.text + ';min-height:44px">' + line + '</button>' +
+                (open ? taskDetailHtml(task, t.every_hours) : '') + '</div>';
         }).join('') : '';
-        var note = '<div style="font-size:11px;color:' + C.mute + ';line-height:16px">' + (t ? '이 목록은 예약 작업이 ' + esc(t.every_hours) + '시간마다 읽어 올립니다. 그 사이에 바뀐 것은 다음 차례에 보입니다.' : '목록을 읽어 올리는 예약 작업이 주기마다 채웁니다. 작업마다 시작·끝·실패는 [보고함]에서 봅니다.') + '</div>';
+        var canOpen = t && t.list.some(function (x) { return x.id; });
+        var note = '<div style="font-size:11px;color:' + C.mute + ';line-height:16px">' + (t ? (canOpen ? '작업을 누르면 하는 일과 실행 기록이 펼쳐집니다. ' : '') + '이 목록은 예약 작업이 ' + esc(t.every_hours) + '시간마다 읽어 올립니다. 그 사이에 바뀐 것은 다음 차례에 보입니다.' : '목록을 읽어 올리는 예약 작업이 주기마다 채웁니다. 작업마다 시작·끝·실패는 [보고함]에서 봅니다.') + '</div>';
         var others = (v.others || []).map(function (o) {
             return '<button data-cr-act="goto" data-screen="' + esc(o.screen) + '" style="display:flex;justify-content:space-between;align-items:center;gap:8px;min-height:44px;padding:0 14px;background:' + C.card + ';border:1px solid ' + C.line + ';border-radius:12px;color:' + C.text + ';font-size:13px"><span>' + esc(o.name) + ' 방</span>' +
                 (o.pending == null ? badge('확인 못 함', C.red) : o.pending > 0 ? badge('볼 일 ' + o.pending + '건', C.amber) : badge('볼 일 없음', C.mute)) + '</button>';
@@ -265,7 +400,8 @@
             if (m.role === 'note') return '<div data-cr-note style="align-self:center;max-width:92%;font-size:12px;color:' + C.mute + ';background:#0f1a2c;border-radius:999px;padding:6px 12px;text-align:center">' + esc(m.text) + ' · ' + esc(hm(m.at).slice(6)) + '</div>';
             var mine = m.role === 'admin';
             return '<div data-cr-bubble="' + m.role + '" style="align-self:' + (mine ? 'flex-end' : 'flex-start') + ';max-width:88%;background:' + (mine ? '#0e3a47' : C.card) + ';border:1px solid ' + (m.failed ? C.red : mine ? '#155e75' : C.line) + ';border-radius:14px;padding:10px 12px">' +
-                '<div style="font-size:14px;line-height:21px;white-space:pre-wrap;overflow-wrap:anywhere">' + esc(m.text) + '</div>' +
+                (mine ? '<div style="font-size:14px;line-height:21px;white-space:pre-wrap;overflow-wrap:anywhere">' + esc(m.text) + '</div>'   // 내가 쓴 글은 쓴 그대로
+                    : md(m.text, 14)) +   // 클로드의 답은 제목·표·굵은 글씨로 그린다
                 (m.pr_url ? '<div><a href="' + esc(m.pr_url) + '" target="_blank" rel="noopener" style="display:inline-block;padding:13px 0;color:' + C.cyan + ';font-size:13px"><i class="fa-solid fa-code-pull-request" aria-hidden="true"></i> 변경 제안 보기</a></div>' : '') +
                 '<div style="font-size:11px;color:#64748b;margin-top:4px">' + (mine ? '나' : m.failed ? '클로드 — 실패' : '클로드') + ' · ' + esc(hm(m.at)) + (m.pending ? ' · <span style="color:' + C.amber + '">아직 세션이 가져가지 않음</span>' : '') + '</div></div>';
         }).join('');
@@ -303,6 +439,12 @@
         try {
             if (a === 'hide') { say(box, ''); return; }
             else if (a === 'sub') { ui.sub = b.getAttribute('data-sub'); say(box, ''); }
+            else if (a === 'task') { ui.task = ui.task === id ? null : id; say(box, ''); }   // 누르면 펼치고, 펼친 것을 다시 누르면 접는다
+            else if (a === 'run') {   // 실행 한 줄 — 마지막으로 받은 내용에서 그 실행을 찾아 큰 창으로 연다(다시 그리지 않는다)
+                var d = ui.detail, hit = d && d.id === ui.task ? (d.runs || []).filter(function (x, k) { return (x.at || 'n' + k) === id; })[0] : null;
+                if (hit) openRun(d, hit);
+                return;
+            }
             else if (a === 'new') { go(box, 'new'); say(box, ''); }
             else if (a === 'open') { go(box, id); say(box, ''); }
             else if (a === 'back') { go(box, null); say(box, ''); }

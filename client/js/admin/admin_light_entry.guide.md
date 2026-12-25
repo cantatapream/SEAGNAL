@@ -10,6 +10,9 @@
 - 화면 열쇠: `/admin.html?admin=<열쇠>` — 평소 앱의 `/?tab=admin&admin=<열쇠>` 와 **같은 열쇠·같은 화면**
   (예 `?admin=claude`, `?admin=ai.briefing`, `?admin=report.chat`). 열쇠 표는 `client/js/push/push_open.js` `adminPlan` 하나뿐이다.
 - 관리자 센터를 닫으면 [관리자 센터 열기] 단추와 [평소 앱 열기] 링크만 있는 바탕 화면이 보인다.
+- **`&bare=1`** (2026-12-16 · 관리자 앱이 자기 화면 안에 띄울 때 — 사용자 「왜 창안에 창을 또 넣는거야?」 → C안): 겉 머리글(제목 · 관리자 모드 · 등록 · 닫기) ·
+  큰 탭 줄 · 둥근 테두리를 감추고 안쪽 화면만 화면 가득 보인다(시작 파일 `markBare` — `html.admin-bare` 와 그 모양을 화면에 넣는다). 안쪽 글자는 bare 없을 때와 같다(검사 `test_admin_light_entry.js`).
+  예: `/admin.html?admin=storage&bare=1`. 띄우는 쪽은 `watchdog/public/index.html` `adminUrl(…, true)`.
 - 검색 엔진에는 안 걸리게 했다(응답 머리말 `X-Robots-Tag: noindex, nofollow` + 화면 안 `<meta name="robots">`).
   주소를 아는 일반 사용자가 열면 **비밀번호 창만** 보인다 — 관리자 자료는 전부 서버가 관리자 인증을 따로 본다(평소 앱과 같다).
 

@@ -109,7 +109,8 @@ const at = (y, mo, d, h, mi) => Date.UTC(y, mo - 1, d, h, mi) - KST;
             const f = (m) => JSON.parse(fs.readFileSync(FILES.PUSH_OPENS_PREFIX + m + '.json', 'utf8'));
             assert.deepStrictEqual(f('2026-12')[dec], { d: { [A]: 115260 }, anon: 0 });
             assert.deepStrictEqual(Object.keys(f('2027-01')), [String(jan)]);
-            assert.deepStrictEqual(fs.readdirSync(dataDir).sort(), ['push_opens_2026-12.json', 'push_opens_2027-01.json', 'push_send_log.json'], '임시 파일(.tmp)이 남지 않는다');
+            // push_inflight.json = 「보내는 중」 표식(services/push_roll.js — 2026-12-16 관리자 앱 출석부). 이 검사는 끝내지 않은 발송이 있어 남는다
+            assert.deepStrictEqual(fs.readdirSync(dataDir).filter((f) => f !== 'push_inflight.json').sort(), ['push_opens_2026-12.json', 'push_opens_2027-01.json', 'push_send_log.json'], '임시 파일(.tmp)이 남지 않는다');
             const m1 = fs.statSync(FILES.PUSH_OPENS_PREFIX + '2027-01.json').mtimeMs; fs.rmSync(FILES.PUSH_OPENS_PREFIX + '2026-12.json');
             P.recordOpen({ sid: jan, deviceId: C, now: at(2027, 1, 1, 0, 2) }); P.flushSync();
             assert.equal(fs.existsSync(FILES.PUSH_OPENS_PREFIX + '2026-12.json'), false, '안 바뀐 달 파일은 다시 쓰지 않는다');
@@ -472,7 +473,7 @@ const at = (y, mo, d, h, mi) => Date.UTC(y, mo - 1, d, h, mi) - KST;
             const cap = read('client/capacitor-plugins.js');
             const iRep = cap.indexOf('window.SeagnalPushTap.report(data.url)'), iBuild = cap.indexOf('nativeBuild().then((build) =>'), iListen = cap.indexOf("addListener('pushNotificationActionPerformed'");
             assert.ok(iListen > 0 && iListen < iRep && iRep < iBuild, [iListen, iRep, iBuild].join(','));
-            assert.ok(/capacitor-plugins\.js\?v=(PushTap_20261214|TutAllowOn_20261215)/.test(html) && /push_open\.js\?v=(PushTap_20261214|Claude_20261215|Light_20261215)/.test(html));
+            assert.ok(/capacitor-plugins\.js\?v=(PushTap_20261214|TutAllowOn_20261215)/.test(html) && /push_open\.js\?v=(PushTap_20261214|Claude_20261215|Light_20261215|Bare_20261216)/.test(html));
             // fix_popup_logic.js 가 읽히자마자 주소를 지우는 것이 이 순서의 까닭이다 — 그 전제가 그대로인지
             const fix = read('client/fix_popup_logic.js');
             assert.ok(/\nwindow\.checkForPushPopup\(\);/.test(fix) && /window\.history\.replaceState\(\{\}, document\.title, window\.location\.pathname\)/.test(fix));
