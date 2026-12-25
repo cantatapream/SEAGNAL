@@ -1554,6 +1554,19 @@ reach_eval 20→**18** · xref 0. **기준선은 하나도 건드리지 않았�
 ## 작업 로그 (append-only · 최신이 위)
 > 형식: `### [YYYY-MM-DD HH:MM KST] 🟢착수 / ✅완료 — 제목` + 무엇을·어떻게·진행률·다음.
 
+### [2026-12-25 23:34 KST] ✅완료 — 강풍특보를 특보 현황 지도에 표시(남색) — 판별 services/gale_status.js + 화면 ocean_warn_gale.js
+사용자 결정: 카드 「시안 먼저 보기」 → 「남색」(면 칠하기). 범위는 해양종합정보 지도의 육지 바닷가 82곳뿐 — 메인 아코디언·푸시·PC 「특보 및 전망」 지도·예비특보는 안 함.
+[만든 것] 서버 services/gale_status.js(통보문만으로 계산, MMIS 안 씀) · GET /api/gale-status · /api/gale-zones(client/assets/gale_land_zones.geojson — scripts/build_gale_land_zones.js). 화면 client/js/ocean-map/warnings/ocean_warn_gale.js + active1·3·4·5 에 이음 · index2.html(범례 색·script, 순서 기준선 order_snapshot 갱신) · ocean_menu.css.
+[독립 검토] 구현과 따로 돌린 검토에서 받은 것을 고침: ①강풍만 있는 날 받기 한 번 실패로 색칠이 꺼지고 안 돌아오던 것(_held) ②통신이 끊기면 옛 강풍이 남던 것(5분 시계) ③해제 뒤 재발표가 안내에서 빠지던 것 ④큰 구역 바깥 8px 누름 가로채기 ⑤첫 통보문이 발효 전 등급 변경일 때 지금 등급을 잃던 것 ⑥모르는 종류 말·읽지 못한 줄을 unknown 에 남김. 안 고치고 문서에 남긴 것: next 한 칸(실제 2년 자료 0건) · 태풍 층을 켠 때 육지 누름은 태풍 팝업이 먼저.
+[태풍 조사 작업이 알려 준 것] 육지 구역이 태풍특보로 바뀌면 「강풍 해제」 줄이 없어 강풍이 끝없이 남던 것 → 태풍 줄을 읽어 그 발효 시각에 끝냄(이 커밋). 시·도 없이 혼자 온 「흑산도.홍도」를 못 풀던 것(gale_survey.js resolve) 고침.
+[검사] test_gale_status 45 PASS · test_gale_map_ui 19 PASS(둘 다 SUITES 등록, 규칙을 하나씩 망가뜨려 걸리는지 확인). verify_all 전체: 스위트 269개 중 268개 통과, test_overlay_solo 는 0문항(서버·바깥 지도 주소가 있어야 돈다 — 서버를 띄워도 이 환경에서는 지도 주소가 막혀 시간 초과). 걸린 것: V5-47(검사 목록 문서 낡음 → gen_rulebook.py 로 다시 씀, --check 통과) · V4 시뮬레이션과 서버 스모크(서버가 없어서 — 서버를 띄워 따로 돌리니 V4 통과, 스모크 21개 주소 전부 기대값).
+[다음] 사용자 2026-12-25 「함께 반영하자.」 — 육지 태풍특보도 같은 82곳에 빨강으로 표시(다음 커밋). 운영 반영(main 병합)은 사용자 승낙 뒤.
+
+
+### [2026-12-25 22:03 KST] 🟢착수 — 강풍 판별 로직(services/gale_status.js) + 지도 시안
+사용자가 결정 카드에서 「시안 먼저 보기」를 고름. ①시안: 강풍 색(보라·주황·남색)과 칠하는 방식(면 칠하기·테두리 강조)을 실제 날짜 상황 3가지 위에서 비교하는 화면을 만들어 보냄(https://claude.ai/artifact/HFzcTY3vtdVCmFKjS3uJM6) — 색은 결정 카드로 물어 둠, 답 대기. ②판별 로직: 통보문만으로 육상 구역별 강풍 주의보·경보·발효 전·해제 시각을 계산하는 services/gale_status.js 를 새로 만든다(풍랑·태풍의 bulletin_status.js 는 건드리지 않음, MMIS 안 씀). 검사 scripts/test_gale_status.js 를 verify_all SUITES 에 등록. 지도·API·스케줄러 연결은 사용자가 시안을 고른 뒤에 한다.
+
+
 ### [2026-12-25 21:32 KST] ✅완료 — 강풍 통보문 2년치 수집·표현 분석
 ⚠착수 기록의 「운영 서버(Fly)에서 실행」은 하지 않았다 — 사용자가 계정을 직접 알려 줘 세션에서 collect.js 로 받았다(계정은 어디에도 적지 않음, 임시 워크플로는 커밋 dce93821 에서 지움). 받은 것: analysis/bulletin_survey/raw_gale/ 200파일·본문 1,669건·빈 본문 0(2024-12~2026-12-25, 강풍 단독 + 2026-11·12 예비특보). 사용자가 고른 표시 구역 82곳: gale_zones_selected.json. 분석 도구 gale_survey.js(구역표 gale_zone_table.json ← build_gale_zone_table.py, 날씨누리 wrnArea.geojson 2026-12-17 판). 결과: 강풍 변경 통보문 2,544편, 못 읽은 줄 0·못 푼 구역 말 0, 앞 통보문 발효 중 칸+변경 칸=이번 발효 중 칸 대조 5,390/5,390 일치. 규칙을 일부러 틀리게 해 어긋남이 나는 것도 확인(해제 무시 1,081건 등). 약한 곳: 옛 강원·경북 산지 묶음과 제주 옛 이름 짝은 근사. 상세는 analysis/bulletin_survey/README.md ㉗절. 진행률: 사용자가 정한 선행 3가지(수집·분석 / 구역 지도 / 해안 구역 고르기) 끝. 앱 코드는 안 건드림. 다음 할 일: 사용자 지시 대기(지도 표시 방식·색 시안은 아직 요청 없음). 사용자에게 방재기상플랫폼 비밀번호 변경 권함.
 

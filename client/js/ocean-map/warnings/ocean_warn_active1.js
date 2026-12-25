@@ -201,6 +201,8 @@
             var info = state.activeMap[keys[i]];
             if (info && info.paletteKey) return true;
         }
+        // 강풍특보(육지 바닷가 구역)만 있어도 색칠 모드를 켤 수 있다 — 2026-12-25 강풍 추가(ocean_warn_gale.js)
+        if (window.OceanWarnGale && window.OceanWarnGale.hasAny()) return true;
         return false;
     };
 

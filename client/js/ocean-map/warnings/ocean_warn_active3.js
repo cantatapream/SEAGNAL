@@ -106,6 +106,7 @@
         _patternCache[key] = pattern;
         return pattern;
     }
+    ns._stripeFillPattern = _stripeFillPattern;   // 강풍 층(ocean_warn_gale.js)이 바다 구역과 같은 빗금을 쓴다
 
     /**
      * 색칠된 OL Style 객체 생성.

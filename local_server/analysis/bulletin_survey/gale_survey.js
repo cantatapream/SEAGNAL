@@ -124,7 +124,7 @@ function resolve(tok, unknown) {
     const H = headOf(tok.head);
     if (!H) {
         // 시·도 자리에 구역 이름이 그대로 온 꼴(「흑산도.홍도」) — 전국에서 하나뿐인 이름일 때만 읽는다
-        const hit = Object.values(HEADS).map((x) => x.name[tok.head]).filter(Boolean);
+        const hit = [...new Set(Object.values(HEADS))].map((x) => x.name[tok.head]).filter(Boolean);   // HEADS 의 「광주」와 「전남광주」는 같은 것 — 두 번 세면 「흑산도.홍도」가 둘로 보여 못 푼다
         if (tok.mode === 'all' && hit.length === 1) return new Set(hit[0]);
         unknown.push(tok.raw); return new Set();
     }

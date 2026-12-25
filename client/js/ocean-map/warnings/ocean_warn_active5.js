@@ -489,6 +489,8 @@
         // active 모드 아닐 때는 절대 처리 안 함 → 기존 바텀시트 흐름 유지
         if (!state.active) return false;
         if (!evt || !evt.pixel) return false;
+        // 강풍 구역(육지)을 눌렀으면 그 안내 글만 띄운다 — 바다 구역 팝업·바텀시트보다 먼저 본다(ocean_warn_gale.js)
+        if (window.OceanWarnGale && window.OceanWarnGale.tryHandleClick(map, evt)) return true;
         // [새 모드(body.om-mode) — 2026-11-22 사용자 「폴리곤을 누르면 … 팝업이 있었는데 그것은 삭제하도록하고,
         //   폴리곤을 눌러도 해당 해점에 해당하는 바텀시트가 올라오도록」] 특보 박스를 띄우지 않고 바텀시트 흐름으로 넘긴다.
         //   → [2026-11-23 다시 바꿈 — 사용자 「원래는 … 발표, 발효, 해제 예정 팝업이 나왔었잖아? 기존처럼 팝업이 동일하게 표출」]
@@ -708,6 +710,17 @@
 
     /** 현재 색칠 모드인지 외부에서 조회 */
     ns.isActive = function () { return !!state.active; };
+
+    /**
+     * 강풍 현황이 바뀌었을 때 — 특보 버튼(강풍만 있어도 보인다)과 범례를 다시 맞춘다. 강풍도 바다 특보도 다 없어졌으면 색칠 모드를 끈다.
+     * 예: 색칠 모드 중 강풍주의보가 새로 발표됨 → 범례에 「강풍」 줄이 생긴다
+     * [연계] ← ocean_warn_gale.js refresh / → _renderButton·_renderLegend·_deactivate(ocean_warn_active4.js)
+     */
+    ns.onGaleChanged = function () {
+        if (state.active && !ns._hasAnyColorableActive()) { ns._deactivate(); return; }
+        ns._renderButton();
+        if (state.active && typeof ns._renderLegend === 'function') ns._renderLegend();
+    };
 
     // ────────────────────────────────────────────────────────────────────
     // 부트스트랩 — 이벤트 listener 등록 + 버튼/지도 준비될 때까지 polling

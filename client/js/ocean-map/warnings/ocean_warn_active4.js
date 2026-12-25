@@ -111,8 +111,12 @@
         }
 
         // 행 순서: 풍랑 → 태풍 (사용자 합의; 폭풍해일은 수집 제외)
-        var TYPE_ORDER  = ['wave', 'typhoon'];
-        var TYPE_LABELS = { wave: '풍랑', typhoon: '태풍' };
+        // 강풍(육지 바닷가 구역 — ocean_warn_gale.js): 걸린 구역이 있으면 한 줄, 서버가 「자료 지연」이라면 그 사실을 한 줄(조용히 빈 것처럼 두지 않는다)
+        var gale = window.OceanWarnGale;
+        if (gale && gale.hasAny()) typesPresent.gale = true;
+        var galeStale = !!(gale && gale.isStale());
+        var TYPE_ORDER  = ['wave', 'typhoon', 'gale'];
+        var TYPE_LABELS = { wave: '풍랑', typhoon: '태풍', gale: '강풍' };
         // 열은 항상 3개 고정 (발표 → 주의보 → 경보)
         var STAGE_ORDER  = ['upcoming', 'watch', 'warn'];
         var STAGE_LABELS = { upcoming: '발표', watch: '주의보', warn: '경보' };
@@ -141,6 +145,7 @@
             }
             html += '</tr>';
         }
+        if (galeStale) html += '<tr class="wal-note"><td colspan="4">강풍 자료 지연</td></tr>';
         html += '</tbody></table>';
         lg.innerHTML = html;
     };
@@ -279,6 +284,9 @@
             window.OceanWarnZone.setActiveStyler(ns._styler);
         }
 
+        // 5-1) 강풍 구역(육지 바닷가 82곳)도 함께 칠한다 — ocean_warn_gale.js
+        if (window.OceanWarnGale) window.OceanWarnGale.setVisible(true);
+
         // 6) 범례 표출
         _setLegendVisible(true);
 
@@ -313,6 +321,9 @@
 
         // 4) 정보 박스 떠 있으면 닫기 (5.js 의 _hideBox)
         if (typeof ns._hideBox === 'function') ns._hideBox();
+
+        // 4-1) 강풍 구역 색칠도 끈다
+        if (window.OceanWarnGale) window.OceanWarnGale.setVisible(false);
 
         // 5) 범례 숨김
         _setLegendVisible(false);

@@ -12,6 +12,7 @@
 | `ocean_warn_active3.js` | OceanWarnZone.setActiveStyler 에 등록할 스타일 함수 구현. | `_stripeFillPattern`, `_getHoledOlGeom`, `_coloredStyle`, `_dimmedOutlineStyle`, `_subLabelOnlyStyle` |
 | `ocean_warn_active4.js` | 우측 컨트롤 스택의 "🚨 ON/OFF" 토글 버튼을 바인딩하고, | `_getButton`, `_isWarnZoneOn`, `_setLegendVisible`, `_onToggleClick` |
 | `ocean_warn_active5.js` | 부모 zone 클릭 시 어두운 남색 정보 박스 표출, 외부 클릭 자동 close, | `_fmtTime`, `_findHitParentZone`, `_findHit`, `_buildTypeText`, `_renderAlertBlock`, `_esc` |
+| `ocean_warn_gale.js` | 「특보 현황」 색칠에 강풍특보(육지 바닷가 구역 82곳)를 남색으로 더한다 | `_style`, `_biggest`, `refresh`, `setVisible`, `describe`, `tryHandleClick` |
 | `ocean_warn_vsby.js` | 해역별 특보 현황 아코디언의 각 특보구역 카드에 "시정(visibility) 뱃지" | `_normName`, `_hexToRgb`, `_bucketIndex`, `_fmtKm`, `_clamp`, `_parseTm` |
 | `ocean_warn_zone.js` | 해양종합정보 지도에 KMA 해상 예특보구역 폴리곤 outline 표출 | `_normalizeZoneName`, `_zoneStyle`, `_shortLabel`, `_buildSubZoneTextStyle`, `_subZoneStyle`, `_onlyFill` |
 
@@ -30,6 +31,42 @@
 받은 묶음을 붙잡아 두지는 않는다 — 위의 「다시 받기」(값이 낡았을 때·10분마다)는 그때마다 서버에 새로 묻는다.
 서버는 수집이 끝날 때만 묶음을 다시 만들고, 안 바뀌었으면 본문 없이 304 로 답한다(`local_server/services/vsby_smallzone.js` `getAllZonesPacked`).
 옛 주소(`?zone=`)는 그대로 둔다(옛 화면 코드를 가진 기기용). 시험: `test_vsby_stale.js` · `test_packed_body.js`.
+
+## 강풍특보 — 육지 바닷가 구역 82곳을 남색으로 (2026-12-25)
+
+- **사용자 원문**: 「강풍 특보를 … 해양종합정보 탭의 특보 현황 지도에 … 해안가 위주로 나오도록」 · 「해안가에 홋줄 걸어놓은 선박들에 대해서」 ·
+  「푸시 알림을 보낼 생각은 없어 아직은」 · 구역은 「전체 육상 특보구역을 … 보여주면 내가 그 중에 … 선택해서 알려줄게」(지도에서 82곳을 직접 고름) ·
+  색은 결정 카드에서 「남색」(보라·주황·남색 시안 가운데).
+- **보이는 것**: 「특보 ON」(새 메뉴 화면은 「특보구역·현황」)을 켜면 강풍특보가 걸린 육지 구역이 남색으로 칠해진다. 단계 표시는 바다 구역과 같다 —
+  발표(발효 전) 옅게 · 주의보 회색 빗금 · 경보 빨간 빗금(새 메뉴 화면은 ✕). 범례에 「강풍」 줄이 생긴다. 구역을 누르면 아래쪽 안내 글로
+  「여수 · 강풍경보 발효 중 / 해제 예고 29일 오전(06시~12시)」가 4.5초 뜬다. 울릉도·흑산도 같은 작은 섬은 전국 화면에서 점도 함께 찍는다.
+- **강풍만 있어도 켜진다**: 바다 특보가 하나도 없고 강풍만 있어도 「특보 ON」 버튼이 보인다(`_hasAnyColorableActive` 가 강풍을 센다).
+- **자료**: `GET /api/gale-status`(지금 강풍 — `local_server/services/gale_status.js` 가 **통보문만으로** 계산. MMIS 를 쓰지 않는다) ·
+  `GET /api/gale-zones`(구역 모양 — `client/assets/gale_land_zones.geojson`, `local_server/scripts/build_gale_land_zones.js` 가 날씨누리 지도에서 뽑는다).
+  앱이 특보를 새로 받을 때마다(`seagnal:alerts-changed`) 강풍도 다시 받고, 색칠이 켜져 있는 동안은 5분마다 따로 묻는다
+  (그 신호는 바다 특보 받기가 **성공했을 때만** 나므로, 통신이 끊기면 신호가 없어 옛 강풍이 그대로 남는다 — 5분 시계가 그때 실패를 알아챈다).
+- **조용히 틀리지 않게**: 서버가 방재기상플랫폼 목록을 10분 넘게 못 받았으면 `fresh:false` 를 주고, 화면은 옛 강풍을 지도에서 지운 뒤 범례에 「강풍 자료 지연」을 적는다.
+  받기 자체가 실패해도 같다. **방금까지 강풍이 있었다면 색칠 모드는 끄지 않는다**(`_held` — `hasAny()` 가 계속 true). 끄면 강풍만 있는 날
+  받기 한 번 실패로 색칠·범례·버튼이 말없이 사라지고, 다시 받아져도 사용자가 다시 켜야 했다(독립 검토에서 재현 → 고침).
+  ⚠남은 빈칸: 그 글은 범례 안에 있어 **앱을 연 처음부터 강풍 자료가 지연이고 바다 특보도 없는 때에는 보이지 않는다.**
+  ⚠화면은 서버 답을 받은 때의 상태를 그린다 — 「발표 → 발효 중」·해제가 화면에 반영되기까지 다음 받기(길게는 5분)만큼 늦을 수 있다.
+- **누름**: 강풍 구역 안을 누르면 안내 글. 손가락 오차(8px)는 **점으로 찍힌 작은 섬에만** 준다 — 큰 구역까지 주면 바닷가 가까운 바다를 눌러도 강풍 안내가 가로챘다(독립 검토).
+  해제 시각이 정해졌는데 그 뒤 다시 발표된 것이 있으면 한 줄에 함께 적는다(「1일 12시 해제 · 1일 18시부터 강풍주의보」).
+- **태풍이 올 때**: 육지 구역이 태풍특보로 바뀌면 통보문에 「강풍 해제」가 따로 안 나온다. 서버가 태풍 줄을 읽어 그 발효 시각에 강풍을 끝낸다.
+  그 전까지 안내 글은 「흑산도·홍도 · 강풍주의보 발효 중 / 20일 18시부터 태풍주의보」(「해제」라고 쓰지 않는다 — 바람이 잦아드는 줄 안다).
+  ⚠**태풍특보 자체는 육지에 칠하지 않는다** — 그래서 태풍으로 바뀐 구역은 지도에서 빈칸이 된다(2023 카눈 때는 82곳 전부가 태풍특보였다고 조사됨).
+  육지 태풍특보를 칠할지는 사용자에게 물어 둔 상태(2026-12-25) — 답이 오기 전에는 넣지 않는다.
+- **기존 파일에 이은 자리**: `ocean_warn_active1.js`(_hasAnyColorableActive) · `3.js`(`ns._stripeFillPattern` 내보내기) · `4.js`(_activate·_deactivate·_renderLegend) ·
+  `5.js`(tryHandleClick 맨 앞 · `ns.onGaleChanged`) · `index2.html`(범례 색 · script) · `menu/ocean_menu.css`(새 메뉴 화면 경보 ✕).
+- **안 한 것**: 메인 화면 아코디언 · 푸시 · PC 화면 「특보 및 전망」 지도(`pc-layout/pc_alert_map.js`) · 강풍 예비특보 · 바다 구역 같은 큰 팝업(통보문 원문 보기).
+  지난 2년 통보문에 육지 태풍특보는 0건이라 육지의 태풍 표시도 넣지 않았다.
+- **독립 검토(2026-12-25, 구현과 따로 돌린 검토)가 짚었고 고치지 않은 것 — 사용자 결정이 필요하거나 실제 자료에 없던 것**:
+  ① 태풍 층을 켜 둔 때 육지를 누르면 태풍 도달시간 팝업이 먼저 가로채 강풍 안내가 안 뜬다(`map/ocean_map.js` 의 누름 순서 — 코드로만 확인).
+  ② 옛 화면에서 색칠을 켜면 바다 눌러 바텀시트 열기가 막히는 기존 동작이 이제 **강풍만 있는 날에도** 생긴다. 새 메뉴 화면은 강풍만으로도 색칠·해안도가 자동으로 켜진다.
+  ③ 구역 모양(`/api/gale-zones`) 받기가 실패하면 범례에는 강풍 줄이 있는데 지도에는 없다 — 다음 강풍 받기(신호·5분 시계) 때 다시 받는다(고침). 그 사이 안내는 없다.
+  ④ 관리자 결정·참고사항 글은 강풍에 반영되지 않는다. 판별 쪽 남은 것은 `analysis/bulletin_survey/README.md` ㉗ 「판별 코드」.
+- **시험**: `local_server/scripts/test_gale_map_ui.js`(실제 Chromium 19문항) · `test_gale_status.js`(판별 45문항) — 둘 다 SUITES 등록. 스크립트 번호 `Gale_20261225`.
+- 조사·판별 규칙의 근거: `local_server/analysis/bulletin_survey/README.md` ㉗.
 
 ## 로드 순서
 

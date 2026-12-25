@@ -1523,6 +1523,11 @@
         tr[data-type="typhoon"] .wal-swatch[data-stage="upcoming"] { background: rgba(220,38,38,0.25); border:1px solid rgba(220,38,38,0.95); }
         tr[data-type="typhoon"] .wal-swatch[data-stage="watch"]    { background: repeating-linear-gradient(135deg, transparent 0 8.5px, rgba(156,163,175,0.55) 8.5px 9.75px), rgba(220,38,38,0.40); border:1px solid rgba(220,38,38,0.95); }
         tr[data-type="typhoon"] .wal-swatch[data-stage="warn"]     { background: repeating-linear-gradient(135deg, transparent 0 8.5px, rgba(248,113,113,0.55) 8.5px 9.75px), rgba(220,38,38,0.55); border:1px solid rgba(220,38,38,0.95); }
+        /* 강풍(육지 바닷가 구역) — 남색. 사용자 선택 2026-12-25. [연계] js/ocean-map/warnings/ocean_warn_gale.js */
+        tr[data-type="gale"]    .wal-swatch[data-stage="upcoming"] { background: rgba(30,64,175,0.25); border:1px solid rgba(30,64,175,0.95); }
+        tr[data-type="gale"]    .wal-swatch[data-stage="watch"]    { background: repeating-linear-gradient(135deg, transparent 0 8.5px, rgba(156,163,175,0.55) 8.5px 9.75px), rgba(30,64,175,0.40); border:1px solid rgba(30,64,175,0.95); }
+        tr[data-type="gale"]    .wal-swatch[data-stage="warn"]     { background: repeating-linear-gradient(135deg, transparent 0 8.5px, rgba(248,113,113,0.55) 8.5px 9.75px), rgba(30,64,175,0.55); border:1px solid rgba(30,64,175,0.95); }
+        .warn-active-legend-table tr.wal-note td { font-size: 10px; color: #b45309; text-align: center; white-space: nowrap; }
 
         /* ============================================================
          * 기타 기상 (KMA 단기예보 PNG 오버레이) — 토글/팝아웃/슬라이더/범례
@@ -5814,11 +5819,13 @@
     <!-- 태풍 진로/예보 오버레이 + 재생 애니메이션 (의존: ocean_map.js + /api/typhoon) -->
     <script src="js/typhoon/ocean_typhoon.js?v=MapFont_20261211"></script>
     <!-- 활성 특보 색칠 모듈 (5개 파일 분할, 의존: ocean_warn_zone.js + data.js + ocean_map.js) -->
-    <script src="js/ocean-map/warnings/ocean_warn_active1.js"></script>
+    <script src="js/ocean-map/warnings/ocean_warn_active1.js?v=Gale_20261225"></script>
     <script src="js/ocean-map/warnings/ocean_warn_active2.js"></script>
-    <script src="js/ocean-map/warnings/ocean_warn_active3.js?v=PcHook_20261212"></script>
-    <script src="js/ocean-map/warnings/ocean_warn_active4.js"></script>
-    <script src="js/ocean-map/warnings/ocean_warn_active5.js?v=BackEdgeKeep_20261214"></script>
+    <script src="js/ocean-map/warnings/ocean_warn_active3.js?v=Gale_20261225"></script>
+    <!-- 강풍특보(육지 바닷가 82곳) 색칠 — 4·5 가 window.OceanWarnGale 을 부른다. [연계] /api/gale-zones · /api/gale-status -->
+    <script src="js/ocean-map/warnings/ocean_warn_gale.js?v=Gale_20261225"></script>
+    <script src="js/ocean-map/warnings/ocean_warn_active4.js?v=Gale_20261225"></script>
+    <script src="js/ocean-map/warnings/ocean_warn_active5.js?v=Gale_20261225"></script>
     <script src="js/ocean-map/warnings/ocean_warn_vsby.js?v=PcMerge_20261214"></script>
     <script src="js/ocean-map/timeline/ocean_timeline.js"></script>
     <!-- 천기 (KMA 단기예보 PNG 오버레이): 토글 버튼 + 5개 서브버튼 + 슬라이더/재생 + 범례 + 클릭 팝업 -->

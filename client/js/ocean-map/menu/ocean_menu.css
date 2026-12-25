@@ -417,6 +417,11 @@ body.om-mode tr[data-type="typhoon"] .wal-swatch[data-stage="warn"] {
                 repeating-linear-gradient(45deg, transparent 0 8.5px, rgba(248, 113, 113, 0.55) 8.5px 9.75px),
                 rgba(220, 38, 38, 0.55);
 }
+body.om-mode tr[data-type="gale"] .wal-swatch[data-stage="warn"] {   /* 강풍 — ocean_warn_gale.js */
+    background: repeating-linear-gradient(135deg, transparent 0 8.5px, rgba(248, 113, 113, 0.55) 8.5px 9.75px),
+                repeating-linear-gradient(45deg, transparent 0 8.5px, rgba(248, 113, 113, 0.55) 8.5px 9.75px),
+                rgba(30, 64, 175, 0.55);
+}
 
 /* ── 6. 사고발생 이력 분석 — 지도 위 전환 단추는 사이드바가 대신한다 · 필터는 아코디언 ── */
 /* 분석/현황 단추: 자리 계산(accident_info.js positionFilterBar)이 이 요소를 재므로 지우지 않고 높이 0 으로 만든다 */
