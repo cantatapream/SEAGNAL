@@ -382,6 +382,14 @@ let status = { code: 200, body: { fresh: true, zones: [Z(YEOSU, '경보'), Z(GOH
             const n = await G(() => { const lyr = window.tm.getLayers().getArray().find((l) => l.getZIndex() === 45); let k = 0; const f = () => { k++; }; lyr.on('change', f); window.dispatchEvent(new Event('fontsizechange')); lyr.un('change', f); return k; });
             assert.strictEqual(n, 1);
         });
+        await check('★해제예정의 달 — 「18일 밤」은 오늘과 가장 가까운 18일이다(자정이 지나도 다음 달로 넘어가지 않는다)', async () => {
+            // 종전(가장 가까운 미래): 3월 19일 00:05 에 「4월 18일 21시~24시」. 시계는 이 문항 안에서만 고정한다(실제 날짜에 기대지 않는다).
+            const r = await G(() => { const real = Date.now, at = (iso, raw) => { Date.now = () => new Date(iso).getTime(); try { return formatWarningTime(raw); } finally { Date.now = real; } };
+                return [at('2025-03-18T23:50:00+09:00', '18일 밤(21시~24시)'), at('2025-03-19T00:05:00+09:00', '18일 밤(21시~24시)'), at('2025-03-20T10:00:00+09:00', '22일 오전(06시~12시)'),
+                    at('2025-03-28T10:00:00+09:00', '2일 새벽(00시~06시)'), at('2025-04-01T00:10:00+09:00', '31일 밤(21시~24시)'), at('2026-01-01T00:05:00+09:00', '31일 밤(21시~24시)'), at('2025-12-30T10:00:00+09:00', '1일 오전(06시~12시)'),
+                    at('2025-04-16T10:00:00+09:00', '1일 오전(06시~12시)'), at('2025-02-28T10:00:00+09:00', '31일 밤(21시~24시)')]; });   // 끝의 둘: 앞뒤 거리가 같으면 앞날 · 그 달에 없는 날(2월 31일)은 후보가 아니다
+            assert.deepStrictEqual(r, ['3월 18일(오늘) 21시~24시', '3월 18일 21시~24시', '3월 22일(모레) 06시~12시', '4월 2일 00시~06시', '3월 31일 21시~24시', '12월 31일 21시~24시', '1월 1일(모레) 06시~12시', '5월 1일 06시~12시', '1월 31일 21시~24시']);
+        });
         await check('색칠 모드를 끄면 층이 안 보인다', async () => {
             const r = await G(() => { window.OceanWarnGale.setVisible(false); return window.tm.getLayers().getArray().find((x) => x.getZIndex() === 45).getVisible(); });
             assert.strictEqual(r, false);
