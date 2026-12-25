@@ -1,0 +1,122 @@
+/* ════════════════════════════════════════════════════════════════════
+   screen_transitions.css — 화면이 바뀌고 창이 열리고 닫힐 때의 움직임 (2026-12-26)
+
+   [역할] 시작 화면 뒤에 나오는 모든 화면 전환의 모양을 한곳에 모은 파일.
+          무엇이 언제 움직일지는 js/shared/ui/screen_transitions.js 가 정하고, 여기는 모양만 정한다.
+   [사용자 결정] 시안 57가지(모든 경우) → 「그냥 팝업의 경우에는 가운데에서 나오는걸로 통일해줄래 ?」
+          → 「화면전환은 이대로 확정하는것으로 하자.」 (2026-12-26)
+   [규칙] 팝업 = 가운데에서 살짝 커지며 · 아래에 붙은 판 = 아래에서 · 작은 목록·말풍선 = 누른 자리에서
+          · 탭 = 옆으로 · 지도 화면 바꾸기 = 서서히 겹치며 · 목록 = 부드럽게 늘고 줄며
+   [안 걸리는 곳] html.sg-tr 이 없을 때 — PC 화면(body.pc-mode)·「동작 줄이기」를 켠 휴대폰
+   [연계] js/shared/ui/screen_transitions.js · 설명 js/shared/ui/README.md
+   ════════════════════════════════════════════════════════════════════ */
+:root { --sgtr-ease: cubic-bezier(.32, .72, 0, 1); --sgtr-in: .42s; --sgtr-out: .22s; }
+
+/* 처음·끝 값을 다 적는다 — 창마다 style 로 넣는 opacity(0·1)에 기대지 않게 */
+@keyframes sgtr-fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes sgtr-fade-out { from { opacity: 1; } to { opacity: 0; } }
+/* transform 이 아니라 scale 을 쓴다 — 자리를 transform 으로 잡은 창(가운데 정렬)과 부딪히지 않는다 */
+@keyframes sgtr-pop-in { from { scale: .9; } }
+@keyframes sgtr-pop-out { to { scale: .94; } }
+@keyframes sgtr-grow-in { from { scale: .35; opacity: 0; } }
+@keyframes sgtr-drop-in { from { scale: 1 .35; opacity: 0; } }
+@keyframes sgtr-grow-out { to { scale: .35; opacity: 0; } }
+@keyframes sgtr-drop-out { to { scale: 1 .35; opacity: 0; } }
+
+/* ── ① 팝업: 바탕(data-sgtr)은 서서히, 창(data-sgtr-card)은 가운데에서 ── */
+html.sg-tr [data-sgtr] { animation: none !important; }
+html.sg-tr [data-sgtr] > [data-sgtr-card] { animation: none !important; }
+html.sg-tr [data-sgtr="in"] { animation: sgtr-fade-in .24s ease-out !important; transition: none !important; }
+html.sg-tr [data-sgtr="in"] > [data-sgtr-card] { animation: sgtr-pop-in var(--sgtr-in) var(--sgtr-ease) !important; transition: none !important; opacity: 1 !important; }
+html.sg-tr [data-sgtr="in"] > [data-sgtr-card="flow"], html.sg-tr [data-sgtr="out"] > [data-sgtr-card="flow"] { transform: none !important; }
+html.sg-tr [data-sgtr="out"] { animation: sgtr-fade-out var(--sgtr-out) ease-out forwards !important; transition: none !important; pointer-events: none !important; }
+html.sg-tr [data-sgtr="out"] > [data-sgtr-card] { animation: sgtr-pop-out var(--sgtr-out) ease-out forwards !important; transition: none !important; opacity: 1 !important; }
+/* 닫히는 동안만 잠깐 보이게 한다(코드 쪽에서는 이미 닫힌 상태) */
+html.sg-tr [data-sgtr="out"][data-sgtr-show="flex"] { display: flex !important; }
+html.sg-tr [data-sgtr="out"][data-sgtr-show="block"] { display: block !important; }
+/* 자기 애니메이션이 끝난 모습에 기대던 창 — 그 애니메이션을 껐으니 끝 모습을 적어 준다 */
+html.sg-tr #cctv-modal-backdrop > .cctv-modal-card { opacity: 1; transform: none; }
+/* 바탕 없이 창만 있는 것·화면을 꽉 채우는 것 */
+html.sg-tr [data-sgtr="in"][data-sgtr-solo] { animation: sgtr-fade-in .24s ease-out, sgtr-pop-in var(--sgtr-in) var(--sgtr-ease) !important; }
+html.sg-tr [data-sgtr="out"][data-sgtr-solo] { animation: sgtr-fade-out var(--sgtr-out) ease-out forwards, sgtr-pop-out var(--sgtr-out) ease-out forwards !important; }
+
+/* 늘 화면에 들어 있고 클래스로만 켜지는 창(지점 창·챗봇·조문 창) — 원래 전환의 크기와 빠르기만 맞춘다 */
+html.sg-tr .fishing-bottomsheet, html.sg-tr .surfing-popup, html.sg-tr .fishing-guide-popup, html.sg-tr .surfing-guide-popup,
+html.sg-tr #nrya-overlays .nrya-chat, html.sg-tr #nrya-overlays .nrya-artpop, html.sg-tr #nrya-overlays .nrya-bylpop {
+    transition: opacity var(--sgtr-out) ease-out, transform var(--sgtr-out) ease-out, visibility var(--sgtr-out);
+}
+html.sg-tr .fishing-bottomsheet.active, html.sg-tr .surfing-popup.active, html.sg-tr .fishing-guide-popup.active, html.sg-tr .surfing-guide-popup.active,
+html.sg-tr #nrya-overlays .nrya-chat-wrap.nrya-open .nrya-chat, html.sg-tr #nrya-overlays .nrya-artpop.nrya-open, html.sg-tr #nrya-overlays .nrya-bylpop.nrya-open {
+    transition: opacity .24s ease-out, transform var(--sgtr-in) var(--sgtr-ease), visibility 0s;
+}
+/* 닫힐 때 바탕이 먼저 사라져 창까지 끊겨 보이지 않게 */
+html.sg-tr #nrya-overlays .nrya-chat-wrap { transition: opacity var(--sgtr-out) ease-out, visibility var(--sgtr-out); }
+html.sg-tr #nrya-overlays .nrya-chat-wrap.nrya-open { transition: opacity .24s ease-out, visibility 0s; }
+
+/* ── ② 아래에 붙은 판·옆 메뉴: 방식은 그대로, 끝만 부드럽게(닫힘은 원래 시간 — 코드가 그 시간 뒤에 치운다) ── */
+html.sg-tr .ocean-bottom-sheet.open:not(.dragging),
+html.sg-tr .accident-stats-sheet.open:not(.ash-dragging),
+html.sg-tr .rf-sheet.open:not(.dragging) { transition: transform var(--sgtr-in) var(--sgtr-ease); }
+html.sg-tr #wdp-overlay.show .wdp-sheet { transition: transform var(--sgtr-in) var(--sgtr-ease); }
+html.sg-tr body.om-mode.om-here.om-open #om-sidebar { transition: transform var(--sgtr-in) var(--sgtr-ease), visibility 0s; }
+
+/* ── ③ 누른 자리에서 나오는 작은 목록·말풍선(닫힘은 위 data-sgtr 과 같은 방식) ── */
+html.sg-tr #ocean-basemap-menu { transform-origin: 16px 0; }
+html.sg-tr #ocean-search-dropdown { transform-origin: 50% 0; }
+html.sg-tr #ocean-basemap-menu[data-sgtr="in"] { animation: sgtr-grow-in var(--sgtr-in) var(--sgtr-ease) !important; }
+html.sg-tr #ocean-search-dropdown[data-sgtr="in"] { animation: sgtr-drop-in var(--sgtr-in) var(--sgtr-ease) !important; }
+html.sg-tr #ocean-basemap-menu[data-sgtr="out"] { animation: sgtr-grow-out var(--sgtr-out) ease-out forwards !important; }
+html.sg-tr #ocean-search-dropdown[data-sgtr="out"] { animation: sgtr-drop-out var(--sgtr-out) ease-out forwards !important; }
+html.sg-tr .shrt-fcst-point-box, html.sg-tr .mudflat-popup, html.sg-tr .tphn-bubble-pop { transform-origin: 50% 100%; animation: sgtr-grow-in var(--sgtr-in) var(--sgtr-ease); }
+
+/* ── ④ 잠깐 뜨는 알림: 아래에서 떠오른다 ── */
+html.sg-tr #locate-toast { translate: 0 40px; scale: .94; transition: opacity var(--sgtr-in) var(--sgtr-ease), translate var(--sgtr-in) var(--sgtr-ease), scale var(--sgtr-in) var(--sgtr-ease); }
+html.sg-tr #locate-toast.visible { translate: none; scale: none; }
+
+/* ── ⑤ 목록 펼치고 접기: 높이는 screen_transitions.js 가 실제 높이로 움직인다(원래 전환은 끈다) ── */
+html.sg-tr .main-accordion-body, html.sg-tr .alert-list, html.sg-tr .marine-forecast-sub-body { transition: none; }
+html.sg-tr #om-sidebar .om-folder-body { transition: grid-template-rows var(--sgtr-in) var(--sgtr-ease); }
+
+/* ── ⑥ 탭·화면 바꾸기: 브라우저의 View Transition ──
+   지원하지 않는 휴대폰에서는 지금까지처럼 바로 바뀐다(tab-content 의 fadeIn). */
+html[data-sgtr-vt] .tab-content, html[data-sgtr-vt] .settings-tab-content, html[data-sgtr-vt] .ocean-info-panel { animation: none !important; }
+html[data-sgtr-vt]::view-transition { background: #0a1530; pointer-events: none; }
+html[data-sgtr-vt]::view-transition-group(*) { animation-duration: var(--sgtr-in); animation-timing-function: var(--sgtr-ease); }
+html[data-sgtr-vt]::view-transition-old(*), html[data-sgtr-vt]::view-transition-new(*) { mix-blend-mode: normal; animation-duration: var(--sgtr-in); animation-timing-function: var(--sgtr-ease); }
+
+@keyframes sgtr-to-left { to { transform: translateX(-28%); filter: brightness(.65); } }
+@keyframes sgtr-from-right { from { transform: translateX(100%); } }
+@keyframes sgtr-from-screen-right { from { transform: translateX(100vw); } }
+@keyframes sgtr-to-screen-right { to { transform: translateX(100vw); } }
+@keyframes sgtr-to-right { to { transform: translateX(100%); } }
+@keyframes sgtr-from-left { from { transform: translateX(-28%); filter: brightness(.65); } }
+html[data-sgtr-vt="next"]::view-transition-old(sgtr-pane) { animation-name: sgtr-to-left; }
+html[data-sgtr-vt="next"]::view-transition-new(sgtr-pane) { animation-name: sgtr-from-right; }
+html[data-sgtr-vt="prev"]::view-transition-old(sgtr-pane) { animation-name: sgtr-to-right; z-index: 1; }
+html[data-sgtr-vt="prev"]::view-transition-new(sgtr-pane) { animation-name: sgtr-from-left; }
+html[data-sgtr-vt]::view-transition-old(sgtr-pane), html[data-sgtr-vt]::view-transition-new(sgtr-pane) { width: 100%; height: auto; }
+/* 위에 얹히는 쪽에 바탕을 깔아 옛 글자와 새 글자가 겹쳐 보이지 않게 한다(--sgtr-bg 등은 js 가 재어 넣는다) */
+html[data-sgtr-vt="next"]::view-transition-new(sgtr-pane) { background: var(--sgtr-bg); background-size: var(--sgtr-bg-size, auto); background-position: var(--sgtr-bg-pos, 0 0); }
+html[data-sgtr-vt="prev"]::view-transition-old(sgtr-pane) { background: var(--sgtr-bg); background-size: var(--sgtr-bg-size, auto); background-position: var(--sgtr-bg-pos, 0 0); }
+/* 창 안의 칸(설정·챗봇)은 칸 밖으로 나가지 않게 자르고, 화면의 칸은 화면 끝에서 들어온다(짧은 목록도 화면 끝까지 바탕을 깐다) */
+html[data-sgtr-vt][data-sgtr-in="card"]::view-transition-group(sgtr-pane) { overflow: hidden; }
+html[data-sgtr-vt][data-sgtr-in="screen"]::view-transition-old(sgtr-pane), html[data-sgtr-vt][data-sgtr-in="screen"]::view-transition-new(sgtr-pane) { min-height: 100vh; object-fit: none; object-position: 0 0; }
+html[data-sgtr-vt="next"][data-sgtr-in="screen"]::view-transition-new(sgtr-pane) { animation-name: sgtr-from-screen-right; }
+html[data-sgtr-vt="prev"][data-sgtr-in="screen"]::view-transition-old(sgtr-pane) { animation-name: sgtr-to-screen-right; }
+/* 옮겨 다니는 칸 밖은 그대로 있는다 */
+html[data-sgtr-vt="next"]::view-transition-old(root), html[data-sgtr-vt="prev"]::view-transition-old(root) { display: none; }
+html[data-sgtr-vt="next"]::view-transition-new(root), html[data-sgtr-vt="prev"]::view-transition-new(root) { animation: none; }
+/* 화면 전체가 옮겨 갈 때(아래 큰 탭) */
+html[data-sgtr-vt="next"][data-sgtr-page]::view-transition-old(root) { display: block; animation: sgtr-to-left var(--sgtr-in) var(--sgtr-ease) both; }
+html[data-sgtr-vt="next"][data-sgtr-page]::view-transition-new(root) { animation: sgtr-from-right var(--sgtr-in) var(--sgtr-ease) both; }
+html[data-sgtr-vt="prev"][data-sgtr-page]::view-transition-old(root) { display: block; animation: sgtr-to-right var(--sgtr-in) var(--sgtr-ease) both; z-index: 1; }
+html[data-sgtr-vt="prev"][data-sgtr-page]::view-transition-new(root) { animation: sgtr-from-left var(--sgtr-in) var(--sgtr-ease) both; }
+/* 아래 작은 탭 줄은 아래에서 오르내린다 */
+@keyframes sgtr-sub-in { from { transform: translateY(100%); opacity: 0; } }
+@keyframes sgtr-sub-out { to { transform: translateY(100%); opacity: 0; } }
+html[data-sgtr-page]::view-transition-new(sgtr-sub):only-child { animation: sgtr-sub-in var(--sgtr-in) var(--sgtr-ease) both; }
+html[data-sgtr-page]::view-transition-old(sgtr-sub):only-child { animation: sgtr-sub-out var(--sgtr-in) var(--sgtr-ease) both; }
+/* 고른 탭을 가리키는 파란 줄 — 옮겨 가는 동안만 대신 그린다 */
+.sgtr-mark { position: fixed; pointer-events: none; z-index: 70; background: var(--accent-blue, #448aff); view-transition-name: sgtr-mark; }
+html[data-sgtr-mark] #bottom-tab-bar .tab-btn.active { border-top-color: transparent !important; }
+html[data-sgtr-mark] .nhub-tab.active { border-bottom-color: transparent !important; }

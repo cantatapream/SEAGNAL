@@ -6,6 +6,7 @@
     "chartjs-plugin-datalabels.min.js",
     "ol.js",
     "suncalc.min.js",
+    "splash_water.js",
     "screen_error_report.js",
     "ios_ui.js",
     "sheet_pull_close.js",
@@ -189,6 +190,7 @@
     "zone_setup.js",
     "tutorial_core.js",
     "tutorial_zone.js",
-    "tutorial_steps.js"
+    "tutorial_steps.js",
+    "screen_transitions.js"
   ]
 }
