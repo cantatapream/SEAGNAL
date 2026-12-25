@@ -1561,7 +1561,10 @@ reach_eval 20→**18** · xref 0. **기준선은 하나도 건드리지 않았�
 - 뺀 것: /api/marine-life/expiry GET·PUT, 물때 키 창의 만료일 칸(만료일이 세 곳에 따로 적히던 것을 하나로).
 - 일부러 안 고친 것: /api/config · /api/tidebed/* · /api/force-update/* 가 로그인 없이 열려 있는 것. 사용자가 화면만 먼저를 골라 이번에는 손대지 않았다.
 - 알아 둘 것: 만료일 목록(config/api_key_expiry.json)은 고정이라 화면에서 네 번째 물때 키를 더해도 만료일 목록에는 생기지 않는다.
-- 다음: 만료 푸시 가지(claude/project-thread-foss5k)가 먼저 들어가야 한다. 사용자 확인 뒤 병합.
+- 다음: 만료 푸시(PR 1837)까지 PR 1838 하나로 묶어 main 에 병합한다(사용자 2026-12-25). 사용자가 화면을 본 뒤 병합.
+
+### [2026-12-25 22:24 KST] ✅완료 — API 키 만료 한 달 전부터 매일 10시 관리자 푸시
+services/api_key_expiry.js(list·setExpiry·notify)·config/api_key_expiry.json(처음 목록 34개, 만료일 모르는 8개는 null)·server.js cron 10:00 KST. 관리자에게만 하루 한 통, 만료 뒤에도 날짜를 갱신할 때까지 보낸다. 갱신한 날짜는 운영 볼륨 data/api_key_expiry.json 에 남는다. 다음: 관리자 센터 API 탭의 날짜 갱신 화면(별도 작업)이 setExpiry 를 부른다. main 병합은 사용자 확인 뒤.
 
 
 ### [2026-12-25 22:12 KST] 🟢착수 — API 키 만료 한 달 전부터 매일 10시 관리자 푸시
