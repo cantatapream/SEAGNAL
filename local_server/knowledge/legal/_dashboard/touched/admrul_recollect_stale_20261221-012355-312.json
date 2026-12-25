@@ -1,0 +1,8 @@
+{
+ "script": "admrul_recollect_stale",
+ "stamp": "20261221-012355-312",
+ "files": [
+  "local_server/knowledge/legal/raw/12_수산물유통/농수산물의원산지표시등에관한법률/행정규칙/농산물원산지표시조사요령.txt",
+  "local_server/knowledge/legal/raw/12_수산물유통/농수산물의원산지표시등에관한법률/행정규칙/_admrul.json"
+ ]
+}

@@ -12696,7 +12696,7 @@ body.mc-fullscreen-active {
 .news-dateline { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 6px; margin-bottom: 6px; }
 .news-dateline .mid { display: flex; align-items: center; gap: 6px; }
 .news-dateline .rt { display: flex; align-items: center; gap: 6px; }
-.news-dateline .rt .sp { flex: 1; }
+.news-dateline .rt .sp { flex: 1; margin-left: -6px; }   /* 빈칸 앞뒤로 간격이 두 번 들어가 오른쪽 칸이 넘치고, 글자가 넓은 날(12월 25일)엔 날짜가 왼쪽으로 3px 밀렸다(2026-12-25) — 한 번만 */
 .news-dbtn { background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.1); color: #e2e8f0; border-radius: 8px; height: 32px; min-width: 32px; padding: 0 10px;
     font: inherit; font-size: 0.82rem; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
 .news-dbtn[disabled] { opacity: 0.3; cursor: default; }
@@ -12766,6 +12766,7 @@ body.mc-fullscreen-active {
 .news-dbtn { white-space: nowrap; flex-shrink: 0; }
 @media (max-width: 404px) {
     .news-dateline, .news-dateline .mid, .news-dateline .rt { gap: 4px; }
+    .news-dateline .rt .sp { margin-left: -4px; }
     .news-dbtn { height: 30px; min-width: 30px; padding: 0 7px; font-size: 0.78rem; }
     .news-dlabel { font-size: 0.9rem; }
 }
