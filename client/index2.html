@@ -1496,37 +1496,33 @@
         /* 색상 패치 — 실제 지도 색과 동일 (RGB+alpha) */
         .wal-swatch {
             display: inline-block;
-            width: 22px;
-            height: 14px;
+            box-sizing: border-box;   /* 테두리 굵기가 단계마다 달라도(1 · 1.5 · 2px) 칸 크기는 같게 */
+            width: 24px;
+            height: 16px;
             border-radius: 3px;
             vertical-align: middle;
         }
-        /* ─── 단계별 시각 규칙 (지도 폴리곤과 1:1 매칭) ───
-         *   upcoming(예비) : 단색만
-         *   watch(주의보)  : 단색 + 회색(gray-600) 대각선 빗금 — 주의 환기
-         *   warn(경보)     : 단색 + 빨간(red-600) 대각선 빗금 — 위급 신호
-         *
-         *   alpha 도 지도와 동일하게 보정: 0.25 / 0.40 / 0.55 (빗금 추가 보정).
-         *
-         *   repeating-linear-gradient(135deg, ...) 사용:
-         *   135deg 는 / 방향(forward slash) 대각선 — 지도의 _stripeFillPattern 과
-         *   동일 방향. (45deg 면 \ 방향이라 지도와 어긋남)
-         *   투명 stop(0~8.5px) + 빗금색 stop(8.5~9.75px) → 약 9.75px 주기,
-         *   빗금 두께 1.25px → 지도 캔버스 패턴(타일 14 CSS px, perpendicular
-         *   9.9 px, lineWidth 1.25 CSS px) 과 매칭. */
+        /* ─── 단계별 시각 규칙 (지도 폴리곤과 1:1 매칭) — 사용자 확정 2026-12-26 ───
+         *   upcoming(발효 전) : 칠 없이 점선 테두리. 바다(풍랑·태풍)는 안에 연한 점무늬, 육지(강풍)는 점선만
+         *   watch(주의보)     : 연하게(0.34) + 종류 색 테두리
+         *   warn(경보)        : 진하게(0.82) + 한 단계 짙은 색 굵은 테두리
+         *   값은 지도와 같다 — js/ocean-map/warnings/ocean_warn_active1.js 「단계별 그림」(ALERT_COLORS·STAGE_FILL_ALPHA·UPCOMING).
+         *   2026-12-26 전에는 주의보 회색 빗금 · 경보 빨간 빗금(✕)이었다. */
 
-        /* 풍랑 (초록) */
-        tr[data-type="wave"]    .wal-swatch[data-stage="upcoming"] { background: rgba(34,197,94,0.25); border:1px solid rgba(34,197,94,0.95); }
-        tr[data-type="wave"]    .wal-swatch[data-stage="watch"]    { background: repeating-linear-gradient(135deg, transparent 0 8.5px, rgba(156,163,175,0.55) 8.5px 9.75px), rgba(34,197,94,0.40); border:1px solid rgba(34,197,94,0.95); }
-        tr[data-type="wave"]    .wal-swatch[data-stage="warn"]     { background: repeating-linear-gradient(135deg, transparent 0 8.5px, rgba(248,113,113,0.55) 8.5px 9.75px), rgba(34,197,94,0.55); border:1px solid rgba(34,197,94,0.95); }
+        /* 풍랑 (남색) — 2026-12-26 사용자 확정으로 강풍과 색을 맞바꿨다 */
+        tr[data-type="wave"]    .wal-swatch[data-stage="upcoming"] { background: radial-gradient(rgba(30,64,175,0.42) 0.95px, transparent 1.4px) 0 0 / 6px 6px, #fff; border:1.5px dashed rgba(30,64,175,0.98); }
+        tr[data-type="wave"]    .wal-swatch[data-stage="watch"]    { background: rgba(30,64,175,0.34); border:1px solid rgba(30,64,175,0.95); }
+        tr[data-type="wave"]    .wal-swatch[data-stage="warn"]     { background: rgba(30,64,175,0.82); border:2px solid rgb(23,37,84); }
         /* 태풍 (빨강) */
-        tr[data-type="typhoon"] .wal-swatch[data-stage="upcoming"] { background: rgba(220,38,38,0.25); border:1px solid rgba(220,38,38,0.95); }
-        tr[data-type="typhoon"] .wal-swatch[data-stage="watch"]    { background: repeating-linear-gradient(135deg, transparent 0 8.5px, rgba(156,163,175,0.55) 8.5px 9.75px), rgba(220,38,38,0.40); border:1px solid rgba(220,38,38,0.95); }
-        tr[data-type="typhoon"] .wal-swatch[data-stage="warn"]     { background: repeating-linear-gradient(135deg, transparent 0 8.5px, rgba(248,113,113,0.55) 8.5px 9.75px), rgba(220,38,38,0.55); border:1px solid rgba(220,38,38,0.95); }
-        /* 강풍(육지 바닷가 구역) — 남색. 사용자 선택 2026-12-25. [연계] js/ocean-map/warnings/ocean_warn_gale.js */
-        tr[data-type="gale"]    .wal-swatch[data-stage="upcoming"] { background: rgba(30,64,175,0.25); border:1px solid rgba(30,64,175,0.95); }
-        tr[data-type="gale"]    .wal-swatch[data-stage="watch"]    { background: repeating-linear-gradient(135deg, transparent 0 8.5px, rgba(156,163,175,0.55) 8.5px 9.75px), rgba(30,64,175,0.40); border:1px solid rgba(30,64,175,0.95); }
-        tr[data-type="gale"]    .wal-swatch[data-stage="warn"]     { background: repeating-linear-gradient(135deg, transparent 0 8.5px, rgba(248,113,113,0.55) 8.5px 9.75px), rgba(30,64,175,0.55); border:1px solid rgba(30,64,175,0.95); }
+        tr[data-type="typhoon"] .wal-swatch[data-stage="upcoming"] { background: radial-gradient(rgba(220,38,38,0.42) 0.95px, transparent 1.4px) 0 0 / 6px 6px, #fff; border:1.5px dashed rgba(220,38,38,0.98); }
+        tr[data-type="typhoon"] .wal-swatch[data-stage="watch"]    { background: rgba(220,38,38,0.34); border:1px solid rgba(220,38,38,0.95); }
+        tr[data-type="typhoon"] .wal-swatch[data-stage="warn"]     { background: rgba(220,38,38,0.82); border:2px solid rgb(127,29,29); }
+        /* 강풍(육지 바닷가 구역) — 초록(2026-12-26 풍랑과 맞바꿈). 발효 전은 점선만(점무늬 없음). [연계] js/ocean-map/warnings/ocean_warn_gale.js */
+        tr[data-type="gale"]    .wal-swatch[data-stage="upcoming"] { background: #fff; border:1.5px dashed rgba(34,197,94,0.98); }
+        tr[data-type="gale"]    .wal-swatch[data-stage="watch"]    { background: rgba(34,197,94,0.34); border:1px solid rgba(34,197,94,0.95); }
+        tr[data-type="gale"]    .wal-swatch[data-stage="warn"]     { background: rgba(34,197,94,0.82); border:2px solid rgb(21,128,61); }
+        /* 종류 아래 작은 글(바다 · 육지 · 바다·육지) */
+        .warn-active-legend-table .wal-where { display: block; font-size: calc(8.5px * var(--map-font-scale, 1)); font-weight: 500; color: #6b7280; line-height: 1.15; }
         .warn-active-legend-table tr.wal-note td { font-size: 10px; color: #b45309; text-align: center; white-space: nowrap; }
 
         /* ============================================================

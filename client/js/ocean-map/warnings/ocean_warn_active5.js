@@ -342,10 +342,11 @@
      *         「카드에 표시되는 격상 격하 가능성과 그 문구가 표출되도록」「경보 발표가나면 경보가능성은 빼야지?」(카드 규칙이 이미 그렇다)
      * @param {HTMLElement} box 방금 만든 상자 @param {string} zoneName 구역 이름(부모 또는 자식 전체 이름)
      * @param {object|null} info 부모 구역의 state.activeMap 항목(자식 상자면 null — 뱃지·가능성은 부모 단위 자료라 달지 않는다)
-     * [연계] ← _showBox·_showChildBox / → _zoneTrendOf·_zoneCardState(3.js) · window.zoneEscalations·renderZoneEscalation(escalation.js) ·
+     * @param {string} [landTrend] 육지 구역이면 그 구역의 세모('up'|'down'|'' — OceanWarnGale.trendOf). 바다 규칙(_zoneTrendOf)은 강풍을 견주지 않아 따로 받는다
+     * [연계] ← _showBox·_showChildBox·_showGaleBox / → _zoneTrendOf·_zoneCardState(3.js) · window.zoneEscalations·renderZoneEscalation(escalation.js) ·
      *        window.showOceanBottomSheet·hasOceanGridData(bottom-sheet) · PopupStack(뒤로가기로 닫힘) · 모양 index2.html .warn-om-pop
      */
-    function _omDecorate(box, zoneName, info) {
+    function _omDecorate(box, zoneName, info, landTrend) {
         box.classList.add('warn-om-pop');
         box.style.left = ''; box.style.top = '';
         var mapEl = document.getElementById('ocean-map');
@@ -355,7 +356,7 @@
         if (info) {
             var st = ns._zoneCardState(info), main = st.current || st.upcoming[0];
             if (main) {
-                var trend = ns._zoneTrendOf(zoneName, info), warn = String(main.level || '').indexOf('경보') >= 0;
+                var trend = typeof landTrend === 'string' ? landTrend : ns._zoneTrendOf(zoneName, info), warn = String(main.level || '').indexOf('경보') >= 0;
                 var badge = document.createElement('span');
                 badge.className = 'warn-om-badge' + (warn ? ' warn' : '');
                 badge.textContent = String(main.warnType || '').replace(/예비$/, '') + ' ' + (main.level === '예비' ? '주의보' : (main.level || ''));
@@ -416,7 +417,7 @@
      * 예: 태안(강풍주의보 발효 중)을 누름 → 「태안 [강풍 주의보] / • 강풍주의보 발효 / 발표시각 … / 발효시각 … / 해제예정 …」
      * 사용자 2026-12-26: 「육상 강풍 또는 육상 태풍 구역을 눌렀을 때에도 바다를 눌렀을 때와 마찬가지로 화면에 팝업으로 동일한 방식으로 표출되어야 함.」
      * @param {object} z /api/gale-status 의 그 구역
-     * [연계] ← _omHandleClick / → _galeInfo·_boxHtml·_omDecorate(뱃지·[해당 해점 기상정보 보기]·뒤로가기) · OceanWarnGale.setSelected · 닫기 _hideBox
+     * [연계] ← _omHandleClick / → _galeInfo·_boxHtml·_omDecorate(뱃지(▲▼ = OceanWarnGale.trendOf)·[해당 해점 기상정보 보기]·뒤로가기) · OceanWarnGale.setSelected · 닫기 _hideBox
      */
     ns._showGaleBox = function (z) {
         ns._hideBox();
@@ -431,7 +432,8 @@
         state.galeBox = true;
         if (window.OceanWarnGale && typeof window.OceanWarnGale.setSelected === 'function') window.OceanWarnGale.setSelected(z.id);
         _bindOutsideClose();
-        _omDecorate(box, name, info);
+        var G = window.OceanWarnGale;
+        _omDecorate(box, name, info, G && typeof G.trendOf === 'function' ? G.trendOf(z) : '');   // 뱃지의 ▲▼ — 지도 이름 옆 세모와 같은 규칙
     };
 
     /** 바텀시트가 올라올 때 누른 지점이 시트에 가리지 않게, 그 지점을 지도 위쪽(위에서 약 1/6) 자리로 올린다 — 시트가 화면의 4/5 쯤을 덮는다(화면에서 잰 값). [연계] ← _omDecorate 버튼 · tryHandleClick(특보 없는 해역) */

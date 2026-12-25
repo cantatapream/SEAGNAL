@@ -70,7 +70,7 @@
      * 범례 박스 내부 <table> 을 현재 활성 맵(state.activeMap) 기준으로 다시 빌드.
      *
      * [필터링 정책]
-     *   - 열(col, 단계) : 항상 3개 고정 (발표 / 주의보 / 경보).
+     *   - 열(col, 단계) : 항상 3개 고정 (발효 전 / 주의보 / 경보).
      *                     단계는 전부 표출해 사용자가 단계별 색 진하기를 항상 비교 가능.
      *   - 행(row, 종류): 현재 발효중인 특보의 paletteKey + 다가오는 특보의
      *                     paletteKey 의 합집합. 즉 "지금은 풍랑경보만 발효 중이지만
@@ -114,13 +114,16 @@
         // 강풍(육지 바닷가 구역 — ocean_warn_gale.js): 걸린 구역이 있으면 한 줄, 서버가 「자료 지연」이라면 그 사실을 한 줄(조용히 빈 것처럼 두지 않는다)
         var gale = window.OceanWarnGale;
         if (gale && gale.hasKind('강풍')) typesPresent.gale = true;
-        if (gale && gale.hasKind('태풍')) typesPresent.typhoon = true;   // 육지 태풍특보 — 바다 태풍과 같은 줄·같은 색
+        var seaTy = !!typesPresent.typhoon, landTy = !!(gale && gale.hasKind('태풍'));
+        if (landTy) typesPresent.typhoon = true;   // 육지 태풍특보 — 바다 태풍과 같은 줄·같은 색
         var galeStale = !!(gale && gale.isStale());
-        var TYPE_ORDER  = ['wave', 'typhoon', 'gale'];
+        var TYPE_ORDER  = ['wave', 'gale', 'typhoon'];   // 확정 시안(2026-12-26)의 순서 — 풍랑(바다) · 강풍(육지) · 태풍(바다·육지)
         var TYPE_LABELS = { wave: '풍랑', typhoon: '태풍', gale: '강풍' };
-        // 열은 항상 3개 고정 (발표 → 주의보 → 경보)
+        // 종류 아래 작은 글 — 어디에 걸리는 특보인가(확정 시안). 태풍은 지금 걸려 있는 곳을 따른다.
+        var TYPE_WHERE  = { wave: '바다', gale: '육지', typhoon: seaTy && landTy ? '바다·육지' : landTy ? '육지' : '바다' };
+        // 열은 항상 3개 고정 (발효 전 → 주의보 → 경보). 색·무늬는 index2.html 의 .wal-swatch 규칙 — 지도 그림(ocean_warn_active1.js 「단계별 그림」)과 같다.
         var STAGE_ORDER  = ['upcoming', 'watch', 'warn'];
-        var STAGE_LABELS = { upcoming: '발표', watch: '주의보', warn: '경보' };
+        var STAGE_LABELS = { upcoming: '발효 전', watch: '주의보', warn: '경보' };
 
         var visTypes = TYPE_ORDER.filter(function (t) { return typesPresent[t]; });
 
@@ -140,7 +143,7 @@
         html += '</tr></thead><tbody>';
         for (var t = 0; t < visTypes.length; t++) {
             var type = visTypes[t];
-            html += '<tr data-type="' + type + '"><th>' + TYPE_LABELS[type] + '</th>';
+            html += '<tr data-type="' + type + '"><th>' + TYPE_LABELS[type] + '<small class="wal-where">' + TYPE_WHERE[type] + '</small></th>';
             for (var s2 = 0; s2 < STAGE_ORDER.length; s2++) {
                 html += '<td><span class="wal-swatch" data-stage="' + STAGE_ORDER[s2] + '"></span></td>';
             }

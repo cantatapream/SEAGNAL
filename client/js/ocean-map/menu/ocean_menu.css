@@ -406,22 +406,8 @@ body.om-mode.om-here.om-open #om-sidebar { transition: transform 0.3s ease, visi
 #om-sidebar .om-star.on { color: #fbbf24; }
 #om-sidebar button:focus-visible, #om-menu-btn:focus-visible, #om-banner button:focus-visible { outline: 2px solid #38bdf8; outline-offset: 2px; }
 
-/* ── 5. 특보구역·현황 — 경보는 ✕ 격자(범례도 같게) ──────────────────────── */
-body.om-mode tr[data-type="wave"] .wal-swatch[data-stage="warn"] {
-    background: repeating-linear-gradient(135deg, transparent 0 8.5px, rgba(248, 113, 113, 0.55) 8.5px 9.75px),
-                repeating-linear-gradient(45deg, transparent 0 8.5px, rgba(248, 113, 113, 0.55) 8.5px 9.75px),
-                rgba(34, 197, 94, 0.55);
-}
-body.om-mode tr[data-type="typhoon"] .wal-swatch[data-stage="warn"] {
-    background: repeating-linear-gradient(135deg, transparent 0 8.5px, rgba(248, 113, 113, 0.55) 8.5px 9.75px),
-                repeating-linear-gradient(45deg, transparent 0 8.5px, rgba(248, 113, 113, 0.55) 8.5px 9.75px),
-                rgba(220, 38, 38, 0.55);
-}
-body.om-mode tr[data-type="gale"] .wal-swatch[data-stage="warn"] {   /* 강풍 — ocean_warn_gale.js */
-    background: repeating-linear-gradient(135deg, transparent 0 8.5px, rgba(248, 113, 113, 0.55) 8.5px 9.75px),
-                repeating-linear-gradient(45deg, transparent 0 8.5px, rgba(248, 113, 113, 0.55) 8.5px 9.75px),
-                rgba(30, 64, 175, 0.55);
-}
+/* ── 5. (비움) 특보구역·현황의 경보 ✕ 격자 규칙이 여기 있었다 — 2026-12-26 사용자가 단계 구분을 「진하기」로 정해 없앴다.
+      범례 색은 index2.html 의 .wal-swatch 규칙 하나뿐이다(지도 값은 ocean_warn_active1.js 「단계별 그림」). ── */
 
 /* ── 6. 사고발생 이력 분석 — 지도 위 전환 단추는 사이드바가 대신한다 · 필터는 아코디언 ── */
 /* 분석/현황 단추: 자리 계산(accident_info.js positionFilterBar)이 이 요소를 재므로 지우지 않고 높이 0 으로 만든다 */

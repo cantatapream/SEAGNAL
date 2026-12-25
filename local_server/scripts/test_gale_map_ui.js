@@ -2,9 +2,9 @@
  * ============================================================================
  * 파일명: local_server/scripts/test_gale_map_ui.js
  * 역할  : 해양종합정보 지도의 강풍특보 색칠(ocean_warn_gale.js)을 실제 Chromium 으로 본다 —
- *         남색으로 칠해지는가 · 발표<주의보<경보 순으로 진한가 · 특보 없는 구역은 안 그리는가 · 작은 섬은 점이 찍히는가 ·
+ *         초록으로 칠해지는가 · 발효 전은 점선만·주의보 연하게·경보 진하게인가 · 태풍 구역의 바다 쪽 가는 흰 선 · 다음 특보의 ▲▼ · 특보 없는 구역은 안 그리는가 · 작은 섬은 점이 찍히는가 ·
  *         누르면 바다 구역과 같은 가운데 팝업이 뜨는가(옛 화면은 안내 글) · 서버가 「자료 지연」이라 하거나 받기에 실패하면 옛 강풍을 지우는가 · 범례·켜고 끄기에 이어졌는가.
- * 사용자 2026-12-25: 「강풍 특보를 … 해양종합정보 탭의 특보 현황 지도에」 · 색 「남색」(결정 카드).
+ * 사용자 2026-12-25: 「강풍 특보를 … 해양종합정보 탭의 특보 현황 지도에」 · 색 「남색」(결정 카드) → 2026-12-26 풍랑과 맞바꿔 초록(「맞바꾼 색을 원한거야」).
  * 사용자 2026-12-26: 「육상 강풍 또는 육상 태풍 구역을 눌렀을 때에도 바다를 눌렀을 때와 마찬가지로 화면에 팝업으로 동일한 방식으로 표출되어야 함.」
  * ----------------------------------------------------------------------------
  * [연계]
@@ -31,6 +31,7 @@ const zid = (name) => geo.features.find((f) => f.properties.name === name).prope
 const YEOSU = zid('여수'), GOHEUNG = zid('고흥남부'), ULJIN = zid('울진평지'), ULL = zid('울릉도.독도'), POHANG = zid('포항');
 const NOW = Date.parse('2026-10-18T13:00:00+09:00');
 const Z = (id, level, more) => Object.assign({ id, name: geo.features.find((f) => f.properties.id === id).properties.name, level, upcoming: false, efMs: NOW - 3600e3, clr: '19일 오전(06시~12시)', relMs: 0, next: null }, more || {});
+let hits = 0;   // 서버에 닿은 /api/gale-status 요청 수
 let status = { code: 200, body: { fresh: true, zones: [Z(YEOSU, '경보'), Z(GOHEUNG, '주의보'), Z(ULJIN, '주의보', { upcoming: true, efMs: NOW + 2 * 3600e3 }), Z(ULL, '경보')] } };
 
 (async () => {
@@ -46,7 +47,7 @@ let status = { code: 200, body: { fresh: true, zones: [Z(YEOSU, '경보'), Z(GOH
         app.get('/ol.js', (req, res) => res.sendFile(path.join(root, 'client/assets/vendor/ol/ol.js')));
         app.use('/w', express.static(W));
         app.get('/api/gale-zones', (req, res) => res.sendFile(path.join(root, 'client/assets/gale_land_zones.geojson')));
-        app.get('/api/gale-status', (req, res) => res.status(status.code).json(status.body));
+        app.get('/api/gale-status', (req, res) => { hits++; if (status.hang) return; res.status(status.code).json(status.body); });   // hang = 답을 안 준다(응답 없이 멈춘 요청)
         server = await new Promise((r) => { const s = app.listen(0, '127.0.0.1', () => r(s)); });
         browser = await chromium.launch();
         const pg = await (await browser.newContext({ viewport: { width: 400, height: 600 }, deviceScaleFactor: 1 })).newPage();
@@ -86,18 +87,53 @@ let status = { code: 200, body: { fresh: true, zones: [Z(YEOSU, '경보'), Z(GOH
             assert.ok(r.n === 82 && r.vis === true, JSON.stringify(r));
         });
         let cW, cJ, cU, cNone;
-        await check('★남색으로 칠한다(파랑이 빨강·초록보다 뚜렷이 크다) · 특보 없는 구역(포항)은 그리지 않는다', async () => {
+        await check('★초록으로 칠한다(초록이 빨강·파랑보다 뚜렷이 크다 — 2026-12-26 풍랑과 색을 맞바꿈) · 특보 없는 구역(포항)은 그리지 않는다', async () => {
             cW = await colorAt(YEOSU); cJ = await colorAt(GOHEUNG); cU = await colorAt(ULJIN); cNone = await colorAt(POHANG);
-            assert.ok(cW.inside && cJ.inside && cU.inside && cNone.inside && cJ.a > 0 && cJ.b > cJ.r + 40 && cJ.b > cJ.g + 40 && cU.b > cU.r + 40 && cNone.a === 0, JSON.stringify({ cW, cJ, cU, cNone }));
+            assert.ok(cW.inside && cJ.inside && cU.inside && cNone.inside && cJ.a > 0 && cJ.g > cJ.r + 40 && cJ.g > cJ.b + 40 && cW.g > cW.r + 40 && cW.g > cW.b + 40 && cNone.a === 0, JSON.stringify({ cW, cJ, cU, cNone }));
         });
-        await check('★발표(발효 전) < 주의보 < 경보 순으로 진하다(바다 구역과 같은 규칙)', async () => {
-            // 진하기 = 바다 구역의 값(발표 0.25 → 64 · 주의보 0.40 + 회색 빗금 → 102~ · 경보 0.55 + 빨간 빗금 → 140~). 순서만 보면 빗금이 걸린 자리 차이로 우연히 통과한다(단계를 전부 같게 망가뜨려도 통과했다) — 범위로 본다
-            assert.ok(cU.a >= 58 && cU.a <= 70 && cJ.a >= 98 && cJ.a <= 134 && cW.a >= 138, JSON.stringify({ 발표: cU.a, 주의보: cJ.a, 경보: cW.a }));
+        await check('★[2026-12-26 확정] 발효 전은 칠하지 않는다 · 주의보는 연하게(0.34) · 경보는 진하게(0.82) — 바다 구역과 같은 규칙', async () => {
+            // 사용자 원문: 「폴리곤 색상은 입히지 않되」(발효 전) · 「주의보와 경보는 진하기로 구분했으면 좋겠고」. 순서만 보면 단계를 뒤섞어도 통과하므로 범위로 본다(0.34 → 87 · 0.82 → 209)
+            assert.ok(cU.a === 0 && cJ.a >= 82 && cJ.a <= 92 && cW.a >= 204 && cW.a <= 214, JSON.stringify({ 발효전: cU.a, 주의보: cJ.a, 경보: cW.a }));
+        });
+        /** 그 구역의 그림(층의 style 함수가 돌려준 것)을 읽기 쉬운 값으로 — 테두리(색·굵기·점선) · 칠 · 흰 선(바닷가) · 세모 */
+        const look = (id, res) => G((a) => {
+            const l = window.tm.getLayers().getArray().find((x) => x.getZIndex() === 45), f = l.getSource().getFeatures().find((x) => x.get('id') === a.id);
+            const S = l.getStyle()(f, a.res); if (!S) return null;
+            const c = (x) => String(x).replace(/\s/g, ''), sk = S[0].getStroke();
+            const white = S.find((x) => x.getStroke() && c(x.getStroke().getColor()) === '#ffffff' && x.getGeometry());
+            const tri = S.map((x) => x.getText()).find((t) => t && /[▲▼]/.test(t.getText()));
+            const dot = S.map((x) => x.getImage()).find((x) => x);
+            return { n: S.length, fill: c(S[0].getFill().getColor()), stroke: c(sk.getColor()), width: sk.getWidth(), dash: sk.getLineDash() || null,
+                white: white ? { width: white.getStroke().getWidth(), z: white.getZIndex(), lines: white.getGeometry().getLineStrings().length, pts: white.getGeometry().getCoordinates().reduce((n, x) => n + x.length, 0) } : null,
+                tri: tri ? { t: tri.getText(), color: c(tri.getFill().getColor()), dx: tri.getOffsetX() } : null,
+                dot: dot ? { r: dot.getRadius(), fill: dot.getFill() ? c(dot.getFill().getColor()) : null, ring: dot.getStroke() ? c(dot.getStroke().getColor()) : null } : null };
+        }, { id, res: res || 100 });
+        await check('★[2026-12-26 확정] 테두리 — 발효 전은 초록 점선(칠은 진하기 0) · 주의보는 가는 초록 실선 · 경보는 짙은 초록 굵은 실선', async () => {
+            // 사용자 원문: 「강풍의 경우 발효 전인경우에 점을 반영하지말고 테두리만 점선으로 반영해보자.」
+            const u = await look(ULJIN), j = await look(GOHEUNG), w = await look(YEOSU);
+            assert.ok(u.fill === 'rgba(34,197,94,0)' && u.stroke === 'rgba(34,197,94,0.98)' && JSON.stringify(u.dash) === '[4,3]' && u.width === 1.7, JSON.stringify(u));
+            assert.ok(j.fill === 'rgba(34,197,94,0.34)' && j.dash === null && j.width === 1.2 && /^rgba\(34,197,94,/.test(j.stroke), JSON.stringify(j));
+            assert.ok(w.fill === 'rgba(34,197,94,0.82)' && w.dash === null && w.width === 2.2 && w.stroke === 'rgb(21,128,61)', JSON.stringify(w));
+            assert.ok(!u.white && !j.white && !w.white && !u.tri && !j.tri && !w.tri, '강풍 구역에는 흰 선·세모가 없다 ' + JSON.stringify({ u, j, w }));
+        });
+        await check('★발효 전 구역은 칠이 없어도 구역 안 어디를 눌러도 잡힌다(테두리만 눌러야 하면 안 된다)', async () => {
+            const c = await colorAt(ULJIN);
+            const r = await G(() => { const z = window.OceanWarnGale.hitZone(window.tm, { pixel: window.__at }); return z && z.name; });
+            assert.ok(c.inside && c.a === 0 && r === '울진평지', JSON.stringify({ c, r }));
         });
         await check('작은 섬(울릉도·독도)은 전국 화면에서 점도 찍는다 · 확대하면 점은 없다', async () => {
             const r = await G((id) => { const l = window.tm.getLayers().getArray().find((x) => x.getZIndex() === 45), f = l.getSource().getFeatures().find((x) => x.get('id') === id), st = l.getStyle();
                 return { far: st(f, 2000).length, near: st(f, 20).length, mainland: st(l.getSource().getFeatures().find((x) => x.get('name') === '여수'), 2000).length }; }, ULL);
             assert.ok(r.far === 3 && r.near === 2 && r.mainland === 2, JSON.stringify(r));   // 그림 2개(칠 + 이름표) + 작을 때 점 1개
+        });
+        await check('★[2026-12-26 확정] 작은 섬의 점은 흰 테 없는 작은 점 — 주의보는 종류 색, 경보는 짙은 색, 발효 전은 속이 빈 고리 · 섬 모양은 그대로 그린다', async () => {
+            // 사용자 원문: 「그런데 왜 이렇게 똥그랗게 표현된거야 ? 섬이?」 → 시안 셋(지금 / 실제 섬 모양만 / 흰 테 없는 작은 점) 가운데 「흰 테 없는 작은 점」
+            const keep = status;
+            const one = async (level, more) => { status = { code: 200, body: { fresh: true, zones: [Z(ULL, level, more)] } }; await refetch(); return look(ULL, 2000); };
+            const w = await one('경보'), j = await one('주의보'), u = await one('주의보', { upcoming: true, efMs: NOW + 3600e3 });
+            assert.ok(w.dot.r === 2.8 && w.dot.fill === 'rgb(21,128,61)' && w.dot.ring === null && j.dot.r === 2.8 && j.dot.fill === 'rgba(34,197,94,0.75)' && j.dot.ring === null, JSON.stringify({ w: w.dot, j: j.dot }));
+            assert.ok(u.dot.r === 2.8 && u.dot.fill === null && u.dot.ring === 'rgb(34,197,94)' && w.fill === 'rgba(34,197,94,0.82)' && u.fill === 'rgba(34,197,94,0)', '발효 전은 고리만 · 점이 찍혀도 섬 모양(칠·테두리)은 그대로 ' + JSON.stringify({ u, w: w.fill }));
+            status = keep; await refetch();
         });
         await check('★강풍 구역을 누르면 이름·등급·해제 예고를 두 줄 안내 글로 띄우고 true(바다 팝업·바텀시트를 막는다)', async () => {
             await colorAt(YEOSU);
@@ -145,22 +181,69 @@ let status = { code: 200, body: { fresh: true, zones: [Z(YEOSU, '경보'), Z(GOH
                 '추자도 · 강풍주의보 발효 중\n18일 14시 해제 · 18일 20시부터 강풍주의보', '흑산도·홍도 · 강풍주의보 발효 중\n18일 14시부터 태풍경보',
                 '부산동부 · 태풍경보 발효 중', '부산동부 · 태풍주의보 발표\n18일 14시 발효', '부산동부 · 태풍경보 발효 중\n18일 14시부터 강풍주의보']);   // 해제 뒤 다시 발표된 것을 숨기지 않는다(「끝난다」로만 읽히면 안 된다)
         });
-        await check('범례 — 강풍 줄(발표·주의보·경보 3칸)이 생긴다', async () => {
-            const r = await G(() => { window.OceanWarnActive._renderLegend(); const lg = document.getElementById('ocean-warn-active-legend'); return { rows: [...lg.querySelectorAll('tbody tr')].map((t) => t.getAttribute('data-type')), sw: lg.querySelectorAll('tr[data-type="gale"] .wal-swatch').length, note: !!lg.querySelector('.wal-note') }; });
-            assert.ok(r.rows.join() === 'gale' && r.sw === 3 && r.note === false, JSON.stringify(r));
+        await check('범례 — 강풍 줄(발효 전·주의보·경보 3칸)이 생기고 이름 아래 「육지」 · 아래 설명 줄은 없다', async () => {
+            // 사용자 원문(2026-12-26 01:16, 범례 아래 설명 줄 사진과 함께): 「그리고 아래 설명부분은 빠지는게 맞지 ?」
+            const r = await G(() => { window.OceanWarnActive._renderLegend(); const lg = document.getElementById('ocean-warn-active-legend'); return { rows: [...lg.querySelectorAll('tbody tr')].map((t) => t.getAttribute('data-type')), sw: lg.querySelectorAll('tr[data-type="gale"] .wal-swatch').length, note: !!lg.querySelector('.wal-note'),
+                head: [...lg.querySelectorAll('thead th')].map((t) => t.textContent).join('|'), where: lg.querySelector('tr[data-type="gale"] .wal-where').textContent, trs: lg.querySelectorAll('tr').length }; });
+            assert.ok(r.rows.join() === 'gale' && r.sw === 3 && r.note === false && r.head === '|발효 전|주의보|경보' && r.where === '육지' && r.trs === 2, JSON.stringify(r));
         });
-        await check('★육지 태풍특보는 바다 태풍과 같은 빨강 — 강풍(남색)과 한 지도에 함께 · 범례는 태풍 줄과 강풍 줄', async () => {
+        await check('★육지 태풍특보는 바다 태풍과 같은 빨강 — 강풍(초록)과 한 지도에 함께 · 범례는 강풍 줄 다음에 태풍 줄(이름 아래 「육지」)', async () => {
             const keep = status;
             status = { code: 200, body: { fresh: true, zones: [Z(YEOSU, '경보', { kind: '태풍' }), Z(GOHEUNG, '주의보', { kind: '강풍' })] } }; await refetch();
             const cT = await colorAt(YEOSU), cG = await colorAt(GOHEUNG);
             const r = await G(() => { window.OceanWarnActive._renderLegend(); const lg = document.getElementById('ocean-warn-active-legend');
-                return { rows: [...lg.querySelectorAll('tbody tr')].map((t) => t.getAttribute('data-type')), ty: window.OceanWarnGale.hasKind('태풍'), ga: window.OceanWarnGale.hasKind('강풍') }; });
+                return { rows: [...lg.querySelectorAll('tbody tr')].map((t) => t.getAttribute('data-type')), ty: window.OceanWarnGale.hasKind('태풍'), ga: window.OceanWarnGale.hasKind('강풍'), where: lg.querySelector('tr[data-type="typhoon"] .wal-where').textContent }; });
             await colorAt(YEOSU);
             const t = await G(() => { window.__toast = null; window.OceanWarnGale.tryHandleClick(window.tm, { pixel: window.__at }); return window.__toast && window.__toast.m; });
             status = { code: 200, body: { fresh: true, zones: [Z(YEOSU, '경보', { kind: '태풍' })] } }; await refetch();
             const only = await G(() => { window.OceanWarnActive._renderLegend(); return [...document.getElementById('ocean-warn-active-legend').querySelectorAll('tbody tr')].map((t) => t.getAttribute('data-type')).join(); });
             status = keep; await refetch();
-            assert.ok(cT.a > 0 && cT.r > cT.b + 40 && cT.r > cT.g + 40 && cG.b > cG.r + 40 && r.rows.join() === 'typhoon,gale' && r.ty && r.ga && /^여수 · 태풍경보 발효 중/.test(t) && only === 'typhoon', JSON.stringify({ cT, cG, r, t, only }));
+            assert.ok(cT.a > 0 && cT.r > cT.b + 40 && cT.r > cT.g + 40 && cG.g > cG.r + 40 && cG.g > cG.b + 40 && r.rows.join() === 'gale,typhoon' && r.where === '육지' && r.ty && r.ga && /^여수 · 태풍경보 발효 중/.test(t) && only === 'typhoon', JSON.stringify({ cT, cG, r, t, only }));
+        });
+        await check('★[2026-12-26 확정] 육지 태풍 구역은 바다와 맞닿은 테두리에만 가는 흰 선 — 강풍 구역·발효 전 태풍 구역에는 없다 · 전국 화면에서는 작은 섬 둘레를 빼고 선을 다듬는다', async () => {
+            // 사용자 원문: 「태풍의 경우 해상과 맞닿는 테두리 부분만 다른색 선으로 구분했으면 좋겠는데」 · 「선이 두꺼워서 너무 지저분한데」 → 「가는흰선이 좋겠어.」
+            const keep = status;
+            status = { code: 200, body: { fresh: true, zones: [Z(YEOSU, '경보', { kind: '태풍' }), Z(GOHEUNG, '주의보', { kind: '강풍' }), Z(ULJIN, '주의보', { kind: '태풍', upcoming: true, efMs: NOW + 2 * 3600e3 })] } }; await refetch();
+            const near = await look(YEOSU, 20), far = await look(YEOSU, 2000), g = await look(GOHEUNG, 20), u = await look(ULJIN, 20);
+            assert.ok(near.white && near.white.width === 1.3 && near.white.z > 0 && far.white && far.white.lines >= 1, JSON.stringify({ near, far }));
+            assert.ok(far.white.lines < near.white.lines && far.white.pts < near.white.pts, '전국 화면: 작은 섬 둘레는 빠지고 선은 다듬어진다 ' + JSON.stringify({ near: near.white, far: far.white }));
+            assert.ok(!g.white && !u.white && JSON.stringify(u.dash) === '[4,3]' && u.fill === 'rgba(220,38,38,0)', JSON.stringify({ g, u }));
+            // 흰 선은 구역 테두리의 일부여야 한다(이웃 육지 구역과 맞닿은 쪽에는 없다) — 선의 점이 모두 그 구역 테두리의 점이고, 길이는 테두리 전체보다 짧다
+            const geomOk = await G((id) => {
+                const l = window.tm.getLayers().getArray().find((x) => x.getZIndex() === 45), f = l.getSource().getFeatures().find((x) => x.get('id') === id);
+                const key = (p) => Math.round(p[0]) + ',' + Math.round(p[1]), ring = new Set(); let peri = 0;
+                f.getGeometry().getPolygons().forEach((p) => p.getLinearRings().forEach((r) => { r.getCoordinates().forEach((q) => ring.add(key(q))); peri += new ol.geom.LineString(r.getCoordinates()).getLength(); }));
+                const w = l.getStyle()(f, 20).find((x) => x.getStroke() && x.getGeometry() && x.getGeometry().getLineStrings).getGeometry();
+                let off = 0, len = 0; w.getLineStrings().forEach((ls) => { len += ls.getLength(); ls.getCoordinates().forEach((q) => { if (!ring.has(key(q))) off++; }); });
+                return { off, share: Math.round(len / peri * 100) };
+            }, YEOSU);
+            assert.ok(geomOk.off === 0 && geomOk.share > 20 && geomOk.share < 100, JSON.stringify(geomOk));
+            // 화면에 실제로 흰 선이 그려진다 — 흰 선의 한 점 둘레 5×5 에 흰빛 점이 있다(빨강 칠·짙은 테두리만 있으면 초록·파랑 값이 낮다)
+            const px = await G((id) => {
+                const l = window.tm.getLayers().getArray().find((x) => x.getZIndex() === 45), f = l.getSource().getFeatures().find((x) => x.get('id') === id), v = window.tm.getView();
+                const w = l.getStyle()(f, v.getResolution()).find((x) => x.getStroke() && x.getGeometry() && x.getGeometry().getLineStrings).getGeometry();
+                const ls = w.getLineStrings().reduce((a, b) => (b.getLength() > a.getLength() ? b : a)), mid = ls.getCoordinateAt(0.5);
+                v.setCenter(mid); window.tm.renderSync();
+                const d = document.querySelector('#m canvas').getContext('2d').getImageData(198, 298, 5, 5).data; let best = 0;
+                for (let i = 0; i < d.length; i += 4) if (d[i + 3] > 200) best = Math.max(best, Math.min(d[i + 1], d[i + 2]));
+                return best;
+            }, YEOSU);
+            assert.ok(px > 120, '흰 선 자리의 가장 흰 점(초록·파랑 중 작은 값) ' + px);
+            status = keep; await refetch();
+        });
+        await check('★육지 구역 ▲▼ — 다음 특보가 더 높으면 ▲, 낮으면 ▼(태풍 > 강풍, 경보 > 주의보) · 같거나 없거나 아직 발효 전이면 없다', async () => {
+            // 바다 구역 규칙(escalation.js zoneTrend)은 강풍을 모른다(0) — 강풍 등급 변경·태풍→강풍에서 세모가 빠졌다(2026-12-26 01:17 「육상에도 다가오는 특보 반영하여 표출되도록」 확인 때 찾음)
+            const r = await G(() => { const T = window.OceanWarnGale.trendOf, z = (k, l, nk, nl, up) => ({ kind: k, level: l, upcoming: !!up, next: nk ? { kind: nk, level: nl } : null });
+                return [T(z('강풍', '주의보', '강풍', '경보')), T(z('강풍', '경보', '강풍', '주의보')), T(z('강풍', '경보', '태풍', '주의보')), T(z('태풍', '주의보', '태풍', '경보')), T(z('태풍', '경보', '강풍', '주의보')),
+                    T(z('강풍', '주의보', '강풍', '주의보')), T(z('강풍', '주의보')), T(z('강풍', '주의보', '강풍', '경보', true)), T(null)].join(); });
+            assert.strictEqual(r, 'up,down,up,up,down,,,,');
+            const keep = status;
+            status = { code: 200, body: { fresh: true, zones: [Z(YEOSU, '주의보', { kind: '강풍', next: { kind: '강풍', level: '경보', efMs: NOW + 3600e3, clr: '', tmFc: '' } }),
+                Z(GOHEUNG, '경보', { kind: '태풍', next: { kind: '강풍', level: '주의보', efMs: NOW + 3600e3, clr: '', tmFc: '' } }), Z(ULL, '주의보', { kind: '강풍', next: { kind: '강풍', level: '경보', efMs: NOW + 3600e3, clr: '', tmFc: '' } })] } }; await refetch();
+            const up = await look(YEOSU, 20), down = await look(GOHEUNG, 20), hidden = await look(YEOSU, 2000), isle = await look(ULL, 2000);
+            assert.ok(up.tri && up.tri.t === '▲' && up.tri.color === '#ff3b3b' && up.tri.dx > 10 && down.tri && down.tri.t === '▼' && down.tri.color === '#10b981', JSON.stringify({ up, down }));
+            assert.ok(hidden.tri && hidden.tri.dx === 0 && isle.tri && isle.tri.dx === 10 && isle.dot, '이름이 숨는 축척에서는 구역 가운데, 점으로 찍힌 섬은 점 오른쪽 ' + JSON.stringify({ hidden, isle }));
+            status = keep; await refetch();
         });
         const st = () => G(() => { window.OceanWarnActive._renderLegend(); const lg = document.getElementById('ocean-warn-active-legend');
             return { any: window.OceanWarnGale.hasAny(), stale: window.OceanWarnGale.isStale(), colorable: window.OceanWarnActive._hasAnyColorableActive(), note: /육지 특보 자료 지연/.test(lg.textContent) }; });
@@ -185,7 +268,7 @@ let status = { code: 200, body: { fresh: true, zones: [Z(YEOSU, '경보'), Z(GOH
             status = { code: 200, body: { fresh: true, zones: [Z(YEOSU, '주의보')] } };
             await G(() => window.dispatchEvent(new Event('seagnal:alerts-changed'))); await wait(500);
             const c = await colorAt(YEOSU);
-            assert.ok(c.a > 0 && c.b > c.r + 40, JSON.stringify(c));
+            assert.ok(c.a > 0 && c.g > c.r + 40 && c.g > c.b + 40, JSON.stringify(c));
         });
         // ── 누름 팝업(새 메뉴 화면) — 바다 구역 팝업과 같은 상자 ──
         /** 그 구역을 새 메뉴 화면에서 누르고(지도가 움직인 뒤 팝업이 뜰 때까지 기다림) 팝업·테두리·안내 글을 읽는다 */
@@ -199,7 +282,7 @@ let status = { code: 200, body: { fresh: true, zones: [Z(YEOSU, '경보'), Z(GOH
                 const stroke = (i) => { const f = lyr.getSource().getFeatures().find((x) => x.get('id') === i); return String(lyr.getStyle()(f, 100)[0].getStroke().getColor()).replace(/\s/g, ''); };
                 const T = (el) => (el ? el.textContent.replace(/\s+/g, ' ').trim() : null);
                 return { ret, toast: window.__toast, pop: !!box && box.classList.contains('warn-om-pop'), title: box && T(box.querySelector('.warn-active-box-title')),
-                    badge: box && T(box.querySelector('.warn-om-badge')), badgeWarn: !!(box && box.querySelector('.warn-om-badge.warn')),
+                    badge: box && T(box.querySelector('.warn-om-badge')), badgeWarn: !!(box && box.querySelector('.warn-om-badge.warn')), tri: box && T(box.querySelector('.warn-om-badge .badge-trend')),
                     sections: box ? [...box.querySelectorAll('.warn-active-section')].map((sec) => ({ head: T(sec.querySelector('.warn-active-section-title')),
                         items: [...sec.querySelectorAll('.warn-active-item')].map((it) => [...it.querySelectorAll('.warn-active-line')].map((l) => T(l.querySelector('.warn-active-key')) ? T(l.querySelector('.warn-active-key')) + '=' + T(l.querySelector('.warn-active-val')) : T(l))) })) : null,
                     sel: stroke(id), boxes: document.querySelectorAll('.warn-active-box').length };
@@ -231,9 +314,13 @@ let status = { code: 200, body: { fresh: true, zones: [Z(YEOSU, '경보'), Z(GOH
         await check('★다음 특보가 기다리는 구역(강풍 → 태풍 변경) — 「다가오는 특보」 칸에 태풍경보 · 지금 강풍에는 옛 해제 예고를 적지 않는다 · 해제 시각이 정해졌으면 그 시각 · 발표 시각을 모르면(빈칸) 줄이 없다', async () => {
             status = { code: 200, body: { fresh: true, zones: [
                 Z(YEOSU, '주의보', { kind: '강풍', tmFc: '2026-10-18 06:00:00.0', efMs: EF, next: { kind: '태풍', level: '경보', efMs: EF + 9 * 3600e3, clr: '', tmFc: '2026-10-18 11:00:00.0' } }),
-                Z(GOHEUNG, '주의보', { kind: '강풍', tmFc: '', efMs: 0, relMs: EF + 14 * 3600e3 })] } }; await refetch();
+                Z(GOHEUNG, '주의보', { kind: '강풍', tmFc: '', efMs: 0, relMs: EF + 14 * 3600e3 }),
+                Z(ULJIN, '경보', { kind: '태풍', tmFc: '', efMs: 0, clr: '', next: { kind: '강풍', level: '주의보', efMs: EF + 9 * 3600e3, clr: '', tmFc: '' } })] } }; await refetch();
             const n = await tap(YEOSU); await closePop();
             const c = await tap(GOHEUNG); await closePop();
+            const d = await tap(ULJIN); await closePop();
+            // 팝업 뱃지의 세모 — 강풍주의보 → 태풍경보는 ▲, 태풍경보 → 강풍주의보는 ▼(바다 규칙 zoneTrend 는 강풍을 몰라 ▼ 가 빠졌었다), 다음 특보가 없으면 없다
+            assert.ok(n.tri === '▲' && c.tri === null && d.badge === '태풍 경보 ▼' && d.tri === '▼', JSON.stringify({ n: n.tri, c: c.tri, d: [d.badge, d.tri] }));
             assert.ok(n.sections.length === 2 && n.sections[0].items[0].join('|') === '• 강풍주의보 발효|발표시각=10월 18일 06시|발효시각=10월 18일 07시'
                 && n.sections[1].head === '다가오는 특보' && n.sections[1].items[0].join('|') === '• 태풍경보 발표|발표=10월 18일 11시|발효=10월 18일 16시', JSON.stringify(n));
             assert.ok(c.sections.length === 1 && c.sections[0].items[0].join('|') === '• 강풍주의보 발효|해제예정=10월 18일 21시', JSON.stringify(c));
@@ -263,6 +350,38 @@ let status = { code: 200, body: { fresh: true, zones: [Z(YEOSU, '경보'), Z(GOH
             assert.ok(none === false && old.ret === true && /^여수 · 강풍경보 발효 중/.test(old.toast) && old.boxes === 0, JSON.stringify({ none, old }));
             status = { code: 200, body: { fresh: true, zones: [Z(YEOSU, '주의보')] } }; await refetch();
         });
+        // ── 2026-12-26 독립 검토에서 나온 것 ──
+        await check('★받기가 응답 없이 멈추면 15초 뒤 실패로 본다 — 옛 특보를 지우고 「지연」을 적고, 그 뒤 다시 받기가 막히지 않는다', async () => {
+            // 종전: 멈춘 요청 하나가 「받는 중」 표시를 붙든 채 남아 그 뒤 다시 받기가 전부 막혔고, 해제된 특보가 지연 표시 없이 남았다(검토 재현: 멈춘 1번 뒤 10번이 서버에 닿지 않음)
+            status = { code: 200, body: { fresh: true, zones: [Z(YEOSU, '경보')] } }; await refetch();
+            const before = await G(() => ({ any: window.OceanWarnGale.hasAny(), stale: window.OceanWarnGale.isStale() }));
+            status = { hang: true }; const h0 = hits;
+            // 15초를 기다리지 않게 긴 시계(10초 이상)만 30ms 로 당긴다 — 이 문항 동안만
+            await G(() => { window.__st = window.setTimeout; window.setTimeout = function (f, ms) { return window.__st(f, ms >= 10000 ? 30 : ms); }; window.OceanWarnGale.refresh(); });
+            await wait(400);
+            const mid = await G(() => { window.setTimeout = window.__st; return { any: window.OceanWarnGale.hasAny(), stale: window.OceanWarnGale.isStale() }; });
+            const c = await colorAt(YEOSU), h1 = hits;
+            status = { code: 200, body: { fresh: true, zones: [Z(YEOSU, '주의보')] } }; await refetch();
+            const after = await G(() => ({ any: window.OceanWarnGale.hasAny(), stale: window.OceanWarnGale.isStale() })), c2 = await colorAt(YEOSU);
+            assert.ok(before.any && !before.stale && h1 === h0 + 1 && mid.stale === true && mid.any === true && c.a === 0, JSON.stringify({ before, mid, c, h0, h1 }));
+            assert.ok(hits === h1 + 1 && after.stale === false && after.any === true && c2.a > 0, '멈춘 뒤의 다시 받기가 서버에 닿고 화면이 돌아온다 ' + JSON.stringify({ hits, h1, after, c2 }));
+        });
+        await check('★처음 써보기의 예시 단계용 숨김(setMuted) — 숨긴 동안 지도·범례·누름에서 실제 육지 특보가 빠지고, 풀면 그대로 돌아온다', async () => {
+            // 「연습용 예시」라고 적힌 화면에 진짜 강풍·태풍이 섞여 나왔다(검토 지적). 색칠 모드는 꺼 둔 상태에서 본다(켜져 있고 바다 특보가 없으면 숨기는 순간 색칠 모드가 꺼진다 — 튜토리얼은 예시 특보를 먼저 넣는다)
+            await colorAt(YEOSU);
+            const r = await G(() => { const g = window.OceanWarnGale, lyr = window.tm.getLayers().getArray().find((l) => l.getZIndex() === 45), f = lyr.getSource().getFeatures().find((x) => x.get('name') === '여수');
+                const snap = () => { window.tm.renderSync(); window.OceanWarnActive._renderLegend(); return { any: g.hasAny(), ga: g.hasKind('강풍'), stale: g.isStale(), drawn: !!lyr.getStyle()(f, 100), hit: !!g.hitZone(window.tm, { pixel: window.__at }), rows: document.querySelectorAll('#ocean-warn-active-legend tbody tr').length }; };
+                const on = snap(); g.setMuted(true); const muted = snap(); g.setMuted(false); const back = snap(); return { on, muted, back }; });
+            assert.ok(r.on.any && r.on.ga && r.on.drawn && r.on.hit && r.on.rows === 1, JSON.stringify(r.on));
+            assert.ok(!r.muted.any && !r.muted.ga && !r.muted.stale && !r.muted.drawn && !r.muted.hit && r.muted.rows === 0, JSON.stringify(r.muted));
+            assert.deepStrictEqual(r.back, r.on);
+            const tut = fs.readFileSync(path.join(root, 'client/js/onboarding/tutorial_steps.js'), 'utf8'), on = tut.slice(tut.indexOf('function demoAlertsOn'), tut.indexOf('function demoAlertsOff')), off = tut.slice(tut.indexOf('function demoAlertsOff'), tut.indexOf('function warnBox'));
+            assert.ok(on.indexOf('A.refresh()') > 0 && on.indexOf('A.refresh()') < on.indexOf('setMuted(true)') && /setMuted\(false\)/.test(off), '튜토리얼: 예시 특보를 먼저 넣고 숨긴다 · 끝나면 푼다');
+        });
+        await check('설정 「글자 크기」를 바꾸면 육지 구역 이름도 바로 다시 그린다(지도를 움직이지 않아도)', async () => {
+            const n = await G(() => { const lyr = window.tm.getLayers().getArray().find((l) => l.getZIndex() === 45); let k = 0; const f = () => { k++; }; lyr.on('change', f); window.dispatchEvent(new Event('fontsizechange')); lyr.un('change', f); return k; });
+            assert.strictEqual(n, 1);
+        });
         await check('색칠 모드를 끄면 층이 안 보인다', async () => {
             const r = await G(() => { window.OceanWarnGale.setVisible(false); return window.tm.getLayers().getArray().find((x) => x.getZIndex() === 45).getVisible(); });
             assert.strictEqual(r, false);
@@ -281,10 +400,13 @@ let status = { code: 200, body: { fresh: true, zones: [Z(YEOSU, '경보'), Z(GOH
             assert.ok(o.indexOf('OceanWarnGale.hitZone(map, evt)') > 0 && o.indexOf('OceanWarnGale.hitZone(map, evt)') < o.indexOf('_findHit(map, evt.pixel)'));
             assert.ok(/ns\.onGaleChanged = function/.test(a5) && /onGaleChanged\(\)/.test(src('ocean_warn_gale.js')));
         });
-        await check('index2.html — 강풍 파일이 3 뒤·4 앞에 실린다 · 범례 색 3칸이 남색이다', async () => {
+        await check('index2.html — 강풍 파일이 3 뒤·4 앞에 실린다 · 범례 색 3칸이 지도와 같은 초록이다', async () => {
             const at = (f) => html.indexOf('<script src="js/ocean-map/warnings/' + f), i3 = at('ocean_warn_active3.js'), ig = at('ocean_warn_gale.js'), i4 = at('ocean_warn_active4.js');
             assert.ok(i3 > 0 && i3 < ig && ig < i4, JSON.stringify({ i3, ig, i4 }));
-            assert.strictEqual((html.match(/tr\[data-type="gale"\]\s+\.wal-swatch\[data-stage="(upcoming|watch|warn)"\][^\n]*30,64,175/g) || []).length, 3);
+            // 범례 색 칸은 지도 그림과 같다 — 발효 전 = 흰 바탕 + 초록 점선 · 주의보 = 0.34 · 경보 = 0.82 + 짙은 테두리
+            const sw = (st) => (html.match(new RegExp('tr\\[data-type="gale"\\]\\s+\\.wal-swatch\\[data-stage="' + st + '"\\]\\s*\\{([^}]*)\\}')) || [])[1] || '';
+            assert.ok(/background:\s*#fff;/.test(sw('upcoming')) && /dashed rgba\(34,197,94,0\.98\)/.test(sw('upcoming')), sw('upcoming'));
+            assert.ok(/rgba\(34,197,94,0\.34\)/.test(sw('watch')) && /rgba\(34,197,94,0\.82\)/.test(sw('warn')) && /solid rgb\(21,128,61\)/.test(sw('warn')), sw('watch') + sw('warn'));
         });
         await check('강풍 화면 파일은 MMIS 특보 자료(appState.alerts)를 읽지 않는다 — 통보문 기준 주소만 부른다', async () => {
             const g = src('ocean_warn_gale.js').replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, '');

@@ -94,8 +94,9 @@ function windCurrent(t6) {
  */
 function computeOffice(list, nowMs, unknown) {
     const state = new Map();
-    // 태풍 줄에는 바다 구역(「…앞바다」「…먼바다」)이 함께 온다 — 육지 표에 없어도 정상이라 「모르는 말」로 세지 않는다
-    const ids = (it, r) => { const u = [], s = new Set(); for (const t of it.toks) for (const id of G.resolve(t, u)) s.add(id); for (const w of u) if (!/바다/.test(w)) unknown.push({ office: list[0].office || list[0].stn, ho: r.t1Title, tmFc: r.tmFc, word: w }); return s; };
+    // 태풍 줄에는 바다 구역(「…앞바다」「…먼바다」「제주도전해상」)이 함께 온다 — 육지 표에 없어도 정상이라 「모르는 말」로 세지 않는다.
+    //   「…전해상」은 2026-12-26 에 더했다: 발효 중 칸에 실제로 나오는데 「바다」 글자가 없어 모르는 구역으로 세어졌다 — 그 거짓 경고가 진짜 「이름을 못 읽음」 신호를 가린다(독립 검토)
+    const ids = (it, r) => { const u = [], s = new Set(); for (const t of it.toks) for (const id of G.resolve(t, u)) s.add(id); for (const w of u) if (!/바다|해상/.test(w)) unknown.push({ office: list[0].office || list[0].stn, ho: r.t1Title, tmFc: r.tmFc, word: w }); return s; };
     let seeded = false;
     for (const b of latest(list)) {
         const r = b.result, items = windItems(r.t2), ef = G.parseTimes(r.t3), clr = G.parseClear(r.t4);
@@ -124,7 +125,9 @@ function computeOffice(list, nowMs, unknown) {
                 const z = state.get(id);
                 if (it.act === '해제') {
                     if (z && z.kind !== it.kind) { if (z.next && z.next.kind === it.kind) delete z.next; continue; }   // 지금 것과 다른 종류의 해제 — 기다리던 그 종류만 지운다
-                    if (z && t && z.next && z.next.efMs >= t) delete z.next;                      // 기다리던 다음 특보도 그 발효 전에 해제되면 이어받지 않는다
+                    // 기다리던 다음 특보도 그 발효 전에 해제되면 이어받지 않는다 — **같은 종류일 때만**. 강풍 해제가 기다리던 태풍 변경까지 지우면
+                    //   해제 시각 ~ 태풍 발효 시각 사이에 그 구역이 비어 보인다(태풍 발효 뒤에는 다시 나온다 — 보는 시각에 따라 답이 달랐다. 2026-12-26 독립 검토)
+                    if (z && t && z.next && z.next.kind === it.kind && z.next.efMs >= t) delete z.next;
                     if (z && t && !(z.efMs && z.efMs >= t)) Object.assign(z, { relMs: t, inMs: base.inMs });   // 해제 시각까지 둔다
                     else state.delete(id);                                                         // 해제 시각을 못 읽었거나 발효 전 해제 = 바로 뺀다
                 } else if (it.act === '발표' || it.act === '변경') {
