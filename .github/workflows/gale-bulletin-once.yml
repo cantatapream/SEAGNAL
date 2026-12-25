@@ -1,0 +1,35 @@
+name: 강풍 통보문 한 번 수집
+# 사용자 확정 2026-12-25 「운영 서버에서 한 번 실행」 — 방재기상플랫폼 계정이 Fly.io 에만 있어 운영 서버 안에서 수집기를 돌린다.
+# 앱 코드·설정·운영 볼륨은 건드리지 않는다(서버의 /tmp 에만 쓰고 지운다). 결과는 이 가지의 raw_gale/ 에 커밋한다.
+# 수집이 끝나면 이 파일은 지운다.
+on:
+  push:
+    branches: [claude/project-thread-3s0x55]
+    paths: ['.github/workflows/gale-bulletin-once.yml']
+permissions:
+  contents: write
+concurrency: gale-bulletin-once
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install flyctl
+        run: |
+          curl -fsSL https://fly.io/install.sh | sh
+          echo "$HOME/.fly/bin" >> "$GITHUB_PATH"
+      - name: Collect
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+        run: bash local_server/analysis/bulletin_survey/collect_gale_remote.sh
+      - name: Commit
+        if: always()
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add local_server/analysis/bulletin_survey/raw_gale
+          git diff --cached --quiet && exit 0
+          git commit -m "강풍 통보문 원문 수집 결과(raw_gale)"
+          git pull --rebase origin "$GITHUB_REF_NAME"
+          git push origin "HEAD:$GITHUB_REF_NAME"
