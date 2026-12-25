@@ -104,7 +104,9 @@
         setLs(ws, '');
         var cs = getComputedStyle(block), br = block.getBoundingClientRect();
         if (!br.width) return;
-        var right = br.right - parseFloat(cs.paddingRight) - parseFloat(cs.borderRightWidth);
+        // 창이 커지며 열리는 동안(screen_transitions.js)에는 상자가 그만큼 작게 재어진다 — 잰 길이를 z 로 나눠 제 크기로 센다
+        var z = block.offsetWidth ? br.width / block.offsetWidth : 1;
+        var right = br.right - (parseFloat(cs.paddingRight) + parseFloat(cs.borderRightWidth)) * z;
         var cap = MAX_EM * parseFloat(cs.fontSize);
         for (var k = 1; k < ws.length; k++) {
             var ra = box(ws[k - 1]), rb = box(ws[k]);
@@ -114,8 +116,8 @@
             if (ws[k].hard) continue;                                    // 줄바꿈 글자로 일부러 바꾼 줄(문장 끝)은 당기지 않는다
             var s = k - 1;                                               // 이 줄의 첫 낱말
             while (s > 0) { var rp = box(ws[s - 1]); if (!rp || Math.abs(rp.top - top) > 2) break; s--; }
-            var space = s < k - 1 ? box(ws[s + 1]).left - box(ws[s]).right : parseFloat(cs.fontSize) * 0.27;
-            var need = space + rb.width - (right - ra.right);
+            var space = s < k - 1 ? box(ws[s + 1]).left - box(ws[s]).right : parseFloat(cs.fontSize) * 0.27 * z;
+            var need = (space + rb.width - (right - ra.right)) / z;
             if (need <= 0) continue;
             var line = ws.slice(s, k + 1), chars = 0, saved = [];
             line.forEach(function (w) { w.forEach(function (sp) { chars += sp.textContent.replace(/\u2060/g, '').length; saved.push(sp.style.letterSpacing); }); });

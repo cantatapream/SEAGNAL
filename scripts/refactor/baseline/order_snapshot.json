@@ -189,6 +189,7 @@
     "zone_setup.js",
     "tutorial_core.js",
     "tutorial_zone.js",
-    "tutorial_steps.js"
+    "tutorial_steps.js",
+    "screen_transitions.js"
   ]
 }
