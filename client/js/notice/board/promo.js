@@ -8,6 +8,7 @@
  *  - 서버 API      : /api/promo(/*) — 글은 ?lite=1(사진은 /api/promo/:id/img/:n 따로) · 고치기는 /api/promo/:id/full (2026-11-29), /api/boards, /api/comments/counts, /api/reactions(/counts), /api/upload, /api/upload-file
  *  - 마크업        : index2.html #promo-list(-pagination), #promo-detail-modal, #promo-editor-modal, #promo-attachment-list 등 (#promo-tabs-container 알약 필터는 2026-11-21 없앰 — renderPromoTabs 는 그 칸이 없으면 아무것도 안 한다)
  *  - 뉴스·공지·어황(2026-11-21): updateNewBadges 가 공지 24시간 새 글 여부를 notice/hub/notice_hub.js(window.NoticeHub.setNoticeNew)로 넘긴다 — 하단 탭 N 은 그쪽이 단다
+ *  - 시작 화면(2026-12-26): hideSplash 가 js/splash/splash_water.js(window.SplashWater.finish)에 끝내기를 맡긴다 — 물이 차올랐다 걷힌 뒤 #splash-screen 을 떼어 낸다
  *  - 나를 쓰는 곳  : 자체 초기화 및 탭/검색 시 renderPromoPosts 호출; admin_trigger.js·댓글 파일들이 promo 전역·상세보기 참조
  * ============================================================================
  *
@@ -1392,39 +1393,40 @@ document.addEventListener('DOMContentLoaded', async function () {
     // [New] Capacitor 네이티브 환경 감지 (앱 접속 시 스플래시 스킵)
     const isNativeApp = window.Capacitor && window.Capacitor.isNativePlatform();
 
-    // ── 스플래시 화면 제거 (이중 조건 방식) ──
-    // 두 가지 조건이 모두 충족되어야 스플래시가 사라집니다:
-    // 1) 데이터 로딩 완료 (fetchAllData 성공/실패)
-    // 2) 스플래시 애니메이션 완료 (SEA:GNAL 타이틀이 완전히 나타남)
+    // ── 스플래시 화면 제거 ──
+    // [2026-12-26 새 시작 화면] 자료를 다 불러오면(fetchAllData 성공/실패) js/splash/splash_water.js 에
+    // 「끝내도 된다」고 알린다(window.SplashWater.finish). 그쪽이 가운데 로고 선이 다 그려졌는지 보고
+    // 물을 차올렸다가 걷은 뒤, 여기서 넘긴 함수로 시작 화면을 떼어 낸다.
+    // 사용자 원문: 「100%가 되면 첫 빛 도중이라도 바로 물을 올리기」 · 「새판 3.8초가 좋겠다. 확정할게.」
     //
-    // [왜 이렇게 하는가?]
-    // 데이터 로딩이 빨리 끝나면 로고/타이틀이 아직 나타나는 중에 화면이 전환되어
-    // 사용자가 스플래시를 제대로 보지 못하는 문제를 방지합니다.
-    // 반대로 데이터 로딩이 느리면 애니메이션은 이미 끝난 상태이므로
-    // 로딩 완료 즉시 전환됩니다 (불필요한 대기 없음).
-    //
-    // [안전장치]
-    // animationend 이벤트가 발생하지 않는 극히 드문 경우를 대비하여
-    // 3초 타이머가 자동으로 애니메이션 완료 조건을 충족시킵니다.
+    // [대체 경로] 그 스크립트가 못 떴으면(window.SplashWater 없음 · active=false) 종전처럼 0.8초에 걸쳐 흐려지며 사라진다.
+    // 아래 animReady 는 옛 글자 제목(.splash-title)의 등장 애니메이션을 기다리던 조건이다. 새 화면에는 그 요소가
+    // 없어 곧바로 충족된다(로고가 다 그려질 때까지 기다리는 일은 splash_water.js 가 맡는다).
     //
     // [연계]
-    // - splash.css → .splash-title 애니메이션: fadeUp 1s ease-out 0.8s (총 1.8초)
-    // - index.html → #splash-screen, .splash-title 요소
+    // - js/splash/splash_water.js → window.SplashWater.finish(cb) · active
+    // - index2.html → #splash-screen / splash.css → .fade-out(대체 경로)
 
     let dataReady = false;  // fetchAllData() 완료 여부
-    let animReady = false;  // 스플래시 애니메이션 완료 여부
+    let animReady = false;  // (옛 화면) 스플래시 애니메이션 완료 여부
     let splashHidden = false; // 중복 호출 방지 플래그
 
     // 스플래시 화면을 실제로 제거하는 함수
     const hideSplash = () => {
         const splash = document.getElementById('splash-screen');
         if (splash) {
-            // 앱/웹 모두 자연스러운 페이드 아웃 적용
-            splash.classList.add('fade-out');
-            setTimeout(() => {
+            const removeSplash = () => {
                 splash.remove();
                 document.body.classList.remove('loading');
-            }, 800); // splash.css의 transition 시간(0.8s)과 일치
+            };
+            // 새 시작 화면: 물이 차올랐다 걷힌 뒤에 떼어 낸다
+            if (window.SplashWater && window.SplashWater.active) {
+                window.SplashWater.finish(removeSplash);
+                return;
+            }
+            // 대체 경로: 자연스러운 페이드 아웃
+            splash.classList.add('fade-out');
+            setTimeout(removeSplash, 800); // splash.css의 transition 시간(0.8s)과 일치
         }
     };
 
@@ -1436,9 +1438,7 @@ document.addEventListener('DOMContentLoaded', async function () {
         }
     };
 
-    // 스플래시 타이틀(.splash-title) 애니메이션 완료 감지
-    // .splash-title은 0.8초 딜레이 + 1초 애니메이션 = 1.8초 후 완료
-    // 이것이 스플래시에서 가장 마지막으로 나타나는 요소
+    // (옛 화면) 스플래시 타이틀(.splash-title) 애니메이션 완료 감지 — 새 시작 화면에는 이 요소가 없어 else 로 간다
     const splashTitle = document.querySelector('.splash-title');
     if (splashTitle) {
         splashTitle.addEventListener('animationend', function onAnimEnd() {
@@ -1447,7 +1447,7 @@ document.addEventListener('DOMContentLoaded', async function () {
             tryHideSplash();
         });
     } else {
-        // 스플래시 타이틀 요소가 없는 경우 (예: 점검 모드로 스플래시 숨김)
+        // 스플래시 타이틀 요소가 없는 경우 (새 시작 화면 · 점검 모드로 스플래시 숨김)
         animReady = true;
     }
 

@@ -2,7 +2,7 @@
  * ============================================================================
  * 파일명: client/js/pc-layout/pc_alert_map.js
  * 역할  : PC 화면 「특보 및 전망」 가운데 칸의 특보 전용 지도(해양종합정보 지도와 따로 논다).
- *         해역별 특보구역을 앱과 같은 색(초록 풍랑·빨강 태풍 + 단계 무늬)으로 칠하고, 왼쪽 특보 카드를 누르면 그 해역으로 간다.
+ *         해역별 특보구역을 앱과 같은 색(남색 풍랑·빨강 태풍 · 주의보 연하게·경보 진하게)으로 칠하고, 왼쪽 특보 카드를 누르면 그 해역으로 간다.
  *         해양종합정보 지도와는 상태를 하나도 나누지 않는다(그 지도의 층·저장값·켜짐을 건드리지 않는다).
  * ----------------------------------------------------------------------------
  * [연계]
@@ -38,7 +38,7 @@
             stages.forEach(function (s) { h += '<td><span class="wal-swatch" data-stage="' + s + '"></span></td>'; });
             return h + '</tr>';
         };
-        return '<table class="warn-active-legend-table"><thead><tr><th></th><th>발표</th><th>주의보</th><th>경보</th></tr></thead><tbody>' +
+        return '<table class="warn-active-legend-table"><thead><tr><th></th><th>발효 전</th><th>주의보</th><th>경보</th></tr></thead><tbody>' +
             row('wave', '풍랑') + row('typhoon', '태풍') + '</tbody></table>';
     }
 

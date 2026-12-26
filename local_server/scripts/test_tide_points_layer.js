@@ -319,7 +319,7 @@ const hhmm = t => { const s = String(t).padStart(4, '0'); return s.slice(0, 2) +
       const last = await page.evaluate(() => { const m = document.getElementById('tp30-modal'); return [m.querySelector('.mm-label').textContent, m.querySelector('.mm-prev').disabled, m.querySelector('.mm-next').disabled]; });
       assert.deepEqual(last, [lab(2027, 12), false, true]);
       await clean(); await page.evaluate(() => window.PopupStack.popLast());
-      await wait(200);
+      await wait(400);   // 닫히는 모습이 0.22초 남는다(2026-12-26 화면 전환)
       assert.equal(await page.evaluate(() => getComputedStyle(document.getElementById('tp30-modal')).display), 'none');
       // 표준항 지점은 「국립해양조사원 제공」(바텀시트 제목 줄 뱃지 글자) · 목록에 없는 id 는 빈 글자
       const std = index.find(x => x.method === '표준항');

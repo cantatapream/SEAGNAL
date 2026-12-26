@@ -316,7 +316,7 @@
     /**
      * 예시 특보를 켠다 — 지도 색칠 모듈(OceanWarnActive)이 읽는 특보 목록을 「그 구역 풍랑주의보 1건」으로 잠깐 바꾼다.
      * 첫 화면의 특보 카드·푸시는 이 목록을 쓰지 않으므로 그대로다. 끝나면 demoAlertsOff 로 반드시 되돌린다.
-     * [연계] ← wx-menu·wx-zone 단계 / → ocean_warn_active1.js ns._getAlerts · 5.js ns.refresh
+     * [연계] ← wx-menu·wx-zone 단계 / → ocean_warn_active1.js ns._getAlerts · 5.js ns.refresh · ocean_warn_gale.js setMuted(실제 육지 특보 숨김)
      */
     function demoAlertsOn(ctx) {
         var A = window.OceanWarnActive;
@@ -331,11 +331,15 @@
             };
         }
         if (typeof A.refresh === 'function') A.refresh();
+        // 예시를 보여주는 동안 실제 육지 강풍·태풍 특보는 숨긴다 — 「연습용 예시」라고 적힌 화면에 진짜 특보가 섞이지 않게(ocean_warn_gale.js setMuted).
+        //   예시 특보를 먼저 넣고(위 refresh) 숨긴다 — 거꾸로면 육지 특보만 있던 날 「칠할 것이 없다」로 보고 색칠 모드가 꺼진다(5.js onGaleChanged)
+        if (window.OceanWarnGale && typeof window.OceanWarnGale.setMuted === 'function') window.OceanWarnGale.setMuted(true);
     }
     /** 예시 특보를 끄고 실제 특보 목록으로 되돌린다(색칠도 실제 것으로 다시 그린다).  [연계] ← wx-wav 이후 · restore */
     function demoAlertsOff() {
         var A = window.OceanWarnActive;
         if (!_origGetAlerts || !A) return;
+        if (window.OceanWarnGale && typeof window.OceanWarnGale.setMuted === 'function') window.OceanWarnGale.setMuted(false);   // 실제 육지 특보를 다시 보인다
         A._getAlerts = _origGetAlerts;
         _origGetAlerts = null; _demoZone = ''; _demoLonLat = null;
         try { window.dispatchEvent(new CustomEvent('seagnal:alerts-changed')); } catch (e) { if (typeof A.refresh === 'function') A.refresh(); }
@@ -588,7 +592,7 @@
         {
             id: 'wx-zone-map', group: 'wx', dock: 'top', tag: '예시 특보', hint: '실제 특보가 아닙니다', pad: 0,
             title: '색칠된 구역을 눌러 보세요',
-            body: '풍랑 특보는 초록색으로 칠해집니다. 빗금이 회색이면 주의보, 붉으면 경보예요(오른쪽 아래 범례). <b>지금 보이는 것은 연습용 예시</b>입니다.',
+            body: '풍랑 특보는 남색으로 칠해집니다. 연하면 주의보, 진하면 경보예요(오른쪽 아래 범례). <b>지금 보이는 것은 연습용 예시</b>입니다.',
             enter: function (ctx) {
                 demoAlertsOn(ctx); tideOff();
                 return prep({ menu: false, alerts: true }).then(function () {

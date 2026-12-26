@@ -1,29 +1,18 @@
 /* ============================================================================
  * 파일명: splash.css
- * 역할 : 앱 첫 로드 시 표시되는 스플래시 화면 전용 스타일.
+ * 역할 : 앱 첫 로드 시 표시되는 스플래시(시작) 화면 전용 스타일.
  * ============================================================================
  *
  * [구성]
  *   - .splash-screen : 전체 화면 위에 깔리는 z-index 99999 컨테이너
- *   - 로고 페이드인/펄스 애니메이션
- *   - 진행 표시 + 데이터 로딩 상태 텍스트
+ *   - 새 시작 화면(2026-12-26): js/splash/splash_water.js 가 이 칸에 붙이는 캔버스 두 장(물 · 물 위 글자)
+ *   - .splash-content : 그 스크립트가 못 뜰 때만 보이는 대체 화면(글자 로고 + 진행 표시 + 버전 줄)
  *
  * [연계]
  *   - index.html / index2.html : <link rel="stylesheet" href="splash.css?v=...">
- *   - js/data.js : fetchAllData 진행에 따라 텍스트 갱신 + 완료 시 페이드아웃
+ *   - js/splash/splash_water.js : .splash-water-on / .splash-water-gl 클래스, body.splash-water-live
+ *   - js/data.js : fetchAllData 진행에 따라 텍스트 갱신 / notice/board/promo.js hideSplash : 완료 시 제거
  * ============================================================================ */
-
-/* [B안 캠페인] 제목 '구명조끼/생명조끼'용 둥근 한글 폰트(Jua).
- * 파일명이 콘텐츠 해시(jua-subset-<md5>.woff2)라, server.js 정적 캐시 정책이
- * 자동으로 1년 immutable 을 적용 → 한 번 받으면 새 버전(=파일명 변경) 전까지
- * 재다운로드하지 않는다. (Inter/Nanum 등 기존 폰트와 동일한 캐시 메커니즘) */
-@font-face {
-    font-family: 'Jua';
-    font-style: normal;
-    font-weight: 400;
-    font-display: swap;
-    src: url(/assets/vendor/fonts/jua/jua-subset-45ef1e74fa79c4da.woff2) format('woff2');
-}
 
 /* Splash Screen Styles - Advanced Premium */
 .splash-screen {
@@ -53,12 +42,59 @@
     display: flex;
     flex-direction: column;
     align-items: center;
-    /* [B안] 전체 화면 세로를 sp-top/sp-bot flex 로 분배해 블록 위치를 잡는다 */
-    justify-content: flex-start;
+    justify-content: center;
     width: 100%;
     height: 100%;
-    /* 아래 34px = 버전 줄(.splash-version)과 출처 줄 자리 — 진행바 글자와 겹치지 않게(2026-11-20) */
+    /* 아래 34px = 버전 줄(.splash-version) 자리 — 진행바 글자와 겹치지 않게(2026-11-20) */
     padding: 5% 6% calc(6% + 34px);
+    /* [새 시작 화면] 평소에는 투명하다(캔버스가 대신 그린다). splash_water.js 가 3초 안에 못 뜨면
+       (파일을 못 받았거나 아주 옛 브라우저) 그제서야 이 글자 화면이 나타난다 */
+    opacity: 0;
+    animation: splashFallbackIn .4s ease-out 3s forwards;
+}
+
+.splash-screen.splash-water-on .splash-content {
+    animation: none;
+    opacity: 0;
+}
+
+@keyframes splashFallbackIn {
+    to { opacity: 1; }
+}
+
+/* 캔버스 두 장: 물(WebGL) 위에 글자(2D). 화면 전체를 덮는다 */
+.splash-screen > canvas {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
+    z-index: 3;
+}
+
+/* 물 캔버스가 그리기 시작하면 바탕을 비운다 — 물이 걷힐 때 아래의 메인 화면이 비쳐 보여야 한다 */
+.splash-screen.splash-water-gl {
+    background: transparent;
+}
+
+/* 글자 원본: 머리 줄 로고(style.css .logo-subtitle / .logo-text)와 같은 글꼴·크기. 캔버스가 이 모양을 재서 그린다 */
+.splash-brand {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+}
+
+.splash-brand-word {
+    display: flex;
+}
+
+/* 물에 뜬 글자가 머리 줄 제자리에 내려앉는 동안에는 진짜 머리 줄 글자를 감춘다(두 겹으로 보이지 않게).
+   시작 화면이 끝나면 splash_water.js 가 이 클래스를 떼어 진짜 글자로 바꾼다 */
+body.splash-water-live .main-header .logo-subtitle,
+body.splash-water-live .main-header .logo-text,
+body.splash-water-live #pcx-brand b {
+    visibility: hidden;
 }
 
 /* 로고 컨테이너 - 크기 50% 증가 */
@@ -193,55 +229,6 @@
     }
 }
 
-/* 텍스트 스타일 - 크기 50% 증가 */
-.splash-title {
-    font-family: 'Inter', sans-serif;
-    font-size: clamp(2.3rem, 9.5vw, 3.3rem);
-    font-weight: 700;
-    letter-spacing: clamp(3px, 1vw, 5px);
-    margin: 0;
-    opacity: 0;
-    animation: fadeUp 1s ease-out 0.8s forwards;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-}
-
-.splash-sea {
-    color: #ffffff;
-    text-shadow: 0 0 15px rgba(255, 255, 255, 0.4);
-}
-
-.splash-accent {
-    color: #4facfe;
-    text-shadow: 0 0 12px rgba(79, 172, 254, 0.9), 0 0 25px rgba(79, 172, 254, 0.5);
-    margin: 0 3px;
-}
-
-.splash-gnal {
-    color: #adc2eb;
-    text-shadow: 0 0 15px rgba(173, 194, 235, 0.5);
-}
-
-.splash-subtitle-start {
-    font-family: 'Nanum Pen Script', 'Dancing Script', cursive;
-    font-size: clamp(1.85rem, 8vw, 2.7rem);
-    /* [B안] 하단 브랜딩 — 더 크게 */
-    font-weight: 400;
-    color: #e2e8f0;
-    -webkit-text-fill-color: #cbd5e1;
-    text-shadow: 0 0 10px rgba(165, 180, 252, 0.4);
-    margin-top: 15px;
-    /* 로고와 간격 */
-    margin-bottom: -5px;
-    /* 타이틀과 간격 */
-    letter-spacing: 2px;
-    opacity: 0;
-    animation: fadeUp 1s ease-out 0.4s forwards;
-    /* 서브타이틀이 먼저 나옴 */
-    font-style: italic;
-}
-
 @keyframes fadeUp {
     from {
         opacity: 0;
@@ -266,7 +253,6 @@
     margin-top: clamp(16px, 4vw, 26px);
     width: clamp(220px, 70vw, 300px);
     opacity: 0;
-    /* 타이틀(0.8s 딜레이)에 이어 자연스럽게 등장 */
     animation: fadeUp 1s ease-out 0.6s forwards;
 }
 
@@ -314,86 +300,16 @@
     color: #6ee7b7;
 }
 
-/* ============================================================================
- * [B안 캠페인] 구명조끼=생명조끼 + 마스코트 (index2.html #splash-screen 와 연계)
- * ----------------------------------------------------------------------------
- * - 세로 배치: sp-top(작음) → 제목/안내문/마스코트 → sp-bot(큼) → 하단 브랜딩/진행바
- *   (sp-top:sp-bot = .55:1 → 콘텐츠 블록이 화면 상단 약 20% 지점에서 시작)
- * - 크기는 모두 vw 기반 clamp → 휴대폰 화면 크기에 따라 비율 유지(적응형)
- * - 제목/마스코트는 심장박동(빠르게 2번 → 잠깐 쉼) 애니메이션으로 시선 유도
- * ============================================================================ */
-.splash-sp-top { flex: .55 1 auto; }
-.splash-sp-bot { flex: 1 1 auto; }
-
-.splash-vest {
-    font-family: 'Jua', 'Noto Sans KR', sans-serif;
-    line-height: 1.05;
-    animation: splashBeat 1.25s ease-in-out infinite;
-}
-.splash-vest span { display: block; font-size: clamp(2.5rem, 17vw, 4.8rem); }
-.splash-vest .v1 { color: #5cc8ff; text-shadow: 0 0 18px rgba(92, 200, 255, .55), 0 3px 0 rgba(0, 40, 80, .45); }
-.splash-vest .v2 { color: #ff8c42; text-shadow: 0 0 18px rgba(255, 140, 66, .55), 0 3px 0 rgba(80, 30, 0, .45); }
-
-.splash-promise {
-    font-family: 'Noto Sans KR', sans-serif;
-    font-weight: 500;
-    font-size: clamp(.8rem, 3.9vw, 1.05rem);
-    color: #dbe6f5;
-    margin-top: 10px;
-}
-.splash-promise b { color: #ff8c42; }
-.splash-promise .heart { color: #ff6b8a; }
-
-.splash-mascot {
-    width: min(74vw, 360px);
-    height: auto;
-    margin-top: 14px;
-    filter: drop-shadow(0 8px 14px rgba(0, 0, 0, .45));
-    animation: splashBeatImg 1.25s ease-in-out infinite;
-    transform-origin: center;
-}
-
-.splash-credit {
-    position: absolute;
-    left: 14px;
-    bottom: 12px;
-    font-size: clamp(8px, 2vw, 10px);
-    color: rgba(200, 215, 235, .16);
-    letter-spacing: .2px;
-}
-
-/* 앱 버전·업데이트 날짜 — 맨 아래 가운데, 작고 흐리게(주인공은 마스코트·로고). 2026-11-20 */
+/* 앱 버전·업데이트 날짜 — 맨 아래 가운데, 작고 흐리게. 2026-11-20
+   (새 시작 화면에서는 splash_water.js 가 같은 글자를 캔버스 맨 아래에 그린다 — 이 줄은 대체 화면용) */
 .splash-version {
     position: absolute;
     left: 0;
     right: 0;
-    bottom: 28px;   /* 출처(bottom 12px) 한 줄 위 — 좁은 폰에서 출처와 옆으로 겹치지 않게 */
+    bottom: 28px;
     text-align: center;
     font-size: clamp(10px, 2.6vw, 12px);
     color: rgba(200, 215, 235, .42);
     letter-spacing: .3px;
     pointer-events: none;
-}
-
-/* 심장박동: 빠르게 두 번(9%,27%) 수축 → 36~100% 잠깐 쉼 */
-@keyframes splashBeat {
-    0% { transform: scale(1); }
-    9% { transform: scale(1.075); }
-    18% { transform: scale(1); }
-    27% { transform: scale(1.075); }
-    36% { transform: scale(1); }
-    100% { transform: scale(1); }
-}
-@keyframes splashBeatImg {
-    0% { transform: scale(1); }
-    9% { transform: scale(1.045); }
-    18% { transform: scale(1); }
-    27% { transform: scale(1.045); }
-    36% { transform: scale(1); }
-    100% { transform: scale(1); }
-}
-
-/* 접근성: 모션 최소화 선호 시 박동 정지 */
-@media (prefers-reduced-motion: reduce) {
-    .splash-vest, .splash-mascot { animation: none; }
 }

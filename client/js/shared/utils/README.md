@@ -25,3 +25,15 @@ index.html 의 script 태그 순서를 따름 — 변경 금지 (번들러 없�
 - `USAGE_CLICK_KEYS` 에 「화면 이동」 8개(`tab.weather`·`tab.ocean_map`·`tab.ocean_life`·`tab.news_hub`·`tab.sub.weather_alert`·`tab.sub.marine_chart`·`tab.sub.ocean_safety`·`tab.sub.ocean_life`)를 더했다. 사람이 누른 것만, 점검으로 막힌 탭(`data-blocked="true"`)은 세지 않는다. **이 키들은 「총 정보제공 건수」에 들어가지 않는다** — 서버(`routes/usage.js NAV_PREFIX`)가 합계에서 빼고 `byNav` 로 따로 준다.
 - 서버 수집 창구(`POST /api/usage`)는 `usage_keys.js` 에 이름표가 있는 키만 그 이름으로 센다. 없는 키는 `_unknown` 한 칸에 모인다(관리자 화면 「이름표 없음」 묶음에 보인다).
 - 설계·까닭: `local_server/services/stats_upgrade.design.md` · 검사: `local_server/scripts/test_device_activity.js`.
+
+## 해제예정의 달 — '일'만 적힌 값은 오늘과 가장 가까운 그 날 (2026-12-26)
+- `formatWarningTime('18일 밤(21시~24시)')` 처럼 **'일'만 있는 값**(통보문의 해제 예고)은 달을 미루어 붙인다. 종전에는 「가장 가까운 미래」였다 —
+  해제 예고 날이 지났는데 기상청이 해제·연장 통보문을 아직 안 낸 자정 직후 몇 분 동안 **다음 달**로 보였다(3월 19일 00:05 → 「4월 18일 21시~24시」).
+  이제는 지난달·이번 달·다음 달의 그 날 가운데 **오늘과 가장 가까운 날**이다(같은 거리면 앞날 · 그 달에 없는 날은 후보가 아니다). 같은 때 「3월 18일 21시~24시」.
+- 사용자 2026-12-26: 「9번 관련하여 바다와 육상 모두 그런문제가 발생한다는거지? 해결방안은 간단하니?」 → 카드 「이번에 함께 고치기」.
+- 쓰는 곳(함께 바뀐다): 해양종합정보 특보 팝업(바다·육지 — `ocean-map/warnings/ocean_warn_active5.js`) · 메인 화면 특보 카드(`forecast/alerts/render.js`·`render_coastal.js`).
+  예고 날이 오늘이거나 앞날이면 종전과 같은 글이 나온다.
+- 근거: 실제 통보문(2022~2026, 7,704건)의 해제 예고 6,137개는 발표일로부터 0~8일 뒤다(어림 — 본문에서 「○일 + 시간대 말」을 세었다). 보름 넘게 앞선 예고는 없다.
+  육지 자료(2024-12~2026-12)에서 예고 날이 지난 채 발효 중이던 것은 59번, 합쳐 11 구역·시간.
+- ⚠푸시 글(`local_server/services/push_helpers.js`)에는 같은 옛 계산이 따로 있다. 푸시는 통보문이 들어온 순간에 나가므로 건드리지 않았다.
+- 검사: `local_server/scripts/test_gale_map_ui.js` 「해제예정의 달」(시계를 문항 안에서만 고정 — 9가지. 옛 계산·같은 거리 규칙·없는 날 거르기를 되돌리면 각각 실패).

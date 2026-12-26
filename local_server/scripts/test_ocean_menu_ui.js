@@ -507,30 +507,39 @@ async function check(name, fn) { try { await fn(); console.log('✅', name); pas
       await page.evaluate(() => { window._blockedFeatures = []; });
       await page.evaluate(() => localStorage.removeItem('seagnal_warn_zone_visible'));
     });
-    await check('[2026-11-24 경보 ✕] 지도의 경보 구역은 ✕ 격자(두 방향 빗금) · 주의보는 한 방향 — 범례만이 아니라 지도 그림으로 본다', async () => {
-      // 종전 시험은 범례(CSS)만 봤고, 지도 쪽은 단계 값을 'warn' 으로 견줘('경보' 가 맞다) 한 번도 ✕ 가 그려지지 않았다(사용자 화면으로 드러남)
+    await check('[2026-12-26 진하기] 바다 구역 — 주의보는 연하게(0.34) · 경보는 진하게(0.82) + 짙은 굵은 테두리 · 발효 전은 칠 없이 점선 테두리 + 연한 점 · 빗금은 없다 — 범례만이 아니라 지도 그림으로 본다', async () => {
+      // 사용자 2026-12-26: 「주의보와 경보는 진하기로 구분했으면 좋겠고」 · 「폴리곤 색상은 입히지 않되 … 발 효전이라는 느낌을」 · 「풍랑의 경우에는 안에 점을 반영하고」 · 「너무 점이 많은 것 같기도」(→ 연한 점) · 색 「맞바꾼 색을 원한거야」(풍랑 = 남색)
+      // 2026-11-24 ~ 12-25 에는 경보 ✕ 격자·주의보 한 방향 빗금이었다. 그때 시험은 범례(CSS)만 보다가 지도에 ✕ 가 한 번도 안 그려진 것을 놓쳤다 — 그래서 지도 그림을 본다
       const r = await page.evaluate(() => {
         // 이 시험 서버는 구역 자료(/api/warn-zones)가 없어, 구역 그림 하나를 직접 만들어 그리는 함수(_styler)에 넣는다
         const ns = window.OceanWarnActive; if (!ns || !ns._styler || typeof ol === 'undefined') return 'no-feature';
         const f = new ol.Feature({ geometry: new ol.geom.Polygon([[[0, 0], [0, 1000], [1000, 1000], [1000, 0], [0, 0]]]), name: '시험구역' });
         const name = (window.OceanWarnZone && window.OceanWarnZone.getMainZoneName(f)) || '시험구역', st = ns._state, keep = st.activeMap[name], wasActive = st.active;
-        const sample = (stage, alpha) => {
-          st.active = true; st.activeMap[name] = { paletteKey: 'wave', stage, fillAlpha: alpha, allCurrents: [], allUpcomings: [] };
+        const dpr = window.devicePixelRatio || 1, c = (x) => String(x).replace(/\s/g, '');
+        const sample = (stage) => {
+          st.active = true; st.activeMap[name] = { paletteKey: 'wave', stage, fillAlpha: ns._const.STAGE_FILL_ALPHA[stage], allCurrents: [], allUpcomings: [] };
           const sty = ns._styler(f, 'main'), arr = Array.isArray(sty) ? sty : [sty];
-          const fill = arr.map(s => s.getFill && s.getFill()).filter(Boolean)[0]; const pat = fill && fill.getColor();
-          if (!pat || typeof pat === 'string') return null;
-          const c = document.createElement('canvas'); c.width = c.height = 14; const x = c.getContext('2d'); x.fillStyle = pat; x.fillRect(0, 0, 14, 14);
-          const px = (a, b) => Array.from(x.getImageData(a, b, 1, 1).data);
-          return { back: px(3, 3), plain: px(7, 2) };    // (3,3) = ↘ 방향 빗금(✕ 의 둘째 줄)이 지나는 자리 · (7,2) = 어느 빗금도 안 지나는 자리
+          const fill = arr.map(s => s.getFill && s.getFill()).filter(Boolean)[0], sk = arr.map(s => s.getStroke && s.getStroke()).filter(Boolean)[0], pat = fill && fill.getColor();
+          const out = { stroke: c(sk.getColor()), width: sk.getWidth(), dash: sk.getLineDash() || null, fill: typeof pat === 'string' ? c(pat) : null };
+          if (pat && typeof pat !== 'string') {
+            // 무늬를 두 칸(18px)만큼 칠해 본다 — 점이 찍힌 자리의 넓이·진하기·색
+            const n = Math.round(18 * dpr), cv = document.createElement('canvas'); cv.width = cv.height = n; const x = cv.getContext('2d'); x.fillStyle = pat; x.fillRect(0, 0, n, n);
+            const d = x.getImageData(0, 0, n, n).data; let on = 0, maxA = 0, best = null;
+            for (let k = 0; k < d.length; k += 4) { if (d[k + 3] > 0) on++; if (d[k + 3] > maxA) { maxA = d[k + 3]; best = [d[k], d[k + 1], d[k + 2]]; } }
+            out.pattern = { share: Math.round(on / (n * n) * 100), maxA, best, corner: d[3] };
+          }
+          return out;
         };
-        const warn = sample('경보', 0.55), adv = sample('주의보', 0.40);
+        const warn = sample('경보'), adv = sample('주의보'), up = sample('upcoming');
         if (keep) st.activeMap[name] = keep; else delete st.activeMap[name]; st.active = wasActive;
-        return { warn, adv, dpr: window.devicePixelRatio };
+        return { warn, adv, up, dpr };
       });
       if (r === 'no-feature') throw new Error('특보 현황 모듈이 없다');
-      assert.ok(r.warn && r.adv, JSON.stringify(r));
-      assert.ok(r.warn.back[0] - r.warn.plain[0] > 30, '경보: ↘ 방향 빗금 자리가 바탕보다 붉다(✕ 의 둘째 줄이 있다) ' + JSON.stringify(r.warn));
-      assert.ok(Math.abs(r.adv.back[0] - r.adv.plain[0]) < 12, '주의보: 그 자리에 빗금이 없다(한 방향만) ' + JSON.stringify(r.adv));
+      assert.ok(r.adv.fill === 'rgba(30,64,175,0.34)' && !r.adv.pattern && r.adv.dash === null && r.adv.width === 1.5 && r.adv.stroke === 'rgba(30,64,175,0.95)', '주의보: 연한 남색 단색 + 가는 실선 ' + JSON.stringify(r.adv));
+      assert.ok(r.warn.fill === 'rgba(30,64,175,0.82)' && !r.warn.pattern && r.warn.dash === null && r.warn.width === 2.6 && r.warn.stroke === 'rgb(23,37,84)', '경보: 진한 남색 단색(빗금 없음) + 짙은 굵은 실선 ' + JSON.stringify(r.warn));
+      const p = r.up.pattern;
+      assert.ok(r.up.fill === null && p && JSON.stringify(r.up.dash) === '[7,5]' && r.up.width === 2.3 && r.up.stroke === 'rgba(30,64,175,0.98)', '발효 전: 단색 칠이 없고 점선 테두리 ' + JSON.stringify(r.up));
+      assert.ok(p.share > 0 && p.share <= 12 && p.corner === 0 && p.maxA <= 112 && p.maxA >= 40 && p.best[2] > p.best[0] + 40, '발효 전 점무늬: 바탕은 비고(칠 없음) 점은 작고 연한 남색 ' + JSON.stringify(p));
     });
     await check('화면 오류 없음', async () => { assert.deepEqual(errors, []); });
   } catch (e) { console.error('❌ 시험 준비 실패', e.message); fail++; }
