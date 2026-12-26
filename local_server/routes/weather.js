@@ -317,6 +317,23 @@ router.get('/api/sea-sterm-zones', (req, res) => {
     }
 });
 
+// 1-1b. 강풍특보 — 사용자가 고른 바닷가 육상 특보구역 82곳(2026-12-25)
+//      사용자: 「강풍 특보를 … 해양종합정보 탭의 특보 현황 지도에 … 해안가 위주로 나오도록」 · 색은 결정 카드에서 「남색」.
+//      /api/gale-zones  = 구역 모양(scripts/build_gale_land_zones.js 가 날씨누리 지도에서 뽑아 둔 파일). 구역 개편 때만 바뀐다 → no-cache 재확인(위 warn-zones 와 같은 까닭).
+//      /api/gale-status = 지금 그 구역들의 강풍특보와 육지 태풍특보(구역마다 kind '강풍'|'태풍' — 사용자 2026-12-25 「함께 반영하자.」).
+//                         통보문만으로 계산한다(services/gale_status.js. MMIS 를 쓰지 않는다). 푸시·메인 화면과는 무관하다.
+//                         구역마다 tmFc(발표 시각 — 누름 팝업의 「발표시각」 줄. 모르면 빈칸)도 준다(사용자 2026-12-26 「바다를 눌렀을 때와 마찬가지로 … 팝업으로 동일한 방식으로」).
+//      [연계] → client/js/ocean-map/warnings/ocean_warn_gale.js
+router.get('/api/gale-zones', (req, res) => {
+    res.setHeader('Cache-Control', 'no-cache, must-revalidate');
+    res.sendFile(path.join(__dirname, '..', '..', 'client', 'assets', 'gale_land_zones.geojson'), (err) => { if (err && !res.headersSent) res.status(404).json({ error: 'gale_land_zones.geojson not found' }); });
+});
+router.get('/api/gale-status', (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    try { res.json(require('../services/gale_status').snapshot()); }
+    catch (e) { console.warn('[gale-status] 계산 실패:', e && e.message); res.status(500).json({ fresh: false, zones: [], error: e.message }); }
+});
+
 // 1-2. 해상 예특보구역의 자식 구역 (연안바다/평수구역) 폴리곤
 //      KMA mmis:warnArea2Poly202106 레이어 (WFS) 의 GeoJSON.
 //      특보구역 토글이 켜진 상태에서 충분히 줌인하면 표시됨.
