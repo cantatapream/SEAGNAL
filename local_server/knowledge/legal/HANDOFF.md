@@ -1554,6 +1554,10 @@ reach_eval 20→**18** · xref 0. **기준선은 하나도 건드리지 않았�
 ## 작업 로그 (append-only · 최신이 위)
 > 형식: `### [YYYY-MM-DD HH:MM KST] 🟢착수 / ✅완료 — 제목` + 무엇을·어떻게·진행률·다음.
 
+### [2026-12-26 09:16 KST] ✅완료 — 특보 범례 — 배포 뒤 첫 실행에서 옛 모양 파일이 섞이던 것(캐시 번호 올림)
+[증상] 2026-12-26 09:02 운영 반영 직후 사용자 휴대폰에서 범례의 풍랑 경보 칸만 옛 모양(초록 바탕 + 붉은 ✕ 빗금)으로 보임. 지도 색과 다른 칸은 새 모양. [원인 — 코드로 확인] index2.html 은 늘 새로 받지만, 주소가 그대로인 파일은 배포 뒤 첫 실행에서 휴대폰에 보관된 옛 파일을 먼저 쓰고 뒤에서 새로 받는다(sw.js 머리말). ocean_menu.css 는 주소(?v=20261211a)가 그대로라 옛 파일의 「경보 = ✕ 격자」 규칙이 새 범례 색 위에 덮였다. 지도 그리는 파일(ocean_warn_active1·3·4·5·gale)은 주소가 바뀌어 바로 새것이 왔다. [고침] 이번에 내용이 바뀌었는데 주소가 그대로이던 다섯(ocean_menu.css · shared/utils/utils.js · ocean_cctv.js · pc_alert_map.js · tutorial_steps.js)의 ?v= 를 Gale_20261226 으로. [확인] check_order 통과, test_gale_map_ui 35 · test_ocean_menu_ui 30 · test_tutorial 271 · test_device_activity 16 · test_pc_layout_ui 14 통과. verify_all 전체는 돌리지 않음 — 사용자 지시 「바로 확인 및 수정 후 자동검사 없이 머지해」. [교훈] 내용을 바꾼 파일은 index2.html 의 ?v= 도 함께 올린다. 독립 검토가 이것을 짚었는데(14번) 「서버가 다시 확인하게 돼 있어 새로 받는다」고 답한 것은 둘째 실행부터만 맞았다.
+
+
 ### [2026-12-26 01:13 KST] ✅완료 — 화면 전환(탭·팝업·펼치기) 앱 반영
 확정 시안 57가지 v2 를 client/js/shared/ui/screen_transitions.js + css/screen_transitions.css 로 넣음. 시작 화면은 별도 PR. 실제 휴대폰의 지도 탭 부드러움은 미확인. 머지는 사용자 확인 뒤.
 
