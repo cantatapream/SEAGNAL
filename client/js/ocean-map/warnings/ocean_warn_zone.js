@@ -3,7 +3,8 @@
  * 파일명: js/ocean_warn_zone.js
  * 역할: 해양종합정보 지도에 KMA 해상 예특보구역 폴리곤 outline 표출
  * [연계]
- *  - 사용하는 파일 : ocean_map.js(window.getOceanMap), mappings.js(COASTAL_MAPPING — 매핑 근거), OpenLayers(ol.*)
+ *  - 사용하는 파일 : ocean_map.js(window.getOceanMap), mappings.js(COASTAL_MAPPING — 매핑 근거), OpenLayers(ol.*),
+ *                    ocean_warn_gale.js(OceanWarnGale.filledRings — 색이 칠해진 육지 구역 자리에는 바다 색을 칠하지 않는다. 없어도 죽지 않는다)
  *  - 서버 API      : GET /api/warn-zones, GET /api/warn-zones-sub
  *  - 마크업        : index2.html #ocean-warn-zone-toggle-btn
  *  - 나를 쓰는 곳  : window.OceanWarnZone(ocean_warn_active3~5.js), window.setWarnZoneVisible(forecast/alerts/render.js·
@@ -468,6 +469,38 @@
     function _subZoneStrokeOnlyStyle(feature) { return _onlyStrokeAndText(_subZoneStyle(feature)); }
 
     /**
+     * 바다 색칠 층을 그리기 직전 — 색이 칠해진 육지 구역 자리를 「칠하지 않는 곳」으로 잘라 둔다.
+     * 예: 신안에 강풍주의보가 있으면 서해 앞바다 남색이 신안 섬 위에는 안 칠해진다(섬은 강풍 초록만) / 육지 특보가 없으면 아무것도 안 자른다
+     * 바다 구역 그림(warn_zones.geojson)이 섬·바닷가 땅을 덮고 있어, 안 자르면 두 색이 섞여 섬만 청록으로 보인다.
+     * @param {ol.render.Event} evt 층의 prerender
+     * [연계] ← _ensureLayers(_fillLayer·_subFillLayer) / → OceanWarnGale.filledRings(ocean_warn_gale.js) · _landHoleEnd
+     */
+    function _landHoleStart(evt) {
+        var ctx = evt.context;
+        if (!ctx || !ctx.save) return;
+        ctx.save();
+        var G = window.OceanWarnGale, rings = (G && G.filledRings) ? G.filledRings(evt.frameState.extent) : [];
+        if (!rings.length) return;
+        // 지도 좌표 → 화면 점(css) → 이 층의 그림판 점
+        var t = evt.frameState.coordinateToPixelTransform, m = evt.inversePixelTransform;
+        var a = m[0] * t[0] + m[2] * t[1], b = m[1] * t[0] + m[3] * t[1], c = m[0] * t[2] + m[2] * t[3], d = m[1] * t[2] + m[3] * t[3];
+        var e = m[0] * t[4] + m[2] * t[5] + m[4], f = m[1] * t[4] + m[3] * t[5] + m[5];
+        ctx.beginPath();
+        ctx.rect(0, 0, ctx.canvas.width, ctx.canvas.height);
+        for (var i = 0; i < rings.length; i++) {
+            var r = rings[i];
+            for (var k = 0; k < r.length; k++) {
+                var x = a * r[k][0] + c * r[k][1] + e, y = b * r[k][0] + d * r[k][1] + f;
+                if (k) ctx.lineTo(x, y); else ctx.moveTo(x, y);
+            }
+            ctx.closePath();
+        }
+        ctx.clip('evenodd');   // 화면 전체에서 육지 구역 고리 안쪽만 뺀다(고리 안의 구멍은 다시 바다)
+    }
+    /** 바다 색칠 층을 다 그린 뒤 — 잘라 둔 것을 푼다. [연계] ← _ensureLayers / _landHoleStart 와 짝 */
+    function _landHoleEnd(evt) { if (evt.context && evt.context.restore) evt.context.restore(); }
+
+    /**
      * 메인 + 자식 Vector Layer 를 한 번만 만들어 지도에 추가
      *
      * [구조]
@@ -497,6 +530,8 @@
                 updateWhileAnimating: false,
                 updateWhileInteracting: false
             });
+            _fillLayer.on('prerender', _landHoleStart);
+            _fillLayer.on('postrender', _landHoleEnd);
             map.addLayer(_fillLayer);
         }
         // [메인구역] 외곽선+라벨 layer — 천기 PNG 위에 위치 (사용자가 라인 보이도록)
@@ -522,6 +557,8 @@
                 updateWhileAnimating: false,
                 updateWhileInteracting: false
             });
+            _subFillLayer.on('prerender', _landHoleStart);
+            _subFillLayer.on('postrender', _landHoleEnd);
             map.addLayer(_subFillLayer);
         }
         // [자식구역] 외곽선+라벨 layer

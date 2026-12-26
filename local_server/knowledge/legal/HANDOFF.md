@@ -1554,6 +1554,14 @@ reach_eval 20→**18** · xref 0. **기준선은 하나도 건드리지 않았�
 ## 작업 로그 (append-only · 최신이 위)
 > 형식: `### [YYYY-MM-DD HH:MM KST] 🟢착수 / ✅완료 — 제목` + 무엇을·어떻게·진행률·다음.
 
+### [2026-12-26 09:36 KST] ✅완료 — 특보 현황 지도 — 섬 위 바다 색 빼기(육지 구역에 색이 칠해진 자리)
+Shin 결정 카드 2026-12-26 09:28 「고쳐서 바로 운영 반영」(관련 검사만 돌리고 병합, 전체 자동검사는 병합 뒤 결과만 확인). 한 것: ocean_warn_zone.js 바다 색칠 층 둘(_fillLayer·_subFillLayer)에 prerender/postrender 고리(_landHoleStart·_landHoleEnd) — 지금 색이 칠해진 육지 구역(OceanWarnGale.filledRings: 발효 전·특보 없음·숨김·꺼짐은 빼고)의 자리를 짝홀 규칙으로 잘라 바다 색을 안 칠함. 구역 그림 자료는 안 건드림, 바다 구역 선·이름표는 그대로. index2.html 두 파일 캐시 번호 LandHole_20261226. 새 검사 test_warn_land_hole_ui 10문항(SUITES 등록, 스위트 274) — 규칙 아홉을 하나씩 되돌려 전부 걸림 확인. 돌린 검사(전부 통과·실패줄 0): check_order · check_paths · check_abs_paths · test_warn_land_hole_ui 10 · test_gale_map_ui 35 · test_warn_zone_retry 12(가짜 층에 on 추가) · test_ocean_menu_ui 30 · test_map_font 7 · test_zone_split 135 · test_safety_late_overlay 6 · test_no_nariya_name 13 · test_pc_layout_ui 14 · test_tutorial 271. verify_all 전체는 안 돌림(사용자 선택). 실제 앱 화면(임시 서버 + 운영 자료, 신안·목포·진도)으로 고친 모습 확인. 확인만 하고 안 고친 것: 원본에 없는 작은 섬(신안 원본 15조각), 육지·바다 구역 어디에도 안 드는 빈틈(사진 범위 75㎢), 땅 위를 지나는 바다 구역 선 — 상세 client/js/ocean-map/warnings/README.md 「섬 위에는 바다 색을 칠하지 않는다」. 다음: 병합 뒤 운영 배포·전체 자동검사 결과 확인.
+
+
+### [2026-12-26 09:25 KST] 🟢착수 — 특보 현황 지도 — 섬 위 바다 색 빼기(육지 구역에 색이 칠해진 자리)
+Shin 2026-12-26 09:14 「폴리곤이 제대로 반영된게 맞는지 확인해줄래?」 09:15 「경계를 말하는거야」. 확인: 육지 82곳 경계는 날씨누리 원본과 같음(꼭짓점 17,195개 전부 원본 점). 바다 구역 그림(warn_zones.geojson)이 섬·바닷가 땅을 덮어(82곳 넓이의 8.8%) 남색+초록이 섞여 섬만 청록으로 보임. 고치는 법: 바다 색칠 층(ocean_warn_zone.js _fillLayer·_subFillLayer)을 그릴 때 색이 칠해진 육지 구역 자리를 잘라 냄(ocean_warn_gale.js filledRings). 작업 가지에서 검사·문서까지 준비, 운영 반영은 Shin 카드 답 뒤.
+
+
 ### [2026-12-26 09:16 KST] ✅완료 — 특보 범례 — 배포 뒤 첫 실행에서 옛 모양 파일이 섞이던 것(캐시 번호 올림)
 [증상] 2026-12-26 09:02 운영 반영 직후 사용자 휴대폰에서 범례의 풍랑 경보 칸만 옛 모양(초록 바탕 + 붉은 ✕ 빗금)으로 보임. 지도 색과 다른 칸은 새 모양. [원인 — 코드로 확인] index2.html 은 늘 새로 받지만, 주소가 그대로인 파일은 배포 뒤 첫 실행에서 휴대폰에 보관된 옛 파일을 먼저 쓰고 뒤에서 새로 받는다(sw.js 머리말). ocean_menu.css 는 주소(?v=20261211a)가 그대로라 옛 파일의 「경보 = ✕ 격자」 규칙이 새 범례 색 위에 덮였다. 지도 그리는 파일(ocean_warn_active1·3·4·5·gale)은 주소가 바뀌어 바로 새것이 왔다. [고침] 이번에 내용이 바뀌었는데 주소가 그대로이던 다섯(ocean_menu.css · shared/utils/utils.js · ocean_cctv.js · pc_alert_map.js · tutorial_steps.js)의 ?v= 를 Gale_20261226 으로. [확인] check_order 통과, test_gale_map_ui 35 · test_ocean_menu_ui 30 · test_tutorial 271 · test_device_activity 16 · test_pc_layout_ui 14 통과. verify_all 전체는 돌리지 않음 — 사용자 지시 「바로 확인 및 수정 후 자동검사 없이 머지해」. [교훈] 내용을 바꾼 파일은 index2.html 의 ?v= 도 함께 올린다. 독립 검토가 이것을 짚었는데(14번) 「서버가 다시 확인하게 돼 있어 새로 받는다」고 답한 것은 둘째 실행부터만 맞았다.
 

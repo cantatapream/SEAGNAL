@@ -19,7 +19,8 @@
  *  - 서버 API      : GET /api/gale-zones(구역 모양 + 바다와 맞닿은 구간 coast — 한 번. scripts/build_gale_land_zones.js 가 만든다) · GET /api/gale-status(지금 강풍·육지 태풍특보(구역마다 kind) — services/gale_status.js · 특보 갱신 신호 때 + 켜져 있는 동안 5분마다)
  *  - 마크업        : 없음(범례 줄은 ocean_warn_active4.js _renderLegend 가 그린다 · 색은 index2.html .wal-swatch[gale])
  *  - 나를 쓰는 곳  : window.OceanWarnGale — ocean_warn_active1.js(_hasAnyColorableActive) · 4.js(_activate·_deactivate·_renderLegend) ·
- *                   5.js(tryHandleClick · _omHandleClick(hitZone) · _showGaleBox·_hideBox(setSelected))
+ *                   5.js(tryHandleClick · _omHandleClick(hitZone) · _showGaleBox·_hideBox(setSelected)) ·
+ *                   ocean_warn_zone.js(_landHoleStart → filledRings — 색이 칠해진 육지 구역 자리에는 바다 색을 칠하지 않는다. 2026-12-26)
  * [로드 순서] ocean_warn_active1~3.js 뒤, ocean_warn_active4.js 앞(4·5 가 window.OceanWarnGale 을 부른다 — 없어도 죽지는 않는다)
  * ============================================================================
  */
@@ -351,7 +352,33 @@
         if (_layer) _layer.changed();
     }
 
-    window.OceanWarnGale = { setVisible: setVisible, hasAny: hasAny, hasKind: hasKind, isStale: isStale, refresh: refresh, tryHandleClick: tryHandleClick, describe: describe, hitZone: hitZone, setSelected: setSelected, trendOf: trendOf, setMuted: setMuted };
+    /**
+     * 지금 색이 칠해진(발효 중) 육지 구역의 테두리 고리들 — 바다 구역 색칠이 그 자리를 비우는 데 쓴다.
+     * 바다 구역 그림은 섬과 바닷가 땅까지 덮고 있어(원본이 그렇다), 그대로 두면 같은 강풍주의보라도 바다 색이 깔린 섬은 청록, 뭍은 연두로 달리 보인다.
+     * 예: 신안 강풍주의보 + 서해 풍랑주의보 → 신안 섬 고리들을 돌려준다(그 자리에는 바다 남색을 칠하지 않는다) / 발효 전(칠 없음)·숨김·꺼짐 → 빈 배열
+     * @param {Array<number>} extent 지금 화면 범위(EPSG:3857) — 화면 밖 구역은 뺀다
+     * @returns {Array<Array<Array<number>>>} 고리마다 [[x, y], …]
+     * [연계] ← ocean_warn_zone.js _landHoleStart(바다 색칠 층의 prerender)
+     */
+    function filledRings(extent) {
+        var out = [];
+        if (!_visible || _muted || !_source) return out;
+        var fs = _source.getFeatures();
+        for (var i = 0; i < fs.length; i++) {
+            var f = fs[i], z = _byId[f.get('id')], g = f.getGeometry();
+            if (!z || _stage(z) === 'upcoming' || !g || (extent && !ol.extent.intersects(g.getExtent(), extent))) continue;
+            var rings = f.get('_galeRings');
+            if (!rings) {
+                rings = [];
+                (g.getPolygons ? g.getPolygons() : [g]).forEach(function (p) { p.getCoordinates().forEach(function (r) { rings.push(r); }); });
+                f.set('_galeRings', rings, true);
+            }
+            for (var k = 0; k < rings.length; k++) out.push(rings[k]);
+        }
+        return out;
+    }
+
+    window.OceanWarnGale = { setVisible: setVisible, hasAny: hasAny, hasKind: hasKind, isStale: isStale, refresh: refresh, tryHandleClick: tryHandleClick, describe: describe, hitZone: hitZone, setSelected: setSelected, trendOf: trendOf, setMuted: setMuted, filledRings: filledRings };
 
     // 설정 「글자 크기」가 바뀌면 구역 이름표를 새 크기로 다시 그린다(바다 구역 ocean_warn_zone.js 와 같게 — 없으면 지도를 움직여야 바뀐다). [연계] js/shared/ui/map_font.js 'fontsizechange'
     window.addEventListener('fontsizechange', function () { if (_layer) _layer.changed(); });
