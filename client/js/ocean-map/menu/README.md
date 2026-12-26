@@ -49,7 +49,7 @@
 | 파일 | 분기 |
 |---|---|
 | `ocean-map/map/ocean_map.js` `switchBaseLayer` | 배경이 해안도가 아니어도 파고·풍향·유향을 끄지 않는다 |
-| `ocean-map/warnings/ocean_warn_active3.js` | 경보 빗금을 ✕ 격자로(범례는 `ocean_menu.css`) |
+| `ocean-map/warnings/ocean_warn_active3.js` | ~~경보 빗금을 ✕ 격자로(범례는 `ocean_menu.css`)~~ — 2026-12-26 빗금을 없애고 진하기로 바꿨다(`ocean-map/warnings/README.md` 「표시 방법 확정」) |
 | `ocean-map/warnings/ocean_warn_active5.js` `tryHandleClick` → `_omHandleClick` | (2026-11-23 다시 바꿈) 특보가 있는 해역: 누른 지점이 화면 가운데로 온 뒤 **가운데 팝업**(발효 중 · 다가오는 특보 · 격상 가능성 상자 · [해당 해점 기상정보 보기] → 바텀시트). 특보가 없는 해역: 바로 바텀시트 |
 | `ocean-map/warnings/ocean_warn_active3.js` `_zoneTrendOf` · `ocean_warn_zone.js` `_onlyStrokeAndText` | 지도 구역 이름 오른쪽에 격상 ▲(빨강)·격하 ▼(초록) — 첫 화면 특보 카드와 같은 규칙 |
 | `marine-life/safety/life_safety.js` | 관제구역 + 항로·해역은 서로 끄지 않는다(`_isOmPair`) · `_lsDropParkedSafety` |

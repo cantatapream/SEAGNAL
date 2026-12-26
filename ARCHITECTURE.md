@@ -2,7 +2,7 @@
 
 > 이 문서 하나로 앱의 전체 구조·중점 원칙·각 파일의 특징을 파악할 수 있습니다.
 > 자동 생성: `node scripts/refactor/gen_architecture.js > ARCHITECTURE.md` (구조 변경 시 재생성)
-> 마지막 생성 기준: 프론트 JS 175개 · 코드 추가·수정 규칙은 `DEVELOPMENT_GUIDE.md` 참고.
+> 마지막 생성 기준: 프론트 JS 176개 · 코드 추가·수정 규칙은 `DEVELOPMENT_GUIDE.md` 참고.
 
 ---
 
@@ -195,6 +195,7 @@ client/js/
 │       ├── ocean_warn_active3.js
 │       ├── ocean_warn_active4.js
 │       ├── ocean_warn_active5.js
+│       ├── ocean_warn_gale.js
 │       ├── ocean_warn_vsby.js
 │       └── ocean_warn_zone.js
 ├── onboarding/
@@ -559,6 +560,7 @@ client/js/
 | `ocean_warn_active3.js` | OceanWarnZone.setActiveStyler 에 등록할 스타일 함수 구현. |
 | `ocean_warn_active4.js` | 우측 컨트롤 스택의 "🚨 ON/OFF" 토글 버튼을 바인딩하고, |
 | `ocean_warn_active5.js` | 부모 zone 클릭 시 어두운 남색 정보 박스 표출, 외부 클릭 자동 close, |
+| `ocean_warn_gale.js` | 해양종합정보 지도의 「특보 현황」 색칠에 **육지 바닷가 구역 82곳의 강풍특보(초록)와 태풍특보(바다 태풍과 같은 빨강)** |
 | `ocean_warn_vsby.js` | 해역별 특보 현황 아코디언의 각 특보구역 카드에 "시정(visibility) 뱃지" |
 | `ocean_warn_zone.js` | 해양종합정보 지도에 KMA 해상 예특보구역 폴리곤 outline 표출 |
 
@@ -651,7 +653,7 @@ client/js/
 ## 5. 서버 구조 (요약)
 
 - `local_server/routes/` (50) — Express API 라우트
-- `local_server/services/` (159) — 서버 서비스(캐시·푸시·수집 등)
+- `local_server/services/` (160) — 서버 서비스(캐시·푸시·수집 등)
 - `local_server/scheduler.js` — 크롤러·수집 스케줄러
 - `local_server/data/` — 런타임 데이터 (Fly 볼륨 /app/local_server/data — 경로 변경 금지)
 - 예외: `services/typhoon_radius.js`·`typhoon_message.js` 는 서버·클라 공용 —
