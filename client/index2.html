@@ -1505,22 +1505,23 @@
         /* ─── 단계별 시각 규칙 (지도 폴리곤과 1:1 매칭) — 사용자 확정 2026-12-26 ───
          *   upcoming(발효 전) : 칠 없이 점선 테두리. 바다(풍랑·태풍)는 안에 연한 점무늬, 육지(강풍)는 점선만
          *   watch(주의보)     : 연하게(0.34) + 종류 색 테두리
-         *   warn(경보)        : 진하게(0.82) + 한 단계 짙은 색 굵은 테두리
+         *   warn(경보)        : 주의보보다 조금 진하게(0.42) + 붉은 대각선 빗금 한 방향 + 한 단계 짙은 색 굵은 테두리
+         *                       (사용자 2026-12-26 낮 「진하기 42%에 빗금으로하자.」 · 「대각선 하나만」 — 그날 새벽~낮에는 0.82 단색이었다. 태풍은 짙은 빨강 빗금)
          *   값은 지도와 같다 — js/ocean-map/warnings/ocean_warn_active1.js 「단계별 그림」(ALERT_COLORS·STAGE_FILL_ALPHA·UPCOMING).
-         *   2026-12-26 전에는 주의보 회색 빗금 · 경보 빨간 빗금(✕)이었다. */
+         *   2026-12-26 전에는 주의보 회색 빗금 · 경보 빨간 빗금(✕)이었다. 범례 칸은 작아 빗금 간격을 5px 로 좁혀 그린다(지도는 14px). */
 
         /* 풍랑 (남색) — 2026-12-26 사용자 확정으로 강풍과 색을 맞바꿨다 */
         tr[data-type="wave"]    .wal-swatch[data-stage="upcoming"] { background: radial-gradient(rgba(30,64,175,0.42) 0.95px, transparent 1.4px) 0 0 / 6px 6px, #fff; border:1.5px dashed rgba(30,64,175,0.98); }
         tr[data-type="wave"]    .wal-swatch[data-stage="watch"]    { background: rgba(30,64,175,0.34); border:1px solid rgba(30,64,175,0.95); }
-        tr[data-type="wave"]    .wal-swatch[data-stage="warn"]     { background: rgba(30,64,175,0.82); border:2px solid rgb(23,37,84); }
+        tr[data-type="wave"]    .wal-swatch[data-stage="warn"]     { background: repeating-linear-gradient(-45deg, transparent 0 4px, rgba(248,113,113,0.85) 4px 5px), rgba(30,64,175,0.42); border:2px solid rgb(23,37,84); }
         /* 태풍 (빨강) */
         tr[data-type="typhoon"] .wal-swatch[data-stage="upcoming"] { background: radial-gradient(rgba(220,38,38,0.42) 0.95px, transparent 1.4px) 0 0 / 6px 6px, #fff; border:1.5px dashed rgba(220,38,38,0.98); }
         tr[data-type="typhoon"] .wal-swatch[data-stage="watch"]    { background: rgba(220,38,38,0.34); border:1px solid rgba(220,38,38,0.95); }
-        tr[data-type="typhoon"] .wal-swatch[data-stage="warn"]     { background: rgba(220,38,38,0.82); border:2px solid rgb(127,29,29); }
+        tr[data-type="typhoon"] .wal-swatch[data-stage="warn"]     { background: repeating-linear-gradient(-45deg, transparent 0 4px, rgba(127,29,29,0.75) 4px 5px), rgba(220,38,38,0.42); border:2px solid rgb(127,29,29); }
         /* 강풍(육지 바닷가 구역) — 초록(2026-12-26 풍랑과 맞바꿈). 발효 전은 점선만(점무늬 없음). [연계] js/ocean-map/warnings/ocean_warn_gale.js */
         tr[data-type="gale"]    .wal-swatch[data-stage="upcoming"] { background: #fff; border:1.5px dashed rgba(34,197,94,0.98); }
         tr[data-type="gale"]    .wal-swatch[data-stage="watch"]    { background: rgba(34,197,94,0.34); border:1px solid rgba(34,197,94,0.95); }
-        tr[data-type="gale"]    .wal-swatch[data-stage="warn"]     { background: rgba(34,197,94,0.82); border:2px solid rgb(21,128,61); }
+        tr[data-type="gale"]    .wal-swatch[data-stage="warn"]     { background: repeating-linear-gradient(-45deg, transparent 0 4px, rgba(248,113,113,0.85) 4px 5px), rgba(34,197,94,0.42); border:2px solid rgb(21,128,61); }
         /* 종류 아래 작은 글(바다 · 육지 · 바다·육지) */
         .warn-active-legend-table .wal-where { display: block; font-size: calc(8.5px * var(--map-font-scale, 1)); font-weight: 500; color: #6b7280; line-height: 1.15; }
         .warn-active-legend-table tr.wal-note td { font-size: 10px; color: #b45309; text-align: center; white-space: nowrap; }
@@ -5814,11 +5815,11 @@
     <!-- 태풍 진로/예보 오버레이 + 재생 애니메이션 (의존: ocean_map.js + /api/typhoon) -->
     <script src="js/typhoon/ocean_typhoon.js?v=MapFont_20261211"></script>
     <!-- 활성 특보 색칠 모듈 (5개 파일 분할, 의존: ocean_warn_zone.js + data.js + ocean_map.js) -->
-    <script src="js/ocean-map/warnings/ocean_warn_active1.js?v=Gale_20261225"></script>
+    <script src="js/ocean-map/warnings/ocean_warn_active1.js?v=Stripe_20261226"></script>
     <script src="js/ocean-map/warnings/ocean_warn_active2.js"></script>
-    <script src="js/ocean-map/warnings/ocean_warn_active3.js?v=Gale_20261225"></script>
+    <script src="js/ocean-map/warnings/ocean_warn_active3.js?v=Stripe_20261226"></script>
     <!-- 강풍특보(육지 바닷가 82곳) 색칠 — 4·5 가 window.OceanWarnGale 을 부른다. [연계] /api/gale-zones · /api/gale-status -->
-    <script src="js/ocean-map/warnings/ocean_warn_gale.js?v=LandHole_20261226"></script>
+    <script src="js/ocean-map/warnings/ocean_warn_gale.js?v=Stripe_20261226"></script>
     <script src="js/ocean-map/warnings/ocean_warn_active4.js?v=Gale_20261225"></script>
     <script src="js/ocean-map/warnings/ocean_warn_active5.js?v=Gale_20261225"></script>
     <script src="js/ocean-map/warnings/ocean_warn_vsby.js?v=PcMerge_20261214"></script>
@@ -5925,7 +5926,7 @@
          ================================================================ -->
     <script src="js/ocean-map/cctv/cctv1.js?v=Bt_20261209c"></script>
     <script src="js/ocean-map/cctv/cctv4.js?v=Bt_20261209c"></script>
-    <script src="js/ocean-map/cctv/ocean_cctv.js?v=Gale_20261226"></script>
+    <script src="js/ocean-map/cctv/ocean_cctv.js?v=Stripe_20261226"></script>
 
     <!-- AI 챗봇: 관리자 검토센터+법령 챗봇 · ai-chat-section 렌더 (index2_patch 앞) -->
     <script src="js/ai-chat/ai_chat.js?v=StatsB_20261214"></script>
@@ -5989,7 +5990,7 @@
     <!-- 해양종합정보 「새 모드」 통합 메뉴 — life_safety.js 가 감싼 탭 전환 위에 한 겹 더 얹으므로 반드시 그 뒤 -->
     <script src="js/ocean-map/menu/ocean_menu.js?v=TideBaseKeep_20261212"></script>
     <!-- PC 화면 — ocean_menu.js 바로 다음, 순서 그대로(pc_home_data → pc_home_typhoon → pc_home 순서가 바뀌면 「내 바다」가 안 열린다) -->
-    <script src="js/pc-layout/pc_alert_map.js?v=Gale_20261226"></script>
+    <script src="js/pc-layout/pc_alert_map.js?v=Stripe_20261226"></script>
     <script src="js/pc-layout/pc_layout.js?v=Pc_20261212a"></script>
     <script src="js/pc-layout/pc_spot_list.js?v=Pc_20261212a"></script>
     <script src="js/pc-layout/pc_shell.js?v=Pc_20261212a"></script>

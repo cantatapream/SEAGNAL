@@ -2,7 +2,7 @@
  * ============================================================================
  * 파일명: local_server/scripts/test_gale_map_ui.js
  * 역할  : 해양종합정보 지도의 강풍특보 색칠(ocean_warn_gale.js)을 실제 Chromium 으로 본다 —
- *         초록으로 칠해지는가 · 발효 전은 점선만·주의보 연하게·경보 진하게인가 · 태풍 구역의 바다 쪽 가는 흰 선 · 다음 특보의 ▲▼ · 특보 없는 구역은 안 그리는가 · 작은 섬은 점이 찍히는가 ·
+ *         초록으로 칠해지는가 · 발효 전은 점선만·주의보 연하게·경보는 조금 진하게 + 붉은 대각선 빗금 한 방향인가 · 태풍 구역의 바다 쪽 가는 흰 선 · 다음 특보의 ▲▼ · 특보 없는 구역은 안 그리는가 · 작은 섬은 점이 찍히는가 ·
  *         누르면 바다 구역과 같은 가운데 팝업이 뜨는가(옛 화면은 안내 글) · 서버가 「자료 지연」이라 하거나 받기에 실패하면 옛 강풍을 지우는가 · 범례·켜고 끄기에 이어졌는가.
  * 사용자 2026-12-25: 「강풍 특보를 … 해양종합정보 탭의 특보 현황 지도에」 · 색 「남색」(결정 카드) → 2026-12-26 풍랑과 맞바꿔 초록(「맞바꾼 색을 원한거야」).
  * 사용자 2026-12-26: 「육상 강풍 또는 육상 태풍 구역을 눌렀을 때에도 바다를 눌렀을 때와 마찬가지로 화면에 팝업으로 동일한 방식으로 표출되어야 함.」
@@ -91,9 +91,10 @@ let status = { code: 200, body: { fresh: true, zones: [Z(YEOSU, '경보'), Z(GOH
             cW = await colorAt(YEOSU); cJ = await colorAt(GOHEUNG); cU = await colorAt(ULJIN); cNone = await colorAt(POHANG);
             assert.ok(cW.inside && cJ.inside && cU.inside && cNone.inside && cJ.a > 0 && cJ.g > cJ.r + 40 && cJ.g > cJ.b + 40 && cW.g > cW.r + 40 && cW.g > cW.b + 40 && cNone.a === 0, JSON.stringify({ cW, cJ, cU, cNone }));
         });
-        await check('★[2026-12-26 확정] 발효 전은 칠하지 않는다 · 주의보는 연하게(0.34) · 경보는 진하게(0.82) — 바다 구역과 같은 규칙', async () => {
-            // 사용자 원문: 「폴리곤 색상은 입히지 않되」(발효 전) · 「주의보와 경보는 진하기로 구분했으면 좋겠고」. 순서만 보면 단계를 뒤섞어도 통과하므로 범위로 본다(0.34 → 87 · 0.82 → 209)
-            assert.ok(cU.a === 0 && cJ.a >= 82 && cJ.a <= 92 && cW.a >= 204 && cW.a <= 214, JSON.stringify({ 발효전: cU.a, 주의보: cJ.a, 경보: cW.a }));
+        await check('★[2026-12-26 확정] 발효 전은 칠하지 않는다 · 주의보는 연하게(0.34) · 경보는 조금 진하게(0.42 + 빗금) — 바다 구역과 같은 규칙', async () => {
+            // 사용자 원문: 「폴리곤 색상은 입히지 않되」(발효 전) · 「주의보와 경보는 진하기로 구분했으면 좋겠고」 · 경보는 같은 날 낮 「지금은 너무 진한 것 같아」 → 「진하기 42%에 빗금으로하자.」
+            // 순서만 보면 단계를 뒤섞어도 통과하므로 범위로 본다(0.34 → 87 · 0.42 → 107 에 빗금이 지나는 만큼 더해진 평균 · 종전 0.82 → 209 는 걸린다)
+            assert.ok(cU.a === 0 && cJ.a >= 82 && cJ.a <= 92 && cW.a >= 104 && cW.a <= 132, JSON.stringify({ 발효전: cU.a, 주의보: cJ.a, 경보: cW.a }));
         });
         /** 그 구역의 그림(층의 style 함수가 돌려준 것)을 읽기 쉬운 값으로 — 테두리(색·굵기·점선) · 칠 · 흰 선(바닷가) · 세모 */
         const look = (id, res) => G((a) => {
@@ -103,7 +104,15 @@ let status = { code: 200, body: { fresh: true, zones: [Z(YEOSU, '경보'), Z(GOH
             const white = S.find((x) => x.getStroke() && c(x.getStroke().getColor()) === '#ffffff' && x.getGeometry());
             const tri = S.map((x) => x.getText()).find((t) => t && /[▲▼]/.test(t.getText()));
             const dot = S.map((x) => x.getImage()).find((x) => x);
-            return { n: S.length, fill: c(S[0].getFill().getColor()), stroke: c(sk.getColor()), width: sk.getWidth(), dash: sk.getLineDash() || null,
+            // 칠이 무늬(경보의 대각선 빗금 — CanvasPattern)이면 두 칸(28px)을 칠해 본다: 바탕 두 자리(「\」 방향 선이 지날 자리) · 빗금 자리(「/」 방향 선 위)의 색
+            const fc = S[0].getFill().getColor(); let pat = null;
+            if (typeof fc !== 'string') {
+                const dpr = window.devicePixelRatio || 1, n = Math.round(28 * dpr), cv = document.createElement('canvas'); cv.width = cv.height = n;
+                const x = cv.getContext('2d'); x.fillStyle = fc; x.fillRect(0, 0, n, n);
+                const px = (cx, cy) => Array.from(x.getImageData(Math.floor(cx * dpr), Math.floor(cy * dpr), 1, 1).data);
+                pat = { base: px(4.5, 4.5), base2: px(10.5, 10.5), line: px(9.5, 4.5), line2: px(4.5, 9.5) };
+            }
+            return { n: S.length, fill: pat ? 'pattern' : c(fc), pat, stroke: c(sk.getColor()), width: sk.getWidth(), dash: sk.getLineDash() || null,
                 white: white ? { width: white.getStroke().getWidth(), z: white.getZIndex(), lines: white.getGeometry().getLineStrings().length, pts: white.getGeometry().getCoordinates().reduce((n, x) => n + x.length, 0) } : null,
                 tri: tri ? { t: tri.getText(), color: c(tri.getFill().getColor()), dx: tri.getOffsetX() } : null,
                 dot: dot ? { r: dot.getRadius(), fill: dot.getFill() ? c(dot.getFill().getColor()) : null, ring: dot.getStroke() ? c(dot.getStroke().getColor()) : null } : null };
@@ -113,7 +122,26 @@ let status = { code: 200, body: { fresh: true, zones: [Z(YEOSU, '경보'), Z(GOH
             const u = await look(ULJIN), j = await look(GOHEUNG), w = await look(YEOSU);
             assert.ok(u.fill === 'rgba(34,197,94,0)' && u.stroke === 'rgba(34,197,94,0.98)' && JSON.stringify(u.dash) === '[4,3]' && u.width === 1.7, JSON.stringify(u));
             assert.ok(j.fill === 'rgba(34,197,94,0.34)' && j.dash === null && j.width === 1.2 && /^rgba\(34,197,94,/.test(j.stroke), JSON.stringify(j));
-            assert.ok(w.fill === 'rgba(34,197,94,0.82)' && w.dash === null && w.width === 2.2 && w.stroke === 'rgb(21,128,61)', JSON.stringify(w));
+            assert.ok(w.fill === 'pattern' && w.dash === null && w.width === 2.2 && w.stroke === 'rgb(21,128,61)', JSON.stringify(w));
+        });
+        /** 빗금 무늬가 「바탕 = 그 색 0.42(107) · 「/」 방향 선만 있고 「\」 방향 선은 없다」인가 — look() 의 pat 을 본다 */
+        const stripeOk = (p, rgb) => {
+            const isBase = (q) => Math.abs(q[0] - rgb[0]) <= 6 && Math.abs(q[1] - rgb[1]) <= 6 && Math.abs(q[2] - rgb[2]) <= 6 && Math.abs(q[3] - 107) <= 4;
+            return !!p && isBase(p.base) && isBase(p.base2) && p.line[3] >= 150 && p.line2[3] >= 150;
+        };
+        await check('★[2026-12-26 낮 확정] 경보 = 진하기 0.42 + 붉은 대각선 빗금 한 방향(✕ 아님) — 강풍은 밝은 빨강 빗금 · 육지 태풍은 짙은 빨강 빗금 · 주의보·발효 전에는 빗금이 없다', async () => {
+            // 사용자 원문: 「경보 색상이 좀 진한것 같은데 좀 더 연하게 할 수 있니? … 지금은 너무 진한 것 같아.」 → 「진하기 42%에 빗금으로하자.」 · 「대각선 하나만」
+            const w = await look(YEOSU), j = await look(GOHEUNG), u = await look(ULJIN);
+            assert.ok(stripeOk(w.pat, [34, 197, 94]), '바탕은 초록 0.42 · 「/」 선 위는 더 진하고 「\\」 선 자리는 바탕 그대로 ' + JSON.stringify(w.pat));
+            assert.ok(w.pat.line[0] > w.pat.line[1] + 30 && w.pat.line[0] > w.pat.line[2] + 30, '강풍 경보의 빗금은 빨강 ' + JSON.stringify(w.pat.line));
+            assert.ok(!j.pat && !u.pat, JSON.stringify({ j: j.fill, u: u.fill }));
+            const keep = status;
+            status = { code: 200, body: { fresh: true, zones: [Z(YEOSU, '경보', { kind: '태풍' })] } }; await refetch();
+            const t = await look(YEOSU);
+            status = keep; await refetch();
+            assert.ok(stripeOk(t.pat, [220, 38, 38]), '태풍 경보 바탕은 빨강 0.42 ' + JSON.stringify(t.pat));
+            // 빨강 바탕에 밝은 빨강 빗금은 안 보인다 → 빗금 자리는 바탕보다 어두워야 한다(짙은 빨강 127,29,29)
+            assert.ok(t.pat.line[0] < 190 && t.pat.line[0] > t.pat.line[1] + 60, '태풍 경보의 빗금은 바탕보다 짙은 빨강 ' + JSON.stringify(t.pat.line));
             assert.ok(!u.white && !j.white && !w.white && !u.tri && !j.tri && !w.tri, '강풍 구역에는 흰 선·세모가 없다 ' + JSON.stringify({ u, j, w }));
         });
         await check('★발효 전 구역은 칠이 없어도 구역 안 어디를 눌러도 잡힌다(테두리만 눌러야 하면 안 된다)', async () => {
@@ -132,7 +160,7 @@ let status = { code: 200, body: { fresh: true, zones: [Z(YEOSU, '경보'), Z(GOH
             const one = async (level, more) => { status = { code: 200, body: { fresh: true, zones: [Z(ULL, level, more)] } }; await refetch(); return look(ULL, 2000); };
             const w = await one('경보'), j = await one('주의보'), u = await one('주의보', { upcoming: true, efMs: NOW + 3600e3 });
             assert.ok(w.dot.r === 2.8 && w.dot.fill === 'rgb(21,128,61)' && w.dot.ring === null && j.dot.r === 2.8 && j.dot.fill === 'rgba(34,197,94,0.75)' && j.dot.ring === null, JSON.stringify({ w: w.dot, j: j.dot }));
-            assert.ok(u.dot.r === 2.8 && u.dot.fill === null && u.dot.ring === 'rgb(34,197,94)' && w.fill === 'rgba(34,197,94,0.82)' && u.fill === 'rgba(34,197,94,0)', '발효 전은 고리만 · 점이 찍혀도 섬 모양(칠·테두리)은 그대로 ' + JSON.stringify({ u, w: w.fill }));
+            assert.ok(u.dot.r === 2.8 && u.dot.fill === null && u.dot.ring === 'rgb(34,197,94)' && w.fill === 'pattern' && u.fill === 'rgba(34,197,94,0)', '발효 전은 고리만 · 점이 찍혀도 섬 모양(칠·테두리)은 그대로 ' + JSON.stringify({ u, w: w.fill }));
             status = keep; await refetch();
         });
         await check('★강풍 구역을 누르면 이름·등급·해제 예고를 두 줄 안내 글로 띄우고 true(바다 팝업·바텀시트를 막는다)', async () => {
@@ -411,10 +439,12 @@ let status = { code: 200, body: { fresh: true, zones: [Z(YEOSU, '경보'), Z(GOH
         await check('index2.html — 강풍 파일이 3 뒤·4 앞에 실린다 · 범례 색 3칸이 지도와 같은 초록이다', async () => {
             const at = (f) => html.indexOf('<script src="js/ocean-map/warnings/' + f), i3 = at('ocean_warn_active3.js'), ig = at('ocean_warn_gale.js'), i4 = at('ocean_warn_active4.js');
             assert.ok(i3 > 0 && i3 < ig && ig < i4, JSON.stringify({ i3, ig, i4 }));
-            // 범례 색 칸은 지도 그림과 같다 — 발효 전 = 흰 바탕 + 초록 점선 · 주의보 = 0.34 · 경보 = 0.82 + 짙은 테두리
+            // 범례 색 칸은 지도 그림과 같다 — 발효 전 = 흰 바탕 + 초록 점선 · 주의보 = 0.34 · 경보 = 0.42 + 붉은 대각선 빗금 + 짙은 테두리
             const sw = (st) => (html.match(new RegExp('tr\\[data-type="gale"\\]\\s+\\.wal-swatch\\[data-stage="' + st + '"\\]\\s*\\{([^}]*)\\}')) || [])[1] || '';
             assert.ok(/background:\s*#fff;/.test(sw('upcoming')) && /dashed rgba\(34,197,94,0\.98\)/.test(sw('upcoming')), sw('upcoming'));
-            assert.ok(/rgba\(34,197,94,0\.34\)/.test(sw('watch')) && /rgba\(34,197,94,0\.82\)/.test(sw('warn')) && /solid rgb\(21,128,61\)/.test(sw('warn')), sw('watch') + sw('warn'));
+            assert.ok(/rgba\(34,197,94,0\.34\)/.test(sw('watch')) && /rgba\(34,197,94,0\.42\)/.test(sw('warn')) && /repeating-linear-gradient\(-45deg,[^;]*rgba\(248,113,113,/.test(sw('warn')) && /solid rgb\(21,128,61\)/.test(sw('warn')), sw('watch') + sw('warn'));
+            const swT = (html.match(/tr\[data-type="typhoon"\]\s+\.wal-swatch\[data-stage="warn"\]\s*\{([^}]*)\}/) || [])[1] || '', swW = (html.match(/tr\[data-type="wave"\]\s+\.wal-swatch\[data-stage="warn"\]\s*\{([^}]*)\}/) || [])[1] || '';
+            assert.ok(/rgba\(220,38,38,0\.42\)/.test(swT) && /repeating-linear-gradient\(-45deg,[^;]*rgba\(127,29,29,/.test(swT) && /rgba\(30,64,175,0\.42\)/.test(swW) && /repeating-linear-gradient\(-45deg,[^;]*rgba\(248,113,113,/.test(swW), swT + swW);
         });
         await check('강풍 화면 파일은 MMIS 특보 자료(appState.alerts)를 읽지 않는다 — 통보문 기준 주소만 부른다', async () => {
             const g = src('ocean_warn_gale.js').replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, '');

@@ -145,7 +145,7 @@
           + '<p><i class="fa-solid fa-circle-check"></i> <strong>지금 발효 중이거나 곧 발효될 특보가 있을 때만</strong>, 이 버튼 왼쪽에 <strong>「특보 ON」</strong> 버튼이 함께 나타납니다. 누르면 특보가 걸린 해역을 색으로 칠해 한눈에 보여줍니다(다시 누르면 「특보 OFF」).</p>'
           // [2026-12-26] 색·단계 글을 확정된 표시 방법에 맞춤(풍랑 남색 · 강풍 초록 · 진하기 · 발효 전 점선) — 종전 글 「풍랑=초록 · 태풍=빨강 … 순으로 진해집니다」는
           //   색을 맞바꾸고 육지 강풍을 더한 뒤로 화면과 반대였다(독립 검토 지적). 값은 js/ocean-map/warnings/ocean_warn_active1.js 「단계별 그림」.
-          + '<p><i class="fa-solid fa-circle-check"></i> 색은 <strong>바다의 풍랑=남색 · 태풍=빨강 · 육지 바닷가의 강풍=초록</strong>입니다. <strong>주의보는 연하게, 경보는 진하게</strong> 칠하고, 발표됐지만 아직 발효 전인 곳은 칠하지 않고 <strong>점선 테두리</strong>로 표시합니다(바다는 안에 연한 점).</p>'
+          + '<p><i class="fa-solid fa-circle-check"></i> 색은 <strong>바다의 풍랑=남색 · 태풍=빨강 · 육지 바닷가의 강풍=초록</strong>입니다. <strong>주의보는 연하게, 경보는 조금 더 진하게 칠하고 대각선 빗금</strong>을 얹으며, 발표됐지만 아직 발효 전인 곳은 칠하지 않고 <strong>점선 테두리</strong>로 표시합니다(바다는 안에 연한 점).</p>'
           + '<p><i class="fa-solid fa-circle-check"></i> 「특보 ON」이 켜져 있으면 배경지도가 <strong>해안도</strong>로 자동 전환되고, 색칠된 구역을 누르면 특보 종류·등급·발효 시각·해제 예정 시각을 볼 수 있습니다.</p>'
           + '<p><i class="fa-solid fa-circle-check"></i> 육지는 <strong>바닷가 82개 구역의 강풍·태풍 특보</strong>만 함께 칠합니다(내륙은 표시하지 않습니다). 태풍 때는 육지 구역의 바다 쪽 테두리에 가는 흰 선을 그어 바다와 가릅니다.</p>'
           + '<p><i class="fa-solid fa-triangle-exclamation" style="color:#f59e0b;"></i> <strong>폭풍해일 등 다른 종류는 색칠하지 않습니다.</strong> 그런 특보만 발효 중이면 「특보 ON」 버튼 자체가 나타나지 않습니다(경계선 표시는 그대로 나옵니다).</p>',

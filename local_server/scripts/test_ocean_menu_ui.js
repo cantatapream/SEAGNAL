@@ -507,8 +507,9 @@ async function check(name, fn) { try { await fn(); console.log('✅', name); pas
       await page.evaluate(() => { window._blockedFeatures = []; });
       await page.evaluate(() => localStorage.removeItem('seagnal_warn_zone_visible'));
     });
-    await check('[2026-12-26 진하기] 바다 구역 — 주의보는 연하게(0.34) · 경보는 진하게(0.82) + 짙은 굵은 테두리 · 발효 전은 칠 없이 점선 테두리 + 연한 점 · 빗금은 없다 — 범례만이 아니라 지도 그림으로 본다', async () => {
+    await check('[2026-12-26 진하기] 바다 구역 — 주의보는 연하게(0.34 · 빗금 없음) · 경보는 0.42 + 붉은 대각선 빗금 한 방향 + 짙은 굵은 테두리 · 발효 전은 칠 없이 점선 테두리 + 연한 점 — 범례만이 아니라 지도 그림으로 본다', async () => {
       // 사용자 2026-12-26: 「주의보와 경보는 진하기로 구분했으면 좋겠고」 · 「폴리곤 색상은 입히지 않되 … 발 효전이라는 느낌을」 · 「풍랑의 경우에는 안에 점을 반영하고」 · 「너무 점이 많은 것 같기도」(→ 연한 점) · 색 「맞바꾼 색을 원한거야」(풍랑 = 남색)
+      // 경보는 같은 날 낮 다시 정함: 「경보 색상이 좀 진한것 같은데 … 지금은 너무 진한 것 같아.」 → 「진하기 42%에 빗금으로하자.」 · 「대각선 하나만」(새벽~낮에는 0.82 단색이었다)
       // 2026-11-24 ~ 12-25 에는 경보 ✕ 격자·주의보 한 방향 빗금이었다. 그때 시험은 범례(CSS)만 보다가 지도에 ✕ 가 한 번도 안 그려진 것을 놓쳤다 — 그래서 지도 그림을 본다
       const r = await page.evaluate(() => {
         // 이 시험 서버는 구역 자료(/api/warn-zones)가 없어, 구역 그림 하나를 직접 만들어 그리는 함수(_styler)에 넣는다
@@ -527,6 +528,9 @@ async function check(name, fn) { try { await fn(); console.log('✅', name); pas
             const d = x.getImageData(0, 0, n, n).data; let on = 0, maxA = 0, best = null;
             for (let k = 0; k < d.length; k += 4) { if (d[k + 3] > 0) on++; if (d[k + 3] > maxA) { maxA = d[k + 3]; best = [d[k], d[k + 1], d[k + 2]]; } }
             out.pattern = { share: Math.round(on / (n * n) * 100), maxA, best, corner: d[3] };
+            // 빗금 무늬(경보)를 볼 자리 — 바탕 두 곳(「\」 방향 선이 있다면 지날 자리) · 「/」 방향 선 위 두 곳. 타일 14px(ocean_warn_active3.js _stripeFillPattern)
+            const px = (cx, cy) => Array.from(x.getImageData(Math.floor(cx * dpr), Math.floor(cy * dpr), 1, 1).data);
+            out.pattern.at = { base: px(4.5, 4.5), base2: px(10.5, 10.5), line: px(9.5, 4.5), line2: px(4.5, 9.5) };
           }
           return out;
         };
@@ -536,7 +540,10 @@ async function check(name, fn) { try { await fn(); console.log('✅', name); pas
       });
       if (r === 'no-feature') throw new Error('특보 현황 모듈이 없다');
       assert.ok(r.adv.fill === 'rgba(30,64,175,0.34)' && !r.adv.pattern && r.adv.dash === null && r.adv.width === 1.5 && r.adv.stroke === 'rgba(30,64,175,0.95)', '주의보: 연한 남색 단색 + 가는 실선 ' + JSON.stringify(r.adv));
-      assert.ok(r.warn.fill === 'rgba(30,64,175,0.82)' && !r.warn.pattern && r.warn.dash === null && r.warn.width === 2.6 && r.warn.stroke === 'rgb(23,37,84)', '경보: 진한 남색 단색(빗금 없음) + 짙은 굵은 실선 ' + JSON.stringify(r.warn));
+      assert.ok(r.warn.fill === null && r.warn.pattern && r.warn.dash === null && r.warn.width === 2.6 && r.warn.stroke === 'rgb(23,37,84)', '경보: 무늬 칠 + 짙은 굵은 실선 ' + JSON.stringify(r.warn));
+      const w = r.warn.pattern.at, isBase = (q) => Math.abs(q[0] - 30) <= 6 && Math.abs(q[1] - 64) <= 6 && Math.abs(q[2] - 175) <= 6 && Math.abs(q[3] - 107) <= 4;
+      assert.ok(isBase(w.base) && isBase(w.base2), '경보 바탕은 남색 0.42(107) — 「\\」 방향 선은 없다(대각선 하나만) ' + JSON.stringify(w));
+      assert.ok(w.line[3] >= 150 && w.line2[3] >= 150 && w.line[0] > w.line[2] && w.line[0] > 120, '경보 빗금은 「/」 방향의 붉은 선 ' + JSON.stringify(w));
       const p = r.up.pattern;
       assert.ok(r.up.fill === null && p && JSON.stringify(r.up.dash) === '[7,5]' && r.up.width === 2.3 && r.up.stroke === 'rgba(30,64,175,0.98)', '발효 전: 단색 칠이 없고 점선 테두리 ' + JSON.stringify(r.up));
       assert.ok(p.share > 0 && p.share <= 12 && p.corner === 0 && p.maxA <= 112 && p.maxA >= 40 && p.best[2] > p.best[0] + 40, '발효 전 점무늬: 바탕은 비고(칠 없음) 점은 작고 연한 남색 ' + JSON.stringify(p));
