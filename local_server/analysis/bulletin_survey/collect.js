@@ -19,6 +19,8 @@
  * 실행:  node collect.js --month=2025-01            (한 달)
  *        node collect.js --from=2025-01 --to=2025-03 (여러 달, 차례로)
  *        --stn=184 (관서 하나만) · --sleep=3000
+ *        --queries=6:강풍 (받을 목록을 바꾼다 — 기본은 6:풍랑,6:태풍,7:) · --out=폴더 (raw 대신 쓸 곳) ·
+ *        --known=폴더,폴더 (여기에 이미 있는 통보문의 본문은 다시 받지 않는다 — 풍랑과 함께 나온 강풍 통보문 겹침 방지, 2026-12-25)
  * [연계] ← 사람이 실행(분석용) / → analysis/bulletin_survey/raw · parse.js(분석)
  */
 const https = require('https');
@@ -29,7 +31,17 @@ const HOST = 'dmdw.kma.go.kr', BASE = 'https://' + HOST;
 const OFFICES = { '109': '수도권청', '159': '부산청', '143': '대구청', '156': '광주청', '146': '전주지청', '133': '대전청', '105': '강원청', '184': '제주청' };
 const args = Object.fromEntries(process.argv.slice(2).map((a) => { const m = a.match(/^--([^=]+)=(.*)$/); return m ? [m[1], m[2]] : [a.replace(/^--/, ''), true]; }));
 const SLEEP_MS = args.sleep ? +args.sleep : 2500;
-const RAW = path.join(__dirname, 'raw');
+const RAW = args.out ? path.resolve(args.out) : path.join(__dirname, 'raw');
+const QUERIES = String(args.queries || '6:풍랑,6:태풍,7:').split(',').map((q) => q.split(':'));
+/** --known 폴더들에 이미 있는 통보문 번호. 예: knownCodes('2025-01', '184') → Set{'6|184|…'} [연계] ← collectOfficeMonth */
+function knownCodes(ym, stn) {
+    const out = new Set();
+    for (const d of args.known ? String(args.known).split(',') : []) {
+        const f = path.join(d, ym, stn + '.json');
+        if (fs.existsSync(f)) for (const c of Object.keys(JSON.parse(fs.readFileSync(f, 'utf8')).items)) out.add(c);
+    }
+    return out;
+}
 
 const S = { cookies: {}, csrf: '' };
 const enc64 = (s) => Buffer.from(encodeURIComponent(s), 'utf8').toString('base64');
@@ -109,8 +121,7 @@ async function collectOfficeMonth(ym, stn) {
     let ed = ym.replace('-', '') + String(lastDay(ym)).padStart(2, '0');
     const today = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10).replace(/-/g, '');
     if (ed > today) ed = today;
-    const queries = [['6', '풍랑'], ['6', '태풍'], ['7', '']];
-    for (const [rpt, kind] of queries) {
+    for (const [rpt, kind] of QUERIES) {
         const key = rpt + (kind ? ':' + kind : '');
         await sleep(SLEEP_MS);
         const list = await post('/rsw/rest/mfp/wrn/retRswWrnRptList.json', Object.assign({ startDate: sd, endDate: ed, stnId: stn, rpt }, rpt === '6' ? { wrnKindNm: kind } : {}));
@@ -119,9 +130,10 @@ async function collectOfficeMonth(ym, stn) {
     }
     const all = new Map();
     for (const [key, l] of Object.entries(doc.lists)) for (const e of l.entries) if (!all.has(e.code)) all.set(e.code, { listValue: e.value, query: key });
+    const known = knownCodes(ym, stn);
     let got = 0;
     for (const [code, meta] of all) {
-        if (doc.items[code]) continue;
+        if (doc.items[code] || known.has(code)) continue;
         await sleep(SLEEP_MS);
         const body = await post('/rsw/rest/mfp/wrn/retRswWrnRptDetail.json', { stnId: stn, rpt: code });
         doc.items[code] = { code, listValue: meta.listValue, query: meta.query, fetchedAt: new Date().toISOString(), rpt: body && body.rpt, result: body && body.result };

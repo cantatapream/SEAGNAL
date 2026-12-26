@@ -172,11 +172,21 @@ function formatWarningTime(tmEf, isEndTime = false) {
         }
     } else if (m = s.match(/^(\d{1,2})\s*일\s*(.*)$/)) {
         D = +m[1]; rest = m[2].trim();
-        // [해제예고 등 '일'만 있는 값] 가장 가까운 미래 날짜로 연/월 추론 → 월+상대일자 라벨 부여
+        // [해제예고 등 '일'만 있는 값] 오늘과 **가장 가까운** 그 날(지난달·이번 달·다음 달 가운데)로 연/월 추론 → 월+상대일자 라벨 부여
+        //   [2026-12-26] 종전에는 「가장 가까운 미래」였다 — 해제 예고 날이 지났는데 기상청이 해제·연장 통보문을 아직 안 낸 자정 직후 몇 분 동안
+        //   「18일 밤(21시~24시)」이 **다음 달 18일**로 보였다(3월 19일 00:05 → 「4월 18일 21시~24시」). 1일에 남은 「31일 밤」도 이번 달 31일로 읽혔다.
+        //   실제 통보문(2022~2026, 해제 예고 6,137개)에서 예고는 발표일로부터 길어야 8일 뒤라, 가까운 쪽을 고르면 앞날도 지난 날도 맞는다.
+        //   사용자 2026-12-26 「9번 관련하여 바다와 육상 모두 그런문제가 발생한다는거지? 해결방안은 간단하니?」
+        //   ⚠푸시 글(local_server/services/push_helpers.js)에는 같은 옛 계산이 따로 있다 — 푸시는 통보문이 들어온 순간에 나가므로 그대로 뒀다.
         const _n = new Date(Date.now() + 9 * 3600000);
-        let _y = _n.getUTCFullYear(), _mo = _n.getUTCMonth() + 1;
-        if (D < _n.getUTCDate()) { _mo++; if (_mo > 12) { _mo = 1; _y++; } }
-        Y = _y; Mo = _mo;
+        const _t = Date.UTC(_n.getUTCFullYear(), _n.getUTCMonth(), _n.getUTCDate());
+        let _best = null;
+        for (let k = -1; k <= 1; k++) {
+            const c = new Date(Date.UTC(_n.getUTCFullYear(), _n.getUTCMonth() + k, D));
+            if (c.getUTCDate() !== D) continue;                                         // 그 달에 없는 날(2월 31일)
+            if (!_best || Math.abs(c - _t) <= Math.abs(_best - _t)) _best = c;          // 같은 거리면 앞날
+        }
+        Y = _best ? _best.getUTCFullYear() : _n.getUTCFullYear(); Mo = _best ? _best.getUTCMonth() + 1 : _n.getUTCMonth() + 1;
     } else {
         rest = s;
     }

@@ -1,12 +1,12 @@
 {
   "createdAt": null,
   "order": [
+    "splash_water.js",
     "quill.min.js",
     "chart.umd.min.js",
     "chartjs-plugin-datalabels.min.js",
     "ol.js",
     "suncalc.min.js",
-    "splash_water.js",
     "screen_error_report.js",
     "ios_ui.js",
     "sheet_pull_close.js",
@@ -86,6 +86,7 @@
     "ocean_warn_active1.js",
     "ocean_warn_active2.js",
     "ocean_warn_active3.js",
+    "ocean_warn_gale.js",
     "ocean_warn_active4.js",
     "ocean_warn_active5.js",
     "ocean_warn_vsby.js",
