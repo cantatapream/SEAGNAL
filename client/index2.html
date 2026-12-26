@@ -1496,33 +1496,34 @@
         /* 색상 패치 — 실제 지도 색과 동일 (RGB+alpha) */
         .wal-swatch {
             display: inline-block;
-            width: 22px;
-            height: 14px;
+            box-sizing: border-box;   /* 테두리 굵기가 단계마다 달라도(1 · 1.5 · 2px) 칸 크기는 같게 */
+            width: 24px;
+            height: 16px;
             border-radius: 3px;
             vertical-align: middle;
         }
-        /* ─── 단계별 시각 규칙 (지도 폴리곤과 1:1 매칭) ───
-         *   upcoming(예비) : 단색만
-         *   watch(주의보)  : 단색 + 회색(gray-600) 대각선 빗금 — 주의 환기
-         *   warn(경보)     : 단색 + 빨간(red-600) 대각선 빗금 — 위급 신호
-         *
-         *   alpha 도 지도와 동일하게 보정: 0.25 / 0.40 / 0.55 (빗금 추가 보정).
-         *
-         *   repeating-linear-gradient(135deg, ...) 사용:
-         *   135deg 는 / 방향(forward slash) 대각선 — 지도의 _stripeFillPattern 과
-         *   동일 방향. (45deg 면 \ 방향이라 지도와 어긋남)
-         *   투명 stop(0~8.5px) + 빗금색 stop(8.5~9.75px) → 약 9.75px 주기,
-         *   빗금 두께 1.25px → 지도 캔버스 패턴(타일 14 CSS px, perpendicular
-         *   9.9 px, lineWidth 1.25 CSS px) 과 매칭. */
+        /* ─── 단계별 시각 규칙 (지도 폴리곤과 1:1 매칭) — 사용자 확정 2026-12-26 ───
+         *   upcoming(발효 전) : 칠 없이 점선 테두리. 바다(풍랑·태풍)는 안에 연한 점무늬, 육지(강풍)는 점선만
+         *   watch(주의보)     : 연하게(0.34) + 종류 색 테두리
+         *   warn(경보)        : 진하게(0.82) + 한 단계 짙은 색 굵은 테두리
+         *   값은 지도와 같다 — js/ocean-map/warnings/ocean_warn_active1.js 「단계별 그림」(ALERT_COLORS·STAGE_FILL_ALPHA·UPCOMING).
+         *   2026-12-26 전에는 주의보 회색 빗금 · 경보 빨간 빗금(✕)이었다. */
 
-        /* 풍랑 (초록) */
-        tr[data-type="wave"]    .wal-swatch[data-stage="upcoming"] { background: rgba(34,197,94,0.25); border:1px solid rgba(34,197,94,0.95); }
-        tr[data-type="wave"]    .wal-swatch[data-stage="watch"]    { background: repeating-linear-gradient(135deg, transparent 0 8.5px, rgba(156,163,175,0.55) 8.5px 9.75px), rgba(34,197,94,0.40); border:1px solid rgba(34,197,94,0.95); }
-        tr[data-type="wave"]    .wal-swatch[data-stage="warn"]     { background: repeating-linear-gradient(135deg, transparent 0 8.5px, rgba(248,113,113,0.55) 8.5px 9.75px), rgba(34,197,94,0.55); border:1px solid rgba(34,197,94,0.95); }
+        /* 풍랑 (남색) — 2026-12-26 사용자 확정으로 강풍과 색을 맞바꿨다 */
+        tr[data-type="wave"]    .wal-swatch[data-stage="upcoming"] { background: radial-gradient(rgba(30,64,175,0.42) 0.95px, transparent 1.4px) 0 0 / 6px 6px, #fff; border:1.5px dashed rgba(30,64,175,0.98); }
+        tr[data-type="wave"]    .wal-swatch[data-stage="watch"]    { background: rgba(30,64,175,0.34); border:1px solid rgba(30,64,175,0.95); }
+        tr[data-type="wave"]    .wal-swatch[data-stage="warn"]     { background: rgba(30,64,175,0.82); border:2px solid rgb(23,37,84); }
         /* 태풍 (빨강) */
-        tr[data-type="typhoon"] .wal-swatch[data-stage="upcoming"] { background: rgba(220,38,38,0.25); border:1px solid rgba(220,38,38,0.95); }
-        tr[data-type="typhoon"] .wal-swatch[data-stage="watch"]    { background: repeating-linear-gradient(135deg, transparent 0 8.5px, rgba(156,163,175,0.55) 8.5px 9.75px), rgba(220,38,38,0.40); border:1px solid rgba(220,38,38,0.95); }
-        tr[data-type="typhoon"] .wal-swatch[data-stage="warn"]     { background: repeating-linear-gradient(135deg, transparent 0 8.5px, rgba(248,113,113,0.55) 8.5px 9.75px), rgba(220,38,38,0.55); border:1px solid rgba(220,38,38,0.95); }
+        tr[data-type="typhoon"] .wal-swatch[data-stage="upcoming"] { background: radial-gradient(rgba(220,38,38,0.42) 0.95px, transparent 1.4px) 0 0 / 6px 6px, #fff; border:1.5px dashed rgba(220,38,38,0.98); }
+        tr[data-type="typhoon"] .wal-swatch[data-stage="watch"]    { background: rgba(220,38,38,0.34); border:1px solid rgba(220,38,38,0.95); }
+        tr[data-type="typhoon"] .wal-swatch[data-stage="warn"]     { background: rgba(220,38,38,0.82); border:2px solid rgb(127,29,29); }
+        /* 강풍(육지 바닷가 구역) — 초록(2026-12-26 풍랑과 맞바꿈). 발효 전은 점선만(점무늬 없음). [연계] js/ocean-map/warnings/ocean_warn_gale.js */
+        tr[data-type="gale"]    .wal-swatch[data-stage="upcoming"] { background: #fff; border:1.5px dashed rgba(34,197,94,0.98); }
+        tr[data-type="gale"]    .wal-swatch[data-stage="watch"]    { background: rgba(34,197,94,0.34); border:1px solid rgba(34,197,94,0.95); }
+        tr[data-type="gale"]    .wal-swatch[data-stage="warn"]     { background: rgba(34,197,94,0.82); border:2px solid rgb(21,128,61); }
+        /* 종류 아래 작은 글(바다 · 육지 · 바다·육지) */
+        .warn-active-legend-table .wal-where { display: block; font-size: calc(8.5px * var(--map-font-scale, 1)); font-weight: 500; color: #6b7280; line-height: 1.15; }
+        .warn-active-legend-table tr.wal-note td { font-size: 10px; color: #b45309; text-align: center; white-space: nowrap; }
 
         /* ============================================================
          * 기타 기상 (KMA 단기예보 PNG 오버레이) — 토글/팝아웃/슬라이더/범례
@@ -1873,7 +1874,9 @@
         }
         /* 클릭 팝업 — 컴팩트·가로형(한 줄). 내용 길이에 맞춰 가로로 늘어남(nowrap). */
         .mudflat-popup {
-            position: absolute;
+            /* relative — absolute 였을 때는 지도 말풍선 틀(ol.Overlay)의 폭이 0 이 되어 「가운데 맞춤」이 안 먹고
+               창이 누른 곳의 오른쪽으로만 뻗어 휴대폰 폭에서 화면 밖으로 나갔다(390 폭에서 69px — 2026-12-12 재현 · 사용자 「수정」) */
+            position: relative;
             min-width: 16.5rem;
             max-width: calc(100vw - 1.5rem);
             background: rgba(15, 25, 50, 0.95);
@@ -1911,14 +1914,7 @@
             line-height: 1;
             color: rgba(220, 230, 245, 0.7);
         }
-        /* 배경지도 클릭 위치 핀 (해양종합정보 공통) */
-        .ocean-click-pin {
-            color: #e23b3b;
-            font-size: 1.7rem;
-            line-height: 1;
-            pointer-events: none;
-            filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.5));
-        }
+        /* 배경지도 클릭 위치 핀은 이제 지도 그림(canvas) 안에 직접 그린다 — 모양은 js/ocean-map/map/ocean_map.js 의 _makeClickPinImage (2026-12-14, 아이폰 잔상) */
         /* 위험물(간출암·노출암) 탭 시 뜨는 말풍선 */
         .hazard-rock-popup {
             background: rgba(15, 25, 50, 0.92);
@@ -2601,6 +2597,11 @@
         }
     </style>
     <script>window.__SEAGNAL_PAGE = 'index2';</script>
+    <!-- [시작 화면 — 2026-12-26] 물이 차오르는 시작 화면을 그리는 부품. **머리의 첫 스크립트**여야 한다(순서 변경 금지).
+         여기서는 그리기를 맡을 별도 일꾼(Web Worker)과 캔버스만 미리 만들어 둔다. 아래 파일들을 받는 사이에 준비가 끝나서,
+         <body> 의 #splash-screen 뒤 인라인 스크립트(SplashWater.start)가 부르면 곧바로, 앱이 다른 스크립트를 읽느라 바쁜 동안에도 끊기지 않고 그린다.
+         (상세: js/splash/README.md 「일꾼」) -->
+    <script src="js/splash/splash_water.js?v=SplashWorker_20261226"></script>
     <title>SEA:GNAL(바다:그 날의 신호)</title>
     <meta property="og:title" content="SEA:GNAL(바다:그 날의 신호)">
     <!-- [공유 미리보기] 카카오톡 등에 링크를 보내면 보이는 그림·설명 (2026-11-19 사용자 지정 그림)
@@ -2644,16 +2645,11 @@
          crossorigin 필수(woff2 는 CORS 모드 페치 — 없으면 @font-face 가 재다운로드). -->
     <link rel="preload" as="font" type="font/woff2" crossorigin
           href="/assets/vendor/fonts/inter/UcC73FwrK3iLTeHuS_nVMrMxCp50SjIa1ZL7W0Q5nw.woff2">
-    <!-- [B안 캠페인] 스플래시 첫 화면에 즉시 보이는 제목 폰트(Jua)와 마스코트 이미지를
-         파싱 시점에 미리 받아 깜빡임 방지. Jua woff2 는 해시 파일명이라 1년 캐시(재다운로드 없음). -->
-    <link rel="preload" as="font" type="font/woff2" crossorigin
-          href="/assets/vendor/fonts/jua/jua-subset-45ef1e74fa79c4da.woff2">
-    <link rel="preload" as="image" href="images/mascot_lifevest_v1.webp">
     <link rel="stylesheet" href="/assets/vendor/fonts/fonts.css">
 
     <!-- Styles -->
-    <link rel="stylesheet" href="style.css?v=IconColor_20261209b">
-    <link rel="stylesheet" href="splash.css?v=Lifevest_20261120">
+    <link rel="stylesheet" href="style.css?v=NewsDate_20261225">
+    <link rel="stylesheet" href="splash.css?v=SplashWater_20261226">
 
 
     <!-- Font Awesome (자체 호스팅 — A안 단위 2-D 적용)
@@ -2783,9 +2779,22 @@
     </script>
     <link rel="stylesheet" href="js/marine-life/risk-forecast/risk_forecast.css?v=20261019beachui">
     <link rel="stylesheet" href="js/forecast/station-briefing/station_briefing.css?v=20261210more">
+    <!-- 관리자 센터 「API 설정」 탭 — 전부 .ak · .aks 아래라 다른 화면엔 영향 없음 -->
+    <link rel="stylesheet" href="js/admin/admin_api_keys.css?v=ApiCalls_20261225">
     <!-- 해양종합정보 「새 모드」(탭 10회 누르면 켜지는 통합 메뉴) — 전부 body.om-mode 아래라 평소 화면엔 영향 없음 -->
-    <link rel="stylesheet" href="js/ocean-map/menu/ocean_menu.css?v=20261211a">
+    <link rel="stylesheet" href="js/ocean-map/menu/ocean_menu.css?v=Gale_20261226">
     <link rel="stylesheet" href="js/ocean-map/layers/tide_points_layer.css?v=TitleFit_20261211">
+    <!-- PC 화면(왼쪽 막대 + 탭 11개) — 전부 body.pc-mode 아래라 휴대폰 화면엔 영향 없음. 순서 그대로(pc_warn.css 는 pc_shell.css 뒤) -->
+    <link rel="stylesheet" href="js/pc-layout/pc_layout.css?v=Pc_20261212a">
+    <link rel="stylesheet" href="js/pc-layout/pc_shell.css?v=Pc_20261212a">
+    <link rel="stylesheet" href="js/pc-layout/pc_map.css?v=Pc_20261212a">
+    <link rel="stylesheet" href="js/pc-layout/pc_safe.css?v=Pc_20261212a">
+    <link rel="stylesheet" href="js/pc-layout/pc_life.css?v=Pc_20261212a">
+    <link rel="stylesheet" href="js/pc-layout/pc_acc.css?v=Pc_20261212b">
+    <link rel="stylesheet" href="js/pc-layout/pc_news.css?v=Pc_20261212a">
+    <link rel="stylesheet" href="js/pc-layout/pc_home.css?v=Pc_20261212a">
+    <link rel="stylesheet" href="js/pc-layout/pc_warn.css?v=Pc_20261212c">
+    <link rel="stylesheet" href="js/pc-layout/pc_cctv.css?v=Pc_20261212a">
 </head>
 
 <body class="loading">
@@ -3064,27 +3073,18 @@
     }
     </script>
 
-    <!-- Splash Screen -->
+    <!-- Splash Screen (2026-12-26 새 시작 화면 — 사용자 확정 「새판 3.8초가 좋겠다. 확정할게.」)
+         가운데 파도·박동 로고가 그려지고, 자료를 다 불러오면 물이 차올라 글자를 띄워 올린 뒤 메인 화면이 나타난다.
+         그림은 전부 js/splash/splash_water.js 가 이 칸 안에 캔버스를 붙여 그린다(상세: js/splash/README.md).
+         아래 .splash-content 는 ①캔버스가 글자 모양·크기를 재는 원본(머리 줄과 같은 클래스)이고
+         ②그 스크립트가 못 뜰 때만 보이는 대체 화면이다(splash.css — 평소에는 투명). -->
     <div id="splash-screen" class="splash-screen">
         <div class="splash-content">
-            <!-- [B안 캠페인] 세로 배치: sp-top(여백) → 제목/안내문/마스코트 → sp-bot(여백) → 하단 브랜딩/진행바.
-                 크기·간격은 splash.css 에서 vw 기반 clamp 로 잡아 화면 크기에 비례(적응형). -->
-            <div class="splash-sp-top"></div>
-
-            <!-- 제목 '구명조끼=생명조끼' : 둥근 폰트(Jua) + 심장박동 애니메이션 -->
-            <div class="splash-vest"><span class="v1">구명조끼</span><span class="v2">생명조끼</span></div>
-            <p class="splash-promise">구명조끼, 집으로 돌아가는 <b>확실한 약속</b> <span class="heart">♥</span></p>
-            <!-- 마스코트(해양경찰청 구명조끼) : 통이미지 1장. width/height 명시로 레이아웃 흔들림(CLS) 방지 -->
-            <img class="splash-mascot" src="images/mascot_lifevest_v1.webp" width="820" height="522"
-                 alt="해양경찰 구명조끼를 입은 마스코트와 구명조끼">
-
-            <div class="splash-sp-bot"></div>
-
-            <!-- 하단 브랜딩 (앱 원본 폰트: 손글씨 Nanum Pen Script / Inter) -->
-            <p class="splash-subtitle-start">바다 : 그 날의 신호</p>
-            <h1 class="splash-title"><span class="splash-sea">SEA</span><span class="splash-accent">:</span><span
-                    class="splash-gnal">GNAL</span></h1>
-            <!-- 데이터 로딩 진행 표시 (가로 바 + % + 상태문구) — js/data.js 가 갱신 -->
+            <div class="splash-brand title-section" aria-hidden="true">
+                <div class="logo-subtitle">바다 : 그 날의 신호</div>
+                <div class="splash-brand-word"><span class="logo-text">SEA<span class="logo-accent">:</span>GNAL</span></div>
+            </div>
+            <!-- 데이터 로딩 진행 표시 (가로 바 + % + 상태문구) — js/data.js 가 갱신. 새 시작 화면에서는 물 높이와 안내 글이 이 구실을 한다 -->
             <div class="splash-progress" id="splash-progress">
                 <div class="splash-progress-row">
                     <div class="splash-progress-track">
@@ -3094,8 +3094,8 @@
                 </div>
                 <div class="splash-progress-label" id="splash-progress-label">앱 초기화…</div>
             </div>
-            <div class="splash-credit">이미지 출처: 해양경찰청</div>
-            <!-- 앱 버전·업데이트 날짜(2026-11-20 사용자 「Ver 1.3.0(17) · Updated 2026.11.20」 — 괄호 안은 빌드 번호 · 시작 화면 맨 아래 가운데). 새 판을 낼 때 이 줄을 고친다 -->
+            <!-- 앱 버전·업데이트 날짜(2026-11-20 사용자 「Ver 1.3.0(17) · Updated 2026.11.20」 — 괄호 안은 빌드 번호 · 시작 화면 맨 아래 가운데). 새 판을 낼 때 이 줄을 고친다.
+                 새 시작 화면에서는 splash_water.js 가 이 글자를 읽어 캔버스 맨 아래에 그린다 -->
             <div class="splash-version">Ver 1.3.0(17) · Updated 2026.11.20</div>
         </div>
     </div>
@@ -3105,12 +3105,14 @@
          차오르도록 목표를 올리고 상태 문구를 바꾼다. 단계가 길어도(머지 직후
          첫 접속 등) 끝으로 갈수록 느려지는 creep 으로 "멈춤"처럼 보이지 않게 한다.
        - window.SplashProgress.done(label): 즉시 100% + 완료 문구.
+       - window.SplashProgress.get(): 지금 목표(ceil %)·상태 문구·완료 여부를 돌려준다.
+         새 시작 화면(js/splash/splash_water.js)이 물 높이와 안내 글을 정하려고 읽는다.
        [연계] js/data.js fetchAllData() 의 각 단계에서 호출.
        [방어] 스플래시가 이미 제거된 뒤(수동 새로고침 등)에는 대상 요소가 없어
               자동으로 무시된다(no-op). data.js 보다 먼저 정의되어야 하므로
               스플래시 마크업 직후 인라인으로 둔다. */
     (function () {
-        var cur = 0, target = 0, raf = null;
+        var cur = 0, target = 0, raf = null, lastLabel = '앱 초기화…', finished = false;
         function els() {
             return {
                 fill:  document.getElementById('splash-progress-fill'),
@@ -3142,10 +3144,12 @@
                 if (ceil > target) target = ceil;
                 var e = els();
                 if (e.label && label != null) e.label.textContent = label;
+                if (label != null) lastLabel = label;
                 start();
             },
+            get: function () { return { ceil: target, label: lastLabel, done: finished }; },
             done: function (label) {
-                target = 100; cur = 100;
+                target = 100; cur = 100; finished = true;
                 if (raf) { cancelAnimationFrame(raf); raf = null; }
                 var e = els();
                 if (e.fill) { e.fill.style.width = '100%'; e.pct.textContent = '100%'; }
@@ -3154,6 +3158,7 @@
         };
     })();
     </script>
+    <script>if (window.SplashWater) window.SplashWater.start();</script><!-- 새 시작 화면(물이 차오르는 화면)을 그리기 시작한다 — 위 #splash-screen · SplashProgress 다음, 다른 스크립트보다 먼저(화면이 뜨자마자 그려야 한다). 그리는 부품(js/splash/splash_water.js)은 <head> 맨 앞에서 미리 받는다. 순서 변경 금지 -->
 
     <div class="app-container">
         <!-- Header -->
@@ -5705,38 +5710,43 @@
     <!-- 해구도 정보 모달은 app.js에서 동적으로 생성됨 -->
 
     <!-- 조석 데이터 및 로직 -->
-    <script src="js/shared/ui/ios_ui.js?v=IosUi_20261212"></script><!-- 아이폰·아이패드 전용 화면 보정(둥근 닫기 단추·끌어내려 닫기) — 맨 먼저 -->
+    <script src="js/error-report/screen_error_report.js?v=ScreenErr_20261220"></script><!-- 화면 오류를 서버에 한 줄로 알린다(세기만 — 관리자 앱 분석용). 뒤 파일들의 오류도 들으려고 맨 앞 -->
+    <script src="js/shared/ui/ios_ui.js?v=IosUi_20261213"></script><!-- 아이폰·아이패드 전용 화면 보정(둥근 닫기 단추·끌어내려 닫기·입력칸 자동 확대 막기) — 맨 먼저 -->
+    <script src="js/shared/ui/sheet_pull_close.js?v=SheetPull_20261215"></script><!-- 바텀시트 내용이 맨 위일 때 아무 곳이나 아래로 당겨 닫기(아이폰·갤럭시, PC 화면 제외) -->
     <script src="tide.js?v=Icon_20261209"></script>
     <script src="tide_calendar.js"></script>
     <script src="seaZonesData.js"></script>
     <!-- [구역 분할 2026-11-26] 제주도남쪽바깥먼바다 → 남서쪽·남동쪽바깥먼바다. 구역 표를 싣는 파일들보다 먼저(저장값 이어받기·전환 판정) -->
-    <script src="js/core/zone_split.js?v=ZoneOpen_20261205"></script>
+    <script src="js/core/zone_split.js?v=ZoneAlways_20261214"></script>
 
     <script src="zoneOverlayConfig.js?v=ZoneOpen_20261205"></script>
     <script src="gridCalibrationData.js"></script>
+    <script src="js/push/push_tap_report.js?v=PushTap_20261214"></script><!-- 푸시 알림을 눌러 들어온 것을 서버에 알린다(통계용) — fix_popup_logic.js 가 알림 주소를 지우기 전에 읽어야 한다 -->
     <script src="fix_popup_logic.js?v=EscPush4_20261206"></script>
     <script src="auto_refresh.js?v=TimeFormatUpdate_20260204"></script>
     <script src="buoyLocations.js"></script>
     <script src="seaZoneCoordinates.js"></script>
     <script src="seaZones.js?v=Icon_20261209"></script>
-    <script type="module" src="capacitor-plugins.js?v=WebSub_20261212"></script>
+    <script type="module" src="capacitor-plugins.js?v=TutAllowOn_20261215"></script>
     <link rel="stylesheet" href="kma_widget.css">
     <link rel="stylesheet" href="css/ai_chat.css"><!-- AI 챗봇 탭 스타일 -->
     <link rel="stylesheet" href="css/ios_ui.css?v=IosUi_20261212"><!-- 아이폰·아이패드로 접속했을 때만 걸리는 스타일(html.sg-ios) -->
+    <link rel="stylesheet" href="css/screen_transitions.css?v=Trans_20261226"><!-- 탭·팝업·펼치기의 움직임 모양(무엇이 언제 움직일지는 js/shared/ui/screen_transitions.js) -->
     <!-- [리팩토링] app.js를 15개 모듈로 분할 -->
-    <script src="js/core/config.js?v=ZoneOpen_20261205"></script>
+    <script src="js/core/config.js?v=Trans_20261226"></script>
     <script src="js/shared/utils/mappings.js?v=ZoneSplit2_20261128"></script>
     <script src="js/shared/utils/accident_codes.js?v=Kin001InfoNone_20260831"></script>
-    <script src="js/shared/utils/utils.js?v=Usage_20261123"></script>
-    <script src="js/forecast/alerts/data.js"></script>
+    <script src="js/shared/utils/utils.js?v=Gale_20261226"></script>
+    <script src="js/shared/utils/app_events.js?v=StatsB_20261214"></script><!-- 통계용 알림: 튜토리얼 대목 · 관심해역(하루 한 번) · 머문 시간 — 화면은 안 바뀐다 -->
+    <script src="js/forecast/alerts/data.js?v=LoadGuard_20261220"></script>
     <!-- 격상 가능성(풍랑경보·태풍특보 변경 가능성) — 카드 🔺 뱃지·빨강 상자 (data.js 다음·render.js 앞, 2026-11-19) -->
     <script src="js/forecast/alerts/escalation.js?v=IconColor_20261209"></script>
     <script src="js/forecast/alerts/zone_avg.js?v=ZoneMajor_20261205"></script>
-    <script src="js/forecast/alerts/render.js?v=HeadWrap_20261212"></script>
-    <script src="js/forecast/alerts/alert_history.js?v=Icon_20261209"></script>
+    <script src="js/forecast/alerts/render.js?v=RoLoop_20261219"></script>
+    <script src="js/forecast/alerts/alert_history.js?v=StatsB_20261214"></script>
     <script src="js/forecast/alerts/render_coastal.js"></script>
     <script src="js/forecast/alerts/marine.js?v=Icon_20261209"></script>
-    <script src="js/settings/settings.js?v=WebSub_20261212"></script>
+    <script src="js/settings/settings.js?v=NoCardZoneMig_20261214"></script>
     <script src="js/location-alert/location_alert_core.js"></script>
     <script src="js/location-alert/location_alert_background.js"></script>
     <script src="js/location-alert/location_alert_runtime.js"></script>
@@ -5750,10 +5760,10 @@
     <script src="js/forecast/outlook/forecast.js?v=Icon_20261209"></script>
     <script src="js/forecast/outlook/windy.js?v=OneSub_20261211"></script>
     <!-- 줄 맞춤(줄 끝 2~3글자 넘침은 그 줄 글자 간격을 좁힘) — 해상 기상 전망이 첫 화면에서 바로 쓰므로 그 앞에. 게시판·안내 팝업도 쓴다 (2026-11-18) -->
-    <script src="js/shared/ui/text_fit.js?v=OneLine_20261123"></script>
+    <script src="js/shared/ui/text_fit.js?v=Trans_20261226"></script>
     <!-- 지도 위 글자 배율(설정 「글자 크기」) — 지도 스크립트보다 먼저. [연계] core/app_init.js FontSizeManager.apply -->
     <script src="js/shared/ui/map_font.js?v=MapFont_20261211"></script>
-    <script src="js/forecast/outlook/marine_forecast.js?v=Icon_20261209"></script>
+    <script src="js/forecast/outlook/marine_forecast.js?v=PcHook_20261212"></script>
     <!-- 특보정보 탭 큰 아코디언 4개 — 한 번에 하나만 펼침(2026-11-19). 몸통 class 변화만 지켜보므로 순서에 민감하지 않다. -->
     <script src="js/forecast/main-accordion/main_accordion_solo.js?v=20261119solo"></script>
     <!-- 해상일기도 (KMA 날씨누리 GIF 차트) — 5개 파일 분할
@@ -5778,9 +5788,9 @@
     <script src="js/marine-life/swimming/swimming.js"></script>
 
     <!-- 해양종합정보 (히든 탭) -->
-    <script src="js/ocean-map/map/ocean_map.js?v=MapFont_20261211"></script>
+    <script src="js/ocean-map/map/ocean_map.js?v=PinCanvasStatsB_20261214"></script>
     <script src="js/ocean-map/map/ocean_markers.js?v=MapFont_20261211"></script>
-    <script src="js/ocean-map/bottom-sheet/ocean_bottom_sheet1.js?v=Tutorial_20261211"></script>
+    <script src="js/ocean-map/bottom-sheet/ocean_bottom_sheet1.js?v=PcHook_20261212"></script>
     <!-- 시트 슬라이더 모듈 — bottom_sheet2.js 가 STL.onRelease 를 wire 하므로 그 전에 로드되어
          OS.SheetTL 이 정의된 상태여야 함. (sheet1.js 가 OS 생성 → 여기서 OS.SheetTL 생성) -->
     <script src="js/ocean-map/bottom-sheet/ocean_sheet_timeline.js"></script>
@@ -5794,30 +5804,32 @@
     <script src="js/ocean-map/bottom-sheet/ocean_bottom_sheet_vsby.js?v=Hold_20261124b"></script>
     <!-- 해양종합정보 색칠 지도 위 수치 라벨(등치선·유향유속 화살표) 그리기 — ocean_overlay.js 가 씀 -->
     <script src="js/ocean-map/map/ocean_overlay_labels.js?v=MapFont_20261211"></script>
-    <script src="js/ocean-map/map/ocean_overlay.js"></script>
+    <script src="js/ocean-map/map/ocean_overlay.js?v=Trans_20261226"></script>
     <!-- 진북(North Up) 회전 컨트롤 — 3-state 사이클 + 잠금 상태 localStorage 보존 -->
     <script src="js/ocean-map/map/ocean_northup.js"></script>
     <script src="js/ocean-map/observation/ocean_buoy.js?v=MapFont_20261211"></script>
     <!-- 조석 지점(바다타임 지점 구역·핀 · 지점 조석 · 월별 물때) — [전체 메뉴] 「조석」 스위치 -->
-    <script src="js/ocean-map/layers/tide_points_layer.js?v=TitleFit_20261211"></script>
-    <script src="js/ocean-map/warnings/ocean_warn_zone.js?v=MapFont_20261211"></script>
+    <script src="js/ocean-map/layers/tide_points_layer.js?v=PcHook_20261212b"></script>
+    <script src="js/ocean-map/warnings/ocean_warn_zone.js?v=LandHole_20261226"></script>
     <!-- 태풍 진로/예보 오버레이 + 재생 애니메이션 (의존: ocean_map.js + /api/typhoon) -->
     <script src="js/typhoon/ocean_typhoon.js?v=MapFont_20261211"></script>
     <!-- 활성 특보 색칠 모듈 (5개 파일 분할, 의존: ocean_warn_zone.js + data.js + ocean_map.js) -->
-    <script src="js/ocean-map/warnings/ocean_warn_active1.js"></script>
+    <script src="js/ocean-map/warnings/ocean_warn_active1.js?v=Gale_20261225"></script>
     <script src="js/ocean-map/warnings/ocean_warn_active2.js"></script>
-    <script src="js/ocean-map/warnings/ocean_warn_active3.js?v=MapFont_20261211"></script>
-    <script src="js/ocean-map/warnings/ocean_warn_active4.js"></script>
-    <script src="js/ocean-map/warnings/ocean_warn_active5.js?v=ZoneSplit2_20261128"></script>
-    <script src="js/ocean-map/warnings/ocean_warn_vsby.js?v=MapFont_20261211"></script>
+    <script src="js/ocean-map/warnings/ocean_warn_active3.js?v=Gale_20261225"></script>
+    <!-- 강풍특보(육지 바닷가 82곳) 색칠 — 4·5 가 window.OceanWarnGale 을 부른다. [연계] /api/gale-zones · /api/gale-status -->
+    <script src="js/ocean-map/warnings/ocean_warn_gale.js?v=LandHole_20261226"></script>
+    <script src="js/ocean-map/warnings/ocean_warn_active4.js?v=Gale_20261225"></script>
+    <script src="js/ocean-map/warnings/ocean_warn_active5.js?v=Gale_20261225"></script>
+    <script src="js/ocean-map/warnings/ocean_warn_vsby.js?v=PcMerge_20261214"></script>
     <script src="js/ocean-map/timeline/ocean_timeline.js"></script>
     <!-- 천기 (KMA 단기예보 PNG 오버레이): 토글 버튼 + 5개 서브버튼 + 슬라이더/재생 + 범례 + 클릭 팝업 -->
-    <script src="js/ocean-map/layers/shrt_forecast_layer.js?v=Usage_20261123"></script>
+    <script src="js/ocean-map/layers/shrt_forecast_layer.js?v=Trans_20261226"></script>
     <!-- 물빠짐 (서해·남해 갯벌 노출 예측): 토글 버튼 + 시간 슬라이더/재생 + 2색 벡터 레이어 + 클릭 팝업
          (의존: ocean_map.js 의 window.__getOceanMap, /api/tide-field) -->
-    <script src="js/ocean-map/layers/tide_field.js?v=Usage_20260910"></script>
+    <script src="js/ocean-map/layers/tide_field.js?v=MudLock_20261212"></script>
     <!-- 시정예측 (KMA RDPS 시정/안개 PNG 오버레이): 토글 버튼 + 슬라이더/재생 + 범례 + 클릭 팝업 (천기 메커니즘 복제) -->
-    <script src="js/ocean-map/layers/vsby_forecast_layer.js"></script>
+    <script src="js/ocean-map/layers/vsby_forecast_layer.js?v=Trans_20261226"></script>
 
     <script src="js/admin/admin_trigger.js?v=IosUi_20261212"></script>
     <script src="js/notice/board/image_compress.js"></script>
@@ -5832,7 +5844,7 @@
          news.js·fishcond.js 는 notice_hub 가 탭을 열 때 부른다(window.NewsTab·window.FishcondTab). -->
     <!-- 당겨서 새로고침(2026-11-22) — notice_hub 가 시작할 때 window.PullRefresh 로 세 칸에 붙인다(그보다 먼저) -->
     <script src="js/shared/ui/pull_refresh.js?v=NHub_20261122b"></script>
-    <script src="js/notice/news/news.js?v=NHub_20261122"></script>
+    <script src="js/notice/news/news.js?v=StatsB_20261214"></script>
     <script src="js/notice/fishcond/fishcond.js?v=NHub_20261122"></script>
     <script src="js/notice/hub/notice_hub.js?v=PromoLite_20261128"></script>
     <!-- 공용 페이지네이션 helper (window.renderStandardPagination 노출)
@@ -5840,21 +5852,27 @@
          사용하므로 반드시 이 스크립트들보다 먼저 로드되어야 함 -->
     <script src="js/admin/pagination_helper.js"></script>
     <!-- 사용량 통계 기능 키 → 한글 이름표(화면·CSV 공용). admin_collect.js 보다 먼저 -->
-    <script src="js/shared/utils/usage_keys.js?v=TidePt_20261205c"></script>
+    <script src="js/shared/utils/usage_keys.js?v=StatsB_20261214"></script>
     <!-- [구독 현황] 구독자 수를 합계·ANDROID·iOS 로 나눠 읽는 계산(화면은 admin.js renderSubscriberTab 이 그린다). admin.js 보다 먼저 -->
     <script src="js/admin/admin_subscriber_view.js?v=SubPlat_20261212"></script>
-    <script src="js/admin/admin.js?v=SubPlat_20261212"></script>
+    <!-- [종합 통계 새 짜임 2026-12-14] 주제 탭 6개(요약·이용자·이용 패턴·특보 반응·기능·직군)와 새 화면. admin.js 가 틀을 맡긴다. admin.js 보다 먼저 -->
+    <script src="js/admin/admin_stats_insight.js?v=StatsB_20261214"></script>
+    <script src="js/admin/admin.js?v=DevNote_20261216"></script>
     <!-- [데이터 수집현황] 점검 탭 하위 화면(수집 목록·현재 원천 상태·오류·복구 이력). admin.js 의 renderAiForecastSubtab 을 쓰므로 그 뒤 -->
     <script src="js/admin/admin_data_status.js?v=CctvStatus_20261207"></script>
     <!-- [AI 브리핑] AI 탭 하위 탭(활동지점 안전 브리핑 생성 방식·모델·노출 범위·상태·미리보기). admin.js switchAiSubTab 이 부른다 -->
     <script src="js/admin/admin_station_briefing.js?v=20261211todoopen"></script>
     <!-- 관리자 → 「조석」 탭(다음 해 조석 1년치 수집 게이지·검토 하위 탭 — 2026-11-29) — admin.js switchUnifiedAdminTab('tide') 이 부른다 -->
     <script src="js/admin/admin_tide_year.js?v=Icon_20261209"></script>
+    <!-- 관리자 → 「클로드」 탭(클라우드 Claude 세션과 대화·정하실 것·예약 작업·보고함 — 2026-12-15) — admin.js switchUnifiedAdminTab('claude') 이 부른다 -->
+    <script src="js/admin/admin_claude_relay.js?v=Claude_20261216a"></script>
+    <!-- 관리자 → 「API 설정」 탭(만료일·수집 상태·키 관리 — 2026-12-25) — admin.js switchUnifiedAdminTab('api') 이 부른다 -->
+    <script src="js/admin/admin_api_keys.js?v=ApiCalls_20261225"></script>
     <!-- [AI 특보 분석] AI 탭 하위 탭(특보 읽기·참고사항 해석의 AI 우선순위). admin.js switchAiSubTab 이 부른다 -->
     <script src="js/admin/admin_bulletin_ai.js?v=Icon_20261209"></script>
     <!-- 게시판 관리 → 어황정보·오늘의 뉴스 칸(2026-11-21 시안 8-2·8-3) — admin_collect.js switchNhubAdminTab 이 부른다 -->
     <script src="js/admin/admin_news_hub.js?v=NHub_20261121"></script>
-    <script src="js/admin/admin_collect.js?v=Icon_20261209b"></script>
+    <script src="js/admin/admin_collect.js?v=ApiTab_20261225"></script>
     <script src="js/admin/admin_survey.js?v=IconColor_20261209"></script>
     <script src="js/admin/admin_report.js?v=Icon_20261209b"></script>
     <!-- [관리자와 대화] 관리자 센터 → 제보·신고 → 「관리자와 대화」 탭(방 목록·대화방). admin_report.js 다음(그 파일의 차단 함수 _blockReportUser 를 빌려 씀) -->
@@ -5864,17 +5882,18 @@
     <!-- [통보문 관리자 결정] 통보문 관찰 탭 맨 위 「관리자 확인 필요」 상자·건 화면(2026-12-01) -->
     <script src="js/admin/admin_bulletin_decide.js?v=Icon_20261209"></script>
     <!-- [위치 기반] 관리자 센터 위치 기반 탭: 이 기기 수집 GPS 위치 + 해상/육상 + 지도 팝업 -->
-    <script src="js/admin/admin_location_status.js?v=Exposure_20261119"></script>
+    <script src="js/admin/admin_location_status.js?v=Light_20261215"></script>
     <!-- [구역 편집] 이제 모달 탭이 아니라 /admin_zone_editor.html 독립 페이지로 분리(admin.js 의
          "구역 편집" 버튼이 새 창으로 엶) — admin_zone_editor.js 는 그 페이지가 직접 로드하므로
          여기서는 더 이상 스크립트를 얹지 않는다 -->
     <script src="js/engagement/report_user.js?v=IosTag_20261212"></script>
-    <script src="js/engagement/survey_user.js?v=Launch3_20261205"></script>
+    <script src="js/engagement/survey_user.js?v=Tutorial_20261214b"></script>
     <script src="js/settings/zone_guide.js?v=Icon_20261209"></script>
     <!-- 웹 푸시 관리자 시험(설정 창 카드 + 직접 발송 탭의 시험 기기 목록) — admin.js 다음 · alert_push.js 이전 -->
-    <script src="js/push/web_push.js?v=WebSub2_20261212"></script>
-    <script src="js/push/web_push_general.js?v=WebSub2_20261212"></script>
-    <script src="js/push/alert_push.js?v=Icon_20261209"></script>
+    <script src="js/push/web_push.js?v=NoCard_20261214"></script>
+    <script src="js/push/web_push_general.js?v=WebSub2_20261213"></script>
+    <script src="js/push/push_open.js?v=Bare_20261216"></script><!-- 푸시 알림을 누르면 그 화면을 다시 불러오기 없이 연다(아이폰 sw.js·안드로이드 앱 공용) -->
+    <script src="js/push/alert_push.js?v=PushPlat_20261214b"></script>
     <script src="js/shared/ui/ui_modal.js"></script>
     <!-- 내 위치(GPS) 버튼 진행 토스트 — 「위치정보를 확인하고 있어요」 스피너 → 초록 체크 → fade out (2026-11-18)
          버튼을 누를 때 호출되므로 위치 버튼 처리 파일들보다 늦게 로드돼도 된다. -->
@@ -5882,11 +5901,11 @@
     <!-- 날짜칸(type=date·datetime-local)을 누르면 기본 달력 대신 휠(년·월·일[·시·분]) 선택기 (2026-11-18)
          문서 전체에서 누름을 가로채므로 날짜칸을 만드는 파일들보다 늦게 로드돼도 된다. -->
     <script src="js/shared/ui/wheel_date_picker.js?v=20261118wdp2"></script>
-    <script src="js/core/app_init.js?v=MapFont_20261211"></script>
-    <script src="js/core/backbutton.js?v=TapTrap_20261212"></script>
+    <script src="js/core/app_init.js?v=Stats_20261214"></script>
+    <script src="js/core/backbutton.js?v=AppPluginCatch_20261220"></script>
     <!-- 알림 바로가기 주소(?assistant=ocean&layer=...) → 해양종합정보 레이어 자동 활성화. 태풍 푸시·위치 알림을 누르면 이 주소로 온다
          (AI 비서 기능은 2026-12-07 삭제 — 주소 이름 assistant 는 이미 깔린 앱이 쓰므로 그대로 둔다) -->
-    <script src="js/assistant/assistant_deeplink.js?v=Patch_20260706_01"></script>
+    <script src="js/assistant/assistant_deeplink.js?v=PushOpen_20261213"></script>
     <!-- HLS.js: 거제시 등 HLS 스트림 재생 (cctv4.js _initCctvHlsPlayer에서 사용) — 자체 호스팅 -->
     <script src="/assets/vendor/hls.js/hls.min.js"></script>
     <!-- ================================================================
@@ -5906,10 +5925,10 @@
          ================================================================ -->
     <script src="js/ocean-map/cctv/cctv1.js?v=Bt_20261209c"></script>
     <script src="js/ocean-map/cctv/cctv4.js?v=Bt_20261209c"></script>
-    <script src="js/ocean-map/cctv/ocean_cctv.js?v=MapFontPhoto_20261211"></script>
+    <script src="js/ocean-map/cctv/ocean_cctv.js?v=Gale_20261226"></script>
 
     <!-- AI 챗봇: 관리자 검토센터+법령 챗봇 · ai-chat-section 렌더 (index2_patch 앞) -->
-    <script src="js/ai-chat/ai_chat.js?v=IosUi_20261212"></script>
+    <script src="js/ai-chat/ai_chat.js?v=StatsB_20261214"></script>
 
     <!-- index2 전용 패치: 종합기상 탭 + 헤더 유지 -->
     <script src="js/core/index2_patch.js?v=TabKeep_20261016"></script>
@@ -5957,7 +5976,7 @@
 
     <!-- 해양안전생활 (해양생활 탭 10회 연타 진입) — index2_patch 가 감싼
          switchMainTab/switchSubTab 위에 한 겹 더 얹으므로 반드시 그 뒤에 로드 -->
-    <script src="js/marine-life/risk-forecast/risk_format.js?v=20261018basis"></script>
+    <script src="js/marine-life/risk-forecast/risk_format.js?v=Trans_20261226"></script>
     <script src="js/marine-life/risk-forecast/risk_api.js?v=20261010"></script>
     <script src="js/marine-life/risk-forecast/risk_map_layer.js?v=20261019all"></script>
     <script src="js/marine-life/risk-forecast/risk_slider.js?v=20261016t24"></script>
@@ -5968,12 +5987,30 @@
     <script src="js/marine-life/risk-forecast/risk_forecast.js?v=20261019all"></script>
     <script src="js/marine-life/safety/life_safety.js?v=KeepOn_20261124"></script>
     <!-- 해양종합정보 「새 모드」 통합 메뉴 — life_safety.js 가 감싼 탭 전환 위에 한 겹 더 얹으므로 반드시 그 뒤 -->
-    <script src="js/ocean-map/menu/ocean_menu.js?v=TideFavOnly_20261205"></script>
+    <script src="js/ocean-map/menu/ocean_menu.js?v=TideBaseKeep_20261212"></script>
+    <!-- PC 화면 — ocean_menu.js 바로 다음, 순서 그대로(pc_home_data → pc_home_typhoon → pc_home 순서가 바뀌면 「내 바다」가 안 열린다) -->
+    <script src="js/pc-layout/pc_alert_map.js?v=Gale_20261226"></script>
+    <script src="js/pc-layout/pc_layout.js?v=Pc_20261212a"></script>
+    <script src="js/pc-layout/pc_spot_list.js?v=Pc_20261212a"></script>
+    <script src="js/pc-layout/pc_shell.js?v=Pc_20261212a"></script>
+    <script src="js/pc-layout/pc_place.js?v=Pc_20261212a"></script>
+    <script src="js/pc-layout/pc_safe.js?v=Pc_20261212a"></script>
+    <script src="js/pc-layout/pc_warn_overlay.js?v=Pc_20261212c"></script>
+    <script src="js/pc-layout/pc_warn.js?v=Pc_20261212c"></script>
+    <script src="js/pc-layout/pc_map.js?v=Pc_20261212a"></script>
+    <script src="js/pc-layout/pc_life.js?v=Pc_20261212a"></script>
+    <script src="js/pc-layout/pc_acc.js?v=Pc_20261212b"></script>
+    <script src="js/pc-layout/pc_cctv.js?v=Pc_20261212a"></script>
+    <script src="js/pc-layout/pc_news.js?v=Pc_20261212a"></script>
+    <script src="js/pc-layout/pc_home_data.js?v=Pc_20261212a"></script>
+    <script src="js/pc-layout/pc_home_typhoon.js?v=Pc_20261212a"></script>
+    <script src="js/pc-layout/pc_home.js?v=Pc_20261212a"></script>
+    <script src="js/pc-layout/pc_search.js?v=Pc_20261212a"></script>
     <!-- 활동지점 안전 브리핑(해양예보 탭 아코디언, 설계서 §11) — 바로가기가 위험예측(risk_forecast.js)·탭 전환(life_safety.js)을,
          [기준 상세] 문안이 risk_basis_content.js 의 RiskBasisContent 를 쓰므로 그 뒤. 렌더 → 기준 문안 → 관할 고르기 탭(picker) → 본체 순서. -->
     <!-- 위험예측 배경 지도·바텀시트 부품(설계서 §11.10.24) — risk_*.js(RiskMapLayer·RiskSheet·RiskMarine) 뒤, 렌더 앞 -->
     <script src="js/forecast/station-briefing/station_briefing_riskmap.js?v=20261019all"></script>
-    <script src="js/forecast/station-briefing/station_briefing_render.js?v=More_20261211"></script>
+    <script src="js/forecast/station-briefing/station_briefing_render.js?v=RoLoop_20261218"></script>
     <script src="js/forecast/station-briefing/station_briefing_basis.js?v=20261116aichain"></script>
     <script src="js/forecast/station-briefing/station_briefing_picker.js?v=20261017sb9"></script>
     <script src="js/forecast/station-briefing/station_briefing.js?v=20261123block"></script>
@@ -5981,12 +6018,12 @@
     <!-- 관심해역 설정 화면 — 「해역별 특보현황」 ⚙ (forecast/alerts/render.js openAlertZoneSetup)가 누를 때 연다.
          상세: js/onboarding/README.md
          (2026-11-15 온보딩 튜토리얼 js/tutorial/tutorial.js 삭제 — 이 화면은 ⚙ 가 쓰므로 남김) -->
-    <script src="js/onboarding/zone_setup.js?v=WebSub_20261212"></script>
-    <!-- 첫 실행 튜토리얼(2026-12-11 신설 — 설계 js/onboarding/tutorial.design.md). 지금은 시험 기간이라 자동으로 뜨지 않고,
-         하단 「해양종합정보」 탭을 5초 안에 10번 누를 때만 열린다. 순서 = 엔진 → 관심해역 단계 → 조석·기상 단계(단계 순서가 곧 로드 순서). -->
-    <script src="js/onboarding/tutorial_core.js?v=Tutorial_20261213"></script>
-    <script src="js/onboarding/tutorial_zone.js?v=Tutorial_20261213f"></script>
-    <script src="js/onboarding/tutorial_steps.js?v=Tutorial_20261213b"></script>
+    <script src="js/onboarding/zone_setup.js?v=Trans_20261226"></script>
+    <!-- 첫 실행 튜토리얼(2026-12-11 신설 — 설계 js/onboarding/tutorial.design.md). 기기마다 한 번 저절로 열리고(tutorial_zone.js),
+         설정 창 [튜토리얼 다시하기]로 다시 연다(하단 탭 10번 숨은 진입은 2026-12-13 지움). 순서 = 엔진 → 관심해역 단계 → 조석·기상 단계(단계 순서가 곧 로드 순서). -->
+    <script src="js/onboarding/tutorial_core.js?v=StatsB_20261214"></script>
+    <script src="js/onboarding/tutorial_zone.js?v=Tutorial_20261214pc"></script>
+    <script src="js/onboarding/tutorial_steps.js?v=Gale_20261226"></script>
 
     <!-- 선택적 차단 표시용 스타일 (버튼 자물쇠 배지 / 해상일기도·바텀시트 점검중) -->
     <style>
@@ -6636,8 +6673,6 @@
 
                 <!-- 1. 관심 해역 설정 탭 -->
                 <div id="tab-zones" class="settings-tab-content active">
-                    <!-- 웹 푸시 구독 카드(관리자 시험) — 앱이 아닌 브라우저 + 관리자 열쇠가 유효할 때만 js/push/web_push.js initSettingsCard 가 채우고 보인다 -->
-                    <div id="web-push-test-card" hidden></div>
                     <!-- 「홈 화면에 추가」 안내(아이폰·아이패드 사파리 탭 · 서버 공개 스위치가 켜져 있을 때만) — js/push/web_push_general.js renderGuide 가 채운다 -->
                     <div id="web-push-guide-card" hidden></div>
                     <div id="interest-area-card"
@@ -7231,6 +7266,9 @@
         </div>
     </div>
 </div>
+
+<!-- 화면 전환(탭·팝업·펼치기의 움직임, 2026-12-26) — 맨 마지막: 화면에 든 창이 모두 만들어진 뒤, 다른 누름 처리보다 나중에 붙어야 한다 -->
+<script src="js/shared/ui/screen_transitions.js?v=Trans_20261226"></script>
 
 </body>
 

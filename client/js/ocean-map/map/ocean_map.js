@@ -1098,23 +1098,71 @@
 
     // [공통 클릭 핀] 배경지도를 누른 위치에 핀 1개를 표시한다(다른 곳 누르면 이동).
     //   해양종합정보 공통 — 물빠짐/바텀시트 등과 무관하게 "내가 누른 지점" 표시용.
-    let _clickPinOverlay = null;
+    //   [그리는 방식 — 2026-12-14 바꿈] 핀을 화면 요소(ol.Overlay + CSS filter: drop-shadow)로 얹지 않고 **지도 그림(canvas) 안에 직접 그린다.**
+    //     사용자(아이폰): 「핀이 꼽힌데는 잔상이 모두 남고있음」「클릭하는 순간 핀 꼽힌곳은 잔상이 남고 화면이 이동되면서 버벅거리면서 이동됨」
+    //     「핀포인트가 문제같은데 ?」「아이폰에서만 발생하는 문제임.」 — 처음 누르기 전에는 지도 위에 보이는 화면 요소가 없고(태풍 말풍선 둘은 숨겨져 있다 — 운영 화면에서 확인), 누른 뒤부터 이 핀이 계속 남았다.
+    //     사파리 계열(WebKit)에는 drop-shadow 를 단 요소가 움직일 때 옛 자리가 지워지지 않는 알려진 결함이 있다(bugs.webkit.org 202472).
+    //     지도 그림 안에 그리면 핀은 지도와 한 장이라 따로 남을 수 없다. ⚠아이폰 실기에서 이것으로 낫는지는 확인하지 못했다.
+    //   [연계] ← handleMapClick · tide_field.js(지우기) · 우측 기능 버튼(지우기) / 방식은 ocean_overlay.js 의 파티클 합성(빈 레이어의 그리기 알림에 얹기)과 같다
+    let _clickPinLayer = null, _clickPinCoord = null, _clickPinImg = null;
+    const CLICK_PIN_PAD = 6;   // 핀 그림 둘레 여백(CSS px) — 그림자가 잘리지 않게
+
+    /**
+     * 빨간 위치 핀(물방울 + 가운데 구멍 + 아래 그림자) 그림을 한 번 만들어 둔다. 예: 글자 크기 16px 화면 → 높이 27.2px 핀.
+     * 종전 모양(1.7rem 빨강 #e23b3b 위치 아이콘 + drop-shadow(0 2px 3px rgba(0,0,0,.5)))에 맞췄다.
+     * @returns {{canvas: HTMLCanvasElement, w: number, h: number}} canvas=핀 그림, w·h=CSS px 크기(여백 포함)
+     * [연계] ← oceanDropClickPin(처음 한 번) / → _drawClickPin 이 지도 그림에 옮겨 그린다
+     */
+    function _makeClickPinImage() {
+        const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+        const ph = rem * 1.7, pw = ph * 0.75, R = Math.max(1, window.devicePixelRatio || 1);
+        const w = pw + CLICK_PIN_PAD * 2, h = ph + CLICK_PIN_PAD * 2;
+        const c = document.createElement('canvas');
+        c.width = Math.ceil(w * R); c.height = Math.ceil(h * R);
+        const ctx = c.getContext('2d'), k = ph / 512;      // 384×512 칸에 그린 모양을 ph 높이로 줄인다
+        ctx.setTransform(R, 0, 0, R, 0, 0);
+        ctx.shadowColor = 'rgba(0, 0, 0, 0.5)'; ctx.shadowOffsetY = 2 * R; ctx.shadowBlur = 3 * R;
+        ctx.translate(CLICK_PIN_PAD, CLICK_PIN_PAD); ctx.scale(k, k);
+        ctx.beginPath();
+        ctx.arc(192, 192, 192, 143.13 * Math.PI / 180, 36.87 * Math.PI / 180, false);   // 머리(원) — 아래 뾰족한 끝으로 이어지는 두 접점 사이
+        ctx.lineTo(192, 512); ctx.closePath();                                           // 뾰족한 끝 = 누른 지점
+        ctx.moveTo(256, 192); ctx.arc(192, 192, 64, 0, Math.PI * 2, true);               // 가운데 구멍
+        ctx.fillStyle = '#e23b3b'; ctx.fill('evenodd');
+        return { canvas: c, w: w, h: h };
+    }
+
+    /** 지도를 한 장 그릴 때마다(끌기·움직임 중에도) 핀을 그 위에 옮겨 그린다. @param {object} re OL 그리기 알림(context·frameState) [연계] ← _clickPinLayer 'postrender' */
+    function _drawClickPin(re) {
+        if (!_clickPinCoord || !_clickPinImg || !re || !re.context || !re.frameState) return;
+        const t = re.frameState.coordinateToPixelTransform, pr = re.frameState.pixelRatio || 1, c = _clickPinCoord;
+        const x = t[0] * c[0] + t[2] * c[1] + t[4], y = t[1] * c[0] + t[3] * c[1] + t[5];   // 누른 지점의 화면 자리(CSS px)
+        const ctx = re.context, im = _clickPinImg;
+        ctx.save();
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        // 뾰족한 끝이 누른 지점 1px 아래에 오게(종전 offset [0, 1])
+        ctx.drawImage(im.canvas, (x - im.w / 2) * pr, (y + 1 - (im.h - CLICK_PIN_PAD)) * pr, im.w * pr, im.h * pr);
+        ctx.restore();
+    }
+
     window.oceanDropClickPin = function (map, coordinate) {
         if (!map || !coordinate || typeof ol === 'undefined') return;
-        if (!_clickPinOverlay) {
-            const el = document.createElement('div');
-            el.className = 'ocean-click-pin';
-            el.innerHTML = '<i class="fa-solid fa-location-dot"></i>';
-            _clickPinOverlay = new ol.Overlay({
-                element: el, positioning: 'bottom-center', offset: [0, 1], stopEvent: false
+        if (!_clickPinLayer) {
+            _clickPinImg = _makeClickPinImage();
+            // 빈 레이어 — 담긴 것이 없어 누름 판정에 걸리지 않는다. 그리기 알림(postrender)에서 핀만 그린다. 다른 레이어보다 위(zIndex).
+            _clickPinLayer = new ol.layer.Vector({
+                source: new ol.source.Vector(), zIndex: 2000, updateWhileAnimating: true, updateWhileInteracting: true
             });
-            map.addOverlay(_clickPinOverlay);
+            _clickPinLayer.on('postrender', _drawClickPin);
+            map.addLayer(_clickPinLayer);
         }
-        _clickPinOverlay.setPosition(coordinate);
+        _clickPinCoord = coordinate.slice();
+        _clickPinLayer.changed();
     };
     // 핀 제거(위치 해제) — 물빠짐 종료 등에서 호출.
     window.oceanClearClickPin = function () {
-        if (_clickPinOverlay) _clickPinOverlay.setPosition(undefined);
+        if (!_clickPinCoord) return;
+        _clickPinCoord = null;
+        if (_clickPinLayer) _clickPinLayer.changed();
     };
 
     function handleMapClick(evt) {
@@ -1273,7 +1321,8 @@
         // showOceanBottomSheet 진입에도 동일 가드 있음 — 여기서는 빠른 early-return.
         const _sheetEl = document.getElementById('ocean-bottom-sheet');
         if (_sheetEl && _sheetEl.style.display !== 'none' &&
-            _sheetEl.classList.contains('open')) {
+            _sheetEl.classList.contains('open') &&
+            !document.body.classList.contains('pc-mode')) {      // [PC 화면] 지도가 가려지지 않으므로 다른 지점을 누르면 바뀐다(js/pc-layout/pc_layout.js)
             return;
         }
 
@@ -1424,6 +1473,7 @@
                 }
                 closeSearchDropdown();
                 document.getElementById('ocean-search-input').value = name;
+                if (window.trackUsage) window.trackUsage('map.search_pick');   // [사용량 2026-12-14] 검색 결과를 골라 그곳으로 갈 때 1건(글자를 치는 것은 세지 않는다)
             });
         });
     }

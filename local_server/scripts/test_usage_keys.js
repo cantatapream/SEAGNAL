@@ -42,7 +42,7 @@ function listClientJs(dir, out) {
 // ── ① 발신 키 ⊂ 이름표 ──────────────────────────────────────────────
 // trackUsage 를 부르는 파일 안의 '접두어.키' 꼴 문자열 리터럴을 전부 모은다.
 //   (오버레이·천기 레이어처럼 변수로 넘기는 키도 결국 같은 파일 안에 리터럴로 있다)
-const KEY_RE = /'((?:main|buoy|chart|ocean|shrt|sheet|life|safety|briefing|risk|menu|hub|chat|settings)\.[A-Za-z0-9_.가-힣]+)'/g;   // briefing·risk = 2026-10-18 연안 안전 브리핑·위험예측 묶음
+const KEY_RE = /'((?:main|buoy|chart|ocean|shrt|sheet|life|safety|briefing|risk|menu|hub|chat|settings|tab)\.[A-Za-z0-9_.가-힣]+)'/g;   // briefing·risk = 2026-10-18 연안 안전 브리핑·위험예측 묶음
 const emitted = new Map(); // key -> 첫 발견 파일
 listClientJs(path.join(ROOT, 'client/js'), []).forEach(f => {
     const src = fs.readFileSync(f, 'utf8');

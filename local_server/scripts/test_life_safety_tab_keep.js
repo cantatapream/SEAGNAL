@@ -359,10 +359,14 @@ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'tab-keep-'));
  await check('12 물빠짐 시간 슬라이더(넷째 칸) — 메인탭·하위 탭 다녀와도 같은 칸·말풍선, 그 시각으로 다시 받음',async()=>{
   await page.evaluate(()=>{const v=window.getOceanMap().getView();v.setCenter(ol.proj.fromLonLat([126.5,37.0]));v.setZoom(12);});await settle(300);
   await page.evaluate(()=>document.getElementById('ocean-mudflat-toggle-btn').click());await page.waitForFunction(()=>document.getElementById('mudflat-slider-bar').style.display==='flex',null,{timeout:8000});await settle(500);
+  // [2026-12-12] 갯벌은 켜면 대한민국 전체 보기로 옮기고 「보고 싶은 곳을 누르세요」 안내만 띄운다(사용자 「대한민국 전체가 나오되 … 클릭하면 해당 구역으로 자동 이동되며 확대」) —
+  //   전국 보기에서는 자료를 받지 않으므로, 사용자가 한 곳을 골라 확대한 상태를 만든 뒤 슬라이더를 본다(그 전에는 켠 자리(줌 12)에서 바로 받았다).
+  assert.ok(await page.evaluate(()=>window.getOceanMap().getView().getZoom()<11.5),'전제: 켜면 전국 보기(표출 줌 미만)');
+  await page.evaluate(()=>{const v=window.getOceanMap().getView();v.setCenter(ol.proj.fromLonLat([126.5,37.0]));v.setZoom(12);});await settle(900);
   await page.evaluate(()=>{const s=document.getElementById('mudflat-slider');s.value='3';s.dispatchEvent(new Event('input'));});
   const iso3='2026-10-12T01:30:00.000Z';
   await page.waitForFunction(()=>document.getElementById('mudflat-tooltip').textContent==='10/12 10:30',null,{timeout:5000});await settle(500);
-  assert.ok(log.tide.includes(iso3),'전제: 넷째 칸(01:30Z = 10:30 KST)을 받았다(켤 때 모든 칸을 미리 받는다)');
+  assert.ok(log.tide.includes(iso3),'전제: 넷째 칸(01:30Z = 10:30 KST)을 받았다(확대한 뒤 그 칸을 받는다)');
   const look=()=>page.evaluate(()=>({v:document.getElementById('mudflat-slider').value,tip:document.getElementById('mudflat-tooltip').textContent}));
   // bothTrips 대신 직접 돈다 — 켤 때 나머지 칸을 미리 받는 요청이 떠난 뒤에도 조금 늦게 도착하므로, 떠나고 잠시 뒤에 요청 수를 적어야
   // 「돌아와 맨 먼저 받은 칸」을 가려낼 수 있다(bothTrips 로 돌렸을 때 앞 왕복의 미리 받기가 섞여 들어온 것을 실측).
@@ -400,7 +404,9 @@ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'tab-keep-'));
  /** 휴대폰 뒤로가기 한 번(웹 환경은 backbutton.js 의 history 트랩이 popstate 로 받는다). */
  //   시험 서버에는 특보 API 가 없어 「서버 점검」 안내(admin_trigger.js)가 떠 뒤로가기 목록에 들어간다. 그 항목은 뒤로가기로
  //   닫으면 페이지를 새로 고치므로(backbutton.js wrapMaintenancePopup) 누르기 전에 그 안내만 걷어 낸다(목록에서도 빠진다).
- const back=async()=>{await page.evaluate(()=>['server-maintenance-popup','network-error-popup'].forEach(id=>{const e=document.getElementById(id);if(e)e.remove();}));await settle(50);
+ //   걷어 낸 것이 있으면 1.6초 기다린다 — backbutton.js 는 팝업이 「뒤로가기가 아닌 길」로 닫힌 뒤 1.5초 안의 뒤로가기 한 번을
+ //   그 팝업을 닫으려던 것으로 보고 삼킨다(JUST_CLOSED_MS, 2026-12-14). 시험이 안내를 걷어 낸 것까지 거기에 걸리면 안 된다.
+ const back=async()=>{const gone=await page.evaluate(()=>['server-maintenance-popup','network-error-popup'].filter(id=>{const e=document.getElementById(id);if(e)e.remove();return !!e;}).length);await settle(gone?1600:50);
   await page.evaluate(()=>history.back());await settle(400);};
  const stack=()=>page.evaluate(()=>window.PopupStack.list().filter(id=>!/^(server-maintenance|network-error)-popup$/.test(id)));
  const fishOpen=()=>page.evaluate(()=>document.getElementById('fishing-bottomsheet').classList.contains('active'));

@@ -263,8 +263,85 @@ const NONE = { updateAvailable: false, flexibleAllowed: false, inProgress: false
     check('관리자 센터 미리 보기용으로 내보낸다', /window\.SeagnalUpdatePopup = \{/.test(src));
     const adminSrc = fs.readFileSync(path.join(root, 'client', 'js', 'admin', 'admin.js'), 'utf8');
     check('관리자 버전 탭에 미리 보기 버튼·입력 안내가 있다', /onclick="previewUpdatePopup\(\)"/.test(adminSrc) && /window\.previewUpdatePopup = function/.test(adminSrc) && /「\|」 뒤 = 작은 설명/.test(adminSrc));
-    check('index2.html 이 바뀐 안내 창 코드를 새로 받는다(캐시 번호)', /capacitor-plugins\.js\?v=(AdminChat_20261208|Tutorial_20261213|WebSub_20261212)/.test(fs.readFileSync(path.join(root, 'client', 'index2.html'), 'utf8')));
+    check('index2.html 이 바뀐 안내 창 코드를 새로 받는다(캐시 번호)', /capacitor-plugins\.js\?v=(AdminChat_20261208|Tutorial_20261213|PushOpen_20261213|WebSub_20261212|Tutorial_20261214|UpdDiag_20261214|PushTap_20261214|TutAllowOn_20261215)/.test(fs.readFileSync(path.join(root, 'client', 'index2.html'), 'utf8')));
     check('안내 창 아이콘 그림 파일이 있다', fs.existsSync(path.join(root, 'client', 'assets', 'app_update_icon.png')));
+
+    console.log('\n[진단] 앱을 켤 때 어디서 끝났는지 한 줄 남긴다 → 관리자 센터 버전 탭 (2026-12-14)');
+    const DIAG = 'seagnal_inapp_update_diag';
+    const stepOf = (res) => { try { return JSON.parse(res.store[DIAG]).step; } catch (_) { return null; } };
+    const cases = [
+        ['플러그인 없음(옛 앱)', { plugin: null }, 'no-plugin'],
+        ['Play 에 못 물음', { plugin: mkPlugin(new Error('not owned')) }, 'check-failed'],
+        ['빈 답', { plugin: { check: async () => null, addListener() { }, start: async () => ({}) } }, 'check-empty'],
+        ['모름', { plugin: mkPlugin({ known: false, updateAvailable: false }) }, 'unknown'],
+        ['다 받아 둠', { plugin: mkPlugin({ updateAvailable: true, flexibleAllowed: true, inProgress: false, downloaded: true }) }, 'downloaded'],
+        ['내려받는 중', { plugin: mkPlugin({ updateAvailable: false, flexibleAllowed: false, inProgress: true, downloaded: false }) }, 'in-progress'],
+        ['★Play 가 "새 버전 없음"', { plugin: mkPlugin(NONE) }, 'not-available'],
+        ['유연형 불가', { plugin: mkPlugin({ updateAvailable: true, flexibleAllowed: false, inProgress: false, downloaded: false }) }, 'not-flexible'],
+        ['★24시간 안에 이미 물음', { plugin: mkPlugin(AVAIL), store: { [ASKED]: String(Date.now() - 60 * 1000) } }, 'gap'],
+        ['창에서 [업데이트]', { plugin: mkPlugin(AVAIL) }, 'asked-accepted'],
+        ['창에서 나중에', { plugin: mkPlugin(AVAIL, () => ({ started: true, accepted: false })) }, 'asked-later'],
+        ['창을 못 띄움', { plugin: mkPlugin(AVAIL, () => { throw new Error('boom'); }) }, 'start-failed'],
+    ];
+    for (const [name, opt, want] of cases) {
+        r = await run(opt);
+        check(`${name} → 기록 '${want}'`, stepOf(r) === want, r.store[DIAG]);
+    }
+    r = await run({ plugin: mkPlugin(new Error('not owned')) });
+    check('못 물은 까닭(detail)·시각(at)을 함께 적는다', (() => { const d = JSON.parse(r.store[DIAG]); return d.detail === 'not owned' && d.at > 0 && d.info === null; })(), r.store[DIAG]);
+    r = await run({ plugin: mkPlugin(Object.assign({ availableVersionCode: 18 }, NONE)) });
+    check('Play 의 답(info)을 그대로 함께 적는다', JSON.parse(r.store[DIAG]).info.availableVersionCode === 18, r.store[DIAG]);
+    r = await run({ plugin: mkPlugin(AVAIL), native: false });
+    check('웹(네이티브 아님) → 기록을 남기지 않는다', !(DIAG in r.store));
+    {   // 창이 떠 있는 동안(답하기 전)에는 'asking' 이 남아 있다
+        let seen = null; const st = {};
+        p = mkPlugin(AVAIL, () => { seen = JSON.parse(st[DIAG]).step; return { started: true, accepted: true }; });
+        await run({ plugin: p, store: st });
+        check("Play 창이 떠 있는 동안의 기록은 'asking'", seen === 'asking', seen);
+    }
+    {   // 저장소가 막혀 있어도 업데이트 흐름은 그대로(진단 줄만 없다)
+        p = mkPlugin(AVAIL);
+        const c = await run({ plugin: p, store: new Proxy({}, { set() { throw new Error('quota'); }, has() { return false; } }) });
+        check('저장소를 못 써도 Play 창까지 간다(진단은 업데이트를 막지 않는다)', p.calls.includes('start') && !c.popup, p.calls);
+    }
+    {   // 관리자 화면이 읽는 창구 — checkNow 는 묻기만 한다
+        const st = { [ASKED]: '123' };
+        p = mkPlugin(Object.assign({ known: true, availableVersionCode: 18 }, AVAIL));
+        const c = { console, Date, Number, String, Math, JSON, Promise, setTimeout: () => 0, document: {}, localStorage: { getItem: (k) => (k in st ? st[k] : null), setItem: (k, v) => { st[k] = String(v); }, removeItem: (k) => { delete st[k]; } } };
+        c.window = { Capacitor: { isNativePlatform: () => true, Plugins: { SeagnalAppUpdate: p } } };
+        vm.createContext(c); vm.runInContext(code, c);
+        const D = c.window.SeagnalInAppUpdateDiag;
+        const before = JSON.stringify(st);
+        const ans = await D.checkNow();
+        check('checkNow → Play 의 답을 그대로 돌려준다', ans.info && ans.info.updateAvailable === true && ans.info.availableVersionCode === 18, ans);
+        check('★checkNow 는 창을 띄우지 않고(start 0번) 기록도 바꾸지 않는다', !p.calls.includes('start') && JSON.stringify(st) === before, [p.calls, st]);
+        check('askedAt·last 를 읽는다(기록 없으면 null)', D.askedAt() === 123 && D.last() === null);
+        c.window.Capacitor.Plugins = {};
+        check('플러그인이 없으면 checkNow → no-plugin', (await D.checkNow()).error === 'no-plugin');
+        c.window.Capacitor.Plugins = { SeagnalAppUpdate: mkPlugin(new Error('not owned')) };
+        check('Play 에 못 물으면 checkNow → 그 까닭', (await D.checkNow()).error === 'not owned');
+    }
+    {   // 관리자 화면 쪽 — 기록 이름 ↔ 사람 말 표가 1:1
+        const A = adminSrc.slice(adminSrc.indexOf('// [앱 안 업데이트 진단 2026-12-14]'), adminSrc.indexOf('// [앱 안 업데이트 진단 끝]'));
+        const noted = [...new Set([...src.matchAll(/noteInAppUpdate\((?:r && r\.accepted \? )?'([a-z-]+)'(?: : '([a-z-]+)')?/g)].flatMap((m) => [m[1], m[2]].filter(Boolean)))].sort();
+        const table = [...A.slice(A.indexOf('var T = {'), A.indexOf('return T[rec.step]')).matchAll(/^\s+'([a-z-]+)':/gm)].map((m) => m[1]).sort();
+        check('앱이 적는 기록 이름 13가지 = 관리자 화면의 풀이 표(빠진 것·남는 것 없음)', noted.length === 13 && JSON.stringify(noted) === JSON.stringify(table), [noted, table]);
+        const els = { 'ver-inapp-diag': { textContent: '' }, 'ver-inapp-diag-btn': { style: {}, disabled: false }, 'ver-inapp-diag-now': { textContent: '' } };
+        const rec = { at: Date.UTC(2026, 11, 13, 16, 0), step: 'not-available', detail: '', info: NONE };
+        const mk = (native, D) => { const c = { Date, JSON, Promise, document: { getElementById: (id) => els[id] || null }, window: { Capacitor: { isNativePlatform: () => native }, SeagnalInAppUpdateDiag: D } }; vm.createContext(c); vm.runInContext(A + '\n;globalThis.__a = { describeInAppUpdateStep, describePlayAnswer, renderInAppUpdateDiag, kstText };', c); return c; };
+        let c = mk(true, { last: () => rec, askedAt: () => 0, checkNow: async () => ({ info: Object.assign({ known: true, availableVersionCode: 18 }, AVAIL) }) });
+        c.__a.renderInAppUpdateDiag();
+        check('★버전 탭: "새 버전 없음"이라 조용했던 휴대폰에서 그 까닭이 보인다', /앱을 켤 때\(.*\): Play 가 "새 버전 없음"이라고 답했습니다 → 아무것도 띄우지 않았습니다/.test(els['ver-inapp-diag'].textContent) && /Play 창을 마지막으로 띄운 때: 없음/.test(els['ver-inapp-diag'].textContent), els['ver-inapp-diag'].textContent);
+        check('시각은 한국 시각으로 적는다(UTC 16:00 → 다음 날 01:00)', /12\. 14\. .*01:00/.test(c.__a.kstText(rec.at)), c.__a.kstText(rec.at));
+        await c.window.checkInAppUpdateNow();
+        check('[지금 Play 에 물어보기] → 지금의 답을 적는다', /지금 Play 의 답\(.*\): 새 버전 있음\(Play 가 가진 판 번호 18\) · 앱 안에서 받을 수 있음/.test(els['ver-inapp-diag-now'].textContent) && els['ver-inapp-diag-btn'].disabled === false, els['ver-inapp-diag-now'].textContent);
+        check('풀이: 24시간 간격 · 못 물음(까닭 포함) · 기록 없음 · 모르는 이름', /24시간 안에 이미 한 번 물어서/.test(c.__a.describeInAppUpdateStep({ step: 'gap' })) && /물을 수 없었습니다\(not owned\)/.test(c.__a.describeInAppUpdateStep({ step: 'check-failed', detail: 'not owned' })) && /기록이 없습니다/.test(c.__a.describeInAppUpdateStep(null)) && /알 수 없는 기록입니다: zzz/.test(c.__a.describeInAppUpdateStep({ step: 'zzz' })));
+        check('Play 답 풀이: 없음 · 모름 · 못 물음 · 기능 없음', /새 버전 없음/.test(c.__a.describePlayAnswer({ info: NONE })) && /모름/.test(c.__a.describePlayAnswer({ info: { known: false } })) && /물을 수 없습니다\(x\)/.test(c.__a.describePlayAnswer({ error: 'x' })) && /기능이 없습니다/.test(c.__a.describePlayAnswer({ error: 'no-plugin' })));
+        c = mk(false, { last: () => rec, askedAt: () => 0 });
+        c.__a.renderInAppUpdateDiag();
+        check('브라우저에서 열면 "설치한 앱에서 열어야 보입니다" + 버튼 숨김', /설치한 앱\(안드로이드\)에서/.test(els['ver-inapp-diag'].textContent) && els['ver-inapp-diag-btn'].style.display === 'none', els['ver-inapp-diag'].textContent);
+        check('버전 탭 마크업에 진단 칸·버튼이 있고 탭을 그릴 때 채운다', adminSrc.includes('id="ver-inapp-diag"') && adminSrc.includes('onclick="checkInAppUpdateNow()"') && /적용\s*<\/button>\s*`;\s*renderInAppUpdateDiag\(\);/.test(adminSrc));
+    }
 
     console.log(`\n결과: ${pass} PASS / ${fail} FAIL`);
     process.exit(fail ? 1 : 0);

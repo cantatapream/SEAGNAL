@@ -524,3 +524,17 @@ N번째 주기의 깨우기는 N−2번째 주기 상황(약 2분 전)이었다.
   ③ 덧붙인 양 때문에 한도를 새로 넘는 구간(위 20.3 크기).
 - **적어만 둔 것**: 남해동부의 크기와 안내 문구 오류(위 20.4) · 발송 로그의 「구역 N개」는 덧붙이기 전 구역 수이고 바이트는 덧붙인 뒤 크기다(로그 표시만 다르다).
 
+
+## 21. 특보 변화 때 나가던 자동 발송을 끈다 — 스위치 (2026-12-14)
+
+> 사용자 원문: *"위치 알림 발송 실패. 이거 발송이 되지 않도록 해줘. 지금 사용하지 않고 있는 기능이야."*
+
+- **무엇이 문제였나**(사용자가 붙인 2026-12-14 운영 로그): 보내는 데이터가 4,932B 로 FCM 한도 4,096B 를 넘고 대상 9대가 모두 실패했다.
+  성공이 0이면 지문을 저장하지 않으므로(§18) 같은 발송을 1분마다 다시 시도했다.
+- **바꾼 것**: `services/location_alert_dispatch.js` `dispatchOnLatest` 맨 앞에 스위치 하나. 서버 환경값 `LOCATION_ALERT_DISPATCH` 가
+  `on` 이 아니면 `{ sent: 0, reason: 'disabled' }` 만 돌려주고 끝난다 — 보내지 않고, 지문·이력·로그도 남기지 않는다. **기본은 꺼짐.**
+- **다시 켜는 법**: `fly secrets set LOCATION_ALERT_DISPATCH=on -a seagnal-server` (끄기: `fly secrets unset LOCATION_ALERT_DISPATCH -a seagnal-server`). 코드는 지우지 않았다.
+- **건드리지 않은 것**: 특보 푸시(`push_sender`) · 태풍 반경 신호(`typhoon_radius_dispatch`) · 관리자 시연 발송(`POST /api/location-alert/demo` 는
+  `dispatchWake` 를 직접 부르므로 그대로 된다) · 설정 카드와 동의 기록 · 노출 범위(§19).
+- **남은 것**: 4,096B 초과 자체는 고치지 않았다 — 다시 켜기 전에 먼저 풀어야 한다.
+- **검사**: `scripts/test_location_dispatch_reliability.js` [3] — 환경값 없음 → 보내지 않음·흔적 없음, `on` → 다시 보냄.

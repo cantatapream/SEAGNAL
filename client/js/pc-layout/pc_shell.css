@@ -1,0 +1,594 @@
+/* ============================================================================
+ * 파일명: client/js/pc-layout/pc_shell.css
+ * 역할  : PC 화면 2차(2026-12-05) — 휴대폰 화면을 옮겨 놓던 방식을 버리고 PC 전용으로 새로 그린 부분의 모양.
+ *         ① 공통 뼈대: 디자인 기준(색·글자·간격) · 위 막대 44px · 왼쪽 아이콘 막대 64px
+ *         ② 특보정보 화면(#pcx-warn): 요약·필터 줄 · 해역 표 · 특보 지도 · 해역 상세 칸
+ *         모든 선택자가 body.pc-mode 아래 — 평소(휴대폰·일반) 화면에는 아무 영향이 없다.
+ * [연계] js/pc-layout/pc_shell.js(뼈대 · 아이콘 막대) · js/pc-layout/pc_warn.js(특보정보 화면) ·
+ *        js/pc-layout/pc_layout.css(1차 배치 — 이 파일이 그 변수 --pc-top·--pc-menu 를 다시 정한다)
+ * [설계 근거] 조사 종합 「SEA:GNAL PC 설계 방향」(Material 대형 화면 배치 · NWS/일본 기상청 특보 표출 · Esri 대시보드)
+ * ============================================================================ */
+
+/* 0. 새 요소는 평소 화면에 없다 */
+#pcx-rail, #pcx-warn, #pcx-brand { display: none; }
+
+/* ── 1. 디자인 기준 ─────────────────────────────────────────────────────── */
+body.pc-mode {
+    --x-bg: #0a1832; --x-s1: #0f2044; --x-s2: #152a55; --x-s3: #1c366a; --x-line: #223a66; --x-line2: #30507f;
+    /* 바탕 — 앱 배경과 같은 남색(2026-12-08 사용자). 왼쪽 위가 살짝 밝고 오른쪽 아래로 어두워진다. 칸(--x-s1~3)은 이 바탕보다 한 단계씩 밝은 남색 */
+    --x-bgimg: radial-gradient(ellipse 60% 75% at 4% 32%, rgba(20, 56, 128, .55) 0%, rgba(20, 56, 128, 0) 70%), linear-gradient(135deg, #0b1c40 0%, #0a1228 100%);
+    --x-t1: #e8eef8; --x-t2: #a8b8d2; --x-t3: #8fa1c0;   /* t3 는 #7587a8(대비 3.98:1, 기준 미달)에서 올렸다 — s1 위 5.95:1 */
+    --x-accent: #38a3e6; --x-accent-2: #6ec1f5; --x-accent-soft: rgba(56, 163, 230, .16);
+    --x-warn: #e5484d; --x-adv: #f0a43a; --x-none: #47597f;
+    --x-font: Inter, "Noto Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif;   /* 앱이 싣고 있는 글꼴 그대로 — 새 화면과 기존 칸의 글꼴을 맞춘다 */
+    --pc-top: 44px; --pc-rail: 64px;
+    --pc-menu: calc(var(--pc-rail) + 280px);    /* 1차 배치의 「지도 칸 왼쪽 끝」 = 아이콘 막대 + 메뉴 280 */
+}
+body.pc-mode #pcx-rail, body.pc-mode #pcx-warn { font-family: var(--x-font); font-variant-numeric: tabular-nums; }
+
+/* ── 2. 위 막대 44px — 기존 머리 줄을 다듬는다(탭은 왼쪽 아이콘 막대로 옮겼다) ── */
+body.pc-mode.om-mode .main-header { height: 44px; padding: 0 14px 0 0 !important; background: #081228; border-bottom: 1px solid var(--x-line); box-shadow: none; }
+body.pc-mode.om-mode .main-header .header-content { width: var(--pc-rail) !important; justify-content: center; }
+body.pc-mode.om-mode .main-header .logo-text { font-size: 0; }                    /* 앱의 글자 로고는 숨긴다 — 상표는 아래 #pcx-brand 하나만(전에는 여기에 「S:G」를 따로 그려 SEA:GNAL 과 겹쳤다. 2026-12-08 사용자) */
+body.pc-mode.om-mode #work-mode-badge { display: none !important; }
+body.pc-mode.om-mode .main-header .header-utility-bar { gap: 10px; }
+body.pc-mode #bottom-tab-bar { display: none !important; }
+body.pc-mode #pcx-brand { display: none; }
+/* 상표 — 왼쪽 끝에 SEA:GNAL 하나. 앱의 상표와 같은 색(style.css .logo-text 흰색→연보라 · .logo-accent 파랑 #448aff · 콜론은 2초마다 은은하게) */
+body.pc-mode.om-mode #pcx-brand { display: flex; position: fixed; top: 0; left: 0; height: 44px; align-items: center; z-index: 101; padding-left: 16px; color: var(--x-t1); font-family: var(--x-font); pointer-events: none; }
+body.pc-mode #pcx-brand b { font-family: Inter, sans-serif; font-size: 18px; letter-spacing: 1px; font-weight: 800; line-height: 1.1;
+    background: linear-gradient(90deg, #fff, #a5b4fc); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; }
+body.pc-mode #pcx-brand b i { font-style: normal; margin: 0 2px; color: #448aff; -webkit-text-fill-color: #448aff; animation: pcx-colon 2s infinite; }
+@keyframes pcx-colon { 0%, 100% { opacity: 1; } 50% { opacity: .5; } }
+@media (prefers-reduced-motion: reduce) { body.pc-mode #pcx-brand b i { animation: none; } }
+/* 특보 건수 알약 — 위 막대 오른쪽(1차의 #pc-pill 을 다듬는다) */
+body.pc-mode #pc-pill { height: 28px; max-width: none; border-radius: 6px; border-color: var(--x-line2); background: var(--x-s1); }
+body.pc-mode #pc-exit { height: 28px; width: auto; padding: 0 10px; border-radius: 6px; border-color: var(--x-line2); }
+
+/* ── 3. 왼쪽 아이콘 막대 64px ──────────────────────────────────────────── */
+body.pc-mode.om-mode #pcx-rail { display: flex; flex-direction: column; align-items: stretch; gap: 2px; position: fixed; top: var(--pc-top); left: 0; bottom: 0; width: var(--pc-rail); padding: 8px 0; box-sizing: border-box; background: #081228; border-right: 1px solid var(--x-line); z-index: 102; }
+body.pc-mode .pcx-rail-btn { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; height: 56px; margin: 0 6px; padding: 0; border: 0; border-radius: 8px; background: transparent; color: var(--x-t3); font: inherit; font-size: 12px; cursor: pointer; transition: background .12s, color .12s; }
+body.pc-mode .pcx-rail-btn i { font-size: 17px; }
+body.pc-mode .pcx-rail-btn:hover { background: var(--x-s2); color: var(--x-t1); }
+body.pc-mode .pcx-rail-btn.on { background: var(--x-accent-soft); color: var(--x-accent-2); }
+body.pc-mode .pcx-rail-btn.on::before { content: ""; position: absolute; left: -6px; top: 12px; bottom: 12px; width: 3px; border-radius: 0 3px 3px 0; background: var(--x-accent); }
+body.pc-mode .pcx-rail-btn .pcx-rail-n { position: absolute; top: 6px; right: 8px; min-width: 16px; height: 16px; padding: 0 4px; box-sizing: border-box; border-radius: 8px; background: var(--x-warn); color: #fff; font-size: 12px; line-height: 16px; font-weight: 700; }
+body.pc-mode .pcx-rail-sep { height: 1px; margin: 6px 14px; background: var(--x-line); }
+body.pc-mode .pcx-rail-btn:focus-visible { outline: 2px solid var(--x-accent); outline-offset: -2px; }
+
+/* ── 4. 1차 화면을 아이콘 막대 오른쪽으로 민다 ─────────────────────────────── */
+body.pc-mode.om-mode.om-here #om-sidebar { left: var(--pc-rail); width: calc(var(--pc-menu) - var(--pc-rail)); }
+body.pc-mode #promo-section.tab-content.active { left: var(--pc-rail); }
+body.pc-mode #promo-detail-modal, body.pc-mode #fishcond-detail-modal { left: calc(var(--pc-rail) + 700px) !important; }
+body.pc-mode #marine-chart-section.tab-content.active { left: var(--pc-rail); top: var(--pc-top); padding-left: max(24px, calc((100vw - var(--pc-rail) - 960px) / 2)); padding-right: max(24px, calc((100vw - var(--pc-rail) - 960px) / 2)); }
+body.pc-mode[data-active-tab="weather-group"] #weather-sub-tabs { display: none !important; }   /* 특보/일기도는 아이콘 막대가 고른다 */
+body.pc-mode .pcx-flash { animation: none; box-shadow: 0 0 0 2px var(--x-accent) inset; transition: box-shadow .6s; }
+
+/* ── 5. 특보정보 화면 ───────────────────────────────────────────────────── */
+body.pc-mode.pcx-warn-on #pcx-warn { display: grid; position: fixed; top: var(--pc-top); left: var(--pc-rail); right: 0; bottom: 0; z-index: 70;
+    grid-template-columns: minmax(420px, 33%) minmax(0, 1fr) 380px; grid-template-rows: 52px minmax(0, 1fr);
+    background: var(--x-bgimg) var(--x-bg); color: var(--x-t1); font-size: 13px; line-height: 1.45; }
+body.pc-mode.pcx-warn-on.pcx-insp-off #pcx-warn { grid-template-columns: minmax(420px, 33%) minmax(0, 1fr) 0; }
+body.pc-mode.pcx-warn-on #nrya-overlays .nrya-fab { display: none !important; }
+
+/* 5-1. 요약·필터 줄 */
+body.pc-mode .pcx-bar { grid-column: 1 / -1; display: flex; align-items: center; gap: 14px; padding: 0 16px; border-bottom: 1px solid var(--x-line); background: var(--x-s1); min-width: 0; }
+body.pc-mode .pcx-kpi { display: flex; align-items: baseline; gap: 6px; white-space: nowrap; }
+body.pc-mode .pcx-kpi b { font-size: 22px; font-weight: 700; line-height: 1; }
+body.pc-mode .pcx-kpi span { color: var(--x-t2); font-size: 12px; }
+body.pc-mode .pcx-kpi.warn b { color: var(--x-warn); }
+body.pc-mode .pcx-kpi.adv b { color: var(--x-adv); }
+body.pc-mode .pcx-kpi.pre b { color: var(--x-t1); }
+body.pc-mode .pcx-vsep { width: 1px; height: 24px; background: var(--x-line); flex: none; }
+body.pc-mode .pcx-chips { display: flex; gap: 6px; flex-wrap: nowrap; overflow: hidden; min-width: 0; }
+body.pc-mode .pcx-chip { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border: 1px solid var(--x-line2); border-radius: 6px; background: transparent; color: var(--x-t2); font: inherit; font-size: 12px; white-space: nowrap; cursor: pointer; }
+body.pc-mode .pcx-chip:hover { color: var(--x-t1); border-color: var(--x-t3); }
+body.pc-mode .pcx-chip.on { color: var(--x-t1); border-color: var(--x-accent); background: var(--x-accent-soft); }
+body.pc-mode .pcx-chip b { font-weight: 700; color: var(--x-t1); }
+body.pc-mode .pcx-sw { width: 10px; height: 10px; border-radius: 2px; flex: none; }
+body.pc-mode .pcx-seg { display: inline-flex; border: 1px solid var(--x-line2); border-radius: 6px; overflow: hidden; flex: none; }
+body.pc-mode .pcx-seg button { height: 26px; padding: 0 11px; border: 0; border-right: 1px solid var(--x-line2); background: transparent; color: var(--x-t2); font: inherit; font-size: 12px; cursor: pointer; }
+body.pc-mode .pcx-seg button:last-child { border-right: 0; }
+body.pc-mode .pcx-seg button:hover { color: var(--x-t1); }
+body.pc-mode .pcx-seg button.on { background: var(--x-s3); color: var(--x-t1); }
+body.pc-mode .pcx-grow { flex: 1; min-width: 8px; }
+body.pc-mode .pcx-time { color: var(--x-t3); font-size: 12px; white-space: nowrap; }
+body.pc-mode .pcx-time b { color: var(--x-t2); font-weight: 500; }
+body.pc-mode .pcx-iconbtn { width: 28px; height: 28px; display: inline-grid; place-items: center; border: 1px solid var(--x-line2); border-radius: 6px; background: transparent; color: var(--x-t2); cursor: pointer; flex: none; }
+body.pc-mode .pcx-iconbtn:hover { color: var(--x-t1); border-color: var(--x-t3); }
+
+/* 5-2. 해역 표 */
+body.pc-mode .pcx-list { display: flex; flex-direction: column; min-height: 0; border-right: 1px solid var(--x-line); background: var(--x-s1); }
+body.pc-mode .pcx-tools { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--x-line); }
+body.pc-mode .pcx-search { position: relative; flex: 1; min-width: 0; }
+body.pc-mode .pcx-search i { position: absolute; left: 10px; top: 50%; transform: translateY(-50%); color: var(--x-t3); font-size: 12px; pointer-events: none; }
+body.pc-mode .pcx-search input { width: 100%; height: 30px; box-sizing: border-box; padding: 0 30px 0 30px; border: 1px solid var(--x-line2); border-radius: 6px; background: var(--x-bg); color: var(--x-t1); font: inherit; font-size: 12.5px; outline: none; }
+body.pc-mode .pcx-search input:focus { border-color: var(--x-accent); }
+body.pc-mode .pcx-search kbd { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); padding: 0 5px; border: 1px solid var(--x-line2); border-radius: 4px; color: var(--x-t3); font: 11px/16px var(--x-font); }
+body.pc-mode .pcx-toggle { display: inline-flex; align-items: center; gap: 6px; color: var(--x-t2); font-size: 12px; white-space: nowrap; cursor: pointer; user-select: none; }
+/* 체크 상자(2026-12-08): 브라우저 기본 모양은 흰색(어두운 선언을 하면 회색)이라 남색 화면과 어긋난다 — 남색 칸 + 강조색 체크로 직접 그린다 */
+body.pc-mode .pcx-toggle input[type="checkbox"], body.pc-mode .pca-bbox input[type="checkbox"] { appearance: none; -webkit-appearance: none; flex: none; display: inline-grid; place-content: center; width: 14px; height: 14px; margin: 0; border: 1px solid var(--x-line2); border-radius: 3px; background: var(--x-bg); cursor: pointer; }
+body.pc-mode .pcx-toggle input[type="checkbox"]:hover, body.pc-mode .pca-bbox input[type="checkbox"]:hover { border-color: var(--x-accent); }
+body.pc-mode .pcx-toggle input[type="checkbox"]:checked, body.pc-mode .pca-bbox input[type="checkbox"]:checked { border-color: var(--x-accent); background: var(--x-accent); }
+body.pc-mode .pcx-toggle input[type="checkbox"]:checked::before, body.pc-mode .pca-bbox input[type="checkbox"]:checked::before { content: ""; width: 9px; height: 9px; background: #04142a; clip-path: polygon(13% 47%, 0 62%, 40% 100%, 100% 20%, 86% 7%, 38% 70%); }
+body.pc-mode .pcx-toggle input[type="checkbox"]:focus-visible, body.pc-mode .pca-bbox input[type="checkbox"]:focus-visible { outline: 2px solid var(--x-accent); outline-offset: 2px; }
+body.pc-mode .pcx-thead, body.pc-mode .pcx-row { display: grid; grid-template-columns: minmax(0, 1fr) var(--pcx-typecols) 132px; align-items: center; column-gap: 4px; }
+body.pc-mode .pcx-thead { height: 30px; padding: 0 12px 0 16px; border-bottom: 1px solid var(--x-line); color: var(--x-t3); font-size: 12px; }
+body.pc-mode .pcx-thead .pcx-tcol { text-align: center; }
+body.pc-mode .pcx-days { position: relative; height: 100%; }
+body.pc-mode .pcx-days span { position: absolute; top: 0; bottom: 0; display: flex; align-items: center; padding-left: 4px; border-left: 1px solid var(--x-line); font-size: 12px; white-space: nowrap; }
+body.pc-mode .pcx-rows { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--x-line2) transparent; }
+body.pc-mode .pcx-grp { position: sticky; top: 0; z-index: 2; display: flex; align-items: baseline; gap: 8px; height: 28px; padding: 0 12px 0 16px; align-items: center; background: #0c1b3b; border-bottom: 1px solid var(--x-line); color: var(--x-t1); font-size: 12px; font-weight: 700; }
+body.pc-mode .pcx-grp span { color: var(--x-t3); font-weight: 500; }
+body.pc-mode .pcx-grp em { margin-left: auto; font-style: normal; color: var(--x-t2); font-weight: 500; font-size: 12px; }
+body.pc-mode .pcx-grp em b { color: var(--x-adv); }
+body.pc-mode .pcx-row { height: 30px; padding: 0 12px 0 16px; border-bottom: 1px solid rgba(34, 58, 102, .6); cursor: pointer; position: relative; }
+body.pc-mode .pcx-row:hover, body.pc-mode .pcx-row.hov { background: var(--x-s2); }
+body.pc-mode .pcx-row.sel { background: var(--x-accent-soft); }
+body.pc-mode .pcx-row.sel::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--x-accent); }
+body.pc-mode .pcx-row.quiet .pcx-zn { color: var(--x-t3); }
+body.pc-mode .pcx-zn { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--x-t1); }
+body.pc-mode .pcx-zn small { margin-left: 6px; color: var(--x-t3); font-size: 12px; }
+body.pc-mode .pcx-cell { justify-self: center; display: inline-grid; place-items: center; height: 20px; min-width: 40px; padding: 0 4px; box-sizing: border-box; border-radius: 4px; font-size: 12px; font-weight: 600; white-space: nowrap; }
+body.pc-mode .pcx-cell.empty { min-width: 0; width: 6px; height: 6px; padding: 0; border-radius: 50%; background: #21365e; }
+body.pc-mode .pcx-lv-warn { background: rgba(229, 72, 77, .2); color: #ff8a8d; box-shadow: inset 0 0 0 1px rgba(229, 72, 77, .7); }
+body.pc-mode .pcx-lv-adv { background: rgba(240, 164, 58, .18); color: #f6c071; box-shadow: inset 0 0 0 1px rgba(240, 164, 58, .65); }
+body.pc-mode .pcx-lv-pre { background: repeating-linear-gradient(135deg, rgba(240, 164, 58, .22) 0 4px, transparent 4px 8px); color: #e7b46a; box-shadow: inset 0 0 0 1px rgba(240, 164, 58, .45); }
+body.pc-mode .pcx-tl { position: relative; height: 14px; }
+body.pc-mode .pcx-tl i { position: absolute; top: 3px; height: 8px; border-radius: 2px; }
+body.pc-mode .pcx-tl i.warn { background: var(--x-warn); }
+body.pc-mode .pcx-tl i.adv { background: var(--x-adv); }
+body.pc-mode .pcx-tl i.pre { background: repeating-linear-gradient(135deg, rgba(240, 164, 58, .85) 0 3px, rgba(240, 164, 58, .25) 3px 6px); }
+body.pc-mode .pcx-tl i.open { -webkit-mask-image: linear-gradient(90deg, #000 70%, transparent); mask-image: linear-gradient(90deg, #000 70%, transparent); }
+body.pc-mode .pcx-tl .pcx-dl { position: absolute; top: -8px; bottom: -8px; width: 1px; background: rgba(34, 58, 102, .9); }
+body.pc-mode .pcx-tl .pcx-now { position: absolute; top: -8px; bottom: -8px; width: 1px; background: var(--x-accent); }
+body.pc-mode .pcx-empty { padding: 40px 20px; text-align: center; color: var(--x-t3); }
+body.pc-mode .pcx-foot { display: flex; align-items: center; gap: 12px; height: 34px; padding: 0 16px; border-top: 1px solid var(--x-line); color: var(--x-t3); font-size: 12px; }
+body.pc-mode .pcx-foot .pcx-lg { display: inline-flex; align-items: center; gap: 5px; }
+
+/* 5-3. 지도 */
+body.pc-mode .pcx-mapwrap { position: relative; min-width: 0; min-height: 0; background: #091530; }
+body.pc-mode #pcx-warn-map { position: absolute; inset: 0; }
+body.pc-mode #pcx-warn-map .pcx-base { filter: grayscale(.55) brightness(.38) contrast(1.15); }   /* 밝은 배경지도를 어둡게 — 땅이 바다보다 조금 밝게 남는다 */
+body.pc-mode #pcx-warn-map .ol-zoom { top: auto; left: auto; right: 12px; bottom: 12px; background: none; }
+body.pc-mode #pcx-warn-map .ol-zoom button { width: 32px; height: 32px; margin: 0 0 2px; border: 1px solid var(--x-line2); border-radius: 6px; background: rgba(13, 28, 60, .92); color: var(--x-t1); font-size: 16px; }
+body.pc-mode #pcx-warn-map .ol-zoom button:hover { background: var(--x-s3); }
+body.pc-mode #pcx-warn-map .ol-attribution { left: 8px; right: auto; bottom: 6px; background: rgba(9, 21, 48, .7); }
+body.pc-mode #pcx-warn-map .ol-attribution, body.pc-mode #pcx-warn-map .ol-attribution a { color: var(--x-t3); font-size: 12px; }
+body.pc-mode .pcx-tip { position: absolute; z-index: 3; pointer-events: none; padding: 6px 9px; border: 1px solid var(--x-line2); border-radius: 6px; background: rgba(13, 28, 60, .96); color: var(--x-t1); font-size: 12px; white-space: nowrap; box-shadow: 0 4px 14px rgba(0, 0, 0, .45); transform: translate(12px, 12px); }
+body.pc-mode .pcx-tip small { display: block; color: var(--x-t2); font-size: 12px; margin-top: 2px; }
+body.pc-mode .pcx-maplegend { position: absolute; left: 12px; bottom: 30px; z-index: 2; display: flex; gap: 12px; align-items: center; padding: 7px 10px; border: 1px solid var(--x-line2); border-radius: 6px; background: rgba(13, 28, 60, .92); color: var(--x-t2); font-size: 12px; }
+body.pc-mode .pcx-maplegend span { display: inline-flex; align-items: center; gap: 5px; }
+body.pc-mode .pcx-maphint { position: absolute; left: 12px; top: 12px; z-index: 2; padding: 6px 10px; border: 1px solid var(--x-line2); border-radius: 6px; background: rgba(13, 28, 60, .9); color: var(--x-t2); font-size: 12px; }
+body.pc-mode .pcx-maphint kbd { padding: 0 4px; border: 1px solid var(--x-line2); border-radius: 3px; font: 10.5px/15px var(--x-font); color: var(--x-t1); }
+
+/* 5-4. 오른쪽 해역 상세 칸 */
+body.pc-mode .pcx-insp { display: flex; flex-direction: column; min-height: 0; min-width: 0; overflow: hidden; border-left: 1px solid var(--x-line); background: var(--x-s1); }
+body.pc-mode.pcx-insp-off .pcx-insp { border-left: 0; }
+body.pc-mode .pcx-ihead { display: flex; align-items: flex-start; gap: 10px; padding: 14px 16px 12px; border-bottom: 1px solid var(--x-line); }
+body.pc-mode .pcx-ihead h2 { margin: 0; font-size: 16px; line-height: 1.3; font-weight: 700; color: var(--x-t1); }
+body.pc-mode .pcx-ihead p { margin: 3px 0 0; color: var(--x-t3); font-size: 12px; }
+body.pc-mode .pcx-ihead .pcx-iconbtn { margin-left: auto; }
+body.pc-mode .pcx-ibody { flex: 1; min-height: 0; overflow-y: auto; padding: 4px 16px 24px; scrollbar-width: thin; scrollbar-color: var(--x-line2) transparent; }
+body.pc-mode .pcx-sec { padding: 14px 0; border-bottom: 1px solid var(--x-line); }
+body.pc-mode .pcx-sec:last-child { border-bottom: 0; }
+body.pc-mode .pcx-sec h3 { margin: 0 0 10px; color: var(--x-t1); font-size: 15px; font-weight: 700; letter-spacing: 0; }   /* 묶음 제목 — 「내 바다」의 「내 관심 지점」과 같게(기록 58. 전: 12px · 흐린 색) */
+body.pc-mode .pcx-wcard { padding: 10px 12px; border-radius: 6px; background: var(--x-s2); border-left: 3px solid var(--x-none); margin-bottom: 8px; }
+body.pc-mode .pcx-wcard.warn { border-left-color: var(--x-warn); }
+body.pc-mode .pcx-wcard.adv { border-left-color: var(--x-adv); }
+body.pc-mode .pcx-wcard.pre { border-left-color: rgba(240, 164, 58, .55); }
+body.pc-mode .pcx-wcard h4 { margin: 0 0 6px; font-size: 14px; font-weight: 700; color: var(--x-t1); }
+body.pc-mode .pcx-dl2 { display: grid; grid-template-columns: 64px 1fr; gap: 3px 10px; font-size: 12px; }
+body.pc-mode .pcx-dl2 dt { color: var(--x-t3); }
+body.pc-mode .pcx-dl2 dd { margin: 0; color: var(--x-t1); }
+body.pc-mode .pcx-dl2 dd.lift { color: #7fd3a8; }
+body.pc-mode .pcx-nums { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+body.pc-mode .pcx-num { padding: 9px 10px; border-radius: 6px; background: var(--x-s2); }
+body.pc-mode .pcx-num span { display: block; color: var(--x-t3); font-size: 12px; }
+body.pc-mode .pcx-num b { font-size: 18px; font-weight: 700; color: var(--x-t1); }
+body.pc-mode .pcx-num b small { font-size: 12px; font-weight: 500; color: var(--x-t2); margin-left: 2px; }
+body.pc-mode .pcx-note { color: var(--x-t3); font-size: 12px; margin-top: 8px; }
+body.pc-mode .pcx-subz { display: grid; gap: 4px; }
+body.pc-mode .pcx-subz div { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 10px; border-radius: 6px; background: var(--x-s2); font-size: 12.5px; }
+body.pc-mode .pcx-hist { margin: 0; padding: 0; list-style: none; border-left: 1px solid var(--x-line2); margin-left: 4px; }
+body.pc-mode .pcx-hist li { position: relative; padding: 0 0 10px 14px; font-size: 12px; color: var(--x-t2); }
+body.pc-mode .pcx-hist li::before { content: ""; position: absolute; left: -4px; top: 5px; width: 7px; height: 7px; border-radius: 50%; background: var(--x-line2); }
+body.pc-mode .pcx-hist li b { color: var(--x-t1); font-weight: 600; }
+body.pc-mode .pcx-hist li time { display: block; color: var(--x-t3); font-size: 12px; }
+body.pc-mode .pcx-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+body.pc-mode .pcx-btn { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border: 1px solid var(--x-line2); border-radius: 6px; background: var(--x-s2); color: var(--x-t1); font: inherit; font-size: 12.5px; cursor: pointer; }
+body.pc-mode .pcx-btn:hover { border-color: var(--x-accent); }
+body.pc-mode .pcx-btn.primary { background: var(--x-accent); border-color: var(--x-accent); color: #04142a; font-weight: 600; }
+body.pc-mode .pcx-btn.primary:hover { background: var(--x-accent-2); }
+body.pc-mode .pcx-regions { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+body.pc-mode .pcx-region { padding: 10px 12px; border-radius: 6px; background: var(--x-s2); cursor: pointer; border: 1px solid transparent; text-align: left; font: inherit; color: inherit; }
+body.pc-mode .pcx-region:hover { border-color: var(--x-line2); }
+body.pc-mode .pcx-region b { display: block; font-size: 13px; color: var(--x-t1); }
+body.pc-mode .pcx-region span { color: var(--x-t2); font-size: 12px; }
+body.pc-mode .pcx-region .pcx-meter { display: flex; height: 4px; margin-top: 8px; border-radius: 2px; overflow: hidden; background: #21365e; }
+body.pc-mode .pcx-region .pcx-meter i { display: block; height: 100%; }
+body.pc-mode .pcx-fc { font-size: 12.5px; color: var(--x-t2); line-height: 1.55; }
+body.pc-mode .pcx-fc .marine-forecast-period { color: var(--x-t3); font-size: 12px; margin-bottom: 8px; }
+body.pc-mode .pcx-fc .marine-forecast-category { margin-bottom: 8px; }
+body.pc-mode .pcx-fc .marine-forecast-category-name { color: var(--x-t1); font-weight: 600; }
+body.pc-mode .pcx-fc button { display: none !important; }
+body.pc-mode .pcx-tabs { display: flex; gap: 4px; margin-bottom: 10px; }
+body.pc-mode .pcx-tabs button { height: 26px; padding: 0 10px; border: 1px solid var(--x-line2); border-radius: 6px; background: transparent; color: var(--x-t2); font: inherit; font-size: 12px; cursor: pointer; }
+body.pc-mode .pcx-tabs button.on { background: var(--x-s3); color: var(--x-t1); }
+
+/* 5-5. 좁은 PC 창(1200–1439px) — 표·상세 칸을 조금 줄이고 지도 안내를 짧게 */
+@media (max-width: 1439px) {
+    body.pc-mode.pcx-warn-on #pcx-warn { grid-template-columns: 400px minmax(0, 1fr) 330px; }
+    body.pc-mode.pcx-warn-on.pcx-insp-off #pcx-warn { grid-template-columns: 400px minmax(0, 1fr) 0; }
+    body.pc-mode #pcx-warn { --pcx-tlw: 96px; }
+    body.pc-mode .pcx-thead, body.pc-mode .pcx-row { grid-template-columns: minmax(0, 1fr) var(--pcx-typecols) var(--pcx-tlw); }
+    body.pc-mode .pcx-maphint .pcx-long { display: none; }
+    body.pc-mode .pcx-chips .pcx-chip { padding: 0 8px; }
+}
+
+/* ── 6. 화면끼리 맞추기(2026-12-06 전체 점검) ─────────────────────────────────
+ *  1차 때 만든 칸(빈 칸 안내 · 지점 목록 · 오른쪽 창)과 2차 화면의 바탕·강조색·글꼴을 하나로 맞춘다. */
+body.pc-mode { --pc-panel: var(--x-s1); }
+body.pc-mode #pc-side-hint, body.pc-mode .main-header, body.pc-mode #pc-spot-list { font-family: var(--x-font); }
+body.pc-mode.om-here #pc-side-hint { border-left-color: var(--x-line); color: var(--x-t2); }
+body.pc-mode .pc-panel-head { border-bottom-color: var(--x-line); color: var(--x-t1); font-size: 14px; }
+body.pc-mode #pc-side-hint .pc-hint-hero, body.pc-mode #pc-side-hint .pc-hint-block, body.pc-mode .pc-spot-tools { border-bottom-color: var(--x-line); }
+body.pc-mode #pc-hint-alerts { border-color: var(--x-line2); background: var(--x-s2); border-radius: 6px; }
+body.pc-mode .pc-hint-keys kbd { border-color: var(--x-line2); border-radius: 4px; }
+body.pc-mode .pc-spot-search { border-color: var(--x-line2); border-radius: 6px; background: var(--x-bg); height: 32px; }
+body.pc-mode .pc-spot-chip { border-color: var(--x-line2); border-radius: 6px; }
+body.pc-mode .pc-spot-row { border-radius: 6px; height: 34px; font-size: 13px; }
+body.pc-mode .rf-sheet, body.pc-mode .accident-stats-sheet, body.pc-mode .fishing-bottomsheet, body.pc-mode .surfing-popup { border-left-color: var(--x-line); font-family: var(--x-font); }
+
+/* 위 막대의 특보 알약 · 빈 칸의 「지금 특보」 — 휴대폰 색 배지 대신 글자색만 */
+body.pc-mode #pc-pill .status-badge, body.pc-mode #pc-hint-alerts .status-badge { padding: 0 !important; border: 0 !important; background: none !important; box-shadow: none !important; font-size: 12px !important; font-weight: 600; animation: none !important; }
+body.pc-mode #pc-pill .status-badge.warning, body.pc-mode #pc-hint-alerts .status-badge.warning { color: #ff8a8d !important; }
+body.pc-mode #pc-pill .status-badge.orange, body.pc-mode #pc-hint-alerts .status-badge.orange { color: #f6c071 !important; }
+body.pc-mode #pc-pill { gap: 10px; padding: 0 10px; }
+body.pc-mode #pc-pill:hover { border-color: var(--x-accent); }
+body.pc-mode #pc-pill button, body.pc-mode #pc-pill #main-accordion-icon { display: none !important; }
+
+/* 안내 토스트 — 휴대폰 알약 모양 대신 PC 알림 상자 */
+body.pc-mode #ocean-ui-toast { bottom: 96px !important; padding: 9px 14px; border: 1px solid var(--x-line2); border-radius: 8px; background: var(--x-s3); color: var(--x-t1); font: 500 13px var(--x-font); box-shadow: 0 8px 24px rgba(0, 0, 0, .45); }
+
+/* 스크롤바 — 기존 칸의 밝은 기본 스크롤바를 어두운 얇은 것으로 */
+body.pc-mode #om-sidebar .om-body, body.pc-mode #pc-side-hint, body.pc-mode .ocean-bottom-sheet, body.pc-mode .rf-sheet, body.pc-mode .accident-stats-sheet, body.pc-mode .fishing-bottomsheet, body.pc-mode .surfing-popup,
+body.pc-mode #marine-chart-section, body.pc-mode #sea-parting-section { scrollbar-width: thin; scrollbar-color: var(--x-line2) transparent; }
+body.pc-mode #om-sidebar .om-body::-webkit-scrollbar { width: 8px; background: transparent; }
+body.pc-mode #om-sidebar .om-body::-webkit-scrollbar-thumb { background: var(--x-line2); border-radius: 4px; }
+
+/* ── 7. 해상일기도 — 왼쪽 조작 칸 340px + 오른쪽 그림(한 화면에 다 들어오게) ───────── */
+body.pc-mode #marine-chart-section.tab-content.active { display: grid; grid-template-columns: 340px minmax(0, 1fr); grid-auto-rows: min-content; align-content: start; column-gap: 0;
+    left: var(--pc-rail); top: var(--pc-top); padding: 0 !important; overflow-y: auto; font-family: var(--x-font);
+    background: linear-gradient(to right, var(--x-s1) 0 340px, var(--x-line) 340px 341px, var(--x-bg) 341px); }
+body.pc-mode #marine-chart-section > * { grid-column: 1; margin: 0 16px 12px !important; min-width: 0; max-width: none; width: auto; }
+body.pc-mode #marine-chart-section > .section-header-with-info { height: 48px; margin: 0 0 14px !important; padding: 0 16px; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--x-line); }
+body.pc-mode #marine-chart-section .section-title { margin: 0; font-size: 14px; }
+body.pc-mode #marine-chart-section .mc-category-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 3px; border: 1px solid var(--x-line); border-radius: 8px; background: var(--x-bg); }
+body.pc-mode #marine-chart-section .mc-cat-btn { height: 30px; min-height: 0; padding: 0 8px; border: 0; border-radius: 6px; background: transparent; color: var(--x-t2); font: 600 12.5px var(--x-font); box-shadow: none; }
+body.pc-mode #marine-chart-section .mc-cat-btn:hover { color: var(--x-t1); }
+body.pc-mode #marine-chart-section .mc-cat-btn.active { background: var(--x-accent); color: #04142a; }
+body.pc-mode #marine-chart-section .mc-controls { display: grid; grid-template-columns: 1fr; gap: 10px; }
+body.pc-mode #marine-chart-section .mc-field { width: auto; }
+body.pc-mode #marine-chart-section .mc-field-label { color: var(--x-t3); font-size: 12px; }
+body.pc-mode #marine-chart-section select { width: 100%; height: 32px; padding: 0 8px; border: 1px solid var(--x-line2); border-radius: 6px; background: var(--x-bg); color: var(--x-t1); font: 13px var(--x-font); }
+body.pc-mode #marine-chart-section .mc-time-jump { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
+body.pc-mode #marine-chart-section .mc-time-jump button { height: 30px; min-height: 0; padding: 0; border: 1px solid var(--x-line2); border-radius: 6px; background: transparent; color: var(--x-t2); font: 12px var(--x-font); }
+body.pc-mode #marine-chart-section .mc-time-jump button:hover { color: var(--x-t1); border-color: var(--x-t3); }
+body.pc-mode #marine-chart-section .mc-time-jump button.active { background: var(--x-s3); color: var(--x-t1); border-color: var(--x-accent); }
+body.pc-mode #marine-chart-section .mc-time-row { text-align: left; }
+body.pc-mode #marine-chart-section .mc-time-value { font-size: 15px; font-weight: 700; color: var(--x-t1); }
+body.pc-mode #marine-chart-section .mc-speed-chips { flex-wrap: wrap; gap: 4px; }
+body.pc-mode #marine-chart-section .mc-speed-chip { border-radius: 6px; }
+body.pc-mode #marine-chart-section .mc-note { color: var(--x-t3); font-size: 12px; }
+body.pc-mode #marine-chart-section > .mc-image-wrap { grid-column: 2; grid-row: 1 / span 40; position: sticky; top: 0; margin: 0 !important; height: calc(100vh - var(--pc-top)); box-sizing: border-box; padding: 16px;
+    display: flex; align-items: center; justify-content: center; background: transparent; border: 0; border-radius: 0; overflow: hidden; }
+body.pc-mode #marine-chart-section #mc-image { width: auto; height: auto; max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 6px; }
+body.pc-mode[data-active-tab="weather-group"] #nrya-overlays .nrya-fab { right: 20px; bottom: 20px; }
+/* 목록 칸의 두 줄짜리 행(안전 화면 — 이름 아래 주소·기간 등) */
+body.pc-mode .pc-spot-row.two { height: 46px; }
+body.pc-mode .pc-spot-name small { display: block; margin-top: 1px; color: var(--x-t3); font-size: 12px; overflow: hidden; text-overflow: ellipsis; }
+/* 목록 칸 — 고른 줄 아래에 펼치는 상세(출입통제 · 낚시금지 · 관제구역 · 항로) */
+body.pc-mode .pc-spot-info { margin: 2px 0 8px; padding: 10px 12px 10px 32px; border-radius: 6px; background: var(--x-s2); list-style: none; }
+body.pc-mode .pc-spot-info dl { display: grid; grid-template-columns: 60px minmax(0, 1fr); gap: 5px 10px; margin: 0; font-size: 12px; line-height: 1.5; }
+body.pc-mode .pc-spot-info dt { color: var(--x-t3); }
+body.pc-mode .pc-spot-info dd { margin: 0; color: var(--x-t1); word-break: keep-all; overflow-wrap: anywhere; }
+
+/* ── 8. (통합 검색은 2026-12-08 에 없앴다 — 기록 54. 단축키 안내( ? )의 모양은 아래 그대로) ── */
+
+/* ── 9. (왼쪽 메뉴 칸 접기 — ‹ 단추와 [ 키 — 는 2026-12-11 에 없앴다: 사용자 "안전 없앰." — 기록 83. 해양지도 탭에는 처음부터 없었다. 특보현황의 ] 키는 그대로) ── */
+
+/* ── 10-1. 지도 위 띠(「○○ 화면 표출 중 … [끄기]」)와 메뉴 줄의 [보기] · [보는 중] — PC 어디에도 없다 ─────────
+ *  (사용자 2026-12-11 "나" — 「안전」 탭에서 뺀 것(pc_safe.css §1 · §3)을 「생활」의 [지도 화면에서 보기] 지도까지. 기록 83)
+ *  띠를 빼도 대신하는 단추는 두지 않는다 — 왼쪽 막대의 「생활」이나 다른 탭을 누르면 나간다(pc_shell.js _go 가 그 지도를 닫는다).
+ *  앱은 띠의 높이를 재서 body 의 --om-banner-h 에 적고, 지도 · 목록 · 오른쪽 창이 그만큼 내려간다(pc_layout.css §3 · §4).
+ *  display:none 으로 없애면 앱이 0 을 적은 채 「모바일 화면으로」 돌아갔을 때 띠가 지도를 덮을 수 있다 —
+ *  그래서 띠는 보이지 않게만 하고(앱이 재는 값은 그대로), PC 에서 쓰는 값만 0 으로 덮는다. 지도가 윗줄 바로 아래부터 시작한다.
+ *  [보기] 글자 단추는 줄(.om-main) 안의 것만 감춘다 — 줄 전체가 누르는 곳이고, 고른 줄은 옅은 파랑 바탕 · 왼쪽 파란 막대로 안다(pc_map.css §1). */
+body.pc-mode.om-mode { --om-banner-h: 0px !important; }
+body.pc-mode #om-banner { visibility: hidden !important; pointer-events: none !important; }
+body.pc-mode #om-sidebar .om-main .om-view-btn { display: none !important; }
+
+/* ── 10. 2차 화면(특보·생활·통계·소식)이 떠 있는 동안, 그 아래 지도 화면의 칸·창을 감춘다 ────────
+ *  왼쪽 메뉴(#om-sidebar)·오른쪽 창들은 z-index 가 높아 새 화면 위로 올라온다(2026-12-06 실제 크기 캡처에서 발견).
+ *  display 를 건드리면 창의 열림 상태가 흐트러지므로 visibility 로만 감춘다. */
+body.pc-mode.pcx-life-on #om-sidebar, body.pc-mode.pcx-acc-on #om-sidebar, body.pc-mode.pcx-cctv-on #om-sidebar, body.pc-mode.pcx-news-on #om-sidebar, body.pc-mode.pcx-warn-on #om-sidebar,
+body.pc-mode.pcx-life-on #om-banner, body.pc-mode.pcx-acc-on #om-banner, body.pc-mode.pcx-cctv-on #om-banner, body.pc-mode.pcx-news-on #om-banner,
+body.pc-mode.pcx-life-on #om-subs, body.pc-mode.pcx-acc-on #om-subs, body.pc-mode.pcx-cctv-on #om-subs, body.pc-mode.pcx-news-on #om-subs,
+body.pc-mode.pcx-life-on #pc-side-hint, body.pc-mode.pcx-acc-on #pc-side-hint, body.pc-mode.pcx-cctv-on #pc-side-hint, body.pc-mode.pcx-news-on #pc-side-hint,
+body.pc-mode.pcx-life-on #ocean-fav-bar, body.pc-mode.pcx-acc-on #ocean-fav-bar, body.pc-mode.pcx-cctv-on #ocean-fav-bar, body.pc-mode.pcx-news-on #ocean-fav-bar,
+body.pc-mode.pcx-life-on .ocean-bottom-sheet, body.pc-mode.pcx-acc-on .ocean-bottom-sheet, body.pc-mode.pcx-cctv-on .ocean-bottom-sheet, body.pc-mode.pcx-news-on .ocean-bottom-sheet,
+body.pc-mode.pcx-life-on .rf-sheet, body.pc-mode.pcx-acc-on .rf-sheet, body.pc-mode.pcx-cctv-on .rf-sheet, body.pc-mode.pcx-news-on .rf-sheet,
+body.pc-mode.pcx-life-on .accident-stats-sheet, body.pc-mode.pcx-acc-on .accident-stats-sheet, body.pc-mode.pcx-cctv-on .accident-stats-sheet, body.pc-mode.pcx-news-on .accident-stats-sheet,
+body.pc-mode.pcx-life-on .fishing-bottomsheet, body.pc-mode.pcx-acc-on .fishing-bottomsheet, body.pc-mode.pcx-cctv-on .fishing-bottomsheet, body.pc-mode.pcx-news-on .fishing-bottomsheet,
+body.pc-mode.pcx-life-on .surfing-popup, body.pc-mode.pcx-acc-on .surfing-popup, body.pc-mode.pcx-cctv-on .surfing-popup, body.pc-mode.pcx-news-on .surfing-popup,
+body.pc-mode.pcx-life-on .ocean-legend, body.pc-mode.pcx-acc-on .ocean-legend, body.pc-mode.pcx-cctv-on .ocean-legend, body.pc-mode.pcx-news-on .ocean-legend { visibility: hidden !important; }
+/* 왼쪽 메뉴는 1차 규칙(body.pc-mode.om-mode.om-here #om-sidebar { visibility: visible !important })이 더 세다 — 같은 무게로 다시 감춘다 */
+body.pc-mode.om-mode.om-here.pcx-life-on #om-sidebar, body.pc-mode.om-mode.om-here.pcx-acc-on #om-sidebar, body.pc-mode.om-mode.om-here.pcx-cctv-on #om-sidebar,
+body.pc-mode.om-mode.om-here.pcx-news-on #om-sidebar, body.pc-mode.om-mode.om-here.pcx-warn-on #om-sidebar { visibility: hidden !important; }
+/* 아래에 깔린 지도의 출처 글자·축척(화면에 고정으로 붙는다)도 감춘다 */
+body.pc-mode.pcx-life-on .tab-content .ol-attribution, body.pc-mode.pcx-acc-on .tab-content .ol-attribution, body.pc-mode.pcx-cctv-on .tab-content .ol-attribution, body.pc-mode.pcx-news-on .tab-content .ol-attribution, body.pc-mode.pcx-warn-on .tab-content .ol-attribution,
+body.pc-mode.pcx-life-on .tab-content .ol-scale-line, body.pc-mode.pcx-acc-on .tab-content .ol-scale-line, body.pc-mode.pcx-cctv-on .tab-content .ol-scale-line, body.pc-mode.pcx-news-on .tab-content .ol-scale-line, body.pc-mode.pcx-warn-on .tab-content .ol-scale-line { visibility: hidden !important; }
+/* 출처 글자·축척은 어느 지도 것이든 감추고, 지금 떠 있는 2차 화면 자기 지도의 것만 다시 보인다 */
+body.pc-mode.pcx-life-on .ol-attribution, body.pc-mode.pcx-acc-on .ol-attribution, body.pc-mode.pcx-cctv-on .ol-attribution, body.pc-mode.pcx-news-on .ol-attribution,
+body.pc-mode.pcx-life-on .ol-scale-line, body.pc-mode.pcx-acc-on .ol-scale-line, body.pc-mode.pcx-cctv-on .ol-scale-line, body.pc-mode.pcx-news-on .ol-scale-line { visibility: hidden !important; }
+body.pc-mode.pcx-life-on #pcl-map .ol-attribution, body.pc-mode.pcx-acc-on #pca-map .ol-attribution { visibility: visible !important; }
+/* 특보 화면도 다른 2차 화면 아래에 깔리면 통째로 감춘다(자기 지도의 출처 글자가 위로 비치지 않게) */
+body.pc-mode.pcx-life-on #pcx-warn, body.pc-mode.pcx-acc-on #pcx-warn, body.pc-mode.pcx-cctv-on #pcx-warn, body.pc-mode.pcx-news-on #pcx-warn { visibility: hidden !important; }
+/* 2차 화면 지도의 출처 글자는 자기 지도 칸 안 왼쪽 아래에 — 앱의 전역 규칙(안전 화면에서 화면 고정 위치로 옮긴다)이 끌고 가지 못하게 */
+body.pc-mode #pcl-map .ol-attribution, body.pc-mode #pca-map .ol-attribution, body.pc-mode #pcx-warn-map .ol-attribution {
+    position: absolute !important; left: 6px !important; right: auto !important; top: auto !important; bottom: 4px !important; }
+
+/* ── 11. 1단계 개선(2026-12-06 다섯 관점 검토) ─────────────────────────────────
+ *  특보 표의 해제 예상 · 옅은 막대 / 최소 글자 12px · 흐린 글자색 올림 · 초점 테두리 / 선택색 통일 / 메뉴 글자 13px */
+/* 특보 표 — 해제 예상 열(줄만 봐도 언제 풀리는지) */
+body.pc-mode .pcx-thead, body.pc-mode .pcx-row { grid-template-columns: minmax(0, 1fr) var(--pcx-typecols) 78px 132px; padding-right: 20px; }
+body.pc-mode .pcx-lifth { padding-left: 6px; }
+body.pc-mode .pcx-lift { padding-left: 6px; color: #7fd3a8; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+body.pc-mode .pcx-lift.none { color: var(--x-t3); }
+body.pc-mode .pcx-lift.pre { color: #e7b46a; }
+body.pc-mode .pcx-row.quiet .pcx-zn { color: var(--x-t2); }
+body.pc-mode .pcx-cell.empty { width: auto; height: auto; min-width: 0; padding: 0; border-radius: 0; background: none; color: var(--x-t3); font-weight: 400; }
+/* 기간 막대 — 「내 바다」 해역 카드의 막대와 같은 모양(PC화면_시안_설계기록_특보.md 3-3, 기록 2 · 3):
+   바탕 띠(.pcx-tlb) + 날짜 구분선 + 흰 「지금」 선. 특보가 없는 해역도 빈 띠가 나온다. 3일을 넘으면 띠 오른쪽 밖에 →
+   (이전: 4px 가는 선. 그 규칙이 구분선 · 지금 선의 높이까지 4px로 눌러 점으로만 보였다) */
+body.pc-mode .pcx-tl { height: 8px; }
+body.pc-mode .pcx-tl .pcx-tlb { position: absolute; left: 0; right: 0; top: 0; bottom: 0; border-radius: 4px; background: var(--x-s3); overflow: hidden; }
+body.pc-mode .pcx-tl i { top: 0; bottom: 0; height: auto; border-radius: 0; }
+body.pc-mode .pcx-tl .pcx-dl { top: 0; bottom: 0; background: var(--x-bg); z-index: 2; }
+body.pc-mode .pcx-tl .pcx-now { top: 0; bottom: 0; width: 2px; margin-left: -1px; background: #fff; z-index: 3; }
+body.pc-mode .pcx-tl .pcx-more { position: absolute; right: -13px; top: -4px; font-style: normal; font-size: 12px; line-height: 16px; color: #f6c071; }
+/* 표 머리줄: 날짜 눈금 선을 조금 밝게, 「지금」 글자는 흰 선의 왼쪽에. 스크롤 막대 폭(--pcx-sbw, pc_warn.js 가 잰다)만큼 오른쪽 여백을 늘려 줄의 구분선과 자리를 맞춘다 */
+body.pc-mode .pcx-thead { padding-right: calc(20px + var(--pcx-sbw, 0px)); }
+body.pc-mode .pcx-days span { border-left-color: var(--x-line2); }
+body.pc-mode .pcx-days .pcx-nowlbl { margin-right: -1px; padding: 0 4px 0 0; border-left: 0; border-right: 2px solid #fff; color: var(--x-t1); font-size: 11px; font-weight: 600; }
+@media (max-width: 1439px) {
+    body.pc-mode .pcx-thead, body.pc-mode .pcx-row { grid-template-columns: minmax(0, 1fr) var(--pcx-typecols) 70px var(--pcx-tlw); }
+    /* 좁은 창에서는 「해제 예상」 칸이 좁아 「지금」 글자가 겹친다 — 흰 선만 남긴다 */
+    body.pc-mode .pcx-days .pcx-nowlbl { font-size: 0; padding-right: 0; }
+}
+/* 레일의 특보 건수 — 흰 글자 대비를 맞춘 어두운 빨강 */
+body.pc-mode .pcx-rail-btn .pcx-rail-n { background: #c93237; font-size: 11px; }
+
+/* 초점 테두리 — 키보드로 옮겨 다닐 때 어디에 있는지 보이게(모든 PC 칸 공통) */
+body.pc-mode #pcx-rail :focus-visible, body.pc-mode #pcx-warn :focus-visible, body.pc-mode #pcx-life :focus-visible, body.pc-mode #pcx-acc :focus-visible, body.pc-mode #pcx-cctv :focus-visible,
+body.pc-mode #pcx-news :focus-visible, body.pc-mode #pc-side-hint :focus-visible, body.pc-mode #om-sidebar :focus-visible,
+body.pc-mode #marine-chart-section :focus-visible, body.pc-mode .main-header :focus-visible { outline: 2px solid #6ec1f5 !important; outline-offset: 2px; }
+body.pc-mode #pcx-warn input:focus-visible, body.pc-mode #pcx-life input:focus-visible, body.pc-mode #pcx-news input:focus-visible, body.pc-mode #pc-side-hint input:focus-visible { outline-offset: 0; }
+
+/* 선택·켜짐 색은 청록 하나로(앱의 진한 파랑 스위치·단추를 맞춘다) */
+body.pc-mode #om-sidebar .om-sw.on { background: var(--x-accent); }
+body.pc-mode #marine-chart-section .mc-time-jump button.active { background: var(--x-s3); border-color: var(--x-t3); color: var(--x-t1); }
+body.pc-mode #marine-chart-section .mc-speed-chip { border: 1px solid var(--x-line2); background: transparent; color: var(--x-t2); }
+body.pc-mode #marine-chart-section .mc-speed-chip.active { background: var(--x-s3) !important; border-color: var(--x-t3) !important; color: var(--x-t1) !important; }
+
+/* 왼쪽 메뉴·오른쪽 목록 글자 — 앱 글자 크기 설정(rem)에 끌려 15–16px 로 커지던 것을 13px 로 고정 */
+body.pc-mode #om-sidebar .om-name { font-size: 13px; font-weight: 500; }
+body.pc-mode #om-sidebar .om-main[aria-checked="true"] .om-name, body.pc-mode #om-sidebar .om-row:has(.om-view-btn.on) .om-name { font-weight: 600; }
+body.pc-mode #om-sidebar .om-name small { font-size: 12px; }
+body.pc-mode #om-sidebar .om-row, body.pc-mode #om-sidebar .om-row .om-main { min-height: 32px; }
+body.pc-mode #om-sidebar .om-view-btn { font-size: 12px; }
+body.pc-mode #om-sidebar .om-empty { font-size: 12px; }
+body.pc-mode .pc-spot-search { font-size: 13px; }
+body.pc-mode .pc-spot-chip { font-size: 12px; height: 28px; }
+body.pc-mode .pc-spot-meta { font-size: 12px; color: var(--x-t3); }
+body.pc-mode .pc-spot-lv { font-size: 12px; }
+body.pc-mode .pc-spot-empty { font-size: 13px; }
+body.pc-mode #pc-side-hint .pc-hint-hero p { font-size: 14px; }
+body.pc-mode #pc-side-hint .pc-hint-label, body.pc-mode #pc-hint-alerts, body.pc-mode .pc-hint-keys li, body.pc-mode .pc-hint-keys kbd { font-size: 12px; }
+
+/* [보기]를 보는 동안에는 기상 레이어가 지도에 나오지 않는다 — 그 스위치들을 흐리게 해서 켜진 것처럼 보이지 않게 */
+body.pc-mode.om-view #om-sidebar .om-row:has(.om-main[data-om="sw"]) { opacity: .38; }
+
+/* ── 12. 2단계 개선(2026-12-06) ───────────────────────────────────────────
+ *  ① 해역 상세의 3일 그래프 상자(.pcx-fcbox — pc_map.js 의 그래프를 특보 화면에서도 쓴다)
+ *  ② 지도 단추·범례 자리 통일: 왼쪽 위 = 지금 보는 것, 왼쪽 아래 = 범례, 오른쪽 아래 = 확대·축소(32px)
+ *  ③ 남아 있던 노란 스위치 · 밝은 검색 칸을 화면 기준 색으로
+ *  ④ 단축키 안내 창(#pcx-keys) · 목록 줄의 초점 표시
+ * ------------------------------------------------------------------------- */
+body.pc-mode .pcx-fcbox { padding: 10px 10px 4px; border: 1px solid var(--x-line); border-radius: 8px; background: var(--x-bg); }
+body.pc-mode .pcx-fcbox svg { display: block; width: 100%; overflow: visible; }
+body.pc-mode .pcx-fcbox .pcx-fc-sum { color: var(--x-t2); font-size: 12px; margin-bottom: 6px; }
+body.pc-mode .pcx-fcbox .pcx-fc-sum b { color: var(--x-t1); }
+body.pc-mode .pcx-fcbox .pcx-fc-lbl { font: 600 12px var(--x-font); fill: var(--x-t2); }
+body.pc-mode .pcx-fcbox .pcx-fc-val { font: 600 12px var(--x-font); fill: var(--x-t1); font-variant-numeric: tabular-nums; }
+body.pc-mode .pcx-fcbox .pcx-fc-day { font: 10.5px var(--x-font); fill: var(--x-t3); }
+body.pc-mode .pcx-fcbox .pcx-fc-msg { padding: 18px 0; color: var(--x-t3); font-size: 12px; text-align: center; }
+body.pc-mode .pcx-fc-th { font: 10.5px var(--x-font); fill: #f0a43a; }
+body.pc-mode .pcx-fc-mark { font: 600 11px var(--x-font); fill: #f6c071; }
+body.pc-mode .pcx-fc-note { margin: 6px 0 4px; padding: 7px 9px; border-radius: 6px; background: rgba(240, 164, 58, .1); color: var(--x-t2); font-size: 12px; line-height: 1.5; }
+body.pc-mode .pcx-fc-note b { color: var(--x-t1); }
+body.pc-mode .pcx-fcbox + .pcx-note, body.pc-mode .pcx-fcbox .pcx-note { margin: 4px 0 6px; line-height: 1.5; }
+
+/* 남은 노란 스위치(위험예측의 연안·해상) → 기준 색 */
+body.pc-mode .bzl-row.on .bzl-switch { background: var(--x-accent) !important; }
+/* 해양지도 검색 칸 — 반투명 남색 대신 다른 칸과 같은 어두운 면 */
+body.pc-mode #ocean-map-section.active .ocean-search-input-wrap { height: 36px; background: rgba(13, 28, 60, .94); border: 1px solid var(--x-line2); box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; }
+body.pc-mode #ocean-map-section.active .ocean-search-input-wrap:focus-within { border-color: var(--x-accent); }
+body.pc-mode #ocean-map-section.active .ocean-search-input-wrap input { font-family: var(--x-font); font-size: 13px; color: var(--x-t1); }
+body.pc-mode #ocean-map-section.active .ocean-search-input-wrap input::placeholder { color: var(--x-t3); }
+
+/* 막대 맨 아래 [단축키] */
+body.pc-mode .pcx-rail-grow { flex: 1; }
+/* 막대 단추가 10개(+ 단축키)가 되면서(기록 69) 창이 낮으면 다 들어가지 않는다 — 필요한 높이: 56px 단추로 약 755px.
+   ① 단추가 눌려 찌그러지지 않게 높이를 지키고(flex: none) ② 창 높이 840px 이하에서는 단추를 48px, 740px 이하에서는 42px 로 낮추고 ③ 그래도 넘치면 막대를 위아래로 굴린다(굴림 막대는 감춤)
+   기록 77: 「CCTV」 단추가 더해져 11개(+ 단축키) — 56px 단추로 약 811px 가 필요해, 기준을 780 · 680 에서 단추 하나만큼 올렸다 */
+body.pc-mode.om-mode #pcx-rail { overflow-x: hidden; overflow-y: auto; scrollbar-width: none; }
+body.pc-mode #pcx-rail::-webkit-scrollbar { display: none; }
+body.pc-mode .pcx-rail-btn, body.pc-mode .pcx-rail-sep { flex: none; }
+body.pc-mode .pcx-rail-btn[hidden] { display: none; }      /* 그 화면의 파일이 아직 없는 단추(pc_shell.js 의 need — 예: CCTV) */
+body.pc-mode .pcx-rail-grow { min-height: 0; }
+@media (max-height: 840px) {
+    body.pc-mode .pcx-rail-btn { height: 48px; gap: 3px; }
+    body.pc-mode .pcx-rail-sep { margin: 4px 14px; }
+}
+@media (max-height: 740px) {
+    body.pc-mode .pcx-rail-btn { height: 42px; gap: 2px; }
+    body.pc-mode .pcx-rail-btn i { font-size: 15px; }
+    body.pc-mode .pcx-rail-sep { margin: 2px 14px; }
+    body.pc-mode .pcx-rail-btn .pcx-rail-n { top: 2px; }
+}
+body.pc-mode .pcx-rail-help { height: 48px; color: var(--x-t3); }
+body.pc-mode .pcx-rail-help i { font-size: 15px; }
+/* 단축키 안내 창 */
+#pcx-keys { display: none; }
+body.pc-mode #pcx-keys:not([hidden]) { display: block; position: fixed; inset: 0; z-index: 12010; background: rgba(3, 8, 22, .55); font-family: var(--x-font); }
+body.pc-mode .pck-box { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); width: min(720px, calc(100vw - 48px)); max-height: calc(100vh - 80px); display: flex; flex-direction: column;
+    border: 1px solid var(--x-line2); border-radius: 12px; background: var(--x-s1); color: var(--x-t1); box-shadow: 0 24px 60px rgba(0, 0, 0, .5); }
+body.pc-mode .pck-box header { display: flex; align-items: center; justify-content: space-between; padding: 14px 18px; border-bottom: 1px solid var(--x-line); }
+body.pc-mode .pck-box h2 { margin: 0; font-size: 15px; font-weight: 700; }
+body.pc-mode .pck-body { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px 28px; padding: 18px; overflow-y: auto; }
+body.pc-mode .pck-body h3 { margin: 0 0 8px; font-size: 13.5px; font-weight: 700; color: var(--x-t1); }
+body.pc-mode .pck-body dl { margin: 0; display: grid; gap: 6px; }
+body.pc-mode .pck-body dl div { display: flex; align-items: center; gap: 12px; font-size: 13px; }
+body.pc-mode .pck-body dt { flex: none; width: 84px; display: flex; gap: 4px; }
+body.pc-mode .pck-body dd { margin: 0; color: var(--x-t1); }
+body.pc-mode .pck-body kbd { min-width: 22px; height: 22px; padding: 0 6px; box-sizing: border-box; display: inline-grid; place-items: center; border: 1px solid var(--x-line2); border-bottom-width: 2px; border-radius: 5px; background: var(--x-s2); color: var(--x-t1); font: 600 12px var(--x-font); }
+body.pc-mode .pck-box footer { padding: 10px 18px; border-top: 1px solid var(--x-line); color: var(--x-t3); font-size: 12px; }
+body.pc-mode #pcx-keys :focus-visible { outline: 2px solid #6ec1f5; outline-offset: 2px; }
+/* 목록 줄의 초점 표시(키보드로 옮길 때) */
+body.pc-mode .pc-spot-rows:focus-visible { outline: 2px solid #6ec1f5; outline-offset: -2px; }
+body.pc-mode .pc-spot-row:focus { outline: 0; }
+body.pc-mode .pc-spot-row:focus-visible { outline: 2px solid #6ec1f5; outline-offset: -2px; background: rgba(255, 255, 255, .05); }
+body.pc-mode .pca-tbl tbody tr:focus { outline: 0; }
+body.pc-mode .pca-tbl tbody tr:focus-visible { outline: 2px solid #6ec1f5; outline-offset: -2px; }
+body.pc-mode .pca-tbl tbody tr:focus-visible td { background: var(--x-s2); }
+body.pc-mode .pcn-rows:focus-visible { outline: 2px solid #6ec1f5; outline-offset: -2px; }
+body.pc-mode .pcx-fc-key { display: flex; align-items: center; gap: 7px; margin: 2px 0 4px; color: var(--x-t3); font-size: 12px; }
+body.pc-mode .pcx-fc-key i { flex: none; width: 22px; height: 0; border-top: 2px dashed rgba(240, 164, 58, .8); }
+body.pc-mode .pcx-fc-mark { paint-order: stroke; stroke: var(--x-bg); stroke-width: 3px; }
+
+/* ── 13. 3단계(2026-12-06) — 「내 바다」가 떠 있을 때도 아래 옛 화면 요소를 감춘다(§10 과 같은 규칙) ── */
+body.pc-mode.pcx-home-on #om-sidebar,
+body.pc-mode.pcx-home-on #om-banner,
+body.pc-mode.pcx-home-on #om-subs,
+body.pc-mode.pcx-home-on #pc-side-hint,
+body.pc-mode.pcx-home-on #ocean-fav-bar,
+body.pc-mode.pcx-home-on .ocean-bottom-sheet,
+body.pc-mode.pcx-home-on .rf-sheet,
+body.pc-mode.pcx-home-on .accident-stats-sheet,
+body.pc-mode.pcx-home-on .fishing-bottomsheet,
+body.pc-mode.pcx-home-on .surfing-popup,
+body.pc-mode.pcx-home-on .ocean-legend { visibility: hidden !important; }
+body.pc-mode.om-mode.om-here.pcx-home-on #om-sidebar { visibility: hidden !important; }
+body.pc-mode.pcx-home-on .tab-content .ol-attribution,
+body.pc-mode.pcx-home-on .tab-content .ol-scale-line { visibility: hidden !important; }
+body.pc-mode.pcx-home-on .ol-attribution,
+body.pc-mode.pcx-home-on .ol-scale-line { visibility: hidden !important; }
+body.pc-mode.pcx-home-on #pcx-warn { visibility: hidden !important; }
+
+/* ── 14. 3단계 — 「안전」 화면(body.pcx-safe · pc_shell.js) : 해양지도와 같은 지도를 쓰되 왼쪽 메뉴에 안전 정보만 남긴다 ──
+ *   · 해양지도 화면 : 안전 폴더를 감춘다(안전 정보는 막대의 「안전」 한 곳에서만 — 같은 것을 두 군데서 찾지 않게)
+ *   · 안전 화면     : 안전 폴더만 펼쳐 두고(폴더 머리는 감춘다) 사고 통계 줄은 감춘다(막대의 「통계」 화면과 같은 것이라서)
+ *   앱의 버튼은 그대로다 — 보이고 감추기만 한다(사용자가 접어 둔 폴더 설정도 건드리지 않는다). */
+body.pc-mode.om-mode:not(.pcx-safe) #om-sidebar .om-folder[data-folder="safe"] { display: none !important; }
+body.pc-mode.om-mode.pcx-safe #om-sidebar .om-folder:not([data-folder="safe"]) { display: none !important; }
+body.pc-mode.om-mode.pcx-safe #om-sidebar .om-folder[data-folder="safe"] > .om-folder-head { display: none !important; }
+body.pc-mode.om-mode.pcx-safe #om-sidebar .om-folder[data-folder="safe"] > .om-folder-body { grid-template-rows: 1fr !important; }
+body.pc-mode.om-mode.pcx-safe #om-sidebar .om-folder[data-folder="safe"] { padding-top: 8px; }
+body.pc-mode.om-mode.pcx-safe #om-sidebar .om-head > span:first-child { font-size: 0; }
+body.pc-mode.om-mode.pcx-safe #om-sidebar .om-head > span:first-child::before { content: "해양안전정보"; font-size: 14px; }
+body.pc-mode.om-mode.pcx-safe #om-sidebar .om-row:has([data-id="accStat"]) { display: none !important; }
+/* 안전 화면에서 아직 볼 것을 고르지 않았을 때 — 오른쪽 칸의 안내(지점 창이 열리면 그 아래에 깔린다) */
+#pcx-safe-guide { display: none; }
+body.pc-mode.pcx-safe:not(.om-view) #pcx-safe-guide { display: flex; flex-direction: column; position: fixed; top: var(--pc-top); right: 0; bottom: 0; width: var(--pc-side); z-index: 1; box-sizing: border-box;
+    border-left: 1px solid var(--x-line); background: var(--x-s1); color: var(--x-t1); font-family: var(--x-font); font-size: 13px; line-height: 1.45; }
+body.pc-mode.pcx-life-on #pcx-safe-guide, body.pc-mode.pcx-acc-on #pcx-safe-guide, body.pc-mode.pcx-cctv-on #pcx-safe-guide, body.pc-mode.pcx-news-on #pcx-safe-guide,
+body.pc-mode.pcx-home-on #pcx-safe-guide, body.pc-mode.pcx-warn-on #pcx-safe-guide { display: none !important; }
+body.pc-mode .pcx-sg-list { display: grid; gap: 4px; }
+body.pc-mode .pcx-sg-list button { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 52px; padding: 8px 10px; border: 1px solid transparent; border-radius: 8px; background: var(--x-s2); color: var(--x-t1); font: inherit; text-align: left; cursor: pointer; }
+body.pc-mode .pcx-sg-list button:hover { border-color: var(--x-accent); }
+body.pc-mode .pcx-sg-list button > i:first-child { flex: none; width: 22px; text-align: center; color: var(--x-accent-2); font-size: 15px; }
+body.pc-mode .pcx-sg-list button > i:last-child { flex: none; color: var(--x-t3); font-size: 11px; }
+body.pc-mode .pcx-sg-list span { flex: 1; min-width: 0; display: grid; gap: 1px; }
+body.pc-mode .pcx-sg-list b { font-size: 13px; font-weight: 600; }
+body.pc-mode .pcx-sg-list small { color: var(--x-t2); font-size: 12px; }
+body.pc-mode #pcx-safe-guide :focus-visible { outline: 2px solid #6ec1f5; outline-offset: 2px; }
+
+/* ── 15. 3단계 — 지점 창의 「이 지점의 바다」(#pcx-ptplace · pc_map.js) : 누른 좌표가 속한 특보 해역과 가까운 생활지수 지점으로 가는 길 ── */
+#pcx-ptplace { display: none; }
+body.pc-mode #pcx-ptplace:not(:empty) { display: block; margin: 14px 0 0; padding: 12px; border: 1px solid var(--x-line); border-radius: 8px; background: var(--x-bg); font-family: var(--x-font); }
+body.pc-mode #pcx-ptplace .pcx-fc-head { margin-bottom: 8px; }
+body.pc-mode #pcx-ptplace .pcx-fc-head b { font-size: 15px; font-weight: 700; color: var(--x-t1); }
+body.pc-mode .pcx-pl-zone { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; width: 100%; min-height: 40px; padding: 7px 10px; border: 1px solid var(--x-line2); border-radius: 6px; background: var(--x-s2); color: var(--x-t1); font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
+body.pc-mode .pcx-pl-zone:hover { border-color: var(--x-accent); }
+body.pc-mode .pcx-pl-zone > span:first-child { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 7px; }
+body.pc-mode .pcx-pl-zone b { font-weight: 700; white-space: nowrap; }
+body.pc-mode .pcx-pl-zone em { font-style: normal; color: var(--x-t3); font-size: 12px; white-space: nowrap; }
+body.pc-mode .pcx-pl-zone small { color: var(--x-t2); font-size: 12px; white-space: nowrap; }
+body.pc-mode .pcx-pl-zone .pcx-cell { justify-self: auto; padding: 0 7px; }
+body.pc-mode .pcx-pl-zone > i { flex: none; margin-left: auto; color: var(--x-t3); font-size: 11px; }
+body.pc-mode .pcx-pl-ok { color: var(--x-t2); font-size: 12px; white-space: nowrap; }
+body.pc-mode .pcx-pl-near { display: grid; gap: 2px; margin-top: 10px; }
+body.pc-mode .pcx-pl-near > span { margin-bottom: 2px; color: var(--x-t3); font-size: 12px; }
+body.pc-mode .pcx-pl-near button { display: flex; align-items: baseline; gap: 8px; width: 100%; min-height: 30px; padding: 4px 8px; border: 0; border-radius: 6px; background: transparent; color: var(--x-t1); font: inherit; font-size: 12.5px; text-align: left; cursor: pointer; }
+body.pc-mode .pcx-pl-near button:hover { background: var(--x-s2); }
+body.pc-mode .pcx-pl-near em { flex: none; width: 104px; font-style: normal; color: var(--x-t3); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+body.pc-mode .pcx-pl-near b { flex: 1; min-width: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+body.pc-mode .pcx-pl-near small { flex: none; color: var(--x-t3); font-size: 12px; }
+body.pc-mode #pcx-ptplace :focus-visible { outline: 2px solid #6ec1f5; outline-offset: 1px; }
+
+/* ── 웹 화면 점검표 반영(2026-12-08) ──────────────────────────────────────────────
+ * 1) 이 화면은 어둡다고 브라우저에 알린다 — 브라우저가 스스로 그리는 부품(시간 막대 · 펼침 목록 · 색을 안 정한 스크롤 막대)이 어두운 화면용으로 나온다.
+ * 2) 칸 안에서 스크롤이 끝나도 바깥으로 번지지 않게(PC 화면은 페이지 전체가 스크롤되지 않아 지금 번지는 곳은 없다 — 예방 + 터치패드의 '튕김' 방지).
+ * 3) '움직임 줄이기'를 켠 PC 에서는 미끄러짐 · 서서히 바뀜 · 깜빡임을 바로 바뀌게 한다. 불러오는 중 표시(도는 것)는 둔다 — 멈추면 고장처럼 보인다.
+ * 4) 내 바다 · 특보 화면 뒤에 가려진 휴대폰용 특보 목록의 깜빡임(100개 안팎)은 보이지 않으므로 그동안 멈춘다. */
+body.pc-mode { color-scheme: dark; }
+body.pc-mode .pck-body, body.pc-mode .ocean-bottom-sheet, body.pc-mode .tp30-body,
+body.pc-mode .pcx-rows, body.pc-mode .pcx-ibody, body.pc-mode .pcl-rows, body.pc-mode .pcn-rows, body.pc-mode .pcn-read,
+body.pc-mode .pca-main, body.pc-mode .pch-main, body.pc-mode .pc-spot-rows { overscroll-behavior: contain; }
+@media (prefers-reduced-motion: reduce) {
+    body.pc-mode *, body.pc-mode *::before, body.pc-mode *::after { transition-duration: .01ms !important; transition-delay: 0s !important; scroll-behavior: auto !important; }
+    body.pc-mode .zone-avg-badge, body.pc-mode .adv-beta-badge { animation: none !important; }
+}
+body.pc-mode.pcx-warn-on #weather-alert-section .zone-avg-badge, body.pc-mode.pcx-warn-on #weather-alert-section .adv-beta-badge,
+body.pc-mode.pcx-home-on #weather-alert-section .zone-avg-badge, body.pc-mode.pcx-home-on #weather-alert-section .adv-beta-badge { animation: none !important; }
+
+/* ── 16. 스켈레톤 — 불러오는 동안 글 대신 놓는 회색 자리(기록 57, 사용자 「전체적으로 로딩되는 화면은 스켈레톤으로」) ──
+ * .pcx-sk     한 토막. 폭 · 높이는 style 로 적는다. 글 줄 안에 놓을 때는 .i , 남는 폭을 채울 때는 .g
+ * .pcx-skrow  목록 한 줄(토막들을 옆으로) · .pcx-skcol 토막들을 세로로 · .pcx-skbox 글 줄 여러 개가 든 칸
+ * .pcx-sr     화면에는 안 보이고 화면 읽기 프로그램만 읽는 글(「불러오는 중」)
+ * 색은 테두리 색 토큰(--x-line · --x-line2)을 쓴다 — 밝은 시안(design_trial)에서도 보인다. '움직임 줄이기'를 켠 PC 에서는 흐르지 않는다.
+ * 모든 PC 화면(내 바다 · 특보 · 해양지도 · 생활 · 통계 · 소식)이 같이 쓴다. */
+body.pc-mode .pcx-sk { display: block !important; flex: none; box-sizing: border-box; max-width: 100%; height: 12px; margin: 0; padding: 0; border: 0; border-radius: 5px; opacity: .8;
+    background: linear-gradient(90deg, var(--x-line) 25%, var(--x-line2) 50%, var(--x-line) 75%); background-size: 200% 100%; animation: pcx-sk 1.3s linear infinite; }
+body.pc-mode .pcx-sk.i { display: inline-block !important; vertical-align: middle; }
+body.pc-mode .pcx-sk.g { flex: 1 1 auto; }
+body.pc-mode .pcx-skrow { display: flex; align-items: center; gap: 12px; height: 34px; padding: 0 16px; pointer-events: none; }
+body.pc-mode .pcx-skcol { display: grid; gap: 8px; align-content: start; min-width: 0; flex: 1 1 auto; }
+body.pc-mode .pcx-skbox { display: grid; gap: 9px; align-content: start; padding: 4px 0; }
+body.pc-mode .pcx-sr { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+@keyframes pcx-sk { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+@media (prefers-reduced-motion: reduce) { body.pc-mode .pcx-sk { animation: none; } }
+
+/* ── 17. 기록 58 — 「특보」 캔버스 댓글 가운데 모든 탭 공통 몫(2026-12-08 사용자) ──
+ * 1) 묶음 제목: 위 §의 .pcx-sec h3 · .pck-body h3 · #pcx-ptplace .pcx-fc-head b 를 그 자리에서 키웠다. 해양지도 오른쪽 빈 칸의 작은 제목은 여기서. */
+body.pc-mode #pc-side-hint .pc-hint-label { color: var(--x-t1); font-size: 15px; font-weight: 700; letter-spacing: 0; }
+/* 2) 태풍 특보의 꼬리표 = 꽉 찬 색(풍랑 = 옅은 바탕 + 테두리 그대로). 꼬리표에 .ty 를 더한다. 견본: 특보 캔버스 판 ⑩ */
+body.pc-mode .pcx-cell.pcx-lv-warn.ty { background: var(--x-warn); color: #fff; box-shadow: none; }
+body.pc-mode .pcx-cell.pcx-lv-adv.ty { background: var(--x-adv); color: #281800; box-shadow: none; }
+body.pc-mode .pcx-cell.pcx-lv-pre.ty { background: repeating-linear-gradient(135deg, rgba(240, 164, 58, .6) 0 4px, rgba(240, 164, 58, .3) 4px 8px); color: #fff; box-shadow: inset 0 0 0 1px rgba(240, 164, 58, .85); }
+/* 3) 상표(SEA:GNAL) 글자 어디를 눌러도 앱의 머리줄(.header-content)이 받게 — 관리자 센터로 가는 연속 누름(앱 promo.js)이 상표 전체에서 세어진다.
+ *    상표(#pcx-brand)는 누름을 받지 않고 그 밑의 머리줄이 받는데, PC 화면에서는 머리줄이 64×21px 로 줄어 있었다. 머리줄에 상표 크기(왼쪽 위 124×44px)의 보이지 않는 자리를 덧댄다.
+ *    PC 코드가 앱의 단추를 대신 누르지 않는다 — 실제 누름이 앱의 요소에 그대로 닿는다. */
+body.pc-mode.om-mode .main-header .header-content::after { content: ""; position: absolute; left: 0; top: 0; width: 124px; height: 44px; }

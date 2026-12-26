@@ -2,6 +2,7 @@
 // [이 파일의 업데이트 관련 부분 — 2026-11-20]
 //   · 업데이트 안내 창(시안 C): showUpdatePopup — 옛 앱(1.1.1 이하)에서 서버 latestVersion 이 더 높을 때. 「나중에」 24시간.
 //     바뀐 점 목록은 관리자 센터 버전 탭 「업데이트 메시지」(서버 local_server/data/app_version.json — services/app_version_store.js). 관리자 미리 보기 = window.SeagnalUpdatePopup.
+//   · 앱 안 업데이트 진단: noteInAppUpdate → window.SeagnalInAppUpdateDiag — 관리자 센터 버전 탭 「이 휴대폰의 앱 안 업데이트 진단」(admin.js)
 //   · 앱 안 업데이트(유연형): tryInAppUpdate — 1.3.0 이후 앱. 설계·검증: 00_docs/operations/app-release-headsup-inapp-update.md
 //   · 시험: local_server/scripts/test_inapp_update_flow.js
 // Capacitor 전역 객체 확보
@@ -116,15 +117,21 @@ window.subscribeUser = async (token = null) => {
  * 폰의 알림 권한이 허용돼 있으면 앱 설정의 "푸시 알림 받기"(master)를 자동으로 켠다.
  * 단, 사용자가 앱 설정에서 **직접 끈 경우**(push_master_user_off === '1')는 건드리지 않는다.
  * 예: 새로 설치해 권한 허용 → master=true 저장 / 설정에서 끄고 앱을 다시 켬 → 그대로 끔
+ * @param {boolean} [byUser] - 사용자가 방금 「알림을 받겠다」고 직접 고른 자리(튜토리얼의 [허용])면 true — 「직접 껐음」 표시를 지우고 켠다.
+ *   예: 설정에서 끈 사람이 튜토리얼을 다시 하며 [허용] → autoEnableMasterOnGrant(true) → 표시 지움 + master=true
  * @returns {boolean} 켰으면 true, 직접 끈 표시가 있어 건드리지 않았으면 false
- * [연계] ← initPushNotifications(권한 허용 확인 직후, 앱을 켤 때마다)
+ * [연계] ← initPushNotifications(권한 허용 확인 직후, 앱을 켤 때마다) · SeagnalPushPerm.request(튜토리얼 — byUser)
  *        ↔ js/settings/settings.js markPushMasterUserOff — 그쪽이 "직접 껐음" 표시를 남기고 지운다.
  *        → 저장값은 subscribeUser 가 읽어 서버(/api/subscribe)로 보낸다.
  * [왜] 2026-11-18: 종전에는 표시 없이 매번 켬으로 덮어써, 앱에서 알림을 꺼도 다음 실행 때
  *      다시 켜져 서버에도 켬으로 전달됐다(끈 사용자에게 푸시가 다시 감 · 구독 통계의 "알림 끔"도 틀어짐).
  */
-function autoEnableMasterOnGrant() {
+function autoEnableMasterOnGrant(byUser) {
     try {
+        // [튜토리얼에서 다시 허용 2026-12-15] 사용자가 방금 직접 허용한 자리면 「직접 껐음」 표시를 지운다(가장 나중의 선택이 이긴다).
+        //   없으면: 설정에서 「푸시 알림 받기」를 끈 적 있는 사람이 튜토리얼에서 다시 [허용]해도 꺼진 채 남아, 화면은 「알림이 켜졌어요」인데
+        //   특보가 오지 않고 테스트 알림도 「푸시 알림 받기가 꺼져 있어요」로 거절된다(사용자 2026-12-15 「이 문제만 고치기」).
+        if (byUser) localStorage.removeItem('push_master_user_off');
         if (localStorage.getItem('push_master_user_off') === '1') return false;
         const NOTI_KEY = 'notificationSettings_v1';
         const saved = localStorage.getItem(NOTI_KEY);
@@ -213,33 +220,60 @@ const initPushNotifications = async () => {
         } catch (e) { console.warn('[관리자와 대화] 숫자 다시 세기 실패:', e && e.message); }
     });
 
+    /**
+     * 앱 본체의 판 번호(versionCode). 예: 1.3.1 → 18. 못 읽으면 0(= 옛 판으로 본다 — 종전 동작이 안전하다).
+     * [연계] ← 아래 알림 누름. 앱 본체 판 18 부터 MainActivity 가 켜져 있을 때 다시 불러오지 않는다.
+     */
+    let _nativeBuild = null;
+    const nativeBuild = () => {
+        if (_nativeBuild === null) {
+            _nativeBuild = App.getInfo().then((i) => parseInt(i && i.build, 10) || 0).catch((e) => { console.warn('[알림 누름] 앱 판 번호를 못 읽음 — 옛 판으로 본다:', e && e.message); return 0; });
+        }
+        return _nativeBuild;
+    };
+
+    /**
+     * 1.3.0 이하 앱의 알림 누름 — 2026-12-13 이전 코드 그대로(앱 본체가 이어서 같은 주소를 다시 불러온다).
+     * 예: legacyPushTap('https://…/?popup=admin_chat') → 대화창만 연다
+     */
+    const legacyPushTap = (url) => {
+        try {
+            const targetUrl = new URL(url, window.location.origin);
+            const isSamePage = targetUrl.pathname.endsWith('index.html') || targetUrl.pathname === '/';
+            if (isSamePage && targetUrl.searchParams.get('popup') === 'admin_chat' && typeof window.openReportModal === 'function') {
+                window.openReportModal();
+            } else if (isSamePage && (targetUrl.searchParams.get('popup') === 'true' || /^escalation/.test(targetUrl.searchParams.get('status') || ''))) {
+                window.history.replaceState(null, '', url);
+                if (typeof window.checkForPushPopup === 'function') window.checkForPushPopup();
+            } else {
+                window.location.href = url;
+            }
+        } catch (e) {
+            window.location.href = url;
+        }
+    };
+
     // 알림 클릭 시
     await PushNotifications.addListener('pushNotificationActionPerformed', (notification) => {
         const data = notification.notification.data;
         if (data && data.url) {
-            // [수정] 현재 페이지가 index.html이고 팝업 데이터가 포함된 경우 페이지 새로고침(스플래시 재노출) 방지
-            try {
-                const targetUrl = new URL(data.url, window.location.origin);
-                const isSamePage = targetUrl.pathname.endsWith('index.html') || targetUrl.pathname === '/';
-
-                // 격상 가능성 푸시(status=escalation…, 2026-12-05)도 같은 화면에서 처리한다 — 새로 고치지 않고 그 해역 카드를 연다(fix_popup_logic.js)
-                // [관리자와 대화] 답장 푸시(?popup=admin_chat, 2026-12-08)도 앱이 이미 떠 있으면 새로 고치지 않고 대화방만 연다
-                //   (종전처럼 주소를 바꾸면 시작 화면부터 다시 뜬다 — 독립 검토). 대화 화면이 아직 없으면 아래 else 로 주소를 연다.
-                //   [연계] client/js/engagement/report_user.js window.openReportModal · 서버 routes/admin_chat.js USER_PUSH_URL
-                if (isSamePage && targetUrl.searchParams.get('popup') === 'admin_chat' && typeof window.openReportModal === 'function') {
-                    window.openReportModal();
-                } else if (isSamePage && (targetUrl.searchParams.get('popup') === 'true' || /^escalation/.test(targetUrl.searchParams.get('status') || ''))) {
-                    // URL 파라미터만 업데이트하고 팝업 함수 직접 호출
-                    window.history.replaceState(null, '', data.url);
-                    if (typeof window.checkForPushPopup === 'function') {
-                        window.checkForPushPopup();
-                    }
+            // [누름 기록 2026-12-14] 알림 주소에 실린 발송 번호(sid)를 서버에 알린다(통계용 — js/push/push_tap_report.js. 번호가 없으면 아무것도 안 한다).
+            //   여기서 직접 부르는 까닭: 1.3.0 이하 앱은 아래에서 push_open.js 를 거치지 않는다(legacyPushTap). 새 판은 open() 도 부르지만 같은 번호는 한 번만 나간다.
+            if (window.SeagnalPushTap && typeof window.SeagnalPushTap.report === 'function') window.SeagnalPushTap.report(data.url);
+            // [2026-12-13] 화면 열기는 js/push/push_open.js 한 곳이 한다 — 다시 불러오지 않고 지금 화면 위에서
+            //   특보 팝업·격상 카드·관리자와 대화·AI 챗봇 답변·태풍 화면·특보 탭·관리자 센터를 연다(모르는 주소면 그 주소로 이동).
+            //   사용자 「앱이 켜져 있는 상태에서 그 푸시 알림을 눌렀을 때 앱이 재시작되는 게 아니라 그 화면으로 바로 넘어가지게」.
+            //   ⚠1.3.0 앱 본체(MainActivity.onNewIntent)는 이어서 같은 주소를 다시 불러온다 — 그 다음 판 앱부터 안 불러온다.
+            //   [연계] client/js/push/push_open.js · android MainActivity.handleNotificationDeepLink
+            //   ⚠1.3.0 이하 앱(versionCode 17 이하)은 본체가 이어서 다시 불러오므로 **종전 동작을 그대로** 한다(legacyPushTap) —
+            //     여기서 화면을 열면 AI 답변 보관함(1회용)을 먼저 써 버려, 다시 불러온 화면이 「답변을 찾을 수 없어요」가 된다(적대검증 D-1).
+            nativeBuild().then((build) => {
+                if (build >= 18 && window.SeagnalPushOpen && typeof window.SeagnalPushOpen.open === 'function') {
+                    window.SeagnalPushOpen.open(data.url);
                 } else {
-                    window.location.href = data.url;
+                    legacyPushTap(data.url);
                 }
-            } catch (e) {
-                window.location.href = data.url;
-            }
+            });
         }
     });
 
@@ -254,7 +288,8 @@ const initPushNotifications = async () => {
                 try {
                     const url = ev && ev.notification && ev.notification.extra && ev.notification.extra.url;
                     if (!url) return;
-                    // 기존 push 핸들러와 동일한 same-page 처리 스타일 재사용.
+                    // [2026-12-13] 화면 열기는 push_open.js 한 곳에서(적대검증 D-5). 이 길은 앱 본체가 끼지 않는다(JS 로컬 알림).
+                    if (window.SeagnalPushOpen && typeof window.SeagnalPushOpen.open === 'function') { window.SeagnalPushOpen.open(url); return; }
                     const targetUrl = new URL(url, window.location.origin);
                     const isSamePage = targetUrl.pathname.endsWith('index.html') || targetUrl.pathname === '/';
                     if (isSamePage && targetUrl.searchParams.get('popup') === 'true') {
@@ -273,6 +308,7 @@ const initPushNotifications = async () => {
     // [튜토리얼용 손잡이 2026-12-12] 첫 실행 튜토리얼이 알림 허용을 직접 물을 때 쓴다(js/onboarding/tutorial_zone.js pushPerm).
     //   state — 지금 상태만 읽는다(창을 띄우지 않는다) / request — 시스템 허용 창을 띄우고, 허용되면 아래 본문과 똑같이 등록 + 「푸시 알림 받기」 켬.
     //   request 는 「한 번 물었다」 표시(push_permission_asked)도 남긴다 — 다음 실행에서 안내 창이 또 뜨지 않게.
+    //   selfTestTarget — 테스트 알림을 받을 이 기기 주소({token}) / 없으면 null
     window.SeagnalPushPerm = {
         platform: (window.Capacitor.getPlatform && window.Capacitor.getPlatform()) === 'ios' ? 'ios' : 'android',
         state: async () => (await PushNotifications.checkPermissions()).receive,
@@ -281,19 +317,36 @@ const initPushNotifications = async () => {
             const st = await PushNotifications.requestPermissions();
             if (st.receive === 'granted') {
                 await PushNotifications.register();
-                autoEnableMasterOnGrant();
+                autoEnableMasterOnGrant(true);   // 튜토리얼에서 방금 허용했다 — 예전에 설정에서 직접 껐더라도 켠다(2026-12-15)
+                // 등록 이벤트(→ subscribeUser)가 「푸시 알림 받기」를 켜기 전에 서버로 갔을 수 있다 — 켠 값으로 한 번 더 보낸다(토큰이 이미 있을 때만).
+                //   없으면: 예전에 꺼 둔 값(master:false)이 서버에 남아, 방금 허용했는데 테스트 알림이 「알림이 꺼져 있어요」로 거절된다(검토 2026-12-13).
+                if (localStorage.getItem('push_token')) window.subscribeUser();
             } else if (localStorage.getItem('push_token')) {
                 window.subscribeUser();          // 아래 본문과 같다 — 예전에 등록된 기기면 「지금 권한이 꺼져 있다」를 서버에 알린다
             }
             return st.receive;
         },
-        openSettings: () => window.openAppSettings()
+        openSettings: () => window.openAppSettings(),
+        // [테스트 알림 2026-12-13] 튜토리얼 「테스트 알림 받아 보기」가 서버에 알릴 이 기기 주소(routes/push_self_test.js — 명단에 있는 기기에만 보낸다).
+        //   등록(registration → subscribeUser)이 끝나야 push_token 이 생긴다 — 없으면 null(튜토리얼이 2초 뒤 다시 묻는다).
+        //   again = 서버가 「아직 등록 안 됨」이라고 했다 — 이 기기 등록을 한 번 더 보내고(끝날 때까지 기다린다) 주소를 준다.
+        //   없으면: 바다에서 신호가 약해 등록 요청 하나가 끊기면, 앱을 다시 켤 때까지 테스트 알림이 계속 실패한다(검토 2026-12-13).
+        selfTestTarget: async (again) => {
+            const t = localStorage.getItem('push_token');
+            if (!t) return null;
+            if (again) await window.subscribeUser(t);
+            return { token: t };
+        }
     };
 
     // 2. 권한 확인 및 요청
     let permStatus = await PushNotifications.checkPermissions();
 
-    if (permStatus.receive === 'prompt') {
+    if (permStatus.receive === 'prompt' && localStorage.getItem('seagnal_push_no_ask_v1')) {
+        // [다시 묻지 않기 2026-12-13] 튜토리얼에서 「알림 없이」를 고른 기기(tutorial_zone.js pushNoAsk) — 안내 창도 시스템 허용 창도 띄우지 않는다.
+        //   사용자 「알림을 허용하지 않고 닫은 사람에게 다음 실행 때 다시 물을지 - 아니 묻지 말자」. 알림은 설정 창 「푸시 알림 받기」로 켤 수 있다.
+        console.log('[Push] 튜토리얼에서 알림 없이 쓰기로 한 기기 — 이번 실행에서 묻지 않음');
+    } else if (permStatus.receive === 'prompt') {
         // 최초 실행: 커스텀 팝업으로 알림 허용 유도
         const hasAskedBefore = localStorage.getItem('push_permission_asked');
 
@@ -301,7 +354,7 @@ const initPushNotifications = async () => {
             // [튜토리얼이 대신 묻는다 2026-12-12] 첫 실행 튜토리얼이 저절로 열리는 실행이면 여기서는 묻지 않는다 —
             //   관심해역을 정한 다음 화면에서 「반드시 허용」 안내와 함께 묻는다(SeagnalPushPerm.request).
             //   튜토리얼이 묻지 못하고 끝나면(앱이 꺼짐 등) 표시가 안 남으므로 다음 실행에서 아래 원래 창이 묻는다.
-            //   지금은 그 스위치(tutorial_zone.js FIRST_RUN_ON)가 꺼져 있어 holdPushAsk 는 늘 false 다.
+            //   그 스위치(tutorial_zone.js FIRST_RUN_ON)는 2026-12-13 켰다 — 새로 설치한 앱의 첫 실행에서는 holdPushAsk 가 true(튜토리얼이 대신 묻는다).
             if (window.SeagnalTutorial && typeof window.SeagnalTutorial.holdPushAsk === 'function' && window.SeagnalTutorial.holdPushAsk()) {
                 console.log('[Push] 알림 허용은 첫 실행 튜토리얼이 묻는다 — 이번 실행에서는 여기서 묻지 않음');
                 return;
@@ -819,6 +872,24 @@ const IN_APP_UPDATE_ASK_GAP_MS = 24 * 60 * 60 * 1000;
 //   이 한도 없이는 종전 방식(스토어 팝업)으로도 못 넘어가 업데이트 안내가 아예 안 뜬다(독립 검토 A·B 지적).
 const IN_APP_UPDATE_CHECK_TIMEOUT_MS = 10 * 1000;
 
+// [진단 2026-12-14] 앱을 켤 때 이 휴대폰에서 앱 안 업데이트가 어디서 끝났는지 한 줄 남긴다 — 관리자 센터 버전 탭이 읽어 보여 준다.
+//   사용자: 「내 주폰에서는 업데이트하라고 안나오네? 플레이스토어에는 업데이트하라고 써있는데」 · 「원인진단 한줄도 작업에 반영하자.」
+//   없으면: 창이 안 뜬 까닭(Play 가 "없음"이라 답함 / 24시간 안에 이미 물음 / 내려받는 중 …)을 그 휴대폰에서 알 길이 없다.
+const IN_APP_UPDATE_DIAG_KEY = 'seagnal_inapp_update_diag';
+
+/**
+ * 앱 안 업데이트가 이번 실행에서 어디서 끝났는지 적는다(마지막 한 줄만 남는다).
+ * 예: noteInAppUpdate('not-available', info) → 저장소에 { at: 지금, step: 'not-available', detail: '', info: {…Play 의 답} }
+ * @param {string} step - 끝난 자리 이름(관리자 화면 admin.js describeInAppUpdateStep 이 사람 말로 바꾼다)
+ * @param {object|null} [info] - Play 의 답(AppUpdatePlugin.check 결과)  @param {string} [detail] - 실패 까닭 등
+ * [연계] ← tryInAppUpdate 의 모든 갈림 / → window.SeagnalInAppUpdateDiag.last() → 관리자 센터 버전 탭
+ */
+function noteInAppUpdate(step, info, detail) {
+    try {
+        localStorage.setItem(IN_APP_UPDATE_DIAG_KEY, JSON.stringify({ at: Date.now(), step: step, detail: detail ? String(detail) : '', info: info || null }));
+    } catch (_) { /* 저장소를 못 쓰면 진단 줄만 없다 — 업데이트 흐름은 그대로다 */ }
+}
+
 /** 네이티브 앱 안 업데이트 플러그인(없으면 null — 옛 APK). */
 function getInAppUpdatePlugin() {
     const P = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.SeagnalAppUpdate;
@@ -888,7 +959,7 @@ function showUpdateReadyBar(AU) {
  */
 async function tryInAppUpdate() {
     const AU = getInAppUpdatePlugin();
-    if (!AU) return false; // 옛 APK — 플러그인 없음
+    if (!AU) { noteInAppUpdate('no-plugin'); return false; } // 옛 APK — 플러그인 없음
 
     // 쓰는 중에 내려받기가 끝나면 「다시 시작」 띠를 띄운다. 실패·취소면 다음 실행 때 다시 묻도록 기록을 지운다.
     //   ★check 보다 먼저 건다 — check 응답("내려받는 중")과 리스너 등록 사이에 완료 사건이 오면 놓친다(독립 검토 B).
@@ -915,35 +986,59 @@ async function tryInAppUpdate() {
     } catch (e) {
         // Play 에 물을 수 없다(스토어 밖 설치 등)·답이 없다 → 종전 방식.
         console.warn('[AppUpdate] 앱 안 업데이트 확인 불가 → 종전 방식:', e && e.message);
+        noteInAppUpdate('check-failed', null, e && e.message);
         return false;
     }
-    if (!info) return false;
-    if (info.known === false) return false;                         // Play 가 "모름"이라고 답함 → 종전 방식(독립 검토 B)
+    if (!info) { noteInAppUpdate('check-empty'); return false; }
+    if (info.known === false) { noteInAppUpdate('unknown', info); return false; }   // Play 가 "모름"이라고 답함 → 종전 방식(독립 검토 B)
 
-    if (info.downloaded) { showUpdateReadyBar(AU); return true; }   // 이미 받아 둠 → 설치만 남았다
-    if (info.inProgress) return true;                               // 내려받는 중 → 리스너가 이어받는다
+    if (info.downloaded) { noteInAppUpdate('downloaded', info); showUpdateReadyBar(AU); return true; }   // 이미 받아 둠 → 설치만 남았다
+    if (info.inProgress) { noteInAppUpdate('in-progress', info); return true; }     // 내려받는 중 → 리스너가 이어받는다
     if (!info.updateAvailable) {                                    // Play 기준 최신
         console.log('[AppUpdate] Play 기준 최신 버전입니다.');
+        noteInAppUpdate('not-available', info);
         return true;
     }
-    if (!info.flexibleAllowed) return false;                        // 새 버전은 있는데 유연형 불가 → 종전 방식(스토어)
+    if (!info.flexibleAllowed) { noteInAppUpdate('not-flexible', info); return false; }   // 새 버전은 있는데 유연형 불가 → 종전 방식(스토어)
 
     // 마지막으로 물은 지 하루가 안 됐으면 다시 묻지 않는다.
     let askedAt = 0;
     try { askedAt = Number(localStorage.getItem(IN_APP_UPDATE_ASKED_KEY)) || 0; } catch (_) { askedAt = 0; }
-    if (askedAt && Date.now() - askedAt < IN_APP_UPDATE_ASK_GAP_MS) return true;
+    if (askedAt && Date.now() - askedAt < IN_APP_UPDATE_ASK_GAP_MS) { noteInAppUpdate('gap', info); return true; }
     try { localStorage.setItem(IN_APP_UPDATE_ASKED_KEY, String(Date.now())); } catch (_) { /* 저장소를 못 쓰면 다음 실행 때 다시 묻게 될 뿐이다 */ }
 
+    noteInAppUpdate('asking', info);   // 창이 떠 있는 동안 앱이 꺼지면 이 줄이 남는다
     try {
         const r = await AU.start(); // Play 확인 창 — 사용자가 고를 때까지 기다린다
         console.log('[AppUpdate] 앱 안 업데이트 ' + (r && r.accepted ? '수락 — 뒤에서 내려받는다' : '보류(나중에)'));
+        noteInAppUpdate(r && r.accepted ? 'asked-accepted' : 'asked-later', info);
         return true;
     } catch (e) {
         // 창을 못 띄웠다 → 물은 기록을 지우고 종전 방식으로.
         console.warn('[AppUpdate] 앱 안 업데이트 시작 실패 → 종전 방식:', e && e.message);
+        noteInAppUpdate('start-failed', info, e && e.message);
         try { localStorage.removeItem(IN_APP_UPDATE_ASKED_KEY); } catch (_) { /* 위와 같다 */ }
         return false;
     }
+}
+
+// 관리자 센터 버전 탭의 「이 휴대폰의 앱 안 업데이트 진단」이 읽는다(이 파일은 module 이라 전역이 아니다).
+//   last()     = 앱을 켤 때 어디서 끝났나(noteInAppUpdate 가 적은 한 줄) · 없으면 null
+//   askedAt()  = Play 창을 마지막으로 띄운 시각(ms) · 없으면 0 — 이때부터 24시간은 다시 묻지 않는다
+//   checkNow() = 지금 Play 에 다시 물어본 답 { info } 또는 { error } — 창을 띄우거나 기록을 바꾸지 않는다(묻기만 한다)
+if (typeof window !== 'undefined') {
+    window.SeagnalInAppUpdateDiag = {
+        last: () => { try { return JSON.parse(localStorage.getItem(IN_APP_UPDATE_DIAG_KEY) || 'null'); } catch (_) { return null; } },
+        askedAt: () => { try { return Number(localStorage.getItem(IN_APP_UPDATE_ASKED_KEY)) || 0; } catch (_) { return 0; } },
+        checkNow: () => {
+            const AU = getInAppUpdatePlugin();
+            if (!AU) return Promise.resolve({ error: 'no-plugin' });
+            return Promise.race([
+                AU.check(),
+                new Promise((_, reject) => setTimeout(() => reject(new Error('check timeout')), IN_APP_UPDATE_CHECK_TIMEOUT_MS)),
+            ]).then((info) => ({ info: info || null }), (e) => ({ error: (e && e.message) || String(e) }));
+        },
+    };
 }
 
 /**

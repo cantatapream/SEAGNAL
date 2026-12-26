@@ -1,10 +1,13 @@
 /**
  * ============================================================================
  * 파일명: client/js/core/zone_split.js
- * 역할  : 기상청 해상 특보구역 개편을 화면이 「서버가 전환한 순간부터」 스스로 따르게 한다(전환은 서버가 MMIS 를 보고 정한다).
- *         「제주도남쪽바깥먼바다」 1개가 「제주도남서쪽바깥먼바다」·「제주도남동쪽바깥먼바다」 2개로 나뉜다(44 → 45개).
- *         ① 지금 새 기준인지 알려 주고(isActive) ② 기기에 저장된 옛 구역 켬/끔을 새 두 구역으로 이어 주고
- *         ③ 화면을 켜 둔 채 전환되면 한 번 새로 고친다(구역 목록·지도 그림이 처음 한 번만 읽히기 때문).
+ * 역할  : 기상청 해상 특보구역 개편을 화면에 반영한다(늘 적용).
+ *         「제주도남쪽바깥먼바다」 1개가 「제주도남서쪽바깥먼바다」·「제주도남동쪽바깥먼바다」 2개로 나뉘었다(44 → 45개, 2차 개편까지 48개).
+ *         ① 구역 목록의 옛 이름을 새 이름들로 바꿔 주고(splitNames) ② 기기에 저장된 옛 구역 켬/끔을 새 구역으로 이어 준다(migrateSettings).
+ * [전환 대기 장치 제거 — 2026-12-14] 운영 서버가 2026-11-25 에 전환을 마쳐 「전환 전」이 더 없다. 사용자 확정(원문): 「전체를 정리하자.」
+ *   없앤 것: 「지금 새 기준인가」(isActive)·서버가 실어 주던 window.__ZONE_SPLIT__·기기 기억(zoneSplitActive_v1)·
+ *   5분마다 GET /api/zone-split 을 묻고 한 번 새로 고치던 것. 이제 제주 분할도 2차 개편처럼 늘 적용한다.
+ *   아래 2026-11-22·24 원문은 이력으로 남긴다(「26일자부터 자동 적용」「MMIS에서 새로운 구역 신호줄때」는 그때의 전환 방식이다).
  * 사용자 확정 2026-11-22(원문):
  *   「위 내용은 모두 26일자부터 자동 적용될 수 있도록 설계해야해. 당장 오늘부터 위처럼 작동하도록 만드는게 아니라.」
  *   「인덱스 페이지에서는 이제는 제주도남쪽바깥먼바다가 아닌 제주도남서쪽바깥먼바다, 제주도남동쪽바깥먼바다 이렇게 2개로 나뉘는거야.」
@@ -23,11 +26,11 @@
  * ----------------------------------------------------------------------------
  * [연계]
  *  - 사용하는 파일 : 없음 (토스트는 core/index2_patch.js 의 window._showOceanToast — 누를 때 부른다)
- *  - 서버 API      : GET /api/zone-split (routes/weather.js — 켜 둔 화면이 전환을 알아채려고 5분마다·화면 복귀 때 묻는다)
+ *  - 서버 API      : 없음
  *  - 마크업        : 없음
  *  - 나를 쓰는 곳  : core/config.js(구역 목록) · capacitor-plugins.js(푸시 구독 목록) · forecast/alerts/render.js·
  *                   forecast/outlook/windy.js(카드 버튼) · forecast/alerts/zone_avg.js(평균·시정 칸)
- *  - 서버 쪽 짝    : local_server/config/zone_split.js (같은 이름 — 둘을 함께 고친다. 전환은 서버가 정한다)
+ *  - 서버 쪽 짝    : local_server/config/zone_split.js (같은 이름 — 둘을 함께 고친다)
  * [로드 순서] 구역 표를 싣는 첫 파일(zoneOverlayConfig.js)보다 앞 — 저장값 이어받기가 settings.js·capacitor-plugins.js 보다 먼저 끝나야 한다. 순서 변경 금지
  * ============================================================================
  */
@@ -52,32 +55,10 @@
         '전남남부서해앞바다': '전남광주남부서해앞바다', '전남서부남해앞바다': '전남광주서부남해앞바다',
         '전남동부남해앞바다': '전남광주동부남해앞바다'
     };
-    var _forced = null;   // 검사용(window.__ZONE_SPLIT_FORCE = true/false 를 이 파일보다 먼저 두면 고정)
-    if (root.__ZONE_SPLIT_FORCE === true || root.__ZONE_SPLIT_FORCE === false) _forced = root.__ZONE_SPLIT_FORCE;
-    // 「지금 새 구역 기준인가」는 서버가 index2.html 에 실어 준다(window.__ZONE_SPLIT__ = {active} — local_server/routes/health.js).
-    //   전환은 한 번이고 되돌아가지 않으므로, 한 번 「전환됨」을 본 기기는 그 사실을 기억해 둔다(ACTIVE_KEY) —
-    //   실어 준 값이 없는 길(/index2.html 을 직접 연 경우·옛 HTML 과 섞인 한 번)에서도 같은 화면이 뜨게.
-    var ACTIVE_KEY = 'zoneSplitActive_v1';
-    function remembered() { try { return root.localStorage.getItem(ACTIVE_KEY) === '1'; } catch (e) { return false; } }
-    function remember() { try { root.localStorage.setItem(ACTIVE_KEY, '1'); } catch (e) { /* 저장 못 해도 이번 화면은 그대로 */ } }
-    var _active = !!(root.__ZONE_SPLIT__ && root.__ZONE_SPLIT__.active === true) || remembered();
-    if (_active) remember();
-
-    /**
-     * 지금 새 구역 기준인가(이 화면을 열 때 기준 — 켜 둔 채 전환되면 새로 고쳐서 반영한다).
-     * 예: 서버가 전환 전 → false · 전환 뒤에 연 화면 → true
-     * @returns {boolean}
-     * [연계] ← config.js·capacitor-plugins.js·카드 그리는 파일들 — 전환 전에는 종전과 똑같이 보이게 하려고 묻는다
-     */
-    function isActive() {
-        if (_forced !== null) return _forced;
-        return _active;
-    }
-    var _activeAtLoad = isActive();
 
     /**
      * 이 구역이 「수정 진행 중」 카드인가 — SPLIT2_PENDING 에 든 구역(2026-12-05 부터 비어 있어 늘 false).
-     *   제주 새 두 구역(전환 뒤 늘 true 이던 것)도 2026-12-05 해제했다.
+     *   제주 새 두 구역(늘 true 이던 것)도 2026-12-05 해제했다.
      * 예: isPending('제주도남서쪽바깥먼바다') → false (2026-12-05 해제)
      * @param {string} zoneName
      * @returns {boolean}
@@ -85,20 +66,19 @@
      */
     function isPending(zoneName) {
         var z = String(zoneName || '').replace(/\s+/g, '');
-        return SPLIT2_PENDING.indexOf(z) !== -1;   // 2026-12-05: 제주 두 구역 조건(isActive() && NEW) 걷어냄 — 해제
+        return SPLIT2_PENDING.indexOf(z) !== -1;   // 2026-12-05: 제주 두 구역 조건 걷어냄 — 해제
     }
 
     /**
-     * 구역 이름 배열에서 옛 이름을 새 두 이름으로 바꾼 새 배열(전환 뒤에만. 순서 유지).
-     * 예: (전환 뒤) splitNames(['제주도남동쪽안쪽먼바다','제주도남쪽바깥먼바다']) → ['제주도남동쪽안쪽먼바다','제주도남서쪽바깥먼바다','제주도남동쪽바깥먼바다']
+     * 구역 이름 배열에서 옛 이름을 새 이름들로 바꾼 새 배열(순서 유지).
+     * 예: splitNames(['제주도남동쪽안쪽먼바다','제주도남쪽바깥먼바다']) → ['제주도남동쪽안쪽먼바다','제주도남서쪽바깥먼바다','제주도남동쪽바깥먼바다']
      * @param {string[]} names
      * @returns {string[]}
      * [연계] ← config.js(SUB_REGION_ZONES 제주해역) · capacitor-plugins.js(푸시 구독 목록)
      */
     function splitNames(names) {
-        var jeju = isActive();
         var out = [];
-        names.forEach(function (n) { (jeju && n === OLD ? NEW : (Object.prototype.hasOwnProperty.call(SPLIT2, n) ? SPLIT2[n] : [n])).forEach(function (x) { if (out.indexOf(x) === -1) out.push(x); }); });
+        names.forEach(function (n) { (n === OLD ? NEW : (Object.prototype.hasOwnProperty.call(SPLIT2, n) ? SPLIT2[n] : [n])).forEach(function (x) { if (out.indexOf(x) === -1) out.push(x); }); });
         return out;
     }
 
@@ -147,7 +127,7 @@
     }
 
     /**
-     * 기기에 저장된 옛 구역 켬/끔을 새 두 구역으로 이어 주고 옛 키를 지운다(전환 뒤 한 번).
+     * 기기에 저장된 옛 구역 켬/끔을 새 두 구역으로 이어 주고 옛 키를 지운다(옛 키가 남아 있는 기기에서 한 번).
      *   옛 구역을 꺼 둔 사람은 새 두 구역도 꺼진 채로 시작한다(안 이어 주면 없는 키 = 켬 이라 원치 않는 구역이 켜진다).
      *   옛 키를 남기면 「관심해역을 골랐다」 판정(false 가 하나라도 있나)이 새 구역을 다 켜도 풀리지 않는다 → 지운다.
      * 예: {'제주도남쪽바깥먼바다': false} → {'제주도남서쪽바깥먼바다': false, '제주도남동쪽바깥먼바다': false}
@@ -163,9 +143,8 @@
             var has = function (k) { return Object.prototype.hasOwnProperty.call(s, k); };
             var changed = false;
             if (s && typeof s === 'object') {
-                // 제주(전환 뒤) + 2차 개편 서해중부(늘): 옛 키 값 → 새 키들, 옛 키 삭제
-                var pairs = Object.keys(SPLIT2).map(function (o) { return [o, SPLIT2[o]]; });
-                if (isActive()) pairs.unshift([OLD, NEW]);
+                // 제주 + 2차 개편 서해중부: 옛 키 값 → 새 키들, 옛 키 삭제
+                var pairs = [[OLD, NEW]].concat(Object.keys(SPLIT2).map(function (o) { return [o, SPLIT2[o]]; }));
                 pairs.forEach(function (p) {
                     if (!has(p[0])) return;
                     p[1].forEach(function (n) { if (!has(n)) s[n] = s[p[0]]; });
@@ -211,41 +190,10 @@
     // ── 로드 즉시 ──────────────────────────────────────────────────────────────
     migrateSettings();
 
-    // 화면을 켜 둔 채(또는 뒤에 살려 둔 채) 서버가 전환하면 한 번 새로 고친다 —
-    //   구역 목록(config.js)과 지도 구역 그림(/api/warn-zones)은 화면을 열 때 한 번만 읽혀, 안 고치면 옛 한 덩어리 그림에 새 이름 특보가 안 칠해진다.
-    //   5분마다, 그리고 화면으로 돌아올 때 서버에 묻는다(/api/zone-split). 전환을 본 뒤에는 더 묻지 않는다.
-    var _reloading = false;
-    function reloadNow() {
-        if (_reloading) return;
-        // 쓰던 것을 지우지 않는다 — 글 쓰는 중(입력 칸에 커서)이거나 설정 창에 저장 안 한 변경이 있으면 20초 뒤 다시 본다
-        try {
-            var el = root.document && root.document.activeElement, tag = el && el.tagName;
-            var typing = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (el && el.isContentEditable);
-            var unsaved = typeof root.settingsModalHasUnsaved === 'function' && root.settingsModalHasUnsaved();
-            if (typing || unsaved) { root.setTimeout(reloadNow, 20000); return; }
-        } catch (e) { /* 판정 실패 — 그냥 새로 고친다 */ }
-        _reloading = true;
-        // 한 화면(탭)에서 한 번만 — 기억을 못 남기는 기기(저장소 막힘)가 전환 표시 없는 문서를 받으면 복귀할 때마다 새로 고치게 된다(독립 검토 2026-11-24)
-        try { if (root.sessionStorage.getItem(ACTIVE_KEY + '_reloaded') === '1') return; root.sessionStorage.setItem(ACTIVE_KEY + '_reloaded', '1'); } catch (e) { return; }
-        try { root.location.reload(); } catch (e) { /* 새로 고침이 막힌 환경 — 다음 실행 때 반영 */ }
-    }
-    function checkSwitched() {
-        if (_activeAtLoad || _reloading || typeof root.fetch !== 'function') return;
-        root.fetch('/api/zone-split', { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {
-            if (j && j.active === true) { remember(); reloadNow(); }   // 기억해 두므로 새로 고친 화면은 실어 준 값이 없어도 전환된 것으로 뜬다
-        }).catch(function (e) { console.warn('[구역 분할] 전환 여부를 못 물음(다음에 다시):', e && e.message); });
-    }
-    if (!_activeAtLoad && _forced === null) {
-        if (typeof root.setInterval === 'function') root.setInterval(checkSwitched, 5 * 60 * 1000);
-        if (root.document && root.document.addEventListener) {
-            root.document.addEventListener('visibilitychange', function () { if (!root.document.hidden) checkSwitched(); });
-        }
-    }
-
     root.ZoneSplit = {
         OLD: OLD, NEW: NEW, MSG_BUTTON: MSG_BUTTON, MSG_VALUE: MSG_VALUE,
         SPLIT2: SPLIT2, SPLIT2_PENDING: SPLIT2_PENDING, DISPLAY_RENAME: DISPLAY_RENAME,
-        isActive: isActive, isPending: isPending, splitNames: splitNames, displayName: displayName, displayText: displayText, mapLabel: mapLabel,
+        isPending: isPending, splitNames: splitNames, displayName: displayName, displayText: displayText, mapLabel: mapLabel,
         migrateSettings: migrateSettings, makeDisabledButton: makeDisabledButton, toast: toast
     };
 })(typeof window !== 'undefined' ? window : globalThis);

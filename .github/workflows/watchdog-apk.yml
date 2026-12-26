@@ -1,0 +1,226 @@
+name: Build watchdog admin APK
+
+# ============================================================================
+# 역할: 관리자 앱 설치 파일(APK)을 만들어, 휴대폰에서 누르면 바로 받는 고정 주소에 올린다.
+#       설계: watchdog/DESIGN.md 「관리자 앱」 · 안내: watchdog/README.md 「APK 만들기와 받기」
+#       사용자 결정(2026-12-15 15:22): 「설치 파일은 APK 파일 형식으로 하면 될 것 같고, 디버그용이니까 나만 받아가지고 쓰면 될 것 같아.」
+#
+# [받는 주소 — 바뀌지 않는다]
+#   https://github.com/<저장소>/releases/download/watchdog-apk/seagnal-admin.apk
+#   · Actions 의 Artifacts 를 안 쓰는 까닭: 깃허브 로그인이 필요하고 zip 으로 묶여 나와 휴대폰에서 불편하다.
+#   · 릴리스 하나(꼬리표 watchdog-apk)를 계속 덮어쓴다. 「사전 출시」로 표시해 저장소의 「최신 릴리스」 자리를 차지하지 않게 한다.
+#
+# [언제 도나]
+#   · 아래 paths 의 파일이 바뀐 채 main 또는 작업 가지에 올라왔을 때 · 깃허브 화면에서 손으로 돌렸을 때
+#   · watchdog/src · public 의 화면 파일이 바뀌어도 **돌지 않는다** — 앱은 감시자 주소를 띄우는 껍데기라
+#     화면이 바뀌어도 설치 파일을 다시 만들 필요가 없다.
+#   · android/gradlew · android/gradle/wrapper 가 paths 에 있는 까닭: 이 빌드가 기존 앱의 그래들 실행기를 빌려 쓴다.
+#     그쪽 판이 올라가 이 빌드가 깨지면 **그때 바로** 빨갛게 보이게 하려는 것이다(몇 달 뒤 처음 돌릴 때 알게 되지 않게).
+#
+# [금고 값을 쓰지 않는다 — 앞으로도 넣지 말 것]
+#   이 작업은 작업 가지에서도 돈다. 운영 열쇠(Cloudflare·Fly)를 들고 돌게 하면 가지의 코드가 그 열쇠를 쥔다.
+#   쓰는 것은 깃허브가 실행마다 내주는 임시 열쇠(github.token)뿐이고, 권한은 「릴리스에 올리기」(contents: write) 하나다.
+#   검사(local_server/scripts/test_watchdog_twa.js)가 이 파일에 `secrets.` 가 없는지 본다.
+#
+# [서명 열쇠] watchdog/twa/debug.keystore — 공개 저장소에 있는 「시험용」 열쇠다(비밀이 아니다).
+#   까닭과 남는 위험은 watchdog/twa/build.gradle 머리말과 README 에 있다.
+#
+# [연계] watchdog/twa/**(안드로이드 프로젝트) · watchdog/public/.well-known/assetlinks.json(감시자가 내주는 지문)
+#        · android/gradlew(그래들 실행기) · .github/workflows/build-apk.yml(SDK 설치 순서를 그대로 따랐다)
+# ============================================================================
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+      - claude/project-thread-28o82g   # [임시] 3단계 작업 가지 — main 에 합친 뒤 이 줄을 지운다
+    paths:
+      - 'watchdog/twa/**'
+      - 'watchdog/public/.well-known/assetlinks.json'
+      - 'android/gradlew'
+      - 'android/gradle/wrapper/**'
+      - '.github/workflows/watchdog-apk.yml'
+
+permissions:
+  contents: write   # 릴리스 만들기·파일 올리기
+
+# 두 빌드가 같은 릴리스 파일을 동시에 지우고 올리지 않게 한 줄로 세운다
+concurrency:
+  group: watchdog-apk
+  cancel-in-progress: false
+
+env:
+  RELEASE_TAG: watchdog-apk
+  APK_NAME: seagnal-admin.apk
+  LINKS: watchdog/public/.well-known/assetlinks.json
+
+jobs:
+  build:
+    name: Build and publish APK
+    runs-on: ubuntu-latest
+    # 평소 몇 분이면 끝난다. 이 줄이 없으면 그래들이 멈춰 섰을 때 깃허브 기본값(6시간) 동안 돌면서
+    # 위 concurrency 때문에 다음 빌드까지 막는다.
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      # 몇 분 걸리는 빌드 전에 먼저 본다: 꾸러미 이름·감시자 주소·서명 열쇠 지문이 파일끼리 서로 맞는지.
+      - name: Check names, address and key fingerprint
+        run: node local_server/scripts/test_watchdog_twa.js
+
+      # 아래 두 단계는 build-apk.yml 과 같다(그쪽 주석에 과거에 걸린 함정이 적혀 있다 — packages 를 꼭 적는다).
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools'
+
+      - name: Install Android SDK packages
+        run: |
+          yes | sdkmanager --licenses >/dev/null 2>&1 || true
+          sdkmanager "platform-tools" "platforms;android-36" "build-tools;36.0.0"
+
+      - name: Build debug APK
+        run: sh android/gradlew -p watchdog/twa assembleDebug -PbuildNumber="$GITHUB_RUN_NUMBER" --stacktrace --no-daemon
+
+      # 만든 파일이 「감시자가 내주는 글(assetlinks.json)」과 맞는지 **파일 자체에서** 읽어 견준다.
+      # 어긋난 채 올리면 앱은 열리지만 위에 주소창이 붙는다 — 그런 파일은 올리지 않는다.
+      - name: Check the APK against assetlinks.json
+        id: apk
+        run: |
+          set -euo pipefail
+          BT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}/build-tools/36.0.0"
+          test -x "$BT/apksigner" && test -x "$BT/aapt2" || { echo "::error::apksigner·aapt2 를 못 찾았다($BT)"; exit 1; }
+          N=$(find watchdog/twa/build/outputs/apk/debug -name '*.apk' | wc -l | tr -d ' ')
+          test "$N" = "1" || { echo "::error::만들어진 APK 가 1개가 아니다(${N}개)"; exit 1; }
+          BUILT=$(find watchdog/twa/build/outputs/apk/debug -name '*.apk')
+          BADGE=$("$BT/aapt2" dump badging "$BUILT")
+          PKG=$(printf '%s\n' "$BADGE" | sed -n "s/^package: name='\([^']*\)'.*/\1/p")
+          VER=$(printf '%s\n' "$BADGE" | sed -n "s/^package: .*versionName='\([^']*\)'.*/\1/p")
+          CERTS=$("$BT/apksigner" verify --print-certs "$BUILT")
+          printf '%s\n' "$CERTS"
+          CERT=$(printf '%s\n' "$CERTS" | sed -n 's/^.*certificate SHA-256 digest: //p' | head -n 1 | tr 'A-F' 'a-f')
+          WANT_PKG=$(node -p "require('./$LINKS')[0].target.package_name")
+          WANT_CERT=$(node -p "require('./$LINKS')[0].target.sha256_cert_fingerprints[0].replace(/:/g, '').toLowerCase()")
+          echo "꾸러미 이름: $PKG (assetlinks: $WANT_PKG) · 판: $VER"
+          echo "서명 지문  : $CERT"
+          echo "assetlinks : $WANT_CERT"
+          test -n "$PKG" && test -n "$CERT" || { echo "::error::APK 에서 꾸러미 이름이나 서명 지문을 못 읽었다(검사가 아무것도 안 본 것이다)"; exit 1; }
+          test "$PKG" = "$WANT_PKG" || { echo "::error::꾸러미 이름이 assetlinks.json 과 다르다"; exit 1; }
+          test "$CERT" = "$WANT_CERT" || { echo "::error::서명 지문이 assetlinks.json 과 다르다 — 이대로 깔면 주소창이 붙는다"; exit 1; }
+          cp "$BUILT" "$RUNNER_TEMP/$APK_NAME"
+          {
+            echo "version=$VER"
+            echo "cert=$CERT"
+            echo "size=$(stat -c %s "$RUNNER_TEMP/$APK_NAME")"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Publish to the fixed release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.apk.outputs.version }}
+          CERT: ${{ steps.apk.outputs.cert }}
+        run: |
+          set -euo pipefail
+          {
+            echo "관리자 앱(서버 감시) 설치 파일입니다. 본인만 쓰는 시험용이며 스토어에 올리는 파일이 아닙니다."
+            echo
+            echo "- 받기: https://github.com/$GITHUB_REPOSITORY/releases/download/$RELEASE_TAG/$APK_NAME"
+            echo "- 판: $VERSION · 만든 때: $(TZ=Asia/Seoul date '+%Y-%m-%d %H:%M') KST"
+            echo "- 만든 코드: $GITHUB_SHA ($GITHUB_REF_NAME)"
+            echo "- 서명 지문(SHA-256): $CERT"
+            echo
+            echo "설치 순서와 남는 위험: watchdog/README.md 「APK 만들기와 받기」"
+          } > "$RUNNER_TEMP/notes.md"
+          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            gh release upload "$RELEASE_TAG" "$RUNNER_TEMP/$APK_NAME" --clobber
+            gh release edit "$RELEASE_TAG" --notes-file "$RUNNER_TEMP/notes.md"
+          else
+            gh release create "$RELEASE_TAG" "$RUNNER_TEMP/$APK_NAME" --target "$GITHUB_SHA" \
+              --title "SEA:GNAL 관리자 앱 (APK)" --notes-file "$RUNNER_TEMP/notes.md" --prerelease
+          fi
+          # 올린 것으로 끝내지 않는다 — 휴대폰이 받는 그 주소를 **로그인 없이** 받아 방금 만든 파일과 같은지 본다.
+          # (--retry: 올린 직후 잠깐 안 열리는 것을 실패로 세지 않게 · --max-time: 답이 없을 때 매달려 있지 않게)
+          URL="https://github.com/$GITHUB_REPOSITORY/releases/download/$RELEASE_TAG/$APK_NAME"
+          curl -fsSL --retry 3 --retry-all-errors --retry-delay 5 --max-time 60 -o "$RUNNER_TEMP/downloaded.apk" "$URL" \
+            || { echo "::error::올리긴 했는데 받는 주소가 로그인 없이 열리지 않는다: $URL"; exit 1; }
+          cmp -s "$RUNNER_TEMP/downloaded.apk" "$RUNNER_TEMP/$APK_NAME" \
+            || { echo "::error::받는 주소의 파일이 방금 만든 파일과 다르다: $URL"; exit 1; }
+          echo "✅ 받는 주소에서 로그인 없이 같은 파일이 받아진다: $URL"
+
+      # 감시자가 **지금** 내주는 지문이 이 파일과 맞는지 본다. 안 맞아도 실패로 만들지 않는다 —
+      # 작업 가지에서 만들 때는 감시자(main 에서만 올라간다)가 아직 새 글을 안 내주는 것이 정상이다.
+      # 다만 조용히 넘어가지 않고 요약에 크게 적는다: 그 상태로 깔면 앱 위에 주소창이 붙는다.
+      - name: Show the download address and what the watchdog serves now
+        env:
+          VERSION: ${{ steps.apk.outputs.version }}
+          SIZE: ${{ steps.apk.outputs.size }}
+          CERT: ${{ steps.apk.outputs.cert }}
+        run: |
+          ORIGIN=$(sed -n 's:.*<string name="launch_url">\(https\://[^/<]*\).*:\1:p' watchdog/twa/src/main/res/values/strings.xml)
+          # --max-time: 감시자가 답하지 않을 때 이 단계가 작업 제한 시간까지 매달려 있지 않게
+          LIVE=$(curl -sS --max-time 20 "$ORIGIN/.well-known/assetlinks.json" || true)
+          LIVE_CERT=$(printf '%s' "$LIVE" | node -e 'let s="";process.stdin.on("data",(d)=>s+=d).on("end",()=>{try{console.log(JSON.parse(s).map((x)=>x.target.sha256_cert_fingerprints.join(",")).join(",").replace(/:/g,"").toLowerCase())}catch(e){console.log("")}})')
+          {
+            echo "### 관리자 앱 설치 파일을 올렸습니다"
+            echo "받는 주소: https://github.com/$GITHUB_REPOSITORY/releases/download/$RELEASE_TAG/$APK_NAME"
+            echo
+            echo "판 $VERSION · 크기 ${SIZE}바이트"
+            echo
+            if [ -n "$ORIGIN" ] && [ -n "$LIVE_CERT" ] && printf '%s' "$LIVE_CERT" | grep -q "$CERT"; then
+              echo "✅ 감시자($ORIGIN)가 이 파일의 서명 지문을 내주고 있습니다. 설치하면 주소창 없이 뜹니다."
+            else
+              echo "⚠️ 감시자($ORIGIN)가 **아직 이 파일의 서명 지문을 내주지 않습니다**(받은 지문: ${LIVE_CERT:-없음 — 파일이 없거나 감시자에 닿지 못함})."
+              echo "지금 설치하면 앱은 열리지만 위에 주소창이 붙습니다. assetlinks.json 이 main 에 합쳐져 감시자가 다시 올라간 뒤에 설치해 주세요."
+            fi
+            echo
+            echo "설치 순서: watchdog/README.md 「APK 만들기와 받기」"
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+
+  # ── 올린 파일을 가상 휴대폰(에뮬레이터)에 깔아 「켜자마자 죽지 않는지」 본다 ─────────────────────────
+  # 까닭(2026-12-15): 첫 판은 빌드·지문 검사가 다 통과했는데 사용자 휴대폰에서 켜자마자 죽었다
+  # (매니페스트에 ManageDataLauncherActivity 선언이 빠져 있었다). 빌드가 된다는 것과 앱이 켜진다는 것은 다르다.
+  # 보는 것: 설치가 되는가, 아이콘으로 켠 뒤 20초 동안 이 앱 이름의 「FATAL EXCEPTION」이 기록에 없는가.
+  # 안 보는 것: 주소창이 사라지는지, 알림이 오는지, 삼성 휴대폰에서의 모양 — 그것은 실제 휴대폰으로 본다.
+  # 이 단계는 파일을 올린 뒤에 돈다. 빨갛게 되면 올라간 파일이 켜지지 않는다는 뜻이니 바로 고친다.
+  smoke:
+    name: Launch the published APK on an emulator
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - name: Enable KVM (에뮬레이터를 빠르게 돌리는 데 필요)
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Download the published APK
+        run: curl -fsSL --retry 3 --retry-delay 5 --max-time 60 -o app.apk "https://github.com/$GITHUB_REPOSITORY/releases/download/$RELEASE_TAG/$APK_NAME"
+
+      - name: Install and launch
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          script: |
+            adb install -r app.apk
+            adb logcat -c
+            adb shell monkey -p com.seagnal.admin -c android.intent.category.LAUNCHER 1
+            sleep 20
+            adb logcat -d -v brief AndroidRuntime:E '*:S' > crash.txt || true
+            echo "── AndroidRuntime 기록(비어 있으면 죽지 않은 것) ──" && cat crash.txt
+            if grep -q "com.seagnal.admin" crash.txt; then echo "::error::관리자 앱이 켜자마자 죽었다 — 위 기록의 Caused by 줄을 본다"; exit 1; fi
+            echo "✅ 가상 휴대폰에서 켠 뒤 20초 동안 죽지 않았다"

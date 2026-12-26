@@ -19,6 +19,8 @@
  *   issueToken(password, longTerm)        비밀번호 검증 후 토큰 발급
  *   verifyToken(token)                    토큰 유효성 (만료 포함) 검증
  *   requireAdminToken (Express 미들웨어)  X-Admin-Token 헤더 검증
+ *   issueDownloadTicket()                 파일 내려받기용 「한 번 쓰는 표」 발급 (2026-12-14)
+ *   requireAdminTokenOrTicket (미들웨어)  열쇠 또는 내려받기 표 검증 — 통계 CSV 주소용
  *
  * [토큰 만료 정책]
  *   기본(longTerm=false): 24시간 — 일반 admin 작업
@@ -316,6 +318,51 @@ function requireAdminToken(req, res, next) {
 }
 
 // ============================================================================
+// 내려받기 표 — 관리자가 파일(CSV)을 내려받을 때 한 번만 쓰는 짧은 표 (2026-12-14)
+// ============================================================================
+//
+// [왜 필요한가]
+//   통계 CSV 는 앱(WebView) 안에서 못 받아 시스템 브라우저로 주소를 연다(admin_collect.js _usageOpenDownloadUrl).
+//   브라우저로 여는 주소에는 머리글(X-Admin-Token)을 붙일 수 없다. 그렇다고 관리자 열쇠를 주소에 적으면
+//   30일짜리 열쇠가 브라우저 방문 기록에 남는다. 그래서 「5분 안에 한 번만 쓰는 표」를 따로 준다.
+//
+// 표는 서버 메모리에만 둔다(서버가 다시 뜨면 사라진다 — 다시 누르면 된다).
+const DOWNLOAD_TICKET_TTL_MS = 5 * 60 * 1000;   // 없으면: 쓰지 않은 표가 주소에 남아 언제든 통계 파일을 받을 수 있다
+const downloadTickets = new Map();              // 표 → 만료 시각(ms)
+
+/**
+ * 내려받기 표를 하나 만든다. 관리자 열쇠가 확인된 뒤(/api/admin/download-ticket)에만 부른다.
+ * 예: issueDownloadTicket() → 'a3f0…'(48자) — 5분 안에 한 번 쓸 수 있다
+ * @returns {string}
+ * [연계] ← routes/admin.js POST /api/admin/download-ticket ← client/js/admin/admin_collect.js(CSV 내보내기)
+ */
+function issueDownloadTicket() {
+    const now = Date.now();
+    for (const [t, exp] of downloadTickets.entries()) { if (exp < now) downloadTickets.delete(t); }
+    const ticket = crypto.randomBytes(24).toString('hex');
+    downloadTickets.set(ticket, now + DOWNLOAD_TICKET_TTL_MS);
+    return ticket;
+}
+
+/**
+ * 관리자 열쇠(머리글)나 내려받기 표(주소의 ?ticket=) 가운데 하나가 맞아야 지나가는 문지기. 표는 쓰는 순간 지운다.
+ * 예: router.get('/api/stats/usage/csv', requireAdminTokenOrTicket, handler)
+ * @param {import('express').Request}  req
+ * @param {import('express').Response} res
+ * @param {import('express').NextFunction} next
+ * [연계] ← routes/usage.js(/api/stats/usage/csv) · routes/stats.js(/api/stats/visitors/csv)
+ */
+function requireAdminTokenOrTicket(req, res, next) {
+    const ticket = req.query && typeof req.query.ticket === 'string' ? req.query.ticket : '';
+    if (ticket && downloadTickets.has(ticket)) {
+        const exp = downloadTickets.get(ticket);
+        downloadTickets.delete(ticket);
+        if (exp >= Date.now()) return next();
+    }
+    return requireAdminToken(req, res, next);
+}
+
+// ============================================================================
 // 운영자 헬프: 현재 등록된 토큰 개수 조회 (디버깅용, 토큰 자체 노출 안 함)
 // ============================================================================
 function getActiveTokenCount() {
@@ -327,6 +374,8 @@ module.exports = {
     issueToken,
     verifyToken,
     requireAdminToken,
+    issueDownloadTicket,
+    requireAdminTokenOrTicket,
     getActiveTokenCount,
     // 외부에서 만료 정책 확인용 (테스트, 로그)
     TOKEN_TTL_SHORT_MS,

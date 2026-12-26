@@ -233,6 +233,11 @@ function computeFormal(list, nowMs = Infinity, decs = [], office = '') {
                     //   적대검증 2026-11-16: 주의보→경보 「변경」(발효 10:00)을 09:02 부터 「발표(발효 전)」으로만 들어 지금 주의보가 사라지고 「📢 경보 발표」로 나갔다 — 앱은 「격상 발표」(실제 954 단위).
                     // 발자취: 해제 통보문을 받은 특보 뒤의 발표 = 새 특보(새 발자취), 그 밖에는 지금 특보에 잇는다(같은 배열 — 다음(next)으로 기다리는 동안에도 지금 특보 쪽에서 보인다)
                     const cont = cur && !cur.relMs;
+                    // [발표시각 고정 — 사용자 2026-12-19 「최초 예비특보 발표시점의 데이터를 표출」] 같은 종류·같은 급(주의보/경보)의 변경은 처음 발표시각을 그대로 잇는다.
+                    //   급이 바뀌면(주의보→경보 격상 등) 그 통보문 시각이 새 발표시각. firstOfRun = 이 특보가 발자취 첫 통보문에서 시작했다(앞선 예비의 시각을 이어받을 수 있다 — compute).
+                    //   MMIS 길의 같은 규칙: marine_warning_crawler.js _applyAnnounceAnchor.
+                    if (cont && cur.type === nx.type && (cur.level === '경보') === (nx.level === '경보')) { nx.tmFc = cur.tmFc; nx.firstOfRun = cur.firstOfRun; }
+                    else nx.firstOfRun = !cont;
                     nx.trail = cont ? (cur.trail = cur.trail || []) : [];
                     nx.trail.push(mark(it));
                     if (cont && cur.cut && !(it.action === '발표' && cur.inMs === base.inMs)) nx.cut = true;   // 첫 통보문이 스스로 「발표」한 것만 앞부분을 안다
@@ -290,7 +295,29 @@ function compute(bulletins, nowMs, cands = [], decisions = []) {
     for (const [office, { w, y }] of Object.entries(byOffice)) {
         const { state, yebiRelease, ended, dropped, adminLog } = computeFormal(w, nowMs, (decisions || []).filter((d) => d && d.office === office), office);
         adminApplied.push(...adminLog);
-        for (const [u, s] of state) zones[u] = Object.assign({ parent: parentOf(u), kind: 'formal' }, s);
+        // [발표시각 고정 — 사용자 2026-12-19] 예비특보에서 정식 특보로 넘어온 해역은 그 예비가 처음 실린 예비 통보문의 발표시각을 잇는다
+        //   (예: 제주 12-18호 04:00 예비 → 12-45호 19일 02:00 풍랑주의보 발표 → 발표시각 18일 04:00). 📋 발자취가 그 특보 앞에 붙이는 예비 통보문과 같은 범위:
+        //   그 특보 첫 통보문 전에 나왔고, 그때 시간창이 살아 있던 같은 종류의 예비가 끊김 없이 이어진 첫 통보문. 격상(급이 바뀐 특보)은 잇지 않는다(firstOfRun 아님).
+        for (const [u, s] of state) {
+            if (s.firstOfRun && !s.cut && s.trail && s.trail.length) {
+                const T = s.trail[0].inMs, lo = ended.has(u) ? ended.get(u) : 0;
+                let best = null;
+                for (const kid of [false, true]) {
+                    let start = null;
+                    for (const b of latest(y.filter((x) => (x.result.wrnFc === '02') === kid))) {
+                        const t = KST(b.result.tmIn);
+                        if (t > T) break;
+                        if (t <= lo) continue;
+                        const has = parseYebiList(b.result.t4, b.result.tmFc).some((x) => x.unit === u && x.type === s.type && x.end + YEBI_WAIT_MS > T);
+                        start = has ? (start || b.result) : null;
+                    }
+                    if (start && (!best || KST(start.tmIn) < KST(best.tmIn))) best = start;
+                }
+                if (best) s.tmFc = korTime(best.tmFc);
+            }
+            delete s.firstOfRun; if (s.next) delete s.next.firstOfRun;
+            zones[u] = Object.assign({ parent: parentOf(u), kind: 'formal' }, s);
+        }
         // 발자취용: 이 관서의 예비 목록 전부(두 줄기 각각 같은 호는 마지막 판) · 끝난 특보 시각
         for (const kid of [false, true]) for (const b of latest(y.filter((x) => (x.result.wrnFc === '02') === kid))) ys.push({ kid, ref: { rpt: '7', office, ho: b.result.t1Title, inMs: KST(b.result.tmIn) }, list: parseYebiList(b.result.t4, b.result.tmFc) });
         for (const [u, t] of ended) if (!(endedAll.get(u) >= t)) endedAll.set(u, t);
@@ -307,6 +334,24 @@ function compute(bulletins, nowMs, cands = [], decisions = []) {
             ? listR.filter((e) => PARENTS.has(e.unit)).concat(listK)
             : listR.concat(listK.filter((e) => { const p = zones[parentOf(e.unit)]; return p && p.kind === 'formal' && !listR.some((x) => x.unit === e.unit); }));
         const wins = {}; for (const e of ylist) wins[e.unit] = (wins[e.unit] || 0) + 1;   // 단위별 남은 시간창 수 — AI 예비취소가 다른 시간창까지 지우지 않게
+        // [발표시각 고정 — 사용자 확정 2026-12-18 「가」] 예비 해역의 발표시각 = 그 예비가 **처음 실린** 예비 통보문의 발표시각.
+        //   종전엔 가장 최근 예비 통보문의 시각이라, 같은 해역·같은 종류를 다시 적은 다음 통보문이 나오면 바뀌었다
+        //   (제주 2026 12-18호 04:00 → 12-19호 16:10: 카드는 16:10, 📋 통보문 목록은 04:00 한 장 — 어긋남).
+        //   정식 특보의 「처음 발표된 시각 고정」(marine_warning_crawler _applyAnnounceAnchor)과 같은 규칙.
+        //   같은 줄기(일반·자식)의 예비 목록을 차례로 보며, 그 해역이 같은 종류로 끊김 없이 실려 온 첫 통보문을 고른다(한 번이라도 빠지면 그 뒤가 새 예비).
+        //   lo 보다 나중 통보문만 본다(다가오는 예비 = 지금 정식 특보 발표 뒤에 나온 것만).
+        const firstFc = (e, lo) => {
+            const kid = e.src.wrnFc === '02';
+            let start = null;
+            for (const b of latest(y.filter((x) => (x.result.wrnFc === '02') === kid))) {
+                const t = KST(b.result.tmIn);
+                if (t > e.tY) break;
+                if (t <= lo) continue;
+                const has = parseYebiList(b.result.t4, b.result.tmFc).some((x) => x.unit === e.unit && x.type === e.type);
+                start = has ? (start || b.result) : null;
+            }
+            return korTime((start || e.src).tmFc);
+        };
         for (const e of ylist) {
             { const rel = yebiRelease.find((x) => x.ms >= e.tY && x.units.has(e.unit));   // 예비 해제 통보문(그 목록보다 나중) · 관리자의 예비특보 취소도 같은 길(admin = 결정 id)
               if (rel) { if (rel.admin && !adminApplied.some((x) => x.id === rel.admin && x.unit === e.unit)) adminApplied.push({ id: rel.admin, unit: e.unit, action: '예비취소', ok: true, what: '예비 뺌' }); continue; } }
@@ -321,11 +366,11 @@ function compute(bulletins, nowMs, cands = [], decisions = []) {
                 //   발표 취소(관리자)로 다음 특보만 빠지고 앞 특보가 남은 구역: 취소한 특보보다 먼저 나온 예비는 그 특보가 한 번 마무리한 것 — 다가오는 칸으로도 되살리지 않는다(2026-12-06).
                 //   (dropped 와 정식 특보가 함께 있는 것은 이 경우뿐이다 — 발효 전 해제는 그 구역의 상태를 지우고, 그 뒤 새로 발표된 특보는 dropped 시각보다 늦어 아래 tY 조건이 먼저 거른다.)
                 if (dropped.has(e.unit) && dropped.get(e.unit).type === e.type && tY <= dropped.get(e.unit).ms) continue;
-                if (z0.kind === 'formal' && !z0.next && !z0.upYebi && tY > (z0.issueMs || z0.inMs || 0)) z0.upYebi = { type: e.type, level: '예비', tmFc: korTime(e.src.tmFc), tmEf: e.tmEf, ho: e.src.t1Title, inMs: tY, endMs: e.end, yebiWins: wins[e.unit] };
+                if (z0.kind === 'formal' && !z0.next && !z0.upYebi && tY > (z0.issueMs || z0.inMs || 0)) z0.upYebi = { type: e.type, level: '예비', tmFc: firstFc(e, z0.issueMs || z0.inMs || 0), tmEf: e.tmEf, ho: e.src.t1Title, inMs: tY, endMs: e.end, yebiWins: wins[e.unit] };
                 continue;
             }
             if (e.end <= nowMs) waiting.push(e.unit);
-            zones[e.unit] = { parent: parentOf(e.unit), kind: 'yebi', type: e.type, level: '예비', tmFc: korTime(e.src.tmFc), tmEf: e.tmEf, clr: '', ho: e.src.t1Title, endMs: e.end, inMs: tY, yebiWins: wins[e.unit] };
+            zones[e.unit] = { parent: parentOf(e.unit), kind: 'yebi', type: e.type, level: '예비', tmFc: firstFc(e, ended.has(e.unit) ? ended.get(e.unit) : 0), tmEf: e.tmEf, clr: '', ho: e.src.t1Title, endMs: e.end, inMs: tY, yebiWins: wins[e.unit] };
         }
     }
     const trails = buildTrails(zones, ys.sort((a, b) => a.ref.inMs - b.ref.inMs), endedAll, nowMs);

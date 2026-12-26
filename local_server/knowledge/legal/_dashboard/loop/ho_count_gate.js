@@ -81,7 +81,7 @@ function check() {
 function main() {
     const r = check();
     console.log(`  위키가 엄격한 꼴로 적은 「각 호 N개」 주장 ${r.주장}건`);
-    console.log(`    ✅ 원문과 맞음 ${r.맞음}   ❌ 어긋남 ${r.어긋남.length}   ·  못 맞춤(법·조 해석 실패) ${r.못맞춤}`);
+    console.log(`    ✅ 원문과 맞음 ${r.맞음}   ⚠ 어긋남 ${r.어긋남.length}   ·  못 맞춤(법·조 해석 실패) ${r.못맞춤}`);
     console.log('    ⚠이 게이트는 `제N조 각 호 K개` **한 꼴만** 본다 — 위키의 다른 표기');
     console.log('      (`호 | N개` 70 · `호 N개` 44 …)는 표기가 안 정해져 못 읽는다(§6-F 와 같은 병, Q-18).');
     if (!r.어긋남.length) { console.log('  ✅ 어긋남 0'); return 0; }

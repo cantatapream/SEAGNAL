@@ -5,7 +5,7 @@
  * ----------------------------------------------------------------------------
  * [연계]
  *  - 사용하는 파일 : admin.js(관리자 토큰/showUnifiedAdminModal), Chart.js(CDN — 방문자 통계 차트)
- *  - 서버 API      : /api/admin/report-collect·forecast-collect·crawl-status·crawl-toggle·collect-failures·processed-reports·storage-usage·disk-usage(서버 디스크 — 저장소 탭·N 뱃지), /api/stats/visitors(/csv)·usage(/csv/image), /api/boards, /api/promo, /api/weather-alerts
+ *  - 서버 API      : /api/admin/download-ticket(CSV 내려받기 표 2026-12-14)·report-collect·forecast-collect·crawl-status·crawl-toggle·collect-failures·processed-reports·storage-usage·disk-usage(서버 디스크 — 저장소 탭·N 뱃지), /api/stats/visitors(/csv)·usage(/csv/image), /api/boards, /api/promo, /api/weather-alerts
  *  - 마크업        : index2.html #api-management-modal, #atm-content, #alert-test-modal-overlay, #atm-* (수집 테스트 모달 요소)
  *  - 나를 쓰는 곳  : admin.js (관리자 센터에서 showCollectTestModal/renderVisitorChart 호출) — 또한 window.showAlertManagementModal 을 여기서 재정의
  * ============================================================================
@@ -13,6 +13,7 @@
  * [설명]
  * - showCollectTestModal(): 수집 테스트 모달
  * - renderVisitorChart(): Chart.js 방문자 통계 차트
+ * - renderStatsDayCard()/openStatsDatePicker(): 방문자 통계 일별 — 「일자별 상세」 카드(날짜 칩·하루 특보 목록) + 날짜 휠 피커(2026-12-20)
  * - 통보문 AI 분석 결과 표시
  * - 수집 실패 관리
  *
@@ -1287,552 +1288,6 @@ window.switchFcstResultTab = function (tabId) {
     }
 };
 
-// (B) API 설정 섹션 렌더링
-// (B) API 설정 섹션 렌더링
-async function renderUnifiedApiContent(container) {
-    if (!adminAuthenticated.api) return;
-
-    container.innerHTML = `
-        <div class="admin-section-title">
-            <i class="fa-solid fa-server" style="color:#38bdf8;"></i> API 수집 및 동기화 상태
-        </div>
-        
-        <!-- API 상태 리스트 -->
-        <div id="unified-api-status-list" style="margin-bottom:25px;">
-            <!-- refreshUnifiedApiStatus에 의해 채워짐 -->
-        </div>
-
-        <!-- [New] TideBed API 관리 섹션 -->
-        <div class="admin-section-title" style="margin-top:30px; border-top:1px solid rgba(255,255,255,0.05); padding-top:20px;">
-            <i class="fa-solid fa-water" style="color:#60a5fa;"></i> 공공데이터포털 TideBed API 관리 현황
-        </div>
-
-        <div class="admin-card" style="padding:20px; background:rgba(15, 23, 42, 0.4); margin-bottom:15px;">
-            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:15px;">
-                <div id="tidebed-usage-status" style="font-weight:700; color:#fff; font-size:1rem;">
-                    API 호출 현황 : <span style="color:#38bdf8;">-회</span> / <span style="color:#94a3b8;">-회</span>
-                </div>
-                <button class="admin-action-btn admin-btn-primary" onclick="addTideBedKey()">
-                    <i class="fa-solid fa-plus"></i> KEY 추가
-                </button>
-            </div>
-            
-            <details class="admin-accordion" style="background:rgba(0,0,0,0.2); border-radius:8px; border:1px solid rgba(255,255,255,0.05);">
-                <summary style="padding:12px; cursor:pointer; color:#94a3b8; font-size:0.85rem; font-weight:600; list-style:none; display:flex; align-items:center; gap:8px;">
-                    <i class="fa-solid fa-chevron-down" style="font-size:0.7rem;"></i> (API 키 등록 현황)
-                </summary>
-                <div id="tidebed-key-list" style="padding:10px; border-top:1px solid rgba(255,255,255,0.05);">
-                    <!-- refreshUnifiedTideBedStatus에 의해 채워짐 -->
-                </div>
-            </details>
-        </div>
-
-        <!-- [New] 해양생활기상 API 만료일 관리 섹션 -->
-        <div class="admin-section-title" style="margin-top:30px; border-top:1px solid rgba(255,255,255,0.05); padding-top:20px;">
-            <i class="fa-solid fa-umbrella-beach" style="color:#4fc3f7;"></i> 해양생활기상 API 만료일 관리 현황
-        </div>
-
-        <div class="admin-card" style="padding:20px; background:rgba(15, 23, 42, 0.4); margin-bottom:15px;">
-            <details class="admin-accordion" style="background:rgba(0,0,0,0.2); border-radius:8px; border:1px solid rgba(255,255,255,0.05);">
-                <summary style="padding:12px; cursor:pointer; color:#94a3b8; font-size:0.85rem; font-weight:600; list-style:none; display:flex; align-items:center; gap:8px;">
-                    <i class="fa-solid fa-chevron-down" style="font-size:0.7rem;"></i> (지수별 API 만료일 현황)
-                </summary>
-                <div id="marine-life-expiry-list" style="padding:10px; border-top:1px solid rgba(255,255,255,0.05);">
-                    <!-- refreshMarineLifeExpiry()에 의해 채워짐 -->
-                </div>
-            </details>
-        </div>
-
-        <!-- 인증키 설정 섹션 (하단 통합) -->
-        <div class="admin-section-title" style="margin-top:30px; border-top:1px solid rgba(255,255,255,0.05); padding-top:20px;">
-            <i class="fa-solid fa-key" style="color:#f59e0b;"></i> 기상청 API HUB (Auth Key)
-        </div>
-        
-        <div class="admin-card" style="padding:20px; background:rgba(15, 23, 42, 0.4);">
-            <div style="font-weight:600; color:#fff; margin-bottom:12px; font-size:0.85rem; display:flex; align-items:center; gap:8px;">
-                <i class="fa-solid fa-bolt" style="color:#ff5722;"></i> 기상청 API HUB (Auth Key)
-                <span style="font-size:0.7rem; color:#64748b; font-weight:400;">- 기상예보, 해구예보, 부이 공통</span>
-            </div>
-            <div style="display:flex; gap:10px; margin-bottom:15px;">
-                <input type="password" id="unified-kma-hub-key" 
-                    style="flex:1; background:rgba(0,0,0,0.2); border:1px solid rgba(255,255,255,0.1); border-radius:8px; color:#fff; padding:12px; font-size:0.9rem; font-family:monospace;" 
-                    placeholder="인증키를 입력하세요">
-                <button onclick="toggleUnifiedKeyVisibility('unified-kma-hub-key')" 
-                    style="background:rgba(255,255,255,0.05); border:1px solid rgba(255,255,255,0.1); border-radius:8px; color:#94a3b8; width:45px; cursor:pointer;" title="보기/숨기기">
-                    <i class="fa-solid fa-eye"></i>
-                </button>
-            </div>
-            <button class="admin-action-btn admin-btn-primary" style="width:100%; height:45px; font-size:0.9rem;" onclick="saveUnifiedApiConfig()">
-                <i class="fa-solid fa-save"></i> 인증키 설정 저장하기
-            </button>
-            <div style="margin-top:10px; font-size:0.7rem; color:#64748b; text-align:center;">
-                <i class="fa-solid fa-circle-info"></i> 인증키를 변경하면 다음 데이터 수집 시점부터 적용됩니다.
-            </div>
-        </div>
-
-        <div style="text-align:center; margin-top:20px;">
-            <button class="admin-action-btn" style="background:none; border:1px solid rgba(255,255,255,0.1); color:#64748b;" onclick="refreshUnifiedApiStatus()">
-                <i class="fa-solid fa-rotate"></i> 상태 데이터 새로고침
-            </button>
-        </div>
-    `;
-
-    // 인증키 보기 토글
-    window.toggleUnifiedKeyVisibility = function (id) {
-        const input = document.getElementById(id);
-        const btn = event.currentTarget;
-        const icon = btn.querySelector('i');
-        if (input.type === 'password') {
-            input.type = 'text';
-            icon.classList.replace('fa-eye', 'fa-eye-slash');
-        } else {
-            input.type = 'password';
-            icon.classList.replace('fa-eye-slash', 'fa-eye');
-        }
-    };
-
-    // [New] TideBed API 키 추가 (커스텀 모달 사용)
-    window.addTideBedKey = function () {
-        const modal = document.createElement('div');
-        modal.id = 'tidebed-add-key-modal';
-        modal.style.cssText = 'position:fixed;inset:0;z-index:20000;background:rgba(0,0,0,0.8);backdrop-filter:blur(10px);display:flex;align-items:center;justify-content:center;padding:20px;';
-
-        modal.innerHTML = `
-            <div style="background:#1e2435; border-radius:16px; width:100%; max-width:400px; padding:25px; border:1px solid rgba(255,255,255,0.1); box-shadow:0 25px 50px rgba(0,0,0,0.5);">
-                <h3 style="color:#fff; margin:0 0 20px; display:flex; align-items:center; gap:10px;">
-                    <i class="fa-solid fa-key" style="color:#38bdf8;"></i> TideBED API 키 추가
-                </h3>
-                
-                <div style="margin-bottom:15px;">
-                    <label style="display:block; color:#94a3b8; font-size:0.8rem; margin-bottom:6px;">새 인증키 (Service Key)</label>
-                    <input type="text" id="new-tidebed-key" placeholder="API Key를 입력하세요" 
-                           style="width:100%; padding:12px; background:rgba(0,0,0,0.3); border:1px solid rgba(255,255,255,0.1); border-radius:8px; color:#fff; font-size:0.9rem; font-family:monospace; box-sizing:border-box;">
-                </div>
-
-                <div style="margin-bottom:15px;">
-                    <label style="display:block; color:#94a3b8; font-size:0.8rem; margin-bottom:6px;">만료 일자</label>
-                    <input type="text" id="new-tidebed-expiry" placeholder="예: 2028-02-11" 
-                           style="width:100%; padding:12px; background:rgba(0,0,0,0.3); border:1px solid rgba(255,255,255,0.1); border-radius:8px; color:#fff; font-size:0.9rem; box-sizing:border-box;">
-                </div>
-
-                <div style="margin-bottom:25px;">
-                    <label style="display:block; color:#94a3b8; font-size:0.8rem; margin-bottom:6px;">닉네임 (소유자)</label>
-                    <input type="text" id="new-tidebed-owner" placeholder="예: JIN" 
-                           style="width:100%; padding:12px; background:rgba(0,0,0,0.3); border:1px solid rgba(255,255,255,0.1); border-radius:8px; color:#fff; font-size:0.9rem; box-sizing:border-box;">
-                </div>
-
-                <div style="display:flex; gap:12px;">
-                    <button onclick="document.getElementById('tidebed-add-key-modal').remove()" 
-                            style="flex:1; padding:12px; background:rgba(255,255,255,0.05); border:none; border-radius:8px; color:#94a3b8; cursor:pointer; font-weight:600;">취소</button>
-                    <button id="tidebed-key-save-btn" style="flex:1; padding:12px; background:linear-gradient(135deg,#38bdf8,#2563eb); border:none; border-radius:8px; color:#fff; cursor:pointer; font-weight:700;">저장하기</button>
-                </div>
-            </div>
-        `;
-
-        document.body.appendChild(modal);
-
-        document.getElementById('tidebed-key-save-btn').onclick = async () => {
-            const key = document.getElementById('new-tidebed-key').value.trim();
-            const expiry = document.getElementById('new-tidebed-expiry').value.trim();
-            const owner = document.getElementById('new-tidebed-owner').value.trim();
-
-            if (!key) return alert('인증키를 입력해주세요.');
-
-            try {
-                const res = await fetch(CONFIG.API_BASE + '/api/tidebed/key', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ key, expiry, owner })
-                });
-                if (res.ok) {
-                    alert('인증키가 성공적으로 추가되었습니다.');
-                    modal.remove();
-                    refreshUnifiedTideBedStatus();
-                } else {
-                    const data = await res.json();
-                    alert(data.error || '추가 실패');
-                }
-            } catch (e) { alert('에러: ' + e.message); }
-        };
-    };
-
-    // [New] TideBed API 키 삭제
-    window.deleteTideBedKey = async function (index) {
-        if (!confirm('정말 이 인증키를 삭제하시겠습니까?')) return;
-        try {
-            const res = await fetch(CONFIG.API_BASE + `/api/tidebed/key/${index}`, { method: 'DELETE' });
-            if (res.ok) {
-                alert('삭제되었습니다.');
-                refreshUnifiedTideBedStatus();
-            } else {
-                const data = await res.json();
-                alert(data.error || '삭제 실패');
-            }
-        } catch (e) { alert('에러: ' + e.message); }
-    };
-
-    // [New] TideBed API 상태 새로고침
-    window.refreshUnifiedTideBedStatus = async function () {
-        const usageEl = document.getElementById('tidebed-usage-status');
-        const listEl = document.getElementById('tidebed-key-list');
-        if (!usageEl || !listEl) return;
-
-        try {
-            const res = await fetch(CONFIG.API_BASE + '/api/tidebed/config');
-            const data = await res.json();
-
-            // 상단 요약
-            usageEl.innerHTML = `API 호출 현황 : <span style="color:#38bdf8;">${data.totalUsed.toLocaleString()}회</span> / <span style="color:#94a3b8;">${data.totalLimit.toLocaleString()}회</span>`;
-
-            // 목록 렌더링
-            listEl.innerHTML = `
-                <div class="admin-accordion-content">
-                    ${data.keys.map((k, i) => `
-                        <div class="tidebed-key-item">
-                            <div style="display:flex; justify-content:space-between; align-items:flex-start;">
-                                <div style="flex:1;">
-                                    <div style="font-size:0.75rem; font-weight:700; color:#fff; margin-bottom:6px; display:flex; align-items:center; gap:8px;">
-                                        <i class="fa-solid fa-key" style="color:${data.currentIndex === i ? '#10b981' : '#64748b'}; font-size:0.6rem;"></i>
-                                        ${i + 1}번 KEY ${data.currentIndex === i ? '<span style="padding:2px 6px; background:rgba(16,185,129,0.1); color:#10b981; border-radius:4px; font-size:0.65rem;">사용 중</span>' : ''}
-                                    </div>
-                                    <div style="display:flex; align-items:center; gap:8px; background:rgba(0,0,0,0.2); padding:8px 10px; border-radius:8px; border:1px solid rgba(255,255,255,0.05);">
-                                        <input type="password" value="${k.fullKey}" id="tidebed-key-${i}" readonly
-                                            style="flex:1; background:transparent; border:none; color:#38bdf8; font-size:0.85rem; font-family:monospace; outline:none; padding:0;">
-                                        <button onclick="toggleTideBedKeyItemVisibility(${i})" style="background:none; border:none; color:#94a3b8; cursor:pointer;" title="보기/숨기기">
-                                            <i class="fa-solid fa-eye"></i>
-                                        </button>
-                                    </div>
-                                    <div style="margin-top:8px; display:flex; flex-direction:column; gap:4px;">
-                                        <div style="display:flex; justify-content:space-between; align-items:center;">
-                                            <span style="font-size:0.7rem; color:#64748b;">일일 호출: <b style="color:#cbd5e1;">${k.used.toLocaleString()}</b> / 10,000</span>
-                                            <button onclick="deleteTideBedKey(${i})" style="background:rgba(239,68,68,0.1); border:1px solid rgba(239,68,68,0.2); color:#ef4444; border-radius:6px; padding:4px 8px; font-size:0.7rem; cursor:pointer;">
-                                                <i class="fa-solid fa-trash-can" style="margin-right:4px;"></i> 삭제
-                                            </button>
-                                        </div>
-                                        <div style="font-size:0.7rem; color:#64748b; padding:6px 0; border-top:1px solid rgba(255,255,255,0.03); display:flex; gap:10px;">
-                                            <span><i class="fa-solid fa-calendar-day" aria-hidden="true"></i> 만료: <b style="color:#94a3b8;">${k.expiry}</b></span>
-                                            <span><i class="fa-solid fa-user" aria-hidden="true"></i> 소유: <b style="color:#94a3b8;">${k.owner}</b></span>
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-                    `).join('')}
-                </div>
-            ` || '<div style="color:#64748b; font-size:0.8rem; text-align:center; padding:10px;">등록된 키가 없습니다.</div>';
-
-        } catch (e) {
-            console.error('TideBed 상태 로드 실패:', e);
-        }
-    };
-
-    window.toggleTideBedKeyItemVisibility = function (i) {
-        const input = document.getElementById(`tidebed-key-${i}`);
-        const icon = event.currentTarget.querySelector('i');
-        if (input.type === 'password') {
-            input.type = 'text';
-            icon.classList.replace('fa-eye', 'fa-eye-slash');
-        } else {
-            input.type = 'password';
-            icon.classList.replace('fa-eye-slash', 'fa-eye');
-        }
-    };
-
-    // ========================================================================
-    // [New] 해양생활기상 API 만료일 관리 함수
-    // ========================================================================
-
-    /**
-     * 해양생활기상 지수별 만료일 현황을 서버에서 가져와 목록을 렌더링한다.
-     * [연계] GET /api/marine-life/expiry → routes/fishing.js
-     * [호출 시점] renderUnifiedApiContent() 완료 시, editMarineLifeExpiry() 저장 성공 시
-     */
-    window.refreshMarineLifeExpiry = async function () {
-        const listEl = document.getElementById('marine-life-expiry-list');
-        if (!listEl) return;
-
-        // 지수별 아이콘 매핑 (UI 표시용)
-        const iconMap = {
-            fishing: { icon: 'fa-fish', color: '#4fc3f7' },
-            surfing: { icon: 'fa-water', color: '#29b6f6' },
-            mudflat: { icon: 'fa-shrimp', color: '#ff8a65' },
-            swimming: { icon: 'fa-person-swimming', color: '#26c6da' },
-            scuba: { icon: 'fa-mask-snorkel', color: '#7e57c2' },
-            'sea-parting': { icon: 'fa-road', color: '#66bb6a' }
-        };
-
-        try {
-            const res = await fetch(CONFIG.API_BASE + '/api/marine-life/expiry');
-            const data = await res.json();
-
-            listEl.innerHTML = `
-                <div class="admin-accordion-content">
-                    ${data.indexes.map(idx => {
-                        // 만료일 상태 계산: 만료됨(빨강), 30일 이내(노랑), 정상(초록), 미등록(회색)
-                        const ic = iconMap[idx.type] || { icon: 'fa-circle-question', color: '#64748b' };
-                        let statusColor = '#64748b';  // 미등록 기본
-                        let statusText = '미등록';
-                        if (idx.expiry && idx.expiry !== '-') {
-                            const today = new Date();
-                            today.setHours(0, 0, 0, 0);
-                            const expiryDate = new Date(idx.expiry + 'T00:00:00');
-                            const diffDays = Math.ceil((expiryDate - today) / (1000 * 60 * 60 * 24));
-
-                            if (diffDays < 0) {
-                                statusColor = '#ef4444'; statusText = '만료됨';
-                            } else if (diffDays <= 30) {
-                                statusColor = '#f59e0b'; statusText = diffDays + '일 남음';
-                            } else {
-                                statusColor = '#10b981'; statusText = '활성';
-                            }
-                        }
-
-                        return `
-                            <div style="display:flex; justify-content:space-between; align-items:center; padding:10px 12px; border-bottom:1px solid rgba(255,255,255,0.03);">
-                                <div style="display:flex; align-items:center; gap:10px;">
-                                    <div style="width:30px; height:30px; background:rgba(255,255,255,0.05); border-radius:8px; display:flex; align-items:center; justify-content:center;">
-                                        <i class="fa-solid ${ic.icon}" style="color:${ic.color}; font-size:0.8rem;"></i>
-                                    </div>
-                                    <div>
-                                        <div style="font-size:0.8rem; font-weight:700; color:#fff;">${idx.name}</div>
-                                        <div style="font-size:0.7rem; color:#64748b;">
-                                            <i class="fa-solid fa-calendar-day" aria-hidden="true"></i> 만료: <b style="color:${statusColor};">${idx.expiry}</b>
-                                            <span style="margin-left:6px; padding:2px 6px; background:${statusColor}22; color:${statusColor}; border-radius:4px; font-size:0.6rem; font-weight:800; border:1px solid ${statusColor}44;">${statusText}</span>
-                                        </div>
-                                    </div>
-                                </div>
-                                <button onclick="editMarineLifeExpiry('${idx.type}', '${idx.name}')"
-                                    style="background:rgba(255,255,255,0.05); border:1px solid rgba(255,255,255,0.1); color:#94a3b8; border-radius:6px; padding:5px 10px; font-size:0.7rem; cursor:pointer;">
-                                    <i class="fa-solid fa-pen" style="margin-right:4px;"></i> 수정
-                                </button>
-                            </div>
-                        `;
-                    }).join('')}
-                </div>
-            `;
-        } catch (e) {
-            console.error('해양생활기상 만료일 로드 실패:', e);
-            listEl.innerHTML = '<div style="color:#ef4444; font-size:0.8rem; text-align:center; padding:10px;">만료일 정보를 불러오지 못했습니다.</div>';
-        }
-    };
-
-    /**
-     * 해양생활기상 지수의 만료일을 수정하는 모달을 표시한다.
-     * @param {string} type - 지수 타입 (fishing, surfing 등)
-     * @param {string} name - 지수 한글명 (바다낚시, 서핑 등)
-     * [연계] PUT /api/marine-life/expiry/:type → routes/fishing.js
-     * [호출] 각 지수 행의 [수정] 버튼 onclick
-     */
-    window.editMarineLifeExpiry = function (type, name) {
-        const modal = document.createElement('div');
-        modal.id = 'marine-expiry-edit-modal';
-        modal.style.cssText = 'position:fixed;inset:0;z-index:20000;background:rgba(0,0,0,0.8);backdrop-filter:blur(10px);display:flex;align-items:center;justify-content:center;padding:20px;';
-
-        modal.innerHTML = `
-            <div style="background:#1e2435; border-radius:16px; width:100%; max-width:360px; padding:25px; border:1px solid rgba(255,255,255,0.1); box-shadow:0 25px 50px rgba(0,0,0,0.5);">
-                <h3 style="color:#fff; margin:0 0 20px; display:flex; align-items:center; gap:10px; font-size:1rem;">
-                    <i class="fa-solid fa-calendar-days" style="color:#4fc3f7;"></i> ${name} 만료일 수정
-                </h3>
-
-                <div style="margin-bottom:20px;">
-                    <label style="display:block; color:#94a3b8; font-size:0.8rem; margin-bottom:6px;">만료 일자</label>
-                    <input type="date" id="marine-expiry-input"
-                           style="width:100%; padding:12px; background:rgba(0,0,0,0.3); border:1px solid rgba(255,255,255,0.1); border-radius:8px; color:#fff; font-size:0.9rem; box-sizing:border-box;">
-                </div>
-
-                <div style="display:flex; gap:12px;">
-                    <button onclick="document.getElementById('marine-expiry-edit-modal').remove()"
-                            style="flex:1; padding:12px; background:rgba(255,255,255,0.05); border:none; border-radius:8px; color:#94a3b8; cursor:pointer; font-weight:600;">취소</button>
-                    <button id="marine-expiry-save-btn"
-                            style="flex:1; padding:12px; background:linear-gradient(135deg,#4fc3f7,#2196f3); border:none; border-radius:8px; color:#fff; cursor:pointer; font-weight:700;">저장하기</button>
-                </div>
-            </div>
-        `;
-
-        document.body.appendChild(modal);
-
-        // 저장 버튼 클릭 → PUT /api/marine-life/expiry/:type
-        document.getElementById('marine-expiry-save-btn').onclick = async () => {
-            const expiry = document.getElementById('marine-expiry-input').value;
-            if (!expiry) return alert('만료일을 선택해주세요.');
-
-            try {
-                const res = await fetch(CONFIG.API_BASE + '/api/marine-life/expiry/' + type, {
-                    method: 'PUT',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ expiry })
-                });
-                if (res.ok) {
-                    alert('만료일이 저장되었습니다.');
-                    modal.remove();
-                    refreshMarineLifeExpiry();  // 목록 새로고침
-                } else {
-                    const data = await res.json();
-                    alert(data.error || '저장 실패');
-                }
-            } catch (e) { alert('에러: ' + e.message); }
-        };
-    };
-
-    // 인증키 저장
-    window.saveUnifiedApiConfig = async function () {
-        const hubKey = document.getElementById('unified-kma-hub-key').value;
-        if (!hubKey) return alert('KMA HUB 인증키를 입력해주세요.');
-
-        try {
-            const res = await fetch(CONFIG.API_BASE + '/api/config', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ KMA_HUB_KEY: hubKey })
-            });
-            if (res.ok) {
-                alert('설정이 저장되었습니다.');
-                refreshUnifiedApiStatus();
-            } else { alert('저장 실패'); }
-        } catch (e) { alert('에러: ' + e.message); }
-    };
-
-    window.refreshUnifiedApiStatus = async function () {
-        const listContainer = document.getElementById('unified-api-status-list');
-        const hubInput = document.getElementById('unified-kma-hub-key');
-        if (!listContainer) return;
-
-        try {
-            // 1. 현재 설정된 인증키 먼저 로드
-            const configRes = await fetch(CONFIG.API_BASE + '/api/config');
-            const config = await configRes.json();
-            if (hubInput && config.KMA_HUB_KEY) hubInput.value = config.KMA_HUB_KEY;
-
-            // 2. 상태 리스트 로드
-            const res = await fetch(CONFIG.API_BASE + '/api/status');
-            const status = await res.json();
-            // 관리자 화면에 표시할 API 수집 항목 목록
-            // 해양생활기상: 수동 호출 시 바다낚시 지수 + 바다갈라짐 체험지수를 한번에 수집
-            const apiItems = [
-                { key: 'general', name: '기상 예보', icon: 'fa-sun', color: '#ffd54f' },
-                { key: 'zone', name: '해구별 예보', icon: 'fa-map-location-dot', color: '#29b6f6' },
-                { key: 'buoys', name: '관측 부이', icon: 'fa-anchor', color: '#26a69a' },
-                { key: 'fishing', name: '해양생활기상', icon: 'fa-fish', color: '#4fc3f7' }
-            ];
-
-            listContainer.innerHTML = apiItems.map(api => {
-                const s = status[api.key] || { lastRun: '-', status: '정보 없음', message: '' };
-                const isSuccess = s.status === '성공';
-                const statusColor = isSuccess ? '#10b981' : (s.status === '실패' ? '#ef4444' : '#64748b');
-
-                return `
-                    <div class="admin-card" id="api-card-${api.key}" style="padding:12px 15px;">
-                        <div style="display:flex; justify-content:space-between; align-items:center;">
-                            <div style="display:flex; align-items:center; gap:12px;">
-                                <div style="width:36px; height:36px; background:rgba(255,255,255,0.05); border-radius:10px; display:flex; align-items:center; justify-content:center;">
-                                    <i class="fa-solid ${api.icon}" style="color:${api.color}; font-size:1rem;"></i>
-                                </div>
-                                <div>
-                                    <div style="font-weight:700; color:#fff; font-size:0.9rem;">${api.name}</div>
-                                    <div style="font-size:0.7rem; color:#64748b;">최종 실행: ${s.lastRun}</div>
-                                </div>
-                            </div>
-                            <div style="display:flex; align-items:center; gap:10px;">
-                                <span style="padding:3px 10px; border-radius:30px; font-size:0.65rem; font-weight:800; background:${statusColor}22; color:${statusColor}; border:1px solid ${statusColor}44;">
-                                    ${s.status}
-                                </span>
-                                <button class="admin-action-btn" id="api-btn-${api.key}" style="padding:6px 10px; font-size:0.7rem;" onclick="forceUpdateApiUnified('${api.key}')">
-                                    <i class="fa-solid fa-play"></i> 수동 호출
-                                </button>
-                            </div>
-                        </div>
-                        <div id="api-progress-${api.key}" style="display:none; margin-top:10px;"></div>
-                    </div>
-                `;
-            }).join('');
-        } catch (e) {
-            listContainer.innerHTML = '<div style="color:#ef4444;text-align:center;padding:20px;">API 상태를 불러오지 못했습니다.</div>';
-        }
-    };
-
-    window.forceUpdateApiUnified = async function (type) {
-        const btn = document.getElementById('api-btn-' + type);
-        const progressEl = document.getElementById('api-progress-' + type);
-        if (!btn || !progressEl) return;
-
-        const originalText = btn.innerHTML;
-        btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> 수집 중...';
-        btn.disabled = true;
-
-        // 진행 표시 UI
-        progressEl.style.display = 'block';
-        progressEl.innerHTML = `
-            <div style="display:flex; justify-content:space-between; margin-bottom:4px;">
-                <span class="cp-text" style="color:#a5b4fc; font-size:0.75rem;">준비 중...</span>
-                <span class="cp-pct" style="color:#94a3b8; font-size:0.75rem;">0%</span>
-            </div>
-            <div style="background:rgba(0,0,0,0.3); border-radius:4px; height:5px; overflow:hidden;">
-                <div class="cp-bar" style="background:linear-gradient(90deg,#6366f1,#8b5cf6); height:100%; width:0%; transition:width 0.3s; border-radius:4px;"></div>
-            </div>
-            <div class="cp-file" style="color:#64748b; font-size:0.65rem; margin-top:4px; min-height:1em; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;"></div>
-        `;
-
-        try {
-            const es = new EventSource(CONFIG.API_BASE + '/api/force-update/' + type + '/stream');
-
-            await new Promise((resolve, reject) => {
-                es.onmessage = (ev) => {
-                    try {
-                        const data = JSON.parse(ev.data);
-                        if (data.done) { es.close(); resolve(data); return; }
-                        if (data.error) { es.close(); reject(new Error(data.error)); return; }
-                        if (data.current && data.total) {
-                            const pct = Math.round((data.current / data.total) * 100);
-                            const textEl = progressEl.querySelector('.cp-text');
-                            const pctEl = progressEl.querySelector('.cp-pct');
-                            const barEl = progressEl.querySelector('.cp-bar');
-                            const fileEl = progressEl.querySelector('.cp-file');
-                            // 메인 진행률: "이미지 다운로드: 120/1060" (detail이 있으면 step + detail)
-                            if (textEl) textEl.textContent = data.detail
-                                ? `${data.step}: ${data.detail}`
-                                : `${data.step}: ${data.current}/${data.total}`;
-                            if (pctEl) pctEl.textContent = pct + '%';
-                            if (barEl) barEl.style.width = pct + '%';
-                            // 개별 파일 진행률 (하단): "do_korea_20260404_09.png 다운로드 중 57%"
-                            if (fileEl) fileEl.textContent = data.fileDetail || '';
-                        }
-                    } catch (e) { /* 진행률 표시용 파싱이다 — 서버가 보낸 한 토막이 깨져도 다음 토막이 오면 다시 그린다. 여기서 던지면 SSE 수신이 통째로 끊긴다 */ }
-                };
-                es.onerror = () => { es.close(); reject(new Error('SSE 연결 실패')); };
-            });
-
-            // 완료 표시
-            const barEl = progressEl.querySelector('.cp-bar');
-            const pctEl = progressEl.querySelector('.cp-pct');
-            const textEl = progressEl.querySelector('.cp-text');
-            if (barEl) barEl.style.width = '100%';
-            if (pctEl) pctEl.textContent = '100%';
-            if (textEl) { textEl.textContent = '수집 완료!'; textEl.style.color = '#10b981'; }
-            const fileEl2 = progressEl.querySelector('.cp-file');
-            if (fileEl2) fileEl2.textContent = '';
-            btn.innerHTML = '<i class="fa-solid fa-check"></i> 완료';
-
-            setTimeout(() => {
-                progressEl.style.display = 'none';
-                refreshUnifiedApiStatus();
-            }, 2000);
-        } catch (e) {
-            btn.innerHTML = '<i class="fa-solid fa-times"></i> 에러';
-            const textEl = progressEl.querySelector('.cp-text');
-            if (textEl) { textEl.textContent = '수집 실패: ' + e.message; textEl.style.color = '#ef4444'; }
-            setTimeout(() => {
-                btn.innerHTML = originalText;
-                btn.disabled = false;
-                progressEl.style.display = 'none';
-            }, 3000);
-        }
-    };
-
-    refreshUnifiedApiStatus();
-    refreshUnifiedTideBedStatus();
-    refreshMarineLifeExpiry();  // 해양생활기상 만료일 현황 초기 로드
-}
-
 // (C) 공지 팝업 섹션 렌더링
 async function renderUnifiedNoticeContent(container) {
     if (!adminAuthenticated.notice) return;
@@ -2679,7 +2134,7 @@ async function renderUnifiedPromoContent(container) {
  * - GET /api/push-history → 특보 푸시 발송 이력 (차트 마커 + 테이블 표시용)
  *
  * [연계]
- * - admin.js → switchUsersSubTab('visitor')에서 이 함수를 호출
+ * - admin_stats_insight.js → 종합 통계 「이용자」 탭의 「방문자」 칸을 펼칠 때 이 함수를 호출
  * - processStatsAndRender() → 차트 및 테이블 데이터 가공
  * - renderVisitorChart() → Chart.js 차트 렌더링 + 특보 마커 표시
  */
@@ -2739,13 +2194,22 @@ async function renderUnifiedStatsContent(container) {
                 </div>
             </div>
 
+            <!-- 일별 보기에서만: 차트 위 「날짜 선택」(휠 피커) — 2026-12-20 시안 A안 -->
+            <div id="stats-chart-head" style="display:none; align-items:center; justify-content:space-between; margin-bottom:8px;">
+                <div style="font-weight:700; font-size:0.85rem; color:#94a3b8;"><i class="fa-solid fa-chart-line" style="color:#a78bfa;"></i> 방문자 추이</div>
+                <button type="button" onclick="window.openStatsDatePicker()" class="sd-cal-btn"><i class="fa-regular fa-calendar" aria-hidden="true"></i> 날짜 선택</button>
+            </div>
+
             <!-- 그래프 영역 -->
             <div class="admin-card" style="padding:20px; margin-bottom:20px; height:320px; position:relative;">
                 <canvas id="visitor-main-chart"></canvas>
             </div>
 
-            <!-- 상세 데이터 표 -->
-            <div class="admin-card" style="overflow:hidden;">
+            <!-- 일자별 상세 — 일별 보기에서만 표 대신 보인다(날짜 칩 + 하루 카드). 그리는 곳: renderStatsDayCard -->
+            <div id="stats-day-card" class="admin-card" style="padding:14px; display:none;"></div>
+
+            <!-- 상세 데이터 표 — 시간별·월별 보기 -->
+            <div id="stats-table-card" class="admin-card" style="overflow:hidden;">
                 <div style="padding:12px 16px; background:rgba(255,255,255,0.02); border-bottom:1px solid rgba(255,255,255,0.05); font-weight:700; font-size:0.85rem; color:#94a3b8;">
                     상세 데이터 내역
                 </div>
@@ -2971,7 +2435,9 @@ function processStatsAndRender(data, type) {
             hour: parsed.hour,
             fullTime: parsed.fullTime,
             title: h.title || '',
-            tab: h.tab || ''
+            tab: h.tab || '',
+            target: h.target || '',   // 받은 해역(쉼표로 이어짐) — 일자별 상세 카드가 보여 준다(2026-12-20)
+            count: h.count            // 받은 기기 수 — 없는 옛 줄은 undefined
         });
         // 월별 그룹
         var ym = parsed.dateStr.substring(0, 7);
@@ -2981,6 +2447,8 @@ function processStatsAndRender(data, type) {
 
     // 차트에 표시할 특보 마커 위치 (X축 인덱스 + 라벨)
     var alertMarkers = [];
+    // 일별 보기의 「일자별 상세」 카드가 쓰는 날짜 목록(차트 X축과 같은 순서) — renderStatsDayCard
+    var dayList = [];
 
     if (type === 'hourly') {
         // 시간별 탭: 날짜 선택기(시작일)에서 선택된 날짜의 시간대별 데이터를 표시
@@ -3010,7 +2478,7 @@ function processStatsAndRender(data, type) {
                     alertMarkers.push({
                         index: i + (min / 60),
                         hourIndex: i,
-                        label: p.title.replace(/[📢🔔⚠️🔴🟢⬆️⬇️]/g, '').trim().substring(0, 12),
+                        label: stripAlertEmoji(p.title).substring(0, 12),
                         fullLabel: p.title
                     });
                 });
@@ -3035,6 +2503,7 @@ function processStatsAndRender(data, type) {
             });
 
             tableData.push({ label: dStr, value: v, alerts: alertEvents });
+            dayList.push({ date: dStr, visits: v, events: dayAlerts });
 
             // 차트 마커 (일별: 특보가 있는 날에 마커 표시)
             if (dayAlerts.length > 0) {
@@ -3082,8 +2551,18 @@ function processStatsAndRender(data, type) {
         });
     }
 
+    // 일별이면 「일자별 상세」 카드가 쓸 목록을 먼저 넘긴다 — 차트 클릭·선택선이 이 목록을 본다
+    if (type === 'daily') setStatsDayList(dayList, startVal, endVal);
+
     // 차트 그리기 (특보 마커 정보도 함께 전달)
     renderVisitorChart(labels, values, type, alertMarkers);
+
+    // 일별: 표 대신 「일자별 상세」 카드(날짜 칩 + 하루 카드) · 시간별·월별: 종전 표
+    var isDaily = type === 'daily';
+    document.getElementById('stats-day-card').style.display = isDaily ? 'block' : 'none';
+    document.getElementById('stats-chart-head').style.display = isDaily ? 'flex' : 'none';
+    document.getElementById('stats-table-card').style.display = isDaily ? 'none' : 'block';
+    if (isDaily) renderStatsDayCard();
 
     // ── 테이블 업데이트 (특보 이벤트 컬럼 추가) ──
     const tbody = document.getElementById('stats-table-body');
@@ -3102,8 +2581,8 @@ function processStatsAndRender(data, type) {
         if (item.alerts && item.alerts.length > 0) {
             alertHtml = item.alerts.map(function(a) {
                 var text = '';
-                if (a.time) text += '<span style="color:#94a3b8;">' + a.time + '</span> ';
-                text += '<span style="color:#f59e0b;">' + (a.title || a.label) + '</span>';
+                if (a.time) text += '<span style="color:#94a3b8;">' + statsEsc(a.time) + '</span> ';
+                text += '<span style="color:#f59e0b;">' + statsEsc(a.title || a.label) + '</span>';   // 제목은 서버 값 — 글자로만(2026-12-20)
                 return text;
             }).join('<br>');
         }
@@ -3226,11 +2705,29 @@ function renderVisitorChart(labels, values, type, alertMarkers) {
                         chartCtx.restore();
                     });
                 }
+            },
+            {
+                // 일별: 「일자별 상세」 카드에 떠 있는 날짜에 파란 세로선
+                id: 'statsDaySel',
+                afterDatasetsDraw: function(chart) {
+                    if (type !== 'daily') return;
+                    var i = statsDayIndex(_statsDay.sel);
+                    if (i < 0) return;
+                    var c = chart.ctx, x = chart.scales.x.getPixelForValue(i), area = chart.chartArea;
+                    c.save(); c.strokeStyle = '#3b82f6'; c.lineWidth = 2;
+                    c.beginPath(); c.moveTo(x, area.top); c.lineTo(x, area.bottom); c.stroke(); c.restore();
+                }
             }
         ],
         options: {
             responsive: true,
             maintainAspectRatio: false,
+            // 일별: 점(또는 그 근처)을 누르면 그 날이 「일자별 상세」 카드에 뜬다
+            onClick: function(evt, els, chart) {
+                if (type !== 'daily') return;
+                var hit = chart.getElementsAtEventForMode(evt, 'index', { intersect: false, axis: 'x' }, true);   // axis 'x' — 가로로 가장 가까운 날(세로 거리는 보지 않는다)
+                if (hit.length && _statsDay.list[hit[0].index]) selectStatsDay(_statsDay.list[hit[0].index].date);
+            },
             layout: {
                 padding: { top: 0 }
             },
@@ -3244,7 +2741,17 @@ function renderVisitorChart(labels, values, type, alertMarkers) {
                     cornerRadius: 8,
                     displayColors: false,
                     callbacks: {
+                        // 일별: 한 줄로 「방문자 수: 727 · 특보 13건」 — 목록은 아래 「일자별 상세」 카드가 보여 준다(2026-12-20)
+                        label: function(item) {
+                            var text = '방문자 수: ' + item.formattedValue;
+                            if (type === 'daily' && _statsDay.list[item.dataIndex]) {
+                                var n = _statsDay.list[item.dataIndex].events.length;
+                                if (n) text += ' · 특보 ' + n + '건';
+                            }
+                            return text;
+                        },
                         afterBody: function(tooltipItems) {
+                            if (type === 'daily') return '';
                             if (!markers || markers.length === 0 || !tooltipItems[0]) return '';
                             var idx = tooltipItems[0].dataIndex;
                             var matched = markers.filter(function(m) {
@@ -3257,7 +2764,7 @@ function renderVisitorChart(labels, values, type, alertMarkers) {
                                 var text = m.fullLabel || m.label;
                                 // fullLabel에 줄바꿈이 있으면 분리
                                 text.split('\n').forEach(function(line) {
-                                    lines.push('  ' + line.replace(/[📢🔔⚠️🔴🟢⬆️⬇️]/g, '').trim());
+                                    lines.push('  ' + stripAlertEmoji(line));
                                 });
                             });
                             return lines;
@@ -3279,6 +2786,369 @@ function renderVisitorChart(labels, values, type, alertMarkers) {
         }
     });
 }
+
+// ============================================================================
+// (E-2) 방문자 통계 일별 — 「일자별 상세」 카드 + 날짜 휠 피커 (2026-12-20)
+// ============================================================================
+// 예전에는 상세 표의 「특보 이벤트」 칸에 그날 특보가 줄줄이 들어가, 특보가 많은 날(예: 13건)은
+// 한 줄이 표 전체를 차지해 한참 스크롤해야 했다. 일별 보기에서는 표 대신
+//   날짜 칩(숫자 = 그날 특보 건수) · ‹ › · 방문/비중/특보 숫자 · 종류 칩 · 그날 특보 목록(5건 + 더 보기)
+// 을 보여 주고, 「날짜 선택」을 누르면 날짜마다 특보 건수가 붙은 휠 피커가 아래에서 올라온다.
+// 차트 점을 눌러도 그 날로 바뀐다(차트에는 고른 날짜에 파란 세로선).
+// 사용자 확정: 시안 A안(1-A 날짜 칩 + 하루 카드, 2-A 한 줄 말풍선) + 달력 버튼 휠 피커 —
+//   원문 *"일자별 상세 오른쪽에 달력버튼을 두면 휠피커가 뜨고 그 휠피커에는 날짜별 몇건이었는지도 표현되고.
+//   날짜를 섲택하면 그 낢자를 기준으로 아래 뜨도록"* · *"정확해. 여기에서도 반영해봐"*(차트 쪽) · *"좋아 반영해줘"*
+// [연계] ← processStatsAndRender(일별: setStatsDayList → renderStatsDayCard) · renderVisitorChart(onClick → selectStatsDay, 선택선)
+//        마크업: renderUnifiedStatsContent 의 #stats-day-card · #stats-chart-head
+
+/** 일별 카드 상태 — list: [{date:'2026-12-19', visits, events:[{fullTime,title,tab,target,count}]}] (차트 X축 순서) */
+var _statsDay = { list: [], sel: '', start: '', end: '', only: false, filter: '', showAll: false };
+
+/** 특보 종류 — 이력의 tab 값으로 나눈다. 모르는 값은 「기타」. [연계] ← statsAlertKind */
+var STATS_ALERT_KINDS = {
+    publish:  { label: '발표',        color: '#3b82f6', icon: 'fa-bullhorn' },
+    active:   { label: '발효',        color: '#f59e0b', icon: 'fa-triangle-exclamation' },
+    release:  { label: '해제·취소',   color: '#22c55e', icon: 'fa-circle-check' },
+    level:    { label: '격상·격하',   color: '#ef4444', icon: 'fa-angles-up' },
+    escal:    { label: '격상 가능성', color: '#a855f7', icon: 'fa-arrow-trend-up' },
+    time:     { label: '시각 변경',   color: '#06b6d4', icon: 'fa-clock' },
+    typhoon:  { label: '태풍',        color: '#ec4899', icon: 'fa-hurricane' },
+    location: { label: '위치 알림',   color: '#94a3b8', icon: 'fa-location-dot' },
+    etc:      { label: '기타',        color: '#64748b', icon: 'fa-bell' }
+};
+var STATS_KIND_ORDER = ['publish', 'active', 'release', 'level', 'escal', 'time', 'typhoon', 'location', 'etc'];
+
+/**
+ * 이력의 tab 값 → 종류 열쇠. 예: 'child_time_ef_change' → 'time', 'prelim_cancel' → 'release'.
+ * @param {string} tab
+ * @returns {string} STATS_ALERT_KINDS 의 열쇠
+ * [연계] tab 을 정하는 곳: local_server/routes/push.js(발송 기록 저장 — templateId 그대로) · getAlertLabel(같은 함수 안의 표 라벨)
+ */
+function statsAlertKind(tab) {
+    var t = String(tab || '').replace(/^child_/, '');
+    if (t === 'publish' || t === 'active' || t === 'level' || t === 'typhoon' || t === 'location') return t;
+    if (t === 'release' || t === 'prelim_cancel') return 'release';
+    if (t.indexOf('escalation') === 0) return 'escal';
+    if (t === 'change-time' || /(_change|_extend)$/.test(t)) return 'time';
+    return 'etc';
+}
+
+/**
+ * 푸시 제목의 이모지를 걷어낸다 — 차트 말풍선·카드에 글자만 남긴다.
+ * 예전 정규식은 u 플래그가 없어 이모지의 반쪽만 지워 「◆?」 같은 깨진 글자가 남았다(2026-12-20 고침).
+ * 예: '🚨 풍랑 주의보 발효' → '풍랑 주의보 발효'
+ * @param {string} s
+ * @returns {string}
+ * [연계] ← renderVisitorChart(시간별 마커 라벨·말풍선) · statsEventRow
+ */
+function stripAlertEmoji(s) {
+    return String(s || '').replace(/[\u{1F000}-\u{1FAFF}\u{2300}-\u{23FF}\u{2600}-\u{27BF}\u{2B00}-\u{2BFF}\u{FE0F}\u{200D}]/gu, '').trim();
+}
+
+/** HTML 에 넣을 글자를 안전하게 — 이력의 제목·해역은 서버에서 온 값이다. */
+function statsEsc(v) {
+    return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; });
+}
+
+var STATS_WK = ['일', '월', '화', '수', '목', '금', '토'];
+/** '2026-12-19' → { m:12, d:19, w:6 } (요일은 그 날짜 그대로 — 시간대 영향 없게 연·월·일로 만든다) */
+function statsDateParts(ds) {
+    var p = ds.split('-');
+    var dt = new Date(+p[0], +p[1] - 1, +p[2]);
+    return { m: +p[1], d: +p[2], w: dt.getDay() };
+}
+/** 날짜 → 차트 X축 번호(없으면 -1). [연계] ← renderVisitorChart 선택선 · renderStatsDayCard */
+function statsDayIndex(ds) {
+    for (var i = 0; i < _statsDay.list.length; i++) if (_statsDay.list[i].date === ds) return i;
+    return -1;
+}
+
+/**
+ * 일별 목록을 받는다. 고른 날짜가 새 기간 밖이면 기간의 마지막 날로 옮긴다.
+ * @param {Array} list - [{date, visits, events}] (오래된 날 → 최근 날)
+ * @param {string} start - 'YYYY-MM-DD'
+ * @param {string} end - 'YYYY-MM-DD'
+ * [연계] ← processStatsAndRender(일별)
+ */
+function setStatsDayList(list, start, end) {
+    _statsDay.list = list;
+    _statsDay.start = start; _statsDay.end = end;
+    if (statsDayIndex(_statsDay.sel) < 0) {
+        _statsDay.sel = list.length ? list[list.length - 1].date : '';
+        _statsDay.filter = ''; _statsDay.showAll = false;
+    }
+    statsDayKeepOnlyValid();
+}
+
+/** 「특보 있는 날만」인데 고른 날에 특보가 없으면 그 체크를 끈다 — 안 끄면 ‹ › 가 둘 다 잠기고 칩도 사라진다(독립 검토 2026-12-20).
+ *  [연계] ← setStatsDayList(기간 바뀜) · selectStatsDay(차트에서 특보 없는 날을 누름) */
+function statsDayKeepOnlyValid() {
+    var x = _statsDay.list[statsDayIndex(_statsDay.sel)];
+    if (_statsDay.only && x && !x.events.length) _statsDay.only = false;
+}
+
+/**
+ * 날짜를 고른다 — 카드를 다시 그리고 차트의 파란 선을 옮긴다.
+ * @param {string} ds - 'YYYY-MM-DD'
+ * [연계] ← 차트 onClick · 날짜 칩 · ‹ › · 휠 피커 「이 날짜 보기」
+ */
+function selectStatsDay(ds) {
+    if (statsDayIndex(ds) < 0) return;
+    _statsDay.sel = ds; _statsDay.filter = ''; _statsDay.showAll = false;
+    statsDayKeepOnlyValid();
+    renderStatsDayCard();
+    if (visitorChart) visitorChart.update('none');
+}
+
+/** 종류별 건수 [[열쇠, 건수], …] (정해진 순서). [연계] ← renderStatsDayCard · 휠 피커 줄 */
+function statsKindCounts(events) {
+    var c = {};
+    events.forEach(function (e) { var k = statsAlertKind(e.tab); c[k] = (c[k] || 0) + 1; });
+    return STATS_KIND_ORDER.filter(function (k) { return c[k]; }).map(function (k) { return [k, c[k]]; });
+}
+/** 종류 비율 막대(가로 한 줄). [연계] ← renderStatsDayCard · 휠 피커 줄 */
+function statsKindBar(events, cls) {
+    return '<div class="' + cls + '">' + statsKindCounts(events).map(function (kc) {
+        return '<span style="width:' + (kc[1] / events.length * 100) + '%;background:' + STATS_ALERT_KINDS[kc[0]].color + '"></span>';
+    }).join('') + '</div>';
+}
+
+/**
+ * 특보 한 건 줄 — 시각 · 종류 아이콘 · 제목(둘째 줄 이후는 └ 로) · 해역 · 받은 수.
+ * 예: 08:30 [시계] 발효시각 변경 / └ 풍랑 주의보 추가 발표 / 경북북부앞바다 · 수신 988명
+ * [연계] ← renderStatsDayCard
+ */
+function statsEventRow(e) {
+    var K = STATS_ALERT_KINDS[statsAlertKind(e.tab)];
+    var lines = String(e.title || '').split('\n').map(stripAlertEmoji).filter(Boolean);
+    var meta = [];
+    if (e.target) meta.push('<i class="fa-solid fa-location-dot" aria-hidden="true"></i> ' + statsEsc(String(e.target).split(',').join(', ')));
+    if (typeof e.count === 'number') meta.push('수신 ' + e.count.toLocaleString() + '명');
+    return '<div class="sd-ev"><span class="sd-tm">' + statsEsc(e.fullTime) + '</span>'
+        + '<span class="sd-ic" style="--c:' + K.color + '"><i class="fa-solid ' + K.icon + '" aria-hidden="true"></i></span>'
+        + '<div class="sd-bd"><b>' + statsEsc(lines[0] || K.label) + '</b>'
+        + lines.slice(1).map(function (l) { return '<div class="sd-s2">└ ' + statsEsc(l) + '</div>'; }).join('')
+        + (meta.length ? '<div class="sd-ar">' + meta.join(' · ') + '</div>' : '') + '</div></div>';
+}
+
+/** 카드·휠 피커 공용 모양(한 번만 넣는다). */
+function ensureStatsDayCss() {
+    if (document.getElementById('stats-day-css')) return;
+    var st = document.createElement('style');
+    st.id = 'stats-day-css';
+    st.textContent = [
+        '.sd-cal-btn{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 12px;border-radius:8px;border:1px solid rgba(59,130,246,.5);background:rgba(59,130,246,.12);color:#bfdbfe;font-size:.78rem;font-weight:600;cursor:pointer}',
+        '.sd-head{display:flex;align-items:center;gap:6px;font-weight:700;font-size:.85rem;color:#e2e8f0;margin-bottom:8px}.sd-head .sd-cal-btn{margin-left:auto}',
+        '.sd-sub{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:.74rem;color:#64748b;margin-bottom:8px}',
+        '.sd-sub label{display:flex;align-items:center;gap:5px;color:#94a3b8;cursor:pointer}',
+        '.sd-strip{position:relative;display:flex;gap:6px;overflow-x:auto;padding:2px 0 8px;scrollbar-width:none}.sd-strip::-webkit-scrollbar{height:0}',
+        '.sd-chip{position:relative;flex:none;width:48px;border-radius:12px;border:1px solid rgba(255,255,255,.06);background:rgba(255,255,255,.03);color:#94a3b8;text-align:center;padding:6px 0 5px;cursor:pointer}',
+        '.sd-chip .w{font-size:.66rem;display:block}.sd-chip .d{font-size:1rem;font-weight:800;color:#e2e8f0;display:block;line-height:1.2}',
+        '.sd-chip .n{display:block;height:16px;margin-top:2px;font-size:.66rem;font-weight:800;color:#fbbf24}.sd-chip .mo{position:absolute;top:-1px;left:50%;transform:translateX(-50%);font-size:.55rem;color:#64748b}',
+        '.sd-chip.sun .w{color:#f87171}.sd-chip.sat .w{color:#60a5fa}.sd-chip.on{background:#3b82f6;border-color:#3b82f6}.sd-chip.on .w,.sd-chip.on .d{color:#fff}.sd-chip.on .n{color:#fde68a}',
+        '.sd-nav{display:flex;align-items:center;gap:8px;margin-bottom:10px}.sd-nav b{flex:1;text-align:center;color:#fff;font-size:1rem}',
+        '.sd-btn{background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.08);color:#cbd5e1;border-radius:8px;height:34px;min-width:34px;padding:0 10px;cursor:pointer}.sd-btn:disabled{opacity:.3;cursor:default}',
+        '.sd-kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}.sd-kpi{background:rgba(255,255,255,.03);border:1px solid rgba(255,255,255,.05);border-radius:10px;padding:8px;text-align:center}',
+        '.sd-kpi .l{font-size:.7rem;color:#94a3b8}.sd-kpi .v{font-size:1.05rem;font-weight:800;color:#fff}.sd-kpi.or .v{color:#fbbf24}',
+        '.sd-box{background:rgba(255,255,255,.03);border:1px solid rgba(255,255,255,.05);border-radius:12px;padding:12px;margin-top:10px}',
+        '.sd-chips{display:flex;flex-wrap:wrap;gap:6px}.sd-tchip{display:inline-flex;align-items:center;gap:5px;border:1px solid rgba(255,255,255,.08);background:rgba(255,255,255,.03);color:#cbd5e1;border-radius:999px;padding:3px 9px;font-size:.75rem;cursor:pointer}',
+        '.sd-tchip i{width:7px;height:7px;border-radius:50%;background:var(--c);display:inline-block}.sd-tchip.on{border-color:var(--c);color:#fff}',
+        '.sd-bar{display:flex;height:8px;border-radius:4px;overflow:hidden;background:rgba(255,255,255,.05);margin:8px 0}.sd-bar span,.sd-mini span{display:block;height:100%}',
+        '.sd-ev{display:flex;gap:10px;align-items:flex-start;padding:9px 0;border-top:1px solid rgba(255,255,255,.05)}.sd-ev:first-child{border-top:0}',
+        '.sd-tm{width:40px;flex:none;font-variant-numeric:tabular-nums;color:#e2e8f0;font-weight:600;font-size:.82rem;padding-top:4px}',
+        '.sd-ic{width:26px;height:26px;border-radius:8px;display:inline-flex;align-items:center;justify-content:center;flex:none;font-size:.75rem;background:color-mix(in srgb,var(--c) 18%,transparent);color:var(--c)}',
+        '.sd-bd{flex:1;min-width:0}.sd-bd b{display:block;color:#f1f5f9;font-weight:600;font-size:.86rem;word-break:keep-all}.sd-s2,.sd-ar{font-size:.76rem;color:#94a3b8;word-break:keep-all}',
+        '.sd-empty{text-align:center;padding:18px 0;color:#64748b;font-size:.85rem}',
+        '.sd-pk-bg{position:fixed;inset:0;z-index:10003;background:rgba(2,6,23,.6);display:flex;align-items:flex-end;justify-content:center}',
+        '.sd-pk{width:100%;max-width:480px;background:#1e293b;border-radius:18px 18px 0 0;box-shadow:0 -10px 30px rgba(0,0,0,.5);color:#cbd5e1}',
+        '.sd-pk-h{display:flex;align-items:center;gap:8px;padding:14px 14px 10px;border-bottom:1px solid rgba(255,255,255,.06)}.sd-pk-h b{display:block;color:#fff}.sd-pk-h small{color:#94a3b8;font-size:.74rem}',
+        '.sd-wbox{position:relative;margin:10px 12px 0;border-radius:14px;background:rgba(255,255,255,.025);border:1px solid rgba(255,255,255,.06);overflow:hidden}',
+        '.sd-wheel{box-sizing:border-box;height:276px;overflow-y:auto;scroll-snap-type:y mandatory;padding:115px 0;scrollbar-width:none;overscroll-behavior:contain}.sd-wheel::-webkit-scrollbar{width:0}',
+        '.sd-wband{position:absolute;left:6px;right:6px;top:115px;height:46px;border-radius:10px;background:rgba(59,130,246,.16);border:1px solid rgba(59,130,246,.55);pointer-events:none}',
+        '.sd-wf{position:absolute;left:0;right:0;height:70px;pointer-events:none}.sd-wf.t{top:0;background:linear-gradient(#212c3f,rgba(33,44,63,0))}.sd-wf.b{bottom:0;background:linear-gradient(rgba(33,44,63,0),#212c3f)}',
+        '.sd-wi{height:46px;scroll-snap-align:center;display:flex;align-items:center;gap:8px;padding:0 14px;cursor:pointer}',
+        '.sd-wi .dt{width:96px;flex:none;color:#e2e8f0;font-weight:700;font-size:.9rem;white-space:nowrap}.sd-wi .dt small{font-weight:500;color:#94a3b8;font-size:.72rem;margin-left:2px}',
+        '.sd-wi.sun .dt small{color:#f87171}.sd-wi.sat .dt small{color:#60a5fa}',
+        '.sd-wi .vs{flex:1;display:flex;align-items:center;gap:6px;font-size:.76rem;color:#94a3b8;font-variant-numeric:tabular-nums}.sd-wi .vb{height:5px;border-radius:3px;background:#22c55e;opacity:.8}',
+        '.sd-wi .al{width:72px;flex:none;text-align:right}.sd-wi .al .none{font-size:.72rem;color:#475569}',
+        '.sd-wi .bd{display:inline-block;border-radius:999px;padding:1px 7px;font-size:.72rem;font-weight:700;background:rgba(245,158,11,.15);color:#fbbf24}',
+        '.sd-mini{display:flex;height:4px;border-radius:2px;overflow:hidden;margin-top:3px;margin-left:auto;width:60px}',
+        '.sd-pk-hint{font-size:.72rem;color:#64748b;text-align:center;margin:6px 0 0}',
+        '.sd-pk-f{display:flex;gap:8px;padding:10px 12px 16px}.sd-pk-f .sd-btn{flex:1;height:44px;font-weight:700}.sd-pk-f .ok{background:#3b82f6;border-color:#3b82f6;color:#fff}'
+    ].join('\n');
+    document.head.appendChild(st);
+}
+
+/**
+ * 「일자별 상세」 카드를 그린다(일별 보기). 고른 날짜는 _statsDay.sel.
+ * [연계] ← processStatsAndRender · selectStatsDay / → #stats-day-card · openStatsDatePicker
+ */
+function renderStatsDayCard() {
+    var box = document.getElementById('stats-day-card');
+    if (!box) return;
+    ensureStatsDayCss();
+    var S = _statsDay;
+    var alertDays = S.list.filter(function (x) { return x.events.length; });
+    var L = S.only ? alertDays : S.list;
+    var i = statsDayIndex(S.sel);
+    var x = S.list[i];
+    if (!x) { box.innerHTML = '<div class="sd-empty">이 기간에 날짜가 없습니다</div>'; return; }
+    var total = S.list.reduce(function (a, y) { return a + y.visits; }, 0);
+    var pos = L.indexOf(x);
+    var dp = statsDateParts(x.date);
+    var ev = x.events.slice().sort(function (a, b) { return a.fullTime < b.fullTime ? -1 : a.fullTime > b.fullTime ? 1 : 0; });
+    var shownEv = S.filter ? ev.filter(function (e) { return statsAlertKind(e.tab) === S.filter; }) : ev;
+    var LIM = 5;
+    var list = S.showAll ? shownEv : shownEv.slice(0, LIM);
+    var chips = L.map(function (y, k) {
+        var p = statsDateParts(y.date);
+        return '<button type="button" class="sd-chip' + (y === x ? ' on' : '') + (p.w === 0 ? ' sun' : p.w === 6 ? ' sat' : '') + '" data-sd-day="' + y.date + '">'
+            + ((p.d === 1 || k === 0) ? '<span class="mo">' + p.m + '월</span>' : '')
+            + '<span class="w">' + STATS_WK[p.w] + '</span><span class="d">' + p.d + '</span><span class="n">' + (y.events.length ? y.events.length + '건' : '') + '</span></button>';
+    }).join('');
+    var body = '';
+    if (ev.length) {
+        body = '<div class="sd-chips"><button type="button" class="sd-tchip' + (!S.filter ? ' on' : '') + '" style="--c:#94a3b8" data-sd-f="">전체 ' + ev.length + '</button>'
+            + statsKindCounts(ev).map(function (kc) {
+                var K = STATS_ALERT_KINDS[kc[0]];
+                return '<button type="button" class="sd-tchip' + (S.filter === kc[0] ? ' on' : '') + '" style="--c:' + K.color + '" data-sd-f="' + kc[0] + '"><i></i>' + K.label + ' ' + kc[1] + '</button>';
+            }).join('') + '</div>'
+            + statsKindBar(ev, 'sd-bar')
+            + list.map(statsEventRow).join('')
+            + (shownEv.length > LIM ? '<button type="button" class="sd-btn" style="width:100%;margin-top:6px" data-sd-all>' + (S.showAll ? '접기 <i class="fa-solid fa-chevron-up"></i>' : (shownEv.length - LIM) + '건 더 보기 <i class="fa-solid fa-chevron-down"></i>') + '</button>' : '');
+    } else {
+        body = '<div class="sd-empty"><i class="fa-regular fa-circle-check" aria-hidden="true"></i> 이날은 발송된 특보가 없습니다</div>';
+    }
+    box.innerHTML = '<div class="sd-head"><i class="fa-solid fa-calendar-day" style="color:#a78bfa;" aria-hidden="true"></i> 일자별 상세'
+        + '<button type="button" class="sd-cal-btn" data-sd-cal><i class="fa-regular fa-calendar" aria-hidden="true"></i> 날짜 선택</button></div>'
+        + '<div class="sd-sub"><span>' + statsEsc(S.start.replace(/-/g, '.').slice(5)) + ' ~ ' + statsEsc(S.end.replace(/-/g, '.').slice(5)) + ' · 특보 있는 날 ' + alertDays.length + '일</span>'
+        + '<label><input type="checkbox" data-sd-only' + (S.only ? ' checked' : '') + '> 특보 있는 날만</label></div>'
+        + '<div class="sd-strip">' + chips + '</div>'
+        + '<div class="sd-nav"><button type="button" class="sd-btn" data-sd-mv="-1" aria-label="이전 날"' + (pos <= 0 ? ' disabled' : '') + '><i class="fa-solid fa-chevron-left"></i></button>'
+        + '<b>' + dp.m + '월 ' + dp.d + '일 (' + STATS_WK[dp.w] + ')</b>'
+        + '<button type="button" class="sd-btn" data-sd-mv="1" aria-label="다음 날"' + (pos < 0 || pos >= L.length - 1 ? ' disabled' : '') + '><i class="fa-solid fa-chevron-right"></i></button></div>'
+        + '<div class="sd-kpis"><div class="sd-kpi"><div class="l">방문</div><div class="v">' + x.visits.toLocaleString() + '</div></div>'
+        + '<div class="sd-kpi"><div class="l">기간 중 비중</div><div class="v">' + (total > 0 ? (x.visits / total * 100).toFixed(1) : 0) + '%</div></div>'
+        + '<div class="sd-kpi or"><div class="l">특보</div><div class="v">' + ev.length + '건</div></div></div>'
+        + '<div class="sd-box">' + body + '</div>';
+    // 고른 칩이 띠 가운데 오게
+    var strip = box.querySelector('.sd-strip'), on = strip && strip.querySelector('.on');
+    if (on) strip.scrollLeft = on.offsetLeft - strip.clientWidth / 2 + on.offsetWidth / 2;
+    if (!box._sdBound) {   // 누름 처리는 한 번만 붙인다(카드 안 글은 매번 새로 그린다)
+        box._sdBound = true;
+        box.addEventListener('click', onStatsDayCardClick);
+        box.addEventListener('change', function (e) {
+            if (e.target.hasAttribute('data-sd-only')) {
+                _statsDay.only = e.target.checked;
+                var cur = _statsDay.list[statsDayIndex(_statsDay.sel)];
+                if (_statsDay.only && cur && !cur.events.length) {   // 특보 없는 날을 보고 있었으면 가장 최근 특보 날로
+                    var ad = _statsDay.list.filter(function (y) { return y.events.length; });
+                    if (ad.length) { selectStatsDay(ad[ad.length - 1].date); return; }
+                }
+                renderStatsDayCard();
+            }
+        });
+    }
+}
+
+/** 카드 안 누름 — 날짜 칩 · ‹ › · 종류 칩 · 더 보기 · 날짜 선택. [연계] ← renderStatsDayCard */
+function onStatsDayCardClick(e) {
+    var t = e.target.closest('button');
+    if (!t) return;
+    var S = _statsDay;
+    if (t.hasAttribute('data-sd-cal')) { window.openStatsDatePicker(); return; }
+    if (t.hasAttribute('data-sd-day')) { selectStatsDay(t.getAttribute('data-sd-day')); return; }
+    if (t.hasAttribute('data-sd-mv')) {
+        var L = S.only ? S.list.filter(function (y) { return y.events.length; }) : S.list;
+        var n = L[L.indexOf(S.list[statsDayIndex(S.sel)]) + (+t.getAttribute('data-sd-mv'))];
+        if (n) selectStatsDay(n.date);
+        return;
+    }
+    if (t.hasAttribute('data-sd-f')) { S.filter = t.getAttribute('data-sd-f'); S.showAll = !!S.filter; renderStatsDayCard(); return; }
+    if (t.hasAttribute('data-sd-all')) { S.showAll = !S.showAll; renderStatsDayCard(); }
+}
+
+/**
+ * 날짜 휠 피커 — 아래에서 올라오는 창. 줄마다 날짜 · 방문 수 · 특보 건수(종류 색 막대).
+ * 위아래로 굴려 가운데 칸에 멈춘 날짜를 「이 날짜 보기」로 고른다. 줄을 누르면 그 줄이 가운데로 온다.
+ * [연계] ← 「날짜 선택」 버튼(#stats-chart-head · 일자별 상세 카드) / → selectStatsDay · PopupStack(뒤로가기로 닫힘)
+ */
+window.openStatsDatePicker = function () {
+    if (!_statsDay.list.length || document.getElementById('stats-date-picker')) return;
+    ensureStatsDayCss();
+    var ROW = 46, only = false, temp = _statsDay.sel;
+    var tapped = '';   // 줄을 눌러 옮기는 중인 날짜 — 부드럽게 굴러가는 사이에 「이 날짜 보기」를 눌러도 그 날로(독립 검토 2026-12-20)
+    var maxV = Math.max.apply(null, _statsDay.list.map(function (y) { return y.visits; }).concat([1]));
+    var bg = document.createElement('div');
+    bg.id = 'stats-date-picker';
+    bg.className = 'sd-pk-bg';
+    bg.innerHTML = '<div class="sd-pk" role="dialog" aria-label="날짜 선택">'
+        + '<div class="sd-pk-h"><div style="flex:1"><b>날짜 선택</b><small>' + statsEsc(_statsDay.start.replace(/-/g, '.').slice(5)) + ' ~ ' + statsEsc(_statsDay.end.replace(/-/g, '.').slice(5)) + ' · 숫자는 그날 특보 건수</small></div>'
+        + '<label style="display:flex;align-items:center;gap:5px;font-size:.76rem;color:#94a3b8;cursor:pointer"><input type="checkbox" data-pk-only> 특보 있는 날만</label></div>'
+        + '<div class="sd-wbox"><div class="sd-wheel"></div><div class="sd-wf t"></div><div class="sd-wf b"></div><div class="sd-wband"></div></div>'
+        + '<p class="sd-pk-hint">위아래로 굴리거나 날짜를 눌러 가운데로 옮기세요</p>'
+        + '<div class="sd-pk-f"><button type="button" class="sd-btn" data-pk-close>취소</button><button type="button" class="sd-btn ok" data-pk-ok>이 날짜 보기</button></div></div>';
+    document.body.appendChild(bg);
+    var wheel = bg.querySelector('.sd-wheel'), items = [], tm = null;
+
+    function close() {
+        if (bg.parentNode) bg.parentNode.removeChild(bg);
+        try { if (window.PopupStack) window.PopupStack.remove('stats-date-picker'); } catch (e) { /* 없어도 된다 */ }
+    }
+    function centerItem() { return items[Math.max(0, Math.min(items.length - 1, Math.round(wheel.scrollTop / ROW)))]; }
+    function shade() {   // 가운데에서 멀수록 흐리고 작게 — 바퀴처럼 보이게
+        var c = wheel.scrollTop + wheel.clientHeight / 2;
+        items.forEach(function (it) {
+            var d = Math.abs(it.offsetTop + ROW / 2 - c) / ROW;
+            it.style.opacity = Math.max(0.25, 1 - d * 0.25);
+            it.style.transform = 'scale(' + Math.max(0.88, 1 - d * 0.04) + ')';
+        });
+    }
+    function go(ds, smooth) {
+        var k = -1;
+        items.forEach(function (it, j) { if (it.getAttribute('data-pk-day') === ds) k = j; });
+        if (k < 0) return;
+        temp = ds;
+        wheel.scrollTo({ top: k * ROW, behavior: smooth ? 'smooth' : 'auto' });
+        shade();
+    }
+    function build() {
+        tapped = '';
+        var L = only ? _statsDay.list.filter(function (y) { return y.events.length; }) : _statsDay.list;
+        wheel.innerHTML = L.map(function (y) {
+            var p = statsDateParts(y.date);
+            return '<div class="sd-wi' + (p.w === 0 ? ' sun' : p.w === 6 ? ' sat' : '') + '" data-pk-day="' + y.date + '">'
+                + '<span class="dt">' + p.m + '월 ' + p.d + '일<small>(' + STATS_WK[p.w] + ')</small></span>'
+                + '<span class="vs"><span class="vb" style="width:' + Math.round(y.visits / maxV * 50) + 'px"></span>' + y.visits.toLocaleString() + '</span>'
+                + '<span class="al">' + (y.events.length ? '<span class="bd">특보 ' + y.events.length + '건</span>' + statsKindBar(y.events, 'sd-mini') : '<span class="none">특보 없음</span>') + '</span></div>';
+        }).join('') || '<div class="sd-empty">특보 있는 날이 없습니다</div>';
+        items = Array.prototype.slice.call(wheel.querySelectorAll('.sd-wi'));
+        if (!items.length) return;
+        if (!L.some(function (y) { return y.date === temp; })) temp = L[L.length - 1].date;
+        go(temp, false);
+    }
+    wheel.addEventListener('scroll', function () {
+        shade();
+        clearTimeout(tm);
+        tm = setTimeout(function () { var it = centerItem(); if (it) temp = it.getAttribute('data-pk-day'); }, 100);
+    });
+    // 손으로 굴리기 시작하면 「눌러 옮기는 중」 표시를 지운다(누름은 pointerdown 다음 click 에서 다시 세운다)
+    ['pointerdown', 'touchstart', 'wheel'].forEach(function (ev) { wheel.addEventListener(ev, function () { tapped = ''; }, { passive: true }); });
+    bg.addEventListener('click', function (e) {
+        if (e.target === bg || e.target.closest('[data-pk-close]')) { close(); return; }
+        if (e.target.closest('[data-pk-ok]')) {
+            var it = centerItem();   // 굴린 직후(100ms 안)에 눌러도 가운데 칸으로 정한다
+            if (tapped) temp = tapped;
+            else if (it) temp = it.getAttribute('data-pk-day');
+            close(); selectStatsDay(temp); return;
+        }
+        var row = e.target.closest('.sd-wi');
+        if (row) { tapped = row.getAttribute('data-pk-day'); go(tapped, true); }
+    });
+    bg.querySelector('[data-pk-only]').addEventListener('change', function (e) { only = e.target.checked; build(); });
+    try { if (window.PopupStack) window.PopupStack.push('stats-date-picker', close); } catch (e) { /* 없어도 된다 */ }
+    build();
+};
 
 // ============================================================================
 // (F) 사용량 통계(Usage Analytics) 섹션 렌더링
@@ -3423,7 +3293,7 @@ var _usageMergedAffList = [];   // 현재 사용 가능한 소속 목록(드롭�
  *
  * [데이터 소스] GET /api/stats/usage?period=&start=&end=&affiliation=
  *
- * [연계] admin.js → switchComprehensiveStatsSubTab('usage') 에서 호출
+ * [연계] admin_stats_insight.js → 종합 통계 「기능」 탭에서 호출
  */
 async function renderUsageStatsContent(container) {
     var T = usageThemeTokens();
@@ -4422,7 +4292,7 @@ function _usageDarken(hex, amt) {
 function _csvCell(v) {
     return '"' + String(v === undefined || v === null ? '' : v).replace(/"/g, '""') + '"';
 }
-// CSV 내보내기 범위 선택 팝업 (전체 / 특정 기간 / 월별) → 확인 시 cb({mode,start,end}).
+// CSV 내보내기 범위 선택 팝업 (전체 / 특정 기간 / 월별) → 확인 시 cb({mode,start,end,ticket}).
 //   앱(Capacitor WebView)에서 blob/data URL 다운로드가 안 되므로, 호출부는 cb 안에서
 //   실제 서버 URL(/api/stats/usage/csv)로 이동시켜 다운로드한다(설문 CSV와 동일 원리).
 function _usageCsvScopePopup(q, cb) {
@@ -4456,12 +4326,26 @@ function _usageCsvScopePopup(q, cb) {
     });
     ov.querySelector('#usage-csv-cancel').onclick = close;
     ov.addEventListener('click', function (e) { if (e.target === ov) close(); });
+    // [2026-12-14] CSV 주소가 관리자 열쇠를 받게 됐다(routes/usage.js · stats.js). 브라우저로 여는 주소에는 머리글을 못 붙이므로
+    //   「한 번 쓰는 내려받기 표」(5분 · 1회)를 받아 주소 끝에 ?ticket= 으로 붙인다(관리자 열쇠 자체는 주소에 적지 않는다).
+    //   창이 뜰 때 미리 받아 두는 까닭: [확인]을 누른 그 순간에 주소를 열어야 브라우저가 새 창을 막지 않는다.
+    //   [연계] POST /api/admin/download-ticket(routes/admin.js · 열쇠는 admin.js fetch 래퍼가 붙인다) → cb 의 scope.ticket → exportVisitorCsv · exportUsageCsv
+    var ticket = '';
+    var ticketBase = (typeof CONFIG !== 'undefined' && CONFIG.API_BASE) ? CONFIG.API_BASE : '';
+    var ticketReady = fetch(ticketBase + '/api/admin/download-ticket', { method: 'POST' })
+        .then(function (r) { return r.ok ? r.json() : null; })
+        .then(function (j) { ticket = (j && j.ticket) || ''; })
+        .catch(function (e) { console.warn('[CSV] 내려받기 표를 받지 못했다:', e && e.message); });
     ov.querySelector('#usage-csv-ok').onclick = function () {
         var mode = ov.querySelector('input[name="usage-csv-scope"]:checked').value;
         var start = mode === 'range' ? (ov.querySelector('#usage-csv-start').value || '') : '';
         var end = mode === 'range' ? (ov.querySelector('#usage-csv-end').value || '') : '';
         close();
-        cb({ mode: mode, start: start, end: end });
+        // 표가 아직 안 왔으면(느린 통신) 올 때까지 기다린다. 끝내 못 받으면 조용히 넘어가지 않고 알린다.
+        ticketReady.then(function () {
+            if (!ticket) { alert('CSV 내려받기를 준비하지 못했습니다. 관리자 로그인을 확인한 뒤 다시 눌러 주세요.'); return; }
+            cb({ mode: mode, start: start, end: end, ticket: ticket });
+        });
     };
 }
 
@@ -4496,7 +4380,8 @@ window.exportVisitorCsv = function () {
         var base = (typeof CONFIG !== 'undefined' && CONFIG.API_BASE) ? CONFIG.API_BASE : '';
         var url = base + '/api/stats/visitors/csv?period=' + encodeURIComponent(period)
             + '&start=' + encodeURIComponent(scope.start || '')
-            + '&end=' + encodeURIComponent(scope.end || '');
+            + '&end=' + encodeURIComponent(scope.end || '')
+            + '&ticket=' + encodeURIComponent(scope.ticket || '');   // 한 번 쓰는 내려받기 표(2026-12-14)
         _usageOpenDownloadUrl(url);
     });
 };
@@ -4509,7 +4394,8 @@ window.exportUsageCsv = function () {
         var url = base + '/api/stats/usage/csv?period=' + encodeURIComponent(period)
             + '&start=' + encodeURIComponent(scope.start || '')
             + '&end=' + encodeURIComponent(scope.end || '')
-            + '&affiliation=' + encodeURIComponent(q.affiliation || '전체');
+            + '&affiliation=' + encodeURIComponent(q.affiliation || '전체')
+            + '&ticket=' + encodeURIComponent(scope.ticket || '');   // 한 번 쓰는 내려받기 표(2026-12-14)
         // 실제 서버 URL 이동 → WebView/브라우저 모두에서 다운로드 동작.
         _usageOpenDownloadUrl(url);
     });

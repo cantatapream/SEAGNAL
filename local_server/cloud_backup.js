@@ -291,7 +291,15 @@ async function performBackup({ bucket = getBucket(), dataDir = DATA_DIR, push = 
         'surveys.json',
         'subscriptions.json',     // [추가] 푸시 구독자(토큰) — 핵심 자산. 기존 미백업이라 손상 시 복구불가였음.
         'subscriber_stats.json',  // [추가] 구독자 수 추이(일별 집계) — 통계 보존.
-        'subscriber_events.json'  // [추가] 구독/해지/만료 일별 카운트 — 통계 보존.
+        'subscriber_events.json', // [추가] 구독/해지/만료 일별 카운트 — 통계 보존.
+        'custom_push_history.json', // [추가 2026-12-14] 푸시 발송 기록 — 「특보 뒤 접속」 통계의 기준 시각. 백업이 없어 볼륨이 상하면 되살릴 수 없었다.
+        'push_counter.json',      // [추가 2026-12-14] 누적 발송 횟수·건수(services/push_counter.js)
+        'device_seen.json',       // [추가 2026-12-14] 기기별 마지막 접속일·폰 종류·앱 버전(services/device_activity.js)
+        'usage_hours.json',       // [추가 2026-12-14] 시간대별 사용 기록(services/device_activity.js)
+        'push_send_log.json',     // [추가 2026-12-14] 푸시 발송 장부 — 발송마다 한 줄, 지우지 않는다(services/push_open_log.js)
+        'onboard_stages.json',    // [추가 2026-12-14] 튜토리얼에서 폰마다 어디까지 갔나(services/app_events.js)
+        'device_zones.json',      // [추가 2026-12-14] 폰마다 고른 관심해역 — 알림 등록을 안 한 폰도(services/app_events.js)
+        'dwell_time.json'         // [추가 2026-12-14] 머문 시간 — 날짜×폰 종류 합계(services/app_events.js)
     ];
 
     let promo = { status: 'skip' };
@@ -315,6 +323,17 @@ async function performBackup({ bucket = getBucket(), dataDir = DATA_DIR, push = 
     } catch (e) {
         failed++;
         console.error('❌ [Backup] 설문 응답 파일 백업 실패:', e.message);
+    }
+    // 푸시 누름 기록 (push_opens_<YYYY-MM>.json — 달마다 한 파일, services/push_open_log.js) 동적 백업 [추가 2026-12-14]
+    try {
+        const pushOpenFiles = fs.readdirSync(dataDir)
+            .filter(f => /^push_opens_\d{4}-\d{2}\.json$/.test(f));
+        for (const file of pushOpenFiles) {
+            count(await uploadFile(file, bucket, dataDir));
+        }
+    } catch (e) {
+        failed++;
+        console.error('❌ [Backup] 푸시 누름 기록 백업 실패:', e.message);
     }
     console.log(`✨ [Daily Backup] 모든 백업 작업 완료 — 올림 ${ok} · 실패 ${failed}`);
 

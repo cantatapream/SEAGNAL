@@ -683,9 +683,6 @@ function openSettingsModal() {
     //   관리자 모드를 막 켰을 수 있으므로 판정을 다시 받는다(받으면 applyVisibility 가 이 칸을 다시 그린다). 이 칸은 누르는 즉시 적용 — 아래 스냅샷과 무관.
     //   [연계] js/forecast/station-briefing/station_briefing.js renderSettings·refresh
     if (window.StationBriefing) { window.StationBriefing.renderSettings(); window.StationBriefing.refresh(); }
-    // [웹 푸시 관리자 시험 2026-12-06] 앱이 아닌 브라우저 + 관리자 열쇠가 유효할 때만 「관심해역」 탭 맨 위에 구독 카드가 보인다(일반 사용자·앱은 그대로).
-    //   [연계] js/push/web_push.js initSettingsCard
-    if (window.WebPushTest) window.WebPushTest.initSettingsCard();
 
     // 스냅샷 저장 (initNotificationUI 이후에 생성해야 localStorage 최신 값 기준)
     UserSettings._snapshot = JSON.parse(JSON.stringify(UserSettings.settings));
@@ -768,6 +765,12 @@ function saveSettingsAndClose() {
 
     UserSettings.save();
     saveNotificationUI(); // [New] 알림 설정 저장
+    // [2026-12-14] 알림 대상을 이번에 직접 바꿨으면 관심해역 「기기마다 한 번 맞춤」(zone_setup.js _migratePushTargetOnce)이
+    //   다음 실행에서 그 선택을 되돌리지 않게 「했음」 표시를 남긴다 — 튜토리얼 선택이 되돌려진 실기(사용자 「내가 튜토리얼 상에서
+    //   모든 해역 받겠다고 선택했는데 관심해역으로 자동으로 바뀌는건 문제있는것 같은데」)와 같은 구멍이 설정 창에도 있었다(독립 검토 2026-12-14).
+    if (targetBefore && NotificationSettings.settings.target !== targetBefore) {
+        try { localStorage.setItem('push_interest_migrated_v1', '1'); } catch (e) { /* 저장소를 못 쓰는 기기 — 맞춤이 한 번 더 물을 수 있다 */ }
+    }
     if (window.FontSizeManager) FontSizeManager.save(); // [New] 폰트 크기 저장
     closeSettingsModal();
 

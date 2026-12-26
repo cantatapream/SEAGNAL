@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  파일명: watchdog/twa/src/main/res/values/strings.xml
+  역할  : 관리자 앱의 이름과 여는 주소. 주소를 바꿀 일이 생기면 이 파일의 세 곳(launch_url · host_name ·
+          asset_statements 의 site)을 같이 바꾼다 — 어긋나면 검사(local_server/scripts/test_watchdog_twa.js)가 잡는다.
+  [연계] ← AndroidManifest.xml 이 읽는다 · 감시자 주소의 출처는 fly.toml 의 WATCHDOG_URL(검사가 서로 맞는지 본다)
+         이름은 watchdog/public/manifest.webmanifest 의 name · short_name 과 같게 두었다.
+-->
+<resources>
+    <!-- 설정 > 애플리케이션 목록에 보이는 이름 -->
+    <string name="app_name">SEA:GNAL 관리자</string>
+    <!-- 홈 화면 아이콘 아래 이름 -->
+    <string name="launcher_name">SG 관리자</string>
+
+    <string name="launch_url">https://seagnal-watchdog.seagnal-admin.workers.dev/</string>
+    <string name="host_name">seagnal-watchdog.seagnal-admin.workers.dev</string>
+
+    <!-- 「이 앱은 이 사이트의 것」(앱 → 사이트). 반대 방향은 watchdog/public/.well-known/assetlinks.json -->
+    <string name="asset_statements">
+        [{
+            \"relation\": [\"delegate_permission/common.handle_all_urls\"],
+            \"target\": {
+                \"namespace\": \"web\",
+                \"site\": \"https://seagnal-watchdog.seagnal-admin.workers.dev\"
+            }
+        }]
+    </string>
+</resources>

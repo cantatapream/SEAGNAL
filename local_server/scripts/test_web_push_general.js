@@ -214,7 +214,8 @@ const master = (store) => { try { return JSON.parse(store[NS] || '{}').master; }
     check('푸시 탭은 앱 또는 웹 구독 대상에게만 · 위치 카드는 웹에서 숨김', /const showPush = isNative \|\| webPush;/.test(set) && /if \(locReady && typeof locReady\.then === 'function'\) locReady\.then\(hideLoc, hideLoc\);/.test(set));
     check('관심해역 화면의 「푸시를 받는 기기인가」가 웹 구독도 본다', /window\.SeagnalWebPush\.subscribed\(\)\) return true;/.test(rd('client/js/onboarding/zone_setup.js')));
     check('AI 챗봇의 답변완료 알림 요청이 웹 구독도 본다', /isNativeApp\(\) \|\| !!\(window\.SeagnalWebPush && window\.SeagnalWebPush\.subscribed\(\)\)/.test(rd('client/js/ai-chat/ai_chat.js')));
-    check('시험 카드 「구독 해지」가 일반 구독 중이면 브라우저 구독을 없애지 않는다', /if \(!general\) await sub\.unsubscribe\(\);/.test(rd('client/js/push/web_push.js')));
+    // [2026-12-14] 관리자 시험 카드를 뺐다 — 종전에는 「카드의 구독 해지가 일반 구독 중이면 브라우저 구독을 없애지 않는다」를 봤다. 이제 그 화면에는 구독을 없애는 코드 자체가 없다.
+    check('관리자 스위치 화면(web_push.js)에는 브라우저 구독을 없애는 코드가 없다', !/\.unsubscribe\(|pushManager/.test(rd('client/js/push/web_push.js').replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '')));
     check('첫 화면이 새 파일을 읽는다(web_push.js 다음) + 안내 카드 자리', /web_push\.js\?v=[^"]+"><\/script>\s*<script src="js\/push\/web_push_general\.js\?v=/.test(html) && /id="web-push-guide-card" hidden/.test(html));
 
     console.log(`\n결과: ${pass} PASS / ${fail} FAIL`);

@@ -43,7 +43,9 @@ const { getAdmin } = require('../services/firebase_admin_lazy');
 const { getActiveReportBlock } = require('./report');
 
 let sendAdminPush = null;
-try { sendAdminPush = require('../services/admin_push').sendAdminPush; } catch (e) { /* 관리자 푸시 서비스가 없으면 보내지 않는다 */ }
+// 「닿았나」까지 보는 발송(평소 앱 0대여도 관리자 앱으로 닿았으면 「보냈다」 — 관리자 앱 4-27, 2026-12-16). 종전 sendAdminPush 는 평소 앱 수만 세서,
+//   평소 앱에 관리자 기기가 없으면 관리자 앱으로는 갔는데도 「못 갔다」로 보고 글마다 다시 울렸다.
+try { sendAdminPush = require('../services/admin_push').sendAdminPushReached; } catch (e) { /* 관리자 푸시 서비스가 없으면 보내지 않는다 */ }
 
 const CHAT_DIR = path.join(DATA_DIR, 'admin_chat');
 const ROOMS_DIR = path.join(CHAT_DIR, 'rooms');
@@ -191,12 +193,15 @@ function summarize(key, room) {
         images += (m.images || []).length;
     }
     const unread = unreadForAdmin(room);
+    // 답장을 기다린 때 = 관리자가 마지막으로 말한 뒤 사용자의 첫 글 시각(관리자 앱 「처리할 것」의 「가장 오래된 것이 언제부터」 — 2026-12-16)
+    let waitSince = null;
+    for (let i = msgs.length - 1; i >= 0 && msgs[i].from === 'user'; i--) waitSince = msgs[i].at || waitSince;
     return {
         key, deviceId: room.deviceId, nickname: room.nickname || null, status: room.status || 'open',
         lastSeq: room.seq || 0, lastAt: last ? last.at : room.updatedAt, lastFrom: last ? last.from : null,
         preview: last ? previewOf(last) : '', firstAt: msgs[0] ? msgs[0].at : room.createdAt,
         unreadForAdmin: unread, needsReply: (room.status || 'open') === 'open' && !!last && last.from === 'user',
-        topic, source, messageCount: msgs.length, imageCount: images
+        waitSince, topic, source, messageCount: msgs.length, imageCount: images
     };
 }
 
@@ -408,7 +413,7 @@ router.post('/api/admin-chat/messages', receive, (req, res) => {
     // 관리자 푸시 도배 막기(사용자 확정 2026-12-08 「추천대로」 — ⓑ 그 방에 관리자가 아직 안 읽은 메시지가 있으면 건너뛴다).
     // 「관리자가 마지막으로 읽은 뒤로 이 방 알림이 한 번이라도 실제로 갔는가」로 판단한다(adminNotifiedSeq > adminReadSeq 면 이미 감).
     // 관리자가 그 방을 열어 읽거나 답하면(adminReadSeq 가 오른다) 다음 메시지부터 다시 알린다.
-    // 알림이 실제로 못 갔으면(기기 0대·FCM 오류·서버 막 켜짐) 표시를 안 남겨 다음 메시지가 다시 시도한다 — 첫 알림 하나를 잃으면
+    // 알림이 실제로 못 갔으면(평소 앱·관리자 앱 둘 다 0대·오류·서버 막 켜짐) 표시를 안 남겨 다음 메시지가 다시 시도한다 — 첫 알림 하나를 잃으면
     // 그 방이 관리자가 열 때까지 조용해지던 것을 막는다(독립 검토 2026-12-08). 옛 제보에서 옮겨 와 안 읽음이 이미 있는 방도 첫 새 메시지는 알린다.
     // 보내는 중(pushingRooms)에 또 오면 건너뛴다 — 몰아 보낼 때 응답을 기다리는 사이 여러 번 울리지 않게.
     if (sendAdminPush && !((room.adminNotifiedSeq || 0) > (room.adminReadSeq || 0)) && !pushingRooms.has(key)) {
@@ -417,7 +422,7 @@ router.post('/api/admin-chat/messages', receive, (req, res) => {
         Promise.resolve()
             .then(() => sendAdminPush('💬 관리자와 대화', who + ': ' + previewOf(msg), { type: 'admin_chat', key }))
             .then((r) => {
-                if (!r || !(r.sent > 0)) return;
+                if (!r || !r.delivered) return;   // 평소 앱에도 관리자 앱에도 닿지 않았다 — 표시를 안 남겨 다음 메시지가 다시 시도한다
                 const cur = loadRoom(key);   // 기다리는 사이 바뀌었을 수 있어 다시 읽는다(삭제됐거나 지우고 새로 생긴 방이면 그만)
                 if (cur && roomIdOf(cur) === roomIdOf(room) && msg.seq > (cur.adminNotifiedSeq || 0)) { cur.adminNotifiedSeq = msg.seq; saveRoom(key, cur); }
             })
@@ -726,7 +731,24 @@ function migrateReportsOnce() {
 
 try { migrateReportsOnce(); } catch (e) { console.error('[AdminChat] 옛 제보 이관 실패 — 다음 시작 때 다시 해 본다:', e.message); }
 
+/**
+ * 답장을 기다리는 대화방 수와 가장 오래 기다린 때 — 관리자 앱 감시자 요약의 「처리할 것 · 문의 답장」(services/admin_todo.js).
+ * 예: waitingReplies() → { n: 2, oldest: '2026-12-16T08:12:00.000+09:00' } · 없으면 { n: 0, oldest: null }
+ * @returns {{n:number, oldest:string|null}} [연계] ← services/admin_todo.js / → loadSummaries(목록과 같은 「답장 필요」 판정)
+ */
+function waitingReplies() {
+    let n = 0, oldest = null;
+    for (const s of loadSummaries().values()) {
+        if (!s.needsReply) continue;
+        n++;
+        const t = s.waitSince || s.lastAt;
+        if (t && (!oldest || Date.parse(t) < Date.parse(oldest))) oldest = t;
+    }
+    return { n, oldest };
+}
+
 module.exports = router;
+module.exports.waitingReplies = waitingReplies;
 module.exports.cleanupOldChatPhotos = cleanupOldChatPhotos;
 module.exports.migrateReportsOnce = migrateReportsOnce;
 module.exports.roomKey = roomKey;

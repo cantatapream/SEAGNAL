@@ -46,6 +46,7 @@
     var _macroSel = [];    // 고른 바다 이름들 ('동해' …)
     var _queueIdx = 0;     // 지금 몇 번째 바다를 고르는 중인가
     var _picked = {};      // { 구역명: true } — 고른 구역
+    var _keep = null;      // [PC 화면 고리 — 2026-12-08] 「이미 고른 해역은 그대로 두고 더하기」로 열었을 때 그 해역들 { 구역명: true }. 보통은 null
     var _geo = null;       // /api/warn-zones 응답(한 번만 받아 둔다)
     var _map = null;       // 지도
     var _layer = null;     // 구역 폴리곤 레이어
@@ -130,9 +131,17 @@
         return root;
     }
 
-    /** 카드 속을 비운다. @returns {HTMLElement} 카드 */
-    function _card() {
+    /**
+     * 카드 속을 비운다. 앞 단계가 있었으면 새 단계가 옆에서 들어오게 한다(뒤 단계로 = 오른쪽에서, 앞 단계로 = 왼쪽에서).
+     * @param {number} [step] - 몇 번째 단계인지(1 안내 · 2 바다 · 3~ 구역 · 99 마침)
+     * @returns {HTMLElement} 카드
+     * [연계] → shared/ui/screen_transitions.js ScreenTransitions.step (2026-12-26 화면 전환)
+     */
+    function _card(step) {
         var c = _root.querySelector('#zone-setup-card');
+        var before = +c.dataset.step || 0;
+        if (before && step && before !== step && window.ScreenTransitions) window.ScreenTransitions.step(c, step > before ? 1 : -1);
+        c.dataset.step = step || '';
         c.innerHTML = '';
         return c;
     }
@@ -183,7 +192,7 @@
     // ========================================================================
 
     function _stepGate() {
-        var c = _card();
+        var c = _card(1);
         c.style.textAlign = 'center';
         c.innerHTML = '<div style="width:60px;height:60px;margin:0 auto 16px;'
             + 'background:linear-gradient(135deg,#f59e0b,#d97706);border-radius:16px;'
@@ -203,12 +212,12 @@
     // ========================================================================
 
     function _stepMacro() {
-        var c = _card();
+        var c = _card(2);
         c.style.textAlign = 'left';
         c.innerHTML = '<h3 style="color:#fff;font-size:1.1rem;margin:0 0 6px;font-weight:700;">'
             + '관심해역을 클릭해보세요</h3>'
             + '<p style="color:' + C_SUB + ';font-size:0.82rem;margin:0 0 20px;line-height:1.55;">'
-            + '화면에서 관심해역 위주로 표시됩니다.</p>';
+            + (_keep ? '더하거나 바꿀 바다를 고르세요.<br>이미 고른 해역은 그대로 남습니다.' : '화면에서 관심해역 위주로 표시됩니다.') + '</p>';
 
         var grid = document.createElement('div');
         grid.style.cssText = 'display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:22px;';
@@ -235,14 +244,14 @@
             // [뒤로가기로 돌아와 바다를 뺀 경우] 뺀 바다에서 이미 고른 구역은 지운다 — 안 그러면 저장된다.
             var keep = {};
             _macroSel.forEach(function (m) { _zonesOf(m).forEach(function (z) { keep[z] = true; }); });
-            Object.keys(_picked).forEach(function (z) { if (!keep[z]) delete _picked[z]; });
+            Object.keys(_picked).forEach(function (z) { if (!keep[z] && !(_keep && _keep[z])) delete _picked[z]; });   // [PC 화면 고리] 전부터 골라 둔 해역은 그 바다를 안 눌러도 남긴다
             _queueIdx = 0;
             _stepZone();
         });
         ok.disabled = _macroSel.length === 0;
         ok.style.opacity = ok.disabled ? '0.45' : '1';
         // 뒤로가기 → ① 안내 화면(고른 바다는 그대로 기억)
-        c.appendChild(_btnRow(_btn('뒤로가기', false, _stepGate), ok));
+        c.appendChild(_btnRow(_keep ? _btn('닫기', false, function () { _close(true); }) : _btn('뒤로가기', false, _stepGate), ok));
     }
 
     /**
@@ -264,7 +273,7 @@
 
     function _stepZone() {
         var macro = _macroSel[_queueIdx];
-        var c = _card();
+        var c = _card(3 + _queueIdx);
         c.style.textAlign = 'left';
 
         var head = document.createElement('div');
@@ -547,6 +556,9 @@
                 NotificationSettings.save();
             }
             if (typeof window.subscribeUser === 'function') window.subscribeUser();
+            // 알림 대상을 사용자가 정했다(튜토리얼의 [모든 해역 알림 받기]·이 화면의 [관심 해역만 받기] 등) — 기기마다 한 번 맞춤(_migratePushTargetOnce)이
+            //   다음 실행에서 이 선택을 되돌리지 않게 「했음」 표시를 남긴다(사용자 실기 2026-12-14 — 그 맞춤이 튜토리얼에서 고른 「모든 해역」을 되돌렸다).
+            localStorage.setItem(LS_MIGRATED, '1');
         } catch (e) { /* 저장 실패 — 설정 ⚙ → 푸시 알림에서 직접 바꿀 수 있다 */ }
     }
 
@@ -563,7 +575,7 @@
      *      물어보는 과정이 있어야겠어」 — 관심해역을 정해도 알림 대상이 「모든 해역」으로 남아 전 해역 알림이 계속 왔다.
      */
     function _stepDone(count) {
-        var c = _card();
+        var c = _card(99);
         c.style.textAlign = 'center';
         var push = _pushOn();                         // 푸시를 안 쓰는 기기에는 알림 이야기를 하지 않는다
         var all = push && _pushTarget() === 'all';
@@ -584,7 +596,8 @@
             var yes = _btn('관심 해역만 받기', true, function () { _setPushInterest(); _close(false); });
             yes.style.marginBottom = '10px';
             c.appendChild(yes);
-            var no = _btn('모든 해역 그대로 받기', false, function () { _close(false); });
+            // 「모든 해역 그대로」도 사용자가 정한 것 — 한 번 맞춤이 뒤에 되돌리지 않게 표시를 남긴다(위 _setPushTarget 과 같은 까닭, 2026-12-14).
+            var no = _btn('모든 해역 그대로 받기', false, function () { try { localStorage.setItem(LS_MIGRATED, '1'); } catch (e) { /* 저장 실패는 무시 */ } _close(false); });
             no.style.color = C_TEXT;
             c.appendChild(no);
         } else {
@@ -613,18 +626,30 @@
      * 관심해역 설정 화면을 연다.
      *
      * @param {Function} [onDone] - 다 고르거나 건너뛰면 부를 함수. 인자 skipped(건너뛰기면 true)
+     * @param {{keepCurrent?: boolean}} [opts] - [PC 화면 고리 — 2026-12-08] keepCurrent = 이미 고른 관심 해역을 고른 채로 시작한다
+     *        (PC 「내 바다」의 [관심 해역 추가] — pc-layout/pc_home.js _zoneSetup). 안 주면 예전과 같다(휴대폰 화면은 안 준다)
      * [연계] forecast/alerts/render.js openAlertZoneSetup()(「해역별 특보현황」 ⚙, 2026-10-17).
      *        콘솔에서 window.openZoneSetup() 로도 열린다.
      */
-    function open(onDone) {
+    function open(onDone, opts) {
         if (_root) return;
         _onDone = (typeof onDone === 'function') ? onDone : null;
         _macroSel = [];
         _queueIdx = 0;
         _picked = {};
+        _keep = null;
+        // [PC 화면 고리 — 2026-12-08] 이미 관심 해역이 있는 사람이 「더하려고」 열면, 지금 켜져 있는 해역을 고른 채로 시작한다.
+        //   이 창은 처음 설정용이라 _save 가 「고른 것만 켜고 나머지는 끈다」 — 그대로 열면 전에 고른 해역이 꺼졌다.
+        if (opts && opts.keepCurrent && typeof UserSettings !== 'undefined' && typeof SEA_REGIONS !== 'undefined'
+            && typeof UserSettings.hasInterestZones === 'function' && UserSettings.hasInterestZones()) {
+            _keep = {};
+            Object.keys(SEA_REGIONS).forEach(function (m) {
+                _zonesOf(m).forEach(function (z) { if (UserSettings.isVisible(z)) { _picked[z] = true; _keep[z] = true; } });
+            });
+        }
         _root = _build();
         document.body.appendChild(_root);
-        _stepGate();
+        if (_keep) _stepMacro(); else _stepGate();                                              // 더하려고 연 것이면 「설정해보세요」 안내는 건너뛴다
     }
 
     /**
@@ -703,12 +728,21 @@
     function _migratePushTargetOnce() {
         try {
             if (localStorage.getItem(LS_MIGRATED)) return;
+            // 앱을 연 이 시점에 관심해역이 정해져 있지 않은 기기(새로 깐 앱·아직 안 정한 사람)는 맞출 것이 없다 — 표시만 남기고 끝낸다.
+            //   이 뒤에 정하는 관심해역은 튜토리얼·관심해역 화면·설정 창이 알림 대상을 직접 다룬다.
+            //   없으면: 새로 깐 앱에서 튜토리얼로 관심해역을 정하고 [모든 해역 알림 받기]를 골라도, 알림 허용(토큰)이 생긴 뒤 앱을 다시 열 때
+            //   이 맞춤이 「관심 해역」으로 되돌리고 「바뀌었습니다」 창을 띄웠다(사용자 실기 2026-12-14 — 안드로이드, 데이터 삭제 뒤 첫 실행:
+            //   「내가 튜토리얼 상에서 모든 해역 받겠다고 선택했는데 관심해역으로 자동으로 바뀌는건 문제있는것 같은데」 ·
+            //   「예전에 기존 사용자들에 대해서 관심해역만 받도록 돌리는 작업을 했었는데 그 영향인것같은데」).
+            if (!_hasInterestZones()) { localStorage.setItem(LS_MIGRATED, '1'); return; }
             // 푸시 토큰이 아직 없는 기기(브라우저 · 알림 허용 전)는 표시를 남기지 않고 넘어간다 — 토큰이 생긴 뒤 앱을 열 때 본다.
             if (!localStorage.getItem('push_token')) return;
             // 다른 창이 떠 있으면(이 화면 · 설정 창) 조금 뒤에 다시 본다 — 설정 창이 열려 있으면 그 창의 「알림 대상」 단추가
             //   옛 값으로 남아 [저장]이 「모든 해역」으로 되덮고, 이 화면이 떠 있으면 안내 창을 못 띄운다(독립 검토 2026-12-10).
-            var sm = document.getElementById('settings-modal');
-            if (_root || (sm && !sm.classList.contains('hidden'))) { setTimeout(_migratePushTargetOnce, 5000); return; }
+            //   튜토리얼이 곧 저절로 뜨거나 열려 있어도 기다린다 — 안내 창이 튜토리얼 위에 겹치지 않게(사용자 2026-12-13 「겹쳐뜨지 않도록 해줘」).
+            var sm = document.getElementById('settings-modal'), T = window.SeagnalTutorial;
+            var tut = !!(T && ((T.autoPending && T.autoPending()) || (T.isActive && T.isActive())));
+            if (_root || tut || (sm && !sm.classList.contains('hidden'))) { setTimeout(_migratePushTargetOnce, 5000); return; }
             localStorage.setItem(LS_MIGRATED, '1');          // 먼저 남긴다 — 아래가 실패해도 창이 매번 뜨지는 않게
             if (_pushTarget() !== 'all' || !_hasInterestZones()) return;
             var tell = _pushOn();                            // 알림을 꺼 둔 기기는 대상만 맞추고 창은 띄우지 않는다
@@ -762,6 +796,28 @@
         pushOn: _pushOn,
         pushTarget: _pushTarget,
         setPushInterest: _setPushInterest,
-        setPushAll: function () { _setPushTarget('all'); }
+        setPushAll: function () { _setPushTarget('all'); },
+        /**
+         * 태풍 알림이 켜져 있나 — 설정 ⚙ → 푸시 알림의 「태풍 알림 받기」와 같은 값(기본 꺼짐). 예: 처음 쓰는 사람 → false
+         * @returns {boolean}
+         * [연계] settings.js NotificationSettings(notificationSettings_v1 의 typhoon) / ← tutorial_zone.js(태풍 알림 권하기 — 이미 켠 사람에게는 묻지 않는다)
+         */
+        typhoonOn: function () {
+            try { return JSON.parse(localStorage.getItem('notificationSettings_v1') || '{}').typhoon === true; }
+            catch (e) { return false; }
+        },
+        /**
+         * 태풍 알림을 켜고 서버 구독도 다시 보낸다. 예: ZoneSetupApi.setTyphoonOn() → true(켜졌다) / 저장하지 못했으면 false
+         * @returns {boolean} 켠 뒤 저장소에서 다시 읽은 값 — 화면이 「켰어요」라고 말해도 되는지
+         * [연계] settings.js NotificationSettings.set(저장 + 앱이면 subscribeUser · 아이폰 홈 화면 앱이면 SeagnalWebPush.resend)
+         *        ← tutorial_zone.js 의 [태풍 알림도 받기] / 서버 routes/push.js /api/push-typhoon(options.typhoon === true 인 기기에만 보낸다)
+         * [왜] 사용자 원문(2026-12-14): 「우리 앱에는 태풍 발생 시 푸시 알림 보내는 로직이 있는데 기본적으로는 꺼져있어. 그 부분도 알림 설정할 때
+         *      같이 물어봐서 받을 수 있는 단계를 두면 안돼 ? 이런기능도 있어요. 이러면서 받겠냐고 물어보는거지.」
+         */
+        setTyphoonOn: function () {
+            try { if (typeof NotificationSettings !== 'undefined') NotificationSettings.set({ typhoon: true }); }
+            catch (e) { console.warn('[관심해역] 태풍 알림을 켜지 못함', e); }
+            return window.ZoneSetupApi.typhoonOn();
+        }
     };
 })();

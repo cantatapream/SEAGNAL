@@ -172,7 +172,7 @@ const pct = x => now.rows ? (x * 100 / now.rows).toFixed(1) : '0.0';
 
 console.log(`고시 별표·별지를 짚은 근거 줄 ${now.rows.toLocaleString()}개\n`);
 console.log(`  ✅ 눌러서 열린다        ${String(now.ok).padStart(6)}  (${pct(now.ok)}%)${d('ok')}`);
-console.log(`  ❌ 그 별표가 없다       ${String(now.no_key).padStart(6)}${d('no_key')}   (수집 공백이거나 번호 오기)`);
+console.log(`  ⚠ 그 별표가 없다       ${String(now.no_key).padStart(6)}${d('no_key')}   (수집 공백이거나 번호 오기)`);
 console.log(`  ⚠ 고시를 못 고름       ${String(now.no_notice).padStart(6)}${d('no_notice')}   (미수집이거나 위키 이름과 파일 이름이 어긋남)`);
 console.log(`  ⚠ 원문 폴더를 못 찾음  ${String(now.no_base).padStart(6)}${d('no_base')}`);
 

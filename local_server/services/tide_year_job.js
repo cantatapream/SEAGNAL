@@ -55,7 +55,7 @@ const csvLines = (f) => { try { return fs.readFileSync(f, 'utf8').replace(/^﻿/
 
 /**
  * 「조석」 작업 하나를 만든다(시험은 deps 를 바꿔 넣는다).
- * @param {object} deps { root, repoTd, scriptsDir, spawn, now, push, fetch, env, keys(), serverUsed(), addServerUsage(n), freeBytes() }
+ * @param {object} deps { root, repoTd, scriptsDir, spawn, now, push, fetch, env, keys(), serverUsed(), addServerUsage(n), countCalls(id, n), freeBytes() }
  * [연계] ← 기본 인스턴스(get) · scripts/test_tide_year_job.js
  */
 function createJob(deps = {}) {
@@ -71,6 +71,7 @@ function createJob(deps = {}) {
     const keys = deps.keys || (() => { try { return require('./tide_collector').tideBedConfig.keys.map(k => k.key).filter(Boolean); } catch (e) { return []; } });
     const serverUsed = deps.serverUsed || (() => { try { return Math.max(0, ...require('./tide_collector').tideBedConfig.keys.map(k => k.used || 0)); } catch (e) { return 0; } });
     const addServerUsage = deps.addServerUsage || ((n) => { try { const TC = require('./tide_collector'); const ks = TC.tideBedConfig.keys; ks.forEach(k => { k.used = (k.used || 0) + Math.ceil(n / ks.length); }); TC.saveTideBedConfig(); } catch (e) { /* 사용량 반영 실패는 수집을 막지 않는다 */ } });
+    const countCalls = deps.countCalls || ((id, n) => { try { require('./api_call_count').add(id, n); } catch (e) { console.error('[조석 1년치] 호출 횟수를 더하지 못함:', e.message); } });
     const freeBytes = deps.freeBytes || (() => { try { const st = fs.statfsSync(path.dirname(root)); return st.bavail * st.bsize; } catch (e) { return null; } });
     const STATE = path.join(root, 'state.json');
     const children = {};   // family → {proc, stage, since, lastOut, out:[]}
@@ -249,6 +250,8 @@ function createJob(deps = {}) {
             s.budget[today][st.family] = (s.budget[today][st.family] || 0) + used;
             if (st.family === 'bed') addServerUsage(used);
         }
+        // 관리자 「호출 횟수」에는 도구가 실제로 부른 수만 더한다(모르면 안 적는다 — 위 예산 계산과 다르다)
+        if (result && result.calls) countCalls(st.family === 'bed' ? 'tidebed' : 'tide-hilo', result.calls);
         for (const d of Object.keys(s.budget)) if (d < kstParts(now() - 7 * 86400000).ymd) delete s.budget[d];
         const after = refreshProgress(true)[st.id] || { done: 0 };
         const stop = result ? result.stop : (signal ? 'killed' : 'noresult');

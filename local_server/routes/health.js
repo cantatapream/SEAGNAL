@@ -15,7 +15,8 @@
  *   효과: 통신 왕복 1번 절약 → 콜드 스타트 0.4~1.2초 단축.
  *
  * [너의 의도("점검 중엔 절대 진입 불가") 100% 보존]
- *   매 GET / 요청마다 서버 메모리에 있는 점검 상태를 실시간으로 HTML에 박아 전송.
+ *   서버 메모리에 있는 점검 상태를 HTML에 박아 전송. (2026-12-14~: 박은 결과를 한 번 눌러 두고
+ *   화면 파일·점검 설정이 바뀔 때만 다시 만든다 — 아래 packedHome. 바뀌면 바로 버리므로 요청마다 만들던 때와 내용이 같다.)
  *   관리자가 점검 모드를 켜면 fs.watch 가 즉시 감지하여 캐시 갱신 → 그 후 들어오는
  *   모든 사용자에게 점검 화면이 표시됩니다.
  *
@@ -25,6 +26,7 @@
  *   - routes/admin.js → POST /api/admin/maintenance 가 위 파일을 갱신
  *   - index2.html → <!--MAINTENANCE_INJECT--> 마커가 박혀있어야 동작
  *   - server.js → app.use()로 이 라우터 등록
+ *   - services/packed_body.js → 첫 화면을 한 번만 눌러 두고 보낸다(packedHome)
  *
  * [초보자를 위한 안내]
  * "헬스체크"란 서버가 정상적으로 작동하고 있는지 확인하는 간단한 API입니다.
@@ -38,6 +40,7 @@ const router = express.Router();
 const fs = require('fs');
 const path = require('path');
 const { staticRoot } = require('../config/server_config');
+const packedBody = require('../services/packed_body');
 
 // ============================================================================
 // 상수 정의
@@ -74,6 +77,12 @@ let cachedMaintenance = DEFAULT_MAINTENANCE;
 // 으로 자동 폴백되어 안전합니다 (속도 개선 효과만 사라짐).
 let markerFound = false;
 
+// 지금 내보낼 첫 화면(점검 정보까지 넣은 것)을 한 번 눌러(압축해) 둔 것. 없으면(null) 다음 요청이 새로 만든다.
+// [왜 — 2026-12-14 접속 몰림 장애 뒤, 사용자 「좋아 모두 진행하자」] 종전에는 접속마다 약 470KB 를 새로 눌렀다(실측 약 8ms/건).
+//   내용이 바뀌는 길은 둘뿐이다 — reloadHtml()(화면 파일) · reloadMaintenance()(점검 설정). 두 곳이 이것을 비운다.
+//   보관 시간은 없다: 바뀌면 바로 비우므로 낡은 화면·낡은 점검 상태를 내보낼 길이 없다(「점검 중엔 절대 진입 불가」 그대로).
+let packedHome = null;
+
 // ============================================================================
 // 캐시 갱신 함수
 // ============================================================================
@@ -108,6 +117,7 @@ function reloadMaintenance() {
         console.warn('[health] maintenance_config 로드 실패, 기본값 사용:', e && e.message);
         cachedMaintenance = DEFAULT_MAINTENANCE;
     }
+    packedHome = null;   // 점검 상태가 바뀌었을 수 있다 — 눌러 둔 첫 화면을 버린다
 }
 
 /**
@@ -140,6 +150,7 @@ function reloadHtml() {
         cachedHtml = '';
         markerFound = false;
     }
+    packedHome = null;   // 화면 파일이 바뀌었을 수 있다 — 눌러 둔 첫 화면을 버린다
 }
 
 // ============================================================================
@@ -191,10 +202,7 @@ function buildResponseHtml() {
     if (!cachedHtml) return '';
     const json = JSON.stringify(cachedMaintenance);
     const safe = escapeForScriptTag(json);
-    // [구역 분할] 화면(client/js/core/zone_split.js)이 「지금 새 구역 기준인가」를 서버에서 받는다 — 전환은 시각이 아니라 서버가 MMIS 를 보고 정한다
-    //   (config/zone_split.js). 화면이 혼자 정하면 서버와 어긋나 새 이름으로 구독해 옛 구역 푸시를 놓친다(독립 검토 2026-11-23). 참·거짓 한 글자뿐이다.
-    const zoneSplit = `window.__ZONE_SPLIT__ = {active:${require('../config/zone_split').isActive() ? 'true' : 'false'}};`;
-    const injection = `<script>window.__MAINTENANCE__ = ${safe};${zoneSplit}</script>`;
+    const injection = `<script>window.__MAINTENANCE__ = ${safe};</script>`;
     return cachedHtml.replace(INJECT_MARKER, injection);
 }
 
@@ -248,20 +256,20 @@ try {
  * [응답 흐름]
  *   1) cachedHtml 비어있으면 404
  *   2) 캐시 금지 헤더 설정
- *   3) buildResponseHtml() 로 점검 정보 인젝션된 HTML 생성
- *   4) 응답
+ *   3) buildResponseHtml() 로 점검 정보 인젝션된 HTML 생성 — 눌러 둔 것(packedHome)이 있으면 그것을 쓴다
+ *   4) 응답 (services/packed_body.send — 눌러 둔 본문을 그대로 보낸다)
  */
 router.get('/', (req, res) => {
     if (!cachedHtml) {
         return res.status(404).send('index2.html 파일을 찾을 수 없습니다.');
     }
-    res.set({
+    if (!packedHome) packedHome = packedBody.pack(buildResponseHtml());
+    packedBody.send(req, res, packedHome, {
         'Cache-Control': 'no-cache, no-store, must-revalidate',
         'Pragma': 'no-cache',
         'Expires': '0',
         'Content-Type': 'text/html; charset=utf-8'
     });
-    res.send(buildResponseHtml());
 });
 
 // ── 이 프로세스(머신)를 구분하는 짧은 표식 ──
@@ -277,15 +285,23 @@ const INSTANCE = crypto.createHash('sha1')
     .update(String(process.env.FLY_MACHINE_ID || process.env.FLY_ALLOC_ID || require('os').hostname()))
     .digest('hex').slice(0, 8);
 const STARTED_AT = new Date().toISOString();
+// 지금 돌고 있는 버전의 표식 — Fly 가 넣어 주는 「이 머신을 만든 이미지 이름」(FLY_IMAGE_REF — 새 버전을 올릴 때마다 바뀐다)의 해시 앞 8자리.
+// 바깥 감시자(watchdog/)가 서버가 다시 시작했을 때 「새 버전을 올려서」인지 「같은 버전 그대로」인지 가르는 데 쓴다. Fly 밖(개발 PC)에서는 빈 글자다.
+// ⚠이미지 이름을 그대로 내보내지 않는다(위 instance 와 같은 까닭) — 같은지 다른지만 알면 된다.
+const BUILD = process.env.FLY_IMAGE_REF ? crypto.createHash('sha1').update(String(process.env.FLY_IMAGE_REF)).digest('hex').slice(0, 8) : '';
 
 /**
  * 서버 상태 확인 API (Fly.io / UptimeRobot 등 모니터링 도구가 사용).
  * 점검 모드와 무관하게 항상 200 OK 응답.
  * `instance` 는 이 프로세스를 구분하는 표식이다 — 여러 번 불러 값이 몇 가지 나오는지 세면
  * **머신이 몇 대 도는지** 알 수 있다(위 주석 참조). `startedAt` 은 이 프로세스가 뜬 시각.
+ * `build` 는 지금 돌고 있는 버전의 표식(위 BUILD) — 감시자(watchdog/src/probe.mjs)가 startedAt 과 함께 읽는다.
  */
 router.get('/api/health', (req, res) => {
-    res.json({ status: 'ok', timestamp: new Date().toISOString(), instance: INSTANCE, startedAt: STARTED_AT });
+    res.json({ status: 'ok', timestamp: new Date().toISOString(), instance: INSTANCE, startedAt: STARTED_AT, build: BUILD });
 });
+
+// 검사(scripts/test_packed_body.js)가 「바뀌면 바로 새 화면이 나가는지」 볼 수 있게 내보낸다. 운영 코드는 쓰지 않는다(운영은 fs.watch 가 부른다).
+router._homeForTest = { reloadHtml, reloadMaintenance };
 
 module.exports = router;

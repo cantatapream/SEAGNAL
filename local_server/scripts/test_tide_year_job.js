@@ -47,7 +47,7 @@ function makeJob(over = {}) {
     const job = createJob(Object.assign({
         root: path.join(tmp, 'vol' + Math.random().toString(36).slice(2, 7)), repoTd, scriptsDir: path.join(tmp, 'scripts'),
         spawn, now: () => clock.t, push: (t, b) => { pushes.push(t); return Promise.resolve(); },
-        env: {}, keys: () => ['k1', 'k2', 'k3'], serverUsed: () => used.n, addServerUsage: (n) => { used.add = (used.add || 0) + n; }, freeBytes: () => 5e9,
+        env: {}, keys: () => ['k1', 'k2', 'k3'], serverUsed: () => used.n, addServerUsage: (n) => { used.add = (used.add || 0) + n; }, countCalls: () => {}, freeBytes: () => 5e9,
     }, over));
     return { job, clock, spawned, pushes, used };
 }

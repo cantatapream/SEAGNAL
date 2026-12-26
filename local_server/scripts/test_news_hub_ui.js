@@ -109,6 +109,15 @@ async function check(name, fn) { try { await fn(); console.log('✅', name); pas
             assert.ok(Math.abs(g.rowR - g.calR) < 2, JSON.stringify(g));
             assert.ok(/^\d{1,2}월 \d{1,2}일\([일월화수목금토]\)$/.test(g.label) && g.nextDis, JSON.stringify(g));
         });
+        await check('[날짜줄] 글자가 넓은 날(12월 28일)에도 날짜가 가운데 · 달력은 맨 오른쪽 — 오늘 날짜와 상관없이 잰다(2026-12-25 성탄절에 3px 밀려 걸렸다)', async () => {
+            const g = await page.evaluate(() => {
+                const r = (e) => e.getBoundingClientRect(), row = document.getElementById('news-dateline'), lab = row.querySelector('.news-dlabel'), was = lab.textContent;
+                lab.textContent = '12월 28일(월)';
+                const o = { off: r(row).left + r(row).width / 2 - r(lab).left - r(lab).width / 2, labW: r(lab).width, calGap: r(row).right - r(row.querySelector('.rt button[aria-label^="달력"]')).right };
+                lab.textContent = was; return o;
+            });
+            assert.ok(Math.abs(g.off) < 1 && Math.abs(g.calGap) < 2, JSON.stringify(g));
+        });
         await check('[최종 업데이트] 시각·건수', async () => { assert.ok(/^최종 업데이트 \d{2}:\d{2} · 3건$/.test(await page.textContent('#news-updated')), await page.textContent('#news-updated')); });
         await check('[카드] 꼬리표는 사진 위 · 「외 N건」 · 오른쪽 아래에 펼친 횟수(눈)+시각 · 사진 없으면 분류 그림 · http 사진은 서버가 전달', async () => {
             const c = await page.$$eval('#news-list .news-card', (cs) => cs.map((x) => ({ tagInThumb: !!x.querySelector('.news-thumb .news-cat'), src: x.querySelector('.news-foot .src').textContent, rt: [...x.querySelector('.news-foot .rt').children].map((s) => s.textContent.trim()).join(' '), eye: !!x.querySelector('.news-foot .rt .fa-eye'), img: (x.querySelector('.news-thumb img') || {}).src || '', def: !!x.querySelector('.def-ico') })));
@@ -165,7 +174,7 @@ async function check(name, fn) { try { await fn(); console.log('✅', name); pas
         // 공지 칸 — 알약 없음 · 조회·날짜가 맨 오른쪽(반응 · 조회 · 날짜 순)
         await check('[공지사항] 검색창+목록 · 줄 끝에 반응·조회(눈)·날짜 순으로 맨 오른쪽', async () => {
             await page.click('#nhub-tabs .nhub-tab[data-nhub="notice"]');
-            await page.waitForFunction(() => document.querySelectorAll('#promo-list .promo-item').length === 1);
+            await page.waitForFunction(() => document.querySelectorAll('#promo-list .promo-item').length === 1 && !document.documentElement.hasAttribute('data-sgtr-vt') && document.querySelector('#promo-list').offsetWidth > 0);   // 탭이 넘어온 뒤에 잰다(2026-12-26 화면 전환)
             // 정렬은 화면 위치로 본다 — 계산된 justify-content 글자는 브라우저 판마다 다르다(GitHub 검사 브라우저는 flex-end 를 'flow-end' 로 돌려줘 실패했다, PR #1560)
             const m = await page.$eval('#promo-list .promo-item .promo-item-meta', (x) => { const box = x.parentElement.getBoundingClientRect(), first = x.firstElementChild.getBoundingClientRect(), last = x.lastElementChild.getBoundingClientRect();
                 return { order: [...x.children].map((c) => c.className), gap: box.right - last.right, firstFromLeft: (first.left - box.left) / box.width }; });
@@ -378,6 +387,7 @@ async function check(name, fn) { try { await fn(); console.log('✅', name); pas
             });
             await check('[당겨서 새로고침] 공지사항: 공지 목록을 다시 받는다 · 「다 봤어요」는 없다 · 뉴스 날짜줄은 숨는다', async () => {
                 await pg.click('#nhub-tabs .nhub-tab[data-nhub="notice"]');
+                await pg.waitForFunction(() => !document.documentElement.hasAttribute('data-sgtr-vt'));   // 탭이 옆으로 넘어가는 움직임(2026-12-26 화면 전환)이 끝난 뒤에 본다
                 assert.equal(await pg.$eval('#news-dateline', (x) => x.getBoundingClientRect().height), 0, '공지 칸에서는 날짜줄 없음');
                 await pg.waitForFunction(() => document.querySelectorAll('#promo-list .promo-item').length === 1);
                 const n0 = hits.req.promo;

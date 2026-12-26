@@ -48,6 +48,9 @@ async function syncTime() {
     return new Promise((resolve) => {
         const start = Date.now();
         const req = https.request('https://www.google.com', { method: 'HEAD', timeout: 5000 }, (res) => {
+            // 응답을 끝까지 흘려 보내 연결을 놓아준다(2026-12-14). 없으면: 동기화는 성공했는데 읽지 않은 응답이 연결을 붙들고,
+            //   5초 뒤 아래 'timeout' 이 그 남은 연결을 끊으며 매분 「🕒 시각 동기화 실패: timeout」을 잘못 찍는다(운영 로그에서 확인).
+            res.resume();
             const end = Date.now();
             const dateStr = res.headers.date;
             if (dateStr) {
@@ -266,6 +269,8 @@ async function collectBuoys() {
         const buffer = await response.arrayBuffer();
         const text = new TextDecoder('euc-kr').decode(buffer);
         saveData('buoys.json', { updatedAt: getNowStr(), raw: text });
+        // [부이 누적 2026-12-09] 지난 72시간 관측을 쌓는다 — PC 화면 「지난 3일 관측」 그래프(GET /api/buoy-history)
+        try { require('./services/buoy_history').recordSeaObsText(text); } catch (_) { /* 이력 쌓기는 덤이다 — 실패해도 수집(위 saveData)은 이미 끝났다 */ }
         lastRunStatus.buoys = { lastRun: getNowStr(), status: '성공', message: '데이터 저장 완료' };
     } catch (e) {
         log(`⚠️ KMA 직접 수집 실패, 프로덕션 프록시 시도: ${e.message}`);
@@ -377,6 +382,7 @@ async function collectMarineWhBuoys() {
         if (json.code !== '0000') throw new Error('API code=' + json.code + ' msg=' + json.msg);
         // saveData 는 services/save_data 헬퍼 — local_server/data/ 디렉터리에 JSON 저장
         saveData('marine_wh_buoys.json', { updatedAt: getNowStr(), data: json.data || [] });
+        try { require('./services/buoy_history').recordMarine(json.data, 'C'); } catch (_) { /* 이력 쌓기는 덤 — 실패해도 수집은 그대로 */ }   // [부이 누적 2026-12-09]
         collectFailAlert.report('marineWhBuoys', { ok: true });
     } catch (e) {
         log(`⚠️ marine wh-buoy 수집 실패: ${e.message}`);
@@ -394,6 +400,7 @@ async function collectMarineBuoys() {
         const json = await response.json();
         if (json.code !== '0000') throw new Error('API code=' + json.code + ' msg=' + json.msg);
         saveData('marine_buoys.json', { updatedAt: getNowStr(), data: json.data || [] });
+        try { require('./services/buoy_history').recordMarine(json.data, 'B'); } catch (_) { /* 이력 쌓기는 덤 — 실패해도 수집은 그대로 */ }   // [부이 누적 2026-12-09]
         collectFailAlert.report('marineBuoys', { ok: true });
     } catch (e) {
         log(`⚠️ marine buoy 수집 실패: ${e.message}`);
@@ -411,6 +418,7 @@ async function collectMarineLhBuoys() {
         const json = await response.json();
         if (json.code !== '0000') throw new Error('API code=' + json.code + ' msg=' + json.msg);
         saveData('marine_lh_buoys.json', { updatedAt: getNowStr(), data: json.data || [] });
+        try { require('./services/buoy_history').recordMarine(json.data, 'L'); } catch (_) { /* 이력 쌓기는 덤 — 실패해도 수집은 그대로 */ }   // [부이 누적 2026-12-09]
         collectFailAlert.report('marineLhBuoys', { ok: true });
     } catch (e) {
         log(`⚠️ marine lh 수집 실패: ${e.message}`);
@@ -2486,7 +2494,8 @@ async function checkAndSendAdminReminder() {
 
         await sendAdminPush(
             '📋 미확인 항목 알림',
-            `${summary} - 관리자 확인이 필요합니다`
+            `${summary} - 관리자 확인이 필요합니다`,
+            { adminScreen: 'alert.error-list' }
         );
 
         log(`📋 관리자 반복 푸시 발송: ${summary}`);
@@ -2736,8 +2745,7 @@ async function init() {
             // log('🔎 기상특보 크롤러 실행...');
             // weatherAlertsCrawler.run().catch(err => log(`⚠️ 크롤러 오류: ${err.message}`));
             log('🌊 marine.kma 통합 크롤러 실행...');
-            // zoneSplitDetect: 제주 바깥먼바다 구역 분할의 전환 감지는 이 정기 주기에서만 한다(config/zone_split.js)
-            marineWarningCrawler.run({ zoneSplitDetect: true }).catch(err => log(`⚠️ [marine] 크롤러 오류: ${err.message}`));
+            marineWarningCrawler.run().catch(err => log(`⚠️ [marine] 크롤러 오류: ${err.message}`));
         } else {
             log('⏸️ 기상특보 크롤링 일시정지 상태');
         }

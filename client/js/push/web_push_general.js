@@ -8,7 +8,7 @@
  * ----------------------------------------------------------------------------
  * [연계]
  *  - 사용하는 파일 : capacitor-plugins.js(window.SeagnalPushZones.selected — 보낼 해역 목록. 앱 구독과 **같은 한 곳**의 계산)
- *                    · sw.js(푸시를 받아 알림을 띄운다) · js/push/web_push.js(관리자 시험 카드 — 같은 브라우저 구독을 함께 쓴다)
+ *                    · sw.js(푸시를 받아 알림을 띄운다)
  *  - 서버 API      : GET /api/vapid-public-key · GET /api/web-subscribe-status · POST /api/subscribe (routes/push.js)
  *  - 저장소        : web_push_subscribed_v1(이 화면이 서버 명단에 넣었다는 표시) · notificationSettings_v1 · weatherAppSettings_v1 · seagnal_device_id · seagnal_admin_token
  *  - 마크업        : index2.html #web-push-guide-card(설정 창 「관심해역」 탭 맨 위) · #btn-tab-push / #tab-push
@@ -109,7 +109,7 @@
         var kind = guideKind();
         if (!kind) { el.hidden = true; el.innerHTML = ''; return; }
         var steps = kind === 'safari'
-            ? '① 화면 아래(또는 위)의 <b>공유 버튼</b>을 누릅니다.<br>② <b>「홈 화면에 추가」</b>를 누릅니다.<br>③ 홈 화면에 생긴 <b>바다:그 날 아이콘</b>으로 열고, 설정 → 푸시 알림에서 켭니다.'
+            ? '① 화면 아래(또는 위)의 <b>공유 버튼</b>을 누릅니다.<br>② <b>「홈 화면에 추가」</b>를 누릅니다.<br>③ 홈 화면에 생긴 <b>SEA:GNAL 아이콘</b>으로 열고, 설정 → 푸시 알림에서 켭니다.'
             : '이 브라우저에서는 알림을 받을 수 없습니다.<br><b>사파리</b>로 이 주소를 연 뒤, 공유 버튼 → <b>「홈 화면에 추가」</b>를 눌러 주세요.';
         el.innerHTML = '<div style="margin:15px;padding:14px;background:rgba(59,130,246,0.08);border:1px solid rgba(59,130,246,0.35);border-radius:12px;">' +
             '<div style="font-size:0.95rem;color:#93c5fd;font-weight:700;margin-bottom:6px;"><i class="fa-solid fa-bell"></i> 특보 알림을 받으려면 홈 화면에 추가하세요</div>' +
@@ -230,7 +230,8 @@
         try { asked = root.Notification.requestPermission(); }   // ← 기다림 없이 첫 줄에서
         catch (e) { return Promise.resolve({ ok: false, reason: 'unsupported', message: '알림 권한을 물을 수 없습니다: ' + (e && e.message) }); }
         return Promise.resolve(asked).then(async function (perm) {
-            if (perm === 'denied') return { ok: false, reason: 'denied', message: '알림이 허용되지 않았습니다.\n아이폰 설정 → 알림 → 바다:그 날에서 허용해 주세요.' };
+            // 아이폰 알림에 보이는 앱 이름은 「SEA:GNAL」(manifest short_name) — 사용자 2026-12-13 「아이폰은 from SEA:GNAL 이라고 명시됨」(전에는 「바다:그 날」로 적었다)
+            if (perm === 'denied') return { ok: false, reason: 'denied', message: '알림이 허용되지 않았습니다.\n아이폰 설정 → 알림 → SEA:GNAL에서 허용해 주세요.' };
             if (perm !== 'granted') return { ok: false, reason: 'dismissed', message: '알림을 허용하지 않아 켜지 않았습니다. 다시 누르면 다시 묻습니다.' };
             var sub;
             try {

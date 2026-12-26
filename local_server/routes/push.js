@@ -10,14 +10,15 @@
  * - POST /api/subscribe → 알림 구독 추가/갱신 (Web Push + FCM 이중 지원)
  * - POST /api/unsubscribe → 알림 구독 취소
  * - POST /api/push-custom → 커스텀/개인화 푸시 발송 (Broadcast + Personalized) — 관리자 또는 서버 내부만(2026-11-20)
+ *     · platform:'android'|'ios' 가 오면 그 묶음의 구독 줄에만(직접 발송 「안드로이드/iOS 구독자에게만」 2026-12-14 — 시험 test_push_platform_only.js)
  * - POST /api/admin/push-test-device → [관리자] 이 휴대폰 한 대에만 시험 발송(services/push_device_test.js)
- * - /api/admin/web-push-test/* · POST /api/web-push-test/ack → [관리자] 웹 푸시 시험 기기 명단·시험 발송·「받음」 기록(services/web_push_test.js)
- * - GET /api/push-history → 발송 이력 조회
+ * - GET /api/push-history → 발송 이력 조회 — 관리자만(2026-12-14 · /api/push-counter · /api/push-subscriber-stats · /api/subscriber-history · /api/subscriber-events 도 같다)
  * - DELETE /api/push-history/:id → 개별 이력 삭제 — 관리자만(2026-11-20)
  * - DELETE /api/push-history → 전체/선택 이력 삭제 — 관리자만(2026-11-20)
  *
  * [연계 파일]
  * - services/push_helpers.js → 구역 매칭, 메시지 생성 로직
+ * - services/push_open_log.js → 발송 번호(sid)를 만들어 알림 주소에 싣고, 발송 장부에 받은·못 받은 기기 수를 남긴다(2026-12-14 — 누름은 routes/usage.js POST /api/push-open 이 받는다)
  * - config/server_config.js → DATA_DIR 경로 사용
  * - server.js → app.use()로 이 라우터 등록
  *
@@ -84,6 +85,8 @@ const SUBS_FILE = FILES.SUBSCRIPTIONS;   // = DATA_DIR/subscriptions.json (servi
 const HISTORY_FILE = path.join(DATA_DIR, 'custom_push_history.json');
 // [push_counter] 누적 카운터 — push_history 500 한도 우회.
 const pushCounter = require('../services/push_counter');
+// [누름 기록 2026-12-14] 발송 번호(sid)를 만들어 알림 주소에 싣고, 발송 장부에 받은·못 받은 기기 수를 남긴다 — 「특보 뒤 몇 명이 눌러 들어왔나」 통계의 바탕.
+const pushOpenLog = require('../services/push_open_log');
 
 // ============================================================================
 // [발송 신뢰성 + 관측성] 토큰별·조각별 발송 결과 로깅 + 일시적 오류 재시도
@@ -235,7 +238,7 @@ router.post('/api/subscribe', (req, res) => {
             return res.status(400).json({ error: '이 브라우저에서는 구독할 수 없습니다.', code: 'platform_required' });
         }
         // [허용 목록 2026-12-12] 주소가 애플 푸시 서버(*.push.apple.com)일 때만 — platform 은 보내는 쪽이 적는 글자라 그것만으로는 못 믿는다.
-        //   관리자 열쇠가 있어도 같다(안드로이드·PC 시험은 별도 명단 /api/admin/web-push-test 가 맡는다). 까닭·근거는 subscriber_audit.isApplePushEndpoint.
+        //   관리자 열쇠가 있어도 같다(안드로이드·PC 시험용 별도 명단은 2026-12-14 뺐다). 까닭·근거는 subscriber_audit.isApplePushEndpoint.
         if (!subscriberAudit.isApplePushEndpoint(subscription.endpoint)) {
             return res.status(400).json({ error: '이 브라우저에서는 구독할 수 없습니다.', code: 'host_not_allowed' });
         }
@@ -333,7 +336,7 @@ router.post('/api/unsubscribe', (req, res) => {
 // ★2026-11-20 관리자 또는 서버 자신(자동 특보·태풍 푸시)만 — services/internal_push_auth.js. 종전에는 누구나 부를 수 있었다.
 const { requireAdminOrInternal } = require('../services/internal_push_auth');
 router.post('/api/push-custom', requireAdminOrInternal, async (req, res) => {
-    const { title, content, targetZones, isManualGroupSend, payload, sendToAllSubscribers, adminToken } = req.body;
+    const { title, content, targetZones, isManualGroupSend, payload, sendToAllSubscribers, adminToken, platform } = req.body;
 
     // 수동 그룹 발송 모드 (개인화 필터링 적용)
     if (isManualGroupSend && payload) {
@@ -346,12 +349,23 @@ router.post('/api/push-custom', requireAdminOrInternal, async (req, res) => {
         }
     }
 
+    // [기기 종류 한정 2026-12-14] 관리자 「직접 발송」의 「안드로이드에게만」·「iOS에게만」 — platform 이 오면 그 묶음의 구독 줄에만 보낸다.
+    //   사용자 원문: 「직접발송에서 구독자 전원에게 발송 외 IOS에게만 그리고 안드로이드에게만 발송하는 기능이 각각 있어야 할 것 같아.」
+    //   모르는 값은 거절한다 — 조용히 무시하면 「iOS에게만」이라고 누른 글이 전원에게 나간다.
+    //   자동 특보(isManualGroupSend)에는 쓰지 않는다(보내는 쪽이 platform 을 싣지 않는다) — 실려 오면 거절한다.
+    if (platform !== undefined && (isManualGroupSend || (platform !== 'android' && platform !== 'ios'))) {
+        return res.status(400).json({ error: "platform 은 'android' 또는 'ios' 여야 하고, 직접 발송에서만 씁니다." });
+    }
+
     try {
         if (!fs.existsSync(SUBS_FILE)) {
             return res.status(404).json({ error: '구독자가 없습니다.' });
         }
 
         let subs = JSON.parse(fs.readFileSync(SUBS_FILE, 'utf8'));
+        // 묶음 가르기는 관리자 「구독 현황」의 ANDROID·iOS 카드와 같은 함수(subscriber_audit.platformOf)를 쓴다 — 화면 숫자와 받는 사람이 어긋나지 않게.
+        //   아래에서 subs 를 좁혀도 만료 구독 정리는 명단 파일을 다시 읽어 지우므로(subscriberAudit.removeDead) 다른 묶음의 구독 줄은 그대로 남는다.
+        if (platform) subs = subs.filter(s => s && subscriberAudit.platformOf(s) === platform);
 
         // 관리자 테스트 모드: adminToken이 있으면 해당 토큰의 구독자로만 한정
         if (adminToken) {
@@ -369,7 +383,33 @@ router.post('/api/push-custom', requireAdminOrInternal, async (req, res) => {
         //   발송 이력의 「○○명」은 사람 수여야 하므로 한 조각이라도 받은 기기를 따로 센다(같은 기기는 1).
         //   없으면: 2026-12-10 16:05 해제 예정시각 연장이 두 조각으로 나가 이력에 「1284명」으로 적혔다(실제 받은 기기는 그 절반 남짓). 사용자 「왜 1300명에게 다나간거야?」
         let sentUsers = 0;
+        // [못 받은 기기 수 2026-12-14] 보내려 했으나 받은 것으로 세지 못한 기기 수 — failCount 는 「실패한 조각 수」라 사람 수가 아니다(위 sentUsers 와 같은 까닭).
+        let missedUsers = 0;
         let deadSubscriptionsFound = false;
+
+        // [누름 기록 2026-12-14] 보내기 **직전**에 발송 번호를 만든다 — 아래에서 알림 주소 끝에 &sid=… 로 실려 나가고,
+        //   사람이 알림을 누르면 화면이 그 번호를 서버에 알린다(client/js/push/push_tap_report.js → POST /api/push-open).
+        //   사용자 원문(2026-12-14): 「특보 이후 접속현황, 사용자 이용률 등 … 현재보다 더 고도화된 통계시스템을 만들고 싶어」
+        //   직전에 만드는 까닭: 먼저 받은 사람은 발송이 다 끝나기 전에 누른다 — 그때 서버가 그 번호를 이미 알아야 한다.
+        //   ★번호를 못 만들어도 그대로 보낸다(sendId=null → 주소에 sid 없음). 통계 때문에 특보 알림이 막히면 안 된다.
+        //   관리자 테스트 모드(adminToken)는 발송 기록을 남기지 않으므로 번호도 만들지 않는다.
+        let sendId = null;
+        if (!adminToken) {
+            try {
+                const grp = !!(isManualGroupSend && payload);
+                sendId = pushOpenLog.beginSend({
+                    max: subs.length,
+                    src: String(req.body.type || 'manual'),
+                    tid: grp ? String(payload.templateId || 'group') : 'custom',
+                    alert: grp ? String(payload.typeName || '') + String(payload.level || '') : '',
+                    tmRef: grp ? String((payload.items[0] && (payload.items[0].tmFc || payload.items[0].tmEf)) || '') : '',
+                    title: grp ? '' : String(title || '')
+                });
+            } catch (sidErr) {
+                sendId = null;
+                console.error('⚠ [Push] 발송 번호를 만들지 못했다 — 번호 없이 그대로 보낸다(누름 통계에서만 빠진다):', sidErr && sidErr.message);
+            }
+        }
 
         // 배치 발송 (100명씩 끊어서 발송하여 메모리 절약)
         const BATCH_SIZE = 100;
@@ -507,6 +547,8 @@ router.post('/api/push-custom', requireAdminOrInternal, async (req, res) => {
                         params.append('tmYn', payload.items[0].tmYn || '');
                         params.append('zones', userFilteredItems.flatMap(i => i.zones).join(','));
                     }
+                    // [누름 기록 2026-12-14] 발송 번호 — 맨 끝에 붙인다(앞의 주소 꼴은 종전 그대로). 화면 쪽은 모르는 칸을 읽지 않는다.
+                    if (sendId) params.append('sid', String(sendId));
                     const BASE_URL = 'https://seagnal-server.fly.dev';
                     const url = `${BASE_URL}/?tab=weather-alert-section&${params.toString()}`;
 
@@ -595,9 +637,10 @@ router.post('/api/push-custom', requireAdminOrInternal, async (req, res) => {
                             }
                         }
                     }
-                    if (gotOne) sentUsers++;
+                    if (gotOne) sentUsers++; else missedUsers++;
                 } catch (e) {
                     failCount++;
+                    missedUsers++;
                 }
             });
 
@@ -656,11 +699,13 @@ router.post('/api/push-custom', requireAdminOrInternal, async (req, res) => {
 
             const newLog = {
                 id: Date.now() + Math.floor(Math.random() * 1000),
+                sid: sendId || undefined,   // 발송 번호(2026-12-14) — 발송 장부·누름 기록(services/push_open_log.js)과 이 줄을 잇는 열쇠. id 는 종전대로 「다 보낸 뒤의 시각」이다(bulletin_compare 가 id 를 보낸 차례로 읽는다)
                 time: timeStr,
                 title: histTitle,
                 content: histContent,
                 target: histTarget,
                 count: sentUsers,   // 받은 기기 수(화면의 「○○명」) — 나눠 보낸 조각 수(successCount)가 아니다
+                missed: missedUsers,   // 못 받은 기기 수(2026-12-14) — 이 칸이 없는 옛 줄은 「모름」이다(0 이 아니다)
                 status: 'sent',
                 type: req.body.type || 'manual',
                 tab: isManualGroupSend
@@ -684,6 +729,13 @@ router.post('/api/push-custom', requireAdminOrInternal, async (req, res) => {
         try {
             pushCounter.incrementSend(sentUsers || 0);   // 누적도 받은 기기 수로(push_counter.incrementSend 의 뜻 = 「도달한 수신자 수」)
         } catch (_e) { /* counter 실패 무시 */ }
+
+        // [누름 기록 2026-12-14] 발송 장부에 「끝났다 — 받은 기기 수·못 받은 기기 수」를 적는다. 위 발송 기록 저장이 실패했어도 적는다(서로 다른 파일).
+        //   여기서 실패해도 「보냈다」고 답한다(위 History Save 와 같은 까닭 — 500 이면 push_sender 가 같은 푸시를 다시 보낸다).
+        if (sendId) {
+            try { pushOpenLog.endSend(sendId, { count: sentUsers, missed: missedUsers }); }
+            catch (endErr) { console.error('⚠ [Push] 발송은 끝났으나 발송 장부 마무리 실패 — 다시 보내지 않도록 계속한다:', endErr && endErr.message); }
+        }
 
         // [발송 요약] 성공/실패 집계 — 토큰별 상세는 위 [Push/send]·[Push/web] 로그 참조.
         console.log(`[Push/summary] tid=${isManualGroupSend && payload ? (payload.templateId || 'group') : 'custom'} success=${successCount} fail=${failCount}`);
@@ -754,78 +806,10 @@ router.post('/api/admin/push-auto-path-check',
         }
     });
 
-// ============================================================================
-// 웹 푸시 관리자 시험 (2026-12-06, 사용자 「모바일 웹 관리자 권한으로 접속한 자에게만 … 테스트를 위해서」)
-// ============================================================================
-//   관리자가 브라우저로 구독한 **시험 기기 명단**(services/web_push_test.js — 실제 구독자 명단과 다른 파일)을 다룬다.
-//   - GET  /api/admin/web-push-test/devices     명단(+ 이 브라우저 줄 표시) — 화면은 이 응답이 200 일 때만 설정 카드를 보인다(관리자 확인)
-//   - POST /api/admin/web-push-test/register    이 브라우저의 구독을 명단에 넣는다
-//   - POST /api/admin/web-push-test/unregister  명단에서 지운다
-//   - POST /api/admin/web-push-test/send        한 대 또는 시험 명단 전체에 시험 푸시(delaySec 0~60)
-//   - POST /api/web-push-test/ack               브라우저(sw.js)가 「받았다」고 알린다 — 로그인 없이 받는다(추측할 수 없는 번호만 맞춰 본다)
-//   발송 함수는 실제 웹 발송과 같은 _sendWebPushPart 다. 발송 이력·누적 집계에는 남기지 않는다(시험).
-//   이 라우터는 routes/admin.js 보다 먼저 붙으므로 그쪽 일괄 인증을 지나지 않는다 → 여기서 직접 건다(위 push-test-device 와 같다).
-const _webTestAuth = (req, res, next) => require('../services/admin_auth').requireAdminToken(req, res, next);
-
-router.get('/api/admin/web-push-test/devices', _webTestAuth, (req, res) => {
-    res.setHeader('Cache-Control', 'no-store');
-    const thisEndpoint = typeof req.query.endpoint === 'string' ? req.query.endpoint : '';
-    res.json({
-        ok: true,
-        vapidReady: !!getWebPush() && _vapidConfigured,   // 발송 창구(아래 /send)와 같은 조건 — 열쇠가 있어도 꼴이 틀려 설정에 실패했으면 false
-        serverNow: Date.now(),                            // 화면이 「예약 시각이 지났는데 결과가 없다」를 휴대폰 시계가 아니라 서버 시계로 가린다
-        devices: require('../services/web_push_test').list({ thisEndpoint }),
-    });
-});
-
-router.post('/api/admin/web-push-test/register', _webTestAuth, (req, res) => {
-    res.setHeader('Cache-Control', 'no-store');
-    try {
-        const out = require('../services/web_push_test').register(req.body);
-        if (out.ok) console.log(`[WebPushTest] 시험 기기 ${out.already ? '갱신' : '등록'}: ${String(req.body && req.body.label || '').slice(0, 60)}`);
-        return res.status(out.ok ? 200 : 400).json(out);
-    } catch (e) {
-        console.error('[WebPushTest] 등록 오류:', e && e.message);
-        return res.status(500).json({ ok: false, error: e.message });
-    }
-});
-
-router.post('/api/admin/web-push-test/unregister', _webTestAuth, (req, res) => {
-    res.setHeader('Cache-Control', 'no-store');
-    try {
-        return res.json(require('../services/web_push_test').unregister(req.body));
-    } catch (e) {
-        console.error('[WebPushTest] 해지 오류:', e && e.message);
-        return res.status(500).json({ ok: false, error: e.message });
-    }
-});
-
-router.post('/api/admin/web-push-test/send', _webTestAuth, async (req, res) => {
-    res.setHeader('Cache-Control', 'no-store');
-    try {
-        const webTest = require('../services/web_push_test');
-        const b = req.body || {};
-        const delaySec = webTest.parseDelay(b.delaySec);
-        if (delaySec === null) return res.status(400).json({ ok: false, error: `지연(delaySec)은 0~${webTest.MAX_DELAY_SEC} 사이 정수여야 합니다.` });
-        const webpush = getWebPush();
-        if (!webpush || !_vapidConfigured) return res.status(503).json({ ok: false, error: '서버의 웹 푸시 열쇠(VAPID)가 준비되지 않았습니다.' });
-        const out = await webTest.send({ all: b.all === true, id: b.id, endpoint: b.endpoint }, delaySec, {
-            sendWeb: (subscription, payload, ctx) => _sendWebPushPart(webpush, subscription, payload,
-                { tok: _maskTok(subscription.endpoint), tid: ctx.tid, part: ctx.part }),
-        });
-        console.log(`[WebPushTest] 발송 요청 delay=${delaySec}s → ${out.ok ? (out.scheduled ? '예약 ' + out.count + '대' : '결과 ' + JSON.stringify(out.results.map(r => r.ok ? 'ok' : (r.code || 'fail')))) : out.error}`);
-        return res.status(out.ok ? 200 : 404).json(out);
-    } catch (e) {
-        console.error('[WebPushTest] 발송 오류:', e && e.message);
-        return res.status(500).json({ ok: false, error: e.message });
-    }
-});
-
-router.post('/api/web-push-test/ack', (req, res) => {
-    res.setHeader('Cache-Control', 'no-store');
-    try { require('../services/web_push_test').ack(req.body && req.body.ackId); } catch (e) { console.error('[WebPushTest] 받음 기록 오류:', e && e.message); }
-    res.json({ ok: true });   // 번호가 맞았는지는 알려 주지 않는다
-});
+// [2026-12-14] 여기 있던 「웹 푸시 관리자 시험」 창구 다섯(/api/admin/web-push-test/devices|register|unregister|send · /api/web-push-test/ack)과
+//   시험 기기 명단(services/web_push_test.js)은 뺐다 — 사용자 원문: 「카드 자체를 없애자고 했었잖아 ? 제대로 로직이 짜져서 더이상 오류가
+//   발생하지 않는다면 더이상 필요없는 카드 아니니 ?」. 아이폰·아이패드 웹 푸시는 위 /api/subscribe(실제 명단)로 받는다.
+//   운영 볼륨에 남은 data/web_push_test_devices.json 은 이제 아무도 읽지 않는다. 지나온 일: client/js/push/web_push.guide.md
 
 // ============================================================================
 // 태풍 발생/소멸 푸시 발송 API (전국 단위 브로드캐스트)
@@ -840,11 +824,22 @@ router.post('/api/web-push-test/ack', (req, res) => {
 router.post('/api/push-typhoon', requireAdminOrInternal, async (req, res) => {
     const { title, body, url, nightCohort } = req.body || {};
     if (!title || !body) return res.status(400).json({ error: 'title/body required' });
-    const linkUrl = url || '/?assistant=ocean&layer=typhoon';
+    let linkUrl = url || '/?assistant=ocean&layer=typhoon';
 
     try {
         if (!fs.existsSync(SUBS_FILE)) return res.json({ success: true, successCount: 0, failCount: 0 });
         const subs = JSON.parse(fs.readFileSync(SUBS_FILE, 'utf8'));
+
+        // [누름 기록 2026-12-14] 보내기 직전에 발송 번호를 만들어 알림 주소 끝에 붙인다(/api/push-custom 과 같다 — 그쪽 설명 참고).
+        //   ★번호를 못 만들어도 그대로 보낸다(주소는 종전 그대로).
+        let sendId = null;
+        try {
+            sendId = pushOpenLog.beginSend({ max: subs.length, src: 'auto', tid: 'typhoon', title: String(title) });
+            linkUrl = pushOpenLog.withSid(linkUrl, sendId);
+        } catch (sidErr) {
+            sendId = null;
+            console.error('⚠ [Push/Typhoon] 발송 번호를 만들지 못했다 — 번호 없이 그대로 보낸다(누름 통계에서만 빠진다):', sidErr && sidErr.message);
+        }
 
         let successCount = 0, failCount = 0, deadSubscriptionsFound = false;
         const BATCH_SIZE = 100;
@@ -918,6 +913,7 @@ router.post('/api/push-typhoon', requireAdminOrInternal, async (req, res) => {
             const timeStr = kstDate.toISOString().replace('T', ' ').substring(2, 16).replace(/-/g, '.');
             history.unshift({
                 id: Date.now() + Math.floor(Math.random() * 1000), time: timeStr,
+                sid: sendId || undefined,   // 발송 번호(services/push_open_log.js) — id 는 종전 그대로
                 // target 은 비움 — 태풍은 해역 단위가 아니므로 이력의 "해역별 구독자 수" 패널 미표시.
                 title, content: body, target: '', count: successCount,
                 status: 'sent', type: 'auto', tab: 'typhoon', tmRef: ''
@@ -926,6 +922,11 @@ router.post('/api/push-typhoon', requireAdminOrInternal, async (req, res) => {
             fs.writeFileSync(HISTORY_FILE, JSON.stringify(history, null, 2));
         } catch (_e) { /* 이력 실패는 무시 */ }
         try { pushCounter.incrementSend(successCount || 0); } catch (_e) { /* noop */ }
+        // [누름 기록 2026-12-14] 발송 장부 마무리 — 태풍은 한 기기에 한 통이라 성공 수 = 받은 기기 수, 실패 수 = 못 받은 기기 수.
+        if (sendId) {
+            try { pushOpenLog.endSend(sendId, { count: successCount, missed: failCount }); }
+            catch (endErr) { console.error('⚠ [Push/Typhoon] 발송은 끝났으나 발송 장부 마무리 실패:', endErr && endErr.message); }
+        }
 
         res.json({ success: true, successCount, failCount });
     } catch (e) {
@@ -943,7 +944,8 @@ router.post('/api/push-typhoon', requireAdminOrInternal, async (req, res) => {
 // - page 쿼리 있을 때: { data, pagination } 형태로 반환
 //   (정렬은 항상 id 역순(최신 우선) — 기존 데이터는 unshift 로 이미 최신순이지만
 //    안전을 위해 명시적으로 정렬)
-router.get('/api/push-history', (req, res) => {
+// ★2026-12-14 조회도 관리자(또는 서버 자신)만 — 통계·발송 기록을 누구나 읽을 수 있었다. 부르는 곳은 전부 관리자 화면이다(admin.js fetch 래퍼가 열쇠를 붙인다).
+router.get('/api/push-history', requireAdminOrInternal, (req, res) => {
     try {
         let history = [];
         if (fs.existsSync(HISTORY_FILE)) {
@@ -1022,7 +1024,8 @@ router.delete('/api/push-history', requireAdminOrInternal, (req, res) => {
 //   - totalCount: 발송된 push 총 개수 (수신자 수 합산)
 //
 // 부팅 시 counter 파일이 없으면 기존 push_history.json 으로부터 1회 마이그레이션.
-router.get('/api/push-counter', (req, res) => {
+// ★2026-12-14 조회도 관리자(또는 서버 자신)만 — 통계·발송 기록을 누구나 읽을 수 있었다. 부르는 곳은 전부 관리자 화면이다(admin.js fetch 래퍼가 열쇠를 붙인다).
+router.get('/api/push-counter', requireAdminOrInternal, (req, res) => {
     try {
         const c = pushCounter.get();
         res.json(c);
@@ -1064,7 +1067,8 @@ router.get('/api/push-counter', (req, res) => {
  * - js/alert_push.js → 직접 발송 탭에서 이 API를 호출하여 구독자 수 표시
  * - js/admin.js → 이용자 현황 탭에서 이 API를 호출
  */
-router.get('/api/push-subscriber-stats', (req, res) => {
+// ★2026-12-14 조회도 관리자(또는 서버 자신)만 — 통계·발송 기록을 누구나 읽을 수 있었다. 부르는 곳은 전부 관리자 화면이다(admin.js fetch 래퍼가 열쇠를 붙인다).
+router.get('/api/push-subscriber-stats', requireAdminOrInternal, (req, res) => {
     try {
         // 1. 구독자 파일 읽기
         let subs = [];
@@ -1159,7 +1163,8 @@ router.get('/api/push-subscriber-stats', (req, res) => {
  * - services/subscriber_snapshot.js → takeSnapshot()이 이 데이터를 매일 기록
  * - js/admin.js → renderSubscriberTab()에서 이 API를 호출하여 추이 차트/증감 카드 표시
  */
-router.get('/api/subscriber-history', (req, res) => {
+// ★2026-12-14 조회도 관리자(또는 서버 자신)만 — 통계·발송 기록을 누구나 읽을 수 있었다. 부르는 곳은 전부 관리자 화면이다(admin.js fetch 래퍼가 열쇠를 붙인다).
+router.get('/api/subscriber-history', requireAdminOrInternal, (req, res) => {
     try {
         if (fs.existsSync(FILES.SUBSCRIBER_STATS)) {
             const stats = JSON.parse(fs.readFileSync(FILES.SUBSCRIBER_STATS, 'utf8'));
@@ -1187,7 +1192,8 @@ router.get('/api/subscriber-history', (req, res) => {
  * - recordSubscriberEvent() → 구독/해지 발생 시 이 데이터를 기록
  * - js/admin.js → renderSubscriberTab()에서 이탈률 카드 렌더링에 사용
  */
-router.get('/api/subscriber-events', (req, res) => {
+// ★2026-12-14 조회도 관리자(또는 서버 자신)만 — 통계·발송 기록을 누구나 읽을 수 있었다. 부르는 곳은 전부 관리자 화면이다(admin.js fetch 래퍼가 열쇠를 붙인다).
+router.get('/api/subscriber-events', requireAdminOrInternal, (req, res) => {
     try {
         if (fs.existsSync(FILES.SUBSCRIBER_EVENTS)) {
             const events = JSON.parse(fs.readFileSync(FILES.SUBSCRIBER_EVENTS, 'utf8'));

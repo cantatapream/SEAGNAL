@@ -1,0 +1,10 @@
+{
+ "script": "ordin_recollect_fresh",
+ "stamp": "20261214-025001-305",
+ "files": [
+  "local_server/knowledge/legal/raw/_자치법규/전북특별자치도/부안군해수욕장이용및관리조례/법률.txt",
+  "local_server/knowledge/legal/raw/_자치법규/전북특별자치도/부안군해수욕장이용및관리조례/별표/_links.json",
+  "local_server/knowledge/legal/raw/_자치법규/충청남도/당진시해수욕장이용및관리에관한조례/법률.txt",
+  "local_server/knowledge/legal/raw/_자치법규/충청남도/당진시해수욕장이용및관리에관한조례/별표/_links.json"
+ ]
+}

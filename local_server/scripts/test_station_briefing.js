@@ -27,7 +27,6 @@
  * ============================================================================
  */
 'use strict';
-require('../config/zone_split')._forceForTest(false);   // 2026-11-26 구역 분할 전 기준으로 고정 — 이 검사는 옛 이름(제주도남쪽바깥먼바다)을 쓴다. 전환 뒤 동작은 test_zone_split 이 본다(시각 의존 금지)
 const assert = require('assert'), fs = require('fs'), os = require('os'), path = require('path'), http = require('http');
 const R = require('../services/station_briefing_rules'), AI = require('../services/station_briefing_ai'), I = require('../services/station_briefing_inputs'), SB = require('../services/station_briefing');
 let pass = 0, fail = 0;
@@ -2185,7 +2184,7 @@ const WIN = R.editionWindow('morning', T0);
         const res = (date) => ({ date, stations: 9999, stats: big, errors: 99999, rule: names });
         const msgs = [SB.runPushText({ kind: 'warning', method: 'chatgpt', results: [res('2026-10-17'), res('2026-10-18')] }), SB.failPushText({ kind: 'warning', error: new Error('x'.repeat(5000)), count: 3 }), SB.failPushText({ kind: 'morning', error: new Error('빈 응답 또는 잘린 응답'), count: 1 })];
         for (const m of msgs) {
-            const fcm = { notification: { title: m.title, body: m.body }, data: { url: 'https://seagnal-server.fly.dev/?tab=admin', type: 'admin_alert', kind: 'station_briefing', run: 'warning', phase: 'result' } };
+            const fcm = { notification: { title: m.title, body: m.body }, data: { url: 'https://seagnal-server.fly.dev/?tab=admin&admin=ai.briefing', type: 'admin_alert', kind: 'station_briefing', run: 'warning', phase: 'result' } };
             assert.ok(Buffer.byteLength(m.body) < 1024, Buffer.byteLength(m.body) + 'B ' + m.body);
             assert.ok(Buffer.byteLength(JSON.stringify(fcm)) < 4096, String(Buffer.byteLength(JSON.stringify(fcm))));
         }

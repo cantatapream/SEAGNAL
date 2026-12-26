@@ -14,7 +14,8 @@
  *                   #east-count 등 카운트 · #main-accordion-* · #marine-status-accordion-* ·
  *                   #alert-item-template · #alert-content · #alert-zone-settings-btn(관심해역 ⚙)
  *  - 나를 쓰는 곳  : forecast/alerts/data.js · settings/settings.js 가 renderApp() 호출 ·
- *                   index2.html #alert-zone-settings-btn → openAlertZoneSetup() → onboarding/zone_setup.js(openZoneSetup)
+ *                   index2.html #alert-zone-settings-btn → openAlertZoneSetup() → onboarding/zone_setup.js(openZoneSetup) ·
+ *                   js/pc-layout/pc_layout.js(.alert-card[data-zone] · .header-status 를 읽는다 — PC 화면)
  * ============================================================================
  *
  * [설명]
@@ -637,8 +638,15 @@ function markAlertHeaderWrap(header) {
     apply(wrapped);
     if (actions.dataset.wrapped !== (wrapped ? '1' : '')) actions.dataset.wrapped = wrapped ? '1' : '';
 }
+// 판정은 다음 그림 차례(requestAnimationFrame)로 미룬다 — 크기 알림 안에서 바로 배치를 바꾸면 머리줄 높이가 그 자리에서 바뀌어
+// 브라우저가 「ResizeObserver loop completed with undelivered notifications.」 화면 오류를 낸다
+// (2026-12-19 재현: 폭 360px·글꼴이 늦게 온 화면에서 알림 안에서 머리줄 높이가 57→28px 로 바뀜. 같은 고침: shared/ui/text_fit.js).
 const alertHeaderWrapObserver = (typeof ResizeObserver === 'function')
-    ? new ResizeObserver((entries) => entries.forEach((e) => markAlertHeaderWrap(e.target)))
+    ? new ResizeObserver((entries) => entries.forEach((e) => {
+        const header = e.target;
+        if (header.__wrapRaf) return;   // 이미 걸어 두었다 — 그때 지금 크기로 잰다
+        header.__wrapRaf = requestAnimationFrame(() => { header.__wrapRaf = 0; if (header.isConnected) markAlertHeaderWrap(header); });
+    }))
     : null;
 
 function createAlertElement(items) {
@@ -658,6 +666,7 @@ function createAlertElement(items) {
     const template = document.getElementById('alert-item-template');
     const clone = template.content.cloneNode(true);
     const card = clone.querySelector('.alert-card');
+    card.setAttribute('data-zone', zoneNameStr);   // [PC 화면] 카드를 누르면 특보 지도가 그 해역으로 간다(js/pc-layout/pc_layout.js)
 
     card.style.cssText = `
         padding: 10px 12px;

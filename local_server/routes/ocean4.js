@@ -15,6 +15,7 @@
  * [연계 파일]
  * - ocean1.js → 이 파일을 router.use()로 연결
  * - data/zone_forecasts.json → 해구별 기상전망 캐시 데이터
+ * - services/cache_manager.js → readZoneForecastsNow() (위 파일을 요청마다 다시 읽지 않고, 바뀌었을 때만 읽는다)
  * - scheduler.js → zone_forecasts.json 생성 (해구별 예보 수집)
  * ============================================================================
  */
@@ -24,7 +25,7 @@ const router = express.Router();
 const fs = require('fs');
 const path = require('path');
 const fetch = require('node-fetch');
-const { DATA_DIR } = require('../config/server_config');
+const { readZoneForecastsNow } = require('../services/cache_manager');
 
 // ============================================================================
 // 한국 해양 서비스 커버리지 + zone_coords 캐시
@@ -90,12 +91,11 @@ router.get('/api/ocean/wave', (req, res) => {
             return res.status(400).json({ success: false, error: '위도(lat)와 경도(lon)를 입력해주세요.' });
         }
 
-        // zone_forecasts.json 읽기
-        const filePath = path.join(DATA_DIR, 'zone_forecasts.json');
-        if (!fs.existsSync(filePath)) {
+        // zone_forecasts.json — 파일이 안 바뀌었으면 메모리 것을 쓴다(요청마다 6MB 를 다시 읽지 않는다 — cache_manager.readZoneForecastsNow)
+        const zoneData = readZoneForecastsNow();
+        if (!zoneData) {
             return res.json({ success: false, error: '해구별 기상전망 데이터가 아직 수집되지 않았습니다.' });
         }
-        const zoneData = JSON.parse(fs.readFileSync(filePath, 'utf8'));
 
         // zone_coords.json 기준 최단거리 소해구 선택
         // (오버레이와 동일한 해구를 사용하여 색상-바텀시트 값 일치)
@@ -175,15 +175,15 @@ router.get('/api/ocean/wave', (req, res) => {
  */
 router.get('/api/ocean/zone-forecasts', (req, res) => {
     try {
-        const filePath = path.join(DATA_DIR, 'zone_forecasts.json');
-        if (!fs.existsSync(filePath)) {
+        // 파일이 안 바뀌었으면 메모리 것을 쓴다(cache_manager.readZoneForecastsNow)
+        const zoneData = readZoneForecastsNow();
+        if (!zoneData) {
             return res.json({ success: false, error: '해구별 기상전망 데이터가 없습니다.' });
         }
 
         // 소해구 좌표 로드 (캐시 활용)
         const coordsMap = getZoneCoords();
 
-        const zoneData = JSON.parse(fs.readFileSync(filePath, 'utf8'));
         const targetTime = req.query.time ? new Date(req.query.time) : new Date();
 
         const result = {};

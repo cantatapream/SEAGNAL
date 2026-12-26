@@ -215,7 +215,12 @@ function createRouter({
         catch (e) { if (!e.status || e.status >= 500) console.error('[station_briefing] 세션 일감 실패:', e && e.message); fail(res, e); }
     });
     router.post(trial + '/job-result', authorizeTrial, express.json({ limit: '5mb' }), (req, res) => {
-        try { res.set('Cache-Control', 'no-store').json(svc().sessionResult(req.body)); }
+        try {
+            const r = svc().sessionResult(req.body);
+            // [클로드 방 보고함] 정시 판 세션의 답을 받았다는 한 줄(푸시 없음 · 실패해도 응답은 그대로 — claude_relay.note). 한 곳도 통과하지 못했으면 「실패」로 적는다.
+            require('../services/claude_relay').note('연안 브리핑 정시 판', r.passed > 0 ? 'done' : 'failed', '세션 답을 받았습니다 — 검사 통과 ' + r.passed + '곳 · 실패 ' + r.failed + '곳 · 빠짐 ' + r.missing + '곳.');
+            res.set('Cache-Control', 'no-store').json(r);
+        }
         catch (e) { if (!e.status || e.status >= 500) console.error('[station_briefing] 세션 답 받기 실패:', e && e.message); fail(res, e); }
     });
     router.get(trial + '/jobs', authorizeTrial, (req, res) => {
@@ -248,6 +253,11 @@ function createRouter({
                 // 아무것도 못 닫았으면 화면에 알린다(독립 검토 하7 — 조용히 지나가면 「세션 처리 전」 꼬리표가 사실과 달라진다). 잘 닫혔으면 지운다.
                 try { af().closeIssue(problems.length ? '세션 판정 자동 닫기 일부 실패 — ' + [...new Set(problems)].join(' · ') : null); } catch (e) { console.error('[station_briefing] 닫기 실패 알림 기록 실패:', e && e.message); }
                 r.closeProblems = problems;
+            }
+            // [클로드 방 보고함] 자동 처리 세션의 끝 보고를 한 줄 옮겨 적는다(푸시는 자동 처리 담당이 이미 한다 — claude_relay.note 는 푸시 없음)
+            if (r.ok) {
+                const b = req.body || {}, LABEL = { pr: '변경 제안(PR)을 올렸습니다.', nothing: '고칠 것이 없었습니다.', skipped: '처리할 오류가 없어 건너뛰었습니다.', failed: '실패했습니다.' };
+                require('../services/claude_relay').note('AI 브리핑 오류 자동 처리', b.outcome === 'failed' ? 'failed' : 'done', (typeof b.summary === 'string' && b.summary) || LABEL[b.outcome] || '', { pr_url: b.pr_url });
             }
             res.set('Cache-Control', 'no-store').status(r.ok ? 200 : (r.status || 400)).json(r.ok ? r : { ok: false, error: r.error });
         }

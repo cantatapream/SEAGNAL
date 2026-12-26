@@ -5806,6 +5806,8 @@
     if (!ctx) forgetChatMemory();
     setChatPlaceholder(false);
     chatPending++;                 // 답이 올 때까지는 채팅창을 홈으로 비우지 않는다(resetToHome)
+    // [사용량 2026-12-14] 질문을 보낼 때 1건. 되묻기 선택지를 눌러 이어 보내는 것(hideMe)은 같은 질문의 연장이라 세지 않는다.
+    if (!hideMe && window.trackUsage) window.trackUsage('chat.send');
 
     // 내 말풍선. ★되묻기 선택지로 보낸 요청(hideMe)은 **그리지 않는다** — 라운드마다
     //   "원래질문 — 라벨1 — 라벨2"가 통째로 다시 뜨면서 화면에 누적되기 때문이다(사용자 확정).
@@ -6794,6 +6796,16 @@
     renderModelSettingsInto: renderModelSettingsInto,
     /** 채팅 팝업 열기(테스트/외부 트리거용). */
     open: openChat,
+    /** 지금 주소(?popup=ai_chat&rid=…)로 채팅을 열고 보관 답변을 복원 — 앱이 켜져 있을 때 답변 알림을 누르면 js/push/push_open.js 가 주소만 바꾼 뒤 부른다(2026-12-13). */
+    //   답을 기다리는 질문이 화면에 있으면(chatPending) 창만 연다 — 그 말풍선이 같은 답으로 채워지는데 보관 답변을 또 붙이면 두 번 보인다(적대검증 D-2).
+    openFromUrl: function () {
+      if (chatPending > 0) {
+        try { window.history.replaceState({}, document.title, window.location.pathname); } catch (_) { /* history 를 못 쓰면 던진다 — 주소만 안 지워진다 */ }
+        openChat();
+        return;
+      }
+      checkAnswerDeepLink();
+    },
     /** ⚠수치검증 목록 새로고침(현재 열려 있을 때). */
     refreshReviews: function () { var h = document.getElementById('nryaReviewHost'); if (h) renderReviewCards(h); },
     /** 서버 노출설정 재조회 + FAB 재평가. */

@@ -1,0 +1,58 @@
+// ============================================================================
+// 파일명: watchdog/twa/build.gradle
+// 역할  : 관리자 앱 설치 파일(APK)을 만든다. 우리 코드는 파일 하나뿐이다(src/main/java/…/ChromeLauncherActivity.java —
+//         화면을 띄울 브라우저를 크롬으로 정한다). 나머지는
+//         구글이 만든 라이브러리(android-browser-helper)의 화면·서비스를 매니페스트에서 그대로 쓰고,
+//         감시자 화면(Cloudflare)을 브라우저 엔진으로 주소창 없이 전체 화면에 띄운다(TWA 방식).
+//         앱 안에 웹 화면을 직접 넣는 방식(WebView)을 안 쓰는 까닭: 웹 알림(웹 푸시)을 못 받는다.
+// ----------------------------------------------------------------------------
+// [연계]
+//  - 사용하는 파일 : src/main/AndroidManifest.xml · src/main/java/** · src/main/res/** · debug.keystore(서명 열쇠)
+//  - 짝이 되는 파일: watchdog/public/.well-known/assetlinks.json — 아래 applicationId 와 서명 열쇠의 지문이
+//                    거기 적힌 것과 같아야 주소창이 사라진다. 어긋나면 앱은 열리지만 위에 주소창이 붙는다.
+//  - 나를 쓰는 곳  : .github/workflows/watchdog-apk.yml
+//  - 검사          : local_server/scripts/test_watchdog_twa.js (이름·주소·지문이 서로 맞는지)
+// ----------------------------------------------------------------------------
+// ⚠서명 열쇠(debug.keystore)와 아래 비밀번호는 **공개 저장소에 그대로 있다. 비밀이 아니다.**
+//   - 까닭: 주소창을 없애려면 빌드마다 같은 열쇠로 서명해야 하는데, 열쇠를 금고에 넣는 일은 휴대폰으로 하기 어렵다.
+//           이 앱은 「본인만 쓰는 시험용 설치 파일」이라(사용자 결정 2026-12-15 15:22) 공개 열쇠로 충분하다고 보았다.
+//   - 그래서 지킬 것: ①이 열쇠로 서명한 파일을 Play 스토어에 올리지 않는다
+//                     ②이 지문을 운영 서버(seagnal-server.fly.dev)의 assetlinks.json 에 넣을 때는 따로 판단한다
+//                       (watchdog/README.md 「APK 만들기와 받기」의 「남는 위험」)
+//                     ③설치 파일은 우리 저장소의 릴리스 주소에서만 받는다
+//   - 진짜 방어선은 그대로다: 감시 화면 비밀번호와 알림을 등록한 휴대폰. 이 앱에는 비밀 값이 하나도 들어 있지 않다.
+// ============================================================================
+plugins {
+    // 기존 앱(android/build.gradle)과 같은 판 — 같은 그래들 실행기(android/gradlew)로 도는 것이 확인된 짝이다
+    id 'com.android.application' version '8.13.2'
+}
+
+android {
+    namespace 'com.seagnal.admin'
+    compileSdk 36
+
+    defaultConfig {
+        applicationId 'com.seagnal.admin'
+        // 라이브러리(2.8.0)가 24 이상을 요구한다. 26 으로 둔 까닭: 아이콘을 한 벌(적응형)만 두려고
+        minSdk 26
+        targetSdk 36
+        // 깃허브가 붙이는 실행 번호를 판 번호로 쓴다 — 새로 받은 파일이 깔린 것보다 항상 높아 덮어 설치가 된다
+        versionCode((findProperty('buildNumber') ?: '1') as int)
+        versionName "1.${findProperty('buildNumber') ?: '0'}"
+    }
+
+    signingConfigs {
+        debug {
+            storeFile file('debug.keystore')
+            storeType 'pkcs12'
+            storePassword 'android'
+            keyAlias 'androiddebugkey'
+            keyPassword 'android'
+        }
+    }
+}
+
+dependencies {
+    // 주소창 없는 화면(LauncherActivity)·알림 맡기기(DelegationService)가 이 안에 있다
+    implementation 'com.google.androidbrowserhelper:androidbrowserhelper:2.8.0'
+}

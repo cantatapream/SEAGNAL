@@ -219,7 +219,12 @@ const res = (status, body, headers = {}) => ({ status, headers: { get: (k) => he
         const jl = '#EXTM3U\n#EXTINF:1.115,\n/media/api/v1/ts/84f5f51c_0\n';
         assert.strictEqual(T.rewritePlaylist('jeju', jl, 'http://59.8.86.94:8080/media/api/v1/hls/vurix/192871/100001/0/0').split('\n')[2], '/api/cctv-relay/jeju/media/api/v1/ts/84f5f51c_0', '제주 조각 주소를 중계로 바꾼다');
         assert.strictEqual(T.allowed('jeju', 'http://59.8.86.94:8080/other/x'), null, '제주 서버의 /media/api/v1/ 밖은 거절');
-        assert.strictEqual(T.entryPathsFromProviders().size, P.ongjin.items.length + P.jeju.items.length + P.jeju_etc.items.length + P.busan.items.length);
+        // 부산은 카메라가 2대인 지점(cctvId 「첫째,둘째」)의 둘째도 들어간다(2026-12-12 — 그 전에는 첫째만 넣어 [2] 가 늘 404 였다)
+        const busanCams = P.busan.items.reduce((n, it) => n + String(it.cctvId).split(',').length, 0);
+        assert.ok(busanCams > P.busan.items.length, '전제: 부산에 카메라 2대인 지점이 있다');
+        assert.strictEqual(T.entryPathsFromProviders().size, P.ongjin.items.length + P.jeju.items.length + P.jeju_etc.items.length + busanCams);
+        const two = P.busan.items.find((it) => String(it.cctvId).includes(',')).cctvId.split(',');
+        assert.ok(T.entryPathsFromProviders().has('busan/play/hls/' + two[0].trim() + '/index.m3u8') && T.entryPathsFromProviders().has('busan/play/hls/' + two[1].trim() + '/index.m3u8'), '둘째 카메라도 받아 준다');
         const ids = P.ongjin.items.map((i) => i.cctvId);
         assert.strictEqual(new Set(ids).size, 88, 'cctvId 겹침 없음');
     });

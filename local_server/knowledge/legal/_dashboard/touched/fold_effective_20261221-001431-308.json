@@ -1,0 +1,10 @@
+{
+ "script": "fold_effective",
+ "stamp": "20261221-001431-308",
+ "files": [
+  "local_server/knowledge/legal/_legacy/raw/14_해양사법/해양사고의조사및심판에관한법률/법률_시행20240126_MST252943.txt",
+  "local_server/knowledge/legal/raw/14_해양사법/해양사고의조사및심판에관한법률/법률.txt",
+  "local_server/knowledge/legal/raw/14_해양사법/해양사고의조사및심판에관한법률/_meta.json",
+  "local_server/knowledge/legal/_dashboard/pending_index.json"
+ ]
+}

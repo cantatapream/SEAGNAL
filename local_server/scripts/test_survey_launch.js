@@ -7,6 +7,7 @@
  *         ② 3번째 실행에 뜬다 · 4번째에도(「나중에」를 누르면 종전처럼 다음에 다시 뜬다)
  *         ③ 이미 설문을 끝낸 기기는 3번째 이상이어도 안 뜬다
  *         ④ 1·2번째 실행에도 공지 확인(checkNoticeStatus)은 종전처럼 불린다
+ *         ⑤ 튜토리얼이 저절로 뜨는 실행에는 튜토리얼이 먼저, 설문은 튜토리얼이 끝나고 3초 뒤(2026-12-13 「설문, 공지는 튜토리얼보다 늦게 떠야하고 …」)
  *         「실행 한 번」= 새 탭(sessionStorage 가 새로 시작) — 앱을 닫았다 켜면 WebView 의 sessionStorage 가 비는 것과 같다.
  * ----------------------------------------------------------------------------
  * [연계]
@@ -87,6 +88,38 @@ async function check(name, fn) { try { await fn(); console.log('✅', name); pas
             assert.deepStrictEqual([r.popup, r.count], [false, '3']);
         });
         await done.close();
+
+        // ⑤ 튜토리얼이 저절로 뜨는 실행 — 튜토리얼이 먼저(조용한 1초 뒤), 설문은 튜토리얼이 끝나고 3초 뒤(사용자 2026-12-13)
+        //    시험 브라우저에서는 튜토리얼이 저절로 안 열리므로(tutorial_zone.js _auBot) 시험용 표시를 넣는다. 실행 횟수는 3번째로 맞춘다.
+        {
+            const ctx = await browser.newContext({ viewport: { width: 412, height: 915 }, timezoneId: 'Asia/Seoul' });
+            await ctx.route('**/*', (r) => r.request().url().startsWith(base) ? r.continue() : r.abort());
+            await ctx.addInitScript(() => { try { if (!sessionStorage.getItem('__t5')) { sessionStorage.setItem('__t5', '1'); localStorage.setItem('seagnal_tutorial_auto_test', '1'); localStorage.setItem('seagnal_launch_count', '2'); } } catch (e) { /* 저장소 없음 */ } });
+            const page = await ctx.newPage(); await page.goto(base + '/');
+            await page.waitForFunction(() => typeof window.switchMainTab === 'function' && window.SeagnalTutorial);
+            // 이 시험 서버는 서버 상태 API 가 없어 「점검 중」 창이 뜬다 — 튜토리얼은 그 창이 닫히길 기다리므로 걷어 낸다(운영에서는 점검 중일 때만 뜬다)
+            await page.waitForFunction(() => !document.getElementById('splash-screen'), null, { timeout: 30000 });
+            await page.waitForTimeout(800);
+            await page.evaluate(() => { const e = document.getElementById('server-maintenance-popup'); if (e) e.remove(); if (window.PopupStack) window.PopupStack.remove('server-maintenance-popup'); });
+            const t0 = Date.now();
+            await page.waitForFunction(() => window.SeagnalTutorial.isActive(), null, { timeout: 30000 });
+            const sec = (Date.now() - t0) / 1000;
+            await check('⑤ 다른 창이 걷히고 약 1초 뒤 튜토리얼이 저절로 뜬다 — ' + sec.toFixed(1) + '초', async () => assert.ok(sec < 2.5, sec));
+            await page.waitForTimeout(6000);
+            await check('⑤ 튜토리얼이 열려 있는 동안(6초) 설문은 안 뜬다 · 설문 서버에 묻지도 않는다', async () => {
+                const r = await page.evaluate(() => ({ popup: !!document.getElementById('survey-user-popup'), active: window.SeagnalTutorial.isActive() }));
+                assert.deepStrictEqual(r, { popup: false, active: true });
+            });
+            const a0 = asked;
+            await page.evaluate(() => window.SeagnalTutorial.stop());
+            await page.waitForTimeout(2000);
+            await check('⑤ 튜토리얼을 닫고 2초 — 아직 안 뜬다', async () => assert.strictEqual(await page.evaluate(() => !!document.getElementById('survey-user-popup')), false));
+            await page.waitForTimeout(2500);
+            await check('⑤ 튜토리얼을 닫고 3초 뒤 — 설문이 뜬다', async () => {
+                assert.deepStrictEqual([await page.evaluate(() => !!document.getElementById('survey-user-popup')), asked - a0], [true, 1]);
+            });
+            await ctx.close();
+        }
     } catch (e) {
         console.error('❌ 시험 준비 실패', e && e.message); fail++;
     } finally {

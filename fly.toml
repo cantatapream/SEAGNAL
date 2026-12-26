@@ -10,6 +10,12 @@ primary_region = 'nrt'
   source = 'seagnal_data'
   destination = '/app/local_server/data'
 
+# 서버 바깥 감시자(watchdog/ — Cloudflare)의 주소. 비밀 값이 아니다.
+# 이 값이 있어야 GET /api/watchdog/summary 가 열리고(없으면 404), 서버는 이 주소의 /api/pubkey 에서
+# 감시자의 공개 열쇠를 받아 감시자가 보낸 요청의 서명을 확인한다(local_server/services/watchdog_link.js).
+[env]
+  WATCHDOG_URL = 'https://seagnal-watchdog.seagnal-admin.workers.dev'
+
 [http_service]
   internal_port = 3001
   force_https = true
@@ -32,7 +38,23 @@ primary_region = 'nrt'
   #     mem_total 964.5MB(약 90%), swap 0 → OOM 위험. CPU 는 load avg 평균 0.1·
   #     최대 약 0.45 로 여유라 cpus=2 유지. 비용(도쿄 nrt, 공식 요금 계산식 기준):
   #     월 약 $9.66 → $17.51 (+$7.85/월).
+  #   - 2026-12-14 전용 CPU(performance-2x · 4GB)로 올림 (사용자 결정):
+  #     13:00 풍랑 경보 푸시 뒤 접속이 몰리자 공유형 CPU 의 몰아 쓰기 여유분이 바닥나
+  #     서버 전체가 느려졌고(첫 화면 25~56초), 재시작으로도 풀리지 않았다.
+  #     공유형은 vCPU 하나에 평소 6.25%만 준다. 전용은 그런 묶임이 없다.
+  #     비용은 재 보지 않았다 — 급한 불을 끈 뒤 알맞은 등급을 다시 정한다.
+  #   - 2026-12-14 오후 공유형 8개 · 2GB 로 내림 (사용자 결정 — 요금 부담):
+  #     공유형은 vCPU 하나에 평소 6.25%만 주므로 8개면 평소 허용량이 코어 0.5개(종전 2개 때의 4배)다.
+  #     ⚠오래 몰리면 다시 묶일 수 있다. 같은 날 무거운 응답 둘을 덜었다(육지 마스크 본문 한 번만 만들기 ·
+  #     지도 타일 임시 저장). 다시 묶이면 Fly Metrics 의 「CPU Quota Balance and Throttling」을 본다.
+  #     요금: 미국 기준 월 $15.55(Fly 요금표). 도쿄 요금은 확인하지 못했다.
+  #   - 2026-12-26 공유형 4개 · 2GB 로 내림 (사용자 결정):
+  #     감시자 8일치(12-18~12-26, 특보 푸시 700~1,320대 134번 포함) CPU 바쁨이 8개 평균 1%(코어 약 0.08개),
+  #     가장 높은 시간 5%(코어 0.4개 — 배포 직후), 빼앗긴 시간 0%. 공유형 4개의 평소 몫은 코어 0.25개라
+  #     배포 직후 몇 시간 말고는 몫 안에 든다(2개 = 0.125개는 여유가 거의 없어 고르지 않음).
+  #     요금(도쿄 nrt, docs.fly.io 2026-12-26 확인): 4개·2GB 월 $19.33 (8개·2GB $22.95, 2개·2GB $17.51).
+  #     ⚠감시자의 「원래 등급」(watchdog/wrangler.toml DOWN_CPUS)도 같이 바꾼다 — 다르면 감시자가 내릴 때 8개로 되돌린다.
   memory = '2gb'
   cpu_kind = 'shared'
-  cpus = 2
+  cpus = 4
   memory_mb = 2048

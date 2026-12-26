@@ -9,10 +9,12 @@
 |------|------|-----------|
 | `ui_modal.js` | 공통 UI 모달 (기상청 iframe, SEAGNAL 시스템 모달). iframe 모달은 `{ download: { url, name } }` 를 주면 머리줄 ✕ 왼쪽에 「⬇ PDF」 받기 버튼을 둔다(2026-11-19 — 통보문 원문. PC·휴대폰 브라우저 = 내려받기, 앱 = 시스템 브라우저로 넘겨 받기) | `handleKmaLinkClick`, `openKmaIframeModal`, `downloadKmaFile`, `closeKmaIframeModal`, `showSeagnalModal`, `closeSeagnalModal` |
 | `pull_refresh.js` | **당겨서 새로고침** — 화면 맨 위에서 손가락으로 아래로 당기면 파란 동그라미 자리가 벌어지고(배경 띠 없음 — 사용자 「로딩 스피너만」), 60px 넘게 당겼다 놓으면 동그라미가 돌며 쓰는 쪽이 준 다시 받기를 부른다(2026-11-22 사용자 「아래로 내려서 당기는 모션이 반영되는 것은 오늘의 뉴스, 공지사항, 그리고 어항 정보」). 옆으로·위로 미는 손짓, 화면을 내려 둔 상태, 팝업이 열린 상태(쓰는 쪽 `enabled`)에서는 움직이지 않는다. 쓰는 곳: 「뉴스·공지·어황」 세 칸(notice_hub.js — 띠 index2.html `#nhub-ptr`). 시험 `test_news_hub_ui` | `PullRefresh.attach` |
-| `text_fit.js` | 긴 안내 글의 줄 맞춤 — 다음 줄로 넘어갈 낱말이 2~3글자만 모자라면 그 줄의 글자 간격을 좁혀(한도 0.12em) 한 줄에 넣는다. 숨은 칸은 보이게 될 때, 폭이 바뀌면 다시 맞춘다(ResizeObserver). `textFitInfo` 는 지도 「안내」 팝업 문단에 tf-ic(아이콘 문단 — 둘째 줄을 글자 시작점에)·tf-h(굵은 제목) 표시를 달고 맞춘다. 쓰는 곳: 게시판 마크다운 글 보기 칸(promo.js) · 해상 기상 전망(marine_forecast.js) · 안내 팝업(ocean_cctv.js·life_safety.js) · 패치노트 미리보기(build_notice.js). 낱말 중간 줄바꿈 금지(word-break:keep-all)는 각 화면 CSS. ⚠편집기 칸에는 걸지 않는다(낱말마다 span). 규칙 전체: 저장소 NOTICE.md 「줄 정렬」. 시험 `test_text_fit` | `textFit`, `textFitInfo` |
+| `text_fit.js` | 긴 안내 글의 줄 맞춤 — 다음 줄로 넘어갈 낱말이 2~3글자만 모자라면 그 줄의 글자 간격을 좁혀(한도 0.12em) 한 줄에 넣는다. 숨은 칸은 보이게 될 때, 폭이 바뀌면 다시 맞춘다(ResizeObserver — 맞추기는 다음 그림 차례로 미룬다. 알림 안에서 바로 맞추면 「ResizeObserver loop」 화면 오류가 난다, 2026-12-18). `textFitInfo` 는 지도 「안내」 팝업 문단에 tf-ic(아이콘 문단 — 둘째 줄을 글자 시작점에)·tf-h(굵은 제목) 표시를 달고 맞춘다. 쓰는 곳: 게시판 마크다운 글 보기 칸(promo.js) · 해상 기상 전망(marine_forecast.js) · 안내 팝업(ocean_cctv.js·life_safety.js) · 패치노트 미리보기(build_notice.js). 낱말 중간 줄바꿈 금지(word-break:keep-all)는 각 화면 CSS. ⚠편집기 칸에는 걸지 않는다(낱말마다 span). 규칙 전체: 저장소 NOTICE.md 「줄 정렬」. 시험 `test_text_fit` | `textFit`, `textFitInfo` |
 | `map_font.js` | 설정 「글자 크기」를 지도 위에 직접 그리는 글자에도 적용하기 위한 배율(작게 1 · 보통 1.125 · 크게 1.25). 바뀌면 CSS 변수 `--map-font-scale` 과 `fontsizechange` 신호를 낸다. 쓰는 곳: ocean-map 의 지도 글자·말풍선·묶음 간격(아래 절). 시험 `test_map_font` | `MapFont.scale`, `MapFont.px`, `MapFont.font`, `MapFont.set` |
 | ↳ `textFitOneLine(el)` | (같은 파일) 짧은 글 한 칸이 좁은 화면에서 두 줄이 되면 글자 간격을 좁혀 한 줄로. 한도(0.12em)를 넘으면 두 줄 그대로. 쓰는 곳: 새 모드 안내 줄 · 사고 통계 칩 |
-| `ios_ui.js` | 아이폰·아이패드(사파리 탭·홈 화면 앱)로 접속했을 때만 켜지는 화면 보정 — `<html>` 에 `sg-ios` 표시 → `css/ios_ui.css` 의 둥근 닫기 단추(보이는 30·닿는 44)·손잡이가 걸린다. 머리줄을 끌어내려 닫기, 해양지도 시트가 「전체 메뉴」 밑으로 들어가면 메뉴 감추기, `SeagnalIosUi.safeTop()`(카메라 자리 여백). 안드로이드 앱·다른 브라우저는 그대로. 설계·결정·미확인은 `ios_ui.design.md` · 시험 `test_ios_ui.js` |
+| `ios_ui.js` | 아이폰·아이패드(사파리 탭·홈 화면 앱)로 접속했을 때만 켜지는 화면 보정 — `<html>` 에 `sg-ios` 표시 → `css/ios_ui.css` 의 둥근 닫기 단추(보이는 30·닿는 44)·손잡이가 걸린다. 머리줄을 끌어내려 닫기, 해양지도 시트가 「전체 메뉴」 밑으로 들어가면 메뉴 감추기, `SeagnalIosUi.safeTop()`(카메라 자리 여백), 입력칸을 누를 때 자동 확대 막기(viewport 에 `maximum-scale=1` — 아이폰·아이패드만). 안드로이드 앱·다른 브라우저는 그대로. 설계·결정·미확인은 `ios_ui.design.md` · 시험 `test_ios_ui.js` |
+| `sheet_pull_close.js` | **바텀시트 본문을 아래로 당겨 닫기**(2026-12-15 사용자 「바텀시트 정보 표출이 맨 윗쪽에 위치하고 있다면 그 상태에서 손잡이 외 바텀시트 화면을 아래로 당겨도 바텀시트가 닫히도록」) — 시트 내용이 맨 위일 때 손잡이가 아닌 아무 곳이나 아래로 끌면 시트가 따라 내려오고, 80 넘게 내리고 놓으면 그 시트의 닫기 단추를 대신 누른다(× 와 같은 닫기). 내용을 내려 본 상태·첫 움직임이 위/옆인 손짓·손잡이(원래 코드가 맡음)·밀대·입력칸·그래프·지도·두 손가락·PC 화면(`body.pc-mode`)은 그대로. 아이폰·갤럭시 같다. 대상: 해양종합정보 `#ocean-bottom-sheet` · 사고 통계 `#accident-stats-sheet` · 위험예측 `.rf-sheet`(해양안전·관서 브리핑 지도 창) · 「특보 중 사고 내역」 `.ash-detail`. 뺀 것: 바다낚시류 지점 창 5개(이름만 bottomsheet, 실제는 화면 가운데 창) · 날짜 돌림판(돌리는 손짓과 부딪힌다). 시험 `test_sheet_pull_close` | `SheetPullClose.findSheet`(시험용) |
+| `screen_transitions.js` | **화면 전환** — 탭·팝업·목록 펼치기의 움직임을 한곳에서 붙인다(2026-12-26 사용자 「화면전환은 이대로 확정하는것으로 하자.」). 모양은 `css/screen_transitions.css`. 아래 절. 시험 `test_screen_transitions_ui` | `ScreenTransitions.step`, `.fold`, `.progress`, `.fadeInLayer`, `.on` |
 | `locate_toast.js` | 「내 위치」(GPS) 버튼 진행 토스트 — 「위치정보를 확인하고 있어요」 스피너 → 성공 시 초록 체크 + 「위치정보를 확인했어요」 → fade out / 실패 시 주황 느낌표 + 「위치를 확인하지 못했어요」 두 줄 → fade out (2026-11-18 사용자 확정, 종전 5곳 alert 경고창 대체). **자리**: 놓을 때마다 화면에 떠 있는 버튼·범례를 재서 아래쪽 요소 중 가장 높은 것 바로 위, 옆쪽 버튼 줄이 걸치면 남은 가로 공간 가운데(2026-11-18 사용자 「다른 버튼들이나 인터페이스와 겹치지 않게」). 위치는 콜백으로만 넘기고 서버로 보내지 않는다(`test_guide_tabs` [2b] 가 확인) | `locateWithToast` |
 | `wheel_date_picker.js` | 앱의 모든 날짜칸(`<input type="date">`)·날짜시각칸(`datetime-local`)을 누르면 기본 달력 대신 화면 아래에서 올라오는 **휠 선택기**(년·월·일, 날짜시각칸은 시·분까지)를 띄운다(2026-11-18 사용자 요청 「캘린더 방식 → 휠 피커로 년월일 선택」). 칸마다 고치지 않고 문서 전체에서 누름을 가로채므로 새로 만드는 날짜칸도 자동 적용. 값 형식(`YYYY-MM-DD`)·`change` 이벤트는 원래와 같아 각 화면 코드는 그대로. 빼고 싶은 칸은 `data-native-picker` 속성. 원래 readonly·disabled 칸은 건드리지 않음. `min`·`max` 를 넘는 값은 끝으로 맞춤. 시험: `local_server/scripts/test_wheel_date_picker.js` | `WheelDatePicker.open`, `WheelDatePicker.close` |
 
@@ -53,3 +55,25 @@ index.html 의 script 태그 순서를 따름 — 변경 금지 (번들러 없�
 - **아직 안 한 것**: 해양생활(낚시·서핑·해수욕·스쿠버·갯벌…)·안전 지도의 이름표 — 사용자 「해양종합정보 먼저」.
   설정을 바꾸는 순간 이미 떠 있던 검색 위치 라벨·태풍 경로 점은 다음에 다시 그릴 때 새 크기가 된다.
 - **시험**: `local_server/scripts/test_map_font.js`(SUITES 등록) · 함께 고친 시험 `test_tide_points_layer.js`(⑥-2) · `test_cctv_favcluster.js`(②③) · `test_zone_split.js`.
+
+## screen_transitions.js — 화면이 바뀌고 창이 열릴 때의 움직임 (2026-12-26)
+
+- **사용자 원문**: 「화면전환은 우리 앱에 반영되어있는 모든 화면 경우의 수를 고려하여」 · 「그냥 팝업의 경우에는 가운데에서 나오는걸로 통일해줄래 ?」 · 「화면전환은 이대로 확정하는것으로 하자.」 (시안 57가지 v2)
+- **규칙**(0.42초, `cubic-bezier(.32,.72,0,1)` · 닫힘 0.22초):
+  | 무엇 | 움직임 |
+  |---|---|
+  | 팝업(설정·통보문·공지 글·CCTV·지점 창·챗봇·튜토리얼 …) | 화면 가운데에서 0.9 → 1 로 커지며 나타나고, 같은 자리에서 사라진다 |
+  | 화면 아래에 붙은 판(지점 날씨·위험예측·사고 통계·날짜 고르기)·전체 메뉴 | 아래(옆)에서 — 종전 방식 그대로, 빠르기만 맞춤 |
+  | 작은 목록·말풍선(배경지도·위치 검색·지도 말풍선) | 누른 자리에서 |
+  | 탭(아래 큰 탭·작은 탭·뉴스 안쪽 탭·뉴스 날짜·일기도 종류·설정 탭·챗봇 안 화면·관심해역 단계) | 새 화면이 옆에서 밀고 들어오고 옛 화면은 28% 밀리며 어두워진다 |
+  | 같은 지도 위의 화면(메뉴 [보기]·[끄기])·색칠 층(파고·바람·천기·시정) | 서서히 겹친다 |
+  | 목록 펼치기·뉴스 카드·지방청 설정 | 실제 높이로 늘고 준다 |
+- **새 팝업을 만들 때**: `document.body` 에 화면을 덮는 `position: fixed` 바탕을 붙이고 그 안에 창을 넣으면 **따로 할 일이 없다**. 바탕 없이 창만 붙이면 `SOLO` 에, 처음부터 HTML 에 있고 숨김/보임만 바꾸면 `FIXED_ROOTS` 에 선택자를 더한다. 자기 열림 애니메이션은 넣지 않는다.
+- **새 탭 줄을 만들 때**: `TAPS` 에 한 줄(단추 선택자 → 방향·옮길 칸·그대로 둘 것)을 더한다.
+- **주의**
+  - 닫힌 뒤 0.22초 동안 보이는 것은 그림뿐이다. 숨기는 창은 `data-sgtr-show`, 떼어 낸 창은 `[data-sgtr-ghost]` 사본(id·data-* 없음)이다. 새 창이 뜨면 사본은 바로 치운다.
+  - 사람이 누른 탭은 한두 화면 그림 뒤에 바뀐다(View Transition 이 지금 화면을 먼저 찍는다). 코드가 부른 `switchMainTab` 등은 종전처럼 바로 바뀐다. 시험에서 탭을 진짜로 누른 직후를 볼 때는 `html[data-sgtr-vt]` 가 없어질 때까지 기다린다.
+  - 움직이는 중에 화면을 누르면 움직임을 바로 끝낸다(`onDown`) — 그러지 않으면 그 누름을 잃는다.
+  - 창이 커지는 동안 `getBoundingClientRect` 는 작게 나온다. 열자마자 글 줄 수를 재는 코드는 `offsetHeight` 를 쓴다(`risk_format.js fitLines` · `text_fit.js`).
+- **꺼지는 곳**: PC 화면(`body.pc-mode`) · 휴대폰 「동작 줄이기」. View Transition 이 없는 휴대폰은 탭만 종전대로 바로 바뀌고 나머지는 움직인다.
+- **시작 화면**(`#splash-screen`)은 건드리지 않는다.

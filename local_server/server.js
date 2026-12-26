@@ -24,9 +24,13 @@
  * ├── routes/tide.js            → 조석 데이터 API
  * ├── routes/content.js         → 공지/홍보/이미지 API
  * ├── routes/stats.js           → 방문자 통계 API
+ * ├── routes/watchdog_link.js   → 서버 바깥 감시자에게 방문 수·요청 수 요약 내주기
+ * ├── routes/admin_light.js     → 관리자 센터 「가벼운 입구」 화면(GET /admin.html — index2.html 에서 관리자 센터가 쓰는 것만 골라 내준다)
+ * ├── routes/screen_error.js    → 사용자 휴대폰 화면 오류 받기(POST /api/screen-error — 세기만, 관리자 앱 분석 화면용)
  * ├── routes/archive.js         → 아카이브(백업) API
  * ├── routes/push.js            → 푸시 구독/발송 API
  * ├── routes/push_test.js       → 푸시 테스트 시나리오
+ * ├── routes/push_self_test.js  → 사용자용 테스트 알림(자기 기기 한 대에만)
  * └── routes/admin.js           → 관리자 기능 API
  * ============================================================================
  */
@@ -36,6 +40,8 @@
 //    관리자센터 > 점검 > "서버로그" 탭에서 조회. 최대한 일찍 init 해 이후 로그를 포착.
 // ============================================================================
 try { require('./services/server_logger').init(); } catch (_e) { /* 로깅 실패해도 서버는 정상 기동 */ }
+// [API 호출 횟수 2026-12-25] 바깥 API 를 부를 때마다 세기 시작 — 다른 서비스가 첫 요청을 보내기 전에 켠다(관리자 센터 「API 설정」 → 「호출 횟수」).
+try { require('./services/api_call_count').start(); } catch (e) { console.error('[ApiCallCount] 시작 실패(호출 횟수가 세어지지 않는다):', e && e.message); }
 
 // ============================================================================
 // 1. 설정 및 서비스 초기화
@@ -270,15 +276,21 @@ app.use(require('./routes/weather'));
 app.use(require('./routes/tide'));
 app.use(require('./routes/content'));
 app.use(require('./routes/stats'));
+app.use(require('./routes/watchdog_link'));   // 서버 바깥 감시자가 방문 수·요청 수·보낸 알림 요약을 받아 가는 주소(감시자 서명 필요)
+app.use(require('./routes/admin_light'));   // 관리자 센터 「가벼운 입구」 — GET /admin.html(관리자 앱에서 관리자 센터만 바로 띄운다)
 app.use(require('./routes/usage'));         // 사용량 통계(Usage Analytics) 수집/조회 API
+app.use(require('./routes/screen_error'));  // 사용자 휴대폰 화면 오류 세기(로그인 없음 · 크기·횟수 제한) — 관리자 앱 분석 화면용(services/client_error_log.js)
 app.use(require('./routes/archive'));
 app.use(require('./routes/push'));
 app.use(require('./routes/push_test'));
+app.use(require('./routes/push_self_test'));   // 사용자용 「테스트 알림 받아 보기」 — 자기 기기 한 대에만(튜토리얼 ② 특보 알림)
 app.use(require('./routes/location_alert'));  // 위치기반 특보 경보 동의 기록 API (④)
 app.use(require('./routes/risk_errors'));  // 기존 관리자 토큰으로 보호된 사고예측 오류현황
 app.use(require('./routes/tide_year'));   // 관리자 「조석」 탭 — 다음 해 조석 1년치 수집·검토 세션(services/tide_year_job.design.md)
 // 지난 실행에서 남은 수집 자식이 살아 있으면 끝낸다 — 새 서버가 또 띄워 같은 파일에 둘이 쓰지 않게(설계 §9-4)
 try { require('./services/tide_year_job').get().boot(); } catch (e) { console.error('[tide_year] boot 실패:', e && e.message); }
+app.use(require('./routes/claude_relay'));   // 관리자 「클로드」 방 — 앱에서 쓴 글을 예약 세션에 전달·답·조치·정하실 것(services/claude_relay.design.md)
+app.use(require('./routes/api_key_expiry'));   // 관리자 「API 설정」 탭 — API 키 만료일 목록·갱신(services/api_key_expiry.js)
 app.use(require('./routes/data_collection'));  // 관리자 점검 → 데이터 수집현황(수집 목록) — 같은 토큰 인증
 app.use(require('./routes/station_briefing'));  // 활동지점 안전 브리핑(파출소 관할) — 노출 판정·관리자 설정(같은 토큰 인증)
 app.use(require('./routes/bulletin_watch'));  // 통보문 관찰기 기록 내려받기(관리자 토큰) — 관찰용, 특보현황 안 바꿈
@@ -363,6 +375,13 @@ cron.schedule('40 23 * * *', () => {
 //          파일 I/O 를 동기적으로 수행하여 startup 을 늘리는 원인이었다.
 //          → app.listen() 콜백 안으로 이동하여 listen 이후에 비동기로 실행한다.
 //          누락 방지 효과는 동일 (listen 직후 한 번 실행).
+
+// 매일 KST 10:00 에 만료가 30일 안으로 남은(또는 지난) API 키가 있으면 관리자 푸시 1통 — 사용자 확정 2026-12-25
+// [연계] services/api_key_expiry.js → notify() · 만료일 목록 config/api_key_expiry.json
+cron.schedule('0 10 * * *', () => {
+    require('./services/api_key_expiry').notify()
+        .catch((e) => console.error('[ApiKeyExpiry] 만료 알림 실패:', e && e.message));
+}, { timezone: 'Asia/Seoul' });
 
 // 매일 KST 00:05 에 클라우드 백업 자동 실행
 cron.schedule('5 0 * * *', () => {
@@ -499,6 +518,26 @@ function _gracefulShutdown(signal) {
     } catch (e) {
         console.error('[shutdown] usageQueue flushSync 실패:', e && e.message);
     }
+    // [추가 2026-12-14] 기기별 접속·시간대 기록도 동기 flush — 위 두 큐와 같은 까닭(최대 5초 유실 방지).
+    try {
+        require('./services/device_activity').flushSync();
+    } catch (e) {
+        console.error('[shutdown] deviceActivity flushSync 실패:', e && e.message);
+    }
+    // [추가 2026-12-14] 푸시 발송 장부·누름 기록도 동기 flush — 같은 까닭.
+    try {
+        require('./services/push_open_log').flushSync();
+    } catch (e) {
+        console.error('[shutdown] pushOpenLog flushSync 실패:', e && e.message);
+    }
+    // [추가 2026-12-14] 통계 4단계 기록(튜토리얼 대목·관심해역·머문 시간)도 동기 flush — 같은 까닭.
+    try {
+        require('./services/app_events').flushSync();
+    } catch (e) {
+        console.error('[shutdown] appEvents flushSync 실패:', e && e.message);
+    }
+    // [추가 2026-12-25] API 호출 횟수도 동기 flush — 1분마다만 쓰므로 꺼질 때 남은 것을 적는다.
+    try { require('./services/api_call_count').flushSync(); } catch (e) { console.error('[shutdown] apiCallCount flushSync 실패:', e && e.message); }
     // [추가] 백그라운드 빌드(build-gzip) 자식 프로세스가 아직 살아있다면 함께 종료.
     //   - 부팅 직후 종료가 빠르게 일어나면 압축이 진행 중일 수 있고, 좀비 프로세스로
     //     남으면 컨테이너 종료 grace period 가 지나 SIGKILL 로 강제 종료될 위험이 있다.
@@ -513,6 +552,8 @@ function _gracefulShutdown(signal) {
     }
     // [조석 1년치 수집] 자식 프로세스(수집 도구)에도 SIGTERM — 받은 데까지는 도구가 파일에 남긴다(설계 §9-4)
     try { require('./services/tide_year_job').get().stopAll(); } catch (e) { console.error('[shutdown] 조석 수집 자식 종료 실패:', e && e.message); }
+    // [관리자 앱 4-9 2026-12-16] 「정상으로 꺼졌다」 표식 — 다음에 켜질 때 표식이 없으면 「갑자기 꺼짐」으로 적는다(services/server_vitals.js)
+    try { require('./services/server_vitals').markShutdown(signal); } catch (e) { console.error('[shutdown] 정상 종료 표식 실패:', e && e.message); }
     console.log(`🛑 ${signal} 수신 — graceful shutdown.`);
     process.exit(0);
 }
@@ -528,6 +569,12 @@ app.listen(PORT, '0.0.0.0', () => {
     console.log(`📡 접속 주소: http://localhost:${PORT}/ (기본 index2.html, 구버전은 /index.html)`);
     console.log(`✅ 라우트 모듈: health, weather, tide, content, stats, archive, push, admin, survey, report, version`);
     console.log(`=================================================\n`);
+
+    // [관리자 앱 2026-12-16] 지난번에 어떻게 꺼졌나(정상·갑자기)를 적고 서버 속 사정 재기(1분마다 숫자 몇 개)를 시작한다.
+    //   보내다 끊긴 특보 알림 표식도 여기서 먼저 읽는다(새 발송이 표식을 덮어쓰기 전에). 둘 다 감시자 요약에만 쓰고, 실패해도 서버는 그대로 뜬다.
+    try { const b = require('./services/server_vitals').boot(); console.log(`[server_vitals] 켜짐 — 지난번 꺼짐: ${b.last === 'clean' ? '정상 종료' : b.last === 'sudden' ? '⚠갑자기 꺼짐' : '모름(첫 기록)'}`); require('./services/server_vitals').start(); }
+    catch (e) { console.error('[server_vitals] 시작 실패(감시자 요약의 서버 속 사정 칸이 비게 된다):', e && e.message); }
+    try { require('./services/push_roll').boot(); } catch (e) { console.error('[push_roll] 끊긴 발송 확인 실패:', e && e.message); }
 
     // ============================================================================
     // listen 이후 백그라운드 초기화
@@ -607,6 +654,9 @@ app.listen(PORT, '0.0.0.0', () => {
         //   발사·푸시는 운영 앱(FLY_APP_NAME === 'seagnal-server')에서만 한다 — 스테이징·개발은 콘솔 한 줄.
         try { require('./services/nariya_autorun').start(); }
         catch (e) { console.error('[startup] AI 챗봇 자동 반영 복원 실패:', e && e.message); }
+        // 관리자 「클로드」 방 — 응답 없는 세션을 가려내는 1분 점검 시계를 건다(services/claude_relay.js, 2026-12-15).
+        try { require('./services/claude_relay').forDefault().start(); }
+        catch (e) { console.error('[startup] 클로드 중계 시작 실패:', e && e.message); }
         // 자동 반영 PR 의 조건부 자동 머지 — 검사를 기다리던 PR 의 확인 타이머를 되살린다(services/nariya_pr_merge.js, 2026-11-16 C).
         try { require('./services/nariya_pr_merge').start(); }
         catch (e) { console.error('[startup] AI 챗봇 PR 자동 머지 복원 실패:', e && e.message); }

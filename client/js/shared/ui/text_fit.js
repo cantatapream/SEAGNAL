@@ -30,10 +30,17 @@
     //   (더 좁히면 한글 글자끼리 붙어 읽기 어려워진다). 15px 글자 20자 남짓인 줄에서 약 2~3글자를 받아들인다.
     var MAX_EM = 0.12;
     var watched = new Set();
+    //   맞추기(run)는 다음 그림 차례(requestAnimationFrame)로 미룬다 — 크기 알림 안에서 바로 맞추면 칸 높이가 그 자리에서 바뀌어
+    //   브라우저가 「ResizeObserver loop completed with undelivered notifications.」 오류를 낸다(관리자 앱 화면 오류 1위, 2026-12-18 재현:
+    //   화면 폭이 바뀔 때마다 단기 전망 칸 높이가 568→529px 로 바뀌며 매번 남). 한 그림 차례 늦게 맞출 뿐 결과는 같다.
     var ro = typeof ResizeObserver === 'function' ? new ResizeObserver(function (entries) {
         entries.forEach(function (e) {
             var el = e.target, w = Math.round(e.contentRect.width);
-            if (w && w !== el.__tfW) { el.__tfW = w; run(el); }   // 폭이 바뀔 때만 — 좁혀서 높이가 바뀌는 것으로는 다시 안 돈다
+            if (w && w !== el.__tfW) {   // 폭이 바뀔 때만 — 좁혀서 높이가 바뀌는 것으로는 다시 안 돈다
+                el.__tfW = w;
+                if (el.__tfRaf) return;   // 이미 맞추기를 걸어 두었다 — 그때 새 폭으로 맞춘다
+                el.__tfRaf = requestAnimationFrame(function () { el.__tfRaf = 0; run(el); });
+            }
         });
     }) : null;
 
@@ -97,7 +104,9 @@
         setLs(ws, '');
         var cs = getComputedStyle(block), br = block.getBoundingClientRect();
         if (!br.width) return;
-        var right = br.right - parseFloat(cs.paddingRight) - parseFloat(cs.borderRightWidth);
+        // 창이 커지며 열리는 동안(screen_transitions.js)에는 상자가 그만큼 작게 재어진다 — 잰 길이를 z 로 나눠 제 크기로 센다
+        var z = block.offsetWidth ? br.width / block.offsetWidth : 1;
+        var right = br.right - (parseFloat(cs.paddingRight) + parseFloat(cs.borderRightWidth)) * z;
         var cap = MAX_EM * parseFloat(cs.fontSize);
         for (var k = 1; k < ws.length; k++) {
             var ra = box(ws[k - 1]), rb = box(ws[k]);
@@ -107,8 +116,8 @@
             if (ws[k].hard) continue;                                    // 줄바꿈 글자로 일부러 바꾼 줄(문장 끝)은 당기지 않는다
             var s = k - 1;                                               // 이 줄의 첫 낱말
             while (s > 0) { var rp = box(ws[s - 1]); if (!rp || Math.abs(rp.top - top) > 2) break; s--; }
-            var space = s < k - 1 ? box(ws[s + 1]).left - box(ws[s]).right : parseFloat(cs.fontSize) * 0.27;
-            var need = space + rb.width - (right - ra.right);
+            var space = s < k - 1 ? box(ws[s + 1]).left - box(ws[s]).right : parseFloat(cs.fontSize) * 0.27 * z;
+            var need = (space + rb.width - (right - ra.right)) / z;
             if (need <= 0) continue;
             var line = ws.slice(s, k + 1), chars = 0, saved = [];
             line.forEach(function (w) { w.forEach(function (sp) { chars += sp.textContent.replace(/\u2060/g, '').length; saved.push(sp.style.letterSpacing); }); });

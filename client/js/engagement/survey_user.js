@@ -101,15 +101,43 @@
         }
     }
 
+    /**
+     * 튜토리얼이 저절로 열릴 참이거나 열려 있는가 — 그동안은 설문·공지·해역 안내를 띄우지 않는다.
+     * 예: 처음 온 기기의 첫 화면 → true · 튜토리얼을 닫은 뒤 → false · 튜토리얼 파일이 없는 화면(index.html) → false
+     * @returns {boolean}
+     * [연계] → window.SeagnalTutorial.autoPending · isActive (js/onboarding/tutorial_zone.js · tutorial_core.js) / ← initSurveyCheck
+     */
+    function tutorialBusy() {
+        var T = window.SeagnalTutorial;
+        try { return !!(T && ((typeof T.autoPending === 'function' && T.autoPending()) || (typeof T.isActive === 'function' && T.isActive()))); }
+        catch (e) { console.warn('[설문] 튜토리얼 상태를 못 읽었다 — 기다리지 않는다:', e && e.message); return false; }
+    }
+
     // 스플래시 이후 설문 팝업 체크 (지연 호출)
+    // [튜토리얼 뒤로 2026-12-13] 이번 실행에 튜토리얼이 저절로 뜨면, 튜토리얼이 끝나고 3초 뒤에 설문(→ 공지 → 해역 안내)을 시작한다.
+    //   사용자 「설문, 공지는 튜토리얼보다 늦게 떠야하고 … 겹쳐뜨지 않도록 해줘. 만약 동시에 있는 날은 튜토리얼이 끝나면 3초 후 뜨게 만들어줘.」
+    //   기다림에 상한을 두지 않는다 — 두면 튜토리얼을 길게 보는 사람에게 설문이 그 위로 겹쳐 뜬다(튜토리얼이 열리지 못하면 60초 안에 autoPending 이 꺼진다).
     function initSurveyCheck() {
-        // 1·2번째 실행에는 설문을 띄우지 않고 서버에 묻지도 않는다(공지는 그대로 — 2026-12-05)
-        if (launchCount < MIN_LAUNCHES) {
-            setTimeout(triggerNoticeAfterSurvey, 3000);   // 설문이 없을 때와 같은 시각에 공지 확인
+        if (tutorialBusy()) {
+            var wait = setInterval(function () {
+                if (tutorialBusy()) return;
+                clearInterval(wait);
+                setTimeout(runSurveyCheck, 3000);
+            }, 500);
             return;
         }
-        // 스플래시가 끝난 후 체크 (3초 딜레이)
-        setTimeout(async () => {
+        // 튜토리얼이 없는 실행 — 종전대로 첫 화면 뒤 3초
+        setTimeout(runSurveyCheck, 3000);
+    }
+
+    /** 설문을 띄울지 정하고, 없으면 공지로 넘긴다(종전 initSurveyCheck 의 본문 — 3초 기다림은 부르는 쪽이 한다).  [연계] ← initSurveyCheck */
+    function runSurveyCheck() {
+        // 1·2번째 실행에는 설문을 띄우지 않고 서버에 묻지도 않는다(공지는 그대로 — 2026-12-05)
+        if (launchCount < MIN_LAUNCHES) {
+            triggerNoticeAfterSurvey();   // 설문이 없을 때와 같은 시각에 공지 확인
+            return;
+        }
+        (async () => {
             try {
                 const res = await fetch((window.CONFIG ? CONFIG.API_BASE : '') + '/api/surveys/active');
                 if (!res.ok) {
@@ -142,7 +170,7 @@
                 // 설문 로드 실패해도 공지사항은 표시
                 triggerNoticeAfterSurvey();
             }
-        }, 3000);
+        })();
     }
 
     // ========================================================================

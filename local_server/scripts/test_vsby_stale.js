@@ -29,7 +29,8 @@ function el() {
         addEventListener(t, f) { this.listeners[t] = f; }, appendChild() {}, querySelector() { return null }, querySelectorAll() { return []; } };
 }
 
-/** ocean_warn_vsby.js 를 가짜 브라우저에 올린다. zoneCells 는 /api/vsby-smallzone 응답 cells. */
+/** ocean_warn_vsby.js 를 가짜 브라우저에 올린다. zoneCells 는 /api/vsby-smallzone/zones 응답의 구역(Z1) cells.
+ *  (2026-12-14: 구역마다 묻던 ?zone= 대신 전체를 한 번에 받는 /zones 를 쓴다 — 응답 꼴 { success, zones: { 코드: { cells } } }) */
 async function loadWarn(zoneCells) {
     const calls = [];
     const win = { ZoneAvg: { refreshAll() {} }, _showOceanToast() {} };
@@ -39,7 +40,7 @@ async function loadWarn(zoneCells) {
         fetch: (url) => {
             calls.push(url);
             const body = url.includes('zone_grid_map') ? { Z1: { name: '시험해역', smallZones: ['144-9'] } }
-                : url.includes('vsby-smallzone') ? { success: true, cells: zoneCells() } : {};
+                : url.includes('vsby-smallzone/zones') ? { success: true, zones: { Z1: { cells: zoneCells() } } } : {};
             return Promise.resolve({ ok: true, json: () => Promise.resolve(body) });
         }
     };
@@ -89,6 +90,30 @@ async function cardValue(pointSeries, date) {
             assert.ok(w.calls.filter((u) => u.includes('vsby-smallzone')).length > before, '서버에 다시 물어야 한다');
             assert.ok(b && /7km/.test(b.innerHTML), b && b.innerHTML);
         } finally { Date.now = realNow; }
+    });
+    await test('★특보구역 뱃지: 구역이 여럿이어도 서버에는 한 번만 묻는다(구역마다 따로 묻지 않는다 — 2026-12-14 앱 한 번 열 때 35건이던 것)', async () => {
+        const calls = [];
+        const win = { ZoneAvg: { refreshAll() {} }, _showOceanToast() {} };
+        const names = ['가해역', '나해역', '다해역'];
+        const ctx = {
+            window: win, console, setTimeout, clearTimeout, Promise, Date, Math, Object, Array, JSON, isFinite, Number, String,
+            document: { readyState: 'complete', getElementById: () => null, createElement: el, head: el(), body: el(), addEventListener() {} },
+            fetch: (url) => {
+                calls.push(url);
+                const body = url.includes('zone_grid_map') ? { Z1: { name: names[0], smallZones: ['144-9'] }, Z2: { name: names[1], smallZones: ['145-1'] }, Z3: { name: names[2], smallZones: ['146-2'] } }
+                    : url.includes('vsby-smallzone/zones') ? { success: true, zones: { Z1: { cells: { '144-9': series(-3, 12, 4) } }, Z2: { cells: { '145-1': series(-3, 12, 6) } }, Z3: { cells: { '146-2': series(-3, 12, 8) } } } } : {};
+                return Promise.resolve({ ok: true, json: () => Promise.resolve(body) });
+            }
+        };
+        vm.runInNewContext(fs.readFileSync(path.join(CLIENT, 'warnings', 'ocean_warn_vsby.js'), 'utf8'), ctx);
+        await tick(); await tick();
+        names.forEach((n) => win.OceanWarnVsby.makeBadge(n));   // 첫 화면처럼 카드 셋이 한꺼번에 뱃지를 달라고 한다
+        for (let i = 0; i < 6; i++) await tick();
+        const got = names.map((n) => win.OceanWarnVsby.makeBadge(n));
+        const vs = calls.filter((u) => u.includes('vsby-smallzone'));
+        assert.equal(vs.length, 1, '서버 요청: ' + JSON.stringify(vs));
+        assert.equal(vs[0], '/api/vsby-smallzone/zones');
+        assert.ok(/4km/.test(got[0].innerHTML) && /6km/.test(got[1].innerHTML) && /8km/.test(got[2].innerHTML), got.map((b) => b && b.innerHTML).join(' | '));
     });
     await test('바텀시트 카드: 선택 시각 frame 이 있으면 값', async () => {
         assert.equal(await cardValue(series(-3, 12, 5)), '5km');

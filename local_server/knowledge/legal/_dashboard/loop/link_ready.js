@@ -335,8 +335,8 @@ console.log(`근거 조문 줄 ${now.rows.toLocaleString()}개 · 조문을 짚�
 console.log(`\n  ✅ 눌러서 열린다        ${String(now.ok).padStart(6)}` +
   (judged ? `  (${(now.ok * 100 / judged).toFixed(1)}%)` : '') + delta('ok'));
 console.log(`      └ 그중 삭제된 조가 낀 줄 ${String(now.deleted).padStart(4)}${delta('deleted')}   (국가가 삭제한 조 — 우리가 고칠 것 아님)`);
-console.log(`  ❌ 그 파일에 그 조 없음  ${String(now.no_article).padStart(6)}${delta('no_article')}   ← 계층 오지정 또는 수집 공백`);
-console.log(`  ❌ 칸을 못 읽음         ${String(now.no_parse).padStart(6)}${delta('no_parse')}   ← 다른 문서의 조를 적었거나(「법 제8조 위임」) 나열·범위를 섞어 적어 파서가 포기한 칸`);
+console.log(`  ⚠ 그 파일에 그 조 없음  ${String(now.no_article).padStart(6)}${delta('no_article')}   ← 계층 오지정 또는 수집 공백`);
+console.log(`  ⚠ 칸을 못 읽음         ${String(now.no_parse).padStart(6)}${delta('no_parse')}   ← 다른 문서의 조를 적었거나(「법 제8조 위임」) 나열·범위를 섞어 적어 파서가 포기한 칸`);
 console.log(`  ⚠ 원문 폴더를 못 찾음   ${String(now.no_base).padStart(6)}${delta('no_base')}`);
 console.log(`  ⏭️ 그 계층 파일이 없음   ${String(now.no_file).padStart(6)}${delta('no_file')}   (법률·시행령·시행규칙 미수집 — 4축 ①)`);
 console.log(`  ⚠ 고시 파일을 못 고름   ${String(now.no_notice).padStart(6)}${delta('no_notice')}   (미수집이거나 위키 이름과 파일 이름이 어긋남)`);

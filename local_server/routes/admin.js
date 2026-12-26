@@ -110,6 +110,17 @@ router.post('/api/admin/maintenance-bypass-verify', (req, res) => {
 // ============================================================================
 router.use('/api/admin', adminAuth.requireAdminToken);
 
+/**
+ * POST /api/admin/download-ticket — 파일 내려받기용 「한 번 쓰는 표」를 준다(5분 · 1회).
+ * 통계 CSV 는 브라우저로 주소를 열어 받는데, 그 주소에는 관리자 열쇠(머리글)를 붙일 수 없다. 그래서 표를 받아 주소 끝에 ?ticket= 으로 붙인다.
+ * 예: POST /api/admin/download-ticket → { ticket: 'a3f0…' } → GET /api/stats/usage/csv?period=daily&ticket=a3f0…
+ * [연계] services/admin_auth.js issueDownloadTicket · requireAdminTokenOrTicket ← client/js/admin/admin_collect.js _usageCsvScopePopup (2026-12-14)
+ */
+router.post('/api/admin/download-ticket', (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({ ticket: adminAuth.issueDownloadTicket() });
+});
+
 const COLLECT_FAILURES_FILE = path.join(DATA_DIR, 'collect_failures.json');
 const COLLECT_CACHE_DIR = path.join(DATA_DIR, 'collect_cache');
 const MAINTENANCE_FILE = path.join(DATA_DIR, 'maintenance_config.json');
@@ -674,7 +685,8 @@ router.post('/api/admin/collect-failures', async (req, res) => {
             // [관리자 푸시] AI 수집 실패 발생 시 등록된 관리자 기기에 알림 발송
             sendAdminPush(
                 '⚠️ AI 수집 실패',
-                `${title || reportId} - ${retriesUsed}회 시도 후 실패`
+                `${title || reportId} - ${retriesUsed}회 시도 후 실패`,
+                { adminScreen: 'alert.error-list.fail' }
             ).catch(err => console.error('[Admin] 수집 실패 푸시 발송 오류:', err.message));
         }
         res.json({ success: true });

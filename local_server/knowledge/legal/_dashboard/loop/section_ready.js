@@ -73,7 +73,7 @@ function scan() {
 const r = scan();
 const argv = process.argv.slice(2);
 console.log(`  표준 절을 봐야 하는 쪽 ${r.pages}개 (뜻: \`section_rules.json\` 의 「필수」만 · 조건부·자유는 안 본다)`);
-console.log(`    ❌ 없다     ${String(r.none.length).padStart(4)}   앞가지로도 없다 — 진짜 빈 것(3-6 이 채운다)`);
+console.log(`    ⚠ 없다     ${String(r.none.length).padStart(4)}   앞가지로도 없다 — 진짜 빈 것(3-6 이 채운다)`);
 console.log(`    ⚠ 꼬리표   ${String(r.tailed.length).padStart(4)}   있는데 이름에 꼬리가 붙었다 — 소비자는 startsWith 로 읽으니 **깨진 건 아니다**`);
 console.log(`    ⚠ 이름다름 ${String(r.renamed.length).padStart(4)}   뜻은 같은데 이름이 아예 다르다 — ★**「없다」로 믿고 새로 넣으면 절이 두 개가 된다**`);
 

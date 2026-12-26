@@ -83,6 +83,7 @@
     let gridCtx = null;
     let mapRef = null;
     let activeLayer = 'current';   // 현재 표시 중인 오버레이
+    let _fadeT0 = 0;               // 서서히 나타나기: 0 = 색칠 전 · -1 = 색칠함(아직 화면에 안 얹음) · 양수 = 처음 얹은 때(performance.now)
     let timelineOffsetHours = 0;   // 타임라인 슬라이더 오프셋 (현재 시각 기준 +N시간)
     let gridData = null;           // ROMS 격자 데이터
     let lonList = null;            // 정렬된 unique lon 배열 (보간용 인덱스)
@@ -168,6 +169,9 @@
             // 1:1 복사 가능. 다른 transform 이 걸려있을 수 있어 reset 후 drawImage.
             targetCtx.save();
             targetCtx.setTransform(1, 0, 0, 1, 0, 0);
+            // 레이어를 켜거나 바꾸면 색칠이 서서히 나타난다(2026-12-26 화면 전환 — shared/ui/screen_transitions.js progress)
+            if (_fadeT0 < 0) _fadeT0 = performance.now();
+            if (_fadeT0 && window.ScreenTransitions) targetCtx.globalAlpha = window.ScreenTransitions.progress(_fadeT0);
             targetCtx.drawImage(canvas, 0, 0, target.width, target.height);
             targetCtx.restore();
         } catch (err) {
@@ -550,6 +554,7 @@
      */
     function setActiveLayer(layer) {
         activeLayer = layer;
+        _fadeT0 = 0;
         // [2026-05] current 가 아닌 레이어로 전환 시 KHOA 안내 토스트 + 재시도 타이머 정리.
         //   사용자가 wind/wave 로 넘어갔는데 토스트가 남아있으면 잘못된 안내가 됨.
         if (layer !== 'current') {
@@ -1499,6 +1504,7 @@
     function renderGridToOffscreen() {
         if (!gridCtx || !gridCanvas || !gridData || !mapRef) return;
         if (!lonList) buildGridIndex();
+        if (!_fadeT0) _fadeT0 = -1;
 
         var dpr = window.devicePixelRatio || 1;
         var w = gridCanvas.width / dpr;

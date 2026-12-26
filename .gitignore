@@ -93,6 +93,12 @@ local_server/data/nariya_config.json.tmp
 # 답변 AI 사슬 소진·ChatGPT 쉼 상태(services/llm_chain.js) — 런타임 상태(볼륨). 2026-11-02
 local_server/data/llm_chain_state.json
 local_server/data/llm_chain_state.json.tmp
+
+# 관리자 「클로드」 방(services/claude_relay.js)의 대화 기록·일감·보고함 — 런타임 상태(Fly 볼륨), 임시 파일·깨진 파일 보관본 포함
+local_server/data/claude_relay_state.json
+local_server/data/claude_relay_state.json.*
+# 관리자 알림을 감시자(관리자 앱)로 넘길 때 쓰는 서버의 서명 열쇠(services/watchdog_push.js) — ★비밀 열쇠. 볼륨에만 둔다. 2026-12-15
+local_server/data/watchdog_push_key.json
 # AI 챗봇 질문 수 날짜별 집계(services/legal_ask_stats.js) — 런타임 누적(볼륨, 숫자만). 2026-11-02
 local_server/data/legal_ask_stats.json
 local_server/data/legal_ask_stats.json.tmp
@@ -103,6 +109,8 @@ local_server/data/typhoon.json
 local_server/data/typhoon.json.tmp
 
 # KMA/KHOA 런타임 캐시 (Fly.io Volume에 저장, 스케줄러가 부팅 시 재생성)
+local_server/data/buoy_history.json
+local_server/data/buoy_history.json.tmp
 local_server/data/marine_buoys.json
 local_server/data/marine_forecast.json
 local_server/data/marine_lh_buoys.json
@@ -129,6 +137,18 @@ local_server/data/zone_forecasts.json
 local_server/data/usage_stats.json
 local_server/data/usage_stats.json.migrations.json
 local_server/data/subscriber_stats.json
+# 기기별 접속 기록·시간대 기록 (2026-12-14 · services/device_activity.js — 런타임 누적)
+local_server/data/device_seen.json
+local_server/data/usage_hours.json
+local_server/data/device_seen.json.*
+local_server/data/usage_hours.json.*
+local_server/data/push_send_log.json
+local_server/data/push_opens_*.json
+local_server/data/push_send_log.json.*
+local_server/data/push_opens_*.json.*
+local_server/data/onboard_stages.json*
+local_server/data/device_zones.json*
+local_server/data/dwell_time.json*
 
 # 5순위: 정적 자원 사전 압축 산출물 (build-gzip.js 가 prestart 에서 생성)
 # 원본에서 항상 재생성 가능하므로 추적 제외. uploads/ 디렉토리는 동적 업로드
@@ -155,6 +175,8 @@ local_server/data/zone_forecasts.json
 local_server/data/zone_forecasts_status.json
 local_server/data/vsby_check_state.json
 local_server/data/collect_fail_alert.json
+local_server/data/api_key_expiry.json
+local_server/data/api_call_count.json
 local_server/data/forecast_cache/
 local_server/data/khoa_stream_cache.json.gz
 local_server/data/tide_usage.json
@@ -286,3 +308,8 @@ local_server/data/weather_alerts_mmis.json.tmp
 
 # 서비스워커 해시 목록 — 빌드(Dockerfile)가 만든다(local_server/scripts/build_sw_manifest.js). 커밋하지 않는다.
 client/sw_manifest.json
+# 관리자 앱 감시자 요약용 런타임 기록(services/server_vitals.js · services/push_roll.js) — 볼륨에만 둔다. 2026-12-16
+local_server/data/server_boots.json
+local_server/data/server_shutdown.json
+local_server/data/push_roll.json
+local_server/data/push_inflight.json

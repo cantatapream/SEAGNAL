@@ -28,7 +28,7 @@ function boot(opt) {
     const timers = []; let now = 0; const calls = []; let failLeft = opt.failFirst; const listeners = {};
     const Source = function () { this.f = []; }; Source.prototype.addFeatures = function (a) { this.f = this.f.concat(a); }; Source.prototype.getFeatures = function () { return this.f; };
     const Layer = function (o) { this.o = o || {}; this.v = true; }; Layer.prototype.setVisible = function (v) { this.v = v; }; Layer.prototype.getVisible = function () { return this.v; };
-    Layer.prototype.setStyle = Layer.prototype.changed = Layer.prototype.setMinZoom = Layer.prototype.set = function () {}; Layer.prototype.getSource = function () { return this.o.source; };
+    Layer.prototype.setStyle = Layer.prototype.changed = Layer.prototype.setMinZoom = Layer.prototype.set = Layer.prototype.on = function () {}; Layer.prototype.getSource = function () { return this.o.source; };
     const anyCtor = function () {};
     const ol = { source: { Vector: Source }, layer: { Vector: Layer, VectorImage: Layer }, format: { GeoJSON: function () { this.readFeatures = (g) => g.features.map((x) => ({ get: (k) => (x.properties || {})[k] })); } },
         style: new Proxy({}, { get: () => anyCtor }), geom: new Proxy({}, { get: () => anyCtor }), proj: { fromLonLat: (c) => c, transformExtent: (e) => e }, extent: new Proxy({}, { get: () => () => [0, 0, 0, 0] }) };

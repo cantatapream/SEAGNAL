@@ -178,7 +178,13 @@ window.fetch = function adminAwareFetch(input, init) {
     //   경로가 정확히 /api/surveys 이거나 그 아래일 때만(예: /api/surveysx · /api/other?next=/api/surveys · 남의 서버에는 안 붙음).
     //   [연계] admin/admin_survey.js(설문 관리 탭 전부 · CSV 받기) · engagement/survey_user.js(사용자 팝업)
     const isSurveyApi = sameOrigin && /(?:^|\/)api\/surveys(?:\/|$)/.test(url.split(/[?#]/)[0]);
-    const isAdminApi = url.indexOf('/api/admin/') !== -1 || url.indexOf('/api/surveys/backup/') !== -1 || isPushAdminApi || isContentWriteApi || isReportAdminApi || isCommentApi || isSurveyApi;
+    // ★2026-12-14 통계 조회 주소도 관리자 열쇠를 받게 됐다 — 방문자·기능 사용·직군(routes/stats.js · usage.js /api/stats/…),
+    //   푸시 누적·구독자 통계·구독자 추이·구독 사건(routes/push.js /api/push-counter · /api/push-subscriber-stats · /api/subscriber-history · /api/subscriber-events).
+    //   누구나 읽을 수 있던 것을 막았다. 부르는 곳은 전부 관리자 화면이다(admin.js · admin_collect.js · push/alert_push.js).
+    //   경로가 정확히 그 이름이거나 그 아래일 때만(예: /api/statsx · /api/other?next=/api/stats · 남의 서버에는 안 붙음).
+    //   사용자가 쓰는 /api/visit · /api/usage 는 이 줄에 걸리지 않는다(열쇠를 보지 않는 길이다).
+    const isStatsAdminApi = sameOrigin && /(?:^|\/)api\/(?:stats|push-counter|push-subscriber-stats|subscriber-history|subscriber-events)(?:\/|$)/.test(url.split(/[?#]/)[0]);
+    const isAdminApi = url.indexOf('/api/admin/') !== -1 || url.indexOf('/api/surveys/backup/') !== -1 || isPushAdminApi || isContentWriteApi || isReportAdminApi || isCommentApi || isSurveyApi || isStatsAdminApi;
     const isExempt = isAdminApi && (
         url.indexOf('/api/admin/login') !== -1 ||
         url.indexOf('/api/admin/maintenance-bypass-verify') !== -1
@@ -366,9 +372,11 @@ window._checkAdminDeviceStatus = async function () {
     const registerBtn = document.getElementById('btn-admin-register');
     const unregisterBtn = document.getElementById('btn-admin-unregister');
     if (!registerBtn || !unregisterBtn) return;
+    const note = document.getElementById('admin-device-note');   // 단추를 숨길 때 그 자리에 보이는 안내(관리자 앱 4-29)
+    if (note) note.style.display = token ? 'none' : '';
 
     if (!token) {
-        // 토큰이 없으면 등록 불가 (앱이 아닌 PC 브라우저 등)
+        // 토큰이 없으면 등록 불가 (앱이 아닌 PC 브라우저·관리자 앱 등) — 단추 대신 「알림은 SEA:GNAL 관리자 앱의 설정에서 켭니다」 한 줄
         registerBtn.style.display = 'none';
         unregisterBtn.style.display = 'none';
         return;
@@ -595,7 +603,9 @@ window.showUnifiedAdminModal = function (initialTab = 'alert') {
         { id: 'locstatus', name: '위치 기반', icon: 'fa-location-dot' },
         { id: 'zone-editor', name: '구역 편집', icon: 'fa-draw-polygon' },
         // [조석] 다음 해 조석 1년치 수집·검토 세션(2026-11-29 사용자 시안 — admin_tide_year.js · 서버 routes/tide_year.js)
-        { id: 'tide', name: '조석', icon: 'fa-water' }
+        { id: 'tide', name: '조석', icon: 'fa-water' },
+        // [클로드] 클라우드 Claude 세션에 글 보내기·답 받기·결정·예약 작업 현황(2026-12-15 사용자 요청 — admin_claude_relay.js · 서버 routes/claude_relay.js)
+        { id: 'claude', name: '클로드', icon: 'fa-comments' }
     ];
 
     const modal = document.createElement('div');
@@ -621,6 +631,8 @@ window.showUnifiedAdminModal = function (initialTab = 'alert') {
                         <button id="btn-admin-unregister" onclick="window._unregisterAdminDevice()" style="padding:3px 8px;background:#64748b;color:#fff;border:none;border-radius:5px;cursor:pointer;font-size:0.65rem;font-weight:600;" title="이 기기의 관리자 알림 수신 해제">
                             <i class="fa-solid fa-bell-slash"></i> 해제
                         </button>
+                        <!-- [관리자 앱 4-29 2026-12-16] 이 기기에 알림 주소가 없어 [등록]·[해제]를 숨길 때 그 자리에 보이는 안내 — 말없이 사라지지 않게 -->
+                        <span id="admin-device-note" style="display:none;align-self:center;font-size:0.65rem;color:#94a3b8;">알림은 SEA:GNAL 관리자 앱의 설정에서 켭니다</span>
                     </div>
                     <button class="unified-admin-close" onclick="if(window.PopupStack)window.PopupStack.remove('unified-admin-modal'); if(typeof clearErrorListAutoRefresh==='function'){clearErrorListAutoRefresh();} document.getElementById('unified-admin-modal').remove();">
                         <i class="fa-solid fa-xmark"></i>
@@ -672,6 +684,8 @@ window.showUnifiedAdminModal = function (initialTab = 'alert') {
     if (typeof refreshStorageBadge === 'function') refreshStorageBadge();
     // [조석 N 뱃지] 사람이 볼 일(세션 연결 미설정·검토 실패·사용자 결정 필요·진전 없음)이 있으면 (admin_tide_year.js)
     if (typeof refreshTideYearBadge === 'function') refreshTideYearBadge();
+    // [클로드 N 뱃지] 답 안 한 「정하실 것」이나 세션에 전달 안 된 글이 있으면 (admin_claude_relay.js)
+    if (typeof refreshClaudeRelayBadge === 'function') refreshClaudeRelayBadge();
 
     // [v7 정리] 수집 실패 팝업 제거 — 오류 로그 탭에서 의심 사례 결정 UI 로 대체.
     //   (의심 사례 push 가 별도로 발사되므로 별도 팝업 불필요)
@@ -737,6 +751,10 @@ window.switchUnifiedAdminTab = function (tabId) {
             // [조석] 다음 해 조석 1년치 수집 게이지·검토 하위 탭 (js/admin/admin_tide_year.js)
             if (typeof renderTideYearTab === 'function') renderTideYearTab(body);
             else body.innerHTML = '<div style="padding:20px;color:#fca5a5;">조석 모듈(admin_tide_year.js)이 로드되지 않았습니다.</div>';
+        } else if (tabId === 'claude') {
+            // [클로드] 세션과 주고받는 대화방·정하실 것·예약 작업·보고함 (js/admin/admin_claude_relay.js)
+            if (typeof renderClaudeRelayTab === 'function') renderClaudeRelayTab(body);
+            else body.innerHTML = '<div style="padding:20px;color:#fca5a5;">클로드 모듈(admin_claude_relay.js)이 로드되지 않았습니다.</div>';
         } else if (tabId === 'ai') {
             renderUnifiedAiTab(body);
         } else if (tabId === 'locstatus') {
@@ -2024,142 +2042,31 @@ window.clearAllCollectFailuresAndRefresh = async function () {
 };
 
 // ============================================================================
-// (종합 통계) 상단 '종합 통계' 탭 — [이용자 현황] [사용량 통계] 하위탭 컨테이너
+// (종합 통계) 상단 '종합 통계' 탭 — 주제 탭 6개(요약·이용자·이용 패턴·특보 반응·기능·직군)
 // ============================================================================
 
 /**
- * 종합 통계 탭을 렌더링합니다. (기존 '이용자 현황' 상단 탭을 대체)
+ * 종합 통계 탭을 렌더링합니다.
  *
- * 2개 하위 탭으로 구성:
- *  1. [이용자 현황] 기존 renderUnifiedUsersContent() 를 그대로 호출 (구독 현황/방문자 통계 유지).
- *  2. [사용량 통계] 신규 renderUsageStatsContent() (admin_collect.js) — 기능별 사용량 분석.
+ * [2026-12-14 새 짜임] 사용자 「A안」 — 위쪽 주제 탭 6개. 틀과 새 화면은 admin_stats_insight.js 가 그리고,
+ *   전부터 있던 화면은 그 파일이 아래 함수들을 그대로 불러다 넣는다(다시 만들지 않았다):
+ *     이용자 = renderSubscriberTab(구독 현황 · 그 안에 「사용 상태」 칸) + renderUnifiedStatsContent(방문자 통계 — admin_collect.js)
+ *     기능   = renderUsageStatsContent(사용량 통계 — admin_collect.js)
+ *     직군   = renderAffiliationTab(설문 응답자의 직군 분포)
+ *   종전의 두 겹 탭([이용자 현황][사용량 통계] → [구독 현황][방문자 통계][사용자 소속])은 없앴다.
  *
- * [하위호환] switchUnifiedAdminTab('users') 로 진입해도 이 함수가 호출되며, 기본 활성
- *   하위탭은 [이용자 현황] 이라 기존 동작과 동일하게 보인다.
+ * [하위호환] switchUnifiedAdminTab('users') 로 들어와도 이 함수가 불린다.
  *
  * [연계]
  *  - admin.js → switchUnifiedAdminTab('stats'|'users') 에서 호출
- *  - admin.js → renderUnifiedUsersContent() (이용자 현황 하위탭)
- *  - admin_collect.js → renderUsageStatsContent() (사용량 통계 하위탭)
+ *  - admin_stats_insight.js → AdminStatsInsight.render(container)
  */
 function renderUnifiedComprehensiveStats(container) {
-    var subTabs = [
-        { id: 'users', name: '이용자 현황', icon: 'fa-chart-pie' },
-        { id: 'usage', name: '사용량 통계', icon: 'fa-gauge-high' }
-    ];
-
-    container.innerHTML = '<div class="admin-section-title"><i class="fa-solid fa-chart-line" style="color:#60a5fa;"></i> 종합 통계</div>'
-        + '<div class="admin-sub-tabs">'
-        + subTabs.map(function (t) {
-            return '<button class="comp-stats-sub-tab" data-tab="' + t.id + '" onclick="window.switchComprehensiveStatsSubTab(\'' + t.id + '\')">'
-                + '<i class="fa-solid ' + t.icon + '"></i> ' + t.name
-                + '</button>';
-        }).join('')
-        + '</div>'
-        + '<div id="comp-stats-sub-content"></div>';
-
-    /**
-     * 종합 통계 하위 탭 전환
-     *  - users: 기존 이용자 현황(구독 현황/방문자 통계) — renderUnifiedUsersContent 재사용 (변형 X)
-     *  - usage: 신규 사용량 통계 — renderUsageStatsContent (admin_collect.js)
-     */
-    window.switchComprehensiveStatsSubTab = function (tabId) {
-        document.querySelectorAll('.comp-stats-sub-tab').forEach(function (btn) {
-            if (btn.dataset.tab === tabId) btn.classList.add('active');
-            else btn.classList.remove('active');
-        });
-        var subContent = document.getElementById('comp-stats-sub-content');
-        if (!subContent) return;
-
-        if (tabId === 'usage') {
-            if (typeof renderUsageStatsContent === 'function') {
-                renderUsageStatsContent(subContent);
-            } else {
-                subContent.innerHTML = '<div style="color:#64748b;text-align:center;padding:40px;">사용량 통계 모듈을 불러올 수 없습니다.</div>';
-            }
-        } else {
-            // 기존 이용자 현황 — 절대 변형하지 않고 그대로 호출
-            if (typeof renderUnifiedUsersContent === 'function') {
-                renderUnifiedUsersContent(subContent);
-            } else {
-                subContent.innerHTML = '<div style="color:#64748b;text-align:center;padding:40px;">이용자 현황 모듈을 불러올 수 없습니다.</div>';
-            }
-        }
-    };
-
-    // 기본 하위 탭: 이용자 현황 (기존 동작 유지)
-    window.switchComprehensiveStatsSubTab('users');
-}
-
-// ============================================================================
-// (이용자 현황) 앱 이용자 현황 탭 렌더링
-// ============================================================================
-
-/**
- * 앱 이용자 현황 탭을 렌더링합니다.
- *
- * 2개 하위 탭으로 구성:
- * 1. [구독 현황] 푸시 구독자 수 + 해역별 구독자 분포 트리
- * 2. [방문자 통계] 기존 방문자 통계 (그래프, 필터, 상세 테이블) 그대로 통합
- *
- * [데이터 소스]
- * - GET /api/push-subscriber-stats → 구독자 수 + 해역별 카운트
- * - GET /api/stats/visitors → 날짜별/시간대별 방문 통계 (admin_collect.js에서 렌더)
- *
- * [연계]
- * - admin.js → showUnifiedAdminModal()에서 'users' 탭으로 이 함수를 호출
- * - admin_collect.js → renderUnifiedStatsContent()를 방문자 통계 하위탭에서 호출
- * - routes/push.js → /api/push-subscriber-stats API
- */
-async function renderUnifiedUsersContent(container) {
-    // 하위 탭 3개: 구독 현황 / 방문자 통계 / 사용자 소속(직군) 현황
-    var subTabs = [
-        { id: 'subscriber', name: '구독 현황', icon: 'fa-bell' },
-        { id: 'visitor', name: '방문자 통계', icon: 'fa-chart-line' },
-        { id: 'affiliation', name: '사용자 소속(직군) 현황', icon: 'fa-user-tag' }
-    ];
-
-    container.innerHTML = '<div class="admin-section-title"><i class="fa-solid fa-chart-pie" style="color:#8b5cf6;"></i> 앱 이용자 현황</div>'
-        + '<div class="admin-sub-tabs">'
-        + subTabs.map(function(t) {
-            return '<button class="users-sub-tab" data-tab="' + t.id + '" onclick="window.switchUsersSubTab(\'' + t.id + '\')">'
-                + '<i class="fa-solid ' + t.icon + '"></i> ' + t.name
-                + '</button>';
-        }).join('')
-        + '</div>'
-        + '<div id="users-sub-content"></div>';
-
-    /**
-     * 이용자 현황 하위 탭 전환
-     * - subscriber: 구독자 수 카드 + 해역별 구독자 분포 트리
-     * - visitor: 기존 방문자 통계 (그래프, 필터, 테이블) — admin_collect.js에서 렌더
-     *
-     * [연계] admin_collect.js → renderUnifiedStatsContent()
-     */
-    window.switchUsersSubTab = function(tabId) {
-        document.querySelectorAll('.users-sub-tab').forEach(function(btn) {
-            if (btn.dataset.tab === tabId) btn.classList.add('active');
-            else btn.classList.remove('active');
-        });
-        var subContent = document.getElementById('users-sub-content');
-        if (!subContent) return;
-
-        if (tabId === 'subscriber') {
-            renderSubscriberTab(subContent);
-        } else if (tabId === 'visitor') {
-            // 기존 방문자 통계 렌더 함수 호출 (admin_collect.js에 정의)
-            if (typeof renderUnifiedStatsContent === 'function') {
-                renderUnifiedStatsContent(subContent);
-            } else {
-                subContent.innerHTML = '<div style="color:#64748b;text-align:center;padding:40px;">방문자 통계 모듈을 불러올 수 없습니다.</div>';
-            }
-        } else if (tabId === 'affiliation') {
-            renderAffiliationTab(subContent);
-        }
-    };
-
-    // 기본 하위 탭: 구독 현황
-    window.switchUsersSubTab('subscriber');
+    if (window.AdminStatsInsight && typeof window.AdminStatsInsight.render === 'function') {
+        window.AdminStatsInsight.render(container);
+    } else {
+        container.innerHTML = '<div style="color:#64748b;text-align:center;padding:40px;">종합 통계 화면을 불러올 수 없습니다. 화면을 새로 열어 주세요.</div>';
+    }
 }
 
 /**
@@ -2172,7 +2079,7 @@ async function renderUnifiedUsersContent(container) {
  * [데이터 소스]
  * - GET /api/stats/affiliations → 설문(소속 문항) 기반 기기별 최신 소속 집계
  *
- * [연계] renderUnifiedUsersContent() → switchUsersSubTab('affiliation')
+ * [연계] admin_stats_insight.js → 종합 통계 「직군」 탭에서 호출
  */
 let affiliationChart = null; // 직군 분포 차트 인스턴스 (재생성 시 파괴용)
 
@@ -2213,7 +2120,8 @@ async function renderAffiliationTab(container) {
             + '<div style="font-size:1.6rem;font-weight:800;color:#8b5cf6;">' + total.toLocaleString() + '<span style="font-size:0.85rem;font-weight:400;color:#64748b;">명</span></div>'
             + '</div>'
             // 차트 + 표 2단
-            + '<div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:stretch;">'
+            // [2026-12-14] 좁은 화면(휴대폰)에서는 그림과 표를 위아래로 — 좌우 2단이면 표가 한 글자 폭으로 눌린다.
+            + '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px;align-items:stretch;">'
             + '<div style="background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.08);border-radius:14px;padding:16px;">'
             + '<div style="font-size:0.82rem;color:#94a3b8;margin-bottom:10px;font-weight:600;"><i class="fa-solid fa-chart-pie" style="margin-right:4px;color:#22d3ee;"></i> 직군 분포</div>'
             + '<div style="height:240px;position:relative;"><canvas id="affiliation-chart"></canvas></div>'
@@ -2284,7 +2192,7 @@ function escapeHtmlAdminAff(s) {
  * [데이터 소스]
  * - GET /api/push-subscriber-stats → 구독자 수 + 해역별 카운트
  *
- * [연계] renderUnifiedUsersContent() → switchUsersSubTab('subscriber')에서 호출
+ * [연계] admin_stats_insight.js → 종합 통계 「이용자」 탭에서 호출
  */
 /**
  * 구독 현황 하위 탭 렌더링
@@ -2305,7 +2213,7 @@ function escapeHtmlAdminAff(s) {
  *   등록 기기 수는 작은 글씨로 따로 보인다. 일별 기록에 active 가 없는 옛 날짜는 등록 기기 수로 그린다.
  *
  * [연계]
- * - renderUnifiedUsersContent() → switchUsersSubTab('subscriber')에서 호출
+ * - admin_stats_insight.js → 종합 통계 「이용자」 탭에서 호출 · 총계·ANDROID·iOS 카드 아래 #csi-use-status 자리에 「사용 상태」 칸을 끼운다(2026-12-14)
  * - services/subscriber_snapshot.js → 매일 자정 스냅샷 기록
  * - routes/push.js → /api/subscriber-history API
  */
@@ -2400,6 +2308,8 @@ async function renderSubscriberTab(container) {
             + platCard('android', 'background:rgba(16,185,129,0.14);color:#6ee7b7;border:1px solid rgba(16,185,129,0.4);')
             + platCard('ios', 'background:rgba(148,163,184,0.14);color:#e2e8f0;border:1px solid rgba(148,163,184,0.45);')
             + '</div>'
+            // [2026-12-14] 「사용 상태」(최근 30일 사용자·휴면) 칸이 들어올 자리 — 접었다 펴기. 아래에서 admin_stats_insight.js 가 채운다.
+            + '<div id="csi-use-status" style="margin-top:10px;margin-bottom:0;"></div>'
             // 증감 현황 — 표 하나(칸 = 합계·ANDROID·iOS)
             + '<div style="font-size:0.82rem;color:#94a3b8;font-weight:700;margin:18px 2px 8px;">증감 현황</div>'
             + '<div style="' + CARD + 'padding:6px 10px 8px;">'
@@ -2683,6 +2593,10 @@ async function renderSubscriberTab(container) {
 
         // ── 6. 전체 HTML 조립 후 렌더링 ──
         container.innerHTML = topHtml + retentionHtml + auditHtml + typhoonHtml + zoneHtml;
+        // 「사용 상태」 칸 채우기 — 이 칸이 실패해도 구독 현황은 그대로 보인다(그 파일이 제 칸 안에 실패를 적는다).
+        if (window.AdminStatsInsight && typeof window.AdminStatsInsight.mountUseStatus === 'function') {
+            window.AdminStatsInsight.mountUseStatus(document.getElementById('csi-use-status'));
+        }
 
         // ── 7. 차트 및 테이블 렌더링 ──
         // 이력 데이터를 날짜순으로 정렬
@@ -4081,12 +3995,120 @@ async function renderUnifiedVersionContent(container) {
             </button>
         </div>
 
+        <!-- 이 휴대폰의 앱 안 업데이트 진단 (2026-12-14) — 사용자: 「원인진단 한줄도 작업에 반영하자.」 renderInAppUpdateDiag 가 채운다 -->
+        <div style="margin-bottom:20px;padding:14px;background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.08);border-radius:10px;">
+            <div style="color:#e2e8f0;font-size:0.9rem;font-weight:700;margin-bottom:8px;"><i class="fa-solid fa-stethoscope" style="color:#8b5cf6;"></i> 이 휴대폰의 앱 안 업데이트 진단</div>
+            <div id="ver-inapp-diag" style="color:#cbd5e1;font-size:0.82rem;line-height:1.7;white-space:pre-line;"></div>
+            <button type="button" id="ver-inapp-diag-btn" onclick="checkInAppUpdateNow()" style="margin-top:10px;padding:9px 14px;background:rgba(139,92,246,0.15);color:#c4b5fd;border:1px solid rgba(139,92,246,0.4);border-radius:8px;cursor:pointer;font-size:0.85rem;font-weight:600;">
+                <i class="fa-solid fa-rotate"></i> 지금 Play 에 물어보기
+            </button>
+            <div id="ver-inapp-diag-now" style="color:#cbd5e1;font-size:0.82rem;line-height:1.7;margin-top:8px;white-space:pre-line;"></div>
+        </div>
+
         <!-- 적용 버튼 -->
         <button id="ver-apply-btn" onclick="applyVersionUpdate()" style="width:100%;padding:14px;background:linear-gradient(135deg,#8b5cf6,#7c3aed);color:#fff;border:none;border-radius:8px;cursor:pointer;font-weight:700;font-size:1rem;box-shadow:0 4px 12px rgba(139,92,246,0.3);">
             <i class="fa-solid fa-check"></i> 적용
         </button>
     `;
+    renderInAppUpdateDiag();
 }
+
+// [앱 안 업데이트 진단 2026-12-14]
+//   사용자: 「내 주폰에서는 업데이트하라고 안나오네? 플레이스토어에는 업데이트하라고 써있는데」 · 「원인진단 한줄도 작업에 반영하자.」
+//   앱은 켤 때 Play 에 "새 버전 있나"를 묻고, 그 답에 따라 창을 띄우거나 조용히 넘어간다(capacitor-plugins.js tryInAppUpdate).
+//   조용히 넘어간 까닭이 화면 어디에도 없어 휴대폰마다 왜 다른지 알 수 없었다 → 그 휴대폰에서 이 탭을 열면 보인다.
+
+/** 시각(ms)을 한국 시각 글로. 예: kstText(1765641600000) → '12. 14. 오전 01:00' */
+function kstText(ms) {
+    return new Date(ms).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+}
+
+/**
+ * 앱을 켤 때 남은 진단 한 줄을 사람 말로 바꾼다.
+ * 예: describeInAppUpdateStep({ step: 'not-available' }) → 'Play 가 "새 버전 없음"이라고 답했습니다 → 아무것도 띄우지 않았습니다. …'
+ * @param {{step:string, detail?:string}|null} rec - window.SeagnalInAppUpdateDiag.last()
+ * @returns {string}
+ * [연계] step 이름은 capacitor-plugins.js noteInAppUpdate 가 적는 것과 1:1 이다(시험 test_inapp_update_flow.js 가 양쪽을 대조한다)
+ */
+function describeInAppUpdateStep(rec) {
+    if (!rec || !rec.step) return '기록이 없습니다. 앱을 완전히 껐다 켠 뒤 다시 보세요(이 기록은 2026-12-14 이후 앱을 켤 때부터 남습니다).';
+    var why = rec.detail ? '(' + rec.detail + ')' : '';
+    var OLD_WAY = ' → 서버 버전(위 latestVersion)과 견주어 안내 창을 띄웁니다.';
+    var T = {
+        'no-plugin': '이 앱에는 앱 안 업데이트 기능이 없습니다(1.3.0 이전 앱).' + OLD_WAY,
+        'check-failed': 'Play 에 물을 수 없었습니다' + why + '.' + OLD_WAY,
+        'check-empty': 'Play 가 빈 답을 줬습니다.' + OLD_WAY,
+        'unknown': 'Play 가 "모름"이라고 답했습니다.' + OLD_WAY,
+        'downloaded': '새 버전을 이미 다 받아 뒀습니다 → 화면 아래 「다시 시작」 띠가 뜹니다.',
+        'in-progress': '새 버전을 뒤에서 내려받는 중입니다 → 다 받으면 「다시 시작」 띠가 뜹니다.',
+        'not-available': 'Play 가 "새 버전 없음"이라고 답했습니다 → 아무것도 띄우지 않았습니다. (플레이스토어 화면에 「업데이트」가 보여도 앱에는 이렇게 답할 수 있습니다.)',
+        'not-flexible': '새 버전은 있는데 Play 가 앱 안에서 받는 방식을 허용하지 않았습니다.' + OLD_WAY,
+        'gap': '새 버전이 있지만 24시간 안에 이미 한 번 물어서 이번에는 묻지 않았습니다.',
+        'asking': 'Play 의 「업데이트할까요?」 창을 띄웠습니다(답하기 전에 앱이 꺼졌거나 아직 창이 떠 있습니다).',
+        'asked-accepted': 'Play 의 「업데이트할까요?」 창에서 [업데이트]를 눌렀습니다 → 뒤에서 내려받습니다.',
+        'asked-later': 'Play 의 「업데이트할까요?」 창을 띄웠는데 받지 않았습니다(나중에·창 닫음) → 24시간 뒤에 다시 묻습니다.',
+        'start-failed': 'Play 창을 띄우지 못했습니다' + why + '.' + OLD_WAY,
+    };
+    return T[rec.step] || ('알 수 없는 기록입니다: ' + rec.step);
+}
+
+/**
+ * 지금 Play 에 물어본 답을 사람 말로 바꾼다.
+ * 예: describePlayAnswer({ info: { known: true, updateAvailable: true, flexibleAllowed: true, availableVersionCode: 18 } }) → '새 버전 있음(판 번호 18) · 앱 안에서 받을 수 있음'
+ * @param {{info?:object, error?:string}} r - window.SeagnalInAppUpdateDiag.checkNow() 결과  @returns {string}
+ */
+function describePlayAnswer(r) {
+    if (!r) return '답이 없습니다.';
+    if (r.error === 'no-plugin') return '이 앱에는 앱 안 업데이트 기능이 없습니다(1.3.0 이전 앱이거나 브라우저).';
+    if (r.error) return 'Play 에 물을 수 없습니다(' + r.error + ').';
+    var i = r.info;
+    if (!i) return 'Play 가 빈 답을 줬습니다.';
+    var code = i.availableVersionCode ? '(Play 가 가진 판 번호 ' + i.availableVersionCode + ')' : '';
+    if (i.known === false) return 'Play 가 "모름"이라고 답했습니다.';
+    if (i.downloaded) return '새 버전을 이미 다 받아 뒀습니다' + code + '.';
+    if (i.inProgress) return '새 버전을 내려받는 중입니다' + code + '.';
+    if (!i.updateAvailable) return '새 버전 없음' + code + ' — Play 가 이 휴대폰에는 업데이트가 없다고 답합니다.';
+    return '새 버전 있음' + code + ' · ' + (i.flexibleAllowed ? '앱 안에서 받을 수 있음' : '앱 안에서 받는 방식은 불가');
+}
+
+/**
+ * 버전 탭의 「이 휴대폰의 앱 안 업데이트 진단」 칸을 채운다(앱을 켤 때의 기록 + 마지막으로 물은 때).
+ * 예: 설치 앱에서 탭을 열면 → 「앱을 켤 때(12. 14. 오전 01:00): Play 가 "새 버전 없음"이라고 답했습니다 …」
+ * [연계] ← renderUnifiedVersionContent / → window.SeagnalInAppUpdateDiag(capacitor-plugins.js)
+ */
+function renderInAppUpdateDiag() {
+    var el = document.getElementById('ver-inapp-diag');
+    if (!el) return;
+    var D = window.SeagnalInAppUpdateDiag;
+    var native = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
+    if (!D || !native) {
+        el.textContent = '설치한 앱(안드로이드)에서 이 탭을 열어야 보입니다. 브라우저·아이폰에는 앱 안 업데이트가 없습니다.';
+        var btn = document.getElementById('ver-inapp-diag-btn');
+        if (btn) btn.style.display = 'none';
+        return;
+    }
+    var rec = D.last(), askedAt = D.askedAt();
+    var lines = ['· 앱을 켤 때' + (rec && rec.at ? '(' + kstText(rec.at) + ')' : '') + ': ' + describeInAppUpdateStep(rec)];
+    lines.push('· Play 창을 마지막으로 띄운 때: ' + (askedAt ? kstText(askedAt) + ' — 이때부터 24시간은 다시 묻지 않습니다.' : '없음'));
+    el.textContent = lines.join('\n');
+}
+
+/**
+ * [지금 Play 에 물어보기] — 지금 이 순간 Play 가 이 휴대폰에 뭐라고 답하는지 보여 준다(창을 띄우거나 기록을 바꾸지 않는다).
+ * 예: 버튼 누름 → 「지금 Play 의 답(12. 14. 오전 01:05): 새 버전 있음(Play 가 가진 판 번호 18) · 앱 안에서 받을 수 있음」
+ * [연계] ← 버전 탭 #ver-inapp-diag-btn / → window.SeagnalInAppUpdateDiag.checkNow
+ */
+window.checkInAppUpdateNow = async function () {
+    var out = document.getElementById('ver-inapp-diag-now'), btn = document.getElementById('ver-inapp-diag-btn');
+    var D = window.SeagnalInAppUpdateDiag;
+    if (!out || !D) return;
+    if (btn) btn.disabled = true;
+    out.textContent = 'Play 에 묻는 중…';
+    var r = await D.checkNow();
+    out.textContent = '· 지금 Play 의 답(' + kstText(Date.now()) + '): ' + describePlayAnswer(r);
+    if (btn) btn.disabled = false;
+};
+// [앱 안 업데이트 진단 끝]
 
 /**
  * 입력 중인 업데이트 메시지로 사용자 안내 창을 이 화면에서만 띄워 본다(저장·발송 없음).

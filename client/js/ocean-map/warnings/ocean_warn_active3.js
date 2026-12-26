@@ -9,6 +9,7 @@
  *  - 서버 API      : 없음
  *  - 마크업        : 없음 (폴리곤 OL Style 만 반환)
  *  - 나를 쓰는 곳  : ns._styler — ocean_warn_active4.js _activate 가 OceanWarnZone.setActiveStyler(ns._styler)로 등록
+ *                    ns._styleAlways(켜짐 여부와 무관) — js/pc-layout/pc_alert_map.js(PC 화면 특보 전용 지도)
  * ============================================================================
  *
  * [등록 흐름]
@@ -30,92 +31,47 @@
     if (!ns) return;
 
     // ────────────────────────────────────────────────────────────────────
-    // 빗금 패턴 캐시
+    // 발효 전 점무늬 (바다 구역)
     // ────────────────────────────────────────────────────────────────────
-    //
-    // [용도]
-    //   주의보·경보 단계 fill 에 사용할 CanvasPattern 을 생성/캐시.
-    //   같은 (베이스 색상, 빗금 색상, dpr) 조합에 대해 매 스타일러 호출마다
-    //   캔버스를 다시 만들면 낭비 → 키로 한 번만 생성하고 재사용.
-    //
-    // [DPR 인지 — 모바일에서 점처럼 보이지 않게 하는 핵심]
-    //   OL 의 합성 캔버스는 HiDPI(devicePixelRatio 배율) 로 렌더되며,
-    //   createPattern 의 tiling 단위는 CSS 픽셀이 아닌 캔버스 device 픽셀.
-    //   → 단순히 14×14 캔버스를 만들면 DPR=3 폰에서 14/3 ≈ 4.67 CSS px 로
-    //     너무 좁게 표출되어 빗금이 점처럼 보임.
-    //   → 캔버스 크기를 TILE_CSS * dpr 로 두고 ctx.scale(dpr,dpr) 로 보정해
-    //     "어느 디바이스에서도 동일한 CSS 픽셀 수의 간격" 을 보장.
-    //
-    // [지도 줌 무관성]
-    //   CanvasPattern 은 화면(픽셀) 단위로 tile 되므로 지도 줌 변경에 영향
-    //   받지 않음 — 사용자가 줌인/아웃 해도 빗금 간격은 항상 동일 px.
-    //
-    // [패턴 사양]
-    //   14 CSS px 타일에 / 방향(forward slash) 대각선 1줄 + 좌상/우하 모서리
-    //   짧은 보정선 → 인접 타일과 끊김 없이 자연스럽게 이어짐.
-    //   빗금 두께 2.5 CSS px, perpendicular 간격 약 14/√2 ≈ 9.9 CSS px.
-    // ────────────────────────────────────────────────────────────────────
+    //   2026-12-26 전에는 여기에 주의보·경보 빗금 무늬(_stripeFillPattern)가 있었다 — 사용자가 단계 구분을 「진하기」로 정해 없앴다
+    //   (ocean_warn_active1.js 「단계별 그림」의 사용자 원문).
     var _patternCache = {};
 
-    function _stripeFillPattern(baseRgba, stripeRgba, cross) {
-        var dpr = window.devicePixelRatio || 1;
-        var key = baseRgba + '|' + stripeRgba + '|' + dpr + (cross ? '|x' : '');
+    /**
+     * 발효 전인 바다 구역 안에 까는 연한 점무늬(CanvasPattern). 바탕은 투명 — 면을 칠하지 않는다.
+     * 예: _dotFillPattern('30, 64, 175') → 9px 간격으로 남색 연한 점(반지름 0.95px · 진하기 0.42)이 찍힌 무늬
+     * 무늬는 화면 픽셀 단위로 깔리므로 지도를 확대·축소해도 점 간격은 같다. 캔버스는 기기 배율(devicePixelRatio)만큼 크게 만들어
+     * 고해상도 폰에서도 같은 CSS 픽셀 간격이 되게 한다(같은 색·배율은 한 번만 만든다).
+     * @param {string} rgb 특보 종류 색 'r, g, b' @returns {CanvasPattern}
+     * [연계] ← _coloredStyle / → ocean_warn_active1.js _const.UPCOMING(점 간격·크기·진하기)
+     */
+    function _dotFillPattern(rgb) {
+        var dpr = window.devicePixelRatio || 1, U = ns._const.UPCOMING;
+        var key = rgb + '|' + dpr;
         if (_patternCache[key]) return _patternCache[key];
-
-        var TILE_CSS = 14;     // 타일 변 길이 (CSS px)
-        var LINE_W = 1.25;     // 빗금 두께 (CSS px) — 사용자 피드백으로 2.5 → 1.25
-                               // 14 CSS px 타일 대비 약 9% → 또렷하지만 답답하지 않음
-
         var c = document.createElement('canvas');
-        c.width = Math.round(TILE_CSS * dpr);
-        c.height = Math.round(TILE_CSS * dpr);
+        c.width = c.height = Math.round(U.dotTile * dpr);
         var x = c.getContext('2d');
-        x.scale(dpr, dpr);  // 이후 모든 좌표는 CSS px 기준
-
-        // 1) 베이스 색 (특보 종류색 + 단계별 알파) — 타일 전체
-        x.fillStyle = baseRgba;
-        x.fillRect(0, 0, TILE_CSS, TILE_CSS);
-
-        // 2) 대각선 빗금 (/ 방향: 좌하단 → 우상단)
-        //    좌상단 보정선 + 메인 가로지르는 1줄 + 우하단 보정선 → 시원한 간격
-        x.strokeStyle = stripeRgba;
-        x.lineWidth = LINE_W;
-        x.lineCap = 'square';
+        x.scale(dpr, dpr);   // 이후 좌표는 CSS px
+        x.fillStyle = 'rgba(' + rgb + ',' + U.dotAlpha + ')';
         x.beginPath();
-        x.moveTo(-3, 3);                          // 좌상단 모서리 보정 (이전 타일 연속)
-        x.lineTo(3, -3);
-        x.moveTo(0, TILE_CSS);                    // 메인선 (타일 중앙 가로지름)
-        x.lineTo(TILE_CSS, 0);
-        x.moveTo(TILE_CSS - 3, TILE_CSS + 3);     // 우하단 모서리 보정 (다음 타일 시작)
-        x.lineTo(TILE_CSS + 3, TILE_CSS - 3);
-        // 3) [새 모드 · 경보] 반대 방향(\ : 좌상단 → 우하단) 빗금을 하나 더 그어 ✕ 격자로 만든다.
-        //    2026-11-22 사용자 「주의보와 경보가 … 거의 동일해서 잘 안보임 … 경보는 추가로 좌측 상단에서
-        //    우측 하단으로 내려오는 대각선이 있으면 좋겠어 … (태풍 경보도 동일하게 반영)」
-        if (cross) {
-            x.moveTo(-3, TILE_CSS - 3);               // 좌하단 모서리 보정
-            x.lineTo(3, TILE_CSS + 3);
-            x.moveTo(0, 0);                           // 메인선
-            x.lineTo(TILE_CSS, TILE_CSS);
-            x.moveTo(TILE_CSS - 3, -3);               // 우상단 모서리 보정
-            x.lineTo(TILE_CSS + 3, 3);
-        }
-        x.stroke();
-
-        var pattern = x.createPattern(c, 'repeat');
-        _patternCache[key] = pattern;
-        return pattern;
+        x.arc(U.dotTile / 2, U.dotTile / 2, U.dotRadius, 0, Math.PI * 2);
+        x.fill();
+        return (_patternCache[key] = x.createPattern(c, 'repeat'));
     }
 
     /**
      * 색칠된 OL Style 객체 생성.
      *
      * [디자인]
-     *   - fill:
-     *       · upcoming(예비): 종류별 RGB + 알파 0.25 (단색만)
-     *       · 주의보       : 종류별 RGB + 알파 0.40 + 회색 대각선 빗금 (gray-600)
-     *       · 경보         : 종류별 RGB + 알파 0.55 + 빨간 대각선 빗금 (red-600)
-     *     단계별 빗금 패턴은 _stripeFillPattern() 로 8×8 CanvasPattern 생성 → 캐시.
-     *   - stroke: 종류별 RGB + 0.95 alpha (모든 단계 동일) — 윤곽선 또렷
+     *   - fill (사용자 확정 2026-12-26 — ocean_warn_active1.js 「단계별 그림」):
+     *       · upcoming(발효 전): 칠하지 않는다 — 연한 점무늬만(_dotFillPattern)
+     *       · 주의보          : 종류별 RGB + 알파 0.34 (연하게)
+     *       · 경보            : 종류별 RGB + 알파 0.82 (진하게)
+     *   - stroke:
+     *       · upcoming : 종류 색 점선 [7,5] 2.3px
+     *       · 주의보   : 종류 색 1.5px
+     *       · 경보     : 한 단계 짙은 색(palette.dark) 2.6px
      *   - 메인(부모) feature 는 라벨 표시(기존과 동일하게 흰색 글씨 + 검은 외곽)
      *   - 자식 feature 는 라벨 미표시 (부모 색을 따라가는 것이므로 라벨 중복 방지)
      *
@@ -213,35 +169,24 @@
         var stroke;
         if (isSelected) {
             // 선택 강조: ocean_warn_zone.js OFF 상태 메인 outline 색(노란) 사용
-            // 굵기·실선으로 종류 색(초록/빨강) 위에서도 또렷이 식별
+            // 굵기·실선으로 종류 색(남색/빨강) 위에서도 또렷이 식별
             stroke = new ol.style.Stroke({
                 color: 'rgba(255, 200, 80, 0.95)',
                 width: 2.5,
                 lineDash: null
             });
         } else {
+            // 단계별 테두리(2026-12-26): 발효 전 = 점선 · 주의보 = 종류 색 · 경보 = 짙은 색 굵게.
+            //   자식(연안바다·평수구역)은 종전대로 가는 점선 [5,3] 1.6px — 색만 단계를 따른다.
+            var U = ns._const.UPCOMING, up = info.stage === 'upcoming', warn = info.stage === '경보';
             stroke = new ol.style.Stroke({
-                color: 'rgba(' + rgb + ',' + strokeAlpha + ')',
-                width: (kind === 'main') ? 2.0 : 1.6,
-                // 메인은 실선 (활성 강조), 자식은 점선 (구분 유지)
-                lineDash: (kind === 'main') ? null : [5, 3]
+                color: up ? 'rgba(' + rgb + ',' + U.strokeAlpha + ')' : (warn && palette.dark) ? 'rgb(' + palette.dark + ')' : 'rgba(' + rgb + ',' + strokeAlpha + ')',
+                width: (kind !== 'main') ? 1.6 : up ? U.seaWidth : warn ? 2.6 : 1.5,
+                lineDash: (kind !== 'main') ? [5, 3] : up ? U.seaDash : null
             });
         }
-        // fill: 단계별 분기.
-        // - upcoming        : 단색 fill (기존 동작 유지)
-        // - 주의보 / 경보   : 단색 베이스 + 대각선 빗금 패턴 (신규)
-        //   STAGE_STRIPE_RGBA 에서 단계별 빗금 색을 가져와 _stripeFillPattern 으로
-        //   캔버스 패턴 생성. 결과 CanvasPattern 을 ol.style.Fill 의 color 에 직접
-        //   넘김 (OL Fill 은 string·CanvasPattern 둘 다 지원).
-        var baseRgba = 'rgba(' + rgb + ',' + fillAlpha + ')';
-        var stripeRgba = ns._const.STAGE_STRIPE_RGBA[info.stage];
-        // 경보의 ✕ 격자는 새 모드(body.om-mode)에서만 — 평소 화면은 종전 한 방향 빗금 그대로
-        //   ★단계 값은 한글 '경보' 다(ocean_warn_active1.js STAGE_STRIPE_RGBA 의 열쇠 · _resolveStage). 2026-11-22 에 넣을 때 'warn' 으로 견줘
-        //     한 번도 참이 아니었다 — 범례(CSS)만 ✕ 로 보이고 지도는 한 방향 빗금이었다(사용자 2026-11-24 「경보는 빗금이 x자로 되어야하는데」).
-        var crossHatch = info.stage === '경보' && document.body.classList.contains('om-mode');
-        var fillColorOrPattern = stripeRgba
-            ? _stripeFillPattern(baseRgba, stripeRgba, crossHatch)
-            : baseRgba;
+        // fill: 발효 전은 칠 없이 연한 점무늬(CanvasPattern — OL Fill 은 글자·CanvasPattern 둘 다 받는다), 주의보·경보는 진하기만 다른 단색.
+        var fillColorOrPattern = info.stage === 'upcoming' ? _dotFillPattern(rgb) : 'rgba(' + rgb + ',' + fillAlpha + ')';
         var fill = new ol.style.Fill({ color: fillColorOrPattern });
 
         // [S13-B] 메인(부모) feature 의 fill 만 _holedGeometry 적용 (있을 때),
@@ -438,12 +383,10 @@
      * @returns {ol.style.Style|ol.style.Style[]|null}
      *          truthy 반환 시 ocean_warn_zone.js 가 그 스타일 사용,
      *          null 반환 시 ocean_warn_zone.js 의 기본 outline 사용.
+     * [켜짐 여부와 무관하게 계산] 색칠 모드(_state.active)를 보지 않는다 — PC 화면의 특보 전용 지도
+     *          (js/pc-layout/pc_alert_map.js)가 쓴다. 해양종합정보 지도는 아래 _styler(켜졌을 때만)를 쓴다.
      */
-    ns._styler = function (feature, kind) {
-        // 토글 OFF 상태에선 절대 색칠 안 함 (안전망 — 보통 setActiveStyler(null) 로
-        // 이미 해제되어 있지만 race condition 대비)
-        if (!ns._state.active) return null;
-
+    ns._styleAlways = function (feature, kind) {
         // [자식(sub) feature 정책 — main S9-D 자체 색칠 + 우리 자식 라벨 결합]
         //
         // 두 개의 머지된 정책을 함께 적용:
@@ -505,5 +448,13 @@
         // 활성 zone 아님 (해제됐거나 처음부터 색칠 가능 특보 없음)
         // 메인은 옅은 회색 점선 + 라벨 → 활성 zone 을 시각적으로 부각
         return _dimmedOutlineStyle(kind, feature);
+    };
+
+    /** 색칠 모드가 켜져 있을 때만 색칠 스타일을 준다(해양종합정보 지도용 — 동작은 종전과 같다). [연계] ← ocean_warn_zone.js / → _styleAlways */
+    ns._styler = function (feature, kind) {
+        // 토글 OFF 상태에선 절대 색칠 안 함 (안전망 — 보통 setActiveStyler(null) 로
+        // 이미 해제되어 있지만 race condition 대비)
+        if (!ns._state.active) return null;
+        return ns._styleAlways(feature, kind);
     };
 })();

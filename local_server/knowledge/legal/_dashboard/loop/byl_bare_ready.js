@@ -95,8 +95,8 @@ if (fs.existsSync(BASE)) { try { base = JSON.parse(fs.readFileSync(BASE, 'utf8')
 console.log(`  계층 접두 없는 별표 파일 ${total}개`);
 console.log(`    ✅ 열린다        ${String(cur.열린다).padStart(5)}   선언줄이 파일명과 맞고 본문도 있다`);
 console.log(`    ·  본문없음      ${String(cur.본문없음).padStart(5)}   "[별표 7] 삭제" 꼴 — 원문이 있는 척하지 않는다(정상)`);
-console.log(`    ❌ 번호어긋남    ${String(cur.번호어긋남).padStart(5)}   파일명 번호 ≠ 내용 번호 (수집 때 "의M" 이 떨어진 것) → 3-34`);
-console.log(`    ❌ 선언못읽음    ${String(cur.선언못읽음).padStart(5)}   머리에서 [별표 N] 꼴을 못 찾았다`);
+console.log(`    ⚠ 번호어긋남    ${String(cur.번호어긋남).padStart(5)}   파일명 번호 ≠ 내용 번호 (수집 때 "의M" 이 떨어진 것) → 3-34`);
+console.log(`    ⚠ 선언못읽음    ${String(cur.선언못읽음).padStart(5)}   머리에서 [별표 N] 꼴을 못 찾았다`);
 
 if (!argv.includes('--gate')) process.exit(0);
 if (!base) { console.log('  ⚠기준선이 없다 — --update 로 먼저 구워라'); process.exit(1); }
