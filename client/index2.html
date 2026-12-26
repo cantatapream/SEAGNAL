@@ -2597,6 +2597,11 @@
         }
     </style>
     <script>window.__SEAGNAL_PAGE = 'index2';</script>
+    <!-- [시작 화면 — 2026-12-26] 물이 차오르는 시작 화면을 그리는 부품. **머리의 첫 스크립트**여야 한다(순서 변경 금지).
+         여기서는 그리기를 맡을 별도 일꾼(Web Worker)과 캔버스만 미리 만들어 둔다. 아래 파일들을 받는 사이에 준비가 끝나서,
+         <body> 의 #splash-screen 뒤 인라인 스크립트(SplashWater.start)가 부르면 곧바로, 앱이 다른 스크립트를 읽느라 바쁜 동안에도 끊기지 않고 그린다.
+         (상세: js/splash/README.md 「일꾼」) -->
+    <script src="js/splash/splash_water.js?v=SplashWorker_20261226"></script>
     <title>SEA:GNAL(바다:그 날의 신호)</title>
     <meta property="og:title" content="SEA:GNAL(바다:그 날의 신호)">
     <!-- [공유 미리보기] 카카오톡 등에 링크를 보내면 보이는 그림·설명 (2026-11-19 사용자 지정 그림)
@@ -3153,7 +3158,7 @@
         };
     })();
     </script>
-    <script src="js/splash/splash_water.js?v=SplashWater_20261226"></script><!-- 새 시작 화면(물이 차오르는 화면)을 그린다 — 위 SplashProgress 다음 · 다른 스크립트보다 먼저(화면이 뜨자마자 그리기 시작해야 한다). 순서 변경 금지 -->
+    <script>if (window.SplashWater) window.SplashWater.start();</script><!-- 새 시작 화면(물이 차오르는 화면)을 그리기 시작한다 — 위 #splash-screen · SplashProgress 다음, 다른 스크립트보다 먼저(화면이 뜨자마자 그려야 한다). 그리는 부품(js/splash/splash_water.js)은 <head> 맨 앞에서 미리 받는다. 순서 변경 금지 -->
 
     <div class="app-container">
         <!-- Header -->
