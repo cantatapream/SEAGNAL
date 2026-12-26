@@ -268,7 +268,7 @@ bash scripts/refactor/verify_all.sh      # 게이트 + 스위트 전부
 | — | 서버 스모크 (대표 엔드포인트) | (`verify_all.sh` 안에서 바로) |
 | `V6` | API 자식 오염 가드 | (`verify_all.sh` 안에서 바로) |
 
-### ⓑ 테스트 스위트 273 개 — 같은 게이트가 이어서 돈다
+### ⓑ 테스트 스위트 274 개 — 같은 게이트가 이어서 돈다
 
 | 검사 이름 | 무엇을 못박나 |
 |---|---|
@@ -508,6 +508,7 @@ bash scripts/refactor/verify_all.sh      # 게이트 + 스위트 전부
 | `test_web_push_personal` | 한 사람에게만 가는 알림(관리자와 대화 답변 · AI 답변 완료)이 아이폰·아이패드 홈 화면 앱 구독 줄에도 가는지 본다. |
 | `test_gale_status` | 강풍특보 상태 계산 검증 |
 | `test_gale_map_ui` | 해양종합정보 지도의 강풍특보 색칠(ocean_warn_gale.js)을 실제 Chromium 으로 본다 — |
+| `test_warn_land_hole_ui` | 「특보 현황」 지도에서 **색이 칠해진 육지 구역 자리에는 바다 색을 칠하지 않는가**를 실제 Chromium 으로 본다. |
 | `test_location_alert_exposure` | 위치기반 「노출 범위」(일반 공개/관리자만/모두 비노출) 검증 |
 | `test_inapp_update_flow` | 앱 안 업데이트(유연형) 화면 흐름 검증 |
 | `test_push_device_test` | 「직접 발송」의 "이 휴대폰에만 보내기(시험)" 검증 |
