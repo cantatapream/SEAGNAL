@@ -2838,6 +2838,7 @@
         var head = '<div class="nrya-notice-box"><span class="nrya-em"><i class="fa-solid fa-satellite-dish" aria-hidden="true"></i></span>' + now.join(' · ') + '</div>' +
           (d.tokenConfigured ? '' : '<div class="nrya-notice-box nrya-err"><span class="nrya-em"><i class="fa-solid fa-key" aria-hidden="true"></i></span>서버에 머지 열쇠(GITHUB_MERGE_TOKEN)가 없어 자동 머지·머지 버튼이 동작하지 않습니다. Fly secrets 를 확인해 주세요.</div>');
         var prs = d.prs || [];
+        refreshAdminStats();   // 위 「자동반영」 숫자도 같이 다시 센다 — 이 응답에서 서버가 PR 을 새로 읽는다(목록은 비었는데 숫자 1 이 남던 것, 2026-12-26)
         listEl.innerHTML = head + (prs.length ? prs.map(autorunCardHTML).join('')
           : '<div class="nrya-notice-box"><span class="nrya-em"><i class="fa-solid fa-circle-check" aria-hidden="true"></i></span>자동 반영이 올린 PR 이 아직 없습니다.</div>');
       }).catch(function (e) { listEl.innerHTML = '<div class="nrya-notice-box nrya-err"><span class="nrya-em"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i></span>네트워크 오류: ' + esc(String(e && e.message || e)) + '</div>'; });
@@ -2910,7 +2911,7 @@
       }).then(function (d) {
         if (d && d._denied) { showErr('관리자 로그인 필요'); b.disabled = false; b.innerHTML = '<i class="fa-solid fa-code-merge" aria-hidden="true"></i> 머지'; return; }
         if (!d || !d.ok) { showErr('머지하지 못했습니다 — ' + ((d && (d.why || d.error)) || '알 수 없는 오류')); b.disabled = false; b.innerHTML = '<i class="fa-solid fa-code-merge" aria-hidden="true"></i> 머지'; b.classList.remove('nrya-btn-danger'); return; }
-        load(); refreshAdminStats();
+        load();
       }).catch(function (e) { showErr('네트워크 오류: ' + String(e && e.message || e)); b.disabled = false; b.innerHTML = '<i class="fa-solid fa-code-merge" aria-hidden="true"></i> 머지'; });
     });
     load();
