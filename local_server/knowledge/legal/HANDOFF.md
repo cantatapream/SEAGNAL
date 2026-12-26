@@ -1554,6 +1554,14 @@ reach_eval 20→**18** · xref 0. **기준선은 하나도 건드리지 않았�
 ## 작업 로그 (append-only · 최신이 위)
 > 형식: `### [YYYY-MM-DD HH:MM KST] 🟢착수 / ✅완료 — 제목` + 무엇을·어떻게·진행률·다음.
 
+### [2026-12-26 11:54 KST] ✅완료 — 특보 현황 지도 — 경보를 0.42 + 붉은 대각선 빗금으로(사용자 확정 나-3)
+사용자(2026-12-26 11:30 KST) 「경보 색상이 좀 진한것 같은데 … 지금은 너무 진한 것 같아.」 → 실제 앱 화면 시안 21장 → 「진하기 42%에 빗금으로하자.」「대각선 하나만」(11:43). 고친 것: ocean_warn_active1.js STAGE_FILL_ALPHA['경보'] 0.82→0.42 · ALERT_COLORS 에 stripe(풍랑·강풍 rgba(248,113,113,0.55) · 태풍 rgba(127,29,29,0.6)) / ocean_warn_active3.js _stripeFillPattern(「/」 방향 한 줄, 14px·1.25px) 되살려 경보 칠에 사용·ns 로 내보냄 / ocean_warn_gale.js 육지 경보도 같은 무늬 / index2.html 범례 경보 칸 3개(repeating-linear-gradient) + 바뀐 파일 5개 ?v=Stripe_20261226 / ocean_cctv.js ⓘ 안내 글 / pc_alert_map.js 머리말. 태풍 경보 빗금 색은 사용자가 정하지 않아 실제 화면에서 밝은 빨강·짙은 빨강·흰색을 견줘 짙은 빨강으로 정함(사용자에게 알림, README 에 근거). 검사: test_gale_map_ui 36 · test_warn_land_hole_ui 10 · test_ocean_menu_ui 30 전부 통과(실패 0줄). 일부러 고장 내 보는 확인(변이)은 사용자 지시 「검사없이 바로 시안재공하고 머지하자」(11:50)로 중간에 멈춰 결과가 없다 — 전체 verify_all 도 돌리지 않음(병합 뒤 깃허브 결과만 확인). 실제 앱 화면 사진 3장 /mnt/project-files/gale/경보빗금_*.png. 다음: 병합·배포 확인, 병합 뒤 깃허브 전체 검사 결과 확인.
+
+
+### [2026-12-26 11:43 KST] 🟢착수 — 특보 현황 지도 — 경보 색을 연하게(진하기 42%) + 붉은 대각선 빗금(시안 나-3)
+Shin 2026-12-26 11:30 「경보 색상이 좀 진한것 같은데 좀 더 연하게 할 수 있니? … 대각선 빨간색 줄이라던가 기존에 넣었던 것처럼 … 시안을 다양하게 만들어봐.」 → 시안 21장(https://claude.ai/artifact/Xraxc1MfMaAKW5CET2P244) → 11:43 「진하기 42%에 빗금으로하자.」 「대각선 하나만」. 할 일: STAGE_FILL_ALPHA 경보 0.82→0.42 + 경보 칠에 붉은 대각선 빗금(풍랑·강풍·태풍, 12월 26일 전의 _stripeFillPattern 한 방향), 범례·안내 글·검사·문서. 태풍은 빨강 바탕이라 붉은 빗금이 안 보여 빗금 색을 따로 정함(조정자 전달: 잘 보이는 쪽으로 정해 진행하고 알릴 것). 운영 반영은 Shin에게 다시 물음.
+
+
 ### [2026-12-26 09:36 KST] ✅완료 — 특보 현황 지도 — 섬 위 바다 색 빼기(육지 구역에 색이 칠해진 자리)
 Shin 결정 카드 2026-12-26 09:28 「고쳐서 바로 운영 반영」(관련 검사만 돌리고 병합, 전체 자동검사는 병합 뒤 결과만 확인). 한 것: ocean_warn_zone.js 바다 색칠 층 둘(_fillLayer·_subFillLayer)에 prerender/postrender 고리(_landHoleStart·_landHoleEnd) — 지금 색이 칠해진 육지 구역(OceanWarnGale.filledRings: 발효 전·특보 없음·숨김·꺼짐은 빼고)의 자리를 짝홀 규칙으로 잘라 바다 색을 안 칠함. 구역 그림 자료는 안 건드림, 바다 구역 선·이름표는 그대로. index2.html 두 파일 캐시 번호 LandHole_20261226. 새 검사 test_warn_land_hole_ui 10문항(SUITES 등록, 스위트 274) — 규칙 아홉을 하나씩 되돌려 전부 걸림 확인. 돌린 검사(전부 통과·실패줄 0): check_order · check_paths · check_abs_paths · test_warn_land_hole_ui 10 · test_gale_map_ui 35 · test_warn_zone_retry 12(가짜 층에 on 추가) · test_ocean_menu_ui 30 · test_map_font 7 · test_zone_split 135 · test_safety_late_overlay 6 · test_no_nariya_name 13 · test_pc_layout_ui 14 · test_tutorial 271. verify_all 전체는 안 돌림(사용자 선택). 실제 앱 화면(임시 서버 + 운영 자료, 신안·목포·진도)으로 고친 모습 확인. 확인만 하고 안 고친 것: 원본에 없는 작은 섬(신안 원본 15조각), 육지·바다 구역 어디에도 안 드는 빈틈(사진 범위 75㎢), 땅 위를 지나는 바다 구역 선 — 상세 client/js/ocean-map/warnings/README.md 「섬 위에는 바다 색을 칠하지 않는다」. 다음: 병합 뒤 운영 배포·전체 자동검사 결과 확인.
 
