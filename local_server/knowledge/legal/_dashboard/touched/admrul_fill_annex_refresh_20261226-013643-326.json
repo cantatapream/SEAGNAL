@@ -1,0 +1,8 @@
+{
+ "script": "admrul_fill_annex_refresh",
+ "stamp": "20261226-013643-326",
+ "files": [
+  "local_server/knowledge/legal/raw/04_선박해운/선박안전법/별표/고속선기준_별표1.txt",
+  "local_server/knowledge/legal/raw/04_선박해운/선박안전법/별표/고속선기준_별표2.txt"
+ ]
+}
