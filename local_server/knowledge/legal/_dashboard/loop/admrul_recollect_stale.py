@@ -170,6 +170,10 @@ def refresh_file(rel, title, serial, body, info, held_ids, issued_fallback, touc
         return {'title': title, 'file': rel, 'status': '보류(사람작업 소실)',
                 'lost_marks': lost, 'old_chars': len(oldbody), 'new_chars': len(body)}
     hdr = [re.sub(r'^ID:\s*\d+', 'ID:' + serial, h) for h in hdr]
+    # 머리글에 `ID:` 줄이 없는 파일은 신선도 점검(_admrul_id.find_id)이 곁 파일(admrul_id_recovered.json 등)의
+    # 옛 번호를 읽는다 — 원문은 새 판인데 카드가 영영 「구버전」으로 뜬다(2026-12-26 해양예보 업무규정 실측). 줄을 넣는다.
+    if hdr and not any(re.match(r'ID:\s*\d+', h) for h in hdr):
+        hdr.insert(1, 'ID:' + serial)
     # 머리글 ID 줄에 옛 '시행일:·발령일:' 이 함께 적혀 있으면 지운다 — 아래에서
     # 새 판의 발령·시행일을 권위 있는 한 줄로 다시 붙이므로, 남겨 두면 같은 머리글이
     # 2016년과 2026년을 동시에 말한다(2026-09-10 재활용환경성평가기관 지침에서 실제로 그랬다).

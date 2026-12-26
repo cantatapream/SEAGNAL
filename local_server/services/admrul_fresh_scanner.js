@@ -415,6 +415,27 @@ function reopenStillStale(entries, file = QUEUE_FILE) {
 }
 
 /**
+ * 카드의 옛 번호를 이어받은 「현행 확인」 파일을 찾는다 — 머리글의 `현행화: … (구ID <옛 번호> → 현행 <지금 번호>)` 줄로만 짝짓는다.
+ * 예: movedTo({held_ids:['2100000229446']}, okFiles, LEGAL) → {held, serial, title}(없거나 둘 이상이면 null)
+ * @param {object} card 카드 @param {Map} okFiles raw 경로 → 현행 확인 행 @param {string} root 지식 폴더
+ * @returns {object|null}
+ * [연계] ← closeNowFresh ⑦ · 줄을 적는 곳: _dashboard/loop/admrul_recollect_stale.py refresh_file
+ */
+function movedTo(card, okFiles, root) {
+  const held = (card.held_ids || []).map(String);
+  if (!held.length) return null;
+  const hits = [];
+  for (const [f, row] of okFiles) {
+    if (!row.serial || !/행정규칙\//.test(f)) continue;
+    let head = '';
+    try { head = fs.readFileSync(path.join(root, f), 'utf8').slice(0, 4000).split('\n\n')[0]; } catch (_) { continue; }
+    const olds = [...head.matchAll(/구ID ([\d,]+) → 현행 (\d+)/g)].filter((m) => m[2] === row.serial).flatMap((m) => m[1].split(','));
+    if (held.every((h) => olds.includes(h))) hits.push(row);
+  }
+  return new Set(hits.map((h) => h.serial)).size === 1 ? hits[0] : null;
+}
+
+/**
  * 대기 중인 카드 가운데 **이번 점검에서 우리 사본이 현행으로 확인된 것**을 자동으로 닫는다(처리완료).
  * 예: closeNowFresh([{title:'수산업법 시행령', tier:'시행령', slug:'수산업법', verdict:'현행',
  *                     held_ids:['291000'], current:{serial:'291000'}}]) → ['adf_…'](닫은 id 목록)
@@ -439,10 +460,12 @@ function reopenStillStale(entries, file = QUEUE_FILE) {
  *      파일이 없어졌으면(다른 이름 파일로 대체·삭제) 여전히 닫지 않는다 — 사람이 처리완료로 닫는다.
  *      카드 제목의 행이 이번에 「현행」이 아니면 경로로도 닫지 않고(A-1), 지금 현행 번호가 카드의 이름바뀜 후보에 없고
  *      제목도 띄어쓰기·괄호 차이가 아니면 「같은 경로에 다른 문서」일 수 있어 닫지 않는다(A-2, 2026-11-09 독립 검토).
+ *   ⑦ (2026-12-26 덧붙임) 원문을 **새 이름 파일로 옮긴** 경우만 예외다 — 옛 파일이 다 없고, 이번에 현행으로 확인된 파일의
+ *      머리글에 재수집 도구가 적은 「구ID <카드의 옛 번호> → 현행 <지금 번호>」 줄이 있으면 닫는다(창원해경 안전운항 지침 → 수수료·자격기준 고시).
  *      옛 이름 파일을 「폐지·대체된 구 판본」 보존본으로 돌린 카드는 감시에서 빠져 행도 경로도 없다 — 사람이 처리완료로 닫는다(B-1).
  * [연계] ← runFreshnessScan · → adminQueues.updateJsonlById(QUEUE_FILE) · 시험 test_stale_reopen.js ⑧·⑨
  */
-function closeNowFresh(rows, file = QUEUE_FILE) {
+function closeNowFresh(rows, file = QUEUE_FILE, root = LEGAL) {
   const key = (title, tier, slug) => `${tier || '행정규칙'}|${slug || ''}|${title}`;
   const ok = new Map();
   const okFiles = new Map();   // raw 경로 → 그 파일이 든 「현행 확인」 행 (2026-11-09 — 제목이 바뀐 카드를 경로로 짝짓기)
@@ -489,12 +512,15 @@ function closeNowFresh(rows, file = QUEUE_FILE) {
       //   — 카드 files 는 만들 때 값이라, 같은 제목의 낡은 사본이 다른 경로에 생기면 경로만 보고 닫을 수 있었다.
       if (seenKeys.has(key(e.title, e.tier, e.slug))) continue;
       const fs_ = (e.files || []).map(String);
-      if (!fs_.length || fs_.some((f) => !okFiles.has(f) || badFiles.has(f))) continue;
-      const first = okFiles.get(fs_[0]);
+      if (!fs_.length || fs_.some((f) => badFiles.has(f))) continue;
+      // ⑦ 원문을 **새 이름 파일로 옮긴** 카드 — 옛 파일이 다 없어졌고, 현행 확인된 파일 머리글에 「구ID <카드의 옛 번호> → 현행 <지금 번호>」가 있으면 그 문서다
+      const moved = fs_.every((f) => !expandRel(f, root).length) ? movedTo(e, okFiles, root) : null;
+      if (!moved && fs_.some((f) => !okFiles.has(f))) continue;
+      const first = moved || okFiles.get(fs_[0]);
       // 검토 A-2: 같은 경로에 **다른 문서**가 들어앉았을 수 있다 — 지금 현행 번호가 카드의 이름바뀜 후보 안에 있거나,
       //   제목이 띄어쓰기·괄호만 다를 때만 같은 문서로 본다. 아니면 사람이 확인한다(처리완료).
       const cands = (e.rename_candidates || []).map((c) => String((c || {}).serial || '')).filter(Boolean);
-      if (!cands.includes(String(first.serial)) && norm(first.title) !== norm(e.title)) continue;
+      if (!moved && !cands.includes(String(first.serial)) && norm(first.title) !== norm(e.title)) continue;
       hit = { held: first.held, serial: first.serial };
       byPath = first.title;
     }

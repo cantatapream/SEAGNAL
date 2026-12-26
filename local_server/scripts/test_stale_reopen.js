@@ -230,6 +230,24 @@ const a9b = new Map(queues.readJsonl(q9b).map((e) => [e.id, e]));
 check('⑨ 카드 제목의 행이 이번에 구버전이면 경로가 현행이어도 닫지 않는다(검토 A-1)', (a9b.get('adf_r5') || {}).status === 'pending');
 check('⑨ 같은 경로에 이름바뀜 후보가 아닌 다른 문서가 들어앉았으면 닫지 않는다(검토 A-2)', (a9b.get('adf_r6') || {}).status === 'pending');
 check('⑨ 제목이 괄호·띄어쓰기만 다르면 후보 번호가 없어도 같은 문서로 보고 닫는다', (a9b.get('adf_r7') || {}).status === 'done');
+// ⑦ 원문을 새 이름 파일로 옮긴 카드(2026-12-26 창원해경 지침) — 머리글의 「구ID → 현행」 줄이 있을 때만 닫는다
+const root9 = fs.mkdtempSync(path.join(os.tmpdir(), 'fresh-moved-'));
+const NEWP = 'raw/x/행정규칙/새이름고시.txt', LIVEP = 'raw/x/행정규칙/남아있는옛파일.txt', PLAINP = 'raw/x/행정규칙/줄없는고시.txt';
+fs.mkdirSync(path.join(root9, 'raw/x/행정규칙'), { recursive: true });
+fs.writeFileSync(path.join(root9, NEWP), '[고시] 새 이름\nID:900\n현행화: 2026-12-25 admrul_recollect_stale.py (구ID 800 → 현행 900)\n\n제1조');
+fs.writeFileSync(path.join(root9, LIVEP), '[고시] 옛 이름 나\nID:801\n\n제1조');
+fs.writeFileSync(path.join(root9, PLAINP), '[고시] 줄 없는\nID:901\n\n현행화: (구ID 802 → 현행 901) — 본문 속 글은 안 본다');
+const mv = (id, held, f) => ({ id, title: '옛 이름 ' + id, tier: '행정규칙', slug: '', status: 'pending', held_ids: held, files: [f], verdict: '이름바뀜의심' });
+const q9c = tmpQueue([mv('adf_m1', ['800'], 'raw/x/행정규칙/없어진파일.txt'), mv('adf_m2', ['800'], LIVEP),
+  mv('adf_m3', ['802'], 'raw/x/행정규칙/없어진파일2.txt'), mv('adf_m4', ['803'], 'raw/x/행정규칙/없어진파일3.txt')]);
+fresh.closeNowFresh([
+  { title: '새 이름', verdict: '현행', held_ids: ['900'], current: { serial: '900' }, files: [NEWP] },
+  { title: '줄 없는', verdict: '현행', held_ids: ['901'], current: { serial: '901' }, files: [PLAINP] },
+], q9c, root9);
+const a9c = new Map(queues.readJsonl(q9c).map((e) => [e.id, e]));
+check('⑨ 새 이름 파일로 옮긴 카드는 머리글의 「구ID → 현행」 줄로 짝지어 닫는다', (a9c.get('adf_m1') || {}).status === 'done');
+check('⑨ 옛 파일이 아직 있으면 그 길로 닫지 않는다', (a9c.get('adf_m2') || {}).status === 'pending');
+check('⑨ 머리글에 그 줄이 없거나 옛 번호가 다르면 닫지 않는다', (a9c.get('adf_m3') || {}).status === 'pending' && (a9c.get('adf_m4') || {}).status === 'pending');
 const afSrc = fs.readFileSync(path.join(__dirname, '..', 'knowledge', 'legal', '_dashboard', 'loop', 'admrul_fresh.py'), 'utf8');
 check('⑨ 같은 제목에 현행본이 있으면 보존본은 감시에서 뺀다(보존본 옛 번호가 held_ids 에 섞여 영영 안 닫히던 것)',
   /live = \[f for f in fs_ if not is_archive\(t, f\['path'\]\)\]/.test(afSrc));
