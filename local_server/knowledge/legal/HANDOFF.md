@@ -1554,6 +1554,10 @@ reach_eval 20→**18** · xref 0. **기준선은 하나도 건드리지 않았�
 ## 작업 로그 (append-only · 최신이 위)
 > 형식: `### [YYYY-MM-DD HH:MM KST] 🟢착수 / ✅완료 — 제목` + 무엇을·어떻게·진행률·다음.
 
+### [2026-12-26 13:49 KST] ✅완료 — 탭을 옮길 때 화면이 번쩍이던 것
+원인 = 화면 전환(PR #1843)이 .tab-content 의 옛 fadeIn 을 움직이는 동안만 꺼, 끝난 뒤 되살아난 fadeIn 이 진하기 0 부터 다시 돌았다(사용자 녹화·운영 자료로 재현). html.sg-vt 로 늘 끈다. 공지 목록은 탭에 들어올 때마다 비우지 않고 새 목록이 오면 바꾼다. 검사 test_screen_transitions_ui 에 한 건 추가(고치기 전 코드에서 실패 확인).
+
+
 ### [2026-12-26 11:54 KST] ✅완료 — 특보 현황 지도 — 경보를 0.42 + 붉은 대각선 빗금으로(사용자 확정 나-3)
 사용자(2026-12-26 11:30 KST) 「경보 색상이 좀 진한것 같은데 … 지금은 너무 진한 것 같아.」 → 실제 앱 화면 시안 21장 → 「진하기 42%에 빗금으로하자.」「대각선 하나만」(11:43). 고친 것: ocean_warn_active1.js STAGE_FILL_ALPHA['경보'] 0.82→0.42 · ALERT_COLORS 에 stripe(풍랑·강풍 rgba(248,113,113,0.55) · 태풍 rgba(127,29,29,0.6)) / ocean_warn_active3.js _stripeFillPattern(「/」 방향 한 줄, 14px·1.25px) 되살려 경보 칠에 사용·ns 로 내보냄 / ocean_warn_gale.js 육지 경보도 같은 무늬 / index2.html 범례 경보 칸 3개(repeating-linear-gradient) + 바뀐 파일 5개 ?v=Stripe_20261226 / ocean_cctv.js ⓘ 안내 글 / pc_alert_map.js 머리말. 태풍 경보 빗금 색은 사용자가 정하지 않아 실제 화면에서 밝은 빨강·짙은 빨강·흰색을 견줘 짙은 빨강으로 정함(사용자에게 알림, README 에 근거). 검사: test_gale_map_ui 36 · test_warn_land_hole_ui 10 · test_ocean_menu_ui 30 전부 통과(실패 0줄). 일부러 고장 내 보는 확인(변이)은 사용자 지시 「검사없이 바로 시안재공하고 머지하자」(11:50)로 중간에 멈춰 결과가 없다 — 전체 verify_all 도 돌리지 않음(병합 뒤 깃허브 결과만 확인). 실제 앱 화면 사진 3장 /mnt/project-files/gale/경보빗금_*.png. 다음: 병합·배포 확인, 병합 뒤 깃허브 전체 검사 결과 확인.
 

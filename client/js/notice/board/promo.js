@@ -218,8 +218,8 @@ async function loadPromoPosts() {
     const container = document.getElementById('promo-list');
     if (!container) return;
 
-    // 로딩 스피너 표시
-    container.innerHTML = `
+    // 로딩 스피너 표시 — 보이는 목록이 있으면 그대로 두고 새 목록이 오면 바꾼다(탭에 들어올 때마다 목록 → 빈 화면 → 목록으로 깜빡이던 것, 2026-12-26)
+    if (!container.querySelector('.promo-item')) container.innerHTML = `
         <div style="display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 60px 0; color: #94a3b8;">
             <i class="fa-solid fa-circle-notch fa-spin" style="font-size: 2rem; color: #38bdf8; margin-bottom: 15px;"></i>
             <div style="font-size: 0.95rem;">게시글을 불러오는 중입니다...</div>

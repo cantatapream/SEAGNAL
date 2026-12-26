@@ -78,8 +78,10 @@ html.sg-tr .main-accordion-body, html.sg-tr .alert-list, html.sg-tr .marine-fore
 html.sg-tr #om-sidebar .om-folder-body { transition: grid-template-rows var(--sgtr-in) var(--sgtr-ease); }
 
 /* ── ⑥ 탭·화면 바꾸기: 브라우저의 View Transition ──
-   지원하지 않는 휴대폰에서는 지금까지처럼 바로 바뀐다(tab-content 의 fadeIn). */
-html[data-sgtr-vt] .tab-content, html[data-sgtr-vt] .settings-tab-content, html[data-sgtr-vt] .ocean-info-panel { animation: none !important; }
+   지원하지 않는 휴대폰에서는 지금까지처럼 바로 바뀐다(tab-content 의 fadeIn).
+   fadeIn 은 움직이는 동안만이 아니라 늘 끈다(sg-vt) — 끝난 뒤 되살리면 fadeIn 이 그때 처음부터 돌아, 다 넘어온 화면이 까맣게 됐다가
+   다시 나타난다(2026-12-26 사용자 「탭을 옮길 때마다 화면이 껌뻑껌뻑 하면서 번쩍번쩍」). */
+html.sg-vt .tab-content, html.sg-vt .settings-tab-content, html.sg-vt .ocean-info-panel { animation: none !important; }
 html[data-sgtr-vt]::view-transition { background: #0a1530; pointer-events: none; }
 html[data-sgtr-vt]::view-transition-group(*) { animation-duration: var(--sgtr-in); animation-timing-function: var(--sgtr-ease); }
 html[data-sgtr-vt]::view-transition-old(*), html[data-sgtr-vt]::view-transition-new(*) { mix-blend-mode: normal; animation-duration: var(--sgtr-in); animation-timing-function: var(--sgtr-ease); }
