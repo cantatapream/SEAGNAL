@@ -3,7 +3,7 @@
  * 파일명: js/ocean-map/warnings/ocean_warn_gale.js
  * 역할 : 해양종합정보 지도의 「특보 현황」 색칠에 **육지 바닷가 구역 82곳의 강풍특보(초록)와 태풍특보(바다 태풍과 같은 빨강)** 를 더한다.
  *        태풍이 오면 육지의 강풍특보는 태풍특보로 바뀌어 강풍 쪽에서 사라진다 — 강풍만 그리면 바람이 가장 셀 때 지도가 빈다(사용자 2026-12-25 「함께 반영하자.」).
- *        바다 구역(풍랑·태풍)과 같은 규칙으로 칠한다(사용자 확정 2026-12-26) — 주의보는 연하게, 경보는 진하게 + 짙은 테두리,
+ *        바다 구역(풍랑·태풍)과 같은 규칙으로 칠한다(사용자 확정 2026-12-26) — 주의보는 연하게, 경보는 조금 진하게(0.42) + 붉은 대각선 빗금 + 짙은 테두리,
  *        발효 전은 칠 없이 점선 테두리만(바다와 달리 점무늬는 없다 — 「강풍의 경우 발효 전인경우에 점을 반영하지말고 테두리만 점선으로」).
  *        육지 태풍은 바다 태풍과 색이 같아 경계가 안 보인다 → **바다와 맞닿은 테두리에만 가는 흰 선**(_coastLine).
  *        사용자 2026-12-26 「태풍의 경우 해상과 맞닿는 테두리 부분만 다른색 선으로 구분했으면 좋겠는데」 · 「가는흰선이 좋겠어.」
@@ -92,8 +92,8 @@
 
     /**
      * 강풍·태풍 구역 하나의 그림. 특보가 없는 구역은 그리지 않는다(null).
-     * 예: 여수 강풍주의보 → 초록 연하게(0.34) + 초록 테두리 / 여수 강풍경보 → 초록 진하게(0.82) + 짙은 초록 굵은 테두리
-     *     태안 강풍주의보 발표(발효 전) → 칠 없이 초록 점선 테두리만 / 거제 태풍경보 → 빨강 진하게 + 바다와 맞닿은 테두리에 가는 흰 선
+     * 예: 여수 강풍주의보 → 초록 연하게(0.34) + 초록 테두리 / 여수 강풍경보 → 초록 0.42 + 붉은 대각선 빗금 + 짙은 초록 굵은 테두리
+     *     태안 강풍주의보 발표(발효 전) → 칠 없이 초록 점선 테두리만 / 거제 태풍경보 → 빨강 0.42 + 짙은 빨강 빗금 + 바다와 맞닿은 테두리에 가는 흰 선
      *     다음 특보가 더 높으면 이름 옆 빨간 ▲, 낮으면 초록 ▼(이름이 안 들어가는 축척에서는 세모만 구역 가운데에)
      * @param {ol.Feature} feature @param {number} resolution @returns {Array<ol.style.Style>|null}
      * [연계] ← _ensureLayer(층의 style) / → OceanWarnActive._const(ALERT_COLORS·STAGE_FILL_ALPHA·UPCOMING·STROKE_ALPHA) · _coastLine · trendOf
@@ -109,7 +109,8 @@
         var name = String(feature.get('name') || '').replace(/\./g, '·');
         var styles = [new ol.style.Style({
             // 발효 전은 칠하지 않는다 — 다만 속이 빈 그림은 테두리를 눌러야만 잡히므로, 안 보이는 칠(진하기 0)을 깔아 구역 안 어디를 눌러도 팝업이 뜨게 한다
-            fill: new ol.style.Fill({ color: 'rgba(' + RGB + ',' + C.STAGE_FILL_ALPHA[stage] + ')' }),
+            // 경보는 바다 구역과 같은 대각선 빗금을 얹는다(ocean_warn_active3.js _stripeFillPattern — 사용자 2026-12-26 「진하기 42%에 빗금으로하자.」 · 「대각선 하나만」)
+            fill: new ol.style.Fill({ color: (warn && pal.stripe && ns._stripeFillPattern) ? ns._stripeFillPattern('rgba(' + RGB + ',' + C.STAGE_FILL_ALPHA[stage] + ')', pal.stripe) : 'rgba(' + RGB + ',' + C.STAGE_FILL_ALPHA[stage] + ')' }),
             // 팝업이 떠 있는 구역은 바다 구역과 같은 노란 테두리(ocean_warn_active3.js _coloredStyle 의 선택 강조와 같은 색·굵기)
             stroke: sel ? new ol.style.Stroke({ color: 'rgba(255, 200, 80, 0.95)', width: 2.5 })
                 : up ? new ol.style.Stroke({ color: 'rgba(' + RGB + ',' + C.UPCOMING.strokeAlpha + ')', width: C.UPCOMING.landWidth, lineDash: C.UPCOMING.landDash })

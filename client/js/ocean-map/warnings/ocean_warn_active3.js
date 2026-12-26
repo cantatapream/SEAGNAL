@@ -33,9 +33,38 @@
     // ────────────────────────────────────────────────────────────────────
     // 발효 전 점무늬 (바다 구역)
     // ────────────────────────────────────────────────────────────────────
-    //   2026-12-26 전에는 여기에 주의보·경보 빗금 무늬(_stripeFillPattern)가 있었다 — 사용자가 단계 구분을 「진하기」로 정해 없앴다
-    //   (ocean_warn_active1.js 「단계별 그림」의 사용자 원문).
+    //   2026-12-26 새벽에 주의보·경보 빗금 무늬를 없앴다가(단계 구분을 「진하기」로), 같은 날 낮 경보에만 한 방향 빗금을 되살렸다
+    //   (ocean_warn_active1.js 「단계별 그림」의 사용자 원문 — 「진하기 42%에 빗금으로하자.」 · 「대각선 하나만」).
     var _patternCache = {};
+
+    /**
+     * 경보 구역 안에 까는 무늬(CanvasPattern) — 바탕 색 위에 대각선 빗금(/ 방향) 한 줄.
+     * 예: _stripeFillPattern('rgba(30, 64, 175,0.42)', 'rgba(248, 113, 113, 0.55)') → 연한 남색 바탕 + 14px 간격의 밝은 빨강 빗금
+     * 타일 14px · 선 두께 1.25px 는 2026-12-26 전 앱의 경보 빗금과 같다(그때는 새 화면에서 ✕ 격자였다 — 지금은 한 방향만).
+     * 무늬는 화면 픽셀 단위라 지도를 확대·축소해도 간격이 같다. 같은 색·배율은 한 번만 만든다.
+     * @param {string} baseRgba 바탕 색 @param {string} stripeRgba 빗금 색 @returns {CanvasPattern}
+     * [연계] ← _coloredStyle(바다 경보) · ocean_warn_gale.js _style(육지 경보 — ns._stripeFillPattern) / 색 → ocean_warn_active1.js ALERT_COLORS[..].stripe
+     */
+    function _stripeFillPattern(baseRgba, stripeRgba) {
+        var dpr = window.devicePixelRatio || 1, key = baseRgba + '|' + stripeRgba + '|' + dpr;
+        if (_patternCache[key]) return _patternCache[key];
+        var T = 14, c = document.createElement('canvas');
+        c.width = c.height = Math.round(T * dpr);
+        var x = c.getContext('2d');
+        x.scale(dpr, dpr);   // 이후 좌표는 CSS px
+        x.fillStyle = baseRgba;
+        x.fillRect(0, 0, T, T);
+        x.strokeStyle = stripeRgba;
+        x.lineWidth = 1.25;
+        x.lineCap = 'square';
+        x.beginPath();
+        x.moveTo(-3, 3); x.lineTo(3, -3);                  // 왼쪽 위 모서리(앞 타일에서 이어지는 선)
+        x.moveTo(0, T); x.lineTo(T, 0);                    // 타일을 가로지르는 선
+        x.moveTo(T - 3, T + 3); x.lineTo(T + 3, T - 3);    // 오른쪽 아래 모서리(다음 타일로 이어지는 선)
+        x.stroke();
+        return (_patternCache[key] = x.createPattern(c, 'repeat'));
+    }
+    ns._stripeFillPattern = _stripeFillPattern;   // 강풍 층(ocean_warn_gale.js)이 바다 구역과 같은 빗금을 쓴다
 
     /**
      * 발효 전인 바다 구역 안에 까는 연한 점무늬(CanvasPattern). 바탕은 투명 — 면을 칠하지 않는다.
@@ -67,7 +96,7 @@
      *   - fill (사용자 확정 2026-12-26 — ocean_warn_active1.js 「단계별 그림」):
      *       · upcoming(발효 전): 칠하지 않는다 — 연한 점무늬만(_dotFillPattern)
      *       · 주의보          : 종류별 RGB + 알파 0.34 (연하게)
-     *       · 경보            : 종류별 RGB + 알파 0.82 (진하게)
+     *       · 경보            : 종류별 RGB + 알파 0.42 + 붉은 대각선 빗금(_stripeFillPattern — 태풍은 짙은 빨강 빗금)
      *   - stroke:
      *       · upcoming : 종류 색 점선 [7,5] 2.3px
      *       · 주의보   : 종류 색 1.5px
@@ -185,8 +214,9 @@
                 lineDash: (kind !== 'main') ? [5, 3] : up ? U.seaDash : null
             });
         }
-        // fill: 발효 전은 칠 없이 연한 점무늬(CanvasPattern — OL Fill 은 글자·CanvasPattern 둘 다 받는다), 주의보·경보는 진하기만 다른 단색.
-        var fillColorOrPattern = info.stage === 'upcoming' ? _dotFillPattern(rgb) : 'rgba(' + rgb + ',' + fillAlpha + ')';
+        // fill: 발효 전은 칠 없이 연한 점무늬(CanvasPattern — OL Fill 은 글자·CanvasPattern 둘 다 받는다), 주의보는 연한 단색, 경보는 조금 진한 바탕 + 대각선 빗금.
+        var baseRgba = 'rgba(' + rgb + ',' + fillAlpha + ')';
+        var fillColorOrPattern = info.stage === 'upcoming' ? _dotFillPattern(rgb) : (info.stage === '경보' && palette.stripe) ? _stripeFillPattern(baseRgba, palette.stripe) : baseRgba;
         var fill = new ol.style.Fill({ color: fillColorOrPattern });
 
         // [S13-B] 메인(부모) feature 의 fill 만 _holedGeometry 적용 (있을 때),

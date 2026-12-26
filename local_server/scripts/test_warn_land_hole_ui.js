@@ -112,10 +112,10 @@ let status = { fresh: true, zones: [Z(SINAN, '주의보'), Z(HAMPYEONG, '주의�
             const c = await colorAt(spots.sea);
             assert.ok(navy(c) && Math.abs(c.a - 87) <= 6, S(c));
         });
-        await check('★강풍경보(진하게)도 같다 — 섬에 초록만', async () => {
+        await check('★강풍경보(0.42 + 빗금)도 같다 — 섬에 초록만(가장 많은 색 = 빗금 사이 바탕)', async () => {
             await setLand([Z(SINAN, '경보')]);
             const c = await colorAt(spots.island);
-            assert.ok(green(c) && Math.abs(c.a - 209) <= 6, S(c));
+            assert.ok(green(c) && Math.abs(c.a - 107) <= 6, S(c));
         });
         await check('★발효 전(칠 없음)인 육지 구역은 자르지 않는다 — 섬 위에 바다 남색이 그대로', async () => {
             await setLand([Z(SINAN, '주의보', { upcoming: true, efMs: NOW + 2 * 3600e3 })]);
