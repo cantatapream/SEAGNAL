@@ -1,0 +1,12 @@
+{
+ "script": "collect_approved",
+ "stamp": "20261226-145431-331",
+ "files": [
+  "local_server/knowledge/legal/raw/05_수산어업/수산업법/행정규칙/해양포유류혼획저감장치에관한고시.txt",
+  "local_server/knowledge/legal/raw/05_수산어업/수산업법/별표/해양포유류혼획저감장치에관한고시_별표1.txt",
+  "local_server/knowledge/legal/raw/05_수산어업/수산업법/별표/해양포유류혼획저감장치에관한고시_별표2.txt",
+  "local_server/knowledge/legal/raw/05_수산어업/수산업법/행정규칙/해파리배출망에관한고시.txt",
+  "local_server/knowledge/legal/raw/05_수산어업/수산업법/별표/해파리배출망에관한고시_별표1.txt",
+  "local_server/knowledge/legal/raw/05_수산어업/수산업법/별표/해파리배출망에관한고시_별표2.txt"
+ ]
+}
