@@ -32,7 +32,11 @@
 
     /** 지금 움직임을 써도 되는가. 예: PC 화면이거나 「동작 줄이기」면 false @returns {boolean} */
     function on() { return !reduce.matches && !body.classList.contains('pc-mode'); }
-    function syncOn() { var v = on(); if (html.classList.contains('sg-tr') !== v) html.classList.toggle('sg-tr', v); }
+    function syncOn() {
+        var v = on(); if (html.classList.contains('sg-tr') !== v) html.classList.toggle('sg-tr', v);
+        // sg-vt = 탭을 옆으로 넘길 수 있는 휴대폰. 탭 칸의 옛 fadeIn 을 늘 끈다(css ⑥) — 움직이는 동안만 끄면 끝난 뒤 처음부터 다시 돌아 화면이 번쩍인다
+        var t = v && !!document.startViewTransition; if (html.classList.contains('sg-vt') !== t) html.classList.toggle('sg-vt', t);
+    }
 
     // ========================================================================
     // 1. 팝업 — 가운데에서 커지며 열리고, 가운데에서 사라진다

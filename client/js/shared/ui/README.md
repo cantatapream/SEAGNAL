@@ -72,6 +72,7 @@ index.html 의 script 태그 순서를 따름 — 변경 금지 (번들러 없�
 - **새 탭 줄을 만들 때**: `TAPS` 에 한 줄(단추 선택자 → 방향·옮길 칸·그대로 둘 것)을 더한다.
 - **주의**
   - 닫힌 뒤 0.22초 동안 보이는 것은 그림뿐이다. 숨기는 창은 `data-sgtr-show`, 떼어 낸 창은 `[data-sgtr-ghost]` 사본(id·data-* 없음)이다. 새 창이 뜨면 사본은 바로 치운다.
+  - 탭 칸(`.tab-content` 등)에는 CSS `animation` 을 새로 달지 않는다. `html.sg-vt` 가 옛 fadeIn 을 늘 끈다 — 움직이는 동안만 껐더니 끝난 뒤 fadeIn 이 처음부터 다시 돌아 화면이 번쩍였다(2026-12-26 사용자 녹화로 확인).
   - 사람이 누른 탭은 한두 화면 그림 뒤에 바뀐다(View Transition 이 지금 화면을 먼저 찍는다). 코드가 부른 `switchMainTab` 등은 종전처럼 바로 바뀐다. 시험에서 탭을 진짜로 누른 직후를 볼 때는 `html[data-sgtr-vt]` 가 없어질 때까지 기다린다.
   - 움직이는 중에 화면을 누르면 움직임을 바로 끝낸다(`onDown`) — 그러지 않으면 그 누름을 잃는다.
   - 창이 커지는 동안 `getBoundingClientRect` 는 작게 나온다. 열자마자 글 줄 수를 재는 코드는 `offsetHeight` 를 쓴다(`risk_format.js fitLines` · `text_fit.js`).

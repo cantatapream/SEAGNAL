@@ -5,7 +5,7 @@
  *         ① 팝업은 가운데에서 커지며 열리고 가운데에서 사라진다 · 닫은 바로 그때 코드에서는 이미 닫혀 있다(PopupStack·숨김 클래스)
  *         ② 떼어 내는 창은 사본만 잠깐 남고 사본에는 id 가 없다 · 닫자마자 다시 열어도 하나만 있다
  *         ③ 아래 탭·안쪽 탭 — 사람이 누르면 움직이며 바뀌고, 끝나면 표시가 남지 않는다 · 움직이는 중에 다른 탭을 눌러도 마지막에 누른 화면이 뜬다 ·
- *            코드가 부른 이동(switchMainTab)은 바로 바뀐다
+ *            코드가 부른 이동(switchMainTab)은 바로 바뀐다 · 다 넘어온 뒤 화면이 다시 흐려지지 않는다
  *         ④ 목록 펼치기·접기는 실제 높이로 늘고 준다
  *         ⑤ PC 화면·「동작 줄이기」에서는 아무 움직임도 붙지 않는다
  * ----------------------------------------------------------------------------
@@ -100,6 +100,17 @@ async function check(name, fn) { try { await fn(); console.log('✅', name); pas
         await check('③ 움직이는 중에 다른 탭을 눌러도 마지막에 누른 화면이 뜬다', async () => {
             for (const t of ['promo-section', 'weather-group', 'promo-section', 'weather-group', 'promo-section']) { await tap(T(t)); await page.waitForTimeout(90); }
             await page.waitForTimeout(1500); assert.deepStrictEqual(await now(), { tab: 'promo-section', left: 0 });
+        });
+        await check('③ 다 넘어온 뒤 화면이 다시 흐려지지 않는다(옛 fadeIn 이 뒤늦게 돌아 번쩍이던 것 — 2026-12-26)', async () => {
+            for (const t of ['weather-group', 'ocean-map-section', 'promo-section']) {
+                await tap(T(t));
+                const low = await page.evaluate(async (t) => {
+                    let low = 1; const t0 = performance.now();
+                    while (performance.now() - t0 < 1500) { await new Promise((r) => requestAnimationFrame(r)); const e = document.getElementById(t); if (e && e.classList.contains('active')) { low = Math.min(low, +getComputedStyle(e).opacity); if (e.getAnimations().some((a) => a.animationName === 'fadeIn')) low = -1; } }
+                    return low;
+                }, t);
+                assert.strictEqual(low, 1, t + ' 진하기 ' + low);
+            }
         });
         await check('③ 이미 고른 탭·코드가 부른 이동은 움직임 없이 바로', async () => {
             await page.evaluate(() => { window.__vt = []; }); await tap(T('promo-section')); await page.waitForTimeout(200);
