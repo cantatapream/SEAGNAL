@@ -1554,6 +1554,10 @@ reach_eval 20→**18** · xref 0. **기준선은 하나도 건드리지 않았�
 ## 작업 로그 (append-only · 최신이 위)
 > 형식: `### [YYYY-MM-DD HH:MM KST] 🟢착수 / ✅완료 — 제목` + 무엇을·어떻게·진행률·다음.
 
+### [2026-12-26 11:49 KST] ✅완료 — 그림 조사표(picture_census.json) 전수 다시 재기 — PR #1845
+사장님 「좋아」(2026-12-26). 13,477 → 15,607건. flSeq 가 같은 원본은 2026-10-04 값을 쓰고 새 번호만 받아 쟀다. 【도구 결함 — 고치지 않음】 picture_census.py ④ 의 조례 판 찾기(ordin_recollect.find_mst + 카탈로그·ordin_mst.json)가 조례 70건에서 현행이 아닌 판을 골라(예: 부산 강서구 수수료 조례 → 2007년 판 1176324, 현행 2093413) 별표를 놓쳤다 → ordin_fresh.py 의 현행 일련번호로 조례 별표 목록을 다시 받아 바꿈. 다음에 이 도구를 돌릴 때도 같은 일이 난다. 【죽은 PDF 주소】 남은 X 228건은 서버가 「파일이 없습니다」·빈 파일로 답한 것. 그중 207건은 우리 raw 별표 파일의 「별표서식PDF파일링크」가 옛 주소인 것 — 같은 고시 ID 의 API 응답에 새 주소가 있다(206건 열림). 고시 10종(해양사고 사무처리요령 130 · 어업지도선 복무규칙 30 · 화학사고예방관리계획서 20 등). raw 는 고치지 않았고 사장님께 바꿀지 여쭘.
+
+
 ### [2026-12-26 09:36 KST] ✅완료 — 특보 현황 지도 — 섬 위 바다 색 빼기(육지 구역에 색이 칠해진 자리)
 Shin 결정 카드 2026-12-26 09:28 「고쳐서 바로 운영 반영」(관련 검사만 돌리고 병합, 전체 자동검사는 병합 뒤 결과만 확인). 한 것: ocean_warn_zone.js 바다 색칠 층 둘(_fillLayer·_subFillLayer)에 prerender/postrender 고리(_landHoleStart·_landHoleEnd) — 지금 색이 칠해진 육지 구역(OceanWarnGale.filledRings: 발효 전·특보 없음·숨김·꺼짐은 빼고)의 자리를 짝홀 규칙으로 잘라 바다 색을 안 칠함. 구역 그림 자료는 안 건드림, 바다 구역 선·이름표는 그대로. index2.html 두 파일 캐시 번호 LandHole_20261226. 새 검사 test_warn_land_hole_ui 10문항(SUITES 등록, 스위트 274) — 규칙 아홉을 하나씩 되돌려 전부 걸림 확인. 돌린 검사(전부 통과·실패줄 0): check_order · check_paths · check_abs_paths · test_warn_land_hole_ui 10 · test_gale_map_ui 35 · test_warn_zone_retry 12(가짜 층에 on 추가) · test_ocean_menu_ui 30 · test_map_font 7 · test_zone_split 135 · test_safety_late_overlay 6 · test_no_nariya_name 13 · test_pc_layout_ui 14 · test_tutorial 271. verify_all 전체는 안 돌림(사용자 선택). 실제 앱 화면(임시 서버 + 운영 자료, 신안·목포·진도)으로 고친 모습 확인. 확인만 하고 안 고친 것: 원본에 없는 작은 섬(신안 원본 15조각), 육지·바다 구역 어디에도 안 드는 빈틈(사진 범위 75㎢), 땅 위를 지나는 바다 구역 선 — 상세 client/js/ocean-map/warnings/README.md 「섬 위에는 바다 색을 칠하지 않는다」. 다음: 병합 뒤 운영 배포·전체 자동검사 결과 확인.
 
