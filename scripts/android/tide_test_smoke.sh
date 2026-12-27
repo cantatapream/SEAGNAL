@@ -30,18 +30,22 @@ top() { if adb shell dumpsys activity activities | grep -E 'topResumedActivity|m
 texts() { dump; python3 -c "import re;s=open('u.xml',encoding='utf-8').read();print('글자:',' | '.join(t for t in re.findall(r' (?:text|content-desc)=\"([^\"]+)\"',s))[:1200])"; }
 # 지도 창의 웹 화면 안에서 누른다(왼쪽 위에서 잰 dp)
 web() { adb shell input tap $(($1 * DPI / 160 + WX)) $(($2 * DPI / 160 + WY)); }
+# 지금 몇 곳을 골라 두었나(「2곳 추가」의 2). 없으면 0
+count() { dump; python3 -c "import re;m=re.search(r'\"(\d)곳 추가\"',open('u.xml',encoding='utf-8').read());print(m.group(1) if m else 0)"; }
 # 지도에서 묶음 말풍선($1 $2)을 눌러 확대한 뒤, 지점 $3 곳이 잡힐 때까지 둘레를 눌러 한꺼번에 추가한다
 pick() {
-  local at dx dy
+  local dx dy
   tap '1. 조석 지점 고르기'; sleep 25; shot "2_map_$1"; dump
   read -r WX WY <<<"$(python3 -c "
 import re
 m=re.search(r'class=\"android.webkit.WebView\"[^>]*bounds=\"\[(\d+),(\d+)\]',open('u.xml',encoding='utf-8').read());print(*(m.groups() if m else (0,0)))")"
   web "$1" "$2"; sleep 4
-  for dy in 0 -60 60 -120 120 -180; do for dx in 0 60 -60 120 -120; do
-    web $((205 + dx)) $((330 + dy)); sleep 1.5
-    at=$(find "$3곳 추가")
-    if [ -n "$at" ]; then shot "2_picked_$1"; texts; adb shell input tap $at; sleep 12; top TideTestActivity; return; fi
+  local n=0 was
+  for dy in 0 -30 30 -60 60 -90 90 -120 120 -150 150; do for dx in 0 60 -60 120 -120; do
+    was=$n; web $((205 + dx)) $((330 + dy)); sleep 1
+    n=$(count)
+    if [ "$n" -lt "$was" ]; then web $((205 + dx)) $((330 + dy)); sleep 1; n=$(count); fi   # 이미 고른 곳을 또 눌러 취소됐다 — 되돌린다
+    if [ "$n" = "$3" ]; then shot "2_picked_$1"; texts; adb shell input tap $(find "$3곳 추가"); sleep 12; top TideTestActivity; return; fi
   done; done
   echo "❌ 지점을 못 골랐다"; FAIL=1; shot 2_fail; adb shell input keyevent BACK; sleep 2
 }
