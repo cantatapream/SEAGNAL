@@ -29,10 +29,10 @@
             android:gravity="center_vertical"
             android:orientation="horizontal"
             android:paddingLeft="14dp"
-            android:paddingTop="5dp"
+            android:paddingTop="4dp"
             android:paddingRight="0dp">
 
-            <!-- 제목 + 그 아래 기준 일시 -->
+            <!-- 제목 + 그 아래 기준 일시. fallbackLineSpacing 을 끄지 않으면 한글 글꼴 때문에 줄이 높아져 「보통」부터 아랫줄이 잘린다(가상 휴대폰에서 확인) -->
             <LinearLayout
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
@@ -43,6 +43,7 @@
                     android:id="@+id/warn_widget_title"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
+                    android:fallbackLineSpacing="false"
                     android:includeFontPadding="false"
                     android:maxLines="1"
                     android:shadowColor="#B0000000"
@@ -58,6 +59,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="1dp"
                     android:ellipsize="end"
+                    android:fallbackLineSpacing="false"
                     android:includeFontPadding="false"
                     android:maxLines="1"
                     android:shadowColor="#B0000000"

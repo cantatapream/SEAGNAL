@@ -47,10 +47,14 @@ for i in 1 2 3 4 5 6; do tap '홈 화면에 위젯 놓기' && break; sleep 10; a
 for i in 1 2 3 4 5; do tap '(?i)add to home screen|add automatically|add' && break; sleep 5; done; sleep 4
 adb shell input keyevent HOME; sleep 5; shot 3_home_first
 for i in $(seq 1 12); do sleep 10; adb logcat -d | grep -q "WarnWidget.*실패" && break; adb shell "run-as $P ls files" 2>/dev/null | grep -q "warn_widget_.*png" && break; done
-sleep 5; shot 4_interest
+sleep 5
+# 홈 앱이 둘째 장에 놓을 때가 있다 → 위젯이 있는 장으로 넘긴다
+find_page() { span | grep -q 폭 || { adb shell input swipe 900 1200 100 1200 200; sleep 3; }; }
+find_page; shot 4_interest
 adb shell am start -n $P/com.seagnal.app.widgettest.WidgetTestActivity; sleep 4; tap '관심해역 고르기'; sleep 3; tap '모두 지우기'; sleep 1
-adb shell input keyevent HOME; sleep 2; shot 4_changing; sleep 30; shot 4_map; span   # 지우면 전국으로 돌아온다
+adb shell input keyevent HOME; sleep 2; shot 4_changing; sleep 30; find_page; shot 4_map; span   # 지우면 전국으로 돌아온다
 adb shell "run-as $P ls -la files"
+span | grep -q 폭 || LOST=1   # 홈 화면에서 위젯을 못 찾으면 끝에서 실패로 끝낸다
 tap 'warn_widget_map' 15 45; sleep 5; shot 5_zone; texts   # 가운데는 육지라 서해 쪽을 누른다
 tap 'warn_widget_buoy1' && { sleep 12; shot 6_buoy; texts; adb shell input keyevent BACK; sleep 3; }
 tap 'warn_widget_info_forecast' && { sleep 12; shot 7_forecast; texts; adb shell input keyevent BACK; sleep 3; }
@@ -60,7 +64,7 @@ tap 'warn_widget_open' && { sleep 25; shot 9_mapwin; texts; adb shell input swip
 tap 'warn_widget_refresh'; sleep 1; shot 12_refreshing; sleep 25; shot 13_refreshed
 # 글자를 「크게」로(특보·조석을 함께 넣은 앱에만 단추가 있다)
 adb shell am start -n $P/com.seagnal.app.widgettest.WidgetTestActivity; sleep 4
-tap '크게' && { adb shell input keyevent HOME; sleep 30; shot 13_large; tap 'warn_widget_map' 15 45; sleep 4; shot 13_large_zone; tap 'warn_widget_buoy1' && { sleep 10; shot 13_large_buoy; adb shell input keyevent BACK; sleep 3; }; tap 'warn_widget_info_close'; }
+tap '크게' && { adb shell input keyevent HOME; sleep 30; find_page; shot 13_large; tap 'warn_widget_map' 15 45; sleep 4; shot 13_large_zone; tap 'warn_widget_buoy1' && { sleep 10; shot 13_large_buoy; adb shell input keyevent BACK; sleep 3; }; tap 'warn_widget_info_close'; }
 # 화면 폭이 다른 휴대폰에서도 가로 전체로 놓이나 — 좁은 화면(360dp)·촘촘한 화면(480dp)
 wide() {
   adb shell wm density "$1"; sleep 8
@@ -71,4 +75,5 @@ wide 480 14_narrow; wide 360 15_dense; adb shell wm density reset; sleep 5
 adb logcat -d | grep -E "WarnWidget|WidgetTestServer|AndroidRuntime|RemoteViews|AppWidget|chromium.*CONSOLE" | tail -80 > shots/log.txt
 cat shots/log.txt
 adb shell "run-as $P ls files" | grep -q 'warn_widget_.*png' || { echo '위젯이 놓이지 않았거나 지도를 그리지 못했다'; exit 1; }
+[ -z "${LOST:-}" ] || { echo '홈 화면에서 특보 위젯을 찾지 못했다'; exit 1; }
 ! grep -q "FATAL EXCEPTION" shots/log.txt
