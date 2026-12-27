@@ -47,6 +47,14 @@ tap 'warn_widget_info_windy' && { sleep 15; shot 8_windy; texts; adb shell input
 tap 'warn_widget_info_close'; sleep 2
 tap 'warn_widget_open' && { sleep 25; shot 9_mapwin; texts; adb shell input swipe 500 1300 700 1500 400; sleep 2; tap '저장'; sleep 1; shot 10_saving; sleep 25; shot 11_pinned; }
 tap 'warn_widget_refresh'; sleep 1; shot 12_refreshing; sleep 25; shot 13_refreshed
+# 화면 폭이 다른 휴대폰에서도 가로 전체로 놓이나 — 좁은 화면(360dp)·촘촘한 화면(480dp)
+wide() {
+  adb shell wm density "$1"; sleep 8
+  adb shell am start -n $P/com.seagnal.app.widgettest.WidgetTestActivity; sleep 5; tap '홈 화면에 위젯 놓기'; sleep 5
+  tap '(?i)add to home screen|add automatically|add'; sleep 4; adb shell input keyevent HOME; sleep 8; shot "$2"; adb shell input swipe 900 1200 100 1200 200; sleep 12; shot "${2}_next"
+}
+wide 480 14_narrow; wide 360 15_dense; adb shell wm density reset; sleep 5
+adb shell dumpsys appwidget | grep -E "appWidgetMinWidth|options" | head -20
 adb logcat -d | grep -E "WarnWidget|WidgetTestServer|AndroidRuntime|RemoteViews|AppWidget|chromium.*CONSOLE" | tail -80 > shots/log.txt
 cat shots/log.txt
 adb shell "run-as $P ls files" | grep -q 'warn_widget_.*png' || { echo '위젯이 놓이지 않았거나 지도를 그리지 못했다'; exit 1; }

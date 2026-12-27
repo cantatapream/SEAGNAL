@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 안드로이드 12 이상용. xml/warn_widget_info.xml 과 minWidth 만 다르다(크기 규칙 설명은 그 파일).
+     340 = 화면을 촘촘하게 쓰는 4칸 휴대폰(화면 폭 480dp, 한 칸 약 112)에서도 4칸이 되는 값 — 사용자 2026-12-27 「위젯은 기본적으로 가로를 모두 사용토록해줘」.
+     좁은 휴대폰에서는 4칸 폭을 넘지만, 12 이상의 기본 홈 앱은 홈 화면 칸 수까지로 줄여 놓는다(Launcher3 LauncherAppWidgetProviderInfo.initSpans). 11 이하는 줄이지 않아 300 을 그대로 둔다. -->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:minWidth="340dp"
+    android:minHeight="250dp"
+    android:minResizeWidth="180dp"
+    android:minResizeHeight="180dp"
+    android:maxResizeHeight="692dp"
+    android:targetCellWidth="5"
+    android:targetCellHeight="4"
+    android:resizeMode="horizontal|vertical"
+    android:updatePeriodMillis="1800000"
+    android:initialLayout="@layout/warn_widget"
+    android:previewImage="@drawable/warn_widget_preview"
+    android:description="@string/warn_widget_description"
+    android:configure="com.seagnal.app.warnwidget.WarnWidgetSettingActivity"
+    android:widgetFeatures="reconfigurable|configuration_optional"
+    android:widgetCategory="home_screen"
+    tools:ignore="UnusedAttribute" />

@@ -2,7 +2,7 @@
 <!-- 특보 위젯의 크기 규칙(사용자 확정 2026-12-27): 최소 3×3, 처음 가로 전체×4, 최대 가로 전체×6.
      targetCellWidth 5 = 5칸 홈 화면에서 가로 전체. 4칸 홈 화면에는 5칸이 안 들어가 minWidth 로 놓인다.
      300 = 4칸 휴대폰의 3칸 폭(화면 411dp 에서 272)보다 넓고 4칸 폭(화면 360dp 에서 약 318)보다 좁은 값. 250 이면 3칸으로 놓인다(가상 휴대폰에서 확인).
-     안드로이드 11 이하는 targetCell* 을 모르고 minWidth·minHeight 로만 놓는다. -->
+     안드로이드 11 이하는 targetCell* 을 모르고 minWidth·minHeight 로만 놓는다. 안드로이드 12 이상은 xml-v31/ 의 같은 파일을 쓴다(minWidth 만 다르다 — 고칠 때 둘 다). -->
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools"
     android:minWidth="300dp"
