@@ -3006,11 +3006,10 @@ window._closeTideDetailModal = _closeTideDetailModal;
  */
 function _buildTideDetailLoading(lat, lon) {
     return '<div style="display:flex;flex-direction:column;align-items:center;padding:30px 10px;">' +
-        '<div style="width:36px;height:36px;border:3px solid rgba(255,255,255,0.1);border-top:3px solid #3b82f6;border-radius:50%;animation:spin 1s linear infinite;"></div>' +
+        '<div class="sg-spinner"></div>' +
         '<div style="margin-top:12px;color:#94a3b8;font-size:0.85rem;text-align:center;">조석 예측정보를 불러오고 있습니다.</div>' +
         '<div style="margin-top:4px;color:#64748b;font-size:0.7rem;">약 3~5초 소요됩니다</div>' +
-        '</div>' +
-        '<style>@keyframes spin { to { transform: rotate(360deg); } }</style>';
+        '</div>';
 }
 
 /**
