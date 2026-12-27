@@ -76,7 +76,7 @@ function adminAppScreenFor(data) {
 
 // 특보와 이어진 수집 항목(services/collect_fail_alert.js ITEMS 의 열쇠) — 이 항목의 수집 실패는 「특보」 묶음이다. 나머지(너울·부이·해수욕장 등)는 「자료와 저장 공간」.
 //   없으면: 특보 수집 실패와 너울 수집 실패가 같은 묶음으로 잡혀, 너울 알림을 끄면 특보 수집 실패 알림도 같이 꺼진다(기능 보고서 다-5).
-const WARN_ITEMS = new Set(['warnings', 'gale', 'bulletins']);
+const WARN_ITEMS = new Set(['warnings', 'gale', 'bulletins', 'bulletinLive']);
 
 /**
  * 관리자 앱으로 넘기는 알림의 「묶음」과 「급함」을 정한다 — 관리자 앱 설정에서 묶음마다 「울림 / 목록에만」을 고를 때 쓴다(관리자 앱 다-5 · 4-21).

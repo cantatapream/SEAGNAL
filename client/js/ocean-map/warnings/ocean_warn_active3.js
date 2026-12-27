@@ -67,8 +67,8 @@
     ns._stripeFillPattern = _stripeFillPattern;   // 강풍 층(ocean_warn_gale.js)이 바다 구역과 같은 빗금을 쓴다
 
     /**
-     * 발효 전인 바다 구역 안에 까는 연한 점무늬(CanvasPattern). 바탕은 투명 — 면을 칠하지 않는다.
-     * 예: _dotFillPattern('30, 64, 175') → 9px 간격으로 남색 연한 점(반지름 0.95px · 진하기 0.42)이 찍힌 무늬
+     * 발효 전인 바다 구역 안에 까는 점무늬(CanvasPattern). 바탕은 투명 — 면을 칠하지 않는다.
+     * 예: _dotFillPattern('30, 64, 175') → 9px 간격으로 남색 점(반지름 1.35px · 진하기 0.95)이 찍힌 무늬
      * 무늬는 화면 픽셀 단위로 깔리므로 지도를 확대·축소해도 점 간격은 같다. 캔버스는 기기 배율(devicePixelRatio)만큼 크게 만들어
      * 고해상도 폰에서도 같은 CSS 픽셀 간격이 되게 한다(같은 색·배율은 한 번만 만든다).
      * @param {string} rgb 특보 종류 색 'r, g, b' @returns {CanvasPattern}
@@ -95,7 +95,7 @@
      *
      * [디자인]
      *   - fill (사용자 확정 2026-12-26 — ocean_warn_active1.js 「단계별 그림」):
-     *       · upcoming(발효 전): 칠하지 않는다 — 연한 점무늬만(_dotFillPattern)
+     *       · upcoming(발효 전): 칠하지 않는다 — 점무늬만(_dotFillPattern)
      *       · 주의보          : 종류별 RGB + 알파 0.34 (연하게)
      *       · 경보            : 종류별 RGB + 알파 0.42 + 붉은 대각선 빗금(_stripeFillPattern — 태풍은 짙은 빨강 빗금)
      *   - stroke:
@@ -215,7 +215,7 @@
                 lineDash: (kind !== 'main') ? [5, 3] : up ? U.seaDash : null
             });
         }
-        // fill: 발효 전은 칠 없이 연한 점무늬(CanvasPattern — OL Fill 은 글자·CanvasPattern 둘 다 받는다), 주의보는 연한 단색, 경보는 조금 진한 바탕 + 대각선 빗금.
+        // fill: 발효 전은 칠 없이 점무늬(CanvasPattern — OL Fill 은 글자·CanvasPattern 둘 다 받는다), 주의보는 연한 단색, 경보는 조금 진한 바탕 + 대각선 빗금.
         var baseRgba = 'rgba(' + rgb + ',' + fillAlpha + ')';
         var fillColorOrPattern = info.stage === 'upcoming' ? _dotFillPattern(rgb) : (info.stage === '경보' && palette.stripe) ? _stripeFillPattern(baseRgba, palette.stripe) : baseRgba;
         var fill = new ol.style.Fill({ color: fillColorOrPattern });

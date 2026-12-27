@@ -30,6 +30,7 @@
     "app_events.js",
     "data.js",
     "escalation.js",
+    "warning_delay.js",
     "zone_avg.js",
     "render.js",
     "alert_history.js",

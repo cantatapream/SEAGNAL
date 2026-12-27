@@ -446,6 +446,14 @@ let status = { code: 200, body: { fresh: true, zones: [Z(YEOSU, '경보'), Z(GOH
             const swT = (html.match(/tr\[data-type="typhoon"\]\s+\.wal-swatch\[data-stage="warn"\]\s*\{([^}]*)\}/) || [])[1] || '', swW = (html.match(/tr\[data-type="wave"\]\s+\.wal-swatch\[data-stage="warn"\]\s*\{([^}]*)\}/) || [])[1] || '';
             assert.ok(/rgba\(220,38,38,0\.42\)/.test(swT) && /repeating-linear-gradient\(-45deg,[^;]*rgba\(127,29,29,/.test(swT) && /rgba\(30,64,175,0\.42\)/.test(swW) && /repeating-linear-gradient\(-45deg,[^;]*rgba\(248,113,113,/.test(swW), swT + swW);
         });
+        await check('[2026-12-27 확정] 범례의 바다 발효 전 점(풍랑·태풍)은 지도 점과 같은 진하기다', async () => {
+            // 사용자 원문: 「지도에서 점이 잘 눈에 안 띄는 것 같은데 점을 좀 더 진하게」 → 시안 「2안 진하고 조금 크게」. 지도 점 자체는 test_ocean_menu_ui.js 가 본다
+            const alpha = (src('ocean_warn_active1.js').match(/dotAlpha:\s*([\d.]+)/) || [])[1];
+            [['wave', '30,64,175'], ['typhoon', '220,38,38']].forEach(([t, c]) => {
+                const u = (html.match(new RegExp('tr\\[data-type="' + t + '"\\]\\s+\\.wal-swatch\\[data-stage="upcoming"\\]\\s*\\{([^}]*)\\}')) || [])[1] || '';
+                assert.ok(alpha && u.includes('radial-gradient(rgba(' + c + ',' + alpha + ')'), t + ' ' + alpha + ' ' + u);
+            });
+        });
         await check('강풍 화면 파일은 MMIS 특보 자료(appState.alerts)를 읽지 않는다 — 통보문 기준 주소만 부른다', async () => {
             const g = src('ocean_warn_gale.js').replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, '');
             assert.ok(!/appState|weather-alerts/.test(g) && /\/api\/gale-status/.test(g) && /\/api\/gale-zones/.test(g));

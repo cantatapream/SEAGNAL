@@ -575,6 +575,8 @@ app.listen(PORT, '0.0.0.0', () => {
     try { const b = require('./services/server_vitals').boot(); console.log(`[server_vitals] 켜짐 — 지난번 꺼짐: ${b.last === 'clean' ? '정상 종료' : b.last === 'sudden' ? '⚠갑자기 꺼짐' : '모름(첫 기록)'}`); require('./services/server_vitals').start(); }
     catch (e) { console.error('[server_vitals] 시작 실패(감시자 요약의 서버 속 사정 칸이 비게 된다):', e && e.message); }
     try { require('./services/push_roll').boot(); } catch (e) { console.error('[push_roll] 끊긴 발송 확인 실패:', e && e.message); }
+    // 특보 확인은 첫 수집을 기다리지 않고 바로 시작한다(scheduler.js startWarningCycle · 2026-12-27) — push_roll 이 끊긴 발송 표식을 읽은 뒤여야 한다.
+    require('./scheduler').startWarningCycle();
 
     // ============================================================================
     // listen 이후 백그라운드 초기화
