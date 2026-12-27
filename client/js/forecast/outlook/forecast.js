@@ -519,12 +519,9 @@ async function showSeaForecastTable(zoneName) {
     `;
     contentArea.innerHTML = `
         <div style="text-align:center;padding:40px;color:#8899aa;">
-            <div style="width:40px;height:40px;border:3px solid #3a4459;border-top-color:#ffd54f;border-radius:50%;animation:spin 1s linear infinite;margin:0 auto 15px;"></div>
+            <div class="sg-spinner" style="margin:0 auto 15px;"></div>
             <p>예보 데이터를 조회하고 있습니다...</p>
         </div>
-        <style>
-            @keyframes spin { to { transform: rotate(360deg); } }
-        </style>
     `;
 
     modalContent.appendChild(header);

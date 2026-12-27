@@ -36,7 +36,7 @@
         var set = function (h, anim) {
             ind.style.transition = anim ? 'height 0.2s ease' : 'none';
             ind.style.height = h + 'px';
-            if (icon && !busy) icon.style.transform = 'rotate(' + Math.round(h * 4) + 'deg)';
+            if (icon && !busy) icon.style.setProperty('--sg-turn', Math.round(h * 4) + 'deg');   // 바깥 고리만 돈다(css/spinner.css)
             ind.classList.toggle('ready', h >= TRIGGER);
         };
         var refresh = function () {

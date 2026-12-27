@@ -652,12 +652,8 @@ line-height: 1.1;
 }
 
 .spinner {
-    border: 3px solid rgba(255, 255, 255, 0.1);
-    border-radius: 50%;
-    border-top: 3px solid var(--accent-blue);
-    width: 36px;
-    height: 36px;
-    animation: spin 0.8s cubic-bezier(0.55, 0.055, 0.675, 0.19) infinite;
+    /* 모양은 css/spinner.css */
+    --sg-s: 36px;
     margin: 0 auto 1.5rem;
 }
 
@@ -11633,16 +11629,9 @@ body.ocean-map-active .main-header .header-content {
     text-align: center;
 }
 .ocean-tide-spinner {
-    width: 36px;
-    height: 36px;
-    border: 3px solid rgba(100,180,255,0.2);
-    border-top-color: #64b4ff;
-    border-radius: 50%;
-    animation: oceanTideSpin 0.9s linear infinite;
+    /* 모양은 css/spinner.css */
+    --sg-s: 36px;
     margin-bottom: 14px;
-}
-@keyframes oceanTideSpin {
-    to { transform: rotate(360deg); }
 }
 .ocean-tide-spinner-text {
     color: rgba(255,255,255,0.8);
@@ -11666,13 +11655,8 @@ body.ocean-map-active .main-header .header-content {
     margin-bottom: 8px;
 }
 .ocean-tide-gauge-spinner {
-    width: 18px;
-    height: 18px;
-    border: 2px solid rgba(100,180,255,0.2);
-    border-top-color: #64b4ff;
-    border-radius: 50%;
-    animation: oceanTideSpin 0.9s linear infinite;
-    flex-shrink: 0;
+    /* 모양은 css/spinner.css */
+    --sg-s: 18px;
 }
 .ocean-tide-gauge-spinner-text {
     color: rgba(255,255,255,0.55);
@@ -12764,13 +12748,11 @@ body.mc-fullscreen-active {
 /* ── 당겨서 새로고침(2026-11-22 사용자 「아래로 내려서 당기는 모션」 — 파란 동그라미만, 띠 배경은 뺐다).
       높이는 shared/ui/pull_refresh.js 가 손가락을 따라 바꾼다(평소 0). .ready = 놓으면 새로고침 · .spin = 받는 중 */
 .ptr { height: 0; overflow: hidden; display: flex; flex-direction: column; gap: 6px; align-items: center; justify-content: center; }   /* 띠 배경 없음 — 동그라미만(사용자 2026-11-22 「로딩 스피너만 나오면 될 것 같은데 파란색 영역도 같이 나오고 있거든」) */
-.ptr i { font-size: 1.5rem; color: #38bdf8; opacity: 0.55; }
+.ptr i { font-size: 1.5rem; opacity: 0.55; }   /* 모양·도는 움직임은 css/spinner.css */
 .ptr.ready i, .ptr.spin i { opacity: 1; }
-.ptr.spin i { animation: ptr-spin 0.8s linear infinite; }
 /* 스피너 밑 「새로고침 중입니다」 — 손을 떼고 실제로 다시 받는 동안만(사용자 2026-11-22 「내렸을 때 새로고침 중입니다라고 나오는 것도 좋을 것 같아요. 로딩 스피너 밑에」) */
 .ptr .ptr-txt { display: none; font-size: 0.78rem; color: #94a3b8; }
 .ptr.spin .ptr-txt { display: block; }
-@keyframes ptr-spin { to { transform: rotate(360deg); } }
 
 /* ── 오늘의 뉴스 목록 끝 「다 봤어요」(2026-11-22 사용자 「맨 밑에 내려와서 다 봤어요를 표출하는 곳은 오늘의 뉴스에만」) — news.js endMark */
 .news-end { text-align: center; padding: 22px 10px 8px; color: #94a3b8; font-size: 0.82rem; }

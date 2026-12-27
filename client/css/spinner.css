@@ -1,0 +1,59 @@
+/* ════════════════════════════════════════════════════════════════════
+   spinner.css — 앱 전체가 함께 쓰는 로딩 표시 「바다 물결 고리」 (2026-12-27)
+
+   [역할] 자료를 받는 동안 도는 표시의 모양을 한곳에 모은 파일. 바깥 고리가 돌고 안에서 물이 출렁인다.
+          화면마다 점 여덟 개·끊어진 고리·얇은 고리로 다르던 것을 이 모양 하나로 바꾼다.
+   [사용자 결정] 시안 여섯 가지 중 「F안이 좋겠어」 · 「챗봇과 위치정보 확인은 현재상태를 유지해」 (2026-12-27)
+   [안 바꾸는 곳] AI 챗봇 대화창(.nrya-spin · .nrya-think-dots — css/ai_chat.css) · 「위치정보를 확인하고 있어요」 알림(.lt-spinner — js/shared/ui/locate_toast.js)
+   [쓰는 법] 새 화면은 <div class="sg-spinner"></div>(기본 36px, 크기는 style="--sg-s:24px") 하나면 된다.
+          글자 옆에는 지금처럼 <i class="fa-solid fa-spinner fa-spin"></i> 를 써도 같은 모양이 나온다(fa-circle-notch 도 같다).
+   [색] 앱 하늘색 하나. 버튼 안에서는 버튼 글자색. 바꿀 때는 --sg-c.
+   [연계] index2.html <link>(글꼴 아이콘 all.min.css · style.css 뒤) · 당겨서 새로고침 js/shared/ui/pull_refresh.js(--sg-turn) · 설명 js/shared/ui/README.md
+   ════════════════════════════════════════════════════════════════════ */
+.sg-spinner, .spinner, .ocean-tide-spinner, .ocean-tide-gauge-spinner, .mudflat-loading-spin,
+.fa-spin.fa-spinner, .fa-spin.fa-circle-notch, .ptr i {
+    --sg-c: #38bdf8;
+    position: relative; box-sizing: border-box; flex: none;
+    width: var(--sg-s, 36px); height: var(--sg-s, 36px); border-radius: 50%;
+    animation: none;
+}
+.sg-spinner, .spinner, .ocean-tide-spinner, .ocean-tide-gauge-spinner, .mudflat-loading-spin { display: block; }
+/* 글자 옆 아이콘 자리 — 글자 크기를 따라가되 물결이 보이도록 16px 아래로는 줄이지 않는다 */
+.fa-spin.fa-spinner, .fa-spin.fa-circle-notch, .ptr i { --sg-s: max(1em, 16px); vertical-align: -.2em; }
+.fa-spin.fa-spinner, .fa-spin.fa-circle-notch { opacity: 1; }
+button .fa-spin.fa-spinner, button .fa-spin.fa-circle-notch { --sg-c: currentColor; }
+
+/* 바깥 고리(::before)·안쪽 물(::after) — 그림은 모양 틀(mask)로만 쓰고 색은 --sg-c 로 칠한다.
+   고리 그림 안의 @media 는 그림이 그려지는 크기를 본다: 22px 아래면 선을 굵게 */
+.sg-spinner::before, .spinner::before, .ocean-tide-spinner::before, .ocean-tide-gauge-spinner::before, .mudflat-loading-spin::before,
+.fa-spin.fa-spinner::before, .fa-spin.fa-circle-notch::before, .ptr i::before {
+    content: ""; position: absolute; inset: 0; background: var(--sg-c);
+    --sg-ring: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cstyle%3Ecircle%7Bfill:none;stroke:%23000;stroke-width:7%7D@media(max-width:22px)%7Bcircle%7Bstroke-width:10%7D%7D%3C/style%3E%3Ccircle cx='50' cy='50' r='44' opacity='.24'/%3E%3Ccircle cx='50' cy='50' r='44' stroke-linecap='round' stroke-dasharray='69 300'/%3E%3C/svg%3E");
+    -webkit-mask: var(--sg-ring) center / 100% 100% no-repeat; mask: var(--sg-ring) center / 100% 100% no-repeat;
+    transform: rotate(var(--sg-turn, 0deg));
+    animation: sg-spin 1.5s linear infinite; will-change: transform;
+}
+/* 물결 그림은 폭이 두 배(물결 두 번) — 반만큼 흘리면 이음매 없이 이어진다. 앞 물결과 옅은 뒤 물결이 서로 반대로 흐른다 */
+.sg-spinner::after, .spinner::after, .ocean-tide-spinner::after, .ocean-tide-gauge-spinner::after, .mudflat-loading-spin::after,
+.fa-spin.fa-spinner::after, .fa-spin.fa-circle-notch::after, .ptr i::after {
+    content: ""; position: absolute; inset: 16%; border-radius: 50%; background: var(--sg-c);
+    --sg-w1: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 100' preserveAspectRatio='none'%3E%3Cpath d='M0 52C18 34 32 34 50 52S82 70 100 52 132 34 150 52 182 70 200 52V100H0Z'/%3E%3C/svg%3E");
+    --sg-w2: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 100' preserveAspectRatio='none'%3E%3Cpath opacity='.4' d='M0 44C18 62 32 62 50 44S82 26 100 44 132 62 150 44 182 26 200 44V100H0Z'/%3E%3C/svg%3E");
+    -webkit-mask: var(--sg-w1) 0 0 / 200% 100% no-repeat, var(--sg-w2) 100% 0 / 200% 100% no-repeat;
+    mask: var(--sg-w1) 0 0 / 200% 100% no-repeat, var(--sg-w2) 100% 0 / 200% 100% no-repeat;
+    animation: sg-wave 1.5s linear infinite;
+}
+@keyframes sg-spin { to { transform: rotate(360deg); } }
+@keyframes sg-wave {
+    from { -webkit-mask-position: 0 0, 100% 0; mask-position: 0 0, 100% 0; }
+    to { -webkit-mask-position: 100% 0, 0 0; mask-position: 100% 0, 0 0; }
+}
+/* 당겨서 새로고침 — 손으로 당기는 동안은 멈춰 있고(고리만 당긴 만큼 돈다), 놓아서 다시 받는 동안 돈다 */
+.ptr:not(.spin) i::before, .ptr:not(.spin) i::after { animation: none; }
+/* 「동작 줄이기」 — 멈추면 고장처럼 보이므로 고리는 천천히 돌리고 물결만 멈춘다 */
+@media (prefers-reduced-motion: reduce) {
+    .sg-spinner::before, .spinner::before, .ocean-tide-spinner::before, .ocean-tide-gauge-spinner::before, .mudflat-loading-spin::before,
+    .fa-spin.fa-spinner::before, .fa-spin.fa-circle-notch::before, .ptr.spin i::before { animation-duration: 4s; }
+    .sg-spinner::after, .spinner::after, .ocean-tide-spinner::after, .ocean-tide-gauge-spinner::after, .mudflat-loading-spin::after,
+    .fa-spin.fa-spinner::after, .fa-spin.fa-circle-notch::after, .ptr i::after { animation: none; }
+}

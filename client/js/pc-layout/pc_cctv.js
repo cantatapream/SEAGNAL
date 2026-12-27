@@ -285,7 +285,7 @@
     }
 
     // ── 칸 안에 그리기 ───────────────────────────────────────────────────
-    var M_LOAD = '<i class="fa-solid fa-hourglass-half big" aria-hidden="true"></i><span>불러오는 중…</span>';
+    var M_LOAD = '<i class="fa-solid fa-spinner fa-spin big" aria-hidden="true"></i><span>불러오는 중…</span>';
     var M_PAUSE = '<i class="fa-solid fa-pause big" aria-hidden="true"></i><span>멈춤</span>';
     var B_RETRY = '<button type="button" class="pcx-btn" data-act="retry">다시 시도</button>', B_SWAP = '<button type="button" class="pcx-btn" data-act="swap">다른 곳 고르기</button>';
     var M_BTNS = '<div class="row">' + B_RETRY + B_SWAP + '</div>';
