@@ -78,13 +78,13 @@ final class TideWidgetCurrent {
     }
 
     /**
-     * 오늘·내일 예측을 받아 저장한다(화면 실에서 부르지 않는다). 내일 것까지 받아 두면 자정 뒤 통신이 안 돼도 하루치가 나온다.
+     * 오늘·내일·모레 예측을 받아 저장한다(화면 실에서 부르지 않는다). 내일 것까지 받아 두면 자정 뒤 통신이 안 돼도 하루치가 나온다.
      * @return 저장했으면 true. 실패하면 받아 둔 것을 그대로 두고 false — 다음에 다시 그릴 때 또 받는다
      */
     static boolean fetch(Context c, TideWidgetStore.Point pt, long now) {
         try {
             JSONObject old = read(c, pt.id).optJSONObject("days"), days = new JSONObject();
-            for (int d = 0; d <= 1; d++) {
+            for (int d = 0; d <= 2; d++) {   // 서버 예측은 72시간 — 온전한 하루가 되는 모레까지
                 String key = TideWidgetDay.key(now, d);
                 JSONObject r = get(String.format(Locale.US, "%s?lat=%.5f&lon=%.5f&date=%s", API, pt.lat, pt.lon, key), null);
                 if (!r.optBoolean("success") || r.isNull("km")) return false;   // 서버가 막 켜져 예측이 아직 없다

@@ -35,7 +35,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
  *          특보 배지 = 발표·발효·해제 창(TideWidgetAlertActivity) · ＋ 와 목록 맨 아래 줄 = 지도만 있는 창(TideWidgetPickActivity) · 나머지 = 앱 열기
  * [다시 그리는 때] 앱·지도 창이 자료를 넘겨줄 때 · 크기를 바꿀 때 · 30분마다(tide_widget_info.xml) ·
  *                  다음 만조/간조가 지난 뒤·자정·15분마다(알람 — 휴대폰을 깨우지 않고, 몇 분 늦을 수 있다)
- * [크기] 고르는 화면에는 세로 5·3·2칸 셋이 나온다(KINDS). 놓은 뒤 크기를 바꾸면 모양도 따라 바뀐다 — 홈 화면이 4칸이든 5칸이든 알려 주는 실제 크기(dp)에 맞춰 나눈다(TideWidgetDay.room).
+ * [크기] 고르는 화면에는 세로 5·3·2칸 셋이 나온다(KINDS). 지역 목록은 5칸 위젯에만 있다 — 칸이 높은 휴대폰에서는 3칸도 목록이 들어갈 만큼 높아 줄이 잘려 나왔다. 놓은 뒤 크기를 바꾸면 그래프도 따라 바뀐다 — 홈 화면이 4칸이든 5칸이든 알려 주는 실제 크기(dp)에 맞춰 나눈다(TideWidgetDay.room).
  *        낮으면 목록이 빠지고 이름 자리에 지역 단추가 나온다. 앱이 위젯의 칸 수를 바꾸는 것은 안드로이드가 허락하지 않는다.
  * [테두리·바탕] res/drawable/tide_widget_bg.xml 한 곳에서만 정한다.
  *
@@ -52,7 +52,13 @@ public class TideWidgetProvider extends AppWidgetProvider {
     private static final String EXTRA_DAY = "day";
     private static final AtomicBoolean FETCHING = new AtomicBoolean();
 
-    /** 고를 수 있는 위젯 종류(세로 5·3·2칸). 처음 놓이는 크기만 다르다. */
+    /** 지역 목록이 있는 종류(세로 5칸)인가 — 3칸·2칸으로 고른 위젯은 높아도 그래프만 키운다. @returns 목록을 넣을지 */
+    private static boolean places(Context c, int id) {
+        android.appwidget.AppWidgetProviderInfo info = AppWidgetManager.getInstance(c).getAppWidgetInfo(id);
+        return info == null || TideWidgetProvider.class.getName().equals(info.provider.getClassName());
+    }
+
+    /** 고를 수 있는 위젯 종류(세로 5·3·2칸). 다른 것은 처음 놓이는 크기와 지역 목록뿐이다. */
     static final Class<?>[] KINDS = {TideWidgetProvider.class, TideWidgetMid.class, TideWidgetSmall.class};
 
     /** 지금 홈 화면에 놓인 조석 위젯 번호들(종류를 가리지 않는다). */
@@ -192,7 +198,7 @@ public class TideWidgetProvider extends AppWidgetProvider {
         }
         out.next = off > 0 ? now + TideWidgetStore.BACK_MS + 1000 : TideWidgetDay.nextRefresh(now, next);
         TideWidgetCurrent.Marks marks = TideWidgetCurrent.marks(c, pt.id, date);
-        TideWidgetDay.Room room = TideWidgetDay.room(height, marks.any());
+        TideWidgetDay.Room room = TideWidgetDay.room(height, marks.any(), places(c, id));
         if (room.nav == 0) marks = new TideWidgetCurrent.Marks();   // 아주 낮으면 그래프가 뭉개지지 않게 정조·최강을 뺀다
         out.list = room.list > 0;
         boolean wide = width >= 290;

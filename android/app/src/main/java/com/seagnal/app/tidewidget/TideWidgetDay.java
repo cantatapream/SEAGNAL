@@ -123,14 +123,14 @@ final class TideWidgetDay {
      * 위젯 높이를 날짜 띠·그래프·지역 목록에 나눈다. 목록 자리는 즐겨찾기 수와 상관없이 늘 같다 — 지역을 빼도 그래프 크기가 그대로다
      * (사용자 2026-12-27 「그래프의 크기는 유지하되 아래 하단의 리스트에 즐겨찾기 지역을 추가하세요」).
      * 목록은 마지막 줄이 반쯤 보이게 끊는다 — 딱 떨어지면 더 있는 줄 모른다.
-     * 예: room(452, true) → 날짜 띠 44 · 목록 149 · 그래프 165 / room(176, true) → 날짜 띠 32 · 목록 0 · 그래프 94
-     * @param height 위젯 높이 @param marks 정조·최강이 있나
+     * 예: room(452, true, true) → 날짜 띠 44 · 목록 149 · 그래프 165 / room(176, true, true) → 날짜 띠 32 · 목록 0 · 그래프 94
+     * @param height 위젯 높이 @param marks 정조·최강이 있나 @param places 지역 목록이 있는 종류(세로 5칸)인가
      */
-    static Room room(int height, boolean marks) {
+    static Room room(int height, boolean marks, boolean places) {
         int body = height - 50;   // 위 여백 8 · 첫 줄 36 · 아래 여백 6
         int nav = body < 150 ? NAV_SLIM : NAV;
         if (body - nav < 44) return new Room(0, 0, Math.max(44, body), false, false);   // 아주 낮으면 그래프만
-        int rest = body - nav, free = rest - 190, list = free < ROW ? 0 : free < ROW + 20 ? ROW : (free - 20) / ROW * ROW + 20;
+        int rest = body - nav, free = rest - 190, list = !places || free < ROW ? 0 : free < ROW + 20 ? ROW : (free - 20) / ROW * ROW + 20;
         int one = rest - list, lines = (marks && one >= 160 ? 1 : 0) + (one >= 125 ? 1 : 0);
         return new Room(nav, list, one - (lines > 0 ? 6 : 0) - lines * 19, marks && one >= 160, one >= 125);
     }
