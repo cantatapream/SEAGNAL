@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 안드로이드 12 이상에서 쓰는 크기. xml/ 의 같은 이름 파일과 minWidth·minHeight 만 다르다. 까닭은 xml/tide_widget_info.xml 머리글 -->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:minWidth="340dp"
+    android:minHeight="240dp"
+    android:minResizeWidth="200dp"
+    android:minResizeHeight="110dp"
+    android:targetCellWidth="5"
+    android:targetCellHeight="3"
+    android:resizeMode="horizontal|vertical"
+    android:updatePeriodMillis="1800000"
+    android:initialLayout="@layout/tide_widget"
+    android:previewImage="@drawable/tide_widget_preview_mid"
+    android:description="@string/tide_widget_description_mid"
+    android:widgetCategory="home_screen" />
