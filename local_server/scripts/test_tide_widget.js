@@ -30,10 +30,10 @@ async function check(name, fn) { try { await fn(); console.log('✅', name); pas
 function fakeNative(kind) {
   const N = window.__N = { widgets: 1, points: [], files: {}, picked: {}, saves: 0, done: [], failSave: false };
   const state = () => JSON.stringify({ widgets: N.widgets, order: N.points.map(p => p.id), saved: Object.fromEntries(N.points.map(p => [p.id, N.files[p.id].at])), picked: N.picked });
-  const save = (json, app) => { if (N.failSave) return false; const o = JSON.parse(json); N.saves++; Object.assign(N.files, o.data); N.points = o.points; if (app) N.picked = {}; return true; };
+  const save = (json, app) => { if (N.failSave) return false; const o = JSON.parse(json); if (app && JSON.stringify(o.picked) !== JSON.stringify(N.picked)) return false; N.saves++; Object.assign(N.files, o.data); N.points = o.points; if (app) N.picked = {}; return true; };
   if (kind === 'app') {
     window.Capacitor = { isNativePlatform: () => true, Plugins: { SeagnalTideWidget: { state: async () => ({ json: state() }), save: async o => { if (!save(o.json, true)) throw new Error('x'); } } } };
-  } else window.SeagnalTideWidgetPick = { state, save: j => save(j, false), picked: (id, on) => { N.picked[id] = on; }, done: id => { N.done.push(id); } };
+  } else window.SeagnalTideWidgetPick = { state, save: j => save(j, false), picked: (id, on) => { N.picked[id] = { on, at: Date.now() }; }, done: id => { N.done.push(id); } };
 }
 
 (async () => {
@@ -64,8 +64,8 @@ function fakeNative(kind) {
 
   if (!chromium) { console.log('playwright 없음 — 화면 문항 건너뜀'); console.log(pass + ' PASS / ' + fail + ' FAIL'); process.exit(fail ? 1 : 0); }
   const app = express();
-  let block = false;   // 조석표 받기 실패를 흉내 낸다
-  app.use((q, r, n) => (block && q.path.startsWith('/tide_data/points_') && q.path.includes('/p/')) ? r.status(503).end() : n());
+  let block = '';   // 조석표 받기 실패를 흉내 낸다(막을 해)
+  app.use((q, r, n) => (block && q.path.startsWith('/tide_data/points_' + block) && q.path.includes('/p/')) ? r.status(503).end() : n());
   app.use(express.static(path.join(root, 'client')));
   app.use('/api', (q, r) => r.status(404).json({ ok: false }));
   const server = app.listen(0, '127.0.0.1'); await new Promise(r => server.once('listening', r));
@@ -117,12 +117,33 @@ function fakeNative(kind) {
     });
     await check('③ 지도 창에서 넣은 것·뺀 것을 앱 화면이 따라간다', async () => {
       const r = await page.evaluate(async (o) => {
-        __N.picked = { 72: true }; await TideWidgetSync.sync();
+        const on = { on: true, at: Date.now() + 1 }, off = { on: false, at: Date.now() + 1e6 }; __N.picked = { 72: on }; await TideWidgetSync.sync();
         const a = [TidePoints.favIds(), JSON.parse(localStorage.seagnal_tide_fav_v1), __N.points.map(p => p.id), __N.picked];
-        __N.picked = { 72: false, [o]: true }; await TideWidgetSync.sync();
+        __N.picked = { 72: off, [o]: { on: true, at: Date.now() + 1e6 } }; await TideWidgetSync.sync();
         return [a, [TidePoints.favIds(), JSON.parse(localStorage.seagnal_tide_fav_v1), __N.points.map(p => p.id), __N.picked]];
       }, other);
       assert.deepEqual(r, [[[72], [72], [72], {}], [[other], [other], [other], {}]]);
+    });
+    await check('③-1 지도 창에서 고른 뒤 앱에서 ☆ 를 다시 누르면 나중 것이 이긴다 · 받는 사이 지도 창에서 또 고르면 덮지 않는다', async () => {
+      const r = await page.evaluate(async (o) => {
+        const P = Capacitor.Plugins.SeagnalTideWidget, st = P.state;
+        __N.picked = { [o]: { on: true, at: Date.now() - 1000 } }; TidePoints.toggleFav(o); await TideWidgetSync.sync();   // 앱에서 끔
+        const a = [TidePoints.isFav(o), Object.keys(__N.picked).length];
+        const before = __N.saves;
+        P.state = async () => { const s = await st(); __N.picked = { 41: { on: true, at: Date.now() } }; P.state = st; return s; };
+        TidePoints.toggleFav(o); let err = 0; await TideWidgetSync.sync().catch(() => { err = 1; });
+        const b = [err, __N.saves - before, __N.picked[41].on];
+        await TideWidgetSync.sync(); const c = TidePoints.isFav(41); TidePoints.toggleFav(41); await TideWidgetSync.sync();
+        return [a, b, c];
+      }, other);
+      assert.deepEqual(r, [[false, 0], [1, 0, true], true]);
+    });
+    await check('③-3 「즐겨찾기만 보기」인데 지도 창에서 마지막 ★ 를 빼면 전체 보기로 돌아온다', async () => {
+      const r = await page.evaluate(async () => {
+        const keep = localStorage.seagnal_tide_fav_v1; TidePoints.setFavOnly(true); localStorage.seagnal_tide_fav_v1 = '[]'; TidePoints.reloadFav();
+        const v = localStorage.seagnal_tide_favonly_v1; localStorage.seagnal_tide_fav_v1 = keep; TidePoints.reloadFav(); return v;
+      });
+      assert.notEqual(r, '1');
     });
     await check('③-2 다른 화면이 저장소를 고친 뒤 ☆ 를 눌러도 그 지점이 사라지지 않는다', async () => {
       const r = await page.evaluate(async (o) => {
@@ -139,9 +160,12 @@ function fakeNative(kind) {
       assert.deepEqual(await p.evaluate(() => TideWidgetSync.sync()), []); assert.equal(asked, 0); await p.context().close();
     });
     await check('①-2 조석표를 못 받으면 반쪽을 넘기지 않는다', async () => {
-      block = true; const p = await open('app', [72], 'app');
-      const r = await p.evaluate(async () => { const ids = await TideWidgetSync.sync(); return [ids, __N.files]; });
-      block = false; assert.deepEqual(r, [[], {}]); await p.context().close();
+      for (const y of ['2026', '2027']) {
+        block = y; const p = await open('app', [72], 'app');
+        const go = () => p.evaluate(async () => { const ids = await TideWidgetSync.sync(); return [ids, Object.keys(__N.files)]; });
+        const a = await go(); block = ''; const b = await go();   // 서버가 돌아오면 화면을 새로 열지 않아도 받는다
+        assert.deepEqual([a, b], [[[], []], [[72], ['72']]], y); await p.context().close();
+      }
     });
 
     /** 지점 말풍선을 실제로 누른다 */
@@ -164,9 +188,9 @@ function fakeNative(kind) {
       if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
       await page.click('#act'); await page.waitForFunction(() => __N.done.length === 1);
       const r = await page.evaluate(() => [__N.done, __N.picked, __N.points.map(p => p.id), JSON.parse(localStorage.seagnal_tide_fav_v1), localStorage.getItem('seagnal_tide_points_visible'), localStorage.getItem('seagnal_tide_favonly_v1')]);
-      assert.deepEqual(r, [[other], { [other]: true }, [72, other], [72, other], null, null]);
+      r[1] = r[1][other].on; assert.deepEqual(r, [[other], true, [72, other], [72, other], null, null]);
       assert.equal(await page.textContent('#act'), '즐겨찾기에서 빼기');
-      await page.click('#act'); await page.waitForFunction(o => __N.picked[o] === false, other);
+      await page.click('#act'); await page.waitForFunction(o => __N.picked[o].on === false, other);
       assert.deepEqual(await page.evaluate(() => [__N.done.length, __N.points.map(p => p.id)]), [1, [72]]);
     });
     await check('④-2 저장 실패 → 별표를 되돌리고 알린다', async () => {

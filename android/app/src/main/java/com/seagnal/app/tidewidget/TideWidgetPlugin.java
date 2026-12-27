@@ -18,6 +18,7 @@ public class TideWidgetPlugin extends Plugin {
     @PluginMethod
     public void state(PluginCall call) {
         try {
+            TideWidgetProvider.refresh(getContext());   // 앱을 강제로 멈추면 갱신 예약이 지워진다 — 앱을 열면 다시 건다
             JSObject o = new JSObject();
             o.put("json", TideWidgetStore.state(getContext(), TideWidgetProvider.ids(getContext()).length));
             call.resolve(o);

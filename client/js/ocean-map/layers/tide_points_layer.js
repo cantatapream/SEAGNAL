@@ -162,7 +162,7 @@
         var k = year + ':' + id;
         if (!_files[k]) {
             _files[k] = fetch('tide_data/points_' + year + '/p/' + id + '.json')
-                .then(function (r) { return r.ok ? r.json() : null; })
+                .then(function (r) { if (r.status >= 500) throw new Error('HTTP ' + r.status); return r.ok ? r.json() : null; })   // 서버 오류는 굳히지 않는다 — 다음에 다시 받는다
                 .then(function (j) {
                     if (!j || !Array.isArray(j.rows)) return null;
                     var m = {}; j.rows.forEach(function (row) { m[row.date] = row; }); return m;
@@ -250,7 +250,7 @@
         // 마지막 즐겨찾기를 지웠는데 「즐겨찾기만 보기」가 켜져 있으면 지도가 텅 빈다 — 전체 보기로 돌린다
         if (_favOnlyLoad() && !favCount()) setFavOnly(false);
         _refreshBubbles(true);
-        try { window.dispatchEvent(new CustomEvent('tidepoints:fav')); } catch (e2) { /* 옛 브라우저 — 앱으로 돌아올 때 위젯이 맞춰진다 */ }
+        try { window.dispatchEvent(new CustomEvent('tidepoints:fav', { detail: { id: id } })); } catch (e2) { /* 옛 브라우저 — 앱으로 돌아올 때 위젯이 맞춰진다 */ }
         return !!f[id];
     }
     /** 즐겨찾기한 지점 id 목록. 예: favIds() → [72, 1211]  [연계] ← js/tide-widget/tide_widget_sync.js(홈 화면 위젯에 넘기기 위해) */
@@ -260,7 +260,11 @@
      * 없으면: 처음 읽은 목록(_fav)을 계속 들고 있다가 다음 ☆ 때 옛 목록으로 덮어써 위젯에서 추가한 지점이 사라진다.
      * [연계] ← js/tide-widget/tide_widget_sync.js(앱으로 돌아올 때)
      */
-    function reloadFav() { _fav = null; _refreshBubbles(true); }
+    function reloadFav() {
+        _fav = null;
+        if (_favOnlyLoad() && !favCount()) setFavOnly(false);   // toggleFav 와 같다 — 0곳인데 「즐겨찾기만 보기」면 지도가 텅 빈다
+        _refreshBubbles(true);
+    }
     /**
      * 위젯의 지도 창에서 쓴다 — 주어진 지도에 지점 말풍선을 늘 켜서 보인다. 앱 화면의 「조석」·「즐겨찾기만 보기」 저장값은 건드리지 않는다.
      * @param {ol.Map} map  [연계] ← js/tide-widget/tide_widget_pick.js

@@ -21,6 +21,7 @@
 
     var START_DELAY_MS = 5000;   // 앱을 켠 직후의 특보·지도 요청과 겹치지 않게 조금 늦춘다
     var _running = null, _again = false;
+    var _touched = {};           // 이 화면에서 ☆ 를 누른 때 {id: 밀리초} — 지도 창에서 고른 것보다 나중이면 이쪽이 맞다
 
     /**
      * 앱 본체와 말하는 길. 앱 화면은 Capacitor 플러그인, 지도 창은 JavascriptInterface. 둘 다 없으면(웹·아이폰·옛 앱) null.
@@ -65,15 +66,14 @@
         var T = window.TidePoints, yms = [];
         for (var ym = T.months[0]; ym <= T.months[1]; ym = T.addMonth(ym, 1)) yms.push(ym);
         return Promise.all(yms.map(function (y) { return T.monthRows(pt, y); })).then(function (months) {
-            var out = {}, last = 0;
+            var out = {};
             months.forEach(function (rows) {
                 rows.forEach(function (r) {
                     out[r.date] = { m: r.mul, e: _ev(r.high, 'h').concat(_ev(r.low, 'l')).sort(function (a, b) { return a[0] - b[0]; }) };
-                    if (r.date > last) last = r.date;
                 });
             });
-            // 한 해 파일을 못 받으면 뒷부분이 통째로 빈다 — 반쪽을 넘기면 해가 바뀐 날 위젯이 빈다. 다음에 다시 받는다
-            return Math.floor(last / 100) === T.months[1] ? out : null;
+            // 한 해 파일을 못 받으면 그 해의 달이 통째로 빈다 — 반쪽을 넘기면 멀쩡하던 위젯 자료를 덮어쓴다. 다음에 다시 받는다
+            return months.every(function (rows) { return rows.length; }) ? out : null;
         });
     }
 
@@ -84,7 +84,10 @@
             if (!inPick) {
                 T.reloadFav();
                 // 지도 창에서 고른 것 — 저장소로 이미 와 있으면 그대로, 안 왔으면 여기서 맞춘다
-                Object.keys(st.picked).forEach(function (id) { if (T.isFav(+id) !== st.picked[id]) T.toggleFav(+id); });
+                Object.keys(st.picked).forEach(function (id) {
+                    var p = st.picked[id];
+                    if (!(_touched[id] > p.at) && T.isFav(+id) !== p.on) T.toggleFav(+id);
+                });
             }
             var favs = T.favIds(), today = _today();
             var need = favs.filter(function (id) { return !st.saved[id] || (st.widgets > 0 && st.saved[id] !== today); });
@@ -99,7 +102,7 @@
                 })).then(function () {
                     var points = favs.filter(function (id) { return by[id] && (data[id] || st.saved[id]); })
                         .map(function (id) { return { id: id, name: by[id].name }; });
-                    return N.save({ points: points, data: data }).then(function () { return points.map(function (p) { return p.id; }); });
+                    return N.save({ points: points, data: data, picked: st.picked }).then(function () { return points.map(function (p) { return p.id; }); });
                 });
             });
         });
@@ -128,7 +131,7 @@
 
     if (!window.SeagnalTideWidgetPick && window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform()) {
         window.addEventListener('load', function () { setTimeout(_quiet, START_DELAY_MS); });
-        window.addEventListener('tidepoints:fav', _quiet);
+        window.addEventListener('tidepoints:fav', function (e) { _touched[e.detail.id] = Date.now(); _quiet(); });
         document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') _quiet(); });
     }
 })();

@@ -10,6 +10,7 @@ import android.content.Intent;
 import android.net.Uri;
 import android.os.Bundle;
 import android.util.Log;
+import android.util.TypedValue;
 import android.view.View;
 import android.widget.RemoteViews;
 
@@ -22,7 +23,7 @@ import java.util.List;
  *
  * [누르면] ‹ › = 즐겨찾기 지점 넘기기(앱을 열지 않는다) · ＋ = 지도만 있는 창(TideWidgetPickActivity) · 나머지 = 앱 열기
  * [다시 그리는 때] 앱·지도 창이 자료를 넘겨줄 때 · 크기를 바꿀 때 · 30분마다(tide_widget_info.xml) ·
- *                  다음 만조/간조가 지난 직후·자정·15분마다(알람 — 휴대폰을 깨우지 않고, 켜져 있을 때만 울린다)
+ *                  다음 만조/간조가 지난 뒤·자정·15분마다(알람 — 휴대폰을 깨우지 않고, 몇 분 늦을 수 있다)
  * [크기] 칸 수를 고르지 않는다. 홈 화면이 4칸이든 5칸이든 알려 주는 실제 크기(dp)에 맞춰 그린다.
  * [테두리·바탕] res/drawable/tide_widget_bg.xml 한 곳에서만 정한다.
  *
@@ -44,14 +45,14 @@ public class TideWidgetProvider extends AppWidgetProvider {
     /** 놓인 조석 위젯을 모두 다시 그린다. */
     static void refresh(Context c) {
         int[] ids = ids(c);
-        if (ids.length > 0) drawAll(c, ids);
+        if (ids.length > 0) drawAll(c, ids);   // 갱신 예약은 위젯 모두가 하나를 함께 쓴다 → 늘 전부 그려 가장 이른 때로 잡는다
     }
 
     @Override
     public void onUpdate(Context c, AppWidgetManager m, int[] ids) { refresh(c); }
 
     @Override
-    public void onAppWidgetOptionsChanged(Context c, AppWidgetManager m, int id, Bundle o) { drawAll(c, new int[]{id}); }
+    public void onAppWidgetOptionsChanged(Context c, AppWidgetManager m, int id, Bundle o) { refresh(c); }
 
     @Override
     public void onDeleted(Context c, int[] ids) { for (int id : ids) TideWidgetStore.forget(c, id); }
@@ -71,7 +72,7 @@ public class TideWidgetProvider extends AppWidgetProvider {
             if (id == AppWidgetManager.INVALID_APPWIDGET_ID || pts.isEmpty()) return;
             int n = Math.floorMod(TideWidgetStore.index(c, id, pts) + i.getIntExtra(EXTRA_STEP, 1), pts.size());
             TideWidgetStore.select(c, id, pts.get(n).id);
-            drawAll(c, new int[]{id});
+            refresh(c);
             return;
         }
         super.onReceive(c, i);
@@ -99,11 +100,18 @@ public class TideWidgetProvider extends AppWidgetProvider {
         v.setOnClickPendingIntent(R.id.tide_widget_prev, step(c, id, -1));
         v.setOnClickPendingIntent(R.id.tide_widget_next, step(c, id, 1));
 
+        // 세로 화면에서 위젯의 실제 크기 = 최소 너비 × 최대 높이(안드로이드가 알려 주는 값). 못 받으면 가장 작은 크기로 본다.
+        Bundle o = m.getAppWidgetOptions(id);
+        int width = Math.max(o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH), 200);
+        int height = Math.max(o.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT), 110);
+
         List<TideWidgetStore.Point> pts = TideWidgetStore.points(c);
-        int many = pts.size() > 1 ? View.VISIBLE : View.GONE;
-        v.setViewVisibility(R.id.tide_widget_prev, many);
-        v.setViewVisibility(R.id.tide_widget_next, many);
-        v.setViewVisibility(R.id.tide_widget_count, many);
+        boolean many = pts.size() > 1, roomy = width >= 300;   // 좁으면 ‹ 와 「1/2」를 빼 이름 자리를 남긴다(› 만으로 한 바퀴 돈다)
+        show(v, R.id.tide_widget_prev, many && roomy);
+        show(v, R.id.tide_widget_count, many && roomy);
+        show(v, R.id.tide_widget_next, many);
+        show(v, R.id.tide_widget_date, width >= 250);
+        show(v, R.id.tide_widget_next_level, width >= 220);
         if (pts.isEmpty()) {
             v.setTextViewText(R.id.tide_widget_name, "조석");
             message(v, "＋ 를 눌러 조석 지점을 추가해 주세요");
@@ -130,10 +138,7 @@ public class TideWidgetProvider extends AppWidgetProvider {
         v.setTextViewText(R.id.tide_widget_next_level, next.level + "cm");
         v.setTextViewText(R.id.tide_widget_date, TideWidgetDay.dateLabel(now));
 
-        // 세로 화면에서 위젯의 실제 크기 = 최소 너비 × 최대 높이(안드로이드가 알려 주는 값). 못 받으면 가장 작은 크기로 본다.
-        Bundle o = m.getAppWidgetOptions(id);
-        int wDp = Math.max(o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH), 180) - 28;
-        int hDp = Math.max(o.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT), 110) - 84;   // 84 = 위 두 줄과 여백
+        int wDp = width - 28, hDp = height - 84;   // 좌우 여백 · 위 두 줄과 여백
         boolean graph = hDp >= 48;   // 이보다 낮으면 곡선이 뭉개진다 — 대신 오늘 시각을 글자 한 줄로
         v.setViewVisibility(R.id.tide_widget_graph, graph ? View.VISIBLE : View.GONE);
         v.setViewVisibility(R.id.tide_widget_times, graph ? View.GONE : View.VISIBLE);
@@ -149,10 +154,14 @@ public class TideWidgetProvider extends AppWidgetProvider {
             v.setContentDescription(R.id.tide_widget_graph, "오늘 " + times);
         } else {
             v.setTextViewText(R.id.tide_widget_times, times);
+            // 하루 네 번이면 12dp 글자로 약 191dp — 좁으면 글자를 줄여 마지막 시각이 소리 없이 빠지지 않게 한다
+            v.setTextViewTextSize(R.id.tide_widget_times, TypedValue.COMPLEX_UNIT_DIP, Math.min(12f, 12f * wDp / 205f));
         }
         m.updateAppWidget(id, v);
         return TideWidgetDay.nextRefresh(now, next);
     }
+
+    private static void show(RemoteViews v, int view, boolean on) { v.setViewVisibility(view, on ? View.VISIBLE : View.GONE); }
 
     private static void message(RemoteViews v, String text) {
         v.setTextViewText(R.id.tide_widget_mul, "");

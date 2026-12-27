@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- 조석 위젯 화면. 글자 크기는 dp — 위젯 크기가 정해져 있어 휴대폰 글자 확대를 따라가면 잘린다(앱 화면도 100% 고정).
+     첫 줄은 이름만 남는 폭을 쓰고(넘치면 …), 물때와 ＋ 는 늘 제 폭을 갖는다 — 「11물」이 「11」로 잘리면 틀린 물때로 읽힌다.
      내용은 TideWidgetProvider.draw 가 채운다. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools"
@@ -21,26 +22,11 @@
         android:orientation="horizontal">
 
         <TextView
-            android:id="@+id/tide_widget_prev"
-            android:layout_width="36dp"
-            android:layout_height="36dp"
-            android:layout_marginLeft="-4dp"
-            android:background="@drawable/tide_widget_button"
-            android:contentDescription="이전 지점"
-            android:gravity="center"
-            android:text="‹"
-            android:textColor="#FFFFFF"
-            android:textSize="19dp"
-            android:visibility="gone" />
-
-        <TextView
             android:id="@+id/tide_widget_name"
-            android:layout_width="wrap_content"
+            android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:layout_marginLeft="2dp"
-            android:layout_marginRight="2dp"
+            android:layout_weight="1"
             android:ellipsize="end"
-            android:maxWidth="130dp"
             android:maxLines="1"
             android:text="조석"
             android:textColor="#FFFFFF"
@@ -48,13 +34,13 @@
             android:textStyle="bold" />
 
         <TextView
-            android:id="@+id/tide_widget_next"
+            android:id="@+id/tide_widget_prev"
             android:layout_width="36dp"
             android:layout_height="36dp"
             android:background="@drawable/tide_widget_button"
-            android:contentDescription="다음 지점"
+            android:contentDescription="이전 지점"
             android:gravity="center"
-            android:text="›"
+            android:text="‹"
             android:textColor="#FFFFFF"
             android:textSize="19dp"
             android:visibility="gone" />
@@ -69,11 +55,22 @@
             android:visibility="gone" />
 
         <TextView
+            android:id="@+id/tide_widget_next"
+            android:layout_width="36dp"
+            android:layout_height="36dp"
+            android:background="@drawable/tide_widget_button"
+            android:contentDescription="다음 지점"
+            android:gravity="center"
+            android:text="›"
+            android:textColor="#FFFFFF"
+            android:textSize="19dp"
+            android:visibility="gone" />
+
+        <TextView
             android:id="@+id/tide_widget_mul"
-            android:layout_width="0dp"
+            android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:gravity="end"
+            android:layout_marginLeft="4dp"
             android:maxLines="1"
             android:textColor="#FFD43B"
             android:textSize="17dp"

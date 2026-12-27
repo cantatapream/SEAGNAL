@@ -21,7 +21,7 @@ import java.util.List;
  * 위젯은 이것만 읽는다(서버에 묻지 않는다) → 통신이 안 되는 곳에서도 나온다.
  *
  * [보관 모양]
- *   - 설정 파일 seagnal_tide_widget : points = [{"id":72,"name":"서귀포"},…] · picked = {"1211":true}(지도 창에서 고른 것, 앱 화면이 아직 못 본 것) ·
+ *   - 설정 파일 seagnal_tide_widget : points = [{"id":72,"name":"서귀포"},…] · picked = {"1211":{"on":true,"at":밀리초}}(지도 창에서 고른 것, 앱 화면이 아직 못 본 것) ·
  *                                     w_<위젯 번호> = 그 위젯이 보여 주는 지점 id
  *   - files/tide_widget/<id>.json   : {"at":"20261227","days":{"20261227":{"m":"11물","e":[[346,-11,"l"],[748,299,"h"]]}}}
  *
@@ -86,11 +86,15 @@ final class TideWidgetStore {
 
     /**
      * 즐겨찾기 목록과 새로 받은 조석표를 저장한다. 목록에서 빠진 지점의 파일은 지운다.
-     * @param json {"points":[{id,name}…],"data":{"72":{at,days}}}
-     * @param fromApp 앱 화면이 부른 것인가 — 그렇다면 지도 창에서 고른 것을 이미 반영했으므로 그 표시를 지운다
+     * @param json {"points":[{id,name}…],"data":{"72":{at,days}},"picked":state 에서 받은 그대로}
+     * @param fromApp 앱 화면이 부른 것인가 — 그렇다면 지도 창에서 고른 것을 이미 반영했으므로 그 표시를 지운다.
+     *                자료를 받는 사이 지도 창에서 또 골랐으면(picked 가 달라졌으면) 저장하지 않는다 — 옛 목록이 방금 고른 지점을 지운다.
      */
     static synchronized void save(Context c, String json, boolean fromApp) throws JSONException, IOException {
         JSONObject in = new JSONObject(json);
+        if (fromApp && !in.getJSONObject("picked").toString().equals(new JSONObject(prefs(c).getString("picked", "{}")).toString())) {
+            throw new IOException("그 사이 지도 창에서 고른 것이 있음 — 다음에 다시 맞춘다");
+        }
         JSONArray points = in.getJSONArray("points");
         JSONObject data = in.getJSONObject("data");
         File d = dir(c);
@@ -117,7 +121,8 @@ final class TideWidgetStore {
 
     /** 지도 창에서 넣거나 뺀 지점을 적어 둔다 — 앱 화면이 다음에 켜질 때 자기 즐겨찾기에 맞춘다. */
     static synchronized void picked(Context c, int id, boolean on) throws JSONException {
-        JSONObject o = new JSONObject(prefs(c).getString("picked", "{}")).put(String.valueOf(id), on);
+        JSONObject o = new JSONObject(prefs(c).getString("picked", "{}"))
+                .put(String.valueOf(id), new JSONObject().put("on", on).put("at", System.currentTimeMillis()));
         prefs(c).edit().putString("picked", o.toString()).commit();
     }
 
