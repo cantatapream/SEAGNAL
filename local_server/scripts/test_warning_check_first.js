@@ -36,7 +36,7 @@ async function cycle(o) {
         './services/bulletin_escalation_push': { tick: async (st) => { c.esc.push(st); } },
         './services/bulletin_escalation': { run: () => ({ refs: [], items: {} }) },
         './services/bulletin_docs': { sync: async () => {} }, './services/bulletin_ai_live': { enabled: true, run: async () => { c.ai++; } },
-        './services/bulletin_compare': { run: () => { c.compare++; } }, './services/bulletin_admin_decide': { notifyNew: async () => {} },
+        './services/bulletin_compare': { run: () => { c.compare++; } }, './services/bulletin_admin_decide': { notifyNew: async () => {} }, './services/warn_widget_signal': { tick: async () => {} },
         './services/warning_source': { isBulletin: () => !o.mmis },
     };
     const ctx = vm.createContext({ require: (p) => mods[p], log: () => {}, crawlPaused: !!o.paused, Date, Error, Object, console, collectFailAlert: { report: (id, r) => c.reports.push([id, r.ok, r.error && r.error.message, r.since]) } });
