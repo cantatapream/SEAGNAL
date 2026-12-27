@@ -5,20 +5,25 @@ set -u
 mkdir -p shots
 P=com.seagnal.app.staging
 shot() { adb exec-out screencap -p > "shots/$1.png"; echo "── $1"; }
-# 화면에서 글자나 설명이 맞는 것의 가운데를 누른다. 예: tap '홈 화면에 위젯 놓기'
+# 화면에서 글자나 설명이 맞는 것의 가운데를 누른다. 예: tap '홈 화면에 위젯 놓기' · 자리를 %로 고르기: tap warn_widget_map 12 45
 tap() {
   adb shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1; adb pull /sdcard/u.xml u.xml >/dev/null 2>&1
-  local at; at=$(python3 - "$1" <<'PY'
+  local at; at=$(python3 - "$1" "${2:-50}" "${3:-50}" <<'PY'
 import re,sys
 s=open('u.xml',encoding='utf-8').read()
 for n in re.findall(r'<node [^>]*>',s):
     a=dict(re.findall(r'([\w-]+)="([^"]*)"',n))
     if re.fullmatch(sys.argv[1],a.get('text','')) or re.fullmatch(sys.argv[1],a.get('content-desc','')) or re.search(sys.argv[1]+'$',a.get('resource-id','')):
-        x1,y1,x2,y2=map(int,re.findall(r'\d+',a['bounds']));print((x1+x2)//2,(y1+y2)//2);break
+        x1,y1,x2,y2=map(int,re.findall(r'\d+',a['bounds']));print(x1+(x2-x1)*int(sys.argv[2])//100,y1+(y2-y1)*int(sys.argv[3])//100);break
 PY
 )
   if [ -z "$at" ]; then echo "못 찾음: $1"; return 1; fi
   echo "누름: $1 ($at)"; adb shell input tap $at
+}
+# 지금 화면에 적힌 글자를 로그에 적는다
+texts() {
+  adb shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1; adb pull /sdcard/u.xml u.xml >/dev/null 2>&1
+  python3 -c "import re;s=open('u.xml',encoding='utf-8').read();print('글자:',' | '.join(t for t in re.findall(r' (?:text|content-desc)=\"([^\"]+)\"',s))[:1500])"
 }
 adb install -r "$1"
 adb logcat -c
@@ -29,12 +34,12 @@ adb shell input keyevent HOME; sleep 5; shot 3_home_first
 for i in $(seq 1 12); do sleep 10; adb logcat -d | grep -q "WarnWidget.*실패" && break; adb shell "run-as $P ls files" 2>/dev/null | grep -q "warn_widget_.*png" && break; done
 sleep 5; shot 4_map
 adb shell "run-as $P ls -la files"
-tap 'warn_widget_map' ; sleep 5; shot 5_zone
-tap 'warn_widget_buoy1' && { sleep 12; shot 6_buoy; adb shell input keyevent BACK; sleep 3; }
-tap 'warn_widget_info_forecast' && { sleep 12; shot 7_forecast; adb shell input keyevent BACK; sleep 3; }
-tap 'warn_widget_info_windy' && { sleep 15; shot 8_windy; adb shell input keyevent BACK; sleep 3; }
+tap 'warn_widget_map' 15 45; sleep 5; shot 5_zone; texts   # 가운데는 육지라 서해 쪽을 누른다
+tap 'warn_widget_buoy1' && { sleep 12; shot 6_buoy; texts; adb shell input keyevent BACK; sleep 3; }
+tap 'warn_widget_info_forecast' && { sleep 12; shot 7_forecast; texts; adb shell input keyevent BACK; sleep 3; }
+tap 'warn_widget_info_windy' && { sleep 15; shot 8_windy; texts; adb shell input keyevent BACK; sleep 3; }
 tap 'warn_widget_info_close'; sleep 2
-tap 'warn_widget_open' && { sleep 25; shot 9_mapwin; adb shell input swipe 500 1300 700 1500 400; sleep 2; tap '저장'; sleep 30; shot 10_pinned; }
+tap 'warn_widget_open' && { sleep 25; shot 9_mapwin; texts; adb shell input swipe 500 1300 700 1500 400; sleep 2; tap '저장'; sleep 30; shot 10_pinned; }
 adb logcat -d | grep -E "WarnWidget|WidgetTestServer|AndroidRuntime|RemoteViews|AppWidget|chromium.*CONSOLE" | tail -80 > shots/log.txt
 cat shots/log.txt
 ! grep -q "FATAL EXCEPTION" shots/log.txt
