@@ -91,8 +91,9 @@ const ADV = { wrnTp: '풍랑', wrnLvl: '주의보', tmEf: '2026-01-02 03:00', tm
     // 배지: 지도와 같은 색·무늬인가 — 앱의 색 값(ocean_warn_active1.js)을 그대로 읽어 그리는지 그리기 명령으로 확인한다
     const vm = require('vm'), cmds = [];
     const g2 = new Proxy({ measureText: (t) => ({ width: t.length * 13 }) }, { get: (o, k) => (k in o ? o[k] : (...a) => { cmds.push([k, ...a]); }), set: (o, k, v) => { cmds.push([k, v]); return true; } });
-    const doc = { readyState: 'loading', addEventListener() {}, getElementById: () => ({ addEventListener() {} }), querySelector: () => null, createElement: () => ({ getContext: () => g2, toDataURL: () => 'data:image/png;base64,AA==' }) };
-    const win = { document: doc, addEventListener() {}, devicePixelRatio: 2, console, setTimeout() {}, WarnWidget: { picture: null, map: { on() {} } }, trackUsage() {}, SeagnalWarnWidget: {}, fetch: () => new Promise(() => {}) };
+    const els = {};
+    const doc = { readyState: 'loading', addEventListener() {}, getElementById: (id) => (els[id] = els[id] || { addEventListener() {}, classList: { add() {}, remove() {} } }), querySelector: () => null, createElement: () => ({ getContext: () => g2, toDataURL: () => 'data:image/png;base64,AA==' }) };
+    const win = { document: doc, addEventListener() {}, devicePixelRatio: 2, console, setTimeout() {}, clearTimeout() {}, WarnWidget: { picture: null, map: { on() {} } }, trackUsage() {}, SeagnalWarnWidget: {}, fetch: () => new Promise(() => {}) };
     win.window = win; vm.createContext(win);
     vm.runInContext(read('client/js/ocean-map/warnings/ocean_warn_active1.js'), win);
     const stripes = [], dots = [];
@@ -108,6 +109,7 @@ const ADV = { wrnTp: '풍랑', wrnLvl: '주의보', tmEf: '2026-01-02 03:00', tm
         check(name + '경보 배지: 지도의 빗금·짙은 테두리', draw('경보') === name + '경보' && stripes[0][1] === pal.stripe && did('strokeStyle', `rgb(${pal.dark})`));
         check(name + '예비 배지: 점선, 점무늬는 바다만', draw('upcoming') === name + '예비' && cmds.some((x) => x[0] === 'setLineDash' && x[1].length === 2) && dots.length === (land ? 0 : 1));
     });
+    check('지도 창을 열면 저장하라는 안내가 뜨고, 안내의 단추 이름이 실제 단추와 같다', /「저장」/.test(els['ww-guide'].textContent) && />저장<\/button>/.test(html));
     check('배지 높이가 코드와 모양 파일에서 같다', /BADGE_DP = 18;/.test(prov) && /info_badge"\s+android:layout_width="wrap_content"\s+android:layout_height="18dp"/.test(read('android/app/src/main/res/layout/warn_widget.xml')));
     check('안드로이드가 배지 그림을 받아 붙인다', run.includes('badges: badges') && prov.includes('optJSONArray("badges")') && prov.includes('setImageViewBitmap(R.id.warn_widget_info_badge'));
     check('누름 칸은 32칸을 넘지 않는다(가장 넓은 칸 모양이 32)', run.includes('Math.min(32,'));

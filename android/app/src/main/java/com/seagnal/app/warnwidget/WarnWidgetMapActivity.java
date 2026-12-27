@@ -22,7 +22,7 @@ import org.json.JSONArray;
 import org.json.JSONException;
 
 /**
- * 특보 위젯의 「위치 설정」을 누르면 홈 화면 위에 뜨는 지도 창 — 손가락으로 옮기고 확대·축소한 뒤 「확인」을 누르면
+ * 특보 위젯의 「위치 설정」을 누르면 홈 화면 위에 뜨는 지도 창 — 손가락으로 옮기고 확대·축소한 뒤 「저장」을 누르면
  * 위젯이 그 중심점과 확대 정도로 바뀐다. 앱 본 화면(MainActivity)은 열지 않는다.
  *
  * 지도 칸의 가로세로 비율을 위젯과 같게 띄운다 — 창에서 본 그대로 위젯에 담기게.
@@ -98,7 +98,7 @@ public class WarnWidgetMapActivity extends Activity {
 
     /** 지도 화면이 부르는 함수들(자바스크립트 쪽 실은 화면 실과 다르다 — 화면을 만지는 것은 runOnUiThread). */
     private final class Bridge {
-        /** 「확인」. @param json [경도, 위도, 폭 m, 높이 m] */
+        /** 「저장」. @param json [경도, 위도, 폭 m, 높이 m] */
         @JavascriptInterface public void pin(String json) throws JSONException {
             JSONArray a = new JSONArray(json);
             WarnWidgetStore.setView(getApplicationContext(), widgetId, a.getDouble(0) + "," + a.getDouble(1) + "," + a.getInt(2) + "," + a.getInt(3));

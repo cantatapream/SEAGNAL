@@ -15,13 +15,17 @@ body.ww-picture { display: block; }
 /* 가운데 십자 — 위젯의 중심이 될 자리 */
 #ww-center { position: absolute; left: 50%; top: 50%; width: 28px; height: 28px; margin: -14px; z-index: 1; pointer-events: none;
     background: linear-gradient(#d32f2f, #d32f2f) center / 28px 2px no-repeat, linear-gradient(#d32f2f, #d32f2f) center / 2px 28px no-repeat; }
+/* 사용법 안내 — 지도 위에 떠 있어도 손가락은 그대로 지도에 닿는다 */
+#ww-guide { position: absolute; left: 12px; right: 12px; top: 10px; z-index: 2; margin: 0 auto; max-width: 340px; padding: 10px 14px; border-radius: 14px; background: rgba(11, 21, 38, .92); color: #fff;
+    font-size: 14px; line-height: 1.45; text-align: center; word-break: keep-all; white-space: pre-line; text-wrap: balance; pointer-events: none; opacity: 0; transition: opacity .3s; }
+#ww-guide.on { opacity: 1; }
 #ww-bar { display: flex; gap: 8px; padding: 10px 12px; }
 #ww-bar button { min-height: 48px; border: 0; border-radius: 12px; font: inherit; font-size: 15px; font-weight: 700; color: #fff; background: #2b3756; padding: 0 18px; }
 #ww-bar #ww-pin { flex: 1; background: #2563eb; }
 #ww-bar button:disabled { opacity: .5; }
 #ww-msg { color: #ffd54f; font-size: 14px; padding: 0 16px; }
 #ww-msg:not(:empty) { padding-bottom: 12px; }
-.ww-picture #ww-head, .ww-picture #ww-bar, .ww-picture #ww-center, .ww-picture #ww-msg, .ww-picture .warn-active-legend { display: none !important; }
+.ww-picture #ww-head, .ww-picture #ww-bar, .ww-picture #ww-center, .ww-picture #ww-guide, .ww-picture #ww-msg, .ww-picture .warn-active-legend { display: none !important; }
 
 /* ── 특보 팝업·범례 ── */
 /* 정보박스 — 어두운 남색 배경 */

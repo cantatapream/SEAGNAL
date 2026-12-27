@@ -47,7 +47,7 @@
         map.getView().setCenter(c);
         map.getView().setResolution(Math.max(w / s[0], h / s[1]));
     };
-    /** 지금 보이는 화면을 고정 값으로 적는다. 예: → [126.5, 33.4, 300000, 320000] [연계] ← warn_widget_run.js 「확인」 */
+    /** 지금 보이는 화면을 고정 값으로 적는다. 예: → [126.5, 33.4, 300000, 320000] [연계] ← warn_widget_run.js 「저장」 */
     W.now = function () {
         var view = map.getView(), c = ol.proj.toLonLat(view.getCenter()), r = view.getResolution(), s = map.getSize();
         return [+c[0].toFixed(5), +c[1].toFixed(5), Math.round(r * s[0]), Math.round(r * s[1])];

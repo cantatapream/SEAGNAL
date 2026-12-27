@@ -8,7 +8,7 @@
  *  - 사용하는 파일 : warn_widget_boot.js · warn_widget_map.js(window.WarnWidget) · forecast/alerts/data.js(flattenAlertsData) ·
  *                    ocean-map/warnings/ocean_warn_*.js · shared/utils/utils.js(trackUsage)
  *  - 서버 API      : GET /api/warn-widget/state · /api/weather-alerts · /api/gale-status · POST /api/usage
- *  - 마크업        : warn_widget.html #ww-head · #ww-bar · #ww-msg
+ *  - 마크업        : warn_widget.html #ww-head · #ww-bar · #ww-msg · #ww-guide
  *  - 나를 쓰는 곳  : 안드로이드 warnwidget/WarnWidgetMapActivity · WarnWidgetRenderJob — window.SeagnalWarnWidget 으로 결과를 받는다
  * [로드 순서] 마지막 — 순서 변경 금지
  * ============================================================================
@@ -211,6 +211,18 @@
 
     function windowMode() {
         var say = function (t) { $('ww-msg').textContent = t || ''; };
+        /**
+         * 창을 열 때마다 사용법을 토스트처럼 띄운다 — 사용자 2026-12-27 「안내 메시지가 좀 토스트 메시지처럼 … 저장을 하면 다음부터는 위젯에 그 조절한 모양대로 표현이 된다라는 내용」.
+         * 8초 뒤, 또는 지도를 만지기 시작하고 1.5초 뒤에 사라진다. [연계] ← windowMode · 마크업 #ww-guide
+         */
+        W.guide = function () {
+            var el = $('ww-guide'), hide = function () { el.classList.remove('on'); };
+            el.textContent = '지도를 손가락으로 옮기고 두 손가락으로 확대·축소한 뒤 「저장」을 누르세요.\n다음부터 위젯에 이 모양대로 나옵니다.';
+            el.classList.add('on');
+            clearTimeout(W.guide.t);
+            W.guide.t = setTimeout(hide, 8000);
+            $('ocean-map').addEventListener('pointerdown', function () { clearTimeout(W.guide.t); W.guide.t = setTimeout(hide, 1500); }, { once: true, capture: true });
+        };
         // 지도 창의 팝업도 위젯과 같은 배지로 바꿔 단다
         ['_showBox', '_showChildBox', '_showGaleBox'].forEach(function (f) {
             var real = A[f];
@@ -246,6 +258,7 @@
         $('ww-refresh').addEventListener('click', function () { track('widget.warn_refresh'); W.reload(); app.refresh(); });
         $('ww-close').addEventListener('click', function () { app.close(); });
         track('widget.warn_open');
+        W.guide();
         W.reload();
     }
 
