@@ -82,7 +82,7 @@ public class WarnWidgetMapActivity extends Activity {
     private void load() {
         error.setVisibility(View.GONE);
         web.loadUrl(Uri.parse(WarnWidgetJob.SERVER + "/warn_widget.html").buildUpon()
-                .appendQueryParameter("view", WarnWidgetStore.view(this, widgetId)).build().toString());
+                .appendQueryParameter("view", WarnWidgetStore.view(this, widgetId)).appendQueryParameter("zones", WarnWidgetStore.zones(this)).build().toString());
     }
 
     @Override
@@ -97,10 +97,10 @@ public class WarnWidgetMapActivity extends Activity {
 
     /** 지도 화면이 부르는 함수들(자바스크립트 쪽 실은 화면 실과 다르다 — 화면을 만지는 것은 runOnUiThread). */
     private final class Bridge {
-        /** 「저장」. @param json [경도, 위도, 폭 m, 높이 m] */
+        /** 「저장」. @param json [경도, 위도, 폭 m, 높이 m]. 빈 목록 = 「관심해역」를 누른 그대로 저장 → 고정하지 않고 관심해역을 따라간다 */
         @JavascriptInterface public void pin(String json) throws JSONException {
             JSONArray a = new JSONArray(json);
-            WarnWidgetStore.setView(getApplicationContext(), widgetId, a.getDouble(0) + "," + a.getDouble(1) + "," + a.getInt(2) + "," + a.getInt(3));
+            WarnWidgetStore.setView(getApplicationContext(), widgetId, a.length() == 0 ? "" : a.getDouble(0) + "," + a.getDouble(1) + "," + a.getInt(2) + "," + a.getInt(3));
             WarnWidgetProvider.busy(getApplicationContext(), widgetId);
             WarnWidgetJob.request(getApplicationContext(), false);
             runOnUiThread(() -> {

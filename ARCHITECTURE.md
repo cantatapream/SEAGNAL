@@ -2,7 +2,7 @@
 
 > 이 문서 하나로 앱의 전체 구조·중점 원칙·각 파일의 특징을 파악할 수 있습니다.
 > 자동 생성: `node scripts/refactor/gen_architecture.js > ARCHITECTURE.md` (구조 변경 시 재생성)
-> 마지막 생성 기준: 프론트 JS 181개 · 코드 추가·수정 규칙은 `DEVELOPMENT_GUIDE.md` 참고.
+> 마지막 생성 기준: 프론트 JS 182개 · 코드 추가·수정 규칙은 `DEVELOPMENT_GUIDE.md` 참고.
 
 ---
 
@@ -257,6 +257,7 @@ client/js/
     ├── warn_widget_boot.js
     ├── warn_widget_map.js
     ├── warn_widget_run.js
+    ├── warn_widget_sync.js
     └── warn_widget_zone.js
 ```
 
@@ -663,6 +664,7 @@ client/js/
 | `warn_widget_boot.js` | 홈 화면 특보 위젯의 지도 화면을 여는 준비. 주소에 적힌 값(그림 크기·고정한 위치)을 읽고, |
 | `warn_widget_map.js` | 홈 화면 특보 위젯이 쓰는 지도 하나를 만든다. 앱과 같은 해안도 위에, 앱의 특보 색칠 부품이 |
 | `warn_widget_run.js` | 특보를 받아 지도에 칠하고, 「지도 창」이면 확인 단추를 잇고 「그림 뽑기」면 다 그려진 지도를 |
+| `warn_widget_sync.js` | 앱에서 고른 관심해역을 안드로이드 홈 화면의 특보 위젯에 넘긴다 — 위젯의 첫 지도가 그 바다에 맞춰지게. |
 | `warn_widget_zone.js` | 홈 화면 특보 위젯에서 고른 바다의 「기상예보」(기상청 단기·중기예보) 또는 「윈디」 팝업을 띄운다. |
 
 

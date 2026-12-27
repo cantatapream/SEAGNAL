@@ -126,6 +126,18 @@ public class WarnWidgetProvider extends AppWidgetProvider {
         super.onReceive(c, i);
     }
 
+    /**
+     * 앱에서 고른 관심해역이 바뀌었다 — 화면을 따로 저장하지 않은 위젯만 그 바다에 맞춰 다시 그린다.
+     * 예: setZones(c, "제주도남부앞바다,제주도서부앞바다") · setZones(c, "") → 전국
+     * [연계] ← WarnWidgetPlugin(앱) · 시험용 앱 WidgetTestActivity / → WarnWidgetJob
+     */
+    public static void setZones(Context c, String names) {
+        if (names.equals(WarnWidgetStore.zones(c))) return;
+        WarnWidgetStore.setZones(c, names);
+        for (int id : ids(c)) if (WarnWidgetStore.view(c, id).isEmpty()) busy(c, id);
+        WarnWidgetJob.request(c, false);
+    }
+
     /** 놓인 위젯을 모두 다시 그린다. @param busy 새로 고치는 중 표시 */
     static void drawAll(Context c, boolean busy) { for (int id : ids(c)) draw(c, id, busy); }
 

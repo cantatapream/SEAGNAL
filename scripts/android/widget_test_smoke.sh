@@ -28,12 +28,17 @@ texts() {
 adb install -r "$1"
 adb logcat -c
 adb shell am start -n $P/com.seagnal.app.widgettest.WidgetTestActivity; sleep 6; shot 1_app
+# 관심해역을 먼저 고르고 위젯을 놓는다 → 첫 지도가 두 바다에 맞춰져야 한다
+for i in 1 2 3 4 5 6; do tap '관심해역 고르기' && break; sleep 10; done; sleep 3
+tap '울산앞바다'; tap '경북남부앞바다'; shot 1_zones; tap '확인'; sleep 2
 # 갓 켠 가상 휴대폰은 느려서 첫 화면이 늦게 뜬다 → 위젯 놓기까지는 여러 번 해 본다
 for i in 1 2 3 4 5 6; do tap '홈 화면에 위젯 놓기' && break; sleep 10; adb shell am start -n $P/com.seagnal.app.widgettest.WidgetTestActivity; done; sleep 5; shot 2_ask
 for i in 1 2 3 4 5; do tap '(?i)add to home screen|add automatically|add' && break; sleep 5; done; sleep 4
 adb shell input keyevent HOME; sleep 5; shot 3_home_first
 for i in $(seq 1 12); do sleep 10; adb logcat -d | grep -q "WarnWidget.*실패" && break; adb shell "run-as $P ls files" 2>/dev/null | grep -q "warn_widget_.*png" && break; done
-sleep 5; shot 4_map
+sleep 5; shot 4_interest
+adb shell am start -n $P/com.seagnal.app.widgettest.WidgetTestActivity; sleep 4; tap '관심해역 고르기'; sleep 3; tap '모두 지우기'; sleep 1
+adb shell input keyevent HOME; sleep 2; shot 4_changing; sleep 30; shot 4_map   # 지우면 전국으로 돌아온다
 adb shell "run-as $P ls -la files"
 tap 'warn_widget_map' 15 45; sleep 5; shot 5_zone; texts   # 가운데는 육지라 서해 쪽을 누른다
 tap 'warn_widget_buoy1' && { sleep 12; shot 6_buoy; texts; adb shell input keyevent BACK; sleep 3; }

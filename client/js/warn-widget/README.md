@@ -28,7 +28,8 @@
 | 구역 정보의 「기상예보」 | 화면 한가운데에 창 — 앱의 기상예보 팝업(기상청 단기예보 + 중기예보) 그대로 |
 | 구역 정보의 「윈디로 보기」 | 화면 한가운데에 창 — 앱의 윈디 팝업 그대로. 「새 탭에서 열기」는 휴대폰의 인터넷 앱(윈디 앱)으로 |
 | 특보 없는 바다 | 「기준 시각에 내려진 특보 없음」(제목 아래 기준 일시를 말한다) + 같은 단추 두 개 |
-| 지도 화면 맞추기 | 지도 창(열면 사용법 안내가 잠깐 뜬다) → 옮기고 확대·축소 → 「저장」 → 위젯이 그 중심점과 확대 정도로 바뀐다. 「전국으로」 뒤에 「저장」하면 전국 화면 |
+| 지도 화면 맞추기 | 지도 창(열면 사용법 안내가 잠깐 뜬다) → 옮기고 확대·축소 → 「저장」 → 위젯이 그 중심점과 확대 정도로 바뀐다. 「전국」 뒤에 「저장」하면 전국 화면으로 고정, 「관심해역」 뒤에 그대로 「저장」하면 고정을 풀고 관심해역을 다시 따라간다 |
+| 처음 보이는 지도 | 앱에서 고른 관심해역이 모두 들어오는 가장 큰 확대. 고르지 않았으면 전국. 「저장」한 화면이 있으면 그것이 먼저다. 저장한 적이 없으면 관심해역을 바꿀 때마다 따라 바뀐다(앱을 열 때·앱에서 나갈 때 넘긴다). 사용자 2026-12-27 「관심해역이 전체가표출되는 최대 확대범위로 지도가 자동 조정되도록 했으면 좋겠어. 초기에.」 |
 | 동그란 화살표 | 새로 고침 |
 
 육지 강풍 구역에는 단추가 없다(부이·해상 예보·윈디 자리가 바다 구역에만 있다). 낮은 위젯에 다 안 들어가면 부이 → 예보 단추 차례로 뺀다 — 시각 정보가 먼저다.
@@ -62,8 +63,9 @@
 | `warn_widget_boot.js` | 주소의 값 읽기, 안 보이는 화면에서도 지도가 그려지게 |
 | `warn_widget_map.js` | 지도 만들기·위치 맞추기 |
 | `warn_widget_run.js` | 특보 받아 칠하기, 그림·누름 칸 넘기기, 지도 창 단추 |
+| `warn_widget_sync.js` | 앱 화면(`index2.html`)에서 관심해역을 위젯에 넘기기 → `WarnWidgetPlugin` |
 | `client/warn_widget_zone.html` · `warn_widget_zone.js` | 부이 관측·「기상예보」·「윈디로 보기」 창. 예보·윈디는 앱의 `forecast.js`·`windy.js` 를 그대로 부른다 |
-| `android/…/warnwidget/` | `WarnWidgetProvider`(위젯) · `WarnWidgetJob`(받고 그리기) · `WarnWidgetMapActivity`(지도 창) · `WarnWidgetZoneActivity`(예보·윈디 창) · `WarnWidgetSettingActivity`(투명도) · `WarnWidgetStore`(기억) |
+| `android/…/warnwidget/` | `WarnWidgetProvider`(위젯) · `WarnWidgetJob`(받고 그리기) · `WarnWidgetMapActivity`(지도 창) · `WarnWidgetZoneActivity`(예보·윈디 창) · `WarnWidgetSettingActivity`(투명도) · `WarnWidgetStore`(기억) · `WarnWidgetPlugin`(앱에서 관심해역 받기) |
 | `local_server/services/warn_widget_signal.js` | 바뀜 지문·신호, 부이 파고(`buoy_history.latest`) |
 
 검사: `node local_server/scripts/test_warn_widget.js`
@@ -72,6 +74,7 @@
 - 「특보위젯 시험」(`com.seagnal.app.staging`) — 쓰던 앱 옆에 따로 깔린다. 앱 본 화면은 없고 위젯만 있다.
 - 위젯 화면 파일을 앱에 담고 특보·예보·부이 자료만 운영 서버에서 받는다(`android/app/src/widgettest/`의 `WidgetTestServer`) → 운영 서버에 올리지 않고 시험할 수 있다. 건수는 세지 않는다.
 - 서버의 바뀜 신호(푸시)는 오지 않는다 → 약 10분 확인과 새로 고침으로만 바뀐다. 화면 파일을 고치면 앱을 다시 만들어 깔아야 한다.
+- 쓰던 앱의 설정은 읽을 수 없다(안드로이드가 막는다) → 관심해역은 시험용 앱의 「관심해역 고르기」로 고른다.
 - 만들기: Actions 「Build Debug APK」를 `widget_test` 를 켜고 실행 → `warn-widget-test-apk`. 가상 휴대폰에서 돌려 본 화면은 `warn-widget-test-shots`. 만들 때마다 서명이 달라 옛 시험용 앱을 지우고 깔아야 한다.
 
 ## 아직 모르는 것

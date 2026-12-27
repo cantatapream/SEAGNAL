@@ -28,6 +28,7 @@
     "accident_codes.js",
     "utils.js",
     "app_events.js",
+    "warn_widget_sync.js",
     "data.js",
     "escalation.js",
     "warning_delay.js",

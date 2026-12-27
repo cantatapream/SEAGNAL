@@ -22,9 +22,13 @@ final class WarnWidgetStore {
 
     static SharedPreferences prefs(Context c) { return c.getSharedPreferences("warn_widget", Context.MODE_PRIVATE); }
 
-    /** 고정한 화면 「경도,위도,폭m,높이m」. 고정하지 않았으면 "" = 전국. */
+    /** 고정한 화면 「경도,위도,폭m,높이m」. 고정하지 않았으면 "" = 관심해역(없으면 전국). */
     static String view(Context c, int id) { return prefs(c).getString("view_" + id, ""); }
     static void setView(Context c, int id, String view) { prefs(c).edit().putString("view_" + id, view).apply(); }
+
+    /** 앱에서 고른 관심해역(쉼표로 이은 구역 이름). 안 골랐으면 "" = 전국. 위젯마다가 아니라 휴대폰에 하나다. */
+    static String zones(Context c) { return prefs(c).getString("zones", ""); }
+    static void setZones(Context c, String names) { prefs(c).edit().putString("zones", names).apply(); }
 
     /** 머리(제목 줄) 투명도 0(진함)~100(완전히 비침). */
     static int clear(Context c, int id) { return prefs(c).getInt("clear_" + id, 0); }

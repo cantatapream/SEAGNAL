@@ -67,6 +67,8 @@
                 until(function () { return G.isReady(); }, 20000, '육지 특보')
             ]);
         }).then(function () {
+            if (!W.view && !W.fitted) W.show(W.interest());   // 저장한 화면이 없으면 관심해역이 모두 보이게. 구역 모양이 있어야 셈할 수 있어 여기서 한다
+            W.fitted = true;   // 창에서 새로 고침을 눌러도 옮겨 둔 지도를 되돌리지 않는다
             A._buildActiveMap();
             A._activate();
             Z.refresh();
@@ -357,7 +359,11 @@
             setTimeout(function () { if (document.querySelector('.warn-active-box')) track('widget.warn_zone'); }, 800);
         });
         $('ww-all').addEventListener('click', function () { A._hideBox(); W.show(null); });
-        $('ww-pin').addEventListener('click', function () { app.pin(JSON.stringify(W.now())); });
+        // 「관심해역」를 누르고 그대로 저장하면 화면을 고정하지 않는다 — 앱에서 관심해역을 바꾸면 위젯도 따라가게
+        var follow = null;
+        $('ww-mine').hidden = !W.zones.length;
+        $('ww-mine').addEventListener('click', function () { A._hideBox(); W.show(W.interest()); follow = String(W.now()); });
+        $('ww-pin').addEventListener('click', function () { app.pin(JSON.stringify(String(W.now()) === follow ? [] : W.now())); });
         W.reload = function () {
             $('ww-refresh').disabled = $('ww-pin').disabled = true; say('');
             return load().then(function () {

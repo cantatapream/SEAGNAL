@@ -37,7 +37,7 @@
      * 정한 네모가 화면에 다 들어오게 지도를 맞춘다(화면 비율이 달라도 잘리지 않는다).
      * 예: show(null) → 전국 · show([126.5, 33.4, 300000, 320000]) → 제주 둘레
      * @param {number[]|null} v - [경도, 위도, 폭 m, 높이 m]
-     * [연계] ← warn_widget_run.js (처음 · 「전국으로」)
+     * [연계] ← warn_widget_run.js (처음 · 「전국」 · 「관심해역」)
      */
     W.show = function (v) {
         var e = ol.proj.transformExtent(NATION, 'EPSG:4326', 'EPSG:3857');
@@ -51,6 +51,20 @@
     W.now = function () {
         var view = map.getView(), c = ol.proj.toLonLat(view.getCenter()), r = view.getResolution(), s = map.getSize();
         return [+c[0].toFixed(5), +c[1].toFixed(5), Math.round(r * s[0]), Math.round(r * s[1])];
+    };
+    /**
+     * 관심해역이 모두 들어오는 가장 작은 네모 — 그대로 W.show 에 주면 가장 크게 확대된 화면이 된다.
+     * 예: 제주 앞바다 네 곳 → 제주 둘레 [126.5, 33.4, …] · 관심해역이 없거나 지도에 없는 이름뿐이면 null(전국)
+     * @returns {number[]|null} [경도, 위도, 폭 m, 높이 m] [연계] ← warn_widget_run.js(구역 모양을 받은 뒤 · 「관심해역」) / → ocean_warn_zone.js
+     */
+    W.interest = function () {
+        var Z = window.OceanWarnZone, e = ol.extent.createEmpty();
+        Z.getMainSource().getFeatures().forEach(function (f) {
+            if (W.zones.indexOf(Z.getMainZoneName(f)) >= 0) ol.extent.extend(e, f.getGeometry().getExtent());
+        });
+        if (ol.extent.isEmpty(e)) return null;
+        var c = ol.proj.toLonLat(ol.extent.getCenter(e));
+        return [c[0], c[1], ol.extent.getWidth(e) * 1.04, ol.extent.getHeight(e) * 1.04];   // 테두리 선이 가장자리에서 잘리지 않을 만큼만 여유
     };
     W.show(W.view);
 })();
