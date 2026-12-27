@@ -3,7 +3,7 @@
      홈 화면이 5칸이면 5칸까지 늘릴 수 있다 — 칸 수가 아니라 실제 크기에 맞춰 그린다(TideWidgetProvider.draw).
      minWidth 를 250 으로 두면 4칸 홈 화면에서 3칸으로 놓인다.
      처음 놓을 때 가로를 다 쓴다(사용자 2026-12-28 00:03 「위젯은 기본적으로 가로를 모두 사용토록해줘」) — 5칸 홈은 targetCellWidth 로, 4칸 홈은 안드로이드 12 부터
-     target 이 칸 수를 넘으면 둘 다 무시되고 minWidth·minHeight 로 정해진다 → xml-v31/ 의 같은 파일이 그때 쓸 크기다(세로 한 칸을 약 100~115dp 로 보고 5·3·2칸이 나오게). -->
+     target 이 칸 수를 넘으면 둘 다 무시되고 minWidth·minHeight 로 정해진다 → xml-v31/ 의 같은 파일이 그때 쓸 크기다(5·3·2칸이 나오게. 가상 휴대폰 4칸 홈에서 130dp 가 3칸, 240dp 가 4칸으로 놓였다 — 셈에 쓰는 한 칸은 화면에 보이는 높이보다 작다). -->
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
     android:minWidth="300dp"
     android:minHeight="320dp"
