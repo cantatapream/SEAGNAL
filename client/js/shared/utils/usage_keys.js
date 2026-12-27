@@ -175,6 +175,7 @@
     'widget.warn_zone': '홈 화면 위젯 · 특보 지도 · 구역 보기',
     'widget.warn_forecast': '홈 화면 위젯 · 특보 지도 · 기상예보',
     'widget.warn_windy': '홈 화면 위젯 · 특보 지도 · 윈디로 보기',
+    'widget.warn_buoy': '홈 화면 위젯 · 특보 지도 · 부이 관측',
     'widget.warn_refresh': '홈 화면 위젯 · 특보 지도 · 새로 고침',
 
     // ── 화면 이동 — 2026-12-14 신설. 아래 큰 탭·그 위 작은 탭을 사람이 누르면 1건(utils.js USAGE_CLICK_KEYS) ──

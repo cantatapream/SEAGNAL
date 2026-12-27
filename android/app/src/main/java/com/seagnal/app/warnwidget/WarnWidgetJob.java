@@ -124,6 +124,7 @@ public class WarnWidgetJob extends JobService {
         ok = state != null && state.optBoolean("fresh");
         if (ok) {
             sig = state.optString("sig");
+            WarnWidgetStore.setBuoys(this, state.optJSONObject("buoys"));
             for (int id : WarnWidgetProvider.ids(this)) {
                 String old = WarnWidgetStore.drawn(this, id);
                 if (!hand && old.equals(key(id))) continue;

@@ -12,7 +12,7 @@
  * [누구에게] 기기 번호를 모으지 않는다 — 위젯을 놓은 휴대폰이 스스로 FCM 주제 'warn_widget' 에 든다. 보내는 것은 지문뿐이다.
  * [연계]
  *  - 사용하는 파일 : data/weather_alerts.json · services/gale_status(snapshot) · services/location_alert_dispatch(extractActiveWarnings) ·
- *                   services/firebase_admin_lazy · push_sender(isPushBlocked — 점검 중에는 미룬다)
+ *                   services/buoy_history(latest — 구역 정보의 부이 단추에 적을 파고) · services/firebase_admin_lazy · push_sender(isPushBlocked — 점검 중에는 미룬다)
  *  - 저장          : data/warn_widget_sig.json { sig } — 서버를 다시 켜도 같은 상황을 또 알리지 않게
  *  - 서버 API      : routes/weather.js GET /api/warn-widget/state
  *  - 나를 쓰는 곳  : scheduler.js(매분) · 받는 쪽 android …/warnwidget/WarnWidgetSync.java · 검사 scripts/test_warn_widget.js
@@ -25,6 +25,7 @@ const crypto = require('crypto');
 
 const DATA = path.join(__dirname, '..', 'data');
 const TOPIC = 'warn_widget';
+const BUOY_MS = 3 * 3600 * 1000;   // 부이는 매시간 받는다. 단추에는 관측 시각을 적을 자리가 없어, 이보다 오래된 값은 지금 값처럼 보이지 않게 뺀다
 const STALE_MS = 10 * 60 * 1000;   // bulletin_status·gale_status 의 「10분 넘게 못 받음」과 같은 기준
 
 /**
@@ -49,6 +50,7 @@ function createSignal({
     dir = DATA,
     now = () => Date.now(),
     gale = () => require('./gale_status').snapshot(),
+    buoys = () => require('./buoy_history').latest(BUOY_MS),
     blocked = () => require('../push_sender').isPushBlocked(),
     send = (m) => {
         const admin = require('./firebase_admin_lazy').getAdmin();
@@ -58,13 +60,13 @@ function createSignal({
 } = {}) {
     const ALERTS = path.join(dir, 'weather_alerts.json'), SIG = path.join(dir, 'warn_widget_sig.json');
 
-    /** 지금 상태. 예: → { fresh:true, at:1798349488000, sig:'a1b2c3d4e5f6' } (at = 특보현황을 마지막으로 쓴 때) */
+    /** 지금 상태. 예: → { fresh:true, at:1798349488000, sig:'a1b2c3d4e5f6', buoys:{ '22101':[1.7,8.2] } } (at = 특보현황을 마지막으로 쓴 때 · buoys = 부이 번호마다 [유의파고, 풍속] — 지문에는 넣지 않는다. 파고가 바뀌었다고 지도를 다시 그리지 않게) */
     function state() {
         const at = Math.round(fs.statSync(ALERTS).mtimeMs), land = gale();
         const fresh = now() - at < STALE_MS && !!land.fresh;
         if (!fresh) return { fresh, at, sig: '' };
         const { extractActiveWarnings } = require('./location_alert_dispatch');
-        return { fresh, at, sig: signature(extractActiveWarnings(JSON.parse(fs.readFileSync(ALERTS, 'utf8'))), land.zones) };
+        return { fresh, at, sig: signature(extractActiveWarnings(JSON.parse(fs.readFileSync(ALERTS, 'utf8'))), land.zones), buoys: buoys() };
     }
 
     /** 매분 한 번. 바뀌었으면 신호를 보낸다. 못 보내면 지문을 적지 않아 다음 분에 다시 보낸다. @returns {Promise<string>} 무엇을 했나 */

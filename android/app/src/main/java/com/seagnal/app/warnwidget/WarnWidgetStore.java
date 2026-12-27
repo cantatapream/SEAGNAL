@@ -61,6 +61,12 @@ final class WarnWidgetStore {
         e.apply();
     }
 
+    /** 부이 번호마다 [유의파고, 풍속] — 확인할 때마다 새로 받은 것. 예: {"22101":[1.7,8.2]} */
+    static JSONObject buoys(Context c) {
+        try { return new JSONObject(prefs(c).getString("buoys", "{}")); } catch (JSONException e) { return new JSONObject(); }
+    }
+    static void setBuoys(Context c, JSONObject buoys) { prefs(c).edit().putString("buoys", buoys == null ? "{}" : buoys.toString()).apply(); }
+
     /** 위젯을 지웠을 때 그 위젯의 것을 모두 지운다. */
     static void forget(Context c, int id) {
         prefs(c).edit().remove("view_" + id).remove("clear_" + id).remove("drawn_" + id).remove("open_" + id).apply();

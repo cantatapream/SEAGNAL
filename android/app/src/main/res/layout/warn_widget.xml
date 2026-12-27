@@ -213,6 +213,48 @@
                     android:textSize="13dp" />
             </LinearLayout>
 
+            <!-- 그 바다의 부이 — 한 줄에 넷(사용자 2026-12-27). 누르면 관측 창. 글은 WarnWidgetProvider.showBuoys 가 채운다 -->
+            <LinearLayout
+                android:id="@+id/warn_widget_info_buoys"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:paddingTop="3dp"
+                android:paddingRight="8dp"
+                android:visibility="gone">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal">
+
+                    <include android:id="@+id/warn_widget_buoy1" layout="@layout/warn_widget_buoy" />
+                    <include android:id="@+id/warn_widget_buoy2" layout="@layout/warn_widget_buoy" />
+                    <include android:id="@+id/warn_widget_buoy3" layout="@layout/warn_widget_buoy" />
+                    <include android:id="@+id/warn_widget_buoy4" layout="@layout/warn_widget_buoy" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:id="@+id/warn_widget_info_buoys2"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal">
+
+                    <include android:id="@+id/warn_widget_buoy5" layout="@layout/warn_widget_buoy" />
+                    <include android:id="@+id/warn_widget_buoy6" layout="@layout/warn_widget_buoy" />
+                    <FrameLayout
+                        android:layout_width="0dp"
+                        android:layout_height="1dp"
+                        android:layout_marginRight="6dp"
+                        android:layout_weight="1" />
+                    <FrameLayout
+                        android:layout_width="0dp"
+                        android:layout_height="1dp"
+                        android:layout_marginRight="6dp"
+                        android:layout_weight="1" />
+                </LinearLayout>
+            </LinearLayout>
+
             <!-- 바다 구역에만 — 누르면 홈 화면 위에 창이 뜬다(WarnWidgetZoneActivity). 색은 앱의 같은 단추(forecast/outlook/windy.js)와 같다 -->
             <LinearLayout
                 android:id="@+id/warn_widget_info_buttons"

@@ -19,6 +19,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.text.SpannableString;
 import android.text.Spanned;
+import android.text.style.AbsoluteSizeSpan;
 import android.text.style.ForegroundColorSpan;
 import android.text.style.StyleSpan;
 import android.util.Base64;
@@ -43,7 +44,8 @@ import java.util.TimeZone;
  * 홈 화면 「전국 특보현황」 위젯 — 특보 지도 그림 한 장과 확인 시각, 새로 고침 단추.
  *
  * [누르면] 특보 구역 = 위젯 아래쪽에 발표·발효·해제예정(창을 열지 않는다 — 사용자 2026-12-27 「바로 그 위젯 안에서 표시」) ·
- *          그 아래 「기상예보」·「윈디로 보기」 = 그 바다의 예보 창(WarnWidgetZoneActivity) ·
+ *          그 아래 부이 이름 단추 = 그 부이의 관측 창(WarnWidgetZoneActivity) ·
+ *          「기상예보」·「윈디로 보기」 = 그 바다의 예보 창(WarnWidgetZoneActivity) ·
  *          「지도 화면 맞추기」 = 중심점과 확대 정도를 고르는 지도 창(WarnWidgetMapActivity) · 동그란 화살표 = 새로 고침
  *          위젯은 어디를 눌렀는지 알려 주지 않는다 → 지도 위에 보이지 않는 칸을 깔고 칸마다 구역을 정해 둔다(addHits).
  * [새로 고치는 때] 서버가 「특보가 바뀌었다」는 신호를 보낼 때 · 휴대폰을 쓰는 동안 약 10분마다(휴대폰을 깨우지 않는다 — 몇 분 늦을 수 있다) ·
@@ -71,8 +73,9 @@ public class WarnWidgetProvider extends AppWidgetProvider {
     static final int HEAD_DP = 40;
     /** 특보 이름 배지 높이 — 구역 이름 글자 높이와 같게. res/layout/warn_widget.xml 과 같다. */
     private static final int BADGE_DP = 18;
-    /** 지금 특보·다가오는 특보·단추가 다 들어가는 지도 칸 높이. 이보다 낮으면 다가오는 특보가 있을 때 단추를 뺀다. */
-    private static final int BUTTONS_DP = 310;
+    /** 부이 단추 — 한 줄에 넷, 두 줄까지(한 바다에 많아야 6곳). 모양은 res/layout/warn_widget_buoy.xml. */
+    private static final int[] BUOYS = { R.id.warn_widget_buoy1, R.id.warn_widget_buoy2, R.id.warn_widget_buoy3, R.id.warn_widget_buoy4,
+            R.id.warn_widget_buoy5, R.id.warn_widget_buoy6 };
 
     /** 지금 홈 화면에 놓인 특보 위젯 번호들. */
     static int[] ids(Context c) {
@@ -209,12 +212,19 @@ public class WarnWidgetProvider extends AppWidgetProvider {
             v.setTextViewText(R.id.warn_widget_info_text, colored(z.optString("text")));
             v.setViewVisibility(R.id.warn_widget_info_up, z.optString("up").isEmpty() ? View.GONE : View.VISIBLE);
             v.setTextViewText(R.id.warn_widget_info_up_text, colored(z.optString("up")));
-            // 육지 구역은 해상 예보가 없어 단추도 없다. 세로 3칸처럼 낮은 위젯에 다가오는 특보까지 적으면 자리가 모자라 시각 정보를 먼저 보인다
+            // 육지 구역은 해상 예보·부이가 없어 단추도 없다. 낮은 위젯에 다 안 들어가면 부이 → 예보 단추 차례로 뺀다. 시각 정보가 먼저다
             String sea = z.optString("sea");
-            boolean room = z.optString("up").isEmpty() || mapSize(c, id)[1] >= BUTTONS_DP;
-            v.setViewVisibility(R.id.warn_widget_info_buttons, sea.isEmpty() || !room ? View.GONE : View.VISIBLE);
-            v.setOnClickPendingIntent(R.id.warn_widget_info_forecast, openZone(c, "forecast", sea));
-            v.setOnClickPendingIntent(R.id.warn_widget_info_windy, openZone(c, "windy", sea));
+            JSONArray buoys = z.optJSONArray("buoys");
+            int rows = buoys == null ? 0 : (Math.min(buoys.length(), BUOYS.length) + 3) / 4;
+            int room = mapSize(c, id)[1] - 16 - 44 - 10 - textHeight(z.optString("text")) - (z.optString("up").isEmpty() ? 0 : 25 + textHeight(z.optString("up")));   // 박스 바깥 여백 · 이름 줄 · 아래 여백 · 글
+            if (!sea.isEmpty()) room -= 52;
+            v.setViewVisibility(R.id.warn_widget_info_buttons, sea.isEmpty() || room < 0 ? View.GONE : View.VISIBLE);
+            boolean some = rows > 0 && room >= 3 + 54 * rows;
+            v.setViewVisibility(R.id.warn_widget_info_buoys, some ? View.VISIBLE : View.GONE);
+            v.setViewVisibility(R.id.warn_widget_info_buoys2, rows > 1 ? View.VISIBLE : View.GONE);
+            if (some) showBuoys(c, id, v, sea, buoys);
+            v.setOnClickPendingIntent(R.id.warn_widget_info_forecast, openZone(c, "forecast", sea, ""));
+            v.setOnClickPendingIntent(R.id.warn_widget_info_windy, openZone(c, "windy", sea, ""));
         }
         AppWidgetManager.getInstance(c).partiallyUpdateAppWidget(id, v);
         if (z == null) return;
@@ -223,6 +233,42 @@ public class WarnWidgetProvider extends AppWidgetProvider {
             try { WarnWidgetJob.countZone(h.optString("deviceId")); } finally { hold.finish(); }
         }, "warn-widget-count").start();
     }
+
+    /** 글이 차지하는 높이(dp) — 글자 13 에 줄 간격까지 넉넉히 한 줄 20. */
+    private static int textHeight(String text) { return 20 * text.split("\n").length; }
+
+    /**
+     * 부이 단추 — 이름 아래 파고(파고를 재지 않는 등표는 풍속). 칸이 좁으면 글자를 줄이고, 값이 너무 작아지면 「파고」를 떼고 숫자만 적는다.
+     * 예: 「덕적도 / 파고 1.7m」 · 좁으면 「덕적도 / 1.7m」 · 3시간 안의 관측이 없으면 「값 없음」 · 휴대폰이 확인을 못 하고 있으면 「확인 못 함」
+     */
+    private static void showBuoys(Context c, int id, RemoteViews v, String sea, JSONArray buoys) {
+        JSONObject now = WarnWidgetStore.buoys(c);
+        boolean bad = WarnWidgetStore.failed(c) || System.currentTimeMillis() - WarnWidgetStore.okAt(c) > OLD_MS;
+        float room = (mapSize(c, id)[0] - 16 - 14 - 8) / 4f - 6 - 6;   // 박스 바깥 여백 · 안쪽 여백 · 단추 사이 · 단추 안쪽 여백
+        for (int k = 0; k < BUOYS.length; k++) {
+            JSONObject b = buoys.optJSONObject(k);
+            v.setViewVisibility(BUOYS[k], b == null ? View.INVISIBLE : View.VISIBLE);
+            if (b == null) continue;
+            String name = b.optString("name"), kind = "", value = "값 없음";
+            JSONArray seen = now.optJSONArray(b.optString("id"));
+            if (bad) value = "확인 못 함";
+            else if (seen != null && !seen.isNull(0)) { kind = "파고 "; value = String.format(Locale.US, "%.1fm", seen.optDouble(0)); }
+            else if (seen != null && !seen.isNull(1)) { kind = "풍속 "; value = String.format(Locale.US, "%.1fm/s", seen.optDouble(1)); }
+            if (room / textWidth(kind + value, 1, false) < 10) kind = "";
+            boolean none = !bad && seen == null;
+            SpannableString s = new SpannableString(name + "\n" + kind + value);
+            int cut = name.length();
+            s.setSpan(new StyleSpan(Typeface.BOLD), 0, cut, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            s.setSpan(new AbsoluteSizeSpan(size(13, room, name, true), true), 0, cut, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            s.setSpan(new AbsoluteSizeSpan(size(11, room, kind + value, false), true), cut + 1, s.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            s.setSpan(new ForegroundColorSpan(none || bad ? 0xFFFFB0A8 : 0xFFA5E3FF), cut + 1, s.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            v.setTextViewText(BUOYS[k], s);
+            v.setOnClickPendingIntent(BUOYS[k], openZone(c, "buoy", sea, b.optString("id")));
+        }
+    }
+
+    /** 칸에 들어가는 가장 큰 글자 크기(dp, max 이하). 예: size(13, 60, "오륙도 등표", true) → 11 */
+    private static int size(int max, float room, String text, boolean bold) { return (int) Math.min(max, room / textWidth(text, 1, bold)); }
 
     /** 앱 팝업과 같은 글자색 — 「다가오는 특보」 하늘색 · 「• 풍랑경보 발표」처럼 특보 이름을 적은 줄은 경보 빨강, 그 밖 노랑. */
     private static CharSequence colored(String text) {
@@ -295,9 +341,9 @@ public class WarnWidgetProvider extends AppWidgetProvider {
                 .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id).putExtra(EXTRA_ZONE, no);
         return PendingIntent.getBroadcast(c, 0, i, FLAGS);
     }
-    /** 그 바다의 예보 창. @param show "forecast"(기상청 단기·중기예보) 또는 "windy" @param sea 앱이 쓰는 구역 이름 */
-    private static PendingIntent openZone(Context c, String show, String sea) {
-        Uri page = Uri.parse(WarnWidgetJob.SERVER + "/warn_widget_zone.html").buildUpon().appendQueryParameter("show", show).appendQueryParameter("zone", sea).build();
+    /** 그 바다의 예보 창. @param show "forecast"(기상청 단기·중기예보)·"windy"·"buoy"(부이 관측) @param sea 앱이 쓰는 구역 이름 @param buoy 부이 번호("buoy" 일 때만) */
+    private static PendingIntent openZone(Context c, String show, String sea, String buoy) {
+        Uri page = Uri.parse(WarnWidgetJob.SERVER + "/warn_widget_zone.html").buildUpon().appendQueryParameter("show", show).appendQueryParameter("zone", sea).appendQueryParameter("buoy", buoy).build();
         Intent i = new Intent(c, WarnWidgetZoneActivity.class).setData(page).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
         return PendingIntent.getActivity(c, 0, i, FLAGS);
     }

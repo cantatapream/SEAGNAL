@@ -2,26 +2,66 @@
  * ============================================================================
  * 파일명: client/js/warn-widget/warn_widget_zone.js
  * 역할  : 홈 화면 특보 위젯에서 고른 바다의 「기상예보」(기상청 단기·중기예보) 또는 「윈디」 팝업을 띄운다.
- *         팝업은 앱의 것 그대로다. 팝업이 닫히면 창도 닫으라고 알린다.
+ *         「부이」면 그 부이의 관측 창을 띄운다. 예보·윈디 팝업은 앱의 것 그대로다. 팝업이 닫히면 창도 닫으라고 알린다.
  * ----------------------------------------------------------------------------
  * [연계]
  *  - 사용하는 파일 : core/config.js(WINDY_URL_MAPPING) · forecast/outlook/forecast.js(showSeaForecastTable) ·
- *                    forecast/outlook/windy.js(showWindyPopup) · shared/utils/utils.js(trackUsage)
- *  - 서버 API      : 없음(예보는 forecast.js 가 받는다)
- *  - 마크업        : client/warn_widget_zone.html?show=forecast|windy&zone=부산앞바다
+ *                    forecast/outlook/windy.js(showWindyPopup) ·
+ *                    forecast/alerts/data.js(fetchBuoyData) · shared/utils/mappings.js(BUOY_MAPPING·BUOY_TYPES) · shared/utils/utils.js(trackUsage)
+ *  - 서버 API      : 없음(예보는 forecast.js, 부이는 data.js 가 받는다)
+ *  - 마크업        : client/warn_widget_zone.html?show=forecast|windy&zone=부산앞바다 · ?show=buoy&zone=부산앞바다&buoy=부이번호 (#wz-buoy)
  *  - 나를 쓰는 곳  : 안드로이드 warnwidget/WarnWidgetZoneActivity — seagnal-widget://close 로 옮겨 가면 창을 닫는다
  * [로드 순서] 마지막 — 순서 변경 금지
  * ============================================================================
  */
 (function () {
     'use strict';
-    var q = new URLSearchParams(location.search), zone = q.get('zone'), windy = q.get('show') === 'windy';
+    var q = new URLSearchParams(location.search), zone = q.get('zone'), show = q.get('show');
+    var DIR = '북 북북동 북동 동북동 동 동남동 남동 남남동 남 남남서 남서 서남서 서 서북서 북서 북북서'.split(' ');
     var close = function () { location.href = 'seagnal-widget://close'; };
     // 주소에 적힌 글이 팝업 제목에 그대로 들어간다 → 앱이 아는 구역 이름만 받는다
     if (!Object.prototype.hasOwnProperty.call(WINDY_URL_MAPPING, zone)) return close();
-    window.trackUsage(windy ? 'widget.warn_windy' : 'widget.warn_forecast');
-    if (windy) window.showWindyPopup(zone); else window.showSeaForecastTable(zone);
+    if (show === 'buoy') return buoyWindow((BUOY_MAPPING[zone] || []).filter(function (b) { return b.id === q.get('buoy'); })[0]);
+    window.trackUsage(show === 'windy' ? 'widget.warn_windy' : 'widget.warn_forecast');
+    if (show === 'windy') window.showWindyPopup(zone); else window.showSeaForecastTable(zone);
     new MutationObserver(function () {
         if (!document.querySelector('#windy-modal, #sea-forecast-modal')) close();
     }).observe(document.body, { childList: true });
+
+    /**
+     * 부이 하나의 관측 창. 재지 않는 항목은 적지 않는다. 예: 덕적도 기상부이 — 유의파고 1.7m · 풍속 8.2m/s 북서 …
+     * @param {{id:string, name:string, type:string}|undefined} b 없으면(주소가 틀림) 창을 닫는다 [연계] → data.js fetchBuoyData
+     */
+    function buoyWindow(b) {
+        if (!b) return close();
+        window.trackUsage('widget.warn_buoy');
+        var box = document.getElementById('wz-buoy'), body = box.querySelector('.wz-body');
+        box.querySelector('b').textContent = b.name;
+        box.querySelector('header span').textContent = BUOY_TYPES[b.type].name;
+        box.querySelector('button').onclick = close;
+        box.onclick = function (e) { if (e.target === box) close(); };
+        box.hidden = false;
+        fetchBuoyData().then(function (all) {
+            var o = all[b.id], list = document.createElement('dl');
+            // 하나도 못 받은 것과 이 부이만 값이 없는 것은 다르다
+            if (!Object.keys(all).length) { body.textContent = '관측 자료를 불러오지 못했습니다. 잠시 뒤 다시 열어 주세요.'; return; }
+            var has = function (v) { return v !== null && v !== undefined; };
+            var put = function (name, v, unit, digits) {
+                if (!has(v)) return;
+                var cell = document.createElement('div'), dt = document.createElement('dt'), dd = document.createElement('dd');
+                dt.textContent = name; dd.textContent = v.toFixed(digits === undefined ? 1 : digits) + unit;
+                cell.append(dt, dd); list.append(cell);
+            };
+            if (o) {
+                put('유의파고', o.waveHeight, 'm'); put('최대파고', o.waveHeightMax, 'm');
+                put('풍속', o.windSpeed, 'm/s' + (has(o.windDirection) ? ' ' + DIR[Math.round(o.windDirection / 22.5) % 16] : ''));
+                put('돌풍', o.windGust, 'm/s'); put('수온', o.waterTemp, '°C'); put('기온', o.airTemp, '°C');
+                put('파주기', o.wavePeriod, '초'); put('기압', o.pressure, 'hPa'); put('습도', o.humidity, '%', 0);
+            }
+            if (!list.children.length) { body.textContent = '해당 부이에서는 기상정보가 관측되지 않았습니다.'; return; }
+            var tm = /^\d{4}(\d{2})(\d{2})(\d{2})(\d{2})/.exec(o.tm || ''), at = document.createElement('p');
+            at.textContent = tm ? '관측시간 ' + tm[1] + '.' + tm[2] + '. ' + tm[3] + ':' + tm[4] : '';
+            body.replaceChildren(list, at);
+        });
+    }
 })();

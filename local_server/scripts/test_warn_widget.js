@@ -27,7 +27,7 @@ const ADV = { wrnTp: '풍랑', wrnLvl: '주의보', tmEf: '2026-01-02 03:00', tm
     const put = (t) => fs.writeFileSync(file, JSON.stringify(t));
     let clock = null, land = { fresh: true, zones: [] }, blocked = false, sendFails = false;
     const sent = [];
-    const make = () => createSignal({ dir, now: () => clock || Date.now(), gale: () => land, blocked: () => blocked, send: async (m) => { if (sendFails) throw new Error('x'); sent.push(m); } });
+    const make = () => createSignal({ dir, now: () => clock || Date.now(), gale: () => land, buoys: () => ({ 22101: [1.7, 8.2] }), blocked: () => blocked, send: async (m) => { if (sendFails) throw new Error('x'); sent.push(m); } });
     let s = make();
     put(tree(ADV));
     check('처음 켠 회차는 기준만 적고 보내지 않는다', await s.tick() === 'baseline' && sent.length === 0);
@@ -50,6 +50,7 @@ const ADV = { wrnTp: '풍랑', wrnLvl: '주의보', tmEf: '2026-01-02 03:00', tm
     check('점검 중에는 미뤘다가', await s.tick() === 'blocked');
     blocked = false;
     check('점검이 끝나면 보낸다', await s.tick() === 'sent');
+    check('부이 파고를 함께 준다(지도를 다시 그리는 지문에는 넣지 않는다)', s.state().buoys['22101'][0] === 1.7 && !/buoy/.test(/function signature[\s\S]*?\n}/.exec(read('local_server/services/warn_widget_signal.js'))[0]));
     clock = Date.now() + 11 * 60 * 1000;
     check('특보현황이 10분 넘게 안 쓰였으면 fresh:false', s.state().fresh === false && await s.tick() === 'stale');
     clock = null; land = { fresh: false, zones: [] };
@@ -119,12 +120,20 @@ const ADV = { wrnTp: '풍랑', wrnLvl: '주의보', tmEf: '2026-01-02 03:00', tm
         const inApp = index.match(new RegExp(m[1].replace(/[.]/g, '\\.') + '(\\?v=[^"]+)?"'));
         check('예보 창 파일: ' + m[1], fs.existsSync(path.join(ROOT, 'client', m[1])) && (!inApp || (inApp[1] || '') === (m[2] || '')), [inApp && inApp[1], m[2]]);
     });
-    check('구역 정보에 「기상예보」·「윈디로 보기」 단추가 있고 예보 창을 연다', prov.includes('openZone(c, "forecast", sea)') && prov.includes('openZone(c, "windy", sea)') && prov.includes('/warn_widget_zone.html') && read('android/app/src/main/AndroidManifest.xml').includes('.warnwidget.WarnWidgetZoneActivity'));
+    check('구역 정보에 「기상예보」·「윈디로 보기」 단추가 있고 예보 창을 연다', prov.includes('openZone(c, "forecast", sea, "")') && prov.includes('openZone(c, "windy", sea, "")') && prov.includes('/warn_widget_zone.html') && read('android/app/src/main/AndroidManifest.xml').includes('.warnwidget.WarnWidgetZoneActivity'));
     check('예보 창에는 남의 화면(윈디)이 들어가므로 앱 본체 함수를 내주지 않는다', !/\.addJavascriptInterface\(/.test(zoneAct));
     check('팝업이 닫히면 창도 닫힌다', zoneJs.includes("'seagnal-widget://close'") && zoneAct.includes('"seagnal-widget".equals'));
     check('「지도 화면 맞추기」 이름이 단추와 창에서 같다', prov.includes('"지도 화면 맞추기"') && html.includes('<b>지도 화면 맞추기</b>'));
     check('배지 높이가 코드와 모양 파일에서 같다', /BADGE_DP = 18;/.test(prov) && /info_badge"\s+android:layout_width="wrap_content"\s+android:layout_height="18dp"/.test(read('android/app/src/main/res/layout/warn_widget.xml')));
     check('안드로이드가 배지 그림을 받아 붙인다', run.includes('badges: badges') && prov.includes('optJSONArray("badges")') && prov.includes('setImageViewBitmap(R.id.warn_widget_info_badge'));
+    // 부이 단추: 안드로이드의 칸 수(6)보다 부이가 많은 바다가 생기면 그 부이가 말없이 빠진다
+    vm.runInContext(read('client/js/shared/utils/mappings.js') + ';window.BUOYS = BUOY_MAPPING;', win);
+    const cells = (prov.match(/R\.id\.warn_widget_buoy\d/g) || []).length, layout = read('android/app/src/main/res/layout/warn_widget.xml');
+    check('부이 단추 칸이 모자라지 않는다', cells === 6 && (layout.match(/@\+id\/warn_widget_buoy\d/g) || []).length === cells && Object.values(win.BUOYS).every((b) => b.length <= cells), cells);
+    const busan = win.WarnWidget.buoys('부산앞바다').map((b) => b.name);
+    check('같은 이름의 부이와 등표를 가려 적는다', new Set(busan).size === busan.length && busan.includes('오륙도 등표'), busan);
+    check('부이가 없는 바다·육지는 빈 목록', win.WarnWidget.buoys('').length === 0 && win.WarnWidget.buoys('동해남부남쪽바깥먼바다').length === 0);
+    check('부이 단추가 관측 창을 연다', prov.includes('openZone(c, "buoy", sea, b.optString("id"))') && zoneJs.includes("show === 'buoy'") && zoneHtml.includes('id="wz-buoy"'));
     check('누름 칸은 32칸을 넘지 않는다(가장 넓은 칸 모양이 32)', run.includes('Math.min(32,'));
 
     console.log(`\n결과: ${pass} PASS / ${fail} FAIL`);
