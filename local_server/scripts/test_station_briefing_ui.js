@@ -3073,7 +3073,7 @@ function makeBriefings() {
                 await pg.keyboard.press('Escape'); assert.equal(await popState(), null);
             } finally { await pg.unroute('**/api/ocean/land-mask'); await pg.evaluate(() => { const x = document.querySelector('[data-sb-map-popup] [data-sb-map-close]'); if (x) x.click(); }); }
         });
-        await check('[§11.10.38-②] 위험예측 배경 지도 기다림 표시 — 처음 받는 동안 250ms 넘으면 지도 가운데 스피너(style.css .spinner) · 자료가 오면 숨김 · 실패하면 「잠시 후 다시 시도해 주세요」 2초 + 종전 캡션 · 실시간 갱신(popup.live)에는 띄우지 않음 · 근거 펼침 지도(위험 예측)도 같음 · 360px', async () => {
+        await check('[§11.10.38-②] 위험예측 배경 지도 기다림 표시 — 처음 받는 동안 250ms 넘으면 지도 가운데 스피너(css/spinner.css .spinner) · 자료가 오면 숨김 · 실패하면 「잠시 후 다시 시도해 주세요」 2초 + 종전 캡션 · 실시간 갱신(popup.live)에는 띄우지 않음 · 근거 펼침 지도(위험 예측)도 같음 · 360px', async () => {
             let delay = 900, failNext = false, step = '';
             try {
                 await pg.route('**/api/risk-forecast/sea/area-frame?*', async (route) => {
@@ -3084,7 +3084,7 @@ function makeBriefings() {
                 });
                 /** 지도 상자 sel 안 기다림 표시 상태. @param {string} sel */
                 const waitOf = (sel) => pg.evaluate((q) => { const m = document.querySelector(q), w = m && m.querySelector('[data-sb-map-wait]'); if (!w) return null; const sp = w.querySelector('[data-wait-spin]'), msg = w.querySelector('[data-wait-msg]'), r = w.getBoundingClientRect(), mr = m.getBoundingClientRect(), g = getComputedStyle(w);
-                    return { shown: !w.hidden && g.display !== 'none' && r.width > 0, spin: !sp.hidden && getComputedStyle(sp).display !== 'none' && getComputedStyle(sp).animationName, msg: !msg.hidden && getComputedStyle(msg).display !== 'none' ? msg.textContent : null,
+                    return { shown: !w.hidden && g.display !== 'none' && r.width > 0, spin: !sp.hidden && getComputedStyle(sp).display !== 'none' && getComputedStyle(sp, '::before').animationName, msg: !msg.hidden && getComputedStyle(msg).display !== 'none' ? msg.textContent : null,
                         dx: Math.round(r.left + r.width / 2 - (mr.left + mr.width / 2)), dy: Math.round(r.top + r.height / 2 - (mr.top + mr.height / 2)), role: w.getAttribute('role'), pe: g.pointerEvents, grid: m.dataset.sbGrid || null }; }, sel);
                 const POP = '[data-sb-map-popup] .sb-minimap';
                 step = '가';
@@ -3093,7 +3093,7 @@ function makeBriefings() {
                 await pg.waitForTimeout(100); let w0 = await waitOf(POP);
                 assert.ok(w0 && !w0.shown && !w0.grid, '250ms 전에는 안 보임 ' + JSON.stringify(w0));
                 await pg.waitForTimeout(350); w0 = await waitOf(POP);
-                assert.deepEqual([w0.shown, w0.spin, w0.msg, w0.role, w0.pe], [true, 'spin', null, 'status', 'none'], '250ms 넘으면 스피너(누름 통과) ' + JSON.stringify(w0));
+                assert.deepEqual([w0.shown, w0.spin, w0.msg, w0.role, w0.pe], [true, 'sg-spin', null, 'status', 'none'], '250ms 넘으면 스피너(누름 통과) ' + JSON.stringify(w0));
                 assert.ok(Math.abs(w0.dx) <= 1 && Math.abs(w0.dy) <= 1, '지도 가운데 ' + JSON.stringify(w0));
                 await clean(pg); await pg.screenshot({ path: path.join(SHOT, 'briefing_map_wait_360.png') });
                 await pg.waitForFunction((q) => { const m = document.querySelector(q); return m && m.dataset.sbGrid === 'current'; }, POP, { timeout: 8000 });
@@ -3126,7 +3126,7 @@ function makeBriefings() {
                 await pg.evaluate(() => { const b = document.querySelector('[data-sb-x="basis-sea"]'); if (b.getAttribute('aria-expanded') !== 'true') b.click(); document.querySelector('[data-sb-x="map-overview"]').click(); });
                 const BAS = '[data-sb-x-panel="map-overview"] .sb-minimap';
                 await pg.waitForTimeout(500); w0 = await waitOf(BAS);
-                assert.deepEqual([w0.shown, w0.spin], [true, 'spin'], '근거 펼침 지도도 스피너 ' + JSON.stringify(w0));
+                assert.deepEqual([w0.shown, w0.spin], [true, 'sg-spin'], '근거 펼침 지도도 스피너 ' + JSON.stringify(w0));
                 await pg.waitForFunction((q) => { const m = document.querySelector(q); return m && m.dataset.sbGrid === 'accident'; }, BAS, { timeout: 8000 });
                 w0 = await waitOf(BAS); assert.deepEqual([w0.shown, w0.spin], [false, false], '근거 지도 — 자료가 오면 숨김');
                 await pg.evaluate(() => document.querySelector('[data-sb-x="map-overview"]').click()); await pg.waitForTimeout(300);

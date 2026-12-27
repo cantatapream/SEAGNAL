@@ -2820,6 +2820,9 @@
  "해양치유전문인력양성기관의지정및운영에관한고시.txt": [
   "local_server/knowledge/legal/raw/11_해양신산업/해양치유자원의관리및활용에관한법률"
  ],
+ "해양포유류혼획저감장치에관한고시.txt": [
+  "local_server/knowledge/legal/raw/05_수산어업/수산업법"
+ ],
  "해양환경공정시험기준고시.txt": [
   "local_server/knowledge/legal/raw/07_해양환경생태/해양환경관리법"
  ],
@@ -2849,6 +2852,9 @@
  ],
  "해운산업지원전문기관지정및운영에관한규정.txt": [
   "local_server/knowledge/legal/raw/04_선박해운/해운법"
+ ],
+ "해파리배출망에관한고시.txt": [
+  "local_server/knowledge/legal/raw/05_수산어업/수산업법"
  ],
  "허가어선의_대체에_관한_업무처리지침.txt": [
   "local_server/knowledge/legal/raw/05_수산어업/수산업법"

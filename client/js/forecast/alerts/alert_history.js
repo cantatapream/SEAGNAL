@@ -147,7 +147,7 @@
         }
         .alert-history-empty i {
             font-size: 2rem;
-            margin-bottom: 12px;
+            margin: 0 auto 12px;
             display: block;
             color: #4a5568;
         }
