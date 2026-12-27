@@ -69,7 +69,7 @@
                 android:id="@+id/warn_widget_open"
                 android:layout_width="wrap_content"
                 android:layout_height="40dp"
-                android:contentDescription="위치 설정"
+                android:contentDescription="지도 화면 맞추기"
                 android:gravity="center_vertical"
                 android:orientation="horizontal"
                 android:paddingLeft="8dp"
@@ -90,7 +90,7 @@
                     android:maxLines="1"
                     android:shadowColor="#B0000000"
                     android:shadowRadius="4"
-                    android:text="위치 설정"
+                    android:text="지도 화면 맞추기"
                     android:textColor="#FFFFFF"
                     android:textSize="12dp"
                     android:textStyle="bold" />
@@ -211,6 +211,50 @@
                     android:lineSpacingExtra="2dp"
                     android:textColor="#E5EDFF"
                     android:textSize="13dp" />
+            </LinearLayout>
+
+            <!-- 바다 구역에만 — 누르면 홈 화면 위에 창이 뜬다(WarnWidgetZoneActivity). 색은 앱의 같은 단추(forecast/outlook/windy.js)와 같다 -->
+            <LinearLayout
+                android:id="@+id/warn_widget_info_buttons"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:paddingTop="10dp"
+                android:paddingRight="14dp"
+                android:visibility="gone">
+
+                <TextView
+                    android:id="@+id/warn_widget_info_forecast"
+                    android:layout_width="0dp"
+                    android:layout_height="42dp"
+                    android:layout_marginRight="8dp"
+                    android:layout_weight="1"
+                    android:autoSizeMaxTextSize="14dp"
+                    android:autoSizeMinTextSize="10dp"
+                    android:autoSizeTextType="uniform"
+                    android:background="@drawable/warn_widget_btn_forecast"
+                    android:gravity="center"
+                    android:maxLines="1"
+                    android:text="기상예보"
+                    android:textColor="#1A1E2E"
+                    android:textSize="13dp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/warn_widget_info_windy"
+                    android:layout_width="0dp"
+                    android:layout_height="42dp"
+                    android:layout_weight="1"
+                    android:autoSizeMaxTextSize="14dp"
+                    android:autoSizeMinTextSize="10dp"
+                    android:autoSizeTextType="uniform"
+                    android:background="@drawable/warn_widget_btn_windy"
+                    android:gravity="center"
+                    android:maxLines="1"
+                    android:text="윈디로 보기"
+                    android:textColor="#FFFFFF"
+                    android:textSize="13dp"
+                    android:textStyle="bold" />
             </LinearLayout>
         </LinearLayout>
 

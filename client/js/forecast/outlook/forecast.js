@@ -582,7 +582,7 @@ async function showSeaForecastTable(zoneName) {
         }
 
         const marineData = marineResponse.ok ? await marineResponse.json() : {};
-        const zoneData = marineData[zoneName];
+        const zoneData = marineData[zoneName] || marineData[displayName];   // 예보문은 「전남광주…앞바다」 새 이름으로 온다 — 내부 이름(전남…)만 찾으면 전남 앞바다 5곳이 비었다(2026-12-27)
 
         if (zoneData && zoneData.periods && zoneData.periods.length > 0) {
             // PDF 데이터 사용

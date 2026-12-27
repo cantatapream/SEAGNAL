@@ -174,7 +174,8 @@
      * 예: → { rows:[[[-1,10],[0,4],…],…], zones:[{ name:'제주도앞바다', badge:'풍랑주의보', pic:0, text:'발표시각  12월 26일 12시\n…', up:'다가오는 특보\n• 풍랑경보 발표\n…' }], badges:['data:image/png;base64,…'] }
      *     pic = badges 의 몇 번째 그림인가(같은 배지를 쓰는 구역이 많아 그림은 한 번만 싣는다. 배지가 없으면 -1)
      *     up = 중간선 아래에 적을 글(없으면 '') — 앱 팝업처럼 지금 특보와 다가오는 특보를 선으로 나눈다(사용자 2026-12-27 「중간선으로 구분」)
-     *     rows = 가로줄마다 [구역 번호(-1 = 특보 없음), 이어지는 칸 수]. 한 줄의 칸 수 합은 늘 같다.
+     *     sea = 앱이 쓰는 바다 구역 이름(「기상예보」·「윈디로 보기」가 쓴다. 육지 구역은 '' — 해상 예보가 없다). 특보가 없는 바다도 싣는다(배지 없음)
+     *     rows = 가로줄마다 [구역 번호(-1 = 구역 없음), 이어지는 칸 수]. 한 줄의 칸 수 합은 늘 같다.
      * @param {number} w @param {number} h 지도 크기(화면 점) @returns {{rows:Array, zones:Array, badges:Array<string>}}
      * [연계] ← picture / → ocean_warn_active5.js tryHandleClick·_showBox·_showChildBox·_showGaleBox · 쓰는 곳 WarnWidgetProvider.java
      */
@@ -186,13 +187,18 @@
             real[f] = A[f];
             A[f] = function (z) { last = { f: f, key: f + (z.id || z), args: arguments }; };
         });
+        /** 특보가 없는 바다 — 그 구역의 예보·윈디를 볼 수 있게 구역만 알아낸다. 앱이 윈디 자리를 아는 구역(우리 특보 구역)만 */
+        function calm(x, y) {
+            var f = Z.getMainSource().getFeaturesAtCoordinate(W.map.getCoordinateFromPixel([x, y])).filter(function (q) { return WINDY_URL_MAPPING[Z.getMainZoneName(q)]; })[0];
+            return f ? { key: 'calm' + Z.getMainZoneName(f), sea: Z.getMainZoneName(f) } : null;
+        }
         function at(x, y) { last = null; A.tryHandleClick(W.map, { pixel: [x, y], coordinate: W.map.getCoordinateFromPixel([x, y]) }); return last; }
         for (var r = 0; r < rows; r++) {
             var row = [];
             for (var c = 0; c < cols; c++) {
                 var x = (c + .5) * cw, y = (r + .5) * ch;
                 // 칸 가운데가 비었으면 둘레도 본다 — 좁은 앞바다·작은 섬이 빠지지 않게
-                var hit = at(x, y) || at(x - cw / 3, y) || at(x + cw / 3, y) || at(x, y - ch / 3) || at(x, y + ch / 3), i = -1;
+                var hit = at(x, y) || at(x - cw / 3, y) || at(x + cw / 3, y) || at(x, y - ch / 3) || at(x, y + ch / 3) || calm(x, y), i = -1;
                 if (hit) {
                     if (!(hit.key in no)) { no[hit.key] = zones.length; zones.push(hit); }
                     i = no[hit.key];
@@ -204,6 +210,7 @@
         Object.keys(real).forEach(function (f) { A[f] = real[f]; });
         delete view.animate;
         zones = zones.map(function (z) {
+            if (!z.f) return { name: window.ZoneSplit.displayName(z.sea).replace(/\s+/g, ''), badge: '', pic: -1, text: '기준 시각에 내려진 특보 없음', up: '', sea: z.sea };
             A[z.f].apply(A, z.args);
             var box = document.querySelector('.warn-active-box'), t = function (e) { return e ? e.textContent.trim() : ''; };
             var b = badgeOf(z.f, z.args), n = b ? badges.indexOf(b.pic) : -1;
@@ -215,7 +222,7 @@
             }).join('\n') : ''; };
             var up = box.querySelector('.warn-active-section-upcoming');   // 발효 중인 특보 아래에 중간선으로 나뉘는 칸(발효 중인 것이 없으면 이 칸이 따로 없다)
             if (b && n < 0) n = badges.push(b.pic) - 1;
-            var info = { name: t(box.querySelector('.warn-active-box-title')).replace(/\s+/g, ''), badge: b ? b.text : '', pic: n, text: lines(box.querySelector('.warn-active-section')), up: lines(up) };
+            var info = { name: t(box.querySelector('.warn-active-box-title')).replace(/\s+/g, ''), badge: b ? b.text : '', pic: n, text: lines(box.querySelector('.warn-active-section')), up: lines(up), sea: z.f === '_showBox' ? z.args[0] : z.f === '_showChildBox' ? z.args[1] || '' : '' };
             A._hideBox();
             return info;
         });

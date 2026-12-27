@@ -114,6 +114,15 @@ const ADV = { wrnTp: '풍랑', wrnLvl: '주의보', tmEf: '2026-01-02 03:00', tm
     check('예비특보·같은 특보가 다시 내려지는 것·발효 중인 것이 없을 때는 「다가오는 특보」가 아니다', !ch(w('풍랑', '예비'), [w('풍랑', '주의보')]) && !ch(w('태풍', '예비'), [w('풍랑', '주의보')]) && !ch(w('강풍', '주의보'), [w('강풍', '주의보')]) && !ch(w('강풍', '주의보'), []));
     check('지도 창을 열면 저장하라는 안내가 뜨고, 안내의 단추 이름이 실제 단추와 같다', /「저장」/.test(els['ww-guide'].textContent) && />저장<\/button>/.test(html));
     check('지금 특보와 다가오는 특보를 나눠 넘기고 받는다(중간선)', /up: lines\(up\)/.test(run) && prov.includes('optString("up")') && read('android/app/src/main/res/layout/warn_widget.xml').includes('warn_widget_info_up"'));
+    const zoneHtml = read('client/warn_widget_zone.html'), zoneJs = read('client/js/warn-widget/warn_widget_zone.js'), zoneAct = read(J + 'WarnWidgetZoneActivity.java');
+    [...zoneHtml.matchAll(/(?:src|href)="\/?([^"?]+\.(?:js|css))(\?v=[^"]+)?"/g)].forEach((m) => {
+        const inApp = index.match(new RegExp(m[1].replace(/[.]/g, '\\.') + '(\\?v=[^"]+)?"'));
+        check('예보 창 파일: ' + m[1], fs.existsSync(path.join(ROOT, 'client', m[1])) && (!inApp || (inApp[1] || '') === (m[2] || '')), [inApp && inApp[1], m[2]]);
+    });
+    check('구역 정보에 「기상예보」·「윈디로 보기」 단추가 있고 예보 창을 연다', prov.includes('openZone(c, "forecast", sea)') && prov.includes('openZone(c, "windy", sea)') && prov.includes('/warn_widget_zone.html') && read('android/app/src/main/AndroidManifest.xml').includes('.warnwidget.WarnWidgetZoneActivity'));
+    check('예보 창에는 남의 화면(윈디)이 들어가므로 앱 본체 함수를 내주지 않는다', !/\.addJavascriptInterface\(/.test(zoneAct));
+    check('팝업이 닫히면 창도 닫힌다', zoneJs.includes("'seagnal-widget://close'") && zoneAct.includes('"seagnal-widget".equals'));
+    check('「지도 화면 맞추기」 이름이 단추와 창에서 같다', prov.includes('"지도 화면 맞추기"') && html.includes('<b>지도 화면 맞추기</b>'));
     check('배지 높이가 코드와 모양 파일에서 같다', /BADGE_DP = 18;/.test(prov) && /info_badge"\s+android:layout_width="wrap_content"\s+android:layout_height="18dp"/.test(read('android/app/src/main/res/layout/warn_widget.xml')));
     check('안드로이드가 배지 그림을 받아 붙인다', run.includes('badges: badges') && prov.includes('optJSONArray("badges")') && prov.includes('setImageViewBitmap(R.id.warn_widget_info_badge'));
     check('누름 칸은 32칸을 넘지 않는다(가장 넓은 칸 모양이 32)', run.includes('Math.min(32,'));

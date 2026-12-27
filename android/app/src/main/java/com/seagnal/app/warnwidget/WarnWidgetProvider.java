@@ -43,7 +43,8 @@ import java.util.TimeZone;
  * 홈 화면 「전국 특보현황」 위젯 — 특보 지도 그림 한 장과 확인 시각, 새로 고침 단추.
  *
  * [누르면] 특보 구역 = 위젯 아래쪽에 발표·발효·해제예정(창을 열지 않는다 — 사용자 2026-12-27 「바로 그 위젯 안에서 표시」) ·
- *          「위치 설정」 = 중심점과 확대 정도를 고르는 지도 창(WarnWidgetMapActivity) · 동그란 화살표 = 새로 고침
+ *          그 아래 「기상예보」·「윈디로 보기」 = 그 바다의 예보 창(WarnWidgetZoneActivity) ·
+ *          「지도 화면 맞추기」 = 중심점과 확대 정도를 고르는 지도 창(WarnWidgetMapActivity) · 동그란 화살표 = 새로 고침
  *          위젯은 어디를 눌렀는지 알려 주지 않는다 → 지도 위에 보이지 않는 칸을 깔고 칸마다 구역을 정해 둔다(addHits).
  * [새로 고치는 때] 서버가 「특보가 바뀌었다」는 신호를 보낼 때 · 휴대폰을 쓰는 동안 약 10분마다(휴대폰을 깨우지 않는다 — 몇 분 늦을 수 있다) ·
  *                  크기를 바꿀 때 · 화면을 고정할 때 · 새로 고침을 누를 때. 특보·크기·화면이 그대로면 그림은 다시 그리지 않는다.
@@ -70,6 +71,8 @@ public class WarnWidgetProvider extends AppWidgetProvider {
     static final int HEAD_DP = 40;
     /** 특보 이름 배지 높이 — 구역 이름 글자 높이와 같게. res/layout/warn_widget.xml 과 같다. */
     private static final int BADGE_DP = 18;
+    /** 지금 특보·다가오는 특보·단추가 다 들어가는 지도 칸 높이. 이보다 낮으면 다가오는 특보가 있을 때 단추를 뺀다. */
+    private static final int BUTTONS_DP = 310;
 
     /** 지금 홈 화면에 놓인 특보 위젯 번호들. */
     static int[] ids(Context c) {
@@ -143,10 +146,12 @@ public class WarnWidgetProvider extends AppWidgetProvider {
 
         long at = WarnWidgetStore.okAt(c);
         boolean bad = WarnWidgetStore.failed(c) || (at > 0 && System.currentTimeMillis() - at > OLD_MS);
-        // 제목 아래 기준 일시 「12.27.(일) 16:05 기준」. 폭이 좁으면 「위치 설정」 글자를 뺀다(아이콘은 남는다)
+        // 제목 아래 기준 일시 「12.27.(일) 16:05 기준」. 폭이 좁으면 「지도 화면 맞추기」를 「지도 맞추기」로 줄이고, 그래도 좁으면 아이콘만 남긴다
         String when = busy ? "확인 중" : bad ? "확인 못 함" + (at > 0 ? " · " + basis(at, "MM.dd. HH:mm") : "") : at > 0 ? basis(at, "MM.dd.(E) HH:mm 기준") : "";
-        float room = mapSize(c, id)[0] - 14 - Math.max(textWidth("전국 특보현황", 14, true), textWidth(when, 11, false)) - 8 - 30 - 36;   // 왼쪽 여백 · 글자 · 틈 · 위치 설정 아이콘 · 새로 고침
-        v.setViewVisibility(R.id.warn_widget_open_text, room >= 3 + textWidth("위치 설정", 12, true) ? View.VISIBLE : View.GONE);
+        float room = mapSize(c, id)[0] - 14 - Math.max(textWidth("전국 특보현황", 14, true), textWidth(when, 11, false)) - 8 - 30 - 36;   // 왼쪽 여백 · 글자 · 틈 · 맞추기 아이콘 · 새로 고침
+        String open = room >= 3 + textWidth("지도 화면 맞추기", 12, true) ? "지도 화면 맞추기" : "지도 맞추기";
+        v.setTextViewText(R.id.warn_widget_open_text, open);
+        v.setViewVisibility(R.id.warn_widget_open_text, room >= 3 + textWidth(open, 12, true) ? View.VISIBLE : View.GONE);
         v.setTextViewText(R.id.warn_widget_time, when);
         v.setTextColor(R.id.warn_widget_time, bad && !busy ? 0xFFFFD54F : 0xFFB6C2D6);
 
@@ -204,6 +209,12 @@ public class WarnWidgetProvider extends AppWidgetProvider {
             v.setTextViewText(R.id.warn_widget_info_text, colored(z.optString("text")));
             v.setViewVisibility(R.id.warn_widget_info_up, z.optString("up").isEmpty() ? View.GONE : View.VISIBLE);
             v.setTextViewText(R.id.warn_widget_info_up_text, colored(z.optString("up")));
+            // 육지 구역은 해상 예보가 없어 단추도 없다. 세로 3칸처럼 낮은 위젯에 다가오는 특보까지 적으면 자리가 모자라 시각 정보를 먼저 보인다
+            String sea = z.optString("sea");
+            boolean room = z.optString("up").isEmpty() || mapSize(c, id)[1] >= BUTTONS_DP;
+            v.setViewVisibility(R.id.warn_widget_info_buttons, sea.isEmpty() || !room ? View.GONE : View.VISIBLE);
+            v.setOnClickPendingIntent(R.id.warn_widget_info_forecast, openZone(c, "forecast", sea));
+            v.setOnClickPendingIntent(R.id.warn_widget_info_windy, openZone(c, "windy", sea));
         }
         AppWidgetManager.getInstance(c).partiallyUpdateAppWidget(id, v);
         if (z == null) return;
@@ -283,6 +294,12 @@ public class WarnWidgetProvider extends AppWidgetProvider {
         Intent i = new Intent(c, WarnWidgetProvider.class).setAction(ACTION_ZONE).setData(Uri.parse("warnwidget://zone/" + id + "/" + no))
                 .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id).putExtra(EXTRA_ZONE, no);
         return PendingIntent.getBroadcast(c, 0, i, FLAGS);
+    }
+    /** 그 바다의 예보 창. @param show "forecast"(기상청 단기·중기예보) 또는 "windy" @param sea 앱이 쓰는 구역 이름 */
+    private static PendingIntent openZone(Context c, String show, String sea) {
+        Uri page = Uri.parse(WarnWidgetJob.SERVER + "/warn_widget_zone.html").buildUpon().appendQueryParameter("show", show).appendQueryParameter("zone", sea).build();
+        Intent i = new Intent(c, WarnWidgetZoneActivity.class).setData(page).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
+        return PendingIntent.getActivity(c, 0, i, FLAGS);
     }
     /** 위젯마다 주소(data)를 다르게 준다 — 같으면 안드로이드가 하나로 보고 마지막 것만 남긴다. */
     private static PendingIntent openMap(Context c, int id) {

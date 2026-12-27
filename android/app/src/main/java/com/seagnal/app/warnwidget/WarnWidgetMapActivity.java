@@ -22,13 +22,13 @@ import org.json.JSONArray;
 import org.json.JSONException;
 
 /**
- * 특보 위젯의 「위치 설정」을 누르면 홈 화면 위에 뜨는 지도 창 — 손가락으로 옮기고 확대·축소한 뒤 「저장」을 누르면
+ * 특보 위젯의 「지도 화면 맞추기」을 누르면 홈 화면 위에 뜨는 지도 창 — 손가락으로 옮기고 확대·축소한 뒤 「저장」을 누르면
  * 위젯이 그 중심점과 확대 정도로 바뀐다. 앱 본 화면(MainActivity)은 열지 않는다.
  *
  * 지도 칸의 가로세로 비율을 위젯과 같게 띄운다 — 창에서 본 그대로 위젯에 담기게.
  * 다른 주소로는 옮겨 가지 못하게 막는다(window.SeagnalWarnWidget 을 우리 화면만 부르게).
  *
- * [연계] ← WarnWidgetProvider(위치 설정) / → client/warn_widget.html · js/warn-widget/warn_widget_run.js · WarnWidgetStore · WarnWidgetJob
+ * [연계] ← WarnWidgetProvider(지도 화면 맞추기) / → client/warn_widget.html · js/warn-widget/warn_widget_run.js · WarnWidgetStore · WarnWidgetJob
  */
 public class WarnWidgetMapActivity extends Activity {
 
@@ -104,7 +104,7 @@ public class WarnWidgetMapActivity extends Activity {
             WarnWidgetStore.setView(getApplicationContext(), widgetId, a.getDouble(0) + "," + a.getDouble(1) + "," + a.getInt(2) + "," + a.getInt(3));
             WarnWidgetJob.request(getApplicationContext(), false);
             runOnUiThread(() -> {
-                Toast.makeText(getApplicationContext(), "위젯 위치를 바꿨습니다", Toast.LENGTH_SHORT).show();
+                Toast.makeText(getApplicationContext(), "위젯의 지도 화면을 바꿨습니다", Toast.LENGTH_SHORT).show();
                 finish();
             });
         }
