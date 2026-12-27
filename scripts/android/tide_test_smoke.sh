@@ -79,6 +79,9 @@ tap tide_widget_row_badge; sleep 4; shot 10_alert_from_list; top TideWidgetAlert
 tap tide_widget_more; sleep 8; shot 11_more; top TideWidgetPickActivity; adb shell input keyevent BACK; sleep 3
 tap tide_widget_add; sleep 8; top TideWidgetPickActivity; adb shell input keyevent BACK; sleep 3; shot 12_end
 put 2; adb shell input swipe 900 1200 100 1200 200; sleep 3; shot 13_small; put 3; adb shell input swipe 900 1200 100 1200 200; sleep 3; shot 14_mid
+# 글자 크기를 「크게」로 — 놓인 위젯이 바로 커지나
+adb shell am start -n $P/$W.TideTestActivity >/dev/null; sleep 3; for i in 1 2 3; do adb shell input swipe 540 700 540 2000 200; done; sleep 1
+tap '크게'; sleep 3; shot 15_font; adb shell input keyevent HOME; sleep 4; shot 16_large
 adb shell dumpsys appwidget | grep -A2 "id=.*" | grep -E "TideWidget(Provider|Mid|Small)" | sort -u
 adb shell "run-as $P ls -la files/tide_widget"
 adb logcat -d | grep -E " (TideWidget|TideTestServer|AndroidRuntime|RemoteViews|AppWidget[A-Za-z]*|Firebase[A-Za-z]*) *:" | tail -80 > shots/log.txt

@@ -39,6 +39,20 @@ public class TideTestActivity extends Activity {
         text(box, "「조석·물때」 위젯만 시험하는 앱입니다.\n쓰던 바다날씨 앱에는 영향이 없습니다.\n그 앱의 즐겨찾기는 여기로 넘어오지 않으니\n지점을 새로 골라 주세요.");
         button(box, "1. 조석 지점 고르기", v -> startActivity(new Intent(this, TideWidgetPickActivity.class)));
         picked = text(box, "");
+        text(box, "위젯 글자 크기\n(실제 앱에서는 설정의 「글자 크기」를 따라갑니다)");
+        LinearLayout sizes = new LinearLayout(this);
+        sizes.setGravity(Gravity.CENTER);
+        String[][] all = {{"small", "작게"}, {"medium", "보통"}, {"large", "크게"}};
+        Button[] font = new Button[all.length];
+        for (int i = 0; i < all.length; i++) {
+            String[] one = all[i];
+            font[i] = button(sizes, one[1], v -> {
+                if (TideWidgetStore.setFont(this, one[0])) TideWidgetProvider.refresh(this);
+                for (int j = 0; j < all.length; j++) font[j].setText((all[j][0].equals(TideWidgetStore.font(this)) ? "✓ " : "") + all[j][1]);
+            });
+            if (one[0].equals(TideWidgetStore.font(this))) font[i].setText("✓ " + one[1]);
+        }
+        box.addView(sizes);
         text(box, "2. 추가할 위젯을 고르세요");
         kind(box, TideWidgetSmall.class, R.drawable.tide_widget_preview_small, "세로 2칸 — 날짜와 그래프");
         kind(box, TideWidgetMid.class, R.drawable.tide_widget_preview_mid, "세로 3칸 — 큰 그래프, 조차·월출·월몰");

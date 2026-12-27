@@ -106,6 +106,8 @@ public class TideWidgetPickActivity extends Activity {
                 return false;
             }
         }
+        /** 앱 설정 「글자 크기」 — 지도 창의 글자도 따라간다. 예: "large" */
+        @JavascriptInterface public String font() { return TideWidgetStore.font(getApplicationContext()); }
         @JavascriptInterface public void picked(int id, boolean on) throws Exception {
             TideWidgetStore.picked(getApplicationContext(), id, on);
         }

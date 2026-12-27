@@ -5,6 +5,7 @@ import android.os.Bundle;
 import android.text.SpannableString;
 import android.text.Spanned;
 import android.text.style.ForegroundColorSpan;
+import android.util.TypedValue;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
@@ -23,6 +24,20 @@ public class TideWidgetAlertActivity extends Activity {
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
+        fill();
+        enlarge(findViewById(android.R.id.content), TideWidgetDay.font(TideWidgetStore.font(this), 370) / 1.1f);   // 이 창의 글자는 이미 커서 「작게」가 지금 크기다
+    }
+
+    /** 창 안의 글자를 모두 앱 설정 「글자 크기」만큼 키운다. */
+    private static void enlarge(View v, float k) {
+        if (v instanceof ViewGroup) for (int i = 0; i < ((ViewGroup) v).getChildCount(); i++) enlarge(((ViewGroup) v).getChildAt(i), k);
+        else if (v instanceof TextView) {
+            ((TextView) v).setTextSize(TypedValue.COMPLEX_UNIT_PX, ((TextView) v).getTextSize() * k);
+            if (v.getId() != R.id.tide_widget_alert_close && v.getLayoutParams().width > 0) v.getLayoutParams().width = Math.round(v.getLayoutParams().width * k);   // 「해제 예정」 칸
+        }
+    }
+
+    private void fill() {
         setContentView(R.layout.tide_widget_alert);
         findViewById(R.id.tide_widget_alert_close).setOnClickListener(v -> finish());
         int id = getIntent().getIntExtra(TideWidgetProvider.EXTRA_POINT, 0);

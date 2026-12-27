@@ -14,15 +14,15 @@
         body { display: flex; flex-direction: column; font-family: 'Pretendard', 'Noto Sans KR', sans-serif; color: #12305c; background: #fff; }
         #map { flex: 1; min-height: 0; background: #cfe3f5; }
         #bar { display: flex; flex-direction: column; justify-content: center; gap: 12px; min-height: 72px; padding: 12px 18px; }
-        #name { font-size: 15px; line-height: 1.45; color: #4b5875; }
+        #name { font-size: calc(15px * var(--map-font-scale, 1)); line-height: 1.45; color: #4b5875; }
         #picks { display: flex; flex-wrap: wrap; gap: 8px; max-height: 144px; overflow-y: auto; }
         #picks:empty { display: none; }
-        #picks button { min-height: 44px; padding: 0 12px; border: 1px solid #e0a100; border-radius: 22px; background: #fff3bf; color: #5a3d00; font-family: inherit; font-size: 15px; font-weight: 700; }
+        #picks button { min-height: 44px; padding: 0 12px; border: 1px solid #e0a100; border-radius: 22px; background: #fff3bf; color: #5a3d00; font-family: inherit; font-size: calc(15px * var(--map-font-scale, 1)); font-weight: 700; }
         #picks button.off { border-color: #b9c3d3; background: #e6ebf3; color: #12305c; }
-        #act { min-height: 48px; padding: 0 18px; border: 0; border-radius: 12px; background: #1f5fbf; color: #fff; font-family: inherit; font-size: 16px; font-weight: 700; }
+        #act { min-height: 48px; padding: 0 18px; border: 0; border-radius: 12px; background: #1f5fbf; color: #fff; font-family: inherit; font-size: calc(16px * var(--map-font-scale, 1)); font-weight: 700; }
         #act:disabled { opacity: .6; }
         #act[hidden] { display: none; }
-        #msg { padding: 0 18px; color: #c0392b; font-size: 14px; }
+        #msg { padding: 0 18px; color: #c0392b; font-size: calc(14px * var(--map-font-scale, 1)); }
         #msg:not(:empty) { padding-bottom: 14px; }
     </style>
 </head>
@@ -36,7 +36,7 @@
     <script src="js/shared/ui/map_font.js?v=MapFont_20261211"></script>
     <script src="js/ocean-map/map/ocean_map.js?v=PinCanvasStatsB_20261214"></script>
     <script src="js/ocean-map/layers/tide_points_layer.js?v=TideWidgetC_20261227"></script>
-    <script src="js/tide-widget/tide_widget_sync.js?v=TideWidgetB_20261227"></script>
-    <script src="js/tide-widget/tide_widget_pick.js?v=TideWidgetC_20261227"></script>
+    <script src="js/tide-widget/tide_widget_sync.js?v=TideWidgetD_20261227"></script>
+    <script src="js/tide-widget/tide_widget_pick.js?v=TideWidgetD_20261227"></script>
 </body>
 </html>

@@ -8,7 +8,7 @@
     android:layout_weight="1"
     android:gravity="center"
     android:includeFontPadding="false"
-    android:lineSpacingExtra="1dp"
+    android:lineSpacingMultiplier="0.85"
     android:maxLines="2"
     android:textColor="#FFFFFF"
     android:textSize="15dp"

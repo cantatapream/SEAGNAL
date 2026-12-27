@@ -33,8 +33,8 @@ function fakeNative(kind) {
   const state = () => JSON.stringify({ widgets: N.widgets, order: N.points.map(p => p.id), saved: Object.fromEntries(N.points.map(p => [p.id, N.files[p.id].at])), picked: N.picked });
   const save = (json, app) => { if (N.failSave) return false; const o = JSON.parse(json); if (app && JSON.stringify(o.picked) !== JSON.stringify(N.picked)) return false; N.saves++; Object.assign(N.files, o.data); N.points = o.points; if (app) N.picked = {}; return true; };
   if (kind === 'app') {
-    window.Capacitor = { isNativePlatform: () => true, Plugins: { SeagnalTideWidget: { state: async () => ({ json: state() }), save: async o => { if (!save(o.json, true)) throw new Error('x'); } } } };
-  } else window.SeagnalTideWidgetPick = { state, save: j => save(j, false), picked: (id, on) => { N.picked[id] = { on, at: Date.now() }; }, done: id => { N.done.push(id); } };
+    window.Capacitor = { isNativePlatform: () => true, Plugins: { SeagnalTideWidget: { state: async () => ({ json: state() }), save: async o => { if (!save(o.json, true)) throw new Error('x'); }, font: async o => { N.font = o.size; } } } };
+  } else window.SeagnalTideWidgetPick = { font: () => 'large', state, save: j => save(j, false), picked: (id, on) => { N.picked[id] = { on, at: Date.now() }; }, done: id => { N.done.push(id); } };
 }
 
 (async () => {
@@ -61,8 +61,9 @@ function fakeNative(kind) {
         eq(TideWidgetDay.nextRefresh(t3, e.get(4)), t + 730 * 60000L + 1000L);
         // 높이 나누기 {높이, 정조 있나} → {날짜 띠, 목록, 그래프, 기호 풀이, 조차 줄} — 즐겨찾기 수는 들어가지 않는다(지역을 빼도 그래프 크기가 그대로)
         int[][] in = {{452, 1}, {452, 0}, {360, 1}, {268, 1}, {176, 1}, {110, 1}}, out = {{44, 149, 165, 1, 1}, {44, 149, 184, 0, 1}, {44, 63, 159, 1, 1}, {44, 0, 130, 1, 1}, {32, 0, 94, 0, 0}, {0, 0, 60, 0, 0}};
-        for (int i = 0; i < in.length; i++) { TideWidgetDay.Room r = TideWidgetDay.room(in[i][0], in[i][1] == 1, true); eq(Arrays.toString(new int[]{r.nav, r.list, r.graph, r.key ? 1 : 0, r.foot ? 1 : 0}), Arrays.toString(out[i])); }
-        for (int h = 90; h < 800; h++) for (int k = 0; k < 2; k++) { TideWidgetDay.Room r = TideWidgetDay.room(h, k == 1, true); if (TideWidgetDay.room(h, k == 1, false).list != 0) throw new AssertionError("2칸·3칸에 목록"); if (r.graph < 40 || r.nav + r.list + r.graph + (r.key ? 19 : 0) + (r.foot ? 19 : 0) > Math.max(44, h - 50)) throw new AssertionError("높이가 넘치거나 그래프가 너무 낮음 " + h); }
+        for (int i = 0; i < in.length; i++) { TideWidgetDay.Room r = TideWidgetDay.room(in[i][0], in[i][1] == 1, true, 19, 44); eq(Arrays.toString(new int[]{r.nav, r.list, r.graph, r.key ? 1 : 0, r.foot ? 1 : 0}), Arrays.toString(out[i])); }
+        for (int line : new int[]{19, 26}) for (int h = 90; h < 800; h++) for (int k = 0; k < 2; k++) { TideWidgetDay.Room r = TideWidgetDay.room(h, k == 1, true, line, 44); if (TideWidgetDay.room(h, k == 1, false, line, 44).list != 0) throw new AssertionError("2칸·3칸에 목록"); if (r.graph < 40 || r.nav + r.list + r.graph + (r.key ? line : 0) + (r.foot ? line : 0) > Math.max(44, h - 50)) throw new AssertionError("높이가 넘치거나 그래프가 너무 낮음 " + h); }
+        eq(TideWidgetDay.font("medium", 317), 1.25f); eq(TideWidgetDay.font("large", 200), 1f); eq(TideWidgetDay.font("large", 505), 1.8f); eq(TideWidgetDay.fit("넙내리방파제", 17, 108, 1.25f), 108 / 102f); eq(TideWidgetDay.fit("부산", 17, 108, 1.25f), 1.25f);
         eq(TideWidgetDay.diff(e, e.get(2)), 310); eq(TideWidgetDay.diff(e, e.get(0)) == null, true); eq(Arrays.toString(TideWidgetDay.dayOf(t, 5)), "[5, 1]"); eq(TideWidgetDay.dayNumber(t3 + 5 * 60000L) - TideWidgetDay.dayNumber(t), 1);
         for (String q : x[0].split(",")) { String[] p = q.split(":"); double v = TideWidgetDay.sunAltitude(t, Integer.parseInt(p[0]), 33.2333, 126.5667); if (Math.abs(v - Double.parseDouble(p[1])) > .01) throw new AssertionError("해 높이 " + q + " != " + v); }
         StringBuilder j = new StringBuilder(); for (double[] q : TideWidgetDay.join(Arrays.asList(new double[]{2, .1}, new double[]{10, .1}, new double[]{15, .1}), Arrays.asList(new double[]{15, .2}, new double[]{22, .2}), 14)) j.append((int) q[0]).append(':').append(q[1]).append(' ');

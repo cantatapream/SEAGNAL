@@ -10,6 +10,7 @@ import com.getcapacitor.annotation.CapacitorPlugin;
  * 앱 화면이 조석 위젯에 즐겨찾기를 넘기는 길. JS: Capacitor.Plugins.SeagnalTideWidget
  *   state()      → {json: '{"widgets":1,"order":[72],"saved":{…},"picked":{…}}'}
  *   save({json}) → 목록·조석표 저장 뒤 위젯을 다시 그린다
+ *   font({size})  → 앱 설정 「글자 크기」(small·medium·large)를 위젯이 따라간다
  * [연계] ← client/js/tide-widget/tide_widget_sync.js · MainActivity.onCreate registerPlugin / → TideWidgetStore
  */
 @CapacitorPlugin(name = "SeagnalTideWidget")
@@ -36,5 +37,11 @@ public class TideWidgetPlugin extends Plugin {
         } catch (Exception e) {
             call.reject("위젯에 저장 실패", e);
         }
+    }
+
+    @PluginMethod
+    public void font(PluginCall call) {
+        if (TideWidgetStore.setFont(getContext(), call.getString("size"))) TideWidgetProvider.refresh(getContext());
+        call.resolve();
     }
 }

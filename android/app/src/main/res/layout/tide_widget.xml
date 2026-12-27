@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 조석 위젯 화면. 글자 크기는 dp — 위젯 크기가 정해져 있어 휴대폰 글자 확대를 따라가면 잘린다(앱 화면도 100% 고정).
+<!-- 조석 위젯 화면. 글자 크기는 dp — 휴대폰 글자 확대는 따라가지 않고, 앱 설정 「글자 크기」만큼 TideWidgetProvider 가 키운다(여기 적힌 것은 배율 1).
      첫 줄은 이름만 남는 폭을 쓰고(넘치면 …), 물때와 ＋ 는 늘 제 폭을 갖는다 — 「11물」이 「11」로 잘리면 틀린 물때로 읽힌다.
      내용은 TideWidgetProvider.draw 가 채운다. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
@@ -151,7 +151,8 @@
     <LinearLayout
         android:id="@+id/tide_widget_key"
         android:layout_width="match_parent"
-        android:layout_height="19dp"
+        android:layout_height="wrap_content"
+        android:minHeight="19dp"
         android:baselineAligned="false"
         android:gravity="center_vertical"
         android:orientation="horizontal"
@@ -178,7 +179,8 @@
     <LinearLayout
         android:id="@+id/tide_widget_foot"
         android:layout_width="match_parent"
-        android:layout_height="19dp"
+        android:layout_height="wrap_content"
+        android:minHeight="19dp"
         android:gravity="center_vertical"
         android:orientation="horizontal"
         android:visibility="gone">

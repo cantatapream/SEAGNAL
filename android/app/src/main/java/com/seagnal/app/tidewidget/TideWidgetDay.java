@@ -110,6 +110,26 @@ final class TideWidgetDay {
         return i > 0 ? e.level - events.get(i - 1).level : null;
     }
 
+    /**
+     * 앱 설정 「글자 크기」 → 위젯 글자 배율. 처음 시안 크기(1.0)는 실제 휴대폰에서 작았다(사용자 2026-12-27 23:47 「텍스트 크기가 많이 작은 것 같은데」)
+     * → 「작게」도 1.1 배에서 시작하고 앱 화면과 비슷한 비율로 커진다. 폭이 좁으면 첫 줄이 겹치지 않는 데까지만.
+     * 휴대폰 화면 설정에 따라 같은 4칸도 500dp 가 넘는다(사용자 휴대폰 사진에서 약 505dp) — 그만큼 글자가 눈에 작아지므로 폭에 맞춰 더 키운다.
+     * 예: font("medium", 317) → 1.25 · font("medium", 505) → 1.71 · font("large", 246) → 1.07
+     */
+    static float font(String size, int width) {
+        float k = "small".equals(size) ? 1.1f : "large".equals(size) ? 1.4f : 1.25f;
+        return Math.max(1, Math.min(1.8f, Math.min(k * Math.max(1, width / 370f), width / 230f)));   // 1.8 = 목록 한 줄(42dp)에 글자가 들어가는 끝
+    }
+    /** 글이 자리에 들어가는 가장 큰 배율(1~k). 한글은 글자 크기만큼, 영문·숫자는 0.6 만큼 폭을 쓴다. @param size 배율 1 일 때 글자 크기 @param room 자리(dp) */
+    static float fit(String text, float size, float room, float k) {
+        return Math.max(1, Math.min(k, room / textWidth(text, size)));
+    }
+    static float textWidth(String text, float size) {
+        float w = 0;
+        for (char ch : text.toCharArray()) w += ch > 255 ? size : size * .6f;
+        return Math.max(1, w);
+    }
+
     /** 위젯 높이를 나눈 결과(dp). nav = 날짜 띠, list 0 = 지역 목록 자리가 없다(지역은 위쪽 단추로 바꾼다). */
     static final class Room {
         final int nav, list, graph; final boolean key, foot;
@@ -124,15 +144,19 @@ final class TideWidgetDay {
      * (사용자 2026-12-27 「그래프의 크기는 유지하되 아래 하단의 리스트에 즐겨찾기 지역을 추가하세요」).
      * 목록은 마지막 줄이 반쯤 보이게 끊는다 — 딱 떨어지면 더 있는 줄 모른다.
      * 예: room(452, true, true) → 날짜 띠 44 · 목록 149 · 그래프 165 / room(176, true, true) → 날짜 띠 32 · 목록 0 · 그래프 94
+     * @param line 그래프 아래 글자 한 줄의 높이(배율 1 이면 19) @param week 두 줄 날짜 띠의 높이(보통 NAV)
      * @param height 위젯 높이 @param marks 정조·최강이 있나 @param places 지역 목록이 있는 종류(세로 5칸)인가
      */
-    static Room room(int height, boolean marks, boolean places) {
+    static Room room(int height, boolean marks, boolean places, int line, int week) {
         int body = height - 50;   // 위 여백 8 · 첫 줄 36 · 아래 여백 6
-        int nav = body < 150 ? NAV_SLIM : NAV;
+        int nav = body < 150 ? NAV_SLIM : week;
         if (body - nav < 44) return new Room(0, 0, Math.max(44, body), false, false);   // 아주 낮으면 그래프만
-        int rest = body - nav, free = rest - 190, list = !places || free < ROW ? 0 : free < ROW + 20 ? ROW : (free - 20) / ROW * ROW + 20;
-        int one = rest - list, lines = (marks && one >= 160 ? 1 : 0) + (one >= 125 ? 1 : 0);
-        return new Room(nav, list, one - (lines > 0 ? 6 : 0) - lines * 19, marks && one >= 160, one >= 125);
+        int rest = body - nav, free = rest - Math.round(190 * Math.max(1, line / 26f)), list = !places || free < ROW ? 0 : free < ROW + 20 ? ROW : (free - 20) / ROW * ROW + 20;
+        int one = rest - list;
+        // 기호 풀이 줄은 그래프 글자가 함께 커질 자리가 남을 때만 — 없으면: 「크게」로 할수록 시각 글자가 오히려 작아진다
+        boolean key = marks && one >= 160 && one - 6 - 2 * line >= 98 * Math.min(1.35f, line / 19f);
+        int lines = (key ? 1 : 0) + (one >= 125 ? 1 : 0);
+        return new Room(nav, list, one - (lines > 0 ? 6 : 0) - lines * line, key, one >= 125);
     }
 
     /**

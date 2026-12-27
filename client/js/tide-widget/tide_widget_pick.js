@@ -22,6 +22,9 @@
     var T = window.TidePoints, $ = function (id) { return document.getElementById(id); };
     var _picks = [], _busy = false;   // _picks: 이번에 누른 지점들(누른 순서). 저장 전에는 지도에만 별표를 바꿔 보인다
 
+    // 앱 설정 「글자 크기」를 이 창의 글자와 지도 말풍선도 따라간다(위젯과 같은 배율 — TideWidgetDay.font)
+    if (window.MapFont) window.MapFont.set({ small: 1.1, large: 1.4 }[window.SeagnalTideWidgetPick.font()] || 1.25);
+
     var map = new ol.Map({
         target: 'map',
         layers: [window.oceanCreateKhoaLayer('BASEMAP_RLTM3857')],

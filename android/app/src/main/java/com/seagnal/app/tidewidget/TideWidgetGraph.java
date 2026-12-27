@@ -45,12 +45,14 @@ final class TideWidgetGraph {
 
     /**
      * 큰 그래프. @param w,h 크기(dp) @param dp 1dp 의 픽셀 수 @param date 보려는 날의 아무 때 @param now 그날 0시부터 지난 분(오늘이 아니면 -1)
+     * @param k 글자 배율 — 그만큼 작은 그림을 그려 통째로 확대한다(글자끼리 비키는 계산이 그대로 맞는다)
      * @param next 다음에 올 만조·간조(색을 채운다)
      */
-    static Bitmap day(TideWidgetStore.Tide t, TideWidgetStore.Point at, TideWidgetCurrent.Marks marks, int w, int h, float dp, long date, int now, TideWidgetDay.Event next) {
-        Bitmap b = bitmap(w, h, dp);
+    static Bitmap day(TideWidgetStore.Tide t, TideWidgetStore.Point at, TideWidgetCurrent.Marks marks, int width, int height, float k, float dp, long date, int now, TideWidgetDay.Event next) {
+        int w = Math.round(width / k), h = Math.round(height / k);
+        Bitmap b = bitmap(width, height, dp);
         Canvas c = new Canvas(b);
-        c.scale(dp, dp);
+        c.scale(dp * width / w, dp * height / h);
         double[] alt = new double[97];
         for (int i = 0; i < 97; i++) alt[i] = TideWidgetDay.sunAltitude(date, i * 15, at.lat, at.lon);
         new TideWidgetGraph(c, t, w).drawDay(marks, h, alt, now, next);
@@ -98,19 +100,22 @@ final class TideWidgetGraph {
     /**
      * 특보 배지 묶음 한 장 — 하나면 가운데, 둘이면 작게 위아래. 묶음 전체가 단추 하나라 높이는 늘 첫 줄 높이(36dp)다.
      * 발효 중 = 색을 채움(경보는 빨간 테두리) · 예비 = 옅은 바탕에 점선 · 확인 못 함 = 회색 점선
+     * @param k 글자 배율(둘이면 첫 줄 높이 36dp 안에 드는 1.2 까지)
      * @param small 목록 줄이나 좁은 위젯이면 조금 작게
      */
-    static Bitmap badges(TideWidgetWarn.Result r, boolean small, float dp) {
+    static Bitmap badges(TideWidgetWarn.Result r, boolean small, float k, float dp) {
         List<TideWidgetWarn.Warn> list = new ArrayList<>(r.badges);
         if (!r.unknown.isEmpty() && list.size() < 2) list.add(null);
         boolean two = list.size() > 1;
-        float size = two ? 9.5f : small ? 10.5f : 12, high = two ? 14 : small ? 18 : 22, pad = two ? 4 : small ? 3.5f : 5, w = 0, h = 36;
+        float size = two ? 9.5f : small ? 10.5f : 12, high = two ? 14 : small ? 18 : 22, pad = two ? 4 : small ? 3.5f : 5, w = 0;
+        if (two) k = Math.min(k, 1.2f);
+        float h = 36 / k;
         Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
         p.setTypeface(Typeface.DEFAULT_BOLD); p.setTextSize(size); p.setLetterSpacing(-.03f);
         for (TideWidgetWarn.Warn x : list) w = Math.max(w, p.measureText(badge(x)) + pad * 2);
-        Bitmap b = bitmap(w, h, dp);
+        Bitmap b = bitmap(w * k, 36, dp);
         Canvas c = new Canvas(b);
-        c.scale(dp, dp);
+        c.scale(dp * k, dp * k);
         float y = (h - high * list.size() - (two ? 2 : 0)) / 2;
         for (TideWidgetWarn.Warn x : list) {
             boolean on = x != null && x.active;

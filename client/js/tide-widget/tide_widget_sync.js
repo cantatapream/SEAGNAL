@@ -148,8 +148,15 @@
 
     window.TideWidgetSync = { sync: sync, _t: { ev: _ev, days: _days } };
 
+    /** 앱 설정 「글자 크기」를 위젯에 알린다 — 위젯은 앱 화면의 저장소를 못 읽는다. [연계] ← core/app_init.js FontSizeManager(data-font-size) */
+    function _font() {
+        var P = window.Capacitor.Plugins && window.Capacitor.Plugins.SeagnalTideWidget;
+        if (P && P.font) P.font({ size: document.documentElement.getAttribute('data-font-size') || 'medium' }).catch(function () { /* 옛 앱 */ });
+    }
+
     if (!window.SeagnalTideWidgetPick && window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform()) {
-        window.addEventListener('load', function () { setTimeout(_quiet, START_DELAY_MS); });
+        window.addEventListener('load', function () { setTimeout(_quiet, START_DELAY_MS); _font(); });
+        window.addEventListener('fontsizechange', _font);
         window.addEventListener('tidepoints:fav', function (e) { _touched[e.detail.id] = Date.now(); _quiet(); });
         document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') _quiet(); });
     }

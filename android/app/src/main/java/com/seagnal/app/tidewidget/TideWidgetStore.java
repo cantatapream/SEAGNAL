@@ -22,7 +22,7 @@ import java.util.List;
  *
  * [보관 모양]
  *   - 설정 파일 seagnal_tide_widget : points = [{"id":72,"name":"서귀포","lat":33.23,"lon":126.57},…] · picked = {"1211":{"on":true,"at":밀리초}}(지도 창에서 고른 것, 앱 화면이 아직 못 본 것) ·
- *                                     w_<위젯 번호> = 그 위젯이 보여 주는 지점 id · d_·a_<위젯 번호> = 고른 날짜와 고른 때
+ *                                     w_<위젯 번호> = 그 위젯이 보여 주는 지점 id · d_·a_<위젯 번호> = 고른 날짜와 고른 때 · font = 앱 설정 「글자 크기」(small·medium·large)
  *   - files/tide_widget/<id>.json   : {"at":"20261227","days":{"20261227":{"m":"11물","e":[[346,-11,"l"],[748,299,"h"]],
  *                                     "f":88(조차 %),"s":[456,1054](일출·일몰 분),"n":[1268,613](월출·월몰 분, 없는 날은 null),"p":0.61(달 위상 0=그믐 0.5=보름)}}}
  *
@@ -78,6 +78,14 @@ final class TideWidgetStore {
             out.clear();
         }
         return out;
+    }
+
+    /** 앱 설정 「글자 크기」. 앱을 아직 안 열었으면 앱의 기본값과 같은 medium(보통). */
+    static String font(Context c) { return prefs(c).getString("font", "medium"); }
+    /** @return 바뀌었으면 true(위젯을 다시 그린다) */
+    static boolean setFont(Context c, String size) {
+        if (size == null || size.equals(font(c))) return false;
+        return prefs(c).edit().putString("font", size).commit();
     }
 
     /** 앱 화면에 알려 줄 현재 상태(JSON 글자). 예: {"widgets":1,"order":[72],"saved":{"72":"20261227"},"picked":{}} */
