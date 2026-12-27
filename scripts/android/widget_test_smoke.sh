@@ -28,8 +28,9 @@ texts() {
 adb install -r "$1"
 adb logcat -c
 adb shell am start -n $P/com.seagnal.app.widgettest.WidgetTestActivity; sleep 6; shot 1_app
-tap '홈 화면에 위젯 놓기'; sleep 5; shot 2_ask
-tap '(?i)add to home screen|add automatically|add'; sleep 4
+# 갓 켠 가상 휴대폰은 느려서 첫 화면이 늦게 뜬다 → 위젯 놓기까지는 여러 번 해 본다
+for i in 1 2 3 4 5 6; do tap '홈 화면에 위젯 놓기' && break; sleep 10; adb shell am start -n $P/com.seagnal.app.widgettest.WidgetTestActivity; done; sleep 5; shot 2_ask
+for i in 1 2 3 4 5; do tap '(?i)add to home screen|add automatically|add' && break; sleep 5; done; sleep 4
 adb shell input keyevent HOME; sleep 5; shot 3_home_first
 for i in $(seq 1 12); do sleep 10; adb logcat -d | grep -q "WarnWidget.*실패" && break; adb shell "run-as $P ls files" 2>/dev/null | grep -q "warn_widget_.*png" && break; done
 sleep 5; shot 4_map
@@ -43,4 +44,5 @@ tap 'warn_widget_open' && { sleep 25; shot 9_mapwin; texts; adb shell input swip
 tap 'warn_widget_refresh'; sleep 1; shot 12_refreshing; sleep 25; shot 13_refreshed
 adb logcat -d | grep -E "WarnWidget|WidgetTestServer|AndroidRuntime|RemoteViews|AppWidget|chromium.*CONSOLE" | tail -80 > shots/log.txt
 cat shots/log.txt
+adb shell "run-as $P ls files" | grep -q 'warn_widget_.*png' || { echo '위젯이 놓이지 않았거나 지도를 그리지 못했다'; exit 1; }
 ! grep -q "FATAL EXCEPTION" shots/log.txt
