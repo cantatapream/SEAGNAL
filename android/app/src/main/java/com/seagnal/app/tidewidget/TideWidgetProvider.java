@@ -26,7 +26,6 @@ import com.seagnal.app.R;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * 홈 화면 조석 위젯 — 위에는 고른 지역 하나(이름·특보 배지·물때·달 모양·일주일 날짜 띠·「해가 지나는 길」 그래프), 아래에는 나머지 즐겨찾기 목록.
@@ -40,7 +39,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
  *        낮으면 목록이 빠지고 이름 자리에 지역 단추가 나온다. 앱이 위젯의 칸 수를 바꾸는 것은 안드로이드가 허락하지 않는다.
  * [테두리·바탕] res/drawable/tide_widget_bg.xml 한 곳에서만 정한다.
  *
- * [연계] → TideWidgetStore(자료) · TideWidgetCurrent(정조·최강) · TideWidgetAlerts(특보) · TideWidgetDay(계산) · TideWidgetGraph(그림) · TideWidgetListService(목록)
+ * [연계] → TideWidgetJob(특보·정조 받기) · TideWidgetStore(자료) · TideWidgetCurrent(정조·최강) · TideWidgetAlerts(특보) · TideWidgetDay(계산) · TideWidgetGraph(그림) · TideWidgetListService(목록)
  *        ← AndroidManifest.xml receiver · TideWidgetPlugin/TideWidgetPickActivity.refresh
  */
 public class TideWidgetProvider extends AppWidgetProvider {
@@ -51,7 +50,6 @@ public class TideWidgetProvider extends AppWidgetProvider {
     private static final String ACTION_DAY = "com.seagnal.app.tidewidget.DAY";
     static final String EXTRA_POINT = "point", EXTRA_OPEN = "open", OPEN_PICK = "pick", OPEN_ALERT = "alert";
     private static final String EXTRA_DAY = "day";
-    private static final AtomicBoolean FETCHING = new AtomicBoolean();
 
     /** 지역 목록이 있는 종류(세로 5칸)인가 — 3칸·2칸으로 고른 위젯은 높아도 그래프만 키운다. @returns 목록을 넣을지 */
     private static boolean places(Context c, int id) {
@@ -94,6 +92,7 @@ public class TideWidgetProvider extends AppWidgetProvider {
 
     @Override
     public void onReceive(Context c, Intent i) {
+        TideWidgetJob.request(c);   // 그리기보다 먼저 — 오래된 특보 자리에 「확인중」이 나오게
         if (ACTION_SELECT.equals(i.getAction())) {
             int id = i.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID);
             if (id == AppWidgetManager.INVALID_APPWIDGET_ID) return;
@@ -113,35 +112,6 @@ public class TideWidgetProvider extends AppWidgetProvider {
         } else {
             super.onReceive(c, i);
         }
-        fetch(c);
-    }
-
-    /** 특보나 크게 나온 지역의 정조·최강 예측이 오래됐으면 받아서 다시 그린다. 먼저 그리고 나중에 받으므로 통신이 느려도 위젯은 바로 바뀐다. */
-    private void fetch(Context context) {
-        Context c = context.getApplicationContext();
-        long now = System.currentTimeMillis();
-        List<TideWidgetStore.Point> pts = TideWidgetStore.points(c), need = new ArrayList<>();
-        int[] ids = ids(c);
-        if (pts.isEmpty() || ids.length == 0) return;
-        boolean alerts = TideWidgetAlerts.stale(c, now);
-        for (int id : ids) {
-            TideWidgetStore.Point pt = pts.get(TideWidgetStore.index(c, id, pts));
-            if (!need.contains(pt) && TideWidgetCurrent.stale(c, pt.id, now)) need.add(pt);
-        }
-        if ((need.isEmpty() && !alerts) || !FETCHING.compareAndSet(false, true)) return;
-        PendingResult done = goAsync();
-        new Thread(() -> {
-            boolean got = false;
-            try {
-                // 신호 하나에 한 가지만 받는다(10초 제한). 새로 그리라는 신호가 다음 것을 받는다. 특보는 실패해도 10분은 다시 안 받으므로 신호가 돌지 않는다
-                if (alerts) { TideWidgetAlerts.fetch(c, now); got = !TideWidgetAlerts.stale(c, now); }
-                else got = TideWidgetCurrent.fetch(c, need.get(0), now);
-            } finally {
-                FETCHING.set(false);
-                if (got) refresh(c);
-                done.finish();
-            }
-        }).start();
     }
 
     /** 그린 결과 — 화면, 지역 목록이 있나, 다음에 다시 그려야 할 때(밀리초). */
@@ -155,7 +125,8 @@ public class TideWidgetProvider extends AppWidgetProvider {
         int[] ids = ids(c);
         if (ids.length == 0) return;
         AppWidgetManager m = AppWidgetManager.getInstance(c);
-        long now = System.currentTimeMillis(), at = TideWidgetDay.nextRefresh(now, null);
+        long now = System.currentTimeMillis(), at = TideWidgetDay.nextRefresh(now, null), giveUp = TideWidgetAlerts.giveUp(c, now);
+        if (giveUp > 0) at = Math.min(at, giveUp + 1000);
         for (int id : ids) {
             try {
                 Bundle o = m.getAppWidgetOptions(id);
@@ -244,7 +215,7 @@ public class TideWidgetProvider extends AppWidgetProvider {
         show(v, R.id.tide_widget_graph_top, out.list);
         int view = out.list ? R.id.tide_widget_graph_top : R.id.tide_widget_graph;
         v.setImageViewBitmap(view, TideWidgetGraph.day(t, pt, marks, Math.min(width - 28, 600), Math.min(room.graph, 500),
-                Math.max(1, Math.min(k, room.graph / (marks.any() ? 98f : 80f))), density(c), date, min, next));
+                Math.max(1, Math.min(k, room.graph / (out.list ? marks.any() ? 98f : 80f : marks.any() ? 118f : 100f))), density(c), date, min, next));
         StringBuilder times = new StringBuilder(TideWidgetDay.dayOf(date, 0)[1] + "일");
         for (TideWidgetDay.Event e : TideWidgetDay.today(t.events)) times.append(e.high ? " 만조 " : " 간조 ").append(TideWidgetDay.clock(e.min));
         v.setContentDescription(view, times);
@@ -278,7 +249,7 @@ public class TideWidgetProvider extends AppWidgetProvider {
     static String describe(TideWidgetWarn.Result r) {
         StringBuilder b = new StringBuilder();
         for (TideWidgetWarn.Warn w : r.badges) b.append(w.name()).append(' ');
-        return b.append(r.unknown.isEmpty() ? "" : r.unknown + " 특보 확인 못 함 ").append("자세히 보기").toString();
+        return b.append(r.unknown.isEmpty() ? "" : r.unknown + (r.checking ? " 특보 확인 중 " : " 특보 확인 못 함 ")).append("자세히 보기").toString();
     }
 
     /** 낮은 위젯의 지역 단추. 폭에 들어가는 만큼 묶고, 남으면 「+2」 로 다음 묶음에 간다. @param width 단추들이 쓸 수 있는 폭(dp) @param k 글자 배율 */

@@ -34,6 +34,7 @@
 | `tide_widget_pick.js` + `client/tide_widget_pick.html` | ＋ 를 누르면 뜨는 지도 창 |
 | `android/.../tidewidget/TideWidgetProvider.java` | 위젯 본체(글자·단추·다시 그릴 때). `TideWidgetMid`·`TideWidgetSmall` 은 3칸·2칸을 따로 고르게 하는 이름표 |
 | `android/.../tidewidget/TideWidgetListService.java` | 아래 지역 목록(위아래로 밀기) |
+| `android/.../tidewidget/TideWidgetJob.java` | 특보·정조 예측을 인터넷이 될 때 받기(못 받으면 다시) |
 | `android/.../tidewidget/TideWidgetCurrent.java` | 정조·최강 유속 예측을 서버에서 받아 두기 |
 | `android/.../tidewidget/TideWidgetAlerts.java` · `TideWidgetWarn.java` · `TideWidgetAlertActivity.java` | 특보 받기 · 배지 규칙 · 배지를 누르면 뜨는 창 |
 | `android/app/src/main/res/raw/tide_widget_zones.json` | 지점 → 특보구역 표(1,557곳). 구역 개편·지점 추가 때 다시 만든다 |
@@ -47,7 +48,7 @@
 
 `seagnal_tide_fav_v1`(★ 목록) → `TideWidgetSync.sync` → `TidePoints.monthRows` 로 조석표 모으기 → 앱 본체 `save` → `files/tide_widget/<id>.json` → 위젯.
 
-특보는 위젯이 약 10분마다 `/api/weather-alerts`(풍랑·바다 태풍)와 `/api/gale-status`(강풍·육지 태풍)에서 받아 `files/tide_widget/alerts.json` 에 둔다. 1시간이 지나면 「특보확인못함」으로 바뀐다 — 「특보 없음」과 헷갈리지 않게.
+특보는 위젯이 약 10분마다 `/api/weather-alerts`(풍랑·바다 태풍)와 `/api/gale-status`(강풍·육지 태풍)에서 받아 `files/tide_widget/alerts.json` 에 둔다. 받기는 `TideWidgetJob` 이 인터넷이 될 때 하고, 못 받으면 30초~5분 뒤에 다시 받는다. 1시간이 지난 자료는 쓰지 않고, 받아 보는 2분 동안 「특보확인중」, 그래도 안 되면 「특보확인못함」으로 바뀐다. 배지를 눌러 창을 열어도 바로 받는다 — 「특보 없음」과 헷갈리지 않게.
 
 정조·최강만 다르다: 예측이 「지금부터 3일」뿐이라 미리 넘길 수 없어 위젯이 크게 나온 지역 것만 3시간마다 `/api/ocean/khoa-stream-day` 에서 오늘·내일 것을 받는다. 서버가 오늘 것은 지금 이후만 주므로 먼저 받아 둔 앞부분에 이어 붙인다(`TideWidgetDay.join`). 못 받거나 예측 칸이 15km 보다 멀면 그 표시만 빠진다.
 
@@ -76,7 +77,7 @@
 
 - 날짜 띠(44dp) 아래 그래프 쪽에 190dp 를 먼저 주고 나머지를 목록에 준다. **즐겨찾기 수는 보지 않는다** — 지역을 빼도 그래프 크기가 그대로이고 빈자리에 「추가하세요」 줄이 남는다.
 - 목록 자리는 마지막 줄이 반쯤 보이게 끊는다(밀 수 있다는 표시).
-- 낮아서 목록이 없으면 이름 자리에 지역 단추가 나온다. 200dp 미만이면 날짜 띠를 32dp 로 줄이고, 126dp 미만이면 그래프만 남긴다.
+- 낮아서 목록이 없으면 이름 자리에 지역 단추가 나온다. 그래프가 납작해지면(글자 배율 1 에서 약 125dp 미만) 조차·월출 줄을 빼고 날짜 띠를 한 줄(32dp)로 줄여 그래프에 준다(사용자 28일 07:30 「그래프가 너무 낮으면 … 너무 얇아서 보기가 불편한 것 같아」), 126dp 미만이면 그래프만 남긴다.
 - 폭 290dp 미만이면 기호 풀이와 배지를 줄이고, 배지가 있을 때 달 모양을 뺀다. 이름은 넘치면 「…」, 물때는 절대 자르지 않는다.
 
 ## 수정 시 주의

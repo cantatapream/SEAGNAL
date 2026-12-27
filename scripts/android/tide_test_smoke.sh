@@ -72,7 +72,7 @@ python3 - "$(adb shell date +%s | tr -d '\r')000" <<'PY'
 import json,sys
 z=json.load(open('android/app/src/main/res/raw/tide_widget_zones.json'));n=int(sys.argv[1])
 w=lambda k,l:{"wrnTp":k,"wrnLvl":l,"tmFc":"2026년 12월 27일 10시 00분","tmEf":"2026년 12월 27일 12시 00분","tmCc":"29일 오전(09시~12시)"}
-json.dump({"tryAt":n,"seaAt":n,"landAt":n,"sea":{s:{"c":w("풍랑","주의보"),"u":w("풍랑","경보")} for s in z["sea"]},
+json.dump({"seaAt":n,"landAt":n,"sea":{s:{"c":w("풍랑","주의보"),"u":w("풍랑","경보")} for s in z["sea"]},
  "land":{l[0]:{"kind":"강풍","level":"주의보","efMs":n+7200000,"relMs":0,"clr":"","tmFc":"2026-12-27 10:00:00.0"} for l in z["land"]}},open('alerts.json','w'),ensure_ascii=False)
 PY
 adb push alerts.json /data/local/tmp/alerts.json >/dev/null; adb shell chmod 644 /data/local/tmp/alerts.json
@@ -86,6 +86,17 @@ put 2; adb shell input swipe 900 1200 100 1200 200; sleep 3; shot 13_small; put 
 # 글자 크기를 「크게」로 — 놓인 위젯이 바로 커지나
 adb shell am start -n $P/$W.TideTestActivity >/dev/null; sleep 3; for i in 1 2 3; do adb shell input swipe 540 700 540 2000 200; done; sleep 1
 tap '크게'; sleep 3; shot 15_font; adb shell input keyevent HOME; sleep 4; shot 16_large
+# 밤새 잔 휴대폰 흉내 — 통신이 끊긴 채 특보가 3시간 묵었다. 「확인중」이 나오고, 통신이 붙으면 사람이 손대지 않아도 새로 받아야 한다
+adb shell svc wifi disable; adb shell svc data disable; sleep 3
+python3 -c "
+import json;o=json.load(open('alerts.json'));o['seaAt']-=10800000;o['landAt']-=10800000;json.dump(o,open('alerts.json','w'),ensure_ascii=False)"
+adb push alerts.json /data/local/tmp/alerts.json >/dev/null; adb shell "run-as $P cp /data/local/tmp/alerts.json files/tide_widget/alerts.json"
+tap tide_widget_day 1; sleep 2; tap tide_widget_day 0; sleep 4; shot 17_offline
+if [ -n "$(find '.*특보 확인 중.*')" ]; then echo "✅ 통신이 끊긴 동안 「확인중」"; else echo "❌ 「확인중」이 안 나옴"; FAIL=1; fi
+adb shell svc wifi enable; adb shell svc data enable; sleep 45; shot 18_online
+adb shell "run-as $P cat files/tide_widget/alerts.json" > got.json
+if python3 -c "
+import json;a=json.load(open('alerts.json'));b=json.load(open('got.json'));exit(0 if min(b['seaAt'],b['landAt'])>a['seaAt']+9000000 else 1)"; then echo "✅ 통신이 붙자 특보를 새로 받음"; else echo "❌ 통신이 붙어도 특보를 안 받음"; FAIL=1; fi
 adb shell dumpsys appwidget | grep -A2 "id=.*" | grep -E "TideWidget(Provider|Mid|Small)" | sort -u
 adb shell "run-as $P ls -la files/tide_widget"
 adb logcat -d | grep -E " (TideWidget|TideTestServer|AndroidRuntime|RemoteViews|AppWidget[A-Za-z]*|Firebase[A-Za-z]*) *:" | tail -80 > shots/log.txt

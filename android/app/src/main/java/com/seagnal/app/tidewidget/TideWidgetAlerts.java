@@ -23,14 +23,14 @@ import java.util.Iterator;
  *
  * [지점 → 구역] res/raw/tide_widget_zones.json : points = {"72":[앞바다 번호, 항구 안쪽 번호(-1 = 없음), 육지 번호(-1 = 없음)]}
  *               2026-12-27 특보구역 도형으로 지점 1,557곳을 미리 계산한 표다. 구역이 개편되거나 지점이 늘면 다시 만들어야 한다.
- * [보관] files/tide_widget/alerts.json : {"seaAt":받은 때,"landAt":받은 때,"tryAt":마지막 시도,"sea":{"구역":{"c":지금,"u":다음}},"land":{"L…":{…}}}
- * [못 받으면] 1시간이 지난 자료는 쓰지 않고 「확인 못 함」으로 보인다 — 「특보 없음」과 헷갈리지 않게.
- * [연계] ← TideWidgetProvider · TideWidgetListService · TideWidgetAlertActivity
+ * [보관] files/tide_widget/alerts.json : {"seaAt":받은 때,"landAt":받은 때,"sea":{"구역":{"c":지금,"u":다음}},"land":{"L…":{…}}}
+ * [못 받으면] 1시간이 지난 자료는 쓰지 않는다 — 받아 보는 2분 동안은 「특보확인중」, 그래도 안 되면 「특보확인못함」. 「특보 없음」과 헷갈리지 않게.
+ * [연계] ← TideWidgetJob(받기) · TideWidgetProvider · TideWidgetListService · TideWidgetAlertActivity
  *        → GET /api/weather-alerts(풍랑·바다 태풍) · GET /api/gale-status(강풍·육지 태풍) · TideWidgetWarn(규칙)
  */
 final class TideWidgetAlerts {
 
-    private static final long EVERY = 10 * 60000L, OLD = 3600000L;
+    private static final long EVERY = 10 * 60000L, OLD = 3600000L, WAIT = 2 * 60000L;
     private static JSONObject zones;   // 지점 → 구역 표(앱에 든 파일이라 바뀌지 않는다)
 
     private TideWidgetAlerts() { }
@@ -57,17 +57,30 @@ final class TideWidgetAlerts {
     /** 구역 이름 견주기 — 자료마다 띄어쓰기·가운뎃점이 다르다. */
     private static String key(String name) { return name.replaceAll("[\\s·.]", ""); }
 
-    /** 다시 받을 때가 됐나 — 마지막 시도에서 10분. */
+    /** 다시 받을 때가 됐나 — 바다·육지 가운데 먼저 받은 것에서 10분. 못 받은 동안은 계속 참이다. */
     static boolean stale(Context c, long now) {
-        long at = read(c).optLong("tryAt");
+        JSONObject o = read(c);
+        long at = Math.min(o.optLong("seaAt"), o.optLong("landAt"));
         return now - at >= EVERY || at > now;
     }
 
-    /** 바다·육지 특보를 받아 저장한다(화면 실에서 부르지 않는다). 한쪽만 받아지면 그쪽만 바꾼다. */
-    static void fetch(Context c, long now) {
+    /** 받아 달라고 부탁한 때를 적는다. 받을 때까지 처음 부탁한 때가 남는다. @return 처음 부탁한 때 */
+    static long ask(Context c, long now) {
+        long at = TideWidgetStore.asked(c);
+        if (at == 0 || at > now) TideWidgetStore.setAsked(c, at = now);
+        return at;
+    }
+    /** 「확인중」을 「확인못함」으로 바꿔 그릴 때. 확인 중이 아니면 0 */
+    static long giveUp(Context c, long now) {
+        long at = TideWidgetStore.asked(c);
+        return at > 0 && at <= now && now - at < WAIT ? at + WAIT : 0;
+    }
+
+    /** 바다·육지 특보를 받아 저장한다(화면 실에서 부르지 않는다). 한쪽만 받아지면 그쪽만 바꾼다. @return 둘 다 받았으면 true */
+    static synchronized boolean fetch(Context c, long now) {
+        if (!stale(c, now)) return true;   // 기다리는 사이 다른 쪽(위젯·배지 창)이 받았다
         JSONObject o = read(c);
         try {
-            o.put("tryAt", now);
             try {
                 HttpURLConnection[] h = new HttpURLConnection[1];
                 JSONObject in = TideWidgetCurrent.get(TideWidgetCurrent.SERVER + "/api/weather-alerts", h), sea = new JSONObject();
@@ -81,14 +94,17 @@ final class TideWidgetAlerts {
                 if (in.optBoolean("fresh")) o.put("land", land).put("landAt", now);
             } catch (IOException | JSONException e) { Log.i("TideWidget", "육지 특보를 못 받음(다음에 다시): " + e); }
             File d = TideWidgetStore.dir(c);
-            if (!d.isDirectory() && !d.mkdirs()) return;
+            if (!d.isDirectory() && !d.mkdirs()) return false;
             AtomicFile f = file(c);
             FileOutputStream os = f.startWrite();
             try {
                 os.write(o.toString().getBytes(StandardCharsets.UTF_8));
                 f.finishWrite(os);
             } catch (IOException e) { f.failWrite(os); }
-        } catch (IOException | JSONException e) { Log.w("TideWidget", "특보 저장 실패", e); }
+        } catch (IOException e) { Log.w("TideWidget", "특보 저장 실패", e); }
+        if (stale(c, now)) return false;
+        TideWidgetStore.setAsked(c, 0);
+        return true;
     }
 
     /** 바다 → 묶음 → 해역으로 겹친 나무를 {해역 이름: {c,u}} 로 편다. 항구 안쪽 바다(children)는 c 한 칸뿐이다. */
@@ -121,8 +137,10 @@ final class TideWidgetAlerts {
             JSONObject sea = fresh(o, "sea", now), land = fresh(o, "land", now);
             boolean hasLand = p.getInt(2) >= 0;
             JSONArray lz = hasLand ? z.getJSONArray("land").getJSONArray(p.getInt(2)) : null;
-            return TideWidgetWarn.result(sea(sea, z, p.getInt(0)), p.getInt(1) < 0 ? null : sea(sea, z, p.getInt(1)), p.getInt(1) >= 0,
+            TideWidgetWarn.Result r = TideWidgetWarn.result(sea(sea, z, p.getInt(0)), p.getInt(1) < 0 ? null : sea(sea, z, p.getInt(1)), p.getInt(1) >= 0,
                     !hasLand || land == null ? null : land(land.optJSONObject(lz.getString(0)), lz.getString(1).replace('.', '·'), now), hasLand);
+            r.checking = (sea == null || hasLand && land == null) && giveUp(c, now) > 0;
+            return r;
         } catch (IOException | JSONException e) {
             throw new IllegalStateException("특보 구역 표를 못 읽음", e);
         }

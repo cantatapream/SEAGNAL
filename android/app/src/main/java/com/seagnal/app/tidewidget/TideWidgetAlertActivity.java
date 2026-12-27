@@ -1,6 +1,7 @@
 package com.seagnal.app.tidewidget;
 
 import android.app.Activity;
+import android.content.Context;
 import android.os.Bundle;
 import android.text.SpannableString;
 import android.text.Spanned;
@@ -17,15 +18,23 @@ import com.seagnal.app.R;
  * 조석 위젯의 특보 배지를 누르면 홈 화면 위에 뜨는 작은 창 — 특보 이름(구역)과 발표·발효·해제 예정 시각.
  * 위젯 안에는 창을 띄울 수 없어 앱 본 화면과 따로 도는 대화 상자로 만든다. 바깥이나 ✕ 를 누르면 닫힌다.
  *
- * [연계] ← TideWidgetProvider(배지) / → TideWidgetAlerts · res/layout/tide_widget_alert.xml · tide_widget_alert_item.xml
+ * [연계] ← TideWidgetProvider(배지) / → TideWidgetAlerts(오래됐으면 바로 받는다) · res/layout/tide_widget_alert.xml · tide_widget_alert_item.xml
  */
 public class TideWidgetAlertActivity extends Activity {
 
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
-        fill();
-        enlarge(findViewById(android.R.id.content), TideWidgetDay.font(TideWidgetStore.font(this), 370) / 1.1f);   // 이 창의 글자는 이미 커서 「작게」가 지금 크기다
+        long now = System.currentTimeMillis();
+        boolean old = TideWidgetAlerts.stale(this, now);
+        fill(old);
+        if (!old) return;
+        // 열었을 때 오래된 자료면 바로 받아 창과 위젯을 함께 바꾼다
+        Context c = getApplicationContext();
+        new Thread(() -> {
+            if (TideWidgetAlerts.fetch(c, now)) TideWidgetProvider.refresh(c);
+            runOnUiThread(() -> { if (!isDestroyed()) fill(false); });
+        }).start();
     }
 
     /** 창 안의 글자를 모두 앱 설정 「글자 크기」만큼 키운다. */
@@ -37,7 +46,13 @@ public class TideWidgetAlertActivity extends Activity {
         }
     }
 
-    private void fill() {
+    /** @param checking 지금 받는 중인가 — 모르는 쪽을 「확인 못 함」이 아니라 「확인하는 중」으로 적는다 */
+    private void fill(boolean checking) {
+        show(checking);
+        enlarge(findViewById(android.R.id.content), TideWidgetDay.font(TideWidgetStore.font(this), 370) / 1.1f);   // 이 창의 글자는 이미 커서 「작게」가 지금 크기다
+    }
+
+    private void show(boolean checking) {
         setContentView(R.layout.tide_widget_alert);
         findViewById(R.id.tide_widget_alert_close).setOnClickListener(v -> finish());
         int id = getIntent().getIntExtra(TideWidgetProvider.EXTRA_POINT, 0);
@@ -60,8 +75,8 @@ public class TideWidgetAlertActivity extends Activity {
         }
         if (r.unknown.isEmpty() && !r.lines.isEmpty()) return;
         View v = item(box);
-        set(v, R.id.tide_widget_alert_title, r.unknown.isEmpty() ? "지금 내려진 특보가 없습니다" : r.unknown + " 특보 확인 못 함");
-        if (!r.unknown.isEmpty()) note(v, "특보가 없다는 뜻이 아닙니다. 인터넷 연결을 확인하고 앱에서 특보를 봐 주세요.");
+        set(v, R.id.tide_widget_alert_title, r.unknown.isEmpty() ? "지금 내려진 특보가 없습니다" : r.unknown + (checking ? " 특보를 확인하는 중" : " 특보 확인 못 함"));
+        if (!r.unknown.isEmpty() && !checking) note(v, "특보가 없다는 뜻이 아닙니다. 인터넷 연결을 확인하고 앱에서 특보를 봐 주세요.");
         for (int row : new int[]{R.id.tide_widget_alert_issued_row, R.id.tide_widget_alert_effect_row, R.id.tide_widget_alert_clear_row}) v.findViewById(row).setVisibility(View.GONE);
     }
 

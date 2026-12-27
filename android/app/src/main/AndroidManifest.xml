@@ -95,6 +95,10 @@
                 android:resource="@xml/tide_widget_info_small" />
         </receiver>
         <service
+            android:name=".tidewidget.TideWidgetJob"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+        <service
             android:name=".tidewidget.TideWidgetListService"
             android:exported="false"
             android:permission="android.permission.BIND_REMOTEVIEWS" />

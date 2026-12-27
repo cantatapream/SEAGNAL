@@ -81,6 +81,9 @@ final class TideWidgetStore {
     }
 
     /** 앱 설정 「글자 크기」. 앱을 아직 안 열었으면 앱의 기본값과 같은 medium(보통). */
+    /** 특보를 받아 달라고 처음 부탁한 때(받고 나면 0) — TideWidgetAlerts.ask */
+    static long asked(Context c) { return prefs(c).getLong("asked", 0); }
+    static void setAsked(Context c, long at) { prefs(c).edit().putLong("asked", at).apply(); }
     static String font(Context c) { return prefs(c).getString("font", "medium"); }
     /** @return 바뀌었으면 true(위젯을 다시 그린다) */
     static boolean setFont(Context c, String size) {

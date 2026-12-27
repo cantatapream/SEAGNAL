@@ -149,14 +149,17 @@ final class TideWidgetDay {
      */
     static Room room(int height, boolean marks, boolean places, int line, int week) {
         int body = height - 50;   // 위 여백 8 · 첫 줄 36 · 아래 여백 6
-        int nav = body < 150 ? NAV_SLIM : week;
+        float k = line / 18f;   // 글자 배율(줄 높이 = 19 × 배율 × .95)
+        // 목록이 없는 위젯에서 그래프가 납작해지면 날짜 띠를 한 줄로 줄여 그래프에 준다(사용자 2026-12-28 07:30 「그래프가 너무 낮으면 … 너무 얇아서 보기가 불편」)
+        int nav = body < 150 || (body - week < 125 * k && (!places || body - week - Math.round(190 * Math.max(1, line / 26f)) < ROW)) ? NAV_SLIM : week;
         if (body - nav < 44) return new Room(0, 0, Math.max(44, body), false, false);   // 아주 낮으면 그래프만
         int rest = body - nav, free = rest - Math.round(190 * Math.max(1, line / 26f)), list = !places || free < ROW ? 0 : free < ROW + 20 ? ROW : (free - 20) / ROW * ROW + 20;
         int one = rest - list;
         // 기호 풀이 줄은 그래프 글자가 함께 커질 자리가 남을 때만 — 없으면: 「크게」로 할수록 시각 글자가 오히려 작아진다
         boolean key = marks && one >= 160 && one - 6 - 2 * line >= 98 * Math.min(1.35f, line / 19f);
-        int lines = (key ? 1 : 0) + (one >= 125 ? 1 : 0);
-        return new Room(nav, list, one - (lines > 0 ? 6 : 0) - lines * line, key, one >= 125);
+        boolean foot = one >= 125 && (list > 0 || one - 6 - line >= 125 * k);   // 조차·월출 줄도 그래프가 넉넉할 때만
+        int lines = (key ? 1 : 0) + (foot ? 1 : 0);
+        return new Room(nav, list, one - (lines > 0 ? 6 : 0) - lines * line, key, foot);
     }
 
     /**

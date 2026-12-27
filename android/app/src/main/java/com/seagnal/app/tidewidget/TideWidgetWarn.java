@@ -55,6 +55,7 @@ final class TideWidgetWarn {
     static final class Result {
         final List<Warn> badges = new ArrayList<>(), lines = new ArrayList<>();
         String unknown = "";
+        boolean checking;   // unknown 이지만 지금 받아 보는 중
         boolean any() { return !badges.isEmpty() || !unknown.isEmpty(); }
     }
 

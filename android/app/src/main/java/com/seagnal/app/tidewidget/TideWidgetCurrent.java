@@ -124,7 +124,7 @@ final class TideWidgetCurrent {
         HttpURLConnection h = (HttpURLConnection) new URL(url).openConnection();
         if (opened != null) opened[0] = h;
         try {
-            h.setConnectTimeout(2000); h.setReadTimeout(2000);   // 위젯 신호 처리는 10초 안에 끝나야 한다(두 번 받아도 8초)
+            h.setConnectTimeout(10000); h.setReadTimeout(10000);
             if (h.getResponseCode() != 200) throw new IOException("응답 " + h.getResponseCode());
             try (InputStream in = h.getInputStream()) { return new JSONObject(text(in)); }
         } finally {
