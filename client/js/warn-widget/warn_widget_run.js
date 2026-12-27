@@ -90,15 +90,15 @@
      * 예: ('wave', '경보', '') → 남색 바탕 + 붉은 빗금 + 짙은 남색 굵은 테두리의 「풍랑경보」 / ('gale', 'upcoming', '') → 초록 점선 테두리의 「강풍예비」
      * 글자는 띄어 쓰지 않는다(사용자 2026-12-27 「풍랑주의보 이렇게 다 모두 붙여야」).
      * @param {string} key 'wave'|'typhoon'|'gale' @param {string} stage 'upcoming'|'주의보'|'경보' @param {string} trend 'up'|'down'|''(이름 옆 세모)
-     * @param {boolean} [land] 육지 구역인가 — 발효 전에 점무늬 없이 점선만 @returns {{text:string, pic:string}} pic = 높이 24점 PNG
+     * @param {boolean} [land] 육지 구역인가 — 발효 전에 점무늬 없이 점선만 @returns {{text:string, pic:string, line:string}} line = 팝업에서 이 배지와 같은 말인 줄 · pic = 높이 18점 PNG(구역 이름 글자 높이와 같게 — 사용자 2026-12-27)
      * [연계] ← badgeOf / → ocean_warn_active3.js _stripeFillPattern·_dotFillPattern
      */
     W.badge = function (key, stage, trend, land) {
         var K = A._const, pal = K.ALERT_COLORS[key], up = stage === 'upcoming', warn = stage === '경보', U = K.UPCOMING;
         var text = KIND[key] + (up ? '예비' : stage), mark = trend === 'up' ? '▲' : trend === 'down' ? '▼' : '';
-        var c = document.createElement('canvas'), g = c.getContext('2d'), dpr = window.devicePixelRatio || 1, H = 24, font = 'bold 13px "Pretendard", sans-serif';
+        var c = document.createElement('canvas'), g = c.getContext('2d'), dpr = window.devicePixelRatio || 1, H = 18, font = 'bold 11px "Pretendard", sans-serif';
         g.font = font;
-        var tw = g.measureText(text).width, w = Math.ceil(tw + 18 + (mark ? 14 : 0)), line = up ? (land ? U.landWidth : U.seaWidth) : warn ? 2.6 : 1.5;
+        var tw = g.measureText(text).width, w = Math.ceil(tw + 12 + (mark ? 12 : 0)), line = (up ? (land ? U.landWidth : U.seaWidth) : warn ? 2.6 : 1.5) * .75;   // 배지가 작아 선은 지도의 3/4 굵기
         c.width = Math.round(w * dpr); c.height = Math.round(H * dpr);
         // 무늬 타일은 화면 점 단위로 만들어져 있다 → 칠할 때는 배율을 걸지 않는다
         var shape = function (inset, r) {
@@ -106,18 +106,18 @@
             g.beginPath(); g.moveTo(a + r, a); g.arcTo(x2, a, x2, y2, r); g.arcTo(x2, y2, a, y2, r); g.arcTo(a, y2, a, a, r); g.arcTo(a, a, x2, a, r); g.closePath();
         };
         var base = 'rgba(' + pal.rgb + ',' + K.STAGE_FILL_ALPHA[stage] + ')';
-        shape(0, 7); g.fillStyle = land ? '#ffffff' : '#ccfcff'; g.fill();   // 지도 바탕(육지 흰색·바다 하늘색) — 그 위에 칠해야 지도와 같은 색이 된다
+        shape(0, 5); g.fillStyle = land ? '#ffffff' : '#ccfcff'; g.fill();   // 지도 바탕(육지 흰색·바다 하늘색) — 그 위에 칠해야 지도와 같은 색이 된다
         g.fillStyle = up ? (land ? 'transparent' : A._dotFillPattern(pal.rgb)) : warn ? A._stripeFillPattern(base, pal.stripe) : base; g.fill();
-        shape(line / 2, 7 - line / 2);
+        shape(line / 2, 5 - line / 2);
         g.lineWidth = line * dpr;
         g.strokeStyle = up ? 'rgba(' + pal.rgb + ',' + U.strokeAlpha + ')' : warn ? 'rgb(' + pal.dark + ')' : 'rgba(' + pal.rgb + ',' + K.STROKE_ALPHA + ')';
-        g.setLineDash(up ? (land ? U.landDash : U.seaDash).map(function (n) { return n * dpr; }) : []);
+        g.setLineDash(up ? (land ? U.landDash : U.seaDash).map(function (n) { return n * .75 * dpr; }) : []);
         g.stroke();
         g.setLineDash([]); g.scale(dpr, dpr); g.font = font; g.textBaseline = 'middle'; g.lineJoin = 'round';
-        var put = function (t, x, color) { g.lineWidth = 3; g.strokeStyle = 'rgba(255,255,255,0.95)'; g.strokeText(t, x, H / 2 + 1); g.fillStyle = color; g.fillText(t, x, H / 2 + 1); };
-        put(text, 9, '#0b2545');
-        if (mark) put(mark, 9 + tw + 2, trend === 'up' ? '#ff3b3b' : '#10b981');
-        return { text: text, pic: c.toDataURL('image/png') };
+        var put = function (t, x, color) { g.lineWidth = 2.5; g.strokeStyle = 'rgba(255,255,255,0.95)'; g.strokeText(t, x, H / 2 + .5); g.fillStyle = color; g.fillText(t, x, H / 2 + .5); };
+        put(text, 6, '#0b2545');
+        if (mark) put(mark, 6 + tw + 1, trend === 'up' ? '#ff3b3b' : '#10b981');
+        return { text: text, line: KIND[key] + (up ? '주의보 발표' : stage + ' 발효'), pic: c.toDataURL('image/png') };
     };
 
     /** 누른 구역의 배지 — 그 구역이 지도에서 칠해진 종류·단계 그대로. 색칠이 없으면 null. @param {string} f 앱이 부른 팝업 함수 @param {IArguments|Array} args 그 인자 [연계] ← W.hits · windowMode */
@@ -126,6 +126,16 @@
         if (f === '_showGaleBox') return W.badge(z.kind === '태풍' ? 'typhoon' : 'gale', z.upcoming ? 'upcoming' : z.level, G.trendOf(z), true);
         var info = f === '_showBox' ? A._state.activeMap[z] : A._buildChildInfoForStyle(z);
         return info && info.paletteKey ? W.badge(info.paletteKey, info.stage, f === '_showBox' ? A._zoneTrendOf(z, info) : '') : null;
+    }
+
+    /**
+     * 팝업의 첫 줄이 배지와 같은 말이면 지운다 — 사용자 2026-12-27 「위에 배지가 들어가 있고 … 굳이 풍랑주의보 발효와 같은 한 줄이 들어갈 필요가 없을 것 같고」.
+     * 배지에 없는 말은 남긴다: 「다가오는 특보」 아래의 줄, 발표만 된 강풍경보(배지는 「강풍예비」). 예: 배지 풍랑주의보 + 「• 풍랑주의보 발효」 → 지움
+     * @param {{line:string}|null} b [연계] ← W.hits · windowMode
+     */
+    function dropSameLine(b) {
+        var first = document.querySelector('.warn-active-box .warn-active-type');
+        if (b && first && first.textContent.replace(/^[•\s]+/, '').trim() === b.line) first.remove();
     }
 
     /**
@@ -165,12 +175,13 @@
         zones = zones.map(function (z) {
             A[z.f].apply(A, z.args);
             var box = document.querySelector('.warn-active-box'), t = function (e) { return e ? e.textContent.trim() : ''; };
+            var b = badgeOf(z.f, z.args), n = b ? badges.indexOf(b.pic) : -1;
+            dropSameLine(b);
             var lines = [].map.call(box.querySelectorAll('.warn-active-line, .warn-active-section-title'), function (l) {
                 var k = l.querySelector('.warn-active-key');
                 // 「(내일)」은 뺀다 — 위젯 그림은 자정을 넘겨 남을 수 있다
                 return (k ? t(k) + '  ' + t(l.querySelector('.warn-active-val')) : t(l)).replace(/일\([^)]*\)/g, '일');
             });
-            var b = badgeOf(z.f, z.args), n = b ? badges.indexOf(b.pic) : -1;
             if (b && n < 0) n = badges.push(b.pic) - 1;
             var info = { name: t(box.querySelector('.warn-active-box-title')).replace(/\s+/g, ''), badge: b ? b.text : '', pic: n, text: lines.join('\n') };
             A._hideBox();
@@ -207,6 +218,7 @@
                 real.apply(A, arguments);
                 var title = document.querySelector('.warn-active-box-title'), old = document.querySelector('.warn-active-box .warn-om-badge'), b = title && badgeOf(f, arguments);
                 if (!b) return;
+                dropSameLine(b);
                 if (old) old.remove();
                 var img = document.createElement('img');
                 img.className = 'ww-badge'; img.alt = b.text; img.src = b.pic;

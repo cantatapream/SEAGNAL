@@ -141,7 +141,7 @@ body.ww-picture { display: block; }
     to { opacity: 1; transform: translate(-50%, -50%) scale(1); }
 }
 .warn-om-pop .warn-active-box-header { justify-content: flex-start; gap: 8px; padding: 12px 12px 10px 14px; }
-.warn-om-pop .warn-active-box-title { font-size: calc(14.5px * var(--map-font-scale, 1)); }
+.warn-om-pop .warn-active-box-title { font-size: calc(18px * var(--map-font-scale, 1)); }
 .warn-om-pop .warn-active-box-close {
     margin-left: auto; width: 28px; height: 28px; border-radius: 8px;
     border: 1px solid rgba(148, 163, 184, 0.25); color: #94a3b8;
@@ -154,7 +154,7 @@ body.ww-picture { display: block; }
 .warn-om-pop .warn-active-val { font-size: calc(12.5px * var(--map-font-scale, 1)); }
 .warn-om-pop .warn-active-section-upcoming { border-top-color: rgba(148, 163, 184, 0.18); }
 .warn-om-pop .warn-active-section-upcoming .warn-active-section-title { color: #7dd3fc; }
-.ww-badge { flex: none; height: 24px; width: auto; }   /* 특보 이름 배지 그림(warn_widget_run.js W.badge) */
+.ww-badge { flex: none; height: 18px; width: auto; }   /* 특보 이름 배지 그림(warn_widget_run.js W.badge) */
 .warn-om-badge {
     font-size: calc(10.5px * var(--map-font-scale, 1)); font-weight: 700; padding: 2px 7px; border-radius: 6px; white-space: nowrap;
     background: rgba(255, 193, 7, 0.16); border: 1px solid rgba(255, 193, 7, 0.45); color: #ffd54f;

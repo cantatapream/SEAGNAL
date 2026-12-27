@@ -13,12 +13,14 @@ import android.graphics.BitmapShader;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Shader;
+import android.graphics.Typeface;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.util.Base64;
 import android.util.DisplayMetrics;
 import android.util.Log;
+import android.util.TypedValue;
 import android.view.View;
 import android.widget.RemoteViews;
 
@@ -62,6 +64,8 @@ public class WarnWidgetProvider extends AppWidgetProvider {
     private static final long OLD_MS = 90 * 60 * 1000L;
     /** 제목 줄 높이 — res/layout/warn_widget.xml 과 같다. */
     static final int HEAD_DP = 40;
+    /** 특보 이름 배지 높이 — 구역 이름 글자 높이와 같게. res/layout/warn_widget.xml 과 같다. */
+    private static final int BADGE_DP = 18;
 
     /** 지금 홈 화면에 놓인 특보 위젯 번호들. */
     static int[] ids(Context c) {
@@ -185,8 +189,8 @@ public class WarnWidgetProvider extends AppWidgetProvider {
         v.setViewVisibility(R.id.warn_widget_info, z == null ? View.GONE : View.VISIBLE);
         if (z != null) {
             v.setTextViewText(R.id.warn_widget_info_name, z.optString("name"));
-            v.setInt(R.id.warn_widget_info_name, "setMaxWidth", nameWidth(c, id));
             Bitmap badge = badge(h, z);
+            fitName(c, id, v, z.optString("name"), badge);
             v.setViewVisibility(R.id.warn_widget_info_badge, badge == null ? View.GONE : View.VISIBLE);
             if (badge != null) v.setImageViewBitmap(R.id.warn_widget_info_badge, badge);
             v.setContentDescription(R.id.warn_widget_info_badge, z.optString("badge"));
@@ -209,9 +213,19 @@ public class WarnWidgetProvider extends AppWidgetProvider {
         return BitmapFactory.decodeByteArray(png, 0, png.length);
     }
 
-    /** 구역 이름이 차지할 수 있는 너비(px) — 배지와 닫기 단추 자리를 남긴다. 넘치는 이름은 두 줄이 된다. */
-    private static int nameWidth(Context c, int id) {
-        return Math.round((mapSize(c, id)[0] - 16 - 14 - 8 - 112 - 44) * c.getResources().getDisplayMetrics().density);
+    /**
+     * 구역 이름 글자 크기 — 18dp 가 기본이고, 배지·닫기 단추와 한 줄에 안 들어가면 13dp 까지 줄인다. 그래도 넘치면 이름이 두 줄이 된다.
+     * 예: 4칸 너비의 「제주도남서쪽바깥먼바다」 → 한 줄 / 3칸 너비면 작아지거나 두 줄
+     */
+    private static void fitName(Context c, int id, RemoteViews v, String name, Bitmap badge) {
+        float room = mapSize(c, id)[0] - 16 - 14 - 44;   // 바깥 여백 · 왼쪽 안쪽 여백 · 닫기 단추
+        if (badge != null) room -= 6 + BADGE_DP * badge.getWidth() / (float) badge.getHeight();
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        p.setTypeface(Typeface.DEFAULT_BOLD);
+        p.setTextSize(100);
+        float size = Math.max(13, Math.min(18, (room - 2) * 100 / p.measureText(name)));
+        v.setTextViewTextSize(R.id.warn_widget_info_name, TypedValue.COMPLEX_UNIT_DIP, size);
+        v.setInt(R.id.warn_widget_info_name, "setMaxWidth", Math.round(room * c.getResources().getDisplayMetrics().density));
     }
 
     /** 안드로이드 11 이하는 위젯을 둥글게 잘라 주지 않는다 → 그림의 아래 두 모서리를 미리 둥글게 한다. */

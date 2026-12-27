@@ -139,18 +139,19 @@
                     android:id="@+id/warn_widget_info_name"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
+                    android:breakStrategy="balanced"
                     android:ellipsize="end"
                     android:maxLines="2"
                     android:textColor="#FFFFFF"
-                    android:textSize="14dp"
+                    android:textSize="18dp"
                     android:textStyle="bold" />
 
                 <!-- 특보 이름 배지(그림) -->
                 <ImageView
                     android:id="@+id/warn_widget_info_badge"
                     android:layout_width="wrap_content"
-                    android:layout_height="24dp"
-                    android:layout_marginLeft="8dp"
+                    android:layout_height="18dp"
+                    android:layout_marginLeft="6dp"
                     android:adjustViewBounds="true"
                     android:scaleType="fitStart" />
 
