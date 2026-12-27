@@ -236,8 +236,8 @@ public class WarnWidgetProvider extends AppWidgetProvider {
             v.setViewVisibility(R.id.warn_widget_info_buoys, some ? View.VISIBLE : View.GONE);
             v.setViewVisibility(R.id.warn_widget_info_buoys2, rows > 1 ? View.VISIBLE : View.GONE);
             if (some) showBuoys(c, id, v, sea, buoys);
-            v.setOnClickPendingIntent(R.id.warn_widget_info_forecast, openZone(c, id, "forecast", sea, "", 0, 2, 18));
-            v.setOnClickPendingIntent(R.id.warn_widget_info_windy, openZone(c, id, "windy", sea, "", 1, 2, 18));
+            v.setOnClickPendingIntent(R.id.warn_widget_info_forecast, openZone(c, "forecast", sea, ""));
+            v.setOnClickPendingIntent(R.id.warn_widget_info_windy, openZone(c, "windy", sea, ""));
         }
         AppWidgetManager.getInstance(c).partiallyUpdateAppWidget(id, v);
         if (z == null) return;
@@ -276,7 +276,7 @@ public class WarnWidgetProvider extends AppWidgetProvider {
             s.setSpan(new AbsoluteSizeSpan(size(11, room, kind + value, false), true), cut + 1, s.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
             s.setSpan(new ForegroundColorSpan(none || bad ? 0xFFFFB0A8 : 0xFFA5E3FF), cut + 1, s.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
             v.setTextViewText(BUOYS[k], s);
-            v.setOnClickPendingIntent(BUOYS[k], openZone(c, id, "buoy", sea, b.optString("id"), k % 4, 4, 18 + 52 + (k < 4 && buoys.length() > 4 ? 54 : 0)));
+            v.setOnClickPendingIntent(BUOYS[k], openZone(c, "buoy", sea, b.optString("id")));
         }
     }
 
@@ -354,13 +354,11 @@ public class WarnWidgetProvider extends AppWidgetProvider {
                 .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id).putExtra(EXTRA_ZONE, no);
         return PendingIntent.getBroadcast(c, 0, i, FLAGS);
     }
-    /** 그 바다의 예보 창. @param show "forecast"(기상청 단기·중기예보)·"windy"·"buoy"(부이 관측) @param sea 앱이 쓰는 구역 이름 @param buoy 부이 번호("buoy" 일 때만)
-     * @param at 그 줄의 몇 번째 단추인가 @param of 한 줄에 몇 개인가 @param below 단추 아래에서 위젯 아래까지(dp) — 창이 누른 단추의 자리로 위젯 자리를 거꾸로 셈한다(WarnWidgetZoneActivity.place) */
-    private static PendingIntent openZone(Context c, int id, String show, String sea, String buoy, int at, int of, int below) {
+    /** 그 바다의 예보 창. @param show "forecast"(기상청 단기·중기예보)·"windy"·"buoy"(부이 관측) @param sea 앱이 쓰는 구역 이름 @param buoy 부이 번호("buoy" 일 때만) */
+    private static PendingIntent openZone(Context c, String show, String sea, String buoy) {
         Uri page = Uri.parse(WarnWidgetJob.SERVER + "/warn_widget_zone.html").buildUpon().appendQueryParameter("show", show).appendQueryParameter("zone", sea).appendQueryParameter("buoy", buoy).build();
-        Intent i = new Intent(c, WarnWidgetZoneActivity.class).setData(page).setAction("widget" + id).putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id).putExtra("spot", new int[] { at, of, below }).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
-        // 홈 화면이 누른 단추의 자리(sourceBounds)를 채워 넣을 수 있어야 해서 이것만 고칠 수 있게 연다. 열 화면(클래스)과 주소는 정해져 있어 바꿀 수 없다
-        return PendingIntent.getActivity(c, 0, i, PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 31 ? PendingIntent.FLAG_MUTABLE : 0));
+        Intent i = new Intent(c, WarnWidgetZoneActivity.class).setData(page).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
+        return PendingIntent.getActivity(c, 0, i, FLAGS);
     }
     /** 위젯마다 주소(data)를 다르게 준다 — 같으면 안드로이드가 하나로 보고 마지막 것만 남긴다. */
     private static PendingIntent openMap(Context c, int id) {

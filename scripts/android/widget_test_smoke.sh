@@ -38,7 +38,7 @@ adb shell "run-as $P ls -la files"
 tap 'warn_widget_map' 15 45; sleep 5; shot 5_zone; texts   # 가운데는 육지라 서해 쪽을 누른다
 tap 'warn_widget_buoy1' && { sleep 12; shot 6_buoy; texts; adb shell input keyevent BACK; sleep 3; }
 tap 'warn_widget_info_forecast' && { sleep 12; shot 7_forecast; texts; adb shell input keyevent BACK; sleep 3; }
-tap 'warn_widget_info_windy' && { sleep 15; shot 8_windy; texts; adb shell input tap 540 1900; sleep 3; shot 9_closed; }   # 창 바깥을 누르면 닫힌다
+tap 'warn_widget_info_windy' && { sleep 15; shot 8_windy; texts; adb shell input tap 540 120; sleep 3; shot 9_closed; }   # 창 바깥을 누르면 닫힌다
 tap 'warn_widget_info_close'; sleep 2
 tap 'warn_widget_open' && { sleep 25; shot 9_mapwin; texts; adb shell input swipe 500 1300 700 1500 400; sleep 2; tap '저장'; sleep 1; shot 10_saving; sleep 25; shot 11_pinned; }
 tap 'warn_widget_refresh'; sleep 1; shot 12_refreshing; sleep 25; shot 13_refreshed

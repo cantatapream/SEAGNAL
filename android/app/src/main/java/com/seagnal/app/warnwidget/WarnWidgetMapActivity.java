@@ -47,7 +47,7 @@ public class WarnWidgetMapActivity extends Activity {
         widgetId = getIntent().getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID);
         setContentView(R.layout.warn_widget_map);
         error = findViewById(R.id.warn_widget_map_error);
-        findViewById(R.id.warn_widget_map_root).setOnClickListener(v -> finish());   // 창 바깥(어두운 곳)
+        findViewById(R.id.warn_widget_map_root).setOnClickListener(v -> finish());   // 창 바깥
         findViewById(R.id.warn_widget_map_close).setOnClickListener(v -> finish());
         findViewById(R.id.warn_widget_map_retry).setOnClickListener(v -> load());
 

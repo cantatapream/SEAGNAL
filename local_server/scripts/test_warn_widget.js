@@ -120,7 +120,7 @@ const ADV = { wrnTp: '풍랑', wrnLvl: '주의보', tmEf: '2026-01-02 03:00', tm
         const inApp = index.match(new RegExp(m[1].replace(/[.]/g, '\\.') + '(\\?v=[^"]+)?"'));
         check('예보 창 파일: ' + m[1], fs.existsSync(path.join(ROOT, 'client', m[1])) && (!inApp || (inApp[1] || '') === (m[2] || '')), [inApp && inApp[1], m[2]]);
     });
-    check('구역 정보에 「기상예보」·「윈디로 보기」 단추가 있고 예보 창을 연다', prov.includes('openZone(c, id, "forecast", sea, ""') && prov.includes('openZone(c, id, "windy", sea, ""') && prov.includes('/warn_widget_zone.html') && read('android/app/src/main/AndroidManifest.xml').includes('.warnwidget.WarnWidgetZoneActivity'));
+    check('구역 정보에 「기상예보」·「윈디로 보기」 단추가 있고 예보 창을 연다', prov.includes('openZone(c, "forecast", sea, "")') && prov.includes('openZone(c, "windy", sea, "")') && prov.includes('/warn_widget_zone.html') && read('android/app/src/main/AndroidManifest.xml').includes('.warnwidget.WarnWidgetZoneActivity'));
     check('예보 창에는 남의 화면(윈디)이 들어가므로 앱 본체 함수를 내주지 않는다', !/\.addJavascriptInterface\(/.test(zoneAct));
     check('팝업이 닫히면 창도 닫힌다', zoneJs.includes("'seagnal-widget://close'") && zoneAct.includes('"seagnal-widget".equals'));
     check('「지도 화면 맞추기」 이름이 단추와 창에서 같다', prov.includes('"지도 화면 맞추기"') && html.includes('<b>지도 화면 맞추기</b>'));
@@ -133,7 +133,7 @@ const ADV = { wrnTp: '풍랑', wrnLvl: '주의보', tmEf: '2026-01-02 03:00', tm
     const busan = win.WarnWidget.buoys('부산앞바다').map((b) => b.name);
     check('같은 이름의 부이와 등표를 가려 적는다', new Set(busan).size === busan.length && busan.includes('오륙도 등표'), busan);
     check('부이가 없는 바다·육지는 빈 목록', win.WarnWidget.buoys('').length === 0 && win.WarnWidget.buoys('동해남부남쪽바깥먼바다').length === 0);
-    check('부이 단추가 관측 창을 연다', prov.includes('openZone(c, id, "buoy", sea, b.optString("id")') && zoneJs.includes("show === 'buoy'") && zoneHtml.includes('id="wz-buoy"'));
+    check('부이 단추가 관측 창을 연다', prov.includes('openZone(c, "buoy", sea, b.optString("id"))') && zoneJs.includes("show === 'buoy'") && zoneHtml.includes('id="wz-buoy"'));
     check('누름 칸은 32칸을 넘지 않는다(가장 넓은 칸 모양이 32)', run.includes('Math.min(32,'));
 
     console.log(`\n결과: ${pass} PASS / ${fail} FAIL`);
