@@ -143,15 +143,17 @@ function displayBuoyInfo(buoy, container) {
     mainData.style.flexWrap = 'wrap';
 
     // 파고 표시: 최대/유의/평균이 있으면 라벨 아래 한 줄 배치
-    const hasDetailedWave = buoyData.waveHeightMax !== null && buoyData.waveHeightMax !== undefined;
+    // 값이 없는 칸은 숨긴다. `!== null` 이 아니라 `!= null` 로 본다 — 파고부이처럼 그 칸이 아예 없는(undefined) 자료가
+    //   sea_obs 바탕 자료 없이 오면 화면에 「undefined」가 그대로 찍힌다(2026-12-27 우도).
+    const hasDetailedWave = buoyData.waveHeightMax != null;
     if (hasDetailedWave) {
         const valStyle = 'color:#4fc3f7;font-weight:600;font-size:1.1rem;';
         const unitStyle = 'font-size:0.75rem;font-weight:400;color:#8b949e;';
         const sepStyle = 'color:#555;margin:0 2px;';
         const parts = [];
-        if (buoyData.waveHeightMax !== null) parts.push(`<span style="${valStyle}">${_fmt(buoyData.waveHeightMax, 'waveHeightMax')}</span><span style="${unitStyle}">m(최대)</span>`);
-        if (buoyData.waveHeightAvg !== null) parts.push(`<span style="${valStyle}">${_fmt(buoyData.waveHeightAvg, 'waveHeightAvg')}</span><span style="${unitStyle}">m(평균)</span>`);
-        if (buoyData.waveHeightSig !== null) parts.push(`<span style="${valStyle}">${_fmt(buoyData.waveHeightSig, 'waveHeightSig')}</span><span style="${unitStyle}">m(유의)</span>`);
+        if (buoyData.waveHeightMax != null) parts.push(`<span style="${valStyle}">${_fmt(buoyData.waveHeightMax, 'waveHeightMax')}</span><span style="${unitStyle}">m(최대)</span>`);
+        if (buoyData.waveHeightAvg != null) parts.push(`<span style="${valStyle}">${_fmt(buoyData.waveHeightAvg, 'waveHeightAvg')}</span><span style="${unitStyle}">m(평균)</span>`);
+        if (buoyData.waveHeightSig != null) parts.push(`<span style="${valStyle}">${_fmt(buoyData.waveHeightSig, 'waveHeightSig')}</span><span style="${unitStyle}">m(유의)</span>`);
         const waveDiv = document.createElement('div');
         waveDiv.style.cssText = 'width:100%;margin-bottom:-10px;';
         waveDiv.innerHTML = `
@@ -159,18 +161,18 @@ function displayBuoyInfo(buoy, container) {
             <div>${parts.join(`<span style="${sepStyle}">|</span>`)}</div>
         `;
         mainData.appendChild(waveDiv);
-    } else if (buoyData.waveHeight !== null) {
+    } else if (buoyData.waveHeight != null) {
         const waveBox = createDataBox('<i class="fa-solid fa-water" aria-hidden="true"></i> 파고', _fmt(buoyData.waveHeight, 'waveHeight'), 'm', '#4fc3f7');
         mainData.appendChild(waveBox);
     }
 
-    if (buoyData.windSpeed !== null) {
-        const windDir = buoyData.windDirection !== null ? getWindDirectionText(buoyData.windDirection) : '';
+    if (buoyData.windSpeed != null) {
+        const windDir = buoyData.windDirection != null ? getWindDirectionText(buoyData.windDirection) : '';
         const windBox = createDataBox('<i class="fa-solid fa-wind" aria-hidden="true"></i> 풍속', _fmt(buoyData.windSpeed, 'windSpeed'), `m/s ${windDir}`, '#81c784');
         mainData.appendChild(windBox);
     }
 
-    if (buoyData.waterTemp !== null) {
+    if (buoyData.waterTemp != null) {
         const tempBox = createDataBox('<i class="fa-solid fa-temperature-low" aria-hidden="true"></i> 수온', _fmt(buoyData.waterTemp, 'waterTemp'), '°C', '#ffb74d');
         mainData.appendChild(tempBox);
     }
@@ -180,20 +182,20 @@ function displayBuoyInfo(buoy, container) {
     // 상세 데이터
     let detailHTML = '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;font-size:0.85rem;background:rgba(0,0,0,0.2);padding:10px;border-radius:6px">';
 
-    if (buoyData.windGust !== null) {
+    if (buoyData.windGust != null) {
         detailHTML += `<div><span style="color:#8b949e">돌풍</span> <span style="color:#fff">${_fmt(buoyData.windGust, 'windGust')} m/s</span></div>`;
     }
     // [NEW 2026-04-25] 파주기 — marine.kma.go.kr endpoint 도입으로 노출
-    if (buoyData.wavePeriod !== null && buoyData.wavePeriod !== undefined) {
+    if (buoyData.wavePeriod != null) {
         detailHTML += `<div><span style="color:#8b949e">파주기</span> <span style="color:#fff">${_fmt(buoyData.wavePeriod, 'wavePeriod')} 초</span></div>`;
     }
-    if (buoyData.airTemp !== null) {
+    if (buoyData.airTemp != null) {
         detailHTML += `<div><span style="color:#8b949e">기온</span> <span style="color:#fff">${_fmt(buoyData.airTemp, 'airTemp')}°C</span></div>`;
     }
-    if (buoyData.pressure !== null) {
+    if (buoyData.pressure != null) {
         detailHTML += `<div><span style="color:#8b949e">기압</span> <span style="color:#fff">${_fmt(buoyData.pressure, 'pressure')} hPa</span></div>`;
     }
-    if (buoyData.humidity !== null) {
+    if (buoyData.humidity != null) {
         detailHTML += `<div><span style="color:#8b949e">습도</span> <span style="color:#fff">${_fmt(buoyData.humidity, 'humidity')}%</span></div>`;
     }
     // [NEW 2026-04-25] 시정 — marine API m 단위를 km 환산
