@@ -507,8 +507,8 @@ async function check(name, fn) { try { await fn(); console.log('✅', name); pas
       await page.evaluate(() => { window._blockedFeatures = []; });
       await page.evaluate(() => localStorage.removeItem('seagnal_warn_zone_visible'));
     });
-    await check('[2026-12-26 진하기] 바다 구역 — 주의보는 연하게(0.34 · 빗금 없음) · 경보는 0.42 + 붉은 대각선 빗금 한 방향 + 짙은 굵은 테두리 · 발효 전은 칠 없이 점선 테두리 + 연한 점 — 범례만이 아니라 지도 그림으로 본다', async () => {
-      // 사용자 2026-12-26: 「주의보와 경보는 진하기로 구분했으면 좋겠고」 · 「폴리곤 색상은 입히지 않되 … 발 효전이라는 느낌을」 · 「풍랑의 경우에는 안에 점을 반영하고」 · 「너무 점이 많은 것 같기도」(→ 연한 점) · 색 「맞바꾼 색을 원한거야」(풍랑 = 남색)
+    await check('[2026-12-26 진하기] 바다 구역 — 주의보는 연하게(0.34 · 빗금 없음) · 경보는 0.42 + 붉은 대각선 빗금 한 방향 + 짙은 굵은 테두리 · 발효 전은 칠 없이 점선 테두리 + 진한 점 — 범례만이 아니라 지도 그림으로 본다', async () => {
+      // 사용자 2026-12-26: 「주의보와 경보는 진하기로 구분했으면 좋겠고」 · 「폴리곤 색상은 입히지 않되 … 발 효전이라는 느낌을」 · 「풍랑의 경우에는 안에 점을 반영하고」 · 「너무 점이 많은 것 같기도」(→ 연한 점) · 2026-12-27 「점을 좀 더 진하게」(→ 시안 「2안 진하고 조금 크게」 — 간격은 그대로) · 색 「맞바꾼 색을 원한거야」(풍랑 = 남색)
       // 경보는 같은 날 낮 다시 정함: 「경보 색상이 좀 진한것 같은데 … 지금은 너무 진한 것 같아.」 → 「진하기 42%에 빗금으로하자.」 · 「대각선 하나만」(새벽~낮에는 0.82 단색이었다)
       // 2026-11-24 ~ 12-25 에는 경보 ✕ 격자·주의보 한 방향 빗금이었다. 그때 시험은 범례(CSS)만 보다가 지도에 ✕ 가 한 번도 안 그려진 것을 놓쳤다 — 그래서 지도 그림을 본다
       const r = await page.evaluate(() => {
@@ -546,7 +546,7 @@ async function check(name, fn) { try { await fn(); console.log('✅', name); pas
       assert.ok(w.line[3] >= 150 && w.line2[3] >= 150 && w.line[0] > w.line[2] && w.line[0] > 120, '경보 빗금은 「/」 방향의 붉은 선 ' + JSON.stringify(w));
       const p = r.up.pattern;
       assert.ok(r.up.fill === null && p && JSON.stringify(r.up.dash) === '[7,5]' && r.up.width === 2.3 && r.up.stroke === 'rgba(30,64,175,0.98)', '발효 전: 단색 칠이 없고 점선 테두리 ' + JSON.stringify(r.up));
-      assert.ok(p.share > 0 && p.share <= 12 && p.corner === 0 && p.maxA <= 112 && p.maxA >= 40 && p.best[2] > p.best[0] + 40, '발효 전 점무늬: 바탕은 비고(칠 없음) 점은 작고 연한 남색 ' + JSON.stringify(p));
+      assert.ok(p.share > 0 && p.share <= 12 && p.corner === 0 && p.maxA >= 230 && p.best[2] > p.best[0] + 40, '발효 전 점무늬: 바탕은 비고(칠 없음) 점은 작고 진한 남색 ' + JSON.stringify(p));
     });
     await check('[2026-12-27 범례] 휴대폰 범례는 작게(「바다」「육지」 글 없음 · 색 칸 18×12) · 축척 막대를 가리지 않는다 · PC 화면은 종전 크기', async () => {
       // 사용자 2026-12-27: 「범례의 크기가 좀 큰 것 같은데 … 여백이나 줄간격을 줄여서 범례를 조금 컴팩트하게」 → 시안 여섯 가지 → 「가장 작게로 진행하고,
