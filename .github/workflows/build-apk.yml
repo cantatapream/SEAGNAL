@@ -12,6 +12,10 @@ on:
         description: '위젯만 시험하는 별도 앱(widgettest)도 만들고 가상 휴대폰에서 돌려 본다'
         type: boolean
         default: false
+      tide_ref:
+        description: '조석 위젯 브랜치 이름 — 적으면 시험용 앱 하나에 특보·조석을 함께 넣는다'
+        type: string
+        default: ''
   push:
     branches:
       - claude/idea-review-development-bi9ndm
@@ -143,6 +147,12 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+      - name: Put the tide widget into the same test app
+        if: ${{ inputs.widget_test && inputs.tide_ref != '' }}
+        env:
+          TIDE_REF: ${{ inputs.tide_ref }}
+        run: bash scripts/android/widget_both/both.sh "$TIDE_REF"
+
       # 위젯만 시험하는 별도 앱(2026-12-27) — 쓰던 앱 옆에 따로 깔린다. 위젯 화면 파일을 앱에 담아 운영 서버에 올리기 전에도 돈다.
       - name: Build widget test APK
         if: ${{ inputs.widget_test }}
@@ -176,7 +186,9 @@ jobs:
           target: google_apis
           arch: x86_64
           profile: pixel_6
-          script: bash scripts/android/widget_test_smoke.sh android/app/build/outputs/apk/widgettest/app-widgettest.apk
+          script: |
+            bash scripts/android/widget_test_smoke.sh android/app/build/outputs/apk/widgettest/app-widgettest.apk
+            if [ -n "${{ inputs.tide_ref && 'y' }}" ]; then adb uninstall com.seagnal.app.staging; bash scripts/android/tide_test_smoke.sh android/app/build/outputs/apk/widgettest/app-widgettest.apk; fi
 
       - name: Upload emulator screenshots
         if: ${{ always() && inputs.widget_test }}
