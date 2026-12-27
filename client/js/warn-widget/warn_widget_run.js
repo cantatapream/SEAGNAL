@@ -21,6 +21,12 @@
     var track = window.trackUsage;
     window.trackUsage = function () {};   // 색칠 부품이 저절로 세는 「특보구역·현황 켬」은 세지 않는다 — 위젯은 따로 센다
 
+    /** 확인한 때를 위젯 제목 옆과 같은 꼴로 적는다(한국 시각). 예: → '12.27.(일) 16:05 기준' [연계] ← windowMode · 같은 꼴 WarnWidgetProvider.basis */
+    function basis(ms) {
+        var d = new Date(ms + 9 * 36e5), two = function (n) { return (n < 10 ? '0' : '') + n; };
+        return two(d.getUTCMonth() + 1) + '.' + two(d.getUTCDate()) + '.(' + '일월화수목금토'[d.getUTCDay()] + ') ' + two(d.getUTCHours()) + ':' + two(d.getUTCMinutes()) + ' 기준';
+    }
+
     /** 조건이 참이 될 때까지 기다린다. 예: until(fn, 20000, '구역 모양') → 20초 안에 안 되면 「구역 모양」 실패 */
     function until(ok, ms, name) {
         return new Promise(function (yes, no) {
@@ -129,13 +135,37 @@
     }
 
     /**
-     * 팝업의 첫 줄이 배지와 같은 말이면 지운다 — 사용자 2026-12-27 「위에 배지가 들어가 있고 … 굳이 풍랑주의보 발효와 같은 한 줄이 들어갈 필요가 없을 것 같고」.
-     * 배지에 없는 말은 남긴다: 「다가오는 특보」 아래의 줄, 발표만 된 강풍경보(배지는 「강풍예비」). 예: 배지 풍랑주의보 + 「• 풍랑주의보 발효」 → 지움
-     * @param {{line:string}|null} b [연계] ← W.hits · windowMode
+     * 「다가오는 특보」인가 — 지금 발효 중인 특보의 급이나 종류가 바뀐다고 발표된 것만이다. 새로 내려질 예비특보는 아니다.
+     * 사용자 2026-12-27: 「주의보에서 경보로 격상되거나 또는 경보에서 주의보로 격화되거나 또는 예를 들면 풍랑에서 태풍으로 그 종류가 격상되고 태풍에서 풍랑으로 격화될 때 … 그것이 격화될 것이라는 것이 발표가 되었을 때」(격화 = 격하)
+     * 예: 풍랑주의보 발효 중 + 풍랑경보 발표 → true / 풍랑주의보 발효 중 + 풍랑 예비특보 → false / 강풍주의보 발효 중 + 해제 뒤 다시 강풍주의보 → false / 발효 중인 것 없음 → false
+     * @param {{warnType:string, level:string}} up 아직 발효 전인 것 @param {Array} now 지금 발효 중인 것들 @returns {boolean} [연계] ← tidy
      */
-    function dropSameLine(b) {
-        var first = document.querySelector('.warn-active-box .warn-active-type');
-        if (b && first && first.textContent.replace(/^[•\s]+/, '').trim() === b.line) first.remove();
+    W.isChange = function (up, now) {
+        return /주의보|경보/.test(up.level) && now.length > 0 && !now.some(function (n) { return n.warnType === up.warnType && n.level === up.level; });
+    };
+
+    /**
+     * 앱 팝업의 글을 위젯에 맞게 다듬는다.
+     *  ① 급·종류가 바뀌는 것이 아니면 「다가오는 특보」 제목 아래에 두지 않고, 그 줄을 「풍랑예비」로 적는다(발표만 된 경보는 급을 알 수 있게 「강풍경보 발표」로 둔다).
+     *  ② 첫 특보의 줄이 배지와 같은 말이면 지운다 — 사용자 2026-12-27 「위에 배지가 들어가 있고 … 굳이 풍랑주의보 발효와 같은 한 줄이 들어갈 필요가 없을 것 같고」.
+     * @param {string} f 앱이 부른 팝업 함수 @param {IArguments|Array} args 그 인자 @param {{text:string, line:string}|null} b 배지 [연계] ← W.hits · windowMode
+     */
+    function tidy(f, args, b) {
+        var z = args[0], box = document.querySelector('.warn-active-box'), now = [], ups = [];
+        if (f === '_showGaleBox') { (z.upcoming ? ups : now).push({ warnType: z.kind || '강풍', level: z.level }); if (z.next) ups.push({ warnType: z.next.kind || '강풍', level: z.next.level }); }
+        else if (f === '_showBox') { now = A._state.activeMap[z].allCurrents; ups = A._state.activeMap[z].allUpcomings; }
+        if (box.dataset.tidy) return;   // 지도 창에서는 팝업을 열 때 이미 다듬었다
+        box.dataset.tidy = '1';
+        var items = box.querySelectorAll('.warn-active-item'), title = box.querySelector('.warn-active-section-title'), change = false;
+        ups.forEach(function (u, i) {   // 팝업은 발효 중 → 발효 전 차례로 한 칸씩 적는다(ocean_warn_active5.js _boxHtml)
+            if (W.isChange(u, now)) { change = true; return; }
+            var item = items[now.length + i];
+            if (u.level !== '경보') item.querySelector('.warn-active-type').textContent = '• ' + String(u.warnType).replace(/예비$/, '') + '예비';
+            if (title) title.parentNode.insertBefore(item, title);
+        });
+        if (title && !change) title.remove();
+        var first = items[0] && items[0].querySelector('.warn-active-type'), t = first && first.textContent.replace(/^[•\s]+/, '').trim();
+        if (b && first && (t === b.text || t === b.line)) first.remove();
     }
 
     /**
@@ -176,7 +206,7 @@
             A[z.f].apply(A, z.args);
             var box = document.querySelector('.warn-active-box'), t = function (e) { return e ? e.textContent.trim() : ''; };
             var b = badgeOf(z.f, z.args), n = b ? badges.indexOf(b.pic) : -1;
-            dropSameLine(b);
+            tidy(z.f, z.args, b);
             var lines = [].map.call(box.querySelectorAll('.warn-active-line, .warn-active-section-title'), function (l) {
                 var k = l.querySelector('.warn-active-key');
                 // 「(내일)」은 뺀다 — 위젯 그림은 자정을 넘겨 남을 수 있다
@@ -230,7 +260,7 @@
                 real.apply(A, arguments);
                 var title = document.querySelector('.warn-active-box-title'), old = document.querySelector('.warn-active-box .warn-om-badge'), b = title && badgeOf(f, arguments);
                 if (!b) return;
-                dropSameLine(b);
+                tidy(f, arguments, b);
                 if (old) old.remove();
                 var img = document.createElement('img');
                 img.className = 'ww-badge'; img.alt = b.text; img.src = b.pic;
@@ -247,7 +277,7 @@
         W.reload = function () {
             $('ww-refresh').disabled = $('ww-pin').disabled = true; say('');
             return load().then(function () {
-                $('ww-time').textContent = new Date(W.state.at + 9 * 36e5).toISOString().slice(11, 16) + ' 확인';
+                $('ww-time').textContent = basis(W.state.at);
                 $('ww-pin').disabled = false;
             }).catch(function (e) {
                 console.warn('[WarnWidget]', e);

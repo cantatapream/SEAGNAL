@@ -137,12 +137,16 @@ public class WarnWidgetProvider extends AppWidgetProvider {
         v.setOnClickPendingIntent(R.id.warn_widget_refresh, broadcast(c, ACTION_REFRESH));
         v.setInt(R.id.warn_widget_head, "setImageAlpha", 255 * (100 - WarnWidgetStore.clear(c, id)) / 100);
 
-        v.setViewVisibility(R.id.warn_widget_open_text, mapSize(c, id)[0] >= 310 ? View.VISIBLE : View.GONE);   // 좁으면 아이콘만
-
         long at = WarnWidgetStore.okAt(c);
         boolean bad = WarnWidgetStore.failed(c) || (at > 0 && System.currentTimeMillis() - at > OLD_MS);
-        v.setTextViewText(R.id.warn_widget_time, busy ? "확인 중" : bad ? "확인 못 함" + (at > 0 ? " · " + clock(at) : "") : at > 0 ? clock(at) + " 확인" : "");
-        v.setTextColor(R.id.warn_widget_time, bad && !busy ? 0xFFFFD54F : 0xFFD5DEEE);
+        // 제목 오른쪽 기준 일시 「12.27.(일) 16:05 기준」. 좁으면 「위치 설정」 글자를 먼저 빼고(아이콘은 남는다), 그래도 좁으면 날짜를 뺀다
+        String when = busy ? "확인 중" : bad ? "확인 못 함" + (at > 0 ? " · " + basis(at, "MM.dd. HH:mm") : "") : at > 0 ? basis(at, "MM.dd.(E) HH:mm 기준") : "";
+        float room = mapSize(c, id)[0] - 14 - textWidth("전국 특보현황", 14, true) - 6 - 30 - 36;   // 왼쪽 여백 · 제목 · 틈 · 위치 설정 아이콘 · 새로 고침
+        float need = textWidth(when, 10.5f, false) + 2;
+        v.setViewVisibility(R.id.warn_widget_open_text, room >= need + 3 + textWidth("위치 설정", 12, true) ? View.VISIBLE : View.GONE);
+        if (room < need && !busy && at > 0) when = bad ? "확인 못 함" : basis(at, "HH:mm 기준");
+        v.setTextViewText(R.id.warn_widget_time, when);
+        v.setTextColor(R.id.warn_widget_time, bad && !busy ? 0xFFFFD54F : 0xFFB6C2D6);
 
         Bitmap map = BitmapFactory.decodeFile(WarnWidgetStore.picture(c, id).getPath());
         v.setViewVisibility(R.id.warn_widget_message, map == null ? View.VISIBLE : View.GONE);
@@ -220,10 +224,7 @@ public class WarnWidgetProvider extends AppWidgetProvider {
     private static void fitName(Context c, int id, RemoteViews v, String name, Bitmap badge) {
         float room = mapSize(c, id)[0] - 16 - 14 - 44;   // 바깥 여백 · 왼쪽 안쪽 여백 · 닫기 단추
         if (badge != null) room -= 6 + BADGE_DP * badge.getWidth() / (float) badge.getHeight();
-        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
-        p.setTypeface(Typeface.DEFAULT_BOLD);
-        p.setTextSize(100);
-        float size = Math.max(13, Math.min(18, (room - 2) * 100 / p.measureText(name)));
+        float size = Math.max(13, Math.min(18, (room - 2) / textWidth(name, 1, true)));
         v.setTextViewTextSize(R.id.warn_widget_info_name, TypedValue.COMPLEX_UNIT_DIP, size);
         v.setInt(R.id.warn_widget_info_name, "setMaxWidth", Math.round(room * c.getResources().getDisplayMetrics().density));
     }
@@ -238,8 +239,17 @@ public class WarnWidgetProvider extends AppWidgetProvider {
         return out;
     }
 
-    private static String clock(long at) {
-        SimpleDateFormat f = new SimpleDateFormat("HH:mm", Locale.KOREA);
+    /** 글자가 차지하는 너비(dp). */
+    private static float textWidth(String text, float size, boolean bold) {
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        p.setTypeface(bold ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
+        p.setTextSize(100);
+        return p.measureText(text) * size / 100;
+    }
+
+    /** 마지막으로 확인한 때(한국 시각). 예: basis(at, "MM.dd.(E) HH:mm 기준") → 「12.27.(일) 16:05 기준」 */
+    private static String basis(long at, String pattern) {
+        SimpleDateFormat f = new SimpleDateFormat(pattern, Locale.KOREA);
         f.setTimeZone(TimeZone.getTimeZone("Asia/Seoul"));
         return f.format(new Date(at));
     }

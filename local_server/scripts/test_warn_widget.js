@@ -109,6 +109,9 @@ const ADV = { wrnTp: '풍랑', wrnLvl: '주의보', tmEf: '2026-01-02 03:00', tm
         check(name + '경보 배지: 지도의 빗금·짙은 테두리', draw('경보') === name + '경보' && stripes[0][1] === pal.stripe && did('strokeStyle', `rgb(${pal.dark})`));
         check(name + '예비 배지: 점선, 점무늬는 바다만', draw('upcoming') === name + '예비' && cmds.some((x) => x[0] === 'setLineDash' && x[1].length === 2) && dots.length === (land ? 0 : 1));
     });
+    const w = (t, l) => ({ warnType: t, level: l }), ch = win.WarnWidget.isChange;
+    check('「다가오는 특보」 = 격상·격하·종류 바뀜이 발표된 것', ch(w('풍랑', '경보'), [w('풍랑', '주의보')]) && ch(w('풍랑', '주의보'), [w('풍랑', '경보')]) && ch(w('태풍', '주의보'), [w('풍랑', '경보')]) && ch(w('풍랑', '경보'), [w('태풍', '주의보')]));
+    check('예비특보·같은 특보가 다시 내려지는 것·발효 중인 것이 없을 때는 「다가오는 특보」가 아니다', !ch(w('풍랑', '예비'), [w('풍랑', '주의보')]) && !ch(w('태풍', '예비'), [w('풍랑', '주의보')]) && !ch(w('강풍', '주의보'), [w('강풍', '주의보')]) && !ch(w('강풍', '주의보'), []));
     check('지도 창을 열면 저장하라는 안내가 뜨고, 안내의 단추 이름이 실제 단추와 같다', /「저장」/.test(els['ww-guide'].textContent) && />저장<\/button>/.test(html));
     check('배지 높이가 코드와 모양 파일에서 같다', /BADGE_DP = 18;/.test(prov) && /info_badge"\s+android:layout_width="wrap_content"\s+android:layout_height="18dp"/.test(read('android/app/src/main/res/layout/warn_widget.xml')));
     check('안드로이드가 배지 그림을 받아 붙인다', run.includes('badges: badges') && prov.includes('optJSONArray("badges")') && prov.includes('setImageViewBitmap(R.id.warn_widget_info_badge'));

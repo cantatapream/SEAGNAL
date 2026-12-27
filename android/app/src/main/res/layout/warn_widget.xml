@@ -29,31 +29,33 @@
             android:gravity="center_vertical"
             android:orientation="horizontal"
             android:paddingLeft="14dp"
-            android:paddingRight="2dp">
+            android:paddingRight="0dp">
 
             <TextView
                 android:id="@+id/warn_widget_title"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:ellipsize="end"
-                android:maxLines="1"
-                android:shadowColor="#B0000000"
-                android:shadowRadius="4"
-                android:text="@string/warn_widget_label"
-                android:textColor="#FFFFFF"
-                android:textSize="15dp"
-                android:textStyle="bold" />
-
-            <TextView
-                android:id="@+id/warn_widget_time"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:maxLines="1"
                 android:shadowColor="#B0000000"
                 android:shadowRadius="4"
-                android:textColor="#D5DEEE"
-                android:textSize="12dp" />
+                android:text="@string/warn_widget_label"
+                android:textColor="#FFFFFF"
+                android:textSize="14dp"
+                android:textStyle="bold" />
+
+            <!-- 기준 일시 -->
+            <TextView
+                android:id="@+id/warn_widget_time"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginLeft="6dp"
+                android:layout_weight="1"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:shadowColor="#B0000000"
+                android:shadowRadius="4"
+                android:textColor="#B6C2D6"
+                android:textSize="10.5dp" />
 
             <LinearLayout
                 android:id="@+id/warn_widget_open"
@@ -62,7 +64,7 @@
                 android:contentDescription="위치 설정"
                 android:gravity="center_vertical"
                 android:orientation="horizontal"
-                android:paddingLeft="10dp"
+                android:paddingLeft="8dp"
                 android:paddingRight="4dp">
 
                 <ImageView
@@ -75,7 +77,7 @@
                     android:id="@+id/warn_widget_open_text"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginLeft="4dp"
+                    android:layout_marginLeft="3dp"
                     android:importantForAccessibility="no"
                     android:maxLines="1"
                     android:shadowColor="#B0000000"
@@ -88,10 +90,10 @@
 
             <ImageView
                 android:id="@+id/warn_widget_refresh"
-                android:layout_width="40dp"
+                android:layout_width="36dp"
                 android:layout_height="40dp"
                 android:contentDescription="새로 고침"
-                android:padding="11dp"
+                android:padding="9dp"
                 android:src="@drawable/warn_widget_refresh" />
         </LinearLayout>
     </FrameLayout>
