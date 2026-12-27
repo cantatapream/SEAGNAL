@@ -189,11 +189,12 @@ public class WarnWidgetJob extends JobService {
                 main.post(() -> done(w, id, null));
             }
         }, "SeagnalWarnWidget");
+        // 웹 화면이 부른 자리에서 그 웹 화면을 없애면 앱이 죽을 수 있다 → 돌아간 뒤에 없앤다(main.post)
         w.setWebViewClient(new WebViewClient() {
             @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) { return true; }
-            @Override public void onReceivedError(WebView v, WebResourceRequest r, WebResourceError e) { if (r.isForMainFrame()) done(v, id, null); }
-            @Override public void onReceivedHttpError(WebView v, WebResourceRequest r, WebResourceResponse e) { if (r.isForMainFrame()) done(v, id, null); }
-            @Override public boolean onRenderProcessGone(WebView v, RenderProcessGoneDetail d) { done(v, id, null); return true; }
+            @Override public void onReceivedError(WebView v, WebResourceRequest r, WebResourceError e) { if (r.isForMainFrame()) main.post(() -> done(v, id, null)); }
+            @Override public void onReceivedHttpError(WebView v, WebResourceRequest r, WebResourceResponse e) { if (r.isForMainFrame()) main.post(() -> done(v, id, null)); }
+            @Override public boolean onRenderProcessGone(WebView v, RenderProcessGoneDetail d) { main.post(() -> done(v, id, null)); return true; }
         });
         float dp = getResources().getDisplayMetrics().density;
         w.layout(0, 0, Math.round(s[0] * dp), Math.round(s[1] * dp));
