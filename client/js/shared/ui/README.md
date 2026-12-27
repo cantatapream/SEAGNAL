@@ -17,6 +17,7 @@
 | `screen_transitions.js` | **화면 전환** — 탭·팝업·목록 펼치기의 움직임을 한곳에서 붙인다(2026-12-26 사용자 「화면전환은 이대로 확정하는것으로 하자.」). 모양은 `css/screen_transitions.css`. 아래 절. 시험 `test_screen_transitions_ui` | `ScreenTransitions.step`, `.fold`, `.progress`, `.fadeInLayer`, `.on` |
 | `locate_toast.js` | 「내 위치」(GPS) 버튼 진행 토스트 — 「위치정보를 확인하고 있어요」 스피너 → 성공 시 초록 체크 + 「위치정보를 확인했어요」 → fade out / 실패 시 주황 느낌표 + 「위치를 확인하지 못했어요」 두 줄 → fade out (2026-11-18 사용자 확정, 종전 5곳 alert 경고창 대체). **자리**: 놓을 때마다 화면에 떠 있는 버튼·범례를 재서 아래쪽 요소 중 가장 높은 것 바로 위, 옆쪽 버튼 줄이 걸치면 남은 가로 공간 가운데(2026-11-18 사용자 「다른 버튼들이나 인터페이스와 겹치지 않게」). 위치는 콜백으로만 넘기고 서버로 보내지 않는다(`test_guide_tabs` [2b] 가 확인) | `locateWithToast` |
 | `wheel_date_picker.js` | 앱의 모든 날짜칸(`<input type="date">`)·날짜시각칸(`datetime-local`)을 누르면 기본 달력 대신 화면 아래에서 올라오는 **휠 선택기**(년·월·일, 날짜시각칸은 시·분까지)를 띄운다(2026-11-18 사용자 요청 「캘린더 방식 → 휠 피커로 년월일 선택」). 칸마다 고치지 않고 문서 전체에서 누름을 가로채므로 새로 만드는 날짜칸도 자동 적용. 값 형식(`YYYY-MM-DD`)·`change` 이벤트는 원래와 같아 각 화면 코드는 그대로. 빼고 싶은 칸은 `data-native-picker` 속성. 원래 readonly·disabled 칸은 건드리지 않음. `min`·`max` 를 넘는 값은 끝으로 맞춤. 시험: `local_server/scripts/test_wheel_date_picker.js` | `WheelDatePicker.open`, `WheelDatePicker.close` |
+| `../../../css/spinner.css` | **로딩 표시 「바다 물결 고리」** — 앱 전체의 도는 표시 모양 한 벌. 아래 절. 시험 `test_spinner_look` | (모양만) |
 
 ## 로드 순서
 
@@ -78,3 +79,14 @@ index.html 의 script 태그 순서를 따름 — 변경 금지 (번들러 없�
   - 창이 커지는 동안 `getBoundingClientRect` 는 작게 나온다. 열자마자 글 줄 수를 재는 코드는 `offsetHeight` 를 쓴다(`risk_format.js fitLines` · `text_fit.js`).
 - **꺼지는 곳**: PC 화면(`body.pc-mode`) · 휴대폰 「동작 줄이기」. View Transition 이 없는 휴대폰은 탭만 종전대로 바로 바뀌고 나머지는 움직인다.
 - **시작 화면**(`#splash-screen`)은 건드리지 않는다.
+
+## css/spinner.css — 로딩 표시는 이 모양 하나 (2026-12-27)
+
+- **사용자 결정**: 시안 여섯 가지 중 「F안이 좋겠어」(바깥 고리가 돌고 안에서 물이 출렁임) · 「챗봇과 위치정보 확인은 현재상태를 유지해」.
+- **왜 한 파일인가**: 전에는 화면마다 점 여덟 개(`fa-spinner`)·끊어진 고리(`fa-circle-notch`)·따로 그린 얇은 고리로 모양·색·속도가 달랐다.
+  이제 그 이름들이 모두 `css/spinner.css` 의 한 모양을 입는다 — 모양을 바꿀 때는 이 파일만 고친다.
+- **새 화면에서**: `<div class="sg-spinner"></div>`(36px, 크기는 `--sg-s`) 또는 글자 옆 `<i class="fa-solid fa-spinner fa-spin"></i>`. 테두리로 직접 고리를 그리지 않는다(시험이 막는다).
+- **색**: 앱 하늘색 `#38bdf8`, 버튼 안은 버튼 글자색(`--sg-c`).
+- **그대로 둔 곳**: 챗봇 대화창(`.nrya-spin`·`.nrya-think-dots`), 내 위치 알림(`.lt-spinner`). 화면에서 더 부르지 않는 옛 코드(`seaZones.js` 지도 고리, `tide.js` 지도 팝업)도 손대지 않았다.
+- **당겨서 새로고침**: 당기는 동안 `pull_refresh.js` 가 `--sg-turn` 으로 바깥 고리만 돌린다(그림 전체를 돌리면 물이 기울어진다).
+- **「동작 줄이기」**: 고리는 4초에 한 바퀴로 느리게, 물결은 멈춤.
