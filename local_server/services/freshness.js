@@ -75,6 +75,8 @@ const POLICY = {
     // 부이 (sea_obs.php, J타입 baseline) — 30분 주기 수집. 60분 안쪽이면 신선.
     buoys: {
         maxAgeMs: 60 * 60 * 1000,
+        // 기상청 API허브는 하루 호출 한도가 있다 — 막힌 동안 앱 접속마다(60초에 한 번) 다시 두드리지 않게 정기 수집과 같은 30분 간격만 (2026-12-27)
+        debounceMs: 30 * 60 * 1000,
         getUpdatedAt: () => cacheManager.dataCache.lastUpdate.buoys,
         refreshFn: () => require('../scheduler').collectBuoys()
     },
@@ -159,7 +161,8 @@ function _resolvePolicy(cacheKey) {
         maxAgeMs: (ext && ext.maxAgeMs != null) ? ext.maxAgeMs
                 : (base && base.maxAgeMs),
         getUpdatedAt: (ext && ext.getUpdatedAt) || (base && base.getUpdatedAt),
-        refreshFn: (ext && ext.refreshFn) || (base && base.refreshFn)
+        refreshFn: (ext && ext.refreshFn) || (base && base.refreshFn),
+        debounceMs: (base && base.debounceMs) || REFRESH_DEBOUNCE_MS
     };
 }
 
@@ -241,7 +244,7 @@ function applyFreshnessHeaders(res, cacheKey) {
 // ============================================================================
 // 6. 백그라운드 재수집 트리거 (debounce)
 // ============================================================================
-// 동일 캐시 키에 대해 60초 안의 중복 호출은 무시한다.
+// 동일 캐시 키에 대해 60초(정책에 debounceMs 가 있으면 그 시간) 안의 중복 호출은 무시한다.
 // 이는 동시 요청이 몰릴 때 외부 API 에 폭주(refresh storm)가 발생하지 않도록 보호한다.
 const REFRESH_DEBOUNCE_MS = 60 * 1000;
 const _lastRefreshTriggerAt = {};
@@ -270,7 +273,7 @@ function triggerRefreshIfStale(cacheKey) {
 
     const now = Date.now();
     const last = _lastRefreshTriggerAt[cacheKey] || 0;
-    if (now - last < REFRESH_DEBOUNCE_MS) return false;
+    if (now - last < policy.debounceMs) return false;
     _lastRefreshTriggerAt[cacheKey] = now;
 
     // 백그라운드(다음 tick)에서 실행하여 응답 지연을 방지한다.

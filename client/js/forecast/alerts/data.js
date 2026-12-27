@@ -25,15 +25,14 @@
  * - ApiStatusManager: API 상태 추적 객체
  *
  * ┌────────────────────────────────────────────────────────────────────────┐
- * │ [부이 데이터 소스 우선순위 / 2026-04-25 갱신]                          │
+ * │ [부이 데이터 소스 우선순위 / 2026-12-27 갱신]                          │
  * │                                                                        │
- * │  ① /api/buoys (sea_obs.php) — baseline                                │
- * │     - 모든 타입 단일 wh + 풍속/풍향/수온/기온/기압/습도                │
- * │     - J타입(기상1호 22003) 은 marine API 미커버라 baseline 필수        │
- * │                                                                        │
- * │  ② /api/marine-buoys / -wh-buoys / -lh-buoys (marine.kma.go.kr)       │
+ * │  ① /api/marine-buoys / -wh-buoys / -lh-buoys (marine.kma.go.kr)       │
+ * │     - 기상청 웹페이지 자료. 여기 값이 있는 부이는 이 값만 쓴다         │
  * │     - 풍부 필드 (max/sig/ave 파고 + WP/WO + 시정)                      │
- * │     - sea_obs baseline 위에 _mergeNonNull 로 덮어씀 (null 결측은 보존) │
+ * │                                                                        │
+ * │  ② /api/buoys (sea_obs.php, API허브 — 하루 호출 한도 있음)            │
+ * │     - ①에 없는 부이만 채운다(J타입 기상1호 22003 등)                  │
  * │                                                                        │
  * │  [DEPRECATED] /api/kma-buoys (kma_buoy.php) — fetchKmaBuoyData         │
  * │     호환 위해 함수·상수 보존, 호출 사이트만 주석 처리.                 │
@@ -471,15 +470,16 @@ function transformLevel(lvl) {
 
 
 // ============================================================================
-// [부이 데이터 수집 — 데이터 소스 우선순위 / 2026-04-25 갱신]
+// [부이 데이터 수집 — 데이터 소스 우선순위 / 2026-12-27 갱신]
 // ----------------------------------------------------------------------------
-//  1) sea_obs.php (api/buoys) — baseline. 모든 타입(B/C/L/J) 단일 wh + 풍속/풍향/
-//     수온/기온/기압/습도. J타입(기상1호 22003) 은 marine API 미커버라 baseline 필수.
-//  2) marine.kma.go.kr JSON endpoint (api/marine-*) — 풍부 필드로 baseline 위에 덮어씀.
+//  1) marine.kma.go.kr JSON endpoint (api/marine-*) — 기상청 웹페이지 자료. 값이 있는 부이는 이 값만 쓴다.
 //       buoy/list    (B): max/sig/ave 파고 + WP(파주기) + WO(파향) + 듀얼 풍속/풍향 +
 //                          시정(vs) 등 풀 데이터
 //       wh-buoy/list (C): 파고 3종 + WP + 수온
 //       lh/list      (L): 풍속/풍향 + 최대순간풍속/풍향 + 기온/기압/습도 + 최고/최저 기온
+//  2) sea_obs.php (api/buoys) — 1)에 없는 부이만 채운다. J타입(기상1호 22003) 은 marine 에 없어 필요하다.
+//     종전엔 이것을 모든 부이의 바탕으로 깔아, API허브가 막히자(하루 호출 한도) 웹페이지에서 잘 받은 부이까지
+//     「undefined」가 떴다(2026-12-27). 두 자료를 한 부이 안에서 섞지 않으면 시각이 다른 값도 섞이지 않는다.
 //  [DEPRECATED] kma_buoy.php (api/kma-buoys, fetchKmaBuoyData) — marine 으로 대체.
 //   호환 위해 상수/라우트/함수 정의는 보존, 호출만 차단.
 // ============================================================================
@@ -488,15 +488,16 @@ async function fetchBuoyData() {
     const url = CONFIG.BUOY_API_URL;
 
     try {
-        const response = await fetch(url);
-
-        if (!response.ok) {
-            throw new Error(`HTTP ${response.status}`);
-        }
-
-        const jsonData = await response.json();
         // buoys.json 구조: { updatedAt: ..., raw: "RAW TEXT" }
-        const text = jsonData.raw || '';
+        // 이것이 실패해도 멈추지 않는다 — 부이 대부분은 아래 웹페이지 자료에서 온다.
+        let text = '';
+        try {
+            const response = await fetch(url);
+            if (!response.ok) throw new Error(`HTTP ${response.status}`);
+            text = (await response.json()).raw || '';
+        } catch (e) {
+            console.warn('[부이] sea_obs 자료 실패 — 웹페이지 자료만 쓴다(기상1호 등은 「값 없음」):', e && e.message);
+        }
 
         const parsed = parseBuoyData(text);
 
@@ -513,21 +514,13 @@ async function fetchBuoyData() {
         //     }
         // } catch (e) { }
 
-        // [신규 2026-04-25] marine.kma.go.kr JSON endpoint 데이터 머지
-        //   - 3개 endpoint(B/C/L) 병렬 fetch
-        //   - 각 타입 매핑 후 stnId 단위로 baseline 위에 덮어씀
-        //   - [중요] marine 응답이 결측(null)인 필드는 baseline 값을 보존
-        //     (단순 Object.assign 으로 덮으면 marine 의 null 이 sea_obs 의 정상값을
-        //      지우는 버그가 생길 수 있어 mergeNonNull 로 분리 처리)
-        //   - 실패해도 baseline 은 그대로 남음 (graceful fallback)
+        // marine.kma.go.kr(웹페이지) 자료가 있는 부이는 통째로 그 값으로 바꾼다 — 재지 않는 칸은 비어 있어 화면에서 숨는다.
+        //   값이 하나도 없는 부이(점검 중 등)는 건너뛴다 → sea_obs 에도 없으면 「관측되지 않았습니다」로 보인다.
         try {
             const marineData = await fetchMarineBuoyData();
-            for (const stnId of Object.keys(marineData)) {
-                if (parsed[stnId]) {
-                    _mergeNonNull(parsed[stnId], marineData[stnId]);
-                } else {
-                    parsed[stnId] = marineData[stnId];                // baseline 에 없는 부이 추가
-                }
+            for (const [stnId, d] of Object.entries(marineData)) {
+                const { id, name, tm, ...values } = d;
+                if (Object.values(values).some(v => v !== null)) parsed[stnId] = d;
             }
         } catch (e) {
             // ★조용히 넘어가지 않는다 (3-44). **해양 관측 보강분이 통째로 빠진 채** baseline 만 쓴다 —
@@ -726,7 +719,7 @@ function parseKmaBuoyData(text) {
 //     visibility                         // 시정 (m 단위)
 //
 //   [상위 호출 함수]
-//   fetchBuoyData() 가 sea_obs.php 데이터 위에 이 결과를 _mergeNonNull 로 머지.
+//   fetchBuoyData() 가 값이 있는 부이를 이 결과로 쓴다(없는 부이만 sea_obs.php).
 //
 //   [실패 시 동작]
 //   3 endpoint 모두 실패하면 빈 객체 반환 → fetchBuoyData() 머지 단계에서
@@ -762,35 +755,6 @@ async function fetchMarineBuoyData() {
     });
 
     return result;
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
-// [헬퍼] _mergeNonNull(dst, src)
-//
-//   [무엇을 하는가?]
-//   객체 src 의 필드 중 null/undefined/빈문자열 이 아닌 것만 dst 에 덮어쓰기.
-//
-//   [왜 필요한가?]
-//   marine API 가 어떤 필드를 결측(null) 으로 보낼 때, 단순 Object.assign 을
-//   쓰면 sea_obs.php(baseline) 의 정상값을 null 로 덮어쓰는 버그가 발생함.
-//   예: baseline 에 pressure=1018 이 있는데 marine 가 pa=null 이면 결과가
-//       pressure=null 이 되어 화면에서 "기압" 항목이 사라짐.
-//   → 이 함수가 null/undefined/'' 인 src 필드는 무시해 baseline 값을 보존.
-//
-//   [예외]
-//   tm(관측시각) 은 항상 최신값으로 갱신되어야 하므로 별도 처리.
-// ─────────────────────────────────────────────────────────────────────────────
-function _mergeNonNull(dst, src) {
-    if (!src) return dst;
-    Object.keys(src).forEach(k => {
-        const v = src[k];
-        if (v === null || v === undefined) return;       // 결측은 보존
-        if (typeof v === 'string' && v.length === 0) return; // 빈 문자열도 보존
-        dst[k] = v;
-    });
-    // [예외] tm 은 marine 의 신선한 관측시각으로 갱신 (있을 때만)
-    if (src.tm) dst.tm = src.tm;
-    return dst;
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

@@ -225,3 +225,11 @@ tr[data-type="gale"]    .wal-swatch[data-stage="warn"]     { background: repeati
 /* 종류 아래 작은 글(바다 · 육지 · 바다·육지) */
 .warn-active-legend-table .wal-where { display: block; font-size: calc(8.5px * var(--map-font-scale, 1)); font-weight: 500; color: #6b7280; line-height: 1.15; }
 .warn-active-legend-table tr.wal-note td { font-size: 10px; color: #b45309; text-align: center; white-space: nowrap; }
+/* 앱이 휴대폰에서 범례를 작게 줄인 것과 같게(index2.html 「휴대폰에서는 범례를 작게」 — 사용자 확정 2026-12-27) */
+#ocean-warn-active-legend { padding: 4px 5px; }
+#ocean-warn-active-legend .warn-active-legend-table { line-height: 1.15; }
+#ocean-warn-active-legend .warn-active-legend-table th, #ocean-warn-active-legend .warn-active-legend-table td { padding: 1px 2px; }
+#ocean-warn-active-legend .warn-active-legend-table thead th { font-size: calc(9px * var(--map-font-scale, 1)); }
+#ocean-warn-active-legend .warn-active-legend-table tbody th { font-size: calc(9.5px * var(--map-font-scale, 1)); padding-right: 3px; }
+#ocean-warn-active-legend .wal-swatch { width: 18px; height: 12px; }
+#ocean-warn-active-legend .wal-where { display: none; }

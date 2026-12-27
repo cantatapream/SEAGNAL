@@ -268,11 +268,20 @@ async function collectBuoys() {
         const response = await fetchWithTimeout(url, {}, 8000);
         const buffer = await response.arrayBuffer();
         const text = new TextDecoder('euc-kr').decode(buffer);
+        // 관측 표가 아니면(호출 한도 초과 403 안내문 등) 저장하지 않는다 — 직전 정상 자료를 지우지 않게 (2026-12-27)
+        //   관측 줄 꼴: 「C 202612271500 22469, 우도 …」(종류 · 시각 12자리)
+        if (!response.ok || !/^\s*\S+\s+\d{12}\b/m.test(text)) throw new Error(`관측 표가 아닌 응답 (HTTP ${response.status})`);
         saveData('buoys.json', { updatedAt: getNowStr(), raw: text });
         // [부이 누적 2026-12-09] 지난 72시간 관측을 쌓는다 — PC 화면 「지난 3일 관측」 그래프(GET /api/buoy-history)
         try { require('./services/buoy_history').recordSeaObsText(text); } catch (_) { /* 이력 쌓기는 덤이다 — 실패해도 수집(위 saveData)은 이미 끝났다 */ }
         lastRunStatus.buoys = { lastRun: getNowStr(), status: '성공', message: '데이터 저장 완료' };
     } catch (e) {
+        // 운영 서버는 프록시가 자기 자신이다 — 받아 봐야 가진 자료라 「성공」으로 잘못 적힐 뿐이다. 직전 자료를 그대로 둔다.
+        if (IS_FLY_IO) {
+            log(`⚠️ KMA 부이 수집 실패 — 직전 자료 유지: ${e.message}`);
+            lastRunStatus.buoys = { lastRun: getNowStr(), status: '실패', message: `직전 자료 유지 — ${e.message}` };
+            return;
+        }
         log(`⚠️ KMA 직접 수집 실패, 프로덕션 프록시 시도: ${e.message}`);
         try {
             const res = await fetchWithTimeout(`${PROD_API_BASE}/api/buoys`, {}, 8000);
@@ -475,9 +484,21 @@ async function collectGeneralForecasts() {
             }
             await new Promise(r => setTimeout(r, 50));
         }
-        saveData('general_forecasts.json', { updatedAt: getNowStr(), data: results, count: Object.keys(results).length });
-        lastRunStatus.general = { lastRun: getNowStr(), status: '성공', message: `${Object.keys(results).length}개 구역 저장` };
+        const got = Object.keys(results).length;
+        // 하나도 못 받았으면(호출 한도 초과 등) 저장하지 않고, 일부만 받았으면 못 받은 구역은 직전 예보를 남긴다 (2026-12-27)
+        if (got === 0) throw new Error('받은 구역 0개');
+        let prev = {};
+        try { prev = JSON.parse(fs.readFileSync(path.join(CONFIG.DATA_DIR, 'general_forecasts.json'), 'utf8')).data || {}; } catch (_) { /* 처음 받는 것이라 직전 자료가 없다 */ }
+        const merged = { ...prev, ...results };
+        saveData('general_forecasts.json', { updatedAt: getNowStr(), data: merged, count: Object.keys(merged).length });
+        lastRunStatus.general = { lastRun: getNowStr(), status: '성공', message: `${got}개 구역 저장` };
     } catch (e) {
+        // 운영 서버는 프록시가 자기 자신이다(collectBuoys 와 같은 까닭) — 직전 자료를 그대로 둔다.
+        if (IS_FLY_IO) {
+            log(`⚠️ 기상예보 수집 실패 — 직전 자료 유지: ${e.message}`);
+            lastRunStatus.general = { lastRun: getNowStr(), status: '실패', message: `직전 자료 유지 — ${e.message}` };
+            return;
+        }
         log(`⚠️ 기상예보 직접 수집 실패, 프로덕션 프록시 시도: ${e.message}`);
         try {
             const res = await fetchWithTimeout(`${PROD_API_BASE}/api/forecasts`, {}, 8000);
