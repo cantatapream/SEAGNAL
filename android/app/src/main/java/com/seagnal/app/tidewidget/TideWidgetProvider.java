@@ -35,7 +35,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
  *          특보 배지 = 발표·발효·해제 창(TideWidgetAlertActivity) · ＋ 와 목록 맨 아래 줄 = 지도만 있는 창(TideWidgetPickActivity) · 나머지 = 앱 열기
  * [다시 그리는 때] 앱·지도 창이 자료를 넘겨줄 때 · 크기를 바꿀 때 · 30분마다(tide_widget_info.xml) ·
  *                  다음 만조/간조가 지난 뒤·자정·15분마다(알람 — 휴대폰을 깨우지 않고, 몇 분 늦을 수 있다)
- * [크기] 칸 수를 고르지 않는다. 홈 화면이 4칸이든 5칸이든 알려 주는 실제 크기(dp)에 맞춰 나눈다(TideWidgetDay.room).
+ * [크기] 고르는 화면에는 세로 5·3·2칸 셋이 나온다(KINDS). 놓은 뒤 크기를 바꾸면 모양도 따라 바뀐다 — 홈 화면이 4칸이든 5칸이든 알려 주는 실제 크기(dp)에 맞춰 나눈다(TideWidgetDay.room).
  *        낮으면 목록이 빠지고 이름 자리에 지역 단추가 나온다. 앱이 위젯의 칸 수를 바꾸는 것은 안드로이드가 허락하지 않는다.
  * [테두리·바탕] res/drawable/tide_widget_bg.xml 한 곳에서만 정한다.
  *
@@ -52,9 +52,16 @@ public class TideWidgetProvider extends AppWidgetProvider {
     private static final String EXTRA_DAY = "day";
     private static final AtomicBoolean FETCHING = new AtomicBoolean();
 
-    /** 지금 홈 화면에 놓인 조석 위젯 번호들. */
+    /** 고를 수 있는 위젯 종류(세로 5·3·2칸). 처음 놓이는 크기만 다르다. */
+    static final Class<?>[] KINDS = {TideWidgetProvider.class, TideWidgetMid.class, TideWidgetSmall.class};
+
+    /** 지금 홈 화면에 놓인 조석 위젯 번호들(종류를 가리지 않는다). */
     static int[] ids(Context c) {
-        return AppWidgetManager.getInstance(c).getAppWidgetIds(new ComponentName(c, TideWidgetProvider.class));
+        List<Integer> all = new ArrayList<>();
+        for (Class<?> k : KINDS) for (int id : AppWidgetManager.getInstance(c).getAppWidgetIds(new ComponentName(c, k))) all.add(id);
+        int[] out = new int[all.size()];
+        for (int i = 0; i < out.length; i++) out[i] = all.get(i);
+        return out;
     }
 
     /** 놓인 조석 위젯을 모두 다시 그리게 한다(앱·지도 창에서 부른다). 신호로 보내야 정조 예측도 그 길에서 받는다. */
@@ -73,6 +80,7 @@ public class TideWidgetProvider extends AppWidgetProvider {
 
     @Override
     public void onDisabled(Context c) {
+        if (ids(c).length > 0) return;   // 다른 크기의 위젯이 남아 있다
         AlarmManager am = (AlarmManager) c.getSystemService(Context.ALARM_SERVICE);
         if (am != null) am.cancel(tick(c));
     }

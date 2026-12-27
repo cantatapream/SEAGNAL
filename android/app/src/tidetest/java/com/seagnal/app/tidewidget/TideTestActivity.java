@@ -4,17 +4,22 @@ import android.app.Activity;
 import android.appwidget.AppWidgetManager;
 import android.content.ComponentName;
 import android.content.Intent;
+import android.graphics.Typeface;
 import android.os.Build;
 import android.os.Bundle;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.Button;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import com.seagnal.app.R;
+
 /**
- * 조석 시험용 앱의 첫 화면 — ① 지점 고르기(위젯의 ＋ 와 같은 지도 창) ② 홈 화면에 위젯 놓기.
+ * 조석 시험용 앱의 첫 화면 — ① 지점 고르기(위젯의 ＋ 와 같은 지도 창) ② 세로 2·3·5칸 위젯을 미리보기로 골라 홈 화면에 추가.
  * 쓰던 앱과 다른 앱이라 그 앱의 즐겨찾기를 읽을 수 없어 여기서 따로 고른다.
  * 위젯과 같은 패키지에 둔 까닭: 보관소(TideWidgetStore)가 패키지 안에서만 열린다.
  * [연계] → TideWidgetPickActivity · TideWidgetProvider · TideWidgetStore
@@ -34,13 +39,15 @@ public class TideTestActivity extends Activity {
         text(box, "「조석·물때」 위젯만 시험하는 앱입니다.\n쓰던 바다날씨 앱에는 영향이 없습니다.\n그 앱의 즐겨찾기는 여기로 넘어오지 않으니\n지점을 새로 골라 주세요.");
         button(box, "1. 조석 지점 고르기", v -> startActivity(new Intent(this, TideWidgetPickActivity.class)));
         picked = text(box, "");
-        button(box, "2. 홈 화면에 위젯 추가", v -> {
-            boolean asked = Build.VERSION.SDK_INT >= 26
-                    && AppWidgetManager.getInstance(this).requestPinAppWidget(new ComponentName(this, TideWidgetProvider.class), null, null);
-            if (!asked) Toast.makeText(this, "이 홈 화면은 단추로 놓을 수 없습니다. 아래 안내대로 놓아 주세요.", Toast.LENGTH_LONG).show();
-        });
-        text(box, "단추가 안 되면 홈 화면 빈 곳을 길게 눌러\n위젯 → 「조석위젯 시험」에서 끌어다 놓으세요.\n놓은 뒤 위젯을 길게 누르면 크기를 바꿀 수 있습니다.");
-        setContentView(box);
+        text(box, "2. 추가할 위젯을 고르세요");
+        kind(box, TideWidgetSmall.class, R.drawable.tide_widget_preview_small, "세로 2칸 — 날짜와 그래프");
+        kind(box, TideWidgetMid.class, R.drawable.tide_widget_preview_mid, "세로 3칸 — 큰 그래프, 조차·월출·월몰");
+        kind(box, TideWidgetProvider.class, R.drawable.tide_widget_preview, "세로 5칸 — 그래프와 즐겨찾기 목록");
+        text(box, "단추가 안 되면 홈 화면 빈 곳을 길게 눌러\n위젯 → 「조석위젯 시험」에서 세 가지 가운데 골라 놓으세요.\n놓은 뒤 위젯을 길게 누르면 크기를 바꿀 수 있습니다.");
+        ScrollView scroll = new ScrollView(this);
+        scroll.setFitsSystemWindows(true);
+        scroll.addView(box);
+        setContentView(scroll);
     }
 
     /** 지도 창에서 돌아올 때마다 고른 지점을 다시 적는다. */
@@ -50,6 +57,21 @@ public class TideTestActivity extends Activity {
         StringBuilder s = new StringBuilder();
         for (TideWidgetStore.Point p : TideWidgetStore.points(this)) s.append(s.length() == 0 ? "고른 지점: " : ", ").append(p.name);
         picked.setText(s.length() == 0 ? "아직 고른 지점이 없습니다" : s);
+    }
+
+    /** 위젯 한 가지 — 이름, 미리보기 그림, 「홈 화면에 추가」 단추. */
+    private void kind(LinearLayout box, Class<?> widget, int preview, String name) {
+        TextView t = text(box, name);
+        t.setTypeface(Typeface.DEFAULT_BOLD);
+        ImageView v = new ImageView(this);
+        v.setImageResource(preview);
+        v.setAdjustViewBounds(true);
+        box.addView(v, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        button(box, "홈 화면에 추가", b -> {
+            boolean asked = Build.VERSION.SDK_INT >= 26
+                    && AppWidgetManager.getInstance(this).requestPinAppWidget(new ComponentName(this, widget), null, null);
+            if (!asked) Toast.makeText(this, "이 홈 화면은 단추로 놓을 수 없습니다. 맨 아래 안내대로 놓아 주세요.", Toast.LENGTH_LONG).show();
+        }).setContentDescription(name + " 홈 화면에 추가");
     }
 
     private TextView text(LinearLayout box, String s) {
@@ -62,11 +84,12 @@ public class TideTestActivity extends Activity {
         box.addView(t);
         return t;
     }
-    private void button(LinearLayout box, String s, View.OnClickListener on) {
+    private Button button(LinearLayout box, String s, View.OnClickListener on) {
         Button b = new Button(this);
         b.setText(s);
         b.setTextSize(17);
         b.setOnClickListener(on);
         box.addView(b);
+        return b;
     }
 }

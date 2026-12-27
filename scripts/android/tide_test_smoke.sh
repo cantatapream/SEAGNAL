@@ -49,9 +49,17 @@ adb install -r "$1"; adb logcat -c
 DPI=$(adb shell wm density | grep -oE '[0-9]+' | tail -1)
 adb shell am start -n $P/$W.TideTestActivity; sleep 6; shot 1_app
 pick 215 393; pick 329 322; shot 3_picked_all
-tap '2. 홈 화면에 위젯 추가'; sleep 5; shot 4_ask
-tap '(?i)add to home screen|add automatically|add'; sleep 4
-adb shell input keyevent HOME; sleep 20; shot 5_home; texts
+# 고르는 화면에서 그 위젯이 보일 때까지 밀고 「홈 화면에 추가」를 누른다. 예: put 5
+put() {
+  local i
+  adb shell am start -n $P/$W.TideTestActivity >/dev/null; sleep 3
+  for i in 1 2 3; do adb shell input swipe 540 700 540 2000 200; done; sleep 1
+  for i in 1 2 3 4 5 6; do [ -n "$(find "세로 $1칸.*홈 화면에 추가")" ] && break; adb shell input swipe 540 1700 540 1000 500; sleep 1; done
+  shot "4_choose_$1"; tap "세로 $1칸.*홈 화면에 추가"; sleep 5; shot "4_ask_$1"
+  tap '(?i)add to home screen|add automatically|add'; sleep 4
+  adb shell input keyevent HOME; sleep 15; shot "5_home_$1"
+}
+put 5; texts
 tap tide_widget_day 2; sleep 4; shot 6_day3
 tap tide_widget_day 0; sleep 3
 tap tide_widget_row_name; sleep 4; shot 7_other_place
@@ -70,8 +78,10 @@ tap tide_widget_badge; sleep 4; shot 9_alert; top TideWidgetAlertActivity; texts
 tap tide_widget_row_badge; sleep 4; shot 10_alert_from_list; top TideWidgetAlertActivity; adb shell input keyevent BACK; sleep 3
 tap tide_widget_more; sleep 8; shot 11_more; top TideWidgetPickActivity; adb shell input keyevent BACK; sleep 3
 tap tide_widget_add; sleep 8; top TideWidgetPickActivity; adb shell input keyevent BACK; sleep 3; shot 12_end
+put 2; adb shell input swipe 900 1200 100 1200 200; sleep 3; shot 13_small; put 3; adb shell input swipe 900 1200 100 1200 200; sleep 3; shot 14_mid
+adb shell dumpsys appwidget | grep -A2 "id=.*" | grep -E "TideWidget(Provider|Mid|Small)" | sort -u
 adb shell "run-as $P ls -la files/tide_widget"
-adb logcat -d | grep -E "TideWidget|TideTestServer|AndroidRuntime|RemoteViews|Background activity|AppWidget|Firebase" | tail -80 > shots/log.txt
+adb logcat -d | grep -E " (TideWidget|TideTestServer|AndroidRuntime|RemoteViews|AppWidget[A-Za-z]*|Firebase[A-Za-z]*) *:" | tail -80 > shots/log.txt
 cat shots/log.txt
 grep -q "FATAL EXCEPTION" shots/log.txt && FAIL=1
 exit $FAIL

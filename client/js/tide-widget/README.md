@@ -21,7 +21,7 @@
 
 ## 화면에서 찾아가는 법
 
-홈 화면 빈 곳 길게 누르기 → 위젯 → 「조석·물때」. 목록의 줄·위쪽 지역 단추(낮아서 목록이 없을 때, 「+4」는 나머지) = 그 지역을 크게 · 날짜 = 그날 조석 · 특보 배지 = 발표·발효·해제 창 · ＋ 와 목록 맨 아래 줄 = 지도 창 · 나머지 = 앱 열기.
+홈 화면 빈 곳 길게 누르기 → 위젯 → 「조석·물때」 세 가지(세로 5칸 = 지역 목록 · 3칸 = 큰 그래프 · 2칸 = 날짜와 그래프). 처음 놓이는 크기만 다르고, 놓은 뒤 크기를 바꾸면 모양도 따라 바뀐다. 목록의 줄·위쪽 지역 단추(낮아서 목록이 없을 때, 「+4」는 나머지) = 그 지역을 크게 · 날짜 = 그날 조석 · 특보 배지 = 발표·발효·해제 창 · ＋ 와 목록 맨 아래 줄 = 지도 창 · 나머지 = 앱 열기.
 
 ## 파일 구성
 
@@ -29,7 +29,7 @@
 |------|------|
 | `tide_widget_sync.js` | 앱 화면·지도 창 공용. ★ 지점의 조석표(2026-12~2027-12)와 물때 이름을 앱 본체로 넘긴다 |
 | `tide_widget_pick.js` + `client/tide_widget_pick.html` | ＋ 를 누르면 뜨는 지도 창 |
-| `android/.../tidewidget/TideWidgetProvider.java` | 위젯 본체(글자·단추·다시 그릴 때) |
+| `android/.../tidewidget/TideWidgetProvider.java` | 위젯 본체(글자·단추·다시 그릴 때). `TideWidgetMid`·`TideWidgetSmall` 은 3칸·2칸을 따로 고르게 하는 이름표 |
 | `android/.../tidewidget/TideWidgetListService.java` | 아래 지역 목록(위아래로 밀기) |
 | `android/.../tidewidget/TideWidgetCurrent.java` | 정조·최강 유속 예측을 서버에서 받아 두기 |
 | `android/.../tidewidget/TideWidgetAlerts.java` · `TideWidgetWarn.java` · `TideWidgetAlertActivity.java` | 특보 받기 · 배지 규칙 · 배지를 누르면 뜨는 창 |
@@ -85,7 +85,7 @@
 
 ## 따로 깔리는 시험용 앱 — 「조석위젯 시험」(com.seagnal.app.tidetest)
 
-쓰던 앱을 건드리지 않고 휴대폰에서 위젯을 본다. 첫 화면에 「조석 지점 고르기」(＋ 와 같은 지도 창)와 「홈 화면에 위젯 추가」 단추가 있다.
+쓰던 앱을 건드리지 않고 휴대폰에서 위젯을 본다. 첫 화면에 「조석 지점 고르기」(＋ 와 같은 지도 창)와 크기별 미리보기와 「홈 화면에 추가」 단추가 있다(사용자 22:05 「조석위젯도 추가하도록 만들어줘 옵션별로」).
 - 만들기: Actions 「Build Debug APK」를 이 가지에서 `tide_test = true` 로 실행 → `tide-widget-test-apk`(설치 파일) · `tide-widget-test-shots`(가상 휴대폰 화면).
 - 운영 서버에 지도 창이 올라가기 전에도 된다 — 앱 안의 작은 서버(`TideTestServer`)가 그 화면을 내주고 자료는 운영 서버에서 읽기만 한다.
 - 본 앱과 다른 점: 쓰던 앱의 즐겨찾기가 넘어오지 않는다(다른 앱이라 읽을 수 없다) · 위젯을 누르면 앱 대신 시험용 첫 화면이 열린다 · 푸시 없음.
