@@ -171,8 +171,9 @@
     /**
      * 위젯 그림 위에 깔 「누름 칸」 — 위젯은 어디를 눌렀는지 알려 주지 않으므로, 지도를 촘촘한 칸으로 나눠 칸마다 어느 구역인지 미리 정한다.
      * 어느 구역인지·무슨 글인지는 앱의 누름(tryHandleClick)과 팝업을 그대로 불러 읽는다(규칙을 또 적지 않는다).
-     * 예: → { rows:[[[-1,10],[0,4],…],…], zones:[{ name:'제주도앞바다', badge:'풍랑주의보', pic:0, text:'발표시각  12월 26일 12시\n…' }], badges:['data:image/png;base64,…'] }
+     * 예: → { rows:[[[-1,10],[0,4],…],…], zones:[{ name:'제주도앞바다', badge:'풍랑주의보', pic:0, text:'발표시각  12월 26일 12시\n…', up:'다가오는 특보\n• 풍랑경보 발표\n…' }], badges:['data:image/png;base64,…'] }
      *     pic = badges 의 몇 번째 그림인가(같은 배지를 쓰는 구역이 많아 그림은 한 번만 싣는다. 배지가 없으면 -1)
+     *     up = 중간선 아래에 적을 글(없으면 '') — 앱 팝업처럼 지금 특보와 다가오는 특보를 선으로 나눈다(사용자 2026-12-27 「중간선으로 구분」)
      *     rows = 가로줄마다 [구역 번호(-1 = 특보 없음), 이어지는 칸 수]. 한 줄의 칸 수 합은 늘 같다.
      * @param {number} w @param {number} h 지도 크기(화면 점) @returns {{rows:Array, zones:Array, badges:Array<string>}}
      * [연계] ← picture / → ocean_warn_active5.js tryHandleClick·_showBox·_showChildBox·_showGaleBox · 쓰는 곳 WarnWidgetProvider.java
@@ -207,13 +208,14 @@
             var box = document.querySelector('.warn-active-box'), t = function (e) { return e ? e.textContent.trim() : ''; };
             var b = badgeOf(z.f, z.args), n = b ? badges.indexOf(b.pic) : -1;
             tidy(z.f, z.args, b);
-            var lines = [].map.call(box.querySelectorAll('.warn-active-line, .warn-active-section-title'), function (l) {
+            var lines = function (el) { return el ? [].map.call(el.querySelectorAll('.warn-active-line, .warn-active-section-title'), function (l) {
                 var k = l.querySelector('.warn-active-key');
                 // 「(내일)」은 뺀다 — 위젯 그림은 자정을 넘겨 남을 수 있다
                 return (k ? t(k) + '  ' + t(l.querySelector('.warn-active-val')) : t(l)).replace(/일\([^)]*\)/g, '일');
-            });
+            }).join('\n') : ''; };
+            var up = box.querySelector('.warn-active-section-upcoming');   // 발효 중인 특보 아래에 중간선으로 나뉘는 칸(발효 중인 것이 없으면 이 칸이 따로 없다)
             if (b && n < 0) n = badges.push(b.pic) - 1;
-            var info = { name: t(box.querySelector('.warn-active-box-title')).replace(/\s+/g, ''), badge: b ? b.text : '', pic: n, text: lines.join('\n') };
+            var info = { name: t(box.querySelector('.warn-active-box-title')).replace(/\s+/g, ''), badge: b ? b.text : '', pic: n, text: lines(box.querySelector('.warn-active-section')), up: lines(up) };
             A._hideBox();
             return info;
         });

@@ -17,6 +17,10 @@ import android.graphics.Typeface;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.text.SpannableString;
+import android.text.Spanned;
+import android.text.style.ForegroundColorSpan;
+import android.text.style.StyleSpan;
 import android.util.Base64;
 import android.util.DisplayMetrics;
 import android.util.Log;
@@ -198,7 +202,9 @@ public class WarnWidgetProvider extends AppWidgetProvider {
             v.setViewVisibility(R.id.warn_widget_info_badge, badge == null ? View.GONE : View.VISIBLE);
             if (badge != null) v.setImageViewBitmap(R.id.warn_widget_info_badge, badge);
             v.setContentDescription(R.id.warn_widget_info_badge, z.optString("badge"));
-            v.setTextViewText(R.id.warn_widget_info_text, z.optString("text"));
+            v.setTextViewText(R.id.warn_widget_info_text, colored(z.optString("text")));
+            v.setViewVisibility(R.id.warn_widget_info_up, z.optString("up").isEmpty() ? View.GONE : View.VISIBLE);
+            v.setTextViewText(R.id.warn_widget_info_up_text, colored(z.optString("up")));
         }
         AppWidgetManager.getInstance(c).partiallyUpdateAppWidget(id, v);
         if (z == null) return;
@@ -206,6 +212,21 @@ public class WarnWidgetProvider extends AppWidgetProvider {
         new Thread(() -> {
             try { WarnWidgetJob.countZone(h.optString("deviceId")); } finally { hold.finish(); }
         }, "warn-widget-count").start();
+    }
+
+    /** 앱 팝업과 같은 글자색 — 「다가오는 특보」 하늘색 · 「• 풍랑경보 발표」처럼 특보 이름을 적은 줄은 경보 빨강, 그 밖 노랑. */
+    private static CharSequence colored(String text) {
+        SpannableString s = new SpannableString(text);
+        int at = 0;
+        for (String line : text.split("\n")) {
+            boolean title = line.equals("다가오는 특보");
+            if (title || line.startsWith("•")) {
+                s.setSpan(new ForegroundColorSpan(title ? 0xFF7DD3FC : line.contains("경보") ? 0xFFFF8A80 : 0xFFFFD54F), at, at + line.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                s.setSpan(new StyleSpan(Typeface.BOLD), at, at + line.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            }
+            at += line.length() + 1;
+        }
+        return s;
     }
 
     /** 특보 이름 배지 그림 — 색·무늬는 지도를 그린 쪽(warn_widget_run.js W.badge)이 앱의 구역 색 그대로 만들어 준다. 없으면 null. */

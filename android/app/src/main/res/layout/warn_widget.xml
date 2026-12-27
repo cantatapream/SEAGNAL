@@ -179,6 +179,31 @@
                 android:paddingRight="14dp"
                 android:textColor="#E5EDFF"
                 android:textSize="13dp" />
+
+            <!-- 지금 특보와 다가오는 특보 사이의 중간선 + 그 아래 글. 선 색·간격은 앱 팝업(.warn-om-pop .warn-active-section-upcoming)과 같다 -->
+            <LinearLayout
+                android:id="@+id/warn_widget_info_up"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:paddingTop="12dp"
+                android:paddingRight="14dp"
+                android:visibility="gone">
+
+                <FrameLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:background="#2E94A3B8" />
+
+                <TextView
+                    android:id="@+id/warn_widget_info_up_text"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:lineSpacingExtra="2dp"
+                    android:textColor="#E5EDFF"
+                    android:textSize="13dp" />
+            </LinearLayout>
         </LinearLayout>
 
         <TextView
