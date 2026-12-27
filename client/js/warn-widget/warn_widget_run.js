@@ -293,8 +293,12 @@
             };
         });
         // 팝업을 앱이 여는 길 그대로 쓰고, 뜬 순간을 센다
+        // 앱은 누른 곳으로 지도를 옮기지만 여기서는 옮기지 않는다 — 맞추던 화면이 틀어진 채 저장된다(가상 휴대폰에서 확인)
         W.map.on('singleclick', function (e) {
+            var view = W.map.getView();
+            view.animate = function (o, cb) { if (cb) cb(); };
             A.tryHandleClick(W.map, e);
+            delete view.animate;
             setTimeout(function () { if (document.querySelector('.warn-active-box')) track('widget.warn_zone'); }, 800);
         });
         $('ww-all').addEventListener('click', function () { A._hideBox(); W.show(null); });
