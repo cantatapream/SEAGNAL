@@ -1,0 +1,152 @@
+package com.seagnal.app.tidewidget;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+import android.util.AtomicFile;
+
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.Iterator;
+import java.util.List;
+
+/**
+ * 조석 위젯이 읽는 자료 보관소 — 앱 화면이 넘겨준 즐겨찾기 지점과 그 조석표를 휴대폰 안에 둔다.
+ * 위젯은 이것만 읽는다(서버에 묻지 않는다) → 통신이 안 되는 곳에서도 나온다.
+ *
+ * [보관 모양]
+ *   - 설정 파일 seagnal_tide_widget : points = [{"id":72,"name":"서귀포"},…] · picked = {"1211":true}(지도 창에서 고른 것, 앱 화면이 아직 못 본 것) ·
+ *                                     w_<위젯 번호> = 그 위젯이 보여 주는 지점 id
+ *   - files/tide_widget/<id>.json   : {"at":"20261227","days":{"20261227":{"m":"11물","e":[[346,-11,"l"],[748,299,"h"]]}}}
+ *
+ * [연계] ← TideWidgetPlugin(앱 화면) · TideWidgetPickActivity(지도 창) · TideWidgetProvider(위젯)
+ *        ← client/js/tide-widget/tide_widget_sync.js 가 이 모양으로 만든다
+ */
+final class TideWidgetStore {
+
+    static final class Point {
+        final int id; final String name;
+        Point(int id, String name) { this.id = id; this.name = name; }
+    }
+
+    /** 위젯 하나가 그릴 때 필요한 것 — 물때 이름과 어제·오늘·내일의 만조·간조. */
+    static final class Tide {
+        final String mulddae; final List<TideWidgetDay.Event> events;
+        Tide(String mulddae, List<TideWidgetDay.Event> events) { this.mulddae = mulddae; this.events = events; }
+    }
+
+    private TideWidgetStore() { }
+
+    private static SharedPreferences prefs(Context c) {
+        return c.getSharedPreferences("seagnal_tide_widget", Context.MODE_PRIVATE);
+    }
+    private static File dir(Context c) { return new File(c.getFilesDir(), "tide_widget"); }
+    private static AtomicFile file(Context c, int id) { return new AtomicFile(new File(dir(c), id + ".json")); }
+
+    private static JSONObject readPoint(Context c, int id) {
+        try {
+            return new JSONObject(new String(file(c, id).readFully(), StandardCharsets.UTF_8));
+        } catch (IOException | JSONException e) {
+            return null;   // 아직 안 받은 지점
+        }
+    }
+
+    static List<Point> points(Context c) {
+        List<Point> out = new ArrayList<>();
+        try {
+            JSONArray a = new JSONArray(prefs(c).getString("points", "[]"));
+            for (int i = 0; i < a.length(); i++) {
+                JSONObject o = a.getJSONObject(i);
+                out.add(new Point(o.getInt("id"), o.getString("name")));
+            }
+        } catch (JSONException e) {
+            out.clear();
+        }
+        return out;
+    }
+
+    /** 앱 화면에 알려 줄 현재 상태(JSON 글자). 예: {"widgets":1,"order":[72],"saved":{"72":"20261227"},"picked":{}} */
+    static synchronized String state(Context c, int widgets) throws JSONException {
+        JSONArray order = new JSONArray();
+        JSONObject saved = new JSONObject();
+        for (Point p : points(c)) {
+            order.put(p.id);
+            JSONObject o = readPoint(c, p.id);
+            if (o != null) saved.put(String.valueOf(p.id), o.optString("at"));
+        }
+        return new JSONObject().put("widgets", widgets).put("order", order).put("saved", saved)
+                .put("picked", new JSONObject(prefs(c).getString("picked", "{}"))).toString();
+    }
+
+    /**
+     * 즐겨찾기 목록과 새로 받은 조석표를 저장한다. 목록에서 빠진 지점의 파일은 지운다.
+     * @param json {"points":[{id,name}…],"data":{"72":{at,days}}}
+     * @param fromApp 앱 화면이 부른 것인가 — 그렇다면 지도 창에서 고른 것을 이미 반영했으므로 그 표시를 지운다
+     */
+    static synchronized void save(Context c, String json, boolean fromApp) throws JSONException, IOException {
+        JSONObject in = new JSONObject(json);
+        JSONArray points = in.getJSONArray("points");
+        JSONObject data = in.getJSONObject("data");
+        File d = dir(c);
+        if (!d.isDirectory() && !d.mkdirs()) throw new IOException("폴더를 못 만듦");
+        for (Iterator<String> it = data.keys(); it.hasNext(); ) {
+            String id = it.next();
+            AtomicFile f = file(c, Integer.parseInt(id));
+            FileOutputStream os = f.startWrite();
+            try {
+                os.write(data.getJSONObject(id).toString().getBytes(StandardCharsets.UTF_8));
+                f.finishWrite(os);
+            } catch (IOException e) {
+                f.failWrite(os);
+                throw e;
+            }
+        }
+        List<Integer> keep = new ArrayList<>();
+        for (int i = 0; i < points.length(); i++) keep.add(points.getJSONObject(i).getInt("id"));
+        for (Point old : points(c)) if (!keep.contains(old.id)) file(c, old.id).delete();
+        SharedPreferences.Editor e = prefs(c).edit().putString("points", points.toString());
+        if (fromApp) e.remove("picked");
+        if (!e.commit()) throw new IOException("목록을 못 저장함");
+    }
+
+    /** 지도 창에서 넣거나 뺀 지점을 적어 둔다 — 앱 화면이 다음에 켜질 때 자기 즐겨찾기에 맞춘다. */
+    static synchronized void picked(Context c, int id, boolean on) throws JSONException {
+        JSONObject o = new JSONObject(prefs(c).getString("picked", "{}")).put(String.valueOf(id), on);
+        prefs(c).edit().putString("picked", o.toString()).commit();
+    }
+
+    /** 이 위젯이 보여 줄 지점의 순번. 고른 지점이 즐겨찾기에서 빠졌으면 첫 지점. */
+    static int index(Context c, int widgetId, List<Point> points) {
+        int id = prefs(c).getInt("w_" + widgetId, -1);
+        for (int i = 0; i < points.size(); i++) if (points.get(i).id == id) return i;
+        return 0;
+    }
+    static void select(Context c, int widgetId, int pointId) {
+        prefs(c).edit().putInt("w_" + widgetId, pointId).commit();
+    }
+    static void forget(Context c, int widgetId) { prefs(c).edit().remove("w_" + widgetId).apply(); }
+
+    /** 어제·오늘·내일 조석. 오늘 자료가 없으면 null(위젯이 「자료 없음」을 그대로 말한다). */
+    static Tide tide(Context c, int pointId, long now) {
+        JSONObject o = readPoint(c, pointId);
+        JSONObject days = o == null ? null : o.optJSONObject("days");
+        JSONObject today = days == null ? null : days.optJSONObject(TideWidgetDay.key(now, 0));
+        if (today == null) return null;
+        List<TideWidgetDay.Event> ev = new ArrayList<>();
+        for (int d = -1; d <= 1; d++) {
+            JSONObject day = days.optJSONObject(TideWidgetDay.key(now, d));
+            JSONArray a = day == null ? null : day.optJSONArray("e");
+            for (int i = 0; a != null && i < a.length(); i++) {
+                JSONArray x = a.optJSONArray(i);
+                if (x != null) ev.add(new TideWidgetDay.Event(d * TideWidgetDay.DAY + x.optInt(0), x.optInt(1), "h".equals(x.optString(2))));
+            }
+        }
+        return new Tide(today.optString("m"), ev);
+    }
+}

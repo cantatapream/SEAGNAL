@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="ko">
+<!-- 홈 화면 조석 위젯의 [＋] 지도 창(안드로이드 TideWidgetPickActivity 가 연다). 설명: js/tide-widget/README.md -->
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+    <meta name="robots" content="noindex">
+    <title>조석 지점 추가</title>
+    <link rel="stylesheet" href="/assets/vendor/fonts/fonts.css">
+    <link rel="stylesheet" href="/assets/vendor/ol/ol.css">
+    <style>
+        * { box-sizing: border-box; }
+        html, body { margin: 0; height: 100%; }
+        body { display: flex; flex-direction: column; font-family: 'Pretendard', 'Noto Sans KR', sans-serif; color: #12305c; background: #fff; }
+        #map { flex: 1; min-height: 0; background: #cfe3f5; }
+        #bar { display: flex; align-items: center; gap: 12px; min-height: 72px; padding: 12px 18px; }
+        #name { flex: 1; font-size: 15px; color: #4b5875; }
+        #bar.picked #name { font-size: 18px; font-weight: 700; color: #12305c; }
+        #act { min-height: 48px; padding: 0 18px; border: 0; border-radius: 12px; background: #1f5fbf; color: #fff; font: 700 15px inherit; font-family: inherit; }
+        #act.off { background: #e6ebf3; color: #12305c; }
+        #act:disabled { opacity: .6; }
+        #act[hidden] { display: none; }
+        #msg { padding: 0 18px; color: #c0392b; font-size: 14px; }
+        #msg:not(:empty) { padding-bottom: 14px; }
+    </style>
+</head>
+<body>
+    <div id="map"></div>
+    <div id="bar"><span id="name"></span><button id="act" type="button" hidden></button></div>
+    <div id="msg" role="alert"></div>
+    <script src="/assets/vendor/ol/ol.js"></script>
+    <script src="tide.js?v=Icon_20261209"></script>
+    <script src="js/shared/ui/map_font.js?v=MapFont_20261211"></script>
+    <script src="js/ocean-map/map/ocean_map.js?v=PinCanvasStatsB_20261214"></script>
+    <script src="js/ocean-map/layers/tide_points_layer.js?v=TideWidget_20261227"></script>
+    <script src="js/tide-widget/tide_widget_sync.js?v=TideWidget_20261227"></script>
+    <script src="js/tide-widget/tide_widget_pick.js?v=TideWidget_20261227"></script>
+</body>
+</html>

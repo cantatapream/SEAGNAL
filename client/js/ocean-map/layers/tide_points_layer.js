@@ -34,6 +34,7 @@
  *  - 서버 API      : GET /api/ocean/khoa-stream-day(조류 하루치 정조·가장 셈 — routes/ocean1.js · services/tidal_current_day.js)
  *  - 마크업        : index2.html #ocean-tide-points-toggle-btn(숨은 원래 버튼 — 사이드바 스위치가 대신 누른다)
  *  - 나를 쓰는 곳  : ocean-map/menu/ocean_menu.js(SWITCHES.tide) · ocean-map/map/ocean_map.js handleMapClick(tryHandleMapClick) ·
+ *                    tide-widget/(홈 화면 조석 위젯 — favIds·monthRows·startPick, 즐겨찾기가 바뀌면 'tidepoints:fav' 신호를 낸다) ·
  *                    ocean-map/cctv/ocean_cctv.js(바텀시트 ☆ — 조석 지점 시트면 isFav·toggleFav) ·
  *                    ocean-map/bottom-sheet/ocean_bottom_sheet3.js(fetchTideForSheet → pointAt·dayData · sheetRowsHtml · 「월별 물때」 버튼 표시)
  *  - 스타일        : js/ocean-map/layers/tide_points_layer.css
@@ -249,8 +250,22 @@
         // 마지막 즐겨찾기를 지웠는데 「즐겨찾기만 보기」가 켜져 있으면 지도가 텅 빈다 — 전체 보기로 돌린다
         if (_favOnlyLoad() && !favCount()) setFavOnly(false);
         _refreshBubbles(true);
+        try { window.dispatchEvent(new CustomEvent('tidepoints:fav')); } catch (e2) { /* 옛 브라우저 — 앱으로 돌아올 때 위젯이 맞춰진다 */ }
         return !!f[id];
     }
+    /** 즐겨찾기한 지점 id 목록. 예: favIds() → [72, 1211]  [연계] ← js/tide-widget/tide_widget_sync.js(홈 화면 위젯에 넘기기 위해) */
+    function favIds() { return Object.keys(_favLoad()).map(Number); }
+    /**
+     * 즐겨찾기를 기기 저장소에서 다시 읽는다 — 홈 화면 위젯의 지도 창(다른 WebView)이 고친 것을 이 화면도 따라가게.
+     * 없으면: 처음 읽은 목록(_fav)을 계속 들고 있다가 다음 ☆ 때 옛 목록으로 덮어써 위젯에서 추가한 지점이 사라진다.
+     * [연계] ← js/tide-widget/tide_widget_sync.js(앱으로 돌아올 때)
+     */
+    function reloadFav() { _fav = null; _refreshBubbles(true); }
+    /**
+     * 위젯의 지도 창에서 쓴다 — 주어진 지도에 지점 말풍선을 늘 켜서 보인다. 앱 화면의 「조석」·「즐겨찾기만 보기」 저장값은 건드리지 않는다.
+     * @param {ol.Map} map  [연계] ← js/tide-widget/tide_widget_pick.js
+     */
+    function startPick(map) { _map = map; _on = true; _favOnly = false; _apply(); }
     /** 즐겨찾기한 지점 수. 예: favCount() → 2  [연계] ← ocean_menu.js(0곳이면 「즐겨찾기만 보기」를 켜지 않는다) */
     function favCount() { return Object.keys(_favLoad()).length; }
 
@@ -898,6 +913,7 @@
         sheetRowsHtml: sheetRowsHtml, srcBadgeHtml: srcBadgeHtml, srcInfoHtml: srcInfoHtml,
         tryHandleMapClick: tryHandleMapClick,
         isFav: isFav, toggleFav: toggleFav, isFavOnly: isFavOnly, setFavOnly: setFavOnly, favCount: favCount,
+        favIds: favIds, reloadFav: reloadFav, startPick: startPick, months: [MONTH_FIRST, MONTH_LAST], addMonth: _addMonth,   // 홈 화면 조석 위젯(js/tide-widget/)
         // [PC 화면 고리 — 2026-12-08] PC 「내 바다」의 「조석 지점 추가하기」가 이 지도와 똑같이 묶고 그리도록 내어 준다(js/pc-layout/pc_home.js _tideBubbles). 읽기만 한다
         pc: { groupPoints: groupPoints, bubble: _bubble, bubbleStyle: _bubbleStyle, REPS: REPS, REGION_MAX_ZOOM: REGION_MAX_ZOOM, SPLIT_ZOOM: SPLIT_ZOOM },
         // 시험용(local_server/scripts/test_tide_points_layer.js)

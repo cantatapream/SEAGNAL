@@ -2,7 +2,7 @@
 
 > 이 문서 하나로 앱의 전체 구조·중점 원칙·각 파일의 특징을 파악할 수 있습니다.
 > 자동 생성: `node scripts/refactor/gen_architecture.js > ARCHITECTURE.md` (구조 변경 시 재생성)
-> 마지막 생성 기준: 프론트 JS 176개 · 코드 추가·수정 규칙은 `DEVELOPMENT_GUIDE.md` 참고.
+> 마지막 생성 기준: 프론트 JS 178개 · 코드 추가·수정 규칙은 `DEVELOPMENT_GUIDE.md` 참고.
 
 ---
 
@@ -249,6 +249,9 @@ client/js/
 │       └── utils.js
 ├── splash/
 │   └── splash_water.js
+├── tide-widget/
+│   ├── tide_widget_pick.js
+│   └── tide_widget_sync.js
 └── typhoon/  ← ⚡ 태풍
     ├── location_alert_typhoon_runtime.js
     └── ocean_typhoon.js
@@ -641,6 +644,13 @@ client/js/
 | 파일 | 역할 |
 |------|------|
 | `splash_water.js` | 앱을 열 때 보이는 시작 화면을 그린다. 가운데 파도·박동 로고가 그려지고, 자료를 다 불러오면 |
+
+### `client/js/tide-widget/`
+
+| 파일 | 역할 |
+|------|------|
+| `tide_widget_pick.js` | 홈 화면 조석 위젯의 [＋]를 눌렀을 때 뜨는 「지도만 있는 창」. 앱의 조석 말풍선 지도를 그대로 띄우고, |
+| `tide_widget_sync.js` | 안드로이드 홈 화면의 「조석 위젯」에 즐겨찾기(★)한 조석 지점과 그 지점의 조석표를 넘긴다. |
 
 ### `client/js/typhoon/`
 

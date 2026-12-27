@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 조석 위젯의 크기 규칙. 처음엔 4×2칸으로 놓이고, 사용자가 가로·세로로 늘리고 줄일 수 있다.
+     홈 화면이 5칸이면 5칸까지 늘릴 수 있다 — 칸 수가 아니라 실제 크기에 맞춰 그린다(TideWidgetProvider.draw). -->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:minWidth="250dp"
+    android:minHeight="110dp"
+    android:minResizeWidth="180dp"
+    android:minResizeHeight="110dp"
+    android:targetCellWidth="4"
+    android:targetCellHeight="2"
+    android:resizeMode="horizontal|vertical"
+    android:updatePeriodMillis="1800000"
+    android:initialLayout="@layout/tide_widget"
+    android:previewImage="@drawable/tide_widget_preview"
+    android:description="@string/tide_widget_description"
+    android:widgetCategory="home_screen" />

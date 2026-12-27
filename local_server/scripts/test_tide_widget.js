@@ -1,0 +1,182 @@
+/**
+ * ============================================================================
+ * 파일명: local_server/scripts/test_tide_widget.js
+ * 역할  : 안드로이드 홈 화면 「조석 위젯」 — 앱 화면이 넘기는 자료 · [＋] 지도 창 · 위젯의 시각 계산을 시험한다.
+ *         (초보자용: 앱 본체는 흉내 낸 것으로 바꿔 끼우고, 화면 쪽은 진짜 브라우저로, 자바 계산은 진짜 자바로 돌린다)
+ * ----------------------------------------------------------------------------
+ * [무엇을 보나]
+ *  ① 앱 화면: ★ 지점의 조석표가 지점 파일과 같은 값으로 넘어간다(0시대·음수 높이 포함) · 물때는 월별 물때 창과 같다
+ *  ② 이미 맞으면 다시 안 넘긴다 · ☆ 를 켜고 끄면 바로 넘어간다 · 웹(앱 본체 없음)에서는 아무 일도 없다
+ *  ③ 지도 창에서 고른 것(picked)을 앱 화면이 따라간다 — 넣기·빼기 둘 다
+ *  ④ 지도 창: 지점을 눌러 추가 → 저장·고른 표시·창 닫기 / 저장 실패 → 별표를 되돌리고 알린다 / 앱의 「조석」 스위치 저장값을 안 건드린다
+ *  ⑤ 자바 계산: 다음 만조/간조 · 자정 넘김 · 다시 그릴 때 · 한국 날짜(기기 시간대와 무관)
+ * [시각 의존] 자료 비교는 고정 날짜로 한다.
+ * [연계] → client/js/tide-widget/ · client/tide_widget_pick.html · android/.../tidewidget/TideWidgetDay.java
+ *        ← scripts/refactor/verify_all.sh SUITES
+ * [실행] NODE_PATH=/opt/node-tools/node_modules node local_server/scripts/test_tide_widget.js
+ * ============================================================================
+ */
+'use strict';
+const path = require('path'), fs = require('fs'), os = require('os'), assert = require('assert'), express = require('express');
+const { execFileSync } = require('child_process');
+let chromium;
+try { ({ chromium } = require('playwright-core')); } catch (e) { try { ({ chromium } = require('playwright')); } catch (e2) { chromium = null; } }
+const root = path.join(__dirname, '../..');
+let pass = 0, fail = 0;
+/** 사례 하나를 돌리고 결과를 찍는다. @param {string} name @param {Function} fn */
+async function check(name, fn) { try { await fn(); console.log('✅', name); pass++; } catch (e) { console.error('❌', name, '—', String(e.message).slice(0, 500)); fail++; } }
+
+/** 앱 본체 흉내(TideWidgetStore 와 같은 약속) — 브라우저 안에서 돈다 */
+function fakeNative(kind) {
+  const N = window.__N = { widgets: 1, points: [], files: {}, picked: {}, saves: 0, done: [], failSave: false };
+  const state = () => JSON.stringify({ widgets: N.widgets, order: N.points.map(p => p.id), saved: Object.fromEntries(N.points.map(p => [p.id, N.files[p.id].at])), picked: N.picked });
+  const save = (json, app) => { if (N.failSave) return false; const o = JSON.parse(json); N.saves++; Object.assign(N.files, o.data); N.points = o.points; if (app) N.picked = {}; return true; };
+  if (kind === 'app') {
+    window.Capacitor = { isNativePlatform: () => true, Plugins: { SeagnalTideWidget: { state: async () => ({ json: state() }), save: async o => { if (!save(o.json, true)) throw new Error('x'); } } } };
+  } else window.SeagnalTideWidgetPick = { state, save: j => save(j, false), picked: (id, on) => { N.picked[id] = on; }, done: id => { N.done.push(id); } };
+}
+
+(async () => {
+  // ⑤ 자바
+  await check('⑤ 자바 계산 — 다음 만조/간조·자정·다시 그릴 때·한국 날짜', () => {
+    try { execFileSync('javac', ['-version'], { stdio: 'ignore' }); } catch (e) { console.log('   (자바 없음 — 이 문항은 건너뜀)'); return; }
+    const d = fs.mkdtempSync(path.join(os.tmpdir(), 'tw-'));
+    const src = path.join(root, 'android/app/src/main/java/com/seagnal/app/tidewidget/TideWidgetDay.java');
+    fs.writeFileSync(path.join(d, 'T.java'), `package com.seagnal.app.tidewidget; import java.util.*;
+      public class T { static void eq(Object a, Object b) { if (!a.equals(b)) throw new AssertionError(a + " != " + b); }
+      public static void main(String[] x) { TimeZone.setDefault(TimeZone.getTimeZone("America/Los_Angeles"));
+        List<TideWidgetDay.Event> e = Arrays.asList(new TideWidgetDay.Event(-34, 238, true), new TideWidgetDay.Event(346, -11, false), new TideWidgetDay.Event(748, 299, true), new TideWidgetDay.Event(1126, 74, false), new TideWidgetDay.Event(1455, 232, true));
+        long t = 1798339800000L; // 2026-12-27 11:50 KST
+        eq(TideWidgetDay.key(t, 0), "20261227"); eq(TideWidgetDay.key(t, 1), "20261228"); eq(TideWidgetDay.key(t, 5), "20270101"); eq(TideWidgetDay.minuteOfDay(t), 710); eq(TideWidgetDay.dateLabel(t), "27일(일)");
+        eq(TideWidgetDay.next(e, 710).min, 748); eq(TideWidgetDay.next(e, 748).min, 1126); eq(TideWidgetDay.next(e, 1200).min, 1455); eq(TideWidgetDay.next(e, 1455) == null, true);
+        eq(TideWidgetDay.clock(1455), "00:15"); eq(TideWidgetDay.clock(-34), "23:26"); eq(TideWidgetDay.today(e).size(), 3);
+        eq(Math.round(TideWidgetDay.levelAt(e, 346)), -11L); eq(Math.round(TideWidgetDay.levelAt(e, 547)), 144L); eq(Double.isNaN(TideWidgetDay.levelAt(e, 1500)), true);
+        eq(TideWidgetDay.nextRefresh(t, e.get(2)), t + 15 * 60000L + 1000L);
+        long t2 = t + 30 * 60000L + 20000L; // 12:20:20 → 만조 12:28 직후
+        eq(TideWidgetDay.nextRefresh(t2, e.get(2)), t + 38 * 60000L + 1000L);
+        long t3 = t + 725 * 60000L; // 23:55 → 자정
+        eq(TideWidgetDay.nextRefresh(t3, e.get(4)), t + 730 * 60000L + 1000L);
+        System.out.println("OK"); } }`);
+    execFileSync('javac', ['-encoding', 'UTF-8', '-d', d, src, path.join(d, 'T.java')], { stdio: ['ignore', 'ignore', 'pipe'] });
+    assert.ok(String(execFileSync('java', ['-cp', d, 'com.seagnal.app.tidewidget.T'], { stdio: ['ignore', 'pipe', 'pipe'] })).includes('OK'));
+    fs.rmSync(d, { recursive: true });
+  });
+
+  if (!chromium) { console.log('playwright 없음 — 화면 문항 건너뜀'); console.log(pass + ' PASS / ' + fail + ' FAIL'); process.exit(fail ? 1 : 0); }
+  const app = express();
+  let block = false;   // 조석표 받기 실패를 흉내 낸다
+  app.use((q, r, n) => (block && q.path.startsWith('/tide_data/points_') && q.path.includes('/p/')) ? r.status(503).end() : n());
+  app.use(express.static(path.join(root, 'client')));
+  app.use('/api', (q, r) => r.status(404).json({ ok: false }));
+  const server = app.listen(0, '127.0.0.1'); await new Promise(r => server.once('listening', r));
+  const base = 'http://127.0.0.1:' + server.address().port;
+  const exe = process.env.PW_CHROME || process.env.SIM_CHROMIUM || process.env.CHROMIUM_EXECUTABLE;
+  const browser = await chromium.launch({ ...(exe ? { executablePath: exe } : {}), headless: true, args: ['--no-sandbox'] });
+  /** 새 저장소로 화면을 연다. 앱 화면 쪽은 필요한 스크립트만 담은 빈 쪽으로 본다(앱 전체를 안 띄워도 되는 파일이라) */
+  async function open(kind, fav, native, before) {
+    const ctx = await browser.newContext({ viewport: { width: 360, height: 640 }, serviceWorkers: 'block' }), page = await ctx.newPage(), errors = [];
+    page.on('pageerror', e => errors.push(e.message)); page.errors = errors;
+    await page.route('**/*', r => r.request().url().startsWith(base) ? r.continue() : r.abort());
+    await page.addInitScript(f => { if (localStorage.getItem('t') == null) { localStorage.setItem('t', '1'); localStorage.setItem('seagnal_tide_fav_v1', JSON.stringify(f)); } }, fav);
+    if (native) await page.addInitScript(fakeNative, native);
+    if (before) await page.addInitScript(before);
+    if (kind === 'pick') { await page.goto(base + '/tide_widget_pick.html'); return page; }
+    await page.route(base + '/t.html', r => r.fulfill({ contentType: 'text/html; charset=utf-8', body: '<!doctype html><body>' +
+      ['/assets/vendor/ol/ol.js', 'tide.js', 'js/ocean-map/layers/tide_points_layer.js', 'js/tide-widget/tide_widget_sync.js'].map(s => `<script src="${s}"></script>`).join('') }));
+    await page.goto(base + '/t.html');
+    return page;
+  }
+  const index = JSON.parse(fs.readFileSync(path.join(root, 'client/tide_data/points_2027/index.json'), 'utf8'));
+  const other = index.find(p => p.name === '지귀도').id;
+  const rows = (y, id) => JSON.parse(fs.readFileSync(path.join(root, `client/tide_data/points_${y}/p/${id}.json`), 'utf8')).rows;
+  const want = row => ['high', 'low'].flatMap(k => [1, 2, 3, 4].filter(i => row[`${k}Tide${i}Time`] != null && row[`${k}Tide${i}Level`] != null)
+    .map(i => [Math.floor(row[`${k}Tide${i}Time`] / 100) * 60 + row[`${k}Tide${i}Time`] % 100, Math.round(row[`${k}Tide${i}Level`]), k[0]])).sort((a, b) => a[0] - b[0]);
+
+  try {
+    let page = await open('app', [72], 'app');
+    await check('① 조석표가 지점 파일과 같은 값(두 해 전 날짜) · 물때 = 월별 물때 창', async () => {
+      const ids = await page.evaluate(() => TideWidgetSync.sync());
+      const N = await page.evaluate(() => window.__N);
+      assert.deepEqual(ids, [72]); assert.deepEqual(N.points, [{ id: 72, name: '서귀포' }]);
+      const all = [...rows(2026, 72).filter(r => r.date >= 20261201), ...rows(2027, 72)].filter(r => want(r).length), days = N.files[72].days;
+      assert.equal(Object.keys(days).length, all.length); assert.ok(all.length > 380, all.length);
+      for (const r of all) assert.deepEqual(days[r.date].e, want(r), String(r.date));
+      assert.ok(all.some(r => want(r).some(e => e[0] < 60)) && all.some(r => want(r).some(e => e[1] < 0)), '0시대·음수 높이가 자료에 없다 — 문항이 아무것도 안 본다');
+      const m = await page.evaluate(async () => (await TidePoints.monthRows({ id: 72, lat: 33.2333, lon: 126.5667 }, 202612)).map(r => [r.date, r.mul]));
+      for (const [d, l] of m) assert.equal(days[d].m, l); assert.equal(days[20261227].m, '11물');
+    });
+    await check('② 이미 맞으면 다시 안 넘긴다 · ☆ 를 켜고 끄면 넘어간다', async () => {
+      assert.equal(await page.evaluate(async () => { await TideWidgetSync.sync(); return __N.saves; }), 1);
+      await page.evaluate(id => TidePoints.toggleFav(id), other);
+      await page.waitForFunction(() => __N.points.length === 2);
+      await page.evaluate(id => TidePoints.toggleFav(id), 72);
+      await page.waitForFunction(() => __N.points.length === 1);
+      assert.equal(await page.evaluate(() => __N.points[0].id), other);
+      await page.evaluate(id => TidePoints.toggleFav(id), other);
+      await page.waitForFunction(() => __N.points.length === 0);
+    });
+    await check('③ 지도 창에서 넣은 것·뺀 것을 앱 화면이 따라간다', async () => {
+      const r = await page.evaluate(async (o) => {
+        __N.picked = { 72: true }; await TideWidgetSync.sync();
+        const a = [TidePoints.favIds(), JSON.parse(localStorage.seagnal_tide_fav_v1), __N.points.map(p => p.id), __N.picked];
+        __N.picked = { 72: false, [o]: true }; await TideWidgetSync.sync();
+        return [a, [TidePoints.favIds(), JSON.parse(localStorage.seagnal_tide_fav_v1), __N.points.map(p => p.id), __N.picked]];
+      }, other);
+      assert.deepEqual(r, [[[72], [72], [72], {}], [[other], [other], [other], {}]]);
+    });
+    await check('③-2 다른 화면이 저장소를 고친 뒤 ☆ 를 눌러도 그 지점이 사라지지 않는다', async () => {
+      const r = await page.evaluate(async (o) => {
+        localStorage.seagnal_tide_fav_v1 = JSON.stringify([41, o]);
+        document.dispatchEvent(new Event('visibilitychange')); await TideWidgetSync.sync();
+        TidePoints.toggleFav(72); await TideWidgetSync.sync(); return JSON.parse(localStorage.seagnal_tide_fav_v1);
+      }, other);
+      assert.deepEqual(r, [41, 72, other]); assert.deepEqual(page.errors, []);
+    });
+    await page.context().close();
+    await check('②-2 앱 본체가 없으면(웹·옛 앱) 자료를 받지 않는다', async () => {
+      const p = await open('app', [72], null); let asked = 0;
+      p.on('request', q => { if (q.url().includes('tide_data')) asked++; });
+      assert.deepEqual(await p.evaluate(() => TideWidgetSync.sync()), []); assert.equal(asked, 0); await p.context().close();
+    });
+    await check('①-2 조석표를 못 받으면 반쪽을 넘기지 않는다', async () => {
+      block = true; const p = await open('app', [72], 'app');
+      const r = await p.evaluate(async () => { const ids = await TideWidgetSync.sync(); return [ids, __N.files]; });
+      block = false; assert.deepEqual(r, [[], {}]); await p.context().close();
+    });
+
+    /** 지점 말풍선을 실제로 누른다 */
+    const tap = async (p, id) => {
+      const pt = index.find(x => x.id === id);
+      await p.waitForFunction(() => window.__map && TidePoints.isOn());
+      await p.waitForFunction(() => window.__map.getLayers().getLength() > 1);
+      await p.evaluate(q => { const v = __map.getView(); v.setCenter(ol.proj.fromLonLat([q.lon, q.lat])); v.setZoom(14.8); }, pt);
+      await p.waitForTimeout(800);
+      const px = await p.evaluate(q => { __map.renderSync(); const a = __map.getPixelFromCoordinate(ol.proj.fromLonLat([q.lon, q.lat])); return a; }, pt);
+      await p.mouse.click(px[0], px[1] - 14); await p.waitForTimeout(500);
+    };
+    // 시험이 지도를 옮길 수 있게 만들어지는 지도를 붙잡아 둔다
+    const hook = () => { let o; Object.defineProperty(window, 'ol', { get: () => o, set: v => { o = v; if (v && v.Map && !v.__h) { v.__h = 1; const M = v.Map; v.Map = function (a) { return (window.__map = new M(a)); }; } } }); };
+    page = await open('pick', [72], 'pick', hook);
+    await check('④ 지도 창 — 전에 해 둔 ★ 가 먼저 들어간다 · 지점을 눌러 추가 → 저장·창 닫기', async () => {
+      await page.waitForFunction(() => __N.points.length === 1);
+      await tap(page, other);
+      assert.equal(await page.textContent('#name'), '지귀도'); assert.equal(await page.textContent('#act'), '즐겨찾기에 추가');
+      if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
+      await page.click('#act'); await page.waitForFunction(() => __N.done.length === 1);
+      const r = await page.evaluate(() => [__N.done, __N.picked, __N.points.map(p => p.id), JSON.parse(localStorage.seagnal_tide_fav_v1), localStorage.getItem('seagnal_tide_points_visible'), localStorage.getItem('seagnal_tide_favonly_v1')]);
+      assert.deepEqual(r, [[other], { [other]: true }, [72, other], [72, other], null, null]);
+      assert.equal(await page.textContent('#act'), '즐겨찾기에서 빼기');
+      await page.click('#act'); await page.waitForFunction(o => __N.picked[o] === false, other);
+      assert.deepEqual(await page.evaluate(() => [__N.done.length, __N.points.map(p => p.id)]), [1, [72]]);
+    });
+    await check('④-2 저장 실패 → 별표를 되돌리고 알린다', async () => {
+      await page.evaluate(() => { __N.failSave = true; }); await page.click('#act');
+      await page.waitForFunction(() => document.getElementById('msg').textContent !== '');
+      assert.deepEqual(await page.evaluate(() => [JSON.parse(localStorage.seagnal_tide_fav_v1), __N.done.length]), [[72], 1]);
+      assert.deepEqual(page.errors, []);
+    });
+  } catch (e) { console.error('❌ 시험이 끝까지 못 감 —', e.message); fail++; }
+  await browser.close(); server.close();
+  console.log(pass + ' PASS / ' + fail + ' FAIL');
+  process.exit(fail ? 1 : 0);
+})();

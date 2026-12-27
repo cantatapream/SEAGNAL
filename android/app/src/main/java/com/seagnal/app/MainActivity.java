@@ -19,6 +19,7 @@ import com.getcapacitor.BridgeWebViewClient;
 import com.seagnal.app.voice.SeagnalAssistantPlugin;
 import com.seagnal.app.locationalert.LocationPermPlugin;
 import com.seagnal.app.update.AppUpdatePlugin;
+import com.seagnal.app.tidewidget.TideWidgetPlugin;
 
 /**
  * SEAGNAL Android 앱의 메인 Activity (Capacitor BridgeActivity 확장).
@@ -84,6 +85,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(SeagnalAssistantPlugin.class);
         registerPlugin(LocationPermPlugin.class);   // 위치 '항상 허용' 네이티브 권한 요청
         registerPlugin(AppUpdatePlugin.class);      // 앱 안 업데이트(Play 유연형) — JS: Capacitor.Plugins.SeagnalAppUpdate
+        registerPlugin(TideWidgetPlugin.class);     // 홈 화면 조석 위젯에 즐겨찾기 넘기기 — JS: Capacitor.Plugins.SeagnalTideWidget
         super.onCreate(savedInstanceState);
     }
 
