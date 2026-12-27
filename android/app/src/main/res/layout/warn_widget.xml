@@ -213,7 +213,8 @@
                     android:textSize="13dp" />
             </LinearLayout>
 
-            <!-- 그 바다의 부이 — 한 줄에 넷(사용자 2026-12-27). 누르면 관측 창. 글은 WarnWidgetProvider.showBuoys 가 채운다 -->
+            <!-- 그 바다의 부이 — 한 줄에 넷(사용자 2026-12-27). 누르면 관측 창. 글은 WarnWidgetProvider.showBuoys 가 채운다.
+                 baselineAligned 를 끄지 않으면 빈 칸의 글줄에 맞추느라 단추가 내려가 아래가 잘린다 -->
             <LinearLayout
                 android:id="@+id/warn_widget_info_buoys"
                 android:layout_width="match_parent"
@@ -226,6 +227,7 @@
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
+                    android:baselineAligned="false"
                     android:orientation="horizontal">
 
                     <include android:id="@+id/warn_widget_buoy1" layout="@layout/warn_widget_buoy" />
@@ -238,6 +240,7 @@
                     android:id="@+id/warn_widget_info_buoys2"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
+                    android:baselineAligned="false"
                     android:orientation="horizontal">
 
                     <include android:id="@+id/warn_widget_buoy5" layout="@layout/warn_widget_buoy" />

@@ -1554,6 +1554,10 @@ reach_eval 20→**18** · xref 0. **기준선은 하나도 건드리지 않았�
 ## 작업 로그 (append-only · 최신이 위)
 > 형식: `### [YYYY-MM-DD HH:MM KST] 🟢착수 / ✅완료 — 제목` + 무엇을·어떻게·진행률·다음.
 
+### [2026-12-27 21:30 KST] ✅완료 — 특보 위젯 시험용 앱(따로 깔림) 제작
+gradle 빌드 종류 widgettest(com.seagnal.app.staging, 「특보위젯 시험」)를 만들어 운영 서버 배포 없이 위젯을 시험할 수 있게 함. 안드로이드 14 가상 휴대폰에서 위젯 놓기·지도·구역 정보·부이·예보·윈디·「저장」 확인. 거기서 나온 결함 2건 수정: 4칸 홈 화면에서 3칸으로 놓임(minWidth 300dp), 부이 단추 아래 잘림(baselineAligned=false). 만드는 법은 client/js/warn-widget/README.md. 남은 일: 사용자의 실제 휴대폰 시험, PR #1856 합치기 승인.
+
+
 ### [2026-12-27 18:13 KST] ✅완료 — 특보 위젯: 구역 정보에 부이 단추(한 줄 4개)와 관측 창 (PR #1856, 합치기 전)
 사용자 「부이는 1번에 좋겠어」 = 도톰한 남색 단추. 부이 이름은 누름 칸과 함께(W.buoys), 파고는 /api/warn-widget/state 의 buoys(buoy_history.latest, 3시간 안)로 약 10분마다 받는다. 누르면 WarnWidgetZoneActivity → warn_widget_zone.html?show=buoy. 낮은 위젯은 부이 → 예보 단추 차례로 뺀다. 확인: 운영 자료로 창 세 가지(기상부이·등표·값 없음)와 없는 번호, 누름 칸 자료(바다 44곳 중 41곳에 부이), 자바는 대역으로 컴파일. 실제 휴대폰 시험은 아직.
 
