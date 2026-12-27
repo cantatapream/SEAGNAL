@@ -925,6 +925,7 @@ const titles = (push, re) => push.sent.filter((p) => re.test(p.title));
         const cj = fs.readFileSync(path.join(__dirname, '../../client/js/ai-chat/ai_chat.js'), 'utf8');
         assert.ok(/ADMIN_ORDER = \['⚠수치검증', '자동반영'/.test(cj) && /renderAutorunCards\(document\.getElementById\('nryaAutorunHost'\)\)/.test(cj), '앱 「자동반영」 방');
         assert.ok(/legalPost\('\/api\/legal\/autorun\/prs\/' \+ encodeURIComponent\(n\) \+ '\/merge'/.test(cj) && /한 번 더 누르면 실행/.test(cj), '머지 버튼은 두 번 눌러야');
+        assert.ok(/refreshAdminStats\(\);[^\n]*\n\s*listEl\.innerHTML = head \+ \(prs\.length/.test(cj), '목록을 읽으면 위 「자동반영」 숫자도 다시 센다(목록은 비었는데 숫자 1 이 남던 것 — 2026-12-26)');
         const sv = fs.readFileSync(path.join(__dirname, '../server.js'), 'utf8');
         assert.ok(/require\('\.\/services\/nariya_pr_merge'\)\.start\(\)/.test(sv), '시작 때 검사 기다리던 PR 되살림');
     });
