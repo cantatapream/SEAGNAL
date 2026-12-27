@@ -7,7 +7,7 @@ P=com.seagnal.app.tidetest; W=com.seagnal.app.tidewidget
 FAIL=0
 shot() { adb exec-out screencap -p > "shots/$1.png"; echo "── $1"; }
 dump() { adb shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1; adb pull /sdcard/u.xml u.xml >/dev/null 2>&1; }
-# 화면에서 글자·설명·부품 이름이 맞는 n번째(0부터) 것의 가운데를 찾는다. 예: find '즐겨찾기에 추가' · find tide_widget_day 3
+# 화면에서 글자·설명·부품 이름이 맞는 n번째(0부터) 것의 가운데를 찾는다. 예: find "$3곳 추가" · find tide_widget_day 3
 find() {
   dump; python3 - "$1" "${2:-0}" <<'PY'
 import html,re,sys
@@ -30,7 +30,7 @@ top() { if adb shell dumpsys activity activities | grep -E 'topResumedActivity|m
 texts() { dump; python3 -c "import re;s=open('u.xml',encoding='utf-8').read();print('글자:',' | '.join(t for t in re.findall(r' (?:text|content-desc)=\"([^\"]+)\"',s))[:1200])"; }
 # 지도 창의 웹 화면 안에서 누른다(왼쪽 위에서 잰 dp)
 web() { adb shell input tap $(($1 * DPI / 160 + WX)) $(($2 * DPI / 160 + WY)); }
-# 지도에서 묶음 말풍선($1 $2)을 눌러 확대한 뒤, 지점 하나가 잡힐 때까지 둘레를 눌러 추가한다
+# 지도에서 묶음 말풍선($1 $2)을 눌러 확대한 뒤, 지점 $3 곳이 잡힐 때까지 둘레를 눌러 한꺼번에 추가한다
 pick() {
   local at dx dy
   tap '1. 조석 지점 고르기'; sleep 25; shot "2_map_$1"; dump
@@ -40,7 +40,7 @@ m=re.search(r'class=\"android.webkit.WebView\"[^>]*bounds=\"\[(\d+),(\d+)\]',ope
   web "$1" "$2"; sleep 4
   for dy in 0 -60 60 -120 120 -180; do for dx in 0 60 -60 120 -120; do
     web $((205 + dx)) $((330 + dy)); sleep 1.5
-    at=$(find '즐겨찾기에 추가')
+    at=$(find "$3곳 추가")
     if [ -n "$at" ]; then shot "2_picked_$1"; texts; adb shell input tap $at; sleep 12; top TideTestActivity; return; fi
   done; done
   echo "❌ 지점을 못 골랐다"; FAIL=1; shot 2_fail; adb shell input keyevent BACK; sleep 2
@@ -48,7 +48,7 @@ m=re.search(r'class=\"android.webkit.WebView\"[^>]*bounds=\"\[(\d+),(\d+)\]',ope
 adb install -r "$1"; adb logcat -c
 DPI=$(adb shell wm density | grep -oE '[0-9]+' | tail -1)
 adb shell am start -n $P/$W.TideTestActivity; sleep 6; shot 1_app
-pick 215 393; pick 329 322; shot 3_picked_all
+pick 215 393 2; pick 329 322 1; shot 3_picked_all
 # 고르는 화면에서 그 위젯이 보일 때까지 밀고 「홈 화면에 추가」를 누른다. 예: put 5
 put() {
   local i

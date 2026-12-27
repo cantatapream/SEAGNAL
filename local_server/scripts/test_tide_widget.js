@@ -8,7 +8,7 @@
  *  ① 앱 화면: ★ 지점의 조석표가 지점 파일과 같은 값으로 넘어간다(0시대·음수 높이 포함) · 물때는 월별 물때 창과, 해·달은 앱 화면과 같다
  *  ② 이미 맞으면 다시 안 넘긴다 · ☆ 를 켜고 끄면 바로 넘어간다 · 웹(앱 본체 없음)에서는 아무 일도 없다
  *  ③ 지도 창에서 고른 것(picked)을 앱 화면이 따라간다 — 넣기·빼기 둘 다
- *  ④ 지도 창: 지점을 눌러 추가 → 저장·고른 표시·창 닫기 / 저장 실패 → 별표를 되돌리고 알린다 / 앱의 「조석」 스위치 저장값을 안 건드린다
+ *  ④ 지도 창: 여러 지점을 골라 한꺼번에 추가·빼기 → 저장·고른 표시·창 닫기 / 저장 실패 → 별표를 되돌리고 알린다 / 앱의 「조석」 스위치 저장값을 안 건드린다
  *  ⑤ 자바 계산: 다음 만조/간조 · 자정 넘김 · 다시 그릴 때 · 한국 날짜(기기 시간대와 무관) · 높이 나누기 · 정조 예측 이어 붙이기 · 해 높이 · 특보 배지 규칙
  *  ⑥ 지점 → 특보구역 표에 모든 지점이 있다
  * [시각 의존] 자료 비교는 고정 날짜로 한다.
@@ -221,22 +221,32 @@ function fakeNative(kind) {
     // 시험이 지도를 옮길 수 있게 만들어지는 지도를 붙잡아 둔다
     const hook = () => { let o; Object.defineProperty(window, 'ol', { get: () => o, set: v => { o = v; if (v && v.Map && !v.__h) { v.__h = 1; const M = v.Map; v.Map = function (a) { return (window.__map = new M(a)); }; } } }); };
     page = await open('pick', [72], 'pick', hook);
-    await check('④ 지도 창 — 전에 해 둔 ★ 가 먼저 들어간다 · 지점을 눌러 추가 → 저장·창 닫기', async () => {
+    const fav = () => page.evaluate(() => JSON.parse(localStorage.seagnal_tide_fav_v1));
+    const picks = () => page.$$eval('#picks button', b => b.map(x => x.textContent));
+    await check('④ 지도 창 — 전에 해 둔 ★ 가 먼저 들어간다 · 여러 곳을 눌러도 저장 전에는 그대로 · 단추 하나로 한꺼번에 저장 → 창 닫기', async () => {
       await page.waitForFunction(() => __N.points.length === 1);
-      await tap(page, other);
-      assert.equal(await page.textContent('#name'), '지귀도'); assert.equal(await page.textContent('#act'), '즐겨찾기에 추가');
+      await tap(page, other); await tap(page, 41);
+      assert.equal((await picks()).length, 2); assert.equal((await picks())[0], '지귀도 ✕'); assert.equal(await page.textContent('#act'), '2곳 추가');
       if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
+      assert.deepEqual([await fav(), await page.evaluate(() => __N.points.length)], [[72], 1]);
+      await tap(page, 41); assert.equal(await page.textContent('#act'), '1곳 추가'); await tap(page, 41);   // 다시 누르면 취소
       await page.click('#act'); await page.waitForFunction(() => __N.done.length === 1);
-      const r = await page.evaluate(() => [__N.done, __N.picked, __N.points.map(p => p.id), JSON.parse(localStorage.seagnal_tide_fav_v1), localStorage.getItem('seagnal_tide_points_visible'), localStorage.getItem('seagnal_tide_favonly_v1')]);
-      r[1] = r[1][other].on; assert.deepEqual(r, [[other], true, [72, other], [72, other], null, null]);
-      assert.equal(await page.textContent('#act'), '즐겨찾기에서 빼기');
-      await page.click('#act'); await page.waitForFunction(o => __N.picked[o].on === false, other);
-      assert.deepEqual(await page.evaluate(() => [__N.done.length, __N.points.map(p => p.id)]), [1, [72]]);
+      const r = await page.evaluate(() => [__N.done, __N.picked, __N.points.map(p => p.id), localStorage.getItem('seagnal_tide_points_visible'), localStorage.getItem('seagnal_tide_favonly_v1')]);
+      const all = [72, 41, other].sort((a, b) => a - b);
+      r[1] = [r[1][other].on, r[1][41].on]; assert.deepEqual(r, [[other], [true, true], all, null, null]); assert.deepEqual(await fav(), all);
+      assert.deepEqual(await picks(), []);
     });
-    await check('④-2 저장 실패 → 별표를 되돌리고 알린다', async () => {
-      await page.evaluate(() => { __N.failSave = true; }); await page.click('#act');
+    await check('④-1 ★ 를 누르면 「빼기」 — 빼기만 하면 띄울 지점은 바꾸지 않는다(done 0)', async () => {
+      await tap(page, 41); await tap(page, other); assert.equal(await page.textContent('#act'), '2곳 빼기');
+      await page.click('#act'); await page.waitForFunction(() => __N.done.length === 2);
+      assert.deepEqual(await page.evaluate(o => [__N.done[1], __N.picked[o].on, __N.points.map(p => p.id)], other), [0, false, [72]]);
+    });
+    await check('④-2 저장 실패 → 별표를 되돌리고 알린다 · 고른 것은 남아 다시 누르면 들어간다', async () => {
+      await tap(page, other); await page.evaluate(() => { __N.failSave = true; }); await page.click('#act');
       await page.waitForFunction(() => document.getElementById('msg').textContent !== '');
-      assert.deepEqual(await page.evaluate(() => [JSON.parse(localStorage.seagnal_tide_fav_v1), __N.done.length]), [[72], 1]);
+      assert.deepEqual([await fav(), await picks(), await page.evaluate(() => __N.done.length)], [[72], ['지귀도 ✕'], 2]);
+      await page.evaluate(() => { __N.failSave = false; }); await page.click('#act'); await page.waitForFunction(() => __N.done.length === 3);
+      assert.deepEqual((await fav()).length, 2);
       assert.deepEqual(page.errors, []);
     });
   } catch (e) { console.error('❌ 시험이 끝까지 못 감 —', e.message); fail++; }

@@ -109,9 +109,9 @@ public class TideWidgetPickActivity extends Activity {
         @JavascriptInterface public void picked(int id, boolean on) throws Exception {
             TideWidgetStore.picked(getApplicationContext(), id, on);
         }
-        /** 추가한 지점을 이 위젯에 띄우고 창을 닫는다. */
+        /** 추가한 지점을 이 위젯에 띄우고 창을 닫는다. 빼기만 했으면 0 — 띄울 곳은 그대로 둔다. */
         @JavascriptInterface public void done(int id) {
-            if (widgetId != AppWidgetManager.INVALID_APPWIDGET_ID) TideWidgetStore.select(getApplicationContext(), widgetId, id);
+            if (id != 0 && widgetId != AppWidgetManager.INVALID_APPWIDGET_ID) TideWidgetStore.select(getApplicationContext(), widgetId, id);
             TideWidgetProvider.refresh(getApplicationContext());
             runOnUiThread(TideWidgetPickActivity.this::finish);
         }

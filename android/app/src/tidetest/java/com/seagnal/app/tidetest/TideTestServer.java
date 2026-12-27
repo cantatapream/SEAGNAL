@@ -56,15 +56,15 @@ public class TideTestServer extends ContentProvider {
             for (int i = 0; i < size && in.read() >= 0; i++) { /* 보낸 내용은 쓰지 않는다 */ }
             if (first.length < 2 || !first[1].startsWith("/")) return;
             String path = first[1].split("\\?")[0];
-            if (!"GET".equals(first[0])) { send(s, 200, "application/json", "{\"ok\":true}".getBytes()); return; }
+            if (!"GET".equals(first[0])) { send(s, 200, "application/json", null, "{\"ok\":true}".getBytes()); return; }
             try (InputStream file = getContext().getAssets().open("tidetest" + path)) {
-                send(s, 200, path.endsWith(".html") ? "text/html; charset=utf-8" : path.endsWith(".css") ? "text/css; charset=utf-8" : "text/javascript; charset=utf-8", all(file));
+                send(s, 200, path.endsWith(".html") ? "text/html; charset=utf-8" : path.endsWith(".css") ? "text/css; charset=utf-8" : "text/javascript; charset=utf-8", null, all(file));
                 return;
             } catch (FileNotFoundException e) { /* 담아 두지 않은 파일은 운영 서버에서 */ }
             HttpURLConnection h = live(first[1]);
             int code = h.getResponseCode();
             InputStream body = code < 400 ? h.getInputStream() : h.getErrorStream();
-            send(s, code, h.getContentType(), body == null ? new byte[0] : all(body));
+            send(s, code, h.getContentType(), h.getHeaderField("Cache-Control"), body == null ? new byte[0] : all(body));
         } catch (Exception e) { Log.w(TAG, "응답 실패", e); }
     }
 
@@ -75,9 +75,9 @@ public class TideTestServer extends ContentProvider {
         return h;
     }
 
-    private static void send(Socket s, int code, String type, byte[] body) throws IOException {
+    private static void send(Socket s, int code, String type, String cache, byte[] body) throws IOException {
         OutputStream out = s.getOutputStream();
-        out.write(("HTTP/1.1 " + code + " .\r\nContent-Type: " + type + "\r\nContent-Length: " + body.length + "\r\nConnection: close\r\n\r\n").getBytes("UTF-8"));
+        out.write(("HTTP/1.1 " + code + " .\r\nContent-Type: " + type + (cache == null ? "" : "\r\nCache-Control: " + cache) + "\r\nContent-Length: " + body.length + "\r\nConnection: close\r\n\r\n").getBytes("UTF-8"));
         out.write(body);
         out.flush();
     }

@@ -241,11 +241,14 @@
     /**
      * 즐겨찾기를 켜거나 끄고 지도 말풍선을 다시 그린다. 예: toggleFav(511) → true(켜짐)
      * [연계] ← ocean_cctv.js _onSheetFavBtnClick(조석 지점 시트의 ☆) — 화면 하단 즐겨찾기 줄에는 넣지 않는다(사용자 정정)
-     * @param {number} id - 지점 id @returns {boolean} 바뀐 뒤 상태
+     * @param {number} id - 지점 id
+     * @param {boolean} [draft] - true 면 지도에만 보이고 저장·알림은 하지 않는다 ← js/tide-widget/tide_widget_pick.js(여러 곳을 고르는 동안)
+     * @returns {boolean} 바뀐 뒤 상태
      */
-    function toggleFav(id) {
+    function toggleFav(id, draft) {
         var f = _favLoad();
         if (f[id]) delete f[id]; else f[id] = true;
+        if (draft) { _refreshBubbles(true); return !!f[id]; }
         try { localStorage.setItem(LS_FAV, JSON.stringify(Object.keys(f).map(Number))); } catch (e) { console.warn('[TidePoints] 즐겨찾기 저장 실패:', e); }
         // 마지막 즐겨찾기를 지웠는데 「즐겨찾기만 보기」가 켜져 있으면 지도가 텅 빈다 — 전체 보기로 돌린다
         if (_favOnlyLoad() && !favCount()) setFavOnly(false);

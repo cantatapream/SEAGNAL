@@ -13,11 +13,13 @@
         html, body { margin: 0; height: 100%; }
         body { display: flex; flex-direction: column; font-family: 'Pretendard', 'Noto Sans KR', sans-serif; color: #12305c; background: #fff; }
         #map { flex: 1; min-height: 0; background: #cfe3f5; }
-        #bar { display: flex; align-items: center; gap: 12px; min-height: 72px; padding: 12px 18px; }
-        #name { flex: 1; font-size: 15px; color: #4b5875; }
-        #bar.picked #name { font-size: 18px; font-weight: 700; color: #12305c; }
-        #act { min-height: 48px; padding: 0 18px; border: 0; border-radius: 12px; background: #1f5fbf; color: #fff; font-family: inherit; font-size: 15px; font-weight: 700; }
-        #act.off { background: #e6ebf3; color: #12305c; }
+        #bar { display: flex; flex-direction: column; justify-content: center; gap: 12px; min-height: 72px; padding: 12px 18px; }
+        #name { font-size: 15px; line-height: 1.45; color: #4b5875; }
+        #picks { display: flex; flex-wrap: wrap; gap: 8px; max-height: 144px; overflow-y: auto; }
+        #picks:empty { display: none; }
+        #picks button { min-height: 44px; padding: 0 12px; border: 1px solid #e0a100; border-radius: 22px; background: #fff3bf; color: #5a3d00; font-family: inherit; font-size: 15px; font-weight: 700; }
+        #picks button.off { border-color: #b9c3d3; background: #e6ebf3; color: #12305c; }
+        #act { min-height: 48px; padding: 0 18px; border: 0; border-radius: 12px; background: #1f5fbf; color: #fff; font-family: inherit; font-size: 16px; font-weight: 700; }
         #act:disabled { opacity: .6; }
         #act[hidden] { display: none; }
         #msg { padding: 0 18px; color: #c0392b; font-size: 14px; }
@@ -26,15 +28,15 @@
 </head>
 <body>
     <div id="map"></div>
-    <div id="bar"><span id="name"></span><button id="act" type="button" hidden></button></div>
+    <div id="bar"><span id="name"></span><div id="picks"></div><button id="act" type="button" hidden></button></div>
     <div id="msg" role="alert"></div>
     <script src="/assets/vendor/ol/ol.js"></script>
     <script src="/assets/vendor/suncalc/suncalc.min.js"></script>
     <script src="tide.js?v=Icon_20261209"></script>
     <script src="js/shared/ui/map_font.js?v=MapFont_20261211"></script>
     <script src="js/ocean-map/map/ocean_map.js?v=PinCanvasStatsB_20261214"></script>
-    <script src="js/ocean-map/layers/tide_points_layer.js?v=TideWidget_20261227"></script>
+    <script src="js/ocean-map/layers/tide_points_layer.js?v=TideWidgetC_20261227"></script>
     <script src="js/tide-widget/tide_widget_sync.js?v=TideWidgetB_20261227"></script>
-    <script src="js/tide-widget/tide_widget_pick.js?v=TideWidget_20261227"></script>
+    <script src="js/tide-widget/tide_widget_pick.js?v=TideWidgetC_20261227"></script>
 </body>
 </html>
