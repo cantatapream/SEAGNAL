@@ -19,12 +19,14 @@ import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
 
+import com.seagnal.app.BuildConfig;
 import com.seagnal.app.R;
 
 /**
  * 조석 위젯의 [＋]를 누르면 홈 화면 위에 뜨는 「지도만 있는 창」. 앱 본 화면(MainActivity)은 열지 않는다.
  *
  * 지도는 우리 서버의 tide_widget_pick.html 이다 — 앱 화면과 같은 주소라 즐겨찾기 저장소(localStorage)를 함께 쓴다.
+ * (시험용 앱 tidetest 만 앱 안의 작은 서버를 가리킨다 — build.gradle TIDE_WIDGET_SERVER)
  * 다른 주소로는 옮겨 가지 못하게 막는다(window.SeagnalTideWidgetPick 을 우리 화면만 부르게).
  *
  * [연계] ← TideWidgetProvider(＋) / → client/tide_widget_pick.html · js/tide-widget/tide_widget_pick.js · TideWidgetStore
@@ -32,7 +34,7 @@ import com.seagnal.app.R;
 public class TideWidgetPickActivity extends Activity {
 
     private static final String TAG = "TideWidget";
-    private static final String URL = "https://seagnal-server.fly.dev/tide_widget_pick.html";
+    private static final String URL = BuildConfig.TIDE_WIDGET_SERVER + "/tide_widget_pick.html";
 
     private WebView web;
     private View error;

@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 특보 배지를 누르면 홈 화면 위에 뜨는 작은 창. 특보마다 tide_widget_alert_item.xml 이 하나씩 들어간다(TideWidgetAlertActivity). -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="310dp"
+    android:layout_height="wrap_content"
+    tools:ignore="SpUsage,HardcodedText">
+
+    <ScrollView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content">
+
+        <LinearLayout
+            android:id="@+id/tide_widget_alert_box"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:paddingLeft="20dp"
+            android:paddingTop="18dp"
+            android:paddingRight="20dp"
+            android:paddingBottom="18dp">
+
+            <TextView
+                android:id="@+id/tide_widget_alert_name"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginRight="30dp"
+                android:textColor="#12305C"
+                android:textSize="19dp"
+                android:textStyle="bold" />
+        </LinearLayout>
+    </ScrollView>
+
+    <TextView
+        android:id="@+id/tide_widget_alert_close"
+        android:layout_width="48dp"
+        android:layout_height="48dp"
+        android:layout_gravity="top|right"
+        android:layout_margin="4dp"
+        android:contentDescription="닫기"
+        android:gravity="center"
+        android:text="✕"
+        android:textColor="#12305C"
+        android:textSize="17dp" />
+</FrameLayout>

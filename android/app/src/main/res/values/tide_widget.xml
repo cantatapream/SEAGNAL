@@ -1,12 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="tide_widget_label">조석·물때</string>
-    <string name="tide_widget_description">즐겨찾기한 조석 지점의 물때와 다음 만조·간조를 보여 줍니다</string>
+    <string name="tide_widget_description">즐겨찾기한 조석 지점의 물때와 만조·간조, 특보를 보여 줍니다</string>
     <!-- [＋] 지도 창 — 뒤의 홈 화면이 어둡게 비친다 -->
     <style name="TideWidgetPickTheme" parent="android:Theme.Material.Light.NoActionBar">
         <item name="android:windowIsTranslucent">true</item>
         <item name="android:windowBackground">@android:color/transparent</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:windowAnimationStyle">@android:style/Animation.InputMethod</item>
+    </style>
+    <!-- 특보 배지를 누르면 뜨는 작은 창 -->
+    <style name="TideWidgetAlertTheme" parent="android:Theme.Material.Light.Dialog.NoActionBar">
+        <item name="android:windowBackground">@drawable/tide_widget_alert_bg</item>
+        <item name="android:windowCloseOnTouchOutside">true</item>
+        <item name="android:windowMinWidthMajor">0dp</item>
+        <item name="android:windowMinWidthMinor">0dp</item>
     </style>
 </resources>

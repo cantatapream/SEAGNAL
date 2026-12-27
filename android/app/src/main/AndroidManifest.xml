@@ -60,7 +60,7 @@
             </intent-filter>
         </service>
 
-        <!-- 홈 화면 조석 위젯(tidewidget/) — 위젯 본체와 [＋] 지도 창. 지도 창은 앱 본 화면과 따로 뜨고 최근 앱 목록에 남지 않는다 -->
+        <!-- 홈 화면 조석 위젯(tidewidget/) — 위젯 본체와 [＋] 지도 창 · 특보 배지 창. 두 창은 앱 본 화면과 따로 뜨고 최근 앱 목록에 남지 않는다 -->
         <receiver
             android:name=".tidewidget.TideWidgetProvider"
             android:exported="false"
@@ -83,6 +83,12 @@
             android:exported="false"
             android:taskAffinity="com.seagnal.app.tidewidget"
             android:theme="@style/TideWidgetPickTheme" />
+        <activity
+            android:name=".tidewidget.TideWidgetAlertActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:taskAffinity="com.seagnal.app.tidewidget"
+            android:theme="@style/TideWidgetAlertTheme" />
     </application>
 
     <!-- [GPS 는 있으면 쓰고 없어도 된다 — 2026-11-20]

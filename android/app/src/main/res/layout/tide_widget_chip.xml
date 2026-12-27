@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 낮은 위젯의 지역 단추 하나. 고른 지역의 흰 바탕은 TideWidgetProvider.chips 가 넣는다. -->
+<TextView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="wrap_content"
+    android:layout_height="match_parent"
+    android:id="@+id/tide_widget_chip"
+    android:gravity="center"
+    android:maxLines="1"
+    android:paddingLeft="8dp"
+    android:paddingRight="8dp"
+    android:textColor="#B9C3DD"
+    android:textSize="14dp"
+    tools:ignore="SpUsage" />

@@ -1,0 +1,77 @@
+#!/usr/bin/env bash
+# 조석 시험용 앱을 가상 휴대폰에 깔아 지점을 고르고 위젯을 놓은 뒤, 날짜·지역·특보 배지·추가 줄을 눌러 화면을 찍는다(shots/*.png). 사람이 그림을 본다.
+# 부르는 곳: .github/workflows/build-apk.yml (tide_test)
+set -u
+mkdir -p shots
+P=com.seagnal.app.tidetest; W=com.seagnal.app.tidewidget
+FAIL=0
+shot() { adb exec-out screencap -p > "shots/$1.png"; echo "── $1"; }
+dump() { adb shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1; adb pull /sdcard/u.xml u.xml >/dev/null 2>&1; }
+# 화면에서 글자·설명·부품 이름이 맞는 n번째(0부터) 것의 가운데를 찾는다. 예: find '즐겨찾기에 추가' · find tide_widget_day 3
+find() {
+  dump; python3 - "$1" "${2:-0}" <<'PY'
+import html,re,sys
+s=open('u.xml',encoding='utf-8').read();hits=[]
+for n in re.findall(r'<node [^>]*>',s):
+    a={k:html.unescape(v) for k,v in re.findall(r'([\w-]+)="([^"]*)"',n)}
+    if any(re.fullmatch(sys.argv[1],a.get(k,'')) for k in('text','content-desc')) or a.get('resource-id','').endswith('/'+sys.argv[1]):
+        x1,y1,x2,y2=map(int,re.findall(r'\d+',a['bounds']));hits.append(((x1+x2)//2,(y1+y2)//2))
+if len(hits)>int(sys.argv[2]): print(*hits[int(sys.argv[2])])
+PY
+}
+tap() {
+  local at; at=$(find "$@")
+  if [ -z "$at" ]; then echo "❌ 못 찾음: $*"; FAIL=1; return 1; fi
+  echo "누름: $* ($at)"; adb shell input tap $at
+}
+# 지금 맨 위에 뜬 화면이 이것인가
+top() { if adb shell dumpsys activity activities | grep -E 'topResumedActivity|mResumedActivity' | grep -q "$1"; then echo "✅ 떠 있음: $1"; else echo "❌ 안 떠 있음: $1"; FAIL=1; fi; }
+# 지금 화면에 적힌 글자를 로그에 적는다
+texts() { dump; python3 -c "import re;s=open('u.xml',encoding='utf-8').read();print('글자:',' | '.join(t for t in re.findall(r' (?:text|content-desc)=\"([^\"]+)\"',s))[:1200])"; }
+# 지도 창의 웹 화면 안에서 누른다(왼쪽 위에서 잰 dp)
+web() { adb shell input tap $(($1 * DPI / 160 + WX)) $(($2 * DPI / 160 + WY)); }
+# 지도에서 묶음 말풍선($1 $2)을 눌러 확대한 뒤, 지점 하나가 잡힐 때까지 둘레를 눌러 추가한다
+pick() {
+  local at dx dy
+  tap '1. 조석 지점 고르기'; sleep 25; shot "2_map_$1"; dump
+  read -r WX WY <<<"$(python3 -c "
+import re
+m=re.search(r'class=\"android.webkit.WebView\"[^>]*bounds=\"\[(\d+),(\d+)\]',open('u.xml',encoding='utf-8').read());print(*(m.groups() if m else (0,0)))")"
+  web "$1" "$2"; sleep 4
+  for dy in 0 -60 60 -120 120 -180; do for dx in 0 60 -60 120 -120; do
+    web $((205 + dx)) $((330 + dy)); sleep 1.5
+    at=$(find '즐겨찾기에 추가')
+    if [ -n "$at" ]; then shot "2_picked_$1"; texts; adb shell input tap $at; sleep 12; top TideTestActivity; return; fi
+  done; done
+  echo "❌ 지점을 못 골랐다"; FAIL=1; shot 2_fail; adb shell input keyevent BACK; sleep 2
+}
+adb install -r "$1"; adb logcat -c
+DPI=$(adb shell wm density | grep -oE '[0-9]+' | tail -1)
+adb shell am start -n $P/$W.TideTestActivity; sleep 6; shot 1_app
+pick 215 393; pick 329 322; shot 3_picked_all
+tap '2. 홈 화면에 위젯 추가'; sleep 5; shot 4_ask
+tap '(?i)add to home screen|add automatically|add'; sleep 4
+adb shell input keyevent HOME; sleep 20; shot 5_home; texts
+tap tide_widget_day 2; sleep 4; shot 6_day3
+tap tide_widget_day 0; sleep 3
+tap tide_widget_row_name; sleep 4; shot 7_other_place
+# 특보가 없는 날에도 배지와 창을 볼 수 있게 자료를 지어 넣는다(가상 휴대폰 안에서만)
+python3 - "$(adb shell date +%s | tr -d '\r')000" <<'PY'
+import json,sys
+z=json.load(open('android/app/src/main/res/raw/tide_widget_zones.json'));n=int(sys.argv[1])
+w=lambda k,l:{"wrnTp":k,"wrnLvl":l,"tmFc":"2026년 12월 27일 10시 00분","tmEf":"2026년 12월 27일 12시 00분","tmCc":"29일 오전(09시~12시)"}
+json.dump({"tryAt":n,"seaAt":n,"landAt":n,"sea":{s:{"c":w("풍랑","주의보"),"u":w("풍랑","경보")} for s in z["sea"]},
+ "land":{l[0]:{"kind":"강풍","level":"주의보","efMs":n+7200000,"relMs":0,"clr":"","tmFc":"2026-12-27 10:00:00.0"} for l in z["land"]}},open('alerts.json','w'),ensure_ascii=False)
+PY
+adb push alerts.json /data/local/tmp/alerts.json >/dev/null; adb shell chmod 644 /data/local/tmp/alerts.json
+adb shell "run-as $P cp /data/local/tmp/alerts.json files/tide_widget/alerts.json"
+tap tide_widget_day 1; sleep 2; tap tide_widget_day 0; sleep 4; shot 8_badges
+tap tide_widget_badge; sleep 4; shot 9_alert; top TideWidgetAlertActivity; texts; adb shell input keyevent BACK; sleep 3
+tap tide_widget_row_badge; sleep 4; shot 10_alert_from_list; top TideWidgetAlertActivity; adb shell input keyevent BACK; sleep 3
+tap tide_widget_more; sleep 8; shot 11_more; top TideWidgetPickActivity; adb shell input keyevent BACK; sleep 3
+tap tide_widget_add; sleep 8; top TideWidgetPickActivity; adb shell input keyevent BACK; sleep 3; shot 12_end
+adb shell "run-as $P ls -la files/tide_widget"
+adb logcat -d | grep -E "TideWidget|TideTestServer|AndroidRuntime|RemoteViews|Background activity|AppWidget|Firebase" | tail -80 > shots/log.txt
+cat shots/log.txt
+grep -q "FATAL EXCEPTION" shots/log.txt && FAIL=1
+exit $FAIL

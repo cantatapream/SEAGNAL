@@ -26,11 +26,12 @@ import java.util.Locale;
  * 못 받으면 받아 둔 것을 쓰고, 그것도 없으면 위젯에서 정조·최강 표시만 빠진다.
  *
  * [보관] files/tide_widget/<id>.cur.json : {"at":받은 때(밀리초),"days":{"20261227":{"s":[[15,0.1]],"p":[[18,0.7]]}}}
- * [연계] ← TideWidgetProvider / → GET /api/ocean/khoa-stream-day (local_server/routes/ocean1.js)
+ * [연계] ← TideWidgetProvider · TideWidgetAlerts(get·text) / → GET /api/ocean/khoa-stream-day (local_server/routes/ocean1.js)
  */
 final class TideWidgetCurrent {
 
-    private static final String API = "https://seagnal-server.fly.dev/api/ocean/khoa-stream-day";
+    static final String SERVER = "https://seagnal-server.fly.dev";
+    private static final String API = SERVER + "/api/ocean/khoa-stream-day";
     private static final double FAR_KM = 15;   // 앱 화면(tide_points_layer.js FAR_KM)과 같다 — 예측 칸이 이보다 멀면 보여 주지 않는다
     private static final long EVERY = 3 * 3600000L;
 
@@ -85,7 +86,7 @@ final class TideWidgetCurrent {
             JSONObject old = read(c, pt.id).optJSONObject("days"), days = new JSONObject();
             for (int d = 0; d <= 1; d++) {
                 String key = TideWidgetDay.key(now, d);
-                JSONObject r = get(String.format(Locale.US, "%s?lat=%.5f&lon=%.5f&date=%s", API, pt.lat, pt.lon, key));
+                JSONObject r = get(String.format(Locale.US, "%s?lat=%.5f&lon=%.5f&date=%s", API, pt.lat, pt.lon, key), null);
                 if (!r.optBoolean("success") || r.isNull("km")) return false;   // 서버가 막 켜져 예측이 아직 없다
                 if (r.getDouble("km") > FAR_KM) break;
                 JSONArray hours = r.getJSONArray("hours");
@@ -118,19 +119,23 @@ final class TideWidgetCurrent {
         return out;
     }
 
-    private static JSONObject get(String url) throws IOException, JSONException {
+    /** @param opened 응답 머리글을 봐야 하면 한 칸짜리 배열(연결을 담아 준다), 아니면 null */
+    static JSONObject get(String url, HttpURLConnection[] opened) throws IOException, JSONException {
         HttpURLConnection h = (HttpURLConnection) new URL(url).openConnection();
+        if (opened != null) opened[0] = h;
         try {
             h.setConnectTimeout(2000); h.setReadTimeout(2000);   // 위젯 신호 처리는 10초 안에 끝나야 한다(두 번 받아도 8초)
             if (h.getResponseCode() != 200) throw new IOException("응답 " + h.getResponseCode());
-            try (InputStream in = h.getInputStream()) {
-                ByteArrayOutputStream b = new ByteArrayOutputStream();
-                byte[] buf = new byte[4096];
-                for (int n; (n = in.read(buf)) > 0; ) b.write(buf, 0, n);
-                return new JSONObject(new String(b.toByteArray(), StandardCharsets.UTF_8));
-            }
+            try (InputStream in = h.getInputStream()) { return new JSONObject(text(in)); }
         } finally {
             h.disconnect();
         }
+    }
+
+    static String text(InputStream in) throws IOException {
+        ByteArrayOutputStream b = new ByteArrayOutputStream();
+        byte[] buf = new byte[4096];
+        for (int n; (n = in.read(buf)) > 0; ) b.write(buf, 0, n);
+        return new String(b.toByteArray(), StandardCharsets.UTF_8);
     }
 }

@@ -47,10 +47,27 @@ final class TideWidgetDay {
         return c.get(Calendar.HOUR_OF_DAY) * 60 + c.get(Calendar.MINUTE);
     }
 
-    /** 날짜 글자. 예: "27일(일)" */
-    static String dateLabel(long now) {
-        Calendar c = cal(now, 0);
-        return c.get(Calendar.DAY_OF_MONTH) + "일(" + "일월화수목금토".charAt(c.get(Calendar.DAY_OF_WEEK) - 1) + ")";
+    /** 요일(0 = 일요일)과 날짜. 예: (2026-12-27, 0) → {0, 27} */
+    static int[] dayOf(long now, int addDays) {
+        Calendar c = cal(now, addDays);
+        return new int[]{c.get(Calendar.DAY_OF_WEEK) - 1, c.get(Calendar.DAY_OF_MONTH)};
+    }
+
+    /** 한국 날짜를 세는 번호(하루에 1씩 커진다). 고른 날짜를 자정이 지나도 같은 날로 붙들어 두려고 쓴다. */
+    static int dayNumber(long now) { return (int) Math.floorDiv(now + 9 * 3600000L, 86400000L); }
+
+    /**
+     * 그 시각 해의 높이(도, 지평선 아래는 음수) — 앱 화면이 쓰는 SunCalc.getPosition 과 같은 식.
+     * 예: 서귀포 2026-12-27 정오 → 약 33도
+     * @param min 그날 한국 0시부터 지난 분
+     */
+    static double sunAltitude(long now, int min, double lat, double lon) {
+        double rad = Math.PI / 180, d = (dayNumber(now) - 9 / 24.0 + min / (double) DAY) - 0.5 + 2440588 - 2451545;
+        double m = rad * (357.5291 + 0.98560028 * d);
+        double l = m + rad * (1.9148 * Math.sin(m) + 0.02 * Math.sin(2 * m) + 0.0003 * Math.sin(3 * m)) + rad * 102.9372 + Math.PI, e = rad * 23.4397;
+        double dec = Math.asin(Math.sin(e) * Math.sin(l)), ra = Math.atan2(Math.sin(l) * Math.cos(e), Math.cos(l));
+        double h = rad * (280.16 + 360.9856235 * d) + rad * lon - ra;
+        return Math.asin(Math.sin(rad * lat) * Math.sin(dec) + Math.cos(rad * lat) * Math.cos(dec) * Math.cos(h)) / rad;
     }
 
     /** 분 → 시계 글자. 내일 것도 시계로 쓴다. 예: 748 → "12:28" · 1455 → "00:15" */
@@ -87,30 +104,35 @@ final class TideWidgetDay {
     /** 조차 % 를 앱 화면과 같은 말로. 예: 88 → "사리 쪽" · 50 → "중간" · 20 → "조금 쪽" */
     static String flowWord(int flow) { return flow >= 67 ? "사리 쪽" : flow <= 33 ? "조금 쪽" : "중간"; }
 
-    /** 위젯 높이를 나눈 결과(dp). graph 0 = 곡선이 뭉개질 만큼 낮아 오늘 시각을 글자로 쓴다. list 0 = 지역 목록 자리가 없다. */
+    /** 앞선 만조·간조에서 오르내린 높이. 앞의 것을 모르면 null. 예: 간조 -11 다음 만조 299 → 310 */
+    static Integer diff(List<Event> events, Event e) {
+        int i = events.indexOf(e);
+        return i > 0 ? e.level - events.get(i - 1).level : null;
+    }
+
+    /** 위젯 높이를 나눈 결과(dp). nav = 날짜 띠, list 0 = 지역 목록 자리가 없다(지역은 위쪽 단추로 바꾼다). */
     static final class Room {
-        final int list; final int graph; final boolean key; final boolean foot;
-        Room(int list, int graph, boolean key, boolean foot) { this.list = list; this.graph = graph; this.key = key; this.foot = foot; }
+        final int nav, list, graph; final boolean key, foot;
+        Room(int nav, int list, int graph, boolean key, boolean foot) { this.nav = nav; this.list = list; this.graph = graph; this.key = key; this.foot = foot; }
     }
 
     static final int ROW = 43;   // 목록 한 줄(tide_widget_row.xml 42dp + 구분선 1dp)
+    static final int NAV = 44, NAV_SLIM = 32;   // 날짜 띠(tide_widget.xml 의 두 줄과 같아야 한다)
 
     /**
-     * 위젯 높이를 큰 그래프와 지역 목록에 나눈다. 큰 그래프 쪽이 190dp 아래로 줄지 않는 만큼만 목록에 준다.
-     * 목록이 다 안 들어가면 마지막 줄을 반쯤 보이게 끊는다 — 딱 떨어지면 더 있는 줄 모른다.
-     * 예: room(452, 4, true) → 목록 172 · room(452, 0, true) → 목록 0 · room(268, 4, true) → 목록 0
-     * @param height 위젯 높이 @param rest 큰 그래프에 나온 곳을 뺀 즐겨찾기 수 @param marks 정조·최강이 있나
+     * 위젯 높이를 날짜 띠·그래프·지역 목록에 나눈다. 목록 자리는 즐겨찾기 수와 상관없이 늘 같다 — 지역을 빼도 그래프 크기가 그대로다
+     * (사용자 2026-12-27 「그래프의 크기는 유지하되 아래 하단의 리스트에 즐겨찾기 지역을 추가하세요」).
+     * 목록은 마지막 줄이 반쯤 보이게 끊는다 — 딱 떨어지면 더 있는 줄 모른다.
+     * 예: room(452, true) → 날짜 띠 44 · 목록 149 · 그래프 165 / room(176, true) → 날짜 띠 32 · 목록 0 · 그래프 94
+     * @param height 위젯 높이 @param marks 정조·최강이 있나
      */
-    static Room room(int height, int rest, boolean marks) {
+    static Room room(int height, boolean marks) {
         int body = height - 50;   // 위 여백 8 · 첫 줄 36 · 아래 여백 6
-        int free = body - 190, full = rest * ROW, list = 0;
-        if (rest > 0 && free >= ROW) list = full <= free ? full : free < ROW + 20 ? ROW : (free - 20) / ROW * ROW + 20;
-        int one = body - list;
-        boolean key = marks && one >= 180;
-        int graph = one - 36 - 4 - 19 - (key ? 19 : 0);   // 다음 만조 줄 · 사이 · 조차 줄 · 기호 풀이 줄
-        if (graph >= 44) return new Room(list, graph, key, true);
-        if (graph + 19 >= 44) return new Room(0, graph + 19, false, false);
-        return new Room(0, 0, false, one >= 36 + 18 + 19);
+        int nav = body < 150 ? NAV_SLIM : NAV;
+        if (body - nav < 44) return new Room(0, 0, Math.max(44, body), false, false);   // 아주 낮으면 그래프만
+        int rest = body - nav, free = rest - 190, list = free < ROW ? 0 : free < ROW + 20 ? ROW : (free - 20) / ROW * ROW + 20;
+        int one = rest - list, lines = (marks && one >= 160 ? 1 : 0) + (one >= 125 ? 1 : 0);
+        return new Room(nav, list, one - (lines > 0 ? 6 : 0) - lines * 19, marks && one >= 160, one >= 125);
     }
 
     /**

@@ -22,7 +22,7 @@ import java.util.List;
  *
  * [보관 모양]
  *   - 설정 파일 seagnal_tide_widget : points = [{"id":72,"name":"서귀포","lat":33.23,"lon":126.57},…] · picked = {"1211":{"on":true,"at":밀리초}}(지도 창에서 고른 것, 앱 화면이 아직 못 본 것) ·
- *                                     w_<위젯 번호> = 그 위젯이 보여 주는 지점 id
+ *                                     w_<위젯 번호> = 그 위젯이 보여 주는 지점 id · d_·a_<위젯 번호> = 고른 날짜와 고른 때
  *   - files/tide_widget/<id>.json   : {"at":"20261227","days":{"20261227":{"m":"11물","e":[[346,-11,"l"],[748,299,"h"]],
  *                                     "f":88(조차 %),"s":[456,1054](일출·일몰 분),"n":[1268,613](월출·월몰 분, 없는 날은 null),"p":0.61(달 위상 0=그믐 0.5=보름)}}}
  *
@@ -144,9 +144,29 @@ final class TideWidgetStore {
     static void select(Context c, int widgetId, int pointId) {
         prefs(c).edit().putInt("w_" + widgetId, pointId).commit();
     }
-    static void forget(Context c, int widgetId) { prefs(c).edit().remove("w_" + widgetId).apply(); }
+    static void forget(Context c, int widgetId) { prefs(c).edit().remove("w_" + widgetId).remove("d_" + widgetId).remove("a_" + widgetId).apply(); }
 
-    /** 어제·오늘·내일 조석. 오늘 자료가 없으면 null(위젯이 「자료 없음」을 그대로 말한다). */
+    static final long BACK_MS = 15 * 60000L;   // 다른 날짜를 보다가 이만큼 손대지 않으면 오늘로 돌아온다 — 없으면: 며칠 뒤 물때를 오늘 것으로 읽는다
+
+    /** 날짜 띠에서 고른 날. @param off 오늘부터 며칠 뒤 */
+    static void selectDay(Context c, int widgetId, int off, long now) {
+        prefs(c).edit().putInt("d_" + widgetId, TideWidgetDay.dayNumber(now) + off).putLong("a_" + widgetId, now).commit();
+    }
+    /** 이 위젯이 보여 줄 날(오늘부터 며칠 뒤). 안 골랐거나 15분이 지났으면 0. */
+    static int day(Context c, int widgetId, long now) {
+        long idle = now - prefs(c).getLong("a_" + widgetId, 0);
+        return idle < 0 || idle >= BACK_MS ? 0 : Math.max(0, prefs(c).getInt("d_" + widgetId, 0) - TideWidgetDay.dayNumber(now));
+    }
+
+    /** 오늘부터 며칠 뒤까지 조석표가 있나. */
+    static int lastDay(Context c, int pointId, long now) {
+        JSONObject o = readPoint(c, pointId), days = o == null ? null : o.optJSONObject("days");
+        int n = 0;
+        while (days != null && days.has(TideWidgetDay.key(now, n + 1))) n++;
+        return n;
+    }
+
+    /** 그날과 앞뒤 하루의 조석. 그날 자료가 없으면 null(위젯이 「자료 없음」을 그대로 말한다). @param now 보려는 날의 아무 때 */
     static Tide tide(Context c, int pointId, long now) {
         JSONObject o = readPoint(c, pointId);
         JSONObject days = o == null ? null : o.optJSONObject("days");

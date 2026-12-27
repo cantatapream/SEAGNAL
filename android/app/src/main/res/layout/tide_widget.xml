@@ -19,6 +19,7 @@
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="36dp"
+        android:baselineAligned="false"
         android:gravity="center_vertical"
         android:orientation="horizontal">
 
@@ -34,20 +35,39 @@
             android:textSize="17dp"
             android:textStyle="bold" />
 
-        <!-- 위젯이 낮아 아래 목록이 없을 때만 — 누를 때마다 다음 지역 -->
+        <!-- 위젯이 낮아 아래 목록이 없을 때만 이름 대신 — 지역 단추들(tide_widget_chip.xml)이 들어간다 -->
+        <LinearLayout
+            android:id="@+id/tide_widget_chips"
+            android:layout_width="0dp"
+            android:layout_height="36dp"
+            android:layout_weight="1"
+            android:baselineAligned="false"
+            android:orientation="horizontal"
+            android:visibility="gone" />
+
         <TextView
-            android:id="@+id/tide_widget_next"
+            android:id="@+id/tide_widget_today"
             android:layout_width="wrap_content"
             android:layout_height="36dp"
-            android:background="@drawable/tide_widget_button"
-            android:contentDescription="다음 지역"
+            android:layout_marginLeft="4dp"
+            android:background="@drawable/tide_widget_on"
             android:gravity="center"
             android:maxLines="1"
-            android:paddingLeft="13dp"
-            android:paddingRight="13dp"
-            android:textColor="#B9C3DD"
+            android:paddingLeft="9dp"
+            android:paddingRight="9dp"
+            android:text="오늘로"
+            android:textColor="#161B2E"
             android:textSize="12.5dp"
             android:textStyle="bold"
+            android:visibility="gone" />
+
+        <!-- 특보 배지 묶음(그림 한 장) — 누르면 발표·발효·해제 창 -->
+        <ImageView
+            android:id="@+id/tide_widget_badge"
+            android:layout_width="wrap_content"
+            android:layout_height="36dp"
+            android:layout_marginLeft="4dp"
+            android:adjustViewBounds="true"
             android:visibility="gone" />
 
         <TextView
@@ -90,60 +110,25 @@
         android:textColor="#B9C3DD"
         android:textSize="14dp" />
 
+    <!-- 일주일 날짜 띠. 낮은 위젯은 slim 을 쓴다. 칸(tide_widget_day.xml)은 TideWidgetProvider.week 가 넣는다 -->
     <LinearLayout
-        android:id="@+id/tide_widget_next_row"
+        android:id="@+id/tide_widget_week"
         android:layout_width="match_parent"
-        android:layout_height="36dp"
-        android:gravity="center_vertical"
+        android:layout_height="44dp"
+        android:layout_marginLeft="-8dp"
+        android:layout_marginRight="-8dp"
+        android:baselineAligned="false"
         android:orientation="horizontal"
-        android:visibility="gone">
+        android:visibility="gone" />
 
-        <TextView
-            android:id="@+id/tide_widget_next_label"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:maxLines="1"
-            android:textColor="#B9C3DD"
-            android:textSize="13dp" />
-
-        <TextView
-            android:id="@+id/tide_widget_next_time"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginLeft="6dp"
-            android:layout_marginRight="6dp"
-            android:includeFontPadding="false"
-            android:maxLines="1"
-            android:textColor="#FFFFFF"
-            android:textSize="26dp"
-            android:textStyle="bold" />
-
-        <TextView
-            android:id="@+id/tide_widget_next_level"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:maxLines="1"
-            android:textColor="#B9C3DD"
-            android:textSize="13dp" />
-
-        <TextView
-            android:id="@+id/tide_widget_date"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:gravity="end"
-            android:maxLines="1"
-            android:textColor="#9AA6C4"
-            android:textSize="12dp" />
-    </LinearLayout>
-
-    <TextView
-        android:id="@+id/tide_widget_times"
+    <LinearLayout
+        android:id="@+id/tide_widget_week_slim"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:maxLines="1"
-        android:textColor="#9CC0FF"
-        android:textSize="12dp"
+        android:layout_height="32dp"
+        android:layout_marginLeft="-8dp"
+        android:layout_marginRight="-8dp"
+        android:baselineAligned="false"
+        android:orientation="horizontal"
         android:visibility="gone" />
 
     <!-- 큰 그래프는 둘 중 하나만 쓴다. 목록이 없으면 남는 높이를 다 쓰고(graph), 목록이 있으면 그림 비율대로 놓고 나머지를 목록에 준다(graph_top) -->
@@ -167,6 +152,7 @@
         android:id="@+id/tide_widget_key"
         android:layout_width="match_parent"
         android:layout_height="19dp"
+        android:baselineAligned="false"
         android:gravity="center_vertical"
         android:orientation="horizontal"
         android:visibility="gone">

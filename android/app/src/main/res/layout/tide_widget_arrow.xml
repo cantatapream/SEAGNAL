@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 날짜 띠의 ‹ › 화살표. -->
+<TextView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:id="@+id/tide_widget_arrow"
+    android:layout_width="28dp"
+    android:layout_height="match_parent"
+    android:gravity="center"
+    android:includeFontPadding="false"
+    android:textColor="#FFFFFF"
+    android:textSize="22dp"
+    tools:ignore="SpUsage" />

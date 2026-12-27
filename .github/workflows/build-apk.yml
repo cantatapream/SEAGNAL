@@ -6,7 +6,12 @@ name: Build Debug APK
 # 산출물: Actions 실행 → Artifacts 에서 seagnal-debug-apk 다운로드.
 
 on:
-  workflow_dispatch: {}
+  workflow_dispatch:
+    inputs:
+      tide_test:
+        description: '조석 위젯만 시험하는 별도 앱(tidetest)도 만들고 가상 휴대폰에서 돌려 본다'
+        type: boolean
+        default: false
   push:
     branches:
       - claude/idea-review-development-bi9ndm
@@ -136,4 +141,47 @@ jobs:
           name: seagnal-debug-apk
           path: android/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
+          retention-days: 14
+
+      # 조석 위젯만 시험하는 별도 앱(2026-12-27) — 쓰던 앱 옆에 따로 깔린다. 지도 창 화면 파일을 앱에 담아 운영 서버에 올리기 전에도 돈다.
+      - name: Build tide widget test APK
+        if: ${{ inputs.tide_test }}
+        run: |
+          D=android/app/src/tidetest/assets/tidetest
+          mkdir -p $D && cp client/tide_widget_pick.html $D/
+          for f in $(grep -oE 'src="[^/"?][^"?]*' $D/tide_widget_pick.html | cut -c6-); do mkdir -p "$D/$(dirname "$f")" && cp "client/$f" "$D/$f"; done
+          find $D -type f
+          cd android && ./gradlew assembleTidetest --stacktrace --no-daemon
+
+      - name: Upload tide widget test APK
+        if: ${{ inputs.tide_test }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: tide-widget-test-apk
+          path: android/app/build/outputs/apk/tidetest/*.apk
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Allow KVM (tide)
+        if: ${{ inputs.tide_test }}
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+
+      - name: Try the tide widget on an emulator
+        if: ${{ inputs.tide_test }}
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          script: bash scripts/android/tide_test_smoke.sh android/app/build/outputs/apk/tidetest/app-tidetest.apk
+
+      - name: Upload tide emulator screenshots
+        if: ${{ always() && inputs.tide_test }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: tide-widget-test-shots
+          path: shots/
           retention-days: 14

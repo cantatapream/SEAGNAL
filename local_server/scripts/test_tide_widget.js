@@ -9,9 +9,10 @@
  *  ② 이미 맞으면 다시 안 넘긴다 · ☆ 를 켜고 끄면 바로 넘어간다 · 웹(앱 본체 없음)에서는 아무 일도 없다
  *  ③ 지도 창에서 고른 것(picked)을 앱 화면이 따라간다 — 넣기·빼기 둘 다
  *  ④ 지도 창: 지점을 눌러 추가 → 저장·고른 표시·창 닫기 / 저장 실패 → 별표를 되돌리고 알린다 / 앱의 「조석」 스위치 저장값을 안 건드린다
- *  ⑤ 자바 계산: 다음 만조/간조 · 자정 넘김 · 다시 그릴 때 · 한국 날짜(기기 시간대와 무관) · 그래프와 목록의 높이 나누기 · 정조 예측 이어 붙이기
+ *  ⑤ 자바 계산: 다음 만조/간조 · 자정 넘김 · 다시 그릴 때 · 한국 날짜(기기 시간대와 무관) · 높이 나누기 · 정조 예측 이어 붙이기 · 해 높이 · 특보 배지 규칙
+ *  ⑥ 지점 → 특보구역 표에 모든 지점이 있다
  * [시각 의존] 자료 비교는 고정 날짜로 한다.
- * [연계] → client/js/tide-widget/ · client/tide_widget_pick.html · android/.../tidewidget/TideWidgetDay.java
+ * [연계] → client/js/tide-widget/ · client/tide_widget_pick.html · android/.../tidewidget/TideWidgetDay.java·TideWidgetWarn.java · res/raw/tide_widget_zones.json
  *        ← scripts/refactor/verify_all.sh SUITES
  * [실행] NODE_PATH=/opt/node-tools/node_modules node local_server/scripts/test_tide_widget.js
  * ============================================================================
@@ -41,13 +42,15 @@ function fakeNative(kind) {
   await check('⑤ 자바 계산 — 다음 만조/간조·자정·다시 그릴 때·한국 날짜', () => {
     try { execFileSync('javac', ['-version'], { stdio: 'ignore' }); } catch (e) { console.log('   (자바 없음 — 이 문항은 건너뜀)'); return; }
     const d = fs.mkdtempSync(path.join(os.tmpdir(), 'tw-'));
+    // 해 높이는 앱 화면이 쓰는 SunCalc 와 같아야 한다
+    const SC = require(path.join(root, 'client/assets/vendor/suncalc/suncalc.min.js')), sun = [0, 456, 600, 750, 1054, 1300].map(m => m + ':' + SC.getPosition(new Date(Date.UTC(2026, 11, 26, 15, m)), 33.2333, 126.5667).altitude * 180 / Math.PI).join(',');
     const src = path.join(root, 'android/app/src/main/java/com/seagnal/app/tidewidget/TideWidgetDay.java');
     fs.writeFileSync(path.join(d, 'T.java'), `package com.seagnal.app.tidewidget; import java.util.*;
       public class T { static void eq(Object a, Object b) { if (!a.equals(b)) throw new AssertionError(a + " != " + b); }
       public static void main(String[] x) { TimeZone.setDefault(TimeZone.getTimeZone("America/Los_Angeles"));
         List<TideWidgetDay.Event> e = Arrays.asList(new TideWidgetDay.Event(-34, 238, true), new TideWidgetDay.Event(346, -11, false), new TideWidgetDay.Event(748, 299, true), new TideWidgetDay.Event(1126, 74, false), new TideWidgetDay.Event(1455, 232, true));
         long t = 1798339800000L; // 2026-12-27 11:50 KST
-        eq(TideWidgetDay.key(t, 0), "20261227"); eq(TideWidgetDay.key(t, 1), "20261228"); eq(TideWidgetDay.key(t, 5), "20270101"); eq(TideWidgetDay.minuteOfDay(t), 710); eq(TideWidgetDay.dateLabel(t), "27일(일)");
+        eq(TideWidgetDay.key(t, 0), "20261227"); eq(TideWidgetDay.key(t, 1), "20261228"); eq(TideWidgetDay.key(t, 5), "20270101"); eq(TideWidgetDay.minuteOfDay(t), 710); 
         eq(TideWidgetDay.next(e, 710).min, 748); eq(TideWidgetDay.next(e, 748).min, 1126); eq(TideWidgetDay.next(e, 1200).min, 1455); eq(TideWidgetDay.next(e, 1455) == null, true);
         eq(TideWidgetDay.clock(1455), "00:15"); eq(TideWidgetDay.clock(-34), "23:26"); eq(TideWidgetDay.today(e).size(), 3);
         eq(Math.round(TideWidgetDay.levelAt(e, 346)), -11L); eq(Math.round(TideWidgetDay.levelAt(e, 547)), 144L); eq(Double.isNaN(TideWidgetDay.levelAt(e, 1500)), true);
@@ -56,17 +59,42 @@ function fakeNative(kind) {
         eq(TideWidgetDay.nextRefresh(t2, e.get(2)), t + 38 * 60000L + 1000L);
         long t3 = t + 725 * 60000L; // 23:55 → 자정
         eq(TideWidgetDay.nextRefresh(t3, e.get(4)), t + 730 * 60000L + 1000L);
-        // 높이 나누기 {높이, 나머지 지역 수, 정조 있나} → {목록, 그래프, 기호 풀이, 조차 줄}
-        int[][] in = {{452, 4, 1}, {452, 0, 1}, {452, 1, 0}, {360, 4, 1}, {268, 4, 1}, {176, 4, 1}, {110, 4, 1}}, out = {{172, 152, 1, 1}, {0, 324, 1, 1}, {43, 300, 0, 1}, {106, 126, 1, 1}, {0, 140, 1, 1}, {0, 67, 0, 1}, {0, 0, 0, 0}};
-        for (int i = 0; i < in.length; i++) { TideWidgetDay.Room r = TideWidgetDay.room(in[i][0], in[i][1], in[i][2] == 1); eq(Arrays.toString(new int[]{r.list, r.graph, r.key ? 1 : 0, r.foot ? 1 : 0}), Arrays.toString(out[i])); }
-        for (int h = 110; h < 800; h++) for (int k = 0; k < 12; k++) { TideWidgetDay.Room r = TideWidgetDay.room(h, k, true); if (r.list > 0 && h - 50 - r.list < 190) throw new AssertionError("큰 그래프 자리를 목록이 먹음 " + h + "/" + k); }
+        // 높이 나누기 {높이, 정조 있나} → {날짜 띠, 목록, 그래프, 기호 풀이, 조차 줄} — 즐겨찾기 수는 들어가지 않는다(지역을 빼도 그래프 크기가 그대로)
+        int[][] in = {{452, 1}, {452, 0}, {360, 1}, {268, 1}, {176, 1}, {110, 1}}, out = {{44, 149, 165, 1, 1}, {44, 149, 184, 0, 1}, {44, 63, 159, 1, 1}, {44, 0, 130, 1, 1}, {32, 0, 94, 0, 0}, {0, 0, 60, 0, 0}};
+        for (int i = 0; i < in.length; i++) { TideWidgetDay.Room r = TideWidgetDay.room(in[i][0], in[i][1] == 1); eq(Arrays.toString(new int[]{r.nav, r.list, r.graph, r.key ? 1 : 0, r.foot ? 1 : 0}), Arrays.toString(out[i])); }
+        for (int h = 90; h < 800; h++) for (int k = 0; k < 2; k++) { TideWidgetDay.Room r = TideWidgetDay.room(h, k == 1); if (r.graph < 40 || r.nav + r.list + r.graph + (r.key ? 19 : 0) + (r.foot ? 19 : 0) > Math.max(44, h - 50)) throw new AssertionError("높이가 넘치거나 그래프가 너무 낮음 " + h); }
+        eq(TideWidgetDay.diff(e, e.get(2)), 310); eq(TideWidgetDay.diff(e, e.get(0)) == null, true); eq(Arrays.toString(TideWidgetDay.dayOf(t, 5)), "[5, 1]"); eq(TideWidgetDay.dayNumber(t3 + 5 * 60000L) - TideWidgetDay.dayNumber(t), 1);
+        for (String q : x[0].split(",")) { String[] p = q.split(":"); double v = TideWidgetDay.sunAltitude(t, Integer.parseInt(p[0]), 33.2333, 126.5667); if (Math.abs(v - Double.parseDouble(p[1])) > .01) throw new AssertionError("해 높이 " + q + " != " + v); }
         StringBuilder j = new StringBuilder(); for (double[] q : TideWidgetDay.join(Arrays.asList(new double[]{2, .1}, new double[]{10, .1}, new double[]{15, .1}), Arrays.asList(new double[]{15, .2}, new double[]{22, .2}), 14)) j.append((int) q[0]).append(':').append(q[1]).append(' ');
         eq(j.toString(), "2:0.1 10:0.1 15:0.2 22:0.2 ");
         eq(TideWidgetDay.flowWord(67) + TideWidgetDay.flowWord(66) + TideWidgetDay.flowWord(33), "사리 쪽중간조금 쪽");
-        System.out.println("OK"); } }`);
-    execFileSync('javac', ['-encoding', 'UTF-8', '-d', d, src, path.join(d, 'T.java')], { stdio: ['ignore', 'ignore', 'pipe'] });
-    assert.ok(String(execFileSync('java', ['-cp', d, 'com.seagnal.app.tidewidget.T'], { stdio: ['ignore', 'pipe', 'pipe'] })).includes('OK'));
+        warn(t); System.out.println("OK"); }
+      static TideWidgetWarn.Warn w(String k, String l, boolean on, String ef) { return new TideWidgetWarn.Warn(k, l, k + "구역", on, "", ef, ""); }
+      static TideWidgetWarn.Cell c(TideWidgetWarn.Warn a, TideWidgetWarn.Warn b) { return new TideWidgetWarn.Cell(a, b); }
+      static String s(TideWidgetWarn.Result r) { StringBuilder b = new StringBuilder(); for (TideWidgetWarn.Warn q : r.badges) b.append(q.name()).append(' '); b.append('|'); for (TideWidgetWarn.Warn q : r.lines) b.append(q.change ? "→" : "").append(q.name()).append(q.outerOnly ? "*" : "").append(' '); return b.append('|').append(r.unknown).toString(); }
+      static void warn(long t) { TideWidgetWarn.Cell no = c(null, null); String at = "2026년 12월 27일 21시 00분", span = "2026년 12월 28일 새벽(00시~06시)";
+        eq(s(TideWidgetWarn.result(no, no, true, no, true)), "||");
+        eq(s(TideWidgetWarn.result(c(w("풍랑", "주의보", true, at), null), no, true, c(w("강풍", "주의보", false, at), null), true)), "풍랑주의보 강풍예비 |풍랑주의보* 강풍예비 |");       // 앞바다만 특보여도 붙인다
+        eq(s(TideWidgetWarn.result(c(w("풍랑", "주의보", true, at), w("풍랑", "경보", false, at)), null, false, no, true)), "풍랑주의보 |풍랑주의보 →풍랑경보 |");                       // 다가오는 특보는 창에만
+        eq(s(TideWidgetWarn.result(c(w("풍랑", "경보", true, at), w("태풍", "주의보", false, at)), null, false, null, false)), "풍랑경보 |풍랑경보 →태풍주의보 |");
+        eq(s(TideWidgetWarn.result(c(w("풍랑", "예비", false, span), null), null, false, no, true)), "풍랑예비 |풍랑예비 |");
+        eq(s(TideWidgetWarn.result(c(w("풍랑", "예비", false, span), null), c(w("풍랑", "주의보", true, at), null), true, no, true)), "풍랑주의보 |풍랑주의보 풍랑예비 |");                // 안쪽이 더 높다
+        eq(s(TideWidgetWarn.result(c(w("태풍", "주의보", true, at), null), null, false, c(w("태풍", "경보", true, at), null), true)), "태풍경보 |태풍주의보 태풍경보 |");               // 태풍 배지는 하나, 창은 둘
+        eq(s(TideWidgetWarn.result(null, null, false, c(w("강풍", "경보", true, at), null), true)), "강풍경보 |강풍경보 |바다"); eq(s(TideWidgetWarn.result(no, null, true, null, true)), "||바다와 육지"); eq(s(TideWidgetWarn.result(no, null, false, null, false)), "||");
+        eq(TideWidgetWarn.when(at, t), "12월 27일(일) 21:00"); eq(TideWidgetWarn.when(span, t), "12월 28일(월) 새벽\\n00시~06시 사이"); eq(TideWidgetWarn.when("29일 오전(09시~12시)", t), "12월 29일(화) 오전\\n09시~12시 사이");
+        eq(TideWidgetWarn.when("2일 오전(09시~12시)", t), "1월 2일(토) 오전\\n09시~12시 사이"); eq(TideWidgetWarn.when("2026-12-26 15:00:00.0", t), "12월 26일(토) 15:00"); eq(TideWidgetWarn.when("추후 공지", t), "추후 공지"); eq(TideWidgetWarn.when("", t), "");
+        eq(TideWidgetWarn.text(t), "2026년 12월 27일 11시 50분"); eq(TideWidgetWarn.text(0), ""); } }`);
+    execFileSync('javac', ['-encoding', 'UTF-8', '-d', d, src, src.replace('Day.java', 'Warn.java'), path.join(d, 'T.java')], { stdio: ['ignore', 'ignore', 'pipe'] });
+    assert.ok(String(execFileSync('java', ['-Dfile.encoding=UTF-8', '-cp', d, 'com.seagnal.app.tidewidget.T', sun], { stdio: ['ignore', 'pipe', 'pipe'] })).includes('OK'));
     fs.rmSync(d, { recursive: true });
+  });
+
+  await check('⑥ 지점 → 특보구역 표에 모든 조석 지점이 있다(지점이 늘면 표도 다시 만든다)', () => {
+    const z = JSON.parse(fs.readFileSync(path.join(root, 'android/app/src/main/res/raw/tide_widget_zones.json'), 'utf8'));
+    const ids = JSON.parse(fs.readFileSync(path.join(root, 'client/tide_data/points_2027/index.json'), 'utf8')).map(p => String(p.id));
+    assert.deepEqual(ids.filter(i => !z.points[i]), []);
+    const lands = new Set(require(path.join(root, 'local_server/analysis/bulletin_survey/gale_zones_selected.json')).zones.map(x => x.id));
+    for (const [i, [a, b, l]] of Object.entries(z.points)) assert.ok(z.sea[a] && (b < 0 || z.sea[b]) && (l < 0 || lands.has(z.land[l][0])), i);
   });
 
   if (!chromium) { console.log('playwright 없음 — 화면 문항 건너뜀'); console.log(pass + ' PASS / ' + fail + ' FAIL'); process.exit(fail ? 1 : 0); }
