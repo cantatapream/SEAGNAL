@@ -143,12 +143,10 @@ public class WarnWidgetProvider extends AppWidgetProvider {
 
         long at = WarnWidgetStore.okAt(c);
         boolean bad = WarnWidgetStore.failed(c) || (at > 0 && System.currentTimeMillis() - at > OLD_MS);
-        // 제목 오른쪽 기준 일시 「12.27.(일) 16:05 기준」. 좁으면 「위치 설정」 글자를 먼저 빼고(아이콘은 남는다), 그래도 좁으면 날짜를 뺀다
+        // 제목 아래 기준 일시 「12.27.(일) 16:05 기준」. 폭이 좁으면 「위치 설정」 글자를 뺀다(아이콘은 남는다)
         String when = busy ? "확인 중" : bad ? "확인 못 함" + (at > 0 ? " · " + basis(at, "MM.dd. HH:mm") : "") : at > 0 ? basis(at, "MM.dd.(E) HH:mm 기준") : "";
-        float room = mapSize(c, id)[0] - 14 - textWidth("전국 특보현황", 14, true) - 6 - 30 - 36;   // 왼쪽 여백 · 제목 · 틈 · 위치 설정 아이콘 · 새로 고침
-        float need = textWidth(when, 10.5f, false) + 2;
-        v.setViewVisibility(R.id.warn_widget_open_text, room >= need + 3 + textWidth("위치 설정", 12, true) ? View.VISIBLE : View.GONE);
-        if (room < need && !busy && at > 0) when = bad ? "확인 못 함" : basis(at, "HH:mm 기준");
+        float room = mapSize(c, id)[0] - 14 - Math.max(textWidth("전국 특보현황", 14, true), textWidth(when, 11, false)) - 8 - 30 - 36;   // 왼쪽 여백 · 글자 · 틈 · 위치 설정 아이콘 · 새로 고침
+        v.setViewVisibility(R.id.warn_widget_open_text, room >= 3 + textWidth("위치 설정", 12, true) ? View.VISIBLE : View.GONE);
         v.setTextViewText(R.id.warn_widget_time, when);
         v.setTextColor(R.id.warn_widget_time, bad && !busy ? 0xFFFFD54F : 0xFFB6C2D6);
 
@@ -170,6 +168,7 @@ public class WarnWidgetProvider extends AppWidgetProvider {
         v.setViewVisibility(R.id.warn_widget_info, View.GONE);
         v.setOnClickPendingIntent(R.id.warn_widget_info_close, zone(c, id, -1));
         v.setOnClickPendingIntent(R.id.warn_widget_title, zone(c, id, -1));
+        v.setOnClickPendingIntent(R.id.warn_widget_time, zone(c, id, -1));
         for (int r = 0; rows != null && r < rows.length(); r++) {
             RemoteViews line = new RemoteViews(c.getPackageName(), R.layout.warn_widget_row);
             JSONArray runs = rows.optJSONArray(r);
