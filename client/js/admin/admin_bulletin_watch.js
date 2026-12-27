@@ -116,8 +116,8 @@
         return at + 'MMIS와 상이 <b style="color:#ffd740">' + d.count + '개소</b> — ' + esc((d.zones || []).slice(0, 8).join(', ')) + (d.count > 8 ? ' …' : '');
     }
     /**
-     * 「특보 기준」 칸의 상태 글 — 지금 기준 · 지금 두 쪽이 다른 곳 · 마지막 계산 · 잠금 · 최근 보낸 푸시.
-     * 예: sourceText({ source:{source:'bulletin'}, lastOkMs:…, lock:{locked:false}, log:[…] }) → { head:'지금: 통보문 기준 · 마지막 계산 11-30 15:02 KST', log:'…' }
+     * 「특보 기준」 칸의 상태 글 — 지금 기준 · 지금 두 쪽이 다른 곳 · 마지막 계산 · 늦어짐 · 최근 보낸 푸시.
+     * 예: sourceText({ source:{source:'bulletin'}, lastOkMs:…, delay:{delayed:false}, log:[…] }) → { head:'지금: 통보문 기준 · 마지막 계산 11-30 15:02 KST', log:'…' }
      * @param {object} j GET /api/admin/warning-source 응답  @returns {{head:string, log:string}} HTML
      * [연계] ← refreshSource(이 파일) · 검사 test_bulletin_live(UI 부분)
      */
@@ -127,7 +127,7 @@
             + (j.source && j.source.at ? ' (' + esc(KST(j.source.at)) + ' 에 바꿈)' : '')
             + (src === '통보문' ? ' · 마지막 계산 ' + esc(j.lastOkMs ? KST(new Date(j.lastOkMs).toISOString()) : '아직 없음') : '')
             + '<br>' + diffText(j.diff)
-            + (j.lock && j.lock.locked ? '<br><b style="color:#f87171"><i class="fa-solid fa-lock" aria-hidden="true"></i> 특보 화면 잠김 — ' + esc(j.lock.why || '') + '</b>' : '')
+            + (j.delay && j.delay.delayed ? '<br><b style="color:#f87171"><i class="fa-solid fa-clock" aria-hidden="true"></i> 특보 확인 늦어짐(앱에 안내 띠) — ' + esc(j.delay.why || '') + '</b>' : '')
             + (j.watchEnabled === false ? '<br><span style="color:#f0b35a">통보문 관찰기가 꺼져 있습니다(방재기상플랫폼 계정 없음) — 통보문 기준으로 바꿀 수 없습니다.</span>' : '');
         var log = (j.log || []).slice().reverse().map(function (e) {
             var t = esc(KST(new Date(e.atMs).toISOString()));

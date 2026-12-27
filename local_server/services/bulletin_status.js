@@ -519,7 +519,7 @@ function run({ watch = require('./bulletin_watch'), ai = require('./bulletin_ai_
     const list = watch.bulletins();
     let cands = [];
     try { cands = ai.enabled === false ? [] : ai.candidates(); } catch (e) { console.warn('[통보문 기준] AI 후보를 못 읽어 규칙만:', e && e.message); }
-    //   관리자 결정 — 못 읽으면 던진다(「결정 없음」으로 계산하지 않는다: 모든 결정이 한꺼번에 풀리며 반대 푸시가 쏟아진다 — 설계 §10.3). 던지면 이 회차 계산이 없고 10분 뒤 화면이 잠긴다.
+    //   관리자 결정 — 못 읽으면 던진다(「결정 없음」으로 계산하지 않는다: 모든 결정이 한꺼번에 풀리며 반대 푸시가 쏟아진다 — 설계 §10.3). 던지면 이 회차 계산이 없고 10분 뒤 앱에 늦어짐 띠가 뜬다.
     const t = now();   // 한 번만 읽는다 — 계산·결정 거르기·저장 시각이 같은 순간이어야 켠 첫 회차의 「다시 읽어 맞추기」가 결정을 맞게 가른다(독립 검토 2026-12-01)
     const r = compute(list, t, cands, decide.active(t));
     // listsOkMs = 관찰기가 목록 16개(8개 관서 × 특보·예비)를 마지막으로 다 받은 시각 — 📋 팝업이 「통보문이 최신인가」를 볼 때 쓴다(zoneBulletins)
