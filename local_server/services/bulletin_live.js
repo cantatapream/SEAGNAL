@@ -11,13 +11,15 @@
  *   2026-11-30 「지금부터는 우리가 통보문 방식으로 전환을 하고자 해 … MMIS 정보가 아니라 통보문 기준으로 푸시 알림이 나가도록」
  *   ① 2026-11-19 「보충되는 과정에서 잘못된 푸시 알림이 나가는건 아니니 ?」「실제로 푸시를 보내는것은 통보문으로 바꿨을 때 적용하는거잖아 … 나중에 그렇게 반영해야한다는거야.」
  *   ② 2026-11-19 「보충되는 과정에서 보충이 완료될때까지 잠금이 유지되도록 해야겠지 ?」「2번에서도 나중에 함께 반영할 수 있도록 해야함.」
+ *      → 2026-12-27 잠그지 않고 안내 띠로 바꿈(결정 카드 「잠그지 않고 안내 띠 보이기」) — 잠금은 지도에 이미 켠 색칠까지 가리지 못했고, 맞는 특보까지 가렸다.
  *   ④ 2026-11-20 「확정해야함.」(서버를 처음 켠 직후의 통보문으로는 푸시를 내지 않는다)
  *   2026-11-15 「통보문만 정확하게 나왔다면 디바운스 같은 기능이 필요가 없는것」 · 2026-11-19 「가로 하자 그럼」(푸시 전 3분 기다리기는 넣지 않는다)
  * ----------------------------------------------------------------------------
  * [언제 푸시를 내고 언제 안 내나 — 설계 문서 services/bulletin_live.design.md §3]
  *   · 평소: 앞 분의 상태(파일에 둔다)와 지금 상태의 다른 곳만 보낸다. 서버를 다시 켜도 이어진다(배포 1~3분 사이의 바뀜도 놓치지 않는다).
  *   · 처음(앞 상태 없음) · 기준을 막 통보문으로 바꾼 첫 회차 · 보충이 끝난 첫 회차 → 푸시 없이 지금 상태를 기준으로만 삼는다(④·①).
- *   · 멈춤: 통보문 목록을 10분 넘게 못 받았거나(bulletin_status.STALE_MS) 보충 중이면 푸시도 화면 갱신도 멈춘다 — 그동안 화면은 잠긴다(②, lock()).
+ *   · 멈춤: 통보문 목록을 10분 넘게 못 받았거나(bulletin_status.STALE_MS) 보충 중이면 푸시도 화면 갱신도 멈춘다 — 그동안 앱에는 기준 시각과 늦어짐 안내가 뜬다(②, delay()).
+ *     통보문을 다 받지 못한 회차는 아예 여기까지 오지 않는다(scheduler.bulletinGate · 2026-12-27).
  *     없으면: 로그인이 끊긴 동안 「해제 시각이 됐다」고 해제 푸시를 냈는데 실제로는 그 사이 연장 통보문이 나와 있을 수 있다.
  *     다시 받게 되면 멈추기 전 상태와 지금 상태를 견줘 달라진 곳만 한 번 보낸다(그 사이 생겼다 끝난 특보는 안 나간다).
  *   · 서버를 켠 첫 회차: 앞 상태를 「그 시각까지 받은 통보문으로 지금 코드가 다시 계산한 것」으로 바꿔 견준다.
@@ -29,7 +31,7 @@
  *                   push_sender(sendGroups) · marine_warning_crawler(_writeWeatherAlertsTrees) · services/location_alert_dispatch(dispatchOnLatest)
  *  - 저장          : data/bulletin_live_state.json — { active, lastOkMs, zones, heldSinceMs, heldWhy, baselineWhy, log[] }
  *  - 서버 API      : 없음(routes/bulletin_watch.js GET·POST /api/admin/warning-source 가 status()·tick() 을 부른다)
- *  - 나를 쓰는 곳  : scheduler.js(통보문 기준 계산 다음 매분 tick) · routes/admin.js GET /api/block-status(withLock — 점검 차단 목록에 잠금을 더한다) ·
+ *  - 나를 쓰는 곳  : scheduler.js(통보문 기준 계산 다음 매분 tick) · routes/admin.js GET /api/block-status(publicDelay) ·
  *                   routes/bulletin_watch.js(GET·POST /api/admin/warning-source) · 검사 test_bulletin_live
  * [로드 순서] 없음(서버 모듈)
  * ============================================================================
@@ -39,13 +41,11 @@ const path = require('path');
 
 const FILE = path.join(__dirname, '..', 'data', 'bulletin_live_state.json');
 const LOG_KEEP = 200;
-// ② 통보문을 못 받는 동안 잠그는 화면 — 메인 특보현황 · 해양종합정보 특보구역·발효현황(관리자 점검 기능의 차단 목록 id 와 같다 — client/index2.html applyFeatureBlocks)
-const LOCK_FEATURES = ['weather-alert', 'ov-warn-zone', 'ov-warn-active'];
 
 /**
  * 실행기를 만든다. 검사에서는 스위치·보내기·파일 쓰기·시계를 바꿔 끼운다.
  * 예: createLive({ source:{ isBulletin:() => true }, send: async (g) => (sent.push(g), true), writeTrees() {}, dispatch: async () => {} })
- * @returns {{tick: function(object): Promise<object>, lock: function(number=): object, status: function(): object}}
+ * @returns {{tick: function(object): Promise<object>, delay: function(number=): object, status: function(): object}}
  * [연계] ← module.exports(실제) · test_bulletin_live
  */
 function createLive({
@@ -97,7 +97,7 @@ function createLive({
             const stale = !st || !st.zones || !(t - (st.listsOkMs || 0) < status.STALE_MS);
             if (catchUp || stale) {
                 const why = catchUp ? '끊긴 동안의 통보문을 보충하는 중' : '통보문 목록을 10분 넘게 못 받음';
-                if (!s.heldSinceMs || s.heldWhy !== why) log(`멈춤 — ${why}(푸시·화면 갱신을 멈추고 화면을 잠근다)`);
+                if (!s.heldSinceMs || s.heldWhy !== why) log(`멈춤 — ${why}(푸시·화면 갱신을 멈춘다 — 앱에 늦어짐 안내)`);
                 if (!s.heldSinceMs) s.heldSinceMs = t;
                 s.heldWhy = why;
                 if (catchUp) s.baselineWhy = '보충';   // ① 보충으로 들어온 옛 통보문으로는 푸시를 내지 않는다 — 보충이 끝난 첫 회차는 기준선만
@@ -136,7 +136,7 @@ function createLive({
             if (baseline) log(`기준선만 세움(푸시 없음) — ${baseline}`);
             else if (r.groups.length) log(`푸시 ${r.groups.length}묶음${sent ? '' : '(일부 실패 — 다음 분에 다시)'}: ${r.groups.map((g) => g.templateId + ' ' + g.items.map((i) => i.zones[0]).join('·')).join(' | ')}`);
             if (r.skipped.length) log('보내지 않은 바뀜: ' + r.skipped.map((x) => `${x.unit}(${x.templateId})`).join(', '));
-            if (s.heldSinceMs) log('다시 받기 시작 — 잠금을 푼다');
+            if (s.heldSinceMs) log('다시 받기 시작');
             s = { active: true, lastOkMs: t, zones, log: entry ? (s.log || []).concat(entry).slice(-LOG_KEEP) : (s.log || []) };
             save();
             // ③ 위치기반 경보 신호
@@ -146,56 +146,42 @@ function createLive({
     }
 
     /**
-     * ② 화면을 잠가야 하나 — 통보문 기준인데 마지막으로 제대로 계산한 지 10분이 넘었으면 잠근다(보충 중에는 계산이 멈추므로 보충이 끝날 때까지 잠긴다).
-     * 예: lock() → { locked:false }  ·  { locked:true, why:'통보문 목록을 10분 넘게 못 받음', sinceMs:… }
-     * @param {number} [nowMs]  @returns {{locked:boolean, why?:string, sinceMs?:number|null}}
-     * [연계] ← lockedFeatures(이 파일) · status
+     * ② 특보 확인이 늦어지고 있나 — 통보문 기준인데 마지막으로 제대로 계산한 지 10분이 넘었으면 참(보충 중에는 계산이 멈추므로 보충이 끝날 때까지).
+     *   통보문을 다 받은 회차에만 계산하므로(scheduler.bulletinGate) 목록이 끊긴 때도, 계산·보내기가 고장 난 때도 10분에 참이 된다.
+     * 예: delay() → { delayed:false }  ·  { delayed:true, why:'통보문 목록을 10분 넘게 못 받음', okMs:… }
+     * @param {number} [nowMs]  @returns {{delayed:boolean, why?:string, okMs?:number|null}}
+     * [연계] ← publicDelay(이 파일) · status
      */
-    function lock(nowMs = now()) {
-        if (!source.isBulletin()) return { locked: false };
+    function delay(nowMs = now()) {
+        if (!source.isBulletin()) return { delayed: false };
         load();
-        if (s.active && s.lastOkMs && nowMs - s.lastOkMs < status.STALE_MS) return { locked: false };
-        return { locked: true, why: s.heldWhy || '통보문 기준 계산이 10분 넘게 멈춤', sinceMs: s.heldSinceMs || s.lastOkMs || null };
+        if (s.active && s.lastOkMs && nowMs - s.lastOkMs < status.STALE_MS) return { delayed: false };
+        return { delayed: true, why: s.heldWhy || '통보문 기준 계산이 10분 넘게 멈춤', okMs: s.lastOkMs || null };
     }
 
-    /** 관리자 화면용 상태. 예: status() → { source:{source:'bulletin',…}, lastOkMs, lock:{locked:false}, log:[…최근 30] } */
+    /** 관리자 화면용 상태. 예: status() → { source:{source:'bulletin',…}, lastOkMs, delay:{delayed:false}, log:[…최근 30] } */
     function statusOf() {
-        load();   // MMIS 기준이면 lock() 이 상태 파일을 읽기 전에 돌아온다 — 여기서 읽지 않으면 서버를 켠 직후 s 가 비어 던진다(독립 검토 2026-11-30)
-        const l = lock();
-        return { source: source.get(), active: !!s.active, lastOkMs: s.lastOkMs || null, lock: l, log: (s.log || []).slice(-30) };
+        load();   // MMIS 기준이면 delay() 가 상태 파일을 읽기 전에 돌아온다 — 여기서 읽지 않으면 서버를 켠 직후 s 가 비어 던진다(독립 검토 2026-11-30)
+        const d = delay();
+        return { source: source.get(), active: !!s.active, lastOkMs: s.lastOkMs || null, delay: d, log: (s.log || []).slice(-30) };
     }
 
-    return { tick, lock, status: statusOf };
+    return { tick, delay, status: statusOf };
 }
 
 let real = null;
 const getReal = () => (real = real || createLive());
 
 /**
- * 점검 차단 목록에 더할 잠금 — 통보문 기준인데 통보문을 못 받는 동안의 특보 화면들(②).
- * 예: lockedFeatures() → []  ·  ['weather-alert','ov-warn-zone','ov-warn-active']
- * @returns {string[]}
- * [연계] ← withLock(이 파일)
+ * 앱에 보일 「특보 확인이 늦어지고 있음」 — 화면은 잠그지 않는다(사용자 확정 2026-12-27 「잠그지 않고 안내 띠 보이기」).
+ *   판정이 실패하면 null(띠 없음) — 점검 상태 조회 전체가 같이 실패하지 않게.
+ * 예: publicDelay() → { delayed:false }  ·  { delayed:true, okMs:1798… }(마지막으로 제대로 계산한 때, 없으면 null)
+ * @returns {{delayed:boolean, okMs?:number|null}|null}
+ * [연계] ← routes/admin.js GET /api/block-status / → client/js/forecast/alerts/warning_delay.js
  */
-function lockedFeatures() {
-    try { return getReal().lock().locked ? LOCK_FEATURES.slice() : []; }
-    catch (e) { console.warn('[통보문 기준] 잠금 판정 실패 — 잠그지 않는다:', e && e.message); return []; }
+function publicDelay() {
+    try { const d = getReal().delay(); return d.delayed ? { delayed: true, okMs: d.okMs } : { delayed: false }; }
+    catch (e) { console.warn('[통보문 기준] 늦어짐 판정 실패:', e && e.message); return null; }
 }
 
-/**
- * 점검 상태(관리자가 켠 것)에 ② 잠금을 더한다 — 화면은 maintenance.active 일 때만 차단 목록을 쓰므로 잠글 때는 active 도 참으로 준다.
- *   관리자가 전체 점검(active + 차단 목록 없음)을 켠 때는 건드리지 않는다 — 목록을 넣으면 전체 차단이 「일부 차단」으로 풀린다.
- * 예: withLock({ active:false, blockedFeatures:[] }) → (잠금 중) { active:true, title:'특보 정보 확인 불가', content:'…', blockedFeatures:['weather-alert',…] }
- * @param {{active:boolean, title?:string, content?:string, blockedFeatures?:string[]}} m  @param {string[]} [L] 잠글 화면(검사용 — 기본은 지금 잠금 판정)
- * @returns {object}
- * [연계] ← routes/admin.js GET /api/block-status / → client/index2.html checkBlockStatus → applyFeatureBlocks
- */
-function withLock(m, L = lockedFeatures()) {
-    if (!L.length) return m;
-    const on = !!(m && m.active), list = (m && m.blockedFeatures) || [];
-    if (on && !list.length) return m;
-    return { active: true, title: (on && m.title) || '특보 정보 확인 불가', content: (on && m.content) || '기상청 통보문을 받지 못하고 있어 특보 정보를 잠시 볼 수 없습니다. 다시 받으면 자동으로 열립니다.',
-        blockedFeatures: [...new Set((on ? list : []).concat(L))] };
-}
-
-module.exports = { withLock, tick: (st) => getReal().tick(st), lock: (ms) => getReal().lock(ms), status: () => getReal().status(), lockedFeatures, createLive, LOCK_FEATURES, FILE };
+module.exports = { publicDelay, tick: (st) => getReal().tick(st), delay: (ms) => getReal().delay(ms), status: () => getReal().status(), createLive, FILE };

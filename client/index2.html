@@ -976,6 +976,13 @@
             bottom: calc(var(--main-tab-height) + var(--sub-tab-height)) !important;
         }
 
+        /* 특보 확인이 늦어질 때의 안내 띠(js/forecast/alerts/warning_delay.js) — 메인은 머리 아래, 지도는 위쪽 단추 바로 아래에 얹는다 */
+        .warning-delay { display: flex; gap: 8px; align-items: flex-start; margin: 8px 12px; padding: 9px 12px; border-radius: 8px;
+            background: #4a3410; border: 1px solid #f59e0b; color: #ffe2ae; font-size: 0.85rem; line-height: 1.45; word-break: keep-all; }
+        .warning-delay[hidden] { display: none; }
+        .warning-delay i { margin-top: 3px; color: #fbbf24; }
+        #warning-delay-map { position: absolute; left: 0; right: 0; top: 104px; z-index: 900; pointer-events: none; }
+
         /* ──────────────────────────────────────────────────────────
            지도 좌측 상단 컨트롤 그룹 (기본맵 + 안내ⓘ 가로 배치)
            ──────────────────────────────────────────────────────────
@@ -3353,6 +3360,9 @@
                     </div>
                 </div>
 
+                <!-- 특보 확인이 늦어질 때의 안내 띠 — js/forecast/alerts/warning_delay.js -->
+                <div id="warning-delay-main" class="warning-delay" role="status" hidden><i class="fa-solid fa-clock" aria-hidden="true"></i><span></span></div>
+
                 <!-- Main Accordion Body -->
                 <div id="main-accordion-body" class="main-accordion-body collapsed">
                     <!-- Loading State -->
@@ -3725,6 +3735,8 @@
                 <!-- 지도 컨테이너 -->
                 <div class="ocean-map-wrapper" style="position: relative;">
                     <div id="ocean-map"></div>
+                    <!-- 특보 확인이 늦어질 때의 안내 띠 — js/forecast/alerts/warning_delay.js -->
+                    <div id="warning-delay-map" class="warning-delay" role="status" hidden><i class="fa-solid fa-clock" aria-hidden="true"></i><span></span></div>
 
                     <!-- 지도 좌측 상단 컨트롤 그룹 (기본맵 + 안내(ⓘ) 가로 배치)
                          ───────────────────────────────────────────────
@@ -5759,6 +5771,7 @@
     <script src="js/forecast/alerts/data.js?v=LoadGuard_20261220"></script>
     <!-- 격상 가능성(풍랑경보·태풍특보 변경 가능성) — 카드 🔺 뱃지·빨강 상자 (data.js 다음·render.js 앞, 2026-11-19) -->
     <script src="js/forecast/alerts/escalation.js?v=IconColor_20261209"></script>
+    <script src="js/forecast/alerts/warning_delay.js?v=Delay_20261227"></script>
     <script src="js/forecast/alerts/zone_avg.js?v=ZoneMajor_20261205"></script>
     <script src="js/forecast/alerts/render.js?v=RoLoop_20261219"></script>
     <script src="js/forecast/alerts/alert_history.js?v=Wave_20261227"></script>
@@ -5896,7 +5909,7 @@
     <!-- [관리자와 대화] 관리자 센터 → 제보·신고 → 「관리자와 대화」 탭(방 목록·대화방). admin_report.js 다음(그 파일의 차단 함수 _blockReportUser 를 빌려 씀) -->
     <script src="js/admin/admin_chat.js?v=IosTag_20261212"></script>
     <!-- [통보문 관찰] 관리자 센터 특보 관리 → 통보문 관찰 탭(관찰기록·참고사항 AI 시험, 2026-11-15) -->
-    <script src="js/admin/admin_bulletin_watch.js?v=Icon_20261209"></script>
+    <script src="js/admin/admin_bulletin_watch.js?v=Delay_20261227"></script>
     <!-- [통보문 관리자 결정] 통보문 관찰 탭 맨 위 「관리자 확인 필요」 상자·건 화면(2026-12-01) -->
     <script src="js/admin/admin_bulletin_decide.js?v=Icon_20261209"></script>
     <!-- [위치 기반] 관리자 센터 위치 기반 탭: 이 기기 수집 GPS 위치 + 해상/육상 + 지도 팝업 -->
@@ -6119,8 +6132,11 @@
             }
             const blocked = (data.maintenance && data.maintenance.active && data.maintenance.blockedFeatures) || [];
             applyFeatureBlocks(blocked);
+            // 3. 특보 확인이 늦어지면 안내 띠(js/forecast/alerts/warning_delay.js)
+            if (window.WarningDelay) window.WarningDelay.apply(data.warningDelay);
         } catch (e) { /* 무시 */ }
     }
+    window.checkBlockStatus = checkBlockStatus;   // 띠가 떠 있는 동안 warning_delay.js 가 1분마다 부른다
 
     /**
      * 선택적 기능 차단을 UI에 적용하는 함수

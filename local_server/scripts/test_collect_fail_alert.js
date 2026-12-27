@@ -121,12 +121,12 @@ function make(opts = {}) {
         for (const [e, want] of cases) ok('분류 「' + e.message.slice(0, 40) + '」 → ' + want, R(e) === want, R(e));
         ok('분류 결과에 키·주소가 섞이지 않는다', !/SECRET|https?:/.test(cases.map(([e]) => R(e)).join()));
         ok('시정 기준 3회 = 오류현황 VSBY_FAIL_STREAK (둘이 어긋나지 않게)', A.ITEMS.visibility.threshold === require('../services/risk_history_sources').VSBY_FAIL_STREAK);
-        ok('대상 12개 = 사용자 결정 목록(이안류·특보·강풍·너울·시정·관측 4종) + 해수욕장 예보·수온(설계서 §18) + 카톡 특보중계 태블릿(2026-11-02)',
-            eq(Object.keys(A.ITEMS).sort(), ['beachForecast', 'beachWaterTemp', 'bulletins', 'gale', 'marineBuoys', 'marineLhBuoys', 'marineVs', 'marineWhBuoys', 'ripCurrent', 'swell', 'visibility', 'warnings']));
+        ok('대상 13개 = 사용자 결정 목록(이안류·특보·강풍·너울·시정·관측 4종) + 해수욕장 예보·수온(설계서 §18) + 카톡 특보중계 태블릿(2026-11-02) + 통보문 기준 특보 확인(2026-12-27)',
+            eq(Object.keys(A.ITEMS).sort(), ['beachForecast', 'beachWaterTemp', 'bulletinLive', 'bulletins', 'gale', 'marineBuoys', 'marineLhBuoys', 'marineVs', 'marineWhBuoys', 'ripCurrent', 'swell', 'visibility', 'warnings']));
         ok('사람 문장 사유(plainReason)는 그대로', A.reasonOf({ plainReason: '태블릿 신호 끊김 — 마지막 11/02 13:00' }) === '태블릿 신호 끊김 — 마지막 11/02 13:00');
         ok('해수욕장 예보·수온은 첫 실패에 푸시(사용자 2026-10-18 「푸시보내」 — push:false·기다림·횟수 기준 없음)', ['beachForecast', 'beachWaterTemp'].every((k) => A.ITEMS[k].push !== false && !A.ITEMS[k].threshold && !A.ITEMS[k].minFailMs));
         const manifest = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'config', 'data_collection_manifest.json'), 'utf8'));
-        ok('대상 열쇠는 모두 데이터 수집현황 목록표 id 다', Object.keys(A.ITEMS).every((id) => manifest.items.some((i) => i.id === id)));
+        ok('대상 열쇠는 모두 데이터 수집현황 목록표 id 다(bulletinLive 는 수집이 아니라 계산·푸시 상태라 제외 — 이름은 ITEMS.label)', Object.keys(A.ITEMS).every((id) => (id === 'bulletinLive' && !!A.ITEMS[id].label) || manifest.items.some((i) => i.id === id)));
         ok('시각은 KST 로 쓴다(UTC 18:00 → 10/16 03:00)', A.fmtKst(Date.parse('2026-10-15T18:00:00Z')) === '10/16 03:00', A.fmtKst(Date.parse('2026-10-15T18:00:00Z')));
 
         console.log('\n── B. 알림 규칙 ──');
@@ -461,7 +461,7 @@ function make(opts = {}) {
             ok('W10 강풍은 5분이 지나도 푸시 없음(특보 1통에 담김)', s.calls.length === 0);
             await al.report('marineVs', { ok: false, error: new Error('HTTP 503') });
             ok('W10 시정계 관측은 종전처럼 첫 실패에 1통', s.calls.length === 1 && /^시정계 관측 \(기상청 MMIS\) 수집 실패/.test(s.calls[0].body), bodies(s));
-            ok('W10 5분 대기는 특보에만 걸려 있다(대기가 걸린 항목은 특보 5분·너울 12시간 둘뿐 — 2026-11-22)', Object.keys(A.ITEMS).filter((id) => A.ITEMS[id].minFailMs).join() === 'warnings,swell' && A.ITEMS.warnings.minFailMs === 5 * 60 * 1000 && A.ITEMS.swell.minFailMs === 12 * 3600 * 1000);
+            ok('W10 5분 대기는 특보에만 걸려 있다(대기가 걸린 항목은 특보 5분·통보문 기준 특보 확인 10분·너울 12시간 셋뿐 — 2026-12-27)', Object.keys(A.ITEMS).filter((id) => A.ITEMS[id].minFailMs).sort().join() === 'bulletinLive,swell,warnings' && A.ITEMS.bulletinLive.minFailMs === 10 * 60 * 1000 && A.ITEMS.warnings.minFailMs === 5 * 60 * 1000 && A.ITEMS.swell.minFailMs === 12 * 3600 * 1000);
         }
 
         console.log('\n── S. 너울 12시간 대기 표(설계 문서 §4-3, 사용자 확정 2026-11-22) ──');
@@ -521,7 +521,7 @@ function make(opts = {}) {
             ok('S4 재기동 전 처음 실패(14:11)부터 12시간째 1통', s2.calls.length === 1 && /발생 11\/22 14:11/.test(s2.calls[0].body), s2.calls.map((c) => c.body).join(' / '));
         }
         {   // S5 다른 항목 문장은 그대로(「…부터」) — failNote 는 너울에만
-            ok('S5 failNote 는 너울에만', Object.keys(A.ITEMS).filter((id) => A.ITEMS[id].failNote).join() === 'swell');
+            ok('S5 failNote 는 너울·통보문 기준 특보 확인에만', Object.keys(A.ITEMS).filter((id) => A.ITEMS[id].failNote).sort().join() === 'bulletinLive,swell');
         }
 
         console.log('\n── D. 개발/운영 발송 경로 ──');

@@ -469,7 +469,7 @@ function createDecide({ file = FILE, watch = require('./bulletin_watch'), ai = r
         if (d.action === '발표취소') notes.push('발표 취소한 특보보다 먼저 나온 예비특보가 있으면 그것도 함께 없어집니다(예비특보로 되돌아가지 않습니다 — 같은 예비 목록에 적힌 다른 시간대의 예비도 함께). 그 뒤에 온 예비특보 목록이 다시 적은 예비는 그대로 보입니다.');   // 2026-12-06 — 계산: bulletin_status.patchItems 의 dropped
         const left = d.units.filter((u) => LC.PARENTS.has(u)).flatMap((u) => LC.childrenOf(u).filter((k) => !d.units.includes(k) && after.zones[k]));
         if (left.length && ['해제', '발표취소'].includes(d.action)) notes.push(`딸린 구역이 남습니다(${left.join(', ')}) — 큰 해역 카드가 「일부 해역만」으로 남습니다.`);
-        if (!st || !(ms - (st.listsOkMs || 0) < status.STALE_MS)) notes.push('지금은 통보문 목록을 못 받아 화면이 잠긴 상태입니다 — 잠금이 풀린 뒤 반영됩니다.');
+        if (!st || !(ms - (st.listsOkMs || 0) < status.STALE_MS)) notes.push('지금은 통보문 목록을 못 받아 특보 확인이 늦어지고 있습니다 — 다시 받은 뒤 반영됩니다.');
         try { if (!require('./warning_source').isBulletin()) notes.push('지금은 MMIS 기준이라 이 결정은 사용자 화면·푸시에 나가지 않습니다.'); } catch (e) { console.warn('[관리자 결정] 특보 기준을 못 읽음:', e && e.message); }
         if (pushes.some((x) => x.childOnly)) notes.push('딸린 구역만 바뀌는 알림은 「딸린 구역(특정관리해역) 알림」을 켠 사용자에게만 나갑니다.');
         if (!pushes.length && applied.some((x) => x.ok)) notes.push('이 결정으로 나가는 푸시는 없습니다(화면만 바뀝니다).');
