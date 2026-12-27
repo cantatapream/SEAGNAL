@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 위젯만 시험하는 별도 앱. 앱 본 화면은 뺀다 — 같은 휴대폰이 두 대로 세지거나 푸시를 두 번 받지 않게 -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <application android:usesCleartextTraffic="true">
+        <activity
+            android:name="com.seagnal.app.MainActivity"
+            tools:node="remove" />
+        <activity
+            android:name="com.seagnal.app.widgettest.WidgetTestActivity"
+            android:exported="true"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+        <provider
+            android:name="com.seagnal.app.widgettest.WidgetTestServer"
+            android:authorities="${applicationId}.widgettest"
+            android:exported="false" />
+    </application>
+</manifest>

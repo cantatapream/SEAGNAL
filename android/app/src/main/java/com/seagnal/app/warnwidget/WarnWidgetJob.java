@@ -21,6 +21,8 @@ import android.webkit.WebResourceResponse;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 
+import com.seagnal.app.BuildConfig;
+
 import org.json.JSONObject;
 
 import java.io.ByteArrayOutputStream;
@@ -45,7 +47,7 @@ import java.util.Locale;
 public class WarnWidgetJob extends JobService {
 
     private static final String TAG = "WarnWidget";
-    static final String SERVER = "https://seagnal-server.fly.dev";
+    static final String SERVER = BuildConfig.WARN_WIDGET_SERVER;   // 앱 서버. 시험용 앱(widgettest)만 휴대폰 안의 WidgetTestServer
     private static final int JOB_ID = 74301;
     private static final long PAGE_MS = 90 * 1000L;
 
