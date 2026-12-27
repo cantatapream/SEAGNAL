@@ -18,12 +18,13 @@ import java.util.List;
 
 /**
  * 조석 위젯이 읽는 자료 보관소 — 앱 화면이 넘겨준 즐겨찾기 지점과 그 조석표를 휴대폰 안에 둔다.
- * 위젯은 이것만 읽는다(서버에 묻지 않는다) → 통신이 안 되는 곳에서도 나온다.
+ * 위젯은 이것만 읽는다 → 통신이 안 되는 곳에서도 나온다. 정조·최강 예측만 따로 받는다(TideWidgetCurrent).
  *
  * [보관 모양]
- *   - 설정 파일 seagnal_tide_widget : points = [{"id":72,"name":"서귀포"},…] · picked = {"1211":{"on":true,"at":밀리초}}(지도 창에서 고른 것, 앱 화면이 아직 못 본 것) ·
+ *   - 설정 파일 seagnal_tide_widget : points = [{"id":72,"name":"서귀포","lat":33.23,"lon":126.57},…] · picked = {"1211":{"on":true,"at":밀리초}}(지도 창에서 고른 것, 앱 화면이 아직 못 본 것) ·
  *                                     w_<위젯 번호> = 그 위젯이 보여 주는 지점 id
- *   - files/tide_widget/<id>.json   : {"at":"20261227","days":{"20261227":{"m":"11물","e":[[346,-11,"l"],[748,299,"h"]]}}}
+ *   - files/tide_widget/<id>.json   : {"at":"20261227","days":{"20261227":{"m":"11물","e":[[346,-11,"l"],[748,299,"h"]],
+ *                                     "f":88(조차 %),"s":[456,1054](일출·일몰 분),"n":[1268,613](월출·월몰 분, 없는 날은 null),"p":0.61(달 위상 0=그믐 0.5=보름)}}}
  *
  * [연계] ← TideWidgetPlugin(앱 화면) · TideWidgetPickActivity(지도 창) · TideWidgetProvider(위젯)
  *        ← client/js/tide-widget/tide_widget_sync.js 가 이 모양으로 만든다
@@ -31,22 +32,30 @@ import java.util.List;
 final class TideWidgetStore {
 
     static final class Point {
-        final int id; final String name;
-        Point(int id, String name) { this.id = id; this.name = name; }
+        final int id; final String name; final double lat; final double lon;
+        Point(int id, String name, double lat, double lon) { this.id = id; this.name = name; this.lat = lat; this.lon = lon; }
     }
 
-    /** 위젯 하나가 그릴 때 필요한 것 — 물때 이름과 어제·오늘·내일의 만조·간조. */
+    /** 위젯 하나가 그릴 때 필요한 것 — 물때 이름, 어제·오늘·내일의 만조·간조, 오늘의 해·달·조차. 모르는 값은 NONE(위상은 NaN). */
     static final class Tide {
         final String mulddae; final List<TideWidgetDay.Event> events;
-        Tide(String mulddae, List<TideWidgetDay.Event> events) { this.mulddae = mulddae; this.events = events; }
+        final int sunrise, sunset, moonrise, moonset, flow; final double phase;
+        Tide(JSONObject day, List<TideWidgetDay.Event> events) {
+            this.mulddae = day.optString("m"); this.events = events;
+            JSONArray s = day.optJSONArray("s"), n = day.optJSONArray("n");
+            sunrise = s == null ? NONE : s.optInt(0, NONE); sunset = s == null ? NONE : s.optInt(1, NONE);
+            moonrise = n == null ? NONE : n.optInt(0, NONE); moonset = n == null ? NONE : n.optInt(1, NONE);
+            flow = day.optInt("f", NONE); phase = day.optDouble("p");
+        }
     }
+    static final int NONE = -1;
 
     private TideWidgetStore() { }
 
     private static SharedPreferences prefs(Context c) {
         return c.getSharedPreferences("seagnal_tide_widget", Context.MODE_PRIVATE);
     }
-    private static File dir(Context c) { return new File(c.getFilesDir(), "tide_widget"); }
+    static File dir(Context c) { return new File(c.getFilesDir(), "tide_widget"); }
     private static AtomicFile file(Context c, int id) { return new AtomicFile(new File(dir(c), id + ".json")); }
 
     private static JSONObject readPoint(Context c, int id) {
@@ -63,7 +72,7 @@ final class TideWidgetStore {
             JSONArray a = new JSONArray(prefs(c).getString("points", "[]"));
             for (int i = 0; i < a.length(); i++) {
                 JSONObject o = a.getJSONObject(i);
-                out.add(new Point(o.getInt("id"), o.getString("name")));
+                out.add(new Point(o.getInt("id"), o.getString("name"), o.optDouble("lat"), o.optDouble("lon")));
             }
         } catch (JSONException e) {
             out.clear();
@@ -113,7 +122,7 @@ final class TideWidgetStore {
         }
         List<Integer> keep = new ArrayList<>();
         for (int i = 0; i < points.length(); i++) keep.add(points.getJSONObject(i).getInt("id"));
-        for (Point old : points(c)) if (!keep.contains(old.id)) file(c, old.id).delete();
+        for (Point old : points(c)) if (!keep.contains(old.id)) { file(c, old.id).delete(); TideWidgetCurrent.forget(c, old.id); }
         SharedPreferences.Editor e = prefs(c).edit().putString("points", points.toString());
         if (fromApp) e.remove("picked");
         if (!e.commit()) throw new IOException("목록을 못 저장함");
@@ -152,6 +161,6 @@ final class TideWidgetStore {
                 if (x != null) ev.add(new TideWidgetDay.Event(d * TideWidgetDay.DAY + x.optInt(0), x.optInt(1), "h".equals(x.optString(2))));
             }
         }
-        return new Tide(today.optString("m"), ev);
+        return new Tide(today, ev);
     }
 }

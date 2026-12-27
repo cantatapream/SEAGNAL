@@ -13,6 +13,7 @@
     android:paddingLeft="14dp"
     android:paddingTop="8dp"
     android:paddingRight="14dp"
+    android:paddingBottom="6dp"
     tools:ignore="SpUsage,HardcodedText,UnusedAttribute">
 
     <LinearLayout
@@ -33,37 +34,20 @@
             android:textSize="17dp"
             android:textStyle="bold" />
 
-        <TextView
-            android:id="@+id/tide_widget_prev"
-            android:layout_width="36dp"
-            android:layout_height="36dp"
-            android:background="@drawable/tide_widget_button"
-            android:contentDescription="이전 지점"
-            android:gravity="center"
-            android:text="‹"
-            android:textColor="#FFFFFF"
-            android:textSize="19dp"
-            android:visibility="gone" />
-
-        <TextView
-            android:id="@+id/tide_widget_count"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:maxLines="1"
-            android:textColor="#9AA6C4"
-            android:textSize="12dp"
-            android:visibility="gone" />
-
+        <!-- 위젯이 낮아 아래 목록이 없을 때만 — 누를 때마다 다음 지역 -->
         <TextView
             android:id="@+id/tide_widget_next"
-            android:layout_width="36dp"
+            android:layout_width="wrap_content"
             android:layout_height="36dp"
             android:background="@drawable/tide_widget_button"
-            android:contentDescription="다음 지점"
+            android:contentDescription="다음 지역"
             android:gravity="center"
-            android:text="›"
-            android:textColor="#FFFFFF"
-            android:textSize="19dp"
+            android:maxLines="1"
+            android:paddingLeft="13dp"
+            android:paddingRight="13dp"
+            android:textColor="#B9C3DD"
+            android:textSize="12.5dp"
+            android:textStyle="bold"
             android:visibility="gone" />
 
         <TextView
@@ -75,6 +59,13 @@
             android:textColor="#FFD43B"
             android:textSize="17dp"
             android:textStyle="bold" />
+
+        <ImageView
+            android:id="@+id/tide_widget_moon"
+            android:layout_width="18dp"
+            android:layout_height="18dp"
+            android:layout_marginLeft="5dp"
+            android:contentDescription="오늘 달 모양" />
 
         <TextView
             android:id="@+id/tide_widget_add"
@@ -155,10 +146,82 @@
         android:textSize="12dp"
         android:visibility="gone" />
 
+    <!-- 큰 그래프는 둘 중 하나만 쓴다. 목록이 없으면 남는 높이를 다 쓰고(graph), 목록이 있으면 그림 비율대로 놓고 나머지를 목록에 준다(graph_top) -->
     <ImageView
         android:id="@+id/tide_widget_graph"
         android:layout_width="match_parent"
-        android:layout_height="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
         android:scaleType="fitXY"
+        android:visibility="gone" />
+
+    <ImageView
+        android:id="@+id/tide_widget_graph_top"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:adjustViewBounds="true"
+        android:scaleType="fitXY"
+        android:visibility="gone" />
+
+    <LinearLayout
+        android:id="@+id/tide_widget_key"
+        android:layout_width="match_parent"
+        android:layout_height="19dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:visibility="gone">
+
+        <TextView
+            android:id="@+id/tide_widget_key_slack"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:maxLines="1"
+            android:textColor="#B9C3DD"
+            android:textSize="12dp" />
+
+        <TextView
+            android:id="@+id/tide_widget_key_peak"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:maxLines="1"
+            android:textColor="#B9C3DD"
+            android:textSize="12dp" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:id="@+id/tide_widget_foot"
+        android:layout_width="match_parent"
+        android:layout_height="19dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:visibility="gone">
+
+        <TextView
+            android:id="@+id/tide_widget_flow"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:maxLines="1"
+            android:textColor="#B9C3DD"
+            android:textSize="12dp" />
+
+        <TextView
+            android:id="@+id/tide_widget_moon_time"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:maxLines="1"
+            android:textColor="#B9C3DD"
+            android:textSize="12dp" />
+    </LinearLayout>
+
+    <ListView
+        android:id="@+id/tide_widget_list"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:divider="@null"
+        android:dividerHeight="0dp"
+        android:scrollbars="none"
         android:visibility="gone" />
 </LinearLayout>

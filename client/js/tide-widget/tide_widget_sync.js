@@ -6,7 +6,8 @@
  *          조석표를 통째로 넘기므로 통신이 안 되는 바다에서도 위젯이 나온다)
  * ----------------------------------------------------------------------------
  * [연계]
- *  - 사용하는 파일 : ocean-map/layers/tide_points_layer.js(window.TidePoints — favIds·toggleFav·monthRows·'tidepoints:fav' 신호)
+ *  - 사용하는 파일 : ocean-map/layers/tide_points_layer.js(window.TidePoints — favIds·toggleFav·monthRows·'tidepoints:fav' 신호) ·
+ *                    assets/vendor/suncalc(해·달 시각)
  *  - 앱 본체       : android/.../tidewidget/TideWidgetPlugin.java(Capacitor.Plugins.SeagnalTideWidget — 앱 화면) ·
  *                    TideWidgetPickActivity.java(window.SeagnalTideWidgetPick — 위젯의 지도 창)
  *  - 서버 API      : 없음(tide_data/points_<연도>/ 정적 파일을 TidePoints 가 받는다)
@@ -57,9 +58,27 @@
         }).filter(Boolean);
     }
 
+    /** 시각 → 한국 시계의 분. 그날 뜨거나 지지 않으면 null. 예: 07:36 KST → 456 */
+    function _min(d) { return d && !isNaN(d) ? Math.floor(((+d + 9 * 3600000) % 86400000) / 60000) : null; }
+    /**
+     * 그날의 일출·일몰(s)·월출·월몰(n)·달 위상(p)을 붙인다 — 앱 화면(tide.js getAstronomyInfo)과 같은 SunCalc 계산.
+     * 예: _sky(서귀포, 20261227, {}) → {s:[456,1054], n:[1268,613], p:0.615}
+     * [연계] ← _days / → TideWidgetStore.Tide
+     */
+    function _sky(pt, date, o) {
+        var SC = window.SunCalc;
+        if (!SC) return o;   // 못 불러왔으면 해·달만 빠지고 조석은 그대로 넘어간다
+        var noon = new Date(Date.UTC(Math.floor(date / 10000), Math.floor(date / 100) % 100 - 1, date % 100, 3));   // 한국 정오
+        var sun = SC.getTimes(noon, pt.lat, pt.lon), moon = SC.getMoonTimes(noon, pt.lat, pt.lon);
+        o.s = [_min(sun.sunrise), _min(sun.sunset)];
+        o.n = [_min(moon.rise), _min(moon.set)];
+        o.p = Math.round(SC.getMoonIllumination(noon).phase * 1000) / 1000;
+        return o;
+    }
+
     /**
      * 한 지점의 날짜별 조석표를 위젯이 읽는 모양으로 모은다.
-     * 예: _days(pt) → {"20261227":{m:"11물", e:[[346,-11,"l"],[748,299,"h"],[1126,74,"l"]]}, …}
+     * 예: _days(pt) → {"20261227":{m:"11물", e:[[346,-11,"l"],[748,299,"h"],[1126,74,"l"]], f:88, s:[456,1054], n:[1268,613], p:0.615}, …}
      * @param {object} pt @returns {Promise<object|null>} 받은 날이 하나도 없으면 null
      */
     function _days(pt) {
@@ -69,7 +88,7 @@
             var out = {};
             months.forEach(function (rows) {
                 rows.forEach(function (r) {
-                    out[r.date] = { m: r.mul, e: _ev(r.high, 'h').concat(_ev(r.low, 'l')).sort(function (a, b) { return a[0] - b[0]; }) };
+                    out[r.date] = _sky(pt, r.date, { m: r.mul, e: _ev(r.high, 'h').concat(_ev(r.low, 'l')).sort(function (a, b) { return a[0] - b[0]; }), f: r.flow });
                 });
             });
             // 한 해 파일을 못 받으면 그 해의 달이 통째로 빈다 — 반쪽을 넘기면 멀쩡하던 위젯 자료를 덮어쓴다. 다음에 다시 받는다
@@ -101,7 +120,7 @@
                     return _days(by[id]).then(function (d) { if (d) data[id] = { at: today, days: d }; });
                 })).then(function () {
                     var points = favs.filter(function (id) { return by[id] && (data[id] || st.saved[id]); })
-                        .map(function (id) { return { id: id, name: by[id].name }; });
+                        .map(function (id) { return { id: id, name: by[id].name, lat: by[id].lat, lon: by[id].lon }; });
                     return N.save({ points: points, data: data, picked: st.picked }).then(function () { return points.map(function (p) { return p.id; }); });
                 });
             });

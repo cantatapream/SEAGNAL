@@ -5,11 +5,11 @@
  *         (초보자용: 앱 본체는 흉내 낸 것으로 바꿔 끼우고, 화면 쪽은 진짜 브라우저로, 자바 계산은 진짜 자바로 돌린다)
  * ----------------------------------------------------------------------------
  * [무엇을 보나]
- *  ① 앱 화면: ★ 지점의 조석표가 지점 파일과 같은 값으로 넘어간다(0시대·음수 높이 포함) · 물때는 월별 물때 창과 같다
+ *  ① 앱 화면: ★ 지점의 조석표가 지점 파일과 같은 값으로 넘어간다(0시대·음수 높이 포함) · 물때는 월별 물때 창과, 해·달은 앱 화면과 같다
  *  ② 이미 맞으면 다시 안 넘긴다 · ☆ 를 켜고 끄면 바로 넘어간다 · 웹(앱 본체 없음)에서는 아무 일도 없다
  *  ③ 지도 창에서 고른 것(picked)을 앱 화면이 따라간다 — 넣기·빼기 둘 다
  *  ④ 지도 창: 지점을 눌러 추가 → 저장·고른 표시·창 닫기 / 저장 실패 → 별표를 되돌리고 알린다 / 앱의 「조석」 스위치 저장값을 안 건드린다
- *  ⑤ 자바 계산: 다음 만조/간조 · 자정 넘김 · 다시 그릴 때 · 한국 날짜(기기 시간대와 무관)
+ *  ⑤ 자바 계산: 다음 만조/간조 · 자정 넘김 · 다시 그릴 때 · 한국 날짜(기기 시간대와 무관) · 그래프와 목록의 높이 나누기 · 정조 예측 이어 붙이기
  * [시각 의존] 자료 비교는 고정 날짜로 한다.
  * [연계] → client/js/tide-widget/ · client/tide_widget_pick.html · android/.../tidewidget/TideWidgetDay.java
  *        ← scripts/refactor/verify_all.sh SUITES
@@ -56,6 +56,13 @@ function fakeNative(kind) {
         eq(TideWidgetDay.nextRefresh(t2, e.get(2)), t + 38 * 60000L + 1000L);
         long t3 = t + 725 * 60000L; // 23:55 → 자정
         eq(TideWidgetDay.nextRefresh(t3, e.get(4)), t + 730 * 60000L + 1000L);
+        // 높이 나누기 {높이, 나머지 지역 수, 정조 있나} → {목록, 그래프, 기호 풀이, 조차 줄}
+        int[][] in = {{452, 4, 1}, {452, 0, 1}, {452, 1, 0}, {360, 4, 1}, {268, 4, 1}, {176, 4, 1}, {110, 4, 1}}, out = {{172, 152, 1, 1}, {0, 324, 1, 1}, {43, 300, 0, 1}, {106, 126, 1, 1}, {0, 140, 1, 1}, {0, 67, 0, 1}, {0, 0, 0, 0}};
+        for (int i = 0; i < in.length; i++) { TideWidgetDay.Room r = TideWidgetDay.room(in[i][0], in[i][1], in[i][2] == 1); eq(Arrays.toString(new int[]{r.list, r.graph, r.key ? 1 : 0, r.foot ? 1 : 0}), Arrays.toString(out[i])); }
+        for (int h = 110; h < 800; h++) for (int k = 0; k < 12; k++) { TideWidgetDay.Room r = TideWidgetDay.room(h, k, true); if (r.list > 0 && h - 50 - r.list < 190) throw new AssertionError("큰 그래프 자리를 목록이 먹음 " + h + "/" + k); }
+        StringBuilder j = new StringBuilder(); for (double[] q : TideWidgetDay.join(Arrays.asList(new double[]{2, .1}, new double[]{10, .1}, new double[]{15, .1}), Arrays.asList(new double[]{15, .2}, new double[]{22, .2}), 14)) j.append((int) q[0]).append(':').append(q[1]).append(' ');
+        eq(j.toString(), "2:0.1 10:0.1 15:0.2 22:0.2 ");
+        eq(TideWidgetDay.flowWord(67) + TideWidgetDay.flowWord(66) + TideWidgetDay.flowWord(33), "사리 쪽중간조금 쪽");
         System.out.println("OK"); } }`);
     execFileSync('javac', ['-encoding', 'UTF-8', '-d', d, src, path.join(d, 'T.java')], { stdio: ['ignore', 'ignore', 'pipe'] });
     assert.ok(String(execFileSync('java', ['-cp', d, 'com.seagnal.app.tidewidget.T'], { stdio: ['ignore', 'pipe', 'pipe'] })).includes('OK'));
@@ -74,7 +81,7 @@ function fakeNative(kind) {
   const browser = await chromium.launch({ ...(exe ? { executablePath: exe } : {}), headless: true, args: ['--no-sandbox'] });
   /** 새 저장소로 화면을 연다. 앱 화면 쪽은 필요한 스크립트만 담은 빈 쪽으로 본다(앱 전체를 안 띄워도 되는 파일이라) */
   async function open(kind, fav, native, before) {
-    const ctx = await browser.newContext({ viewport: { width: 360, height: 640 }, serviceWorkers: 'block' }), page = await ctx.newPage(), errors = [];
+    const ctx = await browser.newContext({ viewport: { width: 360, height: 640 }, serviceWorkers: 'block', timezoneId: 'Asia/Seoul' }), page = await ctx.newPage(), errors = [];
     page.on('pageerror', e => errors.push(e.message)); page.errors = errors;
     await page.route('**/*', r => r.request().url().startsWith(base) ? r.continue() : r.abort());
     await page.addInitScript(f => { if (localStorage.getItem('t') == null) { localStorage.setItem('t', '1'); localStorage.setItem('seagnal_tide_fav_v1', JSON.stringify(f)); } }, fav);
@@ -82,7 +89,7 @@ function fakeNative(kind) {
     if (before) await page.addInitScript(before);
     if (kind === 'pick') { await page.goto(base + '/tide_widget_pick.html'); return page; }
     await page.route(base + '/t.html', r => r.fulfill({ contentType: 'text/html; charset=utf-8', body: '<!doctype html><body>' +
-      ['/assets/vendor/ol/ol.js', 'tide.js', 'js/ocean-map/layers/tide_points_layer.js', 'js/tide-widget/tide_widget_sync.js'].map(s => `<script src="${s}"></script>`).join('') }));
+      ['/assets/vendor/ol/ol.js', '/assets/vendor/suncalc/suncalc.min.js', 'tide.js', 'js/ocean-map/layers/tide_points_layer.js', 'js/tide-widget/tide_widget_sync.js'].map(s => `<script src="${s}"></script>`).join('') }));
     await page.goto(base + '/t.html');
     return page;
   }
@@ -97,13 +104,18 @@ function fakeNative(kind) {
     await check('① 조석표가 지점 파일과 같은 값(두 해 전 날짜) · 물때 = 월별 물때 창', async () => {
       const ids = await page.evaluate(() => TideWidgetSync.sync());
       const N = await page.evaluate(() => window.__N);
-      assert.deepEqual(ids, [72]); assert.deepEqual(N.points, [{ id: 72, name: '서귀포' }]);
+      assert.deepEqual(ids, [72]); assert.deepEqual(N.points.map(p => [p.id, p.name, p.lat.toFixed(2), p.lon.toFixed(2)]), [[72, '서귀포', '33.23', '126.57']]);
       const all = [...rows(2026, 72).filter(r => r.date >= 20261201), ...rows(2027, 72)].filter(r => want(r).length), days = N.files[72].days;
       assert.equal(Object.keys(days).length, all.length); assert.ok(all.length > 380, all.length);
       for (const r of all) assert.deepEqual(days[r.date].e, want(r), String(r.date));
       assert.ok(all.some(r => want(r).some(e => e[0] < 60)) && all.some(r => want(r).some(e => e[1] < 0)), '0시대·음수 높이가 자료에 없다 — 문항이 아무것도 안 본다');
       const m = await page.evaluate(async () => (await TidePoints.monthRows({ id: 72, lat: 33.2333, lon: 126.5667 }, 202612)).map(r => [r.date, r.mul]));
       for (const [d, l] of m) assert.equal(days[d].m, l); assert.equal(days[20261227].m, '11물');
+      for (const r of all) assert.equal(days[r.date].f, r.flow);
+      // 해·달은 앱 화면(getAstronomyInfo)과 같은 분이어야 한다
+      const sky = await page.evaluate(() => { const a = getAstronomyInfo(33.2333, 126.5667, new Date(Date.UTC(2026, 11, 27, 3))); return [a.sunrise, a.sunset, a.moonrise, a.moonset].map(s => { const m = /(\d+):(\d+)/.exec(s); return m[1] * 60 + +m[2]; }); });
+      assert.deepEqual([...days[20261227].s, ...days[20261227].n], sky); assert.ok(Math.abs(days[20261227].p - 0.615) < 0.002);
+      assert.ok(Object.values(days).some(d => d.n[0] == null) && Object.values(days).some(d => d.n[1] == null), '달이 안 뜨는 날·안 지는 날이 자료에 없다');
     });
     await check('② 이미 맞으면 다시 안 넘긴다 · ☆ 를 켜고 끄면 넘어간다', async () => {
       assert.equal(await page.evaluate(async () => { await TideWidgetSync.sync(); return __N.saves; }), 1);
