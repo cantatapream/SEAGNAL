@@ -8,6 +8,7 @@
         <item name="android:windowIsTranslucent">true</item>
         <item name="android:windowBackground">@android:color/transparent</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
     </style>
     <style name="WarnWidgetSettingTheme" parent="android:Theme.Material.Light.Dialog.NoActionBar.MinWidth" />
 </resources>
