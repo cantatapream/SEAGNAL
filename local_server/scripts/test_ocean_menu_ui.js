@@ -507,8 +507,8 @@ async function check(name, fn) { try { await fn(); console.log('✅', name); pas
       await page.evaluate(() => { window._blockedFeatures = []; });
       await page.evaluate(() => localStorage.removeItem('seagnal_warn_zone_visible'));
     });
-    await check('[2026-12-26 진하기] 바다 구역 — 주의보는 연하게(0.34 · 빗금 없음) · 경보는 0.42 + 붉은 대각선 빗금 한 방향 + 짙은 굵은 테두리 · 발효 전은 칠 없이 점선 테두리 + 연한 점 — 범례만이 아니라 지도 그림으로 본다', async () => {
-      // 사용자 2026-12-26: 「주의보와 경보는 진하기로 구분했으면 좋겠고」 · 「폴리곤 색상은 입히지 않되 … 발 효전이라는 느낌을」 · 「풍랑의 경우에는 안에 점을 반영하고」 · 「너무 점이 많은 것 같기도」(→ 연한 점) · 색 「맞바꾼 색을 원한거야」(풍랑 = 남색)
+    await check('[2026-12-26 진하기] 바다 구역 — 주의보는 연하게(0.34 · 빗금 없음) · 경보는 0.42 + 붉은 대각선 빗금 한 방향 + 짙은 굵은 테두리 · 발효 전은 칠 없이 점선 테두리 + 진한 점 — 범례만이 아니라 지도 그림으로 본다', async () => {
+      // 사용자 2026-12-26: 「주의보와 경보는 진하기로 구분했으면 좋겠고」 · 「폴리곤 색상은 입히지 않되 … 발 효전이라는 느낌을」 · 「풍랑의 경우에는 안에 점을 반영하고」 · 「너무 점이 많은 것 같기도」(→ 연한 점) · 2026-12-27 「점을 좀 더 진하게」(→ 시안 「2안 진하고 조금 크게」 — 간격은 그대로) · 색 「맞바꾼 색을 원한거야」(풍랑 = 남색)
       // 경보는 같은 날 낮 다시 정함: 「경보 색상이 좀 진한것 같은데 … 지금은 너무 진한 것 같아.」 → 「진하기 42%에 빗금으로하자.」 · 「대각선 하나만」(새벽~낮에는 0.82 단색이었다)
       // 2026-11-24 ~ 12-25 에는 경보 ✕ 격자·주의보 한 방향 빗금이었다. 그때 시험은 범례(CSS)만 보다가 지도에 ✕ 가 한 번도 안 그려진 것을 놓쳤다 — 그래서 지도 그림을 본다
       const r = await page.evaluate(() => {
@@ -546,7 +546,32 @@ async function check(name, fn) { try { await fn(); console.log('✅', name); pas
       assert.ok(w.line[3] >= 150 && w.line2[3] >= 150 && w.line[0] > w.line[2] && w.line[0] > 120, '경보 빗금은 「/」 방향의 붉은 선 ' + JSON.stringify(w));
       const p = r.up.pattern;
       assert.ok(r.up.fill === null && p && JSON.stringify(r.up.dash) === '[7,5]' && r.up.width === 2.3 && r.up.stroke === 'rgba(30,64,175,0.98)', '발효 전: 단색 칠이 없고 점선 테두리 ' + JSON.stringify(r.up));
-      assert.ok(p.share > 0 && p.share <= 12 && p.corner === 0 && p.maxA <= 112 && p.maxA >= 40 && p.best[2] > p.best[0] + 40, '발효 전 점무늬: 바탕은 비고(칠 없음) 점은 작고 연한 남색 ' + JSON.stringify(p));
+      assert.ok(p.share > 0 && p.share <= 12 && p.corner === 0 && p.maxA >= 230 && p.best[2] > p.best[0] + 40, '발효 전 점무늬: 바탕은 비고(칠 없음) 점은 작고 진한 남색 ' + JSON.stringify(p));
+    });
+    await check('[2026-12-27 범례] 휴대폰 범례는 작게(「바다」「육지」 글 없음 · 색 칸 18×12) · 축척 막대를 가리지 않는다 · PC 화면은 종전 크기', async () => {
+      // 사용자 2026-12-27: 「범례의 크기가 좀 큰 것 같은데 … 여백이나 줄간격을 줄여서 범례를 조금 컴팩트하게」 → 시안 여섯 가지 → 「가장 작게로 진행하고,
+      //   지금 범례가 범례 뒤쪽에 있는 그 크기 축적 가늠할 수 있는 부분을 가리고 있는데 가리지 않도록 해줘.」 종전: 두 줄 183×102, 범례가 축척 막대 위쪽 12px 을 덮었다
+      await load(); await tapOcean(1);
+      await page.waitForFunction(() => [...document.querySelectorAll('.ol-scale-line')].some((e) => e.getBoundingClientRect().width > 0), null, { timeout: 15000 });
+      const r = await page.evaluate(() => {
+        // 이 시험 서버는 특보 자료가 없다 — 풍랑·태풍 특보가 한 곳씩 걸린 것처럼 넣고 범례를 그리게 한다(두 줄)
+        const ns = window.OceanWarnActive, st = ns._state, lg = document.getElementById('ocean-warn-active-legend'), disp = lg.style.display;
+        const fake = (t) => ({ paletteKey: t === '풍랑경보' ? 'wave' : 'typhoon', stage: '경보', fillAlpha: 0.42, currents: [{ warnType: t }], upcomings: [], allCurrents: [], allUpcomings: [] });
+        st.activeMap['시험범례1'] = fake('풍랑경보'); st.activeMap['시험범례2'] = fake('태풍경보');
+        ns._renderLegend(); lg.style.display = '';
+        const R = (e) => { const b = e.getBoundingClientRect(); return { l: Math.round(b.left), t: Math.round(b.top), r: Math.round(b.right), b: Math.round(b.bottom), w: Math.round(b.width), h: Math.round(b.height) }; };
+        const sc = [...document.querySelectorAll('.ol-scale-line')].find((e) => e.getBoundingClientRect().width > 0);
+        const m = () => ({ lg: R(lg), sc: R(sc), rows: lg.querySelectorAll('tbody tr[data-type]').length, note: lg.querySelectorAll('tr.wal-note').length, where: getComputedStyle(lg.querySelector('.wal-where')).display, sw: R(lg.querySelector('.wal-swatch')) });
+        const phone = m();
+        document.body.classList.add('pc-mode'); const pc = m(); document.body.classList.remove('pc-mode');
+        delete st.activeMap['시험범례1']; delete st.activeMap['시험범례2']; lg.style.display = disp; ns._renderLegend();
+        return { phone, pc };
+      });
+      const p = r.phone;
+      assert.ok(p.rows === 2 && p.where === 'none' && p.sw.w === 18 && p.sw.h === 12 && p.lg.w > 100 && p.lg.w <= 146 && p.lg.h > 40 && p.lg.h <= 64 + p.note * 14, '휴대폰 범례가 작다(종전 두 줄 183×102 — 이 시험 서버는 육지 현황을 못 받아 「자료 지연」 알림 줄이 한 줄 더 붙는다) ' + JSON.stringify(p));
+      assert.ok(p.sc.h >= 10 && p.lg.r > p.sc.l && p.lg.l < p.sc.r, '범례와 축척 막대는 가로로는 겹치는 자리다(그래야 위아래 확인이 뜻이 있다) ' + JSON.stringify(p));
+      assert.ok(p.lg.b <= p.sc.t - 3, '범례 아래쪽이 축척 막대 위쪽보다 위에 있다 ' + JSON.stringify({ lg: p.lg, sc: p.sc }));
+      assert.ok(r.pc.where !== 'none' && r.pc.sw.w === 24 && r.pc.sw.h === 16 && r.pc.lg.h >= 90, 'PC 화면은 종전 크기 · 「바다」 글이 보인다 ' + JSON.stringify(r.pc));
     });
     await check('화면 오류 없음', async () => { assert.deepEqual(errors, []); });
   } catch (e) { console.error('❌ 시험 준비 실패', e.message); fail++; }

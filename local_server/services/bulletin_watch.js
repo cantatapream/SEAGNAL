@@ -77,12 +77,13 @@ const hashOf = (r) => crypto.createHash('sha256').update(JSON.stringify(r || nul
  */
 function createWatch({ post, login, now = () => Date.now(), dir = DIR, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), gapMs = 700, onLogin = () => {} }) {
     const stateFile = path.join(dir, 'state.json');
-    let state = null, loggedIn = false, loginBlockedUntil = 0, running = false, loginsThisRun = 0;
+    let state = null, loggedIn = false, loginBlockedUntil = 0, running = false, loginsThisRun = 0, loginNetFails = 0;
     const load = () => { if (state) return; try { state = JSON.parse(fs.readFileSync(stateFile, 'utf8')); } catch (_) { state = { seen: {} }; } };
     const save = () => { fs.mkdirSync(dir, { recursive: true }); const tmp = stateFile + '.tmp'; fs.writeFileSync(tmp, JSON.stringify(state)); fs.renameSync(tmp, stateFile); };
     const log = (ev) => { fs.mkdirSync(dir, { recursive: true }); fs.appendFileSync(path.join(dir, dayOf(ev.atMs) + '.jsonl'), JSON.stringify(Object.assign({ at: KST(ev.atMs) }, ev)) + '\n'); };
 
-    /** 세션이 끊겼으면 다시 로그인. 거부되면 30분 쉰다(같은 계정을 쓰는 다른 수집이 잠기지 않게 — 2026-11-15 비밀번호 만료 statecode=11 사례). */
+    /** 세션이 끊겼으면 다시 로그인. 거부되면 30분 쉰다(같은 계정을 쓰는 다른 수집이 잠기지 않게 — 2026-11-15 비밀번호 만료 statecode=11 사례).
+     *   시간초과·연결 오류는 쉬지 않고 다음 분에 다시 한다(2026-12-27) — 없으면: 한 번의 시간초과로 통보문 확인이 30분 멈춘다(재현). */
     async function call(p, form) {
         for (let i = 0; i < 2; i++) {
             if (!loggedIn) {
@@ -93,8 +94,14 @@ function createWatch({ post, login, now = () => Date.now(), dir = DIR, sleep = (
                 loginsThisRun++;
                 // 로그인을 시도할 때마다 결과를 알린다(onLogin) — 안 되면 관리자 푸시(사용자 2026-11-18 「방재기상플랫폼 로그인이 갑자기 안되면 관리자에게 푸시」).
                 //   쉬는 30분 동안은 시도하지 않으므로 알리지도 않는다(실패 상태는 알림 쪽이 들고 있다). 알림이 던져도 수집은 그대로 간다.
-                try { await login(); loggedIn = true; try { onLogin({ ok: true }); } catch (_) { /* 알림 실패가 수집을 막지 않게 */ } }
-                catch (e) { loginBlockedUntil = now() + 30 * 60e3; try { onLogin({ ok: false, error: e }); } catch (_) { /* 위와 같음 */ } throw e; }
+                try { await login(); loggedIn = true; loginNetFails = 0; try { onLogin({ ok: true }); } catch (_) { /* 알림 실패가 수집을 막지 않게 */ } }
+                catch (e) {
+                    const refused = /로그인 거부/.test(e && e.message);
+                    if (refused) loginBlockedUntil = now() + 30 * 60e3;
+                    //   시간초과·연결 오류는 잇달아 두 번째부터 알린다 — 없으면: 곧바로 다시 해 성공해도 실패·복구 푸시가 짝지어 나간다(독립 검토 2026-12-27).
+                    if (refused || ++loginNetFails >= 2) try { onLogin({ ok: false, error: e }); } catch (_) { /* 위와 같음 */ }
+                    throw e;
+                }
             }
             try { return await post(p, form); }
             catch (e) { if (e && e.sessionLost) { loggedIn = false; continue; } throw e; }
@@ -117,7 +124,7 @@ function createWatch({ post, login, now = () => Date.now(), dir = DIR, sleep = (
         if (running) return { skipped: true };
         running = true; loginsThisRun = 0;
         const stat = { lists: 0, details: 0, events: 0 };
-        const emit = (ev) => { log(ev); stat.events++; };
+        const emit = (ev) => { log(ev); stat.events++; if (ev.kind === 'error') stat.lastError = ev.message; };
         try {
             load();
             const baseline = !state.started;   // 맨 처음 한 번: 이미 올라와 있던 통보문은 「관찰 시작 때 이미 있던 것」으로 남긴다
@@ -144,7 +151,7 @@ function createWatch({ post, login, now = () => Date.now(), dir = DIR, sleep = (
                     try { list = await call('/rsw/rest/mfp/wrn/retRswWrnRptList.json', Object.assign({ startDate: sd, endDate: ed, stnId: stn, rpt }, rpt === '6' ? { wrnKindNm: '' } : {})); }
                     catch (e) { console.warn('[bulletin_watch] 목록 실패', stn, rpt, e && e.message); emit({ atMs: now(), kind: 'error', stn, rpt, message: String(e.message || e).slice(0, 200), 설명: `${OFFICES[stn]} ${rpt === '7' ? '예비특보' : '특보'} 목록을 못 받음` }); continue; }
                     //   목록 응답이 배열이 아니면(점검 쪽지 JSON · null · 꼴이 바뀜) 받은 것으로 치지 않는다 — 치면 새 통보문이 하나도 안 들어오는데 「정상」이라
-                    //   멈춤·잠금 없이 낡은 통보문만으로 해제 시각이 지나 거짓 「해제」가 차례로 나간다(전체 재검토 2026-11-30 — 가짜 응답으로 재현).
+                    //   멈춤 없이 낡은 통보문만으로 해제 시각이 지나 거짓 「해제」가 차례로 나간다(전체 재검토 2026-11-30 — 가짜 응답으로 재현).
                     if (!Array.isArray(list)) { console.warn('[bulletin_watch] 목록 꼴이 아님', stn, rpt); emit({ atMs: now(), kind: 'error', stn, rpt, message: '목록 응답이 배열이 아님: ' + JSON.stringify(list === undefined ? null : list).slice(0, 120), 설명: `${OFFICES[stn]} ${rpt === '7' ? '예비특보' : '특보'} 목록 응답이 목록 꼴이 아님` }); continue; }
                     stat.lists++;
                     for (const e of list) {
@@ -168,7 +175,7 @@ function createWatch({ post, login, now = () => Date.now(), dir = DIR, sleep = (
                         // 본문을 안 갖고 있는 옛 기록(2026-11-16 01:05 이전에 본 것 — 그땐 본문을 저장하지 않았다)은 한 번 다시 받아 채운다.
                         //   없으면: 그 전에 본 3일 치 통보문이 통보문 기준 특보현황에서 통째로 빠져 「전 해역 특보없음」으로 보인다(2026-11-16 사용자 지적).
                         if (!('result' in s)) {
-                            try { s.result = await detail(stn, e.code); stat.details++; s.backfilled = true; } catch (err) { missed++; console.warn('[bulletin_watch] 옛 기록 본문 채우기 실패', e.code, err && err.message); }
+                            try { s.result = await detail(stn, e.code); stat.details++; s.backfilled = true; } catch (err) { missed++; stat.lastError = String(err.message || err).slice(0, 200); console.warn('[bulletin_watch] 옛 기록 본문 채우기 실패', e.code, err && err.message); }
                             continue;
                         }
                         const ageMin = (at - s.firstMs) / 60e3;
@@ -178,7 +185,7 @@ function createWatch({ post, login, now = () => Date.now(), dir = DIR, sleep = (
                         if (!watchEmpty && due == null) continue;
                         if (due != null) s.rechecked.push(due);
                         // 다시 보기 실패는 다음 분에 또 본다(빈 통보문) — 서버 기록에만 남긴다
-                        let r; try { r = await detail(stn, e.code); stat.details++; } catch (err) { missed++; console.warn('[bulletin_watch] 다시 보기 실패', e.code, err && err.message); continue; }
+                        let r; try { r = await detail(stn, e.code); stat.details++; } catch (err) { missed++; stat.lastError = `통보문 본문 ${e.code} ` + String(err.message || err).slice(0, 160); console.warn('[bulletin_watch] 다시 보기 실패', e.code, err && err.message); continue; }
                         s.lastFetchMs = at;
                         const h = hashOf(r);
                         if (h === s.hash) continue;
@@ -219,8 +226,9 @@ function createWatch({ post, login, now = () => Date.now(), dir = DIR, sleep = (
             }
             //   본문을 하나라도 못 받은(받다 실패한) 회차는 「다 받은 때」를 올리지 않는다 — 목록만 받고 본문은 계속 503 인 채 「정상」이면 연장·변경 통보문을 못 본 채
             //   해제 시각이 지나 거짓 「해제」가 나간다(전체 재검토 2026-11-30 — 목록 정상·본문만 120분 실패로 재현: 종전엔 「0분 전에 다 받음」). 한두 분 실패는 다음 분에 올라가고,
-            //   10분 넘게 이어지면 통보문 기준 실행기가 멈추고 화면이 잠긴다(bulletin_status.STALE_MS). 기상청이 본문을 비워 둔 것(받기는 성공)은 여기 해당하지 않는다.
+            //   10분 넘게 이어지면 통보문 기준 실행기가 멈추고 앱에 「늦어지고 있습니다」 띠가 뜬다(bulletin_status.STALE_MS). 기상청이 본문을 비워 둔 것(받기는 성공)은 여기 해당하지 않는다.
             if (stat.lists === Object.keys(OFFICES).length * 2) { state.started = true; if (missed === 0) state.listsOkMs = t2; }   // 목록을 다 받은 회차가 있어야 기준이 선다 · listsOkMs = 마지막으로 다 받은 시각(📋 팝업이 통보문이 최신인지 볼 때 — bulletin_status.zoneBulletins)
+            stat.complete = stat.lists === Object.keys(OFFICES).length * 2 && missed === 0;   // 목록 16개와 본문을 다 받은 회차인가 — scheduler.bulletinGate 가 이때만 계산·푸시로 보낸다
             save();
             prune();
             return stat;
@@ -258,15 +266,21 @@ const HOST = 'dmdw.kma.go.kr', BASE = 'https://' + HOST;
 const S = { cookies: {}, csrf: '' };
 const enc64 = (s) => Buffer.from(encodeURIComponent(s), 'utf8').toString('base64');
 const csrfOf = (t) => { const m = t.match(/name=["']_csrf["']\s+content=["']([^"']+)["']/); return m ? m[1] : ''; };
+const REQ_MS = 30000;
 function req(method, p, body, extra) {
     return new Promise((resolve, reject) => {
         const h = Object.assign({ 'User-Agent': 'Mozilla/5.0 (SEAGNAL/bulletin-watch)', Cookie: Object.entries(S.cookies).map(([k, v]) => k + '=' + v).join('; ') }, extra || {});
         if (body) { h['Content-Type'] = 'application/x-www-form-urlencoded; charset=UTF-8'; h['Content-Length'] = Buffer.byteLength(body); }
-        const r = https.request({ method, host: HOST, path: p, headers: h, timeout: 30000 }, (o) => {
+        const r = https.request({ method, host: HOST, path: p, headers: h }, (o) => {
             (o.headers['set-cookie'] || []).forEach((c) => { const kv = c.split(';')[0].trim(); const i = kv.indexOf('='); if (i > 0) S.cookies[kv.slice(0, i)] = kv.slice(i + 1); });
-            const c = []; o.on('data', (d) => c.push(d)); o.on('end', () => resolve({ s: o.statusCode, t: Buffer.concat(c).toString('utf8') }));
+            const c = []; o.on('data', (d) => c.push(d)); o.on('end', () => { clearTimeout(t); resolve({ s: o.statusCode, t: Buffer.concat(c).toString('utf8') }); });
+            //   응답을 받다가 끊기면 'end' 가 오지 않는다 — 없으면: 이 요청이 영영 안 끝나고, 다음 회차가 모두 「앞 회차가 도는 중」으로 건너뛰어 서버를 다시 켤 때까지 특보가 멈춘다(2026-12-27 재현).
+            o.on('error', fail); o.on('close', () => { if (!o.complete) fail(new Error('응답 도중 끊김')); });
         });
-        r.on('error', reject); r.on('timeout', () => r.destroy(new Error('timeout')));
+        //   요청 하나의 전체 시간 — 소켓 timeout 은 「조용한 시간」만 재서, 조금씩만 오는 응답은 끝나지 않는다.
+        const t = setTimeout(() => { fail(new Error('timeout')); r.destroy(); }, REQ_MS);
+        const fail = (e) => { clearTimeout(t); reject(e); };
+        r.on('error', fail);
         if (body) r.write(body); r.end();
     });
 }
@@ -275,6 +289,7 @@ async function realLogin() {
     const w = await req('GET', '/rsw/mfp/mfpMain'); S.csrf = csrfOf(w.t);
     const lr = await req('POST', '/rsw/rest/frm/login_user', new URLSearchParams({ userId: enc64(process.env.KMA_DMDW_USER_ID), userPwd: enc64(process.env.KMA_DMDW_USER_PWD) }).toString(),
         { 'X-Requested-With': 'XMLHttpRequest', 'X-CSRF-TOKEN': S.csrf, Origin: BASE, Referer: BASE + '/rsw/mfp/mfpMain', Accept: 'application/json' });
+    if (lr.s >= 500) throw new Error('HTTP ' + lr.s);   // 기상청 서버 장애는 「거부」가 아니다 — 30분 쉬지 않고 다음 분에 다시 한다
     const state = (() => { try { return JSON.parse(lr.t).body.result.statecode; } catch (_) { return null; } })();
     if (state !== '10') throw new Error('로그인 거부(statecode=' + state + ')');   // 00 미등록 · 01 승인대기 · 11 비밀번호 만료
     const f = await req('GET', '/rsw/mfp/wrn/rswWeaWnotRetrieve', null, { 'X-Requested-With': 'XMLHttpRequest' });

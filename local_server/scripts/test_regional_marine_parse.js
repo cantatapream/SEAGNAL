@@ -8,6 +8,7 @@
  * [연계] local_server/regional_forecast_collector.js parseMarineForecast(_parseMarineForecast 로 내보냄)
  */
 'use strict';
+require('../config/zone_split');   // G 에서 파일 읽기를 바꿔치기 전에 미리 읽어 둔다
 const { _parseMarineForecast: parse } = require('../regional_forecast_collector');
 let pass = 0, fail = 0;
 const ok = (n, c, x) => { if (c) { pass++; console.log('  ✅ ' + n); } else { fail++; console.log('  ❌ ' + n + (x !== undefined ? ' — ' + JSON.stringify(x).slice(0, 300) : '')); } };
@@ -70,6 +71,24 @@ console.log('E. 부산청 「남해동부 / 안쪽먼바다 / 중간먼바다 / 
     const m = r['남해동부중간먼바다'];
     ok('중간 8칸, 첫 칸 = 자기 값(1.5~3.0)', m && m.periods.length === 8 && m.periods[0].waveHeight === '1.5~3.0', m && m.periods.map((p) => p.waveHeight));
     ok('안쪽·바깥 값과 섞이지 않는다(안쪽 1.0~2.5 · 바깥 2.0~3.5)', r['남해동부안쪽먼바다'].periods[0].waveHeight === '1.0~2.5' && r['남해동부바깥먼바다'].periods[0].waveHeight === '2.0~3.5');
+}
+console.log('F. 광주청 「전남광주남부 / 서해앞바다」(2026-12-27 17시) — 「비/」 다음 줄 「눈」');
+{
+    const cells = SW.map((c, i) => (i === 0 ? [c[0], '흐리고 한때 비/', c[2], c[3]] : c));
+    const lines = [...head(L05), ...zone('전남광주남부', '서해앞바다', cells)];
+    lines.splice(lines.indexOf('흐리고 한때 비/') + 1, 0, '눈');
+    const r = parse(lines.join('\n'), '202612270500').coastalZones, z = r['전남광주남부서해앞바다'], want = parse([...head(L05), ...zone('전남광주남부', '서해앞바다', SW)].join('\n'), '202612270500').coastalZones['전남광주남부서해앞바다'];
+    ok('두 줄로 나뉜 「비/ 눈」을 한 칸으로 읽는다', z && z.periods[0].weather === '흐리고 한때 비/눈', z && z.periods.map((p) => p.weather));
+    ok('뒤 시간대 날씨가 밀리지 않는다', z && z.periods.slice(1).every((p, i) => p.weather === want.periods[i + 1].weather), z && z.periods.map((p) => p.weather));
+}
+console.log('G. 예보문의 새 이름 「전남광주…앞바다」를 앱 안의 이름으로 내준다(예보 창 · 연안 브리핑이 같은 함수를 쓴다)');
+{
+    const fs = require('fs'), C = require('../regional_forecast_collector'), Z = Object.keys(C.ZONE_TO_OFFICE_MAP).filter((n) => /^전남/.test(n));
+    const file = { 156: { officeName: '광주지방기상청', coastalForecast: Object.fromEntries(Z.map((n) => [n.replace('전남', '전남광주'), { periods: [{ weather: n }] }])) } };
+    const real = [fs.existsSync, fs.readFileSync];
+    fs.existsSync = () => true; fs.readFileSync = () => JSON.stringify(file);
+    let out; try { out = C.loadCoastalForecasts(); } finally { [fs.existsSync, fs.readFileSync] = real; }
+    ok('전남 앞바다 5곳을 모두 찾는다', Z.length === 5 && Z.every((n) => out[n] && out[n].periods[0].weather === n), Object.keys(out));
 }
 console.log(`\n결과: ${pass} PASS / ${fail} FAIL`);
 process.exit(fail ? 1 : 0);

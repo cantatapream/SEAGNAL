@@ -268,11 +268,20 @@ async function collectBuoys() {
         const response = await fetchWithTimeout(url, {}, 8000);
         const buffer = await response.arrayBuffer();
         const text = new TextDecoder('euc-kr').decode(buffer);
+        // 관측 표가 아니면(호출 한도 초과 403 안내문 등) 저장하지 않는다 — 직전 정상 자료를 지우지 않게 (2026-12-27)
+        //   관측 줄 꼴: 「C 202612271500 22469, 우도 …」(종류 · 시각 12자리)
+        if (!response.ok || !/^\s*\S+\s+\d{12}\b/m.test(text)) throw new Error(`관측 표가 아닌 응답 (HTTP ${response.status})`);
         saveData('buoys.json', { updatedAt: getNowStr(), raw: text });
         // [부이 누적 2026-12-09] 지난 72시간 관측을 쌓는다 — PC 화면 「지난 3일 관측」 그래프(GET /api/buoy-history)
         try { require('./services/buoy_history').recordSeaObsText(text); } catch (_) { /* 이력 쌓기는 덤이다 — 실패해도 수집(위 saveData)은 이미 끝났다 */ }
         lastRunStatus.buoys = { lastRun: getNowStr(), status: '성공', message: '데이터 저장 완료' };
     } catch (e) {
+        // 운영 서버는 프록시가 자기 자신이다 — 받아 봐야 가진 자료라 「성공」으로 잘못 적힐 뿐이다. 직전 자료를 그대로 둔다.
+        if (IS_FLY_IO) {
+            log(`⚠️ KMA 부이 수집 실패 — 직전 자료 유지: ${e.message}`);
+            lastRunStatus.buoys = { lastRun: getNowStr(), status: '실패', message: `직전 자료 유지 — ${e.message}` };
+            return;
+        }
         log(`⚠️ KMA 직접 수집 실패, 프로덕션 프록시 시도: ${e.message}`);
         try {
             const res = await fetchWithTimeout(`${PROD_API_BASE}/api/buoys`, {}, 8000);
@@ -475,9 +484,21 @@ async function collectGeneralForecasts() {
             }
             await new Promise(r => setTimeout(r, 50));
         }
-        saveData('general_forecasts.json', { updatedAt: getNowStr(), data: results, count: Object.keys(results).length });
-        lastRunStatus.general = { lastRun: getNowStr(), status: '성공', message: `${Object.keys(results).length}개 구역 저장` };
+        const got = Object.keys(results).length;
+        // 하나도 못 받았으면(호출 한도 초과 등) 저장하지 않고, 일부만 받았으면 못 받은 구역은 직전 예보를 남긴다 (2026-12-27)
+        if (got === 0) throw new Error('받은 구역 0개');
+        let prev = {};
+        try { prev = JSON.parse(fs.readFileSync(path.join(CONFIG.DATA_DIR, 'general_forecasts.json'), 'utf8')).data || {}; } catch (_) { /* 처음 받는 것이라 직전 자료가 없다 */ }
+        const merged = { ...prev, ...results };
+        saveData('general_forecasts.json', { updatedAt: getNowStr(), data: merged, count: Object.keys(merged).length });
+        lastRunStatus.general = { lastRun: getNowStr(), status: '성공', message: `${got}개 구역 저장` };
     } catch (e) {
+        // 운영 서버는 프록시가 자기 자신이다(collectBuoys 와 같은 까닭) — 직전 자료를 그대로 둔다.
+        if (IS_FLY_IO) {
+            log(`⚠️ 기상예보 수집 실패 — 직전 자료 유지: ${e.message}`);
+            lastRunStatus.general = { lastRun: getNowStr(), status: '실패', message: `직전 자료 유지 — ${e.message}` };
+            return;
+        }
         log(`⚠️ 기상예보 직접 수집 실패, 프로덕션 프록시 시도: ${e.message}`);
         try {
             const res = await fetchWithTimeout(`${PROD_API_BASE}/api/forecasts`, {}, 8000);
@@ -2607,14 +2628,6 @@ async function init() {
     //  - 자격증명(KMA_DMDW_USER_ID/PWD) 미설정 시 enabled=false 로 silent disable.
     const dmdwWarnCrawler = require('./dmdw_warn_crawler');
 
-    // [Followup Critical-1] v7 marine.kma 통합 크롤러
-    //   marine.kma.go.kr MMIS endpoint 기반 부모/자식 통합 특보 크롤러.
-    //   부모/자식을 한 응답으로 받아 단일 출처로 처리 (legacy weather_alerts_crawler
-    //   + dmdw_warn_crawler 의 출처 이중화 종식).
-    //   자격증명(MARINE_USER_ID/PWD) 미설정 시 인증 endpoint (ef/list) 만 skip 되고
-    //   비로그인 endpoint (warn/list, warn-sasc/list) 는 정상 호출.
-    const marineWarningCrawler = require('./marine_warning_crawler');
-
     // [S9-B] 서버 시작 직후 1회 백필 — 직전 24시간 자식 해역 데이터 재구성.
     //   - 백그라운드 fire-and-forget: 1분 사이클 등록을 막지 않음.
     //   - 진행 동안 dmdw_alerts.json 의 backfillReady=false 유지 → routes/weather.js 의
@@ -2632,7 +2645,7 @@ async function init() {
 
     // ... (중략) ...
 
-    // 1분 주기 작업 (실제로는 부이/예보/특보 주기 체크)
+    // 1분 주기 작업 (실제로는 부이/예보 주기 체크 — 특보는 runWarningCycle)
     setInterval(async () => {
         await syncTime();
         const now = getCorrectedDate();
@@ -2734,71 +2747,7 @@ async function init() {
         }
 
 
-        // [New] 특보 정보 크롤링 (매 1분 마다 실행)
-        // 사용자 요청: 실시간성 확보를 위해 1분 주기로 단축
-        //
-        // [Followup Critical-3] marine.kma 단일 출처 전환 (v7) — legacy 비활성화.
-        //   weather_alerts_crawler + dmdw_warn_crawler 의 출처 이중화를 종식하고
-        //   marine_warning_crawler 단일 출처로 통합. 본체 파일은 rollback 대비 보존.
-        //   rollback: 아래 주석 해제 + marineWarningCrawler.run() 호출 제거.
-        if (!crawlPaused) {
-            // log('🔎 기상특보 크롤러 실행...');
-            // weatherAlertsCrawler.run().catch(err => log(`⚠️ 크롤러 오류: ${err.message}`));
-            log('🌊 marine.kma 통합 크롤러 실행...');
-            marineWarningCrawler.run().catch(err => log(`⚠️ [marine] 크롤러 오류: ${err.message}`));
-        } else {
-            log('⏸️ 기상특보 크롤링 일시정지 상태');
-        }
-
-        // [신규] dmdw 자식 해역 크롤러 (매 1분, 부모 크롤러와 병행)
-        //   - fire-and-forget: 부모 사이클 시간에 영향 주지 않도록 await 안 함.
-        //   - 내부 runInProgress 락이 중복 실행 방지.
-        //   - 자격증명 미설정 또는 KMA_DMDW_DISABLE=1 이면 enabled=false → 호출 자체 skip.
-        //   - 부모 크롤러 일시정지(crawlPaused)와 동기화: 운영자가 한 번에 둘 다 정지 가능.
-        //
-        // [Followup Critical-3] marine.kma 단일 출처 전환 (v7) — legacy 비활성화.
-        //   rollback 시 아래 주석 해제.
-        // if (!crawlPaused && dmdwWarnCrawler.enabled) {
-        //     dmdwWarnCrawler.run().catch(err => log(`⚠️ [dmdw] 크롤러 오류: ${err.message}`));
-        // }
-
-        // [신규 2026-11-15] 통보문 관찰기 — 방재기상플랫폼 특보·예비특보 통보문을 매분 보며 처음 모습·바뀐 모습을 기록.
-        //   빈 통보문은 채워질 때까지 매분 다시 본다(사용자 확정 2026-11-15). 관찰만 — 특보현황·푸시는 안 바꾼다.
-        //   fire-and-forget(내부 running 락으로 겹침 방지). 자격증명 없거나 BULLETIN_WATCH_DISABLE=1 이면 안 돈다.
-        const bulletinWatch = require('./services/bulletin_watch');
-        if (!crawlPaused && bulletinWatch.enabled) {
-            // 관찰 → 통보문 기준 특보현황 계산(bulletin_status) → MMIS 와 비교 기록(bulletin_compare) — 셋 다 관찰·기록만(2026-11-16)
-            bulletinWatch.run()
-                .then(() => {
-                    // 참고사항 AI 실시간 해석(2026-11-16) — 느리니 기다리지 않고 따로 돈다(내부 running 락). 결과는 다음 분 계산부터 덧씌워진다.
-                    const aiLive = require('./services/bulletin_ai_live');
-                    if (aiLive.enabled) aiLive.run().catch(err => log(`⚠️ [bulletin_ai_live] 오류: ${err.message}`));
-                })
-                .then(() => {
-                    const st = require('./services/bulletin_status').run();
-                    // 통보문 원문(PDF)을 우리 서버에 받아 쪽 그림으로 바꿔 둔다 — 발자취에 든 통보문만, 특보가 끝나면 지운다(2026-11-18, 📋 팝업이 구글 문서 뷰어 없이 바로 보이게).
-                    //   기다리지 않는다(내부 running 락) — 받기·변환이 비교 기록을 늦추지 않게.
-                    // 격상 가능성(2026-11-19) — 통보문 참고사항·날씨해설의 「풍랑경보·태풍특보로 변경될 가능성」을 해역별로 계산해 둔다(메인 화면 카드 🔺).
-                    //   여기서 실패해도 원문 보관·비교는 그대로 간다. 안내가 적힌 통보문(refs)은 그 해역 발자취에 없어도 원문을 두게 넘긴다.
-                    //   계산이 실패한 분에는 앞서 계산해 둔 refs 를 그대로 넘긴다 — 빈 목록을 넘기면 안내 통보문 원문이 지워졌다가 다음 분에 다시 받아진다(별도 에이전트 검토 2026-11-19).
-                    const esc = require('./services/bulletin_escalation');
-                    let escRefs = [];
-                    let escRes = null;
-                    try { escRes = esc.run({ zones: st.zones }); escRefs = escRes.refs; }
-                    catch (err) { log(`⚠️ [bulletin_escalation] 오류: ${err.message}`); escRefs = (esc.read() || {}).refs || []; }
-                    // 격상 가능성 푸시(2026-12-05) — 새로 생긴 안내·시점이 바뀐 안내를 그 해역 구독자에게(services/bulletin_escalation_push). 통보문 기준일 때만.
-                    //   방금 계산이 실패했으면 건너뛴다(저장된 옛 결과로 보내지 않는다). 기다리지 않는다 — 여기서 실패해도 특보 푸시·비교는 그대로 간다.
-                    if (escRes) require('./services/bulletin_escalation_push').tick(st, escRes).catch(err => log(`⚠️ [bulletin_escalation_push] 오류: ${err.message}`));
-                    require('./services/bulletin_docs').sync({ trails: st.trails, bulletins: bulletinWatch.bulletins(), extra: escRefs }).catch(err => log(`⚠️ [bulletin_docs] 오류: ${err.message}`));
-                    // [통보문 기준 전환 2026-11-30] 스위치(services/warning_source)가 통보문 기준이면 여기서 앱 특보현황 파일을 쓰고 실제 푸시를 보낸다.
-                    //   MMIS 기준이면 아무것도 하지 않는다(종전대로 marine_warning_crawler 가 한다). 실패해도 비교 기록은 그대로 간다.
-                    return require('./services/bulletin_live').tick(st).catch(err => log(`⚠️ [bulletin_live] 오류: ${err.message}`));
-                })
-                .then(() => require('./services/bulletin_compare').run())
-                // 「관리자 확인 필요」 건이 새로 생겼으면 관리자에게 푸시 한 번(2026-12-01 — services/bulletin_admin_decide). 비교 기록 뒤에 — 여기서 실패해도 계산·푸시·비교는 이미 끝났다.
-                .then(() => require('./services/bulletin_admin_decide').notifyNew().catch(err => log(`⚠️ [bulletin_admin_decide] 알림 오류: ${err.message}`)))
-                .catch(err => log(`⚠️ [bulletin_watch/status/compare] 오류: ${err.message}`));
-        }
+        // 특보(MMIS 크롤러 · 통보문 묶음)는 여기서 돌지 않는다 — 첫 수집을 기다리지 않게 따로 돈다(이 파일 아래 runWarningCycle, 2026-12-27).
 
         // [New] 해상 기상 전망 수집 (매 10분마다)
         if (min % 10 === 3) {
@@ -2891,9 +2840,140 @@ async function init() {
     }, 60000);
 }
 
+/**
+ * 통보문을 다 받은 회차만 다음 단계(계산·화면·푸시·비교)로 보낸다. 덜 받았으면 던져서 이 회차를 끝낸다.
+ *   없으면: 목록을 몇 분 못 받는 사이 해제 시각이 지나, 기상청이 연장한 특보의 「해제」 푸시가 나갔다가 곧 「발효」가 또 나간다
+ *   (2026-12-27 독립 검토 셋이 모두 재현 — 재시작 직후뿐 아니라 평소에도). 사용자 확정 2026-12-27 「잠그지 않고 안내 띠 보이기」 카드 — 다 받을 때까지 푸시를 미룬다.
+ * 예: bulletinGate({ complete:true }) → 통과 · bulletinGate({ skipped:true }) → 던짐(err.skipped)
+ * @param {{complete?:boolean, skipped?:boolean, lastError?:string}} got bulletin_watch.run() 결과
+ * [연계] ← runWarningCycle(이 파일) / → bulletin_live.tick · bulletin_escalation_push.tick(10분 넘게 못 받은 때의 「멈춤」 표시만)
+ */
+function bulletinGate(got) {
+    if (got.skipped) throw Object.assign(new Error('앞 회차가 아직 받는 중'), { skipped: true });
+    if (got.complete) return;
+    //   10분 넘게 못 받았으면 종전처럼 「멈춤」을 남긴다 — 없으면: 다시 받은 첫 회차에 격상 가능성 푸시가 기준선 없이 몰려 나간다.
+    const okMs = require('./services/bulletin_watch').listsOkMs(), at = new Date();
+    if (at.getTime() - okMs >= require('./services/bulletin_status').STALE_MS) {
+        const st = { updatedAt: at.toISOString(), listsOkMs: okMs };   // zones 가 없으니 두 실행기 모두 「멈춤」만 적고 보내지 않는다
+        require('./services/bulletin_live').tick(st).catch(err => log(`⚠️ [bulletin_live] 멈춤 표시 오류: ${err.message}`));
+        require('./services/bulletin_escalation_push').tick(st, null).catch(err => log(`⚠️ [bulletin_escalation_push] 멈춤 표시 오류: ${err.message}`));
+    }
+    throw new Error('통보문을 다 받지 못해 이번 회차는 계산하지 않음' + (got.lastError ? ' — ' + got.lastError : ''));
+}
+
+/**
+ * 통보문 기준 특보 계산이 됐는지 수집 실패 알림에 보고한다 — 10분 넘게 안 되면 관리자 푸시 1통, 다시 되면 「복구」 1통.
+ *   없으면: 화면을 잠그지 않으므로(2026-12-27) 특보 푸시가 멈춘 것을 아무도 모를 수 있다.
+ * @param {Error|null} err 안 된 까닭(null = 됨)
+ * [연계] ← runWarningCycle(이 파일) / → services/collect_fail_alert ITEMS.bulletinLive
+ */
+function reportBulletin(err) {
+    if (err && !require('./services/warning_source').isBulletin()) return;   // MMIS 기준이면 통보문이 늦어도 특보 푸시는 멈추지 않는다
+    //   언제부터 = 마지막으로 다 받은 때 — 없으면: 회차가 길어진 날(목록마다 30초 시간초과면 한 회차 8분) 첫 보고부터 10분을 새로 재 푸시가 27분 뒤에 나간다(독립 검토 재현 2026-12-27).
+    const okMs = err ? require('./services/bulletin_watch').listsOkMs() : 0, now = Date.now();
+    collectFailAlert.report('bulletinLive', err ? { ok: false, error: err, since: okMs && okMs <= now ? new Date(okMs).toISOString() : undefined } : { ok: true });
+}
+
+/**
+ * 특보 한 회차 — MMIS 크롤러와 통보문 묶음(관찰 → 계산 → 화면·푸시 → 비교). 기다리지 않고 돌려보낸다.
+ * [연계] ← startWarningCycle(이 파일)
+ */
+function runWarningCycle() {
+    // [Followup Critical-1] v7 marine.kma 통합 크롤러
+    //   marine.kma.go.kr MMIS endpoint 기반 부모/자식 통합 특보 크롤러.
+    //   부모/자식을 한 응답으로 받아 단일 출처로 처리 (legacy weather_alerts_crawler
+    //   + dmdw_warn_crawler 의 출처 이중화 종식).
+    //   자격증명(MARINE_USER_ID/PWD) 미설정 시 인증 endpoint (ef/list) 만 skip 되고
+    //   비로그인 endpoint (warn/list, warn-sasc/list) 는 정상 호출.
+    const marineWarningCrawler = require('./marine_warning_crawler');
+
+    // [New] 특보 정보 크롤링 (매 1분 마다 실행)
+    // 사용자 요청: 실시간성 확보를 위해 1분 주기로 단축
+    //
+    // [Followup Critical-3] marine.kma 단일 출처 전환 (v7) — legacy 비활성화.
+    //   weather_alerts_crawler + dmdw_warn_crawler 의 출처 이중화를 종식하고
+    //   marine_warning_crawler 단일 출처로 통합. 본체 파일은 rollback 대비 보존.
+    //   rollback: 아래 주석 해제 + marineWarningCrawler.run() 호출 제거.
+    if (!crawlPaused) {
+        // log('🔎 기상특보 크롤러 실행...');
+        // weatherAlertsCrawler.run().catch(err => log(`⚠️ 크롤러 오류: ${err.message}`));
+        log('🌊 marine.kma 통합 크롤러 실행...');
+        marineWarningCrawler.run().catch(err => log(`⚠️ [marine] 크롤러 오류: ${err.message}`));
+    } else {
+        log('⏸️ 기상특보 크롤링 일시정지 상태');
+    }
+
+    // [신규] dmdw 자식 해역 크롤러 (매 1분, 부모 크롤러와 병행)
+    //   - fire-and-forget: 부모 사이클 시간에 영향 주지 않도록 await 안 함.
+    //   - 내부 runInProgress 락이 중복 실행 방지.
+    //   - 자격증명 미설정 또는 KMA_DMDW_DISABLE=1 이면 enabled=false → 호출 자체 skip.
+    //   - 부모 크롤러 일시정지(crawlPaused)와 동기화: 운영자가 한 번에 둘 다 정지 가능.
+    //
+    // [Followup Critical-3] marine.kma 단일 출처 전환 (v7) — legacy 비활성화.
+    //   rollback 시 아래 주석 해제.
+    // if (!crawlPaused && dmdwWarnCrawler.enabled) {
+    //     dmdwWarnCrawler.run().catch(err => log(`⚠️ [dmdw] 크롤러 오류: ${err.message}`));
+    // }
+
+    // [신규 2026-11-15] 통보문 관찰기 — 방재기상플랫폼 특보·예비특보 통보문을 매분 보며 처음 모습·바뀐 모습을 기록.
+    //   빈 통보문은 채워질 때까지 매분 다시 본다(사용자 확정 2026-11-15). 관찰만 — 특보현황·푸시는 안 바꾼다.
+    //   fire-and-forget(내부 running 락으로 겹침 방지). 자격증명 없거나 BULLETIN_WATCH_DISABLE=1 이면 안 돈다.
+    const bulletinWatch = require('./services/bulletin_watch');
+    if (!crawlPaused && bulletinWatch.enabled) {
+        // 관찰 → 통보문 기준 특보현황 계산(bulletin_status) → MMIS 와 비교 기록(bulletin_compare) — 셋 다 관찰·기록만(2026-11-16)
+        bulletinWatch.run()
+            .then(bulletinGate)   // 통보문을 다 받은 회차만 아래로 간다
+            .then(() => {
+                // 참고사항 AI 실시간 해석(2026-11-16) — 느리니 기다리지 않고 따로 돈다(내부 running 락). 결과는 다음 분 계산부터 덧씌워진다.
+                const aiLive = require('./services/bulletin_ai_live');
+                if (aiLive.enabled) aiLive.run().catch(err => log(`⚠️ [bulletin_ai_live] 오류: ${err.message}`));
+            })
+            .then(() => {
+                const st = require('./services/bulletin_status').run();
+                // 통보문 원문(PDF)을 우리 서버에 받아 쪽 그림으로 바꿔 둔다 — 발자취에 든 통보문만, 특보가 끝나면 지운다(2026-11-18, 📋 팝업이 구글 문서 뷰어 없이 바로 보이게).
+                //   기다리지 않는다(내부 running 락) — 받기·변환이 비교 기록을 늦추지 않게.
+                // 격상 가능성(2026-11-19) — 통보문 참고사항·날씨해설의 「풍랑경보·태풍특보로 변경될 가능성」을 해역별로 계산해 둔다(메인 화면 카드 🔺).
+                //   여기서 실패해도 원문 보관·비교는 그대로 간다. 안내가 적힌 통보문(refs)은 그 해역 발자취에 없어도 원문을 두게 넘긴다.
+                //   계산이 실패한 분에는 앞서 계산해 둔 refs 를 그대로 넘긴다 — 빈 목록을 넘기면 안내 통보문 원문이 지워졌다가 다음 분에 다시 받아진다(별도 에이전트 검토 2026-11-19).
+                const esc = require('./services/bulletin_escalation');
+                let escRefs = [];
+                let escRes = null;
+                try { escRes = esc.run({ zones: st.zones }); escRefs = escRes.refs; }
+                catch (err) { log(`⚠️ [bulletin_escalation] 오류: ${err.message}`); escRefs = (esc.read() || {}).refs || []; }
+                // 격상 가능성 푸시(2026-12-05) — 새로 생긴 안내·시점이 바뀐 안내를 그 해역 구독자에게(services/bulletin_escalation_push). 통보문 기준일 때만.
+                //   방금 계산이 실패했으면 건너뛴다(저장된 옛 결과로 보내지 않는다). 기다리지 않는다 — 여기서 실패해도 특보 푸시·비교는 그대로 간다.
+                if (escRes) require('./services/bulletin_escalation_push').tick(st, escRes).catch(err => log(`⚠️ [bulletin_escalation_push] 오류: ${err.message}`));
+                require('./services/bulletin_docs').sync({ trails: st.trails, bulletins: bulletinWatch.bulletins(), extra: escRefs }).catch(err => log(`⚠️ [bulletin_docs] 오류: ${err.message}`));
+                // [통보문 기준 전환 2026-11-30] 스위치(services/warning_source)가 통보문 기준이면 여기서 앱 특보현황 파일을 쓰고 실제 푸시를 보낸다.
+                //   MMIS 기준이면 아무것도 하지 않는다(종전대로 marine_warning_crawler 가 한다). 실패해도 비교 기록은 그대로 간다.
+                return require('./services/bulletin_live').tick(st).catch(err => log(`⚠️ [bulletin_live] 오류: ${err.message}`));
+            })
+            .then((r) => reportBulletin(r && !r.held && r.skipped !== 'running' ? null : new Error((r && r.why) || '특보 계산·푸시가 끝나지 않음')))
+            .then(() => require('./services/bulletin_compare').run())
+            // 「관리자 확인 필요」 건이 새로 생겼으면 관리자에게 푸시 한 번(2026-12-01 — services/bulletin_admin_decide). 비교 기록 뒤에 — 여기서 실패해도 계산·푸시·비교는 이미 끝났다.
+            .then(() => require('./services/bulletin_admin_decide').notifyNew().catch(err => log(`⚠️ [bulletin_admin_decide] 알림 오류: ${err.message}`)))
+            .catch(err => {
+                if (err.skipped) return;   // 앞 회차가 아직 받는 중 — 그 회차가 끝나며 알린다
+                log(`⚠️ [bulletin_watch/status/compare] 오류: ${err.message}`);
+                reportBulletin(err);
+            });
+    }
+}
+
+/**
+ * 특보 회차를 바로 한 번 돌리고 1분마다 되풀이한다. 서버가 요청을 받기 시작한 뒤(푸시는 자기 서버의 /api/push-custom 으로 보낸다) 한 번 부른다.
+ *   없으면: init() 의 첫 수집이 다 끝나야 매분 작업이 걸려, 외부 자료가 느린 날 재시작하면 특보 확인이 10분 넘게 끊긴다(2026-12-27 17:06 운영).
+ * [연계] ← server.js app.listen 콜백
+ */
+function startWarningCycle() {
+    runWarningCycle();
+    setInterval(runWarningCycle, 60000);
+}
+
 init();
 
 module.exports = {
+    startWarningCycle,
     collectBuoys,
     collectKmaBuoys,           // DEPRECATED 함수, export 는 호환을 위해 유지 (호출 시 즉시 return)
     collectMarineBuoys,        // [신규] B타입 marine API
