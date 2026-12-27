@@ -136,8 +136,8 @@ const ADV = { wrnTp: '풍랑', wrnLvl: '주의보', tmEf: '2026-01-02 03:00', tm
     check('부이 단추가 관측 창을 연다', prov.includes('openZone(c, "buoy", sea, b.optString("id"))') && zoneJs.includes("show === 'buoy'") && zoneHtml.includes('id="wz-buoy"'));
     // 관심해역 → 첫 지도
     const sync = read('client/js/warn-widget/warn_widget_sync.js'), cap = read('client/capacitor-plugins.js'), handed = (saved) => {
-        const got = [], fire = {}, box = { console, JSON, document: { visibilityState: 'hidden', addEventListener: (k, f) => { fire[k] = f; } }, localStorage: { getItem: () => JSON.stringify(saved) } };
-        box.window = { addEventListener: (k, f) => { fire[k] = f; }, Capacitor: { Plugins: { SeagnalWarnWidget: { zones: (o) => { got.push(o.names); return Promise.resolve(); } } } } };
+        const got = [], sizes = got.sizes = [], fire = {}, box = { console, JSON, document: { documentElement: { getAttribute: (k) => (k === 'data-font-size' ? 'large' : null) }, visibilityState: 'hidden', addEventListener: (k, f) => { fire[k] = f; } }, localStorage: { getItem: () => JSON.stringify(saved) } };
+        box.window = { addEventListener: (k, f) => { fire[k] = f; }, Capacitor: { Plugins: { SeagnalWarnWidget: { font: (o) => { sizes.push(o.size); return Promise.resolve(); }, zones: (o) => { got.push(o.names); return Promise.resolve(); } } } } };
         vm.createContext(box);
         vm.runInContext(/function selectedPushZones[\s\S]*?\n}\n/.exec(cap)[0] + 'window.SeagnalPushZones = { selected: selectedPushZones };' + sync, box);
         fire.load(); fire.visibilitychange();
@@ -146,6 +146,14 @@ const ADV = { wrnTp: '풍랑', wrnLvl: '주의보', tmEf: '2026-01-02 03:00', tm
     const every = Object.fromEntries([...read('client/js/core/config.js').split('const SUB_REGION_ZONES')[1].split('};')[0].matchAll(/'([^']+먼?(?:앞|먼)바다)'/g)].map((m) => [m[1], false]));
     check('고른 관심해역만 넘긴다(열 때·나갈 때)', JSON.stringify(handed({ ...every, 제주도남부앞바다: true, 제주도서부앞바다: true })) === JSON.stringify(Array(2).fill('제주도남부앞바다,제주도서부앞바다')), handed({ ...every, 제주도남부앞바다: true, 제주도서부앞바다: true }));
     check('안 고른 폰·다 끈 폰은 전국', handed({})[0] === '' && handed(every)[0] === '', [handed({}), handed(every)]);
+    check('앱의 글자 크기를 넘긴다', handed({}).sizes.join() === 'large,large');
+    const fm = /const FontSizeManager = [\s\S]*?\n};/.exec(read('client/js/core/app_init.js'))[0], got = [];
+    [[340, 'medium'], [384, 'small'], [411, 'large'], [480, 'medium']].forEach(([w, f]) => {
+        const el = { style: {}, setAttribute() {} }, px = vm.runInNewContext(fm + ';FontSizeManager.apply(F);window.MapFont.last', { F: f, console: { log() {} }, window: { innerWidth: w, MapFont: { set(v) { this.last = v; } } }, document: { documentElement: el } });
+        const base = w < 360 ? 13 : w < 400 ? 14 : w < 431 ? 15 : 16, off = { small: 0, medium: 2, large: 4 }[f];
+        got.push(el.style.fontSize === base + off + 'px' && px === (base + off) / base);
+    });
+    check('글자 배율을 앱과 같게 셈한다', got.every(Boolean) && prov.includes('w < 360 ? 13 : w < 400 ? 14 : w < 431 ? 15 : 16') && prov.includes('"small".equals(f) ? 0 : "large".equals(f) ? 4 : 2'), got);
     check('관심해역을 받는 길이 이어져 있다', index.includes('js/warn-widget/warn_widget_sync.js') && read('android/app/src/main/java/com/seagnal/app/MainActivity.java').includes('WarnWidgetPlugin.class') && read(J + 'WarnWidgetPlugin.java').includes('name = "SeagnalWarnWidget"'));
     check('저장한 화면이 관심해역보다 먼저, 관심해역이 바뀌면 다시 그린다', run.includes('if (!W.view && !W.fitted) W.show(W.interest());') && job.includes('(view.isEmpty() ? WarnWidgetStore.zones(this) : view)'));
     const info = (d) => read(`android/app/src/main/res/${d}/warn_widget_info.xml`).replace(/<!--[\s\S]*?-->/g, '').replace(/\s+/g, ' ');

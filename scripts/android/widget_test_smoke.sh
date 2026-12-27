@@ -47,6 +47,9 @@ tap 'warn_widget_info_windy' && { sleep 15; shot 8_windy; texts; adb shell input
 tap 'warn_widget_info_close'; sleep 2
 tap 'warn_widget_open' && { sleep 25; shot 9_mapwin; texts; adb shell input swipe 500 1300 700 1500 400; sleep 2; tap '저장'; sleep 1; shot 10_saving; sleep 25; shot 11_pinned; }
 tap 'warn_widget_refresh'; sleep 1; shot 12_refreshing; sleep 25; shot 13_refreshed
+# 글자를 「크게」로(특보·조석을 함께 넣은 앱에만 단추가 있다)
+adb shell am start -n $P/com.seagnal.app.widgettest.WidgetTestActivity; sleep 4
+tap '크게' && { adb shell input keyevent HOME; sleep 30; shot 13_large; tap 'warn_widget_map' 15 45; sleep 4; shot 13_large_zone; tap 'warn_widget_buoy1' && { sleep 10; shot 13_large_buoy; adb shell input keyevent BACK; sleep 3; }; tap 'warn_widget_info_close'; }
 # 화면 폭이 다른 휴대폰에서도 가로 전체로 놓이나 — 좁은 화면(360dp)·촘촘한 화면(480dp)
 wide() {
   adb shell wm density "$1"; sleep 8

@@ -31,6 +31,7 @@
 | 지도 화면 맞추기 | 지도 창(열면 사용법 안내가 잠깐 뜬다) → 옮기고 확대·축소 → 「저장」 → 위젯이 그 중심점과 확대 정도로 바뀐다. 「전국」 뒤에 「저장」하면 전국 화면으로 고정, 「관심해역」 뒤에 그대로 「저장」하면 고정을 풀고 관심해역을 다시 따라간다 |
 | 처음 보이는 지도 | 앱에서 고른 관심해역이 모두 들어오는 가장 큰 확대. 고르지 않았으면 전국. 「저장」한 화면이 있으면 그것이 먼저다. 저장한 적이 없으면 관심해역을 바꿀 때마다 따라 바뀐다(앱을 열 때·앱에서 나갈 때 넘긴다). 사용자 2026-12-27 「관심해역이 전체가표출되는 최대 확대범위로 지도가 자동 조정되도록 했으면 좋겠어. 초기에.」 |
 | 동그란 화살표 | 새로 고침 |
+| 글자 크기 | 앱 설정 「글자 크기」(작게·보통·크게)를 제목·구역 정보·단추·지도 이름표·뜨는 창이 모두 따라간다. 배율은 앱 지도 글자와 같다(작게 = 1). 자리가 모자라면 구역 정보의 글부터 줄여 단추를 남긴다. 사용자 2026-12-28 「특보위젯도동일하게」 |
 
 육지 강풍 구역에는 단추가 없다(부이·해상 예보·윈디 자리가 바다 구역에만 있다). 낮은 위젯에 다 안 들어가면 부이 → 예보 단추 차례로 뺀다 — 시각 정보가 먼저다.
 
@@ -63,7 +64,7 @@
 | `warn_widget_boot.js` | 주소의 값 읽기, 안 보이는 화면에서도 지도가 그려지게 |
 | `warn_widget_map.js` | 지도 만들기·위치 맞추기 |
 | `warn_widget_run.js` | 특보 받아 칠하기, 그림·누름 칸 넘기기, 지도 창 단추 |
-| `warn_widget_sync.js` | 앱 화면(`index2.html`)에서 관심해역을 위젯에 넘기기 → `WarnWidgetPlugin` |
+| `warn_widget_sync.js` | 앱 화면(`index2.html`)에서 관심해역·글자 크기를 위젯에 넘기기 → `WarnWidgetPlugin` |
 | `client/warn_widget_zone.html` · `warn_widget_zone.js` | 부이 관측·「기상예보」·「윈디로 보기」 창. 예보·윈디는 앱의 `forecast.js`·`windy.js` 를 그대로 부른다 |
 | `android/…/warnwidget/` | `WarnWidgetProvider`(위젯) · `WarnWidgetJob`(받고 그리기) · `WarnWidgetMapActivity`(지도 창) · `WarnWidgetZoneActivity`(예보·윈디 창) · `WarnWidgetSettingActivity`(투명도) · `WarnWidgetStore`(기억) · `WarnWidgetPlugin`(앱에서 관심해역 받기) |
 | `local_server/services/warn_widget_signal.js` | 바뀜 지문·신호, 부이 파고(`buoy_history.latest`) |

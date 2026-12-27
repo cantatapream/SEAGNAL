@@ -18,6 +18,10 @@ cp scripts/android/widget_both/BothTestActivity.java $W/java/com/seagnal/app/wid
 sed -i 's/DeviceDefault\.NoActionBar/DeviceDefault.Light.NoActionBar/; s/widgettest\.WidgetTestActivity/widgettest.BothTestActivity/; s#</application>#<provider android:name="com.seagnal.app.tidetest.TideTestServer" android:authorities="${applicationId}.tidetest" android:exported="false" /></application>#' $W/AndroidManifest.xml
 sed -i 's/특보위젯 시험/바다위젯 시험/' $W/res/values/strings.xml
 sed -i 's/조석위젯 시험/바다위젯 시험/' $W/java/com/seagnal/app/tidewidget/TideTestActivity.java
+# 글자 크기 단추 하나로 두 위젯이 함께 바뀌게
+F=$W/java/com/seagnal/app/tidewidget/TideTestActivity.java
+sed -i 's/if (TideWidgetStore.setFont(this, one\[0\]))/com.seagnal.app.warnwidget.WarnWidgetProvider.setFont(this, one[0]); &/' $F
+grep -q 'WarnWidgetProvider.setFont' $F || { echo '글자 크기 단추를 잇지 못했다'; exit 1; }
 sed -i "/\"WARN_WIDGET_SERVER\", '\"http:/a\            buildConfigField \"String\", \"TIDE_WIDGET_SERVER\", '\"http://127.0.0.1:17432\"'" android/app/build.gradle
 D=$W/assets/tidetest; mkdir -p $D && cp client/tide_widget_pick.html $D/
 for f in $(grep -oE 'src="[^/"?][^"?]*' $D/tide_widget_pick.html | cut -c6-); do mkdir -p "$D/$(dirname "$f")" && cp "client/$f" "$D/$f"; done

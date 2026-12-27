@@ -23,6 +23,8 @@
     W.view = v.length === 4 && v.every(isFinite) ? v : null;
     /** 앱에서 고른 관심해역 이름들. 예: ?zones=제주도남부앞바다,제주도서부앞바다. 없으면 [] */
     W.zones = (q.get('zones') || '').split(',').filter(Boolean);
+    /** 글자 배율 — 앱 설정 「글자 크기」(「작게」 = 1). 예: ?font=1.27 */
+    W.font = +q.get('font') || 1;
     /** 이 그림을 왜 그리나 — 'update' 바뀐 특보를 보여 주려고 · 'refresh' 사람이 새로 고침을 눌러서 · 없음(크기·고정 화면만 바뀜)은 세지 않는다 */
     W.count = q.get('count');
 

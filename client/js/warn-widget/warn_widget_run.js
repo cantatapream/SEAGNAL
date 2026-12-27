@@ -82,14 +82,14 @@
      * [연계] ← picture / → 앱 색칠 부품이 만든 이름표 글자(ol.style.Text)를 읽고 자리(offset)만 바꾼다
      */
     W.spread = function () {
-        var view = W.map.getView(), res = view.getResolution(), size = W.map.getSize(), kept = [], names = [], g = document.createElement('canvas').getContext('2d');
+        var view = W.map.getView(), res = view.getResolution(), size = W.map.getSize(), kept = [], names = [], small = [], g = document.createElement('canvas').getContext('2d');
         var layers = W.map.getLayers().getArray().filter(function (l) { return l instanceof ol.layer.Vector && l.getVisible(); });
         var list = function (s) { return !s ? [] : Array.isArray(s) ? s : [s]; };
         var isName = function (s) { return !!s.getText() && /[가-힣]/.test(s.getText().getText() || ''); };
-        layers.forEach(function (l) {
-            var draw = l.getStyleFunction(), spot = new Map();
+        /** 이 층의 구역마다 지금 글자 크기의 이름표가 놓일 자리와 넓이를 into 에 모은다. */
+        function collect(l, draw, spot, into) {
             l.getSource().getFeatures().forEach(function (f) {
-                var geo = f.getGeometry(), many = geo.getType() === 'MultiPolygon', style = list(draw(f, res)).filter(isName)[0];
+                var geo = f.getGeometry(), many = geo.getType() === 'MultiPolygon', styles = list(draw(f, res)), style = styles.filter(isName)[0];
                 if (!style) return;
                 var t = style.getText(), lines = t.getText().split('\n');
                 g.font = t.getFont();
@@ -99,33 +99,43 @@
                     var p = W.map.getPixelFromCoordinate(c);
                     if (!t.getOverflow() && c[2] / res < w) return;   // 지도가 스스로 숨기는 이름표
                     if (p[0] < -w || p[1] < -h || p[0] > size[0] + w || p[1] > size[1] + h) return;
-                    names.push({ f: f, spot: spot, geo: geo, x: p[0] + t.getOffsetX(), y: p[1] + t.getOffsetY(), w: w, h: h, area: ol.extent.getArea(geo.getExtent()) });
+                    into.push({ f: f, spot: spot, styles: styles, geo: geo, x: p[0] + t.getOffsetX(), y: p[1] + t.getOffsetY(), w: w, h: h, area: ol.extent.getArea(geo.getExtent()) });
                 });
             });
+        }
+        layers.forEach(function (l) {
+            var draw = l.getStyleFunction(), spot = new Map();
+            collect(l, draw, spot, names);
+            if (W.font > 1) { window.MapFont.set(1); collect(l, draw, spot, small); window.MapFont.set(W.font); }
             l.setStyle(function (f, r) {
-                var s = draw(f, r), to = spot.get(f);
-                if (to === undefined) return s;
-                return list(s).map(function (one) {
+                var to = spot.get(f);
+                if (to === undefined) return draw(f, r);
+                return (to ? to.styles : list(draw(f, r))).map(function (one) {
                     if (!one.getText()) return one;
                     var c = one.clone(), t = c.getText();
-                    if (to) { t.setOffsetX(t.getOffsetX() + to[0]); t.setOffsetY(t.getOffsetY() + to[1]); } else if (isName(one)) c.setText(null);
+                    if (to) { t.setOffsetX(t.getOffsetX() + to.dx); t.setOffsetY(t.getOffsetY() + to.dy); } else if (isName(one)) c.setText(null);
                     return c;
                 });
             });
         });
-        names.sort(function (a, b) { return a.area - b.area; }).forEach(function (n) {   // 좁은 구역 먼저 — 넓은 구역은 비킬 곳이 많다
-            if (n.spot.has(n.f)) return;
-            for (var r = 0; r <= 72; r += 6) for (var k = 0; k < (r ? 12 : 1); k++) {
-                var dx = Math.round(r * Math.sin(k * Math.PI / 6)), dy = -Math.round(r * Math.cos(k * Math.PI / 6)), x = n.x + dx, y = n.y + dy;
-                if (x - n.w / 2 < 2 || y - n.h / 2 < 2 || x + n.w / 2 > size[0] - 2 || y + n.h / 2 > size[1] - 2) continue;
-                if (r && !n.geo.intersectsCoordinate(W.map.getCoordinateFromPixel([x, y]))) continue;   // 이름은 제 구역 위에
-                if (kept.some(function (o) { return Math.abs(o.x - x) < (o.w + n.w) / 2 && Math.abs(o.y - y) < (o.h + n.h) / 2; })) continue;
-                kept.push({ x: x, y: y, w: n.w, h: n.h });
-                n.spot.set(n.f, [dx, dy]);
-                return;
-            }
-            n.spot.set(n.f, null);
-        });
+        /** 이름표를 하나씩 놓는다. 좁은 구역 먼저 — 넓은 구역은 비킬 곳이 많다. */
+        function place(all) {
+            all.sort(function (a, b) { return a.area - b.area; }).forEach(function (n) {
+                if (n.spot.get(n.f)) return;
+                n.spot.set(n.f, null);
+                for (var r = 0; r <= 72; r += 6) for (var k = 0; k < (r ? 12 : 1); k++) {
+                    var dx = Math.round(r * Math.sin(k * Math.PI / 6)), dy = -Math.round(r * Math.cos(k * Math.PI / 6)), x = n.x + dx, y = n.y + dy;
+                    if (x - n.w / 2 < 2 || y - n.h / 2 < 2 || x + n.w / 2 > size[0] - 2 || y + n.h / 2 > size[1] - 2) continue;
+                    if (r && !n.geo.intersectsCoordinate(W.map.getCoordinateFromPixel([x, y]))) continue;   // 이름은 제 구역 위에
+                    if (kept.some(function (o) { return Math.abs(o.x - x) < (o.w + n.w) / 2 && Math.abs(o.y - y) < (o.h + n.h) / 2; })) continue;
+                    kept.push({ x: x, y: y, w: n.w, h: n.h });
+                    n.spot.set(n.f, { dx: dx, dy: dy, styles: n.styles });
+                    return;
+                }
+            });
+        }
+        place(names);
+        place(small);   // 커진 글자로는 자리가 없는 이름은 「작게」 크기로라도 남긴다 — 글자를 키웠다고 구역 이름이 사라지지 않게
     };
 
     /** 다 그려진 지도의 층들을 한 장으로 합친다. @returns {HTMLCanvasElement} [연계] ← picture */

@@ -12,9 +12,9 @@
     <style>html, body { margin: 0; height: 100%; overflow: hidden; background: transparent; font-family: "Pretendard", sans-serif; } button { font-family: inherit; }
         #wz-buoy { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; padding: 20px; color: #fff; } #wz-buoy[hidden] { display: none; }
         #wz-buoy section { width: min(100%, 360px); background: #161b2d; border-radius: 16px; overflow: hidden; }
-        #wz-buoy header { display: flex; align-items: center; padding: 14px 10px 14px 18px; background: #24406f; } #wz-buoy b { font-size: 18px; } #wz-buoy header span { flex: 1; margin-left: 8px; font-size: 13px; color: #c7d3ea; }
-        #wz-buoy button { width: 40px; height: 40px; border: 0; border-radius: 20px; background: rgba(255,255,255,.16); color: #fff; font-size: 16px; }
-        .wz-body { padding: 18px; font-size: 14px; line-height: 1.5; word-break: keep-all; } .wz-body dl { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px 6px; margin: 0; } .wz-body dt { font-size: 12px; color: #93a3c0; } .wz-body dd { margin: 0; font-size: 16px; font-weight: 700; } .wz-body p { margin: 12px 0 0; font-size: 12px; color: #93a3c0; }
+        #wz-buoy header { display: flex; align-items: center; padding: 14px 10px 14px 18px; background: #24406f; } #wz-buoy b { font-size: calc(18px * var(--map-font-scale, 1)); } #wz-buoy header span { flex: 1; margin-left: 8px; font-size: calc(13px * var(--map-font-scale, 1)); color: #c7d3ea; }
+        #wz-buoy button { width: 40px; height: 40px; border: 0; border-radius: 20px; background: rgba(255,255,255,.16); color: #fff; font-size: calc(16px * var(--map-font-scale, 1)); }
+        .wz-body { padding: 18px; font-size: calc(14px * var(--map-font-scale, 1)); line-height: 1.5; word-break: keep-all; } .wz-body dl { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px 6px; margin: 0; } .wz-body dt { font-size: calc(12px * var(--map-font-scale, 1)); color: #93a3c0; } .wz-body dd { margin: 0; font-size: calc(16px * var(--map-font-scale, 1)); font-weight: 700; } .wz-body p { margin: 12px 0 0; font-size: calc(12px * var(--map-font-scale, 1)); color: #93a3c0; }
         /* 뒤의 홈 화면을 어둡게 하지 않는다(사용자 2026-12-27 「중앙 배경이 검정색으로 바뀌지 않았으면」) — 앱 팝업의 바깥 어둠·흐림을 끈다 */
         #sea-forecast-modal, .windy-modal-overlay { background: none !important; backdrop-filter: none !important; }
         #wz-buoy section, .forecast-modal-content, #windy-modal .windy-modal-content { box-shadow: 0 2px 12px rgba(0,0,0,.45) !important; }</style>
@@ -28,6 +28,6 @@
     <script src="js/forecast/alerts/data.js?v=LoadGuard_20261220"></script>
     <script src="js/forecast/outlook/forecast.js?v=Wave_20261227"></script>
     <script src="js/forecast/outlook/windy.js?v=OneSub_20261211"></script>
-    <script src="js/warn-widget/warn_widget_zone.js?v=Center_20261227"></script>
+    <script src="js/warn-widget/warn_widget_zone.js?v=Font_20261228"></script>
 </body>
 </html>

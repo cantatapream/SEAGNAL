@@ -30,6 +30,10 @@ final class WarnWidgetStore {
     static String zones(Context c) { return prefs(c).getString("zones", ""); }
     static void setZones(Context c, String names) { prefs(c).edit().putString("zones", names).apply(); }
 
+    /** 앱 설정 「글자 크기」(small·medium·large). 앱을 아직 안 열었으면 앱의 기본값과 같은 medium(보통). */
+    static String font(Context c) { return prefs(c).getString("font", "medium"); }
+    static void setFont(Context c, String size) { prefs(c).edit().putString("font", size).apply(); }
+
     /** 머리(제목 줄) 투명도 0(진함)~100(완전히 비침). */
     static int clear(Context c, int id) { return prefs(c).getInt("clear_" + id, 0); }
     static void setClear(Context c, int id, int percent) { prefs(c).edit().putInt("clear_" + id, percent).apply(); }

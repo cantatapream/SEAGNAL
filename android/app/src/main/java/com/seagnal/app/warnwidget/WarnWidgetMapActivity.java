@@ -82,7 +82,8 @@ public class WarnWidgetMapActivity extends Activity {
     private void load() {
         error.setVisibility(View.GONE);
         web.loadUrl(Uri.parse(WarnWidgetJob.SERVER + "/warn_widget.html").buildUpon()
-                .appendQueryParameter("view", WarnWidgetStore.view(this, widgetId)).appendQueryParameter("zones", WarnWidgetStore.zones(this)).build().toString());
+                .appendQueryParameter("view", WarnWidgetStore.view(this, widgetId)).appendQueryParameter("zones", WarnWidgetStore.zones(this))
+                .appendQueryParameter("font", String.valueOf(WarnWidgetProvider.font(this))).build().toString());
     }
 
     @Override

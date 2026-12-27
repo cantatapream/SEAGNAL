@@ -19,6 +19,9 @@
     var q = new URLSearchParams(location.search), zone = q.get('zone'), show = q.get('show');
     var DIR = '북 북북동 북동 동북동 동 동남동 남동 남남동 남 남남서 남서 서남서 서 서북서 북서 북북서'.split(' ');
     var close = function () { location.href = 'seagnal-widget://close'; };
+    // 앱 설정 「글자 크기」 — 앱(core/app_init.js FontSizeManager)이 <html> 에 거는 것과 같은 값을 위젯이 셈해 준다. 예: ?rem=17&font=1.13
+    if (+q.get('rem')) document.documentElement.style.fontSize = +q.get('rem') + 'px';
+    if (+q.get('font')) document.documentElement.style.setProperty('--map-font-scale', +q.get('font'));
     // 주소에 적힌 글이 팝업 제목에 그대로 들어간다 → 앱이 아는 구역 이름만 받는다
     if (!Object.prototype.hasOwnProperty.call(WINDY_URL_MAPPING, zone)) return close();
     if (show === 'buoy') return buoyWindow((BUOY_MAPPING[zone] || []).filter(function (b) { return b.id === q.get('buoy'); })[0]);

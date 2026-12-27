@@ -5,7 +5,7 @@
  *         그대로 얹힌다(색·점선·빗금 규칙을 여기에 또 적지 않는다).
  * ----------------------------------------------------------------------------
  * [연계]
- *  - 사용하는 파일 : warn_widget_boot.js(window.WarnWidget) · ocean-map/map/ocean_map.js(window.oceanCreateKhoaLayer)
+ *  - 사용하는 파일 : warn_widget_boot.js(window.WarnWidget) · ocean-map/map/ocean_map.js(window.oceanCreateKhoaLayer) · shared/ui/map_font.js(window.MapFont)
  *  - 서버 API      : GET /api/ocean/khoa-wms (배경 지도)
  *  - 마크업        : warn_widget.html #ocean-map
  *  - 나를 쓰는 곳  : ocean_warn_*.js 가 window.getOceanMap 으로 이 지도를 찾는다 · warn_widget_run.js
@@ -17,6 +17,7 @@
     var W = window.WarnWidget, box = document.getElementById('ocean-map'), pic = W.picture;
     var NATION = [122.6, 30.9, 132.2, 39.1];   // 특보 구역 전체(warn_zones.geojson)가 다 들어오는 네모(서·남·동·북)
 
+    window.MapFont.set(W.font);   // 구역 이름표·팝업·이 창의 글자가 모두 이 배율을 쓴다
     if (pic) {
         document.body.classList.add('ww-picture');
         box.style.width = pic.w + 'px';
