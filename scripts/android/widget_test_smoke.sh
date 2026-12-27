@@ -25,6 +25,17 @@ texts() {
   adb shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1; adb pull /sdcard/u.xml u.xml >/dev/null 2>&1
   python3 -c "import re;s=open('u.xml',encoding='utf-8').read();print('글자:',' | '.join(t for t in re.findall(r' (?:text|content-desc)=\"([^\"]+)\"',s))[:1500])"
 }
+# 화면에 보이는 특보 위젯의 폭과 높이를 로그에 적는다. 예: 특보 위젯 폭 97% · 높이 47%
+span() {
+  adb shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1; adb pull /sdcard/u.xml u.xml >/dev/null 2>&1
+  python3 - <<'PY'
+import re
+b=[(n,list(map(int,re.findall(r'\d+',re.search(r'bounds="([^"]*)"',n)[1])))) for n in re.findall(r'<node [^>]*>',open('u.xml',encoding='utf-8').read())]
+W,H=max(x[1][2] for x in b),max(x[1][3] for x in b)
+top=[x[1] for x in b if 'warn_widget_head"' in x[0] or 'warn_widget_title"' in x[0]]; m=[x[1] for x in b if 'warn_widget_map"' in x[0]]
+print(f'특보 위젯 폭 {100*(m[0][2]-m[0][0])//W}% · 높이 {100*(m[0][3]-top[0][1])//H}%' if m and top else '특보 위젯이 이 화면에 없다')
+PY
+}
 adb install -r "$1"
 adb logcat -c
 adb shell am start -n $P/com.seagnal.app.widgettest.WidgetTestActivity; sleep 6; shot 1_app
@@ -38,7 +49,7 @@ adb shell input keyevent HOME; sleep 5; shot 3_home_first
 for i in $(seq 1 12); do sleep 10; adb logcat -d | grep -q "WarnWidget.*실패" && break; adb shell "run-as $P ls files" 2>/dev/null | grep -q "warn_widget_.*png" && break; done
 sleep 5; shot 4_interest
 adb shell am start -n $P/com.seagnal.app.widgettest.WidgetTestActivity; sleep 4; tap '관심해역 고르기'; sleep 3; tap '모두 지우기'; sleep 1
-adb shell input keyevent HOME; sleep 2; shot 4_changing; sleep 30; shot 4_map   # 지우면 전국으로 돌아온다
+adb shell input keyevent HOME; sleep 2; shot 4_changing; sleep 30; shot 4_map; span   # 지우면 전국으로 돌아온다
 adb shell "run-as $P ls -la files"
 tap 'warn_widget_map' 15 45; sleep 5; shot 5_zone; texts   # 가운데는 육지라 서해 쪽을 누른다
 tap 'warn_widget_buoy1' && { sleep 12; shot 6_buoy; texts; adb shell input keyevent BACK; sleep 3; }
@@ -54,10 +65,9 @@ tap '크게' && { adb shell input keyevent HOME; sleep 30; shot 13_large; tap 'w
 wide() {
   adb shell wm density "$1"; sleep 8
   adb shell am start -n $P/com.seagnal.app.widgettest.WidgetTestActivity; sleep 5; tap '홈 화면에 위젯 놓기'; sleep 5
-  tap '(?i)add to home screen|add automatically|add'; sleep 4; adb shell input keyevent HOME; sleep 8; shot "$2"; adb shell input swipe 900 1200 100 1200 200; sleep 12; shot "${2}_next"
+  tap '(?i)add to home screen|add automatically|add'; sleep 4; adb shell input keyevent HOME; sleep 8; shot "$2"; span; adb shell input swipe 900 1200 100 1200 200; sleep 12; shot "${2}_next"; span
 }
 wide 480 14_narrow; wide 360 15_dense; adb shell wm density reset; sleep 5
-adb shell dumpsys appwidget | grep -E "appWidgetMinWidth|options" | head -20
 adb logcat -d | grep -E "WarnWidget|WidgetTestServer|AndroidRuntime|RemoteViews|AppWidget|chromium.*CONSOLE" | tail -80 > shots/log.txt
 cat shots/log.txt
 adb shell "run-as $P ls files" | grep -q 'warn_widget_.*png' || { echo '위젯이 놓이지 않았거나 지도를 그리지 못했다'; exit 1; }
