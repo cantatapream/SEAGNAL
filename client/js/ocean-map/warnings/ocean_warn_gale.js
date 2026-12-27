@@ -269,6 +269,9 @@
     /** 서버가 「강풍 자료 지연」이라고 했나(아직 한 번도 못 받은 것은 지연이 아니다). [연계] ← ocean_warn_active4.js _renderLegend */
     function isStale() { return !_muted && _fresh === false; }
 
+    /** 구역 모양과 최신 강풍 현황을 둘 다 받았나. 예: 아직 받는 중이거나 「자료 지연」이면 false. [연계] ← warn-widget/warn_widget_run.js load(못 받은 채 위젯 그림을 만들지 않게) */
+    function isReady() { return _geoLoaded && _fresh === true; }
+
     /**
      * 실제 육지 특보를 잠깐 숨긴다/다시 보인다 — 처음 써보기(튜토리얼)의 「예시 특보」 단계용.
      * 그 단계는 화면에 「지금 보이는 것은 연습용 예시」라고 적는데, 숨기지 않으면 진짜 강풍·태풍과 범례 「강풍」 줄이 예시와 섞여 나온다(2026-12-26 독립 검토 지적).
@@ -379,7 +382,7 @@
         return out;
     }
 
-    window.OceanWarnGale = { setVisible: setVisible, hasAny: hasAny, hasKind: hasKind, isStale: isStale, refresh: refresh, tryHandleClick: tryHandleClick, describe: describe, hitZone: hitZone, setSelected: setSelected, trendOf: trendOf, setMuted: setMuted, filledRings: filledRings };
+    window.OceanWarnGale = { setVisible: setVisible, hasAny: hasAny, hasKind: hasKind, isStale: isStale, isReady: isReady, refresh: refresh, tryHandleClick: tryHandleClick, describe: describe, hitZone: hitZone, setSelected: setSelected, trendOf: trendOf, setMuted: setMuted, filledRings: filledRings };
 
     // 설정 「글자 크기」가 바뀌면 구역 이름표를 새 크기로 다시 그린다(바다 구역 ocean_warn_zone.js 와 같게 — 없으면 지도를 움직여야 바뀐다). [연계] js/shared/ui/map_font.js 'fontsizechange'
     window.addEventListener('fontsizechange', function () { if (_layer) _layer.changed(); });

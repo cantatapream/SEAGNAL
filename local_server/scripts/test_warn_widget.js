@@ -1,0 +1,95 @@
+/**
+ * ============================================================================
+ * 파일명: local_server/scripts/test_warn_widget.js
+ * 역할  : 홈 화면 「전국 특보현황」 위젯 검사 — ① 바뀜 신호(지문·보내는 때) ② 건수(자동 표시는 방문으로 세지 않음)
+ *         ③ 서버·지도 화면·안드로이드가 서로 부르는 이름이 맞는지
+ * [연계]
+ *  - 사용하는 파일 : services/warn_widget_signal.js · routes/usage.js · client/warn_widget.html · client/js/warn-widget/ ·
+ *                    android …/warnwidget/ · res/layout/warn_widget*.xml
+ *  - 나를 쓰는 곳  : scripts/refactor/verify_all.sh SUITES
+ * [로드 순서] 해당 없음(단독 실행: node local_server/scripts/test_warn_widget.js)
+ * ============================================================================
+ */
+'use strict';
+const fs = require('fs'), os = require('os'), path = require('path');
+const ROOT = path.join(__dirname, '..', '..');
+const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
+let pass = 0, fail = 0;
+const check = (name, ok, got) => { if (ok) { pass++; console.log('  ✅ ' + name); } else { fail++; console.log('  ❌ ' + name + (got === undefined ? '' : '\n  ↓ 실제: ' + JSON.stringify(got))); } };
+
+const { createSignal } = require('../services/warn_widget_signal');
+const tree = (cur, up) => ({ previous: {}, current: { '남해': { '부산앞바다': { current: cur || null, upcoming: up || null } } } });
+const ADV = { wrnTp: '풍랑', wrnLvl: '주의보', tmEf: '2026-01-02 03:00', tmCc: '2026-01-03 03:00' };
+
+(async () => {
+    console.log('① 바뀜 신호');
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'warn-widget-')), file = path.join(dir, 'weather_alerts.json');
+    const put = (t) => fs.writeFileSync(file, JSON.stringify(t));
+    let clock = null, land = { fresh: true, zones: [] }, blocked = false, sendFails = false;
+    const sent = [];
+    const make = () => createSignal({ dir, now: () => clock || Date.now(), gale: () => land, blocked: () => blocked, send: async (m) => { if (sendFails) throw new Error('x'); sent.push(m); } });
+    let s = make();
+    put(tree(ADV));
+    check('처음 켠 회차는 기준만 적고 보내지 않는다', await s.tick() === 'baseline' && sent.length === 0);
+    check('그대로면 보내지 않는다', await s.tick() === 'same' && sent.length === 0);
+    const sig0 = s.state().sig;
+    put(tree(Object.assign({}, ADV, { wrnLvl: '경보' })));
+    check('주의보 → 경보면 한 번 보낸다', await s.tick() === 'sent' && sent.length === 1 && s.state().sig !== sig0);
+    check('소리 없는 신호다(알림 칸 없음) · 주제로 보낸다', !sent[0].notification && sent[0].topic === 'warn_widget' && sent[0].data.type === 'warn_widget', sent[0]);
+    s = make();
+    check('서버를 다시 켜도 같은 상황을 또 보내지 않는다', await s.tick() === 'same');
+    put(tree(Object.assign({}, ADV, { wrnLvl: '경보', tmCc: '2026-01-04 03:00' })));
+    check('해제 예정이 바뀌어도 보낸다(구역을 누르면 나오는 시각)', await s.tick() === 'sent');
+    land = { fresh: true, zones: [{ id: 'L1', kind: '강풍', level: '주의보', upcoming: false }] };
+    check('육지 강풍이 생겨도 보낸다', await s.tick() === 'sent');
+    put(tree(null)); land = { fresh: true, zones: [] }; sendFails = true;
+    let threw = false; try { await s.tick(); } catch (_) { threw = true; }
+    sendFails = false;
+    check('못 보냈으면 다음 분에 다시 보낸다', threw && await s.tick() === 'sent');
+    put(tree(ADV)); blocked = true;
+    check('점검 중에는 미뤘다가', await s.tick() === 'blocked');
+    blocked = false;
+    check('점검이 끝나면 보낸다', await s.tick() === 'sent');
+    clock = Date.now() + 11 * 60 * 1000;
+    check('특보현황이 10분 넘게 안 쓰였으면 fresh:false', s.state().fresh === false && await s.tick() === 'stale');
+    clock = null; land = { fresh: false, zones: [] };
+    check('육지 특보를 못 받는 중에도 fresh:false', s.state().fresh === false);
+    fs.rmSync(dir, { recursive: true, force: true });
+
+    console.log('② 건수');
+    const da = require('../services/device_activity'), uq = require('../services/usage_queue');
+    const calls = { touch: [], hours: [], usage: [] };
+    da.init = uq.init = () => {}; require('../services/app_events').init = () => {};
+    da.touch = (p) => { calls.touch.push(p.deviceId); return true; };
+    da.peek = (id) => (id === 'dev_known' ? {} : null);
+    da.bumpFeatureHours = (p) => calls.hours.push(p.features);
+    uq.applyUsageMany = (p) => calls.usage.push([p.deviceId, p.features]);
+    const layer = require('../routes/usage').stack.find((l) => l.route && l.route.path === '/api/usage');
+    const post = (body) => layer.route.stack[0].handle({ body }, { json() {} });
+    post({ deviceId: 'dev_known', feature: 'widget.warn_update' });
+    check('위젯이 저절로 바뀐 것은 1건으로 세되 방문·시간대에는 적지 않는다', JSON.stringify(calls) === JSON.stringify({ touch: [], hours: [], usage: [['dev_known', ['widget.warn_update']]] }), calls);
+    post({ deviceId: 'dev_made_up', feature: 'widget.warn_update' });
+    check('처음 보는 번호는 anonymous 로 센다', calls.usage[1][0] === 'anonymous');
+    post({ deviceId: 'dev_known', feature: 'widget.warn_zone' });
+    check('사람이 누른 것은 종전대로 방문으로도 센다', calls.touch.length === 1 && calls.hours.length === 1);
+
+    console.log('③ 이름 맞춤');
+    const html = read('client/warn_widget.html'), index = read('client/index2.html'), run = read('client/js/warn-widget/warn_widget_run.js');
+    const J = 'android/app/src/main/java/com/seagnal/app/warnwidget/', job = read(J + 'WarnWidgetJob.java'), map = read(J + 'WarnWidgetMapActivity.java'), prov = read(J + 'WarnWidgetProvider.java');
+    [...html.matchAll(/(?:src|href)="\/?([^"?]+\.(?:js|css))(\?v=[^"]+)?"/g)].forEach((m) => {
+        check('파일 있음: ' + m[1], fs.existsSync(path.join(ROOT, 'client', m[1])));
+        const inApp = index.match(new RegExp(m[1].replace(/[.]/g, '\\.') + '(\\?v=[^"]+)?"'));
+        if (inApp) check('앱 화면과 같은 판(?v=): ' + m[1], (inApp[1] || '') === (m[2] || ''), [inApp[1], m[2]]);
+    });
+    const bridge = (src) => [...src.matchAll(/@JavascriptInterface public void (\w+)\(/g)].map((m) => m[1]);
+    [...new Set([...run.matchAll(/\bapp\.(\w+)\(/g)].map((m) => m[1]))].forEach((f) => check('안드로이드가 받는 함수 있음: ' + f, bridge(job).concat(bridge(map)).includes(f)));
+    check('신호 이름이 서버와 휴대폰에서 같다', read('android/app/src/main/java/com/seagnal/app/locationalert/LocationAlertMessagingService.java').includes('"warn_widget".equals') && prov.includes('TOPIC = "warn_widget"'));
+    check('서버가 확인 주소를 준다', read('local_server/routes/weather.js').includes("'/api/warn-widget/state'") && job.includes('/api/warn-widget/state'));
+    check('매분 신호를 확인한다', read('local_server/scheduler.js').includes("warn_widget_signal').tick()"));
+    check('제목 줄 높이가 코드와 모양 파일에서 같다', read('android/app/src/main/res/layout/warn_widget.xml').includes('android:layout_height="' + /HEAD_DP = (\d+)/.exec(prov)[1] + 'dp"'));
+    [1, 2, 4, 8, 16, 32].forEach((n) => check('누름 칸 ' + n, read(`android/app/src/main/res/layout/warn_widget_cell${n}.xml`).includes(`layout_weight="${n}"`)));
+    check('누름 칸은 32칸을 넘지 않는다(가장 넓은 칸 모양이 32)', run.includes('Math.min(32,'));
+
+    console.log(`\n결과: ${pass} PASS / ${fail} FAIL`);
+    process.exit(fail ? 1 : 0);
+})().catch((e) => { console.error(e); console.log(`\n결과: ${pass} PASS / ${fail + 1} FAIL`); process.exit(1); });

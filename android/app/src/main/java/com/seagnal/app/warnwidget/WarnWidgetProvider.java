@@ -1,0 +1,232 @@
+package com.seagnal.app.warnwidget;
+
+import android.app.AlarmManager;
+import android.app.PendingIntent;
+import android.appwidget.AppWidgetManager;
+import android.appwidget.AppWidgetProvider;
+import android.content.ComponentName;
+import android.content.Context;
+import android.content.Intent;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.graphics.BitmapShader;
+import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.graphics.Shader;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Bundle;
+import android.util.DisplayMetrics;
+import android.util.Log;
+import android.view.View;
+import android.widget.RemoteViews;
+
+import com.google.firebase.messaging.FirebaseMessaging;
+import com.seagnal.app.R;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.text.SimpleDateFormat;
+import java.util.Date;
+import java.util.Locale;
+import java.util.TimeZone;
+
+/**
+ * 홈 화면 「전국 특보현황」 위젯 — 특보 지도 그림 한 장과 확인 시각, 새로 고침 단추.
+ *
+ * [누르면] 특보 구역 = 위젯 아래쪽에 발표·발효·해제예정(창을 열지 않는다 — 사용자 2026-12-27 「바로 그 위젯 안에서 표시」) ·
+ *          「위치 설정」 = 중심점과 확대 정도를 고르는 지도 창(WarnWidgetMapActivity) · 동그란 화살표 = 새로 고침
+ *          위젯은 어디를 눌렀는지 알려 주지 않는다 → 지도 위에 보이지 않는 칸을 깔고 칸마다 구역을 정해 둔다(addHits).
+ * [새로 고치는 때] 서버가 「특보가 바뀌었다」는 신호를 보낼 때 · 휴대폰을 쓰는 동안 약 10분마다(휴대폰을 깨우지 않는다 — 몇 분 늦을 수 있다) ·
+ *                  크기를 바꿀 때 · 화면을 고정할 때 · 새로 고침을 누를 때. 특보·크기·화면이 그대로면 그림은 다시 그리지 않는다.
+ * [못 받았을 때] 옛 그림을 두고 「확인 못 함」과 마지막으로 확인한 시각을 적는다 — 「특보 없음」으로 보이지 않게.
+ * [크기] 칸 수를 고르지 않는다. 홈 화면이 4칸이든 5칸이든 알려 주는 실제 크기(dp)로 그린다.
+ *
+ * [연계] → WarnWidgetJob(받고 그리기) · WarnWidgetStore ← AndroidManifest.xml receiver · 서버 services/warn_widget_signal.js(FCM 주제 warn_widget)
+ */
+public class WarnWidgetProvider extends AppWidgetProvider {
+
+    private static final String TAG = "WarnWidget";
+    private static final String TOPIC = "warn_widget";
+    private static final String ACTION_TICK = "com.seagnal.app.warnwidget.TICK";
+    private static final String ACTION_REFRESH = "com.seagnal.app.warnwidget.REFRESH";
+    private static final String ACTION_ZONE = "com.seagnal.app.warnwidget.ZONE";
+    private static final String EXTRA_ZONE = "zone";
+    /** 누름 칸의 너비 — 칸 1·2·4·8·16·32개짜리. 너비를 코드로 정하는 것은 안드로이드 12부터라 모양 파일을 나눠 둔다. */
+    private static final int[] CELLS = { R.layout.warn_widget_cell1, R.layout.warn_widget_cell2, R.layout.warn_widget_cell4,
+            R.layout.warn_widget_cell8, R.layout.warn_widget_cell16, R.layout.warn_widget_cell32 };
+    private static final long TICK_MS = 10 * 60 * 1000L;
+    /** 이보다 오래 확인하지 못했으면 실패 기록이 없어도 「확인 못 함」(인터넷이 끊겨 확인을 시작조차 못 한 때). */
+    private static final long OLD_MS = 90 * 60 * 1000L;
+    /** 제목 줄 높이 — res/layout/warn_widget.xml 과 같다. */
+    static final int HEAD_DP = 40;
+
+    /** 지금 홈 화면에 놓인 특보 위젯 번호들. */
+    static int[] ids(Context c) {
+        return AppWidgetManager.getInstance(c).getAppWidgetIds(new ComponentName(c, WarnWidgetProvider.class));
+    }
+
+    @Override
+    public void onUpdate(Context c, AppWidgetManager m, int[] ids) {
+        // 처음 놓을 때 · 휴대폰을 다시 켰을 때 · 앱을 업데이트했을 때 · 30분마다. 다시 켜면 알람이 지워지므로 여기서 다시 건다.
+        try { FirebaseMessaging.getInstance().subscribeToTopic(TOPIC); }
+        catch (RuntimeException e) { Log.w(TAG, "신호 받기 등록 실패 — 10분 확인만으로 돈다", e); }
+        AlarmManager am = (AlarmManager) c.getSystemService(Context.ALARM_SERVICE);
+        if (am != null) am.setInexactRepeating(AlarmManager.RTC, System.currentTimeMillis() + TICK_MS, TICK_MS, broadcast(c, ACTION_TICK));
+        drawAll(c, false);
+        WarnWidgetJob.request(c, false);
+    }
+
+    @Override
+    public void onAppWidgetOptionsChanged(Context c, AppWidgetManager m, int id, Bundle o) {
+        draw(c, id, false);
+        WarnWidgetJob.request(c, false);
+    }
+
+    @Override
+    public void onDeleted(Context c, int[] ids) { for (int id : ids) WarnWidgetStore.forget(c, id); }
+
+    @Override
+    public void onDisabled(Context c) {
+        AlarmManager am = (AlarmManager) c.getSystemService(Context.ALARM_SERVICE);
+        if (am != null) am.cancel(broadcast(c, ACTION_TICK));
+        try { FirebaseMessaging.getInstance().unsubscribeFromTopic(TOPIC); }
+        catch (RuntimeException e) { Log.w(TAG, "신호 받기 해제 실패", e); }
+    }
+
+    @Override
+    public void onReceive(Context c, Intent i) {
+        boolean byHand = ACTION_REFRESH.equals(i.getAction());
+        if (byHand || ACTION_TICK.equals(i.getAction())) {
+            drawAll(c, byHand);
+            WarnWidgetJob.request(c, byHand);
+            return;
+        }
+        if (ACTION_ZONE.equals(i.getAction())) {
+            showZone(c, i.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID), i.getIntExtra(EXTRA_ZONE, -1));
+            return;
+        }
+        super.onReceive(c, i);
+    }
+
+    /** 놓인 위젯을 모두 다시 그린다. @param busy 새로 고치는 중 표시 */
+    static void drawAll(Context c, boolean busy) { for (int id : ids(c)) draw(c, id, busy); }
+
+    /** 위젯 안에서 지도가 차지하는 크기(dp). 세로 화면의 실제 크기 = 최소 너비 × 최대 높이. 못 받으면 처음 크기로 본다. */
+    static int[] mapSize(Context c, int id) {
+        Bundle o = AppWidgetManager.getInstance(c).getAppWidgetOptions(id);
+        int w = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH), h = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT);
+        return new int[] { w > 0 ? Math.max(w, 120) : 340, h > 0 ? Math.max(h - HEAD_DP, 80) : 340 };
+    }
+
+    /** 그림의 선명도(dp 하나에 몇 점). 위젯에 넘길 수 있는 그림 크기에 한도(화면의 1.5배)가 있어 화면 크기를 넘지 않게 한다. */
+    static float scale(Context c, int[] size) {
+        DisplayMetrics d = c.getResources().getDisplayMetrics();
+        return (float) Math.min(Math.min(d.density, 3f), Math.sqrt((double) d.widthPixels * d.heightPixels / size[0] / size[1]));
+    }
+
+    static void draw(Context c, int id, boolean busy) {
+        RemoteViews v = new RemoteViews(c.getPackageName(), R.layout.warn_widget);
+        v.setOnClickPendingIntent(R.id.warn_widget_open, openMap(c, id));
+        v.setOnClickPendingIntent(R.id.warn_widget_refresh, broadcast(c, ACTION_REFRESH));
+        v.setInt(R.id.warn_widget_head, "setImageAlpha", 255 * (100 - WarnWidgetStore.clear(c, id)) / 100);
+
+        v.setViewVisibility(R.id.warn_widget_open_text, mapSize(c, id)[0] >= 310 ? View.VISIBLE : View.GONE);   // 좁으면 아이콘만
+
+        long at = WarnWidgetStore.okAt(c);
+        boolean bad = WarnWidgetStore.failed(c) || (at > 0 && System.currentTimeMillis() - at > OLD_MS);
+        v.setTextViewText(R.id.warn_widget_time, busy ? "확인 중" : bad ? "확인 못 함" + (at > 0 ? " · " + clock(at) : "") : at > 0 ? clock(at) + " 확인" : "");
+        v.setTextColor(R.id.warn_widget_time, bad && !busy ? 0xFFFFD54F : 0xFFD5DEEE);
+
+        Bitmap map = BitmapFactory.decodeFile(WarnWidgetStore.picture(c, id).getPath());
+        v.setViewVisibility(R.id.warn_widget_message, map == null ? View.VISIBLE : View.GONE);
+        v.setTextViewText(R.id.warn_widget_message, bad ? "특보를 불러오지 못했습니다.\n인터넷 연결을 확인하고 새로 고침을 눌러 주세요." : "특보 지도를 그리는 중입니다");
+        if (map != null) v.setImageViewBitmap(R.id.warn_widget_map, Build.VERSION.SDK_INT < 31 ? roundBottom(c, map) : map);
+        if (map != null) addHits(c, id, v);
+        try { AppWidgetManager.getInstance(c).updateAppWidget(id, v); }
+        catch (RuntimeException e) { Log.w(TAG, "위젯 " + id + " 표시 실패", e); }
+    }
+
+    /** 지도 위에 누름 칸을 깐다. 같은 구역이 이어지는 칸은 하나로 묶고, 같은 구역은 같은 누름(PendingIntent)을 쓴다. */
+    private static void addHits(Context c, int id, RemoteViews v) {
+        JSONObject h = WarnWidgetStore.hits(c, id);
+        JSONArray rows = h == null ? null : h.optJSONArray("rows");
+        v.removeAllViews(R.id.warn_widget_hits);
+        WarnWidgetStore.setOpen(c, id, false);
+        v.setViewVisibility(R.id.warn_widget_info, View.GONE);
+        v.setOnClickPendingIntent(R.id.warn_widget_info_close, zone(c, id, -1));
+        v.setOnClickPendingIntent(R.id.warn_widget_title, zone(c, id, -1));
+        for (int r = 0; rows != null && r < rows.length(); r++) {
+            RemoteViews line = new RemoteViews(c.getPackageName(), R.layout.warn_widget_row);
+            JSONArray runs = rows.optJSONArray(r);
+            for (int k = 0; k < runs.length(); k++) {
+                JSONArray run = runs.optJSONArray(k);
+                PendingIntent tap = zone(c, id, run.optInt(0));
+                for (int bit = CELLS.length - 1, left = run.optInt(1); bit >= 0; bit--) {
+                    if ((left & 1 << bit) == 0) continue;
+                    RemoteViews cell = new RemoteViews(c.getPackageName(), CELLS[bit]);
+                    cell.setOnClickPendingIntent(R.id.warn_widget_cell, tap);
+                    line.addView(R.id.warn_widget_row, cell);
+                }
+            }
+            v.addView(R.id.warn_widget_hits, line);
+        }
+    }
+
+    /** 누른 구역의 시각 정보를 위젯 아래쪽에 편다. 펴져 있을 때 바깥(지도·제목)이나 닫기 단추를 누르면 접는다. 홈 화면의 위젯 밖은 누른 것을 알 수 없다. */
+    private void showZone(Context c, int id, int no) {
+        JSONObject h = WarnWidgetStore.hits(c, id);
+        if (WarnWidgetStore.open(c, id)) no = -1;   // 정보가 펴져 있으면 바깥 어디를 눌러도 닫기만 한다(앱의 특보 팝업과 같은 규칙)
+        WarnWidgetStore.setOpen(c, id, no >= 0);
+        JSONObject z = h == null || no < 0 ? null : h.optJSONArray("zones").optJSONObject(no);
+        RemoteViews v = new RemoteViews(c.getPackageName(), R.layout.warn_widget);
+        v.setViewVisibility(R.id.warn_widget_info, z == null ? View.GONE : View.VISIBLE);
+        if (z != null) {
+            v.setTextViewText(R.id.warn_widget_info_name, z.optString("name"));
+            v.setTextViewText(R.id.warn_widget_info_badge, z.optString("badge"));
+            v.setTextColor(R.id.warn_widget_info_badge, z.optBoolean("warn") ? 0xFFFF8A80 : 0xFFFFD54F);
+            v.setTextViewText(R.id.warn_widget_info_text, z.optString("text"));
+        }
+        AppWidgetManager.getInstance(c).partiallyUpdateAppWidget(id, v);
+        if (z == null) return;
+        PendingResult hold = goAsync();
+        new Thread(() -> {
+            try { WarnWidgetJob.countZone(h.optString("deviceId")); } finally { hold.finish(); }
+        }, "warn-widget-count").start();
+    }
+
+    /** 안드로이드 11 이하는 위젯을 둥글게 잘라 주지 않는다 → 그림의 아래 두 모서리를 미리 둥글게 한다. */
+    private static Bitmap roundBottom(Context c, Bitmap b) {
+        Bitmap out = Bitmap.createBitmap(b.getWidth(), b.getHeight(), Bitmap.Config.ARGB_8888);
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        p.setShader(new BitmapShader(b, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP));
+        float r = c.getResources().getDimension(R.dimen.warn_widget_radius);
+        new Canvas(out).drawRoundRect(0, -2 * r, b.getWidth(), b.getHeight(), r, r, p);
+        return out;
+    }
+
+    private static String clock(long at) {
+        SimpleDateFormat f = new SimpleDateFormat("HH:mm", Locale.KOREA);
+        f.setTimeZone(TimeZone.getTimeZone("Asia/Seoul"));
+        return f.format(new Date(at));
+    }
+
+    private static final int FLAGS = PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE;
+
+    private static PendingIntent broadcast(Context c, String action) {
+        return PendingIntent.getBroadcast(c, 0, new Intent(c, WarnWidgetProvider.class).setAction(action), FLAGS);
+    }
+    private static PendingIntent zone(Context c, int id, int no) {
+        Intent i = new Intent(c, WarnWidgetProvider.class).setAction(ACTION_ZONE).setData(Uri.parse("warnwidget://zone/" + id + "/" + no))
+                .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id).putExtra(EXTRA_ZONE, no);
+        return PendingIntent.getBroadcast(c, 0, i, FLAGS);
+    }
+    /** 위젯마다 주소(data)를 다르게 준다 — 같으면 안드로이드가 하나로 보고 마지막 것만 남긴다. */
+    private static PendingIntent openMap(Context c, int id) {
+        Intent i = new Intent(c, WarnWidgetMapActivity.class).setData(Uri.parse("warnwidget://map/" + id))
+                .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
+        return PendingIntent.getActivity(c, 0, i, FLAGS);
+    }
+}

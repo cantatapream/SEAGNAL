@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 특보 위젯 지도 창(WarnWidgetMapActivity) — 바깥 어두운 곳을 누르면 닫힌다. 카드 크기는 코드가 위젯 비율에 맞춘다 -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:id="@+id/warn_widget_map_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="#99040914"
+    tools:ignore="HardcodedText">
+
+    <FrameLayout
+        android:id="@+id/warn_widget_map_card"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:layout_gravity="center"
+        android:background="@drawable/warn_widget_card"
+        android:clickable="true">
+
+        <WebView
+            android:id="@+id/warn_widget_map_web"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent" />
+
+        <LinearLayout
+            android:id="@+id/warn_widget_map_error"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:background="#161B2D"
+            android:clickable="true"
+            android:gravity="center"
+            android:orientation="vertical"
+            android:visibility="gone">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:gravity="center"
+                android:text="특보 지도를 불러오지 못했습니다.\n인터넷 연결을 확인해 주세요."
+                android:textColor="#FFFFFF"
+                android:textSize="16sp" />
+
+            <Button
+                android:id="@+id/warn_widget_map_retry"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="16dp"
+                android:text="다시 시도" />
+
+            <Button
+                android:id="@+id/warn_widget_map_close"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="닫기" />
+        </LinearLayout>
+    </FrameLayout>
+</FrameLayout>

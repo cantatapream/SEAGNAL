@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="warn_widget_label">전국 특보현황</string>
+    <string name="warn_widget_description">해상 특보를 지도로 보여 줍니다. 구역을 누르면 발표·발효 시각이 나오고, 위치 설정으로 보고 싶은 바다를 정할 수 있습니다</string>
+    <dimen name="warn_widget_radius">16dp</dimen>
+    <!-- 지도 창 — 뒤의 홈 화면이 어둡게 비친다 -->
+    <style name="WarnWidgetMapTheme" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+    </style>
+    <style name="WarnWidgetSettingTheme" parent="android:Theme.Material.Light.Dialog.NoActionBar.MinWidth" />
+</resources>

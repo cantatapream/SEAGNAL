@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 특보 위젯의 보이지 않는 누름 칸 — 2칸 너비(WarnWidgetProvider.addHits) -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/warn_widget_cell"
+    android:layout_width="0dp"
+    android:layout_height="match_parent"
+    android:layout_weight="2" />

@@ -83,6 +83,8 @@ local_server/data/pending_answers.json.tmp
 
 # 자식(연안바다/평수구역)-only 통보문 보강 펜딩/매칭 state — 런타임 생성, 재시작 생존용
 local_server/data/child_bulletin_state.json
+local_server/data/warn_widget_sig.json
+local_server/data/warn_widget_sig.json.tmp
 local_server/data/child_bulletin_state.json.tmp
 
 # AI 챗봇 배포 스위치(노출·canonical필터·H-37 3종) — 관리자가 런타임에 켜고 끄는 값이라

@@ -40,6 +40,12 @@ public class LocationAlertMessagingService extends MessagingService {
 
     @Override
     public void onMessageReceived(RemoteMessage remoteMessage) {
+        // 0) 홈 화면 특보 위젯 신호(서버 services/warn_widget_signal.js) — 위젯만 새로 고친다. 앱 화면(JS)에는 넘기지 않는다.
+        if ("warn_widget".equals(remoteMessage.getData().get("type"))) {
+            com.seagnal.app.warnwidget.WarnWidgetJob.request(getApplicationContext(), false);
+            return;
+        }
+
         // 1) 위치기반 깨우기 신호면 네이티브가 직접 처리(켜짐/백그라운드/종료 모두에서 안전).
         //    앱이 켜져 있을 땐 super 가 JS 로도 전달하므로, 동일 메시지를 양쪽에서 처리하지
         //    않도록 — 네이티브는 "유효 특보일 때만" 알림을 띄우고, JS handleWake 도 동일 게이팅이라

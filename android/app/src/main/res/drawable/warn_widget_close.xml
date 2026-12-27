@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 특보 위젯 정보 박스의 닫기 단추 — 회색 동그라미 안의 X(시안 1번) -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="28dp" android:height="28dp" android:viewportWidth="28" android:viewportHeight="28">
+    <path android:pathData="M0,14a14,14 0,1 0,28 0a14,14 0,1 0,-28 0" android:fillColor="#46557A" />
+    <path android:pathData="M10,10l8,8M18,10l-8,8"
+        android:strokeColor="#FFFFFF" android:strokeWidth="2" android:strokeLineCap="round" />
+</vector>

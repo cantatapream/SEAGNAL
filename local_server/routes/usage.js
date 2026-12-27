@@ -63,6 +63,7 @@ const UNKNOWN_FEATURE = '_unknown';
 // 「화면 이동」 키(아래 탭 누름 — usage_keys.js 'tab.…')의 앞말. 정보를 본 것이 아니라 자리를 옮긴 것이라
 // 종전 합계(총 정보제공 건수·기능별·소속별·추이)에는 넣지 않고 byNav 로 따로 준다.
 const NAV_PREFIX = 'tab.';
+const WIDGET_AUTO = 'widget.warn_update';   // 바뀐 특보가 홈 화면 위젯에 저절로 표시된 것(usage_keys.js)
 
 // ============================================================================
 // 소속 카테고리 (표시 순서 우선; 실제 응답값에서 동적 도출하되 아래 순서 우선)
@@ -177,9 +178,11 @@ router.post('/api/usage', (req, res) => {
         const raw = Array.isArray(body.features) ? body.features : (body.feature ? [body.feature] : []);
         const features = raw.map(f => (typeof f === 'string' && Object.prototype.hasOwnProperty.call(USAGE_CSV_LABELS, f)) ? f : UNKNOWN_FEATURE);
         if (features.length) {
-            const deviceId = deviceActivity.touch({ deviceId: body.deviceId, kstDate }) ? body.deviceId : 'anonymous';
-            usageQueue.applyUsageMany({ deviceId, features, kstDate });
-            deviceActivity.bumpFeatureHours({ features, kstDate });
+            // 홈 화면 위젯이 저절로 바뀐 것은 정보 제공 건수에만 넣는다 — 사람이 앱에 온 것이 아니라 「오늘 온 폰」·시간대에는 적지 않는다(2026-12-27)
+            const byHand = features.filter(f => f !== WIDGET_AUTO);
+            const known = byHand.length ? deviceActivity.touch({ deviceId: body.deviceId, kstDate }) : !!deviceActivity.peek(body.deviceId);
+            usageQueue.applyUsageMany({ deviceId: known ? body.deviceId : 'anonymous', features, kstDate });
+            if (byHand.length) deviceActivity.bumpFeatureHours({ features: byHand, kstDate });
         }
         // 잘못된 본문이어도 클라이언트 동작에 영향 주지 않도록 항상 200.
         res.json({ ok: true });

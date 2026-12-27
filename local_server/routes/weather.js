@@ -334,6 +334,14 @@ router.get('/api/gale-status', (req, res) => {
     catch (e) { console.warn('[gale-status] 계산 실패:', e && e.message); res.status(500).json({ fresh: false, zones: [], error: e.message }); }
 });
 
+// 1-1c. 홈 화면 「전국 특보현황」 위젯(안드로이드)이 약 10분마다 묻는 것 — 특보가 바뀌었는지 알려 주는 짧은 지문(services/warn_widget_signal.js).
+//      [연계] → client/js/warn-widget/warn_widget_run.js · android …/warnwidget/WarnWidgetRenderJob.java
+router.get('/api/warn-widget/state', (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    try { res.json(require('../services/warn_widget_signal').state()); }
+    catch (e) { console.warn('[warn-widget] 상태 계산 실패:', e && e.message); res.status(500).json({ fresh: false, at: 0, sig: '' }); }
+});
+
 // 1-2. 해상 예특보구역의 자식 구역 (연안바다/평수구역) 폴리곤
 //      KMA mmis:warnArea2Poly202106 레이어 (WFS) 의 GeoJSON.
 //      특보구역 토글이 켜진 상태에서 충분히 줌인하면 표시됨.

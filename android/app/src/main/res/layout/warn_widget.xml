@@ -1,0 +1,188 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 특보 위젯 화면(테두리 ① 꽉 찬 카드 — 선 없음). 글자 크기는 dp — 위젯 크기가 정해져 있어 휴대폰 글자 확대를 따라가면 잘린다.
+     내용은 WarnWidgetProvider.draw 가 채운다. 제목 줄 높이 40dp 는 WarnWidgetProvider.HEAD_DP 와 같다. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:id="@android:id/background"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/warn_widget_bg"
+    android:clipToOutline="true"
+    android:orientation="vertical"
+    tools:ignore="SpUsage,HardcodedText,UnusedAttribute">
+
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="40dp">
+
+        <ImageView
+            android:id="@+id/warn_widget_head"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:importantForAccessibility="no"
+            android:scaleType="fitXY"
+            android:src="@drawable/warn_widget_head" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingLeft="14dp"
+            android:paddingRight="2dp">
+
+            <TextView
+                android:id="@+id/warn_widget_title"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:shadowColor="#B0000000"
+                android:shadowRadius="4"
+                android:text="@string/warn_widget_label"
+                android:textColor="#FFFFFF"
+                android:textSize="15dp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/warn_widget_time"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:maxLines="1"
+                android:shadowColor="#B0000000"
+                android:shadowRadius="4"
+                android:textColor="#D5DEEE"
+                android:textSize="12dp" />
+
+            <LinearLayout
+                android:id="@+id/warn_widget_open"
+                android:layout_width="wrap_content"
+                android:layout_height="40dp"
+                android:contentDescription="위치 설정"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingLeft="10dp"
+                android:paddingRight="4dp">
+
+                <ImageView
+                    android:layout_width="18dp"
+                    android:layout_height="18dp"
+                    android:importantForAccessibility="no"
+                    android:src="@drawable/warn_widget_open" />
+
+                <TextView
+                    android:id="@+id/warn_widget_open_text"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginLeft="4dp"
+                    android:importantForAccessibility="no"
+                    android:maxLines="1"
+                    android:shadowColor="#B0000000"
+                    android:shadowRadius="4"
+                    android:text="위치 설정"
+                    android:textColor="#FFFFFF"
+                    android:textSize="12dp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+
+            <ImageView
+                android:id="@+id/warn_widget_refresh"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:contentDescription="새로 고침"
+                android:padding="11dp"
+                android:src="@drawable/warn_widget_refresh" />
+        </LinearLayout>
+    </FrameLayout>
+
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1">
+
+        <ImageView
+            android:id="@+id/warn_widget_map"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:contentDescription="특보 지도. 구역을 누르면 발표·발효·해제 시각이 나옵니다"
+            android:scaleType="centerCrop" />
+
+        <!-- 보이지 않는 누름 칸 -->
+        <LinearLayout
+            android:id="@+id/warn_widget_hits"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:orientation="vertical" />
+
+        <!-- 누른 구역의 시각 정보 -->
+        <LinearLayout
+            android:id="@+id/warn_widget_info"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_gravity="bottom"
+            android:layout_margin="8dp"
+            android:background="@drawable/warn_widget_info"
+            android:clickable="true"
+            android:orientation="vertical"
+            android:paddingLeft="14dp"
+            android:paddingBottom="10dp"
+            android:visibility="gone">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="44dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:id="@+id/warn_widget_info_name"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:textColor="#FFFFFF"
+                    android:textSize="14dp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/warn_widget_info_badge"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginLeft="8dp"
+                    android:maxLines="1"
+                    android:textSize="13dp"
+                    android:textStyle="bold" />
+
+                <ImageView
+                    android:id="@+id/warn_widget_info_close"
+                    android:layout_width="44dp"
+                    android:layout_height="44dp"
+                    android:contentDescription="닫기"
+                    android:padding="8dp"
+                    android:src="@drawable/warn_widget_close" />
+            </LinearLayout>
+
+            <TextView
+                android:id="@+id/warn_widget_info_text"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:lineSpacingExtra="2dp"
+                android:paddingRight="14dp"
+                android:textColor="#E5EDFF"
+                android:textSize="13dp" />
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/warn_widget_message"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:background="#CCFCFF"
+            android:gravity="center"
+            android:padding="16dp"
+            android:text="특보 지도를 그리는 중입니다"
+            android:textColor="#16305A"
+            android:textSize="14dp" />
+    </FrameLayout>
+</LinearLayout>

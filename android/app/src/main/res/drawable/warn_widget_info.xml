@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 특보 위젯 안에 펴지는 구역 정보 바탕 -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <solid android:color="#F2161B2D" />
+    <corners android:radius="14dp" />
+</shape>
