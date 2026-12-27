@@ -14,6 +14,7 @@ import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Shader;
 import android.graphics.Typeface;
+import android.net.ConnectivityManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -70,7 +71,7 @@ public class WarnWidgetProvider extends AppWidgetProvider {
     /** 이보다 오래 확인하지 못했으면 실패 기록이 없어도 「확인 못 함」(인터넷이 끊겨 확인을 시작조차 못 한 때). */
     private static final long OLD_MS = 90 * 60 * 1000L;
     /** 제목 줄 높이 — res/layout/warn_widget.xml 과 같다. */
-    static final int HEAD_DP = 40;
+    static final int HEAD_DP = 46;
     /** 특보 이름 배지 높이 — 구역 이름 글자 높이와 같게. res/layout/warn_widget.xml 과 같다. */
     private static final int BADGE_DP = 18;
     /** 부이 단추 — 한 줄에 넷, 두 줄까지(한 바다에 많아야 6곳). 모양은 res/layout/warn_widget_buoy.xml. */
@@ -114,7 +115,7 @@ public class WarnWidgetProvider extends AppWidgetProvider {
     public void onReceive(Context c, Intent i) {
         boolean byHand = ACTION_REFRESH.equals(i.getAction());
         if (byHand || ACTION_TICK.equals(i.getAction())) {
-            drawAll(c, byHand);
+            if (byHand) busy(c, ids(c)); else drawAll(c, false);
             WarnWidgetJob.request(c, byHand);
             return;
         }
@@ -127,6 +128,17 @@ public class WarnWidgetProvider extends AppWidgetProvider {
 
     /** 놓인 위젯을 모두 다시 그린다. @param busy 새로 고치는 중 표시 */
     static void drawAll(Context c, boolean busy) { for (int id : ids(c)) draw(c, id, busy); }
+
+    /**
+     * 「불러오는 중」 표시를 켠다(끄는 것은 WarnWidgetJob 이 끝날 때 — 성공이든 실패든).
+     * 인터넷이 끊겨 있으면 확인이 시작되지 않아 표시가 계속 돌게 되므로, 켜지 않고 「확인 못 함」으로 적는다. 연결되면 부탁해 둔 확인이 돈다.
+     * [연계] ← 새로 고침 · WarnWidgetMapActivity 「저장」
+     */
+    static void busy(Context c, int... ids) {
+        ConnectivityManager net = (ConnectivityManager) c.getSystemService(Context.CONNECTIVITY_SERVICE);
+        if (net != null && net.getActiveNetwork() == null) { WarnWidgetStore.checked(c, false); drawAll(c, false); return; }
+        for (int id : ids) draw(c, id, true);
+    }
 
     /** 위젯 안에서 지도가 차지하는 크기(dp). 세로 화면의 실제 크기 = 최소 너비 × 최대 높이. 못 받으면 처음 크기로 본다. */
     static int[] mapSize(Context c, int id) {
@@ -160,7 +172,8 @@ public class WarnWidgetProvider extends AppWidgetProvider {
 
         Bitmap map = BitmapFactory.decodeFile(WarnWidgetStore.picture(c, id).getPath());
         v.setViewVisibility(R.id.warn_widget_message, map == null ? View.VISIBLE : View.GONE);
-        v.setTextViewText(R.id.warn_widget_message, bad ? "특보를 불러오지 못했습니다.\n인터넷 연결을 확인하고 새로 고침을 눌러 주세요." : "특보 지도를 그리는 중입니다");
+        v.setTextViewText(R.id.warn_widget_message, bad ? "특보를 불러오지 못했습니다.\n인터넷 연결을 확인하고 새로 고침을 눌러 주세요." : "");
+        v.setViewVisibility(R.id.warn_widget_busy, busy || (map == null && !bad) ? View.VISIBLE : View.GONE);
         if (map != null) v.setImageViewBitmap(R.id.warn_widget_map, Build.VERSION.SDK_INT < 31 ? roundBottom(c, map) : map);
         if (map != null) addHits(c, id, v);
         try { AppWidgetManager.getInstance(c).updateAppWidget(id, v); }
@@ -223,8 +236,8 @@ public class WarnWidgetProvider extends AppWidgetProvider {
             v.setViewVisibility(R.id.warn_widget_info_buoys, some ? View.VISIBLE : View.GONE);
             v.setViewVisibility(R.id.warn_widget_info_buoys2, rows > 1 ? View.VISIBLE : View.GONE);
             if (some) showBuoys(c, id, v, sea, buoys);
-            v.setOnClickPendingIntent(R.id.warn_widget_info_forecast, openZone(c, "forecast", sea, ""));
-            v.setOnClickPendingIntent(R.id.warn_widget_info_windy, openZone(c, "windy", sea, ""));
+            v.setOnClickPendingIntent(R.id.warn_widget_info_forecast, openZone(c, id, "forecast", sea, "", 0, 2, 18));
+            v.setOnClickPendingIntent(R.id.warn_widget_info_windy, openZone(c, id, "windy", sea, "", 1, 2, 18));
         }
         AppWidgetManager.getInstance(c).partiallyUpdateAppWidget(id, v);
         if (z == null) return;
@@ -263,7 +276,7 @@ public class WarnWidgetProvider extends AppWidgetProvider {
             s.setSpan(new AbsoluteSizeSpan(size(11, room, kind + value, false), true), cut + 1, s.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
             s.setSpan(new ForegroundColorSpan(none || bad ? 0xFFFFB0A8 : 0xFFA5E3FF), cut + 1, s.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
             v.setTextViewText(BUOYS[k], s);
-            v.setOnClickPendingIntent(BUOYS[k], openZone(c, "buoy", sea, b.optString("id")));
+            v.setOnClickPendingIntent(BUOYS[k], openZone(c, id, "buoy", sea, b.optString("id"), k % 4, 4, 18 + 52 + (k < 4 && buoys.length() > 4 ? 54 : 0)));
         }
     }
 
@@ -341,11 +354,13 @@ public class WarnWidgetProvider extends AppWidgetProvider {
                 .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id).putExtra(EXTRA_ZONE, no);
         return PendingIntent.getBroadcast(c, 0, i, FLAGS);
     }
-    /** 그 바다의 예보 창. @param show "forecast"(기상청 단기·중기예보)·"windy"·"buoy"(부이 관측) @param sea 앱이 쓰는 구역 이름 @param buoy 부이 번호("buoy" 일 때만) */
-    private static PendingIntent openZone(Context c, String show, String sea, String buoy) {
+    /** 그 바다의 예보 창. @param show "forecast"(기상청 단기·중기예보)·"windy"·"buoy"(부이 관측) @param sea 앱이 쓰는 구역 이름 @param buoy 부이 번호("buoy" 일 때만)
+     * @param at 그 줄의 몇 번째 단추인가 @param of 한 줄에 몇 개인가 @param below 단추 아래에서 위젯 아래까지(dp) — 창이 누른 단추의 자리로 위젯 자리를 거꾸로 셈한다(WarnWidgetZoneActivity.place) */
+    private static PendingIntent openZone(Context c, int id, String show, String sea, String buoy, int at, int of, int below) {
         Uri page = Uri.parse(WarnWidgetJob.SERVER + "/warn_widget_zone.html").buildUpon().appendQueryParameter("show", show).appendQueryParameter("zone", sea).appendQueryParameter("buoy", buoy).build();
-        Intent i = new Intent(c, WarnWidgetZoneActivity.class).setData(page).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
-        return PendingIntent.getActivity(c, 0, i, FLAGS);
+        Intent i = new Intent(c, WarnWidgetZoneActivity.class).setData(page).setAction("widget" + id).putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id).putExtra("spot", new int[] { at, of, below }).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
+        // 홈 화면이 누른 단추의 자리(sourceBounds)를 채워 넣을 수 있어야 해서 이것만 고칠 수 있게 연다. 열 화면(클래스)과 주소는 정해져 있어 바꿀 수 없다
+        return PendingIntent.getActivity(c, 0, i, PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 31 ? PendingIntent.FLAG_MUTABLE : 0));
     }
     /** 위젯마다 주소(data)를 다르게 준다 — 같으면 안드로이드가 하나로 보고 마지막 것만 남긴다. */
     private static PendingIntent openMap(Context c, int id) {

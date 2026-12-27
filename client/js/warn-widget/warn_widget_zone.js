@@ -39,7 +39,6 @@
         box.querySelector('b').textContent = b.name;
         box.querySelector('header span').textContent = BUOY_TYPES[b.type].name;
         box.querySelector('button').onclick = close;
-        box.onclick = function (e) { if (e.target === box) close(); };
         box.hidden = false;
         fetchBuoyData().then(function (all) {
             var o = all[b.id], list = document.createElement('dl');

@@ -1,53 +1,62 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 특보 위젯의 예보·윈디 창(WarnWidgetZoneActivity) — 웹 화면은 투명하고, 앱의 팝업이 그 안에 뜬다 -->
+<!-- 특보 위젯의 예보·윈디 창(WarnWidgetZoneActivity) — 둥근 카드가 위젯 자리에 겹쳐 뜬다. 자리와 크기는 WarnWidgetZoneActivity.place 가 정한다. 바깥(투명)을 누르면 닫힌다 -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools"
+    android:id="@+id/warn_widget_zone_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="#99040914"
-    android:fitsSystemWindows="true"
     tools:ignore="HardcodedText">
 
-    <ProgressBar
-        android:id="@+id/warn_widget_zone_busy"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_gravity="center" />
-
-    <WebView
-        android:id="@+id/warn_widget_zone_web"
-        android:layout_width="match_parent"
-        android:layout_height="match_parent" />
-
-    <LinearLayout
-        android:id="@+id/warn_widget_zone_error"
+    <FrameLayout
+        android:id="@+id/warn_widget_zone_card"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:background="#161B2D"
+        android:background="@drawable/warn_widget_zone_card"
         android:clickable="true"
-        android:gravity="center"
-        android:orientation="vertical"
-        android:visibility="gone">
+        android:visibility="invisible">
 
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
+        <ProgressBar
+            android:id="@+id/warn_widget_zone_busy"
+            android:layout_width="44dp"
+            android:layout_height="44dp"
+            android:layout_gravity="center"
+            android:indeterminateDrawable="@drawable/warn_widget_spin" />
+
+        <WebView
+            android:id="@+id/warn_widget_zone_web"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent" />
+
+        <LinearLayout
+            android:id="@+id/warn_widget_zone_error"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:background="#161B2D"
+            android:clickable="true"
             android:gravity="center"
-            android:text="화면을 불러오지 못했습니다.\n인터넷 연결을 확인해 주세요."
-            android:textColor="#FFFFFF"
-            android:textSize="16sp" />
+            android:orientation="vertical"
+            android:visibility="gone">
 
-        <Button
-            android:id="@+id/warn_widget_zone_retry"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="16dp"
-            android:text="다시 시도" />
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:gravity="center"
+                android:text="화면을 불러오지 못했습니다.\n인터넷 연결을 확인해 주세요."
+                android:textColor="#FFFFFF"
+                android:textSize="16sp" />
 
-        <Button
-            android:id="@+id/warn_widget_zone_close"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="닫기" />
-    </LinearLayout>
+            <Button
+                android:id="@+id/warn_widget_zone_retry"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="16dp"
+                android:text="다시 시도" />
+
+            <Button
+                android:id="@+id/warn_widget_zone_close"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="닫기" />
+        </LinearLayout>
+    </FrameLayout>
 </FrameLayout>

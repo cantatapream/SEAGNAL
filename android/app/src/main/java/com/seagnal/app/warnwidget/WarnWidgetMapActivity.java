@@ -14,7 +14,6 @@ import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
-import android.widget.Toast;
 
 import com.seagnal.app.R;
 
@@ -102,9 +101,9 @@ public class WarnWidgetMapActivity extends Activity {
         @JavascriptInterface public void pin(String json) throws JSONException {
             JSONArray a = new JSONArray(json);
             WarnWidgetStore.setView(getApplicationContext(), widgetId, a.getDouble(0) + "," + a.getDouble(1) + "," + a.getInt(2) + "," + a.getInt(3));
+            WarnWidgetProvider.busy(getApplicationContext(), widgetId);
             WarnWidgetJob.request(getApplicationContext(), false);
             runOnUiThread(() -> {
-                Toast.makeText(getApplicationContext(), "위젯의 지도 화면을 바꿨습니다", Toast.LENGTH_SHORT).show();
                 finish();
             });
         }

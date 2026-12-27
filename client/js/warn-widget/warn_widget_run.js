@@ -73,6 +73,59 @@
         });
     }
 
+    /**
+     * 위젯 그림의 구역 이름표가 서로 겹치거나 가장자리에서 잘리지 않게 자리를 비킨다. 비킬 곳이 없으면 그 이름만 뺀다(눌러 보면 이름이 나온다).
+     * 앱에서는 확대하면 풀리지만 위젯은 그림 한 장이라 확대할 수 없다.
+     * 예: 전남과 제주 사이 — 「남해서부서쪽먼바다」가 「제주도북부앞바다」를 피해 위로 옮겨 간다
+     * [연계] ← picture / → 앱 색칠 부품이 만든 이름표 글자(ol.style.Text)를 읽고 자리(offset)만 바꾼다
+     */
+    W.spread = function () {
+        var view = W.map.getView(), res = view.getResolution(), size = W.map.getSize(), kept = [], names = [], g = document.createElement('canvas').getContext('2d');
+        var layers = W.map.getLayers().getArray().filter(function (l) { return l instanceof ol.layer.Vector && l.getVisible(); });
+        var list = function (s) { return !s ? [] : Array.isArray(s) ? s : [s]; };
+        var isName = function (s) { return !!s.getText() && /[가-힣]/.test(s.getText().getText() || ''); };
+        layers.forEach(function (l) {
+            var draw = l.getStyleFunction(), spot = new Map();
+            l.getSource().getFeatures().forEach(function (f) {
+                var geo = f.getGeometry(), many = geo.getType() === 'MultiPolygon', style = list(draw(f, res)).filter(isName)[0];
+                if (!style) return;
+                var t = style.getText(), lines = t.getText().split('\n');
+                g.font = t.getFont();
+                var w = Math.max.apply(null, lines.map(function (s) { return g.measureText(s).width; })) + 3, h = lines.length * (parseFloat(/([\d.]+)px/.exec(t.getFont())[1]) * 1.25) + 2;
+                // 이름표는 조각마다 하나씩 그려진다. 가장 큰 조각을 기준으로 옮긴다
+                (many ? geo.getInteriorPoints().getCoordinates() : [geo.getInteriorPoint().getCoordinates()]).forEach(function (c) {
+                    var p = W.map.getPixelFromCoordinate(c);
+                    if (!t.getOverflow() && c[2] / res < w) return;   // 지도가 스스로 숨기는 이름표
+                    if (p[0] < -w || p[1] < -h || p[0] > size[0] + w || p[1] > size[1] + h) return;
+                    names.push({ f: f, spot: spot, geo: geo, x: p[0] + t.getOffsetX(), y: p[1] + t.getOffsetY(), w: w, h: h, area: ol.extent.getArea(geo.getExtent()) });
+                });
+            });
+            l.setStyle(function (f, r) {
+                var s = draw(f, r), to = spot.get(f);
+                if (to === undefined) return s;
+                return list(s).map(function (one) {
+                    if (!one.getText()) return one;
+                    var c = one.clone(), t = c.getText();
+                    if (to) { t.setOffsetX(t.getOffsetX() + to[0]); t.setOffsetY(t.getOffsetY() + to[1]); } else if (isName(one)) c.setText(null);
+                    return c;
+                });
+            });
+        });
+        names.sort(function (a, b) { return a.area - b.area; }).forEach(function (n) {   // 좁은 구역 먼저 — 넓은 구역은 비킬 곳이 많다
+            if (n.spot.has(n.f)) return;
+            for (var r = 0; r <= 72; r += 6) for (var k = 0; k < (r ? 12 : 1); k++) {
+                var dx = Math.round(r * Math.sin(k * Math.PI / 6)), dy = -Math.round(r * Math.cos(k * Math.PI / 6)), x = n.x + dx, y = n.y + dy;
+                if (x - n.w / 2 < 2 || y - n.h / 2 < 2 || x + n.w / 2 > size[0] - 2 || y + n.h / 2 > size[1] - 2) continue;
+                if (r && !n.geo.intersectsCoordinate(W.map.getCoordinateFromPixel([x, y]))) continue;   // 이름은 제 구역 위에
+                if (kept.some(function (o) { return Math.abs(o.x - x) < (o.w + n.w) / 2 && Math.abs(o.y - y) < (o.h + n.h) / 2; })) continue;
+                kept.push({ x: x, y: y, w: n.w, h: n.h });
+                n.spot.set(n.f, [dx, dy]);
+                return;
+            }
+            n.spot.set(n.f, null);
+        });
+    };
+
     /** 다 그려진 지도의 층들을 한 장으로 합친다. @returns {HTMLCanvasElement} [연계] ← picture */
     W.compose = function () {
         var p = W.picture, out = document.createElement('canvas'), g = out.getContext('2d');
@@ -251,6 +304,8 @@
         }).then(function () {
             return new Promise(function (yes, no) {
                 setTimeout(function () { no(new Error('지도를 다 그리지 못함')); }, 30000);
+                W.map.renderSync();   // 화면 점과 좌표를 바꾸는 셈이 준비된 뒤에
+                W.spread();
                 W.map.once('rendercomplete', yes);
                 W.map.getLayers().forEach(function (l) { l.changed(); });
                 W.map.render();

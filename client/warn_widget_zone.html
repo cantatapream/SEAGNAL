@@ -10,11 +10,15 @@
     <link rel="stylesheet" href="/assets/vendor/fontawesome/css/all.min.css">
     <link rel="stylesheet" href="css/spinner.css?v=Wave_20261227">
     <style>html, body { margin: 0; height: 100%; overflow: hidden; background: transparent; font-family: "Pretendard", sans-serif; } button { font-family: inherit; }
-        #wz-buoy { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; padding: 20px; background: rgba(0,0,0,.75); color: #fff; } #wz-buoy[hidden] { display: none; }
-        #wz-buoy section { width: min(100%, 360px); background: #161b2d; border-radius: 16px; overflow: hidden; }
-        #wz-buoy header { display: flex; align-items: center; padding: 14px 10px 14px 18px; background: #24406f; } #wz-buoy b { font-size: 18px; } #wz-buoy header span { flex: 1; margin-left: 8px; font-size: 13px; color: #c7d3ea; }
+        /* 창이 곧 위젯 크기의 카드다(WarnWidgetZoneActivity) → 앱 팝업의 바깥 어둠·여백·둥근 모서리를 없애고 꽉 채운다 */
+        #sea-forecast-modal { padding: 0 !important; background: none !important; } .forecast-modal-content { display: flex; flex-direction: column; height: 100%; max-height: none !important; border: 0 !important; border-radius: 0 !important; }
+        .forecast-modal-content > div:first-child { padding: 8px 10px 8px 14px !important; } .forecast-modal-content > div:first-child > div > span { display: none; }
+        #forecast-content-area { flex: 1; min-height: 0; overflow: auto; padding: 0 8px 6px !important; } #forecast-content-area th, #forecast-content-area td { padding: 5px 3px !important; font-size: .8rem !important; line-height: 1.25 !important; }
+        .windy-modal-overlay { display: none; } #windy-modal .windy-modal-content { width: 100%; height: 100%; border-radius: 0; } #windy-modal .windy-modal-header { padding: 8px 10px 8px 14px; } #windy-modal .windy-modal-header h3 { font-size: 1rem; } #windy-modal .windy-close-btn { width: 36px; height: 36px; } #windy-modal .windy-modal-footer { padding: 8px; }
+        #wz-buoy { height: 100%; background: #161b2d; color: #fff; } #wz-buoy[hidden] { display: none; } #wz-buoy section { display: flex; flex-direction: column; height: 100%; }
+        #wz-buoy header { display: flex; align-items: center; padding: 8px 10px 8px 14px; background: #24406f; } #wz-buoy b { font-size: 18px; } #wz-buoy header span { flex: 1; margin-left: 8px; font-size: 13px; color: #c7d3ea; }
         #wz-buoy button { width: 40px; height: 40px; border: 0; border-radius: 20px; background: rgba(255,255,255,.16); color: #fff; font-size: 16px; }
-        .wz-body { padding: 18px; font-size: 14px; line-height: 1.5; word-break: keep-all; } .wz-body dl { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px 6px; margin: 0; } .wz-body dt { font-size: 12px; color: #93a3c0; } .wz-body dd { margin: 0; font-size: 16px; font-weight: 700; } .wz-body p { margin: 12px 0 0; font-size: 12px; color: #93a3c0; }</style>
+        .wz-body { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; justify-content: space-evenly; padding: 12px 16px; font-size: 14px; line-height: 1.4; word-break: keep-all; } .wz-body dl { flex: 1; display: grid; grid-template-columns: repeat(3, 1fr); align-items: center; gap: 8px 6px; margin: 0; } .wz-body dt { font-size: 13px; color: #93a3c0; } .wz-body dd { margin: 0; font-size: 16px; font-weight: 700; } .wz-body p { margin: 8px 0 0; font-size: 12px; color: #93a3c0; }</style>
 </head>
 <body>
     <div id="wz-buoy" hidden><section><header><b></b><span></span><button type="button" aria-label="닫기">✕</button></header><div class="wz-body" role="status">관측 자료를 불러오는 중입니다</div></section></div>
@@ -25,6 +29,6 @@
     <script src="js/forecast/alerts/data.js?v=LoadGuard_20261220"></script>
     <script src="js/forecast/outlook/forecast.js?v=Wave_20261227"></script>
     <script src="js/forecast/outlook/windy.js?v=OneSub_20261211"></script>
-    <script src="js/warn-widget/warn_widget_zone.js?v=WarnWidgetB_20261227"></script>
+    <script src="js/warn-widget/warn_widget_zone.js?v=InPlace_20261227"></script>
 </body>
 </html>

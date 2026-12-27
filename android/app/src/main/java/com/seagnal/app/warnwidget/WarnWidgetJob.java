@@ -103,6 +103,7 @@ public class WarnWidgetJob extends JobService {
         params = null;
         closeWeb();
         running = false;
+        WarnWidgetProvider.drawAll(this, false);   // 끊겼는데 「불러오는 중」이 남지 않게
         return true;   // 다 못 했으면 나중에 다시
     }
 

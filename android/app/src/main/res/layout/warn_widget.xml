@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- 특보 위젯 화면(테두리 ① 꽉 찬 카드 — 선 없음). 글자 크기는 dp — 위젯 크기가 정해져 있어 휴대폰 글자 확대를 따라가면 잘린다.
-     내용은 WarnWidgetProvider.draw 가 채운다. 제목 줄 높이 40dp 는 WarnWidgetProvider.HEAD_DP 와 같다. -->
+     내용은 WarnWidgetProvider.draw 가 채운다. 제목 줄 높이 46dp 는 WarnWidgetProvider.HEAD_DP 와 같다. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools"
     android:id="@android:id/background"
@@ -13,7 +13,7 @@
 
     <FrameLayout
         android:layout_width="match_parent"
-        android:layout_height="40dp">
+        android:layout_height="46dp">
 
         <ImageView
             android:id="@+id/warn_widget_head"
@@ -29,6 +29,7 @@
             android:gravity="center_vertical"
             android:orientation="horizontal"
             android:paddingLeft="14dp"
+            android:paddingTop="5dp"
             android:paddingRight="0dp">
 
             <!-- 제목 + 그 아래 기준 일시 -->
@@ -313,5 +314,24 @@
             android:text="특보 지도를 그리는 중입니다"
             android:textColor="#16305A"
             android:textSize="14dp" />
+
+        <!-- 새로 고치거나 지도 화면을 바꾸는 중 — 지도가 어두워지고 가운데에 앱의 로딩 표시(사용자 2026-12-27) -->
+        <FrameLayout
+            android:id="@+id/warn_widget_busy"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:background="#99040914"
+            android:clickable="true"
+            android:contentDescription="불러오는 중"
+            android:visibility="gone">
+
+            <ProgressBar
+                android:layout_width="44dp"
+                android:layout_height="44dp"
+                android:layout_gravity="center"
+                android:indeterminate="true"
+                android:indeterminateDrawable="@drawable/warn_widget_spin"
+                android:indeterminateOnly="true" />
+        </FrameLayout>
     </FrameLayout>
 </LinearLayout>
