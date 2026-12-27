@@ -29,7 +29,7 @@
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
-                android:text="조석 지점 추가"
+                android:text="조석 지점 편집"
                 android:textColor="#12305C"
                 android:textSize="18sp"
                 android:textStyle="bold" />

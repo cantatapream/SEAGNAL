@@ -74,7 +74,7 @@
             android:layout_marginLeft="4dp"
             android:layout_marginRight="-4dp"
             android:background="@drawable/tide_widget_button"
-            android:contentDescription="조석 지점 추가"
+            android:contentDescription="조석 지점 편집"
             android:gravity="center"
             android:text="＋"
             android:textColor="#FFFFFF"
