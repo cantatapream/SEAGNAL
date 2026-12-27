@@ -88,6 +88,27 @@ const ADV = { wrnTp: '풍랑', wrnLvl: '주의보', tmEf: '2026-01-02 03:00', tm
     check('매분 신호를 확인한다', read('local_server/scheduler.js').includes("warn_widget_signal').tick()"));
     check('제목 줄 높이가 코드와 모양 파일에서 같다', read('android/app/src/main/res/layout/warn_widget.xml').includes('android:layout_height="' + /HEAD_DP = (\d+)/.exec(prov)[1] + 'dp"'));
     [1, 2, 4, 8, 16, 32].forEach((n) => check('누름 칸 ' + n, read(`android/app/src/main/res/layout/warn_widget_cell${n}.xml`).includes(`layout_weight="${n}"`)));
+    // 배지: 지도와 같은 색·무늬인가 — 앱의 색 값(ocean_warn_active1.js)을 그대로 읽어 그리는지 그리기 명령으로 확인한다
+    const vm = require('vm'), cmds = [];
+    const g2 = new Proxy({ measureText: (t) => ({ width: t.length * 13 }) }, { get: (o, k) => (k in o ? o[k] : (...a) => { cmds.push([k, ...a]); }), set: (o, k, v) => { cmds.push([k, v]); return true; } });
+    const doc = { readyState: 'loading', addEventListener() {}, getElementById: () => ({ addEventListener() {} }), querySelector: () => null, createElement: () => ({ getContext: () => g2, toDataURL: () => 'data:image/png;base64,AA==' }) };
+    const win = { document: doc, addEventListener() {}, devicePixelRatio: 2, console, setTimeout() {}, WarnWidget: { picture: null, map: { on() {} } }, trackUsage() {}, SeagnalWarnWidget: {}, fetch: () => new Promise(() => {}) };
+    win.window = win; vm.createContext(win);
+    vm.runInContext(read('client/js/ocean-map/warnings/ocean_warn_active1.js'), win);
+    const stripes = [], dots = [];
+    win.OceanWarnActive._stripeFillPattern = (a, b) => { stripes.push([a, b]); return 'S'; };
+    win.OceanWarnActive._dotFillPattern = (a) => { dots.push(a); return 'D'; };
+    vm.runInContext(run, win);
+    const K = win.OceanWarnActive._const;
+    ['wave', 'typhoon', 'gale'].forEach((k, i) => {
+        const pal = K.ALERT_COLORS[k], land = k === 'gale', name = ['풍랑', '태풍', '강풍'][i];
+        const draw = (stage) => { cmds.length = stripes.length = dots.length = 0; return win.WarnWidget.badge(k, stage, '', land).text; };
+        const did = (c, v) => cmds.some((x) => x[0] === c && x[1] === v);
+        check(name + '주의보 배지: 붙여 쓰고 지도의 주의보 색', draw('주의보') === name + '주의보' && did('fillStyle', `rgba(${pal.rgb},${K.STAGE_FILL_ALPHA['주의보']})`) && !stripes.length);
+        check(name + '경보 배지: 지도의 빗금·짙은 테두리', draw('경보') === name + '경보' && stripes[0][1] === pal.stripe && did('strokeStyle', `rgb(${pal.dark})`));
+        check(name + '예비 배지: 점선, 점무늬는 바다만', draw('upcoming') === name + '예비' && cmds.some((x) => x[0] === 'setLineDash' && x[1].length === 2) && dots.length === (land ? 0 : 1));
+    });
+    check('안드로이드가 배지 그림을 받아 붙인다', run.includes('badges: badges') && prov.includes('optJSONArray("badges")') && prov.includes('setImageViewBitmap(R.id.warn_widget_info_badge'));
     check('누름 칸은 32칸을 넘지 않는다(가장 넓은 칸 모양이 32)', run.includes('Math.min(32,'));
 
     console.log(`\n결과: ${pass} PASS / ${fail} FAIL`);

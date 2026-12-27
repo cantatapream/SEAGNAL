@@ -88,6 +88,7 @@
         x.fill();
         return (_patternCache[key] = x.createPattern(c, 'repeat'));
     }
+    ns._dotFillPattern = _dotFillPattern;   // 홈 화면 위젯의 특보 배지(warn-widget/warn_widget_run.js)가 바다 구역과 같은 점무늬를 쓴다
 
     /**
      * 색칠된 OL Style 객체 생성.

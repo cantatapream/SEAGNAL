@@ -137,23 +137,27 @@
 
                 <TextView
                     android:id="@+id/warn_widget_info_name"
-                    android:layout_width="0dp"
+                    android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_weight="1"
                     android:ellipsize="end"
-                    android:maxLines="1"
+                    android:maxLines="2"
                     android:textColor="#FFFFFF"
                     android:textSize="14dp"
                     android:textStyle="bold" />
 
-                <TextView
+                <!-- 특보 이름 배지(그림) -->
+                <ImageView
                     android:id="@+id/warn_widget_info_badge"
                     android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
+                    android:layout_height="24dp"
                     android:layout_marginLeft="8dp"
-                    android:maxLines="1"
-                    android:textSize="13dp"
-                    android:textStyle="bold" />
+                    android:adjustViewBounds="true"
+                    android:scaleType="fitStart" />
+
+                <FrameLayout
+                    android:layout_width="0dp"
+                    android:layout_height="1dp"
+                    android:layout_weight="1" />
 
                 <ImageView
                     android:id="@+id/warn_widget_info_close"

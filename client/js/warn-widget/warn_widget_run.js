@@ -82,17 +82,64 @@
         return out;
     };
 
+    var KIND = { wave: '풍랑', typhoon: '태풍', gale: '강풍' };
+
+    /**
+     * 특보 이름 배지 그림 — 지도에서 그 구역을 칠한 색·무늬·테두리 그대로(사용자 2026-12-27 「그 특보 구역의 색상과 그 스타일에 맞게」).
+     * 색과 무늬를 여기에 또 적지 않고 지도가 쓰는 값(ocean_warn_active1.js _const)과 무늬 함수를 읽는다 — 앱의 색을 바꾸면 배지도 따라 바뀐다.
+     * 예: ('wave', '경보', '') → 남색 바탕 + 붉은 빗금 + 짙은 남색 굵은 테두리의 「풍랑경보」 / ('gale', 'upcoming', '') → 초록 점선 테두리의 「강풍예비」
+     * 글자는 띄어 쓰지 않는다(사용자 2026-12-27 「풍랑주의보 이렇게 다 모두 붙여야」).
+     * @param {string} key 'wave'|'typhoon'|'gale' @param {string} stage 'upcoming'|'주의보'|'경보' @param {string} trend 'up'|'down'|''(이름 옆 세모)
+     * @param {boolean} [land] 육지 구역인가 — 발효 전에 점무늬 없이 점선만 @returns {{text:string, pic:string}} pic = 높이 24점 PNG
+     * [연계] ← badgeOf / → ocean_warn_active3.js _stripeFillPattern·_dotFillPattern
+     */
+    W.badge = function (key, stage, trend, land) {
+        var K = A._const, pal = K.ALERT_COLORS[key], up = stage === 'upcoming', warn = stage === '경보', U = K.UPCOMING;
+        var text = KIND[key] + (up ? '예비' : stage), mark = trend === 'up' ? '▲' : trend === 'down' ? '▼' : '';
+        var c = document.createElement('canvas'), g = c.getContext('2d'), dpr = window.devicePixelRatio || 1, H = 24, font = 'bold 13px "Pretendard", sans-serif';
+        g.font = font;
+        var tw = g.measureText(text).width, w = Math.ceil(tw + 18 + (mark ? 14 : 0)), line = up ? (land ? U.landWidth : U.seaWidth) : warn ? 2.6 : 1.5;
+        c.width = Math.round(w * dpr); c.height = Math.round(H * dpr);
+        // 무늬 타일은 화면 점 단위로 만들어져 있다 → 칠할 때는 배율을 걸지 않는다
+        var shape = function (inset, r) {
+            var a = inset * dpr, x2 = c.width - a, y2 = c.height - a; r *= dpr;
+            g.beginPath(); g.moveTo(a + r, a); g.arcTo(x2, a, x2, y2, r); g.arcTo(x2, y2, a, y2, r); g.arcTo(a, y2, a, a, r); g.arcTo(a, a, x2, a, r); g.closePath();
+        };
+        var base = 'rgba(' + pal.rgb + ',' + K.STAGE_FILL_ALPHA[stage] + ')';
+        shape(0, 7); g.fillStyle = land ? '#ffffff' : '#ccfcff'; g.fill();   // 지도 바탕(육지 흰색·바다 하늘색) — 그 위에 칠해야 지도와 같은 색이 된다
+        g.fillStyle = up ? (land ? 'transparent' : A._dotFillPattern(pal.rgb)) : warn ? A._stripeFillPattern(base, pal.stripe) : base; g.fill();
+        shape(line / 2, 7 - line / 2);
+        g.lineWidth = line * dpr;
+        g.strokeStyle = up ? 'rgba(' + pal.rgb + ',' + U.strokeAlpha + ')' : warn ? 'rgb(' + pal.dark + ')' : 'rgba(' + pal.rgb + ',' + K.STROKE_ALPHA + ')';
+        g.setLineDash(up ? (land ? U.landDash : U.seaDash).map(function (n) { return n * dpr; }) : []);
+        g.stroke();
+        g.setLineDash([]); g.scale(dpr, dpr); g.font = font; g.textBaseline = 'middle'; g.lineJoin = 'round';
+        var put = function (t, x, color) { g.lineWidth = 3; g.strokeStyle = 'rgba(255,255,255,0.95)'; g.strokeText(t, x, H / 2 + 1); g.fillStyle = color; g.fillText(t, x, H / 2 + 1); };
+        put(text, 9, '#0b2545');
+        if (mark) put(mark, 9 + tw + 2, trend === 'up' ? '#ff3b3b' : '#10b981');
+        return { text: text, pic: c.toDataURL('image/png') };
+    };
+
+    /** 누른 구역의 배지 — 그 구역이 지도에서 칠해진 종류·단계 그대로. 색칠이 없으면 null. @param {string} f 앱이 부른 팝업 함수 @param {IArguments|Array} args 그 인자 [연계] ← W.hits · windowMode */
+    function badgeOf(f, args) {
+        var z = args[0];
+        if (f === '_showGaleBox') return W.badge(z.kind === '태풍' ? 'typhoon' : 'gale', z.upcoming ? 'upcoming' : z.level, G.trendOf(z), true);
+        var info = f === '_showBox' ? A._state.activeMap[z] : A._buildChildInfoForStyle(z);
+        return info && info.paletteKey ? W.badge(info.paletteKey, info.stage, f === '_showBox' ? A._zoneTrendOf(z, info) : '') : null;
+    }
+
     /**
      * 위젯 그림 위에 깔 「누름 칸」 — 위젯은 어디를 눌렀는지 알려 주지 않으므로, 지도를 촘촘한 칸으로 나눠 칸마다 어느 구역인지 미리 정한다.
      * 어느 구역인지·무슨 글인지는 앱의 누름(tryHandleClick)과 팝업을 그대로 불러 읽는다(규칙을 또 적지 않는다).
-     * 예: → { rows:[[[-1,10],[0,4],…],…], zones:[{ name:'제주도앞바다', badge:'풍랑 주의보', warn:false, text:'발표시각  12월 26일 12시\n…' }] }
+     * 예: → { rows:[[[-1,10],[0,4],…],…], zones:[{ name:'제주도앞바다', badge:'풍랑주의보', pic:0, text:'발표시각  12월 26일 12시\n…' }], badges:['data:image/png;base64,…'] }
+     *     pic = badges 의 몇 번째 그림인가(같은 배지를 쓰는 구역이 많아 그림은 한 번만 싣는다. 배지가 없으면 -1)
      *     rows = 가로줄마다 [구역 번호(-1 = 특보 없음), 이어지는 칸 수]. 한 줄의 칸 수 합은 늘 같다.
-     * @param {number} w @param {number} h 지도 크기(화면 점) @returns {{rows:Array, zones:Array}}
+     * @param {number} w @param {number} h 지도 크기(화면 점) @returns {{rows:Array, zones:Array, badges:Array<string>}}
      * [연계] ← picture / → ocean_warn_active5.js tryHandleClick·_showBox·_showChildBox·_showGaleBox · 쓰는 곳 WarnWidgetProvider.java
      */
     W.hits = function (w, h) {
         var cols = Math.min(32, Math.max(16, Math.round(w / 12))), rows = Math.round(h * cols / w);
-        var cw = w / cols, ch = h / rows, view = W.map.getView(), real = {}, last = null, no = {}, zones = [], out = [];
+        var cw = w / cols, ch = h / rows, view = W.map.getView(), real = {}, last = null, no = {}, zones = [], out = [], badges = [];
         view.animate = function (o, cb) { if (cb) cb(); };   // 누른 곳으로 지도를 옮기지 않는다
         ['_showBox', '_showChildBox', '_showGaleBox'].forEach(function (f) {
             real[f] = A[f];
@@ -123,12 +170,13 @@
                 // 「(내일)」은 뺀다 — 위젯 그림은 자정을 넘겨 남을 수 있다
                 return (k ? t(k) + '  ' + t(l.querySelector('.warn-active-val')) : t(l)).replace(/일\([^)]*\)/g, '일');
             });
-            var badge = box.querySelector('.warn-om-badge');
-            var info = { name: t(box.querySelector('.warn-active-box-title')), badge: t(badge), warn: !!badge && badge.classList.contains('warn'), text: lines.join('\n') };
+            var b = badgeOf(z.f, z.args), n = b ? badges.indexOf(b.pic) : -1;
+            if (b && n < 0) n = badges.push(b.pic) - 1;
+            var info = { name: t(box.querySelector('.warn-active-box-title')).replace(/\s+/g, ''), badge: b ? b.text : '', pic: n, text: lines.join('\n') };
             A._hideBox();
             return info;
         });
-        return { rows: out, zones: zones };
+        return { rows: out, zones: zones, badges: badges };
     };
 
     function picture() {
@@ -152,6 +200,19 @@
 
     function windowMode() {
         var say = function (t) { $('ww-msg').textContent = t || ''; };
+        // 지도 창의 팝업도 위젯과 같은 배지로 바꿔 단다
+        ['_showBox', '_showChildBox', '_showGaleBox'].forEach(function (f) {
+            var real = A[f];
+            A[f] = function () {
+                real.apply(A, arguments);
+                var title = document.querySelector('.warn-active-box-title'), old = document.querySelector('.warn-active-box .warn-om-badge'), b = title && badgeOf(f, arguments);
+                if (!b) return;
+                if (old) old.remove();
+                var img = document.createElement('img');
+                img.className = 'ww-badge'; img.alt = b.text; img.src = b.pic;
+                title.parentNode.insertBefore(img, title.nextSibling);
+            };
+        });
         // 팝업을 앱이 여는 길 그대로 쓰고, 뜬 순간을 센다
         W.map.on('singleclick', function (e) {
             A.tryHandleClick(W.map, e);

@@ -16,6 +16,7 @@ import android.graphics.Shader;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.util.Base64;
 import android.util.DisplayMetrics;
 import android.util.Log;
 import android.view.View;
@@ -184,8 +185,11 @@ public class WarnWidgetProvider extends AppWidgetProvider {
         v.setViewVisibility(R.id.warn_widget_info, z == null ? View.GONE : View.VISIBLE);
         if (z != null) {
             v.setTextViewText(R.id.warn_widget_info_name, z.optString("name"));
-            v.setTextViewText(R.id.warn_widget_info_badge, z.optString("badge"));
-            v.setTextColor(R.id.warn_widget_info_badge, z.optBoolean("warn") ? 0xFFFF8A80 : 0xFFFFD54F);
+            v.setInt(R.id.warn_widget_info_name, "setMaxWidth", nameWidth(c, id));
+            Bitmap badge = badge(h, z);
+            v.setViewVisibility(R.id.warn_widget_info_badge, badge == null ? View.GONE : View.VISIBLE);
+            if (badge != null) v.setImageViewBitmap(R.id.warn_widget_info_badge, badge);
+            v.setContentDescription(R.id.warn_widget_info_badge, z.optString("badge"));
             v.setTextViewText(R.id.warn_widget_info_text, z.optString("text"));
         }
         AppWidgetManager.getInstance(c).partiallyUpdateAppWidget(id, v);
@@ -194,6 +198,20 @@ public class WarnWidgetProvider extends AppWidgetProvider {
         new Thread(() -> {
             try { WarnWidgetJob.countZone(h.optString("deviceId")); } finally { hold.finish(); }
         }, "warn-widget-count").start();
+    }
+
+    /** 특보 이름 배지 그림 — 색·무늬는 지도를 그린 쪽(warn_widget_run.js W.badge)이 앱의 구역 색 그대로 만들어 준다. 없으면 null. */
+    private static Bitmap badge(JSONObject hits, JSONObject zone) {
+        JSONArray all = hits.optJSONArray("badges");
+        String url = all == null ? "" : all.optString(zone.optInt("pic", -1));
+        if (url.isEmpty()) return null;
+        byte[] png = Base64.decode(url.substring(url.indexOf(',') + 1), Base64.DEFAULT);
+        return BitmapFactory.decodeByteArray(png, 0, png.length);
+    }
+
+    /** 구역 이름이 차지할 수 있는 너비(px) — 배지와 닫기 단추 자리를 남긴다. 넘치는 이름은 두 줄이 된다. */
+    private static int nameWidth(Context c, int id) {
+        return Math.round((mapSize(c, id)[0] - 16 - 14 - 8 - 112 - 44) * c.getResources().getDisplayMetrics().density);
     }
 
     /** 안드로이드 11 이하는 위젯을 둥글게 잘라 주지 않는다 → 그림의 아래 두 모서리를 미리 둥글게 한다. */
