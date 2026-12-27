@@ -879,6 +879,11 @@ function parseMarineForecast(text, publishTimestamp) {
                         lineIdx++;
                     }
                 }
+                // 「흐리고 한때 비/」 + 「눈」 — 칸이 좁아 빗금에서 줄이 바뀐 것. 합치지 않으면 「눈」이 다음 시간대 날씨가 되어 뒤 칸이 모두 하나씩 밀린다(2026-12-27)
+                if (weatherText.endsWith('/') && lineIdx + 1 < lines.length) {
+                    weatherText += lines[lineIdx + 1].trim();
+                    lineIdx++;
+                }
                 weathers.push(weatherText);
                 lineIdx++;
                 continue;
@@ -1196,7 +1201,9 @@ function loadCoastalForecasts() {
 
     for (const [code, data] of Object.entries(regional)) {
         if (code.startsWith('_') || !data || !data.coastalForecast) continue;
-        for (const [zoneName, zoneData] of Object.entries(data.coastalForecast)) {
+        for (const [pdfName, zoneData] of Object.entries(data.coastalForecast)) {
+            // 기상청 예보문은 「전남광주…앞바다」로 쓴다 → 앱 안의 이름 「전남…앞바다」로. 안 바꾸면 전남 앞바다 5곳의 예보 창과 연안 브리핑이 빈다(2026-12-27)
+            const zoneName = require('./config/zone_split').innerText(pdfName);
             // 해당 구역의 관할 지방청이 맞는지 확인
             const correctOffice = ZONE_TO_OFFICE_MAP[zoneName];
             if (correctOffice && correctOffice !== code) continue;
