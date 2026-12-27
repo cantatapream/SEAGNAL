@@ -147,7 +147,7 @@ function createLive({
 
     /**
      * ② 특보 확인이 늦어지고 있나 — 통보문 기준인데 마지막으로 제대로 계산한 지 10분이 넘었으면 참(보충 중에는 계산이 멈추므로 보충이 끝날 때까지).
-     *   통보문을 다 받은 회차에만 계산하므로(scheduler.bulletinGate) 목록이 끊긴 때도, 계산·보내기가 고장 난 때도 10분에 참이 된다.
+     *   통보문을 다 받은 회차에만 계산하므로(scheduler.bulletinGate) 목록이 끊긴 때도, 계산이 고장 난 때도 10분에 참이 된다(보내기 실패는 push_sender 미발송 재시도가 맡고 여기 잡히지 않는다).
      * 예: delay() → { delayed:false }  ·  { delayed:true, why:'통보문 목록을 10분 넘게 못 받음', okMs:… }
      * @param {number} [nowMs]  @returns {{delayed:boolean, why?:string, okMs?:number|null}}
      * [연계] ← publicDelay(이 파일) · status

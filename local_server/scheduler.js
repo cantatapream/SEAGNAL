@@ -2869,7 +2869,9 @@ function bulletinGate(got) {
  */
 function reportBulletin(err) {
     if (err && !require('./services/warning_source').isBulletin()) return;   // MMIS 기준이면 통보문이 늦어도 특보 푸시는 멈추지 않는다
-    collectFailAlert.report('bulletinLive', err ? { ok: false, error: err } : { ok: true });
+    //   언제부터 = 마지막으로 다 받은 때 — 없으면: 회차가 길어진 날(목록마다 30초 시간초과면 한 회차 8분) 첫 보고부터 10분을 새로 재 푸시가 27분 뒤에 나간다(독립 검토 재현 2026-12-27).
+    const okMs = err ? require('./services/bulletin_watch').listsOkMs() : 0, now = Date.now();
+    collectFailAlert.report('bulletinLive', err ? { ok: false, error: err, since: okMs && okMs <= now ? new Date(okMs).toISOString() : undefined } : { ok: true });
 }
 
 /**

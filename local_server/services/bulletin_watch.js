@@ -77,7 +77,7 @@ const hashOf = (r) => crypto.createHash('sha256').update(JSON.stringify(r || nul
  */
 function createWatch({ post, login, now = () => Date.now(), dir = DIR, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), gapMs = 700, onLogin = () => {} }) {
     const stateFile = path.join(dir, 'state.json');
-    let state = null, loggedIn = false, loginBlockedUntil = 0, running = false, loginsThisRun = 0;
+    let state = null, loggedIn = false, loginBlockedUntil = 0, running = false, loginsThisRun = 0, loginNetFails = 0;
     const load = () => { if (state) return; try { state = JSON.parse(fs.readFileSync(stateFile, 'utf8')); } catch (_) { state = { seen: {} }; } };
     const save = () => { fs.mkdirSync(dir, { recursive: true }); const tmp = stateFile + '.tmp'; fs.writeFileSync(tmp, JSON.stringify(state)); fs.renameSync(tmp, stateFile); };
     const log = (ev) => { fs.mkdirSync(dir, { recursive: true }); fs.appendFileSync(path.join(dir, dayOf(ev.atMs) + '.jsonl'), JSON.stringify(Object.assign({ at: KST(ev.atMs) }, ev)) + '\n'); };
@@ -94,8 +94,14 @@ function createWatch({ post, login, now = () => Date.now(), dir = DIR, sleep = (
                 loginsThisRun++;
                 // 로그인을 시도할 때마다 결과를 알린다(onLogin) — 안 되면 관리자 푸시(사용자 2026-11-18 「방재기상플랫폼 로그인이 갑자기 안되면 관리자에게 푸시」).
                 //   쉬는 30분 동안은 시도하지 않으므로 알리지도 않는다(실패 상태는 알림 쪽이 들고 있다). 알림이 던져도 수집은 그대로 간다.
-                try { await login(); loggedIn = true; try { onLogin({ ok: true }); } catch (_) { /* 알림 실패가 수집을 막지 않게 */ } }
-                catch (e) { if (/로그인 거부\(statecode=\d/.test(e && e.message)) loginBlockedUntil = now() + 30 * 60e3; try { onLogin({ ok: false, error: e }); } catch (_) { /* 위와 같음 */ } throw e; }
+                try { await login(); loggedIn = true; loginNetFails = 0; try { onLogin({ ok: true }); } catch (_) { /* 알림 실패가 수집을 막지 않게 */ } }
+                catch (e) {
+                    const refused = /로그인 거부/.test(e && e.message);
+                    if (refused) loginBlockedUntil = now() + 30 * 60e3;
+                    //   시간초과·연결 오류는 잇달아 두 번째부터 알린다 — 없으면: 곧바로 다시 해 성공해도 실패·복구 푸시가 짝지어 나간다(독립 검토 2026-12-27).
+                    if (refused || ++loginNetFails >= 2) try { onLogin({ ok: false, error: e }); } catch (_) { /* 위와 같음 */ }
+                    throw e;
+                }
             }
             try { return await post(p, form); }
             catch (e) { if (e && e.sessionLost) { loggedIn = false; continue; } throw e; }
@@ -169,7 +175,7 @@ function createWatch({ post, login, now = () => Date.now(), dir = DIR, sleep = (
                         // 본문을 안 갖고 있는 옛 기록(2026-11-16 01:05 이전에 본 것 — 그땐 본문을 저장하지 않았다)은 한 번 다시 받아 채운다.
                         //   없으면: 그 전에 본 3일 치 통보문이 통보문 기준 특보현황에서 통째로 빠져 「전 해역 특보없음」으로 보인다(2026-11-16 사용자 지적).
                         if (!('result' in s)) {
-                            try { s.result = await detail(stn, e.code); stat.details++; s.backfilled = true; } catch (err) { missed++; console.warn('[bulletin_watch] 옛 기록 본문 채우기 실패', e.code, err && err.message); }
+                            try { s.result = await detail(stn, e.code); stat.details++; s.backfilled = true; } catch (err) { missed++; stat.lastError = String(err.message || err).slice(0, 200); console.warn('[bulletin_watch] 옛 기록 본문 채우기 실패', e.code, err && err.message); }
                             continue;
                         }
                         const ageMin = (at - s.firstMs) / 60e3;
@@ -179,7 +185,7 @@ function createWatch({ post, login, now = () => Date.now(), dir = DIR, sleep = (
                         if (!watchEmpty && due == null) continue;
                         if (due != null) s.rechecked.push(due);
                         // 다시 보기 실패는 다음 분에 또 본다(빈 통보문) — 서버 기록에만 남긴다
-                        let r; try { r = await detail(stn, e.code); stat.details++; } catch (err) { missed++; console.warn('[bulletin_watch] 다시 보기 실패', e.code, err && err.message); continue; }
+                        let r; try { r = await detail(stn, e.code); stat.details++; } catch (err) { missed++; stat.lastError = `통보문 본문 ${e.code} ` + String(err.message || err).slice(0, 160); console.warn('[bulletin_watch] 다시 보기 실패', e.code, err && err.message); continue; }
                         s.lastFetchMs = at;
                         const h = hashOf(r);
                         if (h === s.hash) continue;
@@ -283,6 +289,7 @@ async function realLogin() {
     const w = await req('GET', '/rsw/mfp/mfpMain'); S.csrf = csrfOf(w.t);
     const lr = await req('POST', '/rsw/rest/frm/login_user', new URLSearchParams({ userId: enc64(process.env.KMA_DMDW_USER_ID), userPwd: enc64(process.env.KMA_DMDW_USER_PWD) }).toString(),
         { 'X-Requested-With': 'XMLHttpRequest', 'X-CSRF-TOKEN': S.csrf, Origin: BASE, Referer: BASE + '/rsw/mfp/mfpMain', Accept: 'application/json' });
+    if (lr.s >= 500) throw new Error('HTTP ' + lr.s);   // 기상청 서버 장애는 「거부」가 아니다 — 30분 쉬지 않고 다음 분에 다시 한다
     const state = (() => { try { return JSON.parse(lr.t).body.result.statecode; } catch (_) { return null; } })();
     if (state !== '10') throw new Error('로그인 거부(statecode=' + state + ')');   // 00 미등록 · 01 승인대기 · 11 비밀번호 만료
     const f = await req('GET', '/rsw/mfp/wrn/rswWeaWnotRetrieve', null, { 'X-Requested-With': 'XMLHttpRequest' });

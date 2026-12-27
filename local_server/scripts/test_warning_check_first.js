@@ -39,7 +39,7 @@ async function cycle(o) {
         './services/bulletin_compare': { run: () => { c.compare++; } }, './services/bulletin_admin_decide': { notifyNew: async () => {} },
         './services/warning_source': { isBulletin: () => !o.mmis },
     };
-    const ctx = vm.createContext({ require: (p) => mods[p], log: () => {}, crawlPaused: !!o.paused, Date, Error, Object, console, collectFailAlert: { report: (id, r) => c.reports.push([id, r.ok, r.error && r.error.message]) } });
+    const ctx = vm.createContext({ require: (p) => mods[p], log: () => {}, crawlPaused: !!o.paused, Date, Error, Object, console, collectFailAlert: { report: (id, r) => c.reports.push([id, r.ok, r.error && r.error.message, r.since]) } });
     vm.runInContext(['bulletinGate', 'reportBulletin', 'runWarningCycle'].map(fnSrc).join('\n') + '\nrunWarningCycle();', ctx);
     await new Promise((r) => setTimeout(r, 15));
     return c;
@@ -61,6 +61,7 @@ async function cycle(o) {
         ok('다 받음: 계산 · 푸시 · 비교 · 「됨」 보고', a.status === 1 && a.live.length === 1 && a.live[0].zones && a.compare === 1 && a.ai === 1 && a.reports.length === 1 && a.reports[0][1] === true, a);
         const b = await cycle({ got: { complete: false, lastError: 'timeout' }, okAgo: 2 * M });
         ok('덜 받음(2분째): 계산·푸시·격상 푸시·비교 모두 없음 · 「안 됨」 보고 · MMIS 크롤러는 그대로', b.status + b.live.length + b.esc.length + b.compare + b.ai === 0 && b.reports[0][1] === false && /timeout/.test(b.reports[0][2]) && b.marine === 1, b);
+        ok('「언제부터」는 마지막으로 다 받은 때다(회차가 길어도 관리자 푸시가 10분에 맞게)', Math.abs(Date.now() - 2 * M - Date.parse(b.reports[0][3])) < 5000, b.reports);
         const c = await cycle({ got: { complete: false }, okAgo: 11 * M });
         ok('덜 받음(11분째): 두 실행기에 「멈춤」만 알린다(zones 없음 — 보낼 것이 없다)', c.live.length === 1 && !c.live[0].zones && c.esc.length === 1 && !c.esc[0].zones && c.status === 0, c);
         const d = await cycle({ got: { skipped: true }, okAgo: 2 * M });
@@ -89,6 +90,15 @@ async function cycle(o) {
         const w3 = createWatch({ post: async () => [], login: async () => { if (++n <= 2) throw new Error('timeout'); }, now: () => t, dir: dir(), sleep: async () => {}, gapMs: 0 });
         await w3.run(); t += M; const r3 = await w3.run();
         ok('로그인이 시간초과면 30분 쉬지 않고 다음 분에 다시 받는다', r3.complete === true && n === 3, [n, r3]);
+        const tries = async (msg, times) => { let k = 0, clock = T; const told = []; const x = createWatch({ post: async () => [], login: async () => { if (k++ < times) throw new Error(msg); }, now: () => clock, dir: dir(), sleep: async () => {}, gapMs: 0, onLogin: (q) => told.push(q.ok) }); await x.run(); clock += M; await x.run(); return [k, told]; };
+        const n1 = await tries('timeout', 1), n2 = await tries('timeout', 2), n3 = await tries('로그인 거부(statecode=null)', 99);
+        ok('시간초과 한 번은 알리지 않고 다시 한다 · 두 번 잇달면 알린다', n1[1].join() === 'true' && n2[1].join() === 'false,true', [n1, n2]);
+        ok('거부는 코드가 없어도 30분 쉰다(계정 잠김 방지) · 바로 알린다', n3[0] === 1 && n3[1].join() === 'false', n3);
+        let bad2 = false; t = T; const w4 = createWatch({ post: async (p, f) => { if (/List/.test(p)) return f.stnId === '184' && f.rpt === '6' ? [{ code: 'C1', value: '풍랑주의보 발표' }] : []; if (bad2) throw new Error('HTTP 503'); return { result: null }; }, login: async () => {}, now: () => t, dir: dir(), sleep: async () => {}, gapMs: 0 });
+        await w4.run(); bad2 = true; t += M; const r4 = await w4.run();
+        ok('이미 본 통보문 본문을 못 받은 회차도 까닭이 남는다', r4.complete === false && /C1.*HTTP 503/.test(r4.lastError), r4);
+        const grp = require('../services/admin_push').adminGroupFor || null;
+        ok('관리자 앱 묶음: 특보 멈춤은 「특보·급함」', grp ? grp({ kind: 'collect_fail', item: 'bulletinLive', phase: 'fail' }).urgent === true : /WARN_ITEMS = new Set\(\[[^\]]*'bulletinLive'/.test(read('local_server/services/admin_push.js')));
     }
 
     console.log('D. 기상청 응답이 도중에 끊기거나 끝나지 않아도 요청은 끝난다');
