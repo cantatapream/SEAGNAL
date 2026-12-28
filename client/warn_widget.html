@@ -8,7 +8,8 @@
     <title>전국 특보현황</title>
     <link rel="stylesheet" href="/assets/vendor/fonts/fonts.css">
     <link rel="stylesheet" href="/assets/vendor/ol/ol.css">
-    <link rel="stylesheet" href="css/warn_widget.css?v=Font_20261228">
+    <link rel="stylesheet" href="css/spinner.css?v=Wave_20261227">
+    <link rel="stylesheet" href="css/warn_widget.css?v=Spin_20261228">
     <script src="js/warn-widget/warn_widget_boot.js?v=Font_20261228"></script>
 </head>
 <!-- om-mode: 특보 구역 팝업을 앱의 새 메뉴 화면과 같은 가운데 팝업으로 띄운다(ocean_warn_active5.js) -->
@@ -18,7 +19,7 @@
         <button id="ww-refresh" type="button" aria-label="새로 고침"><svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 6.3M20 4v7h-7"/></svg></button>
         <button id="ww-close" type="button" aria-label="닫기"><svg viewBox="0 0 24 24"><path d="M5 5l14 14M19 5L5 19"/></svg></button>
     </div>
-    <div id="ocean-map"><i id="ww-center"></i><p id="ww-guide" role="status"></p></div>
+    <div id="ocean-map"><div id="ww-busy" role="status" aria-label="불러오는 중"><div class="sg-spinner"></div></div><i id="ww-center"></i><p id="ww-guide" role="status"></p></div>
     <div id="ocean-warn-active-legend" class="warn-active-legend" style="display:none"></div>
     <div id="ww-bar">
         <button id="ww-all" type="button">전국</button>
@@ -45,6 +46,6 @@
     <script src="js/ocean-map/warnings/ocean_warn_gale.js?v=WarnWidget_20261227"></script>
     <script src="js/ocean-map/warnings/ocean_warn_active4.js?v=Gale_20261225"></script>
     <script src="js/ocean-map/warnings/ocean_warn_active5.js?v=Gale_20261225"></script>
-    <script src="js/warn-widget/warn_widget_run.js?v=Base_20261228"></script>
+    <script src="js/warn-widget/warn_widget_run.js?v=Spin2_20261228"></script>
 </body>
 </html>

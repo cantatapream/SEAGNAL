@@ -1,6 +1,7 @@
 /* 홈 화면 특보 위젯의 지도 화면(client/warn_widget.html). 설명: js/warn-widget/README.md
    아래 「특보 팝업·범례」는 index2.html 의 같은 이름 규칙을 그대로 옮긴 것이다 — 앱의 팝업 모양을 바꾸면 여기도 바꾼다. */
 * { box-sizing: border-box; }
+:root { --sg-s: clamp(72px, 18vw, 104px); }   /* 로딩 표시 크기 — 안드로이드 warn_widget_dimens.xml 과 같다 */
 html, body { margin: 0; height: 100%; overflow: hidden; }
 body { display: flex; flex-direction: column; font-family: "Pretendard", sans-serif; background: #161b2d; }
 #ww-head { display: grid; grid-template-columns: 1fr auto auto; align-content: center; align-items: center; gap: 0 8px; height: 52px; padding: 0 8px 0 16px; color: #fff; line-height: 1.15; white-space: nowrap; font-size: calc(16px * var(--map-font-scale, 1)); }
@@ -8,14 +9,16 @@ body { display: flex; flex-direction: column; font-family: "Pretendard", sans-se
 #ww-head button { grid-row: 1 / 3; }
 #ww-head button { width: 40px; height: 40px; border: 0; border-radius: 20px; padding: 0; background: #2b3756; display: grid; place-items: center; }
 #ww-head svg { width: 18px; height: 18px; fill: none; stroke: #fff; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
-#ww-head button:disabled svg { animation: ww-turn 1s linear infinite; }
-@keyframes ww-turn { to { transform: rotate(360deg); } }
+#ww-head button:disabled { opacity: .5; }
 #ocean-map { position: relative; flex: 1; min-height: 0; background: #ccfcff; }
 body.ww-picture { display: block; }
 #ocean-map .ol-attribution { left: 4px; right: auto; bottom: 4px; }
 /* 가운데 십자 — 위젯의 중심이 될 자리 */
 #ww-center { position: absolute; left: 50%; top: 50%; width: 28px; height: 28px; margin: -14px; z-index: 1; pointer-events: none;
     background: linear-gradient(#d32f2f, #d32f2f) center / 28px 2px no-repeat, linear-gradient(#d32f2f, #d32f2f) center / 2px 28px no-repeat; }
+/* 불러오는 중 — 위젯과 같게 지도를 어둡게 하고 가운데에 앱의 물결 고리(css/spinner.css). 다 그려질 때까지 지도를 만지지 못하게 덮는다 */
+#ww-busy { position: absolute; inset: 0; z-index: 2; display: grid; place-items: center; background: rgba(4, 9, 20, .6); }
+#ww-busy[hidden], #ww-busy:not([hidden]) + #ww-center { display: none; }
 /* 사용법 안내 — 지도 위에 떠 있어도 손가락은 그대로 지도에 닿는다 */
 #ww-guide { position: absolute; left: 12px; right: 12px; top: 10px; z-index: 2; margin: 0 auto; max-width: 340px; padding: 10px 14px; border-radius: 14px; background: rgba(11, 21, 38, .92); color: #fff;
     font-size: calc(14px * var(--map-font-scale, 1)); line-height: 1.45; text-align: center; word-break: keep-all; white-space: pre-line; text-wrap: balance; pointer-events: none; opacity: 0; transition: opacity .3s; }
@@ -26,7 +29,7 @@ body.ww-picture { display: block; }
 #ww-bar button:disabled { opacity: .5; }
 #ww-msg { color: #ffd54f; font-size: calc(14px * var(--map-font-scale, 1)); padding: 0 16px; }
 #ww-msg:not(:empty) { padding-bottom: 12px; }
-.ww-picture #ww-head, .ww-picture #ww-bar, .ww-picture #ww-center, .ww-picture #ww-guide, .ww-picture #ww-msg, .ww-picture .warn-active-legend { display: none !important; }
+.ww-picture #ww-head, .ww-picture #ww-bar, .ww-picture #ww-center, .ww-picture #ww-guide, .ww-picture #ww-busy, .ww-picture #ww-msg, .ww-picture .warn-active-legend { display: none !important; }
 
 /* ── 특보 팝업·범례 ── */
 /* 정보박스 — 어두운 남색 배경 */
