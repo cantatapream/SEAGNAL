@@ -173,7 +173,7 @@ const ADV = { wrnTp: '풍랑', wrnLvl: '주의보', tmEf: '2026-01-02 03:00', tm
     check('관심해역을 받는 길이 이어져 있다', index.includes('js/warn-widget/warn_widget_sync.js') && read('android/app/src/main/java/com/seagnal/app/MainActivity.java').includes('WarnWidgetPlugin.class') && read(J + 'WarnWidgetPlugin.java').includes('name = "SeagnalWarnWidget"'));
     check('저장한 화면이 관심해역보다 먼저, 관심해역이 바뀌면 다시 그린다', run.includes('if (!W.view && !W.fitted) W.show(W.interest());') && job.includes('(view.isEmpty() ? WarnWidgetStore.zones(this) : view)'));
     const info = (d) => read(`android/app/src/main/res/${d}/warn_widget_info.xml`).replace(/<!--[\s\S]*?-->/g, '').replace(/\s+/g, ' ');
-    check('크기 규칙 두 벌은 minWidth 만 다르다(12 이상은 촘촘한 화면에서도 가로 전체)', info('xml').replace('minWidth="300dp"', 'minWidth="340dp"') === info('xml-v31') && info('xml').includes('minWidth="300dp"'));
+    check('크기 규칙 두 벌은 minWidth 와 처음 높이만 다르다(12 이상은 가로 전체 × 6칸)', info('xml').replace('minWidth="300dp"', 'minWidth="340dp"').replace('minHeight="215dp"', 'minHeight="330dp"').replace('targetCellHeight="4"', 'targetCellHeight="6"') === info('xml-v31') && info('xml').includes('minWidth="300dp"'));
     check('누름 칸은 32칸을 넘지 않는다(가장 넓은 칸 모양이 32)', run.includes('Math.min(32,'));
 
     console.log(`\n결과: ${pass} PASS / ${fail} FAIL`);

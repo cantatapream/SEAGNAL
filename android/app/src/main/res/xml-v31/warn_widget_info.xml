@@ -1,16 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 안드로이드 12 이상용. xml/warn_widget_info.xml 과 minWidth 만 다르다(크기 규칙 설명은 그 파일).
+<!-- 안드로이드 12 이상용. xml/warn_widget_info.xml 과 minWidth·처음 높이만 다르다(크기 규칙 설명은 그 파일).
      340 = 화면을 촘촘하게 쓰는 4칸 휴대폰(화면 폭 480dp, 한 칸 약 112)에서도 4칸이 되는 값 — 사용자 2026-12-27 「위젯은 기본적으로 가로를 모두 사용토록해줘」.
-     좁은 휴대폰에서는 4칸 폭을 넘지만, 12 이상의 기본 홈 앱은 홈 화면 칸 수까지로 줄여 놓는다(Launcher3 LauncherAppWidgetProviderInfo.initSpans). 11 이하는 줄이지 않아 300 을 그대로 둔다. -->
+     처음 높이 6칸 — 사용자 2026-12-28 「기본작으로 이정도 크기이기를 바라고」(보낸 화면이 가로 전체×6). 330 = 4칸 홈 화면에서도 6칸이 되는 값(가로 화면의 낮은 칸으로 셈한다).
+     휴대폰이 그보다 좁거나 낮으면 12 이상의 기본 홈 앱이 홈 화면 칸 수까지로 줄여 놓는다(Launcher3 LauncherAppWidgetProviderInfo.initSpans). 11 이하는 줄이지 않아 300·215(4칸)를 그대로 둔다. -->
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools"
     android:minWidth="340dp"
-    android:minHeight="215dp"
+    android:minHeight="330dp"
     android:minResizeWidth="180dp"
     android:minResizeHeight="180dp"
     android:maxResizeHeight="692dp"
     android:targetCellWidth="5"
-    android:targetCellHeight="4"
+    android:targetCellHeight="6"
     android:resizeMode="horizontal|vertical"
     android:updatePeriodMillis="1800000"
     android:initialLayout="@layout/warn_widget"
