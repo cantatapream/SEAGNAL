@@ -24,32 +24,40 @@ final class TideWidgetTable {
 
     private final Canvas c;
     private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.SUBPIXEL_TEXT_FLAG | Paint.LINEAR_TEXT_FLAG);   // 뒤의 둘이 없으면: 글자 폭이 반올림돼 「줄여서 맞춘」 글이 칸 밖으로 넘친다
-    private final float u, k;   // k = 글자 배율(앱 설정 「글자 크기」, 보통이 1)
+    private static final float K = 1.1f;   // 자리를 나누고 글자를 칸에 맞추는 기준 배율 = 「크게」
+    private final float u, r;   // r = 「크게」에 견준 글자 크기(font)
 
-    private TideWidgetTable(Canvas c, float u, float k) { this.c = c; this.u = u; this.k = k; }
+    private TideWidgetTable(Canvas c, float u, float r) { this.c = c; this.u = u; this.r = r; }
 
-    /** 앱 설정 「글자 크기」 → 배율. 「보통」이 시안 크기다. */
-    static float font(String size) { return "small".equals(size) ? .9f : "large".equals(size) ? 1.1f : 1; }
+    /**
+     * 앱 설정 「글자 크기」 → 「크게」에 견준 비율. 글자형은 글자가 칸을 채워 배율만 바꾸면 셋이 거의 같았다
+     * → 「크게」로 칸에 맞춘 다음 이만큼 줄인다(사용자 2026-12-28 22:40 「차이가 나도록 하자」).
+     */
+    static float font(String size) { return "small".equals(size) ? .72f : "large".equals(size) ? 1 : .86f; }
+    /** 글자형 위젯의 첫 줄·날짜 띠·목록 글자 배율(그래프형은 TideWidgetDay.font). 예: font("large", 505) → 1.8 · font("medium", 505) → 1.55 */
+    static float font(String size, int width) { return Math.max(1, TideWidgetDay.font("large", width) * font(size)); }
+    /** 칸에 맞춘 글자를 고른 크기로 줄인다. 9dp 아래로는 더 줄이지 않는다. */
+    private float z(float size) { return Math.max(Math.min(size, 9), size * r); }
 
     /** 정조·최강을 받는 중 — 칸 자리에 테두리만 그린다. 물결 고리는 TideWidgetProvider.waiting 이 그 위에서 돌린다 */
     static final String WAIT = "WAIT";
     /** 그 칸에서 고리가 돌 자리. @return {왼쪽에 비울 폭, 고리의 가운데 높이}(dp) */
-    static float[] waitAt(int width, int height, float k, boolean big) {
+    static float[] waitAt(int width, int height, boolean big) {
         float u = width / 94.4f;
-        return big ? new float[]{0, height - low(u, height, k) / 2} : new float[]{left(u, width) + 1.3f * u, (height + 1.4f * u) / 2};
+        return big ? new float[]{0, height - low(u, height) / 2} : new float[]{left(u, width) + 1.3f * u, (height + 1.4f * u) / 2};
     }
-    private static float low(float u, float h, float k) { return Math.min(14 * u * Math.max(1, k), h * .34f); }   // 정조·최강 칸의 높이
+    private static float low(float u, float h) { return Math.min(14 * u * K, h * .34f); }   // 정조·최강 칸의 높이
     private static float left(float u, float w) { return (w - 1.3f * u) * 1.12f / 2.12f; }   // 세로 2칸에서 만조·간조 카드의 폭
 
     /**
      * 가운데 그림. @param width,height 크기(dp) @param dp 1dp 의 픽셀 수 @param now 그날 0시부터 지난 분(오늘이 아니면 -1)
-     * @param why 정조·최강을 못 보여 주는 까닭(없으면 빈 글) @param big 세로 3·5칸 — 물 높이를 함께 쓰고 정조·최강을 카드 아래에 둔다. 아니면 카드 오른쪽에
+     * @param r 글자 크기(font) @param why 정조·최강을 못 보여 주는 까닭(없으면 빈 글) @param big 세로 3·5칸 — 물 높이를 함께 쓰고 정조·최강을 카드 아래에 둔다. 아니면 카드 오른쪽에
      */
-    static Bitmap day(TideWidgetStore.Tide t, TideWidgetCurrent.Marks marks, String why, int width, int height, float k, float dp, int now, boolean big) {
+    static Bitmap day(TideWidgetStore.Tide t, TideWidgetCurrent.Marks marks, String why, int width, int height, float r, float dp, int now, boolean big) {
         Bitmap b = Bitmap.createBitmap(Math.round(width * dp), Math.round(height * dp), Bitmap.Config.ARGB_8888);
         Canvas c = new Canvas(b);
         c.scale(dp, dp);
-        new TideWidgetTable(c, width / 94.4f, k).draw(t, marks, why, width, height, now, big);
+        new TideWidgetTable(c, width / 94.4f, r).draw(t, marks, why, width, height, now, big);
         return b;
     }
 
@@ -57,31 +65,31 @@ final class TideWidgetTable {
         float gap = 1.3f * u, top = 1.4f * u;
         // 예측이 하루를 다 채우지 못한 날(모레, 또는 오래 못 받은 날) — 없는 시각을 「정조가 없다」로 읽지 않게 알린다
         String part = why.isEmpty() && marks.last < 23 ? (marks.last + 1) + "시부터는 아직 예측이 없습니다" : "";
-        float note = part.isEmpty() ? 0 : 5.2f * u * k;
+        float note = part.isEmpty() ? 0 : 5.2f * u * K;
         if (!big) {
             float left = left(u, w), x = left + gap;
             tiles(t, now, 0, top, left, h - top, false);
             if (!why.isEmpty()) {
                 border(x, top, w - x, h - top, 0xFF46507A);
-                if (!why.equals(WAIT)) wrap(why, x, top, w - x, h - top, 3.9f * u * k);
+                if (!why.equals(WAIT)) wrap(why, x, top, w - x, h - top, z(3.9f * u * K));
                 return;
             }
             float each = (h - top - note - gap) / 2;
             box(true, marks, now, x, top, w - x, each, 4);
             box(false, marks, now, x, top + each + gap, w - x, each, 4);
-            if (note > 0) fit(part, x + (w - x) / 2, h - 1.1f * u, 3 * u * k, w - x, DIM, false);
+            if (note > 0) fit(part, x + (w - x) / 2, h - 1.1f * u, z(3 * u * K), w - x, DIM, false);
             return;
         }
         boolean wait = why.equals(WAIT);
-        float low = why.isEmpty() || wait ? low(u, h, k) : 0;
-        if (!why.isEmpty() && !wait) note = 6 * u * k;
+        float low = why.isEmpty() || wait ? low(u, h) : 0;
+        if (!why.isEmpty() && !wait) note = 6 * u * K;
         tiles(t, now, 0, top, w, h - top - note - (low > 0 ? low + gap : 0), true);
         if (wait) border(0, h - low, w, low, 0xFF46507A);
         else if (low > 0) {
             box(true, marks, now, 0, h - note - low, (w - gap) / 2, low, 4.5f);
             box(false, marks, now, (w + gap) / 2, h - note - low, (w - gap) / 2, low, 4.5f);
         }
-        if (note > 0) fit(why.isEmpty() ? part : why, w / 2, h - (why.isEmpty() ? .9f : 2) * u, 3.6f * u * k, w, DIM, false);
+        if (note > 0) fit(why.isEmpty() ? part : why, w / 2, h - (why.isEmpty() ? .9f : 2) * u, z(3.6f * u * K), w, DIM, false);
     }
 
     /** 고른 날의 만조·간조를 모두 카드로. 세 번뿐인 날은 첫 카드를 두 칸 폭으로 놓는다. */
@@ -97,7 +105,7 @@ final class TideWidgetTable {
             fill(left, up, width, high, on ? WHITE : past ? 0xFF2A2C33 : 0xFF212842);
             Integer d = TideWidgetDay.diff(t.events, e);
             String kind = e.high ? "만조" : "간조", rest = (big ? " " + e.level + "cm" : "") + (d == null ? "" : (d < 0 ? " ▼" : " ▲") + Math.abs(d));
-            float small = Math.min(3.7f * u * k, high * .24f), size = Math.min((big ? 9 : 6.4f) * u * k, high * .43f);
+            float small = z(Math.min(3.7f * u * K, high * .24f)), size = z(Math.min((big ? 9 : 6.4f) * u * K, high * .43f));
             float space = Math.min(.9f * u, high * .05f), line = up + (high - small - size - space) / 2 + small * .86f, mid = left + width / 2;
             float all1 = measure(kind, small, false) + measure(rest, small, false);
             if (all1 > width - 1.6f * u) { small *= (width - 1.6f * u) / all1; all1 = width - 1.6f * u; }
@@ -111,7 +119,7 @@ final class TideWidgetTable {
     /** 정조 칸 또는 최강 유속 칸. 두 칸의 크기는 늘 같다. @param size 시각 글자 크기(u) */
     private void box(boolean slack, TideWidgetCurrent.Marks marks, int now, float x, float y, float w, float h, float size) {
         border(x, y, w, h, slack ? 0xFF3F8F83 : 0xFF8264B8);
-        float small = Math.min(3.2f * u * Math.min(k, 1), h / 3.9f), left = x + 1.6f * u, mid = y + h / 2;
+        float small = z(Math.min(3.2f * u, h / 3.9f)), left = x + 1.6f * u, mid = y + h / 2;
         if (slack) text("정조", left, mid + small * .36f, small, SLACK, true);
         else {
             text("최강", left, mid - small * .2f, small, PEAK, true);
@@ -123,11 +131,11 @@ final class TideWidgetTable {
         if (cells.isEmpty()) {
             // 아침 시각을 못 받아 모르면 「없음」이라 하지 않는다
             boolean none = marks.whole && (slack ? marks.slack.isEmpty() : marks.peaks.isEmpty());
-            fit(now < 0 || none ? "없음" : "오늘은 끝", x + w / 2, mid + size * u * k * .33f, 3.9f * u * k, w - 18 * u, DIM, false);
+            fit(now < 0 || none ? "없음" : "오늘은 끝", x + w / 2, mid + z(size * u * K) * .33f, z(3.9f * u * K), w - 18 * u, DIM, false);
             return;
         }
         // 정조는 늘 한 줄, 최강 유속은 둘까지 위아래·셋부터 두 칸씩. 칸 한가운데에 놓되 이름표에 닿으면 이름표 오른쪽 자리의 가운데에 (사용자 2026-12-28 17:53)
-        float from = left + measure("최강", small, true) + 1.2f * u, room = x + w - from - 1.1f * u, s = size * u * k;
+        float from = left + measure("최강", small, true) + 1.2f * u, room = x + w - from - 1.1f * u, s = size * u * K;
         int cols = slack ? cells.size() : cells.size() < 3 ? 1 : 2, rows = (cells.size() + cols - 1) / cols;
         for (int pass = 0; pass < 2; pass++) {   // 먼저 재어 보고 넘치면 그만큼 줄인다
             float[] at = new float[cols + 1];   // 세로줄마다 왼쪽 끝
@@ -138,7 +146,7 @@ final class TideWidgetTable {
             }
             float need = at[cols] - s * .42f, start = x + (w - need) / 2;
             if (start < from) start = from + (room - need) / 2;
-            if (pass == 0) { s *= Math.min(1, Math.min(room / need, (h - 1.2f * u) / (rows * s * 1.24f))); continue; }
+            if (pass == 0) { s = z(s * Math.min(1, Math.min(room / need, (h - 1.2f * u) / (rows * s * 1.24f)))); continue; }
             for (int i = 0; i < cells.size(); i++) {
                 float cx = start + at[i % cols], cy = mid + (i / cols - (rows - 1) / 2f) * s * 1.24f + s * .36f;
                 text(cells.get(i)[0], cx, cy, s, WHITE, true);

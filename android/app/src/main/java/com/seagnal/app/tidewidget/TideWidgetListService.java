@@ -74,7 +74,7 @@ public class TideWidgetListService extends RemoteViewsService {
 
     /** 글자형 위젯의 줄 — 이름·물때·그날 만조와 간조 시각 모두(지난 것은 회색). */
     static RemoteViews textRow(Context c, TideWidgetStore.Point pt, long now, int off, int width) {
-        float k = TideWidgetDay.font(TideWidgetStore.font(c), width);
+        float k = TideWidgetProvider.font(c, true, width);
         RemoteViews v = new RemoteViews(c.getPackageName(), R.layout.tide_widget_row);
         v.setTextViewText(R.id.tide_widget_row_name, pt.name);
         v.setOnClickFillInIntent(R.id.tide_widget_row, new Intent().putExtra(TideWidgetProvider.EXTRA_POINT, pt.id));
@@ -97,9 +97,9 @@ public class TideWidgetListService extends RemoteViewsService {
     }
 
     /** 맨 아래 「추가하세요」 줄. @param height 이 줄이 채울 높이(dp) — 즐겨찾기가 적으면 빈자리만큼 커진다 */
-    static RemoteViews more(Context c, int width, int height) {
+    static RemoteViews more(Context c, boolean text, int width, int height) {
         RemoteViews v = new RemoteViews(c.getPackageName(), R.layout.tide_widget_more);
-        TideWidgetProvider.size(v, R.id.tide_widget_more_text, 13.5f * TideWidgetDay.font(TideWidgetStore.font(c), width));
+        TideWidgetProvider.size(v, R.id.tide_widget_more_text, 13.5f * TideWidgetProvider.font(c, text, width));
         int pad = Math.round(Math.max(0, (Math.min(height, 81) - TideWidgetDay.ROW) / 2f - 10) * c.getResources().getDisplayMetrics().density);
         v.setViewPadding(R.id.tide_widget_more_text, 0, pad, 0, pad);
         v.setOnClickFillInIntent(R.id.tide_widget_more, new Intent().putExtra(TideWidgetProvider.EXTRA_OPEN, TideWidgetProvider.OPEN_PICK));
@@ -120,7 +120,7 @@ public class TideWidgetListService extends RemoteViewsService {
             off = TideWidgetStore.day(c, widgetId, System.currentTimeMillis());
         }
         @Override public RemoteViews getViewAt(int i) {
-            return i < rows.size() ? text ? textRow(c, rows.get(i), System.currentTimeMillis(), off, width) : row(c, rows.get(i), System.currentTimeMillis(), off, width) : more(c, width, height - rows.size() * TideWidgetDay.ROW);
+            return i < rows.size() ? text ? textRow(c, rows.get(i), System.currentTimeMillis(), off, width) : row(c, rows.get(i), System.currentTimeMillis(), off, width) : more(c, text, width, height - rows.size() * TideWidgetDay.ROW);
         }
         @Override public int getCount() { return rows.size() + 1; }
         @Override public long getItemId(int i) { return i < rows.size() ? rows.get(i).id : -1; }
