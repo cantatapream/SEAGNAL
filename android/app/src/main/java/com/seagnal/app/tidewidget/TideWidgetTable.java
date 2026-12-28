@@ -45,8 +45,8 @@ final class TideWidgetTable {
 
     private void draw(TideWidgetStore.Tide t, TideWidgetCurrent.Marks marks, String why, float w, float h, int now, boolean big) {
         float gap = 1.3f * u, top = 1.4f * u;
-        // 예측이 하루를 다 채우지 못한 날(모레) — 없는 시각을 「정조가 없다」로 읽지 않게 알린다
-        String part = why.isEmpty() && now < 0 && marks.last < 23 ? (marks.last + 1) + "시부터는 아직 예측이 없습니다" : "";
+        // 예측이 하루를 다 채우지 못한 날(모레, 또는 오래 못 받은 날) — 없는 시각을 「정조가 없다」로 읽지 않게 알린다
+        String part = why.isEmpty() && marks.last < 23 ? (marks.last + 1) + "시부터는 아직 예측이 없습니다" : "";
         float note = part.isEmpty() ? 0 : 5.2f * u * k;
         if (!big) {
             float left = (w - gap) * 1.12f / 2.12f, x = left + gap;
@@ -109,7 +109,12 @@ final class TideWidgetTable {
         List<String[]> cells = new ArrayList<>();
         if (slack) for (int s : marks.slack) { if (now < 0 || s * 60 + 59 >= now) cells.add(new String[]{hour(s), ""}); }
         else for (double[] q : marks.peaks) if (now < 0 || (int) q[0] * 60 + 59 >= now) cells.add(new String[]{hour((int) q[0]), String.format(Locale.US, " %.1f", q[1])});
-        if (cells.isEmpty()) { fit(now < 0 ? "없음" : "오늘은 끝", x + w / 2, mid + size * u * k * .33f, 3.9f * u * k, w - 18 * u, DIM, false); return; }
+        if (cells.isEmpty()) {
+            // 아침 시각을 못 받아 모르면 「없음」이라 하지 않는다
+            boolean none = marks.whole && (slack ? marks.slack.isEmpty() : marks.peaks.isEmpty());
+            fit(now < 0 || none ? "없음" : "오늘은 끝", x + w / 2, mid + size * u * k * .33f, 3.9f * u * k, w - 18 * u, DIM, false);
+            return;
+        }
         float from = left + measure("최강", small, true) + 1.8f * u, room = x + w - from - 1.2f * u, s = size * u * k;
         int cols = cells.size() == 1 ? 1 : 2, rows = (cells.size() + cols - 1) / cols;
         for (int pass = 0; pass < 2; pass++) {   // 먼저 재어 보고 넘치면 그만큼 줄인다

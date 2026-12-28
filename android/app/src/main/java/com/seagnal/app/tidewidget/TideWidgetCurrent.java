@@ -25,19 +25,19 @@ import java.util.Locale;
  * 조석표와 달리 예측이 「지금부터 3일」뿐이라 앱이 미리 넘겨줄 수 없어 위젯이 직접 받는다.
  * 못 받으면 받아 둔 것을 쓰고, 그것도 없으면 위젯에서 정조·최강 표시만 빠진다.
  *
- * [보관] files/tide_widget/<id>.cur.json : {"at":받은 때(밀리초),"days":{"20261227":{"s":[[15,0.1]],"p":[[18,0.7]],"t":23(예측이 있는 마지막 시)}}}
- * [연계] ← TideWidgetProvider · TideWidgetAlerts(get·text) / → GET /api/ocean/khoa-stream-day (local_server/routes/ocean1.js)
+ * [보관] files/tide_widget/<id>.cur.json : {"at":받은 때(밀리초),"days":{"20261227":[0.31,0.25,null,…]}} — 0~23시 유속(m/s), 모르는 시각은 null
+ * [연계] ← TideWidgetProvider · TideWidgetAlerts(get·text) / → GET /api/ocean/khoa-stream-day · khoa-stream-nearest (local_server/routes/ocean1.js) · TideWidgetDay.currents
  */
 final class TideWidgetCurrent {
 
     static final String SERVER = "https://seagnal-server.fly.dev";
-    private static final String API = SERVER + "/api/ocean/khoa-stream-day";
+    private static final String API = SERVER + "/api/ocean";
     private static final double FAR_KM = 15;   // 앱 화면(tide_points_layer.js FAR_KM)과 같다 — 예측 칸이 이보다 멀면 보여 주지 않는다
     private static final long EVERY = 3 * 3600000L;
 
     /** 오늘의 정조 시각들과 하루 중 가장 센 때. peakHour 가 -1 이면 없음. */
     static final class Marks {
-        final List<Integer> slack = new ArrayList<>(); final List<double[]> peaks = new ArrayList<>(); int peakHour = -1, last = 23; double peakSpeed;   // peaks = {시, 유속} 모두 · last = 예측이 있는 마지막 시
+        final List<Integer> slack = new ArrayList<>(); final List<double[]> peaks = new ArrayList<>(); int peakHour = -1, last = 23; double peakSpeed; boolean whole = true;   // peaks = {시, 유속} 모두 · last = 예측이 있는 마지막 시 · whole = 0시부터 빠진 시각이 없나
         boolean any() { return !slack.isEmpty() || peakHour >= 0; }
     }
 
@@ -54,21 +54,29 @@ final class TideWidgetCurrent {
         }
     }
 
-    /** 저장된 [[시,유속],…] → 목록 */
-    private static List<double[]> list(JSONObject day, String key) {
-        List<double[]> out = new ArrayList<>();
-        JSONArray a = day == null ? null : day.optJSONArray(key);
-        for (int i = 0; a != null && i < a.length(); i++) out.add(new double[]{a.optJSONArray(i).optDouble(0), a.optJSONArray(i).optDouble(1)});
-        return out;
+    /** 그날 0~23시 유속(m/s). 모르는 시각은 NaN. */
+    private static double[] speeds(JSONObject days, String key) {
+        double[] v = new double[24];
+        JSONArray a = days == null ? null : days.optJSONArray(key);
+        for (int h = 0; h < 24; h++) v[h] = a == null ? Double.NaN : a.optDouble(h);
+        return v;
     }
 
+    /** 그날의 정조·최강. 앞뒤 날의 유속까지 이어서 고른다 — 없으면: 자정 앞뒤(22~1시)의 정조가 앞뒤를 몰라 빠진다. */
     static Marks marks(Context c, int id, long now) {
         JSONObject days = read(c, id).optJSONObject("days");
-        JSONObject day = days == null ? null : days.optJSONObject(TideWidgetDay.key(now, 0));
+        double[] v = new double[72];
+        for (int d = 0; d < 3; d++) System.arraycopy(speeds(days, TideWidgetDay.key(now, d - 1)), 0, v, d * 24, 24);
         Marks m = new Marks();
-        for (double[] s : list(day, "s")) m.slack.add((int) s[0]);
-        for (double[] p : list(day, "p")) { m.peaks.add(p); if (m.peakHour < 0 || p[1] > m.peakSpeed) { m.peakHour = (int) p[0]; m.peakSpeed = p[1]; } }
-        if (day != null) m.last = day.optInt("t", 23);
+        for (double[] e : TideWidgetDay.currents(v)) {
+            int h = (int) e[0] - 24;
+            if (h < 0 || h > 23) continue;
+            if (e[2] == 0) { m.slack.add(h); continue; }
+            m.peaks.add(new double[]{h, e[1]});
+            if (m.peakHour < 0 || e[1] > m.peakSpeed) { m.peakHour = h; m.peakSpeed = e[1]; }
+        }
+        for (m.last = 23; m.last > 0 && Double.isNaN(v[24 + m.last]); ) m.last--;
+        for (int h = 0; h <= m.last; h++) m.whole &= !Double.isNaN(v[24 + h]);
         return m;
     }
 
@@ -89,32 +97,40 @@ final class TideWidgetCurrent {
 
     /**
      * 오늘·내일·모레 예측을 받아 저장한다(화면 실에서 부르지 않는다). 내일 것까지 받아 두면 자정 뒤 통신이 안 돼도 하루치가 나온다.
+     * 하루치 창구는 오늘 것을 「지금 이후」만 준다 → 지나간 시각은 먼저 받아 둔 것을 쓰고, 처음 보는 지점이면 한 시각씩 따로 받아 채운다
+     * (사용자 2026-12-28 15:30 「그래프에 정조 포인트가 없는건 시간이 지나서인가?」).
      * @return 저장했으면 true. 실패하면 받아 둔 것을 그대로 두고 false — 다음에 다시 그릴 때 또 받는다
      */
     static boolean fetch(Context c, TideWidgetStore.Point pt, long now) {
         try {
             JSONObject old = read(c, pt.id).optJSONObject("days"), days = new JSONObject();
-            for (int d = 0; d <= 2; d++) {   // 서버 예측은 72시간 — 온전한 하루가 되는 모레까지
+            String today = TideWidgetDay.key(now, 0), before = TideWidgetDay.key(now, -1);
+            for (int d = 0; d <= 2; d++) {   // 서버 예측은 72시간 — 모레는 앞부분만 온다
                 String key = TideWidgetDay.key(now, d);
-                JSONObject r = get(String.format(Locale.US, "%s?lat=%.5f&lon=%.5f&date=%s", API, pt.lat, pt.lon, key), null);
+                JSONObject r = get(String.format(Locale.US, "%s/khoa-stream-day?lat=%.5f&lon=%.5f&date=%s", API, pt.lat, pt.lon, key), null);
                 if (!r.optBoolean("success") || r.isNull("km")) return false;   // 서버가 막 켜져 예측이 아직 없다
                 if (r.getDouble("km") > FAR_KM) break;
+                double[] v = speeds(old, key);
                 JSONArray hours = r.getJSONArray("hours");
-                JSONObject was = old == null ? null : old.optJSONObject(key);
-                if (hours.length() == 0) { if (was != null) days.put(key, was); continue; }
-                int from = hours.getJSONObject(0).getInt("h");
-                days.put(key, new JSONObject().put("s", join(was, "s", r.getJSONArray("slack"), from)).put("p", join(was, "p", r.getJSONArray("peak"), from))
-                        .put("t", hours.getJSONObject(hours.length() - 1).getInt("h")));
+                for (int i = 0; i < hours.length(); i++) v[hours.getJSONObject(i).getInt("h")] = hours.getJSONObject(i).getDouble("s");
+                put(days, key, v);
             }
-            AtomicFile f = file(c, pt.id);
-            FileOutputStream os = f.startWrite();
-            try {
-                os.write(new JSONObject().put("at", now).put("days", days).toString().getBytes(StandardCharsets.UTF_8));
-                f.finishWrite(os);
-            } catch (IOException e) {
-                f.failWrite(os);
-                throw e;
+            if (days.has(today) && old != null && old.has(before)) days.put(before, old.get(before));   // 자정 앞뒤를 잇는 데 쓴다
+            save(c, pt.id, now, days);
+            double[] v = speeds(days, today);
+            boolean more = false;
+            for (int h = 0; days.has(today) && h < TideWidgetDay.minuteOfDay(now) / 60; h++) {
+                if (!Double.isNaN(v[h])) continue;
+                if (!more) TideWidgetProvider.refresh(c);   // 지금 이후 것부터 먼저 보인다
+                more = true;
+                try {
+                    JSONObject r = get(String.format(Locale.US, "%s/khoa-stream-nearest?lat=%.5f&lon=%.5f&date=%s&hour=%02d", API, pt.lat, pt.lon, today, h), null);
+                    if (r.optBoolean("success") && !r.isNull("crsp")) v[h] = r.getDouble("crsp") / 100;   // cm/s → m/s
+                } catch (IOException | JSONException e) {
+                    Log.i("TideWidget", h + "시 유속을 못 받음(3시간 뒤 다시): " + e);
+                }
             }
+            if (more) { put(days, today, v); save(c, pt.id, now, days); }
             return true;
         } catch (IOException | JSONException e) {
             Log.i("TideWidget", "정조 예측을 못 받음(다음에 다시): " + e);
@@ -122,12 +138,24 @@ final class TideWidgetCurrent {
         }
     }
 
-    private static JSONArray join(JSONObject was, String key, JSONArray fresh, int from) throws JSONException {
-        List<double[]> f = new ArrayList<>();
-        for (int i = 0; i < fresh.length(); i++) f.add(new double[]{fresh.getJSONObject(i).getInt("h"), fresh.getJSONObject(i).getDouble("s")});
-        JSONArray out = new JSONArray();
-        for (double[] x : TideWidgetDay.join(list(was, key), f, from)) out.put(new JSONArray().put((int) x[0]).put(x[1]));
-        return out;
+    /** 아는 시각이 하나라도 있으면 넣는다(모르는 시각은 null). */
+    private static void put(JSONObject days, String key, double[] v) throws JSONException {
+        JSONArray a = new JSONArray();
+        boolean any = false;
+        for (double x : v) { any |= !Double.isNaN(x); a.put(Double.isNaN(x) ? JSONObject.NULL : (Object) x); }
+        if (any) days.put(key, a);
+    }
+
+    private static void save(Context c, int id, long now, JSONObject days) throws IOException, JSONException {
+        AtomicFile f = file(c, id);
+        FileOutputStream os = f.startWrite();
+        try {
+            os.write(new JSONObject().put("at", now).put("days", days).toString().getBytes(StandardCharsets.UTF_8));
+            f.finishWrite(os);
+        } catch (IOException e) {
+            f.failWrite(os);
+            throw e;
+        }
     }
 
     /** @param opened 응답 머리글을 봐야 하면 한 칸짜리 배열(연결을 담아 준다), 아니면 null */

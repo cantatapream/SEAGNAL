@@ -12,7 +12,7 @@ import java.util.TimeZone;
  * 시각은 모두 "오늘 한국 0시부터 몇 분"으로 다룬다. 어제는 음수, 내일은 1440 이상.
  *   예: 오늘 12:28 → 748 · 내일 00:15 → 1455
  *
- * [연계] ← TideWidgetProvider(글자·크기 나누기·다음 갱신 시각) · TideWidgetGraph(곡선) · TideWidgetCurrent(정조·최강 이어 붙이기)
+ * [연계] ← TideWidgetProvider(글자·크기 나누기·다음 갱신 시각) · TideWidgetGraph(곡선) · TideWidgetCurrent(정조·최강 고르기)
  * [시험] local_server/scripts/test_tide_widget.js
  */
 final class TideWidgetDay {
@@ -166,26 +166,53 @@ final class TideWidgetDay {
 
     /**
      * 글자형 위젯의 높이 나누기 — 날짜 띠는 늘 한 줄, 목록은 네 줄 반까지. 카드가 폭에 견줘 납작해지지 않게 먼저 자리를 준다.
-     * 예: textRoom(649, 505, true, true, 31) → 목록 192 · 가운데 그림 338
-     * @param foot 조차·일출 줄이 있나(세로 3·5칸) @param places 지역 목록이 있는 종류(세로 5칸)인가 @param line 그 줄의 높이
+     * 다른 지점이 넷 이하면 맨 아래 「추가하세요」 줄까지 온전히 보이게 맞춘다. 더 많으면 반쯤 보이게 끊어 더 있다고 알린다.
+     * 예: textRoom(649, 505, true, true, 31, 4) → 목록 215 · 가운데 그림 315
+     * @param foot 조차·일출 줄이 있나(세로 3·5칸) @param places 지역 목록이 있는 종류(세로 5칸)인가 @param line 그 줄의 높이 @param others 목록에 나올 지점 수
      */
-    static Room textRoom(int height, int width, boolean foot, boolean places, int line) {
-        int rest = height - 50 - NAV_SLIM - (foot ? line + 6 : 0), free = rest - Math.round(width * .5f);
-        int list = !foot || !places || free < ROW ? 0 : free < ROW + 20 ? ROW : Math.min(4, (free - 20) / ROW) * ROW + 20;
+    static Room textRoom(int height, int width, boolean foot, boolean places, int line, int others) {
+        int rest = height - 50 - NAV_SLIM - (foot ? line + 6 : 0), free = rest - Math.round(width * .46f), all = (others + 1) * ROW;
+        int list = !foot || !places || free < ROW ? 0 : others <= 4 && all <= free ? all : free < ROW + 20 ? ROW : Math.min(4, (free - 20) / ROW) * ROW + 20;
         return new Room(NAV_SLIM, list, Math.max(44, rest - list), false, foot);
     }
 
     /**
-     * 정조·최강 예측을 이어 붙인다. 서버는 오늘 것을 「지금 이후」만 주므로 새로 받은 것으로 통째로 바꾸면 지나간 정조가 사라진다.
-     * 예: 예전 [2시, 10시, 15시] + 14시부터 새로 받은 [15시, 22시] → [2시, 10시, 15시, 22시]
-     * @param old,fresh {시, 유속} 들 @param from 새로 받은 자료의 첫 시(그 칸은 앞을 몰라 정조·최강인지 서버도 판단하지 않는다)
+     * 1시간 간격 유속에서 정조와 가장 센 때를 고른다 — 서버의 services/tidal_current_day.js currentEvents 와 같은 규칙이다(시험이 둘을 맞대어 본다).
+     * 서버 것을 그대로 못 쓰는 까닭: 서버는 하루씩 끊어 보고 오늘 것은 「지금 이후」만 봐서 지나간 것과 자정 앞뒤 것이 빠진다.
+     * @param v 시각 순 유속. 모르는 시각은 NaN(그 앞뒤를 이어 보지 않는다) @returns {몇 번째 칸, 유속, 0 = 정조 · 1 = 가장 센 때} 들
      */
-    static List<double[]> join(List<double[]> old, List<double[]> fresh, int from) {
+    static List<double[]> currents(double[] v) {
         List<double[]> out = new ArrayList<>();
-        for (double[] x : old) if (x[0] <= from) out.add(x);
-        for (double[] x : fresh) if (x[0] > from) out.add(x);
+        for (int from = 0, to; from < v.length; from = to + 1) {
+            for (to = from; to < v.length && !Double.isNaN(v[to]); ) to++;   // from..to-1 이 이어진 덩어리
+            List<double[]> ex = new ArrayList<>();
+            for (int i = from + 1; i < to - 1; i++) {
+                int j = i;
+                while (j + 1 < to - 1 && v[j + 1] == v[i]) j++;   // 같은 값이 이어지면 첫 칸
+                if (v[i] < v[i - 1] && v[i] < v[j + 1]) ex.add(new double[]{i, v[i], 0});
+                else if (v[i] > v[i - 1] && v[i] > v[j + 1]) ex.add(new double[]{i, v[i], 1});
+                i = j;
+            }
+            while (true) {   // 차이가 작은 이웃 쌍은 흔들림이다 — 작은 것부터 함께 지운다
+                int at = -1;
+                double low = Double.MAX_VALUE;
+                for (int i = 0; i + 1 < ex.size(); i++) {
+                    double d = Math.abs(ex.get(i)[1] - ex.get(i + 1)[1]);
+                    if (d < low) { low = d; at = i; }
+                }
+                if (at < 0 || low >= SWING) break;
+                ex.remove(at); ex.remove(at);
+            }
+            if (ex.size() == 1) {   // 하나만 남으면 덩어리 어느 쪽으로든 그만큼은 오르내려야 한다
+                double most = 0;
+                for (int i = from; i < to; i++) most = Math.max(most, ex.get(0)[2] == 1 ? ex.get(0)[1] - v[i] : v[i] - ex.get(0)[1]);
+                if (most < SWING) ex.clear();
+            }
+            out.addAll(ex);
+        }
         return out;
     }
+    private static final double SWING = .05 - 1e-9;   // 이보다 작은 오르내림은 세지 않는다(m/s)
 
     /**
      * 다음에 위젯을 다시 그릴 때(밀리초) — 다음 만조·간조가 지난 직후, 자정, 15분 뒤 중 가장 이른 때.

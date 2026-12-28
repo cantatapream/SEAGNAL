@@ -44,6 +44,11 @@ function fakeNative(kind) {
     const d = fs.mkdtempSync(path.join(os.tmpdir(), 'tw-'));
     // 해 높이는 앱 화면이 쓰는 SunCalc 와 같아야 한다
     const SC = require(path.join(root, 'client/assets/vendor/suncalc/suncalc.min.js')), sun = [0, 456, 600, 750, 1054, 1300].map(m => m + ':' + SC.getPosition(new Date(Date.UTC(2026, 11, 26, 15, m)), 33.2333, 126.5667).altitude * 180 / Math.PI).join(',');
+    // 정조·최강 — 서버 계산과 맞대어 볼 유속들(부산 2026-12-28~29 실제 예측 + 지어낸 물결 300가지, 가운데 빠진 시각 포함)
+    const CE = require(path.join(root, 'local_server/services/tidal_current_day.js')).currentEvents;
+    const flows = [[.49, .46, .38, .26, .15, .08, .08, .07, .07, .13, .22, .29, .31, .25, .15, .07, .16]];
+    for (let n = 0, r = 7; n < 300; n++) flows.push(Array.from({ length: 48 }, (_, i) => { r = (r * 16807) % 2147483647; return i % 17 === n % 40 ? null : Math.round((Math.abs(Math.sin(i / 3.9 + n)) * (n % 9) * .06 + (r % 5) / 100) * 100) / 100; }));
+    const cur = flows.map(f => { const e = CE(f.map((v, h) => ({ h, s: v })).filter(q => q.s !== null)); return f.map(v => v === null ? '' : v).join(',') + '=' + e.slack.map(q => [q.h, 's']).concat(e.peak.map(q => [q.h, 'p'])).sort((a, b) => a[0] - b[0]).map(q => q.join('')).join(''); }).join('/');
     const src = path.join(root, 'android/app/src/main/java/com/seagnal/app/tidewidget/TideWidgetDay.java');
     fs.writeFileSync(path.join(d, 'T.java'), `package com.seagnal.app.tidewidget; import java.util.*;
       public class T { static void eq(Object a, Object b) { if (!a.equals(b)) throw new AssertionError(a + " != " + b); }
@@ -63,13 +68,13 @@ function fakeNative(kind) {
         int[][] in = {{452, 1}, {452, 0}, {360, 1}, {268, 1}, {176, 1}, {110, 1}}, out = {{44, 149, 165, 1, 1}, {44, 149, 184, 0, 1}, {44, 63, 159, 1, 1}, {44, 0, 130, 1, 1}, {32, 0, 94, 0, 0}, {0, 0, 60, 0, 0}};
         for (int i = 0; i < in.length; i++) { TideWidgetDay.Room r = TideWidgetDay.room(in[i][0], in[i][1] == 1, true, 19, 44); eq(Arrays.toString(new int[]{r.nav, r.list, r.graph, r.key ? 1 : 0, r.foot ? 1 : 0}), Arrays.toString(out[i])); }
         TideWidgetDay.Room mid = TideWidgetDay.room(268, true, false, 19, 44); eq(Arrays.toString(new int[]{mid.nav, mid.list, mid.graph, mid.key ? 1 : 0}), "[32, 0, 161, 0]");   // 3칸도 그래프가 5칸(165)만큼
-        TideWidgetDay.Room txt = TideWidgetDay.textRoom(649, 505, true, true, 31); eq(Arrays.toString(new int[]{txt.nav, txt.list, txt.graph}), "[32, 192, 338]"); eq(TideWidgetDay.textRoom(379, 505, true, false, 31).list, 0); eq(TideWidgetDay.textRoom(244, 505, false, true, 31).graph, 162);   // 글자형
+        TideWidgetDay.Room txt = TideWidgetDay.textRoom(649, 505, true, true, 31, 4); eq(Arrays.toString(new int[]{txt.nav, txt.list, txt.graph}), "[32, 215, 315]"); eq(TideWidgetDay.textRoom(649, 505, true, true, 31, 7).list, 192); eq(TideWidgetDay.textRoom(379, 505, true, false, 31, 4).list, 0); eq(TideWidgetDay.textRoom(244, 505, false, true, 31, 4).graph, 162);   // 글자형
         for (int line : new int[]{19, 26}) for (int h = 90; h < 800; h++) for (int k = 0; k < 2; k++) { TideWidgetDay.Room r = TideWidgetDay.room(h, k == 1, true, line, 44); if (TideWidgetDay.room(h, k == 1, false, line, 44).list != 0) throw new AssertionError("2칸·3칸에 목록"); if (r.graph < 40 || r.nav + r.list + r.graph + (r.key ? line : 0) + (r.foot ? line : 0) > Math.max(44, h - 50)) throw new AssertionError("높이가 넘치거나 그래프가 너무 낮음 " + h); }
         eq(TideWidgetDay.font("medium", 317), 1.25f); eq(TideWidgetDay.font("large", 200), 1f); eq(TideWidgetDay.font("large", 505), 1.8f); eq(TideWidgetDay.fit("넙내리방파제", 17, 108, 1.25f), 108 / 102f); eq(TideWidgetDay.fit("부산", 17, 108, 1.25f), 1.25f);
         eq(TideWidgetDay.diff(e, e.get(2)), 310); eq(TideWidgetDay.diff(e, e.get(0)) == null, true); eq(Arrays.toString(TideWidgetDay.dayOf(t, 5)), "[5, 1]"); eq(TideWidgetDay.dayNumber(t3 + 5 * 60000L) - TideWidgetDay.dayNumber(t), 1);
         for (String q : x[0].split(",")) { String[] p = q.split(":"); double v = TideWidgetDay.sunAltitude(t, Integer.parseInt(p[0]), 33.2333, 126.5667); if (Math.abs(v - Double.parseDouble(p[1])) > .01) throw new AssertionError("해 높이 " + q + " != " + v); }
-        StringBuilder j = new StringBuilder(); for (double[] q : TideWidgetDay.join(Arrays.asList(new double[]{2, .1}, new double[]{10, .1}, new double[]{15, .1}), Arrays.asList(new double[]{15, .2}, new double[]{22, .2}), 14)) j.append((int) q[0]).append(':').append(q[1]).append(' ');
-        eq(j.toString(), "2:0.1 10:0.1 15:0.2 22:0.2 ");
+        for (String q : x[1].split("/")) { String[] p = q.split("="); String[] n = p[0].split(","); double[] v = new double[n.length]; for (int i = 0; i < v.length; i++) v[i] = n[i].isEmpty() ? Double.NaN : Double.parseDouble(n[i]);
+          StringBuilder j = new StringBuilder(); for (double[] o : TideWidgetDay.currents(v)) j.append((int) o[0]).append(o[2] == 0 ? "s" : "p"); eq(j.toString(), p.length > 1 ? p[1] : ""); }   // 정조·최강 고르기가 서버와 같다
         eq(TideWidgetDay.flowWord(67) + TideWidgetDay.flowWord(66) + TideWidgetDay.flowWord(33), "사리 쪽중간조금 쪽");
         warn(t); System.out.println("OK"); }
       static TideWidgetWarn.Warn w(String k, String l, boolean on, String ef) { return new TideWidgetWarn.Warn(k, l, k + "구역", on, "", ef, ""); }
@@ -88,7 +93,7 @@ function fakeNative(kind) {
         eq(TideWidgetWarn.when("2일 오전(09시~12시)", t), "1월 2일(토) 오전\\n09시~12시 사이"); eq(TideWidgetWarn.when("2026-12-26 15:00:00.0", t), "12월 26일(토) 15:00"); eq(TideWidgetWarn.when("추후 공지", t), "추후 공지"); eq(TideWidgetWarn.when("", t), "");
         eq(TideWidgetWarn.text(t), "2026년 12월 27일 11시 50분"); eq(TideWidgetWarn.text(0), ""); } }`);
     execFileSync('javac', ['-encoding', 'UTF-8', '-d', d, src, src.replace('Day.java', 'Warn.java'), path.join(d, 'T.java')], { stdio: ['ignore', 'ignore', 'pipe'] });
-    assert.ok(String(execFileSync('java', ['-Dfile.encoding=UTF-8', '-cp', d, 'com.seagnal.app.tidewidget.T', sun], { stdio: ['ignore', 'pipe', 'pipe'] })).includes('OK'));
+    assert.ok(String(execFileSync('java', ['-Dfile.encoding=UTF-8', '-cp', d, 'com.seagnal.app.tidewidget.T', sun, cur], { stdio: ['ignore', 'pipe', 'pipe'] })).includes('OK'));
     fs.rmSync(d, { recursive: true });
   });
 
