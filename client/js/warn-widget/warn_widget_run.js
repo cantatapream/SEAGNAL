@@ -82,8 +82,10 @@
      * [연계] ← picture / → 앱 색칠 부품이 만든 이름표 글자(ol.style.Text)를 읽고 자리(offset)만 바꾼다
      */
     W.spread = function () {
-        var view = W.map.getView(), res = view.getResolution(), size = W.map.getSize(), kept = [], names = [], small = [], g = document.createElement('canvas').getContext('2d');
+        var view = W.map.getView(), res = view.getResolution(), size = W.map.getSize(), kept = [], names = [], big = [], g = document.createElement('canvas').getContext('2d');
         var layers = W.map.getLayers().getArray().filter(function (l) { return l instanceof ol.layer.Vector && l.getVisible(); });
+        for (var k = 1.1; k < W.font - .04; k += .1) big.push({ k: k });   // 1 배에서 설정한 크기까지 조금씩 키워 본다
+        if (W.font > 1) big.push({ k: W.font });
         var list = function (s) { return !s ? [] : Array.isArray(s) ? s : [s]; };
         var isName = function (s) { return !!s.getText() && /[가-힣]/.test(s.getText().getText() || ''); };
         /** 이 층의 구역마다 지금 글자 크기의 이름표가 놓일 자리와 넓이를 into 에 모은다. */
@@ -97,45 +99,62 @@
                 // 이름표는 조각마다 하나씩 그려진다. 가장 큰 조각을 기준으로 옮긴다
                 (many ? geo.getInteriorPoints().getCoordinates() : [geo.getInteriorPoint().getCoordinates()]).forEach(function (c) {
                     var p = W.map.getPixelFromCoordinate(c);
-                    if (!t.getOverflow() && c[2] / res < w) return;   // 지도가 스스로 숨기는 이름표
+                    if (into === names && !t.getOverflow() && c[2] / res < w) return;   // 지도가 스스로 숨기는 이름표
                     if (p[0] < -w || p[1] < -h || p[0] > size[0] + w || p[1] > size[1] + h) return;
-                    into.push({ f: f, spot: spot, styles: styles, geo: geo, x: p[0] + t.getOffsetX(), y: p[1] + t.getOffsetY(), w: w, h: h, area: ol.extent.getArea(geo.getExtent()) });
+                    into.push({ f: f, at: c, spot: spot, styles: styles, geo: geo, x: p[0] + t.getOffsetX(), y: p[1] + t.getOffsetY(), w: w, h: h, area: ol.extent.getArea(geo.getExtent()) });
                 });
             });
         }
         layers.forEach(function (l) {
             var draw = l.getStyleFunction(), spot = new Map();
-            collect(l, draw, spot, names);
-            if (W.font > 1) { window.MapFont.set(1); collect(l, draw, spot, small); window.MapFont.set(W.font); }
+            window.MapFont.set(1); collect(l, draw, spot, names);
+            big.forEach(function (b) { window.MapFont.set(b.k); collect(l, draw, spot, b.names = b.names || []); });
+            window.MapFont.set(W.font);
             l.setStyle(function (f, r) {
                 var to = spot.get(f);
                 if (to === undefined) return draw(f, r);
-                return (to ? to.styles : list(draw(f, r))).map(function (one) {
+                return (to ? to.styles : list(draw(f, r))).flatMap(function (one) {
                     if (!one.getText()) return one;
-                    var c = one.clone(), t = c.getText();
-                    if (to) { t.setOffsetX(t.getOffsetX() + to.dx); t.setOffsetY(t.getOffsetY() + to.dy); } else if (isName(one)) c.setText(null);
-                    return c;
+                    var c = one.clone();
+                    if (to && !(to.at && isName(one))) c.setText(moved(one, to)); else if (isName(one)) c.setText(null);
+                    return to && to.at && isName(one) ? [c, new ol.style.Style({ geometry: new ol.geom.Point(to.at), text: moved(one, to), zIndex: one.getZIndex() })] : c;
                 });
             });
         });
-        /** 이름표를 하나씩 놓는다. 좁은 구역 먼저 — 넓은 구역은 비킬 곳이 많다. */
-        function place(all) {
-            all.sort(function (a, b) { return a.area - b.area; }).forEach(function (n) {
-                if (n.spot.get(n.f)) return;
-                n.spot.set(n.f, null);
-                for (var r = 0; r <= 72; r += 6) for (var k = 0; k < (r ? 12 : 1); k++) {
-                    var dx = Math.round(r * Math.sin(k * Math.PI / 6)), dy = -Math.round(r * Math.cos(k * Math.PI / 6)), x = n.x + dx, y = n.y + dy;
-                    if (x - n.w / 2 < 2 || y - n.h / 2 < 2 || x + n.w / 2 > size[0] - 2 || y + n.h / 2 > size[1] - 2) continue;
-                    if (r && !n.geo.intersectsCoordinate(W.map.getCoordinateFromPixel([x, y]))) continue;   // 이름은 제 구역 위에
-                    if (kept.some(function (o) { return Math.abs(o.x - x) < (o.w + n.w) / 2 && Math.abs(o.y - y) < (o.h + n.h) / 2; })) continue;
-                    kept.push({ x: x, y: y, w: n.w, h: n.h });
-                    n.spot.set(n.f, { dx: dx, dy: dy, styles: n.styles });
-                    return;
-                }
-            });
+        /** 비켜 놓은 이름표 글자. */
+        function moved(style, to) {
+            var t = style.getText().clone();
+            t.setOffsetX(t.getOffsetX() + to.dx); t.setOffsetY(t.getOffsetY() + to.dy);
+            return t;
         }
-        place(names);
-        place(small);   // 커진 글자로는 자리가 없는 이름은 「작게」 크기로라도 남긴다 — 글자를 키웠다고 구역 이름이 사라지지 않게
+        /** 이름표 n 이 놓일 수 있는 가장 가까운 자리. old 는 자기 자신의 앞선 자리라 겹쳐도 된다. 없으면 null */
+        function room(n, old) {
+            for (var r = 0; r <= 72; r += 6) for (var k = 0; k < (r ? 12 : 1); k++) {
+                var dx = Math.round(r * Math.sin(k * Math.PI / 6)), dy = -Math.round(r * Math.cos(k * Math.PI / 6)), x = n.x + dx, y = n.y + dy;
+                if (x - n.w / 2 < 2 || y - n.h / 2 < 2 || x + n.w / 2 > size[0] - 2 || y + n.h / 2 > size[1] - 2) continue;
+                if (r && !n.geo.intersectsCoordinate(W.map.getCoordinateFromPixel([x, y]))) continue;   // 이름은 제 구역 위에
+                if (kept.some(function (o) { return o !== old && Math.abs(o.x - x) < (o.w + n.w) / 2 && Math.abs(o.y - y) < (o.h + n.h) / 2; })) continue;
+                return { f: n.f, at: n.at, area: n.area, x: x, y: y, w: n.w, h: n.h, dx: dx, dy: dy, styles: n.styles };
+            }
+            return null;
+        }
+        // 이름표를 「작게」 크기로 하나씩 놓는다. 좁은 구역 먼저 — 넓은 구역은 비킬 곳이 많다
+        names.sort(function (a, b) { return a.area - b.area; }).forEach(function (n) {
+            if (n.spot.get(n.f)) return;
+            var at = room(n);
+            n.spot.set(n.f, at && { dx: at.dx, dy: at.dy, styles: at.styles });
+            if (at) kept.push(at);
+        });
+        // 그다음 한 단계씩 다 함께 키운다. 옆 이름과 부딪치면 그 이름만 앞 단계에 머문다 — 글자를 키웠다고 구역 이름이 사라지거나 몇 개만 커지지 않게
+        big.forEach(function (b) {
+            b.names.forEach(function (n) {
+                var i = kept.findIndex(function (o) { return o.f === n.f && o.at[0] === n.at[0] && o.at[1] === n.at[1]; });
+                var at = i < 0 ? null : room(n, kept[i]);
+                if (!at) return;
+                kept[i] = at;
+                n.spot.set(n.f, { dx: at.dx, dy: at.dy, styles: at.styles, at: n.at.slice(0, 2) });   // 구역보다 넓은 이름은 지도가 숨기므로 한 점에 붙인다
+            });
+        });
     };
 
     /** 다 그려진 지도의 층들을 한 장으로 합친다. @returns {HTMLCanvasElement} [연계] ← picture */

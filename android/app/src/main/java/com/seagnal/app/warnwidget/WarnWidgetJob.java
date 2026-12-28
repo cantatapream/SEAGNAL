@@ -143,7 +143,7 @@ public class WarnWidgetJob extends JobService {
     private String key(int id) {
         int[] s = WarnWidgetProvider.mapSize(this, id);
         String view = WarnWidgetStore.view(this, id);
-        return sig + "|" + s[0] + "x" + s[1] + "|" + (view.isEmpty() ? WarnWidgetStore.zones(this) : view) + "|" + WarnWidgetProvider.font(this);
+        return sig + "|" + s[0] + "x" + s[1] + "|" + (view.isEmpty() ? WarnWidgetStore.zones(this) : view) + "|" + WarnWidgetProvider.font(this, id);
     }
 
     private void next() {
@@ -168,7 +168,7 @@ public class WarnWidgetJob extends JobService {
                 .appendQueryParameter("w", String.valueOf(s[0])).appendQueryParameter("h", String.valueOf(s[1]))
                 .appendQueryParameter("px", String.format(Locale.US, "%.3f", WarnWidgetProvider.scale(this, s)))
                 .appendQueryParameter("view", WarnWidgetStore.view(this, id)).appendQueryParameter("zones", WarnWidgetStore.zones(this))
-                .appendQueryParameter("font", String.valueOf(WarnWidgetProvider.font(this)));
+                .appendQueryParameter("font", String.valueOf(WarnWidgetProvider.font(this, id)));
         if (!reason.isEmpty()) u.appendQueryParameter("count", reason);
         reason = "";   // 위젯이 여럿이어도 휴대폰마다 1건
 

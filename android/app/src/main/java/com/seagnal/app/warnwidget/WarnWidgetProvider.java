@@ -155,6 +155,16 @@ public class WarnWidgetProvider extends AppWidgetProvider {
     /** 글자 배율 — 「작게」가 1(앱 지도 글자와 같은 규칙, MapFont). 예: 폭 411dp 에서 보통 1.13 · 크게 1.27 */
     static float font(Context c) { return rem(c) / (float) baseRem(c); }
 
+    /**
+     * 위젯 글자를 더 키우는 배율 — 화면을 촘촘하게 쓰는 휴대폰은 같은 가로 전체도 500dp 가 넘어, 같은 dp 의 글자가 눈에 작다(조석 위젯 TideWidgetDay.font 와 같은 기준 370).
+     * 사용자 2026-12-28 「특보현황은 글짜크기 설정해놓은것을 안따라가는거니?」 — 그 휴대폰에서 이 위젯만 이 보정이 없었다. 예: 폭 367 → 1 · 폭 505 → 1.36
+     */
+    static float zoom(Context c, int id) { return Math.max(1, mapSize(c, id)[0] / 370f); }
+    /** 위젯 안 글자 배율 = 앱 설정 「글자 크기」 × 폭 보정. 1.8 을 넘지 않는다. 예: 폭 505·보통 → 1.54 */
+    static float font(Context c, int id) { return Math.min(1.8f, font(c) * zoom(c, id)); }
+    /** 높이가 정해진 자리(제목 줄 46dp · 부이 단추 44dp)에 글자 두 줄이 들어가는 끝 배율. */
+    private static final float TWO_LINES = 1.4f;
+
     /** 놓인 위젯을 모두 다시 그린다. @param busy 새로 고치는 중 표시 */
     static void drawAll(Context c, boolean busy) { for (int id : ids(c)) draw(c, id, busy); }
 
@@ -192,7 +202,7 @@ public class WarnWidgetProvider extends AppWidgetProvider {
         boolean bad = WarnWidgetStore.failed(c) || (at > 0 && System.currentTimeMillis() - at > OLD_MS);
         // 제목 아래 기준 일시 「12.27.(일) 16:05 기준」. 폭이 좁으면 「지도 화면 맞추기」를 「지도 맞추기」로 줄이고, 그래도 좁으면 아이콘만 남긴다
         String when = busy ? "확인 중" : bad ? "확인 못 함" + (at > 0 ? " · " + basis(at, "MM.dd. HH:mm") : "") : at > 0 ? basis(at, "MM.dd.(E) HH:mm 기준") : "";
-        float k = font(c);
+        float k = Math.min(TWO_LINES, font(c, id));
         dp(v, R.id.warn_widget_title, 14 * k);
         dp(v, R.id.warn_widget_time, 11 * k);
         dp(v, R.id.warn_widget_open_text, 12 * k);
@@ -267,7 +277,7 @@ public class WarnWidgetProvider extends AppWidgetProvider {
             JSONArray buoys = z.optJSONArray("buoys");
             int rows = buoys == null ? 0 : (Math.min(buoys.length(), BUOYS.length) + 3) / 4;
             // 글자를 크게 한 탓에 단추가 빠지게 되면, 다 들어갈 때까지 글만 조금씩 줄인다(「작게」보다 작아지지는 않는다). 「작게」로도 안 들어가는 단추를 위해 줄이지는 않는다
-            float k = font(c), wide = mapSize(c, id)[0] - 16 - 28;
+            float k = font(c, id), wide = mapSize(c, id)[0] - 16 - 28;
             float full = mapSize(c, id)[1] - 16 - 44 - 10 - (under ? BADGE_DP + 6 : 0) - (sea.isEmpty() ? 0 : 52);   // 박스 바깥 여백 · 이름 줄 · 아래 여백 · 이름 아래로 내린 배지 · 예보 단추
             float buoyRoom = rows > 0 && full - infoHeight(z, 1, wide) >= 3 + 54 * rows ? 3 + 54 * rows : 0;
             while (k > 1 && full - infoHeight(z, k, wide) < buoyRoom) k = Math.max(1, k - .04f);
@@ -275,8 +285,8 @@ public class WarnWidgetProvider extends AppWidgetProvider {
             dp(v, R.id.warn_widget_info_text, 13 * k);
             dp(v, R.id.warn_widget_info_up_text, 13 * k);
             float button = (mapSize(c, id)[0] - 16 - 14 - 14 - 8) / 2f - 8;   // 단추 하나의 폭에서 양옆 4
-            dp(v, R.id.warn_widget_info_forecast, Math.min(14 * font(c), button / textWidth("기상예보", 1, true)));
-            dp(v, R.id.warn_widget_info_windy, Math.min(14 * font(c), button / textWidth("윈디로 보기", 1, true)));
+            dp(v, R.id.warn_widget_info_forecast, Math.min(14 * font(c, id), button / textWidth("기상예보", 1, true)));
+            dp(v, R.id.warn_widget_info_windy, Math.min(14 * font(c, id), button / textWidth("윈디로 보기", 1, true)));
             v.setViewVisibility(R.id.warn_widget_info_buttons, sea.isEmpty() || room < 0 ? View.GONE : View.VISIBLE);
             boolean some = rows > 0 && room >= 3 + 54 * rows;
             v.setViewVisibility(R.id.warn_widget_info_buoys, some ? View.VISIBLE : View.GONE);
@@ -316,7 +326,7 @@ public class WarnWidgetProvider extends AppWidgetProvider {
         JSONObject now = WarnWidgetStore.buoys(c);
         boolean bad = WarnWidgetStore.failed(c) || System.currentTimeMillis() - WarnWidgetStore.okAt(c) > OLD_MS;
         float room = (mapSize(c, id)[0] - 16 - 14 - 8) / 4f - 6 - 6;   // 박스 바깥 여백 · 안쪽 여백 · 단추 사이 · 단추 안쪽 여백
-        float big = font(c);
+        float big = Math.min(TWO_LINES, font(c, id));
         for (int k = 0; k < BUOYS.length; k++) {
             JSONObject b = buoys.optJSONObject(k);
             v.setViewVisibility(BUOYS[k], b == null ? View.INVISIBLE : View.VISIBLE);
@@ -379,7 +389,7 @@ public class WarnWidgetProvider extends AppWidgetProvider {
      */
     private static void fitName(Context c, int id, RemoteViews v, String name, Bitmap badge) {
         float room = mapSize(c, id)[0] - 16 - 14 - 44;   // 바깥 여백 · 왼쪽 안쪽 여백 · 닫기 단추
-        float k = font(c), shape = badge == null ? 0 : badge.getWidth() / (float) badge.getHeight();
+        float k = font(c, id), shape = badge == null ? 0 : badge.getWidth() / (float) badge.getHeight();
         // 배지도 이름과 함께 커진다(안드로이드 12 부터 — 그 전에는 위젯 그림의 높이를 바꿀 수 없다). 둘이 한 줄에 안 들어가면 배지는 원래 크기로
         float tall = BADGE_DP * (Build.VERSION.SDK_INT >= 31 && room - 6 - BADGE_DP * k * shape - 2 >= textWidth(name, 13 * k, true) ? k : 1);
         if (badge != null && Build.VERSION.SDK_INT >= 31) v.setViewLayoutHeight(R.id.warn_widget_info_badge, tall, TypedValue.COMPLEX_UNIT_DIP);
