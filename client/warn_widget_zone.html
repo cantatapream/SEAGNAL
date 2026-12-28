@@ -14,7 +14,12 @@
         #wz-buoy { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; padding: 20px; color: #fff; } #wz-buoy[hidden] { display: none; }
         #wz-buoy section { width: min(100%, 360px); background: #161b2d; border-radius: 16px; overflow: hidden; }
         #wz-buoy header { display: flex; align-items: center; padding: 14px 10px 14px 18px; background: #24406f; } #wz-buoy b { font-size: calc(18px * var(--map-font-scale, 1)); } #wz-buoy header div { flex: 1; line-height: 1.35; } #wz-buoy header small { display: block; font-size: calc(12px * var(--map-font-scale, 1)); color: #c7d3ea; } #wz-buoy header span { margin-left: 8px; font-size: calc(13px * var(--map-font-scale, 1)); color: #c7d3ea; }
-        #wz-buoy button { width: 40px; height: 40px; border: 0; border-radius: 20px; background: rgba(255,255,255,.16); color: #fff; font-size: calc(16px * var(--map-font-scale, 1)); }
+        /* 세 창(부이·기상예보·윈디)의 제목 줄과 단추를 한 모양으로 — css/warn_widget.css 의 단추와 같은 값(사용자 2026-12-28 버튼 통일). 예보·윈디 창은 앱의 것을 그대로 부르므로 여기서 덮는다 */
+        #wz-buoy button, #close-forecast-modal, .windy-close-btn, .windy-external-link { border: 0 !important; border-radius: 10px !important; background: linear-gradient(#4b5f8c, #364770) !important; box-shadow: 0 3px #0d1430, inset 0 1px #7f90b8; color: #fff !important; }
+        #wz-buoy button, #close-forecast-modal, .windy-close-btn { flex: none; width: 40px !important; height: 40px !important; padding: 0; font-size: 0 !important; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M5 5l14 14M19 5L5 19' stroke='white' stroke-width='2.6' stroke-linecap='round'/%3E%3C/svg%3E") center / 17px no-repeat, linear-gradient(#4b5f8c, #364770) !important; }
+        #wz-buoy button:active, #close-forecast-modal:active, .windy-close-btn:active, .windy-external-link:active { transform: translateY(2px); }
+        .windy-external-link { display: block; margin-bottom: 3px; padding: 11px; font-weight: 700; text-decoration: none !important; }
+        .forecast-modal-content > div:first-child, .windy-modal-header { background: #24406f !important; } .forecast-modal-content > div:first-child div { color: #fff !important; }
         .wz-body { padding: 18px; font-size: calc(14px * var(--map-font-scale, 1)); line-height: 1.5; word-break: keep-all; }
         /* 관측값 = 네모 칸(그림 기호 · 이름 · 값). 글자를 크게 해도 「1021.3hPa」가 칸을 넘지 않게 위를 막는다 */
         #wz-buoy .wz-body:has(dl) { padding: 12px; } .wz-body dl { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 0; }

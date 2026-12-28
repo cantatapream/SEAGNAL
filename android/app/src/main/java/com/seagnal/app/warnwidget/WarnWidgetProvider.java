@@ -319,15 +319,15 @@ public class WarnWidgetProvider extends AppWidgetProvider {
             int rows = buoys == null ? 0 : (Math.min(buoys.length(), BUOYS.length) + 3) / 4;
             // 글자를 크게 한 탓에 단추가 빠지게 되면, 다 들어갈 때까지 글만 조금씩 줄인다(「작게」보다 작아지지는 않는다). 「작게」로도 안 들어가는 단추를 위해 줄이지는 않는다
             float k = font(c, id), wide = mapSize(c, id)[0] - 16 - 28;
-            float full = mapSize(c, id)[1] - 16 - 44 - 10 - (under ? BADGE_DP + 6 : 0) - (sea.isEmpty() ? 0 : 52);   // 박스 바깥 여백 · 이름 줄 · 아래 여백 · 이름 아래로 내린 배지 · 예보 단추
+            float full = mapSize(c, id)[1] - 16 - 44 - 10 - (under ? BADGE_DP + 6 : 0) - (sea.isEmpty() ? 0 : 55);   // 박스 바깥 여백 · 이름 줄 · 아래 여백 · 이름 아래로 내린 배지 · 예보 단추
             float buoyRoom = rows > 0 && full - infoHeight(z, 1, wide) >= 3 + 54 * rows ? 3 + 54 * rows : 0;
             while (k > 1 && full - infoHeight(z, k, wide) < buoyRoom) k = Math.max(1, k - .04f);
             float room = full - infoHeight(z, k, wide);
             dp(v, R.id.warn_widget_info_text, 13 * k);
             dp(v, R.id.warn_widget_info_up_text, 13 * k);
-            float button = (mapSize(c, id)[0] - 16 - 14 - 14 - 8) / 2f - 8;   // 단추 하나의 폭에서 양옆 4
-            dp(v, R.id.warn_widget_info_forecast, Math.min(14 * font(c, id), button / textWidth("기상예보", 1, true)));
-            dp(v, R.id.warn_widget_info_windy, Math.min(14 * font(c, id), button / textWidth("윈디로 보기", 1, true)));
+            float button = (mapSize(c, id)[0] - 16 - 14 - 14 - 8) / 2f - 8 - 23;   // 단추 하나의 폭에서 양옆 4 · 앞의 그림과 틈
+            dp(v, R.id.warn_widget_info_forecast_text, Math.min(14 * font(c, id), button / textWidth("기상예보", 1, true)));
+            dp(v, R.id.warn_widget_info_windy_text, Math.min(14 * font(c, id), button / textWidth("윈디로 보기", 1, true)));
             v.setViewVisibility(R.id.warn_widget_info_buttons, sea.isEmpty() || room < 0 ? View.GONE : View.VISIBLE);
             boolean some = rows > 0 && room >= 3 + 54 * rows;
             v.setViewVisibility(R.id.warn_widget_info_buoys, some ? View.VISIBLE : View.GONE);
@@ -436,7 +436,7 @@ public class WarnWidgetProvider extends AppWidgetProvider {
     /** 배지를 이름 아래로 내릴까 — 배지 옆 자리에 이름이 13dp 두 줄로도 다 안 들어갈 만큼 위젯이 좁을 때. 예: 5칸 홈 화면의 3칸 너비에서 「제주도남서쪽바깥먼바다」 */
     private static boolean badgeUnder(Context c, int id, String name, Bitmap badge) {
         if (badge == null) return false;
-        float room = mapSize(c, id)[0] - 16 - 14 - 44 - 6 - BADGE_DP * badge.getWidth() / (float) badge.getHeight();
+        float room = mapSize(c, id)[0] - 16 - 14 - 48 - 6 - BADGE_DP * badge.getWidth() / (float) badge.getHeight();
         return room * 1.7f < textWidth(name, 13, true);   // 두 줄은 낱말 자리에서 나뉘어 꽉 차지 않는다 → 2 대신 1.7
     }
 
@@ -445,7 +445,7 @@ public class WarnWidgetProvider extends AppWidgetProvider {
      * 예: 4칸 너비의 「제주도남서쪽바깥먼바다」 → 한 줄 / 3칸 너비면 작아지거나 두 줄
      */
     private static void fitName(Context c, int id, RemoteViews v, String name, Bitmap badge) {
-        float room = mapSize(c, id)[0] - 16 - 14 - 44;   // 바깥 여백 · 왼쪽 안쪽 여백 · 닫기 단추
+        float room = mapSize(c, id)[0] - 16 - 14 - 48;   // 바깥 여백 · 왼쪽 안쪽 여백 · 닫기 단추
         float k = font(c, id), shape = badge == null ? 0 : badge.getWidth() / (float) badge.getHeight();
         // 배지도 이름과 함께 커진다(안드로이드 12 부터 — 그 전에는 위젯 그림의 높이를 바꿀 수 없다). 둘이 한 줄에 안 들어가면 배지는 원래 크기로
         float tall = BADGE_DP * (Build.VERSION.SDK_INT >= 31 && room - 6 - BADGE_DP * k * shape - 2 >= textWidth(name, 13 * k, true) ? k : 1);

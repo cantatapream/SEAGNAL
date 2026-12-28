@@ -7,7 +7,10 @@ body { display: flex; flex-direction: column; font-family: "Pretendard", sans-se
 #ww-head { display: grid; grid-template-columns: 1fr auto auto; align-content: center; align-items: center; gap: 0 8px; height: 52px; padding: 0 8px 0 16px; color: #fff; line-height: 1.15; white-space: nowrap; font-size: calc(16px * var(--map-font-scale, 1)); }
 #ww-time { grid-row: 2; font-size: calc(12px * var(--map-font-scale, 1)); color: #b6c2d6; }
 #ww-head button { grid-row: 1 / 3; }
-#ww-head button { width: 40px; height: 40px; border: 0; border-radius: 20px; padding: 0; background: #2b3756; display: grid; place-items: center; }
+/* 단추는 모두 한 모양 — 도톰한 남색(사용자 2026-12-28 버튼 통일 「3안에 다른 버튼과 같게로 하자」). 안드로이드 drawable/warn_widget_btn_buoy.xml · warn_widget_zone.html 의 창 단추와 같은 값. 「저장」만 밝은 파랑 */
+#ww-head button, #ww-bar button { border: 0; border-radius: 10px; color: #fff; background: linear-gradient(#4b5f8c, #364770); box-shadow: 0 3px #0d1430, inset 0 1px #7f90b8; }
+#ww-head button:active, #ww-bar button:active { transform: translateY(2px); }
+#ww-head button { width: 40px; height: 40px; padding: 0 0 1px; display: grid; place-items: center; }
 #ww-head svg { width: 18px; height: 18px; fill: none; stroke: #fff; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
 #ww-head button:disabled { opacity: .5; }
 #ocean-map { position: relative; flex: 1; min-height: 0; background: #ccfcff; }
@@ -24,8 +27,8 @@ body.ww-picture { display: block; }
     font-size: calc(14px * var(--map-font-scale, 1)); line-height: 1.45; text-align: center; word-break: keep-all; white-space: pre-line; text-wrap: balance; pointer-events: none; opacity: 0; transition: opacity .3s; }
 #ww-guide.on { opacity: 1; }
 #ww-bar { display: flex; gap: 8px; padding: 10px 12px; }
-#ww-bar button { min-height: 48px; border: 0; border-radius: 12px; font: inherit; font-size: calc(15px * var(--map-font-scale, 1)); font-weight: 700; color: #fff; background: #2b3756; padding: 0 16px; white-space: nowrap; }
-#ww-bar #ww-pin { flex: 1; background: #2563eb; }
+#ww-bar button { min-height: 46px; margin-bottom: 3px; font: inherit; font-size: calc(15px * var(--map-font-scale, 1)); font-weight: 700; padding: 0 16px 1px; white-space: nowrap; }
+#ww-bar #ww-pin { flex: 1; background: linear-gradient(#3f7dff, #2059d8); box-shadow: 0 3px #0d1430, inset 0 1px #9dbcff; }
 #ww-bar button:disabled { opacity: .5; }
 #ww-msg { color: #ffd54f; font-size: calc(14px * var(--map-font-scale, 1)); padding: 0 16px; }
 #ww-msg:not(:empty) { padding-bottom: 12px; }

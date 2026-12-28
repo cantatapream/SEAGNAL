@@ -50,14 +50,27 @@
             <Button
                 android:id="@+id/warn_widget_map_retry"
                 android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
+                android:layout_height="48dp"
                 android:layout_marginTop="16dp"
+                android:background="@drawable/warn_widget_btn_buoy"
+                android:minWidth="120dp"
+                android:paddingBottom="3dp"
+                android:stateListAnimator="@null"
+                android:textColor="#FFFFFF"
+                android:textStyle="bold"
                 android:text="다시 시도" />
 
             <Button
                 android:id="@+id/warn_widget_map_close"
                 android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
+                android:layout_height="48dp"
+                android:layout_marginTop="10dp"
+                android:background="@drawable/warn_widget_btn_buoy"
+                android:minWidth="120dp"
+                android:paddingBottom="3dp"
+                android:stateListAnimator="@null"
+                android:textColor="#FFFFFF"
+                android:textStyle="bold"
                 android:text="닫기" />
         </LinearLayout>
     </FrameLayout>

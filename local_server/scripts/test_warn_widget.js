@@ -145,7 +145,8 @@ const ADV = { wrnTp: '풍랑', wrnLvl: '주의보', tmEf: '2026-01-02 03:00', tm
         && read('client/js/warn-widget/warn_widget_run.js').includes("$('ww-busy').hidden = true")
         && ['map', 'zone'].every((n) => read(`android/app/src/main/res/layout/warn_widget_${n}.xml`).includes('@drawable/warn_widget_spin')));
     check('부이 창은 네모 칸, 그림 기호를 창을 열기 전에 준비한다', zoneHtml.includes('repeat(3, minmax(0, 1fr))') && zoneJs.indexOf('var ICON') > 0 && zoneJs.indexOf('var ICON') < zoneJs.indexOf('return buoyWindow('));
-    check('제목 줄 단추는 부이 단추와 같은 바탕', (read('android/app/src/main/res/layout/warn_widget.xml').match(/@drawable\/warn_widget_btn_buoy/g) || []).length === 2 && prov.includes('Math.max(h - headDp(c, id), 80)'));
+    const wcss = read('client/css/warn_widget.css'), flat = 'linear-gradient(#4b5f8c, #364770)';
+    check('단추는 모두 한 바탕 — 위젯 다섯(맞추기·새로 고침·닫기·예보·윈디)과 창', (read('android/app/src/main/res/layout/warn_widget.xml').match(/@drawable\/warn_widget_btn_buoy/g) || []).length === 5 && wcss.includes(flat) && zoneHtml.includes(flat) && prov.includes('Math.max(h - headDp(c, id), 80)'));
     // XML 주석 안의 「--」 하나로 안드로이드 빌드가 통째로 멈춘다(2026-12-28 12번째 시험용 앱)
     const res = path.join(ROOT, 'android/app/src/main/res'), bad = fs.readdirSync(res).flatMap((d) => fs.readdirSync(path.join(res, d)).filter((f) => /^warn_widget.*\.xml$/.test(f)).map((f) => d + '/' + f))
         .filter((f) => (fs.readFileSync(path.join(res, f), 'utf8').match(/<!--[\s\S]*?-->/g) || []).some((c) => c.slice(4, -3).includes('--')));

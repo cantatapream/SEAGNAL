@@ -182,13 +182,26 @@
                     android:layout_height="1dp"
                     android:layout_weight="1" />
 
-                <ImageView
+                <!-- 보이는 단추는 36dp, 누르는 자리는 48×44dp -->
+                <FrameLayout
                     android:id="@+id/warn_widget_info_close"
-                    android:layout_width="44dp"
+                    android:layout_width="48dp"
                     android:layout_height="44dp"
-                    android:contentDescription="닫기"
-                    android:padding="8dp"
-                    android:src="@drawable/warn_widget_close" />
+                    android:contentDescription="닫기">
+
+                    <ImageView
+                        android:layout_width="36dp"
+                        android:layout_height="36dp"
+                        android:layout_gravity="top|right"
+                        android:layout_marginTop="7dp"
+                        android:layout_marginRight="8dp"
+                        android:background="@drawable/warn_widget_btn_buoy"
+                        android:duplicateParentState="true"
+                        android:importantForAccessibility="no"
+                        android:paddingBottom="2dp"
+                        android:scaleType="center"
+                        android:src="@drawable/warn_widget_close" />
+                </FrameLayout>
             </LinearLayout>
 
             <!-- 위젯이 좁아 이름 옆에 못 들어갈 때 쓰는 배지(둘 가운데 하나만 보인다) -->
@@ -280,7 +293,7 @@
                 </LinearLayout>
             </LinearLayout>
 
-            <!-- 바다 구역에만 — 누르면 홈 화면 위에 창이 뜬다(WarnWidgetZoneActivity). 색은 앱의 같은 단추(forecast/outlook/windy.js)와 같다 -->
+            <!-- 바다 구역에만 — 누르면 홈 화면 위에 창이 뜬다(WarnWidgetZoneActivity). 바탕은 다른 단추와 같고 앞의 그림 색으로 구분한다(사용자 2026-12-28 버튼 통일 3안) -->
             <LinearLayout
                 android:id="@+id/warn_widget_info_buttons"
                 android:layout_width="match_parent"
@@ -290,32 +303,70 @@
                 android:paddingRight="14dp"
                 android:visibility="gone">
 
-                <TextView
+                <LinearLayout
                     android:id="@+id/warn_widget_info_forecast"
                     android:layout_width="0dp"
-                    android:layout_height="42dp"
+                    android:layout_height="45dp"
                     android:layout_marginRight="8dp"
                     android:layout_weight="1"
-                    android:background="@drawable/warn_widget_btn_forecast"
+                    android:background="@drawable/warn_widget_btn_buoy"
+                    android:contentDescription="기상예보"
                     android:gravity="center"
-                    android:maxLines="1"
-                    android:text="기상예보"
-                    android:textColor="#1A1E2E"
-                    android:textSize="13dp"
-                    android:textStyle="bold" />
+                    android:orientation="horizontal"
+                    android:paddingBottom="3dp">
 
-                <TextView
+                    <ImageView
+                        android:layout_width="18dp"
+                        android:layout_height="18dp"
+                        android:layout_marginRight="5dp"
+                        android:importantForAccessibility="no"
+                        android:src="@drawable/warn_widget_forecast" />
+
+                    <TextView
+                        android:id="@+id/warn_widget_info_forecast_text"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:fallbackLineSpacing="false"
+                        android:importantForAccessibility="no"
+                        android:includeFontPadding="false"
+                        android:maxLines="1"
+                        android:text="기상예보"
+                        android:textColor="#FFFFFF"
+                        android:textSize="13dp"
+                        android:textStyle="bold" />
+                </LinearLayout>
+
+                <LinearLayout
                     android:id="@+id/warn_widget_info_windy"
                     android:layout_width="0dp"
-                    android:layout_height="42dp"
+                    android:layout_height="45dp"
                     android:layout_weight="1"
-                    android:background="@drawable/warn_widget_btn_windy"
+                    android:background="@drawable/warn_widget_btn_buoy"
+                    android:contentDescription="윈디로 보기"
                     android:gravity="center"
-                    android:maxLines="1"
-                    android:text="윈디로 보기"
-                    android:textColor="#FFFFFF"
-                    android:textSize="13dp"
-                    android:textStyle="bold" />
+                    android:orientation="horizontal"
+                    android:paddingBottom="3dp">
+
+                    <ImageView
+                        android:layout_width="18dp"
+                        android:layout_height="18dp"
+                        android:layout_marginRight="5dp"
+                        android:importantForAccessibility="no"
+                        android:src="@drawable/warn_widget_windy" />
+
+                    <TextView
+                        android:id="@+id/warn_widget_info_windy_text"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:fallbackLineSpacing="false"
+                        android:importantForAccessibility="no"
+                        android:includeFontPadding="false"
+                        android:maxLines="1"
+                        android:text="윈디로 보기"
+                        android:textColor="#FFFFFF"
+                        android:textSize="13dp"
+                        android:textStyle="bold" />
+                </LinearLayout>
             </LinearLayout>
         </LinearLayout>
 
