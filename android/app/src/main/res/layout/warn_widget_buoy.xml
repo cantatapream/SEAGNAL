@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 특보 위젯 구역 정보의 부이 단추 하나 — 이름 아래 파고. 높이 47dp = 단추 44 + 아래 턱 3 -->
+<!-- 특보 위젯 구역 정보의 부이 단추 하나 — 이름 아래 파고(값이 없으면 이름만 빨갛게). 높이 47dp = 단추 44 + 아래 턱 3.
+     이름과 수치 사이는 종전의 절반(사용자 2026-12-28) — fallbackLineSpacing 을 끄지 않으면 한글 글꼴이 줄을 높여 다시 벌어진다 -->
 <TextView xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="0dp"
@@ -8,9 +9,10 @@
     android:layout_marginRight="6dp"
     android:layout_weight="1"
     android:background="@drawable/warn_widget_btn_buoy"
+    android:fallbackLineSpacing="false"
     android:gravity="center"
     android:includeFontPadding="false"
-    android:lineSpacingExtra="3dp"
+    android:lineSpacingExtra="1.4dp"
     android:maxLines="2"
     android:paddingLeft="1dp"
     android:paddingRight="1dp"

@@ -394,15 +394,18 @@
         $('ww-mine').addEventListener('click', function () { A._hideBox(); W.show(W.interest()); follow = String(W.now()); });
         $('ww-pin').addEventListener('click', function () { app.pin(JSON.stringify(String(W.now()) === follow ? [] : W.now())); });
         W.reload = function () {
-            $('ww-refresh').disabled = $('ww-pin').disabled = true; say('');
+            $('ww-refresh').disabled = $('ww-pin').disabled = true; $('ww-busy').hidden = false; say('');
             return load().then(function () {
                 $('ww-time').textContent = basis(W.state.at);
+                // 지도가 다 그려질 때까지 기다린다. 10초 = 배경 그림 한 장이 안 와도 지도를 가린 채 멈춰 있지 않게
+                return new Promise(function (done) { setTimeout(done, 10000); W.map.once('rendercomplete', done); W.map.render(); });
+            }).then(function () {
                 $('ww-pin').disabled = false;
             }).catch(function (e) {
                 console.warn('[WarnWidget]', e);
                 $('ww-time').textContent = '확인 못 함';
                 say('특보를 불러오지 못했습니다. 새로 고침을 눌러 주세요.');
-            }).then(function () { $('ww-refresh').disabled = false; });
+            }).then(function () { $('ww-refresh').disabled = false; $('ww-busy').hidden = true; });
         };
         $('ww-refresh').addEventListener('click', function () { track('widget.warn_refresh'); W.reload(); app.refresh(); });
         $('ww-close').addEventListener('click', function () { app.close(); });

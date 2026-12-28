@@ -320,7 +320,8 @@ public class WarnWidgetProvider extends AppWidgetProvider {
 
     /**
      * 부이 단추 — 이름 아래 파고(파고를 재지 않는 등표는 풍속). 칸이 좁으면 글자를 줄이고, 값이 너무 작아지면 「파고」를 떼고 숫자만 적는다.
-     * 예: 「덕적도 / 파고 1.7m」 · 좁으면 「덕적도 / 1.7m」 · 3시간 안의 관측이 없으면 「값 없음」 · 휴대폰이 확인을 못 하고 있으면 「확인 못 함」
+     * 예: 「덕적도 / 파고 1.7m」 · 좁으면 「덕적도 / 1.7m」 · 3시간 안의 관측이 없거나 휴대폰이 확인을 못 하고 있으면 이름만 빨간 글자
+     * (사용자 2026-12-28 「값 없음이 표출되는 게 아니라 부위의 이름이 빨간색 텍스트로」). 확인을 못 하는 것은 위젯 맨 위 기준 시각 자리에 「확인 못 함」으로 적힌다
      */
     private static void showBuoys(Context c, int id, RemoteViews v, String sea, JSONArray buoys) {
         JSONObject now = WarnWidgetStore.buoys(c);
@@ -331,20 +332,24 @@ public class WarnWidgetProvider extends AppWidgetProvider {
             JSONObject b = buoys.optJSONObject(k);
             v.setViewVisibility(BUOYS[k], b == null ? View.INVISIBLE : View.VISIBLE);
             if (b == null) continue;
-            String name = b.optString("name"), kind = "", value = "값 없음";
+            String name = b.optString("name"), kind = "", value = "";
             JSONArray seen = now.optJSONArray(b.optString("id"));
-            if (bad) value = "확인 못 함";
-            else if (seen != null && !seen.isNull(0)) { kind = "파고 "; value = String.format(Locale.US, "%.1fm", seen.optDouble(0)); }
+            if (bad) seen = null;   // 낡은 값을 지금 값처럼 보이지 않게
+            if (seen != null && !seen.isNull(0)) { kind = "파고 "; value = String.format(Locale.US, "%.1fm", seen.optDouble(0)); }
             else if (seen != null && !seen.isNull(1)) { kind = "풍속 "; value = String.format(Locale.US, "%.1fm/s", seen.optDouble(1)); }
             if (room / textWidth(kind + value, 1, false) < 10 * big) kind = "";
-            boolean none = !bad && seen == null;
-            SpannableString s = new SpannableString(name + "\n" + kind + value);
+            boolean none = value.isEmpty();
+            SpannableString s = new SpannableString(none ? name : name + "\n" + kind + value);
             int cut = name.length();
             s.setSpan(new StyleSpan(Typeface.BOLD), 0, cut, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
             s.setSpan(new AbsoluteSizeSpan(size(13 * big, room, name, true), true), 0, cut, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-            s.setSpan(new AbsoluteSizeSpan(size(11 * big, room, kind + value, false), true), cut + 1, s.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-            s.setSpan(new ForegroundColorSpan(none || bad ? 0xFFFFB0A8 : 0xFFA5E3FF), cut + 1, s.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            if (none) s.setSpan(new ForegroundColorSpan(0xFFFF6B6B), 0, cut, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            else {
+                s.setSpan(new AbsoluteSizeSpan(size(11 * big, room, kind + value, false), true), cut + 1, s.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                s.setSpan(new ForegroundColorSpan(0xFFA5E3FF), cut + 1, s.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            }
             v.setTextViewText(BUOYS[k], s);
+            v.setContentDescription(BUOYS[k], none ? name + " 관측값 없음" : s);   // 색으로만 알리는 것을 화면 읽어 주기에도
             v.setOnClickPendingIntent(BUOYS[k], openZone(c, "buoy", sea, b.optString("id")));
         }
     }

@@ -16,6 +16,14 @@
         android:background="@drawable/warn_widget_card"
         android:clickable="true">
 
+        <!-- 화면이 뜨기 전까지. 그 뒤의 기다림은 화면(warn_widget.html #ww-busy)이 같은 표시를 띄운다 -->
+        <ProgressBar
+            android:id="@+id/warn_widget_map_busy"
+            android:layout_width="@dimen/warn_widget_spin"
+            android:layout_height="@dimen/warn_widget_spin"
+            android:layout_gravity="center"
+            android:indeterminateDrawable="@drawable/warn_widget_spin" />
+
         <WebView
             android:id="@+id/warn_widget_map_web"
             android:layout_width="match_parent"
