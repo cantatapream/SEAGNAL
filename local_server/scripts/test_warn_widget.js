@@ -126,7 +126,7 @@ const ADV = { wrnTp: '풍랑', wrnLvl: '주의보', tmEf: '2026-01-02 03:00', tm
     check('「지도 화면 맞추기」 이름이 단추와 창에서 같다', prov.includes('"지도 화면 맞추기"') && html.includes('<b>지도 화면 맞추기</b>'));
     check('배지 높이가 코드와 모양 파일에서 같다', /BADGE_DP = 18;/.test(prov) && /info_badge"\s+android:layout_width="wrap_content"\s+android:layout_height="18dp"/.test(read('android/app/src/main/res/layout/warn_widget.xml')));
     check('안드로이드가 배지 그림을 받아 붙인다', run.includes('badges: badges') && prov.includes('optJSONArray("badges")') && prov.includes('setImageViewBitmap(spot, badge)') && /spot = under \? R\.id\.warn_widget_info_badge_under : R\.id\.warn_widget_info_badge;/.test(prov));
-    check('폭이 370dp 를 넘는 위젯은 글자를 그만큼 더 키우고, 지도 그림도 같은 배율로 그린다', prov.includes('Math.max(1, mapSize(c, id)[0] / 370f)') && !/[^t]font\(this\)/.test(read('android/app/src/main/java/com/seagnal/app/warnwidget/WarnWidgetJob.java')) && !/float (k|big) = font\(c\)/.test(prov));
+    check('폭이 370dp 를 넘는 위젯은 글자를 그만큼 더 키우고, 지도 그림도 같은 배율로 그린다', prov.includes('Math.max(1, width(c, id) / 370f)') && !/[^t]font\(this\)/.test(read('android/app/src/main/java/com/seagnal/app/warnwidget/WarnWidgetJob.java')) && !/float (k|big) = font\(c\)/.test(prov));
     check('정보가 열려 있을 때 다른 구역을 누르면 닫히기만 한다(사용자 2026-12-28)', prov.includes('if (WarnWidgetStore.open(c, id)) no = -1;'));
     // 부이 단추: 안드로이드의 칸 수(6)보다 부이가 많은 바다가 생기면 그 부이가 말없이 빠진다
     vm.runInContext(read('client/js/shared/utils/mappings.js') + ';window.BUOYS = BUOY_MAPPING;', win);
@@ -146,6 +146,10 @@ const ADV = { wrnTp: '풍랑', wrnLvl: '주의보', tmEf: '2026-01-02 03:00', tm
         && ['map', 'zone'].every((n) => read(`android/app/src/main/res/layout/warn_widget_${n}.xml`).includes('@drawable/warn_widget_spin')));
     check('부이 창은 네모 칸, 그림 기호를 창을 열기 전에 준비한다', zoneHtml.includes('repeat(3, minmax(0, 1fr))') && zoneJs.indexOf('var ICON') > 0 && zoneJs.indexOf('var ICON') < zoneJs.indexOf('return buoyWindow('));
     const wcss = read('client/css/warn_widget.css'), flat = 'linear-gradient(#4b5f8c, #364770)';
+    const sizeCalls = Object.fromEntries(['width', 'zoom', 'headScale', 'headDp', 'mapSize'].map((n) => [n, new RegExp(`static \\S+ ${n}\\(Context c, int id\\) \\{([\\s\\S]*?)\\}\\n`).exec(prov)[1]]));
+    sizeCalls.font = /static float font\(Context c, int id\) \{(.*)\}\n/.exec(prov)[1];
+    const loops = (n, seen = []) => seen.includes(n) || Object.keys(sizeCalls).some((m) => new RegExp(`\\b${m}\\(c, id\\)`).test(sizeCalls[n]) && loops(m, [...seen, n]));
+    check('크기·글자 배율 셈이 서로를 끝없이 부르지 않는다(그러면 지도가 영영 안 그려진다)', Object.keys(sizeCalls).every((n) => !loops(n)), Object.keys(sizeCalls).filter((n) => loops(n)));
     check('단추는 모두 한 바탕 — 위젯 다섯(맞추기·새로 고침·닫기·예보·윈디)과 창', (read('android/app/src/main/res/layout/warn_widget.xml').match(/@drawable\/warn_widget_btn_buoy/g) || []).length === 5 && wcss.includes(flat) && zoneHtml.includes(flat) && prov.includes('Math.max(h - headDp(c, id), 80)'));
     // XML 주석 안의 「--」 하나로 안드로이드 빌드가 통째로 멈춘다(2026-12-28 12번째 시험용 앱)
     const res = path.join(ROOT, 'android/app/src/main/res'), bad = fs.readdirSync(res).flatMap((d) => fs.readdirSync(path.join(res, d)).filter((f) => /^warn_widget.*\.xml$/.test(f)).map((f) => d + '/' + f))

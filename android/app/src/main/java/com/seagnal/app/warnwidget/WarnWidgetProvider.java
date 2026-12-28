@@ -161,7 +161,7 @@ public class WarnWidgetProvider extends AppWidgetProvider {
      * 위젯 글자를 더 키우는 배율 — 화면을 촘촘하게 쓰는 휴대폰은 같은 가로 전체도 500dp 가 넘어, 같은 dp 의 글자가 눈에 작다(조석 위젯 TideWidgetDay.font 와 같은 기준 370).
      * 사용자 2026-12-28 「특보현황은 글짜크기 설정해놓은것을 안따라가는거니?」 — 그 휴대폰에서 이 위젯만 이 보정이 없었다. 예: 폭 367 → 1 · 폭 505 → 1.36
      */
-    static float zoom(Context c, int id) { return Math.max(1, mapSize(c, id)[0] / 370f); }
+    static float zoom(Context c, int id) { return Math.max(1, width(c, id) / 370f); }
     /** 위젯 안 글자 배율 = 앱 설정 「글자 크기」 × 폭 보정. 1.8 을 넘지 않는다. 예: 폭 505·보통 → 1.54 */
     static float font(Context c, int id) { return Math.min(1.8f, font(c) * zoom(c, id)); }
     /** 높이가 정해진 자리(부이 단추 44dp)에 글자 두 줄이 들어가는 끝 배율. */
@@ -185,11 +185,19 @@ public class WarnWidgetProvider extends AppWidgetProvider {
         for (int id : ids) draw(c, id, true);
     }
 
+    /**
+     * 위젯의 가로 크기(dp). 못 받으면 처음 크기로 본다. 예: 가로 전체 → 367
+     * [연계] zoom()·mapSize() 가 함께 쓴다. zoom() 이 mapSize() 를 부르면 안 된다 — mapSize() 는 제목 줄 높이를, 제목 줄 높이는 zoom() 을 불러 끝없이 돈다(2026-12-28 14번째 시험용 앱에서 지도가 안 나온 까닭).
+     */
+    private static int width(Context c, int id) {
+        int w = AppWidgetManager.getInstance(c).getAppWidgetOptions(id).getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH);
+        return w > 0 ? Math.max(w, 120) : 340;
+    }
+
     /** 위젯 안에서 지도가 차지하는 크기(dp). 세로 화면의 실제 크기 = 최소 너비 × 최대 높이. 못 받으면 처음 크기로 본다. */
     static int[] mapSize(Context c, int id) {
-        Bundle o = AppWidgetManager.getInstance(c).getAppWidgetOptions(id);
-        int w = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH), h = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT);
-        return new int[] { w > 0 ? Math.max(w, 120) : 340, h > 0 ? Math.max(h - headDp(c, id), 80) : 340 };
+        int h = AppWidgetManager.getInstance(c).getAppWidgetOptions(id).getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT);
+        return new int[] { width(c, id), h > 0 ? Math.max(h - headDp(c, id), 80) : 340 };
     }
 
     /** 그림의 선명도(dp 하나에 몇 점). 위젯에 넘길 수 있는 그림 크기에 한도(화면의 1.5배)가 있어 화면 크기를 넘지 않게 한다. */
