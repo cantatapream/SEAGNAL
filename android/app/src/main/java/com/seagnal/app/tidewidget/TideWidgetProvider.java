@@ -252,11 +252,11 @@ public class TideWidgetProvider extends AppWidgetProvider {
         return b.append(r.unknown.isEmpty() ? "" : r.unknown + (r.checking ? " 특보 확인 중 " : " 특보 확인 못 함 ")).append("자세히 보기").toString();
     }
 
-    /** 낮은 위젯의 지역 단추. 폭에 들어가는 만큼 묶고, 남으면 「+2」 로 다음 묶음에 간다. @param width 단추들이 쓸 수 있는 폭(dp) @param k 글자 배율 */
+    /** 낮은 위젯의 지역 단추. 폭에 들어가는 만큼 묶고, 남으면 맨 오른쪽 화살표로 다음 묶음에 간다. @param width 단추들이 쓸 수 있는 폭(dp) @param k 글자 배율 */
     private static void chips(Context c, RemoteViews v, int id, List<TideWidgetStore.Point> pts, TideWidgetStore.Point on, float width, float k) {
         List<List<TideWidgetStore.Point>> groups = new ArrayList<>();
         int here = 0;
-        float used = 0, room = pts.size() > 1 ? width - 16 - 14 * 1.8f * k : width;   // 「+4」 자리를 먼저 뺀다
+        float used = 0, room = pts.size() > 1 ? width - 34 : width;   // 화살표 자리(그림 18 + 여백 16)를 먼저 뺀다
         for (TideWidgetStore.Point p : pts) {
             float w = 16 + TideWidgetDay.textWidth(p.name, 14 * k);
             if (groups.isEmpty() || used + w > room) { groups.add(new ArrayList<>()); used = 0; }
@@ -266,8 +266,12 @@ public class TideWidgetProvider extends AppWidgetProvider {
         }
         v.removeAllViews(R.id.tide_widget_chips);
         for (TideWidgetStore.Point p : groups.get(here)) chip(c, v, id, p.name, p.id, p == on, 14 * TideWidgetDay.fit(p.name, 14, room - 16, k));
-        int rest = pts.size() - groups.get(here).size();
-        if (rest > 0) chip(c, v, id, "+" + rest, groups.get((here + 1) % groups.size()).get(0).id, false, 14 * k);
+        if (groups.size() < 2) return;
+        RemoteViews next = new RemoteViews(c.getPackageName(), R.layout.tide_widget_chip);
+        next.setTextViewCompoundDrawables(R.id.tide_widget_chip, R.drawable.tide_widget_next, 0, 0, 0);
+        next.setContentDescription(R.id.tide_widget_chip, "다음 지역");
+        next.setOnClickPendingIntent(R.id.tide_widget_chip, select(c, id, groups.get((here + 1) % groups.size()).get(0).id));
+        v.addView(R.id.tide_widget_chips, next);
     }
     private static void chip(Context c, RemoteViews v, int id, String text, int point, boolean on, float size) {
         RemoteViews b = new RemoteViews(c.getPackageName(), R.layout.tide_widget_chip);
