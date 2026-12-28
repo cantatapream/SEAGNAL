@@ -252,10 +252,13 @@ public class WarnWidgetProvider extends AppWidgetProvider {
         if (z != null) {
             v.setTextViewText(R.id.warn_widget_info_name, z.optString("name"));
             Bitmap badge = badge(h, z);
-            fitName(c, id, v, z.optString("name"), badge);
-            v.setViewVisibility(R.id.warn_widget_info_badge, badge == null ? View.GONE : View.VISIBLE);
-            if (badge != null) v.setImageViewBitmap(R.id.warn_widget_info_badge, badge);
-            v.setContentDescription(R.id.warn_widget_info_badge, z.optString("badge"));
+            boolean under = badgeUnder(c, id, z.optString("name"), badge);
+            fitName(c, id, v, z.optString("name"), under ? null : badge);
+            v.setViewVisibility(R.id.warn_widget_info_badge, badge == null || under ? View.GONE : View.VISIBLE);
+            v.setViewVisibility(R.id.warn_widget_info_badge_under, under ? View.VISIBLE : View.GONE);
+            int spot = under ? R.id.warn_widget_info_badge_under : R.id.warn_widget_info_badge;
+            if (badge != null) v.setImageViewBitmap(spot, badge);
+            v.setContentDescription(spot, z.optString("badge"));
             v.setTextViewText(R.id.warn_widget_info_text, colored(z.optString("text")));
             v.setViewVisibility(R.id.warn_widget_info_up, z.optString("up").isEmpty() ? View.GONE : View.VISIBLE);
             v.setTextViewText(R.id.warn_widget_info_up_text, colored(z.optString("up")));
@@ -265,7 +268,7 @@ public class WarnWidgetProvider extends AppWidgetProvider {
             int rows = buoys == null ? 0 : (Math.min(buoys.length(), BUOYS.length) + 3) / 4;
             // 글자를 크게 한 탓에 단추가 빠지게 되면, 다 들어갈 때까지 글만 조금씩 줄인다(「작게」보다 작아지지는 않는다). 「작게」로도 안 들어가는 단추를 위해 줄이지는 않는다
             float k = font(c), wide = mapSize(c, id)[0] - 16 - 28;
-            float full = mapSize(c, id)[1] - 16 - 44 - 10 - (sea.isEmpty() ? 0 : 52);   // 박스 바깥 여백 · 이름 줄 · 아래 여백 · 예보 단추
+            float full = mapSize(c, id)[1] - 16 - 44 - 10 - (under ? BADGE_DP + 6 : 0) - (sea.isEmpty() ? 0 : 52);   // 박스 바깥 여백 · 이름 줄 · 아래 여백 · 이름 아래로 내린 배지 · 예보 단추
             float buoyRoom = rows > 0 && full - infoHeight(z, 1, wide) >= 3 + 54 * rows ? 3 + 54 * rows : 0;
             while (k > 1 && full - infoHeight(z, k, wide) < buoyRoom) k = Math.max(1, k - .04f);
             float room = full - infoHeight(z, k, wide);
@@ -361,6 +364,13 @@ public class WarnWidgetProvider extends AppWidgetProvider {
         if (url.isEmpty()) return null;
         byte[] png = Base64.decode(url.substring(url.indexOf(',') + 1), Base64.DEFAULT);
         return BitmapFactory.decodeByteArray(png, 0, png.length);
+    }
+
+    /** 배지를 이름 아래로 내릴까 — 배지 옆 자리에 이름이 13dp 두 줄로도 다 안 들어갈 만큼 위젯이 좁을 때. 예: 5칸 홈 화면의 3칸 너비에서 「제주도남서쪽바깥먼바다」 */
+    private static boolean badgeUnder(Context c, int id, String name, Bitmap badge) {
+        if (badge == null) return false;
+        float room = mapSize(c, id)[0] - 16 - 14 - 44 - 6 - BADGE_DP * badge.getWidth() / (float) badge.getHeight();
+        return room * 1.7f < textWidth(name, 13, true);   // 두 줄은 낱말 자리에서 나뉘어 꽉 차지 않는다 → 2 대신 1.7
     }
 
     /**

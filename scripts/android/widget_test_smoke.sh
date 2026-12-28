@@ -56,6 +56,10 @@ adb shell input keyevent HOME; sleep 2; shot 4_changing; sleep 30; find_page; sh
 adb shell "run-as $P ls -la files"
 span | grep -q 폭 || LOST=1   # 홈 화면에서 위젯을 못 찾으면 끝에서 실패로 끝낸다
 tap 'warn_widget_map' 15 45; sleep 5; shot 5_zone; texts   # 가운데는 육지라 서해 쪽을 누른다
+# 정보가 열린 채 다른 구역(동해)을 누르면 닫히기만 한다(사용자 2026-12-28)
+tap 'warn_widget_map' 88 20; sleep 4; shot 5_other; texts
+grep -q 'warn_widget_info_close' u.xml && { echo '다른 구역을 눌렀는데 정보가 닫히지 않았다'; LOST=1; }
+tap 'warn_widget_map' 15 45; sleep 4
 tap 'warn_widget_buoy1' && { sleep 12; shot 6_buoy; texts; adb shell input keyevent BACK; sleep 3; }
 tap 'warn_widget_info_forecast' && { sleep 12; shot 7_forecast; texts; adb shell input keyevent BACK; sleep 3; }
 tap 'warn_widget_info_windy' && { sleep 15; shot 8_windy; texts; adb shell input tap 540 180; sleep 3; shot 9_closed; }   # 창 바깥을 누르면 닫힌다
@@ -71,7 +75,18 @@ wide() {
   adb shell am start -n $P/com.seagnal.app.widgettest.WidgetTestActivity; sleep 5; tap '홈 화면에 위젯 놓기'; sleep 5
   tap '(?i)add to home screen|add automatically|add'; sleep 4; adb shell input keyevent HOME; sleep 8; shot "$2"; span; adb shell input swipe 900 1200 100 1200 200; sleep 12; shot "${2}_next"; span
 }
-wide 480 14_narrow; wide 360 15_dense; adb shell wm density reset; sleep 5
+wide 480 14_narrow; wide 360 15_dense
+# 폭이 좁은 위젯(3칸) — 길게 눌러 오른쪽 손잡이를 왼쪽으로 끈다. 배지가 이름 아래로 내려가나
+adb shell wm density 540; sleep 10; adb shell input keyevent HOME; sleep 5; find_page
+tap 'warn_widget_map' 50 50; sleep 2; tap 'warn_widget_info_close'
+at=$(python3 -c "
+import re
+for n in re.findall(r'<node [^>]*>',open('u.xml',encoding='utf-8').read()):
+    if 'warn_widget_map\"' in n:
+        x1,y1,x2,y2=map(int,re.findall(r'\d+',re.search(r'bounds=\"([^\"]*)',n)[1]));print((x1+x2)//2,(y1+y2)//2,x2);break")
+set -- $at
+[ $# = 3 ] && { adb shell input swipe $1 $2 $1 $2 1500; sleep 2; shot 16_resize; adb shell input swipe $(($3-4)) $2 $(($3-260)) $2 1000; sleep 2; adb shell input tap 540 60; sleep 30; shot 16_small; span; tap 'warn_widget_map' 12 70; sleep 4; shot 16_small_zone; texts; }
+adb shell wm density reset; sleep 5
 adb logcat -d | grep -E "WarnWidget|WidgetTestServer|AndroidRuntime|RemoteViews|AppWidget|chromium.*CONSOLE" | tail -80 > shots/log.txt
 cat shots/log.txt
 adb shell "run-as $P ls files" | grep -q 'warn_widget_.*png' || { echo '위젯이 놓이지 않았거나 지도를 그리지 못했다'; exit 1; }

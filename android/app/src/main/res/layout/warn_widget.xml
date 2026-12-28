@@ -182,6 +182,16 @@
                     android:src="@drawable/warn_widget_close" />
             </LinearLayout>
 
+            <!-- 위젯이 좁아 이름 옆에 못 들어갈 때 쓰는 배지(둘 가운데 하나만 보인다) -->
+            <ImageView
+                android:id="@+id/warn_widget_info_badge_under"
+                android:layout_width="wrap_content"
+                android:layout_height="18dp"
+                android:layout_marginBottom="6dp"
+                android:adjustViewBounds="true"
+                android:scaleType="fitStart"
+                android:visibility="gone" />
+
             <TextView
                 android:id="@+id/warn_widget_info_text"
                 android:layout_width="match_parent"
