@@ -310,7 +310,7 @@
         // 로딩 스피너 (이미지 로딩 중 표시)
         var spinner = document.createElement('div');
         spinner.className = 'guide-popup-spinner';
-        spinner.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i>';
+        spinner.innerHTML = '<i class="fa-solid fa-spinner fa-spin sg-lg"></i>';
         body.appendChild(spinner);
 
         // 이미지 (처음엔 숨김, 로딩 완료 시 스피너 대체)

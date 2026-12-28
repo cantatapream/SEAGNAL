@@ -281,7 +281,7 @@
                     </button>
                 </div>
                 <div id="ac-list" style="position:relative;flex:1;min-height:0;overflow-y:auto;padding:12px;display:flex;flex-direction:column;gap:10px;">
-                    <div id="ac-empty" style="margin:auto;color:#64748b;font-size:0.85rem;"><i class="fa-solid fa-spinner fa-spin"></i> 불러오는 중...</div>
+                    <div id="ac-empty" style="margin:auto;color:#64748b;font-size:0.85rem;"><i class="fa-solid fa-spinner fa-spin sg-lg sg-over"></i> 불러오는 중...</div>
                 </div>
                 <div id="ac-composer" style="flex-shrink:0;border-top:1px solid rgba(255,255,255,0.08);"></div>
             </div>
@@ -735,7 +735,7 @@
         const busy = chat.sending || chat.compressing > 0;
         btn.disabled = busy;
         btn.style.opacity = busy ? '0.5' : '1';
-        btn.innerHTML = chat.sending ? '<i class="fa-solid fa-circle-notch fa-spin"></i>' : '<i class="fa-solid fa-paper-plane"></i>';
+        btn.innerHTML = chat.sending ? '<i class="fa-solid fa-circle-notch fa-spin sg-sm"></i>' : '<i class="fa-solid fa-paper-plane"></i>';
     }
 
     /** 바이트를 사람이 읽는 크기로. 예: 1258291 → '1.2MB' · 100352 → '98KB'. @param {number} b @returns {string} */
