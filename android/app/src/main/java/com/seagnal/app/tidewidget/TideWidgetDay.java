@@ -140,22 +140,24 @@ final class TideWidgetDay {
 
     static final int ROW = 43;   // 목록 한 줄(tide_widget_row.xml 42dp + 구분선 1dp)
     static final int NAV = 44, NAV_SLIM = 32;   // 날짜 띠(tide_widget.xml 의 두 줄과 같아야 한다)
+    /** 한 줄 날짜 띠의 높이 — 폭 370dp 를 넘으면 그만큼 높인다(촘촘한 화면에서 ‹ › 가 누르기 어려웠다. 사용자 2026-12-28 21:28). 예: slim(330) → 32 / slim(505) → 40 */
+    static int slim(int width) { return Math.round(NAV_SLIM * Math.max(1, Math.min(1.25f, width / 370f))); }
 
     /**
      * 위젯 높이를 날짜 띠·그래프·지역 목록에 나눈다. 목록 자리는 즐겨찾기 수와 상관없이 늘 같다 — 지역을 빼도 그래프 크기가 그대로다
      * (사용자 2026-12-27 「그래프의 크기는 유지하되 아래 하단의 리스트에 즐겨찾기 지역을 추가하세요」).
      * 목록은 마지막 줄이 반쯤 보이게 끊는다 — 딱 떨어지면 더 있는 줄 모른다.
      * 예: room(452, true, true) → 날짜 띠 44 · 목록 149 · 그래프 165 / room(268, true, false) → 날짜 띠 32 · 목록 0 · 그래프 161(기호 풀이 줄은 뺌)
-     * @param line 그래프 아래 글자 한 줄의 높이(배율 1 이면 19) @param week 두 줄 날짜 띠의 높이(보통 NAV)
+     * @param line 그래프 아래 글자 한 줄의 높이(배율 1 이면 19) @param week 두 줄 날짜 띠의 높이(보통 NAV) @param slim 한 줄 날짜 띠의 높이
      * @param height 위젯 높이 @param marks 정조·최강이 있나 @param places 지역 목록이 있는 종류(세로 5칸)인가
      */
-    static Room room(int height, boolean marks, boolean places, int line, int week) {
+    static Room room(int height, boolean marks, boolean places, int line, int week, int slim) {
         int body = height - 50;   // 위 여백 8 · 첫 줄 36 · 아래 여백 6
         float k = line / 18f;   // 글자 배율(줄 높이 = 19 × 배율 × .95)
         int big = Math.round(190 * Math.max(1, line / 22f));   // 목록 위에 남겨 두는 자리(그래프와 그 아래 글자 두 줄)
         // 3칸의 그래프도 5칸만큼 커야 한다(사용자 2026-12-28 13:20 「그래프도 세로 5칸에 표시된 그래프 크기 정도는 되어야해」) — 모자라면 날짜 띠를 한 줄로 줄이고 기호 풀이 줄을 뺀다
         boolean tight = body < 150 || (places ? body - week < 125 * k && body - week - big < ROW : body - week - 6 - (marks ? 2 : 1) * line < 165 * line / 19f);
-        int nav = tight ? NAV_SLIM : week;
+        int nav = tight ? slim : week;
         if (body - nav < 44) return new Room(0, 0, Math.max(44, body), false, false);   // 아주 낮으면 그래프만
         int rest = body - nav, free = rest - big, list = !places || free < ROW ? 0 : free < ROW + 20 ? ROW : (free - 20) / ROW * ROW + 20;
         int one = rest - list;
@@ -169,13 +171,13 @@ final class TideWidgetDay {
     /**
      * 글자형 위젯의 높이 나누기 — 날짜 띠는 늘 한 줄, 목록은 네 줄 반까지. 카드가 폭에 견줘 납작해지지 않게 먼저 자리를 준다.
      * 다른 지점이 넷 이하면 맨 아래 「추가하세요」 줄까지 온전히 보이게 맞춘다. 더 많으면 반쯤 보이게 끊어 더 있다고 알린다.
-     * 예: textRoom(649, 505, true, true, 31, 4) → 목록 215 · 가운데 그림 315
+     * 예: textRoom(649, 505, true, true, 31, 4) → 목록 215 · 가운데 그림 307
      * @param foot 조차·일출 줄이 있나(세로 3·5칸) @param places 지역 목록이 있는 종류(세로 5칸)인가 @param line 그 줄의 높이 @param others 목록에 나올 지점 수
      */
     static Room textRoom(int height, int width, boolean foot, boolean places, int line, int others) {
-        int rest = height - 50 - NAV_SLIM - (foot ? line + 6 : 0), free = rest - Math.round(width * .46f), all = (others + 1) * ROW;
+        int slim = slim(width), rest = height - 50 - slim - (foot ? line + 6 : 0), free = rest - Math.round(width * .46f), all = (others + 1) * ROW;
         int list = !foot || !places || free < ROW ? 0 : others <= 4 && all <= free ? all : free < ROW + 20 ? ROW : Math.min(4, (free - 20) / ROW) * ROW + 20;
-        return new Room(NAV_SLIM, list, Math.max(44, rest - list), false, foot);
+        return new Room(slim, list, Math.max(44, rest - list), false, foot);
     }
 
     /**

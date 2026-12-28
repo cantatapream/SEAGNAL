@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 날짜 띠의 ‹ › 화살표. -->
+<!-- 날짜를 넘기는 ‹ › 단추 — 날짜 띠(일주일씩)와 그래프형 2칸의 첫 줄(하루씩). 폭·바탕은 TideWidgetProvider.button 이 넣는다. -->
 <TextView xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools"
     android:id="@+id/tide_widget_arrow"
-    android:layout_width="22dp"
+    android:layout_width="wrap_content"
     android:layout_height="match_parent"
     android:gravity="center"
     android:includeFontPadding="false"
