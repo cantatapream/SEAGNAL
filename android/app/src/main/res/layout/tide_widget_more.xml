@@ -12,11 +12,12 @@
         android:id="@+id/tide_widget_more_text"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:background="@drawable/tide_widget_dash"
+        android:background="@drawable/tide_widget_btn"
         android:gravity="center"
         android:maxLines="1"
         android:minHeight="38dp"
         android:text="＋ 즐겨찾기 지역을 추가하세요"
-        android:textColor="#B9C3DD"
-        android:textSize="13.5dp" />
+        android:textColor="#FFFFFF"
+        android:textSize="13.5dp"
+        android:textStyle="bold" />
 </FrameLayout>

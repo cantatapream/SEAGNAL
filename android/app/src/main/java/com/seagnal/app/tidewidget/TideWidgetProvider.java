@@ -337,7 +337,8 @@ public class TideWidgetProvider extends AppWidgetProvider {
     private static void next(Context c, RemoteViews v, int id, int point, int side) {
         RemoteViews next = new RemoteViews(c.getPackageName(), R.layout.tide_widget_chip);
         next.setTextViewCompoundDrawables(R.id.tide_widget_chip, R.drawable.tide_widget_next, 0, 0, 0);
-        pad(c, next, side);
+        next.setInt(R.id.tide_widget_chip, "setBackgroundResource", R.drawable.tide_widget_btn_slim);
+        next.setViewPadding(R.id.tide_widget_chip, px(c, side), 0, px(c, side), px(c, 3));   // 바탕을 바꾸면 안드로이드가 안쪽 여백을 지운다
         next.setContentDescription(R.id.tide_widget_chip, "다음 지역");
         next.setOnClickPendingIntent(R.id.tide_widget_chip, select(c, id, point));
         v.addView(R.id.tide_widget_chips, next);
@@ -376,7 +377,8 @@ public class TideWidgetProvider extends AppWidgetProvider {
         RemoteViews b = new RemoteViews(c.getPackageName(), R.layout.tide_widget_chip);
         b.setTextViewText(R.id.tide_widget_chip, styled("[" + text + "]", can ? 0xFFFFFFFF : 0x40FFFFFF));
         size(b, R.id.tide_widget_chip, 22);
-        pad(c, b, 7);
+        if (can) b.setInt(R.id.tide_widget_chip, "setBackgroundResource", R.drawable.tide_widget_btn_slim);
+        b.setViewPadding(R.id.tide_widget_chip, px(c, 7), 0, px(c, 7), px(c, 5));
         if (can) {
             b.setContentDescription(R.id.tide_widget_chip, say);
             b.setOnClickPendingIntent(R.id.tide_widget_chip, day(c, id, off));
@@ -395,9 +397,9 @@ public class TideWidgetProvider extends AppWidgetProvider {
         v.addView(R.id.tide_widget_chips, b);
     }
     private static void pad(Context c, RemoteViews chip, int dp) {
-        int px = Math.round(dp * c.getResources().getDisplayMetrics().density);
-        chip.setViewPadding(R.id.tide_widget_chip, px, 0, px, 0);
+        chip.setViewPadding(R.id.tide_widget_chip, px(c, dp), 0, px(c, dp), 0);
     }
+    private static int px(Context c, int dp) { return Math.round(dp * c.getResources().getDisplayMetrics().density); }
 
     /** 일주일 날짜 띠. ‹ › 는 일주일씩. 조석표가 있는 날까지만 나온다. @param slim 낮은 위젯 — 요일과 날짜를 한 줄에 */
     private static void week(Context c, RemoteViews v, int id, int off, int last, long now, boolean slim, boolean wide, float k) {
@@ -433,7 +435,11 @@ public class TideWidgetProvider extends AppWidgetProvider {
         RemoteViews b = new RemoteViews(c.getPackageName(), R.layout.tide_widget_arrow);
         b.setTextViewText(R.id.tide_widget_arrow, text);
         b.setContentDescription(R.id.tide_widget_arrow, text.isEmpty() ? "" : say);
-        if (!text.isEmpty()) b.setOnClickPendingIntent(R.id.tide_widget_arrow, day(c, id, off));
+        if (!text.isEmpty()) {
+            b.setInt(R.id.tide_widget_arrow, "setBackgroundResource", R.drawable.tide_widget_btn_slim);
+            b.setViewPadding(R.id.tide_widget_arrow, 0, 0, 0, px(c, 5));
+            b.setOnClickPendingIntent(R.id.tide_widget_arrow, day(c, id, off));
+        }
         v.addView(row, b);
     }
 

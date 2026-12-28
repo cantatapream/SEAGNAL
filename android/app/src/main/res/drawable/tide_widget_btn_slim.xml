@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- tide_widget_btn.xml 과 같은 단추인데 누르는 자리보다 조금 작게 보인다(양옆 2dp · 위아래 4dp) — 좁은 줄의 >> 와 ‹ › -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:state_pressed="true">
+        <layer-list>
+            <item android:left="2dp" android:top="6dp" android:right="2dp" android:bottom="4dp">
+                <shape android:shape="rectangle">
+                    <solid android:color="#1A2442" />
+                    <corners android:radius="9dp" />
+                </shape>
+            </item>
+            <item android:left="2dp" android:top="6dp" android:right="2dp" android:bottom="5dp">
+                <shape android:shape="rectangle">
+                    <solid android:color="#7F90B8" />
+                    <corners android:radius="9dp" />
+                </shape>
+            </item>
+            <item android:left="2dp" android:top="7dp" android:right="2dp" android:bottom="5dp">
+                <shape android:shape="rectangle">
+                    <gradient android:angle="270" android:startColor="#4B5F8C" android:endColor="#364770" />
+                    <corners android:radius="9dp" />
+                </shape>
+            </item>
+        </layer-list>
+    </item>
+    <item>
+        <layer-list>
+            <item android:left="2dp" android:top="4dp" android:right="2dp" android:bottom="4dp">
+                <shape android:shape="rectangle">
+                    <solid android:color="#1A2442" />
+                    <corners android:radius="9dp" />
+                </shape>
+            </item>
+            <item android:left="2dp" android:top="4dp" android:right="2dp" android:bottom="7dp">
+                <shape android:shape="rectangle">
+                    <solid android:color="#7F90B8" />
+                    <corners android:radius="9dp" />
+                </shape>
+            </item>
+            <item android:left="2dp" android:top="5dp" android:right="2dp" android:bottom="7dp">
+                <shape android:shape="rectangle">
+                    <gradient android:angle="270" android:startColor="#4B5F8C" android:endColor="#364770" />
+                    <corners android:radius="9dp" />
+                </shape>
+            </item>
+        </layer-list>
+    </item>
+</selector>

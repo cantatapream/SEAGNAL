@@ -42,7 +42,7 @@ public class TideWidgetAlertActivity extends Activity {
         if (v instanceof ViewGroup) for (int i = 0; i < ((ViewGroup) v).getChildCount(); i++) enlarge(((ViewGroup) v).getChildAt(i), k);
         else if (v instanceof TextView) {
             ((TextView) v).setTextSize(TypedValue.COMPLEX_UNIT_PX, ((TextView) v).getTextSize() * k);
-            if (v.getId() != R.id.tide_widget_alert_close && v.getLayoutParams().width > 0) v.getLayoutParams().width = Math.round(v.getLayoutParams().width * k);   // 「해제 예정」 칸
+            if (v.getLayoutParams().width > 0) v.getLayoutParams().width = Math.round(v.getLayoutParams().width * k);   // 「해제 예정」 칸
         }
     }
 

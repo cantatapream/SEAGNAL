@@ -20,7 +20,8 @@
         #picks:empty { display: none; }
         #picks button { min-height: 44px; padding: 0 12px; border: 1px solid #e0a100; border-radius: 22px; background: #fff3bf; color: #5a3d00; font-family: inherit; font-size: calc(15px * var(--map-font-scale, 1)); font-weight: 700; }
         #picks button.off { border-color: #5b678f; background: #2a3150; color: #fff; }
-        #act { min-height: 48px; padding: 0 18px; border: 0; border-radius: 12px; background: #2563eb; color: #fff; font-family: inherit; font-size: calc(16px * var(--map-font-scale, 1)); font-weight: 700; }
+        #act { min-height: 48px; padding: 0 18px; border: 0; border-radius: 10px; background: linear-gradient(#3f7dff, #2059d8); box-shadow: inset 0 -3px #1a2442, inset 0 1px #9dbcff; color: #fff; font-family: inherit; font-size: calc(16px * var(--map-font-scale, 1)); font-weight: 700; }
+        #act:active { box-shadow: inset 0 -1px #1a2442, inset 0 1px #9dbcff; transform: translateY(2px); }   /* 창에서 확정하는 단추 하나만 밝은 파랑, 나머지는 남색(사용자 2026-12-28 21:00 3안) */
         #act .sg-spinner { --sg-s: 32px; --sg-c: currentColor; display: inline-block; margin-right: 10px; vertical-align: middle; }
         #act:disabled { opacity: .6; }
         #act[hidden] { display: none; }

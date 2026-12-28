@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 조석 위젯과 창의 단추 바탕 — 특보 위젯과 같은 도톰한 남색(사용자 2026-12-28 21:00 「3안에 다른 버튼과 같게로 하자」). 아래 턱 3dp, 누르면 2dp 내려앉는다.
+     색을 바꾸면 tide_widget_btn_slim.xml · client/tide_widget_pick.html 과 특보 위젯의 warn_widget_btn_buoy.xml 도 함께 -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:state_pressed="true">
+        <layer-list>
+            <item android:top="2dp">
+                <shape android:shape="rectangle">
+                    <solid android:color="#1A2442" />
+                    <corners android:radius="9dp" />
+                </shape>
+            </item>
+            <item android:top="2dp" android:bottom="1dp">
+                <shape android:shape="rectangle">
+                    <solid android:color="#7F90B8" />
+                    <corners android:radius="9dp" />
+                </shape>
+            </item>
+            <item android:top="3dp" android:bottom="1dp">
+                <shape android:shape="rectangle">
+                    <gradient android:angle="270" android:startColor="#4B5F8C" android:endColor="#364770" />
+                    <corners android:radius="9dp" />
+                </shape>
+            </item>
+        </layer-list>
+    </item>
+    <item>
+        <layer-list>
+            <item>
+                <shape android:shape="rectangle">
+                    <solid android:color="#1A2442" />
+                    <corners android:radius="9dp" />
+                </shape>
+            </item>
+            <item android:bottom="3dp">
+                <shape android:shape="rectangle">
+                    <solid android:color="#7F90B8" />
+                    <corners android:radius="9dp" />
+                </shape>
+            </item>
+            <item android:top="1dp" android:bottom="3dp">
+                <shape android:shape="rectangle">
+                    <gradient android:angle="270" android:startColor="#4B5F8C" android:endColor="#364770" />
+                    <corners android:radius="9dp" />
+                </shape>
+            </item>
+        </layer-list>
+    </item>
+</selector>

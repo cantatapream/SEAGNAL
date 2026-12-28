@@ -19,11 +19,12 @@
 
         <LinearLayout
             android:layout_width="match_parent"
-            android:layout_height="56dp"
+            android:layout_height="60dp"
+            android:background="@drawable/tide_widget_pick_head"
             android:gravity="center_vertical"
             android:orientation="horizontal"
             android:paddingLeft="18dp"
-            android:paddingRight="4dp">
+            android:paddingRight="12dp">
 
             <TextView
                 android:layout_width="0dp"
@@ -34,15 +35,15 @@
                 android:textSize="18sp"
                 android:textStyle="bold" />
 
-            <TextView
+            <ImageView
                 android:id="@+id/tide_widget_pick_close"
-                android:layout_width="48dp"
-                android:layout_height="48dp"
+                android:layout_width="42dp"
+                android:layout_height="42dp"
+                android:background="@drawable/tide_widget_btn"
                 android:contentDescription="닫기"
-                android:gravity="center"
-                android:text="✕"
-                android:textColor="#FFFFFF"
-                android:textSize="18sp" />
+                android:paddingBottom="2dp"
+                android:scaleType="center"
+                android:src="@drawable/tide_widget_close" />
         </LinearLayout>
 
         <FrameLayout
@@ -89,12 +90,20 @@
                     android:textColor="#D5DCEE"
                     android:textSize="16sp" />
 
-                <Button
+                <TextView
                     android:id="@+id/tide_widget_pick_retry"
                     android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
+                    android:layout_height="46dp"
                     android:layout_marginTop="16dp"
-                    android:text="다시 시도" />
+                    android:background="@drawable/tide_widget_btn"
+                    android:gravity="center"
+                    android:paddingLeft="20dp"
+                    android:paddingRight="20dp"
+                    android:paddingBottom="2dp"
+                    android:text="다시 시도"
+                    android:textColor="#FFFFFF"
+                    android:textSize="16sp"
+                    android:textStyle="bold" />
             </LinearLayout>
         </FrameLayout>
     </LinearLayout>

@@ -60,15 +60,16 @@
             <TextView
                 android:id="@+id/tide_widget_today"
                 android:layout_width="wrap_content"
-                android:layout_height="36dp"
+                android:layout_height="34dp"
                 android:layout_marginLeft="4dp"
-                android:background="@drawable/tide_widget_on"
+                android:background="@drawable/tide_widget_btn"
                 android:gravity="center"
                 android:maxLines="1"
                 android:paddingLeft="9dp"
                 android:paddingRight="9dp"
+                android:paddingBottom="2dp"
                 android:text="오늘로"
-                android:textColor="#161B2E"
+                android:textColor="#FFFFFF"
                 android:textSize="12.5dp"
                 android:textStyle="bold"
                 android:visibility="gone" />
@@ -110,18 +111,16 @@
                 android:layout_marginLeft="5dp"
                 android:contentDescription="달 모양" />
 
-            <TextView
+            <ImageView
                 android:id="@+id/tide_widget_add"
-                android:layout_width="36dp"
-                android:layout_height="36dp"
+                android:layout_width="32dp"
+                android:layout_height="34dp"
                 android:layout_marginLeft="4dp"
-                android:layout_marginRight="-4dp"
-                android:background="@drawable/tide_widget_button"
+                android:background="@drawable/tide_widget_btn"
                 android:contentDescription="조석 지점 편집"
-                android:gravity="center"
-                android:text="＋"
-                android:textColor="#FFFFFF"
-                android:textSize="16dp" />
+                android:paddingBottom="2dp"
+                android:scaleType="center"
+                android:src="@drawable/tide_widget_plus" />
         </LinearLayout>
 
         <TextView
@@ -137,8 +136,6 @@
             android:id="@+id/tide_widget_week"
             android:layout_width="match_parent"
             android:layout_height="44dp"
-            android:layout_marginLeft="-8dp"
-            android:layout_marginRight="-8dp"
             android:baselineAligned="false"
             android:orientation="horizontal"
             android:visibility="gone" />
@@ -147,8 +144,6 @@
             android:id="@+id/tide_widget_week_slim"
             android:layout_width="match_parent"
             android:layout_height="32dp"
-            android:layout_marginLeft="-8dp"
-            android:layout_marginRight="-8dp"
             android:baselineAligned="false"
             android:orientation="horizontal"
             android:visibility="gone" />
