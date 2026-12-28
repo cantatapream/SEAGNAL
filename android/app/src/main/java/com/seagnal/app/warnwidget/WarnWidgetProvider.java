@@ -22,6 +22,7 @@ import android.text.SpannableString;
 import android.text.Spanned;
 import android.text.style.AbsoluteSizeSpan;
 import android.text.style.ForegroundColorSpan;
+import android.text.style.LineHeightSpan;
 import android.text.style.StyleSpan;
 import android.util.Base64;
 import android.util.DisplayMetrics;
@@ -344,16 +345,27 @@ public class WarnWidgetProvider extends AppWidgetProvider {
             SpannableString s = new SpannableString(none ? name : name + "\n" + kind + value);
             int cut = name.length();
             s.setSpan(new StyleSpan(Typeface.BOLD), 0, cut, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-            s.setSpan(new AbsoluteSizeSpan(size(13 * big, room, name, true), true), 0, cut, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            int top = size(13 * big, room, name, true);
+            s.setSpan(new AbsoluteSizeSpan(top, true), 0, cut, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
             if (none) s.setSpan(new ForegroundColorSpan(0xFFFF6B6B), 0, cut, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
             else {
-                s.setSpan(new AbsoluteSizeSpan(size(11 * big, room, kind + value, false), true), cut + 1, s.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                int low = size(11 * big, room, kind + value, false);
+                s.setSpan(new AbsoluteSizeSpan(low, true), cut + 1, s.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                lineHeight(c, s, 0, cut + 1, top * 1.2f);
+                lineHeight(c, s, cut + 1, s.length(), low * 1.2f);
                 s.setSpan(new ForegroundColorSpan(0xFFA5E3FF), cut + 1, s.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
             }
             v.setTextViewText(BUOYS[k], s);
             v.setContentDescription(BUOYS[k], none ? name + " 관측값 없음" : s);   // 색으로만 알리는 것을 화면 읽어 주기에도
             v.setOnClickPendingIntent(BUOYS[k], openZone(c, "buoy", sea, b.optString("id")));
         }
+    }
+
+    /** 줄 높이를 글꼴과 상관없이 정한다 — 삼성 글꼴은 줄이 높아 이름과 수치가 벌어지고 단추 끝에 닿았다(2026-12-28 사용자 화면). 안드로이드 10부터(그 아래는 이 표시를 위젯에 못 넘긴다). */
+    private static void lineHeight(Context c, SpannableString s, int from, int to, float dp) {
+        if (Build.VERSION.SDK_INT < 29) return;
+        int px = Math.round(dp * c.getResources().getDisplayMetrics().density);
+        s.setSpan(new LineHeightSpan.Standard(px), from, to, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
     }
 
     /** 칸에 들어가는 가장 큰 글자 크기(dp, max 이하). 예: size(13, 60, "오륙도 등표", true) → 11 */
