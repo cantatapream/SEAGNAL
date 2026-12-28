@@ -23,7 +23,7 @@ final class TideWidgetTable {
     private static final int SLACK = 0xFF7FF0D8, PEAK = 0xFFC9A6FF;
 
     private final Canvas c;
-    private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.SUBPIXEL_TEXT_FLAG | Paint.LINEAR_TEXT_FLAG);   // 뒤의 둘이 없으면: 글자 폭이 반올림돼 「줄여서 맞춘」 글이 칸 밖으로 넘친다
     private final float u, k;   // k = 글자 배율(앱 설정 「글자 크기」, 보통이 1)
 
     private TideWidgetTable(Canvas c, float u, float k) { this.c = c; this.u = u; this.k = k; }
@@ -99,33 +99,38 @@ final class TideWidgetTable {
     /** 정조 칸 또는 최강 유속 칸. 두 칸의 크기는 늘 같다. @param size 시각 글자 크기(u) */
     private void box(boolean slack, TideWidgetCurrent.Marks marks, int now, float x, float y, float w, float h, float size) {
         border(x, y, w, h, slack ? 0xFF3F8F83 : 0xFF8264B8);
-        float small = Math.min(3.2f * u * k, h / 3.9f), left = x + 1.6f * u, mid = y + h / 2;
+        float small = Math.min(3.2f * u * Math.min(k, 1), h / 3.9f), left = x + 1.6f * u, mid = y + h / 2;
         if (slack) text("정조", left, mid + small * .36f, small, SLACK, true);
         else {
-            text("최강", left, mid - small * .76f, small, PEAK, true);
-            text("유속", left, mid + small * .36f, small, PEAK, true);
-            text("m/s", left, mid + small * 1.48f, small * .95f, DIM, false);
+            text("최강", left, mid - small * .2f, small, PEAK, true);
+            text("유속", left, mid + small * .92f, small, PEAK, true);
         }
         List<String[]> cells = new ArrayList<>();
         if (slack) for (int s : marks.slack) { if (now < 0 || s * 60 + 59 >= now) cells.add(new String[]{hour(s), ""}); }
-        else for (double[] q : marks.peaks) if (now < 0 || (int) q[0] * 60 + 59 >= now) cells.add(new String[]{hour((int) q[0]), String.format(Locale.US, " %.1f", q[1])});
+        else for (double[] q : marks.peaks) if (now < 0 || (int) q[0] * 60 + 59 >= now) cells.add(new String[]{hour((int) q[0]), String.format(Locale.US, " %.1fm/s", q[1])});
         if (cells.isEmpty()) {
             // 아침 시각을 못 받아 모르면 「없음」이라 하지 않는다
             boolean none = marks.whole && (slack ? marks.slack.isEmpty() : marks.peaks.isEmpty());
             fit(now < 0 || none ? "없음" : "오늘은 끝", x + w / 2, mid + size * u * k * .33f, 3.9f * u * k, w - 18 * u, DIM, false);
             return;
         }
-        float from = left + measure("최강", small, true) + 1.8f * u, room = x + w - from - 1.2f * u, s = size * u * k;
-        int cols = cells.size() == 1 ? 1 : 2, rows = (cells.size() + cols - 1) / cols;
+        // 정조는 늘 한 줄, 최강 유속은 둘까지 위아래·셋부터 두 칸씩. 칸 한가운데에 놓되 이름표에 닿으면 이름표 오른쪽 자리의 가운데에 (사용자 2026-12-28 17:53)
+        float from = left + measure("최강", small, true) + 1.2f * u, room = x + w - from - 1.1f * u, s = size * u * k;
+        int cols = slack ? cells.size() : cells.size() < 3 ? 1 : 2, rows = (cells.size() + cols - 1) / cols;
         for (int pass = 0; pass < 2; pass++) {   // 먼저 재어 보고 넘치면 그만큼 줄인다
-            float[] wide = new float[cols];
-            for (int i = 0; i < cells.size(); i++) wide[i % cols] = Math.max(wide[i % cols], measure(cells.get(i)[0], s, true) + measure(cells.get(i)[1], s * .74f, false));
-            float need = wide[0] + (cols > 1 ? wide[1] + s * .45f : 0);
+            float[] at = new float[cols + 1];   // 세로줄마다 왼쪽 끝
+            for (int j = 0; j < cols; j++) {
+                float wide = 0;
+                for (int i = j; i < cells.size(); i += cols) wide = Math.max(wide, measure(cells.get(i)[0], s, true) + measure(cells.get(i)[1], s, false));
+                at[j + 1] = at[j] + wide + s * .42f;
+            }
+            float need = at[cols] - s * .42f, start = x + (w - need) / 2;
+            if (start < from) start = from + (room - need) / 2;
             if (pass == 0) { s *= Math.min(1, Math.min(room / need, (h - 1.2f * u) / (rows * s * 1.24f))); continue; }
             for (int i = 0; i < cells.size(); i++) {
-                float cx = from + (i % cols == 0 ? 0 : wide[0] + s * .45f), cy = mid + (i / cols - (rows - 1) / 2f) * s * 1.24f + s * .36f;
+                float cx = start + at[i % cols], cy = mid + (i / cols - (rows - 1) / 2f) * s * 1.24f + s * .36f;
                 text(cells.get(i)[0], cx, cy, s, WHITE, true);
-                text(cells.get(i)[1], cx + measure(cells.get(i)[0], s, true), cy, s * .74f, DIM, false);
+                text(cells.get(i)[1], cx + measure(cells.get(i)[0], s, true), cy, s, DIM, false);
             }
         }
     }
