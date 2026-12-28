@@ -30,3 +30,4 @@ for f in $(grep -oE 'src="[^/"?][^"?]*' $D/tide_widget_pick.html | cut -c6-); do
 sed -i 's/widgettest\.WidgetTestActivity/widgettest.BothTestActivity/' scripts/android/widget_test_smoke.sh
 sed -i 's/com\.seagnal\.app\.tidetest/com.seagnal.app.staging/; s#\$P/\$W\.TideTestActivity#$P/com.seagnal.app.widgettest.BothTestActivity#g; s/top TideTestActivity/top BothTestActivity/; s/grep -q TideTestActivity/grep -q BothTestActivity/; s#shots#shots/tide#g' scripts/android/tide_test_smoke.sh
 sed -i 's/seq 16/seq 24/' scripts/android/tide_test_smoke.sh   # 특보 칸이 위에 있어 더 내려 가야 한다
+sed -i "s/^  tap '1\. 조석 지점 고르기'/  for i in 1 2 3 4 5 6; do [ -n \"\$(find '1. 조석 지점 고르기')\" ] \&\& break; adb shell input swipe 540 1700 540 1000 500; sleep 1; done; tap '1. 조석 지점 고르기'/" scripts/android/tide_test_smoke.sh
