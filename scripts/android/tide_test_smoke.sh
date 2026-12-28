@@ -93,7 +93,9 @@ tap tide_widget_add; sleep 8; top TideWidgetPickActivity; adb shell input keyeve
 put 2; adb shell input swipe 900 1200 100 1200 200; sleep 3; shot 13_small; put 3; adb shell input swipe 900 1200 100 1200 200; sleep 3; shot 14_mid
 # 글자 크기를 「크게」로 — 놓인 위젯이 바로 커지나
 adb shell am start -n $P/$W.TideTestActivity >/dev/null; sleep 3; for i in 1 2 3 4 5 6 7 8; do adb shell input swipe 540 700 540 2000 200; done; sleep 1
-tap '크게'; sleep 3; shot 15_font; adb shell input keyevent HOME; sleep 4; shot 16_large
+tap '크게'; sleep 3; shot 15_font
+adb shell input swipe 540 1700 540 700 500; sleep 2; shot 15_font_preview   # 앱 안의 미리보기도 커졌나
+adb shell input keyevent HOME; sleep 4; shot 16_large
 # 밤새 잔 휴대폰 흉내 — 통신이 끊긴 채 특보가 3시간 묵었다. 「확인중」이 나오고, 통신이 붙으면 사람이 손대지 않아도 새로 받아야 한다
 adb shell svc wifi disable; adb shell svc data disable; sleep 3
 python3 -c "
@@ -111,7 +113,7 @@ adb shell input keyevent HOME; sleep 2
 for i in 2 3 4 5; do adb shell input swipe 900 1200 100 1200 200; sleep 3; shot "19_text_page$i"; texts; done
 adb shell dumpsys appwidget | grep -A2 "id=.*" | grep -E "TideWidget(Provider|Mid|Small|Text|TextMid|TextSmall)[}/ ]" | sort -u
 adb shell "run-as $P ls -la files/tide_widget"
-adb logcat -d | grep -E " (TideWidget|TideTestServer|AndroidRuntime|RemoteViews|AppWidget[A-Za-z]*|Firebase[A-Za-z]*) *:" | tail -80 > shots/log.txt
+adb logcat -d | grep -E " (TideWidget|TideTest|TideTestServer|AndroidRuntime|RemoteViews|AppWidget[A-Za-z]*|Firebase[A-Za-z]*) *:" | tail -80 > shots/log.txt
 cat shots/log.txt
-grep -q "FATAL EXCEPTION" shots/log.txt && FAIL=1
+grep -qE "FATAL EXCEPTION|미리보기를 못" shots/log.txt && FAIL=1
 exit $FAIL

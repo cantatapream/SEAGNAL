@@ -8,12 +8,20 @@ import android.content.SharedPreferences;
 import android.graphics.Typeface;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.util.Log;
 import android.view.Gravity;
+import android.view.MotionEvent;
 import android.view.View;
+import android.view.ViewGroup;
+import android.widget.BaseAdapter;
 import android.widget.Button;
+import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
+import android.widget.ListView;
+import android.widget.RemoteViews;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -24,16 +32,26 @@ import org.json.JSONException;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 /**
  * 조석 시험용 앱의 첫 화면 — ① 지점 고르기(위젯의 ＋ 와 같은 지도 창) ② 그래프형·글자형, 세로 2·3·5칸 위젯을 미리보기로 골라 홈 화면에 추가.
  * 쓰던 앱과 다른 앱이라 그 앱의 즐겨찾기를 읽을 수 없어 여기서 따로 고른다(처음에는 다섯 곳이 들어 있다 — assets/tide_seed.json).
+ * 미리보기는 그림이 아니라 진짜 위젯을 그린 것이라 글자 크기를 누르면 함께 바뀐다(사용자 2026-12-28 22:11 「글자크기를 누르먄 아래있는 화면들도 그 크기에 맞춰서」).
  * 위젯과 같은 패키지에 둔 까닭: 보관소(TideWidgetStore)가 패키지 안에서만 열린다.
- * [연계] → TideWidgetPickActivity · TideWidgetProvider · TideWidgetStore
+ * [연계] → TideWidgetPickActivity · TideWidgetProvider.draw·preview · TideWidgetListService.Rows · TideWidgetStore
  */
 public class TideTestActivity extends Activity {
 
     private TextView picked;
+    private final FrameLayout[] shown = new FrameLayout[TideWidgetProvider.KINDS.length];
+    private final Handler ui = new Handler(Looper.getMainLooper());
+    private final ExecutorService work = Executors.newSingleThreadExecutor();
+    private final Runnable draw = this::draw;
 
     @Override
     protected void onCreate(Bundle b) {
@@ -97,16 +115,84 @@ public class TideTestActivity extends Activity {
         StringBuilder s = new StringBuilder();
         for (TideWidgetStore.Point p : TideWidgetStore.points(this)) s.append(s.length() == 0 ? "고른 지점: " : ", ").append(p.name);
         picked.setText(s.length() == 0 ? "아직 고른 지점이 없습니다" : s);
+        TideWidgetProvider.preview = () -> { ui.removeCallbacks(draw); ui.post(draw); };   // 글자 크기를 바꾸거나 특보·유속을 새로 받으면 불린다
+        TideWidgetJob.request(this);
+        draw();
     }
 
-    /** 위젯 한 가지 — 이름, 미리보기 그림, 「홈 화면에 추가」 단추. */
+    @Override
+    protected void onPause() {
+        super.onPause();
+        TideWidgetProvider.preview = null;
+        ui.removeCallbacks(draw);
+    }
+
+    @Override
+    protected void onDestroy() {
+        super.onDestroy();
+        work.shutdown();
+    }
+
+    /** 미리보기 여섯 개를 지금 글자 크기로 다시 그린다. 그림 만들기는 뒤에서, 화면에 붙이기만 화면 실에서 한다. */
+    private void draw() {
+        ui.removeCallbacks(draw);
+        ui.postDelayed(draw, 125000);   // 못 받은 채 2분이 지나면 물결 고리를 거둔다
+        for (int i = 0; i < shown.length; i++) {
+            int id = -1 - i, width = width(), height = height(TideWidgetProvider.KINDS[i]);
+            boolean text = TideWidgetProvider.KINDS[i].getSimpleName().contains("Text");
+            FrameLayout f = shown[i];
+            work.execute(() -> {
+                try {
+                    TideWidgetProvider.Drawn w = TideWidgetProvider.draw(this, id, width, height, System.currentTimeMillis());
+                    List<RemoteViews> rows = new ArrayList<>();
+                    if (w.list) {
+                        TideWidgetListService.Rows r = new TideWidgetListService.Rows(this, id, width, w.listHeight, text);
+                        r.onDataSetChanged();
+                        for (int n = 0; n < r.getCount(); n++) rows.add(r.getViewAt(n));
+                    }
+                    ui.post(() -> put(f, w.v, rows));
+                } catch (RuntimeException e) { Log.e("TideTest", "미리보기를 못 그림 " + id, e); }
+            });
+        }
+    }
+    private void put(FrameLayout f, RemoteViews v, List<RemoteViews> rows) {
+        if (isDestroyed()) return;
+        try {
+            View one = v.apply(this, f);
+            // 목록은 홈 화면에 놓인 위젯에서만 저절로 채워진다 → 여기서는 같은 줄을 직접 넣는다
+            ((ListView) one.findViewById(R.id.tide_widget_list)).setAdapter(new BaseAdapter() {
+                @Override public int getCount() { return rows.size(); }
+                @Override public Object getItem(int i) { return rows.get(i); }
+                @Override public long getItemId(int i) { return i; }
+                @Override public View getView(int i, View old, ViewGroup g) { return rows.get(i).apply(TideTestActivity.this, g); }
+            });
+            f.removeAllViews();
+            f.addView(one);
+        } catch (RuntimeException e) { Log.e("TideTest", "미리보기를 못 붙임", e); }   // 고정 그림이 그대로 남는다
+    }
+    /** 미리보기 크기(dp) — 가로는 화면에서 양옆 여백을 뺀 폭, 세로는 실제로 놓인 크기에서 얻은 비율(폭 330 에서 194·268·452, 505 에서 244·379·649). */
+    private int width() { return getResources().getConfiguration().screenWidthDp - 48; }
+    private int height(Class<?> widget) {
+        String n = widget.getSimpleName();
+        float more = (width() - 330) / 175f;
+        return Math.round(n.endsWith("Small") ? 194 + 50 * more : n.endsWith("Mid") ? 268 + 111 * more : 452 + 197 * more);
+    }
+
+    /** 위젯 한 가지 — 이름, 미리보기, 「홈 화면에 추가」 단추. @param preview 미리보기를 그리기 전(또는 못 그렸을 때) 보이는 그림 */
     private void kind(LinearLayout box, Class<?> widget, int preview, String name) {
         TextView t = text(box, name);
         t.setTypeface(Typeface.DEFAULT_BOLD);
         ImageView v = new ImageView(this);
         v.setImageResource(preview);
         v.setAdjustViewBounds(true);
-        box.addView(v, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        FrameLayout f = new FrameLayout(this) {
+            @Override public boolean onInterceptTouchEvent(MotionEvent e) { return true; }   // 미리보기 안의 단추는 눌리지 않는다. 화면 밀기는 된다
+        };
+        f.setDescendantFocusability(ViewGroup.FOCUS_BLOCK_DESCENDANTS);
+        f.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+        f.addView(v);
+        shown[Arrays.asList(TideWidgetProvider.KINDS).indexOf(widget)] = f;
+        box.addView(f, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, Math.round(height(widget) * getResources().getDisplayMetrics().density)));
         button(box, "홈 화면에 추가", b -> {
             boolean asked = Build.VERSION.SDK_INT >= 26
                     && AppWidgetManager.getInstance(this).requestPinAppWidget(new ComponentName(this, widget), null, null);

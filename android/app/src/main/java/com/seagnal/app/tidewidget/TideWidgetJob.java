@@ -27,7 +27,7 @@ public class TideWidgetJob extends JobService {
     /** 받을 것이 있으면 부탁한다(그릴 때마다 불러도 된다). 받을 것이 없거나 이미 부탁했으면 아무것도 하지 않는다. */
     static void request(Context c) {
         long now = System.currentTimeMillis();
-        if (TideWidgetProvider.ids(c).length == 0 || TideWidgetStore.points(c).isEmpty()) return;
+        if (TideWidgetProvider.ids(c).length == 0 && TideWidgetProvider.preview == null || TideWidgetStore.points(c).isEmpty()) return;
         boolean alerts = TideWidgetAlerts.stale(c, now);
         if (alerts) TideWidgetAlerts.ask(c, now);
         boolean currents = !currents(c, now).isEmpty();
@@ -46,12 +46,13 @@ public class TideWidgetJob extends JobService {
     /** 크게 나온 지역 가운데 정조·최강 예측이 오래된 곳들. */
     private static List<TideWidgetStore.Point> currents(Context c, long now) {
         List<TideWidgetStore.Point> pts = TideWidgetStore.points(c), need = new ArrayList<>();
-        for (int id : TideWidgetProvider.ids(c)) {
-            if (pts.isEmpty()) break;
-            TideWidgetStore.Point pt = pts.get(TideWidgetStore.index(c, id, pts));
-            if (!need.contains(pt) && TideWidgetCurrent.stale(c, pt.id, now)) need.add(pt);
-        }
+        if (pts.isEmpty()) return need;
+        for (int id : TideWidgetProvider.ids(c)) add(c, need, pts.get(TideWidgetStore.index(c, id, pts)), now);
+        if (TideWidgetProvider.preview != null) add(c, need, pts.get(0), now);
         return need;
+    }
+    private static void add(Context c, List<TideWidgetStore.Point> need, TideWidgetStore.Point pt, long now) {
+        if (!need.contains(pt) && TideWidgetCurrent.stale(c, pt.id, now)) need.add(pt);
     }
 
     @Override

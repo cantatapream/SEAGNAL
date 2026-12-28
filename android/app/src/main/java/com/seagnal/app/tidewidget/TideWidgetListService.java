@@ -106,7 +106,7 @@ public class TideWidgetListService extends RemoteViewsService {
         return v;
     }
 
-    private static final class Rows implements RemoteViewsFactory {
+    static final class Rows implements RemoteViewsFactory {
         private final Context c; private final int widgetId, width, height; private final boolean text;
         private List<TideWidgetStore.Point> rows = new ArrayList<>();
         private int off;

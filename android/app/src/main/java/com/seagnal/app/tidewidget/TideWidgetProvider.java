@@ -61,6 +61,7 @@ public class TideWidgetProvider extends AppWidgetProvider {
     }
     /** 이 위젯의 종류(클래스 이름). 예: "com.seagnal.app.tidewidget.TideWidgetTextMid" */
     private static String kind(Context c, int id) {
+        if (id < 0) return KINDS[-1 - id].getName();   // 앱 화면 안의 미리보기
         android.appwidget.AppWidgetProviderInfo info = AppWidgetManager.getInstance(c).getAppWidgetInfo(id);
         return info == null ? "" : info.provider.getClassName();
     }
@@ -83,8 +84,16 @@ public class TideWidgetProvider extends AppWidgetProvider {
         return out;
     }
 
+    /**
+     * 앱 화면 안에 띄운 미리보기를 다시 그리는 일. 화면이 떠 있는 동안만 있다(지금은 시험용 앱의 첫 화면만 쓴다).
+     * 미리보기의 위젯 번호는 -1 부터 -6 까지 — KINDS 의 순서.
+     */
+    static volatile Runnable preview;
+
     /** 놓인 조석 위젯을 모두 다시 그리게 한다(앱·지도 창에서 부른다). 신호로 보내야 정조 예측도 그 길에서 받는다. */
     static void refresh(Context c) {
+        Runnable p = preview;
+        if (p != null) p.run();
         if (ids(c).length > 0) c.sendBroadcast(new Intent(c, TideWidgetProvider.class).setAction(ACTION_TICK));
     }
 
@@ -131,12 +140,14 @@ public class TideWidgetProvider extends AppWidgetProvider {
 
     /** 그린 결과 — 화면, 지역 목록이 있나, 다음에 다시 그려야 할 때(밀리초). */
     static final class Drawn {
-        final RemoteViews v; boolean list; long next = Long.MAX_VALUE;
+        final RemoteViews v; boolean list; int listHeight; long next = Long.MAX_VALUE;
         Drawn(RemoteViews v) { this.v = v; }
     }
 
     /** 갱신 예약은 위젯 모두가 하나를 함께 쓴다 → 늘 전부 그려 가장 이른 때로 잡는다. */
     static synchronized void drawAll(Context c) {
+        Runnable p = preview;
+        if (p != null) p.run();
         int[] ids = ids(c);
         if (ids.length == 0) return;
         AppWidgetManager m = AppWidgetManager.getInstance(c);
@@ -202,6 +213,7 @@ public class TideWidgetProvider extends AppWidgetProvider {
         TideWidgetDay.Room room = text ? TideWidgetDay.textRoom(height, width, !flat, places(c, id), Math.round(19 * Math.max(1, k * .95f)), pts.size() - 1) : full ? new TideWidgetDay.Room(0, 0, height - TideWidgetGraph.HEAD, false, false) : TideWidgetDay.room(height, marks.any(), places(c, id), Math.round(19 * Math.max(1, k * .95f)), tall, slim);
         if (!text && room.graph < 62) marks = new TideWidgetCurrent.Marks();   // 아주 낮으면 그래프가 뭉개지지 않게 정조·최강을 뺀다
         out.list = room.list > 0;
+        out.listHeight = room.list;
         boolean wide = seen >= 285, mid = seen >= 240;
         show(v, R.id.tide_widget_message, false);
 
