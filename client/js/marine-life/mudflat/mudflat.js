@@ -211,7 +211,7 @@
 
         var spinner = document.createElement('div');
         spinner.className = 'guide-popup-spinner';
-        spinner.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i>';
+        spinner.innerHTML = '<i class="fa-solid fa-spinner fa-spin sg-lg"></i>';
         body.appendChild(spinner);
 
         var img = document.createElement('img');

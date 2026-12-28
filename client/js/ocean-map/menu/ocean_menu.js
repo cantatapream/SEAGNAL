@@ -730,7 +730,7 @@
                 '<i class="fa-solid fa-bars" aria-hidden="true"></i><span class="om-menu-label">전체 메뉴</span>' +
                 '<span class="om-count" hidden></span></button>' +
             '<div id="om-subs" hidden></div>' +
-            '<div id="om-loading" role="status" hidden><i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i><span>불러오는 중입니다...</span></div>' +
+            '<div id="om-loading" role="status" hidden><i class="fa-solid fa-spinner fa-spin sg-lg" aria-hidden="true"></i><span>불러오는 중입니다...</span></div>' +
             '<div id="om-backdrop" data-om="close" hidden></div>' +
             '<aside id="om-sidebar" aria-label="해양종합정보 메뉴" aria-hidden="true">' +
                 '<button type="button" class="om-handle" data-om="close" aria-label="메뉴 접기">' +

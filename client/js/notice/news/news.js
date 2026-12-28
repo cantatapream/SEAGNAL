@@ -208,7 +208,7 @@
         st.date = d; st.openId = null; st.loading = true; st.onToday = d === todayKst();
         renderDateline();
         var list = document.getElementById('news-list');
-        if (list && !quiet) list.innerHTML = '<div class="news-empty"><i class="fa-solid fa-circle-notch fa-spin"></i> 불러오는 중…</div>';
+        if (list && !quiet) list.innerHTML = '<div class="news-empty"><i class="fa-solid fa-circle-notch fa-spin sg-lg sg-over"></i> 불러오는 중…</div>';
         return fetch(api('/api/news?date=' + encodeURIComponent(d)))
             .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
             .then(function (j) {

@@ -95,7 +95,7 @@ async function loadPromoComments(postId, allowComments) {
         + '</div>'
         + '</div>'
         + '<div id="comment-list-area" class="comment-list-area">'
-        + '<div class="comment-loading"><i class="fa-solid fa-circle-notch fa-spin"></i></div>'
+        + '<div class="comment-loading"><i class="fa-solid fa-circle-notch fa-spin sg-lg"></i></div>'
         + '</div>'
         + '</div>';
 
