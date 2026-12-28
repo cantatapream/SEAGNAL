@@ -185,18 +185,22 @@ public class WarnWidgetProvider extends AppWidgetProvider {
         for (int id : ids) draw(c, id, true);
     }
 
+    /** 홈 화면에 놓지 않고 앱 화면에 보여 주는 위젯(번호 0)의 크기. [연계] ← 시험용 앱의 WarnWidgetPreview */
+    static final Bundle PREVIEW = new Bundle();
+    private static Bundle options(Context c, int id) { return id == AppWidgetManager.INVALID_APPWIDGET_ID ? PREVIEW : AppWidgetManager.getInstance(c).getAppWidgetOptions(id); }
+
     /**
      * 위젯의 가로 크기(dp). 못 받으면 처음 크기로 본다. 예: 가로 전체 → 367
      * [연계] zoom()·mapSize() 가 함께 쓴다. zoom() 이 mapSize() 를 부르면 안 된다 — mapSize() 는 제목 줄 높이를, 제목 줄 높이는 zoom() 을 불러 끝없이 돈다(2026-12-28 14번째 시험용 앱에서 지도가 안 나온 까닭).
      */
     private static int width(Context c, int id) {
-        int w = AppWidgetManager.getInstance(c).getAppWidgetOptions(id).getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH);
+        int w = options(c, id).getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH);
         return w > 0 ? Math.max(w, 120) : 340;
     }
 
     /** 위젯 안에서 지도가 차지하는 크기(dp). 세로 화면의 실제 크기 = 최소 너비 × 최대 높이. 못 받으면 처음 크기로 본다. */
     static int[] mapSize(Context c, int id) {
-        int h = AppWidgetManager.getInstance(c).getAppWidgetOptions(id).getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT);
+        int h = options(c, id).getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT);
         return new int[] { width(c, id), h > 0 ? Math.max(h - headDp(c, id), 80) : 340 };
     }
 
@@ -207,6 +211,13 @@ public class WarnWidgetProvider extends AppWidgetProvider {
     }
 
     static void draw(Context c, int id, boolean busy) {
+        RemoteViews v = view(c, id, busy);
+        try { AppWidgetManager.getInstance(c).updateAppWidget(id, v); }
+        catch (RuntimeException e) { Log.w(TAG, "위젯 " + id + " 표시 실패", e); }
+    }
+
+    /** 위젯 하나의 화면. @param busy 새로 고치는 중 표시 [연계] ← draw · 시험용 앱의 WarnWidgetPreview */
+    static RemoteViews view(Context c, int id, boolean busy) {
         RemoteViews v = new RemoteViews(c.getPackageName(), R.layout.warn_widget);
         v.setOnClickPendingIntent(R.id.warn_widget_open, openMap(c, id));
         v.setOnClickPendingIntent(R.id.warn_widget_refresh, broadcast(c, ACTION_REFRESH));
@@ -229,8 +240,7 @@ public class WarnWidgetProvider extends AppWidgetProvider {
         v.setViewVisibility(R.id.warn_widget_busy, busy || (map == null && !bad) ? View.VISIBLE : View.GONE);
         if (map != null) v.setImageViewBitmap(R.id.warn_widget_map, Build.VERSION.SDK_INT < 31 ? roundBottom(c, map) : map);
         if (map != null) addHits(c, id, v);
-        try { AppWidgetManager.getInstance(c).updateAppWidget(id, v); }
-        catch (RuntimeException e) { Log.w(TAG, "위젯 " + id + " 표시 실패", e); }
+        return v;
     }
 
     /**

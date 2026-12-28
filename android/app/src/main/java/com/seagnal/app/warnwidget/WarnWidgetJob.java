@@ -160,15 +160,21 @@ public class WarnWidgetJob extends JobService {
         if (again) { again = false; schedule(getApplicationContext()); }
     }
 
+    /** 지도 그림을 만드는 웹 화면의 주소. [연계] ← render · 시험용 앱의 WarnWidgetPreview */
+    static Uri.Builder page(Context c, int id) {
+        int[] s = WarnWidgetProvider.mapSize(c, id);
+        return Uri.parse(SERVER + "/warn_widget.html").buildUpon()
+                .appendQueryParameter("w", String.valueOf(s[0])).appendQueryParameter("h", String.valueOf(s[1]))
+                .appendQueryParameter("px", String.format(Locale.US, "%.3f", WarnWidgetProvider.scale(c, s)))
+                .appendQueryParameter("view", WarnWidgetStore.view(c, id)).appendQueryParameter("zones", WarnWidgetStore.zones(c))
+                .appendQueryParameter("font", String.valueOf(WarnWidgetProvider.font(c, id)));
+    }
+
     @SuppressLint("SetJavaScriptEnabled")
     private void render(int id) {
         int[] s = WarnWidgetProvider.mapSize(this, id);
         String key = key(id);
-        Uri.Builder u = Uri.parse(SERVER + "/warn_widget.html").buildUpon()
-                .appendQueryParameter("w", String.valueOf(s[0])).appendQueryParameter("h", String.valueOf(s[1]))
-                .appendQueryParameter("px", String.format(Locale.US, "%.3f", WarnWidgetProvider.scale(this, s)))
-                .appendQueryParameter("view", WarnWidgetStore.view(this, id)).appendQueryParameter("zones", WarnWidgetStore.zones(this))
-                .appendQueryParameter("font", String.valueOf(WarnWidgetProvider.font(this, id)));
+        Uri.Builder u = page(this, id);
         if (!reason.isEmpty()) u.appendQueryParameter("count", reason);
         reason = "";   // 위젯이 여럿이어도 휴대폰마다 1건
 

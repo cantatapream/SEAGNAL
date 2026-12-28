@@ -39,6 +39,14 @@ PY
 adb install -r "$1"
 adb logcat -c
 adb shell am start -n $P/com.seagnal.app.widgettest.WidgetTestActivity; sleep 6; shot 1_app
+# 글자 크기를 누르면 그 아래 미리보기가 따라 바뀐다(특보·조석을 함께 넣은 앱에만 단추가 있다). 특보 → 조석 차례로 내려 가며 찍는다
+down() { adb shell input swipe 540 1800 540 700 800; sleep 2; }
+up() { for i in 1 2 3 4 5 6; do adb shell input swipe 540 600 540 2000 150; done; sleep 2; }
+for i in 1 2 3 4 5 6; do tap '(✓ )?작게' && break; sleep 10; done
+if grep -q '작게' u.xml; then
+  for s in 작게 크게 보통; do up; tap "(✓ )?$s"; sleep 15; shot "1_font_${s}_1"; for n in 2 3 4 5; do down; shot "1_font_${s}_$n"; done; done
+  up
+fi
 # 관심해역을 먼저 고르고 위젯을 놓는다 → 첫 지도가 두 바다에 맞춰져야 한다
 for i in 1 2 3 4 5 6; do tap '관심해역 고르기' && break; sleep 10; done; sleep 3
 tap '울산앞바다'; tap '경북남부앞바다'; shot 1_zones; tap '확인'; sleep 2
@@ -69,7 +77,7 @@ tap 'warn_widget_refresh'; sleep 1; shot 12_refreshing; sleep 25; shot 13_refres
 # (지도 창에서 지도를 끌어 저장한 뒤라 15 45 는 구역 밖일 수 있다 → 끌렸든 아니든 바다인 자리를 누른다)
 # 글자를 「크게」로(특보·조석을 함께 넣은 앱에만 단추가 있다)
 adb shell am start -n $P/com.seagnal.app.widgettest.WidgetTestActivity; sleep 4
-tap '크게' && { adb shell input keyevent HOME; sleep 30; find_page; shot 13_large; tap 'warn_widget_map' 32 60; sleep 4; shot 13_large_zone; tap 'warn_widget_buoy1' && { sleep 10; shot 13_large_buoy; adb shell input keyevent BACK; sleep 3; }; tap 'warn_widget_info_close'; }
+up; tap '크게' && { adb shell input keyevent HOME; sleep 30; find_page; shot 13_large; tap 'warn_widget_map' 32 60; sleep 4; shot 13_large_zone; tap 'warn_widget_buoy1' && { sleep 10; shot 13_large_buoy; adb shell input keyevent BACK; sleep 3; }; tap 'warn_widget_info_close'; }
 # 화면 폭이 다른 휴대폰에서도 가로 전체로 놓이나 — 좁은 화면(360dp)·촘촘한 화면(480dp)
 wide() {
   adb shell wm density "$1"; sleep 8

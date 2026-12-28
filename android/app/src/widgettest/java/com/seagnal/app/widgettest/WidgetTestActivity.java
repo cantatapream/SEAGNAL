@@ -10,9 +10,11 @@ import android.os.Bundle;
 import android.view.Gravity;
 import android.widget.Button;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import com.seagnal.app.warnwidget.WarnWidgetPreview;
 import com.seagnal.app.warnwidget.WarnWidgetProvider;
 
 import java.util.ArrayList;
@@ -52,10 +54,11 @@ public class WidgetTestActivity extends Activity {
         String s = names.size() == ZONES.length ? "" : String.join(",", names);
         p.edit().putString("zones", s).apply();
         WarnWidgetProvider.setZones(a, s);
+        WarnWidgetPreview.redraw();
         Toast.makeText(a, s.isEmpty() ? "위젯이 전국을 보여 줍니다." : "위젯이 고른 " + names.size() + "곳에 맞춰집니다.", Toast.LENGTH_LONG).show();
     }
 
-    /** 특보 위젯 칸 — 놓기 단추와 관심해역 고르기. 특보·조석을 함께 넣은 시험용 앱(scripts/android/widget_both/BothTestActivity)도 쓴다. */
+    /** 특보 위젯 칸 — 놓기 단추·관심해역 고르기·미리보기. 특보·조석을 함께 넣은 시험용 앱(scripts/android/widget_both/BothTestActivity)도 쓴다. */
     static LinearLayout warnPart(Activity a) {
         LinearLayout box = new LinearLayout(a);
         box.setOrientation(LinearLayout.VERTICAL);
@@ -76,6 +79,7 @@ public class WidgetTestActivity extends Activity {
         box.addView(t);
         box.addView(put);
         box.addView(zones);
+        box.addView(new WarnWidgetPreview(a));
         return box;
     }
 
@@ -94,6 +98,9 @@ public class WidgetTestActivity extends Activity {
         t.setPadding(0, 0, 0, gap);
         box.addView(t);
         box.addView(warnPart(this));
-        setContentView(box);
+        ScrollView scroll = new ScrollView(this);
+        scroll.setFitsSystemWindows(true);
+        scroll.addView(box);
+        setContentView(scroll);
     }
 }
