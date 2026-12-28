@@ -24,6 +24,17 @@
     if (+q.get('font')) document.documentElement.style.setProperty('--map-font-scale', +q.get('font'));
     // 주소에 적힌 글이 팝업 제목에 그대로 들어간다 → 앱이 아는 구역 이름만 받는다
     if (!Object.prototype.hasOwnProperty.call(WINDY_URL_MAPPING, zone)) return close();
+    // 부이 창 네모 칸의 그림 기호(아래 줄이 바로 창을 열고 끝나므로 그보다 먼저) — [색 이름(warn_widget_zone.html 의 .wz-*), 선]. 파도 파랑 · 바람 주황 · 물과 공기 초록
+    var ICON = {
+        wave: ['wz-sea', '<path d="M2 9c2.5-3 5-3 7 0s4.5 3 7 0 4-2 6-1M2 16c2.5-3 5-3 7 0s4.5 3 7 0 4-2 6-1"/>'],
+        max: ['wz-sea', '<path d="M12 3v13M7 8l5-5 5 5M3 20c3-2 6-2 9 0s6 2 9 0"/>'],
+        period: ['wz-sea', '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'],
+        wind: ['wz-wind', '<path d="M3 9h11a3 3 0 1 0-3-3M3 14h15a3 3 0 1 1-3 3M3 19h7"/>'],
+        gust: ['wz-wind', '<path d="M2 7h9M2 12h13M2 17h9M16 6l6 6-6 6"/>'],
+        temp: ['wz-air', '<path d="M10 14V5a2 2 0 1 1 4 0v9a4 4 0 1 1-4 0zM12 11v6"/>'],
+        humid: ['wz-air', '<path d="M12 3c4 5 6 8 6 11a6 6 0 0 1-12 0c0-3 2-6 6-11z"/>'],
+        press: ['wz-air', '<path d="M4 17a9 9 0 1 1 16 0M12 14l4-5"/>']
+    };
     if (show === 'buoy') return buoyWindow((BUOY_MAPPING[zone] || []).filter(function (b) { return b.id === q.get('buoy'); })[0]);
     window.trackUsage(show === 'windy' ? 'widget.warn_windy' : 'widget.warn_forecast');
     if (show === 'windy') {
@@ -56,22 +67,24 @@
             // 하나도 못 받은 것과 이 부이만 값이 없는 것은 다르다
             if (!Object.keys(all).length) { body.textContent = '관측 자료를 불러오지 못했습니다. 잠시 뒤 다시 열어 주세요.'; return; }
             var has = function (v) { return v !== null && v !== undefined; };
-            var put = function (name, v, unit, digits) {
+            // 값마다 네모 칸 하나 — 그림 기호 · 이름 · 값(사용자 2026-12-28 「2안이 좋겠어」). 재지 않는 값은 칸을 만들지 않는다
+            var put = function (icon, name, v, unit, digits) {
                 if (!has(v)) return;
                 var cell = document.createElement('div'), dt = document.createElement('dt'), dd = document.createElement('dd');
+                cell.innerHTML = '<svg class="' + ICON[icon][0] + '" viewBox="0 0 24 24" aria-hidden="true">' + ICON[icon][1] + '</svg>';
                 dt.textContent = name; dd.textContent = v.toFixed(digits === undefined ? 1 : digits) + unit;
                 cell.append(dt, dd); list.append(cell);
             };
             if (o) {
-                put('유의파고', o.waveHeight, 'm'); put('최대파고', o.waveHeightMax, 'm');
-                put('풍속', o.windSpeed, 'm/s' + (has(o.windDirection) ? ' ' + DIR[Math.round(o.windDirection / 22.5) % 16] : ''));
-                put('돌풍', o.windGust, 'm/s'); put('수온', o.waterTemp, '°C'); put('기온', o.airTemp, '°C');
-                put('파주기', o.wavePeriod, '초'); put('기압', o.pressure, 'hPa'); put('습도', o.humidity, '%', 0);
+                put('wave', '유의파고', o.waveHeight, 'm'); put('max', '최대파고', o.waveHeightMax, 'm'); put('period', '파주기', o.wavePeriod, '초');
+                put('wind', '풍속' + (has(o.windDirection) ? ' · ' + DIR[Math.round(o.windDirection / 22.5) % 16] : ''), o.windSpeed, 'm/s');
+                put('gust', '돌풍', o.windGust, 'm/s'); put('temp', '수온', o.waterTemp, '°C'); put('temp', '기온', o.airTemp, '°C');
+                put('humid', '습도', o.humidity, '%', 0); put('press', '기압', o.pressure, 'hPa');
             }
             if (!list.children.length) { body.textContent = '해당 부이에서는 기상정보가 관측되지 않았습니다.'; return; }
-            var tm = /^\d{4}(\d{2})(\d{2})(\d{2})(\d{2})/.exec(o.tm || ''), at = document.createElement('p');
-            at.textContent = tm ? '관측시간 ' + tm[1] + '.' + tm[2] + '. ' + tm[3] + ':' + tm[4] : '';
-            body.replaceChildren(list, at);
+            var tm = /^\d{4}(\d{2})(\d{2})(\d{2})(\d{2})/.exec(o.tm || '');
+            box.querySelector('small').textContent = tm ? tm[1] + '.' + tm[2] + '. ' + tm[3] + ':' + tm[4] + ' 관측' : '';
+            body.replaceChildren(list);
         });
     }
 })();
