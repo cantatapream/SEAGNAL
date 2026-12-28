@@ -56,7 +56,8 @@ final class TideWidgetWarn {
         final List<Warn> badges = new ArrayList<>(), lines = new ArrayList<>();
         String unknown = "";
         boolean checking;   // unknown 이지만 지금 받아 보는 중
-        boolean any() { return !badges.isEmpty() || !unknown.isEmpty(); }
+        /** 그릴 배지가 있나 — 받아 보는 중이면 「모름」 배지 대신 물결 고리가 돈다 */
+        boolean shown() { return !badges.isEmpty() || !unknown.isEmpty() && !checking; }
     }
 
     private TideWidgetWarn() { }

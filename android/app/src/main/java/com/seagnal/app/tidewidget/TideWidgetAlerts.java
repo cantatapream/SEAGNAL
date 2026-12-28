@@ -24,7 +24,7 @@ import java.util.Iterator;
  * [지점 → 구역] res/raw/tide_widget_zones.json : points = {"72":[앞바다 번호, 항구 안쪽 번호(-1 = 없음), 육지 번호(-1 = 없음)]}
  *               2026-12-27 특보구역 도형으로 지점 1,557곳을 미리 계산한 표다. 구역이 개편되거나 지점이 늘면 다시 만들어야 한다.
  * [보관] files/tide_widget/alerts.json : {"seaAt":받은 때,"landAt":받은 때,"sea":{"구역":{"c":지금,"u":다음}},"land":{"L…":{…}}}
- * [못 받으면] 1시간이 지난 자료는 쓰지 않는다 — 받아 보는 2분 동안은 「특보확인중」, 그래도 안 되면 「특보확인못함」. 「특보 없음」과 헷갈리지 않게.
+ * [못 받으면] 1시간이 지난 자료는 쓰지 않는다 — 받아 보는 2분 동안은 물결 고리, 그래도 안 되면 「특보확인못함」. 「특보 없음」과 헷갈리지 않게.
  * [연계] ← TideWidgetJob(받기) · TideWidgetProvider · TideWidgetListService · TideWidgetAlertActivity
  *        → GET /api/weather-alerts(풍랑·바다 태풍) · GET /api/gale-status(강풍·육지 태풍) · TideWidgetWarn(규칙)
  */
@@ -70,7 +70,7 @@ final class TideWidgetAlerts {
         if (at == 0 || at > now) TideWidgetStore.setAsked(c, at = now);
         return at;
     }
-    /** 「확인중」을 「확인못함」으로 바꿔 그릴 때. 확인 중이 아니면 0 */
+    /** 물결 고리를 「확인못함」으로 바꿔 그릴 때. 확인 중이 아니면 0 */
     static long giveUp(Context c, long now) {
         long at = TideWidgetStore.asked(c);
         return at > 0 && at <= now && now - at < WAIT ? at + WAIT : 0;

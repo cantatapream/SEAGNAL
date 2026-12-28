@@ -84,6 +84,9 @@ final class TideWidgetStore {
     /** 특보를 받아 달라고 처음 부탁한 때(받고 나면 0) — TideWidgetAlerts.ask */
     static long asked(Context c) { return prefs(c).getLong("asked", 0); }
     static void setAsked(Context c, long at) { prefs(c).edit().putLong("asked", at).apply(); }
+    /** 정조·최강을 받기 시작한 때(다 받거나 실패하면 0) — TideWidgetCurrent.waiting */
+    static long waiting(Context c) { return prefs(c).getLong("waiting", 0); }
+    static void setWaiting(Context c, long at) { prefs(c).edit().putLong("waiting", at).apply(); }
     static String font(Context c) { return prefs(c).getString("font", "medium"); }
     /** @return 바뀌었으면 true(위젯을 다시 그린다) */
     static boolean setFont(Context c, String size) {

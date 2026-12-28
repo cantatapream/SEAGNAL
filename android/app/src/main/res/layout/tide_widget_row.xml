@@ -30,6 +30,16 @@
             android:textSize="14.5dp"
             android:textStyle="bold" />
 
+        <ProgressBar
+            android:id="@+id/tide_widget_row_wait"
+            android:layout_width="32dp"
+            android:layout_height="32dp"
+            android:layout_marginLeft="8dp"
+            android:indeterminate="true"
+            android:indeterminateDrawable="@drawable/tide_widget_spin"
+            android:indeterminateOnly="true"
+            android:visibility="gone" />
+
         <ImageView
             android:id="@+id/tide_widget_row_badge"
             android:layout_width="wrap_content"

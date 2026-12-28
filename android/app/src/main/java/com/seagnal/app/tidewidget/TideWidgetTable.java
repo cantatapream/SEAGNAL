@@ -31,6 +31,16 @@ final class TideWidgetTable {
     /** 앱 설정 「글자 크기」 → 배율. 「보통」이 시안 크기다. */
     static float font(String size) { return "small".equals(size) ? .9f : "large".equals(size) ? 1.1f : 1; }
 
+    /** 정조·최강을 받는 중 — 칸 자리에 테두리만 그린다. 물결 고리는 TideWidgetProvider.waiting 이 그 위에서 돌린다 */
+    static final String WAIT = "WAIT";
+    /** 그 칸에서 고리가 돌 자리. @return {왼쪽에 비울 폭, 고리의 가운데 높이}(dp) */
+    static float[] waitAt(int width, int height, float k, boolean big) {
+        float u = width / 94.4f;
+        return big ? new float[]{0, height - low(u, height, k) / 2} : new float[]{left(u, width) + 1.3f * u, (height + 1.4f * u) / 2};
+    }
+    private static float low(float u, float h, float k) { return Math.min(14 * u * Math.max(1, k), h * .34f); }   // 정조·최강 칸의 높이
+    private static float left(float u, float w) { return (w - 1.3f * u) * 1.12f / 2.12f; }   // 세로 2칸에서 만조·간조 카드의 폭
+
     /**
      * 가운데 그림. @param width,height 크기(dp) @param dp 1dp 의 픽셀 수 @param now 그날 0시부터 지난 분(오늘이 아니면 -1)
      * @param why 정조·최강을 못 보여 주는 까닭(없으면 빈 글) @param big 세로 3·5칸 — 물 높이를 함께 쓰고 정조·최강을 카드 아래에 둔다. 아니면 카드 오른쪽에
@@ -49,11 +59,11 @@ final class TideWidgetTable {
         String part = why.isEmpty() && marks.last < 23 ? (marks.last + 1) + "시부터는 아직 예측이 없습니다" : "";
         float note = part.isEmpty() ? 0 : 5.2f * u * k;
         if (!big) {
-            float left = (w - gap) * 1.12f / 2.12f, x = left + gap;
+            float left = left(u, w), x = left + gap;
             tiles(t, now, 0, top, left, h - top, false);
             if (!why.isEmpty()) {
                 border(x, top, w - x, h - top, 0xFF46507A);
-                wrap(why, x, top, w - x, h - top, 3.9f * u * k);
+                if (!why.equals(WAIT)) wrap(why, x, top, w - x, h - top, 3.9f * u * k);
                 return;
             }
             float each = (h - top - note - gap) / 2;
@@ -62,10 +72,12 @@ final class TideWidgetTable {
             if (note > 0) fit(part, x + (w - x) / 2, h - 1.1f * u, 3 * u * k, w - x, DIM, false);
             return;
         }
-        float low = why.isEmpty() ? Math.min(14 * u * Math.max(1, k), h * .34f) : 0;   // 정조·최강 칸의 높이
-        if (!why.isEmpty()) note = 6 * u * k;
+        boolean wait = why.equals(WAIT);
+        float low = why.isEmpty() || wait ? low(u, h, k) : 0;
+        if (!why.isEmpty() && !wait) note = 6 * u * k;
         tiles(t, now, 0, top, w, h - top - note - (low > 0 ? low + gap : 0), true);
-        if (low > 0) {
+        if (wait) border(0, h - low, w, low, 0xFF46507A);
+        else if (low > 0) {
             box(true, marks, now, 0, h - note - low, (w - gap) / 2, low, 4.5f);
             box(false, marks, now, (w + gap) / 2, h - note - low, (w - gap) / 2, low, 4.5f);
         }

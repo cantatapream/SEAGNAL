@@ -33,7 +33,7 @@ final class TideWidgetCurrent {
     static final String SERVER = "https://seagnal-server.fly.dev";
     private static final String API = SERVER + "/api/ocean";
     private static final double FAR_KM = 15;   // 앱 화면(tide_points_layer.js FAR_KM)과 같다 — 예측 칸이 이보다 멀면 보여 주지 않는다
-    private static final long EVERY = 3 * 3600000L;
+    private static final long EVERY = 3 * 3600000L, WAIT = 2 * 60000L;
 
     /** 오늘의 정조 시각들과 하루 중 가장 센 때. peakHour 가 -1 이면 없음. */
     static final class Marks {
@@ -89,6 +89,21 @@ final class TideWidgetCurrent {
         return off > 2 ? "정조·최강은 모레까지만 나옵니다" : "정조·최강 예측을 아직 받지 못했습니다";
     }
 
+    /** 지금 지나간 시각을 채우고 있는 지점(없으면 0) — 그래프 왼쪽에서 물결 고리가 돈다 */
+    static volatile int filling;
+
+    /** 그날 정조·최강이 아직 없고 지금 받아 보는 중인가. @param off 오늘부터 며칠 뒤 */
+    static boolean waiting(Context c, int id, long now, int off) {
+        if (off > 2 || giveUp(c, now) == 0) return false;
+        JSONObject days = read(c, id).optJSONObject("days");
+        return days == null || days.length() > 0 && stale(c, id, now) && !days.has(TideWidgetDay.key(now, off));
+    }
+    /** 기다리는 표시를 거둘 때. 받는 중이 아니면 0 — 통신이 안 될 때 고리가 끝없이 돌지 않게 2분까지만 돈다 */
+    static long giveUp(Context c, long now) {
+        long at = TideWidgetStore.waiting(c);
+        return at > 0 && at <= now && now - at < WAIT ? at + WAIT : 0;
+    }
+
     /** 다시 받을 때가 됐나 — 받은 지 3시간이 지났거나 받은 적이 없다. */
     static boolean stale(Context c, int id, long now) {
         long at = read(c, id).optLong("at");
@@ -121,7 +136,7 @@ final class TideWidgetCurrent {
             boolean more = false;
             for (int h = 0; days.has(today) && h < TideWidgetDay.minuteOfDay(now) / 60; h++) {
                 if (!Double.isNaN(v[h])) continue;
-                if (!more) TideWidgetProvider.refresh(c);   // 지금 이후 것부터 먼저 보인다
+                if (!more) { filling = pt.id; TideWidgetProvider.refresh(c); }   // 지금 이후 것부터 먼저 보인다
                 more = true;
                 try {
                     JSONObject r = get(String.format(Locale.US, "%s/khoa-stream-nearest?lat=%.5f&lon=%.5f&date=%s&hour=%02d", API, pt.lat, pt.lon, today, h), null);
@@ -135,6 +150,8 @@ final class TideWidgetCurrent {
         } catch (IOException | JSONException e) {
             Log.i("TideWidget", "정조 예측을 못 받음(다음에 다시): " + e);
             return false;
+        } finally {
+            filling = 0;
         }
     }
 

@@ -54,7 +54,8 @@
         });
         $('act').hidden = !_picks.length;
         $('act').disabled = _busy;
-        $('act').textContent = _busy ? '저장하는 중' : [add ? add + '곳 추가' : '', off ? off + '곳 빼기' : ''].filter(Boolean).join(' · ');
+        if (_busy) $('act').innerHTML = '<i class="sg-spinner"></i>저장하는 중';
+        else $('act').textContent = [add ? add + '곳 추가' : '', off ? off + '곳 빼기' : ''].filter(Boolean).join(' · ');
     }
     function _say(t) { $('msg').textContent = t || ''; }
 

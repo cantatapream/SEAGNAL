@@ -30,7 +30,9 @@ public class TideWidgetJob extends JobService {
         if (TideWidgetProvider.ids(c).length == 0 || TideWidgetStore.points(c).isEmpty()) return;
         boolean alerts = TideWidgetAlerts.stale(c, now);
         if (alerts) TideWidgetAlerts.ask(c, now);
-        if (alerts || !currents(c, now).isEmpty()) schedule(c, 0);
+        boolean currents = !currents(c, now).isEmpty();
+        if (currents && TideWidgetStore.waiting(c) == 0) TideWidgetStore.setWaiting(c, now);
+        if (alerts || currents) schedule(c, 0);
     }
 
     private static void schedule(Context c, long delay) {
@@ -65,8 +67,15 @@ public class TideWidgetJob extends JobService {
                     if (ok) TideWidgetProvider.refresh(c);   // 특보부터 바로 보인다
                 }
                 boolean got = false;
-                for (TideWidgetStore.Point pt : currents(c, now)) got |= TideWidgetCurrent.fetch(c, pt, now);
+                for (TideWidgetStore.Point pt : currents(c, now)) {
+                    TideWidgetStore.setWaiting(c, System.currentTimeMillis());   // 통신이 안 돼 미뤄졌던 것도 지금부터 다시 센다
+                    TideWidgetProvider.drawAll(c);
+                    got |= TideWidgetCurrent.fetch(c, pt, now);
+                }
+                boolean waited = TideWidgetStore.waiting(c) > 0;
+                TideWidgetStore.setWaiting(c, 0);
                 if (got) TideWidgetProvider.refresh(c);
+                else if (waited) TideWidgetProvider.drawAll(c);   // 못 받았다 — 고리만 거둔다(refresh 는 곧바로 또 받으러 가서 끝이 없다)
             } finally {
                 jobFinished(p, false);
                 running = false;

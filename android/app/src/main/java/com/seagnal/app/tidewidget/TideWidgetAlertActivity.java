@@ -60,6 +60,7 @@ public class TideWidgetAlertActivity extends Activity {
         long now = System.currentTimeMillis();
         TideWidgetWarn.Result r = TideWidgetAlerts.of(this, id, now);
         ViewGroup box = findViewById(R.id.tide_widget_alert_box);
+        if (checking) findViewById(R.id.tide_widget_alert_wait).setVisibility(View.VISIBLE);
         boolean later = false;
         for (TideWidgetWarn.Warn w : r.lines) {
             View v = item(box);

@@ -106,20 +106,20 @@ final class TideWidgetGraph {
 
     /**
      * 특보 배지 묶음 한 장 — 하나면 가운데, 둘이면 작게 위아래. 묶음 전체가 단추 하나라 높이는 늘 첫 줄 높이(36dp)다.
-     * 발효 중 = 색을 채움(경보는 빨간 테두리) · 예비 = 옅은 바탕에 점선 · 확인 중·확인 못 함 = 회색 점선
+     * 발효 중 = 색을 채움(경보는 빨간 테두리) · 예비 = 옅은 바탕에 점선 · 확인 못 함 = 회색 점선(확인 중에는 배지 대신 물결 고리)
      * @param k 글자 배율(둘이면 첫 줄 높이 36dp 안에 드는 1.2 까지)
      * @param small 목록 줄이나 좁은 위젯이면 조금 작게
      */
     static Bitmap badges(TideWidgetWarn.Result r, boolean small, float k, float dp) {
         List<TideWidgetWarn.Warn> list = new ArrayList<>(r.badges);
-        if (!r.unknown.isEmpty() && list.size() < 2) list.add(null);
+        if (!r.unknown.isEmpty() && !r.checking && list.size() < 2) list.add(null);
         boolean two = list.size() > 1;
         float size = two ? 9.5f : small ? 10.5f : 12, high = two ? 14 : small ? 18 : 22, pad = two ? 4 : small ? 3.5f : 5, w = 0;
         if (two) k = Math.min(k, 1.2f);
         float h = 36 / k;
         Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
         p.setTypeface(Typeface.DEFAULT_BOLD); p.setTextSize(size); p.setLetterSpacing(-.03f);
-        for (TideWidgetWarn.Warn x : list) w = Math.max(w, p.measureText(badge(r, x)) + pad * 2);
+        for (TideWidgetWarn.Warn x : list) w = Math.max(w, p.measureText(badge(x)) + pad * 2);
         Bitmap b = bitmap(w * k, 36, dp);
         Canvas c = new Canvas(b);
         c.scale(dp * k, dp * k);
@@ -138,14 +138,14 @@ final class TideWidgetGraph {
                 p.setPathEffect(null);
             }
             p.setStyle(Paint.Style.FILL); p.setColor(on && x.kind.equals("강풍") ? 0xFF06240F : WHITE); p.setTextAlign(Paint.Align.CENTER);
-            c.drawText(badge(r, x), w / 2, y + high / 2 + size * .36f, p);
+            c.drawText(badge(x), w / 2, y + high / 2 + size * .36f, p);
             y += high + 2;
         }
         return b;
     }
     /** 앱 지도와 같은 색 — 강풍 초록, 태풍 빨강, 풍랑 파랑 */
     static int color(TideWidgetWarn.Warn w) { return w.kind.equals("강풍") ? 0xFF22C55E : w.kind.equals("태풍") ? 0xFFDC2626 : 0xFF2F62E6; }
-    static String badge(TideWidgetWarn.Result r, TideWidgetWarn.Warn w) { return w != null ? w.name() : r.checking ? "특보확인중" : "특보확인못함"; }
+    static String badge(TideWidgetWarn.Warn w) { return w != null ? w.name() : "특보확인못함"; }
 
     /** 이미 자리를 잡은 것들 — 글자가 서로 덮지 않게 본다. */
     private final List<RectF> taken = new ArrayList<>();

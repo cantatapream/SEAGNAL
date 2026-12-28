@@ -28,6 +28,19 @@
                 android:textColor="#12305C"
                 android:textSize="19dp"
                 android:textStyle="bold" />
+
+            <!-- 창을 열고 새로 받아 보는 동안 -->
+            <ProgressBar
+                android:id="@+id/tide_widget_alert_wait"
+                android:layout_width="@dimen/tide_widget_spin"
+                android:layout_height="@dimen/tide_widget_spin"
+                android:layout_gravity="center_horizontal"
+                android:layout_marginTop="14dp"
+                android:contentDescription="특보를 확인하는 중"
+                android:indeterminate="true"
+                android:indeterminateDrawable="@drawable/tide_widget_spin"
+                android:indeterminateOnly="true"
+                android:visibility="gone" />
         </LinearLayout>
     </ScrollView>
 

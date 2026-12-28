@@ -41,15 +41,23 @@ public class TideWidgetListService extends RemoteViewsService {
         TideWidgetDay.Event next = t == null ? null : TideWidgetDay.next(t.events, min);
         if (off > 0 && next != null && !next.high) next = TideWidgetDay.next(t.events, next.min);
         TideWidgetWarn.Result warn = off > 0 ? new TideWidgetWarn.Result() : TideWidgetAlerts.of(c, pt.id, now);
-        v.setViewVisibility(R.id.tide_widget_row_badge, warn.any() ? View.VISIBLE : View.GONE);
-        if (warn.any()) {
+        Intent alert = new Intent().putExtra(TideWidgetProvider.EXTRA_POINT, pt.id).putExtra(TideWidgetProvider.EXTRA_OPEN, TideWidgetProvider.OPEN_ALERT);
+        v.setViewVisibility(R.id.tide_widget_row_wait, warn.checking ? View.VISIBLE : View.GONE);
+        if (warn.checking) {
+            used += 40;
+            v.setContentDescription(R.id.tide_widget_row_wait, TideWidgetProvider.describe(warn));
+            v.setOnClickFillInIntent(R.id.tide_widget_row_wait, alert);
+        }
+        v.setViewVisibility(R.id.tide_widget_row_badge, warn.shown() ? View.VISIBLE : View.GONE);
+        if (warn.shown()) {
             Bitmap b = TideWidgetGraph.badges(warn, true, k, TideWidgetProvider.density(c));
             used += b.getWidth() / TideWidgetProvider.density(c) + 8;
             v.setImageViewBitmap(R.id.tide_widget_row_badge, b);
             v.setContentDescription(R.id.tide_widget_row_badge, TideWidgetProvider.describe(warn));
-            v.setOnClickFillInIntent(R.id.tide_widget_row_badge, new Intent().putExtra(TideWidgetProvider.EXTRA_POINT, pt.id).putExtra(TideWidgetProvider.EXTRA_OPEN, TideWidgetProvider.OPEN_ALERT));
+            v.setOnClickFillInIntent(R.id.tide_widget_row_badge, alert);
         }
-        int graph = next == null ? 0 : wide ? (warn.any() ? 54 : 86) : warn.any() ? 0 : 56;
+        boolean mark = warn.checking || warn.shown();
+        int graph = next == null ? 0 : wide ? (mark ? 54 : 86) : mark ? 0 : 56;
         v.setViewVisibility(R.id.tide_widget_row_graph, graph == 0 ? View.GONE : View.VISIBLE);
         v.setTextViewText(R.id.tide_widget_row_mul, next == null ? "" : t.mulddae);
         v.setTextViewText(R.id.tide_widget_row_kind, next == null ? "조석표 없음" : next.high ? "만조" : "간조");

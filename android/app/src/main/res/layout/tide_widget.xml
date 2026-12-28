@@ -73,6 +73,17 @@
                 android:textStyle="bold"
                 android:visibility="gone" />
 
+            <!-- 특보를 받아 보는 동안 배지 자리에서 도는 물결 고리 -->
+            <ProgressBar
+                android:id="@+id/tide_widget_badge_wait"
+                android:layout_width="32dp"
+                android:layout_height="32dp"
+                android:layout_marginLeft="4dp"
+                android:indeterminate="true"
+                android:indeterminateDrawable="@drawable/tide_widget_spin"
+                android:indeterminateOnly="true"
+                android:visibility="gone" />
+
             <!-- 특보 배지 묶음(그림 한 장) — 누르면 발표·발효·해제 창 -->
             <ImageView
                 android:id="@+id/tide_widget_badge"
@@ -118,7 +129,6 @@
             android:layout_width="match_parent"
             android:layout_height="match_parent"
             android:gravity="center"
-            android:text="불러오는 중"
             android:textColor="#B9C3DD"
             android:textSize="14dp" />
 
@@ -225,4 +235,45 @@
             android:scrollbars="none"
             android:visibility="gone" />
     </LinearLayout>
+
+    <!-- 정조·최강을 받는 동안. 자리(안쪽 여백)는 TideWidgetProvider.waiting 이 정한다 -->
+    <LinearLayout
+        android:id="@+id/tide_widget_wait"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:baselineAligned="false"
+        android:gravity="top|center_horizontal"
+        android:orientation="horizontal"
+        android:visibility="gone">
+
+        <ProgressBar
+            android:layout_width="@dimen/tide_widget_spin_slot"
+            android:layout_height="@dimen/tide_widget_spin_slot"
+            android:contentDescription="정조·최강 불러오는 중"
+            android:indeterminate="true"
+            android:indeterminateDrawable="@drawable/tide_widget_spin"
+            android:indeterminateOnly="true" />
+
+        <TextView
+            android:id="@+id/tide_widget_wait_text"
+            android:layout_width="wrap_content"
+            android:layout_height="@dimen/tide_widget_spin_slot"
+            android:layout_marginLeft="10dp"
+            android:gravity="center_vertical"
+            android:maxLines="1"
+            android:text="정조·최강"
+            android:textColor="#FFFFFF"
+            android:textSize="14dp" />
+    </LinearLayout>
+
+    <!-- 위젯을 막 놓아 아직 아무것도 그리지 못한 동안 -->
+    <ProgressBar
+        android:id="@+id/tide_widget_loading"
+        android:layout_width="@dimen/tide_widget_spin"
+        android:layout_height="@dimen/tide_widget_spin"
+        android:layout_gravity="center"
+        android:contentDescription="불러오는 중"
+        android:indeterminate="true"
+        android:indeterminateDrawable="@drawable/tide_widget_spin"
+        android:indeterminateOnly="true" />
 </FrameLayout>

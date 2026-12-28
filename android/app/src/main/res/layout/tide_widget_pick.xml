@@ -63,8 +63,8 @@
                 android:background="#99161B2E">
 
                 <ProgressBar
-                    android:layout_width="44dp"
-                    android:layout_height="44dp"
+                    android:layout_width="@dimen/tide_widget_spin"
+                    android:layout_height="@dimen/tide_widget_spin"
                     android:layout_gravity="center"
                     android:contentDescription="불러오는 중"
                     android:indeterminateDrawable="@drawable/tide_widget_spin"
