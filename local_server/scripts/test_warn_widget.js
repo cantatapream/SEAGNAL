@@ -136,11 +136,9 @@ const ADV = { wrnTp: '풍랑', wrnLvl: '주의보', tmEf: '2026-01-02 03:00', tm
     check('같은 이름의 부이와 등표를 가려 적는다', new Set(busan).size === busan.length && busan.includes('오륙도 등표'), busan);
     check('부이가 없는 바다·육지는 빈 목록', win.WarnWidget.buoys('').length === 0 && win.WarnWidget.buoys('동해남부남쪽바깥먼바다').length === 0);
     check('값이 없는 부이는 「값 없음」 대신 이름만 빨갛게', !prov.includes('"값 없음"') && prov.includes('none ? name : name + "\\n"') && prov.includes('0xFFFF6B6B'));
-    // 기다리는 곳마다 앱의 물결 고리 — 글만 있거나 빈 화면이 남지 않게
-    const mapHtml = read('client/warn_widget.html'), spin = (h) => h.includes('css/spinner.css') && h.includes('class="sg-spinner"');
-    check('지도 창·부이 창·윈디·창이 뜰 때 모두 물결 고리', spin(mapHtml) && spin(zoneHtml) && /wz-windy[\s\S]*sg-spinner/.test(zoneJs)
-        && read('client/js/warn-widget/warn_widget_run.js').includes("$('ww-busy').hidden = true")
-        && ['map', 'zone'].every((n) => read(`android/app/src/main/res/layout/warn_widget_${n}.xml`).includes('@drawable/warn_widget_spin')));
+    const mapJs = read('client/js/warn-widget/warn_widget_map.js');
+    check('배경은 앱의 「기본맵」이고 한 번 받은 조각은 휴대폰에 둔다', /const KHOA_LAYER_A\s+= '(\w+)'/.exec(read('client/js/ocean-map/map/ocean_map.js'))[1] === /oceanCreateKhoaLayer\('(\w+)'\)/.exec(mapJs)[1] && mapJs.includes("indexedDB.open('seagnal_widget_map'"));
+    check('위젯의 빈 자리도 누름을 받는다(비면 홈 화면 앱이 우리 앱을 연다)', prov.includes('setOnClickPendingIntent(android.R.id.background'));
     check('부이 단추가 관측 창을 연다', prov.includes('openZone(c, "buoy", sea, b.optString("id"))') && zoneJs.includes("show === 'buoy'") && zoneHtml.includes('id="wz-buoy"'));
     // 관심해역 → 첫 지도
     const sync = read('client/js/warn-widget/warn_widget_sync.js'), cap = read('client/capacitor-plugins.js'), handed = (saved) => {

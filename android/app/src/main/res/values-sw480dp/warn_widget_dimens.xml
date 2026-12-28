@@ -1,6 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<!-- 화면을 촘촘하게 쓰는 휴대폰 — 같은 dp 가 눈에 작다. 설명은 values/warn_widget_dimens.xml -->
-<resources>
-    <dimen name="warn_widget_spin">104dp</dimen>
-    <dimen name="warn_widget_spin_card">144dp</dimen>
-</resources>

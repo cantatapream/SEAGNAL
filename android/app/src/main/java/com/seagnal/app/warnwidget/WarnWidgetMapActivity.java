@@ -37,7 +37,7 @@ public class WarnWidgetMapActivity extends Activity {
     private static final int MIN_DP = 440;
 
     private WebView web;
-    private View busy, error;
+    private View error;
     private int widgetId;
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -46,7 +46,6 @@ public class WarnWidgetMapActivity extends Activity {
         super.onCreate(b);
         widgetId = getIntent().getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID);
         setContentView(R.layout.warn_widget_map);
-        busy = findViewById(R.id.warn_widget_map_busy);
         error = findViewById(R.id.warn_widget_map_error);
         findViewById(R.id.warn_widget_map_root).setOnClickListener(v -> finish());   // 창 바깥
         findViewById(R.id.warn_widget_map_close).setOnClickListener(v -> finish());
@@ -63,14 +62,13 @@ public class WarnWidgetMapActivity extends Activity {
         card.setLayoutParams(p);
 
         web = findViewById(R.id.warn_widget_map_web);
-        web.setBackgroundColor(0);   // 화면이 뜨기 전에는 뒤의 로딩 표시가 보이게(카드가 같은 남색이다)
+        web.setBackgroundColor(0xFF161B2D);
         web.getSettings().setJavaScriptEnabled(true);
         web.getSettings().setDomStorageEnabled(true);
         web.getSettings().setTextZoom(100);   // MainActivity 와 같다 — 글자 크기로 배치가 깨지지 않게
         web.addJavascriptInterface(new Bridge(), "SeagnalWarnWidget");
         web.setWebViewClient(new WebViewClient() {
             @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) { return true; }
-            @Override public void onPageFinished(WebView v, String url) { busy.setVisibility(View.GONE); }
             @Override public void onReceivedError(WebView v, WebResourceRequest r, WebResourceError e) {
                 if (r.isForMainFrame()) error.setVisibility(View.VISIBLE);
             }
@@ -83,7 +81,6 @@ public class WarnWidgetMapActivity extends Activity {
 
     private void load() {
         error.setVisibility(View.GONE);
-        busy.setVisibility(View.VISIBLE);
         web.loadUrl(Uri.parse(WarnWidgetJob.SERVER + "/warn_widget.html").buildUpon()
                 .appendQueryParameter("view", WarnWidgetStore.view(this, widgetId)).appendQueryParameter("zones", WarnWidgetStore.zones(this))
                 .appendQueryParameter("font", String.valueOf(WarnWidgetProvider.font(this))).build().toString());

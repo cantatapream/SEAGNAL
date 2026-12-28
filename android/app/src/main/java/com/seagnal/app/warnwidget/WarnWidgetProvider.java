@@ -196,6 +196,8 @@ public class WarnWidgetProvider extends AppWidgetProvider {
         RemoteViews v = new RemoteViews(c.getPackageName(), R.layout.warn_widget);
         v.setOnClickPendingIntent(R.id.warn_widget_open, openMap(c, id));
         v.setOnClickPendingIntent(R.id.warn_widget_refresh, broadcast(c, ACTION_REFRESH));
+        // 누를 것이 없는 자리(제목 줄의 빈 곳)를 비워 두면 누름이 홈 화면 앱으로 넘어가 우리 앱이 열린다(조석 위젯에서 사용자 삼성 휴대폰 확인 2026-12-28) → 제목과 같게 「정보 닫기」
+        v.setOnClickPendingIntent(android.R.id.background, zone(c, id, -1));
         v.setInt(R.id.warn_widget_head, "setImageAlpha", 255 * (100 - WarnWidgetStore.clear(c, id)) / 100);
 
         long at = WarnWidgetStore.okAt(c);

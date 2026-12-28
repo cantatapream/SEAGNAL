@@ -26,14 +26,7 @@
     if (!Object.prototype.hasOwnProperty.call(WINDY_URL_MAPPING, zone)) return close();
     if (show === 'buoy') return buoyWindow((BUOY_MAPPING[zone] || []).filter(function (b) { return b.id === q.get('buoy'); })[0]);
     window.trackUsage(show === 'windy' ? 'widget.warn_windy' : 'widget.warn_forecast');
-    if (show === 'windy') {
-        window.showWindyPopup(zone);
-        // 윈디가 다 올 때까지 앱의 물결 고리(css/spinner.css)로 덮는다
-        var wait = document.createElement('div'), frame = document.querySelector('.windy-iframe-container iframe');
-        wait.id = 'wz-windy'; wait.innerHTML = '<div class="sg-spinner"></div>';
-        frame.after(wait);
-        frame.addEventListener('load', function () { wait.remove(); });
-    } else window.showSeaForecastTable(zone);
+    if (show === 'windy') window.showWindyPopup(zone); else window.showSeaForecastTable(zone);
     new MutationObserver(function () {
         if (!document.querySelector('#windy-modal, #sea-forecast-modal')) close();
     }).observe(document.body, { childList: true });

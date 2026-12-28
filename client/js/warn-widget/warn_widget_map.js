@@ -1,7 +1,7 @@
 /**
  * ============================================================================
  * 파일명: client/js/warn-widget/warn_widget_map.js
- * 역할  : 홈 화면 특보 위젯이 쓰는 지도 하나를 만든다. 앱과 같은 해안도 위에, 앱의 특보 색칠 부품이
+ * 역할  : 홈 화면 특보 위젯이 쓰는 지도 하나를 만든다. 앱의 「기본맵」 위에, 앱의 특보 색칠 부품이
  *         그대로 얹힌다(색·점선·빗금 규칙을 여기에 또 적지 않는다).
  * ----------------------------------------------------------------------------
  * [연계]
@@ -24,10 +24,65 @@
         box.style.height = pic.h + 'px';
     }
 
+    // 앱 특보 현황의 「기본맵」 — 사용자 2026-12-28 「위젯에서 사용되는 지도의 배경은 우리 앱 특보 현황에 반영되어 있는 배경 지도 중에 기본 맵」(그전에는 해안도)
+    var base = window.oceanCreateKhoaLayer('BASEMAP_RLTM3857');
+    /**
+     * 한 번 받은 배경 조각은 휴대폰에 두고 계속 쓴다 — 사용자 2026-12-28 「그 사용자가 변경하지 않는 이상 그 지도 데이터를 계속 썼으면 좋겠는데」.
+     * 해양조사원은 지도가 바뀌었다는 표시를 주지 않는다(서버 routes/ocean1.js) → 바뀌면 MAP_VERSION 을 1 올린다. 모든 위젯이 한 번 새로 받는다.
+     * 앱의 서비스워커(sw.js)가 배포 때 모르는 Cache 를 지우므로 Cache 가 아니라 IndexedDB 에 둔다. 저장소를 못 쓰면 종전처럼 받기만 한다.
+     */
+    var MAP_VERSION = 1, db = new Promise(function (yes) {
+        try {
+            var r = indexedDB.open('seagnal_widget_map', MAP_VERSION);
+            r.onupgradeneeded = function () {
+                if (r.result.objectStoreNames.contains('tiles')) r.result.deleteObjectStore('tiles');
+                r.result.createObjectStore('tiles');
+            };
+            r.onsuccess = function () { yes(r.result); };
+            r.onerror = r.onblocked = function () { yes(null); };
+        } catch (e) { yes(null); }
+    });
+    var store = function (d, mode) { return d.transaction('tiles', mode).objectStore('tiles'); };
+    /** 저장해 둔 조각. 예: kept('/api/ocean/khoa-wms?…') → Blob · 없으면 undefined */
+    function kept(url) {
+        return db.then(function (d) {
+            return d && new Promise(function (yes) {
+                var r = store(d, 'readonly').get(url);
+                r.onsuccess = function () { yes(r.result); };
+                r.onerror = function () { yes(); };
+            });
+        }).catch(function () {});
+    }
+    /** 위젯 그림에 쓴 조각만 남긴다(지도 창에서 둘러본 곳까지 쌓지 않게). 위치를 여러 번 바꿔 300장(약 10MB)을 넘으면 비우고 다시 모은다. */
+    W.keeping = [];   // 저장이 끝나기 전에 그림을 넘기면 안드로이드가 이 화면을 없애 저장이 끊긴다 → warn_widget_run.js picture 가 기다린다
+    function keep(url, blob) {
+        if (pic) W.keeping.push(db.then(function (d) {
+            return d && new Promise(function (yes) {
+                var s = store(d, 'readwrite'), n = s.count();
+                n.onsuccess = function () { if (n.result >= 300) s.clear(); s.put(blob, url); };
+                s.transaction.oncomplete = s.transaction.onabort = yes;   // 자리가 없어 못 넣어도(onabort) 그림은 그대로 낸다
+            });
+        }).catch(function () {}));
+    }
+    base.getSource().setTileLoadFunction(function (tile, url) {
+        var img = tile.getImage();
+        kept(url).then(function (old) {
+            return old || fetch(url).then(function (r) {
+                if (!r.ok) throw new Error('배경 지도 HTTP ' + r.status);
+                return r.blob();
+            });
+        }).then(function (blob) {
+            var u = URL.createObjectURL(blob);
+            img.addEventListener('load', function () { URL.revokeObjectURL(u); keep(url, blob); }, { once: true });   // 그림으로 열린 것만 남긴다
+            img.addEventListener('error', function () { URL.revokeObjectURL(u); }, { once: true });
+            img.src = u;
+        }).catch(function () { tile.setState(3); });   // 3 = 받기 실패(ol.TileState.ERROR). 그 칸만 비고 지도는 그려진다 — 종전과 같다
+    });
+
     var map = W.map = new ol.Map({
         target: box,
         pixelRatio: pic ? pic.px : undefined,
-        layers: [window.oceanCreateKhoaLayer('BASEMAP_RLTMCOAST3857')],
+        layers: [base],
         moveTolerance: 6,
         controls: pic ? [] : [new ol.control.Attribution({ collapsible: false })],
         view: new ol.View({ center: ol.proj.fromLonLat([127.4, 35]), zoom: 6, minZoom: 5, maxZoom: 15, enableRotation: false })
