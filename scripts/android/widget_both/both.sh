@@ -28,4 +28,4 @@ D=$W/assets/tidetest; mkdir -p $D && cp client/tide_widget_pick.html $D/
 for f in $(grep -oE 'src="[^/"?][^"?]*' $D/tide_widget_pick.html | cut -c6-); do mkdir -p "$D/$(dirname "$f")" && cp "client/$f" "$D/$f"; done
 # 가상 휴대폰 점검도 합친 앱으로
 sed -i 's/widgettest\.WidgetTestActivity/widgettest.BothTestActivity/' scripts/android/widget_test_smoke.sh
-sed -i 's/com\.seagnal\.app\.tidetest/com.seagnal.app.staging/; s#\$P/\$W\.TideTestActivity#$P/com.seagnal.app.widgettest.BothTestActivity#g; s/top TideTestActivity/top BothTestActivity/; s#shots#shots/tide#g' scripts/android/tide_test_smoke.sh
+sed -i 's/com\.seagnal\.app\.tidetest/com.seagnal.app.staging/; s#\$P/\$W\.TideTestActivity#$P/com.seagnal.app.widgettest.BothTestActivity#g; s/top TideTestActivity/top BothTestActivity/; s/grep -q TideTestActivity/grep -q BothTestActivity/; s#shots#shots/tide#g' scripts/android/tide_test_smoke.sh
