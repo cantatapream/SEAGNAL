@@ -87,7 +87,7 @@ const ADV = { wrnTp: '풍랑', wrnLvl: '주의보', tmEf: '2026-01-02 03:00', tm
     check('신호 이름이 서버와 휴대폰에서 같다', read('android/app/src/main/java/com/seagnal/app/locationalert/LocationAlertMessagingService.java').includes('"warn_widget".equals') && prov.includes('TOPIC = "warn_widget"'));
     check('서버가 확인 주소를 준다', read('local_server/routes/weather.js').includes("'/api/warn-widget/state'") && job.includes('/api/warn-widget/state'));
     check('매분 신호를 확인한다', read('local_server/scheduler.js').includes("warn_widget_signal').tick()"));
-    check('제목 줄 높이가 코드와 모양 파일에서 같다', read('android/app/src/main/res/layout/warn_widget.xml').includes('android:layout_height="' + /HEAD_DP = (\d+)/.exec(prov)[1] + 'dp"'));
+    check('제목 줄 높이가 코드와 모양 파일에서 같다', read('android/app/src/main/res/layout/warn_widget.xml').includes('android:paddingTop="' + /HEAD_DP = (\d+)/.exec(prov)[1] + 'dp"'));
     [1, 2, 4, 8, 16, 32].forEach((n) => check('누름 칸 ' + n, read(`android/app/src/main/res/layout/warn_widget_cell${n}.xml`).includes(`layout_weight="${n}"`)));
     // 배지: 지도와 같은 색·무늬인가 — 앱의 색 값(ocean_warn_active1.js)을 그대로 읽어 그리는지 그리기 명령으로 확인한다
     const vm = require('vm'), cmds = [];
@@ -145,6 +145,7 @@ const ADV = { wrnTp: '풍랑', wrnLvl: '주의보', tmEf: '2026-01-02 03:00', tm
         && read('client/js/warn-widget/warn_widget_run.js').includes("$('ww-busy').hidden = true")
         && ['map', 'zone'].every((n) => read(`android/app/src/main/res/layout/warn_widget_${n}.xml`).includes('@drawable/warn_widget_spin')));
     check('부이 창은 네모 칸, 그림 기호를 창을 열기 전에 준비한다', zoneHtml.includes('repeat(3, minmax(0, 1fr))') && zoneJs.indexOf('var ICON') > 0 && zoneJs.indexOf('var ICON') < zoneJs.indexOf('return buoyWindow('));
+    check('제목 줄 단추는 부이 단추와 같은 바탕', (read('android/app/src/main/res/layout/warn_widget.xml').match(/@drawable\/warn_widget_btn_buoy/g) || []).length === 2 && prov.includes('Math.max(h - headDp(c, id), 80)'));
     // XML 주석 안의 「--」 하나로 안드로이드 빌드가 통째로 멈춘다(2026-12-28 12번째 시험용 앱)
     const res = path.join(ROOT, 'android/app/src/main/res'), bad = fs.readdirSync(res).flatMap((d) => fs.readdirSync(path.join(res, d)).filter((f) => /^warn_widget.*\.xml$/.test(f)).map((f) => d + '/' + f))
         .filter((f) => (fs.readFileSync(path.join(res, f), 'utf8').match(/<!--[\s\S]*?-->/g) || []).some((c) => c.slice(4, -3).includes('--')));

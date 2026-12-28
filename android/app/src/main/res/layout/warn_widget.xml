@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- 특보 위젯 화면(테두리 ① 꽉 찬 카드 — 선 없음). 글자 크기는 dp — 위젯 크기가 정해져 있어 휴대폰 글자 확대를 따라가면 잘린다. 여기 적은 것은 「작게」이고, 앱 설정 「글자 크기」 배율은 WarnWidgetProvider 가 곱한다.
-     내용은 WarnWidgetProvider.draw 가 채운다. 제목 줄 높이 46dp 는 WarnWidgetProvider.HEAD_DP 와 같다. -->
+     내용은 WarnWidgetProvider.draw 가 채운다. 제목 줄 높이·단추 크기도 거기서 글자 배율에 맞춰 정한다(headDp · head). -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools"
     android:id="@android:id/background"
@@ -13,7 +13,14 @@
 
     <FrameLayout
         android:layout_width="match_parent"
-        android:layout_height="46dp">
+        android:layout_height="wrap_content">
+
+        <!-- 제목 줄의 높이를 버티는 빈 칸. 위젯은 안드로이드 11 까지 높이를 코드로 못 바꿔, 안쪽 여백으로 키운다 -->
+        <FrameLayout
+            android:id="@+id/warn_widget_head_tall"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:paddingTop="52dp" />
 
         <ImageView
             android:id="@+id/warn_widget_head"
@@ -24,15 +31,16 @@
             android:src="@drawable/warn_widget_head" />
 
         <LinearLayout
+            android:id="@+id/warn_widget_head_row"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
+            android:baselineAligned="false"
             android:gravity="center_vertical"
             android:orientation="horizontal"
-            android:paddingLeft="14dp"
-            android:paddingTop="4dp"
-            android:paddingRight="0dp">
+            android:paddingLeft="13dp"
+            android:paddingRight="10dp">
 
-            <!-- 제목 + 그 아래 기준 일시. fallbackLineSpacing 을 끄지 않으면 한글 글꼴 때문에 줄이 높아져 「보통」부터 아랫줄이 잘린다(가상 휴대폰에서 확인) -->
+            <!-- 제목 + 그 아래 기준 일시. fallbackLineSpacing 을 끄지 않으면 한글 글꼴 때문에 줄이 높아져 아랫줄이 잘린다(가상 휴대폰에서 확인) -->
             <LinearLayout
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
@@ -50,7 +58,7 @@
                     android:shadowRadius="4"
                     android:text="@string/warn_widget_label"
                     android:textColor="#FFFFFF"
-                    android:textSize="14dp"
+                    android:textSize="16.5dp"
                     android:textStyle="bold" />
 
                 <TextView
@@ -65,47 +73,48 @@
                     android:shadowColor="#B0000000"
                     android:shadowRadius="4"
                     android:textColor="#B6C2D6"
-                    android:textSize="11dp" />
+                    android:textSize="11.5dp" />
             </LinearLayout>
 
+            <!-- 단추 둘은 부이 단추와 같은 도톰한 바탕(사용자 2026-12-28 「2안이 좋겠어. 헤더는 말이야」). 크기는 안쪽 여백으로 정한다 -->
             <LinearLayout
                 android:id="@+id/warn_widget_open"
                 android:layout_width="wrap_content"
-                android:layout_height="40dp"
+                android:layout_height="wrap_content"
+                android:background="@drawable/warn_widget_btn_buoy"
+                android:baselineAligned="false"
                 android:contentDescription="지도 화면 맞추기"
                 android:gravity="center_vertical"
-                android:orientation="horizontal"
-                android:paddingLeft="8dp"
-                android:paddingRight="4dp">
+                android:orientation="horizontal">
 
                 <ImageView
-                    android:layout_width="18dp"
-                    android:layout_height="18dp"
-                    android:importantForAccessibility="no"
-                    android:src="@drawable/warn_widget_open" />
+                    android:id="@+id/warn_widget_open_icon"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:importantForAccessibility="no" />
 
                 <TextView
                     android:id="@+id/warn_widget_open_text"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginLeft="3dp"
+                    android:layout_marginLeft="5dp"
+                    android:fallbackLineSpacing="false"
                     android:importantForAccessibility="no"
+                    android:includeFontPadding="false"
                     android:maxLines="1"
-                    android:shadowColor="#B0000000"
-                    android:shadowRadius="4"
                     android:text="지도 화면 맞추기"
                     android:textColor="#FFFFFF"
-                    android:textSize="12dp"
+                    android:textSize="12.5dp"
                     android:textStyle="bold" />
             </LinearLayout>
 
             <ImageView
                 android:id="@+id/warn_widget_refresh"
-                android:layout_width="36dp"
-                android:layout_height="40dp"
-                android:contentDescription="새로 고침"
-                android:padding="9dp"
-                android:src="@drawable/warn_widget_refresh" />
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginLeft="7dp"
+                android:background="@drawable/warn_widget_btn_buoy"
+                android:contentDescription="새로 고침" />
         </LinearLayout>
     </FrameLayout>
 

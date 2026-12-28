@@ -14,6 +14,7 @@ import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Shader;
 import android.graphics.Typeface;
+import android.graphics.drawable.Drawable;
 import android.net.ConnectivityManager;
 import android.net.Uri;
 import android.os.Build;
@@ -71,8 +72,8 @@ public class WarnWidgetProvider extends AppWidgetProvider {
     private static final long TICK_MS = 10 * 60 * 1000L;
     /** 이보다 오래 확인하지 못했으면 실패 기록이 없어도 「확인 못 함」(인터넷이 끊겨 확인을 시작조차 못 한 때). */
     private static final long OLD_MS = 90 * 60 * 1000L;
-    /** 제목 줄 높이 — res/layout/warn_widget.xml 과 같다. */
-    static final int HEAD_DP = 46;
+    /** 제목 줄 높이(배율 1) — res/layout/warn_widget.xml 의 처음 값과 같다. 실제 높이는 headDp. */
+    private static final int HEAD_DP = 52;
     /** 특보 이름 배지 높이 — 구역 이름 글자 높이와 같게. res/layout/warn_widget.xml 과 같다. */
     private static final int BADGE_DP = 18;
     /** 부이 단추 — 한 줄에 넷, 두 줄까지(한 바다에 많아야 6곳). 모양은 res/layout/warn_widget_buoy.xml. */
@@ -163,8 +164,12 @@ public class WarnWidgetProvider extends AppWidgetProvider {
     static float zoom(Context c, int id) { return Math.max(1, mapSize(c, id)[0] / 370f); }
     /** 위젯 안 글자 배율 = 앱 설정 「글자 크기」 × 폭 보정. 1.8 을 넘지 않는다. 예: 폭 505·보통 → 1.54 */
     static float font(Context c, int id) { return Math.min(1.8f, font(c) * zoom(c, id)); }
-    /** 높이가 정해진 자리(제목 줄 46dp · 부이 단추 44dp)에 글자 두 줄이 들어가는 끝 배율. */
+    /** 높이가 정해진 자리(부이 단추 44dp)에 글자 두 줄이 들어가는 끝 배율. */
     private static final float TWO_LINES = 1.4f;
+    /** 제목 줄 안의 배율. 1.5 를 넘으면 제목 줄이 지도를 너무 가린다. */
+    private static float headScale(Context c, int id) { return Math.min(1.5f, font(c, id)); }
+    /** 제목 줄 높이(dp) — 글자 배율을 따라 커진다. 예: 폭 367·작게 → 52 · 폭 505·보통 → 78 */
+    private static int headDp(Context c, int id) { return Math.round(HEAD_DP * headScale(c, id)); }
 
     /** 놓인 위젯을 모두 다시 그린다. @param busy 새로 고치는 중 표시 */
     static void drawAll(Context c, boolean busy) { for (int id : ids(c)) draw(c, id, busy); }
@@ -184,7 +189,7 @@ public class WarnWidgetProvider extends AppWidgetProvider {
     static int[] mapSize(Context c, int id) {
         Bundle o = AppWidgetManager.getInstance(c).getAppWidgetOptions(id);
         int w = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH), h = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT);
-        return new int[] { w > 0 ? Math.max(w, 120) : 340, h > 0 ? Math.max(h - HEAD_DP, 80) : 340 };
+        return new int[] { w > 0 ? Math.max(w, 120) : 340, h > 0 ? Math.max(h - headDp(c, id), 80) : 340 };
     }
 
     /** 그림의 선명도(dp 하나에 몇 점). 위젯에 넘길 수 있는 그림 크기에 한도(화면의 1.5배)가 있어 화면 크기를 넘지 않게 한다. */
@@ -203,17 +208,10 @@ public class WarnWidgetProvider extends AppWidgetProvider {
 
         long at = WarnWidgetStore.okAt(c);
         boolean bad = WarnWidgetStore.failed(c) || (at > 0 && System.currentTimeMillis() - at > OLD_MS);
-        // 제목 아래 기준 일시 「12.27.(일) 16:05 기준」. 폭이 좁으면 「지도 화면 맞추기」를 「지도 맞추기」로 줄이고, 그래도 좁으면 아이콘만 남긴다
+// 제목 아래 기준 일시 「12.27.(일) 16:05 기준」
         String when = busy ? "확인 중" : bad ? "확인 못 함" + (at > 0 ? " · " + basis(at, "MM.dd. HH:mm") : "") : at > 0 ? basis(at, "MM.dd.(E) HH:mm 기준") : "";
-        float k = Math.min(TWO_LINES, font(c, id));
-        dp(v, R.id.warn_widget_title, 14 * k);
-        dp(v, R.id.warn_widget_time, 11 * k);
-        dp(v, R.id.warn_widget_open_text, 12 * k);
-        dp(v, R.id.warn_widget_message, 14 * k);
-        float room = mapSize(c, id)[0] - 14 - Math.max(textWidth("전국 특보현황", 14 * k, true), textWidth(when, 11 * k, false)) - 8 - 30 - 36;   // 왼쪽 여백 · 글자 · 틈 · 맞추기 아이콘 · 새로 고침
-        String open = room >= 3 + textWidth("지도 화면 맞추기", 12 * k, true) ? "지도 화면 맞추기" : "지도 맞추기";
-        v.setTextViewText(R.id.warn_widget_open_text, open);
-        v.setViewVisibility(R.id.warn_widget_open_text, room >= 3 + textWidth(open, 12 * k, true) ? View.VISIBLE : View.GONE);
+        head(c, id, v, when);
+        dp(v, R.id.warn_widget_message, 14 * headScale(c, id));
         v.setTextViewText(R.id.warn_widget_time, when);
         v.setTextColor(R.id.warn_widget_time, bad && !busy ? 0xFFFFD54F : 0xFFB6C2D6);
 
@@ -225,6 +223,46 @@ public class WarnWidgetProvider extends AppWidgetProvider {
         if (map != null) addHits(c, id, v);
         try { AppWidgetManager.getInstance(c).updateAppWidget(id, v); }
         catch (RuntimeException e) { Log.w(TAG, "위젯 " + id + " 표시 실패", e); }
+    }
+
+    /**
+     * 제목 줄의 높이·글자·단추 크기. 단추 = 부이 단추와 같은 바탕, 높이 35 (× 배율).
+     * 폭이 모자라면 차례로: 「지도 화면 맞추기」 → 「지도 맞추기」 → 조금 작게 → 그림만 → 그림만 작게. 높이는 그대로 둔다(지도 그림의 크기가 달라지지 않게).
+     */
+    private static void head(Context c, int id, RemoteViews v, String when) {
+        float base = headScale(c, id), wide = mapSize(c, id)[0], k = base;
+        String name = "";
+        for (Object[] step : new Object[][] { { "지도 화면 맞추기", 1f }, { "지도 맞추기", 1f }, { "지도 맞추기", .94f }, { "지도 맞추기", .88f }, { "", 1f }, { "", .9f }, { "", .8f } }) {
+            name = (String) step[0];
+            k = base * (Float) step[1];
+            float words = Math.max(textWidth("전국 특보현황", 16.5f * k, true), textWidth(when, 11.5f * k, false));
+            float button = 9 + 18 + 9 + (name.isEmpty() ? 0 : 5);
+            if (23 * base + words + (button + 7 + 38) * k + 14 + textWidth(name, 12.5f * k, true) <= wide) break;   // 양옆 여백 · 글자 · 단추 둘과 그 사이 · 틈
+        }
+        float d = c.getResources().getDisplayMetrics().density, u = k * d;
+        v.setViewPadding(R.id.warn_widget_head_tall, 0, Math.round(headDp(c, id) * d), 0, 0);
+        v.setViewPadding(R.id.warn_widget_head_row, Math.round(13 * base * d), 0, Math.round(10 * base * d), 0);
+        dp(v, R.id.warn_widget_title, 16.5f * k);
+        dp(v, R.id.warn_widget_time, 11.5f * k);
+        dp(v, R.id.warn_widget_open_text, 12.5f * k);
+        v.setTextViewText(R.id.warn_widget_open_text, name);
+        v.setViewVisibility(R.id.warn_widget_open_text, name.isEmpty() ? View.GONE : View.VISIBLE);
+        // 단추 높이 35 = 그림 + 위아래 여백. 아래 턱(3dp)만큼 그림을 올린다
+        int lip = Math.round(1.5f * d);
+        v.setImageViewBitmap(R.id.warn_widget_open_icon, icon(c, R.drawable.warn_widget_open, 18 * u));
+        v.setViewPadding(R.id.warn_widget_open, Math.round(9 * u), Math.round(8.5f * u) - lip, Math.round(9 * u), Math.round(8.5f * u) + lip);
+        v.setImageViewBitmap(R.id.warn_widget_refresh, icon(c, R.drawable.warn_widget_refresh, 20 * u));
+        v.setViewPadding(R.id.warn_widget_refresh, Math.round(9 * u), Math.round(7.5f * u) - lip, Math.round(9 * u), Math.round(7.5f * u) + lip);
+    }
+
+    /** 선 그림을 그 크기(px)의 그림으로. 위젯은 그림 칸의 크기를 코드로 못 바꾼다. */
+    private static Bitmap icon(Context c, int drawable, float px) {
+        int s = Math.max(1, Math.round(px));
+        Bitmap b = Bitmap.createBitmap(s, s, Bitmap.Config.ARGB_8888);
+        Drawable d = c.getDrawable(drawable);
+        d.setBounds(0, 0, s, s);
+        d.draw(new Canvas(b));
+        return b;
     }
 
     /** 지도 위에 누름 칸을 깐다. 같은 구역이 이어지는 칸은 하나로 묶고, 같은 구역은 같은 누름(PendingIntent)을 쓴다. */
