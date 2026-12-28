@@ -9,7 +9,6 @@
     android:minHeight="330dp"
     android:minResizeWidth="180dp"
     android:minResizeHeight="180dp"
-    android:maxResizeHeight="692dp"
     android:targetCellWidth="5"
     android:targetCellHeight="6"
     android:resizeMode="horizontal|vertical"
