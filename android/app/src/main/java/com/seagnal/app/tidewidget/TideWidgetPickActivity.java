@@ -37,7 +37,7 @@ public class TideWidgetPickActivity extends Activity {
     private static final String URL = BuildConfig.TIDE_WIDGET_SERVER + "/tide_widget_pick.html";
 
     private WebView web;
-    private View error;
+    private View error, loading;
     private int widgetId;
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -47,6 +47,7 @@ public class TideWidgetPickActivity extends Activity {
         widgetId = getIntent().getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID);
         setContentView(R.layout.tide_widget_pick);
         error = findViewById(R.id.tide_widget_pick_error);
+        loading = findViewById(R.id.tide_widget_pick_loading);
         // 화면 끝까지 그리는 휴대폰에서 아래 단추가 내비게이션 막대에 가리지 않게
         ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.tide_widget_pick_root), (v, in) -> {
             Insets s = in.getInsets(WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout());
@@ -59,6 +60,7 @@ public class TideWidgetPickActivity extends Activity {
         findViewById(R.id.tide_widget_pick_retry).setOnClickListener(v -> load());
 
         web = findViewById(R.id.tide_widget_pick_web);
+        web.setBackgroundColor(0xFF161B2E);   // 화면이 오기 전에 하얗게 비지 않게
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);
@@ -67,10 +69,10 @@ public class TideWidgetPickActivity extends Activity {
         web.setWebViewClient(new WebViewClient() {
             @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) { return true; }
             @Override public void onReceivedError(WebView v, WebResourceRequest r, WebResourceError e) {
-                if (r.isForMainFrame()) error.setVisibility(View.VISIBLE);
+                if (r.isForMainFrame()) failed();
             }
             @Override public void onReceivedHttpError(WebView v, WebResourceRequest r, WebResourceResponse e) {
-                if (r.isForMainFrame()) error.setVisibility(View.VISIBLE);
+                if (r.isForMainFrame()) failed();
             }
         });
         load();
@@ -78,7 +80,13 @@ public class TideWidgetPickActivity extends Activity {
 
     private void load() {
         error.setVisibility(View.GONE);
+        loading.setVisibility(View.VISIBLE);
         web.loadUrl(URL);
+    }
+
+    private void failed() {
+        loading.setVisibility(View.GONE);
+        error.setVisibility(View.VISIBLE);
     }
 
     @Override
@@ -111,6 +119,8 @@ public class TideWidgetPickActivity extends Activity {
         @JavascriptInterface public void picked(int id, boolean on) throws Exception {
             TideWidgetStore.picked(getApplicationContext(), id, on);
         }
+        /** 지도와 지점이 다 나왔다 — 물결 고리를 거둔다. */
+        @JavascriptInterface public void ready() { runOnUiThread(() -> loading.setVisibility(View.GONE)); }
         /** 추가한 지점을 이 위젯에 띄우고 창을 닫는다. 빼기만 했으면 0 — 띄울 곳은 그대로 둔다. */
         @JavascriptInterface public void done(int id) {
             if (id != 0 && widgetId != AppWidgetManager.INVALID_APPWIDGET_ID) TideWidgetStore.select(getApplicationContext(), widgetId, id);

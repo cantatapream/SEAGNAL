@@ -9,7 +9,7 @@
  *  - 사용하는 파일 : ocean-map/map/ocean_map.js(oceanCreateKhoaLayer — 앱과 같은 바다 지도) ·
  *                    ocean-map/layers/tide_points_layer.js(TidePoints.startPick·tryHandleMapClick — 말풍선·묶음·확대) ·
  *                    tide_widget_sync.js(고른 지점의 조석표를 위젯에 저장)
- *  - 앱 본체       : android/.../tidewidget/TideWidgetPickActivity.java(window.SeagnalTideWidgetPick — picked·done)
+ *  - 앱 본체       : android/.../tidewidget/TideWidgetPickActivity.java(window.SeagnalTideWidgetPick — picked·ready·done)
  *  - 마크업        : client/tide_widget_pick.html (#map · #bar · #name · #picks · #act · #msg)
  *  - 서버 API      : GET /api/ocean/khoa-wms(지도 그림 — oceanCreateKhoaLayer 가 부른다)
  *  - 나를 쓰는 곳  : client/tide_widget_pick.html
@@ -98,5 +98,7 @@
     _draw();
     // 앱을 새 버전으로 올린 뒤 앱을 연 적이 없어도, 이 창을 열면 전에 해 둔 즐겨찾기가 위젯에 들어간다
     window.TideWidgetSync.sync().catch(function () { /* 지점을 고를 때 다시 한다 */ });
-    T.loadIndex().then(function (p) { if (!p.length) _say('조석 지점을 불러오지 못했습니다. 창을 닫고 다시 열어 주세요.'); });
+    var index = T.loadIndex().then(function (p) { if (!p.length) _say('조석 지점을 불러오지 못했습니다. 창을 닫고 다시 열어 주세요.'); });
+    // 지점과 지도 그림이 다 나오면 앱 본체가 물결 고리를 거둔다(사용자 2026-12-28 18:20)
+    Promise.all([index, new Promise(function (r) { map.once('rendercomplete', r); })]).then(function () { window.SeagnalTideWidgetPick.ready(); });
 })();

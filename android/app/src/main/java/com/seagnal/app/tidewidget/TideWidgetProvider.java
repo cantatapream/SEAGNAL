@@ -32,7 +32,8 @@ import java.util.List;
  * 모양은 사용자가 고른 시안(2026-12-27, 19번째 판)이다.
  *
  * [누르면] 목록의 줄·위쪽 지역 단추 = 그 지역을 크게(앱을 열지 않는다) · 날짜 = 그날 조석(15분 뒤 오늘로 돌아온다) ·
- *          특보 배지 = 발표·발효·해제 창(TideWidgetAlertActivity) · ＋ 와 목록 맨 아래 줄 = 지도만 있는 창(TideWidgetPickActivity) · 나머지 = 앱 열기
+ *          특보 배지 = 발표·발효·해제 창(TideWidgetAlertActivity) · ＋ 와 목록 맨 아래 줄 = 지도만 있는 창(TideWidgetPickActivity)
+ *          나머지(그래프·시각 칸·빈 곳)는 아무 일도 없다(사용자 2026-12-28 18:20 카드). 앱이 열리는 것은 「오늘 조석표가 없습니다. 앱을 열면…」 글을 누를 때뿐이다
  * [다시 그리는 때] 앱·지도 창이 자료를 넘겨줄 때 · 크기를 바꿀 때 · 30분마다(tide_widget_info.xml) ·
  *                  다음 만조/간조가 지난 뒤·자정·15분마다(알람 — 휴대폰을 깨우지 않고, 몇 분 늦을 수 있다)
  * [크기] 고르는 화면에는 그래프형과 글자형이 세로 5·3·2칸씩 여섯 나온다(KINDS). 지역 목록은 5칸 위젯에만 있다 — 칸이 높은 휴대폰에서는 3칸도 목록이 들어갈 만큼 높아 줄이 잘려 나왔다. 놓은 뒤 크기를 바꾸면 그래프도 따라 바뀐다 — 홈 화면이 4칸이든 5칸이든 알려 주는 실제 크기(dp)에 맞춰 나눈다(TideWidgetDay.room).
@@ -163,7 +164,6 @@ public class TideWidgetProvider extends AppWidgetProvider {
     static Drawn draw(Context c, int id, int width, int height, long now) {
         RemoteViews v = new RemoteViews(c.getPackageName(), R.layout.tide_widget);
         Drawn out = new Drawn(v);
-        v.setOnClickPendingIntent(R.id.tide_widget_root, openApp(c));
         v.setOnClickPendingIntent(R.id.tide_widget_add, activity(c, pickIntent(c, id)));
 
         List<TideWidgetStore.Point> pts = TideWidgetStore.points(c);
@@ -177,6 +177,7 @@ public class TideWidgetProvider extends AppWidgetProvider {
         TideWidgetStore.Tide t = TideWidgetStore.tide(c, pt.id, date);
         TideWidgetDay.Event next = t == null ? null : TideWidgetDay.next(t.events, min);
         if (next == null) {
+            if (off == 0) v.setOnClickPendingIntent(R.id.tide_widget_message, openApp(c));   // 앱이 열리는 곳은 여기뿐이다
             message(v, pt.name, off > 0 ? "이 날의 조석표가 없습니다" : "오늘 조석표가 없습니다. 앱을 열면 새로 받습니다");
             return out;
         }
@@ -208,7 +209,7 @@ public class TideWidgetProvider extends AppWidgetProvider {
         v.setOnClickPendingIntent(R.id.tide_widget_today, day(c, id, 0));
         show(v, R.id.tide_widget_name, out.list && !text);
         show(v, R.id.tide_widget_chips, !out.list || text);
-        boolean moon = !full && !text && !Double.isNaN(t.phase) && (mid || !warn.any());
+        boolean moon = !Double.isNaN(t.phase);   // 어느 크기·날짜든, 배지가 있어도 (사용자 2026-12-28 18:21 「월상이 … 누락되지 않도록」)
         float mul = mid || !warn.any() ? 17 : 15;
         float left = width - 28 - 36 - badge - (moon ? 23 : 0) - (off >= 7 && !full ? 24 + 38 * k : 0) - 6 - TideWidgetDay.textWidth(t.mulddae, mul * Math.min(k, 1.5f));   // 첫 줄에서 이름이 쓸 수 있는 폭
         v.setTextViewText(R.id.tide_widget_name, pt.name);

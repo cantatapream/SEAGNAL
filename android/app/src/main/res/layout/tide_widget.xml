@@ -97,7 +97,7 @@
                 android:layout_width="18dp"
                 android:layout_height="18dp"
                 android:layout_marginLeft="5dp"
-                android:contentDescription="오늘 달 모양" />
+                android:contentDescription="달 모양" />
 
             <TextView
                 android:id="@+id/tide_widget_add"

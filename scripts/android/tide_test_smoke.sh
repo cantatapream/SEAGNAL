@@ -64,6 +64,8 @@ put() {
   adb shell input keyevent HOME; sleep 15; shot "5_home_${2:+text}$1"
 }
 put 5; texts
+tap tide_widget_graph_top; sleep 4   # 그래프를 눌러도 앱이 열리지 않는다(사용자 2026-12-28)
+if adb shell dumpsys activity activities | grep -E 'topResumedActivity|mResumedActivity' | grep -q TideTestActivity; then echo "❌ 그래프를 누르니 앱이 열림"; FAIL=1; fi
 tap tide_widget_day 2; sleep 4; shot 6_day3
 tap tide_widget_day 0; sleep 3
 tap tide_widget_row_name; sleep 4; shot 7_other_place

@@ -34,7 +34,7 @@ function fakeNative(kind) {
   const save = (json, app) => { if (N.failSave) return false; const o = JSON.parse(json); if (app && JSON.stringify(o.picked) !== JSON.stringify(N.picked)) return false; N.saves++; Object.assign(N.files, o.data); N.points = o.points; if (app) N.picked = {}; return true; };
   if (kind === 'app') {
     window.Capacitor = { isNativePlatform: () => true, Plugins: { SeagnalTideWidget: { state: async () => ({ json: state() }), save: async o => { if (!save(o.json, true)) throw new Error('x'); }, font: async o => { N.font = o.size; } } } };
-  } else window.SeagnalTideWidgetPick = { font: () => 'large', state, save: j => save(j, false), picked: (id, on) => { N.picked[id] = { on, at: Date.now() }; }, done: id => { N.done.push(id); } };
+  } else window.SeagnalTideWidgetPick = { font: () => 'large', state, save: j => save(j, false), picked: (id, on) => { N.picked[id] = { on, at: Date.now() }; }, ready: () => { N.ready = true; }, done: id => { N.done.push(id); } };
 }
 
 (async () => {
@@ -233,6 +233,7 @@ function fakeNative(kind) {
     const picks = () => page.$$eval('#picks button', b => b.map(x => x.textContent));
     await check('④ 지도 창 — 전에 해 둔 ★ 가 먼저 들어간다 · 여러 곳을 눌러도 저장 전에는 그대로 · 단추 하나로 한꺼번에 저장 → 창 닫기', async () => {
       await page.waitForFunction(() => __N.points.length === 1);
+      await page.waitForFunction(() => __N.ready);   // 지도가 다 나오면 물결 고리를 거두라고 알린다
       await tap(page, other); await tap(page, 41);
       assert.equal((await picks()).length, 2); assert.equal((await picks())[0], '지귀도 ✕'); assert.equal(await page.textContent('#act'), '2곳 추가');
       if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });

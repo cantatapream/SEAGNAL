@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 「조석 지점 편집」 창을 불러오는 동안 도는 앱의 로딩 표시 「바다 물결 고리」(client/css/spinner.css)를 안드로이드 그림으로 옮긴 것 — 사용자 2026-12-28 18:20. 특보 위젯의 warn_widget_spin.xml 과 같은 그림이다(두 PR 이 합쳐지면 하나로 줄일 수 있다).
+     고리 선 7 · 도는 부분 1/4 · 안쪽 물 지름 68 · 앞 물결과 옅은 뒤 물결이 서로 반대로 · 한 바퀴 1.5초. 앱의 모양을 바꾸면 여기도 바꾼다. -->
+<animated-vector xmlns:android="http://schemas.android.com/apk/res/android" xmlns:aapt="http://schemas.android.com/aapt">
+    <aapt:attr name="android:drawable">
+        <vector android:width="44dp" android:height="44dp" android:viewportWidth="100" android:viewportHeight="100">
+            <path android:pathData="M94,50A44,44 0 1,1 6,50A44,44 0 1,1 94,50" android:strokeColor="#38BDF8" android:strokeWidth="7" android:strokeAlpha="0.24" />
+            <group android:name="ring" android:pivotX="50" android:pivotY="50">
+                <path android:pathData="M94,50A44,44 0 0,1 50.1,94" android:strokeColor="#38BDF8" android:strokeWidth="7" android:strokeLineCap="round" />
+            </group>
+            <group>
+                <clip-path android:pathData="M84,50A34,34 0 1,1 16,50A34,34 0 1,1 84,50Z" />
+                <group android:name="back" android:translateX="-52" android:translateY="16" android:scaleX="0.68" android:scaleY="0.68">
+                    <path android:pathData="M0,44C18,62 32,62 50,44S82,26 100,44 132,62 150,44 182,26 200,44V100H0Z" android:fillColor="#38BDF8" android:fillAlpha="0.4" />
+                </group>
+                <group android:name="front" android:translateX="16" android:translateY="16" android:scaleX="0.68" android:scaleY="0.68">
+                    <path android:pathData="M0,52C18,34 32,34 50,52S82,70 100,52 132,34 150,52 182,70 200,52V100H0Z" android:fillColor="#38BDF8" />
+                </group>
+            </group>
+        </vector>
+    </aapt:attr>
+    <target android:name="ring">
+        <aapt:attr name="android:animation">
+            <objectAnimator android:propertyName="rotation" android:valueFrom="0" android:valueTo="360" android:valueType="floatType" android:duration="1500"
+                android:interpolator="@android:anim/linear_interpolator" android:repeatCount="infinite" />
+        </aapt:attr>
+    </target>
+    <target android:name="front">
+        <aapt:attr name="android:animation">
+            <objectAnimator android:propertyName="translateX" android:valueFrom="16" android:valueTo="-52" android:valueType="floatType" android:duration="1500"
+                android:interpolator="@android:anim/linear_interpolator" android:repeatCount="infinite" />
+        </aapt:attr>
+    </target>
+    <target android:name="back">
+        <aapt:attr name="android:animation">
+            <objectAnimator android:propertyName="translateX" android:valueFrom="-52" android:valueTo="16" android:valueType="floatType" android:duration="1500"
+                android:interpolator="@android:anim/linear_interpolator" android:repeatCount="infinite" />
+        </aapt:attr>
+    </target>
+</animated-vector>
