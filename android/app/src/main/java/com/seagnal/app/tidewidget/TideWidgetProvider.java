@@ -232,7 +232,7 @@ public class TideWidgetProvider extends AppWidgetProvider {
         int view = full ? R.id.tide_widget_graph_full : out.list ? R.id.tide_widget_graph_top : R.id.tide_widget_graph;
         String why = text ? TideWidgetCurrent.why(c, pt.id, now, off) : "";
         v.setImageViewBitmap(view, text ? TideWidgetTable.day(t, marks, why, Math.min(width - 28, 600), room.graph, TideWidgetTable.font(TideWidgetStore.font(c)), density(c), min, !flat) : TideWidgetGraph.day(t, pt, marks, Math.min(full ? width : width - 28, 600), full ? height : Math.min(room.graph, 500),
-                Math.max(1, Math.min(k, room.graph / (out.list ? marks.any() ? 98f : 80f : marks.any() ? 118f : 100f))), density(c), date, min, next, full ? TideWidgetGraph.HEAD : 0));
+                Math.max(1, Math.min(TideWidgetDay.graphFont(TideWidgetStore.font(c), width), room.graph / (full ? 105f : out.list ? marks.any() ? 98f : 80f : marks.any() ? 118f : 100f))), density(c), date, min, next, full ? TideWidgetGraph.HEAD : 0));
         StringBuilder times = new StringBuilder(TideWidgetDay.dayOf(date, 0)[1] + "일");
         for (TideWidgetDay.Event e : TideWidgetDay.today(t.events)) times.append(e.high ? " 만조 " : " 간조 ").append(TideWidgetDay.clock(e.min));
         if (text) {   // 글자를 그림으로 넣었으니 소리로도 읽히게

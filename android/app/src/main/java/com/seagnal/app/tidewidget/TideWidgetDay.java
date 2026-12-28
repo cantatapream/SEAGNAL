@@ -116,9 +116,11 @@ final class TideWidgetDay {
      * 휴대폰 화면 설정에 따라 같은 4칸도 500dp 가 넘는다(사용자 휴대폰 사진에서 약 505dp) — 그만큼 글자가 눈에 작아지므로 폭에 맞춰 더 키운다.
      * 예: font("medium", 317) → 1.25 · font("medium", 505) → 1.71 · font("large", 246) → 1.07
      */
-    static float font(String size, int width) {
+    static float font(String size, int width) { return Math.min(1.8f, graphFont(size, width)); }   // 1.8 = 목록 한 줄(42dp)에 글자가 들어가는 끝
+    /** 그래프 안 글자의 배율 — 1.8 에서 막지 않는다. 없으면: 폭 505dp 인 휴대폰에서 「크게」가 「보통」과 거의 같다(1.71 → 1.80). 예: graphFont("large", 505) → 1.91 */
+    static float graphFont(String size, int width) {
         float k = "small".equals(size) ? 1.1f : "large".equals(size) ? 1.4f : 1.25f;
-        return Math.max(1, Math.min(1.8f, Math.min(k * Math.max(1, width / 370f), width / 230f)));   // 1.8 = 목록 한 줄(42dp)에 글자가 들어가는 끝
+        return Math.max(1, Math.min(k * Math.max(1, width / 370f), width / 230f));
     }
     /** 글이 자리에 들어가는 가장 큰 배율(1~k). 한글은 글자 크기만큼, 영문·숫자는 0.6 만큼 폭을 쓴다. @param size 배율 1 일 때 글자 크기 @param room 자리(dp) */
     static float fit(String text, float size, float room, float k) {

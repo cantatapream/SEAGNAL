@@ -164,7 +164,7 @@ final class TideWidgetGraph {
         boolean full = head > 0;   // 위젯 전체에 깐 그림 — 정조·최강 시각도 그림 안 바닥에 쓴다
         side = full ? 8 : 0;
         float floor = full && marks.any() ? 17 : 0;
-        boolean two = !full && h >= 120 && marks.peakHour >= 0 && !marks.slack.isEmpty();   // 정조와 최강을 두 줄로 나눌 자리가 있나
+        boolean two = !full && h >= 118 && marks.peakHour >= 0 && !marks.slack.isEmpty();   // 정조와 최강을 두 줄로 나눌 자리가 있나
         float bottom = h - (full || !marks.any() ? 0 : two ? 30 : 15);
         boolean low = full || bottom < 118, sun = t.sunrise != NONE && t.sunset != NONE;
         float horizon = bottom * (low ? .5f : .45f);
