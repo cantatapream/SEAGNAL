@@ -1,11 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="tide_widget_label">조석·물때 5칸(지역 목록)</string>
-    <string name="tide_widget_label_mid">조석·물때 3칸(큰 그래프)</string>
-    <string name="tide_widget_label_small">조석·물때 2칸(그래프를 가득)</string>
+    <string name="tide_widget_label">조석·물때 그래프형 5칸(지역 목록)</string>
+    <string name="tide_widget_label_mid">조석·물때 그래프형 3칸</string>
+    <string name="tide_widget_label_small">조석·물때 그래프형 2칸</string>
     <string name="tide_widget_description">즐겨찾기한 지점의 물때와 만조·간조, 특보를 목록과 함께 보여 줍니다</string>
     <string name="tide_widget_description_mid">일주일 날짜와 큰 그래프, 조차와 월출·월몰을 보여 줍니다</string>
     <string name="tide_widget_description_small">조석 그래프를 위젯 가득 보여 줍니다. 날짜는 화살표로 하루씩 넘깁니다</string>
+    <string name="tide_widget_label_text">조석·물때 글자형 5칸(지역 목록)</string>
+    <string name="tide_widget_label_text_mid">조석·물때 글자형 3칸</string>
+    <string name="tide_widget_label_text_small">조석·물때 글자형 2칸</string>
+    <string name="tide_widget_description_text">만조·간조, 정조, 최강 유속을 글자로 크게 보여 줍니다. 아래에 다른 즐겨찾기 지역의 시각도 나옵니다</string>
+    <string name="tide_widget_description_text_mid">만조·간조, 정조, 최강 유속을 글자로 크게 보여 줍니다. 물 높이와 조차, 일출·일몰도 나옵니다</string>
+    <string name="tide_widget_description_text_small">만조·간조, 정조, 최강 유속을 글자로 보여 줍니다</string>
     <!-- [＋] 지도 창 — 뒤의 홈 화면이 어둡게 비친다 -->
     <style name="TideWidgetPickTheme" parent="android:Theme.Material.Light.NoActionBar">
         <item name="android:windowIsTranslucent">true</item>

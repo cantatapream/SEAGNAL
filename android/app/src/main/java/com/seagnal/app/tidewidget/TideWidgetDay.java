@@ -165,6 +165,17 @@ final class TideWidgetDay {
     }
 
     /**
+     * 글자형 위젯의 높이 나누기 — 날짜 띠는 늘 한 줄, 목록은 네 줄 반까지. 카드가 폭에 견줘 납작해지지 않게 먼저 자리를 준다.
+     * 예: textRoom(649, 505, true, true, 31) → 목록 192 · 가운데 그림 338
+     * @param foot 조차·일출 줄이 있나(세로 3·5칸) @param places 지역 목록이 있는 종류(세로 5칸)인가 @param line 그 줄의 높이
+     */
+    static Room textRoom(int height, int width, boolean foot, boolean places, int line) {
+        int rest = height - 50 - NAV_SLIM - (foot ? line + 6 : 0), free = rest - Math.round(width * .5f);
+        int list = !foot || !places || free < ROW ? 0 : free < ROW + 20 ? ROW : Math.min(4, (free - 20) / ROW) * ROW + 20;
+        return new Room(NAV_SLIM, list, Math.max(44, rest - list), false, foot);
+    }
+
+    /**
      * 정조·최강 예측을 이어 붙인다. 서버는 오늘 것을 「지금 이후」만 주므로 새로 받은 것으로 통째로 바꾸면 지나간 정조가 사라진다.
      * 예: 예전 [2시, 10시, 15시] + 14시부터 새로 받은 [15시, 22시] → [2시, 10시, 15시, 22시]
      * @param old,fresh {시, 유속} 들 @param from 새로 받은 자료의 첫 시(그 칸은 앞을 몰라 정조·최강인지 서버도 판단하지 않는다)

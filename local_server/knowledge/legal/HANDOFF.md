@@ -1554,6 +1554,14 @@ reach_eval 20→**18** · xref 0. **기준선은 하나도 건드리지 않았�
 ## 작업 로그 (append-only · 최신이 위)
 > 형식: `### [YYYY-MM-DD HH:MM KST] 🟢착수 / ✅완료 — 제목` + 무엇을·어떻게·진행률·다음.
 
+### [2026-12-28 14:00 KST] ✅완료 — 조석 위젯 글자형(2·3·5칸) 앱 코드 + 시험용 앱 지점 다섯 곳
+TideWidgetTable(그림)·TideWidgetText/TextMid/TextSmall(종류)·Day.textRoom·Current.why/peaks/last·ListService.textRow. 시험용 앱은 tide_seed.json 의 다섯 곳(부산·제주·서귀포·인천·줄포)을 처음부터 넣는다(본 앱에는 없음). 확인: Robolectric 으로 크기 15 × 글자 크기 3 + 날짜·밤·예측 없는 곳을 그려 봄, test_tide_widget.js 통과(화면 문항은 CI). 가상 휴대폰은 합친 빌드에서. 다음: 특보 지도 위젯 스레드가 합쳐 빌드. PR #1855 합치기는 승인 전.
+
+
+### [2026-12-28 13:55 KST] 🟢착수 — 조석 위젯 글자형(2·3·5칸)을 앱 코드에
+사용자 2026-12-28 13:54 「이 둘을 담은 apk를 만들어줄래?」. 최종 시안의 글자형 1-2안을 앱 코드로, 위젯 종류 여섯. 끝나면 특보 지도 위젯 스레드가 합쳐 빌드.
+
+
 ### [2026-12-28 13:36 KST] ✅완료 — 조석 위젯 그래프형 — 최종 시안대로 앱 코드에 반영
 사용자 확정(2026-12-28 13:20~13:29): 3칸·5칸 그래프 크기와 물결 높이(2안), 2칸은 그래프를 위젯 전체에 깔기(첫 줄에 지역·>>·‹ 오늘 ›). TideWidgetGraph(head)·Provider(full/head/turn)·Day.room·tide_widget.xml(FrameLayout)·미리보기 그림·README. 확인: Robolectric 으로 크기 20가지 × 글자 크기 3가지를 그려 눈으로 봄, test_tide_widget.js 통과(화면 문항은 CI). 다음: 글자형 위젯을 앱에 넣을지 사용자 답 대기(카드), 시험용 앱 빌드는 특보 지도 위젯 스레드.
 

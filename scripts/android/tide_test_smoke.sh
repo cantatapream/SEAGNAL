@@ -53,15 +53,15 @@ adb install -r "$1"; adb logcat -c
 DPI=$(adb shell wm density | grep -oE '[0-9]+' | tail -1)
 adb shell am start -n $P/$W.TideTestActivity; sleep 6; shot 1_app
 pick 215 393 2; pick 329 322 1; shot 3_picked_all
-# 고르는 화면에서 그 위젯이 보일 때까지 밀고 「홈 화면에 추가」를 누른다. 예: put 5
+# 고르는 화면에서 그 위젯이 보일 때까지 밀고 「홈 화면에 추가」를 누른다. 예: put 5 · 글자형은 put 5 "글자형 "
 put() {
   local i
   adb shell am start -n $P/$W.TideTestActivity >/dev/null; sleep 3
-  for i in 1 2 3; do adb shell input swipe 540 700 540 2000 200; done; sleep 1
-  for i in 1 2 3 4 5 6; do [ -n "$(find "세로 $1칸.*홈 화면에 추가")" ] && break; adb shell input swipe 540 1700 540 1000 500; sleep 1; done
-  shot "4_choose_$1"; tap "세로 $1칸.*홈 화면에 추가"; sleep 5; shot "4_ask_$1"
+  for i in 1 2 3 4 5 6 7 8; do adb shell input swipe 540 700 540 2000 200; done; sleep 1
+  for i in $(seq 16); do [ -n "$(find "${2:-}세로 $1칸.*홈 화면에 추가")" ] && break; adb shell input swipe 540 1700 540 1000 500; sleep 1; done
+  shot "4_choose_${2:+text}$1"; tap "${2:-}세로 $1칸.*홈 화면에 추가"; sleep 5; shot "4_ask_${2:+text}$1"
   tap '(?i)add to home screen|add automatically|add'; sleep 4
-  adb shell input keyevent HOME; sleep 15; shot "5_home_$1"
+  adb shell input keyevent HOME; sleep 15; shot "5_home_${2:+text}$1"
 }
 put 5; texts
 tap tide_widget_day 2; sleep 4; shot 6_day3
@@ -84,7 +84,7 @@ tap tide_widget_more; sleep 8; shot 11_more; top TideWidgetPickActivity; adb she
 tap tide_widget_add; sleep 8; top TideWidgetPickActivity; adb shell input keyevent BACK; sleep 3; shot 12_end
 put 2; adb shell input swipe 900 1200 100 1200 200; sleep 3; shot 13_small; put 3; adb shell input swipe 900 1200 100 1200 200; sleep 3; shot 14_mid
 # 글자 크기를 「크게」로 — 놓인 위젯이 바로 커지나
-adb shell am start -n $P/$W.TideTestActivity >/dev/null; sleep 3; for i in 1 2 3; do adb shell input swipe 540 700 540 2000 200; done; sleep 1
+adb shell am start -n $P/$W.TideTestActivity >/dev/null; sleep 3; for i in 1 2 3 4 5 6 7 8; do adb shell input swipe 540 700 540 2000 200; done; sleep 1
 tap '크게'; sleep 3; shot 15_font; adb shell input keyevent HOME; sleep 4; shot 16_large
 # 밤새 잔 휴대폰 흉내 — 통신이 끊긴 채 특보가 3시간 묵었다. 「확인중」이 나오고, 통신이 붙으면 사람이 손대지 않아도 새로 받아야 한다
 adb shell svc wifi disable; adb shell svc data disable; sleep 3
@@ -97,7 +97,11 @@ adb shell svc wifi enable; adb shell svc data enable; sleep 45; shot 18_online
 adb shell "run-as $P cat files/tide_widget/alerts.json" > got.json
 if python3 -c "
 import json;a=json.load(open('alerts.json'));b=json.load(open('got.json'));exit(0 if min(b['seaAt'],b['landAt'])>a['seaAt']+9000000 else 1)"; then echo "✅ 통신이 붙자 특보를 새로 받음"; else echo "❌ 통신이 붙어도 특보를 안 받음"; FAIL=1; fi
-adb shell dumpsys appwidget | grep -A2 "id=.*" | grep -E "TideWidget(Provider|Mid|Small)" | sort -u
+# 글자형 셋 — 홈 화면이 여러 쪽이라 쪽마다 찍는다
+for n in 2 3 5; do put $n "글자형 "; done
+adb shell input keyevent HOME; sleep 2
+for i in 2 3 4 5; do adb shell input swipe 900 1200 100 1200 200; sleep 3; shot "19_text_page$i"; texts; done
+adb shell dumpsys appwidget | grep -A2 "id=.*" | grep -E "TideWidget(Provider|Mid|Small|Text|TextMid|TextSmall)[}/ ]" | sort -u
 adb shell "run-as $P ls -la files/tide_widget"
 adb logcat -d | grep -E " (TideWidget|TideTestServer|AndroidRuntime|RemoteViews|AppWidget[A-Za-z]*|Firebase[A-Za-z]*) *:" | tail -80 > shots/log.txt
 cat shots/log.txt

@@ -60,7 +60,7 @@
             </intent-filter>
         </service>
 
-        <!-- 홈 화면 조석 위젯(tidewidget/) — 위젯 본체와 [＋] 지도 창 · 특보 배지 창. 위젯은 처음 놓이는 크기만 다른 셋(세로 5·3·2칸)이다. 두 창은 앱 본 화면과 따로 뜨고 최근 앱 목록에 남지 않는다 -->
+        <!-- 홈 화면 조석 위젯(tidewidget/) — 위젯 본체와 [＋] 지도 창 · 특보 배지 창. 위젯은 그래프형과 글자형(TideWidgetText*)이 세로 5·3·2칸씩 여섯이다. 두 창은 앱 본 화면과 따로 뜨고 최근 앱 목록에 남지 않는다 -->
         <receiver
             android:name=".tidewidget.TideWidgetProvider"
             android:exported="false"
@@ -93,6 +93,39 @@
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/tide_widget_info_small" />
+        </receiver>
+        <receiver
+            android:name=".tidewidget.TideWidgetText"
+            android:exported="false"
+            android:label="@string/tide_widget_label_text">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/tide_widget_info_text" />
+        </receiver>
+        <receiver
+            android:name=".tidewidget.TideWidgetTextMid"
+            android:exported="false"
+            android:label="@string/tide_widget_label_text_mid">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/tide_widget_info_text_mid" />
+        </receiver>
+        <receiver
+            android:name=".tidewidget.TideWidgetTextSmall"
+            android:exported="false"
+            android:label="@string/tide_widget_label_text_small">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/tide_widget_info_text_small" />
         </receiver>
         <service
             android:name=".tidewidget.TideWidgetJob"

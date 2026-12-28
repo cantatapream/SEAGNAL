@@ -25,7 +25,7 @@ import java.util.Locale;
  * 조석표와 달리 예측이 「지금부터 3일」뿐이라 앱이 미리 넘겨줄 수 없어 위젯이 직접 받는다.
  * 못 받으면 받아 둔 것을 쓰고, 그것도 없으면 위젯에서 정조·최강 표시만 빠진다.
  *
- * [보관] files/tide_widget/<id>.cur.json : {"at":받은 때(밀리초),"days":{"20261227":{"s":[[15,0.1]],"p":[[18,0.7]]}}}
+ * [보관] files/tide_widget/<id>.cur.json : {"at":받은 때(밀리초),"days":{"20261227":{"s":[[15,0.1]],"p":[[18,0.7]],"t":23(예측이 있는 마지막 시)}}}
  * [연계] ← TideWidgetProvider · TideWidgetAlerts(get·text) / → GET /api/ocean/khoa-stream-day (local_server/routes/ocean1.js)
  */
 final class TideWidgetCurrent {
@@ -37,7 +37,7 @@ final class TideWidgetCurrent {
 
     /** 오늘의 정조 시각들과 하루 중 가장 센 때. peakHour 가 -1 이면 없음. */
     static final class Marks {
-        final List<Integer> slack = new ArrayList<>(); int peakHour = -1; double peakSpeed;
+        final List<Integer> slack = new ArrayList<>(); final List<double[]> peaks = new ArrayList<>(); int peakHour = -1, last = 23; double peakSpeed;   // peaks = {시, 유속} 모두 · last = 예측이 있는 마지막 시
         boolean any() { return !slack.isEmpty() || peakHour >= 0; }
     }
 
@@ -67,8 +67,18 @@ final class TideWidgetCurrent {
         JSONObject day = days == null ? null : days.optJSONObject(TideWidgetDay.key(now, 0));
         Marks m = new Marks();
         for (double[] s : list(day, "s")) m.slack.add((int) s[0]);
-        for (double[] p : list(day, "p")) if (m.peakHour < 0 || p[1] > m.peakSpeed) { m.peakHour = (int) p[0]; m.peakSpeed = p[1]; }
+        for (double[] p : list(day, "p")) { m.peaks.add(p); if (m.peakHour < 0 || p[1] > m.peakSpeed) { m.peakHour = (int) p[0]; m.peakSpeed = p[1]; } }
+        if (day != null) m.last = day.optInt("t", 23);
         return m;
+    }
+
+    /** 그날 정조·최강을 보여 줄 수 없는 까닭. 있으면 빈 글. @param off 오늘부터 며칠 뒤 */
+    static String why(Context c, int id, long now, int off) {
+        JSONObject o = read(c, id), days = o.optJSONObject("days");
+        if (days == null) return "정조·최강 예측을 아직 받지 못했습니다";
+        if (days.length() == 0) return "조류 예측이 없는 지역입니다";
+        if (days.has(TideWidgetDay.key(now, off))) return "";
+        return off > 2 ? "정조·최강은 모레까지만 나옵니다" : "정조·최강 예측을 아직 받지 못했습니다";
     }
 
     /** 다시 받을 때가 됐나 — 받은 지 3시간이 지났거나 받은 적이 없다. */
@@ -93,7 +103,8 @@ final class TideWidgetCurrent {
                 JSONObject was = old == null ? null : old.optJSONObject(key);
                 if (hours.length() == 0) { if (was != null) days.put(key, was); continue; }
                 int from = hours.getJSONObject(0).getInt("h");
-                days.put(key, new JSONObject().put("s", join(was, "s", r.getJSONArray("slack"), from)).put("p", join(was, "p", r.getJSONArray("peak"), from)));
+                days.put(key, new JSONObject().put("s", join(was, "s", r.getJSONArray("slack"), from)).put("p", join(was, "p", r.getJSONArray("peak"), from))
+                        .put("t", hours.getJSONObject(hours.length() - 1).getInt("h")));
             }
             AtomicFile f = file(c, pt.id);
             FileOutputStream os = f.startWrite();

@@ -1,0 +1,174 @@
+package com.seagnal.app.tidewidget;
+
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.graphics.RectF;
+import android.graphics.Typeface;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+
+/**
+ * 글자형 조석 위젯의 가운데 그림 — 만조·간조 카드와 정조·최강 유속 칸. 그래프형처럼 그림 한 장으로 만들어 붙인다.
+ *
+ * [읽는 법] 회색 카드 = 지나간 만조·간조, 흰 카드 = 다음에 올 것 · 정조·최강은 남은 시각만, 다 지나면 「오늘은 끝」 · ▲▼ = 앞선 것에서 오르내린 높이(cm)
+ * [모양의 기준] 사용자가 고른 시안(2026-12-28 「1-2안」과 그 뒤 수정) — 길이 단위 u 는 위젯 폭의 1/100 이다.
+ * [연계] ← TideWidgetProvider(가운데 그림) · TideWidgetListService(목록 한 줄의 시각들)
+ */
+final class TideWidgetTable {
+
+    private static final int WHITE = 0xFFFFFFFF, DIM = 0xFFB9C3DD, PAST = 0xFF8B8F99, HIGH = 0xFFFF9A9A, LOW = 0xFF8FBCFF;
+    private static final int SLACK = 0xFF7FF0D8, PEAK = 0xFFC9A6FF;
+
+    private final Canvas c;
+    private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final float u, k;   // k = 글자 배율(앱 설정 「글자 크기」, 보통이 1)
+
+    private TideWidgetTable(Canvas c, float u, float k) { this.c = c; this.u = u; this.k = k; }
+
+    /** 앱 설정 「글자 크기」 → 배율. 「보통」이 시안 크기다. */
+    static float font(String size) { return "small".equals(size) ? .9f : "large".equals(size) ? 1.1f : 1; }
+
+    /**
+     * 가운데 그림. @param width,height 크기(dp) @param dp 1dp 의 픽셀 수 @param now 그날 0시부터 지난 분(오늘이 아니면 -1)
+     * @param why 정조·최강을 못 보여 주는 까닭(없으면 빈 글) @param big 세로 3·5칸 — 물 높이를 함께 쓰고 정조·최강을 카드 아래에 둔다. 아니면 카드 오른쪽에
+     */
+    static Bitmap day(TideWidgetStore.Tide t, TideWidgetCurrent.Marks marks, String why, int width, int height, float k, float dp, int now, boolean big) {
+        Bitmap b = Bitmap.createBitmap(Math.round(width * dp), Math.round(height * dp), Bitmap.Config.ARGB_8888);
+        Canvas c = new Canvas(b);
+        c.scale(dp, dp);
+        new TideWidgetTable(c, width / 94.4f, k).draw(t, marks, why, width, height, now, big);
+        return b;
+    }
+
+    private void draw(TideWidgetStore.Tide t, TideWidgetCurrent.Marks marks, String why, float w, float h, int now, boolean big) {
+        float gap = 1.3f * u, top = 1.4f * u;
+        // 예측이 하루를 다 채우지 못한 날(모레) — 없는 시각을 「정조가 없다」로 읽지 않게 알린다
+        String part = why.isEmpty() && now < 0 && marks.last < 23 ? (marks.last + 1) + "시부터는 아직 예측이 없습니다" : "";
+        float note = part.isEmpty() ? 0 : 5.2f * u * k;
+        if (!big) {
+            float left = (w - gap) * 1.12f / 2.12f, x = left + gap;
+            tiles(t, now, 0, top, left, h - top, false);
+            if (!why.isEmpty()) {
+                border(x, top, w - x, h - top, 0xFF46507A);
+                wrap(why, x, top, w - x, h - top, 3.9f * u * k);
+                return;
+            }
+            float each = (h - top - note - gap) / 2;
+            box(true, marks, now, x, top, w - x, each, 4);
+            box(false, marks, now, x, top + each + gap, w - x, each, 4);
+            if (note > 0) fit(part, x + (w - x) / 2, h - 1.1f * u, 3 * u * k, w - x, DIM, false);
+            return;
+        }
+        float low = why.isEmpty() ? Math.min(14 * u * Math.max(1, k), h * .34f) : 0;   // 정조·최강 칸의 높이
+        if (!why.isEmpty()) note = 6 * u * k;
+        tiles(t, now, 0, top, w, h - top - note - (low > 0 ? low + gap : 0), true);
+        if (low > 0) {
+            box(true, marks, now, 0, h - note - low, (w - gap) / 2, low, 4.5f);
+            box(false, marks, now, (w + gap) / 2, h - note - low, (w - gap) / 2, low, 4.5f);
+        }
+        if (note > 0) fit(why.isEmpty() ? part : why, w / 2, h - (why.isEmpty() ? .9f : 2) * u, 3.6f * u * k, w, DIM, false);
+    }
+
+    /** 고른 날의 만조·간조를 모두 카드로. 세 번뿐인 날은 첫 카드를 두 칸 폭으로 놓는다. */
+    private void tiles(TideWidgetStore.Tide t, int now, float x, float y, float w, float h, boolean big) {
+        List<TideWidgetDay.Event> all = TideWidgetDay.today(t.events);
+        TideWidgetDay.Event next = now < 0 ? null : TideWidgetDay.next(all, now);
+        float gap = 1.3f * u, half = (w - gap) / 2;
+        int rows = Math.max(1, (all.size() + 1) / 2), at = 0;
+        float high = (h - gap * (rows - 1)) / rows;
+        for (TideWidgetDay.Event e : all) {
+            boolean wide = all.size() % 2 == 1 && at == 0, on = e == next, past = now >= 0 && e.min <= now;
+            float left = x + (at % 2) * (half + gap), up = y + at / 2 * (high + gap), width = wide ? w : half;
+            fill(left, up, width, high, on ? WHITE : past ? 0xFF2A2C33 : 0xFF212842);
+            Integer d = TideWidgetDay.diff(t.events, e);
+            String kind = e.high ? "만조" : "간조", rest = (big ? " " + e.level + "cm" : "") + (d == null ? "" : (d < 0 ? " ▼" : " ▲") + Math.abs(d));
+            float small = Math.min(3.7f * u * k, high * .24f), size = Math.min((big ? 9 : 6.4f) * u * k, high * .43f);
+            float space = Math.min(.9f * u, high * .05f), line = up + (high - small - size - space) / 2 + small * .86f, mid = left + width / 2;
+            float all1 = measure(kind, small, false) + measure(rest, small, false);
+            if (all1 > width - 1.6f * u) { small *= (width - 1.6f * u) / all1; all1 = width - 1.6f * u; }
+            text(kind, mid - all1 / 2, line, small, past ? PAST : on ? (e.high ? 0xFFC81E1E : 0xFF1452CC) : e.high ? HIGH : LOW, on);
+            text(rest, mid - all1 / 2 + measure(kind, small, on), line, small, past ? PAST : on ? 0xFF46506C : DIM, false);
+            fit(TideWidgetDay.clock(e.min), mid, line + space + size * .92f, size, width - 2 * u, past ? PAST : on ? 0xFF161B2E : WHITE, !past);
+            at += wide ? 2 : 1;
+        }
+    }
+
+    /** 정조 칸 또는 최강 유속 칸. 두 칸의 크기는 늘 같다. @param size 시각 글자 크기(u) */
+    private void box(boolean slack, TideWidgetCurrent.Marks marks, int now, float x, float y, float w, float h, float size) {
+        border(x, y, w, h, slack ? 0xFF3F8F83 : 0xFF8264B8);
+        float small = Math.min(3.2f * u * k, h / 3.9f), left = x + 1.6f * u, mid = y + h / 2;
+        if (slack) text("정조", left, mid + small * .36f, small, SLACK, true);
+        else {
+            text("최강", left, mid - small * .76f, small, PEAK, true);
+            text("유속", left, mid + small * .36f, small, PEAK, true);
+            text("m/s", left, mid + small * 1.48f, small * .95f, DIM, false);
+        }
+        List<String[]> cells = new ArrayList<>();
+        if (slack) for (int s : marks.slack) { if (now < 0 || s * 60 + 59 >= now) cells.add(new String[]{hour(s), ""}); }
+        else for (double[] q : marks.peaks) if (now < 0 || (int) q[0] * 60 + 59 >= now) cells.add(new String[]{hour((int) q[0]), String.format(Locale.US, " %.1f", q[1])});
+        if (cells.isEmpty()) { fit(now < 0 ? "없음" : "오늘은 끝", x + w / 2, mid + size * u * k * .33f, 3.9f * u * k, w - 18 * u, DIM, false); return; }
+        float from = left + measure("최강", small, true) + 1.8f * u, room = x + w - from - 1.2f * u, s = size * u * k;
+        int cols = cells.size() == 1 ? 1 : 2, rows = (cells.size() + cols - 1) / cols;
+        for (int pass = 0; pass < 2; pass++) {   // 먼저 재어 보고 넘치면 그만큼 줄인다
+            float[] wide = new float[cols];
+            for (int i = 0; i < cells.size(); i++) wide[i % cols] = Math.max(wide[i % cols], measure(cells.get(i)[0], s, true) + measure(cells.get(i)[1], s * .74f, false));
+            float need = wide[0] + (cols > 1 ? wide[1] + s * .45f : 0);
+            if (pass == 0) { s *= Math.min(1, Math.min(room / need, (h - 1.2f * u) / (rows * s * 1.24f))); continue; }
+            for (int i = 0; i < cells.size(); i++) {
+                float cx = from + (i % cols == 0 ? 0 : wide[0] + s * .45f), cy = mid + (i / cols - (rows - 1) / 2f) * s * 1.24f + s * .36f;
+                text(cells.get(i)[0], cx, cy, s, WHITE, true);
+                text(cells.get(i)[1], cx + measure(cells.get(i)[0], s, true), cy, s * .74f, DIM, false);
+            }
+        }
+    }
+    private static String hour(int h) { return (h < 10 ? "0" : "") + h + "시"; }
+
+    /** 목록 한 줄의 만조·간조 시각 넷(지난 것은 회색). */
+    static Bitmap times(TideWidgetStore.Tide t, int width, int height, float size, float dp, int now) {
+        Bitmap b = Bitmap.createBitmap(Math.round(width * dp), Math.round(height * dp), Bitmap.Config.ARGB_8888);
+        Canvas c = new Canvas(b);
+        c.scale(dp, dp);
+        TideWidgetTable d = new TideWidgetTable(c, 1, 1);
+        int i = 0;
+        for (TideWidgetDay.Event e : TideWidgetDay.today(t.events)) {
+            boolean past = now >= 0 && e.min <= now;
+            d.fit(TideWidgetDay.clock(e.min), width * (i++ + .5f) / 4, height / 2f + size * .36f, size, width / 4f - 4, past ? PAST : e.high ? HIGH : LOW, !past);
+        }
+        return b;
+    }
+
+    private void set(float size, boolean bold) { p.setTextSize(size); p.setTypeface(bold ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT); }
+    private float measure(String s, float size, boolean bold) { set(size, bold); return p.measureText(s); }
+    private void text(String s, float x, float y, float size, int color, boolean bold) {
+        set(size, bold);
+        p.setStyle(Paint.Style.FILL); p.setColor(color);
+        c.drawText(s, x, y, p);
+    }
+    /** 가운데 맞춤. 폭을 넘으면 그만큼 줄인다. */
+    private void fit(String s, float mid, float y, float size, float width, int color, boolean bold) {
+        float w = measure(s, size, bold);
+        if (w > width) { size *= width / w; w = width; }
+        text(s, mid - w / 2, y, size, color, bold);
+    }
+    /** 긴 안내 글을 빈칸에서 나눠 여러 줄로. */
+    private void wrap(String s, float x, float y, float w, float h, float size) {
+        List<String> lines = new ArrayList<>();
+        for (String word : s.split(" ")) {
+            int n = lines.size() - 1;
+            if (n >= 0 && measure(lines.get(n) + " " + word, size, false) <= w - 4 * u) lines.set(n, lines.get(n) + " " + word); else lines.add(word);
+        }
+        float at = y + h / 2 - (lines.size() - 1) * size * .68f + size * .36f;
+        for (String l : lines) { fit(l, x + w / 2, at, size, w - 2 * u, DIM, false); at += size * 1.36f; }
+    }
+    private void fill(float x, float y, float w, float h, int color) {
+        p.setStyle(Paint.Style.FILL); p.setColor(color);
+        c.drawRoundRect(new RectF(x, y, x + w, y + h), 2.4f * u, 2.4f * u, p);
+    }
+    private void border(float x, float y, float w, float h, int color) {
+        p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(1); p.setColor(color);
+        c.drawRoundRect(new RectF(x + .5f, y + .5f, x + w - .5f, y + h - .5f), 2.4f * u, 2.4f * u, p);
+    }
+}

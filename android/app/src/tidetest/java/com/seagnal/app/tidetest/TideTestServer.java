@@ -31,6 +31,7 @@ public class TideTestServer extends ContentProvider {
 
     private static final String TAG = "TideTestServer", LIVE = "https://seagnal-server.fly.dev";
     private static final int PORT = 17432;
+    private static final String SEED = "[72,1,67,158,346]";   // assets/tide_seed.json 의 지점들
     private final ExecutorService pool = Executors.newCachedThreadPool();
 
     @Override
@@ -58,7 +59,10 @@ public class TideTestServer extends ContentProvider {
             String path = first[1].split("\\?")[0];
             if (!"GET".equals(first[0])) { send(s, 200, "application/json", null, "{\"ok\":true}".getBytes()); return; }
             try (InputStream file = getContext().getAssets().open("tidetest" + path)) {
-                send(s, 200, path.endsWith(".html") ? "text/html; charset=utf-8" : path.endsWith(".css") ? "text/css; charset=utf-8" : "text/javascript; charset=utf-8", null, all(file));
+                byte[] body = all(file);
+                // 미리 넣은 지점(TideTestActivity.seed)을 지도 창의 즐겨찾기에도 — 없으면: ＋ 로 하나를 더하는 순간 다섯 곳이 사라진다
+                if (path.endsWith("/tide_widget_pick.html")) body = new String(body, "UTF-8").replaceFirst("<head>", "<head><script>localStorage.seagnal_tide_fav_v1||(localStorage.seagnal_tide_fav_v1='" + SEED + "')</script>").getBytes("UTF-8");
+                send(s, 200, path.endsWith(".html") ? "text/html; charset=utf-8" : path.endsWith(".css") ? "text/css; charset=utf-8" : "text/javascript; charset=utf-8", null, body);
                 return;
             } catch (FileNotFoundException e) { /* 담아 두지 않은 파일은 운영 서버에서 */ }
             HttpURLConnection h = live(first[1]);

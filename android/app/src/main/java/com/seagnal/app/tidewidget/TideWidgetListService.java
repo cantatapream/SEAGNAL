@@ -18,15 +18,15 @@ import java.util.List;
  * 줄을 누르면 그 지역이 큰 그래프로 올라간다. 밀리는 목록은 안드로이드가 줄마다 이 서비스에 물어보는 방식으로만 만들 수 있다.
  *
  * [연계] ← TideWidgetProvider(setRemoteAdapter — 누르면 ACTION_SELECT) · AndroidManifest.xml service
- *        → TideWidgetStore · TideWidgetAlerts · TideWidgetGraph.mini·badges · res/layout/tide_widget_row.xml · tide_widget_more.xml
+ *        → TideWidgetStore · TideWidgetAlerts · TideWidgetGraph.mini·badges · TideWidgetTable.times · res/layout/tide_widget_row.xml · tide_widget_more.xml
  */
 public class TideWidgetListService extends RemoteViewsService {
 
-    static final String EXTRA_WIDTH = "width", EXTRA_HEIGHT = "height";
+    static final String EXTRA_WIDTH = "width", EXTRA_HEIGHT = "height", EXTRA_TEXT = "text";
 
     @Override
     public RemoteViewsFactory onGetViewFactory(Intent i) {
-        return new Rows(getApplicationContext(), i.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, -1), i.getIntExtra(EXTRA_WIDTH, 0), i.getIntExtra(EXTRA_HEIGHT, 0));
+        return new Rows(getApplicationContext(), i.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, -1), i.getIntExtra(EXTRA_WIDTH, 0), i.getIntExtra(EXTRA_HEIGHT, 0), i.getBooleanExtra(EXTRA_TEXT, false));
     }
 
     /** 줄 하나를 그린다. @param off 오늘부터 며칠 뒤를 보나(0 이 아니면 그날 첫 만조, 특보 배지 없음) @param width 위젯 너비(dp) — 글자가 커져 남는 폭이 좁아지면 곡선을 줄이거나 뺀다 */
@@ -64,6 +64,30 @@ public class TideWidgetListService extends RemoteViewsService {
         return v;
     }
 
+    /** 글자형 위젯의 줄 — 이름·물때·그날 만조와 간조 시각 모두(지난 것은 회색). */
+    static RemoteViews textRow(Context c, TideWidgetStore.Point pt, long now, int off, int width) {
+        float k = TideWidgetDay.font(TideWidgetStore.font(c), width);
+        RemoteViews v = new RemoteViews(c.getPackageName(), R.layout.tide_widget_row);
+        v.setTextViewText(R.id.tide_widget_row_name, pt.name);
+        v.setOnClickFillInIntent(R.id.tide_widget_row, new Intent().putExtra(TideWidgetProvider.EXTRA_POINT, pt.id));
+        TideWidgetStore.Tide t = TideWidgetStore.tide(c, pt.id, now + off * 86400000L);
+        int times = Math.round((width - 28) * .6f);
+        v.setTextViewText(R.id.tide_widget_row_mul, t == null ? "조석표 없음" : t.mulddae);
+        v.setViewVisibility(R.id.tide_widget_row_kind, View.GONE);
+        v.setViewVisibility(R.id.tide_widget_row_time, View.GONE);
+        v.setViewVisibility(R.id.tide_widget_row_graph, t == null ? View.GONE : View.VISIBLE);
+        if (t != null) {
+            StringBuilder say = new StringBuilder();
+            for (TideWidgetDay.Event e : TideWidgetDay.today(t.events)) say.append(e.high ? "만조 " : "간조 ").append(TideWidgetDay.clock(e.min)).append(' ');
+            v.setImageViewBitmap(R.id.tide_widget_row_graph, TideWidgetTable.times(t, times, 28, 14.5f * k, TideWidgetProvider.density(c), off == 0 ? TideWidgetDay.minuteOfDay(now) : -1));
+            v.setContentDescription(R.id.tide_widget_row_graph, say);
+        }
+        float room = width - 28 - 16 - (t == null ? 0 : times + TideWidgetDay.textWidth(t.mulddae, 13 * k));
+        TideWidgetProvider.size(v, R.id.tide_widget_row_name, Math.max(11, Math.min(14.5f * k, 14.5f * room / TideWidgetDay.textWidth(pt.name, 14.5f))));
+        TideWidgetProvider.size(v, R.id.tide_widget_row_mul, 13 * k);
+        return v;
+    }
+
     /** 맨 아래 「추가하세요」 줄. @param height 이 줄이 채울 높이(dp) — 즐겨찾기가 적으면 빈자리만큼 커진다 */
     static RemoteViews more(Context c, int width, int height) {
         RemoteViews v = new RemoteViews(c.getPackageName(), R.layout.tide_widget_more);
@@ -75,11 +99,11 @@ public class TideWidgetListService extends RemoteViewsService {
     }
 
     private static final class Rows implements RemoteViewsFactory {
-        private final Context c; private final int widgetId, width, height;
+        private final Context c; private final int widgetId, width, height; private final boolean text;
         private List<TideWidgetStore.Point> rows = new ArrayList<>();
         private int off;
 
-        Rows(Context c, int widgetId, int width, int height) { this.c = c; this.widgetId = widgetId; this.width = width; this.height = height; }
+        Rows(Context c, int widgetId, int width, int height, boolean text) { this.c = c; this.widgetId = widgetId; this.width = width; this.height = height; this.text = text; }
 
         @Override public void onDataSetChanged() {
             List<TideWidgetStore.Point> pts = TideWidgetStore.points(c);
@@ -88,7 +112,7 @@ public class TideWidgetListService extends RemoteViewsService {
             off = TideWidgetStore.day(c, widgetId, System.currentTimeMillis());
         }
         @Override public RemoteViews getViewAt(int i) {
-            return i < rows.size() ? row(c, rows.get(i), System.currentTimeMillis(), off, width) : more(c, width, height - rows.size() * TideWidgetDay.ROW);
+            return i < rows.size() ? text ? textRow(c, rows.get(i), System.currentTimeMillis(), off, width) : row(c, rows.get(i), System.currentTimeMillis(), off, width) : more(c, width, height - rows.size() * TideWidgetDay.ROW);
         }
         @Override public int getCount() { return rows.size() + 1; }
         @Override public long getItemId(int i) { return i < rows.size() ? rows.get(i).id : -1; }
