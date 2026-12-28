@@ -126,7 +126,7 @@ final class TideWidgetTable {
     }
     private static String hour(int h) { return (h < 10 ? "0" : "") + h + "시"; }
 
-    /** 목록 한 줄의 만조·간조 시각 넷(지난 것은 회색). */
+    /** 목록 한 줄의 만조·간조 시각 넷(지난 것은 회색). 글자가 커도 시각 사이는 칸의 1/6 만큼 띄운다. */
     static Bitmap times(TideWidgetStore.Tide t, int width, int height, float size, float dp, int now) {
         Bitmap b = Bitmap.createBitmap(Math.round(width * dp), Math.round(height * dp), Bitmap.Config.ARGB_8888);
         Canvas c = new Canvas(b);
@@ -135,7 +135,7 @@ final class TideWidgetTable {
         int i = 0;
         for (TideWidgetDay.Event e : TideWidgetDay.today(t.events)) {
             boolean past = now >= 0 && e.min <= now;
-            d.fit(TideWidgetDay.clock(e.min), width * (i++ + .5f) / 4, height / 2f + size * .36f, size, width / 4f - 4, past ? PAST : e.high ? HIGH : LOW, !past);
+            d.fit(TideWidgetDay.clock(e.min), width * (i++ + .5f) / 4, height / 2f + size * .36f, size, width / 4f * .84f, past ? PAST : e.high ? HIGH : LOW, !past);
         }
         return b;
     }

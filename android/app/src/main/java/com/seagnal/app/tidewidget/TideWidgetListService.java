@@ -71,7 +71,7 @@ public class TideWidgetListService extends RemoteViewsService {
         v.setTextViewText(R.id.tide_widget_row_name, pt.name);
         v.setOnClickFillInIntent(R.id.tide_widget_row, new Intent().putExtra(TideWidgetProvider.EXTRA_POINT, pt.id));
         TideWidgetStore.Tide t = TideWidgetStore.tide(c, pt.id, now + off * 86400000L);
-        int times = Math.round((width - 28) * .6f);
+        int times = Math.round((width - 28) * .62f);
         v.setTextViewText(R.id.tide_widget_row_mul, t == null ? "조석표 없음" : t.mulddae);
         v.setViewVisibility(R.id.tide_widget_row_kind, View.GONE);
         v.setViewVisibility(R.id.tide_widget_row_time, View.GONE);

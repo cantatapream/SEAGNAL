@@ -80,6 +80,9 @@ adb shell "run-as $P cp /data/local/tmp/alerts.json files/tide_widget/alerts.jso
 tap tide_widget_day 1; sleep 2; tap tide_widget_day 0; sleep 4; shot 8_badges
 tap tide_widget_badge; sleep 4; shot 9_alert; top TideWidgetAlertActivity; texts; adb shell input keyevent BACK; sleep 3
 tap tide_widget_row_badge; sleep 4; shot 10_alert_from_list; top TideWidgetAlertActivity; adb shell input keyevent BACK; sleep 3
+# 지점이 여럿이면 「추가」 줄이 목록 아래에 숨어 있다 — 목록을 끝까지 올린다
+read -r X Y <<<"$(find tide_widget_row_name 1)"
+for i in 1 2 3; do [ -n "$X" ] && adb shell input swipe "$X" "$Y" "$X" $((Y - 500)) 300; sleep 1; done
 tap tide_widget_more; sleep 8; shot 11_more; top TideWidgetPickActivity; adb shell input keyevent BACK; sleep 3
 tap tide_widget_add; sleep 8; top TideWidgetPickActivity; adb shell input keyevent BACK; sleep 3; shot 12_end
 put 2; adb shell input swipe 900 1200 100 1200 200; sleep 3; shot 13_small; put 3; adb shell input swipe 900 1200 100 1200 200; sleep 3; shot 14_mid
