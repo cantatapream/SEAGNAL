@@ -144,6 +144,10 @@ const ADV = { wrnTp: '풍랑', wrnLvl: '주의보', tmEf: '2026-01-02 03:00', tm
     check('지도 창·부이 창·윈디·창이 뜰 때 모두 물결 고리', spin(mapHtml) && spin(zoneHtml) && /wz-windy[\s\S]*sg-spinner/.test(zoneJs)
         && read('client/js/warn-widget/warn_widget_run.js').includes("$('ww-busy').hidden = true")
         && ['map', 'zone'].every((n) => read(`android/app/src/main/res/layout/warn_widget_${n}.xml`).includes('@drawable/warn_widget_spin')));
+    // XML 주석 안의 「--」 하나로 안드로이드 빌드가 통째로 멈춘다(2026-12-28 12번째 시험용 앱)
+    const res = path.join(ROOT, 'android/app/src/main/res'), bad = fs.readdirSync(res).flatMap((d) => fs.readdirSync(path.join(res, d)).filter((f) => /^warn_widget.*\.xml$/.test(f)).map((f) => d + '/' + f))
+        .filter((f) => (fs.readFileSync(path.join(res, f), 'utf8').match(/<!--[\s\S]*?-->/g) || []).some((c) => c.slice(4, -3).includes('--')));
+    check('안드로이드 화면 파일의 주석에 「--」가 없다', bad.length === 0, bad);
     check('부이 단추가 관측 창을 연다', prov.includes('openZone(c, "buoy", sea, b.optString("id"))') && zoneJs.includes("show === 'buoy'") && zoneHtml.includes('id="wz-buoy"'));
     // 관심해역 → 첫 지도
     const sync = read('client/js/warn-widget/warn_widget_sync.js'), cap = read('client/capacitor-plugins.js'), handed = (saved) => {
