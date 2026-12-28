@@ -64,6 +64,8 @@ put() {
   adb shell input keyevent HOME; sleep 15; shot "5_home_${2:+text}$1"
 }
 put 5; texts
+# 바탕이 누름을 스스로 받아야 한다 — 비워 뒀을 때 사용자의 삼성 휴대폰에서 앱이 열렸다(이 가상 휴대폰의 홈 화면은 열지 않아 아래 시험만으로는 못 잡는다)
+dump; if grep -oE '<node [^>]*tide_widget_root"[^>]*' u.xml | grep -q 'clickable="true"'; then echo "✅ 바탕이 누름을 받음"; else echo "❌ 바탕이 누름을 안 받음"; FAIL=1; fi
 tap tide_widget_graph_top; sleep 4   # 그래프를 눌러도 앱이 열리지 않는다(사용자 2026-12-28)
 if adb shell dumpsys activity activities | grep -E 'topResumedActivity|mResumedActivity' | grep -q TideTestActivity; then echo "❌ 그래프를 누르니 앱이 열림"; FAIL=1; fi
 tap tide_widget_day 2; sleep 4; shot 6_day3

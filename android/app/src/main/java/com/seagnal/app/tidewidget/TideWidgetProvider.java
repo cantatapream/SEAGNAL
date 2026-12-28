@@ -49,6 +49,7 @@ public class TideWidgetProvider extends AppWidgetProvider {
     private static final String TAG = "TideWidget";
     private static final String ACTION_SELECT = "com.seagnal.app.tidewidget.SELECT";
     private static final String ACTION_TICK = "com.seagnal.app.tidewidget.TICK";
+    private static final String ACTION_NONE = "com.seagnal.app.tidewidget.NONE";   // 누를 것이 없는 곳 — 받아도 아무것도 하지 않는다
     private static final String ACTION_DAY = "com.seagnal.app.tidewidget.DAY";
     static final String EXTRA_POINT = "point", EXTRA_OPEN = "open", OPEN_PICK = "pick", OPEN_ALERT = "alert";
     private static final String EXTRA_DAY = "day";
@@ -105,6 +106,7 @@ public class TideWidgetProvider extends AppWidgetProvider {
 
     @Override
     public void onReceive(Context c, Intent i) {
+        if (ACTION_NONE.equals(i.getAction())) return;
         TideWidgetJob.request(c);   // 그리기보다 먼저 — 오래된 특보 자리에 「확인중」이 나오게
         if (ACTION_SELECT.equals(i.getAction())) {
             int id = i.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID);
@@ -164,6 +166,9 @@ public class TideWidgetProvider extends AppWidgetProvider {
     static Drawn draw(Context c, int id, int width, int height, long now) {
         RemoteViews v = new RemoteViews(c.getPackageName(), R.layout.tide_widget);
         Drawn out = new Drawn(v);
+        // 누를 것이 없는 곳(그래프·시각 칸·빈 곳)에는 「아무 일도 안 하는 누름」을 달아 둔다. 비워 두면 누름이 위젯을 지나 홈 화면 앱으로 넘어가고,
+        // 사용자의 삼성 휴대폰에서는 앱이 열렸다(2026-12-28 19:19 「아직도 앱으로 들어가지는 문제가 있는데」)
+        v.setOnClickPendingIntent(R.id.tide_widget_root, PendingIntent.getBroadcast(c, 0, new Intent(c, TideWidgetProvider.class).setAction(ACTION_NONE), FLAGS));
         v.setOnClickPendingIntent(R.id.tide_widget_add, activity(c, pickIntent(c, id)));
 
         List<TideWidgetStore.Point> pts = TideWidgetStore.points(c);
