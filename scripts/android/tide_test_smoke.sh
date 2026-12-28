@@ -55,10 +55,11 @@ adb shell am start -n $P/$W.TideTestActivity; sleep 6; shot 1_app
 pick 215 393 2; pick 329 322 1; shot 3_picked_all
 # 고르는 화면에서 그 위젯이 보일 때까지 밀고 「홈 화면에 추가」를 누른다. 예: put 5 · 글자형은 put 5 "글자형 "
 put() {
-  local i
+  local i y
   adb shell am start -n $P/$W.TideTestActivity >/dev/null; sleep 3
   for i in 1 2 3 4 5 6 7 8; do adb shell input swipe 540 700 540 2000 200; done; sleep 1
-  for i in $(seq 16); do [ -n "$(find "${2:-}세로 $1칸.*홈 화면에 추가")" ] && break; adb shell input swipe 540 1700 540 1000 500; sleep 1; done
+  # 단추가 맨 아래에 조금만 걸쳐 있으면 눌러도 안 먹는다 — 가운데가 화면 아래 끝(2200)보다 위로 올 때까지 민다
+  for i in $(seq 16); do y=$(find "${2:-}세로 $1칸.*홈 화면에 추가" | awk '{print $2}'); [ -n "$y" ] && [ "$y" -lt 2200 ] && break; adb shell input swipe 540 1700 540 1000 500; sleep 1; done
   shot "4_choose_${2:+text}$1"; tap "${2:-}세로 $1칸.*홈 화면에 추가"; sleep 5; shot "4_ask_${2:+text}$1"
   tap '(?i)add to home screen|add automatically|add'; sleep 4
   adb shell input keyevent HOME; sleep 15; shot "5_home_${2:+text}$1"
