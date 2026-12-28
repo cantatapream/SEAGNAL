@@ -7,6 +7,7 @@ P=com.seagnal.app.staging
 shot() { adb exec-out screencap -p > "shots/$1.png"; echo "── $1"; }
 # 화면에서 글자나 설명이 맞는 것의 가운데를 누른다. 예: tap '홈 화면에 위젯 놓기' · 자리를 %로 고르기: tap warn_widget_map 12 45
 tap() {
+  grep -q "isn&apos;t responding\|isn't responding" u.xml 2>/dev/null && [ "$1" != Wait ] && tap Wait
   adb shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1; adb pull /sdcard/u.xml u.xml >/dev/null 2>&1
   local at; at=$(python3 - "$1" "${2:-50}" "${3:-50}" <<'PY'
 import re,sys
@@ -37,8 +38,10 @@ print(f'특보 위젯 폭 {100*(m[0][2]-m[0][0])//W}% · 높이 {100*(m[0][3]-to
 PY
 }
 adb install -r "$1"
+# 갓 켠 가상 휴대폰의 홈 앱이 느려 「Pixel Launcher isn't responding」 창이 뜨면 그 뒤의 누름이 모두 막힌다(2026-12-28 22:23 점검이 그래서 실패) → 창을 띄우지 않게 하고 홈이 가라앉기를 기다린다
+adb shell settings put global hide_error_dialogs 1; adb shell input keyevent HOME; sleep 30
 adb logcat -c
-adb shell am start -n $P/com.seagnal.app.widgettest.WidgetTestActivity; sleep 6; shot 1_app
+adb shell am start -n $P/com.seagnal.app.widgettest.WidgetTestActivity; sleep 15; shot 1_app
 # 글자 크기를 누르면 그 아래 미리보기가 따라 바뀐다(특보·조석을 함께 넣은 앱에만 단추가 있다). 특보 → 조석 차례로 내려 가며 찍는다
 down() { adb shell input swipe 540 1800 540 700 800; sleep 2; }
 up() { for i in 1 2 3 4 5 6; do adb shell input swipe 540 600 540 2000 150; done; sleep 2; }
