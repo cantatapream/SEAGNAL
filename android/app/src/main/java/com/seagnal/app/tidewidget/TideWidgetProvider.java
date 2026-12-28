@@ -36,7 +36,8 @@ import java.util.List;
  * [다시 그리는 때] 앱·지도 창이 자료를 넘겨줄 때 · 크기를 바꿀 때 · 30분마다(tide_widget_info.xml) ·
  *                  다음 만조/간조가 지난 뒤·자정·15분마다(알람 — 휴대폰을 깨우지 않고, 몇 분 늦을 수 있다)
  * [크기] 고르는 화면에는 세로 5·3·2칸 셋이 나온다(KINDS). 지역 목록은 5칸 위젯에만 있다 — 칸이 높은 휴대폰에서는 3칸도 목록이 들어갈 만큼 높아 줄이 잘려 나왔다. 놓은 뒤 크기를 바꾸면 그래프도 따라 바뀐다 — 홈 화면이 4칸이든 5칸이든 알려 주는 실제 크기(dp)에 맞춰 나눈다(TideWidgetDay.room).
- *        낮으면 목록이 빠지고 이름 자리에 지역 단추가 나온다. 앱이 위젯의 칸 수를 바꾸는 것은 안드로이드가 허락하지 않는다.
+ *        낮으면 목록이 빠지고 이름 자리에 지역 단추가 나온다. 세로 2칸은 그래프를 위젯 전체에 깔고 날짜를 첫 줄의 ‹ › 로 하루씩 넘긴다
+ *        (사용자 2026-12-28 13:29 「이것도 좋은것같아 2칸을 남긴다면 부분」). 앱이 위젯의 칸 수를 바꾸는 것은 안드로이드가 허락하지 않는다.
  * [테두리·바탕] res/drawable/tide_widget_bg.xml 한 곳에서만 정한다.
  *
  * [연계] → TideWidgetJob(특보·정조 받기) · TideWidgetStore(자료) · TideWidgetCurrent(정조·최강) · TideWidgetAlerts(특보) · TideWidgetDay(계산) · TideWidgetGraph(그림) · TideWidgetListService(목록)
@@ -55,6 +56,12 @@ public class TideWidgetProvider extends AppWidgetProvider {
     private static boolean places(Context c, int id) {
         android.appwidget.AppWidgetProviderInfo info = AppWidgetManager.getInstance(c).getAppWidgetInfo(id);
         return info == null || TideWidgetProvider.class.getName().equals(info.provider.getClassName());
+    }
+
+    /** 그래프를 위젯 전체에 까는 모양인가 — 2칸으로 고른 위젯(크게 늘리면 3칸 모양), 또는 다른 종류를 2칸만큼 줄였을 때. */
+    private static boolean full(Context c, int id, int height) {
+        android.appwidget.AppWidgetProviderInfo info = AppWidgetManager.getInstance(c).getAppWidgetInfo(id);
+        return height < (info != null && TideWidgetSmall.class.getName().equals(info.provider.getClassName()) ? 300 : 200);
     }
 
     /** 고를 수 있는 위젯 종류(세로 5·3·2칸). 다른 것은 처음 놓이는 크기와 지역 목록뿐이다. */
@@ -174,7 +181,8 @@ public class TideWidgetProvider extends AppWidgetProvider {
         // 두 줄 날짜 띠는 1.2 배까지 44dp 에 들어간다. 그보다 크면 띠를 높인다(안드로이드 12 부터 된다 — 그 아래는 글자를 1.2 배에서 멈춘다)
         int tall = Build.VERSION.SDK_INT >= 31 ? Math.round(TideWidgetDay.NAV * Math.max(1, k / 1.2f)) : TideWidgetDay.NAV;
         if (Build.VERSION.SDK_INT >= 31) v.setViewLayoutHeight(R.id.tide_widget_week, tall, TypedValue.COMPLEX_UNIT_DIP);
-        TideWidgetDay.Room room = TideWidgetDay.room(height, marks.any(), places(c, id), Math.round(19 * Math.max(1, k * .95f)), tall);
+        boolean full = full(c, id, height);
+        TideWidgetDay.Room room = full ? new TideWidgetDay.Room(0, 0, height - TideWidgetGraph.HEAD, false, false) : TideWidgetDay.room(height, marks.any(), places(c, id), Math.round(19 * Math.max(1, k * .95f)), tall);
         if (room.graph < 62) marks = new TideWidgetCurrent.Marks();   // 아주 낮으면 그래프가 뭉개지지 않게 정조·최강을 뺀다
         out.list = room.list > 0;
         boolean wide = seen >= 285, mid = seen >= 240;
@@ -191,16 +199,18 @@ public class TideWidgetProvider extends AppWidgetProvider {
             v.setContentDescription(R.id.tide_widget_badge, describe(warn));
             v.setOnClickPendingIntent(R.id.tide_widget_badge, activity(c, alertIntent(c, pt.id)));
         }
-        show(v, R.id.tide_widget_today, off >= 7);   // 날짜 띠의 첫 장에는 「오늘」이 보인다
+        show(v, R.id.tide_widget_today, off >= 7 && !full);   // 날짜 띠의 첫 장에는 「오늘」이 보인다
         v.setOnClickPendingIntent(R.id.tide_widget_today, day(c, id, 0));
         show(v, R.id.tide_widget_name, out.list);
         show(v, R.id.tide_widget_chips, !out.list);
-        boolean moon = !Double.isNaN(t.phase) && (mid || !warn.any());
+        boolean moon = !full && !Double.isNaN(t.phase) && (mid || !warn.any());
         float mul = mid || !warn.any() ? 17 : 15;
-        float left = width - 28 - 36 - badge - (moon ? 23 : 0) - (off >= 7 ? 24 + 38 * k : 0) - 6 - TideWidgetDay.textWidth(t.mulddae, mul * Math.min(k, 1.5f));   // 첫 줄에서 이름이 쓸 수 있는 폭
+        float left = width - 28 - 36 - badge - (moon ? 23 : 0) - (off >= 7 && !full ? 24 + 38 * k : 0) - 6 - TideWidgetDay.textWidth(t.mulddae, mul * Math.min(k, 1.5f));   // 첫 줄에서 이름이 쓸 수 있는 폭
         v.setTextViewText(R.id.tide_widget_name, pt.name);
         size(v, R.id.tide_widget_name, 17 * TideWidgetDay.fit(pt.name, 17, left, Math.min(k, 1.5f)));
-        if (!out.list) chips(c, v, id, pts, pt, left, k);
+        int last = TideWidgetStore.lastDay(c, pt.id, now);
+        if (full) head(c, v, id, pts, pt, off, last, now, left, Math.min(k, 1.5f));
+        else if (!out.list) chips(c, v, id, pts, pt, left, k);
         v.setTextViewText(R.id.tide_widget_mul, t.mulddae);
         size(v, R.id.tide_widget_mul, mul * Math.min(k, 1.5f));
         size(v, R.id.tide_widget_today, 12.5f * k);
@@ -209,13 +219,14 @@ public class TideWidgetProvider extends AppWidgetProvider {
 
         show(v, R.id.tide_widget_week, room.nav > TideWidgetDay.NAV_SLIM);
         show(v, R.id.tide_widget_week_slim, room.nav == TideWidgetDay.NAV_SLIM);
-        if (room.nav > 0) week(c, v, id, off, TideWidgetStore.lastDay(c, pt.id, now), now, room.nav == TideWidgetDay.NAV_SLIM, width >= 290, room.nav == TideWidgetDay.NAV_SLIM ? Math.min(k, Math.max(1, width / 300f)) : Math.min(k, 1.2f * tall / TideWidgetDay.NAV));
+        if (room.nav > 0) week(c, v, id, off, last, now, room.nav == TideWidgetDay.NAV_SLIM, width >= 290, room.nav == TideWidgetDay.NAV_SLIM ? Math.min(k, Math.max(1, width / 300f)) : Math.min(k, 1.2f * tall / TideWidgetDay.NAV));
 
-        show(v, R.id.tide_widget_graph, !out.list);
+        show(v, R.id.tide_widget_graph_full, full);
+        show(v, R.id.tide_widget_graph, !full && !out.list);
         show(v, R.id.tide_widget_graph_top, out.list);
-        int view = out.list ? R.id.tide_widget_graph_top : R.id.tide_widget_graph;
-        v.setImageViewBitmap(view, TideWidgetGraph.day(t, pt, marks, Math.min(width - 28, 600), Math.min(room.graph, 500),
-                Math.max(1, Math.min(k, room.graph / (out.list ? marks.any() ? 98f : 80f : marks.any() ? 118f : 100f))), density(c), date, min, next));
+        int view = full ? R.id.tide_widget_graph_full : out.list ? R.id.tide_widget_graph_top : R.id.tide_widget_graph;
+        v.setImageViewBitmap(view, TideWidgetGraph.day(t, pt, marks, Math.min(full ? width : width - 28, 600), full ? height : Math.min(room.graph, 500),
+                Math.max(1, Math.min(k, room.graph / (out.list ? marks.any() ? 98f : 80f : marks.any() ? 118f : 100f))), density(c), date, min, next, full ? TideWidgetGraph.HEAD : 0));
         StringBuilder times = new StringBuilder(TideWidgetDay.dayOf(date, 0)[1] + "일");
         for (TideWidgetDay.Event e : TideWidgetDay.today(t.events)) times.append(e.high ? " 만조 " : " 간조 ").append(TideWidgetDay.clock(e.min));
         v.setContentDescription(view, times);
@@ -267,11 +278,57 @@ public class TideWidgetProvider extends AppWidgetProvider {
         v.removeAllViews(R.id.tide_widget_chips);
         for (TideWidgetStore.Point p : groups.get(here)) chip(c, v, id, p.name, p.id, p == on, 14 * TideWidgetDay.fit(p.name, 14, room - 16, k));
         if (groups.size() < 2) return;
+        next(c, v, id, groups.get((here + 1) % groups.size()).get(0).id, 8);
+    }
+    /** 다음 지역으로 가는 화살표(>>). */
+    private static void next(Context c, RemoteViews v, int id, int point, int side) {
         RemoteViews next = new RemoteViews(c.getPackageName(), R.layout.tide_widget_chip);
         next.setTextViewCompoundDrawables(R.id.tide_widget_chip, R.drawable.tide_widget_next, 0, 0, 0);
+        pad(c, next, side);
         next.setContentDescription(R.id.tide_widget_chip, "다음 지역");
-        next.setOnClickPendingIntent(R.id.tide_widget_chip, select(c, id, groups.get((here + 1) % groups.size()).get(0).id));
+        next.setOnClickPendingIntent(R.id.tide_widget_chip, select(c, id, point));
         v.addView(R.id.tide_widget_chips, next);
+    }
+
+    /**
+     * 세로 2칸의 첫 줄 — 지역 이름 하나 · >> · ‹ 오늘 ›. 날짜 띠가 없어 날짜는 하루씩 넘긴다.
+     * 폭이 모자라면 요일을 빼고 글자를 조금 줄인다. 그래도 모자란 아주 좁은 위젯에서는 날짜 넘기기를 뺀다. @param left 쓸 수 있는 폭(dp) @param last 조석표가 있는 마지막 날
+     */
+    private static void head(Context c, RemoteViews v, int id, List<TideWidgetStore.Point> pts, TideWidgetStore.Point on, int off, int last, long now, float left, float k) {
+        int[] at = TideWidgetDay.dayOf(now, off);
+        String day = off == 0 ? "오늘" : at[1] + "일", full = off == 0 ? day : day + " " + "일월화수목금토".charAt(at[0]);
+        boolean many = pts.size() > 1;
+        float date = 13 * Math.min(k, 1.2f), room = left - 16 - (many ? 34 : 0), name = TideWidgetDay.textWidth(on.name, 14 * k);
+        float dates = 2 * ARROW + 16;   // 날짜 글자를 뺀 나머지 폭
+        if (room - dates - TideWidgetDay.textWidth(full, date) >= name) day = full;   // 요일은 자리가 남을 때만
+        if (room - dates - TideWidgetDay.textWidth(day, date) < name) { date = 12; dates -= 6; }
+        boolean tight = date == 12, days = room + (many && tight ? 8 : 0) - dates - TideWidgetDay.textWidth(day, date) >= TideWidgetDay.textWidth(on.name, 11);
+        if (days) room -= dates + TideWidgetDay.textWidth(day, date) - (many && tight ? 8 : 0);
+        v.removeAllViews(R.id.tide_widget_chips);
+        chip(c, v, id, on.name, on.id, true, Math.max(11, Math.min(14 * k, 14 * k * room / name)));
+        if (many) next(c, v, id, pts.get((pts.indexOf(on) + 1) % pts.size()).id, days && tight ? 4 : 8);
+        if (!days) return;
+        turn(c, v, id, "‹", off > 0, off - 1, "전날");
+        RemoteViews b = new RemoteViews(c.getPackageName(), R.layout.tide_widget_chip);
+        b.setTextViewText(R.id.tide_widget_chip, styled("[" + day + "]", off == 0 ? 0xFF161B2E : 0xFFFFFFFF));
+        size(b, R.id.tide_widget_chip, date);
+        if (off == 0) b.setInt(R.id.tide_widget_chip, "setBackgroundResource", R.drawable.tide_widget_on);
+        else b.setOnClickPendingIntent(R.id.tide_widget_chip, day(c, id, 0));   // 날짜를 누르면 오늘로
+        pad(c, b, tight ? 5 : 8);
+        v.addView(R.id.tide_widget_chips, b);
+        turn(c, v, id, "›", off < last, off + 1, "다음 날");
+    }
+    private static final int ARROW = 22;   // 하루씩 넘기는 화살표 하나의 폭
+    private static void turn(Context c, RemoteViews v, int id, String text, boolean can, int off, String say) {
+        RemoteViews b = new RemoteViews(c.getPackageName(), R.layout.tide_widget_chip);
+        b.setTextViewText(R.id.tide_widget_chip, styled("[" + text + "]", can ? 0xFFFFFFFF : 0x40FFFFFF));
+        size(b, R.id.tide_widget_chip, 22);
+        pad(c, b, 7);
+        if (can) {
+            b.setContentDescription(R.id.tide_widget_chip, say);
+            b.setOnClickPendingIntent(R.id.tide_widget_chip, day(c, id, off));
+        }
+        v.addView(R.id.tide_widget_chips, b);
     }
     private static void chip(Context c, RemoteViews v, int id, String text, int point, boolean on, float size) {
         RemoteViews b = new RemoteViews(c.getPackageName(), R.layout.tide_widget_chip);
@@ -279,11 +336,14 @@ public class TideWidgetProvider extends AppWidgetProvider {
         size(b, R.id.tide_widget_chip, size);
         if (on) {
             b.setInt(R.id.tide_widget_chip, "setBackgroundResource", R.drawable.tide_widget_chip_on);
-            int pad = Math.round(8 * c.getResources().getDisplayMetrics().density);   // 바탕을 바꾸면 안드로이드가 안쪽 여백을 지운다
-            b.setViewPadding(R.id.tide_widget_chip, pad, 0, pad, 0);
+            pad(c, b, 8);   // 바탕을 바꾸면 안드로이드가 안쪽 여백을 지운다
         }
         b.setOnClickPendingIntent(R.id.tide_widget_chip, select(c, id, point));
         v.addView(R.id.tide_widget_chips, b);
+    }
+    private static void pad(Context c, RemoteViews chip, int dp) {
+        int px = Math.round(dp * c.getResources().getDisplayMetrics().density);
+        chip.setViewPadding(R.id.tide_widget_chip, px, 0, px, 0);
     }
 
     /** 일주일 날짜 띠. ‹ › 는 일주일씩. 조석표가 있는 날까지만 나온다. @param slim 낮은 위젯 — 요일과 날짜를 한 줄에 */
@@ -291,7 +351,7 @@ public class TideWidgetProvider extends AppWidgetProvider {
         int row = slim ? R.id.tide_widget_week_slim : R.id.tide_widget_week, first = off / 7 * 7;
         float px = c.getResources().getDisplayMetrics().density;
         v.removeAllViews(row);
-        arrow(c, v, row, id, first > 0 ? "‹" : "", first - 7);
+        arrow(c, v, row, id, first > 0 ? "‹" : "", first - 7, "앞 일주일");
         for (int d = first; d < first + 7; d++) {
             int[] at = TideWidgetDay.dayOf(now, d);
             String day = d == 0 ? "오늘" : String.valueOf("일월화수목금토".charAt(at[0]));
@@ -306,7 +366,7 @@ public class TideWidgetProvider extends AppWidgetProvider {
             s.setSpan(new AbsoluteSizeSpan(Math.round((slim ? 13 : 15) * k * px), false), n, s.length(), Spanned.SPAN_INCLUSIVE_EXCLUSIVE);
             cell(c, v, row, id, s, d <= last ? d : -1, on);
         }
-        arrow(c, v, row, id, first + 7 <= last ? "›" : "", first + 7);
+        arrow(c, v, row, id, first + 7 <= last ? "›" : "", first + 7, "다음 일주일");
     }
     private static void cell(Context c, RemoteViews v, int row, int id, CharSequence text, int off, boolean on) {
         RemoteViews b = new RemoteViews(c.getPackageName(), R.layout.tide_widget_day);
@@ -316,10 +376,10 @@ public class TideWidgetProvider extends AppWidgetProvider {
         v.addView(row, b);
     }
 
-    private static void arrow(Context c, RemoteViews v, int row, int id, String text, int off) {
+    private static void arrow(Context c, RemoteViews v, int row, int id, String text, int off, String say) {
         RemoteViews b = new RemoteViews(c.getPackageName(), R.layout.tide_widget_arrow);
         b.setTextViewText(R.id.tide_widget_arrow, text);
-        b.setContentDescription(R.id.tide_widget_arrow, text.isEmpty() ? "" : text.equals("‹") ? "앞 일주일" : "다음 일주일");
+        b.setContentDescription(R.id.tide_widget_arrow, text.isEmpty() ? "" : say);
         if (!text.isEmpty()) b.setOnClickPendingIntent(R.id.tide_widget_arrow, day(c, id, off));
         v.addView(row, b);
     }
@@ -346,7 +406,7 @@ public class TideWidgetProvider extends AppWidgetProvider {
         v.setTextViewText(R.id.tide_widget_message, text);
         show(v, R.id.tide_widget_message, true);
         show(v, R.id.tide_widget_name, true);
-        for (int part : new int[]{R.id.tide_widget_chips, R.id.tide_widget_today, R.id.tide_widget_badge, R.id.tide_widget_moon, R.id.tide_widget_week,
+        for (int part : new int[]{R.id.tide_widget_graph_full, R.id.tide_widget_chips, R.id.tide_widget_today, R.id.tide_widget_badge, R.id.tide_widget_moon, R.id.tide_widget_week,
                 R.id.tide_widget_week_slim, R.id.tide_widget_graph, R.id.tide_widget_graph_top, R.id.tide_widget_key, R.id.tide_widget_foot, R.id.tide_widget_list}) show(v, part, false);
     }
 

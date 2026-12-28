@@ -54,7 +54,7 @@ public class TideTestActivity extends Activity {
         }
         box.addView(sizes);
         text(box, "2. 추가할 위젯을 고르세요");
-        kind(box, TideWidgetSmall.class, R.drawable.tide_widget_preview_small, "세로 2칸 — 날짜와 그래프");
+        kind(box, TideWidgetSmall.class, R.drawable.tide_widget_preview_small, "세로 2칸 — 그래프를 가득");
         kind(box, TideWidgetMid.class, R.drawable.tide_widget_preview_mid, "세로 3칸 — 큰 그래프, 조차·월출·월몰");
         kind(box, TideWidgetProvider.class, R.drawable.tide_widget_preview, "세로 5칸 — 그래프와 즐겨찾기 목록");
         text(box, "단추가 안 되면 홈 화면 빈 곳을 길게 눌러\n위젯 → 「조석위젯 시험」에서 세 가지 가운데 골라 놓으세요.\n놓은 뒤 위젯을 길게 누르면 크기를 바꿀 수 있습니다.");

@@ -20,7 +20,7 @@ import java.util.Locale;
  *
  * [읽는 법] 하늘 = 낮은 밝게 밤은 어둡게, 점선 = 실제 해의 높이, 바다 = 물 높이 · 빨간 글자·점 = 만조, 파란 글자·점 = 간조(색을 채운 것이 다음에 올 것),
  *           괄호 = 앞선 만조·간조에서 오르내린 높이 · 노란 말풍선 끝 = 지금 · 마름모 = 정조 · 보라 겹화살 = 최강 유속
- * [모양의 기준] 사용자가 고른 시안(2026-12-27, 19번째 판) — 숫자를 바꾸면 시안과 어긋난다.
+ * [모양의 기준] 사용자가 고른 시안(2026-12-27 19번째 판, 물결 높이는 28일 21번째 판 「물결을 더 높게」) — 숫자를 바꾸면 시안과 어긋난다.
  * [연계] ← TideWidgetProvider · TideWidgetListService
  */
 final class TideWidgetGraph {
@@ -30,11 +30,15 @@ final class TideWidgetGraph {
     private static final int HIGH = 0xFFD61F1F, LOW = 0xFF1457C8, INK = 0xFF0B2A4A, WHITE = 0xFFFFFFFF;
     private static final int[] SKY = {0xFF101A3D, 0xFFD98A6A, 0xFF4F97CD}, SKY_MINI = {0xFF0D1226, 0xFF7A5A6E, 0xFF2C5688};   // 밤 · 해 뜨고 질 때 · 낮
 
+    /** 첫 줄이 차지하는 위쪽 높이(위 여백 8 + 첫 줄 36). 그림을 위젯 전체에 깔 때 비워 두는 하늘. */
+    static final int HEAD = 44;
+
     private final Canvas c;
     private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final TideWidgetStore.Tide t;
     private final float w;
     private double lo, span;
+    private float head, side;   // 그림을 위젯 전체에 깔 때만 — 첫 줄이 얹히는 위쪽 높이, 둥근 모서리를 비켜 가는 좌우 여백
     private float yTop, yBottom;   // 가장 높은 물·가장 낮은 물의 자리
 
     private TideWidgetGraph(Canvas c, TideWidgetStore.Tide t, float w) { this.c = c; this.t = t; this.w = w; }
@@ -46,16 +50,19 @@ final class TideWidgetGraph {
     /**
      * 큰 그래프. @param w,h 크기(dp) @param dp 1dp 의 픽셀 수 @param date 보려는 날의 아무 때 @param now 그날 0시부터 지난 분(오늘이 아니면 -1)
      * @param k 글자 배율 — 그만큼 작은 그림을 그려 통째로 확대한다(글자끼리 비키는 계산이 그대로 맞는다)
-     * @param next 다음에 올 만조·간조(색을 채운다)
+     * @param next 다음에 올 만조·간조(색을 채운다) @param head 0 이 아니면 그림을 위젯 전체에 깐다 — 위쪽 이만큼(dp)은 첫 줄이 얹히는 하늘이다
      */
-    static Bitmap day(TideWidgetStore.Tide t, TideWidgetStore.Point at, TideWidgetCurrent.Marks marks, int width, int height, float k, float dp, long date, int now, TideWidgetDay.Event next) {
+    static Bitmap day(TideWidgetStore.Tide t, TideWidgetStore.Point at, TideWidgetCurrent.Marks marks, int width, int height, float k, float dp, long date, int now, TideWidgetDay.Event next, int head) {
         int w = Math.round(width / k), h = Math.round(height / k);
         Bitmap b = bitmap(width, height, dp);
         Canvas c = new Canvas(b);
         c.scale(dp * width / w, dp * height / h);
         double[] alt = new double[97];
         for (int i = 0; i < 97; i++) alt[i] = TideWidgetDay.sunAltitude(date, i * 15, at.lat, at.lon);
-        new TideWidgetGraph(c, t, w).drawDay(marks, h, alt, now, next);
+        TideWidgetGraph g = new TideWidgetGraph(c, t, w);
+        g.head = head / k;
+        c.translate(0, g.head);
+        g.drawDay(marks, h - g.head, alt, now, next);
         return b;
     }
 
@@ -153,14 +160,17 @@ final class TideWidgetGraph {
         return spots.get(0);
     }
 
-    private void drawDay(TideWidgetCurrent.Marks marks, int h, double[] alt, int now, TideWidgetDay.Event next) {
-        boolean two = h >= 120 && marks.peakHour >= 0 && !marks.slack.isEmpty();   // 정조와 최강을 두 줄로 나눌 자리가 있나
-        float bottom = h - (!marks.any() ? 0 : two ? 30 : 15);
-        boolean low = bottom < 118, sun = t.sunrise != NONE && t.sunset != NONE;
+    private void drawDay(TideWidgetCurrent.Marks marks, float h, double[] alt, int now, TideWidgetDay.Event next) {
+        boolean full = head > 0;   // 위젯 전체에 깐 그림 — 정조·최강 시각도 그림 안 바닥에 쓴다
+        side = full ? 8 : 0;
+        float floor = full && marks.any() ? 17 : 0;
+        boolean two = !full && h >= 120 && marks.peakHour >= 0 && !marks.slack.isEmpty();   // 정조와 최강을 두 줄로 나눌 자리가 있나
+        float bottom = h - (full || !marks.any() ? 0 : two ? 30 : 15);
+        boolean low = full || bottom < 118, sun = t.sunrise != NONE && t.sunset != NONE;
         float horizon = bottom * (low ? .5f : .45f);
         c.save();
         Path clip = new Path();
-        clip.addRoundRect(new RectF(0, 0, w, bottom), 10, 10, Path.Direction.CW);
+        clip.addRoundRect(new RectF(0, -head, w, bottom), full ? 24 * head / HEAD : 10, full ? 24 * head / HEAD : 10, Path.Direction.CW);
         c.clipPath(clip);
         sky(bottom, SKY);
         boolean up = sun && now >= t.sunrise && now <= t.sunset;
@@ -189,8 +199,14 @@ final class TideWidgetGraph {
         }
         float moonX = clamp(sunX, 9);
         if (now >= 0 && !up && moonIsUp(now) && !hit(moonX - 7, low ? 5 : 19, 14, 14)) moon(c, moonX, low ? 12 : 26, 7, t.phase, 0xFFF4F1DD, 0x30FFFFFF);
-        scale(low ? Math.min(38, bottom * .55f) : horizon + 20, bottom - (low ? 8 : 26));
+        scale(low ? Math.min(full ? 52 : 38, bottom * .55f) : 54, bottom - (low ? 8 + floor : 26));
         wave(bottom, 2, 0xFFA9D8FF, null);
+        if (full) {   // 첫 줄 글자가 밝은 하늘에서도 읽히게
+            p.setStyle(Paint.Style.FILL); p.setColor(0xFF000000);
+            p.setShader(new LinearGradient(0, -head, 0, 0, new int[]{0xE60C1330, 0xA60C1330, 0x000C1330}, new float[]{0, .75f, 1}, Shader.TileMode.CLAMP));
+            c.drawRect(0, -head, w, 0, p);
+            p.setShader(null);
+        }
         c.restore();
 
         if (sun) for (int m : new int[]{t.sunrise, t.sunset}) {
@@ -198,8 +214,8 @@ final class TideWidgetGraph {
             sun(x - 18, 8);
             text(TideWidgetDay.clock(m), x + 5, 12, 0xFFFFE29A, INK, Paint.Align.CENTER);
         }
-        for (int s : marks.slack) mark(s * 60, bottom, SLACK, true);
-        if (marks.peakHour >= 0) mark(marks.peakHour * 60, bottom, CUR, false);
+        for (int s : marks.slack) mark(s * 60, bottom - floor, SLACK, true);
+        if (marks.peakHour >= 0) mark(marks.peakHour * 60, bottom - floor, CUR, false);
         // 「지금」 말풍선이 먼저 자리를 잡고 만조·간조 글자가 비켜 간다. 그리기는 맨 위에 — 글자 뒤에 숨지 않게
         double level = now < 0 ? Double.NaN : TideWidgetDay.levelAt(t.events, now);
         float[] bubble = Double.isNaN(level) ? null : bubble(x(now), y(level));
@@ -207,9 +223,9 @@ final class TideWidgetGraph {
             p.setStyle(Paint.Style.FILL); p.setColor(WHITE); c.drawCircle(x(e.min), y(e.level), 4.75f, p);
             p.setColor(e.high ? HIGH : LOW); c.drawCircle(x(e.min), y(e.level), 3.25f, p);
         }
-        for (TideWidgetDay.Event e : TideWidgetDay.today(t.events)) label(e, now >= 0 && e == next, low, bottom);
+        for (TideWidgetDay.Event e : TideWidgetDay.today(t.events)) label(e, now >= 0 && e == next, low, bottom - floor);
         if (bubble != null) now(bubble[0], bubble[1], x(now), y(level));
-        lanes(marks, bottom, two);
+        lanes(marks, full ? bottom - 16 : bottom, two);
     }
 
     private static final float BUBBLE_W = 33, BUBBLE_H = 15;
@@ -292,7 +308,7 @@ final class TideWidgetGraph {
             p.setShader(new LinearGradient(0, 0, w, 0, new int[]{color[0], color[1], color[2], color[2], color[1], color[0]},
                     new float[]{a - d, a, a + d, b - d, b, b + d}, Shader.TileMode.CLAMP));
         }
-        c.drawRect(0, 0, w, bottom, p);
+        c.drawRect(0, -head, w, bottom, p);
         p.setShader(null);
     }
 
@@ -375,16 +391,16 @@ final class TideWidgetGraph {
             Label peak = new Label(x(marks.peakHour * 60), speed ? 88 : 46, TideWidgetDay.clock(marks.peakHour * 60)
                     + (speed ? String.format(Locale.US, " %.1fm/s", marks.peakSpeed) : ""), false);
             // 한 줄에 다 안 들어가는 좁은 위젯이면 최강 글자만 뺀다(곡선 위 점은 남는다)
-            if (two || first.size() * 45 + peak.width <= w) (two ? second : first).add(peak);
+            if (two || first.size() * 45 + peak.width <= w - 2 * side) (two ? second : first).add(peak);
         }
         lane(first, y + 8);
         lane(second, y + 23);
     }
     private void lane(List<Label> row, float y) {
         row.sort((a, b) -> Float.compare(a.x, b.x));
-        float end = 0;
+        float end = side;
         for (Label l : row) { l.x = Math.max(end, l.x); end = l.x + l.width + 1; }
-        end = w;
+        end = w - side;
         for (int i = row.size() - 1; i >= 0; i--) { Label l = row.get(i); l.x = Math.min(l.x, end - l.width); end = l.x - 1; }
         for (Label l : row) {
             if (l.slack) diamond(l.x + 5, y, 4, SLACK); else rush(l.x + 6, y);

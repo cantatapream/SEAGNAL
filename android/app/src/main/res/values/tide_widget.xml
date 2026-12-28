@@ -2,10 +2,10 @@
 <resources>
     <string name="tide_widget_label">조석·물때 5칸(지역 목록)</string>
     <string name="tide_widget_label_mid">조석·물때 3칸(큰 그래프)</string>
-    <string name="tide_widget_label_small">조석·물때 2칸(날짜와 그래프)</string>
+    <string name="tide_widget_label_small">조석·물때 2칸(그래프를 가득)</string>
     <string name="tide_widget_description">즐겨찾기한 지점의 물때와 만조·간조, 특보를 목록과 함께 보여 줍니다</string>
     <string name="tide_widget_description_mid">일주일 날짜와 큰 그래프, 조차와 월출·월몰을 보여 줍니다</string>
-    <string name="tide_widget_description_small">일주일 날짜와 조석 그래프만 작게 보여 줍니다</string>
+    <string name="tide_widget_description_small">조석 그래프를 위젯 가득 보여 줍니다. 날짜는 화살표로 하루씩 넘깁니다</string>
     <!-- [＋] 지도 창 — 뒤의 홈 화면이 어둡게 비친다 -->
     <style name="TideWidgetPickTheme" parent="android:Theme.Material.Light.NoActionBar">
         <item name="android:windowIsTranslucent">true</item>

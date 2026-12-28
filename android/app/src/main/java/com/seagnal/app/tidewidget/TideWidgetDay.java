@@ -143,20 +143,22 @@ final class TideWidgetDay {
      * 위젯 높이를 날짜 띠·그래프·지역 목록에 나눈다. 목록 자리는 즐겨찾기 수와 상관없이 늘 같다 — 지역을 빼도 그래프 크기가 그대로다
      * (사용자 2026-12-27 「그래프의 크기는 유지하되 아래 하단의 리스트에 즐겨찾기 지역을 추가하세요」).
      * 목록은 마지막 줄이 반쯤 보이게 끊는다 — 딱 떨어지면 더 있는 줄 모른다.
-     * 예: room(452, true, true) → 날짜 띠 44 · 목록 149 · 그래프 165 / room(176, true, true) → 날짜 띠 32 · 목록 0 · 그래프 94
+     * 예: room(452, true, true) → 날짜 띠 44 · 목록 149 · 그래프 165 / room(268, true, false) → 날짜 띠 32 · 목록 0 · 그래프 161(기호 풀이 줄은 뺌)
      * @param line 그래프 아래 글자 한 줄의 높이(배율 1 이면 19) @param week 두 줄 날짜 띠의 높이(보통 NAV)
      * @param height 위젯 높이 @param marks 정조·최강이 있나 @param places 지역 목록이 있는 종류(세로 5칸)인가
      */
     static Room room(int height, boolean marks, boolean places, int line, int week) {
         int body = height - 50;   // 위 여백 8 · 첫 줄 36 · 아래 여백 6
         float k = line / 18f;   // 글자 배율(줄 높이 = 19 × 배율 × .95)
-        // 목록이 없는 위젯에서 그래프가 납작해지면 날짜 띠를 한 줄로 줄여 그래프에 준다(사용자 2026-12-28 07:30 「그래프가 너무 낮으면 … 너무 얇아서 보기가 불편」)
-        int nav = body < 150 || (body - week < 125 * k && (!places || body - week - Math.round(190 * Math.max(1, line / 26f)) < ROW)) ? NAV_SLIM : week;
+        int big = Math.round(190 * Math.max(1, line / 22f));   // 목록 위에 남겨 두는 자리(그래프와 그 아래 글자 두 줄)
+        // 3칸의 그래프도 5칸만큼 커야 한다(사용자 2026-12-28 13:20 「그래프도 세로 5칸에 표시된 그래프 크기 정도는 되어야해」) — 모자라면 날짜 띠를 한 줄로 줄이고 기호 풀이 줄을 뺀다
+        boolean tight = body < 150 || (places ? body - week < 125 * k && body - week - big < ROW : body - week - 6 - (marks ? 2 : 1) * line < 165 * line / 19f);
+        int nav = tight ? NAV_SLIM : week;
         if (body - nav < 44) return new Room(0, 0, Math.max(44, body), false, false);   // 아주 낮으면 그래프만
-        int rest = body - nav, free = rest - Math.round(190 * Math.max(1, line / 26f)), list = !places || free < ROW ? 0 : free < ROW + 20 ? ROW : (free - 20) / ROW * ROW + 20;
+        int rest = body - nav, free = rest - big, list = !places || free < ROW ? 0 : free < ROW + 20 ? ROW : (free - 20) / ROW * ROW + 20;
         int one = rest - list;
         // 기호 풀이 줄은 그래프 글자가 함께 커질 자리가 남을 때만 — 없으면: 「크게」로 할수록 시각 글자가 오히려 작아진다
-        boolean key = marks && one >= 160 && one - 6 - 2 * line >= 98 * Math.min(1.35f, line / 19f);
+        boolean key = marks && (places || !tight) && one >= 160 && one - 6 - 2 * line >= 98 * Math.min(1.35f, line / 19f);
         boolean foot = one >= 125 && (list > 0 || one - 6 - line >= 125 * k);   // 조차·월출 줄도 그래프가 넉넉할 때만
         int lines = (key ? 1 : 0) + (foot ? 1 : 0);
         return new Room(nav, list, one - (lines > 0 ? 6 : 0) - lines * line, key, foot);
