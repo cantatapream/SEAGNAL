@@ -1904,6 +1904,7 @@ function _onSectionActivated(sectionId) {
     }
     // 해양종합정보 탭 활성화 시 지도 초기화
     if (sectionId === 'ocean-map-section') {
+        if (typeof refreshBuoyData === 'function') refreshBuoyData();   // 지도 부이 아래 파고를 최신으로(data.js)
         setTimeout(() => {
             if (window.initOceanMap) {
                 window.initOceanMap();

@@ -395,9 +395,9 @@ router.get('/api/kma-buoys', (req, res) => {
 });
 
 // 2-2. marine.kma.go.kr JSON endpoint 캐시 응답 (신규 2026-04-25)
-//   - 매시 정시 +3분 KST 에 scheduler.collectMarine* 가 저장한 JSON 을 그대로 반환
+//   - scheduler.collectMarine* 가 저장한 JSON 을 그대로 반환(기상부이·파고부이 10분마다, 등표 매시 3·13분)
 //   - 클라이언트(js/data.js fetchMarineBuoyData)가 sea_obs baseline 위에 머지
-// [신선도] marine 부이 3종 — 모두 매시 정시 +3분에 수집(60분 주기), 90분 안쪽이면 fresh.
+// [신선도] marine 부이 3종 — 90분 안쪽이면 fresh.
 //          stale 감지 시 각자의 scheduler.collectMarine*() 를 백그라운드로 트리거.
 // [HTTP 캐시] 정상 응답에만 max-age=600 (10분) 부착, "데이터 준비 중" 404 는 no-store.
 router.get('/api/marine-buoys', (req, res) => {

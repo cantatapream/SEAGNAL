@@ -46,16 +46,16 @@ const ocean4 = require('../routes/ocean4');
     const base = 'http://127.0.0.1:' + server.address().port;
     const get = async (u) => { const r = await fetch(base + u); return { status: r.status, j: await r.json().catch(() => null) }; };
 
-    await check('① 서버: 지금 칸부터 24시간(9칸), 보낸 순서대로, 결측은 null, 예보 파일만 읽는다', async () => {
+    await check('① 서버: 6시간 전부터 24시간 뒤까지, 보낸 순서대로, 결측은 null, 예보 파일만 읽는다', async () => {
       const { j } = await get('/api/ocean/fav-forecast?pts=37.5,130.9;34.6,127.8;33.2,126.5');
       assert.equal(j.success, true); assert.equal(j.points.length, 3);
-      assert.deepEqual(j.points[0].map(x => (x.t - SLOT) / H), [0, 3, 6, 9, 12, 15, 18, 21, 24]);
-      assert.deepEqual(j.points[0][0], { t: SLOT, wh: 1.6, ws: 7.4, wd: 270 });
-      assert.deepEqual([j.points[1][0].wh, j.points[1][0].ws, j.points[1][0].wd], [null, null, null]);
-      assert.equal(j.points[2][0].wh, 0.8);
+      assert.deepEqual(j.points[0].map(x => (x.t - SLOT) / H), [-3, 0, 3, 6, 9, 12, 15, 18, 21, 24]);
+      assert.deepEqual(j.points[0][1], { t: SLOT, wh: 1.6, ws: 7.4, wd: 270 });
+      assert.deepEqual([j.points[1][1].wh, j.points[1][1].ws, j.points[1][1].wd], [null, null, null]);
+      assert.equal(j.points[2][1].wh, 0.8);
     });
     await check('② 서버: 값이 바텀시트가 쓰는 /api/ocean/wave 와 같다', async () => {
-      const f = (await get('/api/ocean/fav-forecast?pts=37.5,130.9')).j.points[0][0];
+      const f = (await get('/api/ocean/fav-forecast?pts=37.5,130.9')).j.points[0][1];
       const w = (await get('/api/ocean/wave?lat=37.5&lon=130.9&time=' + new Date(BASE).toISOString())).j;
       assert.deepEqual([f.wh, f.ws, f.wd], [w.waveHeight, w.windSpeed, w.windDir]);
     });
@@ -121,6 +121,18 @@ const ocean4 = require('../routes/ocean4');
       }
       await page.evaluate(() => window.MapFont.set(1));
     });
+    await check('⑤-3 수집이 한 시각을 놓쳐 비어 있어도 말풍선이 사라지지 않는다 — 바텀시트처럼 가장 가까운 옆 시각(2026-12-29 운영에서 12시·21시가 빠져 말풍선이 안 보였다)', async () => {
+      const z = zoneNear(37.5, 130.9), old = DATA.data[z];
+      for (const drop of [[0], [0, 3], [-3, 0, 3, 6]]) {
+        DATA.data[z] = old.filter(x => !drop.map(h => tm(SLOT + h * H)).includes(x.tm));
+        await page.evaluate(() => window.FavWeather.syncWithSheet(37.5, 130.9)); await page.waitForTimeout(500);
+        const w = (await get('/api/ocean/wave?lat=37.5&lon=130.9&time=' + new Date(BASE).toISOString())).j;
+        const t = await page.evaluate((res) => { window.__t = []; window.MapFont.set(1 + Math.random() / 50); window.FavWeather.styleFor('a', res); return window.__t; }, NEAR);
+        if (!w.success) { assert.deepEqual(t.filter(x => /예보/.test(x)), [], '창도 값이 없는데 말풍선이 있다'); continue; }
+        assert.ok(t.includes(w.waveHeight.toFixed(1)) && t.includes((Number(w.forecastTime.slice(8, 10)) + 9) % 24 + '시 예보'), drop + ': ' + t.join(' ') + ' ≠ ' + w.waveHeight + ' ' + w.forecastTime);
+      }
+      DATA.data[z] = old; await page.evaluate(() => { window.MapFont.set(1); window.FavWeather.syncWithSheet(37.5, 130.9); }); await page.waitForTimeout(500);
+    });
     await check('⑥ 멀리서 겹치면 먼저 담은 곳만 말풍선, 가까이 가면 둘 다', async () => {
       const far = await cards(FAR), near = await cards(5);
       assert.ok(far['제주'].card && !far['제주 바로 옆'].card && far['제주 바로 옆'].label, JSON.stringify(far));
@@ -148,6 +160,21 @@ const ocean4 = require('../routes/ocean4');
         const hit = window.oceanCctv.tryHandleFavLocClick(m, { pixel: [p[0] + 35, p[1] - 32] }); window.showOceanBottomSheet = real; return { hit, got };
       });
       assert.equal(r.hit, true); assert.ok(Math.abs(r.got[0] - 37.5) < 1e-6 && Math.abs(r.got[1] - 130.9) < 1e-6);
+    });
+    await check('⑨-2 그 사이 예보가 바뀌었으면, 창을 열 때 지도 말풍선도 창과 같은 새 값으로 바뀐다 · 즐겨찾기가 아닌 곳은 받지 않는다', async () => {
+      const z = zoneNear(37.5, 130.9), old = DATA.data[z], n0 = favCalls;
+      const stored = () => page.evaluate(() => { const l = JSON.parse(localStorage.getItem('seagnal_fav_weather_v1')).pts['37.50000,130.90000']; return [l[1].wh, l[1].ws]; });
+      assert.deepEqual(await stored(), [1.6, 7.4]);
+      DATA.data[z] = series(2.1, 9.9, 180);
+      await page.evaluate(() => window.showOceanBottomSheet(35.5, 130.2)); await page.waitForTimeout(700);
+      assert.equal(favCalls, n0, '즐겨찾기가 아닌 곳을 열었는데 받았다'); assert.deepEqual(await stored(), [1.6, 7.4]);
+      // 열린 창이 있으면 다른 곳을 눌러도 열리지 않으므로 먼저 닫는다
+      await page.evaluate(() => window.OceanSheet.closeSheet()); await page.waitForTimeout(500);
+      await page.evaluate(() => { window.__t = []; window.showOceanBottomSheet(37.5, 130.9); });
+      await page.waitForFunction(() => /2\.1/.test(document.getElementById('ocean-val-wave').textContent) && window.__t.includes('2.1') && window.__t.includes('9.9'), null, { timeout: 8000 });
+      assert.equal(favCalls, n0 + 1); assert.deepEqual(await stored(), [2.1, 9.9]);
+      DATA.data[z] = old;
+      await page.evaluate(() => window.OceanSheet.closeSheet());
     });
     await check('⑩ [전체 메뉴] 「즐겨찾기 파고·바람」 — 처음에는 켬, 끄면 ★ 와 이름만, 다시 켜면 말풍선', async () => {
       const sw = () => page.evaluate(() => document.querySelector('#om-sidebar [data-om="favwx"]').click());

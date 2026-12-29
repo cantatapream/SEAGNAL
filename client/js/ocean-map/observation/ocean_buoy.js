@@ -27,6 +27,9 @@
  *   축척이 바뀌어 부이·CCTV 가 새로 나타나거나 사라질 때, 가까운 표시(부이·CCTV) 자리에서 나오고/그리로 모인다(0.32초).
  *   주요지점은 움직이지 않는다. 상세는 아래 「확대·축소 때의 움직임」.
  *
+ * [부이 아래 파고 — 2026-12-29]
+ *   부이 그림 아래에 유의파고를 반투명 알약으로 보인다(어느 축척에서나). 겹치면 그 파고만 숨긴다. 상세는 README.md.
+ *
  * [토글 동작]
  *   - 기상부이 / 주요지점 / CCTV 토글은 각각 "이 타입의 피처가 후보 풀에
  *     들어가느냐"를 결정함. 켜진 타입들끼리 같은 격자 칸에서 경쟁.
@@ -44,6 +47,8 @@
  * - seaZones.js → showBuoyModal()
  * - ocean_markers.js → 원본 마커 레이어 (이 파일이 대체)
  * - ocean_map.js → initOceanBuoys 호출, handleOceanBuoyClick 사용
+ * - forecast/alerts/data.js → appState.buoyData(부이 값) · 'buoydatachange'(새로 받음)
+ * - layers/fav_weather.js → FavWeather.boxes(즐겨찾기 자리) · 'favweatherchange'
  * - ocean_cctv.js → window.OceanGridSampler 에 'cctv' 타입 피처 등록
  * ============================================================================
  */
@@ -156,6 +161,7 @@ if (window.__SEAGNAL_PAGE === 'index2') {
                 _sampleType: 'buoy',
                 _sampleLat: buoy.lat,
                 _sampleLon: buoy.lon,
+                _home: ol.proj.fromLonLat([buoy.lon, buoy.lat]),   // 확대·축소 때 미끄러지는 동안에도 겹침은 제자리로 본다
                 buoyId: id,
                 buoyName: buoy.name,
                 buoyType: buoy.type,
@@ -202,8 +208,101 @@ if (window.__SEAGNAL_PAGE === 'index2') {
     /** 글꼴 문자열의 px 에 그 배율을 곱한다. 예: 「크게」 _mf('bold 12px x') → 'bold 15px x' */
     function _mf(str) { return window.MapFont ? window.MapFont.font(str) : str; }
 
-    function getBuoyStyle(feature, zoom) {
-        var scale = zoom >= 10 ? 0.525 : zoom >= 8 ? 0.45 : 0.375;
+    // ── 부이 아래 파고 알약 (2026-12-29) ─────────────────────────────────────────
+    //  사용자: 「부이 아래에 파고가 표시되도록 해야지」·「반투명하게 하고 또 너무 크게 보이지 않도록 글자 크기의 설정에 맞춰서」·「늘 보이기로 하자」
+    //  값은 부이를 눌러 여는 창과 같은 appState.buoyData 의 유의파고. 파고를 안 재는 등표와 값이 없거나 오래된 부이는 이름만 보인다.
+    //  즐겨찾기(★·말풍선), 다른 부이의 그림·이름, 다른 파고와 겹치면 그 파고만 숨긴다 — 확대해 떨어지면 다시 보인다.
+    var WAVE_OLD_MS = 3 * 3600 * 1000;      // 관측한 지 이보다 오래된 파고는 지금 바다로 오해할 수 있어 숨긴다
+    var WAVE_FONT = '"Pretendard", "Noto Sans KR", "Malgun Gothic", sans-serif';
+    var WAVE_DPR = 3;                       // 선명하게 그리려고 3배로 그려 줄여 쓴다
+    var _wavePills = {};                    // 알약 그림 { '0.9|1': {w, h, style} }
+    var _waveLay = { key: '', ids: {} };    // 지금 축척에서 파고를 보일 부이
+    var _waveVer = 0;                       // 값·즐겨찾기·글자 크기가 바뀔 때마다 1 늘어 겹침을 다시 본다
+    var _measure = null;
+
+    function _tw(text, font) {
+        if (!_measure) _measure = document.createElement('canvas').getContext('2d');
+        _measure.font = font;
+        return _measure.measureText(text).width;
+    }
+    function _iconScale(zoom) { return zoom >= 10 ? 0.525 : zoom >= 8 ? 0.45 : 0.375; }
+
+    /**
+     * 그 부이의 지금 유의파고(m). 없거나 관측한 지 3시간이 넘었으면 null.
+     * 예: _waveOf('21229') → 2.1 / 등표 → null
+     * @param {string} id @returns {?number} [연계] forecast/alerts/data.js(appState.buoyData 의 waveHeight·tm)
+     */
+    function _waveOf(id) {
+        var d = window.appState && window.appState.buoyData && window.appState.buoyData[id];
+        if (!d || typeof d.waveHeight !== 'number') return null;
+        var m = /^(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})/.exec(d.tm || '');   // 한국 시각 12자리
+        if (!m || Date.now() - (Date.UTC(+m[1], m[2] - 1, +m[3], +m[4], +m[5]) - 9 * 3600 * 1000) > WAVE_OLD_MS) return null;
+        return d.waveHeight;
+    }
+
+    /**
+     * 파고 알약 한 장(같은 내용이면 만들어 둔 것). 크기는 설정 「글자 크기」 배율을 따른다. 예: _wavePill(0.9) → 「0.9m」
+     * @param {number} wh @returns {{w:number, h:number, style:ol.style.Style}} w·h 는 화면점 [연계] ← getBuoyStyle · _layoutWaves
+     */
+    function _wavePill(wh) {
+        var K = _fs(), t = wh.toFixed(1), key = t + '|' + K;
+        if (_wavePills[key]) return _wavePills[key];
+        var fNum = 'bold ' + 11 * K + 'px ' + WAVE_FONT, fUnit = '500 ' + 8.5 * K + 'px ' + WAVE_FONT;
+        var pad = 4.5 * K, wNum = _tw(t, fNum), w = pad * 2 + wNum + _tw('m', fUnit), h = 14 * K, m = 2, r = h / 2;
+        var c = document.createElement('canvas');
+        c.width = Math.ceil((w + m * 2) * WAVE_DPR); c.height = Math.ceil((h + m * 2) * WAVE_DPR);
+        var x = c.getContext('2d');
+        x.scale(WAVE_DPR, WAVE_DPR); x.translate(m, m); x.textBaseline = 'middle'; x.lineJoin = 'round';
+        x.beginPath(); x.moveTo(r, 0); x.arcTo(w, 0, w, h, r); x.arcTo(w, h, 0, h, r); x.arcTo(0, h, 0, 0, r); x.arcTo(0, 0, w, 0, r); x.closePath();
+        x.fillStyle = 'rgba(20,32,58,.45)'; x.fill();
+        var put = function (s, px, py, font) { x.font = font; x.lineWidth = 2.2; x.strokeStyle = 'rgba(8,18,38,.75)'; x.strokeText(s, px, py); x.fillStyle = '#8fdcff'; x.fillText(s, px, py); };
+        put(t, pad, h / 2 + 0.5, fNum); put('m', pad + wNum, h / 2 + 1.1 * K, fUnit);
+        return (_wavePills[key] = { w: w, h: h, style: new ol.style.Style({ zIndex: 1, image: new ol.style.Icon({
+            img: c, scale: 1 / WAVE_DPR, anchor: [(w / 2 + m) * WAVE_DPR, (m - 1.5) * WAVE_DPR], anchorXUnits: 'pixels', anchorYUnits: 'pixels'
+        }) }) });
+    }
+
+    /**
+     * 지금 축척에서 파고를 보일 부이를 고른다. 즐겨찾기·다른 부이의 그림과 이름·먼저 고른 파고와 겹치면 뺀다.
+     * 지도를 밀어도 결과가 같다(지도 좌표로 견준다). 예: _layoutWaves(8.5, 420) → { '22184': true, … }
+     * @param {number} zoom @param {number} res - 화면점 하나의 지도 길이 @returns {Object<string,boolean>}
+     * [연계] ← getBuoyStyle / → layers/fav_weather.js FavWeather.boxes
+     */
+    function _layoutWaves(zoom, res) {
+        var key = [zoom, res, _waveVer, _vectorSource.getRevision(), _fs()].join('|');
+        if (_waveLay.key === key) return _waveLay.ids;
+        var K = _fs(), sc = _iconScale(zoom), ids = {}, kept = window.FavWeather ? window.FavWeather.boxes(res) : [], marks = [];
+        var nameFont = _mf('bold ' + (zoom >= 10 ? 13 : 12) + 'px "Pretendard", sans-serif'), nameY = -36 - 6.5 * (K - 1);
+        var hit = function (a, b) { return a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1; };
+        var list = _vectorSource.getFeatures().filter(function (f) { return f.get('_home'); }).map(function (f) {
+            return { id: f.get('buoyId'), name: f.get('buoyName'), x: f.get('_home')[0] / res, y: -f.get('_home')[1] / res };
+        });
+        list.forEach(function (b) {
+            marks.push({ id: b.id, x0: b.x - 31 * sc, y0: b.y - 66 * sc, x1: b.x + 31 * sc, y1: b.y });
+            if (zoom < 8) return;   // 이름은 확대 8 부터 나온다(getBuoyStyle)
+            var w = _tw(b.name, nameFont) / 2 + 2;
+            marks.push({ id: b.id, x0: b.x - w, y0: b.y + nameY - 8 * K, x1: b.x + w, y1: b.y + nameY + 8 * K });
+        });
+        list.forEach(function (b) {
+            var wh = _waveOf(b.id);
+            if (wh === null) return;
+            var p = _wavePill(wh), box = { x0: b.x - p.w / 2, y0: b.y + 1.5, x1: b.x + p.w / 2, y1: b.y + 1.5 + p.h };
+            if (kept.some(function (k) { return hit(box, k); }) || marks.some(function (m) { return m.id !== b.id && hit(box, m); })) return;
+            kept.push(box); ids[b.id] = true;
+        });
+        _waveLay = { key: key, ids: ids };
+        return ids;
+    }
+
+    /** 파고가 있는 부이를 앞에 세운다 — 한 칸에 몇 개만 보일 때 파고 없는 등표가 먼저 뽑히지 않게. [연계] ← initOceanBuoys · 'buoydatachange' */
+    function _wavesFirst() {
+        _buoyFeatures.sort(function (a, b) { return (_waveOf(b.get('buoyId')) !== null) - (_waveOf(a.get('buoyId')) !== null); });
+    }
+    /** 값·즐겨찾기·글자 크기가 바뀌었다 — 겹침을 다시 보고 그린다. */
+    function _wavesChanged() { _waveVer++; if (_layer) _layer.changed(); }
+
+    function getBuoyStyle(feature, zoom, res) {
+        var scale = _iconScale(zoom);
         var name = feature.get('buoyName');
         var styles = [
             // 모바일 히트 영역 확장용 투명 원 (사용자가 부이 옆을 탭해도 잡힘)
@@ -234,6 +333,7 @@ if (window.__SEAGNAL_PAGE === 'index2') {
                 })
             }));
         }
+        if (_layoutWaves(zoom, res)[feature.get('buoyId')]) styles.push(_wavePill(_waveOf(feature.get('buoyId'))).style);
         return styles;
     }
 
@@ -272,10 +372,10 @@ if (window.__SEAGNAL_PAGE === 'index2') {
     }
 
     /** 레이어 스타일 함수 — 피처 타입에 따라 분기 */
-    function layerStyleFunction(feature) {
+    function layerStyleFunction(feature, resolution) {
         var zoom = _map.getView().getZoom();
         if (feature.get('markerType') === 'buoy') {
-            return getBuoyStyle(feature, zoom);
+            return getBuoyStyle(feature, zoom, resolution);
         }
         return getStationStyle(feature, zoom);
     }
@@ -578,6 +678,11 @@ if (window.__SEAGNAL_PAGE === 'index2') {
     };
     // 설정 「글자 크기」가 바뀌면 이름을 새 크기로 다시 그리고 다시 솎아낸다. [연계] js/shared/ui/map_font.js 'fontsizechange'
     window.addEventListener('fontsizechange', function () { if (_layer) _layer.changed(); _scheduleSample(); });
+    // 부이 값을 새로 받으면(data.js) 파고를 바꿔 그리고, 즐겨찾기가 바뀌면(fav_weather.js) 겹침을 다시 본다.
+    window.addEventListener('buoydatachange', function () { _wavesFirst(); _wavesChanged(); _scheduleSample(); });
+    window.addEventListener('favweatherchange', _wavesChanged);
+    // 글꼴이 늦게 도착하면 폭이 달라진다 — 도착한 뒤 새로 그린다
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { _wavePills = {}; _wavesChanged(); });
 
     // ========================================================================
     // 초기화 (ocean_map.js의 buildMap에서 호출)
@@ -588,6 +693,7 @@ if (window.__SEAGNAL_PAGE === 'index2') {
 
         // 피처 후보 생성 (전체)
         _buoyFeatures = createBuoyFeatures();
+        _wavesFirst();
         _stationFeatures = createStationFeatures();
 
         // 표시용 벡터 소스 (샘플링 결과만 들어감)

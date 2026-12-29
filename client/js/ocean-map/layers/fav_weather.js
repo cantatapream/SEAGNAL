@@ -8,7 +8,8 @@
  *  - 서버 API      : GET /api/ocean/fav-forecast (routes/ocean4.js) — 바텀시트 파고와 같은 해구 예보값
  *  - 나를 쓰는 곳  : cctv/ocean_cctv.js(_favLocStyle 이 말풍선 스타일을 받아 ★ 와 함께 그린다 · 즐겨찾기가 바뀌면 refresh) ·
  *                    menu/ocean_menu.js(「즐겨찾기 파고·바람」 켜고 끄는 줄) ·
- *                    bottom-sheet/ocean_bottom_sheet5.js(m/s ↔ kts 를 바꾸면 redraw)
+ *                    bottom-sheet/ocean_bottom_sheet5.js(m/s ↔ kts 를 바꾸면 redraw · 창이 예보를 받을 때 syncWithSheet) ·
+ *                    observation/ocean_buoy.js(boxes 로 자리를 받아 겹치는 부이 파고를 숨긴다 · 바뀌면 'favweatherchange')
  *  - 내가 쓰는 것  : window.oceanFav.locationGetAll(즐겨찾기 목록) · window.MapFont.scale(설정 「글자 크기」) ·
  *                    window.OceanSheet.state.useKts(바람 단위)
  *  - 시험          : local_server/scripts/test_fav_weather.js
@@ -24,7 +25,7 @@
 
     var LS_DATA = 'seagnal_fav_weather_v1';      // { at: 받은 시각, pts: { '위도,경도': [{t,wh,ws,wd}…] } }
     var LS_ON = 'seagnal_fav_weather_on_v1';     // 'false' 면 끔. 없으면 켬(처음 = 켬)
-    var H3 = 3 * 3600 * 1000;                    // 예보 간격
+    var NEAR_MS = 6 * 3600 * 1000;               // 이보다 먼 시각의 예보는 쓰지 않는다 — 바텀시트(/api/ocean/wave)와 같은 한도
     var REFRESH_MS = 30 * 60 * 1000;             // 다시 받는 간격 — 서버도 30분마다 예보를 확인한다
     var FONT = '"Pretendard","Noto Sans KR","Malgun Gothic",sans-serif';
     var DPR = 3;                                 // 선명하게 그리려고 3배로 그려 줄여 쓴다
@@ -33,7 +34,7 @@
     var _loading = false;
     var _layer = null;       // ★ 레이어(ocean_cctv.js 가 attach 로 알려 준다)
     var _cache = {};         // 말풍선 그림 { 글자·크기 열쇠: {w,h,ay,style} }
-    var _lastSlot = _slot();
+    var _drawnTimes = '';    // 마지막에 본 「곳마다 고른 예보 시각」 — 바뀌면 다시 그린다
     var _measure = null;
 
     // ========================================================================
@@ -44,8 +45,6 @@
         try { var d = JSON.parse(localStorage.getItem(LS_DATA)); if (d && d.pts) return d; } catch (e) { /* 깨진 저장값 — 새로 받는다 */ }
         return { at: 0, pts: {} };
     }
-    /** 지금과 가장 가까운 예보 시각(ms). 예: 10:20 → 09:00 · 10:40 → 12:00. ★ 를 눌러 여는 바텀시트가 고르는 시각과 같다(/api/ocean/wave 의 「가장 가까운 시각」). */
-    function _slot() { return Math.ceil(Date.now() / H3 - 0.5) * H3; }
     function _lonOf(it) { return parseFloat(it.lon != null ? it.lon : it.lng); }
     function _key(lat, lon) { return lat.toFixed(5) + ',' + lon.toFixed(5); }
     /** 위치 즐겨찾기 목록. 예: [{id, name, lat, lon}] */
@@ -59,16 +58,16 @@
      * 즐겨찾기 전체의 24시간치 예보를 한 번에 받아 저장하고 다시 그린다.
      * 받은 지 30분이 안 됐고 빠진 곳도 없으면 아무것도 안 한다. 못 받으면 저장된 값을 그대로 쓴다.
      * 예: 즐겨찾기 3곳 → GET /api/ocean/fav-forecast?pts=37.5,130.9;33.2,126.5;34.7,127.7 한 번
-     * @returns {void}
+     * @param {boolean} [force] - 30분이 안 됐어도 받는다(syncWithSheet) @returns {void}
      * [연계] ← 앱 시작·복귀·1분 시계(아래) · ocean_cctv.js _rerenderFavLocFeatures(즐겨찾기 추가) · ocean_menu.js(켤 때)
      */
-    function refresh() {
+    function refresh(force) {
         if (_loading || !isOn()) return;
         var favs = _favs();
         if (!favs.length) return;
         var missing = favs.some(function (p) { return !_data.pts[_key(p.lat, p.lon)]; });
         var age = Date.now() - _data.at;
-        if (!missing && age >= 0 && age < REFRESH_MS) return;
+        if (!force && !missing && age >= 0 && age < REFRESH_MS) return;
         _loading = true;
         fetch('/api/ocean/fav-forecast?pts=' + favs.map(function (p) { return _key(p.lat, p.lon); }).join(';'))
             .then(function (r) { return r.ok ? r.json() : null; })
@@ -90,14 +89,26 @@
     }
 
     /**
-     * 그 자리의 지금과 가장 가까운 시각의 예보. 없으면 null(★ 와 이름만 보인다).
-     * 예: 10:20 에 → 09시 값, 10:40 에 → 12시 값 / 저장된 24시간치가 다 지났으면 → null
+     * 즐겨찾기한 곳의 창(바텀시트)이 예보를 새로 받을 때 말풍선도 같이 새로 받는다 — 창과 지도의 값이 어긋나지 않게.
+     * 사용자 2026-12-29 「팝업을 눌렀을 때 … 가장 최근의 정보를 받아오게 되잖아. 그러면 기존에 옛날 거를 표출하던 정보도 새롭게 바뀌어야」
+     * 예: 10분 전에 받은 말풍선이 1.6m 인데 그 사이 예보가 2.1m 로 바뀜 → 창을 열면 말풍선도 2.1m
+     * @param {number} lat @param {number} lon - 창이 열린 자리. 즐겨찾기가 아니면 아무것도 안 한다
+     * [연계] ← ocean_bottom_sheet5.js OS.loadAllForDate(파고·바람을 받는 자리)
+     */
+    function syncWithSheet(lat, lon) {
+        if (window.oceanFav && window.oceanFav.locationFindNear(lat, lon)) refresh(true);
+    }
+
+    /**
+     * 그 자리의 예보 중 지금과 가장 가까운 시각의 것. 없으면 null(★ 와 이름만 보인다).
+     * 바텀시트(/api/ocean/wave)와 같은 규칙이다 — 수집이 한 시각을 놓쳐 비어 있으면(2026-12-29 12시·21시가 빠진 것을 봄) 그 옆 시각을 쓴다.
+     * 예: 10:20 에 → 09시 값, 10:40 에 → 12시 값, 12시가 비어 있으면 → 15시 값 / 저장된 24시간치가 다 지났으면 → null
      * @param {number} lat @param {number} lon @returns {?{t:number, wh:?number, ws:?number, wd:?number}}
      */
     function _now(lat, lon) {
-        var list = _data.pts[_key(lat, lon)] || [], s = _slot();
-        var it = list.filter(function (x) { return x.t === s; })[0];
-        return it && (it.wh != null || it.ws != null) ? it : null;
+        var now = Date.now(), it = null;
+        (_data.pts[_key(lat, lon)] || []).forEach(function (x) { if (!it || Math.abs(x.t - now) < Math.abs(it.t - now)) it = x; });
+        return it && Math.abs(it.t - now) <= NEAR_MS && (it.wh != null || it.ws != null) ? it : null;
     }
 
     // ========================================================================
@@ -175,7 +186,9 @@
      * @param {string} id - 즐겨찾기 id @param {number} res - 화면점 하나의 지도 길이 @returns {?ol.style.Style}
      * [연계] ← ocean_cctv.js _favLocStyle
      */
-    function styleFor(id, res) {
+    function styleFor(id, res) { var c = _shown(id, res); return c && c.style; }
+    /** 위 규칙으로 보이는 말풍선 한 장(_card 결과) 또는 null. [연계] ← styleFor · boxes */
+    function _shown(id, res) {
         if (!isOn() || _inSafety()) return null;
         var kept = [], favs = _favs();
         for (var i = 0; i < favs.length; i++) {
@@ -184,16 +197,38 @@
             var card = _card(p.name, v), at = ol.proj.fromLonLat([p.lon, p.lat]);
             var x0 = at[0] / res - card.w / 2, y0 = -at[1] / res - card.ay;
             var hit = kept.some(function (k) { return x0 < k.x1 && k.x0 < x0 + card.w && y0 < k.y1 && k.y0 < y0 + card.h; });
-            if (p.id === id) return hit ? null : card.style;
+            if (p.id === id) return hit ? null : card;
             if (!hit) kept.push({ x0: x0, y0: y0, x1: x0 + card.w, y1: y0 + card.h });
         }
         return null;
     }
 
+    /**
+     * 즐겨찾기가 지도에서 차지하는 네모들(★ · 말풍선 또는 이름). 부이 아래 파고가 겹치면 숨으려고 쓴다.
+     * 예: boxes(500) → [{x0,y0,x1,y1}, …] (화면점. 지도 좌표를 축척으로 나눈 값이고 아래로 갈수록 y 가 크다)
+     * @param {number} res - 화면점 하나의 지도 길이 @returns {Array<{x0:number,y0:number,x1:number,y1:number}>}
+     * [연계] ← observation/ocean_buoy.js _layoutWaves
+     */
+    function boxes(res) {
+        var K = window.MapFont ? window.MapFont.scale() : 1, out = [];
+        _favs().forEach(function (p) {
+            var at = ol.proj.fromLonLat([p.lon, p.lat]), x = at[0] / res, y = -at[1] / res, card = _shown(p.id, res);
+            out.push({ x0: x - 12 * K, y0: y - 11 * K, x1: x + 12 * K, y1: y + 14 * K });
+            if (card) { out.push({ x0: x - card.w / 2, y0: y - card.ay, x1: x + card.w / 2, y1: y }); return; }
+            var w = _tw(p.name, 'bold ' + 12 * K + 'px ' + FONT) / 2 + 2;
+            out.push({ x0: x - w, y0: y - 27 * K, x1: x + w, y1: y - 9 * K });
+        });
+        return out;
+    }
+
     /** ★ 레이어를 다시 그리게 한다. [연계] ← 값·단위·켜짐·화면이 바뀔 때 */
     function redraw() { if (_layer) _layer.changed(); }
     /** ★ 레이어를 알려 준다. [연계] ← ocean_cctv.js _ensureFavLocLayer */
-    function attach(layer) { _layer = layer; }
+    function attach(layer) {
+        _layer = layer;
+        // 즐겨찾기를 담거나 빼거나 말풍선이 바뀌면 알린다 — 부이 아래 파고가 겹침을 다시 본다(observation/ocean_buoy.js)
+        layer.on('change', function () { window.dispatchEvent(new Event('favweatherchange')); });
+    }
 
     // ========================================================================
     // 3. 켜고 끄기 · 때맞춰 새로 받기
@@ -210,16 +245,16 @@
     /** 1분마다·앱에 돌아올 때: 가장 가까운 예보 시각이 바뀌었으면 다시 그리고, 받은 지 30분이 넘었으면 새로 받는다. */
     function _tick() {
         if (document.visibilityState === 'hidden') return;
-        var s = _slot();
-        if (s !== _lastSlot) { _lastSlot = s; redraw(); }
+        var times = _favs().map(function (p) { var v = _now(p.lat, p.lon); return v ? v.t : ''; }).join();
+        if (times !== _drawnTimes) { _drawnTimes = times; redraw(); }
         refresh();
     }
 
-    window.FavWeather = { refresh: refresh, redraw: redraw, attach: attach, styleFor: styleFor, isOn: isOn, setOn: setOn };
+    window.FavWeather = { refresh: refresh, syncWithSheet: syncWithSheet, redraw: redraw, attach: attach, styleFor: styleFor, boxes: boxes, isOn: isOn, setOn: setOn };
 
     // 가벼운 요청 하나(몇 KB)라 첫 화면이 뜬 직후 받는다 — 저장된 값이 있으면 이것을 기다리지 않고 그려진다.
     window.addEventListener('load', function () {
-        setTimeout(refresh, 1000);
+        setTimeout(function () { refresh(); }, 1000);
         setInterval(_tick, 60 * 1000);
         // 해양안전 [보기] 화면을 드나들면 말풍선을 숨기고 되살린다(life_safety.js 가 body.ls-safety 를 붙이고 뗀다)
         var was = _inSafety();
