@@ -94,16 +94,21 @@ public class WarnWidgetProvider extends AppWidgetProvider {
         if (am != null) am.setInexactRepeating(AlarmManager.RTC, System.currentTimeMillis() + TICK_MS, TICK_MS, broadcast(c, ACTION_TICK));
         drawAll(c, false);
         WarnWidgetJob.request(c, false);
+        changed(c);
     }
 
     @Override
     public void onAppWidgetOptionsChanged(Context c, AppWidgetManager m, int id, Bundle o) {
         draw(c, id, false);
         WarnWidgetJob.request(c, false);
+        changed(c);
     }
 
     @Override
-    public void onDeleted(Context c, int[] ids) { for (int id : ids) WarnWidgetStore.forget(c, id); }
+    public void onDeleted(Context c, int[] ids) { for (int id : ids) WarnWidgetStore.forget(c, id); changed(c); }
+
+    /** 놓은 위젯이 바뀌었다고 위젯 통계에 알린다. 받는 쪽이 없으면 아무 일도 없다. [연계] → widgetstats/WidgetStatsReceiver(PR #1868) */
+    private static void changed(Context c) { c.sendBroadcast(new Intent("com.seagnal.app.WIDGET_CHANGED").setPackage(c.getPackageName())); }
 
     @Override
     public void onDisabled(Context c) {

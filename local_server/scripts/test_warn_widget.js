@@ -181,6 +181,7 @@ const ADV = { wrnTp: '풍랑', wrnLvl: '주의보', tmEf: '2026-01-02 03:00', tm
     const info = (d) => read(`android/app/src/main/res/${d}/warn_widget_info.xml`).replace(/<!--[\s\S]*?-->/g, '').replace(/\s+/g, ' ');
     check('크기 규칙 두 벌은 minWidth 와 처음 높이만 다르다(12 이상은 가로 전체 × 6칸)', info('xml').replace('minWidth="300dp"', 'minWidth="340dp"').replace('minHeight="215dp"', 'minHeight="330dp"').replace('targetCellHeight="4"', 'targetCellHeight="6"') === info('xml-v31') && info('xml').includes('minWidth="300dp"'));
     check('놓은 뒤 세로로 늘이는 데 한도를 두지 않는다', ['xml', 'xml-v31'].every((d) => !info(d).includes('maxResize') && info(d).includes('horizontal|vertical')));
+    check('놓음·지움·크기 바뀜을 위젯 통계에 알린다', (prov.match(/ changed\(c\);/g) || []).length === 3 && prov.includes('"com.seagnal.app.WIDGET_CHANGED"'));
     check('누름 칸은 32칸을 넘지 않는다(가장 넓은 칸 모양이 32)', run.includes('Math.min(32,'));
 
     console.log(`\n결과: ${pass} PASS / ${fail} FAIL`);
