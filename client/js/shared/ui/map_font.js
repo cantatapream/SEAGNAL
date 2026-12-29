@@ -7,7 +7,7 @@
  * [연계]
  *  - 배율을 정하는 곳 : core/app_init.js FontSizeManager.apply() → MapFont.set(최종 글자 ÷ 「작게」 글자)
  *  - 나를 쓰는 곳     : ocean-map/ 의 지도 글자·말풍선·묶음 간격
- *                       (layers/tide_points_layer.js · cctv/ocean_cctv.js · observation/ocean_buoy.js · map/ocean_map.js ·
+ *                       (layers/tide_points_layer.js · layers/fav_weather.js · cctv/ocean_cctv.js · observation/ocean_buoy.js · map/ocean_map.js ·
  *                        map/ocean_overlay_labels.js · map/ocean_overlay.js · warnings/ocean_warn_zone.js · ocean_warn_active3.js ·
  *                        ocean_warn_vsby.js · typhoon/ocean_typhoon.js)
  *  - 마크업·CSS       : <html style="--map-font-scale: 1.125"> — 지도 위 팝업 CSS 가 calc(11px * var(--map-font-scale, 1)) 로 쓴다
