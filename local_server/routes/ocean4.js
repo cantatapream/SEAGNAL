@@ -172,11 +172,12 @@ router.get('/api/ocean/wave', (req, res) => {
 });
 
 const FAV_MAX_POINTS = 10;                 // 위치 즐겨찾기는 최대 6곳 — 넉넉히 10곳까지만 받는다
-const SLOT_MS = 3 * 3600 * 1000;           // 예보 간격 3시간
+const HOUR_MS = 3600 * 1000;
 /**
  * GET /api/ocean/fav-forecast?pts=37.5,130.9;33.2,126.5
- * 여러 좌표의 「지금 3시간 칸부터 24시간」 파고·바람을 한 번에 준다. 이미 받아 둔 예보 파일만 읽는다(기상청에 새로 묻지 않는다).
- * 응답 예: { success: true, points: [[{ t: 1798502400000, wh: 1.6, ws: 7.4, wd: 270 }, … 9칸], [ … ]] }
+ * 여러 좌표의 「6시간 전부터 24시간 뒤까지」 파고·바람을 한 번에 준다. 이미 받아 둔 예보 파일만 읽는다(기상청에 새로 묻지 않는다).
+ * 응답 예: { success: true, points: [[{ t: 1798502400000, wh: 1.6, ws: 7.4, wd: 270 }, … ], [ … ]] }
+ *   지난 6시간을 함께 주는 까닭: 수집이 한 시각을 놓치면 앱이 /api/ocean/wave 처럼 옆 시각(앞·뒤 중 가까운 쪽)을 골라야 한다.
  *   points 순서 = 보낸 좌표 순서. 결측(-999)은 null. 한국 해역 밖처럼 예보가 없는 곳은 빈 배열.
  * [연계] ← client/js/ocean-map/layers/fav_weather.js (즐겨찾기 ★ 위 말풍선) / → readZoneForecastsNow · nearestZone
  */
@@ -189,7 +190,7 @@ router.get('/api/ocean/fav-forecast', (req, res) => {
         const zoneData = readZoneForecastsNow();
         if (!zoneData) return res.json({ success: false, error: '해구별 기상전망 데이터가 아직 수집되지 않았습니다.' });
 
-        const from = Math.floor(Date.now() / SLOT_MS) * SLOT_MS, to = from + 24 * 3600 * 1000;
+        const from = Date.now() - 6 * HOUR_MS, to = Date.now() + 24 * HOUR_MS;
         const num = (v) => (typeof v === 'number' && v > -90 ? v : null);
         const points = pts.map(([lat, lon]) => {
             const zone = nearestZone(lat, lon, zoneData.data);
