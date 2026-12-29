@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- tide_widget_btn.xml 과 같은 단추인데 누르는 자리보다 조금 작게 보인다(양옆 2dp · 위아래 1dp) — 첫 줄의 >> 와 날짜 넘기는 ‹ › -->
+<!-- tide_widget_btn.xml 과 같은 단추인데 누르는 자리보다 조금 작게 보인다(양옆 2dp · 위아래 1dp) — 날짜 넘기는 ‹ › -->
 <selector xmlns:android="http://schemas.android.com/apk/res/android">
     <item android:state_pressed="true">
         <layer-list>

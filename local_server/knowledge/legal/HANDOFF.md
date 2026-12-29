@@ -1554,6 +1554,10 @@ reach_eval 20→**18** · xref 0. **기준선은 하나도 건드리지 않았�
 ## 작업 로그 (append-only · 최신이 위)
 > 형식: `### [YYYY-MM-DD HH:MM KST] 🟢착수 / ✅완료 — 제목` + 무엇을·어떻게·진행률·다음.
 
+### [2026-12-29 12:20 KST] ✅완료 — 조석 위젯 — 지역 알약 안에 다음 지역 단추를 합침
+사용자 2026-12-29 12:10·12:19 「3안」. 고른 지역의 흰 알약(tide_widget_pill.xml) 안에 동그란 남색 >> 를 넣고 알약 전체를 한 단추로(TideWidgetProvider.pill). 그래프형 2·3칸과 글자형에 적용, 5칸 그래프형은 그대로. 확인: 폭 330·363·505dp 를 작게·보통·크게로 그려 봄, test_tide_widget.js 13 PASS. 휴대폰 확인 전. 다음: 특보 스레드가 시험용 앱(17번째)으로 묶음. PR #1855 합치기는 사용자 승인 전.
+
+
 ### [2026-12-29 11:54 KST] ✅완료 — 조석 위젯이 바뀌면 위젯 통계에 신호
 위젯 통계 PR #1868 이 쓰는 신호(com.seagnal.app.WIDGET_CHANGED)를 onUpdate·onDeleted·onAppWidgetOptionsChanged 끝에서 보낸다. 통계는 위젯 여섯 종류의 클래스 이름으로 가리므로 이름을 바꾸거나 종류를 늘리면 #1868 쪽(services/widget_installs.js)도 고친다. 확인: 컴파일과 Robolectric 그림만, 신호를 받는 쪽과 함께는 아직.
 
