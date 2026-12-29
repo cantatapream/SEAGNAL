@@ -8,7 +8,8 @@
  *  - 서버 API      : GET /api/ocean/fav-forecast (routes/ocean4.js) — 바텀시트 파고와 같은 해구 예보값
  *  - 나를 쓰는 곳  : cctv/ocean_cctv.js(_favLocStyle 이 말풍선 스타일을 받아 ★ 와 함께 그린다 · 즐겨찾기가 바뀌면 refresh) ·
  *                    menu/ocean_menu.js(「즐겨찾기 파고·바람」 켜고 끄는 줄) ·
- *                    bottom-sheet/ocean_bottom_sheet5.js(m/s ↔ kts 를 바꾸면 redraw · 창이 예보를 받을 때 syncWithSheet)
+ *                    bottom-sheet/ocean_bottom_sheet5.js(m/s ↔ kts 를 바꾸면 redraw · 창이 예보를 받을 때 syncWithSheet) ·
+ *                    observation/ocean_buoy.js(boxes 로 자리를 받아 겹치는 부이 파고를 숨긴다 · 바뀌면 'favweatherchange')
  *  - 내가 쓰는 것  : window.oceanFav.locationGetAll(즐겨찾기 목록) · window.MapFont.scale(설정 「글자 크기」) ·
  *                    window.OceanSheet.state.useKts(바람 단위)
  *  - 시험          : local_server/scripts/test_fav_weather.js
@@ -186,7 +187,9 @@
      * @param {string} id - 즐겨찾기 id @param {number} res - 화면점 하나의 지도 길이 @returns {?ol.style.Style}
      * [연계] ← ocean_cctv.js _favLocStyle
      */
-    function styleFor(id, res) {
+    function styleFor(id, res) { var c = _shown(id, res); return c && c.style; }
+    /** 위 규칙으로 보이는 말풍선 한 장(_card 결과) 또는 null. [연계] ← styleFor · boxes */
+    function _shown(id, res) {
         if (!isOn() || _inSafety()) return null;
         var kept = [], favs = _favs();
         for (var i = 0; i < favs.length; i++) {
@@ -195,16 +198,38 @@
             var card = _card(p.name, v), at = ol.proj.fromLonLat([p.lon, p.lat]);
             var x0 = at[0] / res - card.w / 2, y0 = -at[1] / res - card.ay;
             var hit = kept.some(function (k) { return x0 < k.x1 && k.x0 < x0 + card.w && y0 < k.y1 && k.y0 < y0 + card.h; });
-            if (p.id === id) return hit ? null : card.style;
+            if (p.id === id) return hit ? null : card;
             if (!hit) kept.push({ x0: x0, y0: y0, x1: x0 + card.w, y1: y0 + card.h });
         }
         return null;
     }
 
+    /**
+     * 즐겨찾기가 지도에서 차지하는 네모들(★ · 말풍선 또는 이름). 부이 아래 파고가 겹치면 숨으려고 쓴다.
+     * 예: boxes(500) → [{x0,y0,x1,y1}, …] (화면점. 지도 좌표를 축척으로 나눈 값이고 아래로 갈수록 y 가 크다)
+     * @param {number} res - 화면점 하나의 지도 길이 @returns {Array<{x0:number,y0:number,x1:number,y1:number}>}
+     * [연계] ← observation/ocean_buoy.js _layoutWaves
+     */
+    function boxes(res) {
+        var K = window.MapFont ? window.MapFont.scale() : 1, out = [];
+        _favs().forEach(function (p) {
+            var at = ol.proj.fromLonLat([p.lon, p.lat]), x = at[0] / res, y = -at[1] / res, card = _shown(p.id, res);
+            out.push({ x0: x - 12 * K, y0: y - 11 * K, x1: x + 12 * K, y1: y + 14 * K });
+            if (card) { out.push({ x0: x - card.w / 2, y0: y - card.ay, x1: x + card.w / 2, y1: y }); return; }
+            var w = _tw(p.name, 'bold ' + 12 * K + 'px ' + FONT) / 2 + 2;
+            out.push({ x0: x - w, y0: y - 27 * K, x1: x + w, y1: y - 9 * K });
+        });
+        return out;
+    }
+
     /** ★ 레이어를 다시 그리게 한다. [연계] ← 값·단위·켜짐·화면이 바뀔 때 */
     function redraw() { if (_layer) _layer.changed(); }
     /** ★ 레이어를 알려 준다. [연계] ← ocean_cctv.js _ensureFavLocLayer */
-    function attach(layer) { _layer = layer; }
+    function attach(layer) {
+        _layer = layer;
+        // 즐겨찾기를 담거나 빼거나 말풍선이 바뀌면 알린다 — 부이 아래 파고가 겹침을 다시 본다(observation/ocean_buoy.js)
+        layer.on('change', function () { window.dispatchEvent(new Event('favweatherchange')); });
+    }
 
     // ========================================================================
     // 3. 켜고 끄기 · 때맞춰 새로 받기
@@ -226,7 +251,7 @@
         refresh();
     }
 
-    window.FavWeather = { refresh: refresh, syncWithSheet: syncWithSheet, redraw: redraw, attach: attach, styleFor: styleFor, isOn: isOn, setOn: setOn };
+    window.FavWeather = { refresh: refresh, syncWithSheet: syncWithSheet, redraw: redraw, attach: attach, styleFor: styleFor, boxes: boxes, isOn: isOn, setOn: setOn };
 
     // 가벼운 요청 하나(몇 KB)라 첫 화면이 뜬 직후 받는다 — 저장된 값이 있으면 이것을 기다리지 않고 그려진다.
     window.addEventListener('load', function () {
