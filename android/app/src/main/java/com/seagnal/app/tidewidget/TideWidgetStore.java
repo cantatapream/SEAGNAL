@@ -11,10 +11,13 @@ import org.json.JSONObject;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
+import java.lang.ref.SoftReference;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.Iterator;
 import java.util.List;
+import java.util.Map;
 
 /**
  * 조석 위젯이 읽는 자료 보관소 — 앱 화면이 넘겨준 즐겨찾기 지점과 그 조석표를 휴대폰 안에 둔다.
@@ -58,9 +61,16 @@ final class TideWidgetStore {
     static File dir(Context c) { return new File(c.getFilesDir(), "tide_widget"); }
     private static AtomicFile file(Context c, int id) { return new AtomicFile(new File(dir(c), id + ".json")); }
 
-    private static JSONObject readPoint(Context c, int id) {
+    /** 읽어 둔 조석표(약 60KB) — 한 번 그리는 동안에도 여러 번 찾아서, 누를 때마다 다시 풀면 느리다. save 가 비운다 */
+    private static final Map<Integer, SoftReference<JSONObject>> READ = new HashMap<>();
+    private static synchronized JSONObject readPoint(Context c, int id) {
+        SoftReference<JSONObject> r = READ.get(id);
+        JSONObject o = r == null ? null : r.get();
+        if (o != null) return o;
         try {
-            return new JSONObject(new String(file(c, id).readFully(), StandardCharsets.UTF_8));
+            o = new JSONObject(new String(file(c, id).readFully(), StandardCharsets.UTF_8));
+            READ.put(id, new SoftReference<>(o));
+            return o;
         } catch (IOException | JSONException e) {
             return null;   // 아직 안 받은 지점
         }
@@ -122,6 +132,7 @@ final class TideWidgetStore {
         JSONObject data = in.getJSONObject("data");
         File d = dir(c);
         if (!d.isDirectory() && !d.mkdirs()) throw new IOException("폴더를 못 만듦");
+        READ.clear();
         for (Iterator<String> it = data.keys(); it.hasNext(); ) {
             String id = it.next();
             AtomicFile f = file(c, Integer.parseInt(id));

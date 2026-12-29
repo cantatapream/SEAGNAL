@@ -106,14 +106,20 @@
             android:indeterminateOnly="true" />
     </FrameLayout>
 
-    <!-- 위젯을 막 놓아 아직 아무것도 그리지 못한 동안 -->
-    <ProgressBar
+    <!-- 위젯을 막 놓아 아직 아무것도 그리지 못한 동안, 그리고 날짜·지역을 눌러 새로 그리는 동안(TideWidgetProvider.busy) -->
+    <FrameLayout
         android:id="@+id/tide_widget_loading"
-        android:layout_width="@dimen/tide_widget_spin"
-        android:layout_height="@dimen/tide_widget_spin"
-        android:layout_gravity="center"
-        android:contentDescription="불러오는 중"
-        android:indeterminate="true"
-        android:indeterminateDrawable="@drawable/tide_widget_spin"
-        android:indeterminateOnly="true" />
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="#A6040A18">
+
+        <ProgressBar
+            android:layout_width="@dimen/tide_widget_spin"
+            android:layout_height="@dimen/tide_widget_spin"
+            android:layout_gravity="center"
+            android:contentDescription="불러오는 중"
+            android:indeterminate="true"
+            android:indeterminateDrawable="@drawable/tide_widget_spin"
+            android:indeterminateOnly="true" />
+    </FrameLayout>
 </FrameLayout>

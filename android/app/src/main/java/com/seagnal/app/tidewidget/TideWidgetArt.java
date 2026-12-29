@@ -785,6 +785,12 @@ final class TideWidgetArt {
         q.setShader(night ? css(all, 170, "070d23df", 0, "10113577", .53f, "070f25cc", 1) : css(all, 177, "00599590", 0, "0b79a7a1", .32f, "004c70b3", .63f, "013650d1", 1)); k.drawRect(all, q);
         q.setShader(null);
         if (!night) { q.setColor(0x29001933); k.drawRect(all, q); }
+        // 유리의 짙은 색 — 칸마다 큰 그림에 거르면 느려서 작은 그림에 한 번만
+        Bitmap plain = blur;
+        blur = Bitmap.createBitmap(plain.getWidth(), plain.getHeight(), Bitmap.Config.ARGB_8888);
+        ColorMatrix m = new ColorMatrix(); m.setSaturation(1.45f);
+        q = new Paint(); q.setColorFilter(new ColorMatrixColorFilter(m));
+        new Canvas(blur).drawBitmap(plain, 0, 0, q);
     }
 
     /** 유리 같은 칸. */
@@ -794,10 +800,9 @@ final class TideWidgetArt {
             Matrix m = new Matrix();
             m.setScale(w / blur.getWidth(), h / blur.getHeight());
             sh.setLocalMatrix(m);
-            ColorMatrix k = new ColorMatrix(); k.setSaturation(1.45f);
-            p.setStyle(Paint.Style.FILL); p.setColor(WHITE); p.setShader(sh); p.setColorFilter(new ColorMatrixColorFilter(k));
+            p.setStyle(Paint.Style.FILL); p.setColor(WHITE); p.setShader(sh);
             c.drawRoundRect(box, r, r, p);
-            p.setColorFilter(null); p.setShader(null);
+            p.setShader(null);
         }
         p.setStyle(Paint.Style.FILL); p.setColor(night ? 0xA1090F2C : 0xAA002C49); c.drawRoundRect(box, r, r, p);
         p.setColor(WHITE); p.setShader(night ? css(box, 160, "9ea0ff23", 0, "292d7321", 1) : css(box, 160, "c5f7ff2a", 0, "01567925", 1)); c.drawRoundRect(box, r, r, p);

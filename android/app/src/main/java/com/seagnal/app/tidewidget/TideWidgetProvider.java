@@ -27,6 +27,7 @@ import java.util.List;
  *
  * [누르면] 목록의 줄 = 그 지역을 크게(앱을 열지 않는다) · 지역 이름과 「>」 = 다음 지역 · 날짜 = 그날 조석(15분 뒤 오늘로 돌아온다) ·
  *          특보 배지 = 발표·발효·해제 창(TideWidgetAlertActivity) · ＋ 와 맨 아래 단추 = 지도만 있는 창(TideWidgetPickActivity)
+ *          날짜와 지역을 누르면 새로 그릴 때까지 위젯이 어두워지고 물결 고리가 돈다(busy)
  *          나머지(그래프·시각 칸·빈 곳)는 아무 일도 없다(사용자 2026-12-28 18:20 카드). 앱이 열리는 것은 「오늘 조석표가 없습니다. 앱을 열면…」 글을 누를 때뿐이다
  * [낮·밤] 보고 있는 지역의 일출~일몰은 낮, 나머지는 밤 디자인(사용자 2026-12-29 14:34 「낮시간대 자동으로 변화하는것으로」)
  * [다시 그리는 때] 앱·지도 창이 자료를 넘겨줄 때 · 크기를 바꿀 때 · 30분마다(tide_widget_info.xml) ·
@@ -112,6 +113,7 @@ public class TideWidgetProvider extends AppWidgetProvider {
     @Override
     public void onReceive(Context c, Intent i) {
         if (ACTION_NONE.equals(i.getAction())) return;
+        if ((ACTION_SELECT.equals(i.getAction()) || ACTION_DAY.equals(i.getAction())) && !i.hasExtra(EXTRA_OPEN)) busy(c, i.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, 0), true);
         TideWidgetJob.request(c);   // 그리기보다 먼저 — 오래된 특보 자리에 물결 고리가 돌게
         if (ACTION_SELECT.equals(i.getAction())) {
             int id = i.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID);
@@ -123,15 +125,27 @@ public class TideWidgetProvider extends AppWidgetProvider {
             long now = System.currentTimeMillis();
             TideWidgetStore.select(c, id, i.getIntExtra(EXTRA_POINT, 0));
             TideWidgetStore.selectDay(c, id, TideWidgetStore.day(c, id, now), now);   // 보던 날짜는 그대로
-            drawAll(c);
+            drawAll(c, id);
         } else if (ACTION_DAY.equals(i.getAction())) {
-            TideWidgetStore.selectDay(c, i.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, 0), i.getIntExtra(EXTRA_DAY, 0), System.currentTimeMillis());
-            drawAll(c);
+            int id = i.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, 0);
+            TideWidgetStore.selectDay(c, id, i.getIntExtra(EXTRA_DAY, 0), System.currentTimeMillis());
+            drawAll(c, id);
         } else if (ACTION_TICK.equals(i.getAction())) {
             drawAll(c);
         } else {
             super.onReceive(c, i);
         }
+    }
+
+    /**
+     * 날짜·지역을 누른 위젯을 새로 그릴 때까지 어둡게 하고 가운데에 물결 고리를 띄운다
+     * (사용자 2026-12-29 20:29 「가운데 로딩스피너라도 띄우고 배경을 어둡게」). 다 그리면 draw 가 거둔다. @param on 띄울지 거둘지
+     */
+    private static void busy(Context c, int id, boolean on) {
+        if (id <= 0) return;   // 앱 화면 안의 미리보기
+        RemoteViews v = new RemoteViews(c.getPackageName(), R.layout.tide_widget);
+        show(v, R.id.tide_widget_loading, on);
+        AppWidgetManager.getInstance(c).partiallyUpdateAppWidget(id, v);
     }
 
     /** 그린 결과 — 화면, 지역 목록이 있나, 다음에 다시 그려야 할 때(밀리초). */
@@ -141,11 +155,14 @@ public class TideWidgetProvider extends AppWidgetProvider {
     }
 
     /** 갱신 예약은 위젯 모두가 하나를 함께 쓴다 → 늘 전부 그려 가장 이른 때로 잡는다. */
-    static synchronized void drawAll(Context c) {
+    static void drawAll(Context c) { drawAll(c, 0); }
+    /** @param first 먼저 그릴 위젯(방금 누른 것) — 없으면: 여러 개 놓았을 때 다른 위젯을 다 그린 뒤에야 바뀐다 */
+    private static synchronized void drawAll(Context c, int first) {
         Runnable p = preview;
         if (p != null) p.run();
         int[] ids = ids(c);
         if (ids.length == 0) return;
+        for (int k = 1; k < ids.length; k++) if (ids[k] == first) { ids[k] = ids[0]; ids[0] = first; }
         AppWidgetManager m = AppWidgetManager.getInstance(c);
         long now = System.currentTimeMillis(), at = TideWidgetDay.nextRefresh(now, null), giveUp = TideWidgetAlerts.giveUp(c, now);
         if (giveUp > 0) at = Math.min(at, giveUp + 1000);
@@ -162,6 +179,7 @@ public class TideWidgetProvider extends AppWidgetProvider {
                 at = Math.min(at, w.next);
             } catch (RuntimeException e) {
                 Log.w(TAG, "위젯 " + id + " 그리기 실패", e);
+                busy(c, id, false);
             }
         }
         AlarmManager am = (AlarmManager) c.getSystemService(Context.ALARM_SERVICE);
@@ -309,14 +327,15 @@ public class TideWidgetProvider extends AppWidgetProvider {
         return PendingIntent.getBroadcast(c, 0, new Intent(c, TideWidgetProvider.class).setAction(ACTION_TICK), FLAGS);
     }
     private static Intent selectIntent(Context c, int id) {
-        return new Intent(c, TideWidgetProvider.class).setAction(ACTION_SELECT).putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id);
+        return new Intent(c, TideWidgetProvider.class).setAction(ACTION_SELECT).addFlags(Intent.FLAG_RECEIVER_FOREGROUND).putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id);
     }
+    // FLAG_RECEIVER_FOREGROUND = 사람이 눌러 기다리는 신호라 미루지 말라는 표시
     /** 누르는 곳마다 주소(data)를 다르게 준다 — 같으면 안드로이드가 하나로 보고 마지막 것만 남긴다. */
     private static PendingIntent select(Context c, int id, int point) {
         return PendingIntent.getBroadcast(c, 0, selectIntent(c, id).setData(Uri.parse("tidewidget://go/" + id + "/" + point)).putExtra(EXTRA_POINT, point), FLAGS);
     }
     private static PendingIntent day(Context c, int id, int off) {
-        return PendingIntent.getBroadcast(c, 0, new Intent(c, TideWidgetProvider.class).setAction(ACTION_DAY).setData(Uri.parse("tidewidget://day/" + id + "/" + off))
+        return PendingIntent.getBroadcast(c, 0, new Intent(c, TideWidgetProvider.class).setAction(ACTION_DAY).addFlags(Intent.FLAG_RECEIVER_FOREGROUND).setData(Uri.parse("tidewidget://day/" + id + "/" + off))
                 .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id).putExtra(EXTRA_DAY, off), FLAGS);
     }
     private static Intent pickIntent(Context c, int id) {

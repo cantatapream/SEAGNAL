@@ -69,9 +69,12 @@ put 5; texts
 dump; if grep -oE '<node [^>]*tide_widget_root"[^>]*' u.xml | grep -q 'clickable="true"'; then echo "✅ 바탕이 누름을 받음"; else echo "❌ 바탕이 누름을 안 받음"; FAIL=1; fi
 tap tide_widget_art; sleep 4   # 그래프를 눌러도 앱이 열리지 않는다(사용자 2026-12-28)
 if adb shell dumpsys activity activities | grep -E 'topResumedActivity|mResumedActivity' | grep -q TideTestActivity; then echo "❌ 그래프를 누르니 앱이 열림"; FAIL=1; fi
+# 누르자마자 위젯이 어두워지고 물결 고리가 도나 — 1초도 안 되는 사이라 동영상으로 남긴다
+adb shell screenrecord --time-limit 30 /sdcard/tap.mp4 & REC=$!; sleep 2
 tap '.*요일.*' 2; sleep 4; shot 6_day3
 tap '.*요일.*' 0; sleep 3
 tap tide_widget_row; sleep 4; shot 7_other_place
+wait $REC; adb pull /sdcard/tap.mp4 shots/6_tap.mp4 >/dev/null
 # 특보가 없는 날에도 배지와 창을 볼 수 있게 자료를 지어 넣는다(가상 휴대폰 안에서만)
 python3 - "$(adb shell date +%s | tr -d '\r')000" <<'PY'
 import json,sys
