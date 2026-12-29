@@ -268,7 +268,7 @@ bash scripts/refactor/verify_all.sh      # 게이트 + 스위트 전부
 | — | 서버 스모크 (대표 엔드포인트) | (`verify_all.sh` 안에서 바로) |
 | `V6` | API 자식 오염 가드 | (`verify_all.sh` 안에서 바로) |
 
-### ⓑ 테스트 스위트 278 개 — 같은 게이트가 이어서 돈다
+### ⓑ 테스트 스위트 280 개 — 같은 게이트가 이어서 돈다
 
 | 검사 이름 | 무엇을 못박나 |
 |---|---|
@@ -370,7 +370,6 @@ bash scripts/refactor/verify_all.sh      # 게이트 + 스위트 전부
 | `test_cctv_status_admin` | 관리자 → 점검 → 데이터 수집현황 → 「CCTV 작동현황」 하위 탭이 서버 점검 결과를 바르게 그리는지 본다(2026-12-07). |
 | `test_promo_images` | 공지 게시글 사진 따로 받기 검사 — 글은 사진을 「주소 + 가로·세로」로 바꿔 글자만 먼저 · 사진은 따로 · 고치기용 원본. |
 | `test_pc_layout_ui` | PC 화면(왼쪽 막대 + 탭 11개, client/js/pc-layout/)을 실제 브라우저로 켜고 탭을 모두 눌러 본다. |
-| `test_tide_widget` | 안드로이드 홈 화면 「조석 위젯」 — 앱 화면이 넘기는 자료 · [＋] 지도 창 · 위젯의 시각 계산을 시험한다. |
 | `test_tide_field_floor` | 갯벌 수위 예측(client/js/ocean-map/layers/tide_field.js)의 「전국에서 고르고 → 확대 → 잠금」을 실제 브라우저로 눌러 본다. |
 | `test_buoy_history` | 부이 관측 창고(services/buoy_history.js)가 값을 쌓고 · 72시간 지난 것을 버리고 · 파일에 남기고 · 다시 읽는지 확인한다. |
 | `test_buoy_card_undefined` | 기상청 부이 자료가 막혔을 때 부이 카드에 「undefined」가 찍히지 않고, 직전 정상 자료가 지워지지 않는지 확인한다(2026-12-27 우도). |
@@ -382,6 +381,8 @@ bash scripts/refactor/verify_all.sh      # 게이트 + 스위트 전부
 | `test_legal_ask_stats` | AI 챗봇 질문 수 날짜별 집계(services/legal_ask_stats.js)와 /api/legal/ask 연결을 고정한다. |
 | `test_nariya_exposure_schedule` | AI 챗봇 「자동 노출 시간」(08:00 노출 · 19:00 비노출, KST)을 고정한다. |
 | `test_fav_tide_prefetch` | 즐겨찾기 조석 미리받기(OS.prefetchFavoriteTides)를 고정한다. |
+| `test_fav_weather` | 즐겨찾기(★) 위 파고·바람 말풍선을 서버 창구와 실제 브라우저로 확인한다. |
+| `test_buoy_value_label` | 해양종합정보 지도의 부이 아래 값(파고·풍속)과 「못 받는 부이」 표시(빨간 이름 + X)를 실제 브라우저로 확인한다. |
 | `test_picture_text` | ★그림 판독문이 **모델 근거에서 빠지는지**를 고정한다. (3-75 · Q-19) |
 | `test_ordin_fresh` | ★조례(자치법규)도 주간 원문 신선도 점검에 들어가 있는지를 고정한다. (3-78) |
 | `test_scan_fail_honest` | ★점검이 **하나도 확인하지 못했을 때** 「이상 없음」 으로 보이지 않는지를 고정한다. (3-80) |
@@ -394,6 +395,7 @@ bash scripts/refactor/verify_all.sh      # 게이트 + 스위트 전부
 | `test_mok_bulk` | ★원문결손 방: 해소된 카드 자동 닫기 · 「✓ 전체 처리」 · 지시문 .md 받기 · 버튼 잘림 (3-88) |
 | `test_reread_guard` | ★고친 canonical 은 다른 에이전트가 읽어야 한다 (1단계 1-2·1-3 · 사장님 결정 D2·D3, 2026-10-08) |
 | `test_gale_store` | 강풍(W) 별도 저장 검증 |
+| `test_tide_widget` | 안드로이드 홈 화면 「조석 위젯」 — 앱 화면이 넘기는 자료 · [＋] 지도 창 · 위젯의 시각 계산을 시험한다. |
 | `test_risk_points` | 점수표를 원고와 대조하고 반올림한 지수의 새 단계 경계를 고정한다(연안 달·위험구역은 U81 정정 절 §13과 대조). |
 | `test_risk_time` | 기존 크롤러 정규화 글자·월말·해제예고·한국 날짜 시간축을 검증한다. |
 | `test_risk_score_sea` | 선택시각 예보·특보 최대후보·혼잡 결측·강풍 제외를 검증한다. |

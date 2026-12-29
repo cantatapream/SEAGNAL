@@ -138,8 +138,8 @@ async function loadBackgroundData() {
     try {
         // 3-1. 부이 데이터 로드
         const buoyData = await fetchBuoyData();
-        appState.buoyData = buoyData || {};
-        appState.apiStatus.buoy = Object.keys(appState.buoyData).length > 0 ? 'success' : 'warning';
+        setBuoyData(buoyData);
+        appState.apiStatus.buoy = Object.keys(buoyData || {}).length > 0 ? 'success' : 'warning';
         updateApiStatusDisplay();
 
         // 부이 버튼 색상 갱신
@@ -163,6 +163,42 @@ async function loadBackgroundData() {
 
 
 
+
+// --- 부이 값 새로 받기 (2026-12-29) ---
+// 사용자: 「해당 팝업을 눌렀을 때 … 기존에 옛날 거를 표출하던 정보도 새롭게 바뀌어야 될 것 같다」
+//   → 부이 값은 appState.buoyData 한 곳에만 두고, 바뀔 때마다 'buoydatachange' 를 알려 지도와 창이 같은 값을 보인다.
+let _buoyAt = 0;        // 마지막으로 받은 시각(ms)
+let _buoyJob = null;    // 받는 중이면 그 약속(Promise)
+
+/**
+ * 받은 부이 값을 넣고 'buoydatachange' 를 알린다. 하나도 못 받았으면(빈 객체) 갖고 있던 값을 지우지 않는다.
+ * 부이마다 관측 시각이 더 새로운 쪽을 남긴다 — 웹페이지 자료가 한 번 빠져 옛 sea_obs 값으로 되돌아가지 않게.
+ * 예: 갖고 있던 울릉도 11:30 값 + 새로 온 울릉도 11:00 값 → 11:30 값 그대로
+ * @param {Object<string,Object>} next - fetchBuoyData() 결과 @returns {void}
+ * [연계] ← loadBackgroundData · refreshBuoyData · pc-layout/pc_home.js / → ocean-map/observation/ocean_buoy.js(지도 부이 아래 파고)
+ */
+function setBuoyData(next) {
+    if (next && Object.keys(next).length) {
+        const old = appState.buoyData || {};
+        for (const id of Object.keys(next)) if (old[id] && (old[id].tm || '') > (next[id].tm || '')) next[id] = old[id];
+        appState.buoyData = next;
+        _buoyAt = Date.now();
+    }
+    window.dispatchEvent(new Event('buoydatachange'));
+}
+
+/**
+ * 부이 값을 지금 새로 받는다. 받은 지 1분이 안 됐으면 다시 받지 않고, 받는 중이면 그것을 함께 기다린다.
+ * 예: 부이를 눌렀을 때 refreshBuoyData().then(() => 창을 다시 그림)
+ * @returns {Promise<void>}
+ * [연계] ← marine.js _onSectionActivated(해양종합정보 탭) · seaZones.js fetchBuoyDataForModal(부이를 눌러 연 창)
+ */
+function refreshBuoyData() {
+    if (_buoyJob) return _buoyJob;
+    if (Date.now() - _buoyAt < 60 * 1000) return Promise.resolve();
+    _buoyJob = fetchBuoyData().then(setBuoyData).finally(() => { _buoyJob = null; });
+    return _buoyJob;
+}
 
 // --- Weather Alerts Processing Helper Functions ---
 
@@ -492,7 +528,7 @@ async function fetchBuoyData() {
         // 이것이 실패해도 멈추지 않는다 — 부이 대부분은 아래 웹페이지 자료에서 온다.
         let text = '';
         try {
-            const response = await fetch(url);
+            const response = await fetch(url, { cache: 'no-cache' });
             if (!response.ok) throw new Error(`HTTP ${response.status}`);
             text = (await response.json()).raw || '';
         } catch (e) {
@@ -729,10 +765,11 @@ async function fetchMarineBuoyData() {
     const result = {};
 
     // 3개 endpoint 병렬 호출 (각자 실패해도 다른 것은 머지)
+    //   no-cache: 휴대폰에 10분까지 남는 사본을 쓰지 않고 서버에 「바뀌었나」를 묻는다(안 바뀌었으면 내용은 다시 안 온다).
     const [bRes, cRes, lRes] = await Promise.allSettled([
-        fetch(CONFIG.MARINE_BUOY_API_URL).then(r => r.ok ? r.json() : null),
-        fetch(CONFIG.MARINE_WH_BUOY_API_URL).then(r => r.ok ? r.json() : null),
-        fetch(CONFIG.MARINE_LH_API_URL).then(r => r.ok ? r.json() : null)
+        fetch(CONFIG.MARINE_BUOY_API_URL, { cache: 'no-cache' }).then(r => r.ok ? r.json() : null),
+        fetch(CONFIG.MARINE_WH_BUOY_API_URL, { cache: 'no-cache' }).then(r => r.ok ? r.json() : null),
+        fetch(CONFIG.MARINE_LH_API_URL, { cache: 'no-cache' }).then(r => r.ok ? r.json() : null)
     ]);
 
     const pickArr = (settled) => (settled.status === 'fulfilled' && settled.value && Array.isArray(settled.value.data)) ? settled.value.data : [];

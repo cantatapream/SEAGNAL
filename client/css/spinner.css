@@ -5,8 +5,10 @@
           화면마다 점 여덟 개·끊어진 고리·얇은 고리로 다르던 것을 이 모양 하나로 바꾼다.
    [사용자 결정] 시안 여섯 가지 중 「F안이 좋겠어」 · 「챗봇과 위치정보 확인은 현재상태를 유지해」 (2026-12-27)
    [안 바꾸는 곳] AI 챗봇 대화창(.nrya-spin · .nrya-think-dots — css/ai_chat.css) · 「위치정보를 확인하고 있어요」 알림(.lt-spinner — js/shared/ui/locate_toast.js)
-   [쓰는 법] 새 화면은 <div class="sg-spinner"></div>(기본 36px, 크기는 style="--sg-s:24px") 하나면 된다.
+   [쓰는 법] 새 화면은 <div class="sg-spinner"></div>(48px) 하나면 된다.
           글자 옆에는 지금처럼 <i class="fa-solid fa-spinner fa-spin"></i> 를 써도 같은 모양이 나온다(fa-circle-notch 도 같다).
+   [크기] 두 가지만 쓴다(사용자 「이대로 좋아 그대로 반영」 2026-12-28): 자리가 있으면 48px, 좁은 칸·버튼 안은 상자를 키우지 않고 24px.
+          아이콘에는 sg-lg(48) · sg-over(48 을 글자 위에 놓을 때 아래 틈) · sg-sm(24) 을 붙인다. 안 붙이면 글자 크기(16px 이상) — 관리자·PC 화면이 아직 이렇다.
    [색] 앱 하늘색 하나. 버튼 안에서는 버튼 글자색. 바꿀 때는 --sg-c.
    [연계] index2.html <link>(글꼴 아이콘 all.min.css · style.css 뒤) · 당겨서 새로고침 js/shared/ui/pull_refresh.js(--sg-turn) · 설명 js/shared/ui/README.md
    ════════════════════════════════════════════════════════════════════ */
@@ -14,12 +16,17 @@
 .fa-spin.fa-spinner, .fa-spin.fa-circle-notch, .ptr i {
     --sg-c: #38bdf8;
     position: relative; box-sizing: border-box; flex: none;
-    width: var(--sg-s, 36px); height: var(--sg-s, 36px); border-radius: 50%;
+    width: var(--sg-s, 48px); height: var(--sg-s, 48px); border-radius: 50%;
     animation: none;
 }
 .sg-spinner, .spinner, .ocean-tide-spinner, .ocean-tide-gauge-spinner, .mudflat-loading-spin { display: block; }
 /* 글자 옆 아이콘 자리 — 글자 크기를 따라가되 물결이 보이도록 16px 아래로는 줄이지 않는다 */
 .fa-spin.fa-spinner, .fa-spin.fa-circle-notch, .ptr i { --sg-s: max(1em, 16px); vertical-align: -.2em; }
+.ptr i { --sg-s: 48px; }
+.fa-spin.sg-lg { --sg-s: 48px; display: block; margin: 0 auto; }
+.fa-spin.sg-over { margin-bottom: 12px; }
+.fa-spin.sg-sm { --sg-s: 24px; margin-top: -6px; margin-bottom: -6px; }   /* 위아래 -6px = 줄·버튼 높이가 늘지 않게 */
+button .fa-spin.sg-sm { vertical-align: middle; }
 .fa-spin.fa-spinner, .fa-spin.fa-circle-notch { opacity: 1; }
 button .fa-spin.fa-spinner, button .fa-spin.fa-circle-notch { --sg-c: currentColor; }
 

@@ -17,7 +17,7 @@
 (function (w) {
     var PULL_MAX = 90;      // 띠가 늘어나는 최대 높이(px)
     var TRIGGER = 60;       // 이만큼 당긴 뒤 놓으면 새로고침
-    var SPIN_H = 72;        // 받는 동안 자리 높이 — 동그라미 + 그 밑 「새로고침 중입니다」(style.css .ptr-txt)
+    var SPIN_H = 84;        // 받는 동안 자리 높이 — 동그라미 + 그 밑 「새로고침 중입니다」(style.css .ptr-txt)
     var MIN_SPIN_MS = 600;  // 너무 빨리 끝나도 동그라미가 돈 것을 볼 수 있게
 
     /**

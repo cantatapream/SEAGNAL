@@ -652,8 +652,7 @@ line-height: 1.1;
 }
 
 .spinner {
-    /* 모양은 css/spinner.css */
-    --sg-s: 36px;
+    /* 모양·크기는 css/spinner.css */
     margin: 0 auto 1.5rem;
 }
 
@@ -7395,7 +7394,6 @@ line-height: 1.1;
     margin-right: 4px;
     font-size: 0.65rem;
 }
-}
 
 /* --- 이미지 가이드 팝업 (바다갈라짐 + 낚시 공용 로딩 스피너) --- */
 .guide-popup-spinner {
@@ -11629,8 +11627,7 @@ body.ocean-map-active .main-header .header-content {
     text-align: center;
 }
 .ocean-tide-spinner {
-    /* 모양은 css/spinner.css */
-    --sg-s: 36px;
+    /* 모양·크기는 css/spinner.css */
     margin-bottom: 14px;
 }
 .ocean-tide-spinner-text {
@@ -11645,7 +11642,7 @@ body.ocean-map-active .main-header .header-content {
 }
 
 /* 게이지 영역 전용 스피너 (오늘 데이터는 도착했지만 어제/내일 미도착 시).
-   첫 화면 .ocean-tide-spinner 보다 작고 컴팩트. */
+   크기는 첫 화면과 같은 48px (2026-12-28 크기 통일). */
 .ocean-tide-head-loading {
     display: flex;
     align-items: center;
@@ -11655,8 +11652,7 @@ body.ocean-map-active .main-header .header-content {
     margin-bottom: 8px;
 }
 .ocean-tide-gauge-spinner {
-    /* 모양은 css/spinner.css */
-    --sg-s: 18px;
+    /* 모양·크기는 css/spinner.css */
 }
 .ocean-tide-gauge-spinner-text {
     color: rgba(255,255,255,0.55);

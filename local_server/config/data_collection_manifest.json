@@ -504,9 +504,9 @@
         "reference": [{ "file": "local_server/scheduler.js", "quote": "KMA 부이 데이터 발표(정시 갱신) 후 약 3분 여유를 두고 fetch" }]
       },
       "schedule": {
-        "text": "매시 03분·13분 + 기동 때 1회",
-        "minutes": [3, 13],
-        "evidence": [{ "file": "local_server/scheduler.js", "quote": "if (min === 3 || min === 13) {" }]
+        "text": "10분마다(매시 03·13·23·33·43·53분) + 기동 때 1회",
+        "minutes": [3, 13, 23, 33, 43, 53],
+        "evidence": [{ "file": "local_server/scheduler.js", "quote": "if (min % 10 === 3) {" }]
       },
       "state": { "file": "marine_buoys.json", "collectedField": "updatedAt", "collectedFormat": "koLocale" },
       "graceMinutes": 20
@@ -524,9 +524,9 @@
         "reference": [{ "file": "local_server/scheduler.js", "quote": "KMA 부이 데이터 발표(정시 갱신) 후 약 3분 여유를 두고 fetch" }]
       },
       "schedule": {
-        "text": "매시 03분·13분 + 기동 때 1회",
-        "minutes": [3, 13],
-        "evidence": [{ "file": "local_server/scheduler.js", "quote": "if (min === 3 || min === 13) {" }]
+        "text": "10분마다(매시 03·13·23·33·43·53분) + 기동 때 1회",
+        "minutes": [3, 13, 23, 33, 43, 53],
+        "evidence": [{ "file": "local_server/scheduler.js", "quote": "if (min % 10 === 3) {" }]
       },
       "state": { "file": "marine_wh_buoys.json", "collectedField": "updatedAt", "collectedFormat": "koLocale" },
       "graceMinutes": 20

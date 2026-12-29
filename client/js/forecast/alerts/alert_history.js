@@ -444,7 +444,7 @@ window.showZoneBulletins = function (zoneName) {
 
     var body = document.createElement('div');
     body.className = 'alert-history-body';
-    body.innerHTML = '<div class="alert-history-empty"><i class="fa-solid fa-spinner fa-spin"></i> 불러오는 중…</div>';
+    body.innerHTML = '<div class="alert-history-empty"><i class="fa-solid fa-spinner fa-spin sg-lg sg-over"></i> 불러오는 중…</div>';
     content.appendChild(body);
 
     modal.appendChild(content);
@@ -668,7 +668,7 @@ function createHistoryItem(entry, zoneName, idx) {
 
     var bodyInner = document.createElement('div');
     bodyInner.className = 'history-item-body-inner';
-    bodyInner.innerHTML = '<div class="history-loading"><i class="fa-solid fa-spinner fa-spin"></i> \uD1B5\uBCF4\uBB38 \uB0B4\uC6A9 \uBD88\uB7EC\uC624\uB294 \uC911...</div>';
+    bodyInner.innerHTML = '<div class="history-loading"><i class="fa-solid fa-spinner fa-spin sg-lg sg-over"></i> \uD1B5\uBCF4\uBB38 \uB0B4\uC6A9 \uBD88\uB7EC\uC624\uB294 \uC911...</div>';
     bodyEl.appendChild(bodyInner);
 
     item.appendChild(bodyEl);

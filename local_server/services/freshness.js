@@ -81,14 +81,14 @@ const POLICY = {
         refreshFn: () => require('../scheduler').collectBuoys()
     },
 
-    // 해양기상부이 B타입 (marine.kma.go.kr) — 60분 주기. 90분 안쪽이면 신선.
+    // 해양기상부이 B타입 (marine.kma.go.kr) — 10분 주기. 90분 안쪽이면 신선.
     marineBuoys: {
         maxAgeMs: 90 * 60 * 1000,
         getUpdatedAt: () => cacheManager.dataCache.lastUpdate.marineBuoys,
         refreshFn: () => require('../scheduler').collectMarineBuoys()
     },
 
-    // 해양기상부이 C타입 (파고부이) — 60분 주기. 90분 안쪽이면 신선.
+    // 해양기상부이 C타입 (파고부이) — 10분 주기. 90분 안쪽이면 신선.
     marineWhBuoys: {
         maxAgeMs: 90 * 60 * 1000,
         getUpdatedAt: () => cacheManager.dataCache.lastUpdate.marineWhBuoys,

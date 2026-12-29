@@ -798,7 +798,7 @@ function showMarineZoneModal(zoneId, data, isLoading, errorMessage, baseTime = n
     if (isLoading) {
         body.innerHTML = `
         <div style="display:flex; flex-direction:column; align-items:center; justify-content:center; height:100%;">
-            <i class="fas fa-spinner fa-spin fa-3x" style="color:#3498db; margin-bottom:20px;"></i>
+            <i class="fas fa-spinner fa-spin sg-lg" style="margin-bottom:20px;"></i>
             <div style="font-size:16px; color:#aaa;">기상청 데이터를 분석 중입니다...</div>
         </div>`;
         return;
@@ -1386,7 +1386,7 @@ function _marineVisRowHTML(data, loading) {
         cells = `<td colspan="${data.length}" style="padding:0; border:1px solid #333; overflow:hidden;">
             <div style="position:relative; width:100%; height:30px; overflow:hidden;">
                 <div class="marine-vis-skeleton"></div>
-                <div style="position:absolute; inset:0; display:flex; align-items:center; justify-content:flex-start; gap:6px; padding-left:12px; color:#ffd54f; font-size:11px; white-space:nowrap;"><i class="fas fa-spinner fa-spin"></i> 시정 불러오는 중…</div>
+                <div style="position:absolute; inset:0; display:flex; align-items:center; justify-content:flex-start; gap:6px; padding-left:12px; color:#ffd54f; font-size:11px; white-space:nowrap;"><i class="fas fa-spinner fa-spin sg-sm"></i> 시정 불러오는 중…</div>
             </div>
         </td>`;
     } else if (!data.some(d => typeof d.vs === 'number')) {
@@ -1904,6 +1904,7 @@ function _onSectionActivated(sectionId) {
     }
     // 해양종합정보 탭 활성화 시 지도 초기화
     if (sectionId === 'ocean-map-section') {
+        if (typeof refreshBuoyData === 'function') refreshBuoyData();   // 지도 부이 아래 파고를 최신으로(data.js)
         setTimeout(() => {
             if (window.initOceanMap) {
                 window.initOceanMap();

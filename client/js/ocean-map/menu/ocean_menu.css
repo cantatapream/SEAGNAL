@@ -115,6 +115,7 @@ body.om-mode.ls-sheet-open #om-subs { display: none !important; }
 /* 천기 그림을 받는 동안 — 항행경보의 로딩 표시(.navwarn-loading)와 같은 모양 */
 body.om-mode.om-here #om-loading:not([hidden]) {
     display: flex;
+    flex-direction: column;
     align-items: center;
     gap: 10px;
     position: fixed;

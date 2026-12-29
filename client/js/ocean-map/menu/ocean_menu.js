@@ -97,11 +97,12 @@
         swell:     { label: '너울', screen: 'life', section: 'swell-section' }
     };
 
-    /** 폴더와 그 안의 줄 — kind: 'sw'(스위치) | 'view'([보기]) | 'label'(제목 줄) | 'pair'(버튼 둘) */
+    /** 폴더와 그 안의 줄 — kind: 'sw'(스위치) | 'view'([보기]) | 'label'(제목 줄) | 'pair'(버튼 둘) | 'favwx'(★ 위 파고·바람 말풍선) */
     var FOLDERS = [
         { id: 'wx', title: '해양기상정보', rows: [
             { kind: 'sw', id: 'zone' }, { kind: 'sw', id: 'typh' }, { kind: 'sw', id: 'wav' }, { kind: 'sw', id: 'wind' },
-            { kind: 'sw', id: 'cur' }, { kind: 'sw', id: 'buoy' }, { kind: 'sw', id: 'grid' }, { kind: 'sw', id: 'tide' }, { kind: 'sw', id: 'wx' }
+            { kind: 'sw', id: 'cur' }, { kind: 'sw', id: 'buoy' }, { kind: 'sw', id: 'grid' }, { kind: 'sw', id: 'tide' }, { kind: 'sw', id: 'wx' },
+            { kind: 'favwx', id: 'favwx' }
         ] },
         { id: 'safe', title: '해양안전정보', rows: [
             { kind: 'view', id: 'navw' }, { kind: 'view', id: 'risk' },
@@ -730,7 +731,7 @@
                 '<i class="fa-solid fa-bars" aria-hidden="true"></i><span class="om-menu-label">전체 메뉴</span>' +
                 '<span class="om-count" hidden></span></button>' +
             '<div id="om-subs" hidden></div>' +
-            '<div id="om-loading" role="status" hidden><i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i><span>불러오는 중입니다...</span></div>' +
+            '<div id="om-loading" role="status" hidden><i class="fa-solid fa-spinner fa-spin sg-lg" aria-hidden="true"></i><span>불러오는 중입니다...</span></div>' +
             '<div id="om-backdrop" data-om="close" hidden></div>' +
             '<aside id="om-sidebar" aria-label="해양종합정보 메뉴" aria-hidden="true">' +
                 '<button type="button" class="om-handle" data-om="close" aria-label="메뉴 접기">' +
@@ -863,6 +864,7 @@
                 (fav ? '즐겨찾기 풀기' : '즐겨찾기') + '" aria-pressed="' + fav + '"><i class="' + (fav ? 'fa-solid' : 'fa-regular') + ' fa-star" aria-hidden="true"></i></button>';
         }
         var cls = 'om-row' + (r.sub && !inFav ? ' om-row-sub' : '');
+        if (r.kind === 'favwx') return _favWxRowHTML(cls, star);
         if (r.kind === 'label') return '<div class="' + cls + ' om-row-label"><span class="om-name">' + _esc(r.label) + '</span></div>';
         if (r.kind === 'pair') {
             var pb = _blocked(r.pair[0][0]);
@@ -894,6 +896,17 @@
         return '<div class="om-row om-row-sub"><button type="button" class="om-main" data-om="tidefav" role="switch" aria-checked="' + on + '">' +
             '<span class="om-name">★ 즐겨찾기만 보기</span><span class="om-sw' + (on ? ' on' : '') + '" aria-hidden="true"></span></button>' +
             '<span class="om-star" aria-hidden="true" style="visibility:hidden"><i class="fa-regular fa-star"></i></span></div>';   // 별 자리만큼 비워 스위치를 윗줄과 맞춘다
+    }
+
+    /**
+     * 「즐겨찾기 파고·바람」 줄 — 지도 ★ 위의 파고·바람 말풍선을 켜고 끈다(2026-12-29, 처음에는 켬).
+     * 원래 버튼이 없어 SWITCHES 에 넣지 않는다 — [전체 메뉴]의 켜진 개수에도 세지 않고, [보기] 중에도 바로 바뀐다.
+     * [연계] → window.FavWeather.isOn·setOn (layers/fav_weather.js)
+     */
+    function _favWxRowHTML(cls, star) {
+        var on = !!(window.FavWeather && window.FavWeather.isOn());
+        return '<div class="' + cls + '"><button type="button" class="om-main" data-om="favwx" role="switch" aria-checked="' + on + '">' +
+            '<span class="om-name">즐겨찾기 파고·바람</span><span class="om-sw' + (on ? ' on' : '') + '" aria-hidden="true"></span></button>' + star + '</div>';
     }
 
     /** 「CCTV」가 켜져 있을 때만 그 아래에 붙는 줄 — 「★ 즐겨찾기만 보기」(조석과 같은 모양). [연계] → window.CctvFavOnly (ocean_cctv.js) */
@@ -1107,6 +1120,9 @@
             if (TP && !TP.isFavOnly() && !TP.favCount()) {
                 if (typeof window.showSeagnalModal === 'function') window.showSeagnalModal('즐겨찾기한 지점이 없어요', '<p>조석 지점을 눌러 열리는 창에서 ☆ 를 켜 주세요. 켠 지점만 지도에 볼 수 있어요.</p>', 'info');
             } else if (TP) { TP.setFavOnly(!TP.isFavOnly()); _renderRows(); }
+        }
+        else if (act === 'favwx') {
+            if (window.FavWeather) { window.FavWeather.setOn(!window.FavWeather.isOn()); _renderRows(); }
         }
         else if (act === 'cctvfav') {
             var CF = window.CctvFavOnly;
