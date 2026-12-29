@@ -758,7 +758,8 @@ final class TideWidgetArt {
             Bitmap b = picture(R.drawable.tide_widget_light, 2);
             p.setColor(0xFF102944); c.drawRect(top, p);
             c.drawBitmap(b, null, new RectF(w - 650, -10, w - 230, 158), p);
-            p.setShader(css(top, 90, "0a1c34ff", .02f, "0a1c3400", .32f, "10294400", .4f, "102944ff", .54f)); c.drawRect(top, p);
+            // 등대 그림의 오른쪽 끝(w - 230)에서 다 녹게 — 폭의 비율로 재면 좁은 위젯에서 그림 끝이 네모나게 잘려 보인다
+            p.setShader(css(top, 90, "0a1c34ff", .02f, "0a1c3400", (w - 344) / w, "10294400", (w - 303) / w, "102944ff", (w - 232) / w)); c.drawRect(top, p);
             p.setShader(css(top, 0, "102944ff", 0, "10294400", .54f)); c.drawRect(top, p);
         } else {
             p.setShader(cover(scene(false), top, .17f)); c.drawRect(top, p);
