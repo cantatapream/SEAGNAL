@@ -1,5 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<!-- 낮은 위젯에서 고른 지역 단추의 흰 바탕 -->
-<inset xmlns:android="http://schemas.android.com/apk/res/android" android:insetTop="4dp" android:insetBottom="4dp">
-    <shape android:shape="rectangle"><solid android:color="#FFFFFF" /><corners android:radius="14dp" /></shape>
-</inset>

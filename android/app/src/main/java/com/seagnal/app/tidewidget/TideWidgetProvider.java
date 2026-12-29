@@ -343,7 +343,7 @@ public class TideWidgetProvider extends AppWidgetProvider {
         int here = 0;
         float used = 0, room = pts.size() > 1 ? width - PILL : width;   // 알약 안 단추 자리를 먼저 뺀다
         for (TideWidgetStore.Point p : pts) {
-            float w = 16 + TideWidgetDay.textWidth(p.name, 14 * k);
+            float w = 16 + TideWidgetDay.textWidth(p.name, (p == on ? NAME : 14) * k);
             if (groups.isEmpty() || used + w > room) { groups.add(new ArrayList<>()); used = 0; }
             groups.get(groups.size() - 1).add(p);
             used += w;
@@ -351,19 +351,21 @@ public class TideWidgetProvider extends AppWidgetProvider {
         }
         v.removeAllViews(R.id.tide_widget_chips);
         for (TideWidgetStore.Point p : groups.get(here)) {
-            float size = 14 * TideWidgetDay.fit(p.name, 14, room - 16, k);
-            if (p == on && groups.size() > 1) pill(c, v, id, pts, on, size, false); else chip(c, v, id, p.name, p.id, p == on, size);
+            float base = p == on ? NAME : 14, size = base * TideWidgetDay.fit(p.name, base, room - 16, k);
+            if (p == on) pill(c, v, id, pts, on, size, false, groups.size() > 1); else chip(c, v, id, p.name, p.id, size);
         }
     }
-    private static final int PILL = 32;   // 알약이 이름만 있는 단추보다 넓은 만큼
-    /** 고른 지역 이름과 「다음 지역」 단추를 한 알약으로 — 어디를 눌러도 다음 지역으로 간다. @param tight 자리가 모자라면 8dp 좁게 */
-    private static void pill(Context c, RemoteViews v, int id, List<TideWidgetStore.Point> pts, TideWidgetStore.Point on, float size, boolean tight) {
+    private static final int NAME = 18;   // 고른 지역 이름의 글자 크기 (사용자 2026-12-29 12:20 「지역명 텍스트가 좀더커야하는데」)
+    private static final int PILL = 36;   // 알약이 이름만 있는 단추보다 넓은 만큼
+    /** 고른 지역 이름과 「다음 지역」 단추를 한 알약으로 — 어디를 눌러도 다음 지역으로 간다. @param tight 자리가 모자라면 8dp 좁게 @param next 넘길 지역이 있나 — 없으면 이름만 */
+    private static void pill(Context c, RemoteViews v, int id, List<TideWidgetStore.Point> pts, TideWidgetStore.Point on, float size, boolean tight, boolean next) {
         RemoteViews b = new RemoteViews(c.getPackageName(), R.layout.tide_widget_pill);
         b.setTextViewText(R.id.tide_widget_pill_name, on.name);
-        size(b, R.id.tide_widget_pill_name, size);
-        b.setViewPadding(R.id.tide_widget_pill_name, px(c, tight ? 7 : 12), 0, px(c, tight ? 4 : 7), 0);
-        b.setContentDescription(R.id.tide_widget_pill, on.name + ", 다음 지역 보기");
-        b.setOnClickPendingIntent(R.id.tide_widget_pill, select(c, id, pts.get((pts.indexOf(on) + 1) % pts.size()).id));
+        size(b, R.id.tide_widget_pill_name, Math.min(28, size));   // 28 = 36dp 알약에 위아래가 잘리지 않는 가장 큰 글자
+        b.setViewPadding(R.id.tide_widget_pill_name, px(c, tight ? 7 : 12), 0, px(c, !next ? 12 : tight ? 4 : 7), 0);
+        show(b, R.id.tide_widget_pill_next, next);
+        b.setContentDescription(R.id.tide_widget_pill, next ? on.name + ", 다음 지역 보기" : on.name);
+        b.setOnClickPendingIntent(R.id.tide_widget_pill, select(c, id, next ? pts.get((pts.indexOf(on) + 1) % pts.size()).id : on.id));
         v.addView(R.id.tide_widget_chips, b);
     }
 
@@ -375,15 +377,15 @@ public class TideWidgetProvider extends AppWidgetProvider {
         int[] at = TideWidgetDay.dayOf(now, off);
         String day = off == 0 ? "오늘" : at[1] + "일", full = off == 0 ? day : day + " " + "일월화수목금토".charAt(at[0]);
         boolean many = pts.size() > 1;
-        float date = 13 * Math.min(k, 1.2f), room = left - 16 - (many ? PILL : 0), name = TideWidgetDay.textWidth(on.name, 14 * k);
+        float date = 13 * Math.min(k, 1.2f), room = left - 16 - (many ? PILL : 0), name = TideWidgetDay.textWidth(on.name, NAME * k);
         float dates = 2 * ARROW + 16;   // 날짜 글자를 뺀 나머지 폭
         if (room - dates - TideWidgetDay.textWidth(full, date) >= name) day = full;   // 요일은 자리가 남을 때만
         if (room - dates - TideWidgetDay.textWidth(day, date) < name) { date = 12; dates -= 6; }
         boolean tight = turns && date == 12, days = turns && room + (many && tight ? 8 : 0) - dates - TideWidgetDay.textWidth(day, date) >= TideWidgetDay.textWidth(on.name, 11);
         if (days) room -= dates + TideWidgetDay.textWidth(day, date) - (many && tight ? 8 : 0);
         v.removeAllViews(R.id.tide_widget_chips);
-        float size = Math.max(11, Math.min(14 * k, 14 * k * room / name));
-        if (many) pill(c, v, id, pts, on, size, days && tight); else chip(c, v, id, on.name, on.id, true, size);
+        float size = Math.max(11, Math.min(NAME * k, NAME * k * room / name));
+        pill(c, v, id, pts, on, size, days && tight, many);
         // 날짜 단추는 남는 폭만큼 키우고 알약과 띄운다 (사용자 2026-12-28 21:28 「버튼이 너무 작은것 같아서 좀더 영역을 크게」)
         float spare = Math.max(0, room - name), gap = many ? Math.min(14, spare * .2f) : 0, wide = ARROW + Math.min(44 * big - ARROW, (spare - gap) / 2);
         if (!days) return;
@@ -422,14 +424,10 @@ public class TideWidgetProvider extends AppWidgetProvider {
         }
         v.addView(R.id.tide_widget_chips, b);
     }
-    private static void chip(Context c, RemoteViews v, int id, String text, int point, boolean on, float size) {
+    private static void chip(Context c, RemoteViews v, int id, String text, int point, float size) {
         RemoteViews b = new RemoteViews(c.getPackageName(), R.layout.tide_widget_chip);
-        b.setTextViewText(R.id.tide_widget_chip, on ? styled("[" + text + "]", 0xFF161B2E) : text);
+        b.setTextViewText(R.id.tide_widget_chip, text);
         size(b, R.id.tide_widget_chip, size);
-        if (on) {
-            b.setInt(R.id.tide_widget_chip, "setBackgroundResource", R.drawable.tide_widget_chip_on);
-            pad(c, b, 8);   // 바탕을 바꾸면 안드로이드가 안쪽 여백을 지운다
-        }
         b.setOnClickPendingIntent(R.id.tide_widget_chip, select(c, id, point));
         v.addView(R.id.tide_widget_chips, b);
     }
