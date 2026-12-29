@@ -98,13 +98,16 @@ public class TideWidgetProvider extends AppWidgetProvider {
     }
 
     @Override
-    public void onUpdate(Context c, AppWidgetManager m, int[] ids) { drawAll(c); }
+    public void onUpdate(Context c, AppWidgetManager m, int[] ids) { drawAll(c); changed(c); }
 
     @Override
-    public void onAppWidgetOptionsChanged(Context c, AppWidgetManager m, int id, Bundle o) { drawAll(c); }
+    public void onAppWidgetOptionsChanged(Context c, AppWidgetManager m, int id, Bundle o) { drawAll(c); changed(c); }
 
     @Override
-    public void onDeleted(Context c, int[] ids) { for (int id : ids) TideWidgetStore.forget(c, id); }
+    public void onDeleted(Context c, int[] ids) { for (int id : ids) TideWidgetStore.forget(c, id); changed(c); }
+
+    /** 놓거나 지우거나 크기를 바꿨다고 위젯 통계(widgetstats/WidgetStatsReceiver)에 알린다. 받는 쪽이 없는 앱에서는 아무 일도 없다. */
+    private static void changed(Context c) { c.sendBroadcast(new Intent("com.seagnal.app.WIDGET_CHANGED").setPackage(c.getPackageName())); }
 
     @Override
     public void onDisabled(Context c) {

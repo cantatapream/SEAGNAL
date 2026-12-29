@@ -1554,6 +1554,10 @@ reach_eval 20→**18** · xref 0. **기준선은 하나도 건드리지 않았�
 ## 작업 로그 (append-only · 최신이 위)
 > 형식: `### [YYYY-MM-DD HH:MM KST] 🟢착수 / ✅완료 — 제목` + 무엇을·어떻게·진행률·다음.
 
+### [2026-12-29 11:54 KST] ✅완료 — 조석 위젯이 바뀌면 위젯 통계에 신호
+위젯 통계 PR #1868 이 쓰는 신호(com.seagnal.app.WIDGET_CHANGED)를 onUpdate·onDeleted·onAppWidgetOptionsChanged 끝에서 보낸다. 통계는 위젯 여섯 종류의 클래스 이름으로 가리므로 이름을 바꾸거나 종류를 늘리면 #1868 쪽(services/widget_installs.js)도 고친다. 확인: 컴파일과 Robolectric 그림만, 신호를 받는 쪽과 함께는 아직.
+
+
 ### [2026-12-28 22:42 KST] ✅완료 — 글자형 조석 위젯의 작게·보통·크게를 뚜렷하게 구분
 사용자 28일 22:40 「차이가 나도록 하자. 그리고 apk 만들어」. 「크게」는 그대로 두고 「보통」 0.86배, 「작게」 0.72배(TideWidgetTable.font, 칸 안 글자는 9dp 아래로 줄이지 않음). 확인: Robolectric 으로 505·330dp 폭과 시험용 앱 화면, test_tide_widget 13 PASS. 다음: 특보 스레드가 16번째 시험용 앱으로 묶음.
 
