@@ -2122,10 +2122,11 @@ async function fetchBuoyDataForModal(buoyId) {
     const container = document.getElementById('buoy-weather-data');
     if (!container) return;
 
-    // 1. appState에서 데이터 확인 (이미 수집된 데이터 사용)
-    if (window.appState && window.appState.buoyData && window.appState.buoyData[buoyId]) {
-        console.log(`🔍 부이 데이터 캐시 확인됨: ${buoyId}`);
-        const cached = window.appState.buoyData[buoyId];
+    // 1. 갖고 있는 값을 바로 보여 주고, 이어서 최신 값을 받아 다시 그린다(지도 부이 아래 파고도 같은 값으로 함께 바뀐다).
+    //   받는 사이 창을 닫았거나 다른 부이를 열었으면 그리지 않는다. [연계] forecast/alerts/data.js refreshBuoyData
+    const showHeld = () => {
+        const cached = window.appState && window.appState.buoyData && window.appState.buoyData[buoyId];
+        if (!cached) return false;
 
         // 데이터 매핑 (app.js 필드명 -> seaZones.js 필드명)
         // [2026-04-25 확장] marine endpoint 도입으로 wp(파주기), wo(파향),
@@ -2151,8 +2152,15 @@ async function fetchBuoyDataForModal(buoyId) {
         };
 
         displayBuoyDataInModal(container, mappedData);
-        return;
+        return true;
+    };
+    const held = showHeld();
+    if (typeof refreshBuoyData === 'function') {
+        await refreshBuoyData();
+        if (document.getElementById('buoy-weather-data') !== container) return;
+        if (showHeld()) return;
     }
+    if (held) return;
 
     // 2. 캐시가 없으면 직접 Fetch (기존 로직 - 로컬 배포에서는 실패할 수 있음)
     try {
