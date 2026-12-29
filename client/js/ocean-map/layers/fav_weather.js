@@ -25,7 +25,7 @@
 
     var LS_DATA = 'seagnal_fav_weather_v1';      // { at: 받은 시각, pts: { '위도,경도': [{t,wh,ws,wd}…] } }
     var LS_ON = 'seagnal_fav_weather_on_v1';     // 'false' 면 끔. 없으면 켬(처음 = 켬)
-    var H3 = 3 * 3600 * 1000;                    // 예보 간격
+    var NEAR_MS = 6 * 3600 * 1000;               // 이보다 먼 시각의 예보는 쓰지 않는다 — 바텀시트(/api/ocean/wave)와 같은 한도
     var REFRESH_MS = 30 * 60 * 1000;             // 다시 받는 간격 — 서버도 30분마다 예보를 확인한다
     var FONT = '"Pretendard","Noto Sans KR","Malgun Gothic",sans-serif';
     var DPR = 3;                                 // 선명하게 그리려고 3배로 그려 줄여 쓴다
@@ -34,7 +34,7 @@
     var _loading = false;
     var _layer = null;       // ★ 레이어(ocean_cctv.js 가 attach 로 알려 준다)
     var _cache = {};         // 말풍선 그림 { 글자·크기 열쇠: {w,h,ay,style} }
-    var _lastSlot = _slot();
+    var _drawnTimes = '';    // 마지막에 본 「곳마다 고른 예보 시각」 — 바뀌면 다시 그린다
     var _measure = null;
 
     // ========================================================================
@@ -45,8 +45,6 @@
         try { var d = JSON.parse(localStorage.getItem(LS_DATA)); if (d && d.pts) return d; } catch (e) { /* 깨진 저장값 — 새로 받는다 */ }
         return { at: 0, pts: {} };
     }
-    /** 지금과 가장 가까운 예보 시각(ms). 예: 10:20 → 09:00 · 10:40 → 12:00. ★ 를 눌러 여는 바텀시트가 고르는 시각과 같다(/api/ocean/wave 의 「가장 가까운 시각」). */
-    function _slot() { return Math.ceil(Date.now() / H3 - 0.5) * H3; }
     function _lonOf(it) { return parseFloat(it.lon != null ? it.lon : it.lng); }
     function _key(lat, lon) { return lat.toFixed(5) + ',' + lon.toFixed(5); }
     /** 위치 즐겨찾기 목록. 예: [{id, name, lat, lon}] */
@@ -102,14 +100,15 @@
     }
 
     /**
-     * 그 자리의 지금과 가장 가까운 시각의 예보. 없으면 null(★ 와 이름만 보인다).
-     * 예: 10:20 에 → 09시 값, 10:40 에 → 12시 값 / 저장된 24시간치가 다 지났으면 → null
+     * 그 자리의 예보 중 지금과 가장 가까운 시각의 것. 없으면 null(★ 와 이름만 보인다).
+     * 바텀시트(/api/ocean/wave)와 같은 규칙이다 — 수집이 한 시각을 놓쳐 비어 있으면(2026-12-29 12시·21시가 빠진 것을 봄) 그 옆 시각을 쓴다.
+     * 예: 10:20 에 → 09시 값, 10:40 에 → 12시 값, 12시가 비어 있으면 → 15시 값 / 저장된 24시간치가 다 지났으면 → null
      * @param {number} lat @param {number} lon @returns {?{t:number, wh:?number, ws:?number, wd:?number}}
      */
     function _now(lat, lon) {
-        var list = _data.pts[_key(lat, lon)] || [], s = _slot();
-        var it = list.filter(function (x) { return x.t === s; })[0];
-        return it && (it.wh != null || it.ws != null) ? it : null;
+        var now = Date.now(), it = null;
+        (_data.pts[_key(lat, lon)] || []).forEach(function (x) { if (!it || Math.abs(x.t - now) < Math.abs(it.t - now)) it = x; });
+        return it && Math.abs(it.t - now) <= NEAR_MS && (it.wh != null || it.ws != null) ? it : null;
     }
 
     // ========================================================================
@@ -246,8 +245,8 @@
     /** 1분마다·앱에 돌아올 때: 가장 가까운 예보 시각이 바뀌었으면 다시 그리고, 받은 지 30분이 넘었으면 새로 받는다. */
     function _tick() {
         if (document.visibilityState === 'hidden') return;
-        var s = _slot();
-        if (s !== _lastSlot) { _lastSlot = s; redraw(); }
+        var times = _favs().map(function (p) { var v = _now(p.lat, p.lon); return v ? v.t : ''; }).join();
+        if (times !== _drawnTimes) { _drawnTimes = times; redraw(); }
         refresh();
     }
 
