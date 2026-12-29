@@ -653,12 +653,14 @@
     /**
      * 위치 즐겨찾기 피처 스타일.
      *  - 하단: ★ 금색 텍스트 (검은 아웃라인으로 가독성)
-     *  - 상단: 이름 라벨 (부이 라벨과 동일 톤: 금색 폰트 + 검은 테두리)
+     *  - 상단: 이름 라벨 (부이 라벨과 동일 톤: 금색 폰트 + 검은 테두리) — 예보가 있으면 이름·파고·바람 말풍선(2026-12-29)
      */
     /** 글꼴 문자열의 px 에 지도 글자 배율을 곱한다. 예: 「크게」 _mf('bold 12px x') → 'bold 15px x' [연계] js/shared/ui/map_font.js */
     function _mf(str) { return window.MapFont ? window.MapFont.font(str) : str; }
-    function _favLocStyle(feature) {
+    function _favLocStyle(feature, resolution) {
         var name = feature.get('name') || '';
+        // 파고·바람 말풍선(이름이 그 안에 있다)이 있으면 이름 라벨 대신 그것을 쓴다. [연계] layers/fav_weather.js
+        var card = window.FavWeather ? window.FavWeather.styleFor(feature.get('id'), resolution) : null;
         return [
             // ★ 아이콘
             new ol.style.Style({
@@ -671,8 +673,8 @@
                     textAlign: 'center'
                 })
             }),
-            // 이름 라벨 (별 위쪽)
-            new ol.style.Style({
+            // 파고·바람 말풍선 또는 이름 라벨 (별 위쪽)
+            card || new ol.style.Style({
                 text: new ol.style.Text({
                     text: name,
                     font: _mf('bold 12px "Pretendard", sans-serif'),
@@ -703,6 +705,7 @@
             updateWhileInteracting: true
         });
         map.addLayer(_favLocLayer);
+        if (window.FavWeather) window.FavWeather.attach(_favLocLayer);
         _rerenderFavLocFeatures();
         return _favLocLayer;
     }
@@ -729,6 +732,7 @@
             });
             _favLocSrc.addFeature(f);
         }
+        if (window.FavWeather) window.FavWeather.refresh();   // 새로 담은 곳의 예보를 받는다(빠진 곳이 없으면 아무것도 안 한다)
     }
 
     /**

@@ -441,6 +441,7 @@
      * 2줄 구조는 실제 데이터가 있을 때만 적용됩니다. */
     OS.renderCurrentWindValues = function () {
         var useKts = OS.state.useKts;
+        if (window.FavWeather) window.FavWeather.redraw();   // 지도 ★ 말풍선의 바람도 같은 단위로 (layers/fav_weather.js)
 
         // 조류: cm/s → m/s 또는 kts 변환 후 2줄 HTML로 삽입
         if (OS.state.rawCrsp != null && OS.state.rawCrdir != null) {
