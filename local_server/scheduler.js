@@ -380,9 +380,11 @@ async function collectKmaBuoys() {
 //        실패 기록은 data/collect_fail_alert.json(데이터 수집현황 카드에 「마지막 수집 실패」로 보임, 2026-10-15)
 // ─────────────────────────────────────────────────────────────────────────────
 
+// extra=true(23·33·43·53분에 더 받는 회차)면 실패해도 보고하지 않는다 — 받는 횟수가 늘었다고 관리자 실패 푸시까지 잦아지지 않게.
+//   성공은 늘 보고하고, 실패하면 직전 자료를 그대로 둔다.
 // [C타입 = 파고부이] 한산도(22467) 등 51개. 파고/파주기/수온 위주.
 // 응답 예: { code:'0000', msg:'성공', data:[{ stn_id, kor_nm, sig_wh, max_wh, ave_wh, wp, tw, ... }, ...] }
-async function collectMarineWhBuoys() {
+async function collectMarineWhBuoys(extra) {
     try {
         collectProgress.emit('progress', { type: 'buoys', step: '부이 데이터', current: 1, total: 4, detail: 'marine wh-buoy(C타입)' });
         const response = await fetchWithTimeout(CONFIG.URLS.MARINE_WH_BUOY, { headers: { 'Accept': 'application/json' } }, 8000);
@@ -395,13 +397,13 @@ async function collectMarineWhBuoys() {
         collectFailAlert.report('marineWhBuoys', { ok: true });
     } catch (e) {
         log(`⚠️ marine wh-buoy 수집 실패: ${e.message}`);
-        collectFailAlert.report('marineWhBuoys', { ok: false, error: e }); // 관리자 푸시(첫 실패·복구 1번씩) + 실패 기록
+        if (!extra) collectFailAlert.report('marineWhBuoys', { ok: false, error: e }); // 관리자 푸시(첫 실패·복구 1번씩) + 실패 기록
     }
 }
 
 // [B타입 = 해양기상부이] 신안·동해57 등 43개. 파고 + 파주기 + 풍향/풍속(듀얼 센서) +
 // 기온/기압/습도/수온/시정 등 가장 풍부한 측정 데이터 제공.
-async function collectMarineBuoys() {
+async function collectMarineBuoys(extra) {
     try {
         collectProgress.emit('progress', { type: 'buoys', step: '부이 데이터', current: 2, total: 4, detail: 'marine buoy(B타입)' });
         const response = await fetchWithTimeout(CONFIG.URLS.MARINE_BUOY, { headers: { 'Accept': 'application/json' } }, 8000);
@@ -413,7 +415,7 @@ async function collectMarineBuoys() {
         collectFailAlert.report('marineBuoys', { ok: true });
     } catch (e) {
         log(`⚠️ marine buoy 수집 실패: ${e.message}`);
-        collectFailAlert.report('marineBuoys', { ok: false, error: e }); // 관리자 푸시(첫 실패·복구 1번씩) + 실패 기록
+        if (!extra) collectFailAlert.report('marineBuoys', { ok: false, error: e }); // 관리자 푸시(첫 실패·복구 1번씩) + 실패 기록
     }
 }
 
@@ -2671,9 +2673,13 @@ async function init() {
         //   - +3분 시점에 KMA 가 아직 새 obs 를 발표 안 한 케이스를 대비해 +13분에 1회 더 시도
         //     (관측 시각이 stale 한 채로 다음 시까지 1시간 stale 노출되던 문제 완화)
         //   - 4 endpoint 동시 호출 (각각 ~5~25KB JSON, 8초 타임아웃)
+        // [2026-12-29] 기상부이·파고부이는 10분마다(3·13·23·33·43·53분) — 부이가 10분 또는 30분마다 재는데 13분 뒤로는
+        //   다음 시까지 새 값이 안 들어와, 지도 부이 아래 파고가 최대 50분 늦었다. 사용자 「10분에 한 번씩 해도 문제는 없을 것 같고」
+        if (min % 10 === 3) {
+            collectMarineBuoys(min > 13);
+            collectMarineWhBuoys(min > 13);
+        }
         if (min === 3 || min === 13) {
-            collectMarineBuoys();
-            collectMarineWhBuoys();
             collectMarineLhBuoys();
             collectMarineVs();
         }

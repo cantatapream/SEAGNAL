@@ -10,6 +10,7 @@
  * 2) 종합 API: 수심, ROMS, 기상, 파고를 한 번에 병렬 호출하여 반환합니다.
  *
  * - GET /api/ocean/wave → 특정 좌표의 파고·파주기 조회
+ * - GET /api/ocean/fav-forecast → 여러 좌표의 24시간치 파고·바람(지도 즐겨찾기 말풍선용)
  * - GET /api/ocean/all  → 수심+ROMS+기상+파고 종합 데이터
  *
  * [연계 파일]
@@ -49,6 +50,30 @@ function getZoneCoords() {
         _zoneCoordsCache = fs.existsSync(p) ? JSON.parse(fs.readFileSync(p, 'utf8')) : {};
     } catch (e) { _zoneCoordsCache = {}; }
     return _zoneCoordsCache;
+}
+
+/**
+ * 그 좌표에 가장 가까운 해구 번호. 지도 색·바텀시트·즐겨찾기 말풍선이 모두 이 규칙을 써야 값이 같다.
+ * 예: nearestZone(37.5, 130.9, data) → '89' / 자료 없음 → null
+ * @param {number} lat @param {number} lon @param {Object} data - zone_forecasts.json 의 data({해구: 예보 배열}) @returns {?string}
+ * [연계] ← /api/ocean/wave · /api/ocean/fav-forecast / → getZoneCoords
+ */
+function nearestZone(lat, lon, data) {
+    const zoneCoords = getZoneCoords();
+    let best = null, min = Infinity;
+    for (const zoneId of Object.keys(data || {})) {
+        const c = zoneCoords[zoneId];
+        if (!c) continue;
+        const dist = (lat - c.lat) ** 2 + (lon - c.lon) ** 2;
+        if (dist < min) { min = dist; best = zoneId; }
+    }
+    return best;
+}
+
+/** 예보 시각 글자(UTC)를 ms 로. 예: '2026040512' → Date.UTC(2026, 3, 5, 12) @param {string|number} tm @returns {number} */
+function tmToMs(tm) {
+    const s = String(tm);
+    return Date.UTC(+s.slice(0, 4), +s.slice(4, 6) - 1, +s.slice(6, 8), +s.slice(8, 10));
 }
 
 // ============================================================================
@@ -99,14 +124,7 @@ router.get('/api/ocean/wave', (req, res) => {
 
         // zone_coords.json 기준 최단거리 소해구 선택
         // (오버레이와 동일한 해구를 사용하여 색상-바텀시트 값 일치)
-        const zoneCoords = getZoneCoords();
-        let lzone = null, minZoneDist = Infinity;
-        for (const zoneId of Object.keys(zoneData.data || {})) {
-            const c = zoneCoords[zoneId];
-            if (!c) continue;
-            const dist = (lat - c.lat) ** 2 + (lon - c.lon) ** 2;
-            if (dist < minZoneDist) { minZoneDist = dist; lzone = zoneId; }
-        }
+        const lzone = nearestZone(lat, lon, zoneData.data);
 
         if (!lzone) {
             return res.json({ success: false, error: '해당 위치의 파고 데이터가 없습니다.' });
@@ -124,13 +142,7 @@ router.get('/api/ocean/wave', (req, res) => {
 
         zoneItems.forEach(item => {
             // tm 형식: "2026040512" (UTC) 또는 YYYYMMDDHHmm
-            const tmStr = String(item.tm);
-            const year = parseInt(tmStr.substring(0, 4));
-            const month = parseInt(tmStr.substring(4, 6)) - 1;
-            const day = parseInt(tmStr.substring(6, 8));
-            const hour = parseInt(tmStr.substring(8, 10));
-            const predTime = new Date(Date.UTC(year, month, day, hour));
-            const diff = Math.abs(predTime.getTime() - now.getTime());
+            const diff = Math.abs(tmToMs(item.tm) - now.getTime());
             if (diff < minDiff) {
                 minDiff = diff;
                 closest = item;
@@ -155,6 +167,40 @@ router.get('/api/ocean/wave', (req, res) => {
 
     } catch (e) {
         console.error('[Ocean] 파고 조회 오류:', e.message);
+        res.status(500).json({ success: false, error: '파고 데이터 조회 중 오류가 발생했습니다.' });
+    }
+});
+
+const FAV_MAX_POINTS = 10;                 // 위치 즐겨찾기는 최대 6곳 — 넉넉히 10곳까지만 받는다
+const HOUR_MS = 3600 * 1000;
+/**
+ * GET /api/ocean/fav-forecast?pts=37.5,130.9;33.2,126.5
+ * 여러 좌표의 「6시간 전부터 24시간 뒤까지」 파고·바람을 한 번에 준다. 이미 받아 둔 예보 파일만 읽는다(기상청에 새로 묻지 않는다).
+ * 응답 예: { success: true, points: [[{ t: 1798502400000, wh: 1.6, ws: 7.4, wd: 270 }, … ], [ … ]] }
+ *   지난 6시간을 함께 주는 까닭: 수집이 한 시각을 놓치면 앱이 /api/ocean/wave 처럼 옆 시각(앞·뒤 중 가까운 쪽)을 골라야 한다.
+ *   points 순서 = 보낸 좌표 순서. 결측(-999)은 null. 한국 해역 밖처럼 예보가 없는 곳은 빈 배열.
+ * [연계] ← client/js/ocean-map/layers/fav_weather.js (즐겨찾기 ★ 위 말풍선) / → readZoneForecastsNow · nearestZone
+ */
+router.get('/api/ocean/fav-forecast', (req, res) => {
+    try {
+        const pts = String(req.query.pts || '').split(';').map(p => p.split(',').map(Number));
+        if (pts.length > FAV_MAX_POINTS || pts.some(p => p.length !== 2 || !p.every(Number.isFinite))) {
+            return res.status(400).json({ success: false, error: '좌표(pts=위도,경도;위도,경도)를 확인해주세요.' });
+        }
+        const zoneData = readZoneForecastsNow();
+        if (!zoneData) return res.json({ success: false, error: '해구별 기상전망 데이터가 아직 수집되지 않았습니다.' });
+
+        const from = Date.now() - 6 * HOUR_MS, to = Date.now() + 24 * HOUR_MS;
+        const num = (v) => (typeof v === 'number' && v > -90 ? v : null);
+        const points = pts.map(([lat, lon]) => {
+            const zone = nearestZone(lat, lon, zoneData.data);
+            return ((zone && zoneData.data[zone]) || [])
+                .map(it => ({ t: tmToMs(it.tm), wh: num(it.wh), ws: num(it.ws), wd: num(it.windDir) }))
+                .filter(it => it.t >= from && it.t <= to);
+        });
+        res.json({ success: true, points });
+    } catch (e) {
+        console.error('[Ocean] 즐겨찾기 예보 조회 오류:', e.message);
         res.status(500).json({ success: false, error: '파고 데이터 조회 중 오류가 발생했습니다.' });
     }
 });

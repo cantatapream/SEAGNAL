@@ -6,7 +6,7 @@
  * ----------------------------------------------------------------------------
  * [연계]
  *  - 보는 파일 : client/css/spinner.css · client/index2.html · client 의 js·css(글자로만 읽는다)
- *  - 사용자 결정(2026-12-27): 「F안이 좋겠어」 · 「챗봇과 위치정보 확인은 현재상태를 유지해」
+ *  - 사용자 결정(2026-12-27): 「F안이 좋겠어」 · 「챗봇과 위치정보 확인은 현재상태를 유지해」 · 크기 「이대로 좋아 그대로 반영」(2026-12-28)
  *  - 나를 쓰는 곳 : scripts/refactor/verify_all.sh SUITES
  * [실행] node local_server/scripts/test_spinner_look.js
  * ============================================================================
@@ -45,6 +45,18 @@ const stray = walk('').filter((f) => !KEEP[f] && !OLD.includes(f)).filter((f) =>
     while ((m = re.exec(s))) { const w = s.slice(Math.max(0, m.index - 220), m.index + 220); if (/border-radius:\s*50%/.test(w) && /animation:[^;]*infinite/.test(w)) return true; }
     return false;
 });
+// 크기 두 가지(사용자 「이대로 좋아 그대로 반영」 2026-12-28): 자리가 있으면 48px, 좁은 칸·버튼은 24px
+ok('기본 48px · sg-lg 48px · sg-sm 24px · 당겨서 새로고침 48px', /width: var\(--sg-s, 48px\); height: var\(--sg-s, 48px\)/.test(css) && /\.fa-spin\.sg-lg \{ --sg-s: 48px;/.test(css) && /\.fa-spin\.sg-sm \{ --sg-s: 24px;/.test(css) && /\.ptr i \{ --sg-s: 48px; \}/.test(css));
+// 홈 화면 특보 위젯과 그 창은 앱 화면이 아니라 따로 정한 크기(휴대폰 폭의 약 18%)를 쓴다 — 사용자 2026-12-28 「로딩스피너의 크기가 충분히 보일수 있도록」 · 「전부반영.」
+const WIDGET = ['css/warn_widget.css', 'warn_widget_zone.html'];
+const own = walk('').filter((f) => f !== 'css/spinner.css' && !WIDGET.includes(f) && /--sg-s\s*:/.test(read(f)));
+ok('크기(--sg-s)를 정하는 곳은 spinner.css 하나(홈 화면 위젯만 따로)', own.length === 0, own.join(', '));
+// 크기 이름을 안 붙여도 되는 곳 = 관리자·PC 화면, 그리고 부르지 않는 옛 코드. promo.js 는 관리자 글쓰기 1곳, ai_chat.js 는 관리자 방
+const FREE = /^(js\/admin\/|admin\/|js\/pc-layout\/|js\/push\/alert_push\.js|js\/ai-chat\/|js\/settings\/settings\.js|js\/marine-life\/safety\/(accident_info|hazard_rocks)\.js|js\/notice\/board\/promo\.js|seaZones\.js|css\/spinner\.css|admin_zone_editor|zone_editor)/;
+const bare = walk('').filter((f) => !FREE.test(f)).filter((f) => (read(f).match(/<i class="[^"]*\bfa-spin\b[^"]*"/g) || []).some((t) => !/\bsg-(lg|sm)\b/.test(t)));
+ok('사용자 화면의 도는 아이콘에는 크기 이름(sg-lg·sg-sm)이 붙어 있다', bare.length === 0, bare.join(', '));
+// 닫는 괄호가 하나 남으면 바로 뒤 규칙이 버려진다 — 지수 설명 창 표시가 왼쪽 구석에 붙었던 까닭(2026-12-28)
+ok('.guide-popup-spinner(가운데 놓기) 앞에 남는 } 가 없다', !/\}\s*\}\s*\.guide-popup-spinner \{/.test(read('style.css').replace(/\/\*[\s\S]*?\*\//g, '')));
 ok('따로 그린 도는 고리가 없다', stray.length === 0, stray.join(', '));
 
 console.log(`\n${pass} PASS / ${fail} FAIL`);

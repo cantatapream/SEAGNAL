@@ -554,7 +554,7 @@ function updateLoading(isLoading) {
             // 아이콘 보존을 위해 새로 생성
             headerStatus.innerHTML = `
                 <span style="color: rgba(255,255,255,0.5); font-size: 0.85rem; margin-right: 8px;">
-                    <i class="fa-solid fa-spinner fa-spin"></i>
+                    <i class="fa-solid fa-spinner fa-spin sg-sm"></i>
                 </span>
                 <i id="main-accordion-icon" class="fa-solid fa-chevron-down"></i>
             `;

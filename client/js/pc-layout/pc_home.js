@@ -1718,7 +1718,7 @@
             _pulling = false;
             var okA = (A.lastUpdated ? +new Date(A.lastUpdated) : 0) !== before;                // refreshAlertData 는 실패해도 오류를 던지지 않는다 — 시각이 바뀌었는지로 안다
             var bd = r[1], okB = !!(bd && typeof bd === 'object' && Object.keys(bd).length);    // fetchBuoyData 는 못 받으면 빈 객체를 준다 — 비어 있으면 넣지 않는다(화면의 값이 지워지지 않게)
-            if (okB) { A.buoyData = bd; try { if (typeof updateBuoyButtonColors === 'function') updateBuoyButtonColors(); } catch (e) { /* 휴대폰 화면의 단추 색 — 없어도 된다 */ } }
+            if (okB) { setBuoyData(bd); try { if (typeof updateBuoyButtonColors === 'function') updateBuoyButtonColors(); } catch (e) { /* 휴대폰 화면의 단추 색 — 없어도 된다 */ } }
             _pullFail = !(okA && okB);
             if (_on) _render();
         });

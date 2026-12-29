@@ -268,7 +268,7 @@ bash scripts/refactor/verify_all.sh      # 게이트 + 스위트 전부
 | — | 서버 스모크 (대표 엔드포인트) | (`verify_all.sh` 안에서 바로) |
 | `V6` | API 자식 오염 가드 | (`verify_all.sh` 안에서 바로) |
 
-### ⓑ 테스트 스위트 278 개 — 같은 게이트가 이어서 돈다
+### ⓑ 테스트 스위트 280 개 — 같은 게이트가 이어서 돈다
 
 | 검사 이름 | 무엇을 못박나 |
 |---|---|
@@ -382,6 +382,8 @@ bash scripts/refactor/verify_all.sh      # 게이트 + 스위트 전부
 | `test_legal_ask_stats` | AI 챗봇 질문 수 날짜별 집계(services/legal_ask_stats.js)와 /api/legal/ask 연결을 고정한다. |
 | `test_nariya_exposure_schedule` | AI 챗봇 「자동 노출 시간」(08:00 노출 · 19:00 비노출, KST)을 고정한다. |
 | `test_fav_tide_prefetch` | 즐겨찾기 조석 미리받기(OS.prefetchFavoriteTides)를 고정한다. |
+| `test_fav_weather` | 즐겨찾기(★) 위 파고·바람 말풍선을 서버 창구와 실제 브라우저로 확인한다. |
+| `test_buoy_value_label` | 해양종합정보 지도의 부이 아래 값(파고·풍속)과 「못 받는 부이」 표시(빨간 이름 + X)를 실제 브라우저로 확인한다. |
 | `test_picture_text` | ★그림 판독문이 **모델 근거에서 빠지는지**를 고정한다. (3-75 · Q-19) |
 | `test_ordin_fresh` | ★조례(자치법규)도 주간 원문 신선도 점검에 들어가 있는지를 고정한다. (3-78) |
 | `test_scan_fail_honest` | ★점검이 **하나도 확인하지 못했을 때** 「이상 없음」 으로 보이지 않는지를 고정한다. (3-80) |

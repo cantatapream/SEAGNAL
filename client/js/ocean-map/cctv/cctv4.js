@@ -275,7 +275,7 @@ function showCctvPopup(data) {
                <div class="cctv-coast-img-wrap">
                    <img id="cctv-kma-img" class="cctv-coast-img" referrerpolicy="no-referrer" alt="${data.name}" style="display:none;">
                    <div id="cctv-kma-msg" class="cctv-coast-err" style="display:flex;">
-                       <i class="fa-solid fa-spinner fa-spin"></i><span>사진 불러오는 중...</span>
+                       <i class="fa-solid fa-spinner fa-spin sg-lg"></i><span>사진 불러오는 중...</span>
                    </div>
                    ${_photoTimeHtml('cctv-kma-time')}
                </div>
@@ -853,7 +853,7 @@ function _seafogSliderHtml() {
 
                     <!-- 로딩 스피너: 이미지 로드 전 표시 -->
                     <div class="cctv-seafog-loading" id="cctv-seafog-loading">
-                        <i class="fa-solid fa-spinner fa-spin"></i>
+                        <i class="fa-solid fa-spinner fa-spin sg-lg"></i>
                         <span>이미지 불러오는 중...</span>
                     </div>
 

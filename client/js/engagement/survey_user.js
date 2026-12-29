@@ -460,7 +460,7 @@
     async function submitSurvey(survey, answers, popup) {
         const btn = popup.querySelector('#sv-btn-next');
         btn.disabled = true;
-        btn.innerHTML = '<i class="fa-solid fa-circle-notch fa-spin"></i> 제출 중...';
+        btn.innerHTML = '<i class="fa-solid fa-circle-notch fa-spin sg-sm"></i> 제출 중...';
 
         try {
             const res = await fetch((window.CONFIG ? CONFIG.API_BASE : '') + `/api/surveys/${survey.id}/respond`, {
