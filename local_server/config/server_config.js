@@ -153,6 +153,8 @@ const FILES = {
     ONBOARD_STAGES: path.join(DATA_DIR, 'onboard_stages.json'),
     DEVICE_ZONES: path.join(DATA_DIR, 'device_zones.json'),
     DWELL_TIME: path.join(DATA_DIR, 'dwell_time.json'),
+    // 폰마다 놓인 홈 화면 위젯(2026-12-29) — [연계] services/widget_installs.js ← routes/usage.js(POST /api/widget-state) · cloud_backup.js
+    WIDGET_INSTALLS: path.join(DATA_DIR, 'widget_installs.json'),
     COLLECT_FAILURES: path.join(DATA_DIR, 'collect_failures.json'),
     SUBSCRIPTIONS: path.join(DATA_DIR, 'subscriptions.json'),
     // 웹 푸시 일반 공개 스위치 {open:boolean} — services/web_subscribe_gate.js (기본 꺼짐)

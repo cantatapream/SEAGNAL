@@ -1,10 +1,11 @@
 /**
  * ============================================================================
  * 파일명: client/js/shared/utils/app_events.js
- * 역할  : 통계용으로 세 가지를 서버에 알린다(화면은 아무것도 바뀌지 않는다).
+ * 역할  : 통계용으로 아래 것들을 서버에 알린다(화면은 아무것도 바뀌지 않는다).
  *         ① 튜토리얼에서 어느 대목까지 왔나(폰마다 대목당 한 번)
  *         ② 이 폰의 관심해역(하루 한 번 + 고른 해역이 바뀌었을 때 — 알림 등록을 안 한 폰도)
  *         ③ 한 번 열어 얼마나 머물렀나(화면이 가려질 때 한 번 — 아래 큰 탭별 시간과 함께)
+ *         ④ 홈 화면 위젯 통계가 쓸 기기 번호·글자 크기를 안드로이드 본체에 넘긴다(위젯은 앱 화면의 저장소를 못 읽는다)
  *         관리자 「종합 통계」의 「처음 설정 과정」·「관심해역(모든 폰)」·「한 번 열면 얼마나 머무나」가 이 기록으로 만들어진다.
  * ----------------------------------------------------------------------------
  * [사용자 확정 2026-12-14]
@@ -17,7 +18,8 @@
  *  - 서버 API      : POST /api/app-event (routes/usage.js → services/app_events.js)
  *  - 마크업        : index2.html #bottom-tab-bar .tab-btn.active(data-target) — 지금 보고 있는 큰 탭
  *  - 나를 쓰는 곳  : js/onboarding/tutorial_core.js _go(단계가 바뀔 때 SeagnalAppEvents.onboard) · 이 파일 맨 아래(관심해역·머문 시간은 스스로)
- *  - 시험          : local_server/scripts/test_app_events.js
+ *  - 앱 본체       : android …/widgetstats/WidgetStatsPlugin.java(Capacitor.Plugins.SeagnalWidgetStats — ④)
+ *  - 시험          : local_server/scripts/test_app_events.js · test_widget_installs.js(④)
  *  - 설계          : local_server/services/stats_upgrade.design.md 8장
  * [로드 순서] utils.js 바로 다음(index2.html). 튜토리얼 파일들보다 먼저.
  * ----------------------------------------------------------------------------
@@ -195,6 +197,21 @@
     /** 화면이 다시 보이면 그때부터 잰다. @returns {void} [연계] ← visibilitychange(visible) · pageshow · 시작할 때 */
     function resume() { if (!last && doc.visibilityState !== 'hidden') last = Date.now(); }
 
+    // ───────────────────────────── ④ 위젯 통계 ─────────────────────────────
+
+    /**
+     * 기기 번호와 글자 크기를 안드로이드 본체에 넘긴다 — 본체가 「놓인 위젯 목록」을 서버에 보낼 때 쓴다(앱을 안 열어도 보내므로 미리 넘겨 둔다).
+     * 예: widgetDevice() → Plugins.SeagnalWidgetStats.device({ id:'dev_…', font:'medium' }) · 플러그인이 없으면(웹·아이폰·옛 앱) 아무것도 안 한다
+     * @returns {void}
+     * [연계] ← 이 파일 맨 아래(앱이 뜨고 5초 뒤 — 서버가 /api/visit 로 이 번호를 먼저 알게 · 글자 크기를 바꿨을 때) → android WidgetStatsPlugin.device → POST /api/widget-state
+     */
+    function widgetDevice() {
+        var P = root.Capacitor && root.Capacitor.Plugins && root.Capacitor.Plugins.SeagnalWidgetStats;
+        var id = P && typeof root.seagnalDeviceId === 'function' ? root.seagnalDeviceId() : '';
+        if (!id || id === 'anonymous') return;
+        P.device({ id: id, font: doc.documentElement.getAttribute('data-font-size') || 'medium' }).catch(function (e) { log('위젯 통계용 기기 번호를 넘기지 못함', e); });
+    }
+
     root.SeagnalAppEvents = { onboard: onboard, sendZones: sendZones, flushDwell: flush, _tick: tick };
 
     if (doc && doc.addEventListener) {
@@ -204,5 +221,7 @@
         resume();
         root.setInterval(function () { if (doc.visibilityState !== 'hidden') tick(); }, TICK_MS);
         root.setTimeout(sendZones, ZONE_DELAY_MS);
+        root.setTimeout(widgetDevice, ZONE_DELAY_MS);
+        root.addEventListener('fontsizechange', widgetDevice);
     }
 })(typeof window !== 'undefined' ? window : this);

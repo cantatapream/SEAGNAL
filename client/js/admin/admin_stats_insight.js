@@ -1,8 +1,8 @@
 /**
  * ============================================================================
  * 파일명: js/admin/admin_stats_insight.js
- * 역할: 관리자 「종합 통계」의 새 짜임 — 위쪽 주제 탭 6개(요약 · 이용자 · 이용 패턴 · 특보 반응 · 기능 · 직군)를 그리고,
- *       새로 생긴 화면(요약 · 사용 상태 · 이용 패턴 · 특보 반응 · 직군별 이용)을 채운다.
+ * 역할: 관리자 「종합 통계」의 새 짜임 — 위쪽 주제 탭 7개(요약 · 이용자 · 이용 패턴 · 특보 반응 · 기능 · 직군 · 위젯)를 그리고,
+ *       새로 생긴 화면(요약 · 사용 상태 · 이용 패턴 · 특보 반응 · 직군별 이용 · 위젯)을 채운다.
  *       전부터 있던 화면(구독 현황 · 방문자 통계 · 사용량 통계 · 소속 분포)은 다시 만들지 않고 그대로 불러다 넣는다.
  * ----------------------------------------------------------------------------
  * 사용자 요청(2026-12-14):
@@ -12,6 +12,7 @@
  *   설계: local_server/services/stats_upgrade.design.md 7장
  *   4단계(같은 날 「고도화는 네가 말한대로 모든 안에 대해서 작동하도록 수정해줘. 진행하자」): 이용 패턴 탭에 「한 번 열면 얼마나 머무나」,
  *   이용자 탭에 접었다 펴는 칸 둘 — 「처음 설정 과정」 · 「관심해역 (모든 폰)」(둘 다 처음엔 접힘). 설계 8장.
+ *   위젯 탭(2026-12-29): 「위젯을 깔아놓은 사람을 카운트할수있을까 어떤종류로 깔앗는지 등 통계낼수잇게」 → 시안 「가안 · 한 장 요약」. 설계 9장.
  * ----------------------------------------------------------------------------
  * [연계]
  *  - 사용하는 파일 : js/admin/admin.js(renderSubscriberTab · renderAffiliationTab · 관리자 열쇠를 붙이는 fetch 래퍼)
@@ -43,10 +44,11 @@
         { id: 'patterns', name: '이용 패턴' },
         { id: 'alerts', name: '특보 반응' },
         { id: 'features', name: '기능' },
-        { id: 'jobs', name: '직군' }
+        { id: 'jobs', name: '직군' },
+        { id: 'widgets', name: '위젯' }
     ];
     // 탭마다 실제로 먹히는 조건만 보인다 — 먹히지 않는 조건을 보이면 바꿔도 숫자가 그대로라 고장으로 보인다.
-    var FILTERS = { summary: [], users: [], patterns: ['days', 'kind'], alerts: ['days'], features: [], jobs: ['days', 'kind'] };
+    var FILTERS = { summary: [], users: [], patterns: ['days', 'kind'], alerts: ['days'], features: [], jobs: ['days', 'kind'], widgets: ['days'] };
     var DAY_OPTS = [[7, '최근 7일'], [30, '최근 30일'], [90, '최근 90일']];
     var KIND_OPTS = [['all', '전체'], ['android', '안드로이드'], ['ios', '아이폰'], ['web', '브라우저·PC']];
     var KEY_USE_OPEN = 'seagnal_admin_use_status_open';     // 「사용 상태」를 펼쳐 뒀나(그 폰에 기억)
@@ -61,6 +63,14 @@
     var STAGE_NAMES = { start: '튜토리얼 시작', zone: '① 관심해역 들어감', zone_done: '① 관심해역 저장', push: '② 특보 알림', tide: '③ 조석 확인', wx: '④ 해양기상정보', done: '끝까지 마침' };
     var DWELL_LABELS = ['30초 미만', '30초~2분', '2~10분', '10~30분', '30분 넘게'];   // 서버 DWELL_EDGES [30,120,600,1800] 와 같은 칸
     var DWELL_TAB_NAMES = { weather: '특보정보', ocean_map: '해양종합정보', ocean_life: '해양안전생활', news_hub: '뉴스·공지·어황' };
+
+    // 홈 화면 위젯의 종류(서버 services/widget_installs.js KIND_OF 와 같은 이름) — 묶음마다 [묶음, 이름, 색, [[종류, 줄 이름], …]]
+    var WIDGET_KINDS = [
+        ['warn', '특보 지도', '#3987e5', [['warn', '한 종류']]],
+        ['graph', '조석 그래프형', '#d95926', [['graph5', '세로 5칸'], ['graph3', '세로 3칸'], ['graph2', '세로 2칸']]],
+        ['text', '조석 글자형', '#199e70', [['text5', '세로 5칸'], ['text3', '세로 3칸'], ['text2', '세로 2칸']]]
+    ];
+    var SHADES = ['#8fb8ee', '#5a8fd8', '#2f62b0'];         // 크기·글자 크기처럼 차례가 있는 셋(옅음 → 진함)
 
     var state = { tab: 'summary', days: 30, kind: 'all' };
     var cache = {};       // 'days|kind' → 응답을 기다리는 Promise. 한 화면 안에서 같은 숫자를 두 번 받지 않게(이용자 탭의 「사용 상태」 등). 탭 버튼을 누를 때마다 비운다 — 오래 열어 둔 화면에 옛 숫자가 남지 않게
@@ -735,6 +745,72 @@
         fill(extra, root.fetch(q).then(function (r) { if (!r.ok) throw new Error('서버 응답 ' + r.status); return r.json(); }), drawFeatureExtras);
     }
 
+    // ───────────────────────────── 위젯 ─────────────────────────────
+
+    /** 셋으로 나눈 띠 하나와 그 아래 이름·비율. 예: shareBar([1,1,2], ['작게','보통','크게']) → 띠 + 「작게 25% 보통 25% 크게 50%」
+     * @param {number[]} nums  @param {string[]} names  @returns {string}
+     * [연계] ← drawWidgets(놓은 높이 · 글자 크기) */
+    function shareBar(nums, names) {
+        var sum = nums.reduce(function (a, b) { return a + b; }, 0);
+        if (!sum) return '<div class="csi-empty">아직 기록이 없습니다.</div>';
+        return '<div class="csi-stack" style="gap:2px;margin-bottom:8px;">' + nums.map(function (v, i) { return v ? '<i style="flex:' + v + ';background:' + SHADES[i] + ';"></i>' : ''; }).join('') + '</div>'
+            + '<div class="csi-legend">' + names.map(function (x, i) { return '<span><i style="background:' + SHADES[i] + ';"></i>' + x + ' ' + pctText(nums[i], sum) + '</span>'; }).join('') + '</div>';
+    }
+
+    /** 추이 그림 위의 한 줄 — 고른 날의 숫자. 예: widgetDay({date:'2027-01-12', n:51, add:18, del:1}) → '1월 12일 · 쓰는 기기 51대 · 놓음 18 · 지움 1' · n 이 null 이면 '… · 기록 전'
+     * @param {{date:string, n:number|null, add:number, del:number}} r  @returns {string} 안전한 HTML
+     * [연계] ← drawWidgets · bindWidgets */
+    function widgetDay(r) {
+        return '<b>' + md(r.date) + '</b> · ' + (r.n == null ? '기록 전' : '쓰는 기기 ' + n(r.n) + '대 · <span class="csi-up">놓음 ' + n(r.add) + '</span> · <span class="csi-down">지움 ' + n(r.del) + '</span>');
+    }
+
+    /** 위젯 탭을 그린다(시안 「가안 · 한 장 요약」). 예: drawWidgets(d) → 숫자 4칸 + 종류별 막대 + 추이 + 크기 + 글자 크기 + 마지막 소식
+     * @param {object} d - insight 응답  @returns {string} 안전한 HTML
+     * [연계] ← switchTab / → 서버 stats_insight.js widgets(기준은 그 주석) */
+    function drawWidgets(d) {
+        var w = d.widgets;
+        if (!w.start) return '<div class="csi-card"><div class="csi-empty">아직 위젯 소식을 보낸 휴대폰이 없습니다.<br>위젯이 들어 있는 앱 버전으로 업데이트한 휴대폰이 위젯을 놓으면 쌓이기 시작합니다(안드로이드만).</div></div>';
+        var ready = new Date(Date.parse(w.start + 'T00:00:00Z') + 7 * 86400000).toISOString().slice(0, 10);
+        var kept = w.kept
+            ? kpi('일주일 뒤에도 남음', pctText(w.kept.n, w.kept.of), '', '최근 석 달에 놓은 지 7일이 지난 위젯 ' + n(w.kept.of) + '개 중')
+            : kpi('일주일 뒤에도 남음', '아직', '', ready > d.today ? md(ready) + '부터 나옵니다' : '놓은 지 7일이 지난 위젯이 없습니다', true);
+        var most = Math.max.apply(null, [1].concat(Object.keys(w.kinds).map(function (k) { return w.kinds[k]; })));
+        var kinds = WIDGET_KINDS.map(function (g) {
+            return '<div class="csi-legend" style="margin:14px 0 2px;font-size:0.82rem;color:#e2e8f0;"><span><i style="background:' + g[2] + ';"></i><b>' + g[1] + '</b></span><b style="margin-left:auto;">' + n(w.groups[g[0]] || 0) + '대</b></div>'
+                + g[3].map(function (k) { var v = w.kinds[k[0]] || 0; return barRow(k[1], v / most * 100, n(v) + '대', g[2]); }).join('');
+        }).join('') + (w.kinds.etc ? barRow('이름표 없는 위젯', w.kinds.etc / most * 100, n(w.kinds.etc) + '대', '#94a3b8') : '');
+        var at = new Date(w.at + 9 * 3600000).toISOString();
+        return '<div class="csi-grid2">'
+            + kpi('위젯을 쓰는 기기', n(w.devices), '대', '위젯은 모두 ' + n(w.count) + '개')
+            + kpi('안드로이드 사용자 중', pctText(w.devices, w.users), '', '최근 30일 사용자 ' + n(w.users) + '대 중')
+            + '<div class="csi-card csi-kpi"><div class="csi-kpi-label">놓음과 지움</div><div class="csi-kpi-value" style="font-size:1.4rem;"><span class="csi-up">+' + n(w.added) + '</span> <span class="csi-down">−' + n(w.removed) + '</span></div><div class="csi-kpi-sub">최근 ' + n(d.days) + '일, 위젯 개수</div></div>'
+            + kept + '</div>'
+            + card('어떤 위젯을 쓰나', kinds + '<div class="csi-note">특보와 조석을 함께 쓰는 기기 ' + n(w.both) + '대. 여러 위젯을 놓은 기기는 종류마다 한 번씩 셉니다.</div>')
+            + card('쓰는 기기 추이 <span class="csi-title-sub">날짜를 눌러 보세요</span>', '<div id="csi-w-day" class="csi-kpi-label" style="margin-bottom:8px;">' + widgetDay(w.daily[w.daily.length - 1]) + '</div>' + trendSvg(w.daily))
+            + card('놓은 높이', shareBar(w.sizes, ['낮게(2칸쯤)', '중간(3~4칸쯤)', '높게(5칸 이상쯤)']) + (w.sized ? '<div class="csi-note">가로 전체로 놓은 위젯 ' + pctText(w.full, w.sized) + '. 휴대폰이 칸 수를 알려 주지 않아 길이로 어림합니다.</div>' : ''))
+            + card('글자 크기', shareBar([w.fonts.small, w.fonts.medium, w.fonts.large], ['작게', '보통', '크게']))
+            + '<div class="csi-note">오늘 소식을 보낸 기기 ' + n(w.today) + '대 · 마지막 소식 ' + at.slice(5, 10).replace('-', '.') + ' ' + at.slice(11, 16)
+            + (w.quiet ? '<br>소식이 7일 넘게 끊긴 기기 ' + n(w.quiet) + '대는 뺐습니다(앱을 지웠거나 오래 꺼 둔 휴대폰).' : '') + '</div>'
+            + (w.days < 30 ? '<div class="csi-note csi-warn">기록 시작 ' + md(w.start) + '(' + n(w.days) + '일째) — 아직 숫자가 작게 나옵니다.</div>' : '');
+    }
+
+    /** 추이 그림을 누르면 그날 숫자를 위에 보인다. 예: bindWidgets(d) 뒤 그림 가운데를 누름 → 가운데 날짜의 줄
+     * @param {object} d - insight 응답  @returns {void}
+     * [연계] ← switchTab(그린 뒤) */
+    function bindWidgets(d) {
+        var line = root.document.getElementById('csi-w-day');
+        if (!line) return;   // 기록이 아직 없는 화면
+        var svg = line.parentNode.querySelector('.csi-trend');
+        if (!svg) return;
+        svg.style.cursor = 'pointer';
+        svg.onclick = function (e) {
+            var r = svg.getBoundingClientRect(), all = d.widgets.daily;
+            // 그림은 양 끝에 여백(300 가운데 4)이 있고 첫날이 왼쪽 끝, 오늘이 오른쪽 끝이다(trendSvg)
+            var i = Math.round(((e.clientX - r.left) / r.width * 300 - 4) / 292 * (all.length - 1));
+            line.innerHTML = widgetDay(all[Math.max(0, Math.min(all.length - 1, i))]);
+        };
+    }
+
     // ───────────────────────────── 틀(탭 · 조건) ─────────────────────────────
 
     /** 조건 줄(기간 · 나눠 보기)을 그 탭에 먹히는 것만 그린다. 예: drawFilters('alerts') → 기간만
@@ -777,6 +853,7 @@
             };
             fill(el, load(state.days, 'all'), drawAlerts, bind);   // 푸시는 받은 폰을 종류별로 적어 두지 않아 「나눠 보기」가 없다
         } else if (id === 'features') renderFeatures(el);
+        else if (id === 'widgets') fill(el, load(state.days, 'all'), drawWidgets, bindWidgets);
         else if (id === 'jobs') {
             el.innerHTML = '<div id="csi-jobs-new"></div><div class="csi-sec" style="margin-top:14px;"><i class="fa-solid fa-chart-pie"></i> 설문 응답자의 직군 분포</div><div id="csi-jobs-dist"></div>';
             if (typeof root.renderAffiliationTab === 'function') root.renderAffiliationTab(doc.getElementById('csi-jobs-dist'));
@@ -793,7 +870,7 @@
         state.tab = 'summary';
         container.innerHTML = '<div class="admin-section-title"><i class="fa-solid fa-chart-line" style="color:#60a5fa;"></i> 종합 통계</div>'
             + '<div class="csi-tabs" role="tablist">' + TABS.map(function (t) {
-                return '<button type="button" class="csi-tab" role="tab" data-tab="' + t.id + '">' + t.name + '</button>';   // 그림 없이 글자만 — 휴대폰 폭에 여섯 개가 한 줄로 들어가게
+                return '<button type="button" class="csi-tab" role="tab" data-tab="' + t.id + '">' + t.name + '</button>';   // 그림 없이 글자만 — 휴대폰 폭에 되도록 한 줄로 들어가게(모자라면 옆으로 민다)
             }).join('') + '</div>'
             + '<div id="csi-filter" class="csi-filter"></div>'
             + '<div id="comp-stats-sub-content"></div>';
@@ -807,7 +884,7 @@
         render: render, switchTab: switchTab, mountUseStatus: mountUseStatus,
         // 아래는 검사용(계산·그리기 조각)
         highlights: highlights, alertCat: alertCat, featName: featName, pct: pct, when: when, md: md,
-        drawSummary: drawSummary, drawUseStatus: drawUseStatus, drawOnboard: drawOnboard, drawZonesAll: drawZonesAll, drawDwell: drawDwell, dur: dur, drawPatterns: drawPatterns, drawAlerts: drawAlerts, drawJobs: drawJobs, drawFeatureExtras: drawFeatureExtras, drawFilters: drawFilters,
+        drawSummary: drawSummary, drawUseStatus: drawUseStatus, drawOnboard: drawOnboard, drawZonesAll: drawZonesAll, drawDwell: drawDwell, dur: dur, drawPatterns: drawPatterns, drawAlerts: drawAlerts, drawJobs: drawJobs, drawWidgets: drawWidgets, drawFeatureExtras: drawFeatureExtras, drawFilters: drawFilters,
         TABS: TABS, FILTERS: FILTERS, state: state
     };
 });
