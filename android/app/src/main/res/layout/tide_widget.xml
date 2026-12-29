@@ -47,7 +47,7 @@
                 android:textSize="17dp"
                 android:textStyle="bold" />
 
-            <!-- 위젯이 낮아 아래 목록이 없을 때만 이름 대신 — 지역 단추들(tide_widget_chip.xml)이 들어간다 -->
+            <!-- 위젯이 낮아 아래 목록이 없을 때만 이름 대신 — 고른 지역 알약(tide_widget_pill.xml)이 들어간다. 2칸은 날짜 넘기기도 -->
             <LinearLayout
                 android:id="@+id/tide_widget_chips"
                 android:layout_width="0dp"

@@ -31,13 +31,13 @@ import java.util.List;
  * 홈 화면 조석 위젯 — 위에는 고른 지역 하나(이름·특보 배지·물때·달 모양·일주일 날짜 띠·「해가 지나는 길」 그래프), 아래에는 나머지 즐겨찾기 목록.
  * 모양은 사용자가 고른 시안(2026-12-27, 19번째 판)이다.
  *
- * [누르면] 목록의 줄·위쪽 지역 단추 = 그 지역을 크게(앱을 열지 않는다) · 날짜 = 그날 조석(15분 뒤 오늘로 돌아온다) ·
+ * [누르면] 목록의 줄 = 그 지역을 크게(앱을 열지 않는다) · 목록이 없을 때 위쪽 지역 알약 = 다음 지역 · 날짜 = 그날 조석(15분 뒤 오늘로 돌아온다) ·
  *          특보 배지 = 발표·발효·해제 창(TideWidgetAlertActivity) · ＋ 와 목록 맨 아래 줄 = 지도만 있는 창(TideWidgetPickActivity)
  *          나머지(그래프·시각 칸·빈 곳)는 아무 일도 없다(사용자 2026-12-28 18:20 카드). 앱이 열리는 것은 「오늘 조석표가 없습니다. 앱을 열면…」 글을 누를 때뿐이다
  * [다시 그리는 때] 앱·지도 창이 자료를 넘겨줄 때 · 크기를 바꿀 때 · 30분마다(tide_widget_info.xml) ·
  *                  다음 만조/간조가 지난 뒤·자정·15분마다(알람 — 휴대폰을 깨우지 않고, 몇 분 늦을 수 있다)
  * [크기] 고르는 화면에는 그래프형과 글자형이 세로 5·3·2칸씩 여섯 나온다(KINDS). 지역 목록은 5칸 위젯에만 있다 — 칸이 높은 휴대폰에서는 3칸도 목록이 들어갈 만큼 높아 줄이 잘려 나왔다. 놓은 뒤 크기를 바꾸면 그래프도 따라 바뀐다 — 홈 화면이 4칸이든 5칸이든 알려 주는 실제 크기(dp)에 맞춰 나눈다(TideWidgetDay.room).
- *        낮으면 목록이 빠지고 이름 자리에 지역 단추가 나온다. 세로 2칸은 그래프를 위젯 전체에 깔고 날짜를 첫 줄의 ‹ › 로 하루씩 넘긴다
+ *        낮으면 목록이 빠지고 이름 자리에 지역 알약이 나온다. 세로 2칸은 그래프를 위젯 전체에 깔고 날짜를 첫 줄의 ‹ › 로 하루씩 넘긴다
  *        (사용자 2026-12-28 13:29 「이것도 좋은것같아 2칸을 남긴다면 부분」). 앱이 위젯의 칸 수를 바꾸는 것은 안드로이드가 허락하지 않는다.
  * [테두리·바탕] res/drawable/tide_widget_bg.xml 한 곳에서만 정한다.
  *
@@ -251,8 +251,7 @@ public class TideWidgetProvider extends AppWidgetProvider {
         v.setTextViewText(R.id.tide_widget_name, pt.name);
         size(v, R.id.tide_widget_name, 17 * TideWidgetDay.fit(pt.name, 17, left, top));
         int last = TideWidgetStore.lastDay(c, pt.id, now);
-        if (full || text) head(c, v, id, pts, pt, off, last, now, left, top, full, big(width));
-        else if (!out.list) chips(c, v, id, pts, pt, left, k);
+        if (!out.list || text) head(c, v, id, pts, pt, off, last, now, left, full || text ? top : k, full, big(width));
         v.setTextViewText(R.id.tide_widget_mul, t.mulddae);
         size(v, R.id.tide_widget_mul, mul * top);
         size(v, R.id.tide_widget_today, 12.5f * k);
@@ -337,24 +336,6 @@ public class TideWidgetProvider extends AppWidgetProvider {
         return b.append(r.unknown.isEmpty() ? "" : r.unknown + (r.checking ? " 특보 확인 중 " : " 특보 확인 못 함 ")).append("자세히 보기").toString();
     }
 
-    /** 낮은 위젯의 지역 단추. 폭에 들어가는 만큼 묶고, 남으면 고른 지역의 알약에 다음 지역 단추가 붙는다. @param width 단추들이 쓸 수 있는 폭(dp) @param k 글자 배율 */
-    private static void chips(Context c, RemoteViews v, int id, List<TideWidgetStore.Point> pts, TideWidgetStore.Point on, float width, float k) {
-        List<List<TideWidgetStore.Point>> groups = new ArrayList<>();
-        int here = 0;
-        float used = 0, room = pts.size() > 1 ? width - PILL : width;   // 알약 안 단추 자리를 먼저 뺀다
-        for (TideWidgetStore.Point p : pts) {
-            float w = 16 + TideWidgetDay.textWidth(p.name, (p == on ? NAME : 14) * k);
-            if (groups.isEmpty() || used + w > room) { groups.add(new ArrayList<>()); used = 0; }
-            groups.get(groups.size() - 1).add(p);
-            used += w;
-            if (p == on) here = groups.size() - 1;
-        }
-        v.removeAllViews(R.id.tide_widget_chips);
-        for (TideWidgetStore.Point p : groups.get(here)) {
-            float base = p == on ? NAME : 14, size = base * TideWidgetDay.fit(p.name, base, room - 16, k);
-            if (p == on) pill(c, v, id, pts, on, size, false, groups.size() > 1); else chip(c, v, id, p.name, p.id, size);
-        }
-    }
     private static final int NAME = 18;   // 고른 지역 이름의 글자 크기 (사용자 2026-12-29 12:20 「지역명 텍스트가 좀더커야하는데」)
     private static final int PILL = 36;   // 알약이 이름만 있는 단추보다 넓은 만큼
     /** 고른 지역 이름과 「다음 지역」 단추를 한 알약으로 — 어디를 눌러도 다음 지역으로 간다. @param tight 자리가 모자라면 8dp 좁게 @param next 넘길 지역이 있나 — 없으면 이름만 */
@@ -370,7 +351,7 @@ public class TideWidgetProvider extends AppWidgetProvider {
     }
 
     /**
-     * 그래프형 세로 2칸의 첫 줄 — 지역 알약 · ‹ 오늘 ›. 날짜 띠가 없어 날짜는 하루씩 넘긴다. 글자형은 날짜 띠가 있어 알약만 쓴다(turns = false).
+     * 그래프형 세로 2칸의 첫 줄 — 지역 알약 · ‹ 오늘 ›. 날짜 띠가 없어 날짜는 하루씩 넘긴다. 그래프형 3칸과 글자형은 날짜 띠가 있어 알약만 쓴다(turns = false). 옆 지역 이름은 보여 주지 않는다(사용자 2026-12-29 12:29 「이름이 다수보이지 않고 하나만」).
      * 폭이 모자라면 요일을 빼고 글자를 조금 줄인다. 그래도 모자란 아주 좁은 위젯에서는 날짜 넘기기를 뺀다. @param left 쓸 수 있는 폭(dp) @param last 조석표가 있는 마지막 날 @param big 넓은 위젯에서 단추를 키우는 배율
      */
     private static void head(Context c, RemoteViews v, int id, List<TideWidgetStore.Point> pts, TideWidgetStore.Point on, int off, int last, long now, float left, float k, boolean turns, float big) {
@@ -422,13 +403,6 @@ public class TideWidgetProvider extends AppWidgetProvider {
             b.setContentDescription(R.id.tide_widget_arrow, say);
             b.setOnClickPendingIntent(R.id.tide_widget_arrow, day(c, id, off));
         }
-        v.addView(R.id.tide_widget_chips, b);
-    }
-    private static void chip(Context c, RemoteViews v, int id, String text, int point, float size) {
-        RemoteViews b = new RemoteViews(c.getPackageName(), R.layout.tide_widget_chip);
-        b.setTextViewText(R.id.tide_widget_chip, text);
-        size(b, R.id.tide_widget_chip, size);
-        b.setOnClickPendingIntent(R.id.tide_widget_chip, select(c, id, point));
         v.addView(R.id.tide_widget_chips, b);
     }
     private static void pad(Context c, RemoteViews chip, int dp) {
