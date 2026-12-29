@@ -149,6 +149,21 @@ const ocean4 = require('../routes/ocean4');
       });
       assert.equal(r.hit, true); assert.ok(Math.abs(r.got[0] - 37.5) < 1e-6 && Math.abs(r.got[1] - 130.9) < 1e-6);
     });
+    await check('⑨-2 그 사이 예보가 바뀌었으면, 창을 열 때 지도 말풍선도 창과 같은 새 값으로 바뀐다 · 즐겨찾기가 아닌 곳은 받지 않는다', async () => {
+      const z = zoneNear(37.5, 130.9), old = DATA.data[z], n0 = favCalls;
+      const stored = () => page.evaluate(() => { const l = JSON.parse(localStorage.getItem('seagnal_fav_weather_v1')).pts['37.50000,130.90000']; return [l[0].wh, l[0].ws]; });
+      assert.deepEqual(await stored(), [1.6, 7.4]);
+      DATA.data[z] = series(2.1, 9.9, 180);
+      await page.evaluate(() => window.showOceanBottomSheet(35.5, 130.2)); await page.waitForTimeout(700);
+      assert.equal(favCalls, n0, '즐겨찾기가 아닌 곳을 열었는데 받았다'); assert.deepEqual(await stored(), [1.6, 7.4]);
+      // 열린 창이 있으면 다른 곳을 눌러도 열리지 않으므로 먼저 닫는다
+      await page.evaluate(() => window.OceanSheet.closeSheet()); await page.waitForTimeout(500);
+      await page.evaluate(() => { window.__t = []; window.showOceanBottomSheet(37.5, 130.9); });
+      await page.waitForFunction(() => /2\.1/.test(document.getElementById('ocean-val-wave').textContent) && window.__t.includes('2.1') && window.__t.includes('9.9'), null, { timeout: 8000 });
+      assert.equal(favCalls, n0 + 1); assert.deepEqual(await stored(), [2.1, 9.9]);
+      DATA.data[z] = old;
+      await page.evaluate(() => window.OceanSheet.closeSheet());
+    });
     await check('⑩ [전체 메뉴] 「즐겨찾기 파고·바람」 — 처음에는 켬, 끄면 ★ 와 이름만, 다시 켜면 말풍선', async () => {
       const sw = () => page.evaluate(() => document.querySelector('#om-sidebar [data-om="favwx"]').click());
       const on = () => page.evaluate(() => document.querySelector('#om-sidebar [data-om="favwx"]').getAttribute('aria-checked'));

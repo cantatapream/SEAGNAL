@@ -202,6 +202,7 @@
         fetchRoms(lat, lon, d, myEpoch);
         fetchWeather(lat, lon, d, myEpoch);
         fetchWave(lat, lon, d, myEpoch);
+        if (window.FavWeather) window.FavWeather.syncWithSheet(lat, lon);   // 즐겨찾기한 곳이면 지도 ★ 말풍선도 같은 새 값으로
         fetchPressure(lat, lon, d, myEpoch);
 
     };

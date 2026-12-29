@@ -8,7 +8,7 @@
  *  - 서버 API      : GET /api/ocean/fav-forecast (routes/ocean4.js) — 바텀시트 파고와 같은 해구 예보값
  *  - 나를 쓰는 곳  : cctv/ocean_cctv.js(_favLocStyle 이 말풍선 스타일을 받아 ★ 와 함께 그린다 · 즐겨찾기가 바뀌면 refresh) ·
  *                    menu/ocean_menu.js(「즐겨찾기 파고·바람」 켜고 끄는 줄) ·
- *                    bottom-sheet/ocean_bottom_sheet5.js(m/s ↔ kts 를 바꾸면 redraw)
+ *                    bottom-sheet/ocean_bottom_sheet5.js(m/s ↔ kts 를 바꾸면 redraw · 창이 예보를 받을 때 syncWithSheet)
  *  - 내가 쓰는 것  : window.oceanFav.locationGetAll(즐겨찾기 목록) · window.MapFont.scale(설정 「글자 크기」) ·
  *                    window.OceanSheet.state.useKts(바람 단위)
  *  - 시험          : local_server/scripts/test_fav_weather.js
@@ -59,16 +59,16 @@
      * 즐겨찾기 전체의 24시간치 예보를 한 번에 받아 저장하고 다시 그린다.
      * 받은 지 30분이 안 됐고 빠진 곳도 없으면 아무것도 안 한다. 못 받으면 저장된 값을 그대로 쓴다.
      * 예: 즐겨찾기 3곳 → GET /api/ocean/fav-forecast?pts=37.5,130.9;33.2,126.5;34.7,127.7 한 번
-     * @returns {void}
+     * @param {boolean} [force] - 30분이 안 됐어도 받는다(syncWithSheet) @returns {void}
      * [연계] ← 앱 시작·복귀·1분 시계(아래) · ocean_cctv.js _rerenderFavLocFeatures(즐겨찾기 추가) · ocean_menu.js(켤 때)
      */
-    function refresh() {
+    function refresh(force) {
         if (_loading || !isOn()) return;
         var favs = _favs();
         if (!favs.length) return;
         var missing = favs.some(function (p) { return !_data.pts[_key(p.lat, p.lon)]; });
         var age = Date.now() - _data.at;
-        if (!missing && age >= 0 && age < REFRESH_MS) return;
+        if (!force && !missing && age >= 0 && age < REFRESH_MS) return;
         _loading = true;
         fetch('/api/ocean/fav-forecast?pts=' + favs.map(function (p) { return _key(p.lat, p.lon); }).join(';'))
             .then(function (r) { return r.ok ? r.json() : null; })
@@ -87,6 +87,17 @@
                 // 받는 사이 즐겨찾기가 늘었으면 그 곳까지 다시 받는다
                 if (ok) refresh();
             });
+    }
+
+    /**
+     * 즐겨찾기한 곳의 창(바텀시트)이 예보를 새로 받을 때 말풍선도 같이 새로 받는다 — 창과 지도의 값이 어긋나지 않게.
+     * 사용자 2026-12-29 「팝업을 눌렀을 때 … 가장 최근의 정보를 받아오게 되잖아. 그러면 기존에 옛날 거를 표출하던 정보도 새롭게 바뀌어야」
+     * 예: 10분 전에 받은 말풍선이 1.6m 인데 그 사이 예보가 2.1m 로 바뀜 → 창을 열면 말풍선도 2.1m
+     * @param {number} lat @param {number} lon - 창이 열린 자리. 즐겨찾기가 아니면 아무것도 안 한다
+     * [연계] ← ocean_bottom_sheet5.js OS.loadAllForDate(파고·바람을 받는 자리)
+     */
+    function syncWithSheet(lat, lon) {
+        if (window.oceanFav && window.oceanFav.locationFindNear(lat, lon)) refresh(true);
     }
 
     /**
@@ -215,11 +226,11 @@
         refresh();
     }
 
-    window.FavWeather = { refresh: refresh, redraw: redraw, attach: attach, styleFor: styleFor, isOn: isOn, setOn: setOn };
+    window.FavWeather = { refresh: refresh, syncWithSheet: syncWithSheet, redraw: redraw, attach: attach, styleFor: styleFor, isOn: isOn, setOn: setOn };
 
     // 가벼운 요청 하나(몇 KB)라 첫 화면이 뜬 직후 받는다 — 저장된 값이 있으면 이것을 기다리지 않고 그려진다.
     window.addEventListener('load', function () {
-        setTimeout(refresh, 1000);
+        setTimeout(function () { refresh(); }, 1000);
         setInterval(_tick, 60 * 1000);
         // 해양안전 [보기] 화면을 드나들면 말풍선을 숨기고 되살린다(life_safety.js 가 body.ls-safety 를 붙이고 뗀다)
         var was = _inSafety();
