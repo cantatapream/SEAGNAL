@@ -18,7 +18,7 @@ import java.util.regex.Pattern;
  *   · 「다가오는 특보」 = 이미 내려진 특보가 바뀐다고 발표된 때만. 배지에는 안 붙이고 누르면 뜨는 창에만 적는다
  *   · 특보 이름과 구역 이름은 띄어 쓰지 않는다
  *
- * [연계] ← TideWidgetAlerts(서버 자료를 이 모양으로) → TideWidgetGraph.badges(그림) · TideWidgetAlertActivity(창)
+ * [연계] ← TideWidgetAlerts(서버 자료를 이 모양으로) → TideWidgetArt.badges(그림) · TideWidgetAlertActivity(창)
  * [시험] local_server/scripts/test_tide_widget.js
  */
 final class TideWidgetWarn {

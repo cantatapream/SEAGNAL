@@ -3,5 +3,4 @@
      (사용자 2026-12-28 19:21 「로딩스피너의 크기가 충분히 보일수 있도록」) -->
 <resources>
     <dimen name="tide_widget_spin">72dp</dimen>
-    <dimen name="tide_widget_spin_slot">40dp</dimen><!-- 정조·최강 칸 안에서 도는 것 — 칸 높이 안에 들어야 한다 -->
 </resources>

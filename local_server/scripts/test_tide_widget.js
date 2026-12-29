@@ -9,7 +9,7 @@
  *  ② 이미 맞으면 다시 안 넘긴다 · ☆ 를 켜고 끄면 바로 넘어간다 · 웹(앱 본체 없음)에서는 아무 일도 없다
  *  ③ 지도 창에서 고른 것(picked)을 앱 화면이 따라간다 — 넣기·빼기 둘 다
  *  ④ 지도 창: 여러 지점을 골라 한꺼번에 추가·빼기 → 저장·고른 표시·창 닫기 / 저장 실패 → 별표를 되돌리고 알린다 / 앱의 「조석」 스위치 저장값을 안 건드린다
- *  ⑤ 자바 계산: 다음 만조/간조 · 자정 넘김 · 다시 그릴 때 · 한국 날짜(기기 시간대와 무관) · 높이 나누기 · 정조 예측 이어 붙이기 · 해 높이 · 특보 배지 규칙
+ *  ⑤ 자바 계산: 다음 만조/간조 · 자정 넘김 · 다시 그릴 때 · 낮과 밤 · 한국 날짜(기기 시간대와 무관) · 높이 나누기 · 정조 예측 이어 붙이기 · 해 높이 · 특보 배지 규칙
  *  ⑥ 지점 → 특보구역 표에 모든 지점이 있다
  * [시각 의존] 자료 비교는 고정 날짜로 한다.
  * [연계] → client/js/tide-widget/ · client/tide_widget_pick.html · android/.../tidewidget/TideWidgetDay.java·TideWidgetWarn.java · res/raw/tide_widget_zones.json
@@ -64,13 +64,16 @@ function fakeNative(kind) {
         eq(TideWidgetDay.nextRefresh(t2, e.get(2)), t + 38 * 60000L + 1000L);
         long t3 = t + 725 * 60000L; // 23:55 → 자정
         eq(TideWidgetDay.nextRefresh(t3, e.get(4)), t + 730 * 60000L + 1000L);
-        // 높이 나누기 {높이, 정조 있나} → {날짜 띠, 목록, 그래프, 기호 풀이, 조차 줄} — 즐겨찾기 수는 들어가지 않는다(지역을 빼도 그래프 크기가 그대로)
-        int[][] in = {{452, 1}, {452, 0}, {360, 1}, {268, 1}, {176, 1}, {110, 1}}, out = {{44, 149, 165, 1, 1}, {44, 149, 184, 0, 1}, {44, 63, 159, 1, 1}, {44, 0, 130, 1, 1}, {32, 0, 94, 0, 0}, {0, 0, 60, 0, 0}};
-        for (int i = 0; i < in.length; i++) { TideWidgetDay.Room r = TideWidgetDay.room(in[i][0], in[i][1] == 1, true, 19, 44, 32); eq(Arrays.toString(new int[]{r.nav, r.list, r.graph, r.key ? 1 : 0, r.foot ? 1 : 0}), Arrays.toString(out[i])); }
-        TideWidgetDay.Room mid = TideWidgetDay.room(268, true, false, 19, 44, 32); eq(Arrays.toString(new int[]{mid.nav, mid.list, mid.graph, mid.key ? 1 : 0}), "[32, 0, 161, 0]");   // 3칸도 그래프가 5칸(165)만큼
-        TideWidgetDay.Room txt = TideWidgetDay.textRoom(649, 505, true, true, 31, 4); eq(Arrays.toString(new int[]{txt.nav, txt.list, txt.graph}), "[40, 215, 307]"); eq(TideWidgetDay.textRoom(649, 505, true, true, 31, 7).list, 192); eq(TideWidgetDay.textRoom(379, 505, true, false, 31, 4).list, 0); eq(TideWidgetDay.textRoom(244, 505, false, true, 31, 4).graph, 154); eq(TideWidgetDay.slim(330), 32);   // 글자형 — 넓은 위젯은 날짜 띠가 40
-        for (int line : new int[]{19, 26}) for (int h = 90; h < 800; h++) for (int k = 0; k < 2; k++) { TideWidgetDay.Room r = TideWidgetDay.room(h, k == 1, true, line, 44, 32); if (TideWidgetDay.room(h, k == 1, false, line, 44, 32).list != 0) throw new AssertionError("2칸·3칸에 목록"); if (r.graph < 40 || r.nav + r.list + r.graph + (r.key ? line : 0) + (r.foot ? line : 0) > Math.max(44, h - 50)) throw new AssertionError("높이가 넘치거나 그래프가 너무 낮음 " + h); }
-        eq(TideWidgetDay.font("medium", 317), 1.25f); eq(TideWidgetDay.font("large", 200), 1f); eq(TideWidgetDay.font("large", 505), 1.8f); eq(TideWidgetDay.fit("넙내리방파제", 17, 108, 1.25f), 108 / 102f); eq(TideWidgetDay.fit("부산", 17, 108, 1.25f), 1.25f);
+        eq(TideWidgetDay.nextRefresh(t, e.get(2), 456, 717), t + 7 * 60000L + 1000L); eq(TideWidgetDay.nextRefresh(t, e.get(2), 710, -1), t + 15 * 60000L + 1000L);   // 일몰 직후에도 다시 그린다(낮 → 밤). 지난 것·모르는 것은 무시
+        eq(TideWidgetDay.night(t, 710, 1054, 33.2, 126.5), false); eq(TideWidgetDay.night(t, 711, 1054, 33.2, 126.5), true); eq(TideWidgetDay.night(t, 456, 710, 33.2, 126.5), true);   // 일출부터 낮, 일몰부터 밤
+        eq(TideWidgetDay.night(t, -1, -1, 33.2, 126.5), false); eq(TideWidgetDay.night(t3, -1, -1, 33.2, 126.5), true);
+        eq(TideWidgetDay.about(281) + TideWidgetDay.about(180) + TideWidgetDay.about(100) + TideWidgetDay.about(55) + TideWidgetDay.about(54) + TideWidgetDay.about(10), "약 5시간 후약 3시간 후약 1시간 30분 후약 1시간 후약 50분 후곧");
+        // 높이 나누기 — 시안 크기에서 {가운데, 목록}, 어느 높이에서도 넘치지 않는다. 즐겨찾기가 넷 이하면 몇 곳이든 같다
+        TideWidgetDay.Room g = TideWidgetDay.room(649, false, false, true, 4), x5 = TideWidgetDay.room(649, false, true, true, 0), g3 = TideWidgetDay.room(379, false, false, false, 4), g2 = TideWidgetDay.room(244, true, false, false, 4);
+        eq(g.main + " " + g.list + " " + TideWidgetDay.room(649, false, false, true, 1).main, "203.0 180.0 203.0"); eq(x5.main + " " + x5.list, "204.0 180.0"); eq(g3.main + " " + g3.list, "192.0 0.0"); eq(g2.main + " " + g2.week, "149.0 false");
+        for (int h = 150; h < 1000; h++) for (int k = 0; k < 8; k++) for (int o = 0; o < 7; o += 6) { TideWidgetDay.Room r = TideWidgetDay.room(h, k % 2 == 1, k / 2 % 2 == 1, k > 3, o);
+          if (r.main < 60 || r.head + (r.week ? 47 : 0) + r.main + r.flow + r.key + (r.speed > 0 ? r.speed + 8 : 0) + r.facts + (r.places ? r.list + 43 : 0) > h) throw new AssertionError("높이가 넘치거나 가운데가 너무 낮음 " + h + " " + k); if (k < 4 && r.places) throw new AssertionError("2칸·3칸에 목록"); }
+        eq(TideWidgetDay.font("medium", 317), 1.25f); eq(TideWidgetDay.font("large", 200), 1f); eq(TideWidgetDay.font("large", 505), 1.8f);
         eq(TideWidgetDay.diff(e, e.get(2)), 310); eq(TideWidgetDay.diff(e, e.get(0)) == null, true); eq(Arrays.toString(TideWidgetDay.dayOf(t, 5)), "[5, 1]"); eq(TideWidgetDay.dayNumber(t3 + 5 * 60000L) - TideWidgetDay.dayNumber(t), 1);
         for (String q : x[0].split(",")) { String[] p = q.split(":"); double v = TideWidgetDay.sunAltitude(t, Integer.parseInt(p[0]), 33.2333, 126.5667); if (Math.abs(v - Double.parseDouble(p[1])) > .01) throw new AssertionError("해 높이 " + q + " != " + v); }
         for (String q : x[1].split("/")) { String[] p = q.split("="); String[] n = p[0].split(","); double[] v = new double[n.length]; for (int i = 0; i < v.length; i++) v[i] = n[i].isEmpty() ? Double.NaN : Double.parseDouble(n[i]);

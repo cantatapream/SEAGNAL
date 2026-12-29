@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 그림 위에 얹는 투명한 단추 하나. 바깥 상자의 안쪽 여백이 단추의 자리다(TideWidgetProvider.hits). -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/tide_widget_hit_box"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+
+    <FrameLayout
+        android:id="@+id/tide_widget_hit"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="@drawable/tide_widget_hit" />
+</FrameLayout>

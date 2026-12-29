@@ -66,7 +66,7 @@ public class TideWidgetAlertActivity extends Activity {
             View v = item(box);
             if (w.change && !later) { v.findViewById(R.id.tide_widget_alert_later).setVisibility(View.VISIBLE); later = true; }
             SpannableString title = new SpannableString("■ " + w.name() + "(" + w.zone + ")");
-            title.setSpan(new ForegroundColorSpan(TideWidgetGraph.color(w)), 0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            title.setSpan(new ForegroundColorSpan(color(w)), 0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
             set(v, R.id.tide_widget_alert_title, title);
             if (w.outerOnly) note(v, "항구 안쪽 바다는 제외");
             line(v, R.id.tide_widget_alert_issued, TideWidgetWarn.when(w.issued, now), "확인 안 됨");
@@ -92,4 +92,6 @@ public class TideWidgetAlertActivity extends Activity {
         v.findViewById(R.id.tide_widget_alert_note).setVisibility(View.VISIBLE);
     }
     private static void line(View v, int id, String text, String none) { set(v, id, text.isEmpty() ? none : text); }
+
+    private static int color(TideWidgetWarn.Warn w) { return w.kind.equals("강풍") ? 0xFF22C55E : w.kind.equals("태풍") ? 0xFFDC2626 : 0xFF2F62E6; }
 }

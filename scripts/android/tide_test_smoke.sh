@@ -7,7 +7,7 @@ P=com.seagnal.app.tidetest; W=com.seagnal.app.tidewidget
 FAIL=0
 shot() { adb exec-out screencap -p > "shots/$1.png"; echo "── $1"; }
 dump() { adb shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1; adb pull /sdcard/u.xml u.xml >/dev/null 2>&1; }
-# 화면에서 글자·설명·부품 이름이 맞는 n번째(0부터) 것의 가운데를 찾는다. 예: find "$3곳 추가" · find tide_widget_day 3
+# 화면에서 글자·설명·부품 이름이 맞는 n번째(0부터) 것의 가운데를 찾는다. 예: find "$3곳 추가" · find '.*요일.*' 3
 find() {
   dump; python3 - "$1" "${2:-0}" <<'PY'
 import html,re,sys
@@ -67,11 +67,11 @@ put() {
 put 5; texts
 # 바탕이 누름을 스스로 받아야 한다 — 비워 뒀을 때 사용자의 삼성 휴대폰에서 앱이 열렸다(이 가상 휴대폰의 홈 화면은 열지 않아 아래 시험만으로는 못 잡는다)
 dump; if grep -oE '<node [^>]*tide_widget_root"[^>]*' u.xml | grep -q 'clickable="true"'; then echo "✅ 바탕이 누름을 받음"; else echo "❌ 바탕이 누름을 안 받음"; FAIL=1; fi
-tap tide_widget_graph_top; sleep 4   # 그래프를 눌러도 앱이 열리지 않는다(사용자 2026-12-28)
+tap tide_widget_art; sleep 4   # 그래프를 눌러도 앱이 열리지 않는다(사용자 2026-12-28)
 if adb shell dumpsys activity activities | grep -E 'topResumedActivity|mResumedActivity' | grep -q TideTestActivity; then echo "❌ 그래프를 누르니 앱이 열림"; FAIL=1; fi
-tap tide_widget_day 2; sleep 4; shot 6_day3
-tap tide_widget_day 0; sleep 3
-tap tide_widget_row_name; sleep 4; shot 7_other_place
+tap '.*요일.*' 2; sleep 4; shot 6_day3
+tap '.*요일.*' 0; sleep 3
+tap tide_widget_row; sleep 4; shot 7_other_place
 # 특보가 없는 날에도 배지와 창을 볼 수 있게 자료를 지어 넣는다(가상 휴대폰 안에서만)
 python3 - "$(adb shell date +%s | tr -d '\r')000" <<'PY'
 import json,sys
@@ -82,14 +82,11 @@ json.dump({"seaAt":n,"landAt":n,"sea":{s:{"c":w("풍랑","주의보"),"u":w("풍
 PY
 adb push alerts.json /data/local/tmp/alerts.json >/dev/null; adb shell chmod 644 /data/local/tmp/alerts.json
 adb shell "run-as $P cp /data/local/tmp/alerts.json files/tide_widget/alerts.json"
-tap tide_widget_day 1; sleep 2; tap tide_widget_day 0; sleep 4; shot 8_badges
-tap tide_widget_badge; sleep 4; shot 9_alert; top TideWidgetAlertActivity; texts; adb shell input keyevent BACK; sleep 3
+tap '.*요일.*' 1; sleep 2; tap '.*요일.*' 0; sleep 4; shot 8_badges
+tap '.*자세히 보기'; sleep 4; shot 9_alert; top TideWidgetAlertActivity; texts; adb shell input keyevent BACK; sleep 3
 tap tide_widget_row_badge; sleep 4; shot 10_alert_from_list; top TideWidgetAlertActivity; adb shell input keyevent BACK; sleep 3
-# 지점이 여럿이면 「추가」 줄이 목록 아래에 숨어 있다 — 목록을 끝까지 올린다
-read -r X Y <<<"$(find tide_widget_row_name 1)"
-for i in 1 2 3; do [ -n "$X" ] && adb shell input swipe "$X" "$Y" "$X" $((Y - 500)) 300; sleep 1; done
-tap tide_widget_more; sleep 8; shot 11_more; top TideWidgetPickActivity; adb shell input keyevent BACK; sleep 3
-tap tide_widget_add; sleep 8; top TideWidgetPickActivity; adb shell input keyevent BACK; sleep 3; shot 12_end
+tap '즐겨찾기 지역 추가'; sleep 8; shot 11_more; top TideWidgetPickActivity; adb shell input keyevent BACK; sleep 3
+tap '조석 지점 편집'; sleep 8; top TideWidgetPickActivity; adb shell input keyevent BACK; sleep 3; shot 12_end
 put 2; adb shell input swipe 900 1200 100 1200 200; sleep 3; shot 13_small; put 3; adb shell input swipe 900 1200 100 1200 200; sleep 3; shot 14_mid
 # 글자 크기를 「크게」로 — 놓인 위젯이 바로 커지나
 adb shell am start -n $P/$W.TideTestActivity >/dev/null; sleep 3; for i in 1 2 3 4 5 6 7 8; do adb shell input swipe 540 700 540 2000 200; done; sleep 1
@@ -101,7 +98,7 @@ adb shell svc wifi disable; adb shell svc data disable; sleep 3
 python3 -c "
 import json;o=json.load(open('alerts.json'));o['seaAt']-=10800000;o['landAt']-=10800000;json.dump(o,open('alerts.json','w'),ensure_ascii=False)"
 adb push alerts.json /data/local/tmp/alerts.json >/dev/null; adb shell "run-as $P cp /data/local/tmp/alerts.json files/tide_widget/alerts.json"
-tap tide_widget_day 1; sleep 2; tap tide_widget_day 0; sleep 4; shot 17_offline
+tap '.*요일.*' 1; sleep 2; tap '.*요일.*' 0; sleep 4; shot 17_offline
 if [ -n "$(find '.*특보 확인 중.*')" ]; then echo "✅ 통신이 끊긴 동안 「확인중」"; else echo "❌ 「확인중」이 안 나옴"; FAIL=1; fi
 adb shell svc wifi enable; adb shell svc data enable; sleep 45; shot 18_online
 adb shell "run-as $P cat files/tide_widget/alerts.json" > got.json

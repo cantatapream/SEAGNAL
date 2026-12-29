@@ -1,6 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<!-- 「조석 지점 편집」 단추의 ＋ -->
-<vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="18dp" android:height="18dp" android:viewportWidth="24" android:viewportHeight="24">
-    <path android:pathData="M12,4v16M4,12h16" android:strokeColor="#FFFFFF" android:strokeWidth="2.5" android:strokeLineCap="round" />
-</vector>

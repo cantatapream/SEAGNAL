@@ -146,7 +146,7 @@ public class TideTestActivity extends Activity {
                     TideWidgetProvider.Drawn w = TideWidgetProvider.draw(this, id, width, height, System.currentTimeMillis());
                     List<RemoteViews> rows = new ArrayList<>();
                     if (w.list) {
-                        TideWidgetListService.Rows r = new TideWidgetListService.Rows(this, id, width, w.listHeight, text);
+                        TideWidgetListService.Rows r = new TideWidgetListService.Rows(this, id, width, text);
                         r.onDataSetChanged();
                         for (int n = 0; n < r.getCount(); n++) rows.add(r.getViewAt(n));
                     }

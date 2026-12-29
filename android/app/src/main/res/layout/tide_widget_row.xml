@@ -1,87 +1,45 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 조석 위젯 목록의 한 줄. 내용은 TideWidgetListService.row 가 채운다. 높이(43dp)는 TideWidgetDay.ROW 와 같아야 한다. -->
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:tools="http://schemas.android.com/tools"
+<!-- 조석 위젯 목록의 한 줄 — 그림 한 장과 그 위의 배지 단추·물결 고리(TideWidgetListService). -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/tide_widget_row"
     android:layout_width="match_parent"
-    android:layout_height="43dp"
-    android:orientation="vertical"
-    tools:ignore="SpUsage">
+    android:layout_height="wrap_content"
+    android:background="@drawable/tide_widget_hit"
+    android:minHeight="28dp">
 
-    <TextView
+    <ImageView
+        android:id="@+id/tide_widget_row_art"
         android:layout_width="match_parent"
-        android:layout_height="1dp"
-        android:background="#558B9BC4" />
+        android:layout_height="wrap_content"
+        android:adjustViewBounds="true"
+        android:importantForAccessibility="no"
+        android:scaleType="fitXY" />
 
-    <LinearLayout
+    <FrameLayout
+        android:id="@+id/tide_widget_row_hit"
         android:layout_width="match_parent"
-        android:layout_height="42dp"
-        android:gravity="center_vertical"
-        android:orientation="horizontal">
+        android:layout_height="match_parent"
+        android:visibility="gone">
 
-        <TextView
-            android:id="@+id/tide_widget_row_name"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:ellipsize="end"
-            android:maxLines="1"
-            android:textColor="#FFFFFF"
-            android:textSize="14.5dp"
-            android:textStyle="bold" />
+        <FrameLayout
+            android:id="@+id/tide_widget_row_badge"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:background="@drawable/tide_widget_hit" />
+    </FrameLayout>
+
+    <FrameLayout
+        android:id="@+id/tide_widget_row_wait"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:visibility="gone">
 
         <ProgressBar
-            android:id="@+id/tide_widget_row_wait"
-            android:layout_width="32dp"
-            android:layout_height="32dp"
-            android:layout_marginLeft="8dp"
+            android:layout_width="28dp"
+            android:layout_height="28dp"
+            android:importantForAccessibility="no"
             android:indeterminate="true"
             android:indeterminateDrawable="@drawable/tide_widget_spin"
-            android:indeterminateOnly="true"
-            android:visibility="gone" />
-
-        <ImageView
-            android:id="@+id/tide_widget_row_badge"
-            android:layout_width="wrap_content"
-            android:layout_height="36dp"
-            android:layout_marginLeft="8dp"
-            android:adjustViewBounds="true"
-            android:visibility="gone" />
-
-        <TextView
-            android:id="@+id/tide_widget_row_mul"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginLeft="8dp"
-            android:maxLines="1"
-            android:textColor="#FFD43B"
-            android:textSize="13dp"
-            android:textStyle="bold" />
-
-        <ImageView
-            android:id="@+id/tide_widget_row_graph"
-            android:layout_width="wrap_content"
-            android:layout_height="28dp"
-            android:layout_marginLeft="8dp"
-            android:adjustViewBounds="true"
-            android:importantForAccessibility="no" />
-
-        <TextView
-            android:id="@+id/tide_widget_row_kind"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginLeft="8dp"
-            android:maxLines="1"
-            android:textSize="13dp" />
-
-        <TextView
-            android:id="@+id/tide_widget_row_time"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginLeft="8dp"
-            android:maxLines="1"
-            android:textColor="#FFFFFF"
-            android:textSize="16dp"
-            android:textStyle="bold" />
-    </LinearLayout>
-</LinearLayout>
+            android:indeterminateOnly="true" />
+    </FrameLayout>
+</FrameLayout>

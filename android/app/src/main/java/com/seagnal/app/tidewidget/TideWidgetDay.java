@@ -12,7 +12,7 @@ import java.util.TimeZone;
  * 시각은 모두 "오늘 한국 0시부터 몇 분"으로 다룬다. 어제는 음수, 내일은 1440 이상.
  *   예: 오늘 12:28 → 748 · 내일 00:15 → 1455
  *
- * [연계] ← TideWidgetProvider(글자·크기 나누기·다음 갱신 시각) · TideWidgetGraph(곡선) · TideWidgetCurrent(정조·최강 고르기)
+ * [연계] ← TideWidgetProvider(다음 갱신 시각·낮과 밤) · TideWidgetArt(높이 나누기·곡선·남은 시간) · TideWidgetCurrent(정조·최강 고르기)
  * [시험] local_server/scripts/test_tide_widget.js
  */
 final class TideWidgetDay {
@@ -111,7 +111,7 @@ final class TideWidgetDay {
     }
 
     /**
-     * 앱 설정 「글자 크기」 → 위젯 글자 배율. 처음 시안 크기(1.0)는 실제 휴대폰에서 작았다(사용자 2026-12-27 23:47 「텍스트 크기가 많이 작은 것 같은데」)
+     * 앱 설정 「글자 크기」 → 특보 창(TideWidgetAlertActivity)의 글자 배율. 위젯 글자의 배율은 TideWidgetArt 가 정한다. 처음 시안 크기(1.0)는 실제 휴대폰에서 작았다(사용자 2026-12-27 23:47 「텍스트 크기가 많이 작은 것 같은데」)
      * → 「작게」도 1.1 배에서 시작하고 앱 화면과 비슷한 비율로 커진다. 폭이 좁으면 첫 줄이 겹치지 않는 데까지만.
      * 휴대폰 화면 설정에 따라 같은 4칸도 500dp 가 넘는다(사용자 휴대폰 사진에서 약 505dp) — 그만큼 글자가 눈에 작아지므로 폭에 맞춰 더 키운다.
      * 예: font("medium", 317) → 1.25 · font("medium", 505) → 1.71 · font("large", 246) → 1.07
@@ -122,62 +122,58 @@ final class TideWidgetDay {
         float k = "small".equals(size) ? 1.1f : "large".equals(size) ? 1.4f : 1.25f;
         return Math.max(1, Math.min(k * Math.max(1, width / 370f), width / 230f));
     }
-    /** 글이 자리에 들어가는 가장 큰 배율(1~k). 한글은 글자 크기만큼, 영문·숫자는 0.6 만큼 폭을 쓴다. @param size 배율 1 일 때 글자 크기 @param room 자리(dp) */
-    static float fit(String text, float size, float room, float k) {
-        return Math.max(1, Math.min(k, room / textWidth(text, size)));
-    }
-    static float textWidth(String text, float size) {
-        float w = 0;
-        for (char ch : text.toCharArray()) w += ch > 255 ? size : size * .6f;
-        return Math.max(1, w);
-    }
 
-    /** 위젯 높이를 나눈 결과(dp). nav = 날짜 띠, list 0 = 지역 목록 자리가 없다(지역은 위쪽 단추로 바꾼다). */
+    /** 위젯 높이를 나눈 결과(시안 단위 — 폭 505 기준). 0 이나 false 는 그 줄을 뺀 것이다. */
     static final class Room {
-        final int nav, list, graph; final boolean key, foot;
-        Room(int nav, int list, int graph, boolean key, boolean foot) { this.nav = nav; this.list = list; this.graph = graph; this.key = key; this.foot = foot; }
+        float head, main, flow, key, speed, facts, list; boolean week, places;   // main 그래프 또는 만조·간조 칸 · flow 정조·최강 한 줄 · key 기호 풀이 · speed 정조·최강 두 칸(글자형) · list 목록 줄이 쓸 수 있는 높이
     }
-
-    static final int ROW = 43;   // 목록 한 줄(tide_widget_row.xml 42dp + 구분선 1dp)
-    static final int NAV = 44, NAV_SLIM = 32;   // 날짜 띠(tide_widget.xml 의 두 줄과 같아야 한다)
-    /** 한 줄 날짜 띠의 높이 — 폭 370dp 를 넘으면 그만큼 높인다(촘촘한 화면에서 ‹ › 가 누르기 어려웠다. 사용자 2026-12-28 21:28). 예: slim(330) → 32 / slim(505) → 40 */
-    static int slim(int width) { return Math.round(NAV_SLIM * Math.max(1, Math.min(1.25f, width / 370f))); }
+    private static final float WEEK = 47, MORE = 43;   // 날짜 띠와 그 아래 간격 · 목록 아래 「추가」 단추와 그 위 간격
 
     /**
-     * 위젯 높이를 날짜 띠·그래프·지역 목록에 나눈다. 목록 자리는 즐겨찾기 수와 상관없이 늘 같다 — 지역을 빼도 그래프 크기가 그대로다
-     * (사용자 2026-12-27 「그래프의 크기는 유지하되 아래 하단의 리스트에 즐겨찾기 지역을 추가하세요」).
-     * 목록은 마지막 줄이 반쯤 보이게 끊는다 — 딱 떨어지면 더 있는 줄 모른다.
-     * 예: room(452, true, true) → 날짜 띠 44 · 목록 149 · 그래프 165 / room(268, true, false) → 날짜 띠 32 · 목록 0 · 그래프 161(기호 풀이 줄은 뺌)
-     * @param line 그래프 아래 글자 한 줄의 높이(배율 1 이면 19) @param week 두 줄 날짜 띠의 높이(보통 NAV) @param slim 한 줄 날짜 띠의 높이
-     * @param height 위젯 높이 @param marks 정조·최강이 있나 @param places 지역 목록이 있는 종류(세로 5칸)인가
+     * 위젯 높이를 나눈다. 낮으면 덜 중요한 줄부터 뺀다(조차·해와 달 → 정조·최강 → 날짜 띠).
+     * 목록 자리는 즐겨찾기 수와 상관없이 같다 — 지역을 빼도 그래프 크기가 그대로다(사용자 2026-12-27 「그래프의 크기는 유지하되 …」). 네 곳이 넘을 때만 마지막 줄이 반쯤 보이게 끊는다.
+     * 예: room(649, false, false, true, 4) → 그래프 203 · 목록 180 / room(244, true, false, false, 4) → 그래프 149, 날짜 띠 없음(첫 줄의 ‹ › 로 넘긴다)
+     * @param h 위젯 높이(시안 단위) @param flat 세로 2칸 모양 @param text 글자형 @param places 지역 목록이 있는 종류 @param others 목록에 나올 지점 수
      */
-    static Room room(int height, boolean marks, boolean places, int line, int week, int slim) {
-        int body = height - 50;   // 위 여백 8 · 첫 줄 36 · 아래 여백 6
-        float k = line / 18f;   // 글자 배율(줄 높이 = 19 × 배율 × .95)
-        int big = Math.round(190 * Math.max(1, line / 22f));   // 목록 위에 남겨 두는 자리(그래프와 그 아래 글자 두 줄)
-        // 3칸의 그래프도 5칸만큼 커야 한다(사용자 2026-12-28 13:20 「그래프도 세로 5칸에 표시된 그래프 크기 정도는 되어야해」) — 모자라면 날짜 띠를 한 줄로 줄이고 기호 풀이 줄을 뺀다
-        boolean tight = body < 150 || (places ? body - week < 125 * k && body - week - big < ROW : body - week - 6 - (marks ? 2 : 1) * line < 165 * line / 19f);
-        int nav = tight ? slim : week;
-        if (body - nav < 44) return new Room(0, 0, Math.max(44, body), false, false);   // 아주 낮으면 그래프만
-        int rest = body - nav, free = rest - big, list = !places || free < ROW ? 0 : free < ROW + 20 ? ROW : (free - 20) / ROW * ROW + 20;
-        int one = rest - list;
-        // 기호 풀이 줄은 그래프 글자가 함께 커질 자리가 남을 때만 — 없으면: 「크게」로 할수록 시각 글자가 오히려 작아진다
-        boolean key = marks && (places || !tight) && one >= 160 && one - 6 - 2 * line >= 98 * Math.min(1.35f, line / 19f);
-        boolean foot = one >= 125 && (list > 0 || one - 6 - line >= 125 * k);   // 조차·월출 줄도 그래프가 넉넉할 때만
-        int lines = (key ? 1 : 0) + (foot ? 1 : 0);
-        return new Room(nav, list, one - (lines > 0 ? 6 : 0) - lines * line, key, foot);
+    static Room room(float h, boolean flat, boolean text, boolean places, int others) {
+        Room r = new Room();
+        r.head = flat ? 50 : 59;
+        r.week = text || !flat;
+        if (places && !flat) {
+            r.facts = 37;
+            if (text) r.speed = 57; else { r.flow = 40; r.key = 26; }
+            float rest = h - 14 - r.head - WEEK - r.facts - (text ? r.speed + 8 : r.flow + r.key) - MORE;
+            for (float list : new float[]{others > 4 ? 157 : 180, 157, 112, 67, 45}) if (rest - list >= 170) {
+                r.places = true; r.main = Math.min(290, rest - list); r.list = rest - r.main;
+                return r;
+            }
+            r.key = 0;   // 목록이 들어갈 높이가 아니다 — 세로 3칸처럼
+        }
+        if (flat) { if (!text) r.flow = 36; }
+        else { r.facts = 31; if (text) r.speed = 46; else r.flow = 40; }
+        for (int step = 0; ; step++) {
+            r.main = h - (flat ? 9 : 10) - r.head - (r.week ? WEEK : 0) - r.facts - (r.speed > 0 ? r.speed + 8 : 0) - r.flow;
+            if (step == 0 && r.main < 125) r.facts = 0;
+            else if (step == 1 && r.main < 90) r.flow = r.speed = 0;
+            else if (step == 2 && r.main < 80) r.week = false;
+            else if (step > 2) break;
+        }
+        r.main = Math.max(40, r.main);
+        return r;
     }
 
-    /**
-     * 글자형 위젯의 높이 나누기 — 날짜 띠는 늘 한 줄, 목록은 네 줄 반까지. 카드가 폭에 견줘 납작해지지 않게 먼저 자리를 준다.
-     * 다른 지점이 넷 이하면 맨 아래 「추가하세요」 줄까지 온전히 보이게 맞춘다. 더 많으면 반쯤 보이게 끊어 더 있다고 알린다.
-     * 예: textRoom(649, 505, true, true, 31, 4) → 목록 215 · 가운데 그림 307
-     * @param foot 조차·일출 줄이 있나(세로 3·5칸) @param places 지역 목록이 있는 종류(세로 5칸)인가 @param line 그 줄의 높이 @param others 목록에 나올 지점 수
-     */
-    static Room textRoom(int height, int width, boolean foot, boolean places, int line, int others) {
-        int slim = slim(width), rest = height - 50 - slim - (foot ? line + 6 : 0), free = rest - Math.round(width * .46f), all = (others + 1) * ROW;
-        int list = !foot || !places || free < ROW ? 0 : others <= 4 && all <= free ? all : free < ROW + 20 ? ROW : Math.min(4, (free - 20) / ROW) * ROW + 20;
-        return new Room(slim, list, Math.max(44, rest - list), false, foot);
+    /** 남은 시간을 어림해서 — 위젯은 15분쯤마다 다시 그려져 분까지 적으면 틀린다. 예: about(281) → "약 5시간 후" · about(100) → "약 1시간 30분 후" · about(8) → "곧" */
+    static String about(int min) {
+        if (min <= 10) return "곧";
+        if (min < 55) return "약 " + Math.round(min / 10f) * 10 + "분 후";
+        int half = min >= 180 ? Math.round(min / 60f) * 2 : Math.round(min / 30f);
+        return "약 " + half / 2 + "시간" + (half % 2 == 1 ? " 30분" : "") + " 후";
+    }
+
+    /** 지금이 밤인가 — 일출 전이거나 일몰부터. 일출·일몰을 모르면 해의 높이로 가른다. @param rise,set 오늘의 일출·일몰(분), 모르면 음수 */
+    static boolean night(long now, int rise, int set, double lat, double lon) {
+        int min = minuteOfDay(now);
+        return rise < 0 || set < 0 ? sunAltitude(now, min, lat, lon) < -.8 : min < rise || min >= set;
     }
 
     /**
@@ -219,14 +215,16 @@ final class TideWidgetDay {
     private static final double SWING = .05 - 1e-9;   // 이보다 작은 오르내림은 세지 않는다(m/s)
 
     /**
-     * 다음에 위젯을 다시 그릴 때(밀리초) — 다음 만조·간조가 지난 직후, 자정, 15분 뒤 중 가장 이른 때.
+     * 다음에 위젯을 다시 그릴 때(밀리초) — 다음 만조·간조가 지난 직후, 일출·일몰(낮·밤 디자인이 바뀐다), 자정, 15분 뒤 중 가장 이른 때.
      * 안드로이드가 몇 분 늦게 울릴 수 있다(정확한 알람은 따로 권한이 필요해 쓰지 않는다).
      * 없으면: 12:28 이 지났는데도 다음 갱신(30분 간격)까지 「다음 만조 12:28」로 남는다.
+     * @param sun 오늘의 일출·일몰(분). 지났거나 모르는 것은 무시한다
      */
-    static long nextRefresh(long now, Event next) {
+    static long nextRefresh(long now, Event next, int... sun) {
         int cur = minuteOfDay(now);
         int at = Math.min(cur + 15, DAY);
         if (next != null) at = Math.min(at, next.min);
+        for (int m : sun) if (m > cur) at = Math.min(at, m);
         long minuteStart = now - Math.floorMod(now, 60000L);
         return minuteStart + (at - cur) * 60000L + 1000L;
     }
