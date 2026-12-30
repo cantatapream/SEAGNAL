@@ -403,7 +403,7 @@ index.html 의 script 태그 순서를 따름 — 변경 금지 (번들러 없�
 - **관리자 폰은 기능 사용 통계에서 빠진다.** 관리자 모드를 켠 폰(`seagnal_admin_mode`)이 앱을 열면 서버가 그 기기를 관리자 폰으로 적어 두고(`device_seen.json`), `GET /api/stats/usage` 가 조회할 때 뺀다. 뺀 대수는 응답 `excludedAdminDevices`.
 - 설계·까닭: `local_server/services/stats_upgrade.design.md` · 검사: `local_server/scripts/test_stats_admin_guard.js` · `test_device_activity.js`.
 
-## 종합 통계 새 짜임 — 요약 + 주제 탭 6개 (2026-12-14)
+## 종합 통계 새 짜임 — 요약 + 주제 탭 7개 (2026-12-14 · 「위젯」 2026-12-29)
 사용자 「A안」(짜임 시안 A) · 「4번안이 좋겠는데 아래 새로생긴 부분은 아코디언으로 접을수있게 해줘」(「사용 상태」 칸).
 
 | 탭 | 무엇이 나오나 | 누가 그리나 | 조건 줄 |
@@ -414,6 +414,7 @@ index.html 의 script 태그 순서를 따름 — 변경 금지 (번들러 없�
 | 특보 반응 | 푸시별 받은 폰·누른 폰·앞뒤 3시간 접속 변화(20줄씩 더 보기) · 누르기까지 걸린 시간 · 알림 종류별 누른 비율 | `drawAlerts` | 기간 |
 | 기능 | 전부터 있던 사용량 통계 + 어느 탭을 많이 누르나 · 거의 안 쓰는 기능(최근 30일) | `admin_collect.js renderUsageStatsContent` + `drawFeatureExtras` | 사용량 통계의 제 조건 줄 |
 | 직군 | 직군별 이용(쓴 폰·한 대당·즐겨 보는 것) · 직군별 이용률 + 전부터 있던 직군 분포 | `drawJobs` + `admin.js renderAffiliationTab` | 기간 · 나눠 보기 |
+| 위젯 | 홈 화면 위젯(안드로이드)을 쓰는 기기 · 안드로이드 사용자 중 비율 · 놓음과 지움 · 일주일 뒤에도 남음 · 종류별 · 추이(누르면 그날 숫자) · 놓은 높이 · 글자 크기 | `drawWidgets`(기준은 서버 `stats_insight.js widgets` 주석) | 기간 |
 
 - **조건 줄은 그 탭에 먹히는 것만 보인다.** 먹히지 않는 조건을 보이면 바꿔도 숫자가 그대로라 고장으로 보인다.
 - **숫자는 서버가 한 번에 준다** — `GET /api/admin/stats/insight?days=7|30|90&kind=android|ios|web`(관리자 열쇠 · `routes/usage.js` → 계산 `services/stats_insight.js`). 기준(휴면 60일 · 빈도 무리 · 「새로 온 폰」 등)은 그 서비스 파일 주석에 있다. 탭 버튼을 누를 때마다 새로 받는다(오래 열어 둔 화면에 옛 숫자가 남지 않게 · 한 화면 안에서 같은 조건은 한 번만).

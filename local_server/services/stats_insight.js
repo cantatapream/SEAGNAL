@@ -13,6 +13,7 @@
  *   - patterns() : 이용 패턴 — 얼마나 자주 쓰나(빈도 무리) · 처음 쓴 뒤 다시 오는 비율 · 몇 시에 쓰나 · 하루 사용자 추이
  *   - alerts()   : 특보 반응 — 푸시마다 받은 폰·누른 폰·앞뒤 3시간 접속 · 누르기까지 걸린 시간 · 알림 종류별
  *   - jobs()     : 직군 — 직군별 쓴 폰·건수·가장 많이 본 기능 · 직군별 이용률
+ *   - widgets()  : 홈 화면 위젯 — 쓰는 폰 · 종류별 · 놓음과 지움 · 크기·글자 크기 (2026-12-29)
  *   - dayNum() / dayStr() / kstDay() : 날짜 도우미
  *
  * [낱말]
@@ -44,6 +45,9 @@ const RETENTION_WEEKS = [1, 2, 4, 8];
 const NEW_AFTER_DAYS = 30;   // 기록 시작 뒤 이만큼 지나서 처음 보인 폰만 「새로 온 폰」으로 본다 — 까닭은 patterns() 주석
 const VISIT_WINDOW_H = 3;    // 푸시 앞뒤로 견주는 시간(시 단위)
 const UNASSIGNED = '소속 미정';
+const WIDGET_QUIET_DAYS = 7; // 위젯이 놓인 폰은 하루 한 번 소식을 보낸다. 이만큼 소식이 없으면 「쓰는 폰」에서 뺀다 — 없으면: 앱을 통째로 지운 폰(지웠다고 알리지 못한다)이 영원히 남는다
+const WIDGET_KEEP_DAYS = 90; // 「일주일 뒤에도 남음」은 이만큼 안에 놓아 7일이 지난 위젯으로 낸다(기록은 widget_installs.js KEEP_DAYS 만 남는다)
+const WIDGET_LOW = 29, WIDGET_MID = 51;   // 위젯 높이가 화면 높이의 몇 %인가 — 29 미만 낮음(2칸쯤) · 51 미만 중간(3~4칸쯤) · 그 이상 높음(5칸 이상쯤)
 
 const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 
@@ -557,7 +561,84 @@ function dwell({ today, days, kind, dwell: D, tabs }) {
     return out;
 }
 
+/**
+ * 홈 화면 위젯(안드로이드) — 몇 대가 무엇을 쓰고, 언제 놓고 지웠나.
+ * 예: widgets({ today:'2027-01-12', days:7, data:{ start:'2027-01-11', at:1, dev:{ dev_1:{ last:'2027-01-12', font:'medium', ws:[{ i:7, k:'warn', a:'2027-01-11', h:57, full:true }] } } }, seen:{ dev_1:{ kind:'android', last:'2027-01-12' } } })
+ *     → { start:'2027-01-11', days:2, at:1, devices:1, count:1, users:1, kinds:{ warn:1 }, groups:{ warn:1 }, both:0, sizes:[0,0,1], sized:1, full:1, fonts:{ small:0, medium:1, large:0 },
+ *         added:1, removed:0, kept:null, quiet:0, today:1, daily:[…{ date:'2027-01-11', n:1, add:1, del:0 }, …] }
+ * @param {object} p
+ * @param {string} p.today  @param {number} p.days
+ * @param {{start:string|null, at:number, dev:object}} p.data - widget_installs.get()
+ * @param {object} p.seen - device_activity 의 기기별 기록(관리자 폰 빼기 · 안드로이드 30일 사용자)
+ * @returns {object}
+ * [연계] ← routes/usage.js → 화면 admin_stats_insight.js drawWidgets
+ * [기준]
+ *   - 쓰는 폰 = 그날 놓여 있는 위젯이 있고, 마지막 소식에서 WIDGET_QUIET_DAYS 일이 안 지난 폰(관리자 폰 제외). 지난 날짜도 지금 아는 것으로 다시 계산한다.
+ *   - kinds·groups 는 폰 수다(한 폰에 같은 종류가 둘이어도 1). 합치면 devices 보다 클 수 있다. added·removed·count 는 위젯 개수다.
+ *   - 놓은 날 지운 것도 놓음 1·지움 1로 센다. 앱을 통째로 지운 폰은 「지움」이 아니라 quiet(소식 끊김)로 빠진다.
+ *   - kept = 놓은 지 7일이 지난 위젯 중 7일 넘게 남아 있던 것 { n, of }. 그 사이 소식이 끊긴 폰의 것은 알 수 없어 견주지 않는다. 견줄 것이 없으면 null.
+ *   - daily 의 n 은 기록 시작 전이면 null(0 과 가른다).
+ */
+function widgets({ today, days, data, seen }) {
+    const t = dayNum(today), S = seen || {}, D = data || {}, start = dayNum(D.start);
+    const phones = Object.keys(D.dev || {}).filter((id) => own(S, id) && !_isAdmin(S, id)).map((id) => {
+        const r = D.dev[id];
+        return { id, last: dayNum(r.last), font: r.font, ws: r.ws.map((w) => ({ k: w.k, a: dayNum(w.a), z: w.z ? dayNum(w.z) : Infinity, h: w.h, full: w.full })) };
+    });
+    const onDay = (p, d) => (d - p.last < WIDGET_QUIET_DAYS ? p.ws.filter((w) => w.a <= d && d < w.z) : []);
+    const inc = (o, k) => { o[k] = (o[k] || 0) + 1; };
+    const out = {
+        start: D.start || null, days: Number.isNaN(start) ? 0 : Math.max(1, t - start + 1), at: D.at || 0,
+        devices: 0, count: 0, users: 0, kinds: {}, groups: {}, both: 0, sizes: [0, 0, 0], sized: 0, full: 0, fonts: { small: 0, medium: 0, large: 0 },
+        added: 0, removed: 0, kept: null, quiet: 0, today: 0, daily: []
+    };
+    // 비율의 바탕 = 최근 30일 안에 앱을 연 안드로이드 폰 + 앱은 안 열고 위젯만 쓰는 폰(빼면 비율이 100% 를 넘을 수 있다)
+    const users = new Set(Object.keys(S).filter((id) => _inPool(S, id, 'android') && t - dayNum(S[id].last) < RECENT_DAYS));
+    let keptN = 0, keptOf = 0;
+    phones.forEach((p) => {
+        const ws = onDay(p, t);
+        if (ws.length) users.add(p.id);
+        if (!ws.length) { if (t - p.last >= WIDGET_QUIET_DAYS && p.ws.some((w) => w.z === Infinity)) out.quiet++; }
+        else {
+            out.devices++; out.count += ws.length;
+            if (p.last === t) out.today++;
+            if (own(out.fonts, p.font)) out.fonts[p.font]++;
+            const kinds = new Set(ws.map((w) => w.k)), groups = new Set(ws.map((w) => w.k.replace(/\d+$/, '')));
+            kinds.forEach((k) => inc(out.kinds, k));
+            groups.forEach((g) => inc(out.groups, g));
+            if (groups.has('warn') && (groups.has('graph') || groups.has('text'))) out.both++;
+            ws.forEach((w) => {
+                if (!(w.h > 0)) return;
+                out.sized++;
+                out.sizes[w.h < WIDGET_LOW ? 0 : (w.h < WIDGET_MID ? 1 : 2)]++;
+                if (w.full) out.full++;
+            });
+        }
+        p.ws.forEach((w) => {
+            if (t - w.a < 7 || t - w.a >= WIDGET_KEEP_DAYS + 7) return;
+            const gone = w.z - w.a < 7;
+            if (!gone && p.last - w.a < 7) return;   // 7일이 되기 전에 소식이 끊겼다 — 남았는지 모른다
+            keptOf++; if (!gone) keptN++;
+        });
+    });
+    out.users = users.size;
+    if (keptOf) out.kept = { n: keptN, of: keptOf };
+    for (let d = t - days + 1; d <= t; d++) {
+        const row = { date: dayStr(d), n: null, add: 0, del: 0 };
+        if (d >= start) {
+            row.n = 0;
+            phones.forEach((p) => {
+                if (onDay(p, d).length) row.n++;
+                p.ws.forEach((w) => { if (w.a === d) row.add++; if (w.z === d) row.del++; });
+            });
+            out.added += row.add; out.removed += row.del;
+        }
+        out.daily.push(row);
+    }
+    return out;
+}
+
 module.exports = {
-    dayNum, dayStr, kstDay, recordInfo, status, patterns, alerts, jobs, funnel, zonesAll, dwell,
+    dayNum, dayStr, kstDay, recordInfo, status, patterns, alerts, jobs, funnel, zonesAll, dwell, widgets,
     RECENT_DAYS, DORMANT_DAYS, FREQ_DAILY, FREQ_OFTEN, RETENTION_WEEKS, NEW_AFTER_DAYS, VISIT_WINDOW_H, UNASSIGNED
 };

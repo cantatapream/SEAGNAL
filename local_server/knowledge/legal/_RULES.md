@@ -268,7 +268,7 @@ bash scripts/refactor/verify_all.sh      # 게이트 + 스위트 전부
 | — | 서버 스모크 (대표 엔드포인트) | (`verify_all.sh` 안에서 바로) |
 | `V6` | API 자식 오염 가드 | (`verify_all.sh` 안에서 바로) |
 
-### ⓑ 테스트 스위트 279 개 — 같은 게이트가 이어서 돈다
+### ⓑ 테스트 스위트 280 개 — 같은 게이트가 이어서 돈다
 
 | 검사 이름 | 무엇을 못박나 |
 |---|---|
@@ -530,6 +530,7 @@ bash scripts/refactor/verify_all.sh      # 게이트 + 스위트 전부
 | `test_push_open_log` | 2026-12-14 통계 고도화 2단계 — 「푸시를 몇 대에 보냈고 몇 대가 눌러 들어왔나」 기록이 약속대로 도는지 본다. |
 | `test_stats_insight` | 2026-12-14 통계 고도화 3단계 — 종합 통계 새 화면에 들어가는 숫자와 화면이 약속대로 나오는지 본다. |
 | `test_app_events` | 2026-12-14 통계 고도화 4단계 — 「튜토리얼 대목 · 관심해역(모든 폰) · 머문 시간」을 받아 적는 길이 약속대로 도는지 본다. |
+| `test_widget_installs` | 2026-12-29 홈 화면 위젯 통계 — 휴대폰이 보낸 「놓인 위젯 목록」이 약속대로 적히고 세어지는지 본다. |
 | `test_ocean_click_pin` | 해양종합정보 지도를 눌렀을 때 꽂히는 빨간 핀이 '화면 요소'가 아니라 지도 그림(canvas) 안에 그려지는지, |
 | `test_sync_time_log` | 시각 동기화(scheduler.js syncTime)가 「성공했는데 실패라고 적는」 일이 없는지 확인한다. |
 | `test_tidebed_time_fix` | TideBED 지점 시각(slctdDt) 날짜 바로잡기(services/tidebed_time_fix.js)와 표준항 원자료 섞임 거르기 |

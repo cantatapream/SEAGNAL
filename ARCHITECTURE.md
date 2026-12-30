@@ -278,7 +278,7 @@ client/js/
 | `admin_news_hub.js` | 통합관리자 → 게시판 관리 → 「어황정보」·「오늘의 뉴스」 칸(2026-11-21 시안 8-2·8-3). |
 | `admin_report.js` | 관리자 제보·신고 탭(하위탭 [관리자와 대화]·[댓글 신고]) + 사용자 차단 창 + 차단 관리 탭 |
 | `admin_station_briefing.js` | 통합관리자 → AI 탭 → 하위 탭 「AI 브리핑」(설계서 §11.6 결정 16·17 · 화면 정리 §11.10.50) — 연 |
-| `admin_stats_insight.js` | 관리자 「종합 통계」의 새 짜임 — 위쪽 주제 탭 6개(요약 · 이용자 · 이용 패턴 · 특보 반응 · 기능 · 직군)를 그리 |
+| `admin_stats_insight.js` | 관리자 「종합 통계」의 새 짜임 — 위쪽 주제 탭 7개(요약 · 이용자 · 이용 패턴 · 특보 반응 · 기능 · 직군 · 위젯 |
 | `admin_subscriber_view.js` | 관리자 「구독 현황」 화면의 **계산만** 한다 — 구독자 수를 합계 / ANDROID(설치 앱) / iOS(아이폰·아이패드  |
 | `admin_survey.js` | 통합 관리자 센터 - 설문조사 탭 UI (생성/현황/결과분석/이력관리) |
 | `admin_tide_year.js` | 관리자 센터 「조석」 탭 — 다음 해 조석 1년치 수집 진행 게이지(앱을 껐다 켜도 서버가 기억한 진행 그대로)와 |
@@ -635,7 +635,7 @@ client/js/
 | 파일 | 역할 |
 |------|------|
 | `accident_codes.js` | "사고정보" 기능(선박사고·인명사고)의 _CD 코드값 → 한글 라벨 매핑 상수. |
-| `app_events.js` | 통계용으로 세 가지를 서버에 알린다(화면은 아무것도 바뀌지 않는다). |
+| `app_events.js` | 통계용으로 아래 것들을 서버에 알린다(화면은 아무것도 바뀌지 않는다). |
 | `mappings.js` | 연안바다/평수구역 매핑, 부이 위치 매핑, 부이 타입 정의 |
 | `usage_keys.js` | 사용량 통계의 "기능 키 → 한글 이름표" 한 장. 앱이 세는 모든 기능 키는 여기에 |
 | `utils.js` | 전역 상태(appState), 유틸리티 함수, 날짜/시간 포맷팅 |
@@ -657,7 +657,7 @@ client/js/
 ## 5. 서버 구조 (요약)
 
 - `local_server/routes/` (50) — Express API 라우트
-- `local_server/services/` (160) — 서버 서비스(캐시·푸시·수집 등)
+- `local_server/services/` (161) — 서버 서비스(캐시·푸시·수집 등)
 - `local_server/scheduler.js` — 크롤러·수집 스케줄러
 - `local_server/data/` — 런타임 데이터 (Fly 볼륨 /app/local_server/data — 경로 변경 금지)
 - 예외: `services/typhoon_radius.js`·`typhoon_message.js` 는 서버·클라 공용 —

@@ -59,6 +59,19 @@
                 <action android:name="com.google.firebase.MESSAGING_EVENT" />
             </intent-filter>
         </service>
+
+        <!-- 홈 화면 위젯 통계(widgetstats/) — 놓인 위젯 목록을 서버에 알린다 -->
+        <receiver
+            android:name=".widgetstats.WidgetStatsReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.seagnal.app.WIDGET_CHANGED" />
+            </intent-filter>
+        </receiver>
+        <service
+            android:name=".widgetstats.WidgetStatsJob"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
     </application>
 
     <!-- [GPS 는 있으면 쓰고 없어도 된다 — 2026-11-20]

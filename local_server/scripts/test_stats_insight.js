@@ -6,7 +6,7 @@
  *            · 시간대 · 하루 사용자(기록 전 날은 null) · 특보 반응(받은 폰·누른 폰·앞뒤 3시간·한도 참 표시) · 직군별 이용·이용률
  *         ② 조회 주소(GET /api/admin/stats/insight): 관리자 열쇠 없이는 401 · 기간·종류 값은 정해진 것만 · 응답 꼴
  *         ③ 저장(device_activity.js): 깨진 파일은 옮겨 두고 시작 · 임시 파일로 쓴다 · 일별 구독 기록에 사용 상태 칸이 붙는다
- *         ④ 화면(admin_stats_insight.js · admin.js): 탭 6개 · 탭마다 맞는 내용 · 「사용 상태」 접었다 펴기와 기억 · 기록이 없을 때 「0」이 아니라 안내
+ *         ④ 화면(admin_stats_insight.js · admin.js): 탭 7개 · 탭마다 맞는 내용 · 「사용 상태」 접었다 펴기와 기억 · 기록이 없을 때 「0」이 아니라 안내
  *         4단계에서 붙은 것: ① 처음 설정 과정(funnel) · 관심해역 모든 폰(zonesAll) · 머문 시간(dwell) · 지운 날짜보다 앞서 처음 온 폰은 다시 오는 비율에서 뺀다
  *            ④ 이용자 탭의 접는 칸 둘 · 이용 패턴 탭의 「한 번 열면 얼마나 머무나」  (기록을 받는 쪽은 test_app_events.js 가 본다)
  * ----------------------------------------------------------------------------
@@ -398,7 +398,7 @@ const iosSub = (ep, deviceId, lastDate) => ({ type: 'web', platform: 'ios-pwa', 
         await check('② 조회 주소 — 응답 꼴과 기록에서 나온 숫자(사용 상태·최근 30일 사용자·푸시 누름·관리자 폰 제외)', async () => {
             const r = await get(''); assert.equal(r.status, 200);
             const d = await r.json();
-            assert.deepStrictEqual(Object.keys(d).sort(), ['alerts', 'days', 'dwell', 'jobs', 'kind', 'onboard', 'patterns', 'record', 'status', 'today', 'zones']);
+            assert.deepStrictEqual(Object.keys(d).sort(), ['alerts', 'days', 'dwell', 'jobs', 'kind', 'onboard', 'patterns', 'record', 'status', 'today', 'widgets', 'zones']);
             assert.equal(d.days, 30); assert.equal(d.kind, 'all'); assert.match(d.today, /^\d{4}-\d{2}-\d{2}$/);
             assert.deepStrictEqual(d.status.all, { registered: 3, d30: 1, d60: 1, dormant: 1, unknown: 0 });
             assert.deepStrictEqual(d.status.android, { registered: 2, d30: 1, d60: 0, dormant: 1, unknown: 0 });
@@ -473,6 +473,10 @@ const iosSub = (ep, deviceId, lastDate) => ({ type: 'web', platform: 'ios-pwa', 
             dev_0000SOM1: { all: true, at: ago(0) }, dev_0000SOM2: { all: true, at: ago(3) }, dev_0000ADM1: { z: ['제주도남쪽먼바다'], at: ago(0) }, dev_00000OLD: { z: ['제주도남쪽먼바다'], at: ago(START) } };
         const dwRich = { [ago(1)]: { android: { n: 6, sec: 600, b: [1, 3, 2, 0, 0], tabs: { weather: 300, ocean_map: 200, ocean_life: 60, news_hub: 40 } }, ios: { n: 2, sec: 2000, b: [0, 1, 0, 0, 1], tabs: { weather: 500, ocean_map: 1500 } } },
             [ago(20)]: { android: { n: 4, sec: 100, b: [4, 0, 0, 0, 0], tabs: { weather: 100 } } } };
+        // 위젯(2026-12-29) — 기록 40일째. DAY1 은 특보+조석, OFT1 은 글자형, OFT2 는 사흘 만에 지움, SOM1 은 소식 끊김
+        const wg = (k, a, z, h) => Object.assign({ i: a, k, a: ago(a), h, full: true }, z == null ? {} : { z: ago(z) });
+        const wgRich = { start: ago(39), at: at(TODAY, 9, 12), dev: { dev_0000DAY1: { last: ago(0), font: 'medium', ws: [wg('warn', 39, null, 57), wg('graph5', 5, null, 60)] }, dev_0000OFT1: { last: ago(0), font: 'large', ws: [wg('text3', 20, null, 34)] },
+            dev_0000OFT2: { last: ago(0), font: 'small', ws: [wg('warn', 12, 9, 25)] }, dev_0000SOM1: { last: ago(10), font: 'small', ws: [wg('warn', 30, null, 57)] } } };
         /** 화면에 줄 응답을 계산 함수로 만든다. @param {string} scene @param {number} days @param {string} kind @returns {object} [연계] ← 아래 가짜 서버 */
         const build = (scene, days, kind) => {
             const early = scene === 'early';
@@ -486,7 +490,8 @@ const iosSub = (ep, deviceId, lastDate) => ({ type: 'web', platform: 'ios-pwa', 
                 jobs: SI.jobs({ today: TODAY, days, kind, seen, byDevice: byDev, usage: early ? {} : usageRich, affMap: early ? {} : affRich, navPrefix: 'tab.' }),
                 onboard: SI.funnel({ onboard: early ? {} : obRich, seen, stages: STG }),
                 zones: SI.zonesAll({ today: TODAY, zones: early ? {} : znRich, seen, all: ZALL }),
-                dwell: SI.dwell({ today: TODAY, days, kind, dwell: early ? {} : dwRich, tabs: ['weather', 'ocean_map', 'ocean_life', 'news_hub'] })
+                dwell: SI.dwell({ today: TODAY, days, kind, dwell: early ? {} : dwRich, tabs: ['weather', 'ocean_map', 'ocean_life', 'news_hub'] }),
+                widgets: SI.widgets({ today: TODAY, days, data: early ? { start: null, at: 0, dev: {} } : wgRich, seen })
             };
         };
         let scene = 'rich', slowKind = ''; const asked = [];   // slowKind = 이 종류를 묻는 요청만 늦게 답한다(늦게 온 답 시험)
@@ -534,13 +539,29 @@ const iosSub = (ep, deviceId, lastDate) => ({ type: 'web', platform: 'ios-pwa', 
             const text = (sel) => pg.evaluate((q) => { const e = document.querySelector(q); return e ? e.innerText.replace(/\s+/g, ' ').trim() : null; }, sel);
             const shot = async (name) => { if (SHOT) { await pg.waitForTimeout(400); await (await pg.$('#csi-host')).screenshot({ path: path.join(SHOT, name + '.png') }); } };
 
-            await check('④ 틀 — 탭 6개(요약·이용자·이용 패턴·특보 반응·기능·직군) · 처음은 요약 · 종전 두 겹 탭은 없다 · 요약에는 조건 줄이 없다', async () => {
+            await check('④ 틀 — 탭 7개(요약·이용자·이용 패턴·특보 반응·기능·직군·위젯) · 처음은 요약 · 종전 두 겹 탭은 없다 · 요약에는 조건 줄이 없다', async () => {
                 await openStats();
-                assert.deepStrictEqual(await pg.$$eval('.csi-tab', (bs) => bs.map((b) => b.innerText.trim())), ['요약', '이용자', '이용 패턴', '특보 반응', '기능', '직군']);
+                assert.deepStrictEqual(await pg.$$eval('.csi-tab', (bs) => bs.map((b) => b.innerText.trim())), ['요약', '이용자', '이용 패턴', '특보 반응', '기능', '직군', '위젯']);
                 assert.deepStrictEqual(await pg.$$eval('.csi-tab.active', (bs) => bs.map((b) => b.dataset.tab)), ['summary']);
                 assert.equal(await pg.$$eval('.comp-stats-sub-tab, .users-sub-tab', (x) => x.length), 0);
                 assert.equal(await pg.$eval('#csi-filter', (e) => getComputedStyle(e).display), 'none');
                 assert.equal(await pg.evaluate(() => typeof window.switchUsersSubTab + typeof window.switchComprehensiveStatsSubTab), 'undefinedundefined');
+            });
+            await check('④ 위젯 — 숫자 4칸 · 종류별 · 추이를 누르면 그날 숫자 · 기간만 고를 수 있다 · 기록이 없으면 0 이 아니라 안내', async () => {
+                await openStats(); await tab('widgets');
+                let t = await text('#comp-stats-sub-content');
+                for (const s of ['위젯을 쓰는 기기 2대', '위젯은 모두 3개', '+3 −1', '일주일 뒤에도 남음 75%', '특보 지도 1대', '조석 그래프형 1대', '조석 글자형 1대', '특보와 조석을 함께 쓰는 기기 1대', '쓰는 기기 2대 · 놓음 0 · 지움 0', '작게 0%', '크게 50%', '오늘 소식을 보낸 기기 2대 · 마지막 소식 03.31 09:12', '끊긴 기기 1대는 뺐습니다']) assert.ok(t.includes(s), s + ' ← ' + t);
+                assert.ok(!t.includes('기록 시작'), '40일째면 안내가 없다');
+                assert.deepStrictEqual(await pg.$$eval('#csi-filter select', (x) => x.map((e) => e.id)), ['csi-days']);
+                await shot('7_위젯');
+                const box = await (await pg.$('.csi-trend')).boundingBox();
+                await pg.locator('.csi-trend').click({ position: { x: box.width * (4 + 292 * 17 / 29) / 300, y: 30 } });
+                assert.ok((await text('#csi-w-day')).startsWith('3월 19일 · 쓰는 기기 4대 · 놓음 1 · 지움 0'), await text('#csi-w-day'));
+                await pg.selectOption('#csi-days', '90'); await pg.waitForFunction(() => /최근 90일/.test(document.querySelector('#comp-stats-sub-content').innerText));
+                assert.ok((await text('#comp-stats-sub-content')).includes('+5 −1')); await pg.selectOption('#csi-days', '30');
+                scene = 'early'; await openStats(); await tab('widgets'); t = await text('#comp-stats-sub-content');
+                assert.ok(t.includes('아직 위젯 소식을 보낸 휴대폰이 없습니다'), t); scene = 'rich'; await openStats();
+                assert.deepStrictEqual(errors, []);
             });
             await check('④ 요약 — 숫자 4칸(최근 30일 사용자·알림 받는 사람·이용률·다시 오는 비율)과 증감 · 눈에 띄는 점 · 추이', async () => {
                 const exp = build('rich', 30, 'all');

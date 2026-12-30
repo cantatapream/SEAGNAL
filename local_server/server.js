@@ -536,6 +536,8 @@ function _gracefulShutdown(signal) {
     } catch (e) {
         console.error('[shutdown] appEvents flushSync 실패:', e && e.message);
     }
+    // [추가 2026-12-29] 홈 화면 위젯 기록도 동기 flush — 같은 까닭.
+    try { require('./services/widget_installs').flushSync(); } catch (e) { console.error('[shutdown] widgetInstalls flushSync 실패:', e && e.message); }
     // [추가 2026-12-25] API 호출 횟수도 동기 flush — 1분마다만 쓰므로 꺼질 때 남은 것을 적는다.
     try { require('./services/api_call_count').flushSync(); } catch (e) { console.error('[shutdown] apiCallCount flushSync 실패:', e && e.message); }
     // [추가] 백그라운드 빌드(build-gzip) 자식 프로세스가 아직 살아있다면 함께 종료.

@@ -23,6 +23,7 @@
  *   - services/device_activity.js → 기기 번호 검사 · 「그 폰이 언제 왔나」·시간대 기록 · 관리자 폰 목록 (2026-12-14)
  *   - services/push_open_log.js → 푸시 누름 기록(발송 번호별 「어느 폰이 몇 초 뒤에 눌렀나」) (2026-12-14)
  *   - services/app_events.js → 튜토리얼 대목 · 폰별 관심해역 · 머문 시간 기록 (2026-12-14 4단계)
+ *   - services/widget_installs.js → 폰마다 놓인 홈 화면 위젯 기록 (2026-12-29)
  *   - services/stats_insight.js → 새 화면용 숫자 계산(파일을 읽지 않는 순수 계산 — 기록은 이 파일이 꺼내 넘긴다) (2026-12-14)
  *   - services/subscriber_audit.js → 등록 명단 읽기 · 줄의 묶음(ANDROID/iOS) 가르기 (2026-12-14)
  *   - services/admin_auth.js   → 조회 주소의 관리자 열쇠·내려받기 표 확인 (2026-12-14)
@@ -44,6 +45,7 @@ const usageQueue = require('../services/usage_queue');
 const deviceActivity = require('../services/device_activity');
 const pushOpenLog = require('../services/push_open_log');
 const appEvents = require('../services/app_events');
+const widgetInstalls = require('../services/widget_installs');
 const statsInsight = require('../services/stats_insight');
 // 기능 키 → 한글 이름표. 관리자 화면(admin_collect.js)과 같은 파일을 쓴다(2026-09-10 한 장으로 통합).
 // [2026-12-14] 수집 창구(POST /api/usage)가 받는 기능 키의 목록으로도 쓴다 — 이름표에 없는 키는 UNKNOWN_FEATURE 로 센다.
@@ -56,6 +58,7 @@ const requireAdminOrTicket = (req, res, next) => require('../services/admin_auth
 usageQueue.init();
 deviceActivity.init();
 appEvents.init();
+widgetInstalls.init();
 
 // 이름표에 없는 기능 키가 오면 이 한 칸에 센다. 버리지 않는 까닭: 조용히 버리면 「새 기능에 이름표를 안 붙였다」와
 // 「아무도 안 썼다」가 화면에서 같아 보인다 — 관리자 화면의 「이름표 없음」 묶음에 건수가 보이게 한다.
@@ -266,6 +269,30 @@ router.post('/api/app-event', (req, res) => {
 });
 
 // ============================================================================
+// POST /api/widget-state  — 홈 화면 위젯 목록 수집 (2026-12-29)
+// ============================================================================
+/**
+ * 안드로이드 앱이 「지금 이 폰에 놓인 위젯 목록」을 알린다(놓거나 지우거나 크기를 바꿨을 때 · 하루 한 번).
+ * 본문: { font:'medium', sw:360, sh:800, ws:[{ i:7, c:'WarnWidgetProvider', w:350, h:452 }] }   머리글: X-Device-Id
+ *   - 앱을 연 적 있는 폰(device_activity 가 아는 번호)만 받는다 — 지어낸 번호로 기록을 늘리지 못하게. 모르는 번호면 r:'nodevice'(폰은 다음에 다시 보낸다).
+ *   - ★device_activity.touch 를 부르지 않는다 — 위젯이 저절로 보내는 것이라 「앱에 왔다」가 아니다. 부르면 앱을 안 여는 폰도 날마다 온 것으로 적혀 방문·휴면 통계가 틀어진다.
+ *   - 다른 수집 창구와 같이 늘 200 으로 답하고 결과만 r 칸에 적는다.
+ * [연계] ← android …/widgetstats/WidgetStatsJob.java → services/widget_installs.js
+ */
+router.post('/api/widget-state', (req, res) => {
+    try {
+        const deviceId = req.get('X-Device-Id');
+        if (!deviceId || !deviceActivity.peek(deviceId)) return res.json({ ok: false, r: 'nodevice' });
+        const now = Date.now();
+        const r = widgetInstalls.record({ deviceId, body: req.body, kstDate: new Date(now + (9 * 60 * 60 * 1000)), now });
+        res.json({ ok: r !== 'bad', r });
+    } catch (e) {
+        console.error('[widget-state] 수집 실패:', e && e.message);
+        res.json({ ok: false });
+    }
+});
+
+// ============================================================================
 // GET /api/stats/usage  — 조회 (집계)
 // ============================================================================
 /**
@@ -469,8 +496,9 @@ router.get('/api/stats/affiliations', requireAdmin, (req, res) => {
  * 쿼리:
  *   days = 7 | 30 | 90  (기본 30 — 추이·시간대·푸시 목록·직군별 이용을 볼 기간. 그 밖의 값은 30 으로 본다)
  *   kind = android | ios | web  (없거나 그 밖의 값이면 전체 — 이용 패턴·직군에만 적용된다)
- * 응답: { today, days, kind, record:{start, days}, status, patterns, alerts, jobs, onboard, zones, dwell } — 각 칸의 꼴과 기준은 services/stats_insight.js 의 함수 주석
+ * 응답: { today, days, kind, record:{start, days}, status, patterns, alerts, jobs, onboard, zones, dwell, widgets } — 각 칸의 꼴과 기준은 services/stats_insight.js 의 함수 주석
  *   - onboard(처음 설정 과정) · zones(관심해역 — 모든 폰) 는 기간·종류와 관계없이 전체, dwell(머문 시간)은 기간·종류를 따른다(4단계).
+ *   - widgets(홈 화면 위젯)는 기간만 따른다 — 안드로이드에만 있다(2026-12-29).
  *   - record.start = 새 기록(device_activity)을 시작한 날. 화면이 「기록 시작 N일째」를 적는다 — 처음 30일은 숫자가 실제보다 작다.
  *   - status(사용 상태)와 alerts(특보 반응)는 kind 와 관계없이 전체다(사용 상태는 그 안에서 ANDROID·iOS 를 따로 주고, 푸시는 받은 폰을 종류별로 적어 두지 않는다).
  * [연계] ← client/js/admin/admin_stats_insight.js(관리자 열쇠는 admin.js 의 fetch 래퍼가 붙인다 — /api/admin/ 주소라 자동)
@@ -495,7 +523,8 @@ router.get('/api/admin/stats/insight', requireAdmin, (req, res) => {
             jobs: statsInsight.jobs({ today, days, kind, seen, byDevice, usage: usageQueue.getStatsSnapshot(), affMap: buildAffiliationMap(), navPrefix: NAV_PREFIX }),
             onboard: statsInsight.funnel({ onboard: appEvents.getOnboard(), seen, stages: appEvents.STAGES }),
             zones: statsInsight.zonesAll({ today, zones: appEvents.getZones(), seen, all: appEvents.allZones() }),
-            dwell: statsInsight.dwell({ today, days, kind, dwell: appEvents.getDwell(), tabs: appEvents.DWELL_TABS })
+            dwell: statsInsight.dwell({ today, days, kind, dwell: appEvents.getDwell(), tabs: appEvents.DWELL_TABS }),
+            widgets: statsInsight.widgets({ today, days, data: widgetInstalls.get(), seen })
         });
     } catch (e) {
         console.error('[usage] 종합 통계(insight) 조회 실패:', e && e.message);
