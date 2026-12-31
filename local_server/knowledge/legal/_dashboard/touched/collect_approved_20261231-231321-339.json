@@ -1,0 +1,9 @@
+{
+ "script": "collect_approved",
+ "stamp": "20261231-231321-339",
+ "files": [
+  "local_server/knowledge/legal/raw/07_해양환경생태/공유수면관리및매립에관한법률/행정규칙/(군산지방해양수산청)공유수면점용·사용허가면제대상.txt",
+  "local_server/knowledge/legal/raw/15_관련타부처/폐기물관리법/행정규칙/재활용가능자원의분리수거등에관한지침.txt",
+  "local_server/knowledge/legal/raw/15_관련타부처/자연유산의보존및활용에관한법률/행정규칙/천연기념물식물후계목육성및보급에관한지침.txt"
+ ]
+}
