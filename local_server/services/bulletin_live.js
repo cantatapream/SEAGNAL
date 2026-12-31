@@ -29,7 +29,7 @@
  *  - 사용하는 파일 : services/warning_source(스위치) · services/bulletin_status(STALE_MS·toTree·compute) · services/bulletin_watch(catchingUp·bulletins) ·
  *                   services/bulletin_ai_live(candidates — 서버 켠 첫 회차 다시 계산) · services/bulletin_push(diffToGroups) ·
  *                   push_sender(sendGroups) · marine_warning_crawler(_writeWeatherAlertsTrees) · services/location_alert_dispatch(dispatchOnLatest)
- *  - 저장          : data/bulletin_live_state.json — { active, lastOkMs, zones, heldSinceMs, heldWhy, baselineWhy, log[] }
+ *  - 저장          : data/bulletin_live_state.json — { active, lastOkMs, zones, lapsed, lateSent, heldSinceMs, heldWhy, baselineWhy, log[] }
  *  - 서버 API      : 없음(routes/bulletin_watch.js GET·POST /api/admin/warning-source 가 status()·tick() 을 부른다)
  *  - 나를 쓰는 곳  : scheduler.js(통보문 기준 계산 다음 매분 tick) · routes/admin.js GET /api/block-status(publicDelay) ·
  *                   routes/bulletin_watch.js(GET·POST /api/admin/warning-source) · 검사 test_bulletin_live
@@ -68,7 +68,7 @@ function createLive({
 
     /**
      * 그 시각까지 받은 통보문으로 지금 코드가 계산한 상태(서버를 켠 첫 회차에 앞 상태 대신 쓴다 — 파일 머리 설명).
-     * @param {number} ms  @returns {Object} zones
+     * @param {number} ms  @returns {{zones:Object, lapsed?:Object}}
      * [연계] ← tick
      */
     function recomputeAt(ms) {
@@ -76,7 +76,7 @@ function createLive({
         let cands = [];
         try { cands = ai.enabled === false ? [] : ai.candidates().filter((c) => (c.inMs || 0) <= ms); } catch (_) { cands = []; }
         //   관리자 결정은 「그때까지 한 것」만 — 결정한 시각으로 거른다(통보문 입력 시각이 아니다). 마지막 정상 계산 뒤에 한 결정은 앞 상태에 넣지 않아야 켠 첫 회차에 그 푸시가 나간다(설계 §10.1 #4).
-        return status.compute(list, ms, cands, decide.active(ms)).zones;
+        return status.compute(list, ms, cands, decide.active(ms));
     }
 
     /**
@@ -104,7 +104,8 @@ function createLive({
                 save();
                 return { held: true, why };
             }
-            let prev = s.zones, prevMs = s.lastOkMs, baseline = null;
+            let prev = s.zones, prevLapsed = s.lapsed || {}, prevMs = s.lastOkMs, baseline = null;
+            let lateSent = s.lateSent || {};   // 「시간 지남」 뒤 취소를 이미 알린 단위 → 그 창의 끝 시각
             if (!s.active) baseline = '통보문 기준으로 막 바꿈';
             else if (!prev || !prevMs) baseline = '처음(앞 상태 없음)';
             else if (s.baselineWhy) baseline = s.baselineWhy + '이 끝남';
@@ -114,16 +115,20 @@ function createLive({
             else if (firstTick) {
                 try {
                     const re = recomputeAt(prevMs);
-                    const off = push.diffToGroups(prev, prevMs, re, prevMs).groups.length;
+                    lateSent = Object.assign({}, re.lapseCancels, lateSent);   // 켜기 전에 이미 취소돼 있던 것은 보낸 것으로 친다 — 그 통보문이 고쳐져 다시 와도 내지 않는다(사용자 2027-01-01 「이번거는 보내지말고」)
+                    const off = push.diffToGroups(prev, prevMs, re.zones, prevMs).groups.length;
                     if (off) log(`서버를 켠 첫 회차 — 앞 상태를 지금 코드로 다시 읽으니 ${off}묶음이 다르다(코드가 바뀜). 그 차이는 푸시 없이 새 읽기로 맞춘다`);
-                    prev = re;
+                    prev = re.zones; prevLapsed = re.lapsed || {};
                 } catch (e) { log('서버를 켠 첫 회차 — 앞 상태 다시 계산 실패, 저장해 둔 상태로 견준다: ' + (e && e.message)); }
             }
             firstTick = false;
             const zones = st.zones;
             let r = { groups: [], skipped: [] }, diffError = null;
             //   견주다 예외가 나면 이번 회차 푸시만 건너뛰고 상태는 나아간다 — 그대로 두면 매분 같은 예외로 푸시·화면이 모두 멈춘다(독립 검토 2026-11-30). 기록에 남겨 관리자 화면에서 보이게 한다.
-            if (!baseline) { try { r = push.diffToGroups(prev, prevMs, zones, t, st.lapsed); } catch (e) { diffError = String((e && e.message) || e); log('⚠ 바뀜 계산 실패 — 이번 회차 푸시를 건너뛴다: ' + diffError); } }
+            //   화면에 회색 「시간 지남」으로 있던 예비가 이번에 취소됐으면 「취소」도 알린다(사용자 확정 2027-01-01). 회색이 이미 사라진(6시간) 뒤의 취소는 알리지 않는다.
+            //   같은 창의 취소는 한 번만(lateSent) — 「없음」 통보문이 고쳐져 회색이 되살아났다가 다시 「없음」이 와도 되풀이하지 않는다(독립 검토 2027-01-01 재현).
+            const late = Object.fromEntries(Object.entries(prevLapsed).filter(([u, z]) => z.expMs > t && (st.lapseCancels || {})[u] === z.endMs && lateSent[u] !== z.endMs && !(st.lapsed || {})[u] && (!zones[u] || zones[u].derived)));   // derived = 딸린 구역만 특보라 화면용으로 채운 큰 해역(제 특보가 아니다)
+            if (!baseline) { try { r = push.diffToGroups(prev, prevMs, zones, t, st.lapsed, late); } catch (e) { diffError = String((e && e.message) || e); log('⚠ 바뀜 계산 실패 — 이번 회차 푸시를 건너뛴다: ' + diffError); } }
             // ① 화면 파일 먼저 — 푸시를 눌러 앱을 열었을 때 새 상태가 보이게
             try { writeTrees(prev && prevMs ? status.toTree(prev, prevMs) : st.current, st.current); }
             catch (e) { log('특보현황 파일 쓰기 실패(다음 분에 다시): ' + (e && e.message)); }
@@ -137,7 +142,9 @@ function createLive({
             else if (r.groups.length) log(`푸시 ${r.groups.length}묶음${sent ? '' : '(일부 실패 — 다음 분에 다시)'}: ${r.groups.map((g) => g.templateId + ' ' + g.items.map((i) => i.zones[0]).join('·')).join(' | ')}`);
             if (r.skipped.length) log('보내지 않은 바뀜: ' + r.skipped.map((x) => `${x.unit}(${x.templateId})`).join(', '));
             if (s.heldSinceMs) log('다시 받기 시작');
-            s = { active: true, lastOkMs: t, zones, log: entry ? (s.log || []).concat(entry).slice(-LOG_KEEP) : (s.log || []) };
+            if (!baseline && !diffError) for (const [u, z] of Object.entries(late)) lateSent[u] = z.endMs;
+            lateSent = Object.fromEntries(Object.entries(lateSent).filter(([, e]) => e + 24 * 3600e3 > t));   // 판정이 그 창을 기억하는 동안만(bulletin_status LAPSE_KNOW_MS)
+            s = { active: true, lastOkMs: t, zones, lapsed: st.lapsed || {}, lateSent, log: entry ? (s.log || []).concat(entry).slice(-LOG_KEEP) : (s.log || []) };
             save();
             // ③ 위치기반 경보 신호
             try { await dispatch(); } catch (e) { log('위치기반 경보 신호 실패(다른 동작 영향 없음): ' + (e && e.message)); }
