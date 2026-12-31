@@ -1,10 +1,14 @@
 {
- "ran_at": "2026-12-29 03:40 KST",
- "source": "인계문 /tmp/claude-0/-home-user-SEAGNAL/e3c845c7-710d-5699-9e9c-09a664c4febe/scratchpad/brief.txt",
+ "ran_at": "2026-12-30 03:25 KST",
+ "source": "인계문 /tmp/claude-0/-home-user-SEAGNAL/e0e0a956-5a2b-5b9c-9340-df5f4da43760/scratchpad/brief.md",
  "summary": {
   "행정규칙": {
-   "보류": 8,
-   "수집": 1
+   "보류": 13,
+   "수집": 2
+  },
+  "법령": {
+   "수집": 11,
+   "보류": 6
   }
  },
  "results": [
@@ -51,14 +55,6 @@
    "status": "보류(시행 전 20261231 — 그날 뒤에 다시 돌린다)"
   },
   {
-   "id": "chg_20261227_08a0fa",
-   "kind": "admrul_amended",
-   "layer": "행정규칙",
-   "title": "수산물 등의 검정에 관한 세부요령",
-   "status": "수집",
-   "note": "옛 판번호 2100000200163 로 찾은 1파일 — 갱신 local_server/knowledge/legal/raw/12_수산물유통/농수산물품질관리법/행정규칙/수산물등의검정에관한세부요령.txt · 별표: 실패 1"
-  },
-  {
    "id": "chg_20261227_2da34a",
    "kind": "admrul_unknown_new",
    "layer": "행정규칙",
@@ -70,6 +66,202 @@
    "kind": "admrul_unknown_new",
    "layer": "행정규칙",
    "title": "천연기념물(식물) 관리지침",
+   "status": "보류(시행 전 20270101 — 그날 뒤에 다시 돌린다)"
+  },
+  {
+   "id": "chg_20261230_688286",
+   "kind": "law_pending",
+   "layer": "법률",
+   "title": "농수산물의 원산지 표시 등에 관한 법률",
+   "status": "수집",
+   "note": "✓ 수집 농수산물의원산지표시등에관한법률 법률 시행 20270630 MST 293577 → local_server/knowledge/legal/raw/12_수산물유통/농수산물의원산지표시등에관한법률/_대기/20270630/법률.txt (22,394자)"
+  },
+  {
+   "id": "chg_20261230_b1a4f5",
+   "kind": "law_amended",
+   "layer": "시행규칙",
+   "title": "농수산물 품질관리법",
+   "status": "보류(별표에 사람작업)",
+   "note": "{\"old_mst\": \"287721\", \"new_mst\": \"293659\", \"old_eff\": \"20260626\", \"new_eff\": \"20261229\", \"old_chars\": 64275, \"new_chars\": 64791, \"old_has_budchik\": true, \"new_has_budchik\": true, \"status\": \"보류(별표에 사람작업)\", \"byl_marks\": [\"시행규칙_별표25.txt\"]}"
+  },
+  {
+   "id": "chg_20261230_aa9ae2",
+   "kind": "law_amended",
+   "layer": "시행규칙",
+   "title": "농수산물 품질관리법",
+   "status": "보류(별표에 사람작업)",
+   "note": "{\"old_mst\": \"287721\", \"new_mst\": \"293725\", \"old_eff\": \"20260626\", \"new_eff\": \"20261229\", \"old_chars\": 64275, \"new_chars\": 64791, \"old_has_budchik\": true, \"new_has_budchik\": true, \"status\": \"보류(별표에 사람작업)\", \"byl_marks\": [\"시행규칙_별표25.txt\"]}"
+  },
+  {
+   "id": "chg_20261230_df04d3",
+   "kind": "law_amended",
+   "layer": "시행령",
+   "title": "농수산물 품질관리법",
+   "status": "수집",
+   "note": "갱신"
+  },
+  {
+   "id": "chg_20261230_8ce62d",
+   "kind": "law_pending",
+   "layer": "시행령",
+   "title": "수산부산물 재활용 촉진에 관한 법률",
+   "status": "수집",
+   "note": "✓ 수집 수산부산물재활용촉진에관한법률 시행령 시행 20271230 MST 293509 → local_server/knowledge/legal/raw/12_수산물유통/수산부산물재활용촉진에관한법률/_대기/20271230/시행령.txt (7,275자)",
+   "staged": true
+  },
+  {
+   "id": "chg_20261230_cbcd0c",
+   "kind": "law_pending",
+   "layer": "법률",
+   "title": "수산업협동조합법",
+   "status": "수집",
+   "note": "✓ 수집 수산업협동조합법 법률 시행 20280301 MST 293627 → local_server/knowledge/legal/raw/05_수산어업/수산업협동조합법/_대기/20280301/법률.txt (117,006자)",
+   "staged": true
+  },
+  {
+   "id": "chg_20261230_e5c29e",
+   "kind": "law_amended",
+   "layer": "시행규칙",
+   "title": "수상레저안전법",
+   "status": "보류(meta MST 291899 ≠ 보고서 288095)",
+   "note": "{\"status\": \"보류(meta MST 291899 ≠ 보고서 288095)\"}"
+  },
+  {
+   "id": "chg_20261230_0789d2",
+   "kind": "law_amended",
+   "layer": "시행령",
+   "title": "수상레저안전법",
+   "status": "수집",
+   "note": "갱신"
+  },
+  {
+   "id": "chg_20261230_d5271a",
+   "kind": "law_pending",
+   "layer": "시행령",
+   "title": "양식산업발전법",
+   "status": "수집",
+   "note": "✓ 수집 양식산업발전법 시행령 시행 20261231 MST 293507 → local_server/knowledge/legal/raw/05_수산어업/양식산업발전법/_대기/20261231/시행령.txt (47,497자)",
+   "staged": true
+  },
+  {
+   "id": "chg_20261230_075560",
+   "kind": "law_pending",
+   "layer": "시행령",
+   "title": "어촌ㆍ어항법",
+   "status": "수집",
+   "note": "✓ 수집 어촌ㆍ어항법 시행령 시행 20270101 MST 293409 → local_server/knowledge/legal/raw/10_항만물류/어촌ㆍ어항법/_대기/20270101/시행령.txt (36,260자)",
+   "staged": true
+  },
+  {
+   "id": "chg_20261230_2e3f30",
+   "kind": "law_pending",
+   "layer": "시행규칙",
+   "title": "폐기물관리법",
+   "status": "수집",
+   "note": "✓ 수집 폐기물관리법 시행규칙 시행 20270630 MST 293705 → local_server/knowledge/legal/raw/15_관련타부처/폐기물관리법/_대기/20270630/시행규칙.txt (148,503자)",
+   "staged": true
+  },
+  {
+   "id": "chg_20261230_cd6db3",
+   "kind": "law_amended",
+   "layer": "시행규칙",
+   "title": "폐기물관리법",
+   "status": "보류(meta MST 291947 ≠ 보고서 289271)",
+   "note": "{\"status\": \"보류(meta MST 291947 ≠ 보고서 289271)\"}"
+  },
+  {
+   "id": "chg_20261230_1de7d5",
+   "kind": "law_amended",
+   "layer": "시행규칙",
+   "title": "항만운송사업법",
+   "status": "보류(meta MST 291199 ≠ 보고서 288187)",
+   "note": "{\"status\": \"보류(meta MST 291199 ≠ 보고서 288187)\"}"
+  },
+  {
+   "id": "chg_20261230_77d4cb",
+   "kind": "law_pending",
+   "layer": "시행령",
+   "title": "항만운송사업법",
+   "status": "수집",
+   "note": "✓ 수집 항만운송사업법 시행령 시행 20270101 MST 293411 → local_server/knowledge/legal/raw/10_항만물류/항만운송사업법/_대기/20270101/시행령.txt (16,415자)",
+   "staged": true
+  },
+  {
+   "id": "chg_20261230_3d80f7",
+   "kind": "law_amended",
+   "layer": "시행령",
+   "title": "항만운송사업법",
+   "status": "보류(meta MST 292679 ≠ 보고서 256817)",
+   "note": "{\"status\": \"보류(meta MST 292679 ≠ 보고서 256817)\"}"
+  },
+  {
+   "id": "chg_20261230_491f62",
+   "kind": "law_pending",
+   "layer": "시행령",
+   "title": "해운법",
+   "status": "수집",
+   "note": "✓ 수집 해운법 시행령 시행 20270101 MST 293407 → local_server/knowledge/legal/raw/04_선박해운/해운법/_대기/20270101/시행령.txt (34,994자)",
+   "staged": true
+  },
+  {
+   "id": "chg_20261230_e351ad",
+   "kind": "law_amended",
+   "layer": "시행령",
+   "title": "해운법",
+   "status": "수집",
+   "note": "갱신"
+  },
+  {
+   "id": "chg_20261230_602b62",
+   "kind": "admrul_unknown_new",
+   "layer": "행정규칙",
+   "title": "수산자원보호 직접지불금의 준수의무 및 총톤수 구분 기준 고시",
+   "status": "보류(관련 법 2개 — 둘 폴더를 사람이 정한다: --place chg_20261230_602b62=<법slug>)",
+   "note": "수산업법 · 수산자원관리법"
+  },
+  {
+   "id": "chg_20261230_b08d8f",
+   "kind": "admrul_amended",
+   "layer": "행정규칙",
+   "title": "어선원 및 어선 재해보상보험 보험료율과 보험료율 특례에 따른 보험료율 증감표",
+   "status": "보류(시행 전 20270101 — 그날 뒤에 다시 돌린다)"
+  },
+  {
+   "id": "chg_20261230_70e93d",
+   "kind": "admrul_unknown_new",
+   "layer": "행정규칙",
+   "title": "해양경찰교육원과 소속기관 위임·전결 규칙",
+   "status": "수집",
+   "note": "local_server/knowledge/legal/raw/07_해양환경생태/해양환경관리법/행정규칙/해양경찰교육원과소속기관위임·전결규칙.txt · 별표: 새로썼다 2"
+  },
+  {
+   "id": "chg_20261230_94ba51",
+   "kind": "admrul_unknown_new",
+   "layer": "행정규칙",
+   "title": "해양경찰교육원과 소속기관 사무분장 규칙",
+   "status": "수집",
+   "note": "local_server/knowledge/legal/raw/07_해양환경생태/해양환경관리법/행정규칙/해양경찰교육원과소속기관사무분장규칙.txt · 별표: 별표없음 1"
+  },
+  {
+   "id": "chg_20261230_b27b8a",
+   "kind": "admrul_unknown_new",
+   "layer": "행정규칙",
+   "title": "동해지방해양경찰청과 그 소속기관 위임전결 규칙",
+   "status": "보류(관련 법 3개 — 둘 폴더를 사람이 정한다: --place chg_20261230_b27b8a=<법slug>)",
+   "note": "출입국관리법 · 해상교통안전법 · 해양환경관리법"
+  },
+  {
+   "id": "chg_20261230_2ae170",
+   "kind": "admrul_unknown_new",
+   "layer": "행정규칙",
+   "title": "천연기념물 식물 후계목 육성 및 보급에 관한 지침",
+   "status": "보류(시행 전 20270101 — 그날 뒤에 다시 돌린다)"
+  },
+  {
+   "id": "chg_20261230_cf941e",
+   "kind": "admrul_unknown_new",
+   "layer": "행정규칙",
+   "title": "천연보호구역 보존·관리 지침",
    "status": "보류(시행 전 20270101 — 그날 뒤에 다시 돌린다)"
   }
  ]

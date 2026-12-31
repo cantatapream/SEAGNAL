@@ -1,0 +1,9 @@
+{
+ "script": "collect_pending_law",
+ "stamp": "20261229-184159-335",
+ "files": [
+  "local_server/knowledge/legal/raw/15_관련타부처/폐기물관리법/_대기/20270101/시행규칙.txt",
+  "local_server/knowledge/legal/raw/15_관련타부처/폐기물관리법/_대기/20270101/_meta.json",
+  "local_server/knowledge/legal/_dashboard/pending_index.json"
+ ]
+}
