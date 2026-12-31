@@ -1,0 +1,142 @@
+'use strict';
+/**
+ * 「예고시간 지남」 검사 — 예비특보가 발표도 취소도 없이 예고한 시간을 넘긴 때와, 실제로 취소된 때를 가르는가.
+ * 실행: node local_server/scripts/test_prelim_lapsed.js   (scripts/refactor/verify_all.sh SUITES 에 등록)
+ * 사용자 2026-12-31: 「여기에 어떤 해역의 예고시간이 지났는지를 명시해야할 것 같아. 또한 아코디언에서 바로 삭제가 아니라 회색처리」 → 시안·6시간 승인 「좋아.」
+ * 사례: 2026-12-31 제주청 예비 제12-33·34·35호(안쪽먼바다 06~12시) → 12:10 「취소」 푸시 → 12:30 제12-93호 풍랑주의보 발표.
+ * [연계] → services/bulletin_status(compute 의 lapsed·trails) · services/bulletin_push(diffToGroups) · services/push_helpers(generateMessage) ·
+ *          화면: client/js/forecast/alerts/prelim_lapsed.js · render.js(Chromium). 시각은 고정값만 쓴다(화면 문항은 만료 시각만 지금 기준).
+ */
+const path = require('path'), S = require('../services/bulletin_status'), P = require('../services/bulletin_push'), PH = require('../services/push_helpers');
+let pass = 0, fail = 0;
+const ok = (n, c, x) => { if (c) { pass++; console.log('  ✅ ' + n); } else { fail++; console.log('  ❌ ' + n + (x !== undefined ? ' — ' + JSON.stringify(x).slice(0, 500) : '')); } };
+const K = (s) => Date.parse(s.replace(' ', 'T') + '+09:00'), M = 60e3;
+const mk = (rpt) => (ho, tmIn, o, wrnFc) => ({ office: '제주청', rpt, result: Object.assign({ t1Title: ho, tmFc: tmIn + ':00.0', tmIn: tmIn + ':30.0', t1: '', t2: '', t3: '', t4: '', t6: 'o 없음', t7: 'o 없음', other: 'o 없음', wrnFc: wrnFc || '' }, o) });
+const W = mk('6'), Y0 = mk('7'), Y = (ho, tmIn, rows, fc) => Y0(ho, tmIn, { t4: '(1) 풍랑 예비특보\n' + rows.map((r) => 'o ' + r).join('\n') }, fc);
+const SE = '제주도남동쪽안쪽먼바다', SW = '제주도남서쪽안쪽먼바다', AM = '12월 31일 오전(06시~12시) : ', PM = '12월 31일 오후(12시~18시) : ', NT = '12월 31일 밤(18시~24시) : ';
+const y33 = Y('제12-33호', '2026-12-30 04:00', [AM + SE + ', ' + SW]);
+const y34 = Y('제12-34호', '2026-12-30 16:10', [AM + SE + ', ' + SW, NT + '제주도앞바다(제주도북부앞바다)']);
+const w93 = W('제12-93호', '2026-12-31 12:26', { t2: `(1) 풍랑주의보 발표 : ${SE}, ${SW}`, t3: '(1) 풍랑주의보 발표 : 2026년 12월 31일 15시 00분', t4: '(1) 풍랑주의보 발표\n  o 해제 예고: 3일 오전(09시~12시)' });
+/** 두 시각을 견줘 나가는 푸시 */
+const push = (l0, t0, l1, t1, c1 = [], d1 = []) => { const a = S.compute(l0, t0), b = S.compute(l1, t1, c1, d1); return P.diffToGroups(a.zones, t0, b.zones, t1, b.lapsed).groups; };
+const at = (h) => K('2026-12-31 ' + h), names = (r) => Object.keys(r.lapsed).filter((u) => r.lapsed[u].expMs > r.at).sort().join();   // 화면에 보일 것(서버 주소도 expMs 로 거른다)
+const both = [SE, SW].sort().join();
+
+S.compute = ((f) => (l, t, ...a) => Object.assign(f(l, t, ...a), { at: t }))(S.compute);
+
+console.log('A. 2026-12-31 제주 사례');
+{
+    const L = [y33, y34];
+    ok('12:09 까지는 예비 그대로(10분 기다림) — 지남 목록은 비어 있다', S.compute(L, at('12:09')).zones[SE].kind === 'yebi' && !names(S.compute(L, at('12:09'))));
+    const r = S.compute(L, at('12:10'));
+    ok('12:10 예비가 빠지고 두 해역이 「예고시간 지남」', !r.zones[SE] && names(r) === both, r.lapsed);
+    ok('발표시각은 처음 실린 통보문 · 예고시간 · 끝난 뒤 6시간까지', r.lapsed[SE].tmFc === '2026년 12월 30일 04시 00분' && r.lapsed[SE].tmEf === '2026년 12월 31일 오전(06시~12시)' && r.lapsed[SE].expMs === at('18:00'), r.lapsed[SE]);
+    ok('📋 가 열 통보문이 남는다', r.trails[SE] && r.trails[SE].list[0].ho === '제12-33호', r.trails[SE]);
+    const g = push(L, at('12:09'), L, at('12:10')), m = PH.generateMessage(Object.assign({ showChildZones: true }, g[0]));
+    ok('푸시 = 「시간 지남」 한 통', g.length === 1 && g[0].templateId === 'prelim_lapsed' && m.title === '⏱ 풍랑 예비특보 시간 지남', g);
+    ok('글: 해역 · 예고시간 · 끝줄', /^ㅇ제주도남(동|서)쪽안쪽먼바다, 제주도남(동|서)쪽안쪽먼바다\n   - 예고시간 : 12월 31일 06시~12시\n※ 특보 발표 없이 예고시간이 지났습니다\. 이후 발표될 수 있습니다\.$/.test(m.body), m.body);
+    ok('17:59 까지 남고 18:00 에 사라진다', names(S.compute(L, at('17:59'))) === both && !names(S.compute(L, at('18:00'))));
+    ok('12:26 주의보 발표 → 바로 빠진다', !names(S.compute([...L, w93], at('12:27'))) && S.compute([...L, w93], at('12:27')).zones[SE].kind === 'formal');
+}
+console.log('B. 기다리는 10분 동안 · 그 앞뒤에 다른 일이 일어남');
+{
+    const L = [y33, y34], cancel = (t) => W('제12-95호', '2026-12-31 ' + t, { t1: '풍랑예비특보 해제', t2: `${SE}, ${SW}`, t3: '(1) 풍랑예비특보 해제 : 2026년 12월 31일 ' + t.replace(':', '시 ') + '분' });
+    ok('(전제) 해제 통보문을 예비 해제로 읽는다', S.yebiReleaseUnits(cancel('11:00').result).has(SE));
+    let g = push(L, at('10:59'), [...L, cancel('11:00')], at('11:01'));
+    ok('창 안에서 취소 통보문 → 종전대로 「취소」, 회색도 없다', g.length === 1 && g[0].templateId === 'prelim_cancel' && !names(S.compute([...L, cancel('11:00')], at('12:30'))), g);
+    g = push(L, at('12:04'), [...L, cancel('12:05')], at('12:06'));
+    ok('기다리는 동안 취소 통보문 → 「취소」', g.length === 1 && g[0].templateId === 'prelim_cancel', g);
+    ok('회색으로 남은 뒤에 온 취소 통보문 → 바로 빠진다', !names(S.compute([...L, cancel('13:00')], at('13:01'))));
+    const omitIn = Y('제12-35호', '2026-12-31 11:00', [NT + '제주도앞바다(제주도북부앞바다)']);
+    g = push(L, at('10:59'), [...L, omitIn], at('11:01'));
+    ok('창이 끝나기 전에 새 목록에서 빠짐 → 「취소」, 회색 없음', g.length === 1 && g[0].templateId === 'prelim_cancel' && !names(S.compute([...L, omitIn], at('12:30'))), g);
+    const omitAfter = Y('제12-35호', '2026-12-31 12:05', [NT + '제주도앞바다(제주도북부앞바다)']);
+    g = push(L, at('12:04'), [...L, omitAfter], at('12:06'));
+    ok('창이 끝난 뒤 새 목록에서 빠짐 → 「시간 지남」(지난 창은 새 목록에 안 적는 것이 당연하다)', g.length === 1 && g[0].templateId === 'prelim_lapsed', g);
+    const ext = Y('제12-35호', '2026-12-31 12:05', [PM + SE + ', ' + SW]);
+    ok('창이 끝난 뒤 연장 → 예비로 이어지고 회색 없음', !names(S.compute([...L, ext], at('12:30'))) && S.compute([...L, ext], at('12:30')).zones[SE].kind === 'yebi');
+    ok('연장한 창을 13시에 취소 → 앞 창이 회색으로 되살아나지 않는다', !names(S.compute([...L, ext, cancel('13:00')], at('13:01'))));
+    const ext2 = Y('제12-36호', '2026-12-31 13:00', [NT + '제주도앞바다(제주도북부앞바다)']);
+    ok('연장한 창이 새 목록에서 빠짐 → 앞 창이 회색으로 되살아나지 않는다', !names(S.compute([...L, ext, ext2], at('13:01'))));
+    const cand = [{ 종류: '예비취소', zones: [SE], office: '제주청', ho: '제12-35호', inMs: at('11:00') }];
+    ok('참고사항으로 취소된 해역은 회색이 아니다(다른 해역은 회색)', names(S.compute(L, at('12:10'), cand)) === SW, S.compute(L, at('12:10'), cand).lapsed);
+    const dec = [{ id: 'd1', action: '예비취소', office: '제주청', at: at('12:05'), units: [SE] }];
+    ok('관리자가 취소한 해역도 회색이 아니다', names(S.compute(L, at('12:10'), [], dec)) === SW);
+}
+{
+    const N = '제주도북부앞바다', y26 = Y('제12-26호', '2026-12-20 16:04', ['12월 20일 밤(18시~24시) : 제주도앞바다(제주도북부앞바다, 제주도남부앞바다)']);
+    const y27 = Y0('제12-27호', '2026-12-21 00:00', { t4: 'o 없음', other: 'o 오늘(20일) 밤으로 예정되었던 제주도북부앞바다의 풍랑 예비특보는 발표 가능성이 낮아져 해제하나, 내일(21일) 오전까지 바람이 강하게 불고 물결이 높게 일겠으니, 항해나 조업하는 선박은 각별히 유의하기 바랍니다.' });
+    const t = K('2026-12-21 00:01'), g = push([y26], t - M, [y26, y27], t), of = (id) => g.filter((x) => x.templateId === id).flatMap((x) => x.items.map((i) => i.zones[0])).join();
+    ok('실자료 제12-27호: 창이 끝난 직후 참고사항으로 취소 → AI 해석 전이라도 그 해역은 「취소」, 글에 없는 해역은 「시간 지남」', of('prelim_cancel') === N && of('prelim_lapsed') === '제주도남부앞바다', g);
+    const add = Y0('제12-27호', '2026-12-21 00:00', { t4: 'o 없음', other: '<예비특보 추가 발표 현황>\n(1) 강풍 예비특보\no 12월 21일 밤(18시~24시) : 제주도' });
+    ok('취소 말이 없는 참고사항은 영향 없음', push([y26], t - M, [y26, add], t).every((x) => x.templateId === 'prelim_lapsed'));
+    // 독립 검토 2026-12-31 재현 셋
+    const L = [y33, y34], note = (o) => W('제12-88호', '2026-12-31 11:00', { t2: '(1) 한파주의보 발표 : 제주도(제주도산지)', other: o }), at10 = (x) => names(S.compute([...L, x], at('12:10')));
+    ok('육상 강풍 예비의 취소 문장은 바다 예비의 취소가 아니다', at10(note('o 오늘(31일) 오전으로 예고되었던 제주도산지의 강풍 예비특보는 발표 가능성이 낮아져 해제합니다.')) === both);
+    ok('해역 이름 없는 풍랑 취소 문장은 취소로 본다', at10(note('o 위 해역의 풍랑 예비특보는 발표 가능성이 낮아져 해제합니다.')) === '');
+    ok('묶음 이름·강풍과 함께 적힌 취소 문장도 취소', at10(note('o 오늘(31일) 오전으로 예고된 제주도남쪽안쪽먼바다의 풍랑예비특보와 제주도산지의 강풍예비특보는 발표 가능성이 낮아져 해제하나, 물결이 1.5~2.5m로 일겠습니다.')) === '');
+    const W1 = '제주도서부앞바다', ys = Y('제12-33호', '2026-12-30 04:00', [AM + `제주도앞바다(${W1})`]), kidNote = note('o 제주도서부앞바다 중 북서연안바다와 남서연안바다의 풍랑 예비특보를 해제하나, 유의하기 바랍니다.');
+    ok('「A 중 연안바다」만 취소 → 부모 A 는 시간 지남', names(S.compute([ys, kidNote], at('12:10'))).split(',').includes(W1), names(S.compute([ys, kidNote], at('12:10'))));
+    const gap = push(L, at('05:00'), L, at('18:30'));
+    ok('통보문을 오래 못 받다 돌아와 창 끝 6시간이 넘었어도 「시간 지남」 · 회색 카드는 없다', gap.length === 1 && gap[0].templateId === 'prelim_lapsed' && !names(S.compute(L, at('18:30'))) && !S.compute(L, at('18:30')).trails[SE], gap);
+}
+console.log('C. 정식 특보를 거친 예비');
+{
+    const w = W('제12-90호', '2026-12-31 07:00', { t2: `(1) 풍랑주의보 발표 : ${SE}`, t3: '(1) 풍랑주의보 발표 : 2026년 12월 31일 08시 00분' });
+    const off = W('제12-91호', '2026-12-31 12:30', { t2: `(1) 풍랑주의보 해제 : ${SE}`, t3: '(1) 풍랑주의보 해제 : 2026년 12월 31일 13시 00분' });
+    ok('특보로 넘어간 예비는 그 특보가 해제된 뒤에도 회색이 아니다', names(S.compute([y33, y34, w, off], at('13:01'))) === SW);
+    const old = W('제12-80호', '2026-12-29 07:00', { t2: `(1) 풍랑주의보 발표 : ${SE}`, t3: '(1) 풍랑주의보 발표 : 2026년 12월 29일 08시 00분' });
+    ok('앞 특보가 발효 중인 동안 끝난 예비도 회색이 아니다', names(S.compute([old, y33, off], at('13:01'))) === SW, S.compute([old, y33, off], at('13:01')).lapsed);
+    const back = W('제12-81호', '2026-12-30 20:00', { t2: `(1) 풍랑주의보 해제 : ${SE}`, t3: '(1) 풍랑주의보 해제 : 2026년 12월 30일 21시 00분' });
+    ok('앞 특보가 예고시간 전에 끝났으면 회색', names(S.compute([old, y33, back], at('12:10'))) === both);
+}
+console.log('D. 딸린 구역 · 예고시간이 다른 해역');
+{
+    const N = '제주도북부앞바다', y = Y('제12-33호', '2026-12-30 04:00', [AM + `제주도앞바다(${N})`, '12월 31일 오전(09시~12시) : ' + SE]);
+    const g = push([y], at('12:09'), [y], at('12:10')), m = g[0] && PH.generateMessage(Object.assign({ showChildZones: true }, g[0]));
+    ok('부모와 함께 지난 딸린 구역은 부모 한 줄에 묶인다 · 예고시간이 다르면 줄을 나눈다', g.length === 1 && g[0].items.length === 2 && m.body.split('\n').length === 5 && m.body.includes('ㅇ' + N + '\n   - 예고시간 : 12월 31일 06시~12시') && m.body.includes('ㅇ' + SE + '\n   - 예고시간 : 12월 31일 09시~12시'), m);
+    const kid = Y('제12-40호', '2026-12-30 04:00', [AM + '제주도동부앞바다(우도연안바다)'], '02'), gk = push([kid], at('12:09'), [kid], at('12:10'));
+    ok('딸린 구역만 지나면 자식 전용 종류 — 끈 사람에게는 빈 글', gk.length === 1 && gk[0].templateId === 'child_prelim_lapsed' && PH.generateMessage(Object.assign({ showChildZones: true }, gk[0])).body.includes('(우도연안바다만)') && PH.generateMessage(gk[0]).title === '', gk);
+}
+
+(async () => {
+    console.log('E. 화면 — 회색 카드(Chromium)');
+    const express = require('express'), { chromium } = require('playwright'), root = path.join(__dirname, '..', '..');
+    let browser, server;
+    try {
+        const A = (lv) => ({ wrnTp: '풍랑', wrnTpNm: '풍랑', wrnLvl: lv, wrnLvlNm: lv, tmFc: '2026년 01월 01일 01시 00분', tmEf: '2026년 01월 01일 03시 00분', tmYn: '', tmCc: '', clrNtcTm: '', source: 'BULLETIN' });
+        const TREE = { 제주도: { 제주도먼바다: { 제주도남동쪽바깥먼바다: { current: A('주의보'), upcoming: null, history: [], children: {} } } } };
+        const g = (zone, exp) => ({ zone, type: '풍랑', tmFc: '2026년 12월 30일 04시 00분', tmEf: '2026년 12월 31일 오전(06시~12시)', expMs: Date.now() + exp });
+        const app = express();
+        app.get('/api/weather-alerts', (q, r) => r.json({ updatedAt: new Date().toISOString(), previous: TREE, current: TREE }));
+        app.get('/api/zone-escalations', (q, r) => r.json({ at: Date.now(), items: {}, lapsed: [g(SE, 3600e3), g('제주도남동쪽바깥먼바다', 3600e3), g(SW, -1000), g('동해중부바깥먼바다', 3600e3), g('강원북부앞바다', 3600e3)] }));
+        app.get('/', (q, r) => r.sendFile(path.join(root, 'client/index2.html')));
+        app.use(express.static(path.join(root, 'client')));
+        app.use('/api', (q, r) => r.status(404).json({ ok: false }));
+        server = app.listen(0, '127.0.0.1'); await new Promise((r) => server.once('listening', r));
+        const base = 'http://127.0.0.1:' + server.address().port, exe = process.env.PW_CHROME || process.env.SIM_CHROMIUM || process.env.CHROMIUM_EXECUTABLE;
+        browser = await chromium.launch(Object.assign({ headless: true }, exe ? { executablePath: exe } : {}));
+        const page = await (await browser.newContext({ viewport: { width: 412, height: 915 }, deviceScaleFactor: 2, timezoneId: 'Asia/Seoul' })).newPage();
+        await page.route('**/*', (r) => r.request().url().startsWith(base) ? r.continue() : r.abort());
+        await page.goto(base + '/?tab=weather-alert-section');
+        await page.waitForFunction(() => document.querySelectorAll('#jeju-sea-list .alert-card').length >= 2, null, { timeout: 30000 });
+        const v = await page.evaluate(() => ({
+            jeju: [...document.querySelectorAll('#jeju-sea-list .alert-card')].map((c) => c.dataset.zone + (c.classList.contains('prelim-lapsed') ? ':회색' : '')),
+            jejuN: document.getElementById('jeju-count').textContent, eastN: document.getElementById('east-count').textContent,
+            eastShown: document.getElementById('east-sea-list').parentElement.style.display !== 'none', westShown: document.getElementById('west-sea-list').parentElement.style.display !== 'none',
+            head: document.querySelector('#main-accordion-header .header-status').textContent,
+        }));
+        ok('특보 카드 다음에 회색 카드 · 특보가 있는 해역과 6시간이 지난 해역은 회색으로 안 나온다', v.jeju.join() === '제주도남동쪽바깥먼바다,' + SE + ':회색', v);
+        ok('개수에는 넣지 않는다(1개 해역 · 발효 1건)', v.jejuN === '1개 해역' && v.head.replace(/\s/g, '') === '발효1건', v);
+        ok('회색만 있는 바다도 보인다(회색 뱃지) · 아무것도 없는 바다는 숨긴다', v.eastShown && v.eastN === '예고시간 지남 2' && !v.westShown, v);
+        await page.evaluate((z) => document.querySelector(`.alert-card[data-zone="${z}"]`).click(), SE);
+        const d = await page.evaluate((z) => { const x = document.querySelector(`.alert-card[data-zone="${z}"] .alert-details`); return { hidden: x.classList.contains('hidden'), t: x.textContent }; }, SE);
+        ok('누르면 예고시간과 안내가 펼쳐진다', !d.hidden && /06시~12시/.test(d.t) && d.t.includes('취소한 것은 아니며'), d);
+        if (process.env.SHOT) { await page.evaluate(() => { const s = document.getElementById('jeju-sea-list').parentElement; if (!s.classList.contains('open')) s.querySelector('.sea-header').click(); }); await page.waitForTimeout(900); await page.locator('#jeju-sea-list').locator('..').screenshot({ path: process.env.SHOT }); }
+        await page.evaluate(() => { window.setLapsedPrelims([]); renderApp(); });
+        ok('목록이 비면 회색 카드도 사라진다', await page.evaluate(() => !document.querySelector('.prelim-lapsed') && document.getElementById('east-sea-list').parentElement.style.display === 'none'));
+    } catch (e) { ok('화면 검사 실행', false, String((e && e.stack) || e)); }
+    finally { if (browser) await browser.close(); if (server) server.close(); }
+    console.log(`\n${pass} PASS / ${fail} FAIL`);
+    process.exit(fail ? 1 : 0);
+})();

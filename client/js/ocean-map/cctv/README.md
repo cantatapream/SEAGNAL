@@ -333,3 +333,7 @@ index.html 의 script 태그 순서를 따름 — 변경 금지 (번들러 없�
 - 묶음 안 CCTV 가 전부 `_cctvDown` 에 있으면 「○○ 외 N」 말풍선을 안 나옴 모양(빨간 테두리·사선 카메라·분홍 이름)으로 그린다. 하나라도 나오면 보통 묶음.
 - 이름 줄이기는 「외 N」이 붙은 말풍선(묶음)에만 — 안 나오는 묶음도 줄인다(`_grpBubble` full = !sub).
 - 시험: test_cctv_favcluster.js ⑫.
+
+## 위치 즐겨찾기 ★ 위 파고·바람 말풍선 (2026-12-29, 사용자 요청)
+- ★ 레이어(`_favLocStyle`)가 이름 라벨 대신 `window.FavWeather.styleFor(id, 축척)` 이 준 말풍선(이름·파고·풍향·풍속·「9시 예보」)을 그린다. null 이면 종전처럼 ★ + 이름.
+- 받기·저장·모양은 전부 `layers/fav_weather.js`. 말풍선은 ★ 피처의 스타일이라 누르면 ★ 를 누른 것과 같은 창이 열린다(`_handleFavLocClick` 그대로).

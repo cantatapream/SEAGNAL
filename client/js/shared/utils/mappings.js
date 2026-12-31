@@ -234,6 +234,7 @@ const BUOY_MAPPING = {
         { id: '22297', name: '가거도', type: 'B', lat: 34.03, lon: 125.21 },
         { id: '22500', name: '조도', type: 'C', lat: 34.29, lon: 126.11 },
         { id: '22481', name: '맹골수도', type: 'C', lat: 34.23, lon: 125.95 },
+        { id: '22527', name: '슬도', type: 'C', lat: 34.24, lon: 126.14 },
         { id: '959', name: '해수서', type: 'L', lat: 34.26, lon: 126.03 }
     ],
     '서해남부남쪽바깥먼바다': [

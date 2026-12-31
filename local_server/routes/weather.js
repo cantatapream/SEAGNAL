@@ -395,9 +395,9 @@ router.get('/api/kma-buoys', (req, res) => {
 });
 
 // 2-2. marine.kma.go.kr JSON endpoint 캐시 응답 (신규 2026-04-25)
-//   - 매시 정시 +3분 KST 에 scheduler.collectMarine* 가 저장한 JSON 을 그대로 반환
+//   - scheduler.collectMarine* 가 저장한 JSON 을 그대로 반환(기상부이·파고부이 10분마다, 등표 매시 3·13분)
 //   - 클라이언트(js/data.js fetchMarineBuoyData)가 sea_obs baseline 위에 머지
-// [신선도] marine 부이 3종 — 모두 매시 정시 +3분에 수집(60분 주기), 90분 안쪽이면 fresh.
+// [신선도] marine 부이 3종 — 90분 안쪽이면 fresh.
 //          stale 감지 시 각자의 scheduler.collectMarine*() 를 백그라운드로 트리거.
 // [HTTP 캐시] 정상 응답에만 max-age=600 (10분) 부착, "데이터 준비 중" 404 는 no-store.
 router.get('/api/marine-buoys', (req, res) => {
@@ -1191,8 +1191,14 @@ router.get('/api/zone-escalations', (req, res) => {
         });
         if (live.length) items[zone] = live;
     }
+    // [예고시간 지남 2026-12-31] 발표도 취소도 없이 시간창이 끝난 예비 — 화면이 회색 카드로 6시간 남긴다(client prelim_lapsed.js). 부모 해역만.
+    //   특보 자료를 MMIS 기준으로 되돌려 둔 동안에는 주지 않는다 — 그때 화면 목록은 MMIS 것이라 서로 어긋날 수 있다.
+    const lapsed = [];
+    if (fresh && require('../services/warning_source').isBulletin()) for (const [zone, z] of Object.entries((require('../services/bulletin_status').read() || {}).lapsed || {})) {
+        if (!z.parent || z.parent === zone) lapsed.push({ zone, type: z.type, tmFc: z.tmFc, tmEf: z.tmEf, expMs: z.expMs });
+    }
     res.set('Cache-Control', 'no-store');
-    res.json({ at: (st && st.at) || null, items, stale: !fresh || undefined });
+    res.json({ at: (st && st.at) || null, items, lapsed: lapsed.filter((z) => z.expMs > now), stale: !fresh || undefined });
 });
 
 // [통보문 기준 팝업] 원문 PDF 가 실제로 올라와 있는가 — 기상청 공개 파일 서버에 HEAD 한 번(MMIS 로그인·API 아님).

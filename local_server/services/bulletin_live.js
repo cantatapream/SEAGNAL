@@ -123,7 +123,7 @@ function createLive({
             const zones = st.zones;
             let r = { groups: [], skipped: [] }, diffError = null;
             //   견주다 예외가 나면 이번 회차 푸시만 건너뛰고 상태는 나아간다 — 그대로 두면 매분 같은 예외로 푸시·화면이 모두 멈춘다(독립 검토 2026-11-30). 기록에 남겨 관리자 화면에서 보이게 한다.
-            if (!baseline) { try { r = push.diffToGroups(prev, prevMs, zones, t); } catch (e) { diffError = String((e && e.message) || e); log('⚠ 바뀜 계산 실패 — 이번 회차 푸시를 건너뛴다: ' + diffError); } }
+            if (!baseline) { try { r = push.diffToGroups(prev, prevMs, zones, t, st.lapsed); } catch (e) { diffError = String((e && e.message) || e); log('⚠ 바뀜 계산 실패 — 이번 회차 푸시를 건너뛴다: ' + diffError); } }
             // ① 화면 파일 먼저 — 푸시를 눌러 앱을 열었을 때 새 상태가 보이게
             try { writeTrees(prev && prevMs ? status.toTree(prev, prevMs) : st.current, st.current); }
             catch (e) { log('특보현황 파일 쓰기 실패(다음 분에 다시): ' + (e && e.message)); }
