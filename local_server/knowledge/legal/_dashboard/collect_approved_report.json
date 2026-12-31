@@ -1,14 +1,10 @@
 {
- "ran_at": "2026-12-27 03:13 KST",
- "source": "인계문 /tmp/claude-0/-home-user-SEAGNAL/20e3a00b-6e1c-5c49-bcdb-c7a6461a530a/scratchpad/brief.md",
+ "ran_at": "2026-12-29 03:40 KST",
+ "source": "인계문 /tmp/claude-0/-home-user-SEAGNAL/e3c845c7-710d-5699-9e9c-09a664c4febe/scratchpad/brief.txt",
  "summary": {
   "행정규칙": {
-   "보류": 9,
-   "이미 현행": 2,
-   "수집": 2
-  },
-  "법령": {
-   "이미 현행": 1
+   "보류": 8,
+   "수집": 1
   }
  },
  "results": [
@@ -55,51 +51,12 @@
    "status": "보류(시행 전 20261231 — 그날 뒤에 다시 돌린다)"
   },
   {
-   "id": "chg_20261227_110062",
-   "kind": "law_amended",
-   "layer": "시행규칙",
-   "title": "해상교통안전법",
-   "status": "이미 현행",
-   "note": "MST 293561"
-  },
-  {
-   "id": "chg_20261227_d001ea",
-   "kind": "admrul_amended",
-   "layer": "행정규칙",
-   "title": "수산자원의 포획금지기간에 관한 고시",
-   "status": "이미 현행",
-   "note": "1파일"
-  },
-  {
    "id": "chg_20261227_08a0fa",
    "kind": "admrul_amended",
    "layer": "행정규칙",
    "title": "수산물 등의 검정에 관한 세부요령",
-   "status": "보류(시행 전 20261229 — 그날 뒤에 다시 돌린다)"
-  },
-  {
-   "id": "chg_20261227_314e13",
-   "kind": "admrul_amended",
-   "layer": "행정규칙",
-   "title": "고속선 기준",
-   "status": "이미 현행",
-   "note": "1파일"
-  },
-  {
-   "id": "chg_20261227_e1ee80",
-   "kind": "admrul_unknown_new",
-   "layer": "행정규칙",
-   "title": "해양포유류 혼획저감장치에 관한 고시",
    "status": "수집",
-   "note": "local_server/knowledge/legal/raw/05_수산어업/수산업법/행정규칙/해양포유류혼획저감장치에관한고시.txt · 별표: 새로썼다 2"
-  },
-  {
-   "id": "chg_20261227_f76ede",
-   "kind": "admrul_unknown_new",
-   "layer": "행정규칙",
-   "title": "해파리 배출망에 관한 고시",
-   "status": "수집",
-   "note": "local_server/knowledge/legal/raw/05_수산어업/수산업법/행정규칙/해파리배출망에관한고시.txt · 별표: 새로썼다 2"
+   "note": "옛 판번호 2100000200163 로 찾은 1파일 — 갱신 local_server/knowledge/legal/raw/12_수산물유통/농수산물품질관리법/행정규칙/수산물등의검정에관한세부요령.txt · 별표: 실패 1"
   },
   {
    "id": "chg_20261227_2da34a",
