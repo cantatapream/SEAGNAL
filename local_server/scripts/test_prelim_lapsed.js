@@ -98,6 +98,13 @@ console.log('D. 딸린 구역 · 예고시간이 다른 해역');
     const kid = Y('제12-40호', '2026-12-30 04:00', [AM + '제주도동부앞바다(우도연안바다)'], '02'), gk = push([kid], at('12:09'), [kid], at('12:10'));
     ok('딸린 구역만 지나면 자식 전용 종류 — 끈 사람에게는 빈 글', gk.length === 1 && gk[0].templateId === 'child_prelim_lapsed' && PH.generateMessage(Object.assign({ showChildZones: true }, gk[0])).body.includes('(우도연안바다만)') && PH.generateMessage(gk[0]).title === '', gk);
 }
+{   // 실자료 2027-01-01 부산 — 예비(31일 18~24시, 부모 이름 = 딸린 구역 포함) 뒤 정식 발표가 일부 딸린 구역을 「제외」(부산 제12-86호)
+    const B = (b) => Object.assign(b, { office: '부산청' }), BS = '부산앞바다';
+    const yb = B(Y('제12-13호', '2026-12-30 16:10', [NT + `남해동부앞바다(${BS})`])), wb = B(W('제12-86호', '2026-12-31 23:05', { t2: `(1) 풍랑주의보 발표 : 남해동부앞바다(${BS})\n o ${BS}(서부평수구역 제외)`, t3: '(1) 풍랑주의보 발표 : 2027년 01월 01일 01시 00분' }));
+    const L = [yb, wb], t = K('2027-01-01 00:10'), r = S.compute(L, t), g = push(L, t - M, L, t);
+    ok('발표에서 빠진 서부평수구역만 시간 지남 · 부모와 나머지는 특보 그대로', names(r) === BS + '중서부평수구역' && r.lapsed[names(r)].parent === BS && r.zones[BS].kind === 'formal' && r.zones[BS + '중동부평수구역'].kind === 'formal', [names(r), Object.keys(r.zones)]);
+    ok('푸시는 「부산앞바다(서부평수구역만)」', g.length === 1 && g[0].templateId === 'child_prelim_lapsed' && PH.generateMessage(Object.assign({ showChildZones: true }, g[0])).body.startsWith('ㅇ부산앞바다(서부평수구역만)\n   - 예고시간 : 12월 31일 18시~24시'), g);
+}
 
 (async () => {
     console.log('E. 화면 — 회색 카드(Chromium)');
@@ -105,11 +112,12 @@ console.log('D. 딸린 구역 · 예고시간이 다른 해역');
     let browser, server;
     try {
         const A = (lv) => ({ wrnTp: '풍랑', wrnTpNm: '풍랑', wrnLvl: lv, wrnLvlNm: lv, tmFc: '2026년 01월 01일 01시 00분', tmEf: '2026년 01월 01일 03시 00분', tmYn: '', tmCc: '', clrNtcTm: '', source: 'BULLETIN' });
-        const TREE = { 제주도: { 제주도먼바다: { 제주도남동쪽바깥먼바다: { current: A('주의보'), upcoming: null, history: [], children: {} } } } };
+        const TREE = { 남해: { 남해동부앞바다: { 부산앞바다: { current: A('주의보'), upcoming: null, history: [], children: { 부산앞바다중동부평수구역: A('주의보') } } } }, 제주도: { 제주도먼바다: { 제주도남동쪽바깥먼바다: { current: A('주의보'), upcoming: null, history: [], children: {} } } } };
         const g = (zone, exp) => ({ zone, type: '풍랑', tmFc: '2026년 12월 30일 04시 00분', tmEf: '2026년 12월 31일 오전(06시~12시)', expMs: Date.now() + exp });
         const app = express();
         app.get('/api/weather-alerts', (q, r) => r.json({ updatedAt: new Date().toISOString(), previous: TREE, current: TREE }));
-        app.get('/api/zone-escalations', (q, r) => r.json({ at: Date.now(), items: {}, lapsed: [g(SE, 3600e3), g('제주도남동쪽바깥먼바다', 3600e3), g(SW, -1000), g('동해중부바깥먼바다', 3600e3), g('강원북부앞바다', 3600e3)] }));
+        app.get('/api/zone-escalations', (q, r) => r.json({ at: Date.now(), items: {}, lapsed: [g(SE, 3600e3), g('제주도남동쪽바깥먼바다', 3600e3), g(SW, -1000), g('동해중부바깥먼바다', 3600e3), g('강원북부앞바다', 3600e3)],
+            lapsedKids: [g('부산앞바다중서부평수구역', 3600e3), g('부산앞바다중동부평수구역', 3600e3), g('부산앞바다중연안바다', -1000)] }));
         app.get('/', (q, r) => r.sendFile(path.join(root, 'client/index2.html')));
         app.use(express.static(path.join(root, 'client')));
         app.use('/api', (q, r) => r.status(404).json({ ok: false }));
@@ -127,14 +135,34 @@ console.log('D. 딸린 구역 · 예고시간이 다른 해역');
             head: document.querySelector('#main-accordion-header .header-status').textContent,
         }));
         ok('특보 카드 다음에 회색 카드 · 특보가 있는 해역과 6시간이 지난 해역은 회색으로 안 나온다', v.jeju.join() === '제주도남동쪽바깥먼바다,' + SE + ':회색', v);
-        ok('개수에는 넣지 않는다(1개 해역 · 발효 1건)', v.jejuN === '1개 해역' && v.head.replace(/\s/g, '') === '발효1건', v);
+        ok('개수에는 넣지 않는다(제주 1개 해역 · 발효 2건)', v.jejuN === '1개 해역' && v.head.replace(/\s/g, '') === '발효2건', v);
         ok('회색만 있는 바다도 보인다(회색 뱃지) · 아무것도 없는 바다는 숨긴다', v.eastShown && v.eastN === '예고시간 지남 2' && !v.westShown, v);
         await page.evaluate((z) => document.querySelector(`.alert-card[data-zone="${z}"]`).click(), SE);
         const d = await page.evaluate((z) => { const x = document.querySelector(`.alert-card[data-zone="${z}"] .alert-details`); return { hidden: x.classList.contains('hidden'), t: x.textContent }; }, SE);
         ok('누르면 예고시간과 안내가 펼쳐진다', !d.hidden && /06시~12시/.test(d.t) && d.t.includes('취소한 것은 아니며'), d);
         if (process.env.SHOT) { await page.evaluate(() => { const s = document.getElementById('jeju-sea-list').parentElement; if (!s.classList.contains('open')) s.querySelector('.sea-header').click(); }); await page.waitForTimeout(900); await page.locator('#jeju-sea-list').locator('..').screenshot({ path: process.env.SHOT }); }
+        const kd = await page.evaluate(() => { const c = document.querySelector('.alert-card[data-zone="부산앞바다"]'); c.click(); const it = [...c.querySelectorAll('.coastal-item')], k = c.querySelector('.kid-lapsed'); k.click();
+            return { rows: it.map((x) => x.querySelector('span').textContent + ':' + x.querySelectorAll('span')[1].textContent), open: k.querySelector('.coastal-detail-box').style.display, t: k.textContent, card: !c.querySelector('.alert-details').classList.contains('hidden') }; });
+        ok('큰 해역 카드 안: 지난 평수구역만 회색 「시간 지남」 · 특보가 있는 구역과 6시간이 지난 구역은 종전대로', kd.rows.slice().sort().join() === ['서부평수구역:시간 지남', '연안바다:특보 없음'].concat(kd.rows.filter((x) => x.startsWith('동부'))).sort().join() && /^동부평수구역:.*풍랑 주의보/.test(kd.rows.find((x) => x.startsWith('동부'))), kd);
+        ok('그 줄을 누르면 예고시간이 펼쳐지고 카드는 접히지 않는다', kd.open === 'block' && /06시~12시/.test(kd.t) && kd.card, kd);
+        if (process.env.SHOT) { await page.evaluate(() => { const s = document.getElementById('south-sea-list').parentElement; if (!s.classList.contains('open')) s.querySelector('.sea-header').click(); const h = s.querySelector('.sub-region-header'); if (h) h.click(); }); await page.waitForTimeout(1200); await page.locator('.alert-card[data-zone="부산앞바다"]').screenshot({ path: process.env.SHOT.replace('.png', '_kid.png') }); }
         await page.evaluate(() => { window.setLapsedPrelims([]); renderApp(); });
         ok('목록이 비면 회색 카드도 사라진다', await page.evaluate(() => !document.querySelector('.prelim-lapsed') && document.getElementById('east-sea-list').parentElement.style.display === 'none'));
+        // PC 특보현황
+        const pc = await (await browser.newContext({ viewport: { width: 1440, height: 900 }, timezoneId: 'Asia/Seoul' })).newPage(), errs = [];
+        pc.on('pageerror', (e) => errs.push(e.message));
+        await pc.route('**/*', (r) => r.request().url().startsWith(base) ? r.continue() : r.abort());
+        await pc.addInitScript(() => { const s = document.createElement('style'); s.textContent = '#sgt-root{display:none!important}'; document.addEventListener('DOMContentLoaded', () => document.head.appendChild(s)); });
+        await pc.goto(base + '/'); await pc.waitForSelector('#pcx-rail .pcx-rail-btn[data-rail="warn"]', { timeout: 30000 });
+        await pc.evaluate(() => document.querySelector('#pcx-rail .pcx-rail-btn[data-rail="warn"]').click());
+        await pc.waitForSelector('#pcx-warn .pcx-cell.lapsed', { timeout: 20000 });
+        const w = await pc.evaluate((z) => { document.querySelector('#pcx-warn-only').click(); const rows = [...document.querySelectorAll('#pcx-warn .pcx-row')]; rows.find((r) => r.dataset.zone === z).click();
+            return { rows: rows.length, only: [...document.querySelectorAll('#pcx-warn .pcx-row')].map((r) => r.dataset.zone + (r.querySelector('.pcx-cell.lapsed') ? ':회색' : '')).sort().join(), row: document.querySelector(`#pcx-warn .pcx-row[data-zone="${z}"]`).textContent, k: document.querySelector('#pcx-warn [data-kgrps]').textContent, insp: document.querySelector('#pcx-warn [data-insp-panel]').textContent }; }, SE);
+        ok('PC 특보현황: 특보가 없는 해역만 회색 「시간 지남」 · 「특보 해역만」에도 남는다', w.only === ['강원북부앞바다:회색', '동해중부바깥먼바다:회색', '부산앞바다', '제주도남동쪽바깥먼바다', SE + ':회색'].sort().join() && w.row.includes('06시~12시'), w);
+        ok('PC: 건수에는 넣지 않고(주의보 2) 상세 칸에 예고시간과 안내', /^풍랑2주의보$/.test(w.k.replace(/\s/g, '')) && /06시~12시/.test(w.insp) && w.insp.includes('취소한 것은 아니며') && !errs.length, [w.k, w.insp.slice(0, 200), errs]);
+        const pk = await pc.evaluate(() => { document.querySelector('#pcx-warn .pcx-row[data-zone="부산앞바다"]').click(); const q = () => document.querySelector('#pcx-warn [data-sub="부산앞바다중서부평수구역"]'); q().click(); const c = q(); return { b: c.textContent, box: c.parentElement.textContent }; });
+        ok('PC 상세 칸의 평수구역 줄도 회색 「시간 지남」', /시간 지남/.test(pk.b) && /06시~12시/.test(pk.box) && !errs.length, [pk, errs]);
+        if (process.env.SHOT) await pc.screenshot({ path: process.env.SHOT.replace('.png', '_pc.png') });
     } catch (e) { ok('화면 검사 실행', false, String((e && e.stack) || e)); }
     finally { if (browser) await browser.close(); if (server) server.close(); }
     console.log(`\n${pass} PASS / ${fail} FAIL`);
