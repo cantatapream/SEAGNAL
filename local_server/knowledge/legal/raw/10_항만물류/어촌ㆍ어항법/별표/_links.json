@@ -1,13 +1,4 @@
 {
-  "시행령 별표 0": {
-    "제목": "과태료의 부과기준(제46조 관련)",
-    "HWP": "https://www.law.go.kr/LSW/flDownload.do?flSeq=165029801",
-    "이미지": [
-      "https://www.law.go.kr/LSW/flDownload.do?flSeq=165029805",
-      "https://www.law.go.kr/LSW/flDownload.do?flSeq=165029807"
-    ],
-    "PDF": "https://www.law.go.kr/LSW/flDownload.do?flSeq=166008099"
-  },
   "시행규칙 별표 1": {
     "제목": "어항지정의 기준(제10조 관련)",
     "HWP": "https://www.law.go.kr/LSW/flDownload.do?flSeq=149750763",
@@ -203,5 +194,14 @@
       "https://www.law.go.kr/LSW/flDownload.do?flSeq=149750913"
     ],
     "PDF": "https://www.law.go.kr/LSW/flDownload.do?flSeq=149761865"
+  },
+  "시행령 별표 0": {
+    "제목": "과태료의 부과기준(제46조 관련)",
+    "HWP": "https://www.law.go.kr/LSW/flDownload.do?flSeq=173253493",
+    "PDF": "https://www.law.go.kr/LSW/flDownload.do?flSeq=173253495",
+    "이미지": [
+      "https://www.law.go.kr/LSW/flDownload.do?flSeq=173253497",
+      "https://www.law.go.kr/LSW/flDownload.do?flSeq=173253539"
+    ]
   }
 }

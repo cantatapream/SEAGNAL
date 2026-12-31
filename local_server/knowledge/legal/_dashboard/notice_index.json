@@ -873,6 +873,9 @@
  "동해어업관리단전결규정.txt": [
   "local_server/knowledge/legal/raw/04_선박해운/어선법"
  ],
+ "동해지방해양경찰청과그소속기관위임전결규칙.txt": [
+  "local_server/knowledge/legal/raw/02_해양경비구조/연안사고예방에관한법률"
+ ],
  "동해지역항만출입절차및보안업무운영세칙.txt": [
   "local_server/knowledge/legal/raw/03_해상교통안전/국제항해선박및항만시설의보안에관한법률"
  ],
@@ -1450,6 +1453,9 @@
  "수산업협동조합정관부속서임원선거규정(예).txt": [
   "local_server/knowledge/legal/raw/05_수산어업/수산업협동조합법"
  ],
+ "수산자원보호직접지불금의준수의무및총톤수구분기준고시.txt": [
+  "local_server/knowledge/legal/raw/15_관련타부처/수산업어촌공익기능증진을위한직접지불제도운영에관한법률"
+ ],
  "수산자원의이식승인기준.txt": [
   "local_server/knowledge/legal/raw/05_수산어업/수산자원관리법"
  ],
@@ -1888,6 +1894,9 @@
  "연안안전지킴이운영규칙.txt": [
   "local_server/knowledge/legal/raw/02_해양경비구조/연안사고예방에관한법률"
  ],
+ "연안여객선운항명령손실보상금산정기준.txt": [
+  "local_server/knowledge/legal/raw/04_선박해운/해운법"
+ ],
  "연안정비시설물사후관리및효과평가시행지침.txt": [
   "local_server/knowledge/legal/raw/07_해양환경생태/연안관리법"
  ],
@@ -2240,6 +2249,9 @@
   "local_server/knowledge/legal/raw/15_관련타부처/자연유산의보존및활용에관한법률"
  ],
  "천연기념물식물후계목육성및보급에관한지침.txt": [
+  "local_server/knowledge/legal/raw/15_관련타부처/자연유산의보존및활용에관한법률"
+ ],
+ "천연보호구역보존·관리지침.txt": [
   "local_server/knowledge/legal/raw/15_관련타부처/자연유산의보존및활용에관한법률"
  ],
  "체류자격외활동허가등의신청및수령의대리에관한규정.txt": [

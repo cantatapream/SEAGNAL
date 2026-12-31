@@ -1,30 +1,4 @@
 {
-  "시행령 별표 1": {
-    "제목": "면허의 심사ㆍ평가 기준(제20조 관련)",
-    "HWP": "https://www.law.go.kr/LSW/flDownload.do?flSeq=171164881",
-    "PDF": "https://www.law.go.kr/LSW/flDownload.do?flSeq=171164883",
-    "이미지": [
-      "https://www.law.go.kr/LSW/flDownload.do?flSeq=171164885"
-    ]
-  },
-  "시행령 별표 2": {
-    "제목": "관리선으로 사용할 수 있는 어선(제28조제2항 관련)",
-    "HWP": "https://www.law.go.kr/LSW/flDownload.do?flSeq=171164887",
-    "PDF": "https://www.law.go.kr/LSW/flDownload.do?flSeq=171164889",
-    "이미지": [
-      "https://www.law.go.kr/LSW/flDownload.do?flSeq=171164891"
-    ]
-  },
-  "시행령 별표 3": {
-    "제목": "과태료의 부과기준(제55조 관련)",
-    "HWP": "https://www.law.go.kr/LSW/flDownload.do?flSeq=171164893",
-    "PDF": "https://www.law.go.kr/LSW/flDownload.do?flSeq=171164895",
-    "이미지": [
-      "https://www.law.go.kr/LSW/flDownload.do?flSeq=171164897",
-      "https://www.law.go.kr/LSW/flDownload.do?flSeq=171164899",
-      "https://www.law.go.kr/LSW/flDownload.do?flSeq=171164901"
-    ]
-  },
   "시행규칙 별표 1": {
     "제목": "양식장기본도의 작성방법(제3조제3항 관련)",
     "HWP": "https://www.law.go.kr/LSW/flDownload.do?flSeq=173324017",
@@ -520,6 +494,32 @@
     "PDF": "https://www.law.go.kr/LSW/flDownload.do?flSeq=173325007",
     "이미지": [
       "https://www.law.go.kr/LSW/flDownload.do?flSeq=173325009"
+    ]
+  },
+  "시행령 별표 1": {
+    "제목": "면허의 심사ㆍ평가 기준(제20조 관련)",
+    "HWP": "https://www.law.go.kr/LSW/flDownload.do?flSeq=173237515",
+    "PDF": "https://www.law.go.kr/LSW/flDownload.do?flSeq=173237517",
+    "이미지": [
+      "https://www.law.go.kr/LSW/flDownload.do?flSeq=173237519"
+    ]
+  },
+  "시행령 별표 2": {
+    "제목": "관리선으로 사용할 수 있는 어선(제28조제2항 관련)",
+    "HWP": "https://www.law.go.kr/LSW/flDownload.do?flSeq=173237521",
+    "PDF": "https://www.law.go.kr/LSW/flDownload.do?flSeq=173237523",
+    "이미지": [
+      "https://www.law.go.kr/LSW/flDownload.do?flSeq=173237525"
+    ]
+  },
+  "시행령 별표 3": {
+    "제목": "과태료의 부과기준(제55조 관련)",
+    "HWP": "https://www.law.go.kr/LSW/flDownload.do?flSeq=173237527",
+    "PDF": "https://www.law.go.kr/LSW/flDownload.do?flSeq=173237529",
+    "이미지": [
+      "https://www.law.go.kr/LSW/flDownload.do?flSeq=173237531",
+      "https://www.law.go.kr/LSW/flDownload.do?flSeq=173237533",
+      "https://www.law.go.kr/LSW/flDownload.do?flSeq=173237535"
     ]
   }
 }
