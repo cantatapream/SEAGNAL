@@ -1,0 +1,18 @@
+{
+ "script": "recollect_tier",
+ "stamp": "20261229-174148-333",
+ "files": [
+  "local_server/knowledge/legal/raw/15_관련타부처/항만공사법/_meta.json",
+  "local_server/knowledge/legal/_legacy/항만공사법/20260102/시행령.txt",
+  "local_server/knowledge/legal/raw/15_관련타부처/항만공사법/시행령.txt",
+  "local_server/knowledge/legal/_legacy/항만공사법/20260102/별표/별표0.txt",
+  "local_server/knowledge/legal/raw/15_관련타부처/항만공사법/별표/별표0.txt",
+  "local_server/knowledge/legal/raw/15_관련타부처/항만공사법/별표/_links.json",
+  "local_server/knowledge/legal/raw/15_관련타부처/경제자유구역의지정및운영에관한특별법/_meta.json",
+  "local_server/knowledge/legal/_legacy/경제자유구역의지정및운영에관한특별법/20260324/시행령.txt",
+  "local_server/knowledge/legal/raw/15_관련타부처/경제자유구역의지정및운영에관한특별법/시행령.txt",
+  "local_server/knowledge/legal/_legacy/경제자유구역의지정및운영에관한특별법/20260324/별표/별표1.txt",
+  "local_server/knowledge/legal/raw/15_관련타부처/경제자유구역의지정및운영에관한특별법/별표/별표1.txt",
+  "local_server/knowledge/legal/raw/15_관련타부처/경제자유구역의지정및운영에관한특별법/별표/_links.json"
+ ]
+}
