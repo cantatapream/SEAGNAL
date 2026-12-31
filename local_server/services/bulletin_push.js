@@ -23,12 +23,13 @@
  *      함께 겪은 자식도 「제외」도 없으면(자식은 특보가 없다) 「(평수구역 미발표)」(발표 단계) · 「(평수구역 미발효)」(발효 단계). 해제·예비 취소는 「제외」가 있을 때만 괄호를 단다.
  *   ② 부모는 그대로인데 자식만 바뀌었다(또는 부모와 다른 바뀜) → 부모 한 줄에 「(…만)」:
  *      발표 → child_prelim(추가 발표) · 발효 → additional_active(추가 발효) · 해제 → partial_release(일부 해제) ·
- *      예비 취소 → child_prelim_cancel · 시각 변경 → child_time_ef_change / child_time_yn_change · 연장 → ef_extend / yn_extend(extended) ·
+ *      예비 취소 → child_prelim_cancel · 예비 시간 지남 → child_prelim_lapsed · 시각 변경 → child_time_ef_change / child_time_yn_change · 연장 → ef_extend / yn_extend(extended) ·
  *      **등급·종류 격상·격하 → 부모용 종류 그대로**(level_*·type_* — 제목이 같다. 2026-12-09 부터. 그 전에는 보내지 않고 skipped 에만 적었다 —
  *      운영 2026-12-09 대구청 제12-27호 「풍랑주의보 변경 : 경북남부앞바다( 평수구역 )」의 격하 발표·발효 두 통이 안 나갔다).
  *      이 줄들(childState.childOnly)은 「자식 해역 보기」를 켠 사람(기본 켬)만 받는다 — routes/push.js(종류로) · push_helpers.generateMessage(childOnly 로) 가 가린다.
  *   ③ 자식 이름 적는 법(kidsText): 부모 이름과 「중」을 뺀 짧은 이름. 그 부모에 평수구역이 하나뿐이면 「평수구역」, 연안바다가 하나뿐이면 「연안바다」.
  *      한 종류 전부 = 「모든 평수구역」, 자식 전부 = 「모든 평수구역/연안바다」, 같은 종류 여럿 = 「북부앞·남부앞평수구역」, 종류가 섞이면 「동부평수구역·연안바다」.
+ *   ④ 예비가 사라진 까닭을 둘로 가른다(2026-12-31): 기상청·관리자가 취소 = prelim_cancel 「✅ … 예비특보 취소」 · 발표 없이 예고시간만 지남 = prelim_lapsed 「⏱ … 예비특보 시간 지남」.
  * [MMIS 쪽과의 관계] 괄호 글(note)·childOnly 는 이 파일이 만든 묶음에만 있다 — MMIS 기준 묶음(push_sender)은 종전대로 push_helpers.buildChildQualifier 가 괄호를 짓는다.
  * [연계]
  *  - 사용하는 파일 : services/bulletin_compare(templateOf·upTemplate·sig1·winKey·clrKey — 바뀜 → 종류) ·
@@ -44,12 +45,13 @@ const LC = require('../analysis/bulletin_survey/lifecycle_check');
 const { templateOf, upTemplate, sig1, winKey, clrKey } = BC;
 
 // 자식만 바뀔 때의 종류(앱 push_sender 의 CHILD_* 와 같은 짝)
-const CHILD_T = { publish: 'child_prelim', active: 'additional_active', release: 'partial_release', prelim_cancel: 'child_prelim_cancel',
+const CHILD_T = { publish: 'child_prelim', active: 'additional_active', release: 'partial_release', prelim_cancel: 'child_prelim_cancel', prelim_lapsed: 'child_prelim_lapsed',
     time_ef_change: 'child_time_ef_change', time_yn_change: 'child_time_yn_change', ef_extend: 'ef_extend', yn_extend: 'yn_extend' };
 // 발효 예정 시각을 알리는 종류(아직 효력 전) — 나머지는 해제 예정 시각을 알린다(push_helpers.TIME_KEY_BY_EVENT 와 같은 가름)
-const EF_STAGE = /^(publish|time_ef_change|ef_extend|child_prelim|child_time_ef_change|level_(up|down)grade_publish|type_(up|down)grade_publish)$/;
+const EF_STAGE = /^(publish|time_ef_change|ef_extend|child_prelim|child_time_ef_change|prelim_lapsed|level_(up|down)grade_publish|type_(up|down)grade_publish)$/;
 const LEVEL_FAMILY = /^(level|type)_(up|down)grade_/;
 const TIMELESS = /^(release|prelim_cancel)$/;   // 괄호 설명이 없는 종류 — 시각이 달라도 부모 한 줄에 묶는다
+const QUIET_NOTE = /^(release|prelim_cancel|prelim_lapsed)$/;   // 「제외」가 있을 때만 괄호를 다는 종류
 
 /**
  * zones(단위별 상태) → 푸시 판정용 모습. 단위마다 { own: 그 단위 자신의 상태, up: 다가오는 특보 }.
@@ -96,7 +98,7 @@ const asP = (u, z) => (z ? Object.assign({}, z, { parent: u }) : null);
  *   st = 문구에 쓸 시각이 든 상태(지금 상태, 사라졌으면 앞 상태 — 다가오는 특보 사건은 그 다가오는 특보)
  * [연계] ← diffToGroups(이 파일) / → bulletin_compare.templateOf · upTemplate
  */
-function unitEvents(u, a, b) {
+function unitEvents(u, a, b, lapsed) {
     const A = a || {}, B = b || {}, ev = [];
     const p = asP(u, A.own), c = asP(u, B.own);
     const mk = (tp, st) => {
@@ -114,6 +116,8 @@ function unitEvents(u, a, b) {
         //   앞 특보는 새 특보 발효까지 이어진다. 그때는 종전대로 templateOf 가 「발표」로 알린다(재검토 2026-11-30 — 합성 재현, 거짓 「해제」가 나갔다).
         const handover = p && p.kind === 'formal' && !!p.relMs && c && c.kind === 'pending';
         const tp = handover ? { templateId: 'release', typeName: p.type, level: p.level } : templateOf(u, p, c, null, false);
+        //   예비가 사라졌는데 취소 통보문이 없고 예고한 시간만 지났으면 「취소」가 아니라 「시간 지남」(사용자 확정 2026-12-31 — 판정은 bulletin_status.compute 의 lapsed)
+        if (tp && tp.templateId === 'prelim_cancel' && lapsed && lapsed[u] && lapsed[u].type === p.type) tp.templateId = 'prelim_lapsed';
         if (tp) mk(tp, handover ? p : (c || p));
         if (handover && sig1(A.up) !== sig1(c)) mk({ templateId: 'publish', typeName: c.type, level: c.level }, c);
         // 정식 특보가 끝나고 곧바로 예비로 넘어갔는데 그 예비를 「다가오는 특보」로 알린 적이 없으면 해제와 함께 발표도 낸다(bulletin_compare.run 과 같은 조건)
@@ -196,8 +200,7 @@ function kidsText(P, kids, names) {
  */
 function zoneNote(P, kids, templateId, joined, excl) {
     if (!kids.length) return '';
-    const timeless = TIMELESS.test(templateId);
-    if (timeless && !excl.length) return '';
+    if (QUIET_NOTE.test(templateId) && !excl.length) return '';
     const parts = [];
     if (joined.length) parts.push(kidsText(P, kids, joined) + ' 포함');
     if (excl.length) parts.push(kidsText(P, kids, excl) + ' 제외');
@@ -215,10 +218,11 @@ const soloNote = (P, kids, names) => '(' + kidsText(P, kids, names) + '만)';
  *     { groups:[{ templateId:'publish', typeName:'풍랑', level:'주의보', prevTypeName:null, prevLevel:null,
  *                 items:[{ zones:['울산앞바다'], childState:{ all:[…], active:[…] }, tmFc, tmEf, tmYn }] }], skipped:[] }
  * @param {Object} prevZones 앞 분의 zones  @param {number} prevMs 그 계산 시각  @param {Object} currZones  @param {number} nowMs
+ * @param {Object} [lapsed] 발표도 취소도 없이 시간창이 끝난 예비(bulletin_status.compute 의 lapsed) — 주지 않으면 사라진 예비는 전부 「취소」
  * @returns {{groups: Array<object>, skipped: Array<{unit, templateId, 까닭}>}}  skipped = 맞는 종류가 없어 보내지 않은 바뀜(기록용)
  * [연계] ← services/bulletin_live.tick · test_bulletin_push / → push_sender.sendGroups → routes/push.js(/api/push-custom) → push_helpers.generateMessage
  */
-function diffToGroups(prevZones, prevMs, currZones, nowMs) {
+function diffToGroups(prevZones, prevMs, currZones, nowMs, lapsed = {}) {
     const A = viewOf(prevZones, prevMs), B = viewOf(currZones, nowMs);
     const groups = {}, skipped = [];
     const add = (e, item) => {
@@ -230,8 +234,8 @@ function diffToGroups(prevZones, prevMs, currZones, nowMs) {
     for (const P of LC.PARENTS) {
         const kids = LC.childrenOf(P);
         if (!A[P] && !B[P] && !kids.some((k) => A[k] || B[k])) continue;
-        const pEv = unitEvents(P, A[P], B[P]);
-        const kEv = new Map(kids.map((k) => [k, unitEvents(k, A[k], B[k])]));
+        const pEv = unitEvents(P, A[P], B[P], lapsed);
+        const kEv = new Map(kids.map((k) => [k, unitEvents(k, A[k], B[k], lapsed)]));
         const live = kids.filter((k) => B[k] && B[k].own);                      // 지금 상태가 있는 자식
         const taken = new Map(kids.map((k) => [k, new Set()]));                 // 자식 사건 가운데 부모 줄에 묶인 것
         //   먼저 부모 사건마다 함께 바뀐 자식을 다 정한다 — 괄호의 「제외」가 「어느 부모 사건에도 안 묶인 자식 사건」을 보기 때문이다(뒤 사건이 묶어 갈 것을 앞 사건이 「따로 알림」으로 보면 안 된다).
@@ -252,7 +256,7 @@ function diffToGroups(prevZones, prevMs, currZones, nowMs) {
             //   그 단계의 상태: 발표 단계 = 무엇이든 있다 · 발효 단계 = 정식 특보(예비·발효 전뿐이면 「미발효」가 맞다) ·
             //   해제 = 아직 특보(정식·발효 전)가 남은 자식 · 예비 취소 = 아직 예비가 남은 자식(이 둘은 ⓐ를 보지 않는다 — 종전처럼 부모 이름만 적는 경우를 그대로 둔다).
             const own = (k) => (B[k] && B[k].own) || null;
-            const stays = e.templateId === 'release' ? (k) => !!own(k) && own(k).kind !== 'yebi' : e.templateId === 'prelim_cancel' ? (k) => !!own(k) && own(k).kind === 'yebi'
+            const stays = e.templateId === 'release' ? (k) => !!own(k) && own(k).kind !== 'yebi' : /^prelim_(cancel|lapsed)$/.test(e.templateId) ? (k) => !!own(k) && own(k).kind === 'yebi'
                 : ef ? (k) => !!own(k) || hasOwnNews(k) : (k) => (!!own(k) && own(k).kind === 'formal') || hasOwnNews(k);
             cs.note = zoneNote(P, kids, e.templateId, joined, kids.filter((k) => !joined.includes(k) && stays(k)));
             add(e, { zones: [P], childState: cs });
@@ -271,7 +275,7 @@ function diffToGroups(prevZones, prevMs, currZones, nowMs) {
             //   childOnly = 자식만 바뀐 줄(「자식 해역 보기」를 끈 사람에게는 이 줄을 뺀다 — push_helpers.generateMessage) · note = 「(평수구역만)」
             const cs = { all: kids, active: live, childOnly: true, note: soloNote(P, kids, names) };
             if (e.templateId === 'child_prelim' || e.templateId === 'additional_active') cs.added = names;
-            else if (e.templateId === 'partial_release' || e.templateId === 'child_prelim_cancel') cs.released = names;
+            else if (e.templateId === 'partial_release' || /^child_prelim_(cancel|lapsed)$/.test(e.templateId)) cs.released = names;
             else if (e.templateId === 'ef_extend' || e.templateId === 'yn_extend') cs.extended = names;
             else if (!LEVEL_FAMILY.test(e.templateId)) { cs.parentTimeUnchanged = true; cs.timeChanged = names; }   // 격상·격하는 괄호(note)와 childOnly 만 쓴다
             add(e, { zones: [P], childState: cs });

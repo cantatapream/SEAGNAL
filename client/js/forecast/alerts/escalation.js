@@ -11,6 +11,7 @@
  * [연계]
  *  - 서버 API      : GET /api/zone-escalations → { at, items: { 해역: [{ kind:'wave'|'typhoon', source:'통보문'|'단기전망'|'초단기전망', dayMs, label, caveat, expMs,
  *                    doc:{ title, viewUrl?|pdfUrl?|webUrl?, downloadUrl? } }] } } (서버 services/bulletin_escalation.js 가 매분 계산)
+ *                    + lapsed(예고시간이 지난 예비) → prelim_lapsed.js setLapsedPrelims 에 넘긴다
  *  - 호출처        : data.js loadAllData·refreshAlertData(loadZoneEscalations) · render.js createAlertElement(zoneEscalations · renderZoneEscalation)
  *  - 사용하는 함수 : shared/ui/ui_modal.js openKmaIframeModal(📋 원문 팝업) · alert_history.js canShowPdfInline(PC 는 PDF 를 바로)
  *  - 마크업        : 없음(카드 안에 직접 만든다)
@@ -42,6 +43,7 @@
             var next = {};
             Object.keys(j.items).forEach(function (z) { next[norm(z)] = j.items[z]; });
             items = next;
+            if (typeof w.setLapsedPrelims === 'function') w.setLapsedPrelims(j.lapsed);   // 같은 응답에 실려 오는 「예고시간 지남」 예비(prelim_lapsed.js)
             if (late && typeof w.renderApp === 'function') w.renderApp();
         }).catch(function (e) { console.warn('[격상 가능성] 목록을 못 받음 — 앞서 받은 것으로 그린다:', e && e.message); });
         return Promise.race([got, new Promise(function (res) { setTimeout(function () { late = true; res(); }, WAIT_MS); })]);
