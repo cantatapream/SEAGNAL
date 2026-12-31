@@ -1,0 +1,8 @@
+{
+ "script": "admrul_recollect_stale",
+ "stamp": "20261231-162127-346",
+ "files": [
+  "local_server/knowledge/legal/raw/10_항만물류/유선및도선사업법/행정규칙/(속초해양경찰서)유선및도선의안전운항등에관한지침.txt",
+  "local_server/knowledge/legal/raw/10_항만물류/유선및도선사업법/행정규칙/_admrul.json"
+ ]
+}
