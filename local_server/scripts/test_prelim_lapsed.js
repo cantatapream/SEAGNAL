@@ -135,6 +135,19 @@ console.log('D. 딸린 구역 · 예고시간이 다른 해역');
         if (process.env.SHOT) { await page.evaluate(() => { const s = document.getElementById('jeju-sea-list').parentElement; if (!s.classList.contains('open')) s.querySelector('.sea-header').click(); }); await page.waitForTimeout(900); await page.locator('#jeju-sea-list').locator('..').screenshot({ path: process.env.SHOT }); }
         await page.evaluate(() => { window.setLapsedPrelims([]); renderApp(); });
         ok('목록이 비면 회색 카드도 사라진다', await page.evaluate(() => !document.querySelector('.prelim-lapsed') && document.getElementById('east-sea-list').parentElement.style.display === 'none'));
+        // PC 특보현황
+        const pc = await (await browser.newContext({ viewport: { width: 1440, height: 900 }, timezoneId: 'Asia/Seoul' })).newPage(), errs = [];
+        pc.on('pageerror', (e) => errs.push(e.message));
+        await pc.route('**/*', (r) => r.request().url().startsWith(base) ? r.continue() : r.abort());
+        await pc.addInitScript(() => { const s = document.createElement('style'); s.textContent = '#sgt-root{display:none!important}'; document.addEventListener('DOMContentLoaded', () => document.head.appendChild(s)); });
+        await pc.goto(base + '/'); await pc.waitForSelector('#pcx-rail .pcx-rail-btn[data-rail="warn"]', { timeout: 30000 });
+        await pc.evaluate(() => document.querySelector('#pcx-rail .pcx-rail-btn[data-rail="warn"]').click());
+        await pc.waitForSelector('#pcx-warn .pcx-cell.lapsed', { timeout: 20000 });
+        const w = await pc.evaluate((z) => { document.querySelector('#pcx-warn-only').click(); const rows = [...document.querySelectorAll('#pcx-warn .pcx-row')]; rows.find((r) => r.dataset.zone === z).click();
+            return { rows: rows.length, only: [...document.querySelectorAll('#pcx-warn .pcx-row')].map((r) => r.dataset.zone + (r.querySelector('.pcx-cell.lapsed') ? ':회색' : '')).sort().join(), row: document.querySelector(`#pcx-warn .pcx-row[data-zone="${z}"]`).textContent, k: document.querySelector('#pcx-warn [data-kgrps]').textContent, insp: document.querySelector('#pcx-warn [data-insp-panel]').textContent }; }, SE);
+        ok('PC 특보현황: 특보가 없는 해역만 회색 「시간 지남」 · 「특보 해역만」에도 남는다', w.only === ['강원북부앞바다:회색', '동해중부바깥먼바다:회색', '제주도남동쪽바깥먼바다', SE + ':회색'].sort().join() && w.row.includes('06시~12시'), w);
+        ok('PC: 건수에는 넣지 않고(주의보 1) 상세 칸에 예고시간과 안내', /^풍랑1주의보$/.test(w.k.replace(/\s/g, '')) && /06시~12시/.test(w.insp) && w.insp.includes('취소한 것은 아니며') && !errs.length, [w.k, w.insp.slice(0, 200), errs]);
+        if (process.env.SHOT) await pc.screenshot({ path: process.env.SHOT.replace('.png', '_pc.png') });
     } catch (e) { ok('화면 검사 실행', false, String((e && e.stack) || e)); }
     finally { if (browser) await browser.close(); if (server) server.close(); }
     console.log(`\n${pass} PASS / ${fail} FAIL`);

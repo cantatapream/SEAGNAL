@@ -17,6 +17,7 @@
  *  · window.oceanCreateKhoaLayer (ocean-map/map/ocean_map.js — 배경지도, 어둡게 걸러 쓴다)
  *  · 기상청 전망 글: #ultra-short-forecast-body · #short-term-forecast-body 를 읽기 전용으로 베낀다(outlook/marine_forecast.js 가 그린다)
  *  · window.zoneEscalations (forecast/alerts/escalation.js — 격상 가능성 안내. 읽기만 한다. 뱃지의 ▲▼ 는 기록 68에서 뺐다 — window.zoneTrend 는 이제 쓰지 않는다)
+ *  · window.lapsedPrelims (forecast/alerts/prelim_lapsed.js — 예고시간이 발표 없이 지난 예비. 표의 회색 줄 · 상세 칸 안내)
  *  · window.RegionalForecast (forecast/outlook/marine_forecast.js 의 읽기 전용 창구 — 지방청 단기 전망의 AI 해상 기상 요약. 2026-12-09 사용자 승인)
  *    앱이 그 자료를 받아 두지 않은 기기(관심 기상청을 안 고른 기기)에서는 이 화면이 같은 주소(GET /api/regional-forecast)를 한 번 읽는다 — 「새로 묻지 않는다」의 예외
  *  · 「특보정보 통보 이력」: 특보가 걸린 해역을 고르면 GET /api/zone-bulletins?zone=해역 이름 을 읽는다(휴대폰 📋 창과 같은 자료 — alert_history.js showZoneBulletins.
@@ -183,6 +184,8 @@
         });
         zones.forEach(function (z) { z.alerts.sort(function (a, b) { return _rank(b) - _rank(a); }); });
         // 해역마다: 지금 발효 중인 특보(cur, 높은 것부터) · 다가오는 특보(ups — 발표되어 아직 발효 전인 것과 예비특보, 빠른 것부터) · 격상 가능성 안내(esc)
+        var lapsedBy = {};
+        (typeof window.lapsedPrelims === 'function' ? window.lapsedPrelims() : []).forEach(function (l) { lapsedBy[_nz(l.zone)] = l; });
         zones.forEach(function (z, i) {
             z.cur = z.alerts.filter(function (a) { return !a.isPreliminary; }).sort(function (a, b) { return _curScore(b) - _curScore(a); });
             z.ups = z.alerts.filter(function (a) { return a.isPreliminary; }).map(function (a, k) { var s = _when(a.tmEf, 'start'); return [a, s ? s.getTime() : Infinity, k]; })
@@ -192,7 +195,9 @@
             // 정렬 값(특보 기록 14) — 태풍경보 130 → 태풍주의보 120 → 풍랑경보 30 → 풍랑주의보 20 → 예비(발효 전: 태풍 2 · 풍랑 1) → 없음 0
             var sc = 0;
             z.alerts.forEach(function (a) { var r = _rank(a); sc = Math.max(sc, r >= 2 ? (_isTy(a) ? 100 : 0) + r * 10 : _isTy(a) ? 2 : 1); });
-            z._score = sc; z._i = i;
+            // 예고시간이 발표 없이 지난 예비(회색 줄 — 2026-12-31). 지금 특보 · 예비가 하나도 없는 해역만, 건수에는 넣지 않는다(휴대폰 목록과 같다)
+            z.lapsed = z.top || z.ctop ? null : lapsedBy[_nz(z.name)] || null;
+            z._score = z.lapsed ? 0.5 : sc; z._i = i;
         });
         // 같은 묶음(sub) 안에서 특보가 있는 해역을 위로 — 묶음의 차례와, 급이 같은 해역끼리의 원래 차례는 그대로 둔다
         var subAt = {};
@@ -210,7 +215,7 @@
 
     function _matches(z) {
         if (S.region && z.region !== S.region) return false;
-        if (S.onlyActive && !z.top && !z.ctop) return false;
+        if (S.onlyActive && !z.top && !z.ctop && !z.lapsed) return false;
         if (S.filter) {
             var p = S.filter.split('|');
             if (!z.alerts.some(function (a) { return a.warnType === p[0] && (a.isPreliminary ? '예비' : a.level) === p[1]; })) return false;
@@ -472,7 +477,8 @@
         // 뱃지는 하나(특보 기록 54 · 60) — 지금 발효 중인 특보(없으면 가장 먼저 다가오는 것). 세모(▲ · ▼)는 달지 않는다 — 바뀔 것은 바로 아래 줄의 뱃지가 알린다(사용자 2026-12-09, 기록 68)
         var main = z.cur[0] || z.ups[0] || null, esc = z.esc.map(_escInfo);
         var escT = esc.map(function (e) { return e.title + ' · ' + _escWhen(e); }).join(' / ');
-        var cell = main ? _cell(main, false, _nameFull(main) + (escT ? ' · ' + escT : '')) : '<span class="pcx-cell empty">–</span>';
+        var cell = main ? _cell(main, false, _nameFull(main) + (escT ? ' · ' + escT : ''))
+            : z.lapsed ? '<span class="pcx-cell lapsed" title="' + _esc(z.lapsed.type + ' 예비특보 — 예고한 시간에 특보가 발표되지 않았습니다. 이후 발표될 수 있습니다') + '">시간 지남</span>' : '<span class="pcx-cell empty">–</span>';
         // 둘째 줄부터(특보 기록 62) — 점선 칸에 다가오는 특보의 뱃지 + 발효 예상 시각. 발표된 것(예비특보 · 발효 예정) 먼저, 그다음 「격상 가능성」 안내
         var next = (z.cur.length ? z.ups : z.ups.slice(1)).map(function (a) {
             var w = a.tmEf ? _two(a.tmEf, '부터') : { m: '발효 예정', t: '' };
@@ -497,6 +503,7 @@
      *  예: 「10일 밤」/「(21시~24시)」 · 예비만 있으면 발효 예상 「9일 밤부터」/「(18시~24시)」 · 정확한 시각(「8일 21시부터」) · 「미정」 · 「–」 는 한 줄 */
     function _liftHtml(z) {
         var l = _liftOf(z.alerts);
+        if (!l && z.lapsed) { var lw = _two(z.lapsed.tmEf, ''); return '<span class="pcx-lift none" title="예고시간 ' + _esc(z.lapsed.tmEf) + ' — 지남"><span class="pcx-lift-m">' + _esc(lw.m) + '</span>' + (lw.t ? '<small class="pcx-lift-t">' + _esc(lw.t) + '</small>' : '') + '</span>'; }
         if (!l) return '<span class="pcx-lift none">–</span>';
         // 곧 다른 정식 특보로 바뀌는 해역 — 첫 줄의 시각은 비운다(언제 무엇으로 바뀌는지는 바로 아래 점선 칸에 있다)
         if (_upFormalAt(z) !== Infinity) return '<span class="pcx-lift none" title="아래 줄의 특보로 바뀔 예정입니다"></span>';
@@ -780,7 +787,9 @@
                 '<button type="button" class="pcx-btn pcx-btn-s" ' + (has ? 'data-escdoc="' + i + '" title="이 안내가 적힌 원문을 바로 엽니다"' : 'data-bulletin title="이 해역의 통보문 목록을 엽니다"') + '><i class="fa-regular fa-file-lines"></i>통보문</button></div>' +
                 '<div class="pcx-esc-w">' + _esc(_escWhen(e)) + '</div><small>발효 여부와 시점은 조정될 수 있음</small></div>';
         }).join('');
-        if (!cards && !escHtml) cards = '<div class="pcx-note" style="margin-top:0">발효 중인 특보가 없습니다.</div>';
+        if (z.lapsed) cards = '<div class="pcx-note" style="margin-top:0"><b>' + _esc(z.lapsed.type) + ' 예비특보 시간 지남</b><br>예고시간 ' + _esc(typeof formatWarningTime === 'function' ? formatWarningTime(z.lapsed.tmEf) : z.lapsed.tmEf) +
+            '<br>예고한 시간에 특보가 발표되지 않았습니다. 기상청이 취소한 것은 아니며, 이후 발표될 수 있습니다.</div>';
+        else if (!cards && !escHtml) cards = '<div class="pcx-note" style="margin-top:0">발효 중인 특보가 없습니다.</div>';
 
         // 평수구역 · 연안바다(기록 46 · 51 · 52) — 줄을 누르면 그 자리에서 발표 · 발효 · 해제 예상이 펼쳐진다. 없는 해역은 아무것도 그리지 않는다(기록 36)
         var subs = (typeof COASTAL_MAPPING !== 'undefined' && COASTAL_MAPPING[z.name]) || [];
@@ -806,7 +815,7 @@
         var noAlert = !z.cur.length && !z.ups.length;
         var subAl = []; subs.forEach(function (sb) { subAl = subAl.concat(_subAlerts(sb.fullName)); });
         var subHas = subAl.length > 0;
-        var docBtn = (noAlert && !z.esc.length && !subHas) ? '' : '<button type="button" class="pcx-btn primary" data-bulletin><i class="fa-regular fa-file-lines"></i>통보문 원문</button>';
+        var docBtn = (noAlert && !z.esc.length && !subHas && !z.lapsed) ? '' : '<button type="button" class="pcx-btn primary" data-bulletin><i class="fa-regular fa-file-lines"></i>통보문 원문</button>';
 
         // 통보 이력 — 휴대폰 📋 창과 같은 자료(기록 86. 위 _zbGet). 서버가 준 차례(새 것부터) 그대로, 거르지 않고 모두. 줄 = 제목 / 발표 시각 · 호수
         //  받는 동안은 칸 제목만 먼저 그려 둔다(특보가 걸린 해역은 거의 언제나 통보문이 있어, 받은 뒤에 칸이 끼어드는 것보다 덜 흔들린다)
