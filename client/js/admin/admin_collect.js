@@ -2827,7 +2827,7 @@ var STATS_KIND_ORDER = ['publish', 'active', 'release', 'level', 'escal', 'time'
 function statsAlertKind(tab) {
     var t = String(tab || '').replace(/^child_/, '');
     if (t === 'publish' || t === 'active' || t === 'level' || t === 'typhoon' || t === 'location') return t;
-    if (t === 'release' || t === 'prelim_cancel') return 'release';
+    if (t === 'release' || t === 'prelim_cancel' || t === 'prelim_lapsed') return 'release';
     if (t.indexOf('escalation') === 0) return 'escal';
     if (t === 'change-time' || /(_change|_extend)$/.test(t)) return 'time';
     return 'etc';
