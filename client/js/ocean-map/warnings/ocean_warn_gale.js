@@ -31,6 +31,7 @@
     var PALETTE = { '강풍': 'gale', '태풍': 'typhoon' };
     var COAST_MIN_PX = 10;                // 태풍 때 바다 쪽 흰 선: 화면에서 이보다 작은 조각(섬)은 긋지 않는다 — 사용자 2026-12-26 「선이 두꺼워서 너무 지저분한데」(전국 화면에서 작은 섬마다 흰 고리가 생겼다)
     var STATUS_URL = '/api/gale-status', ZONES_URL = '/api/gale-zones';
+    var ISLET_MIN_PX = 2;                 // 화면에서 이보다 작은 부속 섬은 그리지 않는다(확대하면 나온다) — _lod
     var SMALL_PX = 12;                    // 화면에서 이보다 작은 구역(섬)은 점도 함께 찍는다 — 없으면: 전국 화면에서 울릉도·흑산도 같은 섬의 특보가 안 보인다
     var SMALL_DOT_R = 2.8;                // 그 점의 반지름(px) — 확정 시안 「흰 테 없는 작은 점」의 값
 
@@ -108,6 +109,7 @@
         var big = _biggest(feature), small = big.size / resolution < SMALL_PX;
         var name = String(feature.get('name') || '').replace(/\./g, '·');
         var styles = [new ol.style.Style({
+            geometry: _lod(feature, resolution),
             // 발효 전은 칠하지 않는다 — 다만 속이 빈 그림은 테두리를 눌러야만 잡히므로, 안 보이는 칠(진하기 0)을 깔아 구역 안 어디를 눌러도 팝업이 뜨게 한다
             // 경보는 바다 구역과 같은 대각선 빗금을 얹는다(ocean_warn_active3.js _stripeFillPattern — 사용자 2026-12-26 「진하기 42%에 빗금으로하자.」 · 「대각선 하나만」)
             fill: new ol.style.Fill({ color: (warn && pal.stripe && ns._stripeFillPattern) ? ns._stripeFillPattern('rgba(' + RGB + ',' + C.STAGE_FILL_ALPHA[stage] + ')', pal.stripe) : 'rgba(' + RGB + ',' + C.STAGE_FILL_ALPHA[stage] + ')' }),
@@ -157,6 +159,27 @@
             }));
         }
         return styles;
+    }
+
+    /**
+     * 그 구역을 지금 축척에 맞게 덜어 낸 모양 — 화면에서 ISLET_MIN_PX 보다 작은 섬은 빼고, 테두리는 반 픽셀 안에서 다듬는다. 많이 확대하면 원래 모양 그대로.
+     * 없으면: 부속 섬 1,800여 조각을 전국 화면에서도 다 그려 한 번 그리는 데 17 → 429ms 가 걸리고, 바닷가가 초록 점으로 지저분하다(2027-01-01 실측).
+     * 예: 전국 화면의 진도 → 진도 본섬과 큰 섬 몇 개 / 조도를 확대 → 관매도·병풍도까지 전부
+     * @param {ol.Feature} feature @param {number} resolution @returns {ol.geom.MultiPolygon}
+     * [연계] ← _style(칠·테두리) · filledRings(바다 색을 비울 자리 — 칠과 같은 모양이어야 틈이 안 생긴다)
+     */
+    function _lod(feature, resolution) {
+        var res = Math.pow(2, Math.floor(Math.log(resolution) / Math.LN2)), all = feature.get('_galeLod');
+        if (!all) feature.set('_galeLod', all = {}, true);
+        if (all[res]) return all[res];
+        var g = feature.getGeometry(), big = _biggest(feature).poly.getExtent(), keep = [];
+        (g.getPolygons ? g.getPolygons() : [g]).forEach(function (p) {
+            var e = p.getExtent();
+            if (Math.max(e[2] - e[0], e[3] - e[1]) < ISLET_MIN_PX * res && !ol.extent.equals(e, big)) return;
+            var q = p.simplify(res / 2);
+            keep.push(q.getArea() > 0 ? q : p);
+        });
+        return (all[res] = new ol.geom.MultiPolygon(keep));
     }
 
     /** 이름표 글자 폭(px) — 세모를 이름 바로 오른쪽에 놓으려고 잰다. 같은 이름·글꼴은 한 번만. [연계] ← _style */
@@ -358,21 +381,23 @@
      * 바다 구역 그림은 섬과 바닷가 땅까지 덮고 있어(원본이 그렇다), 그대로 두면 같은 강풍주의보라도 바다 색이 깔린 섬은 청록, 뭍은 연두로 달리 보인다.
      * 예: 신안 강풍주의보 + 서해 풍랑주의보 → 신안 섬 고리들을 돌려준다(그 자리에는 바다 남색을 칠하지 않는다) / 발효 전(칠 없음)·숨김·꺼짐 → 빈 배열
      * @param {Array<number>} extent 지금 화면 범위(EPSG:3857) — 화면 밖 구역은 뺀다
+     * @param {number} [resolution] 지금 축척 — 주면 그 축척에 그려지는 모양(_lod)으로, 안 주면 원래 모양으로
      * @returns {Array<Array<Array<number>>>} 고리마다 [[x, y], …]
      * [연계] ← ocean_warn_zone.js _landHoleStart(바다 색칠 층의 prerender)
      */
-    function filledRings(extent) {
+    function filledRings(extent, resolution) {
         var out = [];
         if (!_visible || _muted || !_source) return out;
         var fs = _source.getFeatures();
         for (var i = 0; i < fs.length; i++) {
             var f = fs[i], z = _byId[f.get('id')], g = f.getGeometry();
             if (!z || _stage(z) === 'upcoming' || !g || (extent && !ol.extent.intersects(g.getExtent(), extent))) continue;
-            var rings = f.get('_galeRings');
+            if (resolution) g = _lod(f, resolution);
+            var rings = g.get('_galeRings');
             if (!rings) {
                 rings = [];
                 (g.getPolygons ? g.getPolygons() : [g]).forEach(function (p) { p.getCoordinates().forEach(function (r) { rings.push(r); }); });
-                f.set('_galeRings', rings, true);
+                g.set('_galeRings', rings, true);
             }
             for (var k = 0; k < rings.length; k++) out.push(rings[k]);
         }

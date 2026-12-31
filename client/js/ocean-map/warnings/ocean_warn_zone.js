@@ -479,7 +479,7 @@
         var ctx = evt.context;
         if (!ctx || !ctx.save) return;
         ctx.save();
-        var G = window.OceanWarnGale, rings = (G && G.filledRings) ? G.filledRings(evt.frameState.extent) : [];
+        var G = window.OceanWarnGale, rings = (G && G.filledRings) ? G.filledRings(evt.frameState.extent, evt.frameState.viewState.resolution) : [];
         if (!rings.length) return;
         // 지도 좌표 → 화면 점(css) → 이 층의 그림판 점
         var t = evt.frameState.coordinateToPixelTransform, m = evt.inversePixelTransform;
