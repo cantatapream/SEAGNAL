@@ -402,11 +402,17 @@ function createCompare({
             emit({ kind: 'virtual_push', templateId: v.templateId, title: msg.title, content: msg.body, target: v.items.flatMap((i) => i.zones).join(', '), 설명: `통보문 기준이었다면 이 때 푸시: ${msg.title}` });
         }
         // ③ 실제 MMIS 푸시(보낸 기록 — id 가 보낸 시각 ms)
-        for (const p of pushes.filter((p) => (+p.id || 0) > st.lastPushId).sort((a, b) => a.id - b.id)) {
+        //   새 푸시 = 아직 안 적은 것. 「마지막 번호보다 큰 것」으로 가르지 않는다 — 번호는 「다 보낸 시각 + 무작위 0~1초」라, 거의 동시에 나간 두 통은 늦게 저장된 쪽의 번호가 더 작을 수 있다.
+        //   없으면: 그 사이에 이 비교가 돌면 늦은 쪽이 영영 기록에서 빠진다(운영 2026-12-31 10:56 「🔺 격상 가능성」 809명 — 발송 이력에는 있고 이 기록에는 없었다).
+        //   pushFloor = 이 방식으로 바뀐 때까지 이미 적은 마지막 번호(그 앞은 다시 적지 않는다) · seenPush = 그 뒤에 적은 것들(발송 이력이 500건이라 그보다 길어지지 않는다)
+        if (st.pushFloor == null) { st.pushFloor = st.lastPushId || 0; st.seenPush = []; }
+        const pushKey = (p) => p.id + '|' + p.title, seenPush = new Set(st.seenPush), recent = pushes.filter((p) => (+p.id || 0) > st.pushFloor);
+        for (const p of recent.filter((p) => !seenPush.has(pushKey(p))).sort((a, b) => a.id - b.id)) {
             log({ atMs: Math.floor(+p.id), kind: liveBulletin ? 'bulletin_push' : 'mmis_push', title: p.title, content: p.content, target: p.target, count: p.count, tab: p.tab || '', 설명: `${liveBulletin ? '통보문' : 'MMIS'} 기준 실제 푸시: ${p.title} (${p.target})` });
             stat.events++;
             st.lastPushId = Math.max(st.lastPushId, +p.id);
         }
+        if (recent.length) st.seenPush = recent.map(pushKey);   // 이력을 잠깐 못 읽어 빈 목록이 온 회차에는 지우지 않는다(지우면 다음 회차에 모두 다시 적는다)
         st.mmis = M; st.bulletin = B; st.diff = Object.assign(diffSnapshot(M, B, t, getMmisAt()), { mmisFileMs: getMmisMtime() });   // 지금 다른 곳 표(관리자 메인 팝업)
         save(); prune();
         return stat;

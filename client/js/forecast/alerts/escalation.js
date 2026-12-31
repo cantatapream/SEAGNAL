@@ -43,7 +43,7 @@
             var next = {};
             Object.keys(j.items).forEach(function (z) { next[norm(z)] = j.items[z]; });
             items = next;
-            if (typeof w.setLapsedPrelims === 'function') w.setLapsedPrelims(j.lapsed);   // 같은 응답에 실려 오는 「예고시간 지남」 예비(prelim_lapsed.js)
+            if (typeof w.setLapsedPrelims === 'function') w.setLapsedPrelims(j.lapsed, j.lapsedKids);   // 같은 응답에 실려 오는 「예고시간 지남」 예비(prelim_lapsed.js)
             if (late && typeof w.renderApp === 'function') w.renderApp();
         }).catch(function (e) { console.warn('[격상 가능성] 목록을 못 받음 — 앞서 받은 것으로 그린다:', e && e.message); });
         return Promise.race([got, new Promise(function (res) { setTimeout(function () { late = true; res(); }, WAIT_MS); })]);
