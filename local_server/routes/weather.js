@@ -1191,8 +1191,14 @@ router.get('/api/zone-escalations', (req, res) => {
         });
         if (live.length) items[zone] = live;
     }
+    // [예고시간 지남 2026-12-31] 발표도 취소도 없이 시간창이 끝난 예비 — 화면이 회색 카드로 6시간 남긴다(client prelim_lapsed.js). 부모 해역만.
+    //   특보 자료를 MMIS 기준으로 되돌려 둔 동안에는 주지 않는다 — 그때 화면 목록은 MMIS 것이라 서로 어긋날 수 있다.
+    const lapsed = [];
+    if (fresh && require('../services/warning_source').isBulletin()) for (const [zone, z] of Object.entries((require('../services/bulletin_status').read() || {}).lapsed || {})) {
+        if (!z.parent || z.parent === zone) lapsed.push({ zone, type: z.type, tmFc: z.tmFc, tmEf: z.tmEf, expMs: z.expMs });
+    }
     res.set('Cache-Control', 'no-store');
-    res.json({ at: (st && st.at) || null, items, stale: !fresh || undefined });
+    res.json({ at: (st && st.at) || null, items, lapsed: lapsed.filter((z) => z.expMs > now), stale: !fresh || undefined });
 });
 
 // [통보문 기준 팝업] 원문 PDF 가 실제로 올라와 있는가 — 기상청 공개 파일 서버에 HEAD 한 번(MMIS 로그인·API 아님).

@@ -485,14 +485,14 @@ router.post('/api/push-custom', requireAdminOrInternal, async (req, res) => {
                     // 해제 — 예비특보 취소(prelim_cancel)도 ✅ 해제 계열로 묶어 release 토글에 연동.
                     //   (이전엔 어떤 콘텐츠 토글에도 안 걸려 야간 외엔 무조건 발송되던 비대칭 해소.)
                     //   child_prelim_cancel(§7.7.19 자식 단독 예비 취소)도 동일하게 해제 계열.
-                    if (opts.release === false && (tid === 'release' || tid === 'prelim_cancel' || tid === 'child_prelim_cancel')) {
+                    if (opts.release === false && (tid === 'release' || tid === 'prelim_cancel' || tid === 'child_prelim_cancel' || tid === 'prelim_lapsed' || tid === 'child_prelim_lapsed')) {
                         return;
                     }
                     // [자식 독립 푸시] additional_active(추가 발효) / partial_release(일부 해제) /
                     //   child_prelim(자식 단독 예비 발표) / child_prelim_cancel(자식 단독 예비 취소 §7.7.19)
                     //   - 모두 자식(연안바다/평수구역) 전용 알림 → childZones OFF 사용자는 수신 안 함
                     //   - 추가 발효 ~ 발효 계열, 일부 해제 ~ 해제 계열, 자식 예비 발표/취소 ~ 발표/해제 계열 토글
-                    if (['additional_active', 'partial_release', 'child_prelim', 'child_prelim_cancel'].includes(tid) && opts.childZones === false) {
+                    if (['additional_active', 'partial_release', 'child_prelim', 'child_prelim_cancel', 'child_prelim_lapsed'].includes(tid) && opts.childZones === false) {
                         return;
                     }
                     // [자식 독립 푸시] child_time_ef_change/child_time_yn_change(수정 #3 자식 단독 시각 변경) →
@@ -541,7 +541,8 @@ router.post('/api/push-custom', requireAdminOrInternal, async (req, res) => {
                     if (isManualGroupSend && payload && !isEscalation) {
                         const fullAlertType = (payload.typeName || '') + (payload.level ? payload.level : '');
                         params.append('alertType', fullAlertType);
-                        params.append('status', payload.templateId);
+                        //   「예고시간 지남」은 누르면 예비 취소와 똑같이 움직인다(팝업 없음) — 새 이름을 그대로 넣으면 아직 새로 받지 않은 옛 화면이 「…가 발생했습니다」 팝업을 띄운다(fix_popup_logic.js 의 생략 목록에 없는 이름).
+                        params.append('status', payload.templateId.replace(/prelim_lapsed$/, 'prelim_cancel'));
                         params.append('tmFc', payload.items[0].tmFc || '');
                         params.append('tmEf', payload.items[0].tmEf || '');
                         params.append('tmYn', payload.items[0].tmYn || '');
@@ -562,6 +563,7 @@ router.post('/api/push-custom', requireAdminOrInternal, async (req, res) => {
                         'publish', 'active', 'release',
                         'additional_active', 'partial_release',
                         'prelim_cancel', 'child_prelim', 'child_prelim_cancel',
+                        'prelim_lapsed', 'child_prelim_lapsed',
                         'level_upgrade_publish', 'level_upgrade_active',
                         'level_downgrade_publish', 'level_downgrade_active',
                         'type_upgrade_publish', 'type_upgrade_active',

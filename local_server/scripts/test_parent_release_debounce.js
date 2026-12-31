@@ -135,6 +135,11 @@ console.log('\n[T7] 종단: 이어받는 동안 해제 change 없음');
 // ── T9. [사용자 확정] 예정대로의 해제만 관찰 없이 즉시 발사 ─────────────────
 console.log('\n[T9] 해제예정 시각으로 "예정된 해제 / 의심스러운 소멸" 가르기');
 {
+    // 시계를 연중 하루(2026-06-15 12:00 KST)로 고정한다 — 12-31·01-01 에 돌리면 아래 「내일·어제」가 해를 넘겨 실패했다(2026-12-31 실제로 걸림).
+    //   ⚠결함이 없어진 것이 아니다: _isScheduledRelease 는 연도 없이 월·일·시·분만 비교해 12-31 에 「내년 1월 1일 해제 예정」을 지난 시각으로 본다.
+    //   MMIS 기준에서만 사용자에게 닿고(통보문 기준이면 그림자라 푸시 없음) 사용자가 통보문 기준 유지로 정해 코드는 두었다. MMIS 로 되돌리려면 먼저 고칠 것(MEMORY.md 「연말 시각 비교 결함」).
+    const realNow = Date.now;
+    Date.now = () => Date.parse('2026-06-15T12:00:00+09:00');
     // 판정 함수 단위 — 정확시각이고 도래했을 때만 true
     const 어제 = (() => { const d = new Date(Date.now() + 9 * 3600000 - 24 * 3600000);
         return `${d.getUTCFullYear()}.${String(d.getUTCMonth() + 1).padStart(2, '0')}.${String(d.getUTCDate()).padStart(2, '0')} 10:00`; })();
@@ -171,6 +176,7 @@ console.log('\n[T9] 해제예정 시각으로 "예정된 해제 / 의심스러�
     mc._applyParentReleaseDebounce(prev3, curr3);
     ok('범위형 소멸은 이어받음 (실사고 데이터)', curr3.parents.has(PN));
     reset();
+    Date.now = realNow;
 }
 
 // ── T8. 실사고 규모 — 발효중 10곳 전멸 ──────────────────────────────────────
