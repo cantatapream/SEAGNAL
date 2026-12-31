@@ -30,6 +30,7 @@
  *   ③ 자식 이름 적는 법(kidsText): 부모 이름과 「중」을 뺀 짧은 이름. 그 부모에 평수구역이 하나뿐이면 「평수구역」, 연안바다가 하나뿐이면 「연안바다」.
  *      한 종류 전부 = 「모든 평수구역」, 자식 전부 = 「모든 평수구역/연안바다」, 같은 종류 여럿 = 「북부앞·남부앞평수구역」, 종류가 섞이면 「동부평수구역·연안바다」.
  *   ④ 예비가 사라진 까닭을 둘로 가른다(2026-12-31): 기상청·관리자가 취소 = prelim_cancel 「✅ … 예비특보 취소」 · 발표 없이 예고시간만 지남 = prelim_lapsed 「⏱ … 예비특보 시간 지남」.
+ *      시간 지남을 알린 뒤(6시간 안) 취소가 오면 prelim_cancel 을 한 번 더 보낸다(사용자 확정 2027-01-01 「시간이 지난 후 없음으로 나온경우 해제로 보고 푸시알림도 나가게 해줘」 — diffToGroups 의 lateCancels).
  * [MMIS 쪽과의 관계] 괄호 글(note)·childOnly 는 이 파일이 만든 묶음에만 있다 — MMIS 기준 묶음(push_sender)은 종전대로 push_helpers.buildChildQualifier 가 괄호를 짓는다.
  * [연계]
  *  - 사용하는 파일 : services/bulletin_compare(templateOf·upTemplate·sig1·winKey·clrKey — 바뀜 → 종류) ·
@@ -219,10 +220,13 @@ const soloNote = (P, kids, names) => '(' + kidsText(P, kids, names) + '만)';
  *                 items:[{ zones:['울산앞바다'], childState:{ all:[…], active:[…] }, tmFc, tmEf, tmYn }] }], skipped:[] }
  * @param {Object} prevZones 앞 분의 zones  @param {number} prevMs 그 계산 시각  @param {Object} currZones  @param {number} nowMs
  * @param {Object} [lapsed] 발표도 취소도 없이 시간창이 끝난 예비(bulletin_status.compute 의 lapsed) — 주지 않으면 사라진 예비는 전부 「취소」
+ * @param {Object} [lateCancels] 「시간 지남」으로 알린 뒤 취소된 예비(단위 → 앞 회차의 lapsed 칸) — 앞 상태에 예비로 되돌려 놓고 견주므로 여느 예비 취소와 같은 「취소」 푸시가 된다
  * @returns {{groups: Array<object>, skipped: Array<{unit, templateId, 까닭}>}}  skipped = 맞는 종류가 없어 보내지 않은 바뀜(기록용)
  * [연계] ← services/bulletin_live.tick · test_bulletin_push / → push_sender.sendGroups → routes/push.js(/api/push-custom) → push_helpers.generateMessage
  */
-function diffToGroups(prevZones, prevMs, currZones, nowMs, lapsed = {}) {
+function diffToGroups(prevZones, prevMs, currZones, nowMs, lapsed = {}, lateCancels = {}) {
+    prevZones = Object.assign({}, prevZones);
+    for (const [u, z] of Object.entries(lateCancels)) if (!prevZones[u] || (prevZones[u].derived && !prevZones[u].next && !prevZones[u].upYebi)) prevZones[u] = { parent: z.parent, kind: 'yebi', type: z.type, level: '예비', tmFc: z.tmFc, tmEf: z.tmEf, clr: '' };
     const A = viewOf(prevZones, prevMs), B = viewOf(currZones, nowMs);
     const groups = {}, skipped = [];
     const add = (e, item) => {
