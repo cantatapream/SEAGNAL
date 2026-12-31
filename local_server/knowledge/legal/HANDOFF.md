@@ -1554,6 +1554,10 @@ reach_eval 20→**18** · xref 0. **기준선은 하나도 건드리지 않았�
 ## 작업 로그 (append-only · 최신이 위)
 > 형식: `### [YYYY-MM-DD HH:MM KST] 🟢착수 / ✅완료 — 제목` + 무엇을·어떻게·진행률·다음.
 
+### [2027-01-01 00:15 KST] ✅완료 — 딸린 구역(연안바다·평수구역)의 「시간 지남」 회색 줄 (PR #1878 에 추가)
+사용자 2027-01-01 00:11 화면 제보: 부산앞바다(서부평수구역만) 등 「시간 지남」 첫 실제 푸시(00:10)가 나갔는데 펼친 카드에는 「특보 없음」. /api/zone-escalations 에 lapsedKids 칸 추가 → prelim_lapsed.js lapsedKid·createLapsedKidItem → render_coastal.js · pc_warn.js 상세 칸. 검사 test_prelim_lapsed 43. CI 1차 실패(test_push_open_log 가 옛 코드 글자를 찾음)는 고침. 배포: 사용자 「지금하자」 — CI 통과 뒤 정시를 피해 병합.
+
+
 ### [2026-12-31 23:11 KST] ✅완료 — PC 특보현황 회색 표시 · 비교 기록에서 푸시가 빠지던 것(배포 보류)
 사용자 2026-12-31 밤 지시(「줄다짐핸」 — 「둘 다 진행」으로 읽음). ①11시 서해중부바깥먼바다 격상 가능성 푸시: 발송 이력에 10:56 809명으로 있음 → 안 나간 것이 아니라 비교 기록만 빠짐. bulletin_compare 가 「마지막 번호보다 큰 것」 대신 「아직 적지 않은 것」(seenPush·pushFloor)으로 고른다. ②pc_warn.js 표 회색 뱃지·상세 안내. 검사: test_bulletin_compare 새 문항 3 · test_prelim_lapsed 38 · test_pc_layout_ui 14 통과. main 병합·배포는 특보가 잠잠해진 뒤 — 사용자 확인 대기.
 

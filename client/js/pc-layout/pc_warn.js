@@ -17,7 +17,7 @@
  *  · window.oceanCreateKhoaLayer (ocean-map/map/ocean_map.js — 배경지도, 어둡게 걸러 쓴다)
  *  · 기상청 전망 글: #ultra-short-forecast-body · #short-term-forecast-body 를 읽기 전용으로 베낀다(outlook/marine_forecast.js 가 그린다)
  *  · window.zoneEscalations (forecast/alerts/escalation.js — 격상 가능성 안내. 읽기만 한다. 뱃지의 ▲▼ 는 기록 68에서 뺐다 — window.zoneTrend 는 이제 쓰지 않는다)
- *  · window.lapsedPrelims (forecast/alerts/prelim_lapsed.js — 예고시간이 발표 없이 지난 예비. 표의 회색 줄 · 상세 칸 안내)
+ *  · window.lapsedPrelims · lapsedKid (forecast/alerts/prelim_lapsed.js — 예고시간이 발표 없이 지난 예비. 표의 회색 줄 · 상세 칸 안내)
  *  · window.RegionalForecast (forecast/outlook/marine_forecast.js 의 읽기 전용 창구 — 지방청 단기 전망의 AI 해상 기상 요약. 2026-12-09 사용자 승인)
  *    앱이 그 자료를 받아 두지 않은 기기(관심 기상청을 안 고른 기기)에서는 이 화면이 같은 주소(GET /api/regional-forecast)를 한 번 읽는다 — 「새로 묻지 않는다」의 예외
  *  · 「특보정보 통보 이력」: 특보가 걸린 해역을 고르면 GET /api/zone-bulletins?zone=해역 이름 을 읽는다(휴대폰 📋 창과 같은 자료 — alert_history.js showZoneBulletins.
@@ -795,10 +795,12 @@
         var subs = (typeof COASTAL_MAPPING !== 'undefined' && COASTAL_MAPPING[z.name]) || [];
         var subHtml = subs.length ? '<div class="pcx-subz">' + subs.map(function (sb) {
             var al = _subAlerts(sb.fullName).slice().sort(function (a, b) { return _rank(b) - _rank(a); }), open = !!S.subOpen[_nz(sb.fullName)];
+            var lk = !al.length && typeof window.lapsedKid === 'function' ? window.lapsedKid(sb.fullName) : null;          // 예고시간이 발표 없이 지난 구역(회색)
             var btn = '<button type="button" class="pcx-subrow" data-sub="' + _esc(sb.fullName) + '" aria-expanded="' + open + '"><span class="pcx-subn">' + _esc(sb.name) + '</span>' +
-                '<span class="pcx-subb">' + (al.length ? _cell(al[0], false) : '<span class="pcx-subnone">특보 없음</span>') + '</span><i class="fa-solid fa-chevron-' + (open ? 'up' : 'down') + '" aria-hidden="true"></i></button>';
+                '<span class="pcx-subb">' + (al.length ? _cell(al[0], false) : lk ? '<span class="pcx-cell lapsed">시간 지남</span>' : '<span class="pcx-subnone">특보 없음</span>') + '</span><i class="fa-solid fa-chevron-' + (open ? 'up' : 'down') + '" aria-hidden="true"></i></button>';
             if (!open) return btn;
             return '<div class="pcx-subbox">' + btn + (al.length ? al.map(function (a) { return (al.length > 1 ? '<b class="pcx-subt">' + _esc(_nameFull(a)) + '</b>' : '') + _dl(a, false); }).join('')
+                : lk ? '<p class="pcx-subnote">예고시간 ' + _esc(typeof formatWarningTime === 'function' ? formatWarningTime(lk.tmEf) : lk.tmEf) + '<br>예고한 시간에 특보가 발표되지 않았습니다. 이후 발표될 수 있습니다.</p>'
                 : '<p class="pcx-subnote">이 구역에는 발효 중인 특보가 없습니다.</p>') + '</div>';
         }).join('') + '</div>' : '';
 
