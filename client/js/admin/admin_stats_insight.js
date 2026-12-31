@@ -127,6 +127,7 @@
         if (/^(level|type)_/.test(t)) return '등급·종류 바뀜';
         if (t === 'escalation' || t === 'escalation_change') return '격상 가능성';
         if (t === 'prelim_cancel') return '예비특보 취소';
+        if (/^(child_)?prelim_lapsed$/.test(t)) return '예비특보 시간 지남';
         if (t === 'typhoon') return '태풍';
         if (t === 'custom') return '직접 발송';
         return t || '종류 없음';
