@@ -172,6 +172,20 @@ console.log('B. 매분 기록 — 처음·바뀜·두 쪽 다름·가상 푸시�
     ok('실제 MMIS 푸시는 보낸 시각(초까지)으로, 자동 푸시만', mp.length === 1 && mp[0].at === new Date(t + 1234 + 9 * 3600e3).toISOString().replace('Z', '+09:00') && mp[0].count === 900);
     t += 60e3; cmp.run();
     ok('같은 푸시는 두 번 안 셈', ev().filter((e) => e.kind === 'mmis_push').length === 1);
+    // 거의 동시에 나간 두 통(2026-12-31 10:56) — 먼저 적힌 쪽의 번호가 더 크다. 따로 둔 저장 폴더에서 본다(아래 보고서 문항의 건수를 바꾸지 않게)
+    {
+        const d = fs.mkdtempSync(path.join(os.tmpdir(), 'bc-')); let ps = [{ id: T0 - 5000, type: 'auto', title: '옛 푸시', target: 'x' }];
+        const mk = () => C.createCompare({ getBulletin: () => ({ zones: {} }), getMmis: () => ({}), getPushes: () => ps, now: () => T0, dir: d });
+        let c = mk(); const got = () => c.days().flatMap((x) => c.readDay(x)).filter((e) => /_push$/.test(e.kind)).map((e) => e.title).join();
+        c.run(); const p = (id, title) => ({ id, type: 'auto', title, content: '', target: 'x' });
+        ps = [p(T0 + 900, '시각 변경'), ...ps]; c.run();
+        ps = [p(T0 + 400, '격상 가능성'), ...ps]; c.run();
+        ok('늦게 저장됐는데 번호가 더 작은 푸시도 기록한다', got() === '시각 변경,격상 가능성', got());
+        c.run(); c = mk(); c.run(); const keep = ps; ps = []; c.run(); ps = keep; c.run();
+        ok('다시 돌거나 · 서버를 다시 켜거나 · 이력을 잠깐 못 읽어도 두 번 적지 않는다', got() === '시각 변경,격상 가능성', got());
+        const f = path.join(d, 'state.json'), s = JSON.parse(fs.readFileSync(f)); delete s.pushFloor; delete s.seenPush; fs.writeFileSync(f, JSON.stringify(s)); c = mk(); c.run();
+        ok('옛 저장본에서 넘어온 첫 회차에 지난 푸시를 다시 적지 않는다', got() === '시각 변경,격상 가능성', got());
+    }
     const md = C.reportMarkdown(ev(), 'all');
     ok('보고서: 푸시 짝(같은 해역 6시간 안) + 시간 차이(통보문이 5분 1초 빠름)', /\| 11-16 12:06 📢 풍랑 주의보 발표 — 제주도남쪽바깥먼바다 \| 11-16 12:01 📢 풍랑 주의보 발표 — 제주도남쪽바깥먼바다 \| 통보문이 5분 1초 빠름 \|/.test(md), md.split('## 푸시 짝')[1].slice(0, 400));
     ok('보고서: 요약·두 쪽이 달랐던 동안·시간순 설명·원본 부록', /짝이 맞은 것 1건/.test(md) && /제주도남쪽바깥먼바다: 5분/.test(md) && /## 시간순 기록/.test(md) && /```jsonl/.test(md));

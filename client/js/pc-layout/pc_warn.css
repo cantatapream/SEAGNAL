@@ -66,6 +66,8 @@ body.pc-mode #pcx-warn .pcx-row > .pcx-tl { z-index: 1; }
 body.pc-mode #pcx-warn .pcx-lift { display: flex; flex-direction: column; justify-content: center; line-height: 13px; padding-left: 4px; }
 body.pc-mode #pcx-warn .pcx-lifth { padding-left: 4px; }
 body.pc-mode #pcx-warn .pcx-lift-m { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; letter-spacing: -.4px; }   /* 「10일 늦은 오후」까지 한 줄에 들어가게. 더 길면 … */
+/* 예고시간이 발표 없이 지난 예비특보(회색 — 2026-12-31) */
+body.pc-mode #pcx-warn .pcx-cell.lapsed { color: #b4bdca; background: rgba(148, 163, 184, .13); border: 1px dashed rgba(148, 163, 184, .45); }
 body.pc-mode #pcx-warn .pcx-lift-t { font-size: 11px; line-height: 12px; font-weight: 400; opacity: .86; }
 
 /* 바뀔 예정인 해역의 줄은 두 줄(기록 62) — 첫 줄은 그대로, 그 아래 점선 칸에 다가오는 특보의 뱃지 + 발효 예상 시각.

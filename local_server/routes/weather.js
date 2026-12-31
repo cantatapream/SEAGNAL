@@ -1191,14 +1191,15 @@ router.get('/api/zone-escalations', (req, res) => {
         });
         if (live.length) items[zone] = live;
     }
-    // [예고시간 지남 2026-12-31] 발표도 취소도 없이 시간창이 끝난 예비 — 화면이 회색 카드로 6시간 남긴다(client prelim_lapsed.js). 부모 해역만.
+    // [예고시간 지남 2026-12-31] 발표도 취소도 없이 시간창이 끝난 예비 — 화면이 회색으로 6시간 남긴다(client prelim_lapsed.js). lapsed = 큰 해역(목록의 회색 카드) ·
+    //   lapsedKids = 연안바다·평수구역(큰 해역 카드를 펼친 안의 회색 줄 — 사용자 2027-01-01 「연안바다 평수구역부분도 회색처리해야하는거아니야?」). 칸을 나눈 것은 lapsed 만 아는 앞 판 화면이 딸린 구역을 큰 해역 카드로 그리지 않게.
     //   특보 자료를 MMIS 기준으로 되돌려 둔 동안에는 주지 않는다 — 그때 화면 목록은 MMIS 것이라 서로 어긋날 수 있다.
-    const lapsed = [];
+    const lapsed = [], lapsedKids = [];
     if (fresh && require('../services/warning_source').isBulletin()) for (const [zone, z] of Object.entries((require('../services/bulletin_status').read() || {}).lapsed || {})) {
-        if (!z.parent || z.parent === zone) lapsed.push({ zone, type: z.type, tmFc: z.tmFc, tmEf: z.tmEf, expMs: z.expMs });
+        if (z.expMs > now) (!z.parent || z.parent === zone ? lapsed : lapsedKids).push({ zone, type: z.type, tmFc: z.tmFc, tmEf: z.tmEf, expMs: z.expMs });
     }
     res.set('Cache-Control', 'no-store');
-    res.json({ at: (st && st.at) || null, items, lapsed: lapsed.filter((z) => z.expMs > now), stale: !fresh || undefined });
+    res.json({ at: (st && st.at) || null, items, lapsed, lapsedKids, stale: !fresh || undefined });
 });
 
 // [통보문 기준 팝업] 원문 PDF 가 실제로 올라와 있는가 — 기상청 공개 파일 서버에 HEAD 한 번(MMIS 로그인·API 아님).
