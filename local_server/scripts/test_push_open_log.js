@@ -266,7 +266,8 @@ const at = (y, mo, d, h, mi) => Date.UTC(y, mo - 1, d, h, mi) - KST;
             const src = read('local_server/routes/push.js');
             assert.equal(/[^s]id:\s*sendId/.test(src), false, '발송 번호를 이력 id 로 쓰지 않는다');
             assert.equal((src.match(/sid: sendId \|\| undefined/g) || []).length, 2, '두 창구 모두 sid 칸에 적는다');
-            assert.ok(/\+p\.id \|\| 0\) > st\.lastPushId/.test(read('local_server/services/bulletin_compare.js')), '이 약속에 기대는 곳이 그대로다');
+            //   비교 기록은 2026-12-31 부터 「마지막 번호보다 큰 것」이 아니라 「아직 적지 않은 것」을 고른다(동시에 나간 두 통 가운데 하나가 빠지던 것) — id 는 여전히 보낸 시각·기준점(pushFloor)으로 읽는다
+            assert.ok(/\+p\.id \|\| 0\) > st\.pushFloor/.test(read('local_server/services/bulletin_compare.js')), '이 약속에 기대는 곳이 그대로다');
         });
         await check('② ★번호를 못 만들어도 푸시는 그대로 나간다 — 주소는 종전 꼴(sid 없음) · 200 · 발송 이력은 종전처럼 숫자 id(sid 칸 없음) · 로그에 남긴다', async () => {
             setSubs([fcm('TOK_A'), web('w1')]); reset();
