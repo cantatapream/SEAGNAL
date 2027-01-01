@@ -79,34 +79,6 @@
    }
   }
  ],
- "local_server/knowledge/legal/raw/04_선박해운/해운법": [
-  {
-   "date": "20270101",
-   "files": [
-    "시행령.txt"
-   ],
-   "mst": {
-    "시행령.txt": "293407"
-   },
-   "queue_id": {
-    "시행령.txt": "chg_20261230_491f62"
-   }
-  }
- ],
- "local_server/knowledge/legal/raw/05_수산어업/내수면어업법": [
-  {
-   "date": "20270101",
-   "files": [
-    "법률.txt"
-   ],
-   "mst": {
-    "법률.txt": "292857"
-   },
-   "queue_id": {
-    "법률.txt": "chg_20261224_46e323"
-   }
-  }
- ],
  "local_server/knowledge/legal/raw/05_수산어업/수산업법": [
   {
    "date": "20270617",
@@ -213,21 +185,6 @@
  ],
  "local_server/knowledge/legal/raw/05_수산어업/양식산업발전법": [
   {
-   "date": "20261231",
-   "files": [
-    "법률.txt",
-    "시행령.txt"
-   ],
-   "mst": {
-    "법률.txt": "281971",
-    "시행령.txt": "293507"
-   },
-   "queue_id": {
-    "법률.txt": "chg_20260810_34f3e0",
-    "시행령.txt": "chg_20261230_d5271a"
-   }
-  },
-  {
    "date": "20270212",
    "files": [
     "법률.txt"
@@ -241,18 +198,6 @@
   }
  ],
  "local_server/knowledge/legal/raw/05_수산어업/어선안전조업및어선원의안전ㆍ보건증진등에관한법률": [
-  {
-   "date": "20270101",
-   "files": [
-    "시행규칙.txt"
-   ],
-   "mst": {
-    "시행규칙.txt": "285749"
-   },
-   "queue_id": {
-    "시행규칙.txt": "chg_20260810_bc2810"
-   }
-  },
   {
    "date": "20270923",
    "files": [
@@ -320,20 +265,6 @@
    }
   }
  ],
- "local_server/knowledge/legal/raw/07_해양환경생태/해양생태계의보전및관리에관한법률": [
-  {
-   "date": "20270101",
-   "files": [
-    "시행규칙.txt"
-   ],
-   "mst": {
-    "시행규칙.txt": "292711"
-   },
-   "queue_id": {
-    "시행규칙.txt": "chg_20261212_29eac2"
-   }
-  }
- ],
  "local_server/knowledge/legal/raw/09_레저관광/낚시관리및육성법": [
   {
    "date": "20270323",
@@ -390,21 +321,6 @@
  ],
  "local_server/knowledge/legal/raw/10_항만물류/어촌ㆍ어항법": [
   {
-   "date": "20270101",
-   "files": [
-    "법률.txt",
-    "시행령.txt"
-   ],
-   "mst": {
-    "법률.txt": "292893",
-    "시행령.txt": "293409"
-   },
-   "queue_id": {
-    "법률.txt": "chg_20261224_9e10c2",
-    "시행령.txt": "chg_20261230_075560"
-   }
-  },
-  {
    "date": "20270422",
    "files": [
     "법률.txt"
@@ -446,18 +362,6 @@
   }
  ],
  "local_server/knowledge/legal/raw/10_항만물류/항만운송사업법": [
-  {
-   "date": "20270101",
-   "files": [
-    "시행령.txt"
-   ],
-   "mst": {
-    "시행령.txt": "293411"
-   },
-   "queue_id": {
-    "시행령.txt": "chg_20261230_77d4cb"
-   }
-  },
   {
    "date": "20270128",
    "files": [
@@ -524,20 +428,6 @@
    },
    "queue_id": {
     "시행령.txt": "chg_20261230_8ce62d"
-   }
-  }
- ],
- "local_server/knowledge/legal/raw/12_수산물유통/수산업ㆍ어촌발전기본법": [
-  {
-   "date": "20270101",
-   "files": [
-    "법률.txt"
-   ],
-   "mst": {
-    "법률.txt": "292887"
-   },
-   "queue_id": {
-    "법률.txt": "chg_20261224_62266a"
    }
   }
  ],

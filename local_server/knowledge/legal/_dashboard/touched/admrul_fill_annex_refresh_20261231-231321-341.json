@@ -1,0 +1,20 @@
+{
+ "script": "admrul_fill_annex_refresh",
+ "stamp": "20261231-231321-341",
+ "files": [
+  "local_server/knowledge/legal/raw/15_관련타부처/폐기물관리법/별표/재활용가능자원의분리수거등에관한지침_별표1.txt",
+  "local_server/knowledge/legal/raw/15_관련타부처/폐기물관리법/별표/재활용가능자원의분리수거등에관한지침_별표2.txt",
+  "local_server/knowledge/legal/raw/15_관련타부처/폐기물관리법/별표/재활용가능자원의분리수거등에관한지침_별표3.txt",
+  "local_server/knowledge/legal/raw/15_관련타부처/폐기물관리법/별표/재활용가능자원의분리수거등에관한지침_별지1.txt",
+  "local_server/knowledge/legal/raw/15_관련타부처/폐기물관리법/별표/재활용가능자원의분리수거등에관한지침_별지2.txt",
+  "local_server/knowledge/legal/raw/15_관련타부처/자연유산의보존및활용에관한법률/별표/천연기념물식물후계목육성및보급에관한지침_별지1.txt",
+  "local_server/knowledge/legal/raw/15_관련타부처/자연유산의보존및활용에관한법률/별표/천연기념물식물후계목육성및보급에관한지침_별지2.txt",
+  "local_server/knowledge/legal/raw/15_관련타부처/자연유산의보존및활용에관한법률/별표/천연기념물식물후계목육성및보급에관한지침_별지3.txt",
+  "local_server/knowledge/legal/raw/15_관련타부처/자연유산의보존및활용에관한법률/별표/천연기념물식물후계목육성및보급에관한지침_별지4.txt",
+  "local_server/knowledge/legal/raw/15_관련타부처/자연유산의보존및활용에관한법률/별표/천연기념물식물후계목육성및보급에관한지침_별지5.txt",
+  "local_server/knowledge/legal/raw/15_관련타부처/자연유산의보존및활용에관한법률/별표/천연기념물식물후계목육성및보급에관한지침_별지6.txt",
+  "local_server/knowledge/legal/raw/15_관련타부처/자연유산의보존및활용에관한법률/별표/천연기념물식물후계목육성및보급에관한지침_별지7.txt",
+  "local_server/knowledge/legal/raw/15_관련타부처/자연유산의보존및활용에관한법률/별표/천연기념물식물후계목육성및보급에관한지침_별지8.txt",
+  "local_server/knowledge/legal/raw/15_관련타부처/자연유산의보존및활용에관한법률/별표/천연기념물식물후계목육성및보급에관한지침_별지9.txt"
+ ]
+}
