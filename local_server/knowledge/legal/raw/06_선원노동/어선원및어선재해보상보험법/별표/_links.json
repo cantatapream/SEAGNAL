@@ -1,45 +1,4 @@
 {
-  "시행규칙 별표 0": {
-    "제목": "보험료율의 산정방법(제6조 및 제7조의2 관련)",
-    "HWP": "https://www.law.go.kr/LSW/flDownload.do?flSeq=169197953",
-    "이미지": [
-      "https://www.law.go.kr/LSW/flDownload.do?flSeq=169197957"
-    ],
-    "PDF": "https://www.law.go.kr/LSW/flDownload.do?flSeq=169198931"
-  },
-  "시행규칙 서식 1": {
-    "제목": "보험급여 지급 제한 신청서",
-    "HWP": "https://www.law.go.kr/LSW/flDownload.do?flSeq=169197959",
-    "이미지": [
-      "https://www.law.go.kr/LSW/flDownload.do?flSeq=169197963",
-      "https://www.law.go.kr/LSW/flDownload.do?flSeq=169197965"
-    ],
-    "PDF": "https://www.law.go.kr/LSW/flDownload.do?flSeq=169198937"
-  },
-  "시행규칙 서식 1의2": {
-    "제목": "조사ㆍ검사원증",
-    "HWP": "https://www.law.go.kr/LSW/flDownload.do?flSeq=169197967",
-    "이미지": [
-      "https://www.law.go.kr/LSW/flDownload.do?flSeq=169197971"
-    ],
-    "PDF": "https://www.law.go.kr/LSW/flDownload.do?flSeq=169198945"
-  },
-  "시행규칙 서식 2": {
-    "제목": "어선등록자료 통보서",
-    "HWP": "https://www.law.go.kr/LSW/flDownload.do?flSeq=169197973",
-    "이미지": [
-      "https://www.law.go.kr/LSW/flDownload.do?flSeq=169197977"
-    ],
-    "PDF": "https://www.law.go.kr/LSW/flDownload.do?flSeq=169198951"
-  },
-  "시행규칙 서식 3": {
-    "제목": "어선원보험 미가입 어선 통보서",
-    "HWP": "https://www.law.go.kr/LSW/flDownload.do?flSeq=169197979",
-    "이미지": [
-      "https://www.law.go.kr/LSW/flDownload.do?flSeq=169197983"
-    ],
-    "PDF": "https://www.law.go.kr/LSW/flDownload.do?flSeq=169198957"
-  },
   "시행령 별표 1": {
     "제목": "어선원등에 대한 양육책임 불이행 판단 시 고려사항(제25조의4제1항 관련)",
     "HWP": "https://www.law.go.kr/LSW/flDownload.do?flSeq=168907527",
@@ -57,5 +16,46 @@
       "https://www.law.go.kr/LSW/flDownload.do?flSeq=168907541"
     ],
     "PDF": "https://www.law.go.kr/LSW/flDownload.do?flSeq=169042627"
+  },
+  "시행규칙 별표 0": {
+    "제목": "보험료율의 산정방법(제6조 및 제7조의2 관련)",
+    "HWP": "https://www.law.go.kr/LSW/flDownload.do?flSeq=169198065",
+    "PDF": "https://www.law.go.kr/LSW/flDownload.do?flSeq=169198067",
+    "이미지": [
+      "https://www.law.go.kr/LSW/flDownload.do?flSeq=169198069"
+    ]
+  },
+  "시행규칙 서식 1": {
+    "제목": "보험급여 지급 제한 신청서",
+    "HWP": "https://www.law.go.kr/LSW/flDownload.do?flSeq=169198071",
+    "PDF": "https://www.law.go.kr/LSW/flDownload.do?flSeq=169198073",
+    "이미지": [
+      "https://www.law.go.kr/LSW/flDownload.do?flSeq=169198075",
+      "https://www.law.go.kr/LSW/flDownload.do?flSeq=169198077"
+    ]
+  },
+  "시행규칙 서식 1의2": {
+    "제목": "조사ㆍ검사원증",
+    "HWP": "https://www.law.go.kr/LSW/flDownload.do?flSeq=169198079",
+    "PDF": "https://www.law.go.kr/LSW/flDownload.do?flSeq=169198081",
+    "이미지": [
+      "https://www.law.go.kr/LSW/flDownload.do?flSeq=169198083"
+    ]
+  },
+  "시행규칙 서식 2": {
+    "제목": "어선등록자료 통보서",
+    "HWP": "https://www.law.go.kr/LSW/flDownload.do?flSeq=169198085",
+    "PDF": "https://www.law.go.kr/LSW/flDownload.do?flSeq=169198087",
+    "이미지": [
+      "https://www.law.go.kr/LSW/flDownload.do?flSeq=169198089"
+    ]
+  },
+  "시행규칙 서식 3": {
+    "제목": "어선원보험 미가입 어선 통보서",
+    "HWP": "https://www.law.go.kr/LSW/flDownload.do?flSeq=169198091",
+    "PDF": "https://www.law.go.kr/LSW/flDownload.do?flSeq=169198093",
+    "이미지": [
+      "https://www.law.go.kr/LSW/flDownload.do?flSeq=169198095"
+    ]
   }
 }

@@ -2,7 +2,7 @@
 
 > 이 문서 하나로 앱의 전체 구조·중점 원칙·각 파일의 특징을 파악할 수 있습니다.
 > 자동 생성: `node scripts/refactor/gen_architecture.js > ARCHITECTURE.md` (구조 변경 시 재생성)
-> 마지막 생성 기준: 프론트 JS 183개 · 코드 추가·수정 규칙은 `DEVELOPMENT_GUIDE.md` 참고.
+> 마지막 생성 기준: 프론트 JS 184개 · 코드 추가·수정 규칙은 `DEVELOPMENT_GUIDE.md` 참고.
 
 ---
 
@@ -70,6 +70,7 @@ client/js/
 │   │   ├── data.js
 │   │   ├── escalation.js
 │   │   ├── marine.js
+│   │   ├── prelim_lapsed.js
 │   │   ├── render_coastal.js
 │   │   ├── render.js
 │   │   ├── warning_delay.js
@@ -336,6 +337,7 @@ client/js/
 | `data.js` | 데이터 수집(fetchAllData), 부이 데이터, API 상태 관리 |
 | `escalation.js` | 「격상 가능성」 표시 — 기상청이 「풍랑경보로 변경될 가능성」「태풍특보로 변경될 가능성」이 있다고 알린 특보구역의 카드에 |
 | `marine.js` | 해구별 기상정보 모달, 해양 차트 렌더링 |
+| `prelim_lapsed.js` | 「예고시간 지남」 회색 카드 — 예비특보가 예고한 시간까지 특보로 발표되지도, 취소되지도 않은 해역을 |
 | `render.js` | 메인 UI 렌더링 (renderApp, createAlertElement) |
 | `render_coastal.js` | 연안 구역 렌더링, 부이 데이터 표시, 로딩/시간 업데이트 |
 | `warning_delay.js` | 서버가 특보를 10분 넘게 확인하지 못하면 「17:02 기준 · 특보 확인이 늦어지고 있습니다」 안내 띠를 보인다. |

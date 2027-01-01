@@ -3,4 +3,5 @@
 주의: 원문 제공처가 **조례 별표를 본문 글로 주지 않는다** — 첨부파일(HWP)뿐이다.
  그래서 이 파일에는 **글이 없고 내려받기 주소만** 있다. 지어내지 않는다.
 주의2: 이 파일은 `bylBodyKind()` 가 **`linkOnly`** 로 가른다 — 「원문이 있다」로 세어지지 않는다.
-별표서식파일링크: http://www.law.go.kr/flDownload.do?gubun=ELIS&flSeq=160693361&flNm=%EA%B3%BC%ED%83%9C%EB%A3%8C%EC%9D%98+%EB%B6%80%EA%B3%BC%EA%B8%B0%EC%A4%80%28+%EC%A0%9C9%EC%A1%B0%EC%9D%982+%EA%B4%80%EB%A0%A8%29
+별표서식파일링크: http://www.law.go.kr/flDownload.do?gubun=ELIS&flSeq=173115899&flNm=%5B%EB%B3%84%ED%91%9C+2%5D+%EA%B3%BC%ED%83%9C%EB%A3%8C%EC%9D%98+%EB%B6%80%EA%B3%BC%EA%B8%B0%EC%A4%80%28%EC%A0%9C9%EC%A1%B0%EC%9D%982+%EA%B4%80%EB%A0%A8%29
+주의4: 내려받기 주소를 2027-01-01 새 판(시행 20270101)의 것으로 바꿨다.

@@ -319,14 +319,15 @@ router.get('/api/sea-sterm-zones', (req, res) => {
 
 // 1-1b. 강풍특보 — 사용자가 고른 바닷가 육상 특보구역 82곳(2026-12-25)
 //      사용자: 「강풍 특보를 … 해양종합정보 탭의 특보 현황 지도에 … 해안가 위주로 나오도록」 · 색은 결정 카드에서 「남색」.
-//      /api/gale-zones  = 구역 모양(scripts/build_gale_land_zones.js 가 날씨누리 지도에서 뽑아 둔 파일). 구역 개편 때만 바뀐다 → no-cache 재확인(위 warn-zones 와 같은 까닭).
+//      /api/gale-zones?v=2 = 부속 섬까지 든 구역 모양(scripts/gale_islets/ — 뭍은 날씨누리 모양 그대로, 섬만 mmis·시군구 해안선으로. 2027-01-01).
+//      /api/gale-zones  = 섬이 거의 없는 옛 구역 모양(scripts/build_gale_land_zones.js 가 날씨누리 지도에서 뽑아 둔 파일) — 새 화면을 아직 안 받은 휴대폰용(새 모양을 주면 옛 코드가 느려진다). 구역 개편 때만 바뀐다 → no-cache 재확인(위 warn-zones 와 같은 까닭).
 //      /api/gale-status = 지금 그 구역들의 강풍특보와 육지 태풍특보(구역마다 kind '강풍'|'태풍' — 사용자 2026-12-25 「함께 반영하자.」).
 //                         통보문만으로 계산한다(services/gale_status.js. MMIS 를 쓰지 않는다). 푸시·메인 화면과는 무관하다.
 //                         구역마다 tmFc(발표 시각 — 누름 팝업의 「발표시각」 줄. 모르면 빈칸)도 준다(사용자 2026-12-26 「바다를 눌렀을 때와 마찬가지로 … 팝업으로 동일한 방식으로」).
 //      [연계] → client/js/ocean-map/warnings/ocean_warn_gale.js
 router.get('/api/gale-zones', (req, res) => {
     res.setHeader('Cache-Control', 'no-cache, must-revalidate');
-    res.sendFile(path.join(__dirname, '..', '..', 'client', 'assets', 'gale_land_zones.geojson'), (err) => { if (err && !res.headersSent) res.status(404).json({ error: 'gale_land_zones.geojson not found' }); });
+    res.sendFile(path.join(__dirname, '..', '..', 'client', 'assets', req.query.v === '2' ? 'gale_land_zones.geojson' : 'gale_land_zones_base.geojson'), (err) => { if (err && !res.headersSent) res.status(404).json({ error: 'gale_land_zones.geojson not found' }); });
 });
 router.get('/api/gale-status', (req, res) => {
     res.setHeader('Cache-Control', 'no-store');
@@ -1199,8 +1200,15 @@ router.get('/api/zone-escalations', (req, res) => {
         });
         if (live.length) items[zone] = live;
     }
+    // [예고시간 지남 2026-12-31] 발표도 취소도 없이 시간창이 끝난 예비 — 화면이 회색으로 6시간 남긴다(client prelim_lapsed.js). lapsed = 큰 해역(목록의 회색 카드) ·
+    //   lapsedKids = 연안바다·평수구역(큰 해역 카드를 펼친 안의 회색 줄 — 사용자 2027-01-01 「연안바다 평수구역부분도 회색처리해야하는거아니야?」). 칸을 나눈 것은 lapsed 만 아는 앞 판 화면이 딸린 구역을 큰 해역 카드로 그리지 않게.
+    //   특보 자료를 MMIS 기준으로 되돌려 둔 동안에는 주지 않는다 — 그때 화면 목록은 MMIS 것이라 서로 어긋날 수 있다.
+    const lapsed = [], lapsedKids = [];
+    if (fresh && require('../services/warning_source').isBulletin()) for (const [zone, z] of Object.entries((require('../services/bulletin_status').read() || {}).lapsed || {})) {
+        if (z.expMs > now) (!z.parent || z.parent === zone ? lapsed : lapsedKids).push({ zone, type: z.type, tmFc: z.tmFc, tmEf: z.tmEf, expMs: z.expMs });
+    }
     res.set('Cache-Control', 'no-store');
-    res.json({ at: (st && st.at) || null, items, stale: !fresh || undefined });
+    res.json({ at: (st && st.at) || null, items, lapsed, lapsedKids, stale: !fresh || undefined });
 });
 
 // [통보문 기준 팝업] 원문 PDF 가 실제로 올라와 있는가 — 기상청 공개 파일 서버에 HEAD 한 번(MMIS 로그인·API 아님).

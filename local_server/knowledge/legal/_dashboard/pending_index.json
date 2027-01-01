@@ -79,20 +79,6 @@
    }
   }
  ],
- "local_server/knowledge/legal/raw/05_수산어업/내수면어업법": [
-  {
-   "date": "20270101",
-   "files": [
-    "법률.txt"
-   ],
-   "mst": {
-    "법률.txt": "292857"
-   },
-   "queue_id": {
-    "법률.txt": "chg_20261224_46e323"
-   }
-  }
- ],
  "local_server/knowledge/legal/raw/05_수산어업/수산업법": [
   {
    "date": "20270617",
@@ -130,6 +116,18 @@
    },
    "queue_id": {
     "법률.txt": "chg_20261028_b65028"
+   }
+  },
+  {
+   "date": "20280301",
+   "files": [
+    "법률.txt"
+   ],
+   "mst": {
+    "법률.txt": "293627"
+   },
+   "queue_id": {
+    "법률.txt": "chg_20261230_cbcd0c"
    }
   }
  ],
@@ -187,18 +185,6 @@
  ],
  "local_server/knowledge/legal/raw/05_수산어업/양식산업발전법": [
   {
-   "date": "20261231",
-   "files": [
-    "법률.txt"
-   ],
-   "mst": {
-    "법률.txt": "281971"
-   },
-   "queue_id": {
-    "법률.txt": "chg_20260810_34f3e0"
-   }
-  },
-  {
    "date": "20270212",
    "files": [
     "법률.txt"
@@ -212,18 +198,6 @@
   }
  ],
  "local_server/knowledge/legal/raw/05_수산어업/어선안전조업및어선원의안전ㆍ보건증진등에관한법률": [
-  {
-   "date": "20270101",
-   "files": [
-    "시행규칙.txt"
-   ],
-   "mst": {
-    "시행규칙.txt": "285749"
-   },
-   "queue_id": {
-    "시행규칙.txt": "chg_20260810_bc2810"
-   }
-  },
   {
    "date": "20270923",
    "files": [
@@ -291,20 +265,6 @@
    }
   }
  ],
- "local_server/knowledge/legal/raw/07_해양환경생태/해양생태계의보전및관리에관한법률": [
-  {
-   "date": "20270101",
-   "files": [
-    "시행규칙.txt"
-   ],
-   "mst": {
-    "시행규칙.txt": "292711"
-   },
-   "queue_id": {
-    "시행규칙.txt": "chg_20261212_29eac2"
-   }
-  }
- ],
  "local_server/knowledge/legal/raw/09_레저관광/낚시관리및육성법": [
   {
    "date": "20270323",
@@ -360,18 +320,6 @@
   }
  ],
  "local_server/knowledge/legal/raw/10_항만물류/어촌ㆍ어항법": [
-  {
-   "date": "20270101",
-   "files": [
-    "법률.txt"
-   ],
-   "mst": {
-    "법률.txt": "292893"
-   },
-   "queue_id": {
-    "법률.txt": "chg_20261224_9e10c2"
-   }
-  },
   {
    "date": "20270422",
    "files": [
@@ -441,6 +389,20 @@
    }
   }
  ],
+ "local_server/knowledge/legal/raw/12_수산물유통/농수산물의원산지표시등에관한법률": [
+  {
+   "date": "20270630",
+   "files": [
+    "법률.txt"
+   ],
+   "mst": {
+    "법률.txt": "293577"
+   },
+   "queue_id": {
+    "법률.txt": "chg_20261230_688286"
+   }
+  }
+ ],
  "local_server/knowledge/legal/raw/12_수산물유통/수산물유통의관리및지원에관한법률": [
   {
    "date": "20270323",
@@ -455,17 +417,17 @@
    }
   }
  ],
- "local_server/knowledge/legal/raw/12_수산물유통/수산업ㆍ어촌발전기본법": [
+ "local_server/knowledge/legal/raw/12_수산물유통/수산부산물재활용촉진에관한법률": [
   {
-   "date": "20270101",
+   "date": "20271230",
    "files": [
-    "법률.txt"
+    "시행령.txt"
    ],
    "mst": {
-    "법률.txt": "292887"
+    "시행령.txt": "293509"
    },
    "queue_id": {
-    "법률.txt": "chg_20261224_62266a"
+    "시행령.txt": "chg_20261230_8ce62d"
    }
   }
  ],
@@ -515,6 +477,18 @@
    "queue_id": {
     "법률.txt": "chg_20260810_1497a1",
     "시행령.txt": "chg_20261111_0d572c"
+   }
+  },
+  {
+   "date": "20270630",
+   "files": [
+    "시행규칙.txt"
+   ],
+   "mst": {
+    "시행규칙.txt": "293705"
+   },
+   "queue_id": {
+    "시행규칙.txt": "chg_20261230_2e3f30"
    }
   },
   {

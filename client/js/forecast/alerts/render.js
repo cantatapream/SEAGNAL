@@ -8,7 +8,8 @@
  *                   render_coastal.js(createCoastalElement·displayBuoyInfo) ·
  *                   zone_avg.js(ZoneAvg.createBox·onReady) ·
  *                   outlook/windy.js(WINDY_URL_MAPPING) · outlook/forecast.js(showSeaForecastTable) ·
- *                   escalation.js(zoneEscalations·renderZoneEscalation — 격상 가능성 🔺 뱃지·빨강 상자)
+ *                   escalation.js(zoneEscalations·renderZoneEscalation — 격상 가능성 🔺 뱃지·빨강 상자) ·
+ *                   prelim_lapsed.js(lapsedPrelims·createLapsedPrelimCard — 예고시간이 지난 예비의 회색 카드)
  *  - 서버 API      : 없음 (appState 데이터를 렌더만 — 수집은 data.js가 담당)
  *  - 마크업        : #east-sea-list·#west-sea-list·#south-sea-list·#jeju-sea-list ·
  *                   #east-count 등 카운트 · #main-accordion-* · #marine-status-accordion-* ·
@@ -221,6 +222,21 @@ function renderApp() {
         }
     }
 
+    // 3. 예고시간이 발표 없이 지난 예비특보(prelim_lapsed.js) — 지금 특보·예비가 하나도 없는 해역만, 목록 맨 아래에 회색으로(2026-12-31).
+    //   개수(「○개 해역」·「발표 ○건」)에는 넣지 않는다 — 지금 내려진 특보가 아니다.
+    const normZone = (s) => String(s || '').replace(/[\s·.]/g, '');
+    const alertZones = new Set(Object.keys(zoneAlertsMap).map(normZone));
+    (typeof window.lapsedPrelims === 'function' ? window.lapsedPrelims() : []).forEach(z => {
+        if (alertZones.has(normZone(z.zone))) return;
+        if (typeof UserSettings !== 'undefined' && !UserSettings.isVisible(z.zone)) return;
+        zoneAlertsMap[z.zone] = [{ zoneName: z.zone, lapsed: z }];
+    });
+    const isLapsed = (items) => !!items[0].lapsed;
+    // 목록 순서: 특보(종전 정렬) 다음에 회색 카드
+    const inOrder = (list) => sortAlertItems(list.filter(x => !isLapsed(x))).concat(list.filter(isLapsed));
+    const cardOf = (items) => isLapsed(items) ? window.createLapsedPrelimCard(items[0].lapsed) : createAlertElement(items);
+    const lapsedCounts = { '동해': 0, '서해': 0, '남해': 0, '제주': 0 };
+
     Object.keys(zoneAlertsMap).forEach(zoneName => {
         const items = zoneAlertsMap[zoneName];
         const subRegion = getSubRegion(zoneName) || '기타';
@@ -249,10 +265,10 @@ function renderApp() {
         // 제주는 중분류가 하나뿐이므로 서브헤더 없이 바로 렌더링
         if (mainRegion === '제주' || subRegionList.length <= 1) {
             // 정렬하여 렌더링
-            const sortedItems = sortAlertItems(mainItems);
+            const sortedItems = inOrder(mainItems);
             sortedItems.forEach(item => {
-                counts[mainRegion]++;
-                container.appendChild(createAlertElement(item));
+                (isLapsed(item) ? lapsedCounts : counts)[mainRegion]++;
+                container.appendChild(cardOf(item));
             });
         } else {
             // 중분류별로 서브 섹션 생성
@@ -281,9 +297,10 @@ function renderApp() {
                     border-left: 4px solid #4fc3f7;
                     box-shadow: 0 2px 6px rgba(0, 0, 0, 0.2);
                 `;
+                const liveCount = subItems.filter(x => !isLapsed(x)).length;   // 회색 카드뿐이면 회색 뱃지
                 subHeader.innerHTML = `
                     <span style="font-size: 1.0rem; font-weight: 700; color: #fff;">${subRegion}</span>
-                    <span style="background: linear-gradient(135deg, #FFA726, #E65100); padding: 4px 12px; border-radius: 12px; font-size: 0.85rem; font-weight: 600; color: #fff; margin-left: auto;">${subItems.length}개 해역</span>
+                    <span style="background: ${liveCount ? 'linear-gradient(135deg, #FFA726, #E65100)' : 'rgba(148,163,184,0.25)'}; padding: 4px 12px; border-radius: 12px; font-size: 0.85rem; font-weight: 600; color: #fff; margin-left: auto;">${liveCount ? liveCount + '개 해역' : '예고시간 지남 ' + subItems.length}</span>
                 `;
 
                 // 호버 효과 (그라디언트만 변경, 이동 없음)
@@ -333,10 +350,10 @@ function renderApp() {
                 };
 
                 // 아이템 추가 (정렬 적용)
-                const sortedSubItems = sortAlertItems(subItems);
+                const sortedSubItems = inOrder(subItems);
                 sortedSubItems.forEach(item => {
-                    counts[mainRegion]++;
-                    listContainer.appendChild(createAlertElement(item));
+                    (isLapsed(item) ? lapsedCounts : counts)[mainRegion]++;
+                    listContainer.appendChild(cardOf(item));
                 });
 
                 // 직전에 펼쳐 두었던 중분류면 펼친 채로 그린다 — 5분마다 다시 그려도(자료 새로고침) 접히지 않게.
@@ -400,7 +417,13 @@ function renderApp() {
                 if (seaCounts[sea]) {
                     seaCounts[sea].textContent = `${count}개 해역`;
 
-                    if (count === 0) {
+                    if (count === 0 && lapsedCounts[sea] > 0) {
+                        // 특보는 없고 예고시간이 지난 예비만 남은 바다 — 회색 뱃지로 보인다
+                        seaCounts[sea].textContent = `예고시간 지남 ${lapsedCounts[sea]}`;
+                        sectionContainer.style.display = '';
+                        seaCounts[sea].classList.add('zero');
+                        sectionContainer.classList.remove('open');
+                    } else if (count === 0) {
                         // 특보가 없으면 아코디언 자체를 숨김
                         sectionContainer.style.display = 'none';
                     } else {

@@ -1,0 +1,9 @@
+{
+ "script": "recollect_tier_nsm",
+ "stamp": "20261231-162127-345",
+ "files": [
+  "local_server/knowledge/legal/_legacy/내수면어업법/20260701/시행령.txt",
+  "local_server/knowledge/legal/raw/05_수산어업/내수면어업법/시행령.txt",
+  "local_server/knowledge/legal/raw/05_수산어업/내수면어업법/_meta.json"
+ ]
+}

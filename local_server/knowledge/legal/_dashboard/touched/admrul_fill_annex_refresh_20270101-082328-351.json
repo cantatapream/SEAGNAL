@@ -1,0 +1,29 @@
+{
+ "script": "admrul_fill_annex_refresh",
+ "stamp": "20270101-082328-351",
+ "files": [
+  "local_server/knowledge/legal/raw/04_선박해운/해운법/별표/해운법시행규칙에따라정하는내항해운에관한고시_별표1.txt",
+  "local_server/knowledge/legal/raw/04_선박해운/해운법/별표/해운법시행규칙에따라정하는내항해운에관한고시_별표2.txt",
+  "local_server/knowledge/legal/raw/04_선박해운/해운법/별표/해운법시행규칙에따라정하는내항해운에관한고시_별지1.txt",
+  "local_server/knowledge/legal/raw/04_선박해운/해운법/별표/해운법시행규칙에따라정하는내항해운에관한고시_별지2.txt",
+  "local_server/knowledge/legal/raw/04_선박해운/해운법/별표/해운법시행규칙에따라정하는내항해운에관한고시_별지3.txt",
+  "local_server/knowledge/legal/raw/04_선박해운/해운법/별표/해운법시행규칙에따라정하는내항해운에관한고시_별지4.txt",
+  "local_server/knowledge/legal/raw/04_선박해운/해운법/별표/해운법시행규칙에따라정하는내항해운에관한고시_별지5.txt",
+  "local_server/knowledge/legal/raw/04_선박해운/해운법/별표/해운법시행규칙에따라정하는내항해운에관한고시_별지6.txt",
+  "local_server/knowledge/legal/raw/04_선박해운/해운법/별표/해운법시행규칙에따라정하는내항해운에관한고시_별지7.txt",
+  "local_server/knowledge/legal/raw/04_선박해운/해운법/별표/해운법시행규칙에따라정하는내항해운에관한고시_별지8.txt",
+  "local_server/knowledge/legal/raw/04_선박해운/해운법/별표/해운법시행규칙에따라정하는내항해운에관한고시_별지9.txt",
+  "local_server/knowledge/legal/raw/04_선박해운/해운법/별표/해운법시행규칙에따라정하는내항해운에관한고시_별지10.txt",
+  "local_server/knowledge/legal/raw/04_선박해운/해운법/별표/해운법시행규칙에따라정하는내항해운에관한고시_별지11.txt",
+  "local_server/knowledge/legal/raw/15_관련타부처/자연유산의보존및활용에관한법률/별표/천연기념물식물관리지침_별표1.txt",
+  "local_server/knowledge/legal/raw/15_관련타부처/자연유산의보존및활용에관한법률/별표/천연기념물식물관리지침_별표2.txt",
+  "local_server/knowledge/legal/raw/15_관련타부처/자연유산의보존및활용에관한법률/별표/천연기념물식물관리지침_별표3.txt",
+  "local_server/knowledge/legal/raw/15_관련타부처/자연유산의보존및활용에관한법률/별표/천연기념물식물관리지침_별지1.txt",
+  "local_server/knowledge/legal/raw/15_관련타부처/자연유산의보존및활용에관한법률/별표/천연기념물식물관리지침_별지1의2.txt",
+  "local_server/knowledge/legal/raw/15_관련타부처/자연유산의보존및활용에관한법률/별표/천연기념물식물관리지침_별지2.txt",
+  "local_server/knowledge/legal/raw/15_관련타부처/자연유산의보존및활용에관한법률/별표/천연기념물식물관리지침_별지3.txt",
+  "local_server/knowledge/legal/raw/15_관련타부처/자연유산의보존및활용에관한법률/별표/천연기념물식물관리지침_별지4.txt",
+  "local_server/knowledge/legal/raw/15_관련타부처/자연유산의보존및활용에관한법률/별표/천연기념물식물관리지침_별지5.txt",
+  "local_server/knowledge/legal/raw/03_해상교통안전/해상교통안전법/별표/(통영해양경찰서)해양레저활동허가대상수역고시_별지0.txt"
+ ]
+}

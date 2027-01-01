@@ -73,6 +73,9 @@ const ocean4 = require('../routes/ocean4');
     // 말풍선에 적힌 글자를 읽으려고 캔버스의 글자 쓰기를 적어 둔다
     await page.addInitScript((b) => { Date.now = () => b + Math.round(performance.now()); }, BASE);
     await page.addInitScript(() => { window.__t = []; const f = CanvasRenderingContext2D.prototype.fillText; CanvasRenderingContext2D.prototype.fillText = function (t) { window.__t.push(String(t)); return f.apply(this, arguments); }; });
+    // 글자 폭은 글꼴 크기에 정비례하는 값으로 고정한다(글자마다 0.6배) — GitHub 검사 컴퓨터에서는 글자 폭이 크기에 비례해 늘지 않아(98.67 → 112.33, 높이는 42 → 51 정상)
+    //   앱이 배율을 제대로 곱했는데도 ⑦ 이 떨어졌다(main 2026-12-29 부터). 재려는 것은 글꼴이 아니라 앱이 배율을 곱하는지다.
+    await page.addInitScript(() => { const f = CanvasRenderingContext2D.prototype.measureText; CanvasRenderingContext2D.prototype.measureText = function (t) { const r = f.apply(this, arguments); Object.defineProperty(r, 'width', { value: String(t).length * 0.6 * parseFloat(/([\d.]+)px/.exec(this.font)[1]) }); return r; }; });
     const open = async () => {
       await page.goto(base + '/');
       await page.waitForFunction(() => typeof window.switchMainTab === 'function' && window.FavWeather && window.OceanMenu && document.getElementById('om-sidebar'));

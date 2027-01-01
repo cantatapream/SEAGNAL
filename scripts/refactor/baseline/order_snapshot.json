@@ -31,6 +31,7 @@
     "warn_widget_sync.js",
     "data.js",
     "escalation.js",
+    "prelim_lapsed.js",
     "warning_delay.js",
     "zone_avg.js",
     "render.js",

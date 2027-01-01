@@ -491,6 +491,14 @@ function generateMessage(filteredPayload) {
         items.forEach(i => i.zones.forEach(z => { if (!allZones.includes(z)) allZones.push(z); }));
         genBody = `ㅇ${allZones.map(z => decorateZone(z, '')).join(', ')}`;
     }
+    // 14-c. 예고한 시간이 발표 없이 지남(2026-12-31 — 통보문 기준 묶음에만 있다, services/bulletin_push ④).
+    //   사용자: 「여기에 어떤 해역의 예고시간이 지났는지를 명시해야할 것 같아」 — 해역과 예고시간을 적고, 취소로 읽히지 않게 끝줄을 단다.
+    else if (templateId === 'prelim_lapsed' || templateId === 'child_prelim_lapsed') {
+        if (templateId === 'child_prelim_lapsed' && !showChildZones) return { title: '', body: '' };   // 자식만의 소식 — 14-b 와 같은 까닭
+        genTitle = `⏱ ${typeName || '특보'} 예비특보 시간 지남`;
+        genBody = Object.entries(groupByTime(items, 'tmEf')).map(([time, zones]) => `ㅇ${zones.map(z => decorateZone(z, time)).join(', ')}\n   - 예고시간 : ${fmt(time)}`).join('\n')
+            + '\n※ 특보 발표 없이 예고시간이 지났습니다. 이후 발표될 수 있습니다.';
+    }
     // [격상 가능성 2026-12-05] 「풍랑경보·태풍특보로 변경될 가능성」 안내 — services/bulletin_escalation_push 가 만든 묶음.
     //   사용자 확정 문구: 제목 「🔺 풍랑 경보 격상 가능성」(내용이 바뀐 안내는 뒤에 「(시점 변경)」) · 「   - 예상시점 : …」(없으면 「정보 없음」) ·
     //   끝줄 「※ 기상청 통보문 기준 · 발효 여부와 시점은 바뀔 수 있음」(날씨해설이면 「기상청 단기 해상 전망 기준」, 태풍은 「태풍 진로에 따라 매우 유동적」).
@@ -610,6 +618,8 @@ const TIME_KEY_BY_EVENT = {
     active: 'tmYn',
     additional_active: 'tmYn',
     child_prelim: 'tmEf',        // 자식 단독 예비 발표 — 발효예정(tmEf)
+    prelim_lapsed: 'tmEf',       // 예고시간 지남 — 그 예고시간(예비 시간창)
+    child_prelim_lapsed: 'tmEf',
     level_upgrade_publish: 'tmEf',
     level_upgrade_active: 'tmYn',
     level_downgrade_publish: 'tmEf',
