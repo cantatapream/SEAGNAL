@@ -414,16 +414,26 @@ final class TideWidgetArt {
         int cut = value.indexOf('\n');
         float a = measure(label, small, true), b = cut < 0 ? measure(value, size, true) : Math.max(measure(value.substring(0, cut), size, true), measure(value.substring(cut + 1), size, true)), gap = small == 13 ? 5 : 10, k = Math.min(1, (box.width() - 14) / (a + b + gap));
         if (cut >= 0) k = Math.min(k, (box.height() - 4) / (2.4f * size * f));
+        if (cut >= 0 && value.charAt(cut + 1) == '(') {   // 정조 하나 — 윗줄 「정조 예측 02:46」, 아랫줄 「(02:06~03:33)」. 나란히 두면 글자가 최강 유속보다 작아진다
+            float up = measure(value.substring(0, cut), size, true), all = a + gap + up;
+            k = Math.min(1, Math.min((box.width() - 14) / Math.max(all, measure(value.substring(cut + 1), size, true)), (box.height() - 4) / (2.4f * size * f)));
+            float at = box.centerX() - all * k / 2, y = .6f * size * k * f;
+            text(label, at, box.centerY() - y, small * k, night ? 0xFF74EFDC : 0xFFA8FFF1, true, -1, 300);
+            text(value.substring(0, cut), at + (a + gap) * k, box.centerY() - y, size * k, WHITE, true, -1, 300);
+            text(value.substring(cut + 1), box.centerX(), box.centerY() + y, size * k, WHITE, true, 0, 300);
+            return;
+        }
         float left = box.centerX() - (a + b + gap) * k / 2;
         text(label, left, box.centerY(), small * k, peak ? night ? 0xFFD6AFFF : 0xFFF4D8FF : night ? 0xFF74EFDC : 0xFFA8FFF1, true, -1, 300);
         if (cut < 0) { text(value, left + (a + gap) * k, box.centerY(), size * k, WHITE, true, -1, 300); return; }
         text(value.substring(0, cut), left + (a + gap) * k, box.centerY() - .6f * size * k * f, size * k, WHITE, true, -1, 300);
         text(value.substring(cut + 1), left + (a + gap) * k, box.centerY() + .6f * size * k * f, size * k, WHITE, true, -1, 300);
     }
-    /** 정조가 여럿이라 한 줄에 넣으면 글자가 작아질 때 두 줄로 나눈다. 예: "03:30 · 10:30 · 13:20 · 23:30" → "03:30 · 10:30\n13:20 · 23:30" */
+    /** 정조가 여럿이라 한 줄에 넣으면 글자가 작아질 때 두 줄로 나눈다. 예: "03:30 · 10:30 · 13:20 · 23:30" → "03:30 · 10:30\n13:20 · 23:30". 하나뿐이면 시작~끝을 아랫줄로: "02:46\n(02:06~03:33)" */
     private String fold(String value, float small, float size, float wide) {
         String[] q = value.split(" · ");
-        if (q.length < 3 || measure("◆ 정조 예측", small, true) + measure(value, size, true) + 10 <= (wide - 14) * 1.1f) return value;
+        if (measure("◆ 정조 예측", small, true) + measure(value, size, true) + 10 <= (wide - 14) * 1.1f) return value;
+        if (q.length < 3) return value.replace(" (", "\n(");
         StringBuilder b = new StringBuilder(q[0]);
         for (int i = 1; i < q.length; i++) b.append(i == (q.length + 1) / 2 ? "\n" : " · ").append(q[i]);
         return b.toString();
