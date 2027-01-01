@@ -69,7 +69,7 @@
 | 스위트 (`local_server/scripts/`) | 지키는 것 |
 |---|---|
 | `test_warning_check_first.js` | 서버가 켜지면 특보 확인부터 · 통보문을 다 받은 회차만 계산·푸시 · 늦어지면 안내 띠(2026-12-27) |
-| `test_prelim_lapsed.js` | 「예고시간 지남」 — 취소·연장·발표·딸린 구역과 가르기, 푸시 글, 회색 카드(Chromium) |
+| `test_prelim_lapsed.js` | 「예고시간 지남」 — 취소·연장·발표·딸린 구역과 가르기, 푸시 글, 회색 카드 · 해양종합정보 지도의 회색 칠·범례·팝업(Chromium) |
 | `test_bulletin_escalation_push.js` · `test_escalation_push_click_ui.js` | 「격상 가능성」 푸시(2026-12-05) — 🔺 가 붙는 해역 구독자에게 새 안내·시점 변경만 · 누르면 받은 해역 중 가장 위 카드가 열린다(`client/fix_popup_logic.js` `openTopZoneCard`). 규칙·검토 기록은 `local_server/analysis/bulletin_survey/README.md` 「격상 가능성 푸시 — 만든 것」 |
 | `test_child_relevance.js` | 자식 정합 필터 — "이번 특보에 해당하는 자식"만 집계 |
 | `test_child_confirm.js` | 자식 확정 관찰창 — 대기·재관찰·만료·폐기·복원 |

@@ -6,6 +6,7 @@
  * [연계]
  *  - 사용하는 파일 : ocean_warn_active1.js(네임스페이스), ocean_warn_active2.js(활성 맵/_buildChildInfoForStyle),
  *                    ocean_warn_zone.js(buildSubZoneTextStyle/getSubFullName/getMainZoneName), OpenLayers(ol.style.*)
+ *                    forecast/alerts/prelim_lapsed.js(lapsedZone·lapsedKid — 예고시간이 지난 예비특보 구역을 회색으로, _styler 에서만)
  *  - 서버 API      : 없음
  *  - 마크업        : 없음 (폴리곤 OL Style 만 반환)
  *  - 나를 쓰는 곳  : ns._styler — ocean_warn_active4.js _activate 가 OceanWarnZone.setActiveStyler(ns._styler)로 등록
@@ -406,6 +407,27 @@
     }
 
     /**
+     * 「시간 지남」 구역의 회색 칠 — 예비특보가 예고한 시간까지 발표도 취소도 없이 지난 해역(첫 화면 목록의 회색 카드와 같은 것).
+     *   회색 반투명 + 회색 점선 테두리. 누른 구역은 다른 특보처럼 노란 테두리. 이름표는 특보 없는 구역과 같은 모양.
+     * 사용자 2027-01-01: 「회색으로 나오는 경우 해양종합정보의 특보햔황을 눌렀을때 지도에 표출도 회색으로 반영해야하는거아니니?」 → 시안 확인 「반양하자」
+     * 예: _lapsedStyle('sub', 경북남부앞바다중평수구역, false) → 회색 칠 + 점선 + 「평수구역」 이름표
+     * @param {string} kind 'main'|'sub' @param {ol.Feature} feature @param {boolean} isSelected 팝업이 떠 있는 구역인가
+     * @returns {ol.style.Style|ol.style.Style[]}
+     * [연계] ← _styleAlways(withLapsed 일 때만 — 해양종합정보 지도) / 색은 index2.html .wal-lapsed-swatch(범례)와 같다
+     */
+    function _lapsedStyle(kind, feature, isSelected) {
+        var fill = new ol.style.Fill({ color: 'rgba(100,116,139,0.50)' });
+        var stroke = isSelected ? new ol.style.Stroke({ color: 'rgba(255, 200, 80, 0.95)', width: 2.5 }) : new ol.style.Stroke({ color: '#475569', width: 1.5, lineDash: [5, 4] });
+        var holed = kind === 'main' ? _getHoledOlGeom(feature) : null;   // 큰 해역의 칠은 딸린 구역 자리를 비운다(딸린 구역은 제 상태대로 따로 칠한다)
+        var styles = holed ? [new ol.style.Style({ fill: fill, geometry: holed }), new ol.style.Style({ stroke: stroke })] : [new ol.style.Style({ fill: fill, stroke: stroke })];
+        var text = kind === 'main' ? _dimmedOutlineStyle(kind, feature).getText()
+            : (_subLabelShown() && window.OceanWarnZone && window.OceanWarnZone.buildSubZoneTextStyle ? window.OceanWarnZone.buildSubZoneTextStyle(feature, SUB_LABEL_LOOK) : null);
+        if (text) styles[styles.length - 1].setText(text);
+        if (isSelected) styles.forEach(function (s) { s.setZIndex(1000); });
+        return styles.length === 1 ? styles[0] : styles;
+    }
+
+    /**
      * OceanWarnZone 에 등록할 스타일러 본체.
      *
      * @param {ol.Feature} feature - 그려질 폴리곤 feature
@@ -415,8 +437,9 @@
      *          null 반환 시 ocean_warn_zone.js 의 기본 outline 사용.
      * [켜짐 여부와 무관하게 계산] 색칠 모드(_state.active)를 보지 않는다 — PC 화면의 특보 전용 지도
      *          (js/pc-layout/pc_alert_map.js)가 쓴다. 해양종합정보 지도는 아래 _styler(켜졌을 때만)를 쓴다.
+     * @param {boolean} [withLapsed] 참이면 특보가 없는 구역 가운데 「시간 지남」인 곳을 회색으로 칠한다(_styler 만 준다 — PC 특보 지도는 종전 그대로)
      */
-    ns._styleAlways = function (feature, kind) {
+    ns._styleAlways = function (feature, kind, withLapsed) {
         // [자식(sub) feature 정책 — main S9-D 자체 색칠 + 우리 자식 라벨 결합]
         //
         // 두 개의 머지된 정책을 함께 적용:
@@ -458,6 +481,8 @@
                     }
                 }
             }
+            // 특보는 없는데 예고시간이 지난 예비가 있던 구역 → 회색
+            if (withLapsed && subFullName && typeof window.lapsedKid === 'function' && window.lapsedKid(subFullName)) return _lapsedStyle(kind, feature, subFullName === ns._state.selectedSubName);
             // 자식 active 없음 → 라벨만 (부모 색이 자식 영역 덮음).
             return _subLabelOnlyStyle(feature);
         }
@@ -475,6 +500,9 @@
             return _coloredStyle(info, kind, feature, isSelected);
         }
 
+        // 특보는 없는데 예고시간이 지난 예비가 있던 큰 해역 → 회색(이 해역의 특보 자료가 아예 없을 때만 — 첫 화면 목록과 같다)
+        if (withLapsed && !info && parentZone && typeof window.lapsedZone === 'function' && window.lapsedZone(parentZone)) return _lapsedStyle(kind, feature, isSelected);
+
         // 활성 zone 아님 (해제됐거나 처음부터 색칠 가능 특보 없음)
         // 메인은 옅은 회색 점선 + 라벨 → 활성 zone 을 시각적으로 부각
         return _dimmedOutlineStyle(kind, feature);
@@ -485,6 +513,6 @@
         // 토글 OFF 상태에선 절대 색칠 안 함 (안전망 — 보통 setActiveStyler(null) 로
         // 이미 해제되어 있지만 race condition 대비)
         if (!ns._state.active) return null;
-        return ns._styleAlways(feature, kind);
+        return ns._styleAlways(feature, kind, true);
     };
 })();

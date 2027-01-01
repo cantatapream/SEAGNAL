@@ -32,6 +32,19 @@
 서버는 수집이 끝날 때만 묶음을 다시 만들고, 안 바뀌었으면 본문 없이 304 로 답한다(`local_server/services/vsby_smallzone.js` `getAllZonesPacked`).
 옛 주소(`?zone=`)는 그대로 둔다(옛 화면 코드를 가진 기기용). 시험: `test_vsby_stale.js` · `test_packed_body.js`.
 
+## 예비특보 「시간 지남」 — 회색 (2027-01-01)
+
+- **사용자 원문**: 「회색으로 나오는 경우 해양종합정보의 특보햔황을 눌렀을때 지도에 표출도 회색으로 반영해야하는거아니니?」 → 시안 확인 뒤 「반양하자」.
+- **보이는 것**: 예비특보가 예고한 시간까지 발표도 취소도 없이 지난 해역(첫 화면 목록의 회색 카드와 같은 것)을 지도에서도 회색 반투명 + 회색 점선 테두리로 칠한다.
+  큰 해역이 특보 중이고 연안바다·평수구역만 지났으면 그 구역만 회색이다. 범례 표 아래에 「예비특보 시간 지남」 한 줄이 생긴다.
+- **누름**: 회색 구역을 누르면 다른 특보와 같은 상자(새 메뉴 화면은 가운데 팝업)에 「• 풍랑 예비특보 시간 지남 / 발표 / 예고시간 / 안내 글」. 그 구역에 노란 테두리.
+- **회색만 있어도 켜진다**: 특보가 하나도 없고 회색 구역만 있는 날에도 「특보 ON」을 켤 수 있다(`_hasAnyColorableActive` 가 `_hasLapsed` 를 센다). 그때 범례는 그 한 줄만 보인다.
+- **자료**: 따로 받지 않는다 — 첫 화면이 받는 `GET /api/zone-escalations` 의 `lapsed`·`lapsedKids` 를 `forecast/alerts/prelim_lapsed.js`(`lapsedZone`·`lapsedKid`·`lapsedKids`)로 읽는다.
+  특보가 새로 받아질 때(`seagnal:alerts-changed`) 함께 다시 그리고, 그 목록이 특보보다 늦게 오면 `OceanWarnActive.onLapsedChanged` 가 다시 그린다. 6시간이 지난 것은 목록이 스스로 뺀다.
+- **어디에**: 칠 `ocean_warn_active3.js` `_lapsedStyle`(색은 `index2.html` `.wal-lapsed-swatch` 와 같다) · 범례 `ocean_warn_active4.js` `_renderLegend` · 누름 `ocean_warn_active5.js` `_lapsedOf`·`_showLapsedBox`.
+- **PC 특보 지도는 그대로**: `_styleAlways`(PC 가 쓴다)는 회색을 칠하지 않는다 — `_styler`(해양종합정보 지도)만 칠한다.
+- 시험: `local_server/scripts/test_prelim_lapsed.js` F.
+
 ## 강풍특보(초록)·육지 태풍특보(빨강) — 육지 바닷가 구역 82곳 (2026-12-25 · 색과 표시 방법은 2026-12-26 확정)
 
 - **사용자 원문**: 「강풍 특보를 … 해양종합정보 탭의 특보 현황 지도에 … 해안가 위주로 나오도록」 · 「해안가에 홋줄 걸어놓은 선박들에 대해서」 ·
