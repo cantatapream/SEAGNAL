@@ -73,7 +73,7 @@
                 (st.out && st.out.length ? '<div style="font-size:11px;color:' + C.mute + ';white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + esc(st.out[st.out.length - 1]) + '</div>' : '') + '</div>';
         }).join('');
         var STAGE_NAME = {}; (s.stages || []).forEach(function (st) { STAGE_NAME[st.id] = st.name; });
-        var STOP = { done: '다 받음', quota: '한도 소진', until: '06:50 멈춤', breaker: '연속 실패(장애)', killed: '중단됨', noresult: '결과 줄 없음', other: '그 밖' };
+        var STOP = { done: '다 받음', quota: '한도 소진', until: '06:50 멈춤', breaker: '연속 실패(장애)', killed: '중단됨', noresult: '결과 줄 없음', notyet: '아직 안 나옴(내일 다시)', other: '그 밖' };
         var runs = (s.lastRuns || []).slice(0, 3).map(function (x) { return '<div>' + esc(kst(x.end)) + ' · ' + esc(STAGE_NAME[x.stage] || x.stage) + ' — ' + esc(STOP[x.stop] || x.stop) + (x.calls != null ? ' · 호출 ' + x.calls : '') + ' · 진행 +' + esc(x.gained) + '</div>'; }).join('') || '<div>아직 없음</div>';
         var alerts = (s.badge || []).map(function (t) { return '<div style="padding:8px 12px;border-radius:10px;background:#3b0d0d;color:#fecaca;font-size:12px"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> ' + esc(t) + '</div>'; }).join('');
         var cfg = s.review && s.review.configured;

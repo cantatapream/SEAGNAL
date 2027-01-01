@@ -670,11 +670,12 @@
         '<p><strong>게이지 보는 법</strong></p><p>앞뒤 15일 가운데 차이가 가장 큰 날(사리 무렵)을 100%, 가장 작은 날(조금 무렵)을 0%로 놓아요. 이날이 그 사이 어디쯤인지 보여 줘요.</p>' +
         '<p><strong>숫자가 클수록</strong></p><p>물이 많이 빠지고 많이 들어와요. 물살도 대체로 세져요.</p>';
     var CUR_INFO = '<p><strong>조류</strong></p><p>물이 흘러가는 방향과 빠르기예요. 방향은 물이 흘러가는 쪽이에요.</p>' +
-        '<p><strong>정조</strong></p><p>물이 흐르는 방향이 바뀌는 때예요. 이 무렵 흐름이 약해져요.</p>' +
+        '<p><strong>정조 예측</strong></p><p>물이 흐르는 방향이 바뀌는 때예요. 이 무렵 흐름이 약해져요. 옆에 「14:11~15:58」처럼 보이는 것은 물살이 0.1 m/s보다 느릴 것으로 어림한 동안이에요.</p>' +
         '<p><strong>최강 유속</strong></p><p>가장 빨리 흐르는 때와 그때의 방향·빠르기예요.</p>' +
-        '<p><strong>알아 둘 점</strong></p><p>국립해양조사원 예측을 1시간 간격으로 본 값이라 시각은 대략이에요. 예측은 오늘부터 3일까지만 있어요. 오늘은 지금 이후 시간만 보여요. ' +
-        '예측 칸은 바다 위에 있어서 이 지점에서 가장 가까운 칸의 값을 보여 줘요. 가까운 칸이 15km보다 멀면 조류를 보여 주지 않아요.</p>' +
-        '<div class="ocean-info-src">출처: 국립해양조사원 해아름 조류 예측</div>';
+        '<p><strong>「○○ 기준」이 보이면</strong></p><p>10km 안에 있는 국립해양조사원 조류예보 지점의 값이에요. 그 지점의 물살이라 이곳과 조금 다를 수 있어요.</p>' +
+        '<p><strong>「예측 기반」이 보이면</strong></p><p>10km 안에 예보 지점이 없는 곳이에요. 바다를 칸으로 나눈 1시간 간격 예측에서 가장 가까운 칸을 보여 줘서 시각은 대략이에요. ' +
+        '오늘부터 3일까지만 있고, 오늘의 최강 유속은 지금 이후만 보여요. 가까운 칸이 15km보다 멀면 조류를 보여 주지 않아요.</p>' +
+        '<div class="ocean-info-src">출처: 국립해양조사원 조류예보 · 해아름 조류 예측</div>';
     /** i 버튼 팝업 — 앱 「안내」 팝업 틀(ui_modal.js showSeagnalModal) + 줄 정렬(text_fit.js textFitInfo). 예: _info('cur') */
     function _info(kind) {
         if (typeof window.showSeagnalModal !== 'function') return;
@@ -700,6 +701,7 @@
 
     /**
      * 서버 응답 → 조류 영역 HTML. 그리지 않을 때는 ''.
+     *  · point 가 있으면(10km 안 지점별 조류예보 — 사용자 2027-01-01 「10km로 하자」) 그 지점 이름을 「제주항 기준」으로 적고 최강도 분까지, 날짜 제한 없음
      *  · 응답 없음(받기 실패) · 가장 가까운 예측 칸이 FAR_KM 넘음 · 거리를 모름(받아 둔 칸이 하나도 없음) → ''
      *  · 그날 칸이 없음(3일 밖) → 안내 한 줄 · 있으면 ㆍ정조 / ㆍ최강 유속(시각 방향 빠르기 한 줄씩)
      *  · 정조·최강 유속 가운데 남은 시간 안에 없는 것은 그 줄을 빼고, 둘 다 없으면 ''
@@ -709,18 +711,20 @@
     function curBoxHtml(j) {
         if (!j || !j.success || j.km == null || j.km > FAR_KM) return '';
         var head = '<div class="tp-sec-head">조류 <button type="button" class="tp-i-btn" data-info="cur" aria-label="조류 설명">i</button>' +
-            '<span class="tp-badge khoa tp-head-badge">국립해양조사원 예측 기반</span></div>';
-        if (!j.hours || !j.hours.length) return '<div class="tp-box tp-cur">' + head + '<div class="tp-cur-none">조류 예측은 오늘부터 3일 안의 날짜만 있어요</div></div>';
+            '<span class="tp-badge khoa tp-head-badge">' + (j.point ? _esc(j.point) + ' 기준 · 국립해양조사원' : '국립해양조사원 예측 기반') + '</span></div>';
+        if (!j.point && (!j.hours || !j.hours.length)) return '<div class="tp-box tp-cur">' + head + '<div class="tp-cur-none">조류 예측은 오늘부터 3일 안의 날짜만 있어요</div></div>';
         var OS = window.OceanSheet || {}, kts = !!(OS.state && OS.state.useKts);
         var dir = function (d) { return typeof OS.windDirToText === 'function' ? OS.windDirToText(d) : ''; };
         var spd = function (v) { return kts ? (v * 1.944).toFixed(1) + ' kts' : (+v).toFixed(1) + ' m/s'; };
-        var slack = (j.slack || []).map(function (p) { return '<b>' + _hhmm(p.h * 100 + (p.m % 60 || 0)) + '</b>'; }).join('');
-        var peak = (j.peak || []).map(function (p) { return '<div><b>' + _hh(p.h) + '</b> ' + dir(p.d) + ' ' + spd(p.s) + '</div>'; }).join('');
+        // 조류예보 지점이면 정조의 시작~끝(물살이 0.1 m/s 보다 느린 동안)도 한 줄씩 — 사용자 2027-01-01 「정조의 시작과 끝을 모르지않니?」
+        var hm = function (m) { m = (m + 1440) % 1440; return _hhmm(Math.floor(m / 60) * 100 + m % 60); };
+        var slack = (j.slack || []).map(function (p) { var t = '<b>' + _hhmm(p.h * 100 + (p.m % 60 || 0)) + '</b>'; return p.from == null ? t : '<div>' + t + ' ' + hm(p.from) + '~' + hm(p.to) + '</div>'; }).join('');
+        var peak = (j.peak || []).map(function (p) { return '<div><b>' + (p.m == null ? _hh(p.h) : _hhmm(p.h * 100 + p.m % 60)) + '</b> ' + dir(p.d) + ' ' + spd(p.s) + '</div>'; }).join('');
         // 남은 시간 안에 없는 줄은 그리지 않는다. 둘 다 없으면 칸 전체를 그리지 않는다
         // (사용자 2026-12-05 「그렇다면 아예 표출하지 말아줘 그 영역을.」 — 종전 「이 시간 안에 없음」 문구)
         if (!slack && !peak) return '';
         return '<div class="tp-box tp-cur">' + head + '<div class="tp-cur-grid">' +
-            (slack ? '<span class="tp-k">ㆍ정조</span><span class="tp-times">' + slack + '</span>' : '') +
+            (slack ? '<span class="tp-k">ㆍ정조 예측</span><span class="tp-times' + (j.point ? ' tp-ranges' : '') + '">' + slack + '</span>' : '') +
             (peak ? '<span class="tp-k">ㆍ최강 유속</span><span class="tp-peaks">' + peak + '</span>' : '') + '</div></div>';
     }
 

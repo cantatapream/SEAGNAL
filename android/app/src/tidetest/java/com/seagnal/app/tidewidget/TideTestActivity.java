@@ -29,6 +29,7 @@ import android.widget.Toast;
 import com.seagnal.app.R;
 
 import org.json.JSONException;
+import org.json.JSONObject;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -104,6 +105,10 @@ public class TideTestActivity extends Activity {
         if (p.getBoolean("seeded", false)) return;
         try (InputStream in = getAssets().open("tide_seed.json")) {
             if (TideWidgetStore.points(this).isEmpty()) TideWidgetStore.save(this, TideWidgetCurrent.text(in), false);
+            try (InputStream cur = getAssets().open("current_seed.json")) {
+                JSONObject all = new JSONObject(TideWidgetCurrent.text(cur));
+                for (TideWidgetStore.Point q : TideWidgetStore.points(this)) if (all.has("" + q.id)) TideWidgetCurrent.write(this, q.id, all.getJSONObject("" + q.id).put("at", System.currentTimeMillis()));
+            }
             p.edit().putBoolean("seeded", true).apply();
         } catch (IOException | JSONException e) { Log.e("TideTest", "처음 지점을 못 넣음", e); }
     }

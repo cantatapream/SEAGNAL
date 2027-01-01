@@ -588,7 +588,7 @@
             if (none) h += '<div class="pcx-tide-ln"><span class="k">조류</span><span>' + _esc(_txt(none)) + '</span>' + ib + '</div>';
             else {
                 var sl = join(cu.querySelectorAll('.tp-times b')), pk = join(cu.querySelectorAll('.tp-peaks > div'));
-                h += '<div class="pcx-tide-ln"><span class="k">조류</span>' + (sl ? '<span>정조</span><b>' + sl + '</b>' : '') + ib + (tb ? tb.outerHTML : '') + '</div>' +
+                h += '<div class="pcx-tide-ln"><span class="k">조류</span>' + (sl ? '<span>정조 예측</span><b>' + sl + '</b>' : '') + ib + (tb ? tb.outerHTML : '') + '</div>' +
                     (pk ? '<div class="pcx-tide-ln"><span class="k">최강 유속</span><span>' + pk + '</span></div>' : '');
             }
         }

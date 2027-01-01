@@ -195,3 +195,16 @@ summary: {
 - **사용자 할 일(남음)**: ①claude.ai 예약 작업 화면에서 위 작업의 **API 트리거 토큰 발급** ②Fly secrets 3개 — `TIDE_YEAR_ROUTINE_FIRE_URL=https://api.anthropic.com/v1/claude_code/routines/trig_01TPceCHjMwpHewZ3idPsucU/fire` · `TIDE_YEAR_ROUTINE_TOKEN=<①의 토큰>` · `TIDE_YEAR_AUTOMATION_TOKEN=<SEAGNAL 환경 열쇠와 같은 값>`. 값은 저장소에 적지 않는다.
 - 이 작업은 **다음 해(2028년치) 수집** 때 쓰인다 — 2027년치는 세션에서 손으로 끝냈다.
 - **2026-12-05 사용자 완료**: API 트리거 토큰 발급 · Fly secrets 3개 등록 · 배포. 확인: 이 세션(SEAGNAL 환경 열쇠가 붙음)에서 `GET /api/tide-year/files?year=2028` → **HTTP 200** `{"ok":true,"files":[]}` — 서버 열쇠(32자 이상)와 환경 열쇠가 같다는 뜻(`automationOk` 는 서버 값이 없거나 다르면 401). 세션 깨우기 주소·토큰은 실제로 깨워 보지 않아 **확인 안 함**(깨우면 빈 검토 세션이 잠금을 잡는다) — 2027년 11월 첫 수집 뒤 처음 깨울 때 확인된다.
+
+## 13. ⑥ 지점별 조류예보 단계 (2027-01-01)
+> 사용자 원문: *「우리 앱에 조삭 탭있잖아 통합관리자센터의 조석탭. 거기에 1년치 받아온것도 추가해야할것같은데 조석정보랑 같이 받게」*
+
+- 계열 `crnt` 하나를 더했다 — ①·② 와 한도가 따로라 동시에 돈다. 도구 `collect_current_points.js`, 키당 9,000번까지(한 해 약 2,000번).
+- **세션 검토를 막지 않는다.** 다음 해 예보가 언제 나오는지 몰라서, 막으면 조석까지 멈춘다.
+
+| 일어난 일 | 동작 (시험) |
+|---|---|
+| 그해 치가 아직 안 나옴(`notyet`) | 그날은 쉬고 다음 날 한 번 더. 진전 없음으로 세지 않는다. 화면 「아직 안 나옴」 (K2) |
+| 검토가 먼저 끝남 | 작업을 끄지 않고 ⑥ 을 받은 뒤 끈다 (K3) |
+| 다 받음 | `_index.json` 이 생기고 `services/current_points.js` 가 10분 안에 알아채 바로 쓴다 (K1 · test_current_points ②) |
+| 접속이 계속 끊김 | 다른 단계와 같다 — 두 번 연달아 진전 없으면 쉼·푸시 |

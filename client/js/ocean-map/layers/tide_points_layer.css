@@ -63,6 +63,7 @@
 .tp-cur-grid { display: grid; grid-template-columns: auto 1fr; column-gap: 10px; row-gap: 5px; margin-top: 6px; font-size:calc(13px * var(--map-font-scale, 1)); color: #e3f2fd; }
 .tp-k { color: #c9d6ee; white-space: nowrap; }
 .tp-times b { margin-right: 10px; }
+.tp-ranges div { white-space: nowrap; }
 .tp-peaks div { white-space: nowrap; }
 .tp-cur-none { margin-top: 6px; font-size:calc(12px * var(--map-font-scale, 1)); color: #8ea3cc; }
 

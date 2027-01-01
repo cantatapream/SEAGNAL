@@ -268,7 +268,7 @@ bash scripts/refactor/verify_all.sh      # 게이트 + 스위트 전부
 | — | 서버 스모크 (대표 엔드포인트) | (`verify_all.sh` 안에서 바로) |
 | `V6` | API 자식 오염 가드 | (`verify_all.sh` 안에서 바로) |
 
-### ⓑ 테스트 스위트 281 개 — 같은 게이트가 이어서 돈다
+### ⓑ 테스트 스위트 282 개 — 같은 게이트가 이어서 돈다
 
 | 검사 이름 | 무엇을 못박나 |
 |---|---|
@@ -350,6 +350,7 @@ bash scripts/refactor/verify_all.sh      # 게이트 + 스위트 전부
 | `test_ocean_marker_glide` | 해양종합정보 지도의 기상부이·CCTV 표시가 확대·축소 때 「가까운 표시 자리에서 나와 제자리로 / 가까운 표시 자리로 모여」 |
 | `test_tidebed_utf8_chunks` | TideBED 응답을 조각으로 받을 때 한글(기준항 이름)이 깨지지 않는지 본다. |
 | `test_tidal_current_day` | 조석 칸 「조류」 줄 계산(정조·가장 센 때)과 그 창구(GET /api/ocean/khoa-stream-day)를 시험한다. |
+| `test_current_points` | 받아 둔 지점별 조류예보(services/current_points.js)와 그것을 내주는 창구 둘(routes/ocean1.js)을 확인한다. |
 | `test_sw_cache_keep` | 배포 뒤 「바뀐 파일만 다시 받기」를 실제 브라우저의 서비스워커로 시험한다. |
 | `test_sw_no_recheck` | 「확인된 파일은 서버에 다시 묻지 않는다」(client/sw.js, 2026-12-14)를 실제 브라우저의 서비스워커로 시험한다. |
 | `test_sw_push_tag` | 웹 알림 이름표(tag) 검사 — client/sw.js 의 push 수신이 알림마다 어떤 이름표를 붙이는가. |
