@@ -420,8 +420,7 @@
         var stroke = isSelected ? new ol.style.Stroke({ color: 'rgba(255, 200, 80, 0.95)', width: 2.5 }) : new ol.style.Stroke({ color: '#475569', width: 1.5, lineDash: [5, 4] });
         var holed = kind === 'main' ? _getHoledOlGeom(feature) : null;   // 큰 해역의 칠은 딸린 구역 자리를 비운다(딸린 구역은 제 상태대로 따로 칠한다)
         var styles = holed ? [new ol.style.Style({ fill: fill, geometry: holed }), new ol.style.Style({ stroke: stroke })] : [new ol.style.Style({ fill: fill, stroke: stroke })];
-        var text = kind === 'main' ? _dimmedOutlineStyle(kind, feature).getText()
-            : (_subLabelShown() && window.OceanWarnZone && window.OceanWarnZone.buildSubZoneTextStyle ? window.OceanWarnZone.buildSubZoneTextStyle(feature, SUB_LABEL_LOOK) : null);
+        var text = (kind === 'main' ? _dimmedOutlineStyle(kind, feature) : _subLabelOnlyStyle(feature)).getText();   // 이름표는 특보 없는 구역과 같은 모양·같은 조건(딸린 구역은 확대 8단계부터)
         if (text) styles[styles.length - 1].setText(text);
         if (isSelected) styles.forEach(function (s) { s.setZIndex(1000); });
         return styles.length === 1 ? styles[0] : styles;
