@@ -1,0 +1,15 @@
+{
+ "script": "recollect_tier",
+ "stamp": "20270101-101852-353",
+ "files": [
+  "local_server/knowledge/legal/_legacy/국세징수법/20260602/법률.txt",
+  "local_server/knowledge/legal/raw/15_관련타부처/국세징수법/법률.txt",
+  "local_server/knowledge/legal/raw/15_관련타부처/국세징수법/_meta.json",
+  "local_server/knowledge/legal/_legacy/국가유공자등예우및지원에관한법률/20260324/시행령.txt",
+  "local_server/knowledge/legal/raw/15_관련타부처/국가유공자등예우및지원에관한법률/시행령.txt",
+  "local_server/knowledge/legal/raw/15_관련타부처/국가유공자등예우및지원에관한법률/_meta.json",
+  "local_server/knowledge/legal/_legacy/지방행정제재ㆍ부과금의징수등에관한법률/20260205/시행령.txt",
+  "local_server/knowledge/legal/raw/15_관련타부처/지방행정제재ㆍ부과금의징수등에관한법률/시행령.txt",
+  "local_server/knowledge/legal/raw/15_관련타부처/지방행정제재ㆍ부과금의징수등에관한법률/_meta.json"
+ ]
+}
