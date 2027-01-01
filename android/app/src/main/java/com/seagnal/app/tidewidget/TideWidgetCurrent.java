@@ -40,13 +40,15 @@ final class TideWidgetCurrent {
 
     /** 오늘의 정조 시각들(분)과 하루 중 가장 센 때. peak 가 -1 이면 없음. */
     static final class Marks {
-        final List<Integer> slack = new ArrayList<>(); final List<int[]> calm = new ArrayList<>(); final List<double[]> peaks = new ArrayList<>(); int peak = -1, last = 23; double peakSpeed; boolean whole = true, about; String point = "";   // about = 주변 지점 특성으로 어림한 것(「약」을 붙인다) · calm = {정조, 시작, 끝}(분, 조류예보일 때만. 물살이 0.1 m/s 아래로 안 느려지는 정조·어림한 정조는 셋이 같다) · peaks = {분, 유속} 모두 · point = 조류예보 지점 이름(비었으면 1시간 간격 예측이라 최강은 「몇 시」까지만 안다) · last = 예측이 있는 마지막 시 · whole = 0시부터 빠진 시각이 없나
-        boolean any() { return !slack.isEmpty() || peak >= 0; }
+        final List<Integer> slack = new ArrayList<>(); final List<int[]> calm = new ArrayList<>(); final List<double[]> peaks = new ArrayList<>(); int last = 23; boolean whole = true, about; String point = "";   // about = 주변 지점 특성으로 어림한 것(「약」을 붙인다) · calm = {정조, 시작, 끝}(분, 조류예보일 때만. 물살이 0.1 m/s 아래로 안 느려지는 정조·어림한 정조는 셋이 같다) · peaks = {분, 유속} 모두 · point = 조류예보 지점 이름(비었으면 1시간 간격 예측이라 최강은 「몇 시」까지만 안다) · last = 예측이 있는 마지막 시 · whole = 0시부터 빠진 시각이 없나
+        boolean any() { return !slack.isEmpty() || !peaks.isEmpty(); }
         /** 아직 지나지 않은 최강인가. 1시간 간격 예측이면 그 시각이 끝날 때까지. @param min 지금(분), 오늘이 아니면 -1 */
         boolean ahead(double[] q, int min) { return min < 0 || q[0] + (point.isEmpty() ? 59 : 0) >= min; }
+        /** 다음에 올 최강 {분, 유속} 하나. 오늘이 아니면 그날 첫 번째, 다 지났으면 null — 글자형·그래프형이 같이 쓴다 */
+        double[] next(int min) { for (double[] q : peaks) if (ahead(q, min)) return q; return null; }
         /** 예: 조류예보 "03:51", 1시간 간격 예측 "3시" */
         String clock(double[] q) { return point.isEmpty() ? (int) q[0] / 60 + "시" : (about ? "약 " : "") + TideWidgetDay.clock((int) q[0]); }
-        private void peak(int min, double speed) { peaks.add(new double[]{min, speed}); if (peak < 0 || speed > peakSpeed) { peak = min; peakSpeed = speed; } }
+        private void peak(int min, double speed) { peaks.add(new double[]{min, speed}); }
     }
 
     private TideWidgetCurrent() { }

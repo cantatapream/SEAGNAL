@@ -381,8 +381,8 @@ final class TideWidgetArt {
         }
         StringBuilder slack = new StringBuilder(calm(in));
         if (slack.length() == 0) for (int q : in.marks.slack) if (in.min < 0 || q + 30 >= in.min) slack.append(slack.length() > 0 ? " · " : in.marks.about ? "약 " : "").append(TideWidgetDay.clock(q));
-        String peak = "";
-        for (double[] q : in.marks.peaks) if (peak.isEmpty() && in.marks.ahead(q, in.min)) peak = in.marks.clock(q) + String.format(Locale.US, "  %.1f m/s", q[1]);
+        double[] top = in.marks.next(in.min);
+        String peak = top == null ? "" : in.marks.clock(top) + String.format(Locale.US, "  %.1f m/s", top[1]);
         // 아침 시각을 못 받아 모르면 「없음」이라 하지 않는다
         String a = slack.length() > 0 ? slack.toString() : in.min < 0 || in.marks.whole && in.marks.slack.isEmpty() ? "없음" : "오늘은 끝", b = !peak.isEmpty() ? peak : in.min < 0 || in.marks.whole && in.marks.peaks.isEmpty() ? "없음" : "오늘은 끝";
         // 예측이 하루를 다 채우지 못한 날(모레) — 없는 시각을 「정조가 없다」로 읽지 않게 알린다
@@ -501,8 +501,10 @@ final class TideWidgetArt {
     private void flow(In in, RectF row, float size) {
         if (!in.marks.any()) { text(in.wait ? "정조·최강 불러오는 중" : in.why.isEmpty() ? "정조·최강이 없는 날입니다" : in.why, row.centerX(), row.centerY(), size, WHITE, false, 0, row.width() - 20); return; }
         StringBuilder q = new StringBuilder(calm(in));
+        if (q.length() == 0 && in.min >= 0 && !in.marks.calm.isEmpty()) q.append("오늘은 끝");   // 정조가 다 지났다(글자형과 같게)
         if (q.length() == 0) for (int v : in.marks.slack) q.append(q.length() > 0 ? "　" : in.marks.about ? "약 " : "").append(TideWidgetDay.clock(v));
-        String slack = q.length() == 0 ? "—" : q.toString(), peak = in.marks.peak < 0 ? "—" : (in.marks.about ? "약 " : "") + TideWidgetDay.clock(in.marks.peak) + String.format(Locale.US, "　%.1f m/s", in.marks.peakSpeed);
+        double[] top = in.marks.next(in.min);   // 글자형과 같은 「다음에 올 최강」(사용자 2027-01-02 「맞추는것으로 하고」)
+        String slack = q.length() == 0 ? "—" : q.toString(), peak = top != null ? in.marks.clock(top) + String.format(Locale.US, "　%.1f m/s", top[1]) : in.min < 0 || in.marks.whole && in.marks.peaks.isEmpty() ? "—" : "오늘은 끝";
         float a = measure("◆ 정조 예측", size, true), b = measure(slack, size, false), d = measure("» 최강", size, true) + 10, e = measure(peak, size, false), room = row.width() - 18, k = Math.min(1, (room - 24) / (a + b + d + e)), gap = (room - (a + b + d + e) * k) / 3, at = row.left + 9, y = row.centerY();
         text("◆ 정조 예측", at, y, size * k, night ? 0xFF6CF1DD : 0xFFA8FFF1, true, -1, 200); at += a * k + gap;
         text(slack, at, y, size * k, 0xFFEFF8FF, false, -1, 400); at += b * k + gap;
@@ -631,9 +633,10 @@ final class TideWidgetArt {
             p.setStyle(Paint.Style.FILL); p.setColor(0x4064FFE7); c.drawPath(band, p);
         }
         List<Integer> mins = new ArrayList<>(in.marks.slack);
-        if (in.marks.peak >= 0) mins.add(0, in.marks.peak);
+        double[] top = in.marks.next(in.min);
+        if (top != null) mins.add(0, (int) top[0]);
         for (int i = 0; i < mins.size(); i++) {
-            int m = mins.get(i), color = i == 0 && in.marks.peak >= 0 ? 0xFFD9A7FF : 0xFF64FFE7;
+            int m = mins.get(i), color = i == 0 && top != null ? 0xFFD9A7FF : 0xFF64FFE7;
             double v = TideWidgetDay.levelAt(events, m);
             if (Double.isNaN(v)) continue;
             float x = px(m), y = py(v);
