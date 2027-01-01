@@ -91,6 +91,7 @@
             '<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px">' +
             btn('start', s.active ? '이어서 수집' : (s.year ? '이어서 수집' : '수집 시작'), C.cyan, true) + btn('stop', '멈추기', C.red) +
             (cfg ? btn('review', '검토 세션 열기', C.cyan) : btn('copy', '검토 지시문 복사', C.amber)) + '</div>' +
+            btn('current', '조류예보만 받기(정조·최강)', C.cyan) +
             '<div style="display:flex;flex-wrap:wrap;gap:6px;font-size:11px;color:' + C.mute + '"><span>TideBED 02:40~06:50만</span><span>· 오늘 TideBED ' + ((s.budgetToday || {}).bed || 0) + '번 · 조석예보 ' + ((s.budgetToday || {}).fcst || 0) + '번 · 키 ' + ((s.budgetToday || {}).keys || 0) + '개</span>' + (cfg ? '' : '<span style="color:' + C.amber + '">· 세션 연결 미설정(TIDE_YEAR_ROUTINE_*)</span>') + '</div>' +
             '<div data-ty-msg style="font-size:12px;color:#fde68a;white-space:pre-wrap">' + esc(ui.msg) + '</div>' +
             '<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px">' + SUBS.map(function (x) { var on = ui.sub === x[0]; return '<button data-ty-sub="' + x[0] + '" style="height:44px;border-radius:12px;border:1px solid ' + (on ? C.cyan : C.line) + ';background:' + (on ? 'rgba(34,211,238,.14)' : C.card) + ';color:' + (on ? '#e0f7fb' : '#cbd5e1') + ';font-size:13px">' + x[1] + '</button>'; }).join('') + '</div>' +
@@ -107,7 +108,8 @@
         var msg = box.querySelector('[data-ty-msg]');
         var say = function (t) { ui.msg = t; if (msg) msg.textContent = t; };   // ui 에 남겨 다시 그려도 보이게(독립 검토 M5)
         try {
-            if (a === 'start') { var r = await call('/start', { method: 'POST', body: JSON.stringify({ year: ui.year }) }); say(r.status === 200 ? ui.year + '년 수집을 시작했습니다(이어서).' : '시작 못 함: ' + (r.body.error || r.status)); }
+            if (a === 'start') { var r = await call('/start', { method: 'POST', body: JSON.stringify({ year: ui.year, only: !!(s.only && s.year === ui.year && s.active) }) }); say(r.status === 200 ? ui.year + '년 수집을 시작했습니다(이어서).' : '시작 못 함: ' + (r.body.error || r.status)); }
+            else if (a === 'current') { if (!confirm(ui.year + '년 조류예보만 받을까요? 조석은 받지 않습니다. 하루 9,000번씩 8일쯤 걸립니다.')) return; var rc = await call('/start', { method: 'POST', body: JSON.stringify({ year: ui.year, only: true }) }); say(rc.status === 200 ? ui.year + '년 조류예보를 받기 시작했습니다.' : '시작 못 함: ' + (rc.body.error || rc.status)); }
             else if (a === 'stop') { if (!confirm('수집을 멈출까요? 받은 파일은 그대로 남고, 다시 시작하면 이어받습니다.')) return; var r2 = await call('/stop', { method: 'POST' }); say(r2.status === 200 ? '멈췄습니다.' : '멈추지 못함: ' + r2.status); }
             else if (a === 'review') { var round = s.review && s.review.rounds && s.review.rounds[1] && s.review.rounds[1].outcome === 'ok' ? 2 : 1; var r3 = await call('/review', { method: 'POST', body: JSON.stringify({ round: round }) }); say(r3.status === 200 && r3.body.fired ? round + '차 검토 세션을 깨웠습니다.' : (r3.body.error || ('깨우지 못함: ' + (r3.body.why || r3.status)))); }
             else if (a === 'copy') {

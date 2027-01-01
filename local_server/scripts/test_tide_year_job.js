@@ -36,7 +36,7 @@ fs.writeFileSync(path.join(repoTd, 'points_2027', '_points.csv'), 'id,해역,지
 
 function makeJob(over = {}) {
     const clock = { t: kstMs(2027, 11, 20, 13, 0) };
-    const spawned = [], crnt = [], pushes = [], used = { n: 0 };   // crnt = ⑥ 지점별 조류예보 자식 — 다른 단계와 따로 돌아 따로 모은다
+    const spawned = [], crnt = [], calm = [], pushes = [], used = { n: 0 };   // crnt = ⑥ 지점별 조류예보 자식 — 다른 단계와 따로 돌아 따로 모은다
     const spawn = (cmd, args, opts) => {
         const p = new EventEmitter(); p.stdout = new EventEmitter(); p.stderr = new EventEmitter(); p.pid = 100000 + spawned.length;
         p.kill = (sig) => { p.killed = sig; setImmediate(() => p.emit('close', null, sig)); };
@@ -44,6 +44,11 @@ function makeJob(over = {}) {
         if (args.join(' ').includes('collect_current_points')) {
             crnt.push({ cmd, args, opts, p });
             if (!over.crntByHand) setImmediate(() => { writeCrnt(opts.env.TIDE_DATA_ROOT, 2, true); p.finish(['TIDE_TOOL_RESULT {"stop":"done","calls":20}']); });
+            return p;
+        }
+        if (args.join(' ').includes('collect_current_calm')) {   // ⑦ 정조 시작·끝 — ⑥ 과 같은 까닭으로 따로
+            calm.push({ cmd, args, opts, p });
+            if (!over.calmByHand) setImmediate(() => { writeCalm(opts.env.TIDE_DATA_ROOT, 10); p.finish(['TIDE_TOOL_RESULT {"stop":"done","calls":10}']); });
             return p;
         }
         spawned.push({ cmd, args, opts, p });
@@ -54,7 +59,7 @@ function makeJob(over = {}) {
         spawn, now: () => clock.t, push: (t, b) => { pushes.push(t); return Promise.resolve(); },
         env: {}, keys: () => ['k1', 'k2', 'k3'], serverUsed: () => used.n, addServerUsage: (n) => { used.add = (used.add || 0) + n; }, countCalls: () => {}, freeBytes: () => 5e9,
     }, over));
-    return { job, clock, spawned, crnt, pushes, used };
+    return { job, clock, spawned, crnt, calm, pushes, used };
 }
 const stageOf = (sp) => sp.args.join(' ').includes('collect_tide_hghlw.py') ? (sp.args.includes('--edge') ? 'edge' : 'std') : sp.args.join(' ').includes('refresh_tide_year_range') ? 'thisyear' : sp.args.join(' ').includes('collect_tidebed_verify') ? 'verify' : sp.args.join(' ').includes('collect_tide_ref_curves') ? 'ref' : 'full';
 const RESULT = (o) => 'TIDE_TOOL_RESULT ' + JSON.stringify(o);
@@ -65,6 +70,8 @@ function writeCrnt(yearDir, done, index) {
     fs.writeFileSync(path.join(d, '_progress.json'), JSON.stringify({ of: 3, done, none: ['X'] }));
     if (index) fs.writeFileSync(path.join(d, '_index.json'), '[]');
 }
+/** ⑦ 진행표 — 10 가운데 done 만큼 */
+function writeCalm(yearDir, done) { const d = path.join(yearDir, 'calm_' + path.basename(yearDir)); fs.mkdirSync(d, { recursive: true }); fs.writeFileSync(path.join(d, '_progress.json'), JSON.stringify({ from: '0101', of: 10, done })); }
 // 볼륨에 「다 받은」 파일을 만든다
 function fillStd(job) { const d = path.join(job._state().year && path.join(job._root || '', '')); }
 function writeAllCollected(root) {
@@ -310,7 +317,7 @@ function writeAllCollected(root) {
     });
     await check('H5 꼴이 틀린 summary 는 배열 칸을 비운다 · 다 끝나면 작업을 끈다 · .tmp 파일은 내주지 않는다', async () => {
         const root = path.join(tmp, 'volH5');
-        const { job } = makeJob({ root }); job.start(2027); writeAllCollected(root); await new Promise(r => setImmediate(r));   // ⑥ 까지 받은 뒤
+        const { job } = makeJob({ root }); job.start(2027); writeAllCollected(root); await new Promise(r => setImmediate(r)); await tick(job);   // ⑥·⑦ 까지 받은 뒤
         job.reviewResult({ year: 2027, round: 1, outcome: 'ok', flaggedIds: [], summary: { methods: 'x', needsDecision: { a: 1 } } });
         const sm = job._state().review.rounds[1].summary;
         assert.ok(Array.isArray(sm.methods) && Array.isArray(sm.needsDecision));
@@ -362,7 +369,33 @@ function writeAllCollected(root) {
         assert.ok(job.reviewResult({ year: 2027, round: 1, outcome: 'ok', flaggedIds: [], summary: {} }).ok);
         assert.strictEqual(job.status().active, true);
         writeCrnt(path.join(root, '2027'), 2, true); crnt[0].p.finish([RESULT({ stop: 'done', calls: 20 })]);
+        await tick(job);   // ⑦ 이 이어서 돈다
         assert.strictEqual(job.status().active, false);
+    });
+
+    await check('K4 ⑦ 정조 시작·끝 — ⑥ 을 받은 뒤에만 · 하루 몫(키당 9,000번)을 다 쓰면 다음 날 이어서 · 다 받아야 작업을 끈다(사용자 2027-01-02 「조석탭에 추가반영」)', async () => {
+        const root = path.join(tmp, 'volK4'), counted = [];
+        const { job, crnt, calm, clock, pushes } = makeJob({ root, crntByHand: true, calmByHand: true, countCalls: (id, n) => counted.push([id, n]) }); job.start(2027); writeAllCollected(root);
+        assert.strictEqual(calm.length, 0, '지점 목록이 없으면 안 띄운다');
+        writeCrnt(path.join(root, '2027'), 2, true); crnt[0].p.finish([RESULT({ stop: 'done', calls: 20 })]);
+        assert.ok(job.reviewResult({ year: 2027, round: 1, outcome: 'ok', flaggedIds: [], summary: {} }).ok);
+        clock.t += 60000; await tick(job); assert.strictEqual(calm.length, 1); assert.ok(calm[0].args.join(' ').endsWith('2027 --budget 9000'));
+        writeCalm(path.join(root, '2027'), 4); calm[0].p.finish([RESULT({ stop: 'quota', calls: 9000 })]);
+        clock.t += 60000; await tick(job); assert.strictEqual(calm.length, 1, '같은 날 다시 안 띄움'); assert.strictEqual(job.status().active, true);
+        assert.strictEqual(job.status().stages.find(x => x.id === 'calm').label, '4 / 10');
+        clock.t += 86400000; await tick(job); assert.strictEqual(calm.length, 2);
+        writeCalm(path.join(root, '2027'), 10); calm[1].p.finish([RESULT({ stop: 'done', calls: 6 })]);
+        assert.strictEqual(job.status().active, false); assert.ok(!pushes.some(t => /진전 없음/.test(t)));
+        assert.deepStrictEqual(counted.filter(c => c[0] === 'current-time'), [['current-time', 9000], ['current-time', 6]]);
+    });
+    await check('K5 「조류예보만 받기」 — 조석(①~⑤)은 안 띄우고, 저장소에 ⑥ 이 있으면 ⑦ 만 받고 끝난다 · 세션 검토·입력 파일을 찾지 않는다', async () => {
+        const root = path.join(tmp, 'volK5'), d = path.join(repoTd, 'currents_2031'); fs.mkdirSync(d, { recursive: true }); fs.writeFileSync(path.join(d, '_index.json'), '[]');
+        const { job, spawned, crnt, calm, clock, pushes } = makeJob({ root, calmByHand: true }); clock.t = kstMs(2027, 11, 21, 2, 45);   // TideBED 를 받는 새벽 시간
+        assert.ok(job.start(2031, true).ok); await tick(job);
+        assert.deepStrictEqual([spawned.length, crnt.length, calm.length], [0, 0, 1]);
+        const st = job.status(); assert.deepStrictEqual(st.stages.map(x => x.id), ['crnt', 'calm']); assert.deepStrictEqual(st.badge, []);
+        writeCalm(path.join(root, '2031'), 10); calm[0].p.finish([RESULT({ stop: 'done', calls: 10 })]);
+        assert.strictEqual(job.status().active, false); assert.strictEqual(job.status().overall, 100); assert.ok(!pushes.length);
     });
 
     await check('G1 server.js 가 라우트를 달고 시작 때 boot · 종료 때 stopAll · scheduler 1분 틱이 tick', async () => {

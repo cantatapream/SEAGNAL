@@ -40,12 +40,12 @@ final class TideWidgetCurrent {
 
     /** 오늘의 정조 시각들(분)과 하루 중 가장 센 때. peak 가 -1 이면 없음. */
     static final class Marks {
-        final List<Integer> slack = new ArrayList<>(); final List<int[]> calm = new ArrayList<>(); final List<double[]> peaks = new ArrayList<>(); int peak = -1, last = 23; double peakSpeed; boolean whole = true; String point = "";   // calm = {정조, 시작, 끝}(분, 조류예보일 때만) · peaks = {분, 유속} 모두 · point = 조류예보 지점 이름(비었으면 1시간 간격 예측이라 최강은 「몇 시」까지만 안다) · last = 예측이 있는 마지막 시 · whole = 0시부터 빠진 시각이 없나
+        final List<Integer> slack = new ArrayList<>(); final List<int[]> calm = new ArrayList<>(); final List<double[]> peaks = new ArrayList<>(); int peak = -1, last = 23; double peakSpeed; boolean whole = true, about; String point = "";   // about = 주변 지점 특성으로 어림한 것(「약」을 붙인다) · calm = {정조, 시작, 끝}(분, 조류예보일 때만. 물살이 0.1 m/s 아래로 안 느려지는 정조·어림한 정조는 셋이 같다) · peaks = {분, 유속} 모두 · point = 조류예보 지점 이름(비었으면 1시간 간격 예측이라 최강은 「몇 시」까지만 안다) · last = 예측이 있는 마지막 시 · whole = 0시부터 빠진 시각이 없나
         boolean any() { return !slack.isEmpty() || peak >= 0; }
         /** 아직 지나지 않은 최강인가. 1시간 간격 예측이면 그 시각이 끝날 때까지. @param min 지금(분), 오늘이 아니면 -1 */
         boolean ahead(double[] q, int min) { return min < 0 || q[0] + (point.isEmpty() ? 59 : 0) >= min; }
         /** 예: 조류예보 "03:51", 1시간 간격 예측 "3시" */
-        String clock(double[] q) { return point.isEmpty() ? (int) q[0] / 60 + "시" : TideWidgetDay.clock((int) q[0]); }
+        String clock(double[] q) { return point.isEmpty() ? (int) q[0] / 60 + "시" : (about ? "약 " : "") + TideWidgetDay.clock((int) q[0]); }
         private void peak(int min, double speed) { peaks.add(new double[]{min, speed}); if (peak < 0 || speed > peakSpeed) { peak = min; peakSpeed = speed; } }
     }
 
@@ -95,10 +95,10 @@ final class TideWidgetCurrent {
     /** 받아 둔 조류예보에서 그날 것 */
     private static Marks forecast(JSONObject o, String key) {
         Marks m = new Marks();
-        m.point = o.optString("point");
+        m.point = o.optString("point"); m.about = o.optBoolean("about");
         JSONObject day = o.optJSONObject("days") == null ? null : o.optJSONObject("days").optJSONObject(key);
         JSONArray slack = day == null ? null : day.optJSONArray("slack"), peak = day == null ? null : day.optJSONArray("peak");
-        for (int i = 0; slack != null && i < slack.length(); i++) { JSONArray q = slack.optJSONArray(i); if (q == null) continue; m.slack.add(q.optInt(0)); m.calm.add(new int[]{q.optInt(0), q.optInt(1), q.optInt(2)}); }
+        for (int i = 0; slack != null && i < slack.length(); i++) { JSONArray q = slack.optJSONArray(i); if (q == null) continue; m.slack.add(q.optInt(0)); m.calm.add(new int[]{q.optInt(0), q.optInt(1, q.optInt(0)), q.optInt(2, q.optInt(0))}); }
         for (int i = 0; peak != null && i < peak.length(); i++) { JSONArray q = peak.optJSONArray(i); if (q != null) m.peak(q.optInt(0), q.optDouble(1)); }
         return m;
     }
@@ -145,7 +145,7 @@ final class TideWidgetCurrent {
         try {   // 10km 안에 조류예보 지점이 있으면 그것을 쓴다(사용자 2027-01-01 「10km로 하자」)
             JSONObject r = get(String.format(Locale.US, "%s/current-days?lat=%.5f&lon=%.5f&from=%s&days=%d", API, pt.lat, pt.lon, TideWidgetDay.key(now, 0), AHEAD), null);
             if (r.optBoolean("success") && !r.isNull("point")) {
-                write(c, pt.id, new JSONObject().put("at", now).put("point", r.getString("point")).put("days", r.getJSONObject("days")));
+                write(c, pt.id, new JSONObject().put("at", now).put("point", r.getString("point")).put("about", r.optBoolean("about")).put("days", r.getJSONObject("days")));
                 return true;
             }
             if (!r.optBoolean("success")) return false;

@@ -14,11 +14,13 @@
  *        TideBED 계열(bed): verify ② 임의항 재료·12일 → ref ②-c 기준항 1년치 곡선(C) → (세션 검토 1) → full ⑤ 실측 교체 → (세션 검토 2)
  *        조류예보(crnt): ⑥ 지점별 조류예보 1년치(사용자 2027-01-01 「조석정보랑 같이 받게」) — 다른 단계를 기다리지 않는다. 그해 치가 아직 안 나왔으면 날마다 한 번 다시 묻고,
  *        세션 검토를 막지 않는다(언제 나오는지 모른다). 받은 것은 볼륨에서 바로 쓰인다(services/current_points.js — 검토·배포 없음)
+ *        정조 시작·끝(calm): ⑦ 조류예보(시계열) — ⑥ 뒤에 키당 하루 9,000번씩 8일쯤(사용자 2027-01-02 「방금 올린 api도 … 조석탭에 추가반영」). 받은 날부터 바로 쓰인다
+ *        「조류예보만 받기」(only): 그해 조석은 이미 있고 ⑥·⑦ 만 필요할 때(2027년) — ①~⑤ 와 세션 검토를 하지 않는다
  *        계열마다 자식 하나(설계 §9-5). TideBED 는 02:40~06:30 에 띄우고 06:55 에 아직 살아 있으면 끝낸다.
  *
  * [연계]
  *  - 사용하는 파일 : scripts/collect_tide_hghlw.py · collect_tidebed_verify.js · collect_tide_ref_curves.js · collect_tidebed_fullyear.js ·
- *                    refresh_tide_year_range.js · collect_current_points.js (모두 TIDE_DATA_ROOT 로 볼륨에 쓴다 · 마지막 줄 TIDE_TOOL_RESULT)
+ *                    refresh_tide_year_range.js · collect_current_points.js · collect_current_calm.js (모두 TIDE_DATA_ROOT 로 볼륨에 쓴다 · 마지막 줄 TIDE_TOOL_RESULT)
  *                    services/tide_collector.js(키·사용량 — 쓸 때 require) · services/admin_push.js(푸시 — 운영만) · services/disk_usage.js(남은 공간)
  *  - 환경 변수     : TIDE_YEAR_ROUTINE_FIRE_URL · TIDE_YEAR_ROUTINE_TOKEN · TIDE_YEAR_AUTOMATION_TOKEN(32자 이상) · FLY_APP_NAME
  *  - 서버 API      : routes/tide_year.js
@@ -37,6 +39,7 @@ const USER_RESERVE = 1500;       // 바텀시트 사용자 몫으로 남길 키�
 const MIN_BUDGET = 300;          // 키당 남은 예산이 이보다 작으면 그날은 띄우지 않는다(몇 번 부르고 끝나는 헛실행 방지)
 const FCST_BUDGET = 9900;        // 조석예보 키당 하루(한도 10,000 — 2027년 실제 그렇게 썼다)
 const CRNT_BUDGET = 9000;        // 지점별 조류예보 키당 하루(한도 10,000 — 한 해 약 2,000번이면 끝난다)
+const CALM_BUDGET = 9000;        // 조류예보(시계열) 키당 하루(한도 10,000)
 const LOCK_TTL_MS = 3 * 3600000; // 세션 잠금 3시간 — nariya_autorun 과 같은 까닭(세션이 보고 없이 죽으면 영원히 잠기지 않게)
 const SILENT_KILL_MS = 30 * 60000; // 조석예보 자식이 출력 없이 30분이면 끝낸다(걸림 — 설계 §9-6)
 const MIN_FREE_BYTES = 300 * 1024 * 1024; // 볼륨 남은 공간 300MB 미만이면 안 띄운다(설계 §9-9 — 2026-11-15 볼륨이 차 브리핑 저장이 실패했다)
@@ -49,6 +52,7 @@ const STAGES = [
     { id: 'ref', name: '②-c 기준항 1년치 곡선(C)', family: 'bed' },
     { id: 'full', name: '⑤ 실측 교체', family: 'bed' },
     { id: 'crnt', name: '⑥ 지점별 조류예보', family: 'crnt' },
+    { id: 'calm', name: '⑦ 정조 시작·끝(시계열)', family: 'calm' },
 ];
 const COLLECT_STAGES = ['std', 'edge', 'thisyear', 'verify', 'ref'];   // 세션 검토 1 전에 다 받아야 하는 것(사용자 「모두 받아 놓은 뒤 검토」)
 
@@ -117,6 +121,7 @@ function createJob(deps = {}) {
         ref: () => path.join(yr(), `ref_curves_${Y()}`),
         thisyear: () => path.join(yr(), 'thisyear_api.json'),
         crnt: () => path.join(yr(), `currents_${Y()}`),
+        calm: () => path.join(yr(), `calm_${Y()}`),
     };
 
     /** 저장소의 입력 파일을 볼륨으로(그 해 것이 없으면 가장 가까운 앞 해 것). @returns {string|null} 못 찾은 것 */
@@ -178,7 +183,11 @@ function createJob(deps = {}) {
         out.full = { done: fDays, total: flagged.length * nd, label: flagged.length ? `${flagged.length}곳` : (s.review.rounds[1] ? '대상 없음' : '검토 뒤') };
         // ⑥ — 도구가 남긴 진행표. 목록(_index.json)이 있어야 끝이다
         const cp = readJson(path.join(P.crnt(), '_progress.json'), null), cDone = cp ? cp.done + cp.none.length : 0;
-        out.crnt = { done: cDone, total: cp ? cp.of : 1, ready: fs.existsSync(path.join(P.crnt(), '_index.json')), label: cp && cDone ? `${cp.done} / ${cp.of - cp.none.length}곳` : (s.notYet ? '아직 안 나옴' : '아직') };
+        out.crnt = { done: cDone, total: cp ? cp.of : 1, ready: fs.existsSync(path.join(P.crnt(), '_index.json')) || !!s.only && fs.existsSync(path.join(repoTd, `currents_${year}`, '_index.json')), label: cp && cDone ? `${cp.done} / ${cp.of - cp.none.length}곳` : (s.notYet ? '아직 안 나옴' : '아직') };
+        if (s.only && !cp && out.crnt.ready) Object.assign(out.crnt, { done: 1, label: '저장소에 있음' });
+        // ⑦ — 지점·날 수
+        const cm = readJson(path.join(P.calm(), '_progress.json'), null);
+        out.calm = { done: cm ? cm.done : 0, total: cm ? cm.of : 1, label: cm && cm.done ? `${cm.done.toLocaleString()} / ${cm.of.toLocaleString()}` : (s.calmNotYet ? '아직 안 나옴' : '⑥ 뒤') };
         return out;
     }
     const stageDone = (pr, id) => {
@@ -219,6 +228,7 @@ function createJob(deps = {}) {
         if (stage === 'ref') return ['node', ['--no-warnings', S('collect_tide_ref_curves.js'), String(year), '--budget', String(budget), '--until', '06:50']];
         if (stage === 'full') return ['node', ['--no-warnings', S('collect_tidebed_fullyear.js'), String(year), '--budget', String(budget), '--until', '06:50', '--ids', (s.review.rounds[1].flaggedIds || []).join(',')]];
         if (stage === 'crnt') return ['nice', ['-n', '10', 'node', '--no-warnings', S('collect_current_points.js'), String(year), '--budget', String(budget)]];
+        if (stage === 'calm') return ['nice', ['-n', '10', 'node', '--no-warnings', S('collect_current_calm.js'), String(year), '--budget', String(budget)]];
         return null;
     }
     function startChild(stage, budget) {
@@ -261,7 +271,7 @@ function createJob(deps = {}) {
             if (st.family === 'bed') addServerUsage(used);
         }
         // 관리자 「호출 횟수」에는 도구가 실제로 부른 수만 더한다(모르면 안 적는다 — 위 예산 계산과 다르다)
-        if (result && result.calls) countCalls({ bed: 'tidebed', crnt: 'current-point' }[st.family] || 'tide-hilo', result.calls);
+        if (result && result.calls) countCalls({ bed: 'tidebed', crnt: 'current-point', calm: 'current-time' }[st.family] || 'tide-hilo', result.calls);
         for (const d of Object.keys(s.budget)) if (d < kstParts(now() - 7 * 86400000).ymd) delete s.budget[d];
         const after = refreshProgress(true)[st.id] || { done: 0 };
         const stop = result ? result.stop : (signal ? 'killed' : 'noresult');
@@ -270,6 +280,7 @@ function createJob(deps = {}) {
         if (st.id === 'thisyear' && result) fs.writeFileSync(path.join(yr(), 'thisyear_result.json'), JSON.stringify(Object.assign({ ok: result.stop === 'done' && !result.apiMissing, at: new Date(now()).toISOString() }, result)));
         const doneNow = stageDone(refreshProgress(true), st.id);
         if (st.id === 'crnt') s.notYet = stop === 'notyet' ? today : null;
+        if (st.id === 'calm') s.calmNotYet = stop === 'notyet' ? today : null;
         if (stop === 'quota') s.quotaDay = Object.assign({}, s.quotaDay, { [st.family]: today });
         // 진전 0 이 두 번 연달아면 그 단계를 쉬게 한다(설계 §9-2 — 장애 중 1분마다 다시 도는 고리 방지)
         // 「다 받음」이라도 그 단계가 덜 끝났고 늘어난 것이 없으면 진전 없음으로 센다(도구가 건너뛴 날·격자 없음 — 독립 검토 H1·H2: 매분 같은 호출을 되풀이했다).
@@ -288,10 +299,11 @@ function createJob(deps = {}) {
         maybeFireReview();
         closeIfDone();
     }
-    /** 세션 검토까지 끝났고 지점별 조류예보도 받았으면 작업을 끈다 — 다음 해를 바로 시작할 수 있게(독립 검토 L2). */
+    /** 세션 검토까지 끝났고(「조류예보만」이면 검토 없음) ⑥·⑦ 도 받았으면 작업을 끈다 — 다음 해를 바로 시작할 수 있게(독립 검토 L2). */
     function closeIfDone() {
-        if (!s.active || !s.reviewDone || !stageDone(refreshProgress(true), 'crnt')) return;
-        s.active = false; save(); log('수집', `${Y()}년 조석 1년치 — 완료(작업을 끕니다)`, 'done');
+        const pr = refreshProgress(true);
+        if (!s.active || !(s.reviewDone || s.only) || !stageDone(pr, 'crnt') || !stageDone(pr, 'calm')) return;
+        s.active = false; save(); log('수집', `${Y()}년 ${s.only ? '조류예보' : '조석'} 1년치 — 완료(작업을 끕니다)`, 'done');
     }
     const stopText = (st) => ({ done: '다 받음', quota: '한도 소진', until: '06:50 멈춤', breaker: '연속 실패(장애)', killed: '중단됨', noresult: '결과 줄 없음', notyet: '아직 안 나옴(내일 다시)', other: '그 밖' }[st] || st);
 
@@ -307,7 +319,7 @@ function createJob(deps = {}) {
             if (!c.pid || c.pid === process.pid) continue;
             let cmd = '';
             try { cmd = fs.readFileSync(`/proc/${c.pid}/cmdline`, 'utf8').replace(/\0/g, ' '); } catch (e) { continue; }   // 없는 프로세스
-            if (!/collect_tide_hghlw|collect_tidebed_verify|collect_tide_ref_curves|collect_tidebed_fullyear|refresh_tide_year_range|collect_current_points/.test(cmd)) continue;
+            if (!/collect_tide_hghlw|collect_tidebed_verify|collect_tide_ref_curves|collect_tidebed_fullyear|refresh_tide_year_range|collect_current_points|collect_current_calm/.test(cmd)) continue;
             try { process.kill(c.pid, 'SIGTERM'); console.log(`[tide_year] 남은 자식(${fam} pid ${c.pid}) 종료`); } catch (e) { /* 이미 없다 */ }
         }
         if (s.child && Object.keys(s.child).length) { s.child = {}; save(); }
@@ -322,10 +334,10 @@ function createJob(deps = {}) {
         // 워치독
         const bed = children.bed, fc = children.fcst;
         if (bed && k.hm >= '06:55' && k.hm < '07:30') { try { bed.proc.kill('SIGTERM'); } catch (e) { /* noop */ } }
-        for (const ch of [fc, children.crnt]) if (ch && now() - ch.lastOut > SILENT_KILL_MS) { try { ch.proc.kill('SIGTERM'); } catch (e) { /* noop */ } }
+        for (const ch of [fc, children.crnt, children.calm]) if (ch && now() - ch.lastOut > SILENT_KILL_MS) { try { ch.proc.kill('SIGTERM'); } catch (e) { /* noop */ } }
         const pr = refreshProgress(false);
         // 조석예보 계열
-        if (!children.fcst) {
+        if (!children.fcst && !s.only) {
             // 끝나지 않은 첫 단계가 쉬는 중이면 뒤 단계도 기다린다(장애로 쉬는데 다음 단계를 띄우면 같은 장애로 또 헛돈다)
             const first = ['std', 'edge', 'thisyear'].find(id => !stageDone(pr, id));
             const next = first && !s.paused[first] ? first : null;
@@ -336,8 +348,10 @@ function createJob(deps = {}) {
         }
         // 지점별 조류예보 — 아무 때. 한도에 걸렸거나 아직 안 나왔으면 다음 날 다시
         if (!children.crnt && !stageDone(pr, 'crnt') && !s.paused.crnt && s.notYet !== k.ymd && !(s.quotaDay && s.quotaDay.crnt === k.ymd) && keys().length) startChild('crnt', CRNT_BUDGET);
+        // 정조 시작·끝 — ⑥ 의 지점 목록이 있어야 한다
+        if (!children.calm && stageDone(pr, 'crnt') && !stageDone(pr, 'calm') && !s.paused.calm && s.calmNotYet !== k.ymd && !(s.quotaDay && s.quotaDay.calm === k.ymd) && keys().length) startChild('calm', CALM_BUDGET);
         // TideBED 계열 — 02:40~06:30
-        if (!children.bed && k.hm >= '02:40' && k.hm <= '06:30') {
+        if (!children.bed && !s.only && k.hm >= '02:40' && k.hm <= '06:30') {
             const firstBed = ['verify', 'ref'].find(id => !stageDone(pr, id));
             let next = firstBed && !s.paused[firstBed] ? firstBed : null;
             if (!firstBed && s.review.rounds[1] && (s.review.rounds[1].flaggedIds || []).length && !stageDone(pr, 'full') && !s.paused.full) next = 'full';
@@ -458,18 +472,19 @@ function createJob(deps = {}) {
     }
 
     // ── 관리자 ──
-    function start(year) {
+    /** @param {number} year @param {boolean} [only] ⑥·⑦ 조류예보만 */
+    function start(year, only) {
         load();
         year = +year;
         if (!(year >= 2027 && year <= 2100)) return { ok: false, status: 400, error: '연도' };
         if (s.active && s.year && s.year !== year) return { ok: false, status: 409, error: `${s.year}년 수집이 진행 중이다 — 한 번에 한 해` };
         if (s.year !== year) { s = { year, runs: [], log: [], budget: s.budget || {}, paused: {}, noProgress: {}, review: { rounds: {} } }; }
-        s.year = year;
-        const miss = copyInputs(year);
+        s.year = year; s.only = !!only;
+        const miss = s.only ? null : copyInputs(year);
         if (miss) { save(); return { ok: false, status: 409, error: `입력 파일 없음: ${miss}` }; }
         s.active = true; s.paused = {}; s.noProgress = {}; s.startedAt = s.startedAt || new Date(now()).toISOString();
         save();
-        log('관리자', `${year}년 수집 시작(이어서)`, 'info');
+        log('관리자', `${year}년 ${s.only ? '조류예보만 ' : ''}수집 시작(이어서)`, 'info');
         tick();
         return { ok: true };
     }
@@ -480,13 +495,13 @@ function createJob(deps = {}) {
         load();
         const k = kstParts(now()), cfg = configured();
         const badge = [];
-        if (s.active && !cfg) badge.push('세션 연결 미설정');
+        if (s.active && !s.only && !cfg) badge.push('세션 연결 미설정');
         for (const r of [1, 2]) { const x = s.review.rounds[r]; if (x && x.fired && x.fired.ok === false && !x.at) badge.push(`검토 ${r}차 깨우기 실패`); if (x && x.outcome === 'failed') badge.push(`검토 ${r}차 실패`); if (x && x.outcome === 'ok' && x.summary && (x.summary.needsDecision || []).length) badge.push('사용자 결정 필요'); }
         if (Object.values(s.paused).some(Boolean)) badge.push('진전 없음 — 쉼');
         if (s.active && s.lastTickAt && now() - s.lastTickAt > 10 * 60000) badge.push('스케줄러 틱이 10분 넘게 안 옴');
         if (opts.only === 'badge') return { year: s.year || null, badge };
         const pr = refreshProgress(false);
-        const stages = STAGES.map(st => {
+        const stages = STAGES.filter(st => !s.only || ['crnt', 'calm'].includes(st.id)).map(st => {
             const x = pr[st.id] || { done: 0, total: 0 };
             const running = children[st.family] && children[st.family].stage === st.id;
             let state = stageDone(pr, st.id) ? 'done' : running ? 'running' : s.paused[st.id] ? 'paused' : 'waiting';
@@ -494,20 +509,21 @@ function createJob(deps = {}) {
             return { id: st.id, name: st.name, family: st.family, done: x.done, total: x.total, pct: x.total ? Math.round(x.done / x.total * 1000) / 10 : 0, label: x.label, state,
                 out: running ? children[st.family].out.slice(-2) : undefined };
         });
-        const weight = { std: 2, edge: 0.5, thisyear: 0.5, verify: 3, ref: 2, full: 1, crnt: 0.5 };
+        const weight = { std: 2, edge: 0.5, thisyear: 0.5, verify: 3, ref: 2, full: 1, crnt: 0.5, calm: s.only ? 9.5 : 2 };
         const tw = stages.reduce((a, x) => a + (x.id === 'full' && !(s.review.rounds[1] || {}).flaggedIds ? 0 : weight[x.id]), 0);
         const overall = tw ? Math.round(stages.reduce((a, x) => a + (x.id === 'full' && !(s.review.rounds[1] || {}).flaggedIds ? 0 : weight[x.id] * (x.state === 'done' || x.state === 'incomplete' ? 1 : x.total ? x.done / x.total : 0)), 0) / tw * 100) : 0;
         // 기다리는 까닭 한 줄(설계 §9-15 — 조용히 멈춘 것이 정상처럼 보이지 않게)
         let wait = null;
         if (!s.active) wait = s.year ? '멈춤 — [이어서 수집]을 누르면 받은 데부터' : '아직 시작하지 않음';
         else if (Object.values(s.paused).some(Boolean)) wait = '진전 없음 두 번 — 쉬는 단계가 있다';
-        else if (s.quotaDay && s.quotaDay.fcst === k.ymd && !children.fcst && !stageDone(pr, 'thisyear')) wait = '오늘 조석예보 한도 소진 — 00:05·06:05·12:05·18:05 에 다시';
-        else if (s.notYet && COLLECT_STAGES.every(id => stageDone(pr, id))) wait = `${s.year}년 지점별 조류예보가 아직 나오지 않음 — 날마다 한 번 다시 묻는다`;
-        else if (!children.bed && !COLLECT_STAGES.filter(id => STAGES.find(x => x.id === id).family === 'bed').every(id => stageDone(pr, id))) wait = 'TideBED 는 새벽 02:40~06:50 에만 — 다음 02:40 대기';
+        else if (s.quotaDay && s.quotaDay.calm === k.ymd && (s.only || COLLECT_STAGES.every(id => stageDone(pr, id)))) wait = '오늘 정조 시작·끝 몫을 다 씀 — 내일 이어서';
+        else if (!s.only && s.quotaDay && s.quotaDay.fcst === k.ymd && !children.fcst && !stageDone(pr, 'thisyear')) wait = '오늘 조석예보 한도 소진 — 00:05·06:05·12:05·18:05 에 다시';
+        else if (s.notYet && (s.only || COLLECT_STAGES.every(id => stageDone(pr, id)))) wait = `${s.year}년 지점별 조류예보가 아직 나오지 않음 — 날마다 한 번 다시 묻는다`;
+        else if (!s.only && !children.bed && !COLLECT_STAGES.filter(id => STAGES.find(x => x.id === id).family === 'bed').every(id => stageDone(pr, id))) wait = 'TideBED 는 새벽 02:40~06:50 에만 — 다음 02:40 대기';
         const lock = s.review.lock && now() - s.review.lock.since < LOCK_TTL_MS ? s.review.lock : null;
         for (const r of [1, 2]) { const x = s.review.rounds[r]; if (x && x.fired && x.fired.ok && !x.at && !lock && now() - Date.parse(x.fired.at) > LOCK_TTL_MS) badge.push(`검토 ${r}차 세션이 시작하지 않음`); }
         return {
-            year: s.year || null, active: !!s.active, startedAt: s.startedAt || null, overall, stages, wait,
+            year: s.year || null, only: !!s.only, active: !!s.active, startedAt: s.startedAt || null, overall, stages, wait,
             children: Object.fromEntries(Object.entries(children).map(([f, c]) => [f, { stage: c.stage, since: new Date(c.since).toISOString(), last: c.out.slice(-1)[0] || null }])),
             lastRuns: s.runs.slice(-6).reverse(), lastTickAt: s.lastTickAt ? new Date(s.lastTickAt).toISOString() : null, progressAt: progressAt ? new Date(progressAt).toISOString() : null,
             budgetToday: { bed: ((s.budget[k.ymd] || {}).bed) || 0, fcst: ((s.budget[k.ymd] || {}).fcst) || 0, keys: keys().length },

@@ -638,7 +638,7 @@ router.get('/api/ocean/khoa-stream-nearest', async (req, res) => {
  * **받아 둔 칸만 쓴다(외부 호출 0)** — 칸이 지금~+72시간이라 오늘은 지금 이후만, 3일 뒤는 hours 가 빈다.
  * 응답: { success, date, km(가장 가까운 예측 칸까지 — 그날 칸이 없어도 받아 둔 다른 칸으로 잰다), hours:[{h, s(m/s), d(흘러가는 쪽 °)}], slack:[{h, m(0시부터 몇 분)}], peak:[…] }
  * 10km 안에 지점별 조류예보 지점이 있으면 그 예보를 쓴다: point(지점 이름) · km(그 지점까지) · slack·peak 이 분 단위(m)이고 하루치가 모두 온다(사용자 2027-01-01 「10km로 하자」)
- * 없으면 slack = 물 방향이 바뀌는 때(앞뒤 날까지 이어서 본다). h 는 옛 화면이 쓴다
+ * 그 밖이면 40km 안 주변 지점들의 특성으로 어림한 것(about:true, km 0 — 시작·끝 없음, 최강 방향 없음). 그것도 없으면 slack = 물 방향이 바뀌는 때(앞뒤 날까지 이어서 본다). h 는 옛 화면이 쓴다
  * 계산: services/tidal_current_day.js(turns · currentEvents) — 사용자 확정 2026-12-05 「조류시각 넣는게 좋겠어 안 처럼」
  */
 router.get('/api/ocean/khoa-stream-day', (req, res) => {
@@ -677,8 +677,8 @@ router.get('/api/ocean/khoa-stream-day', (req, res) => {
     }
     const slack = tidalDay.turns(near).filter(m => m >= 0 && m < 1440).map(m => ({ h: Math.floor(m / 60), m: m }));
     res.set('Cache-Control', 'public, max-age=600');
-    const pt = currentPoints.days(lat, lon, date, 1);
-    if (pt) return res.json({ success: true, date: date, km: pt.km, point: pt.name, hours: hours,
+    const pt = currentPoints.find(lat, lon, date, 1);
+    if (pt) return res.json({ success: true, date: date, km: pt.about ? 0 : pt.km, point: pt.name, about: !!pt.about, hours: hours,
         slack: pt.days[date].slack.map(q => ({ h: Math.floor(q[0] / 60), m: q[0], from: q[1], to: q[2] })), peak: pt.days[date].peak.map(p => ({ h: Math.floor(p[0] / 60), m: p[0], s: p[1], d: p[2] })) });
     res.json({ success: true, date: date, km: at ? Math.round(tidalDay.km(lat, lon, at.lat, at.lon) * 10) / 10 : null,
         hours: hours, slack: slack, peak: ev.peak });
@@ -687,15 +687,15 @@ router.get('/api/ocean/khoa-stream-day', (req, res) => {
 /**
  * [GET /api/ocean/current-days?lat=&lon=&from=YYYYMMDD&days=1~40]
  * 가까운(10km 안) 예보 지점의 정조·최강을 여러 날 한꺼번에 — 홈 화면 조석 위젯이 미리 받아 두고 인터넷 없이도 보인다.
- * 응답: { success, point:'제주항'|null(가까운 지점 없음 — 위젯은 khoa-stream-day 로 계산한다), km, days:{ 'YYYYMMDD': {slack:[[정조, 시작, 끝](분)], peak:[[분, m/s, °]]} } }
+ * 응답: { success, about(주변 지점 특성으로 어림), point:'제주항'|'주변 지점'|null(40km 안에도 없음 — 위젯은 khoa-stream-day 로 계산한다), km, days:{ 'YYYYMMDD': {slack:[[정조, 시작, 끝](분) — 시작·끝은 없을 수 있다], peak:[[분, m/s, °]]} } }
  * [연계] ← android TideWidgetCurrent.fetch / → services/current_points.js
  */
 router.get('/api/ocean/current-days', (req, res) => {
     const lat = parseFloat(req.query.lat), lon = parseFloat(req.query.lon), from = String(req.query.from || ''), n = Math.min(40, parseInt(req.query.days, 10) || 1);
     if (!Number.isFinite(lat) || !Number.isFinite(lon) || !/^\d{8}$/.test(from) || n < 1) return res.status(400).json({ success: false, error: 'lat/lon/from 필수' });
-    const pt = currentPoints.days(lat, lon, from, n);
+    const pt = currentPoints.find(lat, lon, from, n);
     res.set('Cache-Control', 'public, max-age=600');
-    res.json({ success: true, point: pt ? pt.name : null, km: pt ? pt.km : null, days: pt ? pt.days : {} });
+    res.json({ success: true, point: pt ? pt.name : null, about: !!(pt && pt.about), km: pt ? pt.km : null, days: pt ? pt.days : {} });
 });
 
 // ============================================================================

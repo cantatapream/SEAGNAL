@@ -178,6 +178,9 @@ const hhmm = t => { const s = String(t).padStart(4, '0'); return s.slice(0, 2) +
     await check('③-3b 조류예보 지점(10km 안) — 「제주항 기준」 · 정조는 시각과 시작~끝 · 최강도 분까지 · 날짜 제한 없음', async () => {
       const r = await page.evaluate(() => { const d = document.createElement('div'); d.innerHTML = window.TidePoints._t.curBoxHtml({ success: true, km: 3.9, point: '제주항', hours: [], slack: [{ h: 0, m: 5, from: -20, to: 40 }, { h: 15, m: 900, from: 851, to: 958 }], peak: [{ h: 3, m: 231, s: 0.19, d: 264 }] }); return d.textContent; });
       assert.ok(/제주항 기준/.test(r) && /00:05 23:40~00:40/.test(r) && /15:00 14:11~15:58/.test(r) && /03:51 /.test(r), r);
+      // 0.1 m/s 아래로 안 느려지는 정조는 시각만 · 주변 지점 특성으로 어림한 곳은 「약」(사용자 2027-01-01 「지역별 특성 … 반영」)
+      const q = await page.evaluate(() => [{ point: '안흥', slack: [{ h: 7, m: 440 }] }, { point: '주변 지점', about: true, slack: [{ h: 7, m: 440 }] }].map(o => { const d = document.createElement('div'); d.innerHTML = window.TidePoints._t.curBoxHtml(Object.assign({ success: true, km: 0, hours: [], peak: [{ h: 3, m: 231, s: 0.19 }] }, o)); return d.textContent; }));
+      assert.ok(/07:20/.test(q[0]) && !/~|약|--/.test(q[0]) && /주변 예보 지점으로 어림/.test(q[1]) && /약 07:20/.test(q[1]) && /약 03:51/.test(q[1]), q.join(' | '));
     });
     await check('③-3 조차 영역(flow·range 게이지) · 조류 영역(ㆍ정조 / ㆍ최강 유속 · 머리 오른쪽 예측 기반 뱃지) · i → 안내 팝업(줄 정렬) · 그날 칸 없음 문구 · 실패·15km 넘음은 영역 없음', async () => {
       const row = f511.rows.find(r => r.date === 20270115);

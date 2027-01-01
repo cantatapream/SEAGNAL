@@ -206,6 +206,11 @@ TIDE_HGHLW_KEYS=… node local_server/scripts/refresh_tide_year_range.js $((Y-1)
 ```
 - 구간 밖 줄은 손대지 않는다(쓴 뒤 「구간 밖 바뀐 줄 0」을 확인했다). 섞여 온 줄은 같은 cleanForeign 으로 뺀다. 호출 ≈ 지점 수 × 남은 날(2026: 5,412번 · 조석예보 API 한도).
 
+### ⑦ 정조 시작·끝 — 조류예보(시계열) (⑥ 지점별 조류예보 뒤, 2027-01-02 추가)
+- `collect_current_calm.js <Y>` — 지점·날마다 1번, 1년 67,890번(키당 하루 9,000번씩 8일쯤). 관리자 「조석」 탭이 알아서 이어 받는다. 공공데이터포털에서 **조류예보(시계열)** 이용 신청이 된 키만 된다.
+- 그해 조석이 이미 있으면 탭의 [조류예보만 받기]. `calm_<Y>/` 에 물살이 0.1 m/s 보다 느린 구간만 남는다.
+- 지점이 늘면 `build_current_lag.js <Y>` 로 지역 특성표(`current_lag.json`)를 다시 만든다.
+
 ### ⑥ 마무리
 1. `node local_server/scripts/build_tide_points_year.js ${Y} --write` — ⑤ 를 다 덮은 곳이 `tidebed실측` 으로 바뀐다.
 2. 확인: 지점 방식 표(도구가 찍음) · 지점 파일 수 = 목록 수 · 모든 파일 그 해 일수(365/366) · `index.json` 에 `없음` 0곳.

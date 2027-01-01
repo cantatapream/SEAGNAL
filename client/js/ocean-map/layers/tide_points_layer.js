@@ -702,6 +702,7 @@
     /**
      * 서버 응답 → 조류 영역 HTML. 그리지 않을 때는 ''.
      *  · point 가 있으면(10km 안 지점별 조류예보 — 사용자 2027-01-01 「10km로 하자」) 그 지점 이름을 「제주항 기준」으로 적고 최강도 분까지, 날짜 제한 없음
+     *  · about 이면(10km 안에는 없고 40km 안에 있음 — 사용자 2027-01-01 「지역별 특성 … 반영」) 주변 지점 특성으로 어림한 것이라 「약」을 붙인다. 0.1 m/s 아래로 안 느려지는 정조는 시작·끝이 없다
      *  · 응답 없음(받기 실패) · 가장 가까운 예측 칸이 FAR_KM 넘음 · 거리를 모름(받아 둔 칸이 하나도 없음) → ''
      *  · 그날 칸이 없음(3일 밖) → 안내 한 줄 · 있으면 ㆍ정조 / ㆍ최강 유속(시각 방향 빠르기 한 줄씩)
      *  · 정조·최강 유속 가운데 남은 시간 안에 없는 것은 그 줄을 빼고, 둘 다 없으면 ''
@@ -711,15 +712,15 @@
     function curBoxHtml(j) {
         if (!j || !j.success || j.km == null || j.km > FAR_KM) return '';
         var head = '<div class="tp-sec-head">조류 <button type="button" class="tp-i-btn" data-info="cur" aria-label="조류 설명">i</button>' +
-            '<span class="tp-badge khoa tp-head-badge">' + (j.point ? _esc(j.point) + ' 기준 · 국립해양조사원' : '국립해양조사원 예측 기반') + '</span></div>';
+            '<span class="tp-badge khoa tp-head-badge">' + (j.about ? '주변 예보 지점으로 어림' : j.point ? _esc(j.point) + ' 기준 · 국립해양조사원' : '국립해양조사원 예측 기반') + '</span></div>';
         if (!j.point && (!j.hours || !j.hours.length)) return '<div class="tp-box tp-cur">' + head + '<div class="tp-cur-none">조류 예측은 오늘부터 3일 안의 날짜만 있어요</div></div>';
         var OS = window.OceanSheet || {}, kts = !!(OS.state && OS.state.useKts);
         var dir = function (d) { return typeof OS.windDirToText === 'function' ? OS.windDirToText(d) : ''; };
         var spd = function (v) { return kts ? (v * 1.944).toFixed(1) + ' kts' : (+v).toFixed(1) + ' m/s'; };
         // 조류예보 지점이면 정조의 시작~끝(물살이 0.1 m/s 보다 느린 동안)도 한 줄씩 — 사용자 2027-01-01 「정조의 시작과 끝을 모르지않니?」
         var hm = function (m) { m = (m + 1440) % 1440; return _hhmm(Math.floor(m / 60) * 100 + m % 60); };
-        var slack = (j.slack || []).map(function (p) { var t = '<b>' + _hhmm(p.h * 100 + (p.m % 60 || 0)) + '</b>'; return p.from == null ? t : '<div>' + t + ' ' + hm(p.from) + '~' + hm(p.to) + '</div>'; }).join('');
-        var peak = (j.peak || []).map(function (p) { return '<div><b>' + (p.m == null ? _hh(p.h) : _hhmm(p.h * 100 + p.m % 60)) + '</b> ' + dir(p.d) + ' ' + spd(p.s) + '</div>'; }).join('');
+        var slack = (j.slack || []).map(function (p) { var t = '<b>' + (j.about ? '약 ' : '') + _hhmm(p.h * 100 + (p.m % 60 || 0)) + '</b>'; return p.from == null ? (j.point ? '<div>' + t + '</div>' : t) : '<div>' + t + ' ' + hm(p.from) + '~' + hm(p.to) + '</div>'; }).join('');
+        var peak = (j.peak || []).map(function (p) { return '<div><b>' + (j.about ? '약 ' : '') + (p.m == null ? _hh(p.h) : _hhmm(p.h * 100 + p.m % 60)) + '</b> ' + (p.d == null ? '' : dir(p.d) + ' ') + spd(p.s) + '</div>'; }).join('');
         // 남은 시간 안에 없는 줄은 그리지 않는다. 둘 다 없으면 칸 전체를 그리지 않는다
         // (사용자 2026-12-05 「그렇다면 아예 표출하지 말아줘 그 영역을.」 — 종전 「이 시간 안에 없음」 문구)
         if (!slack && !peak) return '';

@@ -361,9 +361,9 @@ final class TideWidgetArt {
         text(TideWidgetDay.clock(e.min), box.centerX(), y + 12 * k, (flat ? 24 : 27) * k, WHITE, true, 0, room);
     }
 
-    /** 오늘 지금이거나 다음에 올 정조 하나를 시작·끝과 함께. 예: "15:00 (14:11~15:57)". 다른 날이거나 모르면 빈 글 */
+    /** 오늘 지금이거나 다음에 올 정조 하나를 시작·끝과 함께. 예: "15:00 (14:11~15:57)". 시작·끝을 모르거나 없는 정조는 시각만, 어림한 것은 "약 15:00". 다른 날이거나 모르면 빈 글 */
     private static String calm(In in) {
-        for (int[] q : in.marks.calm) if (in.min >= 0 && q[2] >= in.min) return TideWidgetDay.clock(q[0]) + " (" + span(q) + ")";
+        for (int[] q : in.marks.calm) if (in.min >= 0 && (q[1] == q[2] ? q[0] + 30 : q[2]) >= in.min) return (in.marks.about ? "약 " : "") + TideWidgetDay.clock(q[0]) + (q[1] == q[2] ? "" : " (" + span(q) + ")");
         return "";
     }
     private static String span(int[] q) { return TideWidgetDay.clock((q[1] + DAY) % DAY) + "~" + TideWidgetDay.clock(q[2] % DAY); }
@@ -380,14 +380,14 @@ final class TideWidgetArt {
             return;
         }
         StringBuilder slack = new StringBuilder(calm(in));
-        if (slack.length() == 0) for (int q : in.marks.slack) if (in.min < 0 || q + 30 >= in.min) slack.append(slack.length() == 0 ? "" : " · ").append(TideWidgetDay.clock(q));
+        if (slack.length() == 0) for (int q : in.marks.slack) if (in.min < 0 || q + 30 >= in.min) slack.append(slack.length() > 0 ? " · " : in.marks.about ? "약 " : "").append(TideWidgetDay.clock(q));
         String peak = "";
         for (double[] q : in.marks.peaks) if (peak.isEmpty() && in.marks.ahead(q, in.min)) peak = in.marks.clock(q) + String.format(Locale.US, "  %.1f m/s", q[1]);
         // 아침 시각을 못 받아 모르면 「없음」이라 하지 않는다
         String a = slack.length() > 0 ? slack.toString() : in.min < 0 || in.marks.whole && in.marks.slack.isEmpty() ? "없음" : "오늘은 끝", b = !peak.isEmpty() ? peak : in.min < 0 || in.marks.whole && in.marks.peaks.isEmpty() ? "없음" : "오늘은 끝";
         // 예측이 하루를 다 채우지 못한 날(모레) — 없는 시각을 「정조가 없다」로 읽지 않게 알린다
         String part = in.marks.last < 23 ? (in.marks.last + 1) + "시부터는 아직 예측이 없습니다" : "";
-        String from = flat || in.marks.point.isEmpty() ? "" : in.marks.point + " 기준";   // 어느 지점의 조류예보인지(세로 2칸은 자리가 없다)
+        String from = flat || in.marks.point.isEmpty() ? "" : in.marks.about ? "주변 예보 지점으로 어림" : in.marks.point + " 기준";   // 어느 지점의 조류예보인지(세로 2칸은 자리가 없다)
         if (!from.isEmpty()) part = from;
         float mid = (box.left + box.right) / 2, low = part.isEmpty() ? 0 : flat ? Math.min(20, box.height() / 3) : 17;
         if (flat) {
@@ -405,7 +405,7 @@ final class TideWidgetArt {
             l.bottom -= two ? 0 : low; r.bottom -= low;
             say("◆ 정조 예측", a, l, 15, 16, false);
             say("» 최강 유속", b, r, 15, 16, true);
-            if (low > 0) { if (!two) text(part, l.centerX(), box.bottom - 13, 11, 0xFFD1E6F6, false, 0, l.width() - 14); text(from.isEmpty() ? part : two ? from + " 조류예보" : "국립해양조사원 조류예보", r.centerX(), box.bottom - 13, 11, 0xFFD1E6F6, false, 0, r.width() - 14); }
+            if (low > 0) { if (!two) text(part, l.centerX(), box.bottom - 13, 11, 0xFFD1E6F6, false, 0, l.width() - 14); text(from.isEmpty() ? part : in.marks.about ? from : two ? from + " 조류예보" : "국립해양조사원 조류예보", r.centerX(), box.bottom - 13, 11, 0xFFD1E6F6, false, 0, r.width() - 14); }
             return;
         }
         if (low > 0) text(part, mid, box.bottom - low * .6f, 11, 0xFFD1E6F6, false, 0, box.width() - 14);
@@ -480,7 +480,7 @@ final class TideWidgetArt {
             float cy = y + r.key / 2;
             shadow = 0xFF001026;
             float left = text("◆ 정조 예측　물 방향이 바뀌는 때", 18, cy, 13, night ? 0xFF6CF1DD : 0xFFA8FFF1, false, -1, w / 2 - 22);
-            text(in.marks.point.isEmpty() ? "» 최강　흐름이 가장 센 때" : in.marks.point + " 기준 조류예보", w - 18, cy, 13, night ? 0xFFD8B6FF : 0xFFF4D8FF, false, 1, w - 46 - left);
+            text(in.marks.point.isEmpty() ? "» 최강　흐름이 가장 센 때" : in.marks.about ? "주변 예보 지점으로 어림" : in.marks.point + " 기준 조류예보", w - 18, cy, 13, night ? 0xFFD8B6FF : 0xFFF4D8FF, false, 1, w - 46 - left);
             shadow = 0;
             y += r.key;
         }
@@ -491,8 +491,8 @@ final class TideWidgetArt {
     private void flow(In in, RectF row, float size) {
         if (!in.marks.any()) { text(in.wait ? "정조·최강 불러오는 중" : in.why.isEmpty() ? "정조·최강이 없는 날입니다" : in.why, row.centerX(), row.centerY(), size, WHITE, false, 0, row.width() - 20); return; }
         StringBuilder q = new StringBuilder(calm(in));
-        if (q.length() == 0) for (int v : in.marks.slack) q.append(q.length() == 0 ? "" : "　").append(TideWidgetDay.clock(v));
-        String slack = q.length() == 0 ? "—" : q.toString(), peak = in.marks.peak < 0 ? "—" : TideWidgetDay.clock(in.marks.peak) + String.format(Locale.US, "　%.1f m/s", in.marks.peakSpeed);
+        if (q.length() == 0) for (int v : in.marks.slack) q.append(q.length() > 0 ? "　" : in.marks.about ? "약 " : "").append(TideWidgetDay.clock(v));
+        String slack = q.length() == 0 ? "—" : q.toString(), peak = in.marks.peak < 0 ? "—" : (in.marks.about ? "약 " : "") + TideWidgetDay.clock(in.marks.peak) + String.format(Locale.US, "　%.1f m/s", in.marks.peakSpeed);
         float a = measure("◆ 정조 예측", size, true), b = measure(slack, size, false), d = measure("» 최강", size, true) + 10, e = measure(peak, size, false), room = row.width() - 18, k = Math.min(1, (room - 24) / (a + b + d + e)), gap = (room - (a + b + d + e) * k) / 3, at = row.left + 9, y = row.centerY();
         text("◆ 정조 예측", at, y, size * k, night ? 0xFF6CF1DD : 0xFFA8FFF1, true, -1, 200); at += a * k + gap;
         text(slack, at, y, size * k, 0xFFEFF8FF, false, -1, 400); at += b * k + gap;
@@ -612,6 +612,7 @@ final class TideWidgetArt {
             }
         }
         for (int[] q : in.marks.calm) {   // 정조의 시작~끝 — 물속에 옅은 띠
+            if (q[1] == q[2]) continue;
             Path band = new Path();
             float a = Math.max(0, px(q[1])), b = Math.min(w, px(q[2]));
             band.moveTo(a, h);
