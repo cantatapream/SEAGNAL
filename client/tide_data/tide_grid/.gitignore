@@ -1,2 +1,2 @@
 # 조석 격자 수집 도중 파일(끝나면 collect_tide_grid.js 가 <날짜>.gridgz 로 압축하고 지운다 — 그것만 커밋)
-client/tide_data/tide_grid/results/*.jsonl
+results/*.jsonl
