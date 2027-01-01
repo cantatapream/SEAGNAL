@@ -56,7 +56,8 @@
   울릉도·흑산도 같은 작은 섬은 전국 화면에서 작은 점도 함께 찍는다(아래 「작은 섬의 점」).
 - **강풍만 있어도 켜진다**: 바다 특보가 하나도 없고 강풍만 있어도 「특보 ON」 버튼이 보인다(`_hasAnyColorableActive` 가 강풍을 센다).
 - **자료**: `GET /api/gale-status`(지금 강풍 — `local_server/services/gale_status.js` 가 **통보문만으로** 계산. MMIS 를 쓰지 않는다) ·
-  `GET /api/gale-zones`(구역 모양 — `client/assets/gale_land_zones.geojson`, `local_server/scripts/build_gale_land_zones.js` 가 날씨누리 지도에서 뽑는다).
+  `GET /api/gale-zones?v=2`(부속 섬까지 든 구역 모양 — `client/assets/gale_land_zones.geojson`. 뭍은 날씨누리 모양(`gale_land_zones_base.geojson`, `build_gale_land_zones.js`) 그대로 두고 섬만 mmis·시군구 해안선에서 가져온다 — `local_server/scripts/gale_islets/`, 2027-01-01).
+  화면에서 2px 보다 작은 섬은 그리지 않고 테두리는 1px 안에서 다듬는다(`_lod`). 바다 색은 8px 이상인 섬 자리에서만 비운다(`HOLE_MIN_PX`) — 섬이 많아 다 하면 지도를 끌 때 끊긴다.
   앱이 특보를 새로 받을 때마다(`seagnal:alerts-changed`) 강풍도 다시 받고, 색칠이 켜져 있는 동안은 5분마다 따로 묻는다
   (그 신호는 바다 특보 받기가 **성공했을 때만** 나므로, 통신이 끊기면 신호가 없어 옛 강풍이 그대로 남는다 — 5분 시계가 그때 실패를 알아챈다).
 - **조용히 틀리지 않게**: 서버가 방재기상플랫폼 목록을 10분 넘게 못 받았으면 `fresh:false` 를 주고, 화면은 옛 강풍을 지도에서 지운 뒤 범례에 「강풍 자료 지연」을 적는다.

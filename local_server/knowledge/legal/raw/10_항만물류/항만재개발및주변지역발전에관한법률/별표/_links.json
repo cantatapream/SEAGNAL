@@ -1,22 +1,4 @@
 {
-  "시행령 별표 1": {
-    "제목": "생계지원금의 산정 기준(제34조제1항 관련)",
-    "HWP": "https://www.law.go.kr/LSW/flDownload.do?flSeq=162443159",
-    "이미지": [
-      "https://www.law.go.kr/LSW/flDownload.do?flSeq=162443163",
-      "https://www.law.go.kr/LSW/flDownload.do?flSeq=162443165"
-    ],
-    "PDF": "https://www.law.go.kr/LSW/flDownload.do?flSeq=162746895"
-  },
-  "시행령 별표 2": {
-    "제목": "과태료의 부과기준(제46조 관련)",
-    "HWP": "https://www.law.go.kr/LSW/flDownload.do?flSeq=162443167",
-    "이미지": [
-      "https://www.law.go.kr/LSW/flDownload.do?flSeq=162443171",
-      "https://www.law.go.kr/LSW/flDownload.do?flSeq=162443173"
-    ],
-    "PDF": "https://www.law.go.kr/LSW/flDownload.do?flSeq=162747023"
-  },
   "시행규칙 별표 0": {
     "제목": "행정처분의 기준(제3조제1항 관련)",
     "HWP": "https://www.law.go.kr/LSW/flDownload.do?flSeq=166917539",
@@ -108,5 +90,23 @@
       "https://www.law.go.kr/LSW/flDownload.do?flSeq=166917611"
     ],
     "PDF": "https://www.law.go.kr/LSW/flDownload.do?flSeq=166956071"
+  },
+  "시행령 별표 1": {
+    "제목": "생계지원금의 산정 기준(제34조제1항 관련)",
+    "HWP": "https://www.law.go.kr/LSW/flDownload.do?flSeq=173238637",
+    "PDF": "https://www.law.go.kr/LSW/flDownload.do?flSeq=173238639",
+    "이미지": [
+      "https://www.law.go.kr/LSW/flDownload.do?flSeq=173238641",
+      "https://www.law.go.kr/LSW/flDownload.do?flSeq=173238643"
+    ]
+  },
+  "시행령 별표 2": {
+    "제목": "과태료의 부과기준(제46조 관련)",
+    "HWP": "https://www.law.go.kr/LSW/flDownload.do?flSeq=173238645",
+    "PDF": "https://www.law.go.kr/LSW/flDownload.do?flSeq=173238647",
+    "이미지": [
+      "https://www.law.go.kr/LSW/flDownload.do?flSeq=173238649",
+      "https://www.law.go.kr/LSW/flDownload.do?flSeq=173238651"
+    ]
   }
 }

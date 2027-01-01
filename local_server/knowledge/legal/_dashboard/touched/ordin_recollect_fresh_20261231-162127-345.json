@@ -1,0 +1,26 @@
+{
+ "script": "ordin_recollect_fresh",
+ "stamp": "20261231-162127-345",
+ "files": [
+  "local_server/knowledge/legal/raw/_자치법규/전북특별자치도/전북특별자치도지역연안관리심의회설치및운영조례/법률.txt",
+  "local_server/knowledge/legal/raw/_자치법규/전남광주통합특별시/신안군행정선운영ㆍ관리지원조례/법률.txt",
+  "local_server/knowledge/legal/raw/_자치법규/전남광주통합특별시/신안군해수욕장이용및관리에관한조례/법률.txt",
+  "local_server/knowledge/legal/raw/_자치법규/전남광주통합특별시/신안군해수욕장이용및관리에관한조례/별표/_links.json",
+  "local_server/knowledge/legal/raw/_자치법규/전남광주통합특별시/신안군해상풍력촉진을위한어항및주변시설사용지원등에관한조례/법률.txt",
+  "local_server/knowledge/legal/raw/_자치법규/전남광주통합특별시/신안군대광해수욕장국민관광지관리운영조례/법률.txt",
+  "local_server/knowledge/legal/raw/_자치법규/전남광주통합특별시/신안군대광해수욕장국민관광지관리운영조례/별표/_links.json",
+  "local_server/knowledge/legal/raw/_자치법규/전남광주통합특별시/목포시해수욕장이용및관리조례/법률.txt",
+  "local_server/knowledge/legal/raw/_자치법규/전남광주통합특별시/목포시해수욕장이용및관리조례/별표/_links.json",
+  "local_server/knowledge/legal/raw/_자치법규/인천광역시/옹진군관공선운영ㆍ관리조례/법률.txt",
+  "local_server/knowledge/legal/raw/_자치법규/부산광역시/부산광역시수영구해수욕장관리조례/법률.txt",
+  "local_server/knowledge/legal/raw/_자치법규/부산광역시/부산광역시수영구해수욕장관리조례/별표/_links.json",
+  "local_server/knowledge/legal/raw/_자치법규/부산광역시/부산광역시사하구해수욕장관리조례/법률.txt",
+  "local_server/knowledge/legal/raw/_자치법규/부산광역시/부산광역시사하구해수욕장관리조례/별표/_links.json",
+  "local_server/knowledge/legal/raw/_자치법규/경상남도/하동군어항관리조례/법률.txt",
+  "local_server/knowledge/legal/raw/_자치법규/경상남도/하동군어항관리조례/별표/_links.json",
+  "local_server/knowledge/legal/raw/_자치법규/강원특별자치도/양양군해수욕장관리및운영조례/법률.txt",
+  "local_server/knowledge/legal/raw/_자치법규/강원특별자치도/양양군해수욕장관리및운영조례/별표/_links.json",
+  "local_server/knowledge/legal/raw/_자치법규/강원특별자치도/삼척시해수욕장이용ㆍ관리에관한조례/법률.txt",
+  "local_server/knowledge/legal/raw/_자치법규/강원특별자치도/삼척시해수욕장이용ㆍ관리에관한조례/별표/_links.json"
+ ]
+}
