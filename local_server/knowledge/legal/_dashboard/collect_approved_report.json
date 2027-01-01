@@ -1,27 +1,19 @@
 {
- "ran_at": "2027-01-01 08:31 KST",
- "source": "인계문 /tmp/claude-0/-home-user-SEAGNAL/3280d7e4-b565-5b58-b89a-c3176de1706a/scratchpad/brief.md",
+ "ran_at": "2027-01-02 03:32 KST",
+ "source": "인계문 /tmp/claude-0/-home-user-SEAGNAL/1e96ac77-1819-5f45-9cf1-d57f143e8d4b/scratchpad/amend.md",
  "summary": {
   "행정규칙": {
-   "수집": 2
+   "수집": 1
   }
  },
  "results": [
   {
-   "id": "chg_20261230_b27b8a",
-   "kind": "admrul_unknown_new",
+   "id": "chg_20270102_0f2bef",
+   "kind": "admrul_amended",
    "layer": "행정규칙",
-   "title": "동해지방해양경찰청과 그 소속기관 위임전결 규칙",
+   "title": "수입농산물등 유통이력관리에 관한 고시",
    "status": "수집",
-   "note": "local_server/knowledge/legal/raw/02_해양경비구조/연안사고예방에관한법률/행정규칙/동해지방해양경찰청과그소속기관위임전결규칙.txt · 별표: 새로썼다 3"
-  },
-  {
-   "id": "chg_20261230_cf941e",
-   "kind": "admrul_unknown_new",
-   "layer": "행정규칙",
-   "title": "천연보호구역 보존·관리 지침",
-   "status": "수집",
-   "note": "local_server/knowledge/legal/raw/15_관련타부처/자연유산의보존및활용에관한법률/행정규칙/천연보호구역보존·관리지침.txt · 별표: 새로썼다 5"
+   "note": "옛 판번호 2100000277782 로 찾은 1파일 — 갱신 local_server/knowledge/legal/raw/12_수산물유통/농수산물의원산지표시등에관한법률/행정규칙/수입농산물등유통이력관리에관한고시.txt · 별표: 실패 1"
   }
  ]
 }

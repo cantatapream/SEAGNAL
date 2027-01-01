@@ -1,0 +1,8 @@
+{
+ "script": "collect_approved",
+ "stamp": "20270101-233651-354",
+ "files": [
+  "local_server/knowledge/legal/raw/12_수산물유통/농수산물의원산지표시등에관한법률/행정규칙/수입농산물등유통이력관리에관한고시.txt",
+  "local_server/knowledge/legal/raw/12_수산물유통/농수산물의원산지표시등에관한법률/행정규칙/_admrul.json"
+ ]
+}
