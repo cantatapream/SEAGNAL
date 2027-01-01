@@ -1554,6 +1554,10 @@ reach_eval 20→**18** · xref 0. **기준선은 하나도 건드리지 않았�
 ## 작업 로그 (append-only · 최신이 위)
 > 형식: `### [YYYY-MM-DD HH:MM KST] 🟢착수 / ✅완료 — 제목` + 무엇을·어떻게·진행률·다음.
 
+### [2027-01-01 23:45 KST] ✅완료 — 해양종합정보 지도 「시간 지남」 회색 — main 병합·운영 배포 완료
+PR #1886 머지(0006c260, 사용자 「좋아 진행」). main 과 충돌(index2.html 스크립트 버전·HANDOFF 로그)은 양쪽을 모두 살려 합침 — 합친 뒤 test_prelim_lapsed 70/0 등 8스위트 0 FAIL. Deploy to Fly.io 성공, 2027-01-01 23:44 KST /api/health 200 · 운영 index 의 ocean_warn_active1·3·5 가 ?v=LapsedMap_20270101 · 운영 ocean_warn_active3.js 에 _lapsedStyle 있음. 실기기 화면은 보지 못함(다음 「시간 지남」이 생길 때 확인). main 의 verify_all 게이트 결과는 확인하지 않음.
+
+
 ### [2027-01-01 22:43 KST] ✅완료 — 해양종합정보 지도 「특보 현황」에 예비특보 「시간 지남」 회색 표시(가지 저장, 운영 미반영)
 ocean_warn_active1(_hasLapsed — 회색만 있어도 버튼 켜짐)·3(_lapsedStyle — 회색 반투명+점선, _styler 에서만)·4(범례 「예비특보 시간 지남」 한 줄)·5(_lapsedOf·_showLapsedBox 팝업·onLapsedChanged) · prelim_lapsed.js(lapsedZone·lapsedKids·LAPSED_PRELIM_MSG) · escalation.js(늦게 온 목록이면 지도 다시) · index2.html(범례·팝업 모양, 스크립트 버전). PC 특보 지도(_styleAlways)는 그대로. 확인: test_prelim_lapsed 70/0(F 지도 6문항 — 실제 Chromium) · gale_map_ui 37 · warn_land_hole_ui 10 · ocean_menu_ui 31 · zone_trend_ui 5 · ocean_click_pin 7 · pc_layout_ui 14 · escalation_push_click_ui 14 · map_font 7 · tab_structure 42 · text_fit 28 · bulletin_escalation 107 · no_nariya_name 13 전부 0 FAIL. verify_all 전체는 돌리지 않음(PR 게이트에 맡김). 남은 것: main 병합·배포는 사용자 확인 대기.
 
