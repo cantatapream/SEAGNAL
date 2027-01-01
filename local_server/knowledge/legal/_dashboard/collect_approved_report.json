@@ -1,19 +1,19 @@
 {
- "ran_at": "2027-01-02 03:32 KST",
+ "ran_at": "2027-01-02 07:35 KST",
  "source": "인계문 /tmp/claude-0/-home-user-SEAGNAL/1e96ac77-1819-5f45-9cf1-d57f143e8d4b/scratchpad/amend.md",
  "summary": {
   "행정규칙": {
-   "수집": 1
+   "이미 있음": 1
   }
  },
  "results": [
   {
-   "id": "chg_20270102_0f2bef",
-   "kind": "admrul_amended",
+   "id": "chg_20270102_a8475f",
+   "kind": "admrul_unknown_new",
    "layer": "행정규칙",
-   "title": "수입농산물등 유통이력관리에 관한 고시",
-   "status": "수집",
-   "note": "옛 판번호 2100000277782 로 찾은 1파일 — 갱신 local_server/knowledge/legal/raw/12_수산물유통/농수산물의원산지표시등에관한법률/행정규칙/수입농산물등유통이력관리에관한고시.txt · 별표: 실패 1"
+   "title": "사망자 및 피후견인 등 재산조회 통합처리에 관한 기준",
+   "status": "이미 있음",
+   "note": "local_server/knowledge/legal/raw/05_수산어업/수산업법/행정규칙/사망자및피후견인등재산조회통합처리에관한기준.txt"
   }
  ]
 }

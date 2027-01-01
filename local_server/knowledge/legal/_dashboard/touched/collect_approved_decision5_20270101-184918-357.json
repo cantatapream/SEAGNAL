@@ -1,0 +1,12 @@
+{
+ "script": "collect_approved_decision5",
+ "stamp": "20270101-184918-357",
+ "files": [
+  "local_server/knowledge/legal/raw/05_수산어업/수산업법/행정규칙/사망자및피후견인등재산조회통합처리에관한기준.txt",
+  "local_server/knowledge/legal/raw/05_수산어업/수산업법/별표/사망자및피후견인등재산조회통합처리에관한기준_별지1.txt",
+  "local_server/knowledge/legal/raw/05_수산어업/수산업법/별표/사망자및피후견인등재산조회통합처리에관한기준_별지2.txt",
+  "local_server/knowledge/legal/raw/05_수산어업/수산업법/별표/사망자및피후견인등재산조회통합처리에관한기준_별지3.txt",
+  "local_server/knowledge/legal/raw/05_수산어업/수산업법/별표/사망자및피후견인등재산조회통합처리에관한기준_별지4.txt",
+  "local_server/knowledge/legal/raw/05_수산어업/수산업법/별표/사망자및피후견인등재산조회통합처리에관한기준_별지5.txt"
+ ]
+}
