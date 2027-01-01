@@ -127,6 +127,10 @@
 
         var visTypes = TYPE_ORDER.filter(function (t) { return typesPresent[t]; });
 
+        // 예고시간이 지난 예비특보(회색 구역)가 있으면 표 아래 한 줄 — 특보가 하나도 없고 회색만 있는 날에는 이 줄만 보인다
+        var lapsedRow = ns._hasLapsed() ? '<div class="wal-lapsed' + (visTypes.length ? '' : ' solo') + '"><span class="wal-lapsed-swatch"></span>예비특보 시간 지남</div>' : '';
+        if (visTypes.length === 0 && lapsedRow) { lg.innerHTML = lapsedRow; return; }
+
         // 활성 종류 0건 → 범례 비움 + 숨김
         if (visTypes.length === 0) {
             lg.innerHTML = '';
@@ -151,7 +155,7 @@
         }
         if (galeStale) html += '<tr class="wal-note"><td colspan="4">육지 특보 자료 지연</td></tr>';
         html += '</tbody></table>';
-        lg.innerHTML = html;
+        lg.innerHTML = html + lapsedRow;
     };
 
     /**

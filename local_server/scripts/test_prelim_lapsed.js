@@ -196,6 +196,8 @@ async function live(ticks, restart = -1, wipe = false) {
         app.get('/api/weather-alerts', (q, r) => r.json({ updatedAt: new Date().toISOString(), previous: TREE, current: TREE }));
         app.get('/api/zone-escalations', (q, r) => r.json({ at: Date.now(), items: {}, lapsed: [g(SE, 3600e3), g('제주도남동쪽바깥먼바다', 3600e3), g(SW, -1000), g('동해중부바깥먼바다', 3600e3), g('강원북부앞바다', 3600e3)],
             lapsedKids: [g('부산앞바다중서부평수구역', 3600e3), g('부산앞바다중동부평수구역', 3600e3), g('부산앞바다중연안바다', -1000)] }));
+        app.get('/api/warn-zones', (q, r) => r.sendFile(path.join(root, 'client/assets/warn_zones.geojson')));          // F 지도 — 실제 구역 모양
+        app.get('/api/warn-zones-sub', (q, r) => r.sendFile(path.join(root, 'client/assets/warn_zones_sub.geojson')));
         app.get('/', (q, r) => r.sendFile(path.join(root, 'client/index2.html')));
         app.use(express.static(path.join(root, 'client')));
         app.use('/api', (q, r) => r.status(404).json({ ok: false }));
@@ -224,6 +226,47 @@ async function live(ticks, restart = -1, wipe = false) {
         ok('큰 해역 카드 안: 지난 평수구역만 회색 「시간 지남」 · 특보가 있는 구역과 6시간이 지난 구역은 종전대로', kd.rows.slice().sort().join() === ['서부평수구역:시간 지남', '연안바다:특보 없음'].concat(kd.rows.filter((x) => x.startsWith('동부'))).sort().join() && /^동부평수구역:.*풍랑 주의보/.test(kd.rows.find((x) => x.startsWith('동부'))), kd);
         ok('그 줄을 누르면 예고시간이 펼쳐지고 카드는 접히지 않는다', kd.open === 'block' && /06시~12시/.test(kd.t) && kd.card, kd);
         if (process.env.SHOT) { await page.evaluate(() => { const s = document.getElementById('south-sea-list').parentElement; if (!s.classList.contains('open')) s.querySelector('.sea-header').click(); const h = s.querySelector('.sub-region-header'); if (h) h.click(); }); await page.waitForTimeout(1200); await page.locator('.alert-card[data-zone="부산앞바다"]').screenshot({ path: process.env.SHOT.replace('.png', '_kid.png') }); }
+        // F. 해양종합정보 지도 「특보 현황」 — 회색 칠 · 범례 · 눌렀을 때(사용자 2027-01-01 시안 확인 「반양하자」)
+        console.log('F. 지도 — 회색 「시간 지남」(Chromium)');
+        await page.evaluate(() => [...document.querySelectorAll('.tab-btn')].find((e) => /해양종합정보/.test(e.textContent)).click());
+        await page.waitForFunction(() => window.OceanWarnZone && window.OceanWarnActive && typeof window.getOceanMap === 'function' && window.getOceanMap(), null, { timeout: 30000 });
+        const m = await page.evaluate(async () => {
+            const Z = window.OceanWarnZone, A = window.OceanWarnActive, wait = (ms) => new Promise((r) => setTimeout(r, ms));
+            document.querySelector('#ocean-warn-zone-toggle-btn').click();                       // 구역 모양은 이 버튼을 처음 켤 때 받는다
+            for (let i = 0; i < 100 && !Z.isLoaded(); i++) await wait(200);
+            if (!A.isActive()) A._activate(); await wait(600);
+            const sub = (n) => Z.getSubSource().getFeatures().find((f) => Z.getSubFullName(f) === n), main = (n) => Z.getMainSource().getFeatures().find((f) => Z.getMainZoneName(f) === n);
+            const fillOf = (st) => { const a = [].concat(st || []), f = a.map((x) => x.getFill && x.getFill()).filter(Boolean)[0]; return f ? String(f.getColor()) : ''; };
+            const GRAY = 'rgba(100,116,139,0.50)', g = (f, k, fn) => fillOf((fn || A._styler)(f, k)) === GRAY;
+            const out = { active: A.isActive(),
+                kidGray: g(sub('부산앞바다중서부평수구역'), 'sub'), kidAlert: g(sub('부산앞바다중동부평수구역'), 'sub'), kidExpired: g(sub('부산앞바다중연안바다'), 'sub'),
+                mainGray: g(main('강원북부앞바다'), 'main'), mainAlert: g(main('제주도남동쪽바깥먼바다'), 'main'), mainExpired: g(main('제주도남서쪽안쪽먼바다'), 'main'), mainNone: g(main('울산앞바다'), 'main'),
+                pc: g(sub('부산앞바다중서부평수구역'), 'sub', A._styleAlways) || g(main('강원북부앞바다'), 'main', A._styleAlways),
+                legend: document.getElementById('ocean-warn-active-legend').textContent, legendShown: document.getElementById('ocean-warn-active-legend').style.display !== 'none' };
+            // 누름 — 서부평수구역 안쪽 점으로 지도를 옮기고 그 자리를 누른다
+            const map = window.getOceanMap(), f = sub('부산앞바다중서부평수구역'), c = f.getGeometry().getInteriorPoints ? f.getGeometry().getInteriorPoints().getFirstCoordinate() : f.getGeometry().getInteriorPoint().getCoordinates();
+            map.getView().setCenter(c); map.getView().setZoom(11); map.renderSync(); await wait(900);
+            out.handled = A.tryHandleClick(map, { pixel: map.getPixelFromCoordinate(c), coordinate: c }); await wait(1100);
+            const box = document.querySelector('.warn-active-box');
+            out.box = box ? box.textContent : ''; out.pop = !!box && box.classList.contains('warn-om-pop'); out.sel = A._state.selectedSubName;
+            out.selStroke = [].concat(A._styler(f, 'sub')).map((x) => x.getStroke() && String(x.getStroke().getColor())).filter(Boolean)[0];
+            box && box.querySelector('.warn-active-box-close').click(); out.closed = !document.querySelector('.warn-active-box') && !A._state.selectedSubName;
+            // 회색만 있는 날 · 아무것도 없는 날
+            const keepA = window.appState.alerts, keepC = window.appState.coastalAlerts;
+            window.appState.alerts = []; window.appState.coastalAlerts = {}; A._buildActiveMap(); A._renderLegend();
+            out.onlyLapsed = A._hasAnyColorableActive(); out.onlyLegend = document.getElementById('ocean-warn-active-legend').textContent;
+            window.setLapsedPrelims([], []); out.nothing = A._hasAnyColorableActive(); A.onLapsedChanged(); out.offWhenNothing = !A.isActive();
+            window.appState.alerts = keepA; window.appState.coastalAlerts = keepC; A._buildActiveMap();
+            return out;
+        });
+        ok('지도: 시간이 지난 평수구역·큰 해역만 회색 — 특보가 있는 곳·6시간이 지난 곳·아무 일 없는 곳은 종전대로', m.active && m.kidGray && m.mainGray && !m.kidAlert && !m.kidExpired && !m.mainAlert && !m.mainExpired && !m.mainNone, m);
+        ok('PC 특보 지도(_styleAlways)는 종전 그대로 — 회색을 칠하지 않는다', m.pc === false, m.pc);
+        ok('범례에 「예비특보 시간 지남」 한 줄', m.legendShown && m.legend.includes('풍랑') && m.legend.includes('예비특보 시간 지남'), m.legend);
+        ok('회색 구역을 누르면 가운데 팝업: 이름 · 시간 지남 · 예고시간 · 안내 글 · 노란 테두리', m.handled === true && m.pop && m.box.includes('부산앞바다중서부평수구역') && m.box.includes('풍랑 예비특보 시간 지남') && /06시~12시/.test(m.box) && m.box.includes('취소한 것은 아니며') && m.sel === '부산앞바다중서부평수구역' && /255, 200, 80/.test(m.selStroke), m);
+        ok('닫으면 팝업과 노란 테두리가 풀린다', m.closed, m);
+        ok('회색만 있는 날에도 특보 버튼을 켤 수 있고 범례는 그 한 줄만 · 회색도 없어지면 색칠이 꺼진다', m.onlyLapsed === true && m.onlyLegend.trim() === '예비특보 시간 지남' && m.nothing === false && m.offWhenNothing, m);
+        if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT.replace('.png', '_map.png') });
+        await page.evaluate(() => [...document.querySelectorAll('.tab-btn')].find((e) => /특보정보/.test(e.textContent)).click());
         await page.evaluate(() => { window.setLapsedPrelims([]); renderApp(); });
         ok('목록이 비면 회색 카드도 사라진다', await page.evaluate(() => !document.querySelector('.prelim-lapsed') && document.getElementById('east-sea-list').parentElement.style.display === 'none'));
         // PC 특보현황
