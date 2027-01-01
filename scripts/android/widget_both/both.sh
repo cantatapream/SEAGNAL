@@ -14,7 +14,7 @@ if ! git merge --no-edit --no-commit FETCH_HEAD; then
 fi
 A=android/app/src W=$A/widgettest T=$A/tidetest
 cp -r $T/java/. $W/java/
-mkdir -p $W/assets && cp $T/assets/tide_seed.json $W/assets/   # 처음부터 넣어 두는 조석 지점
+mkdir -p $W/assets && cp -r $T/assets/. $W/assets/   # 처음부터 넣어 두는 조석 지점과 조류예보
 cp scripts/android/widget_both/BothTestActivity.java $W/java/com/seagnal/app/widgettest/
 sed -i 's/DeviceDefault\.NoActionBar/DeviceDefault.Light.NoActionBar/; s/widgettest\.WidgetTestActivity/widgettest.BothTestActivity/; s#</application>#<provider android:name="com.seagnal.app.tidetest.TideTestServer" android:authorities="${applicationId}.tidetest" android:exported="false" /></application>#' $W/AndroidManifest.xml
 sed -i 's/특보위젯 시험/바다위젯 시험/' $W/res/values/strings.xml
