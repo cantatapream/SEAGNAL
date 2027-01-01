@@ -19,6 +19,7 @@
  *   scheduler.js  collectMarineWhBuoys()  → recordMarine(json.data, 'C') (파고부이 — 풍속 없음)
  *   scheduler.js  collectMarineLhBuoys()  → recordMarine(json.data, 'L') (등표 — 파고 없음)
  *   routes/weather.js  GET /api/buoy-history?stn=22518,22483 → query([...])
+ *   services/warn_widget_signal.js  state() → latest(3시간)
  *
  * [같은 부이가 두 수집에 모두 나올 때]
  *   화면(client js/forecast/alerts/data.js)은 sea_obs 값을 바탕으로 깔고 marine 값을 그 위에 덮는다.
@@ -212,6 +213,21 @@ function query(ids) {
     return out;
 }
 
+/**
+ * 부이마다 가장 최근 관측 하나. 홈 화면 특보 위젯의 부이 단추(이름 아래 파고)가 쓴다.
+ * 예: latest(3 * 3600e3) → { '22101': [1.7, 8.2], '955': [null, 7.4] }  — [유의파고 m, 풍속 m/s]
+ * @param {number} withinMs 이보다 오래된 관측은 뺀다 @returns {{[stn:string]: [number|null, number|null]}}
+ * [연계] ← services/warn_widget_signal.js state
+ */
+function latest(withinMs) {
+    const store = _load(), cut = _now() - withinMs, out = {};
+    for (const id of Object.keys(store)) {
+        const r = store[id][store[id].length - 1];
+        if (r && tmToMs(r[0]) >= cut) out[id] = [r[1], r[2]];
+    }
+    return out;
+}
+
 /** 쌓인 양(점검용) */
 function stats() {
     const store = _load();
@@ -228,4 +244,4 @@ function _reset(opts) {
     _now = (opts && opts.now) || (() => Date.now());
 }
 
-module.exports = { record, recordSeaObsText, recordMarine, query, flush, stats, tmToMs, marineTm, _reset };
+module.exports = { record, recordSeaObsText, recordMarine, query, latest, flush, stats, tmToMs, marineTm, _reset };

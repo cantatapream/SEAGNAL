@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 특보 위젯 정보 박스의 닫기 단추 안 X. 바탕은 다른 단추와 같은 warn_widget_btn_buoy(사용자 2026-12-28 「다른 버튼과 같게로 하자」) -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="16dp" android:height="16dp" android:viewportWidth="24" android:viewportHeight="24">
+    <path android:pathData="M5,5l14,14M19,5L5,19"
+        android:strokeColor="#FFFFFF" android:strokeWidth="2.6" android:strokeLineCap="round" />
+</vector>

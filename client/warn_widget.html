@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="ko">
+<!-- 안드로이드 홈 화면 「전국 특보현황」 위젯의 지도(WarnWidgetMapActivity 의 지도 창 · WarnWidgetRenderJob 의 그림). 설명: js/warn-widget/README.md -->
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+    <meta name="robots" content="noindex">
+    <title>전국 특보현황</title>
+    <link rel="stylesheet" href="/assets/vendor/fonts/fonts.css">
+    <link rel="stylesheet" href="/assets/vendor/ol/ol.css">
+    <link rel="stylesheet" href="css/spinner.css?v=SpinSize_20261228">
+    <link rel="stylesheet" href="css/warn_widget.css?v=Btn_20261228">
+    <script src="js/warn-widget/warn_widget_boot.js?v=Font_20261228"></script>
+</head>
+<!-- om-mode: 특보 구역 팝업을 앱의 새 메뉴 화면과 같은 가운데 팝업으로 띄운다(ocean_warn_active5.js) -->
+<body class="om-mode">
+    <div id="ww-head">
+        <b>지도 화면 맞추기</b><span id="ww-time"></span>
+        <button id="ww-refresh" type="button" aria-label="새로 고침"><svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 6.3M20 4v7h-7"/></svg></button>
+        <button id="ww-close" type="button" aria-label="닫기"><svg viewBox="0 0 24 24"><path d="M5 5l14 14M19 5L5 19"/></svg></button>
+    </div>
+    <div id="ocean-map"><div id="ww-busy" role="status" aria-label="불러오는 중"><div class="sg-spinner"></div></div><i id="ww-center"></i><p id="ww-guide" role="status"></p></div>
+    <div id="ocean-warn-active-legend" class="warn-active-legend" style="display:none"></div>
+    <div id="ww-bar">
+        <button id="ww-all" type="button">전국</button>
+        <button id="ww-mine" type="button" hidden>관심해역</button>
+        <button id="ww-pin" type="button">저장</button>
+    </div>
+    <div id="ww-msg" role="alert"></div>
+    <!-- 앱의 특보 지도 부품이 찾는 스위치 두 개 — 이 화면에는 보이지 않는다 -->
+    <div hidden><button id="ocean-warn-zone-toggle-btn"></button><button id="ocean-warn-active-toggle-btn"><span class="ocean-overlay-label"></span></button></div>
+    <script src="/assets/vendor/ol/ol.js"></script>
+    <script src="js/core/zone_split.js?v=ZoneAlways_20261214"></script>
+    <script src="js/core/config.js?v=Trans_20261226"></script>
+    <script src="js/shared/utils/mappings.js?v=ZoneSplit2_20261128"></script>
+    <script src="js/shared/utils/utils.js?v=Gale_20261226"></script>
+    <script src="js/forecast/alerts/data.js?v=BuoyWave_20261229"></script>
+    <script src="js/forecast/alerts/escalation.js?v=LapsedMap_20270101"></script>
+    <script src="js/shared/ui/map_font.js?v=MapFont_20261211"></script>
+    <script src="js/ocean-map/map/ocean_map.js?v=PinCanvasStatsB_20261214"></script>
+    <script src="js/warn-widget/warn_widget_map.js?v=Base_20261228"></script>
+    <script src="js/ocean-map/warnings/ocean_warn_zone.js?v=Islets_20270101"></script>
+    <script src="js/ocean-map/warnings/ocean_warn_active1.js?v=LapsedMap_20270101"></script>
+    <script src="js/ocean-map/warnings/ocean_warn_active2.js"></script>
+    <script src="js/ocean-map/warnings/ocean_warn_active3.js?v=LapsedMapBadge_20270101"></script>
+    <script src="js/ocean-map/warnings/ocean_warn_gale.js?v=IsletsWidget_20270101"></script>
+    <script src="js/ocean-map/warnings/ocean_warn_active4.js?v=LapsedMap_20270101"></script>
+    <script src="js/ocean-map/warnings/ocean_warn_active5.js?v=LapsedMap_20270101"></script>
+    <script src="js/warn-widget/warn_widget_run.js?v=Spin2_20261228"></script>
+</body>
+</html>

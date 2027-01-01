@@ -92,6 +92,9 @@ lint/tmp/
 # Cordova plugins for Capacitor
 capacitor-cordova-android-plugins
 
+# 시험용 앱(widgettest)에 담는 위젯 화면 파일 — build-apk.yml 이 client/ 에서 복사한다
+app/src/widgettest/assets
+
 # Copied web assets
 app/src/main/assets/public
 

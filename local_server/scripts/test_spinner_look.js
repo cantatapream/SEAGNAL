@@ -47,8 +47,10 @@ const stray = walk('').filter((f) => !KEEP[f] && !OLD.includes(f)).filter((f) =>
 });
 // 크기 두 가지(사용자 「이대로 좋아 그대로 반영」 2026-12-28): 자리가 있으면 48px, 좁은 칸·버튼은 24px
 ok('기본 48px · sg-lg 48px · sg-sm 24px · 당겨서 새로고침 48px', /width: var\(--sg-s, 48px\); height: var\(--sg-s, 48px\)/.test(css) && /\.fa-spin\.sg-lg \{ --sg-s: 48px;/.test(css) && /\.fa-spin\.sg-sm \{ --sg-s: 24px;/.test(css) && /\.ptr i \{ --sg-s: 48px; \}/.test(css));
-const own = walk('').filter((f) => f !== 'css/spinner.css' && /--sg-s\s*:/.test(read(f)));
-ok('크기(--sg-s)를 정하는 곳은 spinner.css 하나', own.length === 0, own.join(', '));
+// 홈 화면 특보 위젯과 그 창은 앱 화면이 아니라 따로 정한 크기(휴대폰 폭의 약 18%)를 쓴다 — 사용자 2026-12-28 「로딩스피너의 크기가 충분히 보일수 있도록」 · 「전부반영.」
+const WIDGET = ['css/warn_widget.css', 'warn_widget_zone.html'];
+const own = walk('').filter((f) => f !== 'css/spinner.css' && !WIDGET.includes(f) && /--sg-s\s*:/.test(read(f)));
+ok('크기(--sg-s)를 정하는 곳은 spinner.css 하나(홈 화면 위젯만 따로)', own.length === 0, own.join(', '));
 // 크기 이름을 안 붙여도 되는 곳 = 관리자·PC 화면, 그리고 부르지 않는 옛 코드. promo.js 는 관리자 글쓰기 1곳, ai_chat.js 는 관리자 방
 const FREE = /^(js\/admin\/|admin\/|js\/pc-layout\/|js\/push\/alert_push\.js|js\/ai-chat\/|js\/settings\/settings\.js|js\/marine-life\/safety\/(accident_info|hazard_rocks)\.js|js\/notice\/board\/promo\.js|seaZones\.js|css\/spinner\.css|admin_zone_editor|zone_editor)/;
 const bare = walk('').filter((f) => !FREE.test(f)).filter((f) => (read(f).match(/<i class="[^"]*\bfa-spin\b[^"]*"/g) || []).some((t) => !/\bsg-(lg|sm)\b/.test(t)));

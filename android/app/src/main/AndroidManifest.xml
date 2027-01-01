@@ -30,6 +30,49 @@
             </intent-filter>
         </activity>
 
+        <!-- 홈 화면 특보 위젯(warnwidget/) — 위젯 본체 · 지도 창 · 예보 창 · 투명도 설정 · 그림 그리는 뒷일 -->
+        <receiver
+            android:name=".warnwidget.WarnWidgetProvider"
+            android:exported="false"
+            android:label="@string/warn_widget_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/warn_widget_info" />
+        </receiver>
+        <activity
+            android:name=".warnwidget.WarnWidgetMapActivity"
+            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|locale|smallestScreenSize|screenLayout|uiMode|navigation|density"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:screenOrientation="portrait"
+            android:taskAffinity="com.seagnal.app.warnwidget"
+            android:theme="@style/WarnWidgetMapTheme" />
+        <activity
+            android:name=".warnwidget.WarnWidgetZoneActivity"
+            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|locale|smallestScreenSize|screenLayout|uiMode|navigation|density"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:taskAffinity="com.seagnal.app.warnwidget"
+            android:theme="@style/WarnWidgetMapTheme" />
+        <!-- 홈 화면 앱이 연다 → exported -->
+        <activity
+            android:name=".warnwidget.WarnWidgetSettingActivity"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:taskAffinity="com.seagnal.app.warnwidget"
+            android:theme="@style/WarnWidgetSettingTheme">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
+        <service
+            android:name=".warnwidget.WarnWidgetJob"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"

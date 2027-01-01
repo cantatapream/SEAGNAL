@@ -6,7 +6,16 @@ name: Build Debug APK
 # 산출물: Actions 실행 → Artifacts 에서 seagnal-debug-apk 다운로드.
 
 on:
-  workflow_dispatch: {}
+  workflow_dispatch:
+    inputs:
+      widget_test:
+        description: '위젯만 시험하는 별도 앱(widgettest)도 만들고 가상 휴대폰에서 돌려 본다'
+        type: boolean
+        default: false
+      tide_ref:
+        description: '조석 위젯 브랜치 이름 — 적으면 시험용 앱 하나에 특보·조석을 함께 넣는다'
+        type: string
+        default: ''
   push:
     branches:
       - claude/idea-review-development-bi9ndm
@@ -136,4 +145,55 @@ jobs:
           name: seagnal-debug-apk
           path: android/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
+          retention-days: 14
+
+      - name: Put the tide widget into the same test app
+        if: ${{ inputs.widget_test && inputs.tide_ref != '' }}
+        env:
+          TIDE_REF: ${{ inputs.tide_ref }}
+        run: bash scripts/android/widget_both/both.sh "$TIDE_REF"
+
+      # 위젯만 시험하는 별도 앱(2026-12-27) — 쓰던 앱 옆에 따로 깔린다. 위젯 화면 파일을 앱에 담아 운영 서버에 올리기 전에도 돈다.
+      - name: Build widget test APK
+        if: ${{ inputs.widget_test }}
+        run: |
+          D=android/app/src/widgettest/assets/widgettest
+          mkdir -p $D && cp client/warn_widget.html client/warn_widget_zone.html $D/
+          for f in $(cat $D/*.html | grep -oE '(src|href)="/?(js|css)/[^"?]+' | sed -E 's/.*"\/?//' | sort -u); do mkdir -p "$D/$(dirname "$f")" && cp "client/$f" "$D/$f"; done
+          find $D -type f | wc -l
+          cd android && ./gradlew assembleWidgettest --stacktrace --no-daemon
+
+      - name: Upload widget test APK
+        if: ${{ inputs.widget_test }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: warn-widget-test-apk
+          path: android/app/build/outputs/apk/widgettest/*.apk
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Allow KVM
+        if: ${{ inputs.widget_test }}
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+
+      - name: Try the widget on an emulator
+        if: ${{ inputs.widget_test }}
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          script: |
+            bash scripts/android/widget_test_smoke.sh android/app/build/outputs/apk/widgettest/app-widgettest.apk
+            if [ -n "${{ inputs.tide_ref && 'y' }}" ]; then adb uninstall com.seagnal.app.staging; bash scripts/android/tide_test_smoke.sh android/app/build/outputs/apk/widgettest/app-widgettest.apk; fi
+
+      - name: Upload emulator screenshots
+        if: ${{ always() && inputs.widget_test }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: warn-widget-test-shots
+          path: shots/
           retention-days: 14

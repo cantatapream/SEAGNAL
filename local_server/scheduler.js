@@ -2958,6 +2958,8 @@ function runWarningCycle() {
             .then(() => require('./services/bulletin_compare').run())
             // 「관리자 확인 필요」 건이 새로 생겼으면 관리자에게 푸시 한 번(2026-12-01 — services/bulletin_admin_decide). 비교 기록 뒤에 — 여기서 실패해도 계산·푸시·비교는 이미 끝났다.
             .then(() => require('./services/bulletin_admin_decide').notifyNew().catch(err => log(`⚠️ [bulletin_admin_decide] 알림 오류: ${err.message}`)))
+            // 홈 화면 특보 위젯 신호(2026-12-27) — 특보가 바뀌었으면 위젯을 놓은 휴대폰에 소리 없는 신호 한 번. 실패해도 특보 계산·푸시는 이미 끝났다.
+            .then(() => require('./services/warn_widget_signal').tick().catch(err => log(`⚠️ [warn_widget_signal] 오류: ${err.message}`)))
             .catch(err => {
                 if (err.skipped) return;   // 앞 회차가 아직 받는 중 — 그 회차가 끝나며 알린다
                 log(`⚠️ [bulletin_watch/status/compare] 오류: ${err.message}`);

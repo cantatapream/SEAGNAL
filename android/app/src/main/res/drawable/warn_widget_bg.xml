@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 특보 위젯의 둥근 모서리만 정한다(선·색 없음 — 제목 줄을 비치게 하면 배경화면이 보여야 한다) -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <solid android:color="#00000000" />
+    <corners android:radius="@dimen/warn_widget_radius" />
+</shape>

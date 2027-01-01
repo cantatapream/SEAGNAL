@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 특보 위젯·창의 로딩 표시 크기 — 휴대폰 폭의 약 18%(사용자 2026-12-28 「로딩스피너의 크기가 충분히 보일수 있도록」).
+     화면을 촘촘하게 쓰는 휴대폰은 values-sw480dp. 웹 화면은 같은 크기를 sg-s 변수에 clamp(72px, 18vw, 104px) 로 적는다. 조석 위젯과 같은 기준 -->
+<resources>
+    <dimen name="warn_widget_spin">72dp</dimen>
+    <dimen name="warn_widget_spin_card">112dp</dimen>
+</resources>

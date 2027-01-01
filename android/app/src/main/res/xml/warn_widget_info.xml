@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 특보 위젯의 크기 규칙(사용자 확정 2026-12-27): 최소 3×3, 처음 가로 전체×6(2026-12-28 에 4에서 바꿈 — 안드로이드 12 이상), 위로는 제한 없음(2026-12-28 「줄이고나 늘일수있도록 하자」 — 앞의 「최대 ×6」을 대신함).
+     targetCellWidth 5 = 5칸 홈 화면에서 가로 전체. 4칸 홈 화면에는 5칸이 안 들어가 minWidth 로 놓인다.
+     300 = 4칸 휴대폰의 3칸 폭(화면 411dp 에서 272)보다 넓고 4칸 폭(화면 360dp 에서 약 318)보다 좁은 값. 250 이면 3칸으로 놓인다(가상 휴대폰에서 확인).
+     minHeight 도 4칸 홈 화면에서는 이 값으로 정해진다(targetCellHeight 는 targetCellWidth 와 함께 무시된다). 250 이면 화면 폭 360dp 에서 세로 5칸이 된다(가상 휴대폰에서 확인). 홈 앱이 가로 화면의 낮은 칸(폭 360dp 에서 약 57)으로 셈하기 때문이다.
+     안드로이드 11 이하는 targetCell* 을 모르고 minWidth·minHeight 로만 놓는다. 안드로이드 12 이상은 xml-v31/ 의 같은 파일을 쓴다(minWidth 와 처음 높이가 다르다 — 고칠 때 둘 다). -->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:minWidth="300dp"
+    android:minHeight="215dp"
+    android:minResizeWidth="180dp"
+    android:minResizeHeight="180dp"
+    android:targetCellWidth="5"
+    android:targetCellHeight="4"
+    android:resizeMode="horizontal|vertical"
+    android:updatePeriodMillis="1800000"
+    android:initialLayout="@layout/warn_widget"
+    android:previewImage="@drawable/warn_widget_preview"
+    android:description="@string/warn_widget_description"
+    android:configure="com.seagnal.app.warnwidget.WarnWidgetSettingActivity"
+    android:widgetFeatures="reconfigurable|configuration_optional"
+    android:widgetCategory="home_screen"
+    tools:ignore="UnusedAttribute" />

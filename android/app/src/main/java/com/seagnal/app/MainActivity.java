@@ -83,6 +83,7 @@ public class MainActivity extends BridgeActivity {
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(SeagnalAssistantPlugin.class);
         registerPlugin(LocationPermPlugin.class);   // 위치 '항상 허용' 네이티브 권한 요청
+        registerPlugin(com.seagnal.app.warnwidget.WarnWidgetPlugin.class);   // 관심해역 → 특보 위젯의 첫 지도
         registerPlugin(AppUpdatePlugin.class);      // 앱 안 업데이트(Play 유연형) — JS: Capacitor.Plugins.SeagnalAppUpdate
         super.onCreate(savedInstanceState);
     }

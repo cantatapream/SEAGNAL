@@ -102,6 +102,15 @@ try {
         now -= 30 * 3600e3;
     });
 
+    test('latest — 부이마다 마지막 관측 하나, 오래된 것은 뺀다', () => {
+        reset();
+        const kst = (ms) => new Date(ms + 9 * 3600e3).toISOString().replace(/[-T:]/g, '').slice(0, 12);
+        bh.record('30001', kst(now - 2 * 3600e3), 1.1, 5); bh.record('30001', kst(now - 3600e3), 1.7, 8.2);
+        bh.record('30002', kst(now - 4 * 3600e3), 2, null); bh.record('30003', kst(now - 3600e3), null, 7.4);
+        const l = bh.latest(3 * 3600e3);
+        assert.deepEqual([l['30001'], l['30002'], l['30003']], [[1.7, 8.2], undefined, [null, 7.4]]);
+    });
+
     test('깨진 파일이면 빈 창고로 시작한다 · 번호가 여럿이면 중복 없이', () => {
         fs.writeFileSync(file, '{ 깨진');
         reset();

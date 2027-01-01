@@ -2,7 +2,7 @@
 
 > 이 문서 하나로 앱의 전체 구조·중점 원칙·각 파일의 특징을 파악할 수 있습니다.
 > 자동 생성: `node scripts/refactor/gen_architecture.js > ARCHITECTURE.md` (구조 변경 시 재생성)
-> 마지막 생성 기준: 프론트 JS 179개 · 코드 추가·수정 규칙은 `DEVELOPMENT_GUIDE.md` 참고.
+> 마지막 생성 기준: 프론트 JS 184개 · 코드 추가·수정 규칙은 `DEVELOPMENT_GUIDE.md` 참고.
 
 ---
 
@@ -252,9 +252,15 @@ client/js/
 │       └── utils.js
 ├── splash/
 │   └── splash_water.js
-└── typhoon/  ← ⚡ 태풍
-    ├── location_alert_typhoon_runtime.js
-    └── ocean_typhoon.js
+├── typhoon/  ← ⚡ 태풍
+│   ├── location_alert_typhoon_runtime.js
+│   └── ocean_typhoon.js
+└── warn-widget/
+    ├── warn_widget_boot.js
+    ├── warn_widget_map.js
+    ├── warn_widget_run.js
+    ├── warn_widget_sync.js
+    └── warn_widget_zone.js
 ```
 
 ## 4. 전체 파일 인덱스
@@ -655,11 +661,21 @@ client/js/
 | `location_alert_typhoon_runtime.js` | 위치기반 태풍 반경 알림 단말 런타임 (서버 wake 신호 → 반경 판정 → 알림) |
 | `ocean_typhoon.js` | 해양종합 지도(OpenLayers)에 "태풍" 오버레이 + 재생 애니메이션을 표출. |
 
+### `client/js/warn-widget/`
+
+| 파일 | 역할 |
+|------|------|
+| `warn_widget_boot.js` | 홈 화면 특보 위젯의 지도 화면을 여는 준비. 주소에 적힌 값(그림 크기·고정한 위치)을 읽고, |
+| `warn_widget_map.js` | 홈 화면 특보 위젯이 쓰는 지도 하나를 만든다. 앱의 「기본맵」 위에, 앱의 특보 색칠 부품이 |
+| `warn_widget_run.js` | 특보를 받아 지도에 칠하고, 「지도 창」이면 확인 단추를 잇고 「그림 뽑기」면 다 그려진 지도를 |
+| `warn_widget_sync.js` | 앱에서 고른 관심해역과 「글자 크기」를 안드로이드 홈 화면의 특보 위젯에 넘긴다 — 첫 지도가 그 바다에 맞춰지고 글자가 앱과 |
+| `warn_widget_zone.js` | 홈 화면 특보 위젯에서 고른 바다의 「기상예보」(기상청 단기·중기예보) 또는 「윈디」 팝업을 띄운다. |
+
 
 ## 5. 서버 구조 (요약)
 
 - `local_server/routes/` (50) — Express API 라우트
-- `local_server/services/` (160) — 서버 서비스(캐시·푸시·수집 등)
+- `local_server/services/` (161) — 서버 서비스(캐시·푸시·수집 등)
 - `local_server/scheduler.js` — 크롤러·수집 스케줄러
 - `local_server/data/` — 런타임 데이터 (Fly 볼륨 /app/local_server/data — 경로 변경 금지)
 - 예외: `services/typhoon_radius.js`·`typhoon_message.js` 는 서버·클라 공용 —

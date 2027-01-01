@@ -65,7 +65,8 @@ const ocean4 = require('../routes/ocean4');
 
     if (!chromium) { console.log('playwright 없음 — 화면 문항 건너뜀'); return; }
     const exe = process.env.PW_CHROME || process.env.SIM_CHROMIUM || process.env.CHROMIUM_EXECUTABLE;
-    browser = await chromium.launch({ ...(exe ? { executablePath: exe } : {}), headless: true, args: ['--no-sandbox'] });
+    // 글자 맞춤(hinting)을 끈다 — 검사용 크롬은 글자 폭을 정수로 반올림해 「글자 크기에 비례해 커진다」(⑦)가 어긋난다. 전체판 크롬은 반올림하지 않는다.
+    browser = await chromium.launch({ ...(exe ? { executablePath: exe } : {}), headless: true, args: ['--no-sandbox', '--font-render-hinting=none'] });
     const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block' }), page = await ctx.newPage(), errors = [];
     page.on('pageerror', e => errors.push(e.message));
     await page.route('**/*', r => r.request().url().startsWith(base) ? r.continue() : r.abort());

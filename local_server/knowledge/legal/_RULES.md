@@ -268,10 +268,11 @@ bash scripts/refactor/verify_all.sh      # 게이트 + 스위트 전부
 | — | 서버 스모크 (대표 엔드포인트) | (`verify_all.sh` 안에서 바로) |
 | `V6` | API 자식 오염 가드 | (`verify_all.sh` 안에서 바로) |
 
-### ⓑ 테스트 스위트 280 개 — 같은 게이트가 이어서 돈다
+### ⓑ 테스트 스위트 281 개 — 같은 게이트가 이어서 돈다
 
 | 검사 이름 | 무엇을 못박나 |
 |---|---|
+| `test_warn_widget` | 홈 화면 「전국 특보현황」 위젯 검사 — ① 바뀜 신호(지문·보내는 때) ② 건수(자동 표시는 방문으로 세지 않음) |
 | `test_tutorial` | 첫 실행 튜토리얼(client/js/onboarding/tutorial_*.js)의 뼈대를 고정한다. |
 | `test_child_relevance` | 자식 정합 필터(§7.7.26) 검증 |
 | `test_child_unknown_gate` | 자식 정보 '미상' 게이트 검증 |
