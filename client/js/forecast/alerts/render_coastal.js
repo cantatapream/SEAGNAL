@@ -252,6 +252,10 @@ function formatBuoyTime(tm) {
 
 // 연안바다/평수구역 요소 생성
 function createCoastalElement(coastal, alertData, parentZoneName) {
+    // 특보는 없고 예비특보의 예고시간만 지난 구역 — 「특보 없음」이 아니라 회색 「시간 지남」(prelim_lapsed.js)
+    const lapsed = !(alertData && alertData.length > 0) && typeof window.lapsedKid === 'function' ? window.lapsedKid(coastal.fullName) : null;
+    if (lapsed) return window.createLapsedKidItem(coastal, lapsed);
+
     const item = document.createElement('div');
     item.className = 'coastal-item';
     item.style.padding = '8px 12px';

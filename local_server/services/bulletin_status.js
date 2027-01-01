@@ -47,6 +47,8 @@ const LC = require('../analysis/bulletin_survey/lifecycle_check');
 const { norm, lines, splitTop, expand, parseItems, parseCurrent, PARENTS, childrenOf } = LC;
 
 const FILE = path.join(__dirname, '..', 'data', 'bulletin_status.json');
+const LAPSE_SHOW_MS = 6 * 3600e3;   // 발표 없이 시간창이 끝난 예비를 회색으로 남겨 두는 시간(사용자 확정 2026-12-31 — 격상 가능성 안내의 「창 끝 + 6시간」과 같은 길이). 없으면: 다음 통보문이 나올 때까지 회색 카드가 끝없이 남는다
+const LAPSE_KNOW_MS = 24 * 3600e3;   // 「지남」이었다고 기억하는 시간(화면은 expMs 로 6시간만). 없으면: 통보문을 6시간 넘게 못 받다 돌아온 첫 회차에 지난 예비가 「취소」로 나간다(독립 검토 2026-12-31)
 const YEBI_WAIT_MS = 10 * 60e3;   // 예비 시간창 끝 뒤 기다림(사용자 확정 2026-11-15)
 const KST = (s) => Date.parse(String(s).slice(0, 19).replace(' ', 'T') + '+09:00');
 const pad = (n) => String(n).padStart(2, '0');
@@ -95,6 +97,37 @@ function yebiReleaseUnits(r) {
     for (const tok of splitTop(first.replace(/\s+/g, ''))) { const u = expand(tok, []); if (u) u.forEach((x) => out.add(x)); }
     return out;
 }
+
+/**
+ * 참고사항 글이 그 구역의 예비특보를 취소한다고 적었나 — 「예고시간 지남」으로 잘못 알리지 않으려고만 쓴다(상태는 바꾸지 않는다).
+ *   AI 해석은 다음 분에야 나오는데, 예고시간이 막 끝난 뒤 온 취소 통보문은 목록에서 그 구역을 빼므로 바로 그 분에 알림이 나간다
+ *   (실자료 제주 2026 제12-27호 — 예비 20일 18~24시, 21일 00:00 입력 「…제주도북부앞바다의 풍랑 예비특보는 발표 가능성이 낮아져 해제하나, …」).
+ *   그 문장에 풀 수 없는 해역 말이 있거나 해역 말이 없으면(「위 해역」) 취소로 본다 — 「기상청이 취소한 것은 아니며」라고 틀리게 단정하지 않는 쪽.
+ * 예: noteCancels('…제주도북부앞바다의 풍랑 예비특보는 발표 가능성이 낮아져 해제하나, …', '제주도북부앞바다') → true · 같은 글, '제주도남부앞바다' → false
+ * @param {string} other 참고사항  @param {string} u 단위(부모·자식)  @returns {boolean}
+ * [연계] ← compute(이 파일)
+ */
+function noteCancels(other, u) {
+    return lines(other).join(' ').split(/(?<=니다)\.|※/).some((s) => {
+        const m = s.match(/^(.*예비\s*특보)[^.]*해제/);
+        if (!m) return false;
+        if (!/풍랑|태풍/.test(m[1]) && /강풍|대설|호우|한파|건조|황사|폭염|안개|해일/.test(m[1])) return false;   // 육상 예비특보의 취소(「제주도산지의 강풍 예비특보는 … 해제」)
+        if (PARENTS.has(u)) m[1] = m[1].replace(/[가-힣·]+(?:앞바다|먼바다)\s*중\s(?=[^의]*(?:연안바다|평수구역))/g, ' 딸린구역만 ');   // 「A 중 북서연안바다의 …」 = 그 딸린 구역만 — 부모 A 의 취소가 아니다
+        const kidOnly = PARENTS.has(u) && /딸린구역만/.test(m[1]);
+        const names = m[1].replace(/\([^()]*일\)/g, ' ').match(/[가-힣·]+(?:앞바다|먼바다|해상)(?:\([^()]*\))?/g);
+        if (!names) return !kidOnly;
+        return names.some((n) => { const z = [...(expand(n.replace(/\s+/g, ''), []) || [])]; return !z.length || z.includes(u) || z.includes(parentOf(u)); });
+    });
+}
+
+/**
+ * 예비 통보문의 목록이 「없음」 한 줄뿐인가 — 기상청이 남은 예비특보를 모두 거둔 통보문이다.
+ *   (실자료 대구 2027 제01-1호: 07:20 「o 없음」 = 경북남부앞바다 평수구역의 예비 해제. 22개월 실자료에서 창이 끝난 뒤 「없음」으로 끝난 116단위 가운데 104는 참고사항에도 해제라고 적혀 있고, 말이 없던 것은 「x 제외」로 남은 딸린 구역 4곳이다 — 독립 검토 2027-01-01.)
+ * 예: emptyYebi({ t4: 'o 없음' }) → true · 육상 예비가 적힌 목록 → false
+ * @param {{t4:string}} r  @returns {boolean}
+ * [연계] ← compute(이 파일)
+ */
+const emptyYebi = (r) => /^[oOㅇ]?없음$/.test(lines(r.t4).join('').replace(/\s+/g, ''));
 
 /**
  * 한 관서의 정식 특보 상태(특보 통보문들 → 단위별 상태). nowMs = 지금(해제 시각이 아직 안 된 해제는 특보를 두고 해제 예고 칸만 정확한 시각으로).
@@ -284,14 +317,14 @@ function parseYebiList(text, tmFc) {
  * @param {Array<{office, rpt, result}>} bulletins  bulletin_watch.bulletins()
  * @param {number} nowMs
  * @param {Array<{종류, zones:string[], office, ho, inMs, 시간_후}>} [cands] 참고사항 AI 후보(bulletin_ai_live.candidates — 입력시각 순)
- * @returns {{zones: Object<string, {parent, kind:'formal'|'yebi', type, level, tmFc, tmEf, clr, ho, inMs, ai?}>, tree: object, waiting: string[], aiApplied: Array, trails: object}}  trails = 단위별 통보문 발자취(buildTrails)
+ * @returns {{zones: Object<string, {parent, kind:'formal'|'yebi', type, level, tmFc, tmEf, clr, ho, inMs, ai?}>, tree: object, waiting: string[], aiApplied: Array, trails: object, lapsed: object, lapseCancels: object}}  lapsed = 발표도 취소도 없이 시간창이 끝난 예비(끝난 뒤 하루 동안, 화면에는 expMs = 6시간까지 — 단위별 {type, tmFc, tmEf, endMs, expMs}) · lapseCancels = 예고시간이 끝난 예비 가운데 기상청 해제 통보문·「없음」으로 취소된 단위({단위: 그 창의 끝 시각} — 회색으로 있다가 취소된 것을 bulletin_live 가 「취소」 푸시로 알린다) · trails = 단위별 통보문 발자취(buildTrails)
  *   zones: 단위(부모·자식) → 상태(정식이 예비보다 앞선다 — 정식 중인 해역의 예비는 그 정식의 upYebi(다가오는 특보)) · waiting: 시간창이 끝나 10분 기다리는 예비 단위 · aiApplied: 실제로 덧씌운 AI 후보
  * [연계] ← run(이 파일) · bulletin_compare · test_bulletin_status
  */
 function compute(bulletins, nowMs, cands = [], decisions = []) {
     const byOffice = {};
     for (const b of bulletins) if (b && b.result) (byOffice[b.office] = byOffice[b.office] || { w: [], y: [] })[b.rpt === '7' ? 'y' : 'w'].push(b);
-    const zones = {}, waiting = [], ys = [], endedAll = new Map(), adminApplied = [];
+    const zones = {}, waiting = [], ys = [], endedAll = new Map(), adminApplied = [], lapsed = {}, lapseCancels = {};
     for (const [office, { w, y }] of Object.entries(byOffice)) {
         const { state, yebiRelease, ended, dropped, adminLog } = computeFormal(w, nowMs, (decisions || []).filter((d) => d && d.office === office), office);
         adminApplied.push(...adminLog);
@@ -372,15 +405,55 @@ function compute(bulletins, nowMs, cands = [], decisions = []) {
             if (e.end <= nowMs) waiting.push(e.unit);
             zones[e.unit] = { parent: parentOf(e.unit), kind: 'yebi', type: e.type, level: '예비', tmFc: firstFc(e, ended.has(e.unit) ? ended.get(e.unit) : 0), tmEf: e.tmEf, clr: '', ho: e.src.t1Title, endMs: e.end, inMs: tY, yebiWins: wins[e.unit] };
         }
+        // [예고시간 지남 — 사용자 확정 2026-12-31] 시간창이 정식 발표도 취소도 없이 끝난 예비. 푸시(「취소」가 아니라 「시간 지남」)와 화면의 회색 카드가 같은 이 목록을 쓴다.
+        //   운영 2026-12-31: 제주 안쪽먼바다 두 곳(예비 06~12시)에 12:10 「✅ 예비특보 취소」가 나갔는데 취소 통보문은 없었고 12:26 에 풍랑주의보가 발표됐다(제주 제12-93호).
+        //   「시간창이 끝나는 순간 가장 최근이던 예비 목록」으로 본다 — 끝난 뒤에 나온 목록에는 그 해역이 빠져 있는 것이 당연해서, 지금 최신 목록만 보면 지난 것과 취소된 것을 가를 수 없다.
+        const yAll = y.map((b) => ({ t: KST(b.result.tmIn), list: parseYebiList(b.result.t4, b.result.tmFc) }));
+        const ends = [...new Set(yAll.flatMap((b) => b.list.map((e) => e.end)))].filter((E) => E <= nowMs && nowMs < E + LAPSE_KNOW_MS);
+        for (const E of ends) {
+            const at = (kid) => latest(y.filter((b) => (b.result.wrnFc === '02') === kid && KST(b.result.tmIn) <= E)).pop();
+            const listAt = (b) => (b ? parseYebiList(b.result.t4, b.result.tmFc).map((e) => Object.assign(e, { src: b.result, tY: KST(b.result.tmIn) })) : []);
+            const R = at(false), K = at(true), lR = listAt(R), lK = listAt(K).filter((e) => !PARENTS.has(e.unit));
+            const kidNewer = K && (!R || KST(K.result.tmIn) > KST(R.result.tmIn));   // 두 줄기 고르는 법은 위 ylist 와 같다
+            const list = kidNewer ? lR.filter((e) => PARENTS.has(e.unit)).concat(lK) : lR.concat(lK.filter((e) => { const p = zones[parentOf(e.unit)]; return p && p.kind === 'formal' && !lR.some((x) => x.unit === e.unit); }));
+            const firstNone = (kid) => { const b = latest(y.filter((x) => (x.result.wrnFc === '02') === kid && KST(x.result.tmIn) > E))[0]; return !!b && emptyYebi(b.result); };
+            const noneR = firstNone(false), noneK = firstNone(true);
+            let formalAtEnd = null;
+            for (const e of list) {
+                const u = e.unit;
+                if (e.end !== E) continue;
+                if (yAll.some((b) => b.t >= e.tY && b.list.some((x) => x.unit === u && x.type === e.type && x.end > E))) continue;   // 뒤 시간창이 더 있다(여러 창·연장) — 그쪽이 이 예비를 잇는다
+                if (dropped.has(u) && dropped.get(u).type === e.type && e.tY <= dropped.get(u).ms) continue;
+                if (ended.has(u)) {
+                    if (e.tY <= ended.get(u)) continue;   // 정식 특보로 넘어갔던 예비
+                    formalAtEnd = formalAtEnd || computeFormal(w.filter((b) => KST(b.result.tmIn) <= E), E, (decisions || []).filter((d) => d && d.office === office && d.at <= E), office).state;
+                    if (formalAtEnd.has(u)) continue;   // 앞 특보가 발효 중인 동안 끝난 예비 — 「특보가 없었다」가 아니다
+                }
+                //   취소됐나 — 정식 특보로 넘어간 예비를 거른 뒤에 본다(그 예비의 「취소」 푸시가 나가지 않게).
+                //   푸시까지 내는 근거(lapseCancels — 값은 그 창의 끝 시각)는 기상청 해제 통보문과 「없음」뿐이다. 관리자 취소는 회색만 지운다(관리자 화면의 미리보기·「걸리지 않음」 표시와 어긋나지 않게 — 독립 검토 2027-01-01).
+                const rel = yebiRelease.find((x) => x.ms >= e.tY && x.units.has(u));
+                if (rel) { if (!rel.admin) lapseCancels[u] = E; continue; }
+                //   「없음」(사용자 확정 2027-01-01): 창이 끝난 뒤 **그 줄기에서 처음 나온** 예비 통보문이 「없음」 한 줄뿐일 때 — 사이에 다른 목록이 한 번 나왔으면 그 뒤의 「없음」은 다른 해역을 거둔 것이다.
+                //   일반 줄기에서 온 예비(큰 해역 이름에서 물려받은 딸린 구역 포함)는 일반 줄기의 「없음」, 자식 줄기에서 온 예비는 자식 줄기의 「없음」.
+                //   단, 큰 해역이 정식 특보로 넘어가며 「x 제외」로 남은 딸린 구역은 자식 줄기의 「없음」으로도 끝난다(실자료 대구 2027 제01-1호 — 기상청은 딸린 구역을 자식 줄기로 따로 끝낸다).
+                const P = parentOf(u), wentFormal = u !== P && ((zones[P] && zones[P].kind === 'formal') || (ended.has(P) && e.tY <= ended.get(P)));
+                if (e.src.wrnFc === '02' ? noneK : (noneR || (noneK && wentFormal))) { lapseCancels[u] = E; continue; }
+                //   참고사항(AI 후보·글)은 회색만 지운다 — 글 판정은 애매하면 취소로 보는 쪽이라 푸시 근거로 쓰면 말하지 않은 해역까지 「취소」가 나간다(독립 검토 2027-01-01 재현).
+                if (cands.some((c) => c.종류 === '예비취소' && c.inMs > e.tY && (c.zones || []).includes(u))) continue;   // applyAi 와 같은 근거
+                if (y.concat(w).some((b) => KST(b.result.tmIn) > e.tY && noteCancels(b.result.other, u))) continue;   // 같은 취소를 AI 보다 먼저 글로 알아본다
+                lapsed[u] = { parent: parentOf(u), type: e.type, tmFc: firstFc(e, ended.has(u) ? ended.get(u) : 0), tmEf: e.tmEf, ho: e.src.t1Title, endMs: E, expMs: E + LAPSE_SHOW_MS };
+            }
+        }
     }
-    const trails = buildTrails(zones, ys.sort((a, b) => a.ref.inMs - b.ref.inMs), endedAll, nowMs);
+    for (const u of Object.keys(lapsed)) if (zones[u]) delete lapsed[u];   // 지금 특보·예비가 있으면(기다리는 10분 포함) 지난 것이 아니다
+    const trails = buildTrails(zones, ys.sort((a, b) => a.ref.inMs - b.ref.inMs), endedAll, nowMs, lapsed);
     // 발자취는 규칙 계산까지만 본다 — 참고사항 AI 덧씌움(아래)은 발자취에 섞지 않는다. 발자취는 일반 사용자 앱(📋 팝업)에 나가고, AI 해석은 관리자 [통보문] 화면까지만이다
     //   (적대검증 2026-11-18: 처음엔 AI 가 해제 예고를 바꾼 통보문을 「참고사항 — …」 줄로 넣었다 — AI 가 지어낸 제목이 모든 사용자에게 나가는 길이었다).
     const aiApplied = applyAi(zones, cands);
     fillParents(zones);
     //   예비취소 결정인데 뺄 예비가 없던 구역(이미 끝났거나 더 새 목록이 다시 적음)도 적어 둔다 — 관리자 화면이 「걸리지 않음」을 보인다
     for (const d of decisions || []) if (d && d.action === '예비취소' && d.at <= nowMs) for (const u of d.units || []) if (!adminApplied.some((x) => x.id === d.id && x.unit === u)) adminApplied.push({ id: d.id, unit: u, action: '예비취소', ok: false, what: '뺄 예비특보가 없다(끝났거나 더 새 예비 목록이 다시 적음)' });
-    return { zones, tree: toTree(zones, nowMs), waiting: waiting.filter((u) => zones[u]), aiApplied, adminApplied, trails };
+    return { zones, tree: toTree(zones, nowMs), waiting: waiting.filter((u) => zones[u]), aiApplied, adminApplied, trails, lapsed, lapseCancels };
 }
 
 /**
@@ -395,7 +468,7 @@ function compute(bulletins, nowMs, cands = [], decisions = []) {
  * @returns {Object<string, {cut:boolean, list:Array<{rpt, office, ho, inMs, act, when?}>}>}  cut = 앞부분(발표)이 보관 기간 밖 · rpt '6' 특보 통보문 / '7' 예비 통보문(두 종류는 호 번호를 따로 매긴다)
  * [연계] ← compute(이 파일) / → run(저장) → zoneBulletins(이 파일) → routes/weather.js GET /api/zone-bulletins
  */
-function buildTrails(zones, ys, ended, nowMs) {
+function buildTrails(zones, ys, ended, nowMs, lapsed = {}) {
     const yebi = (u, lo, T) => {
         const out = [], prev = {};
         for (const { kid, ref, list } of ys) {
@@ -417,6 +490,7 @@ function buildTrails(zones, ys, ended, nowMs) {
         trails[u] = { cut: !!z.cut, list };
         delete z.trail; delete z.cut; if (z.next) { delete z.next.trail; delete z.next.cut; }
     }
+    for (const [u, z] of Object.entries(lapsed)) if (PARENTS.has(u) && z.expMs > nowMs) trails[u] = { cut: false, list: yebi(u, ended.get(u) || 0, z.endMs) };   // 회색 카드의 📋 — 그 예비를 알린 통보문
     return trails;
 }
 
@@ -523,7 +597,7 @@ function run({ watch = require('./bulletin_watch'), ai = require('./bulletin_ai_
     const t = now();   // 한 번만 읽는다 — 계산·결정 거르기·저장 시각이 같은 순간이어야 켠 첫 회차의 「다시 읽어 맞추기」가 결정을 맞게 가른다(독립 검토 2026-12-01)
     const r = compute(list, t, cands, decide.active(t));
     // listsOkMs = 관찰기가 목록 16개(8개 관서 × 특보·예비)를 마지막으로 다 받은 시각 — 📋 팝업이 「통보문이 최신인가」를 볼 때 쓴다(zoneBulletins)
-    const out = { updatedAt: new Date(t).toISOString(), bulletins: list.length, zones: r.zones, waiting: r.waiting, current: r.tree, aiApplied: r.aiApplied, adminApplied: r.adminApplied, trails: r.trails, listsOkMs: watch.listsOkMs ? watch.listsOkMs() : 0 };
+    const out = { updatedAt: new Date(t).toISOString(), bulletins: list.length, zones: r.zones, waiting: r.waiting, current: r.tree, aiApplied: r.aiApplied, adminApplied: r.adminApplied, trails: r.trails, lapsed: r.lapsed, lapseCancels: r.lapseCancels, listsOkMs: watch.listsOkMs ? watch.listsOkMs() : 0 };
     fs.mkdirSync(path.dirname(file), { recursive: true });
     fs.writeFileSync(file + '.tmp', JSON.stringify(out)); fs.renameSync(file + '.tmp', file);
     return out;
@@ -616,4 +690,4 @@ function listsFresh(nowMs = Date.now(), { file = FILE, watch = require('./bullet
     try { return !(watch.catchingUp && watch.catchingUp()); } catch (_) { return false; }
 }
 
-module.exports = { msKor, compute, applyAi, fillParents, run, read, toTree, zoneBulletins, keepLivePdf, parseYebiList, itemTimes, yebiReleaseUnits, korTime, listsFresh, YEBI_WAIT_MS, STALE_MS };
+module.exports = { msKor, compute, applyAi, fillParents, run, read, toTree, zoneBulletins, keepLivePdf, parseYebiList, itemTimes, yebiReleaseUnits, korTime, listsFresh, YEBI_WAIT_MS, LAPSE_SHOW_MS, STALE_MS };

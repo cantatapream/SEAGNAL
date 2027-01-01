@@ -1,0 +1,8 @@
+{
+ "script": "collect_approved",
+ "stamp": "20261228-205603-333",
+ "files": [
+  "local_server/knowledge/legal/raw/12_수산물유통/농수산물품질관리법/행정규칙/수산물등의검정에관한세부요령.txt",
+  "local_server/knowledge/legal/raw/12_수산물유통/농수산물품질관리법/행정규칙/_admrul.json"
+ ]
+}

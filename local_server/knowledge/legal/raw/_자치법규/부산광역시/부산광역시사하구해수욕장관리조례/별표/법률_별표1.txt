@@ -5,4 +5,5 @@
 주의2: 이 파일은 `bylBodyKind()` 가 **`linkOnly`** 로 가른다 — 「원문이 있다」로 세어지지 않는다.
 주의3: ★**원문에는 이 별표에 번호가 없다.** 조례 제7조제1항은 「별표와 같다」라고만 한다.
  위키가 편의상 「별표1」이라 불렀을 뿐이다. **번호를 우리가 지어 붙이지 않는다**(결심 ⑥ⓑ).
-별표서식파일링크: http://www.law.go.kr/flDownload.do?gubun=ELIS&flSeq=160693359&flNm=%5B%EB%B3%84%ED%91%9C%5D+%ED%95%B4%EC%88%98%EC%9A%95%EC%9E%A5%EC%8B%9C%EC%84%A4+%EC%82%AC%EC%9A%A9%EB%A3%8C%28%EC%A0%9C7%EC%A1%B0%EC%A0%9C1%ED%95%AD+%EA%B4%80%EB%A0%A8%29
+별표서식파일링크: http://www.law.go.kr/flDownload.do?gubun=ELIS&flSeq=173115857&flNm=%5B%EB%B3%84%ED%91%9C%5D+%ED%95%B4%EC%88%98%EC%9A%95%EC%9E%A5%EC%8B%9C%EC%84%A4+%EC%82%AC%EC%9A%A9%EB%A3%8C%28%EC%A0%9C7%EC%A1%B0%EC%A0%9C1%ED%95%AD+%EA%B4%80%EB%A0%A8%29
+주의4: 내려받기 주소를 2027-01-01 새 판(시행 20270101)의 것으로 바꿨다.

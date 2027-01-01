@@ -1,31 +1,4 @@
 {
-  "시행령 별표 1": {
-    "제목": "조성계획 타당성조사의 세부기준(제15조제3항 관련)",
-    "HWP": "https://www.law.go.kr/LSW/flDownload.do?flSeq=159263133",
-    "이미지": [
-      "https://www.law.go.kr/LSW/flDownload.do?flSeq=159263137",
-      "https://www.law.go.kr/LSW/flDownload.do?flSeq=159263139"
-    ],
-    "PDF": "https://www.law.go.kr/LSW/flDownload.do?flSeq=159449201"
-  },
-  "시행령 별표 2": {
-    "제목": "전문인력양성기관의 지정기준(제22조제2항 관련)",
-    "HWP": "https://www.law.go.kr/LSW/flDownload.do?flSeq=159263141",
-    "이미지": [
-      "https://www.law.go.kr/LSW/flDownload.do?flSeq=159263145",
-      "https://www.law.go.kr/LSW/flDownload.do?flSeq=159263147"
-    ],
-    "PDF": "https://www.law.go.kr/LSW/flDownload.do?flSeq=159449209"
-  },
-  "시행령 별표 3": {
-    "제목": "과태료의 부과기준(제30조 관련)",
-    "HWP": "https://www.law.go.kr/LSW/flDownload.do?flSeq=159263149",
-    "이미지": [
-      "https://www.law.go.kr/LSW/flDownload.do?flSeq=159263153",
-      "https://www.law.go.kr/LSW/flDownload.do?flSeq=159263155"
-    ],
-    "PDF": "https://www.law.go.kr/LSW/flDownload.do?flSeq=159449217"
-  },
   "시행규칙 별표 1": {
     "제목": "해양치유 프로그램의 인증기준(제15조제1항 관련)",
     "HWP": "https://www.law.go.kr/LSW/flDownload.do?flSeq=118058683",
@@ -137,5 +110,32 @@
       "https://www.law.go.kr/LSW/flDownload.do?flSeq=118058765"
     ],
     "PDF": "https://www.law.go.kr/LSW/flDownload.do?flSeq=118096799"
+  },
+  "시행령 별표 1": {
+    "제목": "조성계획 타당성조사의 세부기준(제15조제3항 관련)",
+    "HWP": "https://www.law.go.kr/LSW/flDownload.do?flSeq=173240009",
+    "PDF": "https://www.law.go.kr/LSW/flDownload.do?flSeq=173240011",
+    "이미지": [
+      "https://www.law.go.kr/LSW/flDownload.do?flSeq=173240013",
+      "https://www.law.go.kr/LSW/flDownload.do?flSeq=173240015"
+    ]
+  },
+  "시행령 별표 2": {
+    "제목": "전문인력양성기관의 지정기준(제22조제2항 관련)",
+    "HWP": "https://www.law.go.kr/LSW/flDownload.do?flSeq=173240017",
+    "PDF": "https://www.law.go.kr/LSW/flDownload.do?flSeq=173240019",
+    "이미지": [
+      "https://www.law.go.kr/LSW/flDownload.do?flSeq=173240021",
+      "https://www.law.go.kr/LSW/flDownload.do?flSeq=173240023"
+    ]
+  },
+  "시행령 별표 3": {
+    "제목": "과태료의 부과기준(제30조 관련)",
+    "HWP": "https://www.law.go.kr/LSW/flDownload.do?flSeq=173240025",
+    "PDF": "https://www.law.go.kr/LSW/flDownload.do?flSeq=173240027",
+    "이미지": [
+      "https://www.law.go.kr/LSW/flDownload.do?flSeq=173240029",
+      "https://www.law.go.kr/LSW/flDownload.do?flSeq=173240031"
+    ]
   }
 }
