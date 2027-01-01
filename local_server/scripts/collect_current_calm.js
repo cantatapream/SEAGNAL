@@ -11,6 +11,7 @@
  *   186곳 × 365일 = 67,890번 → 키 하나로 하루 9,000번씩 8일쯤. 그해가 이미 시작됐으면 처음 돌린 날부터만 받는다(지난 날은 쓸 데가 없다).
  * [쓰는 법] TIDEBED_KEYS="키1,키2" NODE_USE_ENV_PROXY=1 node local_server/scripts/collect_current_calm.js 2027 [--budget 9000]   (끊겨도 이어받는다)
  * [읽는 것] currents_<연도>/_index.json (TIDE_DATA_ROOT 먼저, 없으면 저장소)
+ *   저장소의 calm_<연도>/ — 이미 받아 둔 날은 건너뛴다(2027년 것은 작업 세션이 받아 저장소에 넣는다 — 사용자 2027-01-02 「이 세션에서 받도록해」)
  * [쓰는 것] <TIDE_DATA_ROOT 또는 client/tide_data>/calm_<연도>/
  *   <코드>.json { code, days: { 'MMDD': [[시작, 끝](분)…] } }   빈 배열 = 하루 내내 0.1 m/s 이상 · null = 자료 없음(어림을 쓴다)
  *   _progress.json { from:'MMDD', of, done }
@@ -55,9 +56,10 @@ async function day(code, md) {
     if (!(YEAR >= 2026) || !keys.length || !list) { console.error('쓰는 법: TIDEBED_KEYS=키 node collect_current_calm.js <연도> — 먼저 collect_current_points.js 로 그해 지점을 받는다'); process.exit(2); }
     fs.mkdirSync(OUT, { recursive: true });
     const today = new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 10), pf = path.join(OUT, '_progress.json');
-    const from = readJson(pf, {}).from || (today.startsWith(YEAR + '-') ? today.slice(5).replace('-', '') : '0101');
+    const from = readJson(pf, {}).from || readJson(path.join(REPO, 'calm_' + YEAR, '_progress.json'), {}).from || (today.startsWith(YEAR + '-') ? today.slice(5).replace('-', '') : '0101');
     const mds = []; for (let t = Date.UTC(YEAR, 0, 1); new Date(t).getUTCFullYear() === YEAR; t += 86400000) { const md = new Date(t).toISOString().slice(5, 10).replace('-', ''); if (md >= from) mds.push(md); }
-    const all = list.map(s => readJson(path.join(OUT, s.code + '.json'), { code: s.code, days: {} })), dirty = new Set();
+    // 저장소에 이미 있는 날은 다시 받지 않는다(없으면: 2027년 것을 저장소에 넣어 두어도 서버가 볼륨에 67,890번을 처음부터 다시 부른다)
+    const all = list.map(s => { const own = readJson(path.join(OUT, s.code + '.json'), {}), had = TD === REPO ? {} : readJson(path.join(REPO, 'calm_' + YEAR, s.code + '.json'), {}); return { code: s.code, days: Object.assign({}, had.days, own.days) }; }), dirty = new Set(all);
     const flush = () => {
         for (const s of dirty) write(path.join(OUT, s.code + '.json'), s);
         dirty.clear();
