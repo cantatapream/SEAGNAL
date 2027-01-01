@@ -1554,6 +1554,14 @@ reach_eval 20→**18** · xref 0. **기준선은 하나도 건드리지 않았�
 ## 작업 로그 (append-only · 최신이 위)
 > 형식: `### [YYYY-MM-DD HH:MM KST] 🟢착수 / ✅완료 — 제목` + 무엇을·어떻게·진행률·다음.
 
+### [2027-01-01 22:43 KST] ✅완료 — 해양종합정보 지도 「특보 현황」에 예비특보 「시간 지남」 회색 표시(가지 저장, 운영 미반영)
+ocean_warn_active1(_hasLapsed — 회색만 있어도 버튼 켜짐)·3(_lapsedStyle — 회색 반투명+점선, _styler 에서만)·4(범례 「예비특보 시간 지남」 한 줄)·5(_lapsedOf·_showLapsedBox 팝업·onLapsedChanged) · prelim_lapsed.js(lapsedZone·lapsedKids·LAPSED_PRELIM_MSG) · escalation.js(늦게 온 목록이면 지도 다시) · index2.html(범례·팝업 모양, 스크립트 버전). PC 특보 지도(_styleAlways)는 그대로. 확인: test_prelim_lapsed 70/0(F 지도 6문항 — 실제 Chromium) · gale_map_ui 37 · warn_land_hole_ui 10 · ocean_menu_ui 31 · zone_trend_ui 5 · ocean_click_pin 7 · pc_layout_ui 14 · escalation_push_click_ui 14 · map_font 7 · tab_structure 42 · text_fit 28 · bulletin_escalation 107 · no_nariya_name 13 전부 0 FAIL. verify_all 전체는 돌리지 않음(PR 게이트에 맡김). 남은 것: main 병합·배포는 사용자 확인 대기.
+
+
+### [2027-01-01 22:36 KST] 🟢착수 — 해양종합정보 지도 「특보 현황」에 예비특보 「시간 지남」 회색 표시
+사용자 2027-01-01 「회색으로 나오는 경우 해양종합정보의 특보햔황을 눌렀을때 지도에 표출도 회색으로 반영해야하는거아니니?」 → 시안(회색 칠+점선 테두리·범례 한 줄·가운데 팝업) 확인 뒤 「반양하자」. ocean_warn_active1~5·prelim_lapsed.js·escalation.js·index2.html. 회색만 있는 날에도 특보 버튼을 켤 수 있게. PC 특보 지도(_styleAlways)는 건드리지 않는다.
+
+
 ### [2027-01-01 08:47 KST] ✅완료 — 예고시간 지난 뒤 「없음」 = 예비 해제·취소 푸시 — main 병합·운영 배포 완료
 PR #1883 머지(f390b16a, 사용자 「비로머지하자」 — PR 의 verify_all 게이트가 도는 중에 합침). Deploy to Fly.io 성공, 08:45 KST /api/health 200. 배포 뒤 확인(08:46): 비교 기록의 「통보문 기준 실제 푸시」에 08:00 뒤 새 줄 없음(오늘 새벽 부산·대구 건의 취소가 다시 나가지 않음) · /api/zone-escalations lapsed·lapsedKids 빈 목록(경북남부 평수구역 회색이 새 규칙으로 지워짐). 육상 예비만 적힌 목록은 「없음」으로 치지 않기로 함(실자료 실제 사례는 제주 2026 제6-13호 1건 — 부산 2026-01 건은 남해동부중간먼바다가 2026-11-28 개편 전이라 재생 착시였다). 남은 것: main 의 verify_all 게이트 결과 확인.
 
