@@ -16,7 +16,7 @@
  * [연계]
  *  - 사용하는 파일 : ocean_warn_active1.js(_const 색·단계별 진하기·발효 전 점선) ·
  *                   core/index2_patch.js(_showOceanToast) · ocean-map/map(window.getOceanMap)
- *  - 서버 API      : GET /api/gale-zones(구역 모양 + 바다와 맞닿은 구간 coast — 한 번. scripts/build_gale_land_zones.js 가 만든다) · GET /api/gale-status(지금 강풍·육지 태풍특보(구역마다 kind) — services/gale_status.js · 특보 갱신 신호 때 + 켜져 있는 동안 5분마다)
+ *  - 서버 API      : GET /api/gale-zones?v=2(부속 섬이 든 구역 모양 + 바다와 맞닿은 구간 coast — 한 번. scripts/gale_islets/ 가 만든다) · GET /api/gale-status(지금 강풍·육지 태풍특보(구역마다 kind) — services/gale_status.js · 특보 갱신 신호 때 + 켜져 있는 동안 5분마다)
  *  - 마크업        : 없음(범례 줄은 ocean_warn_active4.js _renderLegend 가 그린다 · 색은 index2.html .wal-swatch[gale])
  *  - 나를 쓰는 곳  : window.OceanWarnGale — ocean_warn_active1.js(_hasAnyColorableActive) · 4.js(_activate·_deactivate·_renderLegend) ·
  *                   5.js(tryHandleClick · _omHandleClick(hitZone) · _showGaleBox·_hideBox(setSelected)) ·
@@ -30,8 +30,9 @@
     // 강풍 = 초록(2026-12-26 사용자 확정 — 풍랑과 색을 맞바꿈. 그 전에는 남색) · 육지 태풍 = 바다 태풍과 같은 빨강(사용자 2026-12-25 「함께 반영하자」) — 색은 ocean_warn_active1.js ALERT_COLORS 의 gale·typhoon
     var PALETTE = { '강풍': 'gale', '태풍': 'typhoon' };
     var COAST_MIN_PX = 10;                // 태풍 때 바다 쪽 흰 선: 화면에서 이보다 작은 조각(섬)은 긋지 않는다 — 사용자 2026-12-26 「선이 두꺼워서 너무 지저분한데」(전국 화면에서 작은 섬마다 흰 고리가 생겼다)
-    var STATUS_URL = '/api/gale-status', ZONES_URL = '/api/gale-zones';
+    var STATUS_URL = '/api/gale-status', ZONES_URL = '/api/gale-zones?v=2';   // v=2 = 부속 섬이 든 모양(이 표시가 없으면 서버가 섬 없는 옛 모양을 준다 — 옛 화면이 새 모양을 받으면 느려진다)
     var ISLET_MIN_PX = 2;                 // 화면에서 이보다 작은 부속 섬은 그리지 않는다(확대하면 나온다) — _lod
+    var HOLE_MIN_PX = 8;                  // 화면에서 이보다 작은 섬은 바다 색을 비우지 않는다(섬 색은 그대로 칠한다) — 다 비우면 지도를 끌 때 끊긴다. filledRings
     var SMALL_PX = 12;                    // 화면에서 이보다 작은 구역(섬)은 점도 함께 찍는다 — 없으면: 전국 화면에서 울릉도·흑산도 같은 섬의 특보가 안 보인다
     var SMALL_DOT_R = 2.8;                // 그 점의 반지름(px) — 확정 시안 「흰 테 없는 작은 점」의 값
 
@@ -69,22 +70,37 @@
     }
 
     /**
+     * 모양 하나의 고리들을 좌표로 풀어 둔 것 — [조각][고리] = { e: 범위, c: 좌표들 }. 한 번 풀어 그 모양에 적어 둔다.
+     * 없으면: 확대할 때마다 바닷가 구간 하나하나에 고리 전체를 다시 복사한다(느린 휴대폰 흉내에서 태풍 때 한 번 그리기 67 → 1,131ms — 2027-01-01 실측).
+     * 예: _rings(진도 모양)[0][0].c → 진도 본섬 바깥 고리의 좌표들
+     * @param {ol.geom.Polygon|ol.geom.MultiPolygon} g @returns {Array<Array<{e: number[], c: number[][]}>>}
+     * [연계] ← _coastLine · filledRings
+     */
+    function _rings(g) {
+        var c = g.get('_galeRings');
+        if (!c) {
+            c = (g.getPolygons ? g.getPolygons() : [g]).map(function (p) { return p.getLinearRings().map(function (r) { return { e: r.getExtent(), c: r.getCoordinates() }; }); });
+            g.set('_galeRings', c, true);
+        }
+        return c;
+    }
+
+    /**
      * 그 구역 테두리 가운데 바다와 맞닿은 구간을 선으로 — 지금 축척에서 그릴 것만(작은 섬은 빼고, 구불구불한 선은 다듬어서). 없으면 null.
      * 예: 전국 화면의 거제 → 본섬 바깥 해안선 한두 줄(딸린 작은 섬 고리는 없음) / 확대하면 작은 섬 둘레도 나온다
-     * 구간은 구역 그림 파일의 coast([[조각, 고리, 첫 점, 끝 점], …] — scripts/build_gale_land_zones.js)에서 온다. 축척이 같으면 만들어 둔 것을 다시 쓴다.
+     * 구간은 구역 그림 파일의 coast([[조각, 고리, 첫 점, 끝 점], …] — scripts/gale_islets/final.py)에서 온다. 축척이 같으면 만들어 둔 것을 다시 쓴다.
      * @param {ol.Feature} feature @param {number} resolution @returns {ol.geom.MultiLineString|null}
      * [연계] ← _style(태풍 구역)
      */
     function _coastLine(feature, resolution) {
         var c = feature.get('_galeCoast');
         if (c && c.res === resolution) return c.geom;
-        var runs = feature.get('coast') || [], g = feature.getGeometry(), polys = g.getPolygons ? g.getPolygons() : [g], lines = [];
+        var runs = feature.get('coast') || [], polys = _rings(feature.getGeometry()), lines = [];
         for (var i = 0; i < runs.length; i++) {
-            var u = runs[i], poly = polys[u[0]], ring = poly && poly.getLinearRing(u[1]);
+            var u = runs[i], ring = polys[u[0]] && polys[u[0]][u[1]];
             if (!ring) continue;
-            var e = ring.getExtent();
-            if (Math.max(e[2] - e[0], e[3] - e[1]) / resolution < COAST_MIN_PX) continue;
-            lines.push(ring.getCoordinates().slice(u[2], u[3] + 1));
+            if (Math.max(ring.e[2] - ring.e[0], ring.e[3] - ring.e[1]) / resolution < COAST_MIN_PX) continue;
+            lines.push(ring.c.slice(u[2], u[3] + 1));
         }
         var geom = lines.length ? new ol.geom.MultiLineString(lines).simplify(0.9 * resolution) : null;
         feature.set('_galeCoast', { res: resolution, geom: geom }, true);
@@ -108,8 +124,9 @@
         var font = window.MapFont ? window.MapFont.font('bold 11px "Pretendard", sans-serif') : 'bold 11px "Pretendard", sans-serif';
         var big = _biggest(feature), small = big.size / resolution < SMALL_PX;
         var name = String(feature.get('name') || '').replace(/\./g, '·');
+        var shape = _lod(feature, resolution), parts = (warn && !sel) ? _split(shape, COAST_MIN_PX * resolution) : null;
         var styles = [new ol.style.Style({
-            geometry: _lod(feature, resolution),
+            geometry: parts ? parts.big : shape,
             // 발효 전은 칠하지 않는다 — 다만 속이 빈 그림은 테두리를 눌러야만 잡히므로, 안 보이는 칠(진하기 0)을 깔아 구역 안 어디를 눌러도 팝업이 뜨게 한다
             // 경보는 바다 구역과 같은 대각선 빗금을 얹는다(ocean_warn_active3.js _stripeFillPattern — 사용자 2026-12-26 「진하기 42%에 빗금으로하자.」 · 「대각선 하나만」)
             fill: new ol.style.Fill({ color: (warn && pal.stripe && ns._stripeFillPattern) ? ns._stripeFillPattern('rgba(' + RGB + ',' + C.STAGE_FILL_ALPHA[stage] + ')', pal.stripe) : 'rgba(' + RGB + ',' + C.STAGE_FILL_ALPHA[stage] + ')' }),
@@ -123,6 +140,8 @@
         // 육지 태풍 — 바다와 맞닿은 테두리에만 가는 흰 선(발효 전은 칠이 없어 가를 것이 없다)
         var coast = (z.kind === '태풍' && !up) ? _coastLine(feature, resolution) : null;
         if (coast) styles.push(new ol.style.Style({ geometry: coast, stroke: new ol.style.Stroke({ color: '#ffffff', width: 1.3, lineCap: 'round', lineJoin: 'round' }), zIndex: 2 }));
+        // 경보의 작은 부속 섬 — 굵은 테두리(2.2)면 섬이 짙은 덩어리로 뭉개져서 얇은 테두리로 따로 그린다
+        if (parts) styles.push(new ol.style.Style({ geometry: parts.small, fill: styles[0].getFill(), stroke: new ol.style.Stroke({ color: 'rgb(' + pal.dark + ')', width: 0.8 }), zIndex: 0 }));
         styles.push(new ol.style.Style({
             geometry: big.poly,   // 이름표는 가장 큰 조각에 한 번만 — 구역 전체에 달면 섬마다 같은 이름이 찍힌다(강화가 두 번)
             text: new ol.style.Text({
@@ -162,8 +181,8 @@
     }
 
     /**
-     * 그 구역을 지금 축척에 맞게 덜어 낸 모양 — 화면에서 ISLET_MIN_PX 보다 작은 섬은 빼고, 테두리는 반 픽셀 안에서 다듬는다. 많이 확대하면 원래 모양 그대로.
-     * 없으면: 부속 섬 1,800여 조각을 전국 화면에서도 다 그려 한 번 그리는 데 17 → 429ms 가 걸리고, 바닷가가 초록 점으로 지저분하다(2027-01-01 실측).
+     * 그 구역을 지금 축척에 맞게 덜어 낸 모양 — 화면에서 ISLET_MIN_PX 보다 작은 섬은 빼고, 테두리는 한 픽셀 안에서 다듬는다. 많이 확대하면 원래 모양 그대로.
+     * 없으면: 부속 섬 1,900여 조각을 전국 화면에서도 다 그려 한 번 그리는 데 17 → 429ms 가 걸리고, 바닷가가 초록 점으로 지저분하다(2027-01-01 실측).
      * 예: 전국 화면의 진도 → 진도 본섬과 큰 섬 몇 개 / 조도를 확대 → 관매도·병풍도까지 전부
      * @param {ol.Feature} feature @param {number} resolution @returns {ol.geom.MultiPolygon}
      * [연계] ← _style(칠·테두리) · filledRings(바다 색을 비울 자리 — 칠과 같은 모양이어야 틈이 안 생긴다)
@@ -172,14 +191,31 @@
         var res = Math.pow(2, Math.floor(Math.log(resolution) / Math.LN2)), all = feature.get('_galeLod');
         if (!all) feature.set('_galeLod', all = {}, true);
         if (all[res]) return all[res];
+        for (var k in all) if (k / res > 4 || res / k > 4) delete all[k];   // 지금 축척에서 먼 단계는 버린다 — 없으면 확대·축소할수록 기억이 쌓인다
         var g = feature.getGeometry(), big = _biggest(feature).poly.getExtent(), keep = [];
         (g.getPolygons ? g.getPolygons() : [g]).forEach(function (p) {
             var e = p.getExtent();
             if (Math.max(e[2] - e[0], e[3] - e[1]) < ISLET_MIN_PX * res && !ol.extent.equals(e, big)) return;
-            var q = p.simplify(res / 2);
+            var q = p.simplify(res);
             keep.push(q.getArea() > 0 ? q : p);
         });
         return (all[res] = new ol.geom.MultiPolygon(keep));
+    }
+
+    /**
+     * 모양을 큰 조각과 작은 조각(긴 쪽이 size 미만)으로 나눈다. 한쪽이 비면 나눌 것이 없어 null. 같은 축척이면 나눠 둔 것을 다시 쓴다.
+     * 예: 신안(전국 화면) → { big: 큰 섬들, small: 화면에서 10px 이 안 되는 섬들 }
+     * @param {ol.geom.MultiPolygon} g _lod 의 모양 @param {number} size m @returns {{big: ol.geom.MultiPolygon, small: ol.geom.MultiPolygon}|null}
+     * [연계] ← _style(경보)
+     */
+    function _split(g, size) {
+        var c = g.get('_galeSplit');
+        if (c && c.size === size) return c.parts;
+        var b = [], s = [];
+        g.getPolygons().forEach(function (p) { var e = p.getExtent(); (Math.max(e[2] - e[0], e[3] - e[1]) < size ? s : b).push(p); });
+        c = { size: size, parts: b.length && s.length ? { big: new ol.geom.MultiPolygon(b), small: new ol.geom.MultiPolygon(s) } : null };
+        g.set('_galeSplit', c, true);
+        return c.parts;
     }
 
     /** 이름표 글자 폭(px) — 세모를 이름 바로 오른쪽에 놓으려고 잰다. 같은 이름·글꼴은 한 번만. [연계] ← _style */
@@ -393,13 +429,11 @@
             var f = fs[i], z = _byId[f.get('id')], g = f.getGeometry();
             if (!z || _stage(z) === 'upcoming' || !g || (extent && !ol.extent.intersects(g.getExtent(), extent))) continue;
             if (resolution) g = _lod(f, resolution);
-            var rings = g.get('_galeRings');
-            if (!rings) {
-                rings = [];
-                (g.getPolygons ? g.getPolygons() : [g]).forEach(function (p) { p.getCoordinates().forEach(function (r) { rings.push(r); }); });
-                g.set('_galeRings', rings, true);
-            }
-            for (var k = 0; k < rings.length; k++) out.push(rings[k]);
+            _rings(g).forEach(function (p) { p.forEach(function (r) {
+                if (extent && !ol.extent.intersects(r.e, extent)) return;                                              // 화면 밖 섬
+                if (resolution && Math.max(r.e[2] - r.e[0], r.e[3] - r.e[1]) < HOLE_MIN_PX * resolution) return;       // 아주 작은 섬
+                out.push(r.c);
+            }); });
         }
         return out;
     }

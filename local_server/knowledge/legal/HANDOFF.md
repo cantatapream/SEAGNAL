@@ -1554,6 +1554,10 @@ reach_eval 20→**18** · xref 0. **기준선은 하나도 건드리지 않았�
 ## 작업 로그 (append-only · 최신이 위)
 > 형식: `### [YYYY-MM-DD HH:MM KST] 🟢착수 / ✅완료 — 제목` + 무엇을·어떻게·진행률·다음.
 
+### [2027-01-01 09:00 KST] ✅완료 — 육상 특보구역 부속 섬 색칠 — 검토 반영(운영 반영 전, 사용자 확인 대기)
+가지 claude/land-zone-islets. 독립 검토 3건에서 나온 문제를 고침: 뭍은 날씨누리 모양 그대로 두고 섬만 mmis·시군구 해안선으로 바꿈(만드는 도구 local_server/scripts/gale_islets/), 태풍 흰 선·바다 색 비우기 속도, 경보의 작은 섬 테두리 얇게. 구역 파일은 /api/gale-zones?v=2 로 주고 옛 화면에는 옛 모양을 준다. 다음 할 일: 사용자가 운영 반영을 정하면 PR·머지.
+
+
 ### [2027-01-01 00:15 KST] ✅완료 — 딸린 구역(연안바다·평수구역)의 「시간 지남」 회색 줄 (PR #1878 에 추가)
 사용자 2027-01-01 00:11 화면 제보: 부산앞바다(서부평수구역만) 등 「시간 지남」 첫 실제 푸시(00:10)가 나갔는데 펼친 카드에는 「특보 없음」. /api/zone-escalations 에 lapsedKids 칸 추가 → prelim_lapsed.js lapsedKid·createLapsedKidItem → render_coastal.js · pc_warn.js 상세 칸. 검사 test_prelim_lapsed 43. CI 1차 실패(test_push_open_log 가 옛 코드 글자를 찾음)는 고침. 배포: 사용자 「지금하자」 — CI 통과 뒤 정시를 피해 병합.
 

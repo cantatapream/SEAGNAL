@@ -6,7 +6,8 @@
  *         구역 지도가 바뀌거나(기상청 구역 개편) 고른 구역이 바뀌었을 때만 사람이 한 번 돌린다.
  * 실행  : node local_server/scripts/build_gale_land_zones.js <wrnArea.geojson>
  *         원본: https://www.weather.go.kr/wnuri-map/data/boundary/wrnArea.geojson (2026-12-17 판으로 처음 만들었다)
- * 결과  : client/assets/gale_land_zones.geojson — feature.properties = { id(구역 번호), name(통보문에 적히는 이름), coast(바다와 맞닿은 테두리) }
+ *         ⚠여기까지는 부속 섬이 거의 없는 바탕이다. 앱이 그리는 gale_land_zones.geojson 은 이 결과에 섬을 더한 것 → 이어서 scripts/gale_islets/README.md 순서를 돌린다.
+ * 결과  : client/assets/gale_land_zones_base.geojson — feature.properties = { id(구역 번호), name(통보문에 적히는 이름), coast(바다와 맞닿은 테두리) }
  *         좌표는 소수 넷째 자리(약 10m)로 둥글리고, 둥글려서 같아진 이웃 점은 하나로 합친다. 모양은 줄이지 않는다.
  *         coast = [[조각 번호, 고리 번호, 첫 점, 끝 점], …] — 그 구역 테두리 가운데 **바다 구역과 맞닿은 구간**(좌표를 또 싣지 않고 자리만 적는다).
  *         육지 태풍특보 때 이 구간에만 가는 흰 선을 그어 바다 태풍(같은 빨강)과 가른다 — 사용자 2026-12-26
@@ -57,6 +58,6 @@ for (const z of sel) {
     features.push({ type: 'Feature', properties: { id: z.id, name: f.properties.regko, coast }, geometry: { type: 'MultiPolygon', coordinates: polys } });
 }
 if (missing.length) { console.error('지도에 없는 구역 번호 — 구역이 개편됐는지 확인할 것:', missing.join(', ')); process.exit(1); }
-const out = path.join(__dirname, '..', '..', 'client', 'assets', 'gale_land_zones.geojson');
+const out = path.join(__dirname, '..', '..', 'client', 'assets', 'gale_land_zones_base.geojson');
 fs.writeFileSync(out, JSON.stringify({ type: 'FeatureCollection', features }));
 console.log(`구역 ${features.length}곳 → ${path.relative(process.cwd(), out)} (${fs.statSync(out).size} bytes) · 바다와 맞닿은 구간 ${features.reduce((n, f) => n + f.properties.coast.length, 0)}개(구간이 없는 구역 ${features.filter((f) => !f.properties.coast.length).length}곳)`);
