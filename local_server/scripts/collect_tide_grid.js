@@ -13,9 +13,9 @@
  *
  * [쓰는 법]
  *   TIDEBED_KEYS="키1,키2,키3" NODE_USE_ENV_PROXY=1 node --no-warnings local_server/scripts/collect_tide_grid.js \
- *       [--budget 15000] [--until 06:50] [--limit N] [--dry]
- *   --budget  키 하나가 이번 실행에서 부를 수 있는 횟수(기본 15000 — 사용자 확정 2027-01-01 「키당 만 오천번씩 사용하고」.
- *             운영 앱이 같은 키를 쓰므로 한도를 다 쓰지 않는다. 한도 초과 응답이 오면 그 키는 곧바로 그만 쓴다)
+ *       [--budget 8000] [--until 06:50] [--limit N] [--dry]
+ *   --budget  키 하나가 이번 실행에서 부를 수 있는 횟수(기본 8000 — 사용자 확정 2027-01-01 「하루 1만번이네 키당. 그러면 하루 8천회로 하자 키당」.
+ *             키 한도는 하루 10,000번이고 운영 앱이 같은 키를 쓰므로 2,000번을 남긴다. 한도 초과 응답이 오면 그 키는 곧바로 그만 쓴다)
  *   --until   이 시각(KST)이 되면 멈춘다(기본 06:50 — TideBED 는 02:40~06:50 에만 부른다)
  *   --limit   이번 실행에서 물을 점 수 제한(시험용)
  *   --dry     부르지 않고 「남은 점 수」만 찍는다
@@ -50,7 +50,7 @@ const LAT0 = 30.99, LON0 = 122.7, DLAT = 0.5 / 111.32, DLON = 0.5 / (111.32 * Ma
 
 const args = process.argv.slice(2);
 const opt = (name, dflt) => { const i = args.indexOf(name); return i >= 0 ? args[i + 1] : dflt; };
-const BUDGET = parseInt(opt('--budget', '15000'), 10);
+const BUDGET = parseInt(opt('--budget', '8000'), 10);
 const UNTIL = opt('--until', '06:50');
 const LIMIT = parseInt(opt('--limit', '0'), 10);
 const DRY = args.includes('--dry');
