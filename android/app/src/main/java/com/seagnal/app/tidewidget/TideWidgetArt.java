@@ -373,7 +373,7 @@ final class TideWidgetArt {
             return;
         }
         StringBuilder slack = new StringBuilder();
-        for (int q : in.marks.slack) if (in.min < 0 || q * 60 + 59 >= in.min) slack.append(slack.length() == 0 ? "" : " · ").append(q).append("시");
+        for (int q : in.marks.slack) if (in.min < 0 || q + 30 >= in.min) slack.append(slack.length() == 0 ? "" : " · ").append(TideWidgetDay.clock(q));
         String peak = "";
         for (double[] q : in.marks.peaks) if (peak.isEmpty() && (in.min < 0 || (int) q[0] * 60 + 59 >= in.min)) peak = String.format(Locale.US, "%d시  %.1f m/s", (int) q[0], q[1]);
         // 아침 시각을 못 받아 모르면 「없음」이라 하지 않는다
@@ -384,13 +384,15 @@ final class TideWidgetArt {
         if (flat) {
             dark(box);
             float each = (box.height() - low) / 2;
-            say("◆ 정조", a, new RectF(box.left, box.top, box.right, box.top + each), 13, 14, false);
-            say("» 최강 유속", b, new RectF(box.left, box.top + each, box.right, box.top + 2 * each), 13, 14, true);
+            a = fold(a, 13, 14, box.width());
+            float cut = a.indexOf('\n') < 0 ? each : each * 1.25f;   // 정조가 두 줄이면 그만큼 더 준다
+            say("◆ 정조", a, new RectF(box.left, box.top, box.right, box.top + cut), 13, 14, false);
+            say("» 최강 유속", b, new RectF(box.left, box.top + cut, box.right, box.top + 2 * each), 13, 14, true);
         } else {
             RectF l = new RectF(box.left, box.top, mid - 3.5f, box.bottom), r = new RectF(mid + 3.5f, box.top, box.right, box.bottom);
             panel(l, 16); panel(r, 16);
             l.bottom -= low; r.bottom -= low;
-            say("◆ 정조", a, l, 15, 16, false);
+            say("◆ 정조", fold(a, 15, 16, l.width()), l, 15, 16, false);
             say("» 최강 유속", b, r, 15, 16, true);
             if (low > 0) { text(part, l.centerX(), box.bottom - 13, 11, 0xFFD1E6F6, false, 0, l.width() - 14); text(part, r.centerX(), box.bottom - 13, 11, 0xFFD1E6F6, false, 0, r.width() - 14); }
             return;
@@ -398,9 +400,22 @@ final class TideWidgetArt {
         if (low > 0) text(part, mid, box.bottom - low * .6f, 11, 0xFFD1E6F6, false, 0, box.width() - 14);
     }
     private void say(String label, String value, RectF box, float small, float size, boolean peak) {
-        float a = measure(label, small, true), b = measure(value, size, true), gap = small == 13 ? 5 : 10, k = Math.min(1, (box.width() - 14) / (a + b + gap)), left = box.centerX() - (a + b + gap) * k / 2;
+        int cut = value.indexOf('\n');
+        float a = measure(label, small, true), b = cut < 0 ? measure(value, size, true) : Math.max(measure(value.substring(0, cut), size, true), measure(value.substring(cut + 1), size, true)), gap = small == 13 ? 5 : 10, k = Math.min(1, (box.width() - 14) / (a + b + gap));
+        if (cut >= 0) k = Math.min(k, (box.height() - 4) / (2.4f * size * f));
+        float left = box.centerX() - (a + b + gap) * k / 2;
         text(label, left, box.centerY(), small * k, peak ? night ? 0xFFD6AFFF : 0xFFF4D8FF : night ? 0xFF74EFDC : 0xFFA8FFF1, true, -1, 300);
-        text(value, left + (a + gap) * k, box.centerY(), size * k, WHITE, true, -1, 300);
+        if (cut < 0) { text(value, left + (a + gap) * k, box.centerY(), size * k, WHITE, true, -1, 300); return; }
+        text(value.substring(0, cut), left + (a + gap) * k, box.centerY() - .6f * size * k * f, size * k, WHITE, true, -1, 300);
+        text(value.substring(cut + 1), left + (a + gap) * k, box.centerY() + .6f * size * k * f, size * k, WHITE, true, -1, 300);
+    }
+    /** 정조가 여럿이라 한 줄에 넣으면 글자가 작아질 때 두 줄로 나눈다. 예: "03:30 · 10:30 · 13:20 · 23:30" → "03:30 · 10:30\n13:20 · 23:30" */
+    private String fold(String value, float small, float size, float wide) {
+        String[] q = value.split(" · ");
+        if (q.length < 3 || measure("◆ 정조", small, true) + measure(value, size, true) + 10 <= (wide - 14) * 1.1f) return value;
+        StringBuilder b = new StringBuilder(q[0]);
+        for (int i = 1; i < q.length; i++) b.append(i == (q.length + 1) / 2 ? "\n" : " · ").append(q[i]);
+        return b.toString();
     }
     private void dark(RectF box) {
         p.setStyle(Paint.Style.FILL); p.setColor(0xCB01182C); c.drawRoundRect(box, 14, 14, p);
@@ -453,7 +468,7 @@ final class TideWidgetArt {
         if (r.key > 0) {
             float cy = y + r.key / 2;
             shadow = 0xFF001026;
-            float left = text("◆ 정조　흐름이 가장 약한 때", 18, cy, 13, night ? 0xFF6CF1DD : 0xFFA8FFF1, false, -1, w / 2 - 22);
+            float left = text("◆ 정조　물 방향이 바뀌는 때", 18, cy, 13, night ? 0xFF6CF1DD : 0xFFA8FFF1, false, -1, w / 2 - 22);
             text("» 최강　흐름이 가장 센 때", w - 18, cy, 13, night ? 0xFFD8B6FF : 0xFFF4D8FF, false, 1, w - 46 - left);
             shadow = 0;
             y += r.key;
@@ -465,7 +480,7 @@ final class TideWidgetArt {
     private void flow(In in, RectF row, float size) {
         if (!in.marks.any()) { text(in.wait ? "정조·최강 불러오는 중" : in.why.isEmpty() ? "정조·최강이 없는 날입니다" : in.why, row.centerX(), row.centerY(), size, WHITE, false, 0, row.width() - 20); return; }
         StringBuilder q = new StringBuilder();
-        for (int v : in.marks.slack) q.append(q.length() == 0 ? "" : "　").append(TideWidgetDay.clock(v * 60));
+        for (int v : in.marks.slack) q.append(q.length() == 0 ? "" : "　").append(TideWidgetDay.clock(v));
         String slack = q.length() == 0 ? "—" : q.toString(), peak = in.marks.peakHour < 0 ? "—" : TideWidgetDay.clock(in.marks.peakHour * 60) + String.format(Locale.US, "　%.1f m/s", in.marks.peakSpeed);
         float a = measure("◆ 정조", size, true), b = measure(slack, size, false), d = measure("» 최강", size, true) + 10, e = measure(peak, size, false), room = row.width() - 18, k = Math.min(1, (room - 24) / (a + b + d + e)), gap = (room - (a + b + d + e) * k) / 3, at = row.left + 9, y = row.centerY();
         text("◆ 정조", at, y, size * k, night ? 0xFF6CF1DD : 0xFFA8FFF1, true, -1, 200); at += a * k + gap;
@@ -585,10 +600,10 @@ final class TideWidgetArt {
                 taken.add(box);
             }
         }
-        List<Integer> hours = new ArrayList<>(in.marks.slack);
-        if (in.marks.peakHour >= 0) hours.add(0, in.marks.peakHour);
-        for (int i = 0; i < hours.size(); i++) {
-            int m = hours.get(i) * 60, color = i == 0 && in.marks.peakHour >= 0 ? 0xFFD9A7FF : 0xFF64FFE7;
+        List<Integer> mins = new ArrayList<>(in.marks.slack);
+        if (in.marks.peakHour >= 0) mins.add(0, in.marks.peakHour * 60);
+        for (int i = 0; i < mins.size(); i++) {
+            int m = mins.get(i), color = i == 0 && in.marks.peakHour >= 0 ? 0xFFD9A7FF : 0xFF64FFE7;
             double v = TideWidgetDay.levelAt(events, m);
             if (Double.isNaN(v)) continue;
             float x = px(m), y = py(v);

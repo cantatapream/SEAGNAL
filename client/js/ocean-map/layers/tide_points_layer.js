@@ -670,7 +670,7 @@
         '<p><strong>게이지 보는 법</strong></p><p>앞뒤 15일 가운데 차이가 가장 큰 날(사리 무렵)을 100%, 가장 작은 날(조금 무렵)을 0%로 놓아요. 이날이 그 사이 어디쯤인지 보여 줘요.</p>' +
         '<p><strong>숫자가 클수록</strong></p><p>물이 많이 빠지고 많이 들어와요. 물살도 대체로 세져요.</p>';
     var CUR_INFO = '<p><strong>조류</strong></p><p>물이 흘러가는 방향과 빠르기예요. 방향은 물이 흘러가는 쪽이에요.</p>' +
-        '<p><strong>정조</strong></p><p>흐름이 가장 약해지는 때예요. 흐르는 방향이 바뀌는 무렵이에요.</p>' +
+        '<p><strong>정조</strong></p><p>물이 흐르는 방향이 바뀌는 때예요. 이 무렵 흐름이 약해져요.</p>' +
         '<p><strong>최강 유속</strong></p><p>가장 빨리 흐르는 때와 그때의 방향·빠르기예요.</p>' +
         '<p><strong>알아 둘 점</strong></p><p>국립해양조사원 예측을 1시간 간격으로 본 값이라 시각은 대략이에요. 예측은 오늘부터 3일까지만 있어요. 오늘은 지금 이후 시간만 보여요. ' +
         '예측 칸은 바다 위에 있어서 이 지점에서 가장 가까운 칸의 값을 보여 줘요. 가까운 칸이 15km보다 멀면 조류를 보여 주지 않아요.</p>' +
@@ -703,7 +703,7 @@
      *  · 응답 없음(받기 실패) · 가장 가까운 예측 칸이 FAR_KM 넘음 · 거리를 모름(받아 둔 칸이 하나도 없음) → ''
      *  · 그날 칸이 없음(3일 밖) → 안내 한 줄 · 있으면 ㆍ정조 / ㆍ최강 유속(시각 방향 빠르기 한 줄씩)
      *  · 정조·최강 유속 가운데 남은 시간 안에 없는 것은 그 줄을 빼고, 둘 다 없으면 ''
-     * 예: curBoxHtml({km:7.9, hours:[…], slack:[{h:6}], peak:[{h:9,s:.49,d:22}]}) → '<div class="tp-box tp-cur">…</div>'
+     * 예: curBoxHtml({km:7.9, hours:[…], slack:[{h:6,m:390}], peak:[{h:9,s:.49,d:22}]}) → '<div class="tp-box tp-cur">…</div>'
      * @param {object|null} j - /api/ocean/khoa-stream-day 응답 @returns {string}
      */
     function curBoxHtml(j) {
@@ -714,7 +714,7 @@
         var OS = window.OceanSheet || {}, kts = !!(OS.state && OS.state.useKts);
         var dir = function (d) { return typeof OS.windDirToText === 'function' ? OS.windDirToText(d) : ''; };
         var spd = function (v) { return kts ? (v * 1.944).toFixed(1) + ' kts' : (+v).toFixed(1) + ' m/s'; };
-        var slack = (j.slack || []).map(function (p) { return '<b>' + _hh(p.h) + '</b>'; }).join('');
+        var slack = (j.slack || []).map(function (p) { return '<b>' + _hhmm(p.h * 100 + (p.m % 60 || 0)) + '</b>'; }).join('');
         var peak = (j.peak || []).map(function (p) { return '<div><b>' + _hh(p.h) + '</b> ' + dir(p.d) + ' ' + spd(p.s) + '</div>'; }).join('');
         // 남은 시간 안에 없는 줄은 그리지 않는다. 둘 다 없으면 칸 전체를 그리지 않는다
         // (사용자 2026-12-05 「그렇다면 아예 표출하지 말아줘 그 영역을.」 — 종전 「이 시간 안에 없음」 문구)

@@ -272,7 +272,7 @@ public class TideWidgetProvider extends AppWidgetProvider {
         for (TideWidgetDay.Event e : TideWidgetDay.today(in.t.events)) b.append(e.high ? " 만조 " : " 간조 ").append(TideWidgetDay.clock(e.min));
         TideWidgetDay.Event next = in.off > 0 ? null : TideWidgetDay.next(in.t.events, in.min);
         if (next != null && next.min >= TideWidgetDay.DAY) b.append(" 다음 날 ").append(next.high ? "만조 " : "간조 ").append(TideWidgetDay.clock(next.min));
-        for (int s : in.marks.slack) if (in.min < 0 || s * 60 + 59 >= in.min) b.append(" 정조 ").append(s).append("시");
+        for (int s : in.marks.slack) if (in.min < 0 || s + 30 >= in.min) b.append(" 정조 ").append(TideWidgetDay.clock(s));
         for (double[] q : in.marks.peaks) if (in.min < 0 || (int) q[0] * 60 + 59 >= in.min) b.append(" 최강 ").append((int) q[0]).append("시 ").append(q[1]).append("m/s");
         return b.append(' ').append(wait ? "정조·최강 불러오는 중" : in.why).toString();
     }

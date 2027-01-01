@@ -215,6 +215,46 @@ final class TideWidgetDay {
     private static final double SWING = .05 - 1e-9;   // 이보다 작은 오르내림은 세지 않는다(m/s)
 
     /**
+     * 정조 — 물이 흐르는 방향이 반대로 바뀌는 때(사용자 2027-01-01 23:06 「방향이 바뀌는 때로 고치기」).
+     * 약해지는 때(currents)로 고르면 조금 무렵에는 오르내림이 작아 정조가 통째로 빠졌다(부산 2027-01-01 04시·09시 40분).
+     * 물이 주로 오가는 길을 찾아 그 길을 따라 본 유속이 +와 - 를 넘나드는 때를 두 시각 사이에서 비례로 잡는다. 한쪽으로만 흐르면 없다.
+     * @param v,deg 시각 순 유속과 흘러가는 방향(도). 모르는 시각은 NaN @returns 첫 칸부터 몇 분 뒤인가(10분 단위, 1시간 간격 예측이라 어림이다)
+     */
+    static List<Integer> turns(double[] v, double[] deg) {
+        int n = v.length, known = 0;
+        double[] x = new double[n], y = new double[n], along = new double[n];
+        double mx = 0, my = 0, xx = 0, yy = 0, xy = 0;
+        for (int i = 0; i < n; i++) {
+            x[i] = v[i] * Math.sin(Math.toRadians(deg[i])); y[i] = v[i] * Math.cos(Math.toRadians(deg[i]));
+            if (!Double.isNaN(x[i])) { mx += x[i]; my += y[i]; known++; }
+        }
+        mx /= known; my /= known;
+        for (int i = 0; i < n; i++) if (!Double.isNaN(x[i])) { xx += (x[i] - mx) * (x[i] - mx); yy += (y[i] - my) * (y[i] - my); xy += (x[i] - mx) * (y[i] - my); }
+        double way = Math.atan2(2 * xy, xx - yy) / 2;
+        for (int i = 0; i < n; i++) along[i] = x[i] * Math.cos(way) + y[i] * Math.sin(way);
+        List<Integer> out = new ArrayList<>();
+        for (int from = 0, to; from < n; from = to + 1) {
+            for (to = from; to < n && !Double.isNaN(along[to]); ) to++;   // from..to-1 이 이어진 덩어리
+            List<Integer> at = new ArrayList<>();   // 이 칸과 다음 칸 사이에서 바뀐다
+            for (int i = from; i + 1 < to; i++) if (along[i] < 0 != along[i + 1] < 0) at.add(i);
+            while (true) {   // 잠깐 살짝 넘어갔다 돌아온 것은 흔들림이다 — 작은 것부터 앞뒤를 함께 지운다
+                int small = -1;
+                double low = TURN;
+                for (int k = 0; k + 1 < at.size(); k++) {
+                    double most = 0;
+                    for (int i = at.get(k) + 1; i <= at.get(k + 1); i++) most = Math.max(most, Math.abs(along[i]));
+                    if (most < low - 1e-9) { low = most; small = k; }   // 1e-9: 같은 크기일 때 계산 끝자리 차이로 서버와 위젯이 다른 것을 지우지 않게
+                }
+                if (small < 0) break;
+                at.remove(small); at.remove(small);
+            }
+            for (int i : at) out.add((int) Math.round((i + along[i] / (along[i] - along[i + 1])) * 6) * 10);
+        }
+        return out;
+    }
+    private static final double TURN = .02;   // 반대쪽 흐름이 이만큼도 안 되면 바뀐 것으로 세지 않는다(m/s, 예측 값의 눈금이 0.01)
+
+    /**
      * 다음에 위젯을 다시 그릴 때(밀리초) — 다음 만조·간조가 지난 직후, 일출·일몰(낮·밤 디자인이 바뀐다), 자정, 15분 뒤 중 가장 이른 때.
      * 안드로이드가 몇 분 늦게 울릴 수 있다(정확한 알람은 따로 권한이 필요해 쓰지 않는다).
      * 없으면: 12:28 이 지났는데도 다음 갱신(30분 간격)까지 「다음 만조 12:28」로 남는다.

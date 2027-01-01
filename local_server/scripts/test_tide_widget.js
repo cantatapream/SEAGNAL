@@ -49,10 +49,15 @@ function fakeNative(kind) {
     const flows = [[.49, .46, .38, .26, .15, .08, .08, .07, .07, .13, .22, .29, .31, .25, .15, .07, .16]];
     for (let n = 0, r = 7; n < 300; n++) flows.push(Array.from({ length: 48 }, (_, i) => { r = (r * 16807) % 2147483647; return i % 17 === n % 40 ? null : Math.round((Math.abs(Math.sin(i / 3.9 + n)) * (n % 9) * .06 + (r % 5) / 100) * 100) / 100; }));
     const cur = flows.map(f => { const e = CE(f.map((v, h) => ({ h, s: v })).filter(q => q.s !== null)); return f.map(v => v === null ? '' : v).join(',') + '=' + e.slack.map(q => [q.h, 's']).concat(e.peak.map(q => [q.h, 'p'])).sort((a, b) => a[0] - b[0]).map(q => q.join('')).join(''); }).join('/');
+    // 정조(물 방향이 바뀌는 때)도 서버와 같다 — 방향까지 지어낸 물결 200가지, 가운데 빠진 시각 포함
+    const TN = require(path.join(root, 'local_server/services/tidal_current_day.js')).turns, tn = [];
+    for (let n = 0, r = 11; n < 200; n++) { const f = Array.from({ length: 72 }, (_, i) => { r = (r * 16807) % 2147483647; const v = Math.sin(i / 1.98 + n) * (n % 7) * .05 + (n % 5 - 2) * .04, w = (r % 9 - 4) / 100; return i % 29 === n % 60 ? null : { h: i, s: Math.round(Math.hypot(v, w) * 100) / 100, d: Math.round(Math.atan2(v, w) * 180 / Math.PI + n * 13) % 360 }; }); tn.push(f.map(p => p ? p.s + ':' + p.d : '').join(',') + '=' + TN(f.filter(Boolean)).join(' ')); }
+    fs.writeFileSync(path.join(d, 'turns'), tn.join('/'));
+    assert.ok(tn.filter(q => !q.endsWith('=')).length > 100);
     const src = path.join(root, 'android/app/src/main/java/com/seagnal/app/tidewidget/TideWidgetDay.java');
     fs.writeFileSync(path.join(d, 'T.java'), `package com.seagnal.app.tidewidget; import java.util.*;
       public class T { static void eq(Object a, Object b) { if (!a.equals(b)) throw new AssertionError(a + " != " + b); }
-      public static void main(String[] x) { TimeZone.setDefault(TimeZone.getTimeZone("America/Los_Angeles"));
+      public static void main(String[] x) throws Exception { TimeZone.setDefault(TimeZone.getTimeZone("America/Los_Angeles"));
         List<TideWidgetDay.Event> e = Arrays.asList(new TideWidgetDay.Event(-34, 238, true), new TideWidgetDay.Event(346, -11, false), new TideWidgetDay.Event(748, 299, true), new TideWidgetDay.Event(1126, 74, false), new TideWidgetDay.Event(1455, 232, true));
         long t = 1798339800000L; // 2026-12-27 11:50 KST
         eq(TideWidgetDay.key(t, 0), "20261227"); eq(TideWidgetDay.key(t, 1), "20261228"); eq(TideWidgetDay.key(t, 5), "20270101"); eq(TideWidgetDay.minuteOfDay(t), 710); 
@@ -78,6 +83,8 @@ function fakeNative(kind) {
         for (String q : x[0].split(",")) { String[] p = q.split(":"); double v = TideWidgetDay.sunAltitude(t, Integer.parseInt(p[0]), 33.2333, 126.5667); if (Math.abs(v - Double.parseDouble(p[1])) > .01) throw new AssertionError("해 높이 " + q + " != " + v); }
         for (String q : x[1].split("/")) { String[] p = q.split("="); String[] n = p[0].split(","); double[] v = new double[n.length]; for (int i = 0; i < v.length; i++) v[i] = n[i].isEmpty() ? Double.NaN : Double.parseDouble(n[i]);
           StringBuilder j = new StringBuilder(); for (double[] o : TideWidgetDay.currents(v)) j.append((int) o[0]).append(o[2] == 0 ? "s" : "p"); eq(j.toString(), p.length > 1 ? p[1] : ""); }   // 정조·최강 고르기가 서버와 같다
+        for (String q : new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get(x[2]))).split("/")) { String[] p = q.split("=", -1), n = p[0].split(",", -1); double[] v = new double[n.length], dg = new double[n.length]; for (int i = 0; i < v.length; i++) { String[] k = n[i].split(":"); v[i] = n[i].isEmpty() ? Double.NaN : Double.parseDouble(k[0]); dg[i] = n[i].isEmpty() ? Double.NaN : Double.parseDouble(k[1]); }
+          StringJoiner j = new StringJoiner(" "); for (int m : TideWidgetDay.turns(v, dg)) j.add("" + m); eq(j.toString(), p[1]); }
         eq(TideWidgetDay.flowWord(67) + TideWidgetDay.flowWord(66) + TideWidgetDay.flowWord(33), "사리 쪽중간조금 쪽");
         warn(t); System.out.println("OK"); }
       static TideWidgetWarn.Warn w(String k, String l, boolean on, String ef) { return new TideWidgetWarn.Warn(k, l, k + "구역", on, "", ef, ""); }
@@ -96,7 +103,7 @@ function fakeNative(kind) {
         eq(TideWidgetWarn.when("2일 오전(09시~12시)", t), "1월 2일(토) 오전\\n09시~12시 사이"); eq(TideWidgetWarn.when("2026-12-26 15:00:00.0", t), "12월 26일(토) 15:00"); eq(TideWidgetWarn.when("추후 공지", t), "추후 공지"); eq(TideWidgetWarn.when("", t), "");
         eq(TideWidgetWarn.text(t), "2026년 12월 27일 11시 50분"); eq(TideWidgetWarn.text(0), ""); } }`);
     execFileSync('javac', ['-encoding', 'UTF-8', '-d', d, src, src.replace('Day.java', 'Warn.java'), path.join(d, 'T.java')], { stdio: ['ignore', 'ignore', 'pipe'] });
-    assert.ok(String(execFileSync('java', ['-Dfile.encoding=UTF-8', '-cp', d, 'com.seagnal.app.tidewidget.T', sun, cur], { stdio: ['ignore', 'pipe', 'pipe'] })).includes('OK'));
+    assert.ok(String(execFileSync('java', ['-Dfile.encoding=UTF-8', '-cp', d, 'com.seagnal.app.tidewidget.T', sun, cur, path.join(d, 'turns')], { stdio: ['ignore', 'pipe', 'pipe'] })).includes('OK'));
     fs.rmSync(d, { recursive: true });
   });
 

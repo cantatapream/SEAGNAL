@@ -635,8 +635,9 @@ router.get('/api/ocean/khoa-stream-nearest', async (req, res) => {
  * [GET /api/ocean/khoa-stream-day?lat=&lon=&date=YYYYMMDD]
  * 한 자리의 그날 조류(1시간 간격)와 정조·가장 센 때 — 조석 칸 「조류」 줄(tide_points_layer.js)이 부른다.
  * **받아 둔 칸만 쓴다(외부 호출 0)** — 칸이 지금~+72시간이라 오늘은 지금 이후만, 3일 뒤는 hours 가 빈다.
- * 응답: { success, date, km(가장 가까운 예측 칸까지 — 그날 칸이 없어도 받아 둔 다른 칸으로 잰다), hours:[{h, s(m/s), d(흘러가는 쪽 °)}], slack:[…], peak:[…] }
- * 계산: services/tidal_current_day.js(currentEvents) — 사용자 확정 2026-12-05 「조류시각 넣는게 좋겠어 안 처럼」
+ * 응답: { success, date, km(가장 가까운 예측 칸까지 — 그날 칸이 없어도 받아 둔 다른 칸으로 잰다), hours:[{h, s(m/s), d(흘러가는 쪽 °)}], slack:[{h, m(0시부터 몇 분)}], peak:[…] }
+ * slack = 물 방향이 바뀌는 때(앞뒤 날까지 이어서 본다). h 는 옛 화면이 쓴다
+ * 계산: services/tidal_current_day.js(turns · currentEvents) — 사용자 확정 2026-12-05 「조류시각 넣는게 좋겠어 안 처럼」
  */
 router.get('/api/ocean/khoa-stream-day', (req, res) => {
     const lat = parseFloat(req.query.lat), lon = parseFloat(req.query.lon), date = String(req.query.date || '');
@@ -663,9 +664,19 @@ router.get('/api/ocean/khoa-stream-day', (req, res) => {
         }
     }
     const ev = tidalDay.currentEvents(hours);
+    // 정조는 앞뒤 날까지 이어서 본다 — 없으면: 자정 앞뒤에 바뀌는 것이 빠지고, 오늘 남은 몇 시간만으로는 물이 오가는 길을 잘못 잡는다
+    const near = [];
+    for (let k = -1; k <= 1; k++) {
+        const t = new Date(Date.UTC(+date.slice(0, 4), +date.slice(4, 6) - 1, +date.slice(6) + k)).toISOString().slice(0, 10).replace(/-/g, '');
+        for (let h = 0; h < 24; h++) {
+            const e = k === 0 ? null : khoaCache.peekStream(t, h), p = k === 0 ? hours.find(x => x.h === h) : e && tidalDay.nearest(e.points, lat, lon);
+            if (p) near.push({ h: k * 24 + h, s: p.s, d: p.d });
+        }
+    }
+    const slack = tidalDay.turns(near).filter(m => m >= 0 && m < 1440).map(m => ({ h: Math.floor(m / 60), m: m }));
     res.set('Cache-Control', 'public, max-age=600');
     res.json({ success: true, date: date, km: at ? Math.round(tidalDay.km(lat, lon, at.lat, at.lon) * 10) / 10 : null,
-        hours: hours, slack: ev.slack, peak: ev.peak });
+        hours: hours, slack: slack, peak: ev.peak });
 });
 
 // ============================================================================

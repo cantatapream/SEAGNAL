@@ -1,7 +1,7 @@
 /**
  * ============================================================================
  * 파일명: services/tidal_current_day.js
- * 역할: 한 자리의 하루 조류(1시간 간격)에서 「정조(흐름이 가장 약해지는 때)」와 「가장 센 때」를 뽑는다.
+ * 역할: 한 자리의 하루 조류(1시간 간격)에서 「정조(물 방향이 바뀌는 때)」와 「가장 센 때」를 뽑는다.
  *       (초보자용: 조석 칸의 「조류」 줄 — 정조 약 04:00 · 가장 셈 약 07:00 0.9 m/s 북동 — 을 만드는 계산)
  * ----------------------------------------------------------------------------
  * [사용자 확정 2026-12-05 — 원문]
@@ -101,4 +101,44 @@ function currentEvents(series) {
     return out;
 }
 
-module.exports = { MIN_SWING, km, nearest, currentEvents };
+/** 반대쪽 흐름이 이만큼도 안 되면 방향이 바뀐 것으로 세지 않는다(m/s, 예측 값의 눈금이 0.01). */
+const MIN_TURN = 0.02;
+
+/**
+ * 정조 — 물이 흐르는 방향이 반대로 바뀌는 때(사용자 2027-01-01 「방향이 바뀌는 때로 고치기」 · 「위젯뿐만아니라 앱에서도 그렇게 반영해야」).
+ * currentEvents 의 slack(가장 약해지는 때)은 조금 무렵에 오르내림이 작아 통째로 빠졌다(부산 2027-01-01 04시·09시 40분).
+ * 물이 주로 오가는 길(주축)을 따라 본 유속이 +와 - 를 넘나드는 때를 두 시각 사이에서 비례로 잡는다. 한쪽으로만 흐르면 없다.
+ * 위젯의 TideWidgetDay.turns 와 같은 규칙이다(test_tide_widget.js 가 둘을 맞대어 본다). 한쪽을 바꾸면 다른 쪽도 바꾼다.
+ * 예: turns([{h:0,s:.3,d:90},{h:1,s:.1,d:90},{h:2,s:.1,d:270},{h:3,s:.3,d:270}]) → [90]
+ * @param {Array<{h:number, s:number, d:number}>} series 시각순. h 는 24 를 넘거나 음수여도 된다(앞뒤 날까지 이어 볼 때)
+ * @returns {number[]} h=0 부터 몇 분 뒤인가(10분 단위 — 1시간 간격 예측이라 어림이다)
+ */
+function turns(series) {
+    const pts = (series || []).filter(p => Number.isFinite(p.s) && Number.isFinite(p.d))
+        .map(p => ({ h: p.h, x: p.s * Math.sin(p.d * Math.PI / 180), y: p.s * Math.cos(p.d * Math.PI / 180) }));
+    const mean = k => pts.reduce((a, p) => a + p[k], 0) / pts.length, mx = mean('x'), my = mean('y');
+    let xx = 0, yy = 0, xy = 0;
+    for (const p of pts) { xx += (p.x - mx) ** 2; yy += (p.y - my) ** 2; xy += (p.x - mx) * (p.y - my); }
+    const way = Math.atan2(2 * xy, xx - yy) / 2;
+    for (const p of pts) p.v = p.x * Math.cos(way) + p.y * Math.sin(way);
+    const out = [];
+    for (let from = 0, to; from < pts.length; from = to) {
+        to = from + 1;
+        while (to < pts.length && pts[to].h === pts[to - 1].h + 1) to++;   // from..to-1 이 이어진 덩어리
+        const at = [];   // 이 칸과 다음 칸 사이에서 바뀐다
+        for (let i = from; i + 1 < to; i++) if (pts[i].v < 0 !== pts[i + 1].v < 0) at.push(i);
+        for (;;) {   // 잠깐 살짝 넘어갔다 돌아온 것은 흔들림이다 — 작은 것부터 앞뒤를 함께 지운다
+            let small = -1, low = MIN_TURN;
+            for (let k = 0; k + 1 < at.length; k++) {
+                const most = Math.max(...pts.slice(at[k] + 1, at[k + 1] + 1).map(p => Math.abs(p.v)));
+                if (most < low - 1e-9) { low = most; small = k; }   // 1e-9: 같은 크기일 때 계산 끝자리 차이로 서버와 위젯이 다른 것을 지우지 않게
+            }
+            if (small < 0) break;
+            at.splice(small, 2);
+        }
+        for (const i of at) out.push(Math.round((pts[i].h + pts[i].v / (pts[i].v - pts[i + 1].v)) * 6) * 10);
+    }
+    return out;
+}
+
+module.exports = { MIN_SWING, km, nearest, currentEvents, turns };
