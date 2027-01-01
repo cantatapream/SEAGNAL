@@ -1546,6 +1546,10 @@ reach_eval 20→**18** · xref 0. **기준선은 하나도 건드리지 않았�
 ## 작업 로그 (append-only · 최신이 위)
 > 형식: `### [YYYY-MM-DD HH:MM KST] 🟢착수 / ✅완료 — 제목` + 무엇을·어떻게·진행률·다음.
 
+### [2027-01-01 19:25 KST] ✅완료 — TideBED 키 3개 다시 찾음
+이 세션 2026-11-23 13:38 UTC 사용자 메시지(「1번키·2번키·3번키」)를 list_events 로 찾아 스크래치 .tidebed_keys(권한 600, 한 줄, 쉼표)에 저장 — 값은 저장소·기록에 없음. 확인: 3개·서로 다름·1번 = tide_collector.js 값. 컨테이너의 대화 기록 파일은 12-08 이후분뿐이라 처음엔 못 찾았다(정정). 02:41 KST 예약 지침을 이 파일 먼저 쓰게 고침(trig_01EFVcuTDmhBMiFHJohReWyS, 키당 15,000). 파일이 없어지면(새 컨테이너) 같은 방법으로 다시 찾는다.
+
+
 ### [2027-01-01 18:55 KST] ✅완료 — 조석 격자 수집 도구 준비 완료 — 첫 밤 02:41 KST 예약
 만든 것: ①local_server/scripts/build_tide_grid_points.py → client/tide_data/tide_grid/_points.txt.gz 445,435점(1km 해안 50,545 · 1km 먼바다 243,177 · 해안 0.5km 추가 151,713, 0.5km 칸 번호 i j + 종류 t, 해안부터) ②collect_tide_grid.js — 점 하나 TideBED 1번(min=10 하루치 144줄, 날짜 20270105 고정) → results/<KST날짜>.jsonl.gz 에 {i,j,s,ref,sh,a,b,r,h,msl} 한 줄, 끊겨도 이어받기, --budget(기본 15000 — 사용자 「키당 만 오천번씩 사용하고」)·--until 06:50·한도 응답 키 즉시 중단 ③test_collect_tide_grid.js 22 PASS(가짜 응답) — verify_all SUITES 등록·규칙집 재생성(스위트 213) ④tide_grid/README.md. verify_all: 새 스위트 ✅·V5-47 ✅. 남은 실패는 이번 변경과 무관(playwright-core·acorn 없음, 서버 미기동, test_parent_release_debounce 는 2026.12.31 시각이 지나 생긴 실패로 보임 — 이번 파일을 읽지 않는다). 키: 1번은 tide_collector.js 에 있음, 2·3번은 이 컨테이너·환경변수·이 세션 대화 어디에도 없음(확인함) — 사용자에게 환경 설정 TIDEBED_KEYS_EXTRA 요청. 한도: 기록은 키당 10,000(런북 4-1·운영 코드), 사용자는 20,000 이라 함 — 첫 밤 실측으로 판정. 예약: trig_01EFVcuTDmhBMiFHJohReWyS 2027-01-02 02:41 KST 이 세션 깨움.
 
