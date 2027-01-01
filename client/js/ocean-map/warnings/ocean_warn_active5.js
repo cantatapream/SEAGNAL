@@ -7,6 +7,7 @@
  *  - 사용하는 파일 : ocean_warn_active1~4.js(네임스페이스/_state/styler/버튼),
  *                    ocean_warn_zone.js(getMainLayer/getSubLayer/getSubFullName/getMainZoneName/refresh), data.js(seagnal:alerts-changed)
  *                    ocean_warn_gale.js(hitZone·setSelected·tryHandleClick — 육지 강풍·태풍 구역의 누름. 새 메뉴 화면은 바다와 같은 팝업 _showGaleBox)
+ *                    forecast/alerts/prelim_lapsed.js(lapsedZone·lapsedKid·LAPSED_PRELIM_MSG — 회색 「시간 지남」 구역의 상자 _showLapsedBox)
  *  - 서버 API      : 없음
  *  - 마크업        : 정보 박스(동적 생성), index2.html 지도 컨테이너
  *  - 나를 쓰는 곳  : window.OceanWarnActive.tryHandleClick — ocean_map.js handleMapClick; 자체 부트스트랩(이벤트 listener 등록)
@@ -581,6 +582,8 @@
                 ns._showChildBox(hit.fullName, hit.parent, evt.pixel);
                 return true;
             }
+            var lk0 = _lapsedOf(hit);
+            if (lk0) { ns._showLapsedBox(hit.fullName, lk0, true, evt.pixel); return true; }
             // 자식이 active 아닌 경우 — 기존대로 부모로 환원해서 부모 박스 표출
             var info = hit.parent ? state.activeMap[hit.parent] : null;
             if (info) ns._showBox(hit.parent, evt.pixel);
@@ -588,8 +591,9 @@
         }
 
         if (hit && hit.kind === 'main') {
-            var parentInfo = state.activeMap[hit.parent];
+            var parentInfo = state.activeMap[hit.parent], lp0 = _lapsedOf(hit);
             if (parentInfo) ns._showBox(hit.parent, evt.pixel);
+            else if (lp0) ns._showLapsedBox(hit.parent, lp0, false, evt.pixel);
             return true;
         }
 
@@ -621,9 +625,12 @@
         } else if (hit && hit.kind === 'sub') {
             var arr = ((window.appState && window.appState.coastalAlerts) || {})[hit.fullName] || [];
             if (arr.some(function (a) { return a && ns._resolvePaletteKey(a.warnType); })) show = function () { ns._showChildBox(hit.fullName, hit.parent, evt.pixel); };
+            else if (_lapsedOf(hit)) show = function () { ns._showLapsedBox(hit.fullName, _lapsedOf(hit), true, evt.pixel); };   // 예고시간이 지난 연안바다·평수구역(회색)
             else if (hit.parent && state.activeMap[hit.parent]) show = function () { ns._showBox(hit.parent, evt.pixel); };
         } else if (hit && hit.kind === 'main' && state.activeMap[hit.parent]) {
             show = function () { ns._showBox(hit.parent, evt.pixel); };
+        } else if (hit && hit.kind === 'main' && _lapsedOf(hit)) {
+            show = function () { ns._showLapsedBox(hit.parent, _lapsedOf(hit), false, evt.pixel); };                            // 예고시간이 지난 큰 해역(회색)
         }
         var ll = (typeof ol !== 'undefined' && ol.proj) ? ol.proj.toLonLat(evt.coordinate) : [0, 0];
         var at = { lon: ll[0], lat: ll[1], coord: evt.coordinate };
@@ -760,6 +767,75 @@
         state.box = box;
         _bindOutsideClose();
         if (_isOm()) _omDecorate(box, fullName, null);
+    };
+
+    /**
+     * 누른 구역이 회색 「시간 지남」이면 그 자료를, 아니면 null. 특보가 있는 구역은 회색이 아니다(3.js 의 칠하는 조건과 같다).
+     * 예: _lapsedOf({ kind:'sub', fullName:'경북남부앞바다중평수구역', parent:'경북남부앞바다' }) → { zone, type:'풍랑', tmFc, tmEf, expMs }
+     * @param {{kind:string, fullName?:string, parent:string}} hit _findHit 결과 @returns {object|null}
+     * [연계] ← tryHandleClick · _omHandleClick / → forecast/alerts/prelim_lapsed.js lapsedKid · lapsedZone
+     */
+    function _lapsedOf(hit) {
+        if (!hit) return null;
+        if (hit.kind === 'sub') {
+            var arr = ((window.appState && window.appState.coastalAlerts) || {})[hit.fullName] || [];
+            if (arr.some(function (a) { return a && ns._resolvePaletteKey(a.warnType); })) return null;
+            return typeof window.lapsedKid === 'function' ? window.lapsedKid(hit.fullName) : null;
+        }
+        if (!hit.parent || state.activeMap[hit.parent]) return null;
+        return typeof window.lapsedZone === 'function' ? window.lapsedZone(hit.parent) : null;
+    }
+
+    /**
+     * 회색 「시간 지남」 구역의 상자 — 첫 화면 목록의 회색 카드와 같은 내용(발표·예고시간·안내 글). 그 구역에 노란 테두리를 두른다.
+     * 예: _showLapsedBox('경북남부앞바다중평수구역', { type:'풍랑', tmFc:'2026년 12월 31일 04시 00분', tmEf:'2027년 01월 01일 새벽(00시~06시)' }, true, [120, 300])
+     *     → 「경북남부앞바다중평수구역 / • 풍랑 예비특보 시간 지남 / 발표 12월 31일 04시 / 예고시간 1월 1일(오늘) 00시~06시 / 예고한 시간에 특보가 발표되지 않았습니다 …」
+     * 사용자 2027-01-01: 시안(지도 회색 · 범례 한 줄 · 눌렀을 때 팝업) 확인 뒤 「반양하자」
+     * @param {string} name 구역 이름(큰 해역 또는 딸린 구역의 정식 이름) @param {object} z prelim_lapsed.js 가 준 자료 @param {boolean} isSub 딸린 구역인가 @param {Array<number>} pixel 누른 자리
+     * [연계] ← tryHandleClick · _omHandleClick / → _omDecorate(새 화면 — 가운데 팝업·[해당 해점 기상정보 보기]·뒤로가기) · 3.js _lapsedStyle(노란 테두리) · 닫기 _hideBox
+     */
+    ns._showLapsedBox = function (name, z, isSub, pixel) {
+        ns._hideBox();
+        state.selectedSubName = isSub ? name : null;
+        state.selectedZone = isSub ? null : name;
+        if (window.OceanWarnZone && typeof window.OceanWarnZone.refresh === 'function') window.OceanWarnZone.refresh();
+        var line = function (k, v) { return v ? '<div class="warn-active-line"><span class="warn-active-key">' + k + '</span><span class="warn-active-val">' + _esc(_fmtTime(v)) + '</span></div>' : ''; };
+        var box = document.createElement('div');
+        box.className = 'warn-active-box';
+        box.innerHTML = '<div class="warn-active-box-header">'
+            +   '<span class="warn-active-box-title">' + _esc(window.ZoneSplit && window.ZoneSplit.displayText ? window.ZoneSplit.displayText(name) : name) + '</span>'
+            +   '<button type="button" class="warn-active-box-close" aria-label="닫기">&times;</button>'
+            + '</div><div class="warn-active-box-body"><div class="warn-active-section"><div class="warn-active-item">'
+            +   '<div class="warn-active-line warn-active-type warn-active-lapsed">• ' + _esc(z.type || '') + ' 예비특보 시간 지남</div>'
+            +   line('발표', z.tmFc) + line('예고시간', z.tmEf)
+            +   '<div class="warn-active-lapsed-note">' + _esc(window.LAPSED_PRELIM_MSG || '') + '</div>'
+            + '</div></div></div>';
+        document.body.appendChild(box);
+        // 자리 — 옛 화면은 누른 곳 옆(_showChildBox 와 같은 규칙), 새 화면은 _omDecorate 가 가운데로 옮긴다
+        var mapEl = document.getElementById('ocean-map'), rect = mapEl ? mapEl.getBoundingClientRect() : { left: 0, top: 0 };
+        var pageX = rect.left + ((pixel && pixel[0]) || 0), pageY = rect.top + ((pixel && pixel[1]) || 0);
+        var left = pageX + 12, top = pageY + 12;
+        if (left + box.offsetWidth + 12 > window.innerWidth) left = pageX - box.offsetWidth - 12;
+        if (top + box.offsetHeight + 12 > window.innerHeight) top = pageY - box.offsetHeight - 12;
+        box.style.left = Math.max(8, left) + 'px';
+        box.style.top = Math.max(8, top) + 'px';
+        var closeBtn = box.querySelector('.warn-active-box-close');
+        if (closeBtn) closeBtn.addEventListener('click', ns._hideBox);
+        state.box = box;
+        _bindOutsideClose();
+        if (_isOm()) _omDecorate(box, name, null);
+    };
+
+    /**
+     * 「시간 지남」 목록이 특보 자료보다 늦게 도착했을 때 — 버튼·범례·칠을 다시 맞춘다. 회색도 특보도 다 없어졌으면 색칠 모드를 끈다.
+     * 예: 느린 통신망에서 특보가 먼저 그려진 뒤 회색 목록이 옴 → 그 구역이 회색으로 바뀌고 범례에 한 줄이 생긴다
+     * [연계] ← forecast/alerts/escalation.js loadZoneEscalations(늦게 온 때만 — 제때 오면 seagnal:alerts-changed 가 같은 일을 한다) / → _renderButton·_renderLegend·_deactivate(4.js)
+     */
+    ns.onLapsedChanged = function () {
+        if (state.active && !ns._hasAnyColorableActive()) { ns._deactivate(); return; }
+        ns._renderButton();
+        if (state.active && window.OceanWarnZone) window.OceanWarnZone.refresh();
+        if (state.active && typeof ns._renderLegend === 'function') ns._renderLegend();
     };
 
     /**
