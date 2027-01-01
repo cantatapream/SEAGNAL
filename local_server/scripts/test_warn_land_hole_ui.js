@@ -160,6 +160,41 @@ let status = { fresh: true, zones: [Z(SINAN, '주의보'), Z(HAMPYEONG, '주의�
             }, [JINDO, YEONGAM, HAENAM]);
             assert.ok(r.at && r.hit >= 5, S(r));
         });
+        // ── 부속 섬(2027-01-01) — 사용자: 「육상의 경우 부속도서가 표시되지 않는 문제가 있어」
+        await check('★부속 섬이 제 구역에 들어 있다 — 관매도·병풍도(진도) · 외연도(보령도서) · 우도(연평도.우도) · 입파도(화성) · 격렬비도(태안)', async () => {
+            const at = await G((pts) => { const fs = window.tm.getLayers().getArray().find((l) => l.getZIndex() === 45).getSource().getFeatures();
+                return pts.map((q) => { const c = ol.proj.fromLonLat(q), f = fs.filter((x) => { const e = [c[0] - 400, c[1] - 400, c[0] + 400, c[1] + 400]; return x.getGeometry().intersectsExtent(e); }); return f.map((x) => x.get('name')).join(); });
+            }, [[126.05, 34.235], [125.94, 34.14], [126.08, 36.225], [125.975, 37.609], [126.539, 37.105], [125.575, 36.617]]);
+            assert.deepStrictEqual(at, ['진도', '진도', '보령도서', '연평도.우도', '화성', '태안']);
+        });
+        await check('★구역 82곳 모두 전국 화면에서도 모양이 남고, 작은 섬은 덜어 낸다 · 확대하면 다 나온다', async () => {
+            await setLand(geo.features.map((f) => Z(f.properties.id, '주의보')));
+            const n = await G(() => { const L = window.tm.getLayers().getArray().find((l) => l.getZIndex() === 45), st = L.getStyle(), fs = L.getSource().getFeatures();
+                const c = (res) => fs.map((f) => st(f, res)[0].getGeometry().getPolygons().length); const far = c(1000), near = c(4);
+                return { min: Math.min.apply(null, far), far: far.reduce((a, b) => a + b), near: near.reduce((a, b) => a + b), all: fs.reduce((a, f) => a + f.getGeometry().getPolygons().length, 0) }; });
+            assert.ok(n.min >= 1 && n.far < 700 && n.near === n.all && n.all > 1500, S(n));
+        });
+        await check('★바다 색을 비울 고리는 화면 안의 것만, 너무 작은 섬은 빼고 준다(지도를 끌 때 끊기지 않게)', async () => {
+            const r = await G(() => { const e = ol.proj.transformExtent([125.8, 34.1, 126.4, 34.8], 'EPSG:4326', 'EPSG:3857'), rs = window.OceanWarnGale.filledRings(e, 150);
+                return { n: rs.length, bad: rs.filter((q) => { const b = ol.extent.boundingExtent(q); return !ol.extent.intersects(b, e) || Math.max(b[2] - b[0], b[3] - b[1]) < 8 * 150; }).length }; });
+            assert.ok(r.n > 5 && r.n < 200 && r.bad === 0, S(r));
+        });
+        await check('★육지 태풍의 흰 선은 고리를 한 번만 풀어 만든다(축척을 바꿔도 다시 복사하지 않는다)', async () => {
+            await setLand([Z(JINDO, '경보', { kind: '태풍' })]);
+            const n = await G((id) => { const L = window.tm.getLayers().getArray().find((l) => l.getZIndex() === 45), st = L.getStyle(), f = L.getSource().getFeatures().find((x) => x.get('id') === id), P = ol.geom.LinearRing.prototype, o = P.getCoordinates;
+                st(f, 101); let k = 0; P.getCoordinates = function () { k++; return o.call(this); }; const coast = st(f, 102)[1].getGeometry(); P.getCoordinates = o; return { k, lines: coast.getLineStrings().length }; }, JINDO);
+            assert.ok(n.k === 0 && n.lines > 0, S(n));
+        });
+        await check('경보의 작은 섬은 얇은 테두리로 따로 그린다 — 큰 조각 + 작은 조각 = 전체', async () => {
+            const r = await G((id) => { const L = window.tm.getLayers().getArray().find((l) => l.getZIndex() === 45), f = L.getSource().getFeatures().find((x) => x.get('id') === id), t = L.getStyle()(f, 101);
+                const isl = t.find((x) => x.getStroke() && x.getStroke().getWidth() === 0.8), n = (g) => g.getPolygons().length; return { big: n(t[0].getGeometry()), small: isl ? n(isl.getGeometry()) : 0, bigW: t[0].getStroke().getWidth() }; }, JINDO);
+            assert.ok(r.big > 0 && r.small > 20 && r.bigW === 2.2, S(r));
+        });
+        await check('구역 파일 — coast 가 가리키는 자리가 모두 있고, 크기가 2MB 아래다', async () => {
+            const bad = geo.features.filter((f) => f.properties.coast.some((u) => { const r = (f.geometry.coordinates[u[0]] || [])[u[1]]; return !r || u[2] < 0 || u[3] >= r.length || u[2] >= u[3]; }));
+            assert.deepStrictEqual(bad.map((f) => f.properties.name), []);
+            assert.ok(fs.statSync(path.join(A, 'gale_land_zones.geojson')).size < 2e6);
+        });
         await check('쪽 오류 없음', async () => { assert.deepStrictEqual(errs, []); });
     } catch (e) { console.error('❌ 시험 준비 실패', e); fail++; }
     finally { if (browser) await browser.close(); if (server) server.close(); }
