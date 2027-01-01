@@ -151,8 +151,9 @@ let status = { code: 200, body: { fresh: true, zones: [Z(YEOSU, '경보'), Z(GOH
         });
         await check('작은 섬(울릉도·독도)은 전국 화면에서 점도 찍는다 · 확대하면 점은 없다', async () => {
             const r = await G((id) => { const l = window.tm.getLayers().getArray().find((x) => x.getZIndex() === 45), f = l.getSource().getFeatures().find((x) => x.get('id') === id), st = l.getStyle();
-                return { far: st(f, 2000).length, near: st(f, 20).length, mainland: st(l.getSource().getFeatures().find((x) => x.get('name') === '여수'), 2000).length }; }, ULL);
-            assert.ok(r.far === 3 && r.near === 2 && r.mainland === 2, JSON.stringify(r));   // 그림 2개(칠 + 이름표) + 작을 때 점 1개
+                const dots = (z, res) => st(z, res).filter((x) => x.getImage()).length;
+                return { far: dots(f, 2000), near: dots(f, 20), mainland: dots(l.getSource().getFeatures().find((x) => x.get('name') === '여수'), 2000) }; }, ULL);
+            assert.ok(r.far === 1 && r.near === 0 && r.mainland === 0, JSON.stringify(r));   // 점(동그라미 그림)이 있는 줄만 센다
         });
         await check('★[2026-12-26 확정] 작은 섬의 점은 흰 테 없는 작은 점 — 주의보는 종류 색, 경보는 짙은 색, 발효 전은 속이 빈 고리 · 섬 모양은 그대로 그린다', async () => {
             // 사용자 원문: 「그런데 왜 이렇게 똥그랗게 표현된거야 ? 섬이?」 → 시안 셋(지금 / 실제 섬 모양만 / 흰 테 없는 작은 점) 가운데 「흰 테 없는 작은 점」
