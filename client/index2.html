@@ -1538,6 +1538,13 @@
         tr[data-type="gale"]    .wal-swatch[data-stage="warn"]     { background: repeating-linear-gradient(-45deg, transparent 0 4px, rgba(248,113,113,0.85) 4px 5px), rgba(34,197,94,0.42); border:2px solid rgb(21,128,61); }
         /* 종류 아래 작은 글(바다 · 육지 · 바다·육지) */
         .warn-active-legend-table .wal-where { display: block; font-size: calc(8.5px * var(--map-font-scale, 1)); font-weight: 500; color: #6b7280; line-height: 1.15; }
+        /* 예고시간이 지난 예비특보(회색 구역) — 표 아래 한 줄. 색은 지도(ocean_warn_active3.js _lapsedStyle)와 같다. 사용자 2027-01-01 시안 확인 */
+        .wal-lapsed { display: flex; align-items: center; gap: 5px; margin-top: 3px; padding-top: 3px; border-top: 1px solid rgba(0,0,0,0.12); font-size: calc(10px * var(--map-font-scale, 1)); color: #334155; white-space: nowrap; }
+        .wal-lapsed.solo { margin-top: 0; padding-top: 0; border-top: 0; }
+        .wal-lapsed-swatch { display: inline-block; width: 16px; height: 10px; border-radius: 3px; background: rgba(100,116,139,0.50); border: 1.5px dashed #475569; box-sizing: border-box; flex: none; }
+        /* 회색 「시간 지남」 구역을 눌렀을 때의 상자(ocean_warn_active5.js _showLapsedBox) */
+        .warn-active-type.warn-active-lapsed { color: #cbd5e1; }
+        .warn-active-lapsed-note { margin-top: 8px; padding: 8px 10px; border: 1px dashed rgba(148,163,184,0.5); border-radius: 8px; color: #b4bdca; font-size: calc(12px * var(--map-font-scale, 1)); line-height: 1.5; white-space: normal; }
         .warn-active-legend-table tr.wal-note td { font-size: 10px; color: #b45309; text-align: center; white-space: nowrap; }
         /* ── 휴대폰에서는 범례를 작게 — 사용자 확정 2026-12-27 (시안 「6안 · 가장 작게」) ──
          *   「범례의 크기가 좀 큰 것 같은데 … 여백이나 줄간격을 줄여서 범례를 조금 컴팩트하게」 → 시안 여섯 가지 가운데 「가장 작게로 진행하고」
@@ -5771,8 +5778,8 @@
     <script src="js/shared/utils/app_events.js?v=StatsB_20261214"></script><!-- 통계용 알림: 튜토리얼 대목 · 관심해역(하루 한 번) · 머문 시간 — 화면은 안 바뀐다 -->
     <script src="js/forecast/alerts/data.js?v=BuoyWave_20261229"></script>
     <!-- 격상 가능성(풍랑경보·태풍특보 변경 가능성) — 카드 🔺 뱃지·빨강 상자 (data.js 다음·render.js 앞, 2026-11-19) -->
-    <script src="js/forecast/alerts/escalation.js?v=LapsedKid_20270101"></script>
-    <script src="js/forecast/alerts/prelim_lapsed.js?v=LapsedKid_20270101"></script>
+    <script src="js/forecast/alerts/escalation.js?v=LapsedMap_20270101"></script>
+    <script src="js/forecast/alerts/prelim_lapsed.js?v=LapsedMap_20270101"></script>
     <script src="js/forecast/alerts/warning_delay.js?v=Delay_20261227"></script>
     <script src="js/forecast/alerts/zone_avg.js?v=ZoneMajor_20261205"></script>
     <script src="js/forecast/alerts/render.js?v=Lapsed_20261231"></script>
@@ -5849,13 +5856,13 @@
     <!-- 태풍 진로/예보 오버레이 + 재생 애니메이션 (의존: ocean_map.js + /api/typhoon) -->
     <script src="js/typhoon/ocean_typhoon.js?v=MapFont_20261211"></script>
     <!-- 활성 특보 색칠 모듈 (5개 파일 분할, 의존: ocean_warn_zone.js + data.js + ocean_map.js) -->
-    <script src="js/ocean-map/warnings/ocean_warn_active1.js?v=Dots_20261227"></script>
+    <script src="js/ocean-map/warnings/ocean_warn_active1.js?v=LapsedMap_20270101"></script>
     <script src="js/ocean-map/warnings/ocean_warn_active2.js"></script>
-    <script src="js/ocean-map/warnings/ocean_warn_active3.js?v=Dots_20261227"></script>
+    <script src="js/ocean-map/warnings/ocean_warn_active3.js?v=LapsedMap_20270101"></script>
     <!-- 강풍특보(육지 바닷가 82곳) 색칠 — 4·5 가 window.OceanWarnGale 을 부른다. [연계] /api/gale-zones · /api/gale-status -->
     <script src="js/ocean-map/warnings/ocean_warn_gale.js?v=Islets_20270101"></script>
-    <script src="js/ocean-map/warnings/ocean_warn_active4.js?v=Gale_20261225"></script>
-    <script src="js/ocean-map/warnings/ocean_warn_active5.js?v=Gale_20261225"></script>
+    <script src="js/ocean-map/warnings/ocean_warn_active4.js?v=LapsedMap_20270101"></script>
+    <script src="js/ocean-map/warnings/ocean_warn_active5.js?v=LapsedMap_20270101"></script>
     <script src="js/ocean-map/warnings/ocean_warn_vsby.js?v=PcMerge_20261214"></script>
     <script src="js/ocean-map/timeline/ocean_timeline.js"></script>
     <!-- 천기 (KMA 단기예보 PNG 오버레이): 토글 버튼 + 5개 서브버튼 + 슬라이더/재생 + 범례 + 클릭 팝업 -->

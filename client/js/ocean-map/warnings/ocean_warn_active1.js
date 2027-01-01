@@ -5,6 +5,7 @@
  *        부모 특보구역 클릭 시 정보 박스를 띄우는 모듈의 공통 기반.
  * [연계]
  *  - 사용하는 파일 : ocean_warn_zone.js(window.OceanWarnZone), data.js(seagnal:alerts-changed 이벤트·window.appState.alerts)
+ *                    forecast/alerts/prelim_lapsed.js(lapsedPrelims·lapsedKids — 예고시간이 지난 예비특보만 있어도 켤 수 있게, _hasLapsed)
  *  - 서버 API      : 없음
  *  - 마크업        : index2.html 우측 컨트롤 "🚨" 토글 버튼(#ocean-warn-zone-toggle-btn 연동)
  *  - 나를 쓰는 곳  : window.OceanWarnActive 네임스페이스 — active2~5.js 가 확장, 공개 API(tryHandleClick 등)는 active5.js 부착
@@ -198,9 +199,22 @@
             var info = state.activeMap[keys[i]];
             if (info && info.paletteKey) return true;
         }
+        // 예고시간이 지난 예비특보(회색)만 있어도 켤 수 있다 — 첫 화면 목록이 회색 카드만 있어도 보이는 것과 같게(사용자 2027-01-01 시안 확인)
+        if (ns._hasLapsed()) return true;
         // 강풍특보(육지 바닷가 구역)만 있어도 색칠 모드를 켤 수 있다 — 2026-12-25 강풍 추가(ocean_warn_gale.js)
         if (window.OceanWarnGale && window.OceanWarnGale.hasAny()) return true;
         return false;
+    };
+
+    /**
+     * 지금 「시간 지남」(예고시간이 발표 없이 지난 예비특보)인 해역이 하나라도 있나 — 큰 해역이든 연안바다·평수구역이든.
+     * 예: 경북남부앞바다 평수구역만 시간 지남 → true
+     * @returns {boolean}
+     * [연계] ← _hasAnyColorableActive · 4.js _renderLegend / → forecast/alerts/prelim_lapsed.js lapsedPrelims·lapsedKids
+     */
+    ns._hasLapsed = function () {
+        var a = typeof window.lapsedPrelims === 'function' ? window.lapsedPrelims() : [], b = typeof window.lapsedKids === 'function' ? window.lapsedKids() : [];
+        return a.length + b.length > 0;
     };
 
     /**

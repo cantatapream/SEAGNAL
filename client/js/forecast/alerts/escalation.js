@@ -45,6 +45,7 @@
             items = next;
             if (typeof w.setLapsedPrelims === 'function') w.setLapsedPrelims(j.lapsed, j.lapsedKids);   // 같은 응답에 실려 오는 「예고시간 지남」 예비(prelim_lapsed.js)
             if (late && typeof w.renderApp === 'function') w.renderApp();
+            if (late && w.OceanWarnActive && typeof w.OceanWarnActive.onLapsedChanged === 'function') w.OceanWarnActive.onLapsedChanged();   // 지도의 회색 「시간 지남」(ocean_warn_active5.js) — 제때 온 목록은 곧 이어지는 seagnal:alerts-changed 가 다시 그린다
         }).catch(function (e) { console.warn('[격상 가능성] 목록을 못 받음 — 앞서 받은 것으로 그린다:', e && e.message); });
         return Promise.race([got, new Promise(function (res) { setTimeout(function () { late = true; res(); }, WAIT_MS); })]);
     };

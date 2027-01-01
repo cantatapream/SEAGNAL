@@ -13,7 +13,7 @@
  *  - 사용하는 함수 : shared/utils formatWarningTime(시각 글) · core/zone_split.js ZoneSplit.displayName(보이는 이름) · alert_history.js showZoneBulletins(통보문 보기)
  *  - 마크업        : 없음(카드를 직접 만든다)
  *  - 나를 쓰는 곳  : escalation.js(setLapsedPrelims) · render.js renderApp(lapsedPrelims · createLapsedPrelimCard) · render_coastal.js createCoastalElement(lapsedKid · createLapsedKidItem) ·
- *                   pc-layout/pc_warn.js(lapsedPrelims · lapsedKid)
+ *                   pc-layout/pc_warn.js(lapsedPrelims · lapsedKid) · ocean-map/warnings/ocean_warn_active1·3·5.js(lapsedZone · lapsedKid · lapsedKids — 지도의 회색 칠과 팝업)
  * [로드 순서] escalation.js 다음, render.js 앞(index2.html)
  * ============================================================================
  */
@@ -45,6 +45,16 @@
      * [연계] ← render_coastal.js createCoastalElement · pc-layout/pc_warn.js — 부르는 쪽이 지금 특보가 없는 구역에만 쓴다
      */
     w.lapsedKid = function (fullName) { var n = norm(fullName); return kids.filter(function (z) { return live(z) && norm(z.zone) === n; })[0] || null; };
+
+    /**
+     * 지도(해양종합정보 「특보 현황」)용 — 그 큰 해역이 「시간 지남」인가 · 지금 「시간 지남」인 연안바다·평수구역 전부 · 안내 글.
+     * 예: lapsedZone('제주도남동쪽안쪽먼바다') → { zone, type:'풍랑', tmFc, tmEf, expMs } 또는 null · lapsedKids() → [{ zone:'경북남부앞바다중평수구역', … }]
+     * @param {string} name 큰 해역 이름 @returns {object|null}
+     * [연계] ← ocean-map/warnings/ocean_warn_active1.js(_hasLapsed) · 3.js(회색 칠) · 5.js(팝업) — 부르는 쪽이 지금 특보가 없는 구역에만 쓴다
+     */
+    w.lapsedZone = function (name) { var n = norm(name); return list.filter(function (z) { return live(z) && norm(z.zone) === n; })[0] || null; };
+    w.lapsedKids = function () { return kids.filter(live); };
+    w.LAPSED_PRELIM_MSG = MSG;
 
     /** 요소 하나(글은 textContent 로만). 예: el('span', 'color:#fff', '발표시각') */
     function el(tag, css, text) {
