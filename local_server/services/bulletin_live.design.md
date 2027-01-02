@@ -527,14 +527,14 @@ MMIS 수집기만 쓰는 자료 파일 이름 9개가 코드에 없어야 함(�
 
 **검사**
 
-- **지운 검사(10)** — MMIS 수집기·비교 기록·MMIS 강풍 저장만 보던 것: `test_child_confirm` · `test_ef_exact_refine` · `test_child_unknown_gate` · `test_crawler_shadow` · `test_gale_store` · `test_child_relevance` ·
-  `test_parent_release_debounce` · `test_bulletin_cancel_scanner` · `test_cancel_verdict_room` · `test_bulletin_compare`. 게이트의 스위트 283 → 273(`gen_rulebook` 재생성).
+- **지운 검사(10)** — MMIS 수집기·비교 기록·MMIS 강풍 저장을 불러 쓰던 것(⚠「…만 보던 것」이라고 처음 적은 것은 **틀렸다** — 아래 「독립 검토 (4단계)」 ①): `test_child_confirm` · `test_ef_exact_refine` · `test_child_unknown_gate` · `test_crawler_shadow` · `test_gale_store` · `test_child_relevance` ·
+  `test_parent_release_debounce` · `test_bulletin_cancel_scanner` · `test_cancel_verdict_room` · `test_bulletin_compare`. 게이트의 스위트 283 → 273 → **274**(옮긴 문항의 새 검사 `test_bulletin_push_kinds` — `gen_rulebook` 재생성).
   `test_bulletin_compare` 의 비교와 무관한 두 절(관리자 상태 창구에 `diff` 칸 없음 · 메인 화면 [MMIS][통보문] 버튼 없음 · 「일부 해역만」 카드 — 7문항)은 `test_bulletin_journal` G·H 로 옮겼다.
 - **수집기에서 빌려 쓰던 검사 → 공용 파일로**: `test_risk_time`(시각 다듬기) · `test_bulletin_push_child`(해역 이름표) · `test_traffic_history`(빈 구역 나무) · `test_bulletin_push`(종류 판정) · `test_push_open_log`(pushFloor 글자 → `bulletin_journal`).
 - **문항을 뺀 검사**: `test_zone_split` 135 → 114(MMIS 줄 → 스냅샷 · 옛 코드 접기 · 취소 보류실 · 취소 문구 · 관할 지방청 표 21문항 — 지운 코드의 문항. 통보문 쪽 구역 해석·묶음표·푸시·화면 문항은 그대로) ·
   `test_bulletin_live` 59 → 49(스위치 파일 3 · 수집기 그림자 6 · 비교 기록 글자 1 · 「MMIS 기준이면 …」 2 를 빼고 「상태 화면의 기준 칸」·「회색 카드 목록도 낡은 자료면 주지 않는다」 2 를 더함 — 뒤의 것은 고장을 넣어 보니 아무 검사도 못 잡아 더했다. 스위치가 하던 「기준선부터」는 옛 상태 파일(`active:false`)로 본다) ·
   `test_risk_collectors` 64 → 63 · `test_gale_risk_feed` 34 → 33(MMIS 강풍 저장 문항).
-- **`test_bulletin_no_mmis` ⑦(새)** — 지운 파일 8개가 없고, `local_server` 와 `watchdog` 의 모든 `.js`(검사 포함 639개)에서 `require(…)`·파일 이름 글자로 부르는 줄이 0곳임을 본다
+- **`test_bulletin_no_mmis` ⑦(새)** — 지운 파일 8개가 없고, `local_server`·`watchdog`·저장소 `scripts` 의 `.js`(검사 포함 650개 — `data`·`knowledge`·`raw` 폴더와 `client` 는 훑지 않는다)에서 부르는 줄이 0곳임을 본다. 서버 파일은 「지운 이름으로 끝나는 따옴표 글자」 전부, 검사 파일은 `require(…)`·`'이름.js'` 꼴
   (지운 파일을 부르는 줄이 하나라도 남으면 서버가 뜨다가 죽는다 — 이 검사가 없으면 검사에 안 걸리는 파일에 남은 한 줄을 아무도 모른다).
 
 **남겨 둔 것(지우지 않았다)**: 운영 볼륨의 옛 자료 파일(`weather_alerts_mmis.json` · `marine_*.json` · `child_bulletin_state.json` · `warning_source.json` · `gale_warnings_log.jsonl` — 읽거나 쓰는 코드가 없다, `git grep` 으로 확인) ·
@@ -550,3 +550,20 @@ MMIS 수집기만 쓰는 자료 파일 이름 9개가 코드에 없어야 함(�
 돌리는 도중에 두 개가 더 실패로 찍혔고 둘 다 고친 뒤 다시 돌려 통과를 확인했다: ①`test_bulletin_journal` — 위 독립 검토 ①을 고치던 순간의 일시 상태(코드만 고치고 문항은 아직이던 때. 지금 72 PASS)
 ②**`test_push_route_auth` — 3단계 커밋이 깨뜨린 것**이다(관리자 화면 파일의 캐시 번호를 `NoMmis_20270102` 로 올렸는데 이 검사가 허용 번호 목록을 들고 있다. 3단계 때 돌린 관련 묶음 85개에 이 검사가 빠져 있었다) → 목록에 번호를 더했다(31 PASS).
 2단계의 `test_admin_tidy` 에 이어 같은 꼴이 두 번째다 — **「관련 묶음」을 이름으로 골라 돌리면 빠지는 검사가 생긴다. 커밋 전에는 전체를 돌린다.**
+
+**독립 검토 (4단계 — 2027-01-02, 별도 에이전트 둘: 「동작이 정말 안 바뀌었나 · 서버가 뜨는가」 / 「검사의 구멍과 설계의 빈칸」)**
+
+- **A(동작 불변)**: 결함 **0건**. 지운 스위치 갈래가 3단계 커밋에서 닿을 수 없던 줄임을 확인(`warning_source` 가 상수 `isBulletin = () => true` · 실제 경로는 인자 없이 만든다) · 주요 모듈 15개가 `require` 만으로 던지지 않음 ·
+  구문 트리를 견줘 실행 코드가 바뀐 `.js` 는 의도한 8개뿐(나머지 수정 파일은 주석만) · 옛 감시자 ↔ 새 서버, 새 감시자 ↔ 옛 서버 모두 던지거나 잘못된 빨강을 내지 않음.
+- **B(검사 구멍)** — 아래. 하나씩 직접 다시 돌려 본 뒤 반영했다.
+
+| # | 지적 | 다시 확인한 결과 | 조치 |
+|---|---|---|---|
+| ① | **지운 `test_bulletin_compare` 의 A·A2 절(41문항)은 비교 기록이 아니라 살아 있는 푸시 종류 판정을 보던 것이다** — `templateOf`·`upTemplate`·`winKey`·`clrKey` 는 1단계에서 `bulletin_push` 로 옮겨 지금도 매분 푸시 종류를 정한다. 검사를 지우자 그 함수에 넣은 고장의 절반 이상이 안 잡힌다 | **맞다 — 내 분류가 틀렸다.** 판정 코드에 고장 42가지를 넣으니 남은 검사로는 26가지가 통과했다(2026-11-19 「격하 발효」 실사고의 방어 줄 · 「풍랑경보→태풍주의보 격상 발표」 포함) | 문항을 **`test_bulletin_push_kinds`(새 검사, 40문항)** 로 옮겼다 — MMIS 나무 펼치기·비교 표에 기대던 문항만 빼고, 「가상 푸시」 순서 문항(해제와 새 예비가 같은 1분 · 자식만 특보 부모 · 옛 예비 …)은 같은 판정 순서를 쓰는 **실제 길**(`viewOf → unitEvents`)로 돌린다(종전 기대값 그대로 통과). 옛 검사도 못 잡던 갈래 7곳에 문항을 더했다. 다시 넣으니 42가지 가운데 38가지가 잡히고, 남은 4가지는 `null` 대신 `undefined` 를 돌려주는 것뿐이라 동작이 같다 |
+| ② | `test_bulletin_no_mmis` ⑦ 이 `server.js` 90~213행을 통째로 못 본다 — 주석을 걷어내는 정규식이 줄 주석 안의 「`/api/*`」 를 블록 주석의 시작으로 읽는다(그 구간에 지운 파일을 부르는 줄을 넣어도 통과) | 맞다(재현) | 주석 걷어내기를 글자를 차례로 읽는 방식으로 바꿨다(문자열·줄 주석·블록 주석을 가른다). 문항 추가 — 줄 주석 안의 `/*` 뒤 코드가 보이는가 · `server.js` 의 줄머리 `require` 줄 수가 주석을 뺀 뒤에도 같은가 |
+| ③ | ⑦ 이 이 저장소에서 흔한 꼴을 못 잡는다 — `require(path.join(__dirname, '..', 'services', 'warning_source'))`(확장자 없음) · 백틱 · 명령 글자. 저장소 맨 위 `scripts/` 는 훑지도 않는다 | 맞다 | 서버·감시자·저장소 스크립트 파일은 「지운 이름으로 끝나는 따옴표 글자」를 다 잡게 넓혔다(예외는 기록 폴더 이름 `'data', 'bulletin_compare'` 하나) · 저장소 `scripts/` 도 훑는다. 검토자가 통과시킨 꼴 다섯(가려지던 구간 · `path.join` · 백틱 · 감시자 `import` · 종전 정규식으로 되돌리기)을 다시 넣어 **모두 잡힘**. 못 잡는 채 둔 꼴: 이름을 쪼개 이어 붙인 글자(`'warning_' + 'source'`) — 이 저장소에 그런 줄은 없다 |
+| ④ | `push_helpers` 의 `buildChildQualifier`·`_relevantChildren`(자식 괄호 글)을 지키던 검사(`test_child_relevance`·`test_child_unknown_gate`)가 없어졌는데 코드는 남아 있다 | 맞다. 다만 **통보문 길은 이 함수를 타지 않는다** — `bulletin_push` 가 괄호 글(`childState.note`)을 미리 지어 오고 `generateMessage` 는 그것이 있으면 이 함수를 부르지 않는다(`push_helpers.js` decorateZone). 남은 호출 길은 옛 변경 발송(`push_sender.processChanges` — 옛 세대 수집기·관리자 수동 수집) | 고치지 않았다 — 「남겨 둔 것」에 **검사 없이 남는다**고 적는다(아래). 이 함수들과 옛 변경 발송 길을 지울지는 옛 세대 수집기 정리와 함께 볼 일이다 |
+| ⑤ | 감시자 글 「앱의 특보 화면이 잠겨 있습니다」(`watchdog/src/report.mjs` 두 곳)가 사실과 다르다 — 앱은 2026-12-27 부터 잠그지 않고 안내 띠를 보인다 | 맞다(4단계 앞부터 있던 글 — A 검토도 같은 것을 짚었다) | 고치지 않았다(이번 범위 밖 — 보고에 올린다) |
+| ⑥ | `00_docs/operations/collect-fail-alert.md` 가 아직 MMIS 수집기가 매분 보고한다고 적는다 | 그 문단 머리에 「2027-01-02 없앤 항목의 설명 — 기록으로 남긴다」는 ⚠ 를 달아 둔 곳이다 | 그대로 |
+
+**「남겨 둔 것」에 덧붙임**: `push_helpers.buildChildQualifier`·`_relevantChildren` 은 **검사 없이** 남는다(위 ④ — 통보문 길은 타지 않는다).

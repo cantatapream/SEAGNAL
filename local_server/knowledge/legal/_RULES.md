@@ -268,7 +268,7 @@ bash scripts/refactor/verify_all.sh      # 게이트 + 스위트 전부
 | — | 서버 스모크 (대표 엔드포인트) | (`verify_all.sh` 안에서 바로) |
 | `V6` | API 자식 오염 가드 | (`verify_all.sh` 안에서 바로) |
 
-### ⓑ 테스트 스위트 273 개 — 같은 게이트가 이어서 돈다
+### ⓑ 테스트 스위트 274 개 — 같은 게이트가 이어서 돈다
 
 | 검사 이름 | 무엇을 못박나 |
 |---|---|
@@ -472,6 +472,7 @@ bash scripts/refactor/verify_all.sh      # 게이트 + 스위트 전부
 | `test_ai_compare_trial` | 「AI 비교 시험」(services/ai_compare_trial) · 관리자 창구(routes/bulletin_watch) · 화면 카드(client/js/admin/admin_bulletin_a… |
 | `test_bulletin_push` | 통보문 기준 푸시 묶기(services/bulletin_push) 검사 — 통보문 상태의 바뀜이 실제 앱 푸시와 같은 꼴(부모 해역 + 괄호 설명)로 묶이는가. |
 | `test_bulletin_push_child` | 통보문 기준 푸시 — 딸린 구역(평수구역·연안바다)만 바뀔 때의 발송과 해역 줄 괄호 검사(2026-12-09). |
+| `test_bulletin_push_kinds` | 통보문 기준 특보 푸시의 「종류 판정」 검사 — 앞 상태·지금 상태를 주면 어떤 푸시(발표·발효·해제·격상·시각 변경·연장 …)가 되는가. |
 | `test_prelim_lapsed` | 「예고시간 지남」 검사 — 예비특보가 발표도 취소도 없이 예고한 시간을 넘긴 때와, 실제로 취소된 때를 가르는가. |
 | `test_bulletin_live` | 통보문 기준 실행기(services/bulletin_live) · 늦어짐 안내 · 관리자 화면 검사. |
 | `test_bulletin_no_mmis` | 통보문 기준 특보(수집·계산·화면 파일·푸시)가 MMIS 수집기 쪽 파일을 부르지 않는지 지킨다. |

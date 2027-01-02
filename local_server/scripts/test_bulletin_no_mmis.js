@@ -54,7 +54,31 @@ const DYNAMIC_OK = [
 // 글자 그대로의 require — 괄호 앞뒤 빈칸·줄바꿈을 받는다. 예: require('./a') · require ( "../b" )
 const LITERAL = /\brequire\s*\(\s*(['"])([^'"\n]+)\1\s*\)/g;
 /** 주석을 뺀 소스(③⑥ 이 설명 글의 낱말에 걸리지 않게). URL 의 // 는 지키려고 앞 글자가 ':' 이면 두되, 그 밖의 줄 주석·덩어리 주석은 지운다. */
-const code = (src) => src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"`\\])\/\/.*$/gm, '$1');
+/**
+ * 주석을 뺀 코드 글자. 글자를 하나씩 읽어 문자열('…' "…" `…`)·줄 주석·블록 주석을 가른다(줄바꿈은 남겨 줄 수가 그대로다).
+ *   [2027-01-02 독립 검토] 종전에는 정규식 둘(블록 주석 → 줄 주석)이었다. 줄 주석 안의 「/api/*」 를 블록 주석의 시작으로 읽어
+ *   server.js 의 90~213행을 통째로 지운 채 검사했다(그 안에 지운 파일을 부르는 줄을 넣어도 통과 — 재현). 그래서 순서대로 읽는다.
+ *   정규식 글자(/…/)는 가르지 않는다 — 그 안의 따옴표 때문에 어긋나면 코드가 「문자열」로 남을 뿐, 지워지지 않는다(놓치는 쪽이 아니라 더 보는 쪽).
+ * 예: 「a(); // x /api/✱ y ⏎ require('./b');」 → 「a(); ⏎ require('./b');」 (✱ = 별표 — 이 머리말 안에 블록 주석을 닫는 글자를 적지 않으려고 바꿔 적었다)
+ * @param {string} src @returns {string}
+ * [연계] ← requiresOf · ⑦(이 파일)
+ */
+function code(src) {
+    let out = '', i = 0; const n = src.length;
+    while (i < n) {
+        const c = src[i], d = src[i + 1];
+        if (c === '/' && d === '/') { while (i < n && src[i] !== '\n') i++; continue; }
+        if (c === '/' && d === '*') { i += 2; while (i < n && !(src[i] === '*' && src[i + 1] === '/')) { if (src[i] === '\n') out += '\n'; i++; } i += 2; continue; }
+        if (c === "'" || c === '"' || c === '`') {
+            out += c; i++;
+            while (i < n && src[i] !== c) { if (src[i] === '\\') { out += src[i]; i++; } if (c !== '`' && src[i] === '\n') break; out += src[i]; i++; }
+            if (i < n && src[i] === c) { out += c; i++; }
+            continue;
+        }
+        out += c; i++;
+    }
+    return out;
+}
 
 /**
  * 파일 하나에서 시작해 require('./…')·require('../…') 를 끝까지 따라간다(함수 안에서 늦게 부르는 것도 글자로 잡는다).
@@ -148,13 +172,40 @@ for (const g of GONE) ok(`통보문 묶음의 따라가기에도 없다: ${g}`, 
     const SKIP = new Set(['node_modules', 'data', 'knowledge', '.git', 'raw', 'raw_2024']);
     const all = []; (function walk(d) { for (const e of fs.readdirSync(d, { withFileTypes: true })) { if (SKIP.has(e.name)) continue; const p = path.join(d, e.name); if (e.isDirectory()) walk(p); else if (/\.(js|mjs|cjs)$/.test(e.name)) all.push(p); } })(ROOT);
     const wd = path.join(ROOT, '..', 'watchdog'); if (fs.existsSync(wd)) (function walk(d) { for (const e of fs.readdirSync(d, { withFileTypes: true })) { if (SKIP.has(e.name)) continue; const p = path.join(d, e.name); if (e.isDirectory()) walk(p); else if (/\.(js|mjs|cjs)$/.test(e.name)) all.push(p); } })(wd);
+    const rs = path.join(ROOT, '..', 'scripts'); if (fs.existsSync(rs)) (function walk(d) { for (const e of fs.readdirSync(d, { withFileTypes: true })) { if (SKIP.has(e.name)) continue; const p = path.join(d, e.name); if (e.isDirectory()) walk(p); else if (/\.(js|mjs|cjs)$/.test(e.name)) all.push(p); } })(rs);
     const names = GONE.map((g) => path.basename(g, '.js'));
-    //   ① require('…이름') · require.resolve('…이름')  ② 파일 이름 글자('이름.js' — path.join·readFileSync 로 읽는 꼴). 자료 폴더 이름 'bulletin_compare'(.js 없음)는 파일이 아니다.
+    //   검사 파일(scripts/test_*): require('…이름') · require.resolve('…이름') · 파일 이름 글자('이름.js'). 「그 이름이 require 에 없다」를 보는 다른 검사의 정규식 글자는 부르는 것이 아니라 좁게 본다
+    //     (검사 파일이 지운 파일을 부르면 그 검사 자신이 뜨다가 죽어 게이트에 걸린다).
     const CALL = new RegExp("require(?:\\.resolve)?\\s*\\(\\s*['\"][^'\"\\n]*\\b(" + names.join('|') + ")(?:\\.js)?['\"]|['\"/](" + names.join('|') + ")\\.js['\"]");
+    //   그 밖의 파일(서버·감시자·저장소 스크립트): **지운 이름으로 끝나는 따옴표 글자**면 다 잡는다 — require(path.join(__dirname, '..', 'services', '이름'))(확장자 없음) ·
+    //     백틱 · execSync('node 이름.js') 꼴까지(독립 검토 2027-01-02: 좁은 꼴은 이것들을 놓쳤고, 이 저장소에 path.join 으로 부르는 줄이 실제로 많다).
+    //     하나뿐인 예외 = 기록 폴더 이름 'data', 'bulletin_compare'(파일이 아니라 자료 폴더 — services/bulletin_journal 이 종전 폴더를 이어 쓴다).
+    //     못 잡는 꼴: 이름을 쪼개 이어 붙인 글자('warning_' + 'source') — 이 저장소에 그런 줄은 없다.
+    const BROAD = new RegExp("['\"`][^'\"`\\n]*\\b(" + names.join('|') + ")(?:\\.js)?['\"`]");
+    const broadHit = (txt) => { const m = txt.replace(/'data',\s*'bulletin_compare'/g, "'data', ''").match(BROAD); return m ? m[1] : null; };
+    const isTest = (p) => /[\\/]scripts[\\/]test_[^\\/]*\.js$/.test(p);
     const hits = [];
-    for (const p of all) { if (p === __filename) continue; const m = code(fs.readFileSync(p, 'utf8')).match(CALL); if (m) hits.push(path.relative(path.join(ROOT, '..'), p) + ' ← ' + (m[1] || m[2])); }
-    ok(`.js 파일 ${all.length}개 어디에서도 지운 파일을 부르지 않는다`, all.length > 300 && hits.length === 0, hits.slice(0, 12));
-    ok('이 문항이 부르는 줄을 실제로 잡는다(잡는 힘)', CALL.test("const x = require('../marine_warning_crawler');") && CALL.test("fs.readFileSync(path.join(__dirname, '..', 'services', 'bulletin_compare.js'), 'utf8')") && CALL.test("require('./services/warning_source').isBulletin()") && !CALL.test("!/marine_warning_crawler|bulletin_compare/.test(code)") && !CALL.test("path.join(__dirname, '..', 'data', 'bulletin_compare')"));
+    for (const p of all) {
+        if (p === __filename) continue;
+        const c = code(fs.readFileSync(p, 'utf8'));
+        const hit = isTest(p) ? ((c.match(CALL) || []).slice(1).find(Boolean) || null) : broadHit(c);
+        if (hit) hits.push(path.relative(path.join(ROOT, '..'), p) + ' ← ' + hit);
+    }
+    ok(`.js 파일 ${all.length}개(local_server · watchdog · 저장소 scripts) 어디에서도 지운 파일을 부르지 않는다`, all.length > 300 && hits.length === 0, hits.slice(0, 12));
+    ok('이 문항이 부르는 줄을 실제로 잡는다(잡는 힘 — 검사 파일용 좁은 꼴)', CALL.test("const x = require('../marine_warning_crawler');") && CALL.test("fs.readFileSync(path.join(__dirname, '..', 'services', 'bulletin_compare.js'), 'utf8')") && CALL.test("require('./services/warning_source').isBulletin()") && !CALL.test("!/marine_warning_crawler|bulletin_compare/.test(code)") && !CALL.test("path.join(__dirname, '..', 'data', 'bulletin_compare')"));
+    ok('잡는 힘 — 서버 파일용 넓은 꼴: 확장자 없는 path.join · 백틱 · 명령 글자 · 함수 안 지연 require 를 잡고, 기록 폴더 이름·다른 이름은 안 잡는다',
+        broadHit("require(path.join(__dirname, '..', 'services', 'warning_source'))") === 'warning_source' && broadHit("path.join(__dirname, '../services/child_bulletin')") === 'child_bulletin' && broadHit('require(`./services/marine_client`)') === 'marine_client'
+        && broadHit("execSync('node marine_warning_crawler.js')") === 'marine_warning_crawler' && broadHit("const f = () => require('./config/zone_home_office').get();") === 'zone_home_office'
+        && broadHit("const DIR = path.join(__dirname, '..', 'data', 'bulletin_compare');") === null && broadHit("require('./services/bulletin_compare_x'); require('./my_warning_source2')") === null);
+    //   주석을 잘못 걷어 코드가 통째로 가려지면(종전 — server.js 90~213행) 위 문항은 조용히 통과한다. 줄 주석 안의 「/api/*」 뒤에 오는 require 가 보이는지 본다.
+    ok('주석 걷어내기: 줄 주석 안의 「/*」 가 뒤 코드를 가리지 않는다 · 블록 주석·줄 주석은 빠지고 문자열 안의 // 는 남는다 · 줄 수는 그대로',
+        /require\('\.\/services\/warning_source'\)/.test(code("// 동적 응답(/, /api/*, /uploads/* 등)\nconst z = require('./services/warning_source');\n/* 끝 */")) && !/옛|끝/.test(code("/* 옛 */ a(); // 끝\nb('http://x//y');")) && /b\('http:\/\/x\/\/y'\)/.test(code("/* 옛 */ a(); // 끝\nb('http://x//y');"))
+        && code('a\n/* 1\n2\n3 */\nb // c\nd').split('\n').length === 6);
+    {
+        const sv = fs.readFileSync(path.join(ROOT, 'server.js'), 'utf8'), seen2 = code(sv);
+        const want = (sv.match(/^\s*(?:const|let|var)\s+[^=\n]+=\s*require\(/gm) || []).length, got = (seen2.match(/^\s*(?:const|let|var)\s+[^=\n]+=\s*require\(/gm) || []).length;
+        ok(`server.js 의 줄머리 require ${want}줄이 주석을 뺀 뒤에도 다 보인다(가려진 구간 없음)`, want > 10 && got === want, [want, got]);
+    }
     // 워크플로·스케줄러에 MMIS 특보 수집용 계정 변수·수집기 이름이 남지 않는다
     const sch = code(fs.readFileSync(path.join(ROOT, 'scheduler.js'), 'utf8'));
     ok('scheduler.js 에 MMIS 특보 수집기·비교 기록·스위치 이름이 없다', !/marine_warning_crawler|marineWarningCrawler|bulletin_compare|warning_source/.test(sch));
