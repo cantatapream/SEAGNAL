@@ -1554,6 +1554,13 @@ reach_eval 20→**18** · xref 0. **기준선은 하나도 건드리지 않았�
 ## 작업 로그 (append-only · 최신이 위)
 > 형식: `### [YYYY-MM-DD HH:MM KST] 🟢착수 / ✅완료 — 제목` + 무엇을·어떻게·진행률·다음.
 
+### [2027-01-02 23:17 KST] ✅완료 — MMIS 걷어내기 후속 — PR #1890 머지 · 운영 배포 확인 · 「등급 같은 변경은 지금대로」 확정
+【머지】 사용자 「머지하고 등급 같은 변경은 지금대로 유지」 → PR #1890 을 2027-01-02 23:08 KST 머지(병합 커밋 16e7f5f9c · 검사가 통과한 head 54f5788d2 일 때만 합치게 sha 지정). PR 의 CI(verify_all.sh 전체 실행)는 21:47 KST 통과 — 기록 끝 「실패·악화 항목 총정리」 비어 있음 · 검사 묶음 278개 통과 줄 · 「견본 특보 파일 넣기」 스텝이 깃허브에서 처음 실제로 돌았고 화면 「발효 19건·발표 4건·카드 21장·자식 특보 뱃지 11개」가 견본과 일치.
+【배포 확인(GET 만)】 감시자(Cloudflare) 배포 성공 · 서버(Fly) 배포 성공. 운영 /api/health startedAt 2027-01-02 23:15:13 KST · build 0360ec26(직전 04419946). 특보 파일이 재시작 뒤 23:16:27 KST 에 갱신됨(부모 48 · 발효 35 · 자식 24) → 통보문 특보 정상. 화면이 새 판을 내줌(admin.js·admin_collect.js ?v=NoCollectTest_20270102 · risk_sheet.js ?v=20270102chg2), 운영 admin_collect.js 에 옛 창 함수 0. 지운 관리자 주소는 열쇠 없이 401(관리자 열쇠 검사가 먼저라 404 인지는 운영에서 확인하지 않았다 — 시험 서버에서는 로그인 뒤 404 확인).
+【결정 확정】 등급이 같은 변경도 위험예측·브리핑에서 「변경 예정」으로 부른다(코드 변경 없음 · 검사 G6 이 고정). risk-forecast/README.md 에 사용자 원문과 함께 적음.
+【남은 것】 머지 뒤 main 게이트 실행 53308280497 이 진행 중(23:17 KST 기준) — 끝나면 결과 확인. 이 기록과 README 한 줄·MEMORY 는 머지 뒤 작업 가지에 올린 것이라 main 에는 아직 없다(다음 PR 에 실려 간다). 미확인: 양양 15곳 「양양산지」의 실제 특보 적용, AI 가 「변경 예정」을 「예비특보」로 옮겨 쓰는지. 범위 밖으로 남긴 것: 옛 1세대 수집기 파일 · 「수집 오류」 탭 · 해상 전망 수집 주소.
+
+
 ### [2027-01-02 21:03 KST] ✅완료 — MMIS 걷어내기 후속 5가지 + 옛 「특보 수집 테스트」 제거 — PR #1890 올림(머지 전 · CI 대기)
 【가지·PR】 claude/mmis-removal-survey-179884593320330 (main ffa6c4ef8 위) → PR https://github.com/cantatapream/SEAGNAL/pull/1890 (2027-01-02 밤, 열림). 사용자 「3 추천대로」= PR 올리기까지. **머지 승인은 아직 없다** — CI(전체 검증 게이트) 결과를 보고한 뒤 다시 여쭌다. 운영에는 아직 아무것도 반영되지 않았다.
 【든 것】 ①a57d65cc7 위험예측 강풍 구역을 위치·구역 번호로(risk_spot_gale_zones.json · test_risk_gale_zones) ②f14886b01+62012bc07 「변경 예정」(위험예측 risk_store.warningsFor·galeFor, 브리핑 station_briefing_rules v27 — 특보 카드·통보문·푸시는 손대지 않음 · test_warn_change_word 57문항) ③bcd6a4347 감시자 글 ④657a7630b+85087f97d 관리자 「특보 수집 테스트」 제거(서버 주소 11개: crawl-status·crawl-toggle·alerts-reset·children-reset·reports·report-collect·reports-collect-all·processed-reports·report-cache·test-alerts·test-cleanup / 화면 admin_collect.js 창 코드·admin.js renderCollectTestSubTab / simulate_baseline 전역 함수 27개 이름 / test_no_collect_test 13문항) ⑤39ffb29cb+ecc4398ee CI 견본 특보 파일(build_ci_warn_sample.js --install · SIM_EXPECT_WARNINGS=1 · simulate.js 특보 시나리오는 CI 에서 수까지 맞춤 · test_ci_warn_sample 20문항).
