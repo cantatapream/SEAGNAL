@@ -268,7 +268,7 @@ bash scripts/refactor/verify_all.sh      # 게이트 + 스위트 전부
 | — | 서버 스모크 (대표 엔드포인트) | (`verify_all.sh` 안에서 바로) |
 | `V6` | API 자식 오염 가드 | (`verify_all.sh` 안에서 바로) |
 
-### ⓑ 테스트 스위트 275 개 — 같은 게이트가 이어서 돈다
+### ⓑ 테스트 스위트 276 개 — 같은 게이트가 이어서 돈다
 
 | 검사 이름 | 무엇을 못박나 |
 |---|---|
@@ -478,6 +478,7 @@ bash scripts/refactor/verify_all.sh      # 게이트 + 스위트 전부
 | `test_bulletin_no_mmis` | 통보문 기준 특보(수집·계산·화면 파일·푸시)가 MMIS 수집기 쪽 파일을 부르지 않는지 지킨다. |
 | `test_gale_risk_feed` | 통보문 강풍 → 위험예측 파일(services/gale_risk_feed.js) 검증 |
 | `test_risk_gale_zones` | 관광지 → 강풍 특보구역 번호 표(config/coastal_safety/risk_spot_gale_zones.json) 검증 |
+| `test_warn_change_word` | 「예비특보」와 「변경 예정」을 가르는 규칙 검증 |
 | `test_bulletin_journal` | 통보문 특보 기록(services/bulletin_journal — 통보문 상태 바뀜 · 실제로 나간 푸시)과 그것을 읽는 창구·스케줄 연결 검사. |
 | `test_regional_sea_ui` | 「지방기상청 단기 전망」 칸(2026-11-19 종전 「종합 예보」 칸 + 지방청 카드를 한 단계로)의 모양을 실제 Chromium 으로 index2.html 전체를 띄워 본다(2026-11-19 … |
 | `test_zone_trend_ui` | 특보 카드 뱃지의 오르내림 화살표를 실제 화면(Chromium)으로 본다. |

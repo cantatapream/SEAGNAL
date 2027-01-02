@@ -120,10 +120,15 @@ function createStore({dir=io.DEFAULT_DIR,dataDir=path.join(ROOT,'data'),configDi
     function warnZoneOf(x){return x&&x.warnZone?require('./warn_zone_cells').currentZoneName(x.warnZone,[Number(x.lon),Number(x.lat)]):x?.warnZone;}
     /** 나무에서 부모와 자식 표출 블록을 각각 꺼낸다. 예: 자식null은 부모 특보로 채우지 않는다. @returns {Map} [연계] ← warningsFor */
     function flattenWarnings(){if(cache.warningMap)return cache.warningMap;const out=new Map();const visit=(n)=>{if(!n||typeof n!=='object')return;for(const [name,v]of Object.entries(n)){if(v&&typeof v==='object'&&Object.hasOwn(v,'children')){out.set(zoneName(name),{name,block:v});for(const [child,b]of Object.entries(v.children||{}))out.set(zoneName(child),{name:child,block:b});}else visit(v);}};visit(cache.warnings.data?.current);cache.warningMap=out;return out;}
-    /** 한 구역의 자료상/가정 특보 상태를 가져온다. 예: 해상 예비21시부터 가정, 연안은 예비 그대로; assume=false면 해상도 예비를 승격하지 않는다. @param {string} zone @param {string} t @param {boolean} sea @param {string} [child] @param {boolean} [assume=sea] 예비 가정 여부 @returns {array} [연계] ← details */
+    /** 한 구역의 자료상/가정 특보 상태를 가져온다. 예: 해상 예비21시부터 가정, 연안은 예비 그대로; assume=false면 해상도 예비를 승격하지 않는다.
+     * 다가오는 것(upcoming) 가운데 **지금 특보가 있는 구역의 정식 등급(주의보·경보)** 은 예비특보가 아니라 발효 전인 변경이다 → change:true 를 붙인다(화면·브리핑이 「변경 예정」으로 적는다. 판정·가정은 예비와 같다).
+     *   사용자 2027-01-02 「아예 특보가 없는 상태에서 특보가 언제발효될것으로 예상된다라는게 나오면 예비특보가 맞지만 특보가 있는 상태에서 … 변경이 나오면 그것은 변경이야.」
+     *   지금 특보가 없는 구역의 다가오는 것(등급 「예비」)과, 지금 특보 위에 온 기상청 예비특보(등급 「예비」)는 그대로 예비특보다.
+     * @param {string} zone @param {string} t @param {boolean} sea @param {string} [child] @param {boolean} [assume=sea] 예비 가정 여부 @returns {array} [연계] ← details */
     function warningsFor(zone,t,sea,child,assume=sea){const map=flattenWarnings(),end=(sea?T.timeline(clock(),1,2,23):coastTimeline(clock())).at(-1);
         const entry=map.get(zoneName(child||zone));if(!entry||!entry.block)return[];const b=entry.block;
-        const blocks=(Object.hasOwn(b,'current')||Object.hasOwn(b,'upcoming'))?[b.current,b.upcoming?{...b.upcoming,preliminary:true}:null]:[b];
+        const formal=x=>!!x&&/주의보|경보/.test(String(x.wrnLvlNm||x.wrnLvl||x.level||x.lvl||''));
+        const blocks=(Object.hasOwn(b,'current')||Object.hasOwn(b,'upcoming'))?[b.current,b.upcoming?{...b.upcoming,preliminary:true,...(formal(b.current)&&formal(b.upcoming)?{change:true}:{})}:null]:[b];
         return blocks.map(w=>T.warningAt(w,t,clock(),end,{assumePreliminary:assume})).filter(Boolean);}
     /** 특보 한 건의 기상청 시각(발표 tmFc · 발효/발효 예정 tmEf · 해제 예고 clrNtcTm→tmCc→tmYn→tmEd)을 원문 글자에서 읽는다 — 못 읽으면 null(지어내지 않는다).
      * 글자 해석은 해상 상세·브리핑과 같은 marine_fusion.warnTime(날짜가 없는 「21시」만의 글자는 null, 범위는 {range:true}). 해제 예고는 발효 중 특보만.
@@ -137,15 +142,18 @@ function createStore({dir=io.DEFAULT_DIR,dataDir=path.join(ROOT,'data'),configDi
      * 예: coastWarnings('one') → {zones:{warn:'인천·경기남부앞바다',gale:'옹진군'},warnings:[{name:'풍랑주의보',type:'풍랑',level:'주의보',state:'발효',source:'mmis',issued,effective,release}]}
      * @param {string} id - 관광지 id @returns {object} [연계] ← station_briefing_inputs.collectLand / → warningsFor·galeFor·warnTimes */
     function coastWarnings(id){refresh();const p=staticTable?.spots?.find(p=>p.id===id);if(!p)throw Object.assign(new Error('관광지 없음'),{status:staticTable?404:503});const t=T.isoKst(clock()),out=[];
-        const add=(w,source)=>{const state=w.state==='발효'?'발효':'예비';out.push({name:w.type+w.level,type:w.type,level:w.level,state,source,...warnTimes(w,state)});};
+        const add=(w,source)=>{const state=w.state==='발효'?'발효':'예비';out.push({name:w.type+w.level,type:w.type,level:w.level,state,...(state==='예비'&&w.change?{change:true}:{}),source,...warnTimes(w,state)});};
         if(sources().warnings.status==='ok')for(const w of warningsFor(warnZoneOf(p),t,false))add(w,'mmis');
         if(sources().gale.status==='ok')for(const w of galeFor(p,t))add(w,'gale');
         return{zones:{warn:warnZoneOf(p)||null,gale:galeZones?.zoneNames?.[galeZones.spots?.[p.id]]||null},warnings:out};}
     /** 관광지 육상강풍을 연결한다 — 관광지의 강풍 구역 **번호**(risk_spot_gale_zones.json)와 강풍 행의 구역 번호(zoneCd)가 같을 때만.
      * 이름으로 맞추던 때(2027-01-02 까지)는 485곳이 안 붙고(통보문은 「강릉평지」인데 표는 「강릉」) 48곳이 이름만 같은 다른 지역(강원 고성 ↔ 경남 고성)과 붙었다.
      * 예: 낙산사(L1022320 양양산지) + 행 {zoneCd:'L1022320',lvl:'주의보'} → [{type:'강풍',level:'주의보',state:'발효',…}] / 표에 없는 관광지 → []
+     * 다가오는 것(예비 쪽 목록)으로 읽는 행 셋: ① 기다리는 변경(src 'bulletinReady' — 지금 특보 위의 발효 전 등급 변경 → change:true 「변경 예정」)
+     *   ② 등급 글자에 「예비」 ③ **발표됐지만 발효 시각이 아직인 행**(2027-01-02 — 종전에는 발효 전인데 「발효 중」으로 보였다. 바다 특보는 이미 이렇게 읽는다).
      * @param {object} spot @param {string} t @returns {array} [연계] ← coastDetail·coastWarnings / 표: scripts/build_risk_gale_zones.js / 행: gale_risk_feed.rowsOf */
-    function galeFor(spot,t){const id=galeZones?.spots?.[spot.id];if(!id)return[];return(cache.gale.data?.rows||[]).filter(r=>r.live&&r.zoneCd===id).map(r=>T.warningAt({...r,type:'강풍',level:r.lvl.includes('경보')?'경보':r.lvl.includes('예비')?'예비':'주의보',preliminary:r.src.endsWith('Ready')||r.lvl.includes('예비')},t,clock(),coastTimeline(clock()).at(-1),{assumePreliminary:false})).filter(Boolean);}
+    function galeFor(spot,t){const id=galeZones?.spots?.[spot.id];if(!id)return[];return(cache.gale.data?.rows||[]).filter(r=>r.live&&r.zoneCd===id).map(r=>{const ready=r.src.endsWith('Ready'),ef=ready||r.lvl.includes('예비')?null:T.parseMmisTime(r.tmEf,clock());
+        return T.warningAt({...r,type:'강풍',level:r.lvl.includes('경보')?'경보':r.lvl.includes('예비')?'예비':'주의보',preliminary:ready||r.lvl.includes('예비')||!!(ef&&ef.start>clock()),...(r.src==='bulletinReady'?{change:true}:{})},t,clock(),coastTimeline(clock()).at(-1),{assumePreliminary:false});}).filter(Boolean);}
     /** 자료별 성공·낡음·오류를 분리한다. 예: 파일이 있어도 마지막 요청실패는 error. @returns {object} [연계] ← API responses */
     function sources(fresh=false){refresh(fresh);if(cache.sourceInfo)return cache.sourceInfo;const now=clock(),date=io.day(now),out={};
         for(const key of ['warnings','gale','zoneForecasts','swell','ripCurrent','congestion','accident','tourConcentration','events']){
@@ -210,7 +218,7 @@ function createStore({dir=io.DEFAULT_DIR,dataDir=path.join(ROOT,'data'),configDi
     function coastScore(id,t){refresh();const p=staticTable?.spots?.find(p=>p.id===id);if(!p)throw Object.assign(new Error('관광지 없음'),{status:staticTable?404:503});t=validateTime(t,false);const memo=resultKey('coast',t,id);if(detailCache.has(memo))return detailCache.get(memo);const d=T.dateKey(t),f=forecast(p.major,t),src=sources(),cr=src.tourConcentration.status==='ok'?cache.tourConcentration.data?.values?.[id]?.[d]:null,crBase=src.tourConcentration.status==='ok'?cache.tourConcentration.data?.avg30?.[id]||null:null;const eventMonth=cache.events.months[d.slice(0,7)];const events=src.events.months[d.slice(0,7)]?.status==='ok'&&eventMonth?.month===d.slice(0,7)?eventMonth.events.filter(e=>e.spotId===id&&e.start<=d&&e.end>=d):null;
         const warning=warningsFor(warnZoneOf(p),t,false).concat(galeFor(p,t));const r=S.scoreCoast({t,now:clock(),spot:p,concentration:typeof cr==='number'?cr:null,concentrationBase:crBase,events,swell:swell(p.coastCell,t),rip:ripFor(p.ripBeach,t),warnings:warning,...f});
         // times: 특보마다 기상청이 준 발표·발효(예정)·해제 예고 시각(warnTimes) — 시트·브리핑이 칸 대신 실제 시각을 쓴다(2026-10-16 결정 1).
-        const notices=[];if(r.notices.effective.length||r.notices.prelim.length)notices.push({key:'warning',effective:r.notices.effective.map(w=>w.type+w.level),prelim:r.notices.prelim.map(w=>w.type+w.level),times:r.notices.prelim.map(w=>({name:w.type+w.level,state:'예비',...warnTimes(w,'예비')})).concat(r.notices.effective.map(w=>({name:w.type+w.level,state:'발효',...warnTimes(w,'발효')})))});if(r.notices.windMs!==null)notices.push({key:'drift',windMs:r.notices.windMs,target:r.notices.driftTarget});
+        const notices=[];if(r.notices.effective.length||r.notices.prelim.length)notices.push({key:'warning',effective:r.notices.effective.map(w=>w.type+w.level),prelim:r.notices.prelim.map(w=>w.type+w.level),times:r.notices.prelim.map(w=>({name:w.type+w.level,state:'예비',...(w.change?{change:true}:{}),...warnTimes(w,'예비')})).concat(r.notices.effective.map(w=>({name:w.type+w.level,state:'발효',...warnTimes(w,'발효')})))});if(r.notices.windMs!==null)notices.push({key:'drift',windMs:r.notices.windMs,target:r.notices.driftTarget});
         const rows=r.factors.map(x=>({...x,key:x.key==='concentration'?'people':x.key,used:x.applied, ...(x.key==='hazard'?{zones:(x.zones||[]).map(z=>({id:z.id,place:z['장소명'],shape:z['장소형태'],class:z['구역분류'],addr:z['주소'],police:z['관할파출소'],office:officeOf(z['관할파출소'],{office:z['소속서']})}))}:{}),...(x.key==='event'&&x.events?.length?{src:x.events[0].src,sourceType:x.events[0].sourceType||'gemini',contentId:x.events[0].contentId||null,dateRange:[x.events[0].start,x.events[0].end]}:{})}));
         // 과제4: 행사·특보가 '없음'이면 자료 파일은 정상(ok)+빈 목록이라 missing 에 들지 않는다. 받지 못했을 때(missing/stale/error)만 아래에서 들어간다.
         // 이안류 비수기(offseason)는 정상 상태라 반환 직전에 missing 에서 뺀다.
@@ -234,13 +242,13 @@ function createStore({dir=io.DEFAULT_DIR,dataDir=path.join(ROOT,'data'),configDi
      * 같은 안내(특보는 이름+발효/예비, 표류는 하나)가 이어진 칸에 있으면 하나로 묶는다(from=첫 칸·to=끝 칸 시각). 끊겼다 다시 나오면 따로. 순서는 처음 나온 칸 → 그 칸 안 예비·발효·표류 순.
      * 표류 windMs 는 묶은 칸 중 가장 센 바람. 표류 target(대상 말 — risk_score.driftTarget, 칸 시각의 KST 달 · §11.10.36)은 그날 칸이 모두 같은 날이라 같은 달 — 첫 칸 것.
      * 특보는 기상청 시각도 함께 준다(2026-10-16 결정 1, 사용자 *"발표, 발효, 해제의 시각은 이미 기상청으로부터 제공이 되는 거니까 그 시각에 맞춰서 그냥 표출"*):
-     *   issued(발표)·effective(발효/발효 예정 — 예비특보는 이것이 예정 시각)·release(해제 예고, 발효만) = 그 묶음 첫 칸 특보의 warnTimes. 못 읽은 시각은 null → 화면은 그때만 칸 시각(「칸 기준」).
+     *   issued(발표)·effective(발효/발효 예정 — 예비특보는 이것이 예정 시각)·release(해제 예고, 발효만) = 그 묶음 첫 칸 특보의 warnTimes. change:true = 예비가 아니라 발효 전인 변경(화면 「변경 예정」 — 2027-01-02). 못 읽은 시각은 null → 화면은 그때만 칸 시각(「칸 기준」).
      * 예: 칸 [12:17,15,18,21] 중 15·18시에 풍랑주의보 발효, 21시에 바람 9m/s →
      *     [{key:'warning',name:'풍랑주의보',state:'발효',from:'…T15:00…',to:'…T18:00…',issued:{…},effective:null,release:{start,end,range}},{key:'drift',windMs:9,target:'소형 보트·레저기구',from:'…T21:00…',to:'…T21:00…'}]
      * @param {string[]} times - 그날 칸 시각(coastDay) @param {object[]} slots - 칸마다 coastScore 결과(같은 순서) @returns {object[]} 묶은 안내
      * [연계] ← coastDayDetail(daily.notices) → RiskSheet.dayNotices(「15시~ 풍랑주의보 발효」·「21시 무렵 이 앞바다 바람」) */
     function dayNotices(times,slots){const out=[],last=new Map();const add=(id,i,base,wind)=>{const s=last.get(id);if(s&&s.i===i)return;if(s&&s.i===i-1){s.i=i;s.v.to=times[i];if(wind!==undefined)s.v.windMs=Math.max(s.v.windMs,wind);return;}const v={...base,...(wind!==undefined?{windMs:wind}:{}),from:times[i],to:times[i]};out.push(v);last.set(id,{i,v});};
-        const kma=(n,state,name)=>{const x=(n.times||[]).find(q=>q.state===state&&q.name===name)||{};return{issued:x.issued||null,effective:x.effective||null,release:x.release||null};};
+        const kma=(n,state,name)=>{const x=(n.times||[]).find(q=>q.state===state&&q.name===name)||{};return{...(x.change?{change:true}:{}),issued:x.issued||null,effective:x.effective||null,release:x.release||null};};
         slots.forEach((r,i)=>{for(const n of r.notices||[]){if(n.key==='warning'){for(const name of n.prelim||[])add('예비|'+name,i,{key:'warning',name,state:'예비',...kma(n,'예비',name)});for(const name of n.effective||[])add('발효|'+name,i,{key:'warning',name,state:'발효',...kma(n,'발효',name)});}else if(n.key==='drift')add('drift',i,{key:'drift',target:n.target},n.windMs);}});return out;}
     /** 연안 상세 하루 값(T24, 사용자 2026-10-16 「1. 가」 = 그날 3시간 칸 8개 중 가장 높은 값): 그날 칸마다 점수를 내 가장 높은 칸의 상세를 준다.
      * 같은 최댓값이 여러 칸이면 이른 칸. 시트의 요소별 설명은 이 칸의 것이다. 안내(특보·표류)는 그날 칸 전부에서 모아 daily.notices 로 준다(dayNotices — §16.1 ②, 2026-10-16).

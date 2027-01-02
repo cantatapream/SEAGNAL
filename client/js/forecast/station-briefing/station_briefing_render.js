@@ -435,19 +435,20 @@
         return d && typeof d === 'object' && Array.isArray(d.head) && d.head.length === 2 && Array.isArray(d.rows) && d.rows.length ? d : null;
     }
     // ── §11.10.29 (c) 가로 표 칸 색 — 고르는 곳은 여기 한 곳(gridRank). 사용자에게 「특보 발효 칸 색」을 묻는 중이라 답 전까지는 배지와 같은 규칙:
-    //    해양사고 위험예보 칸 = 그 등급 색(주의 주황 · 경계 빨강) · 특보 「발효 중」 = 주의보 주황 · 경보 빨강 · 「예비특보」·「해제 뒤」 = 노랑(분석 문단 특보 말과 같은 색).
+    //    해양사고 위험예보 칸 = 그 등급 색(주의 주황 · 경계 빨강) · 특보 「발효 중」 = 주의보 주황 · 경보 빨강 · 「예비특보」·「변경 예정」·「해제 뒤」 = 노랑(분석 문단 특보 말과 같은 색).
+    //    「변경 예정」(2027-01-02) = 지금 특보가 있는 구역의 발효 전 등급 변경 — 서버 rules.preWord 가 「예비특보」 대신 쓰는 말이고 색은 예비특보와 같다.
     //    「발효 = 빨강」으로 바꾸려면 아래 GRID_WARN_ON_RANK 를 3 으로(null = 특보 종류대로).
     var GRID_WARN_ON_RANK = null;
     /**
      * 가로 표 칸 하나의 색 단계(0~3, 칸 글자 색 = colorOf · 3 = CSS 밝은 빨강). 색을 안 칠하면 null.
-     * 예: gridRank({text:'주의',rank:2}, g) → 2 · gridRank('발효 중', {name:'풍랑주의보'}) → 2 · gridRank('발효 중', {name:'풍랑경보'}) → 3 · gridRank('예비특보', g) → 1 · gridRank('—', g) → null
+     * 예: gridRank({text:'주의',rank:2}, g) → 2 · gridRank('발효 중', {name:'풍랑주의보'}) → 2 · gridRank('발효 중', {name:'풍랑경보'}) → 3 · gridRank('예비특보', g) → 1 · gridRank('변경 예정', g) → 1 · gridRank('—', g) → null
      * @param {string|{text:string,rank:number}} c - 서버 표 칸 @param {Object} g - 그 배지 @returns {number|null} [연계] ← seaGrid
      */
     function gridRank(c, g) {
         if (c && typeof c === 'object') return Number.isFinite(Number(c.rank)) ? Number(c.rank) : null;
         var t = String(c || '');
-        if (/^발효/.test(t)) return GRID_WARN_ON_RANK != null ? GRID_WARN_ON_RANK : /경보$/.test(String(g.name || '').replace(/ (예비특보|해제 뒤)$/, '')) ? 3 : 2;   // 「풍랑경보」 → 3 · 「풍랑주의보」 → 2
-        if (/예비특보|해제 뒤/.test(t)) return 1;
+        if (/^발효/.test(t)) return GRID_WARN_ON_RANK != null ? GRID_WARN_ON_RANK : /경보$/.test(String(g.name || '').replace(/ (예비특보|변경 예정|해제 뒤)$/, '')) ? 3 : 2;   // 「풍랑경보」 → 3 · 「풍랑주의보」 → 2
+        if (/예비특보|변경 예정|해제 뒤/.test(t)) return 1;
         return null;
     }
     /**
@@ -466,7 +467,7 @@
         wrap.setAttribute('data-sb-grid', String(list.length));
         hr.appendChild(el('th', 'sb-grid-name')); hours.forEach(function (h) { hr.appendChild(el('th', 'sb-grid-h', h)); }); th.appendChild(hr); t.appendChild(th);
         list.forEach(function (g) {
-            var d = gridDetail(g), tr = el('tr'), base = String(g.name || '').replace(/ (예비특보|해제 뒤)$/, ''), agency = String(g.agency || '');
+            var d = gridDetail(g), tr = el('tr'), base = String(g.name || '').replace(/ (예비특보|변경 예정|해제 뒤)$/, ''), agency = String(g.agency || '');
             var nm = el('td', 'sb-grid-name', base ? base + (agency ? '(' + agency + ')' : '') : String(d.title || ''));
             // 특보구역 — 서버 표 제목 「기상청 {구역} {특보}」에서 기관·특보 이름을 뗀 나머지(해양사고 위험예보 제목 「KOMSA 해양사고 위험예보」는 남는 것 없음)
             var title = String(d.title || ''), zone = title.indexOf(agency + ' ') === 0 ? title.slice(agency.length + 1) : title;
@@ -1440,16 +1441,16 @@
     /**
      * 근거 줄 글 칠하기(2026-10-18 사용자 *"각 수치, 등급을 색상반영 해주고, 또한 지명은 흰색 볼드 처리해줘."* — 설계서 §11.10.20 덧붙임 17, 시안 Main.dc.html):
      *   「연안 위험지수 100(매우 높음, 예상)」의 「100(매우 높음, 예상)」·「2.4배」·「9m/s」·「12초」 = 그 관광지 단계 색 굵게(rank 없으면 흰 굵게) ·
-     *   특보 이름(「풍랑주의보 예비특보」·「… 해제 뒤」 = 노랑, 「… 발효」 = 주의보 주황·경보 빨강) 굵게. 지명(「이름 —」)은 CSS .sb-basis-k 흰 굵게. 글은 textContent 로만.
+     *   특보 이름(「풍랑주의보 예비특보」·「풍랑경보 변경 예정」·「… 해제 뒤」 = 노랑, 「… 발효」 = 주의보 주황·경보 빨강) 굵게. 지명(「이름 —」)은 CSS .sb-basis-k 흰 굵게. 글은 textContent 로만.
      * 예: basisNodes(span, '연안 위험지수 100(매우 높음, 예상), 방문객 평소의 2.4배(예상)', 3) → 「연안 위험지수 」<b 빨강>100(매우 높음, 예상)</b>「, 방문객 평소의 」<b 빨강>2.4배</b>「(예상)」
      * @param {HTMLElement} node @param {string} text @param {number} [rank] - 그 관광지 단계(1~3) @returns {void} [연계] ← basisList / → colorOf·appendText
      */
     function basisNodes(node, text, rank) {
-        var t = String(text), re = new RegExp('((?:' + HL_KINDS + ')(?:주의보|경보))( 예비특보| 해제 뒤| 발효)?|연안 위험지수 (\\d+(?:\\([^)]*\\))?)|(\\d+(?:\\.\\d+)?(?:배|m\\/s|초))', 'g'), at = 0, m;
+        var t = String(text), re = new RegExp('((?:' + HL_KINDS + ')(?:주의보|경보))( 예비특보| 변경 예정| 해제 뒤| 발효)?|연안 위험지수 (\\d+(?:\\([^)]*\\))?)|(\\d+(?:\\.\\d+)?(?:배|m\\/s|초))', 'g'), at = 0, m;
         var paint = function (txt, r, red) { var b = el('b', 'sb-hl sb-bv', txt); if (red || Number(r) === 3) b.classList.add('sb-hl-red'); else if (Number.isFinite(Number(r)) && r !== undefined) b.style.color = colorOf(Number(r)); else b.classList.add('sb-hl-b'); return b; };
         while ((m = re.exec(t))) {
             var s0 = m.index, txt = m[0];
-            if (m[1]) { var tail = m[2] || '', warnR = /예비특보|해제 뒤/.test(tail) ? 1 : /경보/.test(m[1]) ? 3 : 2; appendText(node, t.slice(at, s0)); node.appendChild(paint(m[1] + tail, warnR)); at = s0 + txt.length; continue; }
+            if (m[1]) { var tail = m[2] || '', warnR = /예비특보|변경 예정|해제 뒤/.test(tail) ? 1 : /경보/.test(m[1]) ? 3 : 2; appendText(node, t.slice(at, s0)); node.appendChild(paint(m[1] + tail, warnR)); at = s0 + txt.length; continue; }
             if (m[3]) { s0 = m.index + txt.length - m[3].length; txt = m[3]; }
             appendText(node, t.slice(at, s0)); node.appendChild(paint(txt, rank)); at = s0 + txt.length;
         }
