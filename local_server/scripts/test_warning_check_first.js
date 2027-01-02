@@ -26,7 +26,7 @@ const fnSrc = (name) => { const i = sch.indexOf('function ' + name + '('); retur
 
 /** scheduler.js 의 한 회차를 가짜 부품으로 돌린다. 무엇이 불렸는지 돌려준다. @param {object} o {got, okMs, liveResult, mmis, paused, throwAt} */
 async function cycle(o) {
-    const c = { live: [], esc: [], compare: 0, status: 0, marine: 0, reports: [], ai: 0, watch: 0 };
+    const c = { live: [], esc: [], compare: 0, status: 0, marine: 0, reports: [], ai: 0, watch: 0, gale: 0 };
     const now = Date.now();
     const mods = {
         './marine_warning_crawler': { run: async () => { c.marine++; } },
@@ -37,10 +37,10 @@ async function cycle(o) {
         './services/bulletin_escalation': { run: () => ({ refs: [], items: {} }) },
         './services/bulletin_docs': { sync: async () => {} }, './services/bulletin_ai_live': { enabled: true, run: async () => { c.ai++; } },
         './services/bulletin_compare': { run: () => { c.compare++; } }, './services/bulletin_admin_decide': { notifyNew: async () => {} },
-        './services/warning_source': { isBulletin: () => !o.mmis },
+        './services/gale_risk_feed': { save: () => { c.gale++; if (o.galeThrows) throw new Error('강풍 계산 고장'); return o.galeResult || { count: 0, wrote: false }; } },
     };
     const ctx = vm.createContext({ require: (p) => mods[p], log: () => {}, crawlPaused: !!o.paused, Date, Error, Object, console, collectFailAlert: { report: (id, r) => c.reports.push([id, r.ok, r.error && r.error.message, r.since]) } });
-    vm.runInContext(['bulletinGate', 'reportBulletin', 'runWarningCycle'].map(fnSrc).join('\n') + '\nrunWarningCycle();', ctx);
+    vm.runInContext(['bulletinGate', 'reportBulletin', 'feedGale', 'runWarningCycle'].map(fnSrc).join('\n') + '\nrunWarningCycle();', ctx);
     await new Promise((r) => setTimeout(r, 15));
     return c;
 }
@@ -57,8 +57,9 @@ async function cycle(o) {
 
     console.log('B. 통보문을 다 받은 회차만 계산·푸시로 간다');
     {
+        const bl = (x) => x.reports.filter((r) => r[0] === 'bulletinLive'), gl = (x) => x.reports.filter((r) => r[0] === 'gale');   // 보고를 항목별로(강풍 보고가 2027-01-02 부터 같은 회차에 함께 온다)
         const a = await cycle({ got: { complete: true }, okAgo: 0 });
-        ok('다 받음: 계산 · 푸시 · 비교 · 「됨」 보고', a.status === 1 && a.live.length === 1 && a.live[0].zones && a.compare === 1 && a.ai === 1 && a.reports.length === 1 && a.reports[0][1] === true, a);
+        ok('다 받음: 계산 · 푸시 · 비교 · 「됨」 보고', a.status === 1 && a.live.length === 1 && a.live[0].zones && a.compare === 1 && a.ai === 1 && a.reports.filter((r) => r[0] === 'bulletinLive').length === 1 && a.reports.find((r) => r[0] === 'bulletinLive')[1] === true, a);
         const b = await cycle({ got: { complete: false, lastError: 'timeout' }, okAgo: 2 * M });
         ok('덜 받음(2분째): 계산·푸시·격상 푸시·비교 모두 없음 · 「안 됨」 보고 · MMIS 크롤러는 그대로', b.status + b.live.length + b.esc.length + b.compare + b.ai === 0 && b.reports[0][1] === false && /timeout/.test(b.reports[0][2]) && b.marine === 1, b);
         ok('「언제부터」는 마지막으로 다 받은 때다(회차가 길어도 관리자 푸시가 10분에 맞게)', Math.abs(Date.now() - 2 * M - Date.parse(b.reports[0][3])) < 5000, b.reports);
@@ -67,11 +68,30 @@ async function cycle(o) {
         const d = await cycle({ got: { skipped: true }, okAgo: 2 * M });
         ok('앞 회차가 아직 받는 중: 아무것도 하지 않는다(보고도 없음)', d.status + d.live.length + d.compare + d.reports.length === 0, d);
         const e = await cycle({ got: { complete: true }, okAgo: 0, throwAt: 'status' });
-        ok('계산이 실패하면 「안 됨」 보고 · 푸시 없음', e.live.length === 0 && e.reports[0][1] === false, e);
+        ok('계산이 실패하면 「안 됨」 보고 · 푸시 없음', e.live.length === 0 && bl(e).length === 1 && bl(e)[0][1] === false, e);
         const f = await cycle({ got: { complete: true }, okAgo: 0, liveResult: { held: true, why: '보충 중' } });
-        ok('보충 중 멈춤도 「안 됨」이다', f.reports[0][1] === false && f.reports[0][2] === '보충 중', f);
-        const g = await cycle({ got: { complete: false }, okAgo: 11 * M, mmis: true });
-        ok('MMIS 기준이면 통보문이 늦어도 「안 됨」을 알리지 않고, MMIS 크롤러는 돈다', g.reports.length === 0 && g.marine === 1, g);
+        ok('보충 중 멈춤도 「안 됨」이다', bl(f)[0][1] === false && bl(f)[0][2] === '보충 중', f);
+        //   [통보문 고정 2027-01-02] 종전에는 스위치가 MMIS 면 통보문이 늦어도 알리지 않았다 — 스위치가 없어졌으니 늦으면 언제나 알린다(코드에 그 물음이 남아 있지 않은지도 본다).
+        ok('통보문이 늦으면 언제나 「안 됨」을 알린다 — 기준 스위치를 묻지 않는다', !/warning_source/.test(fnSrc('reportBulletin')) && c.reports.length === 1 && c.reports[0][0] === 'bulletinLive' && c.reports[0][1] === false, c.reports);
+        //   육상 강풍특보 → 위험예측(2027-01-02 — services/gale_risk_feed). 특보 계산 사슬 한가운데 있으므로 무슨 일이 있어도 그 사슬을 막지 않아야 한다.
+        ok('다 받은 회차: 강풍을 한 번 쓰고 「됨」을 보고한다 · 덜 받은 회차·앞 회차가 받는 중이면 쓰지 않는다', a.gale === 1 && gl(a).length === 1 && gl(a)[0][1] === true && b.gale === 0 && gl(b).length === 0 && d.gale === 0, [a.gale, b.gale, d.gale]);
+        const g1 = await cycle({ got: { complete: true }, okAgo: 0, galeThrows: true });
+        ok('강풍 쓰기가 던져도 특보 계산·푸시·「됨」 보고는 그대로 간다 · 강풍은 「안 됨」으로 기록', g1.status === 1 && g1.live.length === 1 && g1.compare === 1 && bl(g1).length === 1 && bl(g1)[0][1] === true && gl(g1).length === 1 && gl(g1)[0][1] === false && /강풍 계산 고장/.test(gl(g1)[0][2]), g1);
+        const g2 = await cycle({ got: { complete: true }, okAgo: 0, galeResult: { skipped: 'stale' } });
+        ok('강풍 쪽이 「낡음」으로 건너뛰면 보고하지 않는다(특보 멈춤 알림이 그 일을 맡는다) · 특보 사슬은 그대로', gl(g2).length === 0 && g2.live.length === 1 && bl(g2)[0][1] === true, g2);
+        {   // 실패 보고 자체가 던져도(알림 모듈 고장) 사슬이 살아 있다
+            const c2 = { live: 0, rep: 0 };
+            const mods2 = { './marine_warning_crawler': { run: async () => {} }, './services/bulletin_watch': { enabled: true, run: async () => ({ complete: true }), listsOkMs: () => Date.now(), bulletins: () => [] },
+                './services/bulletin_status': { STALE_MS: 10 * M, run: () => ({ zones: {}, trails: {} }) }, './services/bulletin_live': { tick: async () => { c2.live++; return { groups: [] }; } },
+                './services/bulletin_escalation_push': { tick: async () => {} }, './services/bulletin_escalation': { run: () => ({ refs: [], items: {} }) }, './services/bulletin_docs': { sync: async () => {} },
+                './services/bulletin_ai_live': { enabled: false }, './services/bulletin_compare': { run: () => {} }, './services/bulletin_admin_decide': { notifyNew: async () => {} },
+                './services/gale_risk_feed': { save: () => ({ count: 1, wrote: true }) } };
+            const ctx2 = vm.createContext({ require: (p) => mods2[p], log: () => {}, crawlPaused: false, Date, Error, Object, console: { warn() {}, log() {} },
+                collectFailAlert: { report: (id) => { if (id === 'gale') throw new Error('알림 모듈 고장'); c2.rep++; } } });
+            vm.runInContext(['bulletinGate', 'reportBulletin', 'feedGale', 'runWarningCycle'].map(fnSrc).join('\n') + '\nrunWarningCycle();', ctx2);
+            await new Promise((r) => setTimeout(r, 15));
+            ok('강풍 보고가 던져도 특보 계산·푸시는 그대로 간다', c2.live === 1 && c2.rep === 1, c2);
+        }
         const h = await cycle({ got: { complete: true }, okAgo: 0, paused: true });
         ok('수집 일시정지면 아무것도 돌지 않는다', h.marine + h.watch === 0, h);
     }

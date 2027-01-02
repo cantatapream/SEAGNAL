@@ -89,8 +89,8 @@ ok('없는 폴더면 예외', !!err);
 
 console.log('\n[T11] 크롤러 연결 — run() 이 저장을 try/catch 로 감싸 부른다(실패가 특보 흐름을 막지 않음)');
 const src = fs.readFileSync(path.join(__dirname, '..', 'marine_warning_crawler.js'), 'utf8');
-ok('require 를 try/catch 로', /try \{\s*galeStore = require\('\.\/services\/gale_warning_store'\);\s*\} catch/.test(src));
-ok('save 호출을 try/catch 로', /try \{ galeStore\.save\(fetched\); \}\s*catch/.test(src));
+// [2027-01-02] 수집기는 더 이상 이 저장을 부르지 않는다 — data/gale_warnings.json 은 통보문 쪽(services/gale_risk_feed)이 쓴다. 이 모듈과 이 검사는 걷어내기 4단계에서 지운다.
+ok('수집기가 강풍 저장을 부르지 않는다(통보문 쪽과 같은 파일을 번갈아 덮지 않게)', !/galeStore|gale_warning_store'\)/.test(src.replace(/\/\/[^\n]*/g, '')));
 ok('풍랑·태풍 allowlist 그대로(V·T)', /REALTIME_TARGET_TP = new Set\(\['V', 'T'\]\)/.test(src));
 ok('강풍 저장 모듈은 fs·path 말고 아무것도 부르지 않음(푸시 모듈 없음)', (fs.readFileSync(path.join(__dirname, '..', 'services', 'gale_warning_store.js'), 'utf8').match(/require\('([^']+)'\)/g) || []).join() === "require('fs'),require('path')");
 

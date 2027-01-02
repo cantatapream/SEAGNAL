@@ -8,6 +8,9 @@
  */
 'use strict';
 const fs = require('fs'), os = require('os'), path = require('path'), vm = require('vm');
+// [2027-01-02] 이 검사의 문항은 「기준 = MMIS」(설정 파일이 없을 때의 옛 기본값)를 전제로 쓰였다. 기준이 통보문으로 고정되어(services/warning_source) 그 전제를 여기서 만들어 준다.
+//   비교 기록은 걷어내기 3단계에서 멈추고 4단계에서 이 검사와 함께 지운다(설계 services/bulletin_live.design.md §13).
+require.cache[require.resolve('../services/warning_source')] = { id: 'stub', filename: require.resolve('../services/warning_source'), loaded: true, exports: { isBulletin: () => false, get: () => ({ source: 'mmis' }) } };
 const C = require('../services/bulletin_compare');
 
 let pass = 0, fail = 0;

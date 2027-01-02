@@ -613,9 +613,12 @@ function make(opts = {}) {
             for (const id of ['marineBuoys', 'marineWhBuoys', 'marineLhBuoys', 'marineVs', 'ripCurrent'])
                 ok('E3 scheduler.js 가 ' + id + ' 성공·실패를 모두 알린다',
                     sched.includes("collectFailAlert.report('" + id + "', { ok: true })") && sched.includes("collectFailAlert.report('" + id + "', { ok: false, error:"));
-            for (const id of ['warnings', 'gale'])
+            for (const id of ['warnings'])
                 ok('E3 marine_warning_crawler.js 가 ' + id + ' 성공·실패를 모두 알린다',
                     crawler.includes("collectFailAlert.report('" + id + "', { ok: true })") && crawler.includes("collectFailAlert.report('" + id + "', { ok: false, error: err })"));
+            //   강풍은 2027-01-02 부터 통보문 쪽이 쓴다(services/gale_risk_feed) — 보고도 스케줄러의 feedGale 이 한다. 수집기는 더 보고하지 않는다(같은 항목을 두 곳이 번갈아 보고하지 않게).
+            ok('E3 scheduler.js(feedGale) 가 gale 성공·실패를 모두 알리고, 수집기는 알리지 않는다',
+                sched.includes("collectFailAlert.report('gale', { ok: true })") && sched.includes("collectFailAlert.report('gale', { ok: false, error: bad })") && !crawler.includes("collectFailAlert.report('gale'"));
         }
         {   // E4 이안류: scheduler.js 의 실제 collectRipCurrentIndex·_fetchRipLatest 를 떼어 가짜 fetch·실제 알림기로 돌린다
             //   (scheduler.js 를 require 하면 수집이 시작되므로 두 함수 원문만 vm 에서 실행). 검토 2·7.

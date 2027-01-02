@@ -1554,6 +1554,10 @@ reach_eval 20→**18** · xref 0. **기준선은 하나도 건드리지 않았�
 ## 작업 로그 (append-only · 최신이 위)
 > 형식: `### [YYYY-MM-DD HH:MM KST] 🟢착수 / ✅완료 — 제목` + 무엇을·어떻게·진행률·다음.
 
+### [2027-01-02 12:22 KST] 🟢착수 — MMIS 걷어내기 2~4단계 — 통보문 고정 · 수집 중지 · 삭제 (한 PR 로)
+사용자 2027-01-02: 「중간중간 pr 말고 전체적으로」 · 「Mmis되돌리기 없앨거야」 · (위험예측 강풍을 통보문으로 + 한 번에 진행) 「좋아. 진행과정에사 각 단계에서 회귀검사를 해야하고. 또한 기존의 통보문을 통한 특보 로직에 문제가 발생하면 절대안돼」. 가지 claude/mmis-removal-survey-179884593320330 에 단계별 커밋으로 쌓고 마지막에 한 번 올린다(머지·배포는 사용자 승인 뒤). 단계마다: 관련 검사 전량 + 통보문 검사 문항 단위 대조 + 별도 에이전트 독립 검토. 빈칸 목록은 services/bulletin_live.design.md §13.2 표(A1~C2). 2단계 = 기준 스위치·전환 창구 제거(통보문 고정) · 위험예측 강풍 입력을 통보문 계산으로 · 특보 다시 받기 경로.
+
+
 ### [2027-01-02 10:07 KST] ✅완료 — MMIS 걷어내기 1단계 — 통보문이 빌려 쓰는 기능을 공용 파일로 옮기기(동작 변화 없음)
 가지 claude/mmis-removal-survey-179884593320330 (PR 은 아직 열지 않았다 — 사용자 요청 대기. 운영 반영 없음). 커밋 2742fc220(옮기기) · 5aa374d98(검사 조이기 + 설계 빈칸) · 226b46997(낡은 주석 + 검토 결과) · ef26bb63c(PR #1731 머지 기록 옮겨 적음).
 【한 일】 ①해역 이름표(PARENT_TO_CHILDREN · MMIS_CODE_TO_NAME → 새 이름 WARN_ZONE_CODE_TO_NAME) marine_warning_crawler.js → config/warn_zone_names.js ②나무 뼈대 · 스냅샷 → 나무(buildZoneTree) · 시각 글자 다듬기 · 특보 파일 쓰기(writeTrees) · 파일 경로 → services/weather_alerts_tree.js ③푸시 종류 판정(templateOf·upTemplate·sig1·winKey·clrKey + winEnd·clrEnd·clrLater) services/bulletin_compare.js → services/bulletin_push.js ④통보문 쪽(bulletin_status·bulletin_live·lifecycle_check·explore_terms·parent_child_survey)은 새 파일을 부르고, 수집기·비교 기록은 공용 파일의 것을 종전 이름으로 다시 내보낸다(한 벌뿐). ⑤새 검사 test_bulletin_no_mmis(29문항, verify_all SUITES 등록, 규칙집 다시 만듦).

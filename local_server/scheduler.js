@@ -2874,10 +2874,24 @@ function bulletinGate(got) {
  * [연계] ← runWarningCycle(이 파일) / → services/collect_fail_alert ITEMS.bulletinLive
  */
 function reportBulletin(err) {
-    if (err && !require('./services/warning_source').isBulletin()) return;   // MMIS 기준이면 통보문이 늦어도 특보 푸시는 멈추지 않는다
     //   언제부터 = 마지막으로 다 받은 때 — 없으면: 회차가 길어진 날(목록마다 30초 시간초과면 한 회차 8분) 첫 보고부터 10분을 새로 재 푸시가 27분 뒤에 나간다(독립 검토 재현 2026-12-27).
     const okMs = err ? require('./services/bulletin_watch').listsOkMs() : 0, now = Date.now();
     collectFailAlert.report('bulletinLive', err ? { ok: false, error: err, since: okMs && okMs <= now ? new Date(okMs).toISOString() : undefined } : { ok: true });
+}
+
+/**
+ * 통보문으로 계산한 육상 강풍특보를 위험예측이 읽는 파일로 써 둔다(services/gale_risk_feed) — 통보문을 다 받은 회차마다.
+ *   **절대 던지지 않는다** — 이 걸음은 특보 계산·푸시 사슬 한가운데에 있다. 여기서 던지면 그 회차의 특보 계산이 통째로 건너뛰어진다.
+ *   종전에는 MMIS 특보 수집기가 같은 파일을 썼다(2027-01-02 「더이상 mmis 수집은 하지않을거야」 — 설계 services/bulletin_live.design.md §13.3).
+ * [연계] ← runWarningCycle(이 파일) / → services/gale_risk_feed.save · services/collect_fail_alert ITEMS.gale(기록만 — 푸시 없음)
+ */
+function feedGale() {
+    try {
+        let r = null, bad = null;
+        try { r = require('./services/gale_risk_feed').save(); } catch (err) { bad = err; log(`⚠️ [gale_risk_feed] 강풍 → 위험예측 쓰기 오류(특보 계산에는 영향 없음): ${err.message}`); }
+        if (bad) collectFailAlert.report('gale', { ok: false, error: bad });
+        else if (r && !r.skipped) collectFailAlert.report('gale', { ok: true });
+    } catch (err) { console.warn('[gale_risk_feed] 실패 보고 오류:', err && err.message); }
 }
 
 /**
@@ -2929,6 +2943,7 @@ function runWarningCycle() {
         // 관찰 → 통보문 기준 특보현황 계산(bulletin_status) → MMIS 와 비교 기록(bulletin_compare) — 셋 다 관찰·기록만(2026-11-16)
         bulletinWatch.run()
             .then(bulletinGate)   // 통보문을 다 받은 회차만 아래로 간다
+            .then(feedGale)       // 육상 강풍특보 → 위험예측(던지지 않는다 · 돌려주는 값 없음)
             .then(() => {
                 // 참고사항 AI 실시간 해석(2026-11-16) — 느리니 기다리지 않고 따로 돈다(내부 running 락). 결과는 다음 분 계산부터 덧씌워진다.
                 const aiLive = require('./services/bulletin_ai_live');

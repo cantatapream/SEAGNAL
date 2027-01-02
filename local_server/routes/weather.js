@@ -236,8 +236,8 @@ function getWeatherAlertsResponse() {
 }
 
 // 1. 특보 정보 (통합 크롤러 데이터)
-//    [신선도] cacheKey='warnings' — 1분 주기 수집, 5분 안쪽이면 fresh.
-//             stale 감지 시 weatherAlertsCrawler.run() 을 백그라운드로 트리거.
+//    [신선도] cacheKey='warnings' — 통보문 기준 실행기가 1분마다 쓴다, 5분 안쪽이면 fresh.
+//             낡았을 때 여기서 다시 받지 않는다(통보문 회차는 스케줄러가 매분 돈다 — services/freshness.js warnings · 2027-01-02).
 //    [HTTP 캐시] max-age=30 — 30초 동안은 브라우저/앱이 자체 캐시 사용 → 서버 부담 ↓
 //                특보는 1분 주기 수집이라 30초 캐시 시 최대 묵음 약 30초.
 //    [서버 메모리 캐시] 1초 stat 캐시 + mtime 변경 감지 — 동시 트래픽 폭주 시 결정적.
@@ -246,7 +246,6 @@ router.get('/api/weather-alerts', (req, res) => {
         // 응답 헤더는 res.send / res.json / res.sendFile 호출 전에 부착해야 함
         res.setHeader('Cache-Control', 'public, max-age=30');
         freshness.applyFreshnessHeaders(res, 'warnings');
-        freshness.triggerRefreshIfStale('warnings');
 
         const cachedJson = getWeatherAlertsResponse();
         if (cachedJson === null) {

@@ -164,17 +164,18 @@ const tmp = () => path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'bl_')), 'stat
 
     console.log('G. 기준 스위치 파일 · 통보문 자료 신선도(③)');
     {
+        //   [통보문 고정 2027-01-02] 종전에는 설정 파일이 없거나 깨지면 MMIS 기준이었다 — 그러면 통보문 실행기가 아무것도 내지 않는데 「정상」으로 보고된다(설계 §13.2 A1).
+        //   파일에 무엇이 적혀 있든(옛 되돌리기 값 'mmis' · 깨진 글) 통보문이고, 바꾸는 함수가 없다.
         const f = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'ws_')), 'warning_source.json');
         process.env.WARNING_SOURCE_FILE = f;
+        fs.writeFileSync(f, JSON.stringify({ source: 'mmis', at: '2026-12-01T00:00:00.000Z', by: 'admin' }));
         delete require.cache[require.resolve('../services/warning_source')];
         const WS = require('../services/warning_source');
-        ok('파일이 없으면 MMIS 기준(종전 그대로)', WS.get().source === 'mmis' && WS.isBulletin() === false);
-        WS.set('bulletin', 'admin');
-        ok('바꾸면 곧바로 읽힌다 · 누가·언제가 남는다', WS.isBulletin() === true && WS.get().by === 'admin' && !!WS.get().at);
-        let threw = false; try { WS.set('etc'); } catch (_) { threw = true; }
-        ok('모르는 값은 받지 않는다', threw && WS.isBulletin() === true);
+        ok('기준은 통보문 고정 — 옛 설정 파일에 mmis 가 적혀 있어도', WS.get().source === 'bulletin' && WS.isBulletin() === true);
         fs.writeFileSync(f, '{깨진');
-        ok('파일이 깨지면 MMIS 기준으로 둔다', WS.get().source === 'mmis');
+        ok('설정 파일이 깨져도 · 없어도 통보문', WS.isBulletin() === true && (fs.rmSync(f), WS.isBulletin() === true));
+        ok('바꾸는 함수가 없다 · 설정 파일을 읽지 않는다', WS.set === undefined && !/require\(|readFileSync|process\.env/.test(fs.readFileSync(require.resolve('../services/warning_source'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')));
+        delete process.env.WARNING_SOURCE_FILE;
         const sf = path.join(path.dirname(f), 'bs.json');
         fs.writeFileSync(sf, JSON.stringify({ listsOkMs: T }));
         ok('신선도: 10분 안이고 보충 중이 아니면 참 · 10분이 넘거나 보충 중이면 거짓 · 계산 결과가 없으면 거짓',
@@ -221,64 +222,32 @@ const tmp = () => path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'bl_')), 'stat
     console.log('J. 관리자 화면 — 특보 기준 칸');
     {
         const rt = fs.readFileSync(path.join(__dirname, '..', 'routes', 'bulletin_watch.js'), 'utf8');
-        ok('창구: 보기·바꾸기 모두 관리자 인증 · 통보문을 못 받는 중이면 통보문 기준으로 못 바꾼다 · 바꾸면 곧바로 한 번 돈다', /router\.get\('\/api\/admin\/warning-source', authorize/.test(rt) && /router\.post\('\/api\/admin\/warning-source', authorize/.test(rt) && /to === 'bulletin' && !status\.listsFresh\(\)/.test(rt) && /first = await live\.tick\(status\.run\(\)\)/.test(rt));
-        ok('창구: 바꾸기는 통째로 try/catch(async 예외가 서버를 끄지 않게) · 두 자료가 다른 해역이 있거나 견준 기록이 낡았으면 통보문으로 못 바꾼다 · 되돌리기는 막지 않는다', /router\.post\('\/api\/admin\/warning-source', authorize, async \(req, res\) => \{[\s\S]{0,300}try \{/.test(rt) && /if \(to === 'bulletin' && !source\.isBulletin\(\)\) \{[\s\S]{0,200}compare\.latestDiff\(\)/.test(rt) && /if \(n > 0\) return res\.json\(\{ ok: false/.test(rt) && /if \(!res\.headersSent\) res\.status\(500\)/.test(rt));
-        // 창구를 실제로 불러 본다(가짜 부품) — 거절 조건마다 스위치가 안 바뀌는지, 통과하면 바뀌고 한 번 도는지
+        ok('창구: 상태 보기는 관리자 인증 · 기준 바꾸기(POST)는 없다', /router\.get\('\/api\/admin\/warning-source', authorize/.test(rt) && !/router\.post\('\/api\/admin\/warning-source'/.test(rt) && !/source\.set\(/.test(rt));
         {
             const { createRouter } = require('../routes/bulletin_watch');
-            const post = async (o) => {
-                const cur = { source: o.from || 'mmis', at: o.at }, st = { set: null, ticked: 0 };
-                const router = createRouter({
-                    watch: { enabled: o.watch !== false }, status: { listsFresh: () => o.fresh !== false, run: () => ({}) },
-                    compare: { latestDiff: () => o.diff }, live: { tick: async () => { st.ticked++; return { baseline: true }; }, status: () => ({ source: cur.source }) },
-                    source: { get: () => cur, isBulletin: () => cur.source === 'bulletin', set: (v) => { st.set = v; cur.source = v; } }, authorize: (q, r, n) => n(),
-                });
-                const layer = router.stack.find((l) => l.route && l.route.path === '/api/admin/warning-source' && l.route.methods.post);
-                const res = { set() {}, status(c) { this.code = c; return this; }, json(b) { this.body = b; } };
-                await layer.route.stack.at(-1).handle({ body: { source: o.to || 'bulletin' } }, res);
-                return Object.assign(st, { body: res.body });
+            const mk = (live, watchOn) => {
+                const router = createRouter({ watch: { enabled: watchOn }, live, authorize: (q, r, n) => n() });
+                const g = router.stack.find((l) => l.route && l.route.path === '/api/admin/warning-source' && l.route.methods.get);
+                const p = router.stack.find((l) => l.route && l.route.path === '/api/admin/warning-source' && l.route.methods.post);
+                const res = { set() {}, status(c) { this.code = c; return this; }, json(b2) { this.body = b2; } };
+                g.route.stack.at(-1).handle({}, res); return { body: res.body, code: res.code, post: !!p };
             };
-            const nowMs = Date.now(), good = { atMs: nowMs - 30e3, count: 0, zones: [], mmisFileMs: nowMs - 40e3 };
-            {
-                const mkGet = (diff) => {
-                    const router = createRouter({ watch: { enabled: true }, compare: { latestDiff: () => diff }, live: { status: () => ({ source: { source: 'mmis' } }) }, authorize: (q, r, n) => n() });
-                    const layer = router.stack.find((l) => l.route && l.route.path === '/api/admin/warning-source' && l.route.methods.get);
-                    const res = { set() {}, status(c) { this.code = c; return this; }, json(b2) { this.body = b2; } };
-                    layer.route.stack.at(-1).handle({}, res); return res.body;
-                };
-                const g1 = mkGet({ atMs: 5, count: 1, zones: [{ parent: '서해중부먼바다', rows: [1, 2] }] }), g0 = mkGet(null);
-                ok('창구(실행): 상태 보기에 지금 두 쪽이 다른 곳(시각·개수·부모 해역 이름만)이 함께 온다 · 견준 적 없으면 null', g1.ok === true && g1.diff.atMs === 5 && g1.diff.count === 1 && g1.diff.zones.join() === '서해중부먼바다' && g0.diff === null && g0.watchEnabled === true, [g1, g0]);
-            }
-            const a = await post({ diff: good });
-            ok('창구(실행): 두 쪽이 같고 방금 견줬으면 바뀌고 곧바로 한 번 돈다', a.set === 'bulletin' && a.ticked === 1 && a.body.ok === true, a);
-            const b = await post({ diff: Object.assign({}, good, { count: 2, zones: [{ parent: '서해중부먼바다' }, { parent: '동해중부앞바다' }] }) });
-            ok('창구(실행): 다른 해역이 있으면 거절(해역 이름을 알려 준다) — 스위치 그대로', b.set === null && b.ticked === 0 && b.body.ok === false && /서해중부먼바다/.test(b.body.error), b);
-            const c = await post({ diff: Object.assign({}, good, { atMs: nowMs - 6 * 60e3 }) });
-            const c2 = await post({ diff: null });
-            ok('창구(실행): 견준 기록이 5분 넘게 낡았거나 없으면 거절', c.set === null && c.body.ok === false && c2.set === null && c2.body.ok === false, [c, c2]);
-            // 되돌린 직후: 견준 MMIS 파일이 되돌린 때보다 먼저 쓴 것(= 통보문 기준 나무가 남은 파일)이면 「같음」이어도 거절
-            const d1 = await post({ at: new Date(nowMs - 35e3).toISOString(), diff: good });
-            const d2 = await post({ at: new Date(nowMs - 5 * 60e3).toISOString(), diff: good });
-            const d3 = await post({ at: new Date(nowMs - 35e3).toISOString(), diff: { atMs: nowMs - 30e3, count: 0, zones: [] } });
-            ok('창구(실행): 되돌린 뒤 MMIS 가 파일을 다시 쓰기 전의 비교로는 안 바뀐다 · 다시 쓴 뒤의 비교면 바뀐다', d1.set === null && d1.body.ok === false && /되돌린 직후/.test(d1.body.error) && d3.set === null && d2.set === 'bulletin', [d1, d2, d3]);
-            const e = await post({ to: 'mmis', from: 'bulletin', diff: Object.assign({}, good, { count: 9 }), fresh: false, watch: false });
-            ok('창구(실행): 되돌리기(mmis)는 어떤 때도 막지 않는다(실행기는 안 돌린다)', e.set === 'mmis' && e.ticked === 0 && e.body.ok === true, e);
-            const f = await post({ fresh: false, diff: good }), g = await post({ watch: false, diff: good });
-            ok('창구(실행): 통보문을 못 받는 중·관찰기 꺼짐이면 거절', f.set === null && f.body.ok === false && g.set === null && g.body.ok === false, [f, g]);
+            const g1 = mk({ status: () => ({ lastOkMs: 5, delay: { delayed: false }, log: [] }) }, true), g2 = mk({ status: () => { throw new Error('고장'); } }, false);
+            ok('창구(실행): 상태 보기 = 실행기 상태 + 관찰기 켜짐 · 실행기가 던지면 500(서버는 살아 있다) · POST 길이 없다',
+                g1.body.ok === true && g1.body.lastOkMs === 5 && g1.body.watchEnabled === true && g1.body.diff === undefined && g1.post === false && g2.code === 500 && g2.body.ok === false && /고장/.test(g2.body.error), [g1, g2]);
         }
         const src = fs.readFileSync(path.join(__dirname, '..', '..', 'client', 'js', 'admin', 'admin_bulletin_watch.js'), 'utf8');
         const win = { fetch: () => new Promise(() => {}) }; win.window = win;
         const ctx = vm.createContext({ window: win, document: { getElementById: () => null }, fetch: win.fetch, console });
         vm.runInContext(src, ctx);
-        const t1 = win.__bwSourceText({ source: { source: 'mmis' }, delay: { delayed: false }, log: [] });
-        const t2 = win.__bwSourceText({ source: { source: 'bulletin', at: '2026-11-30T06:00:00.000Z' }, lastOkMs: T, delay: { delayed: true, why: '통보문 목록을 10분 넘게 못 받음' },
-            log: [{ atMs: T, baseline: '통보문 기준으로 막 바꿈', groups: [] }, { atMs: T + M, sent: true, groups: [{ templateId: 'publish', typeName: '풍랑', level: '주의보', zones: ['울산앞바다'] }], skipped: [] }] });
-        ok('글: 지금 기준 · 늦어짐 까닭 · 최근 보낸 푸시(새것이 위)', /MMIS 기준/.test(t1.head) && t1.log === '' && /통보문 기준/.test(t2.head) && /fa-clock" aria-hidden="true"><\/i> 특보 확인 늦어짐\(앱에 안내 띠\) — 통보문 목록을 10분 넘게 못 받음/.test(t2.head) && t2.log.indexOf('publish') < t2.log.indexOf('기준선만'), t2);
-        // 메인 화면 [MMIS][통보문] 버튼 아래에 있던 「MMIS와 상이 N개소」 줄을 이 칸으로 옮겼다(사용자 2026-11-30 「메인화면에 있는 통보문 MMIS 버튼은 없애줘」)
-        const d0 = win.__bwSourceText({ source: { source: 'mmis' }, delay: {}, log: [], diff: { atMs: T, count: 0, zones: [] } }).head;
-        const d2 = win.__bwSourceText({ source: { source: 'mmis' }, delay: {}, log: [], diff: { atMs: T, count: 2, zones: ['서해중부먼바다', '동해중부<앞>바다'] } }).head;
-        ok('글: 지금 두 쪽이 다른 곳 — 0이면 「상이 없음」, 있으면 개수와 해역 이름(글자 그대로 — 꺾쇠는 풀어 쓴다), 견준 적 없으면 「비교 전」', /KST 기준 <b[^>]*>MMIS와 상이 없음<\/b>/.test(d0) && /MMIS와 상이 <b[^>]*>2개소<\/b> — 서해중부먼바다, 동해중부&lt;앞&gt;바다/.test(d2) && /MMIS와 비교 전/.test(t1.head), [d0, d2, t1.head]);
-        {   // 오류 응답을 「MMIS 기준」으로 그리지 않는다(전체 재검토 2026-11-30) — 가짜 fetch·가짜 DOM 으로 refreshSource 를 실제로 돌린다
+        const t1 = win.__bwSourceText({ lastOkMs: T, delay: { delayed: false }, log: [] });
+        const t2 = win.__bwSourceText({ lastOkMs: T, delay: { delayed: true, why: '통보문 목록을 10분 넘게 못 받음' },
+            log: [{ atMs: T, baseline: '처음(앞 상태 없음)', groups: [] }, { atMs: T + M, sent: true, groups: [{ templateId: 'publish', typeName: '풍랑', level: '주의보', zones: ['울산앞바다'] }], skipped: [] }] });
+        ok('글: 정상이면 「정상 · 마지막 계산」 · 늦어지면 까닭(「정상」은 안 적는다) · 최근 보낸 푸시(새것이 위)', /정상<\/b> · 마지막 계산 /.test(t1.head) && t1.log === '' && !/정상/.test(t2.head) && /fa-clock" aria-hidden="true"><\/i> 특보 확인 늦어짐\(앱에 안내 띠\) — 통보문 목록을 10분 넘게 못 받음/.test(t2.head) && t2.log.indexOf('publish') < t2.log.indexOf('기준선만'), [t1, t2]);
+        const t3 = win.__bwSourceText({ delay: { delayed: true, why: '통보문 기준 계산이 10분 넘게 멈춤' }, watchEnabled: false, log: [] });
+        ok('글: 계산한 적이 없으면 「아직 없음」 · 관찰기가 꺼져 있으면 그렇게 적는다', /마지막 계산 아직 없음/.test(t3.head) && /통보문 관찰기가 꺼져 있습니다/.test(t3.head), t3.head);
+        ok('화면: 기준을 바꾸는 버튼·MMIS 비교 줄이 없다', !/__bwSource\(|window\.confirm|기준으로 (바꾸기|되돌리기)|diffText/.test(src) && !win.__bwSource);
+        {   // 오류 응답을 「정상」으로 그리지 않는다(전체 재검토 2026-11-30) — 가짜 fetch·가짜 DOM 으로 refreshSource 를 실제로 돌린다
             const draw = async (status, body) => {
                 const els = { 'bw-source-status': { innerHTML: '', textContent: '' }, 'bw-source-log': { innerHTML: 'x' } };
                 const w2 = { fetch: async () => ({ ok: status >= 200 && status < 300, status, json: async () => body }) }; w2.window = w2;
@@ -287,12 +256,11 @@ const tmp = () => path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'bl_')), 'stat
                 w2.__bwRefreshSource(); await new Promise((r) => setTimeout(r, 20));
                 return els['bw-source-status'].innerHTML;
             };
-            const e401 = await draw(401, { error: 'Unauthorized' }), e500 = await draw(500, { ok: false, error: '고장' }), okb = await draw(200, { ok: true, source: { source: 'bulletin' }, delay: {}, log: [] });
-            ok('칸: 오류 응답(401·500)은 「상태를 불러오지 못했습니다」 — MMIS 기준이라고 그리지 않는다 · 정상 응답은 종전대로', /불러오지 못했습니다/.test(e401) && /관리자 로그인이 필요/.test(e401) && !/MMIS 기준/.test(e401) && /불러오지 못했습니다/.test(e500) && !/MMIS 기준/.test(e500) && /통보문 기준/.test(okb), [e401, e500, okb.slice(0, 80)]);
+            const e401 = await draw(401, { error: 'Unauthorized' }), e500 = await draw(500, { ok: false, error: '고장' }), e200 = await draw(200, {}), okb = await draw(200, { ok: true, lastOkMs: T, delay: {}, log: [] });
+            ok('칸: 오류 응답(401·500)·빈 응답은 「상태를 불러오지 못했습니다」 — 「정상」이라고 그리지 않는다 · 정상 응답은 「정상」', /불러오지 못했습니다/.test(e401) && /관리자 로그인이 필요/.test(e401) && !/정상/.test(e401) && /불러오지 못했습니다/.test(e500) && !/정상/.test(e500) && /불러오지 못했습니다/.test(e200) && /정상<\/b> · 마지막 계산/.test(okb), [e401, e500, e200, okb.slice(0, 80)]);
         }
-        ok('바꾸기 전에 확인 창을 띄운다', /window\.confirm\(msg\)/.test(src) && /실제 사용자에게 나갑니다/.test(src));
         const html = fs.readFileSync(path.join(__dirname, '..', '..', 'client', 'index2.html'), 'utf8');
-        ok('화면 스크립트 주소에 새 버전 표시', /admin_bulletin_watch\.js\?v=(Decide_20261201|AdminTidy_20261207|Icon_20261209|Delay_20261227)/.test(html));
+        ok('화면 스크립트 주소에 새 버전 표시', /admin_bulletin_watch\.js\?v=(Delay_20261227|Fixed_20270102)/.test(html));
     }
 
     console.log(`\n결과: ${pass} PASS / ${fail} FAIL`);
