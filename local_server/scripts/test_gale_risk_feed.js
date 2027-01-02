@@ -104,9 +104,11 @@ console.log('\n[4] 끝에서 끝까지 — 통보문 → 쓰기 → 위험예측
     const now = ms('2026-10-01 12:30');
     const write = (base, file, value) => io.write(path.join(base, file), value);
     write(tcfg, 'risk_spots.json', { _about: { hash: 'test' }, spots: [
-        { id: 'one', name: '추자 관광지', lat: 33.9, lon: 126.3, sgg_name: '제주특별자치도 제주시', major: 92, warnZone: '제주도북부앞바다', galeZone: '추자도', beach: false, station: null, coastCell: '92-1', ripBeach: null, hazard: { count: 0, zones: [] }, geometry: { type: 'Polygon', coordinates: [] } },
-        { id: 'two', name: '여수 관광지', lat: 34.7, lon: 127.7, sgg_name: '전라남도 여수시', major: 92, warnZone: '남해서부앞바다', galeZone: '여수', beach: false, station: null, coastCell: '92-1', ripBeach: null, hazard: { count: 0, zones: [] }, geometry: { type: 'Polygon', coordinates: [] } }] });
-    write(tcl, 'assets/warn_zones.geojson', { features: [] }); write(tcl, 'assets/warn_zones_land_coastal.geojson', { features: [{ properties: { name: '추자도' } }, { properties: { name: '여수' } }] });
+        { id: 'one', name: '추자 관광지', lat: 33.9, lon: 126.3, sgg_name: '제주특별자치도 제주시', major: 92, warnZone: '제주도북부앞바다', galeZone: '여수', beach: false, station: null, coastCell: '92-1', ripBeach: null, hazard: { count: 0, zones: [] }, geometry: { type: 'Polygon', coordinates: [] } },
+        { id: 'two', name: '여수 관광지', lat: 34.7, lon: 127.7, sgg_name: '전라남도 여수시', major: 92, warnZone: '남해서부앞바다', galeZone: '추자도', beach: false, station: null, coastCell: '92-1', ripBeach: null, hazard: { count: 0, zones: [] }, geometry: { type: 'Polygon', coordinates: [] } }] });
+    // 강풍은 관광지의 구역 **번호** 표로 붙인다(2027-01-02). 위 관광지 표의 옛 이름 칸(galeZone)은 일부러 서로 바꿔 적었다 — 이름으로 맞추면 아래 문항이 뒤집힌다
+    write(tcfg, 'risk_spot_gale_zones.json', { zoneNames: { [CHUJA]: '추자도', [YEOSU]: '여수' }, spots: { one: CHUJA, two: YEOSU } });
+    write(tcl, 'assets/warn_zones.geojson', { features: [] });
     write(tdata, 'weather_alerts.json', { updatedAt: new Date(now).toISOString(), current: {} });
     write(tdata, 'zone_forecasts.json', { updatedAt: new Date(now).toISOString(), data: { 92: [] } });
     write(trisk, 'events_202610.json', { month: '2026-10', collectedAt: new Date(now).toISOString(), events: [] });
@@ -114,11 +116,12 @@ console.log('\n[4] 끝에서 끝까지 — 통보문 → 쓰기 → 위험예측
     const r = F.save({ watch: watchOf(a1, now - 30e3), dir: tdata, now });
     const st = createStore({ dir: trisk, dataDir: tdata, configDir: tcfg, clientDir: tcl, clock: () => now });
     const src = st.sources(true).gale, one = st.coastWarnings('one'), two = st.coastWarnings('two');
-    ok('위험예측이 강풍 자료를 「정상」으로 본다(확인 시각 · 행 수 · 이름 안 맞는 행 0)', r.wrote && src.status === 'ok' && src.rows === 1 && src.unmatched === 0 && src.checkedAt === new Date(now).toISOString(), src);
+    ok('위험예측이 강풍 자료를 「정상」으로 본다(확인 시각 · 행 수 · 표에 없는 구역의 행 0)', r.wrote && src.status === 'ok' && src.rows === 1 && src.unmatched === 0 && src.checkedAt === new Date(now).toISOString(), src);
     const g = one.warnings.find((x) => x.type === '강풍');
     ok('그 구역 관광지: 강풍주의보 발효 + 발표·발효·해제 예고 시각', !!g && g.name === '강풍주의보' && g.state === '발효' && g.source === 'gale' && /2026-10-01T10:00/.test(g.issued.start) && /2026-10-01T12:00/.test(g.effective.start)
         && g.release.range === true && /2026-10-02T06:00/.test(g.release.start) && /2026-10-02T12:00/.test(g.release.end), g);
-    ok('다른 구역 관광지에는 없다', !two.warnings.some((x) => x.type === '강풍'), two);
+    ok('다른 구역 관광지에는 없다(옛 이름 칸이 「추자도」여도 — 번호로만 붙인다)', !two.warnings.some((x) => x.type === '강풍'), two);
+    ok('관광지의 강풍 구역 이름은 번호 표에서 읽는다(옛 이름 칸이 아니다)', one.zones.gale === '추자도' && two.zones.gale === '여수', [one.zones, two.zones]);
     const d = st.coastDetail('one', '2026-10-01T15:00:00+09:00');
     ok('관광지 상세의 특보 안내에 「강풍주의보」(발효 쪽)', JSON.stringify(d.notices).includes('강풍주의보') && !d.missing.includes('gale'), d.notices);
     // 10분 뒤 — 확인 시각이 그대로면 낡음
@@ -133,17 +136,16 @@ console.log('\n[4] 끝에서 끝까지 — 통보문 → 쓰기 → 위험예측
     fs.rmSync(td, { recursive: true, force: true });
 }
 
-console.log('\n[4-2] 관광지의 강풍 구역 이름 — 맞는 곳과 안 맞는 곳(알려 둔 빈칸을 숫자로 붙잡아 둔다)');
+console.log('\n[4-2] 관광지의 강풍 구역 — 번호 표가 강풍 행이 쓰는 구역과 맞물린다');
 {
-    //   위험예측은 관광지의 강풍 구역 이름(risk_spots.galeZone)과 행의 구역 이름이 **글자가 같을 때만** 붙인다(risk_store.galeFor).
-    //   통보문(그리고 종전 MMIS)은 말단 구역 이름(강릉평지·인천남부·제주시북부 …)으로 오는데, 관광지 표에는 부모·옛 이름(강릉·인천·제주시(산지제외) …)이 섞여 있다.
-    //   → 그 관광지에는 강풍이 붙지 않는다. MMIS 때도 같았다(운영 2027-01-02 13:16 KST — 강릉평지·속초평지·삼척평지·제주시북부·울릉도.독도에 강풍주의보가 있는데
-    //     강릉·속초·삼척·제주시(산지제외)·울릉도독도 관광지 상세에는 강풍이 없었고, 영덕·포항·고성평지에는 있었다). 이번 작업에서 고치지 않았다 — 어느 말단 구역으로 볼지는 따로 정할 일.
-    const spots = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'config', 'coastal_safety', 'risk_spots.json'), 'utf8')).spots, nm = (s) => String(s || '').replace(/\./g, '·').replace(/\s/g, '');
-    const leaf = new Set(G.TABLE.filter((z) => z.leaf).map((z) => nm(z.n))), cnt = {};
-    for (const s of spots) if (s.galeZone) cnt[s.galeZone] = (cnt[s.galeZone] || 0) + 1;
-    const hit = Object.keys(cnt).filter((g) => leaf.has(nm(g))), miss = Object.keys(cnt).filter((g) => !leaf.has(nm(g))), sum = (a) => a.reduce((x, g) => x + cnt[g], 0);
-    ok('관광지 1,354곳: 이름 36가지(868곳)는 말단 구역 이름과 맞고, 18가지(485곳)는 안 맞는다 — 숫자가 바뀌면 설계 문서 §13.3 도 고칠 것', spots.length === 1354 && hit.length === 36 && sum(hit) === 868 && miss.length === 18 && sum(miss) === 485, { hit: hit.length, hitSpots: sum(hit), miss: miss.map((g) => g + ':' + cnt[g]) });
+    //   2027-01-02 까지는 관광지의 강풍 구역 **이름**(risk_spots.galeZone)과 행의 이름이 글자가 같을 때만 붙였다 — 1,354곳 가운데 485곳이 안 붙고
+    //   (통보문은 「강릉평지」인데 표는 「강릉」) 48곳이 이름만 같은 다른 지역과 붙었다(강원 고성 39곳 ↔ 경남 고성 · 옹진 섬 9곳).
+    //   지금은 위치로 정한 번호 표(config/coastal_safety/risk_spot_gale_zones.json)로 붙인다. 표 자체의 검사는 test_risk_gale_zones.js.
+    const spots = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'config', 'coastal_safety', 'risk_spots.json'), 'utf8')).spots;
+    const table = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'config', 'coastal_safety', 'risk_spot_gale_zones.json'), 'utf8'));
+    const none = spots.filter((s) => !table.spots[s.id]), off = spots.filter((s) => table.spots[s.id] && !S.SELECTED.has(table.spots[s.id]));
+    ok('관광지 1,354곳 모두 강풍 구역 번호가 있고, 그 번호는 강풍 지도의 82곳 안이다(강풍 행은 내륙 구역까지 모두 온다)', spots.length === 1354 && none.length === 0 && off.length === 0, { none: none.slice(0, 5).map((s) => s.name), off: off.slice(0, 5).map((s) => s.name) });
+    ok('번호 표의 구역 이름 = 통보문 구역표의 이름(행의 zoneNm 과 같은 글자)', Object.entries(table.zoneNames).every(([i, n]) => G.BY_ID.get(i) && G.BY_ID.get(i).n === n), Object.entries(table.zoneNames).filter(([i, n]) => !G.BY_ID.get(i) || G.BY_ID.get(i).n !== n).slice(0, 5));
 }
 
 console.log('\n[5] 실제 통보문(2년 치 보관 자료) — 쓴 행을 위험예측의 두 시각 풀이가 모두 읽는다');
