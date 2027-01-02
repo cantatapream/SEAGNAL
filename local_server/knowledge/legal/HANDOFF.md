@@ -1554,6 +1554,14 @@ reach_eval 20→**18** · xref 0. **기준선은 하나도 건드리지 않았�
 ## 작업 로그 (append-only · 최신이 위)
 > 형식: `### [YYYY-MM-DD HH:MM KST] 🟢착수 / ✅완료 — 제목` + 무엇을·어떻게·진행률·다음.
 
+### [2027-01-02 10:07 KST] ✅완료 — MMIS 걷어내기 1단계 — 통보문이 빌려 쓰는 기능을 공용 파일로 옮기기(동작 변화 없음)
+가지 claude/mmis-removal-survey-179884593320330 (PR 은 아직 열지 않았다 — 사용자 요청 대기. 운영 반영 없음). 커밋 2742fc220(옮기기) · 5aa374d98(검사 조이기 + 설계 빈칸) · 226b46997(낡은 주석 + 검토 결과) · ef26bb63c(PR #1731 머지 기록 옮겨 적음).
+【한 일】 ①해역 이름표(PARENT_TO_CHILDREN · MMIS_CODE_TO_NAME → 새 이름 WARN_ZONE_CODE_TO_NAME) marine_warning_crawler.js → config/warn_zone_names.js ②나무 뼈대 · 스냅샷 → 나무(buildZoneTree) · 시각 글자 다듬기 · 특보 파일 쓰기(writeTrees) · 파일 경로 → services/weather_alerts_tree.js ③푸시 종류 판정(templateOf·upTemplate·sig1·winKey·clrKey + winEnd·clrEnd·clrLater) services/bulletin_compare.js → services/bulletin_push.js ④통보문 쪽(bulletin_status·bulletin_live·lifecycle_check·explore_terms·parent_child_survey)은 새 파일을 부르고, 수집기·비교 기록은 공용 파일의 것을 종전 이름으로 다시 내보낸다(한 벌뿐). ⑤새 검사 test_bulletin_no_mmis(29문항, verify_all SUITES 등록, 규칙집 다시 만듦).
+【확인】 옮긴 본문은 이름 말고 글자 그대로(나무 355줄 중 30줄 · 이름표 153줄 중 1줄 = 전부 이름). 옮기기 전 수집기 소스를 메모리에 올려 새 파일과 나란히 실행 — 이름표 · 빈 나무 · 시각 글자 12가지 · 모든 해역을 채운 나무 · 파일 쓰기 세 경우 모두 같음. 통보문 실행 묶음이 부르는 파일 50 → 44(local_server 안, 시작 파일 10개 기준) — MMIS 쪽 8개가 빠졌다. verify_all 의 SUITES 281개를 모두 돌림: 실패 2개 = test_ef_exact_refine 4문항(연도) · test_zone_split 1문항(지도 글자 모양) — 둘 다 옮기기 전부터 같은 문항이 실패한다(MMIS·통보문에 걸친 33개는 옮기기 전 출력과 문항 단위 대조로 같음 확인). ※verify_all.sh 전체(스위트 밖의 게이트 63개)는 이 컨테이너에서 돌리지 않았다 — 규칙집 검사와 도면 재생성 대조만 했다. PR 을 열면 자동 검사가 전체를 돈다(위 2개 때문에 「실패」로 표시될 것 — 실패 목록을 직접 읽어야 한다).
+【독립 검토 둘】 (가)「동작이 정말 안 바뀌었나」 — 통보문 계산·화면 파일·푸시가 달라지는 곳 못 찾음. 부수 차이 둘: 통보문 모듈만 따로 불러오면 .env 가 더는 딸려 읽히지 않는다(서버는 server_config 가 먼저라 영향 없음 — 옮기기 전·후 복사본으로 직접 확인) · 로그 머리표. (나)「검사의 구멍과 설계의 빈칸」 — 새 검사가 놓치는 꼴 10가지를 재현해 와서 모두 잡도록 고침(하나씩 넣어 실패 확인). 다음 단계의 빈칸 12가지는 설계 bulletin_live.design.md §13.2 표에 근거 줄과 함께 적음(내가 코드로 다시 확인).
+【다음 — 사용자 결정 대기】 ①이 1단계를 PR 로 올려 머지할지 ②2단계(통보문 고정): 스위치가 mmis 로 읽히면 통보문이 아무것도 내지 않는데 「정상」으로 보고되는 문제(A1)를 막으려면 기본값뿐 아니라 저장된 값·전환 창구(되돌리기 버튼)도 같은 단계에서 없애야 한다 — 되돌리기 수단을 없애는 것은 사용자 확인 필요 ③위험예측·연안 특보 안내의 강풍 입력을 통보문 계산값으로 바꾸는 것(A2) ④옛 세대 수집기는 범위 밖(결정 전). 단계 표와 빈칸: bulletin_live.design.md §13.
+
+
 ### [2027-01-02 09:23 KST] 🟢착수 — MMIS 걷어내기 1단계 — 통보문이 빌려 쓰는 기능을 공용 파일로 옮기기(동작 변화 없음)
 사용자 결정(2027-01-02) 「해상 특보수집만 걷어내는 방식으로.」 — 같은 포털의 부이·등표·시정계·시정 예측·너울·이안류·CCTV·통보문 PDF 는 그대로 둔다. 1단계: marine_warning_crawler.js 안의 해역 이름표(PARENT_TO_CHILDREN·MMIS_CODE_TO_NAME)·나무 만들기(_buildZoneTreeFromSnapshot 과 도우미)·앱 특보 파일 쓰기(_writeWeatherAlertsTrees)를 새 공용 파일로 글자 그대로 옮기고, 수집기는 그 파일에서 가져다 같은 이름으로 다시 내보낸다(수집기·그 검사는 그대로 돈다). 통보문 쪽(bulletin_status·bulletin_live·lifecycle_check 등)은 새 파일을 부른다. bulletin_compare 의 푸시 종류 판정 함수(templateOf·upTemplate·sig1·winKey·clrKey)는 bulletin_push 로 옮긴다. 성공 기준: 통보문 쪽 파일이 marine_warning_crawler·bulletin_compare 를 require 하지 않음(검사로 고정) + 옮기기 전후 나무·파일 출력이 같음 + 관련 검사 전부 통과. 수집 중지·삭제는 다음 단계.
 
