@@ -52,11 +52,14 @@ function build() {
 const text = (t) => JSON.stringify(t, null, 1) + '\n';
 /**
  * 견본을 검사용 서버의 특보 파일 자리에 넣는다. 그 자리에 파일이 있으면 손대지 않는다(없으면: 진짜 특보 파일을 견본으로 덮어쓰는 사고가 난다).
+ *   운영 서버(Fly — 환경 값 FLY_ALLOC_ID 가 있다)에서는 넣지 않는다(없으면: 이 도구와 견본은 운영 이미지에도 들어가므로, 특보 파일이 아직 없는 운영 서버에서
+ *   실수로 돌리면 2026-10-25 의 옛 특보 19곳이 진짜처럼 보인다 — 독립 검토 2027-01-02).
  * 예: install() → { installed:true, dest:'…/data/weather_alerts.json' } · 이미 있으면 { installed:false, why:'이미 있음' }
- * @param {string} [dest] - 넣을 자리(기본 local_server/data/weather_alerts.json) @param {string} [src] - 견본 파일
+ * @param {string} [dest] - 넣을 자리(기본 local_server/data/weather_alerts.json) @param {string} [src] - 견본 파일 @param {object} [env] - 환경 값(기본 process.env)
  * @returns {{installed:boolean, dest:string, why?:string}} [연계] ← verify-all-gate.yml(서버 켜기 전) · test_ci_warn_sample.js
  */
-function install(dest = DEST, src = OUT) {
+function install(dest = DEST, src = OUT, env = process.env) {
+    if (env.FLY_ALLOC_ID) return { installed: false, dest, why: '운영 서버(Fly)에서는 넣지 않는다' };
     if (fs.existsSync(dest)) return { installed: false, dest, why: '이미 있음' };
     fs.mkdirSync(path.dirname(dest), { recursive: true });
     fs.copyFileSync(src, dest, fs.constants.COPYFILE_EXCL);

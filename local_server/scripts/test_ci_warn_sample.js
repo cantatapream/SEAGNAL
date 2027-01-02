@@ -49,10 +49,12 @@ console.log('\n[2] 견본에 든 것 — 화면이 그릴 경우가 골고루');
 console.log('\n[3] 넣기 — 없는 자리에만 넣는다');
 {
     const td = fs.mkdtempSync(path.join(os.tmpdir(), 'ci-warn-')), dest = path.join(td, 'data', 'weather_alerts.json');
-    const r1 = B.install(dest);
+    const r0 = B.install(dest, B.OUT, { FLY_ALLOC_ID: 'x' });
+    ok('운영 서버(FLY_ALLOC_ID 있음)에서는 넣지 않는다 — 파일이 안 생긴다', r0.installed === false && !fs.existsSync(dest), r0);
+    const r1 = B.install(dest, B.OUT, {});
     ok('자리가 비어 있으면 넣는다(폴더가 없어도) — 내용은 견본 그대로', r1.installed === true && fs.readFileSync(dest, 'utf8') === fs.readFileSync(B.OUT, 'utf8'), r1);
     fs.writeFileSync(dest, '{"real":true}');
-    const r2 = B.install(dest);
+    const r2 = B.install(dest, B.OUT, {});
     ok('이미 파일이 있으면 손대지 않는다', r2.installed === false && fs.readFileSync(dest, 'utf8') === '{"real":true}', r2);
     fs.rmSync(td, { recursive: true, force: true });
     ok('기본 넣는 자리 = 서버가 읽는 특보 파일(local_server/data/weather_alerts.json)', B.DEST === require('../services/weather_alerts_tree').WEATHER_ALERTS_FILE, B.DEST);
@@ -65,6 +67,8 @@ console.log('\n[4] 연결 — 워크플로 · 화면 주행');
     ok('워크플로: 견본 넣기가 서버를 켜기 전에 있다', iInstall > 0 && iBoot > 0 && iInstall < iBoot, [iInstall, iBoot]);
     ok("워크플로: SIM_EXPECT_WARNINGS '1'(특보 자료가 없으면 V4 실패)", /^\s*SIM_EXPECT_WARNINGS: '1'\s*$/m.test(yml));
     ok('화면 주행: 특보 시나리오가 있고, 자료가 없을 때 그 값으로 실패/건너뜀을 가른다', sim.includes("'특보:자료가 있을 때 첫 화면 특보현황이 그 자료대로 그려진다'") && sim.includes("process.env.SIM_EXPECT_WARNINGS === '1'") && sim.includes('견본 특보 파일이 안 들어갔다'));
+    ok('화면 주행: CI 에서는 수까지 맞춘다(발효·발표 건수 · 카드 수 · 다가오는 특보 글 · 자식 해역 줄의 특보 뱃지 · 시각 칸) — 「1건 이상」만 보면 깨진 화면이 통과한다(독립 검토 2027-01-02)',
+        sim.includes('w.shownEff === w.eff && w.shownUp === w.up && w.cards === w.eff + w.up - w.both && w.upText === w.both') && sim.includes('w.kidBadged === w.kids && w.badTime === 0') && sim.includes("process.env.SIM_EXPECT_WARNINGS === '1' ? loose && exact : loose"));
     const ig = fs.readFileSync(path.join(REPO, '.gitignore'), 'utf8');
     ok('견본은 실행 자료 폴더(local_server/data) 밖에 있다 · 그 폴더의 특보 파일은 여전히 커밋하지 않는다', !B.OUT.includes(path.join('local_server', 'data')) && /^local_server\/data\/weather_alerts\.json\s*$/m.test(ig));
 }
