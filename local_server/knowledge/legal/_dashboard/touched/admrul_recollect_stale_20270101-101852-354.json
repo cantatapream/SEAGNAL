@@ -1,0 +1,8 @@
+{
+ "script": "admrul_recollect_stale",
+ "stamp": "20270101-101852-354",
+ "files": [
+  "local_server/knowledge/legal/raw/15_관련타부처/폐기물관리법/행정규칙/방치폐기물처리이행보증보험금산출을위한폐기물의종류별처리단가.txt",
+  "local_server/knowledge/legal/raw/15_관련타부처/폐기물관리법/행정규칙/_admrul.json"
+ ]
+}
