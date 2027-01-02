@@ -157,12 +157,13 @@ const KEEP_BOOTS = 30;           // 서버가 켜진 기록(갑자기 꺼졌나)
 const str = (v, n) => (typeof v === 'string' ? v.slice(0, n) : '');
 const obj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 /**
- * 특보 자료를 어디서 받고 있나와 출처마다 마지막으로 잘 받은 때. 예: warnFrom({ source:'bulletin', mmisOkAt:null, bulletinOkAt:T0 }, T) → { source:'bulletin', mmisOkAt:null, bulletinOkAt:T0, at:T }
+ * 특보 자료(통보문)를 마지막으로 잘 받은 때. 예: warnFrom({ source:'bulletin', bulletinOkAt:T0 }, T) → { source:'bulletin', bulletinOkAt:T0, at:T }
+ * (2027-01-02 서버가 MMIS 해상 특보 수집을 그만둬 source 는 'bulletin' 하나다 — 옛 서버가 'mmis' 를 보내면 모름('')으로 읽는다.)
  * 출처를 모르면 source ''(모름). 시각이 null 이면 서버가 막 떠서 아직 성공 보고가 없다(0 아님). @param {*} w @param {number} now @returns {object|null} [연계] ← absorb → report.mjs checks·LOOKS
  */
 function warnFrom(w, now) {
     if (!obj(w)) return null;
-    return { source: w.source === 'bulletin' || w.source === 'mmis' ? w.source : '', mmisOkAt: nonNeg(w.mmisOkAt) || null, bulletinOkAt: nonNeg(w.bulletinOkAt) || null, at: now };
+    return { source: w.source === 'bulletin' ? w.source : '', bulletinOkAt: nonNeg(w.bulletinOkAt) || null, at: now };
 }
 /**
  * 특보 알림 발송 출석부(local_server/services/push_roll.js view). 다시 시작으로 끊긴 발송(interrupted)은 앞에 받은 것과 합쳐 8일 · 20건까지 들고 있는다 —

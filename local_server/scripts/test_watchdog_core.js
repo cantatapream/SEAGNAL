@@ -73,7 +73,7 @@ async function test(name, fn) { try { await fn(); pass++; console.log('✅ ' + n
         //   받아 오기가 검사용 제한 시간(pullLimitMs 40ms)을 넘길 수 있고, 검사 결과가 이 PC 의 자료에 따라 달라진다(test_watchdog_push.js QUIET_EXTRA 와 같은 까닭)
         w.x = { warn: null, okAt: {}, listsOk: 0, roll: null, todo: null, apps: null, disk: null, gaps: {}, hourly: {}, minutely: {}, vitals: {}, screen: {}, throwIn: '' };
         const xf = (name, fn) => () => { if (w.x.throwIn === name) throw new Error('못 셈(시험)'); return fn(); };
-        const extra = { warnSource: xf('warn', () => w.x.warn || 'mmis'), okAt: xf('warn', () => w.x.okAt), listsOkMs: () => w.x.listsOk, roll: xf('roll', () => w.x.roll), opens: () => null,
+        const extra = { listsOkMs: () => w.x.listsOk, roll: xf('roll', () => w.x.roll), opens: () => null,
             todo: xf('todo', () => w.x.todo), apps: xf('apps', () => w.x.apps), disk: xf('disk', () => w.x.disk), gaps: xf('gaps', () => w.x.gaps), gapName: (id) => ({ swell: '너울', marineBuoys: '기상부이 관측' })[id] || id,
             hourly: xf('hours', () => w.x.hourly), minutely: xf('minutes', () => w.x.minutely), vitals: xf('hours', () => w.x.vitals), screenErrors: xf('screenErrors', () => w.x.screen) };
         w.link = createLink({ url: 'https://wd.example', clock: () => w.now + w.srvSkew, counts: () => w.counts, stats: () => w.visits, history: () => w.history, extra,

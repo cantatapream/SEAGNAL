@@ -386,7 +386,7 @@ ok('본문이 없으면(null) 빈 것', isEmpty('6', null));
         const adminStub = (q, r, n) => (q.get('X-Admin-Token') === 'admin-ok' ? n() : r.status(401).json({ code: 'ADMIN_AUTH_REQUIRED' }));
         const ar = require('../services/nariya_autorun').createAutorun({ file: path.join(os.tmpdir(), 'bw_autorun_' + process.pid + '.json'), env: { NARIYA_AUTOMATION_TOKEN: KEY }, adminCheck: adminStub });
         const app = express(); app.use(express.json());
-        app.use(createRouter({ watch: { days: () => [], readDay: () => [] }, compare: { days: () => [], readDay: () => [], reportMarkdown: () => '# 비교' },
+        app.use(createRouter({ watch: { days: () => [], readDay: () => [] }, journal: { days: () => [], readDay: () => [], reportMarkdown: () => '# 기록', lastRunMs: () => null },
             aiLive: { entries: () => [], reportMarkdown: () => '# AI' }, status: { read: () => null }, authorize: adminStub, readAuth: ar.requireAdminOrAutomation }));
         const srv = http.createServer(app); await new Promise((r) => srv.listen(0, r));
         const port = srv.address().port;

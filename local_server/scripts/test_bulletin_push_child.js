@@ -19,7 +19,7 @@
 'use strict';
 const path = require('path');
 const P = require('../services/bulletin_push'), PH = require('../services/push_helpers'), S = require('../services/bulletin_status');
-const { PARENT_TO_CHILDREN } = require('../marine_warning_crawler');
+const { PARENT_TO_CHILDREN } = require('../config/warn_zone_names');
 
 let pass = 0, fail = 0;
 const ok = (n, c, x) => { if (c) { pass++; console.log('  ✅ ' + n); } else { fail++; console.log('  ❌ ' + n + (x !== undefined ? ' — ' + JSON.stringify(x).slice(0, 900) : '')); } };

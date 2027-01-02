@@ -56,12 +56,12 @@ const json = (body, status = 200) => ({ ok: status >= 200 && status < 300, statu
     console.log('A. 지운 화면 — 장부 · 특보 수정 · 통보문 관찰의 AI 시험');
     {
         ok('특보 관리 위 탭에 「장부」「특보 수정」이 없다', !/id: 'ledger-view'/.test(adminJs) && !/id: 'manual-edit'/.test(adminJs));
-        ok('남은 위 탭은 셋(실시간 특보 알림 관리 · 통보문 관찰 · 오류 로그)', /id: 'alert-manage'/.test(adminJs) && /id: 'bulletin-watch'/.test(adminJs) && /id: 'error-log'/.test(adminJs));
+        ok('남은 위 탭은 셋(실시간 특보 알림 관리 · 통보문 관찰 · 수집 오류) — 「오류 로그」(MMIS 특보 이상 감지)는 2027-01-02 MMIS 수집을 멈추며 없앰', /id: 'alert-manage'/.test(adminJs) && /id: 'bulletin-watch'/.test(adminJs) && /id: 'error-list'/.test(adminJs) && !/id: 'error-log'/.test(adminJs) && !/renderErrorLogTab|decideSuspicious|marine\/suspicious/.test(adminJs.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '')));
         const goneFns = ['renderLedgerViewTab', 'refreshLedger', 'renderManualInputTab', 'openAddAlertModal', 'openEditAlertModal', 'submitManualAlert', 'deleteManualAlert', 'openManualPushModal', 'sendManualPush'];
         ok('그 화면의 함수가 코드에 남지 않았다', goneFns.every((f) => !new RegExp('\\b' + f + '\\s*(=|\\()').test(adminJs)), goneFns.filter((f) => new RegExp('\\b' + f + '\\s*(=|\\()').test(adminJs)));
         ok('서버 창구도 없다(수동 특보 등록·해제 · 장부 원문)', !/router\.(get|post)\('\/api\/admin\/(manual-alert|manual-alert-release|weather-alerts-json)'/.test(adminRoute));
         ok('통보문 관찰 탭 코드에 시험 칸·버튼이 없다', !/trialBox\(/.test(watchJs) && !/__bwTrial/.test(watchJs) && !/시험 시작/.test(watchJs.replace(/^\s*\*.*$/gm, '')));
-        ok('통보문 관찰의 다른 칸은 그대로(특보 기준 · 관찰기록 · 비교 · 실시간 해석 · 확인 필요 상자)', /bw-decide-box/.test(watchJs) && /__bwSource\('bulletin'\)/.test(watchJs) && /bulletin-watch\/report\.md/.test(watchJs) && /bulletin-compare\/report\.md/.test(watchJs) && /bulletin-ai-live\/report\.md/.test(watchJs));
+        ok('통보문 관찰의 다른 칸은 그대로(통보문 특보 상태 · 관찰기록 · 특보 기록 · 실시간 해석 · 확인 필요 상자) — 기준 바꾸기 버튼은 2027-01-02 없앰', /bw-decide-box/.test(watchJs) && /통보문 특보 상태/.test(watchJs) && /id="bw-source-log"/.test(watchJs) && !/__bwSource\(/.test(watchJs) && /bulletin-watch\/report\.md/.test(watchJs) && /bulletin-compare\/report\.md/.test(watchJs) && /bulletin-ai-live\/report\.md/.test(watchJs));
         ok('서버의 시험 부품은 남아 있다(실시간 해석·관리자 결정이 함께 쓴다)', fs.existsSync(path.join(ROOT, 'local_server/services/bulletin_ai_trial.js')) && /require\('\.\/bulletin_ai_trial'\)/.test(read('local_server/services/bulletin_ai_live.js')));
     }
 

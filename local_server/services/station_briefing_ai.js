@@ -56,7 +56,7 @@ const VALIDATOR_VERSION = 'sb-validate-v47', PROMPT_VERSION = 'sb-prompt-v18';  
 // 「인천·경기북부앞바다」처럼 가운뎃점이 든 이름은 지명 후보가 「경기북부앞바다」로 잘리므로 가운뎃점 뒤 조각도 넣는다.
 // 기상청 큰 묶음 해역 이름(2026-10-18 사용자 결정 — 설계서 §11.10.22 E②, 운영 검증 실패 「place:서해앞바다」). 사용자 설명: 기상청 표의 묶음 — 서해앞바다 = 서해남부앞바다 + 서해중부앞바다 등.
 //   config/zone_group_map.js 에 넣지 않고 여기에만 둔다 — 그 표는 통보문 해석이 키(묶음 이름)를 글에서 찾아 자식으로 **바꿔 쓰는** 곳이라(ai_report_parser.resolveParenthesizedZones 2단계),
-//   「서해앞바다」 키를 넣으면 「전남북부서해앞바다」 안의 「서해앞바다」까지 바꿔 버리고, AI 지시문(JSON 표 전체)·suppression.expandOfficial·bulletin_cancel_scanner 의 펼침 결과도 달라진다(코드로 확인 — 설계서 §11.10.22 E②).
+//   「서해앞바다」 키를 넣으면 「전남북부서해앞바다」 안의 「서해앞바다」까지 바꿔 버리고, AI 지시문(JSON 표 전체)·suppression.expandOfficial 의 펼침 결과도 달라진다(코드로 확인 — 설계서 §11.10.22 E②).
 //   허용 규칙은 다른 해역 이름과 같다 — 그 관할 입력 글(kma.excerpt·(기상) 칸·특이사항)에 그 이름이 낱말로 있을 때만(stationInput kmaZones).
 const KMA_BIG_GROUPS = Object.freeze(['서해앞바다', '남해앞바다', '동해앞바다', '서해먼바다', '남해먼바다', '동해먼바다', '서해전해상', '남해전해상', '동해전해상']);
 const KMA_ZONE_NAMES = Object.freeze((() => {

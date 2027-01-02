@@ -62,7 +62,7 @@ const TABLE = [
     [{ kind: 'collect_fail' }, 'maintenance.data'],
     [{ kind: 'api_key_expiry' }, 'api'],
     [{ type: 'comment_report' }, 'report.comment'],
-    [{ type: 'suspicious_alert' }, 'alert.error-log'],
+    [{ type: 'suspicious_alert' }, ''],   // 특보 수집 오류 의심(MMIS) — 2027-01-02 MMIS 수집을 멈추며 「오류 로그」 화면과 함께 없앰. 보내는 곳이 없고, 와도 열 화면이 없다(첫 화면)
     [{ kind: 'bulletin-decide' }, 'alert.bulletin-watch'],
     [{ type: 'dmdw_backfill_safety_net' }, 'maintenance.log'],
     [{ type: 'dmdw_backfill_parse_fail' }, 'maintenance.log'],
@@ -114,7 +114,7 @@ console.log('\n[2] 실제 발송 주소');
     ok("통보문 확인 필요 — url '/'(앱만 앞으로)를 빼서 통보문 관찰로", /\{ kind: 'bulletin-decide', key: it\.key \}/.test(read('services/bulletin_admin_decide.js')) && !/url: '\/', kind: 'bulletin-decide'/.test(read('services/bulletin_admin_decide.js')));
     const dps = read('services/dmdw_push_sender.js');
     ok('자식 해역 시범 발송 → 특보 탭', /const CLICK_URL = '\/\?tab=weather-alert-section';/.test(dps));
-    ok('특보 수집 오류 의심 — ?tab=admin 고정 주소를 빼서 오류 로그로', !/url: '\/\?tab=admin'/.test(dps) && /type: 'suspicious_alert'/.test(dps));
+    ok('특보 수집 오류 의심(옛 MMIS 수집기가 부르던 것 — 2027-01-02 부터 부르는 곳 없음): ?tab=admin 고정 주소는 여전히 없다 · 「오류 로그」 화면 열쇠는 어디에도 없다', !/url: '\/\?tab=admin'/.test(dps) && !/alert\.error-log/.test(read('services/admin_push.js')) && !/id: 'error-log'|alert\.error-log/.test(read('../client/js/admin/admin.js')) && !/alert\.error-log/.test(read('../watchdog/public/index.html')));
 
     console.log('\n[4] 서버 열쇠 ↔ 화면 쪽 해석');
     const keys = new Set(TABLE.map(([d, k]) => k).filter(Boolean));

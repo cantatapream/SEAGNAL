@@ -1225,17 +1225,17 @@ async function test(name, fn) { try { await fn(); pass++; console.log('✅ ' + n
         // 하루를 넘긴 값은 날짜까지 적는다
         assert.equal(ck(srv, T0 + 12 * HOUR).disk.sub, '12/15 13:00에는 91%');
     });
-    await test('★[3단계 특보 안 들어옴 기준] 통보문 10분(bulletin_status STALE_MS) · MMIS 5분(collect_fail_alert minFailMs) — 서버가 알려 준 때 기준 · 성공 기록이 없으면 서버가 뜬 때부터', () => {
+    await test('★[3단계 특보 안 들어옴 기준] 통보문 10분(bulletin_status STALE_MS) — 서버가 알려 준 때 기준 · 성공 기록이 없으면 서버가 뜬 때부터 · MMIS 갈래는 없다(2027-01-02 — 옛 서버가 mmis 를 보내면 모름)', () => {
         const w = (source, ok, extra = {}) => ck(got({ warn: { source, mmisOkAt: source === 'mmis' ? ok : null, bulletinOkAt: source === 'bulletin' ? ok : null }, ...extra }), T0 + MIN).warn;
         assert.equal(w('bulletin', T0 - 10 * MIN).level, 'ok'); assert.equal(w('bulletin', T0 - 10 * MIN - 1000).level, 'bad');
-        assert.equal(w('mmis', T0 - 5 * MIN).level, 'ok'); assert.deepEqual([w('mmis', T0 - 5 * MIN - 1000).text, w('mmis', T0 - 5 * MIN - 1000).sub], ['12:54부터 새로 안 들어옴', 'MMIS 기준 · 서버가 1분마다 다시 받는 중']);
-        assert.deepEqual(R.WARN_LATE, { bulletin: 10 * MIN, mmis: 5 * MIN });
+        assert.deepEqual([w('mmis', T0 - 20 * MIN).level, w('mmis', T0 - 20 * MIN).text], ['unknown', '모름']);   // 모르는 출처를 「정상」으로도 「안 들어옴」으로도 그리지 않는다
+        assert.deepEqual(R.WARN_LATE, { bulletin: 10 * MIN });
         const late = w('bulletin', null, { since: new Date(T0 - 11 * MIN).toISOString() }), fresh2 = w('bulletin', null, { since: new Date(T0 - 3 * MIN).toISOString() });
         assert.deepEqual([late.level, late.text], ['bad', '서버가 뜬 12:49부터 새로 안 들어옴']);
         assert.deepEqual([fresh2.level, fresh2.sub], ['unknown', '서버가 막 떠서 아직 받은 기록이 없습니다']);
         const look = (source, ok) => R.lookItems(fresh(), got({ warn: { source, mmisOkAt: ok, bulletinOkAt: ok } }), T0 + MIN, cfg(), {})[0];
         assert.deepEqual([look('bulletin', T0 - 20 * MIN).text, look('bulletin', T0 - 20 * MIN).sub], ['특보 통보문을 12:40부터 못 받음', '앱의 특보 화면이 잠겨 있습니다']);
-        assert.deepEqual([look('mmis', T0 - 20 * MIN).text, look('mmis', T0 - 20 * MIN).sub], ['특보 자료가 12:40부터 새로 안 들어옴', '앱의 특보는 12:40 것 · 서버가 1분마다 다시 받는 중']);
+        assert.notEqual((look('mmis', T0 - 20 * MIN) || {}).text, '특보 자료가 12:40부터 새로 안 들어옴');   // MMIS 갈래 줄은 없다
     });
     await test('★[3단계 살펴볼 것 차례] 빨강(특보 안 들어옴 → 점검 막힘 → 못 나감 → 끊긴 특보 → 휴대폰 → Fly 열쇠 → 끝내 못 나감) 다음 노랑(점검 켜짐 · 끊긴 자료 · 저장 공간) · 9시 제목 N가지에 들어간다', () => {
         const r = (o) => ({ ...SV().roll, ...o });
