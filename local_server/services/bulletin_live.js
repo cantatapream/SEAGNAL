@@ -28,7 +28,7 @@
  * [연계]
  *  - 사용하는 파일 : services/warning_source(스위치) · services/bulletin_status(STALE_MS·toTree·compute) · services/bulletin_watch(catchingUp·bulletins) ·
  *                   services/bulletin_ai_live(candidates — 서버 켠 첫 회차 다시 계산) · services/bulletin_push(diffToGroups) ·
- *                   push_sender(sendGroups) · marine_warning_crawler(_writeWeatherAlertsTrees) · services/location_alert_dispatch(dispatchOnLatest)
+ *                   push_sender(sendGroups) · services/weather_alerts_tree(writeTrees) · services/location_alert_dispatch(dispatchOnLatest)
  *  - 저장          : data/bulletin_live_state.json — { active, lastOkMs, zones, lapsed, lateSent, heldSinceMs, heldWhy, baselineWhy, log[] }
  *  - 서버 API      : 없음(routes/bulletin_watch.js GET·POST /api/admin/warning-source 가 status()·tick() 을 부른다)
  *  - 나를 쓰는 곳  : scheduler.js(통보문 기준 계산 다음 매분 tick) · routes/admin.js GET /api/block-status(publicDelay) ·
@@ -57,7 +57,7 @@ function createLive({
     decide = require('./bulletin_admin_decide'),   // 관리자 결정(그 시각까지 한 것 — recomputeAt)
     push = require('./bulletin_push'),
     send = (groups) => require('../push_sender').sendGroups(groups),
-    writeTrees = (prev, cur) => require('../marine_warning_crawler')._writeWeatherAlertsTrees(prev, cur),
+    writeTrees = (prev, cur) => require('./weather_alerts_tree').writeTrees(prev, cur),
     dispatch = () => require('./location_alert_dispatch').dispatchOnLatest(),
     now = () => Date.now(),
     log = (m) => console.log('[통보문 기준] ' + m),

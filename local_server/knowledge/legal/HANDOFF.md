@@ -1554,6 +1554,10 @@ reach_eval 20→**18** · xref 0. **기준선은 하나도 건드리지 않았�
 ## 작업 로그 (append-only · 최신이 위)
 > 형식: `### [YYYY-MM-DD HH:MM KST] 🟢착수 / ✅완료 — 제목` + 무엇을·어떻게·진행률·다음.
 
+### [2027-01-02 09:23 KST] 🟢착수 — MMIS 걷어내기 1단계 — 통보문이 빌려 쓰는 기능을 공용 파일로 옮기기(동작 변화 없음)
+사용자 결정(2027-01-02) 「해상 특보수집만 걷어내는 방식으로.」 — 같은 포털의 부이·등표·시정계·시정 예측·너울·이안류·CCTV·통보문 PDF 는 그대로 둔다. 1단계: marine_warning_crawler.js 안의 해역 이름표(PARENT_TO_CHILDREN·MMIS_CODE_TO_NAME)·나무 만들기(_buildZoneTreeFromSnapshot 과 도우미)·앱 특보 파일 쓰기(_writeWeatherAlertsTrees)를 새 공용 파일로 글자 그대로 옮기고, 수집기는 그 파일에서 가져다 같은 이름으로 다시 내보낸다(수집기·그 검사는 그대로 돈다). 통보문 쪽(bulletin_status·bulletin_live·lifecycle_check 등)은 새 파일을 부른다. bulletin_compare 의 푸시 종류 판정 함수(templateOf·upTemplate·sig1·winKey·clrKey)는 bulletin_push 로 옮긴다. 성공 기준: 통보문 쪽 파일이 marine_warning_crawler·bulletin_compare 를 require 하지 않음(검사로 고정) + 옮기기 전후 나무·파일 출력이 같음 + 관련 검사 전부 통과. 수집 중지·삭제는 다음 단계.
+
+
 ### [2027-01-02 08:32 KST] ✅완료 — MMIS 걷어내기 — 사전 조사(코드는 바꾸지 않음)
 사용자 지시(2027-01-02) 「이제 mmis를 걷어내는 작업을 해보자 … 더이상 mmis 수집은 하지않을거야 … 통보문 기준 수집방식에는 절대 영향을 미치면 안돼 … 조사후 나에게 보고해봐」에 따른 조사. 코드·운영 설정은 바꾸지 않았다(이 기록만 추가). 기준 main 79cd94ccb.
 【지금 상태 — 직접 확인】 운영 GET /api/weather-alerts 의 source 칸 130개 전부 BULLETIN(2027-01-02 08:28 KST). MMIS 수집기(marine_warning_crawler.js 4,843줄)는 scheduler.runWarningCycle 에서 매분 「그림자」로 계속 돈다(계산만, 푸시·앱 파일 쓰기 없음, data/weather_alerts_mmis.json 에 씀).

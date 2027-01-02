@@ -29,6 +29,7 @@ const DIR = path.join(__dirname, '..', 'data', 'bulletin_compare');
 const ALERTS_FILE = path.join(__dirname, '..', 'data', 'weather_alerts.json');
 // [통보문 기준 전환 2026-11-30] 통보문 기준으로 운영할 때 MMIS 쪽 특보현황은 그림자 파일에 있다(marine_warning_crawler 가 쓴다) — 그때 weather_alerts.json 은 통보문 기준이라 견줄 것이 못 된다.
 const ALERTS_MMIS_FILE = path.join(__dirname, '..', 'data', 'weather_alerts_mmis.json');
+const { templateOf, upTemplate, sig1, winKey, clrKey } = require('./bulletin_push');   // 바뀜 → 푸시 종류 판정(2027-01-02 이 파일에서 bulletin_push 로 옮김 — MMIS 걷어내기 1단계)
 const bulletinMode = () => { try { return require('./warning_source').isBulletin(); } catch (_) { return false; } };
 const mmisFile = () => (bulletinMode() ? ALERTS_MMIS_FILE : ALERTS_FILE);
 const PUSH_FILE = path.join(__dirname, '..', 'data', 'custom_push_history.json');
@@ -86,11 +87,7 @@ function pendingOf(zones, nowMs) {
 }
 
 /** 상태 비교용 서명 — 종류·등급(예비는 시간창, 정식은 해제 예고까지). */
-/** 예비 시간창을 시각만으로 — MMIS 「아침(06시~12시)」·「저녁(18시~00시)」 = 통보문 「오전(06시~12시)」·「밤(18시~24시)」(2026-11-16 실측). 예: → '2026-11-16|06-12' */
-const winKey = (t) => { const m = String(t || '').match(/(\d{4})년\s*(\d{1,2})월\s*(\d{1,2})일[^(]*\((\d{1,2})시\s*~\s*(\d{1,2})시\)/); if (!m) return String(t || '').replace(/\s+/g, ''); const e = +m[5] === 0 ? 24 : +m[5]; return `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}|${+m[4]}-${e}`; };
-/** 해제 예고를 시각만으로(「17일 오전(09시~12시)」 → '17|9-12'). */
-const clrKey = (t) => { const m = String(t || '').match(/(\d{1,2})일[^(]*\((\d{1,2})시\s*~\s*(\d{1,2})시\)/); return m ? `${+m[1]}|${+m[2]}-${+m[3] === 0 ? 24 : +m[3]}` : String(t || '').replace(/\s+/g, ''); };
-const sig1 = (z) => (z ? (z.kind === 'pending' ? `pending|${z.type}|${String(z.tmEf).replace(/\s+/g, '')}` : `${z.kind}|${z.type}|${z.level}|${z.kind === 'yebi' ? winKey(z.tmEf) : clrKey(z.clr)}`) : '');
+// [옮김 2027-01-02] winKey·clrKey·sig1 은 services/bulletin_push.js 로 옮겼다(맨 위 require).
 /** 상태 서명 = 지금 특보 + 다가오는 특보(up) — 다가오는 칸이 달라도 「두 쪽이 다름」으로 본다(2026-11-17). */
 const sig = (z) => (z ? sig1(z) + (z.up ? ' ^ ' + sig1(z.up) : '') : '');
 const word1 = (z) => (z ? (z.kind === 'yebi' ? `${z.type} 예비(${z.tmEf})` : z.kind === 'pending' ? `${z.type}${z.level === '발표' ? '' : z.level} 발표(${z.tmEf} 발효 예정)` : `${z.type}${z.level}${z.clr ? `(해제 예고 ${z.clr})` : ''}`) : '없음');
@@ -203,97 +200,8 @@ function diffSnapshot(M, B, atMs, mmisAt) {
  * @returns {{templateId, typeName, level, prevLevel?, prevTypeName?}|null}
  * [연계] ← run(이 파일)
  */
-// 범위 끝 비교용(연장 판정) — 예비 시간창 「2026년 11월 16일 오전(06시~12시)」 → 날짜·끝 시각 ms, 해제 예고 「17일 오전(09시~12시)」 → 일·끝 시(같은 달로 봄). 범위가 아니면 null.
-const winEnd = (t) => { const k = winKey(t); const m = k.match(/^(\d{4}-\d{2}-\d{2})\|\d+-(\d+)$/); return m ? Date.parse(m[1] + 'T00:00:00+09:00') + (+m[2]) * 3600e3 : null; };
-const clrEnd = (t) => { const k = clrKey(t); const m = k.match(/^(\d+)\|\d+-(\d+)$/); return m ? (+m[1]) * 100 + (+m[2]) : null; };
-/**
- * 해제 예고가 더 늦어졌나(연장) — 해제 예고 글에는 달이 없어 「29일 밤 → 1일 밤」처럼 달(해)을 넘기면 일 숫자만으로는 거꾸로 읽힌다.
- *   일이 15일 넘게 줄었으면 다음 달로, 15일 넘게 늘었으면 앞 달로 본다(해제 예고는 며칠 앞까지만 적는다 — 실자료 2025-01~2026-11 달 넘김 32건 모두 말일 무렵 → 초순).
- *   없으면: 달 넘김 연장이 「🕐 해제시각 변경」으로 나간다(운영 2026-11-29 21:58 강원 제11-62호·대구 제11-71호 「29일 밤 → 1일 밤」 — 나중 과제 ⑧, 사용자 2026-11-30 「과제로 적어두고」 → 전환 때 고침).
- * 예: clrLater(2924, 124) → true(29일 24시 → 다음 달 1일 24시) · clrLater(124, 2924) → false · clrLater(2412, 2418) → true
- * @param {number} o 앞(일×100+끝 시)  @param {number} n 뒤  @returns {boolean}
- * [연계] ← templateOf(이 파일)
- */
-const clrLater = (o, n) => { const d = Math.floor(n / 100) - Math.floor(o / 100); return d < -15 ? true : d > 15 ? false : n > o; };
-
-/**
- * 통보문 쪽 단위 하나의 바뀜 → 실제 푸시와 같은 종류(templateId). 앱(push_sender·marine_warning_crawler)과 같은 규칙(2026-11-16 사용자 「앱과 맞춰」):
- *   - 예비(시간 범위) → 발표(정확한 발효 시각) = 「🕐 발효시각 변경」(time_ef_change) — 앱 isPreToAdvisory. 예비 없이 바로 발표면 「📢 발표」.
- *   - 예비 시간창이 같은 종류로 더 늦은 범위로(06~12시 → 12~18시) = 「발효 예정시각 연장」(ef_extend), 그 밖의 시간창 바뀜 = 발효시각 변경.
- *   - 해제 예고가 같은 종류·등급으로 더 늦은 범위로 = 「해제 예정시각 연장」(yn_extend), 그 밖(범위 → 정확한 시각 등) = 「🕐 해제시각 변경」(time_yn_change).
- *   - 자식만 시각이 바뀌고 부모는 그대로면 child_time_ef_change / child_time_yn_change, 부모도 같이 바뀌면 부모 푸시가 맡는다(자식 몫 안 냄).
- * @param {string} unit  @param {object|null} before  @param {object|null} after  @param {object|null} parentNow 지금 부모 상태  @param {boolean} [parentChanged] 이번에 부모 상태도 바뀜
- * @returns {{templateId, typeName, level, prevLevel?, prevTypeName?, oldTime?, newTime?}|null}
- * [연계] ← run(이 파일) / → push_helpers.generateMessage
- */
-/**
- * 발효 중인 특보(cur) 위의 「다가오는 특보」가 나타나거나 바뀔 때의 푸시 종류 — 앱 push_sender UPCOMING_CHANGE 와 같은 규칙:
- *   - 다가오는 특보가 이미 있었고 종류·등급이 같다(예비→발표는 isPreToAdvisory 로 같다고 봄): 시간만 바뀜 → 발효시각 변경(예비 범위가 같은 종류로 더 늦어지면 발효 예정시각 연장)
- *   - 처음 나타나거나 등급이 다르다: 지금 발효 중인 것과 점수 비교(예비 = 주의보 동급 — push_sender LVL_RANK) → 종류 다름 = 종류 격상/격하 발표, 등급 다름 = 격상/격하 발표, 같음 = 발표
- * 예: (풍랑주의보 발효 중, 없음 → 풍랑 예비 18~24시) → publish(📢 풍랑 주의보 발표) · (풍랑경보 발효 중, 없음 → 풍랑 예비) → level_downgrade_publish
- *   종류가 다르면 종류 격상/격하 발표(「풍랑경보→태풍주의보 격상 발표」 — 2026-11-17 사용자 확정, 앱 push_sender 도 같은 날 같게 고침).
- * [연계] ← run(이 파일) — 2026-11-17 사용자 「같은 해역에 예비 특보가 나오는 경우 다가오는 특보로」 · 적대검증 2026-11-16 #2
- */
-function upTemplate(cur, up0, up1, isChild) {
-    const lv = (z) => (z.level === '예비' || z.level === '발표' ? '주의보' : z.level);
-    if (up0 && up0.type === up1.type && (lv(up0) === lv(up1))) {
-        if (up0.kind === 'yebi' && up1.kind === 'yebi') {
-            if (winKey(up0.tmEf) === winKey(up1.tmEf)) return null;
-            const o = winEnd(up0.tmEf), n = winEnd(up1.tmEf);
-            if (o != null && n != null && n > o) return isChild ? null : { templateId: 'ef_extend', typeName: up1.type, level: '주의보', oldTime: up0.tmEf, newTime: up1.tmEf };
-        }
-        return { templateId: isChild ? 'child_time_ef_change' : 'time_ef_change', typeName: up1.type, level: lv(up1) };
-    }
-    const SC = { 주의보: 2, 경보: 5 }, TS = { 풍랑: 10, 태풍: 100 };
-    // 다가오는 특보가 이미 있었고 등급은 같은데 종류만 바뀜(풍랑 예비 → 태풍 예비) = 앞 다가오는 특보와 비교한 종류 격상/격하 발표(앱 push_sender 「예비 단계 종류 격상/격하」 분기)
-    if (up0 && up0.type !== up1.type && lv(up0) === lv(up1)) return { templateId: (TS[up1.type] || 10) > (TS[up0.type] || 10) ? 'type_upgrade_publish' : 'type_downgrade_publish', typeName: up1.type, level: lv(up1), prevTypeName: up0.type, prevLevel: lv(up0) };
-    if (cur.type !== up1.type) return { templateId: (TS[up1.type] || 10) > (TS[cur.type] || 10) ? 'type_upgrade_publish' : 'type_downgrade_publish', typeName: up1.type, level: lv(up1), prevTypeName: cur.type, prevLevel: cur.level };
-    if (lv(cur) !== lv(up1)) return { templateId: (SC[lv(up1)] || 0) > (SC[lv(cur)] || 0) ? 'level_upgrade_publish' : 'level_downgrade_publish', typeName: up1.type, level: lv(up1), prevLevel: cur.level };
-    return { templateId: 'publish', typeName: up1.type, level: lv(up1) };
-}
-
-function templateOf(unit, before, after, parentNow, parentChanged) {
-    const isChild = !!(after || before) && (after || before).parent !== unit;
-    const timeTp = (base, extra) => (isChild ? (parentChanged ? null : Object.assign({ templateId: 'child_' + base.templateId }, extra)) : Object.assign({}, base, extra));
-    const lv = (z) => (z.level === '발표' || z.level === '예비' ? '주의보' : z.level);
-    // 발표(발효 전)
-    if (after && after.kind === 'pending' && before && before.kind === 'yebi' && before.type === after.type) {
-        const tp = { templateId: 'time_ef_change', typeName: after.type, level: lv(after) };
-        return isChild ? (parentChanged ? null : Object.assign(tp, { templateId: 'child_time_ef_change' })) : tp;
-    }
-    if (after && after.kind === 'pending' && (!before || before.kind !== 'pending')) return { templateId: 'publish', typeName: after.type, level: lv(after) };
-    if (before && before.kind === 'pending' && after && after.kind === 'formal') return { templateId: 'active', typeName: after.type, level: after.level };
-    if (before && before.kind === 'pending' && !after) return { templateId: 'release', typeName: before.type, level: lv(before) };
-    // 발표(발효 전)가 취소되고 그 자리에 옛 예비가 남는 경우(예비 시간창이 아직 안 끝남) = 발표한 특보의 해제 한 통. 예비는 원래 있던 것이라 새로 알리지 않는다.
-    //   종전엔 아래 등급 비교로 흘러 「풍랑 주의보→주의보 격하 발효」가 됐다(2026-11-19 운영 기록 — 제주 제11-49호 → 제11-50호, 사용자 「12:01에 남동연안바다는 해제된다는 푸시가 나갔어야」).
-    if (before && before.kind === 'pending' && after && after.kind === 'yebi') return { templateId: 'release', typeName: before.type, level: lv(before) };
-    if (before && before.kind === 'pending' && after && after.kind === 'pending') return before.tmEf !== after.tmEf ? timeTp({ templateId: 'time_ef_change' }, { typeName: after.type, level: lv(after) }) : null;
-    const LV = { 주의보: 1, 경보: 2 };
-    if (!before && after) {
-        if (after.kind === 'yebi') return { templateId: isChild && parentNow ? 'child_prelim' : 'publish', typeName: after.type, level: '주의보' };
-        return { templateId: isChild && parentNow && parentNow.kind === 'formal' ? 'additional_active' : 'active', typeName: after.type, level: after.level };
-    }
-    if (before && !after) {
-        if (before.kind === 'yebi') return { templateId: 'prelim_cancel', typeName: before.type, level: '주의보' };
-        return { templateId: isChild && parentNow && parentNow.kind === 'formal' ? 'partial_release' : 'release', typeName: before.type, level: before.level };
-    }
-    if (before.kind === 'yebi' && after.kind === 'formal') return { templateId: 'active', typeName: after.type, level: after.level };
-    if (before.kind === 'formal' && after.kind === 'yebi') return { templateId: 'release', typeName: before.type, level: before.level };
-    if (before.kind === 'yebi') {
-        if (winKey(before.tmEf) === winKey(after.tmEf)) return null;
-        const o = winEnd(before.tmEf), n = winEnd(after.tmEf);
-        if (before.type === after.type && o != null && n != null && n > o) return isChild && parentChanged ? null : { templateId: 'ef_extend', typeName: after.type, level: '주의보', oldTime: before.tmEf, newTime: after.tmEf };   // 부모도 같이 바뀌면 부모 푸시가 맡는다(적대검증 #4)
-        return timeTp({ templateId: 'time_ef_change' }, { typeName: after.type, level: '주의보' });
-    }
-    if (before.type !== after.type) return { templateId: after.type === '태풍' ? 'type_upgrade_active' : 'type_downgrade_active', typeName: after.type, level: after.level, prevTypeName: before.type, prevLevel: before.level };
-    if (before.level !== after.level) return { templateId: (LV[after.level] || 0) > (LV[before.level] || 0) ? 'level_upgrade_active' : 'level_downgrade_active', typeName: after.type, level: after.level, prevLevel: before.level };
-    if (clrKey(before.clr) !== clrKey(after.clr)) {
-        const o = clrEnd(before.clr), n = clrEnd(after.clr);
-        if (o != null && n != null && clrLater(o, n)) return isChild && parentChanged ? null : { templateId: 'yn_extend', typeName: after.type, level: after.level, oldTime: before.clr, newTime: after.clr };
-        return timeTp({ templateId: 'time_yn_change' }, { typeName: after.type, level: after.level });
-    }
-    return null;
-}
+// [옮김 2027-01-02] 바뀜 → 푸시 종류 판정(winEnd·clrEnd·clrLater·upTemplate·templateOf)은 services/bulletin_push.js 로 옮겼다 — 통보문 푸시가 이 비교 기록 파일을 부르지 않게.
+//   여기서는 맨 위에서 받아 종전대로 쓰고, module.exports 도 종전 이름으로 다시 내보낸다.
 
 /**
  * 비교 기록기를 만든다. 검사에서는 읽는 곳(통보문 기준·MMIS·푸시 기록)·시계·저장 위치를 바꿔 끼운다.

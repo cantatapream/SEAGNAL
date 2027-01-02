@@ -268,7 +268,7 @@ bash scripts/refactor/verify_all.sh      # 게이트 + 스위트 전부
 | — | 서버 스모크 (대표 엔드포인트) | (`verify_all.sh` 안에서 바로) |
 | `V6` | API 자식 오염 가드 | (`verify_all.sh` 안에서 바로) |
 
-### ⓑ 테스트 스위트 280 개 — 같은 게이트가 이어서 돈다
+### ⓑ 테스트 스위트 281 개 — 같은 게이트가 이어서 돈다
 
 | 검사 이름 | 무엇을 못박나 |
 |---|---|
@@ -483,6 +483,7 @@ bash scripts/refactor/verify_all.sh      # 게이트 + 스위트 전부
 | `test_prelim_lapsed` | 「예고시간 지남」 검사 — 예비특보가 발표도 취소도 없이 예고한 시간을 넘긴 때와, 실제로 취소된 때를 가르는가. |
 | `test_bulletin_live` | 통보문 기준 실행기(services/bulletin_live) · 기준 스위치(services/warning_source) · 그림자 MMIS(marine_warning_crawler) · 늦어짐 … |
 | `test_crawler_shadow` | MMIS 크롤러의 「그림자」 모드를 실제로 돌려 본다 — 통보문 기준일 때 MMIS 쪽이 사용자 푸시·위치기반 신호를 내지 않고, |
+| `test_bulletin_no_mmis` | 통보문 기준 특보(수집·계산·화면 파일·푸시)가 MMIS 수집기 쪽 파일을 부르지 않는지 지킨다. |
 | `test_regional_sea_ui` | 「지방기상청 단기 전망」 칸(2026-11-19 종전 「종합 예보」 칸 + 지방청 카드를 한 단계로)의 모양을 실제 Chromium 으로 index2.html 전체를 띄워 본다(2026-11-19 … |
 | `test_zone_trend_ui` | 특보 카드 뱃지의 오르내림 화살표를 실제 화면(Chromium)으로 본다. |
 | `test_bulletin_compare` | MMIS ↔ 통보문 비교 기록(services/bulletin_compare) 검사 · 메인 출처 전환 버튼을 없앤 것(2026-11-30) 확인. |

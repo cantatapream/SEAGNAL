@@ -8,12 +8,12 @@
  * 실행: node parent_child_survey.js            (요약 표)
  *       node parent_child_survey.js --list     (사례 목록까지)
  * [연계] → raw/<달>/*.json · lifecycle_check.js(parseItems·parseCurrent·expand) · services/bulletin_status.itemTimes
- *        · marine_warning_crawler.PARENT_TO_CHILDREN
+ *        · config/warn_zone_names.PARENT_TO_CHILDREN
  */
 const fs = require('fs'), path = require('path');
 const LC = require('./lifecycle_check');
 const S = require('../../services/bulletin_status');
-const { PARENT_TO_CHILDREN } = require('../../marine_warning_crawler');
+const { PARENT_TO_CHILDREN } = require('../../config/warn_zone_names');
 const LIST = process.argv.includes('--list');
 
 const KST = (s) => Date.parse(String(s).slice(0, 19).replace(' ', 'T') + '+09:00');

@@ -345,3 +345,37 @@ PC 특보 지도는 그대로다 — 위 「PC 특보현황」 줄의 「지도 
 **실자료**: 고치기 전·후 코드를 22개월 통보문 5,768건(관서별 의미 있는 시점 23,891곳)에 나란히 돌렸다 — 해역별 상태 차이 0 · 푸시 8,675 → 8,679. 새 「취소」 4통(대구 2025 제12-59호 · 부산 2026 제3-4호 · 광주 2026 제7-17호·제10-10호), 창이 끝난 직후 「없음」이 와 「시간 지남」이 「취소」로 바뀐 것 6통.
 **비교 기록에서 푸시가 빠지던 것**: 거의 동시에 나간 두 통은 발송 번호의 차례가 뒤바뀔 수 있어, 「마지막 번호보다 큰 것」 대신 「아직 적지 않은 것」으로 고른다(`bulletin_compare` `seenPush`). 2026-12-31 10:56 격상 가능성 푸시(809명)가 발송 이력에는 있고 비교 기록에는 없었다.
 **검사**: `test_prelim_lapsed` · `test_bulletin_compare`.
+
+## 13. MMIS 걷어내기 (2027-01-02 시작)
+
+**사용자 확정(원문)**: *"이제 mmis를 걷어내는 작업을 해보자 … 더이상 mmis 수집은 하지않을거야. 따라서 로직, 통합관리자센터에 해당 반영된 부분등 전반적으로 손봐야할것같아. 하지만 통보문 기준 수집방식에는 절대 영향을 미치면 안돼."* ·
+범위를 묻자 *"해상 특보수집만 걷어내는 방식으로."* (2027-01-02). 앞선 방침: 2026-11-18 *"나중에는 mmis를 코드에서 주석처리하거나 삭제할 예정 … mmis와 엮이면 안될 것"*.
+
+**범위**: 걷어내는 것은 **해상 특보 수집(MMIS)** 계열뿐이다. 같은 포털(marine.kma.go.kr)에서 받는 기상부이·파고부이·등표·시정계 관측, 해구 시정 예측, 너울 위험등급,
+이안류 보강, CCTV 사진, 단기예보 그림, 그리고 **통보문 원문 PDF(공개 폴더 — `bulletin_docs`·`bulletin_status` `PDF_BASE`·`regional_bulletin_collector`)** 는 그대로 둔다.
+
+**단계** — 단계마다 따로 올리고, 앞 단계가 운영에서 괜찮은 것을 본 뒤 다음으로 간다.
+
+| 단계 | 하는 일 | 동작 변화 |
+|---|---|---|
+| 1 옮기기 | 통보문 쪽이 MMIS 파일에서 빌려 쓰던 것을 공용 파일로 옮긴다 | 없음 |
+| 2 통보문 고정 | 기준 스위치 기본값(`warning_source` — 지금은 파일이 없으면 `mmis`) · 특보가 낡았을 때 다시 받기(`freshness.js` warnings → 지금은 MMIS 수집기 `run()`) · 위험예측의 강풍 입력(`data/gale_warnings.json` — 지금은 MMIS 수집기가 만든다) | 있음(각각 설계·검토) |
+| 3 수집 중지 | `scheduler.runWarningCycle` 에서 MMIS 수집기 호출 제거 · 관리자 센터(기준 스위치 상자·비교 상자·「오류 로그」 탭)·감시자(`WARN_LATE.mmis`)·수집 현황 항목·수집 실패 알림 항목 정리 · 📋 팝업의 MMIS 대체 경로(`routes/weather.js` zone-bulletins 통보문 블록 아래) 제거 | 있음 |
+| 4 삭제 | `marine_warning_crawler.js`·`marine_client.js`·`child_bulletin.js`·`bulletin_cancel_scanner.js`·`gale_warning_store.js`·`bulletin_compare.js`·MMIS 전용 검사·기억 파일·로그인 값·문서 | 없음(죽은 코드 삭제) |
+
+옛 세대 수집기(`weather_alerts_crawler.js`·`dmdw_warn_crawler.js`·`dmdw_push_sender.js`)는 돌지 않지만 관리자 창구 일부(수집 오류·재시도 목록)가 아직 부른다 — 이번 범위 밖(사용자 결정 전).
+
+### 13.1 1단계 — 옮기기 (2027-01-02, 동작 변화 없음)
+
+| 옮긴 것 | 어디서 | 어디로 | 통보문 쪽에서 쓰는 곳 |
+|---|---|---|---|
+| 해역 이름표 `PARENT_TO_CHILDREN` · `MMIS_CODE_TO_NAME`(새 이름 `WARN_ZONE_CODE_TO_NAME`) | `marine_warning_crawler.js` | `config/warn_zone_names.js` | `lifecycle_check`(PARENTS·childrenOf — 통보문 계산 전체) |
+| 나무 뼈대 · 스냅샷 → 나무(`buildZoneTree`) · 시각 글자 다듬기 · 특보 파일 쓰기(`writeTrees`) · 파일 경로 | `marine_warning_crawler.js` | `services/weather_alerts_tree.js` | `bulletin_status.toTree` · `bulletin_live.tick` |
+| 바뀜 → 푸시 종류 판정 `templateOf`·`upTemplate`·`sig1`·`winKey`·`clrKey`(+ `winEnd`·`clrEnd`·`clrLater`) | `bulletin_compare.js` | `bulletin_push.js` | `bulletin_push.unitEvents` |
+
+- **글자 그대로 옮겼다** — 함수 이름만 바꿨다(나무 파일 355줄 가운데 바뀐 줄 30 = 전부 이름, 이름표 153줄 가운데 1줄 = 상수 이름). 수집기·비교 기록은 공용 파일의 것을 받아 **종전 이름으로 다시 내보낸다**(한 벌뿐 — 수집기와 그 검사는 그대로 돈다).
+- **옮기기 전·후 대조(실행)**: 옮기기 전 수집기 소스를 메모리에 올려 새 공용 파일과 나란히 돌렸다 — 이름표 두 장 · 빈 나무 · 시각 글자 12가지 · 모든 해역(102개 이름)을 채운 나무 · 파일 쓰기 세 경우(있던 파일 위 · 파일 없음 · 깨진 파일) 모두 같음.
+- **통보문 실행 묶음이 부르는 파일**(직접·간접, 글자로 따라가 셈): 51개 → 45개. 빠진 것 8 = `marine_warning_crawler` · `marine_client` · `child_bulletin` · `bulletin_cancel_scanner` · `gale_warning_store` · `dmdw_push_sender` · `bulletin_compare` · `zone_home_office`, 더해진 것 2 = 공용 파일 둘.
+- **아직 남은 MMIS 의존(이 단계에서 손대지 않음)**: 기준 스위치(`warning_source` — `bulletin_live`·`bulletin_escalation_push` 가 읽는다) · `scheduler` 의 호출 차례와 비교 기록 · `routes/`(전환 창구·📋 팝업 대체 경로) · `freshness`. 2·3단계 몫이다.
+- **검사**: `test_bulletin_no_mmis`(새 — 통보문 실행 묶음이 직접·간접으로 부르는 파일에 MMIS 쪽 파일이 없어야 통과. 일부러 어긴 코드 세 가지로 잡는 것을 확인: 직접 require · 공용 파일을 거친 간접 require · require(변수)). MMIS·통보문에 걸친 검사 33개를 옮기기 전과 문항 단위로 대조 — 같음(종전부터 실패하던 `test_ef_exact_refine` 4문항 · `test_zone_split` 1문항은 그대로 실패, 이 작업과 무관).
+

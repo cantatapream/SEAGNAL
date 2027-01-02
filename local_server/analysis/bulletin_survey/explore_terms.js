@@ -2,12 +2,12 @@
 /**
  * explore_terms.js — 수집한 통보문 원본에서 해역 표현을 모두 뽑아 우리 해역표·묶음 사전과 맞대어 본다(분석용).
  * 실행: node explore_terms.js 2025-01 [2025-02 …]
- * [연계] ← 사람이 실행 / → raw/<달>/*.json · config/zone_group_map · marine_warning_crawler(표준 93해역)
+ * [연계] ← 사람이 실행 / → raw/<달>/*.json · config/zone_group_map · config/warn_zone_names(표준 해역 이름표)
  */
 const fs = require('fs'), path = require('path');
 const { ZONE_GROUP_MAP } = require('../../config/zone_group_map');
 // 해역표(표준 93해역) — 카톡 중계 삭제(2026-11-16)로 원래 MMIS 표에서 바로 만든다
-const { MMIS_CODE_TO_NAME: _MC, PARENT_TO_CHILDREN: _PC } = require('../../marine_warning_crawler');
+const { WARN_ZONE_CODE_TO_NAME: _MC, PARENT_TO_CHILDREN: _PC } = require('../../config/warn_zone_names');
 const kr = { zoneTable: () => { const names = new Set(Object.values(_MC || {})); const childToParent = {}; for (const [p, cs] of Object.entries(_PC || {})) for (const c of cs) childToParent[c] = p; return { names, childToParent }; } };
 const zt = kr.zoneTable();
 const months = process.argv.slice(2);

@@ -34,7 +34,7 @@
  * [연계]
  *  - 사용하는 파일 : services/bulletin_watch(bulletins — 관찰기가 받아 둔 본문) · analysis/bulletin_survey/lifecycle_check(해역 해석) ·
  *                   services/bulletin_ai_live(candidates — 참고사항 AI 후보) ·
- *                   marine_warning_crawler(_buildZoneTreeFromSnapshot — MMIS 와 같은 나무 모양)
+ *                   services/weather_alerts_tree(buildZoneTree — 앱이 읽는 특보 파일과 같은 나무 모양)
  *  - 저장          : data/bulletin_status.json(마지막 계산 결과 — zones·current 나무·trails 발자취·listsOkMs)
  *  - 나를 쓰는 곳  : scheduler.js(관찰기 다음 매분) · routes/bulletin_watch.js(GET /api/admin/bulletin-status) · services/bulletin_compare.js ·
  *                   routes/weather.js(GET /api/zone-bulletins — 📋 해역별 통보문 팝업, zoneBulletins) · 검사 test_bulletin_status
@@ -556,8 +556,8 @@ function applyAi(zones, cands) {
 }
 
 /**
- * 단위별 상태 → /api/weather-alerts 와 같은 나무(marine_warning_crawler._buildZoneTreeFromSnapshot 재사용), 출처 표시만 'BULLETIN'.
- * [연계] ← compute(이 파일) / → marine_warning_crawler._buildZoneTreeFromSnapshot
+ * 단위별 상태 → /api/weather-alerts 와 같은 나무(services/weather_alerts_tree.buildZoneTree — 2027-01-02 수집기 파일에서 옮긴 공용 함수), 출처 표시만 'BULLETIN'.
+ * [연계] ← compute(이 파일) / → weather_alerts_tree.buildZoneTree
  */
 function toTree(zones, nowMs) {
     const info = (z) => ({ wrnTp: z.type, wrnTpNm: z.type, wrnLvlNm: z.level, tmFc: z.tmFc, tmEf: z.tmEf, tmYn: '', clrNtcTm: z.clr || '' });
@@ -575,7 +575,7 @@ function toTree(zones, nowMs) {
         }
         else if (z.parent) { if (!children.has(z.parent)) children.set(z.parent, new Map()); children.get(z.parent).set(u, blk(z)); }
     }
-    const tree = require('../marine_warning_crawler')._buildZoneTreeFromSnapshot({ parents, upcomings, children });
+    const tree = require('./weather_alerts_tree').buildZoneTree({ parents, upcomings, children });
     (function mark(o) { if (!o || typeof o !== 'object') return; if (o.source === 'MARINE_MMIS') o.source = 'BULLETIN'; for (const v of Object.values(o)) mark(v); })(tree);
     // 「자식만 특보」(fillParents 가 채운 부모) — 화면이 「일부 해역만」으로 적을 수 있게 그 부모 칸에 표시한다
     const derived = new Set(Object.entries(zones).filter(([u, z]) => PARENTS.has(u) && z.derived).map(([u]) => u));
