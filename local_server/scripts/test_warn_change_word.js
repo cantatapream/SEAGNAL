@@ -15,6 +15,10 @@
 //           S5 주의보 발효 중 + 기상청 예비특보           → 예비특보       S6 경보 발효 중 + 주의보 변경(발효 전) → 변경 예정
 //     강풍  G1 주의보 발효 중 + 경보 변경(발효 전)        → 변경 예정      G2 그 변경의 발효 시각 뒤            → 경보 발효 중
 //           G3 특보 없음 + 발표(발효 전)                  → 예비특보(종전: 발효 전인데 「발효 중」)   G4 그 발효 시각 뒤 → 발효 중
+//   독립 검토 뒤 더한 경우(2027-01-02 밤):
+//     바다  S7 통보문 나무에는 지금 특보가 있지만 해제 예고 날짜가 지나 화면에는 없음 + 변경 → 예비특보(화면에 특보가 없으니)
+//     강풍  G3b·G3c 발표됐지만 발효 전 — 발효 시각 **뒤 칸**은 발효(그날 브리핑 단계는 등급대로)   G5 = S7 의 강풍판   G6 등급이 같은 변경 → 변경 예정(등급을 견주지 않는다)
+//     연안 특보 표: 같은 특보구역의 「변경 예정」·「예비특보」가 둘 다 남는다(순서 무관)
 //   [연계] services/risk_store.js(warningsFor·galeFor·coastWarnings·dayNotices) · services/station_briefing_inputs.js(warningsFromTree·dayNoticeSummary)
 //          · services/station_briefing_rules.js(preWord 와 그 쓰임) · client risk_sheet.js · station_briefing_render.js · verify_all.sh SUITES
 const fs = require('fs'), path = require('path'), os = require('os');
@@ -39,6 +43,9 @@ const yebiOnly = Y('제1-8호', '2025-01-09 05:00', '(1) 풍랑 예비특보\n o
 const w2 = W('제1-40호', '2025-01-11 10:00', { t2: '(1) 풍랑주의보 발표 : ' + ZONE2, t3: '(1) 풍랑주의보 발표 : 2025년 01월 11일 11시 00분', t4: '(1) 풍랑주의보 발표\n  o 해제 예고: 11일 밤(18시~21시)' });
 const rel2 = W('제1-41호', '2025-01-11 18:00', { t2: '(1) 풍랑주의보 해제 : ' + ZONE2, t3: '(1) 풍랑주의보 해제 : 2025년 01월 11일 20시 00분' });
 const y2 = Y('제1-9호', '2025-01-11 16:00', '(1) 풍랑 예비특보\n o 01월 12일 오전(06시~12시) : ' + ZONE2);
+// 해제 예고 날짜(9일)가 지났는데 해제 통보문은 아직 없는 주의보 + 그 위의 경보 변경(10일 03시) — 통보문 계산은 주의보를 발효로 두지만 위험예측 화면은 해제 예고가 지난 특보를 보이지 않는다
+const advLapsed = W('제1-33호', '2025-01-09 06:00', { t2: '(1) 풍랑주의보 발표 : ' + ZONE, t3: '(1) 풍랑주의보 발표 : 2025년 01월 09일 07시 00분', t4: '(1) 풍랑주의보 발표\n  o 해제 예고: 9일 오후(15시~18시)' });
+const toWrnLate = W('제1-34호', '2025-01-09 23:00', { t2: '(1) 풍랑경보 변경 : ' + ZONE, t3: '(1) 풍랑경보 변경 : 2025년 01월 10일 03시 00분', t4: '(1) 풍랑경보 변경\n  o 해제 예고: 11일 오전(09시~12시)' });
 const CASES = {
     S1: { list: [adv, toWrn], now: K('2025-01-09 09:30'), zone: ZONE },
     S2: { list: [adv, toWrn], now: K('2025-01-09 10:05'), zone: ZONE },
@@ -46,6 +53,7 @@ const CASES = {
     S4: { list: [yebiOnly], now: K('2025-01-09 06:30'), zone: ZONE },
     S5: { list: [w2, rel2, y2], now: K('2025-01-11 18:30'), zone: ZONE2 },
     S6: { list: [wrn, toAdv], now: K('2025-01-09 09:30'), zone: ZONE },
+    S7: { list: [advLapsed, toWrnLate], now: K('2025-01-10 00:30'), zone: ZONE },
 };
 const treeOf = (c) => BS.compute(c.list, c.now).tree;
 const blockOf = (tree, zone) => { let hit = null; (function walk(n) { if (!n || typeof n !== 'object' || hit) return; for (const [k, v] of Object.entries(n)) { if (k === zone && v && Object.hasOwn(v, 'children')) { hit = v; return; } if (v && typeof v === 'object' && !Object.hasOwn(v, 'children')) walk(v); } })(tree); return hit; };
@@ -100,6 +108,10 @@ console.log('\n[1] 위험예측(관광지) — 바다 특보');
     }
     const s6 = run('S6', 'sea1', '2025-01-09 12:00'), t6 = s6.n.times.find((x) => x.name === '풍랑주의보') || {};
     ok('S6 경보 → 주의보(격하) 변경도 변경 표시', JSON.stringify(s6.n.effective) === '["풍랑경보"]' && t6.state === '예비' && t6.change === true, s6.n);
+    // S7 — 독립 검토 2027-01-02: 화면에 지금 특보가 없는데 「변경 예정」만 뜨면 사용자 기준(「특보가 없는 상태 → 예비특보」)과 반대다
+    const b7 = blockOf(treeOf(CASES.S7), ZONE), s7 = run('S7', 'sea1', '2025-01-10 00:30');
+    ok('S7 전제: 통보문 나무에는 지금 「주의보」와 다가오는 「경보」가 함께 있다(통보문 계산은 그대로)', !!(b7 && b7.current && b7.upcoming) && b7.current.wrnLvlNm === '주의보' && b7.upcoming.wrnLvlNm === '경보', b7);
+    ok('S7 관광지 화면에 지금 특보가 없으면(해제 예고 날짜 지남) 다가오는 「풍랑경보」는 변경 표시 없이 「예비특보」', !s7.n.effective.length && JSON.stringify(s7.n.prelim) === '["풍랑경보"]' && !s7.n.times.some((x) => x.change) && !s7.cw.some((x) => x.change || x.state === '발효'), { n: s7.n, cw: s7.cw });
     // 바다 상세(해상 칸)의 근거 줄 — 변경 표시가 점수 계산을 지나 화면까지 실려 간다(점수는 그대로)
     const base = { t: iso('2025-01-09 12:00'), now: K('2025-01-09 09:30'), ci: 5, wh: 1, ws: 5 };
     const a = SC.scoreSea({ ...base, warnings: [{ type: '풍랑', level: '경보', state: '예비가정', change: true, from: iso('2025-01-09 10:00') }] }), b = SC.scoreSea({ ...base, warnings: [{ type: '풍랑', level: '경보', state: '예비가정', from: iso('2025-01-09 10:00') }] });
@@ -122,10 +134,27 @@ console.log('\n[2] 위험예측(관광지) — 강풍');
     ok('G1 하루 안내·브리핑이 읽는 목록에도 변경 표시', (a.day.find((x) => x.name === '강풍경보') || {}).change === true && (a.cw.find((x) => x.name === '강풍경보') || {}).change === true && !a.cw.some((x) => x.name === '강풍주의보' && x.change), { day: a.day, cw: a.cw });
     const b = run([g1, g2], '2026-10-01 16:05', '2026-10-01 18:00');
     ok('G2 변경의 발효 시각 뒤: 발효 쪽 「강풍경보」뿐 · 변경 표시 없음', JSON.stringify(b.n.effective) === '["강풍경보"]' && !b.n.prelim.length && !b.n.times.some((x) => x.change), b.n);
-    const c = run([g1], '2026-10-01 10:30', '2026-10-01 12:00'), tc = c.n.times.find((x) => x.name === '강풍주의보') || {};
-    ok('G3 특보 없음 + 발표(12시 발효, 지금 10:30): 다가오는 쪽 「강풍주의보」 — 발효 쪽 아님 · 변경 표시 없음(예비특보) · 발효 예정 12:00', !c.n.effective.length && JSON.stringify(c.n.prelim) === '["강풍주의보"]' && tc.state === '예비' && !tc.change && /2026-10-01T12:00/.test((tc.effective || {}).start || ''), c.n);
+    const c = run([g1], '2026-10-01 10:30', '2026-10-01 11:00'), tc = c.n.times.find((x) => x.name === '강풍주의보') || {};
+    ok('G3 특보 없음 + 발표(12시 발효, 지금 10:30) · 11시 칸: 다가오는 쪽 「강풍주의보」 — 발효 쪽 아님 · 변경 표시 없음(예비특보) · 발효 예정 12:00', !c.n.effective.length && JSON.stringify(c.n.prelim) === '["강풍주의보"]' && tc.state === '예비' && !tc.change && /2026-10-01T12:00/.test((tc.effective || {}).start || '') && !c.cw.some((x) => x.state === '발효' || x.change), { n: c.n, cw: c.cw });
+    // 독립 검토 2027-01-02: 지금 시각으로만 가르면 발효 시각 뒤 칸도 「예비」라, 낮에 발효될 강풍경보가 그날 브리핑에서 「관심」에 머문다 → 보는 칸의 시각으로 가른다
+    const c2 = run([g1], '2026-10-01 10:30', '2026-10-01 12:00');
+    ok('G3b 같은 상황 · 12시 칸(발효 시각부터): 발효 쪽 「강풍주의보」 — 정식 발표라 그 시각부터는 발효로 읽는다', JSON.stringify(c2.n.effective) === '["강풍주의보"]' && !c2.n.prelim.length, c2.n);
+    ok('G3b 그날 하루 안내에는 둘 다: 발효 시각 앞 칸의 「예비」와 뒤 칸의 「발효」', c2.day.some((x) => x.name === '강풍주의보' && x.state === '예비' && !x.change) && c2.day.some((x) => x.name === '강풍주의보' && x.state === '발효'), c2.day);
+    const gw = B('2026-10-01 10:00', [['경보 발표', '제주도(추자도)', '2026-10-01 12:00', '2일 오전(06시~12시)']]);
+    const c3 = run([gw], '2026-10-01 10:30', '2026-10-01 12:00'), land3 = R.landSpot({ index: 10, band: '평소 수준', notices: I.dayNoticeSummary({ daily: { notices: c3.day } }) }, '2026-10-01');
+    ok('G3c 아침에 발표된 낮 12시 발효 강풍경보: 그날 브리핑 관광지 단계는 「경계」(3) — 「관심」(1)으로 내려가지 않는다', land3.rank === 3 && land3.changes.some((x) => x.kind === 'prewarn' && !x.change) && land3.changes.some((x) => x.kind === 'warning'), land3);
     const d = run([g1], '2026-10-01 12:05', '2026-10-01 15:00');
     ok('G4 그 발효 시각 뒤: 발효 쪽 「강풍주의보」 · 다가오는 것 없음', JSON.stringify(d.n.effective) === '["강풍주의보"]' && !d.n.prelim.length, d.n);
+    // G5 — 지금 특보의 해제 예고 날짜가 지나 화면에서는 이미 걸러진 뒤(통보문 계산은 해제 통보문이 올 때까지 발효로 둔다)에 새 발표가 왔다. 화면에 특보가 없으니 「예비특보」다(독립 검토 2027-01-02)
+    const g5a = B('2026-10-01 10:00', [['주의보 발표', '제주도(추자도)', '2026-10-01 12:00', '1일 밤(18시~24시)']]);
+    const g5b = B('2026-10-02 00:00', [['주의보 발표', '제주도(추자도)', '2026-10-02 02:00', '2일 오후(12시~18시)']]);
+    const e = run([g5a, g5b], '2026-10-02 00:10', '2026-10-02 00:10');
+    ok('G5 전제: 강풍 파일에는 지금 행과 기다리는 행이 둘 다 있다(통보문 계산은 그대로)', (() => { F._resetForTest(); const rows = F.rowsOf(require('../services/gale_status').compute([g5a, g5b], K('2026-10-02 00:10')).zones).filter((r) => r.zoneCd === CHUJA); return rows.length === 2 && rows.some((r) => r.src === 'bulletin') && rows.some((r) => r.src === 'bulletinReady'); })());
+    ok('G5 화면에 지금 특보가 없으면(해제 예고 날짜 지남) 다가오는 것은 변경 표시 없이 「예비특보」', !e.n.effective.length && JSON.stringify(e.n.prelim) === '["강풍주의보"]' && !e.n.times.some((x) => x.change) && !e.cw.some((x) => x.change) && !e.day.some((x) => x.change), { n: e.n, cw: e.cw });
+    // G6 — 등급이 같은 변경(보관 강풍 통보문에 실제로 많다: 「강풍주의보 변경」). 지금 규칙은 등급을 보지 않는다 — 특보가 있는 구역에 온 발효 전 발표·변경이면 「변경 예정」(사용자 2027-01-02 「특보가 있는 상태에서 … 변경이 나오면 그것은 변경」)
+    const g6 = B('2026-10-01 14:00', [['주의보 변경', '제주도(추자도)', '2026-10-01 16:00', '3일 오전(06시~12시)']]);
+    const f6 = run([g1, g6], '2026-10-01 15:00', '2026-10-01 15:00');
+    ok('G6 등급이 같은 변경(주의보 발효 중 + 주의보 변경 16시): 발효 쪽·다가오는 쪽 모두 「강풍주의보」 · 다가오는 쪽에 변경 표시', JSON.stringify(f6.n.effective) === '["강풍주의보"]' && JSON.stringify(f6.n.prelim) === '["강풍주의보"]' && (f6.n.times.find((x) => x.state === '예비') || {}).change === true && !f6.n.times.some((x) => x.state === '발효' && x.change), f6.n);
 }
 
 console.log('\n[3] 브리핑 입력 — 바다 특보 나무에서 변경 표시');
@@ -150,6 +179,10 @@ console.log('\n[4] 브리핑 글 — 「변경 예정」과 「예비특보」')
     const w1 = briefWarn('S1'), rows1 = R.seaWarnRows(w1, win), ev1 = R.warningEvents(w1, win);
     ok('「기상특보 현황」 표 행: 「풍랑경보 변경 예정」 | 「10:00 발효 예정」(예비특보 아님) + 발효 중 「풍랑주의보」', rows1.some((r) => r.name === '풍랑경보 변경 예정' && r.kind === 'prewarn' && r.change === true && /발효 예정$/.test(r.time)) && rows1.some((r) => r.name === '풍랑주의보' && r.kind !== 'prewarn') && !rows1.some((r) => /예비특보/.test(r.name)), rows1);
     const tbl1 = R.warnTable(rows1);
+    // 한 특보구역 안에서 강풍 구역이 갈려 한 곳은 변경 예정, 한 곳은 예비특보 — 두 행이 다 남고 관광지 순서를 타지 않는다(독립 검토 2027-01-02: 열쇠에 change 가 없어 먼저 온 쪽 낱말만 남았다)
+    const sp = (change, at) => ({ warnZone: '제주도북부앞바다', notices: { detail: [{ name: '강풍주의보', state: '예비', ...(change ? { change: true } : {}), effective: { start: iso(at), range: false } }] } });
+    const lw = (list) => R.landWarnRows(list, win).map((r) => r.name).sort().join(' / ');
+    ok('연안 특보 표: 같은 특보구역의 「변경 예정」과 「예비특보」가 둘 다 남는다 · 관광지 순서와 무관', lw([sp(true, '2025-01-09 16:00'), sp(false, '2025-01-09 21:00')]) === '강풍주의보 변경 예정 / 강풍주의보 예비특보' && lw([sp(false, '2025-01-09 21:00'), sp(true, '2025-01-09 16:00')]) === '강풍주의보 변경 예정 / 강풍주의보 예비특보', lw([sp(true, '2025-01-09 16:00'), sp(false, '2025-01-09 21:00')]));
     ok('표: 변경 예정 칸은 노랑(예비특보와 같은 색) · 한 줄 요약은 「변경 예정 1곳」', tbl1.rows.some((r) => r[1] && r[1].text === '풍랑경보 변경 예정' && r[1].rank === 1) && /변경 예정 1곳/.test(tbl1.short) && !/예비특보/.test(tbl1.short), tbl1);
     ok('특보 사건 글: 「… 풍랑경보 변경 예정 — … 발효 예정」', ev1.special.some((x) => x.kind === 'prewarn' && x.change === true && new RegExp('^' + ZONE + ' 풍랑경보 변경 예정 — .*발효 예정').test(x.title)) && !ev1.special.some((x) => /예비특보/.test(x.title)), ev1.special);
     ok('분석 문단 한 구절: 「풍랑경보 변경 예정이 있어」', R.warnPhrase(ev1.special) === '풍랑경보 변경 예정이 있어', R.warnPhrase(ev1.special));
@@ -176,7 +209,7 @@ console.log('\n[5] 화면 — 위험예측 시트·브리핑 화면이 같은 �
 {
     const read = (p) => fs.readFileSync(path.join(__dirname, '../../client/js', p), 'utf8');
     const sheet = read('marine-life/risk-forecast/risk_sheet.js'), render = read('forecast/station-briefing/station_briefing_render.js'), basis = read('forecast/station-briefing/station_briefing_basis.js');
-    ok('위험예측 관광지 시트: 변경 표시가 있으면 「변경 예정」(하루 안내 · 옛 길 · 바다 근거 줄)', sheet.includes("s.change?' 변경 예정':' 예비특보'") && sheet.includes("' 변경 예정'") && sheet.includes("r.change?'변경 예정 ':'예비 '") && sheet.includes("r.change?'시부터 변경 예정)':'시부터 특보로 가정)'"));
+    ok('위험예측 관광지 시트: 변경 표시가 있으면 「변경 예정」(하루 안내 · 옛 길 · 바다 근거 줄)', sheet.includes("s.change?' 변경 예정':' 예비특보'") && sheet.includes("' 변경 예정'") && sheet.includes("r.change?name+' 변경 예정':'예비 '+name") && sheet.includes("r.change?'시부터 변경 예정)':'시부터 특보로 가정)'"));
     const sb = { window: {} }; require('vm').runInNewContext(render, sb);
     const H = sb.window.StationBriefingRender.highlightSegments, cls = (t) => JSON.parse(JSON.stringify(H(t, [], []).filter((x) => x.cls).map((x) => x.cls + ':' + x.text)));
     ok('브리핑 분석 문단: 「풍랑경보 변경 예정」이 예비특보와 같은 강조(노랑)로', JSON.stringify(cls('풍랑경보 변경 예정이 있어 상황 변화에 유의해야 합니다.')) === '["warn-pre:풍랑경보 변경 예정"]', cls('풍랑경보 변경 예정이 있어 상황 변화에 유의해야 합니다.'));

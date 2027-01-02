@@ -372,7 +372,8 @@ function seaWarnRows(warnings, win) {
  */
 function landWarnRows(spots, win) {
     const td = win.targetDate, rows = [], seen = new Set();
-    const push = (zone, name, kind, time, issued, change) => { const k = zone + '|' + name + '|' + kind; if (seen.has(k)) return; seen.add(k); rows.push({ zone: zone || '—', name: kind === 'prewarn' ? name + ' ' + preWord({ change }) : name, time, kind, ...(kind === 'prewarn' && change ? { change: true } : {}), issued }); };
+    // 열쇠에 change — 변경 예정과 예비특보는 다른 행이다. 한 특보구역 안에서 강풍 구역이 갈리면 둘 다 나올 수 있고, 열쇠에 없으면 관광지 순서에 따라 낱말이 바뀐다(독립 검토 2027-01-02)
+    const push = (zone, name, kind, time, issued, change) => { const k = zone + '|' + name + '|' + kind + (kind === 'prewarn' && change ? '|change' : ''); if (seen.has(k)) return;  seen.add(k); rows.push({ zone: zone || '—', name: kind === 'prewarn' ? name + ' ' + preWord({ change }) : name, time, kind, ...(kind === 'prewarn' && change ? { change: true } : {}), issued }); };
     for (const s of spots || []) {
         const z = s.warnZone || '', nt = s.notices || {};
         for (const d of nt.detail || []) {

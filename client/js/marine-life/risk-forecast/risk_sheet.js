@@ -161,8 +161,8 @@
             var label={congestion:'배 혼잡도',warning:'특보',wave:'파고',wind:'풍속'}[r.key]||r.key;
             if(r.missing)return row(label,'<span class="rf-muted">자료 없음</span>','');
             if(r.key==='congestion')return r.level>=1?row(label,'<b class="rf-t-'+['g','y','r','r'][r.level]+'">지수 '+Number(r.ci).toFixed(1)+' ('+F.escape(r.levelName)+')</b>',''):'';
-            if(r.key==='warning') {var name=r.name||((r.type||'')+(r.level||'')),pre=r.state==='예비'?(r.change?'변경 예정 ':'예비 '):'';var assumed=r.state==='예비가정'?'('+F.escape(r.assumedFromHour)+(r.change?'시부터 변경 예정)':'시부터 특보로 가정)'):'';   // change = 지금 특보가 있는 구역의 발효 전 등급 변경(서버 risk_store.warningsFor — 2027-01-02): 예비특보·가정이 아니라 이미 발표된 변경
-            return row(label,b(pre+name,r.rr||1),r.state==='예비'?'':F.escape(name)+assumed+' 발효 시 평소 대비 '+possibility(r.rr),r.used);}
+            if(r.key==='warning') {var name=r.name||((r.type||'')+(r.level||'')),head=r.state==='예비'?(r.change?name+' 변경 예정':'예비 '+name):name;var assumed=r.state==='예비가정'?'('+F.escape(r.assumedFromHour)+(r.change?'시부터 변경 예정)':'시부터 특보로 가정)'):'';   // change = 지금 특보가 있는 구역의 발효 전 등급 변경(서버 risk_store.warningsFor — 2027-01-02): 예비특보·가정이 아니라 이미 발표된 변경
+            return row(label,b(head,r.rr||1),r.state==='예비'?'':F.escape(name)+assumed+' 발효 시 평소 대비 '+possibility(r.rr),r.used);}
             var unit=r.key==='wave'?'m':'m/s',value=Number(r.value).toFixed(r.key==='wave'?1:0)+unit,threshold=r.threshold==null?(r.key==='wave'?4:r.cond==='wind17'?17:14):r.threshold;
             var cond=r.cond?(r.forecastOnly?'특보 없는 '+(r.lead===0?'오늘 ':r.lead===1?'내일 ':''):'특보 중 ')+(r.key==='wave'?'파고 ':'풍속 ')+b(threshold+unit+' 이상',r.rr)+'으로 평소 대비 '+possibility(r.rr):'';
             var valueHTML=r.cond?b(value,r.rr||1):'<b class="rf-t-'+(Number(r.value)>=(r.key==='wave'?2:12)?'y':'g')+'">'+F.escape(value)+'</b>';

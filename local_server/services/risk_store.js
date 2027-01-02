@@ -128,7 +128,7 @@ function createStore({dir=io.DEFAULT_DIR,dataDir=path.join(ROOT,'data'),configDi
     function warningsFor(zone,t,sea,child,assume=sea){const map=flattenWarnings(),end=(sea?T.timeline(clock(),1,2,23):coastTimeline(clock())).at(-1);
         const entry=map.get(zoneName(child||zone));if(!entry||!entry.block)return[];const b=entry.block;
         const formal=x=>!!x&&/주의보|경보/.test(String(x.wrnLvlNm||x.wrnLvl||x.level||x.lvl||''));
-        const blocks=(Object.hasOwn(b,'current')||Object.hasOwn(b,'upcoming'))?[b.current,b.upcoming?{...b.upcoming,preliminary:true,...(formal(b.current)&&formal(b.upcoming)?{change:true}:{})}:null]:[b];
+        const blocks=(Object.hasOwn(b,'current')||Object.hasOwn(b,'upcoming'))?[b.current,b.upcoming?{...b.upcoming,preliminary:true,...(formal(b.current)&&formal(b.upcoming)&&T.warningAt(b.current,clock(),clock(),end,{assumePreliminary:assume})?{change:true}:{})}:null]:[b];
         return blocks.map(w=>T.warningAt(w,t,clock(),end,{assumePreliminary:assume})).filter(Boolean);}
     /** 특보 한 건의 기상청 시각(발표 tmFc · 발효/발효 예정 tmEf · 해제 예고 clrNtcTm→tmCc→tmYn→tmEd)을 원문 글자에서 읽는다 — 못 읽으면 null(지어내지 않는다).
      * 글자 해석은 해상 상세·브리핑과 같은 marine_fusion.warnTime(날짜가 없는 「21시」만의 글자는 null, 범위는 {range:true}). 해제 예고는 발효 중 특보만.
@@ -149,11 +149,17 @@ function createStore({dir=io.DEFAULT_DIR,dataDir=path.join(ROOT,'data'),configDi
     /** 관광지 육상강풍을 연결한다 — 관광지의 강풍 구역 **번호**(risk_spot_gale_zones.json)와 강풍 행의 구역 번호(zoneCd)가 같을 때만.
      * 이름으로 맞추던 때(2027-01-02 까지)는 485곳이 안 붙고(통보문은 「강릉평지」인데 표는 「강릉」) 48곳이 이름만 같은 다른 지역(강원 고성 ↔ 경남 고성)과 붙었다.
      * 예: 낙산사(L1022320 양양산지) + 행 {zoneCd:'L1022320',lvl:'주의보'} → [{type:'강풍',level:'주의보',state:'발효',…}] / 표에 없는 관광지 → []
-     * 다가오는 것(예비 쪽 목록)으로 읽는 행 셋: ① 기다리는 변경(src 'bulletinReady' — 지금 특보 위의 발효 전 등급 변경 → change:true 「변경 예정」)
-     *   ② 등급 글자에 「예비」 ③ **발표됐지만 발효 시각이 아직인 행**(2027-01-02 — 종전에는 발효 전인데 「발효 중」으로 보였다. 바다 특보는 이미 이렇게 읽는다).
+     * 다가오는 것(예비 쪽 목록)으로 읽는 행 셋: ① 기다리는 것(src 'bulletinReady' — 지금 특보 위에 온 발효 전 발표·변경. 등급이 같아도 생긴다: gale_status 136행)
+     *   ② 등급 글자에 「예비」 ③ **발표됐지만 발효 시각이 아직인 행**(2027-01-02 — 종전에는 발효 전인데 「발효 중」으로 보였다). ③은 **보는 시각(t)** 으로 가른다 —
+     *     발효 시각 앞 칸은 「예비」, 뒤 칸은 「발효」(정식 발표라 가정이 아니다. 지금 시각으로 가르면 낮에 발효될 강풍경보가 그날 브리핑에서 내내 「관심」에 머문다 — 독립 검토 2027-01-02).
+     *   change:true(「변경 예정」)는 ①에, **그 구역의 지금 특보가 지금 이 화면에서도 발효로 읽힐 때만** 붙인다 — 해제 예고 날짜가 지나 지금 행이 걸러진 뒤에는
+     *     화면에 특보가 없으므로 「예비특보」다(사용자 2027-01-02 「아예 특보가 없는 상태에서 … 예비특보」 · 독립 검토: 보관 강풍 통보문 재생에서 이런 순간이 실제로 있었다).
      * @param {object} spot @param {string} t @returns {array} [연계] ← coastDetail·coastWarnings / 표: scripts/build_risk_gale_zones.js / 행: gale_risk_feed.rowsOf */
-    function galeFor(spot,t){const id=galeZones?.spots?.[spot.id];if(!id)return[];return(cache.gale.data?.rows||[]).filter(r=>r.live&&r.zoneCd===id).map(r=>{const ready=r.src.endsWith('Ready'),ef=ready||r.lvl.includes('예비')?null:T.parseMmisTime(r.tmEf,clock());
-        return T.warningAt({...r,type:'강풍',level:r.lvl.includes('경보')?'경보':r.lvl.includes('예비')?'예비':'주의보',preliminary:ready||r.lvl.includes('예비')||!!(ef&&ef.start>clock()),...(r.src==='bulletinReady'?{change:true}:{})},t,clock(),coastTimeline(clock()).at(-1),{assumePreliminary:false});}).filter(Boolean);}
+    function galeFor(spot,t){const id=galeZones?.spots?.[spot.id];if(!id)return[];const rows=(cache.gale.data?.rows||[]).filter(r=>r.live&&r.zoneCd===id),end=coastTimeline(clock()).at(-1);
+        const read=(r,at)=>{const ready=r.src.endsWith('Ready'),yebi=r.lvl.includes('예비'),ef=ready||yebi?null:T.parseMmisTime(r.tmEf,clock());
+            return T.warningAt({...r,type:'강풍',level:r.lvl.includes('경보')?'경보':yebi?'예비':'주의보',preliminary:ready||yebi||!!(ef&&ef.start>+new Date(at))},at,clock(),end,{assumePreliminary:false});};
+        const nowOn=rows.some(r=>r.src==='bulletin'&&(read(r,clock())||{}).state==='발효');
+        return rows.map(r=>{const w=read(r,t);return w&&w.state==='예비'&&r.src==='bulletinReady'&&nowOn?{...w,change:true}:w;}).filter(Boolean);}
     /** 자료별 성공·낡음·오류를 분리한다. 예: 파일이 있어도 마지막 요청실패는 error. @returns {object} [연계] ← API responses */
     function sources(fresh=false){refresh(fresh);if(cache.sourceInfo)return cache.sourceInfo;const now=clock(),date=io.day(now),out={};
         for(const key of ['warnings','gale','zoneForecasts','swell','ripCurrent','congestion','accident','tourConcentration','events']){
