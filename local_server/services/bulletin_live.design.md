@@ -387,6 +387,11 @@ PC 특보 지도는 그대로다 — 위 「PC 특보현황」 줄의 「지도 
 MMIS 수집기만 쓰는 자료 파일 이름 9개가 코드에 없어야 함(⑥) · 시작 파일에 `push_sender`·`location_alert_dispatch`·`routes/push.js`(실제 발송 창구 — HTTP 로 불려 require 로는 안 보인다).
 위 꼴 10가지를 하나씩 넣어 모두 실패하는 것을 확인했다.
 
+**「동작이 정말 안 바뀌었나」 검토**: 통보문 쪽 계산·화면 파일·푸시가 달라지는 곳은 찾지 못했다(줄 단위 재대조 · 정의 없이 쓰는 이름 0 · 불러오는 순서를 바꾼 7가지 모두 정상 · 관련 검사 50개). 부수로 달라진 것 둘:
+- **통보문 모듈만 따로 불러오면 `.env` 가 읽히지 않는다** — 종전에는 `lifecycle_check` → 수집기 → … → `config/server_config`(dotenv)가 딸려 왔다. 옮기기 전·후 복사본에 가짜 `.env` 를 두고 나란히 확인: `bulletin_status`·`lifecycle_check` 를 먼저 불러온 때 종전 = 읽힘, 지금 = 안 읽힘(`bulletin_watch`·`bulletin_ai_live` 를 먼저 불러온 때는 종전에도 안 읽혔다).
+  서버는 `server.js` 49행(`server_config`)이 통보문 모듈보다 먼저라 영향이 없다. 손으로 돌리는 `analysis/bulletin_survey` 스크립트 가운데 환경 값을 읽는 것(`collect.js`·`ai_trial_rescore.js`)은 이 길에 기대지 않는다. **통보문 모듈을 부르는 단독 스크립트를 새로 만들 때는 dotenv 를 스스로 부른다.**
+- 특보 파일 읽기·쓰기 실패 로그의 머리표 `[marine_warning_crawler]` → `[weather_alerts_tree]`(그 머리표로 거르는 코드는 없다).
+
 **다음 단계에서 반드시 다룰 것(검토가 찾은 빈칸 — 코드로 다시 확인함)**
 
 | # | 단계 | 무엇 | 근거 |

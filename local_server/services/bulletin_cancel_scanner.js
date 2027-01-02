@@ -528,7 +528,7 @@ function _keepDeclared(release, zone) {
  * @param {string} zone - 부모 해역 정식 이름
  * @returns {string[]}
  * [연계] ← _keepDeclared · _matchesZoneRaw · matchesChild(이 파일) / → analysis/bulletin_survey/lifecycle_check.shortGroupNames·shortGroup(뜻은 통보문 쪽과 한 규칙) · config/zone_split.splitNames
- *        lifecycle_check 가 marine_warning_crawler 를 읽으므로(서로 물림) 부를 때 읽는다.
+ *        부를 때 읽는다(종전에는 lifecycle_check 가 marine_warning_crawler 를 읽어 서로 물렸다 — 2027-01-02 해역 이름표를 config/warn_zone_names.js 로 옮겨 그 물림은 없어졌다. 읽는 때는 그대로 둔다).
  */
 function _shortKeysOf(zone) {
     const LC = require('../analysis/bulletin_survey/lifecycle_check'), ZS = require('../config/zone_split');
