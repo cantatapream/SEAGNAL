@@ -177,7 +177,7 @@ async function check(name, fn) { try { await fn(); console.log('✅', name); pas
                     if (sub === 'item') return u.searchParams.get('key') === BK1 ? json(route, 200, Object.assign({ ok: true }, B.detail)) : json(route, 200, { ok: false, error: '그 건을 찾을 수 없습니다.' });
                     if (sub === 'preview') { B.previews.push(body); if (B.pvDelay) await new Promise((r) => setTimeout(r, B.pvDelay)); if (B.pv === 'refuse') return json(route, 200, { ok: false, error: '일시가 이미 지났거나 열흘보다 멉니다. 다시 고르세요.' });
                         return json(route, 200, { ok: true, units: body.units.map((x) => ({ unit: x, before: '해제 예정 7일 밤', after: '해제 예정 8일 새벽', applied: B.pv !== 'none', what: B.pv === 'none' ? '걸리지 않는다' : '해제예고' })),
-                            pushes: B.pv === 'none' ? [] : [{ title: '[풍랑주의보] 해제 예고 변경', body: '서해중부앞바다\n8일 새벽' }], notes: ['지금은 MMIS 기준이라 이 결정은 사용자 화면·푸시에 나가지 않습니다.'], sig: 'sig' + B.previews.length, canApply: B.pv !== 'none', decision: { action: body.action, timeMs: body.timeMs || null, timeText: body.timeText || (body.band ? '8일 ' + body.band.name : null) } }); }
+                            pushes: B.pv === 'none' ? [] : [{ title: '[풍랑주의보] 해제 예고 변경', body: '서해중부앞바다\n8일 새벽' }], notes: ['발효 전 특보의 취소는 푸시 문구가 「해제」로 나갑니다.'], sig: 'sig' + B.previews.length, canApply: B.pv !== 'none', decision: { action: body.action, timeMs: body.timeMs || null, timeText: body.timeText || (body.band ? '8일 ' + body.band.name : null) } }); }
                     if (sub === 'apply') { B.applies.push(body); if (B.apDelay) await new Promise((r) => setTimeout(r, B.apDelay));
                         if (B.ap === 'changed') { B.ap = 'ok'; return json(route, 200, { ok: false, changed: true, error: '미리보기 뒤에 상태가 바뀌었습니다. 미리보기를 다시 확인하세요.' }); }
                         if (B.ap === 'refuse') return json(route, 200, { ok: false, error: '고른 해역 어디에도 걸리지 않습니다.' }); if (B.ap === 'cut') return route.abort('connectionreset');
@@ -657,7 +657,7 @@ async function check(name, fn) { try { await fn(); console.log('✅', name); pas
             await w.p.locator('#ak-no').click(); assert.equal(w.net.bl.undos.length, 0);
             await w.p.locator('#s-adm button', { hasText: '되돌리기' }).click(); await w.p.locator('#ak-go').click(); await w.waitText('#bl-note', /되돌렸습니다 — 1분 안에/);
             assert.deepEqual(w.net.bl.undos, [{ id: 'dabc' }]);
-            await w.p.locator('#s-adm button', { hasText: '특보 기준(MMIS · 통보문)' }).click(); await w.p.waitForFunction(() => location.hash.startsWith('#frame=alert.bulletin-watch'));
+            await w.p.locator('#s-adm button', { hasText: '통보문 특보 상태 · 관찰 기록 내려받기' }).click(); await w.p.waitForFunction(() => location.hash.startsWith('#frame=alert.bulletin-watch'));
             assert.deepEqual(w.errs, []); await w.close();
         });
         await check('★건 화면: 견주기(다름) · 근거 문장 · 원문(태그는 글자로) · 처음 체크는 추천 구역만(딸린 구역은 안 눌림) · [반영]은 미리보기 전엔 꺼짐 · [뒤로]는 목록', async () => {
@@ -676,7 +676,7 @@ async function check(name, fn) { try { await fn(); console.log('✅', name); pas
             await w.p.locator('#s-adm button.blopt[data-act="해제예고"]').click(); await w.p.locator('#s-adm button.blopt', { hasText: '8일 새벽(03시~06시)' }).click();
             await w.p.locator('#bl-preview').click(); await w.p.waitForSelector('#bl-pv .pvnote');
             assert.deepEqual(w.net.bl.previews, [{ key: BK1, units: ['서해중부앞바다'], action: '해제예고', timeText: '8일 새벽(03시~06시)' }]);
-            assert.match(await w.t('#bl-pv'), /해제 예정 7일 밤.*해제 예정 8일 새벽/s); assert.match(await w.t('#bl-pv .pvnote'), /\[풍랑주의보\] 해제 예고 변경/); assert.match(await w.t('#bl-pv'), /MMIS 기준이라/);
+            assert.match(await w.t('#bl-pv'), /해제 예정 7일 밤.*해제 예정 8일 새벽/s); assert.match(await w.t('#bl-pv .pvnote'), /\[풍랑주의보\] 해제 예고 변경/); assert.match(await w.t('#bl-pv'), /푸시 문구가 「해제」로/);
             assert.equal(await w.p.locator('#bl-apply').isDisabled(), false);
             await w.p.locator('#bl-apply').click(); await w.p.waitForSelector('#ask:not([hidden])'); assert.match(await w.t('#ak-boxes'), /해제 예정 시각 바꾸기 · 서해중부앞바다 · 8일 새벽/); assert.match(await w.t('#ak-boxes'), /나갈 알림 1개/);
             await w.p.locator('#ak-no').click(); assert.equal(w.net.bl.applies.length, 0); assert.equal(await w.p.locator('#bl-apply').isDisabled(), false);

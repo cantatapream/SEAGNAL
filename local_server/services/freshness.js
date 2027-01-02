@@ -24,7 +24,7 @@
  * [연계 파일]
  *   - services/cache_manager.js     → dataCache.lastUpdate[key] (mtime) 사용
  *   - scheduler.js                  → collectBuoys / collectMarineBuoys 등 재수집 함수
- *   - weather_alerts_crawler.js     → 특보 재수집 (run)
+ *   - (특보는 다시 받기가 없다 — 통보문 회차는 스케줄러가 매분 돈다. POLICY.warnings 주석)
  *   - marine_forecast_processor.js  → 해상기상전망 재수집 (collectMarineForecasts)
  *   - routes/weather.js             → 응답에 헤더 부착 + 재수집 트리거
  *   - routes/cctv_seafog.js         → 자체 메모리 캐시이므로 registerSource 로 등록
@@ -65,11 +65,12 @@ const cacheManager = require('./cache_manager');
 //   이는 require 체인의 사이드 이펙트(예: scheduler 의 setInterval 즉시 시작)가
 //   freshness 를 require 하는 것만으로 발생하지 않도록 보호한다.
 const POLICY = {
-    // 특보 — 1분 주기 수집. 5분 안쪽이면 신선.
+    // 특보 — 통보문 기준 실행기(services/bulletin_live)가 1분마다 특보현황 파일을 쓴다. 5분 안쪽이면 신선.
+    //   다시 받기(refreshFn)는 두지 않는다 — 통보문 회차는 스케줄러가 매분 돌리고, 낡았다면 통보문을 못 받는 중이라 여기서 한 번 더 불러도 달라지지 않는다.
+    //   종전에는 MMIS 수집기(marine_warning_crawler.run)를 불렀다 — 스케줄 호출만 빼면 앱 접속마다 이 길로 MMIS 수집이 계속된다(2027-01-02 설계 §13.2 B8).
     warnings: {
         maxAgeMs: 5 * 60 * 1000,
-        getUpdatedAt: () => cacheManager.dataCache.lastUpdate.warnings,
-        refreshFn: () => require('../marine_warning_crawler').run()
+        getUpdatedAt: () => cacheManager.dataCache.lastUpdate.warnings
     },
 
     // 부이 (sea_obs.php, J타입 baseline) — 30분 주기 수집. 60분 안쪽이면 신선.

@@ -31,10 +31,10 @@
  *     없으면: 보관함은 24시간까지 다시 보내면서 「아직 🔺 가 붙는가」를 다시 보지 않아 낡은 안내가 나가고, 밤에 못 보낸 것이 아침에 야간 거부자에게 나간다(독립 검토 2026-12-05).
  *     다시 보내 보는 것은 MAX_TRY 번까지 — 없으면: 발송 창구가 「다 보낸 뒤」 오류로 답하는 고장(푸시 기록 파일 깨짐 등)에서 같은 푸시가 매분 모두에게 나간다(2차 독립 검토).
  *     점검 모드로 못 보낸 것은 횟수에 세지 않는다(보낸 것이 없다 — 점검이 풀린 첫 분에, 아직 살아 있는 안내면 보낸다).
- * MMIS 코드와 엮지 않는다 — 통보문 기준(services/warning_source)일 때만 보낸다.
+ * MMIS 코드와 엮지 않는다(2027-01-02 「MMIS 기준」 스위치를 없앴다 — 늘 통보문 기준이다).
  * ----------------------------------------------------------------------------
  * [연계]
- *  - 사용하는 파일 : services/bulletin_escalation(run 결과 items) · services/bulletin_status(zones · STALE_MS) · services/warning_source(isBulletin) ·
+ *  - 사용하는 파일 : services/bulletin_escalation(run 결과 items) · services/bulletin_status(zones · STALE_MS) ·
  *                   services/bulletin_watch(catchingUp) · push_sender.sendGroups(→ /api/push-custom → services/push_helpers.generateMessage 'escalation')
  *  - 저장          : data/bulletin_escalation_push.json(보낸 안내 — 해역|종류 → 시점·출처)
  *  - 나를 쓰는 곳  : scheduler.js(격상 가능성 계산 다음 매분 tick) · 검사 scripts/test_bulletin_escalation_push.js
@@ -114,12 +114,12 @@ function toGroups(list) {
 }
 
 /**
- * 실행기를 만든다. 검사에서는 발송·스위치·관찰기·저장 위치·시계를 바꿔 끼운다.
- * @param {{file?:string, source?:{isBulletin:function}, watch?:{catchingUp?:function}, send?:function(Array):Promise<boolean>, blocked?:function():boolean, staleMs?:number, now?:function():number}} [o]
+ * 실행기를 만든다. 검사에서는 발송·관찰기·저장 위치·시계를 바꿔 끼운다.
+ * @param {{file?:string, watch?:{catchingUp?:function}, send?:function(Array):Promise<boolean>, blocked?:function():boolean, staleMs?:number, now?:function():number}} [o]
  * @returns {{tick:function(object, object):Promise<object>, _state:function():object}}
  * [연계] ← module.exports.tick(실제) · 검사
  */
-function createEscPush({ file = FILE, source = require('./warning_source'), watch = require('./bulletin_watch'),
+function createEscPush({ file = FILE, watch = require('./bulletin_watch'),
     send = (groups) => require('../push_sender').sendGroups(groups, { noPending: true }), blocked = () => require('../push_sender').isPushBlocked(), staleMs = require('./bulletin_status').STALE_MS, now = () => Date.now() } = {}) {
     let s = null, running = false, firstTick = true;
     const load = () => { if (s) return s; try { s = JSON.parse(fs.readFileSync(file, 'utf8')); } catch (e) { if (e.code !== 'ENOENT') console.warn('[격상 가능성 푸시] 상태 파일을 못 읽어 기준선부터 다시:', e.message); s = {}; } if (!s || typeof s !== 'object' || Array.isArray(s)) s = {}; if (!s.sent || typeof s.sent !== 'object') s.sent = {}; if (s.tries !== undefined && (!s.tries || typeof s.tries !== 'object' || Array.isArray(s.tries))) delete s.tries; return s; };   // tries 가 깨진 꼴이면 버린다 — 없으면: 아래 delete s.tries[k] 가 매분 던져 영영 멈춘다(3차 독립 검토)
@@ -128,13 +128,12 @@ function createEscPush({ file = FILE, source = require('./warning_source'), watc
 
     /**
      * 한 번 돈다(매분). st = 통보문 기준 특보현황(bulletin_status.run 결과) · esc = 격상 가능성 계산 결과(bulletin_escalation.run 결과).
-     * 예: await tick(st, esc) → { sent:[{zone, kind, changed, source, when}], groups:2 } · MMIS 기준이면 { skipped:'mmis' } · 못 받는 중이면 { held:true } · 기준선이면 { baseline:'…' }
+     * 예: await tick(st, esc) → { sent:[{zone, kind, changed, source, when}], groups:2 } · 못 받는 중이면 { held:true } · 기준선이면 { baseline:'…' }
      * @returns {Promise<object>}
      * [연계] ← scheduler.js(매분)
      */
     async function tick(st, esc) {
         load();
-        if (!source.isBulletin()) { if (s.active) { s.active = false; save(); } return { skipped: 'mmis' }; }
         if (running) return { skipped: 'running' };
         running = true;
         try {

@@ -230,11 +230,11 @@ export function briefs(s, acts, now, cfg, srv) {
 
 // ───────── 3단계(2026-12-16) 서버가 알려 준 값 읽기 — 감시 항목(checks) · 살펴볼 것(LOOKS) · 브리핑 줄이 같이 쓴다. 판단(경고·전환)에는 쓰지 않는다 ─────────
 /**
- * 특보 자료가 「새로 안 들어옴」으로 볼 시간(출처마다). 서버 코드의 기준을 그대로 쓴다(watchdog/DESIGN.md 「3단계」에 파일:줄):
- *  · bulletin(방재기상플랫폼 통보문) 10분 — 서버가 이만큼 목록을 못 받으면 앱의 특보 화면을 잠그고 통보문 기준 푸시를 멈춘다(local_server/services/bulletin_status.js STALE_MS)
- *  · mmis(기상청 MMIS) 5분 — 서버가 이만큼 이어서 못 받으면 관리자에게 수집 실패 알림을 보낸다(local_server/services/collect_fail_alert.js ITEMS.warnings.minFailMs). 둘 다 1분마다 받는다(scheduler.js 1분 마스터)
+ * 특보 자료가 「새로 안 들어옴」으로 볼 시간. 서버 코드의 기준을 그대로 쓴다(watchdog/DESIGN.md 「3단계」에 파일:줄):
+ *  · bulletin(방재기상플랫폼 통보문) 10분 — 서버가 이만큼 목록을 못 받으면 통보문 기준 푸시를 멈추고 앱에 늦어짐을 알린다(local_server/services/bulletin_status.js STALE_MS). 1분마다 받는다(scheduler.js 1분 마스터)
+ *  · (없앰 2027-01-02) mmis 5분 — 서버가 MMIS 해상 특보 수집을 그만뒀다. 서버는 늘 source:'bulletin' 을 보낸다(local_server/services/watchdog_link.js).
  */
-export const WARN_LATE = { bulletin: 10 * MIN, mmis: 5 * MIN };
+export const WARN_LATE = { bulletin: 10 * MIN };
 const DISK_PCT = 80;   // 저장 공간 「넘음」 기준 — 서버의 80% 알림(local_server/services/disk_usage.js WARN_PCT)과 같은 값
 /** 서버 값 한 칸을 받은 지 12분 안인가(KNOWN_MIN). 예: known({ at: T }, T + 11분) → true · T + 13분 → false · known(null) → false [연계] ← checks · LOOKS · 브리핑 줄 */
 const known = (x, now) => !!(x && x.at && now - x.at <= KNOWN_MIN * MIN);
@@ -249,7 +249,7 @@ const when = (at, now) => (kst(at).day === kst(now).day ? hm(at) : kst(at).hm);
  */
 function warnFact(w, srv) {
     if (!w || !WARN_LATE[w.source]) return null;
-    const label = w.source === 'bulletin' ? '통보문 기준' : 'MMIS 기준', ok = w.source === 'bulletin' ? w.bulletinOkAt : w.mmisOkAt, limit = WARN_LATE[w.source];
+    const label = '통보문 기준', ok = w.bulletinOkAt, limit = WARN_LATE[w.source];
     if (ok) return { late: w.at - ok > limit, since: ok, source: w.source, label };
     const boot = Date.parse(srv.since || '');
     return Number.isFinite(boot) && w.at - boot > limit ? { late: true, since: boot, source: w.source, label, boot: true } : null;
@@ -299,7 +299,7 @@ export function checks(s, srv, now, cfg) {
     fromSrv('warn', '특보 자료 받아 오기', sv.warn, (w) => {
         const x = warnFact(w, sv);
         if (!x) return { level: 'unknown', text: '모름', sub: w.source ? '서버가 막 떠서 아직 받은 기록이 없습니다' : '서버가 어느 출처로 받는지 알려 주지 않았습니다' };
-        return x.late ? { level: 'bad', text: `${x.boot ? '서버가 뜬 ' : ''}${when(x.since, now)}부터 새로 안 들어옴`, sub: x.source === 'bulletin' ? '통보문 기준 · 앱의 특보 화면이 잠겨 있습니다' : 'MMIS 기준 · 서버가 1분마다 다시 받는 중' }
+        return x.late ? { level: 'bad', text: `${x.boot ? '서버가 뜬 ' : ''}${when(x.since, now)}부터 새로 안 들어옴`, sub: '통보문 기준 · 앱의 특보 화면이 잠겨 있습니다' }
             : { level: 'ok', text: `${x.label} ${when(x.since, now)}에 받음` };
     });
     // ⑤ 특보 알림 발송(출석부) — 급한 것부터 하나
@@ -356,8 +356,7 @@ const LOOKS = [
     (s, srv, now) => {
         const w = srv && known(srv.warn, now) ? warnFact(srv.warn, srv) : null;
         if (!w || !w.late) return null;
-        return w.source === 'bulletin' ? { level: 'red', text: `특보 통보문을 ${when(w.since, now)}부터 못 받음`, sub: '앱의 특보 화면이 잠겨 있습니다' }
-            : { level: 'red', text: `특보 자료가 ${when(w.since, now)}부터 새로 안 들어옴`, sub: `앱의 특보는 ${when(w.since, now)} 것 · 서버가 1분마다 다시 받는 중` };
+        return { level: 'red', text: `특보 통보문을 ${when(w.since, now)}부터 못 받음`, sub: '앱의 특보 화면이 잠겨 있습니다' };
     },
     // 점검 모드로 특보 알림이 막혔다(막힌 것이 있을 때 — 없으면 아래 노란 줄)
     (s, srv, now) => {

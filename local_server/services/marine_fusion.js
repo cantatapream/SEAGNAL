@@ -104,7 +104,7 @@ const WARN_RANK={'경보':0,'주의보':1};
  * 그 해역에 선택 시각 기준 발효 중인 특보를 고른다(해상 시트 날씨 아코디언의 빨간 상자).
  * 예: warningsAt(tree,{name:'제주도북부앞바다',kind:'앞바다'},'2026-10-16T09:00:00+09:00',{status:'ok'})
  *     → {status:'ok',zone:{name,kind},items:[{zone:'제주도북부앞바다',kind:'앞바다',type:'풍랑',level:'주의보',issued:{start,…},effective:{…},release:null}]}
- * 원천: 특보 크롤러 결과 data/weather_alerts.json 의 current 트리(marine_warning_crawler._writeWeatherAlertsJson — MMIS 실시간 특보, 1분).
+ * 원천: 특보 크롤러 결과 data/weather_alerts.json 의 current 트리(services/bulletin_live → weather_alerts_tree.writeTrees — 통보문 기준 특보, 1분. 2027-01-02 전에는 MMIS 수집기가 썼다).
  *   발효만 = 부모 current·자식 블록의 주의보·경보(sea_warning_history.extract — 교통량 그래프 특보 띠와 같은 판정). 예비특보(부모 upcoming·자식 「예비」)는 뺀다.
  *   크롤러 결과 트리에는 풍랑(V)·태풍(T)만 들어 있다(REALTIME_TARGET_TP) — 폭풍해일·강풍은 이 상자에도 나오지 않는다.
  * 시각 규칙(t = 선택 시각, 지금이든 미래든 같다):

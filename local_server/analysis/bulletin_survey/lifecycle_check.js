@@ -8,11 +8,11 @@
  * 적용: 관서별로 같은 호의 마지막 판만, 입력시각 순. 발표·변경 = 그 등급, 해제 = 없음, 해제예고연장 = 그대로.
  *   통보문의 발효 중 칸은 「이 통보문까지 적용한 뒤」 상태(앞으로 발효될 것 포함)라 바로 적용한다.
  * 실행: node lifecycle_check.js 2025-01 2025-02 … [--show=20]
- * [연계] ← 사람이 실행 / → raw/<달>/*.json · config/zone_group_map · marine_warning_crawler PARENT_TO_CHILDREN
+ * [연계] ← 사람이 실행 / → raw/<달>/*.json · config/zone_group_map · config/warn_zone_names(PARENT_TO_CHILDREN·WARN_ZONE_CODE_TO_NAME)
  */
 const fs = require('fs'), path = require('path');
 const { ZONE_GROUP_MAP } = require('../../config/zone_group_map');
-const { PARENT_TO_CHILDREN, MMIS_CODE_TO_NAME } = require('../../marine_warning_crawler');
+const { PARENT_TO_CHILDREN, WARN_ZONE_CODE_TO_NAME } = require('../../config/warn_zone_names');   // 해역 이름표(2027-01-02 수집기 파일에서 옮긴 공용 표)
 const ZONE_SPLIT = require('../../config/zone_split');
 const args = process.argv.slice(2);
 const months = args.filter((a) => /^\d{4}-\d{2}$/.test(a));
@@ -22,7 +22,7 @@ const norm = (s) => String(s || '').replace(/\s+/g, '').replace(/[.]/g, '·');
 // 구역 분할(config/zone_split.js): 통보문이 새 두 이름을 쓰면 읽을 수 있게 한다(코드표에도 새 코드가 있지만 여기서도 분명히 더해 둔다).
 //   없으면: 「제주도남서쪽바깥먼바다」를 「바다가 아님」으로 버리고, 「제주도먼바다(제주도남서쪽바깥먼바다)」는 괄호 안을 몰라 묶음 전체(안쪽먼바다까지)에 특보를 붙인다.
 //   2026-11-28 개편2: 새 이름(서해중부 4·남해동부중간)은 코드표에 있다. 옛 서해중부안쪽·바깥도 코드표(폐지 코드)에 남아 있어 읽히고, 아래 expand 가 새 구역들로 바꾼다.
-const PARENTS = new Set([...Object.values(MMIS_CODE_TO_NAME).filter((n) => !Object.values(PARENT_TO_CHILDREN).flat().includes(n) && n !== ZONE_SPLIT.OLD_INNER_SE), ...ZONE_SPLIT.NEW]);
+const PARENTS = new Set([...Object.values(WARN_ZONE_CODE_TO_NAME).filter((n) => !Object.values(PARENT_TO_CHILDREN).flat().includes(n) && n !== ZONE_SPLIT.OLD_INNER_SE), ...ZONE_SPLIT.NEW]);
 const childrenOf = (p) => PARENT_TO_CHILDREN[p] || [];
 const lines = (s) => String(s || '').replace(/<br\s*\/?>/gi, '\n').replace(/\r/g, '').split('\n').map((x) => x.trim()).filter(Boolean);
 /** 괄호 짝을 지켜 쉼표로 나눈다. */
@@ -89,7 +89,7 @@ function shortGroup(token) {
  * shortGroup 이 푸는 줄임 묶음 이름 전부(지금 구역 기준). 이름을 받아 푸는 것이 아니라 글에서 그 이름을 찾아야 하는 쪽이 쓴다.
  * 예: shortGroupNames() → ['제주도남쪽먼바다', '제주도남쪽안쪽먼바다', '제주도안쪽먼바다', '제주도바깥먼바다', '서해남부안쪽먼바다', … '서해중부북쪽먼바다', …]
  * @returns {string[]}
- * [연계] ← services/bulletin_cancel_scanner._matchesZoneRaw(MMIS 쪽 예비특보 취소 문구 찾기) · ai_report_parser.shortGroupMap(MMIS 쪽 AI 보고서 판독의 글 미리 펼치기)
+ * [연계] ← ai_report_parser.shortGroupMap(MMIS 쪽 AI 보고서 판독의 글 미리 펼치기)
  *        — 사용자 확정 2026-12-06 「3번에 나」(MMIS 쪽 묶음표에도 줄임 이름을 넣는다)
  */
 function shortGroupNames() {

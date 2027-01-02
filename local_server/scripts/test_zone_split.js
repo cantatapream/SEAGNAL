@@ -10,7 +10,7 @@
  *   ④ 특보는 MMIS 그대로(새 코드 S1324120·S1324220), 푸시도 연다 — 옛 구역 구독자는 두 구역을 이어받는다
  *   ⑤ 전환 순간 발효 중이던 특보는 거짓 「해제·발효」 없이 두 구역으로 이어진다
  *   ⑥ 2차 개편(2026-11-28, H절): 서해중부 2→4 · 남해동부 2→3(남해동부안쪽은 이름 그대로) · 전남→전남광주 보이는 이름 — 늘 적용
- * [연계] config/zone_split · marine_warning_crawler · analysis/bulletin_survey/lifecycle_check · services/bulletin_status ·
+ * [연계] config/zone_split · config/warn_zone_names · services/weather_alerts_tree · analysis/bulletin_survey/lifecycle_check · services/bulletin_status ·
  *        config/zone_group_map · services/push_helpers · push_sender · services/warn_zones_split · client/js/core/zone_split.js
  */
 'use strict';
@@ -26,7 +26,7 @@ const ps = require('../push_sender');
 Module._load = origLoad;
 
 const ZS = require('../config/zone_split');
-const C = require('../marine_warning_crawler');
+const WT = require('../services/weather_alerts_tree'), { WARN_ZONE_CODE_TO_NAME } = require('../config/warn_zone_names');   // 2027-01-02 MMIS 수집기를 없앴다 — 이름표·나무는 공용 파일의 것
 const LC = require('../analysis/bulletin_survey/lifecycle_check');
 const BS = require('../services/bulletin_status');
 const { ZONE_GROUP_MAP } = require('../config/zone_group_map');
@@ -38,17 +38,16 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('  ✅ ' + n); } else { f
 const OLD = '제주도남쪽바깥먼바다', W = '제주도남서쪽바깥먼바다', E = '제주도남동쪽바깥먼바다';
 const far = (tree) => Object.keys(tree['제주도']['제주도먼바다']);
 const parentsOf = (tok) => { const s = LC.expand(tok, []); return s ? [...s].filter((x) => LC.PARENTS.has(x)).sort() : null; };
-const info = (lv) => ({ wrnTp: 'V', wrnTpNm: '풍랑', wrnLvlNm: lv, tmFc: '2026.11.25 16:00', tmEf: '2026.11.25 18:00', tmYn: '', clrNtcTm: '' });
 
 (async () => {
     console.log('A. 구역 코드표');
     {
-        ok('MMIS 코드표에 새 코드 둘 + 옛 코드', C.MMIS_CODE_TO_NAME.S1324120 === E && C.MMIS_CODE_TO_NAME.S1324220 === W && C.MMIS_CODE_TO_NAME.S1324020 === OLD);
+        ok('MMIS 코드표에 새 코드 둘 + 옛 코드', WARN_ZONE_CODE_TO_NAME.S1324120 === E && WARN_ZONE_CODE_TO_NAME.S1324220 === W && WARN_ZONE_CODE_TO_NAME.S1324020 === OLD);
         ok('코드표와 config/zone_split 의 코드가 같다', ZS.NEW_CODES.S1324120 === E && ZS.NEW_CODES.S1324220 === W && ZS.OLD_CODE === 'S1324020');
     }
 
     console.log('C. 전환 후 — 이름 해석');
-    ok('뼈대: 제주도먼바다 잎 4개(새 두 이름 + 안쪽 둘), 옛 잎 없음', far(C._buildZoneTreeFromSnapshot(null)).join() === [W, E, '제주도남동쪽안쪽먼바다', '제주도남서쪽안쪽먼바다'].join(), far(C._buildZoneTreeFromSnapshot(null)));
+    ok('뼈대: 제주도먼바다 잎 4개(새 두 이름 + 안쪽 둘), 옛 잎 없음', far(WT.buildZoneTree(null)).join() === [W, E, '제주도남동쪽안쪽먼바다', '제주도남서쪽안쪽먼바다'].join(), far(WT.buildZoneTree(null)));
     ok('통보문: 옛 이름 = 두 구역 모두', parentsOf(OLD).join() === [E, W].sort().join(), parentsOf(OLD));
     ok('통보문: 제주도먼바다 = 4구역', parentsOf('제주도먼바다').join() === ['제주도남동쪽안쪽먼바다', '제주도남서쪽안쪽먼바다', E, W].sort().join(), parentsOf('제주도먼바다'));
     ok('통보문: 제주도전해상 = 8구역(앞바다 4 + 먼바다 4)', parentsOf('제주도전해상').length === 8 && parentsOf('제주도전해상').filter((x) => /앞바다$/.test(x)).length === 4, parentsOf('제주도전해상'));
@@ -62,58 +61,8 @@ const info = (lv) => ({ wrnTp: 'V', wrnTpNm: '풍랑', wrnLvlNm: lv, tmFc: '2026
     ok('구독 계층: 제주 = 8곳(새 두 이름)', PH.expandToMinorZones(['제주']).length === 8 && PH.expandToMinorZones(['제주해역']).includes(W) && !PH.expandToMinorZones(['제주']).includes(OLD));
     ok('구독: 옛 이름으로 저장된 구독 = 새 두 구역 구독', PH.expandToMinorZones([OLD, '울산앞바다']).sort().join() === ['울산앞바다', E, W].sort().join(), PH.expandToMinorZones([OLD]));
 
-    console.log('D. 전환 후 — MMIS 특보 표출');
+    console.log('D. 전환 후 — 통보문 기준 계산(MMIS 특보 표출·취소 보류실 문항은 2027-01-02 수집기를 없애며 뺐다)');
     {
-        const leaf = (t, n) => t['제주도']['제주도먼바다'][n];
-        // 새 코드로 온 줄 → 새 구역 이름(줄인 이름이 와도 코드로 읽는다)
-        const row = (cd, nm) => ({ warn_zone_cd: cd, warn_zone_nm: nm, warn_tp: 'V', warn_lvl: '2', warn_tp_nm: '풍랑', warn_lvl_nm: '주의보', tm_fc: '2026.11.25 16:00', tm_ef: '2026.11.25 18:00', warn_cmd: '1' });
-        const snapNew = C._buildSnapshotFromMarine([row('S1324220', '제주도남서쪽 바깥'), row('S1324110', '제주도남동쪽안쪽먼바다')], [], [], []);
-        ok('MMIS 새 코드 S1324220(이름을 줄여 줘도) → 제주도남서쪽바깥먼바다', snapNew.parents.has(W) && !snapNew.parents.has(E) && snapNew.parents.has('제주도남동쪽안쪽먼바다'), [...snapNew.parents.keys()]);
-        const tNew = C._buildZoneTreeFromSnapshot(snapNew);
-        ok('나무: 남서쪽바깥 잎에 MMIS 주의보, 남동쪽바깥은 없음', leaf(tNew, W).current && leaf(tNew, W).current.source === 'MARINE_MMIS' && leaf(tNew, W).current.wrnLvl === '주의보' && leaf(tNew, E).current === null);
-        // 전환 뒤에도 옛 코드로 오면(기상청 작업 전) = 두 구역 모두
-        const snapOld = C._buildSnapshotFromMarine([row('S1324020', OLD)], [], [], []);
-        ok('옛 코드 줄은 옛 이름으로 읽힌 뒤', snapOld.parents.has(OLD));
-        ok('접으면 두 구역의 특보가 된다', C._foldOldSplitZone(snapOld) === 2 && !snapOld.parents.has(OLD) && snapOld.parents.has(W) && snapOld.parents.has(E) && snapOld.parents.get(W) !== snapOld.parents.get(E));
-        const tOld = C._buildZoneTreeFromSnapshot(snapOld);
-        ok('나무: 두 잎 모두 주의보', leaf(tOld, W).current && leaf(tOld, E).current && leaf(tOld, E).current.wrnLvl === '주의보');
-        // 새 코드 값이 이미 있으면 그것을 둔다
-        const mix = new C.StateSnapshot({ parents: new Map([[OLD, info('주의보')], [W, info('경보')]]) });
-        C._foldOldSplitZone(mix);
-        ok('새 코드로 온 값이 있으면 덮지 않는다(남서쪽 경보 유지, 남동쪽만 옛 값)', mix.parents.get(W).wrnLvlNm === '경보' && mix.parents.get(E).wrnLvlNm === '주의보' && !mix.parents.has(OLD));
-        // 옛 코드로는 발효 중, 새 코드로는 예비만(코드가 섞여 오는 동안) → 발효를 지우지 않는다
-        const mix2 = new C.StateSnapshot({ parents: new Map([[OLD, info('주의보')], [W, info('예비')]]) });
-        C._foldOldSplitZone(mix2);
-        ok('옛 코드 발효 + 새 코드 예비 → 발효 유지, 예비는 다가오는 특보로', mix2.parents.get(W).wrnLvlNm === '주의보' && mix2.upcomings.get(W) && mix2.upcomings.get(W).wrnLvlNm === '예비' && mix2.parents.get(E).wrnLvlNm === '주의보');
-        const up = new C.StateSnapshot({ upcomings: new Map([[OLD, info('예비')]]) });
-        ok('다가오는 특보(예비)도 같이 옮긴다', C._foldOldSplitZone(up) === 2 && up.upcomings.has(W) && up.upcomings.has(E));
-        ok('옛 구역이 없으면 아무 일도 안 한다', C._foldOldSplitZone(new C.StateSnapshot({ parents: new Map([['제주도남부앞바다', info('주의보')]]) })) === 0);
-
-        // ⑤ 전환 순간: 직전(옛 이름 발효 중) → 이번(새 코드 둘) — 접은 뒤 비교하면 변화가 없다(거짓 해제·발효 없음)
-        const prev = new C.StateSnapshot({ parents: new Map([[OLD, info('주의보')], ['제주도남부앞바다', info('주의보')]]) });
-        const curr = new C.StateSnapshot({ parents: new Map([[W, info('주의보')], [E, info('주의보')], ['제주도남부앞바다', info('주의보')]]) });
-        C._foldOldSplitZone(curr); C._foldOldSplitZone(prev);
-        const ch = C._buildUserPushChanges(prev, curr);
-        ok('전환 주기: 옛 구역 「해제」·새 구역 「발효」 변화가 없다', ch.length === 0, ch.map((c) => c.type + ':' + c.zone));
-        // 통보문이 옛 이름으로 취소를 적어도 새 두 구역의 취소다(예비취소 푸시 확정)
-        const SC = require('../services/bulletin_cancel_scanner');
-        {
-            const rel = SC.parseCancelPhrases('참고사항 o 제주도남쪽바깥먼바다의 풍랑 예비특보는 발표 가능성이 낮아져 해제합니다')[0];
-            const got = rel ? [SC.matchesZone(rel, W), SC.matchesZone(rel, E), SC.matchesZone(rel, '제주도남서쪽안쪽먼바다')] : 'no release';
-            ok('취소 문구가 옛 이름이어도 새 두 구역에 맞고 안쪽먼바다에는 안 맞는다', Array.isArray(got) && got[0] === true && got[1] === true && got[2] === false, got);
-        }
-        // 이름 열쇠 기억 옮기기(전환 뒤) — 옛 이름으로 남으면 보류실이 옛 이름으로 푸시를 내고 「해제시각 확정」이 한 번 더 나간다
-        {
-            C._resetCancelVerdictsForTest();
-            C._registerParentCancelVerdict(OLD, { wrnTp: '풍랑', wrnLvl: '예비', tmFc: '2026년 11월 24일 16시 00분', tmEf: '25일 오전(06시~12시)' });   // 전환 전에 옛 이름으로 보류실 등록
-            const keysBefore = Object.keys(C._loadCancelVerdicts().parents);
-            const moved = C._migrateSplitMemories();
-            const v = C._loadCancelVerdicts().parents, keys = Object.keys(v);
-            ok('보류실: 옛 이름 항목 → 새 두 이름 항목(옛 항목 없음)', keysBefore.length === 1 && keysBefore[0].startsWith(OLD) && moved >= 2 && keys.length === 2 && keys.some((k) => k.startsWith(W + '|')) && keys.some((k) => k.startsWith(E + '|')) && !keys.some((k) => k.startsWith(OLD)), keys);
-            ok('보류실 항목 안의 구역 이름도 새 이름', keys.every((k) => !v[k].zone || v[k].zone === k.split('|')[0]), keys.map((k) => v[k].zone));
-            ok('다시 불러도 그대로(여러 번 안전)', C._migrateSplitMemories() === 0 && Object.keys(C._loadCancelVerdicts().parents).length === 2);
-            C._resetCancelVerdictsForTest();
-        }
         // 통보문 기준(관리자 [통보문] 비교)도 새 이름으로 계산된다
         const mk = (ho, tmFc, t1, t2, t3, t6) => ({ office: '184', rpt: '6', result: { tmFc, tmIn: tmFc, t1Title: ho, t1, t2, t3, t4: '', t6, t7: '' } });
         const b1 = mk('제11-90호', '2026-11-25 16:00:00.0', '풍랑주의보 발표', '(1) 풍랑주의보 발표 : ' + OLD, '(1) 풍랑주의보 발표 : 2026년 11월 25일 18시 00분', 'o 풍랑주의보 : ' + OLD);
@@ -205,28 +154,14 @@ const info = (lv) => ({ wrnTp: 'V', wrnTpNm: '풍랑', wrnLvlNm: lv, tmFc: '2026
         {
             ok('이름: 서해중부안쪽 = 북쪽안쪽+남쪽안쪽 · 바깥 = 북쪽바깥+남쪽바깥', ZS.splitNames(['서해중부안쪽먼바다', '서해중부바깥먼바다']).join() === [NI, SI, NO, SO].join());
             ok('이름: 남해동부안쪽은 이름이 그대로라 늘리지 않는다', ZS.splitNames([IN]).join() === IN && !ZS.isOldName(IN));
-            const t = C._buildZoneTreeFromSnapshot(new C.StateSnapshot());   // 빈 스냅샷 → 뼈대 그대로
+            const t = WT.buildZoneTree(null);   // 빈 스냅샷 → 뼈대 그대로
             ok('뼈대: 서해중부먼바다 4잎 · 남해동부먼바다 3잎', Object.keys(t['서해']['서해중부해상']['서해중부먼바다']).join() === [NI, NO, SI, SO].join() && Object.keys(t['남해']['남해동부해상']['남해동부먼바다']).join() === [IN, MID, OUT].join());
         }
         // MMIS 코드표 — 2026-11-28 실측(warn/list·WFS shp_wrn_poly)
         const codes = { S1252110: NI, S1252120: NO, S1252210: SI, S1252220: SO, S1312030: IN, S1312040: MID, S1312020: OUT };
-        ok('MMIS 새 코드 6개 → 새 이름(남해동부바깥 그대로)', Object.entries(codes).every(([c, n]) => C.MMIS_CODE_TO_NAME[c] === n), Object.keys(codes).map((c) => C.MMIS_CODE_TO_NAME[c]));
-        ok('폐지 코드: S1252010·S1252020 = 옛 이름 · S1312010 = 옛 넓이 이름표', C.MMIS_CODE_TO_NAME.S1252010 === '서해중부안쪽먼바다' && C.MMIS_CODE_TO_NAME.S1252020 === '서해중부바깥먼바다' && C.MMIS_CODE_TO_NAME.S1312010 === ZS.OLD_INNER_SE);
-        ok('코드표 = config/zone_split 새 코드표', Object.entries(ZS.SPLIT2_NEW_CODES).every(([c, n]) => C.MMIS_CODE_TO_NAME[c] === n) && Object.entries(ZS.SPLIT2_OLD_CODES).every(([c, n]) => C.MMIS_CODE_TO_NAME[c] === n));
-        // 2026-11-28 실제로 버려지던 줄 — 새 코드 줄이 나무 잎에 닿는다
-        const row = (cd, nm, lv) => ({ warn_zone_cd: cd, warn_zone_nm: nm, warn_tp: 'V', warn_lvl: '2', warn_tp_nm: '풍랑', warn_lvl_nm: lv || '주의보', tm_fc: '2026.11.28 00:00', tm_ef: '2026.11.28 03:00', warn_cmd: '1' });
-        const snap = C._buildSnapshotFromMarine([row('S1252110', '서해중부 북쪽 안쪽 먼바다'), row('S1252220', '서해중부남쪽바깥먼바다'), row('S1312040', '남해동부중간먼바다'), row('S1312030', '남해동부안쪽먼바다')], [], [], []);
-        C._foldOldSplitZone(snap);
-        const tr = C._buildZoneTreeFromSnapshot(snap), sea = tr['서해']['서해중부해상']['서해중부먼바다'], se = tr['남해']['남해동부해상']['남해동부먼바다'];
-        ok('나무: 서해중부 새 코드 특보가 그 잎에(북쪽안쪽·남쪽바깥), 다른 잎은 비어 있다', sea[NI].current && sea[SO].current && sea[NI].current.wrnLvl === '주의보' && sea[NO].current === null && sea[SI].current === null);
-        ok('나무: 남해동부 중간·안쪽 잎에 특보, 바깥은 비어 있다', se[MID].current && se[IN].current && se[OUT].current === null);
-        // 옛 코드로 오면 = 새 구역 모두
-        const old = C._buildSnapshotFromMarine([row('S1252010', '서해중부안쪽먼바다'), row('S1312010', '남해동부안쪽먼바다')], [], [], []);
-        ok('옛 코드 줄: 서해중부안쪽(옛) · 남해동부안쪽(옛 넓이 이름표)으로 읽힌다', old.parents.has('서해중부안쪽먼바다') && old.parents.has(ZS.OLD_INNER_SE) && !old.parents.has(IN));
-        const n = C._foldOldSplitZone(old);
-        ok('접으면: 서해중부안쪽 → 북쪽안쪽+남쪽안쪽 · 옛 남해동부안쪽 → 안쪽+중간', n === 4 && old.parents.has(NI) && old.parents.has(SI) && old.parents.has(IN) && old.parents.has(MID) && !old.parents.has('서해중부안쪽먼바다') && !old.parents.has(ZS.OLD_INNER_SE), [...old.parents.keys()]);
-        const old2 = C._buildSnapshotFromMarine([row('S1252020', '서해중부바깥먼바다')], [], [], []);
-        ok('서해중부바깥(옛 코드) 한 줄만 와도 접는다', C._foldOldSplitZone(old2) === 2 && old2.parents.has(NO) && old2.parents.has(SO));
+        ok('MMIS 새 코드 6개 → 새 이름(남해동부바깥 그대로)', Object.entries(codes).every(([c, n]) => WARN_ZONE_CODE_TO_NAME[c] === n), Object.keys(codes).map((c) => WARN_ZONE_CODE_TO_NAME[c]));
+        ok('폐지 코드: S1252010·S1252020 = 옛 이름 · S1312010 = 옛 넓이 이름표', WARN_ZONE_CODE_TO_NAME.S1252010 === '서해중부안쪽먼바다' && WARN_ZONE_CODE_TO_NAME.S1252020 === '서해중부바깥먼바다' && WARN_ZONE_CODE_TO_NAME.S1312010 === ZS.OLD_INNER_SE);
+        ok('코드표 = config/zone_split 새 코드표', Object.entries(ZS.SPLIT2_NEW_CODES).every(([c, n]) => WARN_ZONE_CODE_TO_NAME[c] === n) && Object.entries(ZS.SPLIT2_OLD_CODES).every(([c, n]) => WARN_ZONE_CODE_TO_NAME[c] === n));
         // 묶음 이름
         ok('묶음: 서해중부먼바다 = 4 · 남해동부먼바다 = 3', ZONE_GROUP_MAP['서해중부먼바다'].join() === [NI, NO, SI, SO].join() && ZONE_GROUP_MAP['남해동부먼바다'].join() === [IN, MID, OUT].join());
         ok('묶음: 서해중부전해상 = 앞바다 4 + 먼바다 4 · 남해동부전해상 = 앞바다 4 + 먼바다 3', ZONE_GROUP_MAP['서해중부전해상'].length === 8 && ZONE_GROUP_MAP['남해동부전해상'].length === 7 && ZONE_GROUP_MAP['남해동부전해상'].includes(MID));
@@ -234,12 +169,6 @@ const info = (lv) => ({ wrnTp: 'V', wrnTpNm: '풍랑', wrnLvlNm: lv, tmFc: '2026
         ok('통보문 해석: 「서해중부먼바다」 = 4 · 「남해동부먼바다」 = 3', parentsOf('서해중부먼바다').length === 4 && parentsOf('남해동부먼바다').join() === [IN, MID, OUT].sort().join());
         ok('통보문 해석: 새 이름은 그대로 하나', parentsOf(MID).join() === MID && parentsOf(NO).join() === NO);
         ok('옛 이름 찾기: 서해중부 새 구역 → 옛 안쪽/바깥 · 남해동부 → 없음', ZS.oldNamesOf(SI).join() === '서해중부안쪽먼바다' && ZS.oldNamesOf(SO).join() === '서해중부바깥먼바다' && ZS.oldNamesOf(MID).length === 0 && ZS.oldNamesOf(IN).length === 0);
-        {
-            const SC = require('../services/bulletin_cancel_scanner');
-            const rel = SC.parseCancelPhrases('참고사항 o 서해중부안쪽먼바다의 풍랑 예비특보는 발표 가능성이 낮아져 해제합니다')[0];
-            const got = rel ? [SC.matchesZone(rel, NI), SC.matchesZone(rel, SI), SC.matchesZone(rel, NO)] : 'no release';
-            ok('취소 문구가 옛 이름(서해중부안쪽)이어도 북쪽안쪽·남쪽안쪽에 맞고 바깥에는 안 맞는다', Array.isArray(got) && got[0] && got[1] && !got[2], got);
-        }
         // 구독
         ok('구독 계층: 서해중부해상 = 8곳 · 남해동부해상 = 7곳', PH.expandToMinorZones(['서해중부해상']).length === 8 && PH.expandToMinorZones(['남해동부해상']).length === 7 && PH.expandToMinorZones(['남해동부해상']).includes(MID));
         ok('구독: 옛 서해중부안쪽 구독 = 북쪽안쪽+남쪽안쪽', PH.expandToMinorZones(['서해중부안쪽먼바다']).sort().join() === [NI, SI].sort().join());
@@ -287,8 +216,6 @@ const info = (lv) => ({ wrnTp: 'V', wrnTpNm: '풍랑', wrnLvlNm: lv, tmFc: '2026
         // 지방청 PDF 줄 · 중기 권역 · 관할
         const RF = require('../regional_forecast_collector');
         ok('단기예보: 새 구역 → 관할 지방청(서해중부 109 · 남해동부중간 159)', [NI, NO, SI, SO].every((x) => RF.ZONE_TO_OFFICE_MAP[x] === '109') && RF.ZONE_TO_OFFICE_MAP[MID] === '159');
-        const { ZONE_HOME_OFFICE } = require('../config/zone_home_office');
-        ok('통보문 관할: 서해중부 새 4 → 109 · 중간 → 159', [NI, NO, SI, SO].every((x) => ZONE_HOME_OFFICE[x] === '109') && ZONE_HOME_OFFICE[MID] === '159');
         const LAF = require('../services/location_alert_forecast');
         ok('중기 권역(위치 알림): 서해중부 새 4 → 12A20000 · 중간 → 12B20000', [NI, NO, SI, SO].every((x) => LAF._internals.midTermRegId(x) === '12A20000') && LAF._internals.midTermRegId(MID) === '12B20000');
         const oz = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'analysis', 'bulletin_survey', 'office_zones.json'), 'utf8'));
@@ -334,7 +261,7 @@ const info = (lv) => ({ wrnTp: 'V', wrnTpNm: '풍랑', wrnLvlNm: lv, tmFc: '2026
         const spots = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'config', 'coastal_safety', 'risk_spots.json'), 'utf8')).spots;
         const olds = spots.filter((p) => ZS.isOldName(p.warnZone));
         const mapped = olds.map((p) => WZ.currentZoneName(p.warnZone, [p.lon, p.lat]));
-        const tree = C._buildZoneTreeFromSnapshot(new C.StateSnapshot()), leaves = new Set(); (function w(n) { for (const [k, v] of Object.entries(n)) { if (v && 'children' in v) leaves.add(k); else if (v && typeof v === 'object') w(v); } })(tree);
+        const tree = WT.buildZoneTree(null), leaves = new Set(); (function w(n) { for (const [k, v] of Object.entries(n)) { if (v && 'children' in v) leaves.add(k); else if (v && typeof v === 'object') w(v); } })(tree);
         const byName = Object.fromEntries(olds.map((p, i) => [p.name, mapped[i]]));
         ok(`관광지 표 옛 이름 ${olds.length}곳 → 위치대로: 백령·대청·소청 7곳 북쪽안쪽 · 외연도·어청도(북위 36.1~36.2) 남쪽안쪽 — 모두 특보 나무에 있다`,
             olds.length === 9 && mapped.every((m) => leaves.has(m)) && mapped.filter((m) => m === '서해중부북쪽안쪽먼바다').length === 7 && byName['외연도'] === '서해중부남쪽안쪽먼바다' && byName['어청도'] === '서해중부남쪽안쪽먼바다', byName);
@@ -344,7 +271,8 @@ const info = (lv) => ({ wrnTp: 'V', wrnTpNm: '풍랑', wrnLvlNm: lv, tmFc: '2026
         // 관리자 화면 — 보이는 이름만 「전남광주」, 누르는 값은 내부 이름
         const aj = fs.readFileSync(path.join(__dirname, '..', '..', 'client', 'js', 'admin', 'admin.js'), 'utf8');
         // 2026-12-07 「특보 수정」 탭 삭제(사용자 지시)로 _zoneLabel 쓰는 곳이 9 → 2곳(구독 점검 줄·의심 사례 표)으로 줄었다. onclick 검사는 그 탭의 것이라 함께 뺐다.
-        ok('관리자 화면: 남은 구역 이름 글자 2곳이 _zoneLabel', (aj.match(/[^n] _zoneLabel\(|\(_zoneLabel\(/g) || []).length >= 2 && /'<span style="color:#94a3b8;">○' \+ _zoneLabel\(z\)/.test(aj) && /_escapeHtml\(_zoneLabel\(z\.name\)\)/.test(aj));
+        //   2027-01-02 「오류 로그」 탭(MMIS 특보 이상 감지 — 의심 사례 표) 삭제로 2 → 1곳(구독 점검 줄)이 됐다.
+        ok('관리자 화면: 남은 구역 이름 글자 1곳(구독 점검 줄)이 _zoneLabel', (aj.match(/[^n] _zoneLabel\(|\(_zoneLabel\(/g) || []).length >= 1 && /'<span style="color:#94a3b8;">○' \+ _zoneLabel\(z\)/.test(aj));
         const H2 = require('../services/push_helpers');
         const sp = H2.buildSplitPushes('publish', [{ parent: '전남북부서해앞바다', childState: null, time: null }]);
         ok('관리자 알림 글도 「전남광주…」', JSON.stringify(sp).includes('전남광주북부서해앞바다') && !/전남북부서해/.test(JSON.stringify(sp)), JSON.stringify(sp).slice(0, 200));
@@ -376,9 +304,11 @@ const info = (lv) => ({ wrnTp: 'V', wrnTpNm: '풍랑', wrnLvlNm: lv, tmFc: '2026
         // [2026-12-11 사용자 「묶음 1」 + 「확대 8단계가 좋겠어.」] 특보 ON 지도 — 특보구역명·경계선은 또렷하게, 연안바다·평수구역 이름은 뒤로 + 확대 8단계부터
         ok('특보 ON 지도: 특보 안 걸린 구역 이름 = 진한 남색 굵게 11 + 흰 테두리 · 경계선 = 진한 회색 실선(옛 옅은 회색 글자는 없다)',
             /font: _mf\('bold 11px "Pretendard", sans-serif'\),\s*fill: new ol\.style\.Fill\(\{ color: '#0b2545' \}\)/.test(a3) && /color: 'rgba\(51, 65, 85, 0\.85\)',\s*width: 1\.4\s*\}\)/.test(a3) && !/#cbd5e1/.test(a3));
-        ok('특보 ON 지도: 연안바다·평수구역 이름 = 작은 회색 글자, 확대 8단계 이상에서만(두 곳 모두 같은 조건) — 옛 흰 글자+검은 테두리는 없다',
-            /var SUB_LABEL_MIN_ZOOM = 8;/.test(a3) && /z >= SUB_LABEL_MIN_ZOOM/.test(a3) && (a3.match(/_subLabelShown\(\) [?&]/g) || []).length === 2
-            && (a3.match(/buildSubZoneTextStyle\(feature, SUB_LABEL_LOOK\)/g) || []).length === 2 && !/strokeColor: 'rgba\(0,0,0,0\.95\)'/.test(a3));
+        // [2027-01-02] 이름을 그리는 곳이 둘에서 셋이 됐다 — 2027-01-01 「시간 지남」 회색 칠(0f665c281)이 회색 구역에도 이름을 같은 조건으로 그린다.
+        //   그 커밋이 이 문항의 개수(2)를 함께 고치지 않아 main 의 게이트가 그때부터 빨강이었다. 보는 것은 그대로다: 그리는 곳 **모두**가 같은 8단계 조건·같은 글자 모양을 쓴다.
+        ok('특보 ON 지도: 연안바다·평수구역 이름 = 작은 회색 글자, 확대 8단계 이상에서만(세 곳 모두 같은 조건 — 특보 없음 · 「시간 지남」 회색 · 특보 색칠) — 옛 흰 글자+검은 테두리는 없다',
+            /var SUB_LABEL_MIN_ZOOM = 8;/.test(a3) && /z >= SUB_LABEL_MIN_ZOOM/.test(a3) && (a3.match(/_subLabelShown\(\) [?&]/g) || []).length === 3
+            && (a3.match(/buildSubZoneTextStyle\(feature, SUB_LABEL_LOOK\)/g) || []).length === 3 && !/strokeColor: 'rgba\(0,0,0,0\.95\)'/.test(a3));
     }
 
     console.log('K. 새 구역 버튼·평균 자료 — 지금 특보구역 48곳이 네 표에 다 있고, 지도 이동 중심이 자기 경계 안이다(2026-12-05 회색 해제)');

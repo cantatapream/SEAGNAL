@@ -33,13 +33,17 @@
 
 → **너울(`swell`)만** 처음 실패 시각부터 **12시간 이상** 이어져야 실패 1통(§4-3). 특보 5분과 같은 장치(`minFailMs`)다. 12시간 안에 한 번이라도 받으면 실패·복구 둘 다 안 보낸다. 실패 문장은 너울만 「너울 위험등급 (기상청 MMIS) 수집 실패 — 시간초과, 발생 11/22 14:11 · 12시간 넘게 복구 안 됨」(`ITEMS.swell.failNote`). 복구 문장과 다른 항목 문장은 그대로.
 
+> ⚠**2027-01-02 — 해상 특보 `warnings` 항목을 없앴다.** 사용자 「더이상 mmis 수집은 하지않을거야」로 MMIS 해상 특보 수집을 멈췄다(`local_server/services/bulletin_live.design.md` §13.4).
+> 아래 표의 `warnings` 줄과 §4-2 「특보 5분 대기」는 **그때까지의 기록**이다 — 지우지 않는다. 지금은: 통보문 기준 특보가 멈추면 `bulletinLive`(10분), 방재기상플랫폼 로그인이 거부되면 `bulletins`,
+> 육상 강풍은 `gale`(기록만 — `scheduler.feedGale` 이 보고)이 맡는다. 「N분 이어져야 알린다」 장치(`minFailMs`)는 `bulletinLive`·`swell` 이 그대로 쓰고, §4-2 표는 검사용 5분 항목으로 계속 검사한다(`test_collect_fail_alert` W 절).
+
 ## 2. 항목별 「실패」의 정의 (코드로 확인한 것)
 
 | 항목(id) | 어디서 보고 | 실패로 세는 것 | 실패로 세지 않는 것 |
 |---|---|---|---|
 | 이안류 `ripCurrent` | `scheduler.js collectRipCurrentIndex` (매시 05·35분) | 공개 API(apis.data.go.kr ripCurrent) **9개 지점 호출이 전부** 실패 — 지점마다 HTTP 오류·연결·시간초과(30초)·JSON 해석 실패·결과코드 `00`/`03`/`10` 밖(머리 없음 포함). **성공은 호출 오류가 0건일 때만**, 일부만 실패하면 아무것도 보고하지 않는다(상태 그대로) | 결과코드 `03`(자료 없음 — 비수기 정상)·`10`(기존 코드가 「미관측」으로 처리) — 숫자 `3`·`10` 으로 와도 같다, 머리가 `response` 안에 와도 같다, 망상(KHOA 내부)·기상청 보강 실패 |
-| 해상 특보 `warnings` | `marine_warning_crawler.js run` (1분) | `marine_client.fetchAllRealtimeEndpoints` 4개 endpoint 중 하나라도 실패(HTTP 4xx/5xx·연결·시간초과 15초·JSON 해석 실패) — 이 경우 그 주기는 통째로 건너뛴다 | 빈 목록(특보 없음), warn/latest·ef/list 보강 실패, 크롤러 일시정지·`marine_client` 로드 실패(호출 자체가 없음) |
-| 육상 강풍특보 `gale` | 위와 같은 호출 | 위와 같음 — **푸시는 보내지 않고 기록만**(같은 장애에 2통 가지 않게 특보 알림 한 통 「해상 특보·육상 강풍특보 (기상청 MMIS)」에 담는다) | `gale_warning_store.save` 쓰기 실패(받기 실패가 아님) |
+| ~~해상 특보 `warnings`~~ | **2027-01-02 없앰** — MMIS 해상 특보 수집기(`marine_warning_crawler.js`)를 지웠다. 통보문 기준 특보 확인은 아래 `bulletins`·`bulletinLive` 가 알린다 | — | — |
+| 육상 강풍특보 `gale` | `scheduler.js runWarningCycle` → `services/gale_risk_feed.js feedGale` (1분 — 통보문 강풍을 위험예측 파일에 쓴다. 2027-01-02 부터) | 강풍 계산·쓰기 실패 — **푸시는 보내지 않고 기록만**(통보문을 못 받는 장애는 `bulletins`·`bulletinLive` 가 알린다. 계산·쓰기만 고장 난 경우에는 수집 현황 카드·감시자 「끊긴 자료」에 빨강으로만 보인다) | — |
 | 너울 `swell` | `services/swell_smallzone.js refreshIfStale` (기동 + 1시간) | 예보시각 확인 실패(HTTP·연결·시간초과·해석), 새 판 수집에서 예보시각 목록이 비었음·생산시각 형식 이상·**모든** 예보시각 WFS 결과가 빔(까닭은 첫 WFS 실패) | 일부 예보시각만 실패, 같은 판(새 판 없음) |
 | 시정 예측 `visibility` | `services/vsby_smallzone.js refreshIfStale` (기동 8초 + 1시간) | imgList 확인 실패(HTTP·0바이트 빈 응답·JSON 아님·연결·시간초과 15초) — 영속 `failStreak`(`data/vsby_check_state.json`)로 셈 | ⚠imgList 확인 성공 뒤의 PNG 수집 실패(`collect`)는 `failStreak` 에 들어가지 않는다(종전과 같음 — 아래 「한계」) |
 | 기상부이 `marineBuoys`·파고부이 `marineWhBuoys`·등표 `marineLhBuoys`·시정계 `marineVs` | `scheduler.js collectMarine*` (매시 03·13분 — 기상부이·파고부이는 23·33·43·53분에도 받지만 그 회차의 실패는 보고하지 않는다(2026-12-29) + 기동 + 화면 신선도 요청 — 시정계 제외 3종, `services/freshness.js`) | HTTP 오류·연결·시간초과(8초)·JSON 해석 실패(0바이트 포함 — 「빈 응답 또는 잘린 응답」)·`code !== '0000'` | `code '0000'` 인데 `data` 가 빈 배열(지금 코드는 성공으로 저장한다 — 아래 「한계」) |
@@ -86,6 +90,8 @@
 | — | 재기동 사이에 복구·재실패 | 서버가 꺼져 있으면 수집도 없다. 켜진 뒤 첫 시도 결과를 C1·C2 규칙으로 처리하므로 놓치지 않는다 | C1·C2 |
 
 ## 4-2. 특보 5분 대기 — 대기 중 상태 변화 표 (2026-10-17, 각 행 = 회귀 검사 1:1)
+
+> ⚠**2027-01-02** 아래 두 문단(「규칙」·「깨우는 타이머가 없는 까닭」)은 없앤 `warnings` 항목과 MMIS 특보 수집기의 설명이다 — 기록으로 남긴다. 「N분 대기」 장치(`minFailMs`) 자체는 그대로 있고 검사(`test_collect_fail_alert` W 표)가 검사용 항목으로 지킨다.
 
 **규칙**: `ITEMS.warnings.minFailMs = 5분`. 아직 알리지 않았으면 「연속 실패 수 ≥ 1 **이고** 지금 − 처음 실패 시각(`since`) ≥ 5분」일 때만 실패 1통(`wantFailing`). 시도 횟수가 아니라 **시각**으로 잰다 — 주기가 바뀌어도 5분이 5분이게. 한 번이라도 성공하면 `since` 가 비워져 연속이 끊긴다. 실패 알림을 보내지 않았으니 「복구」도 없다(기존 `notified` 규칙 그대로).
 

@@ -6,7 +6,7 @@
  *         「경보에서 주의보로 격하되어 발효되거나 격상된 경우에는 그 시점을 기준으로」 「(연안바다, 평수구역 구분 필요)」
  * [연계] services/sea_traffic_history.js · services/sea_warning_history.js · services/warn_zone_cells.js
  *        · services/sea_realtime_collector.js(수집 직후 이력 연결) · routes/risk_forecast.js(GET sea/traffic-history)
- *        · marine_warning_crawler._buildZoneTreeFromSnapshot(빈 구역 트리 — 구역 이름 대조용, 읽기만)
+ *        · services/weather_alerts_tree.buildZoneTree(빈 구역 트리 — 구역 이름 대조용, 읽기만)
  *        · scripts/refactor/verify_all.sh SUITES
  * [로드 순서] 독립 Node 실행 — 네트워크·실제 키 없음, 임시 폴더만 쓴다. 시계는 전부 주입(현재 시각에 기대지 않는다).
  */
@@ -140,7 +140,7 @@ const dayFile = (dir, d) => JSON.parse(zlib.gunzipSync(fs.readFileSync(path.join
     });
 
     // ── 6. 특보 발효 구간 ─────────────────────────────────────────────────────
-    const crawler = require('../marine_warning_crawler');
+    const crawler = { _buildZoneTreeFromSnapshot: require('../services/weather_alerts_tree').buildZoneTree };   // 2027-01-02 MMIS 수집기를 없앴다 — 같은 함수의 본래 자리
     const skeleton = () => crawler._buildZoneTreeFromSnapshot(null);
     const leaf = (tree, name) => { let hit = null; (function w(n) { for (const [k, v] of Object.entries(n || {})) { if (k === name && v && 'children' in v) hit = v; else if (v && typeof v === 'object' && !('children' in v)) w(v); } })(tree); return hit; };
     const block = (type, level, tmEf, clr = '') => ({ wrnTp: type, wrnTpNm: type, wrnLvl: level, wrnLvlNm: level, tmFc: '', tmEf, tmYn: '', tmCc: clr, clrNtcTm: clr, source: 'MARINE_MMIS' });

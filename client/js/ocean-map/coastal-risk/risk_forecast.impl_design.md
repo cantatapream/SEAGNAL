@@ -154,6 +154,9 @@
 | **새로 만들 것** | 손 연결표 `config/coastal_safety/rip_spot_map.json`(12곳 연결 + 신지명사십리 「연결 없음」 명시) |
 
 #### ⑩ 강풍 저장소
+> ⚠**2027-01-02 바뀜** — 아래 표는 MMIS 때의 기록이다. 지금 만드는 곳은 `services/gale_risk_feed.js` `save()`(스케줄러 `feedGale` 이 통보문을 다 받은 회차마다 부른다)이고,
+> 행은 통보문 강풍 계산(`services/gale_status.js`)에서 나온다. 파일 꼴·읽는 쪽(`risk_store.galeFor`)은 그대로. 시각 글자는 `YYYY.MM.DD HH:MM`(발표·발효·해제 시각)과 통보문의 해제 예고 글(「2일 오전(06시~12시)」).
+> 강풍 예비특보 행은 없다 · 기록 파일 `gale_warnings_log.jsonl` 은 더 쓰지 않는다(`local_server/services/bulletin_live.design.md` §13.3).
 | 항목 | 내용 |
 |---|---|
 | 만드는 곳 | `services/gale_warning_store.js` `save()` — 크롤러가 매 주기 부름(`marine_warning_crawler.js:4387~4388`, 실패해도 크롤러 진행) |

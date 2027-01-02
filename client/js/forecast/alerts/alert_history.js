@@ -412,8 +412,7 @@ window.closeAlertHistoryPopup = function () {
 //   [2026-11-18 사용자 「해당 특보의 시작(발표)부터 종료까지 특보의 생애주기 동안에 대한 통보문이 나오도록」]
 //     서버가 방재기상플랫폼 통보문으로 계산한 「지금 특보의 발자취」(예비 → 발표 → 변경·연장 → 해제, 자식 해역 포함)를
 //     준다(source:'bulletin') → 항목을 누르면 종전처럼 원문 PDF 모달이 열리고(주소는 서버가 통보문 자료만으로 만든다), PDF 주소가 없는 줄은 그 자리에서 본문 글(sections)이 펼쳐진다.
-//   서버가 그것을 못 주면(통보문 수집이 끊김 등) 종전 방식(MMIS ef/list) 목록이 온다 → 항목 클릭 시
-//     그 통보문 원문 PDF 를 iframe 모달(openKmaIframeModal)로 열람.
+//   서버가 그것을 못 주면(통보문 수집이 끊김 등) 503 + stale:true 가 온다 → 「지금 받아 오지 못하고 있습니다」(2027-01-02 — 종전에는 이때 MMIS 목록이 왔다).
 //   (기존 showAlertHistoryPopup 은 옛 weather.go.kr 크롤러 의존이라 대체.)
 // ============================================================================
 window.showZoneBulletins = function (zoneName) {
@@ -458,6 +457,11 @@ window.showZoneBulletins = function (zoneName) {
         .then(function (r) { return r.json(); })
         .then(function (data) {
             var list = (data && data.bulletins) || [];
+            // 서버가 통보문을 지금 못 받고 있다(stale — routes/weather.js 503). 「없습니다」로 보이면 통보문이 없는 특보인 줄 안다(2027-01-02 — 종전에는 이때 MMIS 목록을 대신 줬다).
+            if (data && data.stale) {
+                body.innerHTML = '<div class="alert-history-empty"><i class="fa-solid fa-triangle-exclamation"></i> 통보문을 지금 받아 오지 못하고 있습니다. 잠시 뒤 다시 열어 주세요.</div>';
+                return;
+            }
             if (!list.length) {
                 body.innerHTML = '<div class="alert-history-empty"><i class="fa-solid fa-inbox"></i> 통보문이 없습니다.</div>';
                 return;
