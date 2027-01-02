@@ -299,7 +299,7 @@ export function checks(s, srv, now, cfg) {
     fromSrv('warn', '특보 자료 받아 오기', sv.warn, (w) => {
         const x = warnFact(w, sv);
         if (!x) return { level: 'unknown', text: '모름', sub: w.source ? '서버가 막 떠서 아직 받은 기록이 없습니다' : '서버가 어느 출처로 받는지 알려 주지 않았습니다' };
-        return x.late ? { level: 'bad', text: `${x.boot ? '서버가 뜬 ' : ''}${when(x.since, now)}부터 새로 안 들어옴`, sub: '통보문 기준 · 앱의 특보 화면이 잠겨 있습니다' }
+        return x.late ? { level: 'bad', text: `${x.boot ? '서버가 뜬 ' : ''}${when(x.since, now)}부터 새로 안 들어옴`, sub: '통보문 기준 · 앱은 잠기지 않고 「특보 확인이 늦어지고 있습니다」 안내를 보입니다' }
             : { level: 'ok', text: `${x.label} ${when(x.since, now)}에 받음` };
     });
     // ⑤ 특보 알림 발송(출석부) — 급한 것부터 하나
@@ -356,7 +356,7 @@ const LOOKS = [
     (s, srv, now) => {
         const w = srv && known(srv.warn, now) ? warnFact(srv.warn, srv) : null;
         if (!w || !w.late) return null;
-        return { level: 'red', text: `특보 통보문을 ${when(w.since, now)}부터 못 받음`, sub: '앱의 특보 화면이 잠겨 있습니다' };
+        return { level: 'red', text: `특보 통보문을 ${when(w.since, now)}부터 못 받음`, sub: '앱은 잠기지 않고 「특보 확인이 늦어지고 있습니다」 안내를 보입니다' };   // 앱은 2026-12-27 부터 잠그지 않는다(client warning_delay.js 의 안내 띠 — 같은 10분 기준). 종전 글 「앱의 특보 화면이 잠겨 있습니다」는 사실과 달랐다(사용자 2027-01-02 「3번 진행」)
     },
     // 점검 모드로 특보 알림이 막혔다(막힌 것이 있을 때 — 없으면 아래 노란 줄)
     (s, srv, now) => {

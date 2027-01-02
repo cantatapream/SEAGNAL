@@ -46,7 +46,7 @@ function stamp(ms) {
  *     → [{ src:'bulletin', live:true, zoneCd:'L1090700', zoneNm:'여수', lvl:'경보', tmFc:'2026.11.28 04:00', tmEf:'2026.11.28 06:00', tmEd:'', clrNtcTm:'29일 오전(06시~12시)' }]
  * @param {Object<string, object>} zones gale_status.compute(…).zones
  * @returns {Array<object>} 구역 번호·등급 순
- * [연계] ← save(이 파일) / 읽는 쪽 risk_store.galeFor 는 live·zoneNm·lvl·src 와 시각 칸을 쓴다
+ * [연계] ← save(이 파일) / 읽는 쪽 risk_store.galeFor 는 live·zoneCd·lvl·src 와 시각 칸을 쓴다(2027-01-02 저녁부터 구역을 이름이 아니라 번호 zoneCd 로 고른다 — config/coastal_safety/risk_spot_gale_zones.json)
  */
 function rowsOf(zones) {
     const out = [];

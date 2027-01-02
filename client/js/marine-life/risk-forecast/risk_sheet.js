@@ -161,7 +161,8 @@
             var label={congestion:'배 혼잡도',warning:'특보',wave:'파고',wind:'풍속'}[r.key]||r.key;
             if(r.missing)return row(label,'<span class="rf-muted">자료 없음</span>','');
             if(r.key==='congestion')return r.level>=1?row(label,'<b class="rf-t-'+['g','y','r','r'][r.level]+'">지수 '+Number(r.ci).toFixed(1)+' ('+F.escape(r.levelName)+')</b>',''):'';
-            if(r.key==='warning') {var name=r.name||((r.type||'')+(r.level||'')),pre=r.state==='예비'?'예비 ':'';var assumed=r.state==='예비가정'?'('+F.escape(r.assumedFromHour)+'시부터 특보로 가정)':'';return row(label,b(pre+name,r.rr||1),r.state==='예비'?'':F.escape(name)+assumed+' 발효 시 평소 대비 '+possibility(r.rr),r.used);}
+            if(r.key==='warning') {var name=r.name||((r.type||'')+(r.level||'')),head=r.state==='예비'?(r.change?name+' 변경 예정':'예비 '+name):name;var assumed=r.state==='예비가정'?'('+F.escape(r.assumedFromHour)+(r.change?'시부터 변경 예정)':'시부터 특보로 가정)'):'';   // change = 지금 특보가 있는 구역의 발효 전 등급 변경(서버 risk_store.warningsFor — 2027-01-02): 예비특보·가정이 아니라 이미 발표된 변경
+            return row(label,b(head,r.rr||1),r.state==='예비'?'':F.escape(name)+assumed+' 발효 시 평소 대비 '+possibility(r.rr),r.used);}
             var unit=r.key==='wave'?'m':'m/s',value=Number(r.value).toFixed(r.key==='wave'?1:0)+unit,threshold=r.threshold==null?(r.key==='wave'?4:r.cond==='wind17'?17:14):r.threshold;
             var cond=r.cond?(r.forecastOnly?'특보 없는 '+(r.lead===0?'오늘 ':r.lead===1?'내일 ':''):'특보 중 ')+(r.key==='wave'?'파고 ':'풍속 ')+b(threshold+unit+' 이상',r.rr)+'으로 평소 대비 '+possibility(r.rr):'';
             var valueHTML=r.cond?b(value,r.rr||1):'<b class="rf-t-'+(Number(r.value)>=(r.key==='wave'?2:12)?'y':'g')+'">'+F.escape(value)+'</b>';
@@ -272,8 +273,12 @@
     function noticeLines(list) {
         return (list||[]).map(function(n){
             if(n.key==='warning') {
-                var effective=n.effective||[],pre=n.prelim||[],s='';
-                if(pre.length)s+=F.escape(pre.join(', '))+(effective.length?' 예비특보, ':' 발표 상태입니다.');
+                // 다가오는 특보 가운데 서버가 change 로 표시한 것(지금 특보가 있는 구역의 발효 전 변경)은 「예비특보」가 아니라 「변경 예정」(사용자 2027-01-02 — dayNotices 와 같은 낱말)
+                var effective=n.effective||[],chg=(n.times||[]).filter(function(x){return x.state==='예비'&&x.change;}).map(function(x){return x.name;});
+                var pre=(n.prelim||[]).filter(function(x){return chg.indexOf(x)<0;}),upc=[],s='';
+                if(pre.length)upc.push(F.escape(pre.join(', '))+' 예비특보');
+                if(chg.length)upc.push(F.escape(chg.join(', '))+' 변경 예정');
+                if(upc.length)s+=upc.join(', ')+(effective.length?', ':' 발표 상태입니다.');
                 if(effective.length)s+=F.escape(effective.join(', '))+' 발효 상태입니다.<br>특보 중에는 사고는 평소보다 적지만, 사고가 나면 사망·실종으로 이어질 가능성이 '+b('14%',1.14)+' 높습니다.';
                 return s?noticeLine(ICON_WARN,s):'';
             }
@@ -302,6 +307,9 @@
      * 연안 하루 값의 안내(특보·표류)를 그날 칸 전부에서 보여 준다(설계서 §16.1 ②, 사용자 2026-10-16 「모두 추천대로」).
      * 특보 시각은 기상청이 준 것 그대로(결정 1, 2026-10-16 — 원문 *"발표, 발효, 해제의 시각은 이미 기상청으로부터 제공이 되는 거니까 그 시각에 맞춰서 그냥 표출해주면 되는 거 아니야?"*):
      *   발효 중 = 「풍랑주의보 발효 중(14시 발표) — 17일 06~09시 해제 예고」 · 예비 = 「강풍주의보 예비특보(11시 발표) — 21~24시 발효 예정」.
+     *   **변경 예정**(2027-01-02) = 지금 특보가 있는 구역에 발효 전인 등급 변경이 발표된 것(서버 change:true) → 「강풍경보 변경 예정 — 3일 03시 발효 예정」.
+     *     사용자 원문: *"아예 특보가 없는 상태에서 특보가 언제발효될것으로 예상된다라는게 나오면 예비특보가 맞지만 특보가 있는 상태에서 … 변경이 나오면 그것은 변경이야."*
+     *     없으면: 이미 정식 발표된 변경이 「예비특보」로 적혀 기상청 예비특보(발표 전 미리 알림)와 구별되지 않는다.
      *   그 시각을 못 읽었을 때만 칸 시각에 「칸 기준」 — 「풍랑주의보 발효 중 — 11시~(칸 기준)」(칸 묶음 「11시~15시」는 그 칸들에서 확인됐다는 뜻이라 실제 시각처럼 보이면 오해된다).
      *   「더 일찍 풀릴 수 있음」 같은 말은 쓰지 않는다(사용자 「굳이 쓸 필요 없을 것 같애」).
      * 칸 시각은 KST 시(지금 칸 13:25 는 13시). 그날 마지막 칸까지 이어지면 「HH시~」, 여러 칸이면 「HH시~HH시」(첫 칸~끝 칸), 한 칸이면 「HH시 무렵」 — 표류(칸마다 바람)는 그대로 칸 시각.
@@ -310,7 +318,7 @@
      *     [{key:'drift',windMs:9,target:'튜브·물놀이기구',from:'…T03:00…',to:'…T03:00…'}] → 「[구명환] 03시 무렵 바람 9m/s로 튜브·물놀이기구 등 표류 주의」(10~5월이면 서버 target 「소형 보트·레저기구」) · 여러 칸에 이어지면 그중 가장 센 바람 「최대 Nm/s」, 그날 끝까지면 「09시부터」
      *     특보·표류 줄은 한 상자(.rf-notice) 안 줄(.rf-notice-line)
      *     해수욕장 줄(extra — 2026-10-19 §18.11)은 같은 상자 마지막 줄. 특보·표류가 없는 날은 해수욕장 줄만 든 상자.
-     * @param {Object} daily - 서버 risk_store.coastDayDetail 의 daily{date,times,notices:[{key,name,state,from,to,windMs,target,issued,effective,release}]}
+     * @param {Object} daily - 서버 risk_store.coastDayDetail 의 daily{date,times,notices:[{key,name,state,change,from,to,windMs,target,issued,effective,release}]}
      * @param {string[]} [extra] - 상자 끝에 붙일 줄 HTML(beachLines) @returns {string} 안내 HTML
      * [연계] ← create.show(연안 — daily.notices 가 있을 때. 없으면 종전 notices(d.notices)) → kmaTime·notices(표류 문구) / 서버 risk_store.dayNotices
      */
@@ -323,7 +331,7 @@
             if(s.key!=='warning')return;
             // 특보 이름·상태는 빨강 굵게(2026-10-18 시안 「<b>풍랑주의보 발효 중</b> — 19일 03~06시 해제 예고.」), 발표·예고 시각은 보통 글자.
             // 「(HH시 발표)」는 뺀다 — 사용자 2026-10-18 *"2번빼고"*(시안에서 「(05시 발표)」 지운 것과 같게).
-            var head='<b class="rf-warn-name">'+F.escape(s.name+(s.state==='발효'?' 발효 중':' 예비특보'))+'</b>';
+            var head='<b class="rf-warn-name">'+F.escape(s.name+(s.state==='발효'?' 발효 중':s.change?' 변경 예정':' 예비특보'))+'</b>';
             var t=kmaTime(s.state==='발효'?s.release:s.effective,day);
             (s.state==='발효'?eff:pre).push(head+F.escape(' — '+(t?t+(s.state==='발효'?' 해제 예고':' 발효 예정'):when(s)+'(칸 기준)')));
         });

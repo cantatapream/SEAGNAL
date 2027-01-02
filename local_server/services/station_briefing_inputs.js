@@ -233,25 +233,28 @@ function typeOf(s) { const v = String(s || ''); return { V: '풍랑', T: '태풍
 /**
  * 특보 크롤러 결과 트리(weather_alerts.json current)에서 구역들의 발효·예비 특보를 꺼내 시각을 읽는다(지어내지 않는다 — 못 읽은 시각은 null).
  * 부모 구역: current = 발효, upcoming = 예비. 자식(연안바다·평수구역): 등급 글자에 「예비」가 있으면 예비, 주의보·경보면 발효.
+ * change:true(2027-01-02) = 지금 특보(current)가 있는 부모 구역의 다가오는 것이 **정식 등급(주의보·경보)** — 예비특보가 아니라 발효 전인 변경이다. state 는 그대로 '예비'(단계 판정은 같다),
+ *   글만 「변경 예정」으로 적는다(rules). 사용자 원문: *"특보가 있는 상태에서 … 변경이 나오면 그것은 변경이야."* 지금 특보 위에 온 기상청 예비특보(등급 글자 「예비」)는 그대로 예비특보.
  * 예: warningsFromTree(tree, new Set(['제주도북부앞바다']), now) → [{zone:'제주도북부앞바다',kind:'앞바다',type:'풍랑',level:'주의보',state:'발효',effective:{…},release:{start,end,range}}]
  * @param {object} tree @param {Set<string>} zones - 구역 열쇠(zoneKey) @param {number} now @returns {object[]} [연계] ← collectSea / → marine_fusion.warnTime
  */
 function warningsFromTree(tree, zones, now) {
     const { warnTime } = require('./marine_fusion'), { zoneKind } = require('./warn_zone_cells'), out = [];
-    const push = (zone, sub, b, upcoming) => {
+    const formal = (b) => !!b && typeof b === 'object' && /주의보|경보/.test(String(b.wrnLvlNm || b.wrnLvl || '')) && !/해제/.test(String(b.wrnLvlNm || b.wrnLvl || ''));
+    const push = (zone, sub, b, upcoming, change) => {
         if (!b || typeof b !== 'object' || !zones.has(R.zoneKey(zone))) return;
         const raw = String(b.wrnLvlNm || b.wrnLvl || ''), pre = upcoming || /예비/.test(raw);
         if (!pre && !/주의보|경보/.test(raw)) return;
         if (/해제/.test(raw)) return;
         const issued = warnTime(b.tmFc, now), anchor = issued ? Date.parse(issued.start) : now;
-        out.push({ zone, kind: zoneKind(zone, sub), type: typeOf(b.wrnTpNm || b.wrnTp), level: /경보/.test(raw) ? '경보' : '주의보', state: pre ? '예비' : '발효', issued, effective: warnTime(b.tmEf, anchor), release: pre ? null : warnTime(b.clrNtcTm || b.tmCc || b.tmYn, anchor) });
+        out.push({ zone, kind: zoneKind(zone, sub), type: typeOf(b.wrnTpNm || b.wrnTp), level: /경보/.test(raw) ? '경보' : '주의보', state: pre ? '예비' : '발효', ...(pre && change ? { change: true } : {}), issued, effective: warnTime(b.tmEf, anchor), release: pre ? null : warnTime(b.clrNtcTm || b.tmCc || b.tmYn, anchor) });
     };
     (function walk(n) {
         if (!n || typeof n !== 'object') return;
         for (const [name, v] of Object.entries(n)) {
             if (!v || typeof v !== 'object') continue;
             if (Object.hasOwn(v, 'children') && (Object.hasOwn(v, 'current') || Object.hasOwn(v, 'upcoming'))) {
-                push(name, false, v.current, false); push(name, false, v.upcoming, true);
+                push(name, false, v.current, false); push(name, false, v.upcoming, true, formal(v.current) && formal(v.upcoming));
                 for (const [child, b] of Object.entries(v.children || {})) push(child, true, b, false);
             } else walk(v);
         }
@@ -375,6 +378,7 @@ function collectSea(stations, { risk, marine, win, now, warnHistory = null, smal
  * 연안 하루 값의 안내(특보·떠밀림 바람)를 그날 칸 전부에서 모은다 — 맨 위 notices 는 「가장 높은 칸」 것뿐이라(risk_store.coastDayDetail),
  * 그 칸 밖의 특보·바람이 빠진다(독립 검토 A1). daily.notices(risk_store.dayNotices — 그날 칸 전부)가 있으면 그것을, 없으면 종전 notices.
  * detail = 특보마다 기상청 시각(발표 issued·발효 예정 effective·해제 예고 release — risk_store.dayNotices, 2026-10-16 결정 1). 같은 특보가 끊겨 두 번 나오면 첫 것.
+ *   change:true = 예비가 아니라 발효 전인 변경(risk_store 가 붙인 표시 그대로 — 글만 「변경 예정」, 2027-01-02).
  * driftTarget = 표류 안내의 대상 말(서버 risk_score.driftTarget — 그 예보 시각의 KST 달, 6~9월 「튜브·물놀이기구」·그 밖 「소형 보트·레저기구」, 설계서 §11.10.36). 연안 시트와 같은 값을 그대로 넘긴다. 표류가 없으면 null.
  * 예: daily.notices [{key:'warning',name:'풍랑경보',state:'발효',from:'…18:00',to:'…21:00',issued,effective,release},{key:'drift',windMs:11,…}]
  *     → {effective:['풍랑경보'],prelim:[],windMs:11,driftTarget:'소형 보트·레저기구',detail:[{name:'풍랑경보',state:'발효',issued,effective,release}]}
@@ -382,10 +386,10 @@ function collectSea(stations, { risk, marine, win, now, warnHistory = null, smal
  */
 function dayNoticeSummary(d) {
     const daily = d && d.daily && Array.isArray(d.daily.notices) ? d.daily.notices : null;
-    if (!daily) { const n = (k) => (d.notices || []).find((x) => x.key === k) || null, wn = n('warning'), dr = n('drift'); return { effective: wn?.effective || [], prelim: wn?.prelim || [], windMs: dr ? dr.windMs : null, driftTarget: dr?.target || null, detail: (wn?.times || []).map((x) => ({ name: x.name, state: x.state, issued: x.issued || null, effective: x.effective || null, release: x.release || null })) }; }
+    if (!daily) { const n = (k) => (d.notices || []).find((x) => x.key === k) || null, wn = n('warning'), dr = n('drift'); return { effective: wn?.effective || [], prelim: wn?.prelim || [], windMs: dr ? dr.windMs : null, driftTarget: dr?.target || null, detail: (wn?.times || []).map((x) => ({ name: x.name, state: x.state, ...(x.change ? { change: true } : {}), issued: x.issued || null, effective: x.effective || null, release: x.release || null })) }; }
     const pick = (state) => [...new Set(daily.filter((x) => x.key === 'warning' && x.state === state && x.name).map((x) => x.name))];
     const drifts = daily.filter((x) => x.key === 'drift' && Number.isFinite(x.windMs)), winds = drifts.map((x) => x.windMs), detail = [], seen = new Set();
-    for (const x of daily) if (x.key === 'warning' && x.name && !seen.has(x.state + '|' + x.name)) { seen.add(x.state + '|' + x.name); detail.push({ name: x.name, state: x.state, issued: x.issued || null, effective: x.effective || null, release: x.release || null }); }
+    for (const x of daily) if (x.key === 'warning' && x.name && !seen.has(x.state + '|' + x.name)) { seen.add(x.state + '|' + x.name); detail.push({ name: x.name, state: x.state, ...(x.change ? { change: true } : {}), issued: x.issued || null, effective: x.effective || null, release: x.release || null }); }
     return { effective: pick('발효'), prelim: pick('예비'), windMs: winds.length ? Math.max(...winds) : null, driftTarget: drifts.find((x) => x.target)?.target || null, detail };
 }
 /**

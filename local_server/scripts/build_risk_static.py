@@ -55,6 +55,7 @@ def main():
     hz,hg=features(CONFIG/'coastal_hazard_zones.wgs84.geojson')
     stations,sg=features(CONFIG/'coastguard_stations.geojson')
     warns,wg=features(ROOT/'client/assets/warn_zones.geojson')
+    # 아래 galeZone(이름)은 2027-01-02 부터 강풍을 붙이는 데 쓰지 않는다 — 위치로 정한 번호 표 risk_spot_gale_zones.json(build_risk_gale_zones.js)을 쓴다. 칸은 그대로 둔다(표의 해시가 사고 집계표와 묶여 있다)
     gales,gg=features(ROOT/'client/assets/warn_zones_land_coastal.geojson')
     _,islands=features(CONFIG/'island_outlines.geojson')
     raw_land=load(ROOT/'client/land_mask_korea.json')['rings']

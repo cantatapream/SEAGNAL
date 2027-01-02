@@ -255,6 +255,56 @@ if (require.main === module) (async () => {
     } catch (e) {
         scenarios.push({ label: '시작 화면:물 화면이 뜨고 끝나면 사라진다', target: 'splash-screen', ok: false, required: true, error: String(e).slice(0, 150) });
     }
+    // 특보 화면(2027-01-02 — 견본 특보 자료): 서버가 특보 자료를 줄 때 첫 화면이 그 자료대로 그려졌는지.
+    //   배경: 통보문을 받으려면 방재기상플랫폼 접속 정보가 필요한데 CI 에는 없다. MMIS 수집을 걷어낸 뒤 CI 는 특보가 하나도 없는
+    //   빈 화면으로 이 주행을 했다 — 특보 카드를 그리는 코드가 깨져도 여기서 못 잡았다. 그래서 CI 는 서버를 켜기 전에 견본 특보 파일을
+    //   넣고(local_server/scripts/build_ci_warn_sample.js --install), 이 시나리오가 그 자료가 화면까지 갔는지 본다.
+    //   ⚠날짜에 기대지 않는다 — 견본은 고정된 옛 순간이라 「며칠 해제 예정」 같은 글자는 보지 않는다. 자료와 화면의 **있고 없음**만 맞춘다:
+    //     자료에 발효 중인 해역이 있으면 → 「발효 N건」(N≥1)과 특보 카드(.alert-card)가 있어야 하고,
+    //     자료에 다가오는 특보가 있으면 → 「발표 N건」(N≥1), 발효 중인 해역에 다가오는 특보가 겹쳐 있으면 → 카드 안 「[다가오는 특보]」 글이 있어야 한다.
+    //     CI(SIM_EXPECT_WARNINGS=1)에서는 자료에 그 두 가지가 실제로 들어 있는지도 본다(견본이 비어 버리면 검사가 다시 약해진다).
+    //   ★CI 에서는 **수까지 맞춘다**(독립 검토 2027-01-02 — 「1건 이상」만 보던 첫 판은 화면을 일부러 깨도 통과했다: 자식 해역 특보를 통째로 버려도, 카드의 시각을 전부 비워도,
+    //     예비만 있는 해역을 버려도, 발효 해역을 1곳만 읽어도). 견본은 고정 자료라 수가 정해져 있다:
+    //       「발효 N건」= 자료의 발효 해역 수 · 「발표 N건」= 다가오는 특보 해역 수 · 카드 수 = 둘의 합집합 · 「[다가오는 특보]」 글 = 둘 다 있는 해역 수
+    //       특보 뱃지가 달린 자식 해역 줄(.coastal-item) = 자료의 자식 해역 특보 수 · 카드마다 발표시각·발효시각 칸에 「○월 ○일」 값
+    //       (자식 해역 **줄 수**는 보지 않는다 — 줄은 부모의 자식 목록대로 늘 그려지고, 특보는 그 줄의 뱃지로만 보인다. 자식 자료를 통째로 버려도 줄은 13개 그대로였다)
+    //     개발자 환경(표시 없음)에서는 종전대로 있고 없음만 본다 — 진짜 자료에는 「일부 해역만」 카드처럼 수가 어긋나는 경우가 있을 수 있다(확인하지 않았다).
+    //   ⚠자료가 없을 때: SIM_EXPECT_WARNINGS=1(CI)이면 **실패**(견본이 안 들어간 것 — 조용히 건너뛰면 다시 빈 화면 검사가 된다), 아니면 건너뛰고 그 사실을 적는다.
+    try {
+        const w = await page.evaluate(async () => {
+            const r = await fetch('/api/weather-alerts');
+            if (!r.ok) return { has: false, status: r.status };
+            const j = await r.json(); let eff = 0, up = 0, both = 0, kids = 0;
+            (function walk(n) {
+                if (!n || typeof n !== 'object') return;
+                for (const v of Object.values(n)) {
+                    if (!v || typeof v !== 'object') continue;
+                    if (Object.prototype.hasOwnProperty.call(v, 'children')) { if (v.current) eff++; if (v.upcoming) up++; if (v.current && v.upcoming) both++; kids += Object.values(v.children || {}).filter(Boolean).length; } else walk(v);
+                }
+            })(j.current);
+            const badge = (re) => { const e = [...document.querySelectorAll('#weather-alert-section .status-badge')].find((x) => re.test((x.textContent || '').trim())); return e ? Number(e.textContent.replace(/\D/g, '')) : 0; };
+            const cards = [...document.querySelectorAll('#alert-content .alert-card')];
+            // 카드의 「발표시각」·「발효시각」 칸 값(카드에 특보가 둘이면 값도 둘) — 값이 「○월 ○일 …」 꼴이 아닌 카드 수
+            const timeVals = (c, lab) => [...c.querySelectorAll('.alert-details > div')].filter((d) => d.children.length === 2 && d.children[0].textContent.trim() === lab).map((d) => d.children[1].textContent.trim());
+            const badTime = cards.filter((c) => ['발표시각', '발효시각'].some((lab) => { const v = timeVals(c, lab); return !v.length || v.some((x) => !/^\d{1,2}월 \d{1,2}일/.test(x)); })).length;
+            return { has: true, eff, up, both, kids, shownEff: badge(/^발효 \d+건$/), shownUp: badge(/^발표 \d+건$/), cards: cards.length, upText: cards.filter((c) => /\[다가오는 특보\]/.test(c.textContent || '')).length,
+                kidItems: document.querySelectorAll('#alert-content .coastal-item').length, kidBadged: [...document.querySelectorAll('#alert-content .coastal-item')].filter((i) => i.querySelector('.status-badge')).length, badTime };
+        });
+        const label = '특보:자료가 있을 때 첫 화면 특보현황이 그 자료대로 그려진다';
+        if (!w.has) {
+            if (process.env.SIM_EXPECT_WARNINGS === '1') scenarios.push({ label, target: 'weather-alert-section', ok: false, required: true, error: '특보 자료가 없다(HTTP ' + w.status + ') — 견본 특보 파일이 안 들어갔다' });
+            else console.log('  ⏭️  특보 자료가 없어 특보 시나리오를 건너뛴다(HTTP ' + w.status + ') — CI 는 견본 특보 파일을 넣고 SIM_EXPECT_WARNINGS=1 로 돌린다');
+        } else {
+            const loose = (w.eff ? w.shownEff >= 1 && w.cards >= 1 : true) && (w.up ? w.shownUp >= 1 : true) && (w.both ? w.upText >= 1 : true);
+            const exact = w.eff >= 1 && w.both >= 1 && w.kids >= 1 && w.shownEff === w.eff && w.shownUp === w.up && w.cards === w.eff + w.up - w.both && w.upText === w.both
+                && w.kidBadged === w.kids && w.badTime === 0;
+            const ok = process.env.SIM_EXPECT_WARNINGS === '1' ? loose && exact : loose;
+            console.log('  · 특보 자료: 발효 ' + w.eff + '곳·다가오는 것 ' + w.up + '곳(발효 중 위에 ' + w.both + '곳)·자식 해역 ' + w.kids + '곳 → 화면 「발효 ' + w.shownEff + '건」·「발표 ' + w.shownUp + '건」·카드 ' + w.cards + '장(다가오는 특보 글 ' + w.upText + '장)·자식 해역 줄 ' + w.kidItems + '개(특보 뱃지 ' + w.kidBadged + '개)·시각 빈 카드 ' + w.badTime + '장');
+            scenarios.push({ label, target: 'weather-alert-section', ok, required: true, ...(ok ? {} : { error: JSON.stringify(w) }) });
+        }
+    } catch (e) {
+        scenarios.push({ label: '특보:자료가 있을 때 첫 화면 특보현황이 그 자료대로 그려진다', target: 'weather-alert-section', ok: false, required: true, error: String(e).slice(0, 150) });
+    }
     async function clickTab(target, label) {
         try {
             // 좌표 클릭이 아닌 요소 직접 click() 디스패치 — 지도형 섹션의 플로팅
