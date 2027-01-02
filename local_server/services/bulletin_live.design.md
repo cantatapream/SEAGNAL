@@ -607,3 +607,32 @@ MMIS 수집기만 쓰는 자료 파일 이름 9개가 코드에 없어야 함(�
 - 검사: `local_server/scripts/test_ci_warn_sample.js`(18문항 — 견본 = 다시 계산한 것 · 든 경우 · 넣기 도구 · 워크플로·주행 연결 · 앱·서버가 견본을 모름). 통보문 계산기의 나무 꼴이 바뀌면 이 검사가 실패한다 →
   `node local_server/scripts/build_ci_warn_sample.js` 로 견본을 다시 만들어 같은 커밋에 넣는다.
 
+### 13.7 뒤처리 — 관리자 「특보 수집 테스트」 제거 (2027-01-02 밤)
+
+> 사용자 원문: *"4번 추천대로"*(조사 먼저) → 조사 보고 뒤 *"1 특보수집테스트 제거"*
+
+**조사에서 확인한 것(코드로).** 관리자 센터에서 「특보 수집 테스트」 창을 여는 단추는 이미 없었다 — 창을 여는 `openAlertTestModal`(admin_collect.js)과 탭 안에 그리던
+`renderCollectTestSubTab`(admin.js)을 부르는 곳이 0이었다. 그런데 서버 주소는 살아 있었고(관리자 열쇠가 있으면 부를 수 있다), 통보문 기준에서 부르면 이랬다:
+
+| 주소 | 부르면 |
+|---|---|
+| `POST /api/admin/report-collect` | 옛 1세대 방식(통보문 원문 → AI 해석 → `weather_alerts_crawler.detectChanges`)으로 바뀜을 계산해 `push_sender.processChanges` 로 **전체 사용자에게 실제 푸시**, 특보 파일을 옛 꼴로 덮어씀 |
+| `POST /api/admin/reports-collect-all` | 같은 계산을 여러 건(푸시는 없음), 특보 파일 덮어씀. 화면에서 부르는 곳도 없었다 |
+| `POST /api/admin/alerts-reset` | 특보 파일을 빈 것으로 덮어씀 → 통보문 묶음의 다음 정상 회차(`bulletin_live.tick` 이 매번 다시 쓴다)까지 앱에 특보 없음. 통보문을 못 받는 중이면 그대로 남는다 |
+| `POST /api/admin/children-reset` | 자식 해역을 비우고 옛 중복 방지 기록(`dmdw_push_sender.forgetChild`)을 지움 — 원래 목적(자식 푸시 다시 보내기)은 통보문 기준에서 작동하지 않는다 |
+| `POST /api/admin/crawl-toggle` | `scheduler` 의 `crawlPaused` 를 켬 → **통보문 수집(`bulletinWatch.run`)·태풍 수집이 멈춘다**(서버를 다시 켜면 풀림) |
+
+**지운 것.** 위 다섯과, 그 창만 쓰던 조회·시험 주소 여섯(`crawl-status`·`reports`·`processed-reports`·`report-cache`·`test-alerts`·`test-cleanup`) — `routes/admin.js` 594줄.
+화면: admin_collect.js 의 창 코드 1,254줄(세 탭 — 수집 현황·통보문 수집·전망 수집 — 과 관리자 테스트 모드), admin.js 의 옛 그리기 함수와 관리자 모드를 끌 때 부르던 `test-cleanup` 호출.
+`routes/admin.js` 가 더는 쓰지 않는 require 넷(push_sender·ai_report_parser·dmdw_push_sender·scheduler)도 뺐다 — 넷 다 다른 파일이 그대로 불러오므로 불러오는 차례는 같다.
+화면 주행 기준선(`simulate_baseline.json`)의 전역 함수 목록에서 지운 함수 27개 이름만 뺐다(893 → 866 — 함수를 지웠으니 「사라진 전역 함수」로 잡히는 것이 맞고, 그래서 기준선을 같은 커밋에서 고친다).
+
+**남긴 것(이번 범위 밖 — 알려 둔다).**
+- 통보문 계산·수집·푸시 코드는 손대지 않았다. `scheduler.js` 의 `crawlPaused` 변수와 `getCrawlPaused`·`setCrawlPaused` 는 그대로다(이제 켜는 곳이 없다). 통보문 수집을 끄는 길은 환경 값 `BULLETIN_WATCH_DISABLE=1`.
+- 옛 1세대 수집기 파일(`weather_alerts_crawler.js`·`report_alert_processor.js`·`ai_report_parser.js`·`dmdw_warn_crawler.js`·`services/dmdw_push_sender.js`)은 그대로다. `routes/admin.js` 의 「재시도 중」 주소가
+  아직 앞의 둘을 쓰고(특보 파일 경로·원문 가져오기), `push_sender` 는 통보문 쪽이 쓴다. 지우려면 따로 조사한다.
+- 살아 있는 「수집 오류」 탭(검토 필요·재시도 중·수집 실패·dmdw 오류)은 그대로다. 그 목록을 새로 쌓던 코드는 옛 수집기와 이번에 지운 창이라 새 항목은 생기지 않을 것으로 보이나, 네 목록을 끝까지 확인하지는 않았다.
+- 서버의 `POST /api/admin/forecast-collect`(해상 전망 수집 — `routes/weather.js`)는 특보가 아니라 손대지 않았다. 그 창의 「전망 수집」 탭이 유일한 화면 쪽 호출처였다.
+- 과거 문서(`00_docs/SUBREGION_ALERT/…`·`mmis_history.design.md`·`docs/project/BOOST_REPORT.md`)에 남은 이 주소 이름은 기록이라 그대로 뒀다.
+
+검사: `local_server/scripts/test_no_collect_test.js`(11문항 — 서버에 그 주소·옛 푸시 길·수집 정지 호출이 없음 · 화면·감시자에 그 창과 부르는 곳이 없음 · 기준선).
