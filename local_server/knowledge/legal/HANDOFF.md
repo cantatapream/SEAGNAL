@@ -1554,6 +1554,19 @@ reach_eval 20→**18** · xref 0. **기준선은 하나도 건드리지 않았�
 ## 작업 로그 (append-only · 최신이 위)
 > 형식: `### [YYYY-MM-DD HH:MM KST] 🟢착수 / ✅완료 — 제목` + 무엇을·어떻게·진행률·다음.
 
+### [2027-01-02 21:03 KST] ✅완료 — MMIS 걷어내기 후속 5가지 + 옛 「특보 수집 테스트」 제거 — PR #1890 올림(머지 전 · CI 대기)
+【가지·PR】 claude/mmis-removal-survey-179884593320330 (main ffa6c4ef8 위) → PR https://github.com/cantatapream/SEAGNAL/pull/1890 (2027-01-02 밤, 열림). 사용자 「3 추천대로」= PR 올리기까지. **머지 승인은 아직 없다** — CI(전체 검증 게이트) 결과를 보고한 뒤 다시 여쭌다. 운영에는 아직 아무것도 반영되지 않았다.
+【든 것】 ①a57d65cc7 위험예측 강풍 구역을 위치·구역 번호로(risk_spot_gale_zones.json · test_risk_gale_zones) ②f14886b01+62012bc07 「변경 예정」(위험예측 risk_store.warningsFor·galeFor, 브리핑 station_briefing_rules v27 — 특보 카드·통보문·푸시는 손대지 않음 · test_warn_change_word 57문항) ③bcd6a4347 감시자 글 ④657a7630b+85087f97d 관리자 「특보 수집 테스트」 제거(서버 주소 11개: crawl-status·crawl-toggle·alerts-reset·children-reset·reports·report-collect·reports-collect-all·processed-reports·report-cache·test-alerts·test-cleanup / 화면 admin_collect.js 창 코드·admin.js renderCollectTestSubTab / simulate_baseline 전역 함수 27개 이름 / test_no_collect_test 13문항) ⑤39ffb29cb+ecc4398ee CI 견본 특보 파일(build_ci_warn_sample.js --install · SIM_EXPECT_WARNINGS=1 · simulate.js 특보 시나리오는 CI 에서 수까지 맞춤 · test_ci_warn_sample 20문항).
+【확인】 전체 회귀검사(278개, 깨끗한 worktree 에서 하나씩): ecc4398ee 기준 277 통과·1 실패(test_push_route_auth — admin.js 판 번호 목록에 NoCollectTest_20270102 가 없었다. 독립 검토가 먼저 찾았다) → 85087f97d 에서 고쳐 그 검사와 고친 검사 4개 재실행 통과. V4 화면 주행(견본+표시) 85087f97d: 신규 콘솔 0·404 0·사라진 전역 함수 0·깨진 시나리오 0. 깨뜨리기: 특보 화면 4군데 → 넷 다 실패로 잡힘, 지운 주소 8꼴 되살리기 → 모두 잡힘. 시험 서버 로그인 뒤 지운 주소 11개 404·남긴 6개 200. 독립 검토 셋(sonnet, 읽기 전용) 지적은 bulletin_live.design.md §13.6·§13.7, risk-forecast/README.md 에 표로 적음.
+【사용자 결정 대기】 (가) PR #1890 머지 여부(CI 결과 보고 뒤) (나) 등급이 같은 변경도 「변경 예정」으로 부를지 — 사용자가 「어디 기능에서 말하는거야?」라고 되물어 설명함(위험예측·브리핑에서만 나오는 낱말). 추천은 지금대로(코드 변경 없음).
+【알고 둘 것·미확인】 깃허브에서의 실제 CI(견본 넣기 스텝)는 이 PR 이 처음. 양양 15곳 「양양산지」가 실제 특보 적용과 맞는지 미확인. AI 가 「변경 예정」을 「예비특보」로 옮겨 쓰는지 미확인(AI 지시문 안 바꿈). 옛 1세대 수집기 파일·「수집 오류」 탭·해상 전망 수집 주소·scheduler 의 crawlPaused 는 남김(켜는 곳 0). 사용자가 Fly 비밀 값 MARINE_USER_ID·MARINE_USER_PWD 를 지웠고 그 뒤 20:03 KST 특보 갱신 정상(GET 으로 확인 · 재시작 여부는 미확인). KMA_DMDW_USER_ID·PWD 는 통보문 수집이 쓰므로 지우면 안 된다.
+【다음】 CI 결과 확인 → 사용자에게 보고 → 머지 승인 시 머지·배포 확인(운영 /api/health · 특보 파일 갱신 · 머지 뒤 main 게이트).
+
+
+### [2027-01-02 20:05 KST] 🟢착수 — 옛 「특보 수집 테스트」 제거(사용자 승인 2027-01-02 「1 특보수집테스트 제거」)
+화면에서 열 길이 없는 관리자 「특보 수집 테스트」 창(client/js/admin/admin_collect.js 앞부분 · admin.js renderCollectTestSubTab)과 서버 주소(alerts-reset · children-reset · report-collect · reports-collect-all · crawl-toggle · crawl-status)를 지운다. 까닭: report-collect 는 옛 AI 해석으로 전체 사용자에게 실제 푸시를 보내고 특보 파일을 덮어쓰며, crawl-toggle 은 통보문 수집을 멈춘다. 통보문 계산·푸시 코드는 손대지 않는다. 그 뒤 전체 회귀검사 → 사용자 승인대로 PR(머지는 다시 여쭘).
+
+
 ### [2027-01-02 18:21 KST] 🟢착수 — 위험예측·브리핑 — 강풍 구역 다시 붙이기(위치·구역 번호) + 발효 전 등급 변경 낱말(예비특보 → 발효 예정)
 사용자 2027-01-02 저녁: 「1번은 추천대로.」(관광지 강풍 구역을 이름이 아니라 위치·통보문 구역 번호로 다시 붙인다 — 실측: 1,354곳 중 제대로 820 · 안 붙음 485(18가지 이름 — 기상청이 잘게 나눈 구역의 옛 묶음 이름) · 엉뚱한 곳과 붙음 48(강원 고성 39곳이 경남 고성과, 옹진 섬 9곳)) · 「2번은 아예 특보가 없는 상태에서 특보가 언제발효될것으로 예상된다라는게 나오면 예비특보가 맞지만 특보가 있는 상태에서 네가 말한것처럼 변경이 나오면 그것은 변경이야. … 수정하는 과정에서 특보 카드 아코디언이나 통보문 로직이나 푸시알림 로직등 통보문에 관한 로직이 수정되면 안되고 브리핑, 위험예측에 대해서만 수정될 수 있도록 해」. 범위: config/coastal_safety/risk_spots.json(+만드는 도구 build_risk_static.py) · services/risk_store(galeFor·warningsFor 의 표시 상태) · 브리핑 입력. 통보문 수집·계산·특보 카드·푸시 파일은 건드리지 않는다(끝에 바뀐 파일 목록으로 확인). 3(감시자 글)·4(1세대 수집기와 관리자 수동 버튼)·5(CI 견본 특보)는 설명만 했고 사용자 결정 대기.
 
