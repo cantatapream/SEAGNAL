@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 창의 제목 줄 — 특보 위젯의 창과 같은 남색 -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <solid android:color="#24406F" />
+    <corners android:topLeftRadius="24dp" android:topRightRadius="24dp" />
+</shape>

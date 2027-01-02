@@ -1,0 +1,125 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 조석 위젯 화면 — 그림 한 장(tide_widget_art, TideWidgetArt 가 그린다) 위에 목록·시계·누르는 자리·물결 고리를 얹는다.
+     상자(…_box, …_wait)의 안쪽 여백이 곧 그 부품의 자리다. TideWidgetProvider.draw 가 정한다. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:id="@+id/tide_widget_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/tide_widget_bg"
+    android:clipToOutline="true"
+    tools:ignore="SpUsage,HardcodedText,UnusedAttribute,UselessParent">
+
+    <ImageView
+        android:id="@+id/tide_widget_art"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:scaleType="fitXY" />
+
+    <!-- 시계는 휴대폰이 분마다 스스로 바꾼다 — 그림에 넣으면 다음에 그릴 때까지 멈춰 있다 -->
+    <FrameLayout
+        android:id="@+id/tide_widget_clock_box"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:visibility="gone">
+
+        <TextClock
+            android:id="@+id/tide_widget_clock"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center_vertical|left"
+            android:format12Hour="HH:mm"
+            android:format24Hour="HH:mm"
+            android:includeFontPadding="false"
+            android:maxLines="1"
+            android:shadowColor="#051728"
+            android:shadowDy="2"
+            android:shadowRadius="4"
+            android:textColor="#DCEEFE"
+            android:textSize="14dp"
+            android:timeZone="Asia/Seoul" />
+    </FrameLayout>
+
+    <!-- 누르는 자리(tide_widget_hit.xml)들이 들어간다 -->
+    <FrameLayout
+        android:id="@+id/tide_widget_hits"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent" />
+
+    <FrameLayout
+        android:id="@+id/tide_widget_list_box"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:visibility="gone">
+
+        <ListView
+            android:id="@+id/tide_widget_list"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:divider="@null"
+            android:dividerHeight="0dp"
+            android:scrollbars="none" />
+    </FrameLayout>
+
+    <TextView
+        android:id="@+id/tide_widget_message"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:layout_marginTop="52dp"
+        android:gravity="center"
+        android:paddingLeft="16dp"
+        android:paddingRight="16dp"
+        android:paddingBottom="16dp"
+        android:textColor="#FFFFFF"
+        android:textSize="15dp"
+        android:visibility="gone" />
+
+    <!-- 특보를 받아 보는 동안 배지 자리에서 -->
+    <FrameLayout
+        android:id="@+id/tide_widget_badge_wait"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:visibility="gone">
+
+        <ProgressBar
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:importantForAccessibility="no"
+            android:indeterminate="true"
+            android:indeterminateDrawable="@drawable/tide_widget_spin"
+            android:indeterminateOnly="true" />
+    </FrameLayout>
+
+    <!-- 정조·최강을 받는 동안 그 자리에서 -->
+    <FrameLayout
+        android:id="@+id/tide_widget_wait"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:visibility="gone">
+
+        <ProgressBar
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:contentDescription="정조·최강 불러오는 중"
+            android:indeterminate="true"
+            android:indeterminateDrawable="@drawable/tide_widget_spin"
+            android:indeterminateOnly="true" />
+    </FrameLayout>
+
+    <!-- 위젯을 막 놓아 아직 아무것도 그리지 못한 동안, 그리고 날짜·지역을 눌러 새로 그리는 동안(TideWidgetProvider.busy) -->
+    <FrameLayout
+        android:id="@+id/tide_widget_loading"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="#A6040A18">
+
+        <ProgressBar
+            android:layout_width="@dimen/tide_widget_spin"
+            android:layout_height="@dimen/tide_widget_spin"
+            android:layout_gravity="center"
+            android:contentDescription="불러오는 중"
+            android:indeterminate="true"
+            android:indeterminateDrawable="@drawable/tide_widget_spin"
+            android:indeterminateOnly="true" />
+    </FrameLayout>
+</FrameLayout>

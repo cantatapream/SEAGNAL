@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 조석 위젯 글자형(세로 3칸). 크기는 그래프형 tide_widget_info_mid.xml 과 같다. 설명은 tide_widget_info.xml -->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:minWidth="300dp"
+    android:minHeight="180dp"
+    android:minResizeWidth="200dp"
+    android:minResizeHeight="110dp"
+    android:targetCellWidth="5"
+    android:targetCellHeight="3"
+    android:resizeMode="horizontal|vertical"
+    android:updatePeriodMillis="1800000"
+    android:initialLayout="@layout/tide_widget"
+    android:previewImage="@drawable/tide_widget_preview_text_mid"
+    android:description="@string/tide_widget_description_text_mid"
+    android:widgetCategory="home_screen" />

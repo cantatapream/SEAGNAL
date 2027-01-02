@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 조석 위젯 목록의 한 줄 — 그림 한 장과 그 위의 배지 단추·물결 고리(TideWidgetListService). -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/tide_widget_row"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="@drawable/tide_widget_hit"
+    android:minHeight="28dp">
+
+    <ImageView
+        android:id="@+id/tide_widget_row_art"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:adjustViewBounds="true"
+        android:importantForAccessibility="no"
+        android:scaleType="fitXY" />
+
+    <FrameLayout
+        android:id="@+id/tide_widget_row_hit"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:visibility="gone">
+
+        <FrameLayout
+            android:id="@+id/tide_widget_row_badge"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:background="@drawable/tide_widget_hit" />
+    </FrameLayout>
+
+    <FrameLayout
+        android:id="@+id/tide_widget_row_wait"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:visibility="gone">
+
+        <ProgressBar
+            android:layout_width="28dp"
+            android:layout_height="28dp"
+            android:importantForAccessibility="no"
+            android:indeterminate="true"
+            android:indeterminateDrawable="@drawable/tide_widget_spin"
+            android:indeterminateOnly="true" />
+    </FrameLayout>
+</FrameLayout>

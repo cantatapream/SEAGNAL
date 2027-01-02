@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 창의 닫기 단추 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="18dp" android:height="18dp" android:viewportWidth="24" android:viewportHeight="24">
+    <path android:pathData="M5,5l14,14M19,5L5,19" android:strokeColor="#FFFFFF" android:strokeWidth="2.5" android:strokeLineCap="round" />
+</vector>

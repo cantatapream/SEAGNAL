@@ -5,7 +5,7 @@
  *         (초보자용: 화면 버튼과 클라우드 세션이 부르는 입구. 일은 services/tide_year_job.js 가 한다.)
  * ----------------------------------------------------------------------------
  * [경로] (설계안 services/tide_year_job.design.md §3-4·§9-8·§9-11)
- *   관리자 열쇠(X-Admin-Token): GET  /api/admin/tide-year/status[?only=badge] · POST /api/admin/tide-year/start {year}
+ *   관리자 열쇠(X-Admin-Token): GET  /api/admin/tide-year/status[?only=badge] · POST /api/admin/tide-year/start {year, only?:조류예보만}
  *                               POST /api/admin/tide-year/stop · POST /api/admin/tide-year/review {round, force?}
  *   자동화 열쇠(X-Automation-Token = TIDE_YEAR_AUTOMATION_TOKEN 만 — AI 챗봇 자동 반영 열쇠는 안 통한다):
  *                               GET  /api/tide-year/files · GET /api/tide-year/file?path= · POST /api/tide-year/claim · POST /api/tide-year/review-result
@@ -35,7 +35,7 @@ router.get('/api/admin/tide-year/status', requireAdminToken, (req, res) => {
     catch (e) { res.status(500).json({ ok: false, error: e.message }); }
 });
 router.post('/api/admin/tide-year/start', requireAdminToken, express.json(), (req, res) => {
-    const r = Job.get().start((req.body || {}).year);
+    const r = Job.get().start((req.body || {}).year, (req.body || {}).only);
     res.status(r.ok ? 200 : (r.status || 400)).json(r);
 });
 router.post('/api/admin/tide-year/stop', requireAdminToken, (req, res) => res.json(Job.get().stop()));

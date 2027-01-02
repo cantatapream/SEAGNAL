@@ -1,0 +1,110 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 조석 위젯 [＋] 지도 창(TideWidgetPickActivity) — 위쪽 어두운 곳을 누르면 닫힌다 -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:id="@+id/tide_widget_pick_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="#99000000"
+    tools:ignore="HardcodedText">
+
+    <LinearLayout
+        android:id="@+id/tide_widget_pick_sheet"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:layout_marginTop="48dp"
+        android:background="@drawable/tide_widget_pick_sheet"
+        android:clickable="true"
+        android:orientation="vertical">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="60dp"
+            android:background="@drawable/tide_widget_pick_head"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingLeft="18dp"
+            android:paddingRight="12dp">
+
+            <TextView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="조석 지점 편집"
+                android:textColor="#FFFFFF"
+                android:textSize="18sp"
+                android:textStyle="bold" />
+
+            <ImageView
+                android:id="@+id/tide_widget_pick_close"
+                android:layout_width="42dp"
+                android:layout_height="42dp"
+                android:background="@drawable/tide_widget_btn"
+                android:contentDescription="닫기"
+                android:paddingBottom="2dp"
+                android:scaleType="center"
+                android:src="@drawable/tide_widget_close" />
+        </LinearLayout>
+
+        <FrameLayout
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1">
+
+            <WebView
+                android:id="@+id/tide_widget_pick_web"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent" />
+
+            <!-- 불러오는 동안 — 지도를 어둡게 하고 물결 고리를 돌린다. 누르는 것은 막지 않는다(그림이 늦어도 지점을 고를 수 있게) -->
+            <FrameLayout
+                android:id="@+id/tide_widget_pick_loading"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:background="#99161B2E">
+
+                <ProgressBar
+                    android:layout_width="@dimen/tide_widget_spin"
+                    android:layout_height="@dimen/tide_widget_spin"
+                    android:layout_gravity="center"
+                    android:contentDescription="불러오는 중"
+                    android:indeterminateDrawable="@drawable/tide_widget_spin"
+                    android:indeterminateOnly="true" />
+            </FrameLayout>
+
+            <LinearLayout
+                android:id="@+id/tide_widget_pick_error"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:background="#161B2E"
+                android:clickable="true"
+                android:gravity="center"
+                android:orientation="vertical"
+                android:visibility="gone">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:gravity="center"
+                    android:text="지도를 불러오지 못했습니다.\n인터넷 연결을 확인해 주세요."
+                    android:textColor="#D5DCEE"
+                    android:textSize="16sp" />
+
+                <TextView
+                    android:id="@+id/tide_widget_pick_retry"
+                    android:layout_width="wrap_content"
+                    android:layout_height="46dp"
+                    android:layout_marginTop="16dp"
+                    android:background="@drawable/tide_widget_btn"
+                    android:gravity="center"
+                    android:paddingLeft="20dp"
+                    android:paddingRight="20dp"
+                    android:paddingBottom="2dp"
+                    android:text="다시 시도"
+                    android:textColor="#FFFFFF"
+                    android:textSize="16sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+        </FrameLayout>
+    </LinearLayout>
+</FrameLayout>

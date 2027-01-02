@@ -34,6 +34,7 @@
  *  - 서버 API      : GET /api/ocean/khoa-stream-day(조류 하루치 정조·가장 셈 — routes/ocean1.js · services/tidal_current_day.js)
  *  - 마크업        : index2.html #ocean-tide-points-toggle-btn(숨은 원래 버튼 — 사이드바 스위치가 대신 누른다)
  *  - 나를 쓰는 곳  : ocean-map/menu/ocean_menu.js(SWITCHES.tide) · ocean-map/map/ocean_map.js handleMapClick(tryHandleMapClick) ·
+ *                    tide-widget/(홈 화면 조석 위젯 — favIds·monthRows·startPick, 즐겨찾기가 바뀌면 'tidepoints:fav' 신호를 낸다) ·
  *                    ocean-map/cctv/ocean_cctv.js(바텀시트 ☆ — 조석 지점 시트면 isFav·toggleFav) ·
  *                    ocean-map/bottom-sheet/ocean_bottom_sheet3.js(fetchTideForSheet → pointAt·dayData · sheetRowsHtml · 「월별 물때」 버튼 표시)
  *  - 스타일        : js/ocean-map/layers/tide_points_layer.css
@@ -161,7 +162,7 @@
         var k = year + ':' + id;
         if (!_files[k]) {
             _files[k] = fetch('tide_data/points_' + year + '/p/' + id + '.json')
-                .then(function (r) { return r.ok ? r.json() : null; })
+                .then(function (r) { if (r.status >= 500) throw new Error('HTTP ' + r.status); return r.ok ? r.json() : null; })   // 서버 오류는 굳히지 않는다 — 다음에 다시 받는다
                 .then(function (j) {
                     if (!j || !Array.isArray(j.rows)) return null;
                     var m = {}; j.rows.forEach(function (row) { m[row.date] = row; }); return m;
@@ -240,17 +241,38 @@
     /**
      * 즐겨찾기를 켜거나 끄고 지도 말풍선을 다시 그린다. 예: toggleFav(511) → true(켜짐)
      * [연계] ← ocean_cctv.js _onSheetFavBtnClick(조석 지점 시트의 ☆) — 화면 하단 즐겨찾기 줄에는 넣지 않는다(사용자 정정)
-     * @param {number} id - 지점 id @returns {boolean} 바뀐 뒤 상태
+     * @param {number} id - 지점 id
+     * @param {boolean} [draft] - true 면 지도에만 보이고 저장·알림은 하지 않는다 ← js/tide-widget/tide_widget_pick.js(여러 곳을 고르는 동안)
+     * @returns {boolean} 바뀐 뒤 상태
      */
-    function toggleFav(id) {
+    function toggleFav(id, draft) {
         var f = _favLoad();
         if (f[id]) delete f[id]; else f[id] = true;
+        if (draft) { _refreshBubbles(true); return !!f[id]; }
         try { localStorage.setItem(LS_FAV, JSON.stringify(Object.keys(f).map(Number))); } catch (e) { console.warn('[TidePoints] 즐겨찾기 저장 실패:', e); }
         // 마지막 즐겨찾기를 지웠는데 「즐겨찾기만 보기」가 켜져 있으면 지도가 텅 빈다 — 전체 보기로 돌린다
         if (_favOnlyLoad() && !favCount()) setFavOnly(false);
         _refreshBubbles(true);
+        try { window.dispatchEvent(new CustomEvent('tidepoints:fav', { detail: { id: id } })); } catch (e2) { /* 옛 브라우저 — 앱으로 돌아올 때 위젯이 맞춰진다 */ }
         return !!f[id];
     }
+    /** 즐겨찾기한 지점 id 목록. 예: favIds() → [72, 1211]  [연계] ← js/tide-widget/tide_widget_sync.js(홈 화면 위젯에 넘기기 위해) */
+    function favIds() { return Object.keys(_favLoad()).map(Number); }
+    /**
+     * 즐겨찾기를 기기 저장소에서 다시 읽는다 — 홈 화면 위젯의 지도 창(다른 WebView)이 고친 것을 이 화면도 따라가게.
+     * 없으면: 처음 읽은 목록(_fav)을 계속 들고 있다가 다음 ☆ 때 옛 목록으로 덮어써 위젯에서 추가한 지점이 사라진다.
+     * [연계] ← js/tide-widget/tide_widget_sync.js(앱으로 돌아올 때)
+     */
+    function reloadFav() {
+        _fav = null;
+        if (_favOnlyLoad() && !favCount()) setFavOnly(false);   // toggleFav 와 같다 — 0곳인데 「즐겨찾기만 보기」면 지도가 텅 빈다
+        _refreshBubbles(true);
+    }
+    /**
+     * 위젯의 지도 창에서 쓴다 — 주어진 지도에 지점 말풍선을 늘 켜서 보인다. 앱 화면의 「조석」·「즐겨찾기만 보기」 저장값은 건드리지 않는다.
+     * @param {ol.Map} map  [연계] ← js/tide-widget/tide_widget_pick.js
+     */
+    function startPick(map) { _map = map; _on = true; _favOnly = false; _apply(); }
     /** 즐겨찾기한 지점 수. 예: favCount() → 2  [연계] ← ocean_menu.js(0곳이면 「즐겨찾기만 보기」를 켜지 않는다) */
     function favCount() { return Object.keys(_favLoad()).length; }
 
@@ -648,11 +670,12 @@
         '<p><strong>게이지 보는 법</strong></p><p>앞뒤 15일 가운데 차이가 가장 큰 날(사리 무렵)을 100%, 가장 작은 날(조금 무렵)을 0%로 놓아요. 이날이 그 사이 어디쯤인지 보여 줘요.</p>' +
         '<p><strong>숫자가 클수록</strong></p><p>물이 많이 빠지고 많이 들어와요. 물살도 대체로 세져요.</p>';
     var CUR_INFO = '<p><strong>조류</strong></p><p>물이 흘러가는 방향과 빠르기예요. 방향은 물이 흘러가는 쪽이에요.</p>' +
-        '<p><strong>정조</strong></p><p>흐름이 가장 약해지는 때예요. 흐르는 방향이 바뀌는 무렵이에요.</p>' +
+        '<p><strong>정조 예측</strong></p><p>물이 흐르는 방향이 바뀌는 때예요. 이 무렵 흐름이 약해져요. 옆에 「14:11~15:58」처럼 보이는 것은 물살이 0.1 m/s보다 느릴 것으로 어림한 동안이에요.</p>' +
         '<p><strong>최강 유속</strong></p><p>가장 빨리 흐르는 때와 그때의 방향·빠르기예요.</p>' +
-        '<p><strong>알아 둘 점</strong></p><p>국립해양조사원 예측을 1시간 간격으로 본 값이라 시각은 대략이에요. 예측은 오늘부터 3일까지만 있어요. 오늘은 지금 이후 시간만 보여요. ' +
-        '예측 칸은 바다 위에 있어서 이 지점에서 가장 가까운 칸의 값을 보여 줘요. 가까운 칸이 15km보다 멀면 조류를 보여 주지 않아요.</p>' +
-        '<div class="ocean-info-src">출처: 국립해양조사원 해아름 조류 예측</div>';
+        '<p><strong>「○○ 기준」이 보이면</strong></p><p>10km 안에 있는 국립해양조사원 조류예보 지점의 값이에요. 그 지점의 물살이라 이곳과 조금 다를 수 있어요.</p>' +
+        '<p><strong>「예측 기반」이 보이면</strong></p><p>10km 안에 예보 지점이 없는 곳이에요. 바다를 칸으로 나눈 1시간 간격 예측에서 가장 가까운 칸을 보여 줘서 시각은 대략이에요. ' +
+        '오늘부터 3일까지만 있고, 오늘의 최강 유속은 지금 이후만 보여요. 가까운 칸이 15km보다 멀면 조류를 보여 주지 않아요.</p>' +
+        '<div class="ocean-info-src">출처: 국립해양조사원 조류예보 · 해아름 조류 예측</div>';
     /** i 버튼 팝업 — 앱 「안내」 팝업 틀(ui_modal.js showSeagnalModal) + 줄 정렬(text_fit.js textFitInfo). 예: _info('cur') */
     function _info(kind) {
         if (typeof window.showSeagnalModal !== 'function') return;
@@ -678,27 +701,31 @@
 
     /**
      * 서버 응답 → 조류 영역 HTML. 그리지 않을 때는 ''.
+     *  · point 가 있으면(10km 안 지점별 조류예보 — 사용자 2027-01-01 「10km로 하자」) 그 지점 이름을 「제주항 기준」으로 적고 최강도 분까지, 날짜 제한 없음
+     *  · about 이면(10km 안에는 없고 40km 안에 있음 — 사용자 2027-01-01 「지역별 특성 … 반영」) 주변 지점 특성으로 어림한 것이라 「약」을 붙인다. 0.1 m/s 아래로 안 느려지는 정조는 시작·끝이 없다
      *  · 응답 없음(받기 실패) · 가장 가까운 예측 칸이 FAR_KM 넘음 · 거리를 모름(받아 둔 칸이 하나도 없음) → ''
      *  · 그날 칸이 없음(3일 밖) → 안내 한 줄 · 있으면 ㆍ정조 / ㆍ최강 유속(시각 방향 빠르기 한 줄씩)
      *  · 정조·최강 유속 가운데 남은 시간 안에 없는 것은 그 줄을 빼고, 둘 다 없으면 ''
-     * 예: curBoxHtml({km:7.9, hours:[…], slack:[{h:6}], peak:[{h:9,s:.49,d:22}]}) → '<div class="tp-box tp-cur">…</div>'
+     * 예: curBoxHtml({km:7.9, hours:[…], slack:[{h:6,m:390}], peak:[{h:9,s:.49,d:22}]}) → '<div class="tp-box tp-cur">…</div>'
      * @param {object|null} j - /api/ocean/khoa-stream-day 응답 @returns {string}
      */
     function curBoxHtml(j) {
         if (!j || !j.success || j.km == null || j.km > FAR_KM) return '';
         var head = '<div class="tp-sec-head">조류 <button type="button" class="tp-i-btn" data-info="cur" aria-label="조류 설명">i</button>' +
-            '<span class="tp-badge khoa tp-head-badge">국립해양조사원 예측 기반</span></div>';
-        if (!j.hours || !j.hours.length) return '<div class="tp-box tp-cur">' + head + '<div class="tp-cur-none">조류 예측은 오늘부터 3일 안의 날짜만 있어요</div></div>';
+            '<span class="tp-badge khoa tp-head-badge">' + (j.about ? '주변 예보 지점으로 어림' : j.point ? _esc(j.point) + ' 기준 · 국립해양조사원' : '국립해양조사원 예측 기반') + '</span></div>';
+        if (!j.point && (!j.hours || !j.hours.length)) return '<div class="tp-box tp-cur">' + head + '<div class="tp-cur-none">조류 예측은 오늘부터 3일 안의 날짜만 있어요</div></div>';
         var OS = window.OceanSheet || {}, kts = !!(OS.state && OS.state.useKts);
         var dir = function (d) { return typeof OS.windDirToText === 'function' ? OS.windDirToText(d) : ''; };
         var spd = function (v) { return kts ? (v * 1.944).toFixed(1) + ' kts' : (+v).toFixed(1) + ' m/s'; };
-        var slack = (j.slack || []).map(function (p) { return '<b>' + _hh(p.h) + '</b>'; }).join('');
-        var peak = (j.peak || []).map(function (p) { return '<div><b>' + _hh(p.h) + '</b> ' + dir(p.d) + ' ' + spd(p.s) + '</div>'; }).join('');
+        // 조류예보 지점이면 정조의 시작~끝(물살이 0.1 m/s 보다 느린 동안)도 한 줄씩 — 사용자 2027-01-01 「정조의 시작과 끝을 모르지않니?」
+        var hm = function (m) { m = (m + 1440) % 1440; return _hhmm(Math.floor(m / 60) * 100 + m % 60); };
+        var slack = (j.slack || []).map(function (p) { var t = '<b>' + (j.about ? '약 ' : '') + _hhmm(p.h * 100 + (p.m % 60 || 0)) + '</b>'; return p.from == null ? (j.point ? '<div>' + t + '</div>' : t) : '<div>' + t + ' ' + hm(p.from) + '~' + hm(p.to) + '</div>'; }).join('');
+        var peak = (j.peak || []).map(function (p) { return '<div><b>' + (j.about ? '약 ' : '') + (p.m == null ? _hh(p.h) : _hhmm(p.h * 100 + p.m % 60)) + '</b> ' + (p.d == null ? '' : dir(p.d) + ' ') + spd(p.s) + '</div>'; }).join('');
         // 남은 시간 안에 없는 줄은 그리지 않는다. 둘 다 없으면 칸 전체를 그리지 않는다
         // (사용자 2026-12-05 「그렇다면 아예 표출하지 말아줘 그 영역을.」 — 종전 「이 시간 안에 없음」 문구)
         if (!slack && !peak) return '';
         return '<div class="tp-box tp-cur">' + head + '<div class="tp-cur-grid">' +
-            (slack ? '<span class="tp-k">ㆍ정조</span><span class="tp-times">' + slack + '</span>' : '') +
+            (slack ? '<span class="tp-k">ㆍ정조 예측</span><span class="tp-times' + (j.point ? ' tp-ranges' : '') + '">' + slack + '</span>' : '') +
             (peak ? '<span class="tp-k">ㆍ최강 유속</span><span class="tp-peaks">' + peak + '</span>' : '') + '</div></div>';
     }
 
@@ -898,6 +925,7 @@
         sheetRowsHtml: sheetRowsHtml, srcBadgeHtml: srcBadgeHtml, srcInfoHtml: srcInfoHtml,
         tryHandleMapClick: tryHandleMapClick,
         isFav: isFav, toggleFav: toggleFav, isFavOnly: isFavOnly, setFavOnly: setFavOnly, favCount: favCount,
+        favIds: favIds, reloadFav: reloadFav, startPick: startPick, months: [MONTH_FIRST, MONTH_LAST], addMonth: _addMonth,   // 홈 화면 조석 위젯(js/tide-widget/)
         // [PC 화면 고리 — 2026-12-08] PC 「내 바다」의 「조석 지점 추가하기」가 이 지도와 똑같이 묶고 그리도록 내어 준다(js/pc-layout/pc_home.js _tideBubbles). 읽기만 한다
         pc: { groupPoints: groupPoints, bubble: _bubble, bubbleStyle: _bubbleStyle, REPS: REPS, REGION_MAX_ZOOM: REGION_MAX_ZOOM, SPLIT_ZOOM: SPLIT_ZOOM },
         // 시험용(local_server/scripts/test_tide_points_layer.js)

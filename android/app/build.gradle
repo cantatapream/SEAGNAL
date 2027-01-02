@@ -9,6 +9,8 @@ android {
         targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode 18
         versionName "1.3.1"
+        // 조석 위젯의 ＋ 지도 창을 받는 서버(tidewidget/TideWidgetPickActivity)
+        buildConfigField "String", "TIDE_WIDGET_SERVER", '"https://seagnal-server.fly.dev"'
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -17,10 +19,20 @@ android {
             cruncherEnabled = false
         }
     }
+    buildFeatures {
+        buildConfig = true
+    }
     buildTypes {
         release {
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
+        }
+        // 조석 위젯만 시험하는 별도 앱 — 쓰던 앱·특보 시험용 앱 옆에 따로 깔린다. 설명: client/js/tide-widget/README.md 「따로 깔리는 시험용 앱」
+        tidetest {
+            initWith debug
+            applicationIdSuffix ".tidetest"
+            matchingFallbacks = ['debug']
+            buildConfigField "String", "TIDE_WIDGET_SERVER", '"http://127.0.0.1:17432"'
         }
     }
 }
@@ -75,3 +87,6 @@ try {
 } catch(Exception e) {
     logger.info("google-services.json not found, google-services plugin not applied. Push Notifications won't work")
 }
+
+// 조석 시험용 앱은 Firebase 에 등록하지 않은 앱 번호라 google-services 가 빌드를 멈춘다. 푸시가 필요 없는 앱이므로 그 단계를 건너뛴다.
+tasks.configureEach { if (name == 'processTidetestGoogleServices') enabled = false }

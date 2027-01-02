@@ -31,6 +31,22 @@ const hs = a => a.map(p => p.h);
     e = T.currentEvents(busan); assert.deepEqual(hs(e.slack), [7, 14]); assert.deepEqual(hs(e.peak), [10, 21]);   // 0.15~0.18 출렁임은 하나로
     e = T.currentEvents(jeju); assert.deepEqual(hs(e.slack), [7, 11, 22]); assert.deepEqual(hs(e.peak), [2, 9, 15]);
   });
+  await check('①-2 정조 = 물 방향이 바뀌는 때 — 실제 예측(2026-12-31~2027-01-02) · 조금 무렵에도 빠지지 않는다', async () => {
+    const day = str => T.turns(str.split(' ').map((t, h) => { const [s, d] = t.split('/'); return { h, s: s / 100, d: +d }; })).filter(m => m >= 1440 && m < 2880).map(m => m - 1440);
+    const at = h => Math.round(h * 60), near = (a, b) => { assert.equal(a.length, b.length, a.join()); a.forEach((m, i) => assert.ok(Math.abs(m - at(b[i])) <= 20, a.join())); };
+    // 가장 약해지는 때로 고르던 때에는 부산 14·23시, 제주 3·14·20시뿐이었다(사용자 2027-01-01 「표시된게정조가 맞니」)
+    near(day('9/290 6/309 7/13 13/23 18/28 20/31 18/65 14/22 8/10 7/313 8/301 9/300 8/310 6/337 10/26 17/72 24/79 27/81 26/81 21/81 14/86 7/140 10/182 14/192 16/193 16/190 14/181 12/167 11/147 13/130 14/121 14/117 13/118 10/132 10/151 10/165 10/172 10/166 9/143 12/105 17/90 23/85 27/83 27/83 23/82 16/82 9/93 6/60 9/276 10/205 10/267 9/184 7/147 10/111 14/95 17/87 17/82 16/76 16/34 15/35 15/40 15/43 17/90 19/90 22/90 22/87 23/86 23/89 20/93 14/98 7/125 8/186'), [3.5, 10.5, 13.3, 23.5]);
+    near(day('28/77 10/33 15/304 23/289 25/291 18/304 11/6 23/67 38/78 49/82 50/84 42/85 28/83 12/63 10/278 17/284 19/283 14/262 10/141 21/106 39/107 55/105 63/105 62/106 51/108 35/118 21/143 18/188 22/212 24/217 22/208 20/186 21/158 25/135 30/121 31/117 25/121 17/138 13/189 18/241 25/259 27/265 23/271 15/280 12/90 26/93 40/93 48/94 49/96 41/99 26/107 13/141 16/236 25/258 30/265 28/272 21/280 12/316 13/86 25/87 33/89 35/91 32/95 24/105 16/126 13/172 14/202 15/204 14/181 17/136 27/114 38/108'), [2.9, 7.1, 13.9, 19.6]);
+    near(day('61/215 94/217 101/212 88/196 71/174 57/87 41/68 64/28 81/26 81/26 63/18 38/293 30/218 69/213 92/207 90/198 76/170 63/138 49/99 46/49 64/43 67/48 52/60 37/163 33/206 66/198 93/201 97/195 89/183 78/161 64/136 44/107 45/48 65/42 70/46 57/51 39/128 32/208 49/200 68/204 70/196 60/162 46/127 30/87 48/36 63/38 64/39 49/45 30/130 26/213 58/213 82/212 84/207 73/195 59/169 42/131 27/83 44/36 62/38 67/35 57/31 37/33 27/223 40/203 65/207 74/201 67/190 54/157 38/124 24/64 42/45 50/44'), [6.7, 11.9, 18.3, 23.9]);
+  });
+  await check('①-3 정조 — 한쪽으로만 흐르면 없고, 살짝 넘어갔다 온 것·빠진 시간을 건넌 것은 세지 않는다', async () => {
+    const s = (...v) => v.map((x, h) => ({ h, s: Math.abs(x), d: x < 0 ? 270 : 90 }));
+    assert.deepEqual(T.turns(s(.3, .1, -.1, -.3)), [90]);
+    assert.deepEqual(T.turns(s(.5, .2, .1, .3, .6)), []);
+    assert.deepEqual(T.turns(s(.3, .1, -.01, .1, .3)), []);
+    assert.deepEqual(T.turns(s(.3, .2, .1, -.1, -.3).filter(p => p.h !== 2)), []);
+    assert.deepEqual(T.turns([]), []);
+  });
   await check('② 작은 출렁임 무시 · 평평한 구간은 첫 칸 · 처음·끝 칸 제외', async () => {
     const s = [0.5, 0.3, 0.1, 0.1, 0.1, 0.3, 0.5, 0.52, 0.5, 0.3].map((v, h) => ({ h, s: v, d: 0 }));
     const e = T.currentEvents(s);
@@ -49,7 +65,7 @@ const hs = a => a.map(p => p.h);
     let upstream = 0;
     const origPeek = cache.peekStream, origGet = cache.getStream;
     cache.getStream = async () => { upstream++; throw new Error('부르면 안 된다'); };
-    const pts = h => [{ lat: 34.80, lon: 126.30, s: h === 18 ? 0.1 : 0.2 + Math.abs(18 - h) * 0.05, d: 20 }, { lat: 36.0, lon: 126.0, s: 9, d: 0 }];
+    const pts = h => [{ lat: 34.80, lon: 126.30, s: h === 18 ? 0.1 : 0.2 + Math.abs(18 - h) * 0.05, d: h < 18 ? 20 : 200 }, { lat: 36.0, lon: 126.0, s: 9, d: 0 }];
     let noCache = false;
     // 20261206 은 15시부터만 · 20261210 은 없음 · 그 밖 날짜(= 지금~72시간 자리)는 있음 — 시각과 무관하게 같은 결과
     cache.peekStream = (date, h) => noCache || date === '20261210' || (date === '20261206' && h < 15) ? null : { ts: Date.now(), points: pts(h) };
@@ -61,7 +77,8 @@ const hs = a => a.map(p => p.h);
       let j = await (await fetch(base + '/api/ocean/khoa-stream-day?lat=34.75&lon=126.38&date=20261206')).json();
       assert.equal(j.success, true); assert.deepEqual(hs(j.hours), [15, 16, 17, 18, 19, 20, 21, 22, 23]);
       assert.ok(j.hours.every(p => p.s < 1), '먼 칸(36.0,126.0)을 골랐다');
-      assert.deepEqual(hs(j.slack), [18]); assert.ok(j.km > 8 && j.km < 10, 'km=' + j.km);
+      assert.deepEqual(j.slack, [{ h: 17, m: 1060 }, { h: 23, m: 1400 }]);   // 뒤엣것은 다음 날 0시와 이어 봐야 나온다
+      assert.ok(j.km > 8 && j.km < 10, 'km=' + j.km);
       j = await (await fetch(base + '/api/ocean/khoa-stream-day?lat=34.75&lon=126.38&date=20261210')).json();
       assert.equal(j.success, true); assert.deepEqual(j.hours, []);
       assert.ok(j.km > 8 && j.km < 10, '그날 칸이 없어도 받아 둔 다른 칸으로 거리를 잰다 km=' + j.km);

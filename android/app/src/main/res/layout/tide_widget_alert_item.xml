@@ -1,0 +1,126 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 특보 창 안의 특보 하나. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:paddingTop="14dp"
+    tools:ignore="SpUsage,HardcodedText">
+
+    <!-- 이미 내려진 특보가 바뀐다고 발표된 때만 -->
+    <LinearLayout
+        android:id="@+id/tide_widget_alert_later"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:visibility="gone">
+
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:background="#D5DDEB" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:layout_marginBottom="8dp"
+            android:text="다가오는 특보"
+            android:textColor="#9A5B00"
+            android:textSize="14dp"
+            android:textStyle="bold" />
+    </LinearLayout>
+
+    <TextView
+        android:id="@+id/tide_widget_alert_title"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:textColor="#12305C"
+        android:textSize="16.5dp"
+        android:textStyle="bold" />
+
+    <TextView
+        android:id="@+id/tide_widget_alert_note"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="2dp"
+        android:textColor="#4B5875"
+        android:textSize="14dp"
+        android:visibility="gone" />
+
+    <LinearLayout
+        android:id="@+id/tide_widget_alert_issued_row"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:orientation="horizontal">
+
+        <TextView
+            android:id="@+id/tide_widget_alert_issued_label"
+            android:layout_width="82dp"
+            android:layout_height="wrap_content"
+            android:text="발표"
+            android:textColor="#4B5875"
+            android:textSize="15dp" />
+
+        <TextView
+            android:id="@+id/tide_widget_alert_issued"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:textColor="#12305C"
+            android:textSize="15dp"
+            android:textStyle="bold" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:id="@+id/tide_widget_alert_effect_row"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:orientation="horizontal">
+
+        <TextView
+            android:id="@+id/tide_widget_alert_effect_label"
+            android:layout_width="82dp"
+            android:layout_height="wrap_content"
+            android:text="발효"
+            android:textColor="#4B5875"
+            android:textSize="15dp" />
+
+        <TextView
+            android:id="@+id/tide_widget_alert_effect"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:textColor="#12305C"
+            android:textSize="15dp"
+            android:textStyle="bold" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:id="@+id/tide_widget_alert_clear_row"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:orientation="horizontal">
+
+        <TextView
+            android:id="@+id/tide_widget_alert_clear_label"
+            android:layout_width="82dp"
+            android:layout_height="wrap_content"
+            android:text="해제 예정"
+            android:textColor="#4B5875"
+            android:textSize="15dp" />
+
+        <TextView
+            android:id="@+id/tide_widget_alert_clear"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:textColor="#12305C"
+            android:textSize="15dp"
+            android:textStyle="bold" />
+    </LinearLayout>
+</LinearLayout>

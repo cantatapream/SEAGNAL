@@ -37,6 +37,8 @@ const KEEP_DAYS = 8, SHOW_DAYS = 7;
 const UNITS = [
     { id: 'tidebed', name: '물때(TideBED)', keys: ['tidebed-1', 'tidebed-2', 'tidebed-3'], max: 10000, part: tideOwner, tool: true, re: /^apis\.data\.go\.kr\/1192136\/tidebed\// },
     { id: 'tide-hilo', name: '조석예보', keys: ['tide-hilo-1', 'tide-hilo-2', 'tide-hilo-3'], tool: 'only', re: /^apis\.data\.go\.kr\/1192136\/tideFcstHghLw\// },
+    { id: 'current-point', name: '지점별 조류예보', keys: [], tool: 'only', re: /^apis\.data\.go\.kr\/1192136\/crntFcstFldEbb\// },
+    { id: 'current-time', name: '조류예보(시계열)', keys: [], tool: 'only', re: /^apis\.data\.go\.kr\/1192136\/crntFcstTime\// },
     { id: 'beach-weather', max: 10000, part: (u) => (/getTwBuoyBeach/.test(u) ? '수온' : '예보'), re: /^apis\.data\.go\.kr\/1360000\/BeachInfoservice\// },
     { id: 'mtis', max: 500, re: /^mtisopenapi\.komsa\.or\.kr\// },
     { id: 'fishing', re: /\/fcstFishingv2\// }, { id: 'surfing', re: /\/fcstSurfingv2\// }, { id: 'sea-split', re: /\/fcstSeaSplitv2\// },

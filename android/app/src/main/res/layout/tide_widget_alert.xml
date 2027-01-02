@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 특보 배지를 누르면 홈 화면 위에 뜨는 작은 창. 특보마다 tide_widget_alert_item.xml 이 하나씩 들어간다(TideWidgetAlertActivity). -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="310dp"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    tools:ignore="SpUsage,HardcodedText">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="@drawable/tide_widget_alert_head"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingLeft="20dp"
+        android:paddingTop="9dp"
+        android:paddingRight="12dp"
+        android:paddingBottom="9dp">
+
+        <TextView
+            android:id="@+id/tide_widget_alert_name"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginRight="10dp"
+            android:layout_weight="1"
+            android:textColor="#FFFFFF"
+            android:textSize="19dp"
+            android:textStyle="bold" />
+
+        <ImageView
+            android:id="@+id/tide_widget_alert_close"
+            android:layout_width="42dp"
+            android:layout_height="42dp"
+            android:background="@drawable/tide_widget_btn"
+            android:contentDescription="닫기"
+            android:paddingBottom="2dp"
+            android:scaleType="center"
+            android:src="@drawable/tide_widget_close" />
+    </LinearLayout>
+
+    <ScrollView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content">
+
+        <LinearLayout
+            android:id="@+id/tide_widget_alert_box"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:paddingLeft="20dp"
+            android:paddingTop="2dp"
+            android:paddingRight="20dp"
+            android:paddingBottom="18dp">
+
+            <!-- 창을 열고 새로 받아 보는 동안 -->
+            <ProgressBar
+                android:id="@+id/tide_widget_alert_wait"
+                android:layout_width="@dimen/tide_widget_spin"
+                android:layout_height="@dimen/tide_widget_spin"
+                android:layout_gravity="center_horizontal"
+                android:layout_marginTop="14dp"
+                android:contentDescription="특보를 확인하는 중"
+                android:indeterminate="true"
+                android:indeterminateDrawable="@drawable/tide_widget_spin"
+                android:indeterminateOnly="true"
+                android:visibility="gone" />
+        </LinearLayout>
+    </ScrollView>
+</LinearLayout>

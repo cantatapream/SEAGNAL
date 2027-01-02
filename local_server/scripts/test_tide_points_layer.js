@@ -52,7 +52,7 @@ const hhmm = t => { const s = String(t).padStart(4, '0'); return s.slice(0, 2) +
     // 조류 하루치 — 날짜로 경우를 고정한다(20270115: 정조·최강 있음 · 20270116: 그날 칸 없음 · 20270118: 15km 넘음 · 그 밖: 실패)
     app.get('/api/ocean/khoa-stream-day', (req, res) => {
       if (req.query.date === '20270115') return res.json({ success: true, date: '20270115', km: 7.9,
-        hours: Array.from({ length: 24 }, (_, h) => ({ h, s: 0.3, d: 22 })), slack: [{ h: 6, s: 0.14, d: 118 }, { h: 13, s: 0.13, d: 238 }], peak: [{ h: 9, s: 0.49, d: 22 }] });
+        hours: Array.from({ length: 24 }, (_, h) => ({ h, s: 0.3, d: 22 })), slack: [{ h: 6, m: 390 }, { h: 13, m: 780 }], peak: [{ h: 9, s: 0.49, d: 22 }] });
       if (req.query.date === '20270116') return res.json({ success: true, date: '20270116', km: 7.9, hours: [], slack: [], peak: [] });
       if (req.query.date === '20270118') return res.json({ success: true, date: '20270118', km: 15.3,   // 15km 넘음 → 조류 영역을 그리지 않는다
         hours: [{ h: 0, s: 0.5, d: 0 }, { h: 1, s: 0.1, d: 0 }, { h: 2, s: 0.5, d: 0 }], slack: [{ h: 1, s: 0.1, d: 0 }], peak: [] });
@@ -175,6 +175,13 @@ const hhmm = t => { const s = String(t).padStart(4, '0'); return s.slice(0, 2) +
       await measure(short);   // 다음 검사가 쓰는 지점(511)으로 되돌린다
     });
 
+    await check('③-3b 조류예보 지점(10km 안) — 「제주항 기준」 · 정조는 시각과 시작~끝 · 최강도 분까지 · 날짜 제한 없음', async () => {
+      const r = await page.evaluate(() => { const d = document.createElement('div'); d.innerHTML = window.TidePoints._t.curBoxHtml({ success: true, km: 3.9, point: '제주항', hours: [], slack: [{ h: 0, m: 5, from: -20, to: 40 }, { h: 15, m: 900, from: 851, to: 958 }], peak: [{ h: 3, m: 231, s: 0.19, d: 264 }] }); return d.textContent; });
+      assert.ok(/제주항 기준/.test(r) && /00:05 23:40~00:40/.test(r) && /15:00 14:11~15:58/.test(r) && /03:51 /.test(r), r);
+      // 0.1 m/s 아래로 안 느려지는 정조는 시각만 · 주변 지점 특성으로 어림한 곳은 「약」(사용자 2027-01-01 「지역별 특성 … 반영」)
+      const q = await page.evaluate(() => [{ point: '안흥', slack: [{ h: 7, m: 440 }] }, { point: '주변 지점', about: true, slack: [{ h: 7, m: 440 }] }].map(o => { const d = document.createElement('div'); d.innerHTML = window.TidePoints._t.curBoxHtml(Object.assign({ success: true, km: 0, hours: [], peak: [{ h: 3, m: 231, s: 0.19 }] }, o)); return d.textContent; }));
+      assert.ok(/07:20/.test(q[0]) && !/~|약|--/.test(q[0]) && /주변 예보 지점으로 어림/.test(q[1]) && /약 07:20/.test(q[1]) && /약 03:51/.test(q[1]), q.join(' | '));
+    });
     await check('③-3 조차 영역(flow·range 게이지) · 조류 영역(ㆍ정조 / ㆍ최강 유속 · 머리 오른쪽 예측 기반 뱃지) · i → 안내 팝업(줄 정렬) · 그날 칸 없음 문구 · 실패·15km 넘음은 영역 없음', async () => {
       const row = f511.rows.find(r => r.date === 20270115);
       assert.ok(row.flow != null && row.range != null, '511 2027-01-15 에 flow·range 가 없다');
@@ -195,7 +202,7 @@ const hhmm = t => { const s = String(t).padStart(4, '0'); return s.slice(0, 2) +
       assert.ok(r.flowVal.startsWith(row.flow + '%'), JSON.stringify(r)); assert.equal(r.fill, row.flow + '%');
       assert.ok(r.flowSub.includes('조차 ' + row.range + ' cm') && r.flowSub.includes('조금') && r.flowSub.includes('사리'), r.flowSub);
       assert.ok(r.flowOneRow && r.flowH < 62, '조차 칸은 두 줄(제목·막대·값 한 줄 — 시안 1-A): ' + JSON.stringify([r.flowOneRow, r.flowH]));
-      assert.ok(/ㆍ정조 06:00 ?13:00/.test(r.grid) && /ㆍ최강 유속 09:00 북북동 0\.5 m\/s/.test(r.grid), r.grid);
+      assert.ok(/ㆍ정조 예측 06:30 ?13:00/.test(r.grid) && /ㆍ최강 유속 09:00 북북동 0\.5 m\/s/.test(r.grid), r.grid);
       assert.ok(!/km|대략/.test(r.grid), '거리·「대략」 문구는 영역에 없다(사용자 「이 텍스트도 빼도록」)');
       assert.equal(r.badge, '국립해양조사원 예측 기반'); assert.ok(r.badgeRight && r.badgeAfterI, JSON.stringify(r));
       assert.equal(r.keepAll, 'keep-all');
@@ -308,7 +315,7 @@ const hhmm = t => { const s = String(t).padStart(4, '0'); return s.slice(0, 2) +
       const ex2 = await page.evaluate(async () => { const m = document.getElementById('tp30-modal'), tr = m.querySelector('tr.mm-day[data-date="20270115"]');
         tr.click(); await new Promise(r => setTimeout(r, 600)); const d = tr.nextElementSibling; return { label: m.querySelector('.mm-label').textContent, prevDis: m.querySelector('.mm-prev').disabled, cur: d.querySelector('.tp-cur') && d.querySelector('.tp-cur').innerText.replace(/\s+/g, ' ') }; });
       assert.equal(ex2.label, lab(2027, 1)); assert.equal(ex2.prevDis, false);
-      assert.ok(ex2.cur && /ㆍ정조 06:00 ?13:00/.test(ex2.cur), JSON.stringify(ex2));
+      assert.ok(ex2.cur && /ㆍ정조 예측 06:30 ?13:00/.test(ex2.cur), JSON.stringify(ex2));
       // 남은 시간 안에 없는 줄은 그리지 않는다 · 둘 다 없으면 칸 전체를 그리지 않는다(사용자 2026-12-05 「아예 표출하지 말아줘 그 영역을.」)
       const hide = await page.evaluate(() => { const f = window.TidePoints._t.curBoxHtml, H = [{ h: 20, s: 0.3, d: 0 }];
         return { none: f({ success: true, km: 5, hours: H, slack: [], peak: [] }), slack: f({ success: true, km: 5, hours: H, slack: [{ h: 21 }], peak: [] }), peak: f({ success: true, km: 5, hours: H, slack: [], peak: [{ h: 22, s: 0.4, d: 90 }] }) }; });

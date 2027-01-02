@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 조석 위젯(세로 3칸 — 날짜와 큰 그래프, 조차·월출·월몰). 설명은 tide_widget_info.xml -->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:minWidth="300dp"
+    android:minHeight="180dp"
+    android:minResizeWidth="200dp"
+    android:minResizeHeight="110dp"
+    android:targetCellWidth="5"
+    android:targetCellHeight="3"
+    android:resizeMode="horizontal|vertical"
+    android:updatePeriodMillis="1800000"
+    android:initialLayout="@layout/tide_widget"
+    android:previewImage="@drawable/tide_widget_preview_mid"
+    android:description="@string/tide_widget_description_mid"
+    android:widgetCategory="home_screen" />
