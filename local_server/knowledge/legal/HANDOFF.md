@@ -1554,6 +1554,14 @@ reach_eval 20→**18** · xref 0. **기준선은 하나도 건드리지 않았�
 ## 작업 로그 (append-only · 최신이 위)
 > 형식: `### [YYYY-MM-DD HH:MM KST] 🟢착수 / ✅완료 — 제목` + 무엇을·어떻게·진행률·다음.
 
+### [2027-01-02 15:20 KST] ✅완료 — MMIS 걷어내기 2~4단계 — 통보문 고정 · 수집 중지 · 삭제 (가지에 올림 · PR·머지·배포 전)
+【상태】 가지 claude/mmis-removal-survey-179884593320330 에 4커밋(2단계 2bb6d336f · 3단계 39144dc3f · 4단계 6a09c34a8 · 검토 반영 30ac381a0) 올림(git ls-remote 확인). PR·머지·배포는 하지 않았다 — 사용자 승인 대기. main 은 그 사이 그대로(충돌 없음).
+【한 일】 ②통보문 고정: 「MMIS 기준」 스위치를 상수로 · 위험예측 강풍을 통보문에서(services/gale_risk_feed). ③수집 중지: scheduler 의 MMIS 수집기·비교 기록 호출 제거 · 통보문 쪽 기록만 잇는 services/bulletin_journal(폴더 data/bulletin_compare · 주소 /api/admin/bulletin-compare/report.md 종전 그대로 — 6시간 점검 예약이 읽는다) · 관리자 「오류 로그」 탭·/api/admin/marine/suspicious 삭제 · 📋 팝업의 MMIS 대체 경로 삭제(못 받는 중 = 503+stale) · collect_fail_alert 의 warnings 항목 삭제. ④삭제: 소스 8개(marine_warning_crawler · marine_client · child_bulletin · bulletin_cancel_scanner · gale_warning_store · bulletin_compare · zone_home_office · warning_source) · bulletin_live/bulletin_escalation_push 의 스위치 물음 줄(상태 파일 active 기준선 논리는 그대로) · 감시자(watchdog)의 MMIS 갈래 · 워크플로의 MARINE_USER_* 줄.
+【확인】 전체 회귀검사 274개(최종 커밋 상태): 실패 1 = test_zone_split 의 지도 글자 1문항(1단계 앞부터 실패하던 것). 복사본에 고장을 넣어 검사가 잡는지 확인(4단계 26가지 + 푸시 종류 판정 42가지 중 38가지 — 남은 4는 동작이 같은 변이). 독립 검토 셋(3단계 1 · 4단계 2): 통보문 사슬의 동작 변화 0건. 지적은 전부 직접 다시 돌려 본 뒤 반영 — 설계 bulletin_live.design.md §13.4·§13.5 의 표.
+【틀렸던 것 — 정정】 ①test_bulletin_compare 를 「비교 전용」으로 보고 지웠는데 살아 있는 푸시 종류 판정(templateOf·upTemplate)을 보던 41문항이 있었다 → test_bulletin_push_kinds 로 되살림. ②2단계 커밋은 test_admin_tidy, 3단계 커밋은 test_push_route_auth 를 깨뜨린 채 올라갔다(관련 묶음만 돌려 빠짐) → 다음 커밋에서 고침. 교훈: 커밋 전에는 전체를 돌린다 · 검사를 지울 때는 「무엇을 보나」로 가른다. ③새 기록기가 상태 파일의 MMIS 칸을 지우면 배포를 되돌렸을 때 옛 비교 기록기가 매분 죽는다 → 지우지 않고 표시만.
+【남은 것 — 사용자 결정】 (1) PR 을 올릴지 (2) 배포 때 6시간 점검 예약(trig_016VgtYeGz6uYnMy565dhVxL)의 지시문에서 「MMIS 와 다른 동안」 항목 고치기 (3) 감시자(watchdog)는 따로 배포 (4) Fly·깃허브의 MARINE_USER_* 시크릿 지우기 (5) 강풍의 발효 전 등급 변경이 위험예측·브리핑에 「예비특보」로 적힘(바다 특보도 같은 낱말 — 종전부터) (6) 관광지 강풍 구역 이름 18가지(485곳)는 통보문 이름과 안 맞아 강풍이 안 붙는다(MMIS 때도 같았다) (7) 감시자 글 「앱의 특보 화면이 잠겨 있습니다」가 2026-12-27 결정(잠그지 않고 안내 띠)과 어긋남 (8) 옛 세대 수집기(weather_alerts_crawler · dmdw_warn_crawler)와 옛 변경 발송 길(push_sender.processChanges · push_helpers.buildChildQualifier — 검사 없이 남음) 정리 (9) 운영 볼륨의 옛 MMIS 자료 파일은 읽는 코드가 없다(남아 있어도 무해).
+
+
 ### [2027-01-02 12:22 KST] 🟢착수 — MMIS 걷어내기 2~4단계 — 통보문 고정 · 수집 중지 · 삭제 (한 PR 로)
 사용자 2027-01-02: 「중간중간 pr 말고 전체적으로」 · 「Mmis되돌리기 없앨거야」 · (위험예측 강풍을 통보문으로 + 한 번에 진행) 「좋아. 진행과정에사 각 단계에서 회귀검사를 해야하고. 또한 기존의 통보문을 통한 특보 로직에 문제가 발생하면 절대안돼」. 가지 claude/mmis-removal-survey-179884593320330 에 단계별 커밋으로 쌓고 마지막에 한 번 올린다(머지·배포는 사용자 승인 뒤). 단계마다: 관련 검사 전량 + 통보문 검사 문항 단위 대조 + 별도 에이전트 독립 검토. 빈칸 목록은 services/bulletin_live.design.md §13.2 표(A1~C2). 2단계 = 기준 스위치·전환 창구 제거(통보문 고정) · 위험예측 강풍 입력을 통보문 계산으로 · 특보 다시 받기 경로.
 

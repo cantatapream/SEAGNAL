@@ -567,3 +567,5 @@ MMIS 수집기만 쓰는 자료 파일 이름 9개가 코드에 없어야 함(�
 | ⑥ | `00_docs/operations/collect-fail-alert.md` 가 아직 MMIS 수집기가 매분 보고한다고 적는다 | 그 문단 머리에 「2027-01-02 없앤 항목의 설명 — 기록으로 남긴다」는 ⚠ 를 달아 둔 곳이다 | 그대로 |
 
 **「남겨 둔 것」에 덧붙임**: `push_helpers.buildChildQualifier`·`_relevantChildren` 은 **검사 없이** 남는다(위 ④ — 통보문 길은 타지 않는다).
+
+**마지막 전체 회귀검사(검토 반영 뒤의 최종 커밋 상태, 스위트 274개)**: 실패 1개 — `test_zone_split` 의 같은 1문항뿐(113 PASS / 1 FAIL). 그 밖의 273개는 모두 통과.
