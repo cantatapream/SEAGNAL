@@ -12,8 +12,12 @@
  * [연계]
  *   - 보는 파일 : services/bulletin_*.js · services/gale_status.js 와 그것들이 부르는 파일 전부 · marine_warning_crawler.js(다시 내보내는 이름)
  *   - 실행      : node local_server/scripts/test_bulletin_no_mmis.js (scripts/refactor/verify_all.sh SUITES 에 등록)
- *   - 이 검사가 안 보는 것 : routes/(관리자 창구·📋 팝업의 MMIS 대체 경로)와 scheduler.js — 수집을 멈추는 단계에서 걷어낸다.
- *                            require(변수) 꼴은 글자로 따라갈 수 없어, 지금 있는 세 곳만 허용하고 새로 생기면 실패시킨다(아래 ③).
+ *   - 이 검사가 안 보는 것 : routes/weather.js·routes/bulletin_watch.js·routes/admin.js(관리자 창구·📋 팝업의 MMIS 대체 경로)와 scheduler.js —
+ *                            수집을 멈추는 단계(설계 bulletin_live.design.md §13 의 3단계)에서 걷어내며 그때 시작 파일에 넣는다.
+ *                            글자로 따라갈 수 없는 꼴(require(변수) · require 를 다른 이름에 담기 · import())은 지금 있는 줄만 허용하고 새로 생기면 실패시킨다(③).
+ *                            ④(수집기·비교 기록이 공용 파일의 것을 다시 내보내는가)는 그 두 파일을 지우는 4단계에서 함께 지운다.
+ *   - 독립 검토 2027-01-02 : 처음 판은 require ('…')(괄호 앞 빈칸) · '…' + '…' · 허용 파일 안의 새 require(변수) · import() · 자료 파일을 직접 읽는 것을
+ *                            놓쳤다(복사본에 넣어 재현) → ①의 정규식을 넓히고 ③을 「파일」이 아니라 「줄」 단위 허용으로, ⑥ 자료 파일 이름 검사를 더했다.
  *
  * [로드 순서] 없음(검사 스크립트). 시계에 기대지 않는다.
  * ============================================================================
@@ -25,13 +29,27 @@ let pass = 0, fail = 0;
 const ok = (name, cond, detail) => { if (cond) { pass++; console.log('  ✅ ' + name); } else { fail++; console.log('  ❌ ' + name + (detail !== undefined ? ' — ' + JSON.stringify(detail) : '')); } };
 
 // 통보문 실행 묶음 — scheduler.runWarningCycle 이 매분 부르는 통보문 모듈 + 푸시 종류 판정 + 지도 강풍특보
+//   routes/push.js = 실제 발송 창구(/api/push-custom) — push_sender 가 require 가 아니라 HTTP 로 부르므로 따로 넣는다.
 const ENTRY = ['services/bulletin_watch.js', 'services/bulletin_ai_live.js', 'services/bulletin_status.js', 'services/bulletin_escalation.js', 'services/bulletin_escalation_push.js',
-    'services/bulletin_docs.js', 'services/bulletin_live.js', 'services/bulletin_admin_decide.js', 'services/bulletin_push.js', 'services/gale_status.js'];
+    'services/bulletin_docs.js', 'services/bulletin_live.js', 'services/bulletin_admin_decide.js', 'services/bulletin_push.js', 'services/gale_status.js',
+    'push_sender.js', 'services/location_alert_dispatch.js', 'routes/push.js'];
 // MMIS 수집기와 거기에만 딸린 파일 · MMIS↔통보문 비교 기록 · 옛 세대 수집기
 const FORBIDDEN = ['marine_warning_crawler.js', 'services/marine_client.js', 'services/child_bulletin.js', 'services/bulletin_cancel_scanner.js', 'services/gale_warning_store.js',
-    'services/dmdw_push_sender.js', 'services/bulletin_compare.js', 'weather_alerts_crawler.js', 'dmdw_warn_crawler.js'];
-// require(변수) — 글자로 따라갈 수 없는 곳. 지금 있는 것만(셋 다 MMIS 와 무관: 옛 지방청 예보 수집기 경로 · 서비스 계정 열쇠 파일 · 강풍 구역 목록 JSON)
-const DYNAMIC_OK = ['regional_forecast_collector.js', 'services/firebase_admin_lazy.js', 'services/gale_status.js'];
+    'services/dmdw_push_sender.js', 'services/bulletin_compare.js', 'config/zone_home_office.js', 'weather_alerts_crawler.js', 'dmdw_warn_crawler.js'];
+// MMIS 수집기만 쓰는 자료 파일 — 통보문 쪽이 이 파일을 직접 읽어도 기대는 것이다(require 로는 안 보인다)
+const FORBIDDEN_DATA = ['weather_alerts_mmis.json', 'marine_warning_state.json', 'marine_suspicious_state.json', 'marine_prelim_cancel_verdicts.json', 'marine_child_confirm.json',
+    'marine_pushed_pubs.json', 'marine_clr_confirms.json', 'gale_warnings.json', 'child_bulletin_state.json'];
+// 글자로 따라갈 수 없는 줄 — 지금 있는 것만(셋 다 MMIS 와 무관: pdf-parse 옛 판 경로 · 서비스 계정 열쇠 파일 · 강풍 구역 목록 JSON). 「파일|그 줄」 그대로.
+const DYNAMIC_OK = [
+    "regional_forecast_collector.js|const v1Path = require.resolve('pdf-parse', { paths: [path.join(__dirname, '..')] });",
+    'regional_forecast_collector.js|const v1Module = require(v1Path);',
+    'services/firebase_admin_lazy.js|const serviceAccount = require(keyPath);',
+    "services/gale_status.js|const SELECTED = new Set(require(path.join(__dirname, '..', 'analysis', 'bulletin_survey', 'gale_zones_selected.json')).zones.map((z) => z.id));",
+];
+// 글자 그대로의 require — 괄호 앞뒤 빈칸·줄바꿈을 받는다. 예: require('./a') · require ( "../b" )
+const LITERAL = /\brequire\s*\(\s*(['"])([^'"\n]+)\1\s*\)/g;
+/** 주석을 뺀 소스(③⑥ 이 설명 글의 낱말에 걸리지 않게). URL 의 // 는 지키려고 앞 글자가 ':' 이면 두되, 그 밖의 줄 주석·덩어리 주석은 지운다. */
+const code = (src) => src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"`\\])\/\/.*$/gm, '$1');
 
 /**
  * 파일 하나에서 시작해 require('./…')·require('../…') 를 끝까지 따라간다(함수 안에서 늦게 부르는 것도 글자로 잡는다).
@@ -44,8 +62,9 @@ function closure(entries) {
     const walk = (rel, from) => {
         if (seen.has(rel)) return; seen.set(rel, from);
         const file = path.join(ROOT, rel), src = fs.readFileSync(file, 'utf8');
-        for (const m of src.matchAll(/require\(\s*['"](\.{1,2}\/[^'"]+)['"]\s*\)/g)) {
-            const p = path.resolve(path.dirname(file), m[1]);
+        for (const m of [...src.matchAll(LITERAL), ...code(src).matchAll(LITERAL)]) {   // 원문(주석 속 require('…') 도 — 넓게 잡는 쪽이 안전하다) + 주석을 뺀 글(require('…' /* 주석 */) 꼴)
+            if (!/^\.{1,2}\//.test(m[2])) continue;   // 꾸러미 이름(fs · path · firebase-admin …)
+            const p = path.resolve(path.dirname(file), m[2]);
             const hit = [p, p + '.js', path.join(p, 'index.js')].find((x) => fs.existsSync(x) && fs.statSync(x).isFile());
             if (hit && hit.endsWith('.js') && hit.startsWith(ROOT + path.sep)) walk(path.relative(ROOT, hit).split(path.sep).join('/'), rel);
         }
@@ -69,9 +88,24 @@ ok('공용 파일을 부른다: config/warn_zone_names.js(해역 이름표)', se
 ok('공용 파일을 부른다: services/weather_alerts_tree.js(나무·특보 파일 쓰기)', seen.has('services/weather_alerts_tree.js'));
 ok('공용 파일 둘은 MMIS 쪽 파일을 부르지 않는다', [...closure(['config/warn_zone_names.js', 'services/weather_alerts_tree.js']).keys()].every((f) => !FORBIDDEN.includes(f)));
 
-console.log('── ③ 글자로 따라갈 수 없는 require(변수)가 새로 생기지 않았다 ──');
-const dyn = [...seen.keys()].filter((f) => /require\(\s*[^'"\s)]/.test(fs.readFileSync(path.join(ROOT, f), 'utf8'))).sort();
-ok('require(변수)는 알려진 세 파일뿐', JSON.stringify(dyn) === JSON.stringify(DYNAMIC_OK.slice().sort()), dyn);
+console.log('── ③ 글자로 따라갈 수 없는 줄이 새로 생기지 않았다 ──');
+// require 라는 낱말이 나오는 곳마다: 글자 그대로의 require('…') 가 아니면(변수 · 이어 붙인 글자 · require.resolve · 다른 이름에 담기) 그 줄을 모은다. import() 도.
+const odd = [];
+for (const f of seen.keys()) {
+    const src = code(fs.readFileSync(path.join(ROOT, f), 'utf8')), lit = new Set([...src.matchAll(LITERAL)].map((m) => m.index));
+    for (const m of src.matchAll(/\brequire\b|\bimport\s*\(/g)) {
+        if (lit.has(m.index)) continue;
+        if (/^require\s*\.\s*(cache|main)\b/.test(src.slice(m.index, m.index + 40))) continue;   // 읽기만 하는 꼴
+        const a = src.lastIndexOf('\n', m.index) + 1, b = src.indexOf('\n', m.index);
+        odd.push(f + '|' + src.slice(a, b < 0 ? undefined : b).trim());
+    }
+}
+ok('글자로 따라갈 수 없는 줄은 알려진 것뿐', JSON.stringify([...new Set(odd)].sort()) === JSON.stringify(DYNAMIC_OK.slice().sort()), [...new Set(odd)].sort());
+
+console.log('── ⑥ 통보문 실행 묶음은 MMIS 수집기만 쓰는 자료 파일을 읽지 않는다 ──');
+const dataHits = [];
+for (const f of seen.keys()) { const src = code(fs.readFileSync(path.join(ROOT, f), 'utf8')); for (const d of FORBIDDEN_DATA) if (src.includes(d)) dataHits.push(f + ' ← ' + d); }
+ok('자료 파일 이름 ' + FORBIDDEN_DATA.length + '개가 코드에 없다', dataHits.length === 0, dataHits);
 
 console.log('── ④ 옮긴 것은 한 벌뿐이다(수집기는 공용 파일의 것을 다시 내보낸다) ──');
 const T = require('../services/weather_alerts_tree'), N = require('../config/warn_zone_names'), P = require('../services/bulletin_push');

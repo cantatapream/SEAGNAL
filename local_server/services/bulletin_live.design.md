@@ -375,7 +375,32 @@ PC 특보 지도는 그대로다 — 위 「PC 특보현황」 줄의 「지도 
 
 - **글자 그대로 옮겼다** — 함수 이름만 바꿨다(나무 파일 355줄 가운데 바뀐 줄 30 = 전부 이름, 이름표 153줄 가운데 1줄 = 상수 이름). 수집기·비교 기록은 공용 파일의 것을 받아 **종전 이름으로 다시 내보낸다**(한 벌뿐 — 수집기와 그 검사는 그대로 돈다).
 - **옮기기 전·후 대조(실행)**: 옮기기 전 수집기 소스를 메모리에 올려 새 공용 파일과 나란히 돌렸다 — 이름표 두 장 · 빈 나무 · 시각 글자 12가지 · 모든 해역(102개 이름)을 채운 나무 · 파일 쓰기 세 경우(있던 파일 위 · 파일 없음 · 깨진 파일) 모두 같음.
-- **통보문 실행 묶음이 부르는 파일**(직접·간접, 글자로 따라가 셈): 51개 → 45개. 빠진 것 8 = `marine_warning_crawler` · `marine_client` · `child_bulletin` · `bulletin_cancel_scanner` · `gale_warning_store` · `dmdw_push_sender` · `bulletin_compare` · `zone_home_office`, 더해진 것 2 = 공용 파일 둘.
+- **통보문 실행 묶음이 부르는 파일**(직접·간접, 글자로 따라가 셈 — `local_server` 안, 시작 파일 10개 기준): 50개 → 44개. 빠진 것 8 = `marine_warning_crawler` · `marine_client` · `child_bulletin` · `bulletin_cancel_scanner` · `gale_warning_store` · `dmdw_push_sender` · `bulletin_compare` · `zone_home_office`, 더해진 것 2 = 공용 파일 둘.
 - **아직 남은 MMIS 의존(이 단계에서 손대지 않음)**: 기준 스위치(`warning_source` — `bulletin_live`·`bulletin_escalation_push` 가 읽는다) · `scheduler` 의 호출 차례와 비교 기록 · `routes/`(전환 창구·📋 팝업 대체 경로) · `freshness`. 2·3단계 몫이다.
-- **검사**: `test_bulletin_no_mmis`(새 — 통보문 실행 묶음이 직접·간접으로 부르는 파일에 MMIS 쪽 파일이 없어야 통과. 일부러 어긴 코드 세 가지로 잡는 것을 확인: 직접 require · 공용 파일을 거친 간접 require · require(변수)). MMIS·통보문에 걸친 검사 33개를 옮기기 전과 문항 단위로 대조 — 같음(종전부터 실패하던 `test_ef_exact_refine` 4문항 · `test_zone_split` 1문항은 그대로 실패, 이 작업과 무관).
+- **검사**: `test_bulletin_no_mmis`(새 — 통보문 실행 묶음이 직접·간접으로 부르는 파일에 MMIS 쪽 파일이 없어야 통과. 일부러 어긴 코드로 잡는 것을 확인 — 13.2). MMIS·통보문에 걸친 검사 33개를 옮기기 전과 문항 단위로 대조 — 같음(종전부터 실패하던 `test_ef_exact_refine` 4문항 · `test_zone_split` 1문항은 그대로 실패, 이 작업과 무관).
+
+### 13.2 독립 검토 (2027-01-02, 별도 에이전트 — 각도 둘: 「동작이 정말 안 바뀌었나」 · 「검사의 구멍과 설계의 빈칸」)
+
+**새 검사의 구멍(복사본에 넣어 재현됨 → 고침)**: 처음 판은 아래를 모두 통과시켰다 — `require ('…')`(괄호 앞 빈칸) · `'…' + '…'` · `require('…' /* 주석 */)` · 끝 쉼표 ·
+`import()` · `const r = require; r('…')` · 허용한 세 파일 안에 새로 넣은 `require(변수)` · `config/zone_home_office` · MMIS 자료 파일을 직접 읽기.
+고친 것: 글자 그대로의 require 만 따라가고 **그 밖의 require·import 는 줄 단위로 허용한 네 줄 말고는 실패** · 금지 목록에 `zone_home_office` ·
+MMIS 수집기만 쓰는 자료 파일 이름 9개가 코드에 없어야 함(⑥) · 시작 파일에 `push_sender`·`location_alert_dispatch`·`routes/push.js`(실제 발송 창구 — HTTP 로 불려 require 로는 안 보인다).
+위 꼴 10가지를 하나씩 넣어 모두 실패하는 것을 확인했다.
+
+**다음 단계에서 반드시 다룰 것(검토가 찾은 빈칸 — 코드로 다시 확인함)**
+
+| # | 단계 | 무엇 | 근거 |
+|---|---|---|---|
+| A1 | 2 | 스위치가 `mmis` 로 읽히면 통보문은 아무것도 내지 않는데 **「정상」으로 보고된다** — `bulletin_live.tick` 이 `{skipped:'mmis'}` 를 주고 스케줄러가 그것을 성공으로 적는다. 늦어짐 띠도 뜨지 않는다. **기본값만 바꿔서는 모자라다** — 파일에 저장된 `mmis` 와 전환 창구(POST)도 같은 단계에서 막는다 | `warning_source.js` 기본값 · `scheduler.js` `reportBulletin(r && !r.held && r.skipped !== 'running' ? null : …)` · `bulletin_live.delay()` |
+| A2 | 2 | 강풍 입력(`gale_warnings.json` + `risk_forecast/gale_status.json` 의 `checkedAt`)은 위험예측뿐 아니라 `risk_store.coastWarnings`(연안 특보 안내)도 쓴다. 바꿀 입력은 `rows[{zoneNm,lvl,live}]` 꼴과 관광지 `galeZone` 이름 맞춤이 필요 | `services/risk_store.js` 136~150행 |
+| B8 | 2 | `/api/weather-alerts` 는 특보 파일이 5분 넘게 낡으면 MMIS 수집기 `run()` 을 부른다 — 스케줄 호출만 빼면 수집이 계속된다 | `services/freshness.js` warnings 정책 · `routes/weather.js` 248~249행 |
+| B1 | 3 | `routes/admin.js` 가 수집기를 맨 위에서 require 한다(의심 사례 창구 2개) — 파일만 지우면 서버가 뜨지 않는다 | `routes/admin.js` 57·1705·1718행 |
+| B2 | 3 | `routes/weather.js` 맨 위의 `marine_client`(42행) · `zone_home_office` · `child_bulletin` require 도 걷어야 한다 | 같은 파일 42·1084·1087행 |
+| B3 | 3 | 📋 대체 경로를 지운 뒤, 통보문 발자취가 없을 때(계산 전 · 목록 10분 넘게 못 받음 · 발자취 없음) 무엇을 보일지 — 「없음」과 「지금 못 받는 중」을 가른다 | `bulletin_status.zoneBulletins` 가 null 인 세 경우 |
+| B5 | 3 | 수집 현황 목록의 근거 인용이 스케줄러의 수집기 호출 줄이다 — 줄을 지우면 `test_data_collection_status` 가 실패한다. `warnings` 항목은 지우지 않고 이름·근거만 통보문으로 바꾼다(그 파일은 통보문이 쓰고 위험예측 원천이기도 하다) | `config/data_collection_manifest.json` 110·128행 |
+| B6 | 3 | 전환 창구는 비교 기록이 5분 안에 있어야 통보문으로 바꿔 준다 — **비교를 멈추고 창구를 남기면 `mmis` 에서 돌아올 수 없다.** 둘은 같은 배포에서 없앤다 | `routes/bulletin_watch.js` 178~185행 |
+| B7 | 3·4 | 감시자에게 보내는 값은 `source:'bulletin'` 을 지킨다 — 이 칸이 비면 감시자의 통보문 늦어짐 감시가 조용히 꺼진다(감시자는 따로 배포된다) | `services/watchdog_link.js` 158~163행 · `watchdog/src/report.mjs` `warnFact` |
+| C1 | 3 | `scheduler.runWarningCycle` 첫머리의 `require('./marine_warning_crawler')` 는 통보문 묶음 **앞**, 멈춤 조건 밖이다 — 이 줄이 남은 채 파일을 지우면 통보문도 멈춘다. 호출과 함께 require 줄도 지우고 검사로 고정 | `scheduler.js` 2894행 |
+| B4 | 3·4 | 통보문 검사 가운데 수집기·비교 기록에 묶인 문항(스케줄 사슬에 `bulletin_compare.run()` 이 있어야 통과 등) — 함께 고친다 | `test_bulletin_admin_decide` 561행 · `test_bulletin_live` 200~217행 · `test_bulletin_push` 9행 등 |
+| C2 | 4 | 삭제 목록에 `config/zone_home_office.js`(수집기와 📋 대체 경로만 쓴다) 추가 | `git grep zone_home_office` |
 
