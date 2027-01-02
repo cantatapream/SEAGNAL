@@ -528,6 +528,9 @@
  "국가유산수리설계대가기준.txt": [
   "local_server/knowledge/legal/raw/15_관련타부처/자연유산의보존및활용에관한법률"
  ],
+ "국가유산수리전통재료인증절차및관리등에관한규정.txt": [
+  "local_server/knowledge/legal/raw/15_관련타부처/물환경보전법"
+ ],
  "국가유산청공무원행동강령.txt": [
   "local_server/knowledge/legal/raw/12_수산물유통/농수산물품질관리법"
  ],
@@ -841,6 +844,9 @@
  "도서자가발전시설관리·운영규정.txt": [
   "local_server/knowledge/legal/raw/10_항만물류/항만법"
  ],
+ "도서자가발전시설양도ㆍ양수기준.txt": [
+  "local_server/knowledge/legal/raw/10_항만물류/항만법"
+ ],
  "도서지역생활필수품해상운송비지원지침.txt": [
   "local_server/knowledge/legal/raw/04_선박해운/해운법"
  ],
@@ -1109,6 +1115,9 @@
  ],
  "비지정권자어항개발사업경합신청시사업시행자선정기준.txt": [
   "local_server/knowledge/legal/raw/10_항만물류/어촌ㆍ어항법"
+ ],
+ "사망자및피후견인등재산조회통합처리에관한기준.txt": [
+  "local_server/knowledge/legal/raw/05_수산어업/수산업법"
  ],
  "사설항로표지의설치및관리에관한규정.txt": [
   "local_server/knowledge/legal/raw/04_선박해운/항로표지법"
@@ -1844,6 +1853,9 @@
  "업종별수산업협동조합정관(예).txt": [
   "local_server/knowledge/legal/raw/05_수산어업/수산업협동조합법"
  ],
+ "에너지이용합리화융자사업운영규정.txt": [
+  "local_server/knowledge/legal/raw/05_수산어업/수산업협동조합법"
+ ],
  "에너지회수효율측정·산정방법및절차등에관한고시.txt": [
   "local_server/knowledge/legal/raw/15_관련타부처/폐기물관리법"
  ],
@@ -2062,6 +2074,9 @@
   "local_server/knowledge/legal/raw/09_레저관광/마리나항만의조성및관리등에관한법률"
  ],
  "의료폐기물전용용기검사수수료고시.txt": [
+  "local_server/knowledge/legal/raw/15_관련타부처/폐기물관리법"
+ ],
+ "이산화탄소활용기술및제품인증에관한고시.txt": [
   "local_server/knowledge/legal/raw/15_관련타부처/폐기물관리법"
  ],
  "인공어초시설사업집행및관리규정.txt": [

@@ -1,27 +1,19 @@
 {
- "ran_at": "2027-01-01 08:31 KST",
- "source": "인계문 /tmp/claude-0/-home-user-SEAGNAL/3280d7e4-b565-5b58-b89a-c3176de1706a/scratchpad/brief.md",
+ "ran_at": "2027-01-02 07:35 KST",
+ "source": "인계문 /tmp/claude-0/-home-user-SEAGNAL/1e96ac77-1819-5f45-9cf1-d57f143e8d4b/scratchpad/amend.md",
  "summary": {
   "행정규칙": {
-   "수집": 2
+   "이미 있음": 1
   }
  },
  "results": [
   {
-   "id": "chg_20261230_b27b8a",
+   "id": "chg_20270102_a8475f",
    "kind": "admrul_unknown_new",
    "layer": "행정규칙",
-   "title": "동해지방해양경찰청과 그 소속기관 위임전결 규칙",
-   "status": "수집",
-   "note": "local_server/knowledge/legal/raw/02_해양경비구조/연안사고예방에관한법률/행정규칙/동해지방해양경찰청과그소속기관위임전결규칙.txt · 별표: 새로썼다 3"
-  },
-  {
-   "id": "chg_20261230_cf941e",
-   "kind": "admrul_unknown_new",
-   "layer": "행정규칙",
-   "title": "천연보호구역 보존·관리 지침",
-   "status": "수집",
-   "note": "local_server/knowledge/legal/raw/15_관련타부처/자연유산의보존및활용에관한법률/행정규칙/천연보호구역보존·관리지침.txt · 별표: 새로썼다 5"
+   "title": "사망자 및 피후견인 등 재산조회 통합처리에 관한 기준",
+   "status": "이미 있음",
+   "note": "local_server/knowledge/legal/raw/05_수산어업/수산업법/행정규칙/사망자및피후견인등재산조회통합처리에관한기준.txt"
   }
  ]
 }

@@ -79,6 +79,20 @@
    }
   }
  ],
+ "local_server/knowledge/legal/raw/04_선박해운/해운법": [
+  {
+   "date": "20270401",
+   "files": [
+    "시행규칙.txt"
+   ],
+   "mst": {
+    "시행규칙.txt": "294207"
+   },
+   "queue_id": {
+    "시행규칙.txt": "chg_20270102_9c61b4"
+   }
+  }
+ ],
  "local_server/knowledge/legal/raw/05_수산어업/수산업법": [
   {
    "date": "20270617",
