@@ -110,7 +110,7 @@
 | API 키 만료 30일 전부터 매일 10시(2026-12-25 — `services/api_key_expiry.js`) | `api` | API 설정 |
 | 자식 해역 백필 안전망·시각 파싱 실패 | `maintenance.log` | 점검 → 서버로그 |
 | 댓글 신고 | `report.comment` | 대화·신고 → 댓글 신고 |
-| 특보 수집 오류 의심 | `alert.error-log` | 특보 관리 → 오류 로그 |
+| ~~특보 수집 오류 의심~~ | ~~`alert.error-log`~~ | 2027-01-02 없앰 — MMIS 해상 특보 수집을 멈추며 「오류 로그」 화면·이 알림을 보내던 길이 함께 없어졌다(`bulletin_live.design.md` §13.4) |
 | 통보문 확인 필요 | `alert.bulletin-watch` | 특보 관리 → 통보문 관찰 |
 | 미확인 항목·Gemini 키·통보문 처리(8곳) | `alert.error-list` | 특보 관리 → 수집 오류 |
 | 통보문 수집 실패·참고사항 해상키워드(4곳 — 「검토 필요」 칸에 쌓는 알림) | `alert.error-list.review` | … → 검토 필요 |

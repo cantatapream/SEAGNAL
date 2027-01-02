@@ -53,8 +53,7 @@ const dmdwPushSender = require('../services/dmdw_push_sender');
 const aiParser = require('../ai_report_parser');
 const pushSender = require('../push_sender');
 const scheduler = require('../scheduler');
-// [marine v7] 의심 사례 결정 API용
-const marineWarningCrawler = require('../marine_warning_crawler');
+// [삭제 2027-01-02] MMIS 특보 수집기(marine_warning_crawler) require — 의심 사례 창구 두 개와 함께 없앴다(아래 「의심 사례 결정 API」 자리).
 // [관리자 푸시] 독립 서비스 모듈 (순환 참조 방지)
 const { sendAdminPush } = require('../services/admin_push');
 
@@ -1691,46 +1690,10 @@ router.get('/api/admin/device-status', (req, res) => {
     }
 });
 
-// ============================================================================
-// [D-medium 인터랙티브] 의심 사례 결정 API
-// ============================================================================
-//
-// 사용처: 통합관리자센터 → 특보 알림 → 오류 로그 탭.
-//   - GET /api/admin/marine/suspicious — currentCase + history 조회
-//   - POST /api/admin/marine/suspicious/decide — 관리자 결정 적용
-//
-// marine_warning_crawler 가 mmis 응답에서 사전 예고 없이 3+ zone 사라지면
-// currentCase 생성 + 의심 push 발사. 관리자가 정상/비정상 결정해야 처리 완료.
-
-router.get('/api/admin/marine/suspicious', (req, res) => {
-    try {
-        const state = marineWarningCrawler.getSuspiciousState();
-        res.json({
-            currentCase: state.currentCase || null,
-            history: state.history || []
-        });
-    } catch (e) {
-        console.error('[Admin] marine/suspicious 조회 실패:', e && e.message);
-        res.status(500).json({ error: '조회 실패: ' + (e && e.message) });
-    }
-});
-
-router.post('/api/admin/marine/suspicious/decide', (req, res) => {
-    try {
-        const { decision } = req.body || {};
-        if (!decision) {
-            return res.status(400).json({ error: 'decision required (normal | invalid)' });
-        }
-        const result = marineWarningCrawler.decideSuspiciousCase(decision, req.body.decidedBy || 'admin');
-        if (result.error) {
-            return res.status(400).json(result);
-        }
-        res.json(result);
-    } catch (e) {
-        console.error('[Admin] marine/suspicious/decide 실패:', e && e.message);
-        res.status(500).json({ error: '결정 실패: ' + (e && e.message) });
-    }
-});
+// [삭제 2027-01-02] 의심 사례 결정 API — GET /api/admin/marine/suspicious · POST /api/admin/marine/suspicious/decide.
+//   MMIS 응답에서 해역이 예고 없이 사라질 때 관리자가 정상/비정상을 고르던 창구다(관리자 센터 「오류 로그」 탭 전용).
+//   사용자 「더이상 mmis 수집은 하지않을거야」 — 수집을 멈춰 새 사례가 생기지 않는다. 탭(client admin.js)도 함께 없앴다.
+//   통보문 쪽에서 사람이 정하는 일은 「통보문 관찰 → ⚠ 관리자 확인 필요」(routes/bulletin_watch.js · services/bulletin_admin_decide)가 맡는다.
 
 // [삭제 2026-12-07] GET /api/admin/weather-alerts-json(관리자 「장부」 탭 전용) — 사용자 「장부 … 기능은 삭제」. 부르던 곳은 그 탭뿐이었다.
 

@@ -121,8 +121,8 @@ function make(opts = {}) {
         for (const [e, want] of cases) ok('분류 「' + e.message.slice(0, 40) + '」 → ' + want, R(e) === want, R(e));
         ok('분류 결과에 키·주소가 섞이지 않는다', !/SECRET|https?:/.test(cases.map(([e]) => R(e)).join()));
         ok('시정 기준 3회 = 오류현황 VSBY_FAIL_STREAK (둘이 어긋나지 않게)', A.ITEMS.visibility.threshold === require('../services/risk_history_sources').VSBY_FAIL_STREAK);
-        ok('대상 13개 = 사용자 결정 목록(이안류·특보·강풍·너울·시정·관측 4종) + 해수욕장 예보·수온(설계서 §18) + 카톡 특보중계 태블릿(2026-11-02) + 통보문 기준 특보 확인(2026-12-27)',
-            eq(Object.keys(A.ITEMS).sort(), ['beachForecast', 'beachWaterTemp', 'bulletinLive', 'bulletins', 'gale', 'marineBuoys', 'marineLhBuoys', 'marineVs', 'marineWhBuoys', 'ripCurrent', 'swell', 'visibility', 'warnings']));
+        ok('대상 12개 = 사용자 결정 목록(이안류·강풍·너울·시정·관측 4종) + 해수욕장 예보·수온(설계서 §18) + 방재기상플랫폼 통보문 로그인(2026-11-18) + 통보문 기준 특보 확인(2026-12-27). MMIS 해상 특보(warnings)는 2027-01-02 없앰 — 보고하던 수집기를 멈췄다',
+            eq(Object.keys(A.ITEMS).sort(), ['beachForecast', 'beachWaterTemp', 'bulletinLive', 'bulletins', 'gale', 'marineBuoys', 'marineLhBuoys', 'marineVs', 'marineWhBuoys', 'ripCurrent', 'swell', 'visibility']));
         ok('사람 문장 사유(plainReason)는 그대로', A.reasonOf({ plainReason: '태블릿 신호 끊김 — 마지막 11/02 13:00' }) === '태블릿 신호 끊김 — 마지막 11/02 13:00');
         ok('해수욕장 예보·수온은 첫 실패에 푸시(사용자 2026-10-18 「푸시보내」 — push:false·기다림·횟수 기준 없음)', ['beachForecast', 'beachWaterTemp'].every((k) => A.ITEMS[k].push !== false && !A.ITEMS[k].threshold && !A.ITEMS[k].minFailMs));
         const manifest = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'config', 'data_collection_manifest.json'), 'utf8'));
@@ -187,16 +187,14 @@ function make(opts = {}) {
         }
         {
             const { al, s, clock } = make();
-            await al.report('warnings', { ok: false, error: new Error('timeout') });
             await al.report('gale', { ok: false, error: new Error('timeout') });
-            clock.now = KST('2026-10-16T03:05:00'); // 특보는 5분 이어져야 보낸다(W 표)
-            await al.report('warnings', { ok: false, error: new Error('timeout') });
+            clock.now = KST('2026-10-16T03:05:00');
             await al.report('gale', { ok: false, error: new Error('timeout') });
-            ok('B7 특보·강풍은 같은 호출 — 푸시는 특보 1통에 둘을 담는다', s.calls.length === 1 && s.calls[0].body.startsWith('해상 특보·육상 강풍특보 (기상청 MMIS) 수집 실패 — 시간초과'), s.calls.map((c) => c.body).join(' / '));
+            ok('B7 강풍은 푸시를 보내지 않는다(통보문을 못 받는 장애는 통보문 항목이 알린다 — 같은 장애에 겹치지 않게)', s.calls.length === 0, s.calls.map((c) => c.body));
             ok('B7 강풍은 기록만 남는다(수집현황 카드용)', al.records().gale.streak === 2 && al.records().gale.notified === false);
             clock.now = KST('2026-10-16T03:00:00');
             await al.report('ripCurrent', { ok: false, error: new Error('API 결과코드=30') });
-            ok('B8 이안류 이름은 목록표 그대로', s.calls[1].body === '이안류 지수 (국립해양조사원·공공데이터포털) 수집 실패 — API 오류 코드 30, 10/16 03:00부터', s.calls[1] && s.calls[1].body);
+            ok('B8 이안류 이름은 목록표 그대로', s.calls[0].body === '이안류 지수 (국립해양조사원·공공데이터포털) 수집 실패 — API 오류 코드 30, 10/16 03:00부터', s.calls[0] && s.calls[0].body);
             const r = await al.report('없는항목', { ok: false });
             ok('B9 모르는 항목은 던지지 않고 콘솔에 남긴다', eq(r.sent, []) && logs.some((l) => /모르는 항목/.test(l)));
         }
@@ -225,18 +223,22 @@ function make(opts = {}) {
             await al3.report('marineVs', { ok: false, error: new Error('HTTP 500') });
             ok('C2 자체로 세는 항목도 재기동 뒤 연속 수를 잇는다(1 → 2)', al3.records().marineVs.streak === 2);
         }
+        // [2027-01-02] 아래 C3 과 W 표는 「N분 이어져야 알린다」(minFailMs) 장치 자체의 검사다. 이 장치를 처음 쓴 항목(MMIS 해상 특보 5분 — 사용자 확정 2026-10-17)은
+        //   MMIS 수집을 멈추며 없앴지만, 장치는 통보문 기준 특보 확인(10분)·너울(12시간)이 그대로 쓴다. 같은 5분짜리 검사용 항목(wait5)을 잠깐 넣어 표를 그대로 돌린다
+        //   (W 표가 끝나면 뺀다 — 운영 목록에는 없다. ITEMS 는 알림기가 부를 때마다 읽는 한 벌이라 여기서 넣으면 그대로 보인다).
+        A.ITEMS.wait5 = { label: '기다리는 항목 (검사용)', minFailMs: 5 * 60 * 1000 };
         {   // C3 복구 직후 재실패
             const { al, s, clock } = make();
-            await al.report('warnings', { ok: false, error: new Error('timeout') });
+            await al.report('wait5', { ok: false, error: new Error('timeout') });
             clock.now = KST('2026-10-16T03:05:00');
-            await al.report('warnings', { ok: false, error: new Error('timeout') }); // 특보: 5분 이어져 실패 1통
+            await al.report('wait5', { ok: false, error: new Error('timeout') }); // 특보: 5분 이어져 실패 1통
             clock.now = KST('2026-10-16T03:06:00');
-            await al.report('warnings', { ok: true });
+            await al.report('wait5', { ok: true });
             clock.now = KST('2026-10-16T03:07:00');
-            await al.report('warnings', { ok: false, error: new Error('HTTP 503') });
+            await al.report('wait5', { ok: false, error: new Error('HTTP 503') });
             ok('C3 복구 직후 재실패 → 특보는 새 연속 실패를 처음부터 잰다(아직 2통)', s.calls.length === 2, s.calls.map((c) => c.body).join(' / '));
             clock.now = KST('2026-10-16T03:12:00');
-            await al.report('warnings', { ok: false, error: new Error('HTTP 503') });
+            await al.report('wait5', { ok: false, error: new Error('HTTP 503') });
             ok('C3 복구 직후 재실패 → 다시 실패 1통(상태를 사건처럼 지우지 않는다)', s.calls.length === 3 && /수집 실패 — HTTP 503, 10\/16 03:07부터/.test(s.calls[2].body), s.calls.map((c) => c.body).join(' / '));
         }
         {   // C4 푸시 발송 자체 실패(전달 0건) → 다음 보고 때 다시
@@ -335,11 +337,11 @@ function make(opts = {}) {
             ok('C9 저장 실패해도 알림은 간다 · 저장 실패가 콘솔에 남는다', s.calls.length === 1 && logs.some((l) => /상태 저장 실패/.test(l)));
         }
 
-        console.log('\n── W. 특보 5분 대기 표(설계 문서 §4-2) ──');
+        console.log('\n── W. 5분 대기 표(설계 문서 §4-2 — 검사용 항목 wait5) ──');
         const T = (hm) => KST('2026-10-17T' + hm);
         const TO = () => new Error('marine endpoint 부분 실패: warnList: GET /mmis/warn/list timeout');
-        /** 특보 크롤러처럼 특보·강풍을 나란히 보고한다(marine_warning_crawler.run). */
-        const both = async (al, o) => { const r = await al.report('warnings', o); await al.report('gale', o); return r; };
+        /** 5분 기다리는 항목과 기록만 하는 항목(강풍)을 나란히 보고한다(표를 만든 때의 꼴 — MMIS 수집기가 특보·강풍을 함께 보고했다). */
+        const both = async (al, o) => { const r = await al.report('wait5', o); await al.report('gale', o); return r; };
         const bodies = (s) => s.calls.map((c) => c.data.phase + ':' + c.body).join(' / ');
         {   // W1 5분 안에 풀림(사용자 실측 「실패 13:28 / 복구 13:28」 꼴)
             const { al, s, clock } = make();
@@ -347,7 +349,7 @@ function make(opts = {}) {
             clock.now = T('13:31:00');
             await both(al, { ok: true });
             ok('W1 실패가 5분 안에 풀림 → 실패·복구 모두 0통', s.calls.length === 0, bodies(s));
-            ok('W1 연속이 끊겨 기록은 정상(연속 0)', al.records().warnings.streak === 0 && al.records().warnings.since === null && al.records().warnings.notified === false);
+            ok('W1 연속이 끊겨 기록은 정상(연속 0)', al.records().wait5.streak === 0 && al.records().wait5.since === null && al.records().wait5.notified === false);
         }
         {   // W2 5분 넘게 이어짐 → 5분이 된 첫 실패 보고 때 1통, 이어져도 더 없음, 성공하면 복구 1통
             const { al, s, clock } = make();
@@ -356,13 +358,13 @@ function make(opts = {}) {
             clock.now = T('13:33:00');
             const r = await both(al, { ok: false, error: TO() });
             ok('W2 처음 실패에서 5분 되는 13:33 실패 보고 → 실패 1통 「… 시간초과, 10/17 13:28부터」',
-                eq(r.sent, ['fail']) && s.calls.length === 1 && s.calls[0].body === '해상 특보·육상 강풍특보 (기상청 MMIS) 수집 실패 — 시간초과, 10/17 13:28부터', bodies(s));
+                eq(r.sent, ['fail']) && s.calls.length === 1 && s.calls[0].body === '기다리는 항목 (검사용) 수집 실패 — 시간초과, 10/17 13:28부터', bodies(s));
             clock.now = T('13:34:00');
             await both(al, { ok: false, error: TO() });
             ok('W2 그 뒤 실패가 이어져도 더 안 보냄', s.calls.length === 1);
             clock.now = T('13:40:00');
             await both(al, { ok: true });
-            ok('W2 실패 알림을 보냈으니 성공하면 복구 1통 「… 수집 복구 — 10/17 13:40」', s.calls.length === 2 && s.calls[1].body === '해상 특보·육상 강풍특보 (기상청 MMIS) 수집 복구 — 10/17 13:40', bodies(s));
+            ok('W2 실패 알림을 보냈으니 성공하면 복구 1통 「… 수집 복구 — 10/17 13:40」', s.calls.length === 2 && s.calls[1].body === '기다리는 항목 (검사용) 수집 복구 — 10/17 13:40', bodies(s));
         }
         {   // W3 5분이 시도 사이에서 지남(주기가 정확히 60초가 아님) → 5분 지난 뒤 첫 실패 보고 때
             const { al, s, clock } = make();
@@ -408,7 +410,7 @@ function make(opts = {}) {
             await both(al, { ok: true });
             clock.now = T('13:34:00');
             await both(al, { ok: false, error: TO() });
-            ok('W5 5분 되는 시도(13:33)가 성공 → 실패·복구 0통 · 13:34 실패는 새 연속(1회, 13:34부터)', s.calls.length === 0 && al.records().warnings.streak === 1 && al.records().warnings.since === new Date(T('13:34:00')).toISOString(), bodies(s) + ' ' + JSON.stringify(al.records().warnings));
+            ok('W5 5분 되는 시도(13:33)가 성공 → 실패·복구 0통 · 13:34 실패는 새 연속(1회, 13:34부터)', s.calls.length === 0 && al.records().wait5.streak === 1 && al.records().wait5.since === new Date(T('13:34:00')).toISOString(), bodies(s) + ' ' + JSON.stringify(al.records().wait5));
             clock.now = T('13:38:59');
             await both(al, { ok: false, error: TO() });
             ok('W5 새 연속은 13:34 부터 잰다(13:38:59 → 안 보냄)', s.calls.length === 0);
@@ -429,17 +431,17 @@ function make(opts = {}) {
             clock.now = T('13:33:00');
             s.plan.push({ delivered: false, error: '전달 0건' });
             await both(al, { ok: false, error: TO() });
-            ok('W7 5분 때 미전달 → 알린 것으로 치지 않음', s.calls.length === 1 && al.records().warnings.notified === false && /전달 0건/.test(al.records().warnings.pushError || ''));
+            ok('W7 5분 때 미전달 → 알린 것으로 치지 않음', s.calls.length === 1 && al.records().wait5.notified === false && /전달 0건/.test(al.records().wait5.pushError || ''));
             clock.now = T('13:34:00');
             await both(al, { ok: false, error: TO() });
-            ok('W7 다음 실패(13:34)에 다시 보내 전달 — 처음 실패 시각 13:28 그대로', s.calls.length === 2 && al.records().warnings.notified === true && /13:28부터$/.test(s.calls[1].body), bodies(s));
+            ok('W7 다음 실패(13:34)에 다시 보내 전달 — 처음 실패 시각 13:28 그대로', s.calls.length === 2 && al.records().wait5.notified === true && /13:28부터$/.test(s.calls[1].body), bodies(s));
         }
         {   // W8 시계가 뒤로 감 — 저장된 처음 실패 시각이 지금보다 뒤
             const { al, s, clock, file } = make();
-            fs.writeFileSync(file, JSON.stringify({ v: 1, items: { warnings: { streak: 2, since: new Date(T('13:40:00')).toISOString(), reason: '시간초과', notified: false } } }));
+            fs.writeFileSync(file, JSON.stringify({ v: 1, items: { wait5: { streak: 2, since: new Date(T('13:40:00')).toISOString(), reason: '시간초과', notified: false } } }));
             clock.now = T('13:30:00');
             await both(al, { ok: false, error: TO() });
-            ok('W8 처음 실패 시각(13:40)이 지금(13:30)보다 뒤 → 지금부터 다시 잰다', al.records().warnings.since === new Date(T('13:30:00')).toISOString() && s.calls.length === 0, JSON.stringify(al.records().warnings));
+            ok('W8 처음 실패 시각(13:40)이 지금(13:30)보다 뒤 → 지금부터 다시 잰다', al.records().wait5.since === new Date(T('13:30:00')).toISOString() && s.calls.length === 0, JSON.stringify(al.records().wait5));
             clock.now = T('13:35:00');
             await both(al, { ok: false, error: TO() });
             ok('W8 그로부터 5분(13:35)에 1통 — 13:45 까지 묶이지 않는다', s.calls.length === 1 && /13:30부터$/.test(s.calls[0].body), bodies(s));
@@ -461,7 +463,12 @@ function make(opts = {}) {
             ok('W10 강풍은 5분이 지나도 푸시 없음(특보 1통에 담김)', s.calls.length === 0);
             await al.report('marineVs', { ok: false, error: new Error('HTTP 503') });
             ok('W10 시정계 관측은 종전처럼 첫 실패에 1통', s.calls.length === 1 && /^시정계 관측 \(기상청 MMIS\) 수집 실패/.test(s.calls[0].body), bodies(s));
-            ok('W10 5분 대기는 특보에만 걸려 있다(대기가 걸린 항목은 특보 5분·통보문 기준 특보 확인 10분·너울 12시간 셋뿐 — 2026-12-27)', Object.keys(A.ITEMS).filter((id) => A.ITEMS[id].minFailMs).sort().join() === 'bulletinLive,swell,warnings' && A.ITEMS.bulletinLive.minFailMs === 10 * 60 * 1000 && A.ITEMS.warnings.minFailMs === 5 * 60 * 1000 && A.ITEMS.swell.minFailMs === 12 * 3600 * 1000);
+            delete A.ITEMS.wait5;   // 검사용 항목을 뺀다 — 아래부터는 운영 목록 그대로
+            ok('W10 대기가 걸린 항목은 통보문 기준 특보 확인 10분·너울 12시간 둘뿐(MMIS 해상 특보 5분은 2027-01-02 없앰)', Object.keys(A.ITEMS).filter((id) => A.ITEMS[id].minFailMs).sort().join() === 'bulletinLive,swell' && A.ITEMS.bulletinLive.minFailMs === 10 * 60 * 1000 && !A.ITEMS.warnings && A.ITEMS.swell.minFailMs === 12 * 3600 * 1000);
+            const gone = path.join(tmp, 'gone.json');
+            fs.writeFileSync(gone, JSON.stringify({ v: 1, items: { warnings: { streak: 7, since: new Date(T('13:00:00')).toISOString(), reason: '시간초과', notified: true }, gale: { streak: 1, since: new Date(T('13:00:00')).toISOString(), reason: '시간초과', notified: false } } }));
+            const old = A.createAlerter({ file: gone, clock: () => T('14:00:00'), send: fakeSender().send }).records();
+            ok('W10 상태 파일에 남은 옛 해상 특보(MMIS) 칸은 읽을 때 버린다 — 멈춘 항목의 「연속 실패」가 수집현황·감시자에 남지 않는다', !old.warnings && old.gale && old.gale.streak === 1, old);
         }
 
         console.log('\n── S. 너울 12시간 대기 표(설계 문서 §4-3, 사용자 확정 2026-11-22) ──');
@@ -608,17 +615,14 @@ function make(opts = {}) {
         }
         {   // 정시 수집기(scheduler·특보 크롤러)는 require 하면 수집이 시작되므로 소스로 연결만 확인한다
             const src = (rel) => fs.readFileSync(path.join(__dirname, '..', rel), 'utf8');
-            const sched = src('scheduler.js'),
-                crawler = src('marine_warning_crawler.js');
+            const sched = src('scheduler.js');
             for (const id of ['marineBuoys', 'marineWhBuoys', 'marineLhBuoys', 'marineVs', 'ripCurrent'])
                 ok('E3 scheduler.js 가 ' + id + ' 성공·실패를 모두 알린다',
                     sched.includes("collectFailAlert.report('" + id + "', { ok: true })") && sched.includes("collectFailAlert.report('" + id + "', { ok: false, error:"));
-            for (const id of ['warnings'])
-                ok('E3 marine_warning_crawler.js 가 ' + id + ' 성공·실패를 모두 알린다',
-                    crawler.includes("collectFailAlert.report('" + id + "', { ok: true })") && crawler.includes("collectFailAlert.report('" + id + "', { ok: false, error: err })"));
-            //   강풍은 2027-01-02 부터 통보문 쪽이 쓴다(services/gale_risk_feed) — 보고도 스케줄러의 feedGale 이 한다. 수집기는 더 보고하지 않는다(같은 항목을 두 곳이 번갈아 보고하지 않게).
-            ok('E3 scheduler.js(feedGale) 가 gale 성공·실패를 모두 알리고, 수집기는 알리지 않는다',
-                sched.includes("collectFailAlert.report('gale', { ok: true })") && sched.includes("collectFailAlert.report('gale', { ok: false, error: bad })") && !crawler.includes("collectFailAlert.report('gale'"));
+            //   강풍은 2027-01-02 부터 통보문 쪽이 쓴다(services/gale_risk_feed) — 보고도 스케줄러의 feedGale 이 한다.
+            ok('E3 scheduler.js(feedGale) 가 gale 성공·실패를 모두 알린다',
+                sched.includes("collectFailAlert.report('gale', { ok: true })") && sched.includes("collectFailAlert.report('gale', { ok: false, error: bad })"));
+            ok('E3 scheduler.js 는 MMIS 특보 수집기를 부르지 않는다(2027-01-02 수집 중지) · 통보문 기준 특보 확인은 스케줄러가 알린다', !/marine_warning_crawler|marineWarningCrawler/.test(sched.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '')) && /collectFailAlert\.report\('bulletinLive'/.test(sched));
         }
         {   // E4 이안류: scheduler.js 의 실제 collectRipCurrentIndex·_fetchRipLatest 를 떼어 가짜 fetch·실제 알림기로 돌린다
             //   (scheduler.js 를 require 하면 수집이 시작되므로 두 함수 원문만 vm 에서 실행). 검토 2·7.

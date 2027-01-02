@@ -6,13 +6,13 @@
  * ----------------------------------------------------------------------------
  * [연계]
  *  - 사용하는 파일 : services/bulletin_watch(기록 읽기) · services/bulletin_ai_trial(참고사항 AI 시험) · services/bulletin_status(통보문 기준 특보현황) ·
- *                   services/bulletin_compare(MMIS ↔ 통보문 비교) · services/bulletin_ai_live(참고사항 AI 실시간) · services/admin_auth(관리자 확인) ·
+ *                   services/bulletin_journal(통보문 상태 바뀜·실제 푸시 기록) · services/bulletin_ai_live(참고사항 AI 실시간) · services/admin_auth(관리자 확인) ·
  *                   services/nariya_autorun(자동 반영 열쇠 확인 — 보고서 내려받기만)
  *  - 서버 API      : GET /api/admin/bulletin-watch/report.md?day=YYYY-MM-DD|all ·
  *                    GET /api/admin/bulletin-ai-trial(상태) · POST /api/admin/bulletin-ai-trial/start · POST /api/admin/bulletin-ai-trial/stop ·
  *                    GET /api/admin/bulletin-ai-trial/report.md — 모두 ?trial=1(1차 ChatGPT, 기본)|2(2차 클로드 키2) ·
  *                    GET·POST /api/admin/bulletin-ai/config(「AI 특보 분석」 순서 — services/bulletin_ai) ·
- *                    GET /api/admin/bulletin-status(통보문 기준 특보현황 + MMIS 와 다른 곳 diff — 메인 화면 [통보문] 버튼은 2026-11-30 없앰, 지금 화면에서 부르는 곳 없음) · GET /api/admin/bulletin-compare/report.md(MMIS ↔ 통보문 비교) ·
+ *                    GET /api/admin/bulletin-status(통보문 기준 특보현황 — 메인 화면 [통보문] 버튼은 2026-11-30 없앰, 지금 화면에서 부르는 곳 없음) · GET /api/admin/bulletin-compare/report.md(통보문 특보 기록 — 상태 바뀜·실제 푸시. 주소는 종전 「MMIS ↔ 통보문 비교」 때 그대로) ·
  *                    GET /api/admin/bulletin-ai-live/report.md(참고사항 AI 실시간 해석 기록)
  *                    GET /api/admin/warning-source(통보문 기준 실행기의 상태 — services/bulletin_live.status. 기준 바꾸기 POST 는 2027-01-02 없앰) ·
  *                    GET /api/admin/bulletin-decide/list · GET …/item?key= · POST …/preview · POST …/apply · POST …/dismiss · POST …/undo(「관리자 확인 필요」 건 결정 — services/bulletin_admin_decide, 관리자 토큰만, 2026-12-01) ·
@@ -68,7 +68,7 @@ function reportMarkdown(events, day) {
  * @returns {import('express').Router}
  * [연계] ← server.js / → services/bulletin_watch
  */
-function createRouter({ bulletinAi = require('../services/bulletin_ai'), watch = require('../services/bulletin_watch'), trial = require('../services/bulletin_ai_trial'), status = require('../services/bulletin_status'), compare = require('../services/bulletin_compare'), aiLive = require('../services/bulletin_ai_live'), zoneTrial = require('../services/bulletin_zone_trial'), decide = require('../services/bulletin_admin_decide'), live = require('../services/bulletin_live'), authorize = adminAuth.requireAdminToken,
+function createRouter({ bulletinAi = require('../services/bulletin_ai'), watch = require('../services/bulletin_watch'), trial = require('../services/bulletin_ai_trial'), status = require('../services/bulletin_status'), journal = require('../services/bulletin_journal'), aiLive = require('../services/bulletin_ai_live'), zoneTrial = require('../services/bulletin_zone_trial'), decide = require('../services/bulletin_admin_decide'), live = require('../services/bulletin_live'), authorize = adminAuth.requireAdminToken,
     readAuth = (req, res, next) => require('../services/nariya_autorun').requireAdminOrAutomation(req, res, next) } = {}) {
     const router = express.Router();
     // 보고서 4종(관찰 기록·MMIS↔통보문 비교·참고사항 AI 해석·AI 비교 시험)은 「내려받기만」 자동 반영 열쇠(X-Automation-Token)로도 연다 — readAuth.
@@ -147,8 +147,8 @@ function createRouter({ bulletinAi = require('../services/bulletin_ai'), watch =
         const s = status.read();
         if (!s) return res.status(503).json({ ok: false, error: '아직 계산 전 — 관찰기가 한 번 돈 뒤 다시' });
         res.set('Cache-Control', 'no-store');
-        // diff = 마지막 비교 때 MMIS 와 다른 곳(부모 해역별 — services/bulletin_compare.diffSnapshot, 비교 전이면 null). 메인 「HH:MM 기준 MMIS와 상이 N개소」 팝업이 쓴다. 2026-11-16
-        res.json({ ok: true, source: 'BULLETIN', updatedAt: s.updatedAt, bulletins: s.bulletins, waiting: s.waiting, current: s.current, diff: compare.latestDiff() });
+        //   종전의 diff 칸(MMIS 와 다른 곳)은 2027-01-02 MMIS 비교를 멈추며 없앴다
+        res.json({ ok: true, source: 'BULLETIN', updatedAt: s.updatedAt, bulletins: s.bulletins, waiting: s.waiting, current: s.current });
     });
     // 통보문 기준 실행기의 상태 — 마지막으로 제대로 계산한 때 · 늦어짐 · 최근에 보낸 푸시(services/bulletin_live.status).
     //   종전에는 기준을 MMIS ↔ 통보문으로 바꾸는 창구(POST)와 「MMIS 와 다른 곳」(diff)이 함께 있었다 — 2027-01-02 통보문으로 고정하며 없앴다
@@ -158,14 +158,16 @@ function createRouter({ bulletinAi = require('../services/bulletin_ai'), watch =
         try { res.json(Object.assign({ ok: true, watchEnabled: !!watch.enabled }, live.status())); }
         catch (e) { res.status(500).json({ ok: false, error: String((e && e.message) || e) }); }
     });
-    // MMIS ↔ 통보문 비교 보고서(마크다운) — ?day=YYYY-MM-DD|all
+    // 통보문 특보 기록(마크다운 — 상태 바뀜·실제로 나간 푸시, services/bulletin_journal) — ?day=YYYY-MM-DD|all
+    //   주소·내려받는 파일 이름은 종전 「MMIS ↔ 통보문 비교 보고서」 때 그대로 둔다 — 6시간 정기 점검(예약 작업)이 이 주소에서 「통보문 기준 실제 푸시」 줄을 읽는다.
+    //   2027-01-02 앞 날짜에는 MMIS 와 견주던 때의 줄이 섞여 있다(지우지 않았다 — 보고서가 그대로 보인다).
     router.get('/api/admin/bulletin-compare/report.md', readAuth, (req, res) => {
         const day = String(req.query.day || 'all');
         if (day !== 'all' && !/^\d{4}-\d{2}-\d{2}$/.test(day)) return res.status(400).json({ ok: false, error: 'day 는 YYYY-MM-DD 또는 all' });
-        const events = (day === 'all' ? compare.days() : [day]).flatMap((d) => compare.readDay(d));
+        const events = (day === 'all' ? journal.days() : [day]).flatMap((d) => journal.readDay(d));
         res.set('Content-Type', 'text/markdown; charset=utf-8');
         res.set('Content-Disposition', `attachment; filename="bulletin_compare_${day}.md"`);
-        res.send(compare.reportMarkdown(events, day));
+        res.send(journal.reportMarkdown(events, day, { lastMs: journal.lastRunMs(), nowMs: Date.now() }));
     });
     // 참고사항 AI 실시간 해석 기록(마크다운) — 통보문별 AI 답·검사 판정·지금 특보현황에 실제로 덧씌운 것. 2026-11-16
     router.get('/api/admin/bulletin-ai-live/report.md', readAuth, (req, res) => {

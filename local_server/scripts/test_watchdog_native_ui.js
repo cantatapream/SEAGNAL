@@ -657,7 +657,7 @@ async function check(name, fn) { try { await fn(); console.log('✅', name); pas
             await w.p.locator('#ak-no').click(); assert.equal(w.net.bl.undos.length, 0);
             await w.p.locator('#s-adm button', { hasText: '되돌리기' }).click(); await w.p.locator('#ak-go').click(); await w.waitText('#bl-note', /되돌렸습니다 — 1분 안에/);
             assert.deepEqual(w.net.bl.undos, [{ id: 'dabc' }]);
-            await w.p.locator('#s-adm button', { hasText: '특보 기준(MMIS · 통보문)' }).click(); await w.p.waitForFunction(() => location.hash.startsWith('#frame=alert.bulletin-watch'));
+            await w.p.locator('#s-adm button', { hasText: '통보문 특보 상태 · 관찰 기록 내려받기' }).click(); await w.p.waitForFunction(() => location.hash.startsWith('#frame=alert.bulletin-watch'));
             assert.deepEqual(w.errs, []); await w.close();
         });
         await check('★건 화면: 견주기(다름) · 근거 문장 · 원문(태그는 글자로) · 처음 체크는 추천 구역만(딸린 구역은 안 눌림) · [반영]은 미리보기 전엔 꺼짐 · [뒤로]는 목록', async () => {

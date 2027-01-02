@@ -344,7 +344,8 @@ const info = (lv) => ({ wrnTp: 'V', wrnTpNm: '풍랑', wrnLvlNm: lv, tmFc: '2026
         // 관리자 화면 — 보이는 이름만 「전남광주」, 누르는 값은 내부 이름
         const aj = fs.readFileSync(path.join(__dirname, '..', '..', 'client', 'js', 'admin', 'admin.js'), 'utf8');
         // 2026-12-07 「특보 수정」 탭 삭제(사용자 지시)로 _zoneLabel 쓰는 곳이 9 → 2곳(구독 점검 줄·의심 사례 표)으로 줄었다. onclick 검사는 그 탭의 것이라 함께 뺐다.
-        ok('관리자 화면: 남은 구역 이름 글자 2곳이 _zoneLabel', (aj.match(/[^n] _zoneLabel\(|\(_zoneLabel\(/g) || []).length >= 2 && /'<span style="color:#94a3b8;">○' \+ _zoneLabel\(z\)/.test(aj) && /_escapeHtml\(_zoneLabel\(z\.name\)\)/.test(aj));
+        //   2027-01-02 「오류 로그」 탭(MMIS 특보 이상 감지 — 의심 사례 표) 삭제로 2 → 1곳(구독 점검 줄)이 됐다.
+        ok('관리자 화면: 남은 구역 이름 글자 1곳(구독 점검 줄)이 _zoneLabel', (aj.match(/[^n] _zoneLabel\(|\(_zoneLabel\(/g) || []).length >= 1 && /'<span style="color:#94a3b8;">○' \+ _zoneLabel\(z\)/.test(aj));
         const H2 = require('../services/push_helpers');
         const sp = H2.buildSplitPushes('publish', [{ parent: '전남북부서해앞바다', childState: null, time: null }]);
         ok('관리자 알림 글도 「전남광주…」', JSON.stringify(sp).includes('전남광주북부서해앞바다') && !/전남북부서해/.test(JSON.stringify(sp)), JSON.stringify(sp).slice(0, 200));

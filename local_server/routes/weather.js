@@ -39,7 +39,6 @@ const { DATA_DIR } = require('../config/server_config');
 const { dataCache, refreshCache } = require('../services/cache_manager');
 const scheduler = require('../scheduler');
 const regionalForecastCollector = require('../regional_forecast_collector');
-const marineClient = require('../services/marine_client');   // [통보문] ef/list (해역별 통보문 PDF) 조회용
 // [신규] 캐시 신선도 검사 + 응답 헤더 부착 + 백그라운드 재수집 트리거
 //        services/freshness.js 의 POLICY 에 정의된 데이터(특보/부이/해상기상전망)에 한해
 //        응답 헤더(X-Data-Updated-At, X-Data-Age-Seconds, X-Data-Fresh)를 자동 부착하고,
@@ -1055,94 +1054,10 @@ router.get('/api/bulletin-cache/:reportId', (req, res) => {
     }
 });
 
-// 6-b. 해역별 통보문 이력 (특보 구역 옆 📋 버튼용)
-//   [2026-11-18] 먼저 방재기상플랫폼 통보문 기준 「지금 특보의 발자취」(services/bulletin_status.zoneBulletins)를 준다.
-//   아래 MMIS 방식은 그것을 못 줄 때의 종전 방식이다(그대로 둠).
-//   MMIS ntfctn/list 는 해역 식별자가 없어 해역별 조회 불가 → ef/list 로 구성한다.
-//   ef/list row 는 해역명(kor_nm)·발표시각(tm_fc)·종류/등급/발표구분(warn_*_nm)·관할청
-//   (prdc_go)·원문 PDF 경로(file_nm)를 부모 해역별로 제공한다(자식=연안/평수 행은 없음).
-//   원문 PDF 는 marine.kma.go.kr 공개 경로(무인증)라 클라이언트가 iframe 모달로 열람한다.
-//
-//   [전국 vs 지방청 — 중요] 같은 발효를 본청(108, 전국 통합)과 관할 지방청이 각각 통보문
-//   PDF 로 낸다. 실측 확인: 전국(108) PDF 는 부모 해역만 담고 '연안바다/평수구역'이 없으나,
-//   관할 지방청 PDF 에는 그 해역의 연안바다/평수구역까지 들어있다. 따라서 사용자에게는
-//   **관할 지방청 통보문을 우선** 링크하고(연안/평수 내용 포함), 지방청 PDF 가 없는 발효만
-//   전국(108)으로 폴백한다. 해역의 관할 지방청은 ef/list 빈도로 식별(그 해역을 가장 자주
-//   통보한 비-108 prdc_go = 관할청; 인접청은 가끔만 등장). 한 발효는 1건으로 dedup.
-let _zoneBulletinCache = { at: 0, rows: null, homeByZone: null };
-const ZONE_BULLETIN_TTL_MS = 10 * 60 * 1000;   // 10분 — ef/list 인증 호출 부담 완화
-const MARINE_PDF_HOST = 'https://marine.kma.go.kr';
-const NATIONAL_GO = '108';                      // 본청(전국 통합 통보문) — 연안/평수 미포함
-
-// [해역 → 관할 지방청 prdc_go] PDF 원문 내용검증으로 생성한 정적 매핑(1차 진실).
-//   생성법: 각 해역의 후보 비-108 청 PDF 를 받아 'kor_nm' 이 실제 들어있는 청을 채택.
-//   빈도 휴리스틱만으로는 동률 해역(예: 울산앞바다 143:2·159:2)에서 그 해역이 아예 없는
-//   인접청 PDF 를 고를 수 있어(143 PDF엔 '울산' 없음) 이를 결정적으로 고정한다.
-//   값 '108' = 지방청 PDF 에서 해역명이 확인 안 돼 전국(본청)으로 폴백하는 해역.
-//   미등록(신규) 해역은 아래 빈도 휴리스틱(homeByZone)으로 best-effort 폴백.
-const { ZONE_HOME_OFFICE } = require('../config/zone_home_office');   // [공유] 단일 출처 정적 매핑
-// [자식-only 통보문 보강] ef/list 에 없는 자식(연안/평수) 변경 통보문을 크롤러가 매칭·저장한 것.
-let childBulletin = null;
-try { childBulletin = require('../services/child_bulletin'); }
-catch (e) { console.warn('[zone-bulletins] child_bulletin 로드 실패 — 자식 병합 비활성:', e && e.message); }
-
-const _zbNorm = (s) => String(s || '').replace(/\s+/g, '');
-
-async function _getZoneBulletinData() {
-    const now = Date.now();
-    if (_zoneBulletinCache.rows && (now - _zoneBulletinCache.at) < ZONE_BULLETIN_TTL_MS) {
-        return _zoneBulletinCache;
-    }
-    const kst = new Date(now + 9 * 3600000);
-    const ymd = (off) => {
-        const d = new Date(kst.getTime() + off * 86400000);
-        return `${d.getUTCFullYear()}${String(d.getUTCMonth() + 1).padStart(2, '0')}${String(d.getUTCDate()).padStart(2, '0')}`;
-    };
-    const rows = await marineClient.fetchWarnEfList({ warn_tp: '', st_tm: ymd(-30), ed_tm: ymd(1) });
-    const safe = Array.isArray(rows) ? rows : [];
-    // 해역별 관할 지방청 = 비-108 prdc_go 중 최빈값
-    const cnt = {};   // zoneNorm -> { prdc_go -> 횟수 }
-    for (const r of safe) {
-        const z = _zbNorm(r.kor_nm); if (!z) continue;
-        const g = String(r.prdc_go || ''); if (!g) continue;
-        (cnt[z] = cnt[z] || {})[g] = (cnt[z][g] || 0) + 1;
-    }
-    const homeByZone = {};
-    for (const z of Object.keys(cnt)) {
-        const non = Object.keys(cnt[z]).filter((g) => g !== NATIONAL_GO);
-        if (non.length) { non.sort((a, b) => cnt[z][b] - cnt[z][a]); homeByZone[z] = non[0]; }
-    }
-    // [통보문 호수] ntfctn/list 의 warn_title 에서 file_nm → 호수(제XX호) 매핑.
-    //   ef/list 엔 호수가 없으므로 같은 file_nm 으로 조인해 목록에 호수를 붙인다.
-    //   ※ 해제 판정엔 ntfctn 제목을 쓰지 않는다 — 한 통보문 PDF 가 여러 해역/여러 경보(예:
-    //     강풍예비 해제 + 풍랑주의보 발표)를 함께 담고 ntfctn 제목엔 해역 식별자가 없어,
-    //     공유 제목의 '해제' 가 발효중 발표를 해제로 둔갑시킨다(빈 리스트 사고). 해제 판정은
-    //     아래 alive 필터에서 그 행 자신의 warn_cmd_nm 으로 한다.
-    const reportByFile = {};
-    try {
-        const ntf = await marineClient.fetchWarnNtfctnList({ st_tm: ymd(-30), ed_tm: ymd(1) });
-        for (const n of (Array.isArray(ntf) ? ntf : [])) {
-            const f = String(n.file_nm || '').trim();
-            if (!f) continue;
-            const m = String(n.warn_title || '').match(/제\s*[0-9]+-[0-9]+호/);
-            if (m) reportByFile[f] = m[0].replace(/\s+/g, '');
-        }
-    } catch (e) {
-        // ★조용히 넘어가지 않는다 (3-44). 목록은 뜨지만 **특보 「제N-M호」 가 전부 빠진다** —
-        //   호수 없는 통보문과 구분이 안 된다.
-        console.warn('[weather] 특보 호수 조회 실패 — 목록에 호수 없이 그린다:', e && e.message);
-    }
-    // [예비특보] ef/list 엔 발효 통보문만 있고 예비특보(발표대기)는 없다.
-    //   warn/ready(no-auth)가 예비특보 발표를 해역명(warn_zone_nm)+시각으로 준다(PDF 는 없음).
-    let readyRows = [];
-    try { const rd = await marineClient.fetchWarnReady(); readyRows = Array.isArray(rd) ? rd : []; }
-    catch (e) {
-        // ★조용히 넘어가지 않는다 (3-44). **예비특보가 통째로 빠진다** — 「예비특보가 없다」와 같아 보인다.
-        console.warn('[weather] 예비특보 조회 실패 — 예비특보 없이 발효분만 그린다:', e && e.message);
-    }
-    _zoneBulletinCache = { at: now, rows: safe, homeByZone, reportByFile, readyRows };
-    return _zoneBulletinCache;
-}
+// 6-b. 해역별 통보문 이력 (특보 구역 옆 📋 버튼용) — GET /api/zone-bulletins (아래)
+//   방재기상플랫폼 통보문으로 계산해 둔 「지금 특보의 발자취」(services/bulletin_status.zoneBulletins)만 준다.
+//   [삭제 2027-01-02] 그것을 못 줄 때 쓰던 MMIS 방식 — 로그인해 받은 발효·통보·예비 목록을 해역별로 다시 묶던 함수, 해역 → 관할 지방청 표,
+//     자식 해역 통보문 병합. 사용자 「더이상 mmis 수집은 하지않을거야」(설계 services/bulletin_live.design.md §13.4).
 
 // [통보문 원문 — 우리 서버에 받아 둔 것] 📋 팝업이 여는 보기 페이지와 그 파일들(services/bulletin_docs 가 발자취에 든 동안만 보관).
 //   /view      : 쪽 그림을 세로로 이어 붙인 페이지(여러 장이면 아래로 스크롤 — 사용자 「2장인경우 해당창에서 아래로 스크롤해서 내려본다던가」)
@@ -1172,7 +1087,7 @@ router.get('/api/bulletin-doc/:key/pdf', (req, res) => {
 
 // [격상 가능성] 기상청이 「풍랑경보로 변경될 가능성」「태풍특보로 변경될 가능성」을 알린 해역 — 메인 화면 특보구역 카드의 🔺 뱃지·빨강 상자가 읽는다(2026-11-19).
 //   계산은 services/bulletin_escalation 이 매분 해 둔다(통보문 참고사항 + 날씨해설). 여기서는 때가 지난 것을 빼고 📋 로 열 원문 주소를 붙인다.
-//   /api/weather-alerts 에 섞지 않는다 — 그쪽은 지금 MMIS 기준이고, 이 자료는 통보문·날씨해설만으로 만든다(MMIS 코드와 엮지 않음).
+//   /api/weather-alerts 에 섞지 않는다 — 이 자료는 통보문 참고사항·날씨해설로 따로 만든다(처음 만들 때 /api/weather-alerts 는 MMIS 기준이었다 — 지금은 그쪽도 통보문 기준).
 //   계산 결과가 없으면(아직 계산 전) 빈 목록 — 화면은 아무것도 더 그리지 않는다.
 //   [낡은 자료 막이 — 2026-11-30, README 한곳 모음 ③] 통보문 목록을 10분 넘게 못 받았거나 끊긴 동안을 보충하는 중이면 빈 목록을 준다(📋 팝업의 STALE_MS 와 같은 기준).
 //   없으면: 로그인이 끊긴 동안 「경보로 바뀔 가능성」 안내가 이미 지난(또는 취소된) 것인데도 카드에 그대로 남는다.
@@ -1219,10 +1134,13 @@ router.get('/api/zone-bulletins', async (req, res) => {
     if (!zone) return res.status(400).json({ error: 'zone 파라미터 필요', bulletins: [] });
     // [통보문 기준 — 2026-11-18 사용자 「적용범위는 나(모든 사용자)」] 방재기상플랫폼 통보문으로 계산해 둔 「지금 특보의 발자취」
     //   (예비 → 발표 → 변경·연장 → 해제, 자식 해역 포함, 본문 글과 함께)가 있으면 그것을 준다 — 끝난 특보의 통보문이 섞이지 않는다.
-    //   없으면(null: 계산 전 · 방재기상플랫폼 목록을 10분 넘게 못 받음 · 그 해역 발자취 없음) 아래 종전 방식(MMIS 목록)으로 그린다.
     //   ★이 길은 MMIS 를 전혀 쓰지 않는다(원문 PDF 주소도 통보문 자료만으로 만든다) — 사용자 2026-11-18 「나중에는 mmis를 코드에서 주석처리하거나 삭제할 예정 …
-    //     mmis와 엮이면 안될 것」. 나중에 MMIS 를 걷어낼 때는 이 try 블록 **아래의** 종전 방식 덩어리만 지우면 된다(이 블록은 그대로).
-    //   종전 방식의 알려진 한계: 자식(연안/평수) 통보문은 기간 없이 전부 나오고, 새 발표/예비 줄이 목록에 없으면 끝난 주기가 샌다.
+    //     mmis와 엮이면 안될 것」.
+    //   [MMIS 대체 경로 삭제 2027-01-02] 종전에는 발자취를 못 줄 때(null) MMIS 목록으로 그렸다. 이제 null 의 까닭을 갈라 답한다:
+    //     · 통보문을 지금 믿을 수 없음(계산 전 · 목록을 10분 넘게 못 받음 · 끊긴 동안을 보충하는 중 — bulletin_status.listsFresh) → 503 + stale:true.
+    //       화면은 「지금 불러오지 못하고 있다」고 말한다(휴대폰 alert_history.js). PC(pc_warn.js)는 앞서 받은 목록을 그대로 두고 곧 다시 묻는다.
+    //       없으면: 못 받는 동안 「통보문이 없습니다」로 보여, 통보문이 없는 특보인 줄 안다.
+    //     · 그 밖(그 해역의 발자취가 없음 · 해역 이름이 아님) → 빈 목록(「통보문이 없습니다」).
     try {
         const bs = require('../services/bulletin_status');
         const dm = bs.zoneBulletins(zone, bs.read(), require('../services/bulletin_watch').bulletins());
@@ -1239,192 +1157,11 @@ router.get('/api/zone-bulletins', async (req, res) => {
             await bs.keepLivePdf(dm.bulletins.filter((it) => !it.viewUrl), _pdfExists);   // PDF 가 아직 안 올라온 줄은 본문 글로
             return res.json({ zone, count: dm.bulletins.length, bulletins: dm.bulletins, cut: dm.cut, source: 'bulletin' });
         }
+        if (!bs.listsFresh()) return res.status(503).json({ zone, error: '통보문을 지금 받아 오지 못하고 있습니다', bulletins: [], stale: true, source: 'bulletin' });
+        return res.json({ zone, count: 0, bulletins: [], source: 'bulletin' });
     } catch (e) {
-        console.warn('[zone-bulletins] 통보문 기준 발자취 실패 — 종전 방식(MMIS 목록)으로 그린다:', e && e.message);
-    }
-    try {
-        const { rows, homeByZone, reportByFile, readyRows } = await _getZoneBulletinData();
-        const z = _zbNorm(zone);
-        // 관할 지방청(통보문이 따라갈 청): PDF 내용검증 정적 매핑이 **실제 지방청**(≠108)이면 그것,
-        //   아니면(=정적값이 108 폴백이거나 미등록) ef/list 빈도 휴리스틱으로 실제 발행 지방청을 복원.
-        //   강원 앞바다처럼 정적 매핑이 108(이름이 105 PDF에 안 보여 폴백)이라도 ef/list 엔 105(강원청)
-        //   행이 있으므로, 108(전국)이 아닌 **지방청 통보문**을 따라가게 한다(발표/발효/예비 공통).
-        const staticHome = ZONE_HOME_OFFICE[z];
-        const regionalOffice =
-            (staticHome && staticHome !== NATIONAL_GO) ? staticHome      // 정적 매핑이 실제 지방청
-            : (homeByZone[z] || staticHome || null);                     // 아니면 빈도 휴리스틱(105 등)
-        // [구역 분할] 전환 뒤 새 두 구역 카드의 통보문은 옛 이름 줄도 받는다 — 기상청이 작업을 마치기 전에는 MMIS 줄이 옛 이름(S1324020)으로 온다.
-        //   없으면: 카드에는 특보가 뜨는데(옛 코드 특보 = 두 구역 모두) 📋 팝업은 「통보문이 없습니다」가 된다(독립 검토 2026-11-24).
-        const _zs = require('../config/zone_split');
-        //   2026-11-28 개편2: 서해중부 새 4구역은 옛 「서해중부안쪽·바깥먼바다」 줄도 받는다(oldNamesOf — 제주도 같은 함수로).
-        const _zbAlso = _zs.oldNamesOf(z);
-        const _zbSame = (nm) => { const n = _zbNorm(nm); return n === z || _zbAlso.includes(n); };
-        // 발효(이벤트) 단위로 묶고, 관할 지방청 > 그 외 지방청 > 전국(108) 순으로 PDF 선택
-        const groups = new Map();   // key -> rows[]
-        for (const r of rows) {
-            if (!_zbSame(r.kor_nm)) continue;
-            const tmFc = String(r.tm_fc || '').trim();
-            const cmd = String(r.warn_cmd_nm || '').trim();
-            const tp = String(r.warn_tp_nm || '').trim();
-            const lvl = String(r.warn_lvl_nm || '').trim();
-            const key = tmFc + '|' + tp + '|' + lvl + '|' + cmd;
-            if (!groups.has(key)) groups.set(key, []);
-            groups.get(key).push(r);
-        }
-        const bulletins = [];
-        for (const cands of groups.values()) {
-            const pick =
-                (regionalOffice && regionalOffice !== NATIONAL_GO
-                    && cands.find((r) => String(r.prdc_go) === regionalOffice)) ||   // 1순위: 관할 지방청
-                cands.find((r) => String(r.prdc_go) !== NATIONAL_GO) ||              // 2순위: 그 외 지방청
-                cands[0];                                                            // 3순위: 전국(108) 최후 폴백
-            const r = pick;
-            const tp = String(r.warn_tp_nm || '').trim();
-            const lvl = String(r.warn_lvl_nm || '').trim();
-            const cmd = String(r.warn_cmd_nm || '').trim();
-            const fileNm = String(r.file_nm || '').trim();
-            bulletins.push({
-                time: String(r.tm_fc || '').trim(),
-                title: (tp + lvl + (cmd ? ' ' + cmd : '')).trim(),
-                cmd: cmd,                                                 // warn_cmd_nm(발표/변경/연장/변경해제/해제) — 해제 판정 권위 신호
-                tp: tp,                                                   // warn_tp_nm(풍랑/태풍) — 종류별 현재 주기 경계 산정용
-                pdfUrl: fileNm ? (MARINE_PDF_HOST + fileNm) : '',
-                file_nm: fileNm,
-                warn_zone_cd: String(r.warn_zone_cd || '').trim(),
-                ed_tm: String(r.ed_tm || '').trim(),                      // [검증됨] ef/list 의 ed_tm = 발효(예정)시각. 미래면 '발표대기'(발표됐으나 발효 전)
-                national: String(r.prdc_go) === NATIONAL_GO,   // true 면 전국 폴백(연안/평수 미포함 가능)
-                childOnly: false                                // ef/list = 부모 통보문
-            });
-        }
-        // [예비특보] warn/ready 의 이 해역 예비특보(발표대기)를 목록에 추가.
-        //   ef/list 엔 없어 빠지던 "최신 예비특보 발표"를 반영. 해상 예비특보는 PDF 가 없으므로
-        //   날씨누리 통보문 페이지로 딥링크한다. 발효 통보문 PDF 와 동일하게 **관할 지방청**
-        //   (stn=home) 통보문을 따라가야 한다 — 전국(108)본엔 연안바다/평수구역(자식)이 안 보이고
-        //   지방청 통보문에만 자식 특보 발효 여부가 표시되기 때문(발효 PDF 와 동일 원리, 실검증:
-        //   stn=184 에 stn=108 과 별개의 지방청 예비특보 통보문 존재). 파라미터 없는 list.do 는
-        //   "종류무관 최신 통보문(날씨해설 등)"을 띄우므로, stn/kind/date 로 좁혀야 정확하다.
-        const prelimStn = regionalOffice || NATIONAL_GO;   // 관할 지방청 우선, 미상이면 전국(108) 폴백
-        for (const r of (readyRows || [])) {
-            if (!_zbSame(r.warn_zone_nm)) continue;
-            const tp = String(r.warn_tp_nm || '').trim();
-            const lvl = String(r.warn_lvl_nm || '').trim();   // 예: '예비특보'
-            const cmd = String(r.warn_cmd_nm || '').trim();   // 예: '발표'
-            const tmFc = String(r.tm_fc || '').trim();        // 예: '2026.06.05 16:00'
-            const ymdDate = (tmFc.match(/^(\d{4})\.(\d{2})\.(\d{2})/) || []);
-            const dateParam = ymdDate.length ? `${ymdDate[1]}-${ymdDate[2]}-${ymdDate[3]}` : '';
-            const prelimUrl = `https://www.weather.go.kr/w/special-report/list.do?stn=${prelimStn}&kind=pwn`
-                + (dateParam ? `&date=${dateParam}` : '');
-            bulletins.push({
-                time: tmFc,
-                title: (tp + (lvl ? ' ' + lvl : '') + (cmd ? ' ' + cmd : '')).trim(),   // '풍랑 예비특보 발표'
-                cmd: cmd,
-                tp: tp,                                                                  // 종류별 현재 주기 경계 산정용(예비도 주기 시작 신호)
-                pdfUrl: '',
-                file_nm: '',
-                webUrl: prelimUrl,
-                national: false,
-                childOnly: false,
-                prelim: true
-            });
-        }
-        // [자식-only 통보문 합집합] (SPEC §8) ef/list 부모 ∪ 크롤러가 매칭·저장한 자식 통보문.
-        //   부모 ef 행이 없는 "자식만 바뀐" 통보문(예: 연안바다 해제)을 목록에 반영.
-        if (childBulletin && typeof childBulletin.getChildBulletinsForZone === 'function') {
-            try {
-                const childBs = childBulletin.getChildBulletinsForZone(zone) || [];
-                for (const cb of childBs) bulletins.push(cb);
-            } catch (e) {
-                console.warn('[zone-bulletins] 자식 통보문 병합 실패 (무영향):', e && e.message);
-            }
-        }
-        // [해제 판정 — 오염 면역] 그 행 자신의 warn_cmd_nm(cmd)이 권위 신호. dedup 보다 먼저
-        //   정의해 "같은 PDF면 발효 통보문 우선" 보존(아래 (2))에 쓴다.
-        const _parseKstMs = (s) => {   // "YYYY.MM.DD HH:mm"(KST) → epoch ms (실패 시 NaN)
-            const m = String(s || '').match(/^(\d{4})[.\-](\d{1,2})[.\-](\d{1,2})\s+(\d{1,2}):(\d{2})/);
-            return m ? Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4] - 9, +m[5]) : NaN;   // KST→UTC
-        };
-        const isRelease = (b) => {
-            const cmd = String(b.cmd || '');
-            if (cmd === '발표' || cmd === '연장') return false;   // 발효 개시/연장 = 해제 아님(공유 제목 오염 면역)
-            if (/해제/.test(cmd)) return true;                    // 변경해제 / 해제 (행 자신의 명령)
-            if (/해제/.test(b.title || '')) return true;          // cmd 미상(자식 등) 대비 — 자기 제목만
-            return false;                                         // 공유 PDF 제목으론 해제 판정 안 함
-        };
-        // file_nm 기준 dedup — 같은 PDF 가 ef(부모)·자식 양쪽으로 들어오면 1건으로. file_nm
-        //   없는 항목(ef 폴백 등)은 time|title 로 보조 dedup.
-        //   보존 우선순위:
-        //     (1) 발효 통보문(비-해제) > 해제 — 해제는 화면에서 숨기므로(아래 alive 필터), 같은
-        //         PDF 에 발효 발표와 해제가 섞이면 발표를 잃지 않게 발표를 보존. 이로써
-        //         (a) 격하 시 '변경해제'+새 등급 '발표'가 같은 file_nm 이라 발표가 사라져 빈
-        //         리스트가 되던 경로[검토 C], (b) 자식 '해제'와 부모 '발표'가 같은 file_nm 일 때
-        //         자식 우선 때문에 부모 발표가 가려지던 경로[검토 잔여]를 함께 막는다.
-        //     (2) 같은 해제상태면 자식(연안/평수 세부 포함) > 부모.
-        const seen = new Map();
-        for (const b of bulletins) {
-            const k = b.file_nm ? ('f:' + b.file_nm) : ('t:' + b.time + '|' + b.title);
-            const prev = seen.get(k);
-            if (!prev) { seen.set(k, b); continue; }
-            const prevR = isRelease(prev), bR = isRelease(b);
-            if (prevR !== bR) {
-                if (prevR && !bR) seen.set(k, b);                       // (1) 해제(prev) → 발효(b) 로 교체
-                // else: prev=발효, b=해제 → prev 유지
-            } else if (!prev.childOnly && b.childOnly) {
-                seen.set(k, b);                                         // (2) 같은 해제상태 → 자식 우선
-            }
-        }
-        const merged = Array.from(seen.values());
-        merged.sort((a, b) => (a.time < b.time ? 1 : (a.time > b.time ? -1 : 0)));   // 최신 발표 우선
-        // [현재 살아있는 특보의 통보문만 누적]
-        //   이 모달은 "지금 살아있는 해역"에서만 열린다 — 특보가 해제되면 그 해역은 메인
-        //   아코디언(appState.alerts = 활성/다가오는 것만, render.js createAlertElement)에서
-        //   빠지고 📋 버튼도 사라지기 때문이다. 라우트가 "살아있나"를 다시 판정할 필요는 없고,
-        //   ef/list 30일 이력에 섞여 들어오는 "이미 끝난 과거 주기"만 걸러내면 된다.
-        //
-        //   [현재 주기 경계 = 그 종류의 가장 최근 '발표' 시각]
-        //   KMA 코딩상 cmd='발표' 는 "특보 신규 발효 개시"다(격상/격하=변경/변경해제, 연장=연장,
-        //   해제=해제/변경). 한 (해역·종류)의 특보는 새로 시작될 때만 '발표'로 찍히므로, 그 종류의
-        //   "가장 최근 발표 시각" 이상이 현재 주기, 그 이전은 이미 끝난 과거 주기다.
-        //   이 방식은 ntfctn 통보문 제목(해역 식별자 없음 → 공유제목 '해제' 오염)에 의존하지 않고,
-        //   ef 가 다중해역 해제를 해역별 '변경'으로 오코딩(예: 제06-21/39호)해도 그 다음 새 '발표'가
-        //   경계가 되어 과거 주기를 자동으로 잘라낸다. 해제 효력시각이 바뀌어도(예고 10시→20시)
-        //   재발표 시점이 경계라 영향이 없다.
-        //   • warn_tp 별로 경계를 따로 둔다 — 한 해역에 풍랑·태풍이 공존해도 서로 안 자른다.
-        //   • 주기 시작 신호 = '발표'(발효 개시) 또는 '예비특보'(다가오는 새 주기 시작). 예비를
-        //     포함하는 이유: 직전 주기가 '변경'-코딩 해제로 끝나고(명시적 '해제' 없음) 아직 새
-        //     '발표' 전인데 새 예비특보만 뜬 GAP 상태에서, 경계가 죽은 과거 주기의 '발표'를
-        //     가리켜 과거 통보문이 누수되던 문제를 막는다. 새 예비가 과거 발표보다 나중이면
-        //     예비 시각이 경계가 되어 과거 주기를 잘라낸다. [회귀검토 B]
-        //   • 자식(연안/평수)은 cmd/tp 가 없어 경계 산정에 기여하지 않고 항상 표시(아래).
-        const cycleStartByTp = {};   // warn_tp → 가장 최근 '주기 시작'(발표 또는 예비) 시각(ms)
-        for (const b of merged) {
-            if (String(b.cmd || '') !== '발표' && !b.prelim) continue;   // 발표 또는 예비특보만
-            const t = _parseKstMs(b.time);
-            if (isNaN(t)) continue;
-            const tp = b.tp || '';
-            if (!(tp in cycleStartByTp) || t > cycleStartByTp[tp]) cycleStartByTp[tp] = t;
-        }
-        const inCurrentCycle = (b) => {
-            const start = cycleStartByTp[b.tp || ''];
-            // 그 종류의 주기 시작(발표/예비)이 30일 창에 하나도 없다 = 그 종류 특보의 시작이
-            //   창 이전이고 창 안엔 종료 꼬리(변경/변경해제/해제)만 남은 "이미 끝난 종류"다.
-            //   표시하지 않는다. (예: 남해동부 태풍 — 발표는 창 밖(5월), 창엔 06.02~03 변경해제/
-            //   변경만 → 죽은 태풍이 새어나오던 문제) [후속수정]
-            if (start == null) return false;
-            const t = _parseKstMs(b.time);
-            return isNaN(t) ? true : t >= start;             // 발표/예비 시각 이상 = 현재 주기
-        };
-        const alive = merged.filter((b) => {
-            if (b.prelim) return true;                       // 예비특보(warn/ready) — 현재 신호, 항상
-            if (isRelease(b)) return false;                  // 해제/변경해제 통보문은 화면에서 숨김
-            if (b.childOnly) return true;                    // 자식-only(연안/평수) — 크롤러 큐레이션
-            return inCurrentCycle(b);                         // 부모 ef 통보문 — 현재 주기(최근 발표 이후)만
-        });
-        // 각 항목에 통보문 호수(제XX호) 부착 — 같은 file_nm 의 ntfctn 제목에서 추출.
-        for (const b of alive) b.reportNo = (reportByFile && reportByFile[b.file_nm]) || '';
-        res.json({ zone, count: alive.length, bulletins: alive.slice(0, 50) });
-    } catch (e) {
-        console.error('[zone-bulletins] ef/list 조회 실패:', e && e.message);
-        res.status(502).json({ error: '통보문 조회 실패', bulletins: [] });
+        console.warn('[zone-bulletins] 통보문 발자취를 만들지 못함:', e && e.message);
+        res.status(500).json({ zone, error: '통보문 조회 실패', bulletins: [] });
     }
 });
 

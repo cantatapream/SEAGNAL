@@ -280,7 +280,7 @@ console.log('\n[4-2] 관리자 알림 → 관리자 센터 안의 그 화면·�
     // 선택자가 실제 화면 코드와 맞는가(화면 단추 모양을 바꾸면 여기서 걸린다)
     const adminJs = read('client/js/admin/admin.js'), reportJs = read('client/js/admin/admin_report.js'), aiJs = read('client/js/ai-chat/ai_chat.js');
     ok('㊾ 선택자 ↔ 관리자 센터 원본: 특보 관리 상위 탭·수집 오류 작은 탭·AI 작은 탭·점검 작은 탭·대화·신고 작은 탭',
-        /class="alert-top-tab" data-tab="\$\{t\.id\}"/.test(adminJs) && ['bulletin-watch', 'error-log', 'error-list'].every((id) => adminJs.includes("id: '" + id + "'"))
+        /class="alert-top-tab" data-tab="\$\{t\.id\}"/.test(adminJs) && ['bulletin-watch', 'error-list'].every((id) => adminJs.includes("id: '" + id + "'"))
         && /onclick="switchErrorSubTab\('\$\{key\}'\)"/.test(adminJs) && ["tabBtn('review'", "tabBtn('fail'", "tabBtn('dmdw'"].every((x) => adminJs.includes(x))
         && adminJs.includes('<div id="ai-subtab-bar"') && adminJs.includes("'<button data-aisub=\"' + id + '\"")
         && ['maint-subtab-data', 'maint-subtab-log'].every((id) => adminJs.includes('id="' + id + '"'))

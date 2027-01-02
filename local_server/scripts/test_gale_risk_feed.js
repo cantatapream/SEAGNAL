@@ -40,6 +40,13 @@ const a1 = [B('184', '2026-10-01 10:00', [['주의보 발표', '제주도(추자
     const a2 = a1.concat([B('184', '2026-10-01 14:00', [['경보 변경', '제주도(추자도)', '2026-10-01 16:00', '2일 오전(06시~12시)']])]);
     const rows = F.rowsOf(S.compute(a2, ms('2026-10-01 15:00')).zones);
     ok('발효 중 주의보 + 발효 전 경보 변경 = 두 행(지금 것·기다리는 것)', rows.length === 2 && rows.map((r) => r.lvl).sort().join() === '경보,주의보' && rows.find((r) => r.lvl === '경보').tmEf === '2026.10.01 16:00', rows);
+    ok('기다리는 행은 「다가오는 것」 표식(src …Ready) · 지금 것은 아니다', rows.find((r) => r.lvl === '경보').src === 'bulletinReady' && rows.find((r) => r.lvl === '주의보').src === 'bulletin', rows.map((r) => r.src));
+    ok('발효 시각이 되면 한 행(경보 · 지금 것)', (() => { const r2 = F.rowsOf(S.compute(a2, ms('2026-10-01 16:00')).zones); return r2.length === 1 && r2[0].lvl === '경보' && r2[0].src === 'bulletin'; })());
+    const tyThenGale = [B('184', '2026-08-20 10:00', [['주의보 발표', '제주도(추자도)', '2026-08-20 10:00']], '', '태풍'), B('184', '2026-08-21 04:00', [['주의보 변경', '제주도(추자도)', '2026-08-21 09:00']])];
+    const tz = S.compute(tyThenGale, ms('2026-08-21 05:00')).zones, tr = F.rowsOf(tz);
+    ok('태풍특보 중에 기다리는 강풍: 다가오는 행 하나(지금 발효로 보이지 않는다)', Object.values(tz)[0].kind === '태풍' && !!Object.values(tz)[0].next && tr.length === 1 && tr[0].src === 'bulletinReady' && tr[0].tmEf === '2026.08.21 09:00', [tz, tr]);
+    const inland = F.rowsOf(S.compute([B('109', '2026-10-01 10:00', [['주의보 발표', '경기도(광명)', '2026-10-01 10:00']])], ms('2026-10-01 11:00')).zones);
+    ok('지도용으로 고르지 않은 구역도 쓴다(거르지 않는다)', inland.length === 1 && inland[0].zoneNm === '광명' && !S.SELECTED.has(inland[0].zoneCd), inland);
     const a3 = a2.concat([B('184', '2026-10-02 05:00', [['경보 해제', '제주도(추자도)', '2026-10-02 07:00']])]);
     const rel = F.rowsOf(S.compute(a3, ms('2026-10-02 06:00')).zones);
     ok('해제 통보문이 나온 특보: 해제 예고 칸에 그 해제 시각(분 단위)', rel.length === 1 && rel[0].lvl === '경보' && rel[0].clrNtcTm === '2026.10.02 07:00', rel);
@@ -72,6 +79,10 @@ console.log('\n[2] 쓰기 — 바뀔 때만 본문, 확인 시각은 매번, 못
     F._resetForTest();
     const r7 = F.save({ watch: watchOf([B('184', '2026-10-01 10:00', [['주의보 발표', '제주도(없는구역)', '2026-10-01 10:00']])], now + 360e3), dir, now: now + 360e3 });
     ok('모르는 구역 이름은 개수를 돌려준다(조용히 넘기지 않는다)', r7.unknown === 1 && r7.count === 0, r7);
+    // 계산이 던지면 확인 시각을 새로 쓰지 않는다 — 쓰면 계산이 계속 실패해도 옛 강풍이 「정상」으로 보인다(독립 검토 2027-01-02)
+    const before = beat(dir); let threw = '';
+    try { F.save({ status: { STALE_MS: S.STALE_MS, compute: () => { throw new Error('계산 고장'); } }, watch: watchOf(a1, now + 420e3), dir, now: now + 420e3 }); } catch (e) { threw = e.message; }
+    ok('계산이 던지면: 그대로 던지고(스케줄러가 「안 됨」으로 적는다) 확인 시각·본문은 그대로', threw === '계산 고장' && beat(dir) === before && read(dir).savedAt !== new Date(now + 420e3).toISOString(), [threw, before, beat(dir)]);
     fs.rmSync(dir, { recursive: true, force: true });
 }
 
@@ -113,7 +124,26 @@ console.log('\n[4] 끝에서 끝까지 — 통보문 → 쓰기 → 위험예측
     // 10분 뒤 — 확인 시각이 그대로면 낡음
     const late = createStore({ dir: trisk, dataDir: tdata, configDir: tcfg, clientDir: tcl, clock: () => now + 11 * 60e3 });
     ok('확인 시각이 10분 넘게 멈추면 위험예측이 강풍을 「낡음」으로 본다 — 안내에서 빼고 자료 없음을 알린다', late.sources(true).gale.status === 'stale' && !late.coastWarnings('one').warnings.some((x) => x.type === '강풍'), late.sources(true).gale);
+    // 발효 전인 경보 변경(16시) — 15시에는 발효 쪽에 주의보만, 경보는 다가오는 쪽에(지금 「강풍경보 발효」로 보이지 않는다)
+    const a2e = a1.concat([B('184', '2026-10-01 14:00', [['경보 변경', '제주도(추자도)', '2026-10-01 16:00', '2일 오전(06시~12시)']])]), n2 = ms('2026-10-01 15:00');
+    F._resetForTest(); F.save({ watch: watchOf(a2e, n2 - 30e3), dir: tdata, now: n2 });
+    const st2 = createStore({ dir: trisk, dataDir: tdata, configDir: tcfg, clientDir: tcl, clock: () => n2 });
+    const wn = (st2.coastDetail('one', '2026-10-01T15:00:00+09:00').notices || []).find((x) => x.key === 'warning') || {};
+    ok('발효 전인 경보 변경: 발효 쪽은 「강풍주의보」뿐 · 「강풍경보」는 다가오는 쪽', JSON.stringify(wn.effective) === '["강풍주의보"]' && JSON.stringify(wn.prelim) === '["강풍경보"]', wn);
     fs.rmSync(td, { recursive: true, force: true });
+}
+
+console.log('\n[4-2] 관광지의 강풍 구역 이름 — 맞는 곳과 안 맞는 곳(알려 둔 빈칸을 숫자로 붙잡아 둔다)');
+{
+    //   위험예측은 관광지의 강풍 구역 이름(risk_spots.galeZone)과 행의 구역 이름이 **글자가 같을 때만** 붙인다(risk_store.galeFor).
+    //   통보문(그리고 종전 MMIS)은 말단 구역 이름(강릉평지·인천남부·제주시북부 …)으로 오는데, 관광지 표에는 부모·옛 이름(강릉·인천·제주시(산지제외) …)이 섞여 있다.
+    //   → 그 관광지에는 강풍이 붙지 않는다. MMIS 때도 같았다(운영 2027-01-02 13:16 KST — 강릉평지·속초평지·삼척평지·제주시북부·울릉도.독도에 강풍주의보가 있는데
+    //     강릉·속초·삼척·제주시(산지제외)·울릉도독도 관광지 상세에는 강풍이 없었고, 영덕·포항·고성평지에는 있었다). 이번 작업에서 고치지 않았다 — 어느 말단 구역으로 볼지는 따로 정할 일.
+    const spots = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'config', 'coastal_safety', 'risk_spots.json'), 'utf8')).spots, nm = (s) => String(s || '').replace(/\./g, '·').replace(/\s/g, '');
+    const leaf = new Set(G.TABLE.filter((z) => z.leaf).map((z) => nm(z.n))), cnt = {};
+    for (const s of spots) if (s.galeZone) cnt[s.galeZone] = (cnt[s.galeZone] || 0) + 1;
+    const hit = Object.keys(cnt).filter((g) => leaf.has(nm(g))), miss = Object.keys(cnt).filter((g) => !leaf.has(nm(g))), sum = (a) => a.reduce((x, g) => x + cnt[g], 0);
+    ok('관광지 1,354곳: 이름 36가지(868곳)는 말단 구역 이름과 맞고, 18가지(485곳)는 안 맞는다 — 숫자가 바뀌면 설계 문서 §13.3 도 고칠 것', spots.length === 1354 && hit.length === 36 && sum(hit) === 868 && miss.length === 18 && sum(miss) === 485, { hit: hit.length, hitSpots: sum(hit), miss: miss.map((g) => g + ':' + cnt[g]) });
 }
 
 console.log('\n[5] 실제 통보문(2년 치 보관 자료) — 쓴 행을 위험예측의 두 시각 풀이가 모두 읽는다');

@@ -558,7 +558,7 @@ const extend = W('제11-3호', '2026-11-14 17:00', { t1: '풍랑주의보 해제
         const live = fs.readFileSync(path.join(__dirname, '..', 'services', 'bulletin_live.js'), 'utf8'), st = fs.readFileSync(path.join(__dirname, '..', 'services', 'bulletin_status.js'), 'utf8'), sch = fs.readFileSync(path.join(__dirname, '..', 'scheduler.js'), 'utf8');
         ok('#14 켠 첫 회차의 「다시 읽어 맞추기」는 결정을 결정한 시각으로 거른다(decide.active(ms))', /status\.compute\(list, ms, cands, decide\.active\(ms\)\)/.test(live));
         ok('매분 계산이 결정을 넣는다 · 결정을 못 읽으면 감싸 삼키지 않는다', /const t = now\(\);[\s\S]{0,200}compute\(list, t, cands, decide\.active\(t\)\)/.test(st) && !/try\s*\{[^}]*decide\.active/.test(st));
-        ok('매분 새 건 알림을 부른다(비교 기록 뒤)', /bulletin_compare'\)\.run\(\)\)[\s\S]{0,300}bulletin_admin_decide'\)\.notifyNew\(\)/.test(sch));
+        ok('매분 새 건 알림을 부른다(통보문 특보 기록 뒤 — 기록이 던져도 제 try…catch 로 막혀 알림까지 간다)', /try \{ require\('\.\/services\/bulletin_journal'\)\.run\(\); \} catch \(err\) \{[^\n]*\n[\s\S]{0,300}bulletin_admin_decide'\)\.notifyNew\(\)/.test(sch));
     }
 
     console.log(`\n결과: ${pass} PASS / ${fail} FAIL`);

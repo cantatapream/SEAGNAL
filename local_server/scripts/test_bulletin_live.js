@@ -212,7 +212,7 @@ const tmp = () => path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'bl_')), 'stat
         ok('나무 쓰기: previous·current 를 그대로 쓰고 옛 파일의 메타는 지킨다', w.previous.a === 1 && w.current.b === 2 && w.lastReportId === 'keep' && w.pendingRetries.a === 1 && !!w.updatedAt, w);
         ok('그림자 파일은 앱 파일과 다른 이름', C._WEATHER_ALERTS_MMIS_FILE !== C._WEATHER_ALERTS_FILE && /weather_alerts_mmis\.json$/.test(C._WEATHER_ALERTS_MMIS_FILE));
         const sch = fs.readFileSync(path.join(__dirname, '..', 'scheduler.js'), 'utf8');
-        ok('스케줄: 통보문 기준 계산 다음에 실행기를 부르고, 그다음에 비교 기록', /return require\('\.\/services\/bulletin_live'\)\.tick\(st\)\.catch\([\s\S]{0,120}\)\s*;\s*\}\)\s*\.then\(\(r\) => reportBulletin\([^\n]*\n\s*\.then\(\(\) => require\('\.\/services\/bulletin_compare'\)\.run\(\)\)/.test(sch));
+        ok('스케줄: 통보문 기준 계산 다음에 실행기를 부르고, 그다음에 통보문 특보 기록(MMIS 비교 기록은 2027-01-02 부르지 않는다)', /return require\('\.\/services\/bulletin_live'\)\.tick\(st\)\.catch\([\s\S]{0,120}\)\s*;\s*\}\)\s*\.then\(\(r\) => reportBulletin\([^\n]*\n(?:\s*\/\/[^\n]*\n)*\s*\.then\(\(\) => \{ try \{ require\('\.\/services\/bulletin_journal'\)\.run\(\); \}/.test(sch) && !/require\('\.\/services\/bulletin_compare'\)/.test(sch.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '')));
         const ps = fs.readFileSync(path.join(__dirname, '..', 'push_sender.js'), 'utf8');
         ok('발송기: 묶음 보내기는 점검 모드면 안 보내고, 빈 묶음이면 미발송분 재시도 · MMIS 길과 같은 보내기 함수를 쓴다', /async function sendGroups\(groupList, options = \{\}\) \{\s+if \(!groupList \|\| groupList\.length === 0\) return await retryPendingPushes\(\);\s+if \(isPushBlocked\(\)\)/.test(ps) && /return await _sendGroupList\(groupKeys\.map/.test(ps) && /return await _sendGroupList\(groupList\.map/.test(ps));
         const bc = fs.readFileSync(path.join(__dirname, '..', 'services', 'bulletin_compare.js'), 'utf8');
@@ -246,6 +246,8 @@ const tmp = () => path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'bl_')), 'stat
         ok('글: 정상이면 「정상 · 마지막 계산」 · 늦어지면 까닭(「정상」은 안 적는다) · 최근 보낸 푸시(새것이 위)', /정상<\/b> · 마지막 계산 /.test(t1.head) && t1.log === '' && !/정상/.test(t2.head) && /fa-clock" aria-hidden="true"><\/i> 특보 확인 늦어짐\(앱에 안내 띠\) — 통보문 목록을 10분 넘게 못 받음/.test(t2.head) && t2.log.indexOf('publish') < t2.log.indexOf('기준선만'), [t1, t2]);
         const t3 = win.__bwSourceText({ delay: { delayed: true, why: '통보문 기준 계산이 10분 넘게 멈춤' }, watchEnabled: false, log: [] });
         ok('글: 계산한 적이 없으면 「아직 없음」 · 관찰기가 꺼져 있으면 그렇게 적는다', /마지막 계산 아직 없음/.test(t3.head) && /통보문 관찰기가 꺼져 있습니다/.test(t3.head), t3.head);
+        const t4 = win.__bwSourceText({ delay: { delayed: false }, log: [] }), t5 = win.__bwSourceText({ lastOkMs: T, log: [] });
+        ok('글: 계산한 기록이 없거나 늦어짐 칸이 없으면 「정상」이라고 적지 않는다(확인 안 됨)', !/정상/.test(t4.head) && /확인 안 됨/.test(t4.head) && !/정상/.test(t5.head) && /확인 안 됨/.test(t5.head), [t4.head, t5.head]);
         ok('화면: 기준을 바꾸는 버튼·MMIS 비교 줄이 없다', !/__bwSource\(|window\.confirm|기준으로 (바꾸기|되돌리기)|diffText/.test(src) && !win.__bwSource);
         {   // 오류 응답을 「정상」으로 그리지 않는다(전체 재검토 2026-11-30) — 가짜 fetch·가짜 DOM 으로 refreshSource 를 실제로 돌린다
             const draw = async (status, body) => {
@@ -256,11 +258,11 @@ const tmp = () => path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'bl_')), 'stat
                 w2.__bwRefreshSource(); await new Promise((r) => setTimeout(r, 20));
                 return els['bw-source-status'].innerHTML;
             };
-            const e401 = await draw(401, { error: 'Unauthorized' }), e500 = await draw(500, { ok: false, error: '고장' }), e200 = await draw(200, {}), okb = await draw(200, { ok: true, lastOkMs: T, delay: {}, log: [] });
+            const e401 = await draw(401, { error: 'Unauthorized' }), e500 = await draw(500, { ok: false, error: '고장' }), e200 = await draw(200, {}), okb = await draw(200, { ok: true, lastOkMs: T, delay: { delayed: false }, log: [] });   // 서버가 주는 꼴 그대로(bulletin_live.delay → {delayed:false})
             ok('칸: 오류 응답(401·500)·빈 응답은 「상태를 불러오지 못했습니다」 — 「정상」이라고 그리지 않는다 · 정상 응답은 「정상」', /불러오지 못했습니다/.test(e401) && /관리자 로그인이 필요/.test(e401) && !/정상/.test(e401) && /불러오지 못했습니다/.test(e500) && !/정상/.test(e500) && /불러오지 못했습니다/.test(e200) && /정상<\/b> · 마지막 계산/.test(okb), [e401, e500, e200, okb.slice(0, 80)]);
         }
         const html = fs.readFileSync(path.join(__dirname, '..', '..', 'client', 'index2.html'), 'utf8');
-        ok('화면 스크립트 주소에 새 버전 표시', /admin_bulletin_watch\.js\?v=(Delay_20261227|Fixed_20270102)/.test(html));
+        ok('화면 스크립트 주소에 새 버전 표시', /admin_bulletin_watch\.js\?v=(Delay_20261227|Fixed_20270102|Journal_20270102|Journal2_20270102)/.test(html));
     }
 
     console.log(`\n결과: ${pass} PASS / ${fail} FAIL`);

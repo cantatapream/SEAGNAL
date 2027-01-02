@@ -261,7 +261,7 @@ console.log('D. 지금 다른 곳 표(diffSnapshot) — 부모별 묶음·칸별
     ok('「왜?」 틀 고르기: 예비 시간대만 · 해제 예고만(발표 시각이 같으면 앞뒤 말 없음)', W(P('x', 'yebi', '예비'), P('x', 'yebi', '예비', { tmEf: '2026년 11월 16일 오후(12시~18시)' })).text === '종류는 같고 예비특보 시간대만 다릅니다(MMIS 16일 오전(06시~12시) · 통보문 16일 오후(12시~18시)).' && seo.why.id === 'clr' && seo.why.text === '특보는 같고 해제 예고 시각만 다릅니다(MMIS 15일 오후(12시~15시) · 통보문 15일 밤(21시~24시)).');
 }
 
-console.log('E. GET /api/admin/bulletin-status 에 diff');
+console.log('E. GET /api/admin/bulletin-status — diff 칸 없음(2027-01-02)');
 {
     const { createRouter } = require('../routes/bulletin_watch');
     const X = { atMs: 1, count: 2, zones: [] };
@@ -272,8 +272,8 @@ console.log('E. GET /api/admin/bulletin-status 에 diff');
         layer.route.stack.at(-1).handle({ query: {} }, res);
         return res.body;
     };
-    ok('응답에 diff(마지막 비교의 다른 곳 표) — 기존 칸은 그대로', call(X).diff === X && call(X).bulletins === 3 && call(X).source === 'BULLETIN');
-    ok('비교 전이면 diff: null', call(null).diff === null);
+    ok('응답에 diff 칸이 없다(2027-01-02 MMIS 비교를 멈춤 — 비교 쪽에 무엇이 있어도 싣지 않는다) · 기존 칸은 그대로', !('diff' in call(X)) && call(X).bulletins === 3 && call(X).source === 'BULLETIN');
+    ok('비교 전이어도 같다', !('diff' in call(null)));
 }
 
 console.log('C. 메인 [MMIS][통보문] 버튼 — 없앴다(2026-11-30) · 자식만 특보 카드');

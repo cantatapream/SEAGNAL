@@ -6,7 +6,7 @@
           건 화면(#m=bitem.<건 열쇠>) = ⓪통보문과 지금 앱 견주기 · ①무슨 건인가 · 원문 · ②구역별 지금 상태 · ③결정하기(1 해역 → 2 조치 → 3 일시 → 미리보기) ·
           아래 줄 [미리보기] → [반영](미리보기를 본 뒤에만) · [조치 필요 없음]. 반영 · 되돌리기 · 조치 필요 없음은 한 번 더 묻는다(관리자 센터와 같다).
           ⚠[반영]은 실제 사용자의 특보 화면 · 푸시를 바꾼다 — 서버가 미리보기 때의 서명(sig)이 같을 때만 받는다(미리보기와 다른 것은 반영되지 않는다).
-          특보 기준 스위치(MMIS/통보문) · 기록 내려받기는 관리자 센터 화면으로 넘긴다(드물고, 실제 푸시 출처를 바꾸는 일이라 원래 화면 그대로).
+          통보문 특보 상태 · 기록 내려받기는 관리자 센터 화면으로 넘긴다(드물게 쓰는 일이라 원래 화면 그대로. 종전의 특보 기준 스위치(MMIS/통보문)는 2027-01-02 통보문으로 고정하며 없앴다).
   [연계]
    - 서버 API : GET /api/admin/bulletin-decide/list · GET …/item?key= · POST …/preview · …/apply · …/dismiss · …/undo
                 (local_server/routes/bulletin_watch.js · services/bulletin_admin_decide.js — 관리자 열쇠 X-Admin-Token. 거절은 200 + {ok:false, error})
@@ -106,7 +106,7 @@ function drawBulletin(box) {
     const paint = () => {
         const note = el('p', 'card clmsg', K.note); note.id = 'bl-note'; note.hidden = !K.note;
         const refresh = Object.assign(el('button', 'quiet', '새로 고침'), { type: 'button', onclick: () => { K.note = ''; drawBulletin(box); } });
-        const more = Object.assign(el('button', 'quiet', '특보 기준(MMIS · 통보문) · 관찰 기록 내려받기 · 관리자 센터에서 ›'), { type: 'button', onclick: () => openFrame('alert.bulletin-watch') });
+        const more = Object.assign(el('button', 'quiet', '통보문 특보 상태 · 관찰 기록 내려받기 · 관리자 센터에서 ›'), { type: 'button', onclick: () => openFrame('alert.bulletin-watch') });
         const j = K.list;
         if (!j) {
             box.replaceChildren(note, card('', K.err ? [el('p', 'big', '통보문 확인 목록을 받지 못했습니다'), el('p', 'sub', K.err), el('p', 'sub', '확인할 것이 없다는 뜻이 아닙니다.'), el('div', 'row', null, [Object.assign(el('button', 'main', '다시 받기'), { type: 'button', onclick: () => drawBulletin(box) })])] : [el('p', 'sub', '불러오는 중…')]), more);

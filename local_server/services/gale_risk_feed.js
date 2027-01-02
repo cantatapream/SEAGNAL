@@ -38,6 +38,10 @@ function stamp(ms) {
 
 /**
  * 강풍 계산 결과 → 위험예측이 읽는 행. 구역마다 지금 것과 기다리는 것(발효 전인 등급 변경) 가운데 **강풍인 것만**.
+ *   기다리는 것은 src 를 'bulletinReady' 로 적는다 — 위험예측(risk_store.galeFor)이 「…Ready」 행을 **다가오는 것**(예비 쪽 목록 · 그 발효 시각부터)으로 읽는다.
+ *   없으면: 위험예측은 예비가 아닌 행을 발효 시각과 상관없이 「지금 발효」로 읽어, 주의보 중에 다음 날 03시 경보 변경이 오면 그 자리에서 「강풍경보 발효」가 된다(독립 검토 2027-01-02 — 2년 자료에 98번).
+ *   바다 쪽도 같은 규칙이다 — 발효 전인 변경(upcoming)을 예비 쪽 목록으로 보인다(risk_store.warningsFor).
+ *   모든 구역을 쓴다(지도용으로 고른 82곳만이 아니다 — 관광지가 든 구역이 그 밖일 수 있다).
  * 예: rowsOf({ L1090700: { name:'여수', kind:'강풍', level:'경보', efMs:…, clr:'29일 오전(06시~12시)', relMs:0, next:null, tmFc:'2026-11-28 04:00:00.0', cut:false } })
  *     → [{ src:'bulletin', live:true, zoneCd:'L1090700', zoneNm:'여수', lvl:'경보', tmFc:'2026.11.28 04:00', tmEf:'2026.11.28 06:00', tmEd:'', clrNtcTm:'29일 오전(06시~12시)' }]
  * @param {Object<string, object>} zones gale_status.compute(…).zones
@@ -47,17 +51,17 @@ function stamp(ms) {
 function rowsOf(zones) {
     const out = [];
     for (const [id, z] of Object.entries(zones || {})) {
-        const one = (w, rel, cut) => {
+        const one = (w, rel, cut, wait) => {
             if (!w || w.kind !== '강풍') return;
             const fc = Date.parse(String(w.tmFc || '').slice(0, 19).replace(' ', 'T') + '+09:00');
             out.push({
-                src: 'bulletin', live: true, zoneCd: id, zoneNm: z.name, lvl: w.level,
+                src: wait ? 'bulletinReady' : 'bulletin', live: true, zoneCd: id, zoneNm: z.name, lvl: w.level,
                 tmFc: cut || !Number.isFinite(fc) ? '' : stamp(fc),   // cut = 보관 기간보다 먼저 시작한 특보 — 그 통보문의 발표 시각은 이 특보의 발표 시각이 아니다
                 tmEf: w.efMs ? stamp(w.efMs) : '', tmEd: '',
                 clrNtcTm: rel ? stamp(rel) : (w.clr || ''),
             });
         };
-        one(z, z.relMs, z.cut); one(z.next, 0, false);
+        one(z, z.relMs, z.cut, false); one(z.next, 0, false, true);
     }
     return out.sort((a, b) => (a.zoneCd + a.lvl + a.tmEf < b.zoneCd + b.lvl + b.tmEf ? -1 : 1));
 }

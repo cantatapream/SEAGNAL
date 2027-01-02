@@ -40,7 +40,7 @@
      * 「앱 안에 띄움」 모양(?bare=1)을 건다 — 관리자 앱이 자기 머리줄(‹ 관리 · 화면 이름)과 아래 탭을 이미 그리므로,
      * 관리자 센터의 겉 머리글(제목·관리자 모드·등록·닫기) · 큰 탭 줄 · 둥근 테두리·그림자를 없애고 안쪽 화면만 화면 가득 보인다.
      * 안쪽(하위 탭·목록·단추)은 그대로다 — 관리자 코드를 따로 한 벌 두지 않는다.
-     * 예: /admin.html?admin=alert.error-log&bare=1 → 「오류 로그」 화면만 화면 가득(겉 「SEAGNAL 통합 관리자 센터」 머리글 없음)
+     * 예: /admin.html?admin=alert.bulletin-watch&bare=1 → 「통보문 관찰」 화면만 화면 가득(겉 「SEAGNAL 통합 관리자 센터」 머리글 없음)
      * [연계] ← 위 주소 읽기(이 파일) / 고치는 모양 → client/style.css 의 #unified-admin-modal · .unified-admin-wrapper · .unified-admin-header · .unified-admin-main-tabs
      *        · 띄우는 쪽 watchdog/public/index.html adminUrl(…, bare)
      */

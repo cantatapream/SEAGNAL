@@ -52,7 +52,6 @@ function adminScreenFor(data) {
     if (k === 'collect_fail') return 'maintenance.data';
     if (k === 'api_key_expiry') return 'api';
     if (t === 'comment_report') return 'report.comment';
-    if (t === 'suspicious_alert') return 'alert.error-log';
     if (k === 'bulletin-decide') return 'alert.bulletin-watch';
     // 자식 해역 백필 안전망·시각 파싱 실패는 화면 목록에 남지 않고 서버 로그에만 남는다(본문도 「fly logs 에서 검색」) → 점검 → 서버로그
     if (t === 'dmdw_backfill_safety_net' || t === 'dmdw_backfill_parse_fail') return 'maintenance.log';
@@ -76,7 +75,7 @@ function adminAppScreenFor(data) {
 
 // 특보와 이어진 수집 항목(services/collect_fail_alert.js ITEMS 의 열쇠) — 이 항목의 수집 실패는 「특보」 묶음이다. 나머지(너울·부이·해수욕장 등)는 「자료와 저장 공간」.
 //   없으면: 특보 수집 실패와 너울 수집 실패가 같은 묶음으로 잡혀, 너울 알림을 끄면 특보 수집 실패 알림도 같이 꺼진다(기능 보고서 다-5).
-const WARN_ITEMS = new Set(['warnings', 'gale', 'bulletins', 'bulletinLive']);
+const WARN_ITEMS = new Set(['gale', 'bulletins', 'bulletinLive']);   // warnings(MMIS 해상 특보)는 2027-01-02 없앰 — services/collect_fail_alert.js
 
 /**
  * 관리자 앱으로 넘기는 알림의 「묶음」과 「급함」을 정한다 — 관리자 앱 설정에서 묶음마다 「울림 / 목록에만」을 고를 때 쓴다(관리자 앱 다-5 · 4-21).
@@ -84,9 +83,9 @@ const WARN_ITEMS = new Set(['warnings', 'gale', 'bulletins', 'bulletinLive']);
  * 급함(urgent): 특보 묶음 가운데 「복구」가 아닌 것 — 특보 자료가 안 들어옴 · 방재기상플랫폼 로그인 실패 · 통보문 확인 필요 · 자식 해역 특보 오류 등.
  *   급함은 「끄면 안 되는 것」이라는 표시일 뿐이다. 어떻게 울릴지는 관리자 앱(감시자)이 정한다.
  * 예: adminGroupFor({ type: 'admin_chat' }) → { group: 'chat', urgent: false }
- *     adminGroupFor({ kind: 'collect_fail', item: 'warnings', phase: 'fail' }) → { group: 'warn', urgent: true }
+ *     adminGroupFor({ kind: 'collect_fail', item: 'bulletinLive', phase: 'fail' }) → { group: 'warn', urgent: true }
  *     adminGroupFor({ kind: 'collect_fail', item: 'swell', phase: 'fail' }) → { group: 'data', urgent: false }
- *     adminGroupFor({ kind: 'collect_fail', item: 'warnings', phase: 'recover' }) → { group: 'warn', urgent: false }
+ *     adminGroupFor({ kind: 'collect_fail', item: 'bulletinLive', phase: 'recover' }) → { group: 'warn', urgent: false }
  * @param {object} data sendAdminPush 의 data
  * @returns {{group:'chat'|'claude'|'warn'|'data'|'etc', urgent:boolean}}
  * [연계] ← forwardToAdminApp · scripts/test_watchdog_server_values.js / → adminScreenFor(특보 화면 열쇠 'alert.*' 로도 가른다)
