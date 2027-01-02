@@ -30,7 +30,7 @@ function coastTimeline(now){return T.timeline(now,3,2,21);}
 /** 화면은 원본을 읽고 오류 감시는 readData/metadataOnly로 같은 신선도 규칙만 재사용한다.
  * 폴더 안 실제 자료를 읽는 저장소를 만든다. 예: 검사에서는 임시자료만 읽는다. @param {object} options @returns {object} [연계] ← API/검사 */
 function createStore({dir=io.DEFAULT_DIR,dataDir=path.join(ROOT,'data'),configDir=path.join(ROOT,'config','coastal_safety'),clientDir=CLIENT,clock=Date.now,readData=io.read,metadataOnly=false}={}){
-    let loadedAt=-Infinity,loadedDay=null,inputVersion=0,inputSignature=null,cache={},staticTable=null,landZones=null,coastAccidents=null;
+    let loadedAt=-Infinity,loadedDay=null,inputVersion=0,inputSignature=null,cache={},staticTable=null,galeZones=null,coastAccidents=null;
     // coastSlots: 연안 한 칸(시각)의 관광지별 점수(Float64Array, 관광지 표 순서) — 하루 값(coastDayFrame, T24)이 오늘·내일을 오가도 칸마다 1,354곳을 다시 세지 않게.
     //   오늘·내일 칸은 많아야 13개(지금 칸 + 오늘 남은 칸 + 내일 8칸)라 16개를 둔다(한 칸 약 11KB). 프레임 캐시(8개)로는 내일 8칸만으로 꽉 차 서로 밀어낸다.
     const detailCache=new Map(),frameCache=new Map(),fileCache=new Map(),coastSlots=new Map();
@@ -62,7 +62,7 @@ function createStore({dir=io.DEFAULT_DIR,dataDir=path.join(ROOT,'data'),configDi
         const files=['weather_alerts.json','gale_warnings.json','zone_forecasts.json','ripcurrent_index.json','swell_smallzone.json.gz'].map(f=>path.join(dataDir,f));
         files.push(...['sea_traffic.json.gz','sea_accident.json.gz','accident_status.json','accident_quota.json','tour_concentration.json','sea_cells.json','events_status.json','congestion_status.json','tourConcentration_status.json','gale_status.json','congestion_quota.json','tourConcentration_quota.json'].map(f=>path.join(dir,f)));
         for(const month of visibleMonths)for(const suffix of ['.json','_status.json'])files.push(path.join(dir,'events_'+month.replace('-','')+suffix));
-        if(!metadataOnly)files.push(path.join(configDir,'risk_spots.json'),path.join(clientDir,'assets','warn_zones_land_coastal.geojson'),path.join(configDir,'coast_accidents.json'));
+        if(!metadataOnly)files.push(path.join(configDir,'risk_spots.json'),path.join(configDir,'risk_spot_gale_zones.json'),path.join(configDir,'coast_accidents.json'));
         return files;
     }
     /** 읽기 결과를 30초 공유한다. 예: JSON 손상은 missing이 아니라 error. @returns {object} [연계] ← 모든 GET */
@@ -77,7 +77,7 @@ function createStore({dir=io.DEFAULT_DIR,dataDir=path.join(ROOT,'data'),configDi
             if(previous?.signature===signature)return previous.result;
             const result={data:signature==='[null]'?null:readData(file),exists:signature!=='[null]'};
             fileCache.set(file,{signature,result});return result;};
-        const signature=JSON.stringify(version),changed=signature!==inputSignature;if(changed){inputSignature=signature;inputVersion++;detailCache.clear();frameCache.clear();coastSlots.clear();staticTable=null;landZones=null;coastAccidents=null;}
+        const signature=JSON.stringify(version),changed=signature!==inputSignature;if(changed){inputSignature=signature;inputVersion++;detailCache.clear();frameCache.clear();coastSlots.clear();staticTable=null;galeZones=null;coastAccidents=null;}
         loadedAt=now;loadedDay=today;cache.sourceInfo=null;if(!changed&&cache.warnings)return cache;cache.warningMap=null;
         const read=(name,filename)=>{cache[name]={...readFile(path.join(dataDir,filename))};};
         read('warnings','weather_alerts.json');read('gale','gale_warnings.json');read('zoneForecasts','zone_forecasts.json');read('ripCurrent','ripcurrent_index.json');read('swell','swell_smallzone.json.gz');
@@ -85,7 +85,8 @@ function createStore({dir=io.DEFAULT_DIR,dataDir=path.join(ROOT,'data'),configDi
         cache.events.months={};cache.events.attempts={};cache.events.monthExists={};for(const key of visibleMonths){const file=path.join(dir,'events_'+key.replace('-','')+'.json');cache.events.months[key]=readFile(file).data;cache.events.monthExists[key]=readFile(file).exists;cache.events.attempts[key]=readFile(path.join(dir,'events_'+key.replace('-','')+'_status.json')).data;}
         for(const key of ['congestion','accident','tourConcentration','events','gale'])cache[key].attempt=readFile(path.join(dir,key+'_status.json')).data;
         if(!metadataOnly&&!staticTable)staticTable=readFile(path.join(configDir,'risk_spots.json')).data;
-        if(!metadataOnly&&!landZones)landZones=readFile(path.join(clientDir,'assets','warn_zones_land_coastal.geojson')).data?.features||[];
+        // 관광지 → 강풍 특보구역 번호(2027-01-02 — 이름이 아니라 위치로 정한 표. scripts/build_risk_gale_zones.js 가 만든다). 없으면 강풍을 붙이지 않는다
+        if(!metadataOnly&&!galeZones)galeZones=readFile(path.join(configDir,'risk_spot_gale_zones.json')).data||{spots:{},zoneNames:{}};
         if(!metadataOnly&&!coastAccidents)coastAccidents=loadCoastAccidents(readFile(path.join(configDir,'coast_accidents.json')),staticTable);
         return cache;
     }
@@ -139,9 +140,12 @@ function createStore({dir=io.DEFAULT_DIR,dataDir=path.join(ROOT,'data'),configDi
         const add=(w,source)=>{const state=w.state==='발효'?'발효':'예비';out.push({name:w.type+w.level,type:w.type,level:w.level,state,source,...warnTimes(w,state)});};
         if(sources().warnings.status==='ok')for(const w of warningsFor(warnZoneOf(p),t,false))add(w,'mmis');
         if(sources().gale.status==='ok')for(const w of galeFor(p,t))add(w,'gale');
-        return{zones:{warn:warnZoneOf(p)||null,gale:p.galeZone||null},warnings:out};}
-    /** 관광지 육상강풍을 연결한다. 예: 이름 미일치는 status unmatched로 드러낸다. @param {object} spot @param {string} t @returns {array} [연계] ← coastDetail */
-    function galeFor(spot,t){if(!spot.galeZone)return[];return(cache.gale.data?.rows||[]).filter(r=>r.live&&zoneName(r.zoneNm)===zoneName(spot.galeZone)).map(r=>T.warningAt({...r,type:'강풍',level:r.lvl.includes('경보')?'경보':r.lvl.includes('예비')?'예비':'주의보',preliminary:r.src.endsWith('Ready')||r.lvl.includes('예비')},t,clock(),coastTimeline(clock()).at(-1),{assumePreliminary:false})).filter(Boolean);}
+        return{zones:{warn:warnZoneOf(p)||null,gale:galeZones?.zoneNames?.[galeZones.spots?.[p.id]]||null},warnings:out};}
+    /** 관광지 육상강풍을 연결한다 — 관광지의 강풍 구역 **번호**(risk_spot_gale_zones.json)와 강풍 행의 구역 번호(zoneCd)가 같을 때만.
+     * 이름으로 맞추던 때(2027-01-02 까지)는 485곳이 안 붙고(통보문은 「강릉평지」인데 표는 「강릉」) 48곳이 이름만 같은 다른 지역(강원 고성 ↔ 경남 고성)과 붙었다.
+     * 예: 낙산사(L1022320 양양산지) + 행 {zoneCd:'L1022320',lvl:'주의보'} → [{type:'강풍',level:'주의보',state:'발효',…}] / 표에 없는 관광지 → []
+     * @param {object} spot @param {string} t @returns {array} [연계] ← coastDetail·coastWarnings / 표: scripts/build_risk_gale_zones.js / 행: gale_risk_feed.rowsOf */
+    function galeFor(spot,t){const id=galeZones?.spots?.[spot.id];if(!id)return[];return(cache.gale.data?.rows||[]).filter(r=>r.live&&r.zoneCd===id).map(r=>T.warningAt({...r,type:'강풍',level:r.lvl.includes('경보')?'경보':r.lvl.includes('예비')?'예비':'주의보',preliminary:r.src.endsWith('Ready')||r.lvl.includes('예비')},t,clock(),coastTimeline(clock()).at(-1),{assumePreliminary:false})).filter(Boolean);}
     /** 자료별 성공·낡음·오류를 분리한다. 예: 파일이 있어도 마지막 요청실패는 error. @returns {object} [연계] ← API responses */
     function sources(fresh=false){refresh(fresh);if(cache.sourceInfo)return cache.sourceInfo;const now=clock(),date=io.day(now),out={};
         for(const key of ['warnings','gale','zoneForecasts','swell','ripCurrent','congestion','accident','tourConcentration','events']){
@@ -158,7 +162,7 @@ function createStore({dir=io.DEFAULT_DIR,dataDir=path.join(ROOT,'data'),configDi
             if(c.attempt?.status==='error')status='error';
             out[key]={status,updatedAt:at?T.isoKst(at):null,...(c.attempt?{lastSuccess:timestamp(c.attempt.lastSuccess)?T.isoKst(timestamp(c.attempt.lastSuccess)):null,lastError:c.attempt.lastError||null}:{} )};
         }
-        const names=new Set((landZones||[]).map(z=>zoneName(z.properties.name)));out.gale.checkedAt=cache.gale.attempt?.checkedAt||null;out.gale.savedAt=timestamp(cache.gale.data?.savedAt)?T.isoKst(timestamp(cache.gale.data.savedAt)):null;out.gale.rows=cache.gale.data?.rows?.length||0;out.gale.unmatched=(cache.gale.data?.rows||[]).filter(r=>r.live&&!names.has(zoneName(r.zoneNm))).length;
+        const galeIds=galeZones?.zoneNames||{};out.gale.checkedAt=cache.gale.attempt?.checkedAt||null;out.gale.savedAt=timestamp(cache.gale.data?.savedAt)?T.isoKst(timestamp(cache.gale.data.savedAt)):null;out.gale.rows=cache.gale.data?.rows?.length||0;out.gale.unmatched=(cache.gale.data?.rows||[]).filter(r=>r.live&&!Object.hasOwn(galeIds,r.zoneCd)).length;
         const rip=cache.ripCurrent.data?.places||{};out.ripCurrent.withData=metadataOnly?(cache.ripCurrent.data?._ripWithData||0):Object.values(rip).filter(r=>r.hasData).length;out.ripCurrent.total=metadataOnly?(cache.ripCurrent.data?._ripTotal||0):Object.keys(rip).length;
         const month=Number(date.slice(5,7));if(cache.ripCurrent.data&&out.ripCurrent.withData===0&&(month<6||month>9))out.ripCurrent.status='offseason';
         for(const key of ['congestion','accident','tourConcentration'])out[key].callsToday=io.read(path.join(dir,key+'_quota.json'))?.date===date?io.read(path.join(dir,key+'_quota.json')).calls:0;

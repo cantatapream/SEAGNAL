@@ -106,6 +106,7 @@ try{run({
    const td=fs.mkdtempSync(path.join(os.tmpdir(),'risk-warn-times-')),tdata=path.join(td,'data'),trisk=path.join(td,'risk'),tcfg=path.join(td,'config');
    write(tcfg,'risk_spots.json',{_about:{hash:'test'},spots:[{id:'one',name:'해수욕장',lat:35,lon:129,sgg_name:'부산광역시 중구',major:92,warnZone:'부산앞바다',galeZone:'부산',beach:false,station:null,coastCell:'92-1',ripBeach:null,hazard:{count:0,zones:[]},geometry:{type:'Polygon',coordinates:[]}}]});
    write(tdata,'weather_alerts.json',{updatedAt:new Date(now).toISOString(),current:{남해:{'부산앞바다':{current:{wrnTp:'태풍',wrnLvl:'경보',tmFc:'2026.10.31 10:00',tmEf:'2026.10.31 09:00',clrNtcTm:'1일 새벽(03시~06시)'},upcoming:null,children:{}}}}});
+   write(tcfg,'risk_spot_gale_zones.json',{zoneNames:{L1:'부산'},spots:{one:'L1'}}); // 강풍은 관광지의 구역 번호로 붙인다(2027-01-02)
    write(tdata,'gale_warnings.json',{savedAt:new Date(now).toISOString(),rows:[{src:'warnReady',live:true,zoneCd:'L1',zoneNm:'부산',lvl:'예비',tmFc:'2026.10.31 11:00',tmEf:'31일 밤(21시~24시)',tmEd:'',clrNtcTm:''}]});
    write(trisk,'gale_status.json',{checkedAt:new Date(now).toISOString()});
    write(tdata,'zone_forecasts.json',{updatedAt:new Date(now).toISOString(),data:{92:[]}});
