@@ -56,8 +56,6 @@ jobs:
       GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
       KMA_DMDW_ID: ${{ secrets.KMA_DMDW_ID }}
       KMA_DMDW_PW: ${{ secrets.KMA_DMDW_PW }}
-      MARINE_USER_ID: ${{ secrets.MARINE_USER_ID }}
-      MARINE_USER_PWD: ${{ secrets.MARINE_USER_PWD }}
       ROMS_SERVICE_KEY: ${{ secrets.ROMS_SERVICE_KEY }}
       KAKAO_REST_API_KEY: ${{ secrets.KAKAO_REST_API_KEY }}
       ADMIN_PASSWORD: ${{ secrets.ADMIN_PASSWORD }}

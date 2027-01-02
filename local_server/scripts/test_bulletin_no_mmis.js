@@ -8,14 +8,13 @@
  *       푸시 종류 판정을 bulletin_push.js 로 옮겼다. 사용자 「통보문 기준 수집방식에는 절대 영향을 미치면 안돼」.
  *       이 검사가 없으면: 누가 통보문 쪽에 require('../marine_warning_crawler') 한 줄을 다시 넣어도 아무도 모르고,
  *       MMIS 파일을 지우는 날 통보문이 함께 멈춘다.
+ *       [4단계 2027-01-02] MMIS 수집 파일 8개를 지웠다 — ⑦ 이 「그 파일들이 없고, 서버·검사·감시자 어디에서도 부르지 않는다」를 지킨다
+ *       (지운 파일을 부르는 줄이 하나라도 남으면 서버가 뜨다가 죽는다).
  *
  * [연계]
- *   - 보는 파일 : services/bulletin_*.js · services/gale_status.js 와 그것들이 부르는 파일 전부 · marine_warning_crawler.js(다시 내보내는 이름)
+ *   - 보는 파일 : services/bulletin_*.js · services/gale_status.js 와 그것들이 부르는 파일 전부 · ⑦ 은 local_server 의 모든 .js
  *   - 실행      : node local_server/scripts/test_bulletin_no_mmis.js (scripts/refactor/verify_all.sh SUITES 에 등록)
- *   - 이 검사가 안 보는 것 : routes/weather.js·routes/bulletin_watch.js·routes/admin.js(관리자 창구·📋 팝업의 MMIS 대체 경로)와 scheduler.js —
- *                            수집을 멈추는 단계(설계 bulletin_live.design.md §13 의 3단계)에서 걷어내며 그때 시작 파일에 넣는다.
- *                            글자로 따라갈 수 없는 꼴(require(변수) · require 를 다른 이름에 담기 · import())은 지금 있는 줄만 허용하고 새로 생기면 실패시킨다(③).
- *                            ④(수집기·비교 기록이 공용 파일의 것을 다시 내보내는가)는 그 두 파일을 지우는 4단계에서 함께 지운다.
+ *   - 이 검사가 안 보는 것 : 글자로 따라갈 수 없는 꼴(require(변수) · require 를 다른 이름에 담기 · import())은 지금 있는 줄만 허용하고 새로 생기면 실패시킨다(③).
  *   - 독립 검토 2027-01-02 : 처음 판은 require ('…')(괄호 앞 빈칸) · '…' + '…' · 허용 파일 안의 새 require(변수) · import() · 자료 파일을 직접 읽는 것을
  *                            놓쳤다(복사본에 넣어 재현) → ①의 정규식을 넓히고 ③을 「파일」이 아니라 「줄」 단위 허용으로, ⑥ 자료 파일 이름 검사를 더했다.
  *
@@ -32,13 +31,19 @@ const ok = (name, cond, detail) => { if (cond) { pass++; console.log('  ✅ ' + 
 //   routes/push.js = 실제 발송 창구(/api/push-custom) — push_sender 가 require 가 아니라 HTTP 로 부르므로 따로 넣는다.
 const ENTRY = ['services/bulletin_watch.js', 'services/bulletin_ai_live.js', 'services/bulletin_status.js', 'services/bulletin_escalation.js', 'services/bulletin_escalation_push.js',
     'services/bulletin_docs.js', 'services/bulletin_live.js', 'services/bulletin_admin_decide.js', 'services/bulletin_push.js', 'services/gale_status.js',
-    'push_sender.js', 'services/location_alert_dispatch.js', 'routes/push.js'];
-// MMIS 수집기와 거기에만 딸린 파일 · MMIS↔통보문 비교 기록 · 옛 세대 수집기
-const FORBIDDEN = ['marine_warning_crawler.js', 'services/marine_client.js', 'services/child_bulletin.js', 'services/bulletin_cancel_scanner.js', 'services/gale_warning_store.js',
-    'services/dmdw_push_sender.js', 'services/bulletin_compare.js', 'config/zone_home_office.js', 'weather_alerts_crawler.js', 'dmdw_warn_crawler.js'];
-// MMIS 수집기만 쓰는 자료 파일 — 통보문 쪽이 이 파일을 직접 읽어도 기대는 것이다(require 로는 안 보인다)
+    'push_sender.js', 'services/location_alert_dispatch.js', 'routes/push.js',
+    // [4단계] 통보문 기록 · 강풍 → 위험예측 · 관찰기 창구(3단계에 새로 생겼거나 MMIS 비교를 떼어 낸 파일).
+    //   scheduler.js · routes/weather.js · routes/admin.js 는 넣지 않는다 — 앱 전체(옛 세대 수집기 포함)를 부르는 파일이라 이 묶음의 뜻이 흐려진다. 그 셋은 ⑦ 이 본다.
+    'services/bulletin_journal.js', 'services/gale_risk_feed.js', 'routes/bulletin_watch.js'];
+// [4단계 2027-01-02 지움] MMIS 수집기와 거기에만 딸린 파일 · MMIS↔통보문 비교 기록 · 「MMIS 기준」 스위치
+const GONE = ['marine_warning_crawler.js', 'services/marine_client.js', 'services/child_bulletin.js', 'services/bulletin_cancel_scanner.js', 'services/gale_warning_store.js',
+    'services/bulletin_compare.js', 'config/zone_home_office.js', 'services/warning_source.js'];
+// 아직 있는 옛 세대 수집기(이번 걷어내기 범위 밖) — 통보문 묶음이 부르면 안 된다
+const FORBIDDEN = ['services/dmdw_push_sender.js', 'weather_alerts_crawler.js', 'dmdw_warn_crawler.js'];
+// MMIS 수집기만 쓰던 자료 파일 — 통보문 쪽이 이 파일을 직접 읽어도 기대는 것이다(require 로는 안 보인다).
+//   gale_warnings.json 은 뺐다(2027-01-02 2단계부터 통보문 쪽 services/gale_risk_feed 가 쓰는 파일이다).
 const FORBIDDEN_DATA = ['weather_alerts_mmis.json', 'marine_warning_state.json', 'marine_suspicious_state.json', 'marine_prelim_cancel_verdicts.json', 'marine_child_confirm.json',
-    'marine_pushed_pubs.json', 'marine_clr_confirms.json', 'gale_warnings.json', 'child_bulletin_state.json'];
+    'marine_pushed_pubs.json', 'marine_clr_confirms.json', 'child_bulletin_state.json'];
 // 글자로 따라갈 수 없는 줄 — 지금 있는 것만(셋 다 MMIS 와 무관: pdf-parse 옛 판 경로 · 서비스 계정 열쇠 파일 · 강풍 구역 목록 JSON). 「파일|그 줄」 그대로.
 const DYNAMIC_OK = [
     "regional_forecast_collector.js|const v1Path = require.resolve('pdf-parse', { paths: [path.join(__dirname, '..')] });",
@@ -77,9 +82,9 @@ const chain = (seen, f) => { const out = [f]; for (let p = seen.get(f); p && p !
 
 console.log('── ① 이 검사가 볼 수 있는가(잡는 힘) ──');
 ok('시작 파일·금지 파일이 모두 실제로 있다(이름이 틀려 조용히 통과하지 않게)', ENTRY.concat(FORBIDDEN).every((f) => fs.existsSync(path.join(ROOT, f))), ENTRY.concat(FORBIDDEN).filter((f) => !fs.existsSync(path.join(ROOT, f))));
-const crawlerSeen = closure(['marine_warning_crawler.js']);
-ok('따라가기가 수집기의 부속(marine_client)을 찾는다', crawlerSeen.has('services/marine_client.js'));
-ok('따라가기가 함수 안에서 늦게 부르는 require 도 찾는다(수집기 → warning_source)', crawlerSeen.has('services/warning_source.js'));
+const probe = closure(['services/bulletin_escalation_push.js']);
+ok('따라가기가 맨 위 require 를 찾는다(bulletin_escalation_push → bulletin_watch)', probe.has('services/bulletin_watch.js'));
+ok('따라가기가 함수 안에서 늦게 부르는 require 도 찾는다(bulletin_escalation_push → push_sender)', probe.has('push_sender.js'));
 
 console.log('── ② 통보문 실행 묶음은 MMIS 쪽 파일을 부르지 않는다 ──');
 const seen = closure(ENTRY);
@@ -107,13 +112,10 @@ const dataHits = [];
 for (const f of seen.keys()) { const src = code(fs.readFileSync(path.join(ROOT, f), 'utf8')); for (const d of FORBIDDEN_DATA) if (src.includes(d)) dataHits.push(f + ' ← ' + d); }
 ok('자료 파일 이름 ' + FORBIDDEN_DATA.length + '개가 코드에 없다', dataHits.length === 0, dataHits);
 
-console.log('── ④ 옮긴 것은 한 벌뿐이다(수집기는 공용 파일의 것을 다시 내보낸다) ──');
+console.log('── ④ 공용 파일 ──');
 const T = require('../services/weather_alerts_tree'), N = require('../config/warn_zone_names'), P = require('../services/bulletin_push');
-const C = require('../marine_warning_crawler'), BC = require('../services/bulletin_compare');
-ok('수집기의 해역 이름표 = 공용 표', C.PARENT_TO_CHILDREN === N.PARENT_TO_CHILDREN && C.MMIS_CODE_TO_NAME === N.WARN_ZONE_CODE_TO_NAME);
-ok('수집기의 나무 만들기·파일 쓰기·시각 다듬기·파일 경로 = 공용 함수', C._buildZoneTreeFromSnapshot === T.buildZoneTree && C._writeWeatherAlertsTrees === T.writeTrees && C.normalizeMmisTime === T.normalizeWarnTime && C._WEATHER_ALERTS_FILE === T.WEATHER_ALERTS_FILE);
-ok('비교 기록의 푸시 종류 판정 = 통보문 푸시의 함수', ['templateOf', 'upTemplate', 'sig1', 'winKey', 'clrKey'].every((k) => typeof P[k] === 'function' && BC[k] === P[k]));
-ok('수집기 소스에 옮긴 함수의 정의가 남아 있지 않다', !/function (_buildZoneTreeFromSnapshot|_writeWeatherAlertsTrees|normalizeMmisTime|_createZoneSkeleton)\(|const (PARENT_TO_CHILDREN|MMIS_CODE_TO_NAME) = \{/.test(fs.readFileSync(path.join(ROOT, 'marine_warning_crawler.js'), 'utf8')));
+ok('해역 이름표·나무 만들기·파일 쓰기·시각 다듬기·푸시 종류 판정이 공용 파일에 있다', typeof N.PARENT_TO_CHILDREN === 'object' && typeof N.WARN_ZONE_CODE_TO_NAME === 'object'
+    && ['buildZoneTree', 'writeTrees', 'normalizeWarnTime'].every((k) => typeof T[k] === 'function') && ['templateOf', 'upTemplate', 'sig1', 'winKey', 'clrKey'].every((k) => typeof P[k] === 'function'));
 ok('앱이 읽는 특보 파일 경로는 local_server/data/weather_alerts.json', T.WEATHER_ALERTS_FILE === path.join(ROOT, 'data', 'weather_alerts.json'), T.WEATHER_ALERTS_FILE);
 
 console.log('── ⑤ 공용 함수로 만든 통보문 기준 나무 ──');
@@ -136,6 +138,27 @@ ok('파일 쓰기: 지금 나무가 들어가고 지난 기록(history)·메타 
     && got.current['동해']['동해남부해상']['동해남부앞바다']['울산앞바다'].history[0].keep === 1 && got.lastReportId === 'R1' && got.processedReportIds[0] === 'a' && got.pendingRetries.q === 1 && got.oneTimeBulletinWindowOverride === 12, got.lastReportId);
 ok('파일 쓰기: 임시 파일이 남지 않는다', !fs.existsSync(file + '.tmp'));
 try { fs.rmSync(dir, { recursive: true, force: true }); } catch (_) { /* 임시 폴더 — 못 지워도 검사 결과와 무관 */ }
+
+console.log('── ⑦ 지운 MMIS 파일은 없고, 어디에서도 부르지 않는다(4단계 2027-01-02) ──');
+ok('지운 파일 ' + GONE.length + '개가 없다', GONE.every((g) => !fs.existsSync(path.join(ROOT, g))), GONE.filter((g) => fs.existsSync(path.join(ROOT, g))));
+for (const g of GONE) ok(`통보문 묶음의 따라가기에도 없다: ${g}`, !seen.has(g));
+{
+    // local_server 의 모든 .js(검사 포함) + 감시자(watchdog) 가 지운 파일을 require·읽기(경로 글자)로 부르지 않는다. 주석은 뺀다(옛 이름을 설명하는 글은 괜찮다).
+    //   이 검사 파일 자신(GONE 목록)과 「그 이름이 require 에 없다」를 보는 다른 검사의 정규식 글자는 부르는 것이 아니다 — 그래서 require(…)·path.join(…) 꼴만 본다.
+    const SKIP = new Set(['node_modules', 'data', 'knowledge', '.git', 'raw', 'raw_2024']);
+    const all = []; (function walk(d) { for (const e of fs.readdirSync(d, { withFileTypes: true })) { if (SKIP.has(e.name)) continue; const p = path.join(d, e.name); if (e.isDirectory()) walk(p); else if (/\.(js|mjs|cjs)$/.test(e.name)) all.push(p); } })(ROOT);
+    const wd = path.join(ROOT, '..', 'watchdog'); if (fs.existsSync(wd)) (function walk(d) { for (const e of fs.readdirSync(d, { withFileTypes: true })) { if (SKIP.has(e.name)) continue; const p = path.join(d, e.name); if (e.isDirectory()) walk(p); else if (/\.(js|mjs|cjs)$/.test(e.name)) all.push(p); } })(wd);
+    const names = GONE.map((g) => path.basename(g, '.js'));
+    //   ① require('…이름') · require.resolve('…이름')  ② 파일 이름 글자('이름.js' — path.join·readFileSync 로 읽는 꼴). 자료 폴더 이름 'bulletin_compare'(.js 없음)는 파일이 아니다.
+    const CALL = new RegExp("require(?:\\.resolve)?\\s*\\(\\s*['\"][^'\"\\n]*\\b(" + names.join('|') + ")(?:\\.js)?['\"]|['\"/](" + names.join('|') + ")\\.js['\"]");
+    const hits = [];
+    for (const p of all) { if (p === __filename) continue; const m = code(fs.readFileSync(p, 'utf8')).match(CALL); if (m) hits.push(path.relative(path.join(ROOT, '..'), p) + ' ← ' + (m[1] || m[2])); }
+    ok(`.js 파일 ${all.length}개 어디에서도 지운 파일을 부르지 않는다`, all.length > 300 && hits.length === 0, hits.slice(0, 12));
+    ok('이 문항이 부르는 줄을 실제로 잡는다(잡는 힘)', CALL.test("const x = require('../marine_warning_crawler');") && CALL.test("fs.readFileSync(path.join(__dirname, '..', 'services', 'bulletin_compare.js'), 'utf8')") && CALL.test("require('./services/warning_source').isBulletin()") && !CALL.test("!/marine_warning_crawler|bulletin_compare/.test(code)") && !CALL.test("path.join(__dirname, '..', 'data', 'bulletin_compare')"));
+    // 워크플로·스케줄러에 MMIS 특보 수집용 계정 변수·수집기 이름이 남지 않는다
+    const sch = code(fs.readFileSync(path.join(ROOT, 'scheduler.js'), 'utf8'));
+    ok('scheduler.js 에 MMIS 특보 수집기·비교 기록·스위치 이름이 없다', !/marine_warning_crawler|marineWarningCrawler|bulletin_compare|warning_source/.test(sch));
+}
 
 console.log(`\n결과: ${pass} PASS / ${fail} FAIL`);
 process.exit(fail ? 1 : 0);

@@ -36,7 +36,7 @@
  *                   services/bulletin_ai_live(candidates — 참고사항 AI 후보) ·
  *                   services/weather_alerts_tree(buildZoneTree — 앱이 읽는 특보 파일과 같은 나무 모양)
  *  - 저장          : data/bulletin_status.json(마지막 계산 결과 — zones·current 나무·trails 발자취·listsOkMs)
- *  - 나를 쓰는 곳  : scheduler.js(관찰기 다음 매분) · routes/bulletin_watch.js(GET /api/admin/bulletin-status) · services/bulletin_compare.js ·
+ *  - 나를 쓰는 곳  : scheduler.js(관찰기 다음 매분) · routes/bulletin_watch.js(GET /api/admin/bulletin-status) · services/bulletin_journal.js(통보문 특보 기록) ·
  *                   routes/weather.js(GET /api/zone-bulletins — 📋 해역별 통보문 팝업, zoneBulletins) · 검사 test_bulletin_status
  * [로드 순서] 없음(서버 모듈)
  * ============================================================================
@@ -268,7 +268,7 @@ function computeFormal(list, nowMs = Infinity, decs = [], office = '') {
                     const cont = cur && !cur.relMs;
                     // [발표시각 고정 — 사용자 2026-12-19 「최초 예비특보 발표시점의 데이터를 표출」] 같은 종류·같은 급(주의보/경보)의 변경은 처음 발표시각을 그대로 잇는다.
                     //   급이 바뀌면(주의보→경보 격상 등) 그 통보문 시각이 새 발표시각. firstOfRun = 이 특보가 발자취 첫 통보문에서 시작했다(앞선 예비의 시각을 이어받을 수 있다 — compute).
-                    //   MMIS 길의 같은 규칙: marine_warning_crawler.js _applyAnnounceAnchor.
+                    //   MMIS 길에도 같은 규칙이 있었다(_applyAnnounceAnchor — 2027-01-02 수집기와 함께 지움).
                     if (cont && cur.type === nx.type && (cur.level === '경보') === (nx.level === '경보')) { nx.tmFc = cur.tmFc; nx.firstOfRun = cur.firstOfRun; }
                     else nx.firstOfRun = !cont;
                     nx.trail = cont ? (cur.trail = cur.trail || []) : [];
@@ -319,7 +319,7 @@ function parseYebiList(text, tmFc) {
  * @param {Array<{종류, zones:string[], office, ho, inMs, 시간_후}>} [cands] 참고사항 AI 후보(bulletin_ai_live.candidates — 입력시각 순)
  * @returns {{zones: Object<string, {parent, kind:'formal'|'yebi', type, level, tmFc, tmEf, clr, ho, inMs, ai?}>, tree: object, waiting: string[], aiApplied: Array, trails: object, lapsed: object, lapseCancels: object}}  lapsed = 발표도 취소도 없이 시간창이 끝난 예비(끝난 뒤 하루 동안, 화면에는 expMs = 6시간까지 — 단위별 {type, tmFc, tmEf, endMs, expMs}) · lapseCancels = 예고시간이 끝난 예비 가운데 기상청 해제 통보문·「없음」으로 취소된 단위({단위: 그 창의 끝 시각} — 회색으로 있다가 취소된 것을 bulletin_live 가 「취소」 푸시로 알린다) · trails = 단위별 통보문 발자취(buildTrails)
  *   zones: 단위(부모·자식) → 상태(정식이 예비보다 앞선다 — 정식 중인 해역의 예비는 그 정식의 upYebi(다가오는 특보)) · waiting: 시간창이 끝나 10분 기다리는 예비 단위 · aiApplied: 실제로 덧씌운 AI 후보
- * [연계] ← run(이 파일) · bulletin_compare · test_bulletin_status
+ * [연계] ← run(이 파일) · test_bulletin_status
  */
 function compute(bulletins, nowMs, cands = [], decisions = []) {
     const byOffice = {};
@@ -370,7 +370,7 @@ function compute(bulletins, nowMs, cands = [], decisions = []) {
         // [발표시각 고정 — 사용자 확정 2026-12-18 「가」] 예비 해역의 발표시각 = 그 예비가 **처음 실린** 예비 통보문의 발표시각.
         //   종전엔 가장 최근 예비 통보문의 시각이라, 같은 해역·같은 종류를 다시 적은 다음 통보문이 나오면 바뀌었다
         //   (제주 2026 12-18호 04:00 → 12-19호 16:10: 카드는 16:10, 📋 통보문 목록은 04:00 한 장 — 어긋남).
-        //   정식 특보의 「처음 발표된 시각 고정」(marine_warning_crawler _applyAnnounceAnchor)과 같은 규칙.
+        //   정식 특보의 「처음 발표된 시각 고정」(2027-01-02 지운 MMIS 수집기의 _applyAnnounceAnchor)과 같은 규칙.
         //   같은 줄기(일반·자식)의 예비 목록을 차례로 보며, 그 해역이 같은 종류로 끊김 없이 실려 온 첫 통보문을 고른다(한 번이라도 빠지면 그 뒤가 새 예비).
         //   lo 보다 나중 통보문만 본다(다가오는 예비 = 지금 정식 특보 발표 뒤에 나온 것만).
         const firstFc = (e, lo) => {
@@ -462,7 +462,7 @@ function compute(bulletins, nowMs, cands = [], decisions = []) {
  *              앞 특보(ended)보다 나중에 나오고, 그 특보 발표 때 시간창이 아직 살아 있던 예비 목록. 다음 특보(next)·다가오는 예비(upYebi)의 통보문은 뒤에.
  *   예비     : 지금 시간창이 살아 있는 예비 목록.
  *   예비 목록은 하루 두세 번 전체가 다시 오므로, 그 단위의 시간창이 처음 적혔거나 바뀐 통보문만 넣는다(관서·줄기별로 견줌).
- *   zones 에서는 발자취 칸(trail·cut)을 떼어 낸다 — zones 는 비교 기록(bulletin_compare)에 통째로 적히므로 가볍게 둔다.
+ *   zones 에서는 발자취 칸(trail·cut)을 떼어 낸다 — zones 는 통보문 특보 기록(bulletin_journal)에 통째로 적히므로 가볍게 둔다.
  * 예: 제주도북부앞바다(주의보) → { cut:false, list:[{office:'제주청', ho:'제11-13호', act:'풍랑 예비특보', when:'2026년 11월 18일 오후(12시~18시)'}, {ho:'제11-51호', act:'풍랑주의보 발표'}] }
  * @param {Array<{kid:boolean, ref:{office, ho, inMs}, list:Array}>} ys  예비 목록(입력시각 순)
  * @returns {Object<string, {cut:boolean, list:Array<{rpt, office, ho, inMs, act, when?}>}>}  cut = 앞부분(발표)이 보관 기간 밖 · rpt '6' 특보 통보문 / '7' 예비 통보문(두 종류는 호 번호를 따로 매긴다)

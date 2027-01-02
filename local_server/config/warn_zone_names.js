@@ -9,8 +9,8 @@
  * [연계]
  *   - 사용하는 파일 : 없음
  *   - 나를 쓰는 곳  : analysis/bulletin_survey/lifecycle_check.js(PARENTS·childrenOf — 통보문 기준 계산 전체가 이것을 거친다) ·
- *                     analysis/bulletin_survey/explore_terms.js · parent_child_survey.js ·
- *                     marine_warning_crawler.js(종전 이름 MMIS_CODE_TO_NAME 으로 받아 쓴다)
+ *                     analysis/bulletin_survey/explore_terms.js · parent_child_survey.js
+ *                     (MMIS 수집기 marine_warning_crawler.js 도 받아 썼다 — 2027-01-02 지움)
  *   - 서버 API      : 없음   - 마크업 : 없음
  *   - 같은 표       : client/js/core/mappings.js(앱 쪽 사본 — 서버는 그 파일을 require 할 수 없다)
  *   - 옮긴 까닭     : 2027-01-02 MMIS 걷어내기 1단계 — 종전에는 marine_warning_crawler.js 안에 있어 통보문 기준 코드가 그 수집기 파일을

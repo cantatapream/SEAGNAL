@@ -474,7 +474,7 @@ MMIS 수집기만 쓰는 자료 파일 이름 9개가 코드에 없어야 함(�
 - 비교를 **그대로 두면** 멈춘 MMIS 그림자 파일과 매분 견줘 「두 쪽이 다름」·가짜 MMIS 바뀜이 끝없이 쌓인다.
 - 비교를 **통째로 빼면** 통보문 쪽 푸시 기록이 함께 사라져 정기 점검이 볼 자료가 없어진다(조용한 것이 이상 없는 것처럼 보인다).
 - 그래서 **통보문 쪽 기록만 새 파일로 옮겼다**(`bulletin_journal`). 폴더·상태 파일(`state.json`)·줄의 꼴·창구 주소를 종전 그대로 써서, 배포 순간 기준선을 다시 잡지 않고 이미 적은 푸시를 또 적지 않는다.
-  종전 상태 파일의 MMIS 칸(`mmis`·`mismatch`·`diff`)은 첫 회차에 「MMIS 비교를 멈춤」 줄(`mmis_end`)을 한 번 적고 버린다. 앞 날짜의 MMIS 줄은 지우지 않는다(보고서 「시간순 기록」에 그대로).
+  종전 상태 파일의 MMIS 칸(`mmis`·`mismatch`·`diff`)은 첫 회차에 「MMIS 비교를 멈춤」 줄(`mmis_end`)을 한 번 적는다(~~그리고 버린다~~ → **지우지 않고 그대로 둔다** — 아래 「독립 검토」 ①: 지우면 배포를 되돌렸을 때 옛 기록기가 죽는다). 앞 날짜의 MMIS 줄은 지우지 않는다(보고서 「시간순 기록」에 그대로).
 - 이 파일은 MMIS 쪽 파일·코드를 하나도 읽지 않는다(`weather_alerts_mmis.json`·수집기·스위치 — 검사 `test_bulletin_journal` C).
 - **사슬에서의 자리**: 종전 비교는 던지면 「특보 확인 안 됨」 보고로 가고 관리자 확인 알림(`notifyNew`)을 건너뛰었다. 기록은 기록일 뿐이라 **제 오류를 스스로 잡는다**(`try…catch` + 로그) —
   기록이 깨져도 특보 보고·관리자 확인 알림은 그대로 간다. 대신 기록이 멈춘 것이 「바뀐 것 없음」처럼 보이지 않게 보고서 머리에 **「기록기가 마지막으로 돈 때」**(10분 넘으면 ⚠ 몇 분째)를 적는다.
@@ -488,3 +488,65 @@ MMIS 수집기만 쓰는 자료 파일 이름 9개가 코드에 없어야 함(�
 
 **검사**: `test_bulletin_journal`(새, 47문항 — 상태 바뀜 · 푸시 중복 없음 · 종전 상태 파일에서 이어 적기 · 보고서 · 창구 · **실제로 돌려 본 사슬**(기록이 던져도 「됨」 보고·관리자 확인 알림이 간다, MMIS 쪽 파일을 부르면 던진다) · 📋 창구의 네 갈래) ·
 `test_warning_check_first`(사슬 — 모르는 파일을 부르면 던지게 조임) · `test_collect_fail_alert`(항목 12개 · 옛 칸 버림) · `test_bulletin_live` I(사슬 글자) · `test_admin_tidy`·`test_admin_push_screen`·`test_push_open`·`test_watchdog_server_values`·`test_watchdog_native_ui`(화면·길).
+
+**독립 검토 (2027-01-02, 별도 에이전트 — 3단계 커밋을 복사본에서. 고장 28가지를 넣어 봄)** — 정상 배포에서 통보문 사슬(받기 → 계산 → 화면·푸시 → 보고)이 달라지는 곳은 **찾지 못했다**. 지적은 아래와 같고, 하나씩 직접 다시 돌려 본 뒤 반영했다.
+
+| # | 지적 | 다시 확인한 결과 | 조치 |
+|---|---|---|---|
+| ① | **이 배포를 되돌리면** 옛 비교 기록기가 매분 던진다 — 새 기록기가 상태 파일에서 `mmis`·`mismatch`·`diff` 칸을 지웠고 옛 코드는 `Object.keys(st.mmis)` 를 그냥 부른다. 옛 사슬에서는 비교 기록 다음이 관리자 확인 알림(`notifyNew`)이라 그것까지 조용히 끊긴다 | 맞다(옛 코드 248행 · 재현) | **칸을 지우지 않는다** — 그대로 두고(읽지도 고치지도 않는다) 멈춘 때만 `mmisEnd` 로 표시한다. 새로 시작하는 상태 파일에도 빈 `mmis`·`mismatch` 를 둔다. 고친 뒤 옛 비교 기록기를 같은 폴더에서 돌려 세 경우(새로 시작 · 이어 쓴 뒤 · 발송 이력을 못 읽는 중) 모두 던지지 않음을 확인 |
+| ② | 발송 이력 파일이 깨지면 보고서가 「기록기 정상 · 실제 푸시 0건」으로 나온다(못 읽으면 빈 목록으로 넘겼다) | 맞다 | 못 읽으면 `null`(파일이 아직 없는 것은 빈 목록) → 못 읽기 시작한 때를 상태에 남기고 보고서 머리에 **「⚠ 발송 이력 파일을 …부터 읽지 못하고 있습니다 — 0건이 안 나갔다는 뜻이 아닙니다」**. 못 읽은 채 처음 시작하면 푸시 바닥을 「그때」로 둔다(0 이면 나중에 지난 푸시 수백 건이 새것처럼 적힌다) |
+| ③ | 강풍의 「기다리는 변경」(발효 전 등급 변경 — 격상·격하·같은 등급)이 위험예측·관할 브리핑에 **「○○ 예비특보」** 로 적힌다 | 맞다(「강풍주의보 발효 / 강풍경보 예비특보」 — 재현). 바다 특보의 발효 전 변경도 같은 길·같은 낱말이다(종전부터) | **고치지 않았다** — 사용자 화면 낱말을 정하는 일이라 사용자 결정 사항으로 올린다 |
+| ④ | 기록기가 배포 뒤 한 번도 끝까지 못 돌면 머리글이 「아직 없음」에 머문다(⚠ 없음) | 맞다 | 운영용 `run` 이 던진 때·까닭을 적어 두고, 보고서 머리에 **「⚠ 기록기가 …에 오류로 끝났습니다(그 뒤로 끝까지 돈 적 없음): 까닭」** |
+| ⑤ | 통보문 **계산**만 멈추면 수집 현황의 「해상 특보」 카드는 빨강이 아니라 노랑(자료 오래됨)이다 | 돌려 보지 않았다(검토자 실행 결과) | 고치지 않았다 — 관리자 푸시(`bulletinLive` 10분)는 간다. 카드 색을 빨강으로 할지는 보고에 올린다 |
+| ⑥ | 배포 순간 `warnings` 가 실패 중이었다면 「복구」 푸시가 오지 않는다 | 맞다(항목을 없앴다) | 고치지 않았다 — 없앤 수집의 「복구」는 올 수 없는 일이다. 여기 적어 둔다 |
+| ⑦ | 검사의 구멍 13곳(넣은 고장 28가지 가운데) | 넣어 보니 맞다 | 문항 추가(`test_bulletin_journal` B2 절 · `test_collect_fail_alert` S5b): 통보문 특보 확인의 관리자 푸시를 끔 · 저장 폴더 이름 · 발송 이력 경로 · `{history:[…]}` 꼴 · 옛 상태의 푸시 바닥 · 건너뛴 회차/도중에 던진 회차를 「돌았다」로 침 · `lastRunMs` · 자식 줄의 다가오는 칸 · 「자식만 특보」 부모 · 보관 60일 — 다시 넣어 **모두 잡힘**. 못 잡는 채 둔 하나: 관리자 화면의 다른 목록 자동 새로고침 끄기(`admin.js` — 이번 변경과 무관한 종전 코드) |
+
+### 13.5 4단계 — MMIS 파일 삭제 (2027-01-02)
+
+3단계 뒤로 부르는 곳이 없어진 MMIS 해상 특보 파일을 지웠다. **통보문 쪽 코드에서 바뀐 것은 「MMIS 기준이면 아무것도 하지 않는다」 갈래를 뺀 것뿐**이다(그 갈래는 2단계부터 참이 될 수 없었다).
+
+**지운 파일(8)**: `marine_warning_crawler.js`(수집기) · `services/marine_client.js`(MMIS 접속) · `services/child_bulletin.js`(자식 통보문 보강) · `services/bulletin_cancel_scanner.js`(예비취소 문구 찾기) ·
+`services/gale_warning_store.js`(MMIS 강풍 저장) · `services/bulletin_compare.js`(MMIS ↔ 통보문 비교 기록) · `config/zone_home_office.js`(관할 지방청 표) · `services/warning_source.js`(「MMIS 기준」 스위치).
+
+**통보문 쪽 코드에서 고친 곳(전부)**
+
+| 파일 | 고친 것 | 동작 |
+|---|---|---|
+| `services/bulletin_live.js` | `tick`·`delay` 첫머리의 `if (!source.isBulletin()) …` 두 줄과 `source` 인자 삭제. 상태 화면의 기준 칸은 늘 `{source:'bulletin'}` | 같다 — 스위치는 2단계부터 늘 통보문이었다. **상태 파일의 `active` 칸과 「active 가 아니면 첫 회차는 기준선만」 논리는 글자 그대로 뒀다**(상태 파일이 없거나 옛 MMIS 기준 때 남은 파일에서 시작하면 푸시 없이 기준선만 — 검사 A 절이 옛 상태 파일로 본다) |
+| `services/bulletin_escalation_push.js` | 같은 한 줄과 `source` 인자 삭제 | 같다(위와 같은 까닭 · 같은 기준선 논리) |
+| `services/bulletin_admin_decide.js` | 미리보기 안내 글 「지금은 MMIS 기준이라 이 결정은 … 나가지 않습니다」 한 줄 삭제 | 같다(나올 수 없던 글) |
+| `routes/weather.js` | 「예고시간 지남」 회색 카드 목록의 조건에서 스위치 물음 삭제(`fresh &&` 만 남음) | 같다 |
+| `services/watchdog_link.js` | 감시자 요약의 특보 칸 = `{ source:'bulletin', bulletinOkAt }`(종전 `mmisOkAt` 칸 삭제 · 스위치·MMIS 마지막 성공 시각을 읽던 주입 둘 삭제) | 감시자가 읽는 값은 같다(통보문 기준일 때 `mmisOkAt` 은 읽지 않았다). 옛 감시자는 없는 칸을 「없음」으로 읽는다 |
+| `services/collect_fail_alert.js` | 읽는 곳이 없어진 「마지막 성공 시각」 기록(`lastOk`·`lastOkAt`) 삭제 | 알림 판단에는 쓰지 않던 값이다 |
+
+**감시자(따로 배포되는 `watchdog/`)**: 「특보 자료 받아 오기」의 MMIS 갈래(`WARN_LATE.mmis` 5분 · 「MMIS 기준 …」 글 두 곳 · 요약의 `mmisOkAt` 칸) 삭제. 서버가 모르는 출처를 보내면 「모름」으로 그린다(정상으로도 「안 들어옴」으로도 그리지 않는다).
+앱 서버와 감시자는 어느 쪽을 먼저 배포해도 된다 — 운영 서버는 지금도 `source:'bulletin'` 을 보낸다(운영 확인 2027-01-02: `GET /api/weather-alerts` 의 칸 130개가 모두 `BULLETIN`, `MARINE_MMIS` 0개).
+
+**그 밖**: 워크플로 두 곳(`phase0-gate.yml`·`verify-all-gate.yml`)의 `MARINE_USER_ID`·`MARINE_USER_PWD` 줄 삭제(읽는 코드가 없다 — `git grep` 으로 확인. ⚠Fly·깃허브에 저장된 그 시크릿 자체는 사용자가 지운다) ·
+살아 있는 파일의 머리말·주석에서 지운 파일을 「지금 쓰는 곳」으로 적은 줄 정정(코드 동작 무관) · `ARCHITECTURE.md` 의 services 개수 163 → 157.
+
+**검사**
+
+- **지운 검사(10)** — MMIS 수집기·비교 기록·MMIS 강풍 저장만 보던 것: `test_child_confirm` · `test_ef_exact_refine` · `test_child_unknown_gate` · `test_crawler_shadow` · `test_gale_store` · `test_child_relevance` ·
+  `test_parent_release_debounce` · `test_bulletin_cancel_scanner` · `test_cancel_verdict_room` · `test_bulletin_compare`. 게이트의 스위트 283 → 273(`gen_rulebook` 재생성).
+  `test_bulletin_compare` 의 비교와 무관한 두 절(관리자 상태 창구에 `diff` 칸 없음 · 메인 화면 [MMIS][통보문] 버튼 없음 · 「일부 해역만」 카드 — 7문항)은 `test_bulletin_journal` G·H 로 옮겼다.
+- **수집기에서 빌려 쓰던 검사 → 공용 파일로**: `test_risk_time`(시각 다듬기) · `test_bulletin_push_child`(해역 이름표) · `test_traffic_history`(빈 구역 나무) · `test_bulletin_push`(종류 판정) · `test_push_open_log`(pushFloor 글자 → `bulletin_journal`).
+- **문항을 뺀 검사**: `test_zone_split` 135 → 114(MMIS 줄 → 스냅샷 · 옛 코드 접기 · 취소 보류실 · 취소 문구 · 관할 지방청 표 21문항 — 지운 코드의 문항. 통보문 쪽 구역 해석·묶음표·푸시·화면 문항은 그대로) ·
+  `test_bulletin_live` 59 → 49(스위치 파일 3 · 수집기 그림자 6 · 비교 기록 글자 1 · 「MMIS 기준이면 …」 2 를 빼고 「상태 화면의 기준 칸」·「회색 카드 목록도 낡은 자료면 주지 않는다」 2 를 더함 — 뒤의 것은 고장을 넣어 보니 아무 검사도 못 잡아 더했다. 스위치가 하던 「기준선부터」는 옛 상태 파일(`active:false`)로 본다) ·
+  `test_risk_collectors` 64 → 63 · `test_gale_risk_feed` 34 → 33(MMIS 강풍 저장 문항).
+- **`test_bulletin_no_mmis` ⑦(새)** — 지운 파일 8개가 없고, `local_server` 와 `watchdog` 의 모든 `.js`(검사 포함 639개)에서 `require(…)`·파일 이름 글자로 부르는 줄이 0곳임을 본다
+  (지운 파일을 부르는 줄이 하나라도 남으면 서버가 뜨다가 죽는다 — 이 검사가 없으면 검사에 안 걸리는 파일에 남은 한 줄을 아무도 모른다).
+
+**남겨 둔 것(지우지 않았다)**: 운영 볼륨의 옛 자료 파일(`weather_alerts_mmis.json` · `marine_*.json` · `child_bulletin_state.json` · `warning_source.json` · `gale_warnings_log.jsonl` — 읽거나 쓰는 코드가 없다, `git grep` 으로 확인) ·
+위험예측이 바다 특보에 붙이는 내부 표시 `source:'mmis'`(`risk_store.coastWarnings` — 자료는 이미 통보문 기준 `weather_alerts.json` 이고, 이 글자를 견주는 코드도 화면 글도 없다(`git grep`). 응답 모양이 바뀌므로 이번에 고치지 않았다) ·
+`push_sender.processChanges`(점검 기록에 `'mmis'` 라고 적는 옛 변경 발송 길 — MMIS 수집기는 없어졌지만 `routes/admin.js` 와 옛 세대 수집기 `weather_alerts_crawler.js` 가 아직 부른다) · `push_helpers`·`dmdw_push_sender` 안의 MMIS 수집기만 쓰던 함수(어느 것이 이번에 고아가 됐는지 가르지 않았다 — 옛 세대 수집기 둘과 관리자 창구가 같은 파일을 아직 쓴다) ·
+옛 세대 수집기 `weather_alerts_crawler.js`·`dmdw_warn_crawler.js`(범위 밖 — `scheduler.js` 가 파일을 불러오기는 한다. 실제로 돌리는 줄이 살아 있는지는 이번에 가르지 않았다) · `analysis/bulletin_survey/README.md` 등 기록 문서의 옛 파일 이름(그때의 기록).
+
+**고장을 넣어 본 것(복사본 — 10가지, 모두 잡힌다)**: 스케줄러에 스위치 `require` 되살림(`test_bulletin_no_mmis` ⑦) · 검사 파일이 지운 파일을 읽음(같은 문항) · 실행기의 「active 가 아니면 기준선」을 뺌(`test_bulletin_live` A) ·
+상향 푸시의 같은 논리를 뺌(`test_bulletin_escalation_push`) · 늦어짐을 늘 「아님」으로(`test_bulletin_live`·`test_warning_check_first`) · 감시자 요약의 출처를 `mmis` 로(`test_watchdog_link`·`test_watchdog_core`) ·
+감시자에 MMIS 갈래 되살림 · 모르는 출처를 통보문처럼 읽음(`test_watchdog_logic`) · 회색 카드 목록을 낡아도 줌(처음에는 **못 잡았다** → 문항을 더한 뒤 잡힌다).
+
+**전체 회귀검사(게이트의 스위트 273개, 4단계 작업본)**: 실패 1개 — `test_zone_split` 의 「특보 ON 지도: 연안바다·평수구역 이름 …」 1문항(113 PASS / 1 FAIL). 이 문항은 1단계 앞(기준선)부터 실패하던 것이다.
+돌리는 도중에 두 개가 더 실패로 찍혔고 둘 다 고친 뒤 다시 돌려 통과를 확인했다: ①`test_bulletin_journal` — 위 독립 검토 ①을 고치던 순간의 일시 상태(코드만 고치고 문항은 아직이던 때. 지금 72 PASS)
+②**`test_push_route_auth` — 3단계 커밋이 깨뜨린 것**이다(관리자 화면 파일의 캐시 번호를 `NoMmis_20270102` 로 올렸는데 이 검사가 허용 번호 목록을 들고 있다. 3단계 때 돌린 관련 묶음 85개에 이 검사가 빠져 있었다) → 목록에 번호를 더했다(31 PASS).
+2단계의 `test_admin_tidy` 에 이어 같은 꼴이 두 번째다 — **「관련 묶음」을 이름으로 골라 돌리면 빠지는 검사가 생긴다. 커밋 전에는 전체를 돌린다.**

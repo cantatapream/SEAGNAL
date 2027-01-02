@@ -40,7 +40,7 @@
  *                    services/bulletin_watch.js(방재기상플랫폼 통보문 — 로그인 시도 결과만, reportLogin)
  *                    services/swell_smallzone.js(너울) · services/vsby_smallzone.js(시정 예측)
  *  - 나를 읽는 곳  : services/data_collection_status.js (수집 목록 카드의 「마지막 수집 실패」 한 줄)
- *                    · services/watchdog_link.js (records·lastOkAt·nameOf — 관리자 앱 감시자 요약의 「끊긴 자료」·「특보 자료 마지막 수신」)
+ *                    · services/watchdog_link.js (records·nameOf — 관리자 앱 감시자 요약의 「끊긴 자료」)
  *  - 검사          : scripts/test_collect_fail_alert.js
  *  - 설계 문서     : 00_docs/operations/collect-fail-alert.md
  * [로드 순서] require 부작용 없음. 상태 파일은 첫 report/records 때 읽는다. 한 서버 프로세스 안에서만 쓴다
@@ -109,7 +109,7 @@ function fmtKst(ms) {
  *     AbortError · 'network timeout at …' · ETIMEDOUT → '시간초과'
  *     Error('request to https://…?serviceKey=… failed, reason: getaddrinfo ENOTFOUND') → '연결 실패'
  * @param {*} err - Error 또는 문자열 @returns {string}
- * [연계] ← report / 수집기가 만든 오류문 꼴은 scheduler.js·vsby_smallzone.fetchImgList·swell_smallzone·marine_client 에서 확인
+ * [연계] ← report / 수집기가 만든 오류문 꼴은 scheduler.js·vsby_smallzone.fetchImgList·swell_smallzone 에서 확인
  */
 function reasonOf(err) {
     // 이미 사람이 읽을 문장으로 만든 사유(err.plainReason)는 그대로 쓴다.
@@ -207,9 +207,6 @@ async function defaultSend(title, body, data) {
 function createAlerter({ file = DEFAULT_FILE, clock = Date.now, send = defaultSend } = {}) {
     let state = null;
     const busy = new Set(); // 푸시를 보내는 중인 항목 — 그동안 들어온 보고는 상태만 바꾸고, 보내던 쪽이 끝나며 다시 본다.
-    // 항목마다 「마지막으로 받아 오기에 성공한 때」(ms) — 메모리에만 둔다. 서버가 막 떠서 아직 보고가 없으면 칸이 없다(= 모름, 0 이 아니다).
-    //   관리자 앱 감시 항목의 「특보 자료가 마지막으로 들어온 시각」(가-1)이 이 값을 읽는다(services/watchdog_link.js). 알림 판단에는 쓰지 않는다.
-    const lastOk = {};
 
     function load() {
         if (!state) state = readFile(file);
@@ -333,7 +330,6 @@ function createAlerter({ file = DEFAULT_FILE, clock = Date.now, send = defaultSe
                 before = JSON.stringify(s),
                 at = new Date(clock()).toISOString();
             if (ok) {
-                lastOk[id] = clock();
                 // 복구 알림에 쓸 「다시 받은 시각」(첫 성공). 실패 알림을 보내는 중(busy)에 들어온 성공도 —
                 //   그 알림이 전달되면 곧바로 복구 알림이 나가므로 시각이 있어야 한다(검사 C6).
                 if ((s.notified || busy.has(id)) && !s.okSince) s.okSince = at;
@@ -370,9 +366,8 @@ function createAlerter({ file = DEFAULT_FILE, clock = Date.now, send = defaultSe
     function records() {
         return readFile(file).items;
     }
-    /** 항목마다 마지막으로 받아 오기에 성공한 때(ms) 사본. 서버가 뜬 뒤 아직 성공 보고가 없는 항목은 칸이 없다. 예: lastOkAt() → { warnings: 1797331200000 } [연계] ← services/watchdog_link.js summary */
-    function lastOkAt() { return { ...lastOk }; }
-    return { report, records, lastOkAt, _settle: settle };
+    // (2027-01-02) 「마지막으로 성공한 때」 기록(lastOkAt)은 없앴다 — 읽는 곳이 감시자 요약의 MMIS 특보 칸 하나였고 그 칸이 없어졌다.
+    return { report, records, _settle: settle };
 }
 
 module.exports = { ...createAlerter(), createAlerter, reasonOf, fmtKst, nameOf, ITEMS };

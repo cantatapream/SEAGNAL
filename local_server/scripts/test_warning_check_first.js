@@ -140,7 +140,7 @@ async function cycle(o) {
 
     console.log('E. 앱에 보이는 안내 띠');
     {
-        const L = createLive({ file: path.join(dir(), 's.json'), source: { isBulletin: () => true, get: () => ({}) }, status: { STALE_MS: 10 * M, toTree: () => ({}) }, watch: { bulletins: () => [] }, ai: { enabled: false },
+        const L = createLive({ file: path.join(dir(), 's.json'), status: { STALE_MS: 10 * M, toTree: () => ({}) }, watch: { bulletins: () => [] }, ai: { enabled: false },
             push: { diffToGroups: () => ({ groups: [], skipped: [] }) }, send: async () => true, writeTrees() {}, dispatch: async () => {}, now: () => T, log() {} });
         await L.tick({ updatedAt: new Date(T).toISOString(), listsOkMs: T, zones: {}, current: {} });
         ok('마지막 계산에서 10분이 되면 늦어짐(종전 19분) + 기준 시각', !L.delay(T + 9 * M).delayed && L.delay(T + 10 * M).delayed && L.delay(T + 10 * M).okMs === T);

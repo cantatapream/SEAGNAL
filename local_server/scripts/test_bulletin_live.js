@@ -1,5 +1,6 @@
 /**
- * 통보문 기준 실행기(services/bulletin_live) · 기준 스위치(services/warning_source) · 그림자 MMIS(marine_warning_crawler) · 늦어짐 안내 · 관리자 화면 검사.
+ * 통보문 기준 실행기(services/bulletin_live) · 늦어짐 안내 · 관리자 화면 검사.
+ * [2027-01-02] 「MMIS 기준」 스위치(services/warning_source)와 MMIS 수집기를 없앴다 — 그 둘을 보던 문항은 뺐고, 스위치가 하던 「기준선부터」는 상태 파일의 active 칸으로 본다(A 절).
  * 실행: node local_server/scripts/test_bulletin_live.js
  * 사용자 확정 2026-11-30 「통보문 방식으로 전환 … MMIS 정보가 아니라 통보문 기준으로 푸시 알림이 나가도록」 ·
  *   ① 보충분으로 푸시 안 냄 · ② 통보문을 못 받는 동안 화면 잠금(보충이 끝날 때까지) → 2026-12-27 잠그지 않고 안내 띠 · ④ 처음 켠 직후 푸시 안 냄(README 한곳 모음).
@@ -18,12 +19,11 @@ const yebi = (u) => ({ parent: u, kind: 'yebi', type: '풍랑', level: '예비',
 const formal = (u, efMs) => ({ parent: u, kind: 'formal', type: '풍랑', level: '주의보', tmFc: '2026년 11월 23일 09시 00분', tmEf: '2026년 11월 23일 11시 00분', efMs, clr: '24일 오전(09시~12시)', inMs: T, issueMs: T });
 const stOf = (zones, t, listsOk = t) => ({ updatedAt: new Date(t).toISOString(), zones, current: BS.toTree(zones, t), listsOkMs: listsOk });
 
-/** 가짜를 끼운 실행기 한 벌. env.mode·env.catchUp·env.sendOk·env.recompute 를 바꿔 가며 쓴다. */
+/** 가짜를 끼운 실행기 한 벌. env.catchUp·env.sendOk·env.recompute 를 바꿔 가며 쓴다. */
 function mk(file) {
-    const env = { mode: 'bulletin', catchUp: false, catchUpEnd: 0, diffThrow: false, sendOk: true, recompute: null, sent: [], wrote: [], dispatched: 0, logs: [], gate: null };
+    const env = { catchUp: false, catchUpEnd: 0, diffThrow: false, sendOk: true, recompute: null, sent: [], wrote: [], dispatched: 0, logs: [], gate: null };
     const make = () => createLive({
         file,
-        source: { isBulletin: () => env.mode === 'bulletin', get: () => ({ source: env.mode }) },
         status: { STALE_MS: BS.STALE_MS, toTree: BS.toTree, compute: (list, ms) => { if (env.recompute instanceof Error) throw env.recompute; return { zones: env.recompute }; } },
         watch: { catchingUp: () => env.catchUp, catchUpEndMs: () => env.catchUpEnd, bulletins: () => [] },
         ai: { enabled: false },
@@ -38,25 +38,23 @@ function mk(file) {
 const tmp = () => path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'bl_')), 'state.json');
 
 (async () => {
-    console.log('A. 기준 스위치 · 처음에는 기준선만');
+    console.log('A. 처음에는 기준선만');
     {
-        const { env, make } = mk(tmp()); const L = make();
-        env.mode = 'mmis';
-        const r0 = await L.tick(stOf({ [FAR]: yebi(FAR) }, T));
-        ok('MMIS 기준이면 아무것도 하지 않는다(보내기·파일 쓰기·위치 신호 0)', r0.skipped === 'mmis' && !env.sent.length && !env.wrote.length && !env.dispatched && L.delay().delayed === false, r0);
-        env.mode = 'bulletin';
-        ok('통보문 기준으로 바꾼 직후(첫 계산 전)에는 「늦어짐」이다', L.delay().delayed === true);
+        const file = tmp(), { env, make } = mk(file); const L = make();
+        ok('처음(첫 계산 전)에는 「늦어짐」이다', L.delay().delayed === true);
         const r1 = await L.tick(stOf({ [FAR]: yebi(FAR) }, T));
-        ok('바꾼 첫 회차: 이미 있는 특보를 푸시로 내지 않고 기준선만(④) — 화면 파일은 통보문 기준으로 쓴다', r1.baseline && r1.groups.length === 0 && env.sent.length === 1 && env.sent[0].length === 0 && env.wrote.length === 1 && env.dispatched === 1, r1);
+        ok('첫 회차: 이미 있는 특보를 푸시로 내지 않고 기준선만(④) — 화면 파일은 통보문 기준으로 쓴다', r1.baseline && r1.groups.length === 0 && env.sent.length === 1 && env.sent[0].length === 0 && env.wrote.length === 1 && env.dispatched === 1, r1);
         ok('그 뒤에는 「늦어짐」이 걷힌다', L.delay(T + M).delayed === false);
         const r2 = await L.tick(stOf({ [FAR]: yebi(FAR), [FAR2]: yebi(FAR2) }, T + M));
         ok('다음 회차: 새로 생긴 예비만 발표 푸시', !r2.baseline && r2.groups.length === 1 && r2.groups[0].templateId === 'publish' && r2.groups[0].items[0].zones.join() === FAR2 && env.sent[1] === r2.groups, r2.groups);
         const r3 = await L.tick(stOf({ [FAR]: yebi(FAR), [FAR2]: yebi(FAR2) }, T + 2 * M));
         ok('바뀐 것이 없으면 빈 묶음으로 미발송분 재시도만 부른다', r3.groups.length === 0 && env.sent[2].length === 0);
         ok('기록: 기준선 1줄 + 푸시 1줄(바뀐 것 없는 회차는 안 적는다)', L.status().log.length === 2 && L.status().log[0].baseline && L.status().log[1].groups[0].zones.join() === FAR2, L.status().log);
-        env.mode = 'mmis'; await L.tick(stOf({ [FAR]: yebi(FAR) }, T + 3 * M)); env.mode = 'bulletin';
-        const r4 = await L.tick(stOf({}, T + 4 * M));
-        ok('MMIS 로 갔다가 다시 통보문 기준으로 오면 또 기준선부터', !!r4.baseline && r4.groups.length === 0, r4);
+        //   옛 MMIS 기준 때 남은 상태 파일(active:false — 2027-01-02 전에는 스위치가 MMIS 면 이렇게 적었다)에서 시작하면 기준선부터. 이 논리는 그대로다.
+        const old = JSON.parse(fs.readFileSync(file, 'utf8')); old.active = false; fs.writeFileSync(file, JSON.stringify(old));
+        const n0 = env.sent.length, r4 = await make().tick(stOf({}, T + 4 * M));
+        ok('옛 MMIS 기준 때 남은 상태 파일(active:false)에서 시작하면 기준선부터(있던 예비가 없어졌어도 푸시 없음)', !!r4.baseline && r4.groups.length === 0 && env.sent.length === n0 + 1 && env.sent[n0].length === 0, r4);
+        ok('상태 화면의 기준 칸은 늘 통보문', L.status().source.source === 'bulletin');
     }
 
     console.log('B. 통보문을 못 받는 동안 — 멈추고 늦어짐을 알린다(②), 다시 받으면 달라진 곳만');
@@ -146,9 +144,9 @@ const tmp = () => path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'bl_')), 'stat
         env.diffThrow = false;
         const r2 = await L.tick(stOf({ [FAR]: yebi(FAR), [FAR2]: yebi(FAR2) }, T + 2 * M));
         ok('다음 회차는 평소대로', r2.groups.length === 1 && r2.groups[0].items[0].zones.join() === FAR2, r2.groups);
-        const fresh = mk(tmp()); fresh.env.mode = 'mmis';
+        const fresh = mk(tmp());
         let st = null, threw = null; try { st = fresh.make().status(); } catch (e) { threw = e.message; }
-        ok('서버를 켠 직후(한 번도 안 돈 때) MMIS 기준에서 상태를 물어도 던지지 않는다(독립 검토 — 서버가 꺼지던 결함)', threw === null && st && st.active === false && st.delay.delayed === false && Array.isArray(st.log), threw);
+        ok('서버를 켠 직후(한 번도 안 돈 때) 상태를 물어도 던지지 않는다(독립 검토 — 서버가 꺼지던 결함) — 「늦어짐」으로 답한다', threw === null && st && st.active === false && st.delay.delayed === true && Array.isArray(st.log), threw);
     }
 
     console.log('F. 늦어져도 화면을 잠그지 않는다 — 점검 상태에 「늦어짐」만 싣는다(사용자 2026-12-27)');
@@ -158,31 +156,18 @@ const tmp = () => path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'bl_')), 'stat
         const { env, make } = mk(tmp()); const L = make();
         await L.tick(stOf({}, T));
         ok('늦어짐에는 마지막으로 제대로 계산한 때가 함께 온다', L.delay(T + 9 * M).delayed === false && L.delay(T + 10 * M).delayed === true && L.delay(T + 10 * M).okMs === T, L.delay(T + 10 * M));
-        env.mode = 'mmis';
-        ok('MMIS 기준이면 늦어짐이 아니다', L.delay(T + 60 * M).delayed === false);
     }
 
-    console.log('G. 기준 스위치 파일 · 통보문 자료 신선도(③)');
+    console.log('G. 통보문 자료 신선도(③)');
     {
-        //   [통보문 고정 2027-01-02] 종전에는 설정 파일이 없거나 깨지면 MMIS 기준이었다 — 그러면 통보문 실행기가 아무것도 내지 않는데 「정상」으로 보고된다(설계 §13.2 A1).
-        //   파일에 무엇이 적혀 있든(옛 되돌리기 값 'mmis' · 깨진 글) 통보문이고, 바꾸는 함수가 없다.
-        const f = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'ws_')), 'warning_source.json');
-        process.env.WARNING_SOURCE_FILE = f;
-        fs.writeFileSync(f, JSON.stringify({ source: 'mmis', at: '2026-12-01T00:00:00.000Z', by: 'admin' }));
-        delete require.cache[require.resolve('../services/warning_source')];
-        const WS = require('../services/warning_source');
-        ok('기준은 통보문 고정 — 옛 설정 파일에 mmis 가 적혀 있어도', WS.get().source === 'bulletin' && WS.isBulletin() === true);
-        fs.writeFileSync(f, '{깨진');
-        ok('설정 파일이 깨져도 · 없어도 통보문', WS.isBulletin() === true && (fs.rmSync(f), WS.isBulletin() === true));
-        ok('바꾸는 함수가 없다 · 설정 파일을 읽지 않는다', WS.set === undefined && !/require\(|readFileSync|process\.env/.test(fs.readFileSync(require.resolve('../services/warning_source'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')));
-        delete process.env.WARNING_SOURCE_FILE;
-        const sf = path.join(path.dirname(f), 'bs.json');
+        const sf = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'ws_')), 'bs.json');
         fs.writeFileSync(sf, JSON.stringify({ listsOkMs: T }));
         ok('신선도: 10분 안이고 보충 중이 아니면 참 · 10분이 넘거나 보충 중이면 거짓 · 계산 결과가 없으면 거짓',
             BS.listsFresh(T + 9 * M, { file: sf, watch: { catchingUp: () => false } }) === true && BS.listsFresh(T + 10 * M, { file: sf, watch: { catchingUp: () => false } }) === false
             && BS.listsFresh(T + M, { file: sf, watch: { catchingUp: () => true } }) === false && BS.listsFresh(T, { file: sf + '.none', watch: { catchingUp: () => false } }) === false);
         const wj = fs.readFileSync(path.join(__dirname, '..', 'routes', 'weather.js'), 'utf8');
         ok('격상 가능성 카드(/api/zone-escalations)는 낡은 자료면 빈 목록(③)', /const fresh = require\('\.\.\/services\/bulletin_status'\)\.listsFresh\(now\);/.test(wj) && /Object\.entries\(\(fresh && st && st\.items\) \|\| \{\}\)/.test(wj));
+        ok('「예고시간 지남」 회색 카드 목록도 낡은 자료면 주지 않는다(스위치 물음은 2027-01-02 없앰 — 낡음 막이는 남는다)', /if \(fresh\) for \(const \[zone, z\] of Object\.entries\(\(require\('\.\.\/services\/bulletin_status'\)\.read\(\) \|\| \{\}\)\.lapsed \|\| \{\}\)\)/.test(wj) && !/warning_source/.test(wj));
     }
 
     console.log('H. 화면용 나무 — 발표됐지만 발효 전인 특보는 다가오는 칸에(「예비」 + 정확한 발효 시각)');
@@ -196,27 +181,18 @@ const tmp = () => path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'bl_')), 'stat
         ok('출처 표시는 BULLETIN', before.upcoming.source === 'BULLETIN');
     }
 
-    console.log('I. MMIS 그림자 · 스케줄 · 발송기 · 비교 기록(코드 연결)');
+    console.log('I. 나무 쓰기 · 스케줄 · 발송기(코드 연결)');
     {
-        const cr = fs.readFileSync(path.join(__dirname, '..', 'marine_warning_crawler.js'), 'utf8');
-        ok('크롤러가 스위치를 직접 본다(통보문 기준이면 그림자)', /shadow = shadow \|\| require\('\.\/services\/warning_source'\)\.isBulletin\(\)/.test(cr));
-        ok('그림자: 사용자 푸시를 보내지 않는다 — 바뀜은 계산만 하고 버린다', /if \(shadow && !opts\.dryRun\) \{[\s\S]{0,400}_userChanges = _buildUserPushChanges\(prevForDiff, curr\);[\s\S]{0,200}\} else\s+if \(!opts\.dryRun && pushSender/.test(cr));
-        ok('그림자: 위치기반 신호·자식 통보문 보강을 하지 않는다', /if \(!opts\.dryRun && !shadow\) \{\s+try \{\s+await require\('\.\/services\/location_alert_dispatch'\)/.test(cr) && /if \(!opts\.dryRun && !shadow && childBulletin\)/.test(cr));
-        ok('그림자: 특보현황을 앱 파일이 아니라 그림자 파일에 쓴다(처음 켠 주기·평소 주기 — 주기 도중 기준이 바뀌어도)', cr.includes('_writeWeatherAlertsJson(new StateSnapshot(), curr, alertsFile);') && cr.includes('_writeWeatherAlertsJson(prevForDiff, curr, fileNow);') && /if \(!fileNow && require\('\.\/services\/warning_source'\)\.isBulletin\(\)\) fileNow = _WEATHER_ALERTS_MMIS_FILE;/.test(cr) && /const alertsFile = shadow \? _WEATHER_ALERTS_MMIS_FILE : undefined;/.test(cr) && !/_writeWeatherAlertsJson\((?:new StateSnapshot\(\)|prevForDiff), curr\);/.test(cr));
-        ok('그림자: 관리자 시험 푸시 예약을 쓰지 않는다', /const forceBaseline = !shadow && /.test(cr));
-        const C = require('../marine_warning_crawler');
+        const WT = require('../services/weather_alerts_tree');
         const tf = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'wa_')), 'wa.json');
         fs.writeFileSync(tf, JSON.stringify({ lastReportId: 'keep', processedReportIds: [1], pendingRetries: { a: 1 } }));
-        C._writeWeatherAlertsTrees({ a: 1 }, { b: 2 }, tf);
+        WT.writeTrees({ a: 1 }, { b: 2 }, tf);
         const w = JSON.parse(fs.readFileSync(tf, 'utf8'));
         ok('나무 쓰기: previous·current 를 그대로 쓰고 옛 파일의 메타는 지킨다', w.previous.a === 1 && w.current.b === 2 && w.lastReportId === 'keep' && w.pendingRetries.a === 1 && !!w.updatedAt, w);
-        ok('그림자 파일은 앱 파일과 다른 이름', C._WEATHER_ALERTS_MMIS_FILE !== C._WEATHER_ALERTS_FILE && /weather_alerts_mmis\.json$/.test(C._WEATHER_ALERTS_MMIS_FILE));
         const sch = fs.readFileSync(path.join(__dirname, '..', 'scheduler.js'), 'utf8');
         ok('스케줄: 통보문 기준 계산 다음에 실행기를 부르고, 그다음에 통보문 특보 기록(MMIS 비교 기록은 2027-01-02 부르지 않는다)', /return require\('\.\/services\/bulletin_live'\)\.tick\(st\)\.catch\([\s\S]{0,120}\)\s*;\s*\}\)\s*\.then\(\(r\) => reportBulletin\([^\n]*\n(?:\s*\/\/[^\n]*\n)*\s*\.then\(\(\) => \{ try \{ require\('\.\/services\/bulletin_journal'\)\.run\(\); \}/.test(sch) && !/require\('\.\/services\/bulletin_compare'\)/.test(sch.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '')));
         const ps = fs.readFileSync(path.join(__dirname, '..', 'push_sender.js'), 'utf8');
         ok('발송기: 묶음 보내기는 점검 모드면 안 보내고, 빈 묶음이면 미발송분 재시도 · MMIS 길과 같은 보내기 함수를 쓴다', /async function sendGroups\(groupList, options = \{\}\) \{\s+if \(!groupList \|\| groupList\.length === 0\) return await retryPendingPushes\(\);\s+if \(isPushBlocked\(\)\)/.test(ps) && /return await _sendGroupList\(groupKeys\.map/.test(ps) && /return await _sendGroupList\(groupList\.map/.test(ps));
-        const bc = fs.readFileSync(path.join(__dirname, '..', 'services', 'bulletin_compare.js'), 'utf8');
-        ok('비교 기록: 통보문 기준일 때 MMIS 쪽은 그림자 파일을 읽고, 실제 푸시를 「통보문 기준 실제 푸시」로 적는다', /const mmisFile = \(\) => \(bulletinMode\(\) \? ALERTS_MMIS_FILE : ALERTS_FILE\);/.test(bc) && /kind: liveBulletin \? 'bulletin_push' : 'mmis_push'/.test(bc) && /for \(const v of liveBulletin \? \[\] : Object\.values\(virtual\)\)/.test(bc));
     }
 
     console.log('J. 관리자 화면 — 특보 기준 칸');

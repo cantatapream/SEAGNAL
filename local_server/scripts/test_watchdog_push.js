@@ -46,7 +46,7 @@ const realForward = WP.forward;
     // 서버 요약에 더한 칸(3단계 — 특보 자료 · 출석부 · 처리할 것 · 옛 버전 앱 …)의 출처는 가짜로 둔다. 이 검사는 넘기기(relay) 칸만 본다.
     // 없으면: 진짜 출처(services/admin_todo.js 등)가 이 저장소의 data/·법령 자료를 읽느라 처음 한 번 0.5초쯤 Node 를 붙잡아,
     //   감시자의 받아 오기가 검사용 제한 시간(pullLimitMs 40ms)을 넘겨 그 10분 칸을 놓친다([S8] 이 그래서 실패했다 — 2026-12-16 시각을 찍어 확인)
-    const QUIET_EXTRA = { warnSource: () => 'mmis', okAt: () => ({}), listsOkMs: () => 0, roll: () => null, opens: () => null, todo: () => null, apps: () => null,
+    const QUIET_EXTRA = { listsOkMs: () => 0, roll: () => null, opens: () => null, todo: () => null, apps: () => null,
         disk: () => null, gaps: () => ({}), gapName: (id) => id, hourly: () => ({}), vitals: () => ({}), screenErrors: () => ({}) };
 
     /** 라우터(진짜 routes/watchdog_link.js)를 가짜 요청으로 한 번 부른다 → fetch 응답 꼴. */

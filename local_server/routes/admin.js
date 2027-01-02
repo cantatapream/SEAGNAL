@@ -206,7 +206,7 @@ router.post('/api/admin/crawl-toggle', (req, res) => {
 
 // [삭제 2026-11-03] POST /api/admin/marine/reset(장부 초기화 + 테스트 푸시·전체 사용자 재발송) — 관리자 버튼과 함께 삭제
 //   (사용자 「해당 기능을 사용안한지 너무 오래됨」). marine_warning_crawler 의 resetState·run({forceBaselinePush}) 는
-//   푸시 경로 안쪽이라 손대지 않았다(지금은 부르는 곳이 없다).
+//   푸시 경로 안쪽이라 손대지 않았다(지금은 부르는 곳이 없다). → 2027-01-02 그 수집기 파일째 지웠다.
 
 // 특보 장부 초기화
 router.post('/api/admin/alerts-reset', (req, res) => {

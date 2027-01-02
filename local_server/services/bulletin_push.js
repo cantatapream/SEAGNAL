@@ -35,7 +35,7 @@
  * [연계]
  *  - 사용하는 파일 : analysis/bulletin_survey/lifecycle_check(PARENTS·childrenOf — 부모·자식 표)
  *  - 서버 API      : 없음   - 마크업 : 없음
- *  - 나를 쓰는 곳  : services/bulletin_live(매분 — 보내기) · services/bulletin_compare(templateOf 등 종류 판정을 받아 쓴다) · 검사 test_bulletin_push
+ *  - 나를 쓰는 곳  : services/bulletin_live(매분 — 보내기) · 검사 test_bulletin_push
  *  - 설계 문서     : services/bulletin_live.design.md
  * [로드 순서] 없음(서버 모듈)
  * ============================================================================
@@ -62,14 +62,14 @@ const clrEnd = (t) => { const k = clrKey(t); const m = k.match(/^(\d+)\|\d+-(\d+
 const clrLater = (o, n) => { const d = Math.floor(n / 100) - Math.floor(o / 100); return d < -15 ? true : d > 15 ? false : n > o; };
 
 /**
- * 통보문 쪽 단위 하나의 바뀜 → 실제 푸시와 같은 종류(templateId). 앱(push_sender·marine_warning_crawler)과 같은 규칙(2026-11-16 사용자 「앱과 맞춰」):
+ * 통보문 쪽 단위 하나의 바뀜 → 실제 푸시와 같은 종류(templateId). 앱(push_sender · 2027-01-02 지운 MMIS 수집기)과 같은 규칙(2026-11-16 사용자 「앱과 맞춰」):
  *   - 예비(시간 범위) → 발표(정확한 발효 시각) = 「🕐 발효시각 변경」(time_ef_change) — 앱 isPreToAdvisory. 예비 없이 바로 발표면 「📢 발표」.
  *   - 예비 시간창이 같은 종류로 더 늦은 범위로(06~12시 → 12~18시) = 「발효 예정시각 연장」(ef_extend), 그 밖의 시간창 바뀜 = 발효시각 변경.
  *   - 해제 예고가 같은 종류·등급으로 더 늦은 범위로 = 「해제 예정시각 연장」(yn_extend), 그 밖(범위 → 정확한 시각 등) = 「🕐 해제시각 변경」(time_yn_change).
  *   - 자식만 시각이 바뀌고 부모는 그대로면 child_time_ef_change / child_time_yn_change, 부모도 같이 바뀌면 부모 푸시가 맡는다(자식 몫 안 냄).
  * @param {string} unit  @param {object|null} before  @param {object|null} after  @param {object|null} parentNow 지금 부모 상태  @param {boolean} [parentChanged] 이번에 부모 상태도 바뀜
  * @returns {{templateId, typeName, level, prevLevel?, prevTypeName?, oldTime?, newTime?}|null}
- * [연계] ← unitEvents(이 파일) · bulletin_compare.run / → push_helpers.generateMessage
+ * [연계] ← unitEvents(이 파일) / → push_helpers.generateMessage
  */
 /**
  * 발효 중인 특보(cur) 위의 「다가오는 특보」가 나타나거나 바뀔 때의 푸시 종류 — 앱 push_sender UPCOMING_CHANGE 와 같은 규칙:
@@ -77,7 +77,7 @@ const clrLater = (o, n) => { const d = Math.floor(n / 100) - Math.floor(o / 100)
  *   - 처음 나타나거나 등급이 다르다: 지금 발효 중인 것과 점수 비교(예비 = 주의보 동급 — push_sender LVL_RANK) → 종류 다름 = 종류 격상/격하 발표, 등급 다름 = 격상/격하 발표, 같음 = 발표
  * 예: (풍랑주의보 발효 중, 없음 → 풍랑 예비 18~24시) → publish(📢 풍랑 주의보 발표) · (풍랑경보 발효 중, 없음 → 풍랑 예비) → level_downgrade_publish
  *   종류가 다르면 종류 격상/격하 발표(「풍랑경보→태풍주의보 격상 발표」 — 2026-11-17 사용자 확정, 앱 push_sender 도 같은 날 같게 고침).
- * [연계] ← unitEvents(이 파일) · bulletin_compare.run — 2026-11-17 사용자 「같은 해역에 예비 특보가 나오는 경우 다가오는 특보로」 · 적대검증 2026-11-16 #2
+ * [연계] ← unitEvents(이 파일) — 2026-11-17 사용자 「같은 해역에 예비 특보가 나오는 경우 다가오는 특보로」 · 적대검증 2026-11-16 #2
  */
 function upTemplate(cur, up0, up1, isChild) {
     const lv = (z) => (z.level === '예비' || z.level === '발표' ? '주의보' : z.level);
@@ -384,4 +384,4 @@ function diffToGroups(prevZones, prevMs, currZones, nowMs, lapsed = {}, lateCanc
 }
 
 module.exports = { diffToGroups, viewOf, unitEvents, timeKey, nearDate, kidsText, zoneNote, CHILD_T,
-    templateOf, upTemplate, sig1, winKey, clrKey };   // 아래 줄 = 바뀜 → 종류 판정(비교 기록 bulletin_compare 도 이것을 받아 쓴다)
+    templateOf, upTemplate, sig1, winKey, clrKey };   // 아래 줄 = 바뀜 → 종류 판정

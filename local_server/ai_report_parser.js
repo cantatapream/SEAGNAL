@@ -5,7 +5,7 @@ require('dotenv').config();
 const geminiClient = require('./services/gemini_client');
 const API_KEY = process.env.GEMINI_API_KEY;
 
-// [단일 출처 분리] 묶음 해역명 사전 — config/zone_group_map.js (bulletin_cancel_scanner 와 공유)
+// [단일 출처 분리] 묶음 해역명 사전 — config/zone_group_map.js (종전에는 bulletin_cancel_scanner 와 공유 — 그 파일은 2027-01-02 지움)
 const { ZONE_GROUP_MAP } = require('./config/zone_group_map');
 
 const SYSTEM_INSTRUCTION = `

@@ -7,6 +7,7 @@
  *         ③6시간 정기 점검이 읽는 줄(「통보문 기준 실제 푸시」 · kind=bulletin_push)이 종전 꼴 그대로인가를 본다.
  * 실행  : node local_server/scripts/test_bulletin_journal.js
  * [연계] services/bulletin_journal.js · routes/bulletin_watch.js(GET /api/admin/bulletin-compare/report.md) · scheduler.js(글자 확인) · routes/weather.js(📋 창구 — 글자를 떼어 실행)
+ *        G·H 절은 지운 검사 test_bulletin_compare 의 것(관리자 상태 창구 · 메인 화면 버튼 없음 · 「일부 해역만」 카드)을 옮겨 왔다 — 비교 기록과 무관한 문항이라 남긴다.
  * 시각은 고정값만 쓴다.
  * ============================================================================
  */
@@ -78,6 +79,74 @@ const push = (id, title, extra) => Object.assign({ id, type: 'auto', title, cont
         ok('서버를 다시 켜도(상태 파일에서 이어) 다시 적지 않는다', lines(dir).filter((e) => e.kind === 'bulletin_push').length === 3);
     }
 
+    console.log('B2. 조용한 실패가 없나 — 발송 이력 못 읽음 · 마지막으로 돈 때 · 기본 자리 · 보관 기간');
+    {
+        const zones = { 울산앞바다: Z('formal', '주의보') };
+        const src = read('local_server/services/bulletin_journal.js');
+        ok('기본 저장 폴더 = data/bulletin_compare(종전 그대로 — 바뀌면 이어 적기가 끊긴다) · 기본 발송 이력 = data/custom_push_history.json', /const DIR = path\.join\(__dirname, '\.\.', 'data', 'bulletin_compare'\);/.test(src) && /const PUSH_FILE = path\.join\(__dirname, '\.\.', 'data', 'custom_push_history\.json'\);/.test(src) && /pushFile = PUSH_FILE,/.test(src) && /dir = DIR,/.test(src));
+        // 실제 읽기(getPushes 를 갈아 끼우지 않는다) — 파일 꼴 둘 · 없음 · 깨짐
+        const dir = newDir(), pf = path.join(dir, 'hist.json'); let t = T0;
+        const j = J.createJournal({ getBulletin: () => ({ zones }), pushFile: pf, now: () => t, dir });
+        j.run();
+        ok('발송 이력 파일이 아직 없으면 「보낸 적 없음」 — ⚠ 아님', j.pushErrMs() === null && lines(dir).length === 1);
+        const pA = push(T0 + M - 5e3, '묶음 꼴 푸시'), pB = push(T0 + 2 * M - 5e3, '목록 꼴 푸시');
+        t += M; fs.writeFileSync(pf, JSON.stringify({ history: [pA] })); j.run();
+        const afterObj = lines(dir).filter((e) => e.kind === 'bulletin_push').length;
+        t += M; fs.writeFileSync(pf, JSON.stringify([pB, pA])); j.run();
+        ok('발송 이력의 두 가지 꼴({history:[…]} · […])을 다 읽는다', afterObj === 1 && lines(dir).filter((e) => e.kind === 'bulletin_push').map((e) => e.title).join() === '묶음 꼴 푸시,목록 꼴 푸시', lines(dir).map((e) => e.title || e.kind));
+        const ow = console.warn; const warns = []; console.warn = (...a) => warns.push(a.join(' '));
+        t += M; const tBad = t; fs.writeFileSync(pf, '[{"id":1,"type":"auto","ti'); j.run(); t += M; j.run();
+        console.warn = ow;
+        ok('발송 이력이 깨졌으면: 회차는 끝까지 돌되 「못 읽기 시작한 때」를 남긴다(0건과 가른다) · 이미 적은 푸시를 잊지 않는다', j.pushErrMs() === tBad && j.lastRunMs() === t && warns.length === 2 && JSON.parse(fs.readFileSync(path.join(dir, 'state.json'), 'utf8')).seenPush.length === 2, [j.pushErrMs(), warns.length]);
+        const md = J.reportMarkdown(lines(dir), '2027-01-02', { lastMs: j.lastRunMs(), nowMs: t, pushErrMs: j.pushErrMs() });
+        ok('보고서 머리: 「발송 이력 파일을 … 부터 읽지 못하고 있습니다 … 0건이 안 나갔다는 뜻이 아닙니다」', /⚠ 발송 이력 파일을 01-02 12:03부터 읽지 못하고 있습니다/.test(md) && /0건이 「안 나갔다」는 뜻이 아닙니다/.test(md), md.split('\n').slice(4, 9));
+        t += M; fs.writeFileSync(pf, JSON.stringify([pB, pA, push(t - 5e3, '다시 읽힌 뒤 푸시')])); j.run();
+        ok('다시 읽히면 ⚠ 가 꺼지고, 그 사이 이미 적은 푸시는 두 번 적지 않는다', j.pushErrMs() === null && lines(dir).filter((e) => e.kind === 'bulletin_push').map((e) => e.title).join() === '묶음 꼴 푸시,목록 꼴 푸시,다시 읽힌 뒤 푸시' && !/발송 이력 파일을/.test(J.reportMarkdown([], 'all', { lastMs: t, nowMs: t, pushErrMs: j.pushErrMs() })), lines(dir).map((e) => e.title || e.kind));
+        {   // 깨진 이력으로 처음 시작 → 나중에 읽혀도 지난 푸시 수백 건을 새것처럼 적지 않는다
+            const d2 = newDir(), pf2 = path.join(d2, 'hist.json'); let t2 = T0; fs.writeFileSync(pf2, '{깨짐');
+            const cw = console.warn; console.warn = () => {};
+            const j2 = J.createJournal({ getBulletin: () => ({ zones }), pushFile: pf2, now: () => t2, dir: d2 }); j2.run();
+            console.warn = cw;
+            t2 += M; fs.writeFileSync(pf2, JSON.stringify([push(T0 - 60 * M, '지난 푸시 1'), push(T0 - 30 * M, '지난 푸시 2'), push(t2 - 5e3, '시작 뒤 푸시')])); j2.run();
+            ok('발송 이력을 못 읽은 채 처음 시작했으면 「그때」가 바닥 — 지난 푸시는 적지 않고 그 뒤 것만', lines(d2).filter((e) => e.kind === 'bulletin_push').map((e) => e.title).join() === '시작 뒤 푸시' && j2.pushErrMs() === null, lines(d2).map((e) => e.title || e.kind));
+        }
+        // 마지막으로 돈 때 — 일한 회차만 · 끝까지 돈 뒤에만
+        {
+            const d3 = newDir(); let t3 = T0, b = null, boom = false;
+            const j3 = J.createJournal({ getBulletin: () => b, getPushes: () => { if (boom) throw new Error('읽다 터짐'); return []; }, now: () => t3, dir: d3 });
+            j3.run();
+            ok('통보문 계산 결과가 없어 건너뛴 회차는 「돌았다」로 치지 않는다', j3.lastRunMs() === null);
+            b = { zones }; t3 += M; j3.run();
+            ok('끝까지 돈 회차의 때가 lastRunMs 다', j3.lastRunMs() === T0 + M && JSON.parse(fs.readFileSync(path.join(d3, 'state.json'), 'utf8')).at === T0 + M);
+            t3 += M; boom = true; let threw = ''; try { j3.run(); } catch (e) { threw = e.message; }
+            ok('도중에 던진 회차는 「돌았다」로 치지 않는다(앞 회차의 때 그대로)', threw === '읽다 터짐' && j3.lastRunMs() === T0 + M, [threw, j3.lastRunMs()]);
+            t3 += M; boom = false; b = null; j3.run();
+            ok('한 번 돈 뒤에도, 계산 결과가 없어 건너뛴 회차는 때를 고치지 않는다', j3.lastRunMs() === T0 + M);
+        }
+        const mdErr = J.reportMarkdown([], 'all', { lastMs: T0, nowMs: T0 + 2 * M, lastErr: { ms: T0 + M, msg: 'EACCES: 쓰기 실패' } });
+        ok('보고서 머리: 마지막으로 돈 뒤에 오류로 끝났으면 ⚠ 와 까닭(한 번도 못 돈 것이 「아직 없음」처럼만 보이지 않게) · 그 뒤에 다시 돌았으면 없다',
+            /⚠ 기록기가 01-02 12:01에 오류로 끝났습니다\(그 뒤로 끝까지 돈 적 없음\): EACCES: 쓰기 실패/.test(mdErr) && /오류로 끝났습니다/.test(J.reportMarkdown([], 'all', { lastMs: null, nowMs: T0, lastErr: { ms: T0, msg: 'x' } })) && !/오류로 끝났습니다/.test(J.reportMarkdown([], 'all', { lastMs: T0 + 2 * M, nowMs: T0 + 2 * M, lastErr: { ms: T0 + M, msg: 'x' } })));
+        ok('운영용 run 은 던지면 때·까닭을 적어 두고 다시 던진다 · 창구가 보고서에 넘긴다', /const run = \(\) => \{ try \{ return getReal\(\)\.run\(\); \} catch \(e\) \{ lastErr = \{ ms: Date\.now\(\), msg: String\(\(e && e\.message\) \|\| e\) \}; throw e; \} \};/.test(src) && /pushErrMs: journal\.pushErrMs \? journal\.pushErrMs\(\) : null, lastErr: journal\.lastErr \? journal\.lastErr\(\) : null/.test(read('local_server/routes/bulletin_watch.js')));
+        // 보관 기간
+        {
+            const d4 = newDir();
+            for (const d of ['2026-10-01', '2026-11-10', '2027-01-01']) fs.writeFileSync(path.join(d4, d + '.jsonl'), JSON.stringify({ at: d + 'T00:00:00+09:00', kind: 'change', side: 'bulletin', 설명: d }) + '\n');
+            fs.writeFileSync(path.join(d4, 'state.json'), JSON.stringify({ ver: 2, bulletin: J.pendingOf(zones, T0), lastPushId: 0, pushFloor: 0, seenPush: [] }));
+            J.createJournal({ getBulletin: () => ({ zones }), getPushes: () => [], now: () => T0, dir: d4 }).run();
+            ok('60일 넘은 하루치 파일만 지운다(93일 전은 지움 · 53일 전과 어제는 남김)', fs.readdirSync(d4).filter((f) => /jsonl$/.test(f)).sort().join() === '2026-11-10.jsonl,2027-01-01.jsonl', fs.readdirSync(d4));
+        }
+        // 다가오는 특보 칸은 부모 줄에만 · 「자식만 특보」라 화면용으로 채운 부모의 다가오는 칸은 새것이 아니다
+        {
+            const yebi = { type: '풍랑', level: '예비', tmEf: '2027년 1월 3일 오전(06시~12시)' };
+            const P = J.pendingOf({ 울산앞바다: Z('formal', '주의보', { upYebi: yebi }), '울산앞바다(평수구역)': Z('formal', '주의보', { upYebi: yebi }) }, T0);
+            ok('다가오는 특보 칸(up)은 부모 줄에만 붙는다(자식 줄마다 같은 줄이 쌓이지 않게)', !!P.울산앞바다.up && !('up' in P['울산앞바다(평수구역)']), P);
+            const d5 = newDir(); let t5 = T0, z5 = { 울산앞바다: Z('yebi', '예비', { tmEf: yebi.tmEf }) };
+            const j5 = J.createJournal({ getBulletin: () => ({ zones: z5 }), getPushes: () => [], now: () => t5, dir: d5 }); j5.run();
+            t5 += M; z5 = { 울산앞바다: Z('formal', '주의보', { derived: true, upYebi: yebi }), '울산앞바다(평수구역)': Z('formal', '주의보') }; j5.run();
+            ok('자식에만 특보가 생겨 부모를 화면용으로 채운 회차: 부모가 갖고 있던 예비를 「다가오는 특보가 새로 생김」으로 적지 않는다', !lines(d5).some((e) => e.upcoming), lines(d5).map((e) => e.설명));
+        }
+    }
+
     console.log('C. 종전 비교 기록에서 이어 적기(배포 순간)');
     {
         const dir = newDir(); let t = T0;
@@ -92,7 +161,21 @@ const push = (id, title, extra) => Object.assign({ id, type: 'auto', title, cont
         ok('첫 회차: 기준선을 다시 잡지 않는다 — 「MMIS 비교를 멈춤」 한 줄 + 새 푸시 한 줄뿐', r.events === 2 && ev.length === 3 && ev[1].kind === 'mmis_end' && ev[2].kind === 'bulletin_push' && ev[2].title === '🌊 풍랑 주의보 해제' && !ev.some((e) => e.kind === 'baseline' || e.kind === 'change'), ev.map((e) => e.kind));
         ok('그때 두 쪽이 달랐던 곳을 그 줄에 적어 둔다(더 견주지 않는다고)', ev[1].open.join() === '부산앞바다' && /부산앞바다/.test(ev[1].설명) && /더 견주지 않는다/.test(ev[1].설명), ev[1]);
         const st = JSON.parse(fs.readFileSync(path.join(dir, 'state.json'), 'utf8'));
-        ok('상태 파일에서 MMIS 칸(mmis · mismatch · diff)을 버린다', !('mmis' in st) && !('mismatch' in st) && !('diff' in st) && st.ver === 2 && !!st.bulletin.울산앞바다, Object.keys(st));
+        //   지우면: 이 배포를 되돌렸을 때 옛 비교 기록기가 Object.keys(st.mmis) 에서 매분 던지고 그 뒤의 관리자 확인 알림이 끊긴다(독립 검토 2027-01-02 재현)
+        ok('상태 파일의 MMIS 칸(mmis · mismatch · diff)은 그대로 둔다(되돌려도 옛 기록기가 읽을 수 있게) · 멈춘 때를 표시해 둔다', Object.keys(st.mmis || {}).join() === '울산앞바다,부산앞바다' && Object.keys(st.mismatch || {}).join() === '부산앞바다' && !!st.diff && st.diff.count === 1 && st.mmisEnd === T0 && st.ver === 2 && !!st.bulletin.울산앞바다, Object.keys(st));
+        {
+            const fresh = newDir(); let tf = T0;
+            const jf = J.createJournal({ getBulletin: () => ({ zones: B }), getPushes: () => [], now: () => tf, dir: fresh });
+            jf.run(); tf += M; jf.run();
+            const sf = JSON.parse(fs.readFileSync(path.join(fresh, 'state.json'), 'utf8'));
+            ok('새로 시작한 상태 파일에도 옛 기록기가 읽는 빈 칸(mmis · mismatch)이 있다 · 「MMIS 비교를 멈춤」 줄은 적지 않는다', !!sf.mmis && !!sf.mismatch && Object.keys(sf.mmis).length === 0 && Object.keys(sf.mismatch).length === 0 && !lines(fresh).some((e) => e.kind === 'mmis_end'), [Object.keys(sf), lines(fresh).map((e) => e.kind)]);
+        }
+        {   // 옛 상태 파일에 pushFloor 가 없던 판 — 이미 적은 마지막 번호가 바닥이 된다(0 이 되면 지난 푸시가 전부 새것처럼 적힌다)
+            const od = newDir(); const p1 = push(T0 - 50 * M, '아주 옛 푸시'), p2 = push(T0 - 30 * M, '이미 적은 마지막'), p3 = push(T0 - 5e3, '새 푸시');
+            fs.writeFileSync(path.join(od, 'state.json'), JSON.stringify({ ver: 2, mmis: {}, bulletin: B, lastPushId: p2.id, mismatch: {} }));
+            J.createJournal({ getBulletin: () => ({ zones: B }), getPushes: () => [p1, p2, p3], now: () => T0, dir: od }).run();
+            ok('pushFloor 가 없는 옛 상태 파일: 이미 적은 번호까지는 다시 적지 않고 새 푸시만', lines(od).filter((e) => e.kind === 'bulletin_push').map((e) => e.title).join() === '새 푸시', lines(od).map((e) => e.title || e.kind));
+        }
         t += M; j.run(); t += M; j.run();
         ok('그 뒤 회차: 멈춤 줄을 다시 적지 않고, 통보문이 그대로면 아무 줄도 없다(멈춘 MMIS 와 견준 「두 쪽이 다름」 줄이 쌓이지 않는다)', lines(dir).length === 3, lines(dir).map((e) => e.kind));
         ok('이 파일은 MMIS 쪽 자료·코드를 읽지 않는다', !/weather_alerts(_mmis)?\.json|flattenTree|require\([^)]*(marine_warning_crawler|warning_source|bulletin_compare|marine_client)/.test(read('local_server/services/bulletin_journal.js').replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '')));
@@ -210,6 +293,44 @@ const push = (id, title, extra) => Object.assign({ id, type: 'auto', title, cont
         const cl = read('client/js/forecast/alerts/alert_history.js');
         ok('휴대폰 화면: stale 이면 「지금 받아 오지 못하고 있습니다」 — 「없습니다」보다 먼저 본다', cl.indexOf('data.stale') > 0 && cl.indexOf('data.stale') < cl.indexOf("통보문이 없습니다.") && /통보문을 지금 받아 오지 못하고 있습니다/.test(cl));
         ok('PC 화면: 200 이 아니면 앞서 받은 목록을 그대로 둔다', /fetch\('\/api\/zone-bulletins\?zone=' \+ encodeURIComponent\(name\)\)\.then\(function \(r\) \{ if \(!r\.ok\) throw 0;/.test(read('client/js/pc-layout/pc_warn.js')));
+    }
+
+    console.log('G. GET /api/admin/bulletin-status — diff 칸 없음(2027-01-02 · test_bulletin_compare 에서 옮김)');
+    {
+        const { createRouter } = require('../routes/bulletin_watch');
+        const X = { atMs: 1, count: 2, zones: [] };
+        const call = (latest) => {
+            const router = createRouter({ status: { read: () => ({ updatedAt: 'u', bulletins: 3, waiting: [], current: {} }) }, compare: { latestDiff: () => latest }, journal: { latestDiff: () => latest }, authorize: (q, r, n) => n() });
+            const layer = router.stack.find((l) => l.route && l.route.path === '/api/admin/bulletin-status');
+            const res = { h: {}, set(k, v) { this.h[k] = v; }, status(c) { this.code = c; return this; }, json(o) { this.body = o; } };
+            layer.route.stack.at(-1).handle({ query: {} }, res);
+            return res.body;
+        };
+        ok('응답에 diff 칸이 없다(2027-01-02 MMIS 비교를 멈춤 — 비교 쪽에 무엇이 있어도 싣지 않는다) · 기존 칸은 그대로', !('diff' in call(X)) && call(X).bulletins === 3 && call(X).source === 'BULLETIN');
+        ok('비교 전이어도 같다', !('diff' in call(null)));
+    }
+
+    console.log('H. 메인 [MMIS][통보문] 버튼 — 없앴다(2026-11-30) · 자식만 특보 카드(test_bulletin_compare 에서 옮김)');
+    {
+        const root = path.join(__dirname, '..', '..');
+        const html = fs.readFileSync(path.join(root, 'client/index2.html'), 'utf8');
+        const data = fs.readFileSync(path.join(root, 'client/js/forecast/alerts/data.js'), 'utf8');
+        // 사용자 2026-11-30 「머지하면 메인화면에 있는 통보문 MMIS 버튼은 없애줘」 — 버튼·상이 줄·스크립트·data.js 갈고리가 남아 있지 않다
+        ok('메인 화면에 [MMIS][통보문] 버튼·상이 줄·스크립트가 없다', !/alert-source-toggle|ast-diff-line|alert_source_toggle|setAlertSource/.test(html) && !fs.existsSync(path.join(root, 'client/js/forecast/alerts/alert_source_toggle.js')));
+        ok('data.js 는 언제나 /api/weather-alerts 만 받는다(출처 전환 갈고리 없음 — 두 곳)', !/__alertSource/.test(data) && (data.match(/fetch\('\/api\/weather-alerts'/g) || []).length === 2);
+        // 「자식만 특보」 부모 카드(서버 bulletin_status.fillParents → 나무 kidsOnly) — 사용자 2026-11-18 「부모해역명 오른쪽에 풍랑주의보를 빼고 일부해역만 이라고만 뱃지」
+        {
+            const calls = []; const mkEl = () => ({ style: {}, children: [], className: '', textContent: '', innerHTML: '', appendChild(c) { this.children.push(c); } });
+            const sbx = { console, window: {}, document: {}, appState: { alerts: [], coastalAlerts: {} }, getKfTime: () => '202508131200', CONFIG: {} };
+            vm.runInNewContext(data + '\n;this.__p = processSingleAlert;', sbx);
+            const alerts = [], cmap = {};
+            sbx.__p('인천·경기남부앞바다', { wrnTp: '풍랑', wrnLvl: '주의보', tmFc: '2025년 08월 13일 09시 10분', tmEf: '2025년 08월 13일 09시 10분', kidsOnly: true }, false, alerts, { '인천·경기남부앞바다중먼평수구역': { wrnTp: '풍랑', wrnLvlNm: '주의보', tmEf: '2025년 08월 13일 09시 10분' } }, cmap, []);
+            ok('data.js: 나무의 kidsOnly 가 부모 카드 줄로 넘어오고, 자식 줄은 물려받지 않음', alerts.length === 1 && alerts[0].kidsOnly === true && cmap['인천·경기남부앞바다중먼평수구역'].length === 1 && !cmap['인천·경기남부앞바다중먼평수구역'][0].kidsOnly, { a: alerts[0] && alerts[0].kidsOnly, c: cmap });
+            const alerts2 = []; sbx.__p('서해중부안쪽먼바다', { wrnTp: '풍랑', wrnLvl: '주의보', tmFc: '', tmEf: '2025년 08월 13일 07시 00분' }, false, alerts2, null, {}, []);
+            ok('data.js: 보통 카드(MMIS·부모 자신 특보)에는 kidsOnly 가 없음', alerts2.length === 1 && !('kidsOnly' in alerts2[0]));
+            const render = fs.readFileSync(path.join(root, 'client/js/forecast/alerts/render.js'), 'utf8');
+            ok('render.js: kidsOnly 카드는 등급 배지를 비우고 「일부 해역만」만 달며, 부모 시각 줄을 그리지 않음', /const kidsOnly = sortedAlerts\.some\(\(a\) => a && a\.kidsOnly\);\s*if \(kidsOnly\) \{\s*badgeContainer\.innerHTML = '';[\s\S]{0,200}textContent = '일부 해역만'/.test(render) && /if \(alert\.isDummy \|\| kidsOnly\) return;/.test(render));
+        }
     }
 
     fs.rmSync(tmp, { recursive: true, force: true });

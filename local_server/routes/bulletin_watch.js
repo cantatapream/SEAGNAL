@@ -167,7 +167,8 @@ function createRouter({ bulletinAi = require('../services/bulletin_ai'), watch =
         const events = (day === 'all' ? journal.days() : [day]).flatMap((d) => journal.readDay(d));
         res.set('Content-Type', 'text/markdown; charset=utf-8');
         res.set('Content-Disposition', `attachment; filename="bulletin_compare_${day}.md"`);
-        res.send(journal.reportMarkdown(events, day, { lastMs: journal.lastRunMs(), nowMs: Date.now() }));
+        //   검사용 가짜 기록기에는 pushErrMs·lastErr 가 없을 수 있다 — 없으면 그 줄 없이
+        res.send(journal.reportMarkdown(events, day, { lastMs: journal.lastRunMs(), nowMs: Date.now(), pushErrMs: journal.pushErrMs ? journal.pushErrMs() : null, lastErr: journal.lastErr ? journal.lastErr() : null }));
     });
     // 참고사항 AI 실시간 해석 기록(마크다운) — 통보문별 AI 답·검사 판정·지금 특보현황에 실제로 덧씌운 것. 2026-11-16
     router.get('/api/admin/bulletin-ai-live/report.md', readAuth, (req, res) => {

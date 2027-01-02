@@ -6,7 +6,8 @@
  *         ① 앱이 읽는 특보현황 파일(data/weather_alerts.json)을 통보문 기준 나무로 쓰고
  *         ② 앞 분과 달라진 곳을 실제 푸시로 보내고(bulletin_push 가 묶고 push_sender 가 보낸다)
  *         ③ 위치기반 경보 신호를 깨운다.
- *         스위치(warning_source)가 'mmis' 면 아무것도 하지 않는다 — 그때는 종전대로 marine_warning_crawler 가 다 한다.
+ *         [2027-01-02] 「MMIS 기준」 스위치(services/warning_source)와 MMIS 수집기를 없앴다 — 해상 특보는 늘 이 파일이 낸다.
+ *         상태 파일의 active 칸은 그대로 둔다(상태 파일이 없거나 옛 MMIS 기준에서 넘어온 첫 회차는 푸시 없이 기준선만 잡는다).
  * 사용자 확정(원문):
  *   2026-11-30 「지금부터는 우리가 통보문 방식으로 전환을 하고자 해 … MMIS 정보가 아니라 통보문 기준으로 푸시 알림이 나가도록」
  *   ① 2026-11-19 「보충되는 과정에서 잘못된 푸시 알림이 나가는건 아니니 ?」「실제로 푸시를 보내는것은 통보문으로 바꿨을 때 적용하는거잖아 … 나중에 그렇게 반영해야한다는거야.」
@@ -26,13 +27,13 @@
  *     없으면: 해역 이름표나 읽는 규칙을 고친 배포 직후, 이미 한참 전에 발효된 특보가 「새로 발효」로 한꺼번에 나간다
  *     (운영 2026-11-28 15:27 — 구역 개편 코드가 들어간 순간 03시부터 발효 중이던 서해중부 4곳에 가상 「🚨 발효」가 나왔다).
  * [연계]
- *  - 사용하는 파일 : services/warning_source(스위치) · services/bulletin_status(STALE_MS·toTree·compute) · services/bulletin_watch(catchingUp·bulletins) ·
+ *  - 사용하는 파일 : services/bulletin_status(STALE_MS·toTree·compute) · services/bulletin_watch(catchingUp·bulletins) ·
  *                   services/bulletin_ai_live(candidates — 서버 켠 첫 회차 다시 계산) · services/bulletin_push(diffToGroups) ·
  *                   push_sender(sendGroups) · services/weather_alerts_tree(writeTrees) · services/location_alert_dispatch(dispatchOnLatest)
  *  - 저장          : data/bulletin_live_state.json — { active, lastOkMs, zones, lapsed, lateSent, heldSinceMs, heldWhy, baselineWhy, log[] }
- *  - 서버 API      : 없음(routes/bulletin_watch.js GET·POST /api/admin/warning-source 가 status()·tick() 을 부른다)
+ *  - 서버 API      : 없음(routes/bulletin_watch.js GET /api/admin/bulletin-status 가 status() 를 부른다)
  *  - 나를 쓰는 곳  : scheduler.js(통보문 기준 계산 다음 매분 tick) · routes/admin.js GET /api/block-status(publicDelay) ·
- *                   routes/bulletin_watch.js(GET·POST /api/admin/warning-source) · 검사 test_bulletin_live
+ *                   routes/bulletin_watch.js(GET /api/admin/bulletin-status) · 검사 test_bulletin_live
  * [로드 순서] 없음(서버 모듈)
  * ============================================================================
  */
@@ -43,14 +44,13 @@ const FILE = path.join(__dirname, '..', 'data', 'bulletin_live_state.json');
 const LOG_KEEP = 200;
 
 /**
- * 실행기를 만든다. 검사에서는 스위치·보내기·파일 쓰기·시계를 바꿔 끼운다.
- * 예: createLive({ source:{ isBulletin:() => true }, send: async (g) => (sent.push(g), true), writeTrees() {}, dispatch: async () => {} })
+ * 실행기를 만든다. 검사에서는 보내기·파일 쓰기·시계를 바꿔 끼운다.
+ * 예: createLive({ send: async (g) => (sent.push(g), true), writeTrees() {}, dispatch: async () => {} })
  * @returns {{tick: function(object): Promise<object>, delay: function(number=): object, status: function(): object}}
  * [연계] ← module.exports(실제) · test_bulletin_live
  */
 function createLive({
     file = FILE,
-    source = require('./warning_source'),
     status = require('./bulletin_status'),
     watch = require('./bulletin_watch'),
     ai = require('./bulletin_ai_live'),
@@ -81,14 +81,13 @@ function createLive({
 
     /**
      * 한 번 돈다(매분). st = 방금 계산한 통보문 기준 특보현황(bulletin_status.run() 이 돌려준 것).
-     * 예: await tick(st) → { groups:[…], baseline:null, sent:true, skipped:[] }  ·  MMIS 기준이면 { skipped:'mmis' }  ·  멈춤이면 { held:true, why:'…' }
+     * 예: await tick(st) → { groups:[…], baseline:null, sent:true, skipped:[] }  ·  멈춤이면 { held:true, why:'…' }
      * @param {{updatedAt:string, zones:object, current:object, listsOkMs:number}} st
      * @returns {Promise<object>}
      * [연계] ← scheduler.js(매분) · routes/bulletin_watch.js(전환 직후 한 번) / → bulletin_push.diffToGroups → push_sender.sendGroups
      */
     async function tick(st) {
         load();
-        if (!source.isBulletin()) { if (s.active) { s.active = false; save(); } return { skipped: 'mmis' }; }
         if (running) return { skipped: 'running' };   // 앞 회차가 아직 보내는 중 — 다음 회차가 그 사이 바뀜까지 한꺼번에 견준다
         running = true;
         try {
@@ -160,7 +159,6 @@ function createLive({
      * [연계] ← publicDelay(이 파일) · status
      */
     function delay(nowMs = now()) {
-        if (!source.isBulletin()) return { delayed: false };
         load();
         if (s.active && s.lastOkMs && nowMs - s.lastOkMs < status.STALE_MS) return { delayed: false };
         return { delayed: true, why: s.heldWhy || '통보문 기준 계산이 10분 넘게 멈춤', okMs: s.lastOkMs || null };
@@ -168,9 +166,9 @@ function createLive({
 
     /** 관리자 화면용 상태. 예: status() → { source:{source:'bulletin',…}, lastOkMs, delay:{delayed:false}, log:[…최근 30] } */
     function statusOf() {
-        load();   // MMIS 기준이면 delay() 가 상태 파일을 읽기 전에 돌아온다 — 여기서 읽지 않으면 서버를 켠 직후 s 가 비어 던진다(독립 검토 2026-11-30)
+        load();
         const d = delay();
-        return { source: source.get(), active: !!s.active, lastOkMs: s.lastOkMs || null, delay: d, log: (s.log || []).slice(-30) };
+        return { source: { source: 'bulletin' }, active: !!s.active, lastOkMs: s.lastOkMs || null, delay: d, log: (s.log || []).slice(-30) };
     }
 
     return { tick, delay, status: statusOf };

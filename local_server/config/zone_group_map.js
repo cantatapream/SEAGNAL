@@ -10,7 +10,7 @@
 //
 // [공유처 — 단일 출처]
 //   - ai_report_parser.js (AI 통보문 파싱의 괄호/묶음 해석)
-//   - services/bulletin_cancel_scanner.js (예비취소 문구의 3순위 묶음명 매칭, §7.7.23)
+//   - (services/bulletin_cancel_scanner.js — MMIS 쪽 예비취소 문구 찾기. 2027-01-02 수집기와 함께 지움)
 //   원래 ai_report_parser.js 안에 정의돼 있었으나, 그 모듈이 AI SDK 를 상단에서 require
 //   하므로 사전만 필요한 소비자가 무거운 의존성을 끌게 되어 분리했다 (내용 무변경).
 

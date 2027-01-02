@@ -89,7 +89,7 @@ function shortGroup(token) {
  * shortGroup 이 푸는 줄임 묶음 이름 전부(지금 구역 기준). 이름을 받아 푸는 것이 아니라 글에서 그 이름을 찾아야 하는 쪽이 쓴다.
  * 예: shortGroupNames() → ['제주도남쪽먼바다', '제주도남쪽안쪽먼바다', '제주도안쪽먼바다', '제주도바깥먼바다', '서해남부안쪽먼바다', … '서해중부북쪽먼바다', …]
  * @returns {string[]}
- * [연계] ← services/bulletin_cancel_scanner._matchesZoneRaw(MMIS 쪽 예비특보 취소 문구 찾기) · ai_report_parser.shortGroupMap(MMIS 쪽 AI 보고서 판독의 글 미리 펼치기)
+ * [연계] ← ai_report_parser.shortGroupMap(MMIS 쪽 AI 보고서 판독의 글 미리 펼치기)
  *        — 사용자 확정 2026-12-06 「3번에 나」(MMIS 쪽 묶음표에도 줄임 이름을 넣는다)
  */
 function shortGroupNames() {

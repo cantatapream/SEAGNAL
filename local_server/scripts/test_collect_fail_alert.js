@@ -528,6 +528,7 @@ function make(opts = {}) {
             ok('S4 재기동 전 처음 실패(14:11)부터 12시간째 1통', s2.calls.length === 1 && /발생 11\/22 14:11/.test(s2.calls[0].body), s2.calls.map((c) => c.body).join(' / '));
         }
         {   // S5 다른 항목 문장은 그대로(「…부터」) — failNote 는 너울에만
+            ok('S5b 푸시를 끈 항목은 강풍(gale) 하나뿐 — 통보문 기준 특보 확인(bulletinLive)·통보문 받기(bulletins)는 푸시가 간다(MMIS 를 없앤 뒤로 특보가 멈춘 것을 알리는 유일한 길)', Object.keys(A.ITEMS).filter((id) => A.ITEMS[id].push === false).join() === 'gale');
             ok('S5 failNote 는 너울·통보문 기준 특보 확인에만', Object.keys(A.ITEMS).filter((id) => A.ITEMS[id].failNote).sort().join() === 'bulletinLive,swell');
         }
 

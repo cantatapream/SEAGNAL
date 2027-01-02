@@ -9,8 +9,8 @@
  * [연계]
  *   - 사용하는 파일 : config/zone_split.js(새 구역 이름 — 뼈대의 제주도남서쪽·남동쪽바깥먼바다)
  *   - 나를 쓰는 곳  : services/bulletin_status.js toTree(통보문 기준 나무 — buildZoneTree) ·
- *                     services/bulletin_live.js tick(통보문 기준 나무를 앱 파일에 — writeTrees) ·
- *                     marine_warning_crawler.js(종전 이름 _buildZoneTreeFromSnapshot·_writeWeatherAlertsTrees 등으로 받아 쓴다)
+ *                     services/bulletin_live.js tick(통보문 기준 나무를 앱 파일에 — writeTrees)
+ *                     (MMIS 수집기 marine_warning_crawler.js 도 받아 썼다 — 2027-01-02 지움)
  *   - 쓰는 파일     : data/weather_alerts.json → routes/weather.js GET /api/weather-alerts · services/cache_manager(mtime) 등 이 파일을 읽는 모든 곳
  *   - 서버 API      : 없음(직접 창구 없음)   - 마크업 : 없음
  *   - 옮긴 까닭     : 2027-01-02 MMIS 걷어내기 1단계 — 종전에는 marine_warning_crawler.js 안에 있어 통보문 기준 코드가 그 수집기 파일을

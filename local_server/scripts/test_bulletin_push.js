@@ -6,7 +6,7 @@
  * 시각은 고정값만 쓴다(Date.now 를 고정 — 푸시 문구가 「29일」의 달을 오늘 날짜로 정하기 때문).
  */
 'use strict';
-const P = require('../services/bulletin_push'), PH = require('../services/push_helpers'), BC = require('../services/bulletin_compare');
+const P = require('../services/bulletin_push'), PH = require('../services/push_helpers');
 
 let pass = 0, fail = 0;
 const ok = (n, c, x) => { if (c) { pass++; console.log('  ✅ ' + n); } else { fail++; console.log('  ❌ ' + n + (x !== undefined ? ' — ' + JSON.stringify(x).slice(0, 600) : '')); } };
@@ -110,8 +110,8 @@ console.log('E. 해제 예고 연장 — 달·해를 넘겨도(나중 과제 ⑧
     const g = one(run(a, b)), m = g && msg(g);
     ok('29일 밤 → 1일 밤 = 「해제 예정시각 연장」(종전 「해제시각 변경」)', g && g.templateId === 'yn_extend' && m.title === '🕐 풍랑 주의보 해제 예정시각 연장' && /기존 : 11월 29일 21시~24시\n   - 변경 후 : 12월 1일 21시~24시/.test(m.body), m);
     ok('거꾸로(1일 → 29일)는 연장이 아니다 · 같은 달 안은 종전대로', one(run(b, a)).templateId === 'time_yn_change'
-        && BC.templateOf(FAR, formal(FAR, 0, { clr: '24일 오전(09시~12시)' }), formal(FAR, 0, { clr: '24일 밤(21시~24시)' }), null).templateId === 'yn_extend'
-        && BC.templateOf(FAR, formal(FAR, 0, { clr: '24일 밤(21시~24시)' }), formal(FAR, 0, { clr: '24일 오전(09시~12시)' }), null).templateId === 'time_yn_change');
+        && P.templateOf(FAR, formal(FAR, 0, { clr: '24일 오전(09시~12시)' }), formal(FAR, 0, { clr: '24일 밤(21시~24시)' }), null).templateId === 'yn_extend'
+        && P.templateOf(FAR, formal(FAR, 0, { clr: '24일 밤(21시~24시)' }), formal(FAR, 0, { clr: '24일 오전(09시~12시)' }), null).templateId === 'time_yn_change');
     Date.now = () => Date.parse('2026-12-31T22:00:00+09:00');
     const g2 = one(run({ [FAR]: formal(FAR, T - 5 * H, { clr: '31일 밤(21시~24시)' }) }, { [FAR]: formal(FAR, T - 5 * H, { clr: '1일 새벽(03시~06시)' }) }));
     ok('해 넘김(12월 31일 → 1월 1일)도 연장, 글자는 「1월 1일」', g2 && g2.templateId === 'yn_extend' && /변경 후 : 1월 1일 03시~06시/.test(msg(g2).body), g2 && msg(g2));

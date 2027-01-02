@@ -1309,7 +1309,7 @@ flyctl 소스를 `raw.githubusercontent.com/superfly/flyctl/master/…` 에서 �
 | 서버 칸 | 감시자 저장 | 쓰는 곳 |
 | --- | --- | --- |
 | `err` · `cut`(서버가 뜬 뒤 센 500번대 · 끊긴 요청) | `'srv'` 의 `fails {err, cut, at}` | (받아만 둔다 — 시간마다 값은 아래 `hours`) |
-| `warn {source, mmisOkAt, bulletinOkAt}` | `'srv'.warn` (+ 받은 때 `at`) | 감시 항목 「특보 자료 받아 오기」 · 살펴볼 것 빨강 · `/api/report` `warn` |
+| `warn {source, bulletinOkAt}`(2027-01-02 `mmisOkAt` 없앰) | `'srv'.warn` (+ 받은 때 `at`) | 감시 항목 「특보 자료 받아 오기」 · 살펴볼 것 빨강 · `/api/report` `warn` |
 | `roll`(보내는 중 · 대기 · 버림 · 점검 모드 · 다시 시작으로 끊긴 발송) | `'srv'.roll` — 끊긴 발송은 앞에 받은 것과 합쳐 8일 · 20건 | 감시 항목 「특보 알림 발송」 · 살펴볼 것 · 브리핑 · `/api/report` `roll` |
 | `apps`(옛 버전 앱) | `'srv'.apps` | 한 주 브리핑 · `/api/report` `apps` |
 | `disk {pct}` | `'srv'.disk` | 감시 항목 「저장 공간」 · 살펴볼 것 노랑(80% 이상) |
@@ -1324,6 +1324,8 @@ flyctl 소스를 `raw.githubusercontent.com/superfly/flyctl/master/…` 에서 �
 - 서버 시간 값은 서버가 26시간만 들고 있어 감시자가 8일치를 쌓는다. 같은 시간 칸은 칸마다 큰 값을 둔다(서버가 그 시간 안에 다시 떠 0 부터 센 값이 앞의 값을 줄이지 않게 — 모자라게 셀 수는 있어도 부풀지는 않는다).
 
 ### 특보 자료 「새로 안 들어옴」 기준 — 서버 코드에서 정함
+
+> ⚠**2027-01-02** 서버가 MMIS 해상 특보 수집을 없앴다. 아래 표의 MMIS 줄·`marineWarningCrawler.run()`·`mmisOkAt` 설명은 그때까지의 기록이고, 지금 감시자는 통보문(10분) 하나만 본다(`src/report.mjs WARN_LATE = { bulletin }`). 서버가 모르는 출처를 보내면 「모름」으로 그린다. 줄 번호는 그때 것이다.
 
 | 출처 | 기준 | 근거 |
 | --- | --- | --- |

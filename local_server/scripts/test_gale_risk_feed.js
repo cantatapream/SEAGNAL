@@ -173,8 +173,6 @@ console.log('\n[6] 코드 연결 — 스케줄러 · 수집기');
     const fn = sch.slice(sch.indexOf('function feedGale()'), sch.indexOf('function runWarningCycle()'));
     ok('스케줄러: 그 걸음은 통째로 try/catch — 던지지 않는다(특보 계산 사슬 한가운데)', /^function feedGale\(\) \{\s+try \{[\s\S]+\} catch \(err\) \{[^}]+\}\s+\}\s/.test(fn) && !/\bthrow\b/.test(fn) && !/\breturn\b/.test(fn), fn.slice(0, 200));
     ok('쓰는 파일은 MMIS 쪽 파일을 부르지 않는다', !/marine_warning_crawler|marine_client|gale_warning_store|bulletin_compare/.test((feed.match(/require\([^)]*\)/g) || []).join(' ')));
-    const cr = path.join(__dirname, '..', 'marine_warning_crawler.js');
-    ok('MMIS 수집기는 강풍 파일을 쓰지 않는다(두 자료가 같은 파일을 번갈아 덮지 않게)', !fs.existsSync(cr) || !/galeStore|gale_warning_store'\)/.test(fs.readFileSync(cr, 'utf8').replace(/\/\/[^\n]*/g, '')));
 }
 
 console.log(`\n결과: ${pass} PASS / ${fail} FAIL`);

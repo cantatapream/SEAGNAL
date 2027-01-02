@@ -19,7 +19,7 @@ let seq = 0;
 /** 실행기 하나(가짜 발송·스위치·시계). */
 function make(o = {}) {
     const sent = [], c = { bulletin: true, catchUp: false, catchUpEnd: 0, sendOk: () => true, calls: 0, blocked: false };
-    const p = E.createEscPush({ file: o.file || path.join(tmp, 's' + (++seq) + '.json'), source: { isBulletin: () => c.bulletin }, watch: { catchingUp: () => c.catchUp, catchUpEndMs: () => c.catchUpEnd },
+    const p = E.createEscPush({ file: o.file || path.join(tmp, 's' + (++seq) + '.json'), watch: { catchingUp: () => c.catchUp, catchUpEndMs: () => c.catchUpEnd },
         send: async (g) => { c.calls++; const r = c.sendOk(g[0]); if (r === 'throw') throw new Error('망'); if (r) sent.push(...JSON.parse(JSON.stringify(g))); return !!r; }, staleMs: 10 * 60e3, now: () => 0, blocked: () => c.blocked });
     return { p, sent, c };
 }
@@ -96,22 +96,21 @@ const quiet = async (fn) => { const o = console.log, w = console.warn; console.l
     ok('안내가 잠깐 사라졌다 돌아오면 다시 안 보낸다 · 6시간 넘게 없다가 다시 나오면 새 안내로 보낸다', global._e[0] === 1 && global._e[1] === 2, global._e);
 
     await quiet(async () => {
-        const a = make(), Z = { A: WAVE, B: WAVE };
+        const f0 = path.join(tmp, 'old' + (++seq) + '.json'); let a = make({ file: f0 }); const Z = { A: WAVE, B: WAVE };
         await a.p.tick(st(T0, Z), { items: {} });
-        a.c.bulletin = false;
-        let r = await a.p.tick(st(T0 + MIN, Z), { items: { A: [it()] } });
-        const mm = r.skipped;
-        a.c.bulletin = true;
-        r = await a.p.tick(st(T0 + 2 * MIN, Z), { items: { A: [it()] } });
+        //   [2027-01-02] 「MMIS 기준」 스위치를 없앴다. 옛 MMIS 기준 때 남은 상태 파일(active:false)에서 시작하는 첫 회차로 같은 기준선 논리를 본다.
+        const old = JSON.parse(fs.readFileSync(f0, 'utf8')); old.active = false; fs.writeFileSync(f0, JSON.stringify(old));
+        a = make({ file: f0 });
+        let r = await a.p.tick(st(T0 + 2 * MIN, Z), { items: { A: [it()] } });
         const b1 = [!!r.baseline, a.sent.length];
         a.c.catchUp = true; r = await a.p.tick(st(T0 + 3 * MIN, Z), { items: { A: [it()], B: [it()] } }); const held1 = r.held;
         a.c.catchUp = false; r = await a.p.tick({ updatedAt: new Date(T0 + 20 * MIN).toISOString(), listsOkMs: T0 + 3 * MIN, zones: Z }, { items: { A: [it()], B: [it()] } }); const held2 = r.held;
         r = await a.p.tick(st(T0 + 21 * MIN, Z), { items: { A: [it()], B: [it()] } });
         const b2 = [!!r.baseline, a.sent.length];
         r = await a.p.tick(st(T0 + 22 * MIN, Z), null);
-        global._f = [mm, b1, held1, held2, b2, r.held];
+        global._f = [old.active, b1, held1, held2, b2, r.held];
     });
-    ok('MMIS 기준이면 보내지 않는다 → 통보문 기준으로 돌아온 첫 회차는 기준선만', global._f[0] === 'mmis' && global._f[1][0] === true && global._f[1][1] === 0, global._f);
+    ok('옛 MMIS 기준 때 남은 상태 파일(active:false)에서 시작한 첫 회차는 기준선만', global._f[0] === false && global._f[1][0] === true && global._f[1][1] === 0, global._f);
     ok('보충 중·통보문 목록을 10분 넘게 못 받음·계산 결과 없음 = 멈춤 → 다시 받은 첫 회차는 기준선만(그 사이 생긴 안내로 보내지 않는다)', global._f[2] === true && global._f[3] === true && global._f[4][0] === true && global._f[4][1] === 0 && global._f[5] === true, global._f);
 
     await quiet(async () => {

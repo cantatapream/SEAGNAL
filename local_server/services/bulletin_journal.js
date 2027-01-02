@@ -9,7 +9,10 @@
  *   MMIS 비교를 없애면서 통보문 쪽 기록만 이 파일로 옮겼다. 없으면: 비교와 함께 「통보문 기준 실제 푸시」 줄이 사라져 정기 점검이 볼 자료가 없어진다.
  *   (비교를 그대로 두는 것도 안 된다 — 멈춘 MMIS 파일과 매분 견줘 「두 쪽이 다름」이 끝없이 쌓인다.)
  * 이어 적기: 폴더·상태 파일·줄의 꼴을 종전 그대로 쓴다(data/bulletin_compare/) — 배포 순간 기준선을 다시 잡지 않고, 이미 적은 푸시를 또 적지 않는다.
- *   종전 상태 파일에 MMIS 칸이 남아 있으면 「MMIS 비교를 멈춤」 줄을 한 번 적고 그 칸을 버린다.
+ *   종전 상태 파일에 MMIS 칸이 남아 있으면 「MMIS 비교를 멈춤」 줄을 한 번 적는다. 그 칸은 지우지 않고 그대로 둔다(읽지도 고치지도 않는다) —
+ *   없으면: 이 배포를 되돌렸을 때 옛 비교 기록기가 없는 칸을 읽다 매분 던지고, 그 뒤의 관리자 확인 알림까지 끊긴다.
+ * 조용한 실패 막이: 발송 이력을 못 읽는 동안(pushErrMs) · 오류로 끝난 회차(lastErr) · 마지막으로 끝까지 돈 때(lastRunMs)를 보고서 머리에 보인다 —
+ *   「푸시 0건」과 「못 읽음」, 「바뀐 것 없음」과 「기록기가 멈춤」이 같은 모양으로 보이지 않게.
  * ----------------------------------------------------------------------------
  * [연계]
  *  - 사용하는 파일 : services/bulletin_status(read — 통보문 기준 계산 결과) · data/custom_push_history.json(실제 보낸 푸시 — routes/push.js 가 씀) ·
@@ -55,13 +58,15 @@ const word = (z) => (z ? word1(z) + (z.up ? ` · 다가오는 특보 ${word1(z.u
 /**
  * 기록기를 만든다. 검사에서는 읽는 곳(통보문 기준·푸시 기록)·시계·저장 위치를 바꿔 끼운다.
  * 예: createJournal({ getBulletin: () => ({ zones }), getPushes: () => [], now: () => T, dir }).run() → { events: 1 }
- * @param {{getBulletin?: function(): object|null, getPushes?: function(): Array, now?: function(): number, dir?: string}} o
- * @returns {{run: function(): object, readDay: function(string): Array, days: function(): string[], lastRunMs: function(): (number|null)}}
+ * @param {{getBulletin?: function(): object|null, getPushes?: function(): (Array|null), pushFile?: string, now?: function(): number, dir?: string}} o
+ * @returns {{run: function(): object, readDay: function(string): Array, days: function(): string[], lastRunMs: function(): (number|null), pushErrMs: function(): (number|null)}}
  * [연계] ← module.exports · test_bulletin_journal
  */
 function createJournal({
     getBulletin = () => require('./bulletin_status').read(),
-    getPushes = () => { try { const h = JSON.parse(fs.readFileSync(PUSH_FILE, 'utf8')); return Array.isArray(h) ? h : (h.history || []); } catch (e) { console.warn('[bulletin_journal] 발송 이력을 못 읽음 — 이번 회차는 푸시 줄 없이:', e && e.message); return []; } },
+    pushFile = PUSH_FILE,
+    //   발송 이력: 파일이 아직 없으면 빈 목록(보낸 적 없음), **못 읽으면 null**(깨진 파일 등 — 「푸시 0건」과 갈라 보고서 머리에 ⚠로 보인다)
+    getPushes = () => { try { const h = JSON.parse(fs.readFileSync(pushFile, 'utf8')); return Array.isArray(h) ? h : (h.history || []); } catch (e) { if (e && e.code === 'ENOENT') return []; console.warn('[bulletin_journal] 발송 이력을 못 읽음 — 이번 회차는 푸시 줄 없이:', e && e.message); return null; } },
     now = () => Date.now(), dir = DIR,
 } = {}) {
     const stateFile = path.join(dir, 'state.json');
@@ -85,20 +90,26 @@ function createJournal({
         const b = getBulletin();
         if (!b || !b.zones) return { skipped: true, why: '통보문 기준 없음' };
         const B = pendingOf(b.zones, t);
-        const pushes = getPushes().filter((p) => p && p.type === 'auto');
+        const rawPushes = getPushes();   // null = 발송 이력을 못 읽음
+        const pushes = (rawPushes || []).filter((p) => p && p.type === 'auto');
         const stat = { events: 0 };
         const emit = (ev) => { log(Object.assign({ atMs: t }, ev)); stat.events++; };
         if (!st) {   // 처음: 지금 상태를 기준으로만 남기고 바뀜·푸시는 세지 않는다
-            const last = Math.max(0, ...pushes.map((p) => +p.id || 0));
-            st = { ver: 2, bulletin: B, lastPushId: last, pushFloor: last, seenPush: [], at: t };
+            //   발송 이력을 못 읽은 채 시작하면 「지금」을 바닥으로 — 번호가 보낸 시각(ms)이라, 0 으로 두면 이력이 다시 읽힐 때 지난 푸시 수백 건이 새것처럼 적힌다
+            const last = rawPushes ? Math.max(0, ...pushes.map((p) => +p.id || 0)) : t;
+            //   mmis·mismatch 빈 칸 = 옛 비교 기록기가 읽는 칸(아래 「되돌렸을 때」 주석 — 없으면 옛 코드가 던진다). 이 파일은 읽지 않는다.
+            st = { ver: 2, mmis: {}, mismatch: {}, mmisEnd: t, bulletin: B, lastPushId: last, pushFloor: last, seenPush: [], at: t };
+            if (!rawPushes) st.pushErrAt = t;
             emit({ kind: 'baseline', bulletin: Object.keys(B).length, 설명: `기록 시작 — 통보문 ${Object.keys(B).length}곳에 특보·예비` });
             save(); return stat;
         }
-        // 종전 비교 기록에서 넘어온 상태 파일 — MMIS 칸을 버리고 그 사실을 한 번 적는다(그 뒤로는 이 분기를 타지 않는다)
-        if (st.mmis || st.mismatch || st.diff) {
+        // 종전 비교 기록에서 넘어온 상태 파일 — 그 사실을 한 번 적는다(mmisEnd 표시 뒤로는 이 분기를 타지 않는다).
+        //   MMIS 칸(mmis·mismatch·diff)은 **지우지 않고 그대로 둔다**(읽지도 고치지도 않는다) — 지우면 이 배포를 되돌렸을 때 옛 비교 기록기가
+        //   없는 칸을 읽다 매분 던지고, 그 뒤에 이어지던 관리자 확인 알림까지 조용히 끊긴다(독립 검토 2027-01-02 재현).
+        if (!st.mmisEnd && (st.mmis || st.mismatch || st.diff)) {
             const open = Object.keys(st.mismatch || {});
             emit({ kind: 'mmis_end', open, 설명: `MMIS 수집·비교를 멈춤 — 이 뒤로는 통보문 상태 바뀜과 실제 푸시만 적는다${open.length ? `(그때 두 쪽이 달랐던 곳 ${open.length}곳: ${open.join(', ')} — 더 견주지 않는다)` : ''}` });
-            delete st.mmis; delete st.mismatch; delete st.diff;
+            st.mmisEnd = t;
         }
         if (st.ver !== 2 || !st.bulletin) { st.bulletin = B; st.ver = 2; }   // 아주 옛 꼴의 상태 파일 — 지금 상태에 조용히 맞춘다(가짜 바뀜이 쏟아지지 않게)
         // ① 통보문 상태 바뀜
@@ -125,6 +136,7 @@ function createJournal({
             st.lastPushId = Math.max(st.lastPushId || 0, +p.id);
         }
         if (recent.length) st.seenPush = recent.map(pushKey);   // 이력을 잠깐 못 읽어 빈 목록이 온 회차에는 지우지 않는다(지우면 다음 회차에 모두 다시 적는다)
+        if (rawPushes) delete st.pushErrAt; else if (!st.pushErrAt) st.pushErrAt = t;   // 못 읽기 시작한 때(상태라 읽힐 때까지 남는다)
         st.bulletin = B; st.at = t;   // at = 마지막으로 끝까지 돈 때(보고서 머리에 보인다 — 기록이 멈춘 것이 「바뀐 것 없음」처럼 보이지 않게)
         save(); prune();
         return stat;
@@ -139,7 +151,9 @@ function createJournal({
     const readDay = (d) => { try { return fs.readFileSync(path.join(dir, d + '.jsonl'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)); } catch (e) { if (e && e.code !== 'ENOENT') console.warn('[bulletin_journal] ' + d + ' 기록을 못 읽음:', e.message); return []; } };
     /** 기록기가 마지막으로 끝까지 돈 때(ms). 아직 없으면 null. 예: lastRunMs() → 1798858800000  [연계] ← routes/bulletin_watch(보고서 머리) */
     const lastRunMs = () => { load(); return (st && st.at) || null; };
-    return { run, readDay, days, lastRunMs };
+    /** 발송 이력을 못 읽기 시작한 때(ms). 읽히고 있으면 null. 예: pushErrMs() → null  [연계] ← routes/bulletin_watch(보고서 머리) */
+    const pushErrMs = () => { load(); return (st && st.pushErrAt) || null; };
+    return { run, readDay, days, lastRunMs, pushErrMs };
 }
 
 /**
@@ -147,7 +161,8 @@ function createJournal({
  *   2027-01-02 앞 날짜의 파일에는 MMIS 와 견주던 때의 줄(MMIS 상태 바뀜 · MMIS 실제 푸시 · 가상 푸시 · 두 쪽이 달랐던 동안)이 섞여 있다 — 지우지 않고 시간순 기록에 그대로 보인다.
  * 예: reportMarkdown([{ at:'2027-01-02T13:00:05+09:00', kind:'bulletin_push', title:'🚨 풍랑 주의보 발효', target:'울산앞바다', 설명:'통보문 기준 실제 푸시: …' }], '2027-01-02')
  * @param {Array<object>} events @param {string} day 'YYYY-MM-DD' 또는 'all'
- * @param {{lastMs?: number|null, nowMs?: number}} [info] 기록기가 마지막으로 돈 때 · 지금(주면 요약에 한 줄 — 10분 넘게 멈췄으면 ⚠)
+ * @param {{lastMs?: number|null, nowMs?: number, pushErrMs?: number|null, lastErr?: {ms:number, msg:string}|null}} [info] 기록기가 마지막으로 돈 때 · 지금(주면 요약에 한 줄 — 10분 넘게 멈췄으면 ⚠) ·
+ *        발송 이력을 못 읽기 시작한 때 · 기록기가 마지막으로 오류로 끝난 때(있으면 ⚠ 한 줄씩)
  * @returns {string}
  * [연계] ← routes/bulletin_watch GET /api/admin/bulletin-compare/report.md
  */
@@ -156,6 +171,9 @@ function reportMarkdown(events, day, info) {
     //   기록이 멈춘 것과 「바뀐 것이 없던 것」은 줄만 봐서는 똑같이 조용하다 — 마지막으로 돈 때를 머리에 적어 가른다
     const late = info && info.lastMs ? Math.floor((info.nowMs - info.lastMs) / 60e3) : null;
     const alive = !info ? [] : [info.lastMs ? `- 기록기가 마지막으로 돈 때: ${hm(KST(info.lastMs))}${late >= 10 ? ` — ⚠ ${late}분째 멈춰 있습니다. 그 뒤의 상태 바뀜·푸시는 여기에 적히지 않았습니다(서버 로그의 [bulletin_journal] · 통보문 수신 상태를 보세요)` : ''}` : '- 기록기가 마지막으로 돈 때: 아직 없음(서버를 켠 뒤 통보문 계산이 한 번 끝나면 적힙니다)'];
+    //   「푸시 0건」과 「발송 이력을 못 읽음」, 「아직 한 번도 못 돎」과 「돌 때마다 오류」도 줄만 봐서는 똑같다 — 머리에 적어 가른다
+    if (info && info.pushErrMs) alive.push(`- ⚠ 발송 이력 파일을 ${hm(KST(info.pushErrMs))}부터 읽지 못하고 있습니다 — 그 뒤의 「실제 푸시」는 여기에 적히지 않았습니다(0건이 「안 나갔다」는 뜻이 아닙니다. 서버 로그의 [bulletin_journal] 을 보세요)`);
+    if (info && info.lastErr && info.lastErr.ms > (info.lastMs || 0)) alive.push(`- ⚠ 기록기가 ${hm(KST(info.lastErr.ms))}에 오류로 끝났습니다(그 뒤로 끝까지 돈 적 없음): ${info.lastErr.msg}`);
     const bp = events.filter((e) => e.kind === 'bulletin_push');
     const ch = events.filter((e) => e.kind === 'change' && e.side === 'bulletin');
     const old = events.filter((e) => (e.kind === 'change' && e.side === 'mmis') || ['mmis_push', 'virtual_push', 'mismatch_start', 'mismatch_end'].includes(e.kind));
@@ -176,6 +194,8 @@ function reportMarkdown(events, day, info) {
     ].join('\n');
 }
 
-let real = null;
+let real = null, lastErr = null;
 const getReal = () => (real = real || createJournal());
-module.exports = { run: () => getReal().run(), days: () => getReal().days(), readDay: (d) => getReal().readDay(d), lastRunMs: () => getReal().lastRunMs(), createJournal, reportMarkdown, pendingOf, sig };
+/** 운영용 한 회차. 던지면 그때와 까닭을 적어 두고 다시 던진다(보고서 머리에 보인다 — 한 번도 끝까지 못 돈 것이 「아직 없음」처럼 보이지 않게). [연계] ← scheduler.runWarningCycle */
+const run = () => { try { return getReal().run(); } catch (e) { lastErr = { ms: Date.now(), msg: String((e && e.message) || e) }; throw e; } };
+module.exports = { run, days: () => getReal().days(), readDay: (d) => getReal().readDay(d), lastRunMs: () => getReal().lastRunMs(), pushErrMs: () => getReal().pushErrMs(), lastErr: () => lastErr, createJournal, reportMarkdown, pendingOf, sig };

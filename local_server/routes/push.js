@@ -701,7 +701,7 @@ router.post('/api/push-custom', requireAdminOrInternal, async (req, res) => {
 
             const newLog = {
                 id: Date.now() + Math.floor(Math.random() * 1000),
-                sid: sendId || undefined,   // 발송 번호(2026-12-14) — 발송 장부·누름 기록(services/push_open_log.js)과 이 줄을 잇는 열쇠. id 는 종전대로 「다 보낸 뒤의 시각」이다(bulletin_compare 가 id 를 보낸 차례로 읽는다)
+                sid: sendId || undefined,   // 발송 번호(2026-12-14) — 발송 장부·누름 기록(services/push_open_log.js)과 이 줄을 잇는 열쇠. id 는 종전대로 「다 보낸 뒤의 시각」이다(services/bulletin_journal 이 id 를 보낸 차례로 읽는다)
                 time: timeStr,
                 title: histTitle,
                 content: histContent,
