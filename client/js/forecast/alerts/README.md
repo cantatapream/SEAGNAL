@@ -71,16 +71,11 @@
 | `test_warning_check_first.js` | 서버가 켜지면 특보 확인부터 · 통보문을 다 받은 회차만 계산·푸시 · 늦어지면 안내 띠(2026-12-27) |
 | `test_prelim_lapsed.js` | 「예고시간 지남」 — 취소·연장·발표·딸린 구역과 가르기, 푸시 글, 회색 카드 · 해양종합정보 지도의 회색 칠·범례·팝업(Chromium) |
 | `test_bulletin_escalation_push.js` · `test_escalation_push_click_ui.js` | 「격상 가능성」 푸시(2026-12-05) — 🔺 가 붙는 해역 구독자에게 새 안내·시점 변경만 · 누르면 받은 해역 중 가장 위 카드가 열린다(`client/fix_popup_logic.js` `openTopZoneCard`). 규칙·검토 기록은 `local_server/analysis/bulletin_survey/README.md` 「격상 가능성 푸시 — 만든 것」 |
-| `test_child_relevance.js` | 자식 정합 필터 — "이번 특보에 해당하는 자식"만 집계 |
-| `test_child_confirm.js` | 자식 확정 관찰창 — 대기·재관찰·만료·폐기·복원 |
-| `test_parent_release_debounce.js` | 부모 해제 디바운스 — 발효중 해역이 사라졌을 때 1분 30초 관찰 |
-| `test_child_unknown_gate.js` | 자식 정보 '미상' 게이트 — 모르면 침묵 |
-| `test_ef_exact_refine.js` | 범위형 → 정확시각 정밀화 통지 |
-| `test_cancel_verdict_room.js` | 예비취소 판정 보류실 |
+| ~~`test_child_relevance` · `test_child_confirm` · `test_parent_release_debounce` · `test_child_unknown_gate` · `test_ef_exact_refine` · `test_cancel_verdict_room` · `test_bulletin_cancel_scanner`~~ | **2027-01-02 지움** — MMIS 해상 특보 수집기(`marine_warning_crawler.js`)의 검사였다. 수집기와 함께 지웠다(통보문 기준 검사는 위·아래 `test_bulletin_*`) |
 | `test_push_pagination.js` | 푸시 본문 분할 |
 | `test_push_history_fail.js` | 푸시는 나갔는데 발송 기록 저장만 실패했을 때 — 500 이 아니라 200 으로 답해 같은 푸시를 다시 보내지 않는다(종전: pending 에 들어가 24시간 동안 매 주기 재발송). 만료 구독 정리 실패도 같다. 이 길은 깨진 기록 파일을 덮어쓰지 않는다. 보내기 전 고장은 여전히 500. 관리자가 직접 보낸 때는 화면 알림에 「기록을 저장하지 못했습니다 — 다시 보내지 마세요」 (2026-12-06). [F] 발송 기록의 글 = 「딸린 구역 알림」을 켠 사용자(기본값)가 받은 글 — 딸린 구역 전용 묶음·딸린 구역만 연장된 묶음의 제목·본문이 비지 않고, 일부 해제·추가 발효·추가 발표의 「(…만 해제)」 괄호와 섞인 연장 묶음의 해역이 빠지지 않는다. 발송(대상·글·끈 사용자 미발송)은 그대로 (2026-12-08) |
-| `test_bulletin_cancel_scanner.js` | 통보문 취소 스캐너 |
 | `test_bulletin_push_child.js` | 통보문 기준 푸시 — 딸린 구역(평수구역·연안바다)만 바뀔 때: 격상·격하 발표·발효가 나가는가 · 해역 줄 괄호(「…만」「…포함」「…제외」「…미발효」, 사용자 표 A~S) · 실제 통보문 10편 재생(2026-12-05~09 대구청·광주청) · MMIS 기준 글은 그대로인가 |
+| `test_bulletin_push_kinds.js` | 통보문 기준 푸시 — 종류 판정(앞 상태 → 지금 상태가 발표·발효·해제·격상·시각 변경·연장 가운데 무엇이 되는가). 지운 `test_bulletin_compare` 가 보던 `templateOf`·`upTemplate` 문항을 옮겨 왔다(2027-01-02 — 판정 코드에 고장 42가지를 넣어 38가지가 잡히는 것을 확인) |
 
 ## 로드 순서
 

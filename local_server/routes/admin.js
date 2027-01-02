@@ -1,34 +1,26 @@
 /**
  * ============================================================================
  * 파일명: routes/admin.js
- * 역할: 관리자 전용 API 라우트 (크롤링 제어, 통보문 수집, 수동 특보)
+ * 역할: 관리자 전용 API 라우트 (수집 오류 목록, 점검 모드, 저장소 사용량 등)
  * ============================================================================
  *
  * [설명]
  * 이 파일은 관리자(운영자)가 사용하는 특보 수집/관리 API를 모아놓은 라우터입니다.
- * - GET /api/admin/crawl-status → 크롤링 상태 조회
- * - POST /api/admin/crawl-toggle → 크롤링 정지/시작 토글
- * - POST /api/admin/alerts-reset → 특보 장부 초기화
- * - GET /api/admin/reports → 특정 날짜 통보문 목록 조회
- * - POST /api/admin/report-collect → 단일 통보문 AI 분석 + 장부 반영
  * - CRUD /api/admin/collect-failures → 수집 실패 정보 관리
- * - POST /api/admin/reports-collect-all → 전체 통보문 일괄 수집
+ * - (2027-01-02 삭제) crawl-status·crawl-toggle·alerts-reset·children-reset·reports·report-collect·reports-collect-all·processed-reports·report-cache·test-alerts·test-cleanup
+ *   — 관리자 「특보 수집 테스트」의 서버 쪽. 까닭은 아래 「[삭제 2027-01-02] 관리자 특보 수집 테스트」 기록.
  * - GET /api/admin/comment-author/:commentId → 댓글 작성자 기기 번호(댓글 신고 「작성자 차단」용)
  * - GET /api/admin/disk-usage → 서버 디스크(Fly 볼륨) 사용량·종류별 크기(?only=summary — 「저장소」 탭 80% 뱃지)
  * - GET /api/admin/storage-usage → Cloudinary·Google Cloud Storage 사용량
  *
  * [연계 파일]
  * - services/disk_usage.js → 서버 디스크 재기·80% 푸시
- * - weather_alerts_crawler.js → 장부 구조 생성, 상태 전환, 변경 감지
- * - report_alert_processor.js → 통보문 가져오기, zone tree 업데이트
- * - ai_report_parser.js → 통보문 AI 분석
- * - push_sender.js → 변경 시 푸시 발송
- * - scheduler.js → 크롤링 정지/시작 제어
+ * - weather_alerts_crawler.js → 특보 파일 경로(CONFIG.OUTPUT_FILE — 「재시도 중」 목록이 읽는다)
+ * - report_alert_processor.js → 통보문 원문 가져오기(「재시도 중」 원문 보기)
  *
  * [초보자를 위한 안내]
- * 이 앱은 기상청 통보문을 주기적으로 크롤링하여 특보 상태를 관리합니다.
- * 하지만 자동 수집이 실패하거나 AI 분석이 잘못될 수 있어서,
- * 관리자가 직접 통보문을 수집하거나 수동으로 특보를 등록/해제할 수 있습니다.
+ * 특보 상태와 푸시는 통보문 묶음(services/bulletin_live)이 맡는다 — 이 파일에는 특보를 사람이 바꾸거나 수집을 멈추는 주소가 없다(2027-01-02 삭제).
+ * 특보 상태를 사람이 바꾸는 일은 「통보문 관찰 → ⚠ 관리자 확인 필요」(services/bulletin_admin_decide.js)가 맡는다.
  * ============================================================================
  */
 
@@ -49,12 +41,9 @@ const adminAuth = require('../services/admin_auth');
 // 외부 모듈 (server.js와 동일 레벨)
 const weatherAlertsCrawler = require('../weather_alerts_crawler');
 const reportProcessor = require('../report_alert_processor');
-const dmdwPushSender = require('../services/dmdw_push_sender');
-const aiParser = require('../ai_report_parser');
-const pushSender = require('../push_sender');
-const scheduler = require('../scheduler');
-// [marine v7] 의심 사례 결정 API용
-const marineWarningCrawler = require('../marine_warning_crawler');
+// [삭제 2027-01-02] dmdw_push_sender · ai_report_parser · push_sender · scheduler require — 「특보 수집 테스트」 주소들과 함께 쓰는 곳이 없어졌다(아래 삭제 기록).
+//   네 모듈은 다른 곳이 그대로 불러온다(server.js·weather_alerts_crawler·report_alert_processor·bulletin_live) — 불러오는 차례·동작은 달라지지 않는다.
+// [삭제 2027-01-02] MMIS 특보 수집기(marine_warning_crawler) require — 의심 사례 창구 두 개와 함께 없앴다(아래 「의심 사례 결정 API」 자리).
 // [관리자 푸시] 독립 서비스 모듈 (순환 참조 방지)
 const { sendAdminPush } = require('../services/admin_push');
 
@@ -122,10 +111,8 @@ router.post('/api/admin/download-ticket', (req, res) => {
 });
 
 const COLLECT_FAILURES_FILE = path.join(DATA_DIR, 'collect_failures.json');
-const COLLECT_CACHE_DIR = path.join(DATA_DIR, 'collect_cache');
 const MAINTENANCE_FILE = path.join(DATA_DIR, 'maintenance_config.json');
 const WORK_MODE_FILE = path.join(DATA_DIR, 'work_mode_config.json');
-const TEST_ALERTS_FILE = path.join(DATA_DIR, 'weather_alerts_test.json');
 // [관리자 기기 등록] 관리자 푸시 알림을 받을 기기 목록 (subscriptions.json과 완전 별도)
 const ADMIN_DEVICES_FILE = path.join(DATA_DIR, 'admin_devices.json');
 // [검토 필요 통보문] "내용 없음" 통보문 등 자동 처리 불가 통보문 저장
@@ -152,474 +139,16 @@ router.get('/api/admin/comment-author/:commentId', (req, res) => {
     }
 });
 
-/** 관리자 테스트 모드 시 사용할 장부 파일 경로 반환 */
-function getOutputFile(testMode) {
-    return testMode ? TEST_ALERTS_FILE : weatherAlertsCrawler.CONFIG.OUTPUT_FILE;
-}
-
-// ============================================================================
-// 헬퍼 함수
-// ============================================================================
-
-/** reportId에서 발표시각 문자열 추출 (예: "2026년 02월 06일 12시 00분") */
-function extractTmFcFromReportId(reportId) {
-    const parts = reportId.split(':');
-    if (parts.length >= 2) {
-        const ts = parts[1];
-        if (ts.length >= 12) {
-            return `${ts.substring(0, 4)}년 ${ts.substring(4, 6)}월 ${ts.substring(6, 8)}일 ${ts.substring(8, 10)}시 ${ts.substring(10, 12)}분`;
-        }
-    }
-    return '';
-}
-
-/** reportId에서 기준시각(ISO) 추출 (resolvePendingStatuses용) */
-function extractRefTimeFromReportId(reportId) {
-    const parts = (reportId || '').split(':');
-    if (parts.length >= 2 && parts[1].length >= 12) {
-        const ts = parts[1];
-        return new Date(`${ts.substring(0,4)}-${ts.substring(4,6)}-${ts.substring(6,8)}T${ts.substring(8,10)}:${ts.substring(10,12)}:00+09:00`).toISOString();
-    }
-    return null;
-}
-
-// ============================================================================
-// 크롤링 제어
-// ============================================================================
-
-// 크롤링 상태 조회
-router.get('/api/admin/crawl-status', (req, res) => {
-    res.json({ paused: scheduler.getCrawlPaused() });
-});
-
-// 크롤링 정지/시작 토글
-router.post('/api/admin/crawl-toggle', (req, res) => {
-    const current = scheduler.getCrawlPaused();
-    scheduler.setCrawlPaused(!current);
-    const newState = scheduler.getCrawlPaused();
-    console.log(`[Admin] 크롤링 상태 변경: ${newState ? '정지' : '실행'}`);
-    res.json({ paused: newState });
-});
-
-// ============================================================================
-// 특보 장부 관리
-// ============================================================================
-
-// [삭제 2026-11-03] POST /api/admin/marine/reset(장부 초기화 + 테스트 푸시·전체 사용자 재발송) — 관리자 버튼과 함께 삭제
-//   (사용자 「해당 기능을 사용안한지 너무 오래됨」). marine_warning_crawler 의 resetState·run({forceBaselinePush}) 는
-//   푸시 경로 안쪽이라 손대지 않았다(지금은 부르는 곳이 없다).
-
-// 특보 장부 초기화
-router.post('/api/admin/alerts-reset', (req, res) => {
-    try {
-        const { testMode } = req.body || {};
-        const outputFile = getOutputFile(testMode);
-        const freshForm = weatherAlertsCrawler.createFullForm();
-        freshForm.updatedAt = new Date().toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' });
-        fs.writeFileSync(outputFile, JSON.stringify(freshForm, null, 2), 'utf8');
-        console.log(`[Admin] 특보 장부 초기화 완료${testMode ? ' (테스트 모드)' : ''}`);
-        res.json({ success: true, message: testMode ? '테스트 장부가 초기화되었습니다.' : '특보 장부가 초기화되었습니다.', testMode: !!testMode });
-    } catch (e) {
-        res.status(500).json({ success: false, error: e.message });
-    }
-});
-
-// 자식 해역 장부 초기화 (children 만 null, 부모 current/upcoming/history 보존)
-//
-// [용도]
-//   V2 종합기상 텍스트 기반 발표 푸시 검증용. 부모 푸시는 영향 없이 자식 단위만
-//   null 로 리셋 → 다음 1분 사이클에 종합기상 'Y' 마킹 재적용 → dispatchBulletinPublishPushes
-//   가 null→'Y' 전이로 감지 → 시간 필터(12h) 통과한 자식만 push 발송.
-//
-// [동작]
-//   1. weather_alerts.json 의 current 및 previous 트리를 재귀 순회
-//   2. zone leaf 노드 (current+children 필드 보유) 만 식별
-//   3. children 객체의 모든 키를 null 로 리셋 (key 자체는 유지)
-//   4. 부모 current/upcoming/history 는 손대지 않음 → 부모 푸시 시스템 무영향
-router.post('/api/admin/children-reset', (req, res) => {
-    try {
-        const { testMode, windowHours } = req.body || {};
-        const outputFile = getOutputFile(testMode);
-        if (!fs.existsSync(outputFile)) {
-            return res.status(404).json({ success: false, error: 'weather_alerts.json 없음' });
-        }
-
-        // windowHours 검증: 0 ~ 72, 6 배수만 허용 (admin UI 드롭다운 값과 일치)
-        // 미지정 시 null → 평소 윈도우 (12h) 사용
-        let normalizedWindowHours = null;
-        if (windowHours !== undefined && windowHours !== null) {
-            const n = parseInt(windowHours, 10);
-            if (!isNaN(n) && n >= 0 && n <= 72 && n % 6 === 0) {
-                normalizedWindowHours = n;
-            } else {
-                return res.status(400).json({
-                    success: false,
-                    error: 'windowHours 는 0~72 사이의 6 배수여야 합니다 (0, 6, 12, ..., 72)'
-                });
-            }
-        }
-
-        const data = JSON.parse(fs.readFileSync(outputFile, 'utf8'));
-
-        // [M3] 자식리셋 직전에 현재 등록된 모든 (parentZone, displayName) 쌍을
-        //   수집해 dmdwPushSender.forgetChild 호출 → 메모리·디스크 dedup 이력 정리.
-        //   이렇게 해야 다음 사이클에 자식이 재등재될 때 publish push 가 정상 발송됨.
-        //   (디스크 영속화 도입 후 forgetChild 없이 리셋만 하면 dedup 이 살아있어 재발송 안 됨)
-        const childrenToForget = [];
-        function collectChildrenForForget(node, lastParentKey) {
-            if (!node || typeof node !== 'object') return;
-            const isZoneLeaf = Object.prototype.hasOwnProperty.call(node, 'current')
-                && Object.prototype.hasOwnProperty.call(node, 'children')
-                && node.children && typeof node.children === 'object';
-            if (isZoneLeaf && lastParentKey) {
-                const p = String(lastParentKey).replace(/\s+/g, '');
-                const joiner = `${p}중`;
-                for (const childFullName of Object.keys(node.children)) {
-                    // dmdw 와 bulletin 양쪽이 사용하는 displayName 추출 정책
-                    // (_bulletinChildDisplayName / _childDisplayNameFromKey 와 동일).
-                    let display = childFullName;
-                    if (p && childFullName.startsWith(joiner)) {
-                        display = childFullName.substring(joiner.length);
-                    }
-                    childrenToForget.push({ parentZone: lastParentKey, display });
-                }
-                return;
-            }
-            for (const [k, v] of Object.entries(node)) {
-                if (['children', 'history', 'missingCount', 'current', 'upcoming', 'tmRelease', 'dmdwState', 'source'].includes(k)) continue;
-                if (v && typeof v === 'object' && !Array.isArray(v)) collectChildrenForForget(v, k);
-            }
-        }
-        if (data.current) collectChildrenForForget(data.current, null);
-
-        let forgottenKeys = 0;
-        for (const c of childrenToForget) {
-            try {
-                forgottenKeys += dmdwPushSender.forgetChild(c.parentZone, c.display);
-            } catch (_) { /* 한 아이의 기록 삭제가 실패해도 나머지 아이들은 계속 지운다(아래 합계에 안 더해진다) */ }
-        }
-
-        // tree 재귀: zone leaf 의 children 만 null 로
-        function resetChildrenInTree(node) {
-            if (!node || typeof node !== 'object') return;
-            const isZoneLeaf = Object.prototype.hasOwnProperty.call(node, 'current')
-                && Object.prototype.hasOwnProperty.call(node, 'children')
-                && node.children && typeof node.children === 'object';
-            if (isZoneLeaf) {
-                for (const k of Object.keys(node.children)) {
-                    node.children[k] = null;
-                }
-            }
-            for (const v of Object.values(node)) {
-                if (v && typeof v === 'object' && !Array.isArray(v)) resetChildrenInTree(v);
-            }
-        }
-
-        let resetCount = 0;
-        if (data.current) resetChildrenInTree(data.current);
-        if (data.previous) resetChildrenInTree(data.previous);
-        // 디버그: 리셋된 leaf 수 카운트 (정보성)
-        function countLeaves(node) {
-            if (!node || typeof node !== 'object') return;
-            if (Object.prototype.hasOwnProperty.call(node, 'children') && node.children) resetCount++;
-            for (const v of Object.values(node)) {
-                if (v && typeof v === 'object' && !Array.isArray(v)) countLeaves(v);
-            }
-        }
-        countLeaves(data.current);
-
-        // 1회용 윈도우 override 저장 — 다음 1분 사이클의 dispatchBulletinPublishPushes
-        // 가 우선 사용 후 즉시 null 로 reset.
-        if (normalizedWindowHours !== null) {
-            data.oneTimeBulletinWindowOverride = normalizedWindowHours;
-        }
-
-        data.updatedAt = new Date().toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' });
-        fs.writeFileSync(outputFile, JSON.stringify(data, null, 2), 'utf8');
-
-        const windowLabel = normalizedWindowHours === null
-            ? '평소 12h'
-            : (normalizedWindowHours === 0 ? '0h (push 발송 안 함)' : `${normalizedWindowHours}h`);
-        console.log(`[Admin] 자식 해역 장부 초기화 완료 — ${resetCount}개 zone leaf, dedup 키 ${forgottenKeys}건 제거, window=${windowLabel}${testMode ? ' (테스트 모드)' : ''}`);
-        res.json({
-            success: true,
-            message: testMode
-                ? `테스트 자식 해역 장부가 초기화되었습니다 (${resetCount} zone, window=${windowLabel}). 다음 1분 사이클에 자동 재마킹됩니다.`
-                : `자식 해역 장부가 초기화되었습니다 (${resetCount} zone, window=${windowLabel}). 다음 1분 사이클에 자동 재마킹되며, 선택한 시간 윈도우 안의 자식만 관리자 푸시 발송됩니다.`,
-            resetCount,
-            windowHours: normalizedWindowHours,
-            testMode: !!testMode
-        });
-    } catch (e) {
-        res.status(500).json({ success: false, error: e.message });
-    }
-});
-
-// ============================================================================
-// 통보문 수집 (날짜별 목록 조회 + 단일/일괄 수집)
-// ============================================================================
-
-// 특정 날짜 통보문 목록 조회 (제목에 [특보]/[예비]/[해설] 포함 필터링)
-router.get('/api/admin/reports', async (req, res) => {
-    try {
-        const date = req.query.date; // YYYY-MM-DD
-        if (!date) return res.status(400).json({ error: 'date 파라미터가 필요합니다 (YYYY-MM-DD)' });
-
-        const fetchPage = (pageIndex) => {
-            return new Promise((resolve, reject) => {
-                const url = `https://www.weather.go.kr/w/special-report/list.do?stn=108&date=${date}&pageIndex=${pageIndex}`;
-                https.get(url, {
-                    headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36' }
-                }, (resp) => {
-                    const chunks = [];
-                    resp.on('data', c => chunks.push(c));
-                    resp.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')));
-                }).on('error', reject);
-            });
-        };
-
-        const allReports = [];
-        const seenIds = new Set();
-        for (let page = 1; page <= 3; page++) {
-            const html = await fetchPage(page);
-            const selectMatch = html.match(/<select id="select-list"[^>]*>([\s\S]*?)<\/select>/);
-            if (!selectMatch) break;
-
-            const pattern = /<option value="([^"]+)"[^>]*>([^<]+)<\/option>/g;
-            let match;
-            while ((match = pattern.exec(selectMatch[1])) !== null) {
-                const id = match[1];
-                const title = match[2].trim();
-                if (seenIds.has(id)) continue;
-                if (id.includes(':') && (title.includes('[특보]') || title.includes('[예비]') || title.includes('[해설]'))) {
-                    const parts = id.split(':');
-                    if (parts.length >= 2) {
-                        const idDate = parts[1].substring(0, 8);
-                        const reqDate = date.replace(/-/g, '');
-                        if (idDate === reqDate) {
-                            seenIds.add(id);
-                            allReports.push({ id, title });
-                        }
-                    }
-                }
-            }
-            if (allReports.length === 0 && page === 1) break;
-        }
-
-        res.json({ date, reports: allReports, count: allReports.length });
-    } catch (e) {
-        res.status(500).json({ error: e.message });
-    }
-});
-
-// 단일 통보문 수집 (AI 분석 포함, 장부 반영)
-router.post('/api/admin/report-collect', async (req, res) => {
-    try {
-        const { reportId, title, referenceTime, skipPush, testMode, adminToken } = req.body;
-        if (!reportId) return res.status(400).json({ error: 'reportId가 필요합니다' });
-
-        // 1. 통보문 본문 가져오기
-        const rawText = await reportProcessor.fetchReportDetail(reportId);
-        if (!rawText) return res.json({ success: false, rawText: '', aiResult: [], message: '통보문 내용을 가져올 수 없습니다.' });
-
-        // 2. 키워드 필터링 (폭풍해일은 수집 대상이 아니므로 제외)
-        const RELEVANT_KEYWORDS = ['풍랑', '태풍', '지진해일'];
-        const foundKeywords = RELEVANT_KEYWORDS.filter(kw => rawText.includes(kw));
-
-        if (foundKeywords.length === 0) {
-            return res.json({
-                success: true, reportId, title, rawText,
-                aiResult: [], foundKeywords: [],
-                message: '해상 특보 키워드(풍랑/태풍/지진해일)가 포함되지 않은 통보문입니다.',
-                applied: false
-            });
-        }
-
-        // 3. AI 분석 (번호별 항목 분리 포함)
-        const baseDate = extractTmFcFromReportId(reportId);
-        const aiParsed = await aiParser.parseNoticeWithAI(rawText, baseDate);
-        // 폭풍해일 이벤트는 수집 제외 — AI가 반환해도 결과/장부 반영에서 모두 제거
-        const aiResult = (aiParsed.data || []).filter(ev => !(ev && (ev.type || '').includes('폭풍해일')));
-        const aiError = aiParsed.error || null;
-        const separatedText = aiParsed.separatedText || null;
-
-        // 4. 장부에 반영
-        let applied = false;
-        let pushResult = null;
-        try {
-            const outputFile = getOutputFile(testMode);
-            // 테스트 모드: 테스트 장부가 없으면 운영 장부를 복사하여 시작
-            if (testMode && !fs.existsSync(outputFile)) {
-                const prodFile = weatherAlertsCrawler.CONFIG.OUTPUT_FILE;
-                if (fs.existsSync(prodFile)) {
-                    fs.copyFileSync(prodFile, outputFile);
-                    console.log('[Admin] 테스트 모드: 운영 장부를 테스트 장부로 복사');
-                }
-            }
-            let fullForm;
-            if (fs.existsSync(outputFile)) {
-                const existing = JSON.parse(fs.readFileSync(outputFile, 'utf8'));
-                fullForm = {
-                    updatedAt: null,
-                    lastReportId: existing.lastReportId || null,
-                    processedReportIds: existing.processedReportIds || [],
-                    previous: JSON.parse(JSON.stringify(existing.current || {})),
-                    current: existing.current || {}
-                };
-            } else {
-                fullForm = weatherAlertsCrawler.createFullForm();
-            }
-
-            const refTime = referenceTime || null;
-
-            // 이벤트 적용 전 상태 전환 (upcoming → current)
-            weatherAlertsCrawler.resolvePendingStatuses(fullForm.current, null, refTime);
-
-            for (const event of aiResult) {
-                event.reportId = reportId;
-                event.tmFc = extractTmFcFromReportId(reportId);
-                event.title = title || '';
-                event.zones.forEach(zoneName => {
-                    if (reportProcessor.updateZoneStatus(fullForm.current, zoneName, event, refTime)) {
-                        applied = true;
-                    }
-                });
-            }
-
-            // 이벤트 적용 후 재실행
-            weatherAlertsCrawler.resolvePendingStatuses(fullForm.current, null, refTime);
-
-            // 변경 감지 및 저장
-            const changes = weatherAlertsCrawler.detectChanges(fullForm.previous, fullForm.current);
-            if (changes.length > 0) {
-                applied = true;
-                if (skipPush) {
-                    pushResult = { sent: false, skipped: true, changeCount: changes.length };
-                    console.log(`[Admin] 수집 → 변경 ${changes.length}건 감지, 푸시 발송 생략 (토글 OFF)`);
-                } else {
-                    try {
-                        const pushOptions = (testMode && adminToken) ? { adminToken } : {};
-                        await pushSender.processChanges(changes, pushOptions);
-                        pushResult = { sent: true, changeCount: changes.length, testMode: !!testMode };
-                        console.log(`[Admin] 수집 → 변경 ${changes.length}건 감지, 푸시 발송 완료${testMode ? ' (테스트→관리자만)' : ''}`);
-                    } catch (pushErr) {
-                        pushResult = { sent: false, error: pushErr.message };
-                        console.error(`[Admin] 푸시 발송 오류:`, pushErr.message);
-                    }
-                }
-                fullForm.updatedAt = new Date().toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' });
-                if (reportId > (fullForm.lastReportId || '')) fullForm.lastReportId = reportId;
-                // [Fix] 처리 완료 ID 추적 (동시 발표 통보문 재수집 방지)
-                if (!fullForm.processedReportIds) fullForm.processedReportIds = [];
-                if (!fullForm.processedReportIds.includes(reportId)) fullForm.processedReportIds.push(reportId);
-                // [processedReportIds 정리] 30일 이상 지난 ID만 삭제
-                // report_alert_processor.js와 동일한 기준 적용 — lastTs 기준 정리 시
-                // 자동 크롤러가 보관 중인 ID까지 삭제되어 재수집이 발생할 수 있음
-                if (fullForm.processedReportIds) {
-                    const cleanupNow = new Date();
-                    const CLEANUP_THRESHOLD_MS = 30 * 24 * 60 * 60 * 1000; // 30일
-                    fullForm.processedReportIds = fullForm.processedReportIds.filter(id => {
-                        const ts = (id.split(':')[1] || '').substring(0, 12);
-                        if (ts.length >= 12) {
-                            const idDate = new Date(`${ts.substring(0,4)}-${ts.substring(4,6)}-${ts.substring(6,8)}T${ts.substring(8,10)}:${ts.substring(10,12)}:00+09:00`);
-                            return (cleanupNow - idDate) < CLEANUP_THRESHOLD_MS;
-                        }
-                        return true; // 파싱 불가한 ID는 유지
-                    });
-                }
-                fs.writeFileSync(outputFile, JSON.stringify(fullForm, null, 2), 'utf8');
-            }
-        } catch (applyErr) {
-            console.error('[Admin] 장부 반영 오류:', applyErr.message);
-        }
-
-        const responseData = { success: true, reportId, title, rawText, separatedText, aiResult, foundKeywords, applied, aiError, pushResult };
-
-        // 수집 결과를 캐시에 저장 (재조회 시 AI 토큰 소모 방지)
-        try {
-            if (!fs.existsSync(COLLECT_CACHE_DIR)) fs.mkdirSync(COLLECT_CACHE_DIR, { recursive: true });
-            const cacheFileName = reportId.replace(/[/:]/g, '_') + '.json';
-            fs.writeFileSync(path.join(COLLECT_CACHE_DIR, cacheFileName), JSON.stringify(responseData, null, 2), 'utf8');
-        } catch (cacheErr) {
-            console.error('[Admin] 수집 캐시 저장 오류:', cacheErr.message);
-        }
-
-        res.json(responseData);
-    } catch (e) {
-        res.status(500).json({ success: false, error: e.message });
-    }
-});
-
-// ============================================================================
-// 이미 수집된 통보문 조회 (AI 토큰 소모 방지)
-// ============================================================================
-
-/** 처리된 reportId 목록 반환 (zone tree history + 수집 캐시 통합) */
-router.get('/api/admin/processed-reports', (req, res) => {
-    try {
-        const outputFile = weatherAlertsCrawler.CONFIG.OUTPUT_FILE;
-        const processedIds = new Set();
-
-        // 1) zone tree의 모든 history에서 reportId 수집
-        if (fs.existsSync(outputFile)) {
-            const data = JSON.parse(fs.readFileSync(outputFile, 'utf8'));
-            function traverse(obj) {
-                if (!obj || typeof obj !== 'object') return;
-                if (Array.isArray(obj)) return;
-                if (obj.history && Array.isArray(obj.history)) {
-                    obj.history.forEach(h => { if (h.reportId) processedIds.add(h.reportId); });
-                }
-                for (const val of Object.values(obj)) {
-                    if (val && typeof val === 'object') traverse(val);
-                }
-            }
-            traverse(data.current);
-            traverse(data.previous);
-        }
-
-        // 2) 수집 캐시에서 reportId 보완 (해제로 history가 초기화되어도 캐시는 유지됨)
-        if (fs.existsSync(COLLECT_CACHE_DIR)) {
-            const cacheFiles = fs.readdirSync(COLLECT_CACHE_DIR).filter(f => f.endsWith('.json'));
-            for (const file of cacheFiles) {
-                try {
-                    const cached = JSON.parse(fs.readFileSync(path.join(COLLECT_CACHE_DIR, file), 'utf8'));
-                    if (cached.reportId) processedIds.add(cached.reportId);
-                } catch (_) { /* 파손된 캐시 무시 */ }
-            }
-        }
-
-        // 3) 수집 실패 목록에서 failedIds 수집
-        const failedIds = new Set();
-        if (fs.existsSync(COLLECT_FAILURES_FILE)) {
-            try {
-                const failures = JSON.parse(fs.readFileSync(COLLECT_FAILURES_FILE, 'utf8'));
-                failures.forEach(f => { if (f.reportId) failedIds.add(f.reportId); });
-            } catch (_) { /* 파손 무시 */ }
-        }
-
-        res.json({ processedIds: Array.from(processedIds), failedIds: Array.from(failedIds) });
-    } catch (e) {
-        res.status(500).json({ error: e.message });
-    }
-});
-
-/** 캐시된 수집 결과 반환 (AI 재분석 없이) */
-router.get('/api/admin/report-cache/:reportId', (req, res) => {
-    try {
-        const reportId = req.params.reportId;
-        if (!fs.existsSync(COLLECT_CACHE_DIR)) return res.json({ cached: false });
-
-        const cacheFileName = reportId.replace(/[/:]/g, '_') + '.json';
-        const cachePath = path.join(COLLECT_CACHE_DIR, cacheFileName);
-
-        if (!fs.existsSync(cachePath)) return res.json({ cached: false });
-
-        const cached = JSON.parse(fs.readFileSync(cachePath, 'utf8'));
-        res.json({ cached: true, data: cached });
-    } catch (e) {
-        res.json({ cached: false });
-    }
-});
+// [삭제 2027-01-02] 관리자 「특보 수집 테스트」의 서버 쪽 — 사용자 「1 특보수집테스트 제거」.
+//   그 창(client/js/admin/admin_collect.js openAlertTestModal)을 여는 단추가 이미 없어 화면에서는 부를 길이 없었는데, 주소는 살아 있었다:
+//     GET  /api/admin/crawl-status · POST /api/admin/crawl-toggle   — 「크롤링 정지」. 켜면 통보문 수집(scheduler.runWarningCycle 의 bulletinWatch)까지 멈췄다.
+//     POST /api/admin/alerts-reset                                   — 특보 파일을 빈 것으로 덮어썼다.
+//     POST /api/admin/children-reset                                 — 자식 해역을 비우고 옛 중복 방지 기록을 지웠다(옛 「다시 보내기」용 — 통보문 기준에서는 작동 안 함).
+//     GET  /api/admin/reports · POST /api/admin/report-collect · POST /api/admin/reports-collect-all
+//                                                                    — 옛 1세대 방식(AI 해석)으로 바뀜을 계산. report-collect 는 전체 사용자에게 실제 푸시를 보내고 특보 파일을 옛 꼴로 덮어썼다.
+//     GET  /api/admin/processed-reports · /api/admin/report-cache/:id · /api/admin/test-alerts · POST /api/admin/test-cleanup — 그 창의 조회·시험 장부.
+//   특보 상태·푸시는 통보문 묶음(services/bulletin_live) 하나가 맡는다. 통보문 수집을 끄는 길은 환경 값 BULLETIN_WATCH_DISABLE=1 (services/bulletin_watch.js).
+//   scheduler 의 crawlPaused 변수와 getCrawlPaused·setCrawlPaused 는 그대로 뒀다(통보문 쪽 파일 — 이제 부르는 곳이 없다).
 
 // ============================================================================
 // 수집 실패 정보 관리
@@ -1016,140 +545,6 @@ router.delete('/api/admin/pending-retries/:reportId', (req, res) => {
 // [삭제 2026-12-07] POST /api/admin/manual-alert · /api/admin/manual-alert-release(관리자 「특보 수정」 탭 전용 — 수동 특보 등록/해제)
 //   — 사용자 「특보수정 … 기능은 삭제」. 부르던 곳은 그 탭뿐이었다(client·local_server·android grep). 특보 상태를 사람이 바꾸는 일은
 //   「통보문 관찰 → ⚠ 관리자 확인 필요」(services/bulletin_admin_decide.js)가 맡는다.
-
-// ============================================================================
-// 전체 통보문 일괄 수집
-// ============================================================================
-router.post('/api/admin/reports-collect-all', async (req, res) => {
-    try {
-        const { reports, referenceTimeMode, testMode, adminToken } = req.body;
-        if (!reports || !Array.isArray(reports)) return res.status(400).json({ error: 'reports 배열이 필요합니다' });
-
-        const results = [];
-        for (const report of reports) {
-            try {
-                const rawText = await reportProcessor.fetchReportDetail(report.id);
-                // 폭풍해일은 수집 대상이 아니므로 키워드에서 제외
-                const RELEVANT_KEYWORDS = ['풍랑', '태풍', '지진해일'];
-                const foundKeywords = RELEVANT_KEYWORDS.filter(kw => rawText.includes(kw));
-
-                if (foundKeywords.length === 0) {
-                    results.push({ reportId: report.id, title: report.title, aiResult: [], foundKeywords: [], applied: false, message: '키워드 미포함' });
-                    continue;
-                }
-
-                const baseDate = extractTmFcFromReportId(report.id);
-                const aiParsed = await aiParser.parseNoticeWithAI(rawText, baseDate);
-                // 폭풍해일 이벤트 방어 필터 (수집 제외)
-                const aiResult = (aiParsed.data || []).filter(ev => !(ev && (ev.type || '').includes('폭풍해일')));
-                const aiError = aiParsed.error || null;
-
-                // 장부 반영
-                let applied = false;
-                const outputFile = getOutputFile(testMode);
-                // 테스트 모드: 테스트 장부가 없으면 운영 장부를 복사하여 시작
-                if (testMode && !fs.existsSync(outputFile)) {
-                    const prodFile = weatherAlertsCrawler.CONFIG.OUTPUT_FILE;
-                    if (fs.existsSync(prodFile)) {
-                        fs.copyFileSync(prodFile, outputFile);
-                    }
-                }
-                let fullForm;
-                if (fs.existsSync(outputFile)) {
-                    const existing = JSON.parse(fs.readFileSync(outputFile, 'utf8'));
-                    fullForm = {
-                        updatedAt: null,
-                        lastReportId: existing.lastReportId || null,
-                        processedReportIds: existing.processedReportIds || [],
-                        previous: JSON.parse(JSON.stringify(existing.current || {})),
-                        current: existing.current || {}
-                    };
-                } else {
-                    fullForm = weatherAlertsCrawler.createFullForm();
-                }
-
-                const refTime = (referenceTimeMode === 'auto') ? extractRefTimeFromReportId(report.id) : null;
-
-                weatherAlertsCrawler.resolvePendingStatuses(fullForm.current, null, refTime);
-
-                for (const event of aiResult) {
-                    event.reportId = report.id;
-                    event.tmFc = extractTmFcFromReportId(report.id);
-                    event.title = report.title || '';
-                    event.zones.forEach(zoneName => {
-                        if (reportProcessor.updateZoneStatus(fullForm.current, zoneName, event, refTime)) {
-                            applied = true;
-                        }
-                    });
-                }
-
-                weatherAlertsCrawler.resolvePendingStatuses(fullForm.current, null, refTime);
-
-                const changes = weatherAlertsCrawler.detectChanges(fullForm.previous, fullForm.current);
-                if (changes.length > 0 || applied) {
-                    fullForm.updatedAt = new Date().toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' });
-                    if (report.id > (fullForm.lastReportId || '')) fullForm.lastReportId = report.id;
-                    // [Fix] 처리 완료 ID 추적
-                    if (!fullForm.processedReportIds) fullForm.processedReportIds = [];
-                    if (!fullForm.processedReportIds.includes(report.id)) fullForm.processedReportIds.push(report.id);
-                    // [processedReportIds 정리] 30일 이상 지난 ID만 삭제
-                    // report_alert_processor.js와 동일한 기준 적용
-                    if (fullForm.processedReportIds) {
-                        const cleanupNow = new Date();
-                        const CLEANUP_THRESHOLD_MS = 30 * 24 * 60 * 60 * 1000; // 30일
-                        fullForm.processedReportIds = fullForm.processedReportIds.filter(id => {
-                            const ts = (id.split(':')[1] || '').substring(0, 12);
-                            if (ts.length >= 12) {
-                                const idDate = new Date(`${ts.substring(0,4)}-${ts.substring(4,6)}-${ts.substring(6,8)}T${ts.substring(8,10)}:${ts.substring(10,12)}:00+09:00`);
-                                return (cleanupNow - idDate) < CLEANUP_THRESHOLD_MS;
-                            }
-                            return true; // 파싱 불가한 ID는 유지
-                        });
-                    }
-                    fs.writeFileSync(outputFile, JSON.stringify(fullForm, null, 2), 'utf8');
-                }
-
-                results.push({ reportId: report.id, title: report.title, rawText, aiResult, foundKeywords, applied, aiError });
-            } catch (itemErr) {
-                results.push({ reportId: report.id, title: report.title, error: itemErr.message, applied: false });
-            }
-        }
-
-        res.json({ success: true, totalCount: reports.length, results });
-    } catch (e) {
-        res.status(500).json({ success: false, error: e.message });
-    }
-});
-
-// ============================================================================
-// 관리자 테스트 모드 관리
-// ============================================================================
-
-// 테스트 장부 데이터 조회 (수집 현황 탭에서 사용)
-router.get('/api/admin/test-alerts', (req, res) => {
-    try {
-        if (fs.existsSync(TEST_ALERTS_FILE)) {
-            res.json(JSON.parse(fs.readFileSync(TEST_ALERTS_FILE, 'utf8')));
-        } else {
-            res.json(null);
-        }
-    } catch (e) {
-        res.status(500).json({ error: e.message });
-    }
-});
-
-// 테스트 장부 정리 (관리자 모드 OFF 시 호출)
-router.post('/api/admin/test-cleanup', (req, res) => {
-    try {
-        if (fs.existsSync(TEST_ALERTS_FILE)) {
-            fs.unlinkSync(TEST_ALERTS_FILE);
-            console.log('[Admin] 테스트 장부 삭제 완료');
-        }
-        res.json({ success: true, message: '테스트 데이터가 정리되었습니다.' });
-    } catch (e) {
-        res.status(500).json({ error: e.message });
-    }
-});
 
 // ============================================================================
 // 점검 모드 관리
@@ -1691,46 +1086,10 @@ router.get('/api/admin/device-status', (req, res) => {
     }
 });
 
-// ============================================================================
-// [D-medium 인터랙티브] 의심 사례 결정 API
-// ============================================================================
-//
-// 사용처: 통합관리자센터 → 특보 알림 → 오류 로그 탭.
-//   - GET /api/admin/marine/suspicious — currentCase + history 조회
-//   - POST /api/admin/marine/suspicious/decide — 관리자 결정 적용
-//
-// marine_warning_crawler 가 mmis 응답에서 사전 예고 없이 3+ zone 사라지면
-// currentCase 생성 + 의심 push 발사. 관리자가 정상/비정상 결정해야 처리 완료.
-
-router.get('/api/admin/marine/suspicious', (req, res) => {
-    try {
-        const state = marineWarningCrawler.getSuspiciousState();
-        res.json({
-            currentCase: state.currentCase || null,
-            history: state.history || []
-        });
-    } catch (e) {
-        console.error('[Admin] marine/suspicious 조회 실패:', e && e.message);
-        res.status(500).json({ error: '조회 실패: ' + (e && e.message) });
-    }
-});
-
-router.post('/api/admin/marine/suspicious/decide', (req, res) => {
-    try {
-        const { decision } = req.body || {};
-        if (!decision) {
-            return res.status(400).json({ error: 'decision required (normal | invalid)' });
-        }
-        const result = marineWarningCrawler.decideSuspiciousCase(decision, req.body.decidedBy || 'admin');
-        if (result.error) {
-            return res.status(400).json(result);
-        }
-        res.json(result);
-    } catch (e) {
-        console.error('[Admin] marine/suspicious/decide 실패:', e && e.message);
-        res.status(500).json({ error: '결정 실패: ' + (e && e.message) });
-    }
-});
+// [삭제 2027-01-02] 의심 사례 결정 API — GET /api/admin/marine/suspicious · POST /api/admin/marine/suspicious/decide.
+//   MMIS 응답에서 해역이 예고 없이 사라질 때 관리자가 정상/비정상을 고르던 창구다(관리자 센터 「오류 로그」 탭 전용).
+//   사용자 「더이상 mmis 수집은 하지않을거야」 — 수집을 멈춰 새 사례가 생기지 않는다. 탭(client admin.js)도 함께 없앴다.
+//   통보문 쪽에서 사람이 정하는 일은 「통보문 관찰 → ⚠ 관리자 확인 필요」(routes/bulletin_watch.js · services/bulletin_admin_decide)가 맡는다.
 
 // [삭제 2026-12-07] GET /api/admin/weather-alerts-json(관리자 「장부」 탭 전용) — 사용자 「장부 … 기능은 삭제」. 부르던 곳은 그 탭뿐이었다.
 

@@ -26,12 +26,12 @@
  *   기상청 회신(사용자 전달 2026-11-24): 옛 S1324020 폐지 · 남동쪽 S1324120 · 남서쪽 S1324220 · 예보코드 남서쪽 12B10421 · 남동쪽 12B10422.
  *   ※ 2026-11-22 의 「이 두 구역은 통보문 기준 표출·푸시 차단」은 위 지시로 대체됐다(코드에서 걷어냄).
  * [옛 이름·옛 코드가 와도] MMIS 가 옛 코드(S1324020)로 특보를 주거나 통보문이 옛 이름으로 적으면 그 특보 = 새 두 구역 모두의 특보로 읽는다
- *   (marine_warning_crawler._foldOldSplitZone · 이 파일 splitNames). 이 규칙은 남긴다 — 「전환 대기」가 아니라 「옛 이름 읽기」다.
+ *   (이 파일 splitNames — MMIS 쪽 접기 marine_warning_crawler._foldOldSplitZone 는 2027-01-02 수집기와 함께 지움). 이 규칙은 남긴다 — 「전환 대기」가 아니라 「옛 이름 읽기」다.
  * ----------------------------------------------------------------------------
  * [연계]
  *  - 사용하는 파일 : 없음
  *  - 서버 API      : 없음
- *  - 나를 쓰는 곳  : marine_warning_crawler(구역 뼈대·옛 코드 접기) ·
+ *  - 나를 쓰는 곳  : services/weather_alerts_tree(구역 뼈대) ·
  *                   analysis/bulletin_survey/lifecycle_check(통보문 해역 해석) · config/zone_group_map(묶음 사전) ·
  *                   services/push_helpers(구독 계층) · routes/weather(/api/warn-zones 분할본) · 검사 test_zone_split
  *  - 화면 쪽 짝    : client/js/core/zone_split.js (같은 이름 — 둘을 함께 고친다)
@@ -54,7 +54,7 @@ const OLD = '제주도남쪽바깥먼바다';
 const NEW_WEST = '제주도남서쪽바깥먼바다';
 const NEW_EAST = '제주도남동쪽바깥먼바다';
 const NEW = [NEW_WEST, NEW_EAST];
-// 기상청 회신(2026-11-24): 옛 코드는 폐지, 새 코드 둘. MMIS 코드표(marine_warning_crawler.MMIS_CODE_TO_NAME)와 같다.
+// 기상청 회신(2026-11-24): 옛 코드는 폐지, 새 코드 둘. 구역 코드표(config/warn_zone_names.WARN_ZONE_CODE_TO_NAME)와 같다.
 const OLD_CODE = 'S1324020';
 const NEW_CODES = { S1324220: NEW_WEST, S1324120: NEW_EAST };
 // ── 2차 개편(늘 적용 — 파일 머리 [2차 개편]) ──
@@ -117,7 +117,7 @@ function isOldName(name) { return name === OLD || own(SPLIT2, name); }
  * 예: oldNamesOf('서해중부북쪽안쪽먼바다') → ['서해중부안쪽먼바다'] · oldNamesOf('제주도남서쪽바깥먼바다') → ['제주도남쪽바깥먼바다'] · 그 밖 → []
  * @param {string} name
  * @returns {string[]}
- * [연계] ← routes/weather.js(📋 통보문 팝업) · services/bulletin_cancel_scanner.matchesZone
+ * [연계] ← routes/weather.js(📋 통보문 팝업)
  */
 function oldNamesOf(name) {
     const out = [];

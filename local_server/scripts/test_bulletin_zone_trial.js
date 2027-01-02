@@ -150,8 +150,9 @@ const listOf = (office) => (OZ[office] || []).flatMap((p) => [p, ...LC.childrenO
         ok('?v= 변형 이름이 시험 기능까지 그대로 넘어간다 · 없으면 config', vv === 'sonnet-low,haiku-medium,haiku-medium,haiku-low-p2,config', vv);
         ok('변형 목록은 못 박혀 있다 — 모르는 이름·객체 기본 속성은 config 로(비싼 모델을 열쇠로 못 고른다)', T.vid('opus-max') === 'config' && T.vid('constructor') === 'config' && T.vid('sonnet-low') === 'sonnet-low'
             && Object.keys(T.VARIANTS).join(',') === 'config,haiku-medium,haiku-high,sonnet-low,sonnet-medium,haiku-low-p2,haiku-medium-p2,haiku-low-p3,haiku-medium-p3,sonnet-low-p3,real-config,real-haiku-low-p3,real-sonnet-low-p3', Object.keys(T.VARIANTS));
-        const other = await Promise.all([['POST', '/api/admin/bulletin-ai-trial/start?trial=4'], ['POST', '/api/admin/warning-source'], ['POST', '/api/admin/bulletin-ai/config'], ['POST', '/api/admin/bulletin-ai/compare/start']].map(([m, p2]) => hit(m, p2, { 'X-Automation-Token': KEY })));
-        ok('다른 시험·전환·설정은 여전히 열쇠로 안 열린다(401)', other.every((c) => c === 401), other);
+        const other = await Promise.all([['POST', '/api/admin/bulletin-ai-trial/start?trial=4'], ['POST', '/api/admin/bulletin-ai/config'], ['POST', '/api/admin/bulletin-ai/compare/start'], ['GET', '/api/admin/warning-source']].map(([m, p2]) => hit(m, p2, { 'X-Automation-Token': KEY })));
+        const gone = await hit('POST', '/api/admin/warning-source', { 'X-Automation-Token': KEY });
+        ok('다른 시험·설정·실행기 상태는 여전히 열쇠로 안 열린다(401) · 기준 바꾸기 창구는 아예 없다(404 — 2027-01-02 통보문 고정)', other.every((c) => c === 401) && gone === 404, [other, gone]);
         srv.close();
     }
 

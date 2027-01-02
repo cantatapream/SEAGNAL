@@ -112,7 +112,7 @@ console.log('D. 딸린 구역 · 예고시간이 다른 해역');
 /** 실행기(bulletin_live)를 가짜 시계·보내기로 돌린다. ticks = [[시각, 그때까지의 통보문]…] → 회차별 「종류:글」. restart = 그 번째 회차 앞에서 서버를 다시 켠다 */
 async function live(ticks, restart = -1, wipe = false) {
     const fs = require('fs'), file = path.join(fs.mkdtempSync(path.join(require('os').tmpdir(), 'pl_')), 's.json'), out = []; let list = [];
-    const make = () => require('../services/bulletin_live').createLive({ file, source: { isBulletin: () => true, get: () => ({}) }, status: S, watch: { bulletins: () => list.map((b) => Object.assign({ seenMs: K(b.result.tmIn.slice(0, 19)) }, b)) }, ai: { enabled: false },
+    const make = () => require('../services/bulletin_live').createLive({ file, status: S, watch: { bulletins: () => list.map((b) => Object.assign({ seenMs: K(b.result.tmIn.slice(0, 19)) }, b)) }, ai: { enabled: false },
         decide: { active: () => [] }, send: async (g) => { out.push(g.map((x) => x.templateId + ':' + PH.generateMessage(Object.assign({ showChildZones: true }, x)).body).join('|')); return true; }, writeTrees: () => {}, dispatch: async () => {}, log: () => {} });
     let L = make();
     for (const [i, [t, l]] of ticks.entries()) {

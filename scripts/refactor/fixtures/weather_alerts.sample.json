@@ -1,0 +1,1592 @@
+{
+ "_about": {
+  "what": "CI 검사용 견본 특보 파일 — 보관된 실제 통보문을 통보문 계산기에 넣어 나온 나무(지어낸 값 없음)",
+  "at": "2026-10-25 11:06",
+  "days": 10,
+  "bulletins": 144,
+  "builder": "local_server/scripts/build_ci_warn_sample.js"
+ },
+ "updatedAt": "2026. 10. 25. 오전 11:06:00",
+ "lastReportId": null,
+ "processedReportIds": [],
+ "pendingRetries": {},
+ "oneTimeBulletinWindowOverride": null,
+ "previous": {
+  "동해": {
+   "동해남부해상": {
+    "동해남부앞바다": {
+     "울산앞바다": {
+      "current": null,
+      "upcoming": null,
+      "history": [],
+      "children": {
+       "울산앞바다중평수구역": null,
+       "울산앞바다중연안바다": null
+      }
+     },
+     "경북남부앞바다": {
+      "current": null,
+      "upcoming": null,
+      "history": [],
+      "children": {
+       "경북남부앞바다중평수구역": null,
+       "경북남부앞바다중연안바다": null
+      }
+     },
+     "경북북부앞바다": {
+      "current": null,
+      "upcoming": null,
+      "history": [],
+      "children": {
+       "경북북부앞바다중연안바다": null
+      }
+     }
+    },
+    "동해남부먼바다": {
+     "동해남부남쪽안쪽먼바다": {
+      "current": {
+       "wrnTp": "풍랑",
+       "wrnTpNm": "풍랑",
+       "wrnLvl": "주의보",
+       "wrnLvlNm": "주의보",
+       "tmFc": "2026년 10월 23일 22시 00분",
+       "tmEf": "2026년 10월 25일 02시 00분",
+       "tmYn": "",
+       "tmCc": "26일 밤(21시~24시)",
+       "clrNtcTm": "26일 밤(21시~24시)",
+       "source": "BULLETIN"
+      },
+      "upcoming": null,
+      "history": [],
+      "children": {}
+     },
+     "동해남부남쪽바깥먼바다": {
+      "current": {
+       "wrnTp": "풍랑",
+       "wrnTpNm": "풍랑",
+       "wrnLvl": "주의보",
+       "wrnLvlNm": "주의보",
+       "tmFc": "2026년 10월 23일 22시 00분",
+       "tmEf": "2026년 10월 25일 02시 00분",
+       "tmYn": "",
+       "tmCc": "26일 밤(21시~24시)",
+       "clrNtcTm": "26일 밤(21시~24시)",
+       "source": "BULLETIN"
+      },
+      "upcoming": null,
+      "history": [],
+      "children": {}
+     },
+     "동해남부북쪽안쪽먼바다": {
+      "current": {
+       "wrnTp": "풍랑",
+       "wrnTpNm": "풍랑",
+       "wrnLvl": "주의보",
+       "wrnLvlNm": "주의보",
+       "tmFc": "2026년 10월 24일 04시 00분",
+       "tmEf": "2026년 10월 25일 03시 00분",
+       "tmYn": "",
+       "tmCc": "26일 늦은 오후(15시~18시)",
+       "clrNtcTm": "26일 늦은 오후(15시~18시)",
+       "source": "BULLETIN"
+      },
+      "upcoming": null,
+      "history": [],
+      "children": {}
+     },
+     "동해남부북쪽바깥먼바다": {
+      "current": {
+       "wrnTp": "풍랑",
+       "wrnTpNm": "풍랑",
+       "wrnLvl": "주의보",
+       "wrnLvlNm": "주의보",
+       "tmFc": "2026년 10월 24일 04시 00분",
+       "tmEf": "2026년 10월 25일 03시 00분",
+       "tmYn": "",
+       "tmCc": "26일 늦은 오후(15시~18시)",
+       "clrNtcTm": "26일 늦은 오후(15시~18시)",
+       "source": "BULLETIN"
+      },
+      "upcoming": null,
+      "history": [],
+      "children": {}
+     }
+    }
+   },
+   "동해중부해상": {
+    "동해중부앞바다": {
+     "강원북부앞바다": {
+      "current": null,
+      "upcoming": null,
+      "history": [],
+      "children": {
+       "강원북부앞바다중연안바다": null
+      }
+     },
+     "강원중부앞바다": {
+      "current": null,
+      "upcoming": null,
+      "history": [],
+      "children": {
+       "강원중부앞바다중연안바다": null
+      }
+     },
+     "강원남부앞바다": {
+      "current": null,
+      "upcoming": null,
+      "history": [],
+      "children": {
+       "강원남부앞바다중연안바다": null
+      }
+     }
+    },
+    "동해중부먼바다": {
+     "동해중부안쪽먼바다": {
+      "current": null,
+      "upcoming": {
+       "wrnTp": "풍랑",
+       "wrnTpNm": "풍랑",
+       "wrnLvl": "예비",
+       "wrnLvlNm": "예비",
+       "tmFc": "2026년 10월 24일 16시 00분",
+       "tmEf": "2026년 10월 25일 오후(12시~18시)",
+       "tmYn": "",
+       "tmCc": "",
+       "clrNtcTm": "",
+       "source": "BULLETIN"
+      },
+      "history": [],
+      "children": {
+       "울릉도울릉읍연안바다": {
+        "source": "BULLETIN",
+        "wrnTp": "풍랑",
+        "wrnTpNm": "풍랑",
+        "wrnLvl": "예비",
+        "wrnLvlNm": "예비",
+        "tmFc": "2026년 10월 24일 16시 00분",
+        "tmEf": "2026년 10월 25일 오후(12시~18시)",
+        "tmYn": "",
+        "tmCc": "",
+        "clrNtcTm": ""
+       },
+       "울릉도서면연안바다": {
+        "source": "BULLETIN",
+        "wrnTp": "풍랑",
+        "wrnTpNm": "풍랑",
+        "wrnLvl": "예비",
+        "wrnLvlNm": "예비",
+        "tmFc": "2026년 10월 24일 16시 00분",
+        "tmEf": "2026년 10월 25일 오후(12시~18시)",
+        "tmYn": "",
+        "tmCc": "",
+        "clrNtcTm": ""
+       },
+       "울릉도북면연안바다": {
+        "source": "BULLETIN",
+        "wrnTp": "풍랑",
+        "wrnTpNm": "풍랑",
+        "wrnLvl": "예비",
+        "wrnLvlNm": "예비",
+        "tmFc": "2026년 10월 24일 16시 00분",
+        "tmEf": "2026년 10월 25일 오후(12시~18시)",
+        "tmYn": "",
+        "tmCc": "",
+        "clrNtcTm": ""
+       }
+      }
+     },
+     "동해중부바깥먼바다": {
+      "current": null,
+      "upcoming": {
+       "wrnTp": "풍랑",
+       "wrnTpNm": "풍랑",
+       "wrnLvl": "예비",
+       "wrnLvlNm": "예비",
+       "tmFc": "2026년 10월 24일 16시 00분",
+       "tmEf": "2026년 10월 25일 오후(12시~18시)",
+       "tmYn": "",
+       "tmCc": "",
+       "clrNtcTm": "",
+       "source": "BULLETIN"
+      },
+      "history": [],
+      "children": {}
+     }
+    }
+   }
+  },
+  "서해": {
+   "서해남부해상": {
+    "서해남부앞바다": {
+     "전북북부앞바다": {
+      "current": null,
+      "upcoming": null,
+      "history": [],
+      "children": {
+       "전북북부앞바다중평수구역": null
+      }
+     },
+     "전북남부앞바다": {
+      "current": null,
+      "upcoming": null,
+      "history": [],
+      "children": {
+       "전북남부앞바다중평수구역": null
+      }
+     },
+     "전남북부서해앞바다": {
+      "current": null,
+      "upcoming": null,
+      "history": [],
+      "children": {
+       "전남북부서해앞바다중평수구역": null
+      }
+     },
+     "전남중부서해앞바다": {
+      "current": null,
+      "upcoming": null,
+      "history": [],
+      "children": {
+       "전남중부서해앞바다중먼평수구역": null,
+       "전남중부서해앞바다중앞평수구역": null
+      }
+     },
+     "전남남부서해앞바다": {
+      "current": null,
+      "upcoming": null,
+      "history": [],
+      "children": {
+       "전남남부서해앞바다중평수구역": null
+      }
+     }
+    },
+    "서해남부먼바다": {
+     "서해남부북쪽안쪽먼바다": {
+      "current": null,
+      "upcoming": null,
+      "history": [],
+      "children": {}
+     },
+     "서해남부북쪽바깥먼바다": {
+      "current": {
+       "wrnTp": "풍랑",
+       "wrnTpNm": "풍랑",
+       "wrnLvl": "주의보",
+       "wrnLvlNm": "주의보",
+       "tmFc": "2026년 10월 24일 12시 00분",
+       "tmEf": "2026년 10월 24일 13시 00분",
+       "tmYn": "",
+       "tmCc": "25일 밤(21시~24시)",
+       "clrNtcTm": "25일 밤(21시~24시)",
+       "source": "BULLETIN"
+      },
+      "upcoming": null,
+      "history": [],
+      "children": {}
+     },
+     "서해남부남쪽안쪽먼바다": {
+      "current": {
+       "wrnTp": "풍랑",
+       "wrnTpNm": "풍랑",
+       "wrnLvl": "주의보",
+       "wrnLvlNm": "주의보",
+       "tmFc": "2026년 10월 22일 16시 00분",
+       "tmEf": "2026년 10월 23일 15시 00분",
+       "tmYn": "",
+       "tmCc": "26일 늦은 오후(15시~18시)",
+       "clrNtcTm": "26일 늦은 오후(15시~18시)",
+       "source": "BULLETIN"
+      },
+      "upcoming": null,
+      "history": [],
+      "children": {
+       "서해남부남쪽안쪽먼바다중조도부근평수구역": null
+      }
+     },
+     "서해남부남쪽바깥먼바다": {
+      "current": {
+       "wrnTp": "풍랑",
+       "wrnTpNm": "풍랑",
+       "wrnLvl": "주의보",
+       "wrnLvlNm": "주의보",
+       "tmFc": "2026년 10월 22일 16시 00분",
+       "tmEf": "2026년 10월 23일 15시 00분",
+       "tmYn": "",
+       "tmCc": "26일 늦은 오후(15시~18시)",
+       "clrNtcTm": "26일 늦은 오후(15시~18시)",
+       "source": "BULLETIN"
+      },
+      "upcoming": null,
+      "history": [],
+      "children": {}
+     }
+    }
+   },
+   "서해중부해상": {
+    "서해중부앞바다": {
+     "인천·경기북부앞바다": {
+      "current": null,
+      "upcoming": null,
+      "history": [],
+      "children": {
+       "인천·경기북부앞바다중평수구역": null
+      }
+     },
+     "인천·경기남부앞바다": {
+      "current": null,
+      "upcoming": null,
+      "history": [],
+      "children": {
+       "인천·경기남부앞바다중먼평수구역": null,
+       "인천·경기남부앞바다중북부앞평수구역": null,
+       "인천·경기남부앞바다중남부앞평수구역": null
+      }
+     },
+     "충남북부앞바다": {
+      "current": null,
+      "upcoming": null,
+      "history": [],
+      "children": {
+       "천수만평수구역": null,
+       "안면도서쪽평수구역": null,
+       "당진평수구역": null,
+       "태안·서산북쪽평수구역": null
+      }
+     },
+     "충남남부앞바다": {
+      "current": null,
+      "upcoming": null,
+      "history": [],
+      "children": {
+       "충남남부앞바다중평수구역": null
+      }
+     }
+    },
+    "서해중부먼바다": {
+     "서해중부북쪽안쪽먼바다": {
+      "current": null,
+      "upcoming": null,
+      "history": [],
+      "children": {}
+     },
+     "서해중부북쪽바깥먼바다": {
+      "current": null,
+      "upcoming": null,
+      "history": [],
+      "children": {}
+     },
+     "서해중부남쪽안쪽먼바다": {
+      "current": null,
+      "upcoming": null,
+      "history": [],
+      "children": {}
+     },
+     "서해중부남쪽바깥먼바다": {
+      "current": null,
+      "upcoming": null,
+      "history": [],
+      "children": {}
+     }
+    }
+   }
+  },
+  "남해": {
+   "남해동부해상": {
+    "남해동부앞바다": {
+     "부산앞바다": {
+      "current": null,
+      "upcoming": null,
+      "history": [],
+      "children": {
+       "부산앞바다중동부평수구역": null,
+       "부산앞바다중서부평수구역": null,
+       "부산앞바다중연안바다": null
+      }
+     },
+     "경남서부남해앞바다": {
+      "current": null,
+      "upcoming": null,
+      "history": [],
+      "children": {
+       "경남서부남해앞바다중동부평수구역": null,
+       "경남서부남해앞바다중서부평수구역": null,
+       "경남서부남해앞바다중남부평수구역": null,
+       "경남서부남해앞바다중남해군연안바다": null
+      }
+     },
+     "경남중부남해앞바다": {
+      "current": null,
+      "upcoming": null,
+      "history": [],
+      "children": {
+       "경남중부남해앞바다중평수구역": null,
+       "경남중부남해앞바다중연안바다": null
+      }
+     },
+     "거제시동부앞바다": {
+      "current": null,
+      "upcoming": null,
+      "history": [],
+      "children": {
+       "거제시동부앞바다중연안바다": null
+      }
+     }
+    },
+    "남해동부먼바다": {
+     "남해동부안쪽먼바다": {
+      "current": {
+       "wrnTp": "풍랑",
+       "wrnTpNm": "풍랑",
+       "wrnLvl": "주의보",
+       "wrnLvlNm": "주의보",
+       "tmFc": "2026년 10월 23일 04시 00분",
+       "tmEf": "2026년 10월 24일 02시 00분",
+       "tmYn": "",
+       "tmCc": "26일 밤(21시~24시)",
+       "clrNtcTm": "26일 밤(21시~24시)",
+       "source": "BULLETIN"
+      },
+      "upcoming": {
+       "wrnTp": "풍랑",
+       "wrnTpNm": "풍랑",
+       "wrnLvl": "경보",
+       "wrnLvlNm": "경보",
+       "tmFc": "2026년 10월 25일 11시 00분",
+       "tmEf": "2026년 10월 25일 12시 00분",
+       "tmYn": "",
+       "tmCc": "26일 밤(21시~24시)",
+       "clrNtcTm": "26일 밤(21시~24시)",
+       "source": "BULLETIN"
+      },
+      "history": [],
+      "children": {}
+     },
+     "남해동부중간먼바다": {
+      "current": null,
+      "upcoming": null,
+      "history": [],
+      "children": {}
+     },
+     "남해동부바깥먼바다": {
+      "current": {
+       "wrnTp": "풍랑",
+       "wrnTpNm": "풍랑",
+       "wrnLvl": "경보",
+       "wrnLvlNm": "경보",
+       "tmFc": "2026년 10월 24일 11시 00분",
+       "tmEf": "2026년 10월 24일 13시 00분",
+       "tmYn": "",
+       "tmCc": "26일 밤(21시~24시)",
+       "clrNtcTm": "26일 밤(21시~24시)",
+       "source": "BULLETIN"
+      },
+      "upcoming": {
+       "wrnTp": "태풍",
+       "wrnTpNm": "태풍",
+       "wrnLvl": "예비",
+       "wrnLvlNm": "예비",
+       "tmFc": "2026년 10월 24일 16시 00분",
+       "tmEf": "2026년 10월 25일 오후(12시~18시)",
+       "tmYn": "",
+       "tmCc": "",
+       "clrNtcTm": "",
+       "source": "BULLETIN"
+      },
+      "history": [],
+      "children": {}
+     }
+    }
+   },
+   "남해서부해상": {
+    "남해서부앞바다": {
+     "전남서부남해앞바다": {
+      "current": null,
+      "upcoming": null,
+      "history": [],
+      "children": {
+       "전남서부남해앞바다중평수구역": null
+      }
+     },
+     "전남동부남해앞바다": {
+      "current": null,
+      "upcoming": null,
+      "history": [],
+      "children": {
+       "전남동부남해앞바다중서부평수구역": null,
+       "전남동부남해앞바다중동부평수구역": null
+      }
+     }
+    },
+    "남해서부먼바다": {
+     "남해서부서쪽먼바다": {
+      "current": {
+       "wrnTp": "풍랑",
+       "wrnTpNm": "풍랑",
+       "wrnLvl": "주의보",
+       "wrnLvlNm": "주의보",
+       "tmFc": "2026년 10월 23일 04시 00분",
+       "tmEf": "2026년 10월 24일 02시 00분",
+       "tmYn": "",
+       "tmCc": "26일 오전(09시~12시)",
+       "clrNtcTm": "26일 오전(09시~12시)",
+       "source": "BULLETIN"
+      },
+      "upcoming": null,
+      "history": [],
+      "children": {
+       "남해서부서쪽먼바다중추자도연안바다": {
+        "source": "BULLETIN",
+        "wrnTp": "풍랑",
+        "wrnTpNm": "풍랑",
+        "wrnLvl": "주의보",
+        "wrnLvlNm": "주의보",
+        "tmFc": "2026년 10월 23일 04시 00분",
+        "tmEf": "2026년 10월 24일 02시 00분",
+        "tmYn": "",
+        "tmCc": "26일 오전(09시~12시)",
+        "clrNtcTm": "26일 오전(09시~12시)"
+       }
+      }
+     },
+     "남해서부동쪽먼바다": {
+      "current": {
+       "wrnTp": "풍랑",
+       "wrnTpNm": "풍랑",
+       "wrnLvl": "주의보",
+       "wrnLvlNm": "주의보",
+       "tmFc": "2026년 10월 23일 04시 00분",
+       "tmEf": "2026년 10월 24일 01시 00분",
+       "tmYn": "",
+       "tmCc": "26일 오전(09시~12시)",
+       "clrNtcTm": "26일 오전(09시~12시)",
+       "source": "BULLETIN"
+      },
+      "upcoming": null,
+      "history": [],
+      "children": {}
+     }
+    }
+   }
+  },
+  "제주도": {
+   "제주도앞바다": {
+    "제주도북부앞바다": {
+     "current": {
+      "wrnTp": "풍랑",
+      "wrnTpNm": "풍랑",
+      "wrnLvl": "주의보",
+      "wrnLvlNm": "주의보",
+      "tmFc": "2026년 10월 23일 04시 00분",
+      "tmEf": "2026년 10월 24일 02시 00분",
+      "tmYn": "",
+      "tmCc": "26일 오전(09시~12시)",
+      "clrNtcTm": "26일 오전(09시~12시)",
+      "source": "BULLETIN"
+     },
+     "upcoming": null,
+     "history": [],
+     "children": {
+      "제주도북부앞바다중연안바다": null
+     }
+    },
+    "제주도동부앞바다": {
+     "current": {
+      "wrnTp": "풍랑",
+      "wrnTpNm": "풍랑",
+      "wrnLvl": "주의보",
+      "wrnLvlNm": "주의보",
+      "tmFc": "2026년 10월 22일 10시 00분",
+      "tmEf": "2026년 10월 23일 08시 00분",
+      "tmYn": "",
+      "tmCc": "26일 오전(09시~12시)",
+      "clrNtcTm": "26일 오전(09시~12시)",
+      "source": "BULLETIN"
+     },
+     "upcoming": null,
+     "history": [],
+     "children": {
+      "제주도동부앞바다중북동연안바다": {
+       "source": "BULLETIN",
+       "wrnTp": "풍랑",
+       "wrnTpNm": "풍랑",
+       "wrnLvl": "주의보",
+       "wrnLvlNm": "주의보",
+       "tmFc": "2026년 10월 22일 10시 00분",
+       "tmEf": "2026년 10월 23일 08시 00분",
+       "tmYn": "",
+       "tmCc": "26일 오전(09시~12시)",
+       "clrNtcTm": "26일 오전(09시~12시)"
+      },
+      "제주도동부앞바다중남동연안바다": {
+       "source": "BULLETIN",
+       "wrnTp": "풍랑",
+       "wrnTpNm": "풍랑",
+       "wrnLvl": "주의보",
+       "wrnLvlNm": "주의보",
+       "tmFc": "2026년 10월 22일 10시 00분",
+       "tmEf": "2026년 10월 23일 08시 00분",
+       "tmYn": "",
+       "tmCc": "26일 오전(09시~12시)",
+       "clrNtcTm": "26일 오전(09시~12시)"
+      },
+      "제주도동부앞바다중우도연안바다": {
+       "source": "BULLETIN",
+       "wrnTp": "풍랑",
+       "wrnTpNm": "풍랑",
+       "wrnLvl": "주의보",
+       "wrnLvlNm": "주의보",
+       "tmFc": "2026년 10월 22일 10시 00분",
+       "tmEf": "2026년 10월 23일 08시 00분",
+       "tmYn": "",
+       "tmCc": "26일 오전(09시~12시)",
+       "clrNtcTm": "26일 오전(09시~12시)"
+      }
+     }
+    },
+    "제주도남부앞바다": {
+     "current": {
+      "wrnTp": "풍랑",
+      "wrnTpNm": "풍랑",
+      "wrnLvl": "주의보",
+      "wrnLvlNm": "주의보",
+      "tmFc": "2026년 10월 22일 10시 00분",
+      "tmEf": "2026년 10월 23일 14시 00분",
+      "tmYn": "",
+      "tmCc": "26일 오전(09시~12시)",
+      "clrNtcTm": "26일 오전(09시~12시)",
+      "source": "BULLETIN"
+     },
+     "upcoming": null,
+     "history": [],
+     "children": {
+      "제주도남부앞바다중연안바다": {
+       "source": "BULLETIN",
+       "wrnTp": "풍랑",
+       "wrnTpNm": "풍랑",
+       "wrnLvl": "주의보",
+       "wrnLvlNm": "주의보",
+       "tmFc": "2026년 10월 24일 00시 10분",
+       "tmEf": "2026년 10월 24일 01시 00분",
+       "tmYn": "",
+       "tmCc": "26일 오전(09시~12시)",
+       "clrNtcTm": "26일 오전(09시~12시)"
+      }
+     }
+    },
+    "제주도서부앞바다": {
+     "current": {
+      "wrnTp": "풍랑",
+      "wrnTpNm": "풍랑",
+      "wrnLvl": "주의보",
+      "wrnLvlNm": "주의보",
+      "tmFc": "2026년 10월 22일 12시 00분",
+      "tmEf": "2026년 10월 23일 14시 00분",
+      "tmYn": "",
+      "tmCc": "26일 오전(09시~12시)",
+      "clrNtcTm": "26일 오전(09시~12시)",
+      "source": "BULLETIN"
+     },
+     "upcoming": null,
+     "history": [],
+     "children": {
+      "제주도서부앞바다중북서연안바다": {
+       "source": "BULLETIN",
+       "wrnTp": "풍랑",
+       "wrnTpNm": "풍랑",
+       "wrnLvl": "주의보",
+       "wrnLvlNm": "주의보",
+       "tmFc": "2026년 10월 24일 15시 00분",
+       "tmEf": "2026년 10월 24일 17시 00분",
+       "tmYn": "",
+       "tmCc": "26일 오전(09시~12시)",
+       "clrNtcTm": "26일 오전(09시~12시)"
+      },
+      "제주도서부앞바다중남서연안바다": {
+       "source": "BULLETIN",
+       "wrnTp": "풍랑",
+       "wrnTpNm": "풍랑",
+       "wrnLvl": "주의보",
+       "wrnLvlNm": "주의보",
+       "tmFc": "2026년 10월 24일 15시 00분",
+       "tmEf": "2026년 10월 24일 17시 00분",
+       "tmYn": "",
+       "tmCc": "26일 오전(09시~12시)",
+       "clrNtcTm": "26일 오전(09시~12시)"
+      },
+      "제주도서부앞바다중가파도연안바다": {
+       "source": "BULLETIN",
+       "wrnTp": "풍랑",
+       "wrnTpNm": "풍랑",
+       "wrnLvl": "주의보",
+       "wrnLvlNm": "주의보",
+       "tmFc": "2026년 10월 22일 12시 00분",
+       "tmEf": "2026년 10월 23일 14시 00분",
+       "tmYn": "",
+       "tmCc": "26일 오전(09시~12시)",
+       "clrNtcTm": "26일 오전(09시~12시)"
+      }
+     }
+    }
+   },
+   "제주도먼바다": {
+    "제주도남서쪽바깥먼바다": {
+     "current": {
+      "wrnTp": "태풍",
+      "wrnTpNm": "태풍",
+      "wrnLvl": "경보",
+      "wrnLvlNm": "경보",
+      "tmFc": "2026년 10월 25일 04시 00분",
+      "tmEf": "2026년 10월 25일 04시 00분",
+      "tmYn": "",
+      "tmCc": "",
+      "clrNtcTm": "",
+      "source": "BULLETIN"
+     },
+     "upcoming": null,
+     "history": [],
+     "children": {}
+    },
+    "제주도남동쪽바깥먼바다": {
+     "current": {
+      "wrnTp": "태풍",
+      "wrnTpNm": "태풍",
+      "wrnLvl": "경보",
+      "wrnLvlNm": "경보",
+      "tmFc": "2026년 10월 25일 04시 00분",
+      "tmEf": "2026년 10월 25일 04시 00분",
+      "tmYn": "",
+      "tmCc": "",
+      "clrNtcTm": "",
+      "source": "BULLETIN"
+     },
+     "upcoming": null,
+     "history": [],
+     "children": {}
+    },
+    "제주도남동쪽안쪽먼바다": {
+     "current": {
+      "wrnTp": "풍랑",
+      "wrnTpNm": "풍랑",
+      "wrnLvl": "경보",
+      "wrnLvlNm": "경보",
+      "tmFc": "2026년 10월 24일 04시 00분",
+      "tmEf": "2026년 10월 24일 06시 00분",
+      "tmYn": "",
+      "tmCc": "26일 밤(21시~24시)",
+      "clrNtcTm": "26일 밤(21시~24시)",
+      "source": "BULLETIN"
+     },
+     "upcoming": null,
+     "history": [],
+     "children": {}
+    },
+    "제주도남서쪽안쪽먼바다": {
+     "current": {
+      "wrnTp": "풍랑",
+      "wrnTpNm": "풍랑",
+      "wrnLvl": "경보",
+      "wrnLvlNm": "경보",
+      "tmFc": "2026년 10월 24일 04시 00분",
+      "tmEf": "2026년 10월 24일 06시 00분",
+      "tmYn": "",
+      "tmCc": "26일 늦은 오후(15시~18시)",
+      "clrNtcTm": "26일 늦은 오후(15시~18시)",
+      "source": "BULLETIN"
+     },
+     "upcoming": null,
+     "history": [],
+     "children": {}
+    }
+   }
+  }
+ },
+ "current": {
+  "동해": {
+   "동해남부해상": {
+    "동해남부앞바다": {
+     "울산앞바다": {
+      "current": null,
+      "upcoming": null,
+      "history": [],
+      "children": {
+       "울산앞바다중평수구역": null,
+       "울산앞바다중연안바다": null
+      }
+     },
+     "경북남부앞바다": {
+      "current": null,
+      "upcoming": null,
+      "history": [],
+      "children": {
+       "경북남부앞바다중평수구역": null,
+       "경북남부앞바다중연안바다": null
+      }
+     },
+     "경북북부앞바다": {
+      "current": null,
+      "upcoming": null,
+      "history": [],
+      "children": {
+       "경북북부앞바다중연안바다": null
+      }
+     }
+    },
+    "동해남부먼바다": {
+     "동해남부남쪽안쪽먼바다": {
+      "current": {
+       "wrnTp": "풍랑",
+       "wrnTpNm": "풍랑",
+       "wrnLvl": "주의보",
+       "wrnLvlNm": "주의보",
+       "tmFc": "2026년 10월 23일 22시 00분",
+       "tmEf": "2026년 10월 25일 02시 00분",
+       "tmYn": "",
+       "tmCc": "26일 밤(21시~24시)",
+       "clrNtcTm": "26일 밤(21시~24시)",
+       "source": "BULLETIN"
+      },
+      "upcoming": null,
+      "history": [],
+      "children": {}
+     },
+     "동해남부남쪽바깥먼바다": {
+      "current": {
+       "wrnTp": "풍랑",
+       "wrnTpNm": "풍랑",
+       "wrnLvl": "주의보",
+       "wrnLvlNm": "주의보",
+       "tmFc": "2026년 10월 23일 22시 00분",
+       "tmEf": "2026년 10월 25일 02시 00분",
+       "tmYn": "",
+       "tmCc": "26일 밤(21시~24시)",
+       "clrNtcTm": "26일 밤(21시~24시)",
+       "source": "BULLETIN"
+      },
+      "upcoming": null,
+      "history": [],
+      "children": {}
+     },
+     "동해남부북쪽안쪽먼바다": {
+      "current": {
+       "wrnTp": "풍랑",
+       "wrnTpNm": "풍랑",
+       "wrnLvl": "주의보",
+       "wrnLvlNm": "주의보",
+       "tmFc": "2026년 10월 24일 04시 00분",
+       "tmEf": "2026년 10월 25일 03시 00분",
+       "tmYn": "",
+       "tmCc": "26일 늦은 오후(15시~18시)",
+       "clrNtcTm": "26일 늦은 오후(15시~18시)",
+       "source": "BULLETIN"
+      },
+      "upcoming": null,
+      "history": [],
+      "children": {}
+     },
+     "동해남부북쪽바깥먼바다": {
+      "current": {
+       "wrnTp": "풍랑",
+       "wrnTpNm": "풍랑",
+       "wrnLvl": "주의보",
+       "wrnLvlNm": "주의보",
+       "tmFc": "2026년 10월 24일 04시 00분",
+       "tmEf": "2026년 10월 25일 03시 00분",
+       "tmYn": "",
+       "tmCc": "26일 늦은 오후(15시~18시)",
+       "clrNtcTm": "26일 늦은 오후(15시~18시)",
+       "source": "BULLETIN"
+      },
+      "upcoming": null,
+      "history": [],
+      "children": {}
+     }
+    }
+   },
+   "동해중부해상": {
+    "동해중부앞바다": {
+     "강원북부앞바다": {
+      "current": null,
+      "upcoming": null,
+      "history": [],
+      "children": {
+       "강원북부앞바다중연안바다": null
+      }
+     },
+     "강원중부앞바다": {
+      "current": null,
+      "upcoming": null,
+      "history": [],
+      "children": {
+       "강원중부앞바다중연안바다": null
+      }
+     },
+     "강원남부앞바다": {
+      "current": null,
+      "upcoming": null,
+      "history": [],
+      "children": {
+       "강원남부앞바다중연안바다": null
+      }
+     }
+    },
+    "동해중부먼바다": {
+     "동해중부안쪽먼바다": {
+      "current": null,
+      "upcoming": {
+       "wrnTp": "풍랑",
+       "wrnTpNm": "풍랑",
+       "wrnLvl": "예비",
+       "wrnLvlNm": "예비",
+       "tmFc": "2026년 10월 24일 16시 00분",
+       "tmEf": "2026년 10월 25일 오후(12시~18시)",
+       "tmYn": "",
+       "tmCc": "",
+       "clrNtcTm": "",
+       "source": "BULLETIN"
+      },
+      "history": [],
+      "children": {
+       "울릉도울릉읍연안바다": {
+        "source": "BULLETIN",
+        "wrnTp": "풍랑",
+        "wrnTpNm": "풍랑",
+        "wrnLvl": "예비",
+        "wrnLvlNm": "예비",
+        "tmFc": "2026년 10월 24일 16시 00분",
+        "tmEf": "2026년 10월 25일 오후(12시~18시)",
+        "tmYn": "",
+        "tmCc": "",
+        "clrNtcTm": ""
+       },
+       "울릉도서면연안바다": {
+        "source": "BULLETIN",
+        "wrnTp": "풍랑",
+        "wrnTpNm": "풍랑",
+        "wrnLvl": "예비",
+        "wrnLvlNm": "예비",
+        "tmFc": "2026년 10월 24일 16시 00분",
+        "tmEf": "2026년 10월 25일 오후(12시~18시)",
+        "tmYn": "",
+        "tmCc": "",
+        "clrNtcTm": ""
+       },
+       "울릉도북면연안바다": {
+        "source": "BULLETIN",
+        "wrnTp": "풍랑",
+        "wrnTpNm": "풍랑",
+        "wrnLvl": "예비",
+        "wrnLvlNm": "예비",
+        "tmFc": "2026년 10월 24일 16시 00분",
+        "tmEf": "2026년 10월 25일 오후(12시~18시)",
+        "tmYn": "",
+        "tmCc": "",
+        "clrNtcTm": ""
+       }
+      }
+     },
+     "동해중부바깥먼바다": {
+      "current": null,
+      "upcoming": {
+       "wrnTp": "풍랑",
+       "wrnTpNm": "풍랑",
+       "wrnLvl": "예비",
+       "wrnLvlNm": "예비",
+       "tmFc": "2026년 10월 24일 16시 00분",
+       "tmEf": "2026년 10월 25일 오후(12시~18시)",
+       "tmYn": "",
+       "tmCc": "",
+       "clrNtcTm": "",
+       "source": "BULLETIN"
+      },
+      "history": [],
+      "children": {}
+     }
+    }
+   }
+  },
+  "서해": {
+   "서해남부해상": {
+    "서해남부앞바다": {
+     "전북북부앞바다": {
+      "current": null,
+      "upcoming": null,
+      "history": [],
+      "children": {
+       "전북북부앞바다중평수구역": null
+      }
+     },
+     "전북남부앞바다": {
+      "current": null,
+      "upcoming": null,
+      "history": [],
+      "children": {
+       "전북남부앞바다중평수구역": null
+      }
+     },
+     "전남북부서해앞바다": {
+      "current": null,
+      "upcoming": null,
+      "history": [],
+      "children": {
+       "전남북부서해앞바다중평수구역": null
+      }
+     },
+     "전남중부서해앞바다": {
+      "current": null,
+      "upcoming": null,
+      "history": [],
+      "children": {
+       "전남중부서해앞바다중먼평수구역": null,
+       "전남중부서해앞바다중앞평수구역": null
+      }
+     },
+     "전남남부서해앞바다": {
+      "current": null,
+      "upcoming": null,
+      "history": [],
+      "children": {
+       "전남남부서해앞바다중평수구역": null
+      }
+     }
+    },
+    "서해남부먼바다": {
+     "서해남부북쪽안쪽먼바다": {
+      "current": null,
+      "upcoming": null,
+      "history": [],
+      "children": {}
+     },
+     "서해남부북쪽바깥먼바다": {
+      "current": {
+       "wrnTp": "풍랑",
+       "wrnTpNm": "풍랑",
+       "wrnLvl": "주의보",
+       "wrnLvlNm": "주의보",
+       "tmFc": "2026년 10월 24일 12시 00분",
+       "tmEf": "2026년 10월 24일 13시 00분",
+       "tmYn": "",
+       "tmCc": "25일 밤(21시~24시)",
+       "clrNtcTm": "25일 밤(21시~24시)",
+       "source": "BULLETIN"
+      },
+      "upcoming": null,
+      "history": [],
+      "children": {}
+     },
+     "서해남부남쪽안쪽먼바다": {
+      "current": {
+       "wrnTp": "풍랑",
+       "wrnTpNm": "풍랑",
+       "wrnLvl": "주의보",
+       "wrnLvlNm": "주의보",
+       "tmFc": "2026년 10월 22일 16시 00분",
+       "tmEf": "2026년 10월 23일 15시 00분",
+       "tmYn": "",
+       "tmCc": "26일 늦은 오후(15시~18시)",
+       "clrNtcTm": "26일 늦은 오후(15시~18시)",
+       "source": "BULLETIN"
+      },
+      "upcoming": null,
+      "history": [],
+      "children": {
+       "서해남부남쪽안쪽먼바다중조도부근평수구역": null
+      }
+     },
+     "서해남부남쪽바깥먼바다": {
+      "current": {
+       "wrnTp": "풍랑",
+       "wrnTpNm": "풍랑",
+       "wrnLvl": "주의보",
+       "wrnLvlNm": "주의보",
+       "tmFc": "2026년 10월 22일 16시 00분",
+       "tmEf": "2026년 10월 23일 15시 00분",
+       "tmYn": "",
+       "tmCc": "26일 늦은 오후(15시~18시)",
+       "clrNtcTm": "26일 늦은 오후(15시~18시)",
+       "source": "BULLETIN"
+      },
+      "upcoming": null,
+      "history": [],
+      "children": {}
+     }
+    }
+   },
+   "서해중부해상": {
+    "서해중부앞바다": {
+     "인천·경기북부앞바다": {
+      "current": null,
+      "upcoming": null,
+      "history": [],
+      "children": {
+       "인천·경기북부앞바다중평수구역": null
+      }
+     },
+     "인천·경기남부앞바다": {
+      "current": null,
+      "upcoming": null,
+      "history": [],
+      "children": {
+       "인천·경기남부앞바다중먼평수구역": null,
+       "인천·경기남부앞바다중북부앞평수구역": null,
+       "인천·경기남부앞바다중남부앞평수구역": null
+      }
+     },
+     "충남북부앞바다": {
+      "current": null,
+      "upcoming": null,
+      "history": [],
+      "children": {
+       "천수만평수구역": null,
+       "안면도서쪽평수구역": null,
+       "당진평수구역": null,
+       "태안·서산북쪽평수구역": null
+      }
+     },
+     "충남남부앞바다": {
+      "current": null,
+      "upcoming": null,
+      "history": [],
+      "children": {
+       "충남남부앞바다중평수구역": null
+      }
+     }
+    },
+    "서해중부먼바다": {
+     "서해중부북쪽안쪽먼바다": {
+      "current": null,
+      "upcoming": null,
+      "history": [],
+      "children": {}
+     },
+     "서해중부북쪽바깥먼바다": {
+      "current": null,
+      "upcoming": null,
+      "history": [],
+      "children": {}
+     },
+     "서해중부남쪽안쪽먼바다": {
+      "current": null,
+      "upcoming": null,
+      "history": [],
+      "children": {}
+     },
+     "서해중부남쪽바깥먼바다": {
+      "current": null,
+      "upcoming": null,
+      "history": [],
+      "children": {}
+     }
+    }
+   }
+  },
+  "남해": {
+   "남해동부해상": {
+    "남해동부앞바다": {
+     "부산앞바다": {
+      "current": null,
+      "upcoming": null,
+      "history": [],
+      "children": {
+       "부산앞바다중동부평수구역": null,
+       "부산앞바다중서부평수구역": null,
+       "부산앞바다중연안바다": null
+      }
+     },
+     "경남서부남해앞바다": {
+      "current": null,
+      "upcoming": null,
+      "history": [],
+      "children": {
+       "경남서부남해앞바다중동부평수구역": null,
+       "경남서부남해앞바다중서부평수구역": null,
+       "경남서부남해앞바다중남부평수구역": null,
+       "경남서부남해앞바다중남해군연안바다": null
+      }
+     },
+     "경남중부남해앞바다": {
+      "current": null,
+      "upcoming": null,
+      "history": [],
+      "children": {
+       "경남중부남해앞바다중평수구역": null,
+       "경남중부남해앞바다중연안바다": null
+      }
+     },
+     "거제시동부앞바다": {
+      "current": null,
+      "upcoming": null,
+      "history": [],
+      "children": {
+       "거제시동부앞바다중연안바다": null
+      }
+     }
+    },
+    "남해동부먼바다": {
+     "남해동부안쪽먼바다": {
+      "current": {
+       "wrnTp": "풍랑",
+       "wrnTpNm": "풍랑",
+       "wrnLvl": "주의보",
+       "wrnLvlNm": "주의보",
+       "tmFc": "2026년 10월 23일 04시 00분",
+       "tmEf": "2026년 10월 24일 02시 00분",
+       "tmYn": "",
+       "tmCc": "26일 밤(21시~24시)",
+       "clrNtcTm": "26일 밤(21시~24시)",
+       "source": "BULLETIN"
+      },
+      "upcoming": {
+       "wrnTp": "풍랑",
+       "wrnTpNm": "풍랑",
+       "wrnLvl": "경보",
+       "wrnLvlNm": "경보",
+       "tmFc": "2026년 10월 25일 11시 00분",
+       "tmEf": "2026년 10월 25일 12시 00분",
+       "tmYn": "",
+       "tmCc": "26일 밤(21시~24시)",
+       "clrNtcTm": "26일 밤(21시~24시)",
+       "source": "BULLETIN"
+      },
+      "history": [],
+      "children": {}
+     },
+     "남해동부중간먼바다": {
+      "current": null,
+      "upcoming": null,
+      "history": [],
+      "children": {}
+     },
+     "남해동부바깥먼바다": {
+      "current": {
+       "wrnTp": "풍랑",
+       "wrnTpNm": "풍랑",
+       "wrnLvl": "경보",
+       "wrnLvlNm": "경보",
+       "tmFc": "2026년 10월 24일 11시 00분",
+       "tmEf": "2026년 10월 24일 13시 00분",
+       "tmYn": "",
+       "tmCc": "26일 밤(21시~24시)",
+       "clrNtcTm": "26일 밤(21시~24시)",
+       "source": "BULLETIN"
+      },
+      "upcoming": {
+       "wrnTp": "태풍",
+       "wrnTpNm": "태풍",
+       "wrnLvl": "예비",
+       "wrnLvlNm": "예비",
+       "tmFc": "2026년 10월 24일 16시 00분",
+       "tmEf": "2026년 10월 25일 오후(12시~18시)",
+       "tmYn": "",
+       "tmCc": "",
+       "clrNtcTm": "",
+       "source": "BULLETIN"
+      },
+      "history": [],
+      "children": {}
+     }
+    }
+   },
+   "남해서부해상": {
+    "남해서부앞바다": {
+     "전남서부남해앞바다": {
+      "current": null,
+      "upcoming": null,
+      "history": [],
+      "children": {
+       "전남서부남해앞바다중평수구역": null
+      }
+     },
+     "전남동부남해앞바다": {
+      "current": null,
+      "upcoming": null,
+      "history": [],
+      "children": {
+       "전남동부남해앞바다중서부평수구역": null,
+       "전남동부남해앞바다중동부평수구역": null
+      }
+     }
+    },
+    "남해서부먼바다": {
+     "남해서부서쪽먼바다": {
+      "current": {
+       "wrnTp": "풍랑",
+       "wrnTpNm": "풍랑",
+       "wrnLvl": "주의보",
+       "wrnLvlNm": "주의보",
+       "tmFc": "2026년 10월 23일 04시 00분",
+       "tmEf": "2026년 10월 24일 02시 00분",
+       "tmYn": "",
+       "tmCc": "26일 오전(09시~12시)",
+       "clrNtcTm": "26일 오전(09시~12시)",
+       "source": "BULLETIN"
+      },
+      "upcoming": null,
+      "history": [],
+      "children": {
+       "남해서부서쪽먼바다중추자도연안바다": {
+        "source": "BULLETIN",
+        "wrnTp": "풍랑",
+        "wrnTpNm": "풍랑",
+        "wrnLvl": "주의보",
+        "wrnLvlNm": "주의보",
+        "tmFc": "2026년 10월 23일 04시 00분",
+        "tmEf": "2026년 10월 24일 02시 00분",
+        "tmYn": "",
+        "tmCc": "26일 오전(09시~12시)",
+        "clrNtcTm": "26일 오전(09시~12시)"
+       }
+      }
+     },
+     "남해서부동쪽먼바다": {
+      "current": {
+       "wrnTp": "풍랑",
+       "wrnTpNm": "풍랑",
+       "wrnLvl": "주의보",
+       "wrnLvlNm": "주의보",
+       "tmFc": "2026년 10월 23일 04시 00분",
+       "tmEf": "2026년 10월 24일 01시 00분",
+       "tmYn": "",
+       "tmCc": "26일 오전(09시~12시)",
+       "clrNtcTm": "26일 오전(09시~12시)",
+       "source": "BULLETIN"
+      },
+      "upcoming": null,
+      "history": [],
+      "children": {}
+     }
+    }
+   }
+  },
+  "제주도": {
+   "제주도앞바다": {
+    "제주도북부앞바다": {
+     "current": {
+      "wrnTp": "풍랑",
+      "wrnTpNm": "풍랑",
+      "wrnLvl": "주의보",
+      "wrnLvlNm": "주의보",
+      "tmFc": "2026년 10월 23일 04시 00분",
+      "tmEf": "2026년 10월 24일 02시 00분",
+      "tmYn": "",
+      "tmCc": "26일 오전(09시~12시)",
+      "clrNtcTm": "26일 오전(09시~12시)",
+      "source": "BULLETIN"
+     },
+     "upcoming": null,
+     "history": [],
+     "children": {
+      "제주도북부앞바다중연안바다": null
+     }
+    },
+    "제주도동부앞바다": {
+     "current": {
+      "wrnTp": "풍랑",
+      "wrnTpNm": "풍랑",
+      "wrnLvl": "주의보",
+      "wrnLvlNm": "주의보",
+      "tmFc": "2026년 10월 22일 10시 00분",
+      "tmEf": "2026년 10월 23일 08시 00분",
+      "tmYn": "",
+      "tmCc": "26일 오전(09시~12시)",
+      "clrNtcTm": "26일 오전(09시~12시)",
+      "source": "BULLETIN"
+     },
+     "upcoming": null,
+     "history": [],
+     "children": {
+      "제주도동부앞바다중북동연안바다": {
+       "source": "BULLETIN",
+       "wrnTp": "풍랑",
+       "wrnTpNm": "풍랑",
+       "wrnLvl": "주의보",
+       "wrnLvlNm": "주의보",
+       "tmFc": "2026년 10월 22일 10시 00분",
+       "tmEf": "2026년 10월 23일 08시 00분",
+       "tmYn": "",
+       "tmCc": "26일 오전(09시~12시)",
+       "clrNtcTm": "26일 오전(09시~12시)"
+      },
+      "제주도동부앞바다중남동연안바다": {
+       "source": "BULLETIN",
+       "wrnTp": "풍랑",
+       "wrnTpNm": "풍랑",
+       "wrnLvl": "주의보",
+       "wrnLvlNm": "주의보",
+       "tmFc": "2026년 10월 22일 10시 00분",
+       "tmEf": "2026년 10월 23일 08시 00분",
+       "tmYn": "",
+       "tmCc": "26일 오전(09시~12시)",
+       "clrNtcTm": "26일 오전(09시~12시)"
+      },
+      "제주도동부앞바다중우도연안바다": {
+       "source": "BULLETIN",
+       "wrnTp": "풍랑",
+       "wrnTpNm": "풍랑",
+       "wrnLvl": "주의보",
+       "wrnLvlNm": "주의보",
+       "tmFc": "2026년 10월 22일 10시 00분",
+       "tmEf": "2026년 10월 23일 08시 00분",
+       "tmYn": "",
+       "tmCc": "26일 오전(09시~12시)",
+       "clrNtcTm": "26일 오전(09시~12시)"
+      }
+     }
+    },
+    "제주도남부앞바다": {
+     "current": {
+      "wrnTp": "풍랑",
+      "wrnTpNm": "풍랑",
+      "wrnLvl": "주의보",
+      "wrnLvlNm": "주의보",
+      "tmFc": "2026년 10월 22일 10시 00분",
+      "tmEf": "2026년 10월 23일 14시 00분",
+      "tmYn": "",
+      "tmCc": "26일 오전(09시~12시)",
+      "clrNtcTm": "26일 오전(09시~12시)",
+      "source": "BULLETIN"
+     },
+     "upcoming": null,
+     "history": [],
+     "children": {
+      "제주도남부앞바다중연안바다": {
+       "source": "BULLETIN",
+       "wrnTp": "풍랑",
+       "wrnTpNm": "풍랑",
+       "wrnLvl": "주의보",
+       "wrnLvlNm": "주의보",
+       "tmFc": "2026년 10월 24일 00시 10분",
+       "tmEf": "2026년 10월 24일 01시 00분",
+       "tmYn": "",
+       "tmCc": "26일 오전(09시~12시)",
+       "clrNtcTm": "26일 오전(09시~12시)"
+      }
+     }
+    },
+    "제주도서부앞바다": {
+     "current": {
+      "wrnTp": "풍랑",
+      "wrnTpNm": "풍랑",
+      "wrnLvl": "주의보",
+      "wrnLvlNm": "주의보",
+      "tmFc": "2026년 10월 22일 12시 00분",
+      "tmEf": "2026년 10월 23일 14시 00분",
+      "tmYn": "",
+      "tmCc": "26일 오전(09시~12시)",
+      "clrNtcTm": "26일 오전(09시~12시)",
+      "source": "BULLETIN"
+     },
+     "upcoming": null,
+     "history": [],
+     "children": {
+      "제주도서부앞바다중북서연안바다": {
+       "source": "BULLETIN",
+       "wrnTp": "풍랑",
+       "wrnTpNm": "풍랑",
+       "wrnLvl": "주의보",
+       "wrnLvlNm": "주의보",
+       "tmFc": "2026년 10월 24일 15시 00분",
+       "tmEf": "2026년 10월 24일 17시 00분",
+       "tmYn": "",
+       "tmCc": "26일 오전(09시~12시)",
+       "clrNtcTm": "26일 오전(09시~12시)"
+      },
+      "제주도서부앞바다중남서연안바다": {
+       "source": "BULLETIN",
+       "wrnTp": "풍랑",
+       "wrnTpNm": "풍랑",
+       "wrnLvl": "주의보",
+       "wrnLvlNm": "주의보",
+       "tmFc": "2026년 10월 24일 15시 00분",
+       "tmEf": "2026년 10월 24일 17시 00분",
+       "tmYn": "",
+       "tmCc": "26일 오전(09시~12시)",
+       "clrNtcTm": "26일 오전(09시~12시)"
+      },
+      "제주도서부앞바다중가파도연안바다": {
+       "source": "BULLETIN",
+       "wrnTp": "풍랑",
+       "wrnTpNm": "풍랑",
+       "wrnLvl": "주의보",
+       "wrnLvlNm": "주의보",
+       "tmFc": "2026년 10월 22일 12시 00분",
+       "tmEf": "2026년 10월 23일 14시 00분",
+       "tmYn": "",
+       "tmCc": "26일 오전(09시~12시)",
+       "clrNtcTm": "26일 오전(09시~12시)"
+      }
+     }
+    }
+   },
+   "제주도먼바다": {
+    "제주도남서쪽바깥먼바다": {
+     "current": {
+      "wrnTp": "태풍",
+      "wrnTpNm": "태풍",
+      "wrnLvl": "경보",
+      "wrnLvlNm": "경보",
+      "tmFc": "2026년 10월 25일 04시 00분",
+      "tmEf": "2026년 10월 25일 04시 00분",
+      "tmYn": "",
+      "tmCc": "",
+      "clrNtcTm": "",
+      "source": "BULLETIN"
+     },
+     "upcoming": null,
+     "history": [],
+     "children": {}
+    },
+    "제주도남동쪽바깥먼바다": {
+     "current": {
+      "wrnTp": "태풍",
+      "wrnTpNm": "태풍",
+      "wrnLvl": "경보",
+      "wrnLvlNm": "경보",
+      "tmFc": "2026년 10월 25일 04시 00분",
+      "tmEf": "2026년 10월 25일 04시 00분",
+      "tmYn": "",
+      "tmCc": "",
+      "clrNtcTm": "",
+      "source": "BULLETIN"
+     },
+     "upcoming": null,
+     "history": [],
+     "children": {}
+    },
+    "제주도남동쪽안쪽먼바다": {
+     "current": {
+      "wrnTp": "풍랑",
+      "wrnTpNm": "풍랑",
+      "wrnLvl": "경보",
+      "wrnLvlNm": "경보",
+      "tmFc": "2026년 10월 24일 04시 00분",
+      "tmEf": "2026년 10월 24일 06시 00분",
+      "tmYn": "",
+      "tmCc": "26일 밤(21시~24시)",
+      "clrNtcTm": "26일 밤(21시~24시)",
+      "source": "BULLETIN"
+     },
+     "upcoming": null,
+     "history": [],
+     "children": {}
+    },
+    "제주도남서쪽안쪽먼바다": {
+     "current": {
+      "wrnTp": "풍랑",
+      "wrnTpNm": "풍랑",
+      "wrnLvl": "경보",
+      "wrnLvlNm": "경보",
+      "tmFc": "2026년 10월 24일 04시 00분",
+      "tmEf": "2026년 10월 24일 06시 00분",
+      "tmYn": "",
+      "tmCc": "26일 늦은 오후(15시~18시)",
+      "clrNtcTm": "26일 늦은 오후(15시~18시)",
+      "source": "BULLETIN"
+     },
+     "upcoming": null,
+     "history": [],
+     "children": {}
+    }
+   }
+  }
+ }
+}

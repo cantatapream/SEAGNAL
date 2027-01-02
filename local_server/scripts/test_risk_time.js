@@ -1,9 +1,9 @@
 /** 파일명: local_server/scripts/test_risk_time.js
  * 역할  : 기존 크롤러 정규화 글자·월말·해제예고·한국 날짜 시간축을 검증한다.
- * [연계] risk_time.js·marine_warning_crawler.js · 개발검사 전용
+ * [연계] risk_time.js·services/weather_alerts_tree.js(normalizeWarnTime — 2027-01-02 MMIS 수집기를 없애며 이쪽 것을 쓴다) · 개발검사 전용
  */
 'use strict';
-const T=require('../services/risk_time'),{normalizeMmisTime}=require('../marine_warning_crawler'),run=require('./risk_test_helpers');
+const T=require('../services/risk_time'),{normalizeWarnTime:normalizeMmisTime}=require('../services/weather_alerts_tree'),run=require('./risk_test_helpers');
 const now='2024-01-31T19:17:00+09:00',end='2024-02-01T23:00:00+09:00';
 const parse=s=>T.parseMmisTime(s,now);
 run({

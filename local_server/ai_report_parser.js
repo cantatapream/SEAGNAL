@@ -5,7 +5,7 @@ require('dotenv').config();
 const geminiClient = require('./services/gemini_client');
 const API_KEY = process.env.GEMINI_API_KEY;
 
-// [단일 출처 분리] 묶음 해역명 사전 — config/zone_group_map.js (bulletin_cancel_scanner 와 공유)
+// [단일 출처 분리] 묶음 해역명 사전 — config/zone_group_map.js (종전에는 bulletin_cancel_scanner 와 공유 — 그 파일은 2027-01-02 지움)
 const { ZONE_GROUP_MAP } = require('./config/zone_group_map');
 
 const SYSTEM_INSTRUCTION = `
@@ -313,7 +313,7 @@ function splitNumberedEvents(noticeText) {
  * @returns {Object<string, string[]>}
  * [연계] ← resolveParenthesizedZones · parseNoticeWithAI 의 묶음 펼치기(이 파일) / → analysis/bulletin_survey/lifecycle_check.shortGroup(뜻은 통보문 쪽과 한 규칙)
  *        AI 지시문(SYSTEM_INSTRUCTION)의 표는 그대로 둔다 — 지시문을 바꾸면 실제 AI 로 다시 검증해야 한다. 글은 AI 에게 가기 전에 여기서 펼쳐진다.
- *        lifecycle_check 가 marine_warning_crawler 를 읽으므로 부를 때 읽는다.
+ *        부를 때 읽는다(종전에는 lifecycle_check 가 marine_warning_crawler 를 읽어 서로 물렸다 — 2027-01-02 해역 이름표를 config/warn_zone_names.js 로 옮겨 그 물림은 없어졌다. 읽는 때는 그대로 둔다).
  */
 function groupMapWithShort() {
     const LC = require('./analysis/bulletin_survey/lifecycle_check'), ZS = require('./config/zone_split');

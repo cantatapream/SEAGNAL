@@ -16,7 +16,7 @@
  *   3) 사람이 알림을 누르면 화면이 POST /api/push-open 으로 번호를 알린다 → recordOpen().
  *      같은 폰이 같은 발송을 여러 번 눌러도(나눠 보낸 (1/2)(2/2) 둘 다 등) 처음 한 번만 적는다.
  *   ※ 발송 이력(custom_push_history.json)의 id 는 종전대로 「다 보낸 뒤의 시각」이다. 발송 번호는 그 줄의 `sid` 칸에 따로 적는다 —
- *      id 를 「보낸 차례」로 읽는 곳(services/bulletin_compare.js pushFloor)이 있어, 보내기 직전에 만든 번호를 id 로 쓰면
+ *      id 를 「보낸 차례」로 읽는 곳(services/bulletin_journal.js pushFloor)이 있어, 보내기 직전에 만든 번호를 id 로 쓰면
  *      발송 둘이 겹칠 때 먼저 시작해 늦게 끝난 발송을 그쪽이 영영 못 본다(독립 검토 2026-12-14).
  *
  * [받지 않는 것]

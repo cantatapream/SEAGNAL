@@ -34,7 +34,7 @@ async function test(name, fn) { try { await fn(); pass++; console.log('✅ ' + n
             relay: () => { if (w.relayErr) throw w.relayErr; return w.relay; },   // 관리자 알림을 관리자 앱으로 넘긴 결과(services/watchdog_push.js status — 진짜와 물린 검사는 test_watchdog_push.js)
             // 관리자 앱 고른 기능(2026-12-16)이 더한 칸의 출처 — 가짜. 하나씩 터뜨려 보려고 w.boom[이름] 이 있으면 던진다
             extra: Object.fromEntries(Object.entries({
-                warnSource: () => 'bulletin', okAt: () => ({ warnings: T0 - 40000 }), listsOkMs: () => T0 - 70000,
+                listsOkMs: () => T0 - 70000,
                 roll: () => ({ sending: [], pending: { n: 0, oldest: null }, dropped: { n: 0, last: null }, maint: { on: false, since: null, blockedN: 0, lastBlocked: null }, interrupted: [] }),
                 opens: (sid) => (String(sid) === String(T0 - 30 * MIN - 41000) ? { d: { dev_a: 30, dev_b: 90 }, anon: 1 } : { d: {}, anon: 0 }),
                 todo: () => ({ chat: { n: 2, oldest: T0 - 3600000 }, claude: { n: 0, oldest: null }, bulletin: null, reports: { n: 0, oldest: null }, legal: 14 }),
@@ -134,7 +134,7 @@ async function test(name, fn) { try { await fn(); pass++; console.log('✅ ' + n
         assert.deepEqual(Object.keys(s), ['now', 'since', 'req', 'slow', 'visits', 'pushes', 'relay', 'err', 'cut', 'warn', 'roll', 'todo', 'apps', 'disk', 'gaps', 'hours', 'minutes', 'boot', 'screenErrors']);
         assert.deepEqual(s.pushes[0], { at: T0 - 30 * MIN, title: '풍랑경보 발효', count: 760, missed: 3, kind: 'auto', secs: 41, opened: 2, openedAnon: 1 });
         assert.deepEqual([s.pushes[1].secs, s.pushes[1].opened], [null, null]);   // 발송 번호가 없으면 0 이 아니라 모름
-        assert.deepEqual(s.warn, { source: 'bulletin', mmisOkAt: T0 - 40000, bulletinOkAt: T0 - 70000 });
+        assert.deepEqual(s.warn, { source: 'bulletin', bulletinOkAt: T0 - 70000 });
         assert.deepEqual(s.disk, { pct: 61, at: T0 });
         assert.deepEqual(s.gaps, [{ id: 'swell', name: '너울 위험등급 (기상청 MMIS)', since: Date.parse('2026-12-15T01:00:00.000Z'), reason: '시간초과', notified: false }]);
         assert.deepEqual(s.hours['2026-12-15T12'], { req: 900, slow: 2, err: 1, cut: 4, top: [{ f: 'GET /api/tide', n: 2, max: 4100 }], lagP99: 12, lagMax: 300, rssMb: 410, heapMb: 180, cpuBusy: 55, cpuSteal: 3 });
@@ -144,9 +144,9 @@ async function test(name, fn) { try { await fn(); pass++; console.log('✅ ' + n
         assert.equal(s.boot.last, 'sudden'); assert.equal(s.err, null); assert.equal(s.cut, null);   // 가짜 counts 는 err·cut 을 모른다 → null(0 이 아니다)
     });
     await test('★관리자 앱 칸: 하나를 못 만들면 그 칸만 null — 다른 칸과 종전 칸은 그대로 · 특보 출처 시각을 모르면 null(0 이 아니다)', async () => {
-        for (const k of ['roll', 'todo', 'apps', 'disk', 'gaps', 'hourly', 'screenErrors', 'warnSource', 'minutely']) {
+        for (const k of ['roll', 'todo', 'apps', 'disk', 'gaps', 'hourly', 'screenErrors', 'minutely']) {
             const w = world(); w.boom = { [k]: true };
-            const s = await quiet(() => w.link.summary()), name = { hourly: 'hours', warnSource: 'warn', minutely: 'minutes' }[k] || k;
+            const s = await quiet(() => w.link.summary()), name = { hourly: 'hours', minutely: 'minutes' }[k] || k;
             assert.equal(s[name], null, k); assert.equal(s.req, 18234, k); assert.ok(Array.isArray(s.pushes), k); assert.ok(s.relay, k);
         }
         const w = world(); w.boom = { opens: true }; const s = w.link.summary(); assert.ok(Array.isArray(s.pushes));

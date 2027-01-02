@@ -272,11 +272,12 @@ const dirOf = (n) => { const d = path.join(tmp, n); fs.mkdirSync(d, { recursive:
         const g = (d) => { const x = AP.adminGroupFor(d); return x.group + (x.urgent ? '!' : ''); };
         assert.equal(g({ type: 'admin_chat' }), 'chat');
         assert.equal(g({ adminScreen: 'claude', type: 'claude_relay_answer' }), 'claude'); assert.equal(g({ type: 'nariya_autorun_stale' }), 'claude');
-        assert.equal(g({ kind: 'collect_fail', item: 'warnings', phase: 'fail' }), 'warn!'); assert.equal(g({ kind: 'collect_fail', item: 'warnings', phase: 'recover' }), 'warn');
+        assert.equal(g({ kind: 'collect_fail', item: 'bulletinLive', phase: 'fail' }), 'warn!'); assert.equal(g({ kind: 'collect_fail', item: 'bulletinLive', phase: 'recover' }), 'warn');   // 통보문 기준 특보 확인(MMIS 해상 특보 warnings 는 2027-01-02 없앰)
+        assert.equal(g({ kind: 'collect_fail', item: 'gale', phase: 'fail' }), 'warn!');
         assert.equal(g({ kind: 'collect_fail', item: 'bulletins', phase: 'fail' }), 'warn!');   // 방재기상플랫폼 로그인 실패
         assert.equal(g({ kind: 'collect_fail', item: 'swell', phase: 'fail' }), 'data');
         assert.equal(g({ kind: 'bulletin-decide', key: 'k' }), 'warn!'); assert.equal(g({ type: 'dmdw_login_failed' }), 'warn!'); assert.equal(g({ type: 'dmdw_recovered' }), 'warn');
-        assert.equal(g({ adminScreen: 'alert.error-list' }), 'warn!'); assert.equal(g({ type: 'suspicious_alert' }), 'warn!');
+        assert.equal(g({ adminScreen: 'alert.error-list' }), 'warn!');
         assert.equal(g({ kind: 'disk_usage', pct: '83' }), 'data'); assert.equal(g({ kind: 'backup_incomplete' }), 'data'); assert.equal(g({ kind: 'api_key_expiry' }), 'data');
         assert.equal(g({ type: 'comment_report' }), 'etc'); assert.equal(g({ kind: 'legal_amendment' }), 'etc'); assert.equal(g(undefined), 'etc');
     });
@@ -284,7 +285,7 @@ const dirOf = (n) => { const d = path.join(tmp, n); fs.mkdirSync(d, { recursive:
         assert.deepEqual(AP.adminGroupFor({ adminScreen: 'ai.bulletinAi' }), { group: 'etc', urgent: false });
     });
     await test('넘기는 알림에 묶음·급함이 실린다', async () => {
-        forwarded.length = 0; await quiet(() => AP.sendAdminPush('t', 'b', { kind: 'collect_fail', item: 'warnings', phase: 'fail' }));
+        forwarded.length = 0; await quiet(() => AP.sendAdminPush('t', 'b', { kind: 'collect_fail', item: 'bulletinLive', phase: 'fail' }));
         await new Promise((r) => setImmediate(r));
         assert.deepEqual([forwarded[0].group, forwarded[0].urgent], ['warn', true]);
     });

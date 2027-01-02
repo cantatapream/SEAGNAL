@@ -4,7 +4,8 @@
  * 역할  : 이안류·기상청 MMIS 자료를 불렀는데 받아오지 못하면 관리자 휴대폰에 푸시를 보낸다.
  *         실패가 시작될 때 1번, 다시 받아지면 「복구」 1번. 같은 실패가 이어지는 동안은 다시 보내지 않는다.
  *         시정 예측(visibility)만 연속 3번 실패해야 보낸다(사용자 확정 2026-10-15, 아래 [사용자 결정]).
- *         특보(warnings)는 실패가 5분 이상 이어져야 보낸다(사용자 확정 2026-10-17, 아래 [사용자 결정]).
+ *         통보문 기준 특보 확인(bulletinLive)은 실패가 10분 이상 이어져야 보낸다(사용자 확정 2026-12-27). 이 「기다렸다 보내기」 장치는 2026-10-17 MMIS 해상 특보(5분)에 처음 달았다(아래 [사용자 결정] —
+ *         그 항목은 2027-01-02 MMIS 수집을 멈추며 없앴다).
  *         너울(swell)은 실패가 12시간 이상 이어져야 보내고, 문장에 발생 시각을 적는다(사용자 확정 2026-11-22, 아래 [사용자 결정]).
  * ----------------------------------------------------------------------------
  * [사용자 결정 2026-10-15 원문]
@@ -35,11 +36,11 @@
  *  - 사용하는 파일 : services/admin_push.js sendAdminPush (운영 FLY_ALLOC_ID 일 때만 — 개발은 보내지 않고 콘솔 한 줄)
  *                    config/data_collection_manifest.json (항목 이름 — 데이터 수집현황 카드와 같은 이름)
  *  - 저장          : data/collect_fail_alert.json (검사는 COLLECT_FAIL_ALERT_FILE 또는 createAlerter({file}) 로 임시 경로)
- *  - 나를 부르는 곳 : scheduler.js(이안류·MMIS 관측 4종) · marine_warning_crawler.js(특보·강풍) · services/beach_weather_collector.js(해수욕장 예보·수온 — 회차마다)
+ *  - 나를 부르는 곳 : scheduler.js(이안류·MMIS 관측 4종 · 강풍 feedGale · 통보문 기준 특보 확인 reportBulletin) · services/beach_weather_collector.js(해수욕장 예보·수온 — 회차마다)
  *                    services/bulletin_watch.js(방재기상플랫폼 통보문 — 로그인 시도 결과만, reportLogin)
  *                    services/swell_smallzone.js(너울) · services/vsby_smallzone.js(시정 예측)
  *  - 나를 읽는 곳  : services/data_collection_status.js (수집 목록 카드의 「마지막 수집 실패」 한 줄)
- *                    · services/watchdog_link.js (records·lastOkAt·nameOf — 관리자 앱 감시자 요약의 「끊긴 자료」·「특보 자료 마지막 수신」)
+ *                    · services/watchdog_link.js (records·nameOf — 관리자 앱 감시자 요약의 「끊긴 자료」)
  *  - 검사          : scripts/test_collect_fail_alert.js
  *  - 설계 문서     : 00_docs/operations/collect-fail-alert.md
  * [로드 순서] require 부작용 없음. 상태 파일은 첫 report/records 때 읽는다. 한 서버 프로세스 안에서만 쓴다
@@ -59,14 +60,17 @@ const DATA_DIR = path.join(__dirname, '..', 'data'),
 //   threshold: 연속 몇 번 실패하면 알리나(없으면 1 = 첫 실패). visibility 의 3 은
 //     risk_history_sources.VSBY_FAIL_STREAK(오류현황이 「수집 실패」로 보는 기준)와 같아야 한다 — 검사가 둘을 맞대 본다.
 //   minFailMs: 연속 실패가 처음 실패 시각(since)부터 이만큼(ms) 이어져야 알린다(없으면 0 = 기다리지 않음).
-//     특보의 5분은 사용자 확정 2026-10-17 — 1분 안에 풀리는 순간 장애마다 실패·복구 2통이 가던 것을 막는다.
-//     따로 깨우는 타이머는 없다 — 특보 크롤러가 1분마다 보고하므로(scheduler.js 1분 마스터 setInterval) 5분이 지난 뒤
-//     첫 실패 보고 때 보낸다. 보고가 끊기면(크롤러 일시정지·서버 중단) 보내지 않는다 — 그건 수집현황 「다음 기대 시각」이 잡는다.
-//   push:false: 기록만 하고 푸시는 보내지 않는다. 강풍(gale)은 특보(warnings)와 **같은 호출**에서 나오므로
-//     (marine_client.fetchAllRealtimeEndpoints 한 번) 같은 장애에 푸시 2통이 가지 않게 특보 알림 한 통에 담는다(label).
+//     1분 안에 풀리는 순간 장애마다 실패·복구 2통이 가던 것을 막는다(사용자 확정 2026-10-17 — 그때는 MMIS 해상 특보 5분).
+//     따로 깨우는 타이머는 없다 — 보고하는 쪽이 제 주기로 보고하므로 그만큼 지난 뒤의 첫 실패 보고 때 보낸다.
+//     보고가 끊기면(수집 일시정지·서버 중단) 보내지 않는다 — 그건 수집현황 「다음 기대 시각」이 잡는다.
+//   push:false: 기록만 하고 푸시는 보내지 않는다. 강풍(gale)은 통보문으로 계산한다(scheduler.feedGale → services/gale_risk_feed, 2027-01-02) —
+//     통보문을 못 받는 장애는 아래 bulletins·bulletinLive 가 알리므로 같은 장애에 푸시가 겹치지 않게 기록만 둔다.
+//     ⚠강풍 계산·쓰기만 고장 난 경우에는 푸시가 없다 — 수집현황 카드와 감시자 「끊긴 자료」에 빨강으로 보이고, 위험예측은 강풍을 「낡음」으로 뺀다(독립 검토 2027-01-02 지적 — 푸시를 달지는 사용자 결정 대기).
+//   [삭제 2027-01-02] warnings(해상 특보·육상 강풍특보 — 기상청 MMIS, 5분 대기): 사용자 「더이상 mmis 수집은 하지않을거야」. 보고하던 MMIS 수집기를 멈췄다.
+//     항목을 남겨 두면 마지막 기록(그때 실패 중이었으면 「연속 실패」)이 영원히 남아 수집현황·감시자에 빨강으로 보인다 → 항목째 없앴다(상태 파일의 그 칸은 읽을 때 버려진다 — readFile).
+//     통보문 기준 특보가 멈춘 것은 bulletinLive(10분)가 알린다.
 const ITEMS = {
     ripCurrent: {},
-    warnings: { label: '해상 특보·육상 강풍특보 (기상청 MMIS)', minFailMs: 5 * 60 * 1000 },
     gale: { push: false },
     // 너울(services/swell_smallzone — 1시간마다 확인). 사용자 확정 2026-11-22: 12시간 넘게 복구 안 될 때만 실패 1통.
     //   1시간마다 보고하므로 처음 실패에서 12시간이 지난 뒤의 첫 실패 보고(늦어도 약 1시간 뒤) 때 보낸다.
@@ -105,7 +109,7 @@ function fmtKst(ms) {
  *     AbortError · 'network timeout at …' · ETIMEDOUT → '시간초과'
  *     Error('request to https://…?serviceKey=… failed, reason: getaddrinfo ENOTFOUND') → '연결 실패'
  * @param {*} err - Error 또는 문자열 @returns {string}
- * [연계] ← report / 수집기가 만든 오류문 꼴은 scheduler.js·vsby_smallzone.fetchImgList·swell_smallzone·marine_client 에서 확인
+ * [연계] ← report / 수집기가 만든 오류문 꼴은 scheduler.js·vsby_smallzone.fetchImgList·swell_smallzone 에서 확인
  */
 function reasonOf(err) {
     // 이미 사람이 읽을 문장으로 만든 사유(err.plainReason)는 그대로 쓴다.
@@ -203,9 +207,6 @@ async function defaultSend(title, body, data) {
 function createAlerter({ file = DEFAULT_FILE, clock = Date.now, send = defaultSend } = {}) {
     let state = null;
     const busy = new Set(); // 푸시를 보내는 중인 항목 — 그동안 들어온 보고는 상태만 바꾸고, 보내던 쪽이 끝나며 다시 본다.
-    // 항목마다 「마지막으로 받아 오기에 성공한 때」(ms) — 메모리에만 둔다. 서버가 막 떠서 아직 보고가 없으면 칸이 없다(= 모름, 0 이 아니다).
-    //   관리자 앱 감시 항목의 「특보 자료가 마지막으로 들어온 시각」(가-1)이 이 값을 읽는다(services/watchdog_link.js). 알림 판단에는 쓰지 않는다.
-    const lastOk = {};
 
     function load() {
         if (!state) state = readFile(file);
@@ -313,7 +314,7 @@ function createAlerter({ file = DEFAULT_FILE, clock = Date.now, send = defaultSe
      * 수집 시도 한 번의 결과를 받는다. 절대 던지지 않는다(수집을 막지 않게).
      * 예: report('marineBuoys', {ok:false, error}) → 첫 실패면 푸시 '기상부이 관측 (기상청 MMIS) 수집 실패 — HTTP 503, 10/16 03:03부터'
      *     report('visibility', {ok:false, error, streak:3, since}) → 3번째에 푸시. streak/since 는 vsby 의 영속 failStreak/failSince.
-     *     report('warnings', {ok:false, error}) → 처음 실패에서 5분이 지난 뒤의 실패 보고 때 푸시(그 전에 성공하면 푸시 없음).
+     *     report('bulletinLive', {ok:false, error}) → 처음 실패에서 10분이 지난 뒤의 실패 보고 때 푸시(그 전에 성공하면 푸시 없음).
      * @param {string} id - ITEMS 열쇠
      * @param {{ok:boolean, error?:*, streak?:number, since?:string}} outcome
      * @returns {Promise<{sent:string[]}>}
@@ -329,7 +330,6 @@ function createAlerter({ file = DEFAULT_FILE, clock = Date.now, send = defaultSe
                 before = JSON.stringify(s),
                 at = new Date(clock()).toISOString();
             if (ok) {
-                lastOk[id] = clock();
                 // 복구 알림에 쓸 「다시 받은 시각」(첫 성공). 실패 알림을 보내는 중(busy)에 들어온 성공도 —
                 //   그 알림이 전달되면 곧바로 복구 알림이 나가므로 시각이 있어야 한다(검사 C6).
                 if ((s.notified || busy.has(id)) && !s.okSince) s.okSince = at;
@@ -366,9 +366,8 @@ function createAlerter({ file = DEFAULT_FILE, clock = Date.now, send = defaultSe
     function records() {
         return readFile(file).items;
     }
-    /** 항목마다 마지막으로 받아 오기에 성공한 때(ms) 사본. 서버가 뜬 뒤 아직 성공 보고가 없는 항목은 칸이 없다. 예: lastOkAt() → { warnings: 1797331200000 } [연계] ← services/watchdog_link.js summary */
-    function lastOkAt() { return { ...lastOk }; }
-    return { report, records, lastOkAt, _settle: settle };
+    // (2027-01-02) 「마지막으로 성공한 때」 기록(lastOkAt)은 없앴다 — 읽는 곳이 감시자 요약의 MMIS 특보 칸 하나였고 그 칸이 없어졌다.
+    return { report, records, _settle: settle };
 }
 
 module.exports = { ...createAlerter(), createAlerter, reasonOf, fmtKst, nameOf, ITEMS };

@@ -4,7 +4,7 @@
  *         「발효 시작~해제」 구간을 구역별·종류별·등급별로 기록한다(1년 보관). 등급이 바뀌면(주의보↔경보) 그 시점에 나눈다.
  *         사용자 2026-10-15: 「특보는 발효를 기준으로 발효시간, 해제시간으로 시작과 끝을 보는거야. 경보에서 주의보로
  *         격하되어 발효되거나 격상된 경우에는 그 시점을 기준으로 배경에 표출하는 것이고.」 → 예비특보는 발효가 아니라 뺀다.
- * [연계] marine_warning_crawler._writeWeatherAlertsJson(결과 파일 — 크롤러는 고치지 않고 읽기만)
+ * [연계] services/weather_alerts_tree.writeTrees(결과 파일 data/weather_alerts.json — 통보문 기준 bulletin_live 가 쓴다. 읽기만)
  *        → data/risk_forecast/warning_history.json · risk_time.parseMmisTime(글자 시각 해석)
  *        · warn_zone_cells.zoneKey·zoneKind(구역 이름 열쇠·앞바다/먼바다/연안바다/평수구역)
  *        · 나를 쓰는 곳: sea_traffic_history.createApi(조회 API) · server.js 위험예측 수집기 시작 목록(start)
@@ -21,7 +21,7 @@ const DATA = path.join(__dirname, '..', 'data');
 /** 등급 글자를 주의보/경보로 가른다(예비·해제·빈 값은 null = 발효 아님). 예: '경보' → '경보', '예비' → null @param {string} s @returns {string|null} [연계] ← extract */
 function levelOf(s) { const v = String(s || ''); return /예비|해제/.test(v) ? null : /경보/.test(v) ? '경보' : /주의보/.test(v) ? '주의보' : null; }
 /** 종류 이름을 한글로 맞춘다(한글 이름이 빠져 코드만 온 블록 대비 — 같은 특보가 'V'·'풍랑' 두 구간으로 갈리지 않게).
- * 예: 'V' → '풍랑', 'T' → '태풍', '풍랑' → '풍랑' @param {string} s @returns {string} [연계] ← extract / 코드표는 marine_warning_crawler.js REALTIME_TARGET_TP 주석(V=풍랑·T=태풍·W=강풍·O=폭풍해일) */
+ * 예: 'V' → '풍랑', 'T' → '태풍', '풍랑' → '풍랑' @param {string} s @returns {string} [연계] ← extract / 코드표 V=풍랑·T=태풍·W=강풍·O=폭풍해일(MMIS 코드 — 통보문 기준 나무는 한글 이름을 적는다) */
 function typeOf(s) { const v = String(s || ''); return { V: '풍랑', T: '태풍', O: '폭풍해일', W: '강풍' }[v.toUpperCase()] || v; }
 /** 글자 시각이 정확한 한 시각이면 ms, 범위·자연어면 null. 예: '2026년 10월 15일 06시 00분' → ms @param {string} text @param {number} anchor @returns {number|null} [연계] ← apply */
 function exactTime(text, anchor) { const r = T.parseMmisTime(text, anchor); return r && !r.range ? r.start : null; }

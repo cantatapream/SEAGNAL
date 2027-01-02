@@ -6,7 +6,7 @@
  *
  * ⚠️ [이름 주의 — 2026-08-09 정정] 파일명의 `dmdw` 는 **역사적 잔재일 뿐**입니다.
  *   이 모듈은 **현재 운영 중인 특보 푸시 발송의 본체**이며, dmdw 데이터와 무관합니다.
- *   - 지금 호출하는 곳: `marine_warning_crawler.js`(주 경로) · `weather_alerts_crawler.js` ·
+ *   - 지금 호출하는 곳: `weather_alerts_crawler.js` · (주 경로였던 MMIS 수집기 `marine_warning_crawler.js` 는 2027-01-02 지움 — 해상 특보 푸시는 통보문 기준 services/bulletin_live → push_sender 가 보낸다) ·
  *     `routes/admin.js` — 즉 marine.kma(MMIS) 파이프라인이 이 모듈로 푸시를 보냅니다.
  *   - 반면 **dmdw 데이터 파이프라인은 전부 중단**되었습니다:
  *       · 수집 크롤러(`dmdw_warn_crawler.js`) — scheduler 에서 주석 처리(v7 단일 출처 전환)
@@ -1206,8 +1206,8 @@ function _resetParentForTest() {
 // [D-medium 인터랙티브] 의심 사례 push — 관리자 결정 요청 알림
 // ============================================================================
 //
-// 사용처: marine_warning_crawler._applySuspiciousGuard 가 새 의심 사례 발생 또는
-//   10분 경과 후 재push 시 호출.
+// 사용처: (2027-01-02 지운 MMIS 수집기의 _applySuspiciousGuard 가 새 의심 사례 발생 또는
+//   10분 경과 후 재push 시 호출했다 — 지금은 부르는 곳이 없다.)
 //
 // 형식:
 //   Title: "🚨 특보 수집 오류 의심 — 결정 필요"

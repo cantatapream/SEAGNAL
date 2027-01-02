@@ -64,8 +64,6 @@ function createLink(o = {}) {
     // [관리자 앱 고른 기능 2026-12-16] 더 싣는 칸들의 출처 — 검사가 가짜를 넣을 수 있게 하나씩 주입받는다(extra 에 같은 이름으로)
     const x = o.extra || {};
     const src = {
-        warnSource: x.warnSource || (() => require('./warning_source').get().source),
-        okAt: x.okAt || (() => require('./collect_fail_alert').lastOkAt()),
         listsOkMs: x.listsOkMs || (() => require('./bulletin_watch').listsOkMs()),
         roll: x.roll || (() => require('./push_roll').view()),
         opens: x.opens || ((sid) => { const L = require('./push_open_log'); return L.knows(sid) ? L.getOpens(sid) : null; }),   // 발송 장부에 없는 번호면 null(모름) — getOpens 는 모르는 번호에도 0 을 준다
@@ -149,17 +147,17 @@ function createLink(o = {}) {
      * ★0 과 모름을 섞지 않는다 — 모르는 값은 null 이고, 0 은 「세어 보니 0」일 때만 쓴다. 이 값들은 보여 주기용이다(감시자의 경고·전환 판단에 쓰지 않는다).
      * 칸의 뜻(감시자 쪽이 읽을 때 보는 곳): services/watchdog_link.design.md 의 「요약에 더한 칸」 표
      * @param {object} out summary 가 만든 요약(여기에 칸을 더한다) @param {number} now ms @param {object} c requestCounts()
-     * [연계] ← summary / → warning_source · collect_fail_alert · bulletin_watch · push_roll · push_open_log · admin_todo · disk_usage · slow_request_log · server_vitals · client_error_log
+     * [연계] ← summary / → collect_fail_alert · bulletin_watch · push_roll · push_open_log · admin_todo · disk_usage · slow_request_log · server_vitals · client_error_log
      */
     function addExtra(out, now, c) {
         const put = (name, fn) => { try { out[name] = fn(); } catch (e) { out[name] = null; console.warn(`[WatchdogLink] 요약 칸 ${name} 을(를) 못 만듦 — null 로 보낸다:`, (e && e.message) || e); } };
         out.err = Number.isFinite(c.err) ? c.err : null;
         out.cut = Number.isFinite(c.cut) ? c.cut : null;
-        // 가-1 특보 자료가 마지막으로 들어온 때 — 출처마다. 서버가 막 떠서 아직 성공 보고가 없으면 null(모름)
+        // 가-1 특보 자료(통보문 목록)가 마지막으로 들어온 때. 서버가 막 떠서 아직 성공 보고가 없으면 null(모름).
+        //   source 는 늘 'bulletin' 이다(2027-01-02 MMIS 해상 특보 수집을 없앴다 — 감시자는 이 칸으로 「안 들어옴」 기준 시간을 고른다).
         put('warn', () => {
-            const ok = src.okAt() || {};
             let lists = null; try { lists = Number(src.listsOkMs()) || null; } catch (e) { lists = null; }
-            return { source: src.warnSource(), mmisOkAt: Number(ok.warnings) || null, bulletinOkAt: lists };
+            return { source: 'bulletin', bulletinOkAt: lists };
         });
         // 가-2 특보 알림 발송 출석부(보내는 중 · 대기 · 버림 · 점검 모드 · 다시 시작으로 끊긴 발송)
         put('roll', () => src.roll());

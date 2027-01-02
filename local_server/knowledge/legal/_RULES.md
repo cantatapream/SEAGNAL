@@ -268,24 +268,17 @@ bash scripts/refactor/verify_all.sh      # 게이트 + 스위트 전부
 | — | 서버 스모크 (대표 엔드포인트) | (`verify_all.sh` 안에서 바로) |
 | `V6` | API 자식 오염 가드 | (`verify_all.sh` 안에서 바로) |
 
-### ⓑ 테스트 스위트 282 개 — 같은 게이트가 이어서 돈다
+### ⓑ 테스트 스위트 280 개 — 같은 게이트가 이어서 돈다
 
 | 검사 이름 | 무엇을 못박나 |
 |---|---|
 | `test_tutorial` | 첫 실행 튜토리얼(client/js/onboarding/tutorial_*.js)의 뼈대를 고정한다. |
-| `test_child_relevance` | 자식 정합 필터(§7.7.26) 검증 |
-| `test_child_unknown_gate` | 자식 정보 '미상' 게이트 검증 |
-| `test_child_confirm` | 자식 확정 관찰창 회귀 테스트 |
-| `test_ef_exact_refine` | 발효시각 "범위형 → 정확시각" 정밀화 알림 |
 | `test_unverified_leak` | **V5-49 의 탐지기가 진짜 잡는지** 고정 문장으로 확인한다. |
 | `test_split_law_ask` | **쪼개진 법을 옛 이름으로 물었을 때 되묻는가** (2026-09-26 신설, 4-6) |
 | `test_section_name_kinds` | 표준 절 이름의 세 갈래 — 「없다」 / 「꼬리표」 / ★「이름다름(뜻은 같다)」 |
 | `test_ref_tier_route` | 3-64 — 가리킴 앞의 **계층어**를 읽어 그 계층의 별표로 보낸다 (그리고 **안 보낼 것은 안 보낸다**) |
-| `test_cancel_verdict_room` | 판정 보류실 e2e 시뮬레이션 |
 | `test_push_pagination` | 2026-07-13 실사고: 전국 구독자에게 여러 해역 동시 "발표"(publish) 푸시가 |
 | `test_push_history_fail` | 푸시는 나갔는데 발송 기록 저장만 실패했을 때 「다시 보내지 않는가」 |
-| `test_bulletin_cancel_scanner` | bulletin_cancel_scanner 단위 테스트 |
-| `test_parent_release_debounce` | 부모 해제 디바운스 검증 |
 | `test_zone_split` | 구역 분할(제주도남쪽바깥먼바다 → 남서쪽·남동쪽바깥먼바다) 검사. |
 | `test_regional_marine_parse` | 지방기상청 단기예보 PDF 해상 표 읽기 — 칸 수를 표 머리에 맞추는지 검사. |
 | `test_week_sea_parse` | 주간예보 PDF 「4.해상날씨」 → 중기 해상예보 꼴 — 제주도해상 줄을 제 날짜 열쇠로 읽는지 검사. |
@@ -395,7 +388,6 @@ bash scripts/refactor/verify_all.sh      # 게이트 + 스위트 전부
 | `test_scan_catchup` | ★개정 스캔이 며칠 실패한 뒤에는 그 사이를 따라잡는다. (3-84) |
 | `test_mok_bulk` | ★원문결손 방: 해소된 카드 자동 닫기 · 「✓ 전체 처리」 · 지시문 .md 받기 · 버튼 잘림 (3-88) |
 | `test_reread_guard` | ★고친 canonical 은 다른 에이전트가 읽어야 한다 (1단계 1-2·1-3 · 사장님 결정 D2·D3, 2026-10-08) |
-| `test_gale_store` | 강풍(W) 별도 저장 검증 |
 | `test_tide_widget` | 안드로이드 홈 화면 「조석 위젯」 — 앱 화면이 넘기는 자료 · [＋] 지도 창 · 위젯의 시각 계산을 시험한다. |
 | `test_risk_points` | 점수표를 원고와 대조하고 반올림한 지수의 새 단계 경계를 고정한다(연안 달·위험구역은 U81 정정 절 §13과 대조). |
 | `test_risk_time` | 기존 크롤러 정규화 글자·월말·해제예고·한국 날짜 시간축을 검증한다. |
@@ -482,12 +474,18 @@ bash scripts/refactor/verify_all.sh      # 게이트 + 스위트 전부
 | `test_ai_compare_trial` | 「AI 비교 시험」(services/ai_compare_trial) · 관리자 창구(routes/bulletin_watch) · 화면 카드(client/js/admin/admin_bulletin_a… |
 | `test_bulletin_push` | 통보문 기준 푸시 묶기(services/bulletin_push) 검사 — 통보문 상태의 바뀜이 실제 앱 푸시와 같은 꼴(부모 해역 + 괄호 설명)로 묶이는가. |
 | `test_bulletin_push_child` | 통보문 기준 푸시 — 딸린 구역(평수구역·연안바다)만 바뀔 때의 발송과 해역 줄 괄호 검사(2026-12-09). |
+| `test_bulletin_push_kinds` | 통보문 기준 특보 푸시의 「종류 판정」 검사 — 앞 상태·지금 상태를 주면 어떤 푸시(발표·발효·해제·격상·시각 변경·연장 …)가 되는가. |
 | `test_prelim_lapsed` | 「예고시간 지남」 검사 — 예비특보가 발표도 취소도 없이 예고한 시간을 넘긴 때와, 실제로 취소된 때를 가르는가. |
-| `test_bulletin_live` | 통보문 기준 실행기(services/bulletin_live) · 기준 스위치(services/warning_source) · 그림자 MMIS(marine_warning_crawler) · 늦어짐 … |
-| `test_crawler_shadow` | MMIS 크롤러의 「그림자」 모드를 실제로 돌려 본다 — 통보문 기준일 때 MMIS 쪽이 사용자 푸시·위치기반 신호를 내지 않고, |
+| `test_bulletin_live` | 통보문 기준 실행기(services/bulletin_live) · 늦어짐 안내 · 관리자 화면 검사. |
+| `test_bulletin_no_mmis` | 통보문 기준 특보(수집·계산·화면 파일·푸시)가 MMIS 수집기 쪽 파일을 부르지 않는지 지킨다. |
+| `test_gale_risk_feed` | 통보문 강풍 → 위험예측 파일(services/gale_risk_feed.js) 검증 |
+| `test_risk_gale_zones` | 관광지 → 강풍 특보구역 번호 표(config/coastal_safety/risk_spot_gale_zones.json) 검증 |
+| `test_warn_change_word` | 「예비특보」와 「변경 예정」을 가르는 규칙 검증 |
+| `test_ci_warn_sample` | CI 검사용 견본 특보 파일 검증 |
+| `test_no_collect_test` | 관리자 「특보 수집 테스트」가 다시 살아나지 않는지 |
+| `test_bulletin_journal` | 통보문 특보 기록(services/bulletin_journal — 통보문 상태 바뀜 · 실제로 나간 푸시)과 그것을 읽는 창구·스케줄 연결 검사. |
 | `test_regional_sea_ui` | 「지방기상청 단기 전망」 칸(2026-11-19 종전 「종합 예보」 칸 + 지방청 카드를 한 단계로)의 모양을 실제 Chromium 으로 index2.html 전체를 띄워 본다(2026-11-19 … |
 | `test_zone_trend_ui` | 특보 카드 뱃지의 오르내림 화살표를 실제 화면(Chromium)으로 본다. |
-| `test_bulletin_compare` | MMIS ↔ 통보문 비교 기록(services/bulletin_compare) 검사 · 메인 출처 전환 버튼을 없앤 것(2026-11-30) 확인. |
 | `test_bulletin_ai_live` | 참고사항 AI 실시간 해석(services/bulletin_ai_live) + 통보문 기준 특보현황 덧씌움(bulletin_status.applyAi) 검사. |
 | `test_push_upcoming_type` | 앱 푸시(push_sender) — 발효 중 특보 위에 「다가오는 특보」가 처음 생길 때 제목 검사. |
 | `test_subscriber_audit` | 2026-11-18: 관리자 센터 「푸시 알림 구독자」가 명단 줄 수(등록표 개수)여서 |

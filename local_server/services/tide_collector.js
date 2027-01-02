@@ -50,7 +50,7 @@ const TIDEBED_BASE_URL = 'https://apis.data.go.kr/1192136/tidebed/GetTidebedApiS
  *             (collectTideBedPages)도 하지 않는다 — 느린 정상 응답을 끊고 거듭 물으면 페이지당 요청이 최대 6배가 된다.
  *  [근거] ①처음엔 req.setTimeout(10초) 하나였는데, 그것은 **연결된 뒤에만** 시작해 연결이 안 되는 경우
  *    (예전 증상 — 약 127초) 를 막지 못했다(검토 B 실측). ②전체 기한 15초 = 같은 apis.data.go.kr 계열 다른 수집기의
- *    상한(marine_client·regional_forecast_collector 15초 — bulletin_cancel_scanner 는 10초). 이 응답을
+ *    상한(regional_forecast_collector 15초). 이 응답을
  *    바텀시트가 기다리므로 그보다 길게는 두지 않았다. ③연결 5초 = 정상이면 1초 안쪽인 연결 단계에 여유를 둔 값.
  *    ⚠TideBED 정상 응답 시간은 이 환경에서 잴 수 없었다(접속 차단) — 운영 로그로 확인해 고칠 것.
  *  사용자 최악 대기: 연결 실패 5초 + 다른 키 5초 = 10초, 느린 응답 30초(그 뒤 오류).
